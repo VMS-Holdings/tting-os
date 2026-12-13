@@ -177,5 +177,7 @@
   "connections.desc.atlassian": "Jira と Confluence",
   "connections.desc.github": "プルリクエストとイシュー",
   "connections.desc.slack": "メッセージとスレッド",
-  "connections.desc.google": "カレンダー · Gmail · ドライブ"
+  "connections.desc.google": "カレンダー · Gmail · ドライブ",
+  "menu.plugins": "プラグイン",
+  "menu_desc.plugins": "リリースチャンネル、自動アップデート、インストール済みプラグインごとの設定。"
 }

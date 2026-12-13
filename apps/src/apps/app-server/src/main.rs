@@ -44,6 +44,7 @@ async fn main() -> anyhow::Result<()> {
         .merge(events_route(ctx.events.clone()))
         .merge(tting_os_runs::work_router(ctx.clone()))
         .merge(tting_os_accounts::router(ctx.clone()))
+        .merge(tting_os_plugins::router(ctx.clone()))
         .layer(axum::middleware::from_fn(local_only));
     let router = Router::new()
         .merge(health_route("app", ctx.app_db.is_some()))
@@ -51,6 +52,7 @@ async fn main() -> anyhow::Result<()> {
 
     let port = tting_os_base::ports::env_port("TTING_OS_APP_PORT", ctx.config().ports.app);
     tting_os_server_kit::serve(router, port).await?;
+    tting_os_plugins::shutdown(&ctx).await;
     Ok(())
 }
 
@@ -67,7 +69,8 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
         .merge(tting_os_outputs::rpc(ctx.clone()))
         .merge(tting_os_watch::rpc(ctx.clone()))
         .merge(tting_os_doctor::rpc(ctx.clone()))
-        .merge(tting_os_eval::rpc(ctx.clone()));
+        .merge(tting_os_eval::rpc(ctx.clone()))
+        .merge(tting_os_plugins::rpc(ctx.clone()));
     let catalog = ctx.i18n.clone();
     rpc.set_translator(Arc::new(move |lang, key, vars| {
         let vars: tting_os_i18n::Vars = vars.clone().into_iter().collect();
@@ -116,4 +119,5 @@ fn spawn_loops(ctx: &Arc<Ctx>) {
     tting_os_watch::spawn_loops(ctx.clone());
     tting_os_doctor::spawn_loops(ctx.clone());
     tting_os_eval::spawn_loops(ctx.clone());
+    tting_os_plugins::spawn_loops(ctx.clone());
 }

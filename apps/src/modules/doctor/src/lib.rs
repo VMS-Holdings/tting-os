@@ -388,6 +388,14 @@ async fn run(ctx: &Ctx) -> Vec<Check> {
     health_checks(&mut out).await;
     cli_checks(&mut out);
     vault_checks(ctx, &mut out);
+    let problem = tting_os_plugins::registry_problem();
+    out.push(check(
+        "plugins",
+        "Plugin registry",
+        problem.is_none(),
+        problem.unwrap_or_else(|| "signature verified".into()),
+        Some("Plugins → refresh. The last verified registry stays in use."),
+    ));
     queue_checks(ctx, &mut out).await;
     proposal_check(&ctx.paths, &mut out);
     let plan = ctx.config().loop_plan("db_backup");

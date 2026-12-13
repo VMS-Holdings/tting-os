@@ -177,5 +177,7 @@
   "connections.desc.atlassian": "Jira 와 Confluence",
   "connections.desc.github": "PR 과 이슈",
   "connections.desc.slack": "메시지와 스레드",
-  "connections.desc.google": "캘린더 · Gmail · 드라이브"
+  "connections.desc.google": "캘린더 · Gmail · 드라이브",
+  "menu.plugins": "플러그인",
+  "menu_desc.plugins": "릴리스 채널 · 자동 업데이트 · 설치한 플러그인별 설정."
 }

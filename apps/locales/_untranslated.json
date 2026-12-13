@@ -33,6 +33,23 @@
     "server.provider.atlassian",
     "server.provider.github",
     "server.provider.slack",
-    "server.provider.google"
+    "server.provider.google",
+    "plugins.kind_mcp",
+    "plugins.client.claude",
+    "plugins.client.codex",
+    "plugins.client.gemini",
+    "plugins.builtin.window_name",
+    "plugins.notice",
+    "server.error.plugin_setting_invalid",
+    "plugins.title",
+    "plugins.tab_plugins",
+    "plugins.channel_beta",
+    "plugins.channel_stable",
+    "plugins.info.version",
+    "plugins.version_line",
+    "plugins.category.communication",
+    "shell.nav.group_plugins",
+    "shell.nav_plugins",
+    "settings.menu.plugins"
   ]
 }

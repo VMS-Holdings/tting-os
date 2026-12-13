@@ -177,5 +177,7 @@
   "connections.desc.atlassian": "Jira et Confluence",
   "connections.desc.github": "Pull requests et tickets",
   "connections.desc.slack": "Messages et fils",
-  "connections.desc.google": "Agenda, Gmail et Drive"
+  "connections.desc.google": "Agenda, Gmail et Drive",
+  "menu.plugins": "Extensions",
+  "menu_desc.plugins": "Canal de publication, mises à jour automatiques et réglages de chaque extension installée."
 }

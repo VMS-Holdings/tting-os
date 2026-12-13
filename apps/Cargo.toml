@@ -46,6 +46,7 @@ tting-os-doctor = { path = "src/modules/doctor" }
 tting-os-eval = { path = "src/modules/eval" }
 tting-os-connect = { path = "src/modules/connect" }
 tting-os-accounts = { path = "src/modules/accounts" }
+tting-os-plugins = { path = "src/modules/plugins" }
 
 # 외부
 anyhow = "1"
@@ -80,6 +81,10 @@ proptest = "1"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 zeroize = "1"
 url = "2"
+tokio-util = { version = "0.7", features = ["io"] }
+tar = { version = "0.4", default-features = false }
+minisign-verify = "0.3"
+minisign = "0.11"
 
 [profile.dev]
 debug = 1

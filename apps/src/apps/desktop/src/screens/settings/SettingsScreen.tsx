@@ -2,7 +2,7 @@
 // 메뉴는 주소 #/settings?tab=<id> 로도 연다.
 import * as React from 'react'
 import { Input, ScrollArea, SidebarItem, SidebarSection } from '@tting-os/ui'
-import { ArrowLeft, Bot, Briefcase, Cable, Cpu, Database, Layers, Palette, Search, SlidersHorizontal, Stethoscope, Terminal, Wrench } from 'lucide-react'
+import { ArrowLeft, Bot, Briefcase, Cable, Cpu, Database, Layers, Palette, Puzzle, Search, SlidersHorizontal, Stethoscope, Terminal, Wrench } from 'lucide-react'
 import { useT } from '../../i18n'
 import { AdvancedPage } from './AdvancedPage'
 import { AgentTab } from './AgentTab'
@@ -12,12 +12,13 @@ import { BatchTab } from './BatchTab'
 import { ConnectionsPage } from './ConnectionsPage'
 import { DiagnosticsTab } from './DiagnosticsTab'
 import { GeneralPage } from './GeneralPage'
+import { PluginsPage } from './PluginsPage'
 import { ToolsTab } from './ToolsTab'
 import { VaultsTab } from './VaultsTab'
 import { WorkTab } from './WorkTab'
 import { SettingsPage } from './parts'
 
-const MENU_IDS = ['appearance', 'general', 'agents', 'models', 'work', 'batch', 'vaults', 'connections', 'tools', 'diagnostics', 'advanced'] as const
+const MENU_IDS = ['appearance', 'general', 'agents', 'models', 'work', 'batch', 'vaults', 'connections', 'plugins', 'tools', 'diagnostics', 'advanced'] as const
 export type MenuId = (typeof MENU_IDS)[number]
 export const isMenu = (s: string | undefined): s is MenuId => (MENU_IDS as readonly string[]).includes(s ?? '')
 
@@ -48,6 +49,7 @@ const MENUS: Menu[] = [
     icon: <Cable />,
     keys: ['settings.connections.services', 'settings.connections.custom', 'settings.connections.my_app', 'settings.connections.shared_oauth'],
   },
+  { id: 'plugins', group: 'connect', icon: <Puzzle />, keys: ['plugins.settings_channel', 'plugins.settings_auto_update'] },
   { id: 'tools', group: 'system', icon: <Terminal />, keys: ['tools.run_title', 'tools.connect_title'] },
   { id: 'diagnostics', group: 'system', icon: <Stethoscope />, keys: ['settings.doctor', 'settings.kg_title'] },
   {
@@ -115,6 +117,7 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
         {menu === 'agents' ? <AgentsPage /> : null}
         {menu === 'advanced' ? <AdvancedPage /> : null}
         {menu === 'connections' ? <ConnectionsPage /> : null}
+        {menu === 'plugins' ? <PluginsPage /> : null}
         {menu === 'models' ? <Ported menu={menu} body={<AgentTab active />} /> : null}
         {menu === 'work' ? <Ported menu={menu} body={<WorkTab active />} /> : null}
         {menu === 'batch' ? <Ported menu={menu} body={<BatchTab active />} /> : null}

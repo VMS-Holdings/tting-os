@@ -33,6 +33,7 @@ const SETTINGS: SettingsView = {
   ports: { app: 7990, memory: 7991 },
   db: { mode: 'embedded', port: 55432, external: { host: '', port: 5432, user: '', database_prefix: 'tting_os' } },
   providers: { anthropic: { mode: 'cli' } },
+  plugins: { repo: 'VMS-Holdings/tting-os-plugin', channel: 'stable', auto_update: true },
   secrets: [{ key: 'providers/anthropic/api_key', kind: 'api_key', set: true }],
   keyring_available: true,
   version: '0.1.0',

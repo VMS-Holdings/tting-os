@@ -2,6 +2,7 @@
 
 mod db;
 mod events;
+mod plugin_scheme;
 mod rpc;
 mod watchdog;
 
@@ -205,6 +206,7 @@ pub fn run() {
         .manage(wd)
         .manage(db::EmbeddedDb::default())
         .manage(shell)
+        .register_asynchronous_uri_scheme_protocol(plugin_scheme::SCHEME, plugin_scheme::handle)
         .on_window_event(|w, ev| {
             // 창을 닫아도 트레이에 남아 서버가 돈다 (07 §4).
             if w.label() == "main"

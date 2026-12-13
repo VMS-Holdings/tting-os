@@ -47,5 +47,7 @@
   "quick_open_app": "Ouvrir dans l’application",
   "render_error": "Un problème est survenu à l’affichage de cet écran",
   "workspace": "Espace de travail",
-  "app_version": "tting-os {version}"
+  "app_version": "tting-os {version}",
+  "nav.group_plugins": "Extensions",
+  "nav_plugins": "Extensions"
 }

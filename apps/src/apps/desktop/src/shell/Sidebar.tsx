@@ -7,6 +7,7 @@ import {
   KanbanSquare,
   MessagesSquare,
   NotebookPen,
+  Puzzle,
   Search,
   Settings,
   StickyNote,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react'
 import * as React from 'react'
 import { appVersion, fixtureMode } from '../api'
+import { useLatest } from './data'
 import { type MsgKey, useT } from '../i18n'
 import { go, type Route, type ScreenId } from './nav'
 import { NUMBER_SCREENS } from './shortcuts'
@@ -68,6 +70,7 @@ export function Sidebar({ route, memoCount, onSearch }: { route: Route; memoCoun
             </SidebarItem>
           ))}
         </SidebarSection>
+        <PluginMenus route={route} />
       </div>
       <div className="shrink-0 border-t border-line px-2 py-1.5">
         <SidebarItem icon={<CircleHelp />} active={is('help')} shortcut="⌘/" onClick={() => go({ screen: 'help' })}>
@@ -82,6 +85,30 @@ export function Sidebar({ route, memoCount, onSearch }: { route: Route; memoCoun
         <AppVersion />
       </div>
     </nav>
+  )
+}
+
+/** 레일의 플러그인 화면 + 켜진 플러그인의 메뉴 (04 §1-1, b07 §4-1) */
+function PluginMenus({ route }: { route: Route }) {
+  const t = useT()
+  const list = useLatest('plugins.list', {}, { scopes: ['plugins'] }).data?.items ?? []
+  const menus = list.filter((p) => !p.builtin && p.enabled && p.ui && p.menu)
+  return (
+    <SidebarSection title={t('shell.nav.group_plugins')}>
+      <SidebarItem icon={<Puzzle />} active={route.screen === 'plugins'} onClick={() => go({ screen: 'plugins' })}>
+        {t('shell.nav_plugins')}
+      </SidebarItem>
+      {menus.map((p) => (
+        <SidebarItem
+          key={p.id}
+          icon={<Puzzle />}
+          active={route.screen === 'plugin' && route.key === p.id}
+          onClick={() => go({ screen: 'plugin', key: p.id })}
+        >
+          {p.menu?.label ?? p.name}
+        </SidebarItem>
+      ))}
+    </SidebarSection>
   )
 }
 

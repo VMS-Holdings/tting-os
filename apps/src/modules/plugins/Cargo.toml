@@ -1,0 +1,51 @@
+[package]
+name = "tting-os-plugins"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+# 시험 전용 가짜 플러그인. 통합 시험이 묶음에 넣어 설치 · 실행한다.
+name = "tting-os-plugin-fixture"
+path = "fixture/plugin.rs"
+test = false
+doc = false
+
+[dependencies]
+tting-os-base.workspace = true
+tting-os-platform.workspace = true
+tting-os-config.workspace = true
+tting-os-secrets.workspace = true
+tting-os-i18n.workspace = true
+tting-os-db.workspace = true
+tting-os-runtime.workspace = true
+tting-os-mcp.workspace = true
+tting-os-server-kit.workspace = true
+tting-os-model.workspace = true
+tting-os-scrub.workspace = true
+tting-os-accounts.workspace = true
+sqlx.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+axum.workspace = true
+reqwest.workspace = true
+futures.workspace = true
+chrono.workspace = true
+regex.workspace = true
+dirs.workspace = true
+sha2.workspace = true
+hex.workspace = true
+flate2.workspace = true
+tar.workspace = true
+minisign-verify.workspace = true
+ulid.workspace = true
+
+[dev-dependencies]
+tting-os-testkit.workspace = true
+proptest.workspace = true
+tempfile.workspace = true
+minisign.workspace = true

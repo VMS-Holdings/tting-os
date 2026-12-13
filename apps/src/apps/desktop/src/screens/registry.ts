@@ -7,6 +7,8 @@ import HelpScreen from './help/HelpScreen'
 import MembersScreen from './members/MembersScreen'
 import MemoScreen from './memo/MemoScreen'
 import NotesScreen from './notes/NotesScreen'
+import PluginScreen from './plugins/PluginScreen'
+import PluginsScreen from './plugins/PluginsScreen'
 import RoomsScreen from './rooms/RoomsScreen'
 import TasksScreen from './tasks/TasksScreen'
 import TodayScreen from './today/TodayScreen'
@@ -24,4 +26,6 @@ export const SCREENS: Record<Exclude<ScreenId, 'settings'>, React.ComponentType<
   memo: MemoScreen,
   help: HelpScreen,
   docs: DocsScreen,
+  plugins: PluginsScreen,
+  plugin: PluginScreen,
 }

@@ -47,5 +47,7 @@
   "quick_open_app": "在应用中打开",
   "render_error": "绘制此页面时出错",
   "workspace": "工作区",
-  "app_version": "tting-os {version}"
+  "app_version": "tting-os {version}",
+  "nav.group_plugins": "插件",
+  "nav_plugins": "插件"
 }

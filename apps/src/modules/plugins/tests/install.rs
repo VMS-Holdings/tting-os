@@ -1,0 +1,457 @@
+//! 로컬 픽스처 서버(GitHub 릴리스 흉내)로 레지스트리 검증 · 설치 · 실행 · 거절을 본다 (04 §9).
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use axum::Router;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::IntoResponse;
+use axum::routing::get;
+use serde_json::{Value, json};
+use tting_os_config::{Config, Paths};
+use tting_os_plugins::PluginService;
+use tting_os_plugins::registry::Remote;
+use tting_os_secrets::SecretString;
+
+const REPO: &str = "VMS-Holdings/tting-os-plugin";
+const ID: &str = "fixture";
+
+type Files = Arc<Mutex<HashMap<String, Vec<u8>>>>;
+
+struct Fixture {
+    base: String,
+    files: Files,
+    keys: minisign::KeyPair,
+    _home: tempfile::TempDir,
+    paths: Paths,
+    svc: Arc<PluginService>,
+}
+
+async fn releases(
+    State(f): State<Files>,
+    Path((_o, _r)): Path<(String, String)>,
+) -> impl IntoResponse {
+    let files = f.lock().unwrap();
+    let mut tags: Vec<&str> = files
+        .keys()
+        .filter_map(|k| k.split('/').nth(4))
+        .filter(|t| t.starts_with("registry-v"))
+        .collect();
+    tags.sort();
+    tags.dedup();
+    let base = files.get("__base").cloned().unwrap_or_default();
+    let base = String::from_utf8(base).unwrap();
+    let list: Vec<Value> = tags
+        .iter()
+        .map(|t| {
+            let assets: Vec<Value> = ["registry.json", "registry.json.minisig"]
+                .iter()
+                .map(|n| json!({"name": n, "browser_download_url": format!("{base}/dl/{REPO}/releases/download/{t}/{n}")}))
+                .collect();
+            json!({"tag_name": t, "assets": assets})
+        })
+        .collect();
+    axum::Json(list)
+}
+
+async fn download(State(f): State<Files>, Path(rest): Path<String>) -> impl IntoResponse {
+    match f.lock().unwrap().get(&rest) {
+        Some(b) => (StatusCode::OK, b.clone()).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+fn tgz(entries: &[(&str, Vec<u8>, u32)]) -> Vec<u8> {
+    let mut b = tar::Builder::new(flate2::write::GzEncoder::new(
+        Vec::new(),
+        flate2::Compression::fast(),
+    ));
+    for (name, data, mode) in entries {
+        let mut h = tar::Header::new_gnu();
+        h.set_size(data.len() as u64);
+        h.set_mode(*mode);
+        h.set_entry_type(tar::EntryType::Regular);
+        h.set_cksum();
+        b.append_data(&mut h, format!("./{name}"), data.as_slice())
+            .unwrap();
+    }
+    b.into_inner().unwrap().finish().unwrap()
+}
+
+fn manifest(version: &str, network: &[&str]) -> Value {
+    json!({
+        "id": ID, "version": version, "manifestVersion": 1, "minAppVersion": "0.1.0",
+        "name": "$t:name", "description": "$t:description", "category": "developer",
+        "publisher": "tting official", "channel": "stable",
+        "server": {"bin": "bin/fixture", "args": []}, "ui": "ui/index.html",
+        "menu": {"section": "tools", "label": "$t:name"},
+        "settings": [
+            {"key": "greeting", "type": "text", "label": "$t:s.greeting", "default": "", "maxLength": 40},
+            {"key": "token", "type": "secret", "label": "$t:s.token"}
+        ],
+        "mcp": {"name": "fixture", "args": ["mcp"]},
+        "permissions": {"network": network, "filesystem": ["data"], "run": []},
+        "platforms": [tting_os_platform::platform_name()]
+    })
+}
+
+fn bundle(version: &str, network: &[&str]) -> Vec<u8> {
+    let exe = std::fs::read(env!("CARGO_BIN_EXE_tting-os-plugin-fixture")).unwrap();
+    tgz(&[
+        ("plugin.json", manifest(version, network).to_string().into_bytes(), 0o644),
+        ("bin/fixture", exe, 0o755),
+        ("locales/en.json", br#"{"name":"Fixture","description":"Test","s":{"greeting":"Greeting","token":"Token"}}"#.to_vec(), 0o644),
+        ("locales/ko.json", r#"{"name":"픽스처","description":"시험","s":{"greeting":"인사","token":"토큰"}}"#.as_bytes().to_vec(), 0o644),
+        ("ui/index.html", b"<!doctype html><script></script>".to_vec(), 0o644),
+    ])
+}
+
+impl Fixture {
+    async fn new() -> Self {
+        Self::with_db(None).await
+    }
+
+    async fn with_db(app_db: Option<sqlx::PgPool>) -> Self {
+        let files: Files = Arc::default();
+        let app = Router::new()
+            .route("/api/repos/{o}/{r}/releases", get(releases))
+            .route("/dl/{*rest}", get(download))
+            .with_state(files.clone());
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        files
+            .lock()
+            .unwrap()
+            .insert("__base".into(), base.clone().into_bytes());
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::at(home.path(), tting_os_testkit::repo_root());
+        paths.ensure().unwrap();
+        let ctx =
+            tting_os_runtime::Ctx::for_test(paths.clone(), Config::default(), app_db, None, None);
+        let keys = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
+            .unwrap();
+        let svc = PluginService::new(
+            ctx,
+            Remote::new(&format!("{base}/api"), &format!("{base}/dl")),
+            vec![keys.pk.to_base64()],
+        );
+        Self {
+            base,
+            files,
+            keys,
+            _home: home,
+            paths,
+            svc,
+        }
+    }
+
+    fn put(&self, path: &str, body: Vec<u8>) {
+        self.files.lock().unwrap().insert(path.into(), body);
+    }
+
+    fn asset_url(&self, version: &str) -> String {
+        let p = tting_os_platform::platform_name();
+        format!(
+            "{}/dl/{REPO}/releases/download/{ID}-v{version}/{ID}-{version}-{p}.tar.gz",
+            self.base
+        )
+    }
+
+    /// 묶음을 올리고 (sha 를 덮어쓸 수 있다) 그 버전들로 레지스트리를 서명해 낸다.
+    fn publish(
+        &self,
+        serial: u64,
+        versions: &[(&str, Vec<u8>, Option<&str>)],
+        delisted: Value,
+        sign_with: Option<&minisign::KeyPair>,
+    ) {
+        let p = tting_os_platform::platform_name();
+        let mut vs = Vec::new();
+        for (v, body, sha) in versions {
+            let url = self.asset_url(v);
+            self.put(
+                url.strip_prefix(&format!("{}/dl/", self.base)).unwrap(),
+                body.clone(),
+            );
+            let sha = sha
+                .map(str::to_string)
+                .unwrap_or_else(|| tting_os_base::hash::sha256_hex(body));
+            vs.push(
+                json!({"version": v, "manifestVersion": 1, "minAppVersion": "0.1.0",
+                "assets": {p: {"url": url, "sha256": sha, "size": body.len()}}}),
+            );
+        }
+        let reg = json!({"schema": 1, "serial": serial, "generated_at": "2026-12-14T00:00:00Z", "repo": REPO,
+            "plugins": [{"id": ID, "channel": "stable", "category": "developer", "publisher": "tting official",
+                "name": {"en": "Fixture", "ko": "픽스처"}, "description": {"en": "Test"}, "versions": vs}],
+            "delisted": delisted}).to_string();
+        let kp = sign_with.unwrap_or(&self.keys);
+        let sig = minisign::sign(
+            Some(&kp.pk),
+            &kp.sk,
+            reg.as_bytes(),
+            Some("tting-os plugin registry"),
+            None,
+        )
+        .unwrap();
+        let tag = format!("{REPO}/releases/download/registry-v{serial:04}");
+        self.put(&format!("{tag}/registry.json"), reg.into_bytes());
+        self.put(
+            &format!("{tag}/registry.json.minisig"),
+            sig.to_string().into_bytes(),
+        );
+    }
+
+    fn clear_registries(&self) {
+        self.files
+            .lock()
+            .unwrap()
+            .retain(|k, _| !k.contains("/registry-v"));
+    }
+}
+
+#[tokio::test]
+async fn install_run_configure_and_remove() {
+    let f = Fixture::new().await;
+    f.publish(1, &[("0.1.0", bundle("0.1.0", &[]), None)], json!([]), None);
+
+    let first = f.svc.install(ID, None, None).await.unwrap();
+    assert_eq!(first["status"], "consent_required");
+    assert!(
+        !f.paths.plugins_dir().join(ID).exists(),
+        "동의 전에는 설치하지 않는다"
+    );
+    let consent = first["consent"].as_str().unwrap().to_string();
+    assert_eq!(
+        f.svc.install(ID, None, Some("wrong")).await.unwrap()["status"],
+        "consent_required"
+    );
+
+    // SAFETY: 이 시험 프로세스 안에서만 쓰는 값. 플러그인에 물려지지 않는지 본다.
+    unsafe { std::env::set_var("TTING_OS_FIXTURE_LEAK", "x") };
+    let done = f.svc.install(ID, None, Some(&consent)).await.unwrap();
+    assert_eq!(done["status"], "installed");
+    assert!(
+        f.paths
+            .plugins_dir()
+            .join(ID)
+            .join("0.1.0/bin/fixture")
+            .is_file()
+    );
+
+    let r = f
+        .svc
+        .call(ID, "greet", json!({"name": "Ana"}))
+        .await
+        .unwrap();
+    assert_eq!(r["text"], "Hello, Ana!");
+    let env = f.svc.call(ID, "env", json!({})).await.unwrap();
+    assert_eq!(env["id"], ID);
+    assert!(env["leak"].is_null(), "앱 서버 환경변수는 넘기지 않는다");
+
+    std::fs::write(f.paths.config_file(), "language: en\n").unwrap();
+    let rev = tting_os_config::revision_of("language: en\n");
+    f.svc
+        .configure(ID, "greeting", json!("Hi"), Some(&rev))
+        .await
+        .unwrap();
+    assert_eq!(
+        f.svc
+            .call(ID, "greet", json!({"name": "Ana"}))
+            .await
+            .unwrap()["text"],
+        "Hi, Ana!"
+    );
+    let e = f
+        .svc
+        .configure(ID, "token", json!("x"), None)
+        .await
+        .unwrap_err();
+    assert_eq!(e.key(), Some("server.error.plugin_secret_via_configure"));
+    assert!(
+        !std::fs::read_to_string(f.paths.config_file())
+            .unwrap()
+            .contains("token")
+    );
+
+    f.svc
+        .set_secret(ID, "token", SecretString::new("s3"))
+        .await
+        .unwrap();
+    let got = f
+        .svc
+        .call(ID, "secret", json!({"key": "token"}))
+        .await
+        .unwrap();
+    assert_eq!(got["result"]["value"], "s3");
+    let denied = f
+        .svc
+        .call(ID, "secret", json!({"key": "other"}))
+        .await
+        .unwrap();
+    assert!(
+        denied["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("forbidden")
+    );
+    let run = f.svc.call(ID, "run", json!({"cmd": "ls"})).await.unwrap();
+    assert!(
+        run["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("forbidden")
+    );
+
+    let list = f.svc.list().await.unwrap();
+    let item = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == ID)
+        .unwrap();
+    assert_eq!(item["name"], "Fixture");
+    assert_eq!(item["secrets"][0]["set"], true);
+    assert!(
+        item["mcp"]["commands"]["claude"]
+            .as_str()
+            .unwrap()
+            .ends_with("tting-os plugin-mcp fixture")
+    );
+    assert_eq!(list["items"][0]["id"], "window");
+
+    f.svc.remove(ID).await.unwrap();
+    assert!(!f.paths.plugins_dir().join(ID).exists());
+    assert!(tting_os_plugins::state::read(&f.paths).is_empty());
+    let e = f.svc.call(ID, "greet", json!({})).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.plugin_not_running"));
+}
+
+#[tokio::test]
+async fn wrong_signature_keeps_previous_registry() {
+    let f = Fixture::new().await;
+    let other =
+        minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519).unwrap();
+    f.publish(
+        1,
+        &[("0.1.0", bundle("0.1.0", &[]), None)],
+        json!([]),
+        Some(&other),
+    );
+    let c = f.svc.catalog(true).await.unwrap();
+    assert_eq!(c["items"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        c["registry"]["error"]["key"],
+        "server.error.plugin_registry_signature"
+    );
+    let e = f.svc.install(ID, None, None).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.plugin_registry_signature"));
+
+    f.clear_registries();
+    f.publish(2, &[("0.1.0", bundle("0.1.0", &[]), None)], json!([]), None);
+    assert_eq!(f.svc.catalog(true).await.unwrap()["registry"]["serial"], 2);
+    f.publish(
+        3,
+        &[("0.2.0", bundle("0.2.0", &[]), None)],
+        json!([]),
+        Some(&other),
+    );
+    let c = f.svc.catalog(true).await.unwrap();
+    assert_eq!(c["registry"]["serial"], 2, "서명이 틀리면 이전 것을 쓴다");
+    assert!(
+        c["registry"]["stale"]
+            .as_str()
+            .unwrap()
+            .contains("signature")
+    );
+}
+
+#[tokio::test]
+async fn serial_rollback_is_rejected() {
+    let f = Fixture::new().await;
+    f.publish(5, &[("0.1.0", bundle("0.1.0", &[]), None)], json!([]), None);
+    assert_eq!(f.svc.registry(true).await.unwrap().serial, 5);
+    f.clear_registries();
+    f.publish(4, &[("0.0.9", bundle("0.0.9", &[]), None)], json!([]), None);
+    let reg = f.svc.registry(true).await.unwrap();
+    assert_eq!(reg.serial, 5);
+    assert!(f.svc.registry_error().unwrap().contains("older"));
+}
+
+#[tokio::test]
+async fn sha_mismatch_leaves_nothing_on_disk() {
+    let f = Fixture::new().await;
+    let wrong = "0".repeat(64);
+    f.publish(
+        1,
+        &[("0.1.0", bundle("0.1.0", &[]), Some(wrong.as_str()))],
+        json!([]),
+        None,
+    );
+    let e = f.svc.install(ID, None, None).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.plugin_hash_mismatch"));
+    assert!(!f.paths.plugins_dir().join(ID).exists());
+    let staging = f.paths.plugins_dir().join(".staging");
+    assert!(!staging.exists() || std::fs::read_dir(staging).unwrap().next().is_none());
+}
+
+#[tokio::test]
+async fn update_asks_again_when_permissions_grow_and_security_delist_disables() {
+    let f = Fixture::new().await;
+    f.publish(1, &[("0.1.0", bundle("0.1.0", &[]), None)], json!([]), None);
+    let c = f.svc.install(ID, None, None).await.unwrap()["consent"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    f.svc.install(ID, None, Some(&c)).await.unwrap();
+
+    f.publish(
+        2,
+        &[("0.2.0", bundle("0.2.0", &["api.example.com"]), None)],
+        json!([]),
+        None,
+    );
+    let u = f.svc.update(ID, None).await.unwrap();
+    assert_eq!(u["status"], "consent_required");
+    assert_eq!(u["permissions"]["network"][0], "api.example.com");
+    let st = tting_os_plugins::state::read(&f.paths);
+    assert_eq!(st[ID].version.as_deref(), Some("0.1.0"));
+    assert_eq!(st[ID].needs_consent.as_deref(), Some("0.2.0"));
+    let u = f.svc.update(ID, u["consent"].as_str()).await.unwrap();
+    assert_eq!(u["version"], "0.2.0");
+    assert_eq!(
+        f.svc.call(ID, "greet", json!({"name": "B"})).await.unwrap()["text"],
+        "Hello, B!"
+    );
+
+    f.publish(3, &[], json!([{"id": ID, "reason": "security"}]), None);
+    f.svc.registry(true).await.unwrap();
+    let st = tting_os_plugins::state::read(&f.paths);
+    assert_eq!(st[ID].delisted.as_deref(), Some("security"));
+    assert!(!st[ID].enabled);
+    let e = f.svc.toggle(ID, true).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.plugin_delisted"));
+    f.svc.shutdown_all().await;
+}
+
+/// DB 캐시: 서버를 다시 띄워도 이미 믿은 serial 보다 작은 레지스트리는 거절한다. `TTING_OS_TEST_PG_URL` 일 때만.
+#[tokio::test]
+async fn cached_serial_survives_restart() {
+    let Some(pool) = tting_os_db::testing_db(tting_os_db::Db::App).await else {
+        return;
+    };
+    let f = Fixture::with_db(Some(pool.clone())).await;
+    f.publish(7, &[("0.1.0", bundle("0.1.0", &[]), None)], json!([]), None);
+    assert_eq!(f.svc.registry(true).await.unwrap().serial, 7);
+    let again = tting_os_plugins::PluginService::new(
+        tting_os_runtime::Ctx::for_test(f.paths.clone(), Config::default(), Some(pool), None, None),
+        Remote::new(&format!("{}/api", f.base), &format!("{}/dl", f.base)),
+        vec![f.keys.pk.to_base64()],
+    );
+    f.clear_registries();
+    f.publish(6, &[("0.0.9", bundle("0.0.9", &[]), None)], json!([]), None);
+    assert_eq!(again.registry(true).await.unwrap().serial, 7);
+    assert!(again.registry_error().unwrap().contains("older"));
+}
