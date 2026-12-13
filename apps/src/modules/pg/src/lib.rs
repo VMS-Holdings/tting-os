@@ -92,17 +92,17 @@ pub fn start(opts: Options) -> AppResult<Embedded> {
         .arg("-l")
         .arg(&opts.log)
         .args(["-w", "-t", "30"])
+        // 파이프로 받지 않는다: Windows 에서는 postgres 가 핸들을 물려받아 읽기가 끝나지 않는다. 원인은 로그에서 본다.
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::piped());
+        .stderr(Stdio::null());
     tting_os_platform::prepare_command(&mut cmd);
-    let out = cmd
-        .output()
+    let status = cmd
+        .status()
         .map_err(|e| AppError::unavailable(format!("pg_ctl start failed: {e}")))?;
-    if !out.status.success() {
+    if !status.success() {
         return Err(AppError::unavailable(format!(
-            "postgres did not start: {} {}",
-            String::from_utf8_lossy(&out.stderr).trim(),
+            "postgres did not start: {}",
             log_tail(&opts.log)
         )));
     }
