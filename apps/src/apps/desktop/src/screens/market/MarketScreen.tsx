@@ -113,7 +113,6 @@ function SkuBadges({ c }: { c: SkuCard }) {
       <Badge tone="neutral">{t(`market.kind.${c.skuKind}`)}</Badge>
       {c.publisher.official ? <Badge tone="accent">{t('market.badge.official')}</Badge> : null}
       {c.saleMode === 'RUN_PACK' ? <Badge tone="outline">{t('market.badge.once')}</Badge> : null}
-      {c.localInstall === 'allowed' ? <Badge tone="outline">{t('market.badge.local')}</Badge> : null}
       {c.machineTranslated ? <Badge tone="outline">{t('market.badge.translated')}</Badge> : null}
       <Badge tone="outline">{p ?? t('market.free')}</Badge>
     </div>
@@ -285,14 +284,6 @@ function Detail({ skuId, active, onSignIn }: { skuId: string; active: boolean; o
     }
   }
 
-  const install = async () => {
-    setBusy(true)
-    const r = await act('market.install', { sku_id: skuId })
-    setBusy(false)
-    if (r) toast(t('market.installed_toast', { name: r.name }), { level: 'ok' })
-    d.reload()
-  }
-
   if (d.error)
     return (
       <div className="px-6 py-4">
@@ -333,17 +324,11 @@ function Detail({ skuId, active, onSignIn }: { skuId: string; active: boolean; o
             {t(`market.run_${x.run_kind}`)}
           </Button>
         ) : null}
-        {x.signed_in && x.local_install === 'allowed' ? (
-          <Button variant="secondary" disabled={!online || busy} onClick={() => void install()}>
-            {x.installed ? t('market.reinstall') : t('market.install')}
-          </Button>
-        ) : null}
         <Button variant="ghost" onClick={() => void openUrl(x.web_url)}>
           {t('market.open_in_tting')}
         </Button>
       </div>
       {x.signed_in && x.cloud_runnable && !x.cloud_runs ? <p className="text-meta text-ink2">{t('market.cloud_runs_off')}</p> : null}
-      {x.local_install === 'denied' ? <p className="text-meta text-ink2">{t('market.cloud_only')}</p> : null}
       {s.description ? <Markdown onLink={(h) => void openUrl(h)}>{s.description}</Markdown> : <p className="text-sub text-ink2">{s.summary}</p>}
       <Section title={t('market.requirements')} count={x.requirements.length}>
         {x.requirements.map((r) => (
@@ -406,11 +391,9 @@ function BackLink() {
 
 function Mine({ active }: { active: boolean }) {
   const t = useT()
-  const installs = useLatest('market.installs', {}, { active, scopes: SCOPES })
   const runs = useLatest('market.runs', {}, { active, scopes: SCOPES })
   const settings = useSettings()
   const home = settings.data?.paths.home
-  const [del, setDel] = React.useState<string | null>(null)
 
   const open = async (r: MarketRun) => {
     const first = r.artifact_refs[0]
@@ -437,47 +420,6 @@ function Mine({ active }: { active: boolean }) {
           />
         ))}
       </Section>
-      <Section
-        title={t('market.mine.installs')}
-        count={installs.data?.items.length}
-        actions={
-          <Button size="sm" variant="ghost" onClick={() => void act('market.check_updates', {}).then(() => installs.reload())}>
-            {t('market.check_updates')}
-          </Button>
-        }
-      >
-        {installs.error ? <ErrorLine onRetry={installs.reload}>{installs.error}</ErrorLine> : null}
-        {installs.data?.items.length === 0 ? <EmptyState compact icon={<PackageOpen />} title={t('market.mine.no_installs')} /> : null}
-        {installs.data?.items.map((i) => (
-          <ListRow
-            key={i.id}
-            title={i.name}
-            subtitle={i.error_key ? t(i.error_key) : t('market.revision', { revision: i.revision })}
-            meta={
-              <>
-                {i.update_available ? <Badge tone="warn">{t('market.update_available', { revision: i.latest_revision ?? 0 })}</Badge> : null}
-                <Badge tone={i.state === 'failed' ? 'danger' : 'neutral'}>{t(`market.install_state.${i.state}`)}</Badge>
-                {i.state === 'installed' ? (
-                  <Button size="sm" variant="ghost" onClick={() => setDel(i.id)}>
-                    {t('market.uninstall')}
-                  </Button>
-                ) : null}
-              </>
-            }
-            onClick={() => go({ screen: 'market', key: i.sku_id })}
-          />
-        ))}
-      </Section>
-      <AlertDialog
-        open={!!del}
-        onOpenChange={(o) => !o && setDel(null)}
-        title={t('market.uninstall_title')}
-        description={t('market.uninstall_body')}
-        confirmLabel={t('market.uninstall')}
-        cancelLabel={t('common.cancel')}
-        danger
-        onConfirm={() => del && void act('market.uninstall', { install_id: del }).then(() => installs.reload())}
-      />
     </div>
   )
 }

@@ -14,7 +14,6 @@ pub struct Config {
     pub tting: TtingSettings,
     /// 받을 workspace · project 목록 (02 §1-1).
     pub workspaces: Vec<WorkspaceConfig>,
-    pub market: MarketSettings,
     pub plugins: PluginSettings,
     pub providers: BTreeMap<String, ProviderConfig>,
     pub ports: PortSettings,
@@ -372,22 +371,6 @@ pub struct ProjectConfig {
 pub struct GitSource {
     pub url: String,
     pub branch: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct MarketSettings {
-    pub show_cloud_only: bool,
-    pub auto_check_updates: bool,
-}
-
-impl Default for MarketSettings {
-    fn default() -> Self {
-        Self {
-            show_cloud_only: true,
-            auto_check_updates: true,
-        }
-    }
 }
 
 /// 플러그인 (04). 플러그인별 섹션은 `plugins.<id>` 아래 `sections` 로 남는다.

@@ -183,7 +183,7 @@
   "menu.account": "Conta",
   "menu_desc.account": "Seu login no tting e o endereço do serviço",
   "menu.marketplace": "Marketplace",
-  "menu_desc.marketplace": "Execução no tting, o que a lista mostra e verificação de atualizações",
+  "menu_desc.marketplace": "Execução no tting",
   "account.tting": "Conta do tting",
   "account.signed_out": "Não conectado",
   "account.hint": "Entra com OAuth no navegador. O token fica no chaveiro do sistema.",
@@ -196,9 +196,5 @@
   "account.mcp_url": "Endereço MCP do tting",
   "account.mcp_url_hint": "O login e as execuções usam este endereço. Entre novamente após alterar.",
   "marketplace.cloud_runs": "Executar no tting",
-  "marketplace.cloud_runs_hint": "Itens por execução e de uso direto rodam no tting e usam pontos.",
-  "marketplace.show_cloud_only": "Mostrar itens que só rodam no tting",
-  "marketplace.show_cloud_only_hint": "Desativado, a lista mostra só o que pode ser instalado aqui.",
-  "marketplace.auto_check_updates": "Verificar novas versões",
-  "marketplace.auto_check_updates_hint": "Verifica a cada hora e avisa. Nada muda até reinstalar."
+  "marketplace.cloud_runs_hint": "Itens por execução e de uso direto rodam no tting e usam pontos."
 }

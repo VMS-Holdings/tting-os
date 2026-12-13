@@ -22,8 +22,6 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("tting.cloud_runs", Kind::Bool, false),
     Editable::new("tting.api_url", Kind::Url, false),
     Editable::new("tting.mcp_url", Kind::Url, false),
-    Editable::new("market.show_cloud_only", Kind::Bool, false),
-    Editable::new("market.auto_check_updates", Kind::Bool, false),
     Editable::new("ports.app", Kind::Port, true),
     Editable::new("ports.memory", Kind::Port, true),
     Editable::new("db.mode", Kind::OneOf(&["embedded", "external"]), true),
@@ -224,7 +222,6 @@ async fn get(ctx: &Ctx) -> AppResult<Value> {
         "providers": providers,
         "plugins": { "repo": c.plugins.repo, "channel": c.plugins.channel, "auto_update": c.plugins.auto_update },
         "tting": { "api_url": c.tting.api_url, "mcp_url": c.tting.mcp_url, "cloud_runs": c.tting.cloud_runs },
-        "market": c.market,
         "secrets": secrets,
         "keyring_available": keyring_ok,
         "version": tting_os_base::VERSION,
@@ -460,15 +457,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn tting_and_market_settings() {
+    async fn tting_settings() {
         let (_d, c) = ctx();
         let r = rpc(c.clone());
         for (path, value) in [
             ("tting.api_url", json!("https://api.staging.example/")),
             ("tting.mcp_url", json!("http://127.0.0.1:9100/mcp")),
             ("tting.cloud_runs", json!(false)),
-            ("market.show_cloud_only", json!(false)),
-            ("market.auto_check_updates", json!(false)),
         ] {
             r.call("settings.set", json!({ "path": path, "value": value }))
                 .await
@@ -477,9 +472,7 @@ mod tests {
         let cfg = c.config();
         assert_eq!(cfg.tting.api_url, "https://api.staging.example");
         assert_eq!(cfg.tting.mcp_url, "http://127.0.0.1:9100/mcp");
-        assert!(
-            !cfg.tting.cloud_runs && !cfg.market.show_cloud_only && !cfg.market.auto_check_updates
-        );
+        assert!(!cfg.tting.cloud_runs);
         for bad in ["http://evil.example", "https://u:p@x.example", "not a url"] {
             assert!(
                 r.call(
@@ -493,6 +486,5 @@ mod tests {
         }
         let g = r.call("settings.get", json!({})).await.unwrap();
         assert_eq!(g["tting"]["cloud_runs"], false);
-        assert_eq!(g["market"]["show_cloud_only"], false);
     }
 }

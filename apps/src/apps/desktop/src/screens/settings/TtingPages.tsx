@@ -90,8 +90,6 @@ export function MarketplacePage() {
   if (!data) return null
   const rows: { path: string; id: string; on: boolean; label: string; hint: string }[] = [
     { path: 'tting.cloud_runs', id: 'cloud-runs', on: data.tting.cloud_runs, label: 'settings.marketplace.cloud_runs', hint: 'settings.marketplace.cloud_runs_hint' },
-    { path: 'market.show_cloud_only', id: 'show-cloud-only', on: data.market.show_cloud_only, label: 'settings.marketplace.show_cloud_only', hint: 'settings.marketplace.show_cloud_only_hint' },
-    { path: 'market.auto_check_updates', id: 'auto-updates', on: data.market.auto_check_updates, label: 'settings.marketplace.auto_check_updates', hint: 'settings.marketplace.auto_check_updates_hint' },
   ]
   return (
     <SettingsPage title={t('settings.menu.marketplace')} description={t('settings.menu_desc.marketplace')}>

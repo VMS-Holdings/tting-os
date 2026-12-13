@@ -183,7 +183,7 @@
   "menu.account": "账户",
   "menu_desc.account": "tting 登录和服务地址",
   "menu.marketplace": "市场",
-  "menu_desc.marketplace": "在 tting 中运行、列表显示和更新检查",
+  "menu_desc.marketplace": "在 tting 中运行",
   "account.tting": "tting 账户",
   "account.signed_out": "未登录",
   "account.hint": "在浏览器中通过 OAuth 登录，令牌保存在系统钥匙串中。",
@@ -196,9 +196,5 @@
   "account.mcp_url": "tting MCP 地址",
   "account.mcp_url_hint": "登录和在 tting 中运行都使用此地址。更改后请重新登录。",
   "marketplace.cloud_runs": "在 tting 中运行",
-  "marketplace.cloud_runs_hint": "按次和即用型项目在 tting 中运行并消耗积分。",
-  "marketplace.show_cloud_only": "显示只能在 tting 中运行的项目",
-  "marketplace.show_cloud_only_hint": "关闭后，列表只显示可安装到这台电脑的项目。",
-  "marketplace.auto_check_updates": "检查新版本",
-  "marketplace.auto_check_updates_hint": "每小时检查已安装项目并通知你。重新安装前不会有任何变化。"
+  "marketplace.cloud_runs_hint": "按次和即用型项目在 tting 中运行并消耗积分。"
 }

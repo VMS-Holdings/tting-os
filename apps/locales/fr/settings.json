@@ -183,7 +183,7 @@
   "menu.account": "Compte",
   "menu_desc.account": "Votre connexion tting et l’adresse du service",
   "menu.marketplace": "Marketplace",
-  "menu_desc.marketplace": "Exécution dans tting, contenu de la liste et mises à jour",
+  "menu_desc.marketplace": "Exécution dans tting",
   "account.tting": "Compte tting",
   "account.signed_out": "Non connecté",
   "account.hint": "Connexion OAuth dans le navigateur. Le jeton reste dans le trousseau du système.",
@@ -196,9 +196,5 @@
   "account.mcp_url": "Adresse MCP de tting",
   "account.mcp_url_hint": "La connexion et les exécutions utilisent cette adresse. Reconnectez-vous après modification.",
   "marketplace.cloud_runs": "Exécuter dans tting",
-  "marketplace.cloud_runs_hint": "Les produits à l’exécution et prêts à l’emploi tournent dans tting et utilisent des points.",
-  "marketplace.show_cloud_only": "Afficher les produits qui ne tournent que dans tting",
-  "marketplace.show_cloud_only_hint": "Désactivé, la liste n’affiche que ce qui s’installe sur cet ordinateur.",
-  "marketplace.auto_check_updates": "Rechercher les nouvelles versions",
-  "marketplace.auto_check_updates_hint": "Vérifie chaque heure et vous prévient. Rien ne change avant la réinstallation."
+  "marketplace.cloud_runs_hint": "Les produits à l’exécution et prêts à l’emploi tournent dans tting et utilisent des points."
 }

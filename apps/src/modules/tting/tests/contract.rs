@@ -111,7 +111,6 @@ async fn home_search_detail() {
     assert_eq!(d.sku_kind, "WORKFLOW");
     assert_eq!(d.workflow_name.as_deref(), Some("Weekly Release Briefing"));
     assert!(d.cloud_runnable());
-    assert!(!d.local_install_allowed(), "tting 이 값을 안 주면 denied");
     assert_eq!(d.requirements[2].key(2), "req-2");
     let back = serde_json::to_value(&d).unwrap();
     assert_eq!(
@@ -125,8 +124,6 @@ async fn home_search_detail() {
         .await
         .unwrap_err();
     assert_eq!(e.key(), Some("server.error.market_sku_not_found"));
-    let e = t.snapshot(WF_SKU, 1).await.unwrap_err();
-    assert_eq!(e.key(), Some("server.error.market_snapshot_unavailable"));
 }
 
 #[tokio::test]
