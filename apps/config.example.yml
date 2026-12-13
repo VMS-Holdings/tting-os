@@ -1,0 +1,51 @@
+# ~/.tting/config.yml — Settings 화면이 고친다. 손으로 고쳐도 되지만 같은 일을 화면에서 다 할 수 있다.
+# 비밀 값은 이 파일에 넣지 않는다. API 키 · 토큰 · 비밀번호는 Settings 에서 넣고 OS 키 저장소에 저장된다.
+language: en                    # en | ja | zh-Hans | ko | es | fr | pt-BR
+theme: system                   # system | light | dark
+
+tting:
+  api_url: https://api.tting.ai
+  region: auto
+  cloud_runs: true
+
+workspaces: []                  # Settings → Workspaces
+
+vaults:
+  default:
+    title: default
+    default: true
+
+market:
+  show_cloud_only: true
+  auto_check_updates: true
+
+plugins:
+  repo: VMS-Holdings/tting-os-plugin
+  channel: stable               # stable | beta
+  auto_update: true
+
+accounts: {}
+people:
+  - handle: me
+    name: Me
+    me: true
+
+models:
+  conversation: claude-opus-5-5
+  judge: claude-sonnet-5-5
+  batch: claude-haiku-5-5
+providers:
+  anthropic: { mode: api_key }  # api_key | cli_login | tting_gateway | off
+  google: { mode: off }
+  openai: { mode: off }
+
+db:
+  mode: embedded                # embedded | external
+  port: 7992
+
+ports: { app: 7990, memory: 7991 }
+autostart: true
+telemetry: { crash_reports: false, usage: false }
+
+kg: { backend: postgres }
+outputs: { enabled: false }

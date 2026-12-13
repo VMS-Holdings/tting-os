@@ -1,0 +1,11 @@
+{
+  "app.name": "tting-os",
+  "action.save": "저장",
+  "action.cancel": "취소",
+  "action.back": "뒤로",
+  "action.restart_now": "지금 다시 시작",
+  "state.saved": "저장했습니다",
+  "state.error": "문제가 생겼습니다: {message}",
+  "state.server_offline": "앱 서버가 꺼져 있습니다. 자동으로 다시 켭니다.",
+  "dev_mode.banner": "개발 모드 — 데이터 폴더 {path}"
+}

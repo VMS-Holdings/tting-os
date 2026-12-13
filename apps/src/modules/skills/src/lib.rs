@@ -1,0 +1,284 @@
+//! 내장 시스템 프롬프트 (`skills/<맥락>/<이름>/SKILL.md`).
+//!
+//! - 사용자 사본(`~/.tting/skills/...`)을 먼저 읽고, 파일·`## 키` 섹션이 없거나 슬롯이 깨졌으면
+//!   번들 원본으로 폴백한다.
+//! - MCP 도구 설명·인자 설명·응답 요약도 코드가 아니라 여기 `## <도구>` · `## <도구>.args.<인자>` ·
+//!   `## <도구>.answer` 섹션에 둔다.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock};
+
+use tting_os_base::{AppError, AppResult};
+
+mod copy;
+pub use copy::{SkillDoc, replace_sections, slots_in, valid_id};
+
+#[derive(Debug, Clone, Default)]
+pub struct Skill {
+    pub dir: PathBuf,
+    pub sections: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Skills {
+    code: BTreeMap<String, Skill>,
+    user: BTreeMap<String, Skill>,
+}
+
+impl Skills {
+    pub fn load(code_dir: &Path, user_dir: &Path) -> Self {
+        Self {
+            code: scan(code_dir),
+            user: scan(user_dir),
+        }
+    }
+
+    pub fn ids(&self) -> impl Iterator<Item = &str> {
+        self.code.keys().map(String::as_str)
+    }
+
+    pub fn dir(&self, id: &str) -> Option<&Path> {
+        self.user
+            .get(id)
+            .or_else(|| self.code.get(id))
+            .map(|s| s.dir.as_path())
+    }
+
+    /// `## key` 섹션. 사용자 사본에 없으면 원본.
+    pub fn section(&self, id: &str, key: &str) -> Option<&str> {
+        self.user
+            .get(id)
+            .and_then(|s| s.sections.get(key))
+            .or_else(|| self.code.get(id).and_then(|s| s.sections.get(key)))
+            .map(String::as_str)
+    }
+
+    pub fn require_section(&self, id: &str, key: &str) -> AppResult<&str> {
+        self.section(id, key)
+            .ok_or_else(|| AppError::internal(format!("스킬 섹션 없음: {id} ## {key}")))
+    }
+
+    /// 섹션을 슬롯으로 채운다. 사용자 사본의 슬롯이 깨졌으면 원본으로 다시 한다.
+    /// 값이 `None` 인 슬롯이 든 줄은 통째로 뺀다.
+    pub fn render(&self, id: &str, key: &str, slots: &Slots) -> AppResult<String> {
+        if let Some(user) = self.user.get(id).and_then(|s| s.sections.get(key)) {
+            if let Ok(out) = render_template(user, slots) {
+                return Ok(out);
+            }
+            tracing::warn!(id, key, "사용자 스킬 사본 슬롯 오류 → 원본 사용");
+        }
+        let tpl = self
+            .code
+            .get(id)
+            .and_then(|s| s.sections.get(key))
+            .ok_or_else(|| AppError::internal(format!("스킬 섹션 없음: {id} ## {key}")))?;
+        render_template(tpl, slots)
+    }
+
+    /// 사용자 사본이 아니라 원본만 (테스트·doctor 용).
+    pub fn code_skill(&self, id: &str) -> Option<&Skill> {
+        self.code.get(id)
+    }
+
+    pub fn has_user_copy(&self, id: &str) -> bool {
+        self.user.contains_key(id)
+    }
+}
+
+pub type Slots = BTreeMap<String, Option<String>>;
+
+#[macro_export]
+macro_rules! slots {
+    ($($k:expr => $v:expr),* $(,)?) => {{
+        let mut m = $crate::Slots::new();
+        $( m.insert($k.to_string(), $crate::IntoSlot::into_slot($v)); )*
+        m
+    }};
+}
+
+pub trait IntoSlot {
+    fn into_slot(self) -> Option<String>;
+}
+impl IntoSlot for String {
+    fn into_slot(self) -> Option<String> {
+        Some(self)
+    }
+}
+impl IntoSlot for &str {
+    fn into_slot(self) -> Option<String> {
+        Some(self.to_string())
+    }
+}
+impl IntoSlot for &String {
+    fn into_slot(self) -> Option<String> {
+        Some(self.clone())
+    }
+}
+impl<T: ToString> IntoSlot for Option<T> {
+    fn into_slot(self) -> Option<String> {
+        self.map(|v| v.to_string())
+    }
+}
+
+/// `{{slot}}` 치환. 모르는 슬롯이 남으면 오류.
+pub fn render_template(tpl: &str, slots: &Slots) -> AppResult<String> {
+    let mut out_lines = Vec::new();
+    'line: for line in tpl.lines() {
+        let mut cur = line.to_string();
+        let mut start = 0;
+        while let Some(open) = cur[start..].find("{{") {
+            let open = start + open;
+            let Some(close) = cur[open..].find("}}") else {
+                break;
+            };
+            let close = open + close;
+            let name = cur[open + 2..close].trim().to_string();
+            match slots.get(&name) {
+                Some(Some(v)) => {
+                    cur.replace_range(open..close + 2, v);
+                    start = open + v.len();
+                }
+                Some(None) => continue 'line,
+                None => return Err(AppError::internal(format!("모르는 슬롯: {{{{{name}}}}}"))),
+            }
+        }
+        out_lines.push(cur);
+    }
+    Ok(out_lines.join("\n").trim().to_string())
+}
+
+fn scan(root: &Path) -> BTreeMap<String, Skill> {
+    let mut out = BTreeMap::new();
+    if !root.is_dir() {
+        return out;
+    }
+    for entry in walkdir::WalkDir::new(root)
+        .max_depth(4)
+        .into_iter()
+        .flatten()
+    {
+        if entry.file_name() != "SKILL.md" {
+            continue;
+        }
+        let Some(dir) = entry.path().parent() else {
+            continue;
+        };
+        let Ok(rel) = dir.strip_prefix(root) else {
+            continue;
+        };
+        let id = rel.to_string_lossy().replace('\\', "/");
+        let Ok(text) = std::fs::read_to_string(entry.path()) else {
+            continue;
+        };
+        let (_, sections) = parse_sections(&text);
+        out.insert(
+            id,
+            Skill {
+                dir: dir.to_path_buf(),
+                sections,
+            },
+        );
+    }
+    out
+}
+
+/// `## key` 로 나눈다. 머리말(`---`)을 뺀 본문과 섹션을 돌려준다.
+pub fn parse_sections(text: &str) -> (String, BTreeMap<String, String>) {
+    let text = strip_frontmatter(text);
+    let mut sections = BTreeMap::new();
+    let mut cur: Option<(String, String)> = None;
+    for line in text.lines() {
+        if let Some(h) = line.strip_prefix("## ") {
+            if let Some((k, v)) = cur.take() {
+                sections.insert(k, v.trim().to_string());
+            }
+            cur = Some((h.trim().to_string(), String::new()));
+            continue;
+        }
+        if let Some((_, v)) = &mut cur {
+            v.push_str(line);
+            v.push('\n');
+        }
+    }
+    if let Some((k, v)) = cur {
+        sections.insert(k, v.trim().to_string());
+    }
+    (text.trim().to_string(), sections)
+}
+
+fn strip_frontmatter(text: &str) -> &str {
+    if let Some(rest) = text.strip_prefix("---\n")
+        && let Some(end) = rest.find("\n---")
+    {
+        let after = &rest[end + 4..];
+        return after.strip_prefix('\n').unwrap_or(after);
+    }
+    text
+}
+
+/// 서버가 들고 다니는, 다시 읽을 수 있는 스킬 묶음.
+#[derive(Clone)]
+pub struct SharedSkills {
+    inner: Arc<RwLock<Skills>>,
+    code_dir: PathBuf,
+    user_dir: PathBuf,
+}
+
+impl SharedSkills {
+    pub fn new(code_dir: PathBuf, user_dir: PathBuf) -> Self {
+        let s = Skills::load(&code_dir, &user_dir);
+        Self {
+            inner: Arc::new(RwLock::new(s)),
+            code_dir,
+            user_dir,
+        }
+    }
+
+    pub fn reload(&self) {
+        let s = Skills::load(&self.code_dir, &self.user_dir);
+        *self.inner.write().expect("skills lock") = s;
+    }
+
+    pub fn get(&self) -> std::sync::RwLockReadGuard<'_, Skills> {
+        self.inner.read().expect("skills lock")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn omits_null_lines_and_rejects_unknown() {
+        let tpl = "할 일 {{ref}}\n출처: {{url}}\n끝";
+        let s = slots! { "ref" => "#A", "url" => None::<String> };
+        assert_eq!(render_template(tpl, &s).unwrap(), "할 일 #A\n끝");
+        assert!(render_template("{{nope}}", &s).is_err());
+    }
+
+    #[test]
+    fn user_copy_falls_back_per_section() {
+        let code = tempfile::tempdir().unwrap();
+        let user = tempfile::tempdir().unwrap();
+        let d = code.path().join("app-sessions/x");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(
+            d.join("SKILL.md"),
+            "---\nname: x\n---\n# X\n## a\n원본 A {{v}}\n## b\n원본 B\n",
+        )
+        .unwrap();
+        let u = user.path().join("app-sessions/x");
+        std::fs::create_dir_all(&u).unwrap();
+        std::fs::write(u.join("SKILL.md"), "## a\n사본 A {{broken}}\n").unwrap();
+        let s = Skills::load(code.path(), user.path());
+        // 사본 슬롯이 깨졌으니 원본으로.
+        assert_eq!(
+            s.render("app-sessions/x", "a", &slots! {"v" => "1"})
+                .unwrap(),
+            "원본 A 1"
+        );
+        // 사본에 없는 섹션은 원본.
+        assert_eq!(s.section("app-sessions/x", "b"), Some("원본 B"));
+    }
+}

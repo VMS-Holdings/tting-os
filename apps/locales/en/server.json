@@ -1,0 +1,7 @@
+{
+  "error.secret_in_config": "This value looks like a secret. Put it in a secret field instead.",
+  "error.conflict": "Settings changed somewhere else. Reload and try again.",
+  "error.invalid_language": "Unsupported language: {language}",
+  "error.keyring_unavailable": "The system credential store is not available.",
+  "error.invalid_secret_key": "Invalid secret name: {key}"
+}

@@ -1,0 +1,19 @@
+[package]
+name = "tting-os-platform"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tting-os-base.workspace = true
+dirs.workspace = true
+tokio.workspace = true
+url.workspace = true
+sys-locale = "0.3"
+open = "5"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile.workspace = true

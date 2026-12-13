@@ -1,0 +1,493 @@
+// 화면 틀 부품: 스크롤 · 크기 조절 칸 · 머리 · 칸 · 사이드바 · 띠 · 빈 상태 · 자리표 · 목록 줄.
+import * as ScrollPrimitive from '@radix-ui/react-scroll-area'
+import { AlertTriangle, Info, X } from 'lucide-react'
+import * as React from 'react'
+import { Group, Panel, Separator as PanelSeparator, type GroupProps, type PanelProps } from 'react-resizable-panels'
+import { cn } from '../lib/cn'
+import { Dot, type Tone } from './basics'
+
+
+export function ScrollArea({
+  className,
+  children,
+  viewportRef,
+  horizontal,
+  ...p
+}: React.ComponentProps<typeof ScrollPrimitive.Root> & { viewportRef?: React.Ref<HTMLDivElement>; horizontal?: boolean }) {
+  return (
+    <ScrollPrimitive.Root className={cn('relative min-h-0 overflow-hidden', className)} {...p}>
+      <ScrollPrimitive.Viewport ref={viewportRef} className="size-full rounded-[inherit] [&>div]:!block">
+        {children}
+      </ScrollPrimitive.Viewport>
+      <ScrollBar />
+      {horizontal ? <ScrollBar horizontal /> : null}
+      <ScrollPrimitive.Corner />
+    </ScrollPrimitive.Root>
+  )
+}
+
+function ScrollBar({ horizontal }: { horizontal?: boolean }) {
+  return (
+    <ScrollPrimitive.Scrollbar
+      orientation={horizontal ? 'horizontal' : 'vertical'}
+      className={cn('flex touch-none p-0.5 select-none', horizontal ? 'h-2.5 flex-col' : 'w-2.5')}
+    >
+      <ScrollPrimitive.Thumb className="relative flex-1 rounded-full bg-line hover:bg-ring" />
+    </ScrollPrimitive.Scrollbar>
+  )
+}
+
+
+/** 크기 조절 묶음. 숫자 크기는 px. `storageKey` 를 주면 폭을 localStorage 에 둔다. */
+export function Split({
+  storageKey,
+  className,
+  defaultLayout,
+  onLayoutChanged,
+  ...p
+}: GroupProps & { storageKey?: string }) {
+  const saved = React.useMemo(() => {
+    if (!storageKey) return undefined
+    try {
+      const raw = localStorage.getItem(`split:${storageKey}`)
+      return raw ? (JSON.parse(raw) as GroupProps['defaultLayout']) : undefined
+    } catch {
+      return undefined
+    }
+  }, [storageKey])
+  return (
+    <Group
+      className={cn('min-h-0 min-w-0', className)}
+      {...p}
+      defaultLayout={saved ?? defaultLayout}
+      onLayoutChanged={(layout, meta) => {
+        if (storageKey) localStorage.setItem(`split:${storageKey}`, JSON.stringify(layout))
+        onLayoutChanged?.(layout, meta)
+      }}
+    />
+  )
+}
+
+export function SplitPanel({ className, ...p }: PanelProps) {
+  return <Panel className={cn('min-h-0 min-w-0', className)} {...p} />
+}
+
+/** 칸 사이 손잡이. 방향은 묶음을 따른다. */
+export function ResizeHandle({ className, label = 'Resize' }: { className?: string; label?: string }) {
+  return (
+    <PanelSeparator
+      aria-label={label}
+      className={cn(
+        'group relative shrink-0 bg-line outline-none transition-colors',
+        'aria-[orientation=vertical]:w-px aria-[orientation=horizontal]:h-px',
+        'hover:bg-ring data-[separator=active]:bg-ring focus-visible:bg-ring',
+        className,
+      )}
+    />
+  )
+}
+
+
+export function PageHeader({
+  title,
+  description,
+  actions,
+  tabs,
+  className,
+}: {
+  title: React.ReactNode
+  description?: React.ReactNode
+  actions?: React.ReactNode
+  tabs?: React.ReactNode
+  className?: string
+}) {
+  return (
+    <header className={cn('shrink-0 border-b border-line px-6', !tabs && 'pb-3', className)}>
+      <div className="flex min-h-12 items-end gap-3 pt-5">
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-title font-semibold tracking-tight text-ink">{title}</h1>
+          {description ? <p className="mt-0.5 truncate text-meta text-ink2">{description}</p> : null}
+        </div>
+        {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
+      </div>
+      {tabs ? <div className="mt-2 -mb-px">{tabs}</div> : null}
+    </header>
+  )
+}
+
+
+export function Section({
+  title,
+  count,
+  actions,
+  children,
+  className,
+  bodyClassName,
+}: {
+  title: React.ReactNode
+  count?: number
+  actions?: React.ReactNode
+  children: React.ReactNode
+  className?: string
+  bodyClassName?: string
+}) {
+  return (
+    <section className={cn('flex min-w-0 flex-col', className)}>
+      <div className="flex h-8 items-center gap-2">
+        <h2 className="text-sub font-semibold text-ink">{title}</h2>
+        {count !== undefined ? <span className="text-meta text-ink2 tabular-nums">{count}</span> : null}
+        <div className="flex-1" />
+        {actions}
+      </div>
+      <div className={cn('min-w-0', bodyClassName)}>{children}</div>
+    </section>
+  )
+}
+
+
+export function Toolbar({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn('flex min-h-10 shrink-0 flex-wrap items-center gap-1.5 px-6 py-2', className)}>{children}</div>
+}
+
+
+export function SidebarSection({ title, children }: { title?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-px py-1.5">
+      {title ? <div className="px-2.5 pt-1 pb-1 text-meta font-medium text-ink2">{title}</div> : null}
+      {children}
+    </div>
+  )
+}
+
+export function SidebarItem({
+  icon,
+  active,
+  count,
+  shortcut,
+  tone,
+  children,
+  className,
+  ...p
+}: React.ComponentProps<'button'> & {
+  icon?: React.ReactNode
+  active?: boolean
+  count?: number
+  shortcut?: string
+  tone?: Tone
+}) {
+  return (
+    <button
+      type="button"
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'group flex h-8 w-full cursor-default items-center gap-2.5 rounded-md px-2.5 text-left text-sub transition-colors no-drag',
+        '[&_svg]:size-4 [&_svg]:shrink-0',
+        active ? 'bg-selected font-medium text-ink [&_svg]:text-ink' : 'text-ink2 hover:bg-hover hover:text-ink',
+        className,
+      )}
+      {...p}
+    >
+      {icon}
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {tone ? <Dot tone={tone} /> : null}
+      {count ? (
+        <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent-soft px-1 text-meta tabular-nums text-ink">
+          {count > 99 ? '99+' : count}
+        </span>
+      ) : null}
+      {shortcut ? (
+        <span aria-hidden className="hidden font-mono text-min text-ink2 group-hover:inline">
+          {shortcut}
+        </span>
+      ) : null}
+    </button>
+  )
+}
+
+
+export function Banner({
+  tone = 'info',
+  title,
+  children,
+  actions,
+  onDismiss,
+  dismissLabel = 'Close',
+  className,
+}: {
+  tone?: 'info' | 'warn' | 'danger' | 'accent'
+  title?: React.ReactNode
+  children?: React.ReactNode
+  actions?: React.ReactNode
+  onDismiss?: () => void
+  dismissLabel?: string
+  className?: string
+}) {
+  const icon = tone === 'info' ? <Info /> : <AlertTriangle />
+  return (
+    <div
+      role={tone === 'danger' ? 'alert' : 'status'}
+      className={cn(
+        'flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sub',
+        tone === 'info' && 'border-line bg-panel',
+        tone === 'warn' && 'border-warn bg-panel',
+        tone === 'danger' && 'border-danger bg-panel',
+        tone === 'accent' && 'border-accent bg-panel',
+        className,
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          'mt-0.5 shrink-0 [&_svg]:size-4',
+          tone === 'info' && 'text-ink2',
+          tone === 'warn' && 'text-warn',
+          tone === 'danger' && 'text-danger',
+          tone === 'accent' && 'text-accent',
+        )}
+      >
+        {icon}
+      </span>
+      <div className="min-w-0 flex-1">
+        {title ? <div className="font-medium text-ink">{title}</div> : null}
+        {children ? <div className={cn('text-ink2', title && 'mt-0.5')}>{children}</div> : null}
+      </div>
+      {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
+      {onDismiss ? (
+        <button
+          type="button"
+          aria-label={dismissLabel}
+          onClick={onDismiss}
+          className="-mr-1 inline-flex size-6 shrink-0 cursor-default items-center justify-center rounded-md text-ink2 hover:bg-hover hover:text-ink"
+        >
+          <X className="size-3.5" />
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+/** 창 맨 위 경고 띠 (doctor 실패 · 서버 복구 중) */
+export function TopStrip({ tone, children, actions }: { tone: 'warn' | 'danger'; children: React.ReactNode; actions?: React.ReactNode }) {
+  return (
+    <div
+      role="status"
+      className={cn(
+        'flex h-8 shrink-0 items-center gap-2 border-b px-4 text-meta text-ink',
+        tone === 'warn' ? 'border-warn bg-warn-soft' : 'border-danger bg-danger-soft',
+      )}
+    >
+      <Dot tone={tone} />
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {actions}
+    </div>
+  )
+}
+
+
+export function ErrorLine({
+  children,
+  onRetry,
+  retryLabel = 'Try again',
+  className,
+}: {
+  children: React.ReactNode
+  onRetry?: () => void
+  retryLabel?: string
+  className?: string
+}) {
+  return (
+    <div role="alert" className={cn('flex items-center gap-2 text-sub text-ink2', className)}>
+      <Dot tone="danger" />
+      <span className="min-w-0 flex-1">{children}</span>
+      {onRetry ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="shrink-0 cursor-default text-meta font-medium text-ink underline decoration-accent underline-offset-4"
+        >
+          {retryLabel}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+  className,
+  compact,
+}: {
+  icon?: React.ReactNode
+  title: React.ReactNode
+  description?: React.ReactNode
+  action?: React.ReactNode
+  className?: string
+  compact?: boolean
+}) {
+  return (
+    <div className={cn('flex flex-col items-center justify-center text-center', compact ? 'gap-1 py-6' : 'gap-2 py-14', className)}>
+      {icon ? (
+        <div aria-hidden className={cn('mb-1 [&_svg]:size-6 [&_svg]:stroke-ink3', compact && '[&_svg]:size-5')}>
+          {icon}
+        </div>
+      ) : null}
+      <div className={cn('font-medium text-ink', compact ? 'text-sub' : 'text-body')}>{title}</div>
+      {description ? <div className="max-w-[360px] text-sub text-ink2">{description}</div> : null}
+      {action ? <div className="mt-2">{action}</div> : null}
+    </div>
+  )
+}
+
+
+export function Skeleton({ className }: { className?: string }) {
+  return <div aria-hidden className={cn('animate-pulse rounded-md bg-muted', className)} />
+}
+
+/** 목록 자리표 */
+export function SkeletonList({ rows = 4, className }: { rows?: number; className?: string }) {
+  return (
+    <div role="status" aria-label="Loading" className={cn('flex flex-col gap-2', className)}>
+      {Array.from({ length: rows }, (_, i) => (
+        <Skeleton key={i} className={cn('h-9', i % 3 === 2 ? 'w-2/3' : 'w-full')} />
+      ))}
+    </div>
+  )
+}
+
+
+export function Stat({
+  label,
+  value,
+  tone,
+  onClick,
+  className,
+}: {
+  label: React.ReactNode
+  value: React.ReactNode
+  tone?: Tone
+  onClick?: () => void
+  className?: string
+}) {
+  const Comp = onClick ? 'button' : 'div'
+  return (
+    <Comp
+      type={onClick ? 'button' : undefined}
+      onClick={onClick}
+      className={cn(
+        'flex min-w-[120px] cursor-default flex-col items-start gap-0.5 rounded-lg border border-line bg-panel px-3.5 py-2.5 text-left',
+        onClick && 'transition-colors hover:border-ring',
+        className,
+      )}
+    >
+      <span className="flex items-center gap-1.5 text-meta text-ink2">
+        {tone ? <Dot tone={tone} /> : null}
+        {label}
+      </span>
+      <span className="text-title font-semibold text-ink tabular-nums">{value}</span>
+    </Comp>
+  )
+}
+
+
+export function KeyValue({ rows, className }: { rows: { k: React.ReactNode; v: React.ReactNode }[]; className?: string }) {
+  return (
+    <dl className={cn('grid grid-cols-[minmax(88px,auto)_1fr] gap-x-4 gap-y-1.5 text-sub', className)}>
+      {rows.map((r, i) => (
+        <React.Fragment key={i}>
+          <dt className="text-ink2">{r.k}</dt>
+          <dd className="min-w-0 break-words text-ink">{r.v}</dd>
+        </React.Fragment>
+      ))}
+    </dl>
+  )
+}
+
+
+export function Progress({
+  value,
+  label,
+  detail,
+  className,
+}: {
+  /** 0~100 */
+  value: number
+  label?: React.ReactNode
+  detail?: React.ReactNode
+  className?: string
+}) {
+  const v = Math.max(0, Math.min(100, value))
+  const tone = v >= 90 ? 'bg-danger' : v >= 70 ? 'bg-warn' : 'bg-ink2'
+  return (
+    <div className={cn('flex flex-col gap-1', className)}>
+      {label || detail ? (
+        <div className="flex items-center justify-between gap-2 text-meta">
+          <span className="text-ink2">{label}</span>
+          <span className="text-ink2 tabular-nums">{detail ?? `${Math.round(v)}%`}</span>
+        </div>
+      ) : null}
+      <div role="progressbar" aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100} className="h-1.5 overflow-hidden rounded-full bg-muted">
+        <div className={cn('h-full rounded-full transition-[width]', tone)} style={{ width: `${v}%` }} />
+      </div>
+    </div>
+  )
+}
+
+
+export function ListRow({
+  leading,
+  title,
+  subtitle,
+  meta,
+  actions,
+  selected,
+  interactive = true,
+  className,
+  onKeyDown,
+  ...p
+}: Omit<React.ComponentProps<'div'>, 'title'> & {
+  leading?: React.ReactNode
+  title: React.ReactNode
+  subtitle?: React.ReactNode
+  meta?: React.ReactNode
+  actions?: React.ReactNode
+  selected?: boolean
+  interactive?: boolean
+}) {
+  const pressable = interactive && !!p.onClick
+  return (
+    <div
+      role={pressable ? 'button' : undefined}
+      tabIndex={pressable ? 0 : undefined}
+      onKeyDown={(e) => {
+        if (pressable && (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+          e.preventDefault()
+          e.currentTarget.click()
+        }
+        onKeyDown?.(e)
+      }}
+      className={cn(
+        'group flex min-h-10 cursor-default items-center gap-3 rounded-md px-3 py-2 outline-none',
+        interactive && 'hover:bg-hover focus-visible:bg-hover',
+        selected && 'bg-selected',
+        className,
+      )}
+      {...p}
+    >
+      {leading ? <div className="flex shrink-0 items-center">{leading}</div> : null}
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sub text-ink">{title}</div>
+        {subtitle ? <div className="mt-0.5 truncate text-meta text-ink2">{subtitle}</div> : null}
+      </div>
+      {meta ? <div className="flex shrink-0 items-center gap-2 text-meta text-ink2">{meta}</div> : null}
+      {actions ? (
+        <div className="flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+          {actions}
+        </div>
+      ) : null}
+    </div>
+  )
+}

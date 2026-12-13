@@ -1,0 +1,12 @@
+[
+  { "lang": "en", "message": "Hello {name}", "vars": { "name": "Ada" }, "expect": "Hello Ada" },
+  { "lang": "en", "message": "{count, plural, one {# item} other {# items}}", "vars": { "count": 1 }, "expect": "1 item" },
+  { "lang": "en", "message": "{count, plural, one {# item} other {# items}}", "vars": { "count": 2 }, "expect": "2 items" },
+  { "lang": "en", "message": "{count, plural, =0 {none} one {# item} other {# items}}", "vars": { "count": 0 }, "expect": "none" },
+  { "lang": "fr", "message": "{count, plural, one {# élément} other {# éléments}}", "vars": { "count": 0 }, "expect": "0 élément" },
+  { "lang": "pt-BR", "message": "{count, plural, one {# item} other {# itens}}", "vars": { "count": 1 }, "expect": "1 item" },
+  { "lang": "es", "message": "{count, plural, one {# elemento} other {# elementos}}", "vars": { "count": 0 }, "expect": "0 elementos" },
+  { "lang": "ko", "message": "{count, plural, other {항목 #개}}", "vars": { "count": 1 }, "expect": "항목 1개" },
+  { "lang": "ja", "message": "{kind, select, agent {エージェント} other {その他}}", "vars": { "kind": "agent" }, "expect": "エージェント" },
+  { "lang": "en", "message": "It''s '{literal}' {x}", "vars": { "x": "ok" }, "expect": "It's {literal} ok" }
+]

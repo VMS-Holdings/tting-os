@@ -1,0 +1,252 @@
+// 대화 부품: 말 한 덩이 · 도구 단계(서브에이전트 트리) · 승인 카드 · 입력칸.
+import { ArrowUp, ChevronRight, Square } from 'lucide-react'
+import * as React from 'react'
+import { cn } from '../lib/cn'
+import { Dot, type Tone } from './basics'
+
+export function ChatMessage({
+  role,
+  author,
+  time,
+  children,
+  className,
+  highlighted,
+}: {
+  role: 'user' | 'assistant' | 'system'
+  author?: React.ReactNode
+  time?: React.ReactNode
+  children: React.ReactNode
+  className?: string
+  highlighted?: boolean
+}) {
+  if (role === 'system') {
+    return (
+      <div className={cn('flex items-center gap-2 py-1 text-meta text-ink2', className)}>
+        <span aria-hidden className="h-px flex-1 bg-line" />
+        <span className="shrink-0">{children}</span>
+        <span aria-hidden className="h-px flex-1 bg-line" />
+      </div>
+    )
+  }
+  const user = role === 'user'
+  return (
+    <div className={cn('flex flex-col gap-1', user ? 'items-end' : 'items-start', className)}>
+      {author || time ? (
+        <div className="flex items-center gap-2 px-1 text-meta text-ink2">
+          {author ? <span className="font-medium">{author}</span> : null}
+          {time ? <span className="text-meta tabular-nums">{time}</span> : null}
+        </div>
+      ) : null}
+      <div
+        className={cn(
+          'max-w-[min(680px,92%)] min-w-0 rounded-lg text-ink',
+          user ? 'bg-selected px-3 py-2' : 'w-full px-1 py-0.5',
+          highlighted && 'ring-2 ring-accent',
+        )}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/** 도구 단계 한 줄. children 은 서브에이전트 단계 (트리). */
+export function StepRow({
+  icon,
+  name,
+  summary,
+  tone = 'idle',
+  running,
+  defaultOpen,
+  onExpand,
+  detail,
+  children,
+  badge,
+}: {
+  icon?: React.ReactNode
+  name: React.ReactNode
+  summary?: React.ReactNode
+  tone?: Tone
+  running?: boolean
+  defaultOpen?: boolean
+  /** 처음 펼칠 때 (지연 트랜스크립트 로드) */
+  onExpand?: () => void
+  /** 펼쳤을 때 보이는 상세 (diff · 명령 출력) */
+  detail?: React.ReactNode
+  /** 하위 단계 */
+  children?: React.ReactNode
+  badge?: React.ReactNode
+}) {
+  const [open, setOpen] = React.useState(!!defaultOpen)
+  const expandedOnce = React.useRef(false)
+  const hasChildren = React.Children.count(children) > 0
+  const expandable = hasChildren || detail !== undefined || !!onExpand
+  return (
+    <div className="min-w-0">
+      <button
+        type="button"
+        aria-expanded={expandable ? open : undefined}
+        disabled={!expandable}
+        onClick={() => {
+          const next = !open
+          setOpen(next)
+          if (next && !expandedOnce.current) {
+            expandedOnce.current = true
+            onExpand?.()
+          }
+        }}
+        className="tap-target flex h-7 w-full min-w-0 cursor-default items-center gap-2 rounded-md px-1.5 text-left text-meta text-ink2 hover:bg-hover disabled:hover:bg-transparent [&_svg]:size-3.5 [&_svg]:shrink-0"
+      >
+        <ChevronRight className={cn('transition-transform', open && 'rotate-90', !expandable && 'invisible')} />
+        <Dot tone={tone} pulse={running} />
+        {icon}
+        <span className="shrink-0 font-mono text-ink">{name}</span>
+        {summary ? <span className="min-w-0 flex-1 truncate">{summary}</span> : <span className="flex-1" />}
+        {badge}
+      </button>
+      {open ? (
+        <div className="ml-[13px] border-l border-line pl-3">
+          {detail ? <div className="py-1">{detail}</div> : null}
+          {children}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** 승인 요청 카드 (대화 중 도구 허락) */
+export function ApprovalCard({
+  tool,
+  description,
+  input,
+  onAllow,
+  onDeny,
+  labels = { title: 'Approval needed', allow: 'Allow', deny: 'Deny' },
+  answered,
+}: {
+  tool: string
+  description?: React.ReactNode
+  input?: React.ReactNode
+  onAllow: () => void
+  onDeny: () => void
+  labels?: { title: string; allow: string; deny: string }
+  answered?: React.ReactNode
+}) {
+  return (
+    <div className={cn('rounded-lg border bg-panel', answered ? 'border-line' : 'border-accent')}>
+      <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+        <Dot tone="accent" pulse={!answered} />
+        <span className="text-sub font-medium text-ink">{labels.title}</span>
+        <span className="font-mono text-meta text-ink2">{tool}</span>
+      </div>
+      <div className="flex flex-col gap-2 px-3 py-2.5">
+        {description ? <div className="text-sub text-ink">{description}</div> : null}
+        {input ? (
+          <pre className="max-h-40 overflow-auto rounded-md border border-line bg-hover px-2.5 py-2 font-mono text-meta text-ink">{input}</pre>
+        ) : null}
+        {answered ? (
+          <div className="text-meta text-ink2">{answered}</div>
+        ) : (
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onDeny}
+              className="inline-flex h-7 cursor-default items-center rounded-md border border-input bg-panel px-2.5 text-meta font-medium text-ink hover:bg-muted"
+            >
+              {labels.deny}
+            </button>
+            <button
+              type="button"
+              onClick={onAllow}
+              className="inline-flex h-7 cursor-default items-center rounded-md bg-ink px-2.5 text-meta font-medium text-bg hover:opacity-90"
+            >
+              {labels.allow}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** 대화 입력칸. Enter 보내기, Shift+Enter 줄바꿈 (또는 ⌘Enter 만 보내기). */
+export function Composer({
+  value,
+  onChange,
+  onSubmit,
+  onStop,
+  busy,
+  placeholder,
+  tools,
+  top,
+  submitOn = 'enter',
+  labels = { send: 'Send', stop: 'Stop' },
+  disabled,
+  className,
+  minRows = 2,
+  ref,
+}: {
+  value: string
+  onChange: (v: string) => void
+  onSubmit: () => void
+  onStop?: () => void
+  busy?: boolean
+  placeholder?: string
+  /** 왼쪽 아래 (모델 피커 등) */
+  tools?: React.ReactNode
+  /** 입력칸 위 (중복 경고 배너 등) */
+  top?: React.ReactNode
+  submitOn?: 'enter' | 'mod-enter'
+  labels?: { send: string; stop: string }
+  disabled?: boolean
+  className?: string
+  minRows?: number
+  ref?: React.Ref<HTMLTextAreaElement>
+}) {
+  return (
+    <div className={cn('rounded-lg border border-input bg-panel focus-within:border-ring', className)}>
+      {top ? <div className="px-2 pt-2">{top}</div> : null}
+      <textarea
+        ref={ref}
+        value={value}
+        rows={minRows}
+        disabled={disabled}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+          const mod = e.metaKey || e.ctrlKey
+          if ((submitOn === 'enter' && !e.shiftKey) || (submitOn === 'mod-enter' && mod)) {
+            e.preventDefault()
+            if (value.trim()) onSubmit()
+          }
+        }}
+        className="block max-h-60 min-h-0 w-full resize-none bg-transparent px-3 pt-2.5 text-sub text-ink outline-none [field-sizing:content] placeholder:text-ink2"
+      />
+      <div className="flex items-center gap-2 px-2 pb-2">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">{tools}</div>
+        {busy && onStop ? (
+          <button
+            type="button"
+            aria-label={labels.stop}
+            onClick={onStop}
+            className="tap-target inline-flex size-7 cursor-default items-center justify-center rounded-md border border-input bg-panel text-ink hover:bg-muted"
+          >
+            <Square className="size-3" fill="currentColor" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label={labels.send}
+            disabled={disabled || !value.trim()}
+            onClick={onSubmit}
+            className="tap-target inline-flex size-7 cursor-default items-center justify-center rounded-md bg-ink text-bg hover:opacity-90 disabled:opacity-30"
+          >
+            <ArrowUp className="size-4" />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+

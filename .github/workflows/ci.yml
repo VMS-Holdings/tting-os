@@ -1,0 +1,92 @@
+name: ci
+
+# 모든 PR · main push (설계서 08 §1). 브랜치 보호의 필수 체크: ci / checks · ci / test (3개).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm i18n:check
+      - run: pnpm settings:check
+      - run: bash scripts/check-cfg.sh
+      - run: pnpm -r typecheck
+      - name: 플러그인 레포 언어 목록과 같은가
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/VMS-Holdings/tting-os-plugin/main/languages.json -o /tmp/plugin-languages.json || exit 0
+          diff <(jq -S . locales/languages.json) <(jq -S . /tmp/plugin-languages.json)
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      TTING_OS_TEST_KEYRING: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 시스템 패키지 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libxdo-dev libdbus-1-dev \
+            gnome-keyring dbus-x11
+      - name: Rust (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps -> target
+          key: ${{ matrix.os }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # tauri::generate_context! 가 frontendDist(../dist) 를 요구한다
+      - run: pnpm --filter @tting-os/desktop build
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: cargo test (OS 키 저장소 포함)
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            dbus-run-session -- bash -c 'echo "" | gnome-keyring-daemon --unlock --replace --daemonize --components=secrets >/dev/null && cargo test --workspace'
+          else
+            cargo test --workspace
+          fi
+      - run: pnpm -r --if-present test

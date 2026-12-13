@@ -1,0 +1,11 @@
+{
+  "nav.group_window": "Window",
+  "nav.today": "오늘",
+  "nav.settings": "설정",
+  "nav.label": "주 메뉴",
+  "today.title": "오늘",
+  "today.empty_title": "아직 아무것도 없습니다",
+  "today.empty_body": "할 일 · 대화 · Run 이 여기에 보입니다.",
+  "tray.open": "tting-os 열기",
+  "tray.quit": "tting-os 끝내기"
+}

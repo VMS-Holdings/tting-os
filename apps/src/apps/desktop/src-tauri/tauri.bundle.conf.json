@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "mainBinaryName": "tting-os-desktop",
+  "build": {
+    "beforeBuildCommand": "pnpm build && bash ../../../scripts/sidecars.sh"
+  },
+  "bundle": {
+    "targets": "all",
+    "externalBin": [
+      "binaries/tting-os-app-server",
+      "binaries/tting-os-memory-server",
+      "binaries/tting-os"
+    ],
+    "resources": {
+      "../../../../skills/": "skills/",
+      "../../../../locales/": "locales/",
+      "../../../../config.example.yml": "config.example.yml"
+    },
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "13.0"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" }
+    },
+    "linux": {
+      "deb": { "depends": [] }
+    }
+  }
+}

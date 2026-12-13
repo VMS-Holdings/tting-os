@@ -1,0 +1,92 @@
+// 안전한 마크다운: 원시 HTML 은 버리고 링크는 셸이 연다.
+import * as React from 'react'
+import ReactMarkdown, { type Components } from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import { cn } from '../lib/cn'
+
+export interface MarkdownProps {
+  children: string
+  className?: string
+  /** 링크 클릭. 주지 않으면 http/https 만 새 창으로 */
+  onLink?: (href: string) => void
+  /** 이미지 주소 바꾸기 (Docs 의 상대 경로 그림) */
+  resolveImage?: (src: string) => string | undefined
+  /** 이미지 대신 그릴 부품 (Docs 의 마크 오버레이) */
+  renderImage?: (src: string, alt: string) => React.ReactNode
+  compact?: boolean
+}
+
+const safeHref = (href: string | undefined) => (href && /^(https?:|mailto:|#|\.{0,2}\/|[\w-]+\/)/.test(href) ? href : undefined)
+
+export function Markdown({ children, className, onLink, resolveImage, renderImage, compact }: MarkdownProps) {
+  const components: Components = React.useMemo(
+    () => ({
+      a: ({ href, children: c }) => {
+        const h = safeHref(href)
+        return (
+          <a
+            href={h}
+            onClick={(e) => {
+              if (!h) return
+              e.preventDefault()
+              if (onLink) onLink(h)
+              else if (/^https?:/.test(h)) window.open(h, '_blank', 'noopener')
+            }}
+            className="cursor-pointer text-ink underline decoration-accent underline-offset-4 hover:decoration-2"
+          >
+            {c}
+          </a>
+        )
+      },
+      img: ({ src, alt }) => {
+        const s = typeof src === 'string' ? src : ''
+        if (renderImage) return <>{renderImage(s, alt ?? '')}</>
+        const r = resolveImage ? resolveImage(s) : /^https?:/.test(s) ? undefined : s
+        return r ? <img src={r} alt={alt ?? ''} className="my-2 max-w-full rounded-lg border border-line" /> : null
+      },
+      code: ({ className: cls, children: c }) => {
+        const block = /language-/.test(cls ?? '')
+        return block ? (
+          <code className="font-mono text-meta">{c}</code>
+        ) : (
+          <code className="rounded-[4px] bg-hover px-1 py-0.5 font-mono text-[0.9em]">{c}</code>
+        )
+      },
+      pre: ({ children: c }) => (
+        <pre className="my-2 overflow-x-auto rounded-md border border-line bg-hover px-3 py-2 font-mono text-meta leading-relaxed">{c}</pre>
+      ),
+      table: ({ children: c }) => (
+        <div className="my-2 overflow-x-auto">
+          <table className="w-full border-collapse text-sub">{c}</table>
+        </div>
+      ),
+      th: ({ children: c }) => <th className="border-b border-line px-2 py-1.5 text-left text-meta font-semibold text-ink2">{c}</th>,
+      td: ({ children: c }) => <td className="border-b border-line px-2 py-1.5 align-top">{c}</td>,
+      blockquote: ({ children: c }) => <blockquote className="my-2 border-l-2 border-accent pl-3 text-ink2">{c}</blockquote>,
+      hr: () => <hr className="my-4 border-line" />,
+      // 그림만 있는 문단은 div 로 (figure 가 p 안에 들어가지 않게)
+      p: ({ node, children: c }) => {
+        const kids = node?.children ?? []
+        const onlyImg = kids.length > 0 && kids.every((k) => (k.type === 'element' && k.tagName === 'img') || (k.type === 'text' && !k.value.trim()))
+        return onlyImg ? <div>{c}</div> : <p>{c}</p>
+      },
+    }),
+    [onLink, resolveImage, renderImage],
+  )
+  return (
+    <div
+      className={cn(
+        'min-w-0 text-ink [overflow-wrap:anywhere]',
+        compact ? 'text-sub [&>*+*]:mt-1.5' : 'text-body [&>*+*]:mt-3',
+        '[&_h1]:text-body [&_h1]:font-semibold [&_h2]:mt-5 [&>h2:first-child]:mt-0 [&_h2]:text-body [&_h2]:font-semibold [&_h3]:text-sub [&_h3]:font-semibold',
+        '[&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li+li]:mt-0.5 [&_li]:marker:text-ink2',
+        '[&_strong]:font-semibold',
+        className,
+      )}
+    >
+      <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={components}>
+        {children}
+      </ReactMarkdown>
+    </div>
+  )
+}

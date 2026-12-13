@@ -1,0 +1,7 @@
+{
+  "error.secret_in_config": "Este valor parece um segredo. Coloque-o em um campo de segredo.",
+  "error.conflict": "As configurações mudaram em outro lugar. Recarregue e tente de novo.",
+  "error.invalid_language": "Idioma não suportado: {language}",
+  "error.keyring_unavailable": "O cofre de credenciais do sistema não está disponível.",
+  "error.invalid_secret_key": "Nome de segredo inválido: {key}"
+}

@@ -1,0 +1,9 @@
+[package]
+name = "tting-os-scrub"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tting-os-base.workspace = true
+regex.workspace = true

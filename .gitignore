@@ -31,3 +31,8 @@ desktop.ini
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Tauri 생성물
+apps/src/apps/desktop/src-tauri/gen/
+apps/src/apps/desktop/src-tauri/binaries/*
+!apps/src/apps/desktop/src-tauri/binaries/.gitkeep

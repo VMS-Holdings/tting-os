@@ -8,7 +8,27 @@ It runs tasks, chats, delegated runs, memory and a knowledge graph on your own c
 - **OAuth-first connections** — third-party MCP servers are connected with OAuth 2.1 (CIMD / DCR / PKCE / resource indicators) wherever the provider allows it.
 - **7 UI languages** — English, 日本語, 简体中文, 한국어, Español, Français, Português (Brasil).
 
-> Status: design phase. No application code has been written yet.
+> Status: early development. The foundation (settings, OS credential store, 7 languages, desktop shell, CI on three OSes,
+> automatic releases) is in place; tasks, chats and runs come next. Builds are unsigned previews.
+
+## Develop
+
+Requirements: Rust (stable), Node.js 22, pnpm 10. On Linux, the Tauri system packages listed in `.github/workflows/ci.yml`.
+
+```bash
+cd apps
+pnpm install
+pnpm desktop            # runs the app (servers are started by the desktop app)
+cargo test --workspace  # Rust tests
+pnpm i18n:check         # every UI string must exist in all 7 languages
+```
+
+Use `TTING_HOME=/some/empty/folder` to run against a throwaway data folder instead of `~/.tting`.
+
+## Releases
+
+Every merge to `main` publishes `app-v0.1.<N>` with installers for Windows, macOS and Linux.
+Versions are never bumped by hand.
 
 ## Design
 

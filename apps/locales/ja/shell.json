@@ -1,0 +1,11 @@
+{
+  "nav.group_window": "Window",
+  "nav.today": "今日",
+  "nav.settings": "設定",
+  "nav.label": "メインナビゲーション",
+  "today.title": "今日",
+  "today.empty_title": "まだ何もありません",
+  "today.empty_body": "タスク・チャット・Run がここに表示されます。",
+  "tray.open": "tting-os を開く",
+  "tray.quit": "tting-os を終了"
+}

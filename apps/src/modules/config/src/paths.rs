@@ -1,0 +1,192 @@
+use std::path::{Path, PathBuf};
+
+/// 경로 묶음 (설계서 02 §1). 시험 · 개발은 `TTING_HOME` · `TTING_OS_APPS_HOME` 으로 격리한다.
+#[derive(Debug, Clone)]
+pub struct Paths {
+    /// `~/.tting`
+    pub home: PathBuf,
+    /// 앱 묶음 자원 루트 (`skills/` · `locales/` · `ontology/` · `docs/` 가 있는 곳). 개발 중에는 레포 `apps/`.
+    pub apps_home: PathBuf,
+}
+
+impl Paths {
+    pub fn from_env() -> Self {
+        let home = tting_os_platform::home_dir();
+        let apps_home = std::env::var_os("TTING_OS_APPS_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(default_apps_home);
+        Self { home, apps_home }
+    }
+
+    pub fn at(home: impl Into<PathBuf>, apps_home: impl Into<PathBuf>) -> Self {
+        Self {
+            home: home.into(),
+            apps_home: apps_home.into(),
+        }
+    }
+
+    pub fn config_file(&self) -> PathBuf {
+        self.home.join("config.yml")
+    }
+    pub fn user_skills_dir(&self) -> PathBuf {
+        self.home.join("skills")
+    }
+    pub fn plugins_dir(&self) -> PathBuf {
+        self.home.join("plugins")
+    }
+    pub fn market_dir(&self) -> PathBuf {
+        self.home.join("market")
+    }
+    pub fn data_dir(&self) -> PathBuf {
+        self.home.join("data")
+    }
+    /// 내장 Postgres 데이터 디렉터리.
+    pub fn pg_data_dir(&self) -> PathBuf {
+        self.data_dir().join("pg")
+    }
+    pub fn vectors_dir(&self) -> PathBuf {
+        self.data_dir().join("vectors")
+    }
+    pub fn runtime_dir(&self) -> PathBuf {
+        self.data_dir().join("runtime")
+    }
+    pub fn logs_dir(&self) -> PathBuf {
+        self.home.join("logs")
+    }
+    /// 키 저장소가 없을 때만 쓰는 암호 파일 (02 §3-3).
+    pub fn secrets_fallback_file(&self) -> PathBuf {
+        self.data_dir().join("secrets.fallback")
+    }
+
+    pub fn code_skills_dir(&self) -> PathBuf {
+        self.apps_home.join("skills")
+    }
+    pub fn locales_dir(&self) -> PathBuf {
+        self.apps_home.join("locales")
+    }
+    pub fn ontology_file(&self) -> PathBuf {
+        self.apps_home.join("ontology").join("memory-schema.yaml")
+    }
+    /// 플러그인 영속 자료는 버전 폴더 밖에 둔다 — 버전을 갈아끼워도 남는다.
+    pub fn plugin_data_dir(&self, id: &str) -> PathBuf {
+        self.data_dir().join("plugins").join(id)
+    }
+
+    /// `~/.tting/vault` — 모든 vault 는 로컬이다 (b03).
+    pub fn vault_root(&self) -> PathBuf {
+        self.home.join("vault")
+    }
+    pub fn vault_dir(&self, name: &str) -> PathBuf {
+        self.vault_root().join(name)
+    }
+
+    /// `~/.tting/workspace` (02 §1-1).
+    pub fn workspaces_root(&self) -> PathBuf {
+        self.home.join("workspace")
+    }
+    pub fn workspace_dir(&self, workspace: &str) -> PathBuf {
+        self.workspaces_root().join(workspace)
+    }
+    pub fn project_dir(&self, workspace: &str, project: &str) -> PathBuf {
+        self.workspace_dir(workspace).join("project").join(project)
+    }
+    /// project 의 `git/main` (기본 브랜치 clone).
+    pub fn project_git_main(&self, workspace: &str, project: &str) -> PathBuf {
+        self.project_dir(workspace, project)
+            .join("git")
+            .join("main")
+    }
+    /// Run 하나의 worktree `git/runs/{run_id}`.
+    pub fn project_run_dir(&self, workspace: &str, project: &str, run_id: &str) -> PathBuf {
+        self.project_dir(workspace, project)
+            .join("git")
+            .join("runs")
+            .join(run_id)
+    }
+
+    pub fn ensure(&self) -> std::io::Result<()> {
+        for d in [
+            self.home.clone(),
+            self.user_skills_dir(),
+            self.plugins_dir(),
+            self.vault_root(),
+            self.workspaces_root(),
+            self.vectors_dir(),
+            self.runtime_dir(),
+            self.logs_dir(),
+        ] {
+            std::fs::create_dir_all(d)?;
+        }
+        Ok(())
+    }
+}
+
+/// 실행 파일 위치에서 위로 올라가며 `locales/` 와 `skills/` 가 있는 곳을 찾는다.
+fn default_apps_home() -> PathBuf {
+    let start = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+    let cwd = std::env::current_dir().ok();
+    for base in [start, cwd].into_iter().flatten() {
+        let mut cur: Option<&Path> = Some(base.as_path());
+        while let Some(dir) = cur {
+            if is_apps_home(dir) {
+                return dir.to_path_buf();
+            }
+            // macOS 앱 묶음: Contents/MacOS/<실행 파일> → Contents/Resources
+            let res = dir.join("Resources");
+            if is_apps_home(&res) {
+                return res;
+            }
+            // Linux 패키지: /usr/bin/<실행 파일> → /usr/lib/tting-os
+            let lib = dir.join("lib").join("tting-os");
+            if is_apps_home(&lib) {
+                return lib;
+            }
+            cur = dir.parent();
+        }
+    }
+    PathBuf::from(".")
+}
+
+fn is_apps_home(dir: &Path) -> bool {
+    dir.join("locales").join("languages.json").is_file() && dir.join("skills").is_dir()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layout_follows_design() {
+        let p = Paths::at("/u/.tting", "/app/res");
+        assert_eq!(
+            p.vault_dir("default"),
+            PathBuf::from("/u/.tting/vault/default")
+        );
+        assert_eq!(
+            p.project_git_main("acme", "web"),
+            PathBuf::from("/u/.tting/workspace/acme/project/web/git/main")
+        );
+        assert_eq!(
+            p.project_run_dir("acme", "web", "a1b2c3d4"),
+            PathBuf::from("/u/.tting/workspace/acme/project/web/git/runs/a1b2c3d4")
+        );
+        assert_eq!(
+            p.plugin_data_dir("hello"),
+            PathBuf::from("/u/.tting/data/plugins/hello")
+        );
+        assert_eq!(p.pg_data_dir(), PathBuf::from("/u/.tting/data/pg"));
+    }
+
+    #[test]
+    fn apps_home_needs_locales_and_skills() {
+        let d = tempfile::tempdir().unwrap();
+        assert!(!is_apps_home(d.path()));
+        std::fs::create_dir_all(d.path().join("locales")).unwrap();
+        std::fs::write(d.path().join("locales/languages.json"), "{}").unwrap();
+        std::fs::create_dir_all(d.path().join("skills")).unwrap();
+        assert!(is_apps_home(d.path()));
+    }
+}
