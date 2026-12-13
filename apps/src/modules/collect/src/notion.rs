@@ -13,10 +13,8 @@ use crate::Collector;
 use crate::common::{parse_time, ptr_str, record_link_refs, save};
 use crate::env::{Account, Body, CollectEnv, Report};
 use crate::mcp;
-use crate::oauth::{RefreshStyle, access_token};
 
 pub const API: &str = "https://api.notion.com/v1/";
-pub const TOKEN_URL: &str = "https://api.notion.com/v1/oauth/token";
 const VERSION: &str = "2022-06-28";
 pub const MCP_URL: &str = "https://mcp.notion.com/mcp";
 /// MCP 검색 한 번에 받는 최대 문서 수.
@@ -92,7 +90,7 @@ impl Collector for Notion {
             return collect_mcp(env, acc, rep).await;
         }
         let pool = &env.pool;
-        let token = access_token(env, &acc.name, TOKEN_URL, RefreshStyle::JsonBasic).await?;
+        let token = env.tokens.access_token(&acc.name, None).await?;
         let headers = vec![
             ("Authorization".to_string(), format!("Bearer {token}")),
             ("Notion-Version".to_string(), VERSION.to_string()),

@@ -2,13 +2,14 @@
 // 메뉴는 주소 #/settings?tab=<id> 로도 연다.
 import * as React from 'react'
 import { Input, ScrollArea, SidebarItem, SidebarSection } from '@tting-os/ui'
-import { ArrowLeft, Bot, Briefcase, Cpu, Database, Layers, Palette, Search, SlidersHorizontal, Stethoscope, Terminal, Wrench } from 'lucide-react'
+import { ArrowLeft, Bot, Briefcase, Cable, Cpu, Database, Layers, Palette, Search, SlidersHorizontal, Stethoscope, Terminal, Wrench } from 'lucide-react'
 import { useT } from '../../i18n'
 import { AdvancedPage } from './AdvancedPage'
 import { AgentTab } from './AgentTab'
 import { AgentsPage } from './AgentsPage'
 import { AppearancePage } from './AppearancePage'
 import { BatchTab } from './BatchTab'
+import { ConnectionsPage } from './ConnectionsPage'
 import { DiagnosticsTab } from './DiagnosticsTab'
 import { GeneralPage } from './GeneralPage'
 import { ToolsTab } from './ToolsTab'
@@ -16,13 +17,13 @@ import { VaultsTab } from './VaultsTab'
 import { WorkTab } from './WorkTab'
 import { SettingsPage } from './parts'
 
-const MENU_IDS = ['appearance', 'general', 'agents', 'models', 'work', 'batch', 'vaults', 'tools', 'diagnostics', 'advanced'] as const
+const MENU_IDS = ['appearance', 'general', 'agents', 'models', 'work', 'batch', 'vaults', 'connections', 'tools', 'diagnostics', 'advanced'] as const
 export type MenuId = (typeof MENU_IDS)[number]
 export const isMenu = (s: string | undefined): s is MenuId => (MENU_IDS as readonly string[]).includes(s ?? '')
 
 interface Menu {
   id: MenuId
-  group: 'personal' | 'work' | 'system'
+  group: 'personal' | 'work' | 'connect' | 'system'
   icon: React.ReactNode
   /** 검색에 쓰는 이 메뉴 안의 문구 키 */
   keys: string[]
@@ -41,6 +42,12 @@ const MENUS: Menu[] = [
   { id: 'work', group: 'work', icon: <Briefcase />, keys: ['work.roles', 'work.area_run'] },
   { id: 'batch', group: 'work', icon: <Layers />, keys: ['batch.loops', 'batch.bulk_title'] },
   { id: 'vaults', group: 'work', icon: <Database />, keys: ['settings.vaults'] },
+  {
+    id: 'connections',
+    group: 'connect',
+    icon: <Cable />,
+    keys: ['settings.connections.services', 'settings.connections.custom', 'settings.connections.my_app', 'settings.connections.shared_oauth'],
+  },
   { id: 'tools', group: 'system', icon: <Terminal />, keys: ['tools.run_title', 'tools.connect_title'] },
   { id: 'diagnostics', group: 'system', icon: <Stethoscope />, keys: ['settings.doctor', 'settings.kg_title'] },
   {
@@ -50,7 +57,7 @@ const MENUS: Menu[] = [
     keys: ['settings.advanced.ports', 'settings.advanced.db_mode', 'settings.advanced.raw', 'settings.advanced.app_port'],
   },
 ]
-const GROUPS = ['personal', 'work', 'system'] as const
+const GROUPS = ['personal', 'work', 'connect', 'system'] as const
 
 export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu: (m: MenuId) => void; onBack: () => void }) {
   const t = useT()
@@ -107,6 +114,7 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
         {menu === 'general' ? <GeneralPage /> : null}
         {menu === 'agents' ? <AgentsPage /> : null}
         {menu === 'advanced' ? <AdvancedPage /> : null}
+        {menu === 'connections' ? <ConnectionsPage /> : null}
         {menu === 'models' ? <Ported menu={menu} body={<AgentTab active />} /> : null}
         {menu === 'work' ? <Ported menu={menu} body={<WorkTab active />} /> : null}
         {menu === 'batch' ? <Ported menu={menu} body={<BatchTab active />} /> : null}

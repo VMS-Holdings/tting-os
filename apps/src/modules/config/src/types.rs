@@ -332,6 +332,8 @@ pub struct TtingSettings {
     pub region: String,
     /// 1회 사용 · 바로 사용 상품을 tting 에서 실행해도 되는가.
     pub cloud_runs: bool,
+    /// tting 공용 OAuth 연결을 써도 되는가 (05 §2). 끄면 연결 순서 4 를 건너뛴다.
+    pub shared_oauth: bool,
 }
 
 impl Default for TtingSettings {
@@ -340,6 +342,7 @@ impl Default for TtingSettings {
             api_url: "https://api.tting.ai".into(),
             region: "auto".into(),
             cloud_runs: true,
+            shared_oauth: true,
         }
     }
 }

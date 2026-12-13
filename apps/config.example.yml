@@ -7,6 +7,7 @@ tting:
   api_url: https://api.tting.ai
   region: auto
   cloud_runs: true
+  shared_oauth: true            # tting 공용 OAuth 연결 (Slack · Google). 끄면 내 앱으로만 연결
 
 workspaces: []                  # Settings → Workspaces
 
@@ -24,7 +25,7 @@ plugins:
   channel: stable               # stable | beta
   auto_update: true
 
-accounts: {}
+accounts: {}                    # Settings → Connections. 계정마다 { source, provider, method, mcp_url, vault, identity }
 people:
   - handle: me
     name: Me

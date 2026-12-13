@@ -14,10 +14,8 @@ use tting_os_store::ops;
 use crate::Collector;
 use crate::common::{mention_person, record_link_refs, save};
 use crate::env::{Account, CollectEnv, Report};
-use crate::oauth::{RefreshStyle, access_token};
 
 const API: &str = "https://slack.com/api/";
-pub const TOKEN_URL: &str = "https://slack.com/api/oauth.v2.access";
 static USER_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"<@([UW][A-Z0-9]+)(?:\|[^>]*)?>").expect("re"));
 static GROUP_RE: LazyLock<Regex> =
@@ -116,8 +114,7 @@ impl Collector for Slack {
     }
 
     async fn collect(&self, env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppResult<()> {
-        // 그냥 토큰 문자열, 또는 계정 연결(내 Slack 앱)이 둔 JSON. 토큰 회전을 켠 앱이면 여기서 갱신한다.
-        let token = access_token(env, &acc.name, TOKEN_URL, RefreshStyle::Form).await?;
+        let token = env.tokens.access_token(&acc.name, None).await?;
         let api = Api { env, token };
         let me_slack = env.config.me().and_then(|p| p.slack.clone());
         let ctx = Run {

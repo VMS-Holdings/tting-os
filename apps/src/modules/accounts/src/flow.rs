@@ -1,0 +1,751 @@
+//! 연결 흐름 (05 §1 · §3): 서버 찾기 → 클라이언트 고르기 → 인가 주소 · device 코드 → 콜백 · 토큰 교환 → 사람 확인 → 저장.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tting_os_base::{AppError, AppResult};
+use tting_os_config::{Config, Paths};
+use tting_os_secrets::SecretStore;
+
+use crate::clients::ClientCache;
+use crate::http::{Body, Http};
+use crate::mcp::{self, AuthServer, Session};
+use crate::oauth::{Grant, TokenBundle, canonical_resource, pkce_challenge, random_token};
+use crate::providers::{CUSTOM, CUSTOM_NAME_KEY, Method, PROVIDERS, Provider};
+use crate::store::{self, Identity, NewAccount};
+
+pub const CALLBACK_PATH: &str = "/oauth/callback";
+/// tting 이 정적 호스팅하는 CIMD 문서 (원본 `apps/oauth/client.json`).
+pub const CIMD_URL: &str = "https://os.tting.ai/oauth/client.json";
+const PENDING_TTL: Duration = Duration::from_secs(15 * 60);
+/// tting 공용 OAuth 연결은 tting 서버 쪽이 아직 없다 (09 C1). 열리면 서버가 알려 준 값으로 켠다.
+pub const TTING_SHARED_AVAILABLE: bool = false;
+const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
+const CUSTOM_IDENTITY_TOOLS: [(&str, &str); 4] = [
+    ("whoami", "{}"),
+    ("get_me", "{}"),
+    ("get-self", "{}"),
+    ("get_user", r#"{"query":"me"}"#),
+];
+
+/// RFC 8252 §7.3: `localhost` 이름이 아닌 루프백 IP 리터럴.
+pub fn redirect_uri(app_port: u16) -> String {
+    format!("http://127.0.0.1:{app_port}{CALLBACK_PATH}")
+}
+
+#[derive(Clone)]
+pub struct Env {
+    pub cfg: Config,
+    pub paths: Paths,
+    pub http: Arc<dyn Http>,
+    pub secrets: Arc<dyn SecretStore>,
+    pub clients: Arc<dyn ClientCache>,
+    pub redirect_uri: String,
+}
+
+/// 연결할 곳: 정의된 제공자 또는 사용자 지정 MCP 주소.
+#[derive(Debug, Clone)]
+pub struct Target {
+    pub provider: String,
+    pub mcp_url: String,
+    pub def: Option<&'static Provider>,
+}
+
+impl Target {
+    pub fn builtin(p: &'static Provider) -> Self {
+        Self {
+            provider: p.id.into(),
+            mcp_url: p.mcp_url.into(),
+            def: Some(p),
+        }
+    }
+
+    pub fn custom(url: &str) -> AppResult<Self> {
+        let bad = || {
+            AppError::invalid(format!("invalid MCP url: {url}")).keyed(
+                "server.error.invalid_mcp_url",
+                "url",
+                url,
+            )
+        };
+        let u = url::Url::parse(url.trim()).map_err(|_| bad())?;
+        let loopback = matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+        if !(u.scheme() == "https" || (u.scheme() == "http" && loopback))
+            || !u.username().is_empty()
+        {
+            return Err(bad());
+        }
+        if let Some(p) = PROVIDERS
+            .iter()
+            .find(|p| canonical_resource(p.mcp_url) == canonical_resource(url))
+        {
+            return Ok(Self::builtin(p));
+        }
+        Ok(Self {
+            provider: CUSTOM.into(),
+            mcp_url: url.trim().to_string(),
+            def: None,
+        })
+    }
+
+    pub fn source(&self) -> Option<&'static str> {
+        self.def.and_then(|p| p.source)
+    }
+
+    pub fn name_key(&self) -> &'static str {
+        self.def.map_or(CUSTOM_NAME_KEY, |p| p.name_key)
+    }
+
+    fn stem(&self, vault: Option<&str>) -> String {
+        match (self.source(), vault) {
+            (Some(s), Some(v)) => format!("{v}_{s}"),
+            (Some(s), None) => s.to_string(),
+            (None, _) => {
+                let host = url::Url::parse(&self.mcp_url)
+                    .ok()
+                    .and_then(|u| u.host_str().map(str::to_string))
+                    .unwrap_or_default();
+                let h: String = host
+                    .split('.')
+                    .find(|p| !matches!(*p, "mcp" | "api" | "www"))
+                    .unwrap_or("custom")
+                    .chars()
+                    .map(|c| {
+                        if c.is_ascii_alphanumeric() {
+                            c.to_ascii_lowercase()
+                        } else {
+                            '_'
+                        }
+                    })
+                    .collect();
+                format!("mcp_{h}")
+            }
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone, Deserialize)]
+pub struct Request {
+    pub method: Option<Method>,
+    pub vault: Option<String>,
+    /// 다시 연결 · 추가 동의할 계정.
+    pub account: Option<String>,
+    #[serde(skip)]
+    pub write: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Outcome {
+    /// 기본 브라우저로 열 인가 주소.
+    Browser { url: String, method: Method },
+    /// RFC 8628: 사용자가 `verification_uri` 에서 `user_code` 를 넣는다. 끝나면 `changed {scope:'accounts'}`.
+    Device {
+        user_code: String,
+        verification_uri: String,
+        expires_in: u64,
+        method: Method,
+    },
+    /// 자동으로 되는 방식이 없다. 화면이 `options` 첫 번째(내 앱 등록 · API 키) 화면으로 간다.
+    Manual {
+        provider: String,
+        options: Vec<Method>,
+    },
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct CallbackQuery {
+    pub state: Option<String>,
+    pub code: Option<String>,
+    pub error: Option<String>,
+    pub error_description: Option<String>,
+}
+
+/// 토큰을 받은 뒤 계정을 만들 때 필요한 것.
+#[derive(Clone)]
+struct Grantee {
+    target: Target,
+    method: Method,
+    client_id: String,
+    auth: AuthServer,
+    scope: String,
+    vault: Option<String>,
+    account: Option<String>,
+    write: bool,
+}
+
+struct Pending {
+    who: Grantee,
+    verifier: String,
+    redirect_uri: String,
+    created: Instant,
+}
+
+/// device flow 를 기다리는 일. [`poll_device`] 로 넘긴다.
+pub struct DeviceWait {
+    who: Grantee,
+    device_code: String,
+    interval: Duration,
+    deadline: Instant,
+}
+
+#[derive(Debug, Clone)]
+pub struct Connected {
+    pub account: String,
+    pub provider: String,
+    pub name_key: &'static str,
+    pub source: Option<&'static str>,
+    pub identity: Identity,
+}
+
+#[derive(Default)]
+pub struct Flows {
+    pending: Mutex<HashMap<String, Pending>>,
+}
+
+fn method_unavailable(t: &Target, m: Method) -> AppError {
+    let mut vars = serde_json::Map::new();
+    vars.insert("method".into(), m.as_str().into());
+    vars.insert("provider".into(), t.provider.clone().into());
+    AppError::invalid(format!(
+        "{} is not available for {}",
+        m.as_str(),
+        t.provider
+    ))
+    .with_key("server.error.oauth_method_unavailable", vars)
+}
+
+/// 공용 연결은 tting 서버가 시크릿을 들고 대신 교환한다 (05 §2). 서버 쪽이 열리기 전에는 늘 없음.
+fn tting_shared_client(def: Option<&Provider>, cfg: &Config) -> Option<String> {
+    if !TTING_SHARED_AVAILABLE || !cfg.tting.shared_oauth || !def.is_some_and(|p| p.tting_shared) {
+        return None;
+    }
+    None
+}
+
+fn scope_for(t: &Target, auth: &AuthServer, write: bool) -> String {
+    let mut wanted: Vec<&str> = t.def.map(|p| p.read_scopes.to_vec()).unwrap_or_default();
+    if write {
+        wanted.extend(t.def.map(|p| p.write_scopes.to_vec()).unwrap_or_default());
+    }
+    if wanted.is_empty() {
+        return if auth.challenge_scope {
+            auth.scopes.join(" ")
+        } else {
+            String::new()
+        };
+    }
+    if !auth.scopes.is_empty() && !auth.challenge_scope {
+        wanted.retain(|s| auth.scopes.iter().any(|x| x == s));
+    }
+    wanted.join(" ")
+}
+
+impl Flows {
+    pub async fn begin(
+        &self,
+        env: &Env,
+        target: Target,
+        req: Request,
+    ) -> AppResult<(Outcome, Option<DeviceWait>)> {
+        let vault = match &req.vault {
+            Some(v) if !env.cfg.vaults.contains_key(v) => {
+                return Err(AppError::invalid(format!("vault {v}")).keyed(
+                    "server.error.vault_not_found",
+                    "name",
+                    v.as_str(),
+                ));
+            }
+            Some(v) => Some(v.clone()),
+            None => env.cfg.default_vault().map(str::to_string),
+        };
+        let manual = |options: Vec<Method>| {
+            Ok((
+                Outcome::Manual {
+                    provider: target.provider.clone(),
+                    options,
+                },
+                None,
+            ))
+        };
+        if req.method == Some(Method::ApiKey) {
+            return manual(vec![Method::ApiKey]);
+        }
+        let auth = match mcp::discover(env.http.as_ref(), &target.mcp_url).await {
+            Ok(a) => a,
+            Err(e) if e.key() == Some("server.error.oauth_not_supported") => {
+                return match req.method {
+                    None | Some(Method::MyApp) => manual(vec![Method::MyApp, Method::ApiKey]),
+                    Some(m) => Err(method_unavailable(&target, m)),
+                };
+            }
+            Err(e) => return Err(e),
+        };
+        let my_app = env.clients.my_app(&target.provider).await?;
+        let def = target.def;
+        let prereg = def.and_then(|p| p.preregistered_client_id);
+        let mut who = Grantee {
+            scope: scope_for(&target, &auth, req.write),
+            target: target.clone(),
+            method: Method::ApiKey,
+            client_id: String::new(),
+            auth,
+            vault,
+            account: req.account.clone(),
+            write: req.write,
+        };
+        for m in Method::ORDER {
+            if req.method.is_some_and(|x| x != m) {
+                continue;
+            }
+            let client = match m {
+                Method::Preregistered => prereg.map(str::to_string),
+                Method::Cimd => who.auth.cimd_supported.then(|| CIMD_URL.to_string()),
+                Method::Dcr => match who.auth.registration_endpoint.clone() {
+                    Some(ep) => Some(self.dcr_client(env, &who, &ep).await?),
+                    None => None,
+                },
+                Method::TtingShared => tting_shared_client(def, &env.cfg),
+                Method::Device => {
+                    let endpoint = who.auth.device_authorization_endpoint.clone().or_else(|| {
+                        def.and_then(|p| p.device_flow)
+                            .map(|d| d.device_authorization_endpoint.to_string())
+                    });
+                    if let (Some(id), Some(ep)) = (prereg, endpoint) {
+                        who.method = m;
+                        who.client_id = id.to_string();
+                        let (o, w) = start_device(env, who, &ep).await?;
+                        return Ok((o, Some(w)));
+                    }
+                    None
+                }
+                Method::MyApp => my_app.clone(),
+                Method::ApiKey => None,
+            };
+            if let Some(id) = client {
+                who.method = m;
+                who.client_id = id;
+                return Ok((self.browser(env, who), None));
+            }
+        }
+        match req.method {
+            Some(m) if m != Method::MyApp => Err(method_unavailable(&target, m)),
+            _ => manual(vec![Method::MyApp, Method::ApiKey]),
+        }
+    }
+
+    async fn dcr_client(&self, env: &Env, who: &Grantee, endpoint: &str) -> AppResult<String> {
+        let issuer = &who.auth.issuer;
+        if let Some(id) = env.clients.dcr(issuer, &env.redirect_uri).await? {
+            return Ok(id);
+        }
+        let id = mcp::register(env.http.as_ref(), endpoint, &env.redirect_uri).await?;
+        env.clients
+            .put_dcr(&who.target.provider, issuer, &env.redirect_uri, &id)
+            .await?;
+        Ok(id)
+    }
+
+    fn browser(&self, env: &Env, who: Grantee) -> Outcome {
+        let state = random_token();
+        let verifier = random_token();
+        let mut params: Vec<(&str, String)> = vec![
+            ("response_type", "code".into()),
+            ("client_id", who.client_id.clone()),
+            ("redirect_uri", env.redirect_uri.clone()),
+            ("state", state.clone()),
+            ("code_challenge", pkce_challenge(&verifier)),
+            ("code_challenge_method", "S256".into()),
+            ("resource", who.auth.resource.clone()),
+        ];
+        if !who.scope.is_empty() {
+            params.push(("scope", who.scope.clone()));
+        }
+        let mut url = url::Url::parse(&who.auth.authorization_endpoint)
+            .unwrap_or_else(|_| url::Url::parse("about:blank").expect("url"));
+        url.query_pairs_mut().extend_pairs(params);
+        let method = who.method;
+        let mut pending = self.pending.lock().expect("pending");
+        pending.retain(|_, p| p.created.elapsed() < PENDING_TTL);
+        pending.insert(
+            state,
+            Pending {
+                who,
+                verifier,
+                redirect_uri: env.redirect_uri.clone(),
+                created: Instant::now(),
+            },
+        );
+        Outcome::Browser {
+            url: url.to_string(),
+            method,
+        }
+    }
+
+    /// `state` 하나에 한 번. 모르는 · 지난 `state` 는 토큰 교환 없이 실패한다.
+    fn take(&self, state: Option<&str>) -> AppResult<Pending> {
+        state
+            .and_then(|s| self.pending.lock().expect("pending").remove(s))
+            .filter(|p| p.created.elapsed() < PENDING_TTL)
+            .ok_or_else(|| {
+                AppError::invalid("unknown or expired state")
+                    .with_key("server.error.oauth_state_invalid", Default::default())
+            })
+    }
+
+    pub async fn finish(&self, env: &Env, q: CallbackQuery) -> AppResult<Connected> {
+        let p = self.take(q.state.as_deref())?;
+        if let Some(e) = q.error {
+            let why = tting_os_scrub::scrubbed_line(&q.error_description.unwrap_or(e), 200);
+            return Err(
+                AppError::forbidden(format!("authorization denied: {why}")).keyed(
+                    "server.error.oauth_denied",
+                    "reason",
+                    why,
+                ),
+            );
+        }
+        let code = q.code.filter(|c| !c.is_empty()).ok_or_else(|| {
+            AppError::invalid("no authorization code")
+                .with_key("server.error.oauth_state_invalid", Default::default())
+        })?;
+        let mut form = vec![
+            ("grant_type".to_string(), "authorization_code".to_string()),
+            ("code".into(), code),
+            ("redirect_uri".into(), p.redirect_uri.clone()),
+            ("client_id".into(), p.who.client_id.clone()),
+            ("code_verifier".into(), p.verifier.clone()),
+            ("resource".into(), p.who.auth.resource.clone()),
+        ];
+        if p.who.method == Method::MyApp
+            && let Some(s) = env
+                .secrets
+                .get(&store::client_secret_key(&p.who.target.provider)?)
+                .await?
+        {
+            form.push(("client_secret".into(), s.expose().to_string()));
+        }
+        let r = env
+            .http
+            .exchange(
+                "POST",
+                &p.who.auth.token_endpoint,
+                &[("Accept".into(), "application/json".into())],
+                Some(Body::Form(form)),
+            )
+            .await?;
+        let v = r.json();
+        let Some(grant) = Grant::from_response(&v).filter(|_| r.ok()) else {
+            if p.who.method == Method::Dcr && v["error"] == "invalid_client" {
+                env.clients.delete_client(&p.who.client_id).await?;
+            }
+            return Err(token_failed(&p.who.target, r.status, &v));
+        };
+        complete(env, &p.who, grant).await
+    }
+}
+
+fn token_failed(t: &Target, status: u16, v: &Value) -> AppError {
+    let err = v.get("error").and_then(Value::as_str).unwrap_or("?");
+    AppError::unavailable(format!(
+        "token exchange failed {status}: {}",
+        tting_os_scrub::scrubbed_line(err, 80)
+    ))
+    .keyed(
+        "server.error.oauth_token_failed",
+        "provider",
+        t.provider.clone(),
+    )
+}
+
+async fn start_device(env: &Env, who: Grantee, endpoint: &str) -> AppResult<(Outcome, DeviceWait)> {
+    let mut form = vec![("client_id".to_string(), who.client_id.clone())];
+    if !who.scope.is_empty() {
+        form.push(("scope".into(), who.scope.clone()));
+    }
+    form.push(("resource".into(), who.auth.resource.clone()));
+    let r = env
+        .http
+        .exchange(
+            "POST",
+            endpoint,
+            &[("Accept".into(), "application/json".into())],
+            Some(Body::Form(form)),
+        )
+        .await?;
+    let v = r.json();
+    let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+    let (Some(device_code), Some(user_code)) = (s("device_code"), s("user_code")) else {
+        return Err(token_failed(&who.target, r.status, &v));
+    };
+    let verification_uri = s("verification_uri_complete")
+        .or_else(|| s("verification_uri"))
+        .unwrap_or_default();
+    let expires_in = v.get("expires_in").and_then(Value::as_u64).unwrap_or(900);
+    let interval = v.get("interval").and_then(Value::as_u64).unwrap_or(5);
+    Ok((
+        Outcome::Device {
+            user_code,
+            verification_uri,
+            expires_in,
+            method: Method::Device,
+        },
+        DeviceWait {
+            who,
+            device_code,
+            interval: Duration::from_secs(interval),
+            deadline: Instant::now() + Duration::from_secs(expires_in),
+        },
+    ))
+}
+
+/// device flow 토큰을 기다린다 (`authorization_pending` · `slow_down`).
+pub async fn poll_device(env: &Env, mut w: DeviceWait) -> AppResult<Connected> {
+    let token_endpoint = if w.who.auth.token_endpoint.is_empty() {
+        w.who
+            .target
+            .def
+            .and_then(|p| p.device_flow)
+            .map(|d| d.token_endpoint.to_string())
+            .unwrap_or_default()
+    } else {
+        w.who.auth.token_endpoint.clone()
+    };
+    while Instant::now() < w.deadline {
+        tokio::time::sleep(w.interval).await;
+        let form = vec![
+            ("grant_type".to_string(), DEVICE_GRANT.to_string()),
+            ("device_code".into(), w.device_code.clone()),
+            ("client_id".into(), w.who.client_id.clone()),
+            ("resource".into(), w.who.auth.resource.clone()),
+        ];
+        let r = env
+            .http
+            .exchange(
+                "POST",
+                &token_endpoint,
+                &[("Accept".into(), "application/json".into())],
+                Some(Body::Form(form)),
+            )
+            .await?;
+        let v = r.json();
+        if let Some(g) = Grant::from_response(&v).filter(|_| r.ok()) {
+            return complete(env, &w.who, g).await;
+        }
+        match v.get("error").and_then(Value::as_str) {
+            Some("authorization_pending") => {}
+            Some("slow_down") => w.interval += Duration::from_secs(5),
+            _ => return Err(token_failed(&w.who.target, r.status, &v)),
+        }
+    }
+    Err(AppError::invalid("device code expired")
+        .with_key("server.error.oauth_state_invalid", Default::default()))
+}
+
+/// 토큰 → 사람 확인 → 키 저장소 · config.yml. 같은 사람이면 그 계정 토큰만 바꾼다.
+async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
+    let t = &who.target;
+    let identity = identify(env.http.as_ref(), t, &g.access_token).await?;
+    let found = who
+        .account
+        .clone()
+        .or_else(|| store::existing_account(&env.cfg, &t.provider, &t.mcp_url, &identity.id));
+    let name = found.clone().unwrap_or_else(|| {
+        store::new_account_name(&env.cfg, &t.stem(who.vault.as_deref()), &identity)
+    });
+    let requested = who.scope.clone();
+    let mut b = TokenBundle {
+        token_endpoint: who.auth.token_endpoint.clone(),
+        client_id: who.client_id.clone(),
+        resource: who.auth.resource.clone(),
+        scope: requested,
+        method: who.method.as_str().into(),
+        provider: t.provider.clone(),
+        revocation_endpoint: who.auth.revocation_endpoint.clone(),
+        write: who.write,
+        ..Default::default()
+    };
+    if let Some(old) = store::load_bundle(env.secrets.as_ref(), &name).await? {
+        b.write = who.write || old.write;
+    }
+    b.apply(g);
+    store::save_bundle(env.secrets.as_ref(), &name, &b).await?;
+    if !env.cfg.accounts.contains_key(&name) {
+        let n = NewAccount {
+            source: t.source(),
+            provider: &t.provider,
+            method: who.method.as_str(),
+            mcp_url: &t.mcp_url,
+            vault: who.vault.as_deref(),
+            identity: &identity,
+        };
+        let mut ops = store::add_account_ops(&env.cfg, &name, &n);
+        if let (Some(src), Some(email)) = (t.source(), identity.email.as_deref()) {
+            ops.extend(store::roster_ops(&env.cfg, src, email, &identity));
+        }
+        tting_os_config::edit_config_file(&env.paths, None, &ops)?;
+    }
+    Ok(Connected {
+        account: name,
+        provider: t.provider.clone(),
+        name_key: t.name_key(),
+        source: t.source(),
+        identity,
+    })
+}
+
+async fn identify(http: &dyn Http, t: &Target, token: &str) -> AppResult<Identity> {
+    let mut s = Session::open(http, &t.mcp_url, token).await?;
+    let tools = s.tools().await?;
+    let candidates: &[(&str, &str)] = match t.def {
+        Some(p) => p.identity_tools,
+        None => &CUSTOM_IDENTITY_TOOLS,
+    };
+    let fallback = || {
+        let host = url::Url::parse(&t.mcp_url)
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_string))
+            .unwrap_or_else(|| t.mcp_url.clone());
+        Identity {
+            id: canonical_resource(&t.mcp_url),
+            label: host,
+            ..Default::default()
+        }
+    };
+    let Some((tool, args)) = candidates
+        .iter()
+        .find(|(n, _)| tools.iter().any(|x| x == n))
+    else {
+        if t.def.is_some_and(|p| !p.identity_tools.is_empty()) {
+            return Err(AppError::unavailable(format!(
+                "{}: no identity tool among {}",
+                t.provider,
+                tools.join(", ")
+            ))
+            .keyed(
+                "server.error.identity_unavailable",
+                "provider",
+                t.provider.clone(),
+            ));
+        }
+        return Ok(fallback());
+    };
+    let v = s
+        .call(tool, serde_json::from_str(args).unwrap_or(json!({})))
+        .await?;
+    let Some(mut id) = parse_identity(&v) else {
+        return Err(
+            AppError::unavailable(format!("{}: unreadable identity", t.provider)).keyed(
+                "server.error.identity_unavailable",
+                "provider",
+                t.provider.clone(),
+            ),
+        );
+    };
+    if v.get("workspace").is_none()
+        && let Some(ws_tool) = t
+            .def
+            .and_then(|p| p.workspace_tool)
+            .filter(|w| tools.iter().any(|x| x == w))
+        && let Ok(ws) = s.call(ws_tool, json!({})).await
+        && let Some(name) = text(ws.get("workspace").unwrap_or(&ws), "/name")
+    {
+        let ws_id = text(ws.get("workspace").unwrap_or(&ws), "/id").unwrap_or_default();
+        id.id = format!("{ws_id}:{}", id.id);
+        id.label = format!("{name} · {}", id.label);
+    }
+    Ok(id)
+}
+
+fn text(v: &Value, ptr: &str) -> Option<String> {
+    v.pointer(ptr)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+/// `{user:{id,email,name}, workspace:{id,name}}` 또는 사용자 한 명 → `워크스페이스 · 이메일`.
+pub fn parse_identity(v: &Value) -> Option<Identity> {
+    let u = v.get("user").or_else(|| v.get("bot")).unwrap_or(v);
+    let user = text(u, "/id").or_else(|| text(u, "/account_id"))?;
+    let email = text(u, "/email");
+    let name = text(u, "/name").or_else(|| text(u, "/login"));
+    let who = email.clone().or_else(|| name.clone())?;
+    let ws = v
+        .get("workspace")
+        .or_else(|| v.get("organization"))
+        .unwrap_or(&Value::Null);
+    let (id, label) = match (text(ws, "/id"), text(ws, "/name")) {
+        (Some(w), Some(n)) => (format!("{w}:{user}"), format!("{n} · {who}")),
+        (Some(w), None) => (format!("{w}:{user}"), who),
+        (None, _) => (user, who),
+    };
+    Some(Identity {
+        id,
+        label,
+        email,
+        name,
+    })
+}
+
+/// 인가 서버에 토큰 폐기 요청 (RFC 7009). 실패해도 계정 삭제는 계속한다.
+pub async fn revoke(http: &dyn Http, b: &TokenBundle) -> bool {
+    let Some(ep) = b.revocation_endpoint.as_deref() else {
+        return false;
+    };
+    let (token, hint) = match &b.refresh_token {
+        Some(r) => (r.clone(), "refresh_token"),
+        None => (b.access_token.clone(), "access_token"),
+    };
+    let form = vec![
+        ("token".to_string(), token),
+        ("token_type_hint".into(), hint.into()),
+        ("client_id".into(), b.client_id.clone()),
+    ];
+    matches!(http.exchange("POST", ep, &[], Some(Body::Form(form))).await, Ok(r) if r.ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identities() {
+        let l = parse_identity(&json!({"user": {"id": "u1", "name": "Ada", "email": "ada@acme.test"}, "workspace": {"id": "w1", "name": "Acme"}}))
+            .unwrap();
+        assert_eq!(l.id, "w1:u1");
+        assert_eq!(l.label, "Acme · ada@acme.test");
+        let g = parse_identity(&json!({"id": "7", "login": "octo"})).unwrap();
+        assert_eq!(g.label, "octo");
+        assert!(parse_identity(&json!({"user": {"email": "a@b.c"}})).is_none());
+    }
+
+    #[test]
+    fn targets() {
+        let t = Target::custom("https://mcp.linear.app/mcp/").unwrap();
+        assert_eq!(t.provider, "linear");
+        let c = Target::custom("https://mcp.example.org/mcp").unwrap();
+        assert_eq!(c.provider, CUSTOM);
+        assert_eq!(c.stem(Some("work")), "mcp_example");
+        assert!(Target::custom("http://evil.example/mcp").is_err());
+        assert!(Target::custom("https://u:p@x.example/mcp").is_err());
+        assert!(Target::custom("http://127.0.0.1:9/mcp").is_ok());
+        assert_eq!(redirect_uri(7990), "http://127.0.0.1:7990/oauth/callback");
+    }
+
+    #[test]
+    fn scopes_minimal() {
+        let t = Target::builtin(crate::providers::provider("linear").unwrap());
+        let auth = AuthServer {
+            scopes: vec!["read".into(), "write".into(), "admin".into()],
+            ..Default::default()
+        };
+        assert_eq!(scope_for(&t, &auth, false), "read");
+        assert_eq!(scope_for(&t, &auth, true), "read write");
+        let n = Target::builtin(crate::providers::provider("notion").unwrap());
+        assert_eq!(scope_for(&n, &auth, false), "");
+    }
+}

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_collect::fake::{FakeHttp, FakeSecrets, fixture};
+use tting_os_collect::fake::{FakeHttp, FakeSecrets, FakeTokens, fixture};
 use tting_os_collect::{CollectEnv, collect_all};
 use tting_os_config::Config;
 use tting_os_db::Db;
@@ -63,11 +63,6 @@ fn http() -> FakeHttp {
         .route("GET", "reactions.list", fixture(&d, "slack_reactions"))
         .route(
             "POST",
-            "api.linear.app/oauth/token",
-            json!({"access_token": "lin_oauth_new", "refresh_token": "r2", "expires_in": 3600}),
-        )
-        .route(
-            "POST",
             "api.linear.app/graphql",
             fixture(&d, "linear_issues"),
         )
@@ -113,11 +108,6 @@ fn http() -> FakeHttp {
         )
         .route(
             "POST",
-            "mcp.linear.app/token",
-            json!({"access_token": "mcp_new", "refresh_token": "mr2", "expires_in": 3600}),
-        )
-        .route(
-            "POST",
             "api.notion.com/v1/search",
             fixture(&d, "notion_search"),
         )
@@ -156,7 +146,7 @@ fn secrets() -> FakeSecrets {
         .lock()
         .unwrap()
         .insert("work_github".into(), "gh-test-token".into());
-    let lin = json!({"access_token": "lin_oauth_old", "refresh_token": "r1", "expires_at": "2020-01-01T00:00:00Z", "client_id": "c", "client_secret": "s"});
+    let lin = json!({"access_token": "lin_oauth_live", "refresh_token": "r1", "expires_at": "2099-01-01T00:00:00Z", "client_id": "c", "client_secret": "s"});
     s.values
         .lock()
         .unwrap()
@@ -169,8 +159,7 @@ fn secrets() -> FakeSecrets {
         .lock()
         .unwrap()
         .insert("me_naver".into(), "app-password".into());
-    // 계정 연결이 MCP OAuth 로 받아 둔 토큰: 만료돼 있어 그 서버에서 갱신한다
-    let mcp = json!({"access_token": "mcp_old", "refresh_token": "mr1", "expires_at": "2020-01-01T00:00:00Z", "client_id": "dyn-1", "token_url": "https://mcp.linear.app/token", "resource": "https://mcp.linear.app/mcp"});
+    let mcp = json!({"access_token": "mcp_live", "refresh_token": "mr1", "expires_at": "2099-01-01T00:00:00Z", "client_id": "dyn-1", "token_url": "https://mcp.linear.app/token", "resource": "https://mcp.linear.app/mcp"});
     s.values
         .lock()
         .unwrap()
@@ -212,11 +201,13 @@ async fn all_collectors_against_fixtures() {
     std::fs::write(&tf, r#"{"access_token":"ya29.test"}"#).unwrap();
     let secrets = Arc::new(secrets());
     let env_http = Arc::new(http());
+    let tokens = Arc::new(FakeTokens::new(secrets.clone()));
     let env = CollectEnv {
         pool: pool.clone(),
         config: config(&tf),
         http: env_http.clone(),
         secrets: secrets.clone(),
+        tokens: tokens.clone(),
     };
 
     let reps = collect_all(&env, None).await.unwrap();
@@ -366,9 +357,6 @@ async fn all_collectors_against_fixtures() {
         .await,
         1
     );
-    let tok: Value = serde_json::from_str(&secrets.values.lock().unwrap()["work_linear"]).unwrap();
-    assert_eq!(tok["access_token"], "lin_oauth_new");
-    assert_eq!(tok["refresh_token"], "r2");
 
     // Notion — 회의록 본문 · 오래된 것 제외
     let meet = by_source(&pool, "notion", "aaaa-1111").await;
@@ -428,7 +416,7 @@ async fn all_collectors_against_fixtures() {
         calls.iter().find(|c| c.contains("notion-search"))
     );
 
-    // Linear MCP — 갱신은 MCP 서버로(resource 포함), 담당자는 list_users 로 이메일, 명부 밖은 건너뜀
+    // Linear MCP — 담당자는 list_users 로 이메일, 명부 밖은 건너뜀. 토큰은 받기만 하고 갱신하지 않는다
     let m = by_source(&pool, "linear", "AX-7").await;
     assert_eq!(m.status.as_deref(), Some("in_review"));
     assert_eq!(m.account.as_deref(), Some("me_linear"));
@@ -438,14 +426,17 @@ async fn all_collectors_against_fixtures() {
             .unwrap()
             .is_none()
     );
-    let saved: Value = serde_json::from_str(&secrets.values.lock().unwrap()["me_linear"]).unwrap();
-    assert_eq!(saved["access_token"], "mcp_new");
-    let refresh = calls
-        .iter()
-        .find(|c| c.contains("mcp.linear.app/token"))
-        .unwrap();
-    assert!(refresh.contains("resource"), "{refresh}");
-    assert!(!refresh.contains("client_secret"), "{refresh}");
+    assert!(
+        !calls
+            .iter()
+            .any(|c| c.contains("/token") || c.contains("refresh_token")),
+        "수집기는 갱신하지 않는다"
+    );
+    let asked = tokens.calls.lock().unwrap().clone();
+    assert!(asked.contains(&(
+        "me_linear".to_string(),
+        Some("https://mcp.linear.app/mcp".to_string())
+    )));
     assert!(
         calls.iter().any(|c| c.contains("list_issues")
             && c.contains("\"updatedAt\":\"2025-12-31T15:00:00+00:00\"")),
@@ -512,11 +503,13 @@ async fn missing_token_skips_cleanly() {
         return;
     };
     let cfg: Config = serde_yaml::from_str("accounts:\n  w_slack: {source: slack}\n  w_linear: {source: linear}\n  w_mail: {source: gmail}\n").unwrap();
+    let secrets = Arc::new(FakeSecrets::default());
     let env = CollectEnv {
         pool: pool.clone(),
         config: cfg,
         http: Arc::new(FakeHttp::default()),
-        secrets: Arc::new(FakeSecrets::default()),
+        secrets: secrets.clone(),
+        tokens: Arc::new(FakeTokens::new(secrets)),
     };
     let reps = collect_all(&env, None).await.unwrap();
     assert_eq!(reps.len(), 3);
@@ -592,11 +585,15 @@ async fn slack_robot_reaction_handoff_pushed_once() {
                "permalink": format!("https://x.slack.com/archives/C100/p{}", ts.replace('.', "")),
                "reactions": [{"name": "robot_face", "users": ["UME"], "count": 1}]}})
     };
-    let mk = |http: Arc<FakeHttp>| CollectEnv {
-        pool: pool.clone(),
-        config: cfg.clone(),
-        http,
-        secrets: Arc::new(FakeSecrets::with("w_slack", "xoxb-1")),
+    let mk = |http: Arc<FakeHttp>| {
+        let secrets = Arc::new(FakeSecrets::with("w_slack", "xoxb-1"));
+        CollectEnv {
+            pool: pool.clone(),
+            config: cfg.clone(),
+            http,
+            tokens: Arc::new(FakeTokens::new(secrets.clone())),
+            secrets,
+        }
     };
     // 1회차: 이미 달린 반응은 baseline
     let env = mk(reactions(json!([msg("1797043204.000001", "옛 맡기기")])));

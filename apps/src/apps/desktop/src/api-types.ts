@@ -542,3 +542,42 @@ export type ServerEvent =
   | { kind: 'changed'; data: { scope: string } }
 
 export type WatchdogState = 'healthy' | 'recovering' | 'down'
+
+// 계정 연결 (05). 토큰은 화면에 오지 않는다.
+export type ConnectMethod = 'preregistered' | 'cimd' | 'dcr' | 'tting_shared' | 'device' | 'my_app' | 'api_key'
+export type AccountStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing'
+
+export interface ConnectedAccount {
+  name: string
+  provider: string
+  source: string | null
+  method: ConnectMethod | null
+  mcp_url: string | null
+  vault: string | null
+  identity: string | null
+  status: AccountStatus
+  write: boolean
+  expires_at: string | null
+}
+
+export interface ConnectionProvider {
+  id: string
+  name_key: string
+  mcp_url: string
+  source: string | null
+  tting_shared: boolean
+  my_app: { client_id: string; secret_set: boolean } | null
+  accounts: ConnectedAccount[]
+}
+
+export interface AccountsList {
+  providers: ConnectionProvider[]
+  custom: { name_key: string; accounts: ConnectedAccount[] }
+  shared_oauth: boolean
+  redirect_uri: string
+}
+
+export type ConnectOutcome =
+  | { kind: 'browser'; url: string; method: ConnectMethod }
+  | { kind: 'device'; user_code: string; verification_uri: string; expires_in: number; method: ConnectMethod }
+  | { kind: 'manual'; provider: string; options: ConnectMethod[] }

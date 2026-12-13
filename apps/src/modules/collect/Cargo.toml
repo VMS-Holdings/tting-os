@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 tting-os-mcp.workspace = true
+tting-os-accounts.workspace = true
 tting-os-base.workspace = true
 tting-os-config.workspace = true
 tting-os-secrets.workspace = true
@@ -25,7 +26,6 @@ reqwest = { workspace = true, features = ["json", "rustls-tls"] }
 chrono.workspace = true
 chrono-tz.workspace = true
 regex.workspace = true
-sha2.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

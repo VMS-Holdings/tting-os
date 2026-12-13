@@ -115,27 +115,6 @@ impl Ctx {
         db_settings(&self.config(), self.secrets.as_ref()).await
     }
 
-    /// 계정 토큰 (05 §1): 키 저장소 `accounts/<계정>/oauth` 의 `access_token` → `accounts/<계정>/token`.
-    /// 토큰 갱신은 계정 연결 단계(S3)의 단일 갱신자가 맡는다. 여기서는 읽기만 한다.
-    pub async fn account_token(&self, account: &str) -> Option<String> {
-        let name = account.trim().to_ascii_lowercase();
-        if let Ok(k) = SecretKey::parse(&format!("accounts/{name}/oauth"))
-            && let Ok(Some(v)) = self.secrets.get(&k).await
-        {
-            let tok = serde_json::from_str::<serde_json::Value>(v.expose())
-                .ok()
-                .and_then(|j| j["access_token"].as_str().map(str::to_string));
-            if let Some(t) = tok.filter(|t| !t.is_empty()) {
-                return Some(t);
-            }
-        }
-        let k = SecretKey::parse(&format!("accounts/{name}/token")).ok()?;
-        match self.secrets.get(&k).await {
-            Ok(Some(v)) if !v.is_empty() => Some(v.expose().to_string()),
-            _ => None,
-        }
-    }
-
     /// 계정 이름이 없을 때 그 소스(`slack` · `linear` …)의 첫 계정.
     pub fn account_for_source(&self, source: &str) -> Option<String> {
         self.config()
