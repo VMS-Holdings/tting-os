@@ -42,6 +42,9 @@ jobs:
           cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && set" | ForEach-Object {
             if ($_ -match '^([^=]+)=(.*)$') { "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
           }
+      - name: 빌드 도구 (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential zlib1g-dev
       - name: 만들기
         run: bash apps/scripts/pg/build.sh "${{ matrix.target }}" out
       - name: 기동 시험 (initdb · vector)
