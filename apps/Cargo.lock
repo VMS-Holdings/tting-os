@@ -5487,6 +5487,7 @@ dependencies = [
  "tting-os-base",
  "tting-os-config",
  "tting-os-i18n",
+ "tting-os-pg",
  "tting-os-platform",
  "url",
 ]
@@ -5538,6 +5539,17 @@ dependencies = [
  "tting-os-config",
  "tting-os-platform",
  "tting-os-scrub",
+]
+
+[[package]]
+name = "tting-os-pg"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "hex",
+ "tempfile",
+ "tting-os-base",
+ "tting-os-platform",
 ]
 
 [[package]]

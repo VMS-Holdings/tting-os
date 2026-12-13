@@ -1,5 +1,6 @@
 //! tting-os 데스크톱 메인 (Tauri v2). 렌더러는 `tting_os_call` · `tting_os_batch` 로만 서버를 부른다.
 
+mod db;
 mod events;
 mod rpc;
 mod watchdog;
@@ -202,6 +203,7 @@ pub fn run() {
         ))
         .manage(api)
         .manage(wd)
+        .manage(db::EmbeddedDb::default())
         .manage(shell)
         .on_window_event(|w, ev| {
             // 창을 닫아도 트레이에 남아 서버가 돈다 (07 §4).
@@ -227,7 +229,12 @@ pub fn run() {
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
-            app.state::<Watchdog>().spawn(handle.clone());
+            // 내장 DB 를 먼저 띄우고(설정이 embedded 일 때) 서버를 띄운다.
+            let h = handle.clone();
+            std::thread::spawn(move || {
+                db::start(&h);
+                h.state::<Watchdog>().spawn(h.clone());
+            });
             events::spawn(handle.clone());
             if let Err(e) = build_tray(&handle, &lang) {
                 tracing::warn!(error = %e, "tray failed");
@@ -243,7 +250,11 @@ pub fn run() {
         .expect("tauri app");
 
     app.run(|handle, ev| match ev {
-        RunEvent::Exit => handle.state::<Watchdog>().shutdown(),
+        RunEvent::Exit => {
+            // 서버 → DB 순서로 내린다 (07 §4).
+            handle.state::<Watchdog>().shutdown();
+            handle.state::<db::EmbeddedDb>().stop();
+        }
         // macOS 독 아이콘을 누르면 창을 다시 연다.
         #[cfg(target_os = "macos")] // cfg-allow: Reopen 은 macOS 에만 있는 Tauri 이벤트다
         RunEvent::Reopen { .. } => show_main(handle),
