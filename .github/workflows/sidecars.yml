@@ -44,7 +44,7 @@ jobs:
           }
       - name: 빌드 도구 (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential zlib1g-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential zlib1g-dev patchelf
       - name: 만들기
         run: bash apps/scripts/pg/build.sh "${{ matrix.target }}" out
       - name: 기동 시험 (initdb · vector)
@@ -53,6 +53,11 @@ jobs:
           mkdir -p t && tar -xzf out/*.tar.gz -C t
           ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
           bin="$PWD/t/pg/bin"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            # 시스템 libpq 가 아니라 묶음 안 lib 을 쓰는지 본다
+            ldd "$bin/psql" | tee /dev/stderr | grep -q "$PWD/t/pg/bin/../lib/libpq" || { echo "psql 이 묶음 libpq 를 쓰지 않습니다" >&2; exit 1; }
+            ! ldd "$bin/postgres" "$bin/psql" "$bin/initdb" | grep -q "not found"
+          fi
           "$bin/initdb$ext" -D "$PWD/t/data" -U tting_os --auth=trust -E UTF8 --locale=C >/dev/null
           "$bin/pg_ctl$ext" -D "$PWD/t/data" -o "-p 55999 -h 127.0.0.1 -c jit=off" -l "$PWD/t/pg.log" -w start
           "$bin/psql$ext" -h 127.0.0.1 -p 55999 -U tting_os -d postgres -tAc "create extension vector; select extversion from pg_extension where extname='vector'"
