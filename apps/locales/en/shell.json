@@ -47,5 +47,7 @@
   "quick_open_app": "Open in app",
   "render_error": "Something went wrong drawing this screen",
   "workspace": "Workspace",
-  "app_version": "tting-os {version}"
+  "app_version": "tting-os {version}",
+  "nav.group_plugins": "Plugins",
+  "nav_plugins": "Plugins"
 }

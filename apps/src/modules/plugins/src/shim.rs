@@ -1,0 +1,70 @@
+//! `tting-os plugin-mcp <id>` — 독립 stdio MCP 의 CLI 심 (04 §8). 앱 서버 없이 `state.json` 과 스냅샷만으로 돈다.
+
+use std::io::{Read, Write};
+use std::process::{Command, Stdio};
+
+use serde_json::{Map, Value, json};
+use tting_os_base::{AppError, AppResult};
+use tting_os_config::Paths;
+use tting_os_secrets::{SecretKey, SecretStore};
+
+use crate::registry::vars;
+
+/// 지금 버전의 `server.bin` 을 `mcp.args` 로 띄우고 표준 입출력을 잇는다. 종료 코드를 돌려준다.
+pub async fn run(paths: &Paths, secrets: &dyn SecretStore, id: &str, lang: &str) -> AppResult<i32> {
+    let (dir, m, _) = crate::state::current_dir(paths, id).ok_or_else(|| {
+        AppError::not_found(format!("plugin {id} is not installed"))
+            .with_key("server.error.plugin_not_installed", vars(&[("id", id)]))
+    })?;
+    let (Some(server), Some(mcp)) = (&m.server, &m.mcp) else {
+        return Err(AppError::not_found(format!("{id} has no MCP server"))
+            .with_key("server.error.plugin_no_mcp", vars(&[("id", id)])));
+    };
+    let mut first = Map::new();
+    for key in m.secret_keys() {
+        let k = SecretKey::parse(&format!("plugins/{id}/{key}"))?;
+        if let Some(v) = secrets.get(&k).await? {
+            first.insert(key, Value::from(v.expose()));
+        }
+    }
+    let mut cmd = Command::new(tting_os_platform::plugin_bin(&dir, &server.bin));
+    tting_os_platform::prepare_command(&mut cmd);
+    cmd.args(&mcp.args)
+        .current_dir(&dir)
+        .env_clear()
+        .envs(crate::host::inherited_env())
+        .envs(crate::service::plugin_env(paths, &m, &dir, lang))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit());
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| AppError::unavailable(format!("{id}: {e}")))?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| AppError::internal("stdin"))?;
+    if !first.is_empty() {
+        let line = json!({"jsonrpc": "2.0", "method": "tting_os/secrets", "params": first});
+        writeln!(stdin, "{line}").map_err(AppError::internal)?;
+    }
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 8192];
+        let mut input = std::io::stdin().lock();
+        while let Ok(n) = input.read(&mut buf) {
+            if n == 0
+                || stdin
+                    .write_all(&buf[..n])
+                    .and_then(|_| stdin.flush())
+                    .is_err()
+            {
+                break;
+            }
+        }
+    });
+    let status = tokio::task::spawn_blocking(move || child.wait())
+        .await
+        .map_err(AppError::internal)?
+        .map_err(AppError::internal)?;
+    Ok(status.code().unwrap_or(1))
+}

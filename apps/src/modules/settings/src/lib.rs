@@ -25,6 +25,8 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("db.external.host", Kind::Word, true),
     Editable::new("db.external.port", Kind::Port, true),
     Editable::new("db.external.user", Kind::Word, true),
+    Editable::new("plugins.channel", Kind::OneOf(&["stable", "beta"]), false),
+    Editable::new("plugins.auto_update", Kind::Bool, false),
 ];
 
 /// 화면이 넣고 지울 수 있는 비밀 이름 (02 §3-1). 플러그인 · 계정 비밀은 그 모듈이 따로 다룬다.
@@ -213,6 +215,7 @@ async fn get(ctx: &Ctx) -> AppResult<Value> {
         "ports": c.ports,
         "db": { "mode": c.db.mode, "port": c.db.port, "external": c.db.external },
         "providers": providers,
+        "plugins": { "repo": c.plugins.repo, "channel": c.plugins.channel, "auto_update": c.plugins.auto_update },
         "secrets": secrets,
         "keyring_available": keyring_ok,
         "version": tting_os_base::VERSION,
@@ -344,6 +347,28 @@ mod tests {
         .await
         .unwrap();
         assert!(!c.config().tting.shared_oauth);
+        r.call(
+            "settings.set",
+            json!({ "path": "plugins.channel", "value": "beta" }),
+        )
+        .await
+        .unwrap();
+        r.call(
+            "settings.set",
+            json!({ "path": "plugins.auto_update", "value": false }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(c.config().plugins.channel, "beta");
+        assert!(!c.config().plugins.auto_update);
+        assert!(
+            r.call(
+                "settings.set",
+                json!({ "path": "plugins.channel", "value": "nightly" })
+            )
+            .await
+            .is_err()
+        );
         let g = r.call("settings.get", json!({})).await.unwrap();
         assert_eq!(g["theme"], "dark");
         assert_eq!(g["language"], "ja");

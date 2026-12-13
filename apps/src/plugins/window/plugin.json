@@ -1,0 +1,9 @@
+{
+  "id": "window",
+  "builtin": true,
+  "name": "$t:plugins.builtin.window_name",
+  "description": "$t:plugins.builtin.window_description",
+  "category": "productivity",
+  "publisher": "tting official",
+  "screens": ["today", "tasks", "notes", "rooms", "graph", "trigger", "members"]
+}

@@ -47,6 +47,8 @@ enum Cmd {
         #[arg(long)]
         resource: Option<String>,
     },
+    /// 플러그인의 독립 stdio MCP 를 띄운다 (앱 서버가 꺼져 있어도 된다): `tting-os plugin-mcp hello`
+    PluginMcp { id: String },
     /// stdio MCP ↔ 앱 서버 HTTP MCP 중계 (기본 `/mcp/connect`)
     Mcp {
         #[arg(long, default_value = mcp::DEFAULT_PATH)]
@@ -137,6 +139,22 @@ async fn main() -> anyhow::Result<()> {
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
             println!("{token}");
+        }
+        Cmd::PluginMcp { id } => {
+            let secrets = tting_os_secrets::KeyringStore::new();
+            match tting_os_plugins::shim::run(&paths, &secrets, &id, &lang).await {
+                Ok(code) => std::process::exit(code),
+                Err(e) => {
+                    let msg = match e.key() {
+                        Some(k) => {
+                            let vars = e.vars().clone().into_iter().collect();
+                            tting_os_i18n::Catalog::embedded().t(&lang, k, &vars)
+                        }
+                        None => e.to_string(),
+                    };
+                    anyhow::bail!("{msg}")
+                }
+            }
         }
         Cmd::Call { method, args } => {
             let a: Value = match args {

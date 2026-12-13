@@ -100,6 +100,34 @@ pub fn set_private_permissions(p: &Path) -> AppResult<()> {
     }
 }
 
+/// 실행 파일로 표시한다 (Unix 0755). Windows 는 확장자로 실행 여부가 정해진다.
+pub fn set_executable(p: &Path) -> AppResult<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755))
+            .map_err(AppError::internal)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = p;
+        Ok(())
+    }
+}
+
+/// 플러그인 `server.bin` 의 실제 파일 (Windows 는 `.exe` 를 붙인다, 04 §3).
+pub fn plugin_bin(dir: &Path, bin: &str) -> PathBuf {
+    let p = dir.join(bin);
+    if cfg!(windows) && p.extension().is_none() {
+        p.with_extension("exe")
+    } else {
+        p
+    }
+}
+
+/// 경로 구분자 (플러그인 `host.paths_sep`).
+pub const PATH_SEPARATOR: &str = if cfg!(windows) { "\\" } else { "/" };
+
 /// PATH 구분자.
 pub const PATH_SEP: char = if cfg!(windows) { ';' } else { ':' };
 

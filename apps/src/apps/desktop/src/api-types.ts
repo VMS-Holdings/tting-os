@@ -581,3 +581,103 @@ export type ConnectOutcome =
   | { kind: 'browser'; url: string; method: ConnectMethod }
   | { kind: 'device'; user_code: string; verification_uri: string; expires_in: number; method: ConnectMethod }
   | { kind: 'manual'; provider: string; options: ConnectMethod[] }
+
+// 플러그인 (04 · b02)
+export type PluginSettingType = 'select' | 'toggle' | 'text' | 'time' | 'number' | 'vault' | 'model' | 'secret'
+export interface PluginSetting {
+  key: string
+  type: PluginSettingType
+  label: string
+  description: string | null
+  options: (string | number)[]
+  optionLabels?: string[]
+  default?: unknown
+  min?: number
+  max?: number
+  step?: number
+  maxLength?: number
+  placeholder?: string
+}
+export interface PluginPermissions {
+  network: string[]
+  filesystem: string[]
+  run: string[]
+}
+export interface PluginRequires {
+  plugins: { id: string; range?: string }[]
+  mcp: { provider: string; scopes?: string[] }[]
+}
+export type McpClient = 'claude' | 'codex' | 'gemini' | 'generic'
+export interface PluginItem {
+  id: string
+  name: string
+  description?: string | null
+  category?: string
+  publisher?: string | null
+  version?: string | null
+  installed: boolean
+  builtin?: boolean
+  broken?: boolean
+  dev?: boolean
+  active?: boolean
+  enabled?: boolean
+  auto_update?: boolean
+  latest?: string | null
+  error?: string | null
+  delisted?: string | null
+  needs_consent?: string | null
+  menu?: { section: string; label: string } | null
+  slots?: string[]
+  ui?: string | null
+  settings?: PluginSetting[]
+  values?: Record<string, unknown>
+  secrets?: { key: string; set: boolean }[]
+  methods?: string[]
+  skills?: string[]
+  mcp?: { name: string; commands: Record<McpClient, string> } | null
+  permissions?: PluginPermissions
+  requires?: PluginRequires
+  platforms?: string[]
+  screens?: string[]
+}
+export interface PluginCatalogItem {
+  id: string
+  name: string
+  description: string
+  category: string
+  publisher: string | null
+  channel: string
+  latest: string | null
+  size: number | null
+  available: boolean
+  platforms: string[]
+  installed: string | null
+}
+export interface PluginCatalog {
+  items: PluginCatalogItem[]
+  delisted: { id: string; reason: string }[]
+  registry: {
+    repo: string
+    serial?: number
+    generated_at?: string
+    fetched_at?: string | null
+    platform?: string
+    /** 검증된 목록이 하나도 없을 때 */
+    error?: { code: string; key?: string; vars?: Record<string, string | number>; message: string } | null
+    /** 새로 받지 못해 지난 검증본을 보여 줄 때 그 이유 */
+    stale?: string | null
+  }
+}
+export type PluginInstallResult =
+  | { status: 'consent_required'; id: string; version: string; name: string; permissions: PluginPermissions; requires: PluginRequires; consent: string }
+  | { status: 'installed' | 'current'; id: string; version: string | null }
+export interface PluginFrameInfo {
+  id: string
+  name: string
+  entry: string
+  version: string
+  dev: boolean
+  lang: string
+  dir: 'ltr' | 'rtl'
+  locale_messages: Record<string, unknown>
+}

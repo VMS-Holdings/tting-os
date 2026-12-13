@@ -177,5 +177,7 @@
   "connections.desc.atlassian": "Jira 和 Confluence",
   "connections.desc.github": "拉取请求和议题",
   "connections.desc.slack": "消息和话题",
-  "connections.desc.google": "日历、Gmail 和云端硬盘"
+  "connections.desc.google": "日历、Gmail 和云端硬盘",
+  "menu.plugins": "插件",
+  "menu_desc.plugins": "发布渠道、自动更新以及各个已安装插件的设置。"
 }

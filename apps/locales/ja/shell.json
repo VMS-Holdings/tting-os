@@ -47,5 +47,7 @@
   "quick_open_app": "アプリで開く",
   "render_error": "画面の描画中にエラーが発生しました",
   "workspace": "ワークスペース",
-  "app_version": "tting-os {version}"
+  "app_version": "tting-os {version}",
+  "nav.group_plugins": "プラグイン",
+  "nav_plugins": "プラグイン"
 }

@@ -16,6 +16,7 @@ tting-os-server-kit.workspace = true
 tting-os-model.workspace = true
 tting-os-pg.workspace = true
 tting-os-platform.workspace = true
+tting-os-plugins.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true

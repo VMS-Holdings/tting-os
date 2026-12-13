@@ -133,6 +133,19 @@ interface Methods {
   'accounts.remove': [{ account: string }, { account: string; removed: boolean; revoked: boolean }]
   'accounts.set_write': [{ account: string; enabled: boolean }, T.ConnectOutcome | { account: string; write: false }]
   'accounts.set_my_app': [{ provider: string; client_id: string; secret?: string }, { provider: string; client_id: string; secret_set: boolean }]
+  'plugins.list': [{}, { items: T.PluginItem[]; dev: boolean }]
+  'plugins.catalog': [{ refresh?: boolean }, T.PluginCatalog]
+  'plugins.install': [{ id: string; version?: string; consent?: string }, T.PluginInstallResult]
+  'plugins.update': [{ id: string; consent?: string }, T.PluginInstallResult]
+  'plugins.toggle': [{ id: string; enabled: boolean }, Ok]
+  'plugins.auto_update': [{ id: string; on: boolean }, Ok]
+  'plugins.remove': [{ id: string }, Ok]
+  'plugins.configure': [{ id: string; key: string; value: unknown; revision?: string }, { id: string; values: Record<string, unknown>; revision: string }]
+  'plugins.set_secret': [{ id: string; key: string; value: string }, Ok]
+  'plugins.delete_secret': [{ id: string; key: string }, Ok]
+  'plugins.mcp_command': [{ id: string; client: T.McpClient }, { command: string }]
+  'plugins.call': [{ id: string; method: string; args?: unknown }, unknown]
+  'plugins.frame': [{ id: string }, T.PluginFrameInfo]
 }
 
 export type Method = keyof Methods
@@ -345,6 +358,7 @@ export interface SettingsView {
   ports: { app: number; memory: number }
   db: { mode: 'embedded' | 'external'; port: number; external: { host: string; port: number; user: string; database_prefix: string } }
   providers: Record<string, { mode: string }>
+  plugins?: { repo: string; channel: 'stable' | 'beta'; auto_update: boolean }
   secrets: { key: string; kind: string; set: boolean }[]
   keyring_available: boolean
   version: string
