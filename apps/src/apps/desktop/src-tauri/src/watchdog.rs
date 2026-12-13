@@ -53,6 +53,10 @@ impl Server {
 
 #[derive(Clone)]
 pub struct Watchdog {
+    /// 서버 프로세스에만 넘기는 환경 (내장 DB 비밀번호). 로그에 찍지 않는다.
+    env: Arc<Mutex<Vec<(String, String)>>>,
+    /// 내장 DB 비밀번호가 새로 정해졌다 — 앞서 남은 서버는 옛 비밀번호를 들고 있으니 한 번 갈아 띄운다.
+    replace_strays: Arc<Mutex<bool>>,
     servers: Arc<Mutex<Vec<Server>>>,
     state: Arc<Mutex<State>>,
     poke: Arc<Notify>,
@@ -62,6 +66,8 @@ pub struct Watchdog {
 impl Watchdog {
     pub fn new() -> Self {
         Self {
+            env: Arc::new(Mutex::new(Vec::new())),
+            replace_strays: Arc::new(Mutex::new(false)),
             servers: Arc::new(Mutex::new(vec![
                 Server::new("tting-os-app-server"),
                 Server::new("tting-os-memory-server"),
@@ -74,6 +80,11 @@ impl Watchdog {
                 .build()
                 .expect("health client"),
         }
+    }
+
+    pub fn set_env(&self, env: Vec<(String, String)>) {
+        *self.env.lock().expect("env") = env;
+        *self.replace_strays.lock().expect("strays") = true;
     }
 
     pub fn state(&self) -> State {
@@ -104,16 +115,44 @@ impl Watchdog {
     }
 
     async fn healthy(&self, base: &str) -> bool {
-        self.client
+        self.health_pid(base).await.is_some()
+    }
+
+    /// health 가 tting-os 서버로 답하면 그 PID.
+    async fn health_pid(&self, base: &str) -> Option<u32> {
+        let r = self
+            .client
             .get(format!("{base}/api/v1/health"))
             .send()
             .await
-            .is_ok_and(|r| r.status().is_success())
+            .ok()?;
+        if !r.status().is_success() {
+            return None;
+        }
+        let v: serde_json::Value = r.json().await.ok()?;
+        (v["ok"] == true).then(|| v["pid"].as_u64().unwrap_or(0) as u32)
     }
 
     async fn tick(&self, app: &AppHandle, force: bool) {
         let (app_base, mem_base) = crate::rpc::bases();
         let n = self.servers.lock().expect("servers").len();
+        let replace = std::mem::take(&mut *self.replace_strays.lock().expect("strays"));
+        if replace {
+            for base in [&app_base, &mem_base] {
+                if let Some(pid) = self.health_pid(base).await.filter(|p| *p != 0) {
+                    let ours = self
+                        .servers
+                        .lock()
+                        .expect("servers")
+                        .iter_mut()
+                        .any(|s| s.child.as_ref().is_some_and(|c| c.id() == pid));
+                    if !ours {
+                        tracing::info!(pid, "replacing leftover server");
+                        let _ = tting_os_platform::kill_tree(pid, Duration::from_secs(5));
+                    }
+                }
+            }
+        }
         for i in 0..n {
             let base = if i == 0 { &app_base } else { &mem_base };
             let ok = self.healthy(base).await;
@@ -165,6 +204,9 @@ impl Watchdog {
         let spawned = match find_binary(bin) {
             Some(path) => {
                 let mut cmd = Command::new(&path);
+                for (k, v) in self.env.lock().expect("env").iter() {
+                    cmd.env(k, v);
+                }
                 cmd.stdin(Stdio::null())
                     .stdout(Stdio::null())
                     .stderr(Stdio::null());

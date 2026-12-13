@@ -10,7 +10,7 @@ use tting_os_base::{AppError, AppResult};
 
 mod process;
 
-pub use process::{kill_tree, prepare_command, prepare_tokio_command, shutdown_signal};
+pub use process::{kill_tree, pid_alive, prepare_command, prepare_tokio_command, shutdown_signal};
 
 /// 앱 식별자. 키 저장소 service · 자동 시작 항목 · URL 스킴이 이 이름을 쓴다.
 pub const APP_ID: &str = "ai.tting.os";

@@ -36,3 +36,6 @@ desktop.ini
 apps/src/apps/desktop/src-tauri/gen/
 apps/src/apps/desktop/src-tauri/binaries/*
 !apps/src/apps/desktop/src-tauri/binaries/.gitkeep
+
+# 내장 Postgres 사이드카 (scripts/pg/fetch.sh)
+apps/.cache/
