@@ -5,8 +5,8 @@
 
 pub mod allow;
 mod rate;
-pub mod tokens;
 mod send;
+pub mod tokens;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

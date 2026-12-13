@@ -215,6 +215,11 @@ pub fn runs_shebang_scripts() -> bool {
     cfg!(unix)
 }
 
+/// 내장 Postgres 의 `LC_CTYPE` — 유니코드 글자를 글자로 분류하는 이 OS 의 로캘 이름.
+pub fn pg_utf8_ctype() -> &'static str {
+    if cfg!(windows) { "en-US" } else { "C.UTF-8" }
+}
+
 /// 사용자 터미널 안내용 셸 이름. 앱 내부 실행은 셸을 쓰지 않는다.
 pub fn default_shell() -> &'static str {
     if cfg!(windows) { "powershell" } else { "sh" }

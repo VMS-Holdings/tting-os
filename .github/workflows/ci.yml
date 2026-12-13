@@ -87,7 +87,8 @@ jobs:
       - name: 시험용 Postgres
         run: |
           data="$RUNNER_TEMP/pg-test"
-          "$TTING_OS_TEST_PG_BIN/initdb" -U tting_os --auth=trust -E UTF8 --locale=C -D "$data" > /dev/null
+          ctype=C.UTF-8; [ "$RUNNER_OS" = "Windows" ] && ctype=en-US
+          "$TTING_OS_TEST_PG_BIN/initdb" -U tting_os --auth=trust -E UTF8 --locale=C --lc-ctype=$ctype -D "$data" > /dev/null
           printf "port = 55439\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = ''\n" >> "$data/postgresql.conf"
           "$TTING_OS_TEST_PG_BIN/pg_ctl" -D "$data" -l "$RUNNER_TEMP/pg-test.log" -w start \
             || { cat "$RUNNER_TEMP/pg-test.log"; exit 1; }
