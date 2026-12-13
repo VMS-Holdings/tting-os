@@ -5,7 +5,7 @@
 
 pub mod allow;
 mod rate;
-pub mod secrets;
+pub mod tokens;
 mod send;
 
 use std::sync::Arc;
@@ -275,7 +275,7 @@ async fn deliver(ctx: &Ctx, row: &OutputRow, dm_user: Option<&str>) -> AppResult
     };
     match row.kind.as_str() {
         "slack_dm" => {
-            let token = secrets::token(ctx, "slack", acct)
+            let token = tokens::token(ctx, "slack", acct)
                 .await
                 .ok_or_else(|| missing("slack"))?;
             let me =
@@ -285,7 +285,7 @@ async fn deliver(ctx: &Ctx, row: &OutputRow, dm_user: Option<&str>) -> AppResult
             ))
         }
         kind => {
-            let token = secrets::token(ctx, "linear", acct)
+            let token = tokens::token(ctx, "linear", acct)
                 .await
                 .ok_or_else(|| missing("linear"))?;
             if kind == "linear_create" {

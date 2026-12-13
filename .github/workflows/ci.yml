@@ -88,8 +88,9 @@ jobs:
         run: |
           data="$RUNNER_TEMP/pg-test"
           "$TTING_OS_TEST_PG_BIN/initdb" -U tting_os --auth=trust -D "$data" > /dev/null
-          "$TTING_OS_TEST_PG_BIN/pg_ctl" -D "$data" -l "$RUNNER_TEMP/pg-test.log" -w \
-            -o "-p 55439 -c listen_addresses=127.0.0.1 -c unix_socket_directories=''" start
+          printf "port = 55439\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = ''\n" >> "$data/postgresql.conf"
+          "$TTING_OS_TEST_PG_BIN/pg_ctl" -D "$data" -l "$RUNNER_TEMP/pg-test.log" -w start \
+            || { cat "$RUNNER_TEMP/pg-test.log"; exit 1; }
           echo "TTING_OS_TEST_PG_URL=postgres://tting_os@127.0.0.1:55439" >> "$GITHUB_ENV"
       # tauri::generate_context! 가 frontendDist(../dist) 를 요구한다
       - run: pnpm --filter @tting-os/desktop build

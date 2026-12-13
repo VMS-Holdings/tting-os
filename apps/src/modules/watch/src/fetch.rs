@@ -6,7 +6,7 @@ use std::time::Duration;
 use regex::Regex;
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
-use tting_os_outputs::secrets::token;
+use tting_os_outputs::tokens::token;
 use tting_os_runtime::Ctx;
 
 #[derive(Debug, Clone, PartialEq)]
