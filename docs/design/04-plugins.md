@@ -26,30 +26,34 @@ flowchart LR
 ## 2. 플러그인 레포 구조 (`tting-os-plugin`)
 
 ```text
-tting-os-plugin/
-├── README.md · CONTRIBUTING.md · SECURITY.md
+tting-os-plugin/                   # 공개 레포 VMS-Holdings/tting-os-plugin — 이 구조로 만들어져 있다
+├── README.md · CONTRIBUTING.md · SECURITY.md · CLAUDE.md
+├── package.json                   # npm test · check · gate · package · registry:dry-run
 ├── languages.json                 # 필수 언어 목록 — tting-os 와 같은 7개 (§6)
-├── registry/
-│   ├── public-key.txt             # 레지스트리 서명 공개키 (minisign ed25519)
-│   └── channels.json              # stable · beta 채널별 포함 규칙
-├── scripts/
-│   ├── verify-plugin.ts           # 매니페스트 스키마 · 경로 · 크기 · 금지 파일
-│   ├── i18n-gate.ts               # §6
-│   ├── package.ts                 # 묶음 만들기 (OS 별)
-│   └── build-registry.ts          # 릴리스 목록 → registry.json
-├── sdk/                           # tting-os 앱 레포의 sdk 를 버전 고정해 씀 (git 태그 의존)
+├── registry/public-key.txt        # 레지스트리 서명 공개키 (minisign ed25519). 키 생성 절차는 SECURITY.md
+├── templates/plugin/              # 새 플러그인 시작 틀 (7개 언어 문구 포함)
+├── scripts/                       # Node 22 표준 라이브러리만 쓴다 (의존성 없음, tting-plugin 레포와 같은 관례)
+│   ├── lib.mjs · icu.mjs          # 공용 · ICU MessageFormat 읽기
+│   ├── verify-plugin.mjs          # 매니페스트 스키마 · 경로 · 금지 파일
+│   ├── i18n-gate.mjs              # §6
+│   ├── plan-release.mjs           # 게이트 통과 + 태그 없는 버전 → 빌드 매트릭스
+│   ├── package.mjs                # 플랫폼 묶음 + .sha256
+│   ├── publish.mjs                # <id>-v<ver> 릴리스 (Latest 아님)
+│   ├── build-registry.mjs         # 릴리스 목록 + 게이트 → registry.json → minisign 서명 → registry-v<n>
+│   ├── report-gate-issue.mjs      # 걸러진 플러그인을 i18n-gate 이슈 하나에
+│   └── test/                      # node --test, 픽스처
 ├── plugins/
 │   └── <id>/
 │       ├── plugin.json
-│       ├── locales/{en,ja,zh-Hans,ko,es,fr,pt-BR}.json
-│       ├── src/ …                 # Rust · TS · Python 무엇이든. 결과는 bin/<server>
-│       ├── ui/                    # 선택. 정적 파일
-│       ├── skills/<name>/SKILL.md  # 선택. 모델용 지침 (영어 원문 + 선택 번역)
+│       ├── locales/{en,ja,zh-Hans,ko,es,fr,pt-BR}.json (+ _untranslated.json)
+│       ├── build.mjs              # 선택. `node build.mjs --platform <p> --out <dir>` 가 <dir>/bin/ 을 만든다
+│       ├── bin/ · ui/ · skills/ · scripts/
 │       └── CHANGELOG.md
 └── .github/workflows/
-    ├── verify.yml                 # PR: 바뀐 플러그인 검사 + i18n 게이트
-    ├── release.yml                # main: 게이트 통과 + 새 버전인 플러그인만 묶어 발행
-    └── registry.yml               # 릴리스가 바뀌면 registry.json 다시 만들어 서명 · 발행
+    ├── verify.yml                 # PR · main: 스크립트 시험 + 바뀐 플러그인 매니페스트 검사 + i18n 게이트
+    ├── release.yml                # main: 전체 게이트 → 통과 + 새 버전만 플랫폼별 빌드 → 발행 → registry 호출
+    ├── registry.yml               # 릴리스 뒤 · 매일 · 수동: registry.json 재생성 · 서명 · 발행 (release 환경)
+    └── secret-scan.yml            # gitleaks 전체 이력
 ```
 
 ## 3. 매니페스트 `plugin.json` (tting-os v1)
@@ -65,6 +69,7 @@ Universe 매니페스트(apiVersion 1~3 기능 전부)에 tting-os 필드를 더
   "name": "$t:name",                      // 사람에게 보이는 모든 글은 $t:<키> (locales/<lang>.json)
   "description": "$t:description",
   "publisher": "tting official",
+  "channel": "stable",                    // stable | beta. 없으면 stable
   "server": { "bin": "bin/voice", "args": [] },   // 플랫폼 묶음 안의 실행 파일 (Windows 는 bin/voice.exe 를 호스트가 고른다)
   "ui": "ui/index.html",                  // 없으면 null
   "menu": { "section": "tools", "label": "$t:menu" },
@@ -173,14 +178,15 @@ Universe 규약 v1 에서 바뀌는 것:
 
 ### 6-1. 기준
 
-플러그인이 통과해야 하는 것(`scripts/i18n-gate.ts`):
+플러그인이 통과해야 하는 것(`scripts/i18n-gate.mjs`):
 
 1. `locales/` 에 `languages.json` 의 7개 파일이 모두 있다: `en` · `ja` · `zh-Hans` · `ko` · `es` · `fr` · `pt-BR`.
 2. 키 집합이 7개 모두 같다(기준 `en`). 빈 문자열 · 공백만 있는 값이 없다.
 3. 자리표(`{name}`)와 복수형 키(`_one` · `_other` 등 CLDR 범주)가 언어마다 맞는다.
 4. `plugin.json` 의 `$t:` 참조가 모두 `en.json` 에 있고, 사람에게 보이는 필드(`name` · `description` · `menu.label` · `settings[].label|description` · `select` 의 `optionLabels`)가 `$t:` 가 아닌 글자 그대로면 실패.
-5. `ui/` 가 있으면 HTML · JS 번들에 화면 문구 리터럴이 없다(허용 목록 밖의 문자 3자 이상 영문 · 한글 · 가나 · 한자 리터럴 탐지, `data-i18n` 키 사용 확인).
-6. `en` 과 글자가 똑같은 값은 언어마다 전체의 10% 이하(브랜드 · 고유명사는 `locales/_untranslated.json` 허용 목록).
+5. `ui/` 의 정적 HTML 에 화면 문구가 남아 있지 않다(스크립트 · 스타일 · 태그를 걷어낸 뒤 3글자 이상 단어가 있으면 실패). 화면은 `init` 으로 받은 문구로 그린다. JS 번들 안의 리터럴은 리뷰 기준으로 본다.
+6. `en` 과 글자가 똑같은 값은 언어마다 키 수의 10% 이하(최소 1개 허용). 브랜드 · 고유명사는 `locales/_untranslated.json` 에 키 목록으로.
+7. 복수형: 그 언어의 CLDR 범주를 모두 가진다. 단 `many`(스페인어 · 프랑스어 · 포르투갈어의 큰 수)는 빠져도 경고만 한다.
 
 ### 6-2. 걷어내는 방식 (GitHub Actions)
 
@@ -189,78 +195,9 @@ Universe 규약 v1 에서 바뀌는 것:
 - **레지스트리 (`registry.yml`)**: 레지스트리를 만들 때도 게이트를 다시 돌려, 실패한 플러그인은 `plugins[]` 에서 빼고 `delisted[]` 에 `reason: "i18n"` 으로 올린다. 그래서 언어 파일이 깨진 채 예전에 나간 버전도 사용자 앱의 카탈로그에서 사라진다.
 - 필수 언어 목록의 정본은 `languages.json` 하나다. tting-os 앱 레포의 `apps/locales/languages.json` 과 같아야 하며, 앱 레포 CI 가 플러그인 레포의 파일을 받아 비교한다.
 
-`release.yml` 의 핵심(Universe `plugin-release.yml` 을 고친 것):
+워크플로 원문은 플러그인 레포 `.github/workflows/` 에 있다. 흐름은 Universe `plugin-release.yml` 을 고친 것이다: `plan`(매니페스트 검사 → `i18n-gate --all --json` → `plan-release.mjs` 가 통과 + 태그 없는 버전만 `{id, version, platform, runner}` 매트릭스로) → `build`(플랫폼 러너에서 `package.mjs`) → `publish`(`publish.mjs`, `--latest=false`) → `registry`(`registry.yml` 재사용 호출).
 
-```yaml
-name: release
-on:
-  push: { branches: [main], paths: ["plugins/**", "languages.json"] }
-  workflow_dispatch:
-permissions: { contents: write, issues: write }
-concurrency: { group: release, cancel-in-progress: false }
-
-jobs:
-  plan:
-    runs-on: ubuntu-latest
-    outputs: { matrix: "${{ steps.plan.outputs.matrix }}", any: "${{ steps.plan.outputs.any }}" }
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci
-      - id: gate
-        name: i18n gate (전체)
-        run: npx tsx scripts/i18n-gate.ts --all --json > gate.json
-      - id: plan
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          set -euo pipefail
-          items=()
-          for id in $(jq -r '.passed[]' gate.json); do
-            ver="$(jq -r .version "plugins/$id/plugin.json")"
-            git ls-remote --exit-code --tags origin "refs/tags/$id-v$ver" >/dev/null && continue
-            for p in $(jq -r '.platforms[]' "plugins/$id/plugin.json"); do
-              items+=("$(jq -cn --arg id "$id" --arg ver "$ver" --arg p "$p" '{id:$id,ver:$ver,platform:$p}')")
-            done
-          done
-          jq -r '.failed[] | "::warning::\(.id) 는 7개 언어 게이트 실패로 릴리스에서 뺐다: \(.reasons | join(", "))"' gate.json
-          if [ ${#items[@]} -eq 0 ]; then echo 'matrix={"include":[]}' >> "$GITHUB_OUTPUT"; echo any=false >> "$GITHUB_OUTPUT"
-          else printf '%s\n' "${items[@]}" | jq -cs '{include:.}' | sed 's/^/matrix=/' >> "$GITHUB_OUTPUT"; echo any=true >> "$GITHUB_OUTPUT"; fi
-      - name: 걸러진 플러그인 이슈
-        if: always()
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: npx tsx scripts/report-gate-issue.ts gate.json
-
-  build:
-    needs: plan
-    if: needs.plan.outputs.any == 'true'
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
-    runs-on: ${{ startsWith(matrix.platform,'windows') && 'windows-latest' || startsWith(matrix.platform,'macos') && 'macos-15' || matrix.platform == 'linux-arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
-    steps:
-      - uses: actions/checkout@v4
-      - run: npx tsx scripts/package.ts ${{ matrix.id }} --platform ${{ matrix.platform }}
-      - uses: actions/upload-artifact@v4
-        with: { name: "${{ matrix.id }}-${{ matrix.platform }}", path: "dist/${{ matrix.id }}/*" }
-
-  publish:
-    needs: [plan, build]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { path: dist }
-      - env: { GH_TOKEN: "${{ github.token }}" }
-        run: npx tsx scripts/publish.ts dist   # 플러그인별로 태그 하나에 모든 플랫폼 자산을 올린다, --latest=false
-
-  registry:
-    needs: publish
-    uses: ./.github/workflows/registry.yml
-    secrets: inherit
-```
-
-`registry.yml` 은 `release` 환경(보호 규칙: main 전용 · 지정 검토자)에서만 서명 키 `REGISTRY_MINISIGN_KEY` 를 읽는다. 키는 GitHub encrypted secret 에만 있고 로그에 찍지 않는다.
+`registry.yml` 은 `release` 환경(보호 규칙: main 전용 · 지정 검토자)에서만 서명 키 `REGISTRY_MINISIGN_KEY` 를 읽는다. 키는 GitHub encrypted secret 에만 있고 로그에 찍지 않는다. **키가 아직 없으면 registry.json 을 만들기만 하고 발행하지 않는다** — 앱은 서명된 레지스트리만 믿으므로 서명 없는 목록을 내보내지 않는다. 키 생성 · 등록 · 회전 절차는 플러그인 레포 `SECURITY.md`.
 
 ## 7. 플러그인 레포 보안 리뷰 기준
 
