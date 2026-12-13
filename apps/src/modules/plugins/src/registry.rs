@@ -313,8 +313,8 @@ fn unavailable(e: reqwest::Error) -> AppError {
 mod tests {
     use super::*;
 
-    const REAL: &str = include_str!("../tests/data/registry-v5.json");
-    const REAL_SIG: &str = include_str!("../tests/data/registry-v5.json.minisig");
+    const REAL: &str = include_str!("../tests/fixtures/registry-v5.json");
+    const REAL_SIG: &str = include_str!("../tests/fixtures/registry-v5.json.minisig");
 
     fn real() -> Signed {
         Signed {
