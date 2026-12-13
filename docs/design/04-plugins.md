@@ -182,7 +182,7 @@ Universe 규약 v1 에서 바뀌는 것:
 
 1. `locales/` 에 `languages.json` 의 7개 파일이 모두 있다: `en` · `ja` · `zh-Hans` · `ko` · `es` · `fr` · `pt-BR`.
 2. 키 집합이 7개 모두 같다(기준 `en`). 빈 문자열 · 공백만 있는 값이 없다.
-3. 자리표(`{name}`)와 복수형 키(`_one` · `_other` 등 CLDR 범주)가 언어마다 맞는다.
+3. ICU 메시지가 파싱되고, 자리표(`{name}`)와 인자 종류(`plural` · `select` · `number` …)가 `en` 과 같다.
 4. `plugin.json` 의 `$t:` 참조가 모두 `en.json` 에 있고, 사람에게 보이는 필드(`name` · `description` · `menu.label` · `settings[].label|description` · `select` 의 `optionLabels`)가 `$t:` 가 아닌 글자 그대로면 실패.
 5. `ui/` 의 정적 HTML 에 화면 문구가 남아 있지 않다(스크립트 · 스타일 · 태그를 걷어낸 뒤 3글자 이상 단어가 있으면 실패). 화면은 `init` 으로 받은 문구로 그린다. JS 번들 안의 리터럴은 리뷰 기준으로 본다.
 6. `en` 과 글자가 똑같은 값은 언어마다 키 수의 10% 이하(최소 1개 허용). 브랜드 · 고유명사는 `locales/_untranslated.json` 에 키 목록으로.
