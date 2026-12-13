@@ -7,16 +7,18 @@ import { hhmm, type MsgKey, useT } from '../../i18n'
 import { type CliRun, isDangerous, runCli } from '../../shell/cli'
 import { CodeLine, CopyButton } from './common'
 
-const COMMAND_EXAMPLE = 'tting-os kg health'
+const COMMAND_EXAMPLE = 'tting-os health'
 
 /** apps/cli 의 명령 (설명은 i18n settings.cli_<id>) */
 const GROUPS: { id: string; cmds: { id: string; cmd: string }[] }[] = [
   {
     id: 'basic',
     cmds: [
-      { id: 'status', cmd: 'tting-os status' },
+      { id: 'status', cmd: 'tting-os health' },
       { id: 'doctor', cmd: 'tting-os doctor' },
-      { id: 'api', cmd: "tting-os api app.today '{}'" },
+      { id: 'paths', cmd: 'tting-os paths' },
+      { id: 'settings', cmd: 'tting-os settings' },
+      { id: 'api', cmd: "tting-os call app.today '{}'" },
     ],
   },
   {
@@ -24,50 +26,17 @@ const GROUPS: { id: string; cmds: { id: string; cmd: string }[] }[] = [
     cmds: [
       { id: 'work_overview', cmd: 'tting-os work overview' },
       { id: 'work_inspect', cmd: `tting-os work inspect '{"run":"<id>"}'` },
-      {
-        id: 'work_engine',
-        cmd: `tting-os work engine '{"model":"agy:gemini-4-neon-high"}'`,
-      },
+      { id: 'work_engine', cmd: `tting-os work engine '{"model":"agy:gemini-4-neon-high"}'` },
       { id: 'work_handoff', cmd: `tting-os work handoff '{"run":"<id>"}'` },
     ],
   },
   {
-    id: 'kg',
+    id: 'data',
     cmds: [
-      { id: 'kg_sync', cmd: 'tting-os kg sync --embed' },
-      { id: 'kg_health', cmd: 'tting-os kg health' },
-      { id: 'kg_reaccumulate', cmd: 'tting-os kg reaccumulate' },
-      { id: 'kg_neo4j_sync', cmd: 'tting-os kg neo4j-sync' },
-      { id: 'kg_lineage', cmd: 'tting-os kg lineage "<query>" --hops 2' },
-      { id: 'kg_rebuild', cmd: 'tting-os kg rebuild' },
-    ],
-  },
-  {
-    id: 'vault',
-    cmds: [
-      { id: 'vault_list', cmd: 'tting-os vault list' },
-      { id: 'vault_sync', cmd: 'tting-os vault sync <name>' },
-      { id: 'vault_check', cmd: 'tting-os vault check <name>' },
-      { id: 'vault_status', cmd: 'tting-os vault status' },
-      { id: 'vault_import_git', cmd: 'tting-os vault import-git <name>' },
-    ],
-  },
-  {
-    id: 'plugins',
-    cmds: [
-      { id: 'plugins_list', cmd: 'tting-os plugins list' },
-      { id: 'plugins_install', cmd: 'tting-os plugins install <id>' },
-      {
-        id: 'plugins_configure',
-        cmd: `tting-os plugins configure <id> <key> '"value"'`,
-      },
-    ],
-  },
-  {
-    id: 'eval',
-    cmds: [
-      { id: 'eval_run', cmd: 'tting-os eval run' },
-      { id: 'eval_compare', cmd: 'tting-os eval compare' },
+      { id: 'sync', cmd: 'tting-os sync' },
+      { id: 'backup', cmd: 'tting-os backup' },
+      { id: 'vault_list', cmd: "tting-os call vault.list '{}'" },
+      { id: 'vault_check', cmd: `tting-os call vault.check '{"name":"<name>"}'` },
     ],
   },
 ]

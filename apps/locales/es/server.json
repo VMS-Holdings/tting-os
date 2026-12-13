@@ -19,5 +19,8 @@
   "error.run_not_found": "No se encontró el Run: {run}",
   "error.chat_not_found": "No se encontró la conversación: {session}",
   "error.invalid_branch": "No se puede usar este nombre de rama: {branch}",
-  "error.invalid_project": "Proyecto no válido (se espera workspace/project): {project}"
+  "error.invalid_project": "Proyecto no válido (se espera workspace/project): {project}",
+  "error.invalid_vault_name": "Nombre de vault no válido: {name}. Usa minúsculas, dígitos, - y _.",
+  "error.vault_is_default": "{name} es el vault predeterminado. Primero establece otro como predeterminado.",
+  "error.vault_not_empty": "El vault {name} todavía tiene archivos. Muévelos o elimínalos primero."
 }

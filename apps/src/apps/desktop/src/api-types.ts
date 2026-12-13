@@ -22,9 +22,12 @@ export interface Item {
   title: string | null
   body: string | null
   status: TaskStatus | null
-  priority: Priority | null
-  workspace?: string | null
-  project?: string | null
+  /** 'P0' ~ 'P3' (원문 우선순위) */
+  priority: string | null
+  priority_level: Priority | null
+  workspace: string
+  /** 'workspace/project' */
+  project: string | null
   due: string | null
   tags: string[]
   source: string
@@ -301,7 +304,8 @@ export interface Run {
   role: string | null
   kind: 'doc' | 'code' | 'reply' | 'other' | null
   plan: string | null
-  repo: string | null
+  /** 'workspace/project' */
+  project: string | null
   branch: string | null
   pr_url: string | null
   draft_title: string | null
@@ -480,29 +484,13 @@ export interface KnowledgePending {
   conflicts: KnowledgeConflict[]
 }
 
-/** config.yml `vaults.<이름>.storage` 그대로 (null = 로컬 전용) */
-export interface VaultStorage {
-  provider: string
-  bucket: string
-  region?: string | null
-  user?: string | null
-  auth?: { method: string; profile?: string | null } | null
-}
-/** `.vault/.state/<이름>.status.json` (동기화한 적 없으면 ok·at 이 null) */
-export interface VaultSyncStatus {
-  ok: boolean | null
-  at: string | null
-  action?: string
-  error?: string | null
-}
+/** `~/.tting/vault/{name}` 로컬 폴더 (b03 §1-2) */
 export interface Vault {
   name: string
   title: string
   default: boolean
-  retention_days: number | null
-  storage: VaultStorage | null
   personal?: boolean
-  status: VaultSyncStatus
+  path: string
 }
 
 export interface KgSettings {

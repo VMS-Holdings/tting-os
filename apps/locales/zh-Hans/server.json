@@ -19,5 +19,8 @@
   "error.run_not_found": "找不到 Run：{run}",
   "error.chat_not_found": "找不到对话：{session}",
   "error.invalid_branch": "不能使用此分支名：{branch}",
-  "error.invalid_project": "无效的项目（应为 workspace/project）：{project}"
+  "error.invalid_project": "无效的项目（应为 workspace/project）：{project}",
+  "error.invalid_vault_name": "无效的 vault 名称：{name}。只能使用小写字母、数字、- 和 _。",
+  "error.vault_is_default": "{name} 是默认 vault。请先将其他 vault 设为默认。",
+  "error.vault_not_empty": "{name} vault 中仍有文件。请先移走或删除。"
 }

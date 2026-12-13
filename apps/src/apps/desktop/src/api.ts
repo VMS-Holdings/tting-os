@@ -19,14 +19,14 @@ interface Methods {
       title: string
       body?: string
       status?: string
-      priority?: T.Priority
+      priority_level?: T.Priority
       due?: string
       context_ref?: string
       project?: string
     },
     T.Item,
   ]
-  'app.update': [{ ref: string; title?: string; body?: string; priority?: T.Priority; due?: string | null; tags?: string[] }, T.Item]
+  'app.update': [{ ref: string; title?: string; body?: string; priority_level?: T.Priority | ''; project?: string; due?: string | null; tags?: string[] }, T.Item]
   'app.move': [{ ref: string; status: T.TaskStatus }, T.Item]
   'app.decide': [{ ref: string; action: 'tomorrow' | 'date' | 'today' | 'ignore'; until?: string }, Ok]
   'app.undo': [{ ref: string }, Ok]
@@ -105,10 +105,9 @@ interface Methods {
   'knowledge.review': [{ id: string; verdict: 'confirm' | 'reject' | 'pin' }, Ok]
   'knowledge.resolve': [{ id: string; resolution: string }, Ok]
   'vault.list': [{}, { items: T.Vault[] }]
-  'vault.save': [{ name: string; title?: string; retention_days?: number | null; storage?: T.VaultStorage | null }, Ok]
+  'vault.save': [{ name: string; title?: string }, Ok]
   'vault.delete': [{ name: string }, Ok]
   'vault.set_default': [{ name: string }, Ok]
-  'vault.sync': [{ name: string }, Ok]
   'vault.check': [{ name: string }, Ok]
   'settings.kg': [{}, T.KgSettings]
   'settings.set_kg': [{ backend: 'postgres' | 'neo4j'; neo4j?: { uri: string; user: string; password?: string } }, Ok]

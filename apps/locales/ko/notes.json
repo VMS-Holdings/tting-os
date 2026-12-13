@@ -23,5 +23,6 @@
   "kind_chat": "대화",
   "kind_memo": "메모",
   "kind_review": "리뷰",
-  "weekday": "{date} ({wd})"
+  "weekday": "{date} ({wd})",
+  "kind_created": "만듦"
 }

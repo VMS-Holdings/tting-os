@@ -19,5 +19,8 @@
   "error.run_not_found": "Run not found: {run}",
   "error.chat_not_found": "Conversation not found: {session}",
   "error.invalid_branch": "This branch name cannot be used: {branch}",
-  "error.invalid_project": "Invalid project (expected workspace/project): {project}"
+  "error.invalid_project": "Invalid project (expected workspace/project): {project}",
+  "error.invalid_vault_name": "Invalid vault name: {name}. Use lowercase letters, digits, - and _.",
+  "error.vault_is_default": "{name} is the default vault. Make another vault the default first.",
+  "error.vault_not_empty": "The {name} vault still has files. Move or remove them first."
 }

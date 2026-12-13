@@ -140,10 +140,10 @@ export function TaskMeta({ item, showStatus }: { item: Item; showStatus?: boolea
           {statusLabel(item.status)}
         </span>
       ) : null}
-      {item.priority === 'urgent' || item.priority === 'high' ? (
+      {item.priority_level === 'urgent' || item.priority_level === 'high' ? (
         <span className="inline-flex items-center gap-1">
-          <PriorityIcon priority={item.priority} />
-          {priorityLabel(item.priority)}
+          <PriorityIcon priority={item.priority_level} />
+          {priorityLabel(item.priority_level)}
         </span>
       ) : null}
       {item.due ? (

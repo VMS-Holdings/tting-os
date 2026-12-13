@@ -4,7 +4,7 @@ import type { TimelineEntry } from '../api-types'
 import { hhmm, type MsgKey, t } from '../i18n'
 import { go, taskRoute } from '../shell/nav'
 
-const KIND_TONE: Record<string, Tone> = { done: 'ok', run: 'accent', chat: 'ink', memo: 'idle', review: 'warn' }
+const KIND_TONE: Record<string, Tone> = { created: 'ink', done: 'ok', run: 'accent', chat: 'ink', memo: 'idle', review: 'warn' }
 
 export function TimelineEntries({ entries, who }: { entries: TimelineEntry[]; who?: (handle: string) => string }) {
   return entries.map((e, i) => (

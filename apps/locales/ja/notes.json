@@ -23,5 +23,6 @@
   "kind_chat": "会話",
   "kind_memo": "メモ",
   "kind_review": "レビュー",
-  "weekday": "{date} ({wd})"
+  "weekday": "{date} ({wd})",
+  "kind_created": "作成"
 }

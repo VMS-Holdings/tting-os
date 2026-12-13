@@ -129,7 +129,7 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
           rows={[
             { k: t('common.model'), v: modelLabel(run.model) || '—' },
             ...(run.role ? [{ k: t('chat.role'), v: roleLabel(run.role, roles) }] : []),
-            ...(run.branch ? [{ k: t('chat.branch'), v: <span className="font-mono">{run.repo ? `${run.repo} · ` : ''}{run.branch}</span> }] : []),
+            ...(run.branch ? [{ k: t('chat.branch'), v: <span className="font-mono">{run.project ? `${run.project} · ` : ''}{run.branch}</span> }] : []),
             ...(run.pr_url
               ? [{ k: 'PR', v: <Button variant="link" size="sm" onClick={() => void openUrl(run.pr_url!)}>{run.pr_url}</Button> }]
               : []),

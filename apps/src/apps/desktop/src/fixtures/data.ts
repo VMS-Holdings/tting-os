@@ -25,6 +25,7 @@ function task(
   o: Partial<Item> & { person?: string; topic?: string; repo?: string; min?: number } = {},
 ): Item {
   const { person = 'alex', topic, repo, min = 60, ...rest } = o
+  const project = repo?.startsWith('acme/') ? repo : null
   return {
     id,
     ref: `#${id}`,
@@ -32,12 +33,15 @@ function task(
     title,
     body: null,
     status,
-    priority: 'medium',
+    priority: null,
+    priority_level: 'medium',
+    workspace: 'acme',
+    project,
     due: null,
     tags: [],
     source: 'app',
     url: null,
-    meta: { person, topic: topic ?? null, repo: repo ?? null },
+    meta: { person, topic: topic ?? null },
     created_at: iso(min + 600),
     updated_at: iso(min),
     done_at: status === 'done' ? iso(min) : null,
@@ -48,13 +52,13 @@ function task(
 /** 할 일 (가변: 화면 동작이 바꾼다) */
 export const TASKS: Item[] = [
   task('T1001', '광고 정산 리포트 자동화 — 일 단위 집계 쿼리 정리', 'in_progress', {
-    priority: 'high',
+    priority_level: 'high',
     due: day(1),
     source: 'linear',
     url: 'https://linear.app/acme/issue/ADS-412',
     tags: ['정산', 'ads'],
     topic: '광고 정산',
-    repo: 'acme/ads-billing',
+    project: 'acme/ads-billing',
     body: '일 단위 광고 정산 집계를 배치로 돌리고, 결과를 Slack #ads-report 에 남긴다.\n\n- 집계 기준: KST 자정\n- 중복 노출 제거 규칙 반영',
     min: 25,
   }),
@@ -69,7 +73,7 @@ export const TASKS: Item[] = [
     url: 'https://acme.slack.com/archives/C01/p1700000',
     topic: 'Slack 연동',
     due: day(0),
-    priority: 'urgent',
+    priority_level: 'urgent',
     min: 140,
   }),
   task('T1004', '노출 로그 S3 보관 기간 90일 → 180일 변경 검토', 'todo', { topic: '데이터 보관', min: 300 }),
@@ -79,8 +83,8 @@ export const TASKS: Item[] = [
     url: 'https://github.com/acme/web/pull/1882',
     repo: 'acme/web',
     topic: '전환 추적',
-    priority: 'high',
-    meta: { person: 'alex', topic: '전환 추적', repo: 'acme/web', finish_ask: true },
+    priority_level: 'high',
+    meta: { person: 'alex', topic: '전환 추적', finish_ask: true },
     min: 35,
   }),
   task('T1007', '주간 광고 성과 요약 메일 템플릿', 'in_review', { person: 'sam', topic: '리포트', min: 200 }),
@@ -162,7 +166,7 @@ const run = (id: string, task_id: string, session_id: string, state: Run['state'
   role: 'developer',
   kind: 'code',
   plan: null,
-  repo: null,
+  project: null,
   branch: null,
   pr_url: null,
   draft_title: null,
@@ -184,7 +188,7 @@ const run = (id: string, task_id: string, session_id: string, state: Run['state'
 export const RUNS: Run[] = [
   run('R4001', 'T1001', 'S3101', 'working', {
     note: '일 단위 광고 정산 집계 쿼리를 작성하고 배치 잡으로 등록한다. 끝난 모습: PR 1개 + 실행 결과 캡처.',
-    repo: 'acme/ads-billing',
+    project: 'acme/ads-billing',
     branch: 'run/daily-settlement',
     plan: '1) 기존 쿼리 확인 2) 중복 노출 제거 CTE 추가 3) 배치 등록 4) 테스트',
     updated_at: iso(2),
@@ -219,7 +223,7 @@ export const RUNS: Run[] = [
   run('R4004', 'T1006', 'S3004', 'failed', {
     note: '픽셀 중복 발화 원인을 찾아 고친다.',
     last_error: 'worktree 충돌: run/pixel-dedupe 브랜치가 이미 있음',
-    repo: 'acme/web',
+    project: 'acme/web',
     updated_at: iso(50),
     finished_at: iso(50),
   }),

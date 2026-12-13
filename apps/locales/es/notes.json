@@ -23,5 +23,6 @@
   "kind_chat": "Chat",
   "kind_memo": "Nota",
   "kind_review": "Revisión",
-  "weekday": "{date} ({wd})"
+  "weekday": "{date} ({wd})",
+  "kind_created": "Creada"
 }

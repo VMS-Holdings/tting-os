@@ -19,27 +19,20 @@ import {
   SkeletonList,
   toast,
 } from '@tting-os/ui'
-import { Archive, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
+import { Archive, FolderOpen, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
 import * as React from 'react'
-import type { Vault, VaultStorage } from '../../api-types'
-import { ago, useT } from '../../i18n'
+import { revealPath } from '../../api'
+import type { Vault } from '../../api-types'
+import { useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 
 const NAME_EXAMPLE = 'work'
-const STORAGE_EXAMPLE = 's3://bucket'
 
 export function VaultsTab({ active }: { active: boolean }) {
   const t = useT()
   const vaults = useLatest('vault.list', {}, { active, scopes: ['vaults'] })
   const [edit, setEdit] = React.useState<Partial<Vault> | null>(null)
   const [del, setDel] = React.useState<Vault | null>(null)
-
-  const sync = async (v: Vault) => {
-    if ((await act('vault.sync', { name: v.name })) !== undefined) {
-      toast(t('settings.vault_synced', { name: v.title }), { level: 'ok' })
-      vaults.reload()
-    }
-  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -64,7 +57,7 @@ export function VaultsTab({ active }: { active: boolean }) {
             <ListRow
               key={v.name}
               interactive={false}
-              leading={<Dot tone={v.status.ok === false ? 'danger' : v.status.ok || !v.storage ? 'ok' : 'idle'} />}
+              leading={<Dot tone="ok" />}
               title={
                 <span className="flex items-center gap-2">
                   <span className="font-medium">{v.title}</span>
@@ -72,22 +65,11 @@ export function VaultsTab({ active }: { active: boolean }) {
                   {v.default ? <Badge tone="accent">{t('settings.vault_default')}</Badge> : null}
                 </span>
               }
-              subtitle={`${v.storage ? storageUrl(v.storage) : t('settings.vault_local_only')} · ${v.retention_days ? t('settings.vault_retention', { n: v.retention_days }) : t('settings.vault_keep_forever')}`}
-              meta={
-                <span>
-                  {!v.storage
-                    ? t('settings.vault_local_only')
-                    : v.status.ok === false
-                      ? t('settings.vault_sync_failed')
-                      : v.status.at
-                        ? t('settings.vault_synced_at', { when: ago(v.status.at) })
-                        : t('settings.vault_never_synced')}
-                </span>
-              }
+              subtitle={<span className="font-mono">{v.path}</span>}
               actions={
                 <>
-                  <IconButton label={t('settings.vault_sync')} onClick={() => void sync(v)}>
-                    <RefreshCw />
+                  <IconButton label={t('settings.vault_open')} onClick={() => void revealPath(v.path)}>
+                    <FolderOpen />
                   </IconButton>
                   <Menu>
                     <MenuTrigger asChild>
@@ -139,12 +121,9 @@ function VaultDialog({ initial, onClose, onSaved }: { initial: Partial<Vault>; o
   const isNew = !initial.name
   const [name, setName] = React.useState(initial.name ?? '')
   const [title, setTitle] = React.useState(initial.title ?? '')
-  const [storage, setStorage] = React.useState(initial.storage ? storageUrl(initial.storage) : '')
-  const parsed = parseStorage(storage, initial.storage ?? null)
-  const [days, setDays] = React.useState(initial.retention_days ? String(initial.retention_days) : '')
-  const valid = /^[a-z0-9_-]+$/.test(name) && title.trim().length > 0 && parsed !== undefined
+  const valid = /^[a-z0-9][a-z0-9_-]*$/.test(name) && title.trim().length > 0
   const save = async () => {
-    const r = await act('vault.save', { name, title, storage: parsed ?? null, retention_days: days ? Number(days) : null })
+    const r = await act('vault.save', { name, title })
     if (r !== undefined) {
       onSaved()
       onClose()
@@ -173,28 +152,8 @@ function VaultDialog({ initial, onClose, onSaved }: { initial: Partial<Vault>; o
           <Field label={t('settings.vault_title')} htmlFor="v-title">
             <Input id="v-title" value={title} onChange={(e) => setTitle(e.target.value)} />
           </Field>
-          <Field label={t('settings.vault_storage')} htmlFor="v-storage" hint={t('settings.vault_storage_hint')}>
-            <Input id="v-storage" value={storage} onChange={(e) => setStorage(e.target.value)} placeholder={STORAGE_EXAMPLE} />
-          </Field>
-          <Field label={t('settings.vault_retention_label')} htmlFor="v-days" hint={t('settings.vault_retention_hint')}>
-            <Input id="v-days" type="number" min={1} value={days} onChange={(e) => setDays(e.target.value)} />
-          </Field>
         </div>
       </DialogContent>
     </Dialog>
   )
-}
-
-/** `s3://bucket · ap-northeast-2` 표시용 */
-function storageUrl(s: VaultStorage): string {
-  return `${s.provider}://${s.bucket}${s.region ? ` · ${s.region}` : ''}`
-}
-
-/** 입력 `s3://bucket` → 저장소 객체. 빈칸이면 null(로컬 전용), 형식이 틀리면 undefined. 리전·인증 등 나머지는 기존 값 유지 */
-function parseStorage(input: string, prev: VaultStorage | null): VaultStorage | null | undefined {
-  const v = input.split('·')[0]!.trim()
-  if (!v) return null
-  const m = /^([a-z0-9]+):\/\/([a-z0-9.-]{3,63})\/?$/.exec(v)
-  if (!m) return undefined
-  return { ...(prev ?? {}), provider: m[1]!, bucket: m[2]! }
 }

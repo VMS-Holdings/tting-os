@@ -19,5 +19,8 @@
   "error.run_not_found": "Run 을 찾을 수 없습니다: {run}",
   "error.chat_not_found": "대화를 찾을 수 없습니다: {session}",
   "error.invalid_branch": "쓸 수 없는 브랜치 이름입니다: {branch}",
-  "error.invalid_project": "잘못된 project 입니다 (workspace/project 모양): {project}"
+  "error.invalid_project": "잘못된 project 입니다 (workspace/project 모양): {project}",
+  "error.invalid_vault_name": "쓸 수 없는 vault 이름: {name}. 영문 소문자 · 숫자 · - _ 만 써요.",
+  "error.vault_is_default": "{name} 은 기본 vault 예요. 다른 vault 를 먼저 기본으로 정하세요.",
+  "error.vault_not_empty": "{name} vault 에 아직 파일이 있어요. 먼저 옮기거나 지우세요."
 }

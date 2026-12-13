@@ -154,11 +154,13 @@ function scrumText(kind: 'morning' | 'evening'): string {
 const SAVED_SCRUM = new Map<string, string>()
 const savedScrum = (handle: string, kind: 'morning' | 'evening') => SAVED_SCRUM.get(`${handle}:${kind}`)
 
+const inWorkspace = (t: Item, ws: string | undefined) => !ws || t.workspace === ws
+
 const handlers = {
-  'app.today': () => {
+  'app.today': ({ workspace }) => {
     const board = Object.fromEntries(BOARD_COLUMNS.map((c) => [c, [] as Item[]])) as Record<BoardColumn, Item[]>
     for (const t of TASKS) {
-      if (t.meta.person !== 'alex' || hidden(t)) continue
+      if (t.meta.person !== 'alex' || hidden(t) || !inWorkspace(t, workspace)) continue
       const s = t.status as BoardColumn
       if (board[s] && board[s].length < 20) board[s].push(t)
     }
@@ -169,13 +171,13 @@ const handlers = {
         waiting: WAITING.length,
       },
       board,
-      waiting: WAITING,
+      waiting: WAITING.filter((t) => inWorkspace(t, workspace)),
       scrum: { morning: savedScrum('alex', 'morning') ?? scrumText('morning'), evening: savedScrum('alex', 'evening') ?? null },
     }
   },
 
-  'app.tasks': ({ status, topic, q, limit }) => {
-    let items = TASKS.filter((t) => !status || status === 'all' || (status === 'open' ? t.status !== 'done' : t.status === status))
+  'app.tasks': ({ workspace, status, topic, q, limit }) => {
+    let items = TASKS.filter((t) => inWorkspace(t, workspace)).filter((t) => !status || status === 'all' || (status === 'open' ? t.status !== 'done' : t.status === status))
     if (topic) items = items.filter((t) => t.meta.topic === topic)
     if (q) items = items.filter((t) => (t.title ?? '').includes(q) || (t.body ?? '').includes(q))
     return { items: limit ? items.slice(0, limit) : items }
@@ -198,7 +200,7 @@ const handlers = {
     }
   },
 
-  'app.capture': ({ kind, title, body, status, priority, due, context_ref }) => {
+  'app.capture': ({ kind, title, body, status, priority_level, due, context_ref, workspace, project }) => {
     const id = newId(kind === 'task' ? 'T' : 'M')
     const item: Item = {
       id,
@@ -207,7 +209,10 @@ const handlers = {
       title,
       body: body ?? null,
       status: kind === 'task' ? ((status as TaskStatus) ?? 'todo') : null,
-      priority: (priority as Item['priority']) ?? 'medium',
+      priority: null,
+      priority_level: priority_level ?? 'none',
+      workspace: workspace ?? 'acme',
+      project: project ?? null,
       due: due ?? null,
       tags: [],
       source: 'app',
@@ -230,7 +235,8 @@ const handlers = {
     const next: Item = { ...cur, updated_at: iso(0) }
     if (patch.title !== undefined) next.title = patch.title
     if (patch.body !== undefined) next.body = patch.body
-    if (patch.priority !== undefined) next.priority = patch.priority as Item['priority']
+    if (patch.priority_level !== undefined) next.priority_level = patch.priority_level || null
+    if (patch.project !== undefined) next.project = patch.project || null
     if (patch.due !== undefined) next.due = patch.due
     if (patch.tags !== undefined) next.tags = patch.tags
     list[index] = next

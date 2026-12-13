@@ -39,10 +39,11 @@ const SETTINGS: SettingsView = {
   platform: 'macos',
 }
 
+const VAULT_ROOT = '/Users/alex/.tting/vault'
 const VAULTS: Vault[] = [
-  { name: 'work', title: 'window 지식', default: true, retention_days: null, storage: { provider: 's3', bucket: 'example-bucket', region: 'ap-northeast-2', auth: { method: 'aws-cli', profile: 'default' } }, status: { ok: true, at: iso(3) } },
-  { name: 'stock', title: '주식 기록', default: false, retention_days: 365, storage: { provider: 's3', bucket: 'example-bucket', region: 'ap-northeast-2' }, status: { ok: true, at: iso(60) } },
-  { name: 'personal', title: '개인 메모', default: false, retention_days: 90, storage: null, personal: true, status: { ok: null, at: null } },
+  { name: 'work', title: 'window 지식', default: true, path: `${VAULT_ROOT}/work` },
+  { name: 'stock', title: '주식 기록', default: false, path: `${VAULT_ROOT}/stock` },
+  { name: 'personal', title: '개인 메모', default: false, personal: true, path: `${VAULT_ROOT}/personal` },
 ]
 
 const KG: KgSettings = {
@@ -106,10 +107,10 @@ export default {
     return null
   },
   'vault.list': () => ({ items: VAULTS }),
-  'vault.save': ({ name, title, retention_days, storage }) => {
+  'vault.save': ({ name, title }) => {
     const v = VAULTS.find((x) => x.name === name)
-    if (v) Object.assign(v, { title: title ?? v.title, retention_days: retention_days ?? null, storage: storage === undefined ? v.storage : storage })
-    else VAULTS.push({ name, title: title ?? name, default: false, retention_days: retention_days ?? null, storage: storage ?? null, status: { ok: null, at: null } })
+    if (v) v.title = title ?? v.title
+    else VAULTS.push({ name, title: title ?? name, default: false, path: `${VAULT_ROOT}/${name}` })
     changed('vaults')
     return null
   },
@@ -123,11 +124,6 @@ export default {
   'vault.set_default': ({ name }) => {
     VAULTS.forEach((v) => (v.default = v.name === name))
     changed('vaults')
-    return null
-  },
-  'vault.sync': ({ name }) => {
-    const v = VAULTS.find((x) => x.name === name)
-    if (v) v.status = { ok: true, at: new Date().toISOString(), action: 'sync' }
     return null
   },
   'vault.check': () => null,

@@ -23,5 +23,6 @@
   "kind_chat": "聊天",
   "kind_memo": "备忘",
   "kind_review": "审查",
-  "weekday": "{date} ({wd})"
+  "weekday": "{date} ({wd})",
+  "kind_created": "创建"
 }
