@@ -40,6 +40,13 @@ enum Cmd {
     Sync { project: Option<String> },
     /// DB 백업 (`~/.tting/data/backup/<날짜>/`)
     Backup,
+    /// 연결한 계정의 접근 토큰을 표준 출력으로 (플러그인 CLI 심용). 앱 서버가 꺼져 있으면 키 저장소를 읽기만 한다
+    AccountToken {
+        account: String,
+        /// 이 MCP 주소용 토큰만
+        #[arg(long)]
+        resource: Option<String>,
+    },
     /// stdio MCP ↔ 앱 서버 HTTP MCP 중계 (기본 `/mcp/connect`)
     Mcp {
         #[arg(long, default_value = mcp::DEFAULT_PATH)]
@@ -121,6 +128,15 @@ async fn main() -> anyhow::Result<()> {
                 tokio::io::stdout(),
             )
             .await?;
+        }
+        Cmd::AccountToken { account, resource } => {
+            use tting_os_accounts::client::{AppServerTokens, Tokens};
+            let store = std::sync::Arc::new(tting_os_secrets::KeyringStore::new());
+            let token = AppServerTokens::new(store, &app)
+                .access_token(&account, resource.as_deref())
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            println!("{token}");
         }
         Cmd::Call { method, args } => {
             let a: Value = match args {

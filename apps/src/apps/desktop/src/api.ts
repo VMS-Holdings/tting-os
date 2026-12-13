@@ -127,6 +127,12 @@ interface Methods {
   'watch.add': [{ ref: string; url: string }, Ok]
   'watch.check_now': [{ id: string }, Ok]
   'doctor.run': [{}, { checks: T.DoctorCheck[] }]
+  'accounts.list': [{}, T.AccountsList]
+  'accounts.connect': [{ provider: string; method?: T.ConnectMethod; vault?: string; account?: string }, T.ConnectOutcome]
+  'accounts.add_custom_mcp': [{ url: string; method?: T.ConnectMethod; vault?: string }, T.ConnectOutcome]
+  'accounts.remove': [{ account: string }, { account: string; removed: boolean; revoked: boolean }]
+  'accounts.set_write': [{ account: string; enabled: boolean }, T.ConnectOutcome | { account: string; write: false }]
+  'accounts.set_my_app': [{ provider: string; client_id: string; secret?: string }, { provider: string; client_id: string; secret_set: boolean }]
 }
 
 export type Method = keyof Methods

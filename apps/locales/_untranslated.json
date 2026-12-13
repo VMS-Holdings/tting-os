@@ -27,6 +27,12 @@
     "chat.run_label",
     "settings.cli_group_vault",
     "settings.menu.vaults",
-    "settings.role_run"
+    "settings.role_run",
+    "server.provider.notion",
+    "server.provider.linear",
+    "server.provider.atlassian",
+    "server.provider.github",
+    "server.provider.slack",
+    "server.provider.google"
   ]
 }

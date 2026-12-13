@@ -50,7 +50,7 @@ impl<'a> Dav<'a> {
         if u.scheme() != "https" {
             return Err(AppError::invalid("CalDAV URL must be https"));
         }
-        let basic = crate::oauth::basic_auth(username, password);
+        let basic = tting_os_accounts::oauth::basic_auth(username, password);
         Ok(Self {
             http,
             origin: u.origin().ascii_serialization(),

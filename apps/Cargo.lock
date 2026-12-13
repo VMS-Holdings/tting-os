@@ -5626,6 +5626,36 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
+name = "tting-os-accounts"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "getrandom 0.3.4",
+ "regex",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "tting-os-base",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-i18n",
+ "tting-os-platform",
+ "tting-os-runtime",
+ "tting-os-scrub",
+ "tting-os-secrets",
+ "tting-os-server-kit",
+ "url",
+]
+
+[[package]]
 name = "tting-os-app"
 version = "0.1.0"
 dependencies = [
@@ -5655,6 +5685,7 @@ dependencies = [
  "axum",
  "tokio",
  "tracing",
+ "tting-os-accounts",
  "tting-os-app",
  "tting-os-base",
  "tting-os-chat",
@@ -5729,10 +5760,12 @@ dependencies = [
  "reqwest 0.12.28",
  "serde_json",
  "tokio",
+ "tting-os-accounts",
  "tting-os-base",
  "tting-os-config",
  "tting-os-i18n",
  "tting-os-platform",
+ "tting-os-secrets",
 ]
 
 [[package]]
@@ -5747,11 +5780,11 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
- "sha2 0.10.9",
  "sqlx",
  "tempfile",
  "tokio",
  "tracing",
+ "tting-os-accounts",
  "tting-os-base",
  "tting-os-config",
  "tting-os-db",
@@ -6015,6 +6048,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "tting-os-accounts",
  "tting-os-base",
  "tting-os-config",
  "tting-os-db",

@@ -13,7 +13,6 @@ pub mod handoff;
 pub mod linear;
 pub mod mcp;
 pub mod notion;
-pub mod oauth;
 pub mod slack;
 
 use std::sync::Arc;
@@ -67,8 +66,10 @@ pub async fn collect_account(env: &CollectEnv, acc: &Account) -> AppResult<Repor
     let res = c.collect(env, acc, &mut rep).await;
     if let Err(e) = &res {
         // 토큰·로그인이 없으면 건너뜀, 나머지는 오류.
-        rep.status = if matches!(e, AppError::Unavailable(_) | AppError::Forbidden(_))
-            && is_auth_missing(e)
+        rep.status = if matches!(
+            e,
+            AppError::Unavailable(_) | AppError::Forbidden(_) | AppError::NotFound(_)
+        ) && is_auth_missing(e)
         {
             "skipped".into()
         } else {
@@ -93,6 +94,8 @@ pub async fn collect_account(env: &CollectEnv, acc: &Account) -> AppResult<Repor
 fn is_auth_missing(e: &AppError) -> bool {
     let s = e.to_string();
     matches!(e, AppError::Forbidden(_))
+        || e.key()
+            .is_some_and(tting_os_accounts::client::is_account_key)
         || s.contains("no token")
         || s.contains("토큰")
         || s.contains("token_file")
@@ -125,7 +128,16 @@ fn live_env(ctx: &Ctx) -> AppResult<CollectEnv> {
         secrets: Arc::new(env::LiveSecrets {
             store: ctx.secrets.clone(),
         }),
+        tokens: Arc::new(tting_os_accounts::client::AppServerTokens::new(
+            ctx.secrets.clone(),
+            &app_base(ctx),
+        )),
     })
+}
+
+fn app_base(ctx: &Ctx) -> String {
+    let port = tting_os_base::ports::env_port("TTING_OS_APP_PORT", ctx.config().ports.app);
+    format!("http://{}:{port}", tting_os_base::ports::HOST)
 }
 
 /// 한 번에 한 회차만.

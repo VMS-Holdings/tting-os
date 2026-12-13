@@ -8,109 +8,10 @@ use async_trait::async_trait;
 use serde_json::Value;
 use tting_os_base::{AppError, AppResult};
 
-use crate::env::{Body, Exchange, Http, Secrets};
+use std::sync::Arc;
 
-/// `(method, url 조각, 응답)` 중 처음 맞는 것. 부른 URL 은 `calls` 에 남는다.
-#[derive(Default)]
-pub struct FakeHttp {
-    pub routes: Vec<(String, String, Value)>,
-    pub calls: Mutex<Vec<String>>,
-}
-
-impl FakeHttp {
-    pub fn route(mut self, method: &str, contains: &str, v: Value) -> Self {
-        self.routes.push((method.into(), contains.into(), v));
-        self
-    }
-}
-
-#[async_trait]
-impl Http for FakeHttp {
-    async fn request(
-        &self,
-        method: &str,
-        url: &str,
-        headers: &[(String, String)],
-        body: Option<Body>,
-    ) -> AppResult<Value> {
-        self.answer(method, url, headers, body)
-    }
-
-    /// 응답이 JSON 문자열이면 그 글 그대로.
-    async fn request_text(
-        &self,
-        method: &str,
-        url: &str,
-        headers: &[(String, String)],
-        body: Option<Body>,
-    ) -> AppResult<String> {
-        Ok(match self.answer(method, url, headers, body)? {
-            Value::String(s) => s,
-            v => v.to_string(),
-        })
-    }
-
-    /// 응답이 `{"__status", "__headers", "__body"}` 이면 그 모양 그대로, 아니면 200 · 본문.
-    async fn exchange(
-        &self,
-        method: &str,
-        url: &str,
-        headers: &[(String, String)],
-        body: Option<Body>,
-    ) -> AppResult<Exchange> {
-        let v = self.answer(method, url, headers, body)?;
-        let text = |v: &Value| match v {
-            Value::String(s) => s.clone(),
-            v => v.to_string(),
-        };
-        let Some(status) = v.get("__status").and_then(Value::as_u64) else {
-            return Ok(Exchange {
-                status: 200,
-                headers: vec![],
-                body: text(&v),
-            });
-        };
-        Ok(Exchange {
-            status: status as u16,
-            headers: v
-                .get("__headers")
-                .and_then(Value::as_object)
-                .map(|h| {
-                    h.iter()
-                        .map(|(k, v)| (k.to_ascii_lowercase(), text(v)))
-                        .collect()
-                })
-                .unwrap_or_default(),
-            body: v.get("__body").map(text).unwrap_or_default(),
-        })
-    }
-}
-
-impl FakeHttp {
-    fn answer(
-        &self,
-        method: &str,
-        url: &str,
-        _headers: &[(String, String)],
-        body: Option<Body>,
-    ) -> AppResult<Value> {
-        let b = match &body {
-            Some(Body::Json(v)) => v.to_string(),
-            Some(Body::Form(f)) => format!("{f:?}"),
-            Some(Body::Xml(x)) => x.clone(),
-            None => String::new(),
-        };
-        self.calls
-            .lock()
-            .expect("lock")
-            .push(format!("{method} {url} {b}"));
-        self.routes
-            .iter()
-            .find(|(m, c, _)| m == method && (url.contains(c.as_str()) || b.contains(c.as_str())))
-            .map(|(_, _, v)| v.clone())
-            .ok_or_else(|| AppError::unavailable(format!("fake: no route {method} {url}")))
-    }
-}
+use crate::env::{Secrets, Tokens};
+pub use tting_os_accounts::fake::FakeHttp;
 
 #[derive(Default)]
 pub struct FakeSecrets {
@@ -143,6 +44,40 @@ impl Secrets for FakeSecrets {
     async fn delete(&self, account: &str) -> AppResult<()> {
         self.values.lock().expect("lock").remove(account);
         Ok(())
+    }
+}
+
+/// 키 저장소 값을 그대로 내주는 토큰 (갱신하지 않는다). 부른 계정은 `calls` 에 남는다.
+pub struct FakeTokens {
+    pub secrets: Arc<dyn Secrets>,
+    pub calls: Mutex<Vec<(String, Option<String>)>>,
+}
+
+impl FakeTokens {
+    pub fn new(secrets: Arc<dyn Secrets>) -> Self {
+        Self {
+            secrets,
+            calls: Mutex::default(),
+        }
+    }
+}
+
+#[async_trait]
+impl Tokens for FakeTokens {
+    async fn access_token(&self, account: &str, resource: Option<&str>) -> AppResult<String> {
+        self.calls
+            .lock()
+            .expect("lock")
+            .push((account.into(), resource.map(str::to_string)));
+        let raw = self
+            .secrets
+            .get(account)
+            .await
+            .ok_or_else(|| AppError::unavailable(crate::missing_token_note(account)))?;
+        Ok(serde_json::from_str::<Value>(&raw)
+            .ok()
+            .and_then(|v| v["access_token"].as_str().map(str::to_string))
+            .unwrap_or(raw))
     }
 }
 

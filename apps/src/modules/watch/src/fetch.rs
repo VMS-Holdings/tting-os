@@ -56,10 +56,10 @@ fn unavailable(what: &str, e: impl std::fmt::Display) -> AppError {
 pub async fn fetch(ctx: &Ctx, kind: &str, url: &str) -> AppResult<Fetched> {
     match kind {
         "web" => web(url).await,
-        "slack" => slack(token(ctx, "slack", None).await, url).await,
-        "notion" => notion(token(ctx, "notion", None).await, url).await,
-        "linear" => linear(token(ctx, "linear", None).await, url).await,
-        "github" => github(token(ctx, "github", None).await, url).await,
+        "slack" => slack(token(ctx, "slack", None).await?, url).await,
+        "notion" => notion(token(ctx, "notion", None).await?, url).await,
+        "linear" => linear(token(ctx, "linear", None).await?, url).await,
+        "github" => github(token(ctx, "github", None).await?, url).await,
         k => Err(AppError::invalid(format!("unknown watch kind: {k}"))),
     }
 }

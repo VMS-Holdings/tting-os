@@ -18,6 +18,7 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("language", Kind::Language, false),
     Editable::new("theme", Kind::OneOf(&["system", "light", "dark"]), false),
     Editable::new("autostart", Kind::Bool, false),
+    Editable::new("tting.shared_oauth", Kind::Bool, false),
     Editable::new("ports.app", Kind::Port, true),
     Editable::new("ports.memory", Kind::Port, true),
     Editable::new("db.mode", Kind::OneOf(&["embedded", "external"]), true),
@@ -335,6 +336,14 @@ mod tests {
         r.call("settings.set", json!({ "path": "theme", "value": "dark" }))
             .await
             .unwrap();
+        assert!(c.config().tting.shared_oauth);
+        r.call(
+            "settings.set",
+            json!({ "path": "tting.shared_oauth", "value": false }),
+        )
+        .await
+        .unwrap();
+        assert!(!c.config().tting.shared_oauth);
         let g = r.call("settings.get", json!({})).await.unwrap();
         assert_eq!(g["theme"], "dark");
         assert_eq!(g["language"], "ja");

@@ -14,10 +14,8 @@ use crate::Collector;
 use crate::common::{parse_time, ptr_str, record_link_refs, save, target_activity};
 use crate::env::{Account, Body, CollectEnv, Report};
 use crate::mcp;
-use crate::oauth::{RefreshStyle, access_token};
 
 pub const GRAPHQL: &str = "https://api.linear.app/graphql";
-pub const TOKEN_URL: &str = "https://api.linear.app/oauth/token";
 pub const MCP_URL: &str = "https://mcp.linear.app/mcp";
 
 const QUERY: &str = "query($after: DateTimeOrDuration!, $cursor: String) { issues(first: 100, after: $cursor, filter: {updatedAt: {gt: $after}}, orderBy: updatedAt) { nodes { id identifier title description url createdAt updatedAt completedAt canceledAt dueDate state { name type } assignee { email name } creator { email name } project { id name url } team { key } } pageInfo { hasNextPage endCursor } } }";
@@ -188,7 +186,7 @@ async fn fetch_graphql(
     acc: &Account,
     after: DateTime<Utc>,
 ) -> AppResult<Vec<Issue>> {
-    let token = access_token(env, &acc.name, TOKEN_URL, RefreshStyle::Form).await?;
+    let token = env.tokens.access_token(&acc.name, None).await?;
     let mut out = Vec::new();
     let mut cursor: Option<String> = None;
     for _page in 0..20 {

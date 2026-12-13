@@ -26,6 +26,7 @@ tting-os-watch.workspace = true
 tting-os-doctor.workspace = true
 tting-os-eval.workspace = true
 tting-os-connect.workspace = true
+tting-os-accounts.workspace = true
 tracing.workspace = true
 tokio.workspace = true
 axum.workspace = true

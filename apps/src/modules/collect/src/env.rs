@@ -6,167 +6,21 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
-use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
+use tting_os_base::AppResult;
 use tting_os_config::{AccountConfig, Config};
 use tting_os_db::sqlx::PgPool;
 use tting_os_secrets::{SecretKey, SecretStore, SecretString};
 
-#[derive(Debug, Clone)]
-pub enum Body {
-    Json(Value),
-    Form(Vec<(String, String)>),
-    /// WebDAV 요청 본문 (`application/xml`).
-    Xml(String),
-}
-
-#[async_trait]
-pub trait Http: Send + Sync {
-    /// JSON 응답.
-    async fn request(
-        &self,
-        method: &str,
-        url: &str,
-        headers: &[(String, String)],
-        body: Option<Body>,
-    ) -> AppResult<Value>;
-    /// 글 응답 그대로 (CalDAV 의 XML · iCalendar).
-    async fn request_text(
-        &self,
-        method: &str,
-        url: &str,
-        headers: &[(String, String)],
-        body: Option<Body>,
-    ) -> AppResult<String>;
-    /// 상태 · 헤더 · 본문 그대로. 4xx · 5xx 도 오류로 바꾸지 않는다 (MCP 세션 · OAuth 찾기).
-    async fn exchange(
-        &self,
-        method: &str,
-        url: &str,
-        headers: &[(String, String)],
-        body: Option<Body>,
-    ) -> AppResult<Exchange>;
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct Exchange {
-    pub status: u16,
-    /// 헤더 이름은 소문자.
-    pub headers: Vec<(String, String)>,
-    pub body: String,
-}
-
-impl Exchange {
-    pub fn header(&self, name: &str) -> Option<&str> {
-        let name = name.to_ascii_lowercase();
-        self.headers
-            .iter()
-            .find(|(k, _)| *k == name)
-            .map(|(_, v)| v.as_str())
-    }
-
-    pub fn ok(&self) -> bool {
-        (200..300).contains(&self.status)
-    }
-}
+pub use tting_os_accounts::client::Tokens;
+pub use tting_os_accounts::http::{Body, Exchange, Http, LiveHttp};
 
 /// 계정 토큰 (키 저장소 `accounts/<계정>/*`, 05 §1).
 #[async_trait]
 pub trait Secrets: Send + Sync {
     async fn get(&self, account: &str) -> Option<String>;
-    /// OAuth 갱신 결과 저장. 갱신은 수집기만, 처음 저장은 계정 연결(accounts)이 한다.
     async fn set(&self, account: &str, value: &str) -> AppResult<()>;
     /// 키체인 항목을 지운다. 없으면 그대로 성공.
     async fn delete(&self, account: &str) -> AppResult<()>;
-}
-
-pub struct LiveHttp(reqwest::Client);
-
-impl Default for LiveHttp {
-    fn default() -> Self {
-        Self(
-            reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(30))
-                .build()
-                .expect("http client"),
-        )
-    }
-}
-
-#[async_trait]
-impl Http for LiveHttp {
-    async fn request(
-        &self,
-        method: &str,
-        url: &str,
-        headers: &[(String, String)],
-        body: Option<Body>,
-    ) -> AppResult<Value> {
-        let text = self.request_text(method, url, headers, body).await?;
-        serde_json::from_str(&text).map_err(|e| AppError::internal(format!("not JSON: {e}")))
-    }
-
-    async fn request_text(
-        &self,
-        method: &str,
-        url: &str,
-        headers: &[(String, String)],
-        body: Option<Body>,
-    ) -> AppResult<String> {
-        let r = self.exchange(method, url, headers, body).await?;
-        if r.status == 401 || r.status == 403 {
-            return Err(AppError::forbidden(format!(
-                "{}: {}",
-                r.status,
-                tting_os_scrub::scrubbed_line(&r.body, 200)
-            )));
-        }
-        if !r.ok() {
-            return Err(AppError::unavailable(format!(
-                "{}: {}",
-                r.status,
-                tting_os_scrub::scrubbed_line(&r.body, 200)
-            )));
-        }
-        Ok(r.body)
-    }
-
-    async fn exchange(
-        &self,
-        method: &str,
-        url: &str,
-        headers: &[(String, String)],
-        body: Option<Body>,
-    ) -> AppResult<Exchange> {
-        let m = reqwest::Method::from_bytes(method.as_bytes()).map_err(AppError::internal)?;
-        let mut rb = self.0.request(m, url);
-        for (k, v) in headers {
-            rb = rb.header(k, v);
-        }
-        rb = match body {
-            Some(Body::Json(v)) => rb.json(&v),
-            Some(Body::Form(f)) => rb.form(&f),
-            Some(Body::Xml(x)) => rb
-                .header("Content-Type", "application/xml; charset=utf-8")
-                .body(x),
-            None => rb,
-        };
-        let resp = rb.send().await.map_err(|e| {
-            AppError::unavailable(tting_os_scrub::scrubbed_line(&e.to_string(), 300))
-        })?;
-        let status = resp.status().as_u16();
-        let headers = resp
-            .headers()
-            .iter()
-            .filter_map(|(k, v)| Some((k.as_str().to_string(), v.to_str().ok()?.to_string())))
-            .collect();
-        let body = resp.text().await.map_err(AppError::internal)?;
-        Ok(Exchange {
-            status,
-            headers,
-            body,
-        })
-    }
 }
 
 /// 키 저장소의 계정 항목 (05 §1). OAuth 묶음(`accounts/<계정>/oauth`)이 있으면 그 JSON, 없으면 `accounts/<계정>/token`.
@@ -214,6 +68,8 @@ pub struct CollectEnv {
     pub config: Config,
     pub http: Arc<dyn Http>,
     pub secrets: Arc<dyn Secrets>,
+    /// OAuth · API 키 토큰. 수집기는 갱신하지 않고 이것으로만 받는다.
+    pub tokens: Arc<dyn Tokens>,
 }
 
 /// 계정 하나 (`<vault>_<source>`).

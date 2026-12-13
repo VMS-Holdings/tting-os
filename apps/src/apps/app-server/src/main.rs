@@ -3,6 +3,7 @@
 //! - `POST /agent/call` · `GET /agent/events` — 데스크톱 단일 진입점
 //! - `POST /mcp` 앱 MCP · `/mcp/work` Work Delegation MCP · `/mcp/connect` 바깥 에이전트용 MCP (b05 §4-5)
 //! - `/api/v1/health` · `/api/v1/work/*`
+//! - `GET /oauth/callback` 계정 연결 콜백 · `POST /internal/call` 다른 프로세스용 토큰 (05 §4)
 
 use std::sync::Arc;
 
@@ -42,6 +43,7 @@ async fn main() -> anyhow::Result<()> {
         .merge(rpc_route(rpc))
         .merge(events_route(ctx.events.clone()))
         .merge(tting_os_runs::work_router(ctx.clone()))
+        .merge(tting_os_accounts::router(ctx.clone()))
         .layer(axum::middleware::from_fn(local_only));
     let router = Router::new()
         .merge(health_route("app", ctx.app_db.is_some()))
@@ -55,6 +57,7 @@ async fn main() -> anyhow::Result<()> {
 fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
     let mut rpc = Rpc::new();
     rpc.merge(tting_os_settings::rpc(ctx.clone()))
+        .merge(tting_os_accounts::rpc(ctx.clone()))
         .merge(tting_os_app::rpc(ctx.clone()))
         .merge(tting_os_chat::rpc(ctx.clone()))
         .merge(tting_os_runs::rpc(ctx.clone()))
@@ -102,6 +105,7 @@ fn build_tools(ctx: &Arc<Ctx>) -> anyhow::Result<(ToolRegistry, ToolRegistry)> {
 }
 
 fn spawn_loops(ctx: &Arc<Ctx>) {
+    tting_os_accounts::spawn_loops(ctx.clone());
     tting_os_app::spawn_loops(ctx.clone());
     tting_os_chat::spawn_loops(ctx.clone());
     tting_os_runs::spawn_loops(ctx.clone());

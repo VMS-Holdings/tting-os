@@ -276,7 +276,7 @@ async fn deliver(ctx: &Ctx, row: &OutputRow, dm_user: Option<&str>) -> AppResult
     match row.kind.as_str() {
         "slack_dm" => {
             let token = tokens::token(ctx, "slack", acct)
-                .await
+                .await?
                 .ok_or_else(|| missing("slack"))?;
             let me =
                 dm_user.ok_or_else(|| AppError::invalid("outputs.slack_dm_user is not set"))?;
@@ -286,7 +286,7 @@ async fn deliver(ctx: &Ctx, row: &OutputRow, dm_user: Option<&str>) -> AppResult
         }
         kind => {
             let token = tokens::token(ctx, "linear", acct)
-                .await
+                .await?
                 .ok_or_else(|| missing("linear"))?;
             if kind == "linear_create" {
                 let team = p
