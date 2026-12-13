@@ -5,6 +5,14 @@ name: app-release
 on:
   push:
     branches: [main]
+  # 묶기 설정을 바꾸는 PR 은 서명 없이 묶기만 해 본다 (태그 · 릴리스 없음)
+  pull_request:
+    paths:
+      - ".github/workflows/app-release.yml"
+      - "apps/src/apps/desktop/src-tauri/tauri*.json"
+      - "apps/scripts/sidecars.sh"
+      - "apps/scripts/pg/**"
+      - "apps/scripts/sidecars.lock"
   workflow_dispatch:
     inputs:
       tag:
@@ -15,7 +23,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: app-release
+  # PR 묶기 시험이 main 릴리스 순서를 막지 않게 따로 줄 세운다
+  group: app-release-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
   cancel-in-progress: false
 
 jobs:
@@ -50,6 +59,8 @@ jobs:
           - { name: linux-arm64, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    # 서명 키는 보호된 release 환경(main 만)에서만 읽는다 (08 §3 · §4)
+    environment: ${{ github.event_name == 'pull_request' && 'preview' || 'release' }}
     defaults:
       run:
         working-directory: apps
@@ -57,6 +68,11 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       TTING_OS_VERSION: ${{ needs.version.outputs.ver }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+      # linuxdeploy 의 strip 이 새 툴체인 바이너리에서 실패한다
+      NO_STRIP: "true"
+      APPIMAGE_EXTRACT_AND_RUN: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: 시스템 패키지 (Linux)
@@ -89,27 +105,75 @@ jobs:
           ver="$TTING_OS_VERSION"
           sed -i.bak "s/^version = \"0.1.0\"/version = \"$ver\"/" Cargo.toml && rm Cargo.toml.bak
           node -e 'const f=process.argv[1];const fs=require("fs");const j=JSON.parse(fs.readFileSync(f));j.version=process.argv[2];fs.writeFileSync(f,JSON.stringify(j,null,2))' src/apps/desktop/package.json "$ver"
+      - name: macOS 서명 · 공증 (secret 이 있을 때만, 없으면 ad-hoc)
+        if: runner.os == 'macOS'
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE }}
+          CERT_PW: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          KEY_P8: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "$CERT" ] && [ -n "$IDENTITY" ]; then
+            { echo "APPLE_CERTIFICATE=$CERT"; echo "APPLE_CERTIFICATE_PASSWORD=$CERT_PW"; echo "APPLE_SIGNING_IDENTITY=$IDENTITY"; } >> "$GITHUB_ENV"
+            echo "Developer ID 서명"
+          fi
+          if [ -n "$ISSUER" ] && [ -n "$KEY_ID" ] && [ -n "$KEY_P8" ]; then
+            mkdir -p "$RUNNER_TEMP/apple" && printf '%s' "$KEY_P8" > "$RUNNER_TEMP/apple/key.p8"
+            { echo "APPLE_API_ISSUER=$ISSUER"; echo "APPLE_API_KEY=$KEY_ID"; echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/apple/key.p8"; } >> "$GITHUB_ENV"
+            echo "공증"
+          fi
       - name: 묶기
         working-directory: apps/src/apps/desktop
         env:
           TAURI_ENV_TARGET_TRIPLE: ${{ matrix.target }}
         run: |
-          pnpm tauri build --target "${{ matrix.target }}" \
+          extra='{}'
+          [ "${{ github.event_name }}" = pull_request ] && extra='{"bundle":{"createUpdaterArtifacts":false}}'
+          pnpm tauri build --verbose --target "${{ matrix.target }}" \
             --config src-tauri/tauri.bundle.conf.json \
-            --config "{\"version\":\"$TTING_OS_VERSION\"}"
+            --config "{\"version\":\"$TTING_OS_VERSION\"}" --config "$extra"
       - name: 산출물 모으기
         run: |
           set -euo pipefail
           out="$GITHUB_WORKSPACE/out"
           mkdir -p "$out"
           b="target/${{ matrix.target }}/release/bundle"
-          find "$b" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} "$out/" \;
+          ver="$TTING_OS_VERSION"
+          find "$b" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.sig' \) -exec cp {} "$out/" \;
+          # macOS 업데이터 묶음은 아키텍처마다 이름이 같아 바꾼다
+          if [ -f "$b/macos/tting-os.app.tar.gz" ]; then
+            arch=x64; [[ "${{ matrix.target }}" == aarch64* ]] && arch=aarch64
+            cp "$b/macos/tting-os.app.tar.gz" "$out/tting-os_${ver}_${arch}.app.tar.gz"
+            cp "$b/macos/tting-os.app.tar.gz.sig" "$out/tting-os_${ver}_${arch}.app.tar.gz.sig"
+          fi
+          rm -f "$out/tting-os.app.tar.gz.sig"
           ls "$out"
-          [ -n "$(ls -A "$out")" ] || { echo "묶음 없음" >&2; exit 1; }
+          if [ "${{ github.event_name }}" = pull_request ]; then ls "$out"; exit 0; fi
+          ls "$out"/*.sig >/dev/null 2>&1 || { echo "업데이터 서명(.sig)이 없습니다" >&2; exit 1; }
           cd "$out"
           for f in *; do
+            case "$f" in *.sig) continue ;; esac
             if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
           done
+          # 이 플랫폼의 업데이터 항목 (publish 가 latest.json 으로 모은다)
+          # macOS 기본 bash 3.2 는 $( ) 안의 case 를 못 읽는다
+          upd=""; key=""
+          case "${{ matrix.name }}" in
+            macos-*) upd="$(ls *.app.tar.gz)" ;;
+            windows-*) upd="$(ls *-setup.exe)" ;;
+            linux-*) upd="$(ls *.AppImage)" ;;
+          esac
+          case "${{ matrix.name }}" in
+            macos-arm64) key=darwin-aarch64 ;;
+            macos-x64) key=darwin-x86_64 ;;
+            windows-x64) key=windows-x86_64 ;;
+            linux-x64) key=linux-x86_64 ;;
+            linux-arm64) key=linux-aarch64 ;;
+          esac
+          printf '{"key":"%s","file":"%s","signature":"%s"}\n' "$key" "$upd" "$(cat "$upd.sig")" > "updater-${{ matrix.name }}.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundle-${{ matrix.name }}
@@ -118,6 +182,7 @@ jobs:
 
   publish:
     needs: [version, build]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -127,6 +192,17 @@ jobs:
           pattern: bundle-*
           path: out
           merge-multiple: true
+      - name: latest.json (업데이터)
+        env:
+          VER: ${{ needs.version.outputs.ver }}
+        run: |
+          set -euo pipefail
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/app-v$VER"
+          jq -s --arg v "$VER" --arg base "$base" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{version: $v, notes: "tting-os \($v)", pub_date: $now, platforms: (map({(.key): {signature: .signature, url: "\($base)/\(.file)"}}) | add)}' \
+            out/updater-*.json > out/latest.json
+          rm out/updater-*.json
+          jq '.platforms | keys' out/latest.json
       - name: 태그 · 릴리스
         env:
           GH_TOKEN: ${{ github.token }}
