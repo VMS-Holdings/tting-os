@@ -49,5 +49,6 @@
   "workspace": "Espacio de trabajo",
   "app_version": "tting-os {version}",
   "nav.group_plugins": "Complementos",
-  "nav_plugins": "Complementos"
+  "nav_plugins": "Complementos",
+  "nav_market": "Marketplace"
 }

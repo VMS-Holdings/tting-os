@@ -10,6 +10,7 @@ import {
   Puzzle,
   Search,
   Settings,
+  Store,
   StickyNote,
   Users,
   Waypoints,
@@ -61,6 +62,9 @@ export function Sidebar({ route, memoCount, onSearch }: { route: Route; memoCoun
           </SidebarItem>
           <SidebarItem icon={<StickyNote />} active={is('memo')} count={memoCount} onClick={() => go({ screen: 'memo' })}>
             {t('shell.nav_memo')}
+          </SidebarItem>
+          <SidebarItem icon={<Store />} active={is('market')} onClick={() => go({ screen: 'market' })}>
+            {t('shell.nav_market')}
           </SidebarItem>
         </SidebarSection>
         <SidebarSection title={t('shell.nav.group_window')}>

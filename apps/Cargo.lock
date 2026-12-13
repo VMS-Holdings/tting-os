@@ -5837,6 +5837,7 @@ dependencies = [
  "tting-os-eval",
  "tting-os-i18n",
  "tting-os-knowledge",
+ "tting-os-market",
  "tting-os-mcp",
  "tting-os-outputs",
  "tting-os-plugins",
@@ -5845,6 +5846,7 @@ dependencies = [
  "tting-os-search",
  "tting-os-server-kit",
  "tting-os-settings",
+ "tting-os-tting",
  "tting-os-vault",
  "tting-os-watch",
 ]
@@ -6135,6 +6137,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "tting-os-market"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-os-accounts",
+ "tting-os-base",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-i18n",
+ "tting-os-plugins",
+ "tting-os-runtime",
+ "tting-os-scrub",
+ "tting-os-secrets",
+ "tting-os-server-kit",
+ "tting-os-tting",
+ "url",
+]
+
+[[package]]
 name = "tting-os-mcp"
 version = "0.1.0"
 dependencies = [
@@ -6399,6 +6429,7 @@ dependencies = [
  "tting-os-runtime",
  "tting-os-secrets",
  "tting-os-server-kit",
+ "url",
 ]
 
 [[package]]
@@ -6439,6 +6470,26 @@ dependencies = [
 [[package]]
 name = "tting-os-testkit"
 version = "0.1.0"
+
+[[package]]
+name = "tting-os-tting"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-os-accounts",
+ "tting-os-base",
+ "tting-os-config",
+ "tting-os-runtime",
+ "tting-os-secrets",
+ "tting-os-server-kit",
+ "url",
+]
 
 [[package]]
 name = "tting-os-vault"

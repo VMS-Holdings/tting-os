@@ -155,6 +155,21 @@ pub const PROVIDERS: [Provider; 6] = [
     },
 ];
 
+/// tting 계정 로그인 (03 §3-2). 연결 화면 목록에는 넣지 않는다. 주소는 `tting.mcp_url` 을 따른다.
+pub const TTING: Provider = Provider {
+    id: "tting",
+    name_key: "server.provider.tting",
+    mcp_url: "https://mcp.tting.ai/mcp",
+    source: None,
+    preregistered_client_id: None,
+    device_flow: None,
+    tting_shared: false,
+    read_scopes: &["mcp:read", "mcp:run"],
+    write_scopes: &[],
+    identity_tools: &[],
+    workspace_tool: None,
+};
+
 pub fn provider(id: &str) -> AppResult<&'static Provider> {
     PROVIDERS.iter().find(|p| p.id == id).ok_or_else(|| {
         AppError::invalid(format!("unknown provider: {id}")).keyed(

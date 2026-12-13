@@ -540,6 +540,7 @@ export type ServerEvent =
   | { kind: 'task'; data: { ref: string; status?: string } }
   | { kind: 'notice'; data: { key: string; vars?: Record<string, string | number>; level: 'info' | 'warn' | 'error' | 'ok'; route?: RouteTarget | string | null } }
   | { kind: 'changed'; data: { scope: string } }
+  | { kind: 'market_run'; data: { run: string; sku_id: string; state: MarketRun['state'] } }
 
 export type WatchdogState = 'healthy' | 'recovering' | 'down'
 
@@ -680,4 +681,133 @@ export interface PluginFrameInfo {
   lang: string
   dir: 'ltr' | 'rtl'
   locale_messages: Record<string, unknown>
+}
+
+// tting 로그인 · Marketplace (03). 상품 칸은 tting 응답 원문(camelCase) 그대로다.
+export interface TtingStatus {
+  signed_in: boolean
+  state: 'signed_in' | 'signed_out' | 'needs_reauth'
+  identity: string | null
+  api_url: string
+  mcp_url: string
+  web_url: string
+}
+
+export type SkuKind = 'AGENT' | 'SKILL' | 'WORKFLOW'
+
+export interface SkuCard {
+  skuId: string
+  skuKind: SkuKind
+  name: string
+  summary: string | null
+  categoryKey: string | null
+  priceMinor: number | null
+  promotion: { percent: number; priceMinor: number | null; endsAt: string | null } | null
+  installCount: number
+  saleMode?: 'UNLIMITED' | 'RUN_PACK' | null
+  publisher: { id: string | null; displayName: string | null; avatarUrl: string | null; official: boolean }
+  iconUrl: string | null
+  coverImageUrl: string | null
+  machineTranslated?: boolean
+  localInstall?: string
+}
+
+export interface MarketCategory {
+  key: string
+  name: string
+}
+
+export interface MarketHome {
+  sections: { key: 'featured' | 'official' | 'popular' | 'recent'; items: SkuCard[] }[]
+  categories: MarketCategory[]
+  offline: boolean
+  signed_in: boolean
+}
+
+export interface MarketSearch {
+  items: SkuCard[]
+  next_cursor: string | null
+  categories: string[]
+  offline: boolean
+}
+
+export interface SkuRequirement {
+  key: string
+  refKind: string
+  nameHint: string
+  description: string | null
+  required: boolean
+  catalogKey: string | null
+}
+
+export interface MarketResource {
+  requirement_key: string | null
+  resource_kind: string
+  name: string | null
+  local_ref: string | null
+  origin: 'PRIMARY' | 'BUNDLED' | 'PICKED' | 'CREATED' | 'UNRESOLVED'
+}
+
+export interface MarketInstall {
+  id: string
+  sku_id: string
+  sku_kind: string
+  revision: number
+  name: string
+  mode: 'local' | 'fork'
+  state: 'pending' | 'installed' | 'failed' | 'removed'
+  error_key: string | null
+  latest_revision: number | null
+  installed_at: string | null
+  created_at: string
+  resources: MarketResource[]
+  update_available: boolean
+}
+
+export interface MarketDetail {
+  sku: SkuCard & {
+    description: string | null
+    revision: number
+    releaseNote: string | null
+    workflowName?: string
+    stopped: boolean
+    images?: string[]
+    runEstimate?: { blockingPoints: number | null; medianPoints: number | null; rangeVisible: boolean } | null
+  }
+  requirements: SkuRequirement[]
+  local_install: 'allowed' | 'denied'
+  cloud_runnable: boolean
+  run_kind: 'once' | 'direct'
+  web_url: string
+  installed: MarketInstall | null
+  offline: boolean
+  signed_in: boolean
+  cloud_runs: boolean
+}
+
+export interface MarketRun {
+  id: string
+  sku_id: string
+  name: string
+  tting_run_id: string
+  kind: 'once' | 'direct' | 'subscription'
+  state: 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
+  points: number | null
+  error: string | null
+  artifact_refs: string[]
+  created_at: string
+  finished_at: string | null
+}
+
+export type MarketRunOutcome =
+  | { kind: 'started'; run: MarketRun }
+  | { kind: 'choose'; choices: { workflow_id: string; name: string }[] }
+  | { kind: 'not_owned'; web_url: string }
+
+export interface MarketQuery {
+  q?: string
+  kind?: SkuKind
+  category?: string
+  sort?: 'LATEST' | 'POPULAR'
+  cursor?: string
 }

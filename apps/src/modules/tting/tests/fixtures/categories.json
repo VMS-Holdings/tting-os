@@ -1,0 +1,16 @@
+{
+  "items": [
+    {
+      "key": "job",
+      "name": "Jobs"
+    },
+    {
+      "key": "home",
+      "name": "Housing"
+    },
+    {
+      "key": "tax",
+      "name": "Taxes"
+    }
+  ]
+}

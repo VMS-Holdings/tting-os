@@ -50,6 +50,21 @@
     "plugins.category.communication",
     "shell.nav.group_plugins",
     "shell.nav_plugins",
-    "settings.menu.plugins"
+    "settings.menu.plugins",
+    "market.title",
+    "market.signed_in_as",
+    "market.kind.AGENT",
+    "market.kind.SKILL",
+    "market.kind.WORKFLOW",
+    "market.req.AGENT",
+    "market.req.SKILL",
+    "market.req.WORKFLOW",
+    "market.req.PLUGIN",
+    "market.back",
+    "market.points",
+    "market.revision",
+    "settings.menu.marketplace",
+    "shell.nav_market",
+    "server.provider.tting"
   ]
 }

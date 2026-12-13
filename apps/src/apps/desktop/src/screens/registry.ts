@@ -4,6 +4,7 @@ import type { ScreenId, ScreenProps } from '../shell/nav'
 import DocsScreen from './docs/DocsScreen'
 import GraphScreen from './graph/GraphScreen'
 import HelpScreen from './help/HelpScreen'
+import MarketScreen from './market/MarketScreen'
 import MembersScreen from './members/MembersScreen'
 import MemoScreen from './memo/MemoScreen'
 import NotesScreen from './notes/NotesScreen'
@@ -28,4 +29,5 @@ export const SCREENS: Record<Exclude<ScreenId, 'settings'>, React.ComponentType<
   docs: DocsScreen,
   plugins: PluginsScreen,
   plugin: PluginScreen,
+  market: MarketScreen,
 }

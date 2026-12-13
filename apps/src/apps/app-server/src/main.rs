@@ -60,6 +60,8 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
     let mut rpc = Rpc::new();
     rpc.merge(tting_os_settings::rpc(ctx.clone()))
         .merge(tting_os_accounts::rpc(ctx.clone()))
+        .merge(tting_os_tting::rpc(ctx.clone()))
+        .merge(tting_os_market::rpc(ctx.clone()))
         .merge(tting_os_app::rpc(ctx.clone()))
         .merge(tting_os_chat::rpc(ctx.clone()))
         .merge(tting_os_runs::rpc(ctx.clone()))
@@ -109,6 +111,7 @@ fn build_tools(ctx: &Arc<Ctx>) -> anyhow::Result<(ToolRegistry, ToolRegistry)> {
 
 fn spawn_loops(ctx: &Arc<Ctx>) {
     tting_os_accounts::spawn_loops(ctx.clone());
+    tting_os_market::spawn_loops(ctx.clone());
     tting_os_app::spawn_loops(ctx.clone());
     tting_os_chat::spawn_loops(ctx.clone());
     tting_os_runs::spawn_loops(ctx.clone());

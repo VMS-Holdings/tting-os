@@ -1,0 +1,129 @@
+{
+  "skuId": "0190a000-0000-7000-8000-000000000001",
+  "name": "Weekly Release Briefing",
+  "summary": "Example summary",
+  "description": "Gets a **weekly** briefing.",
+  "revision": 1,
+  "releaseNote": null,
+  "publishedAt": "2026-11-18T00:05:43.892Z",
+  "categoryKey": "productivity",
+  "priceMinor": 300,
+  "promotion": null,
+  "installCount": 8,
+  "requirements": [
+    {
+      "refKind": "AGENT",
+      "nameHint": "Briefing agent",
+      "description": null,
+      "required": true,
+      "catalogKey": null,
+      "sortOrder": 0,
+      "bundledFile": null,
+      "skuId": null,
+      "bundledAgent": {
+        "teamLabel": null,
+        "conversationStarters": [],
+        "skills": [],
+        "connectors": []
+      }
+    },
+    {
+      "refKind": "KNOWLEDGE",
+      "nameHint": "notes.txt",
+      "description": null,
+      "required": true,
+      "catalogKey": null,
+      "sortOrder": 1,
+      "bundledFile": {
+        "name": "notes.txt",
+        "contentType": "text/plain",
+        "sizeBytes": 1042593
+      },
+      "skuId": null,
+      "bundledAgent": null
+    },
+    {
+      "refKind": "MCP_SERVER",
+      "nameHint": "Notion",
+      "description": null,
+      "required": false,
+      "catalogKey": "notion",
+      "sortOrder": 2,
+      "bundledFile": null,
+      "skuId": null,
+      "bundledAgent": null
+    }
+  ],
+  "publisher": {
+    "displayName": "tting official",
+    "avatarUrl": null,
+    "id": "official",
+    "official": true
+  },
+  "unavailable": null,
+  "stopped": false,
+  "regionScope": "ALL",
+  "homeCountry": null,
+  "availableInYourCountry": true,
+  "saleMode": "RUN_PACK",
+  "runPlans": null,
+  "trialEnabled": false,
+  "trialMode": null,
+  "contentLanguage": "en",
+  "sourceLanguage": "ko",
+  "machineTranslated": true,
+  "nameTranslated": true,
+  "availableLanguages": [
+    "ko",
+    "en",
+    "ja",
+    "es",
+    "fr"
+  ],
+  "skuKind": "WORKFLOW",
+  "workflowName": "Weekly Release Briefing",
+  "taskCount": 3,
+  "tasks": [
+    {
+      "name": "Collect",
+      "kind": "AGENT"
+    },
+    {
+      "name": "Write",
+      "kind": "AGENT"
+    },
+    {
+      "name": "File",
+      "kind": "FILE"
+    }
+  ],
+  "variables": [],
+  "triggers": [
+    {
+      "kind": "MANUAL",
+      "cronLocal": null,
+      "ianaTz": null
+    },
+    {
+      "kind": "SCHEDULE",
+      "cronLocal": "0 9 * * 1",
+      "ianaTz": "Asia/Seoul"
+    }
+  ],
+  "inputPlaceholders": [],
+  "images": [],
+  "iconUrl": null,
+  "detailImageRatio": "6:4",
+  "video": null,
+  "postCount": 0,
+  "feedbackChips": [],
+  "runEstimate": {
+    "revision": 1,
+    "rangeVisible": false,
+    "medianPoints": null,
+    "p90Points": null,
+    "medianDurationSeconds": null,
+    "blockingPoints": 363
+  },
+  "nextListings": []
+}
