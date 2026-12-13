@@ -1,18 +1,17 @@
 name: app-release
 
-# main 에 머지될 때마다 0.1.<N+1> 로 릴리스한다 (설계서 08 §3 · §6). 사람이 태그를 밀거나 버전을 올리지 않는다.
-# 모든 매트릭스가 성공했을 때만 태그 app-v<ver> 와 릴리스를 만든다. 서명 · 공증 · 업데이터는 S6 에서 더한다.
+# 릴리스는 지금 로컬 macOS arm64 에서 `bash apps/scripts/release.sh` 로 낸다 (2026-12-14 결정).
+# 이 워크플로는 손으로만 돌리는 예비 경로다. 머지마다 자동 릴리스 · PR 묶기 시험은 꺼 두었다.
 on:
-  push:
-    branches: [main]
-  # 묶기 설정을 바꾸는 PR 은 서명 없이 묶기만 해 본다 (태그 · 릴리스 없음)
-  pull_request:
-    paths:
-      - ".github/workflows/app-release.yml"
-      - "apps/src/apps/desktop/src-tauri/tauri*.json"
-      - "apps/scripts/sidecars.sh"
-      - "apps/scripts/pg/**"
-      - "apps/scripts/sidecars.lock"
+  # push:
+  #   branches: [main]
+  # pull_request:
+  #   paths:
+  #     - ".github/workflows/app-release.yml"
+  #     - "apps/src/apps/desktop/src-tauri/tauri*.json"
+  #     - "apps/scripts/sidecars.sh"
+  #     - "apps/scripts/pg/**"
+  #     - "apps/scripts/sidecars.lock"
   workflow_dispatch:
     inputs:
       tag:
@@ -52,11 +51,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: windows-x64, os: windows-2025, target: x86_64-pc-windows-msvc }
+          # 지금은 macOS arm64 만 낸다 (2026-12-14). 다른 OS 는 다시 열 때 주석을 푼다.
+          # - { name: windows-x64, os: windows-2025, target: x86_64-pc-windows-msvc }
           - { name: macos-arm64, os: macos-15, target: aarch64-apple-darwin }
-          - { name: macos-x64, os: macos-15-intel, target: x86_64-apple-darwin }
-          - { name: linux-x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
-          - { name: linux-arm64, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          # - { name: macos-x64, os: macos-15-intel, target: x86_64-apple-darwin }
+          # - { name: linux-x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          # - { name: linux-arm64, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     # 서명 키는 보호된 release 환경(main 만)에서만 읽는다 (08 §3 · §4)
