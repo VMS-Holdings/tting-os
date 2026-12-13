@@ -3,6 +3,7 @@
 mod db;
 mod events;
 mod rpc;
+mod update;
 mod watchdog;
 
 use std::path::PathBuf;
@@ -197,6 +198,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--minimized"]),
@@ -204,6 +206,7 @@ pub fn run() {
         .manage(api)
         .manage(wd)
         .manage(db::EmbeddedDb::default())
+        .manage(update::Pending::default())
         .manage(shell)
         .on_window_event(|w, ev| {
             // 창을 닫아도 트레이에 남아 서버가 돈다 (07 §4).
@@ -236,6 +239,7 @@ pub fn run() {
                 h.state::<Watchdog>().spawn(h.clone());
             });
             events::spawn(handle.clone());
+            update::spawn(handle.clone());
             if let Err(e) = build_tray(&handle, &lang) {
                 tracing::warn!(error = %e, "tray failed");
             }
@@ -254,6 +258,7 @@ pub fn run() {
             // 서버 → DB 순서로 내린다 (07 §4).
             handle.state::<Watchdog>().shutdown();
             handle.state::<db::EmbeddedDb>().stop();
+            update::install_pending(handle);
         }
         // macOS 독 아이콘을 누르면 창을 다시 연다.
         #[cfg(target_os = "macos")] // cfg-allow: Reopen 은 macOS 에만 있는 Tauri 이벤트다

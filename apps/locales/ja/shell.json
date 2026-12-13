@@ -7,5 +7,6 @@
   "today.empty_title": "まだ何もありません",
   "today.empty_body": "タスク・チャット・Run がここに表示されます。",
   "tray.open": "tting-os を開く",
-  "tray.quit": "tting-os を終了"
+  "tray.quit": "tting-os を終了",
+  "update.ready": "バージョン {version} の準備ができました。tting-os を終了するとインストールされます。"
 }

@@ -7,5 +7,6 @@
   "today.empty_title": "Rien pour l’instant",
   "today.empty_body": "Les tâches, les discussions et les Run s’afficheront ici.",
   "tray.open": "Ouvrir tting-os",
-  "tray.quit": "Quitter tting-os"
+  "tray.quit": "Quitter tting-os",
+  "update.ready": "La version {version} est prête. Elle sera installée à la fermeture de tting-os."
 }
