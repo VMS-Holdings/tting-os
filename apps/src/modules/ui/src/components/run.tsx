@@ -1,0 +1,206 @@
+// 맡긴 일(Run) 작업대 부품: Run 카드 · 질문 카드 · diff 보기 · 명령 출력 · 시안 코멘트.
+import * as React from 'react'
+import { cn } from '../lib/cn'
+import { Dot, type Tone } from './basics'
+
+export function RunCard({
+  label,
+  title,
+  tone,
+  stateLabel,
+  pulse,
+  meta,
+  badges,
+  error,
+  selected,
+  onClick,
+  actions,
+}: {
+  /** `Run A` */
+  label: React.ReactNode
+  /** 명세 첫 줄 */
+  title: React.ReactNode
+  tone: Tone
+  stateLabel: React.ReactNode
+  pulse?: boolean
+  meta?: React.ReactNode
+  badges?: React.ReactNode
+  /** 마지막 오류 (점 + ink2) */
+  error?: React.ReactNode
+  selected?: boolean
+  onClick?: () => void
+  actions?: React.ReactNode
+}) {
+  return (
+    <div
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (onClick && (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+          e.preventDefault()
+          onClick()
+        }
+      }}
+      className={cn(
+        'group flex cursor-default flex-col gap-1.5 rounded-lg border bg-panel px-3 py-2.5 outline-none transition-colors',
+        onClick && 'hover:border-ring focus-visible:border-ring',
+        selected ? 'border-ink' : 'border-line',
+      )}
+    >
+      <div className="flex items-center gap-2">
+        <span className="text-meta font-semibold text-ink">{label}</span>
+        <span className="inline-flex items-center gap-1.5 text-meta text-ink2">
+          <Dot tone={tone} pulse={pulse} />
+          {stateLabel}
+        </span>
+        <span className="flex-1" />
+        {badges}
+      </div>
+      <div className="line-clamp-2 text-sub text-ink">{title}</div>
+      {meta ? <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-ink2">{meta}</div> : null}
+      {error ? (
+        <div className="flex items-start gap-1.5 text-meta text-ink2">
+          <Dot tone="danger" className="mt-1" />
+          <span className="min-w-0 break-words">{error}</span>
+        </div>
+      ) : null}
+      {actions ? (
+        <div className="flex flex-wrap gap-1.5 pt-0.5" onClick={(e) => e.stopPropagation()}>
+          {actions}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** Run 이 결과와 함께 낸 질문 (question · why · assumed) */
+export function QuestionCard({
+  n,
+  question,
+  why,
+  assumed,
+  labels = { why: 'Why we ask', assumed: 'Assumed for now' },
+  children,
+}: {
+  n?: number
+  question: React.ReactNode
+  why: React.ReactNode
+  assumed: React.ReactNode
+  labels?: { why: string; assumed: string }
+  /** 답 입력 등 */
+  children?: React.ReactNode
+}) {
+  return (
+    <div className="rounded-lg border border-accent bg-panel px-3 py-2.5">
+      <div className="flex items-start gap-2">
+        {n !== undefined ? (
+          <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft font-mono text-min text-ink">
+            {n}
+          </span>
+        ) : null}
+        <div className="min-w-0 flex-1 text-sub font-medium text-ink">{question}</div>
+      </div>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-meta">
+        <dt className="text-ink2">{labels.why}</dt>
+        <dd className="min-w-0 text-ink">{why}</dd>
+        <dt className="text-ink2">{labels.assumed}</dt>
+        <dd className="min-w-0 text-ink">{assumed}</dd>
+      </dl>
+      {children ? <div className="mt-2">{children}</div> : null}
+    </div>
+  )
+}
+
+/** 통합 diff 한 덩이. + 줄은 ok 테두리, − 줄은 danger 테두리 (글자는 ink) */
+export function DiffView({ diff, file, className }: { diff: string; file?: React.ReactNode; className?: string }) {
+  const lines = diff.split('\n').slice(0, 400)
+  return (
+    <div className={cn('overflow-hidden rounded-md border border-line bg-panel', className)}>
+      {file ? <div className="border-b border-line px-2.5 py-1 font-mono text-meta text-ink2">{file}</div> : null}
+      <pre className="overflow-x-auto py-1 font-mono text-meta leading-relaxed">
+        {lines.map((l, i) => {
+          const add = l.startsWith('+')
+          const del = l.startsWith('-')
+          const hunk = l.startsWith('@@')
+          return (
+            <div
+              key={i}
+              className={cn(
+                'border-l-2 px-2.5 whitespace-pre',
+                add ? 'border-ok bg-hover text-ink' : del ? 'border-danger bg-hover text-ink' : 'border-transparent',
+                hunk ? 'text-ink2' : !add && !del && 'text-ink2',
+              )}
+            >
+              <span aria-hidden className="mr-2 inline-block w-2 text-ink2 select-none">
+                {add ? '+' : del ? '−' : ' '}
+              </span>
+              {add || del ? l.slice(1) : l}
+            </div>
+          )
+        })}
+      </pre>
+    </div>
+  )
+}
+
+/** 명령 · 출력 한 덩이 */
+export function CommandOutput({ command, output, exitCode }: { command: string; output?: string; exitCode?: number | null }) {
+  return (
+    <div className="overflow-hidden rounded-md border border-line bg-panel">
+      <div className="flex items-center gap-2 border-b border-line px-2.5 py-1 font-mono text-meta text-ink">
+        <span aria-hidden className="text-ink2">
+          $
+        </span>
+        <span className="min-w-0 flex-1 truncate">{command}</span>
+        {exitCode !== undefined && exitCode !== null ? (
+          <span className="inline-flex items-center gap-1 text-ink2">
+            <Dot tone={exitCode === 0 ? 'ok' : 'danger'} />
+            {exitCode}
+          </span>
+        ) : null}
+      </div>
+      {output ? <pre className="max-h-48 overflow-auto px-2.5 py-1.5 font-mono text-meta whitespace-pre-wrap text-ink2">{output}</pre> : null}
+    </div>
+  )
+}
+
+/** 시안 코멘트 한 줄 (c1 · 앵커/인용 · 본문 · 상태) */
+export function CommentItem({
+  n,
+  target,
+  body,
+  state,
+  stateLabel,
+  onClick,
+  selected,
+}: {
+  n: number
+  /** 앵커 이름 또는 인용 */
+  target?: React.ReactNode
+  body: React.ReactNode
+  state: 'draft' | 'sent' | 'addressed'
+  stateLabel: React.ReactNode
+  onClick?: () => void
+  selected?: boolean
+}) {
+  const tone: Tone = state === 'addressed' ? 'ok' : state === 'sent' ? 'ink' : 'accent'
+  return (
+    <div
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      className={cn('flex cursor-default gap-2.5 rounded-md px-2.5 py-2 outline-none', onClick && 'hover:bg-hover focus-visible:bg-hover', selected && 'bg-selected')}
+    >
+      <span className="mt-0.5 font-mono text-meta font-semibold text-ink">c{n}</span>
+      <div className="min-w-0 flex-1">
+        {target ? <div className="truncate font-mono text-meta text-ink2">{target}</div> : null}
+        <div className="text-sub text-ink">{body}</div>
+      </div>
+      <span className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 text-meta text-ink2">
+        <Dot tone={tone} />
+        {stateLabel}
+      </span>
+    </div>
+  )
+}

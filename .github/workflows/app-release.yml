@@ -1,0 +1,146 @@
+name: app-release
+
+# main 에 머지될 때마다 0.1.<N+1> 로 릴리스한다 (설계서 08 §3 · §6). 사람이 태그를 밀거나 버전을 올리지 않는다.
+# 모든 매트릭스가 성공했을 때만 태그 app-v<ver> 와 릴리스를 만든다. 서명 · 공증 · 업데이터는 S6 에서 더한다.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "다시 묶을 태그 (app-v0.1.N). 비우면 다음 번호"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      ver: ${{ steps.v.outputs.ver }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - id: v
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "${TAG:-}" ]; then ver="${TAG#app-v}"; else ver="$(bash apps/scripts/version.sh)"; fi
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          echo "version $ver"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-2025, target: x86_64-pc-windows-msvc }
+          - { name: macos-arm64, os: macos-15, target: aarch64-apple-darwin }
+          - { name: macos-x64, os: macos-15-intel, target: x86_64-apple-darwin }
+          - { name: linux-x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { name: linux-arm64, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: apps
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+      TTING_OS_VERSION: ${{ needs.version.outputs.ver }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 시스템 패키지 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libxdo-dev libdbus-1-dev rpm
+      - name: Rust
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add "${{ matrix.target }}"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps -> target
+          key: release-${{ matrix.name }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: 버전 써 넣기 (커밋하지 않는다 — 정본은 태그)
+        run: |
+          set -euo pipefail
+          ver="$TTING_OS_VERSION"
+          sed -i.bak "s/^version = \"0.1.0\"/version = \"$ver\"/" Cargo.toml && rm Cargo.toml.bak
+          node -e 'const f=process.argv[1];const fs=require("fs");const j=JSON.parse(fs.readFileSync(f));j.version=process.argv[2];fs.writeFileSync(f,JSON.stringify(j,null,2))' src/apps/desktop/package.json "$ver"
+      - name: 묶기
+        working-directory: apps/src/apps/desktop
+        env:
+          TAURI_ENV_TARGET_TRIPLE: ${{ matrix.target }}
+        run: |
+          pnpm tauri build --target "${{ matrix.target }}" \
+            --config src-tauri/tauri.bundle.conf.json \
+            --config "{\"version\":\"$TTING_OS_VERSION\"}"
+      - name: 산출물 모으기
+        run: |
+          set -euo pipefail
+          out="$GITHUB_WORKSPACE/out"
+          mkdir -p "$out"
+          b="target/${{ matrix.target }}/release/bundle"
+          find "$b" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} "$out/" \;
+          ls "$out"
+          [ -n "$(ls -A "$out")" ] || { echo "묶음 없음" >&2; exit 1; }
+          cd "$out"
+          for f in *; do
+            if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bundle-*
+          path: out
+          merge-multiple: true
+      - name: 태그 · 릴리스
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ needs.version.outputs.ver }}
+        run: |
+          set -euo pipefail
+          tag="app-v$VER"
+          ls out
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" out/* -R "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" out/* -R "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "tting-os $VER" \
+              --notes "tting-os $VER — Windows · macOS · Linux. Unsigned preview build." \
+              --latest
+          fi

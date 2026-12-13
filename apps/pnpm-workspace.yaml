@@ -1,0 +1,6 @@
+packages:
+  - src/modules/ui
+  - src/modules/i18n-ts
+  - src/apps/desktop
+onlyBuiltDependencies:
+  - esbuild

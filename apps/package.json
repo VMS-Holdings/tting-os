@@ -1,0 +1,16 @@
+{
+  "name": "tting-os",
+  "private": true,
+  "packageManager": "pnpm@10.28.2",
+  "scripts": {
+    "typecheck": "pnpm -r --if-present typecheck",
+    "build": "pnpm -r --if-present build",
+    "test": "pnpm -r --if-present test",
+    "i18n:check": "node scripts/i18n/check.mjs",
+    "settings:check": "node scripts/check-settings.mjs",
+    "desktop": "pnpm --filter @tting-os/desktop tauri dev"
+  },
+  "devDependencies": {
+    "@formatjs/icu-messageformat-parser": "^2.11.4"
+  }
+}

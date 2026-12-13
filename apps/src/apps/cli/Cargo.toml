@@ -1,0 +1,20 @@
+[package]
+name = "tting-os-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "tting-os"
+path = "src/main.rs"
+
+[dependencies]
+tting-os-base.workspace = true
+tting-os-platform.workspace = true
+tting-os-config.workspace = true
+tting-os-i18n.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+anyhow.workspace = true

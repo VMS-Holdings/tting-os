@@ -1,0 +1,252 @@
+//! tting-os 데스크톱 메인 (Tauri v2). 렌더러는 `tting_os_call` · `tting_os_batch` 로만 서버를 부른다.
+
+mod events;
+mod rpc;
+mod watchdog;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use serde_json::Value;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
+use tauri_plugin_autostart::ManagerExt as _;
+use tauri_plugin_opener::OpenerExt;
+
+use rpc::{Api, Call};
+use watchdog::Watchdog;
+
+/// 데스크톱이 직접 그리는 문구(트레이 · OS 알림)용 카탈로그.
+pub struct Shell {
+    pub catalog: Arc<tting_os_i18n::Catalog>,
+}
+
+const TRAY_ID: &str = "main";
+
+#[tauri::command]
+async fn tting_os_call(
+    api: State<'_, Api>,
+    method: String,
+    args: Option<Value>,
+) -> Result<Value, ()> {
+    Ok(api.call(&method, args.unwrap_or(Value::Null)).await)
+}
+
+#[tauri::command]
+async fn tting_os_batch(api: State<'_, Api>, calls: Vec<Call>) -> Result<Value, ()> {
+    Ok(api.batch(calls).await)
+}
+
+#[tauri::command]
+fn app_version() -> &'static str {
+    tting_os_base::VERSION
+}
+
+#[tauri::command]
+async fn watchdog_state(wd: State<'_, Watchdog>) -> Result<String, ()> {
+    Ok(wd.state().as_str().to_string())
+}
+
+/// 포트 · DB 를 바꾼 뒤 "지금 다시 시작".
+#[tauri::command]
+async fn restart_servers(
+    app: AppHandle,
+    api: State<'_, Api>,
+    wd: State<'_, Watchdog>,
+) -> Result<(), ()> {
+    api.refresh_base();
+    wd.restart_now(&app).await;
+    Ok(())
+}
+
+/// 외부 주소는 http(s) 만 연다.
+#[tauri::command]
+async fn open_url(app: AppHandle, url: String) -> Result<(), String> {
+    let parsed = url::Url::parse(&url).map_err(|e| e.to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("only http(s) URLs".into());
+    }
+    app.opener()
+        .open_url(parsed.as_str(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// 셋업 폴더 아래 경로만 파일 관리자로 연다.
+#[tauri::command]
+async fn reveal_path(path: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    let home = tting_os_platform::home_dir();
+    if !p.is_absolute() || !p.starts_with(&home) || !p.exists() {
+        return Err(format!("not allowed: {path}"));
+    }
+    tting_os_platform::reveal_in_file_manager(&p).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn set_theme(app: AppHandle, theme: String) -> Result<(), String> {
+    let t = match theme.as_str() {
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        _ => None,
+    };
+    for w in app.webview_windows().values() {
+        let _ = w.set_theme(t);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn autostart_get(app: AppHandle) -> bool {
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+fn autostart_set(app: AppHandle, on: bool) -> Result<(), String> {
+    let m = app.autolaunch();
+    let r = if on { m.enable() } else { m.disable() };
+    r.map_err(|e| e.to_string())
+}
+
+/// 화면 언어를 바꿨다 (재시작 없이 트레이 · 알림 · 요청 헤더를 바꾼다).
+#[tauri::command]
+fn set_language(app: AppHandle, language: String) {
+    apply_language(&app, &language);
+}
+
+fn current_language() -> String {
+    let paths = tting_os_config::Paths::from_env();
+    let c = tting_os_config::load(&paths).unwrap_or_default();
+    let sys = tting_os_platform::system_locale();
+    tting_os_i18n::resolve_language(c.language(), sys.as_deref())
+}
+
+/// 설정 파일이 바뀌었을 때 언어를 다시 맞춘다.
+pub(crate) fn sync_language(app: &AppHandle) {
+    let lang = current_language();
+    if app.state::<Api>().lang() != lang {
+        apply_language(app, &lang);
+    }
+}
+
+fn apply_language(app: &AppHandle, lang: &str) {
+    let Some(lang) = tting_os_i18n::match_language(lang) else {
+        return;
+    };
+    app.state::<Api>().set_lang(&lang);
+    if let Some(tray) = app.tray_by_id(TRAY_ID)
+        && let Ok(menu) = tray_menu(app, &lang)
+    {
+        let _ = tray.set_menu(Some(menu));
+    }
+}
+
+fn tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
+    let shell = app.state::<Shell>();
+    let none = tting_os_i18n::Vars::new();
+    let t = |k: &str| shell.catalog.t(lang, k, &none);
+    let open = MenuItem::with_id(app, "open", t("shell.tray.open"), true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, "quit", t("shell.tray.quit"), true, None::<&str>)?;
+    Menu::with_items(app, &[&open, &sep, &quit])
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+fn build_tray(app: &AppHandle, lang: &str) -> tauri::Result<()> {
+    let menu = tray_menu(app, lang)?;
+    let mut tray = TrayIconBuilder::with_id(TRAY_ID)
+        .menu(&menu)
+        .tooltip("tting-os")
+        .on_menu_event(|app, ev| match ev.id.as_ref() {
+            "open" => show_main(app),
+            "quit" => app.exit(0),
+            _ => {}
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+pub fn run() {
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
+        .try_init();
+
+    let lang = current_language();
+    let api = Api::new(lang.clone());
+    let wd = Watchdog::new();
+    let shell = Shell {
+        catalog: Arc::new(tting_os_i18n::Catalog::embedded()),
+    };
+
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main(app)
+        }))
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--minimized"]),
+        ))
+        .manage(api)
+        .manage(wd)
+        .manage(shell)
+        .on_window_event(|w, ev| {
+            // 창을 닫아도 트레이에 남아 서버가 돈다 (07 §4).
+            if w.label() == "main"
+                && let WindowEvent::CloseRequested { api, .. } = ev
+            {
+                api.prevent_close();
+                let _ = w.hide();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            app_version,
+            tting_os_call,
+            tting_os_batch,
+            watchdog_state,
+            restart_servers,
+            open_url,
+            reveal_path,
+            set_theme,
+            autostart_get,
+            autostart_set,
+            set_language
+        ])
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            app.state::<Watchdog>().spawn(handle.clone());
+            events::spawn(handle.clone());
+            if let Err(e) = build_tray(&handle, &lang) {
+                tracing::warn!(error = %e, "tray failed");
+            }
+            if std::env::args().any(|a| a == "--minimized")
+                && let Some(w) = app.get_webview_window("main")
+            {
+                let _ = w.hide();
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("tauri app");
+
+    app.run(|handle, ev| match ev {
+        RunEvent::Exit => handle.state::<Watchdog>().shutdown(),
+        // macOS 독 아이콘을 누르면 창을 다시 연다.
+        #[cfg(target_os = "macos")] // cfg-allow: Reopen 은 macOS 에만 있는 Tauri 이벤트다
+        RunEvent::Reopen { .. } => show_main(handle),
+        _ => {}
+    });
+}

@@ -1,0 +1,11 @@
+{
+  "nav.group_window": "Window",
+  "nav.today": "Hoje",
+  "nav.settings": "Configurações",
+  "nav.label": "Navegação principal",
+  "today.title": "Hoje",
+  "today.empty_title": "Ainda não há nada",
+  "today.empty_body": "Tarefas, conversas e Runs aparecerão aqui.",
+  "tray.open": "Abrir tting-os",
+  "tray.quit": "Sair do tting-os"
+}

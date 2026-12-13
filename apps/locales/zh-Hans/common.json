@@ -1,0 +1,11 @@
+{
+  "app.name": "tting-os",
+  "action.save": "保存",
+  "action.cancel": "取消",
+  "action.back": "返回",
+  "action.restart_now": "立即重启",
+  "state.saved": "已保存",
+  "state.error": "出现问题：{message}",
+  "state.server_offline": "应用服务器未运行，将自动重启。",
+  "dev_mode.banner": "开发模式 — 数据文件夹 {path}"
+}

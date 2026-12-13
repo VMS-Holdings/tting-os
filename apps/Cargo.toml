@@ -1,0 +1,66 @@
+[workspace]
+resolver = "3"
+members = [
+  "src/modules/*",
+  "src/apps/app-server",
+  "src/apps/memory-server",
+  "src/apps/cli",
+  "src/apps/desktop/src-tauri",
+]
+exclude = ["src/modules/ui", "src/modules/i18n-ts"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+# 내부 크레이트
+tting-os-base = { path = "src/modules/base" }
+tting-os-platform = { path = "src/modules/platform" }
+tting-os-config = { path = "src/modules/config" }
+tting-os-secrets = { path = "src/modules/secrets" }
+tting-os-i18n = { path = "src/modules/i18n" }
+tting-os-db = { path = "src/modules/db" }
+tting-os-runtime = { path = "src/modules/runtime" }
+tting-os-scrub = { path = "src/modules/scrub" }
+tting-os-skills = { path = "src/modules/skills" }
+tting-os-server-kit = { path = "src/modules/server-kit" }
+tting-os-settings = { path = "src/modules/settings" }
+
+# 외부
+anyhow = "1"
+thiserror = "2"
+async-trait = "0.1"
+tokio = { version = "1", features = ["full"] }
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml = "0.9"
+axum = { version = "0.8", features = ["macros"] }
+tower = "0.5"
+http = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "chrono", "json", "macros", "migrate"] }
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+ulid = "1"
+sha2 = "0.10"
+hex = "0.4"
+regex = "1"
+clap = { version = "4", features = ["derive", "env"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+walkdir = "2"
+dirs = "6"
+tempfile = "3"
+proptest = "1"
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+zeroize = "1"
+url = "2"
+
+[profile.dev]
+debug = 1
+
+[profile.dev.package."*"]
+debug = 0

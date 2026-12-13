@@ -1,0 +1,4 @@
+source: tting-client apps/mobile/assets/icon.png
+commit: 7a3b51c83 (origin/main)
+copied: 2026-12-14
+update: bash scripts/icons.sh <tting-client 경로>

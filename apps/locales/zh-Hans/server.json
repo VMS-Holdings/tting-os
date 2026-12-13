@@ -1,0 +1,7 @@
+{
+  "error.secret_in_config": "此值看起来像密钥，请填写到密钥栏中。",
+  "error.conflict": "设置已在别处更改，请重新加载后重试。",
+  "error.invalid_language": "不支持的语言：{language}",
+  "error.keyring_unavailable": "系统凭据存储不可用。",
+  "error.invalid_secret_key": "无效的密钥名称：{key}"
+}

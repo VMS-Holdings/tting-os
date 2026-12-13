@@ -1,0 +1,11 @@
+{
+  "nav.group_window": "Window",
+  "nav.today": "Today",
+  "nav.settings": "Settings",
+  "nav.label": "Main navigation",
+  "today.title": "Today",
+  "today.empty_title": "Nothing here yet",
+  "today.empty_body": "Tasks, chats and runs will show up here.",
+  "tray.open": "Open tting-os",
+  "tray.quit": "Quit tting-os"
+}

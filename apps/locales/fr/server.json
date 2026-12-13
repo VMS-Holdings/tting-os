@@ -1,0 +1,7 @@
+{
+  "error.secret_in_config": "Cette valeur ressemble à un secret. Saisissez-la dans un champ secret.",
+  "error.conflict": "Les paramètres ont changé ailleurs. Rechargez et réessayez.",
+  "error.invalid_language": "Langue non prise en charge : {language}",
+  "error.keyring_unavailable": "Le trousseau du système n’est pas disponible.",
+  "error.invalid_secret_key": "Nom de secret non valide : {key}"
+}

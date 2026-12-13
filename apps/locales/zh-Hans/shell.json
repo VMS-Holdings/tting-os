@@ -1,0 +1,11 @@
+{
+  "nav.group_window": "Window",
+  "nav.today": "今天",
+  "nav.settings": "设置",
+  "nav.label": "主导航",
+  "today.title": "今天",
+  "today.empty_title": "这里还没有内容",
+  "today.empty_body": "任务、对话和 Run 会显示在这里。",
+  "tray.open": "打开 tting-os",
+  "tray.quit": "退出 tting-os"
+}

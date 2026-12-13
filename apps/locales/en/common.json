@@ -1,0 +1,11 @@
+{
+  "app.name": "tting-os",
+  "action.save": "Save",
+  "action.cancel": "Cancel",
+  "action.back": "Back",
+  "action.restart_now": "Restart now",
+  "state.saved": "Saved",
+  "state.error": "Something went wrong: {message}",
+  "state.server_offline": "The app server is not running. It restarts automatically.",
+  "dev_mode.banner": "Developer mode — data folder {path}"
+}

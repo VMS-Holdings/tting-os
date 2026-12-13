@@ -1,0 +1,197 @@
+//! `/agent/call` — 데스크톱의 유일한 서버 진입점. 단건 `{method, args}` 또는 배치 `{calls: [...]}`.
+
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+
+use axum::extract::State;
+use axum::routing::post;
+use axum::{Json, Router};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use tting_os_base::{AppError, AppResult};
+
+/// 인자 없는 RPC 의 인자 (`{}` 또는 `null`).
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct NoArgs {}
+
+type RpcFuture = Pin<Box<dyn Future<Output = AppResult<Value>> + Send>>;
+type Handler = Arc<dyn Fn(Value) -> RpcFuture + Send + Sync>;
+/// `(언어, 키, 자리표) -> 번역된 글`. 오류 `message` 를 요청 언어로 만든다 (06 §3).
+pub type Translator =
+    Arc<dyn Fn(&str, &str, &serde_json::Map<String, Value>) -> String + Send + Sync>;
+
+/// 요청 언어 헤더.
+pub const LANG_HEADER: &str = "x-tting-os-lang";
+
+#[derive(Clone, Default)]
+pub struct Rpc {
+    methods: BTreeMap<String, Handler>,
+    translator: Option<Translator>,
+}
+
+impl Rpc {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 원시 JSON 핸들러.
+    pub fn on<F, Fut>(&mut self, name: &str, f: F) -> &mut Self
+    where
+        F: Fn(Value) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = AppResult<Value>> + Send + 'static,
+    {
+        assert!(!self.methods.contains_key(name), "RPC 중복: {name}");
+        self.methods
+            .insert(name.to_string(), Arc::new(move |v| Box::pin(f(v))));
+        self
+    }
+
+    /// 타입 있는 핸들러. 인자를 역직렬화하고 결과를 직렬화한다.
+    pub fn typed<A, R, F, Fut>(&mut self, name: &str, f: F) -> &mut Self
+    where
+        A: DeserializeOwned + Send + 'static,
+        R: Serialize + Send + 'static,
+        F: Fn(A) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = AppResult<R>> + Send + 'static,
+    {
+        let f = Arc::new(f);
+        self.on(name, move |v| {
+            let f = f.clone();
+            async move {
+                let v = if v.is_null() { json!({}) } else { v };
+                let a: A = serde_json::from_value(v)
+                    .map_err(|e| AppError::invalid(format!("인자 오류: {e}")))?;
+                let r = f(a).await?;
+                Ok(serde_json::to_value(r)?)
+            }
+        })
+    }
+
+    /// `typed` + 공유 상태. 핸들러마다 상태를 복제해 넘긴다.
+    pub fn handle<S, A, R, F, Fut>(&mut self, state: &S, name: &str, f: F) -> &mut Self
+    where
+        S: Clone + Send + Sync + 'static,
+        A: DeserializeOwned + Send + 'static,
+        R: Serialize + Send + 'static,
+        F: Fn(S, A) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = AppResult<R>> + Send + 'static,
+    {
+        let state = state.clone();
+        self.typed(name, move |a| f(state.clone(), a))
+    }
+
+    pub fn set_translator(&mut self, t: Translator) -> &mut Self {
+        self.translator = Some(t);
+        self
+    }
+
+    pub fn merge(&mut self, other: Rpc) -> &mut Self {
+        for (k, v) in other.methods {
+            assert!(!self.methods.contains_key(&k), "RPC 중복: {k}");
+            self.methods.insert(k, v);
+        }
+        self
+    }
+
+    pub fn names(&self) -> Vec<&str> {
+        self.methods.keys().map(String::as_str).collect()
+    }
+
+    pub async fn call(&self, method: &str, args: Value) -> AppResult<Value> {
+        let h = self
+            .methods
+            .get(method)
+            .ok_or_else(|| AppError::not_found(format!("RPC {method}")))?;
+        h(args).await
+    }
+
+    pub async fn call_envelope(&self, method: &str, args: Value) -> Value {
+        self.call_envelope_lang(method, args, None).await
+    }
+
+    pub async fn call_envelope_lang(&self, method: &str, args: Value, lang: Option<&str>) -> Value {
+        match self.call(method, args).await {
+            Ok(v) => json!({"ok": true, "value": v}),
+            Err(e) => {
+                if matches!(e, AppError::Internal(_)) {
+                    tracing::error!(method, error = %e, "rpc failed");
+                }
+                let mut body = e.body();
+                if let (Some(t), Some(key), Some(lang)) = (&self.translator, e.key(), lang) {
+                    body.message = t(lang, key, e.vars());
+                }
+                json!({"ok": false, "error": body})
+            }
+        }
+    }
+}
+
+pub fn rpc_route(rpc: Arc<Rpc>) -> Router {
+    Router::new()
+        .route("/agent/call", post(call))
+        .with_state(rpc)
+}
+
+async fn call(
+    State(rpc): State<Arc<Rpc>>,
+    headers: http::HeaderMap,
+    Json(body): Json<Value>,
+) -> Json<Value> {
+    let lang = headers
+        .get(LANG_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    if let Some(calls) = body.get("calls").and_then(Value::as_array) {
+        let futs = calls.iter().map(|c| {
+            let m = c
+                .get("method")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let a = c.get("args").cloned().unwrap_or(Value::Null);
+            let rpc = rpc.clone();
+            let lang = lang.clone();
+            async move { rpc.call_envelope_lang(&m, a, lang.as_deref()).await }
+        });
+        let results = futures::future::join_all(futs).await;
+        return Json(json!({"results": results}));
+    }
+    let m = body
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let a = body.get("args").cloned().unwrap_or(Value::Null);
+    Json(rpc.call_envelope_lang(m, a, lang.as_deref()).await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(serde::Deserialize)]
+    struct Add {
+        a: i64,
+        b: i64,
+    }
+
+    #[tokio::test]
+    async fn typed_and_errors() {
+        let mut r = Rpc::new();
+        r.typed("math.add", |x: Add| async move { Ok(x.a + x.b) });
+        assert_eq!(
+            r.call("math.add", json!({"a": 1, "b": 2})).await.unwrap(),
+            json!(3)
+        );
+        let bad = r.call_envelope("math.add", json!({"a": "x"})).await;
+        assert_eq!(bad["ok"], false);
+        assert_eq!(bad["error"]["code"], "invalid");
+        let base = Arc::new(10_i64);
+        r.handle(&base, "math.base", |b, _: NoArgs| async move { Ok(*b) });
+        assert_eq!(r.call("math.base", Value::Null).await.unwrap(), json!(10));
+        let missing = r.call_envelope("nope", json!({})).await;
+        assert_eq!(missing["error"]["code"], "not_found");
+    }
+}

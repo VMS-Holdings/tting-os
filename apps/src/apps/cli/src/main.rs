@@ -1,0 +1,98 @@
+//! `tting-os` 명령줄 도구. 앱 서버 RPC 를 부른다 (서버가 꺼져 있으면 알려 준다).
+
+use clap::{Parser, Subcommand};
+use serde_json::{Value, json};
+
+#[derive(Parser)]
+#[command(name = "tting-os", version = tting_os_base::VERSION, about = "tting-os command line")]
+struct Cli {
+    /// 문구 언어 (en · ja · zh-Hans · ko · es · fr · pt-BR). 없으면 설정 언어.
+    #[arg(long, global = true)]
+    lang: Option<String>,
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// 앱 서버 · memory 서버 상태
+    Health,
+    /// 설정 보기 (비밀은 있는지만)
+    Settings,
+    /// RPC 를 직접 부른다: `tting-os call settings.get '{}'`
+    Call {
+        method: String,
+        args: Option<String>,
+    },
+    /// 셋업 폴더 위치
+    Paths,
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
+    let paths = tting_os_config::Paths::from_env();
+    let config = tting_os_config::load(&paths).unwrap_or_default();
+    let sys = tting_os_platform::system_locale();
+    let lang =
+        tting_os_i18n::resolve_language(cli.lang.as_deref().or(config.language()), sys.as_deref());
+    let app = format!("http://{}:{}", tting_os_base::ports::HOST, config.ports.app);
+    let memory = format!(
+        "http://{}:{}",
+        tting_os_base::ports::HOST,
+        config.ports.memory
+    );
+    let http = reqwest::Client::new();
+    match cli.cmd {
+        Cmd::Health => {
+            for (name, base) in [("app", &app), ("memory", &memory)] {
+                let r = http.get(format!("{base}/api/v1/health")).send().await;
+                match r {
+                    Ok(r) => println!("{name}: {}", r.text().await.unwrap_or_default()),
+                    Err(_) => println!("{name}: offline ({base})"),
+                }
+            }
+        }
+        Cmd::Paths => {
+            println!("home      {}", paths.home.display());
+            println!("config    {}", paths.config_file().display());
+            println!("vault     {}", paths.vault_root().display());
+            println!("workspace {}", paths.workspaces_root().display());
+        }
+        Cmd::Settings => print(call(&http, &app, &lang, "settings.get", json!({})).await?),
+        Cmd::Call { method, args } => {
+            let a: Value = match args {
+                Some(s) => serde_json::from_str(&s)?,
+                None => json!({}),
+            };
+            print(call(&http, &app, &lang, &method, a).await?);
+        }
+    }
+    Ok(())
+}
+
+async fn call(
+    http: &reqwest::Client,
+    base: &str,
+    lang: &str,
+    method: &str,
+    args: Value,
+) -> anyhow::Result<Value> {
+    let r = http
+        .post(format!("{base}/agent/call"))
+        .header("x-tting-os-lang", lang)
+        .json(&json!({ "method": method, "args": args }))
+        .send()
+        .await
+        .map_err(|_| anyhow::anyhow!("app server offline ({base})"))?;
+    let v: Value = r.json().await?;
+    if v["ok"] == true {
+        Ok(v["value"].clone())
+    } else {
+        anyhow::bail!("{}", v["error"]["message"].as_str().unwrap_or("error"))
+    }
+}
+
+fn print(v: Value) {
+    println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+}

@@ -1,0 +1,249 @@
+//! ServerWatchdog — 앱 · memory 서버를 자식으로 띄우고 감시한다 (07 §4).
+//! 10초 주기 · 3초 제한 · 2회 연속 실패 → 재기동 · 15초 쿨다운. 이미 떠 있는 서버는 건드리지 않는다.
+
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use tauri::{AppHandle, Emitter};
+use tokio::sync::Notify;
+
+const INTERVAL: Duration = Duration::from_secs(10);
+const TIMEOUT: Duration = Duration::from_secs(3);
+const COOLDOWN: Duration = Duration::from_secs(15);
+const FAIL_LIMIT: u32 = 2;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum State {
+    Healthy,
+    Recovering,
+    Down,
+}
+
+impl State {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            State::Healthy => "healthy",
+            State::Recovering => "recovering",
+            State::Down => "down",
+        }
+    }
+}
+
+struct Server {
+    bin: &'static str,
+    fails: u32,
+    last_restart: Option<Instant>,
+    child: Option<Child>,
+    state: State,
+}
+
+impl Server {
+    fn new(bin: &'static str) -> Self {
+        Self {
+            bin,
+            fails: 0,
+            last_restart: None,
+            child: None,
+            state: State::Healthy,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Watchdog {
+    servers: Arc<Mutex<Vec<Server>>>,
+    state: Arc<Mutex<State>>,
+    poke: Arc<Notify>,
+    client: reqwest::Client,
+}
+
+impl Watchdog {
+    pub fn new() -> Self {
+        Self {
+            servers: Arc::new(Mutex::new(vec![
+                Server::new("tting-os-app-server"),
+                Server::new("tting-os-memory-server"),
+            ])),
+            state: Arc::new(Mutex::new(State::Healthy)),
+            poke: Arc::new(Notify::new()),
+            client: reqwest::Client::builder()
+                .timeout(TIMEOUT)
+                .no_proxy()
+                .build()
+                .expect("health client"),
+        }
+    }
+
+    pub fn state(&self) -> State {
+        *self.state.lock().expect("state")
+    }
+
+    /// SSE 끊김 등에서 바로 점검한다.
+    pub fn poke(&self) {
+        self.poke.notify_one();
+    }
+
+    pub fn spawn(&self, app: AppHandle) {
+        let me = self.clone();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                me.tick(&app, false).await;
+                tokio::select! {
+                    _ = tokio::time::sleep(INTERVAL) => {}
+                    _ = me.poke.notified() => {}
+                }
+            }
+        });
+    }
+
+    /// 내가 띄운 서버는 다시 띄우고, 죽은 서버는 띄운다 (포트를 바꾼 뒤 · 트레이 메뉴).
+    pub async fn restart_now(&self, app: &AppHandle) {
+        self.tick(app, true).await;
+    }
+
+    async fn healthy(&self, base: &str) -> bool {
+        self.client
+            .get(format!("{base}/api/v1/health"))
+            .send()
+            .await
+            .is_ok_and(|r| r.status().is_success())
+    }
+
+    async fn tick(&self, app: &AppHandle, force: bool) {
+        let (app_base, mem_base) = crate::rpc::bases();
+        let n = self.servers.lock().expect("servers").len();
+        for i in 0..n {
+            let base = if i == 0 { &app_base } else { &mem_base };
+            let ok = self.healthy(base).await;
+            let need = {
+                let mut s = self.servers.lock().expect("servers");
+                let s = &mut s[i];
+                let ours = s
+                    .child
+                    .as_mut()
+                    .map(|c| matches!(c.try_wait(), Ok(None)))
+                    .unwrap_or(false);
+                if ok && !(force && ours) {
+                    s.fails = 0;
+                    s.state = State::Healthy;
+                    false
+                } else {
+                    if !ok {
+                        s.fails += 1;
+                    }
+                    let cooled = s
+                        .last_restart
+                        .map(|t| t.elapsed() >= COOLDOWN)
+                        .unwrap_or(true);
+                    // 처음 기동은 바로 띄운다
+                    let first = s.last_restart.is_none() && s.child.is_none();
+                    (force || first || s.fails >= FAIL_LIMIT) && (cooled || force)
+                }
+            };
+            if need {
+                self.restart(app, i, base).await;
+            }
+        }
+        self.publish(app);
+    }
+
+    async fn restart(&self, app: &AppHandle, i: usize, base: &str) {
+        let bin = {
+            let mut s = self.servers.lock().expect("servers");
+            let s = &mut s[i];
+            s.state = State::Recovering;
+            s.last_restart = Some(Instant::now());
+            if let Some(mut c) = s.child.take() {
+                let _ = tting_os_platform::kill_tree(c.id(), Duration::from_secs(3));
+                let _ = c.wait();
+            }
+            s.bin
+        };
+        self.publish(app);
+        let spawned = match find_binary(bin) {
+            Some(path) => {
+                let mut cmd = Command::new(&path);
+                cmd.stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null());
+                tting_os_platform::prepare_command(&mut cmd);
+                match cmd.spawn() {
+                    Ok(c) => {
+                        tracing::info!(bin, path = %path.display(), "server started");
+                        self.servers.lock().expect("servers")[i].child = Some(c);
+                        true
+                    }
+                    Err(e) => {
+                        tracing::error!(bin, error = %e, "server start failed");
+                        false
+                    }
+                }
+            }
+            None => {
+                tracing::error!(bin, "server binary not found");
+                false
+            }
+        };
+        let mut up = false;
+        if spawned {
+            for _ in 0..8 {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                if self.healthy(base).await {
+                    up = true;
+                    break;
+                }
+            }
+        }
+        let mut s = self.servers.lock().expect("servers");
+        s[i].state = if up { State::Healthy } else { State::Down };
+        if up {
+            s[i].fails = 0;
+        }
+    }
+
+    fn publish(&self, app: &AppHandle) {
+        let next = {
+            let s = self.servers.lock().expect("servers");
+            if s.iter().any(|x| x.state == State::Recovering) {
+                State::Recovering
+            } else if s.iter().any(|x| x.state == State::Down) {
+                State::Down
+            } else {
+                State::Healthy
+            }
+        };
+        let mut cur = self.state.lock().expect("state");
+        if *cur != next {
+            *cur = next;
+            let _ = app.emit("tting-os://watchdog", next.as_str());
+        }
+    }
+
+    /// 앱을 끝낼 때 내가 띄운 자식만 정리한다.
+    pub fn shutdown(&self) {
+        for s in self.servers.lock().expect("servers").iter_mut() {
+            if let Some(mut c) = s.child.take() {
+                let _ = tting_os_platform::kill_tree(c.id(), Duration::from_secs(5));
+                let _ = c.wait();
+            }
+        }
+    }
+}
+
+/// 실행 파일 옆 → (macOS) 묶음 Resources → 개발 target/debug 순.
+pub(crate) fn find_binary(name: &str) -> Option<PathBuf> {
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    let mut dirs = Vec::new();
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        dirs.push(dir.to_path_buf());
+        dirs.push(dir.join("../Resources"));
+    }
+    dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../target/debug"));
+    dirs.into_iter()
+        .map(|d| d.join(&file))
+        .find(|p| p.is_file())
+}
