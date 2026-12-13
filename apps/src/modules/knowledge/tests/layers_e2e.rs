@@ -1,0 +1,377 @@
+//! e2e: 시간 롤업 · 커뮤니티 요약 · app 상태 거울 · 진화 제안 · 후보 감쇠(GC).
+//! `TTING_OS_TEST_PG_URL` 일 때만 돈다.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use async_trait::async_trait;
+use chrono::{Duration, Utc};
+use serde_json::{Value, json};
+use tting_os_base::AppResult;
+use tting_os_config::Paths;
+use tting_os_db::Db;
+use tting_os_db::sqlx;
+use tting_os_knowledge::memory::{self, Judge, RememberArgs};
+use tting_os_runtime::Ctx;
+use tting_os_testkit::{copy_dir, repo_root};
+
+const CONFIG: &str = r#"
+people:
+  - handle: alex
+    me: true
+vaults:
+  work:
+    title: window
+    default: true
+  home:
+    title: 개인
+    personal: true
+"#;
+
+fn ctx_with(tmp: &Path, app: Option<sqlx::PgPool>, kgp: Option<sqlx::PgPool>) -> Arc<Ctx> {
+    let ws = tmp.join("ws");
+    copy_dir(
+        &repo_root().join("src/modules/vault/tests/fixtures/good"),
+        &ws.join("vault"),
+    );
+    let paths = Paths {
+        home: ws,
+        apps_home: repo_root(),
+    };
+    paths.ensure().unwrap();
+    Ctx::for_test(
+        paths,
+        tting_os_config::parse(CONFIG).unwrap(),
+        app,
+        None,
+        kgp,
+    )
+}
+
+struct CountJudge(Value, AtomicUsize);
+
+#[async_trait]
+impl Judge for CountJudge {
+    async fn judge(&self, _s: &str, i: &str, _schema: &Value) -> AppResult<Value> {
+        assert!(i.contains("members"));
+        self.1.fetch_add(1, Ordering::SeqCst);
+        Ok(self.0.clone())
+    }
+}
+
+fn episodic(vdir: &Path, rel: &str, typ: &str, title: &str, days_ago: i64, extra: &str) {
+    let at = tting_os_vault::kst_iso(Utc::now() - Duration::days(days_ago));
+    let p = vdir.join(rel);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(
+        &p,
+        format!("---\ntype: {typ}\nid: {}\ntitle: {title}\n{extra}time:\n  phenomenon_at: \"{at}\"\n---\n\n본문\n", p.file_stem().unwrap().to_string_lossy()),
+    )
+    .unwrap();
+}
+
+async fn tier(kg: &sqlx::PgPool, key: &str) -> Option<String> {
+    sqlx::query_scalar("SELECT index_tier FROM nodes WHERE key = $1")
+        .bind(key)
+        .fetch_optional(kg)
+        .await
+        .unwrap()
+}
+
+fn fm_str(path: &Path, key: &str) -> Option<String> {
+    let t = std::fs::read_to_string(path).ok()?;
+    let (f, _) = tting_os_vault::fm::split(&t);
+    tting_os_vault::fm::get_str(f.map()?, key)
+}
+
+#[tokio::test]
+async fn rollup_communities_mirror_feedback() {
+    let Some(kgp) = tting_os_db::testing_db(Db::Kg).await else {
+        return;
+    };
+    let Some(app) = tting_os_db::testing_db(Db::App).await else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let ctx = ctx_with(tmp.path(), Some(app.clone()), Some(kgp.clone()));
+    let vdir = ctx.paths.vault_root().join("work");
+
+    // ── ① 시간 롤업: 5일 · 45일 · 200일 · 400일 된 일화 + kg 제외 거울
+    episodic(
+        &vdir,
+        "episodic/task/alex/fresh.md",
+        "work_item",
+        "최근 작업",
+        5,
+        "state: in_progress\n",
+    );
+    episodic(
+        &vdir,
+        "episodic/task/alex/w.md",
+        "work_item",
+        "지난달 작업",
+        45,
+        "state: done\n",
+    );
+    episodic(
+        &vdir,
+        "episodic/meeting/m.md",
+        "episode",
+        "반년 전 회의",
+        200,
+        "",
+    );
+    episodic(&vdir, "episodic/run/r.md", "episode", "작년 Run", 400, "");
+    episodic(
+        &vdir,
+        "episodic/candidate/c.md",
+        "decision",
+        "거울 후보",
+        50,
+        "kg: false\n",
+    );
+    let r = tting_os_knowledge::rollup(&ctx, Some(false)).await.unwrap();
+    let w = &r["vaults"]["work"];
+    assert_eq!(w["summaries"], 3, "{r}");
+    assert_eq!(w["marked"], 3);
+    assert!(r["sync"].is_object(), "바뀌면 kg sync");
+    let wk = std::fs::read_dir(vdir.join("episodic/rollup/week"))
+        .unwrap()
+        .flatten()
+        .next()
+        .unwrap()
+        .path();
+    assert!(
+        std::fs::read_to_string(&wk)
+            .unwrap()
+            .contains("[지난달 작업](../../task/alex/w.md)")
+    );
+    assert_eq!(
+        fm_str(&vdir.join("episodic/task/alex/w.md"), "index_tier").as_deref(),
+        Some("warm")
+    );
+    assert_eq!(
+        fm_str(&vdir.join("episodic/meeting/m.md"), "index_tier").as_deref(),
+        Some("cold")
+    );
+    assert!(fm_str(&vdir.join("episodic/task/alex/fresh.md"), "index_tier").is_none());
+    assert_eq!(
+        tier(&kgp, "work/episodic:task/alex/fresh.md")
+            .await
+            .as_deref(),
+        Some("hot")
+    );
+    assert_eq!(
+        tier(&kgp, "work/episodic:task/alex/w.md").await.as_deref(),
+        Some("warm")
+    );
+    assert_eq!(
+        tier(&kgp, "work/episodic:meeting/m.md").await.as_deref(),
+        Some("cold")
+    );
+    assert_eq!(
+        tier(&kgp, "work/episodic:run/r.md").await.as_deref(),
+        Some("cold")
+    );
+    let wk_key = format!(
+        "work/episodic:rollup/week/{}",
+        wk.file_name().unwrap().to_string_lossy()
+    );
+    assert_eq!(
+        tier(&kgp, &wk_key).await.as_deref(),
+        Some("hot"),
+        "주간 요약은 hot"
+    );
+    assert_eq!(
+        tier(&kgp, "work/episodic:candidate/c.md").await,
+        None,
+        "kg: false 는 kg 밖"
+    );
+    // 멱등
+    let again = tting_os_knowledge::rollup(&ctx, Some(false)).await.unwrap();
+    assert_eq!(again["vaults"]["work"]["written"], 0);
+    assert_eq!(again["vaults"]["work"]["marked"], 0);
+    assert!(again["sync"].is_null());
+
+    // ── ② GraphRAG 커뮤니티 요약 (가짜 판정 모델)
+    let j = CountJudge(
+        json!({"label": "작업 묶음", "summary": "같은 일을 가리키는 작업들과 그 결정."}),
+        AtomicUsize::new(0),
+    );
+    let c = tting_os_knowledge::communities(&ctx, &j).await.unwrap();
+    let n = c["communities"]["summarized"].as_u64().unwrap();
+    assert!(n >= 1, "{c}");
+    assert_eq!(j.1.load(Ordering::SeqCst) as u64, n);
+    let files: Vec<_> = std::fs::read_dir(vdir.join("knowledge/community"))
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name() != "index.md")
+        .collect();
+    assert_eq!(files.len() as u64, n);
+    let rep = tting_os_vault::okf::check_vault(&vdir, "work", tting_os_base::time::today_kst());
+    assert!(rep.ok, "{:#?}", rep.errors);
+    let g = tting_os_knowledge::queries::graph(&kgp, &Default::default())
+        .await
+        .unwrap();
+    assert!(!g["communities"].as_array().unwrap().is_empty());
+    assert!(
+        g["clusters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["summary"] == "같은 일을 가리키는 작업들과 그 결정."),
+        "{}",
+        g["clusters"]
+    );
+    assert!(
+        g["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["community"].is_string())
+    );
+    // 구성이 같으면 다시 요약하지 않는다
+    let c2 = tting_os_knowledge::communities(&ctx, &j).await.unwrap();
+    assert_eq!(c2["communities"]["summarized"], 0);
+    assert!(c2["communities"]["unchanged"].as_u64().unwrap() >= n);
+
+    // ── ③ app 상태 거울 (후보 · 충돌 · 끝난 Run) — DB 표는 그대로 정본
+    let rem = tting_os_knowledge::remember(
+        &ctx,
+        &RememberArgs {
+            text: "배포는 목요일에 한다".into(),
+            kind: Some("decision".into()),
+            topic: Some("ops".into()),
+            source_url: Some("https://slack.com/x".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO knowledge_checks (id, a, b, verdict, stage, state, reason) VALUES ('chk_t1', $1, 'work/knowledge:ops/deploy-rule.md', 'contradict', 3, 'open', '테스트')")
+        .bind(format!("cand:{}", rem.id))
+        .execute(&app)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO items (id, kind, title, status, source, source_id, workspace) VALUES ('t_run', 'task', '캐시 개선', 'done', 'app', 't_run', 'default')")
+        .execute(&app)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO runs (id, task_id, state, summary, pr_url, started_at, updated_at, finished_at) VALUES ('run_t1', 't_run', 'done', 'TTL 을 줄였다', 'https://github.com/x/pull/1', now(), now(), now())")
+        .execute(&app)
+        .await
+        .unwrap();
+    let m = tting_os_knowledge::mirror(&ctx).await.unwrap();
+    assert_eq!((m.candidates, m.conflicts, m.runs), (1, 1, 1), "{m:?}");
+    let cpath = vdir.join(format!("episodic/candidate/{}.md", rem.id.to_lowercase()));
+    assert_eq!(fm_str(&cpath, "truth").as_deref(), Some("candidate"));
+    assert!(vdir.join("episodic/conflict/chk_t1.md").exists());
+    let run_file = walkdir::WalkDir::new(vdir.join("episodic/run"))
+        .into_iter()
+        .flatten()
+        .find(|e| e.file_name() == "run_t1.md")
+        .unwrap();
+    assert!(
+        std::fs::read_to_string(run_file.path())
+            .unwrap()
+            .contains("TTL 을 줄였다")
+    );
+    assert_eq!(
+        tting_os_knowledge::mirror(&ctx).await.unwrap().written,
+        0,
+        "멱등"
+    );
+    let s = tting_os_knowledge::run_kg_sync(&ctx, false, false)
+        .await
+        .unwrap();
+    assert_eq!(s.validation_errors, 0, "{s:?}");
+    let in_kg: Vec<String> =
+        sqlx::query_scalar("SELECT key FROM nodes WHERE key LIKE 'work/episodic:%' ORDER BY key")
+            .fetch_all(&kgp)
+            .await
+            .unwrap();
+    assert!(
+        in_kg.iter().any(|k| k.contains("run_t1.md")),
+        "Run 일화는 kg 로"
+    );
+    assert!(
+        !in_kg
+            .iter()
+            .any(|k| k.contains("candidate/") || k.contains("conflict/")),
+        "거울은 kg 밖: {in_kg:?}"
+    );
+    // 확정되면 거울 상태도 바뀐다
+    tting_os_knowledge::review(&ctx, &rem.id, "reject")
+        .await
+        .unwrap();
+    tting_os_knowledge::mirror(&ctx).await.unwrap();
+    assert_eq!(fm_str(&cpath, "status").as_deref(), Some("deprecated"));
+
+    // ── ④ 주간 진화 제안 (반려 · 검색 실패) — 자동 적용 없음
+    for t in ["오늘 점심 뭐 먹지", "확인 중입니다"] {
+        let r = tting_os_knowledge::remember(
+            &ctx,
+            &RememberArgs {
+                text: t.into(),
+                kind: Some("decision".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        tting_os_knowledge::review(&ctx, &r.id, "reject")
+            .await
+            .unwrap();
+    }
+    tting_os_knowledge::search_log::log(&app, "cmdk", "광고그룹 캐시 정책", 0, &json!([])).await;
+    tting_os_knowledge::search_log::log(&app, "cmdk", "광고그룹 캐시 정책", 0, &json!([])).await;
+    let schema_before =
+        std::fs::read_to_string(repo_root().join("ontology/memory-schema.yaml")).unwrap();
+    let fb = tting_os_knowledge::feedback(&ctx).await.unwrap();
+    assert!(
+        fb.proposals
+            .iter()
+            .any(|p| p.target == "tbox" && p.title.contains("decision")),
+        "{:?}",
+        fb.proposals
+    );
+    assert!(fb.proposals.iter().any(|p| p.title.contains("검색 0건")));
+    let text = std::fs::read_to_string(fb.path.as_ref().unwrap()).unwrap();
+    assert!(text.contains("광고그룹 캐시 정책") && text.contains("자동 적용하지 않습니다"));
+    assert_eq!(
+        std::fs::read_to_string(repo_root().join("ontology/memory-schema.yaml")).unwrap(),
+        schema_before
+    );
+    let h = tting_os_knowledge::health(&ctx).await.unwrap();
+    assert_eq!(
+        h["evolution"]["count"].as_u64().unwrap() as usize,
+        fb.proposals.len()
+    );
+
+    // ── ⑤ 감쇠: 만료된 short 후보는 GC 로 아카이브(deprecated)
+    let r = tting_os_knowledge::remember(
+        &ctx,
+        &RememberArgs {
+            text: "오래된 후보".into(),
+            kind: Some("fact".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE knowledge_candidates SET expires_at = now() - interval '1 day' WHERE id = $1",
+    )
+    .bind(&r.id)
+    .execute(&app)
+    .await
+    .unwrap();
+    assert!(memory::gc(&app).await.unwrap() >= 1);
+    let st: String = sqlx::query_scalar("SELECT status FROM knowledge_candidates WHERE id = $1")
+        .bind(&r.id)
+        .fetch_one(&app)
+        .await
+        .unwrap();
+    assert_eq!(st, "deprecated");
+}

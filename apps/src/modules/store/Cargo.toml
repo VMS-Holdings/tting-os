@@ -1,0 +1,26 @@
+[package]
+name = "tting-os-store"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tting-os-base.workspace = true
+tting-os-config.workspace = true
+tting-os-db.workspace = true
+sqlx.workspace = true
+tting-os-runtime.workspace = true
+tting-os-skills.workspace = true
+tting-os-mcp.workspace = true
+tting-os-server-kit.workspace = true
+tting-os-scrub.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+tting-os-testkit.workspace = true
+proptest.workspace = true
+tempfile.workspace = true
+serde_yaml.workspace = true

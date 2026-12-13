@@ -1,0 +1,161 @@
+//! 주기 루프 — 1분 tick · 30분 계층 정리 · 6시간 메타 백업.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, UNIX_EPOCH};
+
+use chrono::{Datelike, NaiveDate, Utc, Weekday};
+use tting_os_base::AppResult;
+use tting_os_base::hash::sha256_hex;
+use tting_os_runtime::Ctx;
+use tting_os_vault::okf::{bundle_md_files, vault_bundles};
+
+use crate::{facts, feedback, memory, service};
+
+/// 1분 tick 한 번에 사실을 뽑는 출력 수.
+const EXTRACT_OUTPUTS_PER_TICK: i64 = 3;
+/// 1분 tick 한 번에 판정 모델로 넘기는 후보 수.
+const JUDGE_PER_TICK: i64 = 5;
+
+/// vault 번들 파일 지문 (경로·크기·수정 시각). 바뀌었을 때만 kg sync 를 돈다.
+fn vault_fingerprint(ctx: &Ctx) -> String {
+    let cfg = ctx.config();
+    let root = ctx.paths.vault_root();
+    let mut parts = Vec::new();
+    for v in cfg.vaults.keys() {
+        let vdir = root.join(v);
+        let mut bundles = vault_bundles(&vdir);
+        // episodic 생성 문서는 번들 목록에 없어도 kg 로 들어간다
+        if !bundles.iter().any(|b| b == "episodic") {
+            bundles.push("episodic".into());
+        }
+        for b in &bundles {
+            for rel in bundle_md_files(&vdir, b) {
+                if let Some(p) = file_stamp(&vdir.join(&rel)) {
+                    parts.push(format!("{v}/{rel}:{p}"));
+                }
+            }
+        }
+    }
+    parts.sort();
+    sha256_hex(parts.join("\n"))
+}
+
+fn file_stamp(path: &Path) -> Option<String> {
+    let md = std::fs::metadata(path).ok()?;
+    let mt = md
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis());
+    Some(format!("{}:{mt}", md.len()))
+}
+
+async fn tick(ctx: &Ctx, last_fp: &Mutex<Option<String>>) -> AppResult<()> {
+    let tb = service::tbox(ctx)?;
+    if let Ok(app) = ctx.app() {
+        let j = service::judge(ctx);
+        match service::extract_system(ctx, &tb) {
+            Ok(sys) => {
+                if let Err(e) = facts::extract_output_facts(
+                    app,
+                    ctx.kg().ok(),
+                    &ctx.config(),
+                    &tb,
+                    &j,
+                    &sys,
+                    EXTRACT_OUTPUTS_PER_TICK,
+                    Utc::now(),
+                )
+                .await
+                {
+                    tracing::debug!(error = %e, "출력 사실 추출 건너뜀");
+                }
+            }
+            Err(e) => tracing::warn!(error = %e, "추출 프롬프트 없음"),
+        }
+        if let (Ok(kgp), Ok(sys)) = (ctx.kg(), service::conflict_system(ctx))
+            && let Err(e) = memory::judge_pending(
+                app,
+                kgp,
+                &ctx.paths.vault_root(),
+                &ctx.paths.runtime_dir(),
+                &j,
+                &sys,
+                JUDGE_PER_TICK,
+            )
+            .await
+        {
+            tracing::debug!(error = %e, "2단 판정 건너뜀");
+        }
+        memory::gc(app).await?;
+    }
+    if ctx.kg().is_ok() {
+        let fp = vault_fingerprint(ctx);
+        let changed = last_fp.lock().unwrap().as_deref() != Some(fp.as_str());
+        if changed {
+            service::run_kg_sync(ctx, true, false).await?;
+            *last_fp.lock().unwrap() = Some(fp);
+        }
+    }
+    Ok(())
+}
+
+/// 30분마다 app 상태 거울, 하루 한 번 롤업·커뮤니티, 월요일에 진화 제안.
+async fn layers_tick(ctx: &Ctx, day: &Mutex<Option<NaiveDate>>) -> AppResult<()> {
+    if ctx.app().is_ok()
+        && let Err(e) = service::mirror(ctx).await
+    {
+        tracing::debug!(error = %e, "거울 건너뜀");
+    }
+    let today = tting_os_vault::today();
+    if *day.lock().unwrap() == Some(today) || ctx.kg().is_err() {
+        return Ok(());
+    }
+    *day.lock().unwrap() = Some(today);
+    if let Err(e) = service::rollup(ctx, None).await {
+        tracing::warn!(error = %e, "시간 롤업 실패");
+    }
+    if let Err(e) = service::communities(ctx, &service::judge(ctx)).await {
+        tracing::warn!(error = %e, "커뮤니티 요약 실패");
+    }
+    let pdir = feedback::proposals_dir(&ctx.paths.home);
+    if today.weekday() == Weekday::Mon && !pdir.join(format!("{today}.md")).exists() {
+        service::feedback(ctx).await?;
+    }
+    Ok(())
+}
+
+pub fn spawn(ctx: Arc<Ctx>) {
+    let fp = Arc::new(Mutex::new(None));
+    let busy = Arc::new(tokio::sync::Mutex::new(()));
+    let c = ctx.clone();
+    tting_os_runtime::every_setting(ctx.clone(), "knowledge", move || {
+        let (c, fp, busy) = (c.clone(), fp.clone(), busy.clone());
+        async move {
+            let Ok(_g) = busy.try_lock() else {
+                return Ok(());
+            };
+            tick(&c, &fp).await
+        }
+    });
+    let c = ctx.clone();
+    let day = Arc::new(Mutex::new(None));
+    tting_os_runtime::every_setting(ctx.clone(), "knowledge_layers", move || {
+        let (c, day) = (c.clone(), day.clone());
+        async move { layers_tick(&c, &day).await }
+    });
+    tting_os_runtime::every(
+        "knowledge-meta-backup",
+        Duration::from_secs(6 * 3600),
+        move || {
+            let c = ctx.clone();
+            async move {
+                if c.kg().is_err() {
+                    return Ok(());
+                }
+                service::export_meta(&c).await.map(|_| ())
+            }
+        },
+    );
+}

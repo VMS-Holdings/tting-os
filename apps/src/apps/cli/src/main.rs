@@ -1,5 +1,7 @@
 //! `tting-os` 명령줄 도구. 앱 서버 RPC 를 부른다 (서버가 꺼져 있으면 알려 준다).
 
+mod mcp;
+
 use clap::{Parser, Subcommand};
 use serde_json::{Value, json};
 
@@ -26,6 +28,23 @@ enum Cmd {
     },
     /// 셋업 폴더 위치
     Paths,
+    /// 진단 (실패가 있으면 exit 1)
+    Doctor,
+    /// 맡긴 일 · 대화 다루기 (`work.*`): `tting-os work overview` · `tting-os work inspect '{"run":"..."}'`
+    Work {
+        /// overview · inspect · trace · engine · handoff · run-control · chat-control · task-board · call
+        action: String,
+        args: Option<String>,
+    },
+    /// workspace · project 내려받기 (`projects.sync`)
+    Sync { project: Option<String> },
+    /// DB 백업 (`~/.tting/data/backup/<날짜>/`)
+    Backup,
+    /// stdio MCP ↔ 앱 서버 HTTP MCP 중계 (기본 `/mcp/connect`)
+    Mcp {
+        #[arg(long, default_value = mcp::DEFAULT_PATH)]
+        path: String,
+    },
 }
 
 #[tokio::main]
@@ -36,11 +55,16 @@ async fn main() -> anyhow::Result<()> {
     let sys = tting_os_platform::system_locale();
     let lang =
         tting_os_i18n::resolve_language(cli.lang.as_deref().or(config.language()), sys.as_deref());
-    let app = format!("http://{}:{}", tting_os_base::ports::HOST, config.ports.app);
+    let port = |var, p| tting_os_base::ports::env_port(var, p);
+    let app = format!(
+        "http://{}:{}",
+        tting_os_base::ports::HOST,
+        port("TTING_OS_APP_PORT", config.ports.app)
+    );
     let memory = format!(
         "http://{}:{}",
         tting_os_base::ports::HOST,
-        config.ports.memory
+        port("TTING_OS_MEMORY_PORT", config.ports.memory)
     );
     let http = reqwest::Client::new();
     match cli.cmd {
@@ -60,6 +84,44 @@ async fn main() -> anyhow::Result<()> {
             println!("workspace {}", paths.workspaces_root().display());
         }
         Cmd::Settings => print(call(&http, &app, &lang, "settings.get", json!({})).await?),
+        Cmd::Doctor => {
+            let v = call(&http, &app, &lang, "doctor.run", json!({})).await?;
+            let failed = v["checks"]
+                .as_array()
+                .is_some_and(|c| c.iter().any(|c| c["ok"] == false));
+            print(v);
+            if failed {
+                std::process::exit(1);
+            }
+        }
+        Cmd::Work { action, args } => {
+            let a: Value = match args {
+                Some(s) => serde_json::from_str(&s)?,
+                None => json!({}),
+            };
+            let method = format!("work.{}", action.replace('-', "_"));
+            print(call(&http, &app, &lang, &method, a).await?);
+        }
+        Cmd::Sync { project } => print(
+            call(
+                &http,
+                &app,
+                &lang,
+                "projects.sync",
+                json!({ "project": project }),
+            )
+            .await?,
+        ),
+        Cmd::Backup => print(call(&http, &app, &lang, "doctor.backup", json!({})).await?),
+        Cmd::Mcp { path } => {
+            let url = format!("{app}{path}");
+            mcp::bridge(
+                &url,
+                tokio::io::BufReader::new(tokio::io::stdin()),
+                tokio::io::stdout(),
+            )
+            .await?;
+        }
         Cmd::Call { method, args } => {
             let a: Value = match args {
                 Some(s) => serde_json::from_str(&s)?,

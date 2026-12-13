@@ -131,6 +131,8 @@ fn initdb(opts: &Options) -> AppResult<()> {
             "--auth-host=scram-sha-256",
             "--auth-local=trust",
         ])
+        // 문자 분류만 UTF-8 로 둔다: C 면 pg_trgm 이 한글 · 일본어를 단어로 보지 않는다.
+        .arg(format!("--lc-ctype={}", tting_os_platform::pg_utf8_ctype()))
         .arg(format!("--pwfile={}", pwfile.display()))
         .stdin(Stdio::null())
         .stdout(Stdio::null())

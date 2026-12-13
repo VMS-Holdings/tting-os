@@ -1,0 +1,528 @@
+//! app RPC · MCP 도구 시험. DB 시험은 `TTING_OS_TEST_PG_URL` 일 때만.
+
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use tting_os_config::{Config, Paths, Person};
+use tting_os_db::Db;
+use tting_os_db::sqlx::{self, PgPool};
+use tting_os_mcp::{ToolCtx, ToolRegistry};
+use tting_os_runtime::Ctx;
+use tting_os_testkit::repo_root;
+
+fn ctx(pool: Option<PgPool>) -> Arc<Ctx> {
+    let home = std::env::temp_dir().join(format!(
+        "tting-os-app-test-{}",
+        tting_os_base::ids::new_id()
+    ));
+    std::fs::create_dir_all(&home).unwrap();
+    let mut cfg = Config {
+        people: vec![
+            Person {
+                handle: "alex".into(),
+                name: Some("Alex".into()),
+                me: true,
+                ..Default::default()
+            },
+            Person {
+                handle: "mina".into(),
+                name: Some("Mina".into()),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    cfg.outputs.slack_dm_user = Some("U0ME".into());
+    Ctx::for_test(Paths::at(home, repo_root()), cfg, pool, None, None)
+}
+
+fn registry(c: &Arc<Ctx>) -> ToolRegistry {
+    let mut reg = ToolRegistry::new("tting-os", &[tting_os_app::TOOL_SKILL]);
+    tting_os_app::tools(c.clone(), &mut reg).expect("도구 등록 (스킬 설명 필요)");
+    reg
+}
+
+#[test]
+fn tools_register_against_real_skills() {
+    let c = ctx(None);
+    let reg = registry(&c);
+    let mut names = reg.names();
+    names.sort();
+    assert_eq!(
+        names,
+        vec![
+            "capture",
+            "decide",
+            "get_item",
+            "list_tasks",
+            "report",
+            "search",
+            "today",
+            "update_item"
+        ]
+    );
+    for t in reg.tools() {
+        assert!(!t.description.is_empty());
+        for (k, v) in t.input_schema["properties"].as_object().unwrap() {
+            assert!(
+                v["description"].as_str().is_some_and(|d| !d.is_empty()),
+                "{}.{k}",
+                t.name
+            );
+        }
+    }
+    let rpc = tting_os_app::rpc(c);
+    for m in [
+        "app.today",
+        "app.tasks",
+        "app.item",
+        "app.capture",
+        "app.update",
+        "app.move",
+        "app.decide",
+        "app.undo",
+        "app.delete",
+        "app.finish",
+        "app.memos",
+        "app.notes",
+        "app.timeline",
+        "app.members",
+        "app.scrum",
+        "app.scrum_save",
+        "app.search",
+    ] {
+        assert!(rpc.names().contains(&m), "{m}");
+    }
+    assert!(!rpc.names().contains(&"app.merge"));
+}
+
+async fn call(c: &Arc<Ctx>, m: &str, a: Value) -> Value {
+    tting_os_app::rpc(c.clone())
+        .call(m, a)
+        .await
+        .unwrap_or_else(|e| panic!("{m}: {e}"))
+}
+
+#[tokio::test]
+async fn capture_decide_undo_move_delete() {
+    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
+        return;
+    };
+    let c = ctx(Some(pool.clone()));
+    let mut rx = c.events.subscribe();
+    let t = call(&c, "app.capture", json!({"title": "캐시 점검 https://linear.app/x/issue/AD-7.", "body": "참고 https://github.com/a/b/pull/3"})).await;
+    assert_eq!(t["status"], "todo");
+    assert_eq!(
+        t["meta"]["links"],
+        json!([
+            "https://linear.app/x/issue/AD-7",
+            "https://github.com/a/b/pull/3"
+        ])
+    );
+    let ev = rx.try_recv().expect("changed 이벤트");
+    assert_eq!(ev.kind, "changed");
+    let r = t["ref"].as_str().unwrap().to_string();
+
+    // 내일로 → Waiting, 되돌리면 그대로
+    let d = call(&c, "app.decide", json!({"ref": r, "action": "tomorrow"})).await;
+    assert_eq!(d["decision"]["prev"]["status"], "todo");
+    let today = call(&c, "app.today", json!({})).await;
+    assert_eq!(today["summary"]["waiting"], 1);
+    assert_eq!(today["waiting"][0]["ref"], r);
+    assert!(today["board"]["todo"].as_array().unwrap().is_empty());
+    // 결정을 바꿔도 prev 는 첫 결정 직전
+    let d2 = call(&c, "app.decide", json!({"ref": r, "action": "done"})).await;
+    assert_eq!(d2["item"]["status"], "done");
+    assert_eq!(d2["decision"]["prev"]["status"], "todo");
+    let u = call(&c, "app.undo", json!({"ref": r})).await;
+    assert_eq!(u["status"], "todo");
+    assert!(u["done_at"].is_null());
+
+    // 원문 상태가 바뀌면 결정 무효
+    let ext = tting_os_app::tasks::create(
+        &pool,
+        tting_os_app::tasks::NewTask {
+            title: "슬랙 요청".into(),
+            source: Some("slack".into()),
+            source_id: Some("C1/p1".into()),
+            meta: Some(json!({"source_status": "open"})),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    call(
+        &c,
+        "app.decide",
+        json!({"ref": ext.r#ref(), "action": "ignore"}),
+    )
+    .await;
+    let today = call(&c, "app.today", json!({})).await;
+    assert!(
+        !today["board"]["todo"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["id"] == ext.id.as_str())
+    );
+    tting_os_app::tasks::set_meta(&pool, &ext.id, "source_status", Some(json!("reopened")))
+        .await
+        .unwrap();
+    let today = call(&c, "app.today", json!({})).await;
+    assert!(
+        today["board"]["todo"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["id"] == ext.id.as_str())
+    );
+    assert_eq!(today["summary"]["requests"], 1);
+    let item = call(&c, "app.item", json!({"ref": ext.r#ref()})).await;
+    assert_eq!(item["decision"]["effective"], false);
+
+    // Move · Reopen (자동 닫힘)
+    tting_os_app::tasks::set_meta(&pool, &ext.id, "auto_closed", Some(json!(true)))
+        .await
+        .unwrap();
+    call(
+        &c,
+        "app.move",
+        json!({"ref": ext.r#ref(), "status": "done"}),
+    )
+    .await;
+    let today = call(&c, "app.today", json!({})).await;
+    assert_eq!(today["board"]["done"][0]["auto_closed"], true);
+    let re = call(
+        &c,
+        "app.move",
+        json!({"ref": ext.r#ref(), "status": "todo"}),
+    )
+    .await;
+    assert!(re["meta"].get("auto_closed").is_none());
+    assert!(call(&c, "app.item", json!({"ref": ext.r#ref()})).await["decision"].is_null());
+
+    // 지우기 — 원문 있는 할 일은 묘비
+    let del = call(&c, "app.delete", json!({"ref": ext.r#ref()})).await;
+    assert_eq!(del["result"], "deleted");
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM task_tombstones WHERE source='slack' AND source_id='C1/p1'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(n, 1);
+    let del = call(&c, "app.delete", json!({"ref": r})).await;
+    assert_eq!(del["result"], "deleted");
+    let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM task_tombstones")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+}
+
+#[tokio::test]
+async fn finish_enqueues_outputs_once() {
+    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
+        return;
+    };
+    let c = ctx(Some(pool.clone()));
+    let t = call(&c, "app.capture", json!({"title": "광고 리포트 수정"})).await;
+    let id = t["id"].as_str().unwrap().to_string();
+    tting_os_app::tasks::set_meta(&pool, &id, "ticket_ref", Some(json!("AD-12")))
+        .await
+        .unwrap();
+    tting_os_app::tasks::set_status(&pool, &id, "in_review")
+        .await
+        .unwrap();
+    tting_os_app::tasks::set_meta(&pool, &id, "finish_ask", Some(json!({"at": "x"})))
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO runs (id, task_id, state, note, summary, pr_url, started_at, updated_at, finished_at)
+         VALUES ('R1', $1, 'done', '리포트 고치기', '쿼리 수정', 'https://github.com/a/b/pull/9', now(), now(), now())",
+    )
+    .bind(&id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let f = call(&c, "app.finish", json!({"ref": t["ref"]})).await;
+    assert_eq!(f["item"]["status"], "done");
+    assert!(f["item"]["meta"].get("finish_ask").is_none());
+    assert_eq!(f["outputs"].as_array().unwrap().len(), 3);
+    // 두 번 눌러도 한 번만
+    call(&c, "app.finish", json!({"ref": t["ref"]})).await;
+    let rows: Vec<(String, Value)> =
+        sqlx::query_as("SELECT kind, payload FROM outputs ORDER BY kind")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0].0, "linear_comment");
+    assert!(rows[0].1["body"].as_str().unwrap().contains("pull/9"));
+    assert_eq!(rows[1].1, json!({"issue_id": "AD-12", "state": "done"}));
+    assert_eq!(rows[2].0, "slack_dm");
+    for (k, p) in &rows {
+        let target = if k == "slack_dm" { "slack" } else { "linear" };
+        tting_os_outputs::allow::check(target, k, p, Some("U0ME")).unwrap();
+    }
+
+    // item 상세: runs · live_runs
+    let d = call(&c, "app.item", json!({"ref": t["ref"]})).await;
+    assert_eq!(d["runs"].as_array().unwrap().len(), 1);
+    assert!(d["live_runs"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn memos_notes_members_search_and_tools() {
+    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
+        return;
+    };
+    let c = ctx(Some(pool.clone()));
+    let t = call(
+        &c,
+        "app.capture",
+        json!({"title": "광고 캐시 TTL 조정", "body": "Redis 만료를 300초로", "priority": "P1"}),
+    )
+    .await;
+    let r = t["ref"].as_str().unwrap().to_string();
+    call(
+        &c,
+        "app.capture",
+        json!({"kind": "note", "title": "그냥 메모"}),
+    )
+    .await;
+    call(
+        &c,
+        "app.capture",
+        json!({"kind": "note", "title": "캐시 메모", "context_ref": r}),
+    )
+    .await;
+    let m = call(&c, "app.memos", json!({})).await;
+    assert_eq!(m["inbox"].as_array().unwrap().len(), 1);
+    assert_eq!(m["with_context"][0]["task"]["ref"], r);
+    let d = call(&c, "app.item", json!({"ref": r})).await;
+    assert_eq!(d["comments"].as_array().unwrap().len(), 1);
+
+    let mina = call(&c, "app.capture", json!({"title": "미나 일"})).await;
+    tting_os_app::tasks::set_meta(
+        &pool,
+        mina["id"].as_str().unwrap(),
+        "assignee",
+        Some(json!("mina")),
+    )
+    .await
+    .unwrap();
+    let mem = call(&c, "app.members", json!({})).await;
+    assert_eq!(mem["people"][0]["open"].as_array().unwrap().len(), 1);
+    assert_eq!(mem["people"][1]["open"][0]["title"], "미나 일");
+
+    call(&c, "app.move", json!({"ref": r, "status": "done"})).await;
+    let n = call(&c, "app.notes", json!({"period": "weekly"})).await;
+    assert_eq!(n["sections"][0]["heading"], "Done");
+    assert_eq!(n["sections"][0]["lines"].as_array().unwrap().len(), 1);
+    assert!(
+        n["slack_text"]
+            .as_str()
+            .unwrap()
+            .contains("광고 캐시 TTL 조정")
+    );
+    let today = tting_os_base::time::today_kst().to_string();
+    let tl = call(&c, "app.timeline", json!({"from": today, "to": today})).await;
+    assert!(tl["days"][0]["entries"].as_array().unwrap().len() >= 4);
+    let s = call(&c, "app.scrum", json!({"kind": "evening"})).await;
+    assert!(s["text"].as_str().unwrap().contains("광고 캐시 TTL 조정"));
+
+    let s = call(&c, "app.search", json!({"q": "캐시"})).await;
+    assert_eq!(s["sections"]["tasks"][0]["ref"], r);
+    assert_eq!(s["sections"]["memos"].as_array().unwrap().len(), 1);
+    assert!(s["sections"]["knowledge"].as_array().unwrap().is_empty());
+    let s = call(
+        &c,
+        "app.search",
+        json!({"q": "300초", "sections": ["tasks"]}),
+    )
+    .await;
+    assert!(
+        s["sections"]["tasks"][0]["snippet"]
+            .as_str()
+            .unwrap()
+            .contains("300초")
+    );
+    assert!(s["sections"].get("memos").is_none());
+
+    // MCP 도구
+    let reg = registry(&c);
+    let tc = ToolCtx::default();
+    let cap = reg
+        .call(
+            "capture",
+            json!({"title": "도구로 만든 일 https://x.slack.com/archives/C1/p2"}),
+            tc.clone(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cap.result["source"], "agent");
+    let cr = cap.result["ref"].as_str().unwrap().to_string();
+    let g = reg
+        .call("get_item", json!({"ref": cr}), tc.clone())
+        .await
+        .unwrap();
+    assert!(g.result["live_runs"].is_array());
+    let up = reg
+        .call(
+            "update_item",
+            json!({"ref": cr, "priority": "P0", "status": "in_progress"}),
+            tc.clone(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(up.result["status"], "in_progress");
+    assert_eq!(up.result["priority"], "P0");
+    assert!(
+        reg.call(
+            "update_item",
+            json!({"ref": cr, "status": "done"}),
+            tc.clone()
+        )
+        .await
+        .is_err()
+    );
+    let rp = reg
+        .call(
+            "report",
+            json!({"ref": cr, "kind": "blocked", "text": "권한이 없어 막힘"}),
+            tc.clone(),
+        )
+        .await
+        .unwrap();
+    assert!(rp.result["item"]["meta"]["blocked"].is_object());
+    let rp = reg
+        .call(
+            "report",
+            json!({"ref": cr, "kind": "done", "text": "다 했음"}),
+            tc.clone(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rp.result["item"]["status"], "done");
+    let l = reg
+        .call(
+            "list_tasks",
+            json!({"status": "open", "limit": 5}),
+            tc.clone(),
+        )
+        .await
+        .unwrap();
+    assert!(l.result["items"].as_array().unwrap().len() <= 5);
+    let td = reg.call("today", json!({}), tc.clone()).await.unwrap();
+    assert!(td.summary.contains("요청"));
+    let de = reg
+        .call(
+            "decide",
+            json!({"ref": mina["ref"], "action": "date", "until": "2099-01-01"}),
+            tc.clone(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(de.result["decision"]["action"], "date");
+    let se = reg
+        .call("search", json!({"q": "도구로"}), tc)
+        .await
+        .unwrap();
+    assert_eq!(se.result["sections"]["tasks"][0]["ref"], cr);
+}
+
+#[tokio::test]
+async fn scrum_save_overrides_generated_text() {
+    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
+        return;
+    };
+    let c = ctx(Some(pool.clone()));
+    call(&c, "app.capture", json!({"title": "스크럼 재료"})).await;
+    let gen_morning = call(&c, "app.today", json!({})).await["scrum"]["morning"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(!gen_morning.contains("손으로 고친"));
+
+    // 나 (handle 생략) · 저녁
+    let r = call(
+        &c,
+        "app.scrum_save",
+        json!({"kind": "evening", "text": "손으로 고친 저녁"}),
+    )
+    .await;
+    assert_eq!(r["saved"], true);
+    assert_eq!(r["handle"], "alex");
+    // 다른 사람 · 아침 (@ 붙여도 같은 사람), 두 번 저장하면 덮어쓴다 (upsert)
+    call(
+        &c,
+        "app.scrum_save",
+        json!({"handle": "@mina", "kind": "morning", "text": "첫 글"}),
+    )
+    .await;
+    call(
+        &c,
+        "app.scrum_save",
+        json!({"handle": "mina", "kind": "morning", "text": "손으로 고친 미나 아침"}),
+    )
+    .await;
+
+    let t = call(&c, "app.today", json!({})).await;
+    assert_eq!(t["scrum"]["evening"], "손으로 고친 저녁");
+    assert_eq!(t["scrum"]["morning"], gen_morning.as_str());
+    let m = call(&c, "app.members", json!({})).await;
+    let mina = m["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["handle"] == "mina")
+        .unwrap();
+    assert_eq!(mina["scrum"], "손으로 고친 미나 아침");
+    assert_eq!(mina["scrum_saved"], true);
+    let alex = m["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["handle"] == "alex")
+        .unwrap();
+    assert_eq!(alex["scrum_saved"], false);
+
+    // 저장된 줄은 하나 (source_id 로 upsert), kind='daily' · source='manual'
+    let day = tting_os_base::time::today_kst();
+    let (n, kind): (i64, String) = sqlx::query_as(
+        "SELECT count(*) OVER (), kind FROM items WHERE source = 'manual' AND source_id = $1",
+    )
+    .bind(format!("scrum:mina:{day}:morning"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((n, kind.as_str()), (1, "daily"));
+    // 할 일 목록 · 메모에는 섞이지 않는다
+    let tasks = call(&c, "app.tasks", json!({})).await;
+    assert!(
+        tasks["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i["kind"] == "task")
+    );
+
+    // 빈 글 → 지우고 만든 글로
+    let r = call(
+        &c,
+        "app.scrum_save",
+        json!({"kind": "evening", "text": "  "}),
+    )
+    .await;
+    assert_eq!(r["saved"], false);
+    let t = call(&c, "app.today", json!({})).await;
+    assert_ne!(t["scrum"]["evening"], "손으로 고친 저녁");
+    // 모르는 kind 는 거부
+    assert!(
+        tting_os_app::rpc(c.clone())
+            .call("app.scrum_save", json!({"kind": "noon", "text": "x"}))
+            .await
+            .is_err()
+    );
+}

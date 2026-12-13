@@ -1,0 +1,389 @@
+//! Linear: 계정에 `mcp_url` 이 있으면 Linear MCP(계정 연결의 OAuth 로그인), 없으면 GraphQL(API 키 · OAuth 토큰).
+//! `review_state_names` 의 started 상태 → 내부 `review`.
+
+use async_trait::async_trait;
+use std::collections::HashMap;
+
+use chrono::{DateTime, Duration, NaiveDate, Utc};
+use serde_json::{Value, json};
+use tting_os_base::{AppError, AppResult};
+use tting_os_store::items::{self, NewItem};
+use tting_os_store::ops;
+
+use crate::Collector;
+use crate::common::{parse_time, ptr_str, record_link_refs, save, target_activity};
+use crate::env::{Account, Body, CollectEnv, Report};
+use crate::mcp;
+use crate::oauth::{RefreshStyle, access_token};
+
+pub const GRAPHQL: &str = "https://api.linear.app/graphql";
+pub const TOKEN_URL: &str = "https://api.linear.app/oauth/token";
+pub const MCP_URL: &str = "https://mcp.linear.app/mcp";
+
+const QUERY: &str = "query($after: DateTimeOrDuration!, $cursor: String) { issues(first: 100, after: $cursor, filter: {updatedAt: {gt: $after}}, orderBy: updatedAt) { nodes { id identifier title description url createdAt updatedAt completedAt canceledAt dueDate state { name type } assignee { email name } creator { email name } project { id name url } team { key } } pageInfo { hasNextPage endCursor } } }";
+
+pub struct Linear;
+
+/// Linear 상태 → 내부 상태.
+pub fn normalize_state(state_type: &str, name: &str, review_names: &[String]) -> &'static str {
+    match state_type {
+        "triage" | "backlog" => "backlog",
+        "unstarted" => "todo",
+        "started" if review_names.iter().any(|r| r.eq_ignore_ascii_case(name)) => "in_review",
+        "started" => "in_progress",
+        "completed" => "done",
+        "canceled" => "canceled",
+        _ => "todo",
+    }
+}
+
+/// 두 경로(GraphQL · MCP)가 같이 쓰는 이슈 모양.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Issue {
+    pub key: String,
+    pub id: Option<String>,
+    pub title: Option<String>,
+    pub description: String,
+    pub url: Option<String>,
+    pub created: Option<DateTime<Utc>>,
+    pub updated: Option<DateTime<Utc>>,
+    pub completed: Option<DateTime<Utc>>,
+    pub canceled: Option<DateTime<Utc>>,
+    pub due: Option<NaiveDate>,
+    pub state_type: String,
+    pub state_name: String,
+    /// 명부와 맞출 값 (이메일, 없으면 Linear 사용자 id).
+    pub assignee: Option<String>,
+    pub creator: Option<String>,
+    pub project: Option<(String, Option<String>, Option<String>)>,
+    pub team: Option<String>,
+}
+
+fn s(v: &Value, k: &str) -> Option<String> {
+    v.get(k)
+        .and_then(Value::as_str)
+        .filter(|x| !x.is_empty())
+        .map(str::to_string)
+}
+
+fn date(v: &Value, k: &str) -> Option<NaiveDate> {
+    v.get(k)
+        .and_then(Value::as_str)
+        .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+}
+
+/// GraphQL `issues.nodes[]` 하나.
+pub fn from_graphql(n: &Value) -> Issue {
+    Issue {
+        key: s(n, "identifier").unwrap_or_default(),
+        id: s(n, "id"),
+        title: s(n, "title"),
+        description: s(n, "description").unwrap_or_default(),
+        url: s(n, "url"),
+        created: parse_time(n.get("createdAt").and_then(Value::as_str)),
+        updated: parse_time(n.get("updatedAt").and_then(Value::as_str)),
+        completed: parse_time(n.get("completedAt").and_then(Value::as_str)),
+        canceled: parse_time(n.get("canceledAt").and_then(Value::as_str)),
+        due: date(n, "dueDate"),
+        state_type: ptr_str(n, "/state/type").unwrap_or("").to_string(),
+        state_name: ptr_str(n, "/state/name").unwrap_or("").to_string(),
+        assignee: ptr_str(n, "/assignee/email").map(str::to_string),
+        creator: ptr_str(n, "/creator/email").map(str::to_string),
+        project: ptr_str(n, "/project/id").map(|id| {
+            (
+                id.to_string(),
+                ptr_str(n, "/project/name").map(str::to_string),
+                ptr_str(n, "/project/url").map(str::to_string),
+            )
+        }),
+        team: ptr_str(n, "/team/key").map(str::to_string),
+    }
+}
+
+/// MCP `list_issues` 의 `issues[]` 하나. 사람은 id 로 오므로 `emails`(id → 이메일)로 바꾼다.
+pub fn from_mcp(n: &Value, emails: &HashMap<String, String>) -> Issue {
+    let person = |k: &str| s(n, k).map(|id| emails.get(&id).cloned().unwrap_or(id));
+    Issue {
+        key: s(n, "id").unwrap_or_default(),
+        id: s(n, "uuid"),
+        title: s(n, "title"),
+        description: s(n, "description").unwrap_or_default(),
+        url: s(n, "url"),
+        created: parse_time(n.get("createdAt").and_then(Value::as_str)),
+        updated: parse_time(n.get("updatedAt").and_then(Value::as_str)),
+        completed: parse_time(n.get("completedAt").and_then(Value::as_str)),
+        canceled: parse_time(n.get("canceledAt").and_then(Value::as_str)),
+        due: date(n, "dueDate"),
+        state_type: s(n, "statusType").unwrap_or_default(),
+        state_name: s(n, "status").unwrap_or_default(),
+        assignee: person("assigneeId"),
+        creator: person("createdById"),
+        project: s(n, "projectId").map(|id| (id, s(n, "project"), None)),
+        team: s(n, "team"),
+    }
+}
+
+const MCP_FIELDS: [&str; 17] = [
+    "id",
+    "uuid",
+    "title",
+    "description",
+    "url",
+    "createdAt",
+    "updatedAt",
+    "completedAt",
+    "canceledAt",
+    "dueDate",
+    "status",
+    "statusType",
+    "assigneeId",
+    "createdById",
+    "project",
+    "projectId",
+    "team",
+];
+
+#[async_trait]
+impl Collector for Linear {
+    fn source(&self) -> &'static str {
+        "linear"
+    }
+
+    async fn collect(&self, env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppResult<()> {
+        let pool = &env.pool;
+        let review_names = {
+            let l = acc.extra_list("review_state_names");
+            if l.is_empty() {
+                vec!["In Review".to_string()]
+            } else {
+                l
+            }
+        };
+        let sub =
+            ops::ensure_subscription(pool, &acc.name, "linear", "account", &acc.name, None).await?;
+        let now = Utc::now();
+        let after = ops::get_cursor(pool, &sub.id)
+            .await?
+            .and_then(|c| parse_time(Some(&c)))
+            .or(acc.collect_from)
+            .unwrap_or_else(|| now - Duration::days(14));
+        let issues = if acc.extra_str("mcp_url").is_some() {
+            fetch_mcp(env, acc, after).await?
+        } else {
+            fetch_graphql(env, acc, after).await?
+        };
+        let mut latest = after;
+        for i in issues {
+            let updated = i.updated.unwrap_or(now);
+            latest = latest.max(updated);
+            save_issue(env, acc, rep, &i, &review_names, updated).await?;
+        }
+        ops::set_sync(pool, &sub.id, Some(&latest.to_rfc3339()), "ok", None).await?;
+        Ok(())
+    }
+}
+
+async fn fetch_graphql(
+    env: &CollectEnv,
+    acc: &Account,
+    after: DateTime<Utc>,
+) -> AppResult<Vec<Issue>> {
+    let token = access_token(env, &acc.name, TOKEN_URL, RefreshStyle::Form).await?;
+    let mut out = Vec::new();
+    let mut cursor: Option<String> = None;
+    for _page in 0..20 {
+        let body =
+            json!({"query": QUERY, "variables": {"after": after.to_rfc3339(), "cursor": cursor}});
+        let v = env
+            .http
+            .request(
+                "POST",
+                GRAPHQL,
+                &[("Authorization".into(), format!("Bearer {token}"))],
+                Some(Body::Json(body)),
+            )
+            .await?;
+        if let Some(e) = v.get("errors") {
+            return Err(AppError::unavailable(format!(
+                "linear: {}",
+                tting_os_scrub::scrubbed_line(&e.to_string(), 200)
+            )));
+        }
+        let conn = v.pointer("/data/issues").cloned().unwrap_or(Value::Null);
+        out.extend(
+            conn.get("nodes")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(from_graphql),
+        );
+        if conn
+            .pointer("/pageInfo/hasNextPage")
+            .and_then(Value::as_bool)
+            != Some(true)
+        {
+            break;
+        }
+        cursor = ptr_str(&conn, "/pageInfo/endCursor").map(str::to_string);
+    }
+    Ok(out)
+}
+
+async fn fetch_mcp(env: &CollectEnv, acc: &Account, after: DateTime<Utc>) -> AppResult<Vec<Issue>> {
+    let mut s = mcp::connect(env, acc).await?;
+    // 담당자 · 작성자는 id 로 온다 → 이메일로 바꿔 명부와 맞춘다.
+    let mut emails = HashMap::new();
+    let mut cursor: Option<String> = None;
+    for _page in 0..10 {
+        let mut args = json!({"limit": 250});
+        if let Some(c) = &cursor {
+            args["cursor"] = json!(c);
+        }
+        let v = s.call("list_users", args).await?;
+        for u in v
+            .get("users")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if let (Some(id), Some(email)) = (
+                u.get("id").and_then(Value::as_str),
+                u.get("email").and_then(Value::as_str),
+            ) {
+                emails.insert(id.to_string(), email.to_string());
+            }
+        }
+        if v.get("hasNextPage").and_then(Value::as_bool) != Some(true) {
+            break;
+        }
+        cursor = v.get("cursor").and_then(Value::as_str).map(str::to_string);
+    }
+    let mut out = Vec::new();
+    let mut cursor: Option<String> = None;
+    for _page in 0..20 {
+        let mut args = json!({
+            "updatedAt": after.to_rfc3339(),
+            "orderBy": "updatedAt",
+            "limit": 100,
+            "includeArchived": true,
+            "fields": MCP_FIELDS,
+        });
+        if let Some(c) = &cursor {
+            args["cursor"] = json!(c);
+        }
+        let v = s.call("list_issues", args).await?;
+        out.extend(
+            v.get("issues")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|n| from_mcp(n, &emails)),
+        );
+        if v.get("hasNextPage").and_then(Value::as_bool) != Some(true) {
+            break;
+        }
+        cursor = v.get("cursor").and_then(Value::as_str).map(str::to_string);
+    }
+    Ok(out)
+}
+
+async fn save_issue(
+    env: &CollectEnv,
+    acc: &Account,
+    rep: &mut Report,
+    n: &Issue,
+    review_names: &[String],
+    updated: DateTime<Utc>,
+) -> AppResult<()> {
+    let pool = &env.pool;
+    let ass_p = match &n.assignee {
+        Some(e) => items::person_for(pool, "linear", e).await?,
+        None => None,
+    };
+    let cre_p = match &n.creator {
+        Some(e) => items::person_for(pool, "linear", e).await?,
+        None => None,
+    };
+    // 명부 사람과 닿은 것만
+    if ass_p.is_none() && cre_p.is_none() {
+        rep.bump("not_roster");
+        return Ok(());
+    }
+    let key = n.key.clone();
+    let status = normalize_state(&n.state_type, &n.state_name, review_names);
+    let item = save(
+        pool,
+        acc,
+        rep,
+        NewItem {
+            kind: "issue".into(),
+            title: n.title.clone(),
+            body: Some(n.description.clone()),
+            source: "linear".into(),
+            source_id: key.clone(),
+            account: Some(acc.name.clone()),
+            url: n.url.clone(),
+            status: Some(status.into()),
+            due: n.due,
+            meta: json!({"linear_id": n.id, "state": n.state_name, "team": n.team, "thread_key": format!("linear:{key}")}),
+            created_at: n.created,
+            updated_at: Some(updated),
+            done_at: n.completed.or(n.canceled),
+            ..Default::default()
+        },
+        cre_p.as_deref(),
+        if n.created.is_some_and(|c| c >= updated - Duration::minutes(1)) {
+            "open"
+        } else {
+            "update"
+        },
+        updated,
+    )
+    .await?;
+    if let Some(p) = &ass_p
+        && items::add_link(pool, &item.id, p, "assigned_to", "collect", None).await?
+    {
+        target_activity(pool, acc, rep, &item, p, "assigned", updated).await?;
+    }
+    if let Some((pid, name, url)) = &n.project {
+        let proj = items::upsert_item(
+            pool,
+            NewItem {
+                kind: "project".into(),
+                title: name.clone(),
+                source: "linear".into(),
+                source_id: format!("project:{pid}"),
+                account: Some(acc.name.clone()),
+                url: url.clone(),
+                ..Default::default()
+            },
+        )
+        .await?;
+        items::add_link(pool, &item.id, &proj.item.id, "part_of", "collect", None).await?;
+    }
+    record_link_refs(pool, &item, &n.description, rep).await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mcp_issue_shape() {
+        let emails = HashMap::from([("u1".to_string(), "bob@acme.com".to_string())]);
+        let i = from_mcp(
+            &json!({"id": "AX-1", "uuid": "x", "title": "t", "status": "In Review", "statusType": "started", "assigneeId": "u1", "createdById": "u9", "projectId": "p1", "project": "IHMS", "dueDate": "2026-12-16", "updatedAt": "2026-12-12T18:16:43.892Z", "team": "AX"}),
+            &emails,
+        );
+        assert_eq!(i.key, "AX-1");
+        assert_eq!(i.assignee.as_deref(), Some("bob@acme.com"));
+        assert_eq!(i.creator.as_deref(), Some("u9"), "명부에 없는 id 는 그대로");
+        assert_eq!(i.project, Some(("p1".into(), Some("IHMS".into()), None)));
+        assert_eq!(i.due, NaiveDate::from_ymd_opt(2026, 12, 16));
+        assert_eq!(
+            normalize_state(&i.state_type, &i.state_name, &["In Review".into()]),
+            "in_review"
+        );
+    }
+}

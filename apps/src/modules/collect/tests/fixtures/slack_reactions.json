@@ -1,0 +1,27 @@
+{
+ "ok": true,
+ "items": [
+  {
+   "type": "message",
+   "channel": "C100",
+   "message": {
+    "ts": "1797043204.586978",
+    "user": "UBOB",
+    "text": "<@UME> 리뷰 부탁해요 <!subteam^S1|@devs> https://github.com/o/r/pull/7 token=xxxxxxxxxxxx",
+    "permalink": "https://x.slack.com/archives/C100/p1",
+    "reactions": [{"name": "robot_face", "users": ["UME"], "count": 1}, {"name": "eyes", "users": ["UBOB"], "count": 1}]
+   }
+  },
+  {
+   "type": "message",
+   "channel": "D111",
+   "message": {"ts": "1797043804.586978", "user": "UBOB", "text": "DM 비밀 이야기", "reactions": [{"name": "robot_face", "users": ["UME"], "count": 1}]}
+  },
+  {
+   "type": "message",
+   "channel": "C300",
+   "message": {"ts": "1797044000.000001", "user": "UBOB", "text": "Bob 만 단 로봇", "reactions": [{"name": "robot_face", "users": ["UBOB"], "count": 1}]}
+  },
+  {"type": "file", "file": {"id": "F1"}}
+ ]
+}

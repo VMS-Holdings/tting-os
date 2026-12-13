@@ -1,0 +1,292 @@
+//! 앱 MCP 도구 — 설명은 `skills/app-sessions/app-mcp-tools-tasks/SKILL.md`.
+
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use tting_os_base::refs::parse_ref;
+use tting_os_base::time::today_kst;
+use tting_os_base::{AppError, AppResult};
+use tting_os_mcp::{
+    ToolOutput, ToolRegistry, arg, array_of, enumeration, limit_arg, list_limit, req, require_str,
+    str_arg, string,
+};
+use tting_os_runtime::Ctx;
+
+use crate::rpc::{CaptureArgs, DecideArgs, ReportArgs, capture, decide_ref, report_ref};
+use crate::tasks::{self, ListFilter, Patch};
+use crate::{board, changed, finish, item, search};
+
+/// MCP `search` 의 섹션당 기본 개수.
+const SEARCH_LIMIT_DEFAULT: i64 = 10;
+
+fn str_list(a: &Value, k: &str) -> Option<Vec<String>> {
+    a.get(k).and_then(Value::as_array).map(|v| {
+        v.iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect()
+    })
+}
+
+/// 짧은 카드 (요약·목록용).
+fn brief(v: &Value) -> Value {
+    json!({
+        "ref": v["ref"], "title": v["title"], "status": v["status"], "priority": v["priority"],
+        "due": v["due"], "source": v["source"], "url": v["url"],
+        "decision": v.get("decision").cloned().unwrap_or(Value::Null),
+        "auto_closed": v.get("auto_closed").cloned().unwrap_or(Value::Null),
+    })
+}
+
+pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
+    let skills = ctx.skills.get();
+
+    reg.define_with(
+        &ctx,
+        &skills,
+        "get_item",
+        vec![req("ref", string())],
+        |c, a, _| async move {
+            let id = parse_ref(require_str(&a, "ref")?)?;
+            let d = item::detail(c.app()?, &id).await?;
+            let live = d["live_runs"].as_array().map(Vec::len).unwrap_or(0);
+            let summary = format!(
+                "{} {} [{}] · 살아 있는 Run {live}개",
+                d["item"]["ref"].as_str().unwrap_or_default(),
+                d["item"]["title"].as_str().unwrap_or_default(),
+                d["item"]["status"].as_str().unwrap_or("-"),
+            );
+            Ok(ToolOutput::new(summary, d))
+        },
+    )?;
+
+    reg.define_with(
+        &ctx,
+        &skills,
+        "list_tasks",
+        vec![
+            arg("workspace", string()),
+            arg("status", string()),
+            arg("topic", string()),
+            arg("q", string()),
+            limit_arg(),
+        ],
+        |c, a, _| async move {
+            let ws = crate::rpc::workspace_or_default(&c, str_arg(&a, "workspace").map(Into::into));
+            let f = ListFilter {
+                kind: None,
+                workspace: Some(ws),
+                project: None,
+                status: str_arg(&a, "status").map(Into::into),
+                topic: str_arg(&a, "topic").map(Into::into),
+                q: str_arg(&a, "q").map(Into::into),
+                limit: Some(list_limit(&a)),
+            };
+            let items: Vec<Value> = tasks::list(c.app()?, &f)
+                .await?
+                .iter()
+                .map(|i| brief(&i.to_json()))
+                .collect();
+            Ok(ToolOutput::new(
+                format!("할 일 {}건", items.len()),
+                json!({"items": items}),
+            ))
+        },
+    )?;
+
+    reg.define_with(&ctx, &skills, "today", vec![arg("workspace", string())], |c, a, _| async move {
+            let me = c.config().me().map(|p| p.handle.clone());
+            let ws = crate::rpc::workspace_or_default(&c, str_arg(&a, "workspace").map(Into::into));
+            let t = board::today(c.app()?, Some(&ws), today_kst(), me.as_deref()).await?;
+            let col = |v: &Vec<Value>| v.iter().map(brief).collect::<Vec<_>>();
+            let summary = format!(
+                "요청 {} · 확인 {} · 기다림 {} · Todo {} · In progress {} · In review {}",
+                t.summary.requests,
+                t.summary.check,
+                t.summary.waiting,
+                t.counts.get("todo").copied().unwrap_or(0),
+                t.counts.get("in_progress").copied().unwrap_or(0),
+                t.counts.get("in_review").copied().unwrap_or(0),
+            );
+            Ok(ToolOutput::new(
+                summary,
+                json!({
+                    "summary": t.summary, "counts": t.counts,
+                    "board": {"backlog": col(&t.board.backlog), "todo": col(&t.board.todo), "in_progress": col(&t.board.in_progress),
+                              "in_review": col(&t.board.in_review), "done": col(&t.board.done)},
+                    "waiting": col(&t.waiting),
+                }),
+            ))
+        })?;
+
+    reg.define_with(
+        &ctx,
+        &skills,
+        "capture",
+        vec![
+            req("title", string()),
+            arg("body", string()),
+            arg("kind", enumeration(&["task", "note"])),
+            arg("priority", enumeration(&["P0", "P1", "P2", "P3"])),
+            arg("due", string()),
+            arg("context_ref", string()),
+            arg("workspace", string()),
+            arg("project", string()),
+        ],
+        |c, a, _| async move {
+            let args = CaptureArgs {
+                workspace: str_arg(&a, "workspace").map(Into::into),
+                project: str_arg(&a, "project").map(Into::into),
+                kind: str_arg(&a, "kind").map(Into::into),
+                title: require_str(&a, "title")?.to_string(),
+                body: str_arg(&a, "body").map(Into::into),
+                priority: str_arg(&a, "priority").map(Into::into),
+                due: str_arg(&a, "due").map(Into::into),
+                context_ref: str_arg(&a, "context_ref").map(Into::into),
+                ..Default::default()
+            };
+            let it = capture(&c, args, "agent").await?;
+            Ok(ToolOutput::new(
+                format!(
+                    "{} 만듦: {}",
+                    it.r#ref(),
+                    it.title.as_deref().unwrap_or_default()
+                ),
+                it.to_json(),
+            ))
+        },
+    )?;
+
+    reg.define_with(
+        &ctx,
+        &skills,
+        "update_item",
+        vec![
+            req("ref", string()),
+            arg("title", string()),
+            arg("body", string()),
+            arg("priority", string()),
+            arg("due", string()),
+            arg("tags", array_of(string())),
+            arg("status", enumeration(&tasks::STATUSES)),
+        ],
+        |c, a, _| async move {
+            let pool = c.app()?;
+            let id = parse_ref(require_str(&a, "ref")?)?;
+            // 빈 문자열은 priority·due 를 지운다 (str_arg 는 빈 문자열을 버리므로 따로 읽는다).
+            let raw = |k: &str| a.get(k).and_then(Value::as_str).map(str::to_string);
+            let p = Patch {
+                title: str_arg(&a, "title").map(Into::into),
+                body: raw("body"),
+                priority: raw("priority"),
+                due: raw("due"),
+                tags: str_list(&a, "tags"),
+                ..Default::default()
+            };
+            let mut it = tasks::update(pool, &id, &p).await?;
+            if let Some(st) = str_arg(&a, "status") {
+                if st == "done" {
+                    return Err(AppError::invalid(
+                        "finish with report(kind=done) or decide(action=done)",
+                    ));
+                }
+                it = finish::move_to(pool, &id, st).await?;
+            }
+            changed(&c);
+            Ok(ToolOutput::new(
+                format!("{} 고침", it.r#ref()),
+                it.to_json(),
+            ))
+        },
+    )?;
+
+    reg.define_with(
+        &ctx,
+        &skills,
+        "decide",
+        vec![
+            req("ref", string()),
+            req("action", enumeration(&crate::decide::ACTIONS)),
+            arg("until", string()),
+            arg("reason", string()),
+        ],
+        |c, a, _| async move {
+            let d = DecideArgs {
+                r: require_str(&a, "ref")?.to_string(),
+                action: require_str(&a, "action")?.to_string(),
+                until: str_arg(&a, "until").map(Into::into),
+                reason: str_arg(&a, "reason").map(Into::into),
+            };
+            let action = d.action.clone();
+            let v = decide_ref(&c, d).await?;
+            Ok(ToolOutput::new(
+                format!(
+                    "{} → {action} (상태 {})",
+                    v["item"]["ref"].as_str().unwrap_or_default(),
+                    v["item"]["status"].as_str().unwrap_or("-")
+                ),
+                v,
+            ))
+        },
+    )?;
+
+    reg.define_with(
+        &ctx,
+        &skills,
+        "report",
+        vec![
+            req("ref", string()),
+            req("kind", enumeration(&finish::REPORT_KINDS)),
+            req("text", string()),
+        ],
+        |c, a, _| async move {
+            let kind = require_str(&a, "kind")?.to_string();
+            let r = ReportArgs {
+                r: require_str(&a, "ref")?.to_string(),
+                kind: kind.clone(),
+                text: require_str(&a, "text")?.to_string(),
+            };
+            let f = report_ref(&c, r).await?;
+            let n = f.outputs.len();
+            Ok(ToolOutput::new(
+                format!(
+                    "{} {kind} 보고 · 외부 출력 {n}건 적재",
+                    f.item["ref"].as_str().unwrap_or_default()
+                ),
+                f,
+            ))
+        },
+    )?;
+
+    reg.define_with(
+        &ctx,
+        &skills,
+        "search",
+        vec![
+            req("q", string()),
+            arg("sections", array_of(enumeration(&search::SECTIONS[1..]))),
+            limit_arg(),
+        ],
+        |c, a, _| async move {
+            let sections = str_list(&a, "sections");
+            let limit = a
+                .get("limit")
+                .and_then(Value::as_i64)
+                .unwrap_or(SEARCH_LIMIT_DEFAULT)
+                .clamp(1, 100);
+            let v =
+                search::search(c.app()?, require_str(&a, "q")?, sections.as_deref(), limit).await?;
+            let counts: Vec<String> = v["sections"]
+                .as_object()
+                .map(|m| {
+                    m.iter()
+                        .filter(|(k, _)| *k != "knowledge")
+                        .map(|(k, x)| format!("{k} {}", x.as_array().map(Vec::len).unwrap_or(0)))
+                        .collect()
+                })
+                .unwrap_or_default();
+            Ok(ToolOutput::new(format!("검색: {}", counts.join(" · ")), v))
+        },
+    )?;
+    Ok(())
+}

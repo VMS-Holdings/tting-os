@@ -3,11 +3,13 @@
 //! 앱 묶음은 기본값만 갖고, 사용자 설정·비밀키·스킬 사본·설치 플러그인은 모두 `~/.tting/` 에 둔다.
 
 mod edit;
+mod local;
 mod paths;
 mod types;
 mod work;
 
 pub use edit::{EditOp, edit_config_file, replace_config_file, revision_of};
+pub use local::{DEFAULT_VAULT, DEFAULT_WORKSPACE, apply_local_vaults, split_project_ref};
 pub use paths::Paths;
 pub use types::*;
 pub use work::*;

@@ -1,0 +1,256 @@
+//! ChatEngine 배관 시험: 가짜 `claude`(fixtures/fake_claude.py)로 권한 카드 · DB 기록 · cut · LoopGuard 를 확인한다.
+//! `TTING_OS_TEST_PG_URL` 일 때만. (환경 변수를 바꾸므로 한 함수에서 차례로 돈다.)
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tokio::sync::broadcast::Receiver;
+use tting_os_chat::{engine, store};
+use tting_os_config::{Config, Paths};
+use tting_os_db::Db;
+use tting_os_runtime::Ctx;
+use tting_os_server_kit::ServerEvent;
+use tting_os_testkit::repo_root;
+
+fn write_fixture(dir: &Path, name: &str, lines: &[Value]) -> PathBuf {
+    let p = dir.join(name);
+    std::fs::write(
+        &p,
+        lines
+            .iter()
+            .map(|l| l.to_string())
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
+    .unwrap();
+    p
+}
+
+fn set_env(k: &str, v: &str) {
+    // 시험 한 함수에서만 쓴다
+    unsafe { std::env::set_var(k, v) };
+}
+
+async fn next_chat(
+    rx: &mut Receiver<ServerEvent>,
+    session: &str,
+    ty: &str,
+    secs: u64,
+) -> Option<Value> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(secs);
+    loop {
+        let ev = tokio::time::timeout_at(deadline, rx.recv())
+            .await
+            .ok()?
+            .ok()?;
+        if ev.kind == "chat" && ev.data["sessionId"] == session && ev.data["type"] == ty {
+            return Some(ev.data);
+        }
+    }
+}
+
+/// 다음 `ty` 이벤트 전까지 받은 chat 이벤트 종류들.
+async fn collect_until(
+    rx: &mut Receiver<ServerEvent>,
+    session: &str,
+    ty: &str,
+    secs: u64,
+) -> Vec<String> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(secs);
+    let mut seen = Vec::new();
+    while let Ok(Ok(ev)) = tokio::time::timeout_at(deadline, rx.recv()).await {
+        if ev.kind == "chat" && ev.data["sessionId"] == session {
+            let t = ev.data["type"].as_str().unwrap_or("").to_string();
+            seen.push(t.clone());
+            if t == ty {
+                break;
+            }
+        }
+    }
+    seen
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn engine_with_fake_claude() {
+    if !tting_os_platform::runs_shebang_scripts() {
+        return;
+    }
+    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = Paths::at(tmp.path().join("home"), repo_root());
+    let ctx: Arc<Ctx> = Ctx::for_test(paths, Config::default(), Some(pool.clone()), None, None);
+    let eng = engine(&ctx);
+    set_env(
+        "TTING_OS_CLAUDE_BIN",
+        repo_root()
+            .join("src/modules/chat/tests/fixtures/fake_claude.py")
+            .to_str()
+            .unwrap(),
+    );
+    let args_log = tmp.path().join("args.log");
+    set_env("FAKE_ARGS_LOG", args_log.to_str().unwrap());
+
+    // ── 1. 권한 카드 (app 대화의 queue_output) → 허락 → 결과 · 완료 · DB
+    let ask = write_fixture(
+        tmp.path(),
+        "ask.jsonl",
+        &[
+            json!({"type":"system","subtype":"init","session_id":"x"}),
+            json!({"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"보낼게요"}},"parent_tool_use_id":null}),
+            json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu1","name":"mcp__tting-os__queue_output","input":{"kind":"slack_dm","payload":{"text":"hi"}}}]},"parent_tool_use_id":null}),
+            json!({"type":"control_request","request_id":"req-1","request":{"subtype":"can_use_tool","tool_name":"mcp__tting-os__queue_output","input":{"kind":"slack_dm","payload":{"text":"hi"}},"tool_use_id":"tu1"}}),
+            json!({"type":"assistant","message":{"content":[{"type":"text","text":"보냈습니다"}]},"parent_tool_use_id":null}),
+            json!({"type":"result","subtype":"success","is_error":false,"result":"보냈습니다","total_cost_usd":0.01}),
+        ],
+    );
+    set_env("FAKE_FIXTURE", ask.to_str().unwrap());
+    set_env("FAKE_HANG", "0");
+    let s = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None)
+        .await
+        .unwrap();
+    let mut rx = ctx.events.subscribe();
+    eng.send(&s.id, "DM 보내줘", json!({})).await.unwrap();
+    let ap = next_chat(&mut rx, &s.id, "approval", 15)
+        .await
+        .expect("approval");
+    assert_eq!(ap["tool"], "mcp__tting-os__queue_output");
+    assert_eq!(eng.approvals(&s.id).len(), 1);
+    eng.approve(&s.id, ap["requestId"].as_str().unwrap(), true)
+        .unwrap();
+    let seen = collect_until(&mut rx, &s.id, "done", 15).await;
+    assert!(seen.contains(&"approval_answered".to_string()), "{seen:?}");
+    assert!(seen.contains(&"tool_result".to_string()), "{seen:?}");
+    assert_eq!(seen.last().map(String::as_str), Some("done"));
+    let after = store::get(&pool, &s.id).await.unwrap();
+    assert_eq!(after.turns, 1);
+    assert!(after.engine_started);
+    assert!((after.cost_usd - 0.01).abs() < 1e-6);
+    let msgs = store::messages(&pool, &s.id, None, 50).await.unwrap();
+    let roles: Vec<&str> = msgs.iter().map(|m| m.role.as_str()).collect();
+    assert_eq!(roles, ["user", "tool", "assistant"]);
+    assert_eq!(msgs[1].meta["tool"]["isError"], false);
+    assert!(
+        msgs[1]
+            .text
+            .as_deref()
+            .unwrap()
+            .starts_with("mcp__tting-os__queue_output")
+    );
+    let args: Vec<String> = serde_json::from_str(
+        std::fs::read_to_string(&args_log)
+            .unwrap()
+            .lines()
+            .next()
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        args.windows(2)
+            .any(|w| w[0] == "--session-id" && w[1] == after.claude_session_id)
+    );
+    assert!(
+        args.iter()
+            .any(|a| a.contains("mcp__tting-os__queue_output")),
+        "ASK 규칙이 --settings 에"
+    );
+    eng.stop(&s.id);
+    let _ = next_chat(&mut rx, &s.id, "closed", 5).await;
+
+    // ── 2. 같은 방 다음 발화는 --resume
+    eng.send(&s.id, "한 번 더", json!({})).await.unwrap();
+    let ap = next_chat(&mut rx, &s.id, "approval", 15)
+        .await
+        .expect("approval 2");
+    eng.approve(&s.id, ap["requestId"].as_str().unwrap(), false)
+        .unwrap();
+    next_chat(&mut rx, &s.id, "done", 15).await.expect("done 2");
+    let last_args: Vec<String> = serde_json::from_str(
+        std::fs::read_to_string(&args_log)
+            .unwrap()
+            .lines()
+            .last()
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(last_args.windows(2).any(|w| w[0] == "--resume"));
+    let msgs = store::messages(&pool, &s.id, None, 50).await.unwrap();
+    assert_eq!(
+        msgs.iter().rfind(|m| m.role == "tool").unwrap().meta["tool"]["isError"],
+        true,
+        "거절은 오류 결과"
+    );
+    eng.stop(&s.id);
+
+    // ── 3. Run 세션은 카드 없이 자동 허락, cut 된 프로세스는 error/done 을 내지 않는다
+    set_env("FAKE_HANG", "1");
+    let r = store::create(
+        &pool,
+        store::NewSession {
+            kind: "run".into(),
+            model: Some("claude-haiku-5-5".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let mut rx = ctx.events.subscribe();
+    eng.send(&r.id, "시작", json!({})).await.unwrap();
+    next_chat(&mut rx, &r.id, "tool_result", 15)
+        .await
+        .expect("자동 허락된 결과");
+    assert!(eng.is_busy(&r.id));
+    assert!(eng.approvals(&r.id).is_empty());
+    set_env("FAKE_HANG", "0");
+    let was_busy = eng
+        .restart(&r.id, Some("이어서"), json!({"auto": "restart_session"}))
+        .await
+        .unwrap();
+    assert!(was_busy);
+    let seen = collect_until(&mut rx, &r.id, "done", 15).await;
+    assert!(
+        !seen.contains(&"error".to_string()),
+        "cut 은 오류가 아니다: {seen:?}"
+    );
+    assert_eq!(
+        seen.iter().filter(|t| *t == "done").count(),
+        1,
+        "새 프로세스의 done 하나만: {seen:?}"
+    );
+    eng.stop(&r.id);
+
+    // ── 4. LoopGuard: 같은 호출 10번 → error + loop_break
+    let mut lines = vec![json!({"type":"system","subtype":"init","session_id":"y"})];
+    for i in 0..10 {
+        lines.push(json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":format!("b{i}"),"name":"Bash","input":{"command":"ls","description":"d"}}]},"parent_tool_use_id":null}));
+        lines.push(json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":format!("b{i}"),"content":"x","is_error":false}]},"parent_tool_use_id":null}));
+    }
+    lines.push(json!({"type":"result","subtype":"success","is_error":false,"result":"","total_cost_usd":0.0}));
+    let lp = write_fixture(tmp.path(), "loop.jsonl", &lines);
+    set_env("FAKE_FIXTURE", lp.to_str().unwrap());
+    let l = store::create(
+        &pool,
+        store::NewSession {
+            kind: "run".into(),
+            model: Some("claude-haiku-5-5".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let mut rx = ctx.events.subscribe();
+    eng.send(&l.id, "돌아", json!({})).await.unwrap();
+    let err = next_chat(&mut rx, &l.id, "error", 15)
+        .await
+        .expect("loop error");
+    assert!(err["message"].as_str().unwrap().contains("10회"));
+    let msgs = store::messages(&pool, &l.id, None, 100).await.unwrap();
+    assert!(
+        msgs.iter()
+            .any(|m| m.meta["loop_break"] == true && m.meta["is_error"] == true)
+    );
+    assert_eq!(msgs.iter().filter(|m| m.role == "tool").count(), 10);
+}

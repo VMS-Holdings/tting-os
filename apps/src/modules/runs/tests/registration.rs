@@ -1,0 +1,213 @@
+//! 실제 `skills/` 로 도구 등록 · 프롬프트 스킬 렌더 확인 (DB 없이).
+
+use tting_os_config::{Config, Paths};
+use tting_os_mcp::ToolRegistry;
+use tting_os_runtime::Ctx;
+use tting_os_skills::slots;
+
+fn ctx() -> std::sync::Arc<Ctx> {
+    let root = tting_os_testkit::repo_root();
+    let home = tempfile::tempdir().unwrap();
+    Ctx::for_test(
+        Paths::at(home.keep(), root),
+        Config::default(),
+        None,
+        None,
+        None,
+    )
+}
+
+#[test]
+fn registers_run_and_work_tools() {
+    let c = ctx();
+    let mut app = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-runs"]);
+    tting_os_runs::tools(c.clone(), &mut app).unwrap();
+    let mut names = app.names();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "list_runs",
+            "run_done",
+            "run_draft",
+            "run_plan",
+            "run_pr",
+            "run_request",
+            "run_ticket",
+            "run_workspace",
+            "slack_handoff"
+        ]
+    );
+    let mut work = ToolRegistry::new("tting-os-work", &["app-sessions/work-mcp-tools"]);
+    tting_os_runs::work_tools(c.clone(), &mut work).unwrap();
+    assert_eq!(work.names().len(), 9);
+    assert!(work.names().iter().all(|n| n.starts_with("work_")));
+    // `/mcp` 에도 같이 노출할 수 있어야 한다 (이름 충돌 없음)
+    app.extend_from(&work).unwrap();
+    // 스키마에 설명이 들어갔다
+    let t = app.find("run_draft").unwrap();
+    assert!(
+        t.input_schema["properties"]["questions"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("40자")
+    );
+}
+
+#[test]
+fn prompt_skills_render() {
+    let c = ctx();
+    let s = c.skills.get();
+    let run = slots! {"run" => "R1"};
+    for id in [
+        "delegated-runs/run-keep-going-nudge",
+        "delegated-runs/run-resume-after-restart",
+        "delegated-runs/run-restart-message",
+        "delegated-runs/run-session-restart-message",
+        "delegated-runs/run-next-step-ticket-first",
+    ] {
+        assert!(
+            s.render(id, "message", &run).unwrap().contains("R1"),
+            "{id}"
+        );
+    }
+    assert!(
+        !s.render(
+            "delegated-runs/run-resume-after-account-switch",
+            "message",
+            &slots! {}
+        )
+        .unwrap()
+        .is_empty()
+    );
+    assert!(
+        s.render(
+            "delegated-runs/session-carry-over",
+            "message",
+            &slots! {"transcript" => "T"}
+        )
+        .unwrap()
+        .contains("T")
+    );
+    assert!(
+        s.render(
+            "delegated-runs/run-handoff-message",
+            "message",
+            &slots! {"model" => "agy:x"}
+        )
+        .unwrap()
+        .contains("agy:x")
+    );
+    assert!(
+        s.render(
+            "delegated-runs/preview-comments-message",
+            "message",
+            &slots! {"comments" => "- c1: x"}
+        )
+        .unwrap()
+        .contains("c1")
+    );
+    // 시작 메시지: 빈 슬롯 줄은 빠진다
+    let start = s
+        .render(
+            "delegated-runs/run-start-message",
+            "message",
+            &slots! {"run" => "R1", "ref" => "#T", "title" => "제목", "source_ref" => None::<String>, "url" => None::<String>,
+                     "from" => None::<String>, "where" => None::<String>, "detail" => None::<String>, "note" => "명세",
+                     "rules" => None::<String>, "related" => None::<String>, "past" => None::<String>, "text" => None::<String>},
+        )
+        .unwrap();
+    assert!(start.contains("명세") && !start.contains("링크:"));
+    assert!(
+        s.render(
+            "app-sessions/task-chat-room-rules",
+            "rules",
+            &slots! {"ref" => "#T"}
+        )
+        .unwrap()
+        .contains("#T")
+    );
+    assert!(
+        s.render(
+            "app-sessions/task-chat-room-rules",
+            "merged-summary",
+            &slots! {"title" => "a", "summary" => "b"}
+        )
+        .is_ok()
+    );
+    assert!(
+        s.render(
+            "app-sessions/task-chat-room-rules",
+            "merge-summary-system",
+            &slots! {"title" => "a"}
+        )
+        .is_ok()
+    );
+    assert!(
+        s.section("app-sessions/task-chat-room-rules", "gather-request")
+            .is_some()
+    );
+    assert!(
+        s.render(
+            "app-sessions/app-mcp-instructions",
+            "rules",
+            &slots! {"today" => "2026-12-12", "me" => "me", "language" => "ko"}
+        )
+        .unwrap()
+        .contains("2026-12-12")
+    );
+    drop(s);
+    // 역할 스킬 결합 (skill_dir · preview_dir 치환)
+    for role in ["developer", "design", "pm"] {
+        let r = tting_os_runs::Run {
+            id: "R1".into(),
+            task_id: "T".into(),
+            session_id: None,
+            state: "working".into(),
+            origin: "app".into(),
+            start_after: None,
+            schedule_id: None,
+            waiting_for: None,
+            prev_status: None,
+            note: None,
+            model: None,
+            role: Some(role.into()),
+            kind: None,
+            estimate_minutes: None,
+            plan: None,
+            project: None,
+            branch: None,
+            worktree: None,
+            ticket_ref: None,
+            ticket_url: None,
+            pr_url: None,
+            draft_title: None,
+            draft_body: None,
+            preview: None,
+            summary: None,
+            questions: serde_json::json!([]),
+            nudges: 0,
+            resumes: 0,
+            pending_result: false,
+            merged_from: None,
+            last_error: None,
+            started_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+            finished_at: None,
+            seen_at: None,
+        };
+        let rules = tting_os_runs::service::run_rules(&c, &r).unwrap();
+        assert!(rules.contains("Run `R1`"));
+        assert!(!rules.contains("{{"), "{role}");
+        if role == "developer" {
+            assert!(
+                rules
+                    .replace('\\', "/")
+                    .contains("roles/role-developer/scripts/pairwise.mjs")
+            );
+        }
+        if role == "design" {
+            assert!(rules.contains("data-anchor") && rules.contains("previews/R1"));
+        }
+    }
+}

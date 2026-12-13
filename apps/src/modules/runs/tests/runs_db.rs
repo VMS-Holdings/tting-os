@@ -1,0 +1,582 @@
+//! Run 상태 머신 DB 시험. `TTING_OS_TEST_PG_URL` 일 때만 돈다. 엔진은 가짜.
+
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use tting_os_base::{AppError, AppResult};
+use tting_os_config::Paths;
+use tting_os_db::Db;
+use tting_os_mcp::{ToolCtx, ToolRegistry};
+use tting_os_runs::{Driver, model, service};
+use tting_os_runtime::Ctx;
+use tting_os_testkit::repo_root;
+
+#[derive(Default)]
+struct Fake {
+    sends: Mutex<Vec<(String, String)>>,
+    restarts: Mutex<Vec<(String, Option<String>)>>,
+    busy: AtomicBool,
+}
+
+#[async_trait]
+impl Driver for Fake {
+    async fn send(&self, session: &str, text: &str, _meta: Value) -> AppResult<()> {
+        self.sends
+            .lock()
+            .unwrap()
+            .push((session.into(), text.into()));
+        Ok(())
+    }
+    fn stop(&self, _session: &str) -> bool {
+        true
+    }
+    fn is_busy(&self, _session: &str) -> bool {
+        self.busy.load(Ordering::SeqCst)
+    }
+    async fn restart(&self, session: &str, message: Option<&str>) -> AppResult<bool> {
+        self.restarts
+            .lock()
+            .unwrap()
+            .push((session.into(), message.map(String::from)));
+        Ok(self.is_busy(session))
+    }
+    async fn handoff(&self, _session: &str, _model: &str) -> AppResult<()> {
+        Ok(())
+    }
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let ok = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .output()
+        .unwrap()
+        .status
+        .success();
+    assert!(ok, "git {args:?}");
+}
+
+struct Env {
+    ctx: Arc<Ctx>,
+    fake: Arc<Fake>,
+    reg: ToolRegistry,
+    _tmp: tempfile::TempDir,
+}
+
+async fn env() -> Option<Env> {
+    let pool = tting_os_db::testing_db(Db::App).await?;
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = Paths::at(tmp.path().join("home"), repo_root());
+    // project `acme/ads-api` 는 git 이 있고 이미 내려받았다. `acme/docs` 는 git 이 없다.
+    let main = paths.project_git_main("acme", "ads-api");
+    std::fs::create_dir_all(&main).unwrap();
+    git(&main, &["init", "-q", "-b", "main"]);
+    std::fs::write(main.join("README.md"), "x").unwrap();
+    git(&main, &["add", "."]);
+    git(&main, &["commit", "-q", "-m", "init"]);
+    let cfg = tting_os_config::parse(
+        "workspaces:\n  - name: acme\n    projects:\n      - name: ads-api\n        git: { url: 'https://github.com/acme/ads-api', branch: main }\n      - name: docs\n        tting: true\n",
+    )
+    .unwrap();
+    let ctx = Ctx::for_test(paths, cfg, Some(pool), None, None);
+    let svc = service(&ctx);
+    let fake = Arc::new(Fake::default());
+    svc.set_driver(fake.clone());
+    *svc.ticket_wait.lock().unwrap() = Duration::from_millis(200);
+    let mut reg = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-runs"]);
+    tting_os_runs::tools(ctx.clone(), &mut reg).unwrap();
+    Some(Env {
+        ctx,
+        fake,
+        reg,
+        _tmp: tmp,
+    })
+}
+
+async fn task(ctx: &Arc<Ctx>, title: &str) -> String {
+    tting_os_app::tasks::create(
+        ctx.app().unwrap(),
+        tting_os_app::tasks::NewTask {
+            title: title.into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .id
+}
+
+async fn call(e: &Env, name: &str, args: Value, session: Option<&str>) -> AppResult<Value> {
+    let tc = ToolCtx {
+        session_id: session.map(String::from),
+        ..Default::default()
+    };
+    e.reg.call(name, args, tc).await.map(|o| o.result)
+}
+
+async fn run(e: &Env, id: &str) -> model::Run {
+    model::get(e.ctx.app().unwrap(), id).await.unwrap()
+}
+
+const WHY: &str = "운영 정책 값이라 사람이 정해야 하고 잘못 고르면 광고 노출량이 바로 달라진다";
+
+/// 두 Run 을 띄우고 tick 까지.
+async fn two_runs(e: &Env, t: &str) -> (model::Run, model::Run) {
+    let a = call(
+        e,
+        "run_request",
+        json!({"ref": format!("#{t}"), "note": "API 캐시 TTL 을 5분으로", "role": "developer"}),
+        None,
+    )
+    .await
+    .unwrap();
+    let b = call(
+        e,
+        "run_request",
+        json!({"ref": format!("#{t}"), "note": "설정 화면 시안 3안", "role": "design"}),
+        None,
+    )
+    .await
+    .unwrap();
+    service(&e.ctx).tick().await.unwrap();
+    (
+        run(e, a["run"].as_str().unwrap()).await,
+        run(e, b["run"].as_str().unwrap()).await,
+    )
+}
+
+#[tokio::test]
+async fn checklist_parallel_runs_pending_and_finish_ask() {
+    let Some(e) = env().await else { return };
+    let t = task(&e.ctx, "캐시 정책").await;
+    let (a, b) = two_runs(&e, &t).await;
+
+    // ① 독립 세션 · 독립 worktree
+    assert_eq!(a.state, "planning");
+    assert_eq!(b.state, "planning");
+    let (sa, sb) = (a.session_id.clone().unwrap(), b.session_id.clone().unwrap());
+    assert_ne!(sa, sb);
+    assert_eq!(e.fake.sends.lock().unwrap().len(), 2);
+    assert!(
+        e.fake
+            .sends
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(_, m)| m.contains(&a.id) && m.contains("API 캐시 TTL"))
+    );
+    assert_eq!(
+        tting_os_app::tasks::get(e.ctx.app().unwrap(), &t)
+            .await
+            .unwrap()
+            .status
+            .as_deref(),
+        Some("in_progress")
+    );
+    for (r, s, br) in [(&a, &sa, "alex/a"), (&b, &sb, "alex/b")] {
+        call(
+            &e,
+            "run_plan",
+            json!({"run": r.id, "kind": "code", "estimate_minutes": 30, "plan": "1. 고친다"}),
+            Some(s),
+        )
+        .await
+        .unwrap();
+        let w = call(
+            &e,
+            "run_workspace",
+            json!({"run": r.id, "project": "acme/ads-api", "branch": br}),
+            Some(s),
+        )
+        .await
+        .unwrap();
+        assert!(
+            Path::new(w["worktree"].as_str().unwrap())
+                .join("README.md")
+                .exists()
+        );
+    }
+    let (wa, wb) = (
+        run(&e, &a.id).await.worktree.unwrap(),
+        run(&e, &b.id).await.worktree.unwrap(),
+    );
+    assert_ne!(wa, wb);
+    assert!(
+        wa.contains("/acme/project/ads-api/git/runs/")
+            || wa.contains("\\acme\\project\\ads-api\\git\\runs\\")
+    );
+    let main = e.ctx.paths.project_git_main("acme", "ads-api");
+    assert!(!main.join("x.txt").exists());
+    // 다른 세션의 Run 은 못 건드린다
+    assert!(matches!(
+        call(
+            &e,
+            "run_plan",
+            json!({"run": a.id, "kind": "code", "estimate_minutes": 1, "plan": "x"}),
+            Some(&sb)
+        )
+        .await,
+        Err(AppError::Forbidden(_))
+    ));
+    // 등록 안 된 레포 · 나쁜 브랜치
+    assert!(
+        call(
+            &e,
+            "run_workspace",
+            json!({"run": a.id, "project": "acme/other", "branch": "x"}),
+            Some(&sa)
+        )
+        .await
+        .is_err()
+    );
+    assert!(matches!(
+        call(
+            &e,
+            "run_workspace",
+            json!({"run": a.id, "project": "acme/docs", "branch": "x"}),
+            Some(&sa)
+        )
+        .await,
+        Err(AppError::Forbidden(_))
+    ));
+    assert!(
+        call(
+            &e,
+            "run_workspace",
+            json!({"run": a.id, "project": "acme/ads-api", "branch": "../x"}),
+            Some(&sa)
+        )
+        .await
+        .is_err()
+    );
+
+    // ② 첫 Run 이 run_pr 로 끝나도 두 번째가 살아 있으면 pending_result
+    assert!(
+        call(
+            &e,
+            "run_pr",
+            json!({"run": a.id, "pr_url": "https://example.com/x", "summary": "s"}),
+            Some(&sa)
+        )
+        .await
+        .is_err()
+    );
+    call(&e, "run_pr", json!({"run": a.id, "pr_url": "https://github.com/o/r/pull/1", "summary": "TTL 변경, cargo test 통과"}), Some(&sa)).await.unwrap();
+    let ra = run(&e, &a.id).await;
+    assert_eq!(ra.state, "done");
+    assert!(ra.pending_result);
+    let item = tting_os_app::tasks::get(e.ctx.app().unwrap(), &t)
+        .await
+        .unwrap();
+    assert_eq!(item.status.as_deref(), Some("in_progress"));
+    assert!(item.meta.get("finish_ask").is_none());
+
+    // ③ 마지막 Run 이 끝나면 In Review + FinishAsk, 외부 출력은 없다
+    call(
+        &e,
+        "run_done",
+        json!({"run": b.id, "summary": "시안 3안 정리"}),
+        Some(&sb),
+    )
+    .await
+    .unwrap();
+    let item = tting_os_app::tasks::get(e.ctx.app().unwrap(), &t)
+        .await
+        .unwrap();
+    assert_eq!(item.status.as_deref(), Some("in_review"));
+    assert!(item.meta.get("finish_ask").is_some());
+    assert!(!run(&e, &a.id).await.pending_result);
+    let (n,): (i64,) = tting_os_db::sqlx::query_as("SELECT count(*) FROM outputs")
+        .fetch_one(e.ctx.app().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(n, 0, "Done 을 누르기 전에는 외부 출력이 없다");
+}
+
+#[tokio::test]
+async fn checklist_short_why_rejected() {
+    let Some(e) = env().await else { return };
+    let t = task(&e.ctx, "문서").await;
+    let (a, _) = two_runs(&e, &t).await;
+    let s = a.session_id.clone().unwrap();
+    call(
+        &e,
+        "run_plan",
+        json!({"run": a.id, "kind": "doc", "estimate_minutes": 10, "plan": "p"}),
+        Some(&s),
+    )
+    .await
+    .unwrap();
+    let short = json!([{"question": "TTL?", "why": "짧다", "assumed": "5분"}]);
+    for (tool, args) in [
+        (
+            "run_draft",
+            json!({"run": a.id, "title": "t", "body": "b", "questions": short}),
+        ),
+        (
+            "run_pr",
+            json!({"run": a.id, "pr_url": "https://github.com/o/r/pull/1", "summary": "s", "questions": short}),
+        ),
+        (
+            "run_done",
+            json!({"run": a.id, "summary": "s", "questions": short}),
+        ),
+    ] {
+        assert!(
+            matches!(
+                call(&e, tool, args, Some(&s)).await,
+                Err(AppError::Invalid(_))
+            ),
+            "{tool}"
+        );
+    }
+    let ok = json!([{"question": "TTL?", "why": WHY, "assumed": "5분"}]);
+    call(
+        &e,
+        "run_draft",
+        json!({"run": a.id, "title": "t", "body": "b", "questions": ok}),
+        Some(&s),
+    )
+    .await
+    .unwrap();
+    let r = run(&e, &a.id).await;
+    assert_eq!(
+        (r.state.as_str(), r.waiting_for.as_deref()),
+        ("waiting", Some("draft"))
+    );
+    assert_eq!(r.questions[0]["assumed"], "5분");
+    // 시안 경로 검사
+    assert!(
+        call(
+            &e,
+            "run_draft",
+            json!({"run": a.id, "title": "t", "body": "b", "preview": "/nope/x.html"}),
+            Some(&s)
+        )
+        .await
+        .is_err()
+    );
+}
+
+#[tokio::test]
+async fn checklist_restart_session_keeps_state() {
+    let Some(e) = env().await else { return };
+    let t = task(&e.ctx, "재시작").await;
+    let (a, _) = two_runs(&e, &t).await;
+    let s = a.session_id.clone().unwrap();
+    call(
+        &e,
+        "run_plan",
+        json!({"run": a.id, "kind": "other", "estimate_minutes": 5, "plan": "p"}),
+        Some(&s),
+    )
+    .await
+    .unwrap();
+    let svc = service(&e.ctx);
+    // 응답 중 → cut 후 run-session-restart-message 로 이어 간다, 상태는 working 그대로
+    e.fake.busy.store(true, Ordering::SeqCst);
+    let v = svc.restart_session(&a.id).await.unwrap();
+    assert_eq!(v["was_busy"], true);
+    let (sid, msg) = e.fake.restarts.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(sid, s);
+    assert!(msg.unwrap().contains("세션 재시작"));
+    assert_eq!(run(&e, &a.id).await.state, "working");
+    // 유휴 → 끊기만
+    e.fake.busy.store(false, Ordering::SeqCst);
+    svc.restart_session(&a.id).await.unwrap();
+    assert!(e.fake.restarts.lock().unwrap().last().unwrap().1.is_none());
+    // cut 된 프로세스는 done/error 를 내지 않으므로 상태 그대로. 진짜 오류는 failed.
+    assert_eq!(run(&e, &a.id).await.state, "working");
+    svc.on_chat_event(&json!({"type": "error", "sessionId": s, "message": "같은 도구 호출이 10회 이어져 멈췄습니다"})).await.unwrap();
+    let r = run(&e, &a.id).await;
+    assert_eq!(r.state, "failed");
+    assert!(r.last_error.unwrap().contains("10회"));
+}
+
+#[tokio::test]
+async fn checklist_no_duplicate_run_request() {
+    let Some(e) = env().await else { return };
+    let t = task(&e.ctx, "중복").await;
+    call(
+        &e,
+        "run_request",
+        json!({"ref": format!("#{t}"), "note": "README 정리"}),
+        None,
+    )
+    .await
+    .unwrap();
+    let dup = call(
+        &e,
+        "run_request",
+        json!({"ref": format!("#{t}"), "note": "  readme   정리 "}),
+        None,
+    )
+    .await;
+    assert!(matches!(dup, Err(AppError::Conflict(_))));
+    // 다른 주제는 병렬로 된다
+    call(
+        &e,
+        "run_request",
+        json!({"ref": format!("#{t}"), "note": "CI 캐시 추가"}),
+        None,
+    )
+    .await
+    .unwrap();
+    let live = model::list(
+        e.ctx.app().unwrap(),
+        &model::ListFilter {
+            task: Some(t.clone()),
+            state: Some("live".into()),
+            limit: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(live.len(), 2);
+}
+
+#[tokio::test]
+async fn nudges_then_waiting_and_unfinished_restores() {
+    let Some(e) = env().await else { return };
+    let t = task(&e.ctx, "넛지").await;
+    let (a, b) = two_runs(&e, &t).await;
+    let s = a.session_id.clone().unwrap();
+    let svc = service(&e.ctx);
+    let done = json!({"type": "done", "sessionId": s, "text": "생각해 봤어요", "costUsd": 0.0, "isError": false, "subtype": "success", "continues": false});
+    for i in 1..=2 {
+        svc.on_chat_event(&done).await.unwrap();
+        assert_eq!(run(&e, &a.id).await.nudges, i);
+    }
+    assert!(
+        e.fake
+            .sends
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(x, m)| *x == s && m.contains("결과 없이"))
+            .count()
+            == 2
+    );
+    svc.on_chat_event(&done).await.unwrap();
+    let r = run(&e, &a.id).await;
+    assert_eq!(
+        (r.state.as_str(), r.waiting_for.as_deref()),
+        ("waiting", Some("answer"))
+    );
+    // 미완으로 끝내면 FinishAsk 없이 원래 상태로
+    svc.stop(&b.id).await.unwrap();
+    call(
+        &e,
+        "run_done",
+        json!({"run": a.id, "summary": "권한이 없어 못 끝냄", "unfinished": true}),
+        Some(&s),
+    )
+    .await
+    .unwrap();
+    let item = tting_os_app::tasks::get(e.ctx.app().unwrap(), &t)
+        .await
+        .unwrap();
+    assert_eq!(item.status.as_deref(), Some("todo"));
+    assert!(item.meta.get("finish_ask").is_none());
+    // Restart: 끝난 Run 을 다시 working 으로
+    let r = svc.restart(&a.id).await.unwrap();
+    assert_eq!(r.state, "working");
+}
+
+#[tokio::test]
+async fn recover_and_schedule() {
+    let Some(e) = env().await else { return };
+    let t = task(&e.ctx, "복구").await;
+    let (a, _) = two_runs(&e, &t).await;
+    let svc = service(&e.ctx);
+    let pool = e.ctx.app().unwrap();
+    model::patch(
+        pool,
+        &a.id,
+        &json!({"resumes": tting_os_runs::rules::MAX_RESUMES}),
+    )
+    .await
+    .unwrap();
+    svc.recover().await.unwrap();
+    assert_eq!(run(&e, &a.id).await.state, "stopped");
+
+    let monday_nine = tting_os_runs::recur::Recur::Weekly {
+        weekdays: vec![1],
+        at_minute: 540,
+    };
+    let now = monday_nine.next_after(chrono::Utc::now()).unwrap() + chrono::Duration::minutes(2);
+    let s = tting_os_runs::schedules::save(
+        &e.ctx,
+        tting_os_runs::schedules::SaveArgs {
+            id: None,
+            title: "주간 리포트".into(),
+            note: "지난주 지표 정리".into(),
+            weekdays: vec![1],
+            at_minute: 540,
+            enabled: true,
+            role: Some("pm".into()),
+            model: None,
+            recur: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        tting_os_runs::schedules::tick(&e.ctx, now).await.unwrap(),
+        1
+    );
+    assert_eq!(
+        tting_os_runs::schedules::tick(&e.ctx, now).await.unwrap(),
+        0,
+        "하루 한 번"
+    );
+    let runs = model::list(pool, &model::ListFilter::default())
+        .await
+        .unwrap();
+    let r = runs
+        .iter()
+        .find(|r| r.schedule_id.as_deref() == Some(s.id.as_str()))
+        .unwrap();
+    assert_eq!(r.origin, "schedule");
+    assert_eq!(r.role.as_deref(), Some("pm"));
+}
+
+#[tokio::test]
+async fn merge_moves_runs() {
+    let Some(e) = env().await else { return };
+    let keep = task(&e.ctx, "남길 일").await;
+    let gone = task(&e.ctx, "합칠 일").await;
+    let r = call(
+        &e,
+        "run_request",
+        json!({"ref": format!("#{gone}"), "note": "조사"}),
+        None,
+    )
+    .await
+    .unwrap();
+    let v = tting_os_runs::merge::merge(&e.ctx, &format!("#{keep}"), &[format!("#{gone}")])
+        .await
+        .unwrap();
+    assert_eq!(v["merged"][0], format!("#{gone}"));
+    let moved = run(&e, r["run"].as_str().unwrap()).await;
+    assert_eq!(moved.task_id, keep);
+    assert_eq!(moved.merged_from.as_deref(), Some("합칠 일"));
+    assert!(
+        tting_os_app::tasks::get(e.ctx.app().unwrap(), &gone)
+            .await
+            .is_err()
+    );
+}

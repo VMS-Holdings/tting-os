@@ -7,6 +7,5 @@
   "today.empty_title": "这里还没有内容",
   "today.empty_body": "任务、对话和 Run 会显示在这里。",
   "tray.open": "打开 tting-os",
-  "tray.quit": "退出 tting-os",
-  "update.ready": "版本 {version} 已就绪，退出 tting-os 时将自动安装。"
+  "tray.quit": "退出 tting-os"
 }

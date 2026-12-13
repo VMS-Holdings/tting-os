@@ -1,0 +1,465 @@
+//! 앱 MCP 의 Run 도구: `run_request` · `list_runs` + Run 세션 6종.
+//! 설명은 `skills/app-sessions/app-mcp-tools-runs/SKILL.md`.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use tting_os_app::tasks;
+use tting_os_base::text::clip;
+use tting_os_base::{AppError, AppResult, refs::to_ref};
+use tting_os_mcp::{
+    ToolCtx, ToolOutput, ToolRegistry, arg, array_of, boolean, enumeration, integer, limit_arg,
+    list_limit, req, require_str, str_arg, string,
+};
+use tting_os_runtime::Ctx;
+use tting_os_skills::slots;
+
+use crate::model::{self, NewRun, Run};
+use crate::rules;
+use crate::service::service;
+
+fn questions_schema() -> Value {
+    array_of(json!({
+        "type": "object",
+        "properties": {"question": {"type": "string"}, "why": {"type": "string"}, "assumed": {"type": "string"}},
+        "required": ["question", "why", "assumed"],
+    }))
+}
+
+/// `run` 인자의 Run. 다른 세션의 Run 이면 거부한다.
+async fn run_of(ctx: &Arc<Ctx>, a: &Value, tc: &ToolCtx) -> AppResult<Run> {
+    let id = require_str(a, "run")?;
+    let run = model::get(ctx.app()?, id).await?;
+    if let (Some(s), Some(rs)) = (&tc.session_id, &run.session_id)
+        && s != rs
+    {
+        return Err(AppError::forbidden(format!(
+            "not a run of this session: {id}"
+        )));
+    }
+    if !matches!(run.state.as_str(), "planning" | "working" | "waiting") {
+        return Err(AppError::conflict(format!(
+            "run {id} is {} and can no longer change",
+            run.state
+        )));
+    }
+    Ok(run)
+}
+
+fn optional_text(a: &Value, k: &str) -> Option<String> {
+    str_arg(a, k)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+/// 할 일에 이미 티켓이 있으면 Run 이 물려받는다.
+async fn adopt_ticket(ctx: &Arc<Ctx>, run: &Run) -> AppResult<Run> {
+    if run.ticket_ref.is_some() {
+        return Ok(run.clone());
+    }
+    let task = tasks::get(ctx.app()?, &run.task_id).await?;
+    let tref = task
+        .meta
+        .get("ticket_ref")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty());
+    match tref {
+        Some(t) => {
+            let url = task.meta.get("ticket_url").and_then(Value::as_str);
+            model::patch(
+                ctx.app()?,
+                &run.id,
+                &json!({"ticket_ref": t, "ticket_url": url}),
+            )
+            .await
+        }
+        None => Ok(run.clone()),
+    }
+}
+
+pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
+    let skills = ctx.skills.get();
+    reg.define_with(
+        &ctx,
+        &skills,
+        "run_request",
+        vec![
+            req("ref", string()),
+            req("note", string()),
+            arg("role", string()),
+            arg("model", string()),
+        ],
+        run_request,
+    )?;
+    reg.define_with(
+        &ctx,
+        &skills,
+        "list_runs",
+        vec![arg("task", string()), arg("state", string()), limit_arg()],
+        |c, a, _| list_runs(c, a),
+    )?;
+    reg.define_with(
+        &ctx,
+        &skills,
+        "run_plan",
+        vec![
+            req("run", string()),
+            req("kind", enumeration(&rules::KINDS)),
+            req("estimate_minutes", integer()),
+            req("plan", string()),
+            arg("project", string()),
+        ],
+        run_plan,
+    )?;
+    reg.define_with(
+        &ctx,
+        &skills,
+        "run_ticket",
+        vec![
+            req("run", string()),
+            req("title", string()),
+            req("description", string()),
+        ],
+        run_ticket,
+    )?;
+    reg.define_with(
+        &ctx,
+        &skills,
+        "run_workspace",
+        vec![
+            req("run", string()),
+            req("project", string()),
+            req("branch", string()),
+        ],
+        run_workspace,
+    )?;
+    reg.define_with(
+        &ctx,
+        &skills,
+        "run_draft",
+        vec![
+            req("run", string()),
+            req("title", string()),
+            req("body", string()),
+            arg("preview", string()),
+            arg("questions", questions_schema()),
+        ],
+        run_draft,
+    )?;
+    reg.define_with(
+        &ctx,
+        &skills,
+        "run_pr",
+        vec![
+            req("run", string()),
+            req("pr_url", string()),
+            req("summary", string()),
+            arg("questions", questions_schema()),
+        ],
+        run_pr,
+    )?;
+    reg.define_with(
+        &ctx,
+        &skills,
+        "run_done",
+        vec![
+            req("run", string()),
+            req("summary", string()),
+            arg("unfinished", boolean()),
+            arg("cancel_task", boolean()),
+            arg("questions", questions_schema()),
+        ],
+        run_done,
+    )?;
+    Ok(())
+}
+
+async fn run_request(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
+    let task_id = tting_os_base::refs::parse_ref(require_str(&a, "ref")?)?;
+    let run = service(&c)
+        .request(NewRun {
+            task_id: task_id.clone(),
+            note: require_str(&a, "note")?.to_string(),
+            role: optional_text(&a, "role"),
+            model: optional_text(&a, "model"),
+            origin: if tc.session_id.is_some() {
+                "session".into()
+            } else {
+                "app".into()
+            },
+            ..Default::default()
+        })
+        .await?;
+    // 자유 대화에서 맡겼으면 그 대화를 할 일에 붙인다
+    if let Some(s) = &tc.session_id {
+        let _ = tting_os_chat::store::link_task(c.app()?, s, &task_id).await;
+    }
+    Ok(ToolOutput::new(
+        format!(
+            "Run {} 를 {} 에 맡겼습니다 (queued)",
+            run.id,
+            to_ref(&task_id)
+        ),
+        json!({"run": run.id, "task": to_ref(&task_id), "state": run.state}),
+    ))
+}
+
+async fn list_runs(c: Arc<Ctx>, a: Value) -> AppResult<ToolOutput> {
+    let f = model::ListFilter {
+        task: optional_text(&a, "task"),
+        state: optional_text(&a, "state"),
+        limit: Some(list_limit(&a)),
+    };
+    let items: Vec<Value> = model::list(c.app()?, &f)
+        .await?
+        .iter()
+        .map(|r| {
+            json!({"id": r.id, "task": to_ref(&r.task_id), "state": r.state, "role": r.role, "kind": r.kind,
+               "note": r.note.as_deref().map(|n| clip(n, 400)), "summary": r.summary, "pr_url": r.pr_url,
+               "waiting_for": r.waiting_for, "pending_result": r.pending_result, "started_at": r.started_at})
+        })
+        .collect();
+    Ok(ToolOutput::new(
+        format!("Run {}개", items.len()),
+        json!({"items": items}),
+    ))
+}
+
+async fn run_plan(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
+    let run = run_of(&c, &a, &tc).await?;
+    let kind = require_str(&a, "kind")?;
+    if !rules::KINDS.contains(&kind) {
+        return Err(AppError::invalid(format!("unknown kind: {kind}")));
+    }
+    let est = a
+        .get("estimate_minutes")
+        .and_then(Value::as_i64)
+        .ok_or_else(|| AppError::invalid("estimate_minutes is required"))?;
+    if est < 0 {
+        return Err(AppError::invalid("estimate_minutes must be 0 or more"));
+    }
+    let project = optional_text(&a, "project");
+    if let Some(r) = &project {
+        rules::check_project(r)?;
+    }
+    let pool = c.app()?;
+    let mut patch =
+        json!({"kind": kind, "estimate_minutes": est, "plan": require_str(&a, "plan")?});
+    if let Some(r) = project {
+        patch["project"] = json!(r);
+    }
+    model::patch(pool, &run.id, &patch).await?;
+    let run = if run.state == "planning" {
+        model::set_state(pool, &run.id, "working", None).await?
+    } else {
+        model::get(pool, &run.id).await?
+    };
+    let run = adopt_ticket(&c, &run).await?;
+    service(&c).emit(&run);
+    let next = if rules::needs_ticket(run.estimate_minutes, run.ticket_ref.is_some(), &run.origin) {
+        Some(c.skills.get().render(
+            "delegated-runs/run-next-step-ticket-first",
+            "message",
+            &slots! {"run" => run.id.as_str()},
+        )?)
+    } else {
+        None
+    };
+    let summary = match &next {
+        Some(n) => format!("계획을 받았습니다 (working). 다음: {n}"),
+        None => "계획을 받았습니다 (working)".into(),
+    };
+    Ok(ToolOutput::new(
+        summary,
+        json!({"run": run.id, "state": run.state, "ticket_ref": run.ticket_ref, "next": next}),
+    ))
+}
+
+/// outputs 큐에 Linear 이슈를 넣고 `ticket_wait` 동안 결과를 기다린다.
+async fn run_ticket(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
+    let run = adopt_ticket(&c, &run_of(&c, &a, &tc).await?).await?;
+    if let Some(t) = &run.ticket_ref {
+        return Ok(ToolOutput::new(
+            format!("이미 티켓이 있습니다: {t}"),
+            json!({"ticket_ref": t, "ticket_url": run.ticket_url, "created": false}),
+        ));
+    }
+    let pool = c.app()?;
+    let payload = json!({"title": tting_os_scrub::scrub(require_str(&a, "title")?), "description": tting_os_scrub::scrub(require_str(&a, "description")?)});
+    let out_id = tting_os_outputs::enqueue(
+        pool,
+        &tting_os_outputs::NewOutput {
+            target: "linear".into(),
+            kind: "linear_create".into(),
+            task_id: Some(run.task_id.clone()),
+            run_id: Some(run.id.clone()),
+            account: None,
+            payload,
+            idempotency_key: format!("run_ticket:{}", run.id),
+            held: false,
+        },
+    )
+    .await?;
+    let wait = *service(&c).ticket_wait.lock().expect("wait");
+    let t0 = Instant::now();
+    loop {
+        let row: Option<(String, Option<Value>, Option<String>)> = tting_os_db::sqlx::query_as(
+            "SELECT state, result, last_error FROM outputs WHERE id = $1",
+        )
+        .bind(&out_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(tting_os_db::db_err)?;
+        match row {
+            Some((state, Some(res), _)) if state == "sent" => {
+                let ident = res
+                    .get("identifier")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let url = res.get("url").and_then(Value::as_str).map(String::from);
+                let tref = format!("memory:issue/{ident}");
+                model::patch(
+                    pool,
+                    &run.id,
+                    &json!({"ticket_ref": tref, "ticket_url": url}),
+                )
+                .await?;
+                tasks::set_meta(pool, &run.task_id, "ticket_ref", Some(json!(ident))).await?;
+                if let Some(u) = &url {
+                    tasks::set_meta(pool, &run.task_id, "ticket_url", Some(json!(u))).await?;
+                }
+                return Ok(ToolOutput::new(
+                    format!("티켓 {ident} 를 만들었습니다"),
+                    json!({"ticket_ref": tref, "ticket_url": url, "created": true}),
+                ));
+            }
+            Some((state, _, err)) if matches!(state.as_str(), "failed" | "canceled") => {
+                return Err(AppError::unavailable(format!(
+                    "ticket creation failed: {}",
+                    err.unwrap_or(state)
+                )));
+            }
+            _ => {}
+        }
+        if t0.elapsed() >= wait {
+            return Ok(ToolOutput::new(
+                format!(
+                    "티켓 생성이 아직 대기 중입니다 (output {out_id}). 티켓 없이 계속하고, 결과 도구에서 이 사실을 알려라"
+                ),
+                json!({"pending": true, "output": out_id, "enabled": c.config().outputs.enabled}),
+            ));
+        }
+        tokio::time::sleep(Duration::from_secs(1).min(wait)).await;
+    }
+}
+
+async fn run_workspace(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
+    let run = adopt_ticket(&c, &run_of(&c, &a, &tc).await?).await?;
+    if rules::needs_ticket(run.estimate_minutes, run.ticket_ref.is_some(), &run.origin) {
+        return Err(AppError::conflict(
+            "work over 60 minutes needs a ticket first (run_ticket)",
+        ));
+    }
+    let project = require_str(&a, "project")?;
+    let branch = require_str(&a, "branch")?;
+    let path =
+        crate::workspace::ensure_worktree(&c.paths, &c.config(), project, &run.id, branch).await?;
+    let path_s = path.to_string_lossy().to_string();
+    let run = model::patch(
+        c.app()?,
+        &run.id,
+        &json!({"project": project, "branch": branch, "worktree": path_s}),
+    )
+    .await?;
+    service(&c).emit(&run);
+    Ok(ToolOutput::new(
+        format!("작업 폴더: {path_s} (브랜치 {branch}). 모든 수정은 이 폴더에서 절대경로로 한다"),
+        json!({"worktree": path_s, "project": project, "branch": branch}),
+    ))
+}
+
+async fn run_draft(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
+    let run = run_of(&c, &a, &tc).await?;
+    let qs = rules::check_questions(a.get("questions"))?;
+    let preview = optional_text(&a, "preview");
+    if let Some(p) = &preview {
+        rules::check_preview(p)?;
+    }
+    let pool = c.app()?;
+    model::patch(
+        pool,
+        &run.id,
+        &json!({"draft_title": require_str(&a, "title")?, "draft_body": require_str(&a, "body")?, "preview": preview, "questions": qs}),
+    )
+    .await?;
+    let run = model::set_state(pool, &run.id, "waiting", Some("draft")).await?;
+    service(&c).emit(&run);
+    c.events.emit(
+        "notice",
+        json!({"text": "Run 초안이 도착했습니다", "level": "info", "route": {"screen": "rooms", "task": to_ref(&run.task_id)}}),
+    );
+    Ok(ToolOutput::new(
+        "초안을 받았습니다 (waiting: draft). 사용자의 답이나 코멘트를 기다린다",
+        json!({"run": run.id, "state": run.state}),
+    ))
+}
+
+async fn run_pr(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
+    let run = run_of(&c, &a, &tc).await?;
+    let qs = rules::check_questions(a.get("questions"))?;
+    let url = require_str(&a, "pr_url")?.trim();
+    rules::check_pr_url(url)?;
+    let pool = c.app()?;
+    model::patch(
+        pool,
+        &run.id,
+        &json!({"pr_url": url, "summary": require_str(&a, "summary")?, "questions": qs}),
+    )
+    .await?;
+    model::set_state(pool, &run.id, "done", None).await?;
+    let run = service(&c).settle(&run.id).await?;
+    crate::workspace::cleanup(&c, &run);
+    Ok(done_output(&run))
+}
+
+async fn run_done(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
+    let run = run_of(&c, &a, &tc).await?;
+    let qs = rules::check_questions(a.get("questions"))?;
+    let flag = |k: &str| a.get(k).and_then(Value::as_bool).unwrap_or(false);
+    let pool = c.app()?;
+    model::patch(
+        pool,
+        &run.id,
+        &json!({"summary": require_str(&a, "summary")?, "questions": qs}),
+    )
+    .await?;
+    let done = model::set_state(pool, &run.id, "done", None).await?;
+    let svc = service(&c);
+    let run = if flag("cancel_task") {
+        tting_os_app::finish::move_to(pool, &run.task_id, "canceled").await?;
+        c.events.emit("changed", json!({"scope": "tasks"}));
+        svc.emit(&done);
+        done
+    } else if flag("unfinished") {
+        svc.release_task(&done).await?;
+        svc.emit(&done);
+        done
+    } else {
+        svc.settle(&run.id).await?
+    };
+    Ok(done_output(&run))
+}
+
+fn done_output(run: &Run) -> ToolOutput {
+    let summary = if run.pending_result {
+        "Run 을 끝냈습니다. 같은 할 일의 다른 Run 이 아직 돌고 있어 결과는 보류됩니다"
+    } else {
+        "Run 을 끝냈습니다"
+    };
+    ToolOutput::new(
+        summary,
+        json!({"run": run.id, "state": run.state, "pending_result": run.pending_result}),
+    )
+}
