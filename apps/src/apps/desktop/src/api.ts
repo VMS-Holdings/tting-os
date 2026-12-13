@@ -71,7 +71,7 @@ export type ThemePref = 'system' | 'light' | 'dark'
 export interface SettingsView {
   raw: string
   revision: string
-  paths: { home: string; config: string; vault: string; workspace: string; logs: string }
+  paths: { home: string; config: string; workspace: string; logs: string }
   dev_home: boolean
   language: string
   language_configured: string | null

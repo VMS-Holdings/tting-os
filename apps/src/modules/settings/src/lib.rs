@@ -65,7 +65,6 @@ impl Editable {
 struct PathsView {
     home: String,
     config: String,
-    vault: String,
     workspace: String,
     logs: String,
 }
@@ -224,7 +223,6 @@ fn paths_view(p: &Paths) -> PathsView {
     PathsView {
         home: s(p.home.clone()),
         config: s(p.config_file()),
-        vault: s(p.vault_root()),
         workspace: s(p.workspaces_root()),
         logs: s(p.logs_dir()),
     }

@@ -21,7 +21,7 @@
   "general.autostart": "로그인할 때 열기",
   "general.autostart_hint": "로그인하면 tting-os 를 트레이에서 계속 실행합니다.",
   "general.data_folder": "데이터 폴더",
-  "general.data_folder_hint": "할 일 · vault · 설정이 여기에 저장됩니다.",
+  "general.data_folder_hint": "할 일 · 파일 · 설정이 여기에 저장됩니다.",
   "general.reveal": "파일 관리자에서 보기",
   "agents.description": "모델 제공자. API 키는 이 컴퓨터의 키 저장소에만 둡니다.",
   "agents.api_key": "API 키",

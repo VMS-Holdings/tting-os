@@ -21,7 +21,6 @@ pub struct Config {
     /// 로그인할 때 앱을 띄울지 (07 §4). 없으면 켠다.
     pub autostart: Option<bool>,
     pub telemetry: TelemetrySettings,
-    pub vaults: BTreeMap<String, VaultConfig>,
     pub accounts: BTreeMap<String, AccountConfig>,
     pub people: Vec<Person>,
     pub models: Models,
@@ -46,14 +45,6 @@ impl Config {
         self.language.as_deref().filter(|s| !s.trim().is_empty())
     }
 
-    pub fn default_vault(&self) -> Option<&str> {
-        self.vaults
-            .iter()
-            .find(|(_, v)| v.default)
-            .or_else(|| self.vaults.iter().next())
-            .map(|(k, _)| k.as_str())
-    }
-
     pub fn autostart(&self) -> bool {
         self.autostart.unwrap_or(true)
     }
@@ -73,17 +64,6 @@ impl Config {
             .copied()
             .unwrap_or_else(|| BatchLimit::default_for(stage))
     }
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct VaultConfig {
-    pub title: Option<String>,
-    pub default: bool,
-    /// 경로에 날짜가 든 파일만 이 일수 뒤 정리. 없으면 영구.
-    pub retention_days: Option<u32>,
-    /// 개인 vault 는 team/external audience 에서 차단된다.
-    pub personal: bool,
 }
 
 /// 소스 계정 (`<vault>_<source>`).

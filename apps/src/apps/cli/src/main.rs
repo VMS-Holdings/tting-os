@@ -56,7 +56,6 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Paths => {
             println!("home      {}", paths.home.display());
             println!("config    {}", paths.config_file().display());
-            println!("vault     {}", paths.vault_root().display());
             println!("workspace {}", paths.workspaces_root().display());
         }
         Cmd::Settings => print(call(&http, &app, &lang, "settings.get", json!({})).await?),

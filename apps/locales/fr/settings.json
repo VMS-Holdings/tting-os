@@ -21,7 +21,7 @@
   "general.autostart": "Ouvrir à la connexion",
   "general.autostart_hint": "Garde tting-os dans la barre d’état après la connexion.",
   "general.data_folder": "Dossier de données",
-  "general.data_folder_hint": "Les tâches, les vaults et les paramètres sont stockés ici.",
+  "general.data_folder_hint": "Les tâches, les fichiers et les paramètres sont stockés ici.",
   "general.reveal": "Afficher dans le gestionnaire de fichiers",
   "agents.description": "Fournisseurs de modèles. Les clés API sont conservées uniquement dans le trousseau de cet ordinateur.",
   "agents.api_key": "Clé API",

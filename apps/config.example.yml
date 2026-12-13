@@ -10,11 +10,6 @@ tting:
 
 workspaces: []                  # Settings → Workspaces
 
-vaults:
-  default:
-    title: default
-    default: true
-
 market:
   show_cloud_only: true
   auto_check_updates: true

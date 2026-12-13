@@ -21,7 +21,7 @@
   "general.autostart": "登录时打开",
   "general.autostart_hint": "登录后让 tting-os 在托盘中持续运行。",
   "general.data_folder": "数据文件夹",
-  "general.data_folder_hint": "任务、vault 和设置都保存在这里。",
+  "general.data_folder_hint": "任务、文件和设置都保存在这里。",
   "general.reveal": "在文件管理器中显示",
   "agents.description": "模型提供方。API 密钥只保存在这台电脑的凭据存储中。",
   "agents.api_key": "API 密钥",

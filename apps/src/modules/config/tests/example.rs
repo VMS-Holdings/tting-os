@@ -9,7 +9,6 @@ fn example_config_parses() {
     let c = tting_os_config::parse(&text).unwrap();
     assert_eq!(c.language(), Some("en"));
     assert_eq!(c.me().unwrap().handle, "me");
-    assert_eq!(c.default_vault(), Some("default"));
     assert_eq!(c.models.run_model(), "claude-opus-5-5");
     assert_eq!(c.kg.backend, "postgres");
     assert_eq!(c.db.mode, tting_os_config::DbMode::Embedded);

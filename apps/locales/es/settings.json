@@ -21,7 +21,7 @@
   "general.autostart": "Abrir al iniciar sesión",
   "general.autostart_hint": "Mantiene tting-os en la bandeja tras iniciar sesión.",
   "general.data_folder": "Carpeta de datos",
-  "general.data_folder_hint": "Aquí se guardan tareas, vaults y ajustes.",
+  "general.data_folder_hint": "Aquí se guardan tareas, archivos y ajustes.",
   "general.reveal": "Mostrar en el administrador de archivos",
   "agents.description": "Proveedores de modelos. Las claves API solo se guardan en el almacén de credenciales de este equipo.",
   "agents.api_key": "Clave API",
