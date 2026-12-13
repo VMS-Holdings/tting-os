@@ -5,6 +5,13 @@ name: app-release
 on:
   push:
     branches: [main]
+  # 묶기 설정을 바꾸는 PR 은 서명 없이 묶기만 해 본다 (태그 · 릴리스 없음)
+  pull_request:
+    paths:
+      - ".github/workflows/app-release.yml"
+      - "apps/src/apps/desktop/src-tauri/tauri*.json"
+      - "apps/scripts/sidecars.sh"
+      - "apps/scripts/pg/**"
   workflow_dispatch:
     inputs:
       tag:
@@ -51,7 +58,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     # 서명 키는 보호된 release 환경(main 만)에서만 읽는다 (08 §3 · §4)
-    environment: release
+    environment: ${{ github.event_name == 'pull_request' && '' || 'release' }}
     defaults:
       run:
         working-directory: apps
@@ -61,12 +68,9 @@ jobs:
       TTING_OS_VERSION: ${{ needs.version.outputs.ver }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-      # macOS 서명 · 공증: secret 이 있을 때만 쓰인다 (없으면 ad-hoc 서명)
-      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }}
+      # linuxdeploy 의 strip 이 새 툴체인 바이너리에서 실패한다
+      NO_STRIP: "true"
+      APPIMAGE_EXTRACT_AND_RUN: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: 시스템 패키지 (Linux)
@@ -99,22 +103,36 @@ jobs:
           ver="$TTING_OS_VERSION"
           sed -i.bak "s/^version = \"0.1.0\"/version = \"$ver\"/" Cargo.toml && rm Cargo.toml.bak
           node -e 'const f=process.argv[1];const fs=require("fs");const j=JSON.parse(fs.readFileSync(f));j.version=process.argv[2];fs.writeFileSync(f,JSON.stringify(j,null,2))' src/apps/desktop/package.json "$ver"
-      - name: macOS 공증 키 (있을 때만)
-        if: runner.os == 'macOS' && env.APPLE_API_ISSUER != ''
+      - name: macOS 서명 · 공증 (secret 이 있을 때만, 없으면 ad-hoc)
+        if: runner.os == 'macOS'
         env:
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY }}
+          CERT: ${{ secrets.APPLE_CERTIFICATE }}
+          CERT_PW: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          KEY_P8: ${{ secrets.APPLE_API_KEY }}
         run: |
-          echo "::add-mask::$APPLE_API_KEY_P8"
-          mkdir -p "$RUNNER_TEMP/apple" && printf '%s' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/apple/key.p8"
-          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/apple/key.p8" >> "$GITHUB_ENV"
+          set -euo pipefail
+          if [ -n "$CERT" ] && [ -n "$IDENTITY" ]; then
+            { echo "APPLE_CERTIFICATE=$CERT"; echo "APPLE_CERTIFICATE_PASSWORD=$CERT_PW"; echo "APPLE_SIGNING_IDENTITY=$IDENTITY"; } >> "$GITHUB_ENV"
+            echo "Developer ID 서명"
+          fi
+          if [ -n "$ISSUER" ] && [ -n "$KEY_ID" ] && [ -n "$KEY_P8" ]; then
+            mkdir -p "$RUNNER_TEMP/apple" && printf '%s' "$KEY_P8" > "$RUNNER_TEMP/apple/key.p8"
+            { echo "APPLE_API_ISSUER=$ISSUER"; echo "APPLE_API_KEY=$KEY_ID"; echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/apple/key.p8"; } >> "$GITHUB_ENV"
+            echo "공증"
+          fi
       - name: 묶기
         working-directory: apps/src/apps/desktop
         env:
           TAURI_ENV_TARGET_TRIPLE: ${{ matrix.target }}
         run: |
-          pnpm tauri build --target "${{ matrix.target }}" \
+          extra='{}'
+          [ "${{ github.event_name }}" = pull_request ] && extra='{"bundle":{"createUpdaterArtifacts":false}}'
+          pnpm tauri build --verbose --target "${{ matrix.target }}" \
             --config src-tauri/tauri.bundle.conf.json \
-            --config "{\"version\":\"$TTING_OS_VERSION\"}"
+            --config "{\"version\":\"$TTING_OS_VERSION\"}" --config "$extra"
       - name: 산출물 모으기
         run: |
           set -euo pipefail
@@ -131,6 +149,7 @@ jobs:
           fi
           rm -f "$out/tting-os.app.tar.gz.sig"
           ls "$out"
+          if [ "${{ github.event_name }}" = pull_request ]; then ls "$out"; exit 0; fi
           ls "$out"/*.sig >/dev/null 2>&1 || { echo "업데이터 서명(.sig)이 없습니다" >&2; exit 1; }
           cd "$out"
           for f in *; do
@@ -154,6 +173,7 @@ jobs:
 
   publish:
     needs: [version, build]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write
