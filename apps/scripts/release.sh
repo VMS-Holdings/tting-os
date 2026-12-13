@@ -2,7 +2,8 @@
 # 로컬 macOS arm64 에서 앱을 빌드해 app-v0.1.<N+1> 로 릴리스한다 (2026-12-14 결정: 릴리스는 로컬 빌드로만).
 #   bash apps/scripts/release.sh            # 다음 번호로 빌드 · 태그 · 릴리스
 #   bash apps/scripts/release.sh --dry-run  # 빌드만 하고 올리지 않는다
-# 조건: origin/main 과 같은 깨끗한 main, 업데이터 서명 키 .keys/updater.key (레포 밖 · git 무시).
+# 조건: origin/main 과 같은 깨끗한 main, 업데이터 서명 키 .keys/updater.key (git 무시, TTING_OS_UPDATER_KEY 로 바꿀 수 있다).
+# 서명: 기본은 ad-hoc(-). Developer ID 가 생기면 APPLE_SIGNING_IDENTITY · APPLE_API_ISSUER · APPLE_API_KEY · APPLE_API_KEY_PATH 를 주면 Tauri 가 서명 · 공증한다.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 apps="$(cd "$here/.." && pwd)"
@@ -11,7 +12,7 @@ dry=0
 [ "${1:-}" = "--dry-run" ] && dry=1
 
 [ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || { echo "macOS arm64 에서만 릴리스합니다" >&2; exit 1; }
-key="$repo/.keys/updater.key"
+key="${TTING_OS_UPDATER_KEY:-$repo/.keys/updater.key}"
 [ -f "$key" ] || { echo "업데이터 서명 키가 없습니다: $key" >&2; exit 1; }
 
 cd "$repo"
@@ -37,6 +38,7 @@ node -e 'const f=process.argv[1];const fs=require("fs");const j=JSON.parse(fs.re
 export TTING_OS_VERSION="$ver"
 export TAURI_SIGNING_PRIVATE_KEY="$(cat "$key")"
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
 (cd "$apps/src/apps/desktop" && pnpm tauri build --target aarch64-apple-darwin \
   --config src-tauri/tauri.bundle.conf.json --config "{\"version\":\"$ver\"}" --bundles app,dmg)
 
@@ -50,6 +52,14 @@ app="$b/macos/tting-os.app"
 got="$("$app/Contents/MacOS/tting-os" --version | awk '{print $2}')"
 [ "$got" = "$ver" ] || { echo "CLI 버전 $got ≠ $ver" >&2; exit 1; }
 [ -x "$app/Contents/Resources/pg/bin/postgres" ] || { echo "묶음에 내장 Postgres 가 없습니다" >&2; exit 1; }
+codesign --verify --deep --strict "$app" || { echo "코드 서명 확인 실패" >&2; exit 1; }
+codesign -dv "$app" 2>&1 | grep -E '^(Signature|Authority|TeamIdentifier)=' | head -3
+langs="$(jq -r '.required | join(",")' "$apps/locales/languages.json")"
+got_langs="$(plutil -extract CFBundleLocalizations json -o - "$app/Contents/Info.plist" | jq -r 'join(",")')"
+[ "$got_langs" = "$langs" ] || { echo "CFBundleLocalizations $got_langs ≠ $langs" >&2; exit 1; }
+for l in $(echo "$langs" | tr , ' '); do
+  [ -f "$app/Contents/Resources/$l.lproj/InfoPlist.strings" ] || { echo "$l.lproj/InfoPlist.strings 가 없습니다" >&2; exit 1; }
+done
 
 base="https://github.com/VMS-Holdings/tting-os/releases/download/$tag"
 upd="tting-os_${ver}_aarch64.app.tar.gz"
@@ -65,5 +75,5 @@ fi
 git tag "$tag" HEAD
 git push -q origin "$tag"
 gh release create "$tag" "$out"/* --title "tting-os $ver" --latest \
-  --notes "tting-os $ver — macOS (Apple Silicon). Built locally. Not notarized yet: right-click → Open on first launch."
+  --notes "tting-os $ver — macOS (Apple Silicon). Not notarized yet: on first launch macOS blocks it; open System Settings → Privacy & Security and click \"Open Anyway\"."
 echo "released $tag"

@@ -50,5 +50,7 @@
   "app_version": "tting-os {version}",
   "nav.group_plugins": "플러그인",
   "nav_plugins": "플러그인",
-  "nav_market": "마켓플레이스"
+  "nav_market": "마켓플레이스",
+  "tray.restart_update": "다시 시작해 업데이트 ({version})",
+  "update_ready": "tting-os {version} 을 설치했습니다. 다시 시작하면 적용됩니다."
 }

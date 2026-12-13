@@ -50,5 +50,7 @@
   "app_version": "tting-os {version}",
   "nav.group_plugins": "Plugins",
   "nav_plugins": "Plugins",
-  "nav_market": "Marketplace"
+  "nav_market": "Marketplace",
+  "tray.restart_update": "Reiniciar para atualizar ({version})",
+  "update_ready": "O tting-os {version} foi instalado. Reinicie para começar a usar."
 }
