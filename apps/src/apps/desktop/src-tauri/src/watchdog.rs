@@ -217,6 +217,10 @@ impl Watchdog {
                 for (k, v) in self.env.lock().expect("env").iter() {
                     cmd.env(k, v);
                 }
+                // 서버 안의 다른 모듈(doctor · chat · runs)은 이 환경 변수로 서로를 찾는다
+                let (app_port, mem_port) = crate::rpc::ports();
+                cmd.env("TTING_OS_APP_PORT", app_port.to_string())
+                    .env("TTING_OS_MEMORY_PORT", mem_port.to_string());
                 cmd.stdin(Stdio::null())
                     .stdout(Stdio::null())
                     .stderr(Stdio::null());
