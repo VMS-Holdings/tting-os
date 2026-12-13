@@ -1,11 +1,11 @@
 {
-  "title": "Docs",
-  "description": "{n, plural, one {# guide} other {# guides}} · ⌘[ to go back",
-  "not_found": "Guide not found",
-  "group_start": "Getting started",
-  "group_work": "Tasks",
-  "group_runs": "Chats and Runs",
-  "group_knowledge": "Knowledge",
-  "group_auto": "Automation",
-  "group_settings": "Settings"
+  "title": "Documentação",
+  "description": "{n, plural, one {# guia} other {# guias}} · ⌘[ para voltar",
+  "not_found": "Guia não encontrado",
+  "group_start": "Primeiros passos",
+  "group_work": "Tarefas",
+  "group_runs": "Chats e Runs",
+  "group_knowledge": "Conhecimento",
+  "group_auto": "Automação",
+  "group_settings": "Configurações"
 }

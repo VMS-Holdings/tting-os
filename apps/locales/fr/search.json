@@ -1,14 +1,14 @@
 {
-  "label": "Search",
-  "placeholder": "Search tasks · knowledge · runs · chats · days · memos",
-  "empty": "No results for \"{q}\"",
-  "searching": "Searching…",
-  "group_knowledge": "Knowledge",
-  "group_tasks": "Tasks",
+  "label": "Recherche",
+  "placeholder": "Rechercher tâches · connaissances · Runs · discussions · jours · mémos",
+  "empty": "Aucun résultat pour « {q} »",
+  "searching": "Recherche…",
+  "group_knowledge": "Connaissances",
+  "group_tasks": "Tâches",
   "group_runs": "Runs",
-  "group_chats": "Chats",
-  "group_days": "Days",
-  "group_memos": "Memos",
-  "go_to": "Go to",
-  "hint": "↑↓ select · Enter open · Esc close"
+  "group_chats": "Discussions",
+  "group_days": "Jours",
+  "group_memos": "Mémos",
+  "go_to": "Aller à",
+  "hint": "↑↓ sélectionner · Entrée ouvrir · Échap fermer"
 }

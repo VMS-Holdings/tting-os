@@ -1,14 +1,14 @@
 {
-  "label": "Search",
-  "placeholder": "Search tasks · knowledge · runs · chats · days · memos",
-  "empty": "No results for \"{q}\"",
-  "searching": "Searching…",
-  "group_knowledge": "Knowledge",
-  "group_tasks": "Tasks",
-  "group_runs": "Runs",
-  "group_chats": "Chats",
-  "group_days": "Days",
-  "group_memos": "Memos",
-  "go_to": "Go to",
-  "hint": "↑↓ select · Enter open · Esc close"
+  "label": "搜索",
+  "placeholder": "搜索任务 · 知识 · Run · 聊天 · 日期 · 备忘",
+  "empty": "没有“{q}”的结果",
+  "searching": "搜索中…",
+  "group_knowledge": "知识",
+  "group_tasks": "任务",
+  "group_runs": "Run",
+  "group_chats": "聊天",
+  "group_days": "日期",
+  "group_memos": "备忘",
+  "go_to": "前往",
+  "hint": "↑↓ 选择 · Enter 打开 · Esc 关闭"
 }

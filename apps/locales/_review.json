@@ -1,6 +1,6 @@
 {
-  "note": "초벌 · 임시 문구 목록 (06 §6). 언어 담당자가 확인하고 지운다. zh-Hans · es · fr · pt-BR 은 en 문구를 임시로 넣어 두었다 (TNG-5209).",
-  "pending_translation": {
+  "note": "모델이 초벌 번역한 키. 언어 담당자가 확인하면 지운다 (설계서 06 §6).",
+  "machine_translated": {
     "zh-Hans": [
       "batch.jobs",
       "batch.jobs_hint",

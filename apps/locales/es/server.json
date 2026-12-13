@@ -4,5 +4,5 @@
   "error.invalid_language": "Idioma no admitido: {language}",
   "error.keyring_unavailable": "El almacén de credenciales del sistema no está disponible.",
   "error.invalid_secret_key": "Nombre de secreto no válido: {key}",
-  "notice.job_done": "Scheduled job “{title}” finished"
+  "notice.job_done": "La tarea programada «{title}» terminó"
 }

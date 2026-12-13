@@ -1,11 +1,11 @@
 {
-  "title": "Docs",
-  "description": "{n, plural, one {# guide} other {# guides}} · ⌘[ to go back",
-  "not_found": "Guide not found",
-  "group_start": "Getting started",
-  "group_work": "Tasks",
-  "group_runs": "Chats and Runs",
-  "group_knowledge": "Knowledge",
-  "group_auto": "Automation",
-  "group_settings": "Settings"
+  "title": "文档",
+  "description": "{n, plural, other {# 篇指南}} · ⌘[ 返回",
+  "not_found": "未找到指南",
+  "group_start": "快速入门",
+  "group_work": "任务",
+  "group_runs": "聊天与 Run",
+  "group_knowledge": "知识",
+  "group_auto": "自动化",
+  "group_settings": "设置"
 }
