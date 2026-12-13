@@ -35,9 +35,6 @@ impl Paths {
     pub fn plugins_dir(&self) -> PathBuf {
         self.home.join("plugins")
     }
-    pub fn market_dir(&self) -> PathBuf {
-        self.home.join("market")
-    }
     pub fn data_dir(&self) -> PathBuf {
         self.home.join("data")
     }

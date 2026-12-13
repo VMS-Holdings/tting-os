@@ -75,17 +75,13 @@ pub struct Requirement {
     pub name_hint: String,
     pub required: bool,
     #[serde(default)]
-    pub catalog_key: Option<String>,
-    #[serde(default)]
     pub sort_order: Option<i64>,
-    #[serde(default)]
-    pub sku_id: Option<String>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }
 
 impl Requirement {
-    /// tting 응답에는 요구사항 키가 없어 순서로 만든다. 스냅샷도 같은 키를 쓴다.
+    /// tting 응답에는 요구사항 키가 없어 순서로 만든다.
     pub fn key(&self, index: usize) -> String {
         format!("req-{}", self.sort_order.unwrap_or(index as i64))
     }
@@ -97,7 +93,6 @@ pub struct SkuDetail {
     pub sku_id: String,
     pub sku_kind: String,
     pub name: String,
-    pub revision: i64,
     pub requirements: Vec<Requirement>,
     pub publisher: Publisher,
     #[serde(default)]
@@ -106,93 +101,15 @@ pub struct SkuDetail {
     pub workflow_name: Option<String>,
     #[serde(default)]
     pub stopped: bool,
-    /// tting 이 아직 내려 주지 않는다 (09 M2). 없으면 `denied`.
-    #[serde(default)]
-    pub local_install: Option<String>,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }
 
 impl SkuDetail {
-    pub fn local_install_allowed(&self) -> bool {
-        self.local_install
-            .as_deref()
-            .is_some_and(|v| v.eq_ignore_ascii_case("allowed"))
-    }
-
     /// 클라우드 실행은 Workflow 상품만 된다 (공개 MCP 의 `run_workflow`).
     pub fn cloud_runnable(&self) -> bool {
         self.sku_kind == "WORKFLOW" && !self.stopped && self.workflow_name.is_some()
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SnapshotFile {
-    /// 스킬 폴더 안 상대 경로.
-    pub path: String,
-    pub content: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AgentSnapshot {
-    pub system_prompt: String,
-    #[serde(default)]
-    pub model: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WorkflowTask {
-    pub key: String,
-    pub kind: String,
-    #[serde(default)]
-    pub name: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WorkflowEdge {
-    pub from: String,
-    pub to: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WorkflowSnapshot {
-    pub tasks: Vec<WorkflowTask>,
-    #[serde(default)]
-    pub edges: Vec<WorkflowEdge>,
-    #[serde(default)]
-    pub triggers: Vec<Value>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct McpServerRequirement {
-    pub requirement_key: String,
-    pub name: String,
-    pub url: String,
-    #[serde(default)]
-    pub mcp_config_text: Option<String>,
-}
-
-/// 회차에 고정된 정의 사본 (03 §1). `local_install=allowed` 상품만 받는다.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Snapshot {
-    pub sku_id: String,
-    pub revision: i64,
-    pub kind: String,
-    #[serde(default)]
-    pub agent: Option<AgentSnapshot>,
-    #[serde(default)]
-    pub skill_files: Vec<SnapshotFile>,
-    #[serde(default)]
-    pub workflow: Option<WorkflowSnapshot>,
-    #[serde(default)]
-    pub mcp_servers: Vec<McpServerRequirement>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct InstallRecord {
-    pub sku_id: String,
-    pub revision: i64,
-    pub mode: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -273,9 +190,6 @@ pub trait TtingMarket: Send + Sync {
     async fn home(&self, lang: &str) -> AppResult<HomePage>;
     async fn search(&self, q: &SearchQuery, lang: &str) -> AppResult<Page>;
     async fn sku(&self, sku_id: &str, lang: &str) -> AppResult<SkuDetail>;
-    async fn snapshot(&self, sku_id: &str, revision: i64) -> AppResult<Snapshot>;
-    /// 설치 수 · 새 버전 알림용. tting 쪽 경로가 없으면 `None`.
-    async fn record_install(&self, req: &InstallRecord) -> AppResult<Option<String>>;
     async fn run(&self, req: &CloudRunRequest) -> AppResult<RunStart>;
     async fn run_status(&self, workflow_id: &str, run_id: &str) -> AppResult<CloudRun>;
 }

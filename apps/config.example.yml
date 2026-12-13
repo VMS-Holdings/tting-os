@@ -16,10 +16,6 @@ vaults:
     title: default
     default: true
 
-market:
-  show_cloud_only: true
-  auto_check_updates: true
-
 plugins:
   repo: VMS-Holdings/tting-os-plugin
   channel: stable               # stable | beta

@@ -1,6 +1,6 @@
 // 고정 자료: tting 로그인 · Marketplace (03). 상품 칸은 tting 응답 모양 그대로다.
 import { emitLocal } from '../api'
-import type { MarketInstall, MarketRun, SkuCard, SkuKind } from '../api-types'
+import type { MarketRun, SkuCard, SkuKind } from '../api-types'
 import { FixtureError, type Handlers } from './types'
 
 const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
@@ -27,13 +27,12 @@ const card = (n: number, kind: SkuKind, name: string, summary: string, extra: Pa
 const CARDS: SkuCard[] = [
   card(1, 'WORKFLOW', 'Weekly Release Briefing', 'Every Monday, a PDF briefing on new releases from the services you watch.', { saleMode: 'RUN_PACK', priceMinor: 300 }),
   card(2, 'AGENT', 'Year-End Tax Helper', 'Send salary and rent in one line, get the to-dos before December 31.'),
-  card(3, 'SKILL', 'Meeting Notes Formatter', 'Turns raw notes into decisions, owners and dates.', { localInstall: 'allowed' }),
+  card(3, 'SKILL', 'Meeting Notes Formatter', 'Turns raw notes into decisions, owners and dates.'),
   card(4, 'WORKFLOW', 'Competitor Price Watch', 'Checks listed prices daily and reports changes.', { publisher: seller, priceMinor: 1500, promotion: { percent: 50, priceMinor: 750, endsAt: null } }),
   card(5, 'AGENT', 'Interview Coach', 'Mock interviews with feedback per answer.', { publisher: seller, machineTranslated: true }),
 ]
 
 let signedIn = true
-const INSTALLS: MarketInstall[] = []
 const RUNS: MarketRun[] = [
   {
     id: '01JRUN000000000000000001',
@@ -113,50 +112,17 @@ export default {
         runEstimate: c.skuKind === 'WORKFLOW' ? { blockingPoints: 120, medianPoints: null, rangeVisible: false } : null,
       },
       requirements: [
-        { key: 'req-0', refKind: 'AGENT', nameHint: 'Briefing agent', description: null, required: true, catalogKey: null },
-        { key: 'req-1', refKind: 'MCP_SERVER', nameHint: 'Notion', description: null, required: false, catalogKey: 'notion' },
+        { key: 'req-0', refKind: 'AGENT', nameHint: 'Briefing agent', description: null, required: true },
+        { key: 'req-1', refKind: 'MCP_SERVER', nameHint: 'Notion', description: null, required: false },
       ],
-      local_install: c.localInstall === 'allowed' ? 'allowed' : 'denied',
       cloud_runnable: c.skuKind === 'WORKFLOW',
       run_kind: c.saleMode === 'RUN_PACK' ? 'once' : 'direct',
       web_url: `https://app.tting.ai/market/${c.skuId}`,
-      installed: INSTALLS.find((i) => i.sku_id === c.skuId && i.state === 'installed') ?? null,
       offline: false,
       signed_in: signedIn,
       cloud_runs: true,
     }
   },
-  'market.install': ({ sku_id }) => {
-    const c = find(sku_id)
-    if (!signedIn) throw new FixtureError('forbidden', 'tting sign-in required')
-    if (c.localInstall !== 'allowed') throw new FixtureError('forbidden', 'local install denied')
-    const i: MarketInstall = {
-      id: `01JINST${Date.now()}`,
-      sku_id,
-      sku_kind: c.skuKind,
-      revision: 3,
-      name: c.name,
-      mode: 'local',
-      state: 'installed',
-      error_key: null,
-      latest_revision: null,
-      installed_at: new Date().toISOString(),
-      created_at: new Date().toISOString(),
-      resources: [{ requirement_key: null, resource_kind: c.skuKind, name: c.name, local_ref: `skill:market/${sku_id}`, origin: 'PRIMARY' }],
-      update_available: false,
-    }
-    INSTALLS.unshift(i)
-    changed('market')
-    return i
-  },
-  'market.installs': () => ({ items: INSTALLS.filter((i) => i.state !== 'removed') }),
-  'market.uninstall': ({ install_id }) => {
-    const i = INSTALLS.find((x) => x.id === install_id)
-    if (i) i.state = 'removed'
-    changed('market')
-    return { install_id, removed: true }
-  },
-  'market.check_updates': () => ({ items: [] }),
   'market.run': ({ sku_id, confirm }) => {
     const c = find(sku_id)
     if (!confirm) throw new FixtureError('invalid', 'cloud run needs approval')

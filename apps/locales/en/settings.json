@@ -183,7 +183,7 @@
   "menu.account": "Account",
   "menu_desc.account": "Your tting sign-in and service address",
   "menu.marketplace": "Marketplace",
-  "menu_desc.marketplace": "Running items in tting, what the list shows and update checks",
+  "menu_desc.marketplace": "Running items in tting",
   "account.tting": "tting account",
   "account.signed_out": "Not signed in",
   "account.hint": "Signs in with OAuth in your browser. The token stays in the OS keychain.",
@@ -196,9 +196,5 @@
   "account.mcp_url": "tting MCP address",
   "account.mcp_url_hint": "Sign-in and runs in tting use this address. Sign in again after changing it.",
   "marketplace.cloud_runs": "Run items in tting",
-  "marketplace.cloud_runs_hint": "Pay-per-run and ready-to-use items run in tting and use points.",
-  "marketplace.show_cloud_only": "Show items that run only in tting",
-  "marketplace.show_cloud_only_hint": "When off, the list shows only items you can install on this computer.",
-  "marketplace.auto_check_updates": "Check for new versions",
-  "marketplace.auto_check_updates_hint": "Checks installed items every hour and notifies you. Nothing changes until you reinstall."
+  "marketplace.cloud_runs_hint": "Pay-per-run and ready-to-use items run in tting and use points."
 }

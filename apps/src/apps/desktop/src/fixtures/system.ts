@@ -30,7 +30,6 @@ const SETTINGS: SettingsView = {
   languages: ['en', 'ja', 'zh-Hans', 'ko', 'es', 'fr', 'pt-BR'],
   theme: 'system',
   tting: { api_url: 'https://api.tting.ai', mcp_url: 'https://mcp.tting.ai/mcp', cloud_runs: true },
-  market: { show_cloud_only: true, auto_check_updates: true },
   autostart: true,
   ports: { app: 7990, memory: 7991 },
   db: { mode: 'embedded', port: 55432, external: { host: '', port: 5432, user: '', database_prefix: 'tting_os' } },
@@ -91,7 +90,7 @@ export default {
   'settings.set': ({ path, value, revision }) => {
     if (revision !== SETTINGS.revision) throw new FixtureError('conflict', 'revision')
     const [head, key] = path.split('.')
-    if ((head === 'tting' || head === 'market') && key) (SETTINGS[head] as Record<string, unknown>)[key] = value
+    if (head === 'tting' && key) (SETTINGS.tting as Record<string, unknown>)[key] = value
     SETTINGS.revision = `r-${Date.now()}`
     changed('settings')
     return { revision: SETTINGS.revision }

@@ -138,10 +138,6 @@ interface Methods {
   'market.home': [{}, T.MarketHome]
   'market.search': [T.MarketQuery, T.MarketSearch]
   'market.detail': [{ sku_id: string }, T.MarketDetail]
-  'market.install': [{ sku_id: string; resolutions?: { requirement_key: string; action: 'pick' | 'skip'; target?: string }[] }, T.MarketInstall]
-  'market.installs': [{}, { items: T.MarketInstall[] }]
-  'market.uninstall': [{ install_id: string }, { install_id: string; removed: boolean }]
-  'market.check_updates': [{}, { items: { install_id: string; sku_id: string; name: string; from: number; to: number }[] }]
   'market.run': [{ sku_id: string; workflow_id?: string; confirm: boolean }, T.MarketRunOutcome]
   'market.runs': [{ limit?: number }, { items: T.MarketRun[] }]
   'accounts.set_my_app': [{ provider: string; client_id: string; secret?: string }, { provider: string; client_id: string; secret_set: boolean }]
@@ -367,7 +363,6 @@ export interface SettingsView {
   languages: string[]
   theme: ThemePref
   tting: { api_url: string; mcp_url: string; cloud_runs: boolean }
-  market: { show_cloud_only: boolean; auto_check_updates: boolean }
   autostart: boolean
   ports: { app: number; memory: number }
   db: { mode: 'embedded' | 'external'; port: number; external: { host: string; port: number; user: string; database_prefix: string } }

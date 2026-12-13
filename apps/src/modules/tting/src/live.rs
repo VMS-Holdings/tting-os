@@ -12,8 +12,8 @@ use tting_os_base::{AppError, AppResult};
 
 use crate::paths;
 use crate::port::{
-    CloudRun, CloudRunRequest, HomePage, HomeSection, InstallRecord, Page, RunStart, RunState,
-    SearchQuery, SkuCard, SkuDetail, Snapshot, TtingMarket, WorkflowChoice,
+    CloudRun, CloudRunRequest, HomePage, HomeSection, Page, RunStart, RunState, SearchQuery,
+    SkuCard, SkuDetail, TtingMarket, WorkflowChoice,
 };
 use crate::{ACCOUNT, signed_out};
 
@@ -169,19 +169,6 @@ impl TtingMarket for LiveTting {
 
     async fn sku(&self, sku_id: &str, lang: &str) -> AppResult<SkuDetail> {
         self.get(&paths::listing(sku_id), &[], lang).await
-    }
-
-    async fn snapshot(&self, _sku_id: &str, _revision: i64) -> AppResult<Snapshot> {
-        Err(
-            AppError::unavailable("tting has no snapshot export yet (09 M1)").with_key(
-                "server.error.market_snapshot_unavailable",
-                Default::default(),
-            ),
-        )
-    }
-
-    async fn record_install(&self, _req: &InstallRecord) -> AppResult<Option<String>> {
-        Ok(None)
     }
 
     async fn run(&self, req: &CloudRunRequest) -> AppResult<RunStart> {

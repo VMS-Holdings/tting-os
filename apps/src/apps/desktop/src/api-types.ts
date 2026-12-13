@@ -709,7 +709,6 @@ export interface SkuCard {
   iconUrl: string | null
   coverImageUrl: string | null
   machineTranslated?: boolean
-  localInstall?: string
 }
 
 export interface MarketCategory {
@@ -737,31 +736,6 @@ export interface SkuRequirement {
   nameHint: string
   description: string | null
   required: boolean
-  catalogKey: string | null
-}
-
-export interface MarketResource {
-  requirement_key: string | null
-  resource_kind: string
-  name: string | null
-  local_ref: string | null
-  origin: 'PRIMARY' | 'BUNDLED' | 'PICKED' | 'CREATED' | 'UNRESOLVED'
-}
-
-export interface MarketInstall {
-  id: string
-  sku_id: string
-  sku_kind: string
-  revision: number
-  name: string
-  mode: 'local' | 'fork'
-  state: 'pending' | 'installed' | 'failed' | 'removed'
-  error_key: string | null
-  latest_revision: number | null
-  installed_at: string | null
-  created_at: string
-  resources: MarketResource[]
-  update_available: boolean
 }
 
 export interface MarketDetail {
@@ -775,11 +749,9 @@ export interface MarketDetail {
     runEstimate?: { blockingPoints: number | null; medianPoints: number | null; rangeVisible: boolean } | null
   }
   requirements: SkuRequirement[]
-  local_install: 'allowed' | 'denied'
   cloud_runnable: boolean
   run_kind: 'once' | 'direct'
   web_url: string
-  installed: MarketInstall | null
   offline: boolean
   signed_in: boolean
   cloud_runs: boolean
