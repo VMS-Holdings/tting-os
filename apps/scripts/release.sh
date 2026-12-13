@@ -27,7 +27,7 @@ tag="app-v$ver"
 echo "== tting-os $ver (macos-arm64)"
 
 # 버전은 태그가 정본이다 — 빌드할 때만 써 넣고 끝나면 되돌린다
-restore() { git -C "$repo" checkout -q -- apps/Cargo.toml apps/src/apps/desktop/package.json 2>/dev/null || true; }
+restore() { git -C "$repo" checkout -q -- apps/Cargo.toml apps/Cargo.lock apps/src/apps/desktop/package.json 2>/dev/null || true; }
 trap restore EXIT
 sed -i '' "s/^version = \"0.1.0\"/version = \"$ver\"/" "$apps/Cargo.toml"
 node -e 'const f=process.argv[1];const fs=require("fs");const j=JSON.parse(fs.readFileSync(f));j.version=process.argv[2];fs.writeFileSync(f,JSON.stringify(j,null,2)+"\n")' \
