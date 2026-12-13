@@ -23,7 +23,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: app-release
+  # PR 묶기 시험이 main 릴리스 순서를 막지 않게 따로 줄 세운다
+  group: app-release-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
   cancel-in-progress: false
 
 jobs:
@@ -144,7 +145,7 @@ jobs:
           find "$b" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.sig' \) -exec cp {} "$out/" \;
           # macOS 업데이터 묶음은 아키텍처마다 이름이 같아 바꾼다
           if [ -f "$b/macos/tting-os.app.tar.gz" ]; then
-            arch="$(case "${{ matrix.target }}" in aarch64*) echo aarch64 ;; *) echo x64 ;; esac)"
+            arch=x64; [[ "${{ matrix.target }}" == aarch64* ]] && arch=aarch64
             cp "$b/macos/tting-os.app.tar.gz" "$out/tting-os_${ver}_${arch}.app.tar.gz"
             cp "$b/macos/tting-os.app.tar.gz.sig" "$out/tting-os_${ver}_${arch}.app.tar.gz.sig"
           fi
@@ -158,13 +159,20 @@ jobs:
             if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
           done
           # 이 플랫폼의 업데이터 항목 (publish 가 latest.json 으로 모은다)
-          upd=""
+          # macOS 기본 bash 3.2 는 $( ) 안의 case 를 못 읽는다
+          upd=""; key=""
           case "${{ matrix.name }}" in
             macos-*) upd="$(ls *.app.tar.gz)" ;;
             windows-*) upd="$(ls *-setup.exe)" ;;
             linux-*) upd="$(ls *.AppImage)" ;;
           esac
-          key="$(case "${{ matrix.name }}" in macos-arm64) echo darwin-aarch64 ;; macos-x64) echo darwin-x86_64 ;; windows-x64) echo windows-x86_64 ;; linux-x64) echo linux-x86_64 ;; linux-arm64) echo linux-aarch64 ;; esac)"
+          case "${{ matrix.name }}" in
+            macos-arm64) key=darwin-aarch64 ;;
+            macos-x64) key=darwin-x86_64 ;;
+            windows-x64) key=windows-x86_64 ;;
+            linux-x64) key=linux-x86_64 ;;
+            linux-arm64) key=linux-aarch64 ;;
+          esac
           printf '{"key":"%s","file":"%s","signature":"%s"}\n' "$key" "$upd" "$(cat "$upd.sig")" > "updater-${{ matrix.name }}.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
