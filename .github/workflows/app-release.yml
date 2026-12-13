@@ -58,7 +58,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     # 서명 키는 보호된 release 환경(main 만)에서만 읽는다 (08 §3 · §4)
-    environment: ${{ github.event_name == 'pull_request' && '' || 'release' }}
+    environment: ${{ github.event_name == 'pull_request' && 'preview' || 'release' }}
     defaults:
       run:
         working-directory: apps
