@@ -20,6 +20,7 @@
   --danger: #e7000b;
   --warn: #906d00;
   --ok: #00c950;
+  --task-done: #5e6ad2;
   /* 시세 등락 (국내 관례: 상승 빨강 · 하락 파랑) — 숫자 글자로 쓰므로 AA */
   --up: #e7000b;
   --down: #155dfc;
@@ -55,6 +56,7 @@
   --danger: #cc4444;
   --warn: #e5c07b;
   --ok: #00c950;
+  --task-done: #8b93e6;
   --up: #ff6b6b;
   --down: #6aa3ff;
   --on-accent: #151110;

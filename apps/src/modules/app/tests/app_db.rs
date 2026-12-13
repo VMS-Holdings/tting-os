@@ -90,10 +90,18 @@ fn tools_register_against_real_skills() {
         "app.scrum",
         "app.scrum_save",
         "app.search",
+        "workspaces.list",
     ] {
         assert!(rpc.names().contains(&m), "{m}");
     }
     assert!(!rpc.names().contains(&"app.merge"));
+}
+
+#[tokio::test]
+async fn workspaces_list_falls_back_to_default() {
+    let c = ctx(None);
+    let w = call(&c, "workspaces.list", json!({})).await;
+    assert_eq!(w["items"], json!([{"name": "default", "projects": []}]));
 }
 
 async fn call(c: &Arc<Ctx>, m: &str, a: Value) -> Value {

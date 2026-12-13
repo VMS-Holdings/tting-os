@@ -1,0 +1,16 @@
+{
+  "title": "备忘",
+  "description": "随手记下——收件箱 {inbox} 条 · 已关联任务 {ctx} 条",
+  "placeholder": "写下备忘，按 Enter 添加",
+  "inbox": "收件箱",
+  "inbox_hint": "尚未关联任务的备忘",
+  "with_context": "已关联",
+  "with_context_hint": "已关联任务的备忘",
+  "inbox_empty": "收件箱是空的",
+  "inbox_empty_desc": "在上方输入并按 Enter 即可添加。",
+  "ctx_empty": "没有关联任务的备忘",
+  "added": "已添加备忘",
+  "edit_label": "编辑备忘",
+  "to_task": "转为任务",
+  "made_task": "已转为任务"
+}

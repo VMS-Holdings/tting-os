@@ -1,8 +1,137 @@
-// 서버 RPC. Tauri 안에서는 invoke, 브라우저 개발(VITE_TTING_OS_LIVE=1)에서는 Vite 프록시로 실제 서버를 부른다.
-import { invoke } from '@tauri-apps/api/core'
-import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+// 서버 RPC 계층. Tauri 안에서는 invoke('tting_os_call' | 'tting_os_batch'), 브라우저에서는 고정 자료,
+// 개발 전용 VITE_TTING_OS_LIVE=1 이면 Vite 프록시(/agent)로 실제 서버를 부른다. 렌더러는 127.0.0.1 로 직접 fetch 하지 않는다 (b07 §2).
+import type * as T from './api-types'
 
-export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+type Ok = { ok: true } | Record<string, unknown> | null
+
+/** 할 일 RPC 가 받는 workspace (b01 §1-1). 비우면 서버가 기본 workspace 를 쓴다 */
+type Ws = { workspace?: string }
+
+/** 메서드 이름 → [인자, 반환]. 이름 · 모양은 Universe RPC 계약을 그대로 따른다 */
+interface Methods {
+  'workspaces.list': [{}, { items: T.Workspace[] }]
+  'app.today': [Ws, T.TodayResult]
+  'app.tasks': [Ws & { status?: string; topic?: string; q?: string; limit?: number }, { items: T.Item[] }]
+  'app.item': [{ ref: string }, T.ItemDetail]
+  'app.capture': [
+    Ws & {
+      kind: 'task' | 'note'
+      title: string
+      body?: string
+      status?: string
+      priority_level?: T.Priority
+      due?: string
+      context_ref?: string
+      project?: string
+    },
+    T.Item,
+  ]
+  'app.update': [{ ref: string; title?: string; body?: string; priority_level?: T.Priority | ''; project?: string; due?: string | null; tags?: string[] }, T.Item]
+  'app.move': [{ ref: string; status: T.TaskStatus }, T.Item]
+  'app.decide': [{ ref: string; action: 'tomorrow' | 'date' | 'today' | 'ignore'; until?: string }, Ok]
+  'app.undo': [{ ref: string }, Ok]
+  'app.delete': [{ ref: string }, Ok]
+  'app.finish': [{ ref: string }, Ok]
+  'app.memos': [Ws, { inbox: T.Item[]; with_context: T.Item[] }]
+  'app.notes': [Ws & { period: 'weekly' | 'monthly' | 'quarterly'; date?: string }, T.NotesResult]
+  'app.timeline': [Ws & { from: string; to: string; person?: string }, T.TimelineResult]
+  'app.members': [Ws, { people: T.Person[] }]
+  'app.scrum': [Ws & { kind: 'morning' | 'evening' }, { text: string }]
+  'app.scrum_save': [{ handle?: string; kind: 'morning' | 'evening'; text: string }, { ok: true; saved: boolean; handle: string; kind: string }]
+  'app.merge': [{ keep: string; merge: string[] }, { keep: string; merged: string[] }]
+  'app.search': [Ws & { q: string; sections?: T.SearchSection[] }, { sections: Record<T.SearchSection, T.SearchHit[]> }]
+  'chat.rooms': [{ date?: string; task?: string }, { items: T.Session[] }]
+  'chat.room': [{ session: string }, T.Session]
+  'chat.create': [{ task?: string; model?: string; title?: string }, T.Session]
+  'chat.messages': [{ session: string; before_seq?: number; limit?: number }, { items: T.Message[] }]
+  'chat.send': [{ session: string; text: string }, Ok]
+  'chat.stop': [{ session: string }, Ok]
+  'chat.approve': [{ session: string; request_id: string; allow: boolean }, Ok]
+  'chat.set_model': [{ session: string; model: string }, Ok]
+  'chat.set_done': [{ session: string; done: boolean }, Ok]
+  'chat.delete': [{ session: string }, Ok]
+  'chat.trace': [{ session: string; tool_id: string }, T.TraceResult]
+  'chat.processes': [{}, { items: T.ChatProcess[] }]
+  'agents.overview': [{}, T.AgentsOverview]
+  'agents.set_system_model': [{ role: T.SystemModelRole; model: string }, Ok]
+  'agents.switch': [{ provider: string; account: string }, Ok]
+  'agents.work': [{}, T.WorkDesign]
+  'agents.set_area': [{ area: T.WorkArea; model?: string; effort?: T.Effort; ask?: string[]; deny?: string[] }, T.WorkDesign]
+  'agents.save_role': [{ name: string; title?: string; model?: string; effort?: T.Effort; rules?: string }, T.WorkDesign]
+  'agents.delete_role': [{ name: string }, T.WorkDesign]
+  'skills.get': [{ id: string }, T.SkillDoc]
+  'skills.save': [{ id: string; sections: Record<string, string> }, T.SkillDoc]
+  'skills.reset': [{ id: string }, T.SkillDoc]
+  'runs.list': [{ task?: string; state?: string; limit?: number }, { items: T.Run[] }]
+  'runs.get': [{ run: string }, T.RunWithMessages]
+  'runs.start': [{ task: string; note: string; role?: string; model?: string }, T.Run]
+  'runs.start_many': [
+    Ws & { status?: string; topic?: string; q?: string; refs?: string[]; note: string; role?: string; model?: string; limit?: number },
+    T.StartManyResult,
+  ]
+  'runs.reply': [{ run: string; text: string }, Ok]
+  'runs.stop': [{ run: string }, Ok]
+  'runs.restart': [{ run: string }, Ok]
+  'runs.restart_session': [{ run: string }, Ok]
+  'runs.accept': [{ run: string }, Ok]
+  'runs.discard': [{ run: string }, Ok]
+  'runs.seen': [{ run: string }, Ok]
+  'preview.comments': [{ run: string }, { items: T.PreviewComment[] }]
+  'preview.add': [{ run: string; anchor?: string; quote?: string; body: string }, T.PreviewComment]
+  'preview.send': [{ run: string }, Ok]
+  'preview.html': [{ run: string }, { html: string }]
+  'schedules.list': [{}, { items: T.Schedule[] }]
+  'schedules.save': [
+    { id?: string; title: string; note: string; weekdays: number[]; at_minute: number; recur?: T.Recur; enabled: boolean; role?: string; model?: string },
+    T.Schedule,
+  ]
+  'schedules.delete': [{ id: string }, Ok]
+  'jobs.list': [{}, { items: T.BatchJob[] }]
+  'jobs.save': [
+    { id?: string; title: string; prompt: string; recur: T.Recur; model?: string; effort?: T.Effort; tools: 'none' | 'read'; notify: boolean; enabled: boolean },
+    T.BatchJob,
+  ]
+  'jobs.delete': [{ id: string }, Ok]
+  'jobs.run_now': [{ id: string }, T.BatchJobRun]
+  'jobs.history': [{ id: string; limit?: number }, { items: T.BatchJobRun[] }]
+  'knowledge.search': [{ q: string; limit?: number; semantic?: boolean }, { items: T.KnowledgeHit[] }]
+  'knowledge.graph': [{ types?: string[]; tier?: string; q?: string }, T.GraphResult]
+  'knowledge.node': [{ key: string }, T.NodeDetail]
+  'knowledge.health': [{}, T.KnowledgeHealth]
+  'knowledge.refresh': [{}, Ok]
+  'knowledge.check_duplicate': [{ title: string; description?: string; repo?: string; topic?: string }, T.DuplicateCheck]
+  'knowledge.judge_duplicate': [{ title: string; description?: string; repo?: string; topic?: string }, T.JudgedDuplicate]
+  'knowledge.pending': [{}, T.KnowledgePending]
+  'knowledge.review': [{ id: string; verdict: 'confirm' | 'reject' | 'pin' }, Ok]
+  'knowledge.resolve': [{ id: string; resolution: string }, Ok]
+  'vault.list': [{}, { items: T.Vault[] }]
+  'vault.save': [{ name: string; title?: string }, Ok]
+  'vault.delete': [{ name: string }, Ok]
+  'vault.set_default': [{ name: string }, Ok]
+  'vault.check': [{ name: string }, Ok]
+  'settings.kg': [{}, T.KgSettings]
+  'settings.set_kg': [{ backend: 'postgres' | 'neo4j'; neo4j?: { uri: string; user: string; password?: string } }, Ok]
+  'settings.test_neo4j': [{}, { ok: boolean; detail?: string }]
+  'settings.sync_neo4j': [{}, Ok]
+  'settings.get': [{}, SettingsView]
+  'settings.set': [{ path: string; value: unknown; revision: string }, { revision: string; restart_required?: boolean }]
+  'settings.save_raw': [{ raw: string; revision: string }, { revision: string; restart_required?: boolean }]
+  'settings.set_secret': [{ key: string; value: string }, Ok]
+  'settings.delete_secret': [{ key: string }, Ok]
+  'settings.loops': [{}, { items: T.LoopSetting[] }]
+  'settings.set_loop': [{ name: string; every_minutes?: number; enabled?: boolean; weekdays_only?: boolean }, { items: T.LoopSetting[] }]
+  'outputs.list': [{ state?: string; limit?: number }, { items: T.Output[] }]
+  'outputs.cancel': [{ id: string }, Ok]
+  'watch.list': [{ state?: string }, { items: T.WatchWithTask[] }]
+  'watch.set': [{ ref: string; state: 'wait' | 'pause' | 'delete' }, Ok]
+  'watch.add': [{ ref: string; url: string }, Ok]
+  'watch.check_now': [{ id: string }, Ok]
+  'doctor.run': [{}, { checks: T.DoctorCheck[] }]
+}
+
+export type Method = keyof Methods
+export type ArgsOf<M extends Method> = Methods[M][0]
+export type ResultOf<M extends Method> = Methods[M][1]
 
 export interface RpcError {
   code: string
@@ -11,62 +140,191 @@ export interface RpcError {
   message: string
 }
 
+/** 서버 오류. 화면은 key 로 번역하고, 없으면 서버가 요청 언어로 만든 message 를 쓴다 */
 export class CallError extends Error {
   constructor(public readonly error: RpcError) {
     super(error.message)
   }
+  get code(): string {
+    return this.error.code
+  }
 }
 
+let translator: ((key: string, vars?: Record<string, string | number>) => string) | null = null
+/** i18n 이 번역 함수를 건다 (api ↔ i18n 순환 import 를 피한다) */
+export function setErrorTranslator(f: (key: string, vars?: Record<string, string | number>) => string): void {
+  translator = f
+}
+
+export function errorText(e: unknown): string {
+  if (e instanceof CallError && e.error.key && translator) {
+    const s = translator(e.error.key, e.error.vars)
+    if (s !== e.error.key) return s
+  }
+  return e instanceof Error ? e.message : String(e)
+}
+
+export function withTimeout<R>(p: Promise<R>, ms: number): Promise<R> {
+  return new Promise((resolve, reject) => {
+    const h = setTimeout(() => reject(new CallError({ code: 'timeout', message: `${ms / 1000}s` })), ms)
+    p.then(
+      (v) => (clearTimeout(h), resolve(v)),
+      (e: unknown) => (clearTimeout(h), reject(e)),
+    )
+  })
+}
+
+export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+export const liveBrowser = !inTauri && import.meta.env.DEV && import.meta.env.VITE_TTING_OS_LIVE === '1'
+/** 고정 자료 모드: 브라우저(라이브 아님) 또는 VITE_TTING_OS_FIXTURE=1 */
+export const fixtureMode = (!inTauri && !liveBrowser) || import.meta.env.VITE_TTING_OS_FIXTURE === '1'
+
 type Envelope = { ok: true; value: unknown } | { ok: false; error: RpcError }
+type Transport = {
+  call(method: string, args: unknown): Promise<Envelope>
+  batch(calls: { method: string; args: unknown }[]): Promise<{ results: Envelope[] }>
+}
 
 let lang = 'en'
-/** 요청 헤더 언어 (서버가 오류 문구를 이 언어로 만든다). */
+/** 요청 헤더 언어 (서버가 오류 문구를 이 언어로 만든다) */
 export function setRequestLanguage(l: string) {
   lang = l
 }
 
-export async function call<T>(method: string, args: Record<string, unknown> = {}): Promise<T> {
-  let env: Envelope
-  if (inTauri) {
-    env = await invoke<Envelope>('tting_os_call', { method, args })
-  } else {
-    const r = await fetch('/agent/call', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-tting-os-lang': lang },
-      body: JSON.stringify({ method, args }),
-    })
-    env = (await r.json()) as Envelope
+const post = async <R,>(body: unknown): Promise<R> => {
+  const r = await fetch('/agent/call', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-tting-os-lang': lang },
+    body: JSON.stringify(body),
+  })
+  return (await r.json()) as R
+}
+
+const liveTransport: Transport = {
+  call: (method, args) => post<Envelope>({ method, args }),
+  batch: (calls) => post<{ results: Envelope[] }>({ calls }),
+}
+
+let transport: Promise<Transport> | null = null
+function getTransport(): Promise<Transport> {
+  if (!transport) {
+    transport = fixtureMode
+      ? import('./fixtures').then((m) => m.fixtureTransport as Transport)
+      : liveBrowser
+        ? Promise.resolve(liveTransport)
+        : import('@tauri-apps/api/core').then(({ invoke }) => ({
+            call: (method, args) => invoke<Envelope>('tting_os_call', { method, args }),
+            batch: (calls) => invoke<{ results: Envelope[] }>('tting_os_batch', { calls }),
+          }))
   }
-  if (env.ok) return env.value as T
-  throw new CallError(env.error)
+  return transport
 }
 
-/** 데스크톱 쪽 명령. 브라우저에서는 아무것도 하지 않는다. */
-export async function shell<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T | undefined> {
+/** workspace 를 받는 RPC. 화면이 따로 주지 않으면 지금 고른 workspace 를 붙인다 */
+export const WS_METHODS: ReadonlySet<string> = new Set([
+  'app.today',
+  'app.tasks',
+  'app.capture',
+  'app.memos',
+  'app.notes',
+  'app.timeline',
+  'app.members',
+  'app.scrum',
+  'app.search',
+  'runs.start_many',
+])
+let workspace: string | null = null
+export function setRequestWorkspace(w: string | null): void {
+  workspace = w
+}
+const withWorkspace = (method: string, args: unknown): unknown =>
+  workspace && WS_METHODS.has(method) && !(args as Ws | null)?.workspace ? { ...(args as object), workspace } : args
+
+export async function call<M extends Method>(method: M, args: ArgsOf<M> = {} as ArgsOf<M>): Promise<ResultOf<M>> {
+  const t = await getTransport()
+  const env = await t.call(method, withWorkspace(method, args))
+  if (!env.ok) throw new CallError(env.error)
+  return env.value as ResultOf<M>
+}
+
+export async function batch(calls: { method: Method; args?: unknown }[]): Promise<Envelope[]> {
+  const t = await getTransport()
+  const r = await t.batch(calls.map((c) => ({ method: c.method, args: withWorkspace(c.method, c.args ?? {}) })))
+  return r.results
+}
+
+export async function shell<R>(cmd: string, args: Record<string, unknown> = {}): Promise<R | undefined> {
   if (!inTauri) return undefined
-  return invoke<T>(cmd, args)
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke<R>(cmd, args)
 }
 
-export interface ServerEvent {
-  kind: string
-  data: Record<string, unknown>
+export async function openUrl(url: string): Promise<void> {
+  if (!/^https?:\/\//i.test(url)) return
+  if (inTauri) await shell('open_url', { url })
+  else window.open(url, '_blank', 'noopener')
 }
 
-export function onServerEvent(f: (e: ServerEvent) => void): () => void {
+export async function appVersion(): Promise<string | null> {
+  if (!inTauri) return null
+  return (await shell<string>('app_version')) ?? null
+}
+
+export async function watchdogState(): Promise<T.WatchdogState> {
+  if (!inTauri) return 'healthy'
+  return ((await shell<string>('watchdog_state')) as T.WatchdogState | undefined) ?? 'healthy'
+}
+
+export async function watchdogRestart(): Promise<void> {
+  await shell('restart_servers')
+}
+
+/** 경로를 파일 관리자로 (폴더는 열고, 파일은 골라 보여 준다). Tauri 밖에서는 false */
+export async function revealPath(path: string): Promise<boolean> {
+  if (!inTauri) return false
+  await shell('reveal_path', { path })
+  return true
+}
+
+type Listener = (e: T.ServerEvent) => void
+const listeners = new Set<Listener>()
+let wired = false
+
+export function emitLocal(e: T.ServerEvent): void {
+  for (const l of listeners) l(e)
+}
+
+export function onServerEvent(l: Listener): () => void {
+  listeners.add(l)
+  if (!wired) {
+    wired = true
+    if (inTauri) {
+      void import('@tauri-apps/api/event').then(({ listen }) => {
+        void listen<T.ServerEvent>('tting-os://event', (ev) => emitLocal(ev.payload))
+      })
+    } else if (liveBrowser) {
+      const es = new EventSource('/agent/events')
+      for (const kind of ['chat', 'run', 'task', 'notice', 'changed']) {
+        es.addEventListener(kind, (ev) => emitLocal(JSON.parse((ev as MessageEvent<string>).data) as T.ServerEvent))
+      }
+    }
+  }
+  return () => listeners.delete(l)
+}
+
+export async function onShellEvent<P>(name: 'tting-os://watchdog' | 'tting-os://theme' | 'tting-os://route', cb: (p: P) => void): Promise<() => void> {
   if (!inTauri) return () => {}
-  let un: UnlistenFn | undefined
-  void listen<ServerEvent>('tting-os://event', (e) => f(e.payload)).then((u) => (un = u))
-  return () => un?.()
+  const { listen } = await import('@tauri-apps/api/event')
+  return listen<P>(name, (ev) => cb(ev.payload))
 }
 
 export function onWatchdog(f: (state: string) => void): () => void {
-  if (!inTauri) return () => {}
-  let un: UnlistenFn | undefined
-  void listen<string>('tting-os://watchdog', (e) => f(e.payload)).then((u) => (un = u))
-  return () => un?.()
+  let off: (() => void) | undefined
+  void onShellEvent<string>('tting-os://watchdog', f).then((u) => (off = u))
+  return () => off?.()
 }
 
-// settings.get 결과
+// settings.get 결과 (S1)
 export type ThemePref = 'system' | 'light' | 'dark'
 export interface SettingsView {
   raw: string

@@ -1,0 +1,17 @@
+{
+  "title": "Membros",
+  "description": "{n, plural, one {# membro} other {# membros}} — tarefas em aberto · scrum · esta semana",
+  "me": "Eu",
+  "people": "Pessoas",
+  "open": "Tarefas em aberto",
+  "doing": "Em andamento",
+  "review": "Revisão",
+  "overdue": "Atrasadas",
+  "open_empty": "Nenhuma tarefa em aberto",
+  "scrum": "Scrum",
+  "scrum_empty": "Nenhum scrum hoje ainda",
+  "weekly": "Esta semana",
+  "weekly_desc": "Últimos 7 dias",
+  "weekly_empty": "Nada registrado nos últimos 7 dias",
+  "pick": "Escolha um membro à esquerda"
+}

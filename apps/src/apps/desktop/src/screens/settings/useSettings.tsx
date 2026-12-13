@@ -2,7 +2,7 @@
 import * as React from 'react'
 import { call, onServerEvent, type SettingsView } from '../../api'
 import { setLang } from '../../i18n'
-import { setTheme } from '../../theme'
+import { setTheme } from '../../shell/theme'
 
 interface Ctx {
   data: SettingsView | null
@@ -17,7 +17,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = React.useState<string | null>(null)
   const reload = React.useCallback(async () => {
     try {
-      const v = await call<SettingsView>('settings.get')
+      const v = await call('settings.get')
       setData(v)
       setError(null)
       setLang(v.language)

@@ -6238,6 +6238,7 @@ dependencies = [
  "tting-os-runtime",
  "tting-os-scrub",
  "tting-os-server-kit",
+ "tting-os-testkit",
  "walkdir",
 ]
 

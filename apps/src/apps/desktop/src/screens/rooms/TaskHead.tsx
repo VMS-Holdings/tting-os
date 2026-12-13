@@ -1,0 +1,270 @@
+// 할 일 작업대 왼쪽 위: 제목 · 상태 · 옮기기 · 고치기 · 자세히 · 지우기 + 끝낼지 묻는 배너
+import {
+  AlertDialog,
+  Banner,
+  Button,
+  Dialog,
+  DialogContent,
+  ErrorLine,
+  Field,
+  IconButton,
+  Input,
+  KeyValue,
+  ListRow,
+  Markdown,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuLabel,
+  MenuTrigger,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Skeleton,
+  Status,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Textarea,
+} from '@tting-os/ui'
+import { ArrowRightLeft, ExternalLink, Info, Pencil, RefreshCw, Trash2 } from 'lucide-react'
+import * as React from 'react'
+import { openUrl } from '../../api'
+import { TASK_STATUSES, type ItemDetail, type TaskStatus } from '../../api-types'
+import { ago, shortDate, useT } from '../../i18n'
+import { act } from '../../shell/data'
+import { go } from '../../shell/nav'
+import { pushUndoRef } from '../../shell/undo'
+import { moveTask, statusLabel, StatusIcon, StatusName } from '../../parts/task'
+
+export function TaskHead({ detail, error, reload, compact }: { detail?: ItemDetail; error: string | null; reload: () => void; compact?: boolean }) {
+  const t = useT()
+  const [editing, setEditing] = React.useState(false)
+  const [confirmDelete, setConfirmDelete] = React.useState(false)
+  if (error && !detail) return <ErrorLine className="p-4" onRetry={reload}>{error}</ErrorLine>
+  if (!detail)
+    return (
+      <div className="flex flex-col gap-2 p-4">
+        <Skeleton className="h-5 w-2/3" />
+        <Skeleton className="h-4 w-1/3" />
+      </div>
+    )
+  const { item } = detail
+  const ref = item.ref
+  const finishAsk = item.meta.finish_ask === true && item.status !== 'done'
+
+  const move = (status: TaskStatus) => void moveTask(item, status).then(reload)
+
+  return (
+    <div className="flex h-full min-h-0 flex-col overflow-y-auto">
+      <div className="flex items-start gap-2 px-4 pt-3">
+        <div className="min-w-0 flex-1">
+          <h1 className={compact ? 'line-clamp-2 text-sub font-semibold text-ink' : 'text-body font-semibold text-ink'}>{item.title}</h1>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink2">
+            <StatusName status={item.status} />
+            <span className="font-mono">{ref}</span>
+            {item.due ? <span>{t('common.due', { date: shortDate(item.due) })}</span> : null}
+            {detail.live_runs.length ? <span>{t('chat.live_runs', { n: detail.live_runs.length })}</span> : null}
+            {item.url ? (
+              <button type="button" className="inline-flex cursor-default items-center gap-1 hover:text-ink" onClick={() => void openUrl(item.url!)}>
+                <ExternalLink className="size-3" />
+                {item.source}
+              </button>
+            ) : null}
+          </div>
+          {item.body && !compact ? <p className="mt-1.5 line-clamp-2 text-meta text-ink2">{item.body.replace(/[*`]/g, '').replace(/^\s*[#>-]+\s*/gm, '').replace(/\s+/g, ' ').trim()}</p> : null}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-1 px-3 pt-2 pb-3">
+        <Menu>
+          <MenuTrigger asChild>
+            <Button size="sm" variant="ghost">
+              <ArrowRightLeft />
+              {t('chat.move')}
+            </Button>
+          </MenuTrigger>
+          <MenuContent align="start">
+            <MenuLabel>{t('common.move_to')}</MenuLabel>
+            {TASK_STATUSES.map((s) => (
+              <MenuItem key={s} disabled={s === item.status} onSelect={() => move(s)}>
+                <StatusIcon status={s} />
+                {statusLabel(s)}
+              </MenuItem>
+            ))}
+          </MenuContent>
+        </Menu>
+        <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+          <Pencil />
+          {t('common.edit')}
+        </Button>
+        {detail.watch ? (
+          <Button size="sm" variant="ghost" onClick={() => void act('watch.check_now', { id: detail.watch!.id }).then(reload)}>
+            <RefreshCw />
+            {t('chat.gather_now')}
+          </Button>
+        ) : null}
+        <Details detail={detail} />
+        <span className="flex-1" />
+        <IconButton label={t('common.delete')} size="sm" onClick={() => setConfirmDelete(true)}>
+          <Trash2 />
+        </IconButton>
+      </div>
+      {finishAsk ? (
+        <div className="px-4 pb-3">
+          <Banner
+            tone="accent"
+            title={t('chat.finish_ask')}
+            actions={
+              <Button size="sm" variant="primary" onClick={() => void act('app.finish', { ref }).then((r) => r && reload())}>
+                {t('common.done')}
+              </Button>
+            }
+          >
+            {t('chat.finish_ask_hint')}
+          </Banner>
+        </div>
+      ) : null}
+      <EditDialog open={editing} onOpenChange={setEditing} detail={detail} onSaved={reload} />
+      <AlertDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={t('chat.delete_title')}
+        description={item.title ?? ''}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        danger
+        onConfirm={() =>
+          void act('app.delete', { ref }).then((r) => {
+            if (!r) return
+            go({ screen: 'rooms' })
+            pushUndoRef(t('common.deleted'), ref)
+          })
+        }
+      />
+    </div>
+  )
+}
+
+function Details({ detail }: { detail: ItemDetail }) {
+  const t = useT()
+  const { item } = detail
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="ghost">
+          <Info />
+          {t('chat.details')}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-popover p-0">
+        <Tabs defaultValue="desc">
+          <TabsList className="px-3">
+            <TabsTrigger value="desc">{t('chat.tab_description')}</TabsTrigger>
+            <TabsTrigger value="merged" count={detail.merged_from.length}>
+              {t('chat.tab_merged')}
+            </TabsTrigger>
+            <TabsTrigger value="watch">{t('chat.tab_watch')}</TabsTrigger>
+            <TabsTrigger value="refs" count={detail.refs.length}>
+              {t('chat.tab_refs')}
+            </TabsTrigger>
+            <TabsTrigger value="comments" count={detail.comments.length}>
+              {t('chat.tab_comments')}
+            </TabsTrigger>
+          </TabsList>
+          <div className="max-h-scroll overflow-y-auto p-3">
+            <TabsContent value="desc">
+              {item.body ? <Markdown compact>{item.body}</Markdown> : <Empty />}
+            </TabsContent>
+            <TabsContent value="merged">
+              {detail.merged_from.length ? (
+                detail.merged_from.map((m) => (
+                  <ListRow key={m.ref} title={m.title} subtitle={m.ref} meta={<Status tone={m.state === 'done' ? 'ok' : 'accent'} pulse={m.state !== 'done'} label={t(m.state === 'done' ? 'chat.merged_done' : 'chat.merged_summarizing')} />} interactive={false} />
+                ))
+              ) : (
+                <Empty />
+              )}
+            </TabsContent>
+            <TabsContent value="watch">
+              {detail.watch ? (
+                <KeyValue
+                  rows={[
+                    { k: t('chat.watch_state'), v: <Status tone={detail.watch.state === 'wait' ? 'accent' : 'idle'} label={detail.watch.state.toUpperCase()} /> },
+                    { k: t('chat.watch_schedule'), v: detail.watch.schedule },
+                    { k: t('chat.watch_last'), v: ago(detail.watch.last_checked) || '—' },
+                  ]}
+                />
+              ) : (
+                <Empty />
+              )}
+            </TabsContent>
+            <TabsContent value="refs">
+              {detail.refs.length ? (
+                detail.refs.map((r) => (
+                  <ListRow key={r.url} title={r.title ?? r.url} subtitle={r.kind} onClick={() => void openUrl(r.url)} leading={<ExternalLink className="size-4 text-ink2" />} />
+                ))
+              ) : (
+                <Empty />
+              )}
+            </TabsContent>
+            <TabsContent value="comments">
+              {detail.comments.length ? (
+                detail.comments.map((c) => <ListRow key={c.id} title={c.title ?? c.body ?? ''} subtitle={ago(c.created_at)} interactive={false} />)
+              ) : (
+                <Empty />
+              )}
+            </TabsContent>
+          </div>
+        </Tabs>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function Empty() {
+  const t = useT()
+  return <div className="py-4 text-center text-meta text-ink2">{t('common.empty')}</div>
+}
+
+function EditDialog({ open, onOpenChange, detail, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; detail: ItemDetail; onSaved: () => void }) {
+  const t = useT()
+  const [title, setTitle] = React.useState(detail.item.title ?? '')
+  const [body, setBody] = React.useState(detail.item.body ?? '')
+  React.useEffect(() => {
+    if (open) {
+      setTitle(detail.item.title ?? '')
+      setBody(detail.item.body ?? '')
+    }
+  }, [open, detail])
+  const save = async () => {
+    if (await act('app.update', { ref: detail.item.ref, title, body })) {
+      onOpenChange(false)
+      onSaved()
+    }
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        title={t('chat.edit_title')}
+        closeLabel={t('common.close')}
+        footer={
+          <>
+            <Button onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
+            <Button variant="primary" disabled={!title.trim()} onClick={() => void save()}>
+              {t('common.save')}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <Field label={t('chat.field_title')} htmlFor="task-title">
+            <Input id="task-title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+          <Field label={t('chat.field_body')} htmlFor="task-body">
+            <Textarea id="task-body" rows={8} value={body} onChange={(e) => setBody(e.target.value)} />
+          </Field>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}

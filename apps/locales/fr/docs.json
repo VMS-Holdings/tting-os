@@ -1,0 +1,11 @@
+{
+  "title": "Documentation",
+  "description": "{n, plural, one {# guide} other {# guides}} · ⌘[ pour revenir en arrière",
+  "not_found": "Guide introuvable",
+  "group_start": "Prise en main",
+  "group_work": "Tâches",
+  "group_runs": "Discussions et Runs",
+  "group_knowledge": "Connaissances",
+  "group_auto": "Automatisation",
+  "group_settings": "Réglages"
+}

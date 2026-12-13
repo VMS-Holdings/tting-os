@@ -4,6 +4,7 @@
   "error.invalid_language": "対応していない言語です: {language}",
   "error.keyring_unavailable": "システムの資格情報ストアを利用できません。",
   "error.invalid_secret_key": "無効な秘密情報名です: {key}",
+  "notice.job_done": "予約ジョブ「{title}」が終了しました",
   "error.vault_not_found": "Vault が見つかりません: {name}",
   "error.account_token_missing": "{source} のアカウントが接続されていません。設定 → 接続 で接続してください。",
   "error.project_not_configured": "プロジェクト {project} はワークスペースにありません。",
@@ -18,5 +19,8 @@
   "error.run_not_found": "Run が見つかりません: {run}",
   "error.chat_not_found": "会話が見つかりません: {session}",
   "error.invalid_branch": "このブランチ名は使えません: {branch}",
-  "error.invalid_project": "無効なプロジェクト（workspace/project の形式）: {project}"
+  "error.invalid_project": "無効なプロジェクト（workspace/project の形式）: {project}",
+  "error.invalid_vault_name": "使えない vault 名です: {name}。英小文字 · 数字 · - _ だけ使えます。",
+  "error.vault_is_default": "{name} は既定の vault です。先に別の vault を既定にしてください。",
+  "error.vault_not_empty": "{name} vault にまだファイルがあります。先に移動または削除してください。"
 }

@@ -4,6 +4,7 @@
   "error.invalid_language": "不支持的语言：{language}",
   "error.keyring_unavailable": "系统凭据存储不可用。",
   "error.invalid_secret_key": "无效的密钥名称：{key}",
+  "notice.job_done": "定时任务“{title}”已完成",
   "error.vault_not_found": "找不到 Vault：{name}",
   "error.account_token_missing": "未连接 {source} 账户。请在 设置 → 连接 中连接。",
   "error.project_not_configured": "项目 {project} 不在你的工作区中。",
@@ -18,5 +19,8 @@
   "error.run_not_found": "找不到 Run：{run}",
   "error.chat_not_found": "找不到对话：{session}",
   "error.invalid_branch": "不能使用此分支名：{branch}",
-  "error.invalid_project": "无效的项目（应为 workspace/project）：{project}"
+  "error.invalid_project": "无效的项目（应为 workspace/project）：{project}",
+  "error.invalid_vault_name": "无效的 vault 名称：{name}。只能使用小写字母、数字、- 和 _。",
+  "error.vault_is_default": "{name} 是默认 vault。请先将其他 vault 设为默认。",
+  "error.vault_not_empty": "{name} vault 中仍有文件。请先移走或删除。"
 }

@@ -286,8 +286,26 @@ async fn scrum_save(ctx: &Ctx, a: ScrumSaveArgs) -> AppResult<Value> {
     Ok(json!({"ok": true, "saved": saved, "handle": handle, "kind": a.kind}))
 }
 
+/// 화면의 workspace 고르기 목록. 설정에 없으면 할 일이 들어가는 `default` 하나 (b01 §1-1).
+fn workspaces(ctx: &Ctx) -> Value {
+    let cfg = ctx.config();
+    let items: Vec<Value> = cfg
+        .workspaces
+        .iter()
+        .filter(|w| !w.name.trim().is_empty())
+        .map(|w| json!({"name": w.name, "projects": w.projects.iter().map(|p| json!({"name": p.name})).collect::<Vec<_>>()}))
+        .collect();
+    if items.is_empty() {
+        return json!({"items": [{"name": cfg.default_workspace(), "projects": []}]});
+    }
+    json!({"items": items})
+}
+
 pub(crate) fn build(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
+    r.handle(&ctx, "workspaces.list", |c, _: NoArgs| async move {
+        Ok(workspaces(&c))
+    });
     r.handle(&ctx, "app.today", |c, a: WorkspaceArgs| async move {
         today(&c, a.workspace).await
     });

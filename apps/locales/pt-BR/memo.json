@@ -1,0 +1,16 @@
+{
+  "title": "Memo",
+  "description": "Anote tudo na hora — {inbox} na caixa de entrada · {ctx} anexados a tarefas",
+  "placeholder": "Escreva um memo e pressione Enter",
+  "inbox": "Caixa de entrada",
+  "inbox_hint": "Memos ainda não anexados a uma tarefa",
+  "with_context": "Com contexto",
+  "with_context_hint": "Memos anexados a uma tarefa",
+  "inbox_empty": "A caixa de entrada está vazia",
+  "inbox_empty_desc": "Digite acima e pressione Enter para adicionar um.",
+  "ctx_empty": "Nenhum memo anexado a tarefas",
+  "added": "Memo adicionado",
+  "edit_label": "Editar memo",
+  "to_task": "Transformar em tarefa",
+  "made_task": "Transformado em tarefa"
+}

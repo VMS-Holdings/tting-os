@@ -1,0 +1,261 @@
+// Trigger: Watch (WAIT · PAUSE · DONE) 와 Scheduler (예약 Run — 목록 · 편집 창은 schedules.tsx)
+import {
+  AlertDialog,
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  DialogContent,
+  Dot,
+  EmptyState,
+  ErrorLine,
+  Field,
+  IconButton,
+  Input,
+  ListRow,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+  PageHeader,
+  ScrollArea,
+  Section,
+  SkeletonList,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  toast,
+} from '@tting-os/ui'
+import { Eye, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
+import * as React from 'react'
+import type { Schedule, WatchWithTask } from '../../api-types'
+import { ago, hhmm, type MsgKey, useT } from '../../i18n'
+import { sourceName } from '../../parts/task'
+import { act, useLatest } from '../../shell/data'
+import { go, type ScreenProps, taskRoute } from '../../shell/nav'
+import { ScheduleDialog, ScheduleList, useSchedules } from './schedules'
+
+const TASK_REF_EXAMPLE = '#T1003'
+const URL_EXAMPLE = 'https://'
+
+const STATES = ['wait', 'pause', 'done'] as const
+
+export default function TriggerScreen({ route, active }: ScreenProps) {
+  const t = useT()
+  const tab = route.tab === 'scheduler' ? 'scheduler' : 'watch'
+  const watches = useLatest('watch.list', {}, { active, scopes: ['watch'] })
+  const schedules = useSchedules(active)
+  const [adding, setAdding] = React.useState(false)
+  const [editing, setEditing] = React.useState<Partial<Schedule> | null>(null)
+  return (
+    <Tabs value={tab} onValueChange={(v) => go({ screen: 'trigger', tab: v })} className="flex h-full min-h-0 flex-col">
+      <PageHeader
+        title={t('trigger.title')}
+        description={t('trigger.desc')}
+        actions={
+          tab === 'watch' ? (
+            <Button size="sm" onClick={() => setAdding(true)}>
+              <Plus />
+              {t('trigger.add_watch')}
+            </Button>
+          ) : (
+            <Button size="sm" onClick={() => setEditing({})} data-testid="new-schedule">
+              <Plus />
+              {t('trigger.new_schedule')}
+            </Button>
+          )
+        }
+        tabs={
+          <TabsList>
+            <TabsTrigger value="watch" count={watches.data?.items.length}>
+              {t('trigger.watches')}
+            </TabsTrigger>
+            <TabsTrigger value="scheduler" count={schedules.data?.items.length}>
+              {t('trigger.scheduler')}
+            </TabsTrigger>
+          </TabsList>
+        }
+      />
+      <ScrollArea className="flex-1">
+        <div className="mx-auto max-w-page-wide px-6 py-5">
+          <TabsContent value="watch">
+            {watches.error ? <ErrorLine onRetry={watches.reload}>{watches.error}</ErrorLine> : null}
+            {!watches.data ? (
+              <SkeletonList />
+            ) : !watches.data.items.length ? (
+              <EmptyState icon={<Eye />} title={t('trigger.no_watches')} />
+            ) : (
+              <div className="flex flex-col gap-5">
+                {STATES.map((s) => {
+                  const list = watches.data!.items.filter((w) => w.state === s)
+                  return (
+                    <Section
+                      key={s}
+                      title={
+                        <span className="inline-flex items-center gap-2">
+                          <span>{t(`trigger.state_${s}` as MsgKey)}</span>
+                          <span className="font-normal">{t(`trigger.state_desc_${s}` as MsgKey)}</span>
+                        </span>
+                      }
+                      count={list.length}
+                    >
+                      {list.length ? (
+                        <Card className="p-1">
+                          {list.map((w) => (
+                            <WatchRow key={w.id} w={w} reload={watches.reload} />
+                          ))}
+                        </Card>
+                      ) : (
+                        <p className="px-1 pb-1 text-meta text-ink2">{t('common.empty')}</p>
+                      )}
+                    </Section>
+                  )
+                })}
+              </div>
+            )}
+          </TabsContent>
+          <TabsContent value="scheduler">
+            <ScheduleList q={schedules} active={active} onEdit={setEditing} />
+          </TabsContent>
+        </div>
+      </ScrollArea>
+      {adding ? <AddWatchDialog onClose={() => setAdding(false)} onAdded={watches.reload} /> : null}
+      {editing ? <ScheduleDialog initial={editing} active={active} onClose={() => setEditing(null)} onSaved={schedules.reload} /> : null}
+    </Tabs>
+  )
+}
+
+function scheduleLabel(s: string | null | undefined, t: ReturnType<typeof useT>): string | null {
+  if (!s) return null
+  if (s === 'hourly') return t('trigger.sched_hourly')
+  const every = /^every[: ](\d+)m?$/.exec(s)
+  if (every) return t('trigger.sched_every', { n: Number(every[1]) })
+  if (s.startsWith('daily@')) return t('trigger.sched_daily', { time: s.slice(6) })
+  return s
+}
+
+function WatchRow({ w, reload }: { w: WatchWithTask; reload: () => void }) {
+  const t = useT()
+  const [del, setDel] = React.useState(false)
+  const set = async (state: 'wait' | 'pause' | 'delete', done: MsgKey) => {
+    if ((await act('watch.set', { ref: w.id, state })) !== undefined) {
+      toast(t(done), { level: 'ok' })
+      reload()
+    }
+  }
+  const when =
+    w.state === 'wait' && w.next_due
+      ? t('trigger.next_due', { when: hhmm(w.next_due) })
+      : t('trigger.last_checked', { when: w.last_checked ? ago(w.last_checked) : t('trigger.never') })
+  return (
+    <>
+      <ListRow
+        leading={<Dot tone={w.last_error ? 'danger' : w.state === 'wait' ? 'ink' : w.state === 'done' ? 'ok' : 'idle'} pulse={w.state === 'wait' && !w.last_error} label={w.last_error ?? t(`trigger.state_${w.state}` as MsgKey)} />}
+        title={
+          <span className="flex items-center gap-2">
+            <span className="truncate">{w.task?.title ?? w.task_id}</span>
+            {w.auto ? null : <Badge tone="outline">{t('trigger.manual')}</Badge>}
+          </span>
+        }
+        subtitle={
+          w.last_error ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Dot tone="danger" />
+              {w.last_error}
+            </span>
+          ) : (
+            [w.task?.ref, ...w.refs.map((r) => sourceName(r.kind)), scheduleLabel(w.schedule, t), when, w.last_changed ? t('trigger.last_changed', { when: ago(w.last_changed) }) : null].filter(Boolean).join(' · ')
+          )
+        }
+        onClick={() => w.task && go(taskRoute(w.task.ref))}
+        actions={
+          <>
+            {w.state !== 'done' ? (
+              <IconButton
+                label={t('trigger.check_now')}
+                onClick={() =>
+                  void act('watch.check_now', { id: w.id }).then((r) => {
+                    if (r === undefined) return
+                    toast(t('trigger.checked'), { level: 'ok' })
+                    reload()
+                  })
+                }
+              >
+                <RefreshCw />
+              </IconButton>
+            ) : null}
+            <Menu>
+              <MenuTrigger asChild>
+                <IconButton label={t('common.menu')} noTooltip>
+                  <MoreHorizontal />
+                </IconButton>
+              </MenuTrigger>
+              <MenuContent>
+                {w.state === 'wait' ? <MenuItem onSelect={() => void set('pause', 'trigger.paused')}>{t('trigger.pause')}</MenuItem> : null}
+                {w.state !== 'wait' ? <MenuItem onSelect={() => void set('wait', 'trigger.resumed')}>{t('trigger.resume')}</MenuItem> : null}
+                <MenuSeparator />
+                <MenuItem danger onSelect={() => setDel(true)}>
+                  {t('trigger.remove')}
+                </MenuItem>
+              </MenuContent>
+            </Menu>
+          </>
+        }
+      />
+      <AlertDialog
+        open={del}
+        onOpenChange={setDel}
+        title={t('trigger.remove')}
+        description={w.task?.title ?? w.id}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        danger
+        onConfirm={() => void set('delete', 'trigger.removed')}
+      />
+    </>
+  )
+}
+
+function AddWatchDialog({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
+  const t = useT()
+  const [ref, setRef] = React.useState('')
+  const [url, setUrl] = React.useState('')
+  const valid = /^#?[A-Za-z0-9]+$/.test(ref.trim()) && /^https?:\/\//.test(url.trim())
+  const add = async () => {
+    const r = await act('watch.add', { ref: ref.trim().startsWith('#') ? ref.trim() : `#${ref.trim()}`, url: url.trim() })
+    if (r !== undefined) {
+      toast(t('trigger.added'), { level: 'ok' })
+      onAdded()
+      onClose()
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        title={t('trigger.add_watch')}
+        description={t('trigger.add_watch_desc')}
+        width="sm"
+        closeLabel={t('common.close')}
+        footer={
+          <>
+            <Button onClick={onClose}>{t('common.cancel')}</Button>
+            <Button variant="primary" disabled={!valid} onClick={() => void add()}>
+              {t('common.add')}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <Field label={t('trigger.task_ref')} hint={t('trigger.task_ref_hint')} htmlFor="w-ref">
+            <Input id="w-ref" value={ref} onChange={(e) => setRef(e.target.value)} placeholder={TASK_REF_EXAMPLE} />
+          </Field>
+          <Field label={t('trigger.url')} htmlFor="w-url">
+            <Input id="w-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={URL_EXAMPLE} />
+          </Field>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}

@@ -1,0 +1,17 @@
+{
+  "title": "팀원",
+  "description": "팀원 {n}명 — 열린 할 일 · 스크럼 · 이번 주",
+  "me": "나",
+  "people": "팀원",
+  "open": "열린 할 일",
+  "doing": "진행 중",
+  "review": "리뷰",
+  "overdue": "기한 지남",
+  "open_empty": "열린 할 일이 없어요",
+  "scrum": "스크럼",
+  "scrum_empty": "오늘 스크럼이 아직 없어요",
+  "weekly": "이번 주",
+  "weekly_desc": "최근 7일 기록",
+  "weekly_empty": "최근 7일 기록이 없어요",
+  "pick": "왼쪽에서 팀원을 고르세요"
+}

@@ -1,0 +1,238 @@
+// 펼친 Run 작업대: Run 고르기 · 다시 시작 · 미리 보기 · 받아들이기 · 질문 · 입력칸 (Run 이 바뀌면 새로 그린다)
+import {
+  AlertDialog,
+  Badge,
+  Banner,
+  Button,
+  Dot,
+  Input,
+  KeyValue,
+  Markdown,
+  QuestionCard,
+  Segmented,
+  Status,
+  TabsList,
+  TabsTrigger,
+  Tabs,
+  toast,
+} from '@tting-os/ui'
+import { ArrowLeft, Check, Eye, MessageSquareText, RotateCcw, RotateCw, Square } from 'lucide-react'
+import * as React from 'react'
+import { openUrl } from '../../api'
+import type { Run } from '../../api-types'
+import { ago, useT } from '../../i18n'
+import { modelLabel } from '../../parts/models'
+import { roleLabel, useRoles } from '../../parts/roles'
+import { act } from '../../shell/data'
+import { go, taskRoute } from '../../shell/nav'
+import { ChatPane } from './ChatPane'
+import { PreviewPane } from './PreviewPane'
+import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone } from './runs'
+import { useSession } from './useSession'
+
+export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: string; runs: Run[]; run: Run; active: boolean; reload: () => void }) {
+  const t = useT()
+  const letters = React.useMemo(() => runLetters(runs), [runs])
+  const view = useSession(run.session_id, active)
+  const roles = useRoles(active && !!run.role)
+  const [mode, setMode] = React.useState<'chat' | 'preview'>(run.preview && run.waiting_for ? 'preview' : 'chat')
+  const [discard, setDiscard] = React.useState(false)
+  const unseen = !run.seen_at
+  React.useEffect(() => {
+    if (unseen) void act('runs.seen', { run: run.id })
+  }, [run.id, unseen])
+
+  const doAct = async (m: 'runs.restart' | 'runs.restart_session' | 'runs.accept' | 'runs.stop' | 'runs.discard', done: string) => {
+    if ((await act(m, { run: run.id })) !== undefined) {
+      toast(done, { level: 'ok' })
+      reload()
+      view.reload()
+    }
+  }
+  const sorted = [...runs].sort((a, b) => a.started_at.localeCompare(b.started_at))
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-bg">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
+        <Button size="sm" variant="ghost" onClick={() => go(taskRoute(taskRef))} data-testid="back-runs">
+          <ArrowLeft />
+          {t('chat.runs')}
+        </Button>
+        <Tabs value={run.id} onValueChange={(id) => go(taskRoute(taskRef, id))}>
+          <TabsList variant="segment" aria-label={t('chat.runs')}>
+            {sorted.map((r) => (
+              <TabsTrigger key={r.id} value={r.id}>
+                <Dot tone={runTone(r.state)} />
+                {t('chat.run_label', { n: letters.get(r.id) ?? '' })}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <span className="flex-1" />
+        {run.preview ? (
+          <Segmented
+            aria-label={t('chat.preview')}
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'chat', label: t('chat.transcript'), icon: <MessageSquareText /> },
+              { value: 'preview', label: t('chat.open_preview'), icon: <Eye /> },
+            ]}
+          />
+        ) : null}
+      </div>
+
+      <div className="flex shrink-0 flex-col gap-2 border-b border-line px-4 py-3">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="text-sub font-semibold text-ink">{t('chat.run_label', { n: letters.get(run.id) ?? '' })}</span>
+              <Status tone={runTone(run.state)} pulse={runLive(run.state)} label={runStateLabel(run.state)} />
+              {run.waiting_for ? <Badge tone="warn">{t('chat.waiting_for', { what: run.waiting_for })}</Badge> : null}
+            </div>
+            <p className="mt-1 line-clamp-2 text-sub text-ink2">{run.note}</p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+            {runLive(run.state) ? (
+              <Button size="sm" variant="ghost" onClick={() => void doAct('runs.stop', t('chat.stopped'))}>
+                <Square />
+                {t('chat.stop_run')}
+              </Button>
+            ) : null}
+            {canRestartSession(run) ? (
+              <Button size="sm" onClick={() => void doAct('runs.restart_session', t('chat.restarted_session'))}>
+                <RotateCw />
+                {t('chat.restart_session')}
+              </Button>
+            ) : null}
+            {canRestart(run.state) ? (
+              <Button size="sm" onClick={() => void doAct('runs.restart', t('chat.restarted'))}>
+                <RotateCcw />
+                {t('chat.restart')}
+              </Button>
+            ) : null}
+            {run.pending_result ? (
+              <>
+                <Button size="sm" variant="ghost" onClick={() => setDiscard(true)}>
+                  {t('chat.discard')}
+                </Button>
+                <Button size="sm" variant="primary" onClick={() => void doAct('runs.accept', t('chat.accepted'))} data-testid="accept-run">
+                  <Check />
+                  {t('chat.accept')}
+                </Button>
+              </>
+            ) : null}
+          </div>
+        </div>
+        <KeyValue
+          className="text-meta"
+          rows={[
+            { k: t('common.model'), v: modelLabel(run.model) || '—' },
+            ...(run.role ? [{ k: t('chat.role'), v: roleLabel(run.role, roles) }] : []),
+            ...(run.branch ? [{ k: t('chat.branch'), v: <span className="font-mono">{run.project ? `${run.project} · ` : ''}{run.branch}</span> }] : []),
+            ...(run.pr_url
+              ? [{ k: 'PR', v: <Button variant="link" size="sm" onClick={() => void openUrl(run.pr_url!)}>{run.pr_url}</Button> }]
+              : []),
+            { k: t('chat.updated'), v: ago(run.updated_at) },
+          ]}
+        />
+        {run.last_error ? <Banner tone="danger" title={t('chat.run_stopped_title')}>{run.last_error}</Banner> : null}
+      </div>
+
+      {mode === 'preview' && run.preview ? (
+        <div className="min-h-0 flex-1">
+          <PreviewPane run={run} active={active} onSent={() => { reload(); view.reload(); setMode('chat') }} />
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1">
+          <ChatPane
+            session={run.session_id}
+            view={view}
+            placeholder={t('chat.run_placeholder')}
+            onSend={(text) => act('runs.reply', { run: run.id, text }).then((r) => (reload(), r))}
+            onStop={runLive(run.state) ? () => void doAct('runs.stop', t('chat.stopped')) : undefined}
+            top={<RunResult run={run} onReplied={() => { reload(); view.reload() }} />}
+          />
+        </div>
+      )}
+      <AlertDialog
+        open={discard}
+        onOpenChange={setDiscard}
+        title={t('chat.discard_title')}
+        description={t('chat.discard_body')}
+        confirmLabel={t('chat.discard')}
+        cancelLabel={t('common.cancel')}
+        danger
+        onConfirm={() => void doAct('runs.discard', t('chat.discarded'))}
+      />
+    </div>
+  )
+}
+
+/** 결과 요약 · 초안 · 질문 (입력칸 위) */
+function RunResult({ run, onReplied }: { run: Run; onReplied: () => void }) {
+  const t = useT()
+  const [open, setOpen] = React.useState(true)
+  if (!run.summary && !run.draft_body && !run.questions.length) return null
+  if (!open)
+    return (
+      <button type="button" className="cursor-default px-1 text-meta text-ink2 hover:text-ink" onClick={() => setOpen(true)}>
+        {t('chat.show_result')}
+      </button>
+    )
+  return (
+    <div className="flex max-h-scroll-sm flex-col gap-2 overflow-y-auto pb-1">
+      {run.summary || run.draft_body ? (
+        <div className="rounded-md border border-line bg-bg px-3 py-2">
+          <div className="flex items-center gap-2">
+            <span className="text-meta font-semibold text-ink2">{run.draft_title ?? t('chat.result')}</span>
+            <span className="flex-1" />
+            <button type="button" className="cursor-default text-meta text-ink2 hover:text-ink" onClick={() => setOpen(false)}>
+              {t('chat.hide_result')}
+            </button>
+          </div>
+          {run.summary ? <p className="mt-1 text-sub text-ink">{run.summary}</p> : null}
+          {run.draft_body ? (
+            <div className="mt-1.5 border-l-2 border-line pl-2.5">
+              <Markdown compact>{run.draft_body}</Markdown>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {run.questions.map((q, i) => (
+        <QuestionCard key={i} n={i + 1} question={q.question} why={q.why} assumed={q.assumed} labels={{ why: t('chat.q_why'), assumed: t('chat.q_assumed') }}>
+          <Answer run={run} n={i + 1} onReplied={onReplied} />
+        </QuestionCard>
+      ))}
+    </div>
+  )
+}
+
+function Answer({ run, n, onReplied }: { run: Run; n: number; onReplied: () => void }) {
+  const t = useT()
+  const [text, setText] = React.useState('')
+  const send = async () => {
+    if (!text.trim()) return
+    if (await act('runs.reply', { run: run.id, text: `Q${n}: ${text.trim()}` })) {
+      setText('')
+      toast(t('chat.answered'), { level: 'ok' })
+      onReplied()
+    }
+  }
+  return (
+    <div className="flex gap-1.5">
+      <Input
+        size="sm"
+        value={text}
+        placeholder={t('chat.answer_placeholder')}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) void send()
+        }}
+      />
+      <Button size="sm" disabled={!text.trim()} onClick={() => void send()}>
+        {t('chat.answer')}
+      </Button>
+    </div>
+  )
+}

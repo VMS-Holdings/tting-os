@@ -4,6 +4,7 @@
   "error.invalid_language": "Langue non prise en charge : {language}",
   "error.keyring_unavailable": "Le trousseau du système n’est pas disponible.",
   "error.invalid_secret_key": "Nom de secret non valide : {key}",
+  "notice.job_done": "Tâche planifiée « {title} » terminée",
   "error.vault_not_found": "Vault introuvable : {name}",
   "error.account_token_missing": "Aucun compte {source} n’est connecté. Connectez-le dans Réglages → Connexions.",
   "error.project_not_configured": "Le projet {project} ne figure pas dans vos espaces de travail.",
@@ -18,5 +19,8 @@
   "error.run_not_found": "Run introuvable : {run}",
   "error.chat_not_found": "Conversation introuvable : {session}",
   "error.invalid_branch": "Ce nom de branche ne peut pas être utilisé : {branch}",
-  "error.invalid_project": "Projet invalide (format workspace/project) : {project}"
+  "error.invalid_project": "Projet invalide (format workspace/project) : {project}",
+  "error.invalid_vault_name": "Nom de vault invalide : {name}. Utilisez des minuscules, des chiffres, - et _.",
+  "error.vault_is_default": "{name} est le vault par défaut. Définissez d’abord un autre vault par défaut.",
+  "error.vault_not_empty": "Le vault {name} contient encore des fichiers. Déplacez-les ou supprimez-les d’abord."
 }

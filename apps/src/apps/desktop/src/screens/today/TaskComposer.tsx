@@ -1,0 +1,147 @@
+// 하단 할 일 입력칸: 제목을 멈추면 중복 검사 → 막지 않는 경고 배너.
+// 모호 구간이면 판정 모델 토너먼트(knowledge.judge_duplicate)를 따로 불러 배너를 고친다.
+import { Banner, Button, Input, Kbd } from '@tting-os/ui'
+import { Plus } from 'lucide-react'
+import * as React from 'react'
+import { call, withTimeout } from '../../api'
+import type { DuplicateCheck, DuplicateVerdict, JudgedDuplicate } from '../../api-types'
+import { type MsgKey, useT } from '../../i18n'
+import { act } from '../../shell/data'
+import { go, taskRoute } from '../../shell/nav'
+import { statusLabel } from '../../parts/task'
+
+const CHECK_DELAY_MS = 400
+const CHECK_TIMEOUT_MS = 1500
+const JUDGE_TIMEOUT_MS = 25_000
+const MIN_TITLE = 4
+const DUP_TITLE: Record<Exclude<DuplicateVerdict, 'new'>, MsgKey> = {
+  duplicate: 'today.dup_duplicate',
+  follow_up: 'today.dup_follow_up',
+  ambiguous: 'today.dup_ambiguous',
+  subtask: 'today.dup_subtask',
+}
+
+export function TaskComposer() {
+  const t = useT()
+  const [title, setTitle] = React.useState('')
+  const [dup, setDup] = React.useState<DuplicateCheck | null>(null)
+  const [judged, setJudged] = React.useState<{ title: string; r: JudgedDuplicate } | null>(null)
+  const [judging, setJudging] = React.useState(false)
+  const [ignored, setIgnored] = React.useState<string | null>(null)
+  const [busy, setBusy] = React.useState(false)
+
+  React.useEffect(() => {
+    const q = title.trim()
+    if (q.length < MIN_TITLE) {
+      setDup(null)
+      return
+    }
+    let live = true
+    const h = setTimeout(() => {
+      withTimeout(call('knowledge.check_duplicate', { title: q }), CHECK_TIMEOUT_MS).then(
+        (r) => {
+          if (!live) return
+          setDup(r)
+          setJudged(null)
+          if (!r.needsLlmJudge || !r.matches.length) return
+          // 모호 구간: 판정 모델 토너먼트 (기다리는 동안 배너는 그대로)
+          setJudging(true)
+          withTimeout(call('knowledge.judge_duplicate', { title: q }), JUDGE_TIMEOUT_MS)
+            .then((j) => live && j.judged && setJudged({ title: q, r: j }), () => {})
+            .finally(() => live && setJudging(false))
+        },
+        () => live && setDup(null), // 실패는 조용히 넘긴다
+      )
+    }, CHECK_DELAY_MS)
+    return () => {
+      live = false
+      clearTimeout(h)
+      setJudging(false)
+    }
+  }, [title])
+
+  const submit = async (open: boolean) => {
+    const q = title.trim()
+    if (!q || busy) return
+    setBusy(true)
+    const item = await act('app.capture', { kind: 'task', title: q, status: 'todo' })
+    setBusy(false)
+    if (!item) return
+    setTitle('')
+    setDup(null)
+    setJudged(null)
+    setIgnored(null)
+    if (open) go(taskRoute(item.ref))
+  }
+
+  // 토너먼트 결과가 같은 제목이면 그것으로 배너를 고친다 (new 면 배너를 내린다)
+  const j = judged && judged.title === title.trim() ? judged.r : null
+  const verdict = j ? j.verdict : dup?.verdict
+  const matches = j ? (j.champion ? [j.champion, ...j.matches.filter((m) => m.ref !== j.champion!.ref)] : []) : (dup?.matches ?? [])
+  const show = dup && verdict && verdict !== 'new' && matches.length > 0 && ignored !== title.trim()
+  return (
+    <div className="shrink-0 border-t border-line bg-bg px-6 py-3">
+      {show ? (
+        <Banner
+          tone="warn"
+          className="mb-2"
+          title={t(DUP_TITLE[verdict])}
+          actions={
+            <Button size="sm" variant="ghost" onClick={() => setIgnored(title.trim())}>
+              {t('today.dup_ignore')}
+            </Button>
+          }
+        >
+          {judging && !j ? (
+            <div className="text-meta text-ink2" data-testid="dup-judging">
+              {t('today.dup_judging')}
+            </div>
+          ) : null}
+          {j?.reason ? (
+            <div className="text-meta text-ink2" data-testid="dup-judged">
+              {t('today.dup_judged', { reason: j.reason })}
+            </div>
+          ) : null}
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {matches.map((m) => (
+              <li key={m.ref}>
+                <button
+                  type="button"
+                  onClick={() => go(taskRoute(m.ref))}
+                  className="cursor-default text-left text-sub text-ink underline decoration-accent underline-offset-4 hover:decoration-2"
+                >
+                  {m.title}
+                </button>
+                <span className="ml-2 text-meta text-ink2">
+                  {statusLabel(m.status)} · {Math.round(m.score * 100)}%
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Banner>
+      ) : null}
+      <div className="flex items-center gap-2">
+        <Input
+          data-testid="composer-title"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              void submit(e.metaKey || e.ctrlKey)
+            }
+            if (e.key === 'Escape') setTitle('')
+          }}
+          placeholder={t('today.composer_placeholder')}
+          icon={<Plus />}
+          trailing={<Kbd>⌘↵</Kbd>}
+          aria-label={t('today.composer_placeholder')}
+        />
+        <Button variant="primary" disabled={!title.trim() || busy} onClick={() => void submit(false)}>
+          {t('today.composer_add')}
+        </Button>
+      </div>
+      <div className="mt-1.5 text-meta text-ink2">{t('today.composer_hint')}</div>
+    </div>
+  )
+}

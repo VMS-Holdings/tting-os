@@ -24,3 +24,4 @@ tempfile.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+tting-os-testkit.workspace = true

@@ -1,0 +1,16 @@
+{
+  "title": "Mémo",
+  "description": "Notez tout de suite — {inbox} dans la boîte de réception · {ctx} rattachés à des tâches",
+  "placeholder": "Écrivez un mémo et appuyez sur Entrée",
+  "inbox": "Boîte de réception",
+  "inbox_hint": "Mémos pas encore rattachés à une tâche",
+  "with_context": "Avec contexte",
+  "with_context_hint": "Mémos rattachés à une tâche",
+  "inbox_empty": "La boîte de réception est vide",
+  "inbox_empty_desc": "Saisissez ci-dessus et appuyez sur Entrée pour en ajouter un.",
+  "ctx_empty": "Aucun mémo rattaché à des tâches",
+  "added": "Mémo ajouté",
+  "edit_label": "Modifier le mémo",
+  "to_task": "En faire une tâche",
+  "made_task": "Transformé en tâche"
+}
