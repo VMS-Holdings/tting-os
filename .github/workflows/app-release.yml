@@ -12,6 +12,7 @@ on:
       - "apps/src/apps/desktop/src-tauri/tauri*.json"
       - "apps/scripts/sidecars.sh"
       - "apps/scripts/pg/**"
+      - "apps/scripts/sidecars.lock"
   workflow_dispatch:
     inputs:
       tag:
