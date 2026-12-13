@@ -48,6 +48,11 @@ fn client_cache(ctx: &Ctx) -> Arc<dyn ClientCache> {
     }
 }
 
+/// 앱 서버가 바깥으로 쓰는 HTTP 하나.
+pub fn http_client() -> Arc<dyn Http> {
+    HTTP.clone()
+}
+
 pub fn app_port(ctx: &Ctx) -> u16 {
     tting_os_base::ports::env_port("TTING_OS_APP_PORT", ctx.config().ports.app)
 }
@@ -226,7 +231,7 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
     });
 }
 
-async fn begin(ctx: &Arc<Ctx>, target: Target, req: Request) -> AppResult<Outcome> {
+pub async fn begin(ctx: &Arc<Ctx>, target: Target, req: Request) -> AppResult<Outcome> {
     let e = env(ctx);
     let (out, device) = FLOWS.begin(&e, target, req).await?;
     if let Some(w) = device {
@@ -427,13 +432,13 @@ async fn list(ctx: &Arc<Ctx>) -> AppResult<Value> {
     }
     Ok(json!({
         "providers": providers,
-        "custom": {"name_key": CUSTOM_NAME_KEY, "accounts": rows},
+        "custom": {"name_key": CUSTOM_NAME_KEY, "accounts": rows.into_iter().filter(|r| r.provider != providers::TTING.id).collect::<Vec<_>>()},
         "shared_oauth": cfg.tting.shared_oauth,
         "redirect_uri": flow::redirect_uri(app_port(ctx)),
     }))
 }
 
-async fn remove(ctx: &Arc<Ctx>, account: &str) -> AppResult<Value> {
+pub async fn remove(ctx: &Arc<Ctx>, account: &str) -> AppResult<Value> {
     let cfg = ctx.config();
     let in_config = cfg.accounts.contains_key(account);
     let bundle = store::load_bundle(ctx.secrets.as_ref(), account).await?;

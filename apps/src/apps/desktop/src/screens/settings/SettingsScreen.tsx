@@ -2,7 +2,7 @@
 // 메뉴는 주소 #/settings?tab=<id> 로도 연다.
 import * as React from 'react'
 import { Input, ScrollArea, SidebarItem, SidebarSection } from '@tting-os/ui'
-import { ArrowLeft, Bot, Briefcase, Cable, Cpu, Database, Layers, Palette, Puzzle, Search, SlidersHorizontal, Stethoscope, Terminal, Wrench } from 'lucide-react'
+import { ArrowLeft, Bot, Briefcase, Cable, Cpu, Database, Layers, Palette, Puzzle, Search, SlidersHorizontal, Stethoscope, Store, Terminal, UserRound, Wrench } from 'lucide-react'
 import { useT } from '../../i18n'
 import { AdvancedPage } from './AdvancedPage'
 import { AgentTab } from './AgentTab'
@@ -14,11 +14,12 @@ import { DiagnosticsTab } from './DiagnosticsTab'
 import { GeneralPage } from './GeneralPage'
 import { PluginsPage } from './PluginsPage'
 import { ToolsTab } from './ToolsTab'
+import { AccountPage, MarketplacePage } from './TtingPages'
 import { VaultsTab } from './VaultsTab'
 import { WorkTab } from './WorkTab'
 import { SettingsPage } from './parts'
 
-const MENU_IDS = ['appearance', 'general', 'agents', 'models', 'work', 'batch', 'vaults', 'connections', 'plugins', 'tools', 'diagnostics', 'advanced'] as const
+const MENU_IDS = ['account', 'appearance', 'general', 'agents', 'models', 'work', 'batch', 'vaults', 'connections', 'plugins', 'marketplace', 'tools', 'diagnostics', 'advanced'] as const
 export type MenuId = (typeof MENU_IDS)[number]
 export const isMenu = (s: string | undefined): s is MenuId => (MENU_IDS as readonly string[]).includes(s ?? '')
 
@@ -31,6 +32,7 @@ interface Menu {
 }
 
 const MENUS: Menu[] = [
+  { id: 'account', group: 'personal', icon: <UserRound />, keys: ['settings.account.tting', 'settings.account.api_url'] },
   {
     id: 'appearance',
     group: 'personal',
@@ -50,6 +52,12 @@ const MENUS: Menu[] = [
     keys: ['settings.connections.services', 'settings.connections.custom', 'settings.connections.my_app', 'settings.connections.shared_oauth'],
   },
   { id: 'plugins', group: 'connect', icon: <Puzzle />, keys: ['plugins.settings_channel', 'plugins.settings_auto_update'] },
+  {
+    id: 'marketplace',
+    group: 'connect',
+    icon: <Store />,
+    keys: ['settings.marketplace.cloud_runs', 'settings.marketplace.show_cloud_only', 'settings.marketplace.auto_check_updates'],
+  },
   { id: 'tools', group: 'system', icon: <Terminal />, keys: ['tools.run_title', 'tools.connect_title'] },
   { id: 'diagnostics', group: 'system', icon: <Stethoscope />, keys: ['settings.doctor', 'settings.kg_title'] },
   {
@@ -112,12 +120,14 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
         </ScrollArea>
       </aside>
       <ScrollArea className="flex-1">
+        {menu === 'account' ? <AccountPage /> : null}
         {menu === 'appearance' ? <AppearancePage /> : null}
         {menu === 'general' ? <GeneralPage /> : null}
         {menu === 'agents' ? <AgentsPage /> : null}
         {menu === 'advanced' ? <AdvancedPage /> : null}
         {menu === 'connections' ? <ConnectionsPage /> : null}
         {menu === 'plugins' ? <PluginsPage /> : null}
+        {menu === 'marketplace' ? <MarketplacePage /> : null}
         {menu === 'models' ? <Ported menu={menu} body={<AgentTab active />} /> : null}
         {menu === 'work' ? <Ported menu={menu} body={<WorkTab active />} /> : null}
         {menu === 'batch' ? <Ported menu={menu} body={<BatchTab active />} /> : null}

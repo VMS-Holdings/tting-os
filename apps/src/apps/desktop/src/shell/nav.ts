@@ -14,6 +14,7 @@ export type ScreenId =
   | 'docs'
   | 'plugins'
   | 'plugin'
+  | 'market'
   | 'settings'
 
 export interface Route {
@@ -117,5 +118,5 @@ export function fromTarget(t: unknown): Route | null {
   return r
 }
 
-const SCREENS: ScreenId[] = ['today', 'tasks', 'notes', 'rooms', 'graph', 'trigger', 'members', 'memo', 'help', 'docs', 'plugins', 'plugin', 'settings']
+const SCREENS: ScreenId[] = ['today', 'tasks', 'notes', 'rooms', 'graph', 'trigger', 'members', 'memo', 'help', 'docs', 'plugins', 'plugin', 'market', 'settings']
 const isScreen = (s: string): s is ScreenId => (SCREENS as string[]).includes(s)

@@ -329,6 +329,8 @@ pub enum Theme {
 #[serde(default)]
 pub struct TtingSettings {
     pub api_url: String,
+    /// 공개 MCP. 로그인 · 클라우드 실행이 이 주소의 OAuth 를 쓴다.
+    pub mcp_url: String,
     pub region: String,
     /// 1회 사용 · 바로 사용 상품을 tting 에서 실행해도 되는가.
     pub cloud_runs: bool,
@@ -340,6 +342,7 @@ impl Default for TtingSettings {
     fn default() -> Self {
         Self {
             api_url: "https://api.tting.ai".into(),
+            mcp_url: "https://mcp.tting.ai/mcp".into(),
             region: "auto".into(),
             cloud_runs: true,
             shared_oauth: true,

@@ -19,6 +19,11 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("theme", Kind::OneOf(&["system", "light", "dark"]), false),
     Editable::new("autostart", Kind::Bool, false),
     Editable::new("tting.shared_oauth", Kind::Bool, false),
+    Editable::new("tting.cloud_runs", Kind::Bool, false),
+    Editable::new("tting.api_url", Kind::Url, false),
+    Editable::new("tting.mcp_url", Kind::Url, false),
+    Editable::new("market.show_cloud_only", Kind::Bool, false),
+    Editable::new("market.auto_check_updates", Kind::Bool, false),
     Editable::new("ports.app", Kind::Port, true),
     Editable::new("ports.memory", Kind::Port, true),
     Editable::new("db.mode", Kind::OneOf(&["embedded", "external"]), true),
@@ -44,6 +49,8 @@ pub enum Kind {
     Word,
     Bool,
     Port,
+    /// https, 또는 개발용 http 루프백
+    Url,
     OneOf(&'static [&'static str]),
 }
 
@@ -216,6 +223,8 @@ async fn get(ctx: &Ctx) -> AppResult<Value> {
         "db": { "mode": c.db.mode, "port": c.db.port, "external": c.db.external },
         "providers": providers,
         "plugins": { "repo": c.plugins.repo, "channel": c.plugins.channel, "auto_update": c.plugins.auto_update },
+        "tting": { "api_url": c.tting.api_url, "mcp_url": c.tting.mcp_url, "cloud_runs": c.tting.cloud_runs },
+        "market": c.market,
         "secrets": secrets,
         "keyring_available": keyring_ok,
         "version": tting_os_base::VERSION,
@@ -270,6 +279,20 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
                 .filter(|s| !s.is_empty() && s.len() <= 253 && !s.chars().any(char::is_whitespace))
                 .ok_or_else(bad)?;
             Ok(serde_yaml::Value::String(s.to_string()))
+        }
+        Kind::Url => {
+            let s = value.as_str().map(str::trim).ok_or_else(bad)?;
+            let u = url::Url::parse(s).map_err(|_| bad())?;
+            let loopback = matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+            if !(u.scheme() == "https" || (u.scheme() == "http" && loopback))
+                || !u.username().is_empty()
+                || u.password().is_some()
+            {
+                return Err(bad());
+            }
+            Ok(serde_yaml::Value::String(
+                s.trim_end_matches('/').to_string(),
+            ))
         }
         Kind::Bool => Ok(serde_yaml::Value::Bool(value.as_bool().ok_or_else(bad)?)),
         Kind::Port => {
@@ -434,5 +457,42 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(c.lang(), "fr");
+    }
+
+    #[tokio::test]
+    async fn tting_and_market_settings() {
+        let (_d, c) = ctx();
+        let r = rpc(c.clone());
+        for (path, value) in [
+            ("tting.api_url", json!("https://api.staging.example/")),
+            ("tting.mcp_url", json!("http://127.0.0.1:9100/mcp")),
+            ("tting.cloud_runs", json!(false)),
+            ("market.show_cloud_only", json!(false)),
+            ("market.auto_check_updates", json!(false)),
+        ] {
+            r.call("settings.set", json!({ "path": path, "value": value }))
+                .await
+                .unwrap();
+        }
+        let cfg = c.config();
+        assert_eq!(cfg.tting.api_url, "https://api.staging.example");
+        assert_eq!(cfg.tting.mcp_url, "http://127.0.0.1:9100/mcp");
+        assert!(
+            !cfg.tting.cloud_runs && !cfg.market.show_cloud_only && !cfg.market.auto_check_updates
+        );
+        for bad in ["http://evil.example", "https://u:p@x.example", "not a url"] {
+            assert!(
+                r.call(
+                    "settings.set",
+                    json!({ "path": "tting.api_url", "value": bad })
+                )
+                .await
+                .is_err(),
+                "{bad}"
+            );
+        }
+        let g = r.call("settings.get", json!({})).await.unwrap();
+        assert_eq!(g["tting"]["cloud_runs"], false);
+        assert_eq!(g["market"]["show_cloud_only"], false);
     }
 }

@@ -1,0 +1,43 @@
+{
+  "items": [
+    {
+      "skuId": "0190a000-0000-7000-8000-000000000001",
+      "skuKind": "WORKFLOW",
+      "name": "Weekly Release Briefing",
+      "summary": "Example summary for Weekly Release Briefing",
+      "categoryKey": "fortune",
+      "priceMinor": 300,
+      "promotion": {
+        "percent": 85,
+        "priceMinor": 300,
+        "endsAt": "2026-12-31T15:00:00.000Z"
+      },
+      "installCount": 0,
+      "saleMode": "RUN_PACK",
+      "runPlans": null,
+      "taskCount": 3,
+      "triggers": [
+        {
+          "kind": "MANUAL",
+          "cronLocal": null,
+          "ianaTz": null
+        }
+      ],
+      "publishedAt": "2026-12-07T08:16:14.232Z",
+      "publisher": {
+        "displayName": "tting official",
+        "avatarUrl": null,
+        "id": "official",
+        "official": true
+      },
+      "unavailable": null,
+      "contentLanguage": "en",
+      "sourceLanguage": "ko",
+      "machineTranslated": true,
+      "nameTranslated": true,
+      "coverImageUrl": null,
+      "iconUrl": null,
+      "postCount": 0
+    }
+  ]
+}

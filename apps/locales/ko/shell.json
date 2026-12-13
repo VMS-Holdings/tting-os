@@ -49,5 +49,6 @@
   "workspace": "워크스페이스",
   "app_version": "tting-os {version}",
   "nav.group_plugins": "플러그인",
-  "nav_plugins": "플러그인"
+  "nav_plugins": "플러그인",
+  "nav_market": "마켓플레이스"
 }
