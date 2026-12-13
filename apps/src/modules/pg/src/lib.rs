@@ -6,7 +6,7 @@
 //! - 첫 기동에 initdb · DB 3개(`app` · `memory` · `kg`) · 롤(`kg_sync` · `kg_read`) · `vector` 확장을 만든다.
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use tting_os_base::{AppError, AppResult};
@@ -39,9 +39,8 @@ pub struct Options {
     pub log: PathBuf,
 }
 
-/// 떠 있는 내장 Postgres.
+/// 떠 있는 내장 Postgres. `pg_ctl` 로 띄운다 — Windows 관리자 계정에서도 권한을 낮춰 띄워 준다.
 pub struct Embedded {
-    child: Child,
     opts: Options,
     password: String,
 }
@@ -56,24 +55,16 @@ impl Embedded {
     }
 
     /// 빠른 종료 (진행 중인 접속은 끊는다).
-    pub fn stop(mut self) {
-        let mut cmd = Command::new(self.opts.bin.join(exe("pg_ctl")));
-        cmd.arg("stop")
-            .arg("-D")
-            .arg(&self.opts.data)
-            .args(["-m", "fast", "-w", "-t", "20"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        tting_os_platform::prepare_command(&mut cmd);
-        let ok = cmd.status().is_ok_and(|s| s.success());
-        if !ok {
-            let _ = tting_os_platform::kill_tree(self.child.id(), Duration::from_secs(5));
+    pub fn stop(self) {
+        if !pg_ctl_stop(&self.opts)
+            && let Some(pid) = postmaster_pid(&self.opts.data)
+        {
+            let _ = tting_os_platform::kill_tree(pid, Duration::from_secs(5));
         }
-        let _ = self.child.wait();
     }
 
-    pub fn is_running(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
+    pub fn is_running(&self) -> bool {
+        postmaster_pid(&self.opts.data).is_some_and(process_alive)
     }
 }
 
@@ -93,36 +84,31 @@ pub fn start(opts: Options) -> AppResult<Embedded> {
     stop_leftover(&opts);
     clear_stale_pid(&opts.data);
 
-    let log = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&opts.log)
-        .map_err(AppError::internal)?;
-    let mut cmd = Command::new(opts.bin.join(exe("postgres")));
-    cmd.arg("-D")
+    write_settings(&opts)?;
+    let mut cmd = Command::new(opts.bin.join(exe("pg_ctl")));
+    cmd.arg("start")
+        .arg("-D")
         .arg(&opts.data)
-        .args(["-p", &opts.port.to_string()])
-        .args(["-c", "listen_addresses=127.0.0.1"])
-        .arg("-c")
-        .arg(format!(
-            "unix_socket_directories={}",
-            opts.socket_dir.display()
-        ))
-        .args(["-c", "jit=off"])
+        .arg("-l")
+        .arg(&opts.log)
+        .args(["-w", "-t", "30"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(log);
+        .stderr(Stdio::piped());
     tting_os_platform::prepare_command(&mut cmd);
-    let child = cmd
-        .spawn()
-        .map_err(|e| AppError::unavailable(format!("postgres start failed: {e}")))?;
+    let out = cmd
+        .output()
+        .map_err(|e| AppError::unavailable(format!("pg_ctl start failed: {e}")))?;
+    if !out.status.success() {
+        return Err(AppError::unavailable(format!(
+            "postgres did not start: {} {}",
+            String::from_utf8_lossy(&out.stderr).trim(),
+            log_tail(&opts.log)
+        )));
+    }
 
     let password = random_password()?;
-    let mut me = Embedded {
-        child,
-        opts,
-        password,
-    };
+    let mut me = Embedded { opts, password };
     me.wait_ready(Duration::from_secs(30))?;
     me.prepare()?;
     Ok(me)
@@ -162,6 +148,57 @@ fn initdb(opts: &Options) -> AppResult<()> {
     Ok(())
 }
 
+/// 서버 설정은 데이터 폴더의 `tting-os.conf` 로 넘긴다 (명령줄 따옴표 · 경로 공백 문제를 피한다).
+fn write_settings(opts: &Options) -> AppResult<()> {
+    let esc = |p: &Path| p.to_string_lossy().replace('\\', "/").replace('\'', "''");
+    let conf = format!(
+        "# tting-os 가 기동마다 다시 쓴다. 고치지 말 것.\n\
+         port = {}\n\
+         listen_addresses = '127.0.0.1'\n\
+         unix_socket_directories = '{}'\n\
+         jit = off\n",
+        opts.port,
+        esc(&opts.socket_dir)
+    );
+    std::fs::write(opts.data.join("tting-os.conf"), conf).map_err(AppError::internal)?;
+    let main = opts.data.join("postgresql.conf");
+    let text = std::fs::read_to_string(&main).map_err(AppError::internal)?;
+    let line = "include_if_exists = 'tting-os.conf'";
+    if !text.contains(line) {
+        std::fs::write(&main, format!("{text}\n{line}\n")).map_err(AppError::internal)?;
+    }
+    Ok(())
+}
+
+fn pg_ctl_stop(opts: &Options) -> bool {
+    let mut cmd = Command::new(opts.bin.join(exe("pg_ctl")));
+    cmd.arg("stop")
+        .arg("-D")
+        .arg(&opts.data)
+        .args(["-m", "fast", "-w", "-t", "20"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    tting_os_platform::prepare_command(&mut cmd);
+    cmd.status().is_ok_and(|s| s.success())
+}
+
+fn postmaster_pid(data: &Path) -> Option<u32> {
+    std::fs::read_to_string(data.join("postmaster.pid"))
+        .ok()?
+        .lines()
+        .next()?
+        .trim()
+        .parse()
+        .ok()
+}
+
+/// 기동 실패 때 원인을 보이려고 로그 끝 몇 줄을 붙인다 (로그에는 비밀번호가 없다).
+fn log_tail(log: &Path) -> String {
+    let t = std::fs::read_to_string(log).unwrap_or_default();
+    let lines: Vec<&str> = t.lines().rev().take(5).collect();
+    lines.into_iter().rev().collect::<Vec<_>>().join(" | ")
+}
+
 /// 로컬 소켓은 그 사용자만(trust), TCP 는 루프백 + 비밀번호만.
 fn write_hba(data: &Path) -> AppResult<()> {
     let hba = format!(
@@ -174,23 +211,9 @@ fn write_hba(data: &Path) -> AppResult<()> {
 
 /// 앞서 앱이 죽어 남은 postgres 가 이 데이터 폴더로 떠 있으면 내린다 (새 비밀번호로 다시 띄우기 위해).
 fn stop_leftover(opts: &Options) {
-    let pid = opts.data.join("postmaster.pid");
-    let alive = std::fs::read_to_string(&pid)
-        .ok()
-        .and_then(|t| t.lines().next().and_then(|l| l.trim().parse::<u32>().ok()))
-        .is_some_and(process_alive);
-    if !alive {
-        return;
+    if postmaster_pid(&opts.data).is_some_and(process_alive) {
+        pg_ctl_stop(opts);
     }
-    let mut cmd = Command::new(opts.bin.join(exe("pg_ctl")));
-    cmd.arg("stop")
-        .arg("-D")
-        .arg(&opts.data)
-        .args(["-m", "fast", "-w", "-t", "20"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    tting_os_platform::prepare_command(&mut cmd);
-    let _ = cmd.status();
 }
 
 /// 앱이 죽어 남은 postmaster.pid 는 지운다 (그 프로세스가 살아 있으면 postgres 가 알아서 거절한다).
@@ -260,8 +283,8 @@ impl Embedded {
         while Instant::now() < until {
             if !self.is_running() {
                 return Err(AppError::unavailable(format!(
-                    "postgres exited during start (see {})",
-                    self.opts.log.display()
+                    "postgres exited during start: {}",
+                    log_tail(&self.opts.log)
                 )));
             }
             if self.psql("postgres", "SELECT 1").is_ok() {
