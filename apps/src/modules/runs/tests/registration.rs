@@ -200,7 +200,11 @@ fn prompt_skills_render() {
         assert!(rules.contains("Run `R1`"));
         assert!(!rules.contains("{{"), "{role}");
         if role == "developer" {
-            assert!(rules.contains("roles/role-developer/scripts/pairwise.mjs"));
+            assert!(
+                rules
+                    .replace('\\', "/")
+                    .contains("roles/role-developer/scripts/pairwise.mjs")
+            );
         }
         if role == "design" {
             assert!(rules.contains("data-anchor") && rules.contains("previews/R1"));

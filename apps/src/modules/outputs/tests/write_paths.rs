@@ -24,12 +24,15 @@ fn sources(root: &Path) -> Vec<(String, std::path::PathBuf)> {
             if p.extension().and_then(|x| x.to_str()) != Some("rs") {
                 continue;
             }
-            let s = p.to_string_lossy();
+            let s = p.to_string_lossy().replace('\\', "/");
             if s.contains("/target/") || s.contains("/node_modules/") {
                 continue;
             }
-            let rel = p.strip_prefix(root).unwrap().to_string_lossy().to_string();
-            // src/modules/<name>/... 또는 src/apps/<name>/...
+            let rel = p
+                .strip_prefix(root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
             let name = rel.split('/').nth(2).unwrap_or_default().to_string();
             out.push((name, p.to_path_buf()));
         }
