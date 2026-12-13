@@ -2,9 +2,11 @@
 
 tting-os 레포에서 일하는 AI 에이전트의 가이드다. Claude Code 가 아닌 에이전트는 [AGENTS.md](./AGENTS.md) 를 거쳐 이 파일을 읽는다.
 
-- 무엇을 만드는지 · 왜 그렇게 만드는지는 [docs/design/](./docs/design/README.md) 이 정본이다. 코드를 쓰기 전에 해당 설계서를 읽는다.
+- 무엇을 만드는지 · 왜 그렇게 만드는지는 workspace `docs/main/tting-os/20261213_design/` 이 정본이다(이 레포에는 설계서를 두지 않는다. workspace 의 `main/tting-os` 로 체크아웃했다면 `../../docs/main/tting-os/INDEX.md` 부터 읽는다). 코드를 쓰기 전에 해당 설계서를 읽는다.
 - **비밀값을 커밋하지 않는다.** 예시 값도 실제 형식의 키 · 토큰을 쓰지 않는다(`<set in Settings>` 로 적는다). 설계서 02 §4.
 - 사용자가 바꾸는 설정은 모두 Settings 화면에서 바꿀 수 있어야 한다. 설정 키를 더하면 같은 변경에서 화면 · 7개 언어 문구 · 시험을 함께 더한다. 설계서 02 §5.
 - 화면 문구는 7개 언어(en · ja · zh-Hans · ko · es · fr · pt-BR)가 모두 있어야 한다. 설계서 06.
 - OS 차이(`cfg(target_os)`)는 `platform` 모듈 밖에 쓰지 않는다. 설계서 07.
-- 플러그인 코드는 이 레포가 아니라 `VMS-Holdings/tting-os-plugin` 에 둔다(시험용 `hello` 만 예외). 설계서 04.
+- 앱 기본 기능은 내장 플러그인 `window`(`apps/src/plugins/window/`)다. 그 밖의 플러그인 코드는 `VMS-Holdings/tting-os-plugin` 에 두고, 그 레포에는 예제 `hello` 하나만 둔다. 설계서 04.
+- 버전을 손으로 올리거나 태그를 밀지 않는다. main 머지마다 `app-release` 가 `0.1.<N+1>` 로 릴리스한다. 설계서 08 §3 · §6.
+- 앱 아이콘은 tting-client 의 아이콘을 가져와 쓴다. 새로 그리지 않는다. 설계서 01 §1-1.
