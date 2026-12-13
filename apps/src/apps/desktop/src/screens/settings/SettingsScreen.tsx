@@ -1,14 +1,24 @@
 // 설정 (02 §5-1, Paradev 설정 화면): 왼쪽 위 ← 뒤로 · 제목 · 검색, 무리별 메뉴 | 가운데 정렬 본문.
+// 메뉴는 주소 #/settings?tab=<id> 로도 연다.
 import * as React from 'react'
 import { Input, ScrollArea, SidebarItem, SidebarSection } from '@tting-os/ui'
-import { ArrowLeft, Bot, Palette, Search, SlidersHorizontal, Wrench } from 'lucide-react'
+import { ArrowLeft, Bot, Briefcase, Cpu, Database, Layers, Palette, Search, SlidersHorizontal, Stethoscope, Terminal, Wrench } from 'lucide-react'
 import { useT } from '../../i18n'
 import { AdvancedPage } from './AdvancedPage'
+import { AgentTab } from './AgentTab'
 import { AgentsPage } from './AgentsPage'
 import { AppearancePage } from './AppearancePage'
+import { BatchTab } from './BatchTab'
+import { DiagnosticsTab } from './DiagnosticsTab'
 import { GeneralPage } from './GeneralPage'
+import { ToolsTab } from './ToolsTab'
+import { VaultsTab } from './VaultsTab'
+import { WorkTab } from './WorkTab'
+import { SettingsPage } from './parts'
 
-type MenuId = 'appearance' | 'general' | 'agents' | 'advanced'
+const MENU_IDS = ['appearance', 'general', 'agents', 'models', 'work', 'batch', 'vaults', 'tools', 'diagnostics', 'advanced'] as const
+export type MenuId = (typeof MENU_IDS)[number]
+export const isMenu = (s: string | undefined): s is MenuId => (MENU_IDS as readonly string[]).includes(s ?? '')
 
 interface Menu {
   id: MenuId
@@ -27,6 +37,12 @@ const MENUS: Menu[] = [
   },
   { id: 'general', group: 'work', icon: <SlidersHorizontal />, keys: ['settings.general.autostart', 'settings.general.data_folder'] },
   { id: 'agents', group: 'work', icon: <Bot />, keys: ['settings.agents.api_key'] },
+  { id: 'models', group: 'work', icon: <Cpu />, keys: ['settings.system_models', 'settings.chat_models'] },
+  { id: 'work', group: 'work', icon: <Briefcase />, keys: ['work.roles', 'work.area_run'] },
+  { id: 'batch', group: 'work', icon: <Layers />, keys: ['batch.loops', 'batch.bulk_title'] },
+  { id: 'vaults', group: 'work', icon: <Database />, keys: ['settings.vaults'] },
+  { id: 'tools', group: 'system', icon: <Terminal />, keys: ['tools.run_title', 'tools.connect_title'] },
+  { id: 'diagnostics', group: 'system', icon: <Stethoscope />, keys: ['settings.doctor', 'settings.kg_title'] },
   {
     id: 'advanced',
     group: 'system',
@@ -36,9 +52,9 @@ const MENUS: Menu[] = [
 ]
 const GROUPS = ['personal', 'work', 'system'] as const
 
-export function SettingsScreen({ onBack }: { onBack: () => void }) {
+export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu: (m: MenuId) => void; onBack: () => void }) {
   const t = useT()
-  const [menu, setMenu] = React.useState<MenuId>('appearance')
+  const setMenu = onMenu
   const [q, setQ] = React.useState('')
 
   React.useEffect(() => {
@@ -54,7 +70,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="flex min-h-0 flex-1">
-      <aside className="flex w-pane-sm shrink-0 flex-col gap-2 border-r border-line bg-sidebar px-2 pt-10 pb-2 drag">
+      <aside className="flex w-pane-sm shrink-0 flex-col gap-2 border-r border-line bg-sidebar px-2 pt-10 pb-2 app-drag">
         <SidebarItem icon={<ArrowLeft />} onClick={onBack}>
           {t('common.action.back')}
         </SidebarItem>
@@ -91,7 +107,23 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         {menu === 'general' ? <GeneralPage /> : null}
         {menu === 'agents' ? <AgentsPage /> : null}
         {menu === 'advanced' ? <AdvancedPage /> : null}
+        {menu === 'models' ? <Ported menu={menu} body={<AgentTab active />} /> : null}
+        {menu === 'work' ? <Ported menu={menu} body={<WorkTab active />} /> : null}
+        {menu === 'batch' ? <Ported menu={menu} body={<BatchTab active />} /> : null}
+        {menu === 'vaults' ? <Ported menu={menu} body={<VaultsTab active />} /> : null}
+        {menu === 'tools' ? <Ported menu={menu} body={<ToolsTab active />} /> : null}
+        {menu === 'diagnostics' ? <Ported menu={menu} body={<DiagnosticsTab active />} /> : null}
       </ScrollArea>
     </div>
+  )
+}
+
+/** 카드 묶음으로 된 메뉴: 같은 페이지 머리 아래 그대로 둔다 */
+function Ported({ menu, body }: { menu: MenuId; body: React.ReactNode }) {
+  const t = useT()
+  return (
+    <SettingsPage title={t(`settings.menu.${menu}`)} description={t(`settings.menu_desc.${menu}`)}>
+      {body}
+    </SettingsPage>
   )
 }

@@ -1,0 +1,556 @@
+// 데스크톱 ↔ 서버 RPC 자료 모양 (Universe 계약 + tting-os 차이: workspace · 상태 여섯 · 우선순위 다섯, b01 §2)
+
+export type Meta = Record<string, unknown>
+
+export const TASK_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'canceled'] as const
+export type TaskStatus = (typeof TASK_STATUSES)[number]
+/** 오늘 보드 칸 (취소는 보드에 두지 않는다) */
+export const BOARD_COLUMNS = ['backlog', 'todo', 'in_progress', 'in_review', 'done'] as const
+export type BoardColumn = (typeof BOARD_COLUMNS)[number]
+export const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const
+export type Priority = (typeof PRIORITIES)[number]
+
+export interface Workspace {
+  name: string
+  projects: { name: string }[]
+}
+
+export interface Item {
+  id: string
+  ref: string
+  kind: 'task' | 'note' | 'memo' | 'comment' | string
+  title: string | null
+  body: string | null
+  status: TaskStatus | null
+  priority: Priority | null
+  workspace?: string | null
+  project?: string | null
+  due: string | null
+  tags: string[]
+  source: string
+  url: string | null
+  meta: Meta
+  created_at: string | null
+  updated_at: string | null
+  done_at: string | null
+  /** Today Done 칸: 자동으로 닫힌 카드 (Reopen = app.move) */
+  auto_closed?: boolean
+}
+
+export interface TodayResult {
+  summary: { requests: number; check: number; waiting: number }
+  board: Record<BoardColumn, Item[]>
+  waiting: Item[]
+  scrum: { morning: string | null; evening: string | null }
+}
+
+export interface ItemRefLink {
+  kind: string
+  url: string
+  title?: string | null
+}
+
+export interface ItemDecision {
+  action: 'tomorrow' | 'date' | 'today' | 'ignore'
+  until: string | null
+  effective: boolean
+}
+
+export interface ItemDetail {
+  item: Item
+  refs: ItemRefLink[]
+  comments: Item[]
+  live_runs: Run[]
+  runs: Run[]
+  watch: Watch | null
+  merged_from: { ref: string; title: string; state: 'summarizing' | 'done' }[]
+  decision: ItemDecision | null
+}
+
+export interface NotesResult {
+  title: string
+  sections: { heading: string; lines: string[] }[]
+  slack_text: string
+}
+
+export interface TimelineEntry {
+  at: string
+  kind: string
+  title: string
+  person?: string | null
+  ref?: string | null
+}
+export interface TimelineResult {
+  days: { date: string; entries: TimelineEntry[] }[]
+}
+
+export interface Person {
+  handle: string
+  name: string
+  me: boolean
+  open: Item[]
+  scrum: string | null
+  scrum_saved?: boolean
+}
+
+/** 화면 이동 대상 (검색 결과 · 알림) */
+export type RouteTarget =
+  | { screen: 'rooms'; task?: string; run?: string; session?: string; seq?: number }
+  | { screen: 'memo'; ref: string }
+  | { screen: 'notes'; date?: string }
+  | { screen: 'graph'; key?: string }
+  | { screen: string; [k: string]: unknown }
+
+export interface SearchHit {
+  ref: string
+  title: string
+  snippet: string
+  route: RouteTarget
+}
+export const SEARCH_SECTIONS = ['knowledge', 'tasks', 'runs', 'chats', 'days', 'memos'] as const
+export type SearchSection = (typeof SEARCH_SECTIONS)[number]
+
+export interface Session {
+  id: string
+  kind: 'app' | 'run' | 'free' | string
+  task_id: string | null
+  task_ref: string | null
+  date: string
+  title: string | null
+  model: string | null
+  engine: 'claude' | 'agy'
+  started_at: string
+  last_at: string
+  turns: number
+  cost_usd: number
+  done_at: string | null
+  busy?: boolean
+  claude_session_id?: string | null
+  cwd?: string | null
+}
+
+export interface Message {
+  session_id: string
+  seq: number
+  role: 'user' | 'assistant' | 'tool' | 'system' | string
+  text: string | null
+  /** tool: { tool_id, name, summary, parent, is_error, background, done } · approval: { request_id, tool, input, description, answered } */
+  meta: Meta
+  at: string
+}
+
+export type ChatEvent =
+  | { type: 'text'; sessionId: string; text: string }
+  | { type: 'tool'; sessionId: string; id: string; name: string; input: unknown; parent: string | null }
+  | { type: 'tool_result'; sessionId: string; id: string; isError: boolean; parent: string | null; background?: boolean }
+  | { type: 'approval'; sessionId: string; requestId: string; tool: string; input: unknown; description: string | null }
+  | { type: 'approval_answered'; sessionId: string; requestId: string }
+  | { type: 'done'; sessionId: string; text: string; costUsd: number; isError: boolean; subtype: string | null; continues: boolean }
+  | { type: 'error'; sessionId: string; message: string }
+  | { type: 'closed'; sessionId: string }
+  | { type: 'turn'; sessionId: string }
+
+export interface ChatProcess {
+  pid: number
+  session: string
+  kind: string
+  started_at: string
+}
+
+export interface TraceResult {
+  kind: 'changes' | 'command' | 'mcp'
+  [k: string]: unknown
+}
+
+export interface Provider {
+  id: 'claude' | 'agy' | 'codex' | 'grok' | string
+  accounts: { name: string; email?: string | null; usage_cached_at?: string | null }[]
+  primary: string | null
+  /** 주 계정 사용량. 아직 못 읽었으면 null */
+  usage: { label: string; percent: number; resets_at?: string | null }[] | null
+  installed?: boolean
+}
+export interface AgentsOverview {
+  providers: Provider[]
+  system_models: { conversation: string; run: string; judge: string; batch: string }
+  chat_models: string[]
+}
+export type SystemModelRole = keyof AgentsOverview['system_models']
+
+/** 작업 설계: 영역 = 일반 대화 · 할 일 대화방 · Run */
+export type WorkArea = 'chat' | 'task_chat' | 'run'
+export type Effort = '' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+export interface AreaSetting {
+  /** 지금 쓰는 기본 모델 (chat = models.conversation, run = models.run 이 비면 conversation, task_chat = 비면 chat 을 따름) */
+  model: string
+  /** 할 일 대화방만: 따로 정하지 않고 일반 대화 모델을 따르는지 */
+  follows?: boolean
+  /** '' = 엔진 기본 */
+  effort: Effort
+  ask: string[]
+  deny: string[]
+  /** 이 영역의 지침 스킬 id (skills.get 으로 연다) */
+  skills: string[]
+}
+export interface RoleSetting {
+  name: string
+  /** 기본 역할은 '' (화면이 i18n 이름을 쓴다) */
+  title: string
+  builtin: boolean
+  /** '' = Run 기본 */
+  model: string
+  effort: Effort
+  /** 역할 지침 스킬 id (roles/role-<name>) */
+  skill: string
+}
+export interface WorkDesign {
+  areas: Record<WorkArea, AreaSetting>
+  roles: RoleSetting[]
+  efforts: Exclude<Effort, ''>[]
+  /** 승인·막기 칩으로 고를 수 있는 도구 이름 */
+  tools: string[]
+  chat_models: string[]
+}
+
+export interface SkillSection {
+  key: string
+  text: string
+  /** 번들 원본 (내 역할은 null) */
+  original: string | null
+  /** 원본이 쓰는 {{슬롯}} — 고친 글도 이 안에서만 쓸 수 있다 */
+  slots: string[]
+}
+export interface SkillDoc {
+  id: string
+  title: string
+  description: string
+  edited: boolean
+  custom: boolean
+  sections: SkillSection[]
+}
+
+/** 반복 주기. weekly 는 UTC 요일(0=일)·분 */
+export type Recur = { kind: 'weekly'; weekdays: number[]; at_minute: number } | { kind: 'every'; minutes: number } | { kind: 'cron'; expr: string }
+
+export type JobRunState = 'running' | 'done' | 'failed' | 'skipped'
+export interface BatchJobRun {
+  id: string
+  job_id: string
+  state: JobRunState
+  origin: 'schedule' | 'manual'
+  output: string | null
+  error: string | null
+  cost_usd: number | null
+  started_at: string
+  finished_at: string | null
+}
+export interface BatchJob {
+  id: string
+  title: string
+  prompt: string
+  recur: Recur
+  /** null = 배치 모델(models.batch) */
+  model: string | null
+  effort: Effort | null
+  /** read = tting-os 읽기 도구(할 일 · 대화 · Run · 기억 검색)를 쓴다 */
+  tools: 'none' | 'read'
+  notify: boolean
+  enabled: boolean
+  next_at: string | null
+  last: BatchJobRun | null
+  created_at: string
+}
+
+export interface StartManyResult {
+  started: { ref: string; run: string }[]
+  skipped: { ref: string; reason: string }[]
+}
+
+export interface LoopSetting {
+  name: 'collect' | 'enrich' | 'knowledge' | 'knowledge_layers' | 'watch' | 'db_backup' | string
+  server: 'app' | 'memory'
+  every_minutes: number
+  default_minutes: number
+  min_minutes: number
+  max_minutes: number
+  enabled: boolean
+  /** enrich 만: 평일에만 */
+  weekdays_only: boolean | null
+  model_role: 'judge' | 'batch' | null
+}
+
+export type RunState = 'queued' | 'planning' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped'
+
+export interface RunQuestion {
+  question: string
+  why: string
+  assumed: string
+}
+
+export interface Run {
+  id: string
+  task_id: string
+  task_ref?: string
+  task_title?: string | null
+  session_id: string | null
+  state: RunState
+  origin: string
+  note: string | null
+  model: string | null
+  /** developer · design · pm 또는 설정의 내 역할 이름 */
+  role: string | null
+  kind: 'doc' | 'code' | 'reply' | 'other' | null
+  plan: string | null
+  repo: string | null
+  branch: string | null
+  pr_url: string | null
+  draft_title: string | null
+  draft_body: string | null
+  preview: string | null
+  summary: string | null
+  questions: RunQuestion[]
+  pending_result: boolean
+  merged_from: string | null
+  last_error: string | null
+  waiting_for: string | null
+  started_at: string
+  updated_at: string
+  finished_at: string | null
+  seen_at: string | null
+}
+export type RunWithMessages = Run & { messages: Message[] }
+
+export interface PreviewComment {
+  id: string
+  n: number
+  run_id: string
+  anchor: string | null
+  quote: string | null
+  body: string
+  sent_at: string | null
+  addressed?: boolean
+  created_at: string
+}
+
+export interface Schedule {
+  id: string
+  title: string
+  note: string | null
+  weekdays: number[]
+  at_minute: number
+  /** 늘 채워진다 (예전 예약은 weekdays · at_minute 로 만든 weekly) */
+  recur: Recur
+  enabled: boolean
+  role: string | null
+  model: string | null
+  last_fired: string | null
+  next_at: string | null
+}
+
+export interface KnowledgeHit {
+  key: string
+  urn_id: string | null
+  type: string
+  title: string
+  snippet: string
+  score: number
+  channels: string[]
+}
+
+export interface GraphNode {
+  key: string
+  type: string
+  title: string
+  cluster: string | null
+  tier: 'hot' | 'warm' | 'cold' | string | null
+  community?: string | null
+  x?: number
+  y?: number
+}
+export interface GraphEdge {
+  src: string
+  dst: string
+  kind: 'source' | 'contains' | 'ref' | 'rel' | string
+  rel: string | null
+  inferred: boolean
+}
+export interface GraphResult {
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+  clusters: GraphCluster[]
+  /** GraphRAG 커뮤니티 요약 (knowledge/community/*.md) */
+  communities?: GraphCommunity[]
+  hubs: { key: string; title: string; degree: number }[]
+}
+export interface GraphCluster {
+  id: string
+  label: string
+  size: number
+  /** 이 클러스터 구성원이 가장 많은 커뮤니티 */
+  community?: string | null
+  community_label?: string | null
+  summary?: string | null
+}
+export interface GraphCommunity {
+  id: string
+  key: string
+  label: string | null
+  summary: string | null
+  size: number | null
+  cluster?: string | null
+}
+export interface NodeDetail {
+  node: GraphNode & { body?: string | null; status?: string | null }
+  /** 머리말 그대로. 커뮤니티 요약 문서면 community 가 붙는다 */
+  meta: Record<string, unknown> & { community?: { size?: number; members?: unknown[] } | string }
+  sources: { title: string; url: string | null; kind?: string }[]
+  neighbors: { key: string; title: string; type: string; rel: string | null }[]
+}
+
+export interface KnowledgeHealth {
+  checked_at: string
+  accuracy: { validation_errors: number; validation_warnings: number; open_conflicts: number }
+  completeness: {
+    total_concepts: number
+    urn_id_fill_rate: number
+    time_axis_fill_rate: number
+    qualifiers_fill_rate: number
+    orphan_node_rate: number
+    embedding_coverage_rate: number
+  }
+  timeliness: { stale_concepts: number; tiers: { hot: number; warm: number; cold: number } }
+  /** 주간 진화 제안 (count = 최근 제안 수) */
+  evolution?: { count: number; dir: string; files: { date: string; proposals: number; path: string }[] }
+}
+
+export type DuplicateVerdict = 'duplicate' | 'follow_up' | 'ambiguous' | 'subtask' | 'new'
+export interface DuplicateCheck {
+  verdict: DuplicateVerdict
+  needsLlmJudge: boolean
+  matches: {
+    id: string
+    ref: string
+    title: string
+    status: string
+    score: number
+    /** 채널별 점수 (lexical · semantic · ...) */
+    channels: Record<string, number>
+    ccmPenalty: number
+    reason: string
+    source?: string
+  }[]
+}
+
+type DupMatch = DuplicateCheck['matches'][number]
+/** knowledge.judge_duplicate: 모호 구간을 판정 모델 토너먼트로 가른 결과 */
+export interface JudgedDuplicate {
+  verdict: DuplicateVerdict
+  base_verdict: DuplicateVerdict
+  judged: boolean
+  champion: DupMatch | null
+  relation: string | null
+  confidence: number | null
+  reason: string | null
+  rounds?: unknown
+  matches: DupMatch[]
+  error: string | null
+}
+
+export interface KnowledgeCandidate {
+  id: string
+  type: string
+  title: string
+  body: string
+  topic: string | null
+  person: string | null
+  tier: string
+  status: string
+  sources: { title?: string; url?: string }[]
+  created_at: string
+}
+export interface KnowledgeConflict {
+  id: string
+  fact_key: string
+  title: string
+  a: { value: string; source: string; at: string | null }
+  b: { value: string; source: string; at: string | null }
+}
+export interface KnowledgePending {
+  candidates: KnowledgeCandidate[]
+  conflicts: KnowledgeConflict[]
+}
+
+/** config.yml `vaults.<이름>.storage` 그대로 (null = 로컬 전용) */
+export interface VaultStorage {
+  provider: string
+  bucket: string
+  region?: string | null
+  user?: string | null
+  auth?: { method: string; profile?: string | null } | null
+}
+/** `.vault/.state/<이름>.status.json` (동기화한 적 없으면 ok·at 이 null) */
+export interface VaultSyncStatus {
+  ok: boolean | null
+  at: string | null
+  action?: string
+  error?: string | null
+}
+export interface Vault {
+  name: string
+  title: string
+  default: boolean
+  retention_days: number | null
+  storage: VaultStorage | null
+  personal?: boolean
+  status: VaultSyncStatus
+}
+
+export interface KgSettings {
+  backend: 'postgres' | 'neo4j'
+  neo4j: { uri: string; user: string; database?: string | null; connected?: boolean } | null
+  indexed_at?: string | null
+}
+
+
+export interface Output {
+  id: string
+  target: 'linear' | 'slack'
+  kind: string
+  task_id: string | null
+  state: 'held' | 'queued' | 'sending' | 'sent' | 'failed' | 'canceled'
+  last_error: string | null
+  created_at: string
+  sent_at: string | null
+  summary?: string
+}
+
+export interface Watch {
+  id: string
+  task_id: string
+  schedule: string
+  state: 'wait' | 'pause' | 'done' | string
+  auto: boolean
+  next_due: string | null
+  last_checked: string | null
+  last_changed: string | null
+  last_error: string | null
+  created_at: string
+}
+export type WatchWithTask = Watch & { task: Item | null; refs: { url: string; kind: string }[] }
+
+export interface DoctorCheck {
+  group: string
+  name: string
+  ok: boolean
+  detail: string
+  fix?: string | null
+}
+
+export type ServerEvent =
+  | { kind: 'chat'; data: ChatEvent }
+  | { kind: 'run'; data: { run: string; task: string; state: RunState } }
+  | { kind: 'task'; data: { ref: string; status?: string } }
+  | { kind: 'notice'; data: { key: string; vars?: Record<string, string | number>; level: 'info' | 'warn' | 'error' | 'ok'; route?: RouteTarget | string | null } }
+  | { kind: 'changed'; data: { scope: string } }
+
+export type WatchdogState = 'healthy' | 'recovering' | 'down'

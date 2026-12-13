@@ -1,0 +1,260 @@
+// 할 일 카드 · ⋯ 메뉴 · 상태 색 (Today · Tasks · Members 공용)
+import {
+  AlertDialog,
+  Checkbox,
+  IconButton,
+  KanbanCard,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  MenuTrigger,
+  Dot,
+  cn,
+  type Tone,
+} from '@tting-os/ui'
+import { MoreHorizontal } from 'lucide-react'
+import * as React from 'react'
+import { type Item, type Priority, TASK_STATUSES, type TaskStatus } from '../api-types'
+import { localDay, type MsgKey, shortDate, t } from '../i18n'
+import { act } from '../shell/data'
+import type { MergeCard } from './merge'
+import { go, taskRoute } from '../shell/nav'
+import { pushUndoRef } from '../shell/undo'
+
+export const statusLabel = (s: string | null | undefined) => t(`common.status_${s ?? 'todo'}` as MsgKey)
+export const priorityLabel = (p: string | null | undefined) => t(`common.priority_${p ?? 'none'}` as MsgKey)
+
+const ICON = 'size-3.5 shrink-0'
+
+/** Paradev Tasks 상태 아이콘 (b07 §1-3-1). 색만으로 전하지 않도록 label 을 단다 */
+export function StatusIcon({ status, className }: { status: TaskStatus | string | null | undefined; className?: string }) {
+  const s = status ?? 'todo'
+  const label = statusLabel(s)
+  const cls = cn(ICON, className)
+  const ring = (tone: string, dashed?: boolean) => (
+    <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray={dashed ? '2 1.6' : undefined} className={tone} />
+  )
+  // 원 안을 시계 방향으로 frac 만큼 채운 부채꼴
+  const pie = (frac: number) => {
+    const a = frac * 2 * Math.PI
+    const x = 7 + 3.5 * Math.sin(a)
+    const y = 7 - 3.5 * Math.cos(a)
+    return <path d={`M7 7 L7 3.5 A3.5 3.5 0 ${frac > 0.5 ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)} Z`} fill="currentColor" />
+  }
+  return (
+    <svg viewBox="0 0 14 14" role="img" aria-label={label} className={cls} data-status={s}>
+      <title>{label}</title>
+      {s === 'backlog' ? <g className="text-ink2">{ring('', true)}</g> : null}
+      {s === 'todo' ? <g className="text-ink">{ring('')}</g> : null}
+      {s === 'in_progress' ? (
+        <g className="text-warn">
+          {ring('')}
+          {pie(0.5)}
+        </g>
+      ) : null}
+      {s === 'in_review' ? (
+        <g className="text-ok">
+          {ring('')}
+          {pie(0.75)}
+        </g>
+      ) : null}
+      {s === 'done' ? (
+        <g className="text-task-done">
+          <circle cx="7" cy="7" r="6.25" fill="currentColor" />
+          <path d="M4.4 7.2 6.2 9 9.7 5.3" fill="none" stroke="var(--bg)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      ) : null}
+      {s === 'canceled' ? <g className="text-ink2">{ring('')}</g> : null}
+    </svg>
+  )
+}
+
+/** 상태 아이콘 + 이름 (칸 머리 · 묶음 머리) */
+export function StatusName({ status }: { status: TaskStatus | string | null | undefined }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <StatusIcon status={status} />
+      {statusLabel(status)}
+    </span>
+  )
+}
+
+/** 우선순위 막대 아이콘. 긴급은 느낌표 칸, 없음은 --- */
+export function PriorityIcon({ priority, className }: { priority: Priority | string | null | undefined; className?: string }) {
+  const p = priority ?? 'none'
+  const label = priorityLabel(p)
+  const lit = p === 'high' ? 3 : p === 'medium' ? 2 : p === 'low' ? 1 : 0
+  return (
+    <svg viewBox="0 0 14 14" role="img" aria-label={label} className={cn(ICON, p === 'urgent' ? 'text-danger' : 'text-ink2', className)}>
+      <title>{label}</title>
+      {p === 'urgent' ? (
+        <>
+          <rect x="1" y="1" width="12" height="12" rx="3" fill="currentColor" />
+          <path d="M7 3.8v4M7 10.2v.01" stroke="var(--bg)" strokeWidth="1.6" strokeLinecap="round" />
+        </>
+      ) : p === 'none' ? (
+        <path d="M2 7h2M6 7h2M10 7h2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      ) : (
+        [0, 1, 2].map((i) => (
+          <rect key={i} x={1.5 + i * 4} y={9 - i * 3} width="3" height={4 + i * 3} rx="0.8" fill="currentColor" opacity={i < lit ? 1 : 0.3} />
+        ))
+      )}
+    </svg>
+  )
+}
+
+export function statusTone(s: string | null | undefined): Tone {
+  switch (s) {
+    case 'todo':
+      return 'ink'
+    case 'in_progress':
+      return 'warn'
+    case 'in_review':
+      return 'ok'
+    case 'done':
+      return 'ok'
+    default:
+      return 'idle'
+  }
+}
+
+export const SOURCE_NAMES: Record<string, string> = { linear: 'Linear', github: 'GitHub', slack: 'Slack', notion: 'Notion', gmail: 'Gmail', calendar: 'Calendar', jira: 'Jira' }
+
+export const sourceName = (s: string) => SOURCE_NAMES[s] ?? s
+
+/** 카드 아래 한 줄: 출처 · 기한 · 우선순위 · 주제 */
+export function TaskMeta({ item, showStatus }: { item: Item; showStatus?: boolean }) {
+  const overdue = item.due && item.status !== 'done' && item.due <= localDay()
+  const topic = typeof item.meta.topic === 'string' ? item.meta.topic : null
+  return (
+    <>
+      {showStatus ? (
+        <span className="inline-flex items-center gap-1">
+          <StatusIcon status={item.status} />
+          {statusLabel(item.status)}
+        </span>
+      ) : null}
+      {item.priority === 'urgent' || item.priority === 'high' ? (
+        <span className="inline-flex items-center gap-1">
+          <PriorityIcon priority={item.priority} />
+          {priorityLabel(item.priority)}
+        </span>
+      ) : null}
+      {item.due ? (
+        <span className="inline-flex items-center gap-1">
+          {overdue ? <Dot tone="danger" label={t('common.overdue')} /> : null}
+          {t('common.due', { date: shortDate(item.due) })}
+        </span>
+      ) : null}
+      {item.source !== 'app' && item.source !== 'manual' ? <span>{sourceName(item.source)}</span> : null}
+      {topic ? <span className="truncate">{topic}</span> : null}
+    </>
+  )
+}
+
+export async function moveTask(item: Item, status: TaskStatus): Promise<void> {
+  if (item.status === status) return
+  const r = await act('app.move', { ref: item.ref, status })
+  if (r) pushUndoRef(t('common.moved', { status: statusLabel(status) }), item.ref)
+}
+
+async function decideTask(item: Item, action: 'tomorrow' | 'today' | 'ignore'): Promise<void> {
+  const r = await act('app.decide', { ref: item.ref, action })
+  const label: MsgKey = action === 'tomorrow' ? 'tasks.decided_tomorrow' : action === 'ignore' ? 'tasks.decided_ignore' : 'tasks.decided_today'
+  if (r !== undefined) pushUndoRef(t(label), item.ref)
+}
+
+async function deleteTask(item: Item): Promise<void> {
+  const r = await act('app.delete', { ref: item.ref })
+  if (r !== undefined) pushUndoRef(t('common.deleted'), item.ref)
+}
+
+/** ⋯ 메뉴 */
+export function TaskMenu({ item }: { item: Item }) {
+  const [confirm, setConfirm] = React.useState(false)
+  return (
+    <>
+      <Menu>
+        <MenuTrigger asChild>
+          <IconButton label={t('common.menu')} noTooltip size="sm">
+            <MoreHorizontal />
+          </IconButton>
+        </MenuTrigger>
+        <MenuContent>
+          <MenuItem onSelect={() => go(taskRoute(item.ref))}>{t('common.chat_about')}</MenuItem>
+          <MenuSub>
+            <MenuSubTrigger>{t('common.move_to')}</MenuSubTrigger>
+            <MenuSubContent>
+              <MenuRadioGroup value={item.status ?? ''} onValueChange={(v) => {
+                  const to = TASK_STATUSES.find((c) => c === v)
+                  if (to) void moveTask(item, to)
+                }}>
+                {TASK_STATUSES.map((s) => (
+                  <MenuRadioItem key={s} value={s}>
+                    <StatusIcon status={s} />
+                    {statusLabel(s)}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuSubContent>
+          </MenuSub>
+          <MenuSeparator />
+          <MenuItem onSelect={() => void decideTask(item, 'today')}>{t('tasks.decide_today')}</MenuItem>
+          <MenuItem onSelect={() => void decideTask(item, 'tomorrow')}>{t('tasks.decide_tomorrow')}</MenuItem>
+          <MenuItem onSelect={() => void decideTask(item, 'ignore')}>{t('tasks.decide_ignore')}</MenuItem>
+          <MenuSeparator />
+          <MenuItem danger onSelect={() => setConfirm(true)}>
+            {t('common.delete')}
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+      <AlertDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title={t('tasks.delete_title')}
+        description={item.title ?? ''}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        danger
+        onConfirm={() => void deleteTask(item)}
+      />
+    </>
+  )
+}
+
+/** 보드 카드. merge 를 주면 왼쪽에 체크 */
+export function TaskCard({
+  item,
+  merge,
+  showStatus,
+  extra,
+}: {
+  item: Item
+  merge?: MergeCard
+  showStatus?: boolean
+  extra?: React.ReactNode
+}) {
+  return (
+    <KanbanCard
+      dragRef={merge ? undefined : item.ref}
+      title={item.title ?? t('tasks.untitled')}
+      selected={merge?.keep}
+      meta={<TaskMeta item={item} showStatus={showStatus} />}
+      menu={merge ? undefined : <TaskMenu item={item} />}
+      leading={
+        merge ? (
+          <Checkbox checked={merge.checked} onCheckedChange={merge.onToggle} aria-label={item.title ?? item.ref} />
+        ) : undefined
+      }
+      onClick={() => (merge ? merge.onToggle() : go(taskRoute(item.ref)))}
+    >
+      {extra}
+    </KanbanCard>
+  )
+}

@@ -15,7 +15,7 @@ export function AdvancedPage() {
 
   const save = async (path: string, value: unknown) => {
     try {
-      const r = await call<{ restart_required: boolean }>('settings.set', { path, value, revision: data.revision })
+      const r = await call('settings.set', { path, value, revision: data.revision })
       if (r.restart_required) setRestart(true)
       await reload()
     } catch (e) {

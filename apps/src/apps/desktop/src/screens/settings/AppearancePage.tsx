@@ -2,7 +2,7 @@ import { Select } from '@tting-os/ui'
 import { LANG_NAMES, type Lang } from '@tting-os/i18n'
 import { call } from '../../api'
 import { setLang, useT } from '../../i18n'
-import { setTheme } from '../../theme'
+import { setTheme } from '../../shell/theme'
 import { SettingsPage, SettingsRow, SettingsSection, showError } from './parts'
 import { useSettings } from './useSettings'
 

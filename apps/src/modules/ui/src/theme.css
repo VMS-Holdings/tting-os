@@ -27,6 +27,7 @@
   --color-danger: var(--danger);
   --color-warn: var(--warn);
   --color-ok: var(--ok);
+  --color-task-done: var(--task-done);
   --color-up: var(--up);
   --color-down: var(--down);
   --color-on-accent: var(--on-accent);

@@ -1,0 +1,98 @@
+// 대화칸: 기록 + 입력칸 (+ 모델 피커). Task Chat · 자유 대화 · Run 작업대가 같이 쓴다.
+import { Composer, EmptyState, ErrorLine, ModelPicker, ScrollArea, SkeletonList } from '@tting-os/ui'
+import { MessagesSquare } from 'lucide-react'
+import * as React from 'react'
+import type { Session } from '../../api-types'
+import { useT } from '../../i18n'
+import { act } from '../../shell/data'
+import { modelOptions, pickerLabels, withCurrent } from '../../parts/models'
+import { Transcript } from './Transcript'
+import type { SessionView } from './useSession'
+
+export function ChatPane({
+  session,
+  view,
+  onSend,
+  onStop,
+  models,
+  meta,
+  placeholder,
+  highlightSeq,
+  emptyTitle,
+  top,
+  onModelChanged,
+}: {
+  session: string | null
+  view: SessionView
+  onSend: (text: string) => Promise<unknown>
+  onStop?: () => void
+  /** 모델 피커 (Run 은 없음) */
+  models?: string[]
+  meta?: Session | null
+  placeholder: string
+  highlightSeq?: number
+  emptyTitle?: string
+  top?: React.ReactNode
+  onModelChanged?: () => void
+}) {
+  const t = useT()
+  const [text, setText] = React.useState('')
+  const vp = React.useRef<HTMLDivElement>(null)
+  const count = view.messages.length + view.live.length
+  React.useEffect(() => {
+    if (highlightSeq) return
+    const el = vp.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [count, highlightSeq])
+
+  const send = async () => {
+    const q = text.trim()
+    if (!q) return
+    setText('')
+    view.setBusy(true)
+    const r = await onSend(q)
+    if (r === undefined) view.setBusy(false)
+    view.reload()
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <ScrollArea className="flex-1" viewportRef={vp}>
+        <div className="px-4 py-4">
+          {view.error ? <ErrorLine onRetry={view.reload}>{view.error}</ErrorLine> : null}
+          {view.loading ? (
+            <SkeletonList rows={3} />
+          ) : session && (view.messages.length || view.live || view.busy) ? (
+            <Transcript session={session} messages={view.messages} live={view.live} busy={view.busy} failure={view.failure} highlightSeq={highlightSeq} onAnswered={view.reload} />
+          ) : (
+            <EmptyState compact icon={<MessagesSquare />} title={emptyTitle ?? t('chat.empty_chat')} description={t('chat.empty_chat_hint')} />
+          )}
+        </div>
+      </ScrollArea>
+      <div className="shrink-0 px-4 pb-4">
+        <Composer
+          value={text}
+          onChange={setText}
+          onSubmit={() => void send()}
+          busy={view.busy}
+          onStop={onStop}
+          placeholder={placeholder}
+          top={top}
+          labels={{ send: t('chat.send'), stop: t('chat.stop') }}
+          tools={
+            models && meta ? (
+              <ModelPicker
+                value={meta.model ?? undefined}
+                models={modelOptions(withCurrent(models, meta.model))}
+                turns={meta.turns}
+                labels={pickerLabels(t('common.model'), t('chat.engine_locked'))}
+                aria-label={t('common.model')}
+                onChange={(model) => void act('chat.set_model', { session: meta.id, model }).then((r) => r && onModelChanged?.())}
+              />
+            ) : null
+          }
+        />
+      </div>
+    </div>
+  )
+}
