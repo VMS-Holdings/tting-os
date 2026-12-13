@@ -33,8 +33,8 @@ accounts:
   work_github: {{source: github, vault: work, collect_from: "2026-01-01"}}
   work_linear: {{source: linear, vault: work, collect_from: "2026-01-01", review_state_names: [In Review]}}
   work_notion: {{source: notion, vault: work, collect_from: "2026-01-01", meeting_notes: [MEET-DB-1]}}
-  work_gmail: {{source: gmail, vault: work, collect_from: "2026-01-01", token_file: "{tf}"}}
-  work_cal: {{source: calendar, vault: work, collect_from: "2026-01-01", token_file: "{tf}"}}
+  work_gmail: {{source: gmail, vault: work, collect_from: "2026-01-01", token_file: '{tf}'}}
+  work_cal: {{source: calendar, vault: work, collect_from: "2026-01-01", token_file: '{tf}'}}
   me_naver: {{source: caldav, vault: work, collect_from: "2026-01-01", username: naverid}}
   me_linear: {{source: linear, vault: work, collect_from: "2026-01-01", mcp_url: "https://mcp.linear.app/mcp"}}
   me_notion: {{source: notion, vault: work, collect_from: "2026-01-01", mcp_url: "https://mcp.notion.com/mcp"}}
