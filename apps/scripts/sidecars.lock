@@ -1,6 +1,6 @@
-# <sha256>  <asset> — scripts/pg/fetch.sh 가 확인한다. sidecars.yml 이 만든 릴리스(sidecars-v17.12.0-0.8.1) 자산의 값.
-3daa74b3ab085cdae8a45b0cf9b3d850b38ec67f33331d14b45313bfded3d140  tting-os-pg-17.12.0-0.8.1-aarch64-apple-darwin.tar.gz
-0e4b3a736332c93801a778f1667748a825801a0d677edc578a36cf39dec3c6e9  tting-os-pg-17.12.0-0.8.1-aarch64-unknown-linux-gnu.tar.gz
-7f750d84cd989faa1992b482f1b3997a5f80b842ccec8674027b404265f5b9a6  tting-os-pg-17.12.0-0.8.1-x86_64-apple-darwin.tar.gz
-2c3faecdab1028f980339d54fa0fc746d457dbe364ff06b8127e78dcc282349a  tting-os-pg-17.12.0-0.8.1-x86_64-pc-windows-msvc.tar.gz
-8dc2d97e2bda9ac677ced911f8662f205ff58cd661edc5c58a5ae9e6a24d8d86  tting-os-pg-17.12.0-0.8.1-x86_64-unknown-linux-gnu.tar.gz
+# <sha256>  <asset> — scripts/pg/fetch.sh 가 확인한다. sidecars.yml 이 만든 릴리스(sidecars-v17.12.0-0.8.1-r2) 자산의 값.
+7119208c48d23e1e3a368b25b4b36d0eb80afe217d57e5dc3ba0ce1ad6d0344e  tting-os-pg-17.12.0-0.8.1-aarch64-apple-darwin.tar.gz
+e6bbff074b9d020c3270b8cdd82ca580b7ffb44aef65e0231b497078fb537ae8  tting-os-pg-17.12.0-0.8.1-aarch64-unknown-linux-gnu.tar.gz
+3cd2cbb993a33a8bf76d58b8002aa188e08464dde38b7b60f4fda5cefca98e8e  tting-os-pg-17.12.0-0.8.1-x86_64-apple-darwin.tar.gz
+69deeaa1f2be130cd88c5236035d7870f56acd4be1d7d0841af315016f496d0c  tting-os-pg-17.12.0-0.8.1-x86_64-pc-windows-msvc.tar.gz
+726b85844304f8cca7a478cdddec2a8eda549e8debce55a825895e17c779fb65  tting-os-pg-17.12.0-0.8.1-x86_64-unknown-linux-gnu.tar.gz

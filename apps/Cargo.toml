@@ -28,6 +28,23 @@ tting-os-skills = { path = "src/modules/skills" }
 tting-os-server-kit = { path = "src/modules/server-kit" }
 tting-os-settings = { path = "src/modules/settings" }
 tting-os-pg = { path = "src/modules/pg" }
+tting-os-mcp = { path = "src/modules/mcp" }
+tting-os-model = { path = "src/modules/model" }
+tting-os-testkit = { path = "src/modules/testkit" }
+tting-os-app = { path = "src/modules/app" }
+tting-os-chat = { path = "src/modules/chat" }
+tting-os-runs = { path = "src/modules/runs" }
+tting-os-knowledge = { path = "src/modules/knowledge" }
+tting-os-search = { path = "src/modules/search" }
+tting-os-vault = { path = "src/modules/vault" }
+tting-os-store = { path = "src/modules/store" }
+tting-os-collect = { path = "src/modules/collect" }
+tting-os-enrich = { path = "src/modules/enrich" }
+tting-os-outputs = { path = "src/modules/outputs" }
+tting-os-watch = { path = "src/modules/watch" }
+tting-os-doctor = { path = "src/modules/doctor" }
+tting-os-eval = { path = "src/modules/eval" }
+tting-os-connect = { path = "src/modules/connect" }
 
 # 외부
 anyhow = "1"
@@ -54,6 +71,8 @@ clap = { version = "4", features = ["derive", "env"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 walkdir = "2"
+flate2 = "1"
+neo4rs = "0.8"
 dirs = "6"
 tempfile = "3"
 proptest = "1"

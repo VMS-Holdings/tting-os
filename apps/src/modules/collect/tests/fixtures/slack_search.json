@@ -1,0 +1,46 @@
+{
+ "ok": true,
+ "messages": {
+  "matches": [
+   {
+    "channel": {
+     "id": "D111",
+     "is_im": true,
+     "name": "UBOB"
+    },
+    "ts": "1797043804.586978",
+    "user": "UBOB",
+    "text": "DM 비밀 이야기"
+   },
+   {
+    "channel": {
+     "id": "G222",
+     "is_mpim": true,
+     "name": "mpdm-me--bob-1"
+    },
+    "ts": "1797043904.586978",
+    "user": "UBOB",
+    "text": "그룹 DM"
+   },
+   {
+    "channel": {
+     "id": "C100",
+     "name": "dev"
+    },
+    "ts": "1797043204.586978",
+    "user": "UBOB",
+    "text": "<@UME> 리뷰 부탁해요 <!subteam^S1|@devs> https://github.com/o/r/pull/7 token=xxxxxxxxxxxx",
+    "permalink": "https://x.slack.com/archives/C100/p1"
+   },
+   {
+    "channel": {
+     "id": "C100",
+     "name": "dev"
+    },
+    "ts": "1762486804.586978",
+    "user": "UBOB",
+    "text": "아주 오래된 글"
+   }
+  ]
+ }
+}

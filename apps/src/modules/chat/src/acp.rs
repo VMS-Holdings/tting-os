@@ -1,0 +1,351 @@
+//! Antigravity ACP 엔진 프로토콜. `agy acp` 줄 단위 JSON-RPC 2.0.
+//!
+//! 실제 `agy` 1.5.29 로 확인한 사실 (fixtures/acp_prompt.jsonl):
+//! - `initialize` → `agentCapabilities.{loadSession, sessionCapabilities.resume, mcpCapabilities.http}`,
+//!   `_meta.antigravity.systemPrompt.append = true`.
+//! - `session/new` → `{sessionId, models.availableModels[]}` · `session/set_model {sessionId, modelId}` → `{}`.
+//! - 없는 세션 `session/resume` → `error {code:-32603, message:"Failed to read session …"}` → 새 세션 + 이월.
+//! - `session/update`: `agent_message_chunk{content.text}` · `tool_call{toolCallId,name,args,rawInput,status}` ·
+//!   `tool_call_update{status: pending|in_progress|completed|failed}` · usage/info 류는 무시.
+//! - `session/request_permission {toolCall, options:[{optionId, kind: allow_once|reject_once}]}` (id 는 문자열일 수 있다)
+//!   → `result {outcome:{outcome:"selected", optionId}}`.
+//! - `session/prompt` 응답 `{stopReason:"end_turn"}` 이 턴 끝.
+
+use std::collections::HashSet;
+
+use serde_json::{Value, json};
+
+pub fn request(id: u64, method: &str, params: Value) -> String {
+    json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string()
+}
+
+pub fn respond(id: &Value, result: Value) -> String {
+    json!({"jsonrpc": "2.0", "id": id, "result": result}).to_string()
+}
+
+pub fn respond_error(id: &Value, code: i64, message: &str) -> String {
+    json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}).to_string()
+}
+
+pub fn initialize_params() -> Value {
+    json!({"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false}})
+}
+
+/// MCP 서버 목록: http 만 (sse 제외). 헤더는 `[{name, value}]` 로 stdin 에만 싣는다.
+pub fn mcp_servers(app_url: &str, memory_url: &str, headers: &[(String, String)]) -> Value {
+    let h: Vec<Value> = headers
+        .iter()
+        .map(|(k, v)| json!({"name": k, "value": v}))
+        .collect();
+    json!([
+        {"type": "http", "name": crate::claude::APP_SERVER, "url": format!("{app_url}/mcp"), "headers": h},
+        {"type": "http", "name": crate::claude::MEMORY_SERVER, "url": format!("{memory_url}/mcp"), "headers": []},
+    ])
+}
+
+pub fn session_params(
+    cwd: &str,
+    mcp: &Value,
+    rules: Option<&str>,
+    resume_id: Option<&str>,
+) -> Value {
+    let mut p = json!({"cwd": cwd, "mcpServers": mcp});
+    if let Some(r) = rules.filter(|r| !r.trim().is_empty()) {
+        p["_meta"] = json!({"antigravity": {"systemPrompt": {"append": r}}});
+    }
+    if let Some(id) = resume_id {
+        p["sessionId"] = json!(id);
+    }
+    p
+}
+
+pub fn prompt_params(session_id: &str, text: &str) -> Value {
+    json!({"sessionId": session_id, "prompt": [{"type": "text", "text": text}]})
+}
+
+/// 승인 선택지: 허락은 allow_once 우선(allow_always 는 agy 전역 규칙을 남겨 피한다), 거절은 reject_once 우선.
+pub fn permission_option(options: &Value, allow: bool) -> Option<String> {
+    let opts = options.as_array()?;
+    let order: &[&str] = if allow {
+        &["allow_once", "allow_always"]
+    } else {
+        &["reject_once", "reject_always"]
+    };
+    for k in order {
+        if let Some(o) = opts
+            .iter()
+            .find(|o| o.get("kind").and_then(Value::as_str) == Some(k))
+        {
+            return o.get("optionId").and_then(Value::as_str).map(String::from);
+        }
+    }
+    None
+}
+
+pub fn permission_result(option_id: Option<String>) -> Value {
+    match option_id {
+        Some(id) => json!({"outcome": {"outcome": "selected", "optionId": id}}),
+        None => json!({"outcome": {"outcome": "cancelled"}}),
+    }
+}
+
+/// 도구 이름 정규화: `call_mcp_tool({ServerName, ToolName, Arguments})` → `mcp__<Server>__<Tool>`.
+pub fn normalize_tool(call: &Value) -> (String, Value) {
+    let name = call
+        .get("name")
+        .and_then(Value::as_str)
+        .or_else(|| call.get("title").and_then(Value::as_str))
+        .unwrap_or("tool");
+    let args = call
+        .get("args")
+        .or_else(|| call.get("rawInput"))
+        .cloned()
+        .unwrap_or(json!({}));
+    if name == "call_mcp_tool"
+        && let (Some(s), Some(t)) = (
+            args.get("ServerName").and_then(Value::as_str),
+            args.get("ToolName").and_then(Value::as_str),
+        )
+    {
+        let input = match args.get("Arguments") {
+            Some(Value::String(s)) => serde_json::from_str(s).unwrap_or(json!({"raw": s})),
+            Some(v) => v.clone(),
+            None => json!({}),
+        };
+        return (format!("mcp__{s}__{t}"), input);
+    }
+    (name.to_string(), args)
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum AcpIn {
+    Response {
+        id: Value,
+        result: Option<Value>,
+        error: Option<Value>,
+    },
+    Text {
+        text: String,
+    },
+    Tool {
+        id: String,
+        name: String,
+        input: Value,
+    },
+    ToolDone {
+        id: String,
+        name: String,
+        is_error: bool,
+        text: String,
+    },
+    Permission {
+        id: Value,
+        tool: String,
+        input: Value,
+        title: Option<String>,
+        options: Value,
+    },
+    /// 모르는 요청 (fs/* 등) — 오류로 답한다.
+    OtherRequest {
+        id: Value,
+        method: String,
+    },
+}
+
+#[derive(Debug, Default)]
+pub struct AcpParser {
+    seen: HashSet<String>,
+    finished: HashSet<String>,
+}
+
+fn tool_text(u: &Value) -> String {
+    u.get("content")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|c| {
+                    c.pointer("/content/text")
+                        .or_else(|| c.get("text"))
+                        .and_then(Value::as_str)
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .unwrap_or_default()
+}
+
+impl AcpParser {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn feed(&mut self, line: &str) -> Vec<AcpIn> {
+        let Ok(v) = serde_json::from_str::<Value>(line.trim()) else {
+            return vec![];
+        };
+        let method = v.get("method").and_then(Value::as_str);
+        let id = v.get("id").cloned();
+        match (method, id) {
+            (None, Some(id)) => vec![AcpIn::Response {
+                id,
+                result: v.get("result").cloned(),
+                error: v.get("error").cloned(),
+            }],
+            (Some("session/request_permission"), Some(id)) => {
+                let call = &v["params"]["toolCall"];
+                let (tool, input) = normalize_tool(call);
+                vec![AcpIn::Permission {
+                    id,
+                    tool,
+                    input,
+                    title: call.get("title").and_then(Value::as_str).map(String::from),
+                    options: v["params"]["options"].clone(),
+                }]
+            }
+            (Some(m), Some(id)) => vec![AcpIn::OtherRequest {
+                id,
+                method: m.to_string(),
+            }],
+            (Some("session/update"), None) => self.update(&v["params"]["update"]),
+            _ => vec![],
+        }
+    }
+
+    fn update(&mut self, u: &Value) -> Vec<AcpIn> {
+        let mut out = Vec::new();
+        match u.get("sessionUpdate").and_then(Value::as_str).unwrap_or("") {
+            "agent_message_chunk" => {
+                if let Some(t) = u.pointer("/content/text").and_then(Value::as_str) {
+                    out.push(AcpIn::Text { text: t.into() });
+                }
+            }
+            "tool_call" | "tool_call_update" => {
+                let id = u
+                    .get("toolCallId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let (name, input) = normalize_tool(u);
+                if self.seen.insert(id.clone()) {
+                    out.push(AcpIn::Tool {
+                        id: id.clone(),
+                        name: name.clone(),
+                        input,
+                    });
+                }
+                let status = u.get("status").and_then(Value::as_str).unwrap_or("");
+                if matches!(status, "completed" | "failed") && self.finished.insert(id.clone()) {
+                    out.push(AcpIn::ToolDone {
+                        id,
+                        name,
+                        is_error: status == "failed",
+                        text: tool_text(u),
+                    });
+                }
+            }
+            _ => {}
+        }
+        out
+    }
+}
+
+/// 세션 유실 오류인가 (resume 실패 → 새 세션 + 이월).
+pub fn is_lost_session(err: &Value) -> bool {
+    let msg = err
+        .get("message")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_lowercase();
+    msg.contains("session") || err.get("code").and_then(Value::as_i64) == Some(-32603)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_recorded_prompt() {
+        let text = std::fs::read_to_string(format!(
+            "{}/tests/fixtures/acp_prompt.jsonl",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        let mut p = AcpParser::new();
+        let ev: Vec<AcpIn> = text.lines().flat_map(|l| p.feed(l)).collect();
+        // initialize · session/new · set_model · prompt 응답 4개
+        let responses = ev
+            .iter()
+            .filter(|e| matches!(e, AcpIn::Response { .. }))
+            .count();
+        assert_eq!(responses, 4);
+        let tools: Vec<_> = ev
+            .iter()
+            .filter(|e| matches!(e, AcpIn::Tool { .. }))
+            .collect();
+        assert_eq!(
+            tools.len(),
+            1,
+            "tool_call 과 update 가 여러 번 와도 한 번만"
+        );
+        assert!(
+            matches!(tools[0], AcpIn::Tool { name, input, .. } if name == "run_command" && input["CommandLine"] == "echo hi-acp")
+        );
+        assert!(ev.iter().any(|e| matches!(
+            e,
+            AcpIn::ToolDone {
+                is_error: false,
+                ..
+            }
+        )));
+        let perm = ev
+            .iter()
+            .find_map(|e| {
+                if let AcpIn::Permission { id, options, .. } = e {
+                    Some((id.clone(), options.clone()))
+                } else {
+                    None
+                }
+            })
+            .unwrap();
+        assert_eq!(perm.0, json!("1"));
+        assert_eq!(permission_option(&perm.1, true).as_deref(), Some("allow"));
+        assert_eq!(permission_option(&perm.1, false).as_deref(), Some("deny"));
+        let text: String = ev
+            .iter()
+            .filter_map(|e| {
+                if let AcpIn::Text { text } = e {
+                    Some(text.as_str())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(text, "`hi-acp`");
+        let last = ev.last().unwrap();
+        assert!(
+            matches!(last, AcpIn::Response { result: Some(r), .. } if r["stopReason"] == "end_turn")
+        );
+    }
+
+    #[test]
+    fn normalizes_mcp_tool_and_lost_session() {
+        let (n, i) = normalize_tool(
+            &json!({"name": "call_mcp_tool", "args": {"ServerName": "tting-os", "ToolName": "queue_output", "Arguments": "{\"kind\":\"slack_dm\"}"}}),
+        );
+        assert_eq!(n, "mcp__tting-os__queue_output");
+        assert_eq!(i["kind"], "slack_dm");
+        assert!(is_lost_session(
+            &json!({"code": -32603, "message": "Failed to read session 0000; retry, or load it with session/load"})
+        ));
+        let p = session_params("/w", &json!([]), Some("R"), Some("abc"));
+        assert_eq!(p["_meta"]["antigravity"]["systemPrompt"]["append"], "R");
+        assert_eq!(p["sessionId"], "abc");
+        let m = mcp_servers(
+            "http://a",
+            "http://m",
+            &[("x-tting-os-session".into(), "S".into())],
+        );
+        assert_eq!(m[0]["headers"][0]["value"], "S");
+        assert_eq!(m[0]["url"], "http://a/mcp");
+    }
+}

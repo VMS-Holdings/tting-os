@@ -64,7 +64,16 @@ done
 case "$triple" in *windows*) cp "$pg"/bin/*.dll "$dst/bin/" ;; esac
 cp -R "$pg/lib" "$pg/share" "$dst/"
 rm -rf "$dst"/lib/libLLVM* "$dst"/lib/llvmjit* "$dst/lib/bitcode" "$dst"/lib/python* "$dst/lib/Python" "$dst"/lib/plpython* \
-       "$dst/lib/pgxs" "$dst/lib/pkgconfig" "$dst"/lib/*.a "$dst"/lib/*.lib
+       "$dst/lib/pgxs" "$dst/lib/pkgconfig" "$dst"/lib/*.a "$dst"/lib/*.lib \
+       "$dst"/lib/libecpg* "$dst"/lib/libpgtypes* "$dst"/lib/postgresql/pgxs
+# Linux: 바이너리가 묶음 안 lib 을 찾도록 $ORIGIN 기준 rpath 를 넣는다 (사용자 PC 에는 시스템 libpq 가 없다)
+case "$triple" in
+  *linux*)
+    for f in "$dst"/bin/*; do patchelf --set-rpath '$ORIGIN/../lib' "$f"; done
+    for f in "$dst"/lib/*.so*; do [ -L "$f" ] || patchelf --set-rpath '$ORIGIN' "$f"; done
+    if [ -d "$dst/lib/postgresql" ]; then for f in "$dst"/lib/postgresql/*.so; do patchelf --set-rpath '$ORIGIN/..' "$f"; done; fi
+    ;;
+esac
 for f in LICENSE COPYRIGHT; do [ -f "$pg/$f" ] && cp "$pg/$f" "$dst/POSTGRESQL-$f"; done
 cp "$work/pgvector/LICENSE" "$dst/PGVECTOR-LICENSE"
 printf '{"postgresql":"%s","pgvector":"%s","target":"%s"}\n' "$PG_VERSION" "$PGVECTOR_VERSION" "$triple" > "$dst/VERSION.json"

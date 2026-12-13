@@ -4,5 +4,20 @@
   "error.invalid_language": "Langue non prise en charge : {language}",
   "error.keyring_unavailable": "Le trousseau du système n’est pas disponible.",
   "error.invalid_secret_key": "Nom de secret non valide : {key}",
-  "notice.job_done": "Tâche planifiée « {title} » terminée"
+  "notice.job_done": "Tâche planifiée « {title} » terminée",
+  "error.vault_not_found": "Vault introuvable : {name}",
+  "error.account_token_missing": "Aucun compte {source} n’est connecté. Connectez-le dans Réglages → Connexions.",
+  "error.project_not_configured": "Le projet {project} ne figure pas dans vos espaces de travail.",
+  "error.project_without_git": "Le projet {project} n’a pas de dépôt git.",
+  "error.project_not_downloaded": "Le projet {project} n’est pas encore téléchargé. Réessayez après la synchronisation.",
+  "error.task_not_found": "Tâche introuvable : {ref}",
+  "error.invalid_status": "Statut inconnu : {status}",
+  "error.empty_title": "Le titre est vide.",
+  "error.invalid_ref": "Référence invalide : {ref}",
+  "error.invalid_priority_level": "Priorité inconnue : {priority}",
+  "error.invalid_workspace": "Nom d’espace de travail invalide : {workspace}",
+  "error.run_not_found": "Run introuvable : {run}",
+  "error.chat_not_found": "Conversation introuvable : {session}",
+  "error.invalid_branch": "Ce nom de branche ne peut pas être utilisé : {branch}",
+  "error.invalid_project": "Projet invalide (format workspace/project) : {project}"
 }

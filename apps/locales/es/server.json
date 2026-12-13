@@ -4,5 +4,20 @@
   "error.invalid_language": "Idioma no admitido: {language}",
   "error.keyring_unavailable": "El almacén de credenciales del sistema no está disponible.",
   "error.invalid_secret_key": "Nombre de secreto no válido: {key}",
-  "notice.job_done": "La tarea programada «{title}» terminó"
+  "notice.job_done": "La tarea programada «{title}» terminó",
+  "error.vault_not_found": "No se encontró el vault: {name}",
+  "error.account_token_missing": "No hay ninguna cuenta de {source} conectada. Conéctala en Ajustes → Conexiones.",
+  "error.project_not_configured": "El proyecto {project} no está en tus espacios de trabajo.",
+  "error.project_without_git": "El proyecto {project} no tiene repositorio git.",
+  "error.project_not_downloaded": "El proyecto {project} aún no se ha descargado. Inténtalo de nuevo tras sincronizar.",
+  "error.task_not_found": "No se encontró la tarea: {ref}",
+  "error.invalid_status": "Estado desconocido: {status}",
+  "error.empty_title": "El título está vacío.",
+  "error.invalid_ref": "Referencia no válida: {ref}",
+  "error.invalid_priority_level": "Prioridad desconocida: {priority}",
+  "error.invalid_workspace": "Nombre de espacio de trabajo no válido: {workspace}",
+  "error.run_not_found": "No se encontró el Run: {run}",
+  "error.chat_not_found": "No se encontró la conversación: {session}",
+  "error.invalid_branch": "No se puede usar este nombre de rama: {branch}",
+  "error.invalid_project": "Proyecto no válido (se espera workspace/project): {project}"
 }

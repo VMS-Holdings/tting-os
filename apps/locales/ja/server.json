@@ -4,5 +4,20 @@
   "error.invalid_language": "対応していない言語です: {language}",
   "error.keyring_unavailable": "システムの資格情報ストアを利用できません。",
   "error.invalid_secret_key": "無効な秘密情報名です: {key}",
-  "notice.job_done": "予約ジョブ「{title}」が終了しました"
+  "notice.job_done": "予約ジョブ「{title}」が終了しました",
+  "error.vault_not_found": "Vault が見つかりません: {name}",
+  "error.account_token_missing": "{source} のアカウントが接続されていません。設定 → 接続 で接続してください。",
+  "error.project_not_configured": "プロジェクト {project} はワークスペースにありません。",
+  "error.project_without_git": "プロジェクト {project} には git リポジトリがありません。",
+  "error.project_not_downloaded": "プロジェクト {project} はまだダウンロードされていません。同期の後でもう一度お試しください。",
+  "error.task_not_found": "タスクが見つかりません: {ref}",
+  "error.invalid_status": "不明なステータス: {status}",
+  "error.empty_title": "タイトルが空です。",
+  "error.invalid_ref": "無効な参照: {ref}",
+  "error.invalid_priority_level": "不明な優先度: {priority}",
+  "error.invalid_workspace": "無効なワークスペース名: {workspace}",
+  "error.run_not_found": "Run が見つかりません: {run}",
+  "error.chat_not_found": "会話が見つかりません: {session}",
+  "error.invalid_branch": "このブランチ名は使えません: {branch}",
+  "error.invalid_project": "無効なプロジェクト（workspace/project の形式）: {project}"
 }

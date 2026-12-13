@@ -1,0 +1,148 @@
+# tting-os 메모리 TBox v1.0 — b04 §2-1 · 08 §2 2단계
+# kg sync 검증 게이트(validation_issues)·경량 추론기·추출 프롬프트(SPIRES/CodeKGC)가 이 파일을 읽는다.
+version: "1.0"
+
+identifiers:
+  # 영구 불투명 ID: unv:<type>:<sha256(seed)[:12]>
+  urn_id: '^unv:[a-z][a-z0-9_-]*:[a-z0-9][a-z0-9._-]*$'
+  # <domain>:<subject>.<attribute>
+  fact_key: '^[a-z0-9][a-z0-9._-]*:[a-z0-9][a-z0-9._/-]*$'
+
+# 20개 클래스. parent 가 없으면 최상위. permanent: false 는 비영구(시간이 지나면 강등).
+classes:
+  claim:
+    description: 확정·주장된 진술의 최상위 클래스
+  decision:
+    parent: claim
+    description: 팀이 내린 결정
+  rule:
+    parent: claim
+    description: 팀 규칙
+  policy:
+    parent: claim
+    description: 내부·외부 정책
+  fact:
+    parent: claim
+    description: 확정 상태·범위 (fact_key · value 필수)
+  promise:
+    parent: claim
+    permanent: false
+    description: 누가 언제까지 하겠다는 약속
+  preference:
+    parent: claim
+    description: 사람별 선호
+  feedback:
+    parent: claim
+    description: 사람별 피드백
+  episode:
+    permanent: false
+    description: 회의·Run·스레드 같은 사건
+  work_item:
+    parent: episode
+    permanent: false
+    description: 태스크·PR·요청 같은 작업 단위
+  issue:
+    parent: work_item
+    permanent: false
+    description: Linear·GitHub 이슈
+  entity:
+    description: 개체의 최상위 클래스
+  person:
+    parent: entity
+    description: 명부 사람
+  spec:
+    parent: entity
+    description: 설계 문서
+  analysis:
+    parent: entity
+    description: 분석 결과
+  system:
+    parent: entity
+    description: 서비스·시스템·레포
+  project:
+    parent: entity
+    description: 프로젝트
+  dataset:
+    parent: entity
+    description: 데이터셋·표
+  guide:
+    parent: entity
+    description: 사용·운영 안내서
+  glossary:
+    parent: entity
+    description: 용어 사전
+
+# OntoEA CCM 기초 — 같은 개체로 병합 금지
+disjoint_pairs:
+  - [person, system]
+  - [person, dataset]
+  - [person, project]
+  - [person, policy]
+  - [person, decision]
+
+# 15개 관계 어휘. domain/range 를 비우면 제한 없음 (하위 클래스는 상위 클래스를 만족한다).
+relations:
+  same_work_as:
+    symmetric: true
+    transitive: true
+    domain: [episode]
+    range: [episode]
+    description: 같은 일의 다른 표현 (Task ↔ Linear ↔ PR ↔ Slack 요청)
+  supersedes:
+    inverse: superseded_by
+    domain: [decision, rule, policy, fact, promise, claim, preference, spec, guide]
+    range: [decision, rule, policy, fact, promise, claim, preference, spec, guide]
+    description: 새 진술이 옛 진술을 대체한다
+  superseded_by:
+    inverse: supersedes
+    domain: [decision, rule, policy, fact, promise, claim, preference, spec, guide]
+    range: [decision, rule, policy, fact, promise, claim, preference, spec, guide]
+    description: 옛 진술이 새 진술로 대체되었다
+  duplicate_of:
+    symmetric: true
+    description: 같은 대상의 중복
+  related:
+    symmetric: true
+    description: 의미상 관련
+  applies_to:
+    domain: [claim, spec, guide]
+    description: 결정·규칙이 적용되는 repo · topic · env
+  derived_from:
+    description: 근거가 된 원천 (이슈·문서)
+  produced_by:
+    range: [episode]
+    description: Run · PR 이 만든 변경 · 결정
+  caused_by:
+    description: 원인
+  occurred_in:
+    domain: [episode]
+    range: [episode]
+    description: 사건이 일어난 회의 · 스레드
+  subtask_of:
+    domain: [episode]
+    range: [episode]
+    description: 상위 작업의 일부
+  blocks:
+    domain: [episode]
+    range: [episode]
+    description: 선행 작업이 막고 있다
+  follow_up_of:
+    domain: [episode]
+    range: [episode]
+    description: 끝난 작업의 후속
+  about:
+    description: 주제 · 대상
+  mentions:
+    description: 언급
+
+# ReDefiNER [NOT_AN_ENTITY] — 추출하지 않는다
+exclusion_rules:
+  - 진행 알림 ("작업 시작합니다", "확인 중", 리뷰 요청 같은 단순 인사)
+  - 재발 방지 결정이 없는 일시적 CI · 인프라 장애 알림
+  - 합의 · 결론 없이 끝난 브레인스토밍 · 단순 질문
+  - 개인 DM · 사적인 대화 · 사람에 대한 평가 · 비밀 · 토큰
+
+# 우선순위 규칙 [PRECEDENCE]
+precedence:
+  - 같은 원문에 요청과 이미 결정된 결론이 함께 있으면 decision 을 우선 추출한다
+  - work_item 은 행동 동사와 완료 조건이 있을 때만 만든다

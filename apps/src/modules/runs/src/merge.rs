@@ -1,0 +1,142 @@
+//! `app.merge`. runs 쪽 표(Run·예약·인계·트리거·시안 코멘트)를 keep 으로 옮기고
+//! `watches.task_id` 를 넘긴 뒤(허용된 예외), app 의 `merge_items` 로 본문·레퍼런스·묘비를 처리한다.
+//! 합쳐진 할 일의 대화는 도구 없는 모델로 요약해 `finish_merge` 로 남긴다 → keep 의 Task Chat 다음 턴에 한 번 주입.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tting_os_app::tasks;
+use tting_os_base::{AppError, AppResult, refs::to_ref};
+use tting_os_db::db_err;
+use tting_os_db::sqlx;
+use tting_os_runtime::Ctx;
+
+const SUMMARY_INPUT_CHARS: usize = 40_000;
+
+async fn move_rows(ctx: &Arc<Ctx>, keep: &str, merged: &str, title: &str) -> AppResult<()> {
+    let pool = ctx.app()?;
+    let mut tx = pool.begin().await.map_err(db_err)?;
+    let stmts: [(&str, bool); 7] = [
+        ("UPDATE runs SET task_id = $1, merged_from = $3, updated_at = now() WHERE task_id = $2", true),
+        (
+            "UPDATE preview_comments SET task_id = $1,
+               n = n + (SELECT COALESCE(max(n),0) FROM preview_comments WHERE task_id = $1) WHERE task_id = $2",
+            false,
+        ),
+        ("UPDATE slack_handoffs SET task_id = $1 WHERE task_id = $2", false),
+        ("DELETE FROM run_triggers WHERE task_id = $2 AND EXISTS (SELECT 1 FROM run_triggers WHERE task_id = $1)", false),
+        ("UPDATE run_triggers SET task_id = $1 WHERE task_id = $2", false),
+        ("UPDATE run_schedules SET task_id = $1 WHERE task_id = $2", false),
+        // keep 의 감시가 없거나 지운 상태면 합쳐지는 쪽 감시를 넘긴다
+        ("DELETE FROM watches WHERE task_id = $1 AND state = 'delete' AND EXISTS (SELECT 1 FROM watches WHERE task_id = $2)", false),
+    ];
+    for (q, with_title) in stmts {
+        let mut x = sqlx::query(q).bind(keep).bind(merged);
+        if with_title {
+            x = x.bind(title);
+        }
+        x.execute(&mut *tx).await.map_err(db_err)?;
+    }
+    sqlx::query("UPDATE watches SET task_id = $1 WHERE task_id = $2 AND NOT EXISTS (SELECT 1 FROM watches WHERE task_id = $1)")
+        .bind(keep)
+        .bind(merged)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err)?;
+    tx.commit().await.map_err(db_err)?;
+    Ok(())
+}
+
+async fn chat_text(ctx: &Arc<Ctx>, task_id: &str) -> AppResult<String> {
+    let pool = ctx.app()?;
+    let rooms = tting_os_chat::store::list(
+        pool,
+        &tting_os_chat::store::RoomFilter {
+            task: Some(task_id.into()),
+            ..Default::default()
+        },
+    )
+    .await?;
+    let mut out = Vec::new();
+    for r in rooms.iter().filter(|r| r.turns > 0) {
+        out.push(tting_os_chat::store::transcript_text(pool, &r.id, SUMMARY_INPUT_CHARS).await?);
+    }
+    Ok(out.join("\n\n===\n\n"))
+}
+
+async fn summarise(ctx: Arc<Ctx>, merged_id: String, title: String, text: String) {
+    let pool = match ctx.app() {
+        Ok(p) => p.clone(),
+        Err(_) => return,
+    };
+    if text.trim().is_empty() {
+        let _ = tting_os_app::merges::finish_merge(&pool, &merged_id, None, None).await;
+        return;
+    }
+    let rendered = ctx.skills.get().render(
+        "app-sessions/task-chat-room-rules",
+        "merge-summary-system",
+        &tting_os_skills::slots! {"title" => title.as_str()},
+    );
+    let system = match rendered {
+        Ok(s) => s,
+        Err(e) => {
+            let _ =
+                tting_os_app::merges::finish_merge(&pool, &merged_id, None, Some(&e.to_string()))
+                    .await;
+            return;
+        }
+    };
+    let schema = json!({"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"]});
+    let model = ctx.config().models.judge.clone();
+    let r = tting_os_model::run_json(tting_os_model::ModelCall {
+        model: &model,
+        system: &system,
+        input: &tting_os_scrub::scrub(&text),
+        schema: &schema,
+        timeout: Duration::from_secs(180),
+    })
+    .await;
+    let res = match r {
+        Ok(o) => {
+            let s = o
+                .value
+                .get("summary")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            tting_os_app::merges::finish_merge(&pool, &merged_id, Some(&s), None).await
+        }
+        Err(e) => {
+            tting_os_app::merges::finish_merge(&pool, &merged_id, None, Some(&e.to_string())).await
+        }
+    };
+    if let Err(e) = res {
+        tracing::warn!(merged = %merged_id, error = %e, "병합 요약 기록 실패");
+    }
+    ctx.events.emit("changed", json!({"scope": "tasks"}));
+}
+
+pub async fn merge(ctx: &Arc<Ctx>, keep_ref: &str, merge_refs: &[String]) -> AppResult<Value> {
+    let pool = ctx.app()?;
+    let keep = tasks::resolve(pool, keep_ref).await?;
+    if merge_refs.is_empty() {
+        return Err(AppError::invalid("nothing to merge"));
+    }
+    let mut merged = Vec::new();
+    for r in merge_refs {
+        let m = tasks::resolve(pool, r).await?;
+        if m.id == keep.id {
+            continue;
+        }
+        let title = m.title.clone().unwrap_or_default();
+        let text = chat_text(ctx, &m.id).await?;
+        move_rows(ctx, &keep.id, &m.id, &title).await?;
+        tting_os_app::merges::merge_items(pool, &keep.id, &m.id).await?;
+        tokio::spawn(summarise(ctx.clone(), m.id.clone(), title, text));
+        merged.push(to_ref(&m.id));
+    }
+    ctx.events.emit("changed", json!({"scope": "tasks"}));
+    Ok(json!({"keep": keep.r#ref(), "merged": merged}))
+}

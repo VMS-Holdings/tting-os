@@ -367,6 +367,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "backoff"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b62ddb9cb1ec0a098ad4bbf9344d0713fa193ae1a80af55febcff2627b6a00c1"
+dependencies = [
+ "futures-core",
+ "getrandom 0.2.17",
+ "instant",
+ "pin-project-lite",
+ "rand 0.8.8",
+ "tokio",
+]
+
+[[package]]
 name = "base64"
 version = "0.21.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -685,12 +699,34 @@ dependencies = [
 
 [[package]]
 name = "chrono-tz"
+version = "0.8.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d59ae0466b83e838b81a54256c39d5d7c20b9d7daa10510a242d9b75abd5936e"
+dependencies = [
+ "chrono",
+ "chrono-tz-build",
+ "phf 0.11.3",
+]
+
+[[package]]
+name = "chrono-tz"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6139a8597ed92cf816dfb33f5dd6cf0bb93a6adc938f11039f371bc5bcd26c3"
 dependencies = [
  "chrono",
  "phf 0.12.1",
+]
+
+[[package]]
+name = "chrono-tz-build"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "433e39f13c9a060046954e0592a8d0a4bcb1040125cbf91cb8ee58964cfb350f"
+dependencies = [
+ "parse-zoneinfo",
+ "phf 0.11.3",
+ "phf_codegen 0.11.3",
 ]
 
 [[package]]
@@ -1025,6 +1061,36 @@ dependencies = [
  "once_cell",
  "sha2 0.10.9",
  "zeroize",
+]
+
+[[package]]
+name = "deadpool"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "421fe0f90f2ab22016f32a9881be5134fdd71c65298917084b0c7477cbc3856e"
+dependencies = [
+ "async-trait",
+ "deadpool-runtime",
+ "num_cpus",
+ "retain_mut",
+ "tokio",
+]
+
+[[package]]
+name = "deadpool-runtime"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "092966b41edc516079bdf31ec78a2e0588d1d0c08f78b91d8307215928642b2b"
+
+[[package]]
+name = "delegate"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ee5df75c70b95bd3aacc8e2fd098797692fb1d54121019c4de481e42f04c8a1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 1.0.109",
 ]
 
 [[package]]
@@ -2234,6 +2300,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "instant"
+version = "0.1.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e0242819d153cba4b4b05a5a8f2a7e9bbf97b6055b2a002b395c96b5ff3c0222"
+dependencies = [
+ "cfg-if",
+]
+
+[[package]]
 name = "ipnet"
 version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2673,6 +2748,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "neo4rs"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b84545b0131fc8303b3668b06ce44ee4ffcf987f845747248bf2eeff57e749a"
+dependencies = [
+ "async-trait",
+ "backoff",
+ "bytes",
+ "chrono",
+ "chrono-tz 0.8.6",
+ "deadpool",
+ "delegate",
+ "futures",
+ "log",
+ "neo4rs-macros",
+ "paste",
+ "pin-project-lite",
+ "rustls-native-certs",
+ "rustls-pemfile",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "tokio",
+ "tokio-rustls",
+ "url",
+ "webpki-roots 0.26.11",
+]
+
+[[package]]
+name = "neo4rs-macros"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "53a0d57c55d2d1dc62a2b1d16a0a1079eb78d67c36bdf468d582ab4482ec7002"
+dependencies = [
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2819,6 +2933,16 @@ checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
  "libm",
+]
+
+[[package]]
+name = "num_cpus"
+version = "1.17.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "91df4bbde75afed763b708b7eee1e8e7651e02d97f6d5dd763e89367e957b23b"
+dependencies = [
+ "hermit-abi",
+ "libc",
 ]
 
 [[package]]
@@ -3088,6 +3212,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "openssl-probe"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d05e27ee213611ffe7d6348b942e8f942b37114c00cc03cec254295a4a17852e"
+
+[[package]]
 name = "option-ext"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3171,6 +3301,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "parse-zoneinfo"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1f2a05b18d44e2957b88f96ba460715e295bc1d7510468a2f3d3b44535d26c24"
+dependencies = [
+ "regex",
+]
+
+[[package]]
+name = "paste"
+version = "1.0.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
+
+[[package]]
 name = "pem-rfc7468"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3184,6 +3329,15 @@ name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+
+[[package]]
+name = "phf"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1fd6780a80ae0c52cc120a26a1a42c1ae51b247a253e4e06113d23d2c2edd078"
+dependencies = [
+ "phf_shared 0.11.3",
+]
 
 [[package]]
 name = "phf"
@@ -3207,12 +3361,32 @@ dependencies = [
 
 [[package]]
 name = "phf_codegen"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aef8048c789fa5e851558d709946d6d79a8ff88c0440c587967f8e94bfb1216a"
+dependencies = [
+ "phf_generator 0.11.3",
+ "phf_shared 0.11.3",
+]
+
+[[package]]
+name = "phf_codegen"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "41b585a510fb76fdebead6897982ef2a03a21d8e6cbcca904999742a4afc6ffe"
 dependencies = [
- "phf_generator",
+ "phf_generator 0.14.0",
  "phf_shared 0.14.0",
+]
+
+[[package]]
+name = "phf_generator"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c80231409c20246a13fddb31776fb942c38553c51e871f8cbd687a4cfb5843d"
+dependencies = [
+ "phf_shared 0.11.3",
+ "rand 0.8.8",
 ]
 
 [[package]]
@@ -3231,11 +3405,20 @@ version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5fa8d0ca26d424d27630da600c6624696e7dec8bf7b3b492b383c5dc49e5e085"
 dependencies = [
- "phf_generator",
+ "phf_generator 0.14.0",
  "phf_shared 0.14.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "phf_shared"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67eabc2ef2a60eb7faa00097bd1ffdb5bd28e62bf39990626a582201b7a754e5"
+dependencies = [
+ "siphasher",
 ]
 
 [[package]]
@@ -3739,6 +3922,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "retain_mut"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4389f1d5789befaf6029ebd9f7dac4af7f7e3d61b69d4f30e2ac02b57e7712b0"
+
+[[package]]
 name = "ring"
 version = "0.17.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3815,6 +4004,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustls-native-certs"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e5bfb394eeed242e909609f56089eecfe5fda225042e8b171791b9c95f5931e5"
+dependencies = [
+ "openssl-probe",
+ "rustls-pemfile",
+ "rustls-pki-types",
+ "schannel",
+ "security-framework 2.11.1",
+]
+
+[[package]]
+name = "rustls-pemfile"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dce314e5fee3f39953d46bb63bb8a46d40c2f8fb7cc5a3b6cab2bde9721d6e50"
+dependencies = [
+ "rustls-pki-types",
+]
+
+[[package]]
 name = "rustls-pki-types"
 version = "1.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3867,6 +4078,12 @@ checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
 ]
+
+[[package]]
+name = "schannel"
+version = "0.1.31"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
 
 [[package]]
 name = "schemars"
@@ -4552,7 +4769,7 @@ version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "928dcdf75e47626b3617a976ec205d9f057584c371c1f23b782129268d0e6edc"
 dependencies = [
- "phf_generator",
+ "phf_generator 0.14.0",
  "phf_shared 0.14.0",
  "proc-macro2",
  "quote",
@@ -4590,6 +4807,17 @@ dependencies = [
  "base64 0.21.7",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "syn"
+version = "1.0.109"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b64191b275b66ffe2469e8af2c1cfe3bafa67b529ead792a6d0160888b4237"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "unicode-ident",
 ]
 
 [[package]]
@@ -5398,17 +5626,52 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
+name = "tting-os-app"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "proptest",
+ "regex",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tting-os-base",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-mcp",
+ "tting-os-outputs",
+ "tting-os-runtime",
+ "tting-os-scrub",
+ "tting-os-server-kit",
+ "tting-os-testkit",
+]
+
+[[package]]
 name = "tting-os-app-server"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
  "tokio",
+ "tracing",
+ "tting-os-app",
  "tting-os-base",
+ "tting-os-chat",
+ "tting-os-connect",
+ "tting-os-doctor",
+ "tting-os-eval",
  "tting-os-i18n",
+ "tting-os-knowledge",
+ "tting-os-mcp",
+ "tting-os-outputs",
+ "tting-os-runs",
  "tting-os-runtime",
+ "tting-os-search",
  "tting-os-server-kit",
  "tting-os-settings",
+ "tting-os-vault",
+ "tting-os-watch",
 ]
 
 [[package]]
@@ -5416,7 +5679,7 @@ name = "tting-os-base"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "chrono-tz",
+ "chrono-tz 0.10.4",
  "hex",
  "serde",
  "serde_json",
@@ -5426,10 +5689,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "tting-os-chat"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "dirs 6.0.0",
+ "proptest",
+ "regex",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-os-base",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-mcp",
+ "tting-os-model",
+ "tting-os-platform",
+ "tting-os-runtime",
+ "tting-os-scrub",
+ "tting-os-server-kit",
+ "tting-os-skills",
+ "tting-os-testkit",
+ "ulid",
+ "walkdir",
+]
+
+[[package]]
 name = "tting-os-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "axum",
  "clap",
  "reqwest 0.12.28",
  "serde_json",
@@ -5438,6 +5733,34 @@ dependencies = [
  "tting-os-config",
  "tting-os-i18n",
  "tting-os-platform",
+]
+
+[[package]]
+name = "tting-os-collect"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "chrono-tz 0.10.4",
+ "regex",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sha2 0.10.9",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-os-base",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-mcp",
+ "tting-os-runtime",
+ "tting-os-scrub",
+ "tting-os-secrets",
+ "tting-os-server-kit",
+ "tting-os-store",
 ]
 
 [[package]]
@@ -5453,6 +5776,29 @@ dependencies = [
  "tting-os-base",
  "tting-os-platform",
  "tting-os-scrub",
+]
+
+[[package]]
+name = "tting-os-connect"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "reqwest 0.12.28",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tting-os-app",
+ "tting-os-base",
+ "tting-os-chat",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-mcp",
+ "tting-os-platform",
+ "tting-os-runs",
+ "tting-os-runtime",
+ "tting-os-server-kit",
+ "tting-os-testkit",
 ]
 
 [[package]]
@@ -5493,11 +5839,119 @@ dependencies = [
 ]
 
 [[package]]
+name = "tting-os-doctor"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "flate2",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-os-base",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-mcp",
+ "tting-os-model",
+ "tting-os-pg",
+ "tting-os-platform",
+ "tting-os-runtime",
+ "tting-os-server-kit",
+ "tting-os-skills",
+]
+
+[[package]]
+name = "tting-os-enrich"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-os-base",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-mcp",
+ "tting-os-model",
+ "tting-os-runtime",
+ "tting-os-scrub",
+ "tting-os-server-kit",
+ "tting-os-skills",
+ "tting-os-store",
+ "tting-os-testkit",
+ "tting-os-vault",
+]
+
+[[package]]
+name = "tting-os-eval"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tempfile",
+ "tokio",
+ "tting-os-base",
+ "tting-os-knowledge",
+ "tting-os-mcp",
+ "tting-os-runtime",
+ "tting-os-server-kit",
+ "tting-os-testkit",
+]
+
+[[package]]
 name = "tting-os-i18n"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "tting-os-knowledge"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "flate2",
+ "futures",
+ "neo4rs",
+ "proptest",
+ "regex",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-os-app",
+ "tting-os-base",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-mcp",
+ "tting-os-model",
+ "tting-os-runtime",
+ "tting-os-scrub",
+ "tting-os-search",
+ "tting-os-secrets",
+ "tting-os-server-kit",
+ "tting-os-skills",
+ "tting-os-testkit",
+ "tting-os-vault",
+ "walkdir",
 ]
 
 [[package]]
@@ -5521,9 +5975,14 @@ dependencies = [
  "anyhow",
  "axum",
  "tokio",
+ "tracing",
  "tting-os-base",
+ "tting-os-collect",
+ "tting-os-enrich",
+ "tting-os-mcp",
  "tting-os-runtime",
  "tting-os-server-kit",
+ "tting-os-store",
 ]
 
 [[package]]
@@ -5539,6 +5998,33 @@ dependencies = [
  "tting-os-config",
  "tting-os-platform",
  "tting-os-scrub",
+]
+
+[[package]]
+name = "tting-os-outputs"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "proptest",
+ "regex",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-os-base",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-mcp",
+ "tting-os-runtime",
+ "tting-os-scrub",
+ "tting-os-secrets",
+ "tting-os-server-kit",
+ "tting-os-testkit",
+ "walkdir",
 ]
 
 [[package]]
@@ -5567,9 +6053,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "tting-os-runs"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "chrono-tz 0.10.4",
+ "regex",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-os-app",
+ "tting-os-base",
+ "tting-os-chat",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-knowledge",
+ "tting-os-mcp",
+ "tting-os-model",
+ "tting-os-outputs",
+ "tting-os-platform",
+ "tting-os-runtime",
+ "tting-os-scrub",
+ "tting-os-server-kit",
+ "tting-os-skills",
+ "tting-os-testkit",
+]
+
+[[package]]
 name = "tting-os-runtime"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "tokio",
  "tracing",
  "tting-os-base",
@@ -5588,6 +6109,24 @@ version = "0.1.0"
 dependencies = [
  "regex",
  "tting-os-base",
+]
+
+[[package]]
+name = "tting-os-search"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "tting-os-base",
+ "tting-os-db",
+ "tting-os-mcp",
+ "tting-os-runtime",
+ "tting-os-server-kit",
 ]
 
 [[package]]
@@ -5653,8 +6192,84 @@ dependencies = [
 ]
 
 [[package]]
+name = "tting-os-store"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "proptest",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tting-os-base",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-mcp",
+ "tting-os-runtime",
+ "tting-os-scrub",
+ "tting-os-server-kit",
+ "tting-os-skills",
+ "tting-os-testkit",
+]
+
+[[package]]
 name = "tting-os-testkit"
 version = "0.1.0"
+
+[[package]]
+name = "tting-os-vault"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "proptest",
+ "regex",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-os-base",
+ "tting-os-config",
+ "tting-os-mcp",
+ "tting-os-runtime",
+ "tting-os-scrub",
+ "tting-os-server-kit",
+ "walkdir",
+]
+
+[[package]]
+name = "tting-os-watch"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "chrono-tz 0.10.4",
+ "proptest",
+ "regex",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-os-app",
+ "tting-os-base",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-mcp",
+ "tting-os-model",
+ "tting-os-outputs",
+ "tting-os-runtime",
+ "tting-os-scrub",
+ "tting-os-server-kit",
+ "tting-os-skills",
+ "tting-os-testkit",
+]
 
 [[package]]
 name = "typeid"
@@ -5999,7 +6614,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7572660c8890448ba236b7376f27e389c6a7e1c70195622faced601f855c0ada"
 dependencies = [
  "phf 0.14.0",
- "phf_codegen",
+ "phf_codegen 0.14.0",
  "string_cache",
  "string_cache_codegen",
 ]

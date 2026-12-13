@@ -1,0 +1,37 @@
+[package]
+name = "tting-os-runs"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tting-os-base.workspace = true
+tting-os-platform.workspace = true
+tting-os-config.workspace = true
+tting-os-db.workspace = true
+sqlx.workspace = true
+tting-os-runtime.workspace = true
+tting-os-skills.workspace = true
+tting-os-mcp.workspace = true
+tting-os-server-kit.workspace = true
+tting-os-scrub.workspace = true
+tting-os-model.workspace = true
+tting-os-app.workspace = true
+tting-os-chat.workspace = true
+tting-os-knowledge.workspace = true
+tting-os-outputs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+axum.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+tempfile.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+async-trait.workspace = true
+
+[dev-dependencies]
+tting-os-testkit.workspace = true
+serde_yaml.workspace = true

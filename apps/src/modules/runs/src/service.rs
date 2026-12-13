@@ -1,0 +1,668 @@
+//! RunService — queued → 실행, 결과 없는 턴 nudge, 재기동 복구, Restart / Restart session, 할 일 상태 전이.
+
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use tting_os_app::tasks::{self, Item};
+use tting_os_base::{AppError, AppResult, refs::to_ref};
+use tting_os_chat::{ChatEngine, SessionExtras, engine};
+use tting_os_mcp::str_arg;
+use tting_os_runtime::Ctx;
+use tting_os_skills::slots;
+
+use crate::model::{self, NewRun, Run};
+use crate::rules::{self, MAX_NUDGES, MAX_RESUMES};
+use tting_os_base::text::clip;
+
+/// Run 세션을 움직이는 쪽. 기본은 chat 엔진, 시험은 가짜.
+#[async_trait]
+pub trait Driver: Send + Sync {
+    async fn send(&self, session: &str, text: &str, meta: Value) -> AppResult<()>;
+    fn stop(&self, session: &str) -> bool;
+    fn is_busy(&self, session: &str) -> bool;
+    /// 응답 중이면 cut → 끝나길 기다림 → 스킬 다시 읽기 → `message` 로 이어 가기. 유휴면 끊기만.
+    async fn restart(&self, session: &str, message: Option<&str>) -> AppResult<bool>;
+    async fn handoff(&self, session: &str, model: &str) -> AppResult<()>;
+}
+
+pub struct ChatDriver(pub Arc<ChatEngine>);
+
+#[async_trait]
+impl Driver for ChatDriver {
+    async fn send(&self, session: &str, text: &str, meta: Value) -> AppResult<()> {
+        self.0.send(session, text, meta).await
+    }
+    fn stop(&self, session: &str) -> bool {
+        self.0.stop(session)
+    }
+    fn is_busy(&self, session: &str) -> bool {
+        self.0.is_busy(session)
+    }
+    async fn restart(&self, session: &str, message: Option<&str>) -> AppResult<bool> {
+        self.0
+            .restart(session, message, json!({"auto": "restart_session"}))
+            .await
+    }
+    async fn handoff(&self, session: &str, model: &str) -> AppResult<()> {
+        self.0.handoff(session, model).await
+    }
+}
+
+pub struct RunService {
+    pub ctx: Arc<Ctx>,
+    driver: RwLock<Arc<dyn Driver>>,
+    tick_lock: tokio::sync::Mutex<()>,
+    /// run_ticket 이 outputs 결과를 기다리는 최대 시간 (기본 45초).
+    pub ticket_wait: Mutex<Duration>,
+}
+
+static SERVICES: OnceLock<Mutex<Vec<(usize, Arc<RunService>)>>> = OnceLock::new();
+
+/// Ctx 하나에 서비스 하나. 처음 만들 때 chat 엔진에 Run 세션 규칙 훅을 단다.
+pub fn service(ctx: &Arc<Ctx>) -> Arc<RunService> {
+    let key = Arc::as_ptr(ctx) as usize;
+    let mut all = SERVICES
+        .get_or_init(Default::default)
+        .lock()
+        .expect("services");
+    if let Some((_, s)) = all.iter().find(|(k, _)| *k == key) {
+        return s.clone();
+    }
+    let eng = engine(ctx);
+    let s = Arc::new(RunService {
+        ctx: ctx.clone(),
+        driver: RwLock::new(Arc::new(ChatDriver(eng.clone()))),
+        tick_lock: tokio::sync::Mutex::new(()),
+        ticket_wait: Mutex::new(Duration::from_secs(45)),
+    });
+    let c = ctx.clone();
+    eng.add_hook(Arc::new(move |sess| {
+        let c = c.clone();
+        Box::pin(async move {
+            if sess.kind != "run" {
+                return Ok(None);
+            }
+            let Some(run) = model::by_session(c.app()?, &sess.id).await? else {
+                return Ok(None);
+            };
+            Ok(Some(SessionExtras {
+                rules: Some(run_rules(&c, &run)?),
+                headers: vec![("x-tting-os-run".into(), run.id.clone())],
+                cwd: None,
+                model: None,
+                effort: c
+                    .config()
+                    .effort_for(tting_os_config::WorkArea::Run, run.role.as_deref()),
+            }))
+        })
+    }));
+    all.push((key, s.clone()));
+    s
+}
+
+/// Run 시스템 규칙: run-rules + 역할 스킬 (`{{skill_dir}}` · `{{preview_dir}}` 치환).
+pub fn run_rules(ctx: &Arc<Ctx>, run: &Run) -> AppResult<String> {
+    let skills = ctx.skills.get();
+    let paths = &ctx.paths;
+    let mut out = vec![skills.render(
+        "delegated-runs/run-rules",
+        "rules",
+        &slots! {
+            "run" => run.id.as_str(),
+            "ref" => to_ref(&run.task_id),
+            "workspace" => paths.workspaces_root().to_string_lossy().to_string(),
+            "projects" => ctx.config().project_refs().join(", "),
+        },
+    )?];
+    if let Some(role) = &run.role {
+        let id = format!("roles/role-{role}");
+        let dir = skills
+            .dir(&id)
+            .map(|d| d.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let preview_dir = ctx
+            .paths
+            .home
+            .join("data")
+            .join("previews")
+            .join(&run.id)
+            .to_string_lossy()
+            .to_string();
+        let s = slots! {"skill_dir" => dir.as_str(), "preview_dir" => preview_dir.as_str(), "run" => run.id.as_str()};
+        out.push(skills.render(&id, "rules", &s)?);
+        if role == "design"
+            && let Some(text) = skills
+                .dir(&id)
+                .and_then(|d| std::fs::read_to_string(d.join("preview.md")).ok())
+        {
+            out.push(tting_os_skills::render_template(&text, &s)?);
+        }
+    }
+    Ok(out.join("\n\n"))
+}
+
+fn render(ctx: &Ctx, id: &str, slots: &tting_os_skills::Slots) -> AppResult<String> {
+    ctx.skills.get().render(id, "message", slots)
+}
+
+impl RunService {
+    pub fn driver(&self) -> Arc<dyn Driver> {
+        self.driver.read().expect("driver").clone()
+    }
+
+    /// 시험용: 엔진을 가짜로 바꾼다.
+    pub fn set_driver(&self, d: Arc<dyn Driver>) {
+        *self.driver.write().expect("driver") = d;
+    }
+
+    pub fn emit(&self, run: &Run) {
+        self.ctx.events.emit(
+            "run",
+            json!({"run": run.id, "task": to_ref(&run.task_id), "state": run.state}),
+        );
+    }
+
+    async fn emit_id(&self, id: &str) -> AppResult<Run> {
+        let r = model::get(self.ctx.app()?, id).await?;
+        self.emit(&r);
+        Ok(r)
+    }
+
+    /// Run 하나를 큐에 넣는다 (`run_request` · `runs.start` · 스케줄).
+    pub async fn request(self: &Arc<Self>, n: NewRun) -> AppResult<Run> {
+        let pool = self.ctx.app()?;
+        if n.note.trim().is_empty() {
+            return Err(AppError::invalid("note (the work spec) is empty"));
+        }
+        if let Some(r) = &n.role {
+            rules::check_role(&self.ctx.config(), r)?;
+        }
+        let task = tasks::get(pool, &n.task_id).await?;
+        if task.kind != "task" {
+            return Err(AppError::invalid("runs can only be started for tasks"));
+        }
+        if !task.is_open() {
+            return Err(AppError::conflict(format!(
+                "{} is already finished (reopen it first)",
+                task.r#ref()
+            )));
+        }
+        // 같은 명세의 살아 있는 Run 이 있으면 새로 띄우지 않는다 (1 Run = 1 주제).
+        let norm = rules::normalize_note(&n.note);
+        for r in model::list(
+            pool,
+            &model::ListFilter {
+                task: Some(n.task_id.clone()),
+                state: Some("live".into()),
+                limit: Some(100),
+            },
+        )
+        .await?
+        {
+            if rules::normalize_note(r.note.as_deref().unwrap_or("")) == norm {
+                return Err(AppError::conflict(format!(
+                    "run {} with the same spec is already {}; continue in that run",
+                    r.id, r.state
+                )));
+            }
+        }
+        let run = model::insert(pool, &n).await?;
+        self.emit(&run);
+        self.ctx.events.emit("changed", json!({"scope": "tasks"}));
+        let me = self.clone();
+        tokio::spawn(async move {
+            if let Err(e) = me.tick().await {
+                tracing::warn!(error = %e, "run tick");
+            }
+        });
+        Ok(run)
+    }
+
+    /// queued → 실행 (15초마다 + 큐에 넣을 때).
+    pub async fn tick(self: &Arc<Self>) -> AppResult<usize> {
+        let _g = self.tick_lock.lock().await;
+        let pool = self.ctx.app()?.clone();
+        let due = model::due_queued(&pool).await?;
+        let n = due.len();
+        for run in due {
+            if let Err(e) = self.start(&run).await {
+                tracing::warn!(run = %run.id, error = %e, "Run 시작 실패");
+                let _ = model::patch(&pool, &run.id, &json!({"last_error": e.to_string()})).await;
+                let _ = model::set_state(&pool, &run.id, "failed", None).await;
+                let _ = self.emit_id(&run.id).await;
+            }
+        }
+        Ok(n)
+    }
+
+    async fn start(self: &Arc<Self>, run: &Run) -> AppResult<()> {
+        let pool = self.ctx.app()?.clone();
+        let task = tasks::get(&pool, &run.task_id).await?;
+        let cfg = self.ctx.config();
+        let model_id = run
+            .model
+            .clone()
+            .or_else(|| {
+                run.role
+                    .as_deref()
+                    .and_then(|r| cfg.role_model(r))
+                    .map(String::from)
+            })
+            .unwrap_or_else(|| cfg.models.run_model().to_string());
+        let title = run
+            .note
+            .as_deref()
+            .and_then(|n| n.lines().find(|l| !l.trim().is_empty()))
+            .map(|l| clip(l.trim(), 60));
+        let s = tting_os_chat::store::create(
+            &pool,
+            tting_os_chat::NewSession {
+                kind: "run".into(),
+                task_id: Some(run.task_id.clone()),
+                title: title.or_else(|| task.title.clone()),
+                cwd: Some(
+                    self.ctx
+                        .paths
+                        .workspaces_root()
+                        .to_string_lossy()
+                        .to_string(),
+                ),
+                model: Some(model_id),
+                ..Default::default()
+            },
+        )
+        .await?;
+        let prev = run
+            .prev_status
+            .clone()
+            .unwrap_or_else(|| tasks::status_of(&task).to_string());
+        model::patch(
+            &pool,
+            &run.id,
+            &json!({"session_id": s.id, "prev_status": prev}),
+        )
+        .await?;
+        let run = model::set_state(&pool, &run.id, "planning", None).await?;
+        if matches!(tasks::status_of(&task), "backlog" | "todo" | "in_review") {
+            tting_os_app::finish::move_to(&pool, &task.id, "in_progress").await?;
+        }
+        tasks::set_meta(&pool, &task.id, "finish_ask", None).await?;
+        let msg = self.start_message(&run, &task).await?;
+        self.emit(&run);
+        self.driver()
+            .send(&s.id, &msg, json!({"auto": "run_start", "run": run.id}))
+            .await
+    }
+
+    /// run-start-message 슬롯 채우기.
+    async fn start_message(&self, run: &Run, task: &Item) -> AppResult<String> {
+        let pool = self.ctx.app()?;
+        let title = task.title.clone().unwrap_or_default();
+        let meta = &task.meta;
+        let s = |k: &str| str_arg(meta, k).map(String::from);
+        let past: Vec<String> = model::past(pool, run, &title)
+            .await?
+            .into_iter()
+            .map(|(sum, pr, at)| {
+                let mut l = format!(
+                    "- {} {}",
+                    tting_os_base::time::kst_display(at),
+                    clip(
+                        sum.as_deref().unwrap_or("").trim(),
+                        rules::PAST_RESULT_CHARS
+                    )
+                );
+                if let Some(pr) = pr {
+                    l.push_str(&format!(" ({pr})"));
+                }
+                l
+            })
+            .collect();
+        let from = tasks::is_external(&task.source).then(|| task.source.clone());
+        let text = s("text").map(|t| clip(&tting_os_scrub::scrub(&t), rules::START_TEXT_CHARS));
+        // 고정 선호·관련 지식: 할 일 meta 에 적힌 게 있으면 그것, 없으면 지식 영역에서 찾는다.
+        let found = tting_os_knowledge::run_context::run_context(&self.ctx, &title).await;
+        render(
+            &self.ctx,
+            "delegated-runs/run-start-message",
+            &slots! {
+                "run" => run.id.as_str(),
+                "ref" => to_ref(&task.id),
+                "title" => title.as_str(),
+                "source_ref" => s("source_ref"),
+                "url" => task.url.clone(),
+                "from" => from,
+                "where" => s("channel").or_else(|| s("where")),
+                "detail" => task.body.as_deref().filter(|b| !b.trim().is_empty()).map(|b| clip(b, rules::START_NOTE_CHARS)),
+                "note" => run.note.as_deref().map(|n| clip(n, rules::START_NOTE_CHARS)),
+                "rules" => s("profile_rules").or(found.rules),
+                "related" => s("related").or(found.related),
+                "past" => (!past.is_empty()).then(|| past.join("\n")),
+                "text" => text,
+            },
+        )
+    }
+
+    /// 결과 도구로 끝난 Run 정리: 다른 Run 이 살아 있으면 `pending_result`, 마지막이면 In Review + FinishAsk.
+    pub async fn settle(&self, run_id: &str) -> AppResult<Run> {
+        let pool = self.ctx.app()?;
+        let run = model::get(pool, run_id).await?;
+        let task = tasks::get(pool, &run.task_id).await?;
+        if !task.is_open() {
+            return Ok(run);
+        }
+        if model::other_live(pool, &run.task_id, &run.id).await? > 0 {
+            model::patch(pool, &run.id, &json!({"pending_result": true})).await?;
+        } else {
+            model::clear_pending(pool, &run.task_id).await?;
+            tting_os_app::finish::move_to(pool, &task.id, "in_review").await?;
+            tasks::set_meta(pool, &task.id, "finish_ask", Some(json!({"run": run.id, "text": "이 할 일을 끝낼까요?", "at": chrono::Utc::now()})))
+                .await?;
+        }
+        self.ctx.events.emit("changed", json!({"scope": "tasks"}));
+        self.emit_id(&run.id).await
+    }
+
+    /// 실패·버림·미완: 다른 Run 이 없으면 할 일을 `prev_status` 로 되돌린다.
+    pub async fn release_task(&self, run: &Run) -> AppResult<()> {
+        let pool = self.ctx.app()?;
+        let task = tasks::get(pool, &run.task_id).await?;
+        if !task.is_open() || model::other_live(pool, &run.task_id, &run.id).await? > 0 {
+            return Ok(());
+        }
+        let prev = run.prev_status.clone().unwrap_or_else(|| "todo".into());
+        if prev != tasks::status_of(&task)
+            && tasks::check_status(&prev).is_ok()
+            && !matches!(prev.as_str(), "done" | "canceled")
+        {
+            tting_os_app::finish::move_to(pool, &task.id, &prev).await?;
+        }
+        self.ctx.events.emit("changed", json!({"scope": "tasks"}));
+        Ok(())
+    }
+
+    pub async fn fail(&self, run: &Run, error: &str) -> AppResult<Run> {
+        let pool = self.ctx.app()?;
+        model::patch(
+            pool,
+            &run.id,
+            &json!({"last_error": tting_os_scrub::scrubbed_line(error, 1000)}),
+        )
+        .await?;
+        let r = model::set_state(pool, &run.id, "failed", None).await?;
+        self.release_task(&r).await?;
+        self.emit(&r);
+        Ok(r)
+    }
+
+    /// chat 이벤트를 보고 결과 없는 턴을 처리한다.
+    pub async fn on_chat_event(&self, ev: &Value) -> AppResult<()> {
+        let Some(session) = ev.get("sessionId").and_then(Value::as_str) else {
+            return Ok(());
+        };
+        let kind = ev.get("type").and_then(Value::as_str).unwrap_or("");
+        if !matches!(kind, "done" | "error") {
+            return Ok(());
+        }
+        let pool = self.ctx.app()?;
+        let Some(run) = model::by_session(pool, session).await? else {
+            return Ok(());
+        };
+        if kind == "error" {
+            if run.is_live() && run.state != "queued" {
+                let msg = ev
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("엔진 오류");
+                self.fail(&run, msg).await?;
+            }
+            return Ok(());
+        }
+        if ev.get("continues").and_then(Value::as_bool) == Some(true) {
+            return Ok(());
+        }
+        if !matches!(run.state.as_str(), "planning" | "working") {
+            return Ok(());
+        }
+        if ev.get("isError").and_then(Value::as_bool) == Some(true) {
+            let msg = ev
+                .get("text")
+                .and_then(Value::as_str)
+                .filter(|t| !t.is_empty())
+                .unwrap_or("모델 응답 오류");
+            self.fail(&run, msg).await?;
+            return Ok(());
+        }
+        // 결과 도구 없이 턴이 끝났다
+        if run.nudges < MAX_NUDGES {
+            model::patch(pool, &run.id, &json!({"nudges": run.nudges + 1})).await?;
+            let msg = render(
+                &self.ctx,
+                "delegated-runs/run-keep-going-nudge",
+                &slots! {"run" => run.id.as_str()},
+            )?;
+            self.driver()
+                .send(session, &msg, json!({"auto": "nudge", "run": run.id}))
+                .await?;
+        } else {
+            let r = model::set_state(pool, &run.id, "waiting", Some("answer")).await?;
+            self.emit(&r);
+            self.ctx.events.emit("notice", json!({"text": "Run 이 답을 기다립니다", "level": "info", "route": {"screen": "rooms", "task": to_ref(&r.task_id)}}));
+        }
+        Ok(())
+    }
+
+    /// 서버 기동 시 끊긴 Run 을 이어 간다.
+    pub async fn recover(&self) -> AppResult<usize> {
+        let pool = self.ctx.app()?;
+        let mut n = 0;
+        for run in model::interrupted(pool).await? {
+            let session = run.session_id.clone().unwrap_or_default();
+            if run.resumes >= MAX_RESUMES {
+                let r = model::set_state(pool, &run.id, "stopped", None).await?;
+                model::patch(
+                    pool,
+                    &run.id,
+                    &json!({"last_error": "서버 재시작 자동 복구 상한을 넘었습니다"}),
+                )
+                .await?;
+                self.release_task(&r).await?;
+                self.emit(&r);
+                continue;
+            }
+            model::patch(pool, &run.id, &json!({"resumes": run.resumes + 1})).await?;
+            let msg = render(
+                &self.ctx,
+                "delegated-runs/run-resume-after-restart",
+                &slots! {"run" => run.id.as_str()},
+            )?;
+            if let Err(e) = self
+                .driver()
+                .send(&session, &msg, json!({"auto": "resume", "run": run.id}))
+                .await
+            {
+                self.fail(&run, &e.to_string()).await?;
+            } else {
+                n += 1;
+            }
+        }
+        Ok(n)
+    }
+
+    /// Restart: stopped·failed·done 만. 할 일이 끝났으면 읽기 전용.
+    pub async fn restart(self: &Arc<Self>, run_id: &str) -> AppResult<Run> {
+        let pool = self.ctx.app()?.clone();
+        let run = model::get(&pool, run_id).await?;
+        if !matches!(run.state.as_str(), "stopped" | "failed" | "done") {
+            return Err(AppError::conflict(format!(
+                "a {} run cannot be restarted",
+                run.state
+            )));
+        }
+        let task = tasks::get(&pool, &run.task_id).await?;
+        if !task.is_open() {
+            return Err(AppError::forbidden(
+                "this run belongs to a finished task; reopen the task first",
+            ));
+        }
+        tasks::set_meta(&pool, &task.id, "finish_ask", None).await?;
+        model::patch(
+            &pool,
+            &run.id,
+            &json!({"pending_result": false, "nudges": 0, "last_error": null}),
+        )
+        .await?;
+        match &run.session_id {
+            Some(sid) => {
+                self.ctx.skills.reload();
+                let r = model::set_state(&pool, &run.id, "working", None).await?;
+                if matches!(tasks::status_of(&task), "backlog" | "todo" | "in_review") {
+                    tting_os_app::finish::move_to(&pool, &task.id, "in_progress").await?;
+                }
+                let msg = render(
+                    &self.ctx,
+                    "delegated-runs/run-restart-message",
+                    &slots! {"run" => run.id.as_str()},
+                )?;
+                self.driver()
+                    .send(sid, &msg, json!({"auto": "restart", "run": run.id}))
+                    .await?;
+                self.emit(&r);
+                Ok(r)
+            }
+            None => {
+                let r = model::set_state(&pool, &run.id, "queued", None).await?;
+                self.emit(&r);
+                let me = self.clone();
+                tokio::spawn(async move { me.tick().await });
+                Ok(r)
+            }
+        }
+    }
+
+    /// Restart session: 상태·대화는 그대로 두고 최신 스킬·MCP·설정으로 프로세스만 다시.
+    pub async fn restart_session(&self, run_id: &str) -> AppResult<Value> {
+        let pool = self.ctx.app()?;
+        let run = model::get(pool, run_id).await?;
+        if !matches!(run.state.as_str(), "planning" | "working" | "waiting") {
+            return Err(AppError::conflict(format!(
+                "a {} run cannot restart its session",
+                run.state
+            )));
+        }
+        let sid = run
+            .session_id
+            .clone()
+            .ok_or_else(|| AppError::conflict("no session yet"))?;
+        let d = self.driver();
+        let busy = d.is_busy(&sid);
+        let msg = if busy {
+            Some(render(
+                &self.ctx,
+                "delegated-runs/run-session-restart-message",
+                &slots! {"run" => run.id.as_str()},
+            )?)
+        } else {
+            None
+        };
+        d.restart(&sid, msg.as_deref()).await?;
+        let r = model::get(pool, run_id).await?;
+        self.emit(&r);
+        Ok(json!({"run": r.to_json(), "was_busy": busy}))
+    }
+
+    pub async fn stop(&self, run_id: &str) -> AppResult<Run> {
+        let pool = self.ctx.app()?;
+        let run = model::get(pool, run_id).await?;
+        if let Some(s) = &run.session_id {
+            self.driver().stop(s);
+        }
+        if !run.is_live() {
+            return Ok(run);
+        }
+        let r = model::set_state(pool, &run.id, "stopped", None).await?;
+        self.release_task(&r).await?;
+        self.emit(&r);
+        Ok(r)
+    }
+
+    /// 초안 받아들이기 → done + 정리.
+    pub async fn accept(&self, run_id: &str) -> AppResult<Run> {
+        let pool = self.ctx.app()?;
+        let run = model::get(pool, run_id).await?;
+        if run.state != "waiting" {
+            return Err(AppError::conflict("no draft is waiting"));
+        }
+        if let Some(s) = &run.session_id {
+            self.driver().stop(s);
+        }
+        model::set_state(pool, &run.id, "done", None).await?;
+        self.settle(&run.id).await
+    }
+
+    pub async fn discard(&self, run_id: &str) -> AppResult<Run> {
+        let pool = self.ctx.app()?;
+        let run = model::get(pool, run_id).await?;
+        if let Some(s) = &run.session_id {
+            self.driver().stop(s);
+        }
+        let r = model::set_state(pool, &run.id, "stopped", None).await?;
+        model::patch(pool, &run.id, &json!({"pending_result": false})).await?;
+        crate::workspace::cleanup(&self.ctx, &r);
+        self.release_task(&r).await?;
+        // 끝난 다른 Run 이 결과를 기다리고 있었다면 이제 정리한다
+        if model::other_live(pool, &r.task_id, &r.id).await? == 0 {
+            let waiting: Vec<Run> = model::list(
+                pool,
+                &model::ListFilter {
+                    task: Some(r.task_id.clone()),
+                    state: Some("done".into()),
+                    limit: Some(100),
+                },
+            )
+            .await?
+            .into_iter()
+            .filter(|x| x.pending_result)
+            .collect();
+            if let Some(last) = waiting.first() {
+                self.settle(&last.id).await?;
+            }
+        }
+        self.emit(&r);
+        Ok(r)
+    }
+
+    /// 사용자 답·후속 지시.
+    pub async fn reply(&self, run_id: &str, text: &str) -> AppResult<Run> {
+        let pool = self.ctx.app()?;
+        let run = model::get(pool, run_id).await?;
+        let sid = run
+            .session_id
+            .clone()
+            .ok_or_else(|| AppError::conflict("the run has not started yet"))?;
+        let task = tasks::get(pool, &run.task_id).await?;
+        if !task.is_open() {
+            return Err(AppError::forbidden("runs of a finished task are read-only"));
+        }
+        let r = if run.state == "working" || run.state == "planning" {
+            run
+        } else {
+            tasks::set_meta(pool, &task.id, "finish_ask", None).await?;
+            model::patch(
+                pool,
+                &run.id,
+                &json!({"nudges": 0, "pending_result": false}),
+            )
+            .await?;
+            if matches!(tasks::status_of(&task), "backlog" | "todo" | "in_review") {
+                tting_os_app::finish::move_to(pool, &task.id, "in_progress").await?;
+            }
+            model::set_state(pool, &run.id, "working", None).await?
+        };
+        self.driver().send(&sid, text, json!({"run": r.id})).await?;
+        self.emit(&r);
+        Ok(r)
+    }
+}

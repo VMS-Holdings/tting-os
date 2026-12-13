@@ -1,0 +1,20 @@
+{
+ "items": [
+  {
+   "sha": "abc123",
+   "html_url": "https://github.com/o/r/commit/abc123",
+   "commit": {
+    "message": "ENG-1 fix token\n\nbody",
+    "author": {
+     "date": "2026-12-12T02:16:44Z"
+    }
+   },
+   "author": {
+    "login": "me-gh"
+   },
+   "repository": {
+    "full_name": "o/r"
+   }
+  }
+ ]
+}

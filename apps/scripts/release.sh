@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# 로컬 macOS arm64 에서 앱을 빌드해 app-v0.1.<N+1> 로 릴리스한다 (2026-12-14 결정: 릴리스는 로컬 빌드로만).
+#   bash apps/scripts/release.sh            # 다음 번호로 빌드 · 태그 · 릴리스
+#   bash apps/scripts/release.sh --dry-run  # 빌드만 하고 올리지 않는다
+# 조건: origin/main 과 같은 깨끗한 main, 업데이터 서명 키 .keys/updater.key (레포 밖 · git 무시).
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+apps="$(cd "$here/.." && pwd)"
+repo="$(cd "$apps/.." && pwd)"
+dry=0
+[ "${1:-}" = "--dry-run" ] && dry=1
+
+[ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || { echo "macOS arm64 에서만 릴리스합니다" >&2; exit 1; }
+key="$repo/.keys/updater.key"
+[ -f "$key" ] || { echo "업데이터 서명 키가 없습니다: $key" >&2; exit 1; }
+
+cd "$repo"
+git fetch -q origin main --tags
+if [ "$dry" = 0 ]; then
+  [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "main 에서만 릴리스합니다" >&2; exit 1; }
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "커밋하지 않은 변경이 있습니다" >&2; exit 1; }
+  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "origin/main 과 다릅니다 (git pull)" >&2; exit 1; }
+fi
+
+ver="$(bash "$apps/scripts/version.sh")"
+tag="app-v$ver"
+echo "== tting-os $ver (macos-arm64)"
+
+# 버전은 태그가 정본이다 — 빌드할 때만 써 넣고 끝나면 되돌린다
+restore() { git -C "$repo" checkout -q -- apps/Cargo.toml apps/Cargo.lock apps/src/apps/desktop/package.json 2>/dev/null || true; }
+trap restore EXIT
+sed -i '' "s/^version = \"0.1.0\"/version = \"$ver\"/" "$apps/Cargo.toml"
+node -e 'const f=process.argv[1];const fs=require("fs");const j=JSON.parse(fs.readFileSync(f));j.version=process.argv[2];fs.writeFileSync(f,JSON.stringify(j,null,2)+"\n")' \
+  "$apps/src/apps/desktop/package.json" "$ver"
+
+(cd "$apps" && pnpm install --frozen-lockfile >/dev/null)
+export TTING_OS_VERSION="$ver"
+export TAURI_SIGNING_PRIVATE_KEY="$(cat "$key")"
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+(cd "$apps/src/apps/desktop" && pnpm tauri build --target aarch64-apple-darwin \
+  --config src-tauri/tauri.bundle.conf.json --config "{\"version\":\"$ver\"}" --bundles app,dmg)
+
+b="$apps/target/aarch64-apple-darwin/release/bundle"
+out="$apps/dist/release/$ver"
+rm -rf "$out" && mkdir -p "$out"
+cp "$b"/dmg/*.dmg "$out/"
+cp "$b/macos/tting-os.app.tar.gz" "$out/tting-os_${ver}_aarch64.app.tar.gz"
+cp "$b/macos/tting-os.app.tar.gz.sig" "$out/tting-os_${ver}_aarch64.app.tar.gz.sig"
+app="$b/macos/tting-os.app"
+got="$("$app/Contents/MacOS/tting-os" --version | awk '{print $2}')"
+[ "$got" = "$ver" ] || { echo "CLI 버전 $got ≠ $ver" >&2; exit 1; }
+[ -x "$app/Contents/Resources/pg/bin/postgres" ] || { echo "묶음에 내장 Postgres 가 없습니다" >&2; exit 1; }
+
+base="https://github.com/VMS-Holdings/tting-os/releases/download/$tag"
+upd="tting-os_${ver}_aarch64.app.tar.gz"
+jq -n --arg v "$ver" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg url "$base/$upd" --arg sig "$(cat "$out/$upd.sig")" \
+  '{version: $v, notes: "tting-os \($v)", pub_date: $now, platforms: {"darwin-aarch64": {signature: $sig, url: $url}}}' > "$out/latest.json"
+(cd "$out" && for f in *.dmg *.app.tar.gz; do shasum -a 256 "$f" > "$f.sha256"; done)
+ls -la "$out"
+
+if [ "$dry" = 1 ]; then
+  echo "dry-run: $out (올리지 않음)"
+  exit 0
+fi
+git tag "$tag" HEAD
+git push -q origin "$tag"
+gh release create "$tag" "$out"/* --title "tting-os $ver" --latest \
+  --notes "tting-os $ver — macOS (Apple Silicon). Built locally. Not notarized yet: right-click → Open on first launch."
+echo "released $tag"

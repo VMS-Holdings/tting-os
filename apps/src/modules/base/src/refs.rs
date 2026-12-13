@@ -8,7 +8,11 @@ pub fn parse_ref(r: &str) -> AppResult<String> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
     {
-        return Err(AppError::invalid(format!("잘못된 참조: {r}")));
+        return Err(AppError::invalid(format!("invalid reference: {r}")).keyed(
+            "server.error.invalid_ref",
+            "ref",
+            r,
+        ));
     }
     Ok(s.to_string())
 }
