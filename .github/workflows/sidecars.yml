@@ -55,7 +55,7 @@ jobs:
           bin="$PWD/t/pg/bin"
           if [ "$RUNNER_OS" = "Linux" ]; then
             # 시스템 libpq 가 아니라 묶음 안 lib 을 쓰는지 본다
-            ldd "$bin/psql" | tee /dev/stderr | grep -q "$PWD/t/pg/lib/libpq" || { echo "psql 이 묶음 libpq 를 쓰지 않습니다" >&2; exit 1; }
+            ldd "$bin/psql" | tee /dev/stderr | grep -q "$PWD/t/pg/bin/../lib/libpq" || { echo "psql 이 묶음 libpq 를 쓰지 않습니다" >&2; exit 1; }
             ! ldd "$bin/postgres" "$bin/psql" "$bin/initdb" | grep -q "not found"
           fi
           "$bin/initdb$ext" -D "$PWD/t/data" -U tting_os --auth=trust -E UTF8 --locale=C >/dev/null
