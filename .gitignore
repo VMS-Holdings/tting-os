@@ -1,0 +1,33 @@
+# 빌드 산출물
+target/
+node_modules/
+dist/
+apps/binaries/
+*.tsbuildinfo
+
+# 사용자 설정 · 비밀 (설계서 02 §4)
+config.yml
+!**/config.example.yml
+.env
+.env.*
+*.pem
+*.p12
+*.pfx
+*.key
+*.keystore
+*.jks
+*.mobileprovision
+secrets.*
+*.secret
+*.minisign.key
+data/
+*.local.*
+settings.local.json
+
+# OS · 편집기
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
