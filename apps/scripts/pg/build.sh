@@ -21,8 +21,7 @@ case "$triple" in
     got="$(sha256sum "$work/src.tar.bz2" | awk '{print $1}')"
     [ "$want" = "$got" ] || { echo "PostgreSQL 소스 SHA-256 불일치" >&2; exit 1; }
     tar -xjf "$work/src.tar.bz2" -C "$work"
-    # 바이너리가 묶음 안 lib 을 찾도록 $ORIGIN 기준 rpath 를 넣는다 (사용자 PC 에는 시스템 libpq 가 없다)
-    (cd "$work/$src" && LDFLAGS='-Wl,-rpath,$$ORIGIN/../lib' ./configure --prefix="$work/$name" --without-icu --without-readline --without-openssl \
+    (cd "$work/$src" && ./configure --prefix="$work/$name" --without-icu --without-readline --without-openssl \
        --with-zlib --disable-rpath >/dev/null && make -s -j"$(nproc)" >/dev/null && make -s install >/dev/null \
        && make -s -C contrib/pg_trgm install >/dev/null)
     ;;
@@ -67,6 +66,14 @@ cp -R "$pg/lib" "$pg/share" "$dst/"
 rm -rf "$dst"/lib/libLLVM* "$dst"/lib/llvmjit* "$dst/lib/bitcode" "$dst"/lib/python* "$dst/lib/Python" "$dst"/lib/plpython* \
        "$dst/lib/pgxs" "$dst/lib/pkgconfig" "$dst"/lib/*.a "$dst"/lib/*.lib \
        "$dst"/lib/libecpg* "$dst"/lib/libpgtypes* "$dst"/lib/postgresql/pgxs
+# Linux: 바이너리가 묶음 안 lib 을 찾도록 $ORIGIN 기준 rpath 를 넣는다 (사용자 PC 에는 시스템 libpq 가 없다)
+case "$triple" in
+  *linux*)
+    for f in "$dst"/bin/*; do patchelf --set-rpath '$ORIGIN/../lib' "$f"; done
+    for f in "$dst"/lib/*.so*; do [ -L "$f" ] || patchelf --set-rpath '$ORIGIN' "$f"; done
+    for f in "$dst"/lib/postgresql/*.so; do patchelf --set-rpath '$ORIGIN/..' "$f"; done
+    ;;
+esac
 for f in LICENSE COPYRIGHT; do [ -f "$pg/$f" ] && cp "$pg/$f" "$dst/POSTGRESQL-$f"; done
 cp "$work/pgvector/LICENSE" "$dst/PGVECTOR-LICENSE"
 printf '{"postgresql":"%s","pgvector":"%s","target":"%s"}\n' "$PG_VERSION" "$PGVECTOR_VERSION" "$triple" > "$dst/VERSION.json"

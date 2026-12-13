@@ -44,7 +44,7 @@ jobs:
           }
       - name: 빌드 도구 (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential zlib1g-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential zlib1g-dev patchelf
       - name: 만들기
         run: bash apps/scripts/pg/build.sh "${{ matrix.target }}" out
       - name: 기동 시험 (initdb · vector)
