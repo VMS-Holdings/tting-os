@@ -306,7 +306,7 @@ mod secret_tests {
 mod tests {
     use super::*;
 
-    const SRC: &str = "# 설정\nlanguage: ko   # 언어\nkg:\n  backend: postgres\n  # neo4j 는 선택\nmodels:\n  conversation: claude-opus-5-5\n  judge: claude-sonnet-5-5\npeople:\n  - handle: me\n    me: true\n";
+    const SRC: &str = "# 설정\nlanguage: ko   # 언어\nkg:\n  backend: postgres\n  # neo4j 는 선택\nmodels:\n  conversation: claude-opus-5-5\n  judge: claude-sonnet-5-5\nvaults:\n  window:\n    title: window\n    default: true\n";
 
     #[test]
     fn set_existing_scalar_keeps_comments() {
@@ -334,17 +334,16 @@ mod tests {
 
     #[test]
     fn set_new_top_level_section() {
-        let out = edit_yaml_text(SRC, &[EditOp::set(&["hello", "env"], "alpha")]).unwrap();
+        let out = edit_yaml_text(SRC, &[EditOp::set(&["dptool", "env"], "alpha")]).unwrap();
         let c = crate::parse(&out).unwrap();
-        assert_eq!(c.section("hello").unwrap()["env"], Value::from("alpha"));
+        assert_eq!(c.section("dptool").unwrap()["env"], Value::from("alpha"));
     }
 
     #[test]
     fn delete_removes_block() {
-        let out = edit_yaml_text(SRC, &[EditOp::delete(&["kg"])]).unwrap();
+        let out = edit_yaml_text(SRC, &[EditOp::delete(&["vaults", "window"])]).unwrap();
         let c = crate::parse(&out).unwrap();
-        assert_eq!(c.kg.backend, "postgres");
-        assert!(!out.contains("backend:"));
+        assert!(c.vaults.is_empty());
         assert!(out.contains("models:"));
     }
 

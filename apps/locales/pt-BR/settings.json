@@ -21,7 +21,7 @@
   "general.autostart": "Abrir ao fazer login",
   "general.autostart_hint": "Mantém o tting-os na bandeja após o login.",
   "general.data_folder": "Pasta de dados",
-  "general.data_folder_hint": "Tarefas, arquivos e configurações ficam aqui.",
+  "general.data_folder_hint": "Tarefas, vaults e configurações ficam aqui.",
   "general.reveal": "Mostrar no gerenciador de arquivos",
   "agents.description": "Provedores de modelos. As chaves de API ficam só no cofre de credenciais deste computador.",
   "agents.api_key": "Chave de API",

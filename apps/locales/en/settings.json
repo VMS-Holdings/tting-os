@@ -21,7 +21,7 @@
   "general.autostart": "Open at login",
   "general.autostart_hint": "Keeps tting-os running in the tray after you sign in.",
   "general.data_folder": "Data folder",
-  "general.data_folder_hint": "Tasks, files and settings are stored here.",
+  "general.data_folder_hint": "Tasks, vaults and settings are stored here.",
   "general.reveal": "Show in file manager",
   "agents.description": "Model providers. API keys are kept only in this computer’s credential store.",
   "agents.api_key": "API key",

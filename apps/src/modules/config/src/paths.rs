@@ -73,6 +73,14 @@ impl Paths {
         self.data_dir().join("plugins").join(id)
     }
 
+    /// `~/.tting/vault` — 모든 vault 는 로컬이다 (b03).
+    pub fn vault_root(&self) -> PathBuf {
+        self.home.join("vault")
+    }
+    pub fn vault_dir(&self, name: &str) -> PathBuf {
+        self.vault_root().join(name)
+    }
+
     /// `~/.tting/workspace` (02 §1-1).
     pub fn workspaces_root(&self) -> PathBuf {
         self.home.join("workspace")
@@ -102,6 +110,7 @@ impl Paths {
             self.home.clone(),
             self.user_skills_dir(),
             self.plugins_dir(),
+            self.vault_root(),
             self.workspaces_root(),
             self.vectors_dir(),
             self.runtime_dir(),
@@ -152,6 +161,10 @@ mod tests {
     #[test]
     fn layout_follows_design() {
         let p = Paths::at("/u/.tting", "/app/res");
+        assert_eq!(
+            p.vault_dir("default"),
+            PathBuf::from("/u/.tting/vault/default")
+        );
         assert_eq!(
             p.project_git_main("acme", "web"),
             PathBuf::from("/u/.tting/workspace/acme/project/web/git/main")

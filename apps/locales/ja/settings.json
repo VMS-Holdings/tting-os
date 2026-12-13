@@ -21,7 +21,7 @@
   "general.autostart": "ログイン時に開く",
   "general.autostart_hint": "サインイン後、tting-os をトレイで動かし続けます。",
   "general.data_folder": "データフォルダー",
-  "general.data_folder_hint": "タスク・ファイル・設定はここに保存されます。",
+  "general.data_folder_hint": "タスク・vault・設定はここに保存されます。",
   "general.reveal": "ファイルマネージャーで表示",
   "agents.description": "モデルプロバイダー。API キーはこのコンピューターの資格情報ストアにのみ保存されます。",
   "agents.api_key": "API キー",
