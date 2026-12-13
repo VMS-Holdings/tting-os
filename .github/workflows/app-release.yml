@@ -23,7 +23,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: app-release
+  # PR 묶기 시험이 main 릴리스 순서를 막지 않게 따로 줄 세운다
+  group: app-release-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
   cancel-in-progress: false
 
 jobs:
