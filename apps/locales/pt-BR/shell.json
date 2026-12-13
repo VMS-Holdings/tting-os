@@ -7,5 +7,6 @@
   "today.empty_title": "Ainda não há nada",
   "today.empty_body": "Tarefas, conversas e Runs aparecerão aqui.",
   "tray.open": "Abrir tting-os",
-  "tray.quit": "Sair do tting-os"
+  "tray.quit": "Sair do tting-os",
+  "update.ready": "A versão {version} está pronta. Ela será instalada quando você sair do tting-os."
 }
