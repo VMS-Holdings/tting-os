@@ -9,7 +9,10 @@ source "$here/versions.sh"
 triple="${1:?target triple}"
 out="${2:?out dir}"
 work="$(mktemp -d)"
-name="postgresql-$PG_VERSION-$triple"
+# Linux 는 glibc 2.35(Ubuntu 22.04)에서도 돌도록 musl 빌드를 쓴다 (gnu 빌드는 glibc 2.36 이상을 요구한다).
+src_triple="$triple"
+case "$triple" in *linux-gnu) src_triple="${triple%-gnu}-musl" ;; esac
+name="postgresql-$PG_VERSION-$src_triple"
 base="https://github.com/theseus-rs/postgresql-binaries/releases/download/$PG_VERSION"
 
 echo "== $name + pgvector $PGVECTOR_VERSION"
@@ -31,9 +34,11 @@ case "$triple" in
     make -C "$work/pgvector" PG_CONFIG="$pg/bin/pg_config" PG_SYSROOT="$(xcrun --show-sdk-path)" with_llvm=no OPTFLAGS=""
     make -C "$work/pgvector" PG_CONFIG="$pg/bin/pg_config" PG_SYSROOT="$(xcrun --show-sdk-path)" with_llvm=no install
     ;;
-  *)
-    make -C "$work/pgvector" PG_CONFIG="$pg/bin/pg_config" with_llvm=no OPTFLAGS=""
-    make -C "$work/pgvector" PG_CONFIG="$pg/bin/pg_config" with_llvm=no install
+  *linux*)
+    # musl 로 빌드된 서버에 맞춰 Alpine(musl) 안에서 빌드한다
+    docker run --rm -v "$work:/w" -w /w alpine:3.20 sh -c \
+      "apk add --no-cache build-base clang >/dev/null && make -C pgvector PG_CONFIG=/w/$name/bin/pg_config with_llvm=no OPTFLAGS='' && make -C pgvector PG_CONFIG=/w/$name/bin/pg_config with_llvm=no install"
+    sudo chown -R "$(id -u):$(id -g)" "$work"
     ;;
 esac
 
