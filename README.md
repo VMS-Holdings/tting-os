@@ -27,8 +27,8 @@ Use `TTING_HOME=/some/empty/folder` to run against a throwaway data folder inste
 
 ## Releases
 
-Every merge to `main` publishes `app-v0.1.<N>` with installers for Windows, macOS and Linux.
-Versions are never bumped by hand.
+Releases (`app-v0.1.<N>`) are currently built locally on an Apple Silicon Mac with `bash apps/scripts/release.sh`
+and published for macOS (Apple Silicon) only. Windows and Linux builds are paused. Versions are never bumped by hand.
 
 ## Design
 
