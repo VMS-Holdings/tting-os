@@ -3,5 +3,6 @@
   "error.conflict": "설정이 다른 곳에서 바뀌었습니다. 다시 불러온 뒤 해 주세요.",
   "error.invalid_language": "지원하지 않는 언어입니다: {language}",
   "error.keyring_unavailable": "시스템 키 저장소를 쓸 수 없습니다.",
-  "error.invalid_secret_key": "잘못된 비밀 이름입니다: {key}"
+  "error.invalid_secret_key": "잘못된 비밀 이름입니다: {key}",
+  "notice.job_done": "예약 작업 「{title}」 끝남"
 }

@@ -3,5 +3,6 @@
   "error.conflict": "Les paramètres ont changé ailleurs. Rechargez et réessayez.",
   "error.invalid_language": "Langue non prise en charge : {language}",
   "error.keyring_unavailable": "Le trousseau du système n’est pas disponible.",
-  "error.invalid_secret_key": "Nom de secret non valide : {key}"
+  "error.invalid_secret_key": "Nom de secret non valide : {key}",
+  "notice.job_done": "Scheduled job “{title}” finished"
 }

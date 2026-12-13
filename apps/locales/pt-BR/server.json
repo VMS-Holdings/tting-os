@@ -3,5 +3,6 @@
   "error.conflict": "As configurações mudaram em outro lugar. Recarregue e tente de novo.",
   "error.invalid_language": "Idioma não suportado: {language}",
   "error.keyring_unavailable": "O cofre de credenciais do sistema não está disponível.",
-  "error.invalid_secret_key": "Nome de segredo inválido: {key}"
+  "error.invalid_secret_key": "Nome de segredo inválido: {key}",
+  "notice.job_done": "Scheduled job “{title}” finished"
 }

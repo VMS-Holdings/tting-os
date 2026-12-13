@@ -1,0 +1,16 @@
+{
+  "title": "Memo",
+  "description": "Jot things down right away — {inbox} in inbox · {ctx} attached to tasks",
+  "placeholder": "Write a memo and press Enter",
+  "inbox": "Inbox",
+  "inbox_hint": "Memos not attached to a task yet",
+  "with_context": "With context",
+  "with_context_hint": "Memos attached to a task",
+  "inbox_empty": "Inbox is empty",
+  "inbox_empty_desc": "Type above and press Enter to add one.",
+  "ctx_empty": "No memos attached to tasks",
+  "added": "Memo added",
+  "edit_label": "Edit memo",
+  "to_task": "Make it a task",
+  "made_task": "Made it a task"
+}

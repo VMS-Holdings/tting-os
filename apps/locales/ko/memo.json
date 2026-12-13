@@ -1,0 +1,16 @@
+{
+  "title": "메모",
+  "description": "떠오른 것을 바로 적어 두는 곳 — 인박스 {inbox}건 · 할 일에 붙은 메모 {ctx}건",
+  "placeholder": "메모를 적고 Enter",
+  "inbox": "받은 메모",
+  "inbox_hint": "아직 할 일에 붙지 않은 메모",
+  "with_context": "할 일에 붙은 메모",
+  "with_context_hint": "할 일에 붙은 메모",
+  "inbox_empty": "인박스가 비었어요",
+  "inbox_empty_desc": "위 입력칸에 적고 Enter 를 누르면 바로 추가돼요.",
+  "ctx_empty": "할 일에 붙은 메모가 없어요",
+  "added": "메모를 추가했어요",
+  "edit_label": "메모 고치기",
+  "to_task": "할 일로 만들기",
+  "made_task": "할 일로 만들었어요"
+}

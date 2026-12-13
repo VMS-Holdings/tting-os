@@ -3,5 +3,6 @@
   "error.conflict": "設定が別の場所で変更されました。再読み込みしてもう一度お試しください。",
   "error.invalid_language": "対応していない言語です: {language}",
   "error.keyring_unavailable": "システムの資格情報ストアを利用できません。",
-  "error.invalid_secret_key": "無効な秘密情報名です: {key}"
+  "error.invalid_secret_key": "無効な秘密情報名です: {key}",
+  "notice.job_done": "予約ジョブ「{title}」が終了しました"
 }

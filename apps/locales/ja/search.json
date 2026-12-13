@@ -1,0 +1,14 @@
+{
+  "label": "検索",
+  "placeholder": "タスク · ナレッジ · Run · 会話 · 日付 · メモを検索",
+  "empty": "「{q}」に一致する結果はありません",
+  "searching": "検索中…",
+  "group_knowledge": "ナレッジ",
+  "group_tasks": "タスク",
+  "group_runs": "Run",
+  "group_chats": "会話",
+  "group_days": "日付",
+  "group_memos": "メモ",
+  "go_to": "移動",
+  "hint": "↑↓ 選択 · Enter 開く · Esc 閉じる"
+}

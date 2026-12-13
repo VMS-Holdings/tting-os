@@ -12,6 +12,21 @@
     "settings.advanced.ports",
     "settings.theme.system",
     "settings.db.host",
-    "settings.db.port"
+    "settings.db.port",
+    "batch.job_cost",
+    "notes.weekday",
+    "settings.system_model_saved",
+    "trigger.every",
+    "settings.kg_uri",
+    "shell.app_version",
+    "trigger.url",
+    "trigger.recur_cron",
+    "chat.role_pm",
+    "notes.kind_run",
+    "chat.runs",
+    "chat.run_label",
+    "settings.cli_group_vault",
+    "settings.menu.vaults",
+    "settings.role_run"
   ]
 }
