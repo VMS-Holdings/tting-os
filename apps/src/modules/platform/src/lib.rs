@@ -205,6 +205,16 @@ pub fn platform_name() -> &'static str {
     }
 }
 
+/// 코딩 에이전트 계정 사본을 OS 키체인(`security`)에 둘 수 있는가. 다른 OS 는 아직 정하지 않았다 (09 B3).
+pub fn has_security_cli() -> bool {
+    cfg!(target_os = "macos")
+}
+
+/// `#!` 스크립트를 바로 실행할 수 있는가. 가짜 엔진(셸 · 파이썬 스크립트)으로 도는 시험이 본다.
+pub fn runs_shebang_scripts() -> bool {
+    cfg!(unix)
+}
+
 /// 사용자 터미널 안내용 셸 이름. 앱 내부 실행은 셸을 쓰지 않는다.
 pub fn default_shell() -> &'static str {
     if cfg!(windows) { "powershell" } else { "sh" }

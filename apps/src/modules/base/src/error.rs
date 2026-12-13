@@ -69,6 +69,13 @@ impl AppError {
         self
     }
 
+    /// 자리표 하나짜리 [`with_key`](Self::with_key).
+    pub fn keyed(self, key: &'static str, name: &str, value: impl Into<Value>) -> Self {
+        let mut vars = Map::new();
+        vars.insert(name.to_string(), value.into());
+        self.with_key(key, vars)
+    }
+
     fn msg(&self) -> &Msg {
         match self {
             Self::Invalid(m)

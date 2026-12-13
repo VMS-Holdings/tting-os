@@ -1,0 +1,620 @@
+//! Claude Code CLI 엔진 프로토콜. `claude -p` stream-json 입출력.
+//!
+//! 실제 CLI(2.1.346)로 확인한 사실 (fixtures/claude_*.jsonl):
+//! - 입력 한 줄: `{"type":"user","message":{"role":"user","content":"..."}}` — 같은 프로세스에 여러 턴을 이어 보낼 수 있다.
+//! - 권한: `{"type":"control_request","request_id":R,"request":{"subtype":"can_use_tool","tool_name","input","description","tool_use_id"}}`
+//!   → `{"type":"control_response","response":{"subtype":"success","request_id":R,"response":{"behavior":"allow","updatedInput":{..}}}}`
+//!   (거절은 `{"behavior":"deny","message":".."}` → 도구 결과가 `is_error:true` 로 온다).
+//! - 턴 끝: `{"type":"result","subtype":"success","is_error":false,"result":"..","total_cost_usd":..}` —
+//!   `total_cost_usd` 는 프로세스 누적이다.
+//! - `--include-partial-messages` 면 `stream_event` 의 `content_block_delta.text_delta` 로 글자가 흘러온다.
+
+use std::collections::{HashMap, HashSet};
+
+use serde_json::{Value, json};
+
+/// 승인 카드 후보.
+pub const ASK_TOOLS: [&str; 5] = [
+    "queue_output",
+    "review_knowledge",
+    "resolve_conflict",
+    "report",
+    "decide",
+];
+pub const APP_SERVER: &str = "tting-os";
+pub const MEMORY_SERVER: &str = "tting-os-memory";
+
+pub fn ask_rules() -> Vec<String> {
+    ASK_TOOLS
+        .iter()
+        .map(|t| format!("mcp__{APP_SERVER}__{t}"))
+        .collect()
+}
+
+/// 결과 반영 동작만 승인 카드를 띄운다. Run 세션은 부르지 않는다.
+pub fn asks_user(tool: &str, input: &Value) -> bool {
+    let Some(name) = tool.strip_prefix(&format!("mcp__{APP_SERVER}__")) else {
+        return false;
+    };
+    match name {
+        "queue_output" | "review_knowledge" | "resolve_conflict" => true,
+        "report" => input.get("kind").and_then(Value::as_str) == Some("done"),
+        "decide" => input.get("action").and_then(Value::as_str) == Some("done"),
+        _ => false,
+    }
+}
+
+/// 자동 허락 도구 목록 (`--allowedTools`). tting-os 서버 도구는 서버 단위로 허락하고 ASK 규칙이 위에서 가로챈다.
+pub fn allowed_tools() -> Vec<String> {
+    let mut v = vec![
+        format!("mcp__{APP_SERVER}"),
+        format!("mcp__{MEMORY_SERVER}"),
+    ];
+    v.extend(
+        [
+            "ToolSearch",
+            "Read",
+            "Grep",
+            "Glob",
+            "WebSearch",
+            "TodoWrite",
+        ]
+        .map(String::from),
+    );
+    v
+}
+
+/// 설정의 도구 규칙(`work.<영역>.ask|deny`)이 이 도구를 가리키는지. `mcp__tting-os` 처럼 서버 이름이면 그 서버 도구 전부.
+pub fn tool_matches(rules: &[String], tool: &str) -> bool {
+    rules
+        .iter()
+        .any(|r| r == tool || tool.starts_with(&format!("{r}__")))
+}
+
+#[derive(Debug, Clone)]
+pub struct SpawnSpec {
+    pub model: String,
+    pub claude_session_id: String,
+    pub resume: bool,
+    pub mcp_config_path: String,
+    pub rules: Option<String>,
+    /// `--effort` (비우면 엔진 기본)
+    pub effort: Option<String>,
+    /// 설정이 더하는 승인 · 막기 도구
+    pub ask: Vec<String>,
+    pub deny: Vec<String>,
+}
+
+/// `claude -p` 실행 인자.
+pub fn chat_args(s: &SpawnSpec) -> Vec<String> {
+    let mut a: Vec<String> = [
+        "-p",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        "--permission-prompt-tool",
+        "stdio",
+    ]
+    .map(String::from)
+    .to_vec();
+    a.extend(["--model".into(), s.model.clone()]);
+    if let Some(e) = s.effort.as_ref().filter(|e| !e.is_empty()) {
+        a.extend(["--effort".into(), e.clone()]);
+    }
+    // ask 규칙은 allow 보다 앞선다 — 사용자의 ~/.claude 허락 규칙이 있어도 카드로 온다
+    let mut ask = ask_rules();
+    ask.extend(s.ask.iter().cloned());
+    a.extend([
+        "--settings".into(),
+        json!({"permissions": {"ask": ask}}).to_string(),
+    ]);
+    a.extend(["--mcp-config".into(), s.mcp_config_path.clone()]);
+    a.extend(["--allowedTools".into(), allowed_tools().join(",")]);
+    if !s.deny.is_empty() {
+        a.extend(["--disallowedTools".into(), s.deny.join(",")]);
+    }
+    if let Some(r) = s.rules.as_ref().filter(|r| !r.trim().is_empty()) {
+        a.extend(["--append-system-prompt".into(), r.clone()]);
+    }
+    a.extend(["--system-prompt-snapshot".into(), "off".into()]);
+    if s.resume {
+        a.extend(["--resume".into(), s.claude_session_id.clone()]);
+    } else {
+        a.extend(["--session-id".into(), s.claude_session_id.clone()]);
+    }
+    a
+}
+
+/// `--mcp-config` 파일 내용. 헤더(`x-tting-os-session` 등)는 이 임시 파일에만 둔다.
+pub fn mcp_config(app_url: &str, memory_url: &str, headers: &[(String, String)]) -> Value {
+    let h: serde_json::Map<String, Value> = headers
+        .iter()
+        .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+        .collect();
+    json!({"mcpServers": {
+        APP_SERVER: {"type": "http", "url": format!("{app_url}/mcp"), "headers": h},
+        MEMORY_SERVER: {"type": "http", "url": format!("{memory_url}/mcp")},
+    }})
+}
+
+pub fn user_line(text: &str) -> String {
+    json!({"type": "user", "message": {"role": "user", "content": text}}).to_string()
+}
+
+pub fn permission_response(request_id: &str, allow: bool, input: &Value) -> String {
+    let resp = if allow {
+        json!({"behavior": "allow", "updatedInput": input})
+    } else {
+        json!({"behavior": "deny", "message": "사용자가 거절했습니다"})
+    };
+    json!({"type": "control_response", "response": {"subtype": "success", "request_id": request_id, "response": resp}}).to_string()
+}
+
+pub fn control_error(request_id: &str, msg: &str) -> String {
+    json!({"type": "control_response", "response": {"subtype": "error", "request_id": request_id, "error": msg}}).to_string()
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Parsed {
+    Init {
+        session_id: String,
+    },
+    TextDelta {
+        text: String,
+    },
+    AssistantText {
+        text: String,
+        parent: Option<String>,
+    },
+    ToolUse {
+        id: String,
+        name: String,
+        input: Value,
+        parent: Option<String>,
+    },
+    ToolResult {
+        id: String,
+        name: String,
+        is_error: bool,
+        text: String,
+        parent: Option<String>,
+        background: bool,
+    },
+    Permission {
+        request_id: String,
+        tool: String,
+        input: Value,
+        description: Option<String>,
+    },
+    OtherControl {
+        request_id: String,
+        subtype: String,
+    },
+    /// 배경 서브에이전트 완료 알림 → 같은 id 로 tool_result 한 번 더.
+    TaskDone {
+        id: String,
+        parent: Option<String>,
+        is_error: bool,
+    },
+    Result {
+        text: String,
+        total_cost_usd: f64,
+        is_error: bool,
+        subtype: Option<String>,
+    },
+}
+
+#[derive(Debug, Default)]
+pub struct StreamParser {
+    names: HashMap<String, String>,
+    parents: HashMap<String, Option<String>>,
+    wants_background: HashSet<String>,
+    /// 실행 중인 배경 서브에이전트 (`Running.background`).
+    pub background: HashMap<String, Option<String>>,
+}
+
+fn parent_of(v: &Value) -> Option<String> {
+    v.get("parent_tool_use_id")
+        .and_then(Value::as_str)
+        .map(String::from)
+}
+
+pub(crate) fn content_text(c: &Value) -> String {
+    match c {
+        Value::String(s) => s.clone(),
+        Value::Array(a) => a
+            .iter()
+            .filter_map(|b| b.get("text").and_then(Value::as_str))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    }
+}
+
+impl StreamParser {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn feed(&mut self, line: &str) -> Vec<Parsed> {
+        let Ok(v) = serde_json::from_str::<Value>(line.trim()) else {
+            return vec![];
+        };
+        self.feed_value(&v)
+    }
+
+    fn feed_value(&mut self, v: &Value) -> Vec<Parsed> {
+        let mut out = Vec::new();
+        match v.get("type").and_then(Value::as_str).unwrap_or("") {
+            "system" => match v.get("subtype").and_then(Value::as_str) {
+                Some("init") => {
+                    if let Some(s) = v.get("session_id").and_then(Value::as_str) {
+                        out.push(Parsed::Init {
+                            session_id: s.into(),
+                        });
+                    }
+                }
+                Some("task_notification") => {
+                    let id = v
+                        .get("tool_use_id")
+                        .and_then(Value::as_str)
+                        .map(String::from)
+                        .filter(|id| self.background.contains_key(id))
+                        .or_else(|| {
+                            (self.background.len() == 1)
+                                .then(|| self.background.keys().next().cloned())
+                                .flatten()
+                        });
+                    if let Some(id) = id {
+                        let parent = self.background.remove(&id).flatten();
+                        let status = v
+                            .get("status")
+                            .and_then(Value::as_str)
+                            .unwrap_or("completed");
+                        out.push(Parsed::TaskDone {
+                            id,
+                            parent,
+                            is_error: !matches!(status, "completed" | "success"),
+                        });
+                    }
+                }
+                _ => {}
+            },
+            "stream_event" => {
+                if parent_of(v).is_none() {
+                    let ev = &v["event"];
+                    if ev.get("type").and_then(Value::as_str) == Some("content_block_delta")
+                        && ev.pointer("/delta/type").and_then(Value::as_str) == Some("text_delta")
+                        && let Some(t) = ev.pointer("/delta/text").and_then(Value::as_str)
+                    {
+                        out.push(Parsed::TextDelta { text: t.into() });
+                    }
+                }
+            }
+            "assistant" => {
+                let parent = parent_of(v);
+                for b in v
+                    .pointer("/message/content")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    match b.get("type").and_then(Value::as_str) {
+                        Some("text") => {
+                            let t = b.get("text").and_then(Value::as_str).unwrap_or("");
+                            if !t.trim().is_empty() {
+                                out.push(Parsed::AssistantText {
+                                    text: t.into(),
+                                    parent: parent.clone(),
+                                });
+                            }
+                        }
+                        Some("tool_use") => {
+                            let id = b
+                                .get("id")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string();
+                            let name = b
+                                .get("name")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string();
+                            let input = b.get("input").cloned().unwrap_or(json!({}));
+                            if matches!(name.as_str(), "Agent" | "Task")
+                                && input.get("run_in_background").and_then(Value::as_bool)
+                                    == Some(true)
+                            {
+                                self.wants_background.insert(id.clone());
+                            }
+                            self.names.insert(id.clone(), name.clone());
+                            self.parents.insert(id.clone(), parent.clone());
+                            out.push(Parsed::ToolUse {
+                                id,
+                                name,
+                                input,
+                                parent: parent.clone(),
+                            });
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            "user" => {
+                let parent = parent_of(v);
+                for b in v
+                    .pointer("/message/content")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    if b.get("type").and_then(Value::as_str) != Some("tool_result") {
+                        continue;
+                    }
+                    let id = b
+                        .get("tool_use_id")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    let is_error = b.get("is_error").and_then(Value::as_bool).unwrap_or(false);
+                    let background = !is_error && self.wants_background.remove(&id);
+                    let p = self.parents.get(&id).cloned().unwrap_or(parent.clone());
+                    if background {
+                        self.background.insert(id.clone(), p.clone());
+                    }
+                    out.push(Parsed::ToolResult {
+                        name: self.names.get(&id).cloned().unwrap_or_default(),
+                        id,
+                        is_error,
+                        text: content_text(b.get("content").unwrap_or(&Value::Null)),
+                        parent: p,
+                        background,
+                    });
+                }
+            }
+            "control_request" => {
+                let rid = v
+                    .get("request_id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let r = &v["request"];
+                let sub = r
+                    .get("subtype")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                if sub == "can_use_tool" {
+                    out.push(Parsed::Permission {
+                        request_id: rid,
+                        tool: r
+                            .get("tool_name")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .into(),
+                        input: r.get("input").cloned().unwrap_or(json!({})),
+                        description: r
+                            .get("description")
+                            .and_then(Value::as_str)
+                            .map(String::from),
+                    });
+                } else {
+                    out.push(Parsed::OtherControl {
+                        request_id: rid,
+                        subtype: sub,
+                    });
+                }
+            }
+            "result" => out.push(Parsed::Result {
+                text: v.get("result").and_then(Value::as_str).unwrap_or("").into(),
+                total_cost_usd: v
+                    .get("total_cost_usd")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0),
+                is_error: v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
+                subtype: v.get("subtype").and_then(Value::as_str).map(String::from),
+            }),
+            _ => {}
+        }
+        out
+    }
+}
+
+/// 도구 단계 한 줄 요약. DB 에는 이것만 남긴다.
+pub fn step_line(name: &str, input: &Value) -> String {
+    let key = [
+        "command",
+        "file_path",
+        "path",
+        "pattern",
+        "url",
+        "query",
+        "description",
+        "prompt",
+        "ref",
+        "title",
+    ]
+    .iter()
+    .find_map(|k| input.get(*k).and_then(Value::as_str));
+    let detail = match key {
+        Some(s) => s.to_string(),
+        None => crate::loop_guard::stable_json(input),
+    };
+    tting_os_scrub::scrubbed_line(&format!("{name}: {detail}"), 200)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture(name: &str) -> Vec<Parsed> {
+        let text = std::fs::read_to_string(format!(
+            "{}/tests/fixtures/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        let mut p = StreamParser::new();
+        text.lines().flat_map(|l| p.feed(l)).collect()
+    }
+
+    #[test]
+    fn ask_allow_transcript() {
+        let ev = fixture("claude_ask_allow.jsonl");
+        assert!(
+            matches!(&ev[0], Parsed::Init { session_id } if session_id.starts_with("ba1e18f0"))
+        );
+        let perm = ev.iter().find_map(|e| match e {
+            Parsed::Permission {
+                tool,
+                input,
+                request_id,
+                ..
+            } => Some((tool.clone(), input.clone(), request_id.clone())),
+            _ => None,
+        });
+        let (tool, input, rid) = perm.unwrap();
+        assert_eq!(tool, "Bash");
+        assert_eq!(input["command"], "echo hi-tting");
+        assert_eq!(rid, "45f005e4-8027-4d08-bd52-866d3cf0f79b");
+        assert!(
+            ev.iter()
+                .any(|e| matches!(e, Parsed::ToolUse { name, parent: None, .. } if name == "Bash"))
+        );
+        assert!(ev.iter().any(|e| matches!(e, Parsed::ToolResult { name, is_error: false, text, .. } if name == "Bash" && text == "hi-tting")));
+        let deltas: String = ev
+            .iter()
+            .filter_map(|e| {
+                if let Parsed::TextDelta { text } = e {
+                    Some(text.as_str())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(deltas, "hi-tting");
+        match ev.last().unwrap() {
+            Parsed::Result {
+                text,
+                total_cost_usd,
+                is_error,
+                subtype,
+            } => {
+                assert_eq!(text, "hi-tting");
+                assert!(*total_cost_usd > 0.0);
+                assert!(!is_error);
+                assert_eq!(subtype.as_deref(), Some("success"));
+            }
+            e => panic!("{e:?}"),
+        }
+    }
+
+    #[test]
+    fn deny_shows_error_result() {
+        let ev = fixture("claude_resume_deny.jsonl");
+        assert!(ev.iter().any(|e| matches!(e, Parsed::ToolResult { is_error: true, text, .. } if text == "user denied")));
+        assert!(
+            ev.iter()
+                .any(|e| matches!(e, Parsed::AssistantText { text, .. } if text == "DENIED"))
+        );
+    }
+
+    #[test]
+    fn two_turns_cost_is_cumulative() {
+        let costs: Vec<f64> = fixture("claude_two_turns.jsonl")
+            .into_iter()
+            .filter_map(|e| {
+                if let Parsed::Result { total_cost_usd, .. } = e {
+                    Some(total_cost_usd)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(costs.len(), 2);
+        assert!(costs[1] > costs[0]);
+    }
+
+    #[test]
+    fn background_agent_and_notification() {
+        let mut p = StreamParser::new();
+        p.feed(r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Agent","input":{"prompt":"x","run_in_background":true}}]},"parent_tool_use_id":null}"#);
+        let r = p.feed(r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"started","is_error":false}]},"parent_tool_use_id":null}"#);
+        assert!(matches!(
+            &r[0],
+            Parsed::ToolResult {
+                background: true,
+                ..
+            }
+        ));
+        assert_eq!(p.background.len(), 1);
+        let d = p.feed(r#"{"type":"system","subtype":"task_notification","task_id":"abc","status":"completed"}"#);
+        assert!(matches!(&d[0], Parsed::TaskDone { id, is_error: false, .. } if id == "t1"));
+        assert!(p.background.is_empty());
+    }
+
+    #[test]
+    fn args_and_asks() {
+        let a = chat_args(&SpawnSpec {
+            model: "claude-haiku-5-5".into(),
+            claude_session_id: "u".into(),
+            resume: true,
+            mcp_config_path: "/tmp/x.json".into(),
+            rules: Some("R".into()),
+            effort: None,
+            ask: vec![],
+            deny: vec![],
+        });
+        let s = a.join(" ");
+        assert!(!s.contains("--effort") && !s.contains("--disallowedTools"));
+        let b = chat_args(&SpawnSpec {
+            model: "claude-haiku-5-5".into(),
+            claude_session_id: "u".into(),
+            resume: false,
+            mcp_config_path: "/tmp/x.json".into(),
+            rules: None,
+            effort: Some("high".into()),
+            ask: vec!["Bash".into()],
+            deny: vec!["WebFetch".into(), "Write".into()],
+        })
+        .join(" ");
+        assert!(b.contains("--effort high"));
+        assert!(b.contains("--disallowedTools WebFetch,Write"));
+        assert!(b.contains(r#""Bash"]"#), "ask 규칙에 더해짐: {b}");
+        assert!(tool_matches(
+            &["mcp__tting-os".into()],
+            "mcp__tting-os__report"
+        ));
+        assert!(!tool_matches(
+            &["mcp__tting-os".into()],
+            "mcp__tting-os-memory__search"
+        ));
+        assert!(
+            tool_matches(&["Bash".into()], "Bash") && !tool_matches(&["Bash".into()], "BashOutput")
+        );
+        assert!(s.contains("--permission-prompt-tool stdio"));
+        assert!(s.contains("--resume u"));
+        assert!(s.contains("--system-prompt-snapshot off"));
+        assert!(s.contains("mcp__tting-os__queue_output"));
+        assert!(asks_user("mcp__tting-os__queue_output", &json!({})));
+        assert!(asks_user("mcp__tting-os__report", &json!({"kind": "done"})));
+        assert!(!asks_user(
+            "mcp__tting-os__report",
+            &json!({"kind": "progress"})
+        ));
+        assert!(asks_user(
+            "mcp__tting-os__decide",
+            &json!({"action": "done"})
+        ));
+        assert!(!asks_user(
+            "mcp__tting-os__decide",
+            &json!({"action": "tomorrow"})
+        ));
+        assert!(!asks_user("Bash", &json!({})));
+        let r: Value =
+            serde_json::from_str(&permission_response("r1", true, &json!({"a": 1}))).unwrap();
+        assert_eq!(r["response"]["response"]["updatedInput"]["a"], 1);
+    }
+}

@@ -1,0 +1,17 @@
+{
+ "ok": true,
+ "messages": [
+  {
+   "ts": "1797043204.586978",
+   "user": "UBOB",
+   "text": "<@UME> 리뷰 부탁해요 <!subteam^S1|@devs> https://github.com/o/r/pull/7 token=xxxxxxxxxxxx",
+   "thread_ts": "1797043204.586978"
+  },
+  {
+   "ts": "1797046204.586978",
+   "user": "UME",
+   "text": "확인했어요, 승인!",
+   "thread_ts": "1797043204.586978"
+  }
+ ]
+}

@@ -1,0 +1,157 @@
+//! OKF 개념 파일 쓰기 — 확정 지식 기록 (지식 쓰기는 로컬 전용 vault 에서도 된다).
+
+use std::path::Path;
+
+use serde_yaml::Mapping;
+use tting_os_base::{AppError, AppResult};
+
+use crate::{fm, okf};
+
+pub struct NewConcept<'a> {
+    pub vault: &'a str,
+    /// `knowledge` | `user`
+    pub bundle: &'a str,
+    /// 번들 안 폴더 (topic 또는 사람 handle). 비우면 번들 루트.
+    pub dir: &'a str,
+    pub slug: &'a str,
+    pub frontmatter: Mapping,
+    pub body: &'a str,
+    /// log.md 에 남길 날짜 (YYYY-MM-DD, KST).
+    pub date: &'a str,
+}
+
+/// 파일 이름에 쓸 slug. 영숫자·한글만 남기고 `-` 로 잇는다.
+pub fn slugify(s: &str) -> String {
+    let mut out = String::new();
+    let mut dash = false;
+    for ch in s.chars() {
+        if ch.is_alphanumeric() {
+            for l in ch.to_lowercase() {
+                out.push(l);
+            }
+            dash = false;
+        } else if !dash && !out.is_empty() {
+            out.push('-');
+            dash = true;
+        }
+        if out.chars().count() >= 48 {
+            break;
+        }
+    }
+    out.trim_matches('-').to_string()
+}
+
+/// 개념 파일을 만들고 log.md · index.md 를 갱신한다. vault 기준 경로를 돌려준다.
+pub fn write_concept(vault_root: &Path, c: &NewConcept) -> AppResult<String> {
+    let vdir = vault_root.join(c.vault);
+    let dir_rel = if c.dir.is_empty() {
+        c.bundle.to_string()
+    } else {
+        format!("{}/{}", c.bundle, c.dir.trim_matches('/'))
+    };
+    if dir_rel.split('/').any(|s| s == ".." || s.starts_with('.')) {
+        return Err(AppError::invalid(format!("invalid folder: {dir_rel}")));
+    }
+    let mut slug = if c.slug.is_empty() {
+        "note".to_string()
+    } else {
+        c.slug.to_string()
+    };
+    let mut n = 2;
+    while vdir.join(&dir_rel).join(format!("{slug}.md")).exists() {
+        slug = format!("{}-{n}", c.slug);
+        n += 1;
+    }
+    let rel = format!("{dir_rel}/{slug}.md");
+    let path = vdir.join(&rel);
+    std::fs::create_dir_all(path.parent().unwrap()).map_err(AppError::internal)?;
+    std::fs::write(&path, fm::render(&c.frontmatter, c.body)).map_err(AppError::internal)?;
+    let title = fm::get_str(&c.frontmatter, "title").unwrap_or_else(|| slug.clone());
+    let link = rel.strip_prefix(&format!("{}/", c.bundle)).unwrap_or(&rel);
+    okf::append_log(
+        &vdir.join(c.bundle).join("log.md"),
+        c.date,
+        &format!("- 추가 [{}](./{link})", title.replace(['[', ']'], "")),
+    )
+    .map_err(AppError::internal)?;
+    okf::write_indexes(&vdir, c.bundle).map_err(AppError::internal)?;
+    Ok(rel)
+}
+
+/// 다시 써도 보존하는 머리말 키 (시간 롤업이 단 표시).
+const KEEP_KEYS: [&str; 2] = ["index_tier", "rolled_up_into"];
+
+/// 생성 문서 쓰기 (vault 기준 `rel`). 내용이 같으면 건드리지 않는다. 반환: (새로 만듦, 바뀜).
+pub fn upsert_doc(
+    vault_root: &Path,
+    vault: &str,
+    rel: &str,
+    frontmatter: &Mapping,
+    body: &str,
+) -> AppResult<(bool, bool)> {
+    if rel
+        .split('/')
+        .any(|s| s == ".." || s.is_empty() || s.starts_with('.'))
+    {
+        return Err(AppError::invalid(format!("invalid path: {rel}")));
+    }
+    let p = vault_root.join(vault).join(rel);
+    let old = std::fs::read_to_string(&p).ok();
+    // 롤업 표시(색인 계층 · 묶인 곳)는 다시 써도 남긴다
+    let mut front = frontmatter.clone();
+    if let Some(prev) = old.as_deref().and_then(|t| fm::split(t).0.map().cloned()) {
+        for k in KEEP_KEYS {
+            let key = serde_yaml::Value::String(k.into());
+            if !front.contains_key(&key)
+                && let Some(v) = prev.get(&key)
+            {
+                front.insert(key, v.clone());
+            }
+        }
+    }
+    let text = fm::render(&front, body);
+    if old.as_deref() == Some(text.as_str()) {
+        return Ok((false, false));
+    }
+    std::fs::create_dir_all(p.parent().unwrap()).map_err(AppError::internal)?;
+    std::fs::write(&p, text).map_err(AppError::internal)?;
+    Ok((old.is_none(), true))
+}
+
+/// 머리말만 고친다 (반박/대체 시 `status: deprecated` 등). 본문은 그대로.
+pub fn update_frontmatter(
+    vault_root: &Path,
+    path_in_root: &str,
+    f: impl FnOnce(&mut Mapping),
+) -> AppResult<()> {
+    let p = vault_root.join(path_in_root);
+    let text = std::fs::read_to_string(&p)
+        .map_err(|e| AppError::not_found(format!("{path_in_root}: {e}")))?;
+    let (front, body) = fm::split(&text);
+    let mut m = front
+        .map()
+        .cloned()
+        .ok_or_else(|| AppError::invalid(format!("{path_in_root}: no front matter")))?;
+    f(&mut m);
+    std::fs::write(&p, fm::render(&m, body)).map_err(AppError::internal)?;
+    // 목차 재생성 (status 가 목차 줄에 나온다)
+    let mut parts = path_in_root.splitn(3, '/');
+    if let (Some(v), Some(b)) = (parts.next(), parts.next()) {
+        okf::write_indexes(&vault_root.join(v), b).map_err(AppError::internal)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slug() {
+        assert_eq!(
+            slugify("⌘K Search에서 개인 vault 제외!"),
+            "k-search에서-개인-vault-제외"
+        );
+        assert_eq!(slugify("  "), "");
+    }
+}

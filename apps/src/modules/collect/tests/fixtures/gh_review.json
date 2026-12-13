@@ -1,0 +1,25 @@
+{
+ "items": [
+  {
+   "number": 7,
+   "title": "Fix login",
+   "body": "ENG-1 고침",
+   "html_url": "https://github.com/o/r/pull/7",
+   "state": "open",
+   "user": {
+    "login": "bob-gh"
+   },
+   "assignees": [
+    {
+     "login": "bob-gh"
+    }
+   ],
+   "repository_url": "https://api.github.com/repos/o/r",
+   "created_at": "2026-12-12T01:40:04Z",
+   "updated_at": "2026-12-12T02:40:04Z",
+   "pull_request": {
+    "merged_at": null
+   }
+  }
+ ]
+}

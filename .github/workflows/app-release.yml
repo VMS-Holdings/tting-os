@@ -50,8 +50,6 @@ jobs:
           - { name: linux-arm64, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
-    # 서명 키는 보호된 release 환경(main 만)에서만 읽는다 (08 §3 · §4)
-    environment: release
     defaults:
       run:
         working-directory: apps
@@ -59,14 +57,6 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       TTING_OS_VERSION: ${{ needs.version.outputs.ver }}
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-      # macOS 서명 · 공증: secret 이 있을 때만 쓰인다 (없으면 ad-hoc 서명)
-      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: 시스템 패키지 (Linux)
@@ -99,14 +89,6 @@ jobs:
           ver="$TTING_OS_VERSION"
           sed -i.bak "s/^version = \"0.1.0\"/version = \"$ver\"/" Cargo.toml && rm Cargo.toml.bak
           node -e 'const f=process.argv[1];const fs=require("fs");const j=JSON.parse(fs.readFileSync(f));j.version=process.argv[2];fs.writeFileSync(f,JSON.stringify(j,null,2))' src/apps/desktop/package.json "$ver"
-      - name: macOS 공증 키 (있을 때만)
-        if: runner.os == 'macOS' && env.APPLE_API_ISSUER != ''
-        env:
-          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY }}
-        run: |
-          echo "::add-mask::$APPLE_API_KEY_P8"
-          mkdir -p "$RUNNER_TEMP/apple" && printf '%s' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/apple/key.p8"
-          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/apple/key.p8" >> "$GITHUB_ENV"
       - name: 묶기
         working-directory: apps/src/apps/desktop
         env:
@@ -121,31 +103,13 @@ jobs:
           out="$GITHUB_WORKSPACE/out"
           mkdir -p "$out"
           b="target/${{ matrix.target }}/release/bundle"
-          ver="$TTING_OS_VERSION"
-          find "$b" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.sig' \) -exec cp {} "$out/" \;
-          # macOS 업데이터 묶음은 아키텍처마다 이름이 같아 바꾼다
-          if [ -f "$b/macos/tting-os.app.tar.gz" ]; then
-            arch="$(case "${{ matrix.target }}" in aarch64*) echo aarch64 ;; *) echo x64 ;; esac)"
-            cp "$b/macos/tting-os.app.tar.gz" "$out/tting-os_${ver}_${arch}.app.tar.gz"
-            cp "$b/macos/tting-os.app.tar.gz.sig" "$out/tting-os_${ver}_${arch}.app.tar.gz.sig"
-          fi
-          rm -f "$out/tting-os.app.tar.gz.sig"
+          find "$b" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} "$out/" \;
           ls "$out"
-          ls "$out"/*.sig >/dev/null 2>&1 || { echo "업데이터 서명(.sig)이 없습니다" >&2; exit 1; }
+          [ -n "$(ls -A "$out")" ] || { echo "묶음 없음" >&2; exit 1; }
           cd "$out"
           for f in *; do
-            case "$f" in *.sig) continue ;; esac
             if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
           done
-          # 이 플랫폼의 업데이터 항목 (publish 가 latest.json 으로 모은다)
-          upd=""
-          case "${{ matrix.name }}" in
-            macos-*) upd="$(ls *.app.tar.gz)" ;;
-            windows-*) upd="$(ls *-setup.exe)" ;;
-            linux-*) upd="$(ls *.AppImage)" ;;
-          esac
-          key="$(case "${{ matrix.name }}" in macos-arm64) echo darwin-aarch64 ;; macos-x64) echo darwin-x86_64 ;; windows-x64) echo windows-x86_64 ;; linux-x64) echo linux-x86_64 ;; linux-arm64) echo linux-aarch64 ;; esac)"
-          printf '{"key":"%s","file":"%s","signature":"%s"}\n' "$key" "$upd" "$(cat "$upd.sig")" > "updater-${{ matrix.name }}.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundle-${{ matrix.name }}
@@ -163,17 +127,6 @@ jobs:
           pattern: bundle-*
           path: out
           merge-multiple: true
-      - name: latest.json (업데이터)
-        env:
-          VER: ${{ needs.version.outputs.ver }}
-        run: |
-          set -euo pipefail
-          base="https://github.com/$GITHUB_REPOSITORY/releases/download/app-v$VER"
-          jq -s --arg v "$VER" --arg base "$base" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            '{version: $v, notes: "tting-os \($v)", pub_date: $now, platforms: (map({(.key): {signature: .signature, url: "\($base)/\(.file)"}}) | add)}' \
-            out/updater-*.json > out/latest.json
-          rm out/updater-*.json
-          jq '.platforms | keys' out/latest.json
       - name: 태그 · 릴리스
         env:
           GH_TOKEN: ${{ github.token }}

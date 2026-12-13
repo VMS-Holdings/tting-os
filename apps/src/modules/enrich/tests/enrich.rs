@@ -1,0 +1,514 @@
+//! 보강 단계 vs 가짜 모델 러너. DB 시험은 `TTING_OS_TEST_PG_URL` 일 때만.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use chrono::{Duration, Utc};
+use serde_json::{Value, json};
+use tting_os_base::{AppError, AppResult};
+use tting_os_config::{Config, Paths};
+use tting_os_db::Db;
+use tting_os_db::sqlx::{self, PgPool};
+use tting_os_enrich::{AppMcp, EnrichEnv, ModelRunner, run_stage};
+use tting_os_skills::Skills;
+use tting_os_store::items::{self, NewItem};
+use tting_os_testkit::{copy_dir, repo_root};
+
+/// 스키마 키로 단계를 알아보고 정해진 답을 낸다.
+#[derive(Default)]
+struct FakeModel {
+    calls: Mutex<Vec<(String, String)>>,
+}
+
+#[async_trait]
+impl ModelRunner for FakeModel {
+    async fn run(
+        &self,
+        model: &str,
+        system: &str,
+        input: &str,
+        schema: &Value,
+    ) -> AppResult<(Value, f64)> {
+        assert!(!system.trim().is_empty());
+        let sch = schema.to_string();
+        let inp: Value = serde_json::from_str(input).unwrap();
+        self.calls
+            .lock()
+            .unwrap()
+            .push((model.to_string(), sch.clone()));
+        let items = inp["items"].as_array().cloned().unwrap_or_default();
+        let each = |f: &dyn Fn(&Value) -> Value| json!({"items": items.iter().map(|it| { let mut r = f(it); r["i"] = it["i"].clone(); r }).collect::<Vec<_>>()});
+        let out = if sch.contains("ask_title") {
+            each(&|it| {
+                let ask = it["body"].as_str().unwrap_or("").contains("부탁");
+                json!({"quote": "리뷰 부탁", "reasoning": "요청", "summary": format!("요약: {}", it["title"].as_str().unwrap_or("")), "is_ask": ask, "ask_title": "PR 리뷰하기", "assignee": if ask { json!("me") } else { Value::Null }, "due": null})
+            })
+        } else if sch.contains("decisions") {
+            each(
+                &|_| json!({"quote": "배포는 목요일", "reasoning": "주간", "summary": "회의 요지", "decisions": ["배포는 목요일"], "action_items": [{"owner": "me", "text": "배포", "due": null}]}),
+            )
+        } else if sch.contains("facts") {
+            each(
+                &|_| json!({"facts": [{"quote": "배포는 목요일", "reasoning": "팀 결정", "kind": "decision", "text": "배포는 목요일에 한다", "subject": null}]}),
+            )
+        } else if sch.contains("answered") {
+            each(
+                &|it| json!({"quote": "승인", "reasoning": "답함", "answered": it["replies"].to_string().contains("승인")}),
+            )
+        } else if sch.contains("\"lines\"") {
+            json!({"lines": [{"quote": "q", "reasoning": "r", "text": "하루 한 줄", "refs": [0]}]})
+        } else if sch.contains("claims") {
+            json!({"quote": "q", "reasoning": "r", "summary": "주제 요약", "claims": [{"quote": "배포", "text": "배포는 목요일", "ref": 0}, {"quote": "x", "text": "지어낸 주장", "ref": 0}]})
+        } else if sch.contains("grounded") {
+            each(
+                &|it| json!({"quote": "", "reasoning": "r", "grounded": !it["claim"].as_str().unwrap_or("").contains("지어낸")}),
+            )
+        } else if sch.contains("is_ask") {
+            each(
+                &|_| json!({"quote": "q", "reasoning": "r", "is_ask": true, "title": "늦은 요청 처리하기", "due": null}),
+            )
+        } else {
+            panic!("모르는 스키마 {sch}");
+        };
+        Ok((out, 0.01))
+    }
+}
+
+#[derive(Default)]
+struct FakeApp {
+    down: bool,
+    sent: Mutex<Vec<Value>>,
+}
+
+#[async_trait]
+impl AppMcp for FakeApp {
+    async fn remember(&self, args: Value) -> AppResult<Value> {
+        if self.down {
+            return Err(AppError::unavailable("connection refused"));
+        }
+        self.sent.lock().unwrap().push(args);
+        Ok(json!({"id": "k1", "status": "candidate"}))
+    }
+}
+
+fn env_for(pool: &PgPool, ws: &Path, model: Arc<FakeModel>, app: Arc<FakeApp>) -> EnrichEnv {
+    let cfg: Config = serde_yaml::from_str(
+        "people:\n  - {handle: me, me: true, slack: UME}\n  - {handle: bob, slack: UBOB}\nvaults:\n  work: {default: true}\naccounts:\n  work_slack: {source: slack, vault: work, channels: [C1]}\nbatches:\n  enrich: {items: 2, chars: 60000}\n",
+    )
+    .unwrap();
+    EnrichEnv {
+        pool: pool.clone(),
+        config: cfg,
+        paths: Paths {
+            home: ws.to_path_buf(),
+            apps_home: repo_root(),
+        },
+        skills: Skills::load(&repo_root().join("skills"), &ws.join("none")),
+        model,
+        app,
+    }
+}
+
+async fn message(
+    pool: &PgPool,
+    sid: &str,
+    text: &str,
+    author: &str,
+    thread: &str,
+    at: chrono::DateTime<Utc>,
+) -> items::Item {
+    let it = items::upsert_item(
+        pool,
+        NewItem {
+            kind: "message".into(),
+            title: Some(text.chars().take(20).collect()),
+            body: Some(text.into()),
+            source: "slack".into(),
+            source_id: sid.into(),
+            account: Some("work_slack".into()),
+            url: Some(format!("https://slack.com/archives/C1/p{sid}")),
+            meta: json!({"thread_key": thread, "channel_id": "C1", "channel_name": "dev"}),
+            created_at: Some(at),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .item;
+    let p = items::person_by_handle(pool, author)
+        .await
+        .unwrap()
+        .unwrap();
+    items::add_link(pool, &it.id, &p, "from", "collect", None)
+        .await
+        .unwrap();
+    it
+}
+
+async fn n(pool: &PgPool, sql: &str) -> i64 {
+    let (n,): (i64,) = sqlx::query_as(sql).fetch_one(pool).await.unwrap();
+    n
+}
+
+#[tokio::test]
+async fn stages_end_to_end_with_fake_model() {
+    let Some(pool) = tting_os_db::testing_db(Db::Memory).await else {
+        return;
+    };
+    let ws = tempfile::tempdir().unwrap();
+    let model = Arc::new(FakeModel::default());
+    let app = Arc::new(FakeApp::default());
+    let env = env_for(&pool, ws.path(), model.clone(), app.clone());
+    items::seed_roster(&pool, &env.config.people).await.unwrap();
+    let me = items::person_by_handle(&pool, "me").await.unwrap().unwrap();
+    let t0 = Utc::now() - Duration::hours(2);
+    let ask_msg = message(
+        &pool,
+        "1",
+        "<@UME> PR 리뷰 부탁해요",
+        "bob",
+        "slack:C1:1",
+        t0,
+    )
+    .await;
+    message(&pool, "2", "점심 메뉴 공유", "bob", "slack:C1:2", t0).await;
+    message(
+        &pool,
+        "3",
+        "같은 스레드에서 다시 부탁해요",
+        "bob",
+        "slack:C1:1",
+        t0 + Duration::minutes(1),
+    )
+    .await;
+
+    // E1/E2: 배치 한도 2 → 두 번 호출, 같은 스레드 요청은 하나
+    let r = run_stage(&env, "summary").await.unwrap();
+    assert_eq!(r.status, "ok");
+    assert_eq!(r.calls, 2);
+    assert_eq!(r.counts["summarized"], 3);
+    assert_eq!(r.counts["asks"], 1);
+    let asks = items::open_asks(&pool, Some(&me), 10).await.unwrap();
+    assert_eq!(asks.len(), 1);
+    assert_eq!(
+        items::get_item(&pool, &ask_msg.id).await.unwrap().meta["summary"],
+        "요약: <@UME> PR 리뷰 부탁해요"
+    );
+    assert_eq!(
+        run_stage(&env, "summary").await.unwrap().calls,
+        0,
+        "다시 돌려도 대기 없음"
+    );
+
+    // 늦게 붙은 멘션
+    items::merge_meta(&pool, &ask_msg.id, &json!({"late_addressed": me}))
+        .await
+        .unwrap();
+    let r = run_stage(&env, "late").await.unwrap();
+    assert_eq!(r.counts["rechecked"], 1);
+    assert!(
+        items::with_meta_key(&pool, "late_addressed", 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        items::open_asks(&pool, Some(&me), 10).await.unwrap().len(),
+        1,
+        "스레드당 하나 유지"
+    );
+
+    // 스레드 재판정: 받은 사람이 답하면 자동 닫기
+    message(
+        &pool,
+        "4",
+        "확인했어요, 승인!",
+        "me",
+        "slack:C1:1",
+        Utc::now() + Duration::seconds(1),
+    )
+    .await;
+    let r = run_stage(&env, "threads").await.unwrap();
+    assert_eq!(r.counts["auto_closed"], 1);
+    let closed = items::get_item(&pool, &asks[0].id).await.unwrap();
+    assert_eq!(closed.status.as_deref(), Some("done"));
+    assert_eq!(closed.meta["auto_closed"], true);
+
+    // E3 회의록
+    items::upsert_item(
+        &pool,
+        NewItem {
+            kind: "doc".into(),
+            title: Some("주간 회의".into()),
+            body: Some("배포는 목요일".into()),
+            source: "notion".into(),
+            source_id: "meet1".into(),
+            meta: json!({"meeting": true}),
+            created_at: Some(Utc::now()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let r = run_stage(&env, "digest").await.unwrap();
+    assert_eq!(r.counts["digests"], 1);
+    assert_eq!(
+        items::find_by_source(&pool, "notion", "meet1")
+            .await
+            .unwrap()
+            .unwrap()
+            .meta["digest"]["decisions"][0],
+        "배포는 목요일"
+    );
+
+    // E4: 앱 서버 꺼짐 → 건너뜀(표시 안 함)
+    let down = env_for(
+        &pool,
+        ws.path(),
+        model.clone(),
+        Arc::new(FakeApp {
+            down: true,
+            ..Default::default()
+        }),
+    );
+    let r = run_stage(&down, "knowledge").await.unwrap();
+    assert!(r.note.as_deref().unwrap().contains("앱 서버 없음"));
+    assert_eq!(
+        n(&pool, "SELECT count(*) FROM items WHERE meta ? 'e4_at'").await,
+        0
+    );
+    // 켜짐 → remember 로만 전달
+    let r = run_stage(&env, "knowledge").await.unwrap();
+    assert!(r.counts["remembered"] >= 3);
+    let sent = app.sent.lock().unwrap().clone();
+    assert_eq!(sent[0]["origin"], "enrich");
+    assert_eq!(sent[0]["kind"], "decision");
+    assert!(
+        sent[0]["source_ref"]
+            .as_str()
+            .unwrap()
+            .starts_with("memory:")
+    );
+    assert!(sent.iter().filter(|s| s["vault"] == "work").count() >= 3);
+
+    // E5/E6 하루 · 채널 요약 → vault
+    let r = run_stage(&env, "day").await.unwrap();
+    assert_eq!(r.status, "ok", "{:?}", r.note);
+    let day = tting_os_base::time::today_kst().to_string();
+    let dir = ws.path().join("vault/work/episodic/day").join(&day);
+    let digest = std::fs::read_to_string(dir.join("digest.md")).unwrap();
+    assert!(digest.contains("하루 한 줄") && digest.contains("[↗](https://"));
+    assert!(dir.join("channel-dev.md").exists());
+    let again = run_stage(&env, "day").await.unwrap();
+    assert_eq!(again.calls, 0, "바뀐 것 없으면 다시 안 부른다");
+
+    // E8 주제 + 근거 검증 (judge)
+    let topic = items::ensure_topic(&pool, "deploy", "배포").await.unwrap();
+    items::add_link(&pool, &ask_msg.id, &topic.id, "part_of", "agent", None)
+        .await
+        .unwrap();
+    let r = run_stage(&env, "topics").await.unwrap();
+    assert_eq!(r.counts["claims"], 2);
+    assert_eq!(r.counts["grounded"], 1);
+    let t = items::get_item(&pool, &topic.id).await.unwrap();
+    assert_eq!(t.meta["claims"].as_array().unwrap().len(), 1);
+    assert!(
+        model
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(m, s)| s.contains("grounded") && m == &env.config.models.judge)
+    );
+
+    // enrich_runs 에 비용 기록
+    assert!(n(&pool, "SELECT count(*) FROM enrich_runs WHERE cost_usd > 0").await >= 6);
+    assert!(run_stage(&env, "nope").await.is_err());
+}
+
+/// 실제 모델 한 번 (`TTING_OS_LIVE_MODEL=1`): haiku 로 작은 E1 배치.
+#[tokio::test]
+async fn live_haiku_e1_once() {
+    if std::env::var("TTING_OS_LIVE_MODEL").ok().as_deref() != Some("1") {
+        return;
+    }
+    let skills = Skills::load(&repo_root().join("skills"), Path::new("/nonexistent"));
+    let system = skills
+        .require_section("enrich/summary-ask", "system")
+        .unwrap()
+        .to_string();
+    let input = json!({"context": {"me": "me", "people": [{"handle": "me"}, {"handle": "bob"}]}, "items": [
+        {"i": 0, "kind": "message", "source": "slack", "title": "리뷰", "body": "<@me> 내일까지 PR #7 리뷰 부탁드려요", "author": "bob"},
+        {"i": 1, "kind": "message", "source": "slack", "title": "점심", "body": "오늘 점심 김치찌개 어때요?", "author": "bob"}
+    ]}).to_string();
+    let m = tting_os_enrich::env::LiveModel {
+        timeout: std::time::Duration::from_secs(180),
+    };
+    let (v, cost) = m
+        .run(
+            "claude-haiku-5-5",
+            &system,
+            &input,
+            &tting_os_enrich::stages::summary_schema(),
+        )
+        .await
+        .unwrap();
+    eprintln!("live E1: cost={cost} {v}");
+    let items = v["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    let ask = items.iter().find(|x| x["i"] == 0).unwrap();
+    assert_eq!(ask["is_ask"], true);
+}
+
+/// 사람 · 작업 · 회의 · 주제 문서가 OKF 규격으로 써지고, 원문마다 의미 1줄이 붙는다.
+#[tokio::test]
+async fn layers_write_okf_valid_vault_files() {
+    let Some(pool) = tting_os_db::testing_db(Db::Memory).await else {
+        return;
+    };
+    let ws = tempfile::tempdir().unwrap();
+    let model = Arc::new(FakeModel::default());
+    let env = env_for(
+        &pool,
+        ws.path(),
+        model.clone(),
+        Arc::new(FakeApp::default()),
+    );
+    items::seed_roster(&pool, &env.config.people).await.unwrap();
+    let me = items::person_by_handle(&pool, "me").await.unwrap().unwrap();
+    let t0 = Utc::now() - Duration::days(2);
+    // 원문 + 프로젝트 → 의미 1줄
+    message(&pool, "10", "배포\n일정\n공유", "bob", "slack:C1:10", t0).await;
+    let project = items::upsert_item(
+        &pool,
+        NewItem {
+            kind: "project".into(),
+            title: Some("광고 캐시".into()),
+            source: "linear".into(),
+            source_id: "proj-1".into(),
+            created_at: Some(t0),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .item;
+    // 나에게 맡겨진 이슈
+    let issue = items::upsert_item(
+        &pool,
+        NewItem {
+            kind: "issue".into(),
+            title: Some("ADSDATA-830 캐시 TTL 조정".into()),
+            body: Some("TTL 을 줄인다".into()),
+            source: "linear".into(),
+            source_id: "ADSDATA-830".into(),
+            account: Some("work_slack".into()),
+            url: Some("https://linear.app/x/issue/ADSDATA-830".into()),
+            status: Some("in_progress".into()),
+            meta: json!({"summary": "캐시 TTL 을 줄이는 작업", "repo": "ads-genisys"}),
+            created_at: Some(t0),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .item;
+    items::add_link(&pool, &issue.id, &me, "assigned_to", "collect", None)
+        .await
+        .unwrap();
+    // 회의록 요지
+    items::upsert_item(
+        &pool,
+        NewItem {
+            kind: "doc".into(),
+            title: Some("주간 회의".into()),
+            body: Some("배포는 목요일".into()),
+            source: "notion".into(),
+            source_id: "meet9".into(),
+            url: Some("https://notion.so/meet9".into()),
+            meta: json!({"meeting": true, "summary": "주간 회의", "digest": {"summary": "배포 일정 확정", "decisions": ["배포는 목요일"], "action_items": [{"owner": "me", "text": "배포 공지", "due": null}]}}),
+            created_at: Some(t0),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    // 근거 검증된 주제 요약
+    let topic = items::ensure_topic(&pool, "deploy", "배포").await.unwrap();
+    items::merge_meta(
+        &pool,
+        &topic.id,
+        &json!({"summary": "배포는 목요일에 한다", "claims": [{"text": "배포는 목요일", "quote": "목요일", "url": "https://slack.com/archives/C1/p10"}], "grounded_at": "2026-12-10T10:00:00+09:00"}),
+    )
+    .await
+    .unwrap();
+
+    let r = run_stage(&env, "summary").await.unwrap();
+    assert_eq!(r.status, "ok", "{:?}", r.note);
+    let p = items::get_item(&pool, &project.id).await.unwrap();
+    assert!(p.meta["summary"].as_str().is_some(), "프로젝트도 의미 1줄");
+    let (no_meaning,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM items WHERE kind = ANY($1) AND (NOT (meta ? 'summary') OR meta->>'summary' LIKE '%' || chr(10) || '%')",
+    )
+    .bind(tting_os_enrich::stages::MEANING_KINDS.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(no_meaning, 0, "모든 원문에 한 줄 의미");
+
+    let r = run_stage(&env, "layers").await.unwrap();
+    assert_eq!(r.status, "ok", "{:?}", r.note);
+    eprintln!("layers: {:?}", r.counts);
+    let v = ws.path().join("vault/work");
+    assert!(v.join("user/me/profile.md").exists());
+    assert!(v.join("user/bob/profile.md").exists());
+    let work = std::fs::read_to_string(v.join("user/me/work.md")).unwrap();
+    assert!(work.contains("../../episodic/task/me/ADSDATA-830.md"));
+    let task = std::fs::read_to_string(v.join("episodic/task/me/ADSDATA-830.md")).unwrap();
+    assert!(task.contains("type: issue") && task.contains("state: in_progress"));
+    let meetings: Vec<_> = std::fs::read_dir(v.join("episodic/meeting"))
+        .unwrap()
+        .flatten()
+        .collect();
+    assert_eq!(meetings.len(), 1);
+    let mt = std::fs::read_to_string(meetings[0].path()).unwrap();
+    assert!(mt.contains("배포는 목요일") && mt.contains("배포 공지 (@me)"));
+    let summary = std::fs::read_to_string(v.join("knowledge/deploy/summary.md")).unwrap();
+    assert!(
+        summary.contains("type: analysis")
+            && summary.contains("[↗](https://slack.com/archives/C1/p10)")
+    );
+    let idx: Value =
+        serde_json::from_str(&std::fs::read_to_string(v.join("index.json")).unwrap()).unwrap();
+    assert_eq!(idx["topics"]["deploy"], "배포");
+
+    // 번들(user · knowledge) 은 OKF 검사 통과
+    let rep = tting_os_vault::okf::check_vault(&v, "work", tting_os_base::time::today_kst());
+    assert!(rep.ok, "{:#?}", rep.errors);
+    // episodic 문서도 번들로 선언하면 OKF 개념 파일 규격을 지킨다
+    let tmp = tempfile::tempdir().unwrap();
+    let ev = tmp.path().join("ev");
+    std::fs::create_dir_all(ev.join("episodic")).unwrap();
+    copy_dir(&v.join("episodic"), &ev.join("episodic"));
+    std::fs::write(
+        ev.join("index.json"),
+        r#"{"name":"ev","categories":[{"id":"episodic","path":"episodic","title":"일화","bundle":"episodic"}]}"#,
+    )
+    .unwrap();
+    tting_os_vault::okf::write_indexes(&ev, "episodic").unwrap();
+    let rep = tting_os_vault::okf::check_vault(&ev, "ev", tting_os_base::time::today_kst());
+    assert!(rep.ok, "{:#?}", rep.errors);
+    // kg 내보내기에 episodic 생성 문서가 들어간다
+    let ex = tting_os_vault::export_vaults(&ws.path().join("vault"), &["work".to_string()]);
+    assert!(
+        ex.nodes
+            .iter()
+            .any(|n| n.key == "work/episodic:task/me/ADSDATA-830.md"
+                && n.typ.as_deref() == Some("issue"))
+    );
+
+    // 멱등: 바뀐 것 없으면 다시 쓰지 않는다
+    let again = run_stage(&env, "layers").await.unwrap();
+    assert!(again.counts.is_empty(), "{:?}", again.counts);
+}

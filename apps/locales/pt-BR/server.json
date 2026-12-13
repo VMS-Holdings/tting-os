@@ -3,5 +3,20 @@
   "error.conflict": "As configurações mudaram em outro lugar. Recarregue e tente de novo.",
   "error.invalid_language": "Idioma não suportado: {language}",
   "error.keyring_unavailable": "O cofre de credenciais do sistema não está disponível.",
-  "error.invalid_secret_key": "Nome de segredo inválido: {key}"
+  "error.invalid_secret_key": "Nome de segredo inválido: {key}",
+  "error.vault_not_found": "Vault não encontrado: {name}",
+  "error.account_token_missing": "Nenhuma conta {source} conectada. Conecte em Configurações → Conexões.",
+  "error.project_not_configured": "O projeto {project} não está nos seus espaços de trabalho.",
+  "error.project_without_git": "O projeto {project} não tem repositório git.",
+  "error.project_not_downloaded": "O projeto {project} ainda não foi baixado. Tente de novo após sincronizar.",
+  "error.task_not_found": "Tarefa não encontrada: {ref}",
+  "error.invalid_status": "Status desconhecido: {status}",
+  "error.empty_title": "O título está vazio.",
+  "error.invalid_ref": "Referência inválida: {ref}",
+  "error.invalid_priority_level": "Prioridade desconhecida: {priority}",
+  "error.invalid_workspace": "Nome de espaço de trabalho inválido: {workspace}",
+  "error.run_not_found": "Run não encontrado: {run}",
+  "error.chat_not_found": "Conversa não encontrada: {session}",
+  "error.invalid_branch": "Este nome de branch não pode ser usado: {branch}",
+  "error.invalid_project": "Projeto inválido (esperado workspace/project): {project}"
 }

@@ -7,6 +7,5 @@
   "today.empty_title": "Nothing here yet",
   "today.empty_body": "Tasks, chats and runs will show up here.",
   "tray.open": "Open tting-os",
-  "tray.quit": "Quit tting-os",
-  "update.ready": "Version {version} is ready. It will be installed when you quit tting-os."
+  "tray.quit": "Quit tting-os"
 }

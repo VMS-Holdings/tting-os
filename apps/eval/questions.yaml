@@ -1,0 +1,51 @@
+# tting-os eval — 검색 품질 정량 채점 (스펙 07 §5-2).
+# 각 질문은 앱 서버 RPC `knowledge.search {q, limit}` 로 묻고, 상위 k 안에
+# expect 의 아무 것(키 · urn_id 일치, 또는 제목·스니펫 부분 문자열)이라도 나오면 맞힘.
+# 점수 = 맞힘 비율 · MRR. `tting-os eval baseline` 로 기준선 저장, `tting-os eval compare` 회귀면 exit 1.
+k: 5
+questions:
+  # 기존 질의
+  - id: base-1
+    group: base
+    q: 광고 서빙 파이프라인 배포 절차
+    expect: [배포, deploy]
+  - id: base-2
+    group: base
+    q: 이벤트 파이프라인 클릭 집계
+    expect: [click, 클릭]
+
+  # CQ-1 중복 (이미 있는 일인가)
+  - id: cq1-1
+    group: CQ-1
+    q: 광고 리포트 CSV 내보내기 기능 추가
+    expect: [CSV, 내보내기, export]
+  - id: cq1-2
+    group: CQ-1
+    q: add CSV export to ad report
+    expect: [CSV, 내보내기, export]
+
+  # CQ-2 팀 규칙 (우리 팀은 어떻게 하기로 했나)
+  - id: cq2-1
+    group: CQ-2
+    q: 프로덕션 배포는 언제 하기로 했지
+    expect: [배포, 금요일, deploy]
+  - id: cq2-2
+    group: CQ-2
+    q: 코드 리뷰 승인 규칙
+    expect: [리뷰, review, 승인]
+
+  # CQ-3 계보 · as_of (왜 바꿨지, 그때 상태는)
+  - id: cq3-1
+    group: CQ-3
+    q: 예전에 집계 주기를 왜 바꿨지
+    expect: [supersedes, 집계, 변경]
+  - id: cq3-2
+    group: CQ-3
+    q: 지난 분기 기준 이벤트 스키마 버전
+    expect: [스키마, schema]
+
+  # VINE — 사전학습에 없는 가상 코드명. 메모리를 실제로 읽어야만 찾는다.
+  - id: vine-1
+    group: VINE
+    q: QZ-7741-ORION 프로젝트 담당자와 현재 상태
+    expect: [QZ-7741-ORION]

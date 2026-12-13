@@ -1,0 +1,30 @@
+[package]
+name = "tting-os-outputs"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tting-os-base.workspace = true
+tting-os-db.workspace = true
+sqlx.workspace = true
+tting-os-runtime.workspace = true
+tting-os-mcp.workspace = true
+tting-os-server-kit.workspace = true
+tting-os-scrub.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+reqwest.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tting-os-testkit.workspace = true
+tting-os-secrets.workspace = true
+axum.workspace = true
+tting-os-config.workspace = true
+proptest.workspace = true
+regex.workspace = true
+walkdir.workspace = true
+tempfile.workspace = true

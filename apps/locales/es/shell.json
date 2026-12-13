@@ -7,6 +7,5 @@
   "today.empty_title": "Todavía no hay nada",
   "today.empty_body": "Las tareas, los chats y los Run aparecerán aquí.",
   "tray.open": "Abrir tting-os",
-  "tray.quit": "Salir de tting-os",
-  "update.ready": "La versión {version} está lista. Se instalará al salir de tting-os."
+  "tray.quit": "Salir de tting-os"
 }

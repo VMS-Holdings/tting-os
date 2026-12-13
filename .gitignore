@@ -39,9 +39,3 @@ apps/src/apps/desktop/src-tauri/binaries/*
 
 # 내장 Postgres 사이드카 (scripts/pg/fetch.sh)
 apps/.cache/
-
-# 로컬 서명 키 (설계서 08 §3, 레포에 넣지 않는다)
-.keys/
-
-# 에이전트 작업 사본
-.claude/worktrees/

@@ -1,0 +1,419 @@
+//! Today 보드 — 5칸(칸당 20장) · Waiting · 요약 · Scrum 글.
+
+use std::collections::HashMap;
+
+use chrono::{Days, NaiveDate};
+use serde::Serialize;
+use serde_json::{Value, json};
+use tting_os_base::AppResult;
+use tting_os_base::time::kst_date;
+use tting_os_db::db_err;
+use tting_os_db::sqlx::{self, PgPool};
+
+use crate::decide::{self, Decision};
+use crate::tasks::{ITEM_COLUMNS, Item, status_of};
+
+pub const COLUMNS: [&str; 5] = ["backlog", "todo", "in_progress", "in_review", "done"];
+pub const PER_COLUMN: usize = 20;
+/// Done 칸은 최근 며칠 끝낸 것만.
+pub const DONE_DAYS: u64 = 7;
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Summary {
+    pub requests: usize,
+    pub check: usize,
+    pub waiting: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Board {
+    pub backlog: Vec<Value>,
+    pub todo: Vec<Value>,
+    pub in_progress: Vec<Value>,
+    pub in_review: Vec<Value>,
+    pub done: Vec<Value>,
+}
+
+impl Board {
+    #[cfg(test)]
+    fn column(&self, name: &str) -> &Vec<Value> {
+        match name {
+            "backlog" => &self.backlog,
+            "todo" => &self.todo,
+            "in_progress" => &self.in_progress,
+            "in_review" => &self.in_review,
+            _ => &self.done,
+        }
+    }
+    fn column_mut(&mut self, name: &str) -> &mut Vec<Value> {
+        match name {
+            "backlog" => &mut self.backlog,
+            "todo" => &mut self.todo,
+            "in_progress" => &mut self.in_progress,
+            "in_review" => &mut self.in_review,
+            _ => &mut self.done,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Today {
+    pub summary: Summary,
+    pub board: Board,
+    /// 칸별 전체 수 (20장 넘는 것 표시용).
+    pub counts: HashMap<String, usize>,
+    pub waiting: Vec<Value>,
+    pub scrum: Scrum,
+}
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Scrum {
+    pub morning: String,
+    pub evening: String,
+}
+
+/// 원문 쪽에서 닫혀 자동으로 끝난 할 일 (Reopen 가능).
+pub fn auto_closed(item: &Item) -> bool {
+    item.meta
+        .get("auto_closed")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+        || (status_of(item) == "done"
+            && item.meta.get("closed_by").and_then(Value::as_str) == Some("source"))
+}
+
+fn priority_rank(p: Option<&str>) -> u8 {
+    match p {
+        Some("P0") => 0,
+        Some("P1") => 1,
+        Some("P2") => 2,
+        Some("P3") => 3,
+        _ => 4,
+    }
+}
+
+/// 카드 JSON (`auto_closed` · `decision` 덧붙임).
+pub fn card(item: &Item, d: Option<&Decision>) -> Value {
+    let mut v = item.to_json();
+    if let Value::Object(m) = &mut v {
+        m.insert("auto_closed".into(), json!(auto_closed(item)));
+        if let Some(d) = d {
+            m.insert(
+                "decision".into(),
+                json!({"action": d.action, "until": d.until}),
+            );
+        }
+    }
+    v
+}
+
+/// 보드 짜기 (순수 함수). `items` 는 열린 할 일 + 최근 끝낸 할 일.
+pub fn arrange(
+    items: &[Item],
+    decisions: &[Decision],
+    today: NaiveDate,
+) -> (Board, HashMap<String, usize>, Vec<Value>, Summary) {
+    let by_id: HashMap<&str, &Decision> =
+        decisions.iter().map(|d| (d.item_id.as_str(), d)).collect();
+    let mut cols: HashMap<&str, Vec<(&Item, Option<&Decision>)>> = HashMap::new();
+    let mut waiting: Vec<(&Item, &Decision)> = Vec::new();
+    let mut summary = Summary::default();
+    for it in items.iter().filter(|i| i.kind == "task" && !is_deleted(i)) {
+        let st = status_of(it);
+        if st == "canceled" {
+            continue;
+        }
+        let d = by_id
+            .get(it.id.as_str())
+            .copied()
+            .filter(|d| decide::effective(d, decide::basis_of(it).as_deref(), today));
+        if st != "done" {
+            if let Some(d) = d {
+                match d.action.as_str() {
+                    "ignore" => continue,
+                    "tomorrow" | "date" => {
+                        waiting.push((it, d));
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
+            if it.meta.get("finish_ask").is_some_and(|v| !v.is_null()) {
+                summary.check += 1;
+            }
+            if crate::tasks::is_external(&it.source)
+                && matches!(st, "backlog" | "todo")
+                && d.is_none()
+            {
+                summary.requests += 1;
+            }
+        }
+        let col = if COLUMNS.contains(&st) { st } else { "todo" };
+        cols.entry(col).or_default().push((it, d));
+    }
+    let mut board = Board::default();
+    let mut counts = HashMap::new();
+    for c in COLUMNS {
+        let mut v = cols.remove(c).unwrap_or_default();
+        if c == "done" {
+            v.sort_by_key(|a| std::cmp::Reverse(a.0.done_at));
+        } else {
+            v.sort_by(|a, b| {
+                let ka = (
+                    a.1.map(|d| d.action != "today").unwrap_or(true),
+                    priority_rank(a.0.priority.as_deref()),
+                    a.0.due.is_none(),
+                    a.0.due,
+                );
+                let kb = (
+                    b.1.map(|d| d.action != "today").unwrap_or(true),
+                    priority_rank(b.0.priority.as_deref()),
+                    b.0.due.is_none(),
+                    b.0.due,
+                );
+                ka.cmp(&kb).then(b.0.updated_at.cmp(&a.0.updated_at))
+            });
+        }
+        counts.insert(c.to_string(), v.len());
+        *board.column_mut(c) = v
+            .into_iter()
+            .take(PER_COLUMN)
+            .map(|(i, d)| card(i, d))
+            .collect();
+    }
+    waiting.sort_by_key(|a| a.1.until);
+    summary.waiting = waiting.len();
+    let waiting = waiting.into_iter().map(|(i, d)| card(i, Some(d))).collect();
+    (board, counts, waiting, summary)
+}
+
+fn is_deleted(item: &Item) -> bool {
+    item.meta.get("deleted").and_then(Value::as_bool) == Some(true)
+}
+
+/// 보드에 올릴 후보 (열린 할 일 + 최근 끝낸 할 일).
+pub async fn load_items(pool: &PgPool, workspace: Option<&str>) -> AppResult<Vec<Item>> {
+    sqlx::query_as::<_, Item>(&format!(
+        "SELECT {ITEM_COLUMNS} FROM items
+         WHERE kind = 'task' AND invalid_at IS NULL AND ($2::text IS NULL OR workspace = $2)
+           AND (COALESCE(status,'todo') NOT IN ('done','canceled')
+                OR (status = 'done' AND done_at > now() - make_interval(days => $1)))
+         ORDER BY updated_at DESC NULLS LAST LIMIT 5000"
+    ))
+    .bind(DONE_DAYS as i32)
+    .bind(workspace)
+    .fetch_all(pool)
+    .await
+    .map_err(db_err)
+}
+
+/// 사람 거르기. `me` 면 담당이 비어 있는 것도 내 것.
+pub fn belongs(item: &Item, handle: &str, me: bool) -> bool {
+    match item.meta.get("assignee").and_then(Value::as_str) {
+        Some(a) => a == handle,
+        None => {
+            me || item
+                .tags
+                .iter()
+                .any(|t| t == handle || t.trim_start_matches('@') == handle)
+        }
+    }
+}
+
+fn line(i: &Item) -> String {
+    format!("• {}", crate::notes::slack_title(i))
+}
+
+fn block(out: &mut Vec<String>, heading: &str, lines: Vec<String>) {
+    out.push(format!("*{heading}*"));
+    if lines.is_empty() {
+        out.push("• -".into());
+    } else {
+        out.extend(lines);
+    }
+}
+
+/// Scrum 글 (순수 함수). `items` 는 보드 후보와 같다.
+pub fn scrum_text(kind: &str, items: &[Item], today: NaiveDate) -> String {
+    let yesterday = today - Days::new(1);
+    let tomorrow = today + Days::new(1);
+    let done_on = |d: NaiveDate| -> Vec<String> {
+        items
+            .iter()
+            .filter(|i| status_of(i) == "done" && i.done_at.map(kst_date) == Some(d))
+            .map(line)
+            .collect()
+    };
+    let doing: Vec<String> = items
+        .iter()
+        .filter(|i| matches!(status_of(i), "in_progress" | "in_review"))
+        .map(line)
+        .collect();
+    let blocked: Vec<String> = items
+        .iter()
+        .filter(|i| {
+            i.is_open()
+                && i.meta
+                    .get("blocked")
+                    .is_some_and(|v| !v.is_null() && v != &json!(false))
+        })
+        .map(line)
+        .collect();
+    let mut out = Vec::new();
+    if kind == "evening" {
+        block(&mut out, "Done today", done_on(today));
+        block(&mut out, "In progress", doing);
+        let next: Vec<String> = items
+            .iter()
+            .filter(|i| status_of(i) == "todo" && i.due.is_some_and(|d| d <= tomorrow))
+            .map(line)
+            .collect();
+        block(&mut out, "Tomorrow", next);
+    } else {
+        block(&mut out, "Yesterday", done_on(yesterday));
+        let mut plan = doing;
+        plan.extend(
+            items
+                .iter()
+                .filter(|i| status_of(i) == "todo" && i.due.is_some_and(|d| d <= today))
+                .map(line),
+        );
+        block(&mut out, "Today", plan);
+        block(&mut out, "Blockers", blocked);
+    }
+    out.join("\n")
+}
+
+pub async fn today(
+    pool: &PgPool,
+    workspace: Option<&str>,
+    today: NaiveDate,
+    me: Option<&str>,
+) -> AppResult<Today> {
+    let items = load_items(pool, workspace).await?;
+    let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
+    let decisions = decide::for_items(pool, &ids).await?;
+    let (board, counts, waiting, summary) = arrange(&items, &decisions, today);
+    let mine: Vec<Item> = match me {
+        Some(h) => items.into_iter().filter(|i| belongs(i, h, true)).collect(),
+        None => items,
+    };
+    let scrum = Scrum {
+        morning: scrum_text("morning", &mine, today),
+        evening: scrum_text("evening", &mine, today),
+    };
+    Ok(Today {
+        summary,
+        board,
+        counts,
+        waiting,
+        scrum,
+    })
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use chrono::Utc;
+    use proptest::prelude::*;
+
+    pub fn item(id: usize, status: &str, source: &str, priority: Option<&str>) -> Item {
+        Item {
+            id: format!("ID{id:06}"),
+            kind: "task".into(),
+            title: Some(format!("t{id}")),
+            body: None,
+            source: source.into(),
+            source_id: format!("s{id}"),
+            url: None,
+            workspace: "default".into(),
+            project: None,
+            status: Some(status.into()),
+            priority_level: None,
+            priority: priority.map(str::to_string),
+            due: None,
+            tier: None,
+            tags: vec![],
+            meta: json!({}),
+            created_at: Some(Utc::now()),
+            updated_at: Some(Utc::now()),
+            done_at: if status == "done" {
+                Some(Utc::now())
+            } else {
+                None
+            },
+        }
+    }
+
+    fn today() -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 12, 12).unwrap()
+    }
+
+    #[test]
+    fn waiting_and_ignore_leave_board() {
+        let items = vec![
+            item(1, "todo", "slack", None),
+            item(2, "todo", "manual", Some("P0")),
+            item(3, "todo", "manual", None),
+        ];
+        let mk = |id: &str, action: &str, until| Decision {
+            item_id: id.into(),
+            action: action.into(),
+            until,
+            basis_status: None,
+            reason: None,
+            prev: None,
+            decided_at: Utc::now(),
+        };
+        let ds = vec![
+            mk("ID000001", "tomorrow", today().succ_opt()),
+            mk("ID000003", "ignore", None),
+        ];
+        let (b, counts, waiting, s) = arrange(&items, &ds, today());
+        assert_eq!(b.todo.len(), 1);
+        assert_eq!(b.todo[0]["id"], "ID000002");
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(s.waiting, 1);
+        assert_eq!(s.requests, 0);
+        assert_eq!(counts["todo"], 1);
+        // 미룬 날이 지나면 다시 보드로
+        let (b, _, _, s) = arrange(&items, &ds, today() + Days::new(2));
+        assert_eq!(b.todo.len(), 2);
+        assert_eq!(s.requests, 1);
+    }
+
+    #[test]
+    fn auto_closed_flag_and_scrum() {
+        let mut d = item(1, "done", "linear", None);
+        d.meta = json!({"auto_closed": true});
+        let (b, _, _, _) = arrange(&[d.clone()], &[], today());
+        assert_eq!(b.done[0]["auto_closed"], true);
+        let t = scrum_text(
+            "evening",
+            &[d, item(2, "in_progress", "manual", None)],
+            tting_os_base::time::today_kst(),
+        );
+        assert!(t.contains("*Done today*") && t.contains("t1") && t.contains("t2"));
+    }
+
+    proptest! {
+        /// 칸당 20장을 넘지 않고, counts 는 칸 전체 수와 맞고, 카드는 한 곳에만 있다.
+        #[test]
+        fn board_caps_columns(specs in prop::collection::vec((prop::sample::select(vec!["backlog","todo","in_progress","in_review","done","canceled"]), prop::sample::select(vec!["manual","slack"]), prop::option::of(prop::sample::select(vec!["P0","P1","P3"]))), 0..120)) {
+            let items: Vec<Item> = specs.iter().enumerate().map(|(n, (s, src, p))| item(n, s, src, *p)).collect();
+            let (b, counts, waiting, _) = arrange(&items, &[], today());
+            let mut seen = std::collections::HashSet::new();
+            for c in COLUMNS {
+                let col = b.column(c);
+                prop_assert!(col.len() <= PER_COLUMN);
+                let total = specs.iter().filter(|(s, _, _)| *s == c).count();
+                prop_assert_eq!(counts[c], total);
+                prop_assert_eq!(col.len(), total.min(PER_COLUMN));
+                for v in col {
+                    prop_assert!(seen.insert(v["id"].as_str().unwrap().to_string()));
+                }
+            }
+            prop_assert!(waiting.is_empty());
+        }
+    }
+}

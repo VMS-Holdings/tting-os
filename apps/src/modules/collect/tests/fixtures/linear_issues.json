@@ -1,0 +1,108 @@
+{
+ "data": {
+  "issues": {
+   "nodes": [
+    {
+     "id": "lin-ENG-1",
+     "identifier": "ENG-1",
+     "title": "Linear ENG-1",
+     "description": "설명 ENG-1",
+     "url": "https://linear.app/acme/issue/ENG-1/x",
+     "createdAt": "2026-12-12T01:10:04Z",
+     "updatedAt": "2026-12-12T02:33:24Z",
+     "completedAt": null,
+     "canceledAt": null,
+     "dueDate": "2026-12-31",
+     "state": {
+      "name": "In Review",
+      "type": "started"
+     },
+     "assignee": {
+      "email": "me@acme.com",
+      "name": "x"
+     },
+     "creator": {
+      "email": "me@acme.com",
+      "name": "x"
+     },
+     "project": {
+      "id": "p1",
+      "name": "Ads",
+      "url": "https://linear.app/acme/project/ads"
+     },
+     "team": {
+      "key": "ENG"
+     }
+    },
+    {
+     "id": "lin-ENG-2",
+     "identifier": "ENG-2",
+     "title": "Linear ENG-2",
+     "description": "설명 ENG-2",
+     "url": "https://linear.app/acme/issue/ENG-2/x",
+     "createdAt": "2026-12-12T01:10:04Z",
+     "updatedAt": "2026-12-12T02:33:24Z",
+     "completedAt": null,
+     "canceledAt": null,
+     "dueDate": "2026-12-31",
+     "state": {
+      "name": "In Progress",
+      "type": "started"
+     },
+     "assignee": {
+      "email": "bob@acme.com",
+      "name": "x"
+     },
+     "creator": {
+      "email": "bob@acme.com",
+      "name": "x"
+     },
+     "project": {
+      "id": "p1",
+      "name": "Ads",
+      "url": "https://linear.app/acme/project/ads"
+     },
+     "team": {
+      "key": "ENG"
+     }
+    },
+    {
+     "id": "lin-ENG-3",
+     "identifier": "ENG-3",
+     "title": "Linear ENG-3",
+     "description": "설명 ENG-3",
+     "url": "https://linear.app/acme/issue/ENG-3/x",
+     "createdAt": "2026-12-12T01:10:04Z",
+     "updatedAt": "2026-12-12T02:33:24Z",
+     "completedAt": null,
+     "canceledAt": null,
+     "dueDate": "2026-12-31",
+     "state": {
+      "name": "Todo",
+      "type": "unstarted"
+     },
+     "assignee": {
+      "email": "stranger@other.com",
+      "name": "x"
+     },
+     "creator": {
+      "email": "stranger@other.com",
+      "name": "x"
+     },
+     "project": {
+      "id": "p1",
+      "name": "Ads",
+      "url": "https://linear.app/acme/project/ads"
+     },
+     "team": {
+      "key": "ENG"
+     }
+    }
+   ],
+   "pageInfo": {
+    "hasNextPage": false,
+    "endCursor": null
+   }
+  }
+ }
+}
