@@ -71,7 +71,7 @@ case "$triple" in
   *linux*)
     for f in "$dst"/bin/*; do patchelf --set-rpath '$ORIGIN/../lib' "$f"; done
     for f in "$dst"/lib/*.so*; do [ -L "$f" ] || patchelf --set-rpath '$ORIGIN' "$f"; done
-    for f in "$dst"/lib/postgresql/*.so; do patchelf --set-rpath '$ORIGIN/..' "$f"; done
+    if [ -d "$dst/lib/postgresql" ]; then for f in "$dst"/lib/postgresql/*.so; do patchelf --set-rpath '$ORIGIN/..' "$f"; done; fi
     ;;
 esac
 for f in LICENSE COPYRIGHT; do [ -f "$pg/$f" ] && cp "$pg/$f" "$dst/POSTGRESQL-$f"; done
