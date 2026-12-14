@@ -1,55 +1,65 @@
-//! 플러그인 (설계서 04 · b02): 서명된 GitHub 레지스트리에서 설치 · 별도 프로세스 stdio JSON-RPC 로 실행 ·
+//! 플러그인: 서명된 GitHub 레지스트리에서 설치 · 별도 프로세스 stdio JSON-RPC 로 실행 ·
 //! 페이지 서빙 · CLI 심(`tting-os plugin-mcp <id>`).
 
-pub mod bundle;
-pub mod host;
+mod bundle;
+mod db;
+mod host;
 pub mod keys;
-pub mod locale;
-pub mod manifest;
-pub mod range;
+mod locale;
+mod manifest;
+mod range;
 pub mod registry;
-pub mod router;
-pub mod service;
+mod router;
+mod service;
 pub mod shim;
-pub mod skills;
+mod skills;
 pub mod state;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_mcp::ToolRegistry;
 use tting_os_runtime::Ctx;
 use tting_os_secrets::SecretString;
 use tting_os_server_kit::{NoArgs, Rpc};
 
 pub use service::PluginService;
 
-/// 앱에 들어 있는 내장 플러그인 (04 §0). 레지스트리 · 설치 · 지우기 대상이 아니다.
+/// 앱에 들어 있는 내장 플러그인. 레지스트리 · 설치 · 지우기 대상이 아니다.
 pub const BUILTIN_ID: &str = "window";
+const TICK_EVERY: Duration = Duration::from_secs(60);
 const BUILTIN_MANIFEST: &str = include_str!("../../../plugins/window/plugin.json");
 
-static SERVICE: OnceLock<Arc<PluginService>> = OnceLock::new();
+static SERVICES: OnceLock<Mutex<Vec<(usize, Arc<PluginService>)>>> = OnceLock::new();
 
+fn services() -> std::sync::MutexGuard<'static, Vec<(usize, Arc<PluginService>)>> {
+    SERVICES
+        .get_or_init(Default::default)
+        .lock()
+        .expect("plugin services")
+}
+
+/// Ctx 하나에 서비스 하나. 서비스가 Ctx 를 들고 있어 같은 주소가 다른 Ctx 로 다시 쓰이지 않는다.
 fn service(ctx: &Arc<Ctx>) -> Arc<PluginService> {
-    SERVICE
-        .get_or_init(|| {
-            let keys = keys::REGISTRY_PUBLIC_KEYS
-                .iter()
-                .map(|k| k.to_string())
-                .collect();
-            PluginService::new(ctx.clone(), registry::Remote::github(), keys)
-        })
-        .clone()
+    let key = Arc::as_ptr(ctx) as usize;
+    let mut all = services();
+    if let Some((_, s)) = all.iter().find(|(k, _)| *k == key) {
+        return s.clone();
+    }
+    let keys = keys::REGISTRY_PUBLIC_KEYS
+        .iter()
+        .map(|k| k.to_string())
+        .collect();
+    let s = PluginService::new(ctx.clone(), registry::Remote::github(), keys);
+    all.push((key, s.clone()));
+    s
 }
 
 pub(crate) fn builtin_item(ctx: &Ctx, lang: &str) -> Value {
     let m: Value = serde_json::from_str(BUILTIN_MANIFEST).unwrap_or_default();
     let t = |v: &Value| {
-        let s = v.as_str().unwrap_or_default();
-        let key = s.strip_prefix("$t:").unwrap_or(s);
+        let key = locale::strip_t(v.as_str().unwrap_or_default());
         ctx.i18n.t(lang, key, &Default::default())
     };
     json!({
@@ -60,17 +70,12 @@ pub(crate) fn builtin_item(ctx: &Ctx, lang: &str) -> Value {
     })
 }
 
-/// 이 vault 를 설정으로 쓰는 플러그인 id 들 (vault 삭제 차단용).
-pub async fn vault_in_use(ctx: &Arc<Ctx>, vault: &str) -> Vec<String> {
-    service(ctx).vault_users(vault).await
-}
-
 /// doctor 항목: 마지막 레지스트리 확인 결과. 서명 · 받기 실패면 `Some(이유)`.
 pub fn registry_problem() -> Option<String> {
-    SERVICE.get().and_then(|s| s.registry_error())
+    services().iter().find_map(|(_, s)| s.registry_error())
 }
 
-/// 서버 종료 때 플러그인에 `dispose` (07 §4 종료 순서).
+/// 서버 종료 때 플러그인에 `dispose`.
 pub async fn shutdown(ctx: &Arc<Ctx>) {
     service(ctx).shutdown_all().await;
 }
@@ -136,17 +141,8 @@ struct CallArgs {
     #[serde(default)]
     args: Value,
 }
-#[derive(Deserialize)]
-struct VaultArgs {
-    vault: String,
-}
-
-/// 데스크톱이 부르는 `/agent/call` RPC.
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
-    rpc_for(service(&ctx))
-}
-
-pub fn rpc_for(s: Arc<PluginService>) -> Rpc {
+    let s = service(&ctx);
     let mut r = Rpc::new();
     r.handle(
         &s,
@@ -195,15 +191,7 @@ pub fn rpc_for(s: Arc<PluginService>) -> Rpc {
     r.handle(&s, "plugins.frame", |c, a: IdArgs| async move {
         c.frame(&a.id).await
     });
-    r.handle(&s, "plugins.vault_users", |c, a: VaultArgs| async move {
-        AppResult::Ok(json!({"items": c.vault_users(&a.vault).await}))
-    });
     r
-}
-
-/// 플러그인 도구는 앱 MCP 에 합치지 않는다. 플러그인마다 독립 stdio MCP 를 낸다 (b02 §7).
-pub fn tools(_ctx: Arc<Ctx>, _reg: &mut ToolRegistry) -> AppResult<()> {
-    Ok(())
 }
 
 /// 기동 시 활성화 + 1분 tick + 자동 업데이트 + 언어 변경 전달.
@@ -227,7 +215,7 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
             }
         }
     });
-    tting_os_runtime::every("plugins.tick", Duration::from_secs(60), move || {
+    tting_os_runtime::every("plugins.tick", TICK_EVERY, move || {
         let s = s.clone();
         async move {
             s.tick_all().await;

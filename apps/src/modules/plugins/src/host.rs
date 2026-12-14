@@ -206,7 +206,7 @@ impl Proc {
                 ))
                 .with_key(
                     "server.error.plugin_timeout",
-                    crate::registry::vars(&[("id", &self.id), ("method", method)]),
+                    tting_os_base::vars(&[("id", &self.id), ("method", method)]),
                 ))
             }
             Ok(Err(_)) => Err(not_running(&self.id)),
@@ -217,7 +217,7 @@ impl Proc {
         }
     }
 
-    /// `dispose` (최대 30초) → stdin 닫기 → 5초 안에 안 끝나면 프로세스 트리째 끝낸다 (b02 §3-1).
+    /// `dispose` (최대 30초) → stdin 닫기 → 5초 안에 안 끝나면 프로세스 트리째 끝낸다.
     pub async fn shutdown(&self) {
         if self.is_alive() {
             let _ = self.request("dispose", json!({}), DISPOSE_GRACE).await;
@@ -243,6 +243,6 @@ impl Proc {
 fn not_running(id: &str) -> AppError {
     AppError::unavailable(format!("plugin {id} is not running")).with_key(
         "server.error.plugin_not_running",
-        crate::registry::vars(&[("id", id)]),
+        tting_os_base::vars(&[("id", id)]),
     )
 }

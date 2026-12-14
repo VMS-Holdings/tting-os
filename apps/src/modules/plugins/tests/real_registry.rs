@@ -1,19 +1,13 @@
-//! 실제 GitHub 레지스트리에서 설치 · 실행. 네트워크가 필요해 `TTING_OS_NET_TESTS=1` 일 때만 돈다.
+//! 실제 GitHub 레지스트리에서 설치 · 실행. 네트워크가 필요해 `cargo test -- --ignored` 일 때만 돈다.
 
 use serde_json::json;
 use tting_os_config::{Config, Paths};
 use tting_os_plugins::PluginService;
 use tting_os_plugins::registry::Remote;
 
-fn enabled() -> bool {
-    std::env::var("TTING_OS_NET_TESTS").as_deref() == Ok("1")
-}
-
 #[tokio::test]
+#[ignore = "network"]
 async fn installs_and_runs_every_registry_plugin() {
-    if !enabled() {
-        return;
-    }
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::at(home.path(), tting_os_testkit::repo_root());
     paths.ensure().unwrap();

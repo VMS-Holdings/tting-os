@@ -1,4 +1,4 @@
-//! 로컬 픽스처 서버(GitHub 릴리스 흉내)로 레지스트리 검증 · 설치 · 실행 · 거절을 본다 (04 §9).
+//! 로컬 픽스처 서버(GitHub 릴리스 흉내)로 레지스트리 검증 · 설치 · 실행 · 거절을 본다.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -112,15 +112,13 @@ impl Fixture {
         Self::with_db(None).await
     }
 
-    async fn with_db(app_db: Option<sqlx::PgPool>) -> Self {
+    async fn with_db(app_db: Option<tting_os_db::sqlx::PgPool>) -> Self {
         let files: Files = Arc::default();
         let app = Router::new()
             .route("/api/repos/{o}/{r}/releases", get(releases))
             .route("/dl/{*rest}", get(download))
             .with_state(files.clone());
-        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let base = format!("http://{}", l.local_addr().unwrap());
-        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        let base = tting_os_testkit::serve(app).await;
         files
             .lock()
             .unwrap()

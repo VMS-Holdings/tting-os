@@ -1,9 +1,9 @@
-//! 제공자 정의 (05 §5). 1단계 실측 · 수집은 Notion · Linear. 나머지 주소 · 방식은 실측 후 고친다 (09 C1).
+//! 제공자 정의. 실측 · 수집은 Notion · Linear 부터. 나머지 주소 · 방식은 실측 후 고친다.
 
 use serde::{Deserialize, Serialize};
 use tting_os_base::{AppError, AppResult};
 
-/// 연결 방식. 숫자는 05 §1 의 시도 순서.
+/// 연결 방식. `ORDER` 가 시도 순서.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Method {
@@ -155,7 +155,7 @@ pub const PROVIDERS: [Provider; 6] = [
     },
 ];
 
-/// tting 계정 로그인 (03 §3-2). 연결 화면 목록에는 넣지 않는다. 주소는 `tting.mcp_url` 을 따른다.
+/// tting 계정 로그인. 연결 화면 목록에는 넣지 않는다. 주소는 `tting.mcp_url` 을 따른다.
 pub const TTING: Provider = Provider {
     id: "tting",
     name_key: "server.provider.tting",

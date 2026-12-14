@@ -104,7 +104,7 @@ fn initialize(id: u64) -> Value {
     })
 }
 
-/// MCP 주소 → OAuth 서버. 401 의 `resource_metadata` 가 없으면 well-known 을 직접 본다 (05 §8-1).
+/// MCP 주소 → OAuth 서버. 401 의 `resource_metadata` 가 없으면 well-known 을 직접 본다.
 pub async fn discover(http: &dyn Http, mcp_url: &str) -> AppResult<AuthServer> {
     let probe = http
         .exchange(
@@ -184,46 +184,52 @@ pub async fn discover(http: &dyn Http, mcp_url: &str) -> AppResult<AuthServer> {
 }
 
 /// 동적 등록 (RFC 7591). 공개 클라이언트로만 쓴다: 응답에 `client_secret` 이 오면 한 번 다시 등록해 보고,
-/// 그래도 오면 그 `client_id` 를 쓰되 시크릿은 버린다 (05 §8-3).
+/// 그래도 오면 그 `client_id` 를 쓰되 시크릿은 버린다.
 pub async fn register(http: &dyn Http, endpoint: &str, redirect_uri: &str) -> AppResult<String> {
-    let mut last = None;
-    for _ in 0..2 {
-        let r = http
-            .exchange(
-                "POST",
-                endpoint,
-                &[("Accept".into(), "application/json".into())],
-                Some(Body::Json(json!({
-                    "client_name": "tting-os",
-                    "redirect_uris": [redirect_uri],
-                    "grant_types": ["authorization_code", "refresh_token"],
-                    "response_types": ["code"],
-                    "token_endpoint_auth_method": "none",
-                }))),
-            )
-            .await?;
-        let v = r.json();
-        let Some(id) = v
-            .get("client_id")
-            .and_then(Value::as_str)
-            .filter(|_| r.ok())
-        else {
-            return Err(AppError::unavailable(format!(
-                "client registration failed {}: {}",
-                r.status,
-                tting_os_scrub::scrubbed_line(&r.body, 200)
-            )));
-        };
-        let confidential = v
-            .get("client_secret")
-            .and_then(Value::as_str)
-            .is_some_and(|s| !s.is_empty());
-        last = Some(id.to_string());
-        if !confidential {
-            break;
-        }
+    let (id, confidential) = register_once(http, endpoint, redirect_uri).await?;
+    if !confidential {
+        return Ok(id);
     }
-    last.ok_or_else(|| AppError::internal("registration"))
+    Ok(register_once(http, endpoint, redirect_uri).await?.0)
+}
+
+/// `(client_id, 시크릿이 왔는가)`.
+async fn register_once(
+    http: &dyn Http,
+    endpoint: &str,
+    redirect_uri: &str,
+) -> AppResult<(String, bool)> {
+    let r = http
+        .exchange(
+            "POST",
+            endpoint,
+            &[("Accept".into(), "application/json".into())],
+            Some(Body::Json(json!({
+                "client_name": "tting-os",
+                "redirect_uris": [redirect_uri],
+                "grant_types": ["authorization_code", "refresh_token"],
+                "response_types": ["code"],
+                "token_endpoint_auth_method": "none",
+            }))),
+        )
+        .await?;
+    let v = r.json();
+    let Some(id) = v
+        .get("client_id")
+        .and_then(Value::as_str)
+        .filter(|_| r.ok())
+    else {
+        return Err(AppError::unavailable(format!(
+            "client registration failed {}: {}",
+            r.status,
+            tting_os_scrub::scrubbed_line(&r.body, 200)
+        )));
+    };
+    let confidential = v
+        .get("client_secret")
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.is_empty());
+    Ok((id.to_string(), confidential))
 }
 
 /// JSON 본문 또는 SSE(`data:` 줄) 에서 JSON-RPC 응답 하나.
@@ -263,7 +269,6 @@ pub fn tool_value(result: &Value) -> Value {
     serde_json::from_str(&text).unwrap_or(Value::String(text))
 }
 
-/// MCP 세션 하나.
 pub struct Session<'a> {
     http: &'a dyn Http,
     url: String,

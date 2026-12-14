@@ -61,18 +61,20 @@ fn query(q: &SearchQuery) -> Vec<(&'static str, String)> {
 /// MCP 도구가 업무 거절(`isError`)로 돌려준 코드를 화면 문구로.
 fn tool_error(e: AppError) -> AppError {
     let text = e.to_string();
-    match () {
-        _ if matches!(e, AppError::Forbidden(_)) => signed_out(),
-        _ if text.contains("RUN_PACK_EXHAUSTED") => AppError::conflict(text)
-            .with_key("server.error.market_run_pack_exhausted", Default::default()),
-        _ if text.contains("AI_CONSENT_REQUIRED") => AppError::forbidden(text).with_key(
+    if matches!(e, AppError::Forbidden(_)) {
+        signed_out()
+    } else if text.contains("RUN_PACK_EXHAUSTED") {
+        AppError::conflict(text)
+            .with_key("server.error.market_run_pack_exhausted", Default::default())
+    } else if text.contains("AI_CONSENT_REQUIRED") {
+        AppError::forbidden(text).with_key(
             "server.error.market_ai_consent_required",
             Default::default(),
-        ),
-        _ if text.contains("SKU_TAKEN_DOWN") => {
-            AppError::conflict(text).with_key("server.error.market_taken_down", Default::default())
-        }
-        _ => e,
+        )
+    } else if text.contains("SKU_TAKEN_DOWN") {
+        AppError::conflict(text).with_key("server.error.market_taken_down", Default::default())
+    } else {
+        e
     }
 }
 

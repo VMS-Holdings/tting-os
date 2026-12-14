@@ -1,4 +1,4 @@
-//! `tting-os plugin-mcp <id>` — 독립 stdio MCP 의 CLI 심 (04 §8). 앱 서버 없이 `state.json` 과 스냅샷만으로 돈다.
+//! `tting-os plugin-mcp <id>` — 독립 stdio MCP 의 CLI 심. 앱 서버 없이 `state.json` 과 스냅샷만으로 돈다.
 
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
@@ -8,21 +8,19 @@ use tting_os_base::{AppError, AppResult};
 use tting_os_config::Paths;
 use tting_os_secrets::{SecretKey, SecretStore};
 
-use crate::registry::vars;
+use tting_os_base::vars;
 
 /// 지금 버전의 `server.bin` 을 `mcp.args` 로 띄우고 표준 입출력을 잇는다. 종료 코드를 돌려준다.
 pub async fn run(paths: &Paths, secrets: &dyn SecretStore, id: &str, lang: &str) -> AppResult<i32> {
-    let (dir, m, _) = crate::state::current_dir(paths, id).ok_or_else(|| {
-        AppError::not_found(format!("plugin {id} is not installed"))
-            .with_key("server.error.plugin_not_installed", vars(&[("id", id)]))
-    })?;
+    let (dir, m, _) =
+        crate::state::current_dir(paths, id).ok_or_else(|| crate::service::not_installed(id))?;
     let (Some(server), Some(mcp)) = (&m.server, &m.mcp) else {
         return Err(AppError::not_found(format!("{id} has no MCP server"))
             .with_key("server.error.plugin_no_mcp", vars(&[("id", id)])));
     };
     let mut first = Map::new();
     for key in m.secret_keys() {
-        let k = SecretKey::parse(&format!("plugins/{id}/{key}"))?;
+        let k = SecretKey::parse(&crate::state::secret_ref(id, &key))?;
         if let Some(v) = secrets.get(&k).await? {
             first.insert(key, Value::from(v.expose()));
         }

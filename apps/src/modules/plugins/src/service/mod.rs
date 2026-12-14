@@ -1,0 +1,209 @@
+//! PluginService — 레지스트리 · 설치/업데이트/롤백(직렬 큐) · 권한 동의 · 활성 인스턴스 · tick · 자동 업데이트.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use serde_json::{Map, Value, json};
+use tokio::sync::{Mutex, RwLock};
+use tting_os_base::{AppError, AppResult, vars};
+use tting_os_config::EditOp;
+use tting_os_runtime::Ctx;
+use tting_os_secrets::{SecretKey, SecretString};
+use tting_os_server_kit::NoticeLevel;
+
+use crate::host::{Proc, Reverse, SpawnSpec, USER_ERROR};
+use crate::locale::Messages;
+use crate::manifest::Manifest;
+use crate::registry::{self, Asset, RegPlugin, Registry, Remote};
+use crate::state::{self, PluginState, States};
+
+const CALL_TIMEOUT: Duration = Duration::from_secs(120);
+const ACTIVATE_TIMEOUT: Duration = Duration::from_secs(60);
+const PAGE_TIMEOUT: Duration = Duration::from_secs(30);
+const REGISTRY_TTL_H: i64 = 6;
+const UPDATE_EVERY_H: i64 = 24;
+const NOT_CONNECTED: i64 = -32001;
+const NOTIFY_MAX_CHARS: usize = 300;
+const TICK_TIMEOUT: Duration = Duration::from_secs(50);
+/// `lang_changed` · `config_changed` 처럼 알리기만 하는 요청.
+const NOTIFY_TIMEOUT: Duration = Duration::from_secs(10);
+
+struct Instance {
+    manifest: Manifest,
+    dir: PathBuf,
+    dev: bool,
+    proc: Option<Arc<Proc>>,
+    methods: Vec<String>,
+    tick: bool,
+    page: bool,
+}
+
+struct CachedRegistry {
+    reg: Arc<Registry>,
+    fetched_at: DateTime<Utc>,
+}
+
+struct Staged {
+    dir: PathBuf,
+    manifest: Manifest,
+}
+
+pub struct PluginService {
+    ctx: Arc<Ctx>,
+    remote: Remote,
+    keys: Vec<String>,
+    platform: String,
+    app_version: String,
+    instances: RwLock<HashMap<String, Arc<Instance>>>,
+    ops: Mutex<()>,
+    registry: RwLock<Option<CachedRegistry>>,
+    registry_error: std::sync::RwLock<Option<String>>,
+    staged: Mutex<HashMap<String, Staged>>,
+    lang: std::sync::RwLock<String>,
+    me: Weak<PluginService>,
+}
+
+pub(crate) fn not_installed(id: &str) -> AppError {
+    AppError::not_found(format!("plugin {id} is not installed"))
+        .with_key("server.error.plugin_not_installed", vars(&[("id", id)]))
+}
+
+fn not_in_registry(id: &str) -> AppError {
+    AppError::not_found(format!("plugin {id} is not in the registry"))
+        .with_key("server.error.plugin_not_in_registry", vars(&[("id", id)]))
+}
+
+fn not_running(id: &str) -> AppError {
+    AppError::not_found(format!("plugin {id} is not running"))
+        .with_key("server.error.plugin_not_running", vars(&[("id", id)]))
+}
+
+fn delisted(id: &str) -> AppError {
+    AppError::forbidden(format!("plugin {id} is delisted"))
+        .with_key("server.error.plugin_delisted", vars(&[("id", id)]))
+}
+
+fn secret_key(id: &str, key: &str) -> AppResult<SecretKey> {
+    SecretKey::parse(&state::secret_ref(id, key))
+}
+
+impl PluginService {
+    pub fn new(ctx: Arc<Ctx>, remote: Remote, keys: Vec<String>) -> Arc<Self> {
+        let lang = ctx.lang();
+        Arc::new_cyclic(|me| Self {
+            ctx,
+            remote,
+            keys,
+            platform: tting_os_platform::platform_name().to_string(),
+            app_version: tting_os_base::VERSION.to_string(),
+            instances: RwLock::default(),
+            ops: Mutex::new(()),
+            registry: RwLock::default(),
+            registry_error: Default::default(),
+            staged: Mutex::default(),
+            lang: std::sync::RwLock::new(lang),
+            me: me.clone(),
+        })
+    }
+
+    fn repo(&self) -> String {
+        self.ctx.config().plugins.repo
+    }
+
+    fn read_state(&self) -> States {
+        state::read(&self.ctx.paths)
+    }
+
+    fn update_state(&self, id: &str, f: impl FnOnce(&mut PluginState)) -> AppResult<PluginState> {
+        let mut s = self.read_state();
+        let e = s.entry(id.to_string()).or_default();
+        f(e);
+        let out = e.clone();
+        state::write(&self.ctx.paths, &s)?;
+        Ok(out)
+    }
+
+    fn installed_dir(&self, id: &str, ver: &str) -> PathBuf {
+        state::installed_dir(&self.ctx.paths, id, ver)
+    }
+
+    fn user_skills_root(&self, id: &str) -> PathBuf {
+        state::user_skills_dir(&self.ctx.paths, id)
+    }
+
+    fn lang(&self) -> String {
+        self.lang.read().expect("lang").clone()
+    }
+
+    fn page_base(&self, id: &str) -> String {
+        format!("{}/plugins/{id}", self.ctx.config().ports.app_url())
+    }
+
+    fn changed(&self) {
+        self.ctx.events.changed("plugins");
+    }
+
+    /// 화면이 누르면 `screen` 의 그 플러그인으로 간다.
+    fn notice(&self, level: NoticeLevel, key: &str, vars: Value, screen: &str, id: &str) {
+        self.ctx
+            .events
+            .notice(level, key, vars, Some(json!({"screen": screen, "key": id})));
+    }
+}
+
+mod catalog;
+mod install;
+mod list;
+mod run;
+mod settings;
+
+/// 플러그인 프로세스 환경변수. 비밀 · `.env` 경로는 넘기지 않는다.
+pub(crate) fn plugin_env(
+    paths: &tting_os_config::Paths,
+    m: &Manifest,
+    dir: &Path,
+    lang: &str,
+) -> Vec<(String, String)> {
+    let s = |p: PathBuf| p.to_string_lossy().to_string();
+    vec![
+        ("TTING_OS_PLUGIN_ID".into(), m.id.clone()),
+        ("TTING_OS_PLUGIN_VERSION".into(), m.version.clone()),
+        ("TTING_OS_PLUGIN_DIR".into(), s(dir.to_path_buf())),
+        (
+            "TTING_OS_PLUGIN_DATA".into(),
+            s(paths.plugin_data_dir(&m.id)),
+        ),
+        (
+            "TTING_OS_SKILLS_DIR".into(),
+            s(state::user_skills_dir(paths, &m.id)),
+        ),
+        ("TTING_OS_LANG".into(), lang.to_string()),
+        (
+            "PATH".into(),
+            tting_os_platform::user_path(std::env::var_os("PATH").as_deref())
+                .to_string_lossy()
+                .to_string(),
+        ),
+    ]
+}
+
+/// 클라이언트별 MCP 등록 명령. 플러그인이 업데이트돼도 명령은 그대로다.
+pub fn mcp_command(client: &str, name: &str, id: &str) -> AppResult<String> {
+    let server = format!("tting-os-{name}");
+    Ok(match client {
+        "claude" => format!("claude mcp add --scope user {server} -- tting-os plugin-mcp {id}"),
+        "codex" => format!("codex mcp add {server} -- tting-os plugin-mcp {id}"),
+        "gemini" => format!("gemini mcp add --scope user {server} tting-os plugin-mcp {id}"),
+        "generic" => {
+            json!({"mcpServers": {server: {"command": "tting-os", "args": ["plugin-mcp", id]}}})
+                .to_string()
+        }
+        other => {
+            return Err(AppError::invalid(format!("unknown client {other}"))
+                .with_key("server.error.plugin_mcp_client", vars(&[("client", other)])));
+        }
+    })
+}

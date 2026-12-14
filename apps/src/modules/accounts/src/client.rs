@@ -1,13 +1,14 @@
-//! 토큰을 받아 가는 쪽 (memory-server 수집기 · CLI). 갱신은 앱 서버의 단일 갱신자만 한다 (05 §4).
+//! 토큰을 받아 가는 쪽 (memory-server 수집기 · CLI). 갱신은 앱 서버의 단일 갱신자만 한다.
 //! 앱 서버가 꺼져 있으면 키 저장소를 읽기만 하고, 만료된 토큰은 내주지 않는다.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use serde_json::{Value, json};
+use serde_json::json;
 use tting_os_base::{AppError, AppResult};
 use tting_os_secrets::SecretStore;
+use tting_os_server_kit::AgentClient;
 
 use crate::oauth::check_resource;
 use crate::store;
@@ -21,16 +22,20 @@ pub const TOKEN_EXPIRED: &str = "server.error.account_token_expired";
 pub const REFRESH_FAILED: &str = "server.error.account_refresh_failed";
 pub const RESOURCE_MISMATCH: &str = "server.error.account_resource_mismatch";
 
-const SKIP_KEYS: [&str; 4] = [
+const TOKEN_TIMEOUT: Duration = Duration::from_secs(40);
+
+/// 봉투에서 되살리는 계정 오류 키.
+const ACCOUNT_KEYS: &[&str] = &[
     NOT_CONNECTED,
     NEEDS_REAUTH,
     TOKEN_EXPIRED,
     RESOURCE_MISMATCH,
+    REFRESH_FAILED,
 ];
 
-/// 수집기가 `skipped` 로 넘길 계정 오류인가.
+/// 수집기가 `skipped` 로 넘길 계정 오류인가. 갱신 실패는 다시 시도할 일이라 넣지 않는다.
 pub fn is_account_key(key: &str) -> bool {
-    SKIP_KEYS.contains(&key)
+    key != REFRESH_FAILED && ACCOUNT_KEYS.contains(&key)
 }
 
 #[async_trait]
@@ -82,19 +87,16 @@ pub async fn read_only(
 /// 앱 서버 `accounts.access_token` 을 부르고, 닿지 않으면 [`read_only`].
 pub struct AppServerTokens {
     secrets: Arc<dyn SecretStore>,
-    url: String,
-    http: reqwest::Client,
+    app: AgentClient,
 }
 
 impl AppServerTokens {
     pub fn new(secrets: Arc<dyn SecretStore>, app_base: &str) -> Self {
         Self {
             secrets,
-            url: format!("{}{INTERNAL_PATH}", app_base.trim_end_matches('/')),
-            http: reqwest::Client::builder()
-                .timeout(Duration::from_secs(40))
-                .build()
-                .expect("http client"),
+            app: AgentClient::new(app_base, TOKEN_TIMEOUT)
+                .path(INTERNAL_PATH)
+                .keys(ACCOUNT_KEYS),
         }
     }
 }
@@ -103,46 +105,17 @@ impl AppServerTokens {
 impl Tokens for AppServerTokens {
     async fn access_token(&self, account: &str, resource: Option<&str>) -> AppResult<String> {
         let body = json!({"method": "accounts.access_token", "args": {"account": account, "resource": resource}});
-        let resp = match self.http.post(&self.url).json(&body).send().await {
-            Ok(r) => r,
+        let v = match self.app.post(None, &body).await {
+            Ok(v) => v,
             Err(e) if e.is_connect() => {
                 return read_only(self.secrets.as_ref(), account, resource).await;
             }
             Err(e) => return Err(AppError::unavailable(format!("app server: {e}"))),
         };
-        let v: Value = resp
-            .json()
-            .await
-            .map_err(|e| AppError::unavailable(format!("app server: {e}")))?;
-        if v["ok"] == true {
-            return v["value"]["access_token"]
-                .as_str()
-                .map(str::to_string)
-                .ok_or_else(|| AppError::internal("accounts.access_token: no access_token"));
-        }
-        Err(error_from(&v["error"]))
-    }
-}
-
-/// RPC 오류 봉투 → `AppError` (계정 오류 키는 되살린다).
-fn error_from(e: &Value) -> AppError {
-    let msg = e["message"].as_str().unwrap_or("error").to_string();
-    let err = match e["code"].as_str().unwrap_or_default() {
-        "invalid" => AppError::invalid(msg),
-        "not_found" => AppError::not_found(msg),
-        "conflict" => AppError::conflict(msg),
-        "forbidden" => AppError::forbidden(msg),
-        "unavailable" => AppError::unavailable(msg),
-        _ => AppError::internal(msg),
-    };
-    let key = e["key"].as_str().unwrap_or_default();
-    match SKIP_KEYS
-        .iter()
-        .chain([&REFRESH_FAILED])
-        .find(|k| **k == key)
-    {
-        Some(k) => err.with_key(k, e["vars"].as_object().cloned().unwrap_or_default()),
-        None => err,
+        tting_os_server_kit::open_envelope(v, ACCOUNT_KEYS)?["access_token"]
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| AppError::internal("accounts.access_token: no access_token"))
     }
 }
 
@@ -194,13 +167,8 @@ mod tests {
     }
 
     #[test]
-    fn envelope_keys_survive() {
-        let e = error_from(
-            &json!({"code": "forbidden", "message": "m", "key": NEEDS_REAUTH, "vars": {"account": "a"}}),
-        );
-        assert_eq!(e.vars()["account"], "a");
-        assert_eq!(e.key(), Some(NEEDS_REAUTH));
-        assert!(is_account_key(e.key().unwrap()));
-        assert_eq!(error_from(&json!({"code": "unavailable"})).key(), None);
+    fn account_keys() {
+        assert!(is_account_key(NEEDS_REAUTH));
+        assert!(!is_account_key(REFRESH_FAILED));
     }
 }

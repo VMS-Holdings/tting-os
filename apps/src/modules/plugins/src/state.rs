@@ -1,4 +1,4 @@
-//! `~/.tting/plugins/state.json` (b02 §1) — 서버와 CLI 심(`plugin-mcp`)이 같이 읽는다.
+//! `~/.tting/plugins/state.json` — 서버와 CLI 심(`plugin-mcp`)이 같이 읽는다.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -32,7 +32,7 @@ pub struct PluginState {
 
 pub type States = BTreeMap<String, PluginState>;
 
-pub fn file(paths: &Paths) -> PathBuf {
+fn file(paths: &Paths) -> PathBuf {
     paths.plugins_dir().join("state.json")
 }
 
@@ -59,18 +59,18 @@ pub fn read_manifest(dir: &Path) -> AppResult<Manifest> {
     let text = std::fs::read_to_string(dir.join("plugin.json")).map_err(|e| {
         AppError::invalid(format!("plugin.json: {e}")).with_key(
             "server.error.plugin_manifest_invalid",
-            crate::registry::vars(&[("reason", &e.to_string())]),
+            tting_os_base::vars(&[("reason", &e.to_string())]),
         )
     })?;
     manifest::parse(&text).map_err(|e| {
         AppError::invalid(format!("plugin.json: {e}")).with_key(
             "server.error.plugin_manifest_invalid",
-            crate::registry::vars(&[("reason", &e)]),
+            tting_os_base::vars(&[("reason", &e)]),
         )
     })
 }
 
-/// `TTING_OS_PLUGIN_DEV=/abs/a:/abs/b` 개발 폴더 (04 §4-3).
+/// `TTING_OS_PLUGIN_DEV=/abs/a:/abs/b` 개발 폴더.
 pub fn dev_dirs() -> Vec<PathBuf> {
     std::env::var_os("TTING_OS_PLUGIN_DEV")
         .map(|s| {
@@ -81,17 +81,35 @@ pub fn dev_dirs() -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
+/// 그 플러그인을 띄우는 개발 폴더.
+pub(crate) fn dev_dir(id: &str) -> Option<(PathBuf, Manifest)> {
+    dev_dirs().into_iter().find_map(|d| {
+        let m = read_manifest(&d).ok()?;
+        (m.id == id).then_some((d, m))
+    })
+}
+
 /// 지금 쓰는 플러그인 폴더: 개발 폴더 → 설치된 버전.
 pub fn current_dir(paths: &Paths, id: &str) -> Option<(PathBuf, Manifest, bool)> {
-    for d in dev_dirs() {
-        if let Ok(m) = read_manifest(&d)
-            && m.id == id
-        {
-            return Some((d, m, true));
-        }
+    if let Some((d, m)) = dev_dir(id) {
+        return Some((d, m, true));
     }
     let ver = read(paths).get(id)?.version.clone()?;
     let dir = installed_dir(paths, id, &ver);
     let m = read_manifest(&dir).ok()?;
     Some((dir, m, false))
+}
+
+/// 사용자가 고친 스킬 사본을 두는 곳.
+pub(crate) fn user_skills_dir(paths: &Paths, id: &str) -> PathBuf {
+    paths.user_skills_dir().join("plugins").join(id)
+}
+
+/// 키 저장소의 플러그인 비밀 `plugins/<id>/<key>`.
+pub(crate) fn secret_ref(id: &str, key: &str) -> String {
+    format!("{}{key}", secret_prefix(id))
+}
+
+pub(crate) fn secret_prefix(id: &str) -> String {
+    format!("plugins/{id}/")
 }
