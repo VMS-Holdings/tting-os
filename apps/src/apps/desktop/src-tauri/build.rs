@@ -8,8 +8,7 @@ fn main() {
     tauri_build::build()
 }
 
-/// macOS 묶음의 언어 자원 (06 §3): `Info.plist` 의 CFBundleLocalizations 와 언어별 `InfoPlist.strings`.
-/// 문구 원본은 `apps/locales`, 결과는 `apps/.cache/macos-bundle` (tauri.bundle.conf.json 이 묶는다).
+/// macOS 묶음의 언어 자원 (06 §3). 결과는 `apps/.cache/macos-bundle`, tauri.bundle.conf.json 이 묶는다.
 fn macos_localizations() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("manifest dir"));
     let apps = manifest.join("../../../..");

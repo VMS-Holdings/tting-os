@@ -12,7 +12,6 @@ use crate::Shell;
 const FIRST_CHECK: Duration = Duration::from_secs(30);
 const INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
-/// 설치를 마치고 다시 시작을 기다리는 버전.
 #[derive(Default)]
 pub struct Pending(Mutex<Option<String>>);
 
