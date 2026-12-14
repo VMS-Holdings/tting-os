@@ -1,12 +1,32 @@
-// 화면 언어. 바꾸면 재시작 없이 모든 화면 · 트레이 · 요청 헤더가 따라간다 (06 §7).
+// 화면 언어. 바꾸면 재시작 없이 모든 화면 · 트레이 · 요청 헤더가 따라간다.
 import * as React from 'react'
 import { fromFiles, resolveLanguage, translate, type Lang, type Vars } from '@tting-os/i18n'
 import { setErrorTranslator, setRequestLanguage, shell } from './api'
+import type en_batch from '../../../../locales/en/batch.json'
+import type en_chat from '../../../../locales/en/chat.json'
+import type en_common from '../../../../locales/en/common.json'
+import type en_docs from '../../../../locales/en/docs.json'
+import type en_graph from '../../../../locales/en/graph.json'
+import type en_help from '../../../../locales/en/help.json'
+import type en_market from '../../../../locales/en/market.json'
+import type en_members from '../../../../locales/en/members.json'
+import type en_memo from '../../../../locales/en/memo.json'
+import type en_notes from '../../../../locales/en/notes.json'
+import type en_plugins from '../../../../locales/en/plugins.json'
+import type en_search from '../../../../locales/en/search.json'
+import type en_server from '../../../../locales/en/server.json'
+import type en_settings from '../../../../locales/en/settings.json'
+import type en_shell from '../../../../locales/en/shell.json'
+import type en_tasks from '../../../../locales/en/tasks.json'
+import type en_today from '../../../../locales/en/today.json'
+import type en_tools from '../../../../locales/en/tools.json'
+import type en_trigger from '../../../../locales/en/trigger.json'
+import type en_work from '../../../../locales/en/work.json'
 
 const files = import.meta.glob<Record<string, string>>('../../../../locales/*/*.json', { eager: true, import: 'default' })
 const messages = fromFiles(files)
 
-let current: Lang = resolveLanguage(null, typeof navigator !== 'undefined' ? navigator.language : null)
+let current: Lang = resolveLanguage(null, navigator.language)
 const subs = new Set<() => void>()
 
 function apply(l: Lang) {
@@ -29,26 +49,34 @@ export function setLang(l: string) {
   }
 }
 
-/** 문구 키 `<ns>.<key>` (apps/locales/<lang>/<ns>.json) */
-export type MsgKey = string
+type Catalog = { batch: typeof en_batch; chat: typeof en_chat; common: typeof en_common; docs: typeof en_docs; graph: typeof en_graph; help: typeof en_help; market: typeof en_market; members: typeof en_members; memo: typeof en_memo; notes: typeof en_notes; plugins: typeof en_plugins; search: typeof en_search; server: typeof en_server; settings: typeof en_settings; shell: typeof en_shell; tasks: typeof en_tasks; today: typeof en_today; tools: typeof en_tools; trigger: typeof en_trigger; work: typeof en_work }
+/** 문구 키 `<ns>.<key>`: en 파일에 있는 키만 (오타는 타입 오류) */
+export type MsgKey = { [N in keyof Catalog]: `${N}.${Extract<keyof Catalog[N], string>}` }[keyof Catalog]
 
 export function t(key: MsgKey, vars?: Vars): string {
   return translate(messages, current, key, vars)
 }
 
+const subscribe = (f: () => void) => {
+  subs.add(f)
+  return () => {
+    subs.delete(f)
+  }
+}
+
+/** 서버 · 매니페스트가 정한 키(오류 key · 알림 · 제공자 이름 · 서버 값으로 고르는 키). 없으면 키 그대로 */
+export function tKey(key: string, vars?: Vars): string {
+  return translate(messages, current, key, vars)
+}
+
+/** 언어가 바뀌면 다시 그린다 */
 export function useT(): typeof t {
-  const [, force] = React.useReducer((x: number) => x + 1, 0)
-  React.useEffect(() => {
-    subs.add(force)
-    return () => {
-      subs.delete(force)
-    }
-  }, [])
+  React.useSyncExternalStore(subscribe, getLang)
   return t
 }
 
 apply(current)
-setErrorTranslator(t)
+setErrorTranslator(tKey)
 
 export function ago(iso: string | null | undefined, now = Date.now()): string {
   if (!iso) return ''

@@ -7,6 +7,7 @@ import { call, withTimeout } from '../../api'
 import type { DuplicateCheck, DuplicateVerdict, JudgedDuplicate } from '../../api-types'
 import { type MsgKey, useT } from '../../i18n'
 import { act } from '../../shell/data'
+import { useDebounced } from '../../shell/debounce'
 import { go, taskRoute } from '../../shell/nav'
 import { statusLabel } from '../../parts/task'
 
@@ -30,35 +31,33 @@ export function TaskComposer() {
   const [ignored, setIgnored] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
 
+  const settled = useDebounced(title.trim(), CHECK_DELAY_MS)
   React.useEffect(() => {
-    const q = title.trim()
+    const q = settled
     if (q.length < MIN_TITLE) {
       setDup(null)
       return
     }
     let live = true
-    const h = setTimeout(() => {
-      withTimeout(call('knowledge.check_duplicate', { title: q }), CHECK_TIMEOUT_MS).then(
-        (r) => {
-          if (!live) return
-          setDup(r)
-          setJudged(null)
-          if (!r.needsLlmJudge || !r.matches.length) return
-          // 모호 구간: 판정 모델 토너먼트 (기다리는 동안 배너는 그대로)
-          setJudging(true)
-          withTimeout(call('knowledge.judge_duplicate', { title: q }), JUDGE_TIMEOUT_MS)
-            .then((j) => live && j.judged && setJudged({ title: q, r: j }), () => {})
-            .finally(() => live && setJudging(false))
-        },
-        () => live && setDup(null), // 실패는 조용히 넘긴다
-      )
-    }, CHECK_DELAY_MS)
+    withTimeout(call('knowledge.check_duplicate', { title: q }), CHECK_TIMEOUT_MS).then(
+      (r) => {
+        if (!live) return
+        setDup(r)
+        setJudged(null)
+        if (!r.needsLlmJudge || !r.matches.length) return
+        // 모호 구간: 판정 모델 토너먼트 (기다리는 동안 배너는 그대로)
+        setJudging(true)
+        withTimeout(call('knowledge.judge_duplicate', { title: q }), JUDGE_TIMEOUT_MS)
+          .then((j) => live && j.judged && setJudged({ title: q, r: j }), () => {})
+          .finally(() => live && setJudging(false))
+      },
+      () => live && setDup(null), // 중복 검사는 막지 않는 경고라 실패하면 배너만 내린다
+    )
     return () => {
       live = false
-      clearTimeout(h)
       setJudging(false)
     }
-  }, [title])
+  }, [settled])
 
   const submit = async (open: boolean) => {
     const q = title.trim()

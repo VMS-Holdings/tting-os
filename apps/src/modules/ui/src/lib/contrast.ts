@@ -22,8 +22,3 @@ export function contrast(a: Rgb, b: Rgb): number {
   const [hi, lo] = la > lb ? [la, lb] : [lb, la]
   return (hi + 0.05) / (lo + 0.05)
 }
-
-/** 투명도가 있는 색을 바탕 위에 합성 */
-export function over(fg: Rgb, alpha: number, bg: Rgb): Rgb {
-  return [0, 1, 2].map((i) => Math.round(fg[i]! * alpha + bg[i]! * (1 - alpha))) as Rgb
-}

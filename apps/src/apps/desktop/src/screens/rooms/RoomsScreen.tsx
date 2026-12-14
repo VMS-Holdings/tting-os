@@ -90,7 +90,7 @@ function RoomList({
       </div>
       <ScrollArea className="flex-1">
         <div className="flex flex-col gap-2 px-2 py-2">
-          {error ? <ErrorLine className="px-2" onRetry={reload}>{error}</ErrorLine> : null}
+          {error ? <ErrorLine className="px-2" onRetry={reload} retryLabel={t('common.retry')}>{error}</ErrorLine> : null}
           {!rooms && !error ? <SkeletonList rows={6} className="px-1" /> : null}
           {rooms && !rooms.length ? <EmptyState compact title={t('chat.no_rooms')} /> : null}
           {days.map(([day, list]) => (

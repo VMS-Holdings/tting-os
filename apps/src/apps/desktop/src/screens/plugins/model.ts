@@ -3,7 +3,7 @@ import type { PluginCatalog, PluginCatalogItem, PluginFrameInfo, PluginItem } fr
 
 const SCHEME_BASE = 'tting-os-plugin://'
 const WINDOWS_BASE = 'http://tting-os-plugin.localhost/'
-/** 정적 UI 주소. Windows WebView2 는 커스텀 프로토콜을 http 의 localhost 하위 이름으로만 연다 (b02 §6-1) */
+/** 정적 UI 주소. Windows WebView2 는 커스텀 프로토콜을 http 의 localhost 하위 이름으로만 연다 */
 export function frameSrc(f: Pick<PluginFrameInfo, 'id' | 'entry' | 'version'>, platform: string | undefined): string {
   const path = `${encodeURIComponent(f.entry)}?v=${encodeURIComponent(f.version)}`
   const base = platform?.startsWith('windows') ? WINDOWS_BASE : SCHEME_BASE

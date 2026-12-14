@@ -1,14 +1,14 @@
 // Run 상태 → 점 색 · 이름, Run A/B/C 이름표
 import type { Tone } from '@tting-os/ui'
 import type { Run, RunState } from '../../api-types'
-import { type MsgKey, t } from '../../i18n'
+import { t } from '../../i18n'
 
 export const runTone = (s: RunState): Tone =>
   s === 'planning' || s === 'working' ? 'accent' : s === 'waiting' ? 'warn' : s === 'done' ? 'ok' : s === 'failed' ? 'danger' : 'idle'
 
 export const runLive = (s: RunState) => s === 'queued' || s === 'planning' || s === 'working'
 
-export const runStateLabel = (s: RunState) => t(`chat.run_${s}` as MsgKey)
+export const runStateLabel = (s: RunState) => t(`chat.run_${s}`)
 
 /** 할 일 안 순번으로 Run A, B, C … */
 export function runLetters(runs: Run[]): Map<string, string> {
@@ -36,4 +36,4 @@ export function runGroup(r: Run): RunGroup {
 export const canRestart = (s: RunState) => s === 'stopped' || s === 'failed' || s === 'done'
 export const canRestartSession = (r: Run) => (r.state === 'planning' || r.state === 'working' || r.state === 'waiting') && !!r.session_id
 
-export const groupKey = (g: RunGroup) => `chat.group_${g}` as MsgKey
+export const groupKey = (g: RunGroup) => `chat.group_${g}` as const

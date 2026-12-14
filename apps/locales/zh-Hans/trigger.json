@@ -13,7 +13,6 @@
   "last_checked": "检查于 {when}",
   "last_changed": "变化于 {when}",
   "sched_hourly": "每小时",
-  "sched_every": "每 {n} 分钟",
   "sched_daily": "每天 {time}",
   "never": "从不",
   "pause": "暂停",

@@ -1,4 +1,4 @@
-// Marketplace (03 §7): 홈 · 검색 · 상세 · 내 상품. 상품 이름 · 설명은 tting 이 준 언어 그대로, 고정 문구만 t().
+// Marketplace: 홈 · 검색 · 상세 · 내 상품. 상품 이름 · 설명은 tting 이 준 언어 그대로, 고정 문구만 t().
 import {
   AlertDialog,
   Avatar,
@@ -25,7 +25,7 @@ import { ArrowLeft, PackageOpen, Search, Store } from 'lucide-react'
 import * as React from 'react'
 import { fixtureMode, openUrl, revealPath } from '../../api'
 import type { MarketDetail, MarketQuery, MarketRun, SkuCard, SkuKind } from '../../api-types'
-import { ago, useT } from '../../i18n'
+import { ago, getLang, tKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
 import { useSettings } from '../settings/useSettings'
@@ -102,7 +102,7 @@ export default function MarketScreen({ route, active }: ScreenProps) {
 function price(c: SkuCard): string | null {
   const minor = c.promotion ? c.promotion.priceMinor : c.priceMinor
   if (minor === null) return null
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(minor / 100)
+  return new Intl.NumberFormat(getLang(), { style: 'currency', currency: 'USD' }).format(minor / 100)
 }
 
 function SkuBadges({ c }: { c: SkuCard }) {
@@ -247,7 +247,7 @@ function SearchTab({ active, initialCategory }: { active: boolean; initialCatego
         </div>
       ) : null}
       <Offline on={res.data?.offline} />
-      {res.error ? <ErrorLine onRetry={res.reload}>{res.error}</ErrorLine> : null}
+      {res.error ? <ErrorLine onRetry={res.reload} retryLabel={t('common.retry')}>{res.error}</ErrorLine> : null}
       {!res.data ? (
         <SkeletonList rows={4} />
       ) : res.data.items.length + more.length === 0 ? (
@@ -338,7 +338,7 @@ function Detail({ skuId, active, onSignIn }: { skuId: string; active: boolean; o
             subtitle={r.description ?? undefined}
             meta={
               <>
-                <Badge tone="neutral">{t(`market.req.${r.refKind}`)}</Badge>
+                <Badge tone="neutral">{tKey(`market.req.${r.refKind}`)}</Badge>
                 {r.required ? null : <Badge tone="outline">{t('market.optional')}</Badge>}
               </>
             }
@@ -403,7 +403,7 @@ function Mine({ active }: { active: boolean }) {
   return (
     <div className="flex flex-col gap-6 px-6 py-4">
       <Section title={t('market.mine.runs')} count={runs.data?.items.length}>
-        {runs.error ? <ErrorLine onRetry={runs.reload}>{runs.error}</ErrorLine> : null}
+        {runs.error ? <ErrorLine onRetry={runs.reload} retryLabel={t('common.retry')}>{runs.error}</ErrorLine> : null}
         {runs.data?.items.length === 0 ? <EmptyState compact icon={<PackageOpen />} title={t('market.mine.no_runs')} /> : null}
         {runs.data?.items.map((r) => (
           <ListRow

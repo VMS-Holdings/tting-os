@@ -1,37 +1,29 @@
 import * as React from 'react'
 import { Button, Input, Select, Textarea, toast } from '@tting-os/ui'
-import { call, shell } from '../../api'
+import { shell } from '../../api'
 import { useT } from '../../i18n'
-import { SettingsPage, SettingsRow, SettingsSection, showError } from './parts'
-import { useSettings } from './useSettings'
+import { act } from '../../shell/data'
+import { SettingsPage, SettingsRow, SettingsSection } from './parts'
+import { useSetter, useSettings } from './useSettings'
 
 export function AdvancedPage() {
   const t = useT()
-  const { data, reload } = useSettings()
+  const { data, set } = useSetter()
+  const { reload } = useSettings()
   const [raw, setRaw] = React.useState<string | null>(null)
   const [restart, setRestart] = React.useState(false)
   const [showPaths, setShowPaths] = React.useState(false)
   if (!data) return null
 
   const save = async (path: string, value: unknown) => {
-    try {
-      const r = await call('settings.set', { path, value, revision: data.revision })
-      if (r.restart_required) setRestart(true)
-      await reload()
-    } catch (e) {
-      showError(e)
-    }
+    if ((await set(path, value))?.restart_required) setRestart(true)
   }
   const saveRaw = async () => {
-    try {
-      await call('settings.save_raw', { raw: raw ?? data.raw, revision: data.revision })
-      setRaw(null)
-      setRestart(true)
-      toast(t('common.state.saved'), { level: 'ok' })
-      await reload()
-    } catch (e) {
-      showError(e)
-    }
+    if (!(await act('settings.save_raw', { raw: raw ?? data.raw, revision: data.revision }))) return
+    setRaw(null)
+    setRestart(true)
+    toast(t('common.saved'), { level: 'ok' })
+    reload()
   }
 
   return (
@@ -86,10 +78,10 @@ export function AdvancedPage() {
           />
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="ghost" disabled={raw === null} onClick={() => setRaw(null)}>
-              {t('common.action.cancel')}
+              {t('common.cancel')}
             </Button>
             <Button size="sm" variant="primary" disabled={raw === null || raw === data.raw} onClick={() => void saveRaw()}>
-              {t('common.action.save')}
+              {t('common.save')}
             </Button>
           </div>
         </div>
@@ -152,14 +144,10 @@ function DbPassword({ set, onSaved }: { set: boolean; onSaved: () => void }) {
       className="flex items-center justify-between gap-4 px-4 py-3"
       onSubmit={async (e) => {
         e.preventDefault()
-        try {
-          await call('settings.set_secret', { key: 'db/password', value: v })
-          setV('')
-          onSaved()
-          await reload()
-        } catch (err) {
-          showError(err)
-        }
+        if (!(await act('settings.set_secret', { key: 'db/password', value: v }))) return
+        setV('')
+        onSaved()
+        reload()
       }}
     >
       <label htmlFor="db-password" className="text-body text-ink">
@@ -176,7 +164,7 @@ function DbPassword({ set, onSaved }: { set: boolean; onSaved: () => void }) {
           placeholder={set ? t('settings.agents.key_set') : t('settings.agents.key_not_set')}
         />
         <Button type="submit" size="sm" variant="primary" disabled={!v}>
-          {t('common.action.save')}
+          {t('common.save')}
         </Button>
       </div>
     </form>

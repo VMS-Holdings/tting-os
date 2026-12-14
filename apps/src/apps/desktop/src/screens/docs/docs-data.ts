@@ -1,4 +1,4 @@
-// apps/docs/<slug>/index.<lang>.md 를 번들에 넣는다 (오프라인에서도 보인다, b07 §5 · 06 §3)
+// apps/docs/<slug>/index.<lang>.md 를 번들에 넣는다 (오프라인에서도 보인다)
 import type { FigureMark } from '@tting-os/ui'
 import { getLang } from '../../i18n'
 
@@ -9,7 +9,7 @@ const SHOT_JSON = import.meta.glob('../../../../../../docs/*/shots/*.json', { im
 >
 const SHOT_PNG = import.meta.glob('../../../../../../docs/*/shots/*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>
 
-export interface Guide {
+interface Guide {
   slug: string
   title: string
   summary: string

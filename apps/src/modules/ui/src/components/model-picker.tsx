@@ -18,8 +18,8 @@ export function ModelPicker({
   turns = 0,
   size = 'sm',
   className,
-  labels = { claude: 'Claude', agy: 'Antigravity', locked: 'Other engines start in a new chat', placeholder: 'Model' },
-  'aria-label': ariaLabel = 'Model',
+  labels,
+  'aria-label': ariaLabel,
   special,
   disabled,
 }: {
@@ -32,8 +32,8 @@ export function ModelPicker({
   turns?: number
   size?: 'sm' | 'md'
   className?: string
-  labels?: { claude: string; agy: string; locked: string; placeholder: string }
-  'aria-label'?: string
+  labels: { claude: string; agy: string; locked: string; placeholder: string }
+  'aria-label': string
 }) {
   const current = value ? engineOfModel(value) : null
   const locked = turns > 0 && current !== null && !(value && special?.some((m) => m.id === value))

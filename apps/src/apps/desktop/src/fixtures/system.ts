@@ -1,6 +1,6 @@
 // 고정 자료: settings · workspace · vault · outputs · doctor
-import { emitLocal, type SettingsView } from '../api'
-import type { DoctorCheck, KgSettings, Output, Vault, Workspace } from '../api-types'
+import { emitLocal } from '../api'
+import type { DoctorCheck, KgSettings, SettingsView, Vault, Workspace } from '../api-types'
 import { iso } from './data'
 import { FixtureError, type Handlers } from './types'
 
@@ -54,14 +54,7 @@ const KG: KgSettings = {
   indexed_at: iso(240),
 }
 
-const OUTPUTS: Output[] = [
-  { id: 'O6001', target: 'slack', kind: 'slack_dm', task_id: 'T1011', state: 'sent', last_error: null, created_at: iso(88), sent_at: iso(87), summary: '용진님께 DM — Linear 라벨 정리 끝' },
-  { id: 'O6002', target: 'linear', kind: 'linear_comment', task_id: 'T1006', state: 'queued', last_error: null, created_at: iso(5), sent_at: null, summary: 'ADS-398 코멘트 — 픽셀 중복 원인 정리' },
-  { id: 'O6003', target: 'linear', kind: 'linear_state', task_id: 'T1006', state: 'held', last_error: null, created_at: iso(5), sent_at: null, summary: 'ADS-398 상태 → Done (Done 확인 대기)' },
-  { id: 'O6004', target: 'slack', kind: 'slack_dm', task_id: 'T1012', state: 'failed', last_error: 'channel_not_found', created_at: iso(400), sent_at: null, summary: '#ads-report 알림' },
-]
-
-const failDoctor = () => typeof location !== 'undefined' && new URLSearchParams(location.search).get('doctor') === 'fail'
+const failDoctor = () => new URLSearchParams(location.search).get('doctor') === 'fail'
 
 function doctor(): DoctorCheck[] {
   const checks: DoctorCheck[] = [
@@ -84,7 +77,7 @@ function doctor(): DoctorCheck[] {
 export default {
   'workspaces.list': () => ({ items: WORKSPACES }),
   'settings.get': () => {
-    const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('lang') : null
+    const q = new URLSearchParams(location.search).get('lang')
     return { ...SETTINGS, language: q ?? SETTINGS.language }
   },
   'settings.set': ({ path, value, revision }) => {
@@ -131,11 +124,5 @@ export default {
     return null
   },
   'vault.check': () => null,
-  'outputs.list': ({ state }) => ({ items: state ? OUTPUTS.filter((o) => o.state === state) : OUTPUTS }),
-  'outputs.cancel': ({ id }) => {
-    const o = OUTPUTS.find((x) => x.id === id)
-    if (o) o.state = 'canceled'
-    return null
-  },
   'doctor.run': () => ({ checks: doctor() }),
 } satisfies Handlers

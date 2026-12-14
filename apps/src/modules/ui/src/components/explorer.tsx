@@ -49,18 +49,16 @@ export function SidePanel({
   subtitle,
   leading,
   onClose,
-  closeLabel = 'Close',
+  closeLabel,
   children,
   className,
 }: {
   title: React.ReactNode
   subtitle?: React.ReactNode
   leading?: React.ReactNode
-  onClose?: () => void
-  closeLabel?: string
   children: React.ReactNode
   className?: string
-}) {
+} & ({ onClose?: undefined; closeLabel?: undefined } | { onClose: () => void; closeLabel: string })) {
   return (
     <aside className={cn('flex h-full min-h-0 w-inspector shrink-0 flex-col border-l border-line bg-panel', className)}>
       <div className="flex shrink-0 items-start gap-2 border-b border-line px-4 py-3">

@@ -6,7 +6,7 @@ import * as React from 'react'
 import { cn } from '../lib/cn'
 
 
-export function Command({ className, ...p }: React.ComponentProps<typeof Cmdk>) {
+function Command({ className, ...p }: React.ComponentProps<typeof Cmdk>) {
   return <Cmdk className={cn('flex h-full w-full flex-col overflow-hidden bg-panel text-ink', className)} {...p} />
 }
 
@@ -68,10 +68,6 @@ export function CommandItem({
       {meta ? <span className="shrink-0 text-meta text-ink2">{meta}</span> : null}
     </Cmdk.Item>
   )
-}
-
-export function CommandSeparator() {
-  return <Cmdk.Separator className="my-1 h-px bg-line" />
 }
 
 /** 화면 위에 뜨는 명령 창 (⌘K) */

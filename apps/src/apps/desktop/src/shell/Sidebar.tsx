@@ -1,5 +1,5 @@
-// 왼쪽 사이드바: workspace 고르기 · 검색 · 메모, 내장 플러그인 Window 묶음(b07 §4-1-1), 아래 도움말 · 문서 · 설정
-import { Badge, Select, SidebarItem, SidebarSection } from '@tting-os/ui'
+// 왼쪽 사이드바: workspace 고르기 · 검색 · 메모, 내장 플러그인 Window 묶음, 아래 도움말 · 문서 · 설정
+import { Badge, ErrorLine, Select, SidebarItem, SidebarSection } from '@tting-os/ui'
 import {
   BookOpen,
   CalendarCheck,
@@ -22,7 +22,7 @@ import { useLatest } from './data'
 import { type MsgKey, useT } from '../i18n'
 import { go, type Route, type ScreenId } from './nav'
 import { NUMBER_SCREENS } from './shortcuts'
-import { setWorkspace, useWorkspace, useWorkspaces } from './workspace'
+import { setWorkspace, setWorkspaces, useWorkspace, useWorkspaces } from './workspace'
 
 const ICONS: Partial<Record<ScreenId, React.ReactNode>> = {
   today: <CalendarCheck />,
@@ -37,7 +37,7 @@ const ICONS: Partial<Record<ScreenId, React.ReactNode>> = {
 /** 내장 플러그인 window 의 화면 (숫자 단축키 순서) */
 const WINDOW: { screen: ScreenId; label: MsgKey; key: string }[] = Object.entries(NUMBER_SCREENS).map(([key, screen]) => ({
   screen,
-  label: `shell.nav_${screen}`,
+  label: `shell.nav_${screen}` as MsgKey,
   key,
 }))
 
@@ -84,7 +84,7 @@ export function Sidebar({ route, memoCount, onSearch }: { route: Route; memoCoun
           {t('shell.nav_docs')}
         </SidebarItem>
         <SidebarItem icon={<Settings />} shortcut="⌘," onClick={() => go({ screen: 'settings' })}>
-          {t('shell.nav.settings')}
+          {t('shell.nav_settings')}
         </SidebarItem>
         <AppVersion />
       </div>
@@ -92,7 +92,7 @@ export function Sidebar({ route, memoCount, onSearch }: { route: Route; memoCoun
   )
 }
 
-/** 레일의 플러그인 화면 + 켜진 플러그인의 메뉴 (04 §1-1, b07 §4-1) */
+/** 레일의 플러그인 화면 + 켜진 플러그인의 메뉴 */
 function PluginMenus({ route }: { route: Route }) {
   const t = useT()
   const list = useLatest('plugins.list', {}, { scopes: ['plugins'] }).data?.items ?? []
@@ -116,11 +116,21 @@ function PluginMenus({ route }: { route: Route }) {
   )
 }
 
-/** 할 일은 workspace 마다 있다. 하나뿐이면 이름만 보인다 (b01 §1-1) */
+/** 할 일은 workspace 마다 있다. 하나뿐이면 이름만 보인다 */
 function WorkspacePicker() {
   const t = useT()
+  const q = useLatest('workspaces.list', {})
+  React.useEffect(() => {
+    if (q.data) setWorkspaces(q.data.items)
+  }, [q.data])
   const list = useWorkspaces()
   const current = useWorkspace()
+  if (q.error && !list.length)
+    return (
+      <ErrorLine className="px-3 pb-1" onRetry={q.reload} retryLabel={t('common.retry')}>
+        {q.error}
+      </ErrorLine>
+    )
   if (!list.length) return null
   return (
     <div className="px-2 pb-1">

@@ -7,6 +7,6 @@ export async function copyText(text: string, done: { label?: string; description
     await navigator.clipboard.writeText(text)
     toast(done.label ?? t('common.copied'), { level: 'ok', description: done.description })
   } catch {
-    toast(t('common.load_failed'), { level: 'error' })
+    toast(t('common.copy_failed'), { level: 'error' })
   }
 }

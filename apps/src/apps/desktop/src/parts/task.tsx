@@ -16,7 +16,6 @@ import {
   MenuTrigger,
   Dot,
   cn,
-  type Tone,
 } from '@tting-os/ui'
 import { MoreHorizontal } from 'lucide-react'
 import * as React from 'react'
@@ -28,11 +27,11 @@ import { go, taskRoute } from '../shell/nav'
 import { pushUndoRef } from '../shell/undo'
 
 export const statusLabel = (s: string | null | undefined) => t(`common.status_${s ?? 'todo'}` as MsgKey)
-export const priorityLabel = (p: string | null | undefined) => t(`common.priority_${p ?? 'none'}` as MsgKey)
+const priorityLabel = (p: string | null | undefined) => t(`common.priority_${p ?? 'none'}` as MsgKey)
 
 const ICON = 'size-3.5 shrink-0'
 
-/** Paradev Tasks 상태 아이콘 (b07 §1-3-1). 색만으로 전하지 않도록 label 을 단다 */
+/** 할 일 상태 아이콘. 색만으로 전하지 않도록 label 을 단다 */
 export function StatusIcon({ status, className }: { status: TaskStatus | string | null | undefined; className?: string }) {
   const s = status ?? 'todo'
   const label = statusLabel(s)
@@ -86,7 +85,7 @@ export function StatusName({ status }: { status: TaskStatus | string | null | un
 }
 
 /** 우선순위 막대 아이콘. 긴급은 느낌표 칸, 없음은 --- */
-export function PriorityIcon({ priority, className }: { priority: Priority | string | null | undefined; className?: string }) {
+function PriorityIcon({ priority, className }: { priority: Priority | string | null | undefined; className?: string }) {
   const p = priority ?? 'none'
   const label = priorityLabel(p)
   const lit = p === 'high' ? 3 : p === 'medium' ? 2 : p === 'low' ? 1 : 0
@@ -109,22 +108,7 @@ export function PriorityIcon({ priority, className }: { priority: Priority | str
   )
 }
 
-export function statusTone(s: string | null | undefined): Tone {
-  switch (s) {
-    case 'todo':
-      return 'ink'
-    case 'in_progress':
-      return 'warn'
-    case 'in_review':
-      return 'ok'
-    case 'done':
-      return 'ok'
-    default:
-      return 'idle'
-  }
-}
-
-export const SOURCE_NAMES: Record<string, string> = { linear: 'Linear', github: 'GitHub', slack: 'Slack', notion: 'Notion', gmail: 'Gmail', calendar: 'Calendar', jira: 'Jira' }
+const SOURCE_NAMES: Record<string, string> = { linear: 'Linear', github: 'GitHub', slack: 'Slack', notion: 'Notion', gmail: 'Gmail', calendar: 'Calendar', jira: 'Jira' }
 
 export const sourceName = (s: string) => SOURCE_NAMES[s] ?? s
 

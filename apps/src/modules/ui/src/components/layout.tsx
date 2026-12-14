@@ -73,7 +73,7 @@ export function SplitPanel({ className, ...p }: PanelProps) {
 }
 
 /** 칸 사이 손잡이. 방향은 묶음을 따른다. */
-export function ResizeHandle({ className, label = 'Resize' }: { className?: string; label?: string }) {
+export function ResizeHandle({ className, label }: { className?: string; label: string }) {
   return (
     <PanelSeparator
       aria-label={label}
@@ -211,17 +211,15 @@ export function Banner({
   children,
   actions,
   onDismiss,
-  dismissLabel = 'Close',
+  dismissLabel,
   className,
 }: {
   tone?: 'info' | 'warn' | 'danger' | 'accent'
   title?: React.ReactNode
   children?: React.ReactNode
   actions?: React.ReactNode
-  onDismiss?: () => void
-  dismissLabel?: string
   className?: string
-}) {
+} & ({ onDismiss?: undefined; dismissLabel?: undefined } | { onDismiss: () => void; dismissLabel: string })) {
   const icon = tone === 'info' ? <Info /> : <AlertTriangle />
   return (
     <div
@@ -287,14 +285,12 @@ export function TopStrip({ tone, children, actions }: { tone: 'warn' | 'danger';
 export function ErrorLine({
   children,
   onRetry,
-  retryLabel = 'Try again',
+  retryLabel,
   className,
 }: {
   children: React.ReactNode
-  onRetry?: () => void
-  retryLabel?: string
   className?: string
-}) {
+} & ({ onRetry?: undefined; retryLabel?: undefined } | { onRetry: () => void; retryLabel: string })) {
   return (
     <div role="alert" className={cn('flex items-center gap-2 text-sub text-ink2', className)}>
       <Dot tone="danger" />

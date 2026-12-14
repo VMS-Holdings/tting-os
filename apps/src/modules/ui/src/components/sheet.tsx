@@ -12,7 +12,7 @@ export function SheetContent({
   description,
   actions,
   footer,
-  closeLabel = 'Close',
+  closeLabel,
   width = 'md',
   children,
   ...props
@@ -22,7 +22,7 @@ export function SheetContent({
   /** 머리 오른쪽 (모델 피커 등) */
   actions?: React.ReactNode
   footer?: React.ReactNode
-  closeLabel?: string
+  closeLabel: string
   width?: 'md' | 'lg'
 }) {
   return (

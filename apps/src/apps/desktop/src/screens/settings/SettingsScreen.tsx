@@ -1,26 +1,25 @@
-// 설정 (02 §5-1, Paradev 설정 화면): 왼쪽 위 ← 뒤로 · 제목 · 검색, 무리별 메뉴 | 가운데 정렬 본문.
+// 설정: 왼쪽 위 ← 뒤로 · 제목 · 검색, 무리별 메뉴 | 가운데 정렬 본문.
 // 메뉴는 주소 #/settings?tab=<id> 로도 연다.
 import * as React from 'react'
 import { Input, ScrollArea, SidebarItem, SidebarSection } from '@tting-os/ui'
 import { ArrowLeft, Bot, Briefcase, Cable, Cpu, Database, Layers, Palette, Puzzle, Search, SlidersHorizontal, Stethoscope, Store, Terminal, UserRound, Wrench } from 'lucide-react'
-import { useT } from '../../i18n'
+import { type MsgKey, useT } from '../../i18n'
 import { AdvancedPage } from './AdvancedPage'
-import { AgentTab } from './AgentTab'
 import { AgentsPage } from './AgentsPage'
 import { AppearancePage } from './AppearancePage'
-import { BatchTab } from './BatchTab'
+import { BatchPage } from './BatchPage'
 import { ConnectionsPage } from './ConnectionsPage'
-import { DiagnosticsTab } from './DiagnosticsTab'
+import { DiagnosticsPage } from './DiagnosticsPage'
 import { GeneralPage } from './GeneralPage'
+import { ModelsPage } from './ModelsPage'
 import { PluginsPage } from './PluginsPage'
-import { ToolsTab } from './ToolsTab'
+import { ToolsPage } from './ToolsPage'
 import { AccountPage, MarketplacePage } from './TtingPages'
-import { VaultsTab } from './VaultsTab'
-import { WorkTab } from './WorkTab'
-import { SettingsPage } from './parts'
+import { VaultsPage } from './VaultsPage'
+import { WorkPage } from './WorkPage'
 
 const MENU_IDS = ['account', 'appearance', 'general', 'agents', 'models', 'work', 'batch', 'vaults', 'connections', 'plugins', 'marketplace', 'tools', 'diagnostics', 'advanced'] as const
-export type MenuId = (typeof MENU_IDS)[number]
+type MenuId = (typeof MENU_IDS)[number]
 export const isMenu = (s: string | undefined): s is MenuId => (MENU_IDS as readonly string[]).includes(s ?? '')
 
 interface Menu {
@@ -28,7 +27,7 @@ interface Menu {
   group: 'personal' | 'work' | 'connect' | 'system'
   icon: React.ReactNode
   /** 검색에 쓰는 이 메뉴 안의 문구 키 */
-  keys: string[]
+  keys: MsgKey[]
 }
 
 const MENUS: Menu[] = [
@@ -43,8 +42,8 @@ const MENUS: Menu[] = [
   { id: 'agents', group: 'work', icon: <Bot />, keys: ['settings.agents.api_key'] },
   { id: 'models', group: 'work', icon: <Cpu />, keys: ['settings.system_models', 'settings.chat_models'] },
   { id: 'work', group: 'work', icon: <Briefcase />, keys: ['work.roles', 'work.area_run'] },
-  { id: 'batch', group: 'work', icon: <Layers />, keys: ['batch.loops', 'batch.bulk_title'] },
-  { id: 'vaults', group: 'work', icon: <Database />, keys: ['settings.vaults'] },
+  { id: 'batch', group: 'work', icon: <Layers />, keys: ['batch.loops', 'batch.bulk'] },
+  { id: 'vaults', group: 'work', icon: <Database />, keys: ['settings.vaults_hint', 'settings.vault_add'] },
   {
     id: 'connections',
     group: 'connect',
@@ -77,7 +76,7 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
 
   const needle = q.trim().toLowerCase()
   const visible = MENUS.filter(
-    (m) => !needle || [`settings.menu.${m.id}`, ...m.keys].some((k) => t(k).toLowerCase().includes(needle)),
+    (m) => !needle || [`settings.menu.${m.id}` as const, ...m.keys].some((k) => t(k).toLowerCase().includes(needle)),
   )
 
   return (
@@ -123,23 +122,14 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
         {menu === 'connections' ? <ConnectionsPage /> : null}
         {menu === 'plugins' ? <PluginsPage /> : null}
         {menu === 'marketplace' ? <MarketplacePage /> : null}
-        {menu === 'models' ? <Ported menu={menu} body={<AgentTab active />} /> : null}
-        {menu === 'work' ? <Ported menu={menu} body={<WorkTab active />} /> : null}
-        {menu === 'batch' ? <Ported menu={menu} body={<BatchTab active />} /> : null}
-        {menu === 'vaults' ? <Ported menu={menu} body={<VaultsTab active />} /> : null}
-        {menu === 'tools' ? <Ported menu={menu} body={<ToolsTab active />} /> : null}
-        {menu === 'diagnostics' ? <Ported menu={menu} body={<DiagnosticsTab active />} /> : null}
+        {menu === 'models' ? <ModelsPage /> : null}
+        {menu === 'work' ? <WorkPage /> : null}
+        {menu === 'batch' ? <BatchPage /> : null}
+        {menu === 'vaults' ? <VaultsPage /> : null}
+        {menu === 'tools' ? <ToolsPage /> : null}
+        {menu === 'diagnostics' ? <DiagnosticsPage /> : null}
       </ScrollArea>
     </div>
   )
 }
 
-/** 카드 묶음으로 된 메뉴: 같은 페이지 머리 아래 그대로 둔다 */
-function Ported({ menu, body }: { menu: MenuId; body: React.ReactNode }) {
-  const t = useT()
-  return (
-    <SettingsPage title={t(`settings.menu.${menu}`)} description={t(`settings.menu_desc.${menu}`)}>
-      {body}
-    </SettingsPage>
-  )
-}

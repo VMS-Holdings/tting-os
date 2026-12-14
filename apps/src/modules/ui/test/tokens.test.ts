@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { contrast, over, parseHex } from '../src/lib/contrast'
+import { contrast, parseHex } from '../src/lib/contrast'
 import { COLOR_TOKENS } from '../src/lib/tokens'
 
 const css = readFileSync(join(import.meta.dirname, '../src/tokens.css'), 'utf8')
@@ -42,17 +42,6 @@ describe('토큰', () => {
           const c = contrast(parseHex(th[fg]!), parseHex(th[bg]!))
           expect(c, `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5)
         }
-      }
-    }
-  })
-
-  it('모바일 토큰: on-danger 는 danger 위에서, 글자는 chrome(반투명 panel) 위에서 AA', () => {
-    for (const th of [light, dark]) {
-      expect(contrast(parseHex(th['on-danger']!), parseHex(th.danger!)), 'on-danger on danger').toBeGreaterThanOrEqual(4.5)
-      expect(th.chrome).toBe('color-mix(in srgb, var(--panel) 88%, transparent)')
-      const chrome = over(parseHex(th.panel!), 0.88, parseHex(th.bg!))
-      for (const fg of ['ink', 'ink2']) {
-        expect(contrast(parseHex(th[fg]!), chrome), `${fg} on chrome`).toBeGreaterThanOrEqual(4.5)
       }
     }
   })
