@@ -1,48 +1,44 @@
-// settings.get 을 한 곳에서 들고, 서버 `changed` 이벤트가 오면 다시 읽는다.
+// settings.get 을 한 곳에서 들고 화면 언어 · 테마를 거기에 맞춘다. 설정 값 바꾸기는 useSetter 하나로.
 import * as React from 'react'
-import { call, onServerEvent, type SettingsView } from '../../api'
+import type { SettingsView } from '../../api'
 import { setLang } from '../../i18n'
+import { act, useLatest } from '../../shell/data'
 import { setTheme } from '../../shell/theme'
 
 interface Ctx {
-  data: SettingsView | null
+  data: SettingsView | undefined
   error: string | null
-  reload: () => Promise<void>
+  reload: () => void
 }
 
-const SettingsCtx = React.createContext<Ctx>({ data: null, error: null, reload: async () => {} })
+const SettingsCtx = React.createContext<Ctx>({ data: undefined, error: null, reload: () => {} })
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
-  const [data, setData] = React.useState<SettingsView | null>(null)
-  const [error, setError] = React.useState<string | null>(null)
-  const reload = React.useCallback(async () => {
-    try {
-      const v = await call('settings.get')
-      setData(v)
-      setError(null)
-      setLang(v.language)
-      setTheme(v.theme)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    }
-  }, [])
+  const { data, error, reload } = useLatest('settings.get', {}, { scopes: ['settings', 'secrets'] })
   React.useEffect(() => {
-    void reload()
-    const off = onServerEvent((e) => {
-      if (e.kind === 'changed' && (e.data.scope === 'settings' || e.data.scope === 'secrets')) void reload()
-    })
-    // 서버가 늦게 떠도 다시 읽는다
-    const iv = window.setInterval(() => {
-      if (!data) void reload()
-    }, 3000)
-    return () => {
-      off()
-      window.clearInterval(iv)
-    }
-  }, [reload, data])
-  return <SettingsCtx.Provider value={{ data, error, reload }}>{children}</SettingsCtx.Provider>
+    if (!data) return
+    setLang(data.language)
+    setTheme(data.theme)
+  }, [data])
+  const value = React.useMemo(() => ({ data, error, reload }), [data, error, reload])
+  return <SettingsCtx.Provider value={value}>{children}</SettingsCtx.Provider>
 }
 
 export function useSettings(): Ctx {
   return React.useContext(SettingsCtx)
+}
+
+/** `settings.set` 한 번 + 다시 읽기. 실패하면 act 가 토스트를 띄우고 undefined */
+export function useSetter() {
+  const { data, reload } = useSettings()
+  const [busy, setBusy] = React.useState(false)
+  const set = async (path: string, value: unknown) => {
+    if (!data) return undefined
+    setBusy(true)
+    const r = await act('settings.set', { path, value, revision: data.revision })
+    setBusy(false)
+    if (r) reload()
+    return r
+  }
+  return { data, busy, set }
 }

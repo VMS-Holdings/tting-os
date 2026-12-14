@@ -28,6 +28,7 @@ import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts
 import { BUILTIN_ROLES, roleLabel } from '../../parts/roles'
 import { act, useLatest } from '../../shell/data'
 import { SkillEditor } from './SkillEditor'
+import { SettingsPage } from './parts'
 
 const ROLE_EXAMPLE = 'reviewer'
 
@@ -54,12 +55,23 @@ const toEffort = (v: string, efforts: WorkDesign['efforts']): Effort => efforts.
 const toolLabel = (name: string) =>
   name.startsWith('mcp__') && !name.slice(5).includes('__') ? `${name.slice(5)}:*` : name.replace(/^mcp__(.+?)__/, '$1:')
 
-export function WorkTab({ active }: { active: boolean }) {
+export function WorkPage() {
   const t = useT()
-  const q = useLatest('agents.work', {}, { active, scopes: ['settings', 'agents', 'skills'] })
+  const head = { title: t('settings.menu.work'), description: t('settings.menu_desc.work') }
+  const q = useLatest('agents.work', {}, { scopes: ['settings', 'agents', 'skills'] })
   const [skill, setSkill] = React.useState<string | null>(null)
-  if (q.error && !q.data) return <ErrorLine onRetry={q.reload}>{q.error}</ErrorLine>
-  if (!q.data) return <SkeletonList />
+  if (q.error && !q.data)
+    return (
+      <SettingsPage {...head}>
+        <ErrorLine onRetry={q.reload}>{q.error}</ErrorLine>
+      </SettingsPage>
+    )
+  if (!q.data)
+    return (
+      <SettingsPage {...head}>
+        <SkeletonList />
+      </SettingsPage>
+    )
   const d = q.data
   const apply = (next: WorkDesign | undefined, msg: string) => {
     if (!next) return
@@ -67,13 +79,15 @@ export function WorkTab({ active }: { active: boolean }) {
     toast(msg, { level: 'ok' })
   }
   return (
-    <div className="flex flex-col gap-4">
-      {AREAS.map((a) => (
-        <AreaCard key={a} area={a} d={d} onSaved={(next) => apply(next, t('work.area_saved', { area: t(`work.area_${a}`) }))} onEditSkill={setSkill} />
-      ))}
-      <RolesCard d={d} onSaved={apply} onEditSkill={setSkill} />
-      {skill ? <SkillEditor id={skill} onClose={() => setSkill(null)} /> : null}
-    </div>
+    <SettingsPage {...head}>
+      <div className="flex flex-col gap-4">
+        {AREAS.map((a) => (
+          <AreaCard key={a} area={a} d={d} onSaved={(next) => apply(next, t('work.area_saved', { area: t(`work.area_${a}`) }))} onEditSkill={setSkill} />
+        ))}
+        <RolesCard d={d} onSaved={apply} onEditSkill={setSkill} />
+        {skill ? <SkillEditor id={skill} onClose={() => setSkill(null)} /> : null}
+      </div>
+    </SettingsPage>
   )
 }
 

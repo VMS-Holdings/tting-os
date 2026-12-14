@@ -1,8 +1,9 @@
-// Paradev 설정 화면 부품: 카드 하나에 행을 구분선으로 잇는다.
+// 설정 화면 부품: 페이지 머리, 행을 구분선으로 잇는 묶음, 복사할 수 있는 명령 한 줄.
 import * as React from 'react'
-import { cn, toast } from '@tting-os/ui'
-import { CallError } from '../../api'
+import { cn, IconButton } from '@tting-os/ui'
+import { Copy } from 'lucide-react'
 import { t } from '../../i18n'
+import { copyText } from '../../shell/clipboard'
 
 export function SettingsPage({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
@@ -51,11 +52,20 @@ export function SettingsRow({
   )
 }
 
-/** RPC 오류를 화면 언어로 보여 준다 (오류에 key 가 있으면 그 키로). */
-export function showError(e: unknown) {
-  if (e instanceof CallError) {
-    toast(e.error.key ? t(e.error.key, e.error.vars) : t('common.state.error', { message: e.error.message }), { level: 'error' })
-  } else {
-    toast(t('common.state.error', { message: String(e) }), { level: 'error' })
-  }
+export function CopyButton({ text, label }: { text: string; label?: string }) {
+  return (
+    <IconButton size="sm" label={label ?? t('common.copy')} onClick={() => void copyText(text)}>
+      <Copy />
+    </IconButton>
+  )
+}
+
+/** 고정폭 경로 · 명령 한 줄 + 복사 */
+export function CodeLine({ text }: { text: string }) {
+  return (
+    <div className="flex min-w-0 items-center gap-1 rounded-md border border-line bg-hover py-0.5 pr-0.5 pl-2.5">
+      <code className="min-w-0 flex-1 truncate font-mono text-meta text-ink">{text}</code>
+      <CopyButton text={text} />
+    </div>
+  )
 }

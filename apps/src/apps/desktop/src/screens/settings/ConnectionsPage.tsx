@@ -1,4 +1,4 @@
-// 설정 → 연결 (02 §5-1 · 05): 서드파티 MCP 계정. 토큰은 화면에 오지 않고, 내 앱 시크릿은 쓰기만 한다.
+// 설정 → 연결: 서드파티 MCP 계정. 토큰은 화면에 오지 않고, 내 앱 시크릿은 쓰기만 한다.
 import * as React from 'react'
 import {
   AlertDialog,
@@ -19,12 +19,12 @@ import {
   toast,
 } from '@tting-os/ui'
 import { MoreHorizontal, Plus } from 'lucide-react'
-import { call, fixtureMode, openUrl } from '../../api'
+import { fixtureMode, openUrl } from '../../api'
 import type { ConnectedAccount, ConnectionProvider, ConnectOutcome } from '../../api-types'
 import { useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
-import { SettingsPage, SettingsRow, SettingsSection, showError } from './parts'
-import { useSettings } from './useSettings'
+import { SettingsPage, SettingsRow, SettingsSection } from './parts'
+import { useSetter } from './useSettings'
 
 const MCP_URL_EXAMPLE = 'https://mcp.example.com/mcp'
 
@@ -33,7 +33,7 @@ type Device = Extract<ConnectOutcome, { kind: 'device' }>
 export function ConnectionsPage() {
   const t = useT()
   const list = useLatest('accounts.list', {}, { scopes: ['accounts'] })
-  const settings = useSettings()
+  const settings = useSetter()
   const [myApp, setMyApp] = React.useState<ConnectionProvider | null>(null)
   const [custom, setCustom] = React.useState(false)
   const [device, setDevice] = React.useState<Device | null>(null)
@@ -73,14 +73,7 @@ export function ConnectionsPage() {
   }
 
   const setShared = async (on: boolean) => {
-    if (!settings.data) return
-    try {
-      await call('settings.set', { path: 'tting.shared_oauth', value: on, revision: settings.data.revision })
-      await settings.reload()
-      list.reload()
-    } catch (e) {
-      showError(e)
-    }
+    if (await settings.set('tting.shared_oauth', on)) list.reload()
   }
 
   const rows = (a: ConnectedAccount) => (

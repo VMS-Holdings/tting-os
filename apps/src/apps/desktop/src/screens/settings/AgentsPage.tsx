@@ -1,9 +1,9 @@
-// 모델 제공자 API 키. 값은 키 저장소로만 가고 화면은 "저장됨" 여부만 안다 (02 §3-2).
+// 모델 제공자 API 키. 값은 키 저장소로만 가고 화면은 "저장됨" 여부만 안다.
 import * as React from 'react'
 import { Badge, Button, Input, toast } from '@tting-os/ui'
-import { call } from '../../api'
 import { useT } from '../../i18n'
-import { SettingsPage, SettingsRow, SettingsSection, showError } from './parts'
+import { act } from '../../shell/data'
+import { SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { useSettings } from './useSettings'
 
 const PROVIDERS = [
@@ -31,18 +31,14 @@ function ProviderKey({ id, name, set }: { id: string; name: string; set: boolean
   const [value, setValue] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const key = `providers/${id}/api_key`
-  const run = async (f: () => Promise<unknown>, done: string) => {
+  const run = async (job: Promise<unknown>, done: string) => {
     setBusy(true)
-    try {
-      await f()
-      setValue('')
-      toast(done, { level: 'ok' })
-      await reload()
-    } catch (e) {
-      showError(e)
-    } finally {
-      setBusy(false)
-    }
+    const r = await job
+    setBusy(false)
+    if (!r) return
+    setValue('')
+    toast(done, { level: 'ok' })
+    reload()
   }
   return (
     <SettingsSection title={name}>
@@ -53,7 +49,7 @@ function ProviderKey({ id, name, set }: { id: string; name: string; set: boolean
         className="flex items-center gap-2 px-4 py-3"
         onSubmit={(e) => {
           e.preventDefault()
-          if (value.trim()) void run(() => call('settings.set_secret', { key, value }), t('settings.agents.key_saved', { provider: name }))
+          if (value.trim()) void run(act('settings.set_secret', { key, value }), t('settings.agents.key_saved', { provider: name }))
         }}
       >
         <Input
@@ -74,7 +70,7 @@ function ProviderKey({ id, name, set }: { id: string; name: string; set: boolean
             size="sm"
             variant="danger"
             disabled={busy}
-            onClick={() => void run(() => call('settings.delete_secret', { key }), t('settings.agents.key_deleted', { provider: name }))}
+            onClick={() => void run(act('settings.delete_secret', { key }), t('settings.agents.key_deleted', { provider: name }))}
           >
             {t('settings.agents.remove_key')}
           </Button>

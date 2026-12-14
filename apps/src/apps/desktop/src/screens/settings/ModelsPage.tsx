@@ -5,6 +5,7 @@ import type { Provider, SystemModelRole } from '../../api-types'
 import { ago, hhmm, type MsgKey, shortDate, useT } from '../../i18n'
 import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
 import { act, useLatest } from '../../shell/data'
+import { SettingsPage } from './parts'
 
 const ROLES: SystemModelRole[] = ['conversation', 'run', 'judge', 'batch']
 const NAMES: Record<string, string> = { claude: 'Claude Code', agy: 'Antigravity', codex: 'ChatGPT · Codex', grok: 'Grok' }
@@ -14,11 +15,22 @@ const resetsAt = (iso: string) => {
   return d.toDateString() === new Date().toDateString() ? hhmm(iso) : `${shortDate(iso)} ${hhmm(iso)}`
 }
 
-export function AgentTab({ active }: { active: boolean }) {
+export function ModelsPage() {
   const t = useT()
-  const q = useLatest('agents.overview', {}, { active, scopes: ['agents'] })
-  if (q.error && !q.data) return <ErrorLine onRetry={q.reload}>{q.error}</ErrorLine>
-  if (!q.data) return <SkeletonList />
+  const head = { title: t('settings.menu.models'), description: t('settings.menu_desc.models') }
+  const q = useLatest('agents.overview', {}, { scopes: ['agents'] })
+  if (q.error && !q.data)
+    return (
+      <SettingsPage {...head}>
+        <ErrorLine onRetry={q.reload}>{q.error}</ErrorLine>
+      </SettingsPage>
+    )
+  if (!q.data)
+    return (
+      <SettingsPage {...head}>
+        <SkeletonList />
+      </SettingsPage>
+    )
   const d = q.data
   const setRole = async (role: SystemModelRole, model: string) => {
     if ((await act('agents.set_system_model', { role, model })) !== undefined) {
@@ -27,41 +39,43 @@ export function AgentTab({ active }: { active: boolean }) {
     }
   }
   return (
-    <div className="flex flex-col gap-4">
-      <Card>
-        <CardHeader title={t('settings.system_models')} description={t('settings.system_models_hint')} />
-        <CardBody className="flex flex-col divide-y divide-line">
-          {ROLES.map((r) => (
-            <Field key={r} inline label={t(`settings.role_${r}` as MsgKey)} hint={t(`settings.role_hint_${r}` as MsgKey)}>
-              <ModelPicker
-                className="w-60"
-                value={d.system_models[r]}
-                onChange={(m) => void setRole(r, m)}
-                models={modelOptions(withCurrent(d.chat_models, d.system_models[r]))}
-                labels={pickerLabels(t('common.model'))}
-                aria-label={t(`settings.role_${r}` as MsgKey)}
-              />
-            </Field>
-          ))}
-        </CardBody>
-      </Card>
+    <SettingsPage {...head}>
+      <div className="flex flex-col gap-4">
+        <Card>
+          <CardHeader title={t('settings.system_models')} description={t('settings.system_models_hint')} />
+          <CardBody className="flex flex-col divide-y divide-line">
+            {ROLES.map((r) => (
+              <Field key={r} inline label={t(`settings.role_${r}` as MsgKey)} hint={t(`settings.role_hint_${r}` as MsgKey)}>
+                <ModelPicker
+                  className="w-60"
+                  value={d.system_models[r]}
+                  onChange={(m) => void setRole(r, m)}
+                  models={modelOptions(withCurrent(d.chat_models, d.system_models[r]))}
+                  labels={pickerLabels(t('common.model'))}
+                  aria-label={t(`settings.role_${r}` as MsgKey)}
+                />
+              </Field>
+            ))}
+          </CardBody>
+        </Card>
 
-      {d.providers.map((p) => (
-        <ProviderCard key={p.id} p={p} onSwitched={q.reload} />
-      ))}
+        {d.providers.map((p) => (
+          <ProviderCard key={p.id} p={p} onSwitched={q.reload} />
+        ))}
 
-      <Card>
-        <CardHeader title={t('settings.chat_models')} description={t('settings.chat_models_hint')} />
-        <CardBody className="flex flex-wrap gap-1.5">
-          {d.chat_models.map((m) => (
-            <Badge key={m} tone="outline" size="md">
-              {modelLabel(m)}
-              <span className="font-mono text-min text-ink2">{m.startsWith('agy:') ? 'agy' : 'claude'}</span>
-            </Badge>
-          ))}
-        </CardBody>
-      </Card>
-    </div>
+        <Card>
+          <CardHeader title={t('settings.chat_models')} description={t('settings.chat_models_hint')} />
+          <CardBody className="flex flex-wrap gap-1.5">
+            {d.chat_models.map((m) => (
+              <Badge key={m} tone="outline" size="md">
+                {modelLabel(m)}
+                <span className="font-mono text-min text-ink2">{m.startsWith('agy:') ? 'agy' : 'claude'}</span>
+              </Badge>
+            ))}
+          </CardBody>
+        </Card>
+      </div>
+    </SettingsPage>
   )
 }
 

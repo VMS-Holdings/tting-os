@@ -1,29 +1,11 @@
-// 설정 → 계정(tting 로그인 · API 주소) · Marketplace (02 §5-1 · 03). 토큰은 화면에 오지 않는다.
+// 설정 → 계정(tting 로그인 · API 주소) · Marketplace. 토큰은 화면에 오지 않는다.
 import * as React from 'react'
 import { Button, Dot, Input, Switch, toast } from '@tting-os/ui'
-import { call, fixtureMode, openUrl } from '../../api'
+import { fixtureMode, openUrl } from '../../api'
 import { useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
-import { SettingsPage, SettingsRow, SettingsSection, showError } from './parts'
-import { useSettings } from './useSettings'
-
-function useSetter() {
-  const { data, reload } = useSettings()
-  const [busy, setBusy] = React.useState(false)
-  const set = async (path: string, value: unknown) => {
-    if (!data) return
-    setBusy(true)
-    try {
-      await call('settings.set', { path, value, revision: data.revision })
-      await reload()
-    } catch (e) {
-      showError(e)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return { data, busy, set }
-}
+import { SettingsPage, SettingsRow, SettingsSection } from './parts'
+import { useSetter } from './useSettings'
 
 export function AccountPage() {
   const t = useT()

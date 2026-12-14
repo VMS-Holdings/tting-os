@@ -1,10 +1,9 @@
-// 플러그인 설치 · 업데이트 · 지우기와 권한 동의 대화상자 (04 §3 permissions: 설치 전에 보인다).
+// 플러그인 설치 · 업데이트 · 지우기와 권한 동의 대화상자 (권한은 설치 전에 보인다).
 import { Badge, Button, DialogContent, Dialog, toast } from '@tting-os/ui'
 import * as React from 'react'
-import { call } from '../../api'
 import type { PluginInstallResult, PluginPermissions, PluginRequires } from '../../api-types'
 import { useT } from '../../i18n'
-import { showError } from '../settings/parts'
+import { act } from '../../shell/data'
 
 type Consent = Extract<PluginInstallResult, { status: 'consent_required' }> & { kind: 'install' | 'update' }
 
@@ -24,32 +23,23 @@ export function usePluginActions(onDone: () => void) {
     onDone()
   }
 
-  const run = async (id: string, f: () => Promise<void>) => {
+  const run = async <R,>(id: string, job: () => Promise<R | undefined>, then: (r: R) => void) => {
     setBusy(id)
-    try {
-      await f()
-    } catch (e) {
-      showError(e)
-    } finally {
-      setBusy(null)
-    }
+    const r = await job()
+    setBusy(null)
+    if (r !== undefined) then(r)
   }
 
   const install = (id: string, consentDigest?: string) =>
-    run(id, async () => finish(await call('plugins.install', { id, consent: consentDigest, version: consentDigest ? consent?.version : undefined }), 'install'))
+    run(id, () => act('plugins.install', { id, consent: consentDigest, version: consentDigest ? consent?.version : undefined }), (r) => finish(r, 'install'))
   const update = (id: string, consentDigest?: string) =>
-    run(id, async () => finish(await call('plugins.update', { id, consent: consentDigest }), 'update'))
+    run(id, () => act('plugins.update', { id, consent: consentDigest }), (r) => finish(r, 'update'))
   const remove = (id: string) =>
-    run(id, async () => {
-      await call('plugins.remove', { id })
+    run(id, () => act('plugins.remove', { id }), () => {
       toast(t('plugins.removed_toast'), { level: 'ok' })
       onDone()
     })
-  const toggle = (id: string, enabled: boolean) =>
-    run(id, async () => {
-      await call('plugins.toggle', { id, enabled })
-      onDone()
-    })
+  const toggle = (id: string, enabled: boolean) => run(id, () => act('plugins.toggle', { id, enabled }), onDone)
 
   const dialog = (
     <ConsentDialog

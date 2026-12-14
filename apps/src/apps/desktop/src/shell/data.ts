@@ -89,10 +89,12 @@ export function useLatest<M extends Method>(
   return { data, error, loading, reload: load, set: setData }
 }
 
-/** 동작 RPC: 실패하면 토스트, 성공 값을 돌려준다 */
-export async function act<M extends Method>(method: M, args: ArgsOf<M>): Promise<ResultOf<M> | undefined> {
+/** 동작 RPC(또는 셸 명령 같은 다른 약속): 실패하면 토스트, 성공 값을 돌려준다 */
+export function act<M extends Method>(method: M, args: ArgsOf<M>): Promise<ResultOf<M> | undefined>
+export function act<R>(job: Promise<R>): Promise<R | undefined>
+export async function act(target: Method | Promise<unknown>, args?: unknown): Promise<unknown> {
   try {
-    return await call(method, args)
+    return await (typeof target === 'string' ? call(target, args as never) : target)
   } catch (e) {
     toast(t('common.error', { message: errorText(e) }), { level: 'error' })
     return undefined
