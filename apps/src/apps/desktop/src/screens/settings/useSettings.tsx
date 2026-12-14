@@ -1,6 +1,6 @@
 // settings.get 을 한 곳에서 들고 화면 언어 · 테마를 거기에 맞춘다. 설정 값 바꾸기는 useSetter 하나로.
 import * as React from 'react'
-import type { SettingsView } from '../../api'
+import type { SettingsView } from '../../api-types'
 import { setLang } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { setTheme } from '../../shell/theme'

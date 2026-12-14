@@ -53,7 +53,7 @@ const CONNECT: { id: 'http' | 'stdio'; cmd: string }[] = [
   },
 ]
 
-// 데스크톱 메인에 cli_run 명령이 아직 없어(b07 §2 cli.rs) 실행 칸은 고정 자료 모드에서만 보인다
+// 데스크톱 메인에 cli_run 명령이 아직 없어 실행 칸은 고정 자료 모드에서만 보인다
 const runner = fixtureMode && !inTauri
 
 export function ToolsPage() {

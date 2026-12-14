@@ -19,43 +19,6 @@ export const COLOR_TOKENS = [
   { name: 'ok', use: '연결됨 점 · 성공 알림' },
   { name: 'up', use: '시세 상승 (국내 관례 빨강)', text: true },
   { name: 'down', use: '시세 하락 (국내 관례 파랑)', text: true },
-  { name: 'on-danger', use: '진한 위험 바탕 위 글자 (쓸어 연 삭제 · 탭바 숫자 배지)' },
-  { name: 'chrome', use: '모바일 앱 바 · 탭바 바탕 (반투명 panel)' },
-] as const
-
-export const FONT_SIZES = [
-  { cls: 'text-body', px: 14, use: '본문' },
-  { cls: 'text-sub', px: 13, use: '보조' },
-  { cls: 'text-meta', px: 12, use: '메타' },
-  { cls: 'text-min', px: 11, use: '최소' },
-] as const
-
-/** 폰 화면 부품 전용 글자. 데스크톱 화면은 위 4단계만 */
-export const MOBILE_FONT_SIZES = [
-  { cls: 'text-m-large', px: 28, use: '큰 제목 (앱 바 large)' },
-  { cls: 'text-m-title', px: 17, use: '앱 바 제목 · 시트 제목' },
-  { cls: 'text-m-body', px: 16, use: '셀 제목 · 본문 · 입력칸' },
-  { cls: 'text-m-sub', px: 15, use: '보조 · 버튼' },
-  { cls: 'text-m-meta', px: 13, use: '메타 · 칩' },
-] as const
-
-/** 모바일 크기 (spacing 이름: h-touch · px-gutter · h-tabbar 등) */
-export const MOBILE_SIZES = [
-  { name: 'touch', px: 44, use: '누르는 자리 최소 (손가락)' },
-  { name: 'appbar', px: 52, use: '앱 바 한 줄 (안전 영역 뺀 높이)' },
-  { name: 'tabbar', px: 56, use: '아래 탭바 (안전 영역 뺀 높이)' },
-  { name: 'fab', px: 56, use: '떠 있는 버튼' },
-  { name: 'gutter', px: 16, use: '화면 좌우 여백' },
-] as const
-
-/** 모바일 배치를 데스크톱 배치로 바꾸는 너비 (Tailwind md) */
-export const DESKTOP_BREAKPOINT = 768
-
-export const RADII = [
-  { cls: 'rounded-sm', px: 6, use: '칩' },
-  { cls: 'rounded-md', px: 8, use: '버튼 · 입력' },
-  { cls: 'rounded-lg', px: 10, use: '카드' },
-  { cls: 'rounded-xl', px: 14, use: '다이얼로그' },
 ] as const
 
 export const GRAPH_TOKENS = ['analysis', 'issue', 'system', 'spec', 'person', 'other'] as const

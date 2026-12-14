@@ -1,4 +1,4 @@
-// i18n 검사 (설계서 06 §5). CI 에서 돈다. 실패하면 머지할 수 없다.
+// i18n 검사. CI 에서 돈다. 실패하면 머지할 수 없다.
 //   node scripts/i18n/check.mjs
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'

@@ -1,13 +1,13 @@
 // 서버 RPC 계층. Tauri 안에서는 invoke('tting_os_call' | 'tting_os_batch'), 브라우저에서는 고정 자료,
-// 개발 전용 VITE_TTING_OS_LIVE=1 이면 Vite 프록시(/agent)로 실제 서버를 부른다. 렌더러는 127.0.0.1 로 직접 fetch 하지 않는다 (b07 §2).
+// 개발 전용 VITE_TTING_OS_LIVE=1 이면 Vite 프록시(/agent)로 실제 서버를 부른다. 렌더러는 127.0.0.1 로 직접 fetch 하지 않는다.
 import type * as T from './api-types'
 
 type Ok = { ok: true } | Record<string, unknown> | null
 
-/** 할 일 RPC 가 받는 workspace (b01 §1-1). 비우면 서버가 기본 workspace 를 쓴다 */
+/** 할 일 RPC 가 받는 workspace. 비우면 서버가 기본 workspace 를 쓴다 */
 type Ws = { workspace?: string }
 
-/** 메서드 이름 → [인자, 반환]. 이름 · 모양은 Universe RPC 계약을 그대로 따른다 */
+/** 메서드 이름 → [인자, 반환]. 서버 RPC 와 이름 · 모양이 같다 */
 interface Methods {
   'workspaces.list': [{}, { items: T.Workspace[] }]
   'app.today': [Ws, T.TodayResult]
@@ -51,7 +51,6 @@ interface Methods {
   'chat.set_done': [{ session: string; done: boolean }, Ok]
   'chat.delete': [{ session: string }, Ok]
   'chat.trace': [{ session: string; tool_id: string }, T.TraceResult]
-  'chat.processes': [{}, { items: T.ChatProcess[] }]
   'agents.overview': [{}, T.AgentsOverview]
   'agents.set_system_model': [{ role: T.SystemModelRole; model: string }, Ok]
   'agents.switch': [{ provider: string; account: string }, Ok]
@@ -63,7 +62,6 @@ interface Methods {
   'skills.save': [{ id: string; sections: Record<string, string> }, T.SkillDoc]
   'skills.reset': [{ id: string }, T.SkillDoc]
   'runs.list': [{ task?: string; state?: string; limit?: number }, { items: T.Run[] }]
-  'runs.get': [{ run: string }, T.RunWithMessages]
   'runs.start': [{ task: string; note: string; role?: string; model?: string }, T.Run]
   'runs.start_many': [
     Ws & { status?: string; topic?: string; q?: string; refs?: string[]; note: string; role?: string; model?: string; limit?: number },
@@ -113,15 +111,13 @@ interface Methods {
   'settings.set_kg': [{ backend: 'postgres' | 'neo4j'; neo4j?: { uri: string; user: string; password?: string } }, Ok]
   'settings.test_neo4j': [{}, { ok: boolean; detail?: string }]
   'settings.sync_neo4j': [{}, Ok]
-  'settings.get': [{}, SettingsView]
+  'settings.get': [{}, T.SettingsView]
   'settings.set': [{ path: string; value: unknown; revision: string }, { revision: string; restart_required?: boolean }]
   'settings.save_raw': [{ raw: string; revision: string }, { revision: string; restart_required?: boolean }]
   'settings.set_secret': [{ key: string; value: string }, Ok]
   'settings.delete_secret': [{ key: string }, Ok]
   'settings.loops': [{}, { items: T.LoopSetting[] }]
   'settings.set_loop': [{ name: string; every_minutes?: number; enabled?: boolean; weekdays_only?: boolean }, { items: T.LoopSetting[] }]
-  'outputs.list': [{ state?: string; limit?: number }, { items: T.Output[] }]
-  'outputs.cancel': [{ id: string }, Ok]
   'watch.list': [{ state?: string }, { items: T.WatchWithTask[] }]
   'watch.set': [{ ref: string; state: 'wait' | 'pause' | 'delete' }, Ok]
   'watch.add': [{ ref: string; url: string }, Ok]
@@ -201,8 +197,8 @@ export function withTimeout<R>(p: Promise<R>, ms: number): Promise<R> {
   })
 }
 
-export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
-export const liveBrowser = !inTauri && import.meta.env.DEV && import.meta.env.VITE_TTING_OS_LIVE === '1'
+export const inTauri = '__TAURI_INTERNALS__' in globalThis
+const liveBrowser = !inTauri && import.meta.env.DEV && import.meta.env.VITE_TTING_OS_LIVE === '1'
 /** 고정 자료 모드: 브라우저(라이브 아님) 또는 VITE_TTING_OS_FIXTURE=1 */
 export const fixtureMode = (!inTauri && !liveBrowser) || import.meta.env.VITE_TTING_OS_FIXTURE === '1'
 
@@ -265,7 +261,7 @@ export function setRequestWorkspace(w: string | null): void {
   workspace = w
 }
 const withWorkspace = (method: string, args: unknown): unknown =>
-  workspace && WS_METHODS.has(method) && !(args as Ws | null)?.workspace ? { ...(args as object), workspace } : args
+  workspace && WS_METHODS.has(method) && !(args as Ws).workspace ? { ...(args as object), workspace } : args
 
 export async function call<M extends Method>(method: M, args: ArgsOf<M> = {} as ArgsOf<M>): Promise<ResultOf<M>> {
   const t = await getTransport()
@@ -343,33 +339,4 @@ export async function onShellEvent<P>(name: 'tting-os://watchdog' | 'tting-os://
   if (!inTauri) return () => {}
   const { listen } = await import('@tauri-apps/api/event')
   return listen<P>(name, (ev) => cb(ev.payload))
-}
-
-export function onWatchdog(f: (state: string) => void): () => void {
-  let off: (() => void) | undefined
-  void onShellEvent<string>('tting-os://watchdog', f).then((u) => (off = u))
-  return () => off?.()
-}
-
-// settings.get 결과 (S1)
-export type ThemePref = 'system' | 'light' | 'dark'
-export interface SettingsView {
-  raw: string
-  revision: string
-  paths: { home: string; config: string; vault: string; workspace: string; logs: string }
-  dev_home: boolean
-  language: string
-  language_configured: string | null
-  languages: string[]
-  theme: ThemePref
-  tting: { api_url: string; mcp_url: string; cloud_runs: boolean }
-  autostart: boolean
-  ports: { app: number; memory: number }
-  db: { mode: 'embedded' | 'external'; port: number; external: { host: string; port: number; user: string; database_prefix: string } }
-  providers: Record<string, { mode: string }>
-  plugins?: { repo: string; channel: 'stable' | 'beta'; auto_update: boolean }
-  secrets: { key: string; kind: string; set: boolean }[]
-  keyring_available: boolean
-  version: string
-  platform: string
 }

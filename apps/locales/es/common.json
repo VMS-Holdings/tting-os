@@ -18,6 +18,7 @@
   "retry": "Reintentar",
   "copy": "Copiar",
   "copied": "Copiado",
+  "copy_failed": "No se pudo copiar",
   "copy_for_slack": "Copiar para Slack",
   "undo": "Deshacer",
   "open": "Abrir",

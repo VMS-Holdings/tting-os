@@ -153,12 +153,6 @@ export default {
       }
     return { kind: 'mcp', server: 'tting-os', tool: name || 'get_item', input: { ref: '#T1001' }, output: '{"title":"광고 정산 리포트 자동화","live_runs":2}' }
   },
-  'chat.processes': () => ({
-    items: [
-      { pid: 48211, session: 'S3101', kind: 'run', started_at: iso(118) },
-      { pid: 48390, session: 'S3001', kind: 'app', started_at: iso(20) },
-    ],
-  }),
   'agents.overview': () => AGENTS,
   'agents.set_system_model': ({ role, model }) => {
     AGENTS.system_models[role] = model

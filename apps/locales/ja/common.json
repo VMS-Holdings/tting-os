@@ -18,6 +18,7 @@
   "retry": "再試行",
   "copy": "コピー",
   "copied": "コピーしました",
+  "copy_failed": "コピーできませんでした",
   "copy_for_slack": "Slack用にコピー",
   "undo": "元に戻す",
   "open": "開く",

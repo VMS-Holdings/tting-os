@@ -46,8 +46,6 @@ export function Tooltip({
 
 
 export const Dialog = DialogPrimitive.Root
-export const DialogTrigger = DialogPrimitive.Trigger
-export const DialogClose = DialogPrimitive.Close
 
 const overlayCls = 'fixed inset-0 z-50 bg-scrim'
 
@@ -207,17 +205,6 @@ export function MenuItem({
         </span>
       ) : null}
     </MenuPrimitive.Item>
-  )
-}
-
-export function MenuCheckboxItem({ className, children, ...props }: React.ComponentProps<typeof MenuPrimitive.CheckboxItem>) {
-  return (
-    <MenuPrimitive.CheckboxItem className={cn(itemCls, 'pl-7', className)} {...props}>
-      <MenuPrimitive.ItemIndicator className="absolute left-2 inline-flex">
-        <Check />
-      </MenuPrimitive.ItemIndicator>
-      {children}
-    </MenuPrimitive.CheckboxItem>
   )
 }
 

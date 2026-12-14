@@ -27,9 +27,7 @@
   /* 진한 배경(accent) 위 글자 */
   --on-accent: #ffffff;
   /* 진한 위험 바탕(쓸어 연 삭제 · 탭바 숫자 배지) 위 글자 */
-  --on-danger: #ffffff;
   /* 모바일 위아래 막대 바탕 (뒤가 살짝 비친다) */
-  --chrome: color-mix(in srgb, var(--panel) 88%, transparent);
   --warn-soft: color-mix(in oklab, var(--warn) 12%, var(--bg));
   --danger-soft: color-mix(in oklab, var(--danger) 10%, var(--bg));
   --shadow-color: color-mix(in srgb, var(--ink) 14%, transparent);
@@ -60,8 +58,6 @@
   --up: #ff6b6b;
   --down: #6aa3ff;
   --on-accent: #151110;
-  --on-danger: #ffffff;
-  --chrome: color-mix(in srgb, var(--panel) 88%, transparent);
   --warn-soft: color-mix(in oklab, var(--warn) 12%, var(--bg));
   --danger-soft: color-mix(in oklab, var(--danger) 14%, var(--bg));
   --shadow-color: color-mix(in srgb, #000000 55%, transparent);

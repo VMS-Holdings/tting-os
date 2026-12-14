@@ -1,4 +1,4 @@
-// Marketplace (03 §7): 홈 · 검색 · 상세 · 내 상품. 상품 이름 · 설명은 tting 이 준 언어 그대로, 고정 문구만 t().
+// Marketplace: 홈 · 검색 · 상세 · 내 상품. 상품 이름 · 설명은 tting 이 준 언어 그대로, 고정 문구만 t().
 import {
   AlertDialog,
   Avatar,
@@ -25,7 +25,7 @@ import { ArrowLeft, PackageOpen, Search, Store } from 'lucide-react'
 import * as React from 'react'
 import { fixtureMode, openUrl, revealPath } from '../../api'
 import type { MarketDetail, MarketQuery, MarketRun, SkuCard, SkuKind } from '../../api-types'
-import { ago, useT } from '../../i18n'
+import { ago, getLang, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
 import { useSettings } from '../settings/useSettings'
@@ -102,7 +102,7 @@ export default function MarketScreen({ route, active }: ScreenProps) {
 function price(c: SkuCard): string | null {
   const minor = c.promotion ? c.promotion.priceMinor : c.priceMinor
   if (minor === null) return null
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(minor / 100)
+  return new Intl.NumberFormat(getLang(), { style: 'currency', currency: 'USD' }).format(minor / 100)
 }
 
 function SkuBadges({ c }: { c: SkuCard }) {

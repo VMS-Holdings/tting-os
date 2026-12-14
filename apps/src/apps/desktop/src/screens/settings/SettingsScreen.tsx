@@ -19,7 +19,7 @@ import { VaultsPage } from './VaultsPage'
 import { WorkPage } from './WorkPage'
 
 const MENU_IDS = ['account', 'appearance', 'general', 'agents', 'models', 'work', 'batch', 'vaults', 'connections', 'plugins', 'marketplace', 'tools', 'diagnostics', 'advanced'] as const
-export type MenuId = (typeof MENU_IDS)[number]
+type MenuId = (typeof MENU_IDS)[number]
 export const isMenu = (s: string | undefined): s is MenuId => (MENU_IDS as readonly string[]).includes(s ?? '')
 
 interface Menu {

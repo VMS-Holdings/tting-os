@@ -1,4 +1,4 @@
-// 앱 셸: 사이드바 + 살려 둔 화면(keep-alive) + 경고 띠 + 검색 · 알림 토스트. 설정은 전체 화면이다 (b07 §2 · §4, 02 §5-1).
+// 앱 셸: 사이드바 + 살려 둔 화면(keep-alive) + 경고 띠 + 검색 · 알림 토스트. 설정은 전체 화면이다.
 import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } from '@tting-os/ui'
 import * as React from 'react'
 import { errorText, onShellEvent, watchdogRestart, watchdogState } from '../api'
@@ -85,7 +85,7 @@ function Shell() {
     return () => offs.forEach((f) => f())
   }, [])
 
-  // 전역 단축키 (b07 §4-2, shortcuts.ts)
+  // 전역 단축키 (shortcuts.ts)
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey

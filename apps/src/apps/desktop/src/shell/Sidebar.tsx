@@ -1,4 +1,4 @@
-// 왼쪽 사이드바: workspace 고르기 · 검색 · 메모, 내장 플러그인 Window 묶음(b07 §4-1-1), 아래 도움말 · 문서 · 설정
+// 왼쪽 사이드바: workspace 고르기 · 검색 · 메모, 내장 플러그인 Window 묶음, 아래 도움말 · 문서 · 설정
 import { Badge, ErrorLine, Select, SidebarItem, SidebarSection } from '@tting-os/ui'
 import {
   BookOpen,
@@ -92,7 +92,7 @@ export function Sidebar({ route, memoCount, onSearch }: { route: Route; memoCoun
   )
 }
 
-/** 레일의 플러그인 화면 + 켜진 플러그인의 메뉴 (04 §1-1, b07 §4-1) */
+/** 레일의 플러그인 화면 + 켜진 플러그인의 메뉴 */
 function PluginMenus({ route }: { route: Route }) {
   const t = useT()
   const list = useLatest('plugins.list', {}, { scopes: ['plugins'] }).data?.items ?? []

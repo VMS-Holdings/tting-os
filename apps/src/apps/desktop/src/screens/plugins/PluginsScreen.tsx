@@ -1,4 +1,4 @@
-// 플러그인 화면 (04 §1-1, Paradev Plugins 화면): 플러그인 · 스킬 전환, 묶음별 두 열 격자, 칸을 누르면 상세(route.key).
+// 플러그인 화면: 플러그인 · 스킬 전환, 묶음별 두 열 격자, 칸을 누르면 상세(route.key).
 import {
   AlertDialog,
   Badge,
@@ -34,7 +34,7 @@ import { type Entry, mergeEntries } from './model'
 const CATEGORIES = ['builtin', 'productivity', 'communication', 'developer', 'other'] as const
 const CLIENTS: McpClient[] = ['claude', 'codex', 'gemini', 'generic']
 
-export function usePluginData(active: boolean) {
+function usePluginData(active: boolean) {
   const list = useLatest('plugins.list', {}, { active, scopes: ['plugins'] })
   const catalog = useLatest('plugins.catalog', {}, { active, scopes: ['plugins'] })
   const reload = () => {
@@ -331,7 +331,7 @@ function PluginDetail({ entry, actions, repo }: { entry: Entry; actions: ReturnT
   )
 }
 
-export function McpCommands({ commands }: { commands: Record<McpClient, string> }) {
+function McpCommands({ commands }: { commands: Record<McpClient, string> }) {
   const t = useT()
   const [client, setClient] = React.useState<McpClient>('claude')
   return (

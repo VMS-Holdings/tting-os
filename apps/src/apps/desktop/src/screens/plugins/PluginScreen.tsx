@@ -1,4 +1,4 @@
-// 플러그인 화면 (b02 §6-2 PluginFrame): 플러그인마다 따로인 출처의 iframe 과 postMessage 다리.
+// 플러그인 화면: 플러그인마다 따로인 출처의 iframe 과 postMessage 다리.
 import { EmptyState, ErrorLine, pluginTokensCss, SkeletonList, toast } from '@tting-os/ui'
 import { Puzzle } from 'lucide-react'
 import * as React from 'react'
@@ -57,7 +57,7 @@ function Frame({ info, active }: { info: PluginFrameInfo; active: boolean }) {
           break
         case 'call': {
           const seq = m.seq
-          // 플러그인이 다른 id 를 넣어도 자기 id 로만 보낸다 (b02 §9-10).
+          // 플러그인이 다른 id 를 넣어도 자기 id 로만 보낸다.
           call('plugins.call', { id: info.id, method: String(m.method ?? ''), args: m.args ?? {} }).then(
             (value) => post({ kind: 'result', seq, ok: true, value }),
             (e: unknown) => post({ kind: 'result', seq, ok: false, error: { code: 'error', message: errorText(e) } }),

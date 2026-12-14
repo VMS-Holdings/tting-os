@@ -1,4 +1,4 @@
-// 화면 언어. 바꾸면 재시작 없이 모든 화면 · 트레이 · 요청 헤더가 따라간다 (06 §7).
+// 화면 언어. 바꾸면 재시작 없이 모든 화면 · 트레이 · 요청 헤더가 따라간다.
 import * as React from 'react'
 import { fromFiles, resolveLanguage, translate, type Lang, type Vars } from '@tting-os/i18n'
 import { setErrorTranslator, setRequestLanguage, shell } from './api'
@@ -6,7 +6,7 @@ import { setErrorTranslator, setRequestLanguage, shell } from './api'
 const files = import.meta.glob<Record<string, string>>('../../../../locales/*/*.json', { eager: true, import: 'default' })
 const messages = fromFiles(files)
 
-let current: Lang = resolveLanguage(null, typeof navigator !== 'undefined' ? navigator.language : null)
+let current: Lang = resolveLanguage(null, navigator.language)
 const subs = new Set<() => void>()
 
 function apply(l: Lang) {
@@ -36,14 +36,16 @@ export function t(key: MsgKey, vars?: Vars): string {
   return translate(messages, current, key, vars)
 }
 
+const subscribe = (f: () => void) => {
+  subs.add(f)
+  return () => {
+    subs.delete(f)
+  }
+}
+
+/** 언어가 바뀌면 다시 그린다 */
 export function useT(): typeof t {
-  const [, force] = React.useReducer((x: number) => x + 1, 0)
-  React.useEffect(() => {
-    subs.add(force)
-    return () => {
-      subs.delete(force)
-    }
-  }, [])
+  React.useSyncExternalStore(subscribe, getLang)
   return t
 }
 
