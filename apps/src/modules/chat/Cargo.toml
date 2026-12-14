@@ -30,6 +30,7 @@ async-trait.workspace = true
 regex.workspace = true
 
 [dev-dependencies]
+tting-os-db = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 tting-os-testkit.workspace = true
 proptest.workspace = true

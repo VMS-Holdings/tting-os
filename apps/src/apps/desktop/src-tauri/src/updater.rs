@@ -1,4 +1,4 @@
-//! 앱 자동 업데이트 (08 §3). 릴리스의 `latest.json` 을 보고 새 버전을 받아 설치해 두고, 다시 시작은 사용자가 고른다.
+//! 앱 자동 업데이트. 릴리스의 `latest.json` 을 보고 새 버전을 받아 설치해 두고, 다시 시작은 사용자가 고른다.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -13,15 +13,15 @@ const FIRST_CHECK: Duration = Duration::from_secs(30);
 const INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
 #[derive(Default)]
-pub struct Pending(Mutex<Option<String>>);
+pub(crate) struct Pending(Mutex<Option<String>>);
 
 impl Pending {
-    pub fn version(&self) -> Option<String> {
+    pub(crate) fn version(&self) -> Option<String> {
         self.0.lock().expect("pending").clone()
     }
 }
 
-pub fn spawn(app: AppHandle) {
+pub(crate) fn spawn(app: AppHandle) {
     // 개발 빌드(버전 0.1.0)는 언제나 릴리스보다 낮아 업데이트로 덮이면 안 된다.
     if cfg!(debug_assertions) {
         return;

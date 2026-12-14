@@ -1,16 +1,11 @@
-//! tting-os 앱 서버 (127.0.0.1:7990, Settings → 고급에서 바꾼다).
-//!
-//! - `POST /agent/call` · `GET /agent/events` — 데스크톱 단일 진입점
-//! - `POST /mcp` 앱 MCP · `/mcp/work` Work Delegation MCP · `/mcp/connect` 바깥 에이전트용 MCP (b05 §4-5)
-//! - `/api/v1/health` · `/api/v1/work/*`
-//! - `GET /oauth/callback` 계정 연결 콜백 · `POST /internal/call` 다른 프로세스용 토큰 (05 §4)
+//! tting-os 앱 서버: 데스크톱 `/agent/*` · MCP `/mcp` · `/mcp/work` · `/mcp/connect` · 계정 연결 · 플러그인.
 
 use std::sync::Arc;
 
 use axum::Router;
 use tting_os_mcp::{ToolRegistry, mcp_router};
 use tting_os_runtime::{Ctx, Needs};
-use tting_os_server_kit::{NoArgs, Rpc, events_route, health_route, local_only, rpc_route};
+use tting_os_server_kit::{Rpc, events_route, health_route, local_only, rpc_route};
 
 const APP_TOOL_SKILLS: [&str; 4] = [
     "app-sessions/app-mcp-tools-tasks",
@@ -50,8 +45,7 @@ async fn main() -> anyhow::Result<()> {
         .merge(health_route("app", ctx.app_db.is_some()))
         .merge(guarded);
 
-    let port = tting_os_base::ports::env_port("TTING_OS_APP_PORT", ctx.config().ports.app);
-    tting_os_server_kit::serve(router, port).await?;
+    tting_os_server_kit::serve(router, ctx.config().ports.app_port()).await?;
     tting_os_plugins::shutdown(&ctx).await;
     Ok(())
 }
@@ -66,7 +60,6 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
         .merge(tting_os_chat::rpc(ctx.clone()))
         .merge(tting_os_runs::rpc(ctx.clone()))
         .merge(tting_os_knowledge::rpc(ctx.clone()))
-        .merge(tting_os_search::rpc(ctx.clone()))
         .merge(tting_os_vault::rpc(ctx.clone()))
         .merge(tting_os_outputs::rpc(ctx.clone()))
         .merge(tting_os_watch::rpc(ctx.clone()))
@@ -78,10 +71,6 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
         let vars: tting_os_i18n::Vars = vars.clone().into_iter().collect();
         catalog.t(lang, key, &vars)
     }));
-    let names: Vec<String> = rpc.names().iter().map(|s| s.to_string()).collect();
-    rpc.handle(&names, "system.methods", |names, _: NoArgs| async move {
-        Ok(names)
-    });
     rpc
 }
 
@@ -94,12 +83,7 @@ fn build_tools(ctx: &Arc<Ctx>) -> anyhow::Result<(ToolRegistry, ToolRegistry)> {
     tting_os_chat::tools(ctx.clone(), &mut app)?;
     tting_os_runs::tools(ctx.clone(), &mut app)?;
     tting_os_knowledge::tools(ctx.clone(), &mut app)?;
-    tting_os_search::tools(ctx.clone(), &mut app)?;
-    tting_os_vault::tools(ctx.clone(), &mut app)?;
     tting_os_outputs::tools(ctx.clone(), &mut app)?;
-    tting_os_watch::tools(ctx.clone(), &mut app)?;
-    tting_os_doctor::tools(ctx.clone(), &mut app)?;
-    tting_os_eval::tools(ctx.clone(), &mut app)?;
     app.extend_from(&work)?;
     tracing::info!(
         app = app.tools().len(),
@@ -112,15 +96,11 @@ fn build_tools(ctx: &Arc<Ctx>) -> anyhow::Result<(ToolRegistry, ToolRegistry)> {
 fn spawn_loops(ctx: &Arc<Ctx>) {
     tting_os_accounts::spawn_loops(ctx.clone());
     tting_os_market::spawn_loops(ctx.clone());
-    tting_os_app::spawn_loops(ctx.clone());
     tting_os_chat::spawn_loops(ctx.clone());
     tting_os_runs::spawn_loops(ctx.clone());
     tting_os_knowledge::spawn_loops(ctx.clone());
-    tting_os_search::spawn_loops(ctx.clone());
-    tting_os_vault::spawn_loops(ctx.clone());
     tting_os_outputs::spawn_loops(ctx.clone());
     tting_os_watch::spawn_loops(ctx.clone());
     tting_os_doctor::spawn_loops(ctx.clone());
-    tting_os_eval::spawn_loops(ctx.clone());
     tting_os_plugins::spawn_loops(ctx.clone());
 }

@@ -1,7 +1,7 @@
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-/// 오류 문구. `key` 가 있으면 화면 · CLI 가 그 언어로 번역한다 (설계서 06 §3). `text` 는 로그 · 번역 실패 때 쓰는 원문.
+/// 오류 문구. `key` 가 있으면 화면 · CLI 가 그 언어로 번역하고, `text` 는 로그 · 번역 실패 때 쓰는 영어 원문이다.
 #[derive(Debug, Clone, Default)]
 pub struct Msg {
     pub text: String,
@@ -61,7 +61,6 @@ impl AppError {
         Self::Internal(Msg::text(msg.to_string()))
     }
 
-    /// 번역 키를 붙인다. `text` 는 영어 원문 (로그 · 번역 못 할 때).
     pub fn with_key(mut self, key: &'static str, vars: Map<String, Value>) -> Self {
         let m = self.msg_mut();
         m.key = Some(key);
@@ -100,6 +99,11 @@ impl AppError {
 
     pub fn key(&self) -> Option<&'static str> {
         self.msg().key
+    }
+
+    /// 코드 접두사(`not found:` …) 없는 원문.
+    pub fn text(&self) -> &str {
+        &self.msg().text
     }
 
     pub fn vars(&self) -> &Map<String, Value> {
@@ -151,6 +155,12 @@ pub struct ErrorBody {
 
 pub type AppResult<T> = Result<T, AppError>;
 
+pub fn vars(kv: &[(&str, &str)]) -> Map<String, Value> {
+    kv.iter()
+        .map(|(k, v)| (k.to_string(), Value::from(*v)))
+        .collect()
+}
+
 impl From<serde_json::Error> for AppError {
     fn from(e: serde_json::Error) -> Self {
         Self::invalid(e.to_string())
@@ -163,15 +173,19 @@ mod tests {
 
     #[test]
     fn keyed_error_body() {
-        let mut vars = Map::new();
-        vars.insert("language".into(), Value::from("xx"));
         let e = AppError::invalid("Unsupported language: xx")
-            .with_key("server.error.invalid_language", vars);
+            .with_key("server.error.invalid_language", vars(&[("language", "xx")]));
         let b = serde_json::to_value(e.body()).unwrap();
         assert_eq!(b["code"], "invalid");
         assert_eq!(b["key"], "server.error.invalid_language");
         assert_eq!(b["vars"]["language"], "xx");
-        let plain = serde_json::to_value(AppError::not_found("x").body()).unwrap();
-        assert!(plain.get("key").is_none());
+        let plain = AppError::not_found("x");
+        assert_eq!(plain.text(), "x");
+        assert!(
+            serde_json::to_value(plain.body())
+                .unwrap()
+                .get("key")
+                .is_none()
+        );
     }
 }

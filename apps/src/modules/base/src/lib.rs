@@ -9,7 +9,7 @@ pub mod refs;
 pub mod text;
 pub mod time;
 
-pub use error::{AppError, AppResult};
+pub use error::{AppError, AppResult, vars};
 
 /// 빌드 버전. 릴리스 빌드는 `TTING_OS_VERSION` (scripts/version.sh), 없으면 Cargo 버전.
 pub const VERSION: &str = match option_env!("TTING_OS_VERSION") {

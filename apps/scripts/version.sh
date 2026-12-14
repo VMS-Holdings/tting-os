@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 다음 앱 버전 (설계서 08 §6): 원격 태그 app-v0.1.* 중 가장 큰 N 에 1을 더한 0.1.<N+1>. 태그가 없으면 0.1.1.
+# 다음 앱 버전: 원격 태그 app-v0.1.* 중 가장 큰 N 에 1을 더한 0.1.<N+1>. 태그가 없으면 0.1.1.
 #   bash scripts/version.sh
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"

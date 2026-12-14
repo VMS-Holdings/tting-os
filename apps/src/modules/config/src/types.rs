@@ -7,17 +7,14 @@ use serde_yaml::Value;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    /// `en` | `ja` | `zh-Hans` | `ko` | `es` | `fr` | `pt-BR`. 없으면 OS 언어 (설계서 06 §1).
+    /// `en` | `ja` | `zh-Hans` | `ko` | `es` | `fr` | `pt-BR`. 없으면 OS 언어.
     pub language: Option<String>,
-    /// `system` | `light` | `dark`
     pub theme: Theme,
     pub tting: TtingSettings,
-    /// 받을 workspace · project 목록 (02 §1-1).
     pub workspaces: Vec<WorkspaceConfig>,
     pub plugins: PluginSettings,
     pub providers: BTreeMap<String, ProviderConfig>,
     pub ports: PortSettings,
-    /// 로그인할 때 앱을 띄울지 (07 §4). 없으면 켠다.
     pub autostart: Option<bool>,
     pub telemetry: TelemetrySettings,
     pub vaults: BTreeMap<String, VaultConfig>,
@@ -40,7 +37,6 @@ pub struct Config {
 }
 
 impl Config {
-    /// 설정에 적힌 언어. 비었으면 없음 (i18n 이 OS 언어로 정한다).
     pub fn language(&self) -> Option<&str> {
         self.language.as_deref().filter(|s| !s.trim().is_empty())
     }
@@ -61,7 +57,6 @@ impl Config {
         self.people.iter().find(|p| p.me)
     }
 
-    /// 플러그인 섹션 (`<manifest.config>`).
     pub fn section(&self, name: &str) -> Option<&Value> {
         self.extra.get(name)
     }
@@ -109,7 +104,6 @@ pub struct Person {
     pub slack: Option<String>,
 }
 
-/// 시스템 모델 4분리 + 대화 기본.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Models {
@@ -118,7 +112,6 @@ pub struct Models {
     pub run: Option<String>,
     pub judge: String,
     pub batch: String,
-    /// 대화 모델 피커 목록.
     pub chat: Vec<String>,
 }
 
@@ -150,7 +143,6 @@ impl Models {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct KgSettings {
-    /// `postgres` | `neo4j`
     pub backend: String,
     pub neo4j: Option<Neo4jSettings>,
 }
@@ -173,7 +165,6 @@ pub struct Neo4jSettings {
     pub database: Option<String>,
 }
 
-/// `embedded`(앱이 띄우는 Postgres) | `external`(사용자 Postgres). 07 §7.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DbMode {
@@ -186,7 +177,6 @@ pub enum DbMode {
 #[serde(default)]
 pub struct DbSettings {
     pub mode: DbMode,
-    /// embedded 일 때 127.0.0.1 포트.
     pub port: u16,
     pub external: ExternalDb,
     /// 기동 때 채운다: embedded 는 무작위, external 은 키 저장소 `db/password`. 파일에 쓰지 않는다.
@@ -244,7 +234,6 @@ impl DbSettings {
             DbMode::External => &self.external.user,
         }
     }
-    /// 실제 DB 이름 (`app` · `memory` · `kg` 앞에 접두사).
     pub fn database(&self, db: &str) -> String {
         match self.mode {
             DbMode::Embedded => db.to_string(),
@@ -323,7 +312,6 @@ pub enum Theme {
     Dark,
 }
 
-/// tting 서비스 (03).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TtingSettings {
@@ -333,7 +321,7 @@ pub struct TtingSettings {
     pub region: String,
     /// 1회 사용 · 바로 사용 상품을 tting 에서 실행해도 되는가.
     pub cloud_runs: bool,
-    /// tting 공용 OAuth 연결을 써도 되는가 (05 §2). 끄면 연결 순서 4 를 건너뛴다.
+    /// 끄면 계정 연결이 tting 공용 OAuth 단계를 건너뛴다.
     pub shared_oauth: bool,
 }
 
@@ -352,7 +340,6 @@ impl Default for TtingSettings {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WorkspaceConfig {
-    /// tting 워크스페이스 slug.
     pub name: String,
     pub projects: Vec<ProjectConfig>,
 }
@@ -362,7 +349,6 @@ pub struct WorkspaceConfig {
 pub struct ProjectConfig {
     pub name: String,
     pub git: Option<GitSource>,
-    /// tting 자료도 받는다.
     pub tting: bool,
 }
 
@@ -373,12 +359,11 @@ pub struct GitSource {
     pub branch: Option<String>,
 }
 
-/// 플러그인 (04). 플러그인별 섹션은 `plugins.<id>` 아래 `sections` 로 남는다.
+/// 플러그인별 섹션은 `plugins.<id>` 아래 `sections` 로 남는다.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PluginSettings {
     pub repo: String,
-    /// `stable` | `beta`
     pub channel: String,
     pub auto_update: bool,
     pub github_token_secret_ref: Option<String>,
@@ -426,6 +411,26 @@ impl Default for PortSettings {
             memory: tting_os_base::ports::MEMORY_PORT,
         }
     }
+}
+
+/// 서버 주소는 여기서만 만든다. 개발 · 워치독이 넘긴 `TTING_OS_APP_PORT` · `TTING_OS_MEMORY_PORT` 가 설정보다 앞선다.
+impl PortSettings {
+    pub fn app_port(&self) -> u16 {
+        tting_os_base::ports::env_port("TTING_OS_APP_PORT", self.app)
+    }
+    pub fn memory_port(&self) -> u16 {
+        tting_os_base::ports::env_port("TTING_OS_MEMORY_PORT", self.memory)
+    }
+    pub fn app_url(&self) -> String {
+        loopback_url(self.app_port())
+    }
+    pub fn memory_url(&self) -> String {
+        loopback_url(self.memory_port())
+    }
+}
+
+fn loopback_url(port: u16) -> String {
+    format!("http://{}:{port}", tting_os_base::ports::HOST)
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

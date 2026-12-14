@@ -1,4 +1,4 @@
-//! 서버 쪽 문구 (설계서 06). 화면(TS)과 **같은 JSON** 을 읽는다.
+//! 서버 쪽 문구. 화면(TS)과 **같은 JSON** 을 읽는다.
 //!
 //! 문법은 ICU MessageFormat 의 쓰는 부분만: `{name}` · `{n, plural, =0 {…} one {…} other {…}}`(`#` = 수) ·
 //! `{x, select, a {…} other {…}}` · `'{'` 따옴표. 화면의 `intl-messageformat` 과 같은 결과인지는
@@ -19,7 +19,6 @@ mod generated {
     include!(concat!(env!("OUT_DIR"), "/catalog.rs"));
 }
 
-/// 기준 언어.
 pub const BASE: &str = "en";
 
 #[derive(Debug, Clone, Deserialize)]
@@ -37,7 +36,6 @@ pub fn supported() -> Vec<String> {
     languages().required
 }
 
-/// 아무 BCP 47 태그를 7개 중 가장 가까운 것으로 (06 §1). 못 맞추면 없음.
 pub fn match_language(tag: &str) -> Option<String> {
     let t = tag.trim().replace('_', "-");
     if t.is_empty() {
@@ -72,7 +70,6 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    /// 실행 파일에 넣은 카탈로그.
     pub fn embedded() -> Self {
         let mut by_lang: HashMap<String, HashMap<String, String>> = HashMap::new();
         for (lang, ns, text) in generated::FILES {
@@ -124,7 +121,6 @@ impl Catalog {
     }
 }
 
-/// 자리표 값.
 pub type Vars = BTreeMap<String, Value>;
 
 /// `vars!{"count" => 3, "file" => "a.txt"}`

@@ -21,6 +21,7 @@ reqwest.workspace = true
 chrono.workspace = true
 
 [dev-dependencies]
+tting-os-db = { workspace = true, features = ["testing"] }
 tting-os-testkit.workspace = true
 tting-os-secrets.workspace = true
 axum.workspace = true

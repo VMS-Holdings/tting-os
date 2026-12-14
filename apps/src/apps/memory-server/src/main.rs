@@ -1,7 +1,4 @@
-//! tting-os memory 서버 (127.0.0.1:7991).
-//!
-//! - `POST /mcp` — 읽기 전용 Memory MCP (도구 이름이 get_/search_/list_ 가 아니면 등록 실패, b06 §6)
-//! - 수집(collect) · 보강(enrich) 주기 루프 · `POST /agent/call` · `/api/v1/health`
+//! tting-os memory 서버: 읽기 전용 Memory MCP(`/mcp`) · 수집 · 보강 루프 · `/agent/call`.
 
 use std::sync::Arc;
 
@@ -34,7 +31,7 @@ async fn main() -> anyhow::Result<()> {
         .merge(tting_os_enrich::rpc(ctx.clone()));
 
     let c = ctx.clone();
-    tting_os_runtime::every("config-reload", CONFIG_RELOAD_EVERY, move || {
+    tting_os_runtime::every("memory.config_reload", CONFIG_RELOAD_EVERY, move || {
         let c = c.clone();
         async move { c.reload_config() }
     });
@@ -50,7 +47,6 @@ async fn main() -> anyhow::Result<()> {
         .merge(health_route("memory", ctx.memory_db.is_some()))
         .merge(guarded);
 
-    let port = tting_os_base::ports::env_port("TTING_OS_MEMORY_PORT", ctx.config().ports.memory);
-    tting_os_server_kit::serve(router, port).await?;
+    tting_os_server_kit::serve(router, ctx.config().ports.memory_port()).await?;
     Ok(())
 }

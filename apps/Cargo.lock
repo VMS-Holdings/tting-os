@@ -6018,7 +6018,6 @@ dependencies = [
  "tracing",
  "tting-os-accounts",
  "tting-os-app",
- "tting-os-base",
  "tting-os-chat",
  "tting-os-connect",
  "tting-os-doctor",
@@ -6031,7 +6030,6 @@ dependencies = [
  "tting-os-plugins",
  "tting-os-runs",
  "tting-os-runtime",
- "tting-os-search",
  "tting-os-server-kit",
  "tting-os-settings",
  "tting-os-tting",
@@ -6101,6 +6099,7 @@ dependencies = [
  "tting-os-platform",
  "tting-os-plugins",
  "tting-os-secrets",
+ "tting-os-server-kit",
 ]
 
 [[package]]
@@ -6205,6 +6204,7 @@ dependencies = [
  "tting-os-i18n",
  "tting-os-pg",
  "tting-os-platform",
+ "tting-os-server-kit",
  "url",
 ]
 
@@ -6361,6 +6361,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tting-os-base",
+ "tting-os-server-kit",
  "tting-os-skills",
 ]
 
@@ -6372,7 +6373,6 @@ dependencies = [
  "axum",
  "tokio",
  "tracing",
- "tting-os-base",
  "tting-os-collect",
  "tting-os-enrich",
  "tting-os-mcp",
@@ -6589,6 +6589,7 @@ dependencies = [
  "axum",
  "futures",
  "http",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "tokio",
@@ -6656,6 +6657,14 @@ dependencies = [
 [[package]]
 name = "tting-os-testkit"
 version = "0.1.0"
+dependencies = [
+ "axum",
+ "tempfile",
+ "tokio",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-runtime",
+]
 
 [[package]]
 name = "tting-os-tting"

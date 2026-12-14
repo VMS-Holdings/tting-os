@@ -99,7 +99,6 @@ pub fn array_of(items: Value) -> Value {
 pub fn object() -> Value {
     json!({"type": "object"})
 }
-/// 목록 도구의 `limit` 인자.
 pub fn limit_arg() -> Arg {
     arg(
         "limit",
@@ -122,7 +121,7 @@ pub fn str_arg<'a>(args: &'a Value, name: &str) -> Option<&'a str> {
 }
 
 pub fn require_str<'a>(args: &'a Value, name: &str) -> AppResult<&'a str> {
-    str_arg(args, name).ok_or_else(|| AppError::invalid(format!("`{name}` 인자가 필요합니다")))
+    str_arg(args, name).ok_or_else(|| AppError::invalid(format!("`{name}` is required")))
 }
 
 #[derive(Clone)]
@@ -180,7 +179,7 @@ impl ToolRegistry {
             let desc = self.describe(skills, &key)?;
             let mut s = a.schema.clone();
             if let Value::Object(m) = &mut s {
-                m.insert("description".into(), Value::String(desc.to_string()));
+                m.insert("description".into(), Value::String(desc));
             }
             props.insert(a.name.to_string(), s);
             if a.required {
@@ -222,7 +221,7 @@ impl ToolRegistry {
             .map(str::to_string)
             .ok_or_else(|| {
                 AppError::internal(format!(
-                    "도구 설명 없음: ## {key} (스킬 {:?})",
+                    "tool description missing: ## {key} (skills {:?})",
                     self.skill_ids
                 ))
             })
@@ -231,12 +230,15 @@ impl ToolRegistry {
     pub fn add(&mut self, tool: Tool) -> AppResult<()> {
         if self.read_only && !READ_ONLY_PREFIXES.iter().any(|p| tool.name.starts_with(p)) {
             return Err(AppError::forbidden(format!(
-                "읽기 전용 MCP 에 쓰기 도구를 등록할 수 없습니다: {}",
+                "read-only MCP cannot register a write tool: {}",
                 tool.name
             )));
         }
         if self.tools.iter().any(|t| t.name == tool.name) {
-            return Err(AppError::conflict(format!("도구 이름 중복: {}", tool.name)));
+            return Err(AppError::conflict(format!(
+                "duplicate tool name: {}",
+                tool.name
+            )));
         }
         self.tools.push(tool);
         Ok(())
@@ -258,7 +260,7 @@ impl ToolRegistry {
     pub async fn call(&self, name: &str, args: Value, ctx: ToolCtx) -> AppResult<ToolOutput> {
         let tool = self
             .find(name)
-            .ok_or_else(|| AppError::not_found(format!("도구 {name}")))?;
+            .ok_or_else(|| AppError::not_found(format!("tool {name}")))?;
         (tool.handler)(args, ctx).await
     }
 
@@ -283,7 +285,6 @@ impl ToolRegistry {
     }
 
     async fn handle_one(&self, msg: Value, ctx: ToolCtx) -> Option<Value> {
-        // id 가 없는 알림에는 응답하지 않는다.
         let id = msg.get("id").cloned()?;
         let method = msg
             .get("method")
@@ -404,7 +405,6 @@ mod tests {
             .unwrap();
         assert_eq!(err["result"]["isError"], true);
 
-        // 알림은 응답 없음
         assert!(
             r.handle(
                 json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
@@ -480,7 +480,6 @@ mod tests {
             })
             .is_err()
         );
-        // 인자 설명 누락도 실패
         assert!(
             r.define(&s, "get_x", vec![arg("nope", string())], |_, _| async {
                 Ok(ToolOutput::new("", json!({})))

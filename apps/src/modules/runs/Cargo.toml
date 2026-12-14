@@ -33,5 +33,6 @@ reqwest.workspace = true
 async-trait.workspace = true
 
 [dev-dependencies]
+tting-os-db = { workspace = true, features = ["testing"] }
 tting-os-testkit.workspace = true
 serde_yaml.workspace = true

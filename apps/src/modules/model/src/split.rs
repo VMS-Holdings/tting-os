@@ -4,7 +4,6 @@ use tting_os_config::BatchLimit;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chunk {
-    /// 원래 목록에서의 인덱스.
     pub indices: Vec<usize>,
 }
 
@@ -45,7 +44,6 @@ mod tests {
         for c in &chunks {
             assert!(c.indices.len() <= 3);
         }
-        // 200 짜리는 혼자
         assert!(chunks.iter().any(|c| c.indices == vec![5]));
     }
 }

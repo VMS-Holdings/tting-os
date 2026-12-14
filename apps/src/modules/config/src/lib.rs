@@ -1,6 +1,4 @@
 //! 사용자 셋업 `~/.tting/` 와 단일 설정 파일 `config.yml`.
-//!
-//! 앱 묶음은 기본값만 갖고, 사용자 설정·비밀키·스킬 사본·설치 플러그인은 모두 `~/.tting/` 에 둔다.
 
 mod edit;
 mod local;
@@ -16,15 +14,16 @@ pub use work::*;
 
 use tting_os_base::{AppError, AppResult};
 
-/// `config.yml` 을 읽는다. 파일이 없으면 기본값.
+/// `config.yml` 을 읽고 로컬 vault 폴더를 채운다. 파일이 없으면 기본값.
 pub fn load(paths: &Paths) -> AppResult<Config> {
     let file = paths.config_file();
-    let text = match std::fs::read_to_string(&file) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Config::default()),
+    let mut config = match std::fs::read_to_string(&file) {
+        Ok(t) => parse(&t)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Config::default(),
         Err(e) => return Err(AppError::internal(format!("{}: {e}", file.display()))),
     };
-    parse(&text)
+    apply_local_vaults(&mut config, paths);
+    Ok(config)
 }
 
 pub fn parse(text: &str) -> AppResult<Config> {
@@ -34,7 +33,6 @@ pub fn parse(text: &str) -> AppResult<Config> {
     serde_yaml::from_str(text).map_err(|e| AppError::invalid(format!("config.yml: {e}")))
 }
 
-/// config.yml 원문 + 리비전 (UI 가 편집할 때 같이 돌려보낸다).
 pub fn read_raw(paths: &Paths) -> AppResult<(String, String)> {
     let text = std::fs::read_to_string(paths.config_file()).unwrap_or_default();
     let rev = revision_of(&text);

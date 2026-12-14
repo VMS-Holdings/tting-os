@@ -10,4 +10,8 @@ tting-os-config.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-ulid.workspace = true
+ulid = { workspace = true, optional = true }
+
+[features]
+# 시험 DB 도우미 `testing_db`. dev-dependency 에서만 켠다.
+testing = ["dep:ulid"]

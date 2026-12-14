@@ -22,7 +22,6 @@ pub fn prepare_command(cmd: &mut std::process::Command) {
     }
 }
 
-/// `tokio::process::Command` 판.
 pub fn prepare_tokio_command(cmd: &mut tokio::process::Command) {
     #[cfg(unix)]
     {
@@ -68,12 +67,11 @@ pub fn kill_tree(pid: u32, grace: Duration) -> AppResult<()> {
         if st.success() || st.code() == Some(128) {
             Ok(())
         } else {
-            Err(AppError::internal(format!("taskkill 실패: {st}")))
+            Err(AppError::internal(format!("taskkill failed: {st}")))
         }
     }
 }
 
-/// Ctrl-C 또는 (Unix) SIGTERM 을 기다린다.
 pub async fn shutdown_signal() {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
@@ -90,7 +88,6 @@ pub async fn shutdown_signal() {
     tokio::select! { _ = ctrl_c => {}, _ = term => {} }
 }
 
-/// 그 PID 의 프로세스가 살아 있는가.
 pub fn pid_alive(pid: u32) -> bool {
     #[cfg(unix)]
     {

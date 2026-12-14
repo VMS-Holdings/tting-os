@@ -2,8 +2,13 @@
 
 mod mcp;
 
+use std::time::Duration;
+
 use clap::{Parser, Subcommand};
 use serde_json::{Value, json};
+use tting_os_server_kit::AgentClient;
+
+const HEALTH_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Parser)]
 #[command(name = "tting-os", version = tting_os_base::VERSION, about = "tting-os command line")]
@@ -64,20 +69,15 @@ async fn main() -> anyhow::Result<()> {
     let sys = tting_os_platform::system_locale();
     let lang =
         tting_os_i18n::resolve_language(cli.lang.as_deref().or(config.language()), sys.as_deref());
-    let port = |var, p| tting_os_base::ports::env_port(var, p);
-    let app = format!(
-        "http://{}:{}",
-        tting_os_base::ports::HOST,
-        port("TTING_OS_APP_PORT", config.ports.app)
-    );
-    let memory = format!(
-        "http://{}:{}",
-        tting_os_base::ports::HOST,
-        port("TTING_OS_MEMORY_PORT", config.ports.memory)
-    );
-    let http = reqwest::Client::new();
+    let app = config.ports.app_url();
+    let memory = config.ports.memory_url();
+    let server = Server {
+        client: AgentClient::new(&app, tting_os_server_kit::DEFAULT_TIMEOUT),
+        lang: &lang,
+    };
     match cli.cmd {
         Cmd::Health => {
+            let http = tting_os_server_kit::loopback_client(Some(HEALTH_TIMEOUT));
             for (name, base) in [("app", &app), ("memory", &memory)] {
                 let r = http.get(format!("{base}/api/v1/health")).send().await;
                 match r {
@@ -92,13 +92,13 @@ async fn main() -> anyhow::Result<()> {
             println!("vault     {}", paths.vault_root().display());
             println!("workspace {}", paths.workspaces_root().display());
         }
-        Cmd::Settings => print(call(&http, &app, &lang, "settings.get", json!({})).await?),
+        Cmd::Settings => print(&server.call("settings.get", json!({})).await?),
         Cmd::Doctor => {
-            let v = call(&http, &app, &lang, "doctor.run", json!({})).await?;
+            let v = server.call("doctor.run", json!({})).await?;
             let failed = v["checks"]
                 .as_array()
                 .is_some_and(|c| c.iter().any(|c| c["ok"] == false));
-            print(v);
+            print(&v);
             if failed {
                 std::process::exit(1);
             }
@@ -109,19 +109,14 @@ async fn main() -> anyhow::Result<()> {
                 None => json!({}),
             };
             let method = format!("work.{}", action.replace('-', "_"));
-            print(call(&http, &app, &lang, &method, a).await?);
+            print(&server.call(&method, a).await?);
         }
         Cmd::Sync { project } => print(
-            call(
-                &http,
-                &app,
-                &lang,
-                "projects.sync",
-                json!({ "project": project }),
-            )
-            .await?,
+            &server
+                .call("projects.sync", json!({ "project": project }))
+                .await?,
         ),
-        Cmd::Backup => print(call(&http, &app, &lang, "doctor.backup", json!({})).await?),
+        Cmd::Backup => print(&server.call("doctor.backup", json!({})).await?),
         Cmd::Mcp { path } => {
             let url = format!("{app}{path}");
             mcp::bridge(
@@ -161,34 +156,26 @@ async fn main() -> anyhow::Result<()> {
                 Some(s) => serde_json::from_str(&s)?,
                 None => json!({}),
             };
-            print(call(&http, &app, &lang, &method, a).await?);
+            print(&server.call(&method, a).await?);
         }
     }
     Ok(())
 }
 
-async fn call(
-    http: &reqwest::Client,
-    base: &str,
-    lang: &str,
-    method: &str,
-    args: Value,
-) -> anyhow::Result<Value> {
-    let r = http
-        .post(format!("{base}/agent/call"))
-        .header("x-tting-os-lang", lang)
-        .json(&json!({ "method": method, "args": args }))
-        .send()
-        .await
-        .map_err(|_| anyhow::anyhow!("app server offline ({base})"))?;
-    let v: Value = r.json().await?;
-    if v["ok"] == true {
-        Ok(v["value"].clone())
-    } else {
-        anyhow::bail!("{}", v["error"]["message"].as_str().unwrap_or("error"))
+struct Server<'a> {
+    client: AgentClient,
+    lang: &'a str,
+}
+
+impl Server<'_> {
+    async fn call(&self, method: &str, args: Value) -> anyhow::Result<Value> {
+        self.client
+            .call(Some(self.lang), method, args)
+            .await
+            .map_err(|e| anyhow::anyhow!("{}", e.text()))
     }
 }
 
-fn print(v: Value) {
+fn print(v: &Value) {
     println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
 }

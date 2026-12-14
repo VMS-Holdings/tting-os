@@ -53,7 +53,7 @@ async fn migrate(pool: &PgPool, db: Db) -> AppResult<()> {
     };
     m.run(pool)
         .await
-        .map_err(|e| AppError::internal(format!("{} 마이그레이션 실패: {e}", db.name())))?;
+        .map_err(|e| AppError::internal(format!("{} migration failed: {e}", db.name())))?;
     tracing::info!(db = db.name(), "migrated");
     Ok(())
 }
@@ -89,7 +89,7 @@ pub async fn try_connect_migrated(settings: &DbSettings, db: Db) -> Option<PgPoo
     match pool.await {
         Ok(p) => Some(p),
         Err(e) => {
-            tracing::warn!(db = db.name(), error = %e, "DB 없이 시작");
+            tracing::warn!(db = db.name(), error = %e, "starting without db");
             None
         }
     }
@@ -97,10 +97,7 @@ pub async fn try_connect_migrated(settings: &DbSettings, db: Db) -> Option<PgPoo
 
 /// 시험용: 새 DB 를 만들어 마이그레이션까지 한 풀. `TTING_OS_TEST_PG_URL`(예: `postgres://u:p@127.0.0.1:55432`)
 /// 이 없으면 `None` (시험은 건너뛴다).
-///
-/// ```ignore
-/// let Some(pool) = tting_os_db::testing_db(Db::App).await else { return };
-/// ```
+#[cfg(feature = "testing")]
 pub async fn testing_db(db: Db) -> Option<PgPool> {
     let base = std::env::var("TTING_OS_TEST_PG_URL").ok()?;
     let base = base.trim_end_matches('/').to_string();
@@ -137,6 +134,7 @@ pub async fn testing_db(db: Db) -> Option<PgPool> {
 
 /// 오래된 시험 DB 정리. 이름의 ULID 시각이 30분 넘었고 접속이 없는 것만 지운다
 /// (다른 프로세스가 돌리는 시험 DB 는 건드리지 않는다).
+#[cfg(feature = "testing")]
 async fn drop_stale_test_dbs(admin: &PgPool) {
     let rows: Vec<(String,)> = sqlx::query_as(
         "SELECT d.datname FROM pg_database d

@@ -1,4 +1,4 @@
-//! 06 §5 검사를 Rust 쪽에서 한 번 더 한다: 7개 언어 · 같은 키 · 빈 값 없음 · 파싱 · 같은 자리표 · 복수 범주.
+//! 문구 검사(pnpm i18n:check)를 Rust 쪽에서 한 번 더 한다: 7개 언어 · 같은 키 · 빈 값 없음 · 파싱 · 같은 자리표 · 복수 범주.
 use tting_os_i18n::{Catalog, Message, categories, supported};
 
 #[test]

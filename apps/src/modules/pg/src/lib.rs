@@ -1,4 +1,4 @@
-//! 내장 PostgreSQL (설계서 07 §7). 데스크톱이 서버들보다 먼저 띄우고, 앱을 끝낼 때 내린다.
+//! 내장 PostgreSQL. 데스크톱이 서버들보다 먼저 띄우고, 앱을 끝낼 때 내린다.
 //!
 //! - 데이터는 `~/.tting/data/pg`, TCP 는 127.0.0.1:`db.port` 에만 연다.
 //! - 비밀번호는 기동마다 무작위로 만들어 메모리에만 둔다. 바꾸는 접속은 그 사용자만 들어갈 수 있는
@@ -11,9 +11,7 @@ use std::time::{Duration, Instant};
 
 use tting_os_base::{AppError, AppResult};
 
-/// 앱이 쓰는 DB 사용자.
 pub const SUPERUSER: &str = "tting_os";
-/// 만들 DB.
 pub const DATABASES: [&str; 3] = ["app", "memory", "kg"];
 
 fn exe(name: &str) -> String {
@@ -54,7 +52,6 @@ impl Embedded {
         self.opts.port
     }
 
-    /// 빠른 종료 (진행 중인 접속은 끊는다).
     pub fn stop(self) {
         if !pg_ctl_stop(&self.opts)
             && let Some(pid) = postmaster_pid(&self.opts.data)
@@ -68,7 +65,6 @@ impl Embedded {
     }
 }
 
-/// 띄운다. 데이터가 없으면 만든다.
 pub fn start(opts: Options) -> AppResult<Embedded> {
     for d in [&opts.data, &opts.socket_dir] {
         std::fs::create_dir_all(d).map_err(AppError::internal)?;
@@ -330,7 +326,6 @@ impl Embedded {
     }
 }
 
-/// URL 에 그대로 넣을 수 있는 무작위 비밀번호 (hex 48자).
 pub fn random_password() -> AppResult<String> {
     let mut b = [0u8; 24];
     getrandom::fill(&mut b).map_err(AppError::internal)?;

@@ -15,10 +15,7 @@ impl McpClient {
     pub fn new(base: &str, timeout: Duration) -> Self {
         Self {
             url: format!("{base}/mcp"),
-            client: reqwest::Client::builder()
-                .timeout(timeout)
-                .build()
-                .expect("reqwest 클라이언트"),
+            client: tting_os_server_kit::loopback_client(Some(timeout)),
         }
     }
 
@@ -34,10 +31,10 @@ impl McpClient {
             .json(&body)
             .send()
             .await
-            .map_err(|e| AppError::unavailable(format!("{} 에 닿지 않음: {e}", self.url)))?
+            .map_err(|e| AppError::unavailable(format!("{} unreachable: {e}", self.url)))?
             .json()
             .await
-            .map_err(|e| AppError::unavailable(format!("{} 응답: {e}", self.url)))?;
+            .map_err(|e| AppError::unavailable(format!("{} bad response: {e}", self.url)))?;
         if let Some(e) = v.get("error") {
             return Err(AppError::unavailable(format!("{name}: {e}")));
         }
@@ -47,7 +44,7 @@ impl McpClient {
                 .pointer("/content/0/text")
                 .and_then(Value::as_str)
                 .unwrap_or("?");
-            return Err(AppError::invalid(format!("{name} 거부: {msg}")));
+            return Err(AppError::invalid(format!("{name} rejected: {msg}")));
         }
         Ok(r.pointer("/content/1/text")
             .and_then(Value::as_str)

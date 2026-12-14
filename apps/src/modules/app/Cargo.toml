@@ -20,6 +20,7 @@ chrono.workspace = true
 regex.workspace = true
 
 [dev-dependencies]
+tting-os-db = { workspace = true, features = ["testing"] }
 tting-os-testkit.workspace = true
 tokio.workspace = true
 proptest.workspace = true

@@ -27,6 +27,7 @@ getrandom.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+tting-os-db = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 tting-os-platform.workspace = true
 tracing-subscriber.workspace = true
