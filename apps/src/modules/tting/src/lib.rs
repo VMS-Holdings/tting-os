@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use tting_os_accounts::client::Tokens;
 use tting_os_accounts::flow::{Request, Target};
-use tting_os_accounts::providers::{Method, TTING};
+use tting_os_accounts::providers::TTING;
 use tting_os_accounts::store;
 use tting_os_base::{AppError, AppResult};
 use tting_os_runtime::Ctx;
@@ -69,8 +69,6 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             def: Some(&TTING),
         };
         let req = Request {
-            // CIMD 문서 주소(os.tting.ai)를 tting 이 아직 받지 않는다 (09 C2). 그때까지 DCR.
-            method: Some(Method::Dcr),
             account: Some(ACCOUNT.into()),
             ..Default::default()
         };
@@ -101,7 +99,8 @@ async fn status(ctx: &Ctx) -> AppResult<Value> {
     let identity = c
         .accounts
         .get(ACCOUNT)
-        .and_then(|a| store::identity_of(a).1);
+        .and_then(|a| store::identity_of(a).1)
+        .filter(|l| !l.is_empty());
     Ok(json!({
         "signed_in": state == "signed_in",
         "state": state,

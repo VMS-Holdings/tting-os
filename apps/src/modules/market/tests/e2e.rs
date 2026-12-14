@@ -133,6 +133,7 @@ async fn mcp(State(t): S, h: HeaderMap, Json(m): Json<Value>) -> Response {
             json!({"tools": [{"name": "whoami"}, {"name": "list_workflows"}, {"name": "run_workflow"}, {"name": "get_workflow_run"}]})
         }
         "tools/call" => match m["params"]["name"].as_str().unwrap_or("") {
+            "whoami" => text(json!({"userId": "u-1", "workspaceId": "w-1"})),
             "list_workflows" => text(
                 json!([{"workflowId": "wf-1", "key": "weekly", "name": "Weekly Release Briefing", "lifecycleState": "ACTIVE"}]),
             ),
@@ -278,6 +279,7 @@ async fn sign_in_browse_run_and_sign_out() {
     ctx.reload_config().unwrap();
     let st = tting.call("tting.status", json!({})).await.unwrap();
     assert_eq!(st["signed_in"], true, "{st}");
+    assert_eq!(st["identity"], Value::Null, "{st}");
 
     // 검색은 질의마다 캐시한다.
     let s = r

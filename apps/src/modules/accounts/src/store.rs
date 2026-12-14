@@ -121,6 +121,18 @@ pub struct NewAccount<'a> {
     pub identity: &'a Identity,
 }
 
+fn identity_yaml(id: &Identity) -> Yaml {
+    let mut m = Mapping::new();
+    m.insert("id".into(), id.id.as_str().into());
+    m.insert("label".into(), id.label.as_str().into());
+    Yaml::Mapping(m)
+}
+
+/// 다시 연결해 확인한 사람이 바뀌었으면(이름 · 워크스페이스 포함) 그 값으로.
+pub fn identity_op(name: &str, id: &Identity) -> EditOp {
+    EditOp::set(&["accounts", name, "identity"], identity_yaml(id))
+}
+
 pub fn account_entry(n: &NewAccount<'_>) -> Yaml {
     let mut m = Mapping::new();
     if let Some(s) = n.source {
@@ -132,10 +144,7 @@ pub fn account_entry(n: &NewAccount<'_>) -> Yaml {
     if let Some(v) = n.vault {
         m.insert("vault".into(), v.into());
     }
-    let mut id = Mapping::new();
-    id.insert("id".into(), n.identity.id.as_str().into());
-    id.insert("label".into(), n.identity.label.as_str().into());
-    m.insert("identity".into(), Yaml::Mapping(id));
+    m.insert("identity".into(), identity_yaml(n.identity));
     Yaml::Mapping(m)
 }
 

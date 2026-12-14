@@ -166,7 +166,7 @@ pub const TTING: Provider = Provider {
     tting_shared: false,
     read_scopes: &["mcp:read", "mcp:run"],
     write_scopes: &[],
-    identity_tools: &[],
+    identity_tools: &[("whoami", "{}")],
     workspace_tool: None,
 };
 
