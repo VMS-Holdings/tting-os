@@ -75,6 +75,10 @@ impl Paths {
     pub fn plugin_data_dir(&self, id: &str) -> PathBuf {
         self.data_dir().join("plugins").join(id)
     }
+    /// 플러그인 저장소. 플러그인이 직접 열고, 묶음의 `migrations/` 는 앱이 이 파일에만 적용한다.
+    pub fn plugin_db_file(&self, id: &str) -> PathBuf {
+        self.plugin_data_dir(id).join(format!("{id}.sqlite"))
+    }
 
     pub fn vault_root(&self) -> PathBuf {
         self.home.join("vault")

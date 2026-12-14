@@ -28,6 +28,43 @@ fn ask(
     Value::Null
 }
 
+/// 샌드박스 시험: 경로마다 읽기 · 쓰기, 주소 하나 연결, 자기 저장소에 한 줄 쓰기.
+fn probe(a: &Value) -> Value {
+    let paths = |k: &str| -> Vec<String> {
+        a[k].as_array()
+            .map(|v| {
+                v.iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let read: Vec<bool> = paths("read")
+        .iter()
+        .map(|p| std::fs::read(p).is_ok() || std::fs::read_dir(p).is_ok())
+        .collect();
+    let write: Vec<bool> = paths("write")
+        .iter()
+        .map(|p| std::fs::write(p, "x").is_ok())
+        .collect();
+    let connect = a["connect"].as_str().map(|addr| {
+        addr.parse()
+            .ok()
+            .and_then(|sa| {
+                std::net::TcpStream::connect_timeout(&sa, std::time::Duration::from_secs(3)).ok()
+            })
+            .is_some()
+    });
+    let db = std::env::var("TTING_OS_PLUGIN_DB").ok().map(|f| {
+        let c = tting_os_db::rusqlite::Connection::open(f).ok()?;
+        c.execute("INSERT INTO notes (body) VALUES ('hi')", [])
+            .ok()?;
+        c.query_row("SELECT count(*) FROM notes", [], |r| r.get::<_, i64>(0))
+            .ok()
+    });
+    json!({"read": read, "write": write, "connect": connect, "db": db})
+}
+
 fn main() {
     let stdin = std::io::stdin();
     let mut lines = stdin.lock().lines().map_while(Result::ok);
@@ -63,7 +100,7 @@ fn main() {
         let result = match method {
             "activate" => {
                 config = v["params"]["host"]["config"].clone();
-                json!({"methods": ["greet", "secret", "run", "env", "host"], "tick": false, "page": true, "host": v["params"]["host"]})
+                json!({"methods": ["greet", "secret", "run", "env", "host", "probe"], "tick": false, "page": true, "host": v["params"]["host"]})
             }
             "call" => match v["params"]["method"].as_str() {
                 Some("greet") => {
@@ -87,6 +124,7 @@ fn main() {
                         json!({"cmd": cmd, "args": []}),
                     )
                 }
+                Some("probe") => probe(&v["params"]["args"]),
                 Some("env") => json!({
                     "id": std::env::var("TTING_OS_PLUGIN_ID").ok(),
                     "lang": std::env::var("TTING_OS_LANG").ok(),

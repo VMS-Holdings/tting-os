@@ -82,6 +82,7 @@
   "error.plugin_not_installed": "{id} 플러그인이 설치되어 있지 않아요.",
   "error.plugin_not_running": "{id} 플러그인이 꺼져 있어요. 플러그인 화면에서 켜 주세요.",
   "error.plugin_activate_failed": "{id} {version} 을 시작하지 못했어요.",
+  "error.plugin_storage_failed": "{id} 의 저장소를 준비하지 못했어요.",
   "error.plugin_timeout": "{id} 플러그인이 {method} 에 제때 답하지 않았어요.",
   "error.plugin_method_unknown": "{id} 플러그인에 {method} 명령이 없어요.",
   "error.plugin_no_ui": "{id} 플러그인에는 화면이 없어요.",

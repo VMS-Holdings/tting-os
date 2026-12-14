@@ -105,6 +105,7 @@ fn bundle(version: &str, network: &[&str]) -> Vec<u8> {
         ("locales/en.json", br#"{"name":"Fixture","description":"Test","s":{"greeting":"Greeting","token":"Token"}}"#.to_vec(), 0o644),
         ("locales/ko.json", r#"{"name":"픽스처","description":"시험","s":{"greeting":"인사","token":"토큰"}}"#.as_bytes().to_vec(), 0o644),
         ("ui/index.html", b"<!doctype html><script></script>".to_vec(), 0o644),
+        ("migrations/0001_init.sql", b"CREATE TABLE notes (body TEXT NOT NULL) STRICT;".to_vec(), 0o644),
     ])
 }
 
@@ -474,4 +475,108 @@ async fn cached_serial_survives_restart() {
     f.publish(6, &[("0.0.9", bundle("0.0.9", &[]), None)], json!([]), None);
     assert_eq!(again.registry(true).await.unwrap().serial, 7);
     assert!(again.registry_error().unwrap().contains("older"));
+}
+
+async fn installed(network: &[&str]) -> Fixture {
+    let f = Fixture::new().await;
+    f.publish(
+        1,
+        &[("0.1.0", bundle("0.1.0", network), None)],
+        json!([]),
+        None,
+    );
+    let ask = f.svc.install(ID, None, None).await.unwrap();
+    let done = f
+        .svc
+        .install(ID, None, ask["consent"].as_str())
+        .await
+        .unwrap();
+    assert_eq!(done["status"], "installed");
+    f
+}
+
+fn listener() -> String {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    std::thread::spawn(move || for _ in l.incoming() {});
+    addr
+}
+
+#[tokio::test]
+async fn sandbox_keeps_the_plugin_in_its_own_folder() {
+    if !tting_os_platform::sandbox::is_enforced() {
+        return;
+    }
+    let f = installed(&[]).await;
+    let data = f.paths.data_dir();
+    let other = f.paths.plugin_data_dir("other");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::create_dir_all(f.paths.index_dir()).unwrap();
+    for p in [
+        f.paths.app_db_file(),
+        f.paths.memory_db_file(),
+        f.paths.index_dir().join("graph.sqlite"),
+        other.join("other.sqlite"),
+    ] {
+        std::fs::write(p, "secret").unwrap();
+    }
+    std::fs::write(f.paths.config_file(), "language: en\n").unwrap();
+    let own = f.paths.plugin_data_dir(ID);
+    let home = dirs::home_dir().unwrap();
+    let hidden = [
+        f.paths.app_db_file(),
+        f.paths.memory_db_file(),
+        f.paths.index_dir(),
+        other.join("other.sqlite"),
+        f.paths.config_file(),
+        home.clone(),
+        home.join("Library/Keychains"),
+    ];
+    let s = |p: &std::path::Path| p.to_string_lossy().to_string();
+    let r = f
+        .svc
+        .call(
+            ID,
+            "probe",
+            json!({
+                "read": hidden.iter().map(|p| s(p)).chain([s(&own.join("fixture.sqlite"))]).collect::<Vec<_>>(),
+                "write": [s(&data.join("app.sqlite")), s(&other.join("x")), s(&own.join("mine.txt"))],
+                "connect": listener(),
+            }),
+        )
+        .await
+        .unwrap();
+    let read = r["read"].as_array().unwrap();
+    for (p, ok) in hidden.iter().zip(read) {
+        assert_eq!(ok, false, "{} must be hidden", p.display());
+    }
+    assert_eq!(read.last().unwrap(), true, "own storage is readable");
+    assert_eq!(r["write"], json!([false, false, true]));
+    assert_eq!(
+        std::fs::read_to_string(f.paths.app_db_file()).unwrap(),
+        "secret"
+    );
+    assert_eq!(
+        r["connect"], false,
+        "no permissions.network means no network"
+    );
+    assert_eq!(r["db"], 1, "bundle migrations ran on the plugin's own file");
+    let again = f.svc.call(ID, "probe", json!({})).await.unwrap();
+    assert_eq!(again["db"], 2);
+    f.svc.shutdown_all().await;
+}
+
+#[tokio::test]
+async fn declared_network_is_open() {
+    if !tting_os_platform::sandbox::is_enforced() {
+        return;
+    }
+    let f = installed(&["*"]).await;
+    let r = f
+        .svc
+        .call(ID, "probe", json!({"connect": listener()}))
+        .await
+        .unwrap();
+    assert_eq!(r["connect"], true);
+    f.svc.shutdown_all().await;
 }

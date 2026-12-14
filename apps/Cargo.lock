@@ -6279,6 +6279,7 @@ dependencies = [
  "tting-os-market",
  "tting-os-mcp",
  "tting-os-outputs",
+ "tting-os-platform",
  "tting-os-plugins",
  "tting-os-runs",
  "tting-os-runtime",
@@ -6720,8 +6721,10 @@ dependencies = [
  "sys-locale",
  "tempfile",
  "tokio",
+ "tracing",
  "tting-os-base",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

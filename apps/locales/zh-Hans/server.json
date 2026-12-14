@@ -82,6 +82,7 @@
   "error.plugin_not_installed": "{id} 插件未安装。",
   "error.plugin_not_running": "{id} 插件未运行。请在“插件”中开启。",
   "error.plugin_activate_failed": "{id} {version} 无法启动。",
+  "error.plugin_storage_failed": "{id} 无法准备存储。",
   "error.plugin_timeout": "{id} 插件未及时响应 {method}。",
   "error.plugin_method_unknown": "{id} 插件没有 {method} 命令。",
   "error.plugin_no_ui": "{id} 插件没有界面。",

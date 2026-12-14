@@ -30,10 +30,9 @@ impl PluginService {
             .collect()
     }
 
-    pub(super) fn host_object(&self, m: &Manifest, dir: &Path) -> Value {
-        let cfg = self.ctx.config();
-        let values = self.values(m);
-        let overrides = values
+    fn skill_dirs(&self, m: &Manifest, dir: &Path) -> std::collections::BTreeMap<String, PathBuf> {
+        let overrides = self
+            .values(m)
             .get("skills")
             .and_then(Value::as_object)
             .map(|o| {
@@ -42,14 +41,21 @@ impl PluginService {
                     .collect()
             })
             .unwrap_or_default();
-        let skill_dirs = crate::skills::resolve(
+        crate::skills::resolve(
             &dir.join("skills"),
             &self.user_skills_root(&m.id),
             &overrides,
-        );
+        )
+    }
+
+    pub(super) fn host_object(&self, m: &Manifest, dir: &Path) -> Value {
+        let cfg = self.ctx.config();
+        let values = self.values(m);
+        let skill_dirs = self.skill_dirs(m, dir);
         json!({
             "id": m.id, "version": m.version,
             "dir": dir, "data_dir": self.ctx.paths.plugin_data_dir(&m.id),
+            "db_path": self.ctx.paths.plugin_db_file(&m.id),
             "skills_dir": self.user_skills_root(&m.id),
             "skill_dirs": skill_dirs,
             "page_base_url": self.page_base(&m.id),
@@ -65,8 +71,7 @@ impl PluginService {
 
     pub(super) async fn activate(&self, dir: &Path, dev: bool) -> AppResult<Arc<Instance>> {
         let m = state::read_manifest(dir)?;
-        let data = self.ctx.paths.plugin_data_dir(&m.id);
-        std::fs::create_dir_all(&data).map_err(AppError::internal)?;
+        crate::storage::prepare(&self.ctx.paths, &m.id, dir)?;
         if let Err(e) =
             crate::skills::sync_copies(&dir.join("skills"), &self.user_skills_root(&m.id))
         {
@@ -93,6 +98,13 @@ impl PluginService {
                 .paths
                 .logs_dir()
                 .join(format!("plugin-{}.log", m.id)),
+            sandbox: crate::confine::policy(
+                &self.ctx.paths,
+                &self.ctx.config(),
+                &m,
+                dir,
+                self.skill_dirs(&m, dir).into_values().collect(),
+            ),
         };
         let proc = Proc::spawn(&m.id, spec, self.reverse(m.clone()))?;
         let host = self.host_object(&m, dir);
