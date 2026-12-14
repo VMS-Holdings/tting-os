@@ -94,5 +94,5 @@
   "notice_activate_failed": "Impossible de démarrer {id} {version}. La version précédente est conservée.",
   "notice_needs_consent": "{id} {version} demande davantage d’autorisations. Examinez-la dans Extensions.",
   "builtin.window_name": "Window",
-  "builtin.window_description": "Aujourd’hui, tâches, notes, discussions, graphe, automatisations et membres — les écrans de base de tting-os."
+  "builtin.window_description": "Aujourd’hui, tâches, notes, discussions, graphe, automatisations et personnes — les écrans de base de tting-os."
 }

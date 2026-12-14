@@ -103,6 +103,31 @@ pub struct Person {
     pub github: Option<String>,
     pub linear: Option<String>,
     pub slack: Option<String>,
+    pub group: Option<String>,
+}
+
+impl Person {
+    /// config.yml `people` 한 줄. 빈 칸은 쓰지 않는다 (명부를 통째로 다시 쓸 때).
+    pub fn to_yaml(&self) -> serde_yaml::Mapping {
+        let mut m = serde_yaml::Mapping::new();
+        m.insert("handle".into(), self.handle.as_str().into());
+        for (k, v) in [
+            ("name", &self.name),
+            ("email", &self.email),
+            ("github", &self.github),
+            ("linear", &self.linear),
+            ("slack", &self.slack),
+            ("group", &self.group),
+        ] {
+            if let Some(v) = v {
+                m.insert(k.into(), v.as_str().into());
+            }
+        }
+        if self.me {
+            m.insert("me".into(), true.into());
+        }
+        m
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

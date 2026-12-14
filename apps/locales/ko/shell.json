@@ -11,7 +11,7 @@
   "nav_rooms": "대화",
   "nav_graph": "그래프",
   "nav_trigger": "자동화",
-  "nav_members": "팀원",
+  "nav_people": "사람",
   "nav_help": "도움말",
   "nav_docs": "문서",
   "nav_settings": "설정",
@@ -28,7 +28,7 @@
   "sc_settings": "설정 열기",
   "sc_help": "단축키 보기",
   "sc_back": "뒤로 가기",
-  "sc_screen": "화면 이동 (오늘 · 할 일 · 대화 · 자동화 · 그래프 · 기록 · 팀원)",
+  "sc_screen": "보기 바꾸기 (오늘 · 할 일 · 대화 · Window)",
   "sc_undo": "마지막 작업 되돌리기",
   "sc_refresh": "새로고침",
   "sc_quick": "빠른 대화 패널",
@@ -53,5 +53,8 @@
   "update_ready": "tting-os {version} 을 설치했습니다. 다시 시작하면 적용됩니다.",
   "migrating": "데이터를 새 저장소로 옮기는 중…",
   "migrated": "데이터를 새 저장소로 옮겼습니다.",
-  "migrate_failed": "데이터를 옮기지 못했습니다. 다음에 시작할 때 다시 합니다. 기록은 ~/.tting/logs 에 있습니다."
+  "migrate_failed": "데이터를 옮기지 못했습니다. 다음에 시작할 때 다시 합니다. 기록은 ~/.tting/logs 에 있습니다.",
+  "view.label": "보기",
+  "view_chatting": "대화",
+  "view_window": "Window"
 }

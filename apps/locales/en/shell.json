@@ -11,7 +11,7 @@
   "nav_rooms": "Chats",
   "nav_graph": "Graph",
   "nav_trigger": "Automations",
-  "nav_members": "Members",
+  "nav_people": "People",
   "nav_help": "Help",
   "nav_docs": "Docs",
   "nav_settings": "Settings",
@@ -28,7 +28,7 @@
   "sc_settings": "Open settings",
   "sc_help": "Show shortcuts",
   "sc_back": "Go back",
-  "sc_screen": "Switch screen (Today · Tasks · Chats · Automations · Graph · Records · Members)",
+  "sc_screen": "Switch view (Today · Tasks · Chatting · Window)",
   "sc_undo": "Undo last action",
   "sc_refresh": "Refresh",
   "sc_quick": "Quick chat panel",
@@ -53,5 +53,8 @@
   "update_ready": "tting-os {version} is installed. Restart to start using it.",
   "migrating": "Moving your data to the new storage…",
   "migrated": "Your data has moved to the new storage.",
-  "migrate_failed": "Could not move your data. tting-os will try again at the next start. Logs are in ~/.tting/logs."
+  "migrate_failed": "Could not move your data. tting-os will try again at the next start. Logs are in ~/.tting/logs.",
+  "view.label": "Views",
+  "view_chatting": "Chatting",
+  "view_window": "Window"
 }

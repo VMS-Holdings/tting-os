@@ -1,4 +1,4 @@
-// 앱 셸: 사이드바 + 살려 둔 화면(keep-alive) + 경고 띠 + 검색 · 알림 토스트. 설정은 전체 화면이다.
+// 앱 셸: 맨 위 네 보기 + (Window 모드면) 사이드바 + 살려 둔 화면(keep-alive) + 경고 띠 + 검색 · 알림 토스트. 설정은 전체 화면이다.
 import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } from '@tting-os/ui'
 import * as React from 'react'
 import { errorText, migrationNotice, onShellEvent, watchdogRestart, watchdogState } from '../api'
@@ -10,8 +10,10 @@ import { isMenu, SettingsScreen } from '../screens/settings/SettingsScreen'
 import { SettingsProvider, useSettings } from '../screens/settings/useSettings'
 import { useLatest, useServerEvent } from './data'
 import { back, fromTarget, go, type Route, useRoute } from './nav'
-import { isTyping, NUMBER_SCREENS } from './shortcuts'
+import { isTyping } from './shortcuts'
 import { Sidebar } from './Sidebar'
+import { TopBar } from './TopBar'
+import { goView, remember, VIEWS, viewOf } from './views'
 import { useTheme } from './theme'
 import { undoLast } from './undo'
 
@@ -64,6 +66,7 @@ function Shell() {
   const [frames, setFrames] = React.useState<Map<string, Route>>(() => new Map())
   React.useEffect(() => {
     if (route.screen === 'settings') return
+    remember(route)
     setLastScreen(route)
     setFrames((m) => new Map(m).set(route.screen, route))
   }, [route])
@@ -109,8 +112,8 @@ function Shell() {
         e.preventDefault()
         back()
       } else if (!mod && !e.altKey && !isTyping(e) && !document.querySelector('[role=dialog],[role=alertdialog]')) {
-        const screen = NUMBER_SCREENS[e.key]
-        if (screen) go({ screen })
+        const view = VIEWS.find((v) => v.key === e.key)
+        if (view) goView(view.id)
         else if (e.key === 'z') void undoLast()
       }
     }
@@ -157,8 +160,10 @@ function Shell() {
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-bg text-ink">
-      <Sidebar route={route} memoCount={memoCount} onSearch={() => setSearchOpen(true)} />
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-bg text-ink">
+      <TopBar route={route} onSearch={() => setSearchOpen(true)} />
+      <div className="flex min-h-0 flex-1">
+      {viewOf(route.screen) === 'window' ? <Sidebar route={route} memoCount={memoCount} /> : null}
       <main className="flex min-w-0 flex-1 flex-col">
         {strips}
         {failed.length ? (
@@ -187,6 +192,7 @@ function Shell() {
           })}
         </div>
       </main>
+      </div>
       <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
     </div>
   )

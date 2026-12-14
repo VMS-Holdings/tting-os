@@ -3,7 +3,7 @@
 
 use serde_yaml::{Mapping, Value as Yaml};
 use tting_os_base::{AppError, AppResult};
-use tting_os_config::{AccountConfig, Config, EditOp, Paths, Person};
+use tting_os_config::{AccountConfig, Config, EditOp, Paths};
 use tting_os_secrets::{SecretKey, SecretStore, SecretString};
 
 use crate::oauth::TokenBundle;
@@ -174,25 +174,6 @@ pub fn roster_ops(cfg: &Config, source: &str, value: &str, id: &Identity) -> Vec
     if value.is_empty() || !matches!(source, "linear" | "slack" | "github") {
         return vec![];
     }
-    let person = |p: &Person| {
-        let mut m = Mapping::new();
-        m.insert("handle".into(), p.handle.as_str().into());
-        for (k, v) in [
-            ("name", &p.name),
-            ("email", &p.email),
-            ("github", &p.github),
-            ("linear", &p.linear),
-            ("slack", &p.slack),
-        ] {
-            if let Some(v) = v {
-                m.insert(k.into(), v.as_str().into());
-            }
-        }
-        if p.me {
-            m.insert("me".into(), true.into());
-        }
-        m
-    };
     let Some(me) = cfg.people.iter().position(|p| p.me) else {
         if !cfg.people.is_empty() {
             return vec![];
@@ -227,7 +208,7 @@ pub fn roster_ops(cfg: &Config, source: &str, value: &str, id: &Identity) -> Vec
         .iter()
         .enumerate()
         .map(|(i, p)| {
-            let mut m = person(p);
+            let mut m = p.to_yaml();
             if i == me {
                 m.insert(source.into(), value.into());
             }

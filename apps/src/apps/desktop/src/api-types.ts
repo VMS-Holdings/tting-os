@@ -92,9 +92,31 @@ export interface Person {
   handle: string
   name: string
   me: boolean
+  group: string | null
   open: Item[]
   scrum: string | null
   scrum_saved?: boolean
+}
+export interface PeopleResult {
+  groups: string[]
+  people: Person[]
+}
+
+/** 날짜 축 위의 사람 연결: 일정 · 마감 · 그날 만든 원문(연락) · 끝낸 할 일 */
+export type ConnectionKind = 'event' | 'due' | 'contact' | 'done'
+export interface Connection {
+  date: string
+  kind: ConnectionKind
+  item_kind: string
+  title: string
+  url: string | null
+  ref?: string | null
+  handles: string[]
+}
+export interface ConnectionsResult {
+  items: Connection[]
+  /** memory 서버가 답했는가 (아니면 할 일 연결만) */
+  memory: boolean
 }
 
 /** 화면 이동 대상 (검색 결과 · 알림) */

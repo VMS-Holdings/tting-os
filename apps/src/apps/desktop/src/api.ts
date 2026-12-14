@@ -35,7 +35,9 @@ interface Methods {
   'app.memos': [Ws, { inbox: T.Item[]; with_context: T.Item[] }]
   'app.notes': [Ws & { period: 'weekly' | 'monthly' | 'quarterly'; date?: string }, T.NotesResult]
   'app.timeline': [Ws & { from: string; to: string; person?: string }, T.TimelineResult]
-  'app.members': [Ws, { people: T.Person[] }]
+  'app.people': [{}, T.PeopleResult]
+  'app.person_group': [{ handle: string; group: string | null }, Ok]
+  'app.connections': [{ from: string; to: string }, T.ConnectionsResult]
   'app.scrum': [Ws & { kind: 'morning' | 'evening' }, { text: string }]
   'app.scrum_save': [{ handle?: string; kind: 'morning' | 'evening'; text: string }, { ok: true; saved: boolean; handle: string; kind: string }]
   'app.merge': [{ keep: string; merge: string[] }, { keep: string; merged: string[] }]
@@ -247,7 +249,6 @@ export const WS_METHODS: ReadonlySet<string> = new Set([
   'app.memos',
   'app.notes',
   'app.timeline',
-  'app.members',
   'app.scrum',
   'app.search',
   'runs.start_many',

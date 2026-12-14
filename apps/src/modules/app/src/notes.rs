@@ -1,4 +1,4 @@
-//! Notes(주·월·분기 집계) · 타임라인 · Members · Scrum.
+//! Notes(주·월·분기 집계) · 타임라인 · Scrum.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -376,45 +376,6 @@ fn timeline_in(
         runs.retain(|r| owners.get(&r.task_id).copied().unwrap_or(false));
     }
     Ok(json!({"days": group_days(&items, &runs, from, to)}))
-}
-
-pub async fn members(db: &Store, people: &[Person], today: NaiveDate) -> AppResult<Value> {
-    let (items, saved) = db
-        .read(move |c| {
-            Ok((
-                board::load_items(c, None)?,
-                crate::scrum::saved_on(c, today)?,
-            ))
-        })
-        .await?;
-    let out: Vec<Value> = people
-        .iter()
-        .map(|p| {
-            let mine: Vec<Item> = items
-                .iter()
-                .filter(|i| belongs(i, &p.handle, p.me))
-                .cloned()
-                .collect();
-            let open: Vec<Value> = mine
-                .iter()
-                .filter(|i| i.is_open())
-                .map(|i| board::card(i, None))
-                .collect();
-            // 손으로 고친 아침 스크럼이 있으면 그것을 보인다.
-            let edited = saved.get(&(crate::scrum::norm_handle(&p.handle), "morning".to_string()));
-            json!({
-                "handle": p.handle,
-                "name": p.name,
-                "me": p.me,
-                "open": open,
-                "scrum": edited
-                    .cloned()
-                    .unwrap_or_else(|| board::scrum_text("morning", &mine, today)),
-                "scrum_saved": edited.is_some(),
-            })
-        })
-        .collect();
-    Ok(json!({"people": out}))
 }
 
 pub async fn scrum(

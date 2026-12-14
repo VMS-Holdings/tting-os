@@ -2,7 +2,7 @@
 import { emitLocal } from '../api'
 import type { BoardColumn, DuplicateCheck, Item, JudgedDuplicate, KnowledgeCandidate, KnowledgeConflict, TaskStatus } from '../api-types'
 import { BOARD_COLUMNS } from '../api-types'
-import { day, findTask, iso, MEMOS, newId, PEOPLE, RUNS, TASKS, WAITING } from './data'
+import { CONNECTIONS, day, findTask, iso, MEMOS, newId, PEOPLE, RUNS, TASKS, WAITING } from './data'
 import { FixtureError, type Handlers } from './types'
 
 const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
@@ -300,7 +300,8 @@ const handlers = {
     with_context: MEMOS.filter((m) => !!m.meta.task_id),
   }),
 
-  'app.members': () => ({
+  'app.people': () => ({
+    groups: [...new Set(PEOPLE.flatMap((p) => (p.group ? [p.group] : [])))].sort(),
     people: PEOPLE.map((p) => ({
       ...p,
       open: TASKS.filter((t) => t.meta.person === p.handle && t.status !== 'done' && t.status !== 'canceled'),
@@ -315,6 +316,19 @@ const handlers = {
               ? '*Today*\n• Reproduce retargeting segment size miscount\n• Review PR 1882'
               : null),
     })),
+  }),
+
+  'app.person_group': ({ handle, group }) => {
+    const p = PEOPLE.find((x) => x.handle === handle)
+    if (!p) throw new FixtureError('not_found', `person ${handle}`)
+    p.group = group?.trim() || null
+    changed('people')
+    return { ok: true }
+  },
+
+  'app.connections': ({ from, to }) => ({
+    items: CONNECTIONS.filter((c) => c.date >= from && c.date <= to),
+    memory: true,
   }),
 
   'app.scrum': ({ kind }) => ({ text: scrumText(kind) }),

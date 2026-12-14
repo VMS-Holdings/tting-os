@@ -5,9 +5,9 @@ import DocsScreen from './docs/DocsScreen'
 import GraphScreen from './graph/GraphScreen'
 import HelpScreen from './help/HelpScreen'
 import MarketScreen from './market/MarketScreen'
-import MembersScreen from './members/MembersScreen'
 import MemoScreen from './memo/MemoScreen'
 import NotesScreen from './notes/NotesScreen'
+import PeopleScreen from './people/PeopleScreen'
 import PluginScreen from './plugins/PluginScreen'
 import PluginsScreen from './plugins/PluginsScreen'
 import RoomsScreen from './rooms/RoomsScreen'
@@ -23,7 +23,7 @@ export const SCREENS: Record<Exclude<ScreenId, 'settings'>, React.ComponentType<
   rooms: RoomsScreen,
   graph: GraphScreen,
   trigger: TriggerScreen,
-  members: MembersScreen,
+  people: PeopleScreen,
   memo: MemoScreen,
   help: HelpScreen,
   docs: DocsScreen,

@@ -94,5 +94,5 @@
   "notice_activate_failed": "{id} {version} を起動できませんでした。以前のバージョンを使い続けます。",
   "notice_needs_consent": "{id} {version} が追加の権限を求めています。プラグイン画面で確認してください。",
   "builtin.window_name": "Window",
-  "builtin.window_description": "今日・タスク・ノート・チャット・グラフ・自動化・メンバー — tting-os の基本画面です。"
+  "builtin.window_description": "今日・タスク・ノート・チャット・グラフ・自動化・人物 — tting-os の基本画面です。"
 }

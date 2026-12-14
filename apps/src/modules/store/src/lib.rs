@@ -14,6 +14,7 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::json;
+use tting_os_base::time::parse_day;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
@@ -22,11 +23,19 @@ pub use tools::memory_tools;
 
 const SUBS_LIMIT_DEFAULT: i64 = 100;
 const SUBS_LIMIT_MAX: i64 = 500;
+/// 한 번에 읽는 사람 링크 행 수 (Slack 이 많은 날도 화면이 버티게).
+const CONNECTIONS_LIMIT: i64 = 5000;
 
 #[derive(Deserialize)]
 struct SubsArgs {
     source: Option<String>,
     limit: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct RangeArgs {
+    from: String,
+    to: String,
 }
 
 /// memory 서버 RPC. `memory.collect_now` 는 collect, `memory.enrich_now` 는 enrich 가 낸다.
@@ -42,6 +51,11 @@ pub fn memory_rpc(ctx: Arc<Ctx>) -> Rpc {
             .clamp(1, SUBS_LIMIT_MAX);
         let rows = ops::list_subscriptions(c.memory_sqlite()?, a.source.as_deref(), limit).await?;
         Ok(json!({"items": rows}))
+    });
+    r.handle(&ctx, "memory.connections", |c, a: RangeArgs| async move {
+        let (from, to) = (parse_day(&a.from)?, parse_day(&a.to)?);
+        let items = query::connections(c.memory_sqlite()?, from, to, CONNECTIONS_LIMIT).await?;
+        Ok(json!({"items": items}))
     });
     r
 }

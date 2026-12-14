@@ -19,6 +19,8 @@ tting-os-vault.workspace = true
 tting-os-outputs.workspace = true
 chrono.workspace = true
 regex.workspace = true
+serde_yaml.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tting-os-outputs = { workspace = true, features = ["testing"] }
