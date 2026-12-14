@@ -56,7 +56,7 @@ impl Skills {
 
     pub fn require_section(&self, id: &str, key: &str) -> AppResult<&str> {
         self.section(id, key)
-            .ok_or_else(|| AppError::internal(format!("스킬 섹션 없음: {id} ## {key}")))
+            .ok_or_else(|| AppError::internal(format!("skill section missing: {id} ## {key}")))
     }
 
     /// 섹션을 슬롯으로 채운다. 사용자 사본의 슬롯이 깨졌으면 원본으로 다시 한다.
@@ -66,13 +66,17 @@ impl Skills {
             if let Ok(out) = render_template(user, slots) {
                 return Ok(out);
             }
-            tracing::warn!(id, key, "사용자 스킬 사본 슬롯 오류 → 원본 사용");
+            tracing::warn!(
+                id,
+                key,
+                "user skill copy has bad slots, using bundled skill"
+            );
         }
         let tpl = self
             .code
             .get(id)
             .and_then(|s| s.sections.get(key))
-            .ok_or_else(|| AppError::internal(format!("스킬 섹션 없음: {id} ## {key}")))?;
+            .ok_or_else(|| AppError::internal(format!("skill section missing: {id} ## {key}")))?;
         render_template(tpl, slots)
     }
 
@@ -140,7 +144,7 @@ pub fn render_template(tpl: &str, slots: &Slots) -> AppResult<String> {
                     start = open + v.len();
                 }
                 Some(None) => continue 'line,
-                None => return Err(AppError::internal(format!("모르는 슬롯: {{{{{name}}}}}"))),
+                None => return Err(AppError::internal(format!("unknown slot: {{{{{name}}}}}"))),
             }
         }
         out_lines.push(cur);
@@ -272,13 +276,11 @@ mod tests {
         std::fs::create_dir_all(&u).unwrap();
         std::fs::write(u.join("SKILL.md"), "## a\n사본 A {{broken}}\n").unwrap();
         let s = Skills::load(code.path(), user.path());
-        // 사본 슬롯이 깨졌으니 원본으로.
         assert_eq!(
             s.render("app-sessions/x", "a", &slots! {"v" => "1"})
                 .unwrap(),
             "원본 A 1"
         );
-        // 사본에 없는 섹션은 원본.
         assert_eq!(s.section("app-sessions/x", "b"), Some("원본 B"));
     }
 }

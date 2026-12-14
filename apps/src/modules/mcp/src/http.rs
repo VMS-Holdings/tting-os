@@ -18,7 +18,6 @@ struct McpState {
     registry: Arc<ToolRegistry>,
 }
 
-/// `/` 에 붙는 MCP 라우터. 상위에서 `.nest("/mcp", ...)` 한다.
 pub fn mcp_router(registry: Arc<ToolRegistry>) -> Router {
     Router::new()
         .route("/", post(handle).get(method_not_allowed).delete(ok_delete))

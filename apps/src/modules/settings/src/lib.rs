@@ -1,4 +1,4 @@
-//! `settings.*` RPC (설계서 01 §5 · 02). 설정은 모두 여기로 고친다.
+//! `settings.*` RPC. 설정은 모두 여기로 고친다.
 //!
 //! - 비밀은 **있는지만** 알려 준다. 값을 읽어 오는 RPC 는 없다.
 //! - 재시작이 필요한 설정(포트 · DB)은 `restart_required: true` 를 돌려준다.
@@ -7,13 +7,13 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tting_os_base::{AppError, AppResult};
+use tting_os_base::{AppError, AppResult, vars};
 use tting_os_config::{EditOp, Paths};
 use tting_os_runtime::Ctx;
 use tting_os_secrets::{SecretKey, SecretString};
 use tting_os_server_kit::{NoArgs, Rpc};
 
-/// 화면이 `settings.set` 으로 고칠 수 있는 경로. 새 설정 키는 여기 · 화면 · 7개 언어 문구 · 시험을 같은 변경에서 더한다 (02 §5-2).
+/// 화면이 `settings.set` 으로 고칠 수 있는 경로. 새 설정 키는 여기 · 화면 · 7개 언어 문구 · 시험을 같은 변경에서 더한다.
 pub const EDITABLE: &[Editable] = &[
     Editable::new("language", Kind::Language, false),
     Editable::new("theme", Kind::OneOf(&["system", "light", "dark"]), false),
@@ -32,7 +32,7 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("plugins.auto_update", Kind::Bool, false),
 ];
 
-/// 화면이 넣고 지울 수 있는 비밀 이름 (02 §3-1). 플러그인 · 계정 비밀은 그 모듈이 따로 다룬다.
+/// 화면이 넣고 지울 수 있는 비밀 이름. 플러그인 · 계정 비밀은 그 모듈이 따로 다룬다.
 pub const SETTABLE_SECRETS: &[&str] = &[
     "providers/anthropic/api_key",
     "providers/openai/api_key",
@@ -111,50 +111,44 @@ struct SecretArgs {
 
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
-    r.handle(&ctx, "settings.get", |ctx, _: NoArgs| async move {
-        get(&ctx).await
-    });
-    r.handle(&ctx, "settings.set", |ctx, a: SetArgs| async move {
-        set(&ctx, &a.path, a.value, a.revision.as_deref())
-    });
-    r.handle(&ctx, "settings.set_language", |ctx, a: LanguageArgs| async move {
-        set(&ctx, "language", Value::String(a.language), None)
-    });
-    r.handle(&ctx, "settings.save_raw", |ctx, a: RawArgs| async move {
-        let rev = tting_os_config::replace_config_file(&ctx.paths, a.revision.as_deref(), &a.raw)?;
-        ctx.reload_config()?;
-        ctx.events.emit("changed", json!({ "scope": "settings" }));
-        Ok(json!({ "revision": rev, "restart_required": true }))
+    r.handle(
+        &ctx,
+        "settings.get",
+        |c, _: NoArgs| async move { get(&c).await },
+    );
+    r.handle(&ctx, "settings.set", |c, a: SetArgs| async move {
+        set(&c, &a.path, a.value, a.revision.as_deref())
     });
     r.handle(
         &ctx,
-        "settings.set_secret",
-        |ctx, a: SecretArgs| async move {
-            let key = settable_key(&a.key)?;
-            let value = a
-                .value
-                .filter(|v| !v.trim().is_empty())
-                .ok_or_else(|| AppError::invalid("empty secret"))?;
-            ctx.secrets
-                .set(&key, SecretString::new(value.trim()))
-                .await?;
-            ctx.events.emit(
-                "changed",
-                json!({ "scope": "secrets", "key": key.as_str() }),
-            );
-            Ok(json!({ "key": key.as_str(), "set": true }))
-        },
+        "settings.set_language",
+        |c, a: LanguageArgs| async move { set(&c, "language", Value::String(a.language), None) },
     );
+    r.handle(&ctx, "settings.save_raw", |c, a: RawArgs| async move {
+        let rev = tting_os_config::replace_config_file(&c.paths, a.revision.as_deref(), &a.raw)?;
+        c.reload_config()?;
+        c.events.changed("settings");
+        Ok(json!({ "revision": rev, "restart_required": true }))
+    });
+    r.handle(&ctx, "settings.set_secret", |c, a: SecretArgs| async move {
+        let key = settable_key(&a.key)?;
+        let value = a
+            .value
+            .filter(|v| !v.trim().is_empty())
+            .ok_or_else(|| AppError::invalid("empty secret"))?;
+        c.secrets.set(&key, SecretString::new(value.trim())).await?;
+        c.events
+            .changed_with("secrets", json!({ "key": key.as_str() }));
+        Ok(json!({ "key": key.as_str(), "set": true }))
+    });
     r.handle(
         &ctx,
         "settings.delete_secret",
-        |ctx, a: SecretArgs| async move {
+        |c, a: SecretArgs| async move {
             let key = settable_key(&a.key)?;
-            ctx.secrets.delete(&key).await?;
-            ctx.events.emit(
-                "changed",
-                json!({ "scope": "secrets", "key": key.as_str() }),
-            );
+            c.secrets.delete(&key).await?;
+            c.events
+                .changed_with("secrets", json!({ "key": key.as_str() }));
             Ok(json!({ "key": key.as_str(), "set": false }))
         },
     );
@@ -163,10 +157,8 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 
 fn settable_key(k: &str) -> AppResult<SecretKey> {
     let invalid = || {
-        let mut vars = Map::new();
-        vars.insert("key".into(), Value::from(k));
         AppError::invalid(format!("invalid secret key: {k}"))
-            .with_key("server.error.invalid_secret_key", vars)
+            .with_key("server.error.invalid_secret_key", vars(&[("key", k)]))
     };
     if !SETTABLE_SECRETS.contains(&k) {
         return Err(invalid());
@@ -177,11 +169,11 @@ fn settable_key(k: &str) -> AppResult<SecretKey> {
 async fn get(ctx: &Ctx) -> AppResult<Value> {
     let (raw, revision) = tting_os_config::read_raw(&ctx.paths)?;
     let c = ctx.config();
-    let set_keys: Vec<String> = match ctx.secrets.list("").await {
-        Ok(v) => v.into_iter().map(|k| k.as_str().to_string()).collect(),
-        Err(_) => Vec::new(),
-    };
-    let keyring_ok = ctx.secrets.list("").await.is_ok();
+    let listed = ctx.secrets.list("").await;
+    let keyring_ok = listed.is_ok();
+    let set_keys: Vec<String> = listed
+        .map(|v| v.into_iter().map(|k| k.as_str().to_string()).collect())
+        .unwrap_or_default();
     let secrets: Vec<SecretView> = SETTABLE_SECRETS
         .iter()
         .map(|k| SecretView {
@@ -249,8 +241,7 @@ fn set(ctx: &Ctx, path: &str, value: Value, revision: Option<&str>) -> AppResult
     let segs: Vec<&str> = path.split('.').collect();
     let rev = tting_os_config::edit_config_file(&ctx.paths, revision, &[EditOp::set(&segs, yaml)])?;
     ctx.reload_config()?;
-    ctx.events
-        .emit("changed", json!({ "scope": "settings", "path": path }));
+    ctx.events.changed_with("settings", json!({ "path": path }));
     Ok(json!({ "revision": rev, "restart_required": ed.restart_required }))
 }
 
@@ -261,12 +252,8 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
             let s = value.as_str().ok_or_else(bad)?;
             match tting_os_i18n::match_language(s) {
                 Some(l) if l == s => Ok(serde_yaml::Value::String(l)),
-                _ => {
-                    let mut vars = Map::new();
-                    vars.insert("language".into(), Value::from(s));
-                    Err(AppError::invalid(format!("unsupported language: {s}"))
-                        .with_key("server.error.invalid_language", vars))
-                }
+                _ => Err(AppError::invalid(format!("unsupported language: {s}"))
+                    .with_key("server.error.invalid_language", vars(&[("language", s)]))),
             }
         }
         Kind::Word => {

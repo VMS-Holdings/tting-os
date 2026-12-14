@@ -15,9 +15,7 @@ use tting_os_skills::SharedSkills;
 
 pub struct Ctx {
     pub paths: Paths,
-    /// OS 키 저장소 (02 §3). 비밀은 여기서만 읽고 쓴다.
     pub secrets: Arc<dyn SecretStore>,
-    /// 서버 쪽 문구 (06 §3).
     pub i18n: Arc<Catalog>,
     config: RwLock<Config>,
     pub app_db: Option<PgPool>,
@@ -50,7 +48,6 @@ impl Ctx {
         ))
     }
 
-    /// 시험용: 메모리 키 저장소 · DB 없음.
     pub fn for_test(
         paths: Paths,
         config: Config,
@@ -62,7 +59,6 @@ impl Ctx {
         Self::build(paths, config, secrets, app_db, memory_db, kg_db)
     }
 
-    /// 주어진 경로 · 키 저장소 · 풀로 만든다.
     pub fn build(
         paths: Paths,
         config: Config,
@@ -72,6 +68,7 @@ impl Ctx {
         kg_db: Option<PgPool>,
     ) -> Arc<Self> {
         let skills = SharedSkills::new(paths.code_skills_dir(), paths.user_skills_dir());
+        // 시험이 `parse` 로 만든 설정에도 로컬 vault 를 채운다 (`load` 는 이미 채웠다).
         let mut config = config;
         tting_os_config::apply_local_vaults(&mut config, &paths);
         Arc::new(Self {
@@ -87,7 +84,6 @@ impl Ctx {
         })
     }
 
-    /// 현재 설정 사본 (`reload_config` 뒤에는 새 값).
     pub fn config(&self) -> Config {
         self.config.read().expect("config lock").clone()
     }
@@ -98,14 +94,12 @@ impl Ctx {
         tting_os_i18n::resolve_language(self.config().language(), sys.as_deref())
     }
 
-    /// 서버 쪽 문구를 지금 언어로.
     pub fn t(&self, key: &str, vars: &Vars) -> String {
         self.i18n.t(&self.lang(), key, vars)
     }
 
     pub fn reload_config(&self) -> AppResult<()> {
-        let mut c = tting_os_config::load(&self.paths)?;
-        tting_os_config::apply_local_vaults(&mut c, &self.paths);
+        let c = tting_os_config::load(&self.paths)?;
         *self.config.write().expect("config lock") = c;
         Ok(())
     }
@@ -147,7 +141,7 @@ async fn db_settings(config: &Config, secrets: &dyn SecretStore) -> Option<DbSet
     let mut db = config.db.clone();
     match db.mode {
         DbMode::Embedded => {
-            // 내장 Postgres 는 데스크톱이 띄우고 비밀번호를 환경으로 넘긴다 (사이드카 단계에서 채운다).
+            // 내장 Postgres 는 데스크톱이 띄우고 비밀번호를 환경으로 넘긴다.
             db.password = std::env::var("TTING_OS_EMBEDDED_PG_PASSWORD").ok()?;
         }
         DbMode::External => {
@@ -207,6 +201,13 @@ impl TickLog {
     }
 }
 
+/// 개발 중 주기 루프를 모두 끈다.
+const NO_LOOPS_ENV: &str = "TTING_OS_NO_LOOPS";
+
+fn loops_disabled() -> bool {
+    std::env::var_os(NO_LOOPS_ENV).is_some()
+}
+
 /// 설정 `loops.<setting>` 을 회차마다 읽는 주기 루프: 꺼져 있으면 쉬고, 간격을 바꾸면 다음 회차부터 따른다.
 pub fn every_setting<F, Fut>(
     ctx: Arc<Ctx>,
@@ -218,6 +219,9 @@ where
     Fut: std::future::Future<Output = AppResult<()>> + Send + 'static,
 {
     tokio::spawn(async move {
+        if loops_disabled() {
+            return;
+        }
         let mut log = TickLog::default();
         loop {
             let plan = ctx.config().loop_plan(setting);
@@ -236,6 +240,9 @@ where
     Fut: std::future::Future<Output = AppResult<()>> + Send + 'static,
 {
     tokio::spawn(async move {
+        if loops_disabled() {
+            return;
+        }
         let mut t = tokio::time::interval(period);
         t.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut log = TickLog::default();

@@ -1,9 +1,8 @@
 use std::path::{Path, PathBuf};
 
-/// 경로 묶음 (설계서 02 §1). 시험 · 개발은 `TTING_HOME` · `TTING_OS_APPS_HOME` 으로 격리한다.
+/// 시험 · 개발은 `TTING_HOME` · `TTING_OS_APPS_HOME` 으로 격리한다.
 #[derive(Debug, Clone)]
 pub struct Paths {
-    /// `~/.tting`
     pub home: PathBuf,
     /// 앱 묶음 자원 루트 (`skills/` · `locales/` · `ontology/` · `docs/` 가 있는 곳). 개발 중에는 레포 `apps/`.
     pub apps_home: PathBuf,
@@ -38,7 +37,6 @@ impl Paths {
     pub fn data_dir(&self) -> PathBuf {
         self.home.join("data")
     }
-    /// 내장 Postgres 데이터 디렉터리.
     pub fn pg_data_dir(&self) -> PathBuf {
         self.data_dir().join("pg")
     }
@@ -51,16 +49,9 @@ impl Paths {
     pub fn logs_dir(&self) -> PathBuf {
         self.home.join("logs")
     }
-    /// 키 저장소가 없을 때만 쓰는 암호 파일 (02 §3-3).
-    pub fn secrets_fallback_file(&self) -> PathBuf {
-        self.data_dir().join("secrets.fallback")
-    }
 
     pub fn code_skills_dir(&self) -> PathBuf {
         self.apps_home.join("skills")
-    }
-    pub fn locales_dir(&self) -> PathBuf {
-        self.apps_home.join("locales")
     }
     pub fn ontology_file(&self) -> PathBuf {
         self.apps_home.join("ontology").join("memory-schema.yaml")
@@ -70,7 +61,6 @@ impl Paths {
         self.data_dir().join("plugins").join(id)
     }
 
-    /// `~/.tting/vault` — 모든 vault 는 로컬이다 (b03).
     pub fn vault_root(&self) -> PathBuf {
         self.home.join("vault")
     }
@@ -78,7 +68,6 @@ impl Paths {
         self.vault_root().join(name)
     }
 
-    /// `~/.tting/workspace` (02 §1-1).
     pub fn workspaces_root(&self) -> PathBuf {
         self.home.join("workspace")
     }
@@ -88,13 +77,11 @@ impl Paths {
     pub fn project_dir(&self, workspace: &str, project: &str) -> PathBuf {
         self.workspace_dir(workspace).join("project").join(project)
     }
-    /// project 의 `git/main` (기본 브랜치 clone).
     pub fn project_git_main(&self, workspace: &str, project: &str) -> PathBuf {
         self.project_dir(workspace, project)
             .join("git")
             .join("main")
     }
-    /// Run 하나의 worktree `git/runs/{run_id}`.
     pub fn project_run_dir(&self, workspace: &str, project: &str, run_id: &str) -> PathBuf {
         self.project_dir(workspace, project)
             .join("git")

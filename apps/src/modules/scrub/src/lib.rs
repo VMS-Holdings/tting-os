@@ -8,26 +8,19 @@ pub const MASK: &str = "[REDACTED]";
 
 static PATTERNS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     [
-        // Slack
         r"xox[abprs]-[A-Za-z0-9-]{10,}",
-        // GitHub
         r"gh[pousr]_[A-Za-z0-9]{30,}",
         r"github_pat_[A-Za-z0-9_]{40,}",
-        // Linear / Notion / OpenAI / Anthropic
         r"lin_(?:api|oauth)_[A-Za-z0-9]{20,}",
         r"secret_[A-Za-z0-9]{40,}",
         r"ntn_[A-Za-z0-9]{40,}",
         r"sk-ant-[A-Za-z0-9_-]{20,}",
         r"sk-[A-Za-z0-9_-]{32,}",
-        // AWS
         r"AKIA[0-9A-Z]{16}",
         r"ASIA[0-9A-Z]{16}",
-        // Google
         r"AIza[0-9A-Za-z_-]{35}",
         r"ya29\.[0-9A-Za-z_-]{20,}",
-        // JWT
         r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
-        // PEM
         r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----",
     ]
     .iter()
@@ -65,9 +58,7 @@ pub fn has_secret(text: &str) -> bool {
 
 /// 한 줄 요약 (Run 단계 로그 저장용). 비밀을 가린 뒤 자른다.
 pub fn scrubbed_line(text: &str, max: usize) -> String {
-    let s = scrub(text);
-    let one = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    tting_os_base::text::clip(&one, max)
+    tting_os_base::text::clip_line(&scrub(text), max)
 }
 
 #[cfg(test)]

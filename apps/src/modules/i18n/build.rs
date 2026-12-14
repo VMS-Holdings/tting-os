@@ -1,11 +1,11 @@
-//! `apps/locales/<lang>/<ns>.json` 을 모두 실행 파일에 넣는다 (런타임에 키가 없는 일이 없게, 06 §5).
+//! `apps/locales/<lang>/<ns>.json` 을 모두 실행 파일에 넣는다 (런타임에 키가 없는 일이 없게).
 use std::fmt::Write as _;
 use std::path::Path;
 
 fn main() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../locales");
     println!("cargo:rerun-if-changed={}", root.display());
-    let mut out = String::from("pub static FILES: &[(&str, &str, &str)] = &[\n");
+    let mut out = String::from("pub(crate) static FILES: &[(&str, &str, &str)] = &[\n");
     let mut langs: Vec<_> = std::fs::read_dir(&root)
         .expect("locales")
         .flatten()
@@ -41,7 +41,7 @@ fn main() {
     println!("cargo:rerun-if-changed={}", langs.display());
     writeln!(
         out,
-        "pub static LANGUAGES_JSON: &str = include_str!({:?});",
+        "pub(crate) static LANGUAGES_JSON: &str = include_str!({:?});",
         langs.display().to_string()
     )
     .unwrap();

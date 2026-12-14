@@ -19,6 +19,7 @@ serde_json.workspace = true
 chrono.workspace = true
 
 [dev-dependencies]
+tting-os-db = { workspace = true, features = ["testing"] }
 tokio.workspace = true
 tting-os-testkit.workspace = true
 proptest.workspace = true

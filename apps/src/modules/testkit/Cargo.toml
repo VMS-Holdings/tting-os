@@ -5,3 +5,9 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+tting-os-config.workspace = true
+tting-os-db.workspace = true
+tting-os-runtime.workspace = true
+axum.workspace = true
+tokio.workspace = true
+tempfile.workspace = true

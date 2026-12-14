@@ -19,6 +19,7 @@ chrono.workspace = true
 sqlx.workspace = true
 
 [dev-dependencies]
+tting-os-db = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 tokio.workspace = true
 tting-os-accounts.workspace = true

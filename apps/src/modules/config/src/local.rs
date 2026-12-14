@@ -1,10 +1,9 @@
-//! 설정 파일에 적지 않는 것을 채운다: 로컬 vault 폴더 (b03 §1-2) · 기본 workspace (b01 §1-1).
+//! 설정 파일에 적지 않는 것을 채운다: 로컬 vault 폴더 · 기본 workspace.
 
 use std::path::Path;
 
 use crate::{Config, Paths, ProjectConfig, VaultConfig, WorkspaceConfig};
 
-/// 첫 실행에 만드는 기본 vault 이름.
 pub const DEFAULT_VAULT: &str = "default";
 /// workspace 가 하나도 없을 때 할 일이 들어가는 workspace.
 pub const DEFAULT_WORKSPACE: &str = "default";
@@ -60,14 +59,12 @@ impl Config {
         self.workspaces.iter().find(|w| w.name == name)
     }
 
-    /// `'{workspace}/{project}'` 로 project 를 찾는다 (09 B1).
     pub fn project(&self, project_ref: &str) -> Option<(&WorkspaceConfig, &ProjectConfig)> {
         let (ws, p) = split_project_ref(project_ref)?;
         let w = self.workspace(ws)?;
         w.projects.iter().find(|x| x.name == p).map(|x| (w, x))
     }
 
-    /// 모든 project 의 `'{workspace}/{project}'`.
     pub fn project_refs(&self) -> Vec<String> {
         self.workspaces
             .iter()
@@ -80,7 +77,6 @@ impl Config {
     }
 }
 
-/// `'{workspace}/{project}'` → `(workspace, project)`.
 pub fn split_project_ref(r: &str) -> Option<(&str, &str)> {
     let (ws, p) = r.trim().split_once('/')?;
     (!ws.is_empty() && !p.is_empty() && !p.contains('/')).then_some((ws, p))

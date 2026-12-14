@@ -19,11 +19,10 @@ pub struct NoArgs {}
 
 type RpcFuture = Pin<Box<dyn Future<Output = AppResult<Value>> + Send>>;
 type Handler = Arc<dyn Fn(Value) -> RpcFuture + Send + Sync>;
-/// `(언어, 키, 자리표) -> 번역된 글`. 오류 `message` 를 요청 언어로 만든다 (06 §3).
+/// `(언어, 키, 자리표) -> 번역된 글`. 오류 `message` 를 요청 언어로 만든다.
 pub type Translator =
     Arc<dyn Fn(&str, &str, &serde_json::Map<String, Value>) -> String + Send + Sync>;
 
-/// 요청 언어 헤더.
 pub const LANG_HEADER: &str = "x-tting-os-lang";
 
 #[derive(Clone, Default)]
@@ -37,19 +36,17 @@ impl Rpc {
         Self::default()
     }
 
-    /// 원시 JSON 핸들러.
     pub fn on<F, Fut>(&mut self, name: &str, f: F) -> &mut Self
     where
         F: Fn(Value) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = AppResult<Value>> + Send + 'static,
     {
-        assert!(!self.methods.contains_key(name), "RPC 중복: {name}");
+        assert!(!self.methods.contains_key(name), "duplicate RPC: {name}");
         self.methods
             .insert(name.to_string(), Arc::new(move |v| Box::pin(f(v))));
         self
     }
 
-    /// 타입 있는 핸들러. 인자를 역직렬화하고 결과를 직렬화한다.
     pub fn typed<A, R, F, Fut>(&mut self, name: &str, f: F) -> &mut Self
     where
         A: DeserializeOwned + Send + 'static,
@@ -63,7 +60,7 @@ impl Rpc {
             async move {
                 let v = if v.is_null() { json!({}) } else { v };
                 let a: A = serde_json::from_value(v)
-                    .map_err(|e| AppError::invalid(format!("인자 오류: {e}")))?;
+                    .map_err(|e| AppError::invalid(format!("bad arguments: {e}")))?;
                 let r = f(a).await?;
                 Ok(serde_json::to_value(r)?)
             }
@@ -90,7 +87,7 @@ impl Rpc {
 
     pub fn merge(&mut self, other: Rpc) -> &mut Self {
         for (k, v) in other.methods {
-            assert!(!self.methods.contains_key(&k), "RPC 중복: {k}");
+            assert!(!self.methods.contains_key(&k), "duplicate RPC: {k}");
             self.methods.insert(k, v);
         }
         self

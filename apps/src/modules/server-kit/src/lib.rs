@@ -1,7 +1,9 @@
 //! 상주 로컬 서버 공용 부품.
 
+mod client;
 mod events;
 mod guard;
+mod http;
 mod rpc;
 
 use std::net::SocketAddr;
@@ -10,8 +12,10 @@ use axum::Router;
 use axum::routing::get;
 use serde_json::json;
 
-pub use events::{EventBus, ServerEvent, events_route};
+pub use client::{AgentClient, CALL_PATH, DEFAULT_TIMEOUT, error_from, offline, open_envelope};
+pub use events::{EventBus, NoticeLevel, ServerEvent, events_route};
 pub use guard::local_only;
+pub use http::{http_client, loopback_client};
 pub use rpc::{LANG_HEADER, NoArgs, Rpc, Translator, rpc_route};
 
 pub fn init_tracing(service: &str) {

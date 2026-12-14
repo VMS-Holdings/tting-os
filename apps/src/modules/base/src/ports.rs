@@ -1,6 +1,4 @@
-/// 앱 서버 (`tting-os-app-server`). MCP `/mcp` · `/mcp/work` · `/agent/*` · `/api/v1/*` · `/plugins/*`.
 pub const APP_PORT: u16 = 7990;
-/// memory 서버 (`tting-os-memory-server`). 읽기 전용 MCP.
 pub const MEMORY_PORT: u16 = 7991;
 /// 모든 서버는 루프백에만 묶는다.
 pub const HOST: &str = "127.0.0.1";

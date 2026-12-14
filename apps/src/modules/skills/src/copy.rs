@@ -7,7 +7,6 @@ use tting_os_base::{AppError, AppResult};
 
 use crate::{SharedSkills, parse_sections};
 
-/// SKILL.md 한 장 (섹션은 파일 순서)
 #[derive(Debug, Clone, Default)]
 pub struct SkillDoc {
     pub title: String,
@@ -150,7 +149,7 @@ impl SharedSkills {
         new_title: Option<&str>,
     ) -> AppResult<()> {
         if !valid_id(id) {
-            return Err(AppError::invalid(format!("잘못된 스킬 id: {id}")));
+            return Err(AppError::invalid(format!("invalid skill id: {id}")));
         }
         let user = self.user_file(id);
         let dir = self.user_dir.join(id);
@@ -160,7 +159,7 @@ impl SharedSkills {
                 copy_dir(&code, &dir)?;
             } else {
                 let Some(title) = new_title else {
-                    return Err(AppError::not_found(format!("스킬 {id}")));
+                    return Err(AppError::not_found(format!("skill {id}")));
                 };
                 std::fs::create_dir_all(&dir).map_err(AppError::internal)?;
                 let name = id.rsplit('/').next().unwrap_or(id);
@@ -184,7 +183,7 @@ impl SharedSkills {
     /// 사본을 지우고 다시 읽는다 (번들 원본으로 돌아간다)
     pub fn remove_user(&self, id: &str) -> AppResult<()> {
         if !valid_id(id) {
-            return Err(AppError::invalid(format!("잘못된 스킬 id: {id}")));
+            return Err(AppError::invalid(format!("invalid skill id: {id}")));
         }
         let dir = self.user_dir.join(id);
         if dir.is_dir() {
@@ -260,7 +259,6 @@ mod tests {
                 .unwrap()
                 .starts_with("원래")
         );
-        // 번들이 없는 내 스킬
         assert!(s.write_user("roles/role-mine", &m, None).is_err());
         s.write_user("roles/role-mine", &m, Some("내 역할"))
             .unwrap();

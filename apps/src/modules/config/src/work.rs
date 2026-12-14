@@ -105,7 +105,6 @@ pub struct LoopSetting {
     pub weekdays_only: Option<bool>,
 }
 
-/// 설정으로 조절하는 시스템 배치
 #[derive(Debug, Clone, Copy)]
 pub struct LoopSpec {
     pub name: &'static str,
@@ -182,7 +181,6 @@ pub fn loop_spec(name: &str) -> Option<&'static LoopSpec> {
     LOOPS.iter().find(|s| s.name == name)
 }
 
-/// 설정을 적용한 배치 계획
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LoopPlan {
     pub enabled: bool,
@@ -192,7 +190,6 @@ pub struct LoopPlan {
 }
 
 impl Config {
-    /// 그 영역의 기본 모델
     pub fn area_model(&self, a: WorkArea) -> String {
         match a {
             WorkArea::Chat => self.models.conversation.clone(),
@@ -208,7 +205,6 @@ impl Config {
         BUILTIN_ROLES.contains(&name) || self.roles.contains_key(name)
     }
 
-    /// 역할의 모델 · 강도 (비어 있으면 None)
     pub fn role_model(&self, name: &str) -> Option<&str> {
         self.roles
             .get(name)
@@ -284,7 +280,6 @@ loops:
             Some("medium")
         );
         assert_eq!(cfg.effort_for(WorkArea::Chat, None), None);
-        // 최소값보다 작으면 최소값
         assert_eq!(cfg.loop_plan("collect").every_minutes, 5);
         assert!(!cfg.loop_plan("watch").enabled);
         let enrich = cfg.loop_plan("enrich");

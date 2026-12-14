@@ -10,10 +10,14 @@ use crate::Paths;
 
 #[derive(Debug, Clone)]
 pub enum EditOp {
-    /// 경로의 값을 바꾼다. 없으면 만든다.
-    Set { path: Vec<String>, value: Value },
+    Set {
+        path: Vec<String>,
+        value: Value,
+    },
     /// 경로의 키를 지운다 (`Default` 버튼 → 기본값 복원).
-    Delete { path: Vec<String> },
+    Delete {
+        path: Vec<String>,
+    },
 }
 
 impl EditOp {
@@ -34,7 +38,6 @@ pub fn revision_of(text: &str) -> String {
     sha256_hex(text)[..16].to_string()
 }
 
-/// 파일에 적용한다. 새 리비전을 돌려준다.
 pub fn edit_config_file(
     paths: &Paths,
     revision: Option<&str>,
@@ -81,7 +84,7 @@ fn check_revision(current: &str, revision: Option<&str>) -> AppResult<()> {
     Ok(())
 }
 
-/// 비밀 모양 값은 설정 파일에 쓰지 않는다 (02 §2).
+/// 비밀 모양 값은 설정 파일에 쓰지 않는다.
 fn reject_secret(text: &str) -> AppResult<()> {
     if tting_os_scrub::has_secret(text) {
         return Err(AppError::invalid("secret_in_config")
@@ -158,7 +161,6 @@ fn block_end(lines: &[String], idx: usize) -> usize {
     last_content.max(idx + 1)
 }
 
-/// 경로를 찾는다: (깊이별로 찾은 줄 번호들).
 fn find(lines: &[String], path: &[String]) -> Vec<usize> {
     let mut found = Vec::new();
     let (mut lo, mut hi, mut parent_ind): (usize, usize, Option<usize>) = (0, lines.len(), None);
@@ -210,7 +212,7 @@ fn render_entry(key: &str, v: &Value, ind: usize) -> AppResult<Vec<String>> {
             for (k, vv) in m {
                 let k = k
                     .as_str()
-                    .ok_or_else(|| AppError::invalid("설정 키는 문자열이어야 합니다"))?;
+                    .ok_or_else(|| AppError::invalid("config keys must be strings"))?;
                 out.extend(render_entry(k, vv, ind + 2)?);
             }
             Ok(out)
@@ -229,7 +231,7 @@ fn render_entry(key: &str, v: &Value, ind: usize) -> AppResult<Vec<String>> {
 
 fn set(lines: &mut Vec<String>, path: &[String], value: &Value) -> AppResult<()> {
     if path.is_empty() {
-        return Err(AppError::invalid("빈 경로"));
+        return Err(AppError::invalid("empty config path"));
     }
     let found = find(lines, path);
     if found.len() == path.len() {
@@ -253,7 +255,6 @@ fn set(lines: &mut Vec<String>, path: &[String], value: &Value) -> AppResult<()>
         }
         None => (lines.len(), 0),
     };
-    // 남은 경로를 중첩 매핑으로 만든다.
     let rest = &path[found.len()..];
     let mut v = value.clone();
     for k in rest[1..].iter().rev() {

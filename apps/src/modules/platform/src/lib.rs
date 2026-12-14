@@ -1,10 +1,7 @@
-//! OS 차이를 한곳에 가둔다 (설계서 07 §2). 다른 크레이트는 `cfg(target_os)` · `cfg(unix)` · `cfg(windows)` 를 쓰지 않는다.
-//!
-//! 경로 · 언어 · URL 열기 · 파일 권한 · PATH 보강 · 프로세스 트리 종료 · 종료 신호를 여기서만 다룬다.
+//! OS 차이를 한곳에 가둔다. 다른 크레이트는 `cfg(target_os)` · `cfg(unix)` · `cfg(windows)` 를 쓰지 않는다.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use tting_os_base::{AppError, AppResult};
 
@@ -15,7 +12,6 @@ pub use process::{kill_tree, pid_alive, prepare_command, prepare_tokio_command, 
 /// 앱 식별자. 키 저장소 service · 자동 시작 항목 · URL 스킴이 이 이름을 쓴다.
 pub const APP_ID: &str = "ai.tting.os";
 
-/// `TTING_HOME` 은 개발 · 시험 전용 덮어쓰기다 (설계서 02 §1).
 pub const HOME_ENV: &str = "TTING_HOME";
 
 /// 셋업 폴더 `~/.tting` (Windows `%USERPROFILE%\.tting`).
@@ -28,12 +24,11 @@ pub fn home_dir() -> PathBuf {
         .join(".tting")
 }
 
-/// `TTING_HOME` 으로 띄웠는가 (화면에 "개발 모드" 띠를 띄운다).
+/// 화면에 "개발 모드" 띠를 띄운다.
 pub fn is_dev_home() -> bool {
     std::env::var_os(HOME_ENV).is_some_and(|v| !v.is_empty())
 }
 
-/// 소켓 · 잠금 파일 폴더.
 pub fn runtime_dir() -> PathBuf {
     #[cfg(target_os = "macos")]
     {
@@ -62,18 +57,16 @@ pub fn system_locale() -> Option<String> {
     sys_locale::get_locale()
 }
 
-/// 기본 브라우저로 연다. http(s) 만 받는다.
 pub fn open_url(url: &url::Url) -> AppResult<()> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err(AppError::invalid(format!(
-            "열 수 없는 주소입니다: {}",
+            "only http(s) URLs can be opened: {}",
             url.scheme()
         )));
     }
     open::that_detached(url.as_str()).map_err(AppError::internal)
 }
 
-/// 파일 관리자에서 연다 (Finder · 탐색기 · 파일 관리자).
 pub fn reveal_in_file_manager(p: &Path) -> AppResult<()> {
     let target = if p.is_dir() {
         p.to_path_buf()
@@ -115,7 +108,7 @@ pub fn set_executable(p: &Path) -> AppResult<()> {
     }
 }
 
-/// 플러그인 `server.bin` 의 실제 파일 (Windows 는 `.exe` 를 붙인다, 04 §3).
+/// 플러그인 `server.bin` 의 실제 파일 (Windows 는 `.exe` 를 붙인다).
 pub fn plugin_bin(dir: &Path, bin: &str) -> PathBuf {
     let p = dir.join(bin);
     if cfg!(windows) && p.extension().is_none() {
@@ -128,10 +121,7 @@ pub fn plugin_bin(dir: &Path, bin: &str) -> PathBuf {
 /// 경로 구분자 (플러그인 `host.paths_sep`).
 pub const PATH_SEPARATOR: &str = if cfg!(windows) { "\\" } else { "/" };
 
-/// PATH 구분자.
-pub const PATH_SEP: char = if cfg!(windows) { ';' } else { ':' };
-
-/// GUI 로 띄운 앱은 사용자 셸의 PATH 를 못 받는다. OS 별 흔한 위치를 **뒤에** 붙인다 (07 §6).
+/// GUI 로 띄운 앱은 사용자 셸의 PATH 를 못 받는다. OS 별 흔한 위치를 **뒤에** 붙인다.
 pub fn user_path(existing: Option<&OsStr>) -> OsString {
     let mut parts: Vec<PathBuf> = match existing {
         Some(p) => std::env::split_paths(p).collect(),
@@ -211,7 +201,6 @@ pub fn resolve_bin(name: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// 경로가 같은가. macOS · Windows 는 대소문자를 가리지 않는다.
 pub fn same_path(a: &Path, b: &Path) -> bool {
     if cfg!(any(target_os = "macos", target_os = "windows")) {
         a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
@@ -220,7 +209,6 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// 이 컴퓨터의 플랫폼 이름 (플러그인 묶음 · 릴리스 자산 이름에 쓴다).
 pub fn platform_name() -> &'static str {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("windows", "x86_64") => "windows-x64",
@@ -233,7 +221,7 @@ pub fn platform_name() -> &'static str {
     }
 }
 
-/// 코딩 에이전트 계정 사본을 OS 키체인(`security`)에 둘 수 있는가. 다른 OS 는 아직 정하지 않았다 (09 B3).
+/// 코딩 에이전트 계정 사본을 OS 키체인(`security`)에 둘 수 있는가. 다른 OS 는 아직 정하지 않았다.
 pub fn has_security_cli() -> bool {
     cfg!(target_os = "macos")
 }
@@ -247,14 +235,6 @@ pub fn runs_shebang_scripts() -> bool {
 pub fn pg_utf8_ctype() -> &'static str {
     if cfg!(windows) { "en-US" } else { "C.UTF-8" }
 }
-
-/// 사용자 터미널 안내용 셸 이름. 앱 내부 실행은 셸을 쓰지 않는다.
-pub fn default_shell() -> &'static str {
-    if cfg!(windows) { "powershell" } else { "sh" }
-}
-
-/// 종료 신호를 보낸 뒤 기다리는 시간의 기본값.
-pub const DEFAULT_GRACE: Duration = Duration::from_secs(5);
 
 #[cfg(test)]
 mod tests {

@@ -1,4 +1,4 @@
-//! OS 키 저장소 (설계서 02 §3). 비밀을 다루는 유일한 모듈이다.
+//! OS 키 저장소. 비밀을 다루는 유일한 모듈이다.
 //!
 //! - 비밀은 [`SecretString`] 으로만 들고 다닌다. `Debug` 는 `***`, `Display` · `Serialize` 는 없다.
 //! - 키 이름 목록은 키 저장소에 값 없이 한 항목(`index`)으로 따로 둔다. OS 저장소들이 "접두사로 찾기"를 같은 방식으로 주지 않기 때문이다.
@@ -11,7 +11,6 @@ use async_trait::async_trait;
 use tting_os_base::{AppError, AppResult};
 use zeroize::Zeroize;
 
-/// 키 저장소 service 이름.
 pub const SERVICE: &str = tting_os_platform::APP_ID;
 
 /// 비밀 값. 로그 · 응답 · 이벤트로 새지 않게 출력 · 직렬화를 막는다.
@@ -21,7 +20,7 @@ impl SecretString {
     pub fn new(s: impl Into<String>) -> Self {
         Self(s.into())
     }
-    /// 실제 값. HTTP 헤더 · 자식 프로세스 표준 입력처럼 값을 넘기는 자리에서만 부른다 (01 §7 규칙 3).
+    /// 실제 값. HTTP 헤더 · 자식 프로세스 표준 입력처럼 값을 넘기는 자리에서만 부른다.
     pub fn expose(&self) -> &str {
         &self.0
     }
@@ -80,7 +79,6 @@ impl SecretKey {
     pub fn as_str(&self) -> &str {
         &self.0
     }
-    /// 이 키의 종류 (`providers` · `accounts` · `plugins` · `tting` · `db` …).
     pub fn kind(&self) -> &str {
         self.0.split('/').next().unwrap_or("")
     }
