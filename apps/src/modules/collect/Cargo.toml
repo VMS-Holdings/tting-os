@@ -28,9 +28,6 @@ url.workspace = true
 
 [features]
 # 시험용 가짜 경계 `fake` (FakeTokens · FakeHttp).
-fake = []
-
-[features]
 fake = ["tting-os-accounts/fake"]
 
 [dev-dependencies]
