@@ -1,6 +1,6 @@
 {
   "label": "検索",
-  "placeholder": "タスク · ナレッジ · Run · 会話 · 日付 · メモを検索",
+  "placeholder": "タスク · ナレッジ · Run · 会話 · 日付 · メモ · ページを検索",
   "empty": "「{q}」に一致する結果はありません",
   "preparing": "検索を準備中 — 今はタイトルが一致するものだけを表示します",
   "searching": "検索中…",
@@ -10,6 +10,7 @@
   "group_chats": "会話",
   "group_days": "日付",
   "group_memos": "メモ",
+  "group_pages": "ページ",
   "go_to": "移動",
   "hint": "↑↓ 選択 · Enter 開く · Esc 閉じる"
 }

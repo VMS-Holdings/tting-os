@@ -1,6 +1,7 @@
 // app.search · app.notes · app.timeline 고정 자료
 import type { NotesResult, SearchHit, SearchSection, TimelineEntry } from '../api-types'
 import { day, MEMOS, NOW, RUNS, SESSIONS, TASKS, WAITING } from './data'
+import { searchPages } from './note'
 import type { Handlers } from './types'
 
 const has = (s: string | null | undefined, q: string) => !!s && s.toLowerCase().includes(q.toLowerCase())
@@ -91,6 +92,7 @@ export default {
         chats: want('chats') ? chats : [],
         days: want('days') ? days : [],
         memos: want('memos') ? memos : [],
+        pages: want('pages') ? searchPages(q) : [],
       },
     }
   },

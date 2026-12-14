@@ -9,6 +9,7 @@ tting-os-base.workspace = true
 tting-os-config.workspace = true
 tting-os-db.workspace = true
 tting-os-runtime.workspace = true
+tting-os-vault.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 async-trait.workspace = true

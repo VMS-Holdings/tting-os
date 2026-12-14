@@ -10,6 +10,7 @@ use tting_os_runtime::{Ctx, every};
 
 use crate::indexer::{Embed, Indexer, OutboxSource};
 use crate::manifest::Manifest;
+use crate::notes::NotePages;
 use crate::set::IndexSet;
 use crate::sources::{SqliteSource, trim_acked};
 use crate::text::TextIndex;
@@ -105,6 +106,7 @@ fn refs(v: &[Arc<SqliteSource>]) -> Vec<&dyn OutboxSource> {
 pub struct IndexJob {
     indexer: Indexer,
     sources: Sources,
+    notes: NotePages,
     set: Arc<IndexSet>,
 }
 
@@ -113,19 +115,26 @@ impl IndexJob {
         &self.set
     }
 
+    /// outbox 한 묶음과 바뀐 Note 페이지를 반영한다.
     pub async fn run_once(&self) -> AppResult<usize> {
         let all = self.sources.all().await;
-        self.indexer.run_once(&refs(&all)).await
+        let n = self.indexer.run_once(&refs(&all)).await?;
+        Ok(n + self.notes.sync(&self.set).await?)
     }
 
+    /// 새로 만든 색인에는 지문 표가 없어 Note 페이지를 모두 다시 넣는다.
     pub async fn rebuild(&self) -> AppResult<()> {
         let all = self.sources.all().await;
-        self.indexer.rebuild(&refs(&all)).await
+        self.indexer.rebuild(&refs(&all)).await?;
+        self.notes.sync(&self.set).await.map(drop)
     }
 }
 
 /// 색인을 열어 이 ctx 에 등록한다. `embed` 는 (모델 키, 임베더). 없으면 벡터 색인은 캐시에 있는 것만 쓴다.
-pub async fn open(ctx: &Ctx, embed: Option<(String, Arc<dyn Embed>)>) -> AppResult<Arc<IndexJob>> {
+pub async fn open(
+    ctx: &Arc<Ctx>,
+    embed: Option<(String, Arc<dyn Embed>)>,
+) -> AppResult<Arc<IndexJob>> {
     let sources = Sources {
         app: Arc::new(SqliteSource::new(ctx.app_sqlite()?.clone())),
         memory: tokio::sync::Mutex::new(None),
@@ -144,6 +153,7 @@ pub async fn open(ctx: &Ctx, embed: Option<(String, Arc<dyn Embed>)>) -> AppResu
     Ok(Arc::new(IndexJob {
         indexer: Indexer::new(set.clone(), embed),
         sources,
+        notes: NotePages::new(ctx.clone()),
         set,
     }))
 }

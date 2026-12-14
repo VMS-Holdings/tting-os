@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   CalendarDays,
   CircleHelp,
+  FileText,
   KanbanSquare,
   MessagesSquare,
   NotebookPen,
@@ -34,6 +35,7 @@ const GROUPS: { id: SearchSection; label: MsgKey; icon: React.ReactNode }[] = [
   { id: 'chats', label: 'search.group_chats', icon: <MessagesSquare /> },
   { id: 'days', label: 'search.group_days', icon: <CalendarDays /> },
   { id: 'memos', label: 'search.group_memos', icon: <StickyNote /> },
+  { id: 'pages', label: 'search.group_pages', icon: <FileText /> },
 ]
 
 const JUMPS: { route: Route; label: MsgKey; icon: React.ReactNode; key?: string }[] = [
@@ -48,6 +50,11 @@ const JUMPS: { route: Route; label: MsgKey; icon: React.ReactNode; key?: string 
   { route: { screen: 'help' }, label: 'shell.nav_help', icon: <CircleHelp />, key: '⌘/' },
   { route: { screen: 'settings' }, label: 'shell.nav_settings', icon: <Settings />, key: '⌘,' },
 ]
+
+function metaOf(section: SearchSection, h: SearchHit): React.ReactNode {
+  if (section === 'tasks' || section === 'memos') return <span className="font-mono">{h.ref}</span>
+  return h.context ? <span className="truncate">{h.context}</span> : undefined
+}
 
 export default function SearchDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const t = useT()
@@ -68,6 +75,7 @@ export default function SearchDialog({ open, onOpenChange }: { open: boolean; on
           chats: s?.chats ?? [],
           days: s?.days ?? [],
           memos: s?.memos ?? [],
+          pages: s?.pages ?? [],
           knowledgeHits: kn.data?.items ?? [],
         }
       : null
@@ -139,7 +147,7 @@ export default function SearchDialog({ open, onOpenChange }: { open: boolean; on
                     value={`${g.id}:${h.ref}:${i}`}
                     icon={g.icon}
                     hint={h.snippet}
-                    meta={g.id === 'tasks' || g.id === 'memos' ? <span className="font-mono">{h.ref}</span> : undefined}
+                    meta={metaOf(g.id, h)}
                     onSelect={() => open_(fromTarget(h.route))}
                   >
                     {h.title}

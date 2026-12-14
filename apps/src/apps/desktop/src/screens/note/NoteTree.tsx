@@ -19,12 +19,12 @@ import {
   Spinner,
   toast,
 } from '@tting-os/ui'
-import { CalendarRange, ChevronRight, FileText, Inbox, MoreHorizontal, Plus } from 'lucide-react'
+import { CalendarRange, ChevronRight, FileText, Inbox, MoreHorizontal, Plus, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import type { NoteNode } from '../../api-types'
 import { useT } from '../../i18n'
 import { act } from '../../shell/data'
-import { ancestors, canDrop, type DropAt, dropAt, INBOX, moveTargets, SUMMARY } from './tree'
+import { ancestors, canDrop, type DropAt, dropAt, INBOX, moveTargets, SUMMARY, TRASH } from './tree'
 
 const DRAG_TYPE = 'application/x-tting-note'
 
@@ -118,7 +118,7 @@ export function NoteTree({
     if ((await act('note.delete', { ...v, path })) !== undefined) {
       ops.deleted(path)
       reload()
-      toast(t('note.deleted'), { level: 'ok' })
+      toast(t('note.deleted'), { level: 'ok', onClick: () => ops.open(TRASH) })
     }
   }
 
@@ -254,6 +254,9 @@ export function NoteTree({
             </SidebarItem>
             <SidebarItem icon={<CalendarRange />} active={selected === SUMMARY} onClick={() => ops.open(SUMMARY)}>
               {t('note.summary')}
+            </SidebarItem>
+            <SidebarItem icon={<Trash2 />} active={selected === TRASH} onClick={() => ops.open(TRASH)}>
+              {t('note.trash')}
             </SidebarItem>
           </SidebarSection>
           <div

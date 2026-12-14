@@ -1,6 +1,6 @@
 {
   "label": "搜索",
-  "placeholder": "搜索任务 · 知识 · Run · 聊天 · 日期 · 备忘",
+  "placeholder": "搜索任务 · 知识 · Run · 聊天 · 日期 · 备忘 · 页面",
   "empty": "没有“{q}”的结果",
   "preparing": "搜索准备中 — 目前只显示标题匹配的结果",
   "searching": "搜索中…",
@@ -10,6 +10,7 @@
   "group_chats": "聊天",
   "group_days": "日期",
   "group_memos": "备忘",
+  "group_pages": "页面",
   "go_to": "前往",
   "hint": "↑↓ 选择 · Enter 打开 · Esc 关闭"
 }

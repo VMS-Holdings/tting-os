@@ -27,6 +27,8 @@ export interface Route {
   ref?: string
   date?: string
   key?: string
+  /** note: 페이지가 있는 vault */
+  vault?: string
   doc?: string
   tab?: string
 }
@@ -59,7 +61,7 @@ export function back(): void {
   emit()
 }
 
-const ROUTE_KEYS = ['task', 'run', 'session', 'seq', 'ref', 'date', 'key', 'doc', 'tab'] as const
+const ROUTE_KEYS = ['task', 'run', 'session', 'seq', 'ref', 'date', 'key', 'vault', 'doc', 'tab'] as const
 
 export function toHash(r: Route): string {
   const q = new URLSearchParams()
@@ -110,7 +112,7 @@ export function fromTarget(t: unknown): Route | null {
   const screen = screenOf(typeof o.screen === 'string' ? o.screen : '')
   if (!screen) return null
   const r: Route = { screen }
-  for (const k of ['task', 'run', 'session', 'ref', 'date', 'key', 'doc', 'tab'] as const) {
+  for (const k of ['task', 'run', 'session', 'ref', 'date', 'key', 'vault', 'doc', 'tab'] as const) {
     if (typeof o[k] === 'string') r[k] = o[k] as string
   }
   if (typeof o.seq === 'number') r.seq = o.seq

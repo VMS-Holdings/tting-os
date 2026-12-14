@@ -171,7 +171,9 @@ async fn stages_end_to_end_with_fake_model() {
         .await
         .unwrap()
         .unwrap();
-    let t0 = Utc::now() - Duration::hours(2);
+    // 하루 요약은 오늘(앱 시간대) 것만 보므로 자정 직후에도 오늘 안에 둔다.
+    let today = tting_os_base::time::day_range(tting_os_base::time::today_kst()).0;
+    let t0 = (Utc::now() - Duration::hours(2)).max(today);
     let ask_msg = message(
         &store,
         "1",
