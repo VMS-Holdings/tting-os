@@ -168,6 +168,45 @@ async fn connect_if(need: bool, settings: Option<&DbSettings>, db: Db) -> Option
     }
 }
 
+/// `Unavailable` 은 계정 · DB 가 없는 "할 일 없음"과 바깥 장애를 함께 뜻한다. 바뀔 때만 info, 되풀이는 debug.
+#[derive(Default)]
+struct TickLog {
+    last_unavailable: Option<String>,
+}
+
+impl TickLog {
+    fn level(&mut self, r: &AppResult<()>) -> Option<tracing::Level> {
+        let (next, level) = match r {
+            Ok(()) => (None, None),
+            Err(e @ AppError::Unavailable(_)) => {
+                let msg = e.to_string();
+                let level = if self.last_unavailable.as_ref() == Some(&msg) {
+                    tracing::Level::DEBUG
+                } else {
+                    tracing::Level::INFO
+                };
+                (Some(msg), Some(level))
+            }
+            Err(_) => (None, Some(tracing::Level::WARN)),
+        };
+        self.last_unavailable = next;
+        level
+    }
+
+    fn record(&mut self, loop_name: &str, r: AppResult<()>) {
+        let (level, Err(e)) = (self.level(&r), &r) else {
+            return;
+        };
+        match level {
+            Some(tracing::Level::WARN) => tracing::warn!(loop_name, error = %e, "loop tick failed"),
+            Some(tracing::Level::INFO) => {
+                tracing::info!(loop_name, error = %e, "loop tick skipped: unavailable")
+            }
+            _ => tracing::debug!(loop_name, error = %e, "loop tick skipped: unavailable"),
+        }
+    }
+}
+
 /// 설정 `loops.<setting>` 을 회차마다 읽는 주기 루프: 꺼져 있으면 쉬고, 간격을 바꾸면 다음 회차부터 따른다.
 pub fn every_setting<F, Fut>(
     ctx: Arc<Ctx>,
@@ -179,13 +218,11 @@ where
     Fut: std::future::Future<Output = AppResult<()>> + Send + 'static,
 {
     tokio::spawn(async move {
+        let mut log = TickLog::default();
         loop {
             let plan = ctx.config().loop_plan(setting);
-            if plan.enabled
-                && let Err(e) = f().await
-                && !matches!(e, AppError::Unavailable(_))
-            {
-                tracing::warn!(loop_name = setting, error = %e, "loop tick failed");
+            if plan.enabled {
+                log.record(setting, f().await);
             }
             tokio::time::sleep(plan.every).await;
         }
@@ -201,13 +238,34 @@ where
     tokio::spawn(async move {
         let mut t = tokio::time::interval(period);
         t.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut log = TickLog::default();
         loop {
             t.tick().await;
-            if let Err(e) = f().await
-                && !matches!(e, AppError::Unavailable(_))
-            {
-                tracing::warn!(loop_name = name, error = %e, "loop tick failed");
-            }
+            log.record(name, f().await);
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tracing::Level;
+
+    #[test]
+    fn unavailable_logged_once_per_run() {
+        let mut log = TickLog::default();
+        let down = || Err(AppError::unavailable("token refresh failed"));
+        assert_eq!(log.level(&down()), Some(Level::INFO));
+        assert_eq!(log.level(&down()), Some(Level::DEBUG));
+        assert_eq!(
+            log.level(&Err(AppError::unavailable("no account"))),
+            Some(Level::INFO)
+        );
+        assert_eq!(log.level(&Ok(())), None);
+        assert_eq!(log.level(&down()), Some(Level::INFO));
+        assert_eq!(
+            log.level(&Err(AppError::internal("boom"))),
+            Some(Level::WARN)
+        );
+    }
 }
