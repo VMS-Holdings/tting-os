@@ -39,3 +39,7 @@ apps/src/apps/desktop/src-tauri/binaries/*
 
 # 내장 Postgres 사이드카 (scripts/pg/fetch.sh)
 apps/.cache/
+
+# 서명 키 · 에이전트 작업 폴더
+.keys/
+.claude/worktrees/
