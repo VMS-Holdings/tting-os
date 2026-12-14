@@ -37,9 +37,6 @@ impl Paths {
     pub fn data_dir(&self) -> PathBuf {
         self.home.join("data")
     }
-    pub fn pg_data_dir(&self) -> PathBuf {
-        self.data_dir().join("pg")
-    }
     /// 원본 SQLite. 쓰는 쪽은 app-server 하나뿐이다.
     pub fn app_db_file(&self) -> PathBuf {
         self.data_dir().join("app.sqlite")
@@ -179,7 +176,6 @@ mod tests {
             p.plugin_data_dir("hello"),
             PathBuf::from("/u/.tting/data/plugins/hello")
         );
-        assert_eq!(p.pg_data_dir(), PathBuf::from("/u/.tting/data/pg"));
         assert_eq!(p.app_db_file(), PathBuf::from("/u/.tting/data/app.sqlite"));
         assert_eq!(
             p.memory_db_file(),

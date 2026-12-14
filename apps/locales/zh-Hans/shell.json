@@ -51,9 +51,7 @@
   "nav_market": "市场",
   "tray.restart_update": "重新启动以更新 ({version})",
   "update_ready": "tting-os {version} 已安装。重新启动后即可使用。",
-  "migrating": "正在将数据迁移到新的存储…",
-  "migrated": "数据已迁移到新的存储。",
-  "migrate_failed": "无法迁移数据。tting-os 将在下次启动时重试。日志位于 ~/.tting/logs。",
+  "legacy_data_found": "旧版 tting-os 的数据仍在 ~/.tting/data/pg 中，尚未迁移。若要保留，请先安装 tting-os 0.1.12 并启动一次，然后再次更新。",
   "view.label": "视图",
   "view_chatting": "聊天",
   "view_window": "Window"

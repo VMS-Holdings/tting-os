@@ -9,9 +9,7 @@ on:
   #   paths:
   #     - ".github/workflows/app-release.yml"
   #     - "apps/src/apps/desktop/src-tauri/tauri*.json"
-  #     - "apps/scripts/sidecars.sh"
-  #     - "apps/scripts/pg/**"
-  #     - "apps/scripts/sidecars.lock"
+  #     - "apps/scripts/server-bins.sh"
   workflow_dispatch:
     inputs:
       tag:

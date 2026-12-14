@@ -20,7 +20,6 @@ pub(crate) enum State {
     Healthy,
     Recovering,
     Down,
-    Migrating,
 }
 
 impl State {
@@ -29,7 +28,6 @@ impl State {
             State::Healthy => "healthy",
             State::Recovering => "recovering",
             State::Down => "down",
-            State::Migrating => "migrating",
         }
     }
 }
@@ -58,7 +56,6 @@ impl Server {
 pub(crate) struct Watchdog {
     /// 앞서 남은 서버(옛 판일 수 있다)는 처음 한 번 갈아 띄운다.
     replace_strays: Arc<Mutex<bool>>,
-    migrating: Arc<AtomicBool>,
     servers: Arc<Mutex<Vec<Server>>>,
     state: Arc<Mutex<State>>,
     poke: Arc<Notify>,
@@ -71,7 +68,6 @@ impl Watchdog {
     pub(crate) fn new() -> Self {
         Self {
             replace_strays: Arc::new(Mutex::new(true)),
-            migrating: Arc::new(AtomicBool::new(false)),
             servers: Arc::new(Mutex::new(vec![
                 Server::new("tting-os-app-server"),
                 Server::new("tting-os-memory-server"),
@@ -83,15 +79,7 @@ impl Watchdog {
         }
     }
 
-    pub(crate) fn set_migrating(&self, app: &AppHandle, on: bool) {
-        self.migrating.store(on, Ordering::SeqCst);
-        let _ = app.emit("tting-os://watchdog", self.state().as_str());
-    }
-
     pub(crate) fn state(&self) -> State {
-        if self.migrating.load(Ordering::SeqCst) {
-            return State::Migrating;
-        }
         *self.state.lock().expect("state")
     }
 

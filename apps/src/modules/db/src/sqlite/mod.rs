@@ -7,10 +7,9 @@ mod query;
 mod store;
 mod types;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
 use tting_os_config::Paths;
 
 pub use ops::{BACKUP_KEEP, day_dir, sync_service};
@@ -53,12 +52,6 @@ impl DbFile {
     /// 이 빌드가 아는 마지막 `user_version`.
     pub fn schema_version(self) -> u32 {
         migrate::list(self).len() as u32
-    }
-
-    /// 빈 파일에 이 빌드의 스키마를 만든다. 서버가 아닌 쪽(옛 Postgres 전환)이 파일을 채울 때 쓴다.
-    pub fn init_schema(self, conn: &mut rusqlite::Connection) -> AppResult<()> {
-        migrate::apply(conn, self, migrate::list(self), Path::new(""))
-            .map_err(|a| AppError::internal(format!("{} schema: {a:?}", self.name())))
     }
 }
 

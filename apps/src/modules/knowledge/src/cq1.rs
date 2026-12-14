@@ -555,7 +555,7 @@ mod tests {
 
     #[test]
     fn trigram_matches_pg() {
-        // pg_trgm: similarity('word','words') = 0.5714286
+        // 기준 값: similarity('word','words') = 0.5714286
         assert!((trigram_similarity("word", "words") - 4.0 / 7.0).abs() < 1e-6);
         assert_eq!(trigram_similarity("", "x"), 0.0);
         assert!((trigram_similarity("광고 캐시", "광고 캐시") - 1.0).abs() < 1e-9);

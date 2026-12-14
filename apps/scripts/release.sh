@@ -59,7 +59,7 @@ cp "$b/macos/tting-os.app.tar.gz.sig" "$out/tting-os_${ver}_aarch64.app.tar.gz.s
 app="$b/macos/tting-os.app"
 got="$("$app/Contents/MacOS/tting-os" --version | awk '{print $2}')"
 [ "$got" = "$ver" ] || { echo "CLI version $got != $ver" >&2; exit 1; }
-[ -x "$app/Contents/Resources/pg/bin/postgres" ] || { echo "bundle has no embedded Postgres" >&2; exit 1; }
+[ ! -e "$app/Contents/Resources/pg" ] || { echo "bundle still has Resources/pg" >&2; exit 1; }
 for d in lindera-ko-dic lindera-ipadic lindera-jieba; do
   [ -f "$app/Contents/Resources/lindera/$d/metadata.json" ] || { echo "bundle has no $d dictionary" >&2; exit 1; }
 done

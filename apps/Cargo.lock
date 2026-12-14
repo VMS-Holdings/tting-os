@@ -6454,7 +6454,6 @@ dependencies = [
  "tting-os-base",
  "tting-os-config",
  "tting-os-i18n",
- "tting-os-pg",
  "tting-os-platform",
  "tting-os-server-kit",
  "url",
@@ -6695,22 +6694,6 @@ dependencies = [
  "tting-os-server-kit",
  "tting-os-testkit",
  "walkdir",
-]
-
-[[package]]
-name = "tting-os-pg"
-version = "0.1.0"
-dependencies = [
- "getrandom 0.3.4",
- "hex",
- "serde",
- "serde_json",
- "tempfile",
- "tracing",
- "tting-os-base",
- "tting-os-config",
- "tting-os-db",
- "tting-os-platform",
 ]
 
 [[package]]

@@ -295,10 +295,10 @@ export async function watchdogState(): Promise<T.WatchdogState> {
   return ((await shell<string>('watchdog_state')) as T.WatchdogState | undefined) ?? 'healthy'
 }
 
-/** 옛 Postgres 데이터 옮기기 결과 문구 키. 한 번만 돌려준다 */
-export async function migrationNotice(): Promise<'shell.migrated' | 'shell.migrate_failed' | null> {
+/** 옛 판 데이터가 옮겨지지 않은 채 남아 있을 때의 알림 문구 키. 한 번만 돌려준다 */
+export async function legacyDataNotice(): Promise<'shell.legacy_data_found' | null> {
   if (!inTauri) return null
-  return (await shell<'shell.migrated' | 'shell.migrate_failed' | null>('migration_notice')) ?? null
+  return (await shell<'shell.legacy_data_found' | null>('legacy_data_notice')) ?? null
 }
 
 export async function watchdogRestart(): Promise<void> {

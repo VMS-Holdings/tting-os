@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "mainBinaryName": "tting-os-desktop",
   "build": {
-    "beforeBuildCommand": "pnpm build && bash ../../../scripts/sidecars.sh && bash ../../../scripts/pg/fetch.sh && bash ../../../scripts/lindera/fetch.sh"
+    "beforeBuildCommand": "pnpm build && bash ../../../scripts/server-bins.sh && bash ../../../scripts/lindera/fetch.sh"
   },
   "bundle": {
     "targets": "all",
@@ -18,7 +18,6 @@
       "../../../../ontology/": "ontology/",
       "../../../../eval/": "eval/",
       "../../../../config.example.yml": "config.example.yml",
-      "../../../../.cache/pg/pg/": "pg/",
       "../../../../.cache/lindera-dicts/": "lindera/",
       "../../../../licenses/": "licenses/"
     },

@@ -9,7 +9,7 @@ target="${CARGO_TARGET_DIR:-$root/target}"
 ext=""
 case "$triple" in *windows*) ext=".exe" ;; esac
 
-echo "== sidecars ${TTING_OS_VERSION:-dev} ($triple)"
+echo "== server binaries ${TTING_OS_VERSION:-dev} ($triple)"
 cargo build --release --manifest-path "$root/Cargo.toml" --target "$triple" \
   -p tting-os-app-server -p tting-os-memory-server -p tting-os-cli
 mkdir -p "$out"

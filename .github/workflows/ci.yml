@@ -88,10 +88,6 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - name: 옛 내장 Postgres 사이드카 — 전환기 시험용 (sidecars.lock 의 SHA-256 확인)
-        run: |
-          bash scripts/pg/fetch.sh
-          echo "TTING_OS_TEST_PG_BIN=$PWD/.cache/pg/pg/bin" >> "$GITHUB_ENV"
       # tauri::generate_context! 가 frontendDist(../dist) 를 요구한다
       - run: pnpm --filter @tting-os/desktop build
       - run: cargo clippy --workspace --all-targets -- -D warnings
