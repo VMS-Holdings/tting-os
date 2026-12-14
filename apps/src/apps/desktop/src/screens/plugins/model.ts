@@ -1,12 +1,14 @@
 // 플러그인 화면의 순수 계산 (화면 · 시험이 같이 쓴다)
-import type { PluginCatalog, PluginCatalogItem, PluginFrameInfo, PluginItem } from '../../api-types'
+import type { PluginCatalog, PluginCatalogItem, PluginFrameInfo, PluginItem, PluginView, PluginViews } from '../../api-types'
 
 const SCHEME_BASE = 'tting-os-plugin://'
 const WINDOWS_BASE = 'http://tting-os-plugin.localhost/'
+/** 개발 전용 VITE_TTING_OS_LIVE=1 브라우저: Vite 가 plugins.ui_root 로 찾아 낸다 (vite.config.ts) */
+export const LIVE_BASE = '/__plugin-ui/'
 /** 정적 UI 주소. Windows WebView2 는 커스텀 프로토콜을 http 의 localhost 하위 이름으로만 연다 */
-export function frameSrc(f: Pick<PluginFrameInfo, 'id' | 'entry' | 'version'>, platform: string | undefined): string {
-  const path = `${encodeURIComponent(f.entry)}?v=${encodeURIComponent(f.version)}`
-  const base = platform?.startsWith('windows') ? WINDOWS_BASE : SCHEME_BASE
+export function frameSrc(f: Pick<PluginFrameInfo, 'id' | 'entry' | 'version'>, platform: string | undefined, live = false): string {
+  const path = `${f.entry.split('/').map(encodeURIComponent).join('/')}?v=${encodeURIComponent(f.version)}`
+  const base = live ? LIVE_BASE : platform?.startsWith('windows') ? WINDOWS_BASE : SCHEME_BASE
   return `${base}${f.id}/${path}`
 }
 
@@ -39,3 +41,25 @@ export function mergeEntries(list: PluginItem[], catalog: PluginCatalog | undefi
   return [...out.values()]
 }
 
+
+/** 보기 자리에 보일 탭: 더한 보기는 붙이고, 교체 보기는 사용자가 고른 자리에서만 원래 보기 대신 보인다 */
+export function slotTabs(v: PluginViews | undefined): { tab: PluginView; base: PluginView; candidates: PluginView[] }[] {
+  const items = v?.items ?? []
+  const keys = new Set(items.map((i) => i.key))
+  return items
+    .filter((i) => !i.replaces || !keys.has(i.replaces))
+    .map((base) => {
+      const candidates = items.filter((i) => i.replaces === base.key)
+      const chosen = candidates.find((c) => c.key === v?.chosen[base.key])
+      return { tab: chosen ?? base, base, candidates }
+    })
+}
+
+/** 서버 이벤트를 받을 수 있는 범위 (서버 access::event_scope 와 같다) */
+export function eventScope(kind: string, scope: string | undefined): string | null {
+  if (kind === 'changed' && (scope === 'tasks' || scope === 'projects')) return 'tasks:read'
+  if ((kind === 'changed' && scope === 'runs') || kind === 'run') return 'runs:read'
+  if (kind === 'changed' && scope === 'notes') return 'notes:read'
+  if (kind === 'chat') return 'chat:read'
+  return null
+}

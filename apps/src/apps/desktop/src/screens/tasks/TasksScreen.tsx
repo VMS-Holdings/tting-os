@@ -9,6 +9,12 @@ import {
   Input,
   KanbanColumn,
   ListRow,
+  Menu,
+  MenuContent,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
   PageHeader,
   ScrollArea,
   Section,
@@ -20,30 +26,64 @@ import {
   Toolbar,
   cn,
 } from '@tting-os/ui'
-import { GitMerge, KanbanSquare, ListChecks, Search } from 'lucide-react'
+import { ChevronDown, Folder, GitMerge, KanbanSquare, ListChecks, Puzzle, Search } from 'lucide-react'
 import * as React from 'react'
-import { TASK_STATUSES, type Item, type TaskStatus } from '../../api-types'
+import { fixtureMode } from '../../api'
+import { TASK_STATUSES, type Item, type PluginView, type TaskStatus } from '../../api-types'
 import { ago, useT } from '../../i18n'
 import { type MergeCard, MergeBar, useMerge } from '../../parts/merge'
 import { moveTask, StatusIcon, statusLabel, StatusName, TaskCard, TaskMenu, TaskMeta } from '../../parts/task'
-import { useLatest } from '../../shell/data'
+import { PluginFrame } from '../../parts/plugin-frame'
+import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps, taskRoute } from '../../shell/nav'
+import { useWorkspace } from '../../shell/workspace'
+import { slotTabs } from '../plugins/model'
 
-type View = 'list' | 'board'
 type Tab = 'all' | TaskStatus
+const SLOT = 'tasks.view'
+const VIEW_KEY = 'tting-os.tasks.view'
+const LIST = 'window.list'
+const BOARD = 'window.board'
+
+function storedView(): string {
+  try {
+    const v = localStorage.getItem(VIEW_KEY)
+    return v === 'board' ? BOARD : v && v !== 'list' ? v : LIST
+  } catch {
+    return LIST
+  }
+}
+
+function viewIcon(v: PluginView) {
+  if (v.key === LIST || v.icon === 'list') return <ListChecks data-testid="view-list" />
+  if (v.key === BOARD || v.icon === 'board') return <KanbanSquare data-testid="view-board" />
+  return v.icon === 'folder' ? <Folder data-testid={`view-${v.key}`} /> : <Puzzle data-testid={`view-${v.key}`} />
+}
 
 const topicOf = (i: Item) => (typeof i.meta.topic === 'string' && i.meta.topic ? i.meta.topic : null)
 
 export default function TasksScreen({ active }: ScreenProps) {
   const t = useT()
   const tasks = useLatest('app.tasks', {}, { active, scopes: ['tasks'] })
-  const [view, setView] = React.useState<View>(() => (localStorage.getItem('tting-os.tasks.view') === 'board' ? 'board' : 'list'))
+  const views = useLatest('plugins.views', { slot: SLOT }, { active, scopes: ['plugins'] })
+  const tabs = React.useMemo(() => slotTabs(views.data), [views.data])
+  const [picked, setView] = React.useState<string>(storedView)
+  const workspace = useWorkspace()
   const [tab, setTab] = React.useState<Tab>('all')
   const [topic, setTopic] = React.useState<string | null>(null)
   const [q, setQ] = React.useState('')
   const merge = useMerge()
 
-  React.useEffect(() => localStorage.setItem('tting-os.tasks.view', view), [view])
+  React.useEffect(() => {
+    try {
+      localStorage.setItem(VIEW_KEY, picked)
+    } catch {
+      /* 못 저장해도 이번 실행에는 쓴다 */
+    }
+  }, [picked])
+  const current = tabs.find((x) => x.tab.key === picked || x.base.key === picked)?.tab
+  const view = current?.key ?? (picked === BOARD ? BOARD : LIST)
+  const pluginView = current && !current.builtin ? current : null
 
   const all = React.useMemo(() => (tasks.data?.items ?? []).filter((i) => i.status !== 'canceled'), [tasks.data])
   const topics = React.useMemo(() => {
@@ -73,6 +113,8 @@ export default function TasksScreen({ active }: ScreenProps) {
   }
 
   const filtered = !!topic || !!needle
+  const context = React.useMemo(() => ({ workspace, q: needle, status: tab, topic }), [workspace, needle, tab, topic])
+  const swappable = tabs.filter((x) => x.candidates.length > 0)
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -81,19 +123,19 @@ export default function TasksScreen({ active }: ScreenProps) {
         description={t('tasks.description', { n: all.length })}
         actions={
           <>
-            <Button size="sm" variant={merge.on ? 'accent' : 'secondary'} onClick={merge.on ? merge.stop : merge.start}>
-              <GitMerge />
-              {t('tasks.merge_mode')}
-            </Button>
-            <Segmented<View>
+            {pluginView ? null : (
+              <Button size="sm" variant={merge.on ? 'accent' : 'secondary'} onClick={merge.on ? merge.stop : merge.start}>
+                <GitMerge />
+                {t('tasks.merge_mode')}
+              </Button>
+            )}
+            <Segmented<string>
               aria-label={t('tasks.view')}
               value={view}
               onChange={setView}
-              options={[
-                { value: 'list', label: t('tasks.list'), icon: <ListChecks data-testid="view-list" /> },
-                { value: 'board', label: t('tasks.board'), icon: <KanbanSquare data-testid="view-board" /> },
-              ]}
+              options={(tabs.length ? tabs.map((x) => x.tab) : FALLBACK_TABS(t)).map((v) => ({ value: v.key, label: v.label, icon: viewIcon(v) }))}
             />
+            {swappable.length ? <ViewChooser rows={swappable} onDone={views.reload} /> : null}
           </>
         }
         tabs={
@@ -134,13 +176,15 @@ export default function TasksScreen({ active }: ScreenProps) {
         ))}
       </Toolbar>
 
-      {merge.on ? (
+      {pluginView ? (
+        <PluginViewFrame view={pluginView} active={active} context={context} />
+      ) : merge.on ? (
         <div className="px-6 pt-3">
           <MergeBar m={merge} items={all} onDone={tasks.reload} />
         </div>
       ) : null}
 
-      {tasks.error ? (
+      {pluginView ? null : tasks.error ? (
         <div className="px-6 py-4">
           <ErrorLine onRetry={tasks.reload} retryLabel={t('common.retry')}>
             {t('common.load_failed')}: {tasks.error}
@@ -202,6 +246,64 @@ export default function TasksScreen({ active }: ScreenProps) {
           </div>
         </ScrollArea>
       )}
+    </div>
+  )
+}
+
+const FALLBACK_TABS = (t: ReturnType<typeof useT>): PluginView[] => [
+  { key: LIST, plugin: 'window', id: 'list', builtin: true, label: t('tasks.list'), icon: 'list', order: 10, replaces: null },
+  { key: BOARD, plugin: 'window', id: 'board', builtin: true, label: t('tasks.board'), icon: 'board', order: 20, replaces: null },
+]
+
+/** 같은 자리를 노리는 보기가 있으면 고르는 메뉴. 고르기 전에는 원래 보기가 남는다 */
+function ViewChooser({ rows, onDone }: { rows: ReturnType<typeof slotTabs>; onDone: () => void }) {
+  const t = useT()
+  const choose = async (base: string, use: string) => {
+    if ((await act('plugins.choose_view', { slot: SLOT, view: base, use: use === base ? null : use })) !== undefined) onDone()
+  }
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <Button size="sm" variant="ghost" aria-label={t('plugins.view.choose')} data-testid="view-chooser">
+          <ChevronDown />
+        </Button>
+      </MenuTrigger>
+      <MenuContent>
+        {rows.map((r) => (
+          <React.Fragment key={r.base.key}>
+            <MenuLabel>{t('plugins.view.choose_for', { name: r.base.label })}</MenuLabel>
+            <MenuRadioGroup value={r.tab.key} onValueChange={(v) => void choose(r.base.key, v)}>
+              {[r.base, ...r.candidates].map((c) => (
+                <MenuRadioItem key={c.key} value={c.key}>
+                  {c.builtin ? t('plugins.view.original', { name: c.label }) : t('plugins.view.from', { name: c.label, plugin: c.plugin })}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </React.Fragment>
+        ))}
+      </MenuContent>
+    </Menu>
+  )
+}
+
+/** 플러그인이 그리는 보기 칸 */
+function PluginViewFrame({ view, active, context }: { view: PluginView; active: boolean; context: Record<string, unknown> }) {
+  const t = useT()
+  const frame = useLatest('plugins.frame', { id: view.plugin, view: view.id }, { active, scopes: ['plugins', 'settings'] })
+  const route = React.useMemo(() => ({ screen: 'tasks', view: view.key }), [view.key])
+  if (frame.error)
+    return (
+      <div className="px-6 py-4">
+        <ErrorLine onRetry={frame.reload} retryLabel={t('common.retry')}>
+          {frame.error}
+        </ErrorLine>
+      </div>
+    )
+  if (!frame.data) return <SkeletonList className="px-6 py-4" rows={6} />
+  if (fixtureMode) return <EmptyState icon={<Puzzle />} title={view.label} description={t('plugins.frame_fixture')} />
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-plugin-view={view.key}>
+      <PluginFrame info={frame.data} active={active} route={route} context={context} />
     </div>
   )
 }

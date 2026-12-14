@@ -156,7 +156,7 @@ async fn installs_and_runs_every_registry_plugin() {
     assert_eq!(done["has_video"], true, "{done}");
     assert_eq!(done["saved"], true, "{done}");
     assert!(paths.vault_dir("default").join("daily_article").is_dir());
-    let frame = svc.frame("daily_article").await.unwrap();
+    let frame = svc.frame("daily_article", None).await.unwrap();
     assert!(frame["locale_messages"]["name"].is_string());
 
     let sq = "stock_quant_investing";

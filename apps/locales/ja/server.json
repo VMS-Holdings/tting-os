@@ -116,5 +116,8 @@
   "error.note_changed": "{path} は別の場所で変更されました。開き直して最新の内容を確認してください。",
   "error.note_move_into_self": "ページを自分自身の中には移動できません: {path}",
   "error.note_bad_image": "対応していない画像です: {type}。PNG · JPEG · GIF · WebP を使ってください。",
-  "error.note_image_too_big": "画像は {mb} MB までです。"
+  "error.note_image_too_big": "画像は {mb} MB までです。",
+  "error.plugin_forbidden": "{id} プラグインにはその操作が許可されていません({reason})。",
+  "error.plugin_grant_invalid": "{scope} はその値にできません。",
+  "error.plugin_view_invalid": "その表示は {view} の代わりにできません。"
 }

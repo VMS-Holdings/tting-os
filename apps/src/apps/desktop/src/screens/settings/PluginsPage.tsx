@@ -4,6 +4,7 @@ import { Button, ErrorLine, Input, Select, Switch } from '@tting-os/ui'
 import * as React from 'react'
 import type { PluginItem, PluginSetting } from '../../api-types'
 import { useT } from '../../i18n'
+import { PluginGrants } from '../../parts/plugin-grants'
 import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
 import { CodeLine, SettingsPage, SettingsRow, SettingsSection } from './parts'
@@ -82,6 +83,9 @@ function PluginSettings({ p, revision, onSaved }: { p: PluginItem; revision: str
             <CodeLine text={p.mcp.commands.claude} />
           </div>
         </SettingsRow>
+      ) : null}
+      {p.permissions?.app?.length || p.permissions?.network.length ? (
+        <SettingsRow label={t('plugins.grant.title')} hint={t('plugins.grant.hint')} below={<PluginGrants id={p.id} />} />
       ) : null}
     </SettingsSection>
   )

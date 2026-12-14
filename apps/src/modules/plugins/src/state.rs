@@ -28,6 +28,9 @@ pub struct PluginState {
     /// 새 버전이 권한을 더 달라고 해서 자동 업데이트를 멈춘 버전.
     #[serde(default)]
     pub needs_consent: Option<String>,
+    /// 범위 · 동작 · `network` 마다 사용자가 정한 상태 (`allow` · `deny` · `screen`). 없으면 `access::default_grant`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub grants: BTreeMap<String, String>,
 }
 
 pub type States = BTreeMap<String, PluginState>;
@@ -48,6 +51,28 @@ pub fn write(paths: &Paths, s: &States) -> AppResult<()> {
     let f = file(paths);
     let tmp = f.with_extension("json.tmp");
     std::fs::write(&tmp, serde_json::to_string_pretty(s)?).map_err(AppError::internal)?;
+    std::fs::rename(tmp, f).map_err(AppError::internal)
+}
+
+/// 보기 자리마다 원래 보기 대신 쓸 보기: `{ "tasks.view": { "window.list": "other.list" } }`.
+pub type ViewChoices = BTreeMap<String, BTreeMap<String, String>>;
+
+fn views_file(paths: &Paths) -> PathBuf {
+    paths.plugins_dir().join("views.json")
+}
+
+pub fn read_views(paths: &Paths) -> ViewChoices {
+    std::fs::read_to_string(views_file(paths))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+pub fn write_views(paths: &Paths, v: &ViewChoices) -> AppResult<()> {
+    std::fs::create_dir_all(paths.plugins_dir()).map_err(AppError::internal)?;
+    let f = views_file(paths);
+    let tmp = f.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(v)?).map_err(AppError::internal)?;
     std::fs::rename(tmp, f).map_err(AppError::internal)
 }
 

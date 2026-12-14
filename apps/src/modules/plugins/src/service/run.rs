@@ -86,6 +86,7 @@ impl PluginService {
                 methods: vec![],
                 tick: false,
                 page: false,
+                events: false,
             }));
         };
         let spec = SpawnSpec {
@@ -139,6 +140,7 @@ impl PluginService {
             methods,
             tick: r["tick"].as_bool().unwrap_or(false),
             page: r["page"].as_bool().unwrap_or(false),
+            events: r["events"].as_bool().unwrap_or(false),
         }))
     }
 
@@ -307,6 +309,13 @@ impl PluginService {
                 let v = self.ctx.secrets.get(&k).await.map_err(user)?;
                 Ok(json!({"value": v.as_ref().map(SecretString::expose)}))
             }
+            "host.call" => {
+                let method = p["method"].as_str().unwrap_or("");
+                let args = p.get("args").cloned().unwrap_or(json!({}));
+                Box::pin(self.host_call(&m.id, method, args, crate::access::Origin::Process))
+                    .await
+                    .map_err(user)
+            }
             "host.t" => {
                 let key = p["key"].as_str().unwrap_or("");
                 let v: tting_os_i18n::Vars = p["vars"]
@@ -378,31 +387,43 @@ impl PluginService {
         Ok((!v.is_null()).then_some(v))
     }
 
+    /// 정적 UI 폴더: `ui` 의 부모, `ui` 가 없고 보기만 있으면 `ui/`.
     pub async fn ui_root(&self, id: &str) -> AppResult<Value> {
         let inst = self.instance(id).await.ok_or_else(|| not_running(id))?;
-        let ui = inst.manifest.ui.as_deref().ok_or_else(|| {
-            AppError::not_found(format!("{id} has no screen"))
-                .with_key("server.error.plugin_no_ui", vars(&[("id", id)]))
-        })?;
-        let entry = Path::new(ui);
-        let root = inst.dir.join(entry.parent().unwrap_or(Path::new("")));
+        let (root, entry) = ui_parts(&inst.manifest).ok_or_else(|| no_ui(id))?;
         Ok(json!({
-            "root": root,
-            "entry": entry.file_name().map(|f| f.to_string_lossy().to_string()),
+            "root": inst.dir.join(root),
+            "entry": entry,
             "version": inst.manifest.version, "dev": inst.dev,
         }))
     }
 
-    /// 플러그인 화면 `init` 에 싣는 것: 문구 · 언어 · 진입 파일.
-    pub async fn frame(&self, id: &str) -> AppResult<Value> {
-        let root = self.ui_root(id).await?;
-        let inst = self.instance(id).await.ok_or_else(|| not_installed(id))?;
+    /// 플러그인 화면 `init` 에 싣는 것: 문구 · 언어 · 진입 파일 · 이벤트를 받을 범위.
+    pub async fn frame(&self, id: &str, view: Option<&str>) -> AppResult<Value> {
+        let inst = self.instance(id).await.ok_or_else(|| not_running(id))?;
+        let (root, menu_entry) = ui_parts(&inst.manifest).ok_or_else(|| no_ui(id))?;
+        let entry = match view {
+            None => menu_entry.ok_or_else(|| no_ui(id))?,
+            Some(v) => {
+                let spec = inst
+                    .manifest
+                    .views
+                    .iter()
+                    .find(|x| x.id == v)
+                    .ok_or_else(|| no_ui(id))?;
+                Path::new(&spec.entry)
+                    .strip_prefix(&root)
+                    .map(|p| p.to_string_lossy().replace('\\', "/"))
+                    .map_err(|_| no_ui(id))?
+            }
+        };
         let lang = self.lang();
         let msgs = Messages::load(&inst.dir, &lang);
         Ok(json!({
-            "id": id, "name": msgs.text(&inst.manifest.name),
-            "entry": root["entry"], "version": root["version"], "dev": root["dev"],
+            "id": id, "name": msgs.text(&inst.manifest.name), "view": view,
+            "entry": entry, "version": inst.manifest.version, "dev": inst.dev,
             "lang": lang, "dir": "ltr", "locale_messages": msgs.raw(),
+            "scopes": self.open_scopes(&inst.manifest),
         }))
     }
 
@@ -434,6 +455,26 @@ impl PluginService {
                     .await;
             }
         }
+    }
+}
+
+fn no_ui(id: &str) -> AppError {
+    AppError::not_found(format!("{id} has no screen"))
+        .with_key("server.error.plugin_no_ui", vars(&[("id", id)]))
+}
+
+/// (정적 UI 폴더, 메뉴 화면 파일). 보기 `entry` 는 이 폴더 안에 있어야 한다.
+fn ui_parts(m: &Manifest) -> Option<(PathBuf, Option<String>)> {
+    match m.ui.as_deref() {
+        Some(ui) => {
+            let p = Path::new(ui);
+            Some((
+                p.parent().unwrap_or(Path::new("")).to_path_buf(),
+                p.file_name().map(|f| f.to_string_lossy().to_string()),
+            ))
+        }
+        None if !m.views.is_empty() => Some((PathBuf::from("ui"), None)),
+        None => None,
     }
 }
 

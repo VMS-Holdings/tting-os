@@ -39,6 +39,9 @@ pub(crate) struct CaptureArgs {
     pub(crate) workspace: Option<String>,
     pub(crate) project: Option<String>,
     pub(crate) priority_level: Option<String>,
+    /// 플러그인 `host.call` 이 넣는 `plugin:<id>`. 그 밖의 값은 버린다.
+    #[serde(default)]
+    pub(crate) source: Option<String>,
 }
 
 #[derive(Deserialize, Default)]

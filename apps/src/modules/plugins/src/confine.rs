@@ -9,6 +9,13 @@ use tting_os_platform::sandbox::Sandbox;
 use crate::manifest::Manifest;
 use crate::state;
 
+fn grants(paths: &Paths, id: &str) -> std::collections::BTreeMap<String, String> {
+    state::read(paths)
+        .get(id)
+        .map(|s| s.grants.clone())
+        .unwrap_or_default()
+}
+
 /// 읽기: 묶음 · 스킬 사본(+ `skills`), vault(`vault:read`). 읽기 · 쓰기: 자기 데이터 폴더, vault(`vault:write`).
 /// 네트워크: `permissions.network` 에 하나라도 있으면 연다. Seatbelt · Landlock 은 호스트 이름으로 거를 수 없다.
 pub(crate) fn policy(
@@ -40,6 +47,8 @@ pub(crate) fn policy(
         exec,
         read,
         write,
-        network: !m.permissions.network.is_empty(),
+        network: !m.permissions.network.is_empty()
+            && crate::access::grant_of(&grants(paths, &m.id), crate::access::NETWORK)
+                != crate::access::Grant::Deny,
     }
 }

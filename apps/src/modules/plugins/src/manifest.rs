@@ -14,12 +14,17 @@ const SETTING_TYPES: [&str; 8] = [
 const KNOWN_SLOTS: [&str; 1] = ["today"];
 const CATEGORIES: [&str; 4] = ["productivity", "communication", "developer", "other"];
 const FILESYSTEM: [&str; 3] = ["data", "vault:read", "vault:write"];
+const VIEW_SLOTS: [&str; 1] = ["tasks.view"];
+const DEFAULT_VIEW_ORDER: i64 = 100;
 
 static ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9_]{1,40}$").unwrap());
 static VERSION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d+\.\d+\.\d+$").unwrap());
 static KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9_]{0,40}$").unwrap());
 static TIME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([01]\d|2[0-3]):[0-5]\d$").unwrap());
 static MCP_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9-]{0,40}$").unwrap());
+static VIEW_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9_]{0,40}$").unwrap());
+static VIEW_KEY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9_]{1,40}\.[a-z][a-z0-9_]{0,40}$").unwrap());
 static RUN_NAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$").unwrap());
 static PLATFORM: LazyLock<Regex> =
@@ -48,6 +53,25 @@ pub struct Permissions {
     pub network: Vec<String>,
     pub filesystem: Vec<String>,
     pub run: Vec<String>,
+    /// 앱 RPC 범위와 사람이 누르는 동작 (`crate::access`). 비면 지문에서 빠져 예전 동의가 그대로 맞는다.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub app: Vec<String>,
+    /// 범위마다 플러그인이 적은 이유 (`$t:` 키). 승인 창에 보인다.
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    pub reasons: Map<String, Value>,
+}
+
+/// `contributes.views[]` — 셸이 비워 둔 보기 자리에 그리는 화면.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct View {
+    pub slot: String,
+    pub id: String,
+    pub label: String,
+    pub icon: Option<String>,
+    pub entry: String,
+    pub order: i64,
+    /// 가져가려는 보기 `<plugin>.<view>`.
+    pub replaces: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
@@ -77,6 +101,7 @@ pub struct Manifest {
     pub requires: Requires,
     pub permissions: Permissions,
     pub platforms: Vec<String>,
+    pub views: Vec<View>,
 }
 
 impl Manifest {
@@ -298,7 +323,16 @@ fn validate(v: &Value) -> Result<Manifest, String> {
             "permissions.filesystem",
         )?,
         run: str_list(perm.and_then(|p| p.get("run")), "permissions.run")?,
+        app: str_list(perm.and_then(|p| p.get("app")), "permissions.app")?,
+        reasons: match perm.and_then(|p| p.get("reasons")) {
+            None | Some(Value::Null) => Map::new(),
+            Some(Value::Object(o)) if o.values().all(Value::is_string) => o.clone(),
+            _ => return Err("permissions.reasons must map scopes to strings".into()),
+        },
     };
+    if let Some(a) = permissions.app.iter().find(|a| !crate::access::is_known(a)) {
+        return Err(format!("unknown app permission: {a}"));
+    }
     if let Some(f) = permissions
         .filesystem
         .iter()
@@ -313,6 +347,7 @@ fn validate(v: &Value) -> Result<Manifest, String> {
     if let Some(p) = platforms.iter().find(|p| !PLATFORM.is_match(p)) {
         return Err(format!("unknown platform: {p}"));
     }
+    let views = views(m.get("contributes"))?;
     Ok(Manifest {
         id,
         version,
@@ -332,7 +367,47 @@ fn validate(v: &Value) -> Result<Manifest, String> {
         requires,
         permissions,
         platforms,
+        views,
     })
+}
+
+fn views(contributes: Option<&Value>) -> Result<Vec<View>, String> {
+    let list = contributes.and_then(|c| c.get("views"));
+    let mut out: Vec<View> = Vec::new();
+    for v in obj_list(list, "contributes.views")? {
+        let slot = v["slot"].as_str().unwrap_or_default();
+        if !VIEW_SLOTS.contains(&slot) {
+            continue;
+        }
+        let id = v["id"].as_str().unwrap_or_default();
+        if !VIEW_ID.is_match(id) {
+            return Err(format!("bad contributes.views id: {id}"));
+        }
+        if out.iter().any(|x| x.id == id) {
+            return Err(format!("duplicate view id: {id}"));
+        }
+        let label = v["label"]
+            .as_str()
+            .filter(|l| !l.trim().is_empty())
+            .ok_or_else(|| format!("contributes.views {id}: label is missing"))?;
+        let entry = rel_path("contributes.views.entry", &v["entry"])?
+            .ok_or_else(|| format!("contributes.views {id}: entry is missing"))?;
+        let replaces = match v.get("replaces") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(r)) if VIEW_KEY.is_match(r) => Some(r.clone()),
+            Some(r) => return Err(format!("bad contributes.views replaces: {r}")),
+        };
+        out.push(View {
+            slot: slot.into(),
+            id: id.into(),
+            label: label.into(),
+            icon: v["icon"].as_str().map(str::to_string),
+            entry,
+            order: v["order"].as_i64().unwrap_or(DEFAULT_VIEW_ORDER),
+            replaces,
+        });
+    }
+    Ok(out)
 }
 
 /// 설정 하나. 모르는 type 이면 `None` (버린다).
@@ -511,6 +586,46 @@ mod tests {
         assert!(bad(&|v| v["platforms"] = json!(["beos-x64"])));
         assert!(bad(&|v| v["channel"] = json!("nightly")));
         assert!(!bad(&|v| v["mcp"] = Value::Null));
+    }
+
+    #[test]
+    fn views_and_app_permissions() {
+        let mut v = base();
+        v["permissions"]["app"] = json!(["tasks:read", "app.finish"]);
+        v["contributes"] = json!({"views": [
+            {"slot": "tasks.view", "id": "folder", "label": "$t:view", "entry": "ui/folder.html", "order": 40},
+            {"slot": "tasks.view", "id": "list", "label": "$t:list", "entry": "ui/list.html", "replaces": "window.list"},
+            {"slot": "someday", "id": "x", "label": "$t:x", "entry": "ui/x.html"}
+        ]});
+        let m = validate(&v).unwrap();
+        assert_eq!(m.views.len(), 2, "모르는 자리는 버린다");
+        assert_eq!(m.views[1].order, DEFAULT_VIEW_ORDER);
+        assert_eq!(m.views[1].replaces.as_deref(), Some("window.list"));
+        let bad = |f: &dyn Fn(&mut Value)| {
+            let mut w = v.clone();
+            f(&mut w);
+            validate(&w).is_err()
+        };
+        assert!(bad(&|w| w["permissions"]["app"] = json!(["settings:write"])));
+        assert!(bad(
+            &|w| w["contributes"]["views"][0]["entry"] = json!("../x.html")
+        ));
+        assert!(bad(
+            &|w| w["contributes"]["views"][1]["replaces"] = json!("list")
+        ));
+        assert!(bad(
+            &|w| w["contributes"]["views"][1]["id"] = json!("folder")
+        ));
+    }
+
+    #[test]
+    fn empty_app_permissions_keep_the_old_digest() {
+        let a = validate(&base()).unwrap();
+        let mut v = base();
+        v["permissions"]["app"] = json!([]);
+        assert_eq!(validate(&v).unwrap().consent_digest(), a.consent_digest());
+        v["permissions"]["app"] = json!(["tasks:read"]);
+        assert_ne!(validate(&v).unwrap().consent_digest(), a.consent_digest());
     }
 
     #[test]

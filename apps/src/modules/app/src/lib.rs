@@ -53,8 +53,13 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "app.item", |c, a: RefArgs| async move {
         item::detail(c.app_sqlite()?, &parse_ref(&a.r)?).await
     });
-    r.handle(&ctx, "app.capture", |c, a: CaptureArgs| async move {
-        Ok(capture(&c, a, "manual").await?.to_json())
+    r.handle(&ctx, "app.capture", |c, mut a: CaptureArgs| async move {
+        let source = a
+            .source
+            .take()
+            .filter(|s| s.starts_with("plugin:"))
+            .unwrap_or_else(|| "manual".into());
+        Ok(capture(&c, a, &source).await?.to_json())
     });
     r.handle(&ctx, "app.update", |c, a: UpdateArgs| async move {
         let it = tasks::update(c.app_sqlite()?, &parse_ref(&a.r)?, &a.patch).await?;

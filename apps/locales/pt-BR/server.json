@@ -116,5 +116,8 @@
   "error.note_changed": "{path} foi alterada em outro lugar. Abra de novo para ver a versão mais recente.",
   "error.note_move_into_self": "Não é possível mover uma página para dentro dela mesma: {path}",
   "error.note_bad_image": "Imagem não suportada: {type}. Use PNG, JPEG, GIF ou WebP.",
-  "error.note_image_too_big": "As imagens podem ter até {mb} MB."
+  "error.note_image_too_big": "As imagens podem ter até {mb} MB.",
+  "error.plugin_forbidden": "O plug-in {id} não tem permissão para isso ({reason}).",
+  "error.plugin_grant_invalid": "{scope} não pode ser definido assim.",
+  "error.plugin_view_invalid": "Essa visualização não pode substituir {view}."
 }

@@ -92,7 +92,9 @@ fn manifest(version: &str, network: &[&str]) -> Value {
             {"key": "token", "type": "secret", "label": "$t:s.token"}
         ],
         "mcp": {"name": "fixture", "args": ["mcp"]},
-        "permissions": {"network": network, "filesystem": ["data"], "run": []},
+        "permissions": {"network": network, "filesystem": ["data"], "run": [],
+                        "app": ["tasks:read", "app.finish", "memory:read"]},
+        "contributes": {"views": [{"slot": "tasks.view", "id": "folder", "label": "$t:name", "entry": "ui/index.html", "order": 40}]},
         "platforms": [tting_os_platform::platform_name()]
     })
 }
@@ -578,5 +580,80 @@ async fn declared_network_is_open() {
         .await
         .unwrap();
     assert_eq!(r["connect"], true);
+    f.svc.shutdown_all().await;
+}
+
+#[tokio::test]
+async fn host_call_follows_scopes_origin_and_approval() {
+    use tting_os_plugins::access::Origin;
+    let f = installed(&[]).await;
+    let mut rpc = tting_os_server_kit::Rpc::new();
+    for m in [
+        "app.tasks",
+        "app.finish",
+        "settings.get",
+        "knowledge.search",
+        "app.update",
+    ] {
+        rpc.on(m, move |_| async move { Ok(json!({"called": m})) });
+    }
+    let rpc = Arc::new(rpc);
+    f.svc.bind_app_rpc(&rpc);
+
+    let via = |method: &str| json!({"method": method, "args": {}});
+    let r = f.svc.call(ID, "host", via("app.tasks")).await.unwrap();
+    assert_eq!(r["result"]["called"], "app.tasks");
+    for m in ["app.finish", "settings.get", "app.update"] {
+        let r = f.svc.call(ID, "host", via(m)).await.unwrap();
+        assert!(
+            r["error"].is_object(),
+            "{m} must be refused from the process"
+        );
+    }
+    let screen = f
+        .svc
+        .host_call(ID, "app.finish", json!({}), Origin::Screen)
+        .await
+        .unwrap();
+    assert_eq!(screen["called"], "app.finish");
+
+    let mut events = f.ctx.events.subscribe();
+    let svc = f.svc.clone();
+    let asking = tokio::spawn(async move {
+        svc.host_call(ID, "knowledge.search", json!({}), Origin::Screen)
+            .await
+    });
+    let ev = events.recv().await.unwrap();
+    assert_eq!(
+        (ev.kind.as_str(), ev.data["scope"].as_str()),
+        ("plugin_ask", Some("memory:read"))
+    );
+    f.svc.grant(ID, "memory:read", Some("allow")).await.unwrap();
+    assert_eq!(asking.await.unwrap().unwrap()["called"], "knowledge.search");
+
+    f.svc.grant(ID, "app.finish", Some("deny")).await.unwrap();
+    let e = f
+        .svc
+        .host_call(ID, "app.finish", json!({}), Origin::Screen)
+        .await
+        .unwrap_err();
+    assert_eq!(e.key(), Some("server.error.plugin_forbidden"));
+    assert!(
+        f.svc.grant(ID, "app.finish", Some("allow")).await.is_err(),
+        "actions are screen or deny"
+    );
+
+    let perms = f.svc.permissions(ID).await.unwrap();
+    assert_eq!(perms["items"].as_array().unwrap().len(), 3);
+    let views = f.svc.views("tasks.view").await.unwrap();
+    assert!(
+        views["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["key"] == "fixture.folder")
+    );
+    let frame = f.svc.frame(ID, Some("folder")).await.unwrap();
+    assert_eq!(frame["entry"], "index.html");
     f.svc.shutdown_all().await;
 }

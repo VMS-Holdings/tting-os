@@ -3,6 +3,7 @@ import { Badge, Button, DialogContent, Dialog, toast } from '@tting-os/ui'
 import * as React from 'react'
 import type { PluginInstallResult, PluginPermissions, PluginRequires } from '../../api-types'
 import { tKey, useT } from '../../i18n'
+import { scopeLabel } from '../../parts/plugin-grants'
 import { act } from '../../shell/data'
 
 type Consent = Extract<PluginInstallResult, { status: 'consent_required' }> & { kind: 'install' | 'update' }
@@ -95,6 +96,7 @@ export function PermissionList({ permissions, requires }: { permissions?: Plugin
     { label: t('plugins.perm.network'), items: (permissions?.network ?? []).map((h) => (h === '*' ? t('plugins.perm.network_any') : h)) },
     { label: t('plugins.perm.filesystem'), items: (permissions?.filesystem ?? []).map((f) => tKey(`plugins.perm.fs_${f.replace(':', '_')}`)) },
     { label: t('plugins.perm.run'), items: permissions?.run ?? [], code: true },
+    { label: t('plugins.perm.app'), items: (permissions?.app ?? []).map(scopeLabel) },
     { label: t('plugins.perm.plugins'), items: (requires?.plugins ?? []).map((p) => p.id), code: true },
     { label: t('plugins.perm.mcp'), items: (requires?.mcp ?? []).map((m) => m.provider) },
   ].filter((r) => r.items.length > 0)

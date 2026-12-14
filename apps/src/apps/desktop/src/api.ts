@@ -159,7 +159,12 @@ interface Methods {
   'plugins.delete_secret': [{ id: string; key: string }, Ok]
   'plugins.mcp_command': [{ id: string; client: T.McpClient }, { command: string }]
   'plugins.call': [{ id: string; method: string; args?: unknown }, unknown]
-  'plugins.frame': [{ id: string }, T.PluginFrameInfo]
+  'plugins.frame': [{ id: string; view?: string }, T.PluginFrameInfo]
+  'plugins.views': [{ slot: string }, T.PluginViews]
+  'plugins.choose_view': [{ slot: string; view: string; use: string | null }, Ok]
+  'plugins.permissions': [{ id: string }, { items: T.PluginGrant[] }]
+  'plugins.grant': [{ id: string; scope: string; state: T.PluginGrantState | null }, Ok]
+  'plugins.host_call': [{ id: string; method: string; args?: unknown }, unknown]
 }
 
 export type Method = keyof Methods
@@ -208,7 +213,7 @@ export function withTimeout<R>(p: Promise<R>, ms: number): Promise<R> {
 }
 
 export const inTauri = '__TAURI_INTERNALS__' in globalThis
-const liveBrowser = !inTauri && import.meta.env.DEV && import.meta.env.VITE_TTING_OS_LIVE === '1'
+export const liveBrowser = !inTauri && import.meta.env.DEV && import.meta.env.VITE_TTING_OS_LIVE === '1'
 /** 고정 자료 모드: 브라우저(라이브 아님) 또는 VITE_TTING_OS_FIXTURE=1 */
 export const fixtureMode = (!inTauri && !liveBrowser) || import.meta.env.VITE_TTING_OS_FIXTURE === '1'
 
@@ -342,7 +347,7 @@ export function onServerEvent(l: Listener): () => void {
       })
     } else if (liveBrowser) {
       const es = new EventSource('/agent/events')
-      for (const kind of ['chat', 'run', 'task', 'notice', 'changed', 'market_run']) {
+      for (const kind of ['chat', 'run', 'task', 'notice', 'changed', 'market_run', 'plugin_ask']) {
         es.addEventListener(kind, (ev) => emitLocal(JSON.parse((ev as MessageEvent<string>).data) as T.ServerEvent))
       }
     }

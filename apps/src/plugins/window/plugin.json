@@ -5,5 +5,11 @@
   "description": "$t:plugins.builtin.window_description",
   "category": "productivity",
   "publisher": "tting official",
-  "screens": ["today", "tasks", "rooms", "note", "graph", "trigger", "people"]
+  "screens": ["today", "tasks", "rooms", "note", "graph", "trigger", "people"],
+  "contributes": {
+    "views": [
+      { "slot": "tasks.view", "id": "list", "label": "$t:tasks.list", "icon": "list", "order": 10 },
+      { "slot": "tasks.view", "id": "board", "label": "$t:tasks.board", "icon": "board", "order": 20 }
+    ]
+  }
 }

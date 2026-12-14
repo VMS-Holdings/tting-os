@@ -221,6 +221,15 @@ impl Proc {
         }
     }
 
+    /// 답을 받지 않는 JSON-RPC 알림 (`id` 없음).
+    pub async fn notify(&self, method: &str, params: Value, timeout: Duration) {
+        if !self.is_alive() {
+            return;
+        }
+        let msg = json!({"jsonrpc": "2.0", "method": method, "params": params});
+        let _ = tokio::time::timeout(timeout, write_line(&self.stdin, &msg)).await;
+    }
+
     /// `dispose` (최대 30초) → stdin 닫기 → 5초 안에 안 끝나면 프로세스 트리째 끝낸다.
     pub async fn shutdown(&self) {
         if self.is_alive() {
