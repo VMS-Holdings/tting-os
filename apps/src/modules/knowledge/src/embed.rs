@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -16,6 +16,7 @@ use tting_os_db::sqlx::{self, PgPool};
 
 pub const EMBED_DIM: usize = 1024;
 const EMBED_BATCH: usize = 64;
+const BATCH_TIMEOUT: Duration = Duration::from_secs(60);
 const ROUTER_PREFIX: &str = "task: sentence similarity | query: ";
 /// 실시간(UI·MCP) 임베딩 타임아웃.
 pub const REALTIME_TIMEOUT: Duration = Duration::from_millis(2000);
@@ -124,6 +125,21 @@ fn router(cfg: &EmbeddingSettings) -> Option<RouterEmbedder> {
         model: cfg.router_model.clone(),
         headers: cfg.router_headers.clone(),
     })
+}
+
+struct IndexEmbed(RouterEmbedder);
+
+#[async_trait]
+impl tting_os_index::Embed for IndexEmbed {
+    async fn embed(&self, texts: &[String]) -> AppResult<Vec<Vec<f32>>> {
+        self.0.embed(texts, BATCH_TIMEOUT).await
+    }
+}
+
+/// 파생 색인기용 (모델 키, 임베더). 라우터 설정이 없으면 `None`.
+pub fn for_index(cfg: &EmbeddingSettings) -> Option<(String, Arc<dyn tting_os_index::Embed>)> {
+    let r = router(cfg)?;
+    Some((r.model_key(), Arc::new(IndexEmbed(r))))
 }
 
 /// 쓸 수 있는 임베더 (짧게 찔러 본다).
@@ -370,7 +386,7 @@ pub async fn sync_embeddings(
                     .iter()
                     .map(|t| texts.get(&t.key).cloned().unwrap_or_else(|| t.key.clone()))
                     .collect();
-                let vecs = e.embed(&inputs, Duration::from_secs(60)).await?;
+                let vecs = e.embed(&inputs, BATCH_TIMEOUT).await?;
                 rep.api_calls += 1;
                 let rows: Vec<(String, String, Vec<f32>)> = chunk
                     .iter()

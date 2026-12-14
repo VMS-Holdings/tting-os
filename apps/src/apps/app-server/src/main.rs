@@ -114,6 +114,10 @@ fn spawn_loops(ctx: &Arc<Ctx>) {
     tting_os_chat::spawn_loops(ctx.clone());
     tting_os_runs::spawn_loops(ctx.clone());
     tting_os_knowledge::spawn_loops(ctx.clone());
+    tting_os_index::spawn_loops(
+        ctx.clone(),
+        tting_os_knowledge::embed::for_index(&ctx.config().embeddings),
+    );
     tting_os_outputs::spawn_loops(ctx.clone());
     tting_os_watch::spawn_loops(ctx.clone());
     tting_os_doctor::spawn_loops(ctx.clone());

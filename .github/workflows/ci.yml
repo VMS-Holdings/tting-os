@@ -73,6 +73,13 @@ jobs:
         with:
           workspaces: apps -> target
           key: ${{ matrix.os }}
+      # Lindera 사전(ko-dic · IPADIC · Jieba). 받는 주소와 SHA-256 은 Cargo.lock 의 lindera-* 판에 고정돼 있고,
+      # 받는 곳은 apps/.cargo/config.toml 의 LINDERA_BUILD_DICTIONARY_CACHE_DIR.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/.cache/lindera
+          key: lindera-${{ matrix.os }}-${{ hashFiles('apps/Cargo.lock') }}
+          restore-keys: lindera-${{ matrix.os }}-
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: apps/package.json
