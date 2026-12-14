@@ -138,8 +138,6 @@ async fn sign_in_browse_run_and_sign_out() {
     let ctx = Ctx::for_test(
         paths.clone(),
         tting_os_config::load(&paths).unwrap(),
-        None,
-        None,
         tting_os_runtime::Stores {
             app: Some(db.store.clone()),
             memory: None,

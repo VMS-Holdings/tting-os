@@ -89,20 +89,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - name: 내장 Postgres 사이드카 (sidecars.lock 의 SHA-256 확인)
+      - name: 옛 내장 Postgres 사이드카 — 전환기 시험용 (sidecars.lock 의 SHA-256 확인)
         run: |
           bash scripts/pg/fetch.sh
           echo "TTING_OS_TEST_PG_BIN=$PWD/.cache/pg/pg/bin" >> "$GITHUB_ENV"
-      # DB 시험용 버리는 클러스터 (trust, 127.0.0.1 만). 시험마다 새 DB 를 만든다.
-      - name: 시험용 Postgres
-        run: |
-          data="$RUNNER_TEMP/pg-test"
-          ctype=C.UTF-8; [ "$RUNNER_OS" = "Windows" ] && ctype=en-US
-          "$TTING_OS_TEST_PG_BIN/initdb" -U tting_os --auth=trust -E UTF8 --locale=C --lc-ctype=$ctype -D "$data" > /dev/null
-          printf "port = 55439\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = ''\n" >> "$data/postgresql.conf"
-          "$TTING_OS_TEST_PG_BIN/pg_ctl" -D "$data" -l "$RUNNER_TEMP/pg-test.log" -w start \
-            || { cat "$RUNNER_TEMP/pg-test.log"; exit 1; }
-          echo "TTING_OS_TEST_PG_URL=postgres://tting_os@127.0.0.1:55439" >> "$GITHUB_ENV"
       # tauri::generate_context! 가 frontendDist(../dist) 를 요구한다
       - run: pnpm --filter @tting-os/desktop build
       - run: cargo clippy --workspace --all-targets -- -D warnings

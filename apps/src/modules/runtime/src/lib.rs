@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::{Config, Paths};
-use tting_os_db::sqlx::PgPool;
 use tting_os_db::{DbFile, Store};
 use tting_os_i18n::{Catalog, Vars};
 use tting_os_secrets::{AppServerOnly, KeyringStore, SecretStore};
@@ -18,9 +17,6 @@ pub struct Ctx {
     pub secrets: Arc<dyn SecretStore>,
     pub i18n: Arc<Catalog>,
     config: RwLock<Config>,
-    /// knowledge · search 가 SQLite 로 옮겨 오기 전까지 시험에서만 채운다. 서버 기동은 Postgres 에 붙지 않는다.
-    pub app_db: Option<PgPool>,
-    pub kg_db: Option<PgPool>,
     pub stores: Stores,
     pub skills: SharedSkills,
     pub events: EventBus,
@@ -63,26 +59,18 @@ impl Ctx {
             app: open_if(needs.app, DbFile::App, &paths).await,
             memory: open_if(needs.memory, DbFile::Memory, &paths).await,
         };
-        Ok(Self::build(paths, config, secrets, None, None, stores))
+        Ok(Self::build(paths, config, secrets, stores))
     }
 
-    pub fn for_test(
-        paths: Paths,
-        config: Config,
-        app_db: Option<PgPool>,
-        kg_db: Option<PgPool>,
-        stores: Stores,
-    ) -> Arc<Self> {
+    pub fn for_test(paths: Paths, config: Config, stores: Stores) -> Arc<Self> {
         let secrets: Arc<dyn SecretStore> = Arc::new(tting_os_secrets::MemoryStore::default());
-        Self::build(paths, config, secrets, app_db, kg_db, stores)
+        Self::build(paths, config, secrets, stores)
     }
 
     pub fn build(
         paths: Paths,
         config: Config,
         secrets: Arc<dyn SecretStore>,
-        app_db: Option<PgPool>,
-        kg_db: Option<PgPool>,
         stores: Stores,
     ) -> Arc<Self> {
         let skills = SharedSkills::new(paths.code_skills_dir(), paths.user_skills_dir());
@@ -94,8 +82,6 @@ impl Ctx {
             secrets,
             i18n: Arc::new(Catalog::embedded()),
             config: RwLock::new(config),
-            app_db,
-            kg_db,
             stores,
             skills,
             events: EventBus::new(),
@@ -129,17 +115,6 @@ impl Ctx {
             .iter()
             .find(|(_, a)| a.source == source)
             .map(|(n, _)| n.clone())
-    }
-
-    pub fn app(&self) -> AppResult<&PgPool> {
-        self.app_db
-            .as_ref()
-            .ok_or_else(|| AppError::unavailable("app DB is not connected"))
-    }
-    pub fn kg(&self) -> AppResult<&PgPool> {
-        self.kg_db
-            .as_ref()
-            .ok_or_else(|| AppError::unavailable("kg DB is not connected"))
     }
 
     pub fn app_sqlite(&self) -> AppResult<&Store> {

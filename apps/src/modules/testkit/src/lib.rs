@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tting_os_config::{Config, Paths};
-use tting_os_db::sqlx::PgPool;
 use tting_os_db::{DbFile, Store};
 use tting_os_runtime::{Ctx, Stores};
 
@@ -57,20 +56,14 @@ pub struct TestCtx {
     pub home: tempfile::TempDir,
 }
 
-#[derive(Default)]
-pub struct Pools {
-    pub app: Option<PgPool>,
-    pub kg: Option<PgPool>,
-}
-
 impl TestCtx {
-    pub fn new(config_yml: &str, pools: Pools) -> Self {
+    pub fn new(config_yml: &str) -> Self {
         let home = tempfile::tempdir().unwrap();
         let paths = Paths::at(home.path().join("home"), repo_root());
-        Self::build(home, paths, config_yml, pools, Stores::default())
+        Self::build(home, paths, config_yml, Stores::default())
     }
 
-    /// `app.sqlite` · `memory.sqlite` 를 셋업 폴더의 데이터 폴더에 새로 만들어 연 맥락 (Postgres 없이 돈다).
+    /// `app.sqlite` · `memory.sqlite` 를 셋업 폴더의 데이터 폴더에 새로 만들어 연 맥락.
     pub async fn sqlite(config_yml: &str) -> Self {
         let home = tempfile::tempdir().unwrap();
         let paths = Paths::at(home.path().join("home"), repo_root());
@@ -78,18 +71,12 @@ impl TestCtx {
             app: Some(open(DbFile::App, &paths).await),
             memory: Some(open(DbFile::Memory, &paths).await),
         };
-        Self::build(home, paths, config_yml, Pools::default(), stores)
+        Self::build(home, paths, config_yml, stores)
     }
 
-    fn build(
-        home: tempfile::TempDir,
-        paths: Paths,
-        config_yml: &str,
-        pools: Pools,
-        stores: Stores,
-    ) -> Self {
+    fn build(home: tempfile::TempDir, paths: Paths, config_yml: &str, stores: Stores) -> Self {
         let config: Config = tting_os_config::parse(config_yml).unwrap();
-        let ctx = Ctx::for_test(paths, config, pools.app, pools.kg, stores);
+        let ctx = Ctx::for_test(paths, config, stores);
         Self { ctx, home }
     }
 
@@ -135,7 +122,7 @@ mod tests {
 
     #[tokio::test]
     async fn builds_ctx_and_serves() {
-        let t = TestCtx::new("language: ko\n", Pools::default());
+        let t = TestCtx::new("language: ko\n");
         assert_eq!(t.ctx.config().language(), Some("ko"));
         assert!(t.paths().home.starts_with(t.home.path()));
         let base =

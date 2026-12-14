@@ -108,6 +108,9 @@ struct Staged {
 /// 원본 DB 하나를 임시 SQLite 파일로 옮기고 행 수를 맞춰 본다. 옮길 행이 없으면 `None`.
 fn stage(server: &Embedded, file: DbFile, target: &Path) -> AppResult<Option<Staged>> {
     let db = file.name();
+    if !server.has_database(db)? {
+        return Ok(None);
+    }
     let tables = pg_tables(server, db)?;
     let counts = pg_counts(server, db, &tables)?;
     if counts.values().all(|&n| n == 0) {
@@ -132,9 +135,9 @@ fn stage(server: &Embedded, file: DbFile, target: &Path) -> AppResult<Option<Sta
     let mut out = Vec::new();
     for (table, pg_cols) in &tables {
         let copied = copy_table(server, db, &tx, table, pg_cols)?;
-        let have: u64 = tting_os_db::scalar(&tx, &format!("SELECT count(*) FROM \"{table}\""), [])?;
+        let have: i64 = tting_os_db::scalar(&tx, &format!("SELECT count(*) FROM \"{table}\""), [])?;
         let want = counts.get(table).copied().unwrap_or(0);
-        if copied != want || have != want {
+        if copied != want || have as u64 != want {
             return Err(AppError::internal(format!(
                 "{db}.{table}: postgres {want} rows, copied {copied}, sqlite {have}"
             )));

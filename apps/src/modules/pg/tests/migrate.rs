@@ -51,6 +51,7 @@ impl Env {
         })
         .expect("start");
         for (db, sql) in [("app", app), ("memory", memory)] {
+            self.psql(pg.port(), "postgres", &format!("CREATE DATABASE {db};"));
             self.psql(pg.port(), db, sql);
         }
         pg.stop();

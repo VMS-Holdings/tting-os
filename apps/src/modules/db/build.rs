@@ -1,9 +1,8 @@
-// sqlx::migrate! 와 SQLite 마이그레이션 목록은 빌드 때 파일을 묶는다. 추가·수정하면 다시 빌드되게 한다.
+// SQLite 마이그레이션 목록은 빌드 때 파일을 묶는다. 추가·수정하면 다시 빌드되게 한다.
 use std::fmt::Write;
 use std::path::Path;
 
 fn main() {
-    println!("cargo:rerun-if-changed=../../../db/migrations");
     println!("cargo:rerun-if-changed=../../../db/sqlite");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../db/sqlite");
     let mut out = String::new();

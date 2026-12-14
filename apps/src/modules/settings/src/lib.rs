@@ -303,10 +303,10 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tting_os_testkit::{Pools, TestCtx};
+    use tting_os_testkit::TestCtx;
 
     fn ctx() -> (TestCtx, Arc<Ctx>) {
-        let t = TestCtx::new("{}", Pools::default());
+        let t = TestCtx::new("{}");
         let c = t.ctx.clone();
         (t, c)
     }

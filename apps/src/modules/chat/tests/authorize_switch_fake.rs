@@ -1,5 +1,5 @@
 //! 가짜 `claude` 로 엔진 배관 시험: authorize → 턴 끝 재기동(새 --mcp-config + --resume + 이어 가기),
-//! 계정 전환 → 응답 중 세션 hold → 새 계정으로 --resume. `TTING_OS_TEST_PG_URL` 일 때만.
+//! 계정 전환 → 응답 중 세션 hold → 새 계정으로 --resume.
 //! 키체인은 가짜 Runner, 홈은 임시 폴더다.
 
 use std::collections::BTreeMap;

@@ -1,5 +1,5 @@
 //! ChatEngine 배관 시험: 가짜 `claude`(fixtures/fake_claude.py)로 권한 카드 · DB 기록 · cut · LoopGuard 를 확인한다.
-//! `TTING_OS_TEST_PG_URL` 일 때만. (환경 변수를 바꾸므로 한 함수에서 차례로 돈다.)
+//! 환경 변수를 바꾸므로 한 함수에서 차례로 돈다.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

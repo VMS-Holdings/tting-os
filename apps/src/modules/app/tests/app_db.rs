@@ -7,7 +7,7 @@ use tting_os_db::rusqlite::params;
 use tting_os_db::{Ms, Store, all, exec, scalar};
 use tting_os_mcp::{ToolCtx, ToolRegistry};
 use tting_os_runtime::Ctx;
-use tting_os_testkit::{Pools, TestCtx};
+use tting_os_testkit::TestCtx;
 
 const CONFIG: &str = "people:
   - {handle: alex, name: Alex, me: true}
@@ -17,7 +17,7 @@ outputs:
 ";
 
 fn ctx() -> TestCtx {
-    TestCtx::new(CONFIG, Pools::default())
+    TestCtx::new(CONFIG)
 }
 
 async fn db_ctx() -> (TestCtx, Store) {

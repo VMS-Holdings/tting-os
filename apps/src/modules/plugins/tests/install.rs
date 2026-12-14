@@ -130,8 +130,6 @@ impl Fixture {
         let ctx = tting_os_runtime::Ctx::for_test(
             paths.clone(),
             Config::default(),
-            None,
-            None,
             tting_os_runtime::Stores {
                 app: app_db,
                 memory: None,
@@ -464,8 +462,6 @@ async fn cached_serial_survives_restart() {
         tting_os_runtime::Ctx::for_test(
             f.paths.clone(),
             Config::default(),
-            None,
-            None,
             tting_os_runtime::Stores {
                 app: Some(db.store.clone()),
                 memory: None,

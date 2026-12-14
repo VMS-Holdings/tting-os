@@ -376,8 +376,6 @@ async fn s4_state_reuse_and_unknown_are_rejected() {
     let ctx = tting_os_runtime::Ctx::for_test(
         paths.clone(),
         tting_os_config::load(&paths).unwrap(),
-        None,
-        None,
         Default::default(),
     );
     let rpc = tting_os_accounts::rpc(ctx.clone());
@@ -657,8 +655,6 @@ async fn remove_revokes_and_clears_cache() {
         paths.clone(),
         tting_os_config::load(&paths).unwrap(),
         store.clone(),
-        None,
-        None,
         Default::default(),
     );
     let mut r = rig_with(CONFIG, store);
@@ -694,13 +690,7 @@ async fn remove_revokes_and_clears_cache() {
 async fn set_my_app_keeps_secret_in_keychain_only() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::at(tmp.path(), tmp.path());
-    let ctx = tting_os_runtime::Ctx::for_test(
-        paths.clone(),
-        Config::default(),
-        None,
-        None,
-        Default::default(),
-    );
+    let ctx = tting_os_runtime::Ctx::for_test(paths.clone(), Config::default(), Default::default());
     let rpc = tting_os_accounts::rpc(ctx.clone());
     let secret = format!("ms{}", random_token());
     let out = rpc
@@ -749,8 +739,6 @@ async fn tokens_live_only_in_the_keychain() {
     let ctx = tting_os_runtime::Ctx::for_test(
         paths.clone(),
         tting_os_config::load(&paths).unwrap(),
-        None,
-        None,
         tting_os_runtime::Stores {
             app: Some(db.store.clone()),
             memory: None,

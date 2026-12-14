@@ -79,7 +79,7 @@ async fn memory() -> (TestCtx, Store) {
 /// 실제 skills/ 로 16도구가 읽기 전용 레지스트리에 등록된다.
 #[test]
 fn sixteen_read_only_tools_register() {
-    let t = TestCtx::new(VAULTS, Default::default());
+    let t = TestCtx::new(VAULTS);
     let ctx = t.ctx.clone();
     let mut reg =
         ToolRegistry::new("tting-os-memory", &["app-sessions/memory-mcp-tools"]).read_only();

@@ -112,8 +112,8 @@ const CLUSTERS: Seed[] = [
     id: 'kg',
     label: 'Knowledge graph',
     topics: [
-      ['system', 'Neo4j index'],
-      ['system', 'pgvector HNSW'],
+      ['system', 'Tantivy index'],
+      ['system', 'usearch HNSW'],
       ['spec', 'Ontology TBox'],
       ['analysis', 'Index rebuild time'],
       ['issue', 'Growing orphan nodes'],

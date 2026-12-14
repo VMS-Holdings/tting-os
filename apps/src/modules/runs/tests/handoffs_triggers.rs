@@ -1,4 +1,4 @@
-//! Slack 🤖 맡기기 · 자동 트리거 DB 시험. `TTING_OS_TEST_PG_URL` 일 때만. 엔진·memory 피드는 가짜.
+//! Slack 🤖 맡기기 · 자동 트리거 DB 시험. 엔진·memory 피드는 가짜.
 
 use std::sync::{Arc, Mutex};
 

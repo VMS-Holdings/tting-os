@@ -23,7 +23,6 @@ chrono.workspace = true
 testing = []
 
 [dev-dependencies]
-tting-os-db = { workspace = true, features = ["testing"] }
 tokio.workspace = true
 tting-os-testkit.workspace = true
 proptest.workspace = true

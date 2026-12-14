@@ -1,7 +1,7 @@
 //! 열 타입 대응: 시각은 UTC 밀리초 INTEGER, JSON · 배열은 TEXT. 참거짓(0 · 1)과 날짜(`NaiveDate` ↔ `YYYY-MM-DD`)는 rusqlite 기본 변환을 쓴다.
 
 use chrono::{DateTime, Utc};
-use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
+use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -30,8 +30,8 @@ impl From<DateTime<Utc>> for Ms {
 }
 
 impl ToSql for Ms {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::from(to_ms(self.0)))
+    fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
+        a.assign_int(to_ms(self.0))
     }
 }
 
@@ -47,10 +47,10 @@ impl FromSql for Ms {
 pub struct Json<T>(pub T);
 
 impl<T: Serialize> ToSql for Json<T> {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+    fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
         let s = serde_json::to_string(&self.0)
             .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
-        Ok(ToSqlOutput::from(s))
+        a.assign_transient_text(s)
     }
 }
 
