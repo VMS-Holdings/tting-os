@@ -295,7 +295,7 @@ pub async fn e3_digest(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> Ap
         items::merge_meta(
             &env.pool,
             &docs[gi].id,
-            &json!({"digest": tting_os_store::items::scrub_value(&d), "digest_at": Utc::now()}),
+            &json!({"digest": tting_os_scrub::scrub_value(&d), "digest_at": Utc::now()}),
         )
         .await?;
         rep.bump("digests", 1);
@@ -778,7 +778,7 @@ pub async fn topics(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppRe
         }
         rep.bump("claims", claims.len() as i64);
         rep.bump("grounded", kept.len() as i64);
-        let patch = json!({"summary": tting_os_scrub::scrub(str_arg(&v, "summary").unwrap_or("")), "claims": tting_os_store::items::scrub_value(&json!(kept)), "grounded_at": Utc::now(), "summary_hash": hash});
+        let patch = json!({"summary": tting_os_scrub::scrub(str_arg(&v, "summary").unwrap_or("")), "claims": tting_os_scrub::scrub_value(&json!(kept)), "grounded_at": Utc::now(), "summary_hash": hash});
         items::merge_meta(&env.pool, &t.id, &patch).await?;
         rep.bump("topics", 1);
     }

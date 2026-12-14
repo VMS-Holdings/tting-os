@@ -6,9 +6,8 @@ use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tting_os_accounts::client::Tokens;
-use tting_os_accounts::http::Http;
-use tting_os_accounts::mcp::Session;
 use tting_os_base::{AppError, AppResult};
+use tting_os_mcp::{Http, Session};
 
 use crate::paths;
 use crate::port::{
@@ -113,7 +112,11 @@ impl LiveTting {
         let token = self
             .tokens
             .access_token(ACCOUNT, Some(&self.mcp_url))
-            .await?;
+            .await
+            .map_err(|e| match e.key() {
+                Some(k) if tting_os_accounts::client::is_account_key(k) => signed_out(),
+                _ => e,
+            })?;
         Session::open(self.http.as_ref(), &self.mcp_url, &token)
             .await
             .map_err(tool_error)

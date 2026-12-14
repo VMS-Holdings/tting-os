@@ -14,6 +14,8 @@
   "notice.output_canceled": "Envio pendente de {kind} cancelado: {reason}",
   "notice.agent_account_switched": "Conta {provider} trocada para {account}",
   "notice.agent_account_switched_outside": "A conta do Claude foi alterada fora do app",
+  "notice.watch_ref_disabled": "Parou de monitorar um link após {failures} falhas seguidas: {url}",
+  "notice.watch_changed": "{title} — {summary}",
   "error.vault_not_found": "Vault não encontrado: {name}",
   "error.account_token_missing": "Nenhuma conta {source} conectada. Conecte em Configurações → Conexões.",
   "error.project_not_configured": "O projeto {project} não está nos seus espaços de trabalho.",

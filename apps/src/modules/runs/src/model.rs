@@ -157,6 +157,16 @@ pub async fn other_live(pool: &PgPool, task_id: &str, except: &str) -> AppResult
     Ok(n)
 }
 
+/// 30분 넘게 시작하지 못한 queued Run 수 (진단).
+pub async fn stuck_queued(pool: &PgPool) -> AppResult<i64> {
+    sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM runs WHERE state = 'queued' AND COALESCE(start_after, now()) < now() - interval '30 minutes'",
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(db_err)
+}
+
 /// 시작할 차례인 queued Run.
 pub async fn due_queued(pool: &PgPool) -> AppResult<Vec<Run>> {
     sqlx::query_as::<_, Run>(&format!(

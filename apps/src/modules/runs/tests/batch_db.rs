@@ -8,8 +8,8 @@ use chrono::Utc;
 use serde_json::json;
 use tting_os_db::Db;
 use tting_os_runs::fake::FakeDriver;
-use tting_os_runs::recur::Recur;
-use tting_os_runs::{TICKET_WAIT, jobs, model, schedules, service_with};
+use tting_os_runs::testing::{Recur, jobs, schedules};
+use tting_os_runs::{TICKET_WAIT, model, service_with};
 use tting_os_runtime::Ctx;
 use tting_os_testkit::{Pools, TestCtx};
 
@@ -49,7 +49,7 @@ async fn custom_role_and_start_many() {
     for t in ["정산 A", "정산 B", "다른 일"] {
         task(&ctx, t).await;
     }
-    let args = |role: &str| tting_os_runs::bulk::StartManyArgs {
+    let args = |role: &str| tting_os_runs::testing::bulk::StartManyArgs {
         status: None,
         topic: None,
         q: Some("정산".into()),
@@ -60,19 +60,19 @@ async fn custom_role_and_start_many() {
         limit: None,
         workspace: None,
     };
-    let out = tting_os_runs::bulk::start_many(&ctx, args("reviewer"))
+    let out = tting_os_runs::testing::bulk::start_many(&ctx, args("reviewer"))
         .await
         .unwrap();
     assert_eq!(out["started"].as_array().unwrap().len(), 2, "{out}");
     assert!(out["skipped"].as_array().unwrap().is_empty());
     // 같은 명세의 살아 있는 Run 이 있으면 건너뛴다
-    let again = tting_os_runs::bulk::start_many(&ctx, args("reviewer"))
+    let again = tting_os_runs::testing::bulk::start_many(&ctx, args("reviewer"))
         .await
         .unwrap();
     assert_eq!(again["skipped"].as_array().unwrap().len(), 2, "{again}");
     // 모르는 역할은 통째로 거절
     assert!(
-        tting_os_runs::bulk::start_many(&ctx, args("ghost"))
+        tting_os_runs::testing::bulk::start_many(&ctx, args("ghost"))
             .await
             .is_err()
     );

@@ -30,7 +30,6 @@ regex.workspace = true
 reqwest.workspace = true
 flate2.workspace = true
 neo4rs = { workspace = true, features = ["json"] }
-futures.workspace = true
 
 [features]
 # 통합 시험용 결정적 임베더 `embed::HashEmbedder`.

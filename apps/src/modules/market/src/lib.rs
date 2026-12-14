@@ -1,7 +1,13 @@
 //! Marketplace: 상품 캐시 · 검색 · 클라우드 실행. 원격은 `tting` 모듈로만 부른다.
 
-pub mod db;
-pub mod runs;
+mod db;
+mod runs;
+
+/// 통합 시험이 클라우드 실행 확인 한 회차를 바로 부르는 것.
+#[cfg(feature = "testing")]
+pub mod testing {
+    pub use crate::runs::poll_once;
+}
 
 use std::future::Future;
 use std::sync::Arc;

@@ -6,6 +6,8 @@ publish.workspace = true
 
 [features]
 fake = []
+# 통합 시험이 내부 함수를 부를 때만 (`testing` 모듈).
+testing = []
 
 [dependencies]
 tting-os-base.workspace = true
@@ -27,16 +29,12 @@ serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-axum.workspace = true
 chrono.workspace = true
-chrono-tz.workspace = true
 tempfile.workspace = true
 regex.workspace = true
-reqwest.workspace = true
 async-trait.workspace = true
 
 [dev-dependencies]
-tting-os-runs = { workspace = true, features = ["fake"] }
+tting-os-runs = { workspace = true, features = ["fake", "testing"] }
 tting-os-db = { workspace = true, features = ["testing"] }
 tting-os-testkit.workspace = true
-serde_yaml.workspace = true

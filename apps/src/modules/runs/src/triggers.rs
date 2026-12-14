@@ -34,16 +34,6 @@ const PAGE: i64 = 100;
 const FEED_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_PAGES: usize = 20;
 
-/// `runs.auto_triggers` (기본 false).
-fn enabled(ctx: &Ctx) -> bool {
-    ctx.config()
-        .extra
-        .get("runs")
-        .and_then(|r| r.get("auto_triggers"))
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false)
-}
-
 /// memory 활동 피드 (시험은 가짜).
 #[async_trait]
 pub trait Feed: Send + Sync {
@@ -145,7 +135,7 @@ fn kind_of(verb: &str) -> Option<&'static str> {
 /// 1분마다: 새 활동을 읽어 트리거를 건다.
 pub async fn tick(ctx: &Arc<Ctx>, feed: &dyn Feed, now: DateTime<Utc>) -> AppResult<TickReport> {
     let mut rep = TickReport::default();
-    if !enabled(ctx) {
+    if !ctx.config().runs.auto_triggers {
         return Ok(rep);
     }
     let pool = ctx.app()?.clone();

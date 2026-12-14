@@ -6,7 +6,11 @@
 //! - 목록 도구는 `limit` (기본 30, 최대 100).
 
 mod client;
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
 mod http;
+mod remote;
+mod transport;
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -19,6 +23,10 @@ use tting_os_skills::Skills;
 
 pub use client::{McpClient, ToolCaller};
 pub use http::mcp_router;
+pub use remote::{
+    ACCEPT, PROTOCOL, Session, initialize, mcp_headers, parse_message, sse_data, tool_value,
+};
+pub use transport::{Body, Exchange, Http, LiveHttp};
 
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const LIST_LIMIT_DEFAULT: i64 = 30;

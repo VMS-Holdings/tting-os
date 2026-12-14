@@ -8,11 +8,16 @@ publish.workspace = true
 tting-os-base.workspace = true
 tting-os-skills.workspace = true
 tting-os-server-kit.workspace = true
+tting-os-scrub.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 axum.workspace = true
 reqwest.workspace = true
 async-trait.workspace = true
+
+[features]
+# 시험용 가짜 HTTP `fake::FakeHttp`.
+fake = []
 
 [dev-dependencies]
 tokio.workspace = true

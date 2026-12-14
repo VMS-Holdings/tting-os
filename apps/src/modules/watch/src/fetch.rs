@@ -1,10 +1,10 @@
 //! 감시 대상 읽기 (읽기만). 토큰이 없으면 건너뛴다.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use tting_os_base::{AppError, AppResult};
-use tting_os_collect::env::{LiveHttp, Tokens};
+use tting_os_collect::env::LiveHttp;
 pub use tting_os_collect::read::Read;
 use tting_os_collect::read::read;
 use tting_os_runtime::Ctx;
@@ -36,22 +36,19 @@ static WEB: LazyLock<reqwest::Client> =
     LazyLock::new(|| tting_os_server_kit::http_client(Duration::from_secs(20)));
 static HTTP: LazyLock<LiveHttp> = LazyLock::new(LiveHttp::default);
 
-/// 앱 서버 안에서 accounts 단일 갱신자에게 바로 토큰을 받는다.
-struct CtxTokens<'a>(&'a Ctx);
-
-#[async_trait::async_trait]
-impl Tokens for CtxTokens<'_> {
-    async fn access_token(&self, account: &str, resource: Option<&str>) -> AppResult<String> {
-        tting_os_accounts::access_token(self.0, account, resource).await
-    }
-}
-
 /// 감시 대상 원문. web 이 아니면 수집기와 같은 계정 · 토큰 · MCP 경로로 읽는다.
-pub async fn fetch(ctx: &Ctx, kind: &str, url: &str) -> AppResult<Read> {
+pub async fn fetch(ctx: &Arc<Ctx>, kind: &str, url: &str) -> AppResult<Read> {
     if kind == "web" {
         return web(url).await;
     }
-    read(&*HTTP, &CtxTokens(ctx), &ctx.config(), kind, url).await
+    read(
+        &*HTTP,
+        &tting_os_accounts::CtxTokens(ctx.clone()),
+        &ctx.config(),
+        kind,
+        url,
+    )
+    .await
 }
 
 async fn web(url: &str) -> AppResult<Read> {

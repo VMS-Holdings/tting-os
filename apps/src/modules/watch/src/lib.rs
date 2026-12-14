@@ -4,25 +4,27 @@
 //! `task.meta.watch` 갱신, `notice` 이벤트뿐이다.
 
 mod fetch;
+mod model;
 mod normalize;
 mod state;
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::refs::{parse_ref, to_ref};
 use tting_os_base::text::clip;
 use tting_os_base::{AppError, AppResult, ids::new_id};
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, FromRow, PgPool};
+use tting_os_db::sqlx::PgPool;
 use tting_os_model::{JsonModel, LiveModel, ModelCall};
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
+use tting_os_server_kit::{NoticeLevel, Rpc};
 
 use fetch::Read;
+pub use model::{Watch, WatchRef, for_task, get, refs, sync_watch_states};
+use model::{add_ref, models_used_today, set_state};
 use state::{Due, Event};
 
 /// 연속 실패 상한 → 그 대상 끔.
@@ -40,96 +42,6 @@ const ERROR_CHARS: usize = 300;
 const LINKS_PER_SOURCE: usize = 50;
 const TICK_BATCH: i64 = 50;
 const JUDGE_TIMEOUT: Duration = Duration::from_secs(180);
-
-#[derive(Debug, Clone, Serialize, FromRow)]
-pub struct Watch {
-    pub id: String,
-    pub task_id: String,
-    pub schedule: String,
-    pub state: String,
-    pub auto: bool,
-    pub next_due: Option<DateTime<Utc>>,
-    pub last_checked: Option<DateTime<Utc>>,
-    pub last_skipped: Option<DateTime<Utc>>,
-    pub last_changed: Option<DateTime<Utc>>,
-    pub last_error: Option<String>,
-    pub created_at: DateTime<Utc>,
-}
-
-#[derive(Debug, Clone, Serialize, FromRow)]
-pub struct WatchRef {
-    pub watch_id: String,
-    pub url: String,
-    pub kind: String,
-    pub checksum: Option<String>,
-    #[serde(skip)]
-    pub content: Option<String>,
-    pub failures: i32,
-    pub enabled: bool,
-}
-
-const W_COLS: &str = "id, task_id, schedule, state, auto, next_due, last_checked, last_skipped, last_changed, last_error, created_at";
-
-pub async fn get(pool: &PgPool, id: &str) -> AppResult<Watch> {
-    sqlx::query_as::<_, Watch>(&format!("SELECT {W_COLS} FROM watches WHERE id = $1"))
-        .bind(id)
-        .fetch_optional(pool)
-        .await
-        .map_err(db_err)?
-        .ok_or_else(|| AppError::not_found(format!("watch {id}")))
-}
-
-pub async fn for_task(pool: &PgPool, task_id: &str) -> AppResult<Option<Watch>> {
-    sqlx::query_as::<_, Watch>(&format!("SELECT {W_COLS} FROM watches WHERE task_id = $1"))
-        .bind(task_id)
-        .fetch_optional(pool)
-        .await
-        .map_err(db_err)
-}
-
-pub async fn refs(pool: &PgPool, watch_id: &str) -> AppResult<Vec<WatchRef>> {
-    sqlx::query_as::<_, WatchRef>("SELECT watch_id, url, kind, checksum, content, failures, enabled FROM watch_refs WHERE watch_id = $1 ORDER BY url")
-        .bind(watch_id)
-        .fetch_all(pool)
-        .await
-        .map_err(db_err)
-}
-
-pub async fn list(pool: &PgPool, state: Option<&str>) -> AppResult<Vec<Watch>> {
-    if let Some(s) = state
-        && !state::STATES.contains(&s)
-    {
-        return Err(AppError::invalid(format!("unknown status: {s}")));
-    }
-    sqlx::query_as::<_, Watch>(&format!(
-        "SELECT {W_COLS} FROM watches WHERE ($1::text IS NULL AND state <> 'delete') OR state = $1 ORDER BY created_at DESC LIMIT 500"
-    ))
-    .bind(state)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
-}
-
-async fn set_state(pool: &PgPool, id: &str, s: &str) -> AppResult<()> {
-    sqlx::query("UPDATE watches SET state = $2, next_due = CASE WHEN $2 = 'wait' THEN COALESCE(next_due, now()) ELSE next_due END WHERE id = $1")
-        .bind(id)
-        .bind(s)
-        .execute(pool)
-        .await
-        .map_err(db_err)?;
-    Ok(())
-}
-
-async fn add_ref(pool: &PgPool, watch_id: &str, url: &str) -> AppResult<()> {
-    sqlx::query("INSERT INTO watch_refs (watch_id, url, kind) VALUES ($1,$2,$3) ON CONFLICT (watch_id, url) DO UPDATE SET enabled = true, failures = 0")
-        .bind(watch_id)
-        .bind(url)
-        .bind(fetch::kind_of(url))
-        .execute(pool)
-        .await
-        .map_err(db_err)?;
-    Ok(())
-}
 
 /// 사람이 켬 / 링크 추가 (AddWatch).
 pub async fn add(pool: &PgPool, task_id: &str, url: Option<&str>) -> AppResult<Watch> {
@@ -153,13 +65,7 @@ pub async fn add(pool: &PgPool, task_id: &str, url: Option<&str>) -> AppResult<W
         None => {
             let id = new_id();
             let s = if !task.is_open() { "done" } else { "wait" };
-            sqlx::query("INSERT INTO watches (id, task_id, state, auto, next_due) VALUES ($1,$2,$3,false,now()) ON CONFLICT (task_id) DO NOTHING")
-                .bind(&id)
-                .bind(task_id)
-                .bind(s)
-                .execute(pool)
-                .await
-                .map_err(db_err)?;
+            model::insert(pool, &id, task_id, s, false).await?;
             for_task(pool, task_id).await?.map(|w| w.id).unwrap_or(id)
         }
     };
@@ -211,74 +117,9 @@ pub async fn set(pool: &PgPool, task_id: &str, want: &str) -> AppResult<Watch> {
     };
     set_state(pool, &w.id, next).await?;
     if next == "delete" {
-        // 아직 안 본 알림은 거둬들인다.
-        sqlx::query("DELETE FROM items WHERE kind = 'comment' AND source = 'watch' AND meta->>'task_id' = $1 AND COALESCE(meta->'watch'->>'seen','false') <> 'true'")
-            .bind(task_id)
-            .execute(pool)
-            .await
-            .map_err(db_err)?;
+        tting_os_app::tasks::delete_unseen_watch_comments(pool, task_id).await?;
     }
     get(pool, &w.id).await
-}
-
-/// 외부/Run 경로로 닫히거나 다시 열린 할 일의 Watch 를 맞춘다. (바뀐 수)
-pub async fn sync_watch_states(pool: &PgPool) -> AppResult<u64> {
-    let closed = sqlx::query(
-        "UPDATE watches w SET state = 'done' FROM items i
-         WHERE i.id = w.task_id AND w.state IN ('wait','pause')
-           AND (i.status IN ('done','canceled') OR i.invalid_at IS NOT NULL)",
-    )
-    .execute(pool)
-    .await
-    .map_err(db_err)?
-    .rows_affected();
-    let reopened = sqlx::query(
-        "UPDATE watches w SET state = 'wait', next_due = now() FROM items i
-         WHERE i.id = w.task_id AND w.state = 'done'
-           AND COALESCE(i.status,'') NOT IN ('done','canceled') AND i.invalid_at IS NULL",
-    )
-    .execute(pool)
-    .await
-    .map_err(db_err)?
-    .rows_affected();
-    Ok(closed + reopened)
-}
-
-/// `meta.links` 가 있는 열린 할 일에 자동 Watch. 지운(DELETE) Watch 는 표에 남아 있어 되살아나지 않는다.
-pub async fn ensure_auto_watches(pool: &PgPool) -> AppResult<usize> {
-    let rows: Vec<(String, Value)> = sqlx::query_as(
-        "SELECT i.id, i.meta->'links' FROM items i
-         WHERE i.kind = 'task' AND jsonb_typeof(i.meta->'links') = 'array' AND jsonb_array_length(i.meta->'links') > 0
-           AND COALESCE(i.status,'') NOT IN ('done','canceled') AND i.invalid_at IS NULL
-           AND NOT EXISTS (SELECT 1 FROM watches w WHERE w.task_id = i.id)
-         LIMIT 200",
-    )
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)?;
-    let mut n = 0;
-    for (task_id, links) in rows {
-        let id = new_id();
-        let r = sqlx::query("INSERT INTO watches (id, task_id, state, auto, next_due) VALUES ($1,$2,'wait',true,now()) ON CONFLICT (task_id) DO NOTHING")
-            .bind(&id)
-            .bind(&task_id)
-            .execute(pool)
-            .await
-            .map_err(db_err)?;
-        if r.rows_affected() == 0 {
-            continue;
-        }
-        for u in links
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-        {
-            add_ref(pool, &id, u).await?;
-        }
-        n += 1;
-    }
-    Ok(n)
 }
 
 /// 감시 판정에 필요한 것 묶음.
@@ -290,22 +131,9 @@ pub struct Watcher {
 
 fn daily_cap(ctx: &Ctx) -> i64 {
     ctx.config()
-        .section("watch")
-        .and_then(|v| v.get("daily_model_cap"))
-        .and_then(|v| v.as_i64())
+        .watch
+        .daily_model_cap
         .unwrap_or(DAILY_MODEL_CAP)
-}
-
-async fn models_used_today(pool: &PgPool) -> AppResult<i64> {
-    let (n,): (i64,) = sqlx::query_as(
-        "SELECT COALESCE(SUM(CASE WHEN model_used THEN 1 ELSE 0 END),0)::bigint FROM watch_checks
-         WHERE checked_at >= date_trunc('day', now() AT TIME ZONE $1) AT TIME ZONE $1",
-    )
-    .bind(tting_os_base::time::TZ_NAME)
-    .fetch_one(pool)
-    .await
-    .map_err(db_err)?;
-    Ok(n)
 }
 
 /// 한 회차 결과.
@@ -352,29 +180,15 @@ impl Watcher {
     pub async fn tick(&self) -> AppResult<usize> {
         let pool = self.ctx.app()?;
         sync_watch_states(pool).await?;
-        ensure_auto_watches(pool).await?;
+        model::ensure_auto_watches(pool).await?;
         let now = Utc::now();
-        let rows = sqlx::query_as::<_, Watch>(&format!(
-            "SELECT {W_COLS} FROM watches WHERE state = 'wait' AND (next_due IS NULL OR next_due <= $1) ORDER BY next_due NULLS FIRST LIMIT $2"
-        ))
-        .bind(now)
-        .bind(TICK_BATCH)
-        .fetch_all(pool)
-        .await
-        .map_err(db_err)?;
+        let rows = model::due(pool, now, TICK_BATCH).await?;
         let mut ran = 0;
         for w in rows {
             match state::due(w.next_due, now) {
                 Due::Wait => {}
                 Due::Skip => {
-                    sqlx::query(
-                        "UPDATE watches SET last_skipped = now(), next_due = $2 WHERE id = $1",
-                    )
-                    .bind(&w.id)
-                    .bind(state::next_after(&w.schedule, now))
-                    .execute(pool)
-                    .await
-                    .map_err(db_err)?;
+                    model::skip(pool, &w.id, state::next_after(&w.schedule, now)).await?;
                 }
                 Due::Run => {
                     if let Err(e) = self.check(&w.id).await {
@@ -414,18 +228,13 @@ impl Watcher {
                     let msg = tting_os_scrub::scrubbed_line(&e.to_string(), ERROR_CHARS);
                     let fails = r.failures + 1;
                     let off = fails >= FAILURE_CAP;
-                    sqlx::query("UPDATE watch_refs SET failures = $3, enabled = $4 WHERE watch_id = $1 AND url = $2")
-                        .bind(&w.id)
-                        .bind(&r.url)
-                        .bind(fails)
-                        .bind(!off)
-                        .execute(pool)
-                        .await
-                        .map_err(db_err)?;
+                    model::set_ref_failures(pool, &w.id, &r.url, fails, !off).await?;
                     if off {
-                        self.ctx.events.emit(
-                            "notice",
-                            json!({"text": format!("감시 대상을 껐습니다 (연속 {fails}회 실패): {}", r.url), "level": "warn", "route": format!("/check?task={}", to_ref(&w.task_id))}),
+                        self.ctx.events.notice(
+                            NoticeLevel::Warn,
+                            "server.notice.watch_ref_disabled",
+                            json!({"failures": fails, "url": r.url}),
+                            Some(json!({"screen": "trigger"})),
                         );
                     }
                     rep.errors.push(format!("{}: {msg}", r.url));
@@ -436,14 +245,7 @@ impl Watcher {
             let sum = tting_os_base::hash::sha256_hex(&norm);
             let first = r.checksum.is_none();
             let changed = r.checksum.as_deref() != Some(sum.as_str());
-            sqlx::query("UPDATE watch_refs SET checksum = $3, content = $4, failures = 0 WHERE watch_id = $1 AND url = $2")
-                .bind(&w.id)
-                .bind(&r.url)
-                .bind(&sum)
-                .bind(&norm)
-                .execute(pool)
-                .await
-                .map_err(db_err)?;
+            model::set_ref_content(pool, &w.id, &r.url, &sum, &norm).await?;
             // 첫 회차는 기준선이라 링크를 기록만 하고 요약하지 않는다.
             let new_links = self.record_links(pool, &w.id, &r.url, &norm, first).await?;
             if first || !changed {
@@ -481,25 +283,14 @@ impl Watcher {
                 rep.model_calls += 1;
                 match self.summarize_link(&title, &link).await {
                     Ok(s) if !s.is_empty() => {
-                        sqlx::query("UPDATE watch_links SET read_at = now(), summary = $3 WHERE watch_id = $1 AND url = $2")
-                            .bind(&w.id)
-                            .bind(&link)
-                            .bind(&s)
-                            .execute(pool)
-                            .await
-                            .map_err(db_err)?;
+                        model::link_read(pool, &w.id, &link, Ok(&s)).await?;
                         self.comment(&w, &task, &r.url, &s, Some(&link)).await?;
                         rep.comments += 1;
                     }
                     Ok(_) => {}
                     Err(e) => {
-                        sqlx::query("UPDATE watch_links SET read_at = now(), error = $3 WHERE watch_id = $1 AND url = $2")
-                            .bind(&w.id)
-                            .bind(&link)
-                            .bind(tting_os_scrub::scrubbed_line(&e.to_string(), ERROR_CHARS))
-                            .execute(pool)
-                            .await
-                            .map_err(db_err)?;
+                        let msg = tting_os_scrub::scrubbed_line(&e.to_string(), ERROR_CHARS);
+                        model::link_read(pool, &w.id, &link, Err(&msg)).await?;
                     }
                 }
             }
@@ -515,28 +306,11 @@ impl Watcher {
         .flatten()
         .collect::<Vec<_>>()
         .join(" · ");
-        sqlx::query(
-            "UPDATE watches SET last_checked = $2, next_due = $3, last_error = $4,
-               last_changed = CASE WHEN $5 THEN $2 ELSE last_changed END WHERE id = $1",
-        )
-        .bind(&w.id)
-        .bind(now)
-        .bind(state::next_after(&w.schedule, now))
-        .bind((!rep.errors.is_empty()).then(|| rep.errors.join(" | ")))
-        .bind(rep.changed > 0)
-        .execute(pool)
-        .await
-        .map_err(db_err)?;
-        sqlx::query(
-            "INSERT INTO watch_checks (watch_id, changed, model_used, note) VALUES ($1,$2,$3,$4)",
-        )
-        .bind(&w.id)
-        .bind(rep.changed > 0)
-        .bind(model_used)
-        .bind((!note.is_empty()).then_some(note))
-        .execute(pool)
-        .await
-        .map_err(db_err)?;
+        let error = (!rep.errors.is_empty()).then(|| rep.errors.join(" | "));
+        let next_due = state::next_after(&w.schedule, now);
+        model::checked(pool, &w.id, now, next_due, error, rep.changed > 0).await?;
+        let note = (!note.is_empty()).then_some(note);
+        model::insert_check(pool, &w.id, rep.changed > 0, model_used, note).await?;
         Ok(rep)
     }
 
@@ -555,16 +329,7 @@ impl Watcher {
             .filter(|l| l != own)
             .take(LINKS_PER_SOURCE)
         {
-            let r = sqlx::query(
-                "INSERT INTO watch_links (watch_id, url, read_at) VALUES ($1,$2, CASE WHEN $3 THEN now() END) ON CONFLICT DO NOTHING",
-            )
-            .bind(watch_id)
-            .bind(&link)
-            .bind(baseline)
-            .execute(pool)
-            .await
-            .map_err(db_err)?;
-            if r.rows_affected() > 0 && !baseline {
+            if model::insert_link(pool, watch_id, &link, baseline).await? && !baseline {
                 fresh.push(link);
             }
         }
@@ -627,9 +392,11 @@ impl Watcher {
             )
             .await?;
         }
-        self.ctx.events.emit(
-            "notice",
-            json!({"text": format!("{} — {}", task.title.as_deref().unwrap_or(""), summary.lines().next().unwrap_or("")), "level": "info", "route": format!("/tasks/{}", to_ref(&task.id))}),
+        self.ctx.events.notice(
+            NoticeLevel::Info,
+            "server.notice.watch_changed",
+            json!({"title": task.title.as_deref().unwrap_or(""), "summary": summary.lines().next().unwrap_or("")}),
+            Some(json!({"screen": "rooms", "task": to_ref(&task.id)})),
         );
         self.ctx.events.changed("tasks");
         Ok(())
@@ -693,7 +460,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "watch.list", |c, a: ListArgs| async move {
         let pool = c.app()?;
         let mut items = Vec::new();
-        for w in list(pool, a.state.as_deref()).await? {
+        for w in model::list(pool, a.state.as_deref()).await? {
             items.push(with_detail(pool, w).await?);
         }
         Ok(json!({"items": items}))

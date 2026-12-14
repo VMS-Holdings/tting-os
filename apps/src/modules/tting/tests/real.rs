@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use tting_os_accounts::client::Tokens;
-use tting_os_accounts::http::LiveHttp;
 use tting_os_base::{AppError, AppResult};
+use tting_os_mcp::LiveHttp;
 use tting_os_tting::LiveTting;
 use tting_os_tting::port::{SearchQuery, TtingMarket};
 
@@ -60,7 +60,7 @@ async fn public_market_surface() {
 #[ignore = "network"]
 async fn oauth_discovery() {
     let http = LiveHttp::default();
-    let a = tting_os_accounts::mcp::discover(&http, "https://mcp.tting.ai/mcp")
+    let a = tting_os_accounts::discover::discover(&http, "https://mcp.tting.ai/mcp")
         .await
         .unwrap();
     assert_eq!(a.resource, "https://mcp.tting.ai/mcp");

@@ -7,9 +7,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
-use tting_os_chat::cli_accounts::{
-    Accounts, ClaudeWatch, Holder, Home, Out, Runner, UsageCache, providers_view, refresh_usage,
-};
+use tting_os_chat::testing::{ClaudeWatch, Holder, UsageCache, providers_view, refresh_usage};
+use tting_os_chat::{Accounts, Home, Out, Runner};
 
 #[derive(Default)]
 struct Fake {

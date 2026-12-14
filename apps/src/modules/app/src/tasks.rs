@@ -56,7 +56,10 @@ impl Item {
     }
 
     pub fn is_open(&self) -> bool {
-        !matches!(self.status.as_deref(), Some("done" | "canceled"))
+        !self
+            .status
+            .as_deref()
+            .is_some_and(|s| tting_os_vault::okf::CLOSED_STATES.contains(&s))
     }
 }
 
@@ -229,6 +232,16 @@ pub async fn set_status(pool: &PgPool, id: &str, status: &str) -> AppResult<Item
 }
 
 /// `meta` 의 키 하나를 바꾼다. `None` 이면 지운다 (예: `finish_ask`).
+/// Watch 가 붙인 댓글 중 아직 안 본 것을 거둬들인다.
+pub async fn delete_unseen_watch_comments(pool: &PgPool, task_id: &str) -> AppResult<()> {
+    sqlx::query("DELETE FROM items WHERE kind = 'comment' AND source = 'watch' AND meta->>'task_id' = $1 AND COALESCE(meta->'watch'->>'seen','false') <> 'true'")
+        .bind(task_id)
+        .execute(pool)
+        .await
+        .map_err(db_err)?;
+    Ok(())
+}
+
 pub async fn set_meta(pool: &PgPool, id: &str, key: &str, value: Option<Value>) -> AppResult<()> {
     let q = match &value {
         Some(_) => {

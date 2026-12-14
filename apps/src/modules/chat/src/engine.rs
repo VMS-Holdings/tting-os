@@ -197,7 +197,7 @@ pub fn cli_bin(engine: Engine) -> std::path::PathBuf {
     };
     match std::env::var(var) {
         Ok(p) if !p.is_empty() => p.into(),
-        _ => tting_os_model::resolve_cli_bin(name),
+        _ => tting_os_platform::resolve_bin(name),
     }
 }
 
@@ -516,7 +516,7 @@ impl ChatEngine {
         cmd.current_dir(&cwd)
             .env(
                 "PATH",
-                tting_os_model::with_user_path(std::env::var("PATH").ok().as_deref()),
+                tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
             )
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

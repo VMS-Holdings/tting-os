@@ -1,10 +1,10 @@
 //! 대화 엔진(claude -p stream-json · agy acp)·LoopGuard·chat_* 저장·멀티 계정.
 
 mod acp;
-pub mod agents;
+mod agents;
 mod authorize;
 mod claude;
-pub mod cli_accounts;
+mod cli_accounts;
 mod design;
 mod engine;
 mod events;
@@ -24,9 +24,17 @@ use tting_os_mcp::ToolRegistry;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
+pub use agents::set_system_model;
 pub use authorize::{AuthOutcome, Authorizer};
+pub use cli_accounts::{Accounts, Home, Out, Runner};
 pub use engine::{ChatEngine, ExtrasHook, SessionExtras, cli_bin, engine, engine_with};
 pub use store::{NewSession, Session};
+
+/// 통합 시험이 가짜 키체인 · 임시 홈으로 바로 부르는 것.
+#[cfg(feature = "testing")]
+pub mod testing {
+    pub use crate::cli_accounts::{ClaudeWatch, Holder, UsageCache, providers_view, refresh_usage};
+}
 
 /// 세션 + 실행 상태 (화면용).
 pub fn session_json(ctx: &Arc<Ctx>, s: &Session) -> Value {

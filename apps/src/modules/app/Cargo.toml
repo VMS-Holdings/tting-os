@@ -15,11 +15,13 @@ tting-os-server-kit.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tting-os-scrub.workspace = true
+tting-os-vault.workspace = true
 tting-os-outputs.workspace = true
 chrono.workspace = true
 regex.workspace = true
 
 [dev-dependencies]
+tting-os-outputs = { workspace = true, features = ["testing"] }
 tting-os-db = { workspace = true, features = ["testing"] }
 tting-os-testkit.workspace = true
 tokio.workspace = true

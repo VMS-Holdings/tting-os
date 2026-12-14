@@ -5979,7 +5979,7 @@ dependencies = [
  "tting-os-config",
  "tting-os-db",
  "tting-os-i18n",
- "tting-os-platform",
+ "tting-os-mcp",
  "tting-os-runtime",
  "tting-os-scrub",
  "tting-os-secrets",
@@ -6008,6 +6008,7 @@ dependencies = [
  "tting-os-scrub",
  "tting-os-server-kit",
  "tting-os-testkit",
+ "tting-os-vault",
 ]
 
 [[package]]
@@ -6070,10 +6071,10 @@ dependencies = [
  "tokio",
  "tracing",
  "tting-os-base",
+ "tting-os-chat",
  "tting-os-config",
  "tting-os-db",
  "tting-os-mcp",
- "tting-os-model",
  "tting-os-platform",
  "tting-os-runtime",
  "tting-os-scrub",
@@ -6098,6 +6099,7 @@ dependencies = [
  "tting-os-base",
  "tting-os-config",
  "tting-os-i18n",
+ "tting-os-mcp",
  "tting-os-platform",
  "tting-os-plugins",
  "tting-os-secrets",
@@ -6111,7 +6113,6 @@ dependencies = [
  "async-trait",
  "chrono",
  "regex",
- "reqwest 0.12.28",
  "serde",
  "serde_json",
  "serde_yaml",
@@ -6135,7 +6136,6 @@ dependencies = [
 name = "tting-os-config"
 version = "0.1.0"
 dependencies = [
- "dirs 6.0.0",
  "proptest",
  "serde",
  "serde_json",
@@ -6150,7 +6150,6 @@ dependencies = [
 name = "tting-os-connect"
 version = "0.1.0"
 dependencies = [
- "async-trait",
  "axum",
  "reqwest 0.12.28",
  "serde_json",
@@ -6225,10 +6224,12 @@ dependencies = [
  "tting-os-base",
  "tting-os-config",
  "tting-os-db",
- "tting-os-model",
+ "tting-os-knowledge",
+ "tting-os-outputs",
  "tting-os-pg",
  "tting-os-platform",
  "tting-os-plugins",
+ "tting-os-runs",
  "tting-os-runtime",
  "tting-os-server-kit",
  "tting-os-skills",
@@ -6294,7 +6295,6 @@ dependencies = [
  "async-trait",
  "chrono",
  "flate2",
- "futures",
  "neo4rs",
  "proptest",
  "regex",
@@ -6341,6 +6341,7 @@ dependencies = [
  "tting-os-base",
  "tting-os-config",
  "tting-os-db",
+ "tting-os-market",
  "tting-os-runtime",
  "tting-os-scrub",
  "tting-os-server-kit",
@@ -6361,6 +6362,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tting-os-base",
+ "tting-os-scrub",
  "tting-os-server-kit",
  "tting-os-skills",
 ]
@@ -6386,7 +6388,6 @@ name = "tting-os-model"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "dirs 6.0.0",
  "serde",
  "serde_json",
  "tempfile",
@@ -6493,14 +6494,10 @@ name = "tting-os-runs"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "axum",
  "chrono",
- "chrono-tz 0.10.4",
  "regex",
- "reqwest 0.12.28",
  "serde",
  "serde_json",
- "serde_yaml",
  "sqlx",
  "tempfile",
  "tokio",
@@ -6527,7 +6524,6 @@ dependencies = [
 name = "tting-os-runtime"
 version = "0.1.0"
 dependencies = [
- "serde_json",
  "tokio",
  "tracing",
  "tting-os-base",
@@ -6545,6 +6541,7 @@ name = "tting-os-scrub"
 version = "0.1.0"
 dependencies = [
  "regex",
+ "serde_json",
  "tting-os-base",
 ]
 
@@ -6588,7 +6585,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
- "tower",
  "tracing",
  "tracing-subscriber",
  "tting-os-base",
@@ -6620,7 +6616,6 @@ name = "tting-os-skills"
 version = "0.1.0"
 dependencies = [
  "serde",
- "serde_json",
  "tempfile",
  "tracing",
  "tting-os-base",
@@ -6665,15 +6660,13 @@ name = "tting-os-tting"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "axum",
  "serde",
  "serde_json",
- "tempfile",
  "tokio",
  "tting-os-accounts",
  "tting-os-base",
+ "tting-os-mcp",
  "tting-os-runtime",
- "tting-os-secrets",
  "tting-os-server-kit",
  "url",
 ]
@@ -6682,7 +6675,6 @@ dependencies = [
 name = "tting-os-vault"
 version = "0.1.0"
 dependencies = [
- "async-trait",
  "chrono",
  "proptest",
  "regex",
@@ -6695,7 +6687,6 @@ dependencies = [
  "tting-os-base",
  "tting-os-config",
  "tting-os-runtime",
- "tting-os-scrub",
  "tting-os-server-kit",
  "tting-os-testkit",
  "walkdir",
@@ -6714,14 +6705,12 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
- "tempfile",
  "tokio",
  "tracing",
  "tting-os-accounts",
  "tting-os-app",
  "tting-os-base",
  "tting-os-collect",
- "tting-os-config",
  "tting-os-db",
  "tting-os-model",
  "tting-os-runtime",

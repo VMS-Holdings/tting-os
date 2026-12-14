@@ -27,7 +27,7 @@ pub(crate) async fn bridge(
         let mut req = client
             .post(url)
             .header("content-type", "application/json")
-            .header("accept", "application/json, text/event-stream")
+            .header("accept", tting_os_mcp::ACCEPT)
             .body(line);
         if let Some(s) = &session {
             req = req.header("mcp-session-id", s);
@@ -55,11 +55,7 @@ pub(crate) async fn bridge(
                         error_line(id.as_ref(), &format!("{url}: HTTP {status}"))
                     }
                 } else if sse {
-                    let data: Vec<&str> = body
-                        .lines()
-                        .filter_map(|l| l.strip_prefix("data:"))
-                        .map(str::trim)
-                        .collect();
+                    let data: Vec<&str> = tting_os_mcp::sse_data(&body).collect();
                     (!data.is_empty()).then(|| data.join("\n"))
                 } else {
                     Some(body.trim().to_string())

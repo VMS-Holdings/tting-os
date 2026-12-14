@@ -12,7 +12,6 @@ use tting_os_store::{items, ops};
 use crate::Collector;
 use crate::common::{parse_time, ptr_str, record_link_refs, save};
 use crate::env::{Account, Body, CollectEnv, Report};
-use crate::mcp;
 
 pub const API: &str = "https://api.notion.com/v1/";
 const VERSION: &str = "2022-06-28";
@@ -257,7 +256,7 @@ async fn collect_mcp(env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppRe
         .and_then(|c| parse_time(Some(&c)))
         .or(acc.collect_from)
         .unwrap_or_else(|| now - Duration::days(14));
-    let mut s = mcp::connect(env.http.as_ref(), env.tokens.as_ref(), acc).await?;
+    let mut s = acc.mcp(env.http.as_ref(), env.tokens.as_ref()).await?;
     let tools = s.tools().await?;
     let search = pick(&tools, &["notion-search", "search"]).ok_or_else(|| {
         AppError::unavailable(format!(

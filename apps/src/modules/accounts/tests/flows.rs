@@ -6,12 +6,12 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use tting_os_accounts::clients::{ClientCache, MemoryClientCache};
 use tting_os_accounts::flow::{CallbackQuery, Env, Flows, Outcome, Request, Target, poll_device};
-use tting_os_accounts::http::LiveHttp;
 use tting_os_accounts::oauth::{TokenBundle, random_token};
 use tting_os_accounts::providers::{self, Method};
 use tting_os_accounts::refresher::{Deps, Refresher};
 use tting_os_accounts::store;
 use tting_os_config::{Config, Paths};
+use tting_os_mcp::LiveHttp;
 use tting_os_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
 use tting_os_testkit::oauth::{FakeAuth, Shape, start};
 use tting_os_testkit::{serve, walk};
@@ -916,7 +916,7 @@ fn every_key_exists() {
         include_str!("../src/lib.rs"),
         include_str!("../src/client.rs"),
         include_str!("../src/flow.rs"),
-        include_str!("../src/mcp.rs"),
+        include_str!("../src/discover.rs"),
         include_str!("../src/oauth.rs"),
         include_str!("../src/providers.rs"),
         include_str!("../src/store.rs"),

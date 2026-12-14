@@ -17,6 +17,7 @@ tting-os-accounts.workspace = true
 tting-os-secrets.workspace = true
 tting-os-plugins.workspace = true
 tting-os-server-kit.workspace = true
+tting-os-mcp.workspace = true
 tokio.workspace = true
 reqwest.workspace = true
 serde_json.workspace = true

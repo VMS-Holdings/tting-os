@@ -1023,6 +1023,16 @@ pub async fn pending(app: &PgPool) -> AppResult<Value> {
 }
 
 /// 단기 후보 GC — 만료된 short 후보는 아카이브(deprecated).
+/// 7일 넘게 검토를 기다리는 후보 수 (진단).
+pub async fn stale_candidates(app: &PgPool) -> AppResult<i64> {
+    sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM knowledge_candidates WHERE status = 'candidate' AND created_at < now() - interval '7 days'",
+    )
+    .fetch_one(app)
+    .await
+    .map_err(db_err)
+}
+
 pub async fn gc(app: &PgPool) -> AppResult<u64> {
     let r = sqlx::query("UPDATE knowledge_candidates SET status = 'deprecated', decided_at = now(), decided_by = 'auto' WHERE tier = 'short' AND status = 'candidate' AND expires_at < now()")
         .execute(app)

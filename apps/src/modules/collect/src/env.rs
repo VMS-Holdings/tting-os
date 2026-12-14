@@ -5,11 +5,13 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
+use tting_os_base::{AppError, AppResult};
 use tting_os_config::{AccountConfig, Config};
 use tting_os_db::sqlx::PgPool;
+use tting_os_mcp::Session;
 
 pub use tting_os_accounts::client::Tokens;
-pub use tting_os_accounts::http::{Body, Exchange, Http, LiveHttp};
+pub use tting_os_mcp::{Body, Exchange, Http, LiveHttp};
 
 #[derive(Clone)]
 pub struct CollectEnv {
@@ -59,6 +61,15 @@ impl Account {
             Some(serde_yaml::Value::String(s)) => vec![s.clone()],
             _ => vec![],
         }
+    }
+
+    /// 계정의 원격 MCP 세션. 토큰은 앱 서버의 단일 갱신자에게 받는다.
+    pub async fn mcp<'a>(&self, http: &'a dyn Http, tokens: &dyn Tokens) -> AppResult<Session<'a>> {
+        let url = self
+            .extra_str("mcp_url")
+            .ok_or_else(|| AppError::invalid(format!("{}: no mcp_url", self.name)))?;
+        let token = tokens.access_token(&self.name, Some(&url)).await?;
+        Session::open(http, &url, &token).await
     }
 
     /// collect_from 이전이면 false.

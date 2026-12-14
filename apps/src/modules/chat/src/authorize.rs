@@ -12,7 +12,7 @@ use tting_os_base::{AppError, AppResult};
 use tting_os_config::Config;
 
 /// 다시 인가할 수 있는 원본.
-pub(crate) const SOURCES: [&str; 6] = ["slack", "github", "linear", "notion", "calendar", "mail"];
+pub(crate) const SOURCES: [&str; 4] = ["slack", "github", "linear", "notion"];
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct AuthOutcome {
@@ -66,7 +66,7 @@ impl Authorizer for LocalAuthorizer {
         account: Option<&str>,
     ) -> AppResult<AuthOutcome> {
         let acc = pick_account(cfg, source, account)?;
-        let helper = tting_os_model::resolve_cli_bin("tting-os-auth");
+        let helper = tting_os_platform::resolve_bin("tting-os-auth");
         if helper.is_absolute() {
             let mut cmd = tokio::process::Command::new(helper);
             cmd.arg(source);
@@ -76,7 +76,7 @@ impl Authorizer for LocalAuthorizer {
             tting_os_platform::prepare_tokio_command(&mut cmd);
             cmd.env(
                 "PATH",
-                tting_os_model::with_user_path(std::env::var("PATH").ok().as_deref()),
+                tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
             )
             .kill_on_drop(true);
             let out = tokio::time::timeout(Duration::from_secs(300), cmd.output())

@@ -21,10 +21,11 @@ serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-async-trait.workspace = true
 chrono.workspace = true
 
 [dev-dependencies]
+tting-os-store = { workspace = true, features = ["testing"] }
+async-trait.workspace = true
 tting-os-db = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 tting-os-testkit.workspace = true

@@ -14,6 +14,8 @@
   "notice.output_canceled": "Envoi de {kind} annulé : {reason}",
   "notice.agent_account_switched": "Compte {provider} remplacé par {account}",
   "notice.agent_account_switched_outside": "Le compte Claude a été changé en dehors de l’app",
+  "notice.watch_ref_disabled": "Surveillance d’un lien arrêtée après {failures} échecs consécutifs : {url}",
+  "notice.watch_changed": "{title} — {summary}",
   "error.vault_not_found": "Vault introuvable : {name}",
   "error.account_token_missing": "Aucun compte {source} n’est connecté. Connectez-le dans Réglages → Connexions.",
   "error.project_not_configured": "Le projet {project} ne figure pas dans vos espaces de travail.",

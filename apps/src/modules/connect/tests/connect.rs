@@ -4,13 +4,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use async_trait::async_trait;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
 use tting_os_config::{Config, Paths};
 use tting_os_db::Db;
 use tting_os_mcp::{ToolRegistry, mcp_router};
-use tting_os_runs::{Driver, TICKET_WAIT, service_with};
+use tting_os_runs::fake::FakeDriver;
+use tting_os_runs::{TICKET_WAIT, service_with};
 use tting_os_runtime::Ctx;
 use tting_os_testkit::repo_root;
 
@@ -71,28 +70,6 @@ fn registers_connect_tools() {
     assert_eq!(t.input_schema["required"], json!(["session", "text"]));
 }
 
-#[derive(Default)]
-struct FakeDriver;
-
-#[async_trait]
-impl Driver for FakeDriver {
-    async fn send(&self, _session: &str, _text: &str, _meta: Value) -> AppResult<()> {
-        Ok(())
-    }
-    fn stop(&self, _session: &str) -> bool {
-        true
-    }
-    fn is_busy(&self, _session: &str) -> bool {
-        false
-    }
-    async fn restart(&self, _session: &str, _message: Option<&str>) -> AppResult<bool> {
-        Ok(false)
-    }
-    async fn handoff(&self, _session: &str, _model: &str) -> AppResult<()> {
-        Ok(())
-    }
-}
-
 struct Client {
     url: String,
     http: reqwest::Client,
@@ -150,7 +127,7 @@ async fn tasks_runs_chats_over_http() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::at(tmp.path().join("home"), repo_root());
     let ctx = Ctx::for_test(paths, Config::default(), Some(pool), None, None);
-    service_with(&ctx, Arc::new(FakeDriver), TICKET_WAIT);
+    service_with(&ctx, Arc::new(FakeDriver::default()), TICKET_WAIT);
     let c = serve(registry(&ctx)).await;
 
     let init = c
