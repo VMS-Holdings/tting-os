@@ -2,6 +2,7 @@
   "label": "검색",
   "placeholder": "할 일 · 지식 · Run · 대화 · 날짜 · 메모 검색",
   "empty": "\"{q}\"에 맞는 결과가 없어요",
+  "preparing": "검색 준비 중 — 지금은 제목이 맞는 것만 보여 줍니다",
   "searching": "찾는 중…",
   "group_knowledge": "지식",
   "group_tasks": "할 일",

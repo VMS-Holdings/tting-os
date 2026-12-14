@@ -14,13 +14,36 @@ use tting_os_base::AppResult;
 use tting_os_base::hash::urn_id;
 use tting_os_base::text::clip_line;
 use tting_os_base::time::kst_date;
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::rusqlite::params;
+use tting_os_db::{Ms, Store, db_err};
 use tting_os_vault::kst_iso;
 
 use crate::memory::Candidate;
 
 const RUN_DAYS: i64 = 30;
+
+type CheckRow = (
+    String,
+    String,
+    String,
+    String,
+    i64,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<f64>,
+    DateTime<Utc>,
+    Option<DateTime<Utc>>,
+);
+type RunRow = (
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    DateTime<Utc>,
+);
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct MirrorReport {
@@ -47,10 +70,8 @@ impl W<'_> {
 }
 
 /// 거울 한 번. `vaults` = 설정에 있는 vault (후보 vault 가 없으면 기본으로).
-#[allow(clippy::type_complexity)]
 pub async fn run(
-    app: &PgPool,
-    work: Option<&tting_os_db::Store>,
+    app: &Store,
     vault_root: &Path,
     default_vault: &str,
     vaults: &[String],
@@ -65,14 +86,16 @@ pub async fn run(
     let today = kst_date(now);
 
     // 후보 (열린 것 + 최근 30일 처리분)
-    let cands: Vec<Candidate> = sqlx::query_as(&format!(
-        "SELECT {} FROM knowledge_candidates WHERE status IN ('candidate','disputed') OR decided_at > $1 ORDER BY created_at DESC LIMIT 500",
-        crate::memory::CAND_COLS
-    ))
-    .bind(now - Duration::days(30))
-    .fetch_all(app)
-    .await
-    .map_err(db_err)?;
+    let since = Ms(now - Duration::days(RUN_DAYS));
+    let cands: Vec<Candidate> = app
+        .read(move |c| {
+            crate::memory::candidates_where(
+                c,
+                "status IN ('candidate', 'disputed') OR decided_at > ?1 ORDER BY created_at DESC LIMIT 500",
+                [since],
+            )
+        })
+        .await?;
     for c in &cands {
         let vault = if vaults.contains(&c.vault) {
             c.vault.as_str()
@@ -113,13 +136,34 @@ pub async fn run(
     }
 
     // 충돌 (사람 판정 + 열린 것)
-    let checks: Vec<(String, String, String, String, i32, String, Option<String>, Option<String>, Option<f32>, DateTime<Utc>, Option<DateTime<Utc>>)> = sqlx::query_as(
-        "SELECT id, a, b, verdict, stage, state, reason, resolution, confidence, created_at, resolved_at FROM knowledge_checks
-         WHERE stage = 3 OR state = 'open' ORDER BY created_at DESC LIMIT 500",
-    )
-    .fetch_all(app)
-    .await
-    .map_err(db_err)?;
+    let checks: Vec<CheckRow> = app
+        .read(|c| {
+            let mut st = c
+                .prepare_cached(
+                    "SELECT id, a, b, verdict, stage, state, reason, resolution, confidence, created_at, resolved_at FROM knowledge_checks
+                      WHERE stage = 3 OR state = 'open' ORDER BY created_at DESC LIMIT 500",
+                )
+                .map_err(db_err)?;
+            let rows = st
+                .query_map([], |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                        r.get(7)?,
+                        r.get(8)?,
+                        r.get::<_, Ms>(9)?.0,
+                        r.get::<_, Option<Ms>>(10)?.map(|m| m.0),
+                    ))
+                })
+                .map_err(db_err)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+        })
+        .await?;
     for (id, a, b, verdict, stage, state, reason, resolution, conf, created, resolved) in checks {
         let front = json!({
             "type": "analysis", "id": format!("conflict-{}", id.to_lowercase()), "title": format!("충돌: {a} ↔ {b}"),
@@ -141,82 +185,96 @@ pub async fn run(
         w.rep.conflicts += 1;
     }
 
-    // Scrum (오늘 아침 · 저녁) · 노트는 app.sqlite 를 연 프로세스에서만
-    if let Some(work) = work {
-        for kind in ["morning", "evening"] {
-            let text = match tting_os_app::notes::scrum(work, kind, me, today).await {
-                Ok(t) if !t.trim().is_empty() => t,
-                Ok(_) => continue,
+    // Scrum (오늘 아침 · 저녁)
+    for kind in ["morning", "evening"] {
+        let text = match tting_os_app::notes::scrum(app, kind, me, today).await {
+            Ok(t) if !t.trim().is_empty() => t,
+            Ok(_) => continue,
+            Err(e) => {
+                tracing::debug!(error = %e, "scrum mirror skipped");
+                continue;
+            }
+        };
+        let front = json!({
+            "type": "episode", "id": format!("scrum-{today}-{kind}"), "title": format!("{today} Scrum ({kind})"),
+            "status": "stable", "kg": false,
+            "time": {"phenomenon_at": format!("{today}T{}:00+09:00", if kind == "morning" { "09:00" } else { "18:00" })},
+            "generated": {"by": by, "at": format!("{today}T00:00:00+09:00")},
+        });
+        w.put(
+            default_vault,
+            &format!("episodic/scrum/{today}-{kind}.md"),
+            front,
+            &format!("{}\n", tting_os_scrub::scrub(text.trim())),
+        )?;
+        w.rep.scrum += 1;
+    }
+
+    // 주 · 월 · 분기 노트 (이번 기간 + 지난 기간)
+    for period in tting_os_app::notes::PERIODS {
+        let (from, _) = tting_os_app::notes::range(period, today)?;
+        for date in [today, from - Duration::days(1)] {
+            let n = match tting_os_app::notes::notes(app, period, date, today).await {
+                Ok(n) => n,
                 Err(e) => {
-                    tracing::debug!(error = %e, "scrum mirror skipped");
+                    tracing::debug!(error = %e, "notes mirror skipped");
                     continue;
                 }
             };
+            if n.sections.iter().all(|s| s.lines.is_empty()) {
+                continue;
+            }
+            let key = crate::rollup::period_key(period, n.from);
+            let mut body = format!("# {}\n", n.title);
+            for s in &n.sections {
+                body.push_str(&format!("\n## {}\n\n", s.heading));
+                for l in &s.lines {
+                    body.push_str(&format!("- {}\n", tting_os_scrub::scrub(l)));
+                }
+            }
             let front = json!({
-                "type": "episode", "id": format!("scrum-{today}-{kind}"), "title": format!("{today} Scrum ({kind})"),
-                "status": "stable", "kg": false,
-                "time": {"phenomenon_at": format!("{today}T{}:00+09:00", if kind == "morning" { "09:00" } else { "18:00" })},
-                "generated": {"by": by, "at": format!("{today}T00:00:00+09:00")},
+                "type": "episode", "id": format!("notes-{period}-{key}"), "urn_id": urn_id("episode", &format!("notes:{period}:{key}")),
+                "title": n.title, "status": "stable",
+                "description": format!("{period} 노트 {} ~ {}", n.from, n.to),
+                "time": {"phenomenon_at": format!("{}T00:00:00+09:00", n.from), "result_at": format!("{}T23:59:59+09:00", n.to)},
+                "generated": {"by": by, "at": format!("{}T00:00:00+09:00", n.from)},
             });
             w.put(
                 default_vault,
-                &format!("episodic/scrum/{today}-{kind}.md"),
+                &format!("episodic/notes/{period}/{key}.md"),
                 front,
-                &format!("{}\n", tting_os_scrub::scrub(text.trim())),
+                &body,
             )?;
-            w.rep.scrum += 1;
-        }
-
-        // 주 · 월 · 분기 노트 (이번 기간 + 지난 기간)
-        for period in tting_os_app::notes::PERIODS {
-            let (from, _) = tting_os_app::notes::range(period, today)?;
-            for date in [today, from - Duration::days(1)] {
-                let n = match tting_os_app::notes::notes(work, period, date, today).await {
-                    Ok(n) => n,
-                    Err(e) => {
-                        tracing::debug!(error = %e, "notes mirror skipped");
-                        continue;
-                    }
-                };
-                if n.sections.iter().all(|s| s.lines.is_empty()) {
-                    continue;
-                }
-                let key = crate::rollup::period_key(period, n.from);
-                let mut body = format!("# {}\n", n.title);
-                for s in &n.sections {
-                    body.push_str(&format!("\n## {}\n\n", s.heading));
-                    for l in &s.lines {
-                        body.push_str(&format!("- {}\n", tting_os_scrub::scrub(l)));
-                    }
-                }
-                let front = json!({
-                    "type": "episode", "id": format!("notes-{period}-{key}"), "urn_id": urn_id("episode", &format!("notes:{period}:{key}")),
-                    "title": n.title, "status": "stable",
-                    "description": format!("{period} 노트 {} ~ {}", n.from, n.to),
-                    "time": {"phenomenon_at": format!("{}T00:00:00+09:00", n.from), "result_at": format!("{}T23:59:59+09:00", n.to)},
-                    "generated": {"by": by, "at": format!("{}T00:00:00+09:00", n.from)},
-                });
-                w.put(
-                    default_vault,
-                    &format!("episodic/notes/{period}/{key}.md"),
-                    front,
-                    &body,
-                )?;
-                w.rep.notes += 1;
-            }
+            w.rep.notes += 1;
         }
     }
 
     // 끝난 Run
-    let runs: Vec<(String, String, Option<String>, Option<String>, Option<String>, Option<String>, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT r.id, r.task_id, COALESCE(r.draft_title, i.title, left(r.note, 80)), r.summary, r.pr_url, r.project, r.finished_at
-         FROM runs r LEFT JOIN items i ON i.id = r.task_id
-         WHERE r.state = 'done' AND r.finished_at > $1 ORDER BY r.finished_at DESC LIMIT 500",
-    )
-    .bind(now - Duration::days(RUN_DAYS))
-    .fetch_all(app)
-    .await
-    .map_err(db_err)?;
+    let runs: Vec<RunRow> = app
+        .read(move |c| {
+            let mut st = c
+                .prepare_cached(
+                    "SELECT r.id, r.task_id, coalesce(r.draft_title, i.title, substr(r.note, 1, 80)), r.summary, r.pr_url, r.project, r.finished_at
+                       FROM runs r LEFT JOIN items i ON i.id = r.task_id
+                      WHERE r.state = 'done' AND r.finished_at > ?1 ORDER BY r.finished_at DESC LIMIT 500",
+                )
+                .map_err(db_err)?;
+            let rows = st
+                .query_map(params![since], |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get::<_, Ms>(6)?.0,
+                    ))
+                })
+                .map_err(db_err)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+        })
+        .await?;
     for (id, task, title, summary, pr, repo, fin) in runs {
         let title = clip_line(title.as_deref().unwrap_or("Run"), 160);
         let date = &kst_iso(fin)[..10];

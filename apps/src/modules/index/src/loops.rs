@@ -1,5 +1,6 @@
 //! app-server 의 색인기 작업과 memory-server 의 outbox 정리 작업.
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -8,27 +9,60 @@ use tting_os_db::{DbFile, Store};
 use tting_os_runtime::{Ctx, every};
 
 use crate::indexer::{Embed, Indexer, OutboxSource};
+use crate::manifest::Manifest;
 use crate::set::IndexSet;
 use crate::sources::{SqliteSource, trim_acked};
+use crate::text::TextIndex;
 
 const OUTBOX_EVERY: Duration = Duration::from_secs(5);
 const TRIM_EVERY: Duration = Duration::from_secs(60);
 
 static SETS: OnceLock<Mutex<Vec<(usize, Arc<IndexSet>)>>> = OnceLock::new();
+/// 읽기만 하는 프로세스가 연 전문 검색 색인과 그 색인을 만든 시각 (다시 만들어 바꿔 끼우면 다시 연다).
+static READ_ONLY: OnceLock<Mutex<Vec<(PathBuf, i64, Arc<TextIndex>)>>> = OnceLock::new();
+
+/// memory-server 처럼 색인을 쓰지 않는 프로세스의 전문 검색. 색인이 아직 없으면 `None` (원본 부분 일치로 대신한다).
+pub fn read_text(index_dir: &Path) -> Option<Arc<TextIndex>> {
+    let built = Manifest::read(&index_dir.join("manifest.json"))
+        .ok()
+        .flatten()?
+        .built_at;
+    let mut all = READ_ONLY
+        .get_or_init(Default::default)
+        .lock()
+        .expect("read-only index lock");
+    if let Some((_, _, t)) = all.iter().find(|(p, b, _)| p == index_dir && *b == built) {
+        return Some(t.clone());
+    }
+    match TextIndex::open_read_only(&index_dir.join("search")) {
+        Ok(t) => {
+            let t = Arc::new(t);
+            all.retain(|(p, ..)| p != index_dir);
+            all.push((index_dir.to_path_buf(), built, t.clone()));
+            Some(t)
+        }
+        Err(e) => {
+            tracing::debug!(error = %e, "text index not readable");
+            None
+        }
+    }
+}
 
 /// app-server 가 연 색인. 아직 열기 전이면 `None` (검색은 "준비 중" 으로 다룬다).
-pub fn index_set(ctx: &Arc<Ctx>) -> Option<Arc<IndexSet>> {
-    let key = Arc::as_ptr(ctx) as usize;
+/// 데이터 폴더까지 맞춰 보는 것은, 버린 ctx 의 주소를 새 ctx 가 다시 받을 수 있어서다.
+pub fn index_set(ctx: &Ctx) -> Option<Arc<IndexSet>> {
+    let key = ctx as *const Ctx as usize;
+    let data = ctx.paths.data_dir();
     SETS.get_or_init(Default::default)
         .lock()
         .expect("index sets lock")
         .iter()
-        .find(|(k, _)| *k == key)
+        .find(|(k, s)| *k == key && s.data_dir() == data)
         .map(|(_, s)| s.clone())
 }
 
-fn register(ctx: &Arc<Ctx>, set: Arc<IndexSet>) {
-    let key = Arc::as_ptr(ctx) as usize;
+fn register(ctx: &Ctx, set: Arc<IndexSet>) {
+    let key = ctx as *const Ctx as usize;
     let mut all = SETS
         .get_or_init(Default::default)
         .lock()
@@ -41,7 +75,7 @@ fn register(ctx: &Arc<Ctx>, set: Arc<IndexSet>) {
 struct Sources {
     app: Arc<SqliteSource>,
     memory: tokio::sync::Mutex<Option<Arc<SqliteSource>>>,
-    memory_path: std::path::PathBuf,
+    memory_path: PathBuf,
 }
 
 impl Sources {
@@ -67,22 +101,36 @@ fn refs(v: &[Arc<SqliteSource>]) -> Vec<&dyn OutboxSource> {
     v.iter().map(|s| s.as_ref() as &dyn OutboxSource).collect()
 }
 
-/// app-server: 색인을 열고, 빌드가 다르거나 깨졌으면 백그라운드로 다시 만들고, outbox 를 주기적으로 반영한다.
-/// `embed` 는 (모델 키, 임베더). 없으면 벡터 색인은 캐시에 있는 것만 쓴다.
-pub fn spawn_loops(ctx: Arc<Ctx>, embed: Option<(String, Arc<dyn Embed>)>) {
-    tokio::spawn(async move {
-        if let Err(e) = start(ctx, embed).await {
-            tracing::warn!(error = %e, "index not started");
-        }
-    });
+/// 이 ctx 의 색인과 원본 파일을 묶은 색인기.
+pub struct IndexJob {
+    indexer: Indexer,
+    sources: Sources,
+    set: Arc<IndexSet>,
 }
 
-async fn start(ctx: Arc<Ctx>, embed: Option<(String, Arc<dyn Embed>)>) -> AppResult<()> {
-    let sources = Arc::new(Sources {
+impl IndexJob {
+    pub fn set(&self) -> &Arc<IndexSet> {
+        &self.set
+    }
+
+    pub async fn run_once(&self) -> AppResult<usize> {
+        let all = self.sources.all().await;
+        self.indexer.run_once(&refs(&all)).await
+    }
+
+    pub async fn rebuild(&self) -> AppResult<()> {
+        let all = self.sources.all().await;
+        self.indexer.rebuild(&refs(&all)).await
+    }
+}
+
+/// 색인을 열어 이 ctx 에 등록한다. `embed` 는 (모델 키, 임베더). 없으면 벡터 색인은 캐시에 있는 것만 쓴다.
+pub async fn open(ctx: &Ctx, embed: Option<(String, Arc<dyn Embed>)>) -> AppResult<Arc<IndexJob>> {
+    let sources = Sources {
         app: Arc::new(SqliteSource::new(ctx.app_sqlite()?.clone())),
         memory: tokio::sync::Mutex::new(None),
         memory_path: ctx.paths.memory_db_file(),
-    });
+    };
     let (model, embed) = match embed {
         Some((m, e)) => (Some(m), Some(e)),
         None => (None, None),
@@ -92,25 +140,37 @@ async fn start(ctx: Arc<Ctx>, embed: Option<(String, Arc<dyn Embed>)>) -> AppRes
         .await
         .map_err(AppError::internal)??;
     let set = Arc::new(set);
-    register(&ctx, set.clone());
-    let indexer = Arc::new(Indexer::new(set.clone(), embed));
-    if set.needs_rebuild() {
-        let (indexer, sources) = (indexer.clone(), sources.clone());
-        tokio::spawn(async move {
-            let all = sources.all().await;
-            if let Err(e) = indexer.rebuild(&refs(&all)).await {
-                tracing::warn!(error = %e, "index rebuild failed");
+    register(ctx, set.clone());
+    Ok(Arc::new(IndexJob {
+        indexer: Indexer::new(set.clone(), embed),
+        sources,
+        set,
+    }))
+}
+
+/// app-server: 색인을 열고, 빌드가 다르거나 깨졌으면 백그라운드로 다시 만들고, outbox 를 주기적으로 반영한다.
+pub fn spawn_loops(ctx: Arc<Ctx>, embed: Option<(String, Arc<dyn Embed>)>) {
+    tokio::spawn(async move {
+        let job = match open(&ctx, embed).await {
+            Ok(j) => j,
+            Err(e) => {
+                tracing::warn!(error = %e, "index not started");
+                return;
             }
-        });
-    }
-    every("index.outbox", OUTBOX_EVERY, move || {
-        let (indexer, sources) = (indexer.clone(), sources.clone());
-        async move {
-            let all = sources.all().await;
-            indexer.run_once(&refs(&all)).await.map(drop)
+        };
+        if job.set.needs_rebuild() {
+            let job = job.clone();
+            tokio::spawn(async move {
+                if let Err(e) = job.rebuild().await {
+                    tracing::warn!(error = %e, "index rebuild failed");
+                }
+            });
         }
+        every("index.outbox", OUTBOX_EVERY, move || {
+            let job = job.clone();
+            async move { job.run_once().await.map(drop) }
+        });
     });
-    Ok(())
 }
 
 /// memory-server: 색인기가 manifest 에 남긴 번호까지 `memory.sqlite` outbox 를 지운다.

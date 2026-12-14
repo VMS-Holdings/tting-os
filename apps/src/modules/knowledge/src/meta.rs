@@ -8,15 +8,16 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::rusqlite::params;
+use tting_os_db::{Ms, Store, db_err};
+use tting_os_index::{IndexSet, Indexes};
 
 use crate::cq1::issue_keys;
 use crate::ontology::TBox;
 use crate::qualifiers::{QualCompat, judge_qualifier_compatibility};
 
 pub const SEMANTIC_MIN: f64 = 0.86;
-const SEMANTIC_TOP: i64 = 3;
+const SEMANTIC_TOP: usize = 3;
 /// 엔티티 링크로 남기는 관계.
 const LINK_RELS: [&str; 6] = [
     "same_work_as",
@@ -74,59 +75,76 @@ pub fn read_lines(path: &Path) -> Vec<Value> {
 pub struct MetaReport {
     pub judgments: usize,
     pub entity_links: usize,
-    pub vectors: usize,
 }
 
 /// `kg export-meta` — 원자적 덤프.
 pub async fn export_meta(
-    app: Option<&PgPool>,
-    kg: &PgPool,
+    app: Option<&Store>,
+    kg: &Indexes,
     runtime_dir: &Path,
 ) -> AppResult<MetaReport> {
     let mut rep = MetaReport::default();
     if let Some(app) = app {
-        let rows: Vec<(i64, String, String, String, Option<String>, Option<String>, DateTime<Utc>)> =
-            sqlx::query_as("SELECT id, subject, verdict, decided_by, reason, other, at FROM truth_judgments ORDER BY id").fetch_all(app).await.map_err(db_err)?;
-        let v: Vec<Value> = rows.into_iter().map(|(id, s, v, b, r, o, at)| json!({"id": id, "subject": s, "verdict": v, "decided_by": b, "reason": r, "other": o, "at": at})).collect();
+        let v: Vec<Value> = app
+            .read(|c| {
+                let mut st = c
+                    .prepare("SELECT id, subject, verdict, decided_by, reason, other, at FROM truth_judgments ORDER BY id")
+                    .map_err(db_err)?;
+                let rows = st
+                    .query_map([], |r| {
+                        Ok(json!({
+                            "id": r.get::<_, i64>(0)?, "subject": r.get::<_, String>(1)?, "verdict": r.get::<_, String>(2)?,
+                            "decided_by": r.get::<_, String>(3)?, "reason": r.get::<_, Option<String>>(4)?,
+                            "other": r.get::<_, Option<String>>(5)?, "at": r.get::<_, Ms>(6)?.0,
+                        }))
+                    })
+                    .map_err(db_err)?;
+                rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+            })
+            .await?;
         rep.judgments = v.len();
         write_lines(&judgments_path(runtime_dir), &v)?;
     }
-    let rels: Vec<String> = LINK_RELS.iter().map(|s| s.to_string()).collect();
-    let rows: Vec<(String, String, String, bool, String, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT e.src, e.dst, e.rel, e.inferred, e.origin, s.urn_id, d.urn_id FROM edges e
-         JOIN nodes s ON s.key = e.src JOIN nodes d ON d.key = e.dst
-         WHERE e.kind = 'rel' AND e.rel = ANY($1) AND (e.origin = 'reaccumulate' OR NOT e.inferred) ORDER BY e.src, e.dst, e.rel",
-    )
-    .bind(&rels)
-    .fetch_all(kg)
-    .await
-    .map_err(db_err)?;
-    let v: Vec<Value> = rows
-        .into_iter()
-        .map(|(s, d, r, i, o, su, du)| json!({"src": s, "dst": d, "rel": r, "inferred": i, "origin": o, "src_urn": su, "dst_urn": du}))
-        .collect();
+    let rels = serde_json::to_string(&LINK_RELS)?;
+    let v: Vec<Value> = kg.graph.read(|c| {
+        let mut st = c
+            .prepare(
+                "SELECT e.src, e.dst, e.rel, e.inferred, e.origin, json_extract(s.attrs, '$.urn_id'), json_extract(d.attrs, '$.urn_id')
+                   FROM edges e JOIN nodes s ON s.key = e.src JOIN nodes d ON d.key = e.dst
+                  WHERE e.kind = 'rel' AND e.rel IN (SELECT value FROM json_each(?1))
+                    AND (e.origin = 'reaccumulate' OR NOT e.inferred)
+                  ORDER BY e.src, e.dst, e.rel",
+            )
+            .map_err(db_err)?;
+        let rows = st
+            .query_map([&rels], |r| {
+                Ok(json!({
+                    "src": r.get::<_, String>(0)?, "dst": r.get::<_, String>(1)?, "rel": r.get::<_, String>(2)?,
+                    "inferred": r.get::<_, bool>(3)?, "origin": r.get::<_, String>(4)?,
+                    "src_urn": r.get::<_, Option<String>>(5)?, "dst_urn": r.get::<_, Option<String>>(6)?,
+                }))
+            })
+            .map_err(db_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+    })?;
     rep.entity_links = v.len();
     write_lines(&entity_links_path(runtime_dir), &v)?;
     Ok(rep)
 }
 
 /// entity-links.jsonl 의 reaccumulate 간선 복원 (키가 바뀌었으면 urn 으로 다시 찾는다).
-pub async fn restore_entity_links(kg: &PgPool, runtime_dir: &Path) -> AppResult<usize> {
+pub fn restore_entity_links(kg: &Indexes, runtime_dir: &Path) -> AppResult<usize> {
     let lines = read_lines(&entity_links_path(runtime_dir));
-    let urns: HashMap<String, String> = sqlx::query_as::<_, (String, String)>(
-        "SELECT urn_id, key FROM nodes WHERE urn_id IS NOT NULL AND kind = 'concept'",
-    )
-    .fetch_all(kg)
-    .await
-    .map_err(db_err)?
-    .into_iter()
-    .collect();
-    let keys: BTreeSet<String> = sqlx::query_scalar::<_, String>("SELECT key FROM nodes")
-        .fetch_all(kg)
-        .await
-        .map_err(db_err)?
-        .into_iter()
+    let concepts = crate::nodes::of_kind(&kg.graph, "concept")?;
+    let urns: HashMap<String, String> = concepts
+        .iter()
+        .filter_map(|n| n.urn_id.clone().map(|u| (u, n.key.clone())))
         .collect();
+    let keys: BTreeSet<String> = kg.graph.read(|c| {
+        let mut st = c.prepare("SELECT key FROM nodes").map_err(db_err)?;
+        let rows = st.query_map([], |r| r.get(0)).map_err(db_err)?;
+        rows.collect::<Result<_, _>>().map_err(db_err)
+    })?;
     let resolve = |k: Option<&str>, u: Option<&str>| -> Option<String> {
         if let Some(k) = k.filter(|k| keys.contains(*k)) {
             return Some(k.to_string());
@@ -150,72 +168,77 @@ pub async fn restore_entity_links(kg: &PgPool, runtime_dir: &Path) -> AppResult<
         ) else {
             continue;
         };
-        rows.push(json!({"src": s, "dst": d, "rel": l.get("rel")}));
+        let rel = l.get("rel").and_then(Value::as_str).unwrap_or_default();
+        rows.push((s, d, rel.to_string()));
     }
-    insert_reaccumulated(kg, &rows, false).await
+    insert_reaccumulated(kg, &rows, false)
 }
 
-async fn insert_reaccumulated(kg: &PgPool, rows: &[Value], replace: bool) -> AppResult<usize> {
-    let mut tx = kg.begin().await.map_err(db_err)?;
-    if replace {
-        sqlx::query("DELETE FROM edges WHERE origin = 'reaccumulate'")
-            .execute(&mut *tx)
-            .await
+fn insert_reaccumulated(
+    kg: &Indexes,
+    rows: &[(String, String, String)],
+    replace: bool,
+) -> AppResult<usize> {
+    kg.graph.write(|tx| {
+        if replace {
+            tx.execute("DELETE FROM edges WHERE origin = 'reaccumulate'", [])
+                .map_err(db_err)?;
+        }
+        let mut st = tx
+            .prepare_cached(
+                "INSERT INTO edges (src, dst, kind, rel, inferred, origin)
+                 SELECT ?1, ?2, 'rel', ?3, 1, 'reaccumulate'
+                  WHERE ?1 <> ?2 AND EXISTS (SELECT 1 FROM nodes WHERE key = ?1) AND EXISTS (SELECT 1 FROM nodes WHERE key = ?2)
+                 ON CONFLICT (src, dst, kind, rel) DO NOTHING",
+            )
             .map_err(db_err)?;
-    }
-    let mut n = 0;
-    for chunk in rows.chunks(1000) {
-        let r = sqlx::query(
-            "INSERT INTO edges (src, dst, kind, rel, inferred, origin)
-             SELECT x.src, x.dst, 'rel', x.rel, true, 'reaccumulate' FROM jsonb_to_recordset($1) AS x(src text, dst text, rel text)
-             WHERE EXISTS (SELECT 1 FROM nodes WHERE key = x.src) AND EXISTS (SELECT 1 FROM nodes WHERE key = x.dst) AND x.src <> x.dst
-             ON CONFLICT (src, dst, kind, rel) DO NOTHING",
-        )
-        .bind(Value::Array(chunk.to_vec()))
-        .execute(&mut *tx)
-        .await
-        .map_err(db_err)?;
-        n += r.rows_affected() as usize;
-    }
-    tx.commit().await.map_err(db_err)?;
-    Ok(n)
+        let mut n = 0;
+        for (s, d, r) in rows {
+            n += st.execute(params![s, d, r]).map_err(db_err)?;
+        }
+        Ok(n)
+    })
 }
 
 /// `judgments.jsonl` → truth_judgments (표가 비었을 때만, 0원 복원).
-pub async fn restore_judgments(app: &PgPool, runtime_dir: &Path) -> AppResult<usize> {
-    let have: i64 = sqlx::query_scalar("SELECT count(*) FROM truth_judgments")
-        .fetch_one(app)
-        .await
-        .map_err(db_err)?;
-    if have > 0 {
-        return Ok(0);
-    }
+pub async fn restore_judgments(app: &Store, runtime_dir: &Path) -> AppResult<usize> {
     let lines = read_lines(&judgments_path(runtime_dir));
-    let mut n = 0;
-    let mut seen = BTreeSet::new();
-    for l in lines {
-        let key = (l.get("subject"), l.get("verdict"), l.get("at"));
-        if !seen.insert(format!("{key:?}")) {
-            continue;
-        }
-        let at = l
-            .get("at")
-            .and_then(Value::as_str)
-            .and_then(|s| s.parse::<DateTime<Utc>>().ok())
-            .unwrap_or_else(Utc::now);
-        let r = sqlx::query("INSERT INTO truth_judgments (subject, verdict, decided_by, reason, other, at) VALUES ($1,$2,$3,$4,$5,$6)")
-            .bind(l.get("subject").and_then(Value::as_str))
-            .bind(l.get("verdict").and_then(Value::as_str))
-            .bind(l.get("decided_by").and_then(Value::as_str).unwrap_or("restore"))
-            .bind(l.get("reason").and_then(Value::as_str))
-            .bind(l.get("other").and_then(Value::as_str))
-            .bind(at)
-            .execute(app)
-            .await
+    app.write(move |tx| {
+        let have: i64 = tx
+            .query_row("SELECT count(*) FROM truth_judgments", [], |r| r.get(0))
             .map_err(db_err)?;
-        n += r.rows_affected() as usize;
-    }
-    Ok(n)
+        if have > 0 {
+            return Ok(0);
+        }
+        let mut n = 0;
+        let mut seen = BTreeSet::new();
+        for l in lines {
+            let key = (l.get("subject"), l.get("verdict"), l.get("at"));
+            if !seen.insert(format!("{key:?}")) {
+                continue;
+            }
+            let at = l
+                .get("at")
+                .and_then(Value::as_str)
+                .and_then(|s| s.parse::<DateTime<Utc>>().ok())
+                .unwrap_or_else(Utc::now);
+            n += tx
+                .execute(
+                    "INSERT INTO truth_judgments (subject, verdict, decided_by, reason, other, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        l.get("subject").and_then(Value::as_str),
+                        l.get("verdict").and_then(Value::as_str),
+                        l.get("decided_by").and_then(Value::as_str).unwrap_or("restore"),
+                        l.get("reason").and_then(Value::as_str),
+                        l.get("other").and_then(Value::as_str),
+                        Ms(at)
+                    ],
+                )
+                .map_err(db_err)?;
+        }
+        Ok(n)
+    })
+    .await
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -227,49 +250,33 @@ pub struct ReaccReport {
 }
 
 /// 공유 이슈키 → same_work_as/derived_from · 같은 fact_key+호환 env 시간순 supersedes · 코사인 ≥ 0.86 Top-3 related.
-pub async fn reaccumulate(kg: &PgPool, tbox: &TBox) -> AppResult<ReaccReport> {
-    #[derive(sqlx::FromRow)]
-    struct Rw {
-        key: String,
-        #[sqlx(rename = "type")]
-        typ: Option<String>,
-        title: Option<String>,
-        description: Option<String>,
-        fact_key: Option<String>,
-        qualifiers: Value,
-        ts: Option<DateTime<Utc>>,
-        urls: Vec<String>,
+pub fn reaccumulate(set: &IndexSet, kg: &Indexes, tbox: &TBox) -> AppResult<ReaccReport> {
+    let rows = crate::nodes::of_kind(&kg.graph, "concept")?;
+    let mut urls: HashMap<String, Vec<String>> = HashMap::new();
+    for e in crate::nodes::edges(&kg.graph, &["source"])? {
+        urls.entry(e.src).or_default().push(e.dst);
     }
-    let rows: Vec<Rw> = sqlx::query_as(
-        "SELECT n.key, n.type, n.title, n.description, n.fact_key, n.qualifiers, COALESCE(n.phenomenon_at, n.result_at) AS ts,
-                COALESCE(array_agg(e.dst) FILTER (WHERE e.dst IS NOT NULL), '{}') AS urls
-         FROM nodes n LEFT JOIN edges e ON e.src = n.key AND e.kind = 'source'
-         WHERE n.kind = 'concept' GROUP BY n.key ORDER BY n.key",
-    )
-    .fetch_all(kg)
-    .await
-    .map_err(db_err)?;
     let mut rep = ReaccReport::default();
     let mut out: BTreeSet<(String, String, String)> = BTreeSet::new();
     // 1) 공유 이슈 키
-    let mut by_key: BTreeMap<String, Vec<&Rw>> = BTreeMap::new();
+    let mut by_key: BTreeMap<String, Vec<&crate::nodes::KgNode>> = BTreeMap::new();
     for r in &rows {
         let text = format!(
             "{} {} {}",
             r.title.as_deref().unwrap_or(""),
             r.description.as_deref().unwrap_or(""),
-            r.urls.join(" ")
+            urls.get(&r.key).map(|u| u.join(" ")).unwrap_or_default()
         );
         for k in issue_keys(&text) {
             by_key.entry(k).or_default().push(r);
         }
     }
     for group in by_key.values().filter(|g| g.len() >= 2) {
-        let ep: Vec<&&Rw> = group
+        let ep: Vec<_> = group
             .iter()
             .filter(|r| r.typ.as_deref().is_some_and(|t| tbox.is_episode(t)))
             .collect();
-        let cl: Vec<&&Rw> = group
+        let cl: Vec<_> = group
             .iter()
             .filter(|r| r.typ.as_deref().is_some_and(|t| tbox.is_claim(t)))
             .collect();
@@ -288,7 +295,7 @@ pub async fn reaccumulate(kg: &PgPool, tbox: &TBox) -> AppResult<ReaccReport> {
     }
     rep.issue_key_edges = out.len();
     // 2) 같은 fact_key + 호환 qualifiers → 시간순 supersedes
-    let mut by_fact: BTreeMap<&str, Vec<&Rw>> = BTreeMap::new();
+    let mut by_fact: BTreeMap<&str, Vec<&crate::nodes::KgNode>> = BTreeMap::new();
     for r in &rows {
         if let Some(f) = r.fact_key.as_deref() {
             by_fact.entry(f).or_default().push(r);
@@ -296,12 +303,12 @@ pub async fn reaccumulate(kg: &PgPool, tbox: &TBox) -> AppResult<ReaccReport> {
     }
     let before = out.len();
     for group in by_fact.values_mut() {
-        group.sort_by_key(|r| r.ts);
+        group.sort_by_key(|r| r.ts());
         for (i, newer) in group.iter().enumerate() {
             // 바로 앞의 호환 진술 하나를 대체
             if let Some(older) = group[..i].iter().rev().find(|o| {
-                o.ts.is_some()
-                    && newer.ts > o.ts
+                o.ts().is_some()
+                    && newer.ts() > o.ts()
                     && judge_qualifier_compatibility(&o.qualifiers, &newer.qualifiers)
                         == QualCompat::Same
             }) {
@@ -311,37 +318,40 @@ pub async fn reaccumulate(kg: &PgPool, tbox: &TBox) -> AppResult<ReaccReport> {
         }
     }
     rep.supersede_edges = out.len() - before;
-    // 3) 시맨틱 related
-    let model: Option<String> = sqlx::query_scalar(
-        "SELECT model FROM kg_embeddings GROUP BY model ORDER BY count(*) DESC LIMIT 1",
-    )
-    .fetch_optional(kg)
-    .await
-    .map_err(db_err)?;
-    if let Some(m) = model {
-        let pairs: Vec<(String, String)> = sqlx::query_as(
-            "SELECT a.node_key, b.node_key FROM kg_embeddings a
-             CROSS JOIN LATERAL (SELECT node_key, vector FROM kg_embeddings b WHERE b.model = a.model AND b.node_key <> a.node_key AND b.index_tier = 'hot'
-                                 ORDER BY b.vector <=> a.vector LIMIT $2) b
-             WHERE a.model = $1 AND a.index_tier = 'hot' AND 1 - (a.vector <=> b.vector) >= $3",
-        )
-        .bind(&m)
-        .bind(SEMANTIC_TOP)
-        .bind(SEMANTIC_MIN)
-        .fetch_all(kg)
-        .await
-        .map_err(db_err)?;
+    // 3) 시맨틱 related: hot 개념마다 벡터 색인의 가까운 hot 개념
+    if let Some(model) = set.embedding_model() {
+        let hot: BTreeSet<&str> = rows
+            .iter()
+            .filter(|r| r.index_tier == "hot")
+            .map(|r| r.key.as_str())
+            .collect();
         let before = out.len();
-        for (a, b) in pairs {
-            out.insert((a.clone(), b.clone(), "related".into()));
-            out.insert((b, a, "related".into()));
+        for r in rows.iter().filter(|r| hot.contains(r.key.as_str())) {
+            let Some(v) = r
+                .embed_text_hash
+                .as_deref()
+                .map(|h| set.cache().get(model, h))
+                .transpose()?
+                .flatten()
+            else {
+                continue;
+            };
+            for (b, sim) in kg
+                .vectors
+                .nearest(&v, SEMANTIC_TOP + 1)?
+                .into_iter()
+                .filter(|(b, _)| b != &r.key && hot.contains(b.as_str()))
+                .take(SEMANTIC_TOP)
+            {
+                if f64::from(sim) >= SEMANTIC_MIN {
+                    out.insert((r.key.clone(), b.clone(), "related".into()));
+                    out.insert((b, r.key.clone(), "related".into()));
+                }
+            }
         }
         rep.semantic_edges = out.len() - before;
     }
-    let rows: Vec<Value> = out
-        .iter()
-        .map(|(s, d, r)| json!({"src": s, "dst": d, "rel": r}))
-        .collect();
-    rep.inserted = insert_reaccumulated(kg, &rows, true).await?;
+    let rows: Vec<(String, String, String)> = out.into_iter().collect();
+    rep.inserted = insert_reaccumulated(kg, &rows, true)?;
     Ok(rep)
 }

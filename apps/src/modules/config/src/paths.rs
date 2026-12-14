@@ -58,9 +58,6 @@ impl Paths {
     pub fn backup_dir(&self) -> PathBuf {
         self.data_dir().join("backup")
     }
-    pub fn vectors_dir(&self) -> PathBuf {
-        self.data_dir().join("vectors")
-    }
     pub fn runtime_dir(&self) -> PathBuf {
         self.data_dir().join("runtime")
     }
@@ -114,7 +111,6 @@ impl Paths {
             self.plugins_dir(),
             self.vault_root(),
             self.workspaces_root(),
-            self.vectors_dir(),
             self.runtime_dir(),
             self.logs_dir(),
         ] {

@@ -3,54 +3,33 @@
 //!   시맨틱 검색 → CQ-1 벡터 채널.
 //! - `TTING_OS_LIVE_MODEL=1`: `claude-haiku-5-5` 로 2단 충돌 판정 1회 + 커뮤니티 요약 1회.
 //!
-//! 둘 다 `TTING_OS_TEST_PG_URL` 이 필요하다.
+mod common;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use tting_os_base::AppResult;
-use tting_os_db::Db;
-use tting_os_db::sqlx;
 use tting_os_knowledge::memory::{Judge, RememberArgs};
 use tting_os_model::{JsonModel, ModelCall, ModelOutput};
 use tting_os_search::fetch::QualCtx;
-use tting_os_testkit::{Pools, TestCtx, copy_dir, repo_root};
 
-fn fixture_ctx(config: &str, app: Option<sqlx::PgPool>, kg: Option<sqlx::PgPool>) -> TestCtx {
-    let t = TestCtx::new(
-        config,
-        Pools {
-            app,
-            kg,
-        },
-    );
-    copy_dir(
-        &repo_root().join("src/modules/vault/tests/fixtures/good"),
-        &t.paths().vault_root(),
-    );
-    t.paths().ensure().unwrap();
-    t
-}
+use common::{app_i64, idx};
 
 #[tokio::test]
 async fn live_router_embedding_end_to_end() {
     let Ok(router_url) = std::env::var("TTING_OS_LIVE_EMBED_URL") else {
         return;
     };
-    let (Some(kgp), Some(app)) = (
-        tting_os_db::testing_db(Db::Kg).await,
-        tting_os_db::testing_db(Db::App).await,
-    ) else {
-        return;
-    };
-    let t = fixture_ctx(
-        &format!(
-            "people:\n  - {{handle: alex, me: true}}\nvaults:\n  work: {{title: window, default: true}}\n  home: {{title: 개인, personal: true}}\nembeddings:\n  router_url: {router_url}\n"
-        ),
-        Some(app.clone()),
-        Some(kgp.clone()),
+    let config = format!(
+        "people:\n  - {{handle: alex, me: true}}\nvaults:\n  work: {{title: window, default: true}}\n  home: {{title: 개인, personal: true}}\nembeddings:\n  router_url: {router_url}\n"
     );
+    let cfg = tting_os_config::parse(&config).unwrap();
+    let (t, _job) = common::fixture_with(
+        &config,
+        tting_os_knowledge::embed::for_index(&cfg.embeddings),
+    )
+    .await;
     let ctx = t.ctx.clone();
     let t = std::time::Instant::now();
     let rep = tting_os_knowledge::run_kg_sync(&ctx, true, false)
@@ -65,12 +44,7 @@ async fn live_router_embedding_end_to_end() {
     );
     assert!(emb.model.is_some());
     assert!(emb.embedded > 0 && emb.missed == 0);
-    let dim: i32 =
-        sqlx::query_scalar("SELECT vector_dims(vector::vector) FROM kg_embeddings LIMIT 1")
-            .fetch_one(&kgp)
-            .await
-            .unwrap();
-    assert_eq!(dim, 1024);
+    assert!(!idx(&ctx).vectors.is_empty());
     // 시맨틱 검색: 낱말이 겹치지 않는 질의도 의미로 찾는다
     for q in [
         "운영 환경에서 검색은 어떤 방식이야",
@@ -193,18 +167,12 @@ async fn live_haiku_conflict_gate_and_community() {
     if std::env::var("TTING_OS_LIVE_MODEL").ok().as_deref() != Some("1") {
         return;
     }
-    let (Some(kgp), Some(app)) = (
-        tting_os_db::testing_db(Db::Kg).await,
-        tting_os_db::testing_db(Db::App).await,
-    ) else {
-        return;
-    };
-    let t = fixture_ctx(
+    let (t, _job) = common::fixture(
         "people:\n  - {handle: alex, me: true}\nvaults:\n  work: {title: window, default: true}\n  home: {title: 개인, personal: true}\nknowledge:\n  community: {max_summaries: 1}\n",
-        Some(app.clone()),
-        Some(kgp.clone()),
-    );
+    )
+    .await;
     let ctx = t.ctx.clone();
+    let app = ctx.app_sqlite().unwrap().clone();
     tting_os_knowledge::run_kg_sync(&ctx, false, false)
         .await
         .unwrap();
@@ -230,18 +198,19 @@ async fn live_haiku_conflict_gate_and_community() {
     )
     .await
     .unwrap();
-    let pending: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM knowledge_checks WHERE a = $1 AND stage = 2 AND verdict = 'pending'",
+    let pending = app_i64(
+        &ctx,
+        &format!(
+            "SELECT count(*) FROM knowledge_checks WHERE a = 'cand:{}' AND stage = 2 AND verdict = 'pending'",
+            r.id
+        ),
     )
-    .bind(format!("cand:{}", r.id))
-    .fetch_one(&app)
-    .await
-    .unwrap();
+    .await;
     assert!(pending >= 1, "2단 의심 쌍이 있어야 한다");
     let sys = tting_os_knowledge::conflict_system(&ctx).unwrap();
     let n = tting_os_knowledge::memory::judge_pending(
         &app,
-        &kgp,
+        &idx(&ctx),
         &ctx.paths.vault_root(),
         &ctx.paths.runtime_dir(),
         &j,
@@ -251,7 +220,18 @@ async fn live_haiku_conflict_gate_and_community() {
     .await
     .unwrap();
     assert_eq!(n, 1);
-    let (v, stage, conf, reason): (String, i32, Option<f32>, Option<String>) = sqlx::query_as("SELECT verdict, stage, confidence, reason FROM knowledge_checks WHERE a = $1 AND verdict <> 'pending' ORDER BY created_at LIMIT 1").bind(format!("cand:{}", r.id)).fetch_one(&app).await.unwrap();
+    let cand = format!("cand:{}", r.id);
+    let (v, stage, conf, reason): (String, i64, Option<f64>, Option<String>) = app
+        .read(move |c| {
+            Ok(c.query_row(
+                "SELECT verdict, stage, confidence, reason FROM knowledge_checks WHERE a = ?1 AND verdict <> 'pending' ORDER BY created_at LIMIT 1",
+                [cand],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap())
+        })
+        .await
+        .unwrap();
     eprintln!(
         "[live-model] conflict gate: verdict={v} stage={stage} confidence={conf:?} reason={reason:?}"
     );

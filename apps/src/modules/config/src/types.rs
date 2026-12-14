@@ -21,7 +21,6 @@ pub struct Config {
     pub accounts: BTreeMap<String, AccountConfig>,
     pub people: Vec<Person>,
     pub models: Models,
-    pub kg: KgSettings,
     pub batches: BTreeMap<String, BatchLimit>,
     pub embeddings: EmbeddingSettings,
     pub outputs: OutputSettings,
@@ -237,31 +236,6 @@ pub struct RunSettings {
 pub struct WatchSettings {
     /// 하루 판정 모델 호출 상한. 비우면 watch 크레이트 기본값.
     pub daily_model_cap: Option<i64>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct KgSettings {
-    pub backend: String,
-    pub neo4j: Option<Neo4jSettings>,
-}
-
-impl Default for KgSettings {
-    fn default() -> Self {
-        Self {
-            backend: "postgres".into(),
-            neo4j: None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Neo4jSettings {
-    pub uri: String,
-    pub user: String,
-    /// 비밀번호는 키 저장소 `kg/neo4j_password` 에만 있다.
-    pub database: Option<String>,
 }
 
 /// 배치 한 번에 넣는 항목 수·글자 수 한도.

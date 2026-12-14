@@ -8,95 +8,21 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
-use tting_os_base::hash::{sha256_hex, urn_id};
+use tting_os_base::hash::urn_id;
 use tting_os_base::text::clip;
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_index::{Community, Edge, GraphView, Indexes};
 
 use crate::memory::Judge;
+use crate::nodes::{self, KgNode};
 
 pub const SKILL: &str = "knowledge/knowledge-community";
 const DIR: &str = "community";
-const MAX_ITER: usize = 30;
 const MAX_MEMBERS_IN_PROMPT: usize = 30;
 const MAX_MEMBERS_IN_FILE: usize = 200;
 
-/// 결정적 가중 레이블 전파. 간선 가중치 = 1 + 공통 이웃 수 (다리 간선이 커뮤니티를 합치지 않게).
-/// 반환: 노드 → 레이블.
-fn label_propagation(nodes: &[String], edges: &[(String, String)]) -> BTreeMap<String, String> {
-    let set: BTreeSet<&str> = nodes.iter().map(String::as_str).collect();
-    let mut adj: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    for (a, b) in edges {
-        if a == b || !set.contains(a.as_str()) || !set.contains(b.as_str()) {
-            continue;
-        }
-        adj.entry(a).or_default().insert(b);
-        adj.entry(b).or_default().insert(a);
-    }
-    let empty = BTreeSet::new();
-    let w = |a: &str, b: &str| -> usize {
-        let (x, y) = (adj.get(a).unwrap_or(&empty), adj.get(b).unwrap_or(&empty));
-        1 + x.intersection(y).count()
-    };
-    let mut label: BTreeMap<String, String> =
-        nodes.iter().map(|n| (n.clone(), n.clone())).collect();
-    for _ in 0..MAX_ITER {
-        let mut changed = false;
-        for n in &set {
-            let Some(nb) = adj.get(n) else { continue };
-            let mut cnt: BTreeMap<String, usize> = BTreeMap::new();
-            for m in nb {
-                *cnt.entry(label[*m].clone()).or_default() += w(n, m);
-            }
-            // 가장 무거운 레이블, 같으면 사전순 앞
-            let Some((best, bw)) = cnt
-                .iter()
-                .max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0)))
-                .map(|(l, c)| (l.clone(), *c))
-            else {
-                continue;
-            };
-            let cur = label[*n].clone();
-            if best != cur && bw > cnt.get(&cur).copied().unwrap_or(0) {
-                label.insert(n.to_string(), best);
-                changed = true;
-            }
-        }
-        if !changed {
-            break;
-        }
-    }
-    label
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Community {
-    pub id: String,
-    pub members: Vec<String>,
-    pub hash: String,
-}
-
-/// `min_size` 이상 커뮤니티 (크기 내림차순).
-fn detect(nodes: &[String], edges: &[(String, String)], min_size: usize) -> Vec<Community> {
-    let lab = label_propagation(nodes, edges);
-    let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (n, l) in lab {
-        groups.entry(l).or_default().push(n);
-    }
-    let mut out: Vec<Community> = groups
-        .into_values()
-        .filter(|m| m.len() >= min_size.max(2))
-        .map(|mut m| {
-            m.sort();
-            Community {
-                id: sha256_hex(&m[0])[..10].to_string(),
-                hash: sha256_hex(m.join("\n"))[..12].to_string(),
-                members: m,
-            }
-        })
-        .collect();
-    out.sort_by(|a, b| b.members.len().cmp(&a.members.len()).then(a.id.cmp(&b.id)));
-    out
+/// `min_size` 이상 커뮤니티 (크기 내림차순). 레이블 전파는 그래프 색인의 전체 계산을 쓴다.
+fn detect(nodes: &[String], edges: &[Edge], min_size: usize) -> Vec<Community> {
+    GraphView::new(nodes.to_vec(), edges.to_vec()).communities(min_size)
 }
 
 pub fn schema() -> Value {
@@ -108,17 +34,6 @@ pub fn schema() -> Value {
         },
         "required": ["label", "summary"]
     })
-}
-
-#[derive(Debug, Clone, sqlx::FromRow)]
-struct Row {
-    key: String,
-    #[sqlx(rename = "type")]
-    typ: Option<String>,
-    title: Option<String>,
-    description: Option<String>,
-    path: Option<String>,
-    vault: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -141,7 +56,7 @@ fn file_hash(path: &Path) -> Option<String> {
 /// 커뮤니티를 찾아 요약 파일을 쓴다 (바뀐 것만, 회차당 `max_summaries` 건).
 #[allow(clippy::too_many_arguments)]
 pub async fn run(
-    kg: &PgPool,
+    kg: &Indexes,
     vault_root: &Path,
     default_vault: &str,
     judge: &Judge,
@@ -150,24 +65,17 @@ pub async fn run(
     max_summaries: usize,
     now: DateTime<Utc>,
 ) -> AppResult<CommunityReport> {
-    let rows: Vec<Row> = sqlx::query_as(
-        "SELECT key, type, title, description, path, vault FROM nodes
-         WHERE kind = 'concept' AND NOT (frontmatter ? 'community') ORDER BY key",
-    )
-    .fetch_all(kg)
-    .await
-    .map_err(db_err)?;
-    let edges: Vec<(String, String)> =
-        sqlx::query_as("SELECT src, dst FROM edges WHERE kind IN ('ref','rel') ORDER BY src, dst")
-            .fetch_all(kg)
-            .await
-            .map_err(db_err)?;
+    let rows: Vec<KgNode> = nodes::of_kind(&kg.graph, "concept")?
+        .into_iter()
+        .filter(|n| n.frontmatter.get("community").is_none())
+        .collect();
+    let edges = crate::queries::view_edges(&nodes::edges(&kg.graph, &["ref", "rel"])?);
     let keys: Vec<String> = rows.iter().map(|r| r.key.clone()).collect();
-    let by_key: HashMap<&str, &Row> = rows.iter().map(|r| (r.key.as_str(), r)).collect();
+    let by_key: HashMap<&str, &KgNode> = rows.iter().map(|r| (r.key.as_str(), r)).collect();
     let mut deg: HashMap<&str, usize> = HashMap::new();
-    for (a, b) in &edges {
-        *deg.entry(a.as_str()).or_default() += 1;
-        *deg.entry(b.as_str()).or_default() += 1;
+    for e in &edges {
+        *deg.entry(e.src.as_str()).or_default() += 1;
+        *deg.entry(e.dst.as_str()).or_default() += 1;
     }
     let comms = detect(&keys, &edges, min_size);
     let mut rep = CommunityReport {
@@ -177,7 +85,7 @@ pub async fn run(
     let mut live: BTreeSet<(String, String)> = BTreeSet::new();
     let mut vaults: BTreeSet<String> = BTreeSet::new();
     for c in &comms {
-        let members: Vec<&Row> = c
+        let members: Vec<&KgNode> = c
             .members
             .iter()
             .filter_map(|k| by_key.get(k.as_str()).copied())
@@ -322,6 +230,16 @@ pub async fn run(
 mod tests {
     use super::*;
 
+    fn e(a: &str, b: &str) -> Edge {
+        Edge {
+            src: a.into(),
+            dst: b.into(),
+            kind: "ref".into(),
+            rel: String::new(),
+            inferred: false,
+        }
+    }
+
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
     }
@@ -329,18 +247,18 @@ mod tests {
     #[test]
     fn two_cliques_split() {
         let nodes = s(&["a1", "a2", "a3", "a4", "b1", "b2", "b3", "x"]);
-        let mut edges = Vec::new();
+        let mut edges: Vec<Edge> = Vec::new();
         for g in [
             ["a1", "a2", "a3", "a4"].as_slice(),
             ["b1", "b2", "b3"].as_slice(),
         ] {
             for i in 0..g.len() {
                 for j in i + 1..g.len() {
-                    edges.push((g[i].to_string(), g[j].to_string()));
+                    edges.push(e(g[i], g[j]));
                 }
             }
         }
-        edges.push(("a4".into(), "b1".into()));
+        edges.push(e("a4", "b1"));
         let c = detect(&nodes, &edges, 3);
         assert_eq!(c.len(), 2, "{c:?}");
         assert_eq!(c[0].members, s(&["a1", "a2", "a3", "a4"]));

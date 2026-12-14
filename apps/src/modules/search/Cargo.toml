@@ -7,12 +7,13 @@ publish.workspace = true
 [dependencies]
 tting-os-base.workspace = true
 tting-os-db.workspace = true
-sqlx.workspace = true
+tting-os-index.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
 
 [dev-dependencies]
-tting-os-db = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 tokio.workspace = true
+tempfile.workspace = true
+tting-os-testkit.workspace = true

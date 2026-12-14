@@ -40,5 +40,4 @@ ports: { app: 7990, memory: 7991 }
 autostart: true
 telemetry: { crash_reports: false, usage: false }
 
-kg: { backend: postgres }
 outputs: { enabled: false }

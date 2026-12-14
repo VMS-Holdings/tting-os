@@ -38,8 +38,10 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         |c, a, _| async move {
             let store = c.memory_sqlite()?;
             let q = require_str(&a, "q")?;
+            let text = tting_os_index::read_text(&c.paths.index_dir());
             let rows = query::search_items(
                 store,
+                text.as_deref(),
                 q,
                 str_arg(&a, "kind"),
                 str_arg(&a, "source"),
@@ -322,9 +324,15 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         vec![req("channel", string()), arg("q", string()), limit_arg()],
         |c, a, _| async move {
             let ch = require_str(&a, "channel")?;
-            let rows =
-                query::channel_messages(c.memory_sqlite()?, ch, str_arg(&a, "q"), list_limit(&a))
-                    .await?;
+            let text = tting_os_index::read_text(&c.paths.index_dir());
+            let rows = query::channel_messages(
+                c.memory_sqlite()?,
+                text.as_deref(),
+                ch,
+                str_arg(&a, "q"),
+                list_limit(&a),
+            )
+            .await?;
             Ok(ToolOutput::new(
                 format!("{ch} 글 {}건", rows.len()),
                 json!({"items": query::briefs(&rows)}),

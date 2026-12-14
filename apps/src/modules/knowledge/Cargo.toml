@@ -19,7 +19,6 @@ tting-os-vault.workspace = true
 tting-os-search.workspace = true
 tting-os-index.workspace = true
 tting-os-app.workspace = true
-sqlx.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true
@@ -29,8 +28,6 @@ async-trait.workspace = true
 chrono.workspace = true
 regex.workspace = true
 reqwest.workspace = true
-flate2.workspace = true
-neo4rs = { workspace = true, features = ["json"] }
 
 [features]
 # 통합 시험용 결정적 임베더 `embed::HashEmbedder`.
@@ -38,8 +35,8 @@ testing = []
 
 [dev-dependencies]
 tting-os-knowledge = { path = ".", features = ["testing"] }
-tting-os-db = { workspace = true, features = ["testing"] }
 tting-os-testkit.workspace = true
+axum.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
 walkdir.workspace = true

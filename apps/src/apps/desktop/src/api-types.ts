@@ -483,12 +483,6 @@ export interface Vault {
   path: string
 }
 
-export interface KgSettings {
-  backend: 'postgres' | 'neo4j'
-  neo4j: { uri: string; user: string; database?: string | null; connected?: boolean } | null
-  indexed_at?: string | null
-}
-
 
 export const WATCH_STATES = ['wait', 'pause', 'done'] as const
 export type WatchState = (typeof WATCH_STATES)[number]
