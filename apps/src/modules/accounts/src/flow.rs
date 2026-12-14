@@ -1,4 +1,4 @@
-//! 연결 흐름 (05 §1 · §3): 서버 찾기 → 클라이언트 고르기 → 인가 주소 · device 코드 → 콜백 · 토큰 교환 → 사람 확인 → 저장.
+//! 연결 흐름: 서버 찾기 → 클라이언트 고르기 → 인가 주소 · device 코드 → 콜백 · 토큰 교환 → 사람 확인 → 저장.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
+use tting_os_base::{AppError, AppResult, vars};
 use tting_os_config::{Config, Paths};
 use tting_os_secrets::SecretStore;
 
@@ -24,7 +24,7 @@ const PENDING_TTL: Duration = Duration::from_secs(15 * 60);
 const CIMD_RETRY: Duration = Duration::from_secs(60);
 static CIMD_HOSTED: LazyLock<Mutex<HashMap<String, (bool, Instant)>>> =
     LazyLock::new(Default::default);
-/// tting 공용 OAuth 연결은 tting 서버 쪽이 아직 없다 (09 C1). 열리면 서버가 알려 준 값으로 켠다.
+/// tting 공용 OAuth 연결은 tting 서버 쪽이 아직 없다. 열리면 서버가 알려 준 값으로 켠다.
 pub const TTING_SHARED_AVAILABLE: bool = false;
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const CUSTOM_IDENTITY_TOOLS: [(&str, &str); 4] = [
@@ -212,18 +212,18 @@ pub struct Flows {
 }
 
 fn method_unavailable(t: &Target, m: Method) -> AppError {
-    let mut vars = serde_json::Map::new();
-    vars.insert("method".into(), m.as_str().into());
-    vars.insert("provider".into(), t.provider.clone().into());
     AppError::invalid(format!(
         "{} is not available for {}",
         m.as_str(),
         t.provider
     ))
-    .with_key("server.error.oauth_method_unavailable", vars)
+    .with_key(
+        "server.error.oauth_method_unavailable",
+        vars(&[("method", m.as_str()), ("provider", &t.provider)]),
+    )
 }
 
-/// 공용 연결은 tting 서버가 시크릿을 들고 대신 교환한다 (05 §2). 서버 쪽이 열리기 전에는 늘 없음.
+/// 공용 연결은 tting 서버가 시크릿을 들고 대신 교환한다. 서버 쪽이 열리기 전에는 늘 없음.
 fn tting_shared_client(def: Option<&Provider>, cfg: &Config) -> Option<String> {
     if !TTING_SHARED_AVAILABLE || !cfg.tting.shared_oauth || !def.is_some_and(|p| p.tting_shared) {
         return None;
@@ -365,7 +365,7 @@ impl Flows {
             if let Some(id) = client {
                 who.method = m;
                 who.client_id = id;
-                return Ok((self.browser(env, who), None));
+                return Ok((self.browser(env, who)?, None));
             }
         }
         match req.method {
@@ -386,7 +386,7 @@ impl Flows {
         Ok(id)
     }
 
-    fn browser(&self, env: &Env, who: Grantee) -> Outcome {
+    fn browser(&self, env: &Env, who: Grantee) -> AppResult<Outcome> {
         let state = random_token();
         let verifier = random_token();
         let mut params: Vec<(&str, String)> = vec![
@@ -401,8 +401,12 @@ impl Flows {
         if !who.scope.is_empty() {
             params.push(("scope", who.scope.clone()));
         }
-        let mut url = url::Url::parse(&who.auth.authorization_endpoint)
-            .unwrap_or_else(|_| url::Url::parse("about:blank").expect("url"));
+        let mut url = url::Url::parse(&who.auth.authorization_endpoint).map_err(|e| {
+            AppError::unavailable(format!(
+                "invalid authorization_endpoint {}: {e}",
+                who.auth.authorization_endpoint
+            ))
+        })?;
         url.query_pairs_mut().extend_pairs(params);
         let method = who.method;
         let mut pending = self.pending.lock().expect("pending");
@@ -416,10 +420,10 @@ impl Flows {
                 created: Instant::now(),
             },
         );
-        Outcome::Browser {
+        Ok(Outcome::Browser {
             url: url.to_string(),
             method,
-        }
+        })
     }
 
     /// `state` 하나에 한 번. 모르는 · 지난 `state` 는 토큰 교환 없이 실패한다.

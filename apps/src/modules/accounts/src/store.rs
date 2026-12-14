@@ -1,5 +1,5 @@
 //! 계정 저장: 키 저장소 `accounts/<계정>/oauth` · `/token` 과 config.yml `accounts.<계정>`.
-//! config 항목은 `{source, provider, method, mcp_url, vault, identity}` 만 쓴다 (05 §4).
+//! config 항목은 `{source, provider, method, mcp_url, vault, identity}` 만 쓴다.
 
 use serde_yaml::{Mapping, Value as Yaml};
 use tting_os_base::{AppError, AppResult};
@@ -60,7 +60,6 @@ pub fn identity_of(a: &AccountConfig) -> (Option<String>, Option<String>) {
             let s = |k: &str| m.get(k).and_then(Yaml::as_str).map(str::to_string);
             (s("id"), s("label"))
         }
-        Some(Yaml::String(s)) => (None, Some(s.clone())),
         _ => (None, None),
     }
 }
@@ -133,7 +132,7 @@ pub fn identity_op(name: &str, id: &Identity) -> EditOp {
     EditOp::set(&["accounts", name, "identity"], identity_yaml(id))
 }
 
-pub fn account_entry(n: &NewAccount<'_>) -> Yaml {
+fn account_entry(n: &NewAccount<'_>) -> Yaml {
     let mut m = Mapping::new();
     if let Some(s) = n.source {
         m.insert("source".into(), s.into());
@@ -170,7 +169,7 @@ pub fn remove_account(paths: &Paths, cfg: &Config, name: &str) -> AppResult<()> 
     tting_os_config::edit_config_file(paths, None, &[op]).map(|_| ())
 }
 
-/// 연결한 본인을 명부 `me` 에 잇는다 (b06 §2). 명부가 비면 `me` 를 만들고, `me` 에 그 소스 값이 없으면 채운다.
+/// 연결한 본인을 명부 `me` 에 잇는다. 명부가 비면 `me` 를 만들고, `me` 에 그 소스 값이 없으면 채운다.
 pub fn roster_ops(cfg: &Config, source: &str, value: &str, id: &Identity) -> Vec<EditOp> {
     if value.is_empty() || !matches!(source, "linear" | "slack" | "github") {
         return vec![];

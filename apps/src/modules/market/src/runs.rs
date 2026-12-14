@@ -1,7 +1,8 @@
-//! 클라우드 실행 (03 §6): tting 이 돌리고, 결과는 `~/.tting/market/runs/<id>/` 에 Artifact 로 남긴다.
+//! 클라우드 실행: tting 이 돌리고, 결과는 `~/.tting/market/runs/<id>/` 에 Artifact 로 남긴다.
 
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
+use tting_os_server_kit::NoticeLevel;
 use tting_os_tting::paths;
 use tting_os_tting::port::{CloudRun, CloudRunRequest, RunStart};
 
@@ -117,15 +118,15 @@ async fn settle(m: &Market, row: &Run, cr: &CloudRun) -> AppResult<()> {
     emit(m, &row.id, &row.sku_id, cr.state.as_str());
     if cr.state == tting_os_tting::port::RunState::Succeeded {
         m.notice(
+            NoticeLevel::Info,
             "server.notice.market_run_done",
             json!({"name": row.name}),
-            "info",
         );
     } else {
         m.notice(
+            NoticeLevel::Error,
             "server.notice.market_run_failed",
             json!({"name": row.name, "reason": error.unwrap_or_else(|| cr.state.as_str().into())}),
-            "error",
         );
     }
     Ok(())
@@ -171,5 +172,5 @@ fn emit(m: &Market, run: &str, sku_id: &str, state: &str) {
         "market_run",
         json!({"run": run, "sku_id": sku_id, "state": state}),
     );
-    m.ctx.events.emit("changed", json!({"scope": "market"}));
+    m.ctx.events.changed("market");
 }

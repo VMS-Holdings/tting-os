@@ -1,5 +1,9 @@
 //! HTTP `Range: bytes=...` (단일 범위) — 206 / 416 판정.
 
+use base64::Engine;
+use base64::alphabet;
+use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ByteRange {
     /// 범위 없음·문법 오류 → 전체 200
@@ -72,36 +76,24 @@ pub fn parse(header: Option<&str>, len: u64) -> ByteRange {
     }
 }
 
-/// 의존성 없는 base64 디코더 (페이지 `body_base64`).
+/// 페이지 `body_base64`. 플러그인마다 표준 · URL 알파벳, 덧붙임 유무가 달라 모두 받는다.
 pub fn base64_decode(s: &str) -> Option<Vec<u8>> {
-    fn val(c: u8) -> Option<u32> {
-        Some(match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' | b'-' => 62,
-            b'/' | b'_' => 63,
-            _ => return None,
-        } as u32)
-    }
-    let clean: Vec<u8> = s
-        .bytes()
-        .filter(|c| !c.is_ascii_whitespace() && *c != b'=')
+    const LENIENT: GeneralPurpose = GeneralPurpose::new(
+        &alphabet::STANDARD,
+        GeneralPurposeConfig::new()
+            .with_decode_padding_mode(DecodePaddingMode::Indifferent)
+            .with_decode_allow_trailing_bits(true),
+    );
+    let clean: String = s
+        .chars()
+        .filter(|c| !c.is_ascii_whitespace())
+        .map(|c| match c {
+            '-' => '+',
+            '_' => '/',
+            c => c,
+        })
         .collect();
-    let mut out = Vec::with_capacity(clean.len() * 3 / 4);
-    for chunk in clean.chunks(4) {
-        let mut n = 0u32;
-        for (i, c) in chunk.iter().enumerate() {
-            n |= val(*c)? << (18 - 6 * i);
-        }
-        match chunk.len() {
-            4 => out.extend_from_slice(&[(n >> 16) as u8, (n >> 8) as u8, n as u8]),
-            3 => out.extend_from_slice(&[(n >> 16) as u8, (n >> 8) as u8]),
-            2 => out.push((n >> 16) as u8),
-            _ => return None,
-        }
-    }
-    Some(out)
+    LENIENT.decode(clean).ok()
 }
 
 #[cfg(test)]
@@ -124,6 +116,7 @@ mod tests {
         assert_eq!(parse(Some("bytes=0-1,5-6"), 100), ByteRange::Full);
         assert_eq!(parse(Some("bytes=0-"), 0), ByteRange::Unsatisfiable);
         assert_eq!(base64_decode("aGVsbG8=").unwrap(), b"hello");
+        assert_eq!(base64_decode("aGVs\nbG8").unwrap(), b"hello");
     }
 
     proptest! {
@@ -144,14 +137,9 @@ mod tests {
 
         #[test]
         fn b64_roundtrip(bytes in prop::collection::vec(any::<u8>(), 0..64)) {
-            // 간단 인코더로 왕복 확인
-            const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-            let mut s = String::new();
-            for c in bytes.chunks(3) {
-                let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-                for i in 0..=c.len() { s.push(T[(n >> (18 - 6 * i) & 63) as usize] as char); }
-            }
-            prop_assert_eq!(base64_decode(&s).unwrap(), bytes);
+            use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+            prop_assert_eq!(base64_decode(&STANDARD.encode(&bytes)).unwrap(), bytes.clone());
+            prop_assert_eq!(base64_decode(&URL_SAFE_NO_PAD.encode(&bytes)).unwrap(), bytes);
         }
     }
 }

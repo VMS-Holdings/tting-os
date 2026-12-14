@@ -30,6 +30,9 @@ url.workspace = true
 # 시험용 가짜 경계 `fake` (FakeTokens · FakeHttp).
 fake = []
 
+[features]
+fake = ["tting-os-accounts/fake"]
+
 [dev-dependencies]
 tting-os-collect = { path = ".", features = ["fake"] }
 tting-os-db = { workspace = true, features = ["testing"] }

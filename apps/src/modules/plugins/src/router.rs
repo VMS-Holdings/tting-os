@@ -1,4 +1,4 @@
-//! `GET|HEAD /plugins/{id}/{*path}` → 플러그인 `page`. 정적 UI 는 앱 서버가 아니라 데스크톱 커스텀 프로토콜이 낸다 (b02 §6-1).
+//! `GET|HEAD /plugins/{id}/{*path}` → 플러그인 `page`. 정적 UI 는 앱 서버가 아니라 데스크톱 커스텀 프로토콜이 낸다.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -180,10 +180,9 @@ async fn file_response(
         ByteRange::Part(s, e) => (StatusCode::PARTIAL_CONTENT, s, e),
         ByteRange::Unsatisfiable => {
             let mut r = plain(StatusCode::RANGE_NOT_SATISFIABLE, "");
-            r.headers_mut().insert(
-                header::CONTENT_RANGE,
-                HeaderValue::from_str(&format!("bytes */{len}")).unwrap(),
-            );
+            if let Ok(v) = HeaderValue::from_str(&format!("bytes */{len}")) {
+                r.headers_mut().insert(header::CONTENT_RANGE, v);
+            }
             r.headers_mut()
                 .insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
             return r;
@@ -206,11 +205,10 @@ async fn file_response(
     }
     h.insert(header::CONTENT_LENGTH, HeaderValue::from(n));
     h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-    if status == StatusCode::PARTIAL_CONTENT {
-        h.insert(
-            header::CONTENT_RANGE,
-            HeaderValue::from_str(&format!("bytes {start}-{end}/{len}")).unwrap(),
-        );
+    if status == StatusCode::PARTIAL_CONTENT
+        && let Ok(v) = HeaderValue::from_str(&format!("bytes {start}-{end}/{len}"))
+    {
+        h.insert(header::CONTENT_RANGE, v);
     }
     if csp {
         h.insert(

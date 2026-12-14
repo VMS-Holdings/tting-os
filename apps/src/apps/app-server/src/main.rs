@@ -14,6 +14,7 @@ const APP_TOOL_SKILLS: [&str; 4] = [
     "app-sessions/app-mcp-tools-outputs",
 ];
 const WORK_TOOL_SKILLS: [&str; 1] = ["app-sessions/work-mcp-tools"];
+const CONNECT_TOOL_SKILLS: [&str; 1] = ["app-sessions/connect-mcp-tools"];
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -27,8 +28,8 @@ async fn main() -> anyhow::Result<()> {
 
     let rpc = Arc::new(build_rpc(&ctx));
     let (app_tools, work_tools) = build_tools(&ctx)?;
-    let mut connect_tools = ToolRegistry::new("tting-os-connect", &[]);
-    tting_os_connect::tools(ctx.clone(), &mut connect_tools)?;
+    let mut connect_tools = ToolRegistry::new("tting-os-connect", &CONNECT_TOOL_SKILLS);
+    tting_os_connect::tools(ctx.clone(), rpc.clone(), &mut connect_tools)?;
     spawn_loops(&ctx);
 
     let guarded = Router::new()

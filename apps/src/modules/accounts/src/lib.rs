@@ -1,8 +1,9 @@
-//! 서드파티 MCP 계정 연결 (05). 앱 서버에서만 돈다: 연결 흐름 · 콜백 · 단일 갱신자 · `accounts.*` RPC.
+//! 서드파티 MCP 계정 연결. 앱 서버에서만 돈다: 연결 흐름 · 콜백 · 단일 갱신자 · `accounts.*` RPC.
 //! 토큰은 키 저장소에만 있고, 다른 프로세스는 내부 RPC `accounts.access_token` 으로 받아 간다.
 
 pub mod client;
 pub mod clients;
+#[cfg(any(test, feature = "fake"))]
 pub mod fake;
 pub mod flow;
 pub mod http;
@@ -26,73 +27,88 @@ use tting_os_base::{AppError, AppResult};
 use tting_os_i18n::Vars;
 use tting_os_runtime::Ctx;
 use tting_os_secrets::{SecretKey, SecretString};
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_os_server_kit::{AgentClient, NoArgs, NoticeLevel, Rpc};
 
 use crate::clients::{ClientCache, MemoryClientCache, PgClientCache};
 use crate::flow::{CallbackQuery, Connected, Env, Flows, Outcome, Request, Target};
 use crate::http::{Http, LiveHttp};
 use crate::providers::{CUSTOM, CUSTOM_NAME_KEY, Method, PROVIDERS};
-use crate::refresher::{Deps, Refresher};
+use crate::refresher::{Deps, Issued, Refresher};
 
-static FLOWS: LazyLock<Flows> = LazyLock::new(Flows::default);
-static REFRESHER: LazyLock<Refresher> = LazyLock::new(Refresher::default);
-static MEMORY_CLIENTS: LazyLock<Arc<MemoryClientCache>> = LazyLock::new(Arc::default);
-static HTTP: LazyLock<Arc<LiveHttp>> = LazyLock::new(Arc::default);
 const KICK_TIMEOUT: Duration = Duration::from_secs(5);
 const REFRESH_EVERY: Duration = Duration::from_secs(60);
+
+/// 단일 갱신자가 프로세스에 하나여야 해서 Ctx 마다가 아니라 프로세스에 하나 둔다.
+#[derive(Default)]
+struct Accounts {
+    flows: Flows,
+    refresher: Refresher,
+    memory_clients: Arc<MemoryClientCache>,
+    http: Arc<LiveHttp>,
+}
+
+static ACCOUNTS: LazyLock<Accounts> = LazyLock::new(Accounts::default);
 
 fn client_cache(ctx: &Ctx) -> Arc<dyn ClientCache> {
     match ctx.app_db.clone() {
         Some(p) => Arc::new(PgClientCache(p)),
-        None => MEMORY_CLIENTS.clone(),
+        None => ACCOUNTS.memory_clients.clone(),
     }
 }
 
 /// 앱 서버가 바깥으로 쓰는 HTTP 하나.
-pub fn http_client() -> Arc<dyn Http> {
-    HTTP.clone()
-}
-
-pub fn app_port(ctx: &Ctx) -> u16 {
-    tting_os_base::ports::env_port("TTING_OS_APP_PORT", ctx.config().ports.app)
+pub fn http() -> Arc<dyn Http> {
+    ACCOUNTS.http.clone()
 }
 
 fn env(ctx: &Ctx) -> Env {
+    let cfg = ctx.config();
     Env {
-        cfg: ctx.config(),
+        redirect_uri: flow::redirect_uri(cfg.ports.app_port()),
+        cfg,
         paths: ctx.paths.clone(),
-        http: HTTP.clone(),
+        http: ACCOUNTS.http.clone(),
         secrets: ctx.secrets.clone(),
         clients: client_cache(ctx),
-        redirect_uri: flow::redirect_uri(app_port(ctx)),
         cimd_url: flow::CIMD_URL.into(),
     }
 }
 
 fn notify_reauth(ctx: &Ctx) -> impl Fn(&str) + Send + Sync + '_ {
     move |account: &str| {
-        let mut v = Vars::new();
-        v.insert("account".into(), account.into());
-        ctx.events.emit("changed", json!({"scope": "accounts"}));
-        ctx.events.emit(
-            "notice",
-            json!({"key": "server.notice.account_needs_reauth", "vars": v.clone(), "text": ctx.t("server.notice.account_needs_reauth", &v), "level": "warn", "route": settings_route()}),
+        ctx.events.changed("accounts");
+        ctx.events.notice(
+            NoticeLevel::Warn,
+            "server.notice.account_needs_reauth",
+            json!({"account": account}),
+            Some(settings_route()),
         );
     }
 }
 
+fn deps<'a>(ctx: &'a Ctx, on_reauth: &'a (dyn Fn(&str) + Send + Sync)) -> Deps<'a> {
+    Deps {
+        secrets: ctx.secrets.as_ref(),
+        http: ACCOUNTS.http.as_ref(),
+        on_reauth,
+    }
+}
+
+async fn issue(ctx: &Ctx, account: &str, resource: Option<&str>) -> AppResult<Issued> {
+    let on_reauth = notify_reauth(ctx);
+    ACCOUNTS
+        .refresher
+        .access_token(
+            &deps(ctx, &on_reauth),
+            &account.trim().to_ascii_lowercase(),
+            resource,
+        )
+        .await
+}
+
 /// 앱 서버 안에서 계정 토큰이 필요한 곳(outputs 등)이 부른다. 갱신은 단일 갱신자가 한다.
 pub async fn access_token(ctx: &Ctx, account: &str, resource: Option<&str>) -> AppResult<String> {
-    let on_reauth = notify_reauth(ctx);
-    let deps = Deps {
-        secrets: ctx.secrets.as_ref(),
-        http: HTTP.as_ref() as &dyn Http,
-        on_reauth: &on_reauth,
-    };
-    Ok(REFRESHER
-        .access_token(&deps, &account.trim().to_ascii_lowercase(), resource)
-        .await?
-        .access_token)
+    Ok(issue(ctx, account, resource).await?.access_token)
 }
 
 #[derive(Debug, Deserialize)]
@@ -133,7 +149,6 @@ struct TokenArgs {
     resource: Option<String>,
 }
 
-/// `accounts.list` · `connect` · `add_custom_mcp` · `remove` · `set_write` · `set_my_app`.
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "accounts.list", |c, _: NoArgs| async move {
@@ -167,26 +182,13 @@ pub fn internal_rpc(ctx: Arc<Ctx>) -> Rpc {
         &ctx,
         "accounts.access_token",
         |c, a: TokenArgs| async move {
-            let on_reauth = notify_reauth(&c);
-            let deps = Deps {
-                secrets: c.secrets.as_ref(),
-                http: HTTP.as_ref() as &dyn Http,
-                on_reauth: &on_reauth,
-            };
-            let i = REFRESHER
-                .access_token(
-                    &deps,
-                    &a.account.trim().to_ascii_lowercase(),
-                    a.resource.as_deref(),
-                )
-                .await?;
+            let i = issue(&c, &a.account, a.resource.as_deref()).await?;
             Ok(json!({"access_token": i.access_token, "expires_at": i.expires_at}))
         },
     );
     r
 }
 
-/// `GET /oauth/callback` · `POST /internal/call`.
 pub fn router(ctx: Arc<Ctx>) -> Router {
     let internal = Arc::new(internal_rpc(ctx.clone()));
     Router::new()
@@ -211,22 +213,16 @@ async fn internal_call(
     Json(rpc.call_envelope(&m, a).await).into_response()
 }
 
-/// 루프: 만료가 가까운 토큰을 미리 갱신한다.
 pub fn spawn_loops(ctx: Arc<Ctx>) {
-    if std::env::var("TTING_OS_NO_LOOPS").is_ok() {
-        return;
-    }
-    tting_os_runtime::every("accounts-refresh", REFRESH_EVERY, move || {
+    tting_os_runtime::every("accounts.refresh", REFRESH_EVERY, move || {
         let ctx = ctx.clone();
         async move {
             let names: Vec<String> = ctx.config().accounts.keys().cloned().collect();
             let on_reauth = notify_reauth(&ctx);
-            let deps = Deps {
-                secrets: ctx.secrets.as_ref(),
-                http: HTTP.as_ref() as &dyn Http,
-                on_reauth: &on_reauth,
-            };
-            REFRESHER.refresh_due(&deps, &names).await;
+            ACCOUNTS
+                .refresher
+                .refresh_due(&deps(&ctx, &on_reauth), &names)
+                .await;
             Ok(())
         }
     });
@@ -234,7 +230,7 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
 
 pub async fn begin(ctx: &Arc<Ctx>, target: Target, req: Request) -> AppResult<Outcome> {
     let e = env(ctx);
-    let (out, device) = FLOWS.begin(&e, target, req).await?;
+    let (out, device) = ACCOUNTS.flows.begin(&e, target, req).await?;
     if let Some(w) = device {
         let ctx = ctx.clone();
         tokio::spawn(async move {
@@ -246,7 +242,7 @@ pub async fn begin(ctx: &Arc<Ctx>, target: Target, req: Request) -> AppResult<Ou
 }
 
 async fn callback(State(ctx): State<Arc<Ctx>>, Query(q): Query<CallbackQuery>) -> Response {
-    let res = FLOWS.finish(&env(&ctx), q).await;
+    let res = ACCOUNTS.flows.finish(&env(&ctx), q).await;
     let (status, ok, detail) = match &res {
         Ok(c) => (StatusCode::OK, true, who(&ctx, c)),
         Err(e @ (AppError::Invalid(_) | AppError::Forbidden(_))) => {
@@ -276,14 +272,15 @@ fn who(ctx: &Ctx, c: &Connected) -> String {
 fn connected(ctx: &Arc<Ctx>, res: AppResult<Connected>) {
     match res {
         Ok(c) => {
-            let _ = ctx.reload_config();
-            let mut v = Vars::new();
-            v.insert("provider".into(), ctx.t(c.name_key, &Vars::new()).into());
-            v.insert("identity".into(), who(ctx, &c).into());
-            ctx.events.emit("changed", json!({"scope": "accounts"}));
-            ctx.events.emit(
-                "notice",
-                json!({"key": "server.notice.account_connected", "vars": v.clone(), "text": ctx.t("server.notice.account_connected", &v), "level": "info", "route": settings_route()}),
+            if let Err(e) = ctx.reload_config() {
+                tracing::warn!(error = %e, "config reload after connect failed");
+            }
+            ctx.events.changed("accounts");
+            ctx.events.notice(
+                NoticeLevel::Info,
+                "server.notice.account_connected",
+                json!({"provider": ctx.t(c.name_key, &Vars::new()), "identity": who(ctx, &c)}),
+                Some(settings_route()),
             );
             tracing::info!(provider = %c.provider, account = %c.account, "account connected");
             if let Some(src) = c.source {
@@ -291,12 +288,12 @@ fn connected(ctx: &Arc<Ctx>, res: AppResult<Connected>) {
             }
         }
         Err(e) => {
-            let mut v = Vars::new();
-            v.insert("reason".into(), message(ctx, &e).into());
             tracing::warn!(error = %tting_os_scrub::scrubbed_line(&e.to_string(), 300), "account connect failed");
-            ctx.events.emit(
-                "notice",
-                json!({"key": "server.notice.account_connect_failed", "vars": v.clone(), "text": ctx.t("server.notice.account_connect_failed", &v), "level": "error", "route": settings_route()}),
+            ctx.events.notice(
+                NoticeLevel::Error,
+                "server.notice.account_connect_failed",
+                json!({"reason": message(ctx, &e)}),
+                Some(settings_route()),
             );
         }
     }
@@ -306,17 +303,13 @@ fn settings_route() -> Value {
     json!({"screen": "settings", "tab": "connections"})
 }
 
-/// 새 계정을 바로 한 번 모으게 memory 서버를 깨운다 (b06 §2). 꺼져 있으면 다음 회차에.
+/// 새 계정을 바로 한 번 모으게 memory 서버를 깨운다. 꺼져 있으면 다음 회차에 모은다.
 async fn collect_now(ctx: Arc<Ctx>, source: &'static str) {
-    let port = tting_os_base::ports::env_port("TTING_OS_MEMORY_PORT", ctx.config().ports.memory);
-    let url = format!("http://{}:{port}/agent/call", tting_os_base::ports::HOST);
-    let res = reqwest::Client::new()
-        .post(url)
-        .timeout(KICK_TIMEOUT)
-        .json(&json!({"method": "memory.collect_now", "args": {"source": source}}))
-        .send()
-        .await;
-    if let Err(e) = res {
+    let memory = AgentClient::new(&ctx.config().ports.memory_url(), KICK_TIMEOUT);
+    if let Err(e) = memory
+        .call(None, "memory.collect_now", json!({"source": source}))
+        .await
+    {
         tracing::debug!(error = %e, source, "memory collect_now not sent");
     }
 }
@@ -443,7 +436,7 @@ async fn list(ctx: &Arc<Ctx>) -> AppResult<Value> {
         "providers": providers,
         "custom": {"name_key": CUSTOM_NAME_KEY, "accounts": rows.into_iter().filter(|r| r.provider != providers::TTING.id).collect::<Vec<_>>()},
         "shared_oauth": cfg.tting.shared_oauth,
-        "redirect_uri": flow::redirect_uri(app_port(ctx)),
+        "redirect_uri": flow::redirect_uri(cfg.ports.app_port()),
     }))
 }
 
@@ -456,7 +449,7 @@ pub async fn remove(ctx: &Arc<Ctx>, account: &str) -> AppResult<Value> {
     }
     let mut revoked = false;
     if let Some(b) = &bundle {
-        revoked = flow::revoke(HTTP.as_ref(), b).await;
+        revoked = flow::revoke(ACCOUNTS.http.as_ref(), b).await;
         if b.method == Method::Dcr.as_str() && !client_shared(ctx, account, &b.client_id).await {
             client_cache(ctx).delete_client(&b.client_id).await?;
         }
@@ -464,7 +457,7 @@ pub async fn remove(ctx: &Arc<Ctx>, account: &str) -> AppResult<Value> {
     store::delete_account_secrets(ctx.secrets.as_ref(), account).await?;
     store::remove_account(&ctx.paths, &cfg, account)?;
     ctx.reload_config()?;
-    ctx.events.emit("changed", json!({"scope": "accounts"}));
+    ctx.events.changed("accounts");
     Ok(json!({"account": account, "removed": true, "revoked": revoked}))
 }
 
@@ -480,7 +473,7 @@ async fn client_shared(ctx: &Ctx, account: &str, client_id: &str) -> bool {
     false
 }
 
-/// 켜면 쓰기 스코프로 추가 동의를 받는다 (05 §3-5). 끄면 이 계정으로 외부에 쓰지 않는다.
+/// 켜면 쓰기 스코프로 추가 동의를 받는다. 끄면 이 계정으로 외부에 쓰지 않는다.
 async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Value> {
     let cfg = ctx.config();
     let a = store::require_account(&cfg, account)?;
@@ -489,7 +482,7 @@ async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Va
             b.write = false;
             store::save_bundle(ctx.secrets.as_ref(), account, &b).await?;
         }
-        ctx.events.emit("changed", json!({"scope": "accounts"}));
+        ctx.events.changed("accounts");
         return Ok(json!({"account": account, "write": false}));
     }
     let target = match (store::extra(a, "provider"), store::extra(a, "mcp_url")) {
@@ -522,6 +515,6 @@ async fn set_my_app(ctx: &Arc<Ctx>, a: MyAppArgs) -> AppResult<Value> {
         None => {}
     }
     let secret_set = ctx.secrets.get(&key).await?.is_some();
-    ctx.events.emit("changed", json!({"scope": "accounts"}));
+    ctx.events.changed("accounts");
     Ok(json!({"provider": p.id, "client_id": client_id, "secret_set": secret_set}))
 }

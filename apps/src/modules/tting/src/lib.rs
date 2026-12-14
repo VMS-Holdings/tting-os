@@ -1,4 +1,4 @@
-//! tting 서비스 어댑터 (03 §3): 로그인 · 마켓 · 클라우드 실행. 로그인 토큰은 accounts 의 계정 `tting` 으로 둔다
+//! tting 서비스 어댑터: 로그인 · 마켓 · 클라우드 실행. 로그인 토큰은 accounts 의 계정 `tting` 으로 둔다
 //! (키 저장소 `accounts/tting/oauth`, 갱신은 accounts 단일 갱신자).
 
 pub mod live;
@@ -47,7 +47,7 @@ pub fn live(ctx: &Arc<Ctx>) -> Arc<dyn TtingMarket> {
     Arc::new(LiveTting {
         api_url: c.tting.api_url,
         mcp_url: c.tting.mcp_url,
-        http: tting_os_accounts::http_client(),
+        http: tting_os_accounts::http(),
         tokens: Arc::new(CtxTokens(ctx.clone())),
     })
 }
@@ -56,7 +56,6 @@ pub async fn signed_in(ctx: &Ctx) -> bool {
     matches!(store::load_bundle(ctx.secrets.as_ref(), ACCOUNT).await, Ok(Some(b)) if !b.needs_reauth)
 }
 
-/// `tting.status` · `tting.sign_in` · `tting.sign_out` (01 §5).
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "tting.status", |c, _: NoArgs| async move {
@@ -82,7 +81,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         if known {
             tting_os_accounts::remove(&c, ACCOUNT).await?;
         }
-        c.events.emit("changed", json!({"scope": "tting"}));
+        c.events.changed("tting");
         Ok(json!({"signed_in": false}))
     });
     r

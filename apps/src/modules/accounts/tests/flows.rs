@@ -1,15 +1,8 @@
-//! 05 §8 시나리오 1~7 + "토큰은 키 저장소 밖 어디에도 없다". 가짜 인가 서버 · MCP 서버를 로컬 HTTP 로 띄운다.
+//! 연결 시나리오 1~7 + "토큰은 키 저장소 밖 어디에도 없다". 가짜 인가 서버 · MCP 서버를 로컬 HTTP 로 띄운다.
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
-use axum::extract::{Form, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
 use serde_json::{Value, json};
 use tting_os_accounts::clients::{ClientCache, MemoryClientCache};
 use tting_os_accounts::flow::{CallbackQuery, Env, Flows, Outcome, Request, Target, poll_device};
@@ -20,226 +13,8 @@ use tting_os_accounts::refresher::{Deps, Refresher};
 use tting_os_accounts::store;
 use tting_os_config::{Config, Paths};
 use tting_os_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
-
-#[derive(Clone, Copy)]
-struct Shape {
-    challenge: bool,
-    metadata: bool,
-    cimd: bool,
-    cimd_doc: bool,
-    tting_whoami: Option<&'static str>,
-    dcr: bool,
-    dcr_secret: bool,
-    device: bool,
-    refresh_error: Option<&'static str>,
-    refresh_delay_ms: u64,
-}
-
-impl Default for Shape {
-    fn default() -> Self {
-        Self {
-            challenge: true,
-            metadata: true,
-            cimd: false,
-            cimd_doc: false,
-            tting_whoami: None,
-            dcr: true,
-            dcr_secret: false,
-            device: false,
-            refresh_error: None,
-            refresh_delay_ms: 0,
-        }
-    }
-}
-
-#[derive(Default)]
-struct Fake {
-    base: Mutex<String>,
-    shape: Mutex<Option<Shape>>,
-    issued: Mutex<Vec<String>>,
-    code_exchanges: AtomicUsize,
-    refreshes: AtomicUsize,
-    registrations: AtomicUsize,
-    cimd_gets: AtomicUsize,
-    device_polls: AtomicUsize,
-    token_forms: Mutex<Vec<HashMap<String, String>>>,
-    revoked: Mutex<Vec<String>>,
-}
-
-impl Fake {
-    fn shape(&self) -> Shape {
-        self.shape.lock().unwrap().unwrap_or_default()
-    }
-    fn base(&self) -> String {
-        self.base.lock().unwrap().clone()
-    }
-    fn issue(&self) -> Value {
-        let (a, r) = (
-            format!("at{}", random_token()),
-            format!("rt{}", random_token()),
-        );
-        self.issued.lock().unwrap().extend([a.clone(), r.clone()]);
-        json!({"access_token": a, "refresh_token": r, "expires_in": 3600, "token_type": "Bearer"})
-    }
-    fn tokens(&self) -> Vec<String> {
-        self.issued.lock().unwrap().clone()
-    }
-}
-
-type S = State<Arc<Fake>>;
-
-async fn mcp(State(f): S, h: HeaderMap, Json(m): Json<Value>) -> Response {
-    let bearer = h
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .unwrap_or_default()
-        .to_string();
-    if !f.tokens().contains(&bearer) {
-        let mut r = StatusCode::UNAUTHORIZED.into_response();
-        if f.shape().challenge {
-            let v = format!(
-                "Bearer resource_metadata=\"{}/.well-known/oauth-protected-resource/mcp\"",
-                f.base()
-            );
-            r.headers_mut()
-                .insert("www-authenticate", v.parse().unwrap());
-        }
-        return r;
-    }
-    let id = m.get("id").cloned().unwrap_or(Value::Null);
-    let result = match m["method"].as_str().unwrap_or_default() {
-        "initialize" => json!({"protocolVersion": "2025-06-18", "capabilities": {}}),
-        "tools/list" => json!({"tools": [{"name": "whoami"}, {"name": "search"}]}),
-        "tools/call" => {
-            let me = match f.shape().tting_whoami {
-                Some(w) => serde_json::from_str(w).unwrap(),
-                None => {
-                    json!({"user": {"id": "u1", "email": "ada@acme.test", "name": "Ada"}, "workspace": {"id": "w1", "name": "Acme"}})
-                }
-            };
-            json!({"content": [{"type": "text", "text": me.to_string()}]})
-        }
-        _ => return StatusCode::ACCEPTED.into_response(),
-    };
-    Json(json!({"jsonrpc": "2.0", "id": id, "result": result})).into_response()
-}
-
-async fn prm(State(f): S) -> Response {
-    if !f.shape().metadata {
-        return StatusCode::NOT_FOUND.into_response();
-    }
-    Json(json!({"resource": format!("{}/mcp", f.base()), "authorization_servers": [f.base()], "scopes_supported": ["read", "write"]})).into_response()
-}
-
-async fn asm(State(f): S) -> Response {
-    let s = f.shape();
-    if !s.metadata {
-        return StatusCode::NOT_FOUND.into_response();
-    }
-    let b = f.base();
-    let mut m = json!({
-        "issuer": b,
-        "authorization_endpoint": format!("{b}/authorize"),
-        "token_endpoint": format!("{b}/token"),
-        "revocation_endpoint": format!("{b}/revoke"),
-        "code_challenge_methods_supported": ["S256"],
-        "client_id_metadata_document_supported": s.cimd,
-    });
-    if s.dcr {
-        m["registration_endpoint"] = json!(format!("{b}/register"));
-    }
-    if s.device {
-        m["device_authorization_endpoint"] = json!(format!("{b}/device"));
-    }
-    Json(m).into_response()
-}
-
-async fn cimd_doc(State(f): S) -> Response {
-    f.cimd_gets.fetch_add(1, Ordering::SeqCst);
-    if !f.shape().cimd_doc {
-        return StatusCode::NOT_FOUND.into_response();
-    }
-    Json(json!({"client_id": format!("{}/oauth/client.json", f.base()), "token_endpoint_auth_method": "none"})).into_response()
-}
-
-async fn register(State(f): S, Json(body): Json<Value>) -> Response {
-    assert_eq!(body["token_endpoint_auth_method"], "none");
-    let n = f.registrations.fetch_add(1, Ordering::SeqCst) + 1;
-    let mut v = json!({"client_id": format!("dyn-{n}")});
-    if f.shape().dcr_secret {
-        v["client_secret"] = json!(format!("cs{}", random_token()));
-    }
-    (StatusCode::CREATED, Json(v)).into_response()
-}
-
-async fn token(State(f): S, Form(form): Form<HashMap<String, String>>) -> Response {
-    f.token_forms.lock().unwrap().push(form.clone());
-    let s = f.shape();
-    match form.get("grant_type").map(String::as_str) {
-        Some("authorization_code") => {
-            f.code_exchanges.fetch_add(1, Ordering::SeqCst);
-            assert!(form.contains_key("code_verifier") && form.contains_key("resource"));
-            Json(f.issue()).into_response()
-        }
-        Some("refresh_token") => {
-            f.refreshes.fetch_add(1, Ordering::SeqCst);
-            tokio::time::sleep(Duration::from_millis(s.refresh_delay_ms)).await;
-            match s.refresh_error {
-                Some(e) => (StatusCode::BAD_REQUEST, Json(json!({"error": e}))).into_response(),
-                None => Json(f.issue()).into_response(),
-            }
-        }
-        Some("urn:ietf:params:oauth:grant-type:device_code") => {
-            if f.device_polls.fetch_add(1, Ordering::SeqCst) == 0 {
-                (
-                    StatusCode::BAD_REQUEST,
-                    Json(json!({"error": "authorization_pending"})),
-                )
-                    .into_response()
-            } else {
-                Json(f.issue()).into_response()
-            }
-        }
-        _ => StatusCode::BAD_REQUEST.into_response(),
-    }
-}
-
-async fn device(State(f): S) -> Json<Value> {
-    Json(
-        json!({"device_code": "dc-1", "user_code": "WDJB-MJHT", "verification_uri": format!("{}/activate", f.base()), "interval": 0, "expires_in": 60}),
-    )
-}
-
-async fn revoke(State(f): S, Form(form): Form<HashMap<String, String>>) -> StatusCode {
-    f.revoked.lock().unwrap().push(form["token"].clone());
-    StatusCode::OK
-}
-
-async fn serve(router: Router) -> String {
-    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = l.local_addr().unwrap();
-    tokio::spawn(async move { axum::serve(l, router).await.unwrap() });
-    format!("http://{addr}")
-}
-
-async fn fake(shape: Shape) -> Arc<Fake> {
-    let f = Arc::new(Fake::default());
-    *f.shape.lock().unwrap() = Some(shape);
-    let r = Router::new()
-        .route("/mcp", post(mcp))
-        .route("/.well-known/oauth-protected-resource/mcp", get(prm))
-        .route("/.well-known/oauth-protected-resource", get(prm))
-        .route("/.well-known/oauth-authorization-server", get(asm))
-        .route("/register", post(register))
-        .route("/oauth/client.json", get(cimd_doc))
-        .route("/token", post(token))
-        .route("/device", post(device))
-        .route("/revoke", post(revoke))
-        .with_state(f.clone());
-    *f.base.lock().unwrap() = serve(r).await;
-    f
-}
+use tting_os_testkit::oauth::{FakeAuth, Shape, start};
+use tting_os_testkit::{serve, walk};
 
 struct Rig {
     _tmp: tempfile::TempDir,
@@ -293,7 +68,7 @@ fn browser_url(o: &Outcome) -> String {
     }
 }
 
-async fn connect(r: &Rig, f: &Fake) -> tting_os_accounts::flow::Connected {
+async fn connect(r: &Rig, f: &FakeAuth) -> tting_os_accounts::flow::Connected {
     let t = Target::custom(&format!("{}/mcp", f.base())).unwrap();
     let (o, _) = r.flows.begin(&r.env, t, Request::default()).await.unwrap();
     let url = browser_url(&o);
@@ -312,7 +87,7 @@ async fn connect(r: &Rig, f: &Fake) -> tting_os_accounts::flow::Connected {
 
 #[tokio::test]
 async fn dcr_connect_saves_contract_only_and_reconnect_swaps_token() {
-    let f = fake(Shape::default()).await;
+    let f = start(Shape::default()).await;
     let r = rig(CONFIG);
     let t = Target::custom(&format!("{}/mcp", f.base())).unwrap();
     let (o, _) = r.flows.begin(&r.env, t, Request::default()).await.unwrap();
@@ -375,7 +150,7 @@ async fn dcr_connect_saves_contract_only_and_reconnect_swaps_token() {
 /// 시나리오 1: 401 에 WWW-Authenticate 가 없어도 well-known 을 직접 찾는다. 메타데이터가 아예 없으면 내 앱 · API 키 안내.
 #[tokio::test]
 async fn s1_no_challenge_then_no_oauth() {
-    let f = fake(Shape {
+    let f = start(Shape {
         challenge: false,
         ..Default::default()
     })
@@ -389,7 +164,7 @@ async fn s1_no_challenge_then_no_oauth() {
         .unwrap();
     browser_url(&o);
 
-    let f = fake(Shape {
+    let f = start(Shape {
         challenge: false,
         metadata: false,
         ..Default::default()
@@ -424,7 +199,7 @@ async fn s1_no_challenge_then_no_oauth() {
 /// 시나리오 2: CIMD 를 받는 인가 서버면 등록 없이 client_id = 메타데이터 문서 URL.
 #[tokio::test]
 async fn s2_cimd_skips_registration() {
-    let f = fake(Shape {
+    let f = start(Shape {
         cimd: true,
         cimd_doc: true,
         ..Default::default()
@@ -445,7 +220,7 @@ async fn s2_cimd_skips_registration() {
 /// 실측(2026-12-14): 인가 서버가 CIMD 를 받아도 우리 문서가 없으면(404 · 연결 실패) DCR 로 간다.
 #[tokio::test]
 async fn s2_cimd_document_missing_falls_back_to_dcr() {
-    let f = fake(Shape {
+    let f = start(Shape {
         cimd: true,
         ..Default::default()
     })
@@ -500,7 +275,7 @@ async fn s2_cimd_document_missing_falls_back_to_dcr() {
     ));
 }
 
-async fn tting_sign_in(r: &Rig, f: &Fake) -> tting_os_accounts::flow::Connected {
+async fn tting_sign_in(r: &Rig, f: &FakeAuth) -> tting_os_accounts::flow::Connected {
     let target = Target {
         provider: providers::TTING.id.into(),
         mcp_url: format!("{}/mcp", f.base()),
@@ -528,8 +303,8 @@ async fn tting_sign_in(r: &Rig, f: &Fake) -> tting_os_accounts::flow::Connected 
 /// tting 로그인: 계정 표시는 서버 주소가 아니라 `whoami` 결과. 다시 로그인하면 표시도 바뀐다.
 #[tokio::test]
 async fn tting_identity_from_whoami() {
-    let f = fake(Shape {
-        tting_whoami: Some(r#"{"userId": "u-1", "workspaceId": "w-1"}"#),
+    let f = start(Shape {
+        whoami: Some(r#"{"userId": "u-1", "workspaceId": "w-1"}"#),
         ..Default::default()
     })
     .await;
@@ -539,8 +314,8 @@ async fn tting_identity_from_whoami() {
     assert_eq!(done.identity.id, "w-1:u-1");
     assert_eq!(done.identity.label, "");
 
-    *f.shape.lock().unwrap() = Some(Shape {
-        tting_whoami: Some(
+    f.set_shape(Shape {
+        whoami: Some(
             r#"{"userId": "u-1", "workspaceId": "w-1", "email": "ada@acme.test", "workspaceName": "Acme"}"#,
         ),
         ..Default::default()
@@ -558,7 +333,7 @@ async fn tting_identity_from_whoami() {
 /// 시나리오 3: DCR 응답의 client_secret 은 버린다 (다시 한 번 등록해 보고, 어디에도 저장하지 않는다).
 #[tokio::test]
 async fn s3_dcr_secret_is_discarded() {
-    let f = fake(Shape {
+    let f = start(Shape {
         dcr_secret: true,
         ..Default::default()
     })
@@ -574,7 +349,14 @@ async fn s3_dcr_secret_is_discarded() {
         assert!(!v.expose().contains("client_secret"), "{k}");
     }
     assert!(r.store.list("oauth_clients/").await.unwrap().is_empty());
-    assert_eq!(r.clients.client_ids(), vec!["dyn-2".to_string()]);
+    assert_eq!(
+        r.clients
+            .dcr(&f.base(), &r.env.redirect_uri)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("dyn-2")
+    );
     assert!(
         store::load_bundle(r.store.as_ref(), &done.account)
             .await
@@ -586,7 +368,7 @@ async fn s3_dcr_secret_is_discarded() {
 /// 시나리오 4: state 재사용 · 모르는 state → 400, 토큰 교환 안 함. 콜백 경로를 앱 라우터로 친다.
 #[tokio::test]
 async fn s4_state_reuse_and_unknown_are_rejected() {
-    let f = fake(Shape::default()).await;
+    let f = start(Shape::default()).await;
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::at(tmp.path(), tmp.path());
     std::fs::write(paths.config_file(), CONFIG).unwrap();
@@ -672,7 +454,7 @@ async fn s5_resource_mismatch_is_forbidden() {
 /// 시나리오 6: 갱신 중에 같은 계정 토큰을 또 달라고 하면 기다렸다가 새 토큰을 받는다 (갱신 한 번).
 #[tokio::test]
 async fn s6_concurrent_requests_refresh_once() {
-    let f = fake(Shape {
+    let f = start(Shape {
         refresh_delay_ms: 300,
         ..Default::default()
     })
@@ -707,7 +489,7 @@ async fn s6_concurrent_requests_refresh_once() {
 
 #[tokio::test]
 async fn invalid_grant_marks_needs_reauth_and_others_back_off() {
-    let f = fake(Shape {
+    let f = start(Shape {
         refresh_error: Some("invalid_grant"),
         ..Default::default()
     })
@@ -742,7 +524,7 @@ async fn invalid_grant_marks_needs_reauth_and_others_back_off() {
         "다시 인가 전에는 갱신하지 않는다"
     );
 
-    *f.shape.lock().unwrap() = Some(Shape {
+    f.set_shape(Shape {
         refresh_error: Some("server_error"),
         ..Default::default()
     });
@@ -759,7 +541,7 @@ async fn invalid_grant_marks_needs_reauth_and_others_back_off() {
 /// 시나리오 7: "tting 공용 연결 쓰지 않기" → Slack 은 바로 내 앱 등록으로. 내 앱을 넣으면 그 클라이언트로 인가한다.
 #[tokio::test]
 async fn s7_slack_goes_to_my_app() {
-    let f = fake(Shape {
+    let f = start(Shape {
         dcr: false,
         ..Default::default()
     })
@@ -818,7 +600,7 @@ async fn s7_slack_goes_to_my_app() {
 
 #[tokio::test]
 async fn device_flow_polls_until_granted() {
-    let f = fake(Shape {
+    let f = start(Shape {
         device: true,
         dcr: false,
         ..Default::default()
@@ -865,7 +647,7 @@ async fn device_flow_polls_until_granted() {
 
 #[tokio::test]
 async fn remove_revokes_and_clears_cache() {
-    let f = fake(Shape::default()).await;
+    let f = start(Shape::default()).await;
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::at(tmp.path(), tmp.path());
     std::fs::write(paths.config_file(), CONFIG).unwrap();
@@ -952,7 +734,7 @@ async fn tokens_live_only_in_the_keychain() {
         .finish();
     let _g = tracing::subscriber::set_default(sub);
 
-    let f = fake(Shape::default()).await;
+    let f = start(Shape::default()).await;
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::at(tmp.path(), tmp.path());
     std::fs::write(paths.config_file(), CONFIG).unwrap();
@@ -1078,19 +860,6 @@ impl std::io::Write for Writer {
     }
 }
 
-fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
-    let mut out = Vec::new();
-    for e in std::fs::read_dir(dir).unwrap().flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            out.extend(walk(&p));
-        } else {
-            out.push(p);
-        }
-    }
-    out
-}
-
 #[tokio::test]
 async fn pg_client_cache() {
     let Some(pool) = tting_os_db::testing_db(tting_os_db::Db::App).await else {
@@ -1153,14 +922,14 @@ fn every_key_exists() {
         include_str!("../src/store.rs"),
     ]
     .join("\n");
-    let re = regex_lite(&src);
+    let re = server_keys(&src);
     assert!(re.len() > 20);
     for k in re {
         assert!(cat.raw("en", &k).is_some(), "missing {k}");
     }
 }
 
-fn regex_lite(src: &str) -> Vec<String> {
+fn server_keys(src: &str) -> Vec<String> {
     regex::Regex::new(r#""(server\.[a-z_]+\.[a-z_.]+)""#)
         .unwrap()
         .captures_iter(src)
