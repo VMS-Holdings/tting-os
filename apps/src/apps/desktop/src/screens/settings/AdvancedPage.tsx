@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Button, Input, Select, Textarea, toast } from '@tting-os/ui'
+import { Button, Input, Textarea, toast } from '@tting-os/ui'
 import { shell } from '../../api'
 import { useT } from '../../i18n'
 import { act } from '../../shell/data'
@@ -46,25 +46,6 @@ export function AdvancedPage() {
       <SettingsSection title={t('settings.advanced.ports')}>
         <PortRow label={t('settings.advanced.app_port')} value={data.ports.app} onSave={(v) => void save('ports.app', v)} />
         <PortRow label={t('settings.advanced.memory_port')} value={data.ports.memory} onSave={(v) => void save('ports.memory', v)} />
-      </SettingsSection>
-      <SettingsSection>
-        <SettingsRow label={t('settings.advanced.db_mode')}>
-          <Select
-            className="w-56"
-            aria-label={t('settings.advanced.db_mode')}
-            value={data.db.mode}
-            onValueChange={(v) => void save('db.mode', v)}
-            options={(['embedded', 'external'] as const).map((v) => ({ value: v, label: t(`settings.db.${v}`) }))}
-          />
-        </SettingsRow>
-        {data.db.mode === 'external' ? (
-          <>
-            <TextRow label={t('settings.db.host')} value={data.db.external.host} onSave={(v) => void save('db.external.host', v)} />
-            <PortRow label={t('settings.db.port')} value={data.db.external.port} onSave={(v) => void save('db.external.port', v)} />
-            <TextRow label={t('settings.db.user')} value={data.db.external.user} onSave={(v) => void save('db.external.user', v)} />
-            <DbPassword set={data.secrets.some((s) => s.key === 'db/password' && s.set)} onSaved={() => setRestart(true)} />
-          </>
-        ) : null}
       </SettingsSection>
       <SettingsSection title={t('settings.advanced.raw')}>
         <div className="flex flex-col gap-2 px-4 py-3">
@@ -122,51 +103,5 @@ function PortRow({ label, value, onSave }: { label: string; value: number; onSav
         aria-invalid={!ok}
       />
     </SettingsRow>
-  )
-}
-
-function TextRow({ label, value, onSave }: { label: string; value: string; onSave: (v: string) => void }) {
-  const [v, setV] = React.useState(value)
-  React.useEffect(() => setV(value), [value])
-  return (
-    <SettingsRow label={label}>
-      <Input aria-label={label} className="w-56 font-mono" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v.trim() && v !== value && onSave(v.trim())} />
-    </SettingsRow>
-  )
-}
-
-function DbPassword({ set, onSaved }: { set: boolean; onSaved: () => void }) {
-  const t = useT()
-  const { reload } = useSettings()
-  const [v, setV] = React.useState('')
-  return (
-    <form
-      className="flex items-center justify-between gap-4 px-4 py-3"
-      onSubmit={async (e) => {
-        e.preventDefault()
-        if (!(await act('settings.set_secret', { key: 'db/password', value: v }))) return
-        setV('')
-        onSaved()
-        reload()
-      }}
-    >
-      <label htmlFor="db-password" className="text-body text-ink">
-        {t('settings.db.password')}
-      </label>
-      <div className="flex items-center gap-2">
-        <Input
-          id="db-password"
-          type="password"
-          autoComplete="off"
-          className="w-56"
-          value={v}
-          onChange={(e) => setV(e.target.value)}
-          placeholder={set ? t('settings.agents.key_set') : t('settings.agents.key_not_set')}
-        />
-        <Button type="submit" size="sm" variant="primary" disabled={!v}>
-          {t('common.save')}
-        </Button>
-      </div>
-    </form>
   )
 }

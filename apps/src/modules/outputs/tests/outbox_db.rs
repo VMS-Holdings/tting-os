@@ -5,10 +5,8 @@ use std::sync::{Arc, Mutex};
 use axum::routing::post;
 use axum::{Json, Router};
 use serde_json::{Value, json};
-use tting_os_db::Db;
-use tting_os_db::sqlx;
 use tting_os_outputs::{NewOutput, Outbox, enqueue, list};
-use tting_os_testkit::{Pools, TestCtx};
+use tting_os_testkit::TestCtx;
 
 type Log = Arc<Mutex<Vec<Value>>>;
 
@@ -72,9 +70,6 @@ fn out(kind: &str, payload: Value, key: &str) -> NewOutput {
 
 #[tokio::test]
 async fn outbox_round() {
-    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
-        return;
-    };
     let (base, log) = mock().await;
     // SAFETY: 이 시험 파일 안에서만 쓰는 환경 변수.
     unsafe {
@@ -86,23 +81,22 @@ async fn outbox_round() {
             "accounts:\n  work_slack: {{source: slack}}\n  work_linear: {{source: linear}}\noutputs:\n  enabled: {enabled}\n  slack_dm_user: U_ME\n"
         )
     };
-    let pools = || Pools {
-        app: Some(pool.clone()),
-        ..Default::default()
-    };
-
     // 꺼져 있으면 아무것도 안 보낸다.
-    let off = TestCtx::new(&cfg(false), pools());
+    let off = TestCtx::sqlite(&cfg(false)).await;
     let ctx = &off.ctx;
-    enqueue(&pool, &out("slack_dm", json!({"text": "hi"}), "k1"))
-        .await
-        .unwrap();
+    enqueue(
+        ctx.app_sqlite().unwrap(),
+        &out("slack_dm", json!({"text": "hi"}), "k1"),
+    )
+    .await
+    .unwrap();
     let ob = Outbox::new();
     assert_eq!(ob.tick(ctx).await.unwrap(), 0);
     assert!(log.lock().unwrap().is_empty());
 
-    let on = TestCtx::new(&cfg(true), pools());
+    let on = TestCtx::sqlite(&cfg(true)).await;
     let ctx = &on.ctx;
+    let pool = ctx.app_sqlite().unwrap().clone();
     for (k, v) in [
         ("accounts/work_slack/token", "xoxb-test"),
         ("accounts/work_linear/token", "lin_api_test"),
@@ -188,9 +182,9 @@ async fn outbox_round() {
         let dm = l.iter().find(|b| b.get("channel").is_some()).unwrap();
         assert_eq!(dm["channel"], "U_ME");
     }
-    let states: Vec<String> = sqlx::query_scalar("SELECT state FROM outputs ORDER BY created_at")
-        .fetch_all(&pool)
+    let n: i64 = pool
+        .read(|c| tting_os_db::scalar(c, "SELECT count(*) FROM outputs", []))
         .await
         .unwrap();
-    assert_eq!(states.len(), 6);
+    assert_eq!(n, 6);
 }

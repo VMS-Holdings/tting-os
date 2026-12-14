@@ -1,4 +1,4 @@
-//! 진단(`doctor.run`)과 DB 백업. 실패 항목에는 해결 방법(`fix`)을 붙인다.
+//! 진단(`doctor.run`)과 원본 백업. 실패 항목에는 해결 방법(`fix`)을 붙인다.
 
 mod backup;
 
@@ -8,18 +8,15 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
+use tting_os_base::AppResult;
 use tting_os_config::Paths;
-use tting_os_db::Db;
-use tting_os_db::sqlx;
+use tting_os_db::{DbFile, Store};
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
-const DB_CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
-const BACKUP_CHECK_EVERY: Duration = Duration::from_secs(3600);
-const BACKUP_START_DELAY: Duration = Duration::from_secs(600);
-const DB_FIX: &str = "Settings → Advanced → Database";
+const DB_FIX: &str =
+    "Restart tting-os. If the file is damaged, restore the latest backup in ~/.tting/data/backup";
 const SERVER_FIX: &str = "Restart tting-os (servers migrate on start)";
 
 #[derive(Debug, Clone, Serialize)]
@@ -135,79 +132,59 @@ fn skill_copy_checks(ctx: &Ctx, out: &mut Vec<Check>) {
     out.push(check("setup", "skill copies", true, detail, None));
 }
 
-fn migration_files(apps_home: &Path, db: Db) -> usize {
-    std::fs::read_dir(apps_home.join("db/migrations").join(db.name()))
-        .map(|rd| {
-            rd.flatten()
-                .filter(|e| e.path().extension().is_some_and(|x| x == "sql"))
-                .count()
-        })
-        .unwrap_or(0)
+/// 이 프로세스가 연 원본, 아니면 읽기 전용으로 잠깐 연다. 파일이 아직 없으면 `None`.
+async fn open_for_check(ctx: &Ctx, file: DbFile) -> AppResult<Option<Store>> {
+    let open = match file {
+        DbFile::App => &ctx.stores.app,
+        DbFile::Memory => &ctx.stores.memory,
+    };
+    if let Some(s) = open {
+        return Ok(Some(s.clone()));
+    }
+    let path = file.path(&ctx.paths);
+    if !path.is_file() {
+        return Ok(None);
+    }
+    Store::open_read_only(file, path).await.map(Some)
 }
 
 async fn db_checks(ctx: &Ctx, out: &mut Vec<Check>) {
-    let Some(settings) = ctx.db_settings().await else {
-        out.push(check(
-            "db",
-            "Postgres",
-            false,
-            "embedded Postgres is not running",
-            Some(DB_FIX),
-        ));
-        return;
-    };
-    for db in [Db::App, Db::Memory, Db::Kg] {
-        let name = format!("Postgres {}", db.name());
-        let pool =
-            match tokio::time::timeout(DB_CONNECT_TIMEOUT, tting_os_db::connect(&settings, db))
-                .await
-            {
-                Ok(Ok(p)) => p,
-                Ok(Err(e)) => {
-                    out.push(check("db", name, false, e.to_string(), Some(DB_FIX)));
-                    continue;
-                }
-                Err(_) => {
-                    out.push(check(
-                        "db",
-                        name,
-                        false,
-                        "connection timed out",
-                        Some(DB_FIX),
-                    ));
-                    continue;
-                }
-            };
-        let applied: Result<(i64, i64), _> =
-            sqlx::query_as("SELECT count(*)::bigint, count(*) FILTER (WHERE NOT success)::bigint FROM _sqlx_migrations").fetch_one(&pool).await;
-        let files = migration_files(&ctx.paths.apps_home, db);
-        match applied {
-            Ok((n, failed)) => {
-                let ok = failed == 0 && (files == 0 || n as usize >= files);
+    for file in [DbFile::App, DbFile::Memory] {
+        let name = file.file_name();
+        let store = match open_for_check(ctx, file).await {
+            Ok(Some(s)) => s,
+            Ok(None) => {
                 out.push(check(
                     "db",
                     name,
-                    ok,
-                    format!(
-                        "migrations {n}/{files}{}",
-                        if failed > 0 {
-                            format!(" · failed {failed}")
-                        } else {
-                            String::new()
-                        }
-                    ),
+                    false,
+                    "not created yet",
                     Some(SERVER_FIX),
                 ));
+                continue;
             }
-            Err(e) => out.push(check(
-                "db",
-                name,
-                false,
-                format!("no migrations table: {e}"),
-                Some(SERVER_FIX),
-            )),
+            Err(e) => {
+                out.push(check("db", name, false, e.to_string(), Some(DB_FIX)));
+                continue;
+            }
+        };
+        let version = store
+            .read(|c| tting_os_db::scalar::<u32, _>(c, "PRAGMA user_version", []))
+            .await;
+        let alerts = store.alerts();
+        let known = file.schema_version();
+        match version {
+            Ok(v) => {
+                let mut detail = format!("schema {v}/{known}");
+                if !alerts.is_empty() {
+                    let keys: Vec<&str> = alerts.iter().map(|a| a.key()).collect();
+                    detail.push_str(&format!(" · {}", keys.join(", ")));
+                }
+                let ok = v == known && !alerts.iter().any(|a| a.is_error());
+                out.push(check("db", name, ok, detail, Some(DB_FIX)));
+            }
+            Err(e) => out.push(check("db", name, false, e.to_string(), Some(DB_FIX))),
         }
-        pool.close().await;
     }
 }
 
@@ -298,8 +275,14 @@ fn count_check(out: &mut Vec<Check>, name: &str, n: AppResult<i64>, max: i64, fi
 }
 
 async fn queue_checks(ctx: &Ctx, out: &mut Vec<Check>) {
-    let Ok(pool) = ctx.app() else {
-        out.push(check("queues", "queues", false, "no app DB", Some(DB_FIX)));
+    let Ok(pool) = ctx.app_sqlite() else {
+        out.push(check(
+            "queues",
+            "queues",
+            false,
+            "no app.sqlite",
+            Some(DB_FIX),
+        ));
         return;
     };
     count_check(
@@ -316,13 +299,15 @@ async fn queue_checks(ctx: &Ctx, out: &mut Vec<Check>) {
         0,
         "tting-os work overview",
     );
-    count_check(
-        out,
-        "knowledge candidate backlog",
-        tting_os_knowledge::memory::stale_candidates(pool).await,
-        50,
-        "Review candidates on the Check screen",
-    );
+    if let Ok(kg) = ctx.app() {
+        count_check(
+            out,
+            "knowledge candidate backlog",
+            tting_os_knowledge::memory::stale_candidates(kg).await,
+            50,
+            "Review candidates on the Check screen",
+        );
+    }
     if let Ok(n) = tting_os_outputs::failed_recent(pool).await {
         out.push(check(
             "outputs",
@@ -399,12 +384,7 @@ async fn run(ctx: &Ctx) -> Vec<Check> {
     ));
     queue_checks(ctx, &mut out).await;
     proposal_check(&ctx.paths, &mut out);
-    let plan = ctx.config().loop_plan("db_backup");
-    let (ok, detail) = if plan.enabled {
-        backup::age_check(&ctx.paths, plan.every)
-    } else {
-        (true, "off (Settings → Batches)".to_string())
-    };
+    let (ok, detail) = backup::age_check(&ctx.paths, tting_os_base::time::today_kst());
     out.push(check(
         "backup",
         "DB backup",
@@ -421,38 +401,10 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(json!({"checks": run(&c).await}))
     });
     r.handle(&ctx, "doctor.backup", |c, _: NoArgs| async move {
-        let settings = c
-            .db_settings()
-            .await
-            .ok_or_else(|| AppError::unavailable("database is not running"))?;
-        let target = backup::Target::new(settings, &c.paths.apps_home);
-        let paths = c.paths.clone();
-        let dir =
-            tokio::task::spawn_blocking(move || backup::backup(&paths, &target, backup::KEEP))
-                .await
-                .map_err(AppError::internal)??;
+        let dir = backup::backup_now(&c).await?;
         Ok(json!({"dir": dir, "items": backup::list(&c.paths)}))
     });
     r
-}
-
-/// 1시간마다 마지막 백업 나이를 본다. 기동 직후는 건너뛴다.
-pub fn spawn_loops(ctx: Arc<Ctx>) {
-    let started = std::time::Instant::now();
-    tting_os_runtime::every("doctor.db_backup", BACKUP_CHECK_EVERY, move || {
-        let c = ctx.clone();
-        async move {
-            let plan = c.config().loop_plan("db_backup");
-            if started.elapsed() < BACKUP_START_DELAY || c.app_db.is_none() || !plan.enabled {
-                return Ok(());
-            }
-            let Some(settings) = c.db_settings().await else {
-                return Ok(());
-            };
-            let target = backup::Target::new(settings, &c.paths.apps_home);
-            backup::tick(c.paths.clone(), target, plan.every).await
-        }
-    });
 }
 
 #[cfg(test)]
@@ -472,6 +424,22 @@ mod tests {
             checks.iter().filter(|c| !c.ok).all(|c| c.fix.is_some()),
             "실패에는 fix 가 붙는다"
         );
+    }
+
+    #[tokio::test]
+    async fn sqlite_checks_and_backup() {
+        let t = TestCtx::sqlite("{}").await;
+        let checks = run(&t.ctx).await;
+        let db: Vec<&Check> = checks.iter().filter(|c| c.group == "db").collect();
+        assert_eq!(db.len(), 2);
+        assert!(db.iter().all(|c| c.ok), "{db:?}");
+        let v = rpc(t.ctx.clone())
+            .call("doctor.backup", json!({}))
+            .await
+            .unwrap();
+        let dir = std::path::PathBuf::from(v["dir"].as_str().unwrap());
+        assert!(dir.join("app.sqlite").is_file() && dir.join("memory.sqlite").is_file());
+        assert_eq!(v["items"].as_array().unwrap().len(), 1);
     }
 
     #[test]

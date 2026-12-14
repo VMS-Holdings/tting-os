@@ -6,15 +6,15 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
 use tting_os_base::time::today_kst;
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, FromRow, PgPool};
+use tting_os_db::rusqlite::{Connection, Row};
+use tting_os_db::{RowExt, Store, all, first};
 
 use crate::decide;
 use crate::tasks::{self, ITEM_COLUMNS, Item};
 
 pub(crate) const LIVE_STATES: [&str; 4] = ["queued", "planning", "working", "waiting"];
 
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub(crate) struct RefRow {
     pub rel: String,
     pub r#ref: String,
@@ -23,7 +23,7 @@ pub(crate) struct RefRow {
     pub created_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub(crate) struct RunRow {
     pub id: String,
     pub state: String,
@@ -43,87 +43,180 @@ pub(crate) struct RunRow {
     pub finished_at: Option<DateTime<Utc>>,
 }
 
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub(crate) struct MergeRow {
     pub merged_id: String,
     pub title: Option<String>,
-    pub chat_turns: i32,
-    pub runs: i32,
+    pub chat_turns: i64,
+    pub runs: i64,
     pub state: String,
     pub summary: Option<String>,
     pub error: Option<String>,
     pub merged_at: DateTime<Utc>,
 }
 
-pub(crate) async fn runs_of(pool: &PgPool, task_id: &str) -> AppResult<Vec<RunRow>> {
-    sqlx::query_as::<_, RunRow>(
+impl RefRow {
+    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+        Ok(Self {
+            rel: r.get("rel")?,
+            r#ref: r.get("ref")?,
+            url: r.get("url")?,
+            title: r.get("title")?,
+            created_at: r.time("created_at")?,
+        })
+    }
+}
+
+impl RunRow {
+    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+        Ok(Self {
+            id: r.get("id")?,
+            state: r.get("state")?,
+            role: r.get("role")?,
+            kind: r.get("kind")?,
+            model: r.get("model")?,
+            note: r.get("note")?,
+            draft_title: r.get("draft_title")?,
+            summary: r.get("summary")?,
+            pr_url: r.get("pr_url")?,
+            ticket_ref: r.get("ticket_ref")?,
+            waiting_for: r.get("waiting_for")?,
+            pending_result: r.get("pending_result")?,
+            merged_from: r.get("merged_from")?,
+            started_at: r.time("started_at")?,
+            updated_at: r.time("updated_at")?,
+            finished_at: r.time_opt("finished_at")?,
+        })
+    }
+}
+
+impl MergeRow {
+    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+        Ok(Self {
+            merged_id: r.get("merged_id")?,
+            title: r.get("title")?,
+            chat_turns: r.get("chat_turns")?,
+            runs: r.get("runs")?,
+            state: r.get("state")?,
+            summary: r.get("summary")?,
+            error: r.get("error")?,
+            merged_at: r.time("merged_at")?,
+        })
+    }
+}
+
+pub(crate) fn runs_of(c: &Connection, task_id: &str) -> AppResult<Vec<RunRow>> {
+    all(
+        c,
         "SELECT id, state, role, kind, model, note, draft_title, summary, pr_url, ticket_ref, waiting_for,
                 pending_result, merged_from, started_at, updated_at, finished_at
-         FROM runs WHERE task_id = $1 ORDER BY started_at DESC LIMIT 200",
+         FROM runs WHERE task_id = ?1 ORDER BY started_at DESC LIMIT 200",
+        [task_id],
+        RunRow::from_row,
     )
-    .bind(task_id)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
 }
 
 /// 할 일에 달린 댓글·메모 (`meta.task_id`).
-pub(crate) async fn comments_of(pool: &PgPool, task_id: &str) -> AppResult<Vec<Item>> {
-    sqlx::query_as::<_, Item>(&format!(
-        "SELECT {ITEM_COLUMNS} FROM items
-         WHERE kind IN ('comment','note') AND meta->>'task_id' = $1 AND invalid_at IS NULL
-         ORDER BY created_at, seq LIMIT 500"
-    ))
-    .bind(task_id)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
+pub(crate) fn comments_of(c: &Connection, task_id: &str) -> AppResult<Vec<Item>> {
+    all(
+        c,
+        &format!(
+            "SELECT {ITEM_COLUMNS} FROM items
+             WHERE kind IN ('comment','note') AND meta ->> 'task_id' = ?1 AND invalid_at IS NULL
+             ORDER BY created_at, seq LIMIT 500"
+        ),
+        [task_id],
+        Item::from_row,
+    )
 }
 
-async fn watch_of(pool: &PgPool, task_id: &str) -> AppResult<Value> {
-    let w: Option<(Value,)> = sqlx::query_as(
-        "SELECT jsonb_build_object(
-            'id', w.id, 'state', w.state, 'schedule', w.schedule, 'auto', w.auto,
-            'next_due', w.next_due, 'last_checked', w.last_checked, 'last_changed', w.last_changed, 'last_error', w.last_error,
-            'refs', COALESCE((SELECT jsonb_agg(jsonb_build_object('url', r.url, 'kind', r.kind, 'enabled', r.enabled, 'failures', r.failures) ORDER BY r.url)
-                              FROM watch_refs r WHERE r.watch_id = w.id), '[]'::jsonb))
-         FROM watches w WHERE w.task_id = $1 AND w.state <> 'delete'",
-    )
-    .bind(task_id)
-    .fetch_optional(pool)
-    .await
-    .map_err(db_err)?;
-    Ok(w.map(|r| r.0).unwrap_or(Value::Null))
+#[derive(Serialize)]
+struct WatchRef {
+    url: String,
+    kind: String,
+    enabled: bool,
+    failures: i64,
+}
+
+#[derive(Serialize)]
+struct Watch {
+    id: String,
+    state: String,
+    schedule: String,
+    auto: bool,
+    next_due: Option<DateTime<Utc>>,
+    last_checked: Option<DateTime<Utc>>,
+    last_changed: Option<DateTime<Utc>>,
+    last_error: Option<String>,
+    refs: Vec<WatchRef>,
+}
+
+fn watch_of(c: &Connection, task_id: &str) -> AppResult<Value> {
+    let w = first(
+        c,
+        "SELECT id, state, schedule, auto, next_due, last_checked, last_changed, last_error
+         FROM watches WHERE task_id = ?1 AND state <> 'delete'",
+        [task_id],
+        |r| {
+            Ok(Watch {
+                id: r.get("id")?,
+                state: r.get("state")?,
+                schedule: r.get("schedule")?,
+                auto: r.get("auto")?,
+                next_due: r.time_opt("next_due")?,
+                last_checked: r.time_opt("last_checked")?,
+                last_changed: r.time_opt("last_changed")?,
+                last_error: r.get("last_error")?,
+                refs: Vec::new(),
+            })
+        },
+    )?;
+    let Some(mut w) = w else {
+        return Ok(Value::Null);
+    };
+    w.refs = all(
+        c,
+        "SELECT url, kind, enabled, failures FROM watch_refs WHERE watch_id = ?1 ORDER BY url",
+        [&w.id],
+        |r| {
+            Ok(WatchRef {
+                url: r.get(0)?,
+                kind: r.get(1)?,
+                enabled: r.get(2)?,
+                failures: r.get(3)?,
+            })
+        },
+    )?;
+    Ok(json!(w))
 }
 
 /// `{ item, refs, comments, live_runs, runs, watch, merged_from, decision }`
-pub(crate) async fn detail(pool: &PgPool, id: &str) -> AppResult<Value> {
-    let item = tasks::get(pool, id).await?;
-    let refs = sqlx::query_as::<_, RefRow>(
-        "SELECT rel, ref, url, title, created_at FROM external_ref WHERE item_id = $1 ORDER BY created_at",
-    )
-    .bind(id)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)?;
-    let comments: Vec<Value> = comments_of(pool, id)
-        .await?
-        .iter()
-        .map(Item::to_json)
-        .collect();
-    let runs = runs_of(pool, id).await?;
+pub(crate) async fn detail(db: &Store, id: &str) -> AppResult<Value> {
+    let id = id.to_owned();
+    db.read(move |c| detail_in(c, &id)).await
+}
+
+fn detail_in(c: &Connection, id: &str) -> AppResult<Value> {
+    let item = tasks::get_in(c, id)?;
+    let refs = all(
+        c,
+        "SELECT rel, ref, url, title, created_at FROM external_ref WHERE item_id = ?1 ORDER BY created_at",
+        [id],
+        RefRow::from_row,
+    )?;
+    let comments: Vec<Value> = comments_of(c, id)?.iter().map(Item::to_json).collect();
+    let runs = runs_of(c, id)?;
     let live: Vec<&RunRow> = runs
         .iter()
         .filter(|r| LIVE_STATES.contains(&r.state.as_str()))
         .collect();
-    let merged = sqlx::query_as::<_, MergeRow>(
-        "SELECT merged_id, title, chat_turns, runs, state, summary, error, merged_at FROM task_merges WHERE keep_id = $1 ORDER BY merged_at",
-    )
-    .bind(id)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)?;
-    let decision = decide::get(pool, id).await?.map(|d| {
+    let merged = all(
+        c,
+        "SELECT merged_id, title, chat_turns, runs, state, summary, error, merged_at FROM task_merges WHERE keep_id = ?1 ORDER BY merged_at",
+        [id],
+        MergeRow::from_row,
+    )?;
+    let decision = decide::get(c, id)?.map(|d| {
         let eff = decide::effective(&d, decide::basis_of(&item).as_deref(), today_kst());
         json!({"action": d.action, "until": d.until, "reason": d.reason, "decided_at": d.decided_at, "effective": eff})
     });
@@ -134,7 +227,7 @@ pub(crate) async fn detail(pool: &PgPool, id: &str) -> AppResult<Value> {
         "comments": comments,
         "live_runs": live,
         "runs": runs,
-        "watch": watch_of(pool, id).await?,
+        "watch": watch_of(c, id)?,
         "merged_from": merged,
         "decision": decision,
     }))

@@ -5,11 +5,11 @@ use std::collections::{BTreeMap, HashMap};
 use chrono::{DateTime, Datelike, Days, Months, NaiveDate, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::time::{TZ_NAME, kst_date};
+use tting_os_base::time::{day_range, kst_date};
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::Person;
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, FromRow, PgPool};
+use tting_os_db::rusqlite::{Connection, Row, params};
+use tting_os_db::{Json, Ms, RowExt, Store, all};
 
 use crate::board::{self, belongs};
 use crate::tasks::{ITEM_COLUMNS, Item, status_of};
@@ -56,7 +56,7 @@ pub struct Notes {
 }
 
 /// 끝낸 Run 한 줄 재료.
-#[derive(Debug, Clone, FromRow)]
+#[derive(Debug, Clone)]
 struct RunDone {
     pub task_id: String,
     pub title: Option<String>,
@@ -183,49 +183,68 @@ fn slack(title: &str, sections: &[Section]) -> String {
     out.join("\n")
 }
 
-/// 기간에 걸친 할 일 (만든 날·끝낸 날 또는 지금 열린 것).
-async fn period_items(pool: &PgPool, from: NaiveDate, to: NaiveDate) -> AppResult<Vec<Item>> {
-    sqlx::query_as::<_, Item>(&format!(
-        "SELECT {ITEM_COLUMNS} FROM items
-         WHERE kind = 'task' AND invalid_at IS NULL AND (
-           (created_at AT TIME ZONE $3)::date BETWEEN $1 AND $2
-           OR (done_at AT TIME ZONE $3)::date BETWEEN $1 AND $2
-           OR status IN ('in_progress','in_review'))
-         ORDER BY seq LIMIT 5000"
-    ))
-    .bind(from)
-    .bind(to)
-    .bind(TZ_NAME)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
+impl RunDone {
+    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+        Ok(Self {
+            task_id: r.get("task_id")?,
+            title: r.get("title")?,
+            summary: r.get("summary")?,
+            pr_url: r.get("pr_url")?,
+            finished_at: r.time_opt("finished_at")?,
+        })
+    }
 }
 
-async fn period_runs(pool: &PgPool, from: NaiveDate, to: NaiveDate) -> AppResult<Vec<RunDone>> {
-    sqlx::query_as::<_, RunDone>(
-        "SELECT r.task_id, COALESCE(r.draft_title, i.title, left(r.note, 80)) AS title, r.summary, r.pr_url, r.finished_at
-         FROM runs r LEFT JOIN items i ON i.id = r.task_id
-         WHERE r.state = 'done' AND (r.finished_at AT TIME ZONE $3)::date BETWEEN $1 AND $2
-         ORDER BY r.finished_at LIMIT 2000",
+/// 날짜 `[from, to]` (양끝 포함) 를 UTC 밀리초 `[시작, 끝)` 으로.
+fn span(from: NaiveDate, to: NaiveDate) -> (Ms, Ms) {
+    (Ms(day_range(from).0), Ms(day_range(to).1))
+}
+
+/// 기간에 걸친 할 일 (만든 날·끝낸 날 또는 지금 열린 것).
+fn period_items(c: &Connection, from: NaiveDate, to: NaiveDate) -> AppResult<Vec<Item>> {
+    let (start, end) = span(from, to);
+    all(
+        c,
+        &format!(
+            "SELECT {ITEM_COLUMNS} FROM items
+             WHERE kind = 'task' AND invalid_at IS NULL AND (
+               (created_at >= ?1 AND created_at < ?2)
+               OR (done_at >= ?1 AND done_at < ?2)
+               OR status IN ('in_progress','in_review'))
+             ORDER BY seq LIMIT 5000"
+        ),
+        params![start, end],
+        Item::from_row,
     )
-    .bind(from)
-    .bind(to)
-    .bind(TZ_NAME)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
+}
+
+fn period_runs(c: &Connection, from: NaiveDate, to: NaiveDate) -> AppResult<Vec<RunDone>> {
+    let (start, end) = span(from, to);
+    all(
+        c,
+        "SELECT r.task_id, COALESCE(r.draft_title, i.title, substr(r.note, 1, 80)) AS title, r.summary, r.pr_url, r.finished_at
+         FROM runs r LEFT JOIN items i ON i.id = r.task_id
+         WHERE r.state = 'done' AND r.finished_at >= ?1 AND r.finished_at < ?2
+         ORDER BY r.finished_at LIMIT 2000",
+        params![start, end],
+        RunDone::from_row,
+    )
 }
 
 pub async fn notes(
-    pool: &PgPool,
+    db: &Store,
     period: &str,
     date: NaiveDate,
     today: NaiveDate,
 ) -> AppResult<Notes> {
     let (from, to) = range(period, date)?;
-    let items = period_items(pool, from, to).await?;
-    let runs = period_runs(pool, from, to).await?;
-    Ok(compose(period, from, to, &items, &runs, today))
+    let period = period.to_owned();
+    db.read(move |c| {
+        let items = period_items(c, from, to)?;
+        let runs = period_runs(c, from, to)?;
+        Ok(compose(&period, from, to, &items, &runs, today))
+    })
+    .await
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -300,7 +319,7 @@ fn group_days(items: &[Item], runs: &[RunDone], from: NaiveDate, to: NaiveDate) 
 }
 
 pub async fn timeline(
-    pool: &PgPool,
+    db: &Store,
     from: NaiveDate,
     to: NaiveDate,
     person: Option<&Person>,
@@ -313,30 +332,42 @@ pub async fn timeline(
             "timeline is limited to {TIMELINE_MAX_DAYS} days"
         )));
     }
-    let mut items = sqlx::query_as::<_, Item>(&format!(
-        "SELECT {ITEM_COLUMNS} FROM items
-         WHERE kind IN ('task','note') AND invalid_at IS NULL AND (
-           (created_at AT TIME ZONE $3)::date BETWEEN $1 AND $2
-           OR (done_at AT TIME ZONE $3)::date BETWEEN $1 AND $2)
-         ORDER BY seq LIMIT 5000"
-    ))
-    .bind(from)
-    .bind(to)
-    .bind(TZ_NAME)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)?;
-    let mut runs = period_runs(pool, from, to).await?;
+    let person = person.cloned();
+    db.read(move |c| timeline_in(c, from, to, person.as_ref()))
+        .await
+}
+
+fn timeline_in(
+    c: &Connection,
+    from: NaiveDate,
+    to: NaiveDate,
+    person: Option<&Person>,
+) -> AppResult<Value> {
+    let (start, end) = span(from, to);
+    let mut items = all(
+        c,
+        &format!(
+            "SELECT {ITEM_COLUMNS} FROM items
+             WHERE kind IN ('task','note') AND invalid_at IS NULL AND (
+               (created_at >= ?1 AND created_at < ?2)
+               OR (done_at >= ?1 AND done_at < ?2))
+             ORDER BY seq LIMIT 5000"
+        ),
+        params![start, end],
+        Item::from_row,
+    )?;
+    let mut runs = period_runs(c, from, to)?;
     if let Some(p) = person {
         let owners: HashMap<String, bool> = {
             let ids: Vec<String> = runs.iter().map(|r| r.task_id.clone()).collect();
-            let ts = sqlx::query_as::<_, Item>(&format!(
-                "SELECT {ITEM_COLUMNS} FROM items WHERE id = ANY($1)"
-            ))
-            .bind(&ids)
-            .fetch_all(pool)
-            .await
-            .map_err(db_err)?;
+            let ts = all(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLUMNS} FROM items WHERE id IN (SELECT value FROM json_each(?1))"
+                ),
+                [Json(&ids)],
+                Item::from_row,
+            )?;
             ts.iter()
                 .map(|t| (t.id.clone(), belongs(t, &p.handle, p.me)))
                 .collect()
@@ -347,9 +378,15 @@ pub async fn timeline(
     Ok(json!({"days": group_days(&items, &runs, from, to)}))
 }
 
-pub async fn members(pool: &PgPool, people: &[Person], today: NaiveDate) -> AppResult<Value> {
-    let items = board::load_items(pool, None).await?;
-    let saved = crate::scrum::saved_on(pool, today).await?;
+pub async fn members(db: &Store, people: &[Person], today: NaiveDate) -> AppResult<Value> {
+    let (items, saved) = db
+        .read(move |c| {
+            Ok((
+                board::load_items(c, None)?,
+                crate::scrum::saved_on(c, today)?,
+            ))
+        })
+        .await?;
     let out: Vec<Value> = people
         .iter()
         .map(|p| {
@@ -381,13 +418,13 @@ pub async fn members(pool: &PgPool, people: &[Person], today: NaiveDate) -> AppR
 }
 
 pub async fn scrum(
-    pool: &PgPool,
+    db: &Store,
     kind: &str,
     me: Option<&str>,
     today: NaiveDate,
 ) -> AppResult<String> {
     crate::scrum::check_kind(kind)?;
-    let items = board::load_items(pool, None).await?;
+    let items = db.read(|c| board::load_items(c, None)).await?;
     let mine: Vec<Item> = match me {
         Some(h) => items.into_iter().filter(|i| belongs(i, h, true)).collect(),
         None => items,

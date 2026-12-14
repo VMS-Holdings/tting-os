@@ -83,7 +83,6 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
 fn internal_rpc(ctx: &Arc<Ctx>) -> Rpc {
     let mut rpc = Rpc::new();
     rpc.merge(tting_os_accounts::internal_rpc(ctx.clone()))
-        .merge(tting_os_settings::internal_rpc(ctx.clone()))
         .merge(tting_os_plugins::internal_rpc(ctx.clone()));
     rpc
 }
@@ -120,6 +119,5 @@ fn spawn_loops(ctx: &Arc<Ctx>) {
     );
     tting_os_outputs::spawn_loops(ctx.clone());
     tting_os_watch::spawn_loops(ctx.clone());
-    tting_os_doctor::spawn_loops(ctx.clone());
     tting_os_plugins::spawn_loops(ctx.clone());
 }

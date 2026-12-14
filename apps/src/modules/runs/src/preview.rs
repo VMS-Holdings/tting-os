@@ -6,19 +6,19 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult, ids::new_id};
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, FromRow};
+use tting_os_db::rusqlite::{Row, params};
+use tting_os_db::{Json, Ms, RowExt, all, exec, first};
 use tting_os_runtime::Ctx;
 use tting_os_skills::slots;
 
 use crate::model;
 use crate::service::service;
 
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub(crate) struct Comment {
     pub id: String,
     pub task_id: String,
-    pub n: i32,
+    pub n: i64,
     pub run_id: String,
     pub anchor: Option<String>,
     pub quote: Option<String>,
@@ -30,14 +30,35 @@ pub(crate) struct Comment {
 
 const COLS: &str = "id, task_id, n, run_id, anchor, quote, body, sent_at, sent_to, created_at";
 
+impl Comment {
+    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+        Ok(Self {
+            id: r.get("id")?,
+            task_id: r.get("task_id")?,
+            n: r.get("n")?,
+            run_id: r.get("run_id")?,
+            anchor: r.get("anchor")?,
+            quote: r.get("quote")?,
+            body: r.get("body")?,
+            sent_at: r.time_opt("sent_at")?,
+            sent_to: r.get("sent_to")?,
+            created_at: r.time("created_at")?,
+        })
+    }
+}
+
 pub(crate) async fn comments(ctx: &Arc<Ctx>, run_id: &str) -> AppResult<Vec<Comment>> {
-    sqlx::query_as::<_, Comment>(&format!(
-        "SELECT {COLS} FROM preview_comments WHERE run_id = $1 ORDER BY n"
-    ))
-    .bind(run_id)
-    .fetch_all(ctx.app()?)
-    .await
-    .map_err(db_err)
+    let run_id = run_id.to_owned();
+    ctx.app_sqlite()?
+        .read(move |c| {
+            all(
+                c,
+                &format!("SELECT {COLS} FROM preview_comments WHERE run_id = ?1 ORDER BY n"),
+                [&run_id],
+                Comment::from_row,
+            )
+        })
+        .await
 }
 
 pub(crate) async fn add(
@@ -51,26 +72,29 @@ pub(crate) async fn add(
     if body.is_empty() {
         return Err(AppError::invalid("comment is empty"));
     }
-    let pool = ctx.app()?;
-    let run = model::get(pool, run_id).await?;
-    let mut tx = pool.begin().await.map_err(db_err)?;
-    tting_os_db::advisory_xact_lock(&mut tx, &format!("preview_n:{}", run.task_id)).await?;
-    let c = sqlx::query_as::<_, Comment>(&format!(
-        "INSERT INTO preview_comments (id, task_id, n, run_id, anchor, quote, body, created_at)
-         VALUES ($1, $2, (SELECT COALESCE(max(n),0)+1 FROM preview_comments WHERE task_id = $2), $3, $4, $5, $6, now())
-         RETURNING {COLS}"
-    ))
-    .bind(new_id())
-    .bind(&run.task_id)
-    .bind(run_id)
-    .bind(anchor.filter(|s| !s.is_empty()))
-    .bind(quote.filter(|s| !s.is_empty()))
-    .bind(tting_os_scrub::scrub(body))
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(db_err)?;
-    tx.commit().await.map_err(db_err)?;
-    Ok(c)
+    let args = (
+        run_id.to_owned(),
+        anchor.filter(|s| !s.is_empty()).map(str::to_owned),
+        quote.filter(|s| !s.is_empty()).map(str::to_owned),
+        tting_os_scrub::scrub(body),
+    );
+    ctx.app_sqlite()?
+        .write(move |tx| {
+            let (run_id, anchor, quote, body) = args;
+            let run = model::get_in(tx, &run_id)?;
+            first(
+                tx,
+                &format!(
+                    "INSERT INTO preview_comments (id, task_id, n, run_id, anchor, quote, body, created_at)
+                     VALUES (?1, ?2, (SELECT COALESCE(max(n),0)+1 FROM preview_comments WHERE task_id = ?2), ?3, ?4, ?5, ?6, ?7)
+                     RETURNING {COLS}"
+                ),
+                params![new_id(), run.task_id, run_id, anchor, quote, body, Ms::now()],
+                Comment::from_row,
+            )?
+            .ok_or_else(|| AppError::internal("insert returned no row"))
+        })
+        .await
 }
 
 /// 안 보낸 코멘트를 `preview-comments-message` 로 Run 세션에 보낸다.
@@ -104,18 +128,22 @@ pub(crate) async fn send(ctx: &Arc<Ctx>, run_id: &str) -> AppResult<Value> {
     )?;
     service(ctx).reply(run_id, &msg).await?;
     let ids: Vec<String> = unsent.iter().map(|c| c.id.clone()).collect();
-    sqlx::query("UPDATE preview_comments SET sent_at = now(), sent_to = $2 WHERE id = ANY($1)")
-        .bind(&ids)
-        .bind(format!("run:{run_id}"))
-        .execute(ctx.app()?)
-        .await
-        .map_err(db_err)?;
+    let args = (Json(ids.clone()), format!("run:{run_id}"), Ms::now());
+    ctx.app_sqlite()?
+        .write(move |tx| {
+            exec(
+                tx,
+                "UPDATE preview_comments SET sent_at = ?3, sent_to = ?2 WHERE id IN (SELECT value FROM json_each(?1))",
+                args,
+            )
+        })
+        .await?;
     Ok(json!({"sent": ids.len()}))
 }
 
 /// 시안 HTML (스크립트 제거본) + 반영된 코멘트(`data-addressed="c{n}"`).
 pub(crate) async fn html(ctx: &Arc<Ctx>, run_id: &str) -> AppResult<Value> {
-    let run = model::get(ctx.app()?, run_id).await?;
+    let run = model::get(ctx.app_sqlite()?, run_id).await?;
     let p = run
         .preview
         .ok_or_else(|| AppError::not_found("this run has no preview"))?;

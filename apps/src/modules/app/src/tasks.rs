@@ -5,8 +5,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tting_os_base::{AppError, AppResult, ids::new_id, refs::to_ref};
 use tting_os_config::DEFAULT_WORKSPACE;
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, FromRow, PgPool};
+use tting_os_db::rusqlite::types::Value as SqlValue;
+use tting_os_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
+use tting_os_db::{Json, Ms, Op, RowExt, Store, all, exec, first, like_pattern, outbox, scalar};
 
 pub const STATUSES: [&str; 6] = [
     "backlog",
@@ -18,7 +19,7 @@ pub const STATUSES: [&str; 6] = [
 ];
 pub const PRIORITY_LEVELS: [&str; 5] = ["urgent", "high", "medium", "low", "none"];
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Item {
     pub id: String,
     pub kind: String,
@@ -42,6 +43,30 @@ pub struct Item {
 }
 
 impl Item {
+    pub fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+        Ok(Self {
+            id: r.get("id")?,
+            kind: r.get("kind")?,
+            title: r.get("title")?,
+            body: r.get("body")?,
+            source: r.get("source")?,
+            source_id: r.get("source_id")?,
+            url: r.get("url")?,
+            workspace: r.get("workspace")?,
+            project: r.get("project")?,
+            status: r.get("status")?,
+            priority_level: r.get("priority_level")?,
+            priority: r.get("priority")?,
+            due: r.get("due")?,
+            tier: r.get("tier")?,
+            tags: r.json("tags")?,
+            meta: r.json("meta")?,
+            created_at: r.time_opt("created_at")?,
+            updated_at: r.time_opt("updated_at")?,
+            done_at: r.time_opt("done_at")?,
+        })
+    }
+
     pub fn r#ref(&self) -> String {
         to_ref(&self.id)
     }
@@ -145,16 +170,31 @@ pub fn check_workspace_name(s: &str) -> AppResult<()> {
     }
 }
 
-pub async fn get(pool: &PgPool, id: &str) -> AppResult<Item> {
-    sqlx::query_as::<_, Item>(&format!("SELECT {ITEM_COLUMNS} FROM items WHERE id = $1"))
-        .bind(id)
-        .fetch_optional(pool)
-        .await
-        .map_err(db_err)?
-        .ok_or_else(|| task_not_found(id))
+pub fn get_in(c: &Connection, id: &str) -> AppResult<Item> {
+    first(
+        c,
+        &format!("SELECT {ITEM_COLUMNS} FROM items WHERE id = ?1"),
+        [id],
+        Item::from_row,
+    )?
+    .ok_or_else(|| task_not_found(id))
 }
 
-pub async fn create(pool: &PgPool, t: NewTask) -> AppResult<Item> {
+pub async fn get(db: &Store, id: &str) -> AppResult<Item> {
+    let id = id.to_owned();
+    db.read(move |c| get_in(c, &id)).await
+}
+
+/// 검색 색인에 반영할 변경. 할 일을 바꾸는 쓰기는 모두 이것을 같은 트랜잭션에서 부른다.
+pub fn touched(tx: &Transaction<'_>, id: &str) -> AppResult<()> {
+    outbox(tx, "items", id, Op::Upsert)
+}
+
+pub fn removed(tx: &Transaction<'_>, id: &str) -> AppResult<()> {
+    outbox(tx, "items", id, Op::Delete)
+}
+
+pub fn insert(tx: &Transaction<'_>, t: NewTask) -> AppResult<Item> {
     let title = t.title.trim();
     if title.is_empty() {
         return Err(empty_title());
@@ -188,82 +228,118 @@ pub async fn create(pool: &PgPool, t: NewTask) -> AppResult<Item> {
             m.insert("links".into(), serde_json::json!(found));
         }
     }
-    sqlx::query_as::<_, Item>(&format!(
-        "INSERT INTO items (id, kind, title, body, source, source_id, url, status, priority, due, tags, meta, workspace, project, priority_level, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
-           COALESCE($13, (SELECT p.workspace FROM items p WHERE p.id = $12->>'task_id'), '{DEFAULT_WORKSPACE}'),
-           COALESCE($14, (SELECT p.project FROM items p WHERE p.id = $12->>'task_id')), $15, now(), now())
-         RETURNING {ITEM_COLUMNS}"
-    ))
-    .bind(&id)
-    .bind(&kind)
-    .bind(title)
-    .bind(body)
-    .bind(t.source.as_deref().unwrap_or("manual"))
-    .bind(t.source_id.unwrap_or_else(|| id.clone()))
-    .bind(t.url)
-    .bind(status)
-    .bind(t.priority)
-    .bind(t.due)
-    .bind(&t.tags)
-    .bind(meta)
-    .bind(t.workspace)
-    .bind(t.project)
-    .bind(t.priority_level)
-    .fetch_one(pool)
-    .await
-    .map_err(db_err)
+    let item = first(
+        tx,
+        &format!(
+            "INSERT INTO items (id, kind, title, body, source, source_id, url, status, priority, due, tags, meta, workspace, project, priority_level, created_at, updated_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,
+               COALESCE(?13, (SELECT p.workspace FROM items p WHERE p.id = ?12 ->> 'task_id'), '{DEFAULT_WORKSPACE}'),
+               COALESCE(?14, (SELECT p.project FROM items p WHERE p.id = ?12 ->> 'task_id')), ?15, ?16, ?16)
+             RETURNING {ITEM_COLUMNS}"
+        ),
+        params![
+            id,
+            kind,
+            title,
+            body,
+            t.source.as_deref().unwrap_or("manual"),
+            t.source_id.unwrap_or_else(|| id.clone()),
+            t.url,
+            status,
+            t.priority,
+            t.due,
+            Json(&t.tags),
+            Json(&meta),
+            t.workspace,
+            t.project,
+            t.priority_level,
+            Ms::now(),
+        ],
+        Item::from_row,
+    )?
+    .ok_or_else(|| AppError::internal("insert returned no row"))?;
+    touched(tx, &item.id)?;
+    Ok(item)
+}
+
+pub async fn create(db: &Store, t: NewTask) -> AppResult<Item> {
+    db.write(move |tx| insert(tx, t)).await
 }
 
 /// 상태 바꾸기. done 이면 `done_at` 을 찍고, 다시 열면 지운다.
-pub async fn set_status(pool: &PgPool, id: &str, status: &str) -> AppResult<Item> {
+pub fn set_status_in(tx: &Transaction<'_>, id: &str, status: &str) -> AppResult<Item> {
     check_status(status)?;
-    sqlx::query_as::<_, Item>(&format!(
-        "UPDATE items SET status = $2, updated_at = now(),
-           done_at = CASE WHEN $2 IN ('done','canceled') THEN COALESCE(done_at, now()) ELSE NULL END
-         WHERE id = $1 RETURNING {ITEM_COLUMNS}"
-    ))
-    .bind(id)
-    .bind(status)
-    .fetch_optional(pool)
+    let item = first(
+        tx,
+        &format!(
+            "UPDATE items SET status = ?2, updated_at = ?3,
+               done_at = CASE WHEN ?2 IN ('done','canceled') THEN COALESCE(done_at, ?3) ELSE NULL END
+             WHERE id = ?1 RETURNING {ITEM_COLUMNS}"
+        ),
+        params![id, status, Ms::now()],
+        Item::from_row,
+    )?
+    .ok_or_else(|| task_not_found(id))?;
+    touched(tx, id)?;
+    Ok(item)
+}
+
+pub async fn set_status(db: &Store, id: &str, status: &str) -> AppResult<Item> {
+    let (id, status) = (id.to_owned(), status.to_owned());
+    db.write(move |tx| set_status_in(tx, &id, &status)).await
+}
+
+/// Watch 가 붙인 댓글 중 아직 안 본 것을 거둬들인다.
+pub async fn delete_unseen_watch_comments(db: &Store, task_id: &str) -> AppResult<()> {
+    let task_id = task_id.to_owned();
+    db.write(move |tx| {
+        let gone: Vec<String> = all(
+            tx,
+            "DELETE FROM items WHERE kind = 'comment' AND source = 'watch' AND meta ->> 'task_id' = ?1
+               AND COALESCE(meta -> '$.watch.seen', 'false') <> 'true' RETURNING id",
+            [&task_id],
+            |r| r.get(0),
+        )?;
+        gone.iter().try_for_each(|id| removed(tx, id))
+    })
     .await
-    .map_err(db_err)?
-    .ok_or_else(|| task_not_found(id))
 }
 
 /// `meta` 의 키 하나를 바꾼다. `None` 이면 지운다 (예: `finish_ask`).
-/// Watch 가 붙인 댓글 중 아직 안 본 것을 거둬들인다.
-pub async fn delete_unseen_watch_comments(pool: &PgPool, task_id: &str) -> AppResult<()> {
-    sqlx::query("DELETE FROM items WHERE kind = 'comment' AND source = 'watch' AND meta->>'task_id' = $1 AND COALESCE(meta->'watch'->>'seen','false') <> 'true'")
-        .bind(task_id)
-        .execute(pool)
-        .await
-        .map_err(db_err)?;
-    Ok(())
-}
-
-pub async fn set_meta(pool: &PgPool, id: &str, key: &str, value: Option<Value>) -> AppResult<()> {
-    let q = match &value {
-        Some(_) => {
-            "UPDATE items SET meta = jsonb_set(meta, ARRAY[$2], $3, true), updated_at = now() WHERE id = $1"
-        }
-        None => "UPDATE items SET meta = meta - $2, updated_at = now() WHERE id = $1",
+pub fn set_meta_in(
+    tx: &Transaction<'_>,
+    id: &str,
+    key: &str,
+    value: Option<&Value>,
+) -> AppResult<()> {
+    let n = match value {
+        Some(v) => exec(
+            tx,
+            "UPDATE items SET meta = json_set(meta, '$.\"' || ?2 || '\"', json(?3)), updated_at = ?4 WHERE id = ?1",
+            params![id, key, Json(v), Ms::now()],
+        )?,
+        None => exec(
+            tx,
+            "UPDATE items SET meta = json_remove(meta, '$.\"' || ?2 || '\"'), updated_at = ?3 WHERE id = ?1",
+            params![id, key, Ms::now()],
+        )?,
     };
-    let mut query = sqlx::query(q).bind(id).bind(key);
-    if let Some(v) = value {
-        query = query.bind(v);
-    }
-    let r = query.execute(pool).await.map_err(db_err)?;
-    if r.rows_affected() == 0 {
+    if n == 0 {
         return Err(task_not_found(id));
     }
-    Ok(())
+    touched(tx, id)
+}
+
+pub async fn set_meta(db: &Store, id: &str, key: &str, value: Option<Value>) -> AppResult<()> {
+    let (id, key) = (id.to_owned(), key.to_owned());
+    db.write(move |tx| set_meta_in(tx, &id, &key, value.as_ref()))
+        .await
 }
 
 /// `#<id>` 또는 id 로 항목 찾기.
-pub async fn resolve(pool: &PgPool, r: &str) -> AppResult<Item> {
+pub async fn resolve(db: &Store, r: &str) -> AppResult<Item> {
     let id = tting_os_base::refs::parse_ref(r)?;
-    get(pool, &id).await
+    get(db, &id).await
 }
 
 /// 부분 수정. 빈 문자열 `priority`·`due` 는 지운다.
@@ -280,7 +356,7 @@ pub struct Patch {
     pub tags: Option<Vec<String>>,
 }
 
-pub async fn update(pool: &PgPool, id: &str, p: &Patch) -> AppResult<Item> {
+pub async fn update(db: &Store, id: &str, p: &Patch) -> AppResult<Item> {
     let title = match &p.title {
         Some(t) if t.trim().is_empty() => return Err(empty_title()),
         Some(t) => Some(t.trim().to_string()),
@@ -310,50 +386,61 @@ pub async fn update(pool: &PgPool, id: &str, p: &Patch) -> AppResult<Item> {
         Some("") => (true, None),
         Some(v) => (true, Some(tting_os_base::time::parse_day(v)?)),
     };
-    let item = sqlx::query_as::<_, Item>(&format!(
-        "UPDATE items SET title = COALESCE($2, title), body = COALESCE($3, body),
-           priority = CASE WHEN $4 THEN $5 ELSE priority END,
-           due = CASE WHEN $6 THEN $7 ELSE due END,
-           tags = COALESCE($8, tags),
-           priority_level = CASE WHEN $9 THEN $10 ELSE priority_level END,
-           project = CASE WHEN $11 THEN $12 ELSE project END,
-           updated_at = now()
-         WHERE id = $1 RETURNING {ITEM_COLUMNS}"
-    ))
-    .bind(id)
-    .bind(title)
-    .bind(body)
-    .bind(set_pri)
-    .bind(pri)
-    .bind(set_due)
-    .bind(due)
-    .bind(&p.tags)
-    .bind(set_lvl)
-    .bind(lvl)
-    .bind(set_proj)
-    .bind(proj)
-    .fetch_optional(pool)
-    .await
-    .map_err(db_err)?
-    .ok_or_else(|| task_not_found(id))?;
-    // 본문이 바뀌면 링크 목록도 다시 본다.
-    if item.kind == "task" && (p.body.is_some() || p.title.is_some()) {
-        let found = crate::links::extract(&format!(
-            "{}\n{}",
-            item.title.as_deref().unwrap_or(""),
-            item.body.as_deref().unwrap_or("")
-        ));
-        let cur: Vec<String> = item
-            .meta
-            .get("links")
-            .and_then(|v| serde_json::from_value(v.clone()).ok())
-            .unwrap_or_default();
-        if !found.is_empty() && found != cur {
-            set_meta(pool, id, "links", Some(serde_json::json!(found))).await?;
-            return get(pool, id).await;
+    let text_changed = p.body.is_some() || p.title.is_some();
+    let tags = p.tags.clone().map(Json);
+    let id = id.to_owned();
+    db.write(move |tx| {
+        let item = first(
+            tx,
+            &format!(
+                "UPDATE items SET title = COALESCE(?2, title), body = COALESCE(?3, body),
+                   priority = CASE WHEN ?4 THEN ?5 ELSE priority END,
+                   due = CASE WHEN ?6 THEN ?7 ELSE due END,
+                   tags = COALESCE(?8, tags),
+                   priority_level = CASE WHEN ?9 THEN ?10 ELSE priority_level END,
+                   project = CASE WHEN ?11 THEN ?12 ELSE project END,
+                   updated_at = ?13
+                 WHERE id = ?1 RETURNING {ITEM_COLUMNS}"
+            ),
+            params![
+                id,
+                title,
+                body,
+                set_pri,
+                pri,
+                set_due,
+                due,
+                tags,
+                set_lvl,
+                lvl,
+                set_proj,
+                proj,
+                Ms::now()
+            ],
+            Item::from_row,
+        )?
+        .ok_or_else(|| task_not_found(&id))?;
+        touched(tx, &id)?;
+        // 본문이 바뀌면 링크 목록도 다시 본다.
+        if item.kind == "task" && text_changed {
+            let found = crate::links::extract(&format!(
+                "{}\n{}",
+                item.title.as_deref().unwrap_or(""),
+                item.body.as_deref().unwrap_or("")
+            ));
+            let cur: Vec<String> = item
+                .meta
+                .get("links")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            if !found.is_empty() && found != cur {
+                set_meta_in(tx, &id, "links", Some(&serde_json::json!(found)))?;
+                return get_in(tx, &id);
+            }
         }
-    }
-    Ok(item)
+        Ok(item)
+    })
+    .await
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -373,58 +460,44 @@ pub struct ListFilter {
 const LIST_DEFAULT: i64 = 500;
 const LIST_MAX: i64 = 2000;
 
-/// ILIKE 패턴용 이스케이프.
-pub fn like_pattern(q: &str) -> String {
-    let e = q
-        .trim()
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
-    format!("%{e}%")
-}
-
-pub async fn list(pool: &PgPool, f: &ListFilter) -> AppResult<Vec<Item>> {
-    let mut qb = sqlx::QueryBuilder::<sqlx::Postgres>::new(format!(
-        "SELECT {ITEM_COLUMNS} FROM items WHERE invalid_at IS NULL AND kind = "
-    ));
-    qb.push_bind(f.kind.clone().unwrap_or_else(|| "task".into()));
+pub fn list_in(c: &Connection, f: &ListFilter) -> AppResult<Vec<Item>> {
+    let mut sql = format!("SELECT {ITEM_COLUMNS} FROM items WHERE invalid_at IS NULL AND kind = ?");
+    let mut args: Vec<SqlValue> = vec![f.kind.clone().unwrap_or_else(|| "task".into()).into()];
     if let Some(w) = f.workspace.as_deref().filter(|w| !w.is_empty()) {
-        qb.push(" AND workspace = ").push_bind(w.to_string());
+        sql.push_str(" AND workspace = ?");
+        args.push(w.to_string().into());
     }
     if let Some(p) = f.project.as_deref().filter(|p| !p.is_empty()) {
-        qb.push(" AND project = ").push_bind(p.to_string());
+        sql.push_str(" AND project = ?");
+        args.push(p.to_string().into());
     }
     match f.status.as_deref() {
         None | Some("") | Some("all") => {}
-        Some("open") => {
-            qb.push(" AND COALESCE(status,'todo') NOT IN ('done','canceled')");
-        }
+        Some("open") => sql.push_str(" AND COALESCE(status,'todo') NOT IN ('done','canceled')"),
         Some(s) => {
             check_status(s)?;
-            qb.push(" AND status = ").push_bind(s.to_string());
+            sql.push_str(" AND status = ?");
+            args.push(s.to_string().into());
         }
     }
     if let Some(t) = f.topic.as_deref().filter(|t| !t.is_empty()) {
-        qb.push(" AND (")
-            .push_bind(t.to_string())
-            .push(" = ANY(tags) OR meta->>'topic' = ")
-            .push_bind(t.to_string())
-            .push(")");
+        sql.push_str(" AND (? IN (SELECT value FROM json_each(tags)) OR meta ->> 'topic' = ?)");
+        args.push(t.to_string().into());
+        args.push(t.to_string().into());
     }
     if let Some(q) = f.q.as_deref().filter(|q| !q.trim().is_empty()) {
-        let p = like_pattern(q);
-        qb.push(" AND (title ILIKE ")
-            .push_bind(p.clone())
-            .push(" OR body ILIKE ")
-            .push_bind(p)
-            .push(")");
+        sql.push_str(" AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')");
+        args.push(like_pattern(q).into());
+        args.push(like_pattern(q).into());
     }
-    qb.push(" ORDER BY updated_at DESC NULLS LAST, seq DESC LIMIT ");
-    qb.push_bind(f.limit.unwrap_or(LIST_DEFAULT).clamp(1, LIST_MAX));
-    qb.build_query_as::<Item>()
-        .fetch_all(pool)
-        .await
-        .map_err(db_err)
+    sql.push_str(" ORDER BY updated_at DESC NULLS LAST, seq DESC LIMIT ?");
+    args.push(f.limit.unwrap_or(LIST_DEFAULT).clamp(1, LIST_MAX).into());
+    all(c, &sql, params_from_iter(args), Item::from_row)
+}
+
+pub async fn list(db: &Store, f: &ListFilter) -> AppResult<Vec<Item>> {
+    let f = f.clone();
+    db.read(move |c| list_in(c, &f)).await
 }
 
 /// 원문이 있는 출처인가 (지우면 재수집을 막아야 한다).
@@ -433,43 +506,39 @@ pub fn is_external(source: &str) -> bool {
 }
 
 /// 지우기. 원문이 있으면 `task_tombstones` 를 남긴다. Run·인계가 걸려 있으면 지우지 않고 숨긴다.
-pub async fn delete(pool: &PgPool, id: &str) -> AppResult<&'static str> {
-    let item = get(pool, id).await?;
-    let mut tx = pool.begin().await.map_err(db_err)?;
-    if is_external(&item.source) {
-        sqlx::query("INSERT INTO task_tombstones (source, source_id, reason) VALUES ($1,$2,'deleted') ON CONFLICT DO NOTHING")
-            .bind(&item.source)
-            .bind(&item.source_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(db_err)?;
-    }
-    let (held,): (bool,) = sqlx::query_as(
-        "SELECT EXISTS (SELECT 1 FROM runs WHERE task_id = $1)
-             OR EXISTS (SELECT 1 FROM slack_handoffs WHERE task_id = $1)
-             OR EXISTS (SELECT 1 FROM run_triggers WHERE task_id = $1)",
-    )
-    .bind(id)
-    .fetch_one(&mut *tx)
+pub async fn delete(db: &Store, id: &str) -> AppResult<&'static str> {
+    let id = id.to_owned();
+    db.write(move |tx| {
+        let item = get_in(tx, &id)?;
+        if is_external(&item.source) {
+            exec(
+                tx,
+                "INSERT INTO task_tombstones (source, source_id, reason) VALUES (?1,?2,'deleted') ON CONFLICT DO NOTHING",
+                [&item.source, &item.source_id],
+            )?;
+        }
+        let held: bool = scalar(
+            tx,
+            "SELECT EXISTS (SELECT 1 FROM runs WHERE task_id = ?1)
+                 OR EXISTS (SELECT 1 FROM slack_handoffs WHERE task_id = ?1)
+                 OR EXISTS (SELECT 1 FROM run_triggers WHERE task_id = ?1)",
+            [&id],
+        )?;
+        if held {
+            exec(
+                tx,
+                "UPDATE items SET invalid_at = ?2, updated_at = ?2, meta = json_set(meta, '$.deleted', json('true')) WHERE id = ?1",
+                params![id, Ms::now()],
+            )?;
+            touched(tx, &id)?;
+            Ok("hidden")
+        } else {
+            exec(tx, "DELETE FROM items WHERE id = ?1", [&id])?;
+            removed(tx, &id)?;
+            Ok("deleted")
+        }
+    })
     .await
-    .map_err(db_err)?;
-    let how = if held {
-        sqlx::query("UPDATE items SET invalid_at = now(), updated_at = now(), meta = jsonb_set(meta, '{deleted}', 'true') WHERE id = $1")
-            .bind(id)
-            .execute(&mut *tx)
-            .await
-            .map_err(db_err)?;
-        "hidden"
-    } else {
-        sqlx::query("DELETE FROM items WHERE id = $1")
-            .bind(id)
-            .execute(&mut *tx)
-            .await
-            .map_err(db_err)?;
-        "deleted"
-    };
-    tx.commit().await.map_err(db_err)?;
-    Ok(how)
 }
 
 /// 상태 문자열 (없으면 할 일은 todo).

@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 use tting_os_app::tasks::{self, NewTask};
 use tting_os_base::text::clip;
 use tting_os_base::{AppError, AppResult, refs::to_ref};
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::rusqlite::Connection;
+use tting_os_db::{Store, exec, first, scalar};
 use tting_os_mcp::{ToolOutput, ToolRegistry, arg, boolean, req, string};
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::NoticeLevel;
@@ -32,15 +32,32 @@ struct HandoffArgs {
     baseline: bool,
 }
 
-async fn existing(
-    pool: &PgPool,
-    key: &str,
-) -> AppResult<Option<(String, Option<String>, Option<String>)>> {
-    sqlx::query_as("SELECT outcome, task_id, run_id FROM slack_handoffs WHERE key = $1")
-        .bind(key)
-        .fetch_optional(pool)
-        .await
-        .map_err(db_err)
+type Handled = (String, Option<String>, Option<String>);
+
+fn existing(c: &Connection, key: &str) -> AppResult<Option<Handled>> {
+    first(
+        c,
+        "SELECT outcome, task_id, run_id FROM slack_handoffs WHERE key = ?1",
+        [key],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )
+}
+
+/// 이미 처리한 맡기기면 `Err(그 결과)`, 처음이면 `pending` 으로 선점한다.
+async fn claim(db: &Store, key: &str) -> AppResult<Result<(), Handled>> {
+    let key = key.to_owned();
+    db.write(move |tx| {
+        if let Some(h) = existing(tx, &key)? {
+            return Ok(Err(h));
+        }
+        exec(
+            tx,
+            "INSERT INTO slack_handoffs (key, outcome) VALUES (?1, 'pending')",
+            [&key],
+        )?;
+        Ok(Ok(()))
+    })
+    .await
 }
 
 fn answer(outcome: &str, task: Option<&str>, run: Option<&str>, duplicate: bool) -> Value {
@@ -57,39 +74,23 @@ async fn handoff(ctx: &Arc<Ctx>, a: HandoffArgs) -> AppResult<Value> {
     if channel.starts_with('D') {
         return Err(AppError::forbidden("direct messages are not handed off"));
     }
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let key = format!("{channel}/{ts}");
-    if let Some((o, t, r)) = existing(pool, &key).await? {
-        return Ok(answer(&o, t.as_deref(), r.as_deref(), true));
-    }
     // 먼저 차지한다 (동시에 와도 하나만)
-    let claimed = sqlx::query(
-        "INSERT INTO slack_handoffs (key, outcome) VALUES ($1, 'pending') ON CONFLICT DO NOTHING",
-    )
-    .bind(&key)
-    .execute(pool)
-    .await
-    .map_err(db_err)?
-    .rows_affected()
-        == 1;
-    if !claimed {
-        let (o, t, r) = existing(pool, &key)
-            .await?
-            .unwrap_or(("pending".into(), None, None));
+    if let Err((o, t, r)) = claim(pool, &key).await? {
         return Ok(answer(&o, t.as_deref(), r.as_deref(), true));
     }
     match run_handoff(ctx, channel, ts, &a).await {
         Ok((outcome, task, run)) => {
-            sqlx::query(
-                "UPDATE slack_handoffs SET outcome = $2, task_id = $3, run_id = $4 WHERE key = $1",
-            )
-            .bind(&key)
-            .bind(outcome)
-            .bind(&task)
-            .bind(&run)
-            .execute(pool)
-            .await
-            .map_err(db_err)?;
+            let args = (key.clone(), outcome, task.clone(), run.clone());
+            pool.write(move |tx| {
+                exec(
+                    tx,
+                    "UPDATE slack_handoffs SET outcome = ?2, task_id = ?3, run_id = ?4 WHERE key = ?1",
+                    args,
+                )
+            })
+            .await?;
             if outcome != "baseline" {
                 ctx.events.changed("tasks");
                 ctx.events.notice(
@@ -103,11 +104,18 @@ async fn handoff(ctx: &Arc<Ctx>, a: HandoffArgs) -> AppResult<Value> {
         }
         Err(e) => {
             // 다음에 다시 할 수 있게 차지를 푼다
-            let _ =
-                sqlx::query("DELETE FROM slack_handoffs WHERE key = $1 AND outcome = 'pending'")
-                    .bind(&key)
-                    .execute(pool)
-                    .await;
+            let undo = pool
+                .write(move |tx| {
+                    exec(
+                        tx,
+                        "DELETE FROM slack_handoffs WHERE key = ?1 AND outcome = 'pending'",
+                        [&key],
+                    )
+                })
+                .await;
+            if let Err(u) = undo {
+                tracing::warn!(error = %u, "release handoff claim failed");
+            }
             Err(e)
         }
     }
@@ -122,17 +130,27 @@ async fn run_handoff(
     if a.baseline {
         return Ok(("baseline", None, None));
     }
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let source_id = format!("{channel}:{ts}");
-    let found: Option<(String,)> = sqlx::query_as(
-        "SELECT id FROM items WHERE source = 'slack' AND source_id = $1 AND kind = 'task'",
-    )
-    .bind(&source_id)
-    .fetch_optional(pool)
-    .await
-    .map_err(db_err)?;
+    let sid = source_id.clone();
+    let (found, tomb): (Option<String>, bool) = pool
+        .read(move |c| {
+            let found = first(
+                c,
+                "SELECT id FROM items WHERE source = 'slack' AND source_id = ?1 AND kind = 'task'",
+                [&sid],
+                |r| r.get(0),
+            )?;
+            let tomb = scalar(
+                c,
+                "SELECT EXISTS (SELECT 1 FROM task_tombstones WHERE source = 'slack' AND source_id = ?1)",
+                [&sid],
+            )?;
+            Ok((found, tomb))
+        })
+        .await?;
     let svc = service(ctx);
-    if let Some((tid,)) = &found {
+    if let Some(tid) = &found {
         let task = tasks::get(pool, tid).await?;
         if task.is_open() {
             let live = model::list(
@@ -154,20 +172,13 @@ async fn run_handoff(
             }
         }
     }
-    let (tomb,): (bool,) = sqlx::query_as(
-        "SELECT EXISTS (SELECT 1 FROM task_tombstones WHERE source = 'slack' AND source_id = $1)",
-    )
-    .bind(&source_id)
-    .fetch_one(pool)
-    .await
-    .map_err(db_err)?;
     if tomb && found.is_none() {
         return Err(AppError::conflict(
             "this belongs to a deleted (merged) task",
         ));
     }
     let task_id = match found {
-        Some((tid,)) => {
+        Some(tid) => {
             let t = tasks::get(pool, &tid).await?;
             if !t.is_open() {
                 tasks::set_status(pool, &tid, "todo").await?;

@@ -11,11 +11,11 @@ use tting_os_base::{AppError, AppResult};
 /// `why` 최소 길이.
 pub const MIN_WHY_CHARS: usize = 40;
 /// 결과 없는 턴에 이어가기 지시 최대 횟수.
-pub const MAX_NUDGES: i32 = 2;
+pub const MAX_NUDGES: i64 = 2;
 /// 서버 재시작 자동 복구 상한.
-pub const MAX_RESUMES: i32 = 3;
+pub const MAX_RESUMES: i64 = 3;
 /// 티켓 먼저 만드는 기준 (분).
-pub const TICKET_MINUTES: i32 = 60;
+pub const TICKET_MINUTES: i64 = 60;
 pub const START_NOTE_CHARS: usize = 4_000;
 pub const START_TEXT_CHARS: usize = 8_000;
 pub const PAST_RESULT_CHARS: usize = 300;
@@ -144,7 +144,7 @@ pub fn check_preview(p: &str) -> AppResult<()> {
     Ok(())
 }
 
-pub fn needs_ticket(estimate: Option<i32>, has_ticket: bool, origin: &str) -> bool {
+pub fn needs_ticket(estimate: Option<i64>, has_ticket: bool, origin: &str) -> bool {
     estimate.unwrap_or(0) > TICKET_MINUTES
         && !has_ticket
         && !matches!(origin, "schedule" | "trigger")

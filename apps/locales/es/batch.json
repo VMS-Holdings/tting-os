@@ -62,8 +62,6 @@
   "loop_desc_knowledge_layers": "Reconstruye los clústeres y resúmenes de conocimiento",
   "loop_watch": "Comprobaciones de Watch",
   "loop_desc_watch": "Comprueba si cambiaron los enlaces de las tareas en espera",
-  "loop_db_backup": "Copia de seguridad de la BD",
-  "loop_desc_db_backup": "Hace una copia de seguridad de la base de datos de la app",
   "every_minutes": "Cada (min)",
   "minutes_range": "{min}–{max} min · predeterminado {def}",
   "weekdays_only": "Solo días laborables",

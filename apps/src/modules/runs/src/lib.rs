@@ -87,10 +87,10 @@ struct MergeArgs {
 
 /// `runs.get` — Run + 세션 메시지.
 async fn run_detail(ctx: &Arc<Ctx>, id: &str) -> AppResult<Value> {
-    let r = model::get(ctx.app()?, id).await?;
+    let r = model::get(ctx.app_sqlite()?, id).await?;
     let mut v = r.to_json();
     v["messages"] = match &r.session_id {
-        Some(s) => json!(tting_os_chat::store::messages(ctx.app()?, s, None, 500).await?),
+        Some(s) => json!(tting_os_chat::store::messages(ctx.app_sqlite()?, s, None, 500).await?),
         None => json!([]),
     };
     v["busy"] = json!(
@@ -102,7 +102,7 @@ async fn run_detail(ctx: &Arc<Ctx>, id: &str) -> AppResult<Value> {
 }
 
 async fn list_runs(ctx: &Arc<Ctx>, f: &model::ListFilter) -> AppResult<Value> {
-    let items: Vec<Value> = model::list(ctx.app()?, f)
+    let items: Vec<Value> = model::list(ctx.app_sqlite()?, f)
         .await?
         .iter()
         .map(Run::to_json)
@@ -156,7 +156,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "runs.seen", |c, a: RunArgs| async move {
         let seen = json!({"seen_at": chrono::Utc::now().to_rfc3339()});
-        Ok(model::patch(c.app()?, &a.run, &seen).await?.to_json())
+        Ok(model::patch(c.app_sqlite()?, &a.run, &seen)
+            .await?
+            .to_json())
     });
     r.handle(&ctx, "preview.comments", |c, a: RunArgs| async move {
         Ok(json!({"items": preview::comments(&c, &a.run).await?}))

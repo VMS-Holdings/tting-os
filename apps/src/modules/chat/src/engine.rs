@@ -321,7 +321,7 @@ impl ChatEngine {
         if text.is_empty() {
             return Err(AppError::invalid("empty message"));
         }
-        let pool = self.ctx.app()?.clone();
+        let pool = self.ctx.app_sqlite()?.clone();
         let s = store::get(&pool, session_id).await?;
         if s.deleted_at.is_some() {
             return Err(AppError::conflict("the conversation was deleted"));
@@ -342,7 +342,7 @@ impl ChatEngine {
 
     /// 이월 기록 · 병합 요약을 앞에 붙인다 (한 번만).
     async fn compose_prompt(&self, session_id: &str, text: &str) -> AppResult<String> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         let s = store::get(pool, session_id).await?;
         let mut parts: Vec<String> = Vec::new();
         if s.carry_over {
@@ -455,7 +455,7 @@ impl ChatEngine {
         if let Some(r) = self.get(session_id) {
             return Ok(r);
         }
-        let pool = self.ctx.app()?.clone();
+        let pool = self.ctx.app_sqlite()?.clone();
         let s = store::get(&pool, session_id).await?;
         let x = self.extras(&s).await?;
         let model = x.model.clone().unwrap_or_else(|| self.default_model(&s));
@@ -566,7 +566,7 @@ impl ChatEngine {
         app_url: &str,
         mem_url: &str,
     ) -> AppResult<()> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         let unavailable = |e: Value| {
             AppError::unavailable(format!(
                 "agy acp: {}",
@@ -774,7 +774,7 @@ impl ChatEngine {
             } else {
                 format!("엔진 프로세스가 응답 중에 끝났습니다: {detail}")
             };
-            if let Ok(pool) = self.ctx.app() {
+            if let Ok(pool) = self.ctx.app_sqlite() {
                 let _ = store::add_message(
                     pool,
                     &r.session_id,
@@ -813,7 +813,7 @@ impl ChatEngine {
             .remove(&r.session_id);
         let message = t.message();
         store::add_message(
-            self.ctx.app()?,
+            self.ctx.app_sqlite()?,
             &r.session_id,
             "system",
             Some(&message),
@@ -837,7 +837,7 @@ impl ChatEngine {
         input: Value,
         parent: Option<String>,
     ) -> AppResult<()> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         r.st.lock()
             .expect("st lock")
             .names
@@ -881,7 +881,7 @@ impl ChatEngine {
         parent: Option<String>,
         background: Option<bool>,
     ) -> AppResult<()> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         store::mark_tool_result(pool, &r.session_id, &id, is_error, background).await?;
         self.emit(ChatEvent::ToolResult {
             session_id: r.session_id.clone(),
@@ -912,7 +912,7 @@ impl ChatEngine {
 
     async fn on_assistant_text(&self, r: &Arc<Running>, text: &str) -> AppResult<()> {
         store::add_message(
-            self.ctx.app()?,
+            self.ctx.app_sqlite()?,
             &r.session_id,
             "assistant",
             Some(text),
@@ -1169,7 +1169,7 @@ impl ChatEngine {
         is_error: bool,
         subtype: Option<String>,
     ) -> AppResult<()> {
-        store::finish_turn(self.ctx.app()?, &r.session_id, cost).await?;
+        store::finish_turn(self.ctx.app_sqlite()?, &r.session_id, cost).await?;
         let (cut, continues, reconnect) = {
             let mut st = r.st.lock().expect("st lock");
             st.busy = false;
@@ -1372,7 +1372,7 @@ impl ChatEngine {
     /// 다른 엔진으로 넘긴다 (work_handoff): 끊고, 모델을 바꾸고, 이월 표시. 다음 발화가 새 엔진에서 이어 간다.
     pub async fn handoff(self: &Arc<Self>, session_id: &str, model: &str) -> AppResult<()> {
         self.cut_and_wait(session_id).await;
-        store::switch_engine(self.ctx.app()?, session_id, model).await
+        store::switch_engine(self.ctx.app_sqlite()?, session_id, model).await
     }
 }
 

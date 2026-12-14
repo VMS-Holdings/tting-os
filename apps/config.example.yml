@@ -37,7 +37,6 @@ providers:
   openai: { mode: off }
 
 db:
-  mode: embedded                # embedded | external
   port: 7992
 
 ports: { app: 7990, memory: 7991 }

@@ -1,35 +1,36 @@
 //! 작업 설계 · 배치 작업 DB 시험 (내 역할 · 여러 할 일에 Run · 예약 프롬프트 작업 · N분마다 예약).
-//! `TTING_OS_TEST_PG_URL` 일 때만 돈다. Run 엔진은 가짜, 프롬프트 작업의 claude CLI 는 가짜 스크립트.
+//! Run 엔진은 가짜, 프롬프트 작업의 claude CLI 는 가짜 스크립트.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Utc;
 use serde_json::json;
-use tting_os_db::Db;
 use tting_os_runs::fake::FakeDriver;
 use tting_os_runs::testing::{Recur, jobs, schedules};
 use tting_os_runs::{TICKET_WAIT, model, service_with};
 use tting_os_runtime::Ctx;
-use tting_os_testkit::{Pools, TestCtx};
+use tting_os_testkit::TestCtx;
 
 async fn env(cfg: &str) -> Option<(Arc<Ctx>, TestCtx)> {
-    let pool = tting_os_db::testing_db(Db::App).await?;
-    let t = TestCtx::new(
-        cfg,
-        Pools {
-            app: Some(pool),
-            ..Default::default()
-        },
-    );
+    let t = TestCtx::sqlite(cfg).await;
     let ctx = t.ctx.clone();
     service_with(&ctx, Arc::new(FakeDriver::default()), TICKET_WAIT);
     Some((ctx, t))
 }
 
+async fn set_last_at(db: &tting_os_db::Store, id: &str, ago: chrono::Duration) {
+    let args = (id.to_owned(), tting_os_db::Ms(Utc::now() - ago));
+    db.write(move |tx| {
+        tting_os_db::exec(tx, "UPDATE batch_jobs SET last_at = ?2 WHERE id = ?1", args)
+    })
+    .await
+    .unwrap();
+}
+
 async fn task(ctx: &Arc<Ctx>, title: &str) -> String {
     tting_os_app::tasks::create(
-        ctx.app().unwrap(),
+        ctx.app_sqlite().unwrap(),
         tting_os_app::tasks::NewTask {
             title: title.into(),
             ..Default::default()
@@ -76,7 +77,7 @@ async fn custom_role_and_start_many() {
             .await
             .is_err()
     );
-    let runs = model::list(ctx.app().unwrap(), &model::ListFilter::default())
+    let runs = model::list(ctx.app_sqlite().unwrap(), &model::ListFilter::default())
         .await
         .unwrap();
     assert!(runs.iter().all(|r| r.role.as_deref() == Some("reviewer")));
@@ -180,28 +181,16 @@ async fn prompt_job_runs_with_read_tools_and_skips_missed() {
     .unwrap();
     let id = job["id"].as_str().unwrap().to_string();
     assert!(job["next_at"].is_string());
-    let pool = ctx.app().unwrap();
+    let pool = ctx.app_sqlite().unwrap();
 
     // 2시간 전이 기준이면 회차를 놓친 것 → 건너뜀
-    tting_os_db::sqlx::query(
-        "UPDATE batch_jobs SET last_at = now() - interval '2 hours' WHERE id = $1",
-    )
-    .bind(&id)
-    .execute(pool)
-    .await
-    .unwrap();
+    set_last_at(pool, &id, chrono::Duration::hours(2)).await;
     assert_eq!(jobs::tick(&ctx, Utc::now()).await.unwrap(), 0);
     let h = jobs::history(&ctx, &id, None).await.unwrap();
     assert_eq!(h[0].state, "skipped");
 
     // 막 때가 되면 돈다
-    tting_os_db::sqlx::query(
-        "UPDATE batch_jobs SET last_at = now() - interval '61 minutes' WHERE id = $1",
-    )
-    .bind(&id)
-    .execute(pool)
-    .await
-    .unwrap();
+    set_last_at(pool, &id, chrono::Duration::minutes(61)).await;
     assert_eq!(jobs::tick(&ctx, Utc::now()).await.unwrap(), 1);
     let mut done = None;
     for _ in 0..50 {

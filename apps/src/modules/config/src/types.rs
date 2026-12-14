@@ -30,7 +30,7 @@ pub struct Config {
     pub work: crate::Work,
     /// Run 역할: 기본 역할 덮기 + 내 역할
     pub roles: BTreeMap<String, crate::RoleConfig>,
-    /// 시스템 배치 주기 (`collect` · `enrich` · `knowledge` · `knowledge_layers` · `watch` · `db_backup`)
+    /// 시스템 배치 주기 (`collect` · `enrich` · `knowledge` · `knowledge_layers` · `watch`)
     pub loops: BTreeMap<String, crate::LoopSetting>,
     pub knowledge: KnowledgeSettings,
     pub watch: WatchSettings,
@@ -265,89 +265,30 @@ pub struct Neo4jSettings {
     pub database: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DbMode {
-    #[default]
-    Embedded,
-    External,
-}
-
+/// 데스크톱이 띄우는 내장 Postgres. 저장소를 SQLite 로 옮기는 동안만 남는다.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DbSettings {
-    pub mode: DbMode,
     pub port: u16,
-    pub external: ExternalDb,
-    /// 기동 때 채운다: embedded 는 무작위, external 은 키 저장소 `db/password`. 파일에 쓰지 않는다.
+    /// 데스크톱이 기동 때 정해 환경으로 넘긴다. 파일에 쓰지 않는다.
     #[serde(skip)]
     pub password: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ExternalDb {
-    pub host: String,
-    pub port: u16,
-    pub user: String,
-    pub database_prefix: String,
-}
-
-impl Default for ExternalDb {
-    fn default() -> Self {
-        Self {
-            host: "127.0.0.1".into(),
-            port: 5432,
-            user: "tting_os".into(),
-            database_prefix: "tting_os".into(),
-        }
-    }
 }
 
 impl Default for DbSettings {
     fn default() -> Self {
         Self {
-            mode: DbMode::Embedded,
             port: 7992,
-            external: ExternalDb::default(),
             password: String::new(),
         }
     }
 }
 
 impl DbSettings {
-    pub fn host(&self) -> &str {
-        match self.mode {
-            DbMode::Embedded => "127.0.0.1",
-            DbMode::External => &self.external.host,
-        }
-    }
-    pub fn effective_port(&self) -> u16 {
-        match self.mode {
-            DbMode::Embedded => self.port,
-            DbMode::External => self.external.port,
-        }
-    }
-    pub fn user(&self) -> &str {
-        match self.mode {
-            DbMode::Embedded => "tting_os",
-            DbMode::External => &self.external.user,
-        }
-    }
-    pub fn database(&self, db: &str) -> String {
-        match self.mode {
-            DbMode::Embedded => db.to_string(),
-            DbMode::External => format!("{}_{db}", self.external.database_prefix),
-        }
-    }
     pub fn url(&self, db: &str) -> String {
         format!(
-            "postgres://{}:{}@{}:{}/{}",
-            self.user(),
-            self.password,
-            self.host(),
-            self.effective_port(),
-            self.database(db)
+            "postgres://tting_os:{}@127.0.0.1:{}/{db}",
+            self.password, self.port
         )
     }
 }

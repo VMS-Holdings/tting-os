@@ -7,7 +7,6 @@ publish.workspace = true
 [dependencies]
 tting-os-base.workspace = true
 tting-os-db.workspace = true
-sqlx.workspace = true
 tting-os-runtime.workspace = true
 tting-os-skills.workspace = true
 tting-os-server-kit.workspace = true
@@ -26,7 +25,7 @@ regex.workspace = true
 
 [dev-dependencies]
 async-trait.workspace = true
-tting-os-db = { workspace = true, features = ["testing"] }
+tting-os-db.workspace = true
 tting-os-testkit.workspace = true
 axum.workspace = true
 proptest.workspace = true

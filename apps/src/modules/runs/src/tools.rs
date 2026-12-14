@@ -31,7 +31,7 @@ fn questions_schema() -> Value {
 /// `run` 인자의 Run. 다른 세션의 Run 이면 거부한다.
 async fn run_of(ctx: &Arc<Ctx>, a: &Value, tc: &ToolCtx) -> AppResult<Run> {
     let id = require_str(a, "run")?;
-    let run = model::get(ctx.app()?, id).await?;
+    let run = model::get(ctx.app_sqlite()?, id).await?;
     if let (Some(s), Some(rs)) = (&tc.session_id, &run.session_id)
         && s != rs
     {
@@ -59,7 +59,7 @@ async fn adopt_ticket(ctx: &Arc<Ctx>, run: &Run) -> AppResult<Run> {
     if run.ticket_ref.is_some() {
         return Ok(run.clone());
     }
-    let task = tasks::get(ctx.app()?, &run.task_id).await?;
+    let task = tasks::get(ctx.app_sqlite()?, &run.task_id).await?;
     let tref = task
         .meta
         .get("ticket_ref")
@@ -69,7 +69,7 @@ async fn adopt_ticket(ctx: &Arc<Ctx>, run: &Run) -> AppResult<Run> {
         Some(t) => {
             let url = task.meta.get("ticket_url").and_then(Value::as_str);
             model::patch(
-                ctx.app()?,
+                ctx.app_sqlite()?,
                 &run.id,
                 &json!({"ticket_ref": t, "ticket_url": url}),
             )
@@ -194,7 +194,7 @@ async fn run_request(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput
         .await?;
     // 자유 대화에서 맡겼으면 그 대화를 할 일에 붙인다
     if let Some(s) = &tc.session_id {
-        let _ = tting_os_chat::store::link_task(c.app()?, s, &task_id).await;
+        let _ = tting_os_chat::store::link_task(c.app_sqlite()?, s, &task_id).await;
     }
     Ok(ToolOutput::new(
         format!("Run {} queued for {}", run.id, to_ref(&task_id)),
@@ -208,7 +208,7 @@ async fn list_runs(c: Arc<Ctx>, a: Value) -> AppResult<ToolOutput> {
         state: optional_text(&a, "state"),
         limit: Some(list_limit(&a)),
     };
-    let items: Vec<Value> = model::list(c.app()?, &f)
+    let items: Vec<Value> = model::list(c.app_sqlite()?, &f)
         .await?
         .iter()
         .map(|r| {
@@ -240,7 +240,7 @@ async fn run_plan(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
     if let Some(r) = &project {
         rules::check_project(r)?;
     }
-    let pool = c.app()?;
+    let pool = c.app_sqlite()?;
     let mut patch =
         json!({"kind": kind, "estimate_minutes": est, "plan": require_str(&a, "plan")?});
     if let Some(r) = project {
@@ -282,7 +282,7 @@ async fn run_ticket(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput>
             json!({"ticket_ref": t, "ticket_url": run.ticket_url, "created": false}),
         ));
     }
-    let pool = c.app()?;
+    let pool = c.app_sqlite()?;
     let payload = json!({"title": tting_os_scrub::scrub(require_str(&a, "title")?), "description": tting_os_scrub::scrub(require_str(&a, "description")?)});
     let out_id = tting_os_outputs::enqueue(
         pool,
@@ -359,7 +359,7 @@ async fn run_workspace(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutp
         crate::workspace::ensure_worktree(&c.paths, &c.config(), project, &run.id, branch).await?;
     let path_s = path.to_string_lossy().to_string();
     let run = model::patch(
-        c.app()?,
+        c.app_sqlite()?,
         &run.id,
         &json!({"project": project, "branch": branch, "worktree": path_s}),
     )
@@ -380,7 +380,7 @@ async fn run_draft(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> 
     if let Some(p) = &preview {
         rules::check_preview(p)?;
     }
-    let pool = c.app()?;
+    let pool = c.app_sqlite()?;
     model::patch(
         pool,
         &run.id,
@@ -406,7 +406,7 @@ async fn run_pr(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
     let qs = rules::check_questions(a.get("questions"))?;
     let url = require_str(&a, "pr_url")?.trim();
     rules::check_pr_url(url)?;
-    let pool = c.app()?;
+    let pool = c.app_sqlite()?;
     model::patch(
         pool,
         &run.id,
@@ -423,7 +423,7 @@ async fn run_done(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
     let run = run_of(&c, &a, &tc).await?;
     let qs = rules::check_questions(a.get("questions"))?;
     let flag = |k: &str| a.get(k).and_then(Value::as_bool).unwrap_or(false);
-    let pool = c.app()?;
+    let pool = c.app_sqlite()?;
     model::patch(
         pool,
         &run.id,

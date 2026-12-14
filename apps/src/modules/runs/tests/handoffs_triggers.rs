@@ -6,14 +6,13 @@ use async_trait::async_trait;
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
-use tting_os_db::Db;
-use tting_os_db::sqlx;
+use tting_os_db::Store;
 use tting_os_mcp::{ToolCtx, ToolRegistry};
 use tting_os_runs::fake::FakeDriver;
 use tting_os_runs::testing::triggers::{self, Feed};
 use tting_os_runs::{TICKET_WAIT, model, service, service_with};
 use tting_os_runtime::Ctx;
-use tting_os_testkit::{Pools, TestCtx};
+use tting_os_testkit::TestCtx;
 
 struct Env {
     ctx: Arc<Ctx>,
@@ -23,14 +22,7 @@ struct Env {
 }
 
 async fn env(auto: bool) -> Option<Env> {
-    let pool = tting_os_db::testing_db(Db::App).await?;
-    let t = TestCtx::new(
-        &format!("runs:\n  auto_triggers: {auto}\n"),
-        Pools {
-            app: Some(pool),
-            ..Default::default()
-        },
-    );
+    let t = TestCtx::sqlite(&format!("runs:\n  auto_triggers: {auto}\n")).await;
     let ctx = t.ctx.clone();
     let fake = Arc::new(FakeDriver::default());
     service_with(&ctx, fake.clone(), TICKET_WAIT);
@@ -51,12 +43,31 @@ async fn handoff(e: &Env, args: Value) -> AppResult<Value> {
         .map(|o| o.result)
 }
 
-async fn count(e: &Env, sql: &str) -> i64 {
-    let (n,): (i64,) = sqlx::query_as(sql)
-        .fetch_one(e.ctx.app().unwrap())
+async fn count(e: &Env, sql: &'static str) -> i64 {
+    e.ctx
+        .app_sqlite()
+        .unwrap()
+        .read(move |c| tting_os_db::scalar(c, sql, []))
         .await
-        .unwrap();
-    n
+        .unwrap()
+}
+
+async fn trigger_row(
+    db: &Store,
+    task_id: &str,
+) -> (String, String, Option<String>, Option<String>) {
+    let id = task_id.to_owned();
+    db.read(move |c| {
+        tting_os_db::first(
+            c,
+            "SELECT kind, outcome, run_id, reason FROM run_triggers WHERE task_id = ?1",
+            [&id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+    })
+    .await
+    .unwrap()
+    .unwrap()
 }
 
 #[tokio::test]
@@ -69,7 +80,7 @@ async fn slack_handoff_idempotent_outcomes() {
     assert_eq!(a["outcome"], "queued");
     assert_eq!(a["duplicate"], false);
     let task_id = a["task_id"].as_str().unwrap().to_string();
-    let run = model::get(e.ctx.app().unwrap(), a["run"].as_str().unwrap())
+    let run = model::get(e.ctx.app_sqlite().unwrap(), a["run"].as_str().unwrap())
         .await
         .unwrap();
     assert_eq!(run.origin, "slack");
@@ -79,7 +90,7 @@ async fn slack_handoff_idempotent_outcomes() {
             .unwrap()
             .contains("배포 스크립트 로그 경로")
     );
-    let task = tting_os_app::tasks::get(e.ctx.app().unwrap(), &task_id)
+    let task = tting_os_app::tasks::get(e.ctx.app_sqlite().unwrap(), &task_id)
         .await
         .unwrap();
     assert_eq!(task.source, "slack");
@@ -123,7 +134,7 @@ async fn slack_handoff_idempotent_outcomes() {
 
     // direct: 그 글의 할 일에 살아 있는 Run 이 있으면 거기로 넘긴다
     let t2 = tting_os_app::tasks::create(
-        e.ctx.app().unwrap(),
+        e.ctx.app_sqlite().unwrap(),
         tting_os_app::tasks::NewTask {
             title: "이미 있는 일".into(),
             source: Some("slack".into()),
@@ -221,7 +232,7 @@ async fn auto_triggers_queue_delayed_runs() {
     assert_eq!(*feed.calls.lock().unwrap(), 0);
 
     let Some(e) = env(true).await else { return };
-    let pool = e.ctx.app().unwrap().clone();
+    let pool = e.ctx.app_sqlite().unwrap().clone();
     let feed = FakeFeed {
         rows: Mutex::new(vec![
             act(
@@ -255,12 +266,7 @@ async fn auto_triggers_queue_delayed_runs() {
     let task = tting_os_app::tasks::get(&pool, &run.task_id).await.unwrap();
     assert_eq!(task.source_id, "org/api#7");
     assert_eq!(task.meta["source_ref"], "memory:issue/mem-org/api#7");
-    let (kind, outcome, run_id): (String, String, Option<String>) =
-        sqlx::query_as("SELECT kind, outcome, run_id FROM run_triggers WHERE task_id = $1")
-            .bind(&task.id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let (kind, outcome, run_id, _) = trigger_row(&pool, &task.id).await;
     assert_eq!((kind.as_str(), outcome.as_str()), ("review", "queued"));
     assert_eq!(run_id.as_deref(), Some(run.id.as_str()));
     // 2분 전에는 시작하지 않는다
@@ -275,21 +281,18 @@ async fn auto_triggers_queue_delayed_runs() {
     let r = triggers::tick(&e.ctx, &feed, Utc::now()).await.unwrap();
     assert_eq!(r.read, 1);
     assert!(r.queued.is_empty());
-    let (outcome, reason): (String, Option<String>) =
-        sqlx::query_as("SELECT outcome, reason FROM run_triggers WHERE task_id = $1")
-            .bind(&task.id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let (_, outcome, _, reason) = trigger_row(&pool, &task.id).await;
     assert_eq!(outcome, "skipped");
     assert!(reason.unwrap().contains("살아 있는 Run"));
 
     // 시간이 되면 같은 시작 경로: 원문 참조 · 원문(데이터) 슬롯
-    sqlx::query("UPDATE runs SET start_after = now() - interval '1 second' WHERE id = $1")
-        .bind(&run.id)
-        .execute(&pool)
-        .await
-        .unwrap();
+    model::patch(
+        &pool,
+        &run.id,
+        &json!({"start_after": (Utc::now() - Duration::seconds(1)).to_rfc3339()}),
+    )
+    .await
+    .unwrap();
     service(&e.ctx).tick().await.unwrap();
     let sends = e.fake.sends.lock().unwrap().clone();
     assert_eq!(sends.len(), 1);
@@ -312,12 +315,7 @@ async fn auto_triggers_queue_delayed_runs() {
     ));
     let r = triggers::tick(&e.ctx, &feed, Utc::now()).await.unwrap();
     assert!(r.queued.is_empty());
-    let (outcome,): (String,) =
-        sqlx::query_as("SELECT outcome FROM run_triggers WHERE task_id = $1")
-            .bind(&task.id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let (_, outcome, _, _) = trigger_row(&pool, &task.id).await;
     assert_eq!(outcome, "skipped");
     assert_eq!(triggers::get_cursor(&pool).await.unwrap(), Some(15));
 }
