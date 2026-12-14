@@ -1,6 +1,6 @@
 //! RunService — queued → 실행, 결과 없는 턴 nudge, 재기동 복구, Restart / Restart session, 할 일 상태 전이.
 
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -10,6 +10,7 @@ use tting_os_base::{AppError, AppResult, refs::to_ref};
 use tting_os_chat::{ChatEngine, SessionExtras, engine};
 use tting_os_mcp::str_arg;
 use tting_os_runtime::Ctx;
+use tting_os_server_kit::NoticeLevel;
 use tting_os_skills::slots;
 
 use crate::model::{self, NewRun, Run};
@@ -52,30 +53,41 @@ impl Driver for ChatDriver {
 
 pub struct RunService {
     pub ctx: Arc<Ctx>,
-    driver: RwLock<Arc<dyn Driver>>,
+    driver: Arc<dyn Driver>,
     tick_lock: tokio::sync::Mutex<()>,
-    /// run_ticket 이 outputs 결과를 기다리는 최대 시간 (기본 45초).
-    pub ticket_wait: Mutex<Duration>,
+    /// run_ticket 이 outputs 결과를 기다리는 최대 시간
+    pub(crate) ticket_wait: Duration,
 }
+
+pub const TICKET_WAIT: Duration = Duration::from_secs(45);
 
 static SERVICES: OnceLock<Mutex<Vec<(usize, Arc<RunService>)>>> = OnceLock::new();
 
 /// Ctx 하나에 서비스 하나. 처음 만들 때 chat 엔진에 Run 세션 규칙 훅을 단다.
 pub fn service(ctx: &Arc<Ctx>) -> Arc<RunService> {
+    service_with(ctx, Arc::new(ChatDriver(engine(ctx))), TICKET_WAIT)
+}
+
+/// 세션 엔진 · 티켓 대기를 정해 서비스를 만든다(시험은 가짜 엔진). 이미 있으면 그것을 돌려준다.
+pub fn service_with(
+    ctx: &Arc<Ctx>,
+    driver: Arc<dyn Driver>,
+    ticket_wait: Duration,
+) -> Arc<RunService> {
     let key = Arc::as_ptr(ctx) as usize;
     let mut all = SERVICES
         .get_or_init(Default::default)
         .lock()
-        .expect("services");
+        .expect("services lock");
     if let Some((_, s)) = all.iter().find(|(k, _)| *k == key) {
         return s.clone();
     }
     let eng = engine(ctx);
     let s = Arc::new(RunService {
         ctx: ctx.clone(),
-        driver: RwLock::new(Arc::new(ChatDriver(eng.clone()))),
+        driver,
         tick_lock: tokio::sync::Mutex::new(()),
-        ticket_wait: Mutex::new(Duration::from_secs(45)),
+        ticket_wait,
     });
     let c = ctx.clone();
     eng.add_hook(Arc::new(move |sess| {
@@ -124,8 +136,7 @@ pub fn run_rules(ctx: &Arc<Ctx>, run: &Run) -> AppResult<String> {
             .unwrap_or_default();
         let preview_dir = ctx
             .paths
-            .home
-            .join("data")
+            .data_dir()
             .join("previews")
             .join(&run.id)
             .to_string_lossy()
@@ -143,18 +154,9 @@ pub fn run_rules(ctx: &Arc<Ctx>, run: &Run) -> AppResult<String> {
     Ok(out.join("\n\n"))
 }
 
-fn render(ctx: &Ctx, id: &str, slots: &tting_os_skills::Slots) -> AppResult<String> {
-    ctx.skills.get().render(id, "message", slots)
-}
-
 impl RunService {
     pub fn driver(&self) -> Arc<dyn Driver> {
-        self.driver.read().expect("driver").clone()
-    }
-
-    /// 시험용: 엔진을 가짜로 바꾼다.
-    pub fn set_driver(&self, d: Arc<dyn Driver>) {
-        *self.driver.write().expect("driver") = d;
+        self.driver.clone()
     }
 
     pub fn emit(&self, run: &Run) {
@@ -210,7 +212,7 @@ impl RunService {
         }
         let run = model::insert(pool, &n).await?;
         self.emit(&run);
-        self.ctx.events.emit("changed", json!({"scope": "tasks"}));
+        self.ctx.events.changed("tasks");
         let me = self.clone();
         tokio::spawn(async move {
             if let Err(e) = me.tick().await {
@@ -228,7 +230,7 @@ impl RunService {
         let n = due.len();
         for run in due {
             if let Err(e) = self.start(&run).await {
-                tracing::warn!(run = %run.id, error = %e, "Run 시작 실패");
+                tracing::warn!(run = %run.id, error = %e, "start run failed");
                 let _ = model::patch(&pool, &run.id, &json!({"last_error": e.to_string()})).await;
                 let _ = model::set_state(&pool, &run.id, "failed", None).await;
                 let _ = self.emit_id(&run.id).await;
@@ -324,9 +326,7 @@ impl RunService {
         let text = s("text").map(|t| clip(&tting_os_scrub::scrub(&t), rules::START_TEXT_CHARS));
         // 고정 선호·관련 지식: 할 일 meta 에 적힌 게 있으면 그것, 없으면 지식 영역에서 찾는다.
         let found = tting_os_knowledge::run_context::run_context(&self.ctx, &title).await;
-        render(
-            &self.ctx,
-            "delegated-runs/run-start-message",
+        self.ctx.skills.get().render("delegated-runs/run-start-message", "message",
             &slots! {
                 "run" => run.id.as_str(),
                 "ref" => to_ref(&task.id),
@@ -361,7 +361,7 @@ impl RunService {
             tasks::set_meta(pool, &task.id, "finish_ask", Some(json!({"run": run.id, "text": "이 할 일을 끝낼까요?", "at": chrono::Utc::now()})))
                 .await?;
         }
-        self.ctx.events.emit("changed", json!({"scope": "tasks"}));
+        self.ctx.events.changed("tasks");
         self.emit_id(&run.id).await
     }
 
@@ -379,7 +379,7 @@ impl RunService {
         {
             tting_os_app::finish::move_to(pool, &task.id, &prev).await?;
         }
-        self.ctx.events.emit("changed", json!({"scope": "tasks"}));
+        self.ctx.events.changed("tasks");
         Ok(())
     }
 
@@ -415,7 +415,7 @@ impl RunService {
                 let msg = ev
                     .get("message")
                     .and_then(Value::as_str)
-                    .unwrap_or("엔진 오류");
+                    .unwrap_or("engine error");
                 self.fail(&run, msg).await?;
             }
             return Ok(());
@@ -431,16 +431,16 @@ impl RunService {
                 .get("text")
                 .and_then(Value::as_str)
                 .filter(|t| !t.is_empty())
-                .unwrap_or("모델 응답 오류");
+                .unwrap_or("model response error");
             self.fail(&run, msg).await?;
             return Ok(());
         }
         // 결과 도구 없이 턴이 끝났다
         if run.nudges < MAX_NUDGES {
             model::patch(pool, &run.id, &json!({"nudges": run.nudges + 1})).await?;
-            let msg = render(
-                &self.ctx,
+            let msg = self.ctx.skills.get().render(
                 "delegated-runs/run-keep-going-nudge",
+                "message",
                 &slots! {"run" => run.id.as_str()},
             )?;
             self.driver()
@@ -449,7 +449,12 @@ impl RunService {
         } else {
             let r = model::set_state(pool, &run.id, "waiting", Some("answer")).await?;
             self.emit(&r);
-            self.ctx.events.emit("notice", json!({"text": "Run 이 답을 기다립니다", "level": "info", "route": {"screen": "rooms", "task": to_ref(&r.task_id)}}));
+            self.ctx.events.notice(
+                NoticeLevel::Info,
+                "server.notice.run_waiting",
+                json!({}),
+                Some(json!({"screen": "rooms", "task": to_ref(&r.task_id)})),
+            );
         }
         Ok(())
     }
@@ -465,7 +470,7 @@ impl RunService {
                 model::patch(
                     pool,
                     &run.id,
-                    &json!({"last_error": "서버 재시작 자동 복구 상한을 넘었습니다"}),
+                    &json!({"last_error": "exceeded the automatic resume limit after server restarts"}),
                 )
                 .await?;
                 self.release_task(&r).await?;
@@ -473,9 +478,9 @@ impl RunService {
                 continue;
             }
             model::patch(pool, &run.id, &json!({"resumes": run.resumes + 1})).await?;
-            let msg = render(
-                &self.ctx,
+            let msg = self.ctx.skills.get().render(
                 "delegated-runs/run-resume-after-restart",
+                "message",
                 &slots! {"run" => run.id.as_str()},
             )?;
             if let Err(e) = self
@@ -521,9 +526,9 @@ impl RunService {
                 if matches!(tasks::status_of(&task), "backlog" | "todo" | "in_review") {
                     tting_os_app::finish::move_to(&pool, &task.id, "in_progress").await?;
                 }
-                let msg = render(
-                    &self.ctx,
+                let msg = self.ctx.skills.get().render(
                     "delegated-runs/run-restart-message",
+                    "message",
                     &slots! {"run" => run.id.as_str()},
                 )?;
                 self.driver()
@@ -559,9 +564,9 @@ impl RunService {
         let d = self.driver();
         let busy = d.is_busy(&sid);
         let msg = if busy {
-            Some(render(
-                &self.ctx,
+            Some(self.ctx.skills.get().render(
                 "delegated-runs/run-session-restart-message",
+                "message",
                 &slots! {"run" => run.id.as_str()},
             )?)
         } else {

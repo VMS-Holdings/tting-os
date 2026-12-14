@@ -13,10 +13,11 @@ tting-os-secrets.workspace = true
 tting-os-i18n.workspace = true
 tting-os-runtime.workspace = true
 tting-os-server-kit.workspace = true
+tting-os-skills.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true
-tempfile.workspace = true
+tting-os-testkit.workspace = true

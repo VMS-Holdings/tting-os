@@ -8,7 +8,6 @@ use tting_os_config::DEFAULT_WORKSPACE;
 use tting_os_db::db_err;
 use tting_os_db::sqlx::{self, FromRow, PgPool};
 
-/// Paradev Tasks 와 같은 여섯 단계 (b01 §2).
 pub const STATUSES: [&str; 6] = [
     "backlog",
     "todo",
@@ -268,11 +267,6 @@ pub struct Patch {
     pub tags: Option<Vec<String>>,
 }
 
-pub fn parse_due(s: &str) -> AppResult<NaiveDate> {
-    NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d")
-        .map_err(|_| AppError::invalid(format!("date must be YYYY-MM-DD: {s}")))
-}
-
 pub async fn update(pool: &PgPool, id: &str, p: &Patch) -> AppResult<Item> {
     let title = match &p.title {
         Some(t) if t.trim().is_empty() => return Err(empty_title()),
@@ -301,7 +295,7 @@ pub async fn update(pool: &PgPool, id: &str, p: &Patch) -> AppResult<Item> {
     let (set_due, due) = match p.due.as_deref() {
         None => (false, None),
         Some("") => (true, None),
-        Some(v) => (true, Some(parse_due(v)?)),
+        Some(v) => (true, Some(tting_os_base::time::parse_day(v)?)),
     };
     let item = sqlx::query_as::<_, Item>(&format!(
         "UPDATE items SET title = COALESCE($2, title), body = COALESCE($3, body),
@@ -349,12 +343,11 @@ pub async fn update(pool: &PgPool, id: &str, p: &Patch) -> AppResult<Item> {
     Ok(item)
 }
 
-/// 목록 거르기.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct ListFilter {
     /// 기본 `task`.
     pub kind: Option<String>,
-    /// 할 일은 workspace 마다 있다 (b01 §1-1). 비우면 모든 workspace.
+    /// 비우면 모든 workspace.
     pub workspace: Option<String>,
     pub project: Option<String>,
     /// 상태 하나 또는 `open` (done·canceled 제외).

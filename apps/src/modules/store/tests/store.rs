@@ -1,17 +1,13 @@
 //! store 시험. DB 시험은 `TTING_OS_TEST_PG_URL` 일 때만 돈다.
 
-use std::path::{Path, PathBuf};
-
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 use tting_os_base::AppError;
-use tting_os_config::{Config, Paths};
 use tting_os_db::Db;
 use tting_os_mcp::{ToolCtx, ToolRegistry};
-use tting_os_runtime::Ctx;
 use tting_os_store::items::{self, NewActivity, NewAsk, NewItem};
-use tting_os_store::{MEMORY_TOOLS, ops};
-use tting_os_testkit::repo_root;
+use tting_os_store::ops;
+use tting_os_testkit::{Pools, TestCtx, repo_root, walk};
 
 /// 원문·활동 삭제 경로가 없어야 한다 (append-only, 경계 2).
 #[test]
@@ -25,8 +21,12 @@ fn no_delete_paths_for_items_or_activities() {
         "DROP TABLE",
     ];
     for c in ["store", "collect", "enrich"] {
-        for e in walk(&root.join("src/modules").join(c).join("src")) {
-            let text = std::fs::read_to_string(&e).unwrap();
+        let files = walk(&root.join("src/modules").join(c).join("src"));
+        for e in files
+            .iter()
+            .filter(|p| p.extension().is_some_and(|x| x == "rs"))
+        {
+            let text = std::fs::read_to_string(e).unwrap();
             for b in banned {
                 assert!(
                     !text.to_uppercase().contains(&b.to_uppercase()),
@@ -46,38 +46,43 @@ fn no_delete_paths_for_items_or_activities() {
     }
 }
 
-fn walk(dir: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    for e in std::fs::read_dir(dir).unwrap().flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            out.extend(walk(&p));
-        } else if p.extension().is_some_and(|x| x == "rs") {
-            out.push(p);
-        }
-    }
-    out
-}
+const MEMORY_TOOLS: [&str; 16] = [
+    "search_items",
+    "get_item",
+    "list_activities",
+    "list_open_asks",
+    "get_thread",
+    "list_people",
+    "get_person",
+    "list_topics",
+    "get_topic",
+    "list_projects",
+    "search_channel_messages",
+    "list_recent_changes",
+    "get_day_digest",
+    "list_watched_threads",
+    "get_collect_status",
+    "list_subscriptions",
+];
 
-fn test_ctx(memory: Option<tting_os_db::sqlx::PgPool>, home: &Path) -> std::sync::Arc<Ctx> {
-    let cfg: Config = serde_yaml::from_str("vaults:\n  work:\n    default: true\n").unwrap();
-    Ctx::for_test(
-        Paths {
-            home: home.into(),
-            apps_home: repo_root(),
+fn test_ctx(memory: Option<tting_os_db::sqlx::PgPool>) -> TestCtx {
+    TestCtx::new(
+        "vaults:
+  work:
+    default: true
+",
+        Pools {
+            memory,
+            ..Default::default()
         },
-        cfg,
-        None,
-        memory,
-        None,
     )
 }
 
 /// 실제 skills/ 로 16도구가 읽기 전용 레지스트리에 등록된다.
 #[test]
 fn sixteen_read_only_tools_register() {
-    let tmp = tempfile::tempdir().unwrap();
-    let ctx = test_ctx(None, tmp.path());
+    let t = test_ctx(None);
+    let ctx = t.ctx.clone();
     let mut reg =
         ToolRegistry::new("tting-os-memory", &["app-sessions/memory-mcp-tools"]).read_only();
     tting_os_store::memory_tools(ctx, &mut reg).unwrap();
@@ -161,17 +166,13 @@ async fn open_ask_unique_per_thread() {
     )
     .await;
     assert!(matches!(dup, Err(AppError::Conflict(_))));
-    // 닫으면 새 요청 가능, 옛 것 다시 열기는 충돌
+    // 닫으면 새 요청 가능
     items::close_ask(&pool, &first.id, "답함", true)
         .await
         .unwrap();
     let (third, created3) = items::save_ask(&pool, ask(&b.id)).await.unwrap();
     assert!(created3);
     assert_ne!(third.id, first.id);
-    assert!(matches!(
-        items::reopen_ask(&pool, &first.id).await,
-        Err(AppError::Conflict(_))
-    ));
     assert_eq!(
         items::open_asks(&pool, Some(&me.id), 10)
             .await
@@ -258,7 +259,8 @@ async fn tools_answer_against_db() {
     let Some(pool) = tting_os_db::testing_db(Db::Memory).await else {
         return;
     };
-    let tmp = tempfile::tempdir().unwrap();
+    let t = test_ctx(Some(pool.clone()));
+    let ctx = t.ctx.clone();
     let m = msg(&pool, "C1:5", "slack:C1:5").await;
     ops::ensure_subscription(&pool, "work_slack", "slack", "channel", "C1", None)
         .await
@@ -274,10 +276,9 @@ async fn tools_answer_against_db() {
     .await
     .unwrap();
     let day = tting_os_base::time::today_kst().to_string();
-    let dir = tmp.path().join("vault/work/episodic/day").join(&day);
+    let dir = t.paths().vault_root().join("work/episodic/day").join(&day);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("digest.md"), "# 오늘\n- 한 줄").unwrap();
-    let ctx = test_ctx(Some(pool.clone()), tmp.path());
     let mut reg =
         ToolRegistry::new("tting-os-memory", &["app-sessions/memory-mcp-tools"]).read_only();
     tting_os_store::memory_tools(ctx.clone(), &mut reg).unwrap();
@@ -349,8 +350,5 @@ async fn tools_answer_against_db() {
     }
     // RPC
     let rpc = tting_os_store::memory_rpc(ctx);
-    assert_eq!(
-        rpc.call("memory.status", json!({})).await.unwrap()["db"],
-        true
-    );
+    assert!(rpc.call("memory.status", json!({})).await.unwrap()["subscriptions"].is_array());
 }

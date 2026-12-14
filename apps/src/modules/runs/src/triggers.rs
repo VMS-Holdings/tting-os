@@ -19,6 +19,7 @@ use tting_os_db::sqlx::{self, PgPool};
 use tting_os_mcp::McpClient;
 use tting_os_mcp::str_arg;
 use tting_os_runtime::Ctx;
+use tting_os_server_kit::NoticeLevel;
 use tting_os_skills::slots;
 
 use crate::model::{self, NewRun};
@@ -30,6 +31,7 @@ const START_DELAY_MINUTES: i64 = 2;
 /// 처음 읽을 때(커서 없음)는 이보다 오래된 활동은 건너뛴다.
 const FIRST_WINDOW_HOURS: i64 = 24;
 const PAGE: i64 = 100;
+const FEED_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_PAGES: usize = 20;
 
 /// `runs.auto_triggers` (기본 false).
@@ -52,11 +54,11 @@ pub trait Feed: Send + Sync {
 /// memory 서버 `/mcp` 의 `list_activities` (읽기 전용).
 pub struct HttpFeed(McpClient);
 
-impl Default for HttpFeed {
-    fn default() -> Self {
+impl HttpFeed {
+    pub fn new(ctx: &Ctx) -> Self {
         Self(McpClient::new(
-            &tting_os_base::ports::memory_base_url(),
-            Duration::from_secs(20),
+            &ctx.config().ports.memory_url(),
+            FEED_TIMEOUT,
         ))
     }
 }
@@ -161,7 +163,7 @@ pub async fn tick(ctx: &Arc<Ctx>, feed: &dyn Feed, now: DateTime<Utc>) -> AppRes
                 Ok(Some(run)) => rep.queued.push(run),
                 Ok(None) => rep.skipped += 1,
                 Err(e) => {
-                    tracing::warn!(error = %e, activity = ?row.get("id"), "트리거 처리 실패");
+                    tracing::warn!(error = %e, activity = ?row.get("id"), "handle trigger activity failed");
                     rep.skipped += 1;
                 }
             }
@@ -321,7 +323,12 @@ async fn on_activity(
                 &source_ref,
             )
             .await?;
-            ctx.events.emit("notice", json!({"text": format!("자동 트리거: {} ({}분 뒤 시작)", task.title.as_deref().unwrap_or(""), START_DELAY_MINUTES), "level": "info", "route": {"screen": "rooms", "task": to_ref(&task_id)}}));
+            ctx.events.notice(
+                NoticeLevel::Info,
+                "server.notice.trigger_queued",
+                json!({"title": task.title.as_deref().unwrap_or(""), "minutes": START_DELAY_MINUTES}),
+                Some(json!({"screen": "rooms", "task": to_ref(&task_id)})),
+            );
             Ok(Some(run.id))
         }
         Err(e) => {

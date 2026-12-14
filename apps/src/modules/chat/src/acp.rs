@@ -15,24 +15,24 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
-pub fn request(id: u64, method: &str, params: Value) -> String {
+pub(crate) fn request(id: u64, method: &str, params: Value) -> String {
     json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string()
 }
 
-pub fn respond(id: &Value, result: Value) -> String {
+pub(crate) fn respond(id: &Value, result: Value) -> String {
     json!({"jsonrpc": "2.0", "id": id, "result": result}).to_string()
 }
 
-pub fn respond_error(id: &Value, code: i64, message: &str) -> String {
+pub(crate) fn respond_error(id: &Value, code: i64, message: &str) -> String {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}).to_string()
 }
 
-pub fn initialize_params() -> Value {
+pub(crate) fn initialize_params() -> Value {
     json!({"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false}})
 }
 
 /// MCP 서버 목록: http 만 (sse 제외). 헤더는 `[{name, value}]` 로 stdin 에만 싣는다.
-pub fn mcp_servers(app_url: &str, memory_url: &str, headers: &[(String, String)]) -> Value {
+pub(crate) fn mcp_servers(app_url: &str, memory_url: &str, headers: &[(String, String)]) -> Value {
     let h: Vec<Value> = headers
         .iter()
         .map(|(k, v)| json!({"name": k, "value": v}))
@@ -43,7 +43,7 @@ pub fn mcp_servers(app_url: &str, memory_url: &str, headers: &[(String, String)]
     ])
 }
 
-pub fn session_params(
+pub(crate) fn session_params(
     cwd: &str,
     mcp: &Value,
     rules: Option<&str>,
@@ -59,12 +59,12 @@ pub fn session_params(
     p
 }
 
-pub fn prompt_params(session_id: &str, text: &str) -> Value {
+pub(crate) fn prompt_params(session_id: &str, text: &str) -> Value {
     json!({"sessionId": session_id, "prompt": [{"type": "text", "text": text}]})
 }
 
 /// 승인 선택지: 허락은 allow_once 우선(allow_always 는 agy 전역 규칙을 남겨 피한다), 거절은 reject_once 우선.
-pub fn permission_option(options: &Value, allow: bool) -> Option<String> {
+pub(crate) fn permission_option(options: &Value, allow: bool) -> Option<String> {
     let opts = options.as_array()?;
     let order: &[&str] = if allow {
         &["allow_once", "allow_always"]
@@ -82,7 +82,7 @@ pub fn permission_option(options: &Value, allow: bool) -> Option<String> {
     None
 }
 
-pub fn permission_result(option_id: Option<String>) -> Value {
+pub(crate) fn permission_result(option_id: Option<String>) -> Value {
     match option_id {
         Some(id) => json!({"outcome": {"outcome": "selected", "optionId": id}}),
         None => json!({"outcome": {"outcome": "cancelled"}}),
@@ -90,7 +90,7 @@ pub fn permission_result(option_id: Option<String>) -> Value {
 }
 
 /// 도구 이름 정규화: `call_mcp_tool({ServerName, ToolName, Arguments})` → `mcp__<Server>__<Tool>`.
-pub fn normalize_tool(call: &Value) -> (String, Value) {
+pub(crate) fn normalize_tool(call: &Value) -> (String, Value) {
     let name = call
         .get("name")
         .and_then(Value::as_str)
@@ -118,7 +118,7 @@ pub fn normalize_tool(call: &Value) -> (String, Value) {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum AcpIn {
+pub(crate) enum AcpIn {
     Response {
         id: Value,
         result: Option<Value>,
@@ -153,7 +153,7 @@ pub enum AcpIn {
 }
 
 #[derive(Debug, Default)]
-pub struct AcpParser {
+pub(crate) struct AcpParser {
     seen: HashSet<String>,
     finished: HashSet<String>,
 }
@@ -175,11 +175,11 @@ fn tool_text(u: &Value) -> String {
 }
 
 impl AcpParser {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::default()
     }
 
-    pub fn feed(&mut self, line: &str) -> Vec<AcpIn> {
+    pub(crate) fn feed(&mut self, line: &str) -> Vec<AcpIn> {
         let Ok(v) = serde_json::from_str::<Value>(line.trim()) else {
             return vec![];
         };
@@ -250,7 +250,7 @@ impl AcpParser {
 }
 
 /// 세션 유실 오류인가 (resume 실패 → 새 세션 + 이월).
-pub fn is_lost_session(err: &Value) -> bool {
+pub(crate) fn is_lost_session(err: &Value) -> bool {
     let msg = err
         .get("message")
         .and_then(Value::as_str)

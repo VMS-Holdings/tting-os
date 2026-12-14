@@ -4,46 +4,41 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 use tting_os_base::refs::to_ref;
+use tting_os_base::text::clip;
 use tting_os_base::{AppError, AppResult};
 use tting_os_db::db_err;
 use tting_os_db::sqlx::{self, FromRow, PgPool};
 
 use crate::tasks::like_pattern;
 
-pub const SECTIONS: [&str; 6] = ["knowledge", "tasks", "runs", "chats", "days", "memos"];
-pub const PER_SECTION_DEFAULT: i64 = 20;
+pub(crate) const SECTIONS: [&str; 6] = ["knowledge", "tasks", "runs", "chats", "days", "memos"];
+pub(crate) const PER_SECTION_DEFAULT: i64 = 20;
 
 #[derive(Debug, Clone, Serialize)]
-pub struct Hit {
+pub(crate) struct Hit {
     pub r#ref: String,
     pub title: String,
     pub snippet: String,
     pub route: Value,
 }
 
-/// 맞은 곳 앞뒤를 잘라 보여준다 (문자 단위).
-pub fn snippet(text: &str, q: &str, width: usize) -> String {
-    let flat: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let chars: Vec<char> = flat.chars().collect();
-    let lower: Vec<char> = flat.to_lowercase().chars().collect();
-    let needle: Vec<char> = q.trim().to_lowercase().chars().collect();
-    let pos = if needle.is_empty() || lower.len() != chars.len() {
-        None
-    } else {
-        lower
-            .windows(needle.len())
-            .position(|w| w == needle.as_slice())
-    };
+/// 맞은 곳 앞뒤를 `width` 글자로 잘라 보여 준다.
+pub(crate) fn snippet(text: &str, q: &str, width: usize) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let lower = flat.to_lowercase();
+    let needle = q.trim().to_lowercase();
+    // 소문자로 바꾸며 글자 수가 달라지면 위치를 옮길 수 없어 앞에서부터 보인다.
+    let pos = (!needle.is_empty() && lower.chars().count() == flat.chars().count())
+        .then(|| lower.find(&needle))
+        .flatten()
+        .map(|b| lower[..b].chars().count());
     let start = pos.map(|p| p.saturating_sub(width / 3)).unwrap_or(0);
-    let end = (start + width).min(chars.len());
-    let mut s: String = chars[start..end].iter().collect();
+    let body = clip(&flat.chars().skip(start).collect::<String>(), width);
     if start > 0 {
-        s.insert(0, '…');
+        format!("…{body}")
+    } else {
+        body
     }
-    if end < chars.len() {
-        s.push('…');
-    }
-    s
 }
 
 #[derive(FromRow)]
@@ -96,7 +91,7 @@ struct ChatHit {
 }
 
 /// `{ sections: { knowledge, tasks, runs, chats, days, memos } }`
-pub async fn search(
+pub(crate) async fn search(
     pool: &PgPool,
     q: &str,
     sections: Option<&[String]>,

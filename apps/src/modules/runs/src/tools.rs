@@ -13,6 +13,7 @@ use tting_os_mcp::{
     list_limit, req, require_str, str_arg, string,
 };
 use tting_os_runtime::Ctx;
+use tting_os_server_kit::NoticeLevel;
 use tting_os_skills::slots;
 
 use crate::model::{self, NewRun, Run};
@@ -78,7 +79,7 @@ async fn adopt_ticket(ctx: &Arc<Ctx>, run: &Run) -> AppResult<Run> {
     }
 }
 
-pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
+pub(crate) fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
     let skills = ctx.skills.get();
     reg.define_with(
         &ctx,
@@ -196,11 +197,7 @@ async fn run_request(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput
         let _ = tting_os_chat::store::link_task(c.app()?, s, &task_id).await;
     }
     Ok(ToolOutput::new(
-        format!(
-            "Run {} 를 {} 에 맡겼습니다 (queued)",
-            run.id,
-            to_ref(&task_id)
-        ),
+        format!("Run {} queued for {}", run.id, to_ref(&task_id)),
         json!({"run": run.id, "task": to_ref(&task_id), "state": run.state}),
     ))
 }
@@ -221,7 +218,7 @@ async fn list_runs(c: Arc<Ctx>, a: Value) -> AppResult<ToolOutput> {
         })
         .collect();
     Ok(ToolOutput::new(
-        format!("Run {}개", items.len()),
+        format!("{} runs", items.len()),
         json!({"items": items}),
     ))
 }
@@ -267,8 +264,8 @@ async fn run_plan(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
         None
     };
     let summary = match &next {
-        Some(n) => format!("계획을 받았습니다 (working). 다음: {n}"),
-        None => "계획을 받았습니다 (working)".into(),
+        Some(n) => format!("Plan received (working). Next: {n}"),
+        None => "Plan received (working)".into(),
     };
     Ok(ToolOutput::new(
         summary,
@@ -281,7 +278,7 @@ async fn run_ticket(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput>
     let run = adopt_ticket(&c, &run_of(&c, &a, &tc).await?).await?;
     if let Some(t) = &run.ticket_ref {
         return Ok(ToolOutput::new(
-            format!("이미 티켓이 있습니다: {t}"),
+            format!("A ticket already exists: {t}"),
             json!({"ticket_ref": t, "ticket_url": run.ticket_url, "created": false}),
         ));
     }
@@ -301,18 +298,12 @@ async fn run_ticket(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput>
         },
     )
     .await?;
-    let wait = *service(&c).ticket_wait.lock().expect("wait");
+    let wait = service(&c).ticket_wait;
     let t0 = Instant::now();
     loop {
-        let row: Option<(String, Option<Value>, Option<String>)> = tting_os_db::sqlx::query_as(
-            "SELECT state, result, last_error FROM outputs WHERE id = $1",
-        )
-        .bind(&out_id)
-        .fetch_optional(pool)
-        .await
-        .map_err(tting_os_db::db_err)?;
-        match row {
-            Some((state, Some(res), _)) if state == "sent" => {
+        let row = tting_os_outputs::get(pool, &out_id).await?;
+        match (row.state.as_str(), row.result) {
+            ("sent", Some(res)) => {
                 let ident = res
                     .get("identifier")
                     .and_then(Value::as_str)
@@ -331,14 +322,14 @@ async fn run_ticket(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput>
                     tasks::set_meta(pool, &run.task_id, "ticket_url", Some(json!(u))).await?;
                 }
                 return Ok(ToolOutput::new(
-                    format!("티켓 {ident} 를 만들었습니다"),
+                    format!("Created ticket {ident}"),
                     json!({"ticket_ref": tref, "ticket_url": url, "created": true}),
                 ));
             }
-            Some((state, _, err)) if matches!(state.as_str(), "failed" | "canceled") => {
+            ("failed" | "canceled", _) => {
                 return Err(AppError::unavailable(format!(
                     "ticket creation failed: {}",
-                    err.unwrap_or(state)
+                    row.last_error.unwrap_or(row.state)
                 )));
             }
             _ => {}
@@ -346,7 +337,7 @@ async fn run_ticket(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput>
         if t0.elapsed() >= wait {
             return Ok(ToolOutput::new(
                 format!(
-                    "티켓 생성이 아직 대기 중입니다 (output {out_id}). 티켓 없이 계속하고, 결과 도구에서 이 사실을 알려라"
+                    "Ticket creation is still pending (output {out_id}). Continue without a ticket and mention this in the result tool"
                 ),
                 json!({"pending": true, "output": out_id, "enabled": c.config().outputs.enabled}),
             ));
@@ -375,7 +366,9 @@ async fn run_workspace(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutp
     .await?;
     service(&c).emit(&run);
     Ok(ToolOutput::new(
-        format!("작업 폴더: {path_s} (브랜치 {branch}). 모든 수정은 이 폴더에서 절대경로로 한다"),
+        format!(
+            "Work folder: {path_s} (branch {branch}). Make every change in this folder with absolute paths"
+        ),
         json!({"worktree": path_s, "project": project, "branch": branch}),
     ))
 }
@@ -396,12 +389,14 @@ async fn run_draft(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> 
     .await?;
     let run = model::set_state(pool, &run.id, "waiting", Some("draft")).await?;
     service(&c).emit(&run);
-    c.events.emit(
-        "notice",
-        json!({"text": "Run 초안이 도착했습니다", "level": "info", "route": {"screen": "rooms", "task": to_ref(&run.task_id)}}),
+    c.events.notice(
+        NoticeLevel::Info,
+        "server.notice.run_draft",
+        json!({}),
+        Some(json!({"screen": "rooms", "task": to_ref(&run.task_id)})),
     );
     Ok(ToolOutput::new(
-        "초안을 받았습니다 (waiting: draft). 사용자의 답이나 코멘트를 기다린다",
+        "Draft received (waiting: draft). Wait for the user's answer or comments",
         json!({"run": run.id, "state": run.state}),
     ))
 }
@@ -439,7 +434,7 @@ async fn run_done(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
     let svc = service(&c);
     let run = if flag("cancel_task") {
         tting_os_app::finish::move_to(pool, &run.task_id, "canceled").await?;
-        c.events.emit("changed", json!({"scope": "tasks"}));
+        c.events.changed("tasks");
         svc.emit(&done);
         done
     } else if flag("unfinished") {
@@ -454,9 +449,9 @@ async fn run_done(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
 
 fn done_output(run: &Run) -> ToolOutput {
     let summary = if run.pending_result {
-        "Run 을 끝냈습니다. 같은 할 일의 다른 Run 이 아직 돌고 있어 결과는 보류됩니다"
+        "Run finished. Another run of the same task is still going, so the result is held"
     } else {
-        "Run 을 끝냈습니다"
+        "Run finished"
     };
     ToolOutput::new(
         summary,

@@ -1,5 +1,5 @@
-//! `app.merge`. runs 쪽 표(Run·예약·인계·트리거·시안 코멘트)를 keep 으로 옮기고
-//! `watches.task_id` 를 넘긴 뒤(허용된 예외), app 의 `merge_items` 로 본문·레퍼런스·묘비를 처리한다.
+//! `app.merge`. 한 트랜잭션에서 runs 쪽 표(Run·예약·인계·트리거·시안 코멘트)와 `watches.task_id`(허용된 예외)를
+//! keep 으로 옮기고 app 의 `merge_items` 로 본문·레퍼런스·묘비를 처리한다.
 //! 합쳐진 할 일의 대화는 도구 없는 모델로 요약해 `finish_merge` 로 남긴다 → keep 의 Task Chat 다음 턴에 한 번 주입.
 
 use std::sync::Arc;
@@ -9,14 +9,12 @@ use serde_json::{Value, json};
 use tting_os_app::tasks;
 use tting_os_base::{AppError, AppResult, refs::to_ref};
 use tting_os_db::db_err;
-use tting_os_db::sqlx;
+use tting_os_db::sqlx::{self, PgConnection};
 use tting_os_runtime::Ctx;
 
 const SUMMARY_INPUT_CHARS: usize = 40_000;
 
-async fn move_rows(ctx: &Arc<Ctx>, keep: &str, merged: &str, title: &str) -> AppResult<()> {
-    let pool = ctx.app()?;
-    let mut tx = pool.begin().await.map_err(db_err)?;
+async fn move_rows(tx: &mut PgConnection, keep: &str, merged: &str, title: &str) -> AppResult<()> {
     let stmts: [(&str, bool); 7] = [
         ("UPDATE runs SET task_id = $1, merged_from = $3, updated_at = now() WHERE task_id = $2", true),
         (
@@ -44,7 +42,6 @@ async fn move_rows(ctx: &Arc<Ctx>, keep: &str, merged: &str, title: &str) -> App
         .execute(&mut *tx)
         .await
         .map_err(db_err)?;
-    tx.commit().await.map_err(db_err)?;
     Ok(())
 }
 
@@ -113,12 +110,16 @@ async fn summarise(ctx: Arc<Ctx>, merged_id: String, title: String, text: String
         }
     };
     if let Err(e) = res {
-        tracing::warn!(merged = %merged_id, error = %e, "병합 요약 기록 실패");
+        tracing::warn!(merged = %merged_id, error = %e, "record merge summary failed");
     }
-    ctx.events.emit("changed", json!({"scope": "tasks"}));
+    ctx.events.changed("tasks");
 }
 
-pub async fn merge(ctx: &Arc<Ctx>, keep_ref: &str, merge_refs: &[String]) -> AppResult<Value> {
+pub(crate) async fn merge(
+    ctx: &Arc<Ctx>,
+    keep_ref: &str,
+    merge_refs: &[String],
+) -> AppResult<Value> {
     let pool = ctx.app()?;
     let keep = tasks::resolve(pool, keep_ref).await?;
     if merge_refs.is_empty() {
@@ -132,11 +133,15 @@ pub async fn merge(ctx: &Arc<Ctx>, keep_ref: &str, merge_refs: &[String]) -> App
         }
         let title = m.title.clone().unwrap_or_default();
         let text = chat_text(ctx, &m.id).await?;
-        move_rows(ctx, &keep.id, &m.id, &title).await?;
-        tting_os_app::merges::merge_items(pool, &keep.id, &m.id).await?;
+        // 앞 회차가 keep 본문을 바꿨을 수 있다
+        let keep_now = tasks::get(pool, &keep.id).await?;
+        let mut tx = pool.begin().await.map_err(db_err)?;
+        move_rows(&mut tx, &keep.id, &m.id, &title).await?;
+        tting_os_app::merges::merge_items(&mut tx, &keep_now, &m).await?;
+        tx.commit().await.map_err(db_err)?;
         tokio::spawn(summarise(ctx.clone(), m.id.clone(), title, text));
         merged.push(to_ref(&m.id));
     }
-    ctx.events.emit("changed", json!({"scope": "tasks"}));
+    ctx.events.changed("tasks");
     Ok(json!({"keep": keep.r#ref(), "merged": merged}))
 }

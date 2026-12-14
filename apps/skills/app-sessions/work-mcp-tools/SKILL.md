@@ -4,7 +4,7 @@ description: Work Delegation MCP(`/mcp/work`, `/mcp` 에도 노출) 9개 도구 
 ---
 # Work Delegation 도구
 
-같은 동작이 RPC `work.<이름>` · CLI `tting-os work ...` · REST `POST /api/v1/work/<이름>` 으로도 있다.
+`work_call` 밖의 도구는 RPC `work.<이름>` · CLI `tting-os work ...` 로도 있다.
 
 ## work_overview
 한 번에 보는 스냅샷: 시스템 모델 · 실행 중인 엔진 프로세스 · 살아 있는 Run · 최근 대화방 · 열린 할 일.
@@ -121,7 +121,7 @@ Done 묶음으로 내릴지 (`set_done`).
 Tasks 보드 전체 (backlog · todo · in_progress · in_review 칸별).
 
 ## work_call
-탈출구: 임의의 `/agent/call` RPC 하나를 부른다 (예: `app.item`, `knowledge.search`).
+탈출구: 앱 서버 RPC 하나를 부른다 (예: `app.item`, `knowledge.search`).
 
 ## work_call.args.method
 RPC 이름 (`group.method`).

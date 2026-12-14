@@ -1,25 +1,20 @@
 //! 실제 `skills/` 로 도구 등록 · 프롬프트 스킬 렌더 확인 (DB 없이).
 
-use tting_os_config::{Config, Paths};
-use tting_os_mcp::ToolRegistry;
-use tting_os_runtime::Ctx;
-use tting_os_skills::slots;
+use std::sync::Arc;
 
-fn ctx() -> std::sync::Arc<Ctx> {
-    let root = tting_os_testkit::repo_root();
-    let home = tempfile::tempdir().unwrap();
-    Ctx::for_test(
-        Paths::at(home.keep(), root),
-        Config::default(),
-        None,
-        None,
-        None,
-    )
+use tting_os_mcp::ToolRegistry;
+use tting_os_server_kit::Rpc;
+use tting_os_skills::slots;
+use tting_os_testkit::{Pools, TestCtx};
+
+fn ctx() -> TestCtx {
+    TestCtx::new("{}", Pools::default())
 }
 
 #[test]
 fn registers_run_and_work_tools() {
-    let c = ctx();
+    let t = ctx();
+    let c = t.ctx.clone();
     let mut app = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-runs"]);
     tting_os_runs::tools(c.clone(), &mut app).unwrap();
     let mut names = app.names();
@@ -39,7 +34,7 @@ fn registers_run_and_work_tools() {
         ]
     );
     let mut work = ToolRegistry::new("tting-os-work", &["app-sessions/work-mcp-tools"]);
-    tting_os_runs::work_tools(c.clone(), &mut work).unwrap();
+    tting_os_runs::work_tools(c.clone(), Arc::new(Rpc::new()), &mut work).unwrap();
     assert_eq!(work.names().len(), 9);
     assert!(work.names().iter().all(|n| n.starts_with("work_")));
     // `/mcp` 에도 같이 노출할 수 있어야 한다 (이름 충돌 없음)
@@ -56,7 +51,8 @@ fn registers_run_and_work_tools() {
 
 #[test]
 fn prompt_skills_render() {
-    let c = ctx();
+    let t = ctx();
+    let c = &t.ctx;
     let s = c.skills.get();
     let run = slots! {"run" => "R1"};
     for id in [
@@ -196,7 +192,7 @@ fn prompt_skills_render() {
             finished_at: None,
             seen_at: None,
         };
-        let rules = tting_os_runs::service::run_rules(&c, &r).unwrap();
+        let rules = tting_os_runs::service::run_rules(c, &r).unwrap();
         assert!(rules.contains("Run `R1`"));
         assert!(!rules.contains("{{"), "{role}");
         if role == "developer" {

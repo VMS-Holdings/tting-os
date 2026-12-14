@@ -1,21 +1,17 @@
-//! tting-os doctor 진단 · 배치 주기 · 스킬 사본 RPC. 설정 RPC(`settings.get` 등)는 settings 크레이트가 맡는다.
-//! 실패가 하나라도 있으면 데스크톱 상단 경고 띠. 항목마다 해결 명령(`fix`)을 붙인다.
+//! 진단(`doctor.run`)과 DB 백업. 실패 항목에는 해결 방법(`fix`)을 붙인다.
 
-pub mod backup;
-mod loops;
-mod prompts;
+mod backup;
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
+use tting_os_base::AppError;
 use tting_os_config::Paths;
 use tting_os_db::Db;
 use tting_os_db::sqlx::{self, PgPool};
-use tting_os_mcp::ToolRegistry;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
@@ -52,7 +48,7 @@ fn check(
     }
 }
 
-/// (이름, 필수, 설치 안내). git 은 사용자 설치본을 쓴다 (07 §9).
+/// (이름, 필수, 설치 안내). git 은 사용자 설치본을 쓴다.
 const CLIS: [(&str, bool, &str); 4] = [
     ("claude", true, "npm i -g @anthropic-ai/claude-code"),
     ("git", true, "https://git-scm.com/downloads"),
@@ -104,7 +100,6 @@ fn setup_checks(paths: &Paths, out: &mut Vec<Check>) {
     ));
 }
 
-/// 사용자 스킬 사본 중 원본 섹션이 빠져 원본으로 폴백하는 것.
 fn skill_copy_checks(ctx: &Ctx, out: &mut Vec<Check>) {
     let skills = ctx.skills.get();
     let mut copies = 0;
@@ -216,16 +211,16 @@ async fn db_checks(ctx: &Ctx, out: &mut Vec<Check>) {
     }
 }
 
-async fn health_checks(out: &mut Vec<Check>) {
-    let client = reqwest::Client::builder()
-        .timeout(HEALTH_TIMEOUT)
-        .build()
-        .expect("client");
+static HEALTH: LazyLock<reqwest::Client> =
+    LazyLock::new(|| tting_os_server_kit::loopback_client(Some(HEALTH_TIMEOUT)));
+
+async fn health_checks(ctx: &Ctx, out: &mut Vec<Check>) {
+    let ports = ctx.config().ports;
     for (name, base) in [
-        ("app server", tting_os_base::ports::app_base_url()),
-        ("memory server", tting_os_base::ports::memory_base_url()),
+        ("app server", ports.app_url()),
+        ("memory server", ports.memory_url()),
     ] {
-        let r = client.get(format!("{base}/api/v1/health")).send().await;
+        let r = HEALTH.get(format!("{base}/api/v1/health")).send().await;
         match r {
             Ok(r) if r.status().is_success() => {
                 let v: Value = r.json().await.unwrap_or(Value::Null);
@@ -338,10 +333,9 @@ async fn queue_checks(ctx: &Ctx, out: &mut Vec<Check>) {
     out.push(check("outputs", "outputs switch", true, detail, None));
 }
 
-/// 지식 피드백이 쌓은 TBox·스킬 개선 제안 (`~/.tting/data/proposals/<날짜>.md` 의 `## N.` 제목 수).
-/// 실패가 아니라 알림이라 항상 ok.
+/// 지식 피드백이 쌓은 개선 제안(`<data>/proposals/<날짜>.md` 의 `## N.` 제목 수). 알림이라 늘 ok.
 fn proposal_check(paths: &Paths, out: &mut Vec<Check>) {
-    let (n, latest) = count_proposals(&paths.home.join("data").join("proposals"));
+    let (n, latest) = count_proposals(&paths.data_dir().join("proposals"));
     let detail = match latest {
         Some(d) if n > 0 => format!("{n} (latest {d})"),
         _ => "none".into(),
@@ -379,13 +373,12 @@ fn count_proposals(dir: &Path) -> (usize, Option<String>) {
     (n, latest)
 }
 
-/// 전체 진단.
 async fn run(ctx: &Ctx) -> Vec<Check> {
     let mut out = Vec::new();
     setup_checks(&ctx.paths, &mut out);
     skill_copy_checks(ctx, &mut out);
     db_checks(ctx, &mut out).await;
-    health_checks(&mut out).await;
+    health_checks(ctx, &mut out).await;
     cli_checks(&mut out);
     vault_checks(ctx, &mut out);
     let problem = tting_os_plugins::registry_problem();
@@ -414,7 +407,6 @@ async fn run(ctx: &Ctx) -> Vec<Check> {
     out
 }
 
-/// 데스크톱이 부르는 `/agent/call` RPC.
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "doctor.run", |c, _: NoArgs| async move {
@@ -433,38 +425,13 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
                 .map_err(AppError::internal)??;
         Ok(json!({"dir": dir, "items": backup::list(&c.paths)}))
     });
-    r.handle(&ctx, "settings.loops", |c, _: NoArgs| async move {
-        Ok(loops::view(&c))
-    });
-    r.handle(
-        &ctx,
-        "settings.set_loop",
-        |c, a: loops::LoopArgs| async move { loops::set(&c, a) },
-    );
-    r.handle(&ctx, "skills.get", |c, a: prompts::SkillArgs| async move {
-        prompts::get(&c, &a.id)
-    });
-    r.handle(&ctx, "skills.save", |c, a: prompts::SaveArgs| async move {
-        prompts::save(&c, a)
-    });
-    r.handle(
-        &ctx,
-        "skills.reset",
-        |c, a: prompts::SkillArgs| async move { prompts::reset(&c, &a.id) },
-    );
     r
 }
 
-/// 앱 MCP 도구 없음.
-pub fn tools(_ctx: Arc<Ctx>, _reg: &mut ToolRegistry) -> AppResult<()> {
-    Ok(())
-}
-
-/// 주기 루프: DB 백업 (진단은 데스크톱이 doctor.run 을 부른다).
-/// 기동 직후는 건너뛰고, 1시간마다 마지막 백업 나이를 본다.
+/// 1시간마다 마지막 백업 나이를 본다. 기동 직후는 건너뛴다.
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     let started = std::time::Instant::now();
-    tting_os_runtime::every("db-backup", BACKUP_CHECK_EVERY, move || {
+    tting_os_runtime::every("doctor.db_backup", BACKUP_CHECK_EVERY, move || {
         let c = ctx.clone();
         async move {
             let plan = c.config().loop_plan("db_backup");
@@ -483,19 +450,12 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tting_os_config::Config;
+    use tting_os_testkit::{Pools, TestCtx};
 
     #[tokio::test]
     async fn offline_doctor_has_fixes() {
-        let home = tempfile::tempdir().unwrap();
-        let ctx = Ctx::for_test(
-            Paths::at(home.path(), home.path()),
-            Config::default(),
-            None,
-            None,
-            None,
-        );
-        let checks = run(&ctx).await;
+        let t = TestCtx::new("{}", Pools::default());
+        let checks = run(&t.ctx).await;
         let names: Vec<&str> = checks.iter().map(|c| c.group).collect();
         for g in ["setup", "db", "servers", "cli", "vault", "queues"] {
             assert!(names.contains(&g), "{g}");
@@ -504,14 +464,8 @@ mod tests {
             checks.iter().filter(|c| !c.ok).all(|c| c.fix.is_some()),
             "실패에는 fix 가 붙는다"
         );
-        let rpc = rpc(ctx.clone());
-        let l = rpc.call("settings.loops", json!({})).await.unwrap();
-        assert!(!l["items"].as_array().unwrap().is_empty());
     }
-}
 
-#[cfg(test)]
-mod proposal_tests {
     #[test]
     fn counts_numbered_headings_only() {
         let d = tempfile::tempdir().unwrap();
@@ -521,10 +475,7 @@ mod proposal_tests {
         )
         .unwrap();
         std::fs::write(d.path().join("2026-12-05.md"), "## 1. c\n").unwrap();
-        assert_eq!(
-            super::count_proposals(d.path()),
-            (3, Some("2026-12-05".into()))
-        );
-        assert_eq!(super::count_proposals(&d.path().join("none")), (0, None));
+        assert_eq!(count_proposals(d.path()), (3, Some("2026-12-05".into())));
+        assert_eq!(count_proposals(&d.path().join("none")), (0, None));
     }
 }

@@ -3,48 +3,37 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_config::{Config, Paths, Person};
 use tting_os_db::Db;
 use tting_os_db::sqlx::{self, PgPool};
 use tting_os_mcp::{ToolCtx, ToolRegistry};
 use tting_os_runtime::Ctx;
-use tting_os_testkit::repo_root;
+use tting_os_testkit::{Pools, TestCtx};
 
-fn ctx(pool: Option<PgPool>) -> Arc<Ctx> {
-    let home = std::env::temp_dir().join(format!(
-        "tting-os-app-test-{}",
-        tting_os_base::ids::new_id()
-    ));
-    std::fs::create_dir_all(&home).unwrap();
-    let mut cfg = Config {
-        people: vec![
-            Person {
-                handle: "alex".into(),
-                name: Some("Alex".into()),
-                me: true,
-                ..Default::default()
-            },
-            Person {
-                handle: "mina".into(),
-                name: Some("Mina".into()),
-                ..Default::default()
-            },
-        ],
-        ..Default::default()
-    };
-    cfg.outputs.slack_dm_user = Some("U0ME".into());
-    Ctx::for_test(Paths::at(home, repo_root()), cfg, pool, None, None)
+fn ctx(pool: Option<PgPool>) -> TestCtx {
+    TestCtx::new(
+        "people:
+  - {handle: alex, name: Alex, me: true}
+  - {handle: mina, name: Mina}
+outputs:
+  slack_dm_user: U0ME
+",
+        Pools {
+            app: pool,
+            ..Default::default()
+        },
+    )
 }
 
 fn registry(c: &Arc<Ctx>) -> ToolRegistry {
-    let mut reg = ToolRegistry::new("tting-os", &[tting_os_app::TOOL_SKILL]);
+    let mut reg = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-tasks"]);
     tting_os_app::tools(c.clone(), &mut reg).expect("도구 등록 (스킬 설명 필요)");
     reg
 }
 
 #[test]
 fn tools_register_against_real_skills() {
-    let c = ctx(None);
+    let t = ctx(None);
+    let c = t.ctx.clone();
     let reg = registry(&c);
     let mut names = reg.names();
     names.sort();
@@ -99,7 +88,8 @@ fn tools_register_against_real_skills() {
 
 #[tokio::test]
 async fn workspaces_list_falls_back_to_default() {
-    let c = ctx(None);
+    let t = ctx(None);
+    let c = t.ctx.clone();
     let w = call(&c, "workspaces.list", json!({})).await;
     assert_eq!(w["items"], json!([{"name": "default", "projects": []}]));
 }
@@ -116,7 +106,8 @@ async fn capture_decide_undo_move_delete() {
     let Some(pool) = tting_os_db::testing_db(Db::App).await else {
         return;
     };
-    let c = ctx(Some(pool.clone()));
+    let t = ctx(Some(pool.clone()));
+    let c = t.ctx.clone();
     let mut rx = c.events.subscribe();
     let t = call(&c, "app.capture", json!({"title": "캐시 점검 https://linear.app/x/issue/AD-7.", "body": "참고 https://github.com/a/b/pull/3"})).await;
     assert_eq!(t["status"], "todo");
@@ -233,7 +224,8 @@ async fn finish_enqueues_outputs_once() {
     let Some(pool) = tting_os_db::testing_db(Db::App).await else {
         return;
     };
-    let c = ctx(Some(pool.clone()));
+    let t = ctx(Some(pool.clone()));
+    let c = t.ctx.clone();
     let t = call(&c, "app.capture", json!({"title": "광고 리포트 수정"})).await;
     let id = t["id"].as_str().unwrap().to_string();
     tting_os_app::tasks::set_meta(&pool, &id, "ticket_ref", Some(json!("AD-12")))
@@ -285,7 +277,8 @@ async fn memos_notes_members_search_and_tools() {
     let Some(pool) = tting_os_db::testing_db(Db::App).await else {
         return;
     };
-    let c = ctx(Some(pool.clone()));
+    let t = ctx(Some(pool.clone()));
+    let c = t.ctx.clone();
     let t = call(
         &c,
         "app.capture",
@@ -445,7 +438,8 @@ async fn scrum_save_overrides_generated_text() {
     let Some(pool) = tting_os_db::testing_db(Db::App).await else {
         return;
     };
-    let c = ctx(Some(pool.clone()));
+    let t = ctx(Some(pool.clone()));
+    let c = t.ctx.clone();
     call(&c, "app.capture", json!({"title": "스크럼 재료"})).await;
     let gen_morning = call(&c, "app.today", json!({})).await["scrum"]["morning"]
         .as_str()

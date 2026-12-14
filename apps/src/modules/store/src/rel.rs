@@ -3,7 +3,7 @@
 use tting_os_base::{AppError, AppResult};
 
 /// memory DB `items.kind` 전체.
-pub const ITEM_KINDS: [&str; 10] = [
+pub(crate) const ITEM_KINDS: [&str; 10] = [
     "issue", "commit", "message", "doc", "event", "mail", "project", "person", "topic", "task",
 ];
 
@@ -19,7 +19,7 @@ pub struct RelSpec {
 
 const ANY: &[&str] = &[];
 
-pub const REL_SPECS: [RelSpec; 16] = [
+pub(crate) const REL_SPECS: [RelSpec; 16] = [
     RelSpec {
         rel: "part_of",
         src: ANY,
@@ -118,7 +118,7 @@ pub const REL_SPECS: [RelSpec; 16] = [
     },
 ];
 
-pub fn rel_spec(rel: &str) -> Option<&'static RelSpec> {
+pub(crate) fn rel_spec(rel: &str) -> Option<&'static RelSpec> {
     REL_SPECS.iter().find(|s| s.rel == rel)
 }
 

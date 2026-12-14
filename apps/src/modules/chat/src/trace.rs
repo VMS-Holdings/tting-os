@@ -8,7 +8,7 @@ use tting_os_base::{AppError, AppResult};
 
 const MAX_LINES: usize = 400;
 
-pub fn projects_dir() -> PathBuf {
+pub(crate) fn projects_dir() -> PathBuf {
     let base = std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".claude"));
@@ -128,7 +128,7 @@ fn diff_lines(name: &str, input: &Value) -> Vec<String> {
 }
 
 /// 도구 단계 → 화면 모양.
-pub fn shape(name: &str, input: &Value, result: Option<(bool, String, Value)>) -> Value {
+pub(crate) fn shape(name: &str, input: &Value, result: Option<(bool, String, Value)>) -> Value {
     let (is_error, out) = result
         .as_ref()
         .map(|(e, t, _)| (*e, t.clone()))
@@ -163,7 +163,7 @@ pub fn shape(name: &str, input: &Value, result: Option<(bool, String, Value)>) -
     })
 }
 
-pub fn trace(root: &Path, claude_session_id: &str, tool_id: &str) -> AppResult<Value> {
+pub(crate) fn trace(root: &Path, claude_session_id: &str, tool_id: &str) -> AppResult<Value> {
     for f in transcript_files(root, claude_session_id) {
         let Ok(text) = std::fs::read_to_string(&f) else {
             continue;

@@ -37,7 +37,7 @@ enum Cmd {
     Doctor,
     /// 맡긴 일 · 대화 다루기 (`work.*`): `tting-os work overview` · `tting-os work inspect '{"run":"..."}'`
     Work {
-        /// overview · inspect · trace · engine · handoff · run-control · chat-control · task-board · call
+        /// overview · inspect · trace · engine · handoff · run-control · chat-control · task-board
         action: String,
         args: Option<String>,
     },
@@ -45,6 +45,11 @@ enum Cmd {
     Sync { project: Option<String> },
     /// DB 백업 (`~/.tting/data/backup/<날짜>/`)
     Backup,
+    /// 검색 품질 평가 (`eval/questions.yaml`). compare 는 기준선보다 나빠지면 exit 1
+    Eval {
+        #[arg(value_parser = ["run", "baseline", "compare", "misses"])]
+        action: String,
+    },
     /// 연결한 계정의 접근 토큰을 표준 출력으로 (플러그인 CLI 심용). 앱 서버가 꺼져 있으면 키 저장소를 읽기만 한다
     AccountToken {
         account: String,
@@ -117,6 +122,13 @@ async fn main() -> anyhow::Result<()> {
                 .await?,
         ),
         Cmd::Backup => print(&server.call("doctor.backup", json!({})).await?),
+        Cmd::Eval { action } => {
+            let v = server.call(&format!("eval.{action}"), json!({})).await?;
+            print(&v);
+            if v["comparison"]["regressed"] == true {
+                std::process::exit(1);
+            }
+        }
         Cmd::Mcp { path } => {
             let url = format!("{app}{path}");
             mcp::bridge(

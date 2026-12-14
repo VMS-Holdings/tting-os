@@ -2,17 +2,14 @@
 //! `TTING_OS_TEST_PG_URL` 일 때만. (환경 변수를 바꾸므로 한 함수에서 차례로 돈다.)
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
 use tting_os_chat::{engine, store};
-use tting_os_config::{Config, Paths};
 use tting_os_db::Db;
-use tting_os_runtime::Ctx;
 use tting_os_server_kit::ServerEvent;
-use tting_os_testkit::repo_root;
+use tting_os_testkit::{Pools, TestCtx, repo_root};
 
 fn write_fixture(dir: &Path, name: &str, lines: &[Value]) -> PathBuf {
     let p = dir.join(name);
@@ -29,7 +26,7 @@ fn write_fixture(dir: &Path, name: &str, lines: &[Value]) -> PathBuf {
 }
 
 fn set_env(k: &str, v: &str) {
-    // 시험 한 함수에서만 쓴다
+    // SAFETY: 이 파일의 시험은 하나라 다른 스레드가 같이 읽지 않는다
     unsafe { std::env::set_var(k, v) };
 }
 
@@ -81,8 +78,14 @@ async fn engine_with_fake_claude() {
         return;
     };
     let tmp = tempfile::tempdir().unwrap();
-    let paths = Paths::at(tmp.path().join("home"), repo_root());
-    let ctx: Arc<Ctx> = Ctx::for_test(paths, Config::default(), Some(pool.clone()), None, None);
+    let t = TestCtx::new(
+        "{}",
+        Pools {
+            app: Some(pool.clone()),
+            ..Default::default()
+        },
+    );
+    let ctx = t.ctx.clone();
     let eng = engine(&ctx);
     set_env(
         "TTING_OS_CLAUDE_BIN",
@@ -94,7 +97,7 @@ async fn engine_with_fake_claude() {
     let args_log = tmp.path().join("args.log");
     set_env("FAKE_ARGS_LOG", args_log.to_str().unwrap());
 
-    // ── 1. 권한 카드 (app 대화의 queue_output) → 허락 → 결과 · 완료 · DB
+    // 1. 권한 카드 (app 대화의 queue_output) → 허락 → 결과 · 완료 · DB
     let ask = write_fixture(
         tmp.path(),
         "ask.jsonl",
@@ -160,7 +163,7 @@ async fn engine_with_fake_claude() {
     eng.stop(&s.id);
     let _ = next_chat(&mut rx, &s.id, "closed", 5).await;
 
-    // ── 2. 같은 방 다음 발화는 --resume
+    // 2. 같은 방 다음 발화는 --resume
     eng.send(&s.id, "한 번 더", json!({})).await.unwrap();
     let ap = next_chat(&mut rx, &s.id, "approval", 15)
         .await
@@ -185,7 +188,7 @@ async fn engine_with_fake_claude() {
     );
     eng.stop(&s.id);
 
-    // ── 3. Run 세션은 카드 없이 자동 허락, cut 된 프로세스는 error/done 을 내지 않는다
+    // 3. Run 세션은 카드 없이 자동 허락, cut 된 프로세스는 error/done 을 내지 않는다
     set_env("FAKE_HANG", "1");
     let r = store::create(
         &pool,
@@ -222,7 +225,7 @@ async fn engine_with_fake_claude() {
     );
     eng.stop(&r.id);
 
-    // ── 4. LoopGuard: 같은 호출 10번 → error + loop_break
+    // 4. LoopGuard: 같은 호출 10번 → error + loop_break
     let mut lines = vec![json!({"type":"system","subtype":"init","session_id":"y"})];
     for i in 0..10 {
         lines.push(json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":format!("b{i}"),"name":"Bash","input":{"command":"ls","description":"d"}}]},"parent_tool_use_id":null}));

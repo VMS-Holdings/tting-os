@@ -5,7 +5,7 @@ use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-pub enum ChatEvent {
+pub(crate) enum ChatEvent {
     Text {
         #[serde(rename = "sessionId")]
         session_id: String,

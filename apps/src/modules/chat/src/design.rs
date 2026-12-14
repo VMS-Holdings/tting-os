@@ -33,7 +33,7 @@ const ROLE_TITLE_MAX: usize = 40;
 const ROLE_RULES_MAX: usize = 20_000;
 
 #[derive(Debug, Deserialize)]
-pub struct AreaArgs {
+pub(crate) struct AreaArgs {
     pub area: String,
     pub model: Option<String>,
     pub effort: Option<String>,
@@ -42,7 +42,7 @@ pub struct AreaArgs {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct RoleArgs {
+pub(crate) struct RoleArgs {
     pub name: String,
     pub title: Option<String>,
     pub model: Option<String>,
@@ -51,7 +51,7 @@ pub struct RoleArgs {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct RoleNameArgs {
+pub(crate) struct RoleNameArgs {
     pub name: String,
 }
 
@@ -70,7 +70,7 @@ fn role_skill(name: &str) -> String {
     format!("roles/role-{name}")
 }
 
-pub fn view(ctx: &Arc<Ctx>) -> Value {
+pub(crate) fn view(ctx: &Arc<Ctx>) -> Value {
     let cfg = ctx.config();
     let areas: serde_json::Map<String, Value> = WorkArea::ALL
         .into_iter()
@@ -164,13 +164,13 @@ fn apply(ctx: &Arc<Ctx>, ops: &[EditOp]) -> AppResult<Value> {
     if !ops.is_empty() {
         tting_os_config::edit_config_file(&ctx.paths, None, ops)?;
         ctx.reload_config()?;
-        ctx.events.emit("changed", json!({"scope": "settings"}));
+        ctx.events.changed("settings");
     }
     Ok(view(ctx))
 }
 
 /// `agents.set_area` — 준 칸만 바꾼다
-pub fn set_area(ctx: &Arc<Ctx>, a: AreaArgs) -> AppResult<Value> {
+pub(crate) fn set_area(ctx: &Arc<Ctx>, a: AreaArgs) -> AppResult<Value> {
     let area = WorkArea::parse(&a.area)
         .ok_or_else(|| AppError::invalid(format!("unknown area: {}", a.area)))?;
     let key = area.as_str();
@@ -270,7 +270,7 @@ fn check_role_rules(rules: &str) -> AppResult<()> {
 }
 
 /// `agents.save_role` — 기본 역할은 모델 · 강도만, 내 역할은 이름 · 지침까지
-pub fn save_role(ctx: &Arc<Ctx>, a: RoleArgs) -> AppResult<Value> {
+pub(crate) fn save_role(ctx: &Arc<Ctx>, a: RoleArgs) -> AppResult<Value> {
     let name = a.name.trim();
     check_role_name(name)?;
     let builtin = BUILTIN_ROLES.contains(&name);
@@ -327,7 +327,7 @@ pub fn save_role(ctx: &Arc<Ctx>, a: RoleArgs) -> AppResult<Value> {
 }
 
 /// `agents.delete_role` — 내 역할만 (설정과 지침 사본을 지운다)
-pub fn delete_role(ctx: &Arc<Ctx>, name: &str) -> AppResult<Value> {
+pub(crate) fn delete_role(ctx: &Arc<Ctx>, name: &str) -> AppResult<Value> {
     if BUILTIN_ROLES.contains(&name) {
         return Err(AppError::invalid("built-in roles cannot be deleted"));
     }

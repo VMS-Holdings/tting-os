@@ -1,53 +1,18 @@
 //! Run 상태 머신 DB 시험. `TTING_OS_TEST_PG_URL` 일 때만 돈다. 엔진은 가짜.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use async_trait::async_trait;
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
-use tting_os_config::Paths;
 use tting_os_db::Db;
 use tting_os_mcp::{ToolCtx, ToolRegistry};
-use tting_os_runs::{Driver, model, service};
+use tting_os_runs::fake::FakeDriver;
+use tting_os_runs::{model, service, service_with};
 use tting_os_runtime::Ctx;
-use tting_os_testkit::repo_root;
-
-#[derive(Default)]
-struct Fake {
-    sends: Mutex<Vec<(String, String)>>,
-    restarts: Mutex<Vec<(String, Option<String>)>>,
-    busy: AtomicBool,
-}
-
-#[async_trait]
-impl Driver for Fake {
-    async fn send(&self, session: &str, text: &str, _meta: Value) -> AppResult<()> {
-        self.sends
-            .lock()
-            .unwrap()
-            .push((session.into(), text.into()));
-        Ok(())
-    }
-    fn stop(&self, _session: &str) -> bool {
-        true
-    }
-    fn is_busy(&self, _session: &str) -> bool {
-        self.busy.load(Ordering::SeqCst)
-    }
-    async fn restart(&self, session: &str, message: Option<&str>) -> AppResult<bool> {
-        self.restarts
-            .lock()
-            .unwrap()
-            .push((session.into(), message.map(String::from)));
-        Ok(self.is_busy(session))
-    }
-    async fn handoff(&self, _session: &str, _model: &str) -> AppResult<()> {
-        Ok(())
-    }
-}
+use tting_os_testkit::{Pools, TestCtx};
 
 fn git(dir: &Path, args: &[&str]) {
     let ok = std::process::Command::new("git")
@@ -71,15 +36,21 @@ fn git(dir: &Path, args: &[&str]) {
 
 struct Env {
     ctx: Arc<Ctx>,
-    fake: Arc<Fake>,
+    fake: Arc<FakeDriver>,
     reg: ToolRegistry,
-    _tmp: tempfile::TempDir,
+    _t: TestCtx,
 }
 
 async fn env() -> Option<Env> {
     let pool = tting_os_db::testing_db(Db::App).await?;
-    let tmp = tempfile::tempdir().unwrap();
-    let paths = Paths::at(tmp.path().join("home"), repo_root());
+    let t = TestCtx::new(
+        "workspaces:\n  - name: acme\n    projects:\n      - name: ads-api\n        git: { url: 'https://github.com/acme/ads-api', branch: main }\n      - name: docs\n        tting: true\n",
+        Pools {
+            app: Some(pool),
+            ..Default::default()
+        },
+    );
+    let paths = t.paths();
     // project `acme/ads-api` 는 git 이 있고 이미 내려받았다. `acme/docs` 는 git 이 없다.
     let main = paths.project_git_main("acme", "ads-api");
     std::fs::create_dir_all(&main).unwrap();
@@ -87,22 +58,16 @@ async fn env() -> Option<Env> {
     std::fs::write(main.join("README.md"), "x").unwrap();
     git(&main, &["add", "."]);
     git(&main, &["commit", "-q", "-m", "init"]);
-    let cfg = tting_os_config::parse(
-        "workspaces:\n  - name: acme\n    projects:\n      - name: ads-api\n        git: { url: 'https://github.com/acme/ads-api', branch: main }\n      - name: docs\n        tting: true\n",
-    )
-    .unwrap();
-    let ctx = Ctx::for_test(paths, cfg, Some(pool), None, None);
-    let svc = service(&ctx);
-    let fake = Arc::new(Fake::default());
-    svc.set_driver(fake.clone());
-    *svc.ticket_wait.lock().unwrap() = Duration::from_millis(200);
+    let ctx = t.ctx.clone();
+    let fake = Arc::new(FakeDriver::default());
+    service_with(&ctx, fake.clone(), Duration::from_millis(200));
     let mut reg = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-runs"]);
     tting_os_runs::tools(ctx.clone(), &mut reg).unwrap();
     Some(Env {
         ctx,
         fake,
         reg,
-        _tmp: tmp,
+        _t: t,
     })
 }
 
@@ -524,12 +489,10 @@ async fn recover_and_schedule() {
             id: None,
             title: "주간 리포트".into(),
             note: "지난주 지표 정리".into(),
-            weekdays: vec![1],
-            at_minute: 540,
             enabled: true,
             role: Some("pm".into()),
             model: None,
-            recur: None,
+            recur: monday_nine,
         },
     )
     .await
@@ -567,7 +530,11 @@ async fn merge_moves_runs() {
     )
     .await
     .unwrap();
-    let v = tting_os_runs::merge::merge(&e.ctx, &format!("#{keep}"), &[format!("#{gone}")])
+    let v = tting_os_runs::rpc(e.ctx.clone())
+        .call(
+            "app.merge",
+            json!({"keep": format!("#{keep}"), "merge": [format!("#{gone}")]}),
+        )
         .await
         .unwrap();
     assert_eq!(v["merged"][0], format!("#{gone}"));

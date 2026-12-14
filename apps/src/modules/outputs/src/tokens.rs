@@ -1,4 +1,4 @@
-//! 외부 API 토큰 — 앱 서버의 단일 갱신자에게 받는다 (05 §4). 값은 로그 · 응답에 싣지 않는다.
+//! 외부 API 토큰 — 앱 서버의 단일 갱신자에게 받는다. 값은 로그 · 응답에 싣지 않는다.
 
 use tting_os_base::AppResult;
 use tting_os_runtime::Ctx;

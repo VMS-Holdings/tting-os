@@ -13,20 +13,20 @@ use tting_os_db::sqlx::{self, PgPool};
 use crate::decide::{self, Decision};
 use crate::tasks::{ITEM_COLUMNS, Item, status_of};
 
-pub const COLUMNS: [&str; 5] = ["backlog", "todo", "in_progress", "in_review", "done"];
-pub const PER_COLUMN: usize = 20;
+pub(crate) const COLUMNS: [&str; 5] = ["backlog", "todo", "in_progress", "in_review", "done"];
+pub(crate) const PER_COLUMN: usize = 20;
 /// Done 칸은 최근 며칠 끝낸 것만.
-pub const DONE_DAYS: u64 = 7;
+pub(crate) const DONE_DAYS: u64 = 7;
 
 #[derive(Debug, Clone, Serialize, Default)]
-pub struct Summary {
+pub(crate) struct Summary {
     pub requests: usize,
     pub check: usize,
     pub waiting: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
-pub struct Board {
+pub(crate) struct Board {
     pub backlog: Vec<Value>,
     pub todo: Vec<Value>,
     pub in_progress: Vec<Value>,
@@ -57,7 +57,7 @@ impl Board {
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
-pub struct Today {
+pub(crate) struct Today {
     pub summary: Summary,
     pub board: Board,
     /// 칸별 전체 수 (20장 넘는 것 표시용).
@@ -67,13 +67,13 @@ pub struct Today {
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
-pub struct Scrum {
+pub(crate) struct Scrum {
     pub morning: String,
     pub evening: String,
 }
 
 /// 원문 쪽에서 닫혀 자동으로 끝난 할 일 (Reopen 가능).
-pub fn auto_closed(item: &Item) -> bool {
+pub(crate) fn auto_closed(item: &Item) -> bool {
     item.meta
         .get("auto_closed")
         .and_then(Value::as_bool)
@@ -93,7 +93,7 @@ fn priority_rank(p: Option<&str>) -> u8 {
 }
 
 /// 카드 JSON (`auto_closed` · `decision` 덧붙임).
-pub fn card(item: &Item, d: Option<&Decision>) -> Value {
+pub(crate) fn card(item: &Item, d: Option<&Decision>) -> Value {
     let mut v = item.to_json();
     if let Value::Object(m) = &mut v {
         m.insert("auto_closed".into(), json!(auto_closed(item)));
@@ -107,8 +107,8 @@ pub fn card(item: &Item, d: Option<&Decision>) -> Value {
     v
 }
 
-/// 보드 짜기 (순수 함수). `items` 는 열린 할 일 + 최근 끝낸 할 일.
-pub fn arrange(
+/// `items` 는 열린 할 일 + 최근 끝낸 할 일.
+pub(crate) fn arrange(
     items: &[Item],
     decisions: &[Decision],
     today: NaiveDate,
@@ -192,7 +192,7 @@ fn is_deleted(item: &Item) -> bool {
 }
 
 /// 보드에 올릴 후보 (열린 할 일 + 최근 끝낸 할 일).
-pub async fn load_items(pool: &PgPool, workspace: Option<&str>) -> AppResult<Vec<Item>> {
+pub(crate) async fn load_items(pool: &PgPool, workspace: Option<&str>) -> AppResult<Vec<Item>> {
     sqlx::query_as::<_, Item>(&format!(
         "SELECT {ITEM_COLUMNS} FROM items
          WHERE kind = 'task' AND invalid_at IS NULL AND ($2::text IS NULL OR workspace = $2)
@@ -208,7 +208,7 @@ pub async fn load_items(pool: &PgPool, workspace: Option<&str>) -> AppResult<Vec
 }
 
 /// 사람 거르기. `me` 면 담당이 비어 있는 것도 내 것.
-pub fn belongs(item: &Item, handle: &str, me: bool) -> bool {
+pub(crate) fn belongs(item: &Item, handle: &str, me: bool) -> bool {
     match item.meta.get("assignee").and_then(Value::as_str) {
         Some(a) => a == handle,
         None => {
@@ -233,8 +233,8 @@ fn block(out: &mut Vec<String>, heading: &str, lines: Vec<String>) {
     }
 }
 
-/// Scrum 글 (순수 함수). `items` 는 보드 후보와 같다.
-pub fn scrum_text(kind: &str, items: &[Item], today: NaiveDate) -> String {
+/// Scrum 글. `items` 는 보드 후보와 같다.
+pub(crate) fn scrum_text(kind: &str, items: &[Item], today: NaiveDate) -> String {
     let yesterday = today - Days::new(1);
     let tomorrow = today + Days::new(1);
     let done_on = |d: NaiveDate| -> Vec<String> {
@@ -284,7 +284,7 @@ pub fn scrum_text(kind: &str, items: &[Item], today: NaiveDate) -> String {
     out.join("\n")
 }
 
-pub async fn today(
+pub(crate) async fn today(
     pool: &PgPool,
     workspace: Option<&str>,
     today: NaiveDate,

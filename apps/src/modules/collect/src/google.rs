@@ -131,7 +131,7 @@ fn ev_time(v: &Value, key: &str) -> Option<DateTime<Utc>> {
     parse_time(ptr_str(v, &format!("/{key}/dateTime"))).or_else(|| {
         ptr_str(v, &format!("/{key}/date"))
             .and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
-            .map(|d| tting_os_store::query::kst_day_range(d).0)
+            .map(|d| tting_os_base::time::day_range(d).0)
     })
 }
 

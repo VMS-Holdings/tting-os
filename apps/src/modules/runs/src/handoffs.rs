@@ -14,6 +14,7 @@ use tting_os_db::db_err;
 use tting_os_db::sqlx::{self, PgPool};
 use tting_os_mcp::{ToolOutput, ToolRegistry, arg, boolean, req, string};
 use tting_os_runtime::Ctx;
+use tting_os_server_kit::NoticeLevel;
 use tting_os_skills::slots;
 
 use crate::model::{self, NewRun};
@@ -90,8 +91,13 @@ async fn handoff(ctx: &Arc<Ctx>, a: HandoffArgs) -> AppResult<Value> {
             .await
             .map_err(db_err)?;
             if outcome != "baseline" {
-                ctx.events.emit("changed", json!({"scope": "tasks"}));
-                ctx.events.emit("notice", json!({"text": "Slack 🤖 맡기기를 받았습니다", "level": "info", "route": {"screen": "rooms", "task": task.as_deref().map(to_ref)}}));
+                ctx.events.changed("tasks");
+                ctx.events.notice(
+                    NoticeLevel::Info,
+                    "server.notice.handoff_received",
+                    json!({}),
+                    Some(json!({"screen": "rooms", "task": task.as_deref().map(to_ref)})),
+                );
             }
             Ok(answer(outcome, task.as_deref(), run.as_deref(), false))
         }
@@ -221,7 +227,7 @@ fn note(ctx: &Ctx, a: &HandoffArgs) -> AppResult<String> {
     )
 }
 
-pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
+pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
     let skills = ctx.skills.get();
     reg.define_with(
         &ctx,
@@ -244,12 +250,12 @@ async fn slack_handoff(c: Arc<Ctx>, a: Value) -> AppResult<ToolOutput> {
         .map_err(|e| AppError::invalid(format!("slack_handoff arguments: {e}")))?;
     let v = handoff(&c, args).await?;
     let dup = if v["duplicate"] == true {
-        " (이미 처리)"
+        " (already handled)"
     } else {
         ""
     };
     Ok(ToolOutput::new(
-        format!("맡기기 {}{dup}", v["outcome"].as_str().unwrap_or("")),
+        format!("handoff {}{dup}", v["outcome"].as_str().unwrap_or("")),
         v,
     ))
 }

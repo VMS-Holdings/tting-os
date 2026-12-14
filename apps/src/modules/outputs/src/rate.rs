@@ -7,7 +7,7 @@ const ISSUE_PER_MIN: usize = 5;
 const WINDOW_MS: u64 = 60_000;
 
 #[derive(Debug, Default)]
-pub struct RateLimiter {
+pub(crate) struct RateLimiter {
     global: VecDeque<u64>,
     per_issue: HashMap<String, VecDeque<u64>>,
     global_max: usize,
@@ -24,7 +24,7 @@ fn prune(q: &mut VecDeque<u64>, now: u64) {
 }
 
 impl RateLimiter {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             global_max: GLOBAL_PER_MIN,
             issue_max: ISSUE_PER_MIN,
@@ -33,7 +33,7 @@ impl RateLimiter {
     }
 
     /// 보낼 수 있으면 자리를 잡고 true. `now_ms` 는 단조 증가 시각.
-    pub fn try_acquire(&mut self, issue: Option<&str>, now_ms: u64) -> bool {
+    pub(crate) fn try_acquire(&mut self, issue: Option<&str>, now_ms: u64) -> bool {
         prune(&mut self.global, now_ms);
         if self.global.len() >= self.global_max {
             return false;

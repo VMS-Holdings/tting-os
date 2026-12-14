@@ -4,45 +4,27 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use async_trait::async_trait;
 use chrono::Utc;
-use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_config::{Config, Paths};
+use serde_json::json;
 use tting_os_db::Db;
+use tting_os_runs::fake::FakeDriver;
 use tting_os_runs::recur::Recur;
-use tting_os_runs::{Driver, jobs, model, schedules, service};
+use tting_os_runs::{TICKET_WAIT, jobs, model, schedules, service_with};
 use tting_os_runtime::Ctx;
-use tting_os_testkit::repo_root;
+use tting_os_testkit::{Pools, TestCtx};
 
-struct Idle;
-
-#[async_trait]
-impl Driver for Idle {
-    async fn send(&self, _session: &str, _text: &str, _meta: Value) -> AppResult<()> {
-        Ok(())
-    }
-    fn stop(&self, _session: &str) -> bool {
-        true
-    }
-    fn is_busy(&self, _session: &str) -> bool {
-        false
-    }
-    async fn restart(&self, _session: &str, _message: Option<&str>) -> AppResult<bool> {
-        Ok(false)
-    }
-    async fn handoff(&self, _session: &str, _model: &str) -> AppResult<()> {
-        Ok(())
-    }
-}
-
-async fn env(cfg: Config) -> Option<(Arc<Ctx>, tempfile::TempDir)> {
+async fn env(cfg: &str) -> Option<(Arc<Ctx>, TestCtx)> {
     let pool = tting_os_db::testing_db(Db::App).await?;
-    let tmp = tempfile::tempdir().unwrap();
-    let paths = Paths::at(tmp.path().join("home"), repo_root());
-    let ctx = Ctx::for_test(paths, cfg, Some(pool), None, None);
-    service(&ctx).set_driver(Arc::new(Idle));
-    Some((ctx, tmp))
+    let t = TestCtx::new(
+        cfg,
+        Pools {
+            app: Some(pool),
+            ..Default::default()
+        },
+    );
+    let ctx = t.ctx.clone();
+    service_with(&ctx, Arc::new(FakeDriver::default()), TICKET_WAIT);
+    Some((ctx, t))
 }
 
 async fn task(ctx: &Arc<Ctx>, title: &str) -> String {
@@ -60,10 +42,8 @@ async fn task(ctx: &Arc<Ctx>, title: &str) -> String {
 
 #[tokio::test]
 async fn custom_role_and_start_many() {
-    let cfg: Config =
-        serde_yaml::from_str("roles:\n  reviewer: { title: 리뷰어, model: claude-sonnet-5-5 }\n")
-            .unwrap();
-    let Some((ctx, _tmp)) = env(cfg).await else {
+    let cfg = "roles:\n  reviewer: { title: 리뷰어, model: claude-sonnet-5-5 }\n";
+    let Some((ctx, _t)) = env(cfg).await else {
         return;
     };
     for t in ["정산 A", "정산 B", "다른 일"] {
@@ -104,7 +84,7 @@ async fn custom_role_and_start_many() {
 
 #[tokio::test]
 async fn every_n_minutes_schedule() {
-    let Some((ctx, _tmp)) = env(Config::default()).await else {
+    let Some((ctx, _t)) = env("{}").await else {
         return;
     };
     let s = schedules::save(
@@ -113,17 +93,14 @@ async fn every_n_minutes_schedule() {
             id: None,
             title: "점검".into(),
             note: "알림 큐 길이 확인".into(),
-            weekdays: vec![],
-            at_minute: 0,
             enabled: true,
             role: None,
             model: None,
-            recur: Some(Recur::Every { minutes: 30 }),
+            recur: Recur::Every { minutes: 30 },
         },
     )
     .await
     .unwrap();
-    assert!(s.weekdays.is_empty());
     let v = s.view();
     assert_eq!(v["recur"], json!({"kind": "every", "minutes": 30}));
     let due = s.created_at + chrono::Duration::minutes(30);
@@ -151,14 +128,12 @@ async fn every_n_minutes_schedule() {
             id: None,
             title: "x".into(),
             note: "y".into(),
-            weekdays: vec![],
-            at_minute: 0,
             enabled: true,
             role: None,
             model: None,
-            recur: Some(Recur::Cron {
+            recur: Recur::Cron {
                 expr: "61 * * * *".into(),
-            }),
+            },
         },
     )
     .await;
@@ -170,11 +145,11 @@ async fn prompt_job_runs_with_read_tools_and_skips_missed() {
     if !tting_os_platform::runs_shebang_scripts() {
         return;
     }
-    let Some((ctx, tmp)) = env(Config::default()).await else {
+    let Some((ctx, t)) = env("{}").await else {
         return;
     };
-    let bin = tmp.path().join("fake-claude");
-    let log = tmp.path().join("args.txt");
+    let bin = t.home.path().join("fake-claude");
+    let log = t.home.path().join("args.txt");
     std::fs::write(
         &bin,
         format!(

@@ -11,7 +11,6 @@ tting-os-db.workspace = true
 sqlx.workspace = true
 tting-os-runtime.workspace = true
 tting-os-skills.workspace = true
-tting-os-mcp.workspace = true
 tting-os-server-kit.workspace = true
 tting-os-model.workspace = true
 tting-os-pg.workspace = true
@@ -19,7 +18,6 @@ tting-os-platform.workspace = true
 tting-os-plugins.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-serde_yaml.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 reqwest.workspace = true
@@ -27,4 +25,5 @@ chrono.workspace = true
 flate2.workspace = true
 
 [dev-dependencies]
+tting-os-testkit.workspace = true
 tempfile.workspace = true

@@ -96,7 +96,7 @@ pub fn check_branch(b: &str) -> AppResult<()> {
     }
 }
 
-/// project 참조 `'{workspace}/{project}'` (09 B1). 두 이름 모두 폴더 이름으로 쓸 수 있어야 한다.
+/// project 참조 `'{workspace}/{project}'`. 두 이름 모두 폴더 이름으로 쓸 수 있어야 한다.
 pub fn check_project(r: &str) -> AppResult<()> {
     let ok = tting_os_config::split_project_ref(r).is_some_and(|(w, p)| {
         [w, p]

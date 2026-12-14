@@ -1,7 +1,7 @@
 //! Coding Agent 설정: 시스템 모델 4분리 · 멀티 계정 전환 · 사용량.
 //!
-//! 계정 사본은 config.yml 에 두지 않는다 (각 CLI 의 키체인·파일 위치는 [`crate::accounts`]).
-//! 사용량은 Primary 만 조회하고 `<apps_home>/data/agent-usage.json` 에 캐시한다.
+//! 계정 사본은 config.yml 에 두지 않는다 (각 CLI 의 키체인·파일 위치는 [`crate::cli_accounts`]).
+//! 사용량은 Primary 만 조회하고 `<data>/agent-usage.json` 에 캐시한다.
 
 use std::sync::{Arc, Mutex};
 
@@ -9,21 +9,22 @@ use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::EditOp;
 use tting_os_runtime::Ctx;
+use tting_os_server_kit::NoticeLevel;
 
-use crate::accounts::{self, ClaudeWatch, PROVIDERS, UsageCache};
+use crate::cli_accounts::{self, ClaudeWatch, PROVIDERS, UsageCache};
 use crate::engine::{EngineHolder, engine};
 
 const ROLES: [&str; 4] = ["conversation", "run", "judge", "batch"];
 
 fn usage_cache(ctx: &Ctx) -> UsageCache {
     UsageCache {
-        path: ctx.paths.apps_home.join("data").join("agent-usage.json"),
+        path: ctx.paths.data_dir().join("agent-usage.json"),
     }
 }
 
 pub fn overview(ctx: &Arc<Ctx>) -> Value {
     let acc = engine(ctx).accounts();
-    let providers = accounts::providers_view(&acc, &usage_cache(ctx));
+    let providers = cli_accounts::providers_view(&acc, &usage_cache(ctx));
     let m = ctx.config().models;
     json!({
         "providers": providers,
@@ -43,7 +44,7 @@ pub fn set_system_model(ctx: &Arc<Ctx>, role: &str, model: &str) -> AppResult<Va
     }
     tting_os_config::edit_config_file(&ctx.paths, None, &[EditOp::set(&["models", role], model)])?;
     ctx.reload_config()?;
-    ctx.events.emit("changed", json!({"scope": "settings"}));
+    ctx.events.changed("settings");
     Ok(overview(ctx)["system_models"].clone())
 }
 
@@ -77,10 +78,12 @@ pub async fn switch(ctx: &Arc<Ctx>, provider: &str, account: &str) -> AppResult<
     let out = acc
         .switch(provider, account, &EngineHolder(eng.clone()), &msg)
         .await?;
-    ctx.events.emit("changed", json!({"scope": "agents"}));
-    ctx.events.emit(
-        "notice",
-        json!({"text": format!("{provider} 계정을 {account} 로 바꿨습니다"), "level": "info"}),
+    ctx.events.changed("agents");
+    ctx.events.notice(
+        NoticeLevel::Info,
+        "server.notice.agent_account_switched",
+        json!({"provider": provider, "account": account}),
+        None,
     );
     Ok(out)
 }
@@ -88,7 +91,7 @@ pub async fn switch(ctx: &Arc<Ctx>, provider: &str, account: &str) -> AppResult<
 pub async fn add_account(ctx: &Arc<Ctx>, provider: &str, name: &str) -> AppResult<Value> {
     check_provider(provider)?;
     engine(ctx).accounts().add_account(provider, name).await?;
-    ctx.events.emit("changed", json!({"scope": "agents"}));
+    ctx.events.changed("agents");
     Ok(overview(ctx))
 }
 
@@ -98,7 +101,7 @@ pub async fn remove_account(ctx: &Arc<Ctx>, provider: &str, name: &str) -> AppRe
         .accounts()
         .remove_account(provider, name)
         .await?;
-    ctx.events.emit("changed", json!({"scope": "agents"}));
+    ctx.events.changed("agents");
     Ok(overview(ctx))
 }
 
@@ -112,8 +115,8 @@ pub async fn refresh_usage(ctx: &Arc<Ctx>, provider: Option<&str>) -> AppResult<
         None => vec!["claude", "antigravity", "codex"],
     };
     let acc = engine(ctx).accounts();
-    let out = accounts::refresh_usage(&acc, &usage_cache(ctx), &list).await;
-    ctx.events.emit("changed", json!({"scope": "agents"}));
+    let out = cli_accounts::refresh_usage(&acc, &usage_cache(ctx), &list).await;
+    ctx.events.changed("agents");
     Ok(json!({"refreshed": out, "providers": overview(ctx)["providers"].clone()}))
 }
 
@@ -121,23 +124,25 @@ pub async fn refresh_usage(ctx: &Arc<Ctx>, provider: Option<&str>) -> AppResult<
 pub async fn watch_external(ctx: &Arc<Ctx>, w: &Mutex<ClaudeWatch>) -> AppResult<()> {
     let eng = engine(ctx);
     let acc = eng.accounts();
-    let changed = w.lock().expect("watch").poll(&acc);
+    let changed = w.lock().expect("watch lock").poll(&acc);
     let Some((from, to)) = changed else {
         return Ok(());
     };
     if SWITCHING.try_lock().is_err() {
         return Ok(()); // 우리 전환 중
     }
-    tracing::info!(?from, ?to, "앱 밖 Claude 계정 전환 감지");
+    tracing::info!(?from, ?to, "claude account switched outside the app");
     let held = eng.hold().await;
     if !held.is_empty() {
         let msg = resume_message(ctx)?;
         eng.resume_after_switch(&held, &msg).await;
     }
-    ctx.events.emit("changed", json!({"scope": "agents"}));
-    ctx.events.emit(
-        "notice",
-        json!({"text": "Claude 계정이 앱 밖에서 바뀌었습니다", "level": "info"}),
+    ctx.events.changed("agents");
+    ctx.events.notice(
+        NoticeLevel::Info,
+        "server.notice.agent_account_switched_outside",
+        json!({}),
+        None,
     );
     Ok(())
 }
