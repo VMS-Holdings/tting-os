@@ -87,7 +87,6 @@
   "role_hint_batch": "Enrichissement horaire de la mémoire · résumés",
   "chat_models": "Modèles de discussion",
   "chat_models_hint": "Listés dans les sélecteurs de modèle (config.yml models.chat)",
-  "accounts": "Comptes",
   "accounts_n": "{n, plural, one {# compte} other {# comptes}}",
   "primary": "Principal",
   "switch_account": "Changer",

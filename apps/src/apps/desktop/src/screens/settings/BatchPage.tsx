@@ -3,9 +3,6 @@ import {
   AlertDialog,
   Badge,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
   Dialog,
   DialogContent,
   Dot,
@@ -33,19 +30,20 @@ import {
 import { Clock, MoreHorizontal, Plus } from 'lucide-react'
 import * as React from 'react'
 import type { BatchJob, BatchJobRun, Effort, JobRunState, LoopSetting, Schedule, StartManyResult } from '../../api-types'
-import { ago, hhmm, type MsgKey, shortDate, t, useT } from '../../i18n'
+import { ago, hhmm, shortDate, t, useT } from '../../i18n'
 import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
 import { roleOptions, useRoles } from '../../parts/roles'
 import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
 import { draftOf, nextLabel, RecurField, recurLabel, recurOf } from '../trigger/recur'
 import { ScheduleDialog, ScheduleList, useSchedules } from '../trigger/schedules'
-import { SettingsPage } from './parts'
+import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 
 const BULK_STATUSES = ['open', 'backlog', 'todo', 'in_progress', 'in_review'] as const
 const BULK_LIMIT = 20
 const PREVIEW_ROWS = 6
-const KNOWN_LOOPS = ['collect', 'enrich', 'knowledge', 'knowledge_layers', 'watch', 'db_backup']
+const KNOWN_LOOPS = ['collect', 'enrich', 'knowledge', 'knowledge_layers', 'watch', 'db_backup'] as const
+const isKnownLoop = (n: string): n is (typeof KNOWN_LOOPS)[number] => (KNOWN_LOOPS as readonly string[]).includes(n)
 const DEFAULT = '__default'
 const EFFORTS: Exclude<Effort, ''>[] = ['low', 'medium', 'high', 'xhigh', 'max']
 const HISTORY_LIMIT = 30
@@ -58,56 +56,47 @@ export function BatchPage() {
   const t = useT()
   return (
     <SettingsPage title={t('settings.menu.batch')} description={t('settings.menu_desc.batch')}>
-      <div className="flex flex-col gap-4">
-        <JobsCard />
-        <SchedulesCard />
-        <BulkCard />
-        <LoopsCard />
-      </div>
+      <JobsSection />
+      <SchedulesSection />
+      <BulkSection />
+      <LoopsSection />
     </SettingsPage>
   )
 }
 
-function SchedulesCard() {
+function SchedulesSection() {
   const t = useT()
   const q = useSchedules(true)
   const [editing, setEditing] = React.useState<Partial<Schedule> | null>(null)
   return (
-    <Card data-section="schedules">
-      <CardHeader
-        title={t('batch.schedules')}
-        description={t('batch.schedules_hint')}
-        actions={
-          <Button size="sm" onClick={() => setEditing({})}>
-            <Plus />
-            {t('trigger.new_schedule')}
-          </Button>
-        }
-      />
-      <CardBody>
-        <ScheduleList q={q} active onEdit={setEditing} />
-      </CardBody>
+    <SettingsSection
+      title={t('batch.schedules')}
+      description={t('batch.schedules_hint')}
+      actions={
+        <Button size="sm" onClick={() => setEditing({})}>
+          <Plus />
+          {t('trigger.new_schedule')}
+        </Button>
+      }
+    >
+      <ScheduleList q={q} active flat onEdit={setEditing} />
       {editing ? <ScheduleDialog initial={editing} active onClose={() => setEditing(null)} onSaved={q.reload} /> : null}
-    </Card>
+    </SettingsSection>
   )
 }
 
-function BulkCard() {
+function BulkSection() {
   const t = useT()
   const [open, setOpen] = React.useState(false)
   return (
-    <Card data-section="bulk">
-      <CardHeader
-        title={t('batch.bulk')}
-        description={t('batch.bulk_hint')}
-        actions={
-          <Button size="sm" onClick={() => setOpen(true)}>
-            {t('batch.bulk_open')}
-          </Button>
-        }
-      />
+    <SettingsSection title={t('batch.bulk')}>
+      <SettingsRow data-section="bulk" hint={t('batch.bulk_hint')}>
+        <Button size="sm" onClick={() => setOpen(true)}>
+          {t('batch.bulk_open')}
+        </Button>
+      </SettingsRow>
       {open ? <BulkDialog onClose={() => setOpen(false)} /> : null}
-    </Card>
+    </SettingsSection>
   )
 }
 
@@ -187,7 +176,9 @@ function BulkDialog({ onClose }: { onClose: () => void }) {
             </div>
             <div className="rounded-md border border-line px-3 py-2">
               {preview.error ? (
-                <ErrorLine onRetry={preview.reload} retryLabel={t('common.retry')}>{preview.error}</ErrorLine>
+                <ErrorLine onRetry={preview.reload} retryLabel={t('common.retry')}>
+                  {preview.error}
+                </ErrorLine>
               ) : !preview.data ? (
                 <SkeletonList />
               ) : !tasks.length ? (
@@ -238,29 +229,32 @@ function BulkDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-function LoopsCard() {
+function LoopsSection() {
   const t = useT()
   const q = useLatest('settings.loops', {}, { scopes: ['settings'] })
   return (
-    <Card data-section="loops">
-      <CardHeader title={t('batch.loops')} description={t('batch.loops_hint')} />
-      <CardBody className="flex flex-col divide-y divide-line">
-        {q.error && !q.data ? (
-          <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>{q.error}</ErrorLine>
-        ) : !q.data ? (
+    <SettingsSection title={t('batch.loops')} description={t('batch.loops_hint')}>
+      {q.error && !q.data ? (
+        <SettingsBlock>
+          <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>
+            {q.error}
+          </ErrorLine>
+        </SettingsBlock>
+      ) : !q.data ? (
+        <SettingsBlock>
           <SkeletonList />
-        ) : (
-          q.data.items.map((l) => <LoopRow key={l.name} l={l} onSaved={(items) => q.set({ items })} />)
-        )}
-      </CardBody>
-    </Card>
+        </SettingsBlock>
+      ) : (
+        q.data.items.map((l) => <LoopRow key={l.name} l={l} onSaved={(items) => q.set({ items })} />)
+      )}
+    </SettingsSection>
   )
 }
 
 function LoopRow({ l, onSaved }: { l: LoopSetting; onSaved: (items: LoopSetting[]) => void }) {
   const t = useT()
-  const known = KNOWN_LOOPS.includes(l.name)
-  const name = known ? t(`batch.loop_${l.name}` as MsgKey) : l.name
+  const known = isKnownLoop(l.name) ? l.name : null
+  const name = known ? t(`batch.loop_${known}`) : l.name
   const [minutes, setMinutes] = React.useState(String(l.every_minutes))
   React.useEffect(() => setMinutes(String(l.every_minutes)), [l.every_minutes])
   const save = async (p: { every_minutes?: number; enabled?: boolean; weekdays_only?: boolean }) => {
@@ -278,14 +272,17 @@ function LoopRow({ l, onSaved }: { l: LoopSetting; onSaved: (items: LoopSetting[
     if (clamped !== l.every_minutes) void save({ every_minutes: clamped })
   }
   return (
-    <div className="flex items-start gap-4 py-3" data-loop={l.name}>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sub font-medium text-ink">{name}</span>
+    <SettingsRow
+      data-loop={l.name}
+      label={
+        <span className="flex flex-wrap items-center gap-2">
+          {name}
           <Badge tone="outline">{t(`batch.server_${l.server}`)}</Badge>
-        </div>
-        {known ? <p className="mt-0.5 text-meta text-ink2">{t(`batch.loop_desc_${l.name}` as MsgKey)}</p> : null}
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        </span>
+      }
+      hint={known ? t(`batch.loop_desc_${known}`) : undefined}
+      below={
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <label className="flex items-center gap-2 text-meta text-ink2">
             {t('batch.every_minutes')}
             <Input
@@ -318,9 +315,10 @@ function LoopRow({ l, onSaved }: { l: LoopSetting; onSaved: (items: LoopSetting[
             </span>
           ) : null}
         </div>
-      </div>
+      }
+    >
       <Switch checked={l.enabled} onCheckedChange={(on) => void save({ enabled: on })} aria-label={t('batch.loop_enabled')} />
-    </div>
+    </SettingsRow>
   )
 }
 
@@ -329,37 +327,40 @@ function lastLine(r: BatchJobRun | null): string {
   return `${t(`batch.state_${r.state}`)} ${ago(r.finished_at ?? r.started_at)}`
 }
 
-function JobsCard() {
+function JobsSection() {
   const t = useT()
   const q = useLatest('jobs.list', {}, { scopes: ['jobs'] })
   const [editing, setEditing] = React.useState<Partial<BatchJob> | null>(null)
   const [history, setHistory] = React.useState<BatchJob | null>(null)
   return (
-    <Card data-section="jobs">
-      <CardHeader
-        title={t('batch.jobs')}
-        description={t('batch.jobs_hint')}
-        actions={
-          <Button size="sm" onClick={() => setEditing({})}>
-            <Plus />
-            {t('batch.job_add')}
-          </Button>
-        }
-      />
-      <CardBody className="flex flex-col divide-y divide-line">
-        {q.error && !q.data ? (
-          <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>{q.error}</ErrorLine>
-        ) : !q.data ? (
+    <SettingsSection
+      title={t('batch.jobs')}
+      description={t('batch.jobs_hint')}
+      actions={
+        <Button size="sm" onClick={() => setEditing({})}>
+          <Plus />
+          {t('batch.job_add')}
+        </Button>
+      }
+    >
+      {q.error && !q.data ? (
+        <SettingsBlock>
+          <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>
+            {q.error}
+          </ErrorLine>
+        </SettingsBlock>
+      ) : !q.data ? (
+        <SettingsBlock>
           <SkeletonList />
-        ) : !q.data.items.length ? (
-          <EmptyState icon={<Clock />} title={t('batch.job_empty')} compact />
-        ) : (
-          q.data.items.map((j) => <JobRow key={j.id} j={j} reload={q.reload} onEdit={() => setEditing(j)} onHistory={() => setHistory(j)} />)
-        )}
-      </CardBody>
+        </SettingsBlock>
+      ) : !q.data.items.length ? (
+        <EmptyState icon={<Clock />} title={t('batch.job_empty')} compact />
+      ) : (
+        q.data.items.map((j) => <JobRow key={j.id} j={j} reload={q.reload} onEdit={() => setEditing(j)} onHistory={() => setHistory(j)} />)
+      )}
       {editing ? <JobDialog initial={editing} onClose={() => setEditing(null)} onSaved={q.reload} /> : null}
       {history ? <HistoryDialog job={history} onClose={() => setHistory(null)} /> : null}
-    </Card>
+    </SettingsSection>
   )
 }
 
@@ -387,36 +388,32 @@ function JobRow({ j, reload, onEdit, onHistory }: { j: BatchJob; reload: () => v
   const next = j.enabled ? nextLabel(j.next_at) : null
   return (
     <>
-      <ListRow
-        className="px-0"
+      <SettingsRow
         onClick={onHistory}
         leading={<Dot tone={j.last ? STATE_TONE[j.last.state] : 'idle'} pulse={j.last?.state === 'running'} />}
-        title={<span className="truncate font-medium">{j.title}</span>}
-        subtitle={[recurLabel(j.recur), j.model ? modelLabel(j.model) : t('batch.job_model_default'), lastLine(j.last), next].filter(Boolean).join(' · ')}
-        actions={
-          <span className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-            <Switch checked={j.enabled} onCheckedChange={(on) => void save(on)} aria-label={t('batch.job_enabled')} />
-            <Menu>
-              <MenuTrigger asChild>
-                <IconButton label={t('common.menu')} noTooltip>
-                  <MoreHorizontal />
-                </IconButton>
-              </MenuTrigger>
-              <MenuContent>
-                <MenuItem disabled={j.last?.state === 'running'} onSelect={() => void runNow()}>
-                  {t('batch.job_run_now')}
-                </MenuItem>
-                <MenuItem onSelect={onHistory}>{t('batch.job_history')}</MenuItem>
-                <MenuItem onSelect={onEdit}>{t('common.edit')}</MenuItem>
-                <MenuSeparator />
-                <MenuItem danger onSelect={() => setDel(true)}>
-                  {t('batch.job_delete')}
-                </MenuItem>
-              </MenuContent>
-            </Menu>
-          </span>
-        }
-      />
+        label={<span className="font-medium">{j.title}</span>}
+        hint={[recurLabel(j.recur), j.model ? modelLabel(j.model) : t('batch.job_model_default'), lastLine(j.last), next].filter(Boolean).join(' · ')}
+      >
+        <Switch checked={j.enabled} onCheckedChange={(on) => void save(on)} aria-label={t('batch.job_enabled')} />
+        <Menu>
+          <MenuTrigger asChild>
+            <IconButton label={t('common.menu')} noTooltip>
+              <MoreHorizontal />
+            </IconButton>
+          </MenuTrigger>
+          <MenuContent>
+            <MenuItem disabled={j.last?.state === 'running'} onSelect={() => void runNow()}>
+              {t('batch.job_run_now')}
+            </MenuItem>
+            <MenuItem onSelect={onHistory}>{t('batch.job_history')}</MenuItem>
+            <MenuItem onSelect={onEdit}>{t('common.edit')}</MenuItem>
+            <MenuSeparator />
+            <MenuItem danger onSelect={() => setDel(true)}>
+              {t('batch.job_delete')}
+            </MenuItem>
+          </MenuContent>
+        </Menu>
+      </SettingsRow>
       <AlertDialog
         open={del}
         onOpenChange={setDel}
@@ -543,7 +540,9 @@ function HistoryDialog({ job, onClose }: { job: BatchJob; onClose: () => void })
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent width="lg" title={t('batch.job_history_title', { title: job.title })} description={recurLabel(job.recur)} closeLabel={t('common.close')}>
         {q.error && !q.data ? (
-          <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>{q.error}</ErrorLine>
+          <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>
+            {q.error}
+          </ErrorLine>
         ) : !q.data ? (
           <SkeletonList />
         ) : !q.data.items.length ? (

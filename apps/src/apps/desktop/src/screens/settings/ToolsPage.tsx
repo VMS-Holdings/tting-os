@@ -1,16 +1,16 @@
 // 설정 → Tools: `tting-os` CLI 를 바로 실행 (셸 없이 · 실시간 출력 · 가린 비밀 stdin · 위험 명령 확인) + 명령 모음
-import { AlertDialog, Badge, Banner, Button, Card, CardBody, CardHeader, Field, IconButton, Input, type StreamLine, StreamOutput } from '@tting-os/ui'
+import { AlertDialog, Badge, Banner, Button, Field, IconButton, Input, type StreamLine, StreamOutput } from '@tting-os/ui'
 import { CornerDownLeft, Play, Search, Square, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import { errorText, fixtureMode, inTauri } from '../../api'
-import { hhmm, type MsgKey, useT } from '../../i18n'
+import { hhmm, useT } from '../../i18n'
 import { type CliRun, isDangerous, runCli } from '../../shell/cli'
-import { CodeLine, CopyButton, SettingsPage } from './parts'
+import { CodeLine, CopyButton, SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 
 const COMMAND_EXAMPLE = 'tting-os health'
 
 /** apps/cli 의 명령 (설명은 i18n settings.cli_<id>) */
-const GROUPS: { id: string; cmds: { id: string; cmd: string }[] }[] = [
+const GROUPS = [
   {
     id: 'basic',
     cmds: [
@@ -39,7 +39,7 @@ const GROUPS: { id: string; cmds: { id: string; cmd: string }[] }[] = [
       { id: 'vault_check', cmd: `tting-os call vault.check '{"name":"<name>"}'` },
     ],
   },
-]
+] as const satisfies readonly { id: string; cmds: readonly { id: string; cmd: string }[] }[]
 
 /** 바깥 에이전트용 MCP(`/mcp/connect`) 등록 명령 (설명은 i18n tools.connect_<id>) */
 const CONNECT: { id: 'http' | 'stdio'; cmd: string }[] = [
@@ -122,142 +122,106 @@ export function ToolsPage() {
   const s = q.trim().toLowerCase()
   return (
     <SettingsPage title={t('settings.menu.tools')} description={t('settings.menu_desc.tools')}>
-      <div className="flex flex-col gap-4">
-        {runner ? (
-          <>
-            <Card data-testid="cli-runner">
-              <CardHeader title={t('tools.run_title')} description={t('tools.run_hint')} />
-              <CardBody className="flex flex-col gap-3">
-                <Banner tone="info">{t('tools.fixture_note')}</Banner>
-                <div className="grid grid-cols-[minmax(0,1fr)_var(--spacing-field-sm)] gap-3">
-                  <Field label={t('tools.command')} htmlFor="cli-line">
-                    <Input
-                      ref={inputRef}
-                      id="cli-line"
-                      data-testid="cli-line"
-                      className="font-mono"
-                      value={line}
-                      spellCheck={false}
-                      autoComplete="off"
-                      onChange={(e) => setLine(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                          e.preventDefault()
-                          void start(false)
-                        }
-                      }}
-                      placeholder={COMMAND_EXAMPLE}
-                    />
-                  </Field>
-                  <Field label={t('tools.secret')} htmlFor="cli-secret" hint={t('tools.secret_hint')}>
-                    <Input
-                      id="cli-secret"
-                      data-testid="cli-secret"
-                      type="password"
-                      autoComplete="off"
-                      value={secret}
-                      onChange={(e) => setSecret(e.target.value)}
-                    />
-                  </Field>
-                </div>
-                <div className="flex items-center gap-2">
-                  {running ? (
-                    <Button size="sm" data-testid="cli-cancel" onClick={() => runRef.current?.cancel()}>
-                      <Square />
-                      {t('tools.cancel')}
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="primary" data-testid="cli-run" disabled={!line.trim()} onClick={() => void start(false)}>
-                      <Play />
-                      {t('tools.run')}
-                      <CornerDownLeft className="opacity-60" />
-                    </Button>
-                  )}
-                  <Button size="sm" variant="ghost" disabled={running || !lines.length} onClick={() => (setLines([]), setRan(null), setExit(undefined))}>
-                    <Trash2 />
-                    {t('tools.clear')}
-                  </Button>
-                  {danger ? <Badge tone="danger">{t('tools.danger_badge')}</Badge> : null}
-                </div>
-                <StreamOutput
-                  command={ran ?? line}
-                  lines={lines}
-                  running={running}
-                  exitCode={exit ? exit.code : undefined}
-                  status={exit?.cancelled ? t('tools.cancelled') : undefined}
-                  empty={t('tools.output_empty')}
-                  label={t('tools.output_label')}
-                runningLabel={t('common.loading')}
-                />
-              </CardBody>
-            </Card>
-            <AlertDialog
-              open={confirm}
-              onOpenChange={setConfirm}
-              danger
-              title={t('tools.danger_title')}
-              description={t('tools.danger_body', { cmd: line.trim() })}
-              confirmLabel={t('tools.run')}
-              cancelLabel={t('common.cancel')}
-              onConfirm={() => void start(true)}
-            />
-          </>
-        ) : null}
-
-        <Card data-testid="mcp-connect">
-          <CardHeader title={t('tools.connect_title')} description={t('tools.connect_hint')} />
-          <CardBody className="flex flex-col gap-3">
-            {CONNECT.map((c) => (
-              <div key={c.id} className="flex flex-col gap-1">
-                <div className="text-meta text-ink2">{t(`tools.connect_${c.id}`)}</div>
-                <CodeLine text={c.cmd} />
+      {runner ? (
+        <>
+          <SettingsSection title={t('tools.run_title')} description={t('tools.run_hint')}>
+            <SettingsBlock className="flex flex-col gap-3">
+              <Banner tone="info">{t('tools.fixture_note')}</Banner>
+              <div className="grid grid-cols-[minmax(0,1fr)_var(--spacing-field-sm)] gap-3">
+                <Field label={t('tools.command')} htmlFor="cli-line">
+                  <Input
+                    ref={inputRef}
+                    id="cli-line"
+                    data-testid="cli-line"
+                    className="font-mono"
+                    value={line}
+                    spellCheck={false}
+                    autoComplete="off"
+                    onChange={(e) => setLine(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                        e.preventDefault()
+                        void start(false)
+                      }
+                    }}
+                    placeholder={COMMAND_EXAMPLE}
+                  />
+                </Field>
+                <Field label={t('tools.secret')} htmlFor="cli-secret" hint={t('tools.secret_hint')}>
+                  <Input id="cli-secret" data-testid="cli-secret" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />
+                </Field>
               </div>
-            ))}
-          </CardBody>
-        </Card>
+              <div className="flex items-center gap-2">
+                {running ? (
+                  <Button size="sm" data-testid="cli-cancel" onClick={() => runRef.current?.cancel()}>
+                    <Square />
+                    {t('tools.cancel')}
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="primary" data-testid="cli-run" disabled={!line.trim()} onClick={() => void start(false)}>
+                    <Play />
+                    {t('tools.run')}
+                    <CornerDownLeft className="opacity-60" />
+                  </Button>
+                )}
+                <Button size="sm" variant="ghost" disabled={running || !lines.length} onClick={() => (setLines([]), setRan(null), setExit(undefined))}>
+                  <Trash2 />
+                  {t('tools.clear')}
+                </Button>
+                {danger ? <Badge tone="danger">{t('tools.danger_badge')}</Badge> : null}
+              </div>
+              <StreamOutput
+                command={ran ?? line}
+                lines={lines}
+                running={running}
+                exitCode={exit ? exit.code : undefined}
+                status={exit?.cancelled ? t('tools.cancelled') : undefined}
+                empty={t('tools.output_empty')}
+                label={t('tools.output_label')}
+                runningLabel={t('common.loading')}
+              />
+            </SettingsBlock>
+          </SettingsSection>
+          <AlertDialog
+            open={confirm}
+            onOpenChange={setConfirm}
+            danger
+            title={t('tools.danger_title')}
+            description={t('tools.danger_body', { cmd: line.trim() })}
+            confirmLabel={t('tools.run')}
+            cancelLabel={t('common.cancel')}
+            onConfirm={() => void start(true)}
+          />
+        </>
+      ) : null}
 
-        <Banner tone="info">{t('settings.tools_hint')}</Banner>
-        <Input
-          icon={<Search />}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={t('settings.tools_search')}
-          aria-label={t('settings.tools_search')}
-        />
-        {GROUPS.map((g) => {
-          const cmds = g.cmds.filter(
-            (c) =>
-              !s ||
-              c.cmd.toLowerCase().includes(s) ||
-              t(`settings.cli_${c.id}` as MsgKey)
-                .toLowerCase()
-                .includes(s),
-          )
-          if (!cmds.length) return null
-          return (
-            <Card key={g.id}>
-              <CardHeader title={t(`settings.cli_group_${g.id}` as MsgKey)} />
-              <CardBody className="flex flex-col">
-                {cmds.map((c) => (
-                  <div key={c.id} className="flex items-center gap-3 border-t border-line py-2 first:border-t-0">
-                    <div className="min-w-0 flex-1">
-                      <code className="block truncate font-mono text-meta text-ink">{c.cmd}</code>
-                      <div className="mt-0.5 text-meta text-ink2">{t(`settings.cli_${c.id}` as MsgKey)}</div>
-                    </div>
-                    {isDangerous(c.cmd) ? <Badge tone="danger">{t('tools.danger_badge')}</Badge> : null}
-                    {runner && c.cmd.startsWith('tting-os ') ? (
-                      <IconButton size="sm" label={t('tools.use_command')} onClick={() => use(c.cmd)}>
-                        <CornerDownLeft />
-                      </IconButton>
-                    ) : null}
-                    <CopyButton text={c.cmd} />
-                  </div>
-                ))}
-              </CardBody>
-            </Card>
-          )
-        })}
-      </div>
+      <SettingsSection title={t('tools.connect_title')} description={t('tools.connect_hint')}>
+        {CONNECT.map((c) => (
+          <SettingsRow key={c.id} hint={t(`tools.connect_${c.id}`)} below={<CodeLine text={c.cmd} />} />
+        ))}
+      </SettingsSection>
+
+      <Banner tone="info">{t('settings.tools_hint')}</Banner>
+      <Input icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('settings.tools_search')} aria-label={t('settings.tools_search')} />
+      {GROUPS.map((g) => {
+        const cmds = g.cmds.filter((c) => !s || c.cmd.toLowerCase().includes(s) || t(`settings.cli_${c.id}`).toLowerCase().includes(s))
+        if (!cmds.length) return null
+        return (
+          <SettingsSection key={g.id} title={t(`settings.cli_group_${g.id}`)}>
+            {cmds.map((c) => (
+              <SettingsRow key={c.id} label={<code className="block truncate font-mono text-meta">{c.cmd}</code>} hint={t(`settings.cli_${c.id}`)}>
+                {isDangerous(c.cmd) ? <Badge tone="danger">{t('tools.danger_badge')}</Badge> : null}
+                {runner && c.cmd.startsWith('tting-os ') ? (
+                  <IconButton size="sm" label={t('tools.use_command')} onClick={() => use(c.cmd)}>
+                    <CornerDownLeft />
+                  </IconButton>
+                ) : null}
+                <CopyButton text={c.cmd} />
+              </SettingsRow>
+            ))}
+          </SettingsSection>
+        )
+      })}
     </SettingsPage>
   )
 }

@@ -20,19 +20,19 @@ import {
 import { MoreHorizontal } from 'lucide-react'
 import * as React from 'react'
 import { type Item, type Priority, TASK_STATUSES, type TaskStatus } from '../api-types'
-import { localDay, type MsgKey, shortDate, t } from '../i18n'
+import { localDay, shortDate, t } from '../i18n'
 import { act } from '../shell/data'
 import type { MergeCard } from './merge'
 import { go, taskRoute } from '../shell/nav'
 import { pushUndoRef } from '../shell/undo'
 
-export const statusLabel = (s: string | null | undefined) => t(`common.status_${s ?? 'todo'}` as MsgKey)
-const priorityLabel = (p: string | null | undefined) => t(`common.priority_${p ?? 'none'}` as MsgKey)
+export const statusLabel = (s: TaskStatus | null | undefined) => t(`common.status_${s ?? 'todo'}`)
+const priorityLabel = (p: Priority | null | undefined) => t(`common.priority_${p ?? 'none'}`)
 
 const ICON = 'size-3.5 shrink-0'
 
 /** 할 일 상태 아이콘. 색만으로 전하지 않도록 label 을 단다 */
-export function StatusIcon({ status, className }: { status: TaskStatus | string | null | undefined; className?: string }) {
+export function StatusIcon({ status, className }: { status: TaskStatus | null | undefined; className?: string }) {
   const s = status ?? 'todo'
   const label = statusLabel(s)
   const cls = cn(ICON, className)
@@ -75,7 +75,7 @@ export function StatusIcon({ status, className }: { status: TaskStatus | string 
 }
 
 /** 상태 아이콘 + 이름 (칸 머리 · 묶음 머리) */
-export function StatusName({ status }: { status: TaskStatus | string | null | undefined }) {
+export function StatusName({ status }: { status: TaskStatus | null | undefined }) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <StatusIcon status={status} />
@@ -85,7 +85,7 @@ export function StatusName({ status }: { status: TaskStatus | string | null | un
 }
 
 /** 우선순위 막대 아이콘. 긴급은 느낌표 칸, 없음은 --- */
-function PriorityIcon({ priority, className }: { priority: Priority | string | null | undefined; className?: string }) {
+function PriorityIcon({ priority, className }: { priority: Priority | null | undefined; className?: string }) {
   const p = priority ?? 'none'
   const label = priorityLabel(p)
   const lit = p === 'high' ? 3 : p === 'medium' ? 2 : p === 'low' ? 1 : 0
@@ -108,7 +108,7 @@ function PriorityIcon({ priority, className }: { priority: Priority | string | n
   )
 }
 
-const SOURCE_NAMES: Record<string, string> = { linear: 'Linear', github: 'GitHub', slack: 'Slack', notion: 'Notion', gmail: 'Gmail', calendar: 'Calendar', jira: 'Jira' }
+const SOURCE_NAMES: Record<string, string> = { linear: 'Linear', github: 'GitHub', slack: 'Slack', notion: 'Notion', jira: 'Jira' }
 
 export const sourceName = (s: string) => SOURCE_NAMES[s] ?? s
 
@@ -150,7 +150,7 @@ export async function moveTask(item: Item, status: TaskStatus): Promise<void> {
 
 async function decideTask(item: Item, action: 'tomorrow' | 'today' | 'ignore'): Promise<void> {
   const r = await act('app.decide', { ref: item.ref, action })
-  const label: MsgKey = action === 'tomorrow' ? 'tasks.decided_tomorrow' : action === 'ignore' ? 'tasks.decided_ignore' : 'tasks.decided_today'
+  const label = action === 'tomorrow' ? 'tasks.decided_tomorrow' : action === 'ignore' ? 'tasks.decided_ignore' : 'tasks.decided_today'
   if (r !== undefined) pushUndoRef(t(label), item.ref)
 }
 

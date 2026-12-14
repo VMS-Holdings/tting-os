@@ -331,9 +331,9 @@ function Detail({ skuId, active, onSignIn }: { skuId: string; active: boolean; o
       {x.signed_in && x.cloud_runnable && !x.cloud_runs ? <p className="text-meta text-ink2">{t('market.cloud_runs_off')}</p> : null}
       {s.description ? <Markdown onLink={(h) => void openUrl(h)}>{s.description}</Markdown> : <p className="text-sub text-ink2">{s.summary}</p>}
       <Section title={t('market.requirements')} count={x.requirements.length}>
-        {x.requirements.map((r) => (
+        {x.requirements.map((r, i) => (
           <ListRow
-            key={r.key}
+            key={i}
             title={r.nameHint}
             subtitle={r.description ?? undefined}
             meta={

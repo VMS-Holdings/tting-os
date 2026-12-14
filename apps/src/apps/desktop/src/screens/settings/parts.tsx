@@ -17,39 +17,95 @@ export function SettingsPage({ title, description, children }: { title: string; 
   )
 }
 
-export function SettingsSection({ title, children }: { title?: string; children: React.ReactNode }) {
+export function SettingsSection({ title, description, actions, children }: { title?: string; description?: string; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      {title ? <h2 className="text-sub font-medium text-ink2">{title}</h2> : null}
+      {title || actions ? (
+        <div className="flex items-end gap-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            {title ? <h2 className="text-sub font-medium text-ink2">{title}</h2> : null}
+            {description ? <p className="text-meta text-ink2">{description}</p> : null}
+          </div>
+          {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+        </div>
+      ) : null}
       <div className="divide-y divide-line rounded-xl border border-line bg-panel">{children}</div>
     </section>
   )
 }
 
+/** 왼쪽 이름 · 설명, 오른쪽 컨트롤. 칩 · 출력처럼 넓은 것은 below 로 행 아래에 */
 export function SettingsRow({
   label,
   hint,
+  leading,
   children,
+  below,
   className,
   htmlFor,
+  onClick,
+  ...rest
 }: {
-  label: string
-  hint?: string
+  label?: React.ReactNode
+  hint?: React.ReactNode
+  leading?: React.ReactNode
   children?: React.ReactNode
+  below?: React.ReactNode
   className?: string
   htmlFor?: string
-}) {
-  return (
-    <div className={cn('flex items-center justify-between gap-4 px-4 py-3', className)}>
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <label htmlFor={htmlFor} className="text-body text-ink">
-          {label}
-        </label>
-        {hint ? <p className="text-meta text-ink2">{hint}</p> : null}
-      </div>
-      <div className="flex shrink-0 items-center gap-2">{children}</div>
+  onClick?: () => void
+} & { [data: `data-${string}`]: string }) {
+  const head = (
+    <div className={cn('flex items-center justify-between gap-4', !below && 'px-4 py-3', !below && className)}>
+      {leading ? <div className="flex shrink-0 items-center">{leading}</div> : null}
+      {label || hint ? (
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          {label ? (
+            <label htmlFor={htmlFor} className="text-body text-ink">
+              {label}
+            </label>
+          ) : null}
+          {hint ? <div className="text-meta text-ink2">{hint}</div> : null}
+        </div>
+      ) : null}
+      {children ? (
+        <div className="flex shrink-0 items-center gap-2" onClick={onClick ? (e) => e.stopPropagation() : undefined}>
+          {children}
+        </div>
+      ) : null}
     </div>
   )
+  const body = below ? (
+    <div className={cn('flex flex-col gap-3 px-4 py-3', className)}>
+      {head}
+      {below}
+    </div>
+  ) : (
+    head
+  )
+  if (!onClick) return <div {...rest}>{body}</div>
+  return (
+    <div
+      {...rest}
+      role="button"
+      tabIndex={0}
+      className="cursor-default outline-none first:rounded-t-xl last:rounded-b-xl hover:bg-hover focus-visible:bg-hover"
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+          e.preventDefault()
+          onClick()
+        }
+      }}
+    >
+      {body}
+    </div>
+  )
+}
+
+/** 행 대신 칸 전체를 쓰는 내용 (출력 · 빈 화면 · 불러오는 중) */
+export function SettingsBlock({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn('px-4 py-3', className)}>{children}</div>
 }
 
 export function CopyButton({ text, label }: { text: string; label?: string }) {

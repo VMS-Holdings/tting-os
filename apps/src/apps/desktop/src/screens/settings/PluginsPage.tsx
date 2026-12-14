@@ -1,6 +1,6 @@
 // 설정 → 플러그인: 채널 · 자동 업데이트, 설치된 플러그인별 설정 · 비밀 · MCP 등록 명령.
 // 목록 · 설치는 레일의 플러그인 화면이 한다.
-import { Button, Input, Select, Switch } from '@tting-os/ui'
+import { Button, ErrorLine, Input, Select, Switch } from '@tting-os/ui'
 import * as React from 'react'
 import type { PluginItem, PluginSetting } from '../../api-types'
 import { useT } from '../../i18n'
@@ -40,6 +40,11 @@ export function PluginsPage() {
           </Button>
         </SettingsRow>
       </SettingsSection>
+      {list.error && !list.data ? (
+        <ErrorLine onRetry={list.reload} retryLabel={t('common.retry')}>
+          {list.error}
+        </ErrorLine>
+      ) : null}
       {installed.length === 0 ? <p className="text-sub text-ink2">{t('plugins.settings_none')}</p> : null}
       {installed.map((p) => (
         <PluginSettings key={p.id} p={p} revision={data.revision} onSaved={() => (reload(), list.reload())} />

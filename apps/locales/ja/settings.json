@@ -87,7 +87,6 @@
   "role_hint_batch": "毎時のメモリ補強 · 要約",
   "chat_models": "チャットモデル",
   "chat_models_hint": "モデルピッカーの一覧 (config.yml models.chat)",
-  "accounts": "アカウント",
   "accounts_n": "アカウント {n}件",
   "primary": "メイン",
   "switch_account": "切り替え",

@@ -23,7 +23,7 @@ function entriesFor(offset: number): TimelineEntry[] {
     const at = new Date(base)
     at.setHours(9 + i * 2, (i * 17) % 60, 0, 0)
     const kind = KINDS[(i + -offset) % KINDS.length]!
-    const verb = { done: '완료', run: 'Run 시작', chat: '대화', memo: '메모 추가', review: '리뷰 요청' }[kind]
+    const verb = { done: 'Done', run: 'Run started', chat: 'Chat', memo: 'Memo added', review: 'Review requested' }[kind]
     out.push({
       at: at.toISOString(),
       kind,
@@ -39,24 +39,24 @@ function notes(period: 'weekly' | 'monthly' | 'quarterly', date?: string): Notes
   const d = date ? new Date(`${date}T00:00:00`) : new Date(NOW)
   const label =
     period === 'weekly'
-      ? `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${Math.ceil(d.getDate() / 7)}주차`
+      ? `${d.toLocaleString('en-US', { month: 'long' })} ${d.getFullYear()}, week ${Math.ceil(d.getDate() / 7)}`
       : period === 'monthly'
-        ? `${d.getFullYear()}년 ${d.getMonth() + 1}월`
-        : `${d.getFullYear()}년 ${Math.floor(d.getMonth() / 3) + 1}분기`
+        ? `${d.toLocaleString('en-US', { month: 'long' })} ${d.getFullYear()}`
+        : `Q${Math.floor(d.getMonth() / 3) + 1} ${d.getFullYear()}`
   const done = TASKS.filter((t) => t.status === 'done').map((t) => t.title!)
   const doing = TASKS.filter((t) => t.status === 'in_progress' || t.status === 'in_review').map((t) => t.title!)
   const mult = period === 'weekly' ? 1 : period === 'monthly' ? 4 : 12
   const sections = [
-    { heading: '끝낸 일', lines: done.concat(period === 'weekly' ? [] : ['9월 광고비 정산 마감', '대행사 계약 갱신 검토']) },
-    { heading: '진행 중', lines: doing },
+    { heading: 'Done', lines: done.concat(period === 'weekly' ? [] : ['Closed September ad spend billing', 'Reviewed agency contract renewal']) },
+    { heading: 'In progress', lines: doing },
     {
-      heading: '맡긴 일 (Run)',
-      lines: [`Run ${7 * mult}건 · 완료 ${5 * mult}건 · 실패 ${mult}건`, 'PR 3건 머지 (ads-billing 2, web 1)', '디자인 시안 2종 코멘트 반영'],
+      heading: 'Delegated (Runs)',
+      lines: [`${7 * mult} Runs · ${5 * mult} done · ${mult} failed`, 'Merged 3 PRs (ads-billing 2, web 1)', 'Applied comments to 2 design mockups'],
     },
-    { heading: '지식', lines: [`새 개념 ${12 * mult}개 확정 · 충돌 2건 해결`, '정산 기준(KST 자정)이 팀 규칙으로 승격됨'] },
-    { heading: '다음 할 일', lines: ['주 단위 롤업 추가', 'Slack 봇 권한 정리', '입찰 이상치 알림 기준 확정'] },
+    { heading: 'Knowledge', lines: [`${12 * mult} new concepts confirmed · 2 conflicts resolved`, 'Billing cutoff (midnight UTC) promoted to a team rule'] },
+    { heading: 'Next up', lines: ['Add weekly rollup', 'Scope down Slack bot permissions', 'Finalize bid outlier alert thresholds'] },
   ]
-  const slack_text = `*${label} 정리*\n` + sections.map((s) => `*${s.heading}*\n${s.lines.map((l) => `• ${l}`).join('\n')}`).join('\n\n')
+  const slack_text = `*${label} summary*\n` + sections.map((s) => `*${s.heading}*\n${s.lines.map((l) => `• ${l}`).join('\n')}`).join('\n\n')
   return { title: label, sections, slack_text }
 }
 
@@ -75,7 +75,7 @@ export default {
     const chats: SearchHit[] = SESSIONS.filter((s) => s.kind !== 'run' && has(s.title, q)).map((s, i) => ({
       ref: s.id,
       title: s.title!,
-      snippet: `${s.turns}턴 대화 · ${snip(s.title, q)}`,
+      snippet: `${s.turns}-turn chat · ${snip(s.title, q)}`,
       route: { screen: 'rooms', task: s.task_ref ?? undefined, session: s.id, seq: 2 + i },
     }))
     const days: SearchHit[] = []
