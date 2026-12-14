@@ -112,7 +112,6 @@ fn live_env(ctx: &Ctx) -> AppResult<CollectEnv> {
         config: ctx.config(),
         http: Arc::new(env::LiveHttp::default()),
         tokens: Arc::new(tting_os_accounts::client::AppServerTokens::new(
-            ctx.secrets.clone(),
             &ctx.config().ports.app_url(),
         )),
     })

@@ -175,6 +175,20 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r
 }
 
+pub fn internal_rpc(ctx: Arc<Ctx>) -> Rpc {
+    let mut r = Rpc::new();
+    r.handle(
+        &ctx,
+        tting_os_runtime::DB_PASSWORD_METHOD,
+        |c, _: NoArgs| async move {
+            let key = SecretKey::parse(tting_os_runtime::DB_PASSWORD_KEY)?;
+            let password = c.secrets.get(&key).await?;
+            Ok(json!({ "password": password.as_ref().map(SecretString::expose) }))
+        },
+    );
+    r
+}
+
 fn settable_key(k: &str) -> AppResult<SecretKey> {
     let invalid = || {
         AppError::invalid(format!("invalid secret key: {k}"))

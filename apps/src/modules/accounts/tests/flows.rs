@@ -4,6 +4,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
+use tting_os_accounts::client::{AppServerTokens, Tokens};
 use tting_os_accounts::clients::{ClientCache, MemoryClientCache};
 use tting_os_accounts::flow::{CallbackQuery, Env, Flows, Outcome, Request, Target, poll_device};
 use tting_os_accounts::oauth::{TokenBundle, random_token};
@@ -748,8 +749,12 @@ async fn tokens_live_only_in_the_keychain() {
     );
     let mut events = ctx.events.subscribe();
     let rpc = tting_os_accounts::rpc(ctx.clone());
-    let internal = tting_os_accounts::internal_rpc(ctx.clone());
-    let app = serve(tting_os_accounts::router(ctx.clone())).await;
+    let internal = Arc::new(tting_os_accounts::internal_rpc(ctx.clone()));
+    let app = serve(
+        tting_os_accounts::router(ctx.clone())
+            .merge(tting_os_server_kit::internal_route(internal.clone())),
+    )
+    .await;
 
     let o = rpc
         .call(
@@ -784,6 +789,12 @@ async fn tokens_live_only_in_the_keychain() {
             .contains(&got["access_token"].as_str().unwrap().to_string())
     );
     assert_eq!(f.refreshes.load(Ordering::SeqCst), 1);
+    // memory-server 처럼 키 저장소 없이 내부 RPC 로만 받는다
+    let over_rpc = AppServerTokens::new(&app)
+        .access_token(&account, None)
+        .await
+        .unwrap();
+    assert_eq!(over_rpc, got["access_token"].as_str().unwrap());
     let listed = rpc
         .call("accounts.list", json!({}))
         .await

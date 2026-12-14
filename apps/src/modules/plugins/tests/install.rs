@@ -25,6 +25,7 @@ struct Fixture {
     keys: minisign::KeyPair,
     _home: tempfile::TempDir,
     paths: Paths,
+    ctx: Arc<tting_os_runtime::Ctx>,
     svc: Arc<PluginService>,
 }
 
@@ -131,7 +132,7 @@ impl Fixture {
         let keys = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
             .unwrap();
         let svc = PluginService::new(
-            ctx,
+            ctx.clone(),
             Remote::new(&format!("{base}/api"), &format!("{base}/dl")),
             vec![keys.pk.to_base64()],
         );
@@ -141,6 +142,7 @@ impl Fixture {
             keys,
             _home: home,
             paths,
+            ctx,
             svc,
         }
     }
@@ -284,6 +286,15 @@ async fn install_run_configure_and_remove() {
         .await
         .unwrap();
     assert_eq!(got["result"]["value"], "s3");
+    let shim = tting_os_plugins::internal_rpc(f.ctx.clone())
+        .call(tting_os_plugins::SECRETS_METHOD, json!({"id": ID}))
+        .await
+        .unwrap();
+    assert_eq!(
+        shim,
+        json!({"token": "s3"}),
+        "CLI 심은 선언한 비밀만 내부 RPC 로 받는다"
+    );
     let denied = f
         .svc
         .call(ID, "secret", json!({"key": "other"}))

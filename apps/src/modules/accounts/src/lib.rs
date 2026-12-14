@@ -13,11 +13,11 @@ pub mod store;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
+use axum::Router;
 use axum::extract::{Query, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::routing::get;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
@@ -202,7 +202,6 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r
 }
 
-/// 다른 프로세스(memory-server · CLI)용. `/agent/call` 에 두지 않는다.
 pub fn internal_rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(
@@ -217,27 +216,7 @@ pub fn internal_rpc(ctx: Arc<Ctx>) -> Rpc {
 }
 
 pub fn router(ctx: Arc<Ctx>) -> Router {
-    let internal = Arc::new(internal_rpc(ctx.clone()));
-    Router::new()
-        .route(flow::CALLBACK_PATH, get(callback).with_state(ctx))
-        .route(
-            client::INTERNAL_PATH,
-            post(internal_call).with_state(internal),
-        )
-}
-
-/// 브라우저 · 웹뷰는 `Origin` 을 붙인다. 붙은 요청은 받지 않는다.
-async fn internal_call(
-    State(rpc): State<Arc<Rpc>>,
-    headers: HeaderMap,
-    Json(body): Json<Value>,
-) -> Response {
-    if headers.contains_key(header::ORIGIN) {
-        return (StatusCode::FORBIDDEN, "internal only").into_response();
-    }
-    let m = body["method"].as_str().unwrap_or_default().to_string();
-    let a = body.get("args").cloned().unwrap_or(Value::Null);
-    Json(rpc.call_envelope(&m, a).await).into_response()
+    Router::new().route(flow::CALLBACK_PATH, get(callback).with_state(ctx))
 }
 
 pub fn spawn_loops(ctx: Arc<Ctx>) {

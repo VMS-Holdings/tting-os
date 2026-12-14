@@ -18,7 +18,7 @@ pub use events::{EventBus, NoticeLevel, ServerEvent, events_route};
 pub use guard::local_only;
 pub use http::{http_client, loopback_client};
 pub use log::init_tracing;
-pub use rpc::{LANG_HEADER, NoArgs, Rpc, Translator, rpc_route};
+pub use rpc::{INTERNAL_PATH, LANG_HEADER, NoArgs, Rpc, Translator, internal_route, rpc_route};
 
 /// `/api/v1/health`. 워치독이 10초마다 부른다.
 pub fn health_route(service: &'static str, db: bool) -> Router {

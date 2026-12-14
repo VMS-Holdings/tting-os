@@ -1,5 +1,5 @@
 //! 토큰을 받아 가는 쪽 (memory-server 수집기 · CLI). 갱신은 앱 서버의 단일 갱신자만 한다.
-//! 앱 서버가 꺼져 있으면 키 저장소를 읽기만 하고, 만료된 토큰은 내주지 않는다.
+//! 키 저장소는 앱 서버만 연다. 앱 서버가 꺼져 있을 때 CLI 만 키 저장소를 읽기만 하고, 만료된 토큰은 내주지 않는다.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -8,13 +8,10 @@ use async_trait::async_trait;
 use serde_json::json;
 use tting_os_base::{AppError, AppResult};
 use tting_os_secrets::SecretStore;
-use tting_os_server_kit::AgentClient;
+use tting_os_server_kit::{AgentClient, INTERNAL_PATH};
 
 use crate::oauth::check_resource;
 use crate::store;
-
-/// 앱 서버 내부 RPC 경로. 데스크톱 `/agent/call` 과 따로 둔다 (렌더러가 토큰을 받지 못하게).
-pub const INTERNAL_PATH: &str = "/internal/call";
 
 pub const NOT_CONNECTED: &str = "server.error.account_not_connected";
 pub const NEEDS_REAUTH: &str = "server.error.account_needs_reauth";
@@ -84,35 +81,41 @@ pub async fn read_only(
     }
 }
 
-/// 앱 서버 `accounts.access_token` 을 부르고, 닿지 않으면 [`read_only`].
+/// 앱 서버 `accounts.access_token` 을 부른다. `fallback` 을 준 쪽(CLI)만 앱 서버가 꺼져 있을 때 [`read_only`].
 pub struct AppServerTokens {
-    secrets: Arc<dyn SecretStore>,
+    fallback: Option<Arc<dyn SecretStore>>,
     app: AgentClient,
 }
 
 impl AppServerTokens {
-    pub fn new(secrets: Arc<dyn SecretStore>, app_base: &str) -> Self {
+    pub fn new(app_base: &str) -> Self {
         Self {
-            secrets,
+            fallback: None,
             app: AgentClient::new(app_base, TOKEN_TIMEOUT)
                 .path(INTERNAL_PATH)
                 .keys(ACCOUNT_KEYS),
         }
+    }
+
+    pub fn fallback(mut self, secrets: Arc<dyn SecretStore>) -> Self {
+        self.fallback = Some(secrets);
+        self
     }
 }
 
 #[async_trait]
 impl Tokens for AppServerTokens {
     async fn access_token(&self, account: &str, resource: Option<&str>) -> AppResult<String> {
-        let body = json!({"method": "accounts.access_token", "args": {"account": account, "resource": resource}});
-        let v = match self.app.post(None, &body).await {
-            Ok(v) => v,
-            Err(e) if e.is_connect() => {
-                return read_only(self.secrets.as_ref(), account, resource).await;
-            }
-            Err(e) => return Err(AppError::unavailable(format!("app server: {e}"))),
+        let args = json!({"account": account, "resource": resource});
+        let Some(v) = self.app.call_if_up("accounts.access_token", args).await? else {
+            return match &self.fallback {
+                Some(s) => read_only(s.as_ref(), account, resource).await,
+                None => Err(AppError::unavailable(
+                    "app server is not running to hand out account tokens",
+                )),
+            };
         };
-        tting_os_server_kit::open_envelope(v, ACCOUNT_KEYS)?["access_token"]
+        v["access_token"]
             .as_str()
             .map(str::to_string)
             .ok_or_else(|| AppError::internal("accounts.access_token: no access_token"))
@@ -157,13 +160,22 @@ mod tests {
             r#"{"access_token":"live","expires_at":"2099-01-01T00:00:00Z","resource":"https://mcp.example.com/mcp"}"#,
         )
         .await;
-        let t = AppServerTokens::new(s.clone(), "http://127.0.0.1:9");
+        let t = AppServerTokens::new("http://127.0.0.1:9").fallback(s.clone());
         assert_eq!(t.access_token("a_z", None).await.unwrap(), "live");
         let e = t
             .access_token("a_z", Some("https://other.example/mcp"))
             .await
             .unwrap_err();
         assert_eq!(e.code(), "forbidden");
+        let e = AppServerTokens::new("http://127.0.0.1:9")
+            .access_token("a_z", None)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            e.code(),
+            "unavailable",
+            "fallback 없으면 키 저장소를 열지 않는다"
+        );
     }
 
     #[test]

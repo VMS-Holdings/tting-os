@@ -9,8 +9,8 @@ use tting_os_config::{Config, DbMode, DbSettings, Paths};
 use tting_os_db::Db;
 use tting_os_db::sqlx::PgPool;
 use tting_os_i18n::{Catalog, Vars};
-use tting_os_secrets::{KeyringStore, SecretKey, SecretStore};
-use tting_os_server_kit::EventBus;
+use tting_os_secrets::{AppServerOnly, KeyringStore, SecretKey, SecretStore};
+use tting_os_server_kit::{AgentClient, EventBus, INTERNAL_PATH};
 use tting_os_skills::SharedSkills;
 
 pub struct Ctx {
@@ -30,7 +30,16 @@ pub struct Needs {
     pub app: bool,
     pub memory: bool,
     pub kg: bool,
+    /// OS 키 저장소를 여는가. 앱 서버만 연다: 서명이 바뀔 때마다 여는 프로세스 수만큼 허락 창이 뜬다.
+    pub keyring: bool,
 }
+
+pub const DB_PASSWORD_KEY: &str = "db/password";
+/// 앱 서버 내부 RPC. 키 저장소를 열지 않는 프로세스가 외부 Postgres 비밀번호를 받아 간다.
+pub const DB_PASSWORD_METHOD: &str = "settings.db_password";
+/// 앱 서버가 키체인 허락 창을 기다리는 동안(30초)보다 넉넉히.
+const APP_SERVER_WAIT: Duration = Duration::from_secs(90);
+const APP_SERVER_POLL: Duration = Duration::from_secs(2);
 
 impl Ctx {
     /// 설정을 읽고 필요한 DB 에 붙는다. DB 가 없어도 서버는 뜬다 (health · settings · doctor).
@@ -38,8 +47,20 @@ impl Ctx {
         let paths = Paths::from_env();
         paths.ensure().map_err(AppError::internal)?;
         let config = tting_os_config::load(&paths)?;
-        let secrets: Arc<dyn SecretStore> = Arc::new(KeyringStore::new());
-        let db = db_settings(&config, secrets.as_ref()).await;
+        let (secrets, db): (Arc<dyn SecretStore>, _) = if needs.keyring {
+            let store = Arc::new(KeyringStore::new());
+            let preload = store.clone();
+            tokio::spawn(async move {
+                if let Err(e) = preload.load().await {
+                    tracing::warn!(error = %e, "credential store not loaded at boot");
+                }
+            });
+            let db = db_settings(&config, store.as_ref()).await;
+            (store, db)
+        } else {
+            let db = db_settings_from_app(&config).await;
+            (Arc::new(AppServerOnly), db)
+        };
         let app_db = connect_if(needs.app, db.as_ref(), Db::App).await;
         let memory_db = connect_if(needs.memory, db.as_ref(), Db::Memory).await;
         let kg_db = connect_if(needs.kg, db.as_ref(), Db::Kg).await;
@@ -138,19 +159,53 @@ impl Ctx {
 /// DB 접속 정보. embedded 는 사이드카가 아직 없으면 접속하지 않는다 (DB 없이 뜬다).
 /// external 비밀번호는 키 저장소 `db/password` 에서만 읽는다.
 async fn db_settings(config: &Config, secrets: &dyn SecretStore) -> Option<DbSettings> {
+    let mut db = embedded_or_external(config)?;
+    if db.mode == DbMode::External {
+        let key = SecretKey::parse(DB_PASSWORD_KEY).ok()?;
+        db.password = match secrets.get(&key).await {
+            Ok(Some(p)) => p.expose().to_string(),
+            _ => String::new(),
+        };
+    }
+    Some(db)
+}
+
+/// 키 저장소를 열지 않는 프로세스. external 비밀번호는 앱 서버가 뜰 때까지 기다려 받는다.
+async fn db_settings_from_app(config: &Config) -> Option<DbSettings> {
+    let mut db = embedded_or_external(config)?;
+    if db.mode == DbMode::External {
+        db.password = password_from_app(&config.ports.app_url())
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "db password not received from the app server");
+                String::new()
+            });
+    }
+    Some(db)
+}
+
+async fn password_from_app(app: &str) -> AppResult<String> {
+    let client = AgentClient::new(app, APP_SERVER_WAIT).path(INTERNAL_PATH);
+    let started = std::time::Instant::now();
+    loop {
+        if let Some(v) = client
+            .call_if_up(DB_PASSWORD_METHOD, serde_json::json!({}))
+            .await?
+        {
+            return Ok(v["password"].as_str().unwrap_or_default().to_string());
+        }
+        if started.elapsed() > APP_SERVER_WAIT {
+            return Err(AppError::unavailable("app server is not running"));
+        }
+        tokio::time::sleep(APP_SERVER_POLL).await;
+    }
+}
+
+fn embedded_or_external(config: &Config) -> Option<DbSettings> {
     let mut db = config.db.clone();
-    match db.mode {
-        DbMode::Embedded => {
-            // 내장 Postgres 는 데스크톱이 띄우고 비밀번호를 환경으로 넘긴다.
-            db.password = std::env::var("TTING_OS_EMBEDDED_PG_PASSWORD").ok()?;
-        }
-        DbMode::External => {
-            let key = SecretKey::parse("db/password").ok()?;
-            db.password = match secrets.get(&key).await {
-                Ok(Some(p)) => p.expose().to_string(),
-                _ => String::new(),
-            };
-        }
+    if db.mode == DbMode::Embedded {
+        // 내장 Postgres 는 데스크톱이 띄우고 비밀번호를 환경으로 넘긴다.
+        db.password = std::env::var("TTING_OS_EMBEDDED_PG_PASSWORD").ok()?;
     }
     Some(db)
 }
@@ -256,6 +311,23 @@ where
 mod tests {
     use super::*;
     use tracing::Level;
+
+    #[tokio::test]
+    async fn db_password_comes_from_the_app_server() {
+        let mut rpc = tting_os_server_kit::Rpc::new();
+        rpc.typed(DB_PASSWORD_METHOD, |_: serde_json::Value| async move {
+            Ok::<_, AppError>(serde_json::json!({"password": "pw"}))
+        });
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        let app = tting_os_server_kit::internal_route(Arc::new(rpc));
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        assert_eq!(password_from_app(&base).await.unwrap(), "pw");
+
+        let none = AppServerOnly;
+        let key = SecretKey::parse(DB_PASSWORD_KEY).unwrap();
+        assert_eq!(none.get(&key).await.unwrap_err().code(), "unavailable");
+    }
 
     #[test]
     fn unavailable_logged_once_per_run() {
