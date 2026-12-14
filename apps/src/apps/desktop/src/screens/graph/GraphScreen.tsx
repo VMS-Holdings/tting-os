@@ -22,10 +22,10 @@ import {
 } from '@tting-os/ui'
 import { Maximize2, Minus, Plus, RefreshCw, Search, Waypoints } from 'lucide-react'
 import * as React from 'react'
-import { call } from '../../api'
-import type { KnowledgeHealth, KnowledgeHit } from '../../api-types'
+import type { KnowledgeHealth } from '../../api-types'
 import { ago, type MsgKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
+import { useDebounced } from '../../shell/debounce'
 import { go, type ScreenProps } from '../../shell/nav'
 import { useTheme } from '../../shell/theme'
 import { clusterSummary, communitiesOf, communityOfNode, proposalsCount } from './communities'
@@ -292,28 +292,10 @@ function KnowledgeSearch({ active, onPick }: { active: boolean; onPick: (key: st
   const t = useT()
   const [q, setQ] = React.useState('')
   const [semantic, setSemantic] = React.useState(true)
-  const [hits, setHits] = React.useState<KnowledgeHit[] | null>(null)
-  const [busy, setBusy] = React.useState(false)
-  React.useEffect(() => {
-    if (!active) return
-    const s = q.trim()
-    if (!s) {
-      setHits(null)
-      return
-    }
-    let stale = false
-    setBusy(true)
-    const h = setTimeout(() => {
-      call('knowledge.search', { q: s, limit: 12, semantic })
-        .then((r) => !stale && setHits(r.items))
-        .catch(() => !stale && setHits([]))
-        .finally(() => !stale && setBusy(false))
-    }, SEARCH_DELAY_MS)
-    return () => {
-      stale = true
-      clearTimeout(h)
-    }
-  }, [q, semantic, active])
+  const query = useDebounced(q.trim(), SEARCH_DELAY_MS)
+  const search = useLatest('knowledge.search', { q: query, limit: 12, semantic }, { active, skip: !query })
+  const hits = q.trim() && query ? (search.data?.items ?? null) : null
+  const busy = !!q.trim() && (q.trim() !== query || search.loading)
   return (
     <div className="flex flex-col gap-2">
       <Input icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('graph.search_placeholder')} aria-label={t('graph.search_placeholder')} data-testid="graph-search" />
@@ -323,6 +305,11 @@ function KnowledgeSearch({ active, onPick }: { active: boolean; onPick: (key: st
         <span className="flex-1" />
         {busy ? <Spinner className="size-3" label={t('common.loading')} /> : null}
       </label>
+      {q.trim() && search.error ? (
+        <ErrorLine onRetry={search.reload} retryLabel={t('common.retry')}>
+          {search.error}
+        </ErrorLine>
+      ) : null}
       {hits ? (
         <Section title={t('graph.results')} count={hits.length} bodyClassName="flex flex-col">
           {hits.length === 0 ? (

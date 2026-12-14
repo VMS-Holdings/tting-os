@@ -1,6 +1,6 @@
-// 지금 고른 workspace. 할 일 RPC 에 붙고(api.WS_METHODS), 바뀌면 그 화면들이 다시 부른다 (b01 §1-1).
+// 지금 고른 workspace. 할 일 RPC 에 붙고(api.WS_METHODS), 바뀌면 그 화면들이 다시 부른다.
 import * as React from 'react'
-import { call, setRequestWorkspace } from '../api'
+import { setRequestWorkspace } from '../api'
 import type { Workspace } from '../api-types'
 
 const KEY = 'tting-os.workspace'
@@ -28,12 +28,9 @@ export function setWorkspace(name: string): void {
   emit()
 }
 
-export async function loadWorkspaces(): Promise<void> {
-  try {
-    list = (await call('workspaces.list', {})).items
-  } catch {
-    list = []
-  }
+/** workspaces.list 결과를 받는다. 지금 고른 것이 목록에 없으면 첫 것으로 */
+export function setWorkspaces(items: Workspace[]): void {
+  list = items
   if (list.length && !list.some((w) => w.name === current)) {
     current = list[0]!.name
     setRequestWorkspace(current)

@@ -1,11 +1,18 @@
 // 가벼운 대화 (Today 시트 · ⌥Space 패널): 첫 말에 방을 만들고, 흐르는 대답을 붙이고, 턴이 끝나면 저장된 말로 맞춘다
 import * as React from 'react'
-import type { Session } from '../api-types'
+import type { ChatEvent, Session } from '../api-types'
 import { act, useLatest, useServerEvent } from '../shell/data'
 
 interface ChatLine {
   role: 'user' | 'assistant'
   text: string
+}
+
+/** 대화 하나의 흐름 이벤트(text · tool · done · error …)만 받는다 */
+export function useChatEvents(session: string | null | undefined, handler: (c: ChatEvent) => void): void {
+  useServerEvent((e) => {
+    if (e.kind === 'chat' && session && e.data.sessionId === session) handler(e.data)
+  })
 }
 
 const isChatRole = (r: string): r is ChatLine['role'] => r === 'user' || r === 'assistant'
@@ -23,9 +30,7 @@ export function useLiveChat(model?: string) {
     if (got.length) setLines(got)
   }, [saved.data])
 
-  useServerEvent((e) => {
-    if (e.kind !== 'chat' || !session || e.data.sessionId !== session.id) return
-    const c = e.data
+  useChatEvents(session?.id, (c) => {
     if (c.type === 'text')
       setLines((l) => {
         const last = l[l.length - 1]

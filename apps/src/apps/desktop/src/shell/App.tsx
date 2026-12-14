@@ -14,7 +14,6 @@ import { isTyping, NUMBER_SCREENS } from './shortcuts'
 import { Sidebar } from './Sidebar'
 import { useTheme } from './theme'
 import { undoLast } from './undo'
-import { loadWorkspaces } from './workspace'
 
 /** 화면 하나가 깨져도 셸은 산다 (data-render-error 로 E2E 가 잡는다) */
 class Boundary extends React.Component<{ children: React.ReactNode; name: string }, { error: string | null }> {
@@ -61,10 +60,6 @@ function Shell() {
   const { data: settings } = useSettings()
   const [wd, setWd] = React.useState<WatchdogState>('healthy')
   const [lastScreen, setLastScreen] = React.useState<Route>({ screen: 'today' })
-
-  React.useEffect(() => {
-    void loadWorkspaces()
-  }, [])
 
   const [frames, setFrames] = React.useState<Map<string, Route>>(() => new Map())
   React.useEffect(() => {
