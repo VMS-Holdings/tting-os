@@ -29,6 +29,7 @@ pub struct SpawnSpec {
     pub cwd: PathBuf,
     pub env: Vec<(String, String)>,
     pub log: PathBuf,
+    pub sandbox: tting_os_platform::sandbox::Sandbox,
 }
 
 type Pending = Mutex<HashMap<u64, oneshot::Sender<Result<Value, (i64, String)>>>>;
@@ -90,7 +91,10 @@ impl Proc {
             .append(true)
             .open(&spec.log)
             .map_err(AppError::internal)?;
-        let mut cmd = Command::new(&spec.program);
+        let mut cmd = Command::from(
+            tting_os_platform::sandbox::command(&spec.program, &spec.sandbox)
+                .map_err(|e| AppError::unavailable(format!("plugin {id} sandbox: {e}")))?,
+        );
         tting_os_platform::prepare_tokio_command(&mut cmd);
         cmd.args(&spec.args)
             .current_dir(&spec.cwd)

@@ -82,6 +82,7 @@
   "error.plugin_not_installed": "El complemento {id} no está instalado.",
   "error.plugin_not_running": "El complemento {id} no está en ejecución. Actívalo en Complementos.",
   "error.plugin_activate_failed": "{id} {version} no pudo iniciarse.",
+  "error.plugin_storage_failed": "{id} no pudo preparar su almacenamiento.",
   "error.plugin_timeout": "El complemento {id} no respondió a {method} a tiempo.",
   "error.plugin_method_unknown": "El complemento {id} no tiene el comando {method}.",
   "error.plugin_no_ui": "El complemento {id} no tiene pantalla.",

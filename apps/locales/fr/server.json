@@ -82,6 +82,7 @@
   "error.plugin_not_installed": "L’extension {id} n’est pas installée.",
   "error.plugin_not_running": "L’extension {id} n’est pas en cours d’exécution. Activez-la dans Extensions.",
   "error.plugin_activate_failed": "Impossible de démarrer {id} {version}.",
+  "error.plugin_storage_failed": "{id} n’a pas pu préparer son stockage.",
   "error.plugin_timeout": "L’extension {id} n’a pas répondu à temps à {method}.",
   "error.plugin_method_unknown": "L’extension {id} n’a pas de commande {method}.",
   "error.plugin_no_ui": "L’extension {id} n’a pas d’écran.",

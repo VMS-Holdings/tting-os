@@ -168,7 +168,8 @@ pub(crate) fn plugin_env(
     lang: &str,
 ) -> Vec<(String, String)> {
     let s = |p: PathBuf| p.to_string_lossy().to_string();
-    vec![
+    let tmp = s(paths.plugin_data_dir(&m.id).join(crate::storage::TMP_DIR));
+    let mut env = vec![
         ("TTING_OS_PLUGIN_ID".into(), m.id.clone()),
         ("TTING_OS_PLUGIN_VERSION".into(), m.version.clone()),
         ("TTING_OS_PLUGIN_DIR".into(), s(dir.to_path_buf())),
@@ -180,6 +181,7 @@ pub(crate) fn plugin_env(
             "TTING_OS_SKILLS_DIR".into(),
             s(state::user_skills_dir(paths, &m.id)),
         ),
+        ("TTING_OS_PLUGIN_DB".into(), s(paths.plugin_db_file(&m.id))),
         ("TTING_OS_LANG".into(), lang.to_string()),
         (
             "PATH".into(),
@@ -187,7 +189,9 @@ pub(crate) fn plugin_env(
                 .to_string_lossy()
                 .to_string(),
         ),
-    ]
+    ];
+    env.extend(["TMPDIR", "TMP", "TEMP"].map(|k| (k.to_string(), tmp.clone())));
+    env
 }
 
 /// 클라이언트별 MCP 등록 명령. 플러그인이 업데이트돼도 명령은 그대로다.

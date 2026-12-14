@@ -82,6 +82,7 @@
   "error.plugin_not_installed": "O plugin {id} não está instalado.",
   "error.plugin_not_running": "O plugin {id} não está em execução. Ative-o em Plugins.",
   "error.plugin_activate_failed": "Não foi possível iniciar {id} {version}.",
+  "error.plugin_storage_failed": "Não foi possível preparar o armazenamento de {id}.",
   "error.plugin_timeout": "O plugin {id} não respondeu a {method} a tempo.",
   "error.plugin_method_unknown": "O plugin {id} não tem o comando {method}.",
   "error.plugin_no_ui": "O plugin {id} não tem tela.",

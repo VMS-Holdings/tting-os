@@ -28,6 +28,7 @@ tting-os-eval.workspace = true
 tting-os-connect.workspace = true
 tting-os-accounts.workspace = true
 tting-os-plugins.workspace = true
+tting-os-platform.workspace = true
 tting-os-tting.workspace = true
 tting-os-market.workspace = true
 tracing.workspace = true

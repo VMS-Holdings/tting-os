@@ -1,7 +1,7 @@
 //! `tting-os plugin-mcp <id>` — 독립 stdio MCP 의 CLI 심. 앱 서버 없이 `state.json` 과 스냅샷만으로 돈다.
 
 use std::io::{Read, Write};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde_json::{Map, Value, json};
 use tting_os_base::{AppError, AppResult};
@@ -36,7 +36,13 @@ pub async fn run(paths: &Paths, first: Map<String, Value>, id: &str, lang: &str)
         return Err(AppError::not_found(format!("{id} has no MCP server"))
             .with_key("server.error.plugin_no_mcp", vars(&[("id", id)])));
     };
-    let mut cmd = Command::new(tting_os_platform::plugin_bin(&dir, &server.bin));
+    crate::storage::prepare(paths, id, &dir)?;
+    let cfg = tting_os_config::load(paths).unwrap_or_default();
+    let sandbox = crate::confine::policy(paths, &cfg, &m, &dir, Vec::new());
+    let mut cmd = tting_os_platform::sandbox::command(
+        &tting_os_platform::plugin_bin(&dir, &server.bin),
+        &sandbox,
+    )?;
     tting_os_platform::prepare_command(&mut cmd);
     cmd.args(&mcp.args)
         .current_dir(&dir)

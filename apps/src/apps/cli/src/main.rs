@@ -73,6 +73,7 @@ enum Cmd {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    tting_os_platform::sandbox::run_launcher_if_requested();
     let cli = Cli::parse();
     let paths = tting_os_config::Paths::from_env();
     let config = tting_os_config::load(&paths).unwrap_or_default();

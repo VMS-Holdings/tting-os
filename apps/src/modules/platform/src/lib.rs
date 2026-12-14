@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use tting_os_base::{AppError, AppResult};
 
 mod process;
+pub mod sandbox;
 
 pub use process::{kill_tree, pid_alive, prepare_command, prepare_tokio_command, shutdown_signal};
 

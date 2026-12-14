@@ -1,0 +1,318 @@
+//! Windows AppContainer. 허용 폴더에 AppContainer SID 의 ACL 을 더하고, 네트워크를 열 때만 `internetClient` 능력을 준다.
+//! AppContainer 는 루프백도 막는다. 플러그인은 호스트와 표준 입출력으로만 이야기하므로 루프백 예외를 두지 않는다.
+//! https://learn.microsoft.com/windows/win32/secauthz/implementing-an-appcontainer
+
+#![cfg_attr(not(target_os = "windows"), allow(dead_code))]
+
+use std::ffi::OsStr;
+
+/// CreateProcessW 명령줄 한 칸. 규칙: https://learn.microsoft.com/cpp/c-language/parsing-c-command-line-arguments
+pub(super) fn quote_arg(arg: &OsStr) -> String {
+    let s = arg.to_string_lossy();
+    if !s.is_empty() && !s.contains([' ', '\t', '\n', '\u{b}', '"']) {
+        return s.into_owned();
+    }
+    let mut out = String::from('"');
+    let mut slashes = 0usize;
+    for c in s.chars() {
+        match c {
+            '\\' => slashes += 1,
+            '"' => {
+                out.push_str(&"\\".repeat(slashes * 2 + 1));
+                out.push('"');
+                slashes = 0;
+            }
+            _ => {
+                out.push_str(&"\\".repeat(slashes));
+                out.push(c);
+                slashes = 0;
+            }
+        }
+    }
+    out.push_str(&"\\".repeat(slashes * 2));
+    out.push('"');
+    out
+}
+
+#[cfg(target_os = "windows")]
+pub(super) fn launch(
+    program: &std::path::Path,
+    args: &[std::ffi::OsString],
+    sb: &super::Sandbox,
+) -> i32 {
+    match imp::launch(program, args, sb) {
+        Ok(code) => code as i32,
+        Err(e) => {
+            eprintln!("tting-os sandbox: {e}");
+            125
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+mod imp {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, ERROR_SUCCESS, GENERIC_ALL, GENERIC_EXECUTE, GENERIC_READ, HLOCAL, LocalFree,
+    };
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertStringSidToSidW, EXPLICIT_ACCESS_W, GRANT_ACCESS, GetNamedSecurityInfoW,
+        SE_FILE_OBJECT, SetEntriesInAclW, SetNamedSecurityInfoW, TRUSTEE_IS_SID,
+        TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_W,
+    };
+    use windows_sys::Win32::Security::Isolation::{
+        CreateAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
+    };
+    use windows_sys::Win32::Security::{
+        ACL, DACL_SECURITY_INFORMATION, FreeSid, PSID, SECURITY_CAPABILITIES, SID_AND_ATTRIBUTES,
+        SUB_CONTAINERS_AND_OBJECTS_INHERIT,
+    };
+    use windows_sys::Win32::System::Console::{
+        GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+    };
+    use windows_sys::Win32::System::Threading::{
+        CREATE_NO_WINDOW, CreateProcessW, DeleteProcThreadAttributeList,
+        EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, INFINITE,
+        InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
+        PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_INFORMATION, STARTF_USESTDHANDLES,
+        STARTUPINFOEXW, UpdateProcThreadAttribute, WaitForSingleObject,
+    };
+
+    use super::super::Sandbox;
+    use super::quote_arg;
+
+    const ALREADY_EXISTS: i32 = 0x800700B7_u32 as i32;
+    const INTERNET_CLIENT_SID: &str = "S-1-15-3-1";
+    const SE_GROUP_ENABLED: u32 = 0x4;
+
+    fn wide(s: &OsStr) -> Vec<u16> {
+        s.encode_wide().chain(Some(0)).collect()
+    }
+
+    fn container_sid(name: &str) -> Result<PSID, String> {
+        let n = wide(OsStr::new(name));
+        let mut sid: PSID = std::ptr::null_mut();
+        // SAFETY: 이름은 NUL 로 끝나고 sid 는 출력 칸이다.
+        let hr = unsafe {
+            CreateAppContainerProfile(
+                n.as_ptr(),
+                n.as_ptr(),
+                n.as_ptr(),
+                std::ptr::null(),
+                0,
+                &mut sid,
+            )
+        };
+        if hr == ALREADY_EXISTS {
+            // SAFETY: 위와 같다.
+            let hr = unsafe { DeriveAppContainerSidFromAppContainerName(n.as_ptr(), &mut sid) };
+            if hr != 0 {
+                return Err(format!("derive appcontainer sid: {hr:#x}"));
+            }
+        } else if hr != 0 {
+            return Err(format!("create appcontainer profile: {hr:#x}"));
+        }
+        Ok(sid)
+    }
+
+    fn grant(path: &Path, sid: PSID, access: u32) -> Result<(), String> {
+        let p = wide(path.as_os_str());
+        let mut old: *mut ACL = std::ptr::null_mut();
+        let mut sd = std::ptr::null_mut();
+        // SAFETY: 경로는 NUL 로 끝나고, 출력 칸만 넘긴다.
+        let r = unsafe {
+            GetNamedSecurityInfoW(
+                p.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut old,
+                std::ptr::null_mut(),
+                &mut sd,
+            )
+        };
+        if r != ERROR_SUCCESS {
+            return Err(format!("read acl {}: {r}", path.display()));
+        }
+        let ea = EXPLICIT_ACCESS_W {
+            grfAccessPermissions: access,
+            grfAccessMode: GRANT_ACCESS,
+            grfInheritance: SUB_CONTAINERS_AND_OBJECTS_INHERIT,
+            Trustee: TRUSTEE_W {
+                pMultipleTrustee: std::ptr::null_mut(),
+                MultipleTrusteeOperation: 0,
+                TrusteeForm: TRUSTEE_IS_SID,
+                TrusteeType: TRUSTEE_IS_WELL_KNOWN_GROUP,
+                ptstrName: sid as *mut u16,
+            },
+        };
+        let mut new: *mut ACL = std::ptr::null_mut();
+        // SAFETY: ea 는 살아 있고 old 는 위에서 받은 DACL.
+        let r = unsafe { SetEntriesInAclW(1, &ea, old, &mut new) };
+        let out = if r == ERROR_SUCCESS {
+            // SAFETY: new 는 SetEntriesInAclW 가 만든 DACL.
+            let r = unsafe {
+                SetNamedSecurityInfoW(
+                    p.as_ptr() as *mut u16,
+                    SE_FILE_OBJECT,
+                    DACL_SECURITY_INFORMATION,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    new,
+                    std::ptr::null(),
+                )
+            };
+            if r == ERROR_SUCCESS {
+                Ok(())
+            } else {
+                Err(format!("write acl {}: {r}", path.display()))
+            }
+        } else {
+            Err(format!("build acl {}: {r}", path.display()))
+        };
+        // SAFETY: 두 값 모두 LocalAlloc 으로 받은 것이다.
+        unsafe {
+            LocalFree(new as HLOCAL);
+            LocalFree(sd as HLOCAL);
+        }
+        out
+    }
+
+    pub(super) fn launch(
+        program: &Path,
+        args: &[std::ffi::OsString],
+        sb: &Sandbox,
+    ) -> Result<u32, String> {
+        let sid = container_sid(&sb.name)?;
+        for p in sb.exec.iter().chain(&sb.read) {
+            if p.exists() {
+                grant(p, sid, GENERIC_READ | GENERIC_EXECUTE)?;
+            }
+        }
+        for p in &sb.write {
+            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+            grant(p, sid, GENERIC_ALL)?;
+        }
+        let mut caps: Vec<SID_AND_ATTRIBUTES> = Vec::new();
+        let mut net_sid: PSID = std::ptr::null_mut();
+        if sb.network {
+            let s = wide(OsStr::new(INTERNET_CLIENT_SID));
+            // SAFETY: 문자열은 NUL 로 끝난다.
+            if unsafe { ConvertStringSidToSidW(s.as_ptr(), &mut net_sid) } == 0 {
+                return Err("internetClient sid".into());
+            }
+            caps.push(SID_AND_ATTRIBUTES {
+                Sid: net_sid,
+                Attributes: SE_GROUP_ENABLED,
+            });
+        }
+        let sc = SECURITY_CAPABILITIES {
+            AppContainerSid: sid,
+            Capabilities: if caps.is_empty() {
+                std::ptr::null_mut()
+            } else {
+                caps.as_mut_ptr()
+            },
+            CapabilityCount: caps.len() as u32,
+            Reserved: 0,
+        };
+        let mut size = 0usize;
+        // SAFETY: 크기만 묻는 호출.
+        unsafe { InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut size) };
+        let mut buf = vec![0u8; size];
+        let list = buf.as_mut_ptr() as LPPROC_THREAD_ATTRIBUTE_LIST;
+        // SAFETY: buf 는 요구한 크기다. sc 는 CreateProcessW 가 끝날 때까지 살아 있다.
+        let ok = unsafe {
+            InitializeProcThreadAttributeList(list, 1, 0, &mut size) != 0
+                && UpdateProcThreadAttribute(
+                    list,
+                    0,
+                    PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES as usize,
+                    &sc as *const SECURITY_CAPABILITIES as *const _,
+                    std::mem::size_of::<SECURITY_CAPABILITIES>(),
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                ) != 0
+        };
+        if !ok {
+            return Err(format!(
+                "attribute list: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        let mut line: Vec<String> = vec![quote_arg(program.as_os_str())];
+        line.extend(args.iter().map(|a| quote_arg(a)));
+        let mut cmdline = wide(OsStr::new(&line.join(" ")));
+        // SAFETY: 아래 구조체는 모두 0 으로 시작해도 되는 C 구조체다.
+        let mut si: STARTUPINFOEXW = unsafe { std::mem::zeroed() };
+        si.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
+        si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        // SAFETY: 표준 핸들 조회.
+        unsafe {
+            si.StartupInfo.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+            si.StartupInfo.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
+            si.StartupInfo.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+        }
+        si.lpAttributeList = list;
+        // SAFETY: 위와 같다.
+        let mut pi: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: cmdline 은 쓸 수 있는 NUL 끝 버퍼, si · pi 는 살아 있다.
+        let created = unsafe {
+            CreateProcessW(
+                std::ptr::null(),
+                cmdline.as_mut_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                1,
+                EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
+                std::ptr::null(),
+                std::ptr::null(),
+                &si.StartupInfo,
+                &mut pi,
+            )
+        };
+        let err = std::io::Error::last_os_error();
+        // SAFETY: 만든 자원을 돌려준다.
+        unsafe {
+            DeleteProcThreadAttributeList(list);
+            if !net_sid.is_null() {
+                LocalFree(net_sid as HLOCAL);
+            }
+            FreeSid(sid);
+        }
+        if created == 0 {
+            return Err(format!("create process: {err}"));
+        }
+        let mut code = 1u32;
+        // SAFETY: pi 의 핸들은 CreateProcessW 가 준 것이다.
+        unsafe {
+            WaitForSingleObject(pi.hProcess, INFINITE);
+            GetExitCodeProcess(pi.hProcess, &mut code);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+        Ok(code)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quotes_like_the_c_runtime() {
+        assert_eq!(quote_arg(OsStr::new("plain")), "plain");
+        assert_eq!(quote_arg(OsStr::new("")), "\"\"");
+        assert_eq!(
+            quote_arg(OsStr::new(r"C:\Program Files\x")),
+            r#""C:\Program Files\x""#
+        );
+        assert_eq!(quote_arg(OsStr::new(r#"a"b"#)), r#""a\"b""#);
+        assert_eq!(quote_arg(OsStr::new(r"dir with\ ")), r#""dir with\ ""#);
+        assert_eq!(quote_arg(OsStr::new(r"end\ x\")), r#""end\ x\\""#);
+    }
+}

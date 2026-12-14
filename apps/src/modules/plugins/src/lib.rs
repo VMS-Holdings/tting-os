@@ -2,6 +2,7 @@
 //! 페이지 서빙 · CLI 심(`tting-os plugin-mcp <id>`).
 
 mod bundle;
+mod confine;
 mod db;
 mod host;
 pub mod keys;
@@ -14,6 +15,7 @@ mod service;
 pub mod shim;
 mod skills;
 pub mod state;
+mod storage;
 
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;

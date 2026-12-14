@@ -82,6 +82,7 @@
   "error.plugin_not_installed": "The {id} plugin is not installed.",
   "error.plugin_not_running": "The {id} plugin is not running. Turn it on in Plugins.",
   "error.plugin_activate_failed": "{id} {version} could not start.",
+  "error.plugin_storage_failed": "{id} could not prepare its storage.",
   "error.plugin_timeout": "The {id} plugin did not answer {method} in time.",
   "error.plugin_method_unknown": "The {id} plugin has no {method} command.",
   "error.plugin_no_ui": "The {id} plugin has no screen.",

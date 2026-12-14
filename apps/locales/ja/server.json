@@ -82,6 +82,7 @@
   "error.plugin_not_installed": "{id} プラグインはインストールされていません。",
   "error.plugin_not_running": "{id} プラグインは実行されていません。プラグイン画面でオンにしてください。",
   "error.plugin_activate_failed": "{id} {version} を起動できませんでした。",
+  "error.plugin_storage_failed": "{id} の保存領域を準備できませんでした。",
   "error.plugin_timeout": "{id} プラグインが {method} に時間内に応答しませんでした。",
   "error.plugin_method_unknown": "{id} プラグインには {method} コマンドがありません。",
   "error.plugin_no_ui": "{id} プラグインには画面がありません。",
