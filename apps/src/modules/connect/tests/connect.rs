@@ -60,6 +60,7 @@ fn registers_connect_tools() {
         None,
         None,
         None,
+        Default::default(),
     );
     let reg = registry(&ctx);
     let mut names = reg.names();
@@ -126,7 +127,14 @@ async fn tasks_runs_chats_over_http() {
     };
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::at(tmp.path().join("home"), repo_root());
-    let ctx = Ctx::for_test(paths, Config::default(), Some(pool), None, None);
+    let ctx = Ctx::for_test(
+        paths,
+        Config::default(),
+        Some(pool),
+        None,
+        None,
+        Default::default(),
+    );
     service_with(&ctx, Arc::new(FakeDriver::default()), TICKET_WAIT);
     let c = serve(registry(&ctx)).await;
 

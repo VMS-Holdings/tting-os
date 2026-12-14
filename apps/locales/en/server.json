@@ -102,5 +102,12 @@
   "error.market_run_needs_confirm": "Running in tting uses points, so it needs your approval.",
   "error.market_not_runnable": "This item cannot run in tting from here. Open it in tting.",
   "notice.market_run_done": "{name} finished in tting. The result is saved.",
-  "notice.market_run_failed": "{name} did not finish in tting: {reason}"
+  "notice.market_run_failed": "{name} did not finish in tting: {reason}",
+  "notice.storage_corrupt": "{file} is damaged, so tting-os opened it read-only. Restore the latest backup from Doctor.",
+  "notice.storage_migration_failed": "tting-os could not upgrade {file}, so it opened it read-only. Your data was not changed.",
+  "notice.storage_too_new": "{file} was saved by a newer version of tting-os, so it opened read-only. Update tting-os.",
+  "notice.storage_sync_folder": "Your data folder is inside {service}. Syncing can damage the database. Move ~/.tting out of the synced folder.",
+  "notice.storage_full": "The disk is full, so tting-os stopped saving {file}. Free up some space and saving resumes on its own.",
+  "error.storage_full": "The disk is full, so this change was not saved. Free up some space and try again.",
+  "error.storage_read_only": "{file} is open read-only, so this change was not saved. Check Doctor."
 }

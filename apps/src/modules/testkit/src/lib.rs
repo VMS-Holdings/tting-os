@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use tting_os_config::{Config, Paths};
 use tting_os_db::sqlx::PgPool;
-use tting_os_runtime::Ctx;
+use tting_os_db::{DbFile, Store};
+use tting_os_runtime::{Ctx, Stores};
 
 pub fn repo_root() -> PathBuf {
     let mut dir = Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf();
@@ -66,15 +67,67 @@ pub struct Pools {
 impl TestCtx {
     pub fn new(config_yml: &str, pools: Pools) -> Self {
         let home = tempfile::tempdir().unwrap();
-        let config: Config = tting_os_config::parse(config_yml).unwrap();
         let paths = Paths::at(home.path().join("home"), repo_root());
-        let ctx = Ctx::for_test(paths, config, pools.app, pools.memory, pools.kg);
+        Self::build(home, paths, config_yml, pools, Stores::default())
+    }
+
+    /// `app.sqlite` · `memory.sqlite` 를 셋업 폴더의 데이터 폴더에 새로 만들어 연 맥락 (Postgres 없이 돈다).
+    pub async fn sqlite(config_yml: &str) -> Self {
+        let home = tempfile::tempdir().unwrap();
+        let paths = Paths::at(home.path().join("home"), repo_root());
+        let stores = Stores {
+            app: Some(open(DbFile::App, &paths).await),
+            memory: Some(open(DbFile::Memory, &paths).await),
+        };
+        Self::build(home, paths, config_yml, Pools::default(), stores)
+    }
+
+    fn build(
+        home: tempfile::TempDir,
+        paths: Paths,
+        config_yml: &str,
+        pools: Pools,
+        stores: Stores,
+    ) -> Self {
+        let config: Config = tting_os_config::parse(config_yml).unwrap();
+        let ctx = Ctx::for_test(paths, config, pools.app, pools.memory, pools.kg, stores);
         Self { ctx, home }
     }
 
     pub fn paths(&self) -> &Paths {
         &self.ctx.paths
     }
+}
+
+async fn open(file: DbFile, paths: &Paths) -> Store {
+    Store::open(file, file.path(paths), paths.backup_dir())
+        .await
+        .unwrap()
+}
+
+/// 임시 폴더에 새로 만든 SQLite 원본 하나 (마이그레이션까지). 이 값이 살아 있는 동안 파일이 남는다.
+pub struct TestStore {
+    pub store: Store,
+    _dir: tempfile::TempDir,
+}
+
+impl std::ops::Deref for TestStore {
+    type Target = Store;
+    fn deref(&self) -> &Store {
+        &self.store
+    }
+}
+
+pub async fn sqlite(file: DbFile) -> TestStore {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(
+        file,
+        dir.path().join(file.file_name()),
+        dir.path().join("backup"),
+    )
+    .await
+    .unwrap();
+    TestStore { store, _dir: dir }
 }
 
 #[cfg(test)]
@@ -94,5 +147,24 @@ mod tests {
                 .iter()
                 .any(|p| p.ends_with("memory-schema.yaml"))
         );
+    }
+
+    #[tokio::test]
+    async fn sqlite_ctx_opens_both_files() {
+        let t = TestCtx::sqlite("").await;
+        let app = t.ctx.app_sqlite().unwrap();
+        assert!(app.path().starts_with(t.home.path()));
+        assert!(app.is_writable());
+        assert!(t.ctx.memory_sqlite().unwrap().alerts().is_empty());
+
+        let db = sqlite(DbFile::App).await;
+        let n: i64 = db
+            .read(|c| {
+                c.query_row("SELECT count(*) FROM items", [], |r| r.get(0))
+                    .map_err(tting_os_db::db_err)
+            })
+            .await
+            .unwrap();
+        assert_eq!(n, 0);
     }
 }

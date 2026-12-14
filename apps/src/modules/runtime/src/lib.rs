@@ -6,11 +6,11 @@ use std::time::Duration;
 
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::{Config, DbMode, DbSettings, Paths};
-use tting_os_db::Db;
 use tting_os_db::sqlx::PgPool;
+use tting_os_db::{Db, DbFile, Store};
 use tting_os_i18n::{Catalog, Vars};
 use tting_os_secrets::{AppServerOnly, KeyringStore, SecretKey, SecretStore};
-use tting_os_server_kit::{AgentClient, EventBus, INTERNAL_PATH};
+use tting_os_server_kit::{AgentClient, EventBus, INTERNAL_PATH, NoticeLevel};
 use tting_os_skills::SharedSkills;
 
 pub struct Ctx {
@@ -21,8 +21,16 @@ pub struct Ctx {
     pub app_db: Option<PgPool>,
     pub memory_db: Option<PgPool>,
     pub kg_db: Option<PgPool>,
+    pub stores: Stores,
     pub skills: SharedSkills,
     pub events: EventBus,
+}
+
+/// SQLite 원본. 쓰는 쪽(app-server 는 `app`, memory-server 는 `memory`)만 쓰기로 연다.
+#[derive(Clone, Default)]
+pub struct Stores {
+    pub app: Option<Store>,
+    pub memory: Option<Store>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -64,8 +72,12 @@ impl Ctx {
         let app_db = connect_if(needs.app, db.as_ref(), Db::App).await;
         let memory_db = connect_if(needs.memory, db.as_ref(), Db::Memory).await;
         let kg_db = connect_if(needs.kg, db.as_ref(), Db::Kg).await;
+        let stores = Stores {
+            app: open_if(needs.app, DbFile::App, &paths).await,
+            memory: open_if(needs.memory, DbFile::Memory, &paths).await,
+        };
         Ok(Self::build(
-            paths, config, secrets, app_db, memory_db, kg_db,
+            paths, config, secrets, app_db, memory_db, kg_db, stores,
         ))
     }
 
@@ -75,9 +87,10 @@ impl Ctx {
         app_db: Option<PgPool>,
         memory_db: Option<PgPool>,
         kg_db: Option<PgPool>,
+        stores: Stores,
     ) -> Arc<Self> {
         let secrets: Arc<dyn SecretStore> = Arc::new(tting_os_secrets::MemoryStore::default());
-        Self::build(paths, config, secrets, app_db, memory_db, kg_db)
+        Self::build(paths, config, secrets, app_db, memory_db, kg_db, stores)
     }
 
     pub fn build(
@@ -87,6 +100,7 @@ impl Ctx {
         app_db: Option<PgPool>,
         memory_db: Option<PgPool>,
         kg_db: Option<PgPool>,
+        stores: Stores,
     ) -> Arc<Self> {
         let skills = SharedSkills::new(paths.code_skills_dir(), paths.user_skills_dir());
         // 시험이 `parse` 로 만든 설정에도 로컬 vault 를 채운다 (`load` 는 이미 채웠다).
@@ -100,6 +114,7 @@ impl Ctx {
             app_db,
             memory_db,
             kg_db,
+            stores,
             skills,
             events: EventBus::new(),
         })
@@ -153,6 +168,71 @@ impl Ctx {
         self.kg_db
             .as_ref()
             .ok_or_else(|| AppError::unavailable("kg DB is not connected"))
+    }
+
+    pub fn app_sqlite(&self) -> AppResult<&Store> {
+        self.stores
+            .app
+            .as_ref()
+            .ok_or_else(|| AppError::unavailable("app.sqlite is not open"))
+    }
+    pub fn memory_sqlite(&self) -> AppResult<&Store> {
+        self.stores
+            .memory
+            .as_ref()
+            .ok_or_else(|| AppError::unavailable("memory.sqlite is not open"))
+    }
+}
+
+async fn open_if(need: bool, file: DbFile, paths: &Paths) -> Option<Store> {
+    if !need {
+        return None;
+    }
+    match Store::open(file, file.path(paths), paths.backup_dir()).await {
+        Ok(s) => Some(s),
+        Err(e) => {
+            tracing::warn!(db = file.name(), error = %e, "starting without sqlite");
+            None
+        }
+    }
+}
+
+const BACKUP_CHECK_EVERY: Duration = Duration::from_secs(3600);
+
+/// 이 프로세스가 쓰는 SQLite 파일의 하루 한 번 백업과, 저장소 알림(깨짐 · 디스크 부족 · 동기화 폴더)을 화면 알림으로 보내기.
+pub fn spawn_store_loops(ctx: &Arc<Ctx>) {
+    let writable: Vec<Store> = [&ctx.stores.app, &ctx.stores.memory]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect();
+    for store in writable {
+        tokio::spawn(forward_alerts(ctx.events.clone(), store.clone()));
+        let root = ctx.paths.backup_dir();
+        every("db.backup", BACKUP_CHECK_EVERY, move || {
+            let (store, root) = (store.clone(), root.clone());
+            async move { store.backup_daily(root).await.map(drop) }
+        });
+    }
+}
+
+async fn forward_alerts(events: EventBus, store: Store) {
+    let mut rx = store.watch_alerts();
+    let mut sent = Vec::new();
+    loop {
+        let now = rx.borrow_and_update().clone();
+        for a in now.iter().filter(|a| !sent.contains(*a)) {
+            let level = if a.is_error() {
+                NoticeLevel::Error
+            } else {
+                NoticeLevel::Warn
+            };
+            events.notice(level, a.key(), a.vars(store.file()), None);
+        }
+        sent = now;
+        if rx.changed().await.is_err() {
+            return;
+        }
     }
 }
 
@@ -327,6 +407,24 @@ mod tests {
         let none = AppServerOnly;
         let key = SecretKey::parse(DB_PASSWORD_KEY).unwrap();
         assert_eq!(none.get(&key).await.unwrap_err().code(), "unavailable");
+    }
+
+    #[tokio::test]
+    async fn store_alerts_become_notices() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app.sqlite");
+        std::fs::write(&path, vec![7u8; 4096]).unwrap();
+        let store = Store::open(DbFile::App, path, dir.path().join("backup"))
+            .await
+            .unwrap();
+        let bus = EventBus::new();
+        let mut rx = bus.subscribe();
+        tokio::spawn(forward_alerts(bus.clone(), store));
+        let ev = rx.recv().await.unwrap();
+        assert_eq!(ev.kind, "notice");
+        assert_eq!(ev.data["key"], "server.notice.storage_corrupt");
+        assert_eq!(ev.data["vars"]["file"], "app.sqlite");
+        assert_eq!(ev.data["level"], "error");
     }
 
     #[test]

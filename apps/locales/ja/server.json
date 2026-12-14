@@ -102,5 +102,12 @@
   "error.market_run_needs_confirm": "tting での実行はポイントを使うため、承認が必要です。",
   "error.market_not_runnable": "このアイテムはここから tting で実行できません。tting で開いてください。",
   "notice.market_run_done": "{name} が tting で完了しました。結果を保存しました。",
-  "notice.market_run_failed": "{name} は tting で完了しませんでした: {reason}"
+  "notice.market_run_failed": "{name} は tting で完了しませんでした: {reason}",
+  "notice.storage_corrupt": "{file} が破損しているため、読み取り専用で開きました。Doctor から最新のバックアップを復元してください。",
+  "notice.storage_migration_failed": "{file} をアップグレードできなかったため、読み取り専用で開きました。データは変更されていません。",
+  "notice.storage_too_new": "{file} は新しいバージョンの tting-os で保存されたため、読み取り専用で開きました。tting-os を更新してください。",
+  "notice.storage_sync_folder": "データフォルダが {service} の同期フォルダ内にあります。同期によりデータベースが破損することがあります。~/.tting を同期フォルダの外へ移動してください。",
+  "notice.storage_full": "ディスクがいっぱいのため、{file} の保存を停止しました。空き容量を作ると保存は自動で再開します。",
+  "error.storage_full": "ディスクがいっぱいのため、この変更は保存されませんでした。空き容量を作ってからもう一度お試しください。",
+  "error.storage_read_only": "{file} が読み取り専用で開かれているため、この変更は保存されませんでした。Doctor を確認してください。"
 }

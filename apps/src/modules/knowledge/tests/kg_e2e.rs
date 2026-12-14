@@ -610,6 +610,7 @@ async fn fixture_vault_end_to_end() {
         Some(app.clone()),
         None,
         Some(kg2.clone()),
+        Default::default(),
     );
     let rb = tting_os_knowledge::rebuild(&ctx2).await.unwrap();
     assert!(rb["embed"]["restored"].as_u64().unwrap() > 0, "{rb}");

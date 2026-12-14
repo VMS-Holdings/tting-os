@@ -40,6 +40,24 @@ impl Paths {
     pub fn pg_data_dir(&self) -> PathBuf {
         self.data_dir().join("pg")
     }
+    /// 원본 SQLite. 쓰는 쪽은 app-server 하나뿐이다.
+    pub fn app_db_file(&self) -> PathBuf {
+        self.data_dir().join("app.sqlite")
+    }
+    /// 원본 SQLite. 쓰는 쪽은 memory-server 하나뿐이다.
+    pub fn memory_db_file(&self) -> PathBuf {
+        self.data_dir().join("memory.sqlite")
+    }
+    /// 파생 색인. 지워도 원본에서 다시 만든다.
+    pub fn index_dir(&self) -> PathBuf {
+        self.data_dir().join("index")
+    }
+    pub fn cache_dir(&self) -> PathBuf {
+        self.data_dir().join("cache")
+    }
+    pub fn backup_dir(&self) -> PathBuf {
+        self.data_dir().join("backup")
+    }
     pub fn vectors_dir(&self) -> PathBuf {
         self.data_dir().join("vectors")
     }
@@ -162,6 +180,12 @@ mod tests {
             PathBuf::from("/u/.tting/data/plugins/hello")
         );
         assert_eq!(p.pg_data_dir(), PathBuf::from("/u/.tting/data/pg"));
+        assert_eq!(p.app_db_file(), PathBuf::from("/u/.tting/data/app.sqlite"));
+        assert_eq!(
+            p.memory_db_file(),
+            PathBuf::from("/u/.tting/data/memory.sqlite")
+        );
+        assert_eq!(p.backup_dir(), PathBuf::from("/u/.tting/data/backup"));
     }
 
     #[test]
