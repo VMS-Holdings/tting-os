@@ -124,7 +124,7 @@ fn kg_neighbors(
     }
     let keys: Vec<String> = idx
         .graph
-        .graph_rank(seeds, GRAPH_DEPTH)?
+        .graph_rank(tting_os_index::Layer::Knowledge, seeds, GRAPH_DEPTH)?
         .into_iter()
         .filter(|k| !seeds.contains(k))
         .collect();

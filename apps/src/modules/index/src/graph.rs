@@ -82,6 +82,23 @@ pub struct Edge {
     pub inferred: bool,
 }
 
+/// 어느 간선을 따라가는가. 지식(vault 적재 · 재적재)과 원본(app · memory 의 outbox 로 넣은 연결)은 섞지 않는다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Layer {
+    Knowledge,
+    Sources,
+}
+
+impl Layer {
+    fn edge_sql(self) -> String {
+        let origin = crate::GRAPH_SOURCE_ORIGIN;
+        match self {
+            Layer::Knowledge => format!("e.origin <> '{origin}'"),
+            Layer::Sources => format!("e.origin = '{origin}'"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dir {
     Out,
@@ -209,13 +226,17 @@ impl GraphStore {
     /// `start` 에서 `rels` 간선(비면 모두)을 `dir` 방향으로 `max_depth` 단계까지. 시작 노드는 빼고, 깊이 · 키 순.
     pub fn walk(
         &self,
+        layer: Layer,
         start: &str,
         rels: &[&str],
         dir: Dir,
         max_depth: usize,
     ) -> AppResult<Vec<Step>> {
         let rel_json = serde_json::to_string(rels).map_err(AppError::internal)?;
-        let rel_ok = "(json_array_length(?2) = 0 OR e.rel IN (SELECT value FROM json_each(?2)))";
+        let rel_ok = format!(
+            "(json_array_length(?2) = 0 OR e.rel IN (SELECT value FROM json_each(?2))) AND {}",
+            layer.edge_sql()
+        );
         let hop = |next: &str, here: &str| {
             format!(
                 "SELECT e.{next}, w.depth + 1, w.key, e.rel, w.path || e.{next} || char(31)
@@ -263,10 +284,15 @@ impl GraphStore {
 
     /// 상위 후보(`seeds`, 순위 순)와 `depth` 단계 안에서 이어진 노드의 순위 (`graphRank`).
     /// 점수 = Σ 1 / (씨앗 순위 · 거리). 씨앗끼리 이어져 있으면 씨앗도 순위를 받는다.
-    pub fn graph_rank(&self, seeds: &[String], depth: usize) -> AppResult<Vec<String>> {
+    pub fn graph_rank(
+        &self,
+        layer: Layer,
+        seeds: &[String],
+        depth: usize,
+    ) -> AppResult<Vec<String>> {
         let mut score: BTreeMap<String, f64> = BTreeMap::new();
         for (i, seed) in seeds.iter().enumerate() {
-            for s in self.walk(seed, &[], Dir::Both, depth)? {
+            for s in self.walk(layer, seed, &[], Dir::Both, depth)? {
                 *score.entry(s.key).or_default() += 1.0 / ((i + 1) as f64 * s.depth as f64);
             }
         }
@@ -279,17 +305,20 @@ impl GraphStore {
         Ok(v.into_iter().map(|(k, _)| k).collect())
     }
 
-    /// 그래프 전체 계산용으로 노드 키와 간선을 메모리에 올린다. `node_kinds` · `edge_kinds` 가 비면 모두.
+    /// 지식 그래프 전체 계산용으로 노드 키와 간선을 메모리에 올린다. `node_kinds` · `edge_kinds` 가 비면 모두.
+    /// 원본(app · memory)에서 온 노드 · 간선은 넣지 않는다.
     pub fn view(&self, node_kinds: &[&str], edge_kinds: &[&str]) -> AppResult<GraphView> {
         let c = self.conn.lock().expect("graph lock");
         let nk = serde_json::to_string(node_kinds).map_err(AppError::internal)?;
         let ek = serde_json::to_string(edge_kinds).map_err(AppError::internal)?;
         let mut st = c
-            .prepare(
+            .prepare(&format!(
                 "SELECT key FROM nodes
-                  WHERE json_array_length(?1) = 0 OR kind IN (SELECT value FROM json_each(?1))
-                  ORDER BY key",
-            )
+                      WHERE (json_array_length(?1) = 0 OR kind IN (SELECT value FROM json_each(?1)))
+                        AND json_extract(attrs, '$.{attr}') IS NULL
+                      ORDER BY key",
+                attr = crate::GRAPH_SOURCE_ATTR
+            ))
             .map_err(AppError::internal)?;
         let nodes = st
             .query_map([&nk], |r| r.get::<_, String>(0))
@@ -297,11 +326,13 @@ impl GraphStore {
             .collect::<Result<Vec<_>, _>>()
             .map_err(AppError::internal)?;
         let mut st = c
-            .prepare(
-                "SELECT src, dst, kind, rel, inferred FROM edges
-                  WHERE json_array_length(?1) = 0 OR kind IN (SELECT value FROM json_each(?1))
-                  ORDER BY src, dst, kind, rel",
-            )
+            .prepare(&format!(
+                "SELECT src, dst, kind, rel, inferred FROM edges e
+                      WHERE (json_array_length(?1) = 0 OR kind IN (SELECT value FROM json_each(?1)))
+                        AND {}
+                      ORDER BY src, dst, kind, rel",
+                Layer::Knowledge.edge_sql()
+            ))
             .map_err(AppError::internal)?;
         let edges = st
             .query_map([&ek], |r| {

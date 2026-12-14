@@ -4,7 +4,8 @@ use std::sync::atomic::Ordering;
 use serde_json::json;
 use tting_os_index::fake::{FakeEmbed, FakeSource, hash_vector};
 use tting_os_index::{
-    Bucket, Dir, Doc, Edge, Embed, Filters, IndexSet, Indexer, Item, Node, OutboxSource, Status,
+    Bucket, Dir, Doc, Edge, Embed, Filters, IndexSet, Indexer, Item, Layer, Node, OutboxSource,
+    Status,
 };
 
 const MODEL: &str = "test/hash-embed";
@@ -69,7 +70,7 @@ fn snapshot(set: &IndexSet) -> Snapshot {
             .collect(),
         lineage: idx
             .graph
-            .walk("k3", &["supersedes"], Dir::Out, 5)
+            .walk(Layer::Knowledge, "k3", &["supersedes"], Dir::Out, 5)
             .unwrap()
             .into_iter()
             .map(|s| s.key)

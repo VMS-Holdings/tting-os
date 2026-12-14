@@ -9,7 +9,7 @@ use tting_os_base::{AppError, AppResult};
 use tting_os_config::Config;
 use tting_os_db::rusqlite::params;
 use tting_os_db::{Json, Ms, Store, db_err};
-use tting_os_index::{Dir, Edge, GraphView, IndexSet, Indexes};
+use tting_os_index::{Dir, Edge, GraphView, IndexSet, Indexes, Layer};
 use tting_os_search::trgm;
 
 use crate::nodes::{self, KgEdge, KgNode};
@@ -401,7 +401,10 @@ pub fn trace_history(
     let limit = a.limit.unwrap_or(50).clamp(1, 200) as usize;
     let mut keys: BTreeSet<String> = seeds.iter().cloned().collect();
     for s in seeds {
-        for step in idx.graph.walk(s, &LINEAGE_RELS, Dir::Both, hops)? {
+        for step in idx
+            .graph
+            .walk(Layer::Knowledge, s, &LINEAGE_RELS, Dir::Both, hops)?
+        {
             keys.insert(step.key);
         }
     }

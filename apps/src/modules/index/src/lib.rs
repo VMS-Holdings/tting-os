@@ -16,7 +16,7 @@ mod sources;
 pub mod text;
 pub mod vectors;
 
-pub use graph::{Dir, Edge, GraphStore, Node, Step};
+pub use graph::{Dir, Edge, GraphStore, Layer, Node, Step};
 pub use graph_calc::{Community, GraphView};
 pub use indexer::{Embed, Indexer, Item, OutboxRow, OutboxSource};
 pub use loops::{IndexJob, index_set, memory_spawn_loops, open, read_text, spawn_loops};
