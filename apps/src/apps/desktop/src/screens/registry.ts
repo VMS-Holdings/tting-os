@@ -15,7 +15,7 @@ import TasksScreen from './tasks/TasksScreen'
 import TodayScreen from './today/TodayScreen'
 import TriggerScreen from './trigger/TriggerScreen'
 
-/** 설정은 셸이 전체 화면으로 따로 그린다 (02 §5-1) */
+/** 설정은 셸이 전체 화면으로 따로 그린다 */
 export const SCREENS: Record<Exclude<ScreenId, 'settings'>, React.ComponentType<ScreenProps>> = {
   today: TodayScreen,
   tasks: TasksScreen,

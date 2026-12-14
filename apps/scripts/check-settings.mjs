@@ -1,4 +1,4 @@
-// 화면이 고칠 수 있는 설정 키(settings 크레이트 EDITABLE)가 모두 Settings 화면에 있는가 (설계서 02 §5-2).
+// 화면이 고칠 수 있는 설정 키(settings 크레이트 EDITABLE)가 모두 Settings 화면에 있는가.
 //   node scripts/check-settings.mjs
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'

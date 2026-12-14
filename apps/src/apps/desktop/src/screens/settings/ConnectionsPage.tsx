@@ -1,4 +1,4 @@
-// 설정 → 연결 (02 §5-1 · 05): 서드파티 MCP 계정. 토큰은 화면에 오지 않고, 내 앱 시크릿은 쓰기만 한다.
+// 설정 → 연결: 서드파티 MCP 계정. 토큰은 화면에 오지 않고, 내 앱 시크릿은 쓰기만 한다.
 import * as React from 'react'
 import {
   AlertDialog,
@@ -19,12 +19,12 @@ import {
   toast,
 } from '@tting-os/ui'
 import { MoreHorizontal, Plus } from 'lucide-react'
-import { call, fixtureMode, openUrl } from '../../api'
+import { fixtureMode, openUrl } from '../../api'
 import type { ConnectedAccount, ConnectionProvider, ConnectOutcome } from '../../api-types'
-import { useT } from '../../i18n'
+import { tKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
-import { SettingsPage, SettingsRow, SettingsSection, showError } from './parts'
-import { useSettings } from './useSettings'
+import { SettingsPage, SettingsRow, SettingsSection } from './parts'
+import { useSetter } from './useSettings'
 
 const MCP_URL_EXAMPLE = 'https://mcp.example.com/mcp'
 
@@ -33,7 +33,7 @@ type Device = Extract<ConnectOutcome, { kind: 'device' }>
 export function ConnectionsPage() {
   const t = useT()
   const list = useLatest('accounts.list', {}, { scopes: ['accounts'] })
-  const settings = useSettings()
+  const settings = useSetter()
   const [myApp, setMyApp] = React.useState<ConnectionProvider | null>(null)
   const [custom, setCustom] = React.useState(false)
   const [device, setDevice] = React.useState<Device | null>(null)
@@ -50,9 +50,9 @@ export function ConnectionsPage() {
       if (!fixtureMode) await openUrl(o.verification_uri)
     } else if (o.options[0] === 'my_app' && p) {
       setMyApp(p)
-      toast(t('settings.connections.needs_my_app', { provider: t(p.name_key) }), { level: 'info' })
+      toast(t('settings.connections.needs_my_app', { provider: tKey(p.name_key) }), { level: 'info' })
     } else {
-      toast(t('settings.connections.api_key_only', { provider: p ? t(p.name_key) : o.provider }), { level: 'warn' })
+      toast(t('settings.connections.api_key_only', { provider: p ? tKey(p.name_key) : o.provider }), { level: 'warn' })
     }
     list.reload()
   }
@@ -73,14 +73,7 @@ export function ConnectionsPage() {
   }
 
   const setShared = async (on: boolean) => {
-    if (!settings.data) return
-    try {
-      await call('settings.set', { path: 'tting.shared_oauth', value: on, revision: settings.data.revision })
-      await settings.reload()
-      list.reload()
-    } catch (e) {
-      showError(e)
-    }
+    if (await settings.set('tting.shared_oauth', on)) list.reload()
   }
 
   const rows = (a: ConnectedAccount) => (
@@ -92,7 +85,7 @@ export function ConnectionsPage() {
       <SettingsSection title={t('settings.connections.services')}>
         {(data?.providers ?? []).map((p) => (
           <React.Fragment key={p.id}>
-            <SettingsRow label={t(p.name_key)} hint={t(`settings.connections.desc.${p.id}`)}>
+            <SettingsRow label={tKey(p.name_key)} hint={tKey(`settings.connections.desc.${p.id}`)}>
               <ConnectedState accounts={p.accounts} />
               <Button size="sm" variant="secondary" onClick={() => void connect(p)}>
                 {p.accounts.length ? t('settings.connections.add_account') : t('settings.connections.connect')}
@@ -201,7 +194,7 @@ function AccountRow({
         <Dot tone={stale ? 'warn' : 'ok'} />
         <span className="truncate text-body text-ink">{a.identity ?? a.name}</span>
         <span className="truncate font-mono text-meta text-ink2">{a.name}</span>
-        {stale ? <Badge tone="warn">{t(`settings.connections.status_${a.status}`)}</Badge> : null}
+        {stale ? <Badge tone="warn">{tKey(`settings.connections.status_${a.status}`)}</Badge> : null}
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {stale ? (
@@ -239,14 +232,14 @@ function MyAppDialog({ provider: p, redirectUri, onClose, onSaved }: { provider:
   const save = async () => {
     const r = await act('accounts.set_my_app', secret.trim() ? { provider: p.id, client_id: clientId.trim(), secret } : { provider: p.id, client_id: clientId.trim() })
     if (!r) return
-    toast(t('settings.connections.my_app_saved', { provider: t(p.name_key) }), { level: 'ok' })
+    toast(t('settings.connections.my_app_saved', { provider: tKey(p.name_key) }), { level: 'ok' })
     onClose()
     onSaved()
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        title={t('settings.connections.my_app_title', { provider: t(p.name_key) })}
+        title={t('settings.connections.my_app_title', { provider: tKey(p.name_key) })}
         description={t('settings.connections.my_app_hint', { redirect: redirectUri })}
         closeLabel={t('common.close')}
         width="sm"

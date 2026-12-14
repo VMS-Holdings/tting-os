@@ -40,7 +40,7 @@ export function QuickPanel() {
           </div>
         </ScrollArea>
         <div className="p-3 pt-0">
-          <Composer value={text} onChange={setText} onSubmit={submit} busy={busy} placeholder={t('shell.quick_placeholder')} minRows={1} />
+          <Composer value={text} onChange={setText} onSubmit={submit} busy={busy} placeholder={t('shell.quick_placeholder')} labels={{ send: t('chat.send'), stop: t('chat.stop') }} minRows={1} />
         </div>
       </div>
       <Toaster theme={theme} />

@@ -4,14 +4,14 @@
 // - Tailwind 기본 팔레트(gray-500 등) · 기본 글자 크기(text-sm 등) · px 글자 크기 금지
 // - ink3 는 글자 색으로 금지 (text-ink3)
 // - 앱 화면(apps/desktop)은 임의 px 값 · style={{}} 금지 (theme.css 의 크기 이름을 쓴다)
-// 쓰기: node check-tokens.mjs [dir ...]  (기본: src/modules/ui/src src/apps/desktop/src src/apps/design/src)
+// 쓰기: node check-tokens.mjs [dir ...]  (기본: src/modules/ui/src src/apps/desktop/src)
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const args = process.argv.slice(2)
-const dirs = (args.length ? args.map((a) => resolve(process.cwd(), a)) : ['modules/ui/src', 'apps/desktop/src', 'apps/design/src'].map((d) => join(root, d)))
+const dirs = (args.length ? args.map((a) => resolve(process.cwd(), a)) : ['modules/ui/src', 'apps/desktop/src'].map((d) => join(root, d)))
 
 const ALLOW_FILES = new Set(['tokens.css'])
 const PALETTE =

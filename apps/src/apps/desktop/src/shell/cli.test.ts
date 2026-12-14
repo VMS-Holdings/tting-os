@@ -19,7 +19,7 @@ describe('CLI 명령 줄', () => {
     expect(parseCommand('  ')).toBeNull()
   })
   it('위험 명령', () => {
-    for (const d of ['vault upload', 'tting-os vault sync work', 'kg rebuild', '--json kg rebuild', 'plugins remove jin_stock', 'db restore x.dump'])
+    for (const d of ['vault upload', 'tting-os vault sync work', 'kg rebuild', '--json kg rebuild', 'plugins remove hello', 'db restore x.dump'])
       expect(isDangerous(d), d).toBe(true)
     for (const s of ['kg health', 'vault list', 'plugins list', '--version', 'vault status', 'db', 'tting-os'])
       expect(isDangerous(s), s).toBe(false)

@@ -1,7 +1,7 @@
 // runs.* · preview.* 고정 자료
 import { emitLocal } from '../api'
 import type { PreviewComment, Run } from '../api-types'
-import { MESSAGES, push, simulateReply } from './chat-data'
+import { push, simulateReply } from './chat-data'
 import { day, findTask, iso, newId, RUNS, SESSIONS } from './data'
 import { FixtureError, type Handlers } from './types'
 
@@ -71,10 +71,6 @@ export default {
     if (task) items = items.filter((r) => `#${r.task_id}` === task || r.task_id === task)
     if (state) items = items.filter((r) => r.state === state)
     return { items: [...items].sort((a, b) => a.started_at.localeCompare(b.started_at)).slice(0, limit) }
-  },
-  'runs.get': ({ run }) => {
-    const r = get(run)
-    return { ...r, messages: r.session_id ? (MESSAGES[r.session_id] ?? []) : [] }
   },
   'runs.start': ({ task, note, role, model }) => {
     const tid = task.replace(/^#/, '')

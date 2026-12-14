@@ -80,14 +80,14 @@ export function QuestionCard({
   question,
   why,
   assumed,
-  labels = { why: 'Why we ask', assumed: 'Assumed for now' },
+  labels,
   children,
 }: {
   n?: number
   question: React.ReactNode
   why: React.ReactNode
   assumed: React.ReactNode
-  labels?: { why: string; assumed: string }
+  labels: { why: string; assumed: string }
   /** 답 입력 등 */
   children?: React.ReactNode
 }) {

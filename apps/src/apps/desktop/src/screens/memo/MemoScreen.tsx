@@ -154,7 +154,7 @@ export default function MemoScreen({ route, active }: ScreenProps) {
             aria-label={t('memo.placeholder')}
           />
           {memos.error ? (
-            <ErrorLine onRetry={memos.reload}>
+            <ErrorLine onRetry={memos.reload} retryLabel={t('common.retry')}>
               {t('common.load_failed')}: {memos.error}
             </ErrorLine>
           ) : !d ? (

@@ -1,9 +1,9 @@
-// 앱 셸: 사이드바 + 살려 둔 화면(keep-alive) + 경고 띠 + 검색 · 알림 토스트. 설정은 전체 화면이다 (b07 §2 · §4, 02 §5-1).
+// 앱 셸: 사이드바 + 살려 둔 화면(keep-alive) + 경고 띠 + 검색 · 알림 토스트. 설정은 전체 화면이다.
 import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } from '@tting-os/ui'
 import * as React from 'react'
 import { errorText, onShellEvent, watchdogRestart, watchdogState } from '../api'
 import type { WatchdogState } from '../api-types'
-import { useT, t as tt } from '../i18n'
+import { tKey, useT, t as tt } from '../i18n'
 import { SCREENS } from '../screens/registry'
 import SearchDialog from '../screens/search/SearchDialog'
 import { isMenu, SettingsScreen } from '../screens/settings/SettingsScreen'
@@ -14,7 +14,6 @@ import { isTyping, NUMBER_SCREENS } from './shortcuts'
 import { Sidebar } from './Sidebar'
 import { useTheme } from './theme'
 import { undoLast } from './undo'
-import { loadWorkspaces } from './workspace'
 
 /** 화면 하나가 깨져도 셸은 산다 (data-render-error 로 E2E 가 잡는다) */
 class Boundary extends React.Component<{ children: React.ReactNode; name: string }, { error: string | null }> {
@@ -62,10 +61,6 @@ function Shell() {
   const [wd, setWd] = React.useState<WatchdogState>('healthy')
   const [lastScreen, setLastScreen] = React.useState<Route>({ screen: 'today' })
 
-  React.useEffect(() => {
-    void loadWorkspaces()
-  }, [])
-
   const [frames, setFrames] = React.useState<Map<string, Route>>(() => new Map())
   React.useEffect(() => {
     if (route.screen === 'settings') return
@@ -76,7 +71,7 @@ function Shell() {
   useServerEvent((e) => {
     if (e.kind !== 'notice') return
     const to = fromTarget(e.data.route)
-    toast(tt(e.data.key, e.data.vars), { level: e.data.level, onClick: to ? () => go(to) : undefined })
+    toast(tKey(e.data.key, e.data.vars), { level: e.data.level, onClick: to ? () => go(to) : undefined })
   })
 
   React.useEffect(() => {
@@ -90,7 +85,7 @@ function Shell() {
     return () => offs.forEach((f) => f())
   }, [])
 
-  // 전역 단축키 (b07 §4-2, shortcuts.ts)
+  // 전역 단축키 (shortcuts.ts)
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey

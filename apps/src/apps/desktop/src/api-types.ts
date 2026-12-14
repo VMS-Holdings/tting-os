@@ -1,4 +1,4 @@
-// 데스크톱 ↔ 서버 RPC 자료 모양 (Universe 계약 + tting-os 차이: workspace · 상태 여섯 · 우선순위 다섯, b01 §2)
+// 데스크톱 ↔ 서버 RPC 자료 모양
 
 export type Meta = Record<string, unknown>
 
@@ -7,7 +7,7 @@ export type TaskStatus = (typeof TASK_STATUSES)[number]
 /** 오늘 보드 칸 (취소는 보드에 두지 않는다) */
 export const BOARD_COLUMNS = ['backlog', 'todo', 'in_progress', 'in_review', 'done'] as const
 export type BoardColumn = (typeof BOARD_COLUMNS)[number]
-export const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const
+const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const
 export type Priority = (typeof PRIORITIES)[number]
 
 export interface Workspace {
@@ -47,13 +47,13 @@ export interface TodayResult {
   scrum: { morning: string | null; evening: string | null }
 }
 
-export interface ItemRefLink {
+interface ItemRefLink {
   kind: string
   url: string
   title?: string | null
 }
 
-export interface ItemDecision {
+interface ItemDecision {
   action: 'tomorrow' | 'date' | 'today' | 'ignore'
   until: string | null
   effective: boolean
@@ -97,7 +97,7 @@ export interface Person {
 }
 
 /** 화면 이동 대상 (검색 결과 · 알림) */
-export type RouteTarget =
+type RouteTarget =
   | { screen: 'rooms'; task?: string; run?: string; session?: string; seq?: number }
   | { screen: 'memo'; ref: string }
   | { screen: 'notes'; date?: string }
@@ -110,7 +110,7 @@ export interface SearchHit {
   snippet: string
   route: RouteTarget
 }
-export const SEARCH_SECTIONS = ['knowledge', 'tasks', 'runs', 'chats', 'days', 'memos'] as const
+const SEARCH_SECTIONS = ['knowledge', 'tasks', 'runs', 'chats', 'days', 'memos'] as const
 export type SearchSection = (typeof SEARCH_SECTIONS)[number]
 
 export interface Session {
@@ -152,13 +152,6 @@ export type ChatEvent =
   | { type: 'error'; sessionId: string; message: string }
   | { type: 'closed'; sessionId: string }
   | { type: 'turn'; sessionId: string }
-
-export interface ChatProcess {
-  pid: number
-  session: string
-  kind: string
-  started_at: string
-}
 
 export interface TraceResult {
   kind: 'changes' | 'command' | 'mcp'
@@ -215,7 +208,7 @@ export interface WorkDesign {
   chat_models: string[]
 }
 
-export interface SkillSection {
+interface SkillSection {
   key: string
   text: string
   /** 번들 원본 (내 역할은 null) */
@@ -284,7 +277,7 @@ export interface LoopSetting {
 
 export type RunState = 'queued' | 'planning' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped'
 
-export interface RunQuestion {
+interface RunQuestion {
   question: string
   why: string
   assumed: string
@@ -322,7 +315,6 @@ export interface Run {
   finished_at: string | null
   seen_at: string | null
 }
-export type RunWithMessages = Run & { messages: Message[] }
 
 export interface PreviewComment {
   id: string
@@ -484,7 +476,7 @@ export interface KnowledgePending {
   conflicts: KnowledgeConflict[]
 }
 
-/** `~/.tting/vault/{name}` 로컬 폴더 (b03 §1-2) */
+/** `~/.tting/vault/{name}` 로컬 폴더 */
 export interface Vault {
   name: string
   title: string
@@ -499,18 +491,6 @@ export interface KgSettings {
   indexed_at?: string | null
 }
 
-
-export interface Output {
-  id: string
-  target: 'linear' | 'slack'
-  kind: string
-  task_id: string | null
-  state: 'held' | 'queued' | 'sending' | 'sent' | 'failed' | 'canceled'
-  last_error: string | null
-  created_at: string
-  sent_at: string | null
-  summary?: string
-}
 
 export interface Watch {
   id: string
@@ -546,7 +526,7 @@ export type WatchdogState = 'healthy' | 'recovering' | 'down'
 
 // 계정 연결 (05). 토큰은 화면에 오지 않는다.
 export type ConnectMethod = 'preregistered' | 'cimd' | 'dcr' | 'tting_shared' | 'device' | 'my_app' | 'api_key'
-export type AccountStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing'
+type AccountStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing'
 
 export interface ConnectedAccount {
   name: string
@@ -583,8 +563,8 @@ export type ConnectOutcome =
   | { kind: 'device'; user_code: string; verification_uri: string; expires_in: number; method: ConnectMethod }
   | { kind: 'manual'; provider: string; options: ConnectMethod[] }
 
-// 플러그인 (04 · b02)
-export type PluginSettingType = 'select' | 'toggle' | 'text' | 'time' | 'number' | 'vault' | 'model' | 'secret'
+// 플러그인
+type PluginSettingType = 'select' | 'toggle' | 'text' | 'time' | 'number' | 'vault' | 'model' | 'secret'
 export interface PluginSetting {
   key: string
   type: PluginSettingType
@@ -711,7 +691,7 @@ export interface SkuCard {
   machineTranslated?: boolean
 }
 
-export interface MarketCategory {
+interface MarketCategory {
   key: string
   name: string
 }
@@ -730,7 +710,7 @@ export interface MarketSearch {
   offline: boolean
 }
 
-export interface SkuRequirement {
+interface SkuRequirement {
   key: string
   refKind: string
   nameHint: string
@@ -782,4 +762,26 @@ export interface MarketQuery {
   category?: string
   sort?: 'LATEST' | 'POPULAR'
   cursor?: string
+}
+
+export type ThemePref = 'system' | 'light' | 'dark'
+export interface SettingsView {
+  raw: string
+  revision: string
+  paths: { home: string; config: string; vault: string; workspace: string; logs: string }
+  dev_home: boolean
+  language: string
+  language_configured: string | null
+  languages: string[]
+  theme: ThemePref
+  tting: { api_url: string; mcp_url: string; cloud_runs: boolean }
+  autostart: boolean
+  ports: { app: number; memory: number }
+  db: { mode: 'embedded' | 'external'; port: number; external: { host: string; port: number; user: string; database_prefix: string } }
+  providers: Record<string, { mode: string }>
+  plugins?: { repo: string; channel: 'stable' | 'beta'; auto_update: boolean }
+  secrets: { key: string; kind: string; set: boolean }[]
+  keyring_available: boolean
+  version: string
+  platform: string
 }

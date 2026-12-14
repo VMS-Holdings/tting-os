@@ -32,17 +32,19 @@ import { ArrowRightLeft, ExternalLink, Info, Pencil, RefreshCw, Trash2 } from 'l
 import * as React from 'react'
 import { openUrl } from '../../api'
 import { TASK_STATUSES, type ItemDetail, type TaskStatus } from '../../api-types'
-import { ago, shortDate, useT } from '../../i18n'
+import { ago, type MsgKey, shortDate, useT } from '../../i18n'
 import { act } from '../../shell/data'
 import { go } from '../../shell/nav'
 import { pushUndoRef } from '../../shell/undo'
 import { moveTask, statusLabel, StatusIcon, StatusName } from '../../parts/task'
 
+const WATCH_STATES: Record<string, MsgKey> = { wait: 'trigger.state_wait', pause: 'trigger.state_pause', done: 'trigger.state_done' }
+
 export function TaskHead({ detail, error, reload, compact }: { detail?: ItemDetail; error: string | null; reload: () => void; compact?: boolean }) {
   const t = useT()
   const [editing, setEditing] = React.useState(false)
   const [confirmDelete, setConfirmDelete] = React.useState(false)
-  if (error && !detail) return <ErrorLine className="p-4" onRetry={reload}>{error}</ErrorLine>
+  if (error && !detail) return <ErrorLine className="p-4" onRetry={reload} retryLabel={t('common.retry')}>{error}</ErrorLine>
   if (!detail)
     return (
       <div className="flex flex-col gap-2 p-4">
@@ -189,7 +191,7 @@ function Details({ detail }: { detail: ItemDetail }) {
               {detail.watch ? (
                 <KeyValue
                   rows={[
-                    { k: t('chat.watch_state'), v: <Status tone={detail.watch.state === 'wait' ? 'accent' : 'idle'} label={detail.watch.state.toUpperCase()} /> },
+                    { k: t('chat.watch_state'), v: <Status tone={detail.watch.state === 'wait' ? 'accent' : 'idle'} label={WATCH_STATES[detail.watch.state] ? t(WATCH_STATES[detail.watch.state]!) : detail.watch.state} /> },
                     { k: t('chat.watch_schedule'), v: detail.watch.schedule },
                     { k: t('chat.watch_last'), v: ago(detail.watch.last_checked) || '—' },
                   ]}

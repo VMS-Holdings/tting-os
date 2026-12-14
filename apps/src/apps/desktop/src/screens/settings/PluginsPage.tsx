@@ -1,29 +1,20 @@
-// 설정 → 플러그인 (02 §5-1): 채널 · 자동 업데이트, 설치된 플러그인별 설정 · 비밀 · MCP 등록 명령.
-// 목록 · 설치는 레일의 플러그인 화면이 한다 (04 §1-1).
+// 설정 → 플러그인: 채널 · 자동 업데이트, 설치된 플러그인별 설정 · 비밀 · MCP 등록 명령.
+// 목록 · 설치는 레일의 플러그인 화면이 한다.
 import { Button, Input, Select, Switch } from '@tting-os/ui'
 import * as React from 'react'
-import { call } from '../../api'
 import type { PluginItem, PluginSetting } from '../../api-types'
 import { useT } from '../../i18n'
-import { useLatest } from '../../shell/data'
+import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
-import { CodeLine } from './common'
-import { SettingsPage, SettingsRow, SettingsSection, showError } from './parts'
-import { useSettings } from './useSettings'
+import { CodeLine, SettingsPage, SettingsRow, SettingsSection } from './parts'
+import { useSetter, useSettings } from './useSettings'
 
 export function PluginsPage() {
   const t = useT()
-  const { data, reload } = useSettings()
+  const { data, set } = useSetter()
+  const { reload } = useSettings()
   const list = useLatest('plugins.list', {}, { scopes: ['plugins'] })
   if (!data) return null
-  const set = async (path: 'plugins.channel' | 'plugins.auto_update', value: unknown) => {
-    try {
-      await call('settings.set', { path, value, revision: data.revision })
-      await reload()
-    } catch (e) {
-      showError(e)
-    }
-  }
   const installed = (list.data?.items ?? []).filter((p) => !p.builtin && !p.broken)
   return (
     <SettingsPage title={t('settings.menu.plugins')} description={t('settings.menu_desc.plugins')}>
@@ -51,7 +42,7 @@ export function PluginsPage() {
       </SettingsSection>
       {installed.length === 0 ? <p className="text-sub text-ink2">{t('plugins.settings_none')}</p> : null}
       {installed.map((p) => (
-        <PluginSettings key={p.id} p={p} revision={data.revision} onSaved={() => void Promise.all([reload(), list.reload()])} />
+        <PluginSettings key={p.id} p={p} revision={data.revision} onSaved={() => (reload(), list.reload())} />
       ))}
     </SettingsPage>
   )
@@ -59,15 +50,10 @@ export function PluginsPage() {
 
 function PluginSettings({ p, revision, onSaved }: { p: PluginItem; revision: string; onSaved: () => void }) {
   const t = useT()
-  const run = async (f: () => Promise<unknown>) => {
-    try {
-      await f()
-      onSaved()
-    } catch (e) {
-      showError(e)
-    }
+  const run = async (job: Promise<unknown>) => {
+    if ((await job) !== undefined) onSaved()
   }
-  const configure = (key: string, value: unknown) => run(() => call('plugins.configure', { id: p.id, key, value, revision }))
+  const configure = (key: string, value: unknown) => run(act('plugins.configure', { id: p.id, key, value, revision }))
   return (
     <SettingsSection title={p.name}>
       <SettingsRow htmlFor={`plg-${p.id}-auto`} label={t('plugins.auto_update')} hint={t('plugins.version_line', { version: p.version ?? '' })}>
@@ -75,7 +61,7 @@ function PluginSettings({ p, revision, onSaved }: { p: PluginItem; revision: str
           id={`plg-${p.id}-auto`}
           checked={!!p.auto_update}
           disabled={p.dev}
-          onCheckedChange={(on) => void run(() => call('plugins.auto_update', { id: p.id, on }))}
+          onCheckedChange={(on) => void run(act('plugins.auto_update', { id: p.id, on }))}
         />
       </SettingsRow>
       {(p.settings ?? []).map((s) =>
@@ -96,7 +82,7 @@ function PluginSettings({ p, revision, onSaved }: { p: PluginItem; revision: str
   )
 }
 
-/** 매니페스트 settings[] 하나를 그 타입의 칸으로 (b02 §2-1) */
+/** 매니페스트 settings[] 하나를 그 타입의 칸으로 */
 function SettingRow({ s, value, onChange }: { s: PluginSetting; value: unknown; onChange: (v: unknown) => void }) {
   const t = useT()
   const vaults = useLatest('vault.list', {}, { skip: s.type !== 'vault' }).data?.items ?? []
@@ -155,32 +141,23 @@ function SettingRow({ s, value, onChange }: { s: PluginSetting; value: unknown; 
   )
 }
 
-/** 비밀은 쓰기만 한다. 저장하면 칸을 비운다 (02 §3-2). */
+/** 비밀은 쓰기만 한다. 저장하면 칸을 비운다. */
 function SecretRow({ p, s, set, onSaved }: { p: PluginItem; s: PluginSetting; set: boolean; onSaved: () => void }) {
   const t = useT()
   const [value, setValue] = React.useState('')
   const save = async () => {
-    try {
-      await call('plugins.set_secret', { id: p.id, key: s.key, value })
-      setValue('')
-      onSaved()
-    } catch (e) {
-      showError(e)
-    }
+    if ((await act('plugins.set_secret', { id: p.id, key: s.key, value })) === undefined) return
+    setValue('')
+    onSaved()
   }
   const remove = async () => {
-    try {
-      await call('plugins.delete_secret', { id: p.id, key: s.key })
-      onSaved()
-    } catch (e) {
-      showError(e)
-    }
+    if ((await act('plugins.delete_secret', { id: p.id, key: s.key })) !== undefined) onSaved()
   }
   return (
     <SettingsRow label={s.label} hint={s.description ?? (set ? t('plugins.secret_set') : t('plugins.secret_unset'))}>
       <Input size="sm" className="w-field-sm" type="password" autoComplete="off" value={value} aria-label={s.label} onChange={(e) => setValue(e.target.value)} />
       <Button size="sm" disabled={!value.trim()} onClick={() => void save()}>
-        {t('common.action.save')}
+        {t('common.save')}
       </Button>
       {set ? (
         <Button size="sm" variant="ghost" onClick={() => void remove()}>

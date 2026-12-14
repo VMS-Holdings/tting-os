@@ -5,13 +5,13 @@ import * as React from 'react'
 import type { DoctorCheck } from '../../api-types'
 import { ago, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
-import { CodeLine } from './common'
+import { CodeLine, SettingsPage } from './parts'
 
 const NEO4J_URI_EXAMPLE = 'bolt://127.0.0.1:7787'
 
-export function DiagnosticsTab({ active }: { active: boolean }) {
+export function DiagnosticsPage() {
   const t = useT()
-  const doctor = useLatest('doctor.run', {}, { active })
+  const doctor = useLatest('doctor.run', {})
 
   const groups = React.useMemo(() => {
     const m = new Map<string, DoctorCheck[]>()
@@ -21,54 +21,56 @@ export function DiagnosticsTab({ active }: { active: boolean }) {
   }, [doctor.data])
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card>
-        <CardHeader
-          title={t('settings.doctor')}
-          description={doctor.data ? t('settings.doctor_summary', { ok: doctor.data.checks.filter((c) => c.ok).length, n: doctor.data.checks.length }) : undefined}
-          actions={
-            <Button size="sm" variant="ghost" disabled={doctor.loading} onClick={doctor.reload}>
-              <RefreshCw className={doctor.loading ? 'animate-spin' : undefined} />
-              {t('settings.doctor_run')}
-            </Button>
-          }
-        />
-        <CardBody>
-          {doctor.data ? (
-            <div className="flex flex-col gap-3">
-              {groups.map(([g, list]) => (
-                <div key={g}>
-                  <div className="pb-1 text-meta font-semibold text-ink2">{g}</div>
-                  <ul className="flex flex-col">
-                    {list.map((c) => (
-                      <li key={c.name} className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-1.5 last:border-b-0">
-                        <Status tone={c.ok ? 'ok' : 'danger'} label={c.name} className="w-36 shrink-0 text-sub text-ink" />
-                        <span className="min-w-0 flex-1 truncate text-meta text-ink2">{c.detail}</span>
-                        {!c.ok && c.fix ? (
-                          <div className="w-full pl-check-indent">
-                            <CodeLine text={c.fix} />
-                          </div>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <SkeletonList rows={3} />
-          )}
-        </CardBody>
-      </Card>
-      <KgCard active={active} />
-    </div>
+    <SettingsPage title={t('settings.menu.diagnostics')} description={t('settings.menu_desc.diagnostics')}>
+      <div className="flex flex-col gap-4">
+        <Card>
+          <CardHeader
+            title={t('settings.doctor')}
+            description={doctor.data ? t('settings.doctor_summary', { ok: doctor.data.checks.filter((c) => c.ok).length, n: doctor.data.checks.length }) : undefined}
+            actions={
+              <Button size="sm" variant="ghost" disabled={doctor.loading} onClick={doctor.reload}>
+                <RefreshCw className={doctor.loading ? 'animate-spin' : undefined} />
+                {t('settings.doctor_run')}
+              </Button>
+            }
+          />
+          <CardBody>
+            {doctor.data ? (
+              <div className="flex flex-col gap-3">
+                {groups.map(([g, list]) => (
+                  <div key={g}>
+                    <div className="pb-1 text-meta font-semibold text-ink2">{g}</div>
+                    <ul className="flex flex-col">
+                      {list.map((c) => (
+                        <li key={c.name} className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-1.5 last:border-b-0">
+                          <Status tone={c.ok ? 'ok' : 'danger'} label={c.name} className="w-36 shrink-0 text-sub text-ink" />
+                          <span className="min-w-0 flex-1 truncate text-meta text-ink2">{c.detail}</span>
+                          {!c.ok && c.fix ? (
+                            <div className="w-full pl-check-indent">
+                              <CodeLine text={c.fix} />
+                            </div>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <SkeletonList rows={3} />
+            )}
+          </CardBody>
+        </Card>
+        <KgCard />
+      </div>
+    </SettingsPage>
   )
 }
 
 /** Knowledge Graph 저장소: Postgres ↔ Neo4j */
-function KgCard({ active }: { active: boolean }) {
+function KgCard() {
   const t = useT()
-  const kg = useLatest('settings.kg', {}, { active, scopes: ['settings'] })
+  const kg = useLatest('settings.kg', {}, { scopes: ['settings'] })
   const [backend, setBackend] = React.useState<'postgres' | 'neo4j'>('postgres')
   const [uri, setUri] = React.useState('')
   const [user, setUser] = React.useState('')

@@ -49,7 +49,7 @@ export function ScheduleList({
 }) {
   const t = useT()
   const roles = useRoles(active)
-  if (q.error && !q.data) return <ErrorLine onRetry={q.reload}>{q.error}</ErrorLine>
+  if (q.error && !q.data) return <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>{q.error}</ErrorLine>
   if (!q.data) return <SkeletonList />
   if (!q.data.items.length) return <EmptyState icon={<CalendarClock />} title={t('trigger.no_schedules')} compact />
   return (
@@ -211,6 +211,7 @@ export function ScheduleDialog({ initial, active, onClose, onSaved }: { initial:
                 onChange={setModel}
                 models={modelOptions(withCurrent(agents.data?.chat_models ?? [], model))}
                 labels={pickerLabels(t('trigger.model_default'))}
+                aria-label={t('common.model')}
               />
             </Field>
           </div>

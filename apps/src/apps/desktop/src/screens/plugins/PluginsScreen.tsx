@@ -1,4 +1,4 @@
-// 플러그인 화면 (04 §1-1, Paradev Plugins 화면): 플러그인 · 스킬 전환, 묶음별 두 열 격자, 칸을 누르면 상세(route.key).
+// 플러그인 화면: 플러그인 · 스킬 전환, 묶음별 두 열 격자, 칸을 누르면 상세(route.key).
 import {
   AlertDialog,
   Badge,
@@ -24,7 +24,7 @@ import { ArrowLeft, BookOpen, Puzzle, RefreshCw, Search } from 'lucide-react'
 import * as React from 'react'
 import { call } from '../../api'
 import type { McpClient, PluginItem } from '../../api-types'
-import { useT } from '../../i18n'
+import { tKey, useT } from '../../i18n'
 import { copyText } from '../../shell/clipboard'
 import { useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
@@ -34,7 +34,7 @@ import { type Entry, mergeEntries } from './model'
 const CATEGORIES = ['builtin', 'productivity', 'communication', 'developer', 'other'] as const
 const CLIENTS: McpClient[] = ['claude', 'codex', 'gemini', 'generic']
 
-export function usePluginData(active: boolean) {
+function usePluginData(active: boolean) {
   const list = useLatest('plugins.list', {}, { active, scopes: ['plugins'] })
   const catalog = useLatest('plugins.catalog', {}, { active, scopes: ['plugins'] })
   const reload = () => {
@@ -99,7 +99,7 @@ export default function PluginsScreen({ route, active }: ScreenProps) {
         {reg?.stale ? <Banner tone="warn">{t('plugins.registry_stale')}</Banner> : null}
         {reg?.error ? (
           <ErrorLine onRetry={() => void refresh()} retryLabel={t('common.retry')}>
-            {reg.error.key ? t(reg.error.key, reg.error.vars) : reg.error.message}
+            {reg.error.key ? tKey(reg.error.key, reg.error.vars) : reg.error.message}
           </ErrorLine>
         ) : null}
         {list.error ? <ErrorLine onRetry={reload} retryLabel={t('common.retry')}>{list.error}</ErrorLine> : null}
@@ -207,7 +207,7 @@ function PluginDetail({ entry, actions, repo }: { entry: Entry; actions: ReturnT
   const latest = entry.catalog?.latest
   const canUpdate = !!(p?.installed && !p.builtin && !p.dev && latest && p.version && latest !== p.version)
   const busy = actions.busy === entry.id
-  const screens = p?.builtin ? (p.screens ?? []).map((s) => t(`shell.nav_${s}`)) : p?.menu ? [p.menu.label] : []
+  const screens = p?.builtin ? (p.screens ?? []).map((s) => tKey(`shell.nav_${s}`)) : p?.menu ? [p.menu.label] : []
   return (
     <ScrollArea className="flex-1">
       <div className="mx-auto flex w-full max-w-page-wide flex-col gap-6 px-6 py-6">
@@ -308,7 +308,7 @@ function PluginDetail({ entry, actions, repo }: { entry: Entry; actions: ReturnT
           <KeyValue
             rows={[
               { k: t('plugins.info.publisher'), v: p?.publisher ?? entry.catalog?.publisher ?? '—' },
-              { k: t('plugins.info.category'), v: t(`plugins.category.${entry.category}`) },
+              { k: t('plugins.info.category'), v: tKey(`plugins.category.${entry.category}`) },
               { k: t('plugins.info.version'), v: p?.version ?? latest ?? '—' },
               { k: t('plugins.info.platforms'), v: (p?.platforms ?? entry.catalog?.platforms ?? []).join(' · ') || '—' },
               { k: t('plugins.info.permissions'), v: p ? <PermissionList permissions={p.permissions} requires={p.requires} /> : t('plugins.info.permissions_later') },
@@ -323,7 +323,7 @@ function PluginDetail({ entry, actions, repo }: { entry: Entry; actions: ReturnT
         title={t('plugins.remove_title', { name: entry.name })}
         description={t('plugins.remove_description')}
         confirmLabel={t('plugins.remove')}
-        cancelLabel={t('common.action.cancel')}
+        cancelLabel={t('common.cancel')}
         danger
         onConfirm={() => void actions.remove(entry.id).then(() => go({ screen: 'plugins' }))}
       />
@@ -331,7 +331,7 @@ function PluginDetail({ entry, actions, repo }: { entry: Entry; actions: ReturnT
   )
 }
 
-export function McpCommands({ commands }: { commands: Record<McpClient, string> }) {
+function McpCommands({ commands }: { commands: Record<McpClient, string> }) {
   const t = useT()
   const [client, setClient] = React.useState<McpClient>('claude')
   return (

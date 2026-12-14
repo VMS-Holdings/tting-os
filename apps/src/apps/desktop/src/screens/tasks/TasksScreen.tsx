@@ -142,7 +142,7 @@ export default function TasksScreen({ active }: ScreenProps) {
 
       {tasks.error ? (
         <div className="px-6 py-4">
-          <ErrorLine onRetry={tasks.reload}>
+          <ErrorLine onRetry={tasks.reload} retryLabel={t('common.retry')}>
             {t('common.load_failed')}: {tasks.error}
           </ErrorLine>
         </div>

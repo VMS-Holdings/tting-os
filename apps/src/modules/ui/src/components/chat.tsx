@@ -121,7 +121,7 @@ export function ApprovalCard({
   input,
   onAllow,
   onDeny,
-  labels = { title: 'Approval needed', allow: 'Allow', deny: 'Deny' },
+  labels,
   answered,
 }: {
   tool: string
@@ -129,7 +129,7 @@ export function ApprovalCard({
   input?: React.ReactNode
   onAllow: () => void
   onDeny: () => void
-  labels?: { title: string; allow: string; deny: string }
+  labels: { title: string; allow: string; deny: string }
   answered?: React.ReactNode
 }) {
   return (
@@ -180,7 +180,7 @@ export function Composer({
   tools,
   top,
   submitOn = 'enter',
-  labels = { send: 'Send', stop: 'Stop' },
+  labels,
   disabled,
   className,
   minRows = 2,
@@ -197,7 +197,7 @@ export function Composer({
   /** 입력칸 위 (중복 경고 배너 등) */
   top?: React.ReactNode
   submitOn?: 'enter' | 'mod-enter'
-  labels?: { send: string; stop: string }
+  labels: { send: string; stop: string }
   disabled?: boolean
   className?: string
   minRows?: number

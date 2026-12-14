@@ -4,14 +4,14 @@ import type { Recur } from '../../api-types'
 import { hhmm, type MsgKey, shortDate, t, useT } from '../../i18n'
 import { fmtMinute, parseMinute, toLocal, toUtc } from './time'
 
-export const EVERY_MIN = 5
-export const EVERY_MAX = 7 * 24 * 60
+const EVERY_MIN = 5
+const EVERY_MAX = 7 * 24 * 60
 const EVERY_PRESETS = [15, 30, 60, 120]
 const WORKDAYS = [1, 2, 3, 4, 5]
 const WEEKDAY: MsgKey[] = ['trigger.wd0', 'trigger.wd1', 'trigger.wd2', 'trigger.wd3', 'trigger.wd4', 'trigger.wd5', 'trigger.wd6']
 
 /** 입력 중인 주기 (내 시간대) */
-export interface RecurDraft {
+interface RecurDraft {
   kind: Recur['kind']
   weekdays: number[]
   time: string
@@ -32,7 +32,7 @@ export function draftOf(r: Recur | undefined): RecurDraft {
   return { ...base, kind: 'cron', expr: r.expr }
 }
 
-export const cronOk = (expr: string) => expr.trim().split(/\s+/).length === 5
+const cronOk = (expr: string) => expr.trim().split(/\s+/).length === 5
 
 /** 저장할 주기. 아직 덜 채웠으면 null */
 export function recurOf(d: RecurDraft): Recur | null {

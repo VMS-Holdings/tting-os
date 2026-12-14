@@ -31,8 +31,6 @@
   --color-up: var(--up);
   --color-down: var(--down);
   --color-on-accent: var(--on-accent);
-  --color-on-danger: var(--on-danger);
-  --color-chrome: var(--chrome);
   --color-warn-soft: var(--warn-soft);
   --color-danger-soft: var(--danger-soft);
   --color-scrim: var(--scrim);
@@ -67,17 +65,6 @@
   --text-meta--line-height: 1.45;
   --text-min: 11px;
   --text-min--line-height: 1.4;
-  /* 모바일 글자 (폰 화면 부품만). 입력칸은 m-body(16) 이상이어야 iOS 가 확대하지 않는다 */
-  --text-m-large: 28px;
-  --text-m-large--line-height: 1.2;
-  --text-m-title: 17px;
-  --text-m-title--line-height: 1.3;
-  --text-m-body: 16px;
-  --text-m-body--line-height: 1.45;
-  --text-m-sub: 15px;
-  --text-m-sub--line-height: 1.4;
-  --text-m-meta: 13px;
-  --text-m-meta--line-height: 1.35;
 
   /* 화면 틀 크기 (w-* · max-w-* · max-h-* 로 쓴다). 화면에서 임의 px 대신 이 이름을 쓴다 */
   --spacing-nav: 216px;
@@ -91,7 +78,6 @@
   --spacing-page-read: 760px;
   --spacing-page: 860px;
   --spacing-page-form: 880px;
-  --spacing-page-list: 920px;
   --spacing-page-wide: 1000px;
   --spacing-page-full: 1080px;
   --spacing-scroll-sm: 300px;
@@ -101,51 +87,12 @@
   --spacing-row-actions: 84px;
   --spacing-check-indent: 156px;
 
-  /* 모바일: 손가락 최소 크기 · 막대 높이 · 화면 좌우 여백 · 갤러리 폰 틀 */
+  /* 손가락(pointer: coarse)으로 누르는 자리 최소 크기 (tap-target) */
   --spacing-touch: 44px;
-  --spacing-appbar: 52px;
-  --spacing-tabbar: 56px;
-  --spacing-fab: 56px;
-  --spacing-gutter: 16px;
-  --spacing-phone: 390px;
-  --spacing-phone-h: 844px;
-  --spacing-phone-sm: 360px;
-  --spacing-phone-sm-h: 800px;
 
-  --animate-sheet-in: sheet-in 260ms cubic-bezier(0.32, 0.72, 0, 1);
-  --animate-sheet-out: sheet-out 200ms ease-in;
-  --animate-fade-in: fade-in 200ms ease-out;
-  --animate-fade-out: fade-out 160ms ease-in;
-  @keyframes sheet-in {
-    from {
-      translate: 0 100%;
-    }
-  }
-  @keyframes sheet-out {
-    to {
-      translate: 0 100%;
-    }
-  }
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-    }
-  }
-  @keyframes fade-out {
-    to {
-      opacity: 0;
-    }
-  }
 }
 
 @layer base {
-  /* 기기 안전 영역 (노치 · 홈 막대). 갤러리 폰 틀처럼 값을 덮어쓸 수 있게 변수로 둔다 */
-  :root {
-    --safe-top: env(safe-area-inset-top, 0px);
-    --safe-right: env(safe-area-inset-right, 0px);
-    --safe-bottom: env(safe-area-inset-bottom, 0px);
-    --safe-left: env(safe-area-inset-left, 0px);
-  }
   html,
   body {
     background: var(--bg);
@@ -198,37 +145,6 @@
 }
 @utility app-drag {
   -webkit-app-region: drag;
-}
-
-/* 안전 영역 유틸리티: pt-safe · pb-safe · pl-safe · pr-safe, 더하기 pb-safe-4 · bottom-safe-tabbar 등 */
-@utility pt-safe {
-  padding-top: var(--safe-top);
-}
-@utility pb-safe {
-  padding-bottom: var(--safe-bottom);
-}
-@utility pl-safe {
-  padding-left: var(--safe-left);
-}
-@utility pr-safe {
-  padding-right: var(--safe-right);
-}
-@utility px-safe {
-  padding-left: var(--safe-left);
-  padding-right: var(--safe-right);
-}
-@utility pb-safe-* {
-  padding-bottom: calc(var(--safe-bottom) + var(--spacing) * --value(number));
-  padding-bottom: calc(var(--safe-bottom) + --value(--spacing-*));
-}
-@utility bottom-safe-* {
-  bottom: calc(var(--safe-bottom) + var(--spacing) * --value(number));
-  bottom: calc(var(--safe-bottom) + --value(--spacing-*));
-}
-/* 화면 좌우 여백 (가로 모드 노치도 피한다) */
-@utility px-gutter-safe {
-  padding-left: max(var(--spacing-gutter), var(--safe-left));
-  padding-right: max(var(--spacing-gutter), var(--safe-right));
 }
 
 /* 손가락(pointer: coarse)일 때만 누르는 자리를 44px 까지 넓힌다. 보이는 모양 · 마우스는 그대로 */

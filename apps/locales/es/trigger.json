@@ -13,7 +13,6 @@
   "last_checked": "Comprobado {when}",
   "last_changed": "Cambió {when}",
   "sched_hourly": "Cada hora",
-  "sched_every": "Cada {n} min",
   "sched_daily": "Diario {time}",
   "never": "nunca",
   "pause": "Pausar",

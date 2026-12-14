@@ -82,7 +82,7 @@ export function parseHash(hash: string): Route | 'quick' | null {
 
 /** 주소창 해시를 지금 화면에 맞춘다 (replaceState 라 hashchange 는 안 난다) */
 function syncHash(): void {
-  if (typeof window === 'undefined' || window.location.hash === '#/quick') return
+  if (window.location.hash === '#/quick') return
   const h = toHash(route)
   if (window.location.hash !== h) window.history.replaceState(window.history.state, '', h)
 }

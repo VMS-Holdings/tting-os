@@ -66,7 +66,7 @@ export function SkillEditor({ id, onClose }: { id: string; onClose: () => void }
         }
       >
         {q.error && !doc ? (
-          <ErrorLine onRetry={q.reload}>{q.error}</ErrorLine>
+          <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>{q.error}</ErrorLine>
         ) : !doc ? (
           <SkeletonList />
         ) : (

@@ -1,5 +1,5 @@
 // ⌘K 검색 창: app.search + knowledge.search 를 함께 불러 섹션별로 보여 준다
-import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, KindDot, Kbd, Spinner } from '@tting-os/ui'
+import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, ErrorLine, KindDot, Kbd, Spinner } from '@tting-os/ui'
 import {
   BookOpen,
   CalendarCheck,
@@ -16,12 +16,14 @@ import {
   Zap,
 } from 'lucide-react'
 import * as React from 'react'
-import { call } from '../../api'
 import type { KnowledgeHit, SearchHit, SearchSection } from '../../api-types'
 import { type MsgKey, useT } from '../../i18n'
+import { useLatest } from '../../shell/data'
+import { useDebounced } from '../../shell/debounce'
 import { fromTarget, go, type Route } from '../../shell/nav'
 
 const ESC_KEY = 'Esc'
+const SEARCH_DELAY_MS = 250
 
 type Results = Record<SearchSection, SearchHit[]> & { knowledgeHits: KnowledgeHit[] }
 
@@ -51,47 +53,28 @@ const JUMPS: { route: Route; label: MsgKey; icon: React.ReactNode; key?: string 
 export default function SearchDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const t = useT()
   const [q, setQ] = React.useState('')
-  const [res, setRes] = React.useState<Results | null>(null)
-  const [busy, setBusy] = React.useState(false)
-
-  React.useEffect(() => {
-    if (!open) setQ('')
-  }, [open])
-
-  // 250ms 디바운스, 두 RPC 를 나란히
-  React.useEffect(() => {
-    const query = q.trim()
-    if (!query) {
-      setRes(null)
-      setBusy(false)
-      return
-    }
-    setBusy(true)
-    let alive = true
-    const h = setTimeout(() => {
-      Promise.all([
-        call('app.search', { q: query }).catch(() => null),
-        call('knowledge.search', { q: query, limit: 6, semantic: true }).catch(() => null),
-      ]).then(([app, kn]) => {
-        if (!alive) return
-        const s = app?.sections
-        setRes({
+  const query = useDebounced(q.trim(), SEARCH_DELAY_MS)
+  const app = useLatest('app.search', { q: query }, { active: open, skip: !query })
+  const kn = useLatest('knowledge.search', { q: query, limit: 6, semantic: true }, { active: open, skip: !query })
+  const busy = !!q.trim() && (q.trim() !== query || app.loading || kn.loading)
+  const error = app.error ?? kn.error
+  const s = app.data?.sections
+  const res: Results | null =
+    query && (app.data || kn.data)
+      ? {
           knowledge: [],
           tasks: s?.tasks ?? [],
           runs: s?.runs ?? [],
           chats: s?.chats ?? [],
           days: s?.days ?? [],
           memos: s?.memos ?? [],
-          knowledgeHits: kn?.items ?? [],
-        })
-        setBusy(false)
-      })
-    }, 250)
-    return () => {
-      alive = false
-      clearTimeout(h)
-    }
-  }, [q])
+          knowledgeHits: kn.data?.items ?? [],
+        }
+      : null
+
+  React.useEffect(() => {
+    if (!open) setQ('')
+  }, [open])
 
   const open_ = (r: Route | null) => {
     if (!r) return
@@ -110,6 +93,11 @@ export default function SearchDialog({ open, onOpenChange }: { open: boolean; on
         trailing={busy ? <Spinner label={t('search.searching')} /> : <Kbd>{ESC_KEY}</Kbd>}
       />
       <CommandList>
+        {q.trim() && error && !busy ? (
+          <ErrorLine className="px-3 py-2" onRetry={() => (app.reload(), kn.reload())} retryLabel={t('common.retry')}>
+            {error}
+          </ErrorLine>
+        ) : null}
         {!q.trim() ? (
           <CommandGroup heading={t('search.go_to')}>
             {JUMPS.map((j) => (
@@ -118,7 +106,7 @@ export default function SearchDialog({ open, onOpenChange }: { open: boolean; on
               </CommandItem>
             ))}
           </CommandGroup>
-        ) : res && total === 0 && !busy ? (
+        ) : res && total === 0 && !busy && !error ? (
           <CommandEmpty>{t('search.empty', { q: q.trim() })}</CommandEmpty>
         ) : res ? (
           GROUPS.map((g) => {

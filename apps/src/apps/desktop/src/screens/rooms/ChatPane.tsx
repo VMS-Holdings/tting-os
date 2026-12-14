@@ -59,7 +59,7 @@ export function ChatPane({
     <div className="flex h-full min-h-0 flex-col">
       <ScrollArea className="flex-1" viewportRef={vp}>
         <div className="px-4 py-4">
-          {view.error ? <ErrorLine onRetry={view.reload}>{view.error}</ErrorLine> : null}
+          {view.error ? <ErrorLine onRetry={view.reload} retryLabel={t('common.retry')}>{view.error}</ErrorLine> : null}
           {view.loading ? (
             <SkeletonList rows={3} />
           ) : session && (view.messages.length || view.live || view.busy) ? (

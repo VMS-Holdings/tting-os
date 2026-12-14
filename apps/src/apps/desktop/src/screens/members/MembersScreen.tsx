@@ -39,7 +39,7 @@ export default function MembersScreen({ active }: ScreenProps) {
       <PageHeader title={t('members.title')} description={t('members.description', { n: people.length })} />
       {members.error ? (
         <div className="px-6 py-4">
-          <ErrorLine onRetry={members.reload}>
+          <ErrorLine onRetry={members.reload} retryLabel={t('common.retry')}>
             {t('common.load_failed')}: {members.error}
           </ErrorLine>
         </div>
@@ -138,7 +138,7 @@ function PersonDetail({ p, active }: { p: Person; active: boolean }) {
             <Section title={t('members.weekly')} actions={<span className="text-meta text-ink2">{t('members.weekly_desc')}</span>}>
               <Card className="px-3 pt-3 pb-1">
                 {week.error ? (
-                  <ErrorLine onRetry={week.reload}>{t('common.load_failed')}</ErrorLine>
+                  <ErrorLine onRetry={week.reload} retryLabel={t('common.retry')}>{t('common.load_failed')}</ErrorLine>
                 ) : !week.data ? (
                   <SkeletonList rows={4} />
                 ) : !week.data.days.length ? (

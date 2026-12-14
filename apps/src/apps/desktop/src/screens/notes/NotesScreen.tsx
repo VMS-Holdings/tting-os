@@ -91,7 +91,7 @@ export default function NotesScreen({ route, active }: ScreenProps) {
         <ScrollArea className="min-w-0 flex-1">
           <div className="mx-auto max-w-page-read px-6 py-5">
             {notes.error ? (
-              <ErrorLine onRetry={notes.reload}>{t('common.load_failed')}</ErrorLine>
+              <ErrorLine onRetry={notes.reload} retryLabel={t('common.retry')}>{t('common.load_failed')}</ErrorLine>
             ) : !notes.data ? (
               <SkeletonList rows={8} />
             ) : (
@@ -132,7 +132,7 @@ export default function NotesScreen({ route, active }: ScreenProps) {
           <ScrollArea className="min-h-0 flex-1">
             <div className="px-5 pt-2 pb-6">
               {timeline.error ? (
-                <ErrorLine onRetry={timeline.reload}>{t('common.load_failed')}</ErrorLine>
+                <ErrorLine onRetry={timeline.reload} retryLabel={t('common.retry')}>{t('common.load_failed')}</ErrorLine>
               ) : !timeline.data ? (
                 <SkeletonList rows={6} />
               ) : !timeline.data.days.length ? (
