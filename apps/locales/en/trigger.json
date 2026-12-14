@@ -20,6 +20,7 @@
   "remove": "Delete watch",
   "check_now": "Check now",
   "checked": "Checked",
+  "checking": "Still checking. The list updates when it finishes.",
   "paused": "Paused",
   "resumed": "Watching again",
   "removed": "Watch deleted",

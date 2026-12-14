@@ -178,7 +178,7 @@ function WatchRow({ w, reload }: { w: WatchWithTask; reload: () => void }) {
                 onClick={() =>
                   void act('watch.check_now', { id: w.id }).then((r) => {
                     if (r === undefined) return
-                    toast(t('trigger.checked'), { level: 'ok' })
+                    toast('running' in r ? t('trigger.checking') : t('trigger.checked'), { level: 'ok' })
                     reload()
                   })
                 }

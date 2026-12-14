@@ -20,6 +20,7 @@
   "remove": "Supprimer la veille",
   "check_now": "Vérifier maintenant",
   "checked": "Vérifié",
+  "checking": "Vérification en cours. La liste se mettra à jour à la fin.",
   "paused": "En pause",
   "resumed": "Veille reprise",
   "removed": "Veille supprimée",

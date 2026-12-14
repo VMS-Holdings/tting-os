@@ -89,10 +89,27 @@ pub(crate) async fn set_state(pool: &PgPool, id: &str, s: &str) -> AppResult<()>
 }
 
 pub(crate) async fn add_ref(pool: &PgPool, watch_id: &str, url: &str) -> AppResult<()> {
-    sqlx::query("INSERT INTO watch_refs (watch_id, url, kind) VALUES ($1,$2,$3) ON CONFLICT (watch_id, url) DO UPDATE SET enabled = true, failures = 0")
+    sqlx::query("INSERT INTO watch_refs (watch_id, url, kind) VALUES ($1,$2,$3) ON CONFLICT (watch_id, url) DO UPDATE SET enabled = true, failures = 0, kind = EXCLUDED.kind, checksum = CASE WHEN watch_refs.kind = EXCLUDED.kind THEN watch_refs.checksum END, content = CASE WHEN watch_refs.kind = EXCLUDED.kind THEN watch_refs.content END")
         .bind(watch_id)
         .bind(url)
         .bind(fetch::kind_of(url))
+        .execute(pool)
+        .await
+        .map_err(db_err)?;
+    Ok(())
+}
+
+/// 읽는 길이 바뀌면 원문 모양도 바뀌므로 다음 확인을 기준선으로 다시 시작한다.
+pub(crate) async fn set_ref_kind(
+    pool: &PgPool,
+    watch_id: &str,
+    url: &str,
+    kind: &str,
+) -> AppResult<()> {
+    sqlx::query("UPDATE watch_refs SET kind = $3, checksum = NULL, content = NULL WHERE watch_id = $1 AND url = $2")
+        .bind(watch_id)
+        .bind(url)
+        .bind(kind)
         .execute(pool)
         .await
         .map_err(db_err)?;

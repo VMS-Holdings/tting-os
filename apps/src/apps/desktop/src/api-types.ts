@@ -506,6 +506,7 @@ export interface Watch {
   created_at: string
 }
 export type WatchWithTask = Watch & { task: Item | null; refs: { url: string; kind: string }[] }
+export type WatchCheck = { watch: string; running: true } | { watch: string; changed: number; comments: number; skipped: string[]; errors: string[]; model_calls: number }
 
 export interface DoctorCheck {
   group: string

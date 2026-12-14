@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use tting_os_base::{AppError, AppResult};
@@ -160,9 +161,7 @@ impl KeyringStore {
     /// 키 저장소를 쓸 수 있는가 (doctor 가 본다).
     pub async fn probe(&self) -> AppResult<()> {
         let this = self.clone_handle();
-        tokio::task::spawn_blocking(move || this.read_index().map(|_| ()))
-            .await
-            .map_err(AppError::internal)?
+        blocking(move || this.read_index().map(|_| ())).await
     }
 
     fn clone_handle(&self) -> Self {
@@ -179,6 +178,22 @@ impl Default for KeyringStore {
     }
 }
 
+/// macOS 는 서명이 바뀐 앱이 항목을 읽으면 허락 창을 띄우고 답이 올 때까지 호출을 붙잡는다.
+const STORE_WAIT: Duration = Duration::from_secs(30);
+
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> AppResult<T> + Send + 'static,
+) -> AppResult<T> {
+    match tokio::time::timeout(STORE_WAIT, tokio::task::spawn_blocking(f)).await {
+        Ok(joined) => joined.map_err(AppError::internal)?,
+        Err(_) => Err(AppError::unavailable(format!(
+            "OS credential store did not answer within {}s",
+            STORE_WAIT.as_secs()
+        ))
+        .with_key("server.error.keyring_timed_out", Default::default())),
+    }
+}
+
 fn unavailable(e: impl fmt::Display) -> AppError {
     AppError::unavailable(format!("OS credential store unavailable: {e}"))
         .with_key("server.error.keyring_unavailable", Default::default())
@@ -189,13 +204,12 @@ impl SecretStore for KeyringStore {
     async fn get(&self, key: &SecretKey) -> AppResult<Option<SecretString>> {
         let this = self.clone_handle();
         let k = key.clone();
-        tokio::task::spawn_blocking(move || match this.entry(k.as_str())?.get_password() {
+        blocking(move || match this.entry(k.as_str())?.get_password() {
             Ok(v) => Ok(Some(SecretString(v))),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(e) => Err(unavailable(e)),
         })
         .await
-        .map_err(AppError::internal)?
     }
 
     async fn set(&self, key: &SecretKey, value: SecretString) -> AppResult<()> {
@@ -205,7 +219,7 @@ impl SecretStore for KeyringStore {
         let _g = self.lock.lock().await;
         let this = self.clone_handle();
         let k = key.clone();
-        tokio::task::spawn_blocking(move || {
+        blocking(move || {
             this.entry(k.as_str())?
                 .set_password(value.expose())
                 .map_err(unavailable)?;
@@ -216,14 +230,13 @@ impl SecretStore for KeyringStore {
             Ok(())
         })
         .await
-        .map_err(AppError::internal)?
     }
 
     async fn delete(&self, key: &SecretKey) -> AppResult<()> {
         let _g = self.lock.lock().await;
         let this = self.clone_handle();
         let k = key.clone();
-        tokio::task::spawn_blocking(move || {
+        blocking(move || {
             match this.entry(k.as_str())?.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => {}
                 Err(e) => return Err(unavailable(e)),
@@ -235,13 +248,12 @@ impl SecretStore for KeyringStore {
             Ok(())
         })
         .await
-        .map_err(AppError::internal)?
     }
 
     async fn list(&self, prefix: &str) -> AppResult<Vec<SecretKey>> {
         let this = self.clone_handle();
         let prefix = prefix.to_string();
-        tokio::task::spawn_blocking(move || {
+        blocking(move || {
             Ok(this
                 .read_index()?
                 .into_iter()
@@ -250,7 +262,6 @@ impl SecretStore for KeyringStore {
                 .collect())
         })
         .await
-        .map_err(AppError::internal)?
     }
 }
 

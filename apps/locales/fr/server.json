@@ -3,6 +3,7 @@
   "error.conflict": "Les paramètres ont changé ailleurs. Rechargez et réessayez.",
   "error.invalid_language": "Langue non prise en charge : {language}",
   "error.keyring_unavailable": "Le trousseau du système n’est pas disponible.",
+  "error.keyring_timed_out": "Le trousseau du système n’a pas répondu. Vérifiez s’il demande l’autorisation de laisser tting-os lire la clé.",
   "error.invalid_secret_key": "Nom de secret non valide : {key}",
   "notice.job_done": "Le prompt planifié « {title} » est terminé",
   "notice.job_failed": "Le prompt planifié « {title} » a échoué : {error}",

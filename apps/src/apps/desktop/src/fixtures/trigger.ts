@@ -94,7 +94,7 @@ export default {
     w.last_checked = new Date().toISOString()
     w.last_error = null
     changed('watch')
-    return { ok: true }
+    return { watch: id, changed: 0, comments: 0, skipped: [], errors: [], model_calls: 0 }
   },
   'schedules.list': () => ({ items: SCHEDULES }),
   'schedules.save': (a) => {

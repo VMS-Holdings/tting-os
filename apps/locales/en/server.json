@@ -3,6 +3,7 @@
   "error.conflict": "Settings changed somewhere else. Reload and try again.",
   "error.invalid_language": "Unsupported language: {language}",
   "error.keyring_unavailable": "The system credential store is not available.",
+  "error.keyring_timed_out": "The system credential store did not answer. Check whether it is asking for permission to let tting-os read the key.",
   "error.invalid_secret_key": "Invalid secret name: {key}",
   "notice.job_done": "Scheduled prompt “{title}” finished",
   "notice.job_failed": "Scheduled prompt “{title}” failed: {error}",
