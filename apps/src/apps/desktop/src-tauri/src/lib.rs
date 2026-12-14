@@ -1,7 +1,7 @@
 //! tting-os 데스크톱 메인 (Tauri v2). 렌더러는 `tting_os_call` · `tting_os_batch` 로만 서버를 부른다.
 
-mod db;
 mod events;
+mod migrate;
 mod plugin_scheme;
 mod rpc;
 mod updater;
@@ -51,7 +51,13 @@ async fn watchdog_state(wd: State<'_, Watchdog>) -> Result<String, ()> {
     Ok(wd.state().as_str().to_string())
 }
 
-/// 포트 · DB 를 바꾼 뒤 "지금 다시 시작".
+/// 데이터 옮기기가 끝났으면 그 결과 문구 키 (한 번만).
+#[tauri::command]
+fn migration_notice(n: State<'_, migrate::Notice>) -> Option<&'static str> {
+    n.take()
+}
+
+/// 포트를 바꾼 뒤 "지금 다시 시작".
 #[tauri::command]
 async fn restart_servers(
     app: AppHandle,
@@ -178,7 +184,7 @@ fn build_tray(app: &AppHandle, lang: &str) -> tauri::Result<()> {
         .on_menu_event(|app, ev| match ev.id.as_ref() {
             "open" => show_main(app),
             "quit" => app.exit(0),
-            // 서버 · DB 는 RunEvent::Exit 에서 내린다.
+            // 서버는 RunEvent::Exit 에서 내린다.
             "restart_update" => app.request_restart(),
             _ => {}
         });
@@ -189,7 +195,7 @@ fn build_tray(app: &AppHandle, lang: &str) -> tauri::Result<()> {
     Ok(())
 }
 
-/// SIGTERM · SIGINT 도 트레이 "끝내기" 와 같은 길(RunEvent::Exit)로 끝내 서버 · DB 를 남기지 않는다.
+/// SIGTERM · SIGINT 도 트레이 "끝내기" 와 같은 길(RunEvent::Exit)로 끝내 서버를 남기지 않는다.
 fn exit_on_signal(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         tting_os_platform::shutdown_signal().await;
@@ -224,7 +230,7 @@ pub fn run() {
         ))
         .manage(api)
         .manage(wd)
-        .manage(db::EmbeddedDb::default())
+        .manage(migrate::Notice::default())
         .manage(shell)
         .manage(updater::Pending::default())
         .register_asynchronous_uri_scheme_protocol(plugin_scheme::SCHEME, plugin_scheme::handle)
@@ -242,6 +248,7 @@ pub fn run() {
             tting_os_call,
             tting_os_batch,
             watchdog_state,
+            migration_notice,
             restart_servers,
             open_url,
             reveal_path,
@@ -251,10 +258,9 @@ pub fn run() {
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
-            // 내장 DB 를 먼저 띄우고(설정이 embedded 일 때) 서버를 띄운다.
             let h = handle.clone();
             std::thread::spawn(move || {
-                db::start(&h);
+                migrate::run(&h);
                 h.state::<Watchdog>().spawn(h.clone());
             });
             events::spawn(handle.clone());
@@ -275,9 +281,7 @@ pub fn run() {
 
     app.run(|handle, ev| match ev {
         RunEvent::Exit => {
-            // 서버 → DB 순서로 내린다.
             handle.state::<Watchdog>().shutdown();
-            handle.state::<db::EmbeddedDb>().stop();
         }
         // macOS 독 아이콘을 누르면 창을 다시 연다.
         #[cfg(target_os = "macos")] // cfg-allow: Reopen 은 macOS 에만 있는 Tauri 이벤트다

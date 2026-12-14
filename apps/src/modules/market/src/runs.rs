@@ -23,7 +23,7 @@ pub async fn start(
         return Err(AppError::invalid("cloud run needs approval")
             .with_key("server.error.market_run_needs_confirm", Default::default()));
     }
-    let db = m.ctx.app()?;
+    let db = m.ctx.app_sqlite()?;
     if !tting_os_tting::signed_in(&m.ctx).await {
         return Err(tting_os_tting::signed_out());
     }
@@ -69,7 +69,7 @@ pub async fn start(
 
 /// 도는 중인 실행을 한 번씩 물어 끝난 것을 정리한다. 정리한 수를 돌려준다.
 pub async fn poll_once(m: &Market) -> AppResult<usize> {
-    let Some(db) = m.ctx.app_db.as_ref() else {
+    let Ok(db) = m.ctx.app_sqlite() else {
         return Ok(0);
     };
     let live = db::runs(db, true, 50).await?;
@@ -107,7 +107,7 @@ async fn settle(m: &Market, row: &Run, cr: &CloudRun) -> AppResult<()> {
         .as_deref()
         .map(|e| tting_os_scrub::scrubbed_line(e, 300));
     db::update_run(
-        m.ctx.app()?,
+        m.ctx.app_sqlite()?,
         &row.id,
         cr.state.as_str(),
         cr.points,

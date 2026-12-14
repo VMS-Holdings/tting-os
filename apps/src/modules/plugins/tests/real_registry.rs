@@ -11,14 +11,7 @@ async fn installs_and_runs_every_registry_plugin() {
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::at(home.path(), tting_os_testkit::repo_root());
     paths.ensure().unwrap();
-    let ctx = tting_os_runtime::Ctx::for_test(
-        paths.clone(),
-        Config::default(),
-        None,
-        None,
-        None,
-        Default::default(),
-    );
+    let ctx = tting_os_runtime::Ctx::for_test(paths.clone(), Config::default(), Default::default());
     let keys = tting_os_plugins::keys::REGISTRY_PUBLIC_KEYS
         .iter()
         .map(|k| k.to_string())

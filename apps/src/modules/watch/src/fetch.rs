@@ -110,7 +110,7 @@ mod tests {
 
     #[tokio::test]
     async fn skips_without_tokens() {
-        let t = tting_os_testkit::TestCtx::new("{}", tting_os_testkit::Pools::default());
+        let t = tting_os_testkit::TestCtx::new("{}");
         let ctx = t.ctx.clone();
         for (k, u) in [
             ("slack", "https://a.slack.com/archives/C1"),

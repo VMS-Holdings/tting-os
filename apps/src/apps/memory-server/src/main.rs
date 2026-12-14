@@ -20,7 +20,6 @@ async fn main() -> anyhow::Result<()> {
     let ctx = Ctx::boot(Needs {
         app: false,
         memory: true,
-        kg: false,
         keyring: false,
     })
     .await?;

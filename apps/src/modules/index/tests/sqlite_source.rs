@@ -119,4 +119,25 @@ async fn app_and_memory_outbox_reach_the_index() {
     assert_eq!(trim_acked(&mem_db, &data.join("index")).await.unwrap(), 2);
     assert_eq!(outbox_len(&mem_db).await, 0);
     assert_eq!(indexer.run_once(&sources).await.unwrap(), 0);
+
+    // memory 연결은 src 항목의 나가는 간선으로 그래프 색인에 들어간다.
+    mem_db
+        .write(|tx| {
+            tx.execute(
+                "INSERT INTO links (src, dst, rel, origin) VALUES ('m2', 'm1', 'about', 'test')",
+                [],
+            )
+            .map_err(db_err)?;
+            outbox(tx, "items", "m2", Op::Upsert)
+        })
+        .await
+        .unwrap();
+    assert_eq!(indexer.run_once(&sources).await.unwrap(), 1);
+    let node = idx.graph.node("memory:items:m2").unwrap().unwrap();
+    assert_eq!(node.typ.as_deref(), Some("note"));
+    let near = idx
+        .graph
+        .graph_rank(&["memory:items:m2".to_string()], 1)
+        .unwrap();
+    assert!(near.contains(&"memory:items:m1".to_string()), "{near:?}");
 }

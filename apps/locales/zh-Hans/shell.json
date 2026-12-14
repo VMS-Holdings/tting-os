@@ -50,5 +50,8 @@
   "nav_plugins": "插件",
   "nav_market": "市场",
   "tray.restart_update": "重新启动以更新 ({version})",
-  "update_ready": "tting-os {version} 已安装。重新启动后即可使用。"
+  "update_ready": "tting-os {version} 已安装。重新启动后即可使用。",
+  "migrating": "正在将数据迁移到新的存储…",
+  "migrated": "数据已迁移到新的存储。",
+  "migrate_failed": "无法迁移数据。tting-os 将在下次启动时重试。日志位于 ~/.tting/logs。"
 }

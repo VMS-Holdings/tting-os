@@ -50,5 +50,8 @@
   "nav_plugins": "Plugins",
   "nav_market": "Marketplace",
   "tray.restart_update": "Reiniciar para atualizar ({version})",
-  "update_ready": "O tting-os {version} foi instalado. Reinicie para começar a usar."
+  "update_ready": "O tting-os {version} foi instalado. Reinicie para começar a usar.",
+  "migrating": "Movendo seus dados para o novo armazenamento…",
+  "migrated": "Seus dados foram movidos para o novo armazenamento.",
+  "migrate_failed": "Não foi possível mover seus dados. O tting-os tentará novamente na próxima inicialização. Os registros estão em ~/.tting/logs."
 }

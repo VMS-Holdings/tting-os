@@ -1,3 +1,5 @@
+-- 0.1.11 까지 나간 Postgres `memory` DB 의 마이그레이션 (전환기 시험용 사본).
+-- 0101_core.sql
 -- b06 §1-1 memory DB 핵심 DDL.
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
@@ -80,3 +82,27 @@ CREATE TABLE link_refs ( message_id text NOT NULL, url text NOT NULL, target_ite
 CREATE TABLE topic_rules ( id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, topic_id text NOT NULL, project_id text NOT NULL, enabled boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now() );
 CREATE TABLE topic_overrides ( item_id text NOT NULL, topic_id text NOT NULL, action text NOT NULL, reason text, decided_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (item_id, topic_id) );
 CREATE TABLE enrich_runs ( id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, stage text NOT NULL, started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz, calls integer, cost_usd numeric(10,4), status text, note text );
+
+-- 0102_store_indexes.sql
+-- store: 조회 색인 (스레드 · 채널 · 활동 주체 · 링크 dst kind).
+CREATE INDEX IF NOT EXISTS items_thread_key ON items ((meta->>'thread_key')) WHERE meta ? 'thread_key';
+CREATE INDEX IF NOT EXISTS items_channel ON items ((meta->>'channel_id'), created_at DESC) WHERE kind = 'message';
+CREATE INDEX IF NOT EXISTS items_observed ON items (observed_at DESC);
+CREATE INDEX IF NOT EXISTS items_url ON items (url) WHERE url IS NOT NULL;
+CREATE INDEX IF NOT EXISTS activities_actor ON activities (actor_id, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS identities_person ON identities (person_id);
+
+-- 0103_handoff_push.sql
+-- collect: Slack 🤖 맡기기(handoff 활동)를 앱 MCP `slack_handoff` 로 넘긴 기록 (활동 표는 append-only 라 따로 둔다).
+CREATE TABLE handoff_push (
+  activity_id text PRIMARY KEY REFERENCES activities (id) ON DELETE CASCADE,
+  outcome     text NOT NULL,                     -- 앱 응답 outcome (queued · baseline · direct) 또는 'error'
+  task_id     text,                              -- 앱 할 일 id
+  error       text,
+  pushed_at   timestamptz NOT NULL DEFAULT now()
+);
+
+-- 자동 트리거 피드 (받은 사람 · 커서).
+CREATE INDEX IF NOT EXISTS activities_target ON activities (target_id, seq) WHERE target_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS activities_handoff ON activities (seq) WHERE verb = 'handoff';
+

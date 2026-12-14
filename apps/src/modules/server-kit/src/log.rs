@@ -12,7 +12,7 @@ use tracing_subscriber::{EnvFilter, fmt};
 const MAX_BYTES: u64 = 10 * 1024 * 1024;
 /// 지금 파일 + 지난 파일 `.1` ~ `.4`.
 const KEEP: usize = 5;
-const DEFAULT_FILTER: &str = "info,sqlx=warn,hyper=warn";
+const DEFAULT_FILTER: &str = "info,hyper=warn";
 const FILTER_ENV: &str = "TTING_OS_LOG";
 
 /// `logs_dir` 가 `None` 이거나 파일을 열 수 없으면 표준 오류에만 쓴다.

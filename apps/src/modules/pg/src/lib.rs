@@ -1,9 +1,5 @@
-//! 내장 PostgreSQL. 데스크톱이 서버들보다 먼저 띄우고, 앱을 끝낼 때 내린다.
-//!
-//! - 데이터는 `~/.tting/data/pg`, TCP 는 127.0.0.1:`db.port` 에만 연다.
-//! - 비밀번호는 기동마다 무작위로 만들어 메모리에만 둔다. 바꾸는 접속은 그 사용자만 들어갈 수 있는
-//!   로컬 소켓(trust)으로 하고, TCP 는 `scram-sha-256` 비밀번호로만 받는다.
-//! - 첫 기동에 initdb · DB 3개(`app` · `memory` · `kg`) · 롤(`kg_sync` · `kg_read`) · `vector` 확장을 만든다.
+//! 옛 판이 남긴 내장 PostgreSQL(`~/.tting/data/pg`)을 전환기([`migrate`])가 마지막으로 한 번 띄운다.
+//! 읽기는 그 사용자만 들어갈 수 있는 로컬 소켓(trust)으로 하고, TCP 는 127.0.0.1 · 기동마다 바뀌는 비밀번호로만 받는다.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -11,8 +7,9 @@ use std::time::{Duration, Instant};
 
 use tting_os_base::{AppError, AppResult};
 
+pub mod migrate;
+
 pub const SUPERUSER: &str = "tting_os";
-pub const DATABASES: [&str; 3] = ["app", "memory", "kg"];
 
 fn exe(name: &str) -> String {
     format!("{name}{}", std::env::consts::EXE_SUFFIX)
@@ -237,6 +234,22 @@ fn process_alive(pid: u32) -> bool {
 
 impl Embedded {
     fn psql(&self, db: &str, sql: &str) -> AppResult<String> {
+        let mut out = Vec::new();
+        self.psql_lines(db, sql, |l| {
+            out.push(l.to_string());
+            Ok(())
+        })?;
+        Ok(out.join("\n").trim().to_string())
+    }
+
+    /// 결과를 줄마다 `f` 에 넘긴다. 표 하나를 통째로 읽어도 메모리에 다 올리지 않는다.
+    pub(crate) fn psql_lines(
+        &self,
+        db: &str,
+        sql: &str,
+        mut f: impl FnMut(&str) -> AppResult<()>,
+    ) -> AppResult<()> {
+        use std::io::{BufRead, Read, Write};
         let mut cmd = Command::new(self.opts.bin.join(exe("psql")));
         cmd.args(["-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1"])
             .arg("-h")
@@ -251,13 +264,13 @@ impl Embedded {
                 "-f",
                 "-",
             ])
+            .env("PGCLIENTENCODING", "UTF8")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         tting_os_platform::prepare_command(&mut cmd);
         let mut child = cmd.spawn().map_err(AppError::internal)?;
         {
-            use std::io::Write;
             let mut stdin = child
                 .stdin
                 .take()
@@ -266,14 +279,40 @@ impl Embedded {
                 .write_all(sql.as_bytes())
                 .map_err(AppError::internal)?;
         }
-        let out = child.wait_with_output().map_err(AppError::internal)?;
-        if !out.status.success() {
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| AppError::internal("psql stdout"))?;
+        let mut stderr = child
+            .stderr
+            .take()
+            .ok_or_else(|| AppError::internal("psql stderr"))?;
+        let err_reader = std::thread::spawn(move || {
+            let mut s = String::new();
+            let _ = stderr.read_to_string(&mut s);
+            s
+        });
+        let mut read = Ok(());
+        for line in std::io::BufReader::new(stdout).lines() {
+            match line.map_err(AppError::internal).and_then(|l| f(&l)) {
+                Ok(()) => {}
+                Err(e) => {
+                    read = Err(e);
+                    let _ = child.kill();
+                    break;
+                }
+            }
+        }
+        let status = child.wait().map_err(AppError::internal)?;
+        let err = err_reader.join().unwrap_or_default();
+        read?;
+        if !status.success() {
             return Err(AppError::unavailable(format!(
                 "psql failed: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
+                err.trim()
             )));
         }
-        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+        Ok(())
     }
 
     fn wait_ready(&mut self, limit: Duration) -> AppResult<()> {
@@ -293,7 +332,11 @@ impl Embedded {
         Err(AppError::unavailable("postgres did not become ready"))
     }
 
-    /// 비밀번호 바꾸기 · DB · 롤 · 확장 (멱등).
+    pub(crate) fn has_database(&self, db: &str) -> AppResult<bool> {
+        let names = self.psql("postgres", "SELECT datname FROM pg_database;")?;
+        Ok(names.lines().any(|l| l.trim() == db))
+    }
+
     fn prepare(&self) -> AppResult<()> {
         // 비밀번호는 인자가 아니라 표준 입력으로만 넘긴다 (프로세스 목록에 보이지 않게).
         self.psql(
@@ -303,25 +346,6 @@ impl Embedded {
                 self.password
             ),
         )?;
-        let existing = self.psql("postgres", "SELECT datname FROM pg_database;")?;
-        for db in DATABASES {
-            if !existing.lines().any(|l| l.trim() == db) {
-                self.psql("postgres", &format!("CREATE DATABASE {db};"))?;
-            }
-        }
-        self.psql(
-            "postgres",
-            "DO $$ BEGIN\n\
-               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'kg_sync') THEN CREATE ROLE kg_sync NOLOGIN; END IF;\n\
-               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'kg_read') THEN CREATE ROLE kg_read NOLOGIN; END IF;\n\
-             END $$;",
-        )?;
-        for db in DATABASES {
-            self.psql(
-                db,
-                "CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pg_trgm;",
-            )?;
-        }
         Ok(())
     }
 }

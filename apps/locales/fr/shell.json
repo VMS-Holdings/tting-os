@@ -50,5 +50,8 @@
   "nav_plugins": "Extensions",
   "nav_market": "Marketplace",
   "tray.restart_update": "Redémarrer pour mettre à jour ({version})",
-  "update_ready": "tting-os {version} est installé. Redémarrez pour l'utiliser."
+  "update_ready": "tting-os {version} est installé. Redémarrez pour l'utiliser.",
+  "migrating": "Déplacement de vos données vers le nouveau stockage…",
+  "migrated": "Vos données ont été déplacées vers le nouveau stockage.",
+  "migrate_failed": "Impossible de déplacer vos données. tting-os réessaiera au prochain démarrage. Les journaux sont dans ~/.tting/logs."
 }

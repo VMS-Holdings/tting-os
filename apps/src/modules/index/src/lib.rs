@@ -22,7 +22,7 @@ pub use indexer::{Embed, Indexer, Item, OutboxRow, OutboxSource};
 pub use loops::{IndexJob, index_set, memory_spawn_loops, open, read_text, spawn_loops};
 pub use rrf::{Bucket, Ranks};
 pub use set::{IndexSet, Indexes, Status};
-pub use sources::{SqliteSource, trim_acked};
+pub use sources::{GRAPH_SOURCE_ATTR, GRAPH_SOURCE_ORIGIN, SqliteSource, trim_acked};
 pub use text::{Doc, Filters, Hit, TextIndex};
 pub use vectors::VectorIndex;
 

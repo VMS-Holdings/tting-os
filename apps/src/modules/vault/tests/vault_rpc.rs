@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tting_os_runtime::Ctx;
-use tting_os_testkit::{Pools, TestCtx};
+use tting_os_testkit::TestCtx;
 
 async fn call(c: &Arc<Ctx>, m: &str, a: Value) -> Result<Value, tting_os_base::AppError> {
     tting_os_vault::rpc(c.clone()).call(m, a).await
@@ -21,7 +21,7 @@ fn names(c: &Arc<Ctx>) -> Vec<(String, bool)> {
 
 #[tokio::test]
 async fn save_default_delete() {
-    let t = TestCtx::new("{}", Pools::default());
+    let t = TestCtx::new("{}");
     let c = t.ctx.clone();
     call(&c, "vault.save", json!({"name": "work", "title": "Work"}))
         .await

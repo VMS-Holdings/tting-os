@@ -56,9 +56,6 @@ fn registers_connect_tools() {
     let ctx = Ctx::for_test(
         Paths::at(home.path().to_path_buf(), repo_root()),
         Config::default(),
-        None,
-        None,
-        None,
         Default::default(),
     );
     let reg = registry(&ctx);

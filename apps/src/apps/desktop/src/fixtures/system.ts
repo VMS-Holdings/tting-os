@@ -52,7 +52,7 @@ function doctor(): DoctorCheck[] {
   const checks: DoctorCheck[] = [
     { group: 'Install', name: 'App version', ok: true, detail: 'tting-os 0.1.0 (latest)' },
     { group: 'Install', name: 'Config file', ok: true, detail: 'Read ~/.tting/config.yml' },
-    { group: 'DB', name: 'Postgres', ok: true, detail: 'Connected to 127.0.0.1:55432 · migrations up to date' },
+    { group: 'DB', name: 'app.sqlite', ok: true, detail: 'schema v1 · quick_check ok' },
     { group: 'Servers', name: 'App server', ok: true, detail: ':7990 healthy' },
     { group: 'Servers', name: 'Memory server', ok: true, detail: ':7991 healthy' },
     { group: 'Collection', name: 'Slack auth', ok: true, detail: 'acme workspace' },

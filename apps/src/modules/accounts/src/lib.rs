@@ -27,7 +27,7 @@ use tting_os_runtime::Ctx;
 use tting_os_secrets::{SecretKey, SecretString};
 use tting_os_server_kit::{AgentClient, NoArgs, NoticeLevel, Rpc};
 
-use crate::clients::{ClientCache, MemoryClientCache, PgClientCache};
+use crate::clients::{ClientCache, MemoryClientCache, SqliteClientCache};
 use crate::flow::{CallbackQuery, Connected, Env, Flows, Outcome, Request, Target};
 use crate::providers::{CUSTOM, CUSTOM_NAME_KEY, Method, PROVIDERS};
 use crate::refresher::{Deps, Issued, Refresher};
@@ -47,8 +47,8 @@ struct Accounts {
 static ACCOUNTS: LazyLock<Accounts> = LazyLock::new(Accounts::default);
 
 fn client_cache(ctx: &Ctx) -> Arc<dyn ClientCache> {
-    match ctx.app_db.clone() {
-        Some(p) => Arc::new(PgClientCache(p)),
+    match ctx.stores.app.clone() {
+        Some(s) => Arc::new(SqliteClientCache(s)),
         None => ACCOUNTS.memory_clients.clone(),
     }
 }

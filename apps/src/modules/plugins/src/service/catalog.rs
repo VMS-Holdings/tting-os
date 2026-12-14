@@ -5,16 +5,18 @@ use crate::registry::Signed;
 
 impl PluginService {
     pub(super) async fn cache_load(&self, repo: &str) -> Option<Signed> {
-        let pool = self.ctx.app().ok()?;
-        crate::db::get(pool, repo).await.unwrap_or_else(|e| {
+        let db = self.ctx.app_sqlite().ok()?;
+        crate::db::get(db, repo).await.unwrap_or_else(|e| {
             tracing::warn!(error = %e, "plugin registry cache read failed");
             None
         })
     }
 
     pub(super) async fn cache_store(&self, repo: &str, serial: u64, s: &Signed) {
-        let Ok(pool) = self.ctx.app() else { return };
-        if let Err(e) = crate::db::put(pool, repo, serial, s).await {
+        let Ok(db) = self.ctx.app_sqlite() else {
+            return;
+        };
+        if let Err(e) = crate::db::put(db, repo, serial, s).await {
             tracing::warn!(error = %e, "plugin registry cache write failed");
         }
     }

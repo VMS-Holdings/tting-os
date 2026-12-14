@@ -50,5 +50,8 @@
   "nav_plugins": "플러그인",
   "nav_market": "마켓플레이스",
   "tray.restart_update": "다시 시작해 업데이트 ({version})",
-  "update_ready": "tting-os {version} 을 설치했습니다. 다시 시작하면 적용됩니다."
+  "update_ready": "tting-os {version} 을 설치했습니다. 다시 시작하면 적용됩니다.",
+  "migrating": "데이터를 새 저장소로 옮기는 중…",
+  "migrated": "데이터를 새 저장소로 옮겼습니다.",
+  "migrate_failed": "데이터를 옮기지 못했습니다. 다음에 시작할 때 다시 합니다. 기록은 ~/.tting/logs 에 있습니다."
 }

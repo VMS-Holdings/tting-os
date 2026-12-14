@@ -641,20 +641,17 @@ async fn exec(app: &Store, sql: String, args: Vec<Value>) -> AppResult<usize> {
 struct SqlArg(Value);
 
 impl tting_os_db::rusqlite::ToSql for SqlArg {
-    fn to_sql(
-        &self,
-    ) -> tting_os_db::rusqlite::Result<tting_os_db::rusqlite::types::ToSqlOutput<'_>> {
-        use tting_os_db::rusqlite::types::{ToSqlOutput, Value as Sv};
-        Ok(ToSqlOutput::Owned(match &self.0 {
-            Value::Null => Sv::Null,
-            Value::Bool(b) => Sv::Integer(*b as i64),
+    fn to_sql(&self, a: tting_os_db::rusqlite::types::Assign) -> tting_os_db::rusqlite::Result<()> {
+        match &self.0 {
+            Value::Null => a.assign_null(),
+            Value::Bool(b) => a.assign_int(*b as i64),
             Value::Number(n) => match n.as_i64() {
-                Some(i) => Sv::Integer(i),
-                None => Sv::Real(n.as_f64().unwrap_or_default()),
+                Some(i) => a.assign_int(i),
+                None => a.assign_real(n.as_f64().unwrap_or_default()),
             },
-            Value::String(s) => Sv::Text(s.clone()),
-            other => Sv::Text(other.to_string()),
-        }))
+            Value::String(s) => a.assign_transient_text(s),
+            other => a.assign_transient_text(other.to_string()),
+        }
     }
 }
 

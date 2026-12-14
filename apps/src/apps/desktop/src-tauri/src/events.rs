@@ -70,13 +70,6 @@ fn handle_block(app: &AppHandle, block: &str) {
 
 /// 창이 앞에 없을 때만 OS 알림.
 fn notify(app: &AppHandle, data: &Value) {
-    let focused = app
-        .get_webview_window("main")
-        .and_then(|w| w.is_focused().ok())
-        .unwrap_or(false);
-    if focused {
-        return;
-    }
     let Some(key) = data.get("key").and_then(Value::as_str) else {
         return;
     };
@@ -85,9 +78,25 @@ fn notify(app: &AppHandle, data: &Value) {
         .and_then(Value::as_object)
         .map(|m| m.clone().into_iter().collect())
         .unwrap_or_default();
+    show(app, key, &vars);
+}
+
+/// 서버 없이 데스크톱이 내는 알림 (데이터 옮기기 결과).
+pub(crate) fn notify_os(app: &AppHandle, key: &str) {
+    show(app, key, &tting_os_i18n::Vars::new());
+}
+
+fn show(app: &AppHandle, key: &str, vars: &tting_os_i18n::Vars) {
+    let focused = app
+        .get_webview_window("main")
+        .and_then(|w| w.is_focused().ok())
+        .unwrap_or(false);
+    if focused {
+        return;
+    }
     let shell = app.state::<Shell>();
     let lang = app.state::<Api>().lang();
-    let body = shell.catalog.t(&lang, key, &vars);
+    let body = shell.catalog.t(&lang, key, vars);
     let title = shell
         .catalog
         .t(&lang, "common.app.name", &tting_os_i18n::Vars::new());

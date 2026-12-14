@@ -26,7 +26,6 @@ async fn main() -> anyhow::Result<()> {
     let ctx = Ctx::boot(Needs {
         app: true,
         memory: false,
-        kg: true,
         keyring: true,
     })
     .await?;
@@ -48,7 +47,7 @@ async fn main() -> anyhow::Result<()> {
         .merge(tting_os_plugins::router(ctx.clone()))
         .layer(axum::middleware::from_fn(local_only));
     let router = Router::new()
-        .merge(health_route("app", ctx.app_db.is_some()))
+        .merge(health_route("app", ctx.stores.app.is_some()))
         .merge(guarded);
 
     tting_os_server_kit::serve(router, ctx.config().ports.app_port()).await?;

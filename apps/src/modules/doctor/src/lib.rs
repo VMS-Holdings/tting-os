@@ -410,11 +410,11 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tting_os_testkit::{Pools, TestCtx};
+    use tting_os_testkit::TestCtx;
 
     #[tokio::test]
     async fn offline_doctor_has_fixes() {
-        let t = TestCtx::new("{}", Pools::default());
+        let t = TestCtx::new("{}");
         let checks = run(&t.ctx).await;
         let names: Vec<&str> = checks.iter().map(|c| c.group).collect();
         for g in ["setup", "db", "servers", "cli", "vault", "queues"] {

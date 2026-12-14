@@ -12,7 +12,6 @@ use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use tting_os_config::Paths;
-use tting_os_db::Db;
 use tting_os_market::Market;
 use tting_os_runtime::Ctx;
 use tting_os_testkit::oauth::{FakeAuth, Shape};
@@ -112,9 +111,7 @@ fn write_config(paths: &Paths, api: &str, app_port: u16) {
 
 #[tokio::test]
 async fn sign_in_browse_run_and_sign_out() {
-    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
-        return;
-    };
+    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::App).await;
     let fake = Arc::new(Tting::default());
     let (mcp, runs) = tting_mcp();
     let auth = mcp
@@ -141,10 +138,10 @@ async fn sign_in_browse_run_and_sign_out() {
     let ctx = Ctx::for_test(
         paths.clone(),
         tting_os_config::load(&paths).unwrap(),
-        Some(pool),
-        None,
-        None,
-        Default::default(),
+        tting_os_runtime::Stores {
+            app: Some(db.store.clone()),
+            memory: None,
+        },
     );
     let callback_router = tting_os_accounts::router(ctx.clone());
     tokio::spawn(async move { axum::serve(app, callback_router).await.unwrap() });
@@ -279,17 +276,24 @@ async fn sign_in_browse_run_and_sign_out() {
                 .contains(&access)
         );
     }
-    let cache: Vec<(String,)> = tting_os_db::sqlx::query_as("SELECT body::text FROM market_cache")
-        .fetch_all(ctx.app().unwrap())
+    let cache: Vec<String> = db
+        .read(|c| tting_os_db::all(c, "SELECT body FROM market_cache", [], |r| r.get(0)))
         .await
         .unwrap();
-    assert!(cache.iter().all(|(b,)| !b.contains(&access)));
+    assert!(cache.iter().all(|b| !b.contains(&access)));
 
     // 6. 오프라인: 지난 캐시로 뜨고 offline 띠.
-    tting_os_db::sqlx::query("UPDATE market_cache SET expires_at = now() - interval '1 second'")
-        .execute(ctx.app().unwrap())
-        .await
-        .unwrap();
+    db.write(|tx| {
+        tting_os_db::exec(
+            tx,
+            "UPDATE market_cache SET expires_at = ?1",
+            [tting_os_db::Ms(
+                chrono::Utc::now() - chrono::Duration::seconds(1),
+            )],
+        )
+    })
+    .await
+    .unwrap();
     write_config(&paths, "http://127.0.0.1:9", app_port);
     ctx.reload_config().unwrap();
     let off = r.call("market.home", json!({})).await.unwrap();

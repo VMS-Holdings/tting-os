@@ -36,9 +36,6 @@ providers:
   google: { mode: off }
   openai: { mode: off }
 
-db:
-  port: 7992
-
 ports: { app: 7990, memory: 7991 }
 autostart: true
 telemetry: { crash_reports: false, usage: false }

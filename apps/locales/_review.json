@@ -709,7 +709,10 @@
       "server.error.invalid_vault_name",
       "server.error.vault_is_default",
       "server.error.vault_not_empty",
-      "notes.kind_created"
+      "notes.kind_created",
+      "shell.migrating",
+      "shell.migrated",
+      "shell.migrate_failed"
     ],
     "es": [
       "batch.jobs",
@@ -1419,7 +1422,10 @@
       "server.error.invalid_vault_name",
       "server.error.vault_is_default",
       "server.error.vault_not_empty",
-      "notes.kind_created"
+      "notes.kind_created",
+      "shell.migrating",
+      "shell.migrated",
+      "shell.migrate_failed"
     ],
     "fr": [
       "batch.jobs",
@@ -2129,7 +2135,10 @@
       "server.error.invalid_vault_name",
       "server.error.vault_is_default",
       "server.error.vault_not_empty",
-      "notes.kind_created"
+      "notes.kind_created",
+      "shell.migrating",
+      "shell.migrated",
+      "shell.migrate_failed"
     ],
     "pt-BR": [
       "batch.jobs",
@@ -2839,7 +2848,10 @@
       "server.error.invalid_vault_name",
       "server.error.vault_is_default",
       "server.error.vault_not_empty",
-      "notes.kind_created"
+      "notes.kind_created",
+      "shell.migrating",
+      "shell.migrated",
+      "shell.migrate_failed"
     ]
   }
 }

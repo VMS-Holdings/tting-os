@@ -113,7 +113,7 @@ impl Fixture {
         Self::with_db(None).await
     }
 
-    async fn with_db(app_db: Option<tting_os_db::sqlx::PgPool>) -> Self {
+    async fn with_db(app_db: Option<tting_os_db::Store>) -> Self {
         let files: Files = Arc::default();
         let app = Router::new()
             .route("/api/repos/{o}/{r}/releases", get(releases))
@@ -130,10 +130,10 @@ impl Fixture {
         let ctx = tting_os_runtime::Ctx::for_test(
             paths.clone(),
             Config::default(),
-            app_db,
-            None,
-            None,
-            Default::default(),
+            tting_os_runtime::Stores {
+                app: app_db,
+                memory: None,
+            },
         );
         let keys = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
             .unwrap();
@@ -451,23 +451,21 @@ async fn update_asks_again_when_permissions_grow_and_security_delist_disables() 
     f.svc.shutdown_all().await;
 }
 
-/// DB 캐시: 서버를 다시 띄워도 이미 믿은 serial 보다 작은 레지스트리는 거절한다. `TTING_OS_TEST_PG_URL` 일 때만.
+/// DB 캐시: 서버를 다시 띄워도 이미 믿은 serial 보다 작은 레지스트리는 거절한다.
 #[tokio::test]
 async fn cached_serial_survives_restart() {
-    let Some(pool) = tting_os_db::testing_db(tting_os_db::Db::App).await else {
-        return;
-    };
-    let f = Fixture::with_db(Some(pool.clone())).await;
+    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::App).await;
+    let f = Fixture::with_db(Some(db.store.clone())).await;
     f.publish(7, &[("0.1.0", bundle("0.1.0", &[]), None)], json!([]), None);
     assert_eq!(f.svc.registry(true).await.unwrap().serial, 7);
     let again = tting_os_plugins::PluginService::new(
         tting_os_runtime::Ctx::for_test(
             f.paths.clone(),
             Config::default(),
-            Some(pool),
-            None,
-            None,
-            Default::default(),
+            tting_os_runtime::Stores {
+                app: Some(db.store.clone()),
+                memory: None,
+            },
         ),
         Remote::new(&format!("{}/api", f.base), &format!("{}/dl", f.base)),
         vec![f.keys.pk.to_base64()],

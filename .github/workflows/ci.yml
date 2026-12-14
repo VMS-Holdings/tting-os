@@ -73,13 +73,12 @@ jobs:
         with:
           workspaces: apps -> target
           key: ${{ matrix.os }}
-      # Lindera 사전(ko-dic · IPADIC · Jieba). 받는 주소와 SHA-256 은 Cargo.lock 의 lindera-* 판에 고정돼 있고,
-      # 받는 곳은 apps/.cargo/config.toml 의 LINDERA_BUILD_DICTIONARY_CACHE_DIR.
+      # Lindera 사전(ko-dic · IPADIC · Jieba): 바이너리에 넣지 않고 scripts/lindera/fetch.sh 가 받아 둔다 (SHA-256 은 dicts.lock).
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: apps/.cache/lindera
-          key: lindera-${{ matrix.os }}-${{ hashFiles('apps/Cargo.lock') }}
-          restore-keys: lindera-${{ matrix.os }}-
+          path: apps/.cache/lindera-dicts
+          key: lindera-dicts-${{ hashFiles('apps/scripts/lindera/dicts.lock') }}
+      - run: bash scripts/lindera/fetch.sh
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: apps/package.json
@@ -89,20 +88,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - name: 내장 Postgres 사이드카 (sidecars.lock 의 SHA-256 확인)
+      - name: 옛 내장 Postgres 사이드카 — 전환기 시험용 (sidecars.lock 의 SHA-256 확인)
         run: |
           bash scripts/pg/fetch.sh
           echo "TTING_OS_TEST_PG_BIN=$PWD/.cache/pg/pg/bin" >> "$GITHUB_ENV"
-      # DB 시험용 버리는 클러스터 (trust, 127.0.0.1 만). 시험마다 새 DB 를 만든다.
-      - name: 시험용 Postgres
-        run: |
-          data="$RUNNER_TEMP/pg-test"
-          ctype=C.UTF-8; [ "$RUNNER_OS" = "Windows" ] && ctype=en-US
-          "$TTING_OS_TEST_PG_BIN/initdb" -U tting_os --auth=trust -E UTF8 --locale=C --lc-ctype=$ctype -D "$data" > /dev/null
-          printf "port = 55439\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = ''\n" >> "$data/postgresql.conf"
-          "$TTING_OS_TEST_PG_BIN/pg_ctl" -D "$data" -l "$RUNNER_TEMP/pg-test.log" -w start \
-            || { cat "$RUNNER_TEMP/pg-test.log"; exit 1; }
-          echo "TTING_OS_TEST_PG_URL=postgres://tting_os@127.0.0.1:55439" >> "$GITHUB_ENV"
       # tauri::generate_context! 가 frontendDist(../dist) 를 요구한다
       - run: pnpm --filter @tting-os/desktop build
       - run: cargo clippy --workspace --all-targets -- -D warnings

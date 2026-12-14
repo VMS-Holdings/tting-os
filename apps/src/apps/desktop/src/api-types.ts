@@ -518,7 +518,7 @@ export type ServerEvent =
   | { kind: 'changed'; data: { scope: string } }
   | { kind: 'market_run'; data: { run: string; sku_id: string; state: MarketRun['state'] } }
 
-export type WatchdogState = 'healthy' | 'recovering' | 'down'
+export type WatchdogState = 'healthy' | 'recovering' | 'down' | 'migrating'
 
 // 계정 연결 (05). 토큰은 화면에 오지 않는다.
 export type ConnectMethod = 'preregistered' | 'cimd' | 'dcr' | 'tting_shared' | 'device' | 'my_app' | 'api_key'

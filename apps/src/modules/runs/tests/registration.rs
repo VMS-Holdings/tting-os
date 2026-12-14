@@ -5,10 +5,10 @@ use std::sync::Arc;
 use tting_os_mcp::ToolRegistry;
 use tting_os_server_kit::Rpc;
 use tting_os_skills::slots;
-use tting_os_testkit::{Pools, TestCtx};
+use tting_os_testkit::TestCtx;
 
 fn ctx() -> TestCtx {
-    TestCtx::new("{}", Pools::default())
+    TestCtx::new("{}")
 }
 
 #[test]

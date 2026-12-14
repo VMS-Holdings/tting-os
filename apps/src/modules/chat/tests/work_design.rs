@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 use tting_os_server_kit::Rpc;
-use tting_os_testkit::{Pools, TestCtx};
+use tting_os_testkit::TestCtx;
 
 async fn set_area(r: &Rpc, a: Value) -> Result<Value, tting_os_base::AppError> {
     r.call("agents.set_area", a).await
@@ -18,7 +18,7 @@ async fn delete_role(r: &Rpc, name: &str) -> Result<Value, tting_os_base::AppErr
 
 #[tokio::test]
 async fn areas_and_roles_round_trip() {
-    let t = TestCtx::new("{}", Pools::default());
+    let t = TestCtx::new("{}");
     let ctx = t.ctx.clone();
     let r = tting_os_chat::rpc(ctx.clone());
     let v = set_area(

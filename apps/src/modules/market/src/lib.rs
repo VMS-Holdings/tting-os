@@ -48,7 +48,7 @@ impl Market {
         Fut: Future<Output = AppResult<T>>,
     {
         let lang = self.ctx.lang();
-        let db = self.ctx.app_db.as_ref();
+        let db = self.ctx.app_sqlite().ok();
         let hit = match db {
             Some(db) => db::cache_get(db, key, &lang).await.unwrap_or_else(|e| {
                 tracing::debug!(error = %e, "market cache read failed");
@@ -157,7 +157,12 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         runs::start(&m, &a.sku_id, a.workflow_id, a.confirm).await
     });
     r.handle(&m, "market.runs", |m, a: RunsArgs| async move {
-        let items = db::runs(m.ctx.app()?, false, a.limit.unwrap_or(50).clamp(1, 200)).await?;
+        let items = db::runs(
+            m.ctx.app_sqlite()?,
+            false,
+            a.limit.unwrap_or(50).clamp(1, 200),
+        )
+        .await?;
         Ok(json!({ "items": items }))
     });
     r

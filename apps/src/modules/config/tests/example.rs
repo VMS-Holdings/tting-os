@@ -11,18 +11,17 @@ fn example_config_parses() {
     assert_eq!(c.me().unwrap().handle, "me");
     assert_eq!(c.default_vault(), Some("default"));
     assert_eq!(c.models.run_model(), "claude-opus-5-5");
-    assert_eq!(c.db.port, 7992);
     assert_eq!(c.ports.app, 7990);
     assert_eq!(c.plugins.repo, "VMS-Holdings/tting-os-plugin");
     assert!(c.autostart());
     assert!(!c.outputs.enabled);
 }
 
-/// 비밀 칸이 없으니 db 비밀번호는 파일에서 읽히지 않는다.
+/// 옛 설정 파일의 `db` 칸(내장 Postgres)은 읽혀도 쓰이지 않는다.
 #[test]
-fn db_password_is_never_read_from_file() {
-    let c = tting_os_config::parse("db:\n  port: 7992\n  password: leaked\n").unwrap();
-    assert!(c.db.password.is_empty());
+fn old_db_section_still_parses() {
+    let c = tting_os_config::parse("db:\n  port: 7992\n").unwrap();
+    assert!(c.section("db").is_some());
 }
 
 #[test]

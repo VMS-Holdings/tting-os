@@ -25,7 +25,6 @@ chrono.workspace = true
 [dev-dependencies]
 tting-os-store = { workspace = true, features = ["testing"] }
 async-trait.workspace = true
-tting-os-db = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 tting-os-testkit.workspace = true
 serde_yaml.workspace = true

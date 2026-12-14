@@ -1,7 +1,7 @@
 // 앱 셸: 사이드바 + 살려 둔 화면(keep-alive) + 경고 띠 + 검색 · 알림 토스트. 설정은 전체 화면이다.
 import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } from '@tting-os/ui'
 import * as React from 'react'
-import { errorText, onShellEvent, watchdogRestart, watchdogState } from '../api'
+import { errorText, migrationNotice, onShellEvent, watchdogRestart, watchdogState } from '../api'
 import type { WatchdogState } from '../api-types'
 import { tKey, useT, t as tt } from '../i18n'
 import { SCREENS } from '../screens/registry'
@@ -75,9 +75,16 @@ function Shell() {
   })
 
   React.useEffect(() => {
-    void watchdogState().then(setWd)
+    const onWd = (s: WatchdogState) => {
+      setWd(s)
+      void migrationNotice().then((k) => {
+        if (k === 'shell.migrated') toast(tt('shell.migrated'), { level: 'ok' })
+        else if (k === 'shell.migrate_failed') toast(tt('shell.migrate_failed'), { level: 'error' })
+      })
+    }
+    void watchdogState().then(onWd)
     const offs: (() => void)[] = []
-    void onShellEvent<WatchdogState>('tting-os://watchdog', setWd).then((f) => offs.push(f))
+    void onShellEvent<WatchdogState>('tting-os://watchdog', onWd).then((f) => offs.push(f))
     void onShellEvent<unknown>('tting-os://route', (r) => {
       const to = fromTarget(r)
       if (to) go(to)
@@ -118,7 +125,8 @@ function Shell() {
           {t('common.dev_mode.banner', { path: settings.paths.home })}
         </Banner>
       ) : null}
-      {wd !== 'healthy' ? (
+      {wd === 'migrating' ? <TopStrip tone="warn">{t('shell.migrating')}</TopStrip> : null}
+      {wd === 'recovering' || wd === 'down' ? (
         <TopStrip
           tone={wd === 'down' ? 'danger' : 'warn'}
           actions={

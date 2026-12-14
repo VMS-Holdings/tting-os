@@ -466,6 +466,7 @@ fn add_link_in(
     let dk = kind_of(dst).ok_or_else(|| AppError::not_found(format!("link dst {dst}")))?;
     let spec = check_rel(rel, &sk, &dk)?;
     let now = Ms::now();
+    let mut changed = false;
     if spec.one {
         let old = all(
             tx,
@@ -490,6 +491,7 @@ fn add_link_in(
                 (src, rel, &odst),
             )
             .map_err(db_err)?;
+            changed = true;
         }
     }
     let ev = evidence.map(tting_os_scrub::scrub);
@@ -499,6 +501,10 @@ fn add_link_in(
             params![src, dst, rel, origin, ev, now],
         )
         .map_err(db_err)?;
+    if n == 1 || changed {
+        // 간선의 주인은 src 노드라서 src 를 다시 색인하면 간선이 따라 바뀐다.
+        outbox(tx, ITEMS_TABLE, src, Op::Upsert)?;
+    }
     Ok(n == 1)
 }
 

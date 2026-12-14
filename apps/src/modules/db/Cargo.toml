@@ -7,18 +7,12 @@ publish.workspace = true
 [dependencies]
 tting-os-base.workspace = true
 tting-os-config.workspace = true
-sqlx.workspace = true
 rusqlite.workspace = true
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-ulid = { workspace = true, optional = true }
-
-[features]
-# 시험 DB 도우미 `testing_db`. dev-dependency 에서만 켠다.
-testing = ["dep:ulid"]
 
 [dev-dependencies]
 tempfile.workspace = true
