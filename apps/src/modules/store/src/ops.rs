@@ -5,9 +5,9 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
-use tting_os_db::{Json, Ms, Store, db_err};
+use tting_os_db::{Json, Ms, Store, all, db_err};
 
-use crate::items::{at, rows};
+use crate::items::at;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Subscription {
@@ -136,7 +136,7 @@ fn list_subscriptions_in(
     source: Option<&str>,
     limit: i64,
 ) -> AppResult<Vec<SubscriptionStatus>> {
-    rows(
+    all(
         c,
         "SELECT s.id, s.source, s.account, s.kind, s.scope_id, s.enabled, s.seeded_at, t.cursor, t.synced_at, t.last_status, t.note
            FROM subscriptions s LEFT JOIN sync_state t ON t.subscription_id = s.id
@@ -249,7 +249,7 @@ pub struct CollectRun {
 }
 
 fn recent_collect_runs(c: &Connection, limit: i64) -> AppResult<Vec<CollectRun>> {
-    rows(
+    all(
         c,
         "SELECT id, subscription_id, status, started_at, finished_at, counts, error FROM collect_runs ORDER BY id DESC LIMIT ?1",
         [limit],
@@ -310,7 +310,7 @@ pub async fn watched_threads(
 ) -> AppResult<Vec<WatchedThread>> {
     store
         .read(move |c| {
-            rows(
+            all(
                 c,
                 "SELECT channel_id, thread_ts, account, person_id, watch_until, last_checked FROM watched_threads
                   WHERE NOT ?1 OR watch_until > ?2 ORDER BY watch_until DESC NULLS LAST LIMIT ?3",
@@ -392,7 +392,7 @@ fn link_ref(r: &Row<'_>) -> rusqlite::Result<LinkRef> {
 pub async fn pending_link_refs(store: &Store, limit: i64) -> AppResult<Vec<LinkRef>> {
     store
         .read(move |c| {
-            rows(
+            all(
                 c,
                 "SELECT message_id, url, target_item_id, status FROM link_refs WHERE status = 'pending' ORDER BY checked_at LIMIT ?1",
                 [limit],
@@ -406,7 +406,7 @@ pub async fn link_refs_of(store: &Store, message_id: &str) -> AppResult<Vec<Link
     let message_id = message_id.to_string();
     store
         .read(move |c| {
-            rows(
+            all(
                 c,
                 "SELECT message_id, url, target_item_id, status FROM link_refs WHERE message_id = ?1",
                 [&message_id],
@@ -469,7 +469,7 @@ pub struct EnrichRun {
 }
 
 fn recent_enrich_runs(c: &Connection, limit: i64) -> AppResult<Vec<EnrichRun>> {
-    rows(
+    all(
         c,
         "SELECT id, stage, started_at, finished_at, calls, cost_usd, status, note FROM enrich_runs ORDER BY id DESC LIMIT ?1",
         [limit],
@@ -492,7 +492,7 @@ fn recent_enrich_runs(c: &Connection, limit: i64) -> AppResult<Vec<EnrichRun>> {
 pub async fn status_snapshot(store: &Store) -> AppResult<Value> {
     store
         .read(|c| {
-            let counts = rows(
+            let counts = all(
                 c,
                 "SELECT kind, count(*) FROM items GROUP BY kind ORDER BY kind",
                 [],
@@ -527,7 +527,7 @@ pub async fn pending_handoffs(
 ) -> AppResult<Vec<(String, Option<Value>)>> {
     store
         .read(move |c| {
-            rows(
+            all(
                 c,
                 "SELECT a.id, a.payload FROM activities a
                   WHERE a.verb = 'handoff' AND a.source = 'slack'

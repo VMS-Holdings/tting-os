@@ -6,20 +6,9 @@ use serde::Serialize;
 use serde_json::Value;
 use tting_os_base::AppResult;
 use tting_os_base::time::day_range;
-use tting_os_db::{Json, Ms, Store};
+use tting_os_db::{Json, Ms, Store, all, like_pattern};
 
-use crate::items::{
-    Activity, ITEM_COLS, Item, at, cols, item_at, items, json_path, one_item, rows,
-};
-
-/// `LIKE` 패턴 글자(`%` · `_` · `\`)를 글자 그대로 찾게 한다 (`ESCAPE '\'`).
-fn like_pattern(q: &str) -> String {
-    let q = q
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
-    format!("%{q}%")
-}
+use crate::items::{Activity, ITEM_COLS, Item, at, cols, item_at, items, json_path, one_item};
 
 // TODO(TNG-5242): 부분 일치를 Tantivy 색인 검색으로 바꾼다.
 /// 제목·본문·요약 부분 일치.
@@ -88,7 +77,7 @@ pub async fn activities(
     let (person_id, verb) = (person_id.map(str::to_string), verb.map(str::to_string));
     store
         .read(move |c| {
-            rows(
+            all(
                 c,
                 "SELECT a.id, a.source, a.source_event_id, a.verb, a.actor_id, a.object_id, a.target_id, a.occurred_at, a.payload,
                         o.title, o.kind, p.title
@@ -153,7 +142,7 @@ pub async fn activity_feed(
     let (target_id, verb) = (target_id.map(str::to_string), verb.map(str::to_string));
     store
         .read(move |c| {
-            rows(
+            all(
                 c,
                 "SELECT a.seq, a.id, a.source, a.verb, a.actor_id, a.object_id, a.target_id, a.occurred_at, a.payload,
                         o.title, o.kind, o.url, o.source, o.source_id, o.status, substr(o.body, 1, 4000), p.title
@@ -245,7 +234,7 @@ pub async fn list_with_children(store: &Store, kind: &str, limit: i64) -> AppRes
     let kind = kind.to_string();
     store
         .read(move |c| {
-            rows(
+            all(
                 c,
                 "SELECT i.id, i.title, i.source, i.source_id, i.url, i.meta ->> '$.summary',
                         (SELECT count(*) FROM links l WHERE l.dst = i.id AND l.rel = 'part_of') AS members, i.updated_at
@@ -343,7 +332,7 @@ pub async fn person_items(
     );
     store
         .read(move |c| {
-            rows(c, &sql, params![person_id, limit], |r| {
+            all(c, &sql, params![person_id, limit], |r| {
                 Ok((r.get(0)?, item_at(r, 1)?))
             })
         })
@@ -362,7 +351,7 @@ pub async fn assigned_to_roster(store: &Store, limit: i64) -> AppResult<Vec<(Ite
     );
     store
         .read(move |c| {
-            rows(c, &sql, [limit], |r| {
+            all(c, &sql, [limit], |r| {
                 Ok((item_at(r, 0)?, r.get(ITEM_COLS.split(", ").count())?))
             })
         })

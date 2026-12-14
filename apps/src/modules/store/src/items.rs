@@ -8,7 +8,7 @@ use tting_os_base::hash::sha256_hex;
 use tting_os_base::ids::new_id;
 use tting_os_base::text::clip_line;
 use tting_os_base::{AppError, AppResult};
-use tting_os_db::{Json, Ms, Op, Store, db_err, outbox};
+use tting_os_db::{Json, Ms, Op, Store, all, db_err, first, outbox};
 
 use crate::rel::check_rel;
 
@@ -98,25 +98,12 @@ pub(crate) fn cols(prefix: &str) -> String {
         .join(", ")
 }
 
-pub(crate) fn rows<T>(
-    c: &Connection,
-    sql: &str,
-    p: impl Params,
-    f: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
-) -> AppResult<Vec<T>> {
-    let mut s = c.prepare_cached(sql).map_err(db_err)?;
-    s.query_map(p, f)
-        .map_err(db_err)?
-        .collect::<Result<_, _>>()
-        .map_err(db_err)
-}
-
 pub(crate) fn items(c: &Connection, sql: &str, p: impl Params) -> AppResult<Vec<Item>> {
-    rows(c, sql, p, item_row)
+    all(c, sql, p, item_row)
 }
 
 pub(crate) fn one_item(c: &Connection, sql: &str, p: impl Params) -> AppResult<Option<Item>> {
-    c.query_row(sql, p, item_row).optional().map_err(db_err)
+    first(c, sql, p, item_row)
 }
 
 /// JSON 경로 `$."key"` (키에 점이 있어도 한 키로).
@@ -468,7 +455,7 @@ fn add_link_in(
     origin: &str,
     evidence: Option<&str>,
 ) -> AppResult<bool> {
-    let kinds = rows(
+    let kinds = all(
         tx,
         "SELECT id, kind FROM items WHERE id IN (?1, ?2)",
         (src, dst),
@@ -480,7 +467,7 @@ fn add_link_in(
     let spec = check_rel(rel, &sk, &dk)?;
     let now = Ms::now();
     if spec.one {
-        let old = rows(
+        let old = all(
             tx,
             "SELECT dst, origin, evidence FROM links WHERE src = ?1 AND rel = ?2 AND dst <> ?3",
             (src, rel, dst),
@@ -519,7 +506,7 @@ pub async fn links_of(store: &Store, id: &str) -> AppResult<Vec<LinkRow>> {
     let id = id.to_string();
     store
         .read(move |c| {
-            rows(
+            all(
                 c,
                 "SELECT l.rel, 'out' AS dir, i.id AS other_id, i.kind AS other_kind, i.title AS other_title, l.origin, l.evidence
                    FROM links l JOIN items i ON i.id = l.dst WHERE l.src = ?1
@@ -636,7 +623,7 @@ pub async fn identities_of(store: &Store, person_id: &str) -> AppResult<Vec<Iden
     let person_id = person_id.to_string();
     store
         .read(move |c| {
-            rows(
+            all(
                 c,
                 "SELECT person_id, source, account, account_id, handle, display_name, email, origin, confirmed FROM identities WHERE person_id = ?1 ORDER BY source",
                 [&person_id],
