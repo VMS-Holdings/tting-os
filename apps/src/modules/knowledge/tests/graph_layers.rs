@@ -70,6 +70,7 @@ async fn memory_nodes_stay_out_of_knowledge_graph_calculations() {
     // 가장 나쁜 경우: 원본 연결이 지식 노드에 바로 닿고, 계보 관계 이름까지 같다.
     let g = &idx(&ctx).graph;
     g.put(
+        tting_os_index::Layer::Sources,
         &memory_node("memory:items:m1"),
         &[
             link("memory:items:m1", CONCEPT, "supersedes"),
@@ -78,6 +79,7 @@ async fn memory_nodes_stay_out_of_knowledge_graph_calculations() {
     )
     .unwrap();
     g.put(
+        tting_os_index::Layer::Sources,
         &memory_node("memory:items:m2"),
         &[link("memory:items:m2", CONCEPT, "ref")],
     )

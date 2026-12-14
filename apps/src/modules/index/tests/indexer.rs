@@ -70,7 +70,7 @@ fn snapshot(set: &IndexSet) -> Snapshot {
             .collect(),
         lineage: idx
             .graph
-            .walk(Layer::Knowledge, "k3", &["supersedes"], Dir::Out, 5)
+            .walk(Layer::Sources, "k3", &["supersedes"], Dir::Out, 5)
             .unwrap()
             .into_iter()
             .map(|s| s.key)

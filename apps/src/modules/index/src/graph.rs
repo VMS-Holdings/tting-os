@@ -90,6 +90,13 @@ pub enum Layer {
 }
 
 impl Layer {
+    fn origin(self) -> &'static str {
+        match self {
+            Layer::Knowledge => "sync",
+            Layer::Sources => crate::GRAPH_SOURCE_ORIGIN,
+        }
+    }
+
     fn edge_sql(self) -> String {
         let origin = crate::GRAPH_SOURCE_ORIGIN;
         match self {
@@ -165,7 +172,7 @@ impl GraphStore {
     }
 
     /// 노드와 그 노드에서 나가는 간선을 한 트랜잭션으로 바꾼다. 두 번 해도 결과가 같다.
-    pub fn put(&self, node: &Node, edges: &[Edge]) -> AppResult<()> {
+    pub fn put(&self, layer: Layer, node: &Node, edges: &[Edge]) -> AppResult<()> {
         let mut c = self.conn.lock().expect("graph lock");
         let tx = c.transaction().map_err(AppError::internal)?;
         tx.execute(
@@ -186,7 +193,7 @@ impl GraphStore {
         for e in edges.iter().filter(|e| e.src == node.key) {
             tx.execute(
                 "INSERT OR IGNORE INTO edges (src, dst, kind, rel, inferred, origin) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![e.src, e.dst, e.kind, e.rel, e.inferred, crate::GRAPH_SOURCE_ORIGIN],
+                params![e.src, e.dst, e.kind, e.rel, e.inferred, layer.origin()],
             )
             .map_err(AppError::internal)?;
         }
