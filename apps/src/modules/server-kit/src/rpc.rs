@@ -19,7 +19,6 @@ pub struct NoArgs {}
 
 type RpcFuture = Pin<Box<dyn Future<Output = AppResult<Value>> + Send>>;
 type Handler = Arc<dyn Fn(Value) -> RpcFuture + Send + Sync>;
-/// `(언어, 키, 자리표) -> 번역된 글`. 오류 `message` 를 요청 언어로 만든다.
 pub type Translator =
     Arc<dyn Fn(&str, &str, &serde_json::Map<String, Value>) -> String + Send + Sync>;
 

@@ -84,7 +84,6 @@ fn check_revision(current: &str, revision: Option<&str>) -> AppResult<()> {
     Ok(())
 }
 
-/// 비밀 모양 값은 설정 파일에 쓰지 않는다.
 fn reject_secret(text: &str) -> AppResult<()> {
     if tting_os_scrub::has_secret(text) {
         return Err(AppError::invalid("secret_in_config")

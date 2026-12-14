@@ -168,7 +168,6 @@ struct Server<'a> {
 }
 
 impl Server<'_> {
-    /// 오류는 서버가 요청 언어로 번역한 글 그대로 보인다.
     async fn call(&self, method: &str, args: Value) -> anyhow::Result<Value> {
         self.client
             .call(Some(self.lang), method, args)

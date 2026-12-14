@@ -7,7 +7,6 @@ use crate::{AppError, AppResult};
 
 /// 앱 날짜의 시간대. 무엇으로 할지는 아직 정하지 않았다 — 바꿀 때는 이 값 하나만 바꾼다.
 pub const TZ: Tz = chrono_tz::Asia::Seoul;
-/// SQL `AT TIME ZONE` 에 넘길 [`TZ`] 이름.
 pub const TZ_NAME: &str = "Asia/Seoul";
 
 pub fn today_kst() -> NaiveDate {

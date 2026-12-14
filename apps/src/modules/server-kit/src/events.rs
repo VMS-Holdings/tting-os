@@ -52,7 +52,6 @@ impl EventBus {
         self.changed_with(scope, json!({}));
     }
 
-    /// [`changed`](Self::changed) + 덧붙일 칸 (`{"key": ..}` 처럼 객체로).
     pub fn changed_with(&self, scope: &str, fields: Value) {
         let mut data = json!({ "scope": scope });
         if let (Value::Object(d), Value::Object(f)) = (&mut data, fields) {

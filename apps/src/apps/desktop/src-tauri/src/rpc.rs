@@ -8,7 +8,6 @@ use tting_os_base::AppError;
 use tting_os_config::PortSettings;
 use tting_os_server_kit::{AgentClient, DEFAULT_TIMEOUT, offline};
 
-/// 설정 파일의 포트 (개발 덮어쓰기 포함).
 pub(crate) fn ports() -> PortSettings {
     let paths = tting_os_config::Paths::from_env();
     tting_os_config::load(&paths).unwrap_or_default().ports

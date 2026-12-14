@@ -201,7 +201,6 @@ impl TickLog {
     }
 }
 
-/// 개발 중 주기 루프를 모두 끈다.
 const NO_LOOPS_ENV: &str = "TTING_OS_NO_LOOPS";
 
 fn loops_disabled() -> bool {

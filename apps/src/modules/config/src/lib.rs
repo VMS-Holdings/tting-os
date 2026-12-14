@@ -33,7 +33,6 @@ pub fn parse(text: &str) -> AppResult<Config> {
     serde_yaml::from_str(text).map_err(|e| AppError::invalid(format!("config.yml: {e}")))
 }
 
-/// 원문과 리비전 (화면이 고칠 때 리비전을 같이 돌려보낸다).
 pub fn read_raw(paths: &Paths) -> AppResult<(String, String)> {
     let text = std::fs::read_to_string(paths.config_file()).unwrap_or_default();
     let rev = revision_of(&text);

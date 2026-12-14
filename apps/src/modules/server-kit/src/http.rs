@@ -4,7 +4,6 @@ use std::time::Duration;
 
 const USER_AGENT: &str = concat!("tting-os/", env!("CARGO_PKG_VERSION"));
 
-/// 바깥 서비스용.
 pub fn http_client(timeout: Duration) -> reqwest::Client {
     reqwest::Client::builder()
         .timeout(timeout)

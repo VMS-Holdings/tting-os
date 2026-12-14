@@ -48,7 +48,7 @@ pub async fn serve(router: axum::Router) -> String {
     format!("http://{addr}")
 }
 
-/// 시험용 `Ctx`. 셋업 폴더는 임시 폴더, 앱 자원은 레포 `apps/`. 임시 폴더는 이 값이 살아 있는 동안 남는다.
+/// 셋업 폴더는 임시 폴더(이 값이 살아 있는 동안 남는다), 앱 자원은 레포 `apps/`.
 pub struct TestCtx {
     pub ctx: Arc<Ctx>,
     pub home: tempfile::TempDir,
@@ -62,10 +62,9 @@ pub struct Pools {
 }
 
 impl TestCtx {
-    /// `config` 는 `config.yml` 원문 (빈 글이면 기본값).
-    pub fn new(config: &str, pools: Pools) -> Self {
+    pub fn new(config_yml: &str, pools: Pools) -> Self {
         let home = tempfile::tempdir().unwrap();
-        let config: Config = tting_os_config::parse(config).unwrap();
+        let config: Config = tting_os_config::parse(config_yml).unwrap();
         let paths = Paths::at(home.path().join("home"), repo_root());
         let ctx = Ctx::for_test(paths, config, pools.app, pools.memory, pools.kg);
         Self { ctx, home }

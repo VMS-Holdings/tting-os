@@ -21,7 +21,6 @@ pub struct AgentClient {
 }
 
 impl AgentClient {
-    /// `base` 는 `http://127.0.0.1:<port>` (`tting_os_config::PortSettings::app_url`).
     pub fn new(base: &str, timeout: Duration) -> Self {
         Self {
             http: crate::loopback_client(Some(timeout)),
@@ -31,7 +30,6 @@ impl AgentClient {
         }
     }
 
-    /// `/agent/call` 대신 다른 경로 (`/internal/call`).
     pub fn path(mut self, path: &str) -> Self {
         let base = self.base().to_string();
         self.url = join(&base, path);
@@ -72,7 +70,6 @@ impl AgentClient {
     }
 }
 
-/// 서버에 닿지 못했을 때의 오류. 화면은 `common.state.server_offline` 로 보인다.
 pub fn offline(base: &str, e: &reqwest::Error) -> AppError {
     AppError::unavailable(format!("server offline ({base}): {e}"))
         .with_key(OFFLINE_KEY, Default::default())

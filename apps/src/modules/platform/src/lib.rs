@@ -24,7 +24,6 @@ pub fn home_dir() -> PathBuf {
         .join(".tting")
 }
 
-/// 화면에 "개발 모드" 띠를 띄운다.
 pub fn is_dev_home() -> bool {
     std::env::var_os(HOME_ENV).is_some_and(|v| !v.is_empty())
 }

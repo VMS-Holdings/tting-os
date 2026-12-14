@@ -155,7 +155,6 @@ pub struct ErrorBody {
 
 pub type AppResult<T> = Result<T, AppError>;
 
-/// [`AppError::with_key`] 의 자리표.
 pub fn vars(kv: &[(&str, &str)]) -> Map<String, Value> {
     kv.iter()
         .map(|(k, v)| (k.to_string(), Value::from(*v)))

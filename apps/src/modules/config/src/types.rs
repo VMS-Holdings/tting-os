@@ -15,7 +15,6 @@ pub struct Config {
     pub plugins: PluginSettings,
     pub providers: BTreeMap<String, ProviderConfig>,
     pub ports: PortSettings,
-    /// 없으면 켠다.
     pub autostart: Option<bool>,
     pub telemetry: TelemetrySettings,
     pub vaults: BTreeMap<String, VaultConfig>,
@@ -38,7 +37,6 @@ pub struct Config {
 }
 
 impl Config {
-    /// 비었으면 없음 (i18n 이 OS 언어로 정한다).
     pub fn language(&self) -> Option<&str> {
         self.language.as_deref().filter(|s| !s.trim().is_empty())
     }
@@ -167,7 +165,6 @@ pub struct Neo4jSettings {
     pub database: Option<String>,
 }
 
-/// `embedded`(앱이 띄우는 Postgres) | `external`(사용자 Postgres).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DbMode {

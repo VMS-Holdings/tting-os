@@ -36,7 +36,6 @@ pub fn supported() -> Vec<String> {
     languages().required
 }
 
-/// 아무 BCP 47 태그를 7개 중 가장 가까운 것으로. 못 맞추면 없음.
 pub fn match_language(tag: &str) -> Option<String> {
     let t = tag.trim().replace('_', "-");
     if t.is_empty() {
