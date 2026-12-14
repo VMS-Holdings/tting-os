@@ -1,4 +1,4 @@
--- 출처: Postgres `memory` DB (migrations/memory 0101~0103) + `kg` DB 중 파생이 아닌 표 (nodes · edges · bundles · kg_embeddings 는 index/ 로).
+-- 출처: Postgres `memory` DB (migrations/memory 0101~0103) (`kg` DB 표는 모두 파생이라 index/graph.sqlite 로).
 
 CREATE TABLE outbox (
   seq        INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -188,27 +188,4 @@ CREATE TABLE handoff_push (
   task_id     TEXT,
   error       TEXT,
   pushed_at   INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
-) STRICT;
-
--- kg (memory 의 sync_state 와 겹쳐 kg_sync_state 로 바꿈)
-CREATE TABLE kg_sync_state (
-  only_row            INTEGER PRIMARY KEY DEFAULT 1 CHECK (only_row = 1),
-  last_applied_commit TEXT NOT NULL,
-  branch_commit       TEXT,
-  applied_at          INTEGER NOT NULL
-) STRICT;
-
-CREATE TABLE validation_issues (
-  id         INTEGER PRIMARY KEY,
-  node_key   TEXT NOT NULL,
-  rule       TEXT NOT NULL,
-  severity   TEXT NOT NULL CHECK (severity IN ('error', 'warn')),
-  message    TEXT NOT NULL,
-  checked_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
-) STRICT;
-
-CREATE TABLE kg_meta (
-  key        TEXT PRIMARY KEY,
-  value      TEXT NOT NULL,
-  updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
 ) STRICT;

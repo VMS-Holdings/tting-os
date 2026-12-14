@@ -42,6 +42,7 @@ async fn main() -> anyhow::Result<()> {
     tting_os_runtime::spawn_store_loops(&ctx);
     tting_os_collect::spawn_loops(ctx.clone());
     tting_os_enrich::spawn_loops(ctx.clone());
+    tting_os_index::memory_spawn_loops(ctx.clone());
 
     let guarded = Router::new()
         .nest("/mcp", mcp_router(Arc::new(tools)))

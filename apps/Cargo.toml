@@ -36,6 +36,7 @@ tting-os-chat = { path = "src/modules/chat" }
 tting-os-runs = { path = "src/modules/runs" }
 tting-os-knowledge = { path = "src/modules/knowledge" }
 tting-os-search = { path = "src/modules/search" }
+tting-os-index = { path = "src/modules/index" }
 tting-os-vault = { path = "src/modules/vault" }
 tting-os-store = { path = "src/modules/store" }
 tting-os-collect = { path = "src/modules/collect" }
@@ -64,6 +65,13 @@ http = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 # 0.44 로 올리는 것은 sqlx 를 걷어낸 뒤: sqlx 0.8 이 libsqlite3-sys 0.30 을 묶어 두어 links 가 겹친다.
 rusqlite = { version = "0.32", features = ["bundled", "chrono", "serde_json"] }
+# 파생 색인 (tting-os-index). 사전은 빌드 때 받는다: apps/.cargo/config.toml
+tantivy = "0.27"
+lindera = "7.4"
+lindera-tantivy = { version = "7.4", features = ["embed-ko-dic", "embed-ipadic", "embed-jieba"] }
+usearch = "2.26"
+petgraph = { version = "0.8", default-features = false, features = ["graphmap", "std"] }
+half = "2"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "chrono", "json", "macros", "migrate"] }
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
