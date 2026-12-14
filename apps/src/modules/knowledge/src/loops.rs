@@ -69,10 +69,10 @@ async fn tick(ctx: &Ctx, last_fp: &Mutex<Option<String>>) -> AppResult<()> {
                 )
                 .await
                 {
-                    tracing::debug!(error = %e, "출력 사실 추출 건너뜀");
+                    tracing::debug!(error = %e, "output fact extraction skipped");
                 }
             }
-            Err(e) => tracing::warn!(error = %e, "추출 프롬프트 없음"),
+            Err(e) => tracing::warn!(error = %e, "extract prompt missing"),
         }
         if let (Ok(kgp), Ok(sys)) = (ctx.kg(), service::conflict_system(ctx))
             && let Err(e) = memory::judge_pending(
@@ -86,16 +86,16 @@ async fn tick(ctx: &Ctx, last_fp: &Mutex<Option<String>>) -> AppResult<()> {
             )
             .await
         {
-            tracing::debug!(error = %e, "2단 판정 건너뜀");
+            tracing::debug!(error = %e, "stage-2 judging skipped");
         }
         memory::gc(app).await?;
     }
     if ctx.kg().is_ok() {
         let fp = vault_fingerprint(ctx);
-        let changed = last_fp.lock().unwrap().as_deref() != Some(fp.as_str());
+        let changed = last_fp.lock().expect("fingerprint lock").as_deref() != Some(fp.as_str());
         if changed {
             service::run_kg_sync(ctx, true, false).await?;
-            *last_fp.lock().unwrap() = Some(fp);
+            *last_fp.lock().expect("fingerprint lock") = Some(fp);
         }
     }
     Ok(())
@@ -106,18 +106,18 @@ async fn layers_tick(ctx: &Ctx, day: &Mutex<Option<NaiveDate>>) -> AppResult<()>
     if ctx.app().is_ok()
         && let Err(e) = service::mirror(ctx).await
     {
-        tracing::debug!(error = %e, "거울 건너뜀");
+        tracing::debug!(error = %e, "mirror skipped");
     }
-    let today = tting_os_vault::today();
-    if *day.lock().unwrap() == Some(today) || ctx.kg().is_err() {
+    let today = tting_os_base::time::today_kst();
+    if *day.lock().expect("day lock") == Some(today) || ctx.kg().is_err() {
         return Ok(());
     }
-    *day.lock().unwrap() = Some(today);
-    if let Err(e) = service::rollup(ctx, None).await {
-        tracing::warn!(error = %e, "시간 롤업 실패");
+    *day.lock().expect("day lock") = Some(today);
+    if let Err(e) = service::rollup(ctx).await {
+        tracing::warn!(error = %e, "rollup failed");
     }
     if let Err(e) = service::communities(ctx, &service::judge(ctx)).await {
-        tracing::warn!(error = %e, "커뮤니티 요약 실패");
+        tracing::warn!(error = %e, "community summary failed");
     }
     let pdir = feedback::proposals_dir(&ctx.paths.home);
     if today.weekday() == Weekday::Mon && !pdir.join(format!("{today}.md")).exists() {
@@ -146,7 +146,7 @@ pub fn spawn(ctx: Arc<Ctx>) {
         async move { layers_tick(&c, &day).await }
     });
     tting_os_runtime::every(
-        "knowledge-meta-backup",
+        "knowledge.meta_backup",
         Duration::from_secs(6 * 3600),
         move || {
             let c = ctx.clone();

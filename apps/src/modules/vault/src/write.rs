@@ -52,19 +52,16 @@ pub fn write_concept(vault_root: &Path, c: &NewConcept) -> AppResult<String> {
     if dir_rel.split('/').any(|s| s == ".." || s.starts_with('.')) {
         return Err(AppError::invalid(format!("invalid folder: {dir_rel}")));
     }
-    let mut slug = if c.slug.is_empty() {
-        "note".to_string()
-    } else {
-        c.slug.to_string()
-    };
+    let base = if c.slug.is_empty() { "note" } else { c.slug };
+    let mut slug = base.to_string();
     let mut n = 2;
     while vdir.join(&dir_rel).join(format!("{slug}.md")).exists() {
-        slug = format!("{}-{n}", c.slug);
+        slug = format!("{base}-{n}");
         n += 1;
     }
     let rel = format!("{dir_rel}/{slug}.md");
     let path = vdir.join(&rel);
-    std::fs::create_dir_all(path.parent().unwrap()).map_err(AppError::internal)?;
+    std::fs::create_dir_all(vdir.join(&dir_rel)).map_err(AppError::internal)?;
     std::fs::write(&path, fm::render(&c.frontmatter, c.body)).map_err(AppError::internal)?;
     let title = fm::get_str(&c.frontmatter, "title").unwrap_or_else(|| slug.clone());
     let link = rel.strip_prefix(&format!("{}/", c.bundle)).unwrap_or(&rel);
@@ -113,9 +110,22 @@ pub fn upsert_doc(
     if old.as_deref() == Some(text.as_str()) {
         return Ok((false, false));
     }
-    std::fs::create_dir_all(p.parent().unwrap()).map_err(AppError::internal)?;
+    if let Some(d) = p.parent() {
+        std::fs::create_dir_all(d).map_err(AppError::internal)?;
+    }
     std::fs::write(&p, text).map_err(AppError::internal)?;
     Ok((old.is_none(), true))
+}
+
+/// JSON 머리말로 [`upsert_doc`]. 반환: 바뀌었는지.
+pub fn upsert_json(
+    vault_root: &Path,
+    vault: &str,
+    rel: &str,
+    front: &serde_json::Value,
+    body: &str,
+) -> AppResult<bool> {
+    Ok(upsert_doc(vault_root, vault, rel, &fm::from_json(front), body)?.1)
 }
 
 /// 머리말만 고친다 (반박/대체 시 `status: deprecated` 등). 본문은 그대로.
@@ -153,5 +163,21 @@ mod tests {
             "k-search에서-개인-vault-제외"
         );
         assert_eq!(slugify("  "), "");
+    }
+
+    #[test]
+    fn empty_slug_collision_keeps_note_prefix() {
+        let d = tempfile::tempdir().unwrap();
+        let c = NewConcept {
+            vault: "work",
+            bundle: "knowledge",
+            dir: "",
+            slug: "",
+            frontmatter: Mapping::new(),
+            body: "x",
+            date: "2026-12-14",
+        };
+        assert_eq!(write_concept(d.path(), &c).unwrap(), "knowledge/note.md");
+        assert_eq!(write_concept(d.path(), &c).unwrap(), "knowledge/note-2.md");
     }
 }

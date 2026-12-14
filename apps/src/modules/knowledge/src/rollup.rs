@@ -8,11 +8,13 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
 use tting_os_base::hash::urn_id;
+use tting_os_base::text::clip_line;
+use tting_os_base::time::kst_date;
 use tting_os_vault::fm;
 
 use crate::memory::Judge;
@@ -53,44 +55,27 @@ fn period_for(age_days: i64) -> Option<Period> {
     }
 }
 
-/// (기간 키, 시작일, 끝일).
-pub fn bucket(p: Period, d: NaiveDate) -> (String, NaiveDate, NaiveDate) {
-    match p {
-        Period::Week => {
-            let w = d.iso_week();
-            let from = d - Duration::days(d.weekday().num_days_from_monday() as i64);
-            (
-                format!("{}-W{:02}", w.year(), w.week()),
-                from,
-                from + Duration::days(6),
-            )
+/// 노트 기간 이름(`weekly` · `monthly` · `quarterly`)과 그 시작일 → 기간 키(`2026-W41` · `2026-10` · `2026-Q4`).
+pub(crate) fn period_key(period: &str, from: NaiveDate) -> String {
+    match period {
+        "weekly" => {
+            let w = from.iso_week();
+            format!("{}-W{:02}", w.year(), w.week())
         }
-        Period::Month => {
-            let from = NaiveDate::from_ymd_opt(d.year(), d.month(), 1).unwrap();
-            let next = if d.month() == 12 {
-                NaiveDate::from_ymd_opt(d.year() + 1, 1, 1)
-            } else {
-                NaiveDate::from_ymd_opt(d.year(), d.month() + 1, 1)
-            }
-            .unwrap();
-            (
-                format!("{}-{:02}", d.year(), d.month()),
-                from,
-                next - Duration::days(1),
-            )
-        }
-        Period::Quarter => {
-            let q = (d.month() - 1) / 3 + 1;
-            let from = NaiveDate::from_ymd_opt(d.year(), (q - 1) * 3 + 1, 1).unwrap();
-            let next = if q == 4 {
-                NaiveDate::from_ymd_opt(d.year() + 1, 1, 1)
-            } else {
-                NaiveDate::from_ymd_opt(d.year(), q * 3 + 1, 1)
-            }
-            .unwrap();
-            (format!("{}-Q{q}", d.year()), from, next - Duration::days(1))
-        }
+        "monthly" => format!("{}-{:02}", from.year(), from.month()),
+        _ => format!("{}-Q{}", from.year(), from.month0() / 3 + 1),
     }
+}
+
+/// (기간 키, 시작일, 끝일).
+pub fn bucket(p: Period, d: NaiveDate) -> AppResult<(String, NaiveDate, NaiveDate)> {
+    let period = match p {
+        Period::Week => "weekly",
+        Period::Month => "monthly",
+        Period::Quarter => "quarterly",
+    };
+    let (from, to) = tting_os_app::notes::range(period, d)?;
+    Ok((period_key(period, from), from, to))
 }
 
 /// 원본이 내려갈 계층: 주간 묶음은 warm, 그 뒤는 cold.
@@ -157,15 +142,11 @@ fn scan(vdir: &Path) -> Vec<Ep> {
     out
 }
 
-fn kst_date(t: DateTime<Utc>) -> NaiveDate {
-    (t + Duration::hours(9)).date_naive()
-}
-
 /// vault 하나 롤업. `judge` 가 있으면 요약 문장을 모델로 (실패하면 결정적 요약).
 pub async fn run_vault(
     vault_root: &Path,
     vault: &str,
-    judge: Option<(&dyn Judge, &str)>,
+    judge: Option<(&Judge, &str)>,
     now: DateTime<Utc>,
 ) -> AppResult<RollupReport> {
     let vdir = vault_root.join(vault);
@@ -181,7 +162,7 @@ pub async fn run_vault(
         let Some(p) = period_for((today - d).num_days()) else {
             continue;
         };
-        let (k, from, to) = bucket(p, d);
+        let (k, from, to) = bucket(p, d)?;
         groups
             .entry((p, k))
             .or_insert((from, to, Vec::new()))
@@ -245,16 +226,12 @@ pub async fn run_vault(
                         .and_then(Value::as_str)
                         .filter(|s| !s.trim().is_empty())
                     {
-                        summary = s
-                            .split_whitespace()
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                            .chars()
-                            .take(300)
-                            .collect();
+                        summary = clip_line(s, 300);
                     }
                 }
-                Err(e) => tracing::debug!(error = %e, "롤업 요약 모델 실패 → 결정적 요약"),
+                Err(e) => {
+                    tracing::debug!(error = %e, "rollup summary model failed, using plain summary")
+                }
             }
         }
         let front = json!({
@@ -354,21 +331,22 @@ mod tests {
         assert_eq!(period_for(200), Some(Period::Month));
         assert_eq!(period_for(400), Some(Period::Quarter));
         let d = NaiveDate::from_ymd_opt(2026, 10, 7).unwrap();
-        assert_eq!(bucket(Period::Week, d).0, "2026-W41");
+        assert_eq!(bucket(Period::Week, d).unwrap().0, "2026-W41");
         assert_eq!(
-            bucket(Period::Week, d).1,
+            bucket(Period::Week, d).unwrap().1,
             NaiveDate::from_ymd_opt(2026, 10, 5).unwrap()
         );
         assert_eq!(
-            bucket(Period::Month, d).2,
+            bucket(Period::Month, d).unwrap().2,
             NaiveDate::from_ymd_opt(2026, 10, 31).unwrap()
         );
-        assert_eq!(bucket(Period::Quarter, d).0, "2026-Q4");
+        assert_eq!(bucket(Period::Quarter, d).unwrap().0, "2026-Q4");
         assert_eq!(
             bucket(
                 Period::Quarter,
                 NaiveDate::from_ymd_opt(2025, 2, 1).unwrap()
             )
+            .unwrap()
             .2,
             NaiveDate::from_ymd_opt(2025, 3, 31).unwrap()
         );

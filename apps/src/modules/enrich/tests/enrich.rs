@@ -6,11 +6,14 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
+use tting_os_base::chat_models::Engine;
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::{Config, Paths};
 use tting_os_db::Db;
 use tting_os_db::sqlx::{self, PgPool};
-use tting_os_enrich::{AppMcp, EnrichEnv, ModelRunner, run_stage};
+use tting_os_enrich::{EnrichEnv, run_stage};
+use tting_os_mcp::ToolCaller;
+use tting_os_model::{JsonModel, ModelCall, ModelOutput};
 use tting_os_skills::Skills;
 use tting_os_store::items::{self, NewItem};
 use tting_os_testkit::{copy_dir, repo_root};
@@ -22,21 +25,15 @@ struct FakeModel {
 }
 
 #[async_trait]
-impl ModelRunner for FakeModel {
-    async fn run(
-        &self,
-        model: &str,
-        system: &str,
-        input: &str,
-        schema: &Value,
-    ) -> AppResult<(Value, f64)> {
-        assert!(!system.trim().is_empty());
-        let sch = schema.to_string();
-        let inp: Value = serde_json::from_str(input).unwrap();
+impl JsonModel for FakeModel {
+    async fn run(&self, c: ModelCall<'_>) -> AppResult<ModelOutput> {
+        assert!(!c.system.trim().is_empty());
+        let sch = c.schema.to_string();
+        let inp: Value = serde_json::from_str(c.input).unwrap();
         self.calls
             .lock()
             .unwrap()
-            .push((model.to_string(), sch.clone()));
+            .push((c.model.to_string(), sch.clone()));
         let items = inp["items"].as_array().cloned().unwrap_or_default();
         let each = |f: &dyn Fn(&Value) -> Value| json!({"items": items.iter().map(|it| { let mut r = f(it); r["i"] = it["i"].clone(); r }).collect::<Vec<_>>()});
         let out = if sch.contains("ask_title") {
@@ -71,7 +68,11 @@ impl ModelRunner for FakeModel {
         } else {
             panic!("모르는 스키마 {sch}");
         };
-        Ok((out, 0.01))
+        Ok(ModelOutput {
+            value: out,
+            cost_usd: 0.01,
+            engine: Engine::Claude,
+        })
     }
 }
 
@@ -82,8 +83,9 @@ struct FakeApp {
 }
 
 #[async_trait]
-impl AppMcp for FakeApp {
-    async fn remember(&self, args: Value) -> AppResult<Value> {
+impl ToolCaller for FakeApp {
+    async fn call_tool(&self, name: &str, args: Value) -> AppResult<Value> {
+        assert_eq!(name, "remember");
         if self.down {
             return Err(AppError::unavailable("connection refused"));
         }
@@ -342,18 +344,16 @@ async fn live_haiku_e1_once() {
         {"i": 0, "kind": "message", "source": "slack", "title": "리뷰", "body": "<@me> 내일까지 PR #7 리뷰 부탁드려요", "author": "bob"},
         {"i": 1, "kind": "message", "source": "slack", "title": "점심", "body": "오늘 점심 김치찌개 어때요?", "author": "bob"}
     ]}).to_string();
-    let m = tting_os_enrich::env::LiveModel {
+    let out = tting_os_model::run_json(ModelCall {
+        model: "claude-haiku-5-5",
+        system: &system,
+        input: &input,
+        schema: &tting_os_enrich::stages::summary_schema(),
         timeout: std::time::Duration::from_secs(180),
-    };
-    let (v, cost) = m
-        .run(
-            "claude-haiku-5-5",
-            &system,
-            &input,
-            &tting_os_enrich::stages::summary_schema(),
-        )
-        .await
-        .unwrap();
+    })
+    .await
+    .unwrap();
+    let (v, cost) = (out.value, out.cost_usd);
     eprintln!("live E1: cost={cost} {v}");
     let items = v["items"].as_array().unwrap();
     assert_eq!(items.len(), 2);

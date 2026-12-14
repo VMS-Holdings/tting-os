@@ -10,10 +10,11 @@ tting-os-db.workspace = true
 sqlx.workspace = true
 tting-os-runtime.workspace = true
 tting-os-skills.workspace = true
-tting-os-mcp.workspace = true
 tting-os-server-kit.workspace = true
 tting-os-app.workspace = true
-tting-os-outputs.workspace = true
+tting-os-collect.workspace = true
+tting-os-accounts.workspace = true
+async-trait.workspace = true
 tting-os-model.workspace = true
 tting-os-scrub.workspace = true
 serde.workspace = true
@@ -22,7 +23,6 @@ tokio.workspace = true
 tracing.workspace = true
 reqwest.workspace = true
 chrono.workspace = true
-chrono-tz.workspace = true
 regex.workspace = true
 
 [dev-dependencies]

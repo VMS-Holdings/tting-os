@@ -32,7 +32,12 @@ flate2.workspace = true
 neo4rs = { workspace = true, features = ["json"] }
 futures.workspace = true
 
+[features]
+# 통합 시험용 결정적 임베더 `embed::HashEmbedder`.
+testing = []
+
 [dev-dependencies]
+tting-os-knowledge = { path = ".", features = ["testing"] }
 tting-os-db = { workspace = true, features = ["testing"] }
 tting-os-testkit.workspace = true
 proptest.workspace = true

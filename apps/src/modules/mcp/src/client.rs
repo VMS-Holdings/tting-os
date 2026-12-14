@@ -5,6 +5,19 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
 
+/// 다른 서버의 MCP 도구를 부르는 자리. 제품은 [`McpClient`], 시험은 가짜를 끼운다.
+#[async_trait::async_trait]
+pub trait ToolCaller: Send + Sync {
+    async fn call_tool(&self, name: &str, args: Value) -> AppResult<Value>;
+}
+
+#[async_trait::async_trait]
+impl ToolCaller for McpClient {
+    async fn call_tool(&self, name: &str, args: Value) -> AppResult<Value> {
+        McpClient::call_tool(self, name, args).await
+    }
+}
+
 pub struct McpClient {
     url: String,
     client: reqwest::Client,

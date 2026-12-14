@@ -5,44 +5,33 @@
 //!
 //! 둘 다 `TTING_OS_TEST_PG_URL` 이 필요하다.
 
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use serde_json::Value;
 use tting_os_base::AppResult;
-use tting_os_config::Paths;
 use tting_os_db::Db;
 use tting_os_db::sqlx;
 use tting_os_knowledge::memory::{Judge, RememberArgs};
-use tting_os_runtime::Ctx;
+use tting_os_model::{JsonModel, ModelCall, ModelOutput};
 use tting_os_search::fetch::QualCtx;
-use tting_os_testkit::{copy_dir, repo_root};
+use tting_os_testkit::{Pools, TestCtx, copy_dir, repo_root};
 
-fn ctx_with(
-    tmp: &Path,
-    config: &str,
-    app: Option<sqlx::PgPool>,
-    kgp: Option<sqlx::PgPool>,
-) -> Arc<Ctx> {
-    let ws = tmp.join("ws");
+fn fixture_ctx(config: &str, app: Option<sqlx::PgPool>, kg: Option<sqlx::PgPool>) -> TestCtx {
+    let t = TestCtx::new(
+        config,
+        Pools {
+            app,
+            kg,
+            ..Default::default()
+        },
+    );
     copy_dir(
         &repo_root().join("src/modules/vault/tests/fixtures/good"),
-        &ws.join("vault"),
+        &t.paths().vault_root(),
     );
-    let paths = Paths {
-        home: ws,
-        apps_home: repo_root(),
-    };
-    paths.ensure().unwrap();
-    Ctx::for_test(
-        paths,
-        tting_os_config::parse(config).unwrap(),
-        app,
-        None,
-        kgp,
-    )
+    t.paths().ensure().unwrap();
+    t
 }
 
 #[tokio::test]
@@ -56,15 +45,14 @@ async fn live_router_embedding_end_to_end() {
     ) else {
         return;
     };
-    let tmp = tempfile::tempdir().unwrap();
-    let ctx = ctx_with(
-        tmp.path(),
+    let t = fixture_ctx(
         &format!(
             "people:\n  - {{handle: alex, me: true}}\nvaults:\n  work: {{title: window, default: true}}\n  home: {{title: 개인, personal: true}}\nembeddings:\n  router_url: {router_url}\n"
         ),
         Some(app.clone()),
         Some(kgp.clone()),
     );
+    let ctx = t.ctx.clone();
     let t = std::time::Instant::now();
     let rep = tting_os_knowledge::run_kg_sync(&ctx, true, false)
         .await
@@ -151,10 +139,14 @@ async fn live_router_embedding_end_to_end() {
     );
     // 모호 구간이면 4지선다 토너먼트 (실제 모델은 TTING_OS_LIVE_MODEL=1 일 때만)
     if r.needs_llm_judge && std::env::var("TTING_OS_LIVE_MODEL").ok().as_deref() == Some("1") {
-        let j = Live {
-            model: "claude-haiku-5-5".into(),
+        let live = Arc::new(Live {
             cost: Mutex::new(0.0),
             calls: Mutex::new(0),
+        });
+        let j = Judge {
+            runner: live.clone(),
+            model: "claude-haiku-5-5".into(),
+            timeout: Duration::from_secs(180),
         };
         let sys = ctx
             .skills
@@ -174,7 +166,7 @@ async fn live_router_embedding_end_to_end() {
             jd.champion.as_ref().map(|m| &m.title),
             jd.confidence,
             jd.reason,
-            j.cost.lock().unwrap()
+            live.cost.lock().unwrap()
         );
         assert!(jd.judged, "{:?}", jd.error);
     }
@@ -182,25 +174,17 @@ async fn live_router_embedding_end_to_end() {
 
 /// 실제 모델 호출 + 비용 기록.
 struct Live {
-    model: String,
     cost: Mutex<f64>,
     calls: Mutex<usize>,
 }
 
 #[async_trait]
-impl Judge for Live {
-    async fn judge(&self, system: &str, input: &str, schema: &Value) -> AppResult<Value> {
-        let out = tting_os_model::run_json(tting_os_model::ModelCall {
-            model: &self.model,
-            system,
-            input,
-            schema,
-            timeout: Duration::from_secs(180),
-        })
-        .await?;
+impl JsonModel for Live {
+    async fn run(&self, call: ModelCall<'_>) -> AppResult<ModelOutput> {
+        let out = tting_os_model::run_json(call).await?;
         *self.cost.lock().unwrap() += out.cost_usd;
         *self.calls.lock().unwrap() += 1;
-        Ok(out.value)
+        Ok(out)
     }
 }
 
@@ -215,20 +199,23 @@ async fn live_haiku_conflict_gate_and_community() {
     ) else {
         return;
     };
-    let tmp = tempfile::tempdir().unwrap();
-    let ctx = ctx_with(
-        tmp.path(),
+    let t = fixture_ctx(
         "people:\n  - {handle: alex, me: true}\nvaults:\n  work: {title: window, default: true}\n  home: {title: 개인, personal: true}\nknowledge:\n  community: {max_summaries: 1}\n",
         Some(app.clone()),
         Some(kgp.clone()),
     );
+    let ctx = t.ctx.clone();
     tting_os_knowledge::run_kg_sync(&ctx, false, false)
         .await
         .unwrap();
-    let j = Live {
-        model: "claude-haiku-5-5".into(),
+    let live = Arc::new(Live {
         cost: Mutex::new(0.0),
         calls: Mutex::new(0),
+    });
+    let j = Judge {
+        runner: live.clone(),
+        model: "claude-haiku-5-5".into(),
+        timeout: Duration::from_secs(180),
     };
 
     // 2단 충돌 판정: 확정 결정과 반대되는 후보
@@ -291,7 +278,7 @@ async fn live_haiku_conflict_gate_and_community() {
     assert_eq!(c["communities"]["summarized"], 1);
     eprintln!(
         "[live-model] calls={} cost_usd={:.5}",
-        j.calls.lock().unwrap(),
-        j.cost.lock().unwrap()
+        live.calls.lock().unwrap(),
+        live.cost.lock().unwrap()
     );
 }

@@ -16,7 +16,6 @@ use crate::env::{Account, Body, CollectEnv, Report};
 use crate::mcp;
 
 pub const GRAPHQL: &str = "https://api.linear.app/graphql";
-pub const MCP_URL: &str = "https://mcp.linear.app/mcp";
 
 const QUERY: &str = "query($after: DateTimeOrDuration!, $cursor: String) { issues(first: 100, after: $cursor, filter: {updatedAt: {gt: $after}}, orderBy: updatedAt) { nodes { id identifier title description url createdAt updatedAt completedAt canceledAt dueDate state { name type } assignee { email name } creator { email name } project { id name url } team { key } } pageInfo { hasNextPage endCursor } } }";
 
@@ -228,7 +227,7 @@ async fn fetch_graphql(
 }
 
 async fn fetch_mcp(env: &CollectEnv, acc: &Account, after: DateTime<Utc>) -> AppResult<Vec<Issue>> {
-    let mut s = mcp::connect(env, acc).await?;
+    let mut s = mcp::connect(env.http.as_ref(), env.tokens.as_ref(), acc).await?;
     // 담당자 · 작성자는 id 로 온다 → 이메일로 바꿔 명부와 맞춘다.
     let mut emails = HashMap::new();
     let mut cursor: Option<String> = None;

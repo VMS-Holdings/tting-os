@@ -78,9 +78,13 @@ pub struct KnowledgeOpts {
 }
 
 pub fn opts(cfg: &Config) -> KnowledgeOpts {
-    cfg.section("knowledge")
-        .and_then(|v| serde_yaml::from_value(v.clone()).ok())
-        .unwrap_or_default()
+    let Some(v) = cfg.section("knowledge") else {
+        return KnowledgeOpts::default();
+    };
+    serde_yaml::from_value(v.clone()).unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "invalid knowledge settings, using defaults");
+        KnowledgeOpts::default()
+    })
 }
 
 #[cfg(test)]

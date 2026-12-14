@@ -5,28 +5,20 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use serde_json::{Value, json};
 use tting_os_base::hash::urn_id;
+use tting_os_base::text::clip_line;
 use tting_os_base::{AppError, AppResult};
 use tting_os_db::db_err;
 use tting_os_db::sqlx::{self, FromRow};
 use tting_os_store::items::{ITEM_COLS, Item};
-use tting_os_vault::fm;
-use tting_os_vault::write::{slugify, upsert_doc};
+use tting_os_vault::kst_iso;
+use tting_os_vault::okf::CLOSED_STATES;
+use tting_os_vault::write::{slugify, upsert_json};
 
 use crate::env::EnrichEnv;
 use crate::stages::StageReport;
-
-/// 한 줄로 (공백 정리 + 길이 제한).
-pub fn one_line(s: &str, max: usize) -> String {
-    let t = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    if t.chars().count() <= max {
-        t
-    } else {
-        t.chars().take(max).collect::<String>() + "…"
-    }
-}
 
 /// 파일 이름용 키 (영숫자 · `.` · `-` · `_`).
 pub fn file_key(s: &str) -> String {
@@ -42,10 +34,6 @@ pub fn file_key(s: &str) -> String {
         .collect();
     let k = k.trim_matches(['-', '.']).to_string();
     if k.is_empty() { "item".into() } else { k }
-}
-
-fn kst(t: Option<DateTime<Utc>>) -> Option<String> {
-    t.map(tting_os_vault::kst_iso)
 }
 
 fn vault_of(env: &EnrichEnv, account: Option<&str>) -> Option<String> {
@@ -65,13 +53,7 @@ fn put(
     body: &str,
     counter: &str,
 ) -> AppResult<bool> {
-    let (_, changed) = upsert_doc(
-        &env.paths.vault_root(),
-        vault,
-        rel,
-        &fm::from_json(front),
-        body,
-    )?;
+    let changed = upsert_json(&env.paths.vault_root(), vault, rel, front, body)?;
     if changed {
         rep.bump(counter, 1);
     }
@@ -114,10 +96,9 @@ fn work_key(it: &Item) -> String {
 }
 
 fn is_open(it: &Item) -> bool {
-    !matches!(
-        it.status.as_deref(),
-        Some("done" | "canceled" | "cancelled" | "closed" | "merged")
-    )
+    !it.status
+        .as_deref()
+        .is_some_and(|s| CLOSED_STATES.contains(&s))
 }
 
 /// `episodic/task/{handle}/{key}.md` — 맡겨진 작업 하나.
@@ -140,22 +121,22 @@ pub async fn task_docs(
             "work_item"
         };
         let title = it.title.clone().unwrap_or_else(|| key.clone());
-        let summary = it.meta_str("summary").map(|s| one_line(s, 200));
+        let summary = it.meta_str("summary").map(|s| clip_line(s, 200));
         let front = json!({
             "type": typ,
             "id": format!("task-{key}"),
             "urn_id": urn_id(typ, &it.id),
-            "title": one_line(&title, 160),
+            "title": clip_line(&title, 160),
             "description": summary,
             "status": "stable",
             "state": it.status.clone().unwrap_or_else(|| "open".into()),
             "person": t.handle,
             "qualifiers": {"repo": it.meta_str("repo")},
-            "time": {"phenomenon_at": kst(it.created_at), "result_at": kst(it.updated_at.or(it.created_at))},
+            "time": {"phenomenon_at": it.created_at.map(kst_iso), "result_at": it.updated_at.or(it.created_at).map(kst_iso)},
             "sources": it.url.as_ref().map(|u| vec![json!({"resource": u, "title": key})]),
-            "generated": {"by": tting_os_vault::generated_by(), "at": kst(it.updated_at.or(it.created_at).or(Some(Utc::now())))},
+            "generated": {"by": tting_os_vault::generated_by(), "at": it.updated_at.or(it.created_at).or(Some(Utc::now())).map(kst_iso)},
         });
-        let mut body = format!("# {}\n\n", one_line(&title, 160));
+        let mut body = format!("# {}\n\n", clip_line(&title, 160));
         if let Some(s) = &summary {
             body.push_str(&format!("{s}\n\n"));
         }
@@ -234,7 +215,7 @@ pub fn person_docs(
                 let key = work_key(it);
                 format!(
                     "- [{}](../../episodic/task/{handle}/{key}.md) · {}",
-                    one_line(it.title.as_deref().unwrap_or(&key), 100).replace(['[', ']'], ""),
+                    clip_line(it.title.as_deref().unwrap_or(&key), 100).replace(['[', ']'], ""),
                     it.status.as_deref().unwrap_or("open")
                 )
             })
@@ -248,8 +229,8 @@ pub fn person_docs(
             "description": format!("열린 일 {}건", mine.len()),
             "status": "stable",
             "relations": [{"rel": "about", "to": "./profile.md"}],
-            "time": {"result_at": kst(last)},
-            "generated": {"by": tting_os_vault::generated_by(), "at": kst(last.or(Some(Utc::now())))},
+            "time": {"result_at": last.map(kst_iso)},
+            "generated": {"by": tting_os_vault::generated_by(), "at": last.or(Some(Utc::now())).map(kst_iso)},
         });
         let body = format!("# {name} 맡은 일\n\n{}\n", lines.join("\n"));
         if put(
@@ -282,7 +263,7 @@ pub async fn meeting_docs(env: &EnrichEnv, rep: &mut StageReport) -> AppResult<(
         let at = d.created_at.or(d.updated_at);
         let date = at
             .map(|t| tting_os_vault::kst_iso(t)[..10].to_string())
-            .unwrap_or_else(|| tting_os_vault::today().to_string());
+            .unwrap_or_else(|| tting_os_base::time::today_kst().to_string());
         let title = d.title.clone().unwrap_or_else(|| "회의".into());
         let mut slug = slugify(&title);
         if slug.is_empty() {
@@ -292,7 +273,7 @@ pub async fn meeting_docs(env: &EnrichEnv, rep: &mut StageReport) -> AppResult<(
         let summary = dg
             .get("summary")
             .and_then(Value::as_str)
-            .map(|s| one_line(s, 200));
+            .map(|s| clip_line(s, 200));
         let strs = |k: &str| -> Vec<String> {
             dg.get(k)
                 .and_then(Value::as_array)
@@ -308,7 +289,7 @@ pub async fn meeting_docs(env: &EnrichEnv, rep: &mut StageReport) -> AppResult<(
                         })
                     })
                 })
-                .map(|s| one_line(&s, 300))
+                .map(|s| clip_line(&s, 300))
                 .collect()
         };
         let decisions = strs("decisions");
@@ -317,14 +298,14 @@ pub async fn meeting_docs(env: &EnrichEnv, rep: &mut StageReport) -> AppResult<(
             "type": "episode",
             "id": format!("meeting-{date}-{slug}"),
             "urn_id": urn_id("episode", &d.id),
-            "title": one_line(&title, 160),
+            "title": clip_line(&title, 160),
             "description": summary,
             "status": "stable",
-            "time": {"phenomenon_at": kst(at), "result_at": dg.get("digest_at").and_then(Value::as_str).map(str::to_string).or_else(|| d.meta.get("digest_at").and_then(Value::as_str).map(str::to_string)).or(kst(d.updated_at.or(at)))},
+            "time": {"phenomenon_at": at.map(kst_iso), "result_at": dg.get("digest_at").and_then(Value::as_str).map(str::to_string).or_else(|| d.meta.get("digest_at").and_then(Value::as_str).map(str::to_string)).or(d.updated_at.or(at).map(kst_iso))},
             "sources": d.url.as_ref().map(|u| vec![json!({"resource": u})]),
-            "generated": {"by": tting_os_vault::generated_by(), "at": kst(d.updated_at.or(at).or(Some(Utc::now())))},
+            "generated": {"by": tting_os_vault::generated_by(), "at": d.updated_at.or(at).or(Some(Utc::now())).map(kst_iso)},
         });
-        let mut body = format!("# {}\n\n", one_line(&title, 160));
+        let mut body = format!("# {}\n\n", clip_line(&title, 160));
         if let Some(s) = &summary {
             body.push_str(&format!("{s}\n"));
         }
@@ -388,7 +369,7 @@ pub async fn topic_docs(
         let title = t.title.clone().unwrap_or_else(|| slug.clone());
         let summary = t
             .meta_str("summary")
-            .map(|s| one_line(s, 200))
+            .map(|s| clip_line(s, 200))
             .unwrap_or_default();
         let claims: Vec<Value> = t
             .meta
@@ -411,9 +392,9 @@ pub async fn topic_docs(
             "description": if summary.is_empty() { None } else { Some(summary.clone()) },
             "status": "stable",
             "qualifiers": {"scope": slug},
-            "time": {"result_at": at.clone()},
+            "time": {"result_at": &at},
             "sources": urls.iter().map(|u| json!({"resource": u})).collect::<Vec<_>>(),
-            "generated": {"by": tting_os_vault::generated_by(), "at": at.or_else(|| kst(t.updated_at)).unwrap_or_else(tting_os_vault::now_kst)},
+            "generated": {"by": tting_os_vault::generated_by(), "at": at.or_else(|| t.updated_at.map(kst_iso)).unwrap_or_else(tting_os_vault::now_kst)},
         });
         let mut body = format!("# {title} 요약\n\n{summary}\n");
         if !claims.is_empty() {
@@ -422,7 +403,7 @@ pub async fn topic_docs(
                 let text = c
                     .get("text")
                     .and_then(Value::as_str)
-                    .map(|s| one_line(s, 300))
+                    .map(|s| clip_line(s, 300))
                     .unwrap_or_default();
                 match c.get("url").and_then(Value::as_str) {
                     Some(u) => body.push_str(&format!("- {text} [↗]({u})\n")),
@@ -505,11 +486,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keys_and_lines() {
+    fn file_keys() {
         assert_eq!(file_key("ADSDATA-830"), "ADSDATA-830");
         assert_eq!(file_key("owner/repo#12"), "owner-repo-12");
         assert_eq!(file_key("///"), "item");
-        assert_eq!(one_line("a\n  b\tc", 10), "a b c");
-        assert_eq!(one_line("가나다라마", 3), "가나다…");
     }
 }

@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashSet};
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
+use tting_os_base::text::clip;
 use tting_os_db::db_err;
 use tting_os_db::sqlx::{self, FromRow, PgPool};
 
@@ -174,19 +175,6 @@ pub async fn hot_vectors(pool: &PgPool, model: &str, threshold: i64) -> AppResul
         .fetch_one(pool)
         .await
         .map_err(db_err)
-}
-
-pub async fn kg_semantic(
-    pool: &PgPool,
-    model: &str,
-    v: &[f32],
-    vaults: Option<&[String]>,
-    limit: i64,
-    all_tiers: bool,
-) -> AppResult<Vec<NodeHit>> {
-    kg_semantic_mode(pool, model, v, vaults, limit, all_tiers, VecMode::default())
-        .await
-        .map(|x| x.0)
 }
 
 /// 벡터 검색 + 실제로 쓴 방식 (`true` = 이진 전처리).
@@ -386,22 +374,7 @@ struct AppHit {
     s: f64,
 }
 
-async fn app_query(pool: &PgPool, sql: &str, q: &str, limit: i64) -> Vec<AppHit> {
-    match sqlx::query_as::<_, AppHit>(sql)
-        .bind(q)
-        .bind(limit)
-        .fetch_all(pool)
-        .await
-    {
-        Ok(v) => v,
-        Err(e) => {
-            tracing::debug!(error = %e, "app 검색 건너뜀");
-            Vec::new()
-        }
-    }
-}
-
-/// app DB 후보: 할 일(work) · Run(episode) · 대화(chat). 표가 없으면 조용히 건너뛴다.
+/// app DB 후보: 할 일(work) · Run(episode) · 대화(chat).
 pub async fn app_candidates(pool: &PgPool, q: &str, per_channel: i64) -> AppResult<Vec<Candidate>> {
     let items = "SELECT * FROM (SELECT id, title, left(COALESCE(body,''), 200) AS snippet, status, COALESCE(updated_at, created_at) AS ts,
             GREATEST(similarity(COALESCE(title,''), $1), word_similarity($1, COALESCE(title,'')),
@@ -421,7 +394,13 @@ pub async fn app_candidates(pool: &PgPool, q: &str, per_channel: i64) -> AppResu
         (runs, Bucket::Episode),
         (chats, Bucket::Chat),
     ] {
-        let hits = app_query(pool, sql, q, per_channel).await;
+        let hits = sqlx::query_as::<_, AppHit>(sql)
+            .bind(q)
+            .bind(per_channel)
+            .fetch_all(pool)
+            .await
+            .map_err(db_err)?;
+        let by_id: BTreeMap<&str, &AppHit> = hits.iter().map(|h| (h.id.as_str(), h)).collect();
         let kw = rank_by(&hits.iter().map(|h| (h.id.clone(), h.s)).collect::<Vec<_>>());
         let rec = rank_by(
             &hits
@@ -435,7 +414,9 @@ pub async fn app_candidates(pool: &PgPool, q: &str, per_channel: i64) -> AppResu
             if !seen.insert(id.clone()) {
                 continue;
             }
-            let h = hits.iter().find(|h| h.id == id).unwrap();
+            let Some(h) = by_id.get(id.as_str()) else {
+                continue;
+            };
             out.push(Candidate {
                 id: id.clone(),
                 bucket,
@@ -450,14 +431,10 @@ pub async fn app_candidates(pool: &PgPool, q: &str, per_channel: i64) -> AppResu
                     Truth::Confirmed
                 },
                 qualifier_match: 0.0,
-                title: h.title.clone().unwrap_or_else(|| {
-                    h.snippet
-                        .clone()
-                        .unwrap_or_default()
-                        .chars()
-                        .take(60)
-                        .collect()
-                }),
+                title: h
+                    .title
+                    .clone()
+                    .unwrap_or_else(|| clip(h.snippet.as_deref().unwrap_or_default(), 60)),
                 snippet: h.snippet.clone().unwrap_or_default(),
                 meta: json!({"status": h.status, "ts": h.ts}),
             });

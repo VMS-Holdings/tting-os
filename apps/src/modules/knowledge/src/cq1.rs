@@ -8,6 +8,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tting_os_base::AppResult;
+use tting_os_base::text::clip;
 use tting_os_db::sqlx::{self, PgPool};
 
 use crate::embed::cosine;
@@ -65,12 +66,7 @@ impl WorkDraft {
         format!(
             "[work_item] {} | {}",
             self.title,
-            self.description
-                .as_deref()
-                .unwrap_or("")
-                .chars()
-                .take(240)
-                .collect::<String>()
+            clip(self.description.as_deref().unwrap_or(""), 240)
         )
     }
 }
@@ -96,12 +92,7 @@ pub struct WorkCand {
 
 impl WorkCand {
     pub fn text(&self) -> String {
-        format!(
-            "[{}] {} | {}",
-            self.typ,
-            self.title,
-            self.body.chars().take(240).collect::<String>()
-        )
+        format!("[{}] {} | {}", self.typ, self.title, clip(&self.body, 240))
     }
 }
 
@@ -408,7 +399,7 @@ pub async fn task_candidates(pool: &PgPool, d: &WorkDraft) -> Vec<WorkCand> {
     .fetch_all(pool)
     .await
     .unwrap_or_else(|e| {
-        tracing::debug!(error = %e, "CQ-1 할 일 후보 건너뜀");
+        tracing::debug!(error = %e, "cq-1 task candidates skipped");
         Vec::new()
     });
     rows.into_iter()
@@ -423,7 +414,7 @@ pub async fn task_candidates(pool: &PgPool, d: &WorkDraft) -> Vec<WorkCand> {
                 reference: format!("#{}", r.id),
                 id: r.id,
                 title: r.title.unwrap_or_default(),
-                body: r.body.unwrap_or_default().chars().take(400).collect(),
+                body: clip(r.body.as_deref().unwrap_or_default(), 400),
                 done: status == "done",
                 status,
                 done_at: r.done_at,

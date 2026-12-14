@@ -3,19 +3,21 @@
 //! short(14일, 링크당 +7일, 최대 28일) → long(OKF 파일) → pinned(최대 20건 / 2,000자).
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
-use async_trait::async_trait;
 use chrono::{DateTime, Duration as Dur, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use serde_yaml::Mapping;
 use tting_os_base::hash::{sha256_hex, urn_id};
 use tting_os_base::ids::new_id;
+use tting_os_base::text::{clip, clip_line};
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::Config;
 use tting_os_db::db_err;
 use tting_os_db::sqlx::{self, PgPool};
+use tting_os_model::{JsonModel, LiveModel, ModelCall};
 
 use crate::ontology::TBox;
 use crate::qualifiers::{QualCompat, judge_qualifier_compatibility};
@@ -28,29 +30,32 @@ const PIN_MAX_CHARS: usize = 2000;
 const STAGE2_SIMILARITY: f64 = 0.45;
 const STAGE3_CONFIDENCE: f64 = 0.7;
 
-/// 판정 모델 (시험은 가짜로 바꾼다).
-#[async_trait]
-pub trait Judge: Send + Sync {
-    async fn judge(&self, system: &str, input: &str, schema: &Value) -> AppResult<Value>;
-}
-
-pub struct ModelJudge {
+/// 판정에 쓸 모델 이름 · 시간 제한. 시험은 `runner` 에 가짜를 끼운다.
+#[derive(Clone)]
+pub struct Judge {
+    pub runner: Arc<dyn JsonModel>,
     pub model: String,
     pub timeout: Duration,
 }
 
-#[async_trait]
-impl Judge for ModelJudge {
-    async fn judge(&self, system: &str, input: &str, schema: &Value) -> AppResult<Value> {
-        let out = tting_os_model::run_json(tting_os_model::ModelCall {
+impl Judge {
+    pub fn live(model: String, timeout: Duration) -> Self {
+        Self {
+            runner: Arc::new(LiveModel),
+            model,
+            timeout,
+        }
+    }
+
+    pub async fn judge(&self, system: &str, input: &str, schema: &Value) -> AppResult<Value> {
+        let call = ModelCall {
             model: &self.model,
             system,
             input,
             schema,
             timeout: self.timeout,
-        })
-        .await?;
-        Ok(out.value)
+        };
+        Ok(self.runner.run(call).await?.value)
     }
 }
 
@@ -67,31 +72,18 @@ fn extend_expiry(
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct RememberArgs {
     pub text: String,
-    #[serde(default)]
     pub kind: Option<String>,
-    #[serde(default)]
     pub subject: Option<String>,
-    #[serde(default)]
     pub topic: Option<String>,
-    #[serde(default)]
     pub quote: Option<String>,
-    #[serde(default)]
     pub source_url: Option<String>,
-    #[serde(default)]
     pub source_ref: Option<String>,
-    #[serde(default)]
     pub vault: Option<String>,
-    #[serde(default)]
     pub origin: Option<String>,
-    #[serde(default)]
     pub fact_key: Option<String>,
-    #[serde(default)]
     pub value: Option<String>,
-    #[serde(default)]
     pub qualifiers: Option<Value>,
-    #[serde(default)]
     pub phenomenon_at: Option<String>,
-    #[serde(default)]
     pub relations: Option<Value>,
 }
 
@@ -175,13 +167,7 @@ pub async fn remember(
     } else {
         a.topic.clone().or_else(|| a.subject.clone())
     };
-    let title: String = text
-        .lines()
-        .next()
-        .unwrap_or("")
-        .chars()
-        .take(120)
-        .collect();
+    let title = clip(text.lines().next().unwrap_or(""), 120);
     let quals = a
         .qualifiers
         .clone()
@@ -204,15 +190,15 @@ pub async fn remember(
     let mut stage1 = Vec::new();
 
     // 1-a) 같은 content_hash → 출처 병합 + 링크 연장
-    let dup: Option<(String, String, DateTime<Utc>, Option<DateTime<Utc>>, Value, String)> = sqlx::query_as(
-        "SELECT id, status, created_at, expires_at, sources, tier FROM knowledge_candidates WHERE content_hash = $1 AND vault = $2 AND status IN ('candidate','disputed','confirmed') ORDER BY created_at LIMIT 1",
+    let dup: Option<(String, DateTime<Utc>, Option<DateTime<Utc>>, Value, String)> = sqlx::query_as(
+        "SELECT id, created_at, expires_at, sources, tier FROM knowledge_candidates WHERE content_hash = $1 AND vault = $2 AND status IN ('candidate','disputed','confirmed') ORDER BY created_at LIMIT 1",
     )
     .bind(&hash)
     .bind(&vault)
     .fetch_optional(app)
     .await
     .map_err(db_err)?;
-    if let Some((id, status, created, exp, old_sources, tier)) = dup {
+    if let Some((id, created, exp, old_sources, tier)) = dup {
         let mut merged: Vec<Value> = old_sources.as_array().cloned().unwrap_or_default();
         for s in sources {
             if !merged.contains(&s) {
@@ -231,7 +217,6 @@ pub async fn remember(
             .execute(app)
             .await
             .map_err(db_err)?;
-        let _ = status;
         return Ok(RememberResult {
             id,
             status: "merged".into(),
@@ -504,7 +489,7 @@ pub async fn judge_pending(
     kg: &PgPool,
     vault_root: &Path,
     runtime_dir: &Path,
-    judge: &dyn Judge,
+    judge: &Judge,
     system: &str,
     max: i64,
 ) -> AppResult<usize> {
@@ -541,16 +526,10 @@ pub async fn judge_pending(
         let obody = opath
             .as_deref()
             .and_then(|p| std::fs::read_to_string(vault_root.join(p)).ok())
-            .map(|t| {
-                tting_os_vault::fm::split(&t)
-                    .1
-                    .chars()
-                    .take(1500)
-                    .collect::<String>()
-            })
+            .map(|t| clip(tting_os_vault::fm::split(&t).1, 1500))
             .unwrap_or_default();
         let input = json!({
-            "a": {"type": cand.typ, "title": cand.title, "body": cand.body.chars().take(1500).collect::<String>(), "fact_key": cand.fact_key, "value": cand.value, "qualifiers": cand.qualifiers, "phenomenon_at": cand.phenomenon_at},
+            "a": {"type": cand.typ, "title": cand.title, "body": clip(&cand.body, 1500), "fact_key": cand.fact_key, "value": cand.value, "qualifiers": cand.qualifiers, "phenomenon_at": cand.phenomenon_at},
             "b": {"type": otype, "title": otitle, "body": obody, "fact_key": ofm.get("fact_key"), "value": ofm.get("value"), "qualifiers": oq, "phenomenon_at": ofm.pointer("/time/phenomenon_at")},
         });
         let out = judge
@@ -662,14 +641,7 @@ fn build_frontmatter(
     m.insert(ys("id"), ys(slug));
     m.insert(ys("urn_id"), ys(&urn_id(&c.typ, &c.id)));
     m.insert(ys("title"), ys(&c.title));
-    let desc: String = c
-        .body
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(200)
-        .collect();
+    let desc = clip_line(&c.body, 200);
     if !desc.is_empty() && desc != c.title {
         m.insert(ys("description"), ys(&desc));
     }

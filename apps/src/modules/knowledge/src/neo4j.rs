@@ -20,7 +20,7 @@ fn ne(e: impl std::fmt::Display) -> AppError {
     AppError::unavailable(format!("Neo4j: {e}"))
 }
 
-/// Neo4j 접속 정보. 주소 · 사용자 · DB 는 `config.yml` `kg.neo4j`, 비밀번호는 키 저장소 `kg/neo4j_password` (02 §3).
+/// Neo4j 접속 정보. 주소 · 사용자 · DB 는 `config.yml` `kg.neo4j`, 비밀번호는 키 저장소 `kg/neo4j_password`.
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 #[serde(default)]
 pub struct NeoConn {
@@ -28,10 +28,6 @@ pub struct NeoConn {
     pub user: String,
     pub password: String,
     pub database: Option<String>,
-}
-
-pub fn configured(s: Option<&NeoConn>) -> Option<&NeoConn> {
-    s.filter(|n| !n.uri.trim().is_empty())
 }
 
 pub async fn connect(s: &NeoConn) -> AppResult<Graph> {
@@ -53,7 +49,7 @@ pub async fn connect(s: &NeoConn) -> AppResult<Graph> {
         .map_err(ne)?;
     let g = tokio::time::timeout(CONNECT_TIMEOUT, Graph::connect(cfg))
         .await
-        .map_err(|_| ne("연결 시간 초과"))?
+        .map_err(|_| ne("connect timed out"))?
         .map_err(ne)?;
     Ok(g)
 }
@@ -429,63 +425,6 @@ fn add_hits(hits: &mut Hits, rs: Vec<neo4rs::Row>, ch: &'static str, w: f64) {
     }
 }
 
-/// 가변 길이 계보 (`*1..hops`, hops ≤ 5).
-pub async fn lineage(g: &Graph, query_s: &str, hops: i64) -> AppResult<Value> {
-    let hops = hops.clamp(1, 5);
-    let seeds = rows(
-        g,
-        query("MATCH (n:KnowledgeNode) WHERE n.key = $q OR n.urn_id = $q OR toLower(n.title) CONTAINS toLower($q) RETURN n.key AS key LIMIT 5").param("q", query_s),
-    )
-    .await?;
-    let seeds: Vec<String> = seeds
-        .iter()
-        .filter_map(|r| r.get::<String>("key").ok())
-        .collect();
-    let rs = rows(
-        g,
-        query(&format!(
-            "MATCH p = (s:KnowledgeNode)-[:LINK*1..{hops}]-(t:KnowledgeNode) WHERE s.key IN $seeds
-               AND all(r IN relationships(p) WHERE r.kind = 'rel')
-             UNWIND relationships(p) AS r
-             WITH DISTINCT r RETURN startNode(r).key AS src, endNode(r).key AS dst, r.rel AS rel, r.inferred AS inferred LIMIT 500"
-        ))
-        .param("seeds", seeds.clone()),
-    )
-    .await?;
-    let edges: Vec<Value> = rs
-        .iter()
-        .map(|r| json!({"src": r.get::<String>("src").ok(), "dst": r.get::<String>("dst").ok(), "rel": r.get::<String>("rel").ok(), "inferred": r.get::<bool>("inferred").ok()}))
-        .collect();
-    Ok(json!({"backend": "neo4j", "seeds": seeds, "hops": hops, "edges": edges}))
-}
-
-pub async fn status(g: &Graph) -> AppResult<Value> {
-    let n = rows(g, query("MATCH (n:KnowledgeNode) RETURN count(n) AS c")).await?;
-    let e = rows(
-        g,
-        query("MATCH ()-[x:LINK|RELATED]->() RETURN count(x) AS c"),
-    )
-    .await?;
-    let m = rows(
-        g,
-        query("MATCH (m:TtingOsMeta {id: 'sync'}) RETURN m.commit AS commit, toString(m.at) AS at"),
-    )
-    .await?;
-    let v = rows(
-        g,
-        query("MATCH (n:KnowledgeNode) WHERE n.embedding IS NOT NULL RETURN count(n) AS c"),
-    )
-    .await?;
-    Ok(json!({
-        "reachable": true,
-        "nodes": n.first().and_then(|r| r.get::<i64>("c").ok()),
-        "edges": e.first().and_then(|r| r.get::<i64>("c").ok()),
-        "vectors": v.first().and_then(|r| r.get::<i64>("c").ok()),
-        "commit": m.first().and_then(|r| r.get::<String>("commit").ok()),
-        "synced_at": m.first().and_then(|r| r.get::<String>("at").ok()),
-    }))
-}
-
 /// `settings.test_neo4j` — 연결 + `RETURN 1`.
 pub async fn test(s: &NeoConn) -> Value {
     let t0 = Instant::now();
@@ -493,12 +432,12 @@ pub async fn test(s: &NeoConn) -> Value {
         let g = connect(s).await?;
         let rs = tokio::time::timeout(READ_TIMEOUT, rows(&g, query("RETURN 1 AS ok")))
             .await
-            .map_err(|_| ne("응답 시간 초과"))??;
+            .map_err(|_| ne("read timed out"))??;
         AppResult::Ok(rs.first().and_then(|r| r.get::<i64>("ok").ok()) == Some(1))
     }
     .await;
     match r {
-        Ok(ok) => json!({"ok": ok, "latency_ms": t0.elapsed().as_millis(), "detail": "연결됨"}),
+        Ok(ok) => json!({"ok": ok, "latency_ms": t0.elapsed().as_millis()}),
         Err(e) => {
             json!({"ok": false, "latency_ms": t0.elapsed().as_millis(), "detail": e.to_string()})
         }
