@@ -299,11 +299,11 @@ async fn queue_checks(ctx: &Ctx, out: &mut Vec<Check>) {
         0,
         "tting-os work overview",
     );
-    if let Ok(kg) = ctx.app() {
+    if let Ok(app) = ctx.app_sqlite() {
         count_check(
             out,
             "knowledge candidate backlog",
-            tting_os_knowledge::memory::stale_candidates(kg).await,
+            tting_os_knowledge::memory::stale_candidates(app).await,
             50,
             "Review candidates on the Check screen",
         );

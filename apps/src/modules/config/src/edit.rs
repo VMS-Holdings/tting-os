@@ -306,14 +306,14 @@ mod secret_tests {
 mod tests {
     use super::*;
 
-    const SRC: &str = "# 설정\nlanguage: ko   # 언어\nkg:\n  backend: postgres\n  # neo4j 는 선택\nmodels:\n  conversation: claude-opus-5-5\n  judge: claude-sonnet-5-5\nvaults:\n  window:\n    title: window\n    default: true\n";
+    const SRC: &str = "# 설정\nlanguage: ko   # 언어\ndptool:\n  env: alpha\n  # api 는 선택\nmodels:\n  conversation: claude-opus-5-5\n  judge: claude-sonnet-5-5\nvaults:\n  window:\n    title: window\n    default: true\n";
 
     #[test]
     fn set_existing_scalar_keeps_comments() {
-        let out = edit_yaml_text(SRC, &[EditOp::set(&["kg", "backend"], "neo4j")]).unwrap();
-        assert!(out.contains("  backend: neo4j\n"));
+        let out = edit_yaml_text(SRC, &[EditOp::set(&["dptool", "env"], "prod")]).unwrap();
+        assert!(out.contains("  env: prod\n"));
         assert!(out.contains("# 설정"));
-        assert!(out.contains("  # neo4j 는 선택"));
+        assert!(out.contains("  # api 는 선택"));
         assert_eq!(out.lines().count(), SRC.lines().count());
     }
 
@@ -322,21 +322,22 @@ mod tests {
         let out = edit_yaml_text(
             SRC,
             &[EditOp::set(
-                &["kg", "neo4j", "uri"],
-                "bolt://127.0.0.1:7787",
+                &["dptool", "api", "url"],
+                "http://127.0.0.1:7787",
             )],
         )
         .unwrap();
         let c = crate::parse(&out).unwrap();
-        assert_eq!(c.kg.neo4j.unwrap().uri, "bolt://127.0.0.1:7787");
-        assert_eq!(c.kg.backend, "postgres");
+        let d = c.section("dptool").unwrap();
+        assert_eq!(d["api"]["url"], Value::from("http://127.0.0.1:7787"));
+        assert_eq!(d["env"], Value::from("alpha"));
     }
 
     #[test]
     fn set_new_top_level_section() {
-        let out = edit_yaml_text(SRC, &[EditOp::set(&["dptool", "env"], "alpha")]).unwrap();
+        let out = edit_yaml_text(SRC, &[EditOp::set(&["mytool", "env"], "alpha")]).unwrap();
         let c = crate::parse(&out).unwrap();
-        assert_eq!(c.section("dptool").unwrap()["env"], Value::from("alpha"));
+        assert_eq!(c.section("mytool").unwrap()["env"], Value::from("alpha"));
     }
 
     #[test]
@@ -366,9 +367,9 @@ mod tests {
         fn set_roundtrip(v in "[a-z0-9:_.-]{1,30}") {
             let out = edit_yaml_text(SRC, &[EditOp::set(&["models", "judge"], v.as_str())]).unwrap();
             let c = crate::parse(&out).unwrap();
-            proptest::prop_assert_eq!(c.models.judge, v);
-            proptest::prop_assert_eq!(c.models.conversation, "claude-opus-5-5");
-            proptest::prop_assert_eq!(c.kg.backend, "postgres");
+            proptest::prop_assert_eq!(&c.models.judge, &v);
+            proptest::prop_assert_eq!(c.models.conversation.as_str(), "claude-opus-5-5");
+            proptest::prop_assert_eq!(&c.section("dptool").unwrap()["env"], &Value::from("alpha"));
         }
     }
 }

@@ -1,7 +1,6 @@
 // 고정 자료: settings · workspace · vault · outputs · doctor
 import { emitLocal } from '../api'
-import type { DoctorCheck, KgSettings, SettingsView, Vault, Workspace } from '../api-types'
-import { iso } from './data'
+import type { DoctorCheck, SettingsView, Vault, Workspace } from '../api-types'
 import { FixtureError, type Handlers } from './types'
 
 const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
@@ -47,12 +46,6 @@ const VAULTS: Vault[] = [
   { name: 'personal', title: 'Personal notes', default: false, personal: true, path: `${VAULT_ROOT}/personal` },
 ]
 
-const KG: KgSettings = {
-  backend: 'postgres',
-  neo4j: { uri: 'bolt://127.0.0.1:7689', user: 'neo4j', database: 'neo4j', connected: false },
-  indexed_at: iso(240),
-}
-
 const failDoctor = () => new URLSearchParams(location.search).get('doctor') === 'fail'
 
 function doctor(): DoctorCheck[] {
@@ -86,21 +79,6 @@ export default {
     SETTINGS.revision = `r-${Date.now()}`
     changed('settings')
     return { revision: SETTINGS.revision }
-  },
-  'settings.kg': () => KG,
-  'settings.set_kg': ({ backend, neo4j }) => {
-    KG.backend = backend
-    if (neo4j) KG.neo4j = { ...KG.neo4j, uri: neo4j.uri, user: neo4j.user, connected: false }
-    changed('settings')
-    return null
-  },
-  'settings.test_neo4j': () => {
-    if (KG.neo4j) KG.neo4j.connected = true
-    return { ok: true, detail: 'Neo4j 5.26 · 1,284 nodes · 3,902 relationships' }
-  },
-  'settings.sync_neo4j': () => {
-    KG.indexed_at = new Date().toISOString()
-    return null
   },
   'vault.list': () => ({ items: VAULTS }),
   'vault.save': ({ name, title }) => {

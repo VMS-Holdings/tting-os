@@ -58,6 +58,7 @@ export default function SearchDialog({ open, onOpenChange }: { open: boolean; on
   const kn = useLatest('knowledge.search', { q: query, limit: 6, semantic: true }, { active: open, skip: !query })
   const busy = !!q.trim() && (q.trim() !== query || app.loading || kn.loading)
   const error = app.error ?? kn.error
+  const preparing = !!(app.data?.preparing || kn.data?.preparing)
   const s = app.data?.sections
   const res: Results | null =
     query && (app.data || kn.data)
@@ -150,7 +151,7 @@ export default function SearchDialog({ open, onOpenChange }: { open: boolean; on
           })
         ) : null}
       </CommandList>
-      <div className="flex h-8 items-center border-t border-line px-3 text-min text-ink2">{t('search.hint')}</div>
+      <div className="flex h-8 items-center border-t border-line px-3 text-min text-ink2">{preparing ? t('search.preparing') : t('search.hint')}</div>
     </CommandDialog>
   )
 }

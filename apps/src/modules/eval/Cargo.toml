@@ -16,5 +16,6 @@ serde_yaml.workspace = true
 chrono.workspace = true
 
 [dev-dependencies]
+tting-os-index.workspace = true
 tokio.workspace = true
 tting-os-testkit.workspace = true

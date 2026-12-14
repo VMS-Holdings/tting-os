@@ -1,5 +1,6 @@
-//! e2e: fixture vault → kg sync → 임베딩 3단 캐시 → 검색 → CQ-1/2/3 → remember/review → rebuild.
-//! `TTING_OS_TEST_PG_URL` 일 때만 돈다 (Postgres 127.0.0.1:55432).
+//! e2e: fixture vault → kg sync(graph.sqlite) → 임베딩 캐시 → 검색 → CQ-1/2/3 → remember/review → rebuild.
+
+mod common;
 
 use std::sync::Arc;
 
@@ -8,17 +9,17 @@ use chrono::Utc;
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
 use tting_os_base::chat_models::Engine;
-use tting_os_db::Db;
-use tting_os_db::sqlx;
+use tting_os_index::index_set;
 use tting_os_knowledge::embed::{self, HashEmbedder};
+use tting_os_knowledge::fetch::KgQuery;
 use tting_os_knowledge::memory::{self, Judge, RememberArgs};
 use tting_os_knowledge::queries::{TeamMemoryArgs, TraceArgs};
-use tting_os_knowledge::{cq1, kg, meta};
+use tting_os_knowledge::{cq1, kg, meta, nodes};
 use tting_os_mcp::{ToolCtx, ToolRegistry};
 use tting_os_model::{JsonModel, ModelCall, ModelOutput};
-use tting_os_runtime::Ctx;
-use tting_os_search::fetch::{KgQuery, QualCtx};
-use tting_os_testkit::{Pools, TestCtx, copy_dir, repo_root};
+use tting_os_search::fetch::QualCtx;
+
+use common::{app_exec, app_i64, app_text, graph_i64, idx};
 
 const CONFIG: &str = r#"
 people:
@@ -32,23 +33,6 @@ vaults:
     title: 개인
     personal: true
 "#;
-
-fn fixture_ctx(app: Option<sqlx::PgPool>, kg: Option<sqlx::PgPool>) -> TestCtx {
-    let t = TestCtx::new(
-        CONFIG,
-        Pools {
-            app,
-            kg,
-            ..Default::default()
-        },
-    );
-    copy_dir(
-        &repo_root().join("src/modules/vault/tests/fixtures/good"),
-        &t.paths().vault_root(),
-    );
-    t.paths().ensure().unwrap();
-    t
-}
 
 struct FakeJudge(Value);
 
@@ -74,14 +58,9 @@ fn judge(m: impl JsonModel + 'static) -> Judge {
 
 #[tokio::test]
 async fn fixture_vault_end_to_end() {
-    let Some(kgp) = tting_os_db::testing_db(Db::Kg).await else {
-        return;
-    };
-    let Some(app) = tting_os_db::testing_db(Db::App).await else {
-        return;
-    };
-    let t = fixture_ctx(Some(app.clone()), Some(kgp.clone()));
+    let (t, job) = common::fixture(CONFIG).await;
     let ctx = t.ctx.clone();
+    let app = ctx.app_sqlite().unwrap().clone();
 
     // 1) kg sync
     let rep = tting_os_knowledge::run_kg_sync(&ctx, false, false)
@@ -90,11 +69,12 @@ async fn fixture_vault_end_to_end() {
     assert!(!rep.skipped);
     assert_eq!(rep.validation_errors, 0, "{rep:?}");
     assert!(rep.concepts >= 10);
-    let inferred: Vec<(String, String, String)> =
-        sqlx::query_as("SELECT src, dst, rel FROM edges WHERE inferred ORDER BY 1,2,3")
-            .fetch_all(&kgp)
-            .await
-            .unwrap();
+    let inferred: Vec<(String, String, String)> = nodes::edges(&idx(&ctx).graph, &[])
+        .unwrap()
+        .into_iter()
+        .filter(|e| e.inferred)
+        .map(|e| (e.src, e.dst, e.rel))
+        .collect();
     assert!(inferred.contains(&(
         "work/knowledge:ai-tting/cmdk-scope-old.md".into(),
         "work/knowledge:ai-tting/cmdk-scope.md".into(),
@@ -113,52 +93,49 @@ async fn fixture_vault_end_to_end() {
             .skipped,
         "같은 commit 은 멱등 스킵"
     );
-    let tiers: Vec<(String, String)> =
-        sqlx::query_as("SELECT key, index_tier FROM nodes WHERE kind='concept' ORDER BY key")
-            .fetch_all(&kgp)
-            .await
-            .unwrap();
+    let concepts = nodes::of_kind(&idx(&ctx).graph, "concept").unwrap();
     assert!(
-        tiers
+        concepts
             .iter()
-            .any(|(k, t)| k.ends_with("cmdk-scope-old.md") && t == "warm")
+            .any(|n| n.key.ends_with("cmdk-scope-old.md") && n.index_tier == "warm")
     );
-    let hashes: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM nodes WHERE kind='concept' AND embed_text_hash IS NOT NULL",
-    )
-    .fetch_one(&kgp)
-    .await
-    .unwrap();
-    assert_eq!(hashes as usize, rep.concepts);
+    let hashes = concepts
+        .iter()
+        .filter(|n| n.embed_text_hash.is_some())
+        .count();
+    assert_eq!(hashes, rep.concepts);
 
-    // 2) 임베딩 3단 캐시
-    let texts = kg::owl2vec_texts(&kgp).await.unwrap();
-    let vdir = ctx.paths.vectors_dir();
+    // 2) 임베딩 캐시: 처음엔 임베딩, 다음엔 캐시, 색인을 새로 만들어도 캐시에서 (API 0회)
+    let set = index_set(&ctx).unwrap();
+    let texts = kg::owl2vec_texts(&idx(&ctx).graph).unwrap();
     let he = HashEmbedder::default();
-    let e1 = embed::sync_embeddings(&kgp, &vdir, Some(&he), &texts, false)
+    let e1 = embed::sync_embeddings(&set, &idx(&ctx), Some(&he), &texts, false)
         .await
         .unwrap();
-    assert!(e1.embedded > 0 && e1.restored == 0);
-    let e2 = embed::sync_embeddings(&kgp, &vdir, Some(&he), &texts, false)
+    assert!(e1.embedded > 0 && e1.cached == 0, "{e1:?}");
+    assert!(!idx(&ctx).vectors.is_empty());
+    let e2 = embed::sync_embeddings(&set, &idx(&ctx), Some(&he), &texts, false)
         .await
         .unwrap();
-    assert_eq!(e2.skipped, e1.targets);
+    assert_eq!(e2.cached, e1.targets);
     assert_eq!(e2.api_calls, 0);
-    sqlx::query("DELETE FROM kg_embeddings")
-        .execute(&kgp)
+    job.rebuild().await.unwrap();
+    assert!(idx(&ctx).vectors.is_empty(), "새 색인에는 kg 가 없다");
+    tting_os_knowledge::run_kg_sync(&ctx, false, false)
         .await
         .unwrap();
-    let e3 = embed::sync_embeddings(&kgp, &vdir, None, &texts, false)
+    let texts = kg::owl2vec_texts(&idx(&ctx).graph).unwrap();
+    let e3 = embed::sync_embeddings(&set, &idx(&ctx), None, &texts, false)
         .await
         .unwrap();
-    assert_eq!(e3.restored, e1.embedded, "스냅샷에서 API 0회 복원");
+    assert_eq!(e3.cached, e1.embedded, "캐시에서 API 0회 복원");
     assert_eq!(e3.api_calls, 0);
 
     // 3) 검색: 어휘 + 의미 + 그래프 + 최신성
     let qv = embed::hash_vector("prod 검색 모드는 hybrid");
-    let model = he_model();
-    let cands = tting_os_search::fetch::kg_candidates(
-        &kgp,
+    let model = common::model();
+    let cands = tting_os_knowledge::fetch::kg_candidates(
+        &idx(&ctx),
         &KgQuery {
             q: "검색 모드",
             qvec: Some((&model, &qv)),
@@ -168,23 +145,28 @@ async fn fixture_vault_end_to_end() {
                 ..Default::default()
             },
             per_channel: 20,
-            all_tiers: false,
-            vec_mode: Default::default(),
         },
     )
-    .await
     .unwrap();
     let fused = tting_os_search::fuse(cands, Default::default());
-    assert_eq!(
-        fused[0].candidate.id,
-        "work/knowledge:ai-tting/search-env-prod.md",
+    let pos = |k: &str| {
+        fused
+            .iter()
+            .position(|s| s.candidate.id.ends_with(k))
+            .unwrap()
+    };
+    // 낱말이 같은 alpha 보다 prod 맥락 · 뜻이 맞는 prod 가 위. 더 최근의 ⌘K 결정과는 최신성 차이로 다툰다.
+    assert!(
+        pos("search-env-prod.md") < 2 && pos("search-env-prod.md") < pos("search-env-alpha.md"),
         "{:#?}",
         fused
             .iter()
-            .map(|s| (&s.candidate.id, s.score))
+            .map(|s| (&s.candidate.id, s.score, s.candidate.ranks))
             .collect::<Vec<_>>()
     );
-    assert!(fused[0].channels.contains(&"semantic") && fused[0].channels.contains(&"keyword"));
+    let prod = &fused[pos("search-env-prod.md")];
+    assert!(prod.channels.contains(&"semantic") && prod.channels.contains(&"keyword"));
+    assert_eq!(prod.candidate.ranks.semantic, Some(1));
     let out = tting_os_knowledge::hybrid_search(
         &ctx,
         &tting_os_knowledge::SearchReq {
@@ -226,10 +208,7 @@ async fn fixture_vault_end_to_end() {
             .iter()
             .any(|s| s.candidate.id.starts_with("home/"))
     );
-    let logged: i64 = sqlx::query_scalar("SELECT count(*) FROM search_log")
-        .fetch_one(&app)
-        .await
-        .unwrap();
+    let logged = app_i64(&ctx, "SELECT count(*) FROM search_log").await;
     assert_eq!(logged, 2);
     let misses =
         tting_os_knowledge::search_log::misses(&app, Utc::now() - chrono::Duration::days(1), 10)
@@ -350,10 +329,7 @@ async fn fixture_vault_end_to_end() {
     assert_eq!(m["schema_version"], "1.0");
 
     // 6) CQ-1
-    sqlx::query("INSERT INTO items (id, kind, title, body, source, source_id, url, status, meta, workspace) VALUES ('T1','task','광고그룹 캐시 TTL 줄이기','', 'app','T1', NULL, 'in_progress', '{\"repo\":\"ads-genisys\"}', 'default')")
-        .execute(&app)
-        .await
-        .unwrap();
+    app_exec(&ctx, "INSERT INTO items (id, kind, title, body, source, source_id, url, status, meta, workspace) VALUES ('T1','task','광고그룹 캐시 TTL 줄이기','', 'app','T1', NULL, 'in_progress', '{\"repo\":\"ads-genisys\"}', 'default')").await;
     let d = cq1::WorkDraft {
         title: "ADSDATA-830 캐시 TTL".into(),
         repo: Some("ads-genisys".into()),
@@ -459,12 +435,14 @@ async fn fixture_vault_end_to_end() {
         tting_os_base::time::today_kst(),
     );
     assert!(report.ok, "확정 후에도 OKF 검사 통과: {:#?}", report.errors);
-    let n: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM nodes WHERE fact_key = 'ai-tting:search.mode' AND status = 'stable'",
-    )
-    .fetch_one(&kgp)
-    .await
-    .unwrap();
+    let n = nodes::of_kind(&idx(&ctx).graph, "concept")
+        .unwrap()
+        .into_iter()
+        .filter(|n| {
+            n.fact_key.as_deref() == Some("ai-tting:search.mode")
+                && n.status.as_deref() == Some("stable")
+        })
+        .count();
     assert_eq!(n, 2, "alpha + 새 prod (옛 prod 는 deprecated)");
     assert!(meta::read_lines(&meta::judgments_path(&ctx.paths.runtime_dir())).len() >= 2);
 
@@ -517,7 +495,7 @@ async fn fixture_vault_end_to_end() {
     ));
     let n = memory::judge_pending(
         &app,
-        &kgp,
+        &idx(&ctx),
         &ctx.paths.vault_root(),
         &ctx.paths.runtime_dir(),
         &fake,
@@ -531,27 +509,25 @@ async fn fixture_vault_end_to_end() {
         memory::get_candidate(&app, &r.id).await.unwrap().status,
         "disputed"
     );
-    let open3: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM knowledge_checks WHERE a = $1 AND stage = 3 AND state = 'open'",
+    let open3 = app_i64(
+        &ctx,
+        &format!(
+            "SELECT count(*) FROM knowledge_checks WHERE a = 'cand:{}' AND stage = 3 AND state = 'open'",
+            r.id
+        ),
     )
-    .bind(format!("cand:{}", r.id))
-    .fetch_one(&app)
-    .await
-    .unwrap();
+    .await;
     assert_eq!(open3, 1);
 
     // 11) 출력 사실 추출 (1분 루프 몫)
-    sqlx::query("INSERT INTO outputs (id, target, kind, payload, state, idempotency_key, sent_at) VALUES ('O1','linear','linear_comment','{\"body\":\"배포는 화요일에만 한다\"}','sent','k1', now())")
-        .execute(&app)
-        .await
-        .unwrap();
+    app_exec(&ctx, "INSERT INTO outputs (id, target, kind, payload, state, idempotency_key, sent_at) VALUES ('O1','linear','linear_comment','{\"body\":\"배포는 화요일에만 한다\"}','sent','k1', 1765000000000)").await;
     let tb = tting_os_knowledge::tbox(&ctx).unwrap();
     let ex = judge(FakeJudge(
         json!({"statements": [{"quote": "배포는 화요일에만 한다", "reasoning": "팀 규칙", "type": "rule", "title": "배포는 화요일에만 한다"}]}),
     ));
     let n = tting_os_knowledge::facts::extract_output_facts(
         &app,
-        Some(&kgp),
+        Some(&idx(&ctx)),
         &ctx.config(),
         &tb,
         &ex,
@@ -562,19 +538,20 @@ async fn fixture_vault_end_to_end() {
     .await
     .unwrap();
     assert_eq!(n, 1);
-    let fa: Option<chrono::DateTime<Utc>> =
-        sqlx::query_scalar("SELECT facts_at FROM outputs WHERE id = 'O1'")
-            .fetch_one(&app)
-            .await
-            .unwrap();
-    assert!(fa.is_some());
-    let origin: String = sqlx::query_scalar(
+    assert_eq!(
+        app_i64(
+            &ctx,
+            "SELECT count(*) FROM outputs WHERE id = 'O1' AND facts_at IS NOT NULL"
+        )
+        .await,
+        1
+    );
+    let origin = app_text(
+        &ctx,
         "SELECT origin FROM knowledge_candidates WHERE origin_ref = 'output:O1'",
     )
-    .fetch_one(&app)
-    .await
-    .unwrap();
-    assert_eq!(origin, "output");
+    .await;
+    assert_eq!(origin.as_deref(), Some("output"));
 
     // 12) reaccumulate · export-meta · rebuild (새 kg DB, API 0회)
     std::fs::write(
@@ -590,35 +567,30 @@ async fn fixture_vault_end_to_end() {
         rr["reaccumulate"]["issue_key_edges"].as_u64().unwrap() >= 1,
         "{rr}"
     );
-    let df: i64 = sqlx::query_scalar("SELECT count(*) FROM edges WHERE origin = 'reaccumulate' AND rel = 'derived_from' AND src = 'work/knowledge:ai-tting/cmdk-scope.md' AND dst = 'work/knowledge:work/meeting-816.md'").fetch_one(&kgp).await.unwrap();
+    let df = graph_i64(
+        &ctx,
+        "SELECT count(*) FROM edges WHERE origin = 'reaccumulate' AND rel = 'derived_from' AND src = 'work/knowledge:ai-tting/cmdk-scope.md' AND dst = 'work/knowledge:work/meeting-816.md'",
+    );
     assert_eq!(df, 1);
     assert!(
         rr["reaccumulate"]["supersede_edges"].as_u64().unwrap() >= 2,
         "{rr}"
     );
-    let re1: i64 = sqlx::query_scalar("SELECT count(*) FROM edges WHERE origin = 'reaccumulate'")
-        .fetch_one(&kgp)
-        .await
-        .unwrap();
-    assert!(meta::entity_links_path(&ctx.paths.runtime_dir()).exists());
-    let Some(kg2) = tting_os_db::testing_db(Db::Kg).await else {
-        return;
-    };
-    let ctx2 = Ctx::for_test(
-        ctx.paths.clone(),
-        tting_os_config::parse(CONFIG).unwrap(),
-        Some(app.clone()),
-        None,
-        Some(kg2.clone()),
-        Default::default(),
+    let re1 = graph_i64(
+        &ctx,
+        "SELECT count(*) FROM edges WHERE origin = 'reaccumulate'",
     );
-    let rb = tting_os_knowledge::rebuild(&ctx2).await.unwrap();
-    assert!(rb["embed"]["restored"].as_u64().unwrap() > 0, "{rb}");
+    assert!(meta::entity_links_path(&ctx.paths.runtime_dir()).exists());
+    // 파생 색인을 통째로 다시 만들면 kg 가 비고, rebuild 가 vault · 캐시 · 메타 파일에서 되살린다 (API 0회)
+    job.rebuild().await.unwrap();
+    assert_eq!(graph_i64(&ctx, "SELECT count(*) FROM nodes"), 0);
+    let rb = tting_os_knowledge::rebuild(&ctx).await.unwrap();
+    assert!(rb["embed"]["cached"].as_u64().unwrap() > 0, "{rb}");
     assert_eq!(rb["embed"]["api_calls"], 0);
-    let re: i64 = sqlx::query_scalar("SELECT count(*) FROM edges WHERE origin = 'reaccumulate'")
-        .fetch_one(&kg2)
-        .await
-        .unwrap();
+    let re = graph_i64(
+        &ctx,
+        "SELECT count(*) FROM edges WHERE origin = 'reaccumulate'",
+    );
     assert_eq!(re, re1);
     assert!(re1 >= 1);
 
@@ -678,10 +650,6 @@ async fn fixture_vault_end_to_end() {
         "knowledge.pending",
         "knowledge.review",
         "knowledge.resolve",
-        "settings.kg",
-        "settings.set_kg",
-        "settings.test_neo4j",
-        "settings.sync_neo4j",
         "kg.rebuild",
     ] {
         assert!(rpc.names().contains(&m), "RPC {m}");
@@ -704,9 +672,13 @@ async fn fixture_vault_end_to_end() {
         .await
         .unwrap();
     assert!(!s["items"].as_array().unwrap().is_empty());
-}
-
-fn he_model() -> String {
-    use tting_os_knowledge::embed::Embedder;
-    HashEmbedder::default().model_key()
+    assert_eq!(s["preparing"], false);
+    for gone in [
+        "settings.kg",
+        "settings.set_kg",
+        "settings.test_neo4j",
+        "settings.sync_neo4j",
+    ] {
+        assert!(!rpc.names().contains(&gone), "{gone}");
+    }
 }

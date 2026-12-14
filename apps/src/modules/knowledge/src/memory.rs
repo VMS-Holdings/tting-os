@@ -15,10 +15,13 @@ use tting_os_base::ids::new_id;
 use tting_os_base::text::{clip, clip_line};
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::Config;
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::rusqlite::{Connection, OptionalExtension, Row, params};
+use tting_os_db::{Json, Ms, Store, db_err};
+use tting_os_index::Indexes;
 use tting_os_model::{JsonModel, LiveModel, ModelCall};
+use tting_os_search::trgm;
 
+use crate::nodes::{self, KgNode};
 use crate::ontology::TBox;
 use crate::qualifiers::{QualCompat, judge_qualifier_compatibility};
 
@@ -29,6 +32,11 @@ const PIN_MAX: usize = 20;
 const PIN_MAX_CHARS: usize = 2000;
 const STAGE2_SIMILARITY: f64 = 0.45;
 const STAGE3_CONFIDENCE: f64 = 0.7;
+const STAGE2_MAX: usize = 3;
+const STALE_REVIEW_DAYS: i64 = 7;
+const PENDING_MAX: i64 = 100;
+/// SQL 안의 지금 시각 (UTC 밀리초).
+const NOW_MS: &str = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
 
 /// 판정에 쓸 모델 이름 · 시간 제한. 시험은 `runner` 에 가짜를 끼운다.
 #[derive(Clone)]
@@ -122,8 +130,8 @@ fn person_bundle(tbox: &TBox, t: &str) -> bool {
 
 /// 후보 하나를 넣는다. 1단(자동) 게이트를 여기서 돌리고, 2단 의심 쌍은 `pending` 으로 남긴다.
 pub async fn remember(
-    app: &PgPool,
-    kg: Option<&PgPool>,
+    app: &Store,
+    kg: Option<&Indexes>,
     cfg: &Config,
     tbox: &TBox,
     a: &RememberArgs,
@@ -193,38 +201,56 @@ pub async fn remember(
     let mut stage1 = Vec::new();
 
     // 1-a) 같은 content_hash → 출처 병합 + 링크 연장
-    let dup: Option<(String, DateTime<Utc>, Option<DateTime<Utc>>, Value, String)> = sqlx::query_as(
-        "SELECT id, created_at, expires_at, sources, tier FROM knowledge_candidates WHERE content_hash = $1 AND vault = $2 AND status IN ('candidate','disputed','confirmed') ORDER BY created_at LIMIT 1",
-    )
-    .bind(&hash)
-    .bind(&vault)
-    .fetch_optional(app)
-    .await
-    .map_err(db_err)?;
-    if let Some((id, created, exp, old_sources, tier)) = dup {
-        let mut merged: Vec<Value> = old_sources.as_array().cloned().unwrap_or_default();
-        for s in sources {
-            if !merged.contains(&s) {
-                merged.push(s);
+    let merged = {
+        let (hash, vault) = (hash.clone(), vault.clone());
+        let sources = sources.clone();
+        app.write(move |tx| {
+            let dup = tx
+                .query_row(
+                    "SELECT id, created_at, expires_at, sources, tier FROM knowledge_candidates
+                      WHERE content_hash = ?1 AND vault = ?2 AND status IN ('candidate', 'disputed', 'confirmed')
+                      ORDER BY created_at LIMIT 1",
+                    params![hash, vault],
+                    |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, Ms>(1)?.0,
+                            r.get::<_, Option<Ms>>(2)?.map(|m| m.0),
+                            r.get::<_, Json<Vec<Value>>>(3)?.0,
+                            r.get::<_, String>(4)?,
+                        ))
+                    },
+                )
+                .optional()
+                .map_err(db_err)?;
+            let Some((id, created, exp, mut merged, tier)) = dup else {
+                return Ok(None);
+            };
+            for s in sources {
+                if !merged.contains(&s) {
+                    merged.push(s);
+                }
             }
-        }
-        let new_exp = if tier == "short" {
-            Some(extend_expiry(created, exp, now))
-        } else {
-            exp
-        };
-        sqlx::query("UPDATE knowledge_candidates SET sources = $2, links = links + 1, expires_at = $3 WHERE id = $1")
-            .bind(&id)
-            .bind(Value::Array(merged))
-            .bind(new_exp)
-            .execute(app)
-            .await
+            let new_exp = if tier == "short" {
+                Some(extend_expiry(created, exp, now))
+            } else {
+                exp
+            };
+            tx.execute(
+                "UPDATE knowledge_candidates SET sources = ?2, links = links + 1, expires_at = ?3 WHERE id = ?1",
+                params![id, Json(&merged), new_exp.map(Ms)],
+            )
             .map_err(db_err)?;
+            Ok(Some((id, new_exp)))
+        })
+        .await?
+    };
+    if let Some((id, expires_at)) = merged {
         return Ok(RememberResult {
             id,
             status: "merged".into(),
             stage1: vec!["same_content_hash".into()],
-            expires_at: new_exp,
+            expires_at,
         });
     }
 
@@ -232,20 +258,25 @@ pub async fn remember(
     let cref = format!("cand:{id}");
     let mut status = "candidate".to_string();
     let mut supersedes: Option<String> = None;
-    let mut checks: Vec<(String, String, &'static str, i32, &'static str, String)> = Vec::new(); // (a, b, verdict, stage, state, reason)
+    let mut checks: Vec<Check> = Vec::new();
 
     if let Some(kg) = kg {
         // 1-b) 같은 fact_key 의 확정 지식
         if let Some(fk) = &a.fact_key {
-            let rows: Vec<(String, Value, Value, Option<DateTime<Utc>>, Option<DateTime<Utc>>)> = sqlx::query_as(
-                "SELECT key, qualifiers, frontmatter, phenomenon_at, result_at FROM nodes WHERE kind = 'concept' AND fact_key = $1 AND vault = $2 AND status IS DISTINCT FROM 'deprecated'",
-            )
-            .bind(fk)
-            .bind(&vault)
-            .fetch_all(kg)
-            .await
-            .map_err(db_err)?;
-            for (key, q, fm, p, r) in rows {
+            let rows: Vec<KgNode> = kg
+                .graph
+                .read(|c| {
+                    nodes::query(
+                        c,
+                        "kind = 'concept' AND json_extract(attrs, '$.fact_key') = ?1 AND json_extract(attrs, '$.vault') = ?2",
+                        [fk, &vault],
+                    )
+                })?
+                .into_iter()
+                .filter(|n| n.status.as_deref() != Some("deprecated"))
+                .collect();
+            for n in rows {
+                let fm = &n.frontmatter;
                 let same_value = fm.get("value").map(|v| {
                     norm(
                         &v.as_str()
@@ -253,16 +284,17 @@ pub async fn remember(
                             .unwrap_or_else(|| v.to_string()),
                     )
                 }) == a.value.as_deref().map(norm);
-                match judge_qualifier_compatibility(&quals, &q) {
+                let key = n.key.clone();
+                match judge_qualifier_compatibility(&quals, &n.qualifiers) {
                     QualCompat::ScopedCoexist => {
                         stage1.push(format!("scoped_coexist:{key}"));
-                        checks.push((
-                            cref.clone(),
+                        checks.push(Check::new(
+                            &cref,
                             key,
                             "scoped_coexist",
                             1,
                             "resolved",
-                            "Qualifier 범위가 달라 공존".into(),
+                            "Qualifier 범위가 달라 공존",
                         ));
                     }
                     QualCompat::Same if same_value => {
@@ -279,42 +311,41 @@ pub async fn remember(
                             .pointer("/verified/by")
                             .and_then(Value::as_str)
                             .is_some_and(|b| b.starts_with("human:"));
-                        let old_t = p.or(r);
-                        let newer = match (phen.or(Some(now)), old_t) {
-                            (Some(n), Some(o)) => n > o,
+                        let newer = match (phen.or(Some(now)), n.ts()) {
+                            (Some(x), Some(o)) => x > o,
                             _ => true,
                         };
                         if newer && !human {
                             stage1.push(format!("supersede:{key}"));
                             supersedes = Some(key.clone());
-                            checks.push((
-                                cref.clone(),
+                            checks.push(Check::new(
+                                &cref,
                                 key,
                                 "supersede",
                                 1,
                                 "resolved",
-                                "같은 fact_key·qualifiers 의 더 최신 사실 → 자동 대체".into(),
+                                "같은 fact_key·qualifiers 의 더 최신 사실 → 자동 대체",
                             ));
                         } else if human {
                             stage1.push(format!("human_protected:{key}"));
                             status = "disputed".into();
-                            checks.push((
-                                cref.clone(),
+                            checks.push(Check::new(
+                                &cref,
                                 key,
                                 "contradict",
                                 3,
                                 "open",
-                                "사람이 확정한 지식은 자동으로 덮어쓰지 않습니다".into(),
+                                "사람이 확정한 지식은 자동으로 덮어쓰지 않습니다",
                             ));
                         } else {
                             stage1.push(format!("older_than:{key}"));
-                            checks.push((
-                                cref.clone(),
+                            checks.push(Check::new(
+                                &cref,
                                 key,
                                 "pending",
                                 2,
                                 "open",
-                                "더 오래된 시점의 다른 값".into(),
+                                "더 오래된 시점의 다른 값",
                             ));
                         }
                     }
@@ -323,83 +354,173 @@ pub async fn remember(
         }
         // 2단 의심 쌍: 제목이 비슷한 같은 vault 의 진술
         if tbox.is_claim(&typ) {
-            let sim: Vec<(String,)> = sqlx::query_as(
-                "SELECT key FROM nodes WHERE kind = 'concept' AND vault = $1 AND status IS DISTINCT FROM 'deprecated'
-                   AND type = ANY($3) AND similarity(COALESCE(title,''), $2) > $4 AND NOT (key = ANY($5))
-                 ORDER BY similarity(COALESCE(title,''), $2) DESC LIMIT 3",
-            )
-            .bind(&vault)
-            .bind(&title)
-            .bind(tbox.class_order.iter().filter(|c| tbox.is_claim(c)).cloned().collect::<Vec<_>>())
-            .bind(STAGE2_SIMILARITY as f32)
-            .bind(checks.iter().map(|c| c.1.clone()).collect::<Vec<_>>())
-            .fetch_all(kg)
-            .await
-            .map_err(db_err)?;
-            for (k,) in sim {
-                checks.push((
-                    cref.clone(),
+            let taken: Vec<String> = checks.iter().map(|c| c.b.clone()).collect();
+            let mut sim: Vec<(f64, String)> = kg
+                .graph
+                .read(|c| {
+                    nodes::query(
+                        c,
+                        "kind = 'concept' AND json_extract(attrs, '$.vault') = ?1",
+                        [&vault],
+                    )
+                })?
+                .into_iter()
+                .filter(|n| n.status.as_deref() != Some("deprecated"))
+                .filter(|n| n.typ.as_deref().is_some_and(|t| tbox.is_claim(t)))
+                .filter(|n| !taken.contains(&n.key))
+                .map(|n| {
+                    (
+                        trgm::similarity(n.title.as_deref().unwrap_or_default(), &title),
+                        n.key,
+                    )
+                })
+                .filter(|(s, _)| *s > STAGE2_SIMILARITY)
+                .collect();
+            sim.sort_by(|x, y| {
+                y.0.partial_cmp(&x.0)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then(x.1.cmp(&y.1))
+            });
+            for (_, k) in sim.into_iter().take(STAGE2_MAX) {
+                checks.push(Check::new(
+                    &cref,
                     k,
                     "pending",
                     2,
                     "open",
-                    "제목이 비슷한 확정 진술".into(),
+                    "제목이 비슷한 확정 진술",
                 ));
             }
         }
     }
     let expires = now + Dur::days(SHORT_DAYS);
-    sqlx::query(
-        "INSERT INTO knowledge_candidates (id, vault, bundle, type, title, body, topic, person, fact_key, value, qualifiers, phenomenon_at,
-            sources, tier, status, content_hash, origin, origin_ref, expires_at, quote, relations, supersedes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'short',$14,$15,$16,$17,$18,$19,$20,$21)",
-    )
-    .bind(&id)
-    .bind(&vault)
-    .bind(bundle)
-    .bind(&typ)
-    .bind(&title)
-    .bind(&text)
-    .bind(&topic)
-    .bind(&person)
-    .bind(&a.fact_key)
-    .bind(&a.value)
-    .bind(&quals)
-    .bind(phen)
-    .bind(Value::Array(sources))
-    .bind(&status)
-    .bind(&hash)
-    .bind(&origin)
-    .bind(&a.source_ref)
-    .bind(expires)
-    .bind(a.quote.as_deref().map(tting_os_scrub::scrub))
-    .bind(a.relations.clone().filter(Value::is_array).unwrap_or_else(|| json!([])))
-    .bind(&supersedes)
-    .execute(app)
-    .await
-    .map_err(db_err)?;
-    for (x, y, verdict, stage, state, reason) in checks {
-        sqlx::query(
-            "INSERT INTO knowledge_checks (id, a, b, verdict, stage, state, reason, resolved_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN $6 = 'resolved' THEN now() END) ON CONFLICT (a, b) DO NOTHING",
+    let row = NewCandidate {
+        id: id.clone(),
+        vault,
+        bundle: bundle.into(),
+        typ,
+        title,
+        body: text,
+        topic,
+        person,
+        fact_key: a.fact_key.clone(),
+        value: a.value.clone(),
+        qualifiers: quals,
+        phenomenon_at: phen,
+        sources,
+        status: status.clone(),
+        content_hash: hash,
+        origin,
+        origin_ref: a.source_ref.clone(),
+        expires_at: expires,
+        quote: a.quote.as_deref().map(tting_os_scrub::scrub),
+        relations: a
+            .relations
+            .clone()
+            .filter(Value::is_array)
+            .unwrap_or_else(|| json!([])),
+        supersedes,
+    };
+    app.write(move |tx| {
+        tx.execute(
+            "INSERT INTO knowledge_candidates (id, vault, bundle, type, title, body, topic, person, fact_key, value, qualifiers, phenomenon_at,
+                sources, tier, status, content_hash, origin, origin_ref, expires_at, quote, relations, supersedes)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,'short',?14,?15,?16,?17,?18,?19,?20,?21)",
+            params![
+                row.id, row.vault, row.bundle, row.typ, row.title, row.body, row.topic, row.person, row.fact_key,
+                row.value, Json(&row.qualifiers), row.phenomenon_at.map(Ms), Json(&row.sources), row.status,
+                row.content_hash, row.origin, row.origin_ref, Ms(row.expires_at), row.quote, Json(&row.relations),
+                row.supersedes
+            ],
         )
-        .bind(format!("chk_{}", new_id()))
-        .bind(x)
-        .bind(y)
-        .bind(verdict)
-        .bind(stage)
-        .bind(state)
-        .bind(reason)
-        .execute(app)
-        .await
         .map_err(db_err)?;
-    }
+        for c in &checks {
+            insert_check(tx, c)?;
+        }
+        Ok(())
+    })
+    .await?;
     Ok(RememberResult {
         id,
         status,
         stage1,
         expires_at: Some(expires),
     })
+}
+
+/// 판정 한 쌍 (a, b, 판정, 단계, 상태, 이유).
+struct Check {
+    a: String,
+    b: String,
+    verdict: &'static str,
+    stage: i64,
+    state: &'static str,
+    reason: &'static str,
+}
+
+impl Check {
+    fn new(
+        a: &str,
+        b: String,
+        verdict: &'static str,
+        stage: i64,
+        state: &'static str,
+        reason: &'static str,
+    ) -> Self {
+        Self {
+            a: a.to_string(),
+            b,
+            verdict,
+            stage,
+            state,
+            reason,
+        }
+    }
+}
+
+fn insert_check(c: &Connection, k: &Check) -> AppResult<()> {
+    c.execute(
+        &format!(
+            "INSERT INTO knowledge_checks (id, a, b, verdict, stage, state, reason, resolved_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, CASE WHEN ?6 = 'resolved' THEN {NOW_MS} END)
+             ON CONFLICT (a, b) DO NOTHING"
+        ),
+        params![
+            format!("chk_{}", new_id()),
+            k.a,
+            k.b,
+            k.verdict,
+            k.stage,
+            k.state,
+            k.reason
+        ],
+    )
+    .map_err(db_err)?;
+    Ok(())
+}
+
+struct NewCandidate {
+    id: String,
+    vault: String,
+    bundle: String,
+    typ: String,
+    title: String,
+    body: String,
+    topic: Option<String>,
+    person: Option<String>,
+    fact_key: Option<String>,
+    value: Option<String>,
+    qualifiers: Value,
+    phenomenon_at: Option<DateTime<Utc>>,
+    sources: Vec<Value>,
+    status: String,
+    content_hash: String,
+    origin: String,
+    origin_ref: Option<String>,
+    expires_at: DateTime<Utc>,
+    quote: Option<String>,
+    relations: Value,
+    supersedes: Option<String>,
 }
 
 fn conflict_schema() -> Value {
@@ -414,12 +535,11 @@ fn conflict_schema() -> Value {
     })
 }
 
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Candidate {
     pub id: String,
     pub vault: String,
     pub bundle: String,
-    #[sqlx(rename = "type")]
     #[serde(rename = "type")]
     pub typ: String,
     pub title: String,
@@ -433,7 +553,7 @@ pub struct Candidate {
     pub sources: Value,
     pub tier: String,
     pub status: String,
-    pub links: i32,
+    pub links: i64,
     pub origin: String,
     pub origin_ref: Option<String>,
     pub expires_at: Option<DateTime<Utc>>,
@@ -447,22 +567,99 @@ pub struct Candidate {
     pub supersedes: Option<String>,
 }
 
-pub const CAND_COLS: &str = "id, vault, bundle, type, title, body, topic, person, fact_key, value, qualifiers, phenomenon_at, sources, tier, status, links,
+pub(crate) const CAND_COLS: &str = "id, vault, bundle, type, title, body, topic, person, fact_key, value, qualifiers, phenomenon_at, sources, tier, status, links,
   origin, origin_ref, expires_at, file_path, created_at, decided_at, decided_by, quote, urn_id, relations, supersedes";
 
-pub async fn get_candidate(app: &PgPool, id: &str) -> AppResult<Candidate> {
-    sqlx::query_as(&format!(
-        "SELECT {CAND_COLS} FROM knowledge_candidates WHERE id = $1"
-    ))
-    .bind(id)
-    .fetch_optional(app)
+fn ms(r: &Row<'_>, i: usize) -> tting_os_db::rusqlite::Result<Option<DateTime<Utc>>> {
+    Ok(r.get::<_, Option<Ms>>(i)?.map(|m| m.0))
+}
+
+pub(crate) fn cand_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Candidate> {
+    Ok(Candidate {
+        id: r.get(0)?,
+        vault: r.get(1)?,
+        bundle: r.get(2)?,
+        typ: r.get(3)?,
+        title: r.get(4)?,
+        body: r.get(5)?,
+        topic: r.get(6)?,
+        person: r.get(7)?,
+        fact_key: r.get(8)?,
+        value: r.get(9)?,
+        qualifiers: r.get::<_, Json<Value>>(10)?.0,
+        phenomenon_at: ms(r, 11)?,
+        sources: r.get::<_, Json<Value>>(12)?.0,
+        tier: r.get(13)?,
+        status: r.get(14)?,
+        links: r.get(15)?,
+        origin: r.get(16)?,
+        origin_ref: r.get(17)?,
+        expires_at: ms(r, 18)?,
+        file_path: r.get(19)?,
+        created_at: r.get::<_, Ms>(20)?.0,
+        decided_at: ms(r, 21)?,
+        decided_by: r.get(22)?,
+        quote: r.get(23)?,
+        urn_id: r.get(24)?,
+        relations: r.get::<_, Json<Value>>(25)?.0,
+        supersedes: r.get(26)?,
+    })
+}
+
+pub(crate) fn candidates_where(
+    c: &Connection,
+    where_sql: &str,
+    p: impl tting_os_db::rusqlite::Params,
+) -> AppResult<Vec<Candidate>> {
+    let sql = format!("SELECT {CAND_COLS} FROM knowledge_candidates WHERE {where_sql}");
+    let mut st = c.prepare_cached(&sql).map_err(db_err)?;
+    let rows = st.query_map(p, cand_row).map_err(db_err)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+}
+
+pub async fn get_candidate(app: &Store, id: &str) -> AppResult<Candidate> {
+    let id = id.to_string();
+    app.read(move |c| {
+        candidates_where(c, "id = ?1", [&id])?
+            .pop()
+            .ok_or_else(|| AppError::not_found(format!("candidate {id}")))
+    })
     .await
-    .map_err(db_err)?
-    .ok_or_else(|| AppError::not_found(format!("candidate {id}")))
+}
+
+/// 한 문장 쓰기 (바뀐 행 수).
+async fn exec(app: &Store, sql: String, args: Vec<Value>) -> AppResult<usize> {
+    app.write(move |tx| {
+        let params: Vec<SqlArg> = args.into_iter().map(SqlArg).collect();
+        tx.execute(&sql, tting_os_db::rusqlite::params_from_iter(params.iter()))
+            .map_err(db_err)
+    })
+    .await
+}
+
+/// JSON 값을 SQLite 값으로: 글 · 수 · 참거짓 · null.
+struct SqlArg(Value);
+
+impl tting_os_db::rusqlite::ToSql for SqlArg {
+    fn to_sql(
+        &self,
+    ) -> tting_os_db::rusqlite::Result<tting_os_db::rusqlite::types::ToSqlOutput<'_>> {
+        use tting_os_db::rusqlite::types::{ToSqlOutput, Value as Sv};
+        Ok(ToSqlOutput::Owned(match &self.0 {
+            Value::Null => Sv::Null,
+            Value::Bool(b) => Sv::Integer(*b as i64),
+            Value::Number(n) => match n.as_i64() {
+                Some(i) => Sv::Integer(i),
+                None => Sv::Real(n.as_f64().unwrap_or_default()),
+            },
+            Value::String(s) => Sv::Text(s.clone()),
+            other => Sv::Text(other.to_string()),
+        }))
+    }
 }
 
 async fn record_truth(
-    app: &PgPool,
+    app: &Store,
     runtime_dir: &Path,
     subject: &str,
     verdict: &str,
@@ -470,38 +667,64 @@ async fn record_truth(
     reason: Option<&str>,
     other: Option<&str>,
 ) -> AppResult<()> {
-    let row: (i64, DateTime<Utc>) = sqlx::query_as("INSERT INTO truth_judgments (subject, verdict, decided_by, reason, other) VALUES ($1,$2,$3,$4,$5) RETURNING id, at")
-        .bind(subject)
-        .bind(verdict)
-        .bind(by)
-        .bind(reason)
-        .bind(other)
-        .fetch_one(app)
-        .await
-        .map_err(db_err)?;
-    crate::meta::append_judgment(
-        runtime_dir,
-        &json!({"id": row.0, "subject": subject, "verdict": verdict, "decided_by": by, "reason": reason, "other": other, "at": row.1}),
-    );
+    let row = json!({"subject": subject, "verdict": verdict, "decided_by": by, "reason": reason, "other": other});
+    let args = row.clone();
+    let (id, at): (i64, DateTime<Utc>) = app
+        .write(move |tx| {
+            tx.query_row(
+                "INSERT INTO truth_judgments (subject, verdict, decided_by, reason, other) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id, at",
+                params![
+                    args["subject"].as_str(),
+                    args["verdict"].as_str(),
+                    args["decided_by"].as_str(),
+                    args["reason"].as_str(),
+                    args["other"].as_str()
+                ],
+                |r| Ok((r.get(0)?, r.get::<_, Ms>(1)?.0)),
+            )
+            .map_err(db_err)
+        })
+        .await?;
+    let mut row = row;
+    row["id"] = json!(id);
+    row["at"] = json!(at);
+    crate::meta::append_judgment(runtime_dir, &row);
     Ok(())
+}
+
+async fn resolve_unrelated(app: &Store, chk: &str, reason: &str) -> AppResult<()> {
+    exec(
+        app,
+        format!("UPDATE knowledge_checks SET state = 'resolved', verdict = 'unrelated', resolved_at = {NOW_MS}, reason = ?2 WHERE id = ?1"),
+        vec![json!(chk), json!(reason)],
+    )
+    .await
+    .map(drop)
 }
 
 /// 열린 2단 판정을 최대 `max` 건 처리한다. 처리 건수.
 pub async fn judge_pending(
-    app: &PgPool,
-    kg: &PgPool,
+    app: &Store,
+    kg: &Indexes,
     vault_root: &Path,
     runtime_dir: &Path,
     judge: &Judge,
     system: &str,
     max: i64,
 ) -> AppResult<usize> {
-    let rows: Vec<(String, String, String)> =
-        sqlx::query_as("SELECT id, a, b FROM knowledge_checks WHERE stage = 2 AND verdict = 'pending' AND state = 'open' ORDER BY created_at LIMIT $1")
-            .bind(max)
-            .fetch_all(app)
-            .await
-            .map_err(db_err)?;
+    let rows: Vec<(String, String, String)> = app
+        .read(move |c| {
+            let mut st = c
+                .prepare_cached(
+                    "SELECT id, a, b FROM knowledge_checks WHERE stage = 2 AND verdict = 'pending' AND state = 'open' ORDER BY created_at LIMIT ?1",
+                )
+                .map_err(db_err)?;
+            let rows = st
+                .query_map([max], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .map_err(db_err)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+        })
+        .await?;
     let mut n = 0;
     for (chk, a, b) in rows {
         let Some(cid) = a.strip_prefix("cand:") else {
@@ -510,30 +733,24 @@ pub async fn judge_pending(
         let cand = match get_candidate(app, cid).await {
             Ok(c) => c,
             Err(_) => {
-                sqlx::query("UPDATE knowledge_checks SET state = 'resolved', verdict = 'unrelated', resolved_at = now(), reason = '후보 없음' WHERE id = $1").bind(&chk).execute(app).await.map_err(db_err)?;
+                resolve_unrelated(app, &chk, "후보 없음").await?;
                 continue;
             }
         };
-        let other: Option<(Option<String>, Option<String>, Option<String>, Value, Value)> =
-            sqlx::query_as(
-                "SELECT type, title, path, qualifiers, frontmatter FROM nodes WHERE key = $1",
-            )
-            .bind(&b)
-            .fetch_optional(kg)
-            .await
-            .map_err(db_err)?;
-        let Some((otype, otitle, opath, oq, ofm)) = other else {
-            sqlx::query("UPDATE knowledge_checks SET state = 'resolved', verdict = 'unrelated', resolved_at = now(), reason = '대상 노드 없음' WHERE id = $1").bind(&chk).execute(app).await.map_err(db_err)?;
+        let Some(other) = nodes::get(&kg.graph, &b)? else {
+            resolve_unrelated(app, &chk, "대상 노드 없음").await?;
             continue;
         };
-        let obody = opath
+        let ofm = &other.frontmatter;
+        let obody = other
+            .path
             .as_deref()
             .and_then(|p| std::fs::read_to_string(vault_root.join(p)).ok())
             .map(|t| clip(tting_os_vault::fm::split(&t).1, 1500))
             .unwrap_or_default();
         let input = json!({
             "a": {"type": cand.typ, "title": cand.title, "body": clip(&cand.body, 1500), "fact_key": cand.fact_key, "value": cand.value, "qualifiers": cand.qualifiers, "phenomenon_at": cand.phenomenon_at},
-            "b": {"type": otype, "title": otitle, "body": obody, "fact_key": ofm.get("fact_key"), "value": ofm.get("value"), "qualifiers": oq, "phenomenon_at": ofm.pointer("/time/phenomenon_at")},
+            "b": {"type": other.typ, "title": other.title, "body": obody, "fact_key": ofm.get("fact_key"), "value": ofm.get("value"), "qualifiers": other.qualifiers, "phenomenon_at": ofm.pointer("/time/phenomenon_at")},
         });
         let out = judge
             .judge(
@@ -557,7 +774,7 @@ pub async fn judge_pending(
             .pointer("/verified/by")
             .and_then(Value::as_str)
             .is_some_and(|x| x.starts_with("human:"));
-        let both_decisions = cand.typ == "decision" && otype.as_deref() == Some("decision");
+        let both_decisions = cand.typ == "decision" && other.typ.as_deref() == Some("decision");
         let (stage, state, v) = match verdict.as_str() {
             "contradict" if both_decisions || human || conf < STAGE3_CONFIDENCE => {
                 (3, "open", "contradict")
@@ -568,19 +785,21 @@ pub async fn judge_pending(
             "scoped_coexist" => (2, "resolved", "scoped_coexist"),
             _ => (2, "resolved", "unrelated"),
         };
-        sqlx::query("UPDATE knowledge_checks SET verdict = $2, stage = $3, state = $4, reason = $5, confidence = $6, resolved_at = CASE WHEN $4 = 'resolved' THEN now() END WHERE id = $1")
-            .bind(&chk)
-            .bind(v)
-            .bind(stage)
-            .bind(state)
-            .bind(&reason)
-            .bind(conf as f32)
-            .execute(app)
-            .await
-            .map_err(db_err)?;
+        exec(
+            app,
+            format!("UPDATE knowledge_checks SET verdict = ?2, stage = ?3, state = ?4, reason = ?5, confidence = ?6,
+               resolved_at = CASE WHEN ?4 = 'resolved' THEN {NOW_MS} END WHERE id = ?1"),
+            vec![json!(chk), json!(v), json!(stage), json!(state), json!(reason), json!(conf)],
+        )
+        .await?;
         match v {
             "contradict" => {
-                sqlx::query("UPDATE knowledge_candidates SET status = 'disputed' WHERE id = $1 AND status = 'candidate'").bind(cid).execute(app).await.map_err(db_err)?;
+                exec(
+                    app,
+                    "UPDATE knowledge_candidates SET status = 'disputed' WHERE id = ?1 AND status = 'candidate'".into(),
+                    vec![json!(cid)],
+                )
+                .await?;
                 record_truth(
                     app,
                     runtime_dir,
@@ -593,7 +812,12 @@ pub async fn judge_pending(
                 .await?;
             }
             "supersede" if state == "resolved" => {
-                sqlx::query("UPDATE knowledge_candidates SET supersedes = COALESCE(supersedes, $2) WHERE id = $1").bind(cid).bind(&b).execute(app).await.map_err(db_err)?;
+                exec(
+                    app,
+                    "UPDATE knowledge_candidates SET supersedes = coalesce(supersedes, ?2) WHERE id = ?1".into(),
+                    vec![json!(cid), json!(b)],
+                )
+                .await?;
             }
             "scoped_coexist" => {
                 record_truth(
@@ -713,14 +937,31 @@ fn build_frontmatter(
 }
 
 /// pinned 상한 확인 (kg pinned 노드 + pinned 후보).
-async fn check_pin_cap(app: &PgPool, kg: Option<&PgPool>, extra: &Candidate) -> AppResult<()> {
-    let mut items: Vec<String> = sqlx::query_scalar("SELECT title || ' ' || body FROM knowledge_candidates WHERE tier = 'pinned' AND status = 'confirmed' AND file_path IS NULL")
-        .fetch_all(app)
-        .await
-        .map_err(db_err)?;
+async fn check_pin_cap(app: &Store, kg: Option<&Indexes>, extra: &Candidate) -> AppResult<()> {
+    let mut items: Vec<String> = app
+        .read(|c| {
+            let mut st = c
+                .prepare_cached(
+                    "SELECT title || ' ' || body FROM knowledge_candidates WHERE tier = 'pinned' AND status = 'confirmed' AND file_path IS NULL",
+                )
+                .map_err(db_err)?;
+            let rows = st.query_map([], |r| r.get(0)).map_err(db_err)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+        })
+        .await?;
     if let Some(kg) = kg {
-        let k: Vec<String> = sqlx::query_scalar("SELECT COALESCE(title,'') || ' ' || COALESCE(description,'') FROM nodes WHERE kind = 'concept' AND pinned").fetch_all(kg).await.map_err(db_err)?;
-        items.extend(k);
+        items.extend(
+            nodes::of_kind(&kg.graph, "concept")?
+                .into_iter()
+                .filter(|n| n.pinned)
+                .map(|n| {
+                    format!(
+                        "{} {}",
+                        n.title.unwrap_or_default(),
+                        n.description.unwrap_or_default()
+                    )
+                }),
+        );
     }
     items.push(format!("{} {}", extra.title, extra.body));
     let chars: usize = items.iter().map(|s| s.chars().count()).sum();
@@ -735,8 +976,8 @@ async fn check_pin_cap(app: &PgPool, kg: Option<&PgPool>, extra: &Candidate) -> 
 }
 
 pub struct ReviewCtx<'a> {
-    pub app: &'a PgPool,
-    pub kg: Option<&'a PgPool>,
+    pub app: &'a Store,
+    pub kg: Option<&'a Indexes>,
     pub vault_root: &'a Path,
     pub runtime_dir: &'a Path,
     pub verified_by: String,
@@ -756,7 +997,12 @@ pub async fn review(rc: &ReviewCtx<'_>, id: &str, verdict: &str) -> AppResult<Re
     }
     match verdict {
         "reject" => {
-            sqlx::query("UPDATE knowledge_candidates SET status = 'rejected', decided_at = now(), decided_by = 'human' WHERE id = $1").bind(id).execute(rc.app).await.map_err(db_err)?;
+            exec(
+                rc.app,
+                format!("UPDATE knowledge_candidates SET status = 'rejected', decided_at = {NOW_MS}, decided_by = 'human' WHERE id = ?1"),
+                vec![json!(id)],
+            )
+            .await?;
             record_truth(
                 rc.app,
                 rc.runtime_dir,
@@ -790,11 +1036,12 @@ pub async fn review(rc: &ReviewCtx<'_>, id: &str, verdict: &str) -> AppResult<Re
                         },
                     )?;
                 }
-                sqlx::query("UPDATE knowledge_candidates SET tier = 'pinned' WHERE id = $1")
-                    .bind(id)
-                    .execute(rc.app)
-                    .await
-                    .map_err(db_err)?;
+                exec(
+                    rc.app,
+                    "UPDATE knowledge_candidates SET tier = 'pinned' WHERE id = ?1".into(),
+                    vec![json!(id)],
+                )
+                .await?;
                 return Ok(ReviewResult {
                     id: id.into(),
                     status: "confirmed".into(),
@@ -804,17 +1051,11 @@ pub async fn review(rc: &ReviewCtx<'_>, id: &str, verdict: &str) -> AppResult<Re
             }
             let mut sup_to: Option<String> = None;
             let mut sup_path: Option<String> = None;
-            if let (Some(k), Some(kg)) = (&c.supersedes, rc.kg) {
-                let r: Option<(Option<String>, Option<String>)> =
-                    sqlx::query_as("SELECT urn_id, path FROM nodes WHERE key = $1")
-                        .bind(k)
-                        .fetch_optional(kg)
-                        .await
-                        .map_err(db_err)?;
-                if let Some((u, p)) = r {
-                    sup_to = u;
-                    sup_path = p;
-                }
+            if let (Some(k), Some(kg)) = (&c.supersedes, rc.kg)
+                && let Some(n) = nodes::get(&kg.graph, k)?
+            {
+                sup_to = n.urn_id;
+                sup_path = n.path;
             }
             let date = &rc.now_iso[..10];
             let slug_base = tting_os_vault::write::slugify(&c.title);
@@ -867,16 +1108,13 @@ pub async fn review(rc: &ReviewCtx<'_>, id: &str, verdict: &str) -> AppResult<Re
             }
             let urn = tting_os_vault::fm::get_str(&fm, "urn_id");
             let rel_in_vault = rel.clone();
-            sqlx::query(
-                "UPDATE knowledge_candidates SET status = 'confirmed', tier = $2, file_path = $3, urn_id = $4, decided_at = now(), decided_by = 'human', expires_at = NULL WHERE id = $1",
+            exec(
+                rc.app,
+                format!("UPDATE knowledge_candidates SET status = 'confirmed', tier = ?2, file_path = ?3, urn_id = ?4,
+                   decided_at = {NOW_MS}, decided_by = 'human', expires_at = NULL WHERE id = ?1"),
+                vec![json!(id), json!(if pin { "pinned" } else { "long" }), json!(rel_in_vault), json!(urn)],
             )
-            .bind(id)
-            .bind(if pin { "pinned" } else { "long" })
-            .bind(&rel_in_vault)
-            .bind(&urn)
-            .execute(rc.app)
-            .await
-            .map_err(db_err)?;
+            .await?;
             record_truth(
                 rc.app,
                 rc.runtime_dir,
@@ -914,63 +1152,71 @@ pub async fn review(rc: &ReviewCtx<'_>, id: &str, verdict: &str) -> AppResult<Re
 
 /// `resolve_conflict`: keep_a · keep_b · coexist · dismiss.
 pub async fn resolve(
-    app: &PgPool,
-    kg: Option<&PgPool>,
+    app: &Store,
+    kg: Option<&Indexes>,
     vault_root: &Path,
     runtime_dir: &Path,
     id: &str,
     resolution: &str,
 ) -> AppResult<Value> {
-    let (a, b, state): (String, String, String) =
-        sqlx::query_as("SELECT a, b, state FROM knowledge_checks WHERE id = $1")
-            .bind(id)
-            .fetch_optional(app)
-            .await
+    let key = id.to_string();
+    let (a, b, state): (String, String, String) = app
+        .read(move |c| {
+            c.query_row(
+                "SELECT a, b, state FROM knowledge_checks WHERE id = ?1",
+                [&key],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
             .map_err(db_err)?
-            .ok_or_else(|| AppError::not_found(format!("conflict {id}")))?;
+            .ok_or_else(|| AppError::not_found(format!("conflict {key}")))
+        })
+        .await?;
     if state == "resolved" {
         return Err(AppError::conflict("conflict already resolved"));
     }
     let cand = a.strip_prefix("cand:").map(str::to_string);
+    let reopen = "UPDATE knowledge_candidates SET status = 'candidate' WHERE id = ?1 AND status = 'disputed'";
     let verdict = match resolution {
         "keep_a" => {
             if let Some(c) = &cand {
-                sqlx::query("UPDATE knowledge_candidates SET supersedes = $2, status = 'candidate' WHERE id = $1").bind(c).bind(&b).execute(app).await.map_err(db_err)?;
+                exec(
+                    app,
+                    "UPDATE knowledge_candidates SET supersedes = ?2, status = 'candidate' WHERE id = ?1".into(),
+                    vec![json!(c), json!(b)],
+                )
+                .await?;
             }
-            if let (Some(kg), None) = (kg, &cand) {
+            if let (Some(kg), None) = (kg, &cand)
+                && let Some(p) = nodes::get(&kg.graph, &b)?.and_then(|n| n.path)
+            {
                 // 노드 ↔ 노드: b 를 deprecated
-                if let Some(p) =
-                    sqlx::query_scalar::<_, Option<String>>("SELECT path FROM nodes WHERE key = $1")
-                        .bind(&b)
-                        .fetch_optional(kg)
-                        .await
-                        .map_err(db_err)?
-                        .flatten()
-                {
-                    tting_os_vault::write::update_frontmatter(vault_root, &p, |m| {
-                        m.insert(ys("status"), ys("deprecated"));
-                    })?;
-                }
+                tting_os_vault::write::update_frontmatter(vault_root, &p, |m| {
+                    m.insert(ys("status"), ys("deprecated"));
+                })?;
             }
             "supersede"
         }
         "keep_b" => {
             if let Some(c) = &cand {
-                sqlx::query("UPDATE knowledge_candidates SET status = 'rejected', decided_at = now(), decided_by = 'human' WHERE id = $1").bind(c).execute(app).await.map_err(db_err)?;
+                exec(
+                    app,
+                    format!("UPDATE knowledge_candidates SET status = 'rejected', decided_at = {NOW_MS}, decided_by = 'human' WHERE id = ?1"),
+                    vec![json!(c)],
+                )
+                .await?;
             }
             "contradict"
         }
-        "coexist" => {
+        "coexist" | "dismiss" => {
             if let Some(c) = &cand {
-                sqlx::query("UPDATE knowledge_candidates SET status = 'candidate' WHERE id = $1 AND status = 'disputed'").bind(c).execute(app).await.map_err(db_err)?;
+                exec(app, reopen.into(), vec![json!(c)]).await?;
             }
-            "scoped_coexist"
-        }
-        "dismiss" => {
-            if let Some(c) = &cand {
-                sqlx::query("UPDATE knowledge_candidates SET status = 'candidate' WHERE id = $1 AND status = 'disputed'").bind(c).execute(app).await.map_err(db_err)?;
+            if resolution == "coexist" {
+                "scoped_coexist"
+            } else {
+                "unrelated"
             }
-            "unrelated"
         }
         r => {
             return Err(AppError::invalid(format!(
@@ -978,13 +1224,12 @@ pub async fn resolve(
             )));
         }
     };
-    sqlx::query("UPDATE knowledge_checks SET state = 'resolved', verdict = $2, resolution = $3, resolved_at = now() WHERE id = $1")
-        .bind(id)
-        .bind(verdict)
-        .bind(resolution)
-        .execute(app)
-        .await
-        .map_err(db_err)?;
+    exec(
+        app,
+        format!("UPDATE knowledge_checks SET state = 'resolved', verdict = ?2, resolution = ?3, resolved_at = {NOW_MS} WHERE id = ?1"),
+        vec![json!(id), json!(verdict), json!(resolution)],
+    )
+    .await?;
     let tv = match verdict {
         "scoped_coexist" => "scoped_coexist",
         "supersede" => "superseded",
@@ -1006,42 +1251,59 @@ pub async fn resolve(
 }
 
 /// Today 의 Check 칸: 후보 + 사람 판정이 필요한 충돌.
-pub async fn pending(app: &PgPool) -> AppResult<Value> {
-    let cands: Vec<Candidate> = sqlx::query_as(&format!(
-        "SELECT {CAND_COLS} FROM knowledge_candidates WHERE status IN ('candidate','disputed') AND (expires_at IS NULL OR expires_at > now()) ORDER BY created_at DESC LIMIT 100"
-    ))
-    .fetch_all(app)
+pub async fn pending(app: &Store) -> AppResult<Value> {
+    app.read(|c| {
+        let cands = candidates_where(
+            c,
+            &format!("status IN ('candidate', 'disputed') AND (expires_at IS NULL OR expires_at > {NOW_MS})
+               ORDER BY created_at DESC LIMIT {PENDING_MAX}"),
+            [],
+        )?;
+        let mut st = c
+            .prepare_cached(&format!(
+                "SELECT id, a, b, verdict, stage, reason, confidence, created_at FROM knowledge_checks
+                  WHERE state = 'open' AND stage = 3 ORDER BY created_at DESC LIMIT {PENDING_MAX}"
+            ))
+            .map_err(db_err)?;
+        let conflicts = st
+            .query_map([], |r| {
+                Ok(json!({
+                    "id": r.get::<_, String>(0)?, "a": r.get::<_, String>(1)?, "b": r.get::<_, String>(2)?,
+                    "verdict": r.get::<_, String>(3)?, "stage": r.get::<_, i64>(4)?, "reason": r.get::<_, Option<String>>(5)?,
+                    "confidence": r.get::<_, Option<f64>>(6)?, "created_at": r.get::<_, Ms>(7)?.0,
+                }))
+            })
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        Ok(json!({"candidates": cands, "conflicts": conflicts}))
+    })
     .await
-    .map_err(db_err)?;
-    let conflicts: Vec<(String, String, String, String, i32, Option<String>, Option<f32>, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT id, a, b, verdict, stage, reason, confidence, created_at FROM knowledge_checks WHERE state = 'open' AND stage = 3 ORDER BY created_at DESC LIMIT 100",
-    )
-    .fetch_all(app)
+}
+
+/// 7일 넘게 검토를 기다리는 후보 수 (진단).
+pub async fn stale_candidates(app: &Store) -> AppResult<i64> {
+    let before = Ms(Utc::now() - Dur::days(STALE_REVIEW_DAYS));
+    app.read(move |c| {
+        c.query_row(
+            "SELECT count(*) FROM knowledge_candidates WHERE status = 'candidate' AND created_at < ?1",
+            [before],
+            |r| r.get(0),
+        )
+        .map_err(db_err)
+    })
     .await
-    .map_err(db_err)?;
-    Ok(json!({
-        "candidates": cands,
-        "conflicts": conflicts.into_iter().map(|(id, a, b, v, s, r, c, at)| json!({"id": id, "a": a, "b": b, "verdict": v, "stage": s, "reason": r, "confidence": c, "created_at": at})).collect::<Vec<_>>(),
-    }))
 }
 
 /// 단기 후보 GC — 만료된 short 후보는 아카이브(deprecated).
-/// 7일 넘게 검토를 기다리는 후보 수 (진단).
-pub async fn stale_candidates(app: &PgPool) -> AppResult<i64> {
-    sqlx::query_scalar(
-        "SELECT count(*)::bigint FROM knowledge_candidates WHERE status = 'candidate' AND created_at < now() - interval '7 days'",
+pub async fn gc(app: &Store) -> AppResult<usize> {
+    exec(
+        app,
+        format!("UPDATE knowledge_candidates SET status = 'deprecated', decided_at = {NOW_MS}, decided_by = 'auto'
+           WHERE tier = 'short' AND status = 'candidate' AND expires_at < {NOW_MS}"),
+        vec![],
     )
-    .fetch_one(app)
     .await
-    .map_err(db_err)
-}
-
-pub async fn gc(app: &PgPool) -> AppResult<u64> {
-    let r = sqlx::query("UPDATE knowledge_candidates SET status = 'deprecated', decided_at = now(), decided_by = 'auto' WHERE tier = 'short' AND status = 'candidate' AND expires_at < now()")
-        .execute(app)
-        .await
-        .map_err(db_err)?;
-    Ok(r.rows_affected())
 }
 
 #[cfg(test)]

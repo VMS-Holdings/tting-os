@@ -2,6 +2,7 @@
   "label": "Buscar",
   "placeholder": "Buscar tarefas · conhecimento · Runs · chats · dias · memos",
   "empty": "Nenhum resultado para “{q}”",
+  "preparing": "A busca está sendo preparada — por enquanto, só aparecem títulos correspondentes",
   "searching": "Buscando…",
   "group_knowledge": "Conhecimento",
   "group_tasks": "Tarefas",

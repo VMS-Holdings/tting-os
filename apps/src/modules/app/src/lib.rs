@@ -112,7 +112,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "app.search", |c, a: SearchArgs| async move {
         search::search(
-            c.app_sqlite()?,
+            &c,
             &a.q,
             a.sections,
             a.limit.unwrap_or(search::PER_SECTION_DEFAULT),

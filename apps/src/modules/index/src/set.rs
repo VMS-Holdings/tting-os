@@ -140,6 +140,10 @@ impl IndexSet {
         })
     }
 
+    pub(crate) fn data_dir(&self) -> &Path {
+        &self.data
+    }
+
     pub fn needs_rebuild(&self) -> bool {
         self.needs_rebuild.load(Ordering::SeqCst)
     }

@@ -1,20 +1,19 @@
-//! 임베더 (OpenAI 호환 라우터) · gzip JSONL 벡터 스냅샷 · 3단계 캐시.
+//! 임베더 (OpenAI 호환 라우터) · kg 개념 벡터를 임베딩 캐시와 벡터 색인에 채우기.
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::EmbeddingSettings;
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_index::{IndexSet, Indexes};
 
-pub const EMBED_DIM: usize = 1024;
+use crate::nodes::KgNode;
+
+use tting_os_index::EMBED_DIM;
 const EMBED_BATCH: usize = 64;
 const BATCH_TIMEOUT: Duration = Duration::from_secs(60);
 const ROUTER_PREFIX: &str = "task: sentence similarity | query: ";
@@ -189,290 +188,92 @@ pub fn cosine(a: &[f32], b: &[f32]) -> f64 {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct SnapRow {
-    pub node_key: String,
-    pub model: String,
-    pub embed_text_hash: String,
-    pub vector: Vec<f32>,
-    pub updated_at: String,
-}
-
-fn model_slug(model: &str) -> String {
-    model
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '.' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
-
-fn snapshot_path(dir: &Path, model: &str) -> PathBuf {
-    dir.join(format!("embeddings.{}.jsonl.gz", model_slug(model)))
-}
-
-fn load_snapshot(path: &Path) -> HashMap<String, SnapRow> {
-    let Ok(f) = std::fs::File::open(path) else {
-        return HashMap::new();
-    };
-    let r = BufReader::new(flate2::read::GzDecoder::new(f));
-    let mut out = HashMap::new();
-    for line in r.lines().map_while(Result::ok) {
-        if let Ok(row) = serde_json::from_str::<SnapRow>(&line) {
-            out.insert(row.node_key.clone(), row);
-        }
-    }
-    out
-}
-
-fn save_snapshot(path: &Path, rows: &[&SnapRow]) -> AppResult<()> {
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d).map_err(AppError::internal)?;
-    }
-    let tmp = path.with_extension("tmp");
-    {
-        let f = std::fs::File::create(&tmp).map_err(AppError::internal)?;
-        let mut gz = flate2::write::GzEncoder::new(f, flate2::Compression::default());
-        let mut sorted: Vec<&&SnapRow> = rows.iter().collect();
-        sorted.sort_by(|a, b| a.node_key.cmp(&b.node_key));
-        for r in sorted {
-            serde_json::to_writer(&mut gz, r)?;
-            gz.write_all(b"\n").map_err(AppError::internal)?;
-        }
-        gz.finish().map_err(AppError::internal)?;
-    }
-    std::fs::rename(&tmp, path).map_err(AppError::internal)
-}
-
-/// 스냅샷 파일들 (모델별).
-pub fn snapshot_files(dir: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("embeddings.") && n.ends_with(".jsonl.gz"))
-        })
-        .collect();
-    v.sort();
-    v
-}
-
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct EmbedReport {
     pub model: Option<String>,
     pub targets: usize,
-    /// ① DB 에 이미 같은 해시
-    pub skipped: usize,
-    /// ② 스냅샷에서 복원 (API 0회)
-    pub restored: usize,
-    /// ③ 새로 임베딩
+    /// 임베딩 캐시에 같은 입력이 있던 것 (API 0회)
+    pub cached: usize,
+    /// 새로 임베딩
     pub embedded: usize,
     /// 임베더가 없어 남은 것
     pub missed: usize,
     pub api_calls: usize,
 }
 
-#[derive(sqlx::FromRow)]
-struct Target {
-    key: String,
-    embed_text_hash: String,
-}
-
-async fn insert_vectors(
-    pool: &PgPool,
-    model: &str,
-    rows: &[(String, String, Vec<f32>)],
-) -> AppResult<()> {
-    for chunk in rows.chunks(200) {
-        let arr: Vec<Value> = chunk
-            .iter()
-            .map(|(k, h, v)| json!({"k": k, "h": h, "v": tting_os_search::fetch::vec_literal(v)}))
-            .collect();
-        sqlx::query(
-            "INSERT INTO kg_embeddings (node_key, model, embed_text_hash, index_tier, vector, updated_at)
-             SELECT x.k, $2, x.h, n.index_tier, x.v::halfvec, now()
-             FROM jsonb_to_recordset($1) AS x(k text, h text, v text) JOIN nodes n ON n.key = x.k
-             ON CONFLICT (node_key, model) DO UPDATE SET embed_text_hash = EXCLUDED.embed_text_hash,
-               index_tier = EXCLUDED.index_tier, vector = EXCLUDED.vector, updated_at = now()",
-        )
-        .bind(Value::Array(arr))
-        .bind(model)
-        .execute(pool)
-        .await
-        .map_err(db_err)?;
-    }
-    Ok(())
-}
-
-/// 3단계 분기: DB 해시 일치 → 스킵 / 스냅샷 해시 일치 → 복원 / 미스 → 64건 배치 임베딩.
-/// `embedder` 가 None 이면 스냅샷만 쓴다 (`kg rebuild` 0원 복원). `texts` 는 키 → OWL2Vec 텍스트.
+/// hot · warm 개념의 벡터를 임베딩 캐시에 채우고, hot 만 벡터 색인에 둔다.
+/// 캐시는 색인을 다시 만들어도 남으므로 같은 입력은 다시 임베딩하지 않는다. `embedder` 가 없으면 캐시만 쓴다.
 pub async fn sync_embeddings(
-    pool: &PgPool,
-    vectors_dir: &Path,
+    set: &IndexSet,
+    idx: &Indexes,
     embedder: Option<&dyn Embedder>,
     texts: &HashMap<String, String>,
     force: bool,
 ) -> AppResult<EmbedReport> {
-    let targets: Vec<Target> = sqlx::query_as(
-        "SELECT key, embed_text_hash FROM nodes WHERE kind = 'concept' AND embed_text_hash IS NOT NULL AND index_tier IN ('hot','warm') ORDER BY key",
-    )
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)?;
-    // 계층 동기화 · 낡은 벡터 정리
-    sqlx::query("UPDATE kg_embeddings e SET index_tier = n.index_tier FROM nodes n WHERE n.key = e.node_key AND e.index_tier <> n.index_tier")
-        .execute(pool)
-        .await
-        .map_err(db_err)?;
-    let models: Vec<String> = match embedder {
-        Some(e) => vec![e.model_key()],
-        None => {
-            // 스냅샷 파일 모두 (모델별) — 파일 안의 model 필드로
-            snapshot_files(vectors_dir)
-                .iter()
-                .filter_map(|p| load_snapshot(p).values().next().map(|r| r.model.clone()))
-                .collect()
-        }
+    let concepts = crate::nodes::of_kind(&idx.graph, "concept")?;
+    let Some(model) = set.embedding_model().map(str::to_string) else {
+        return Ok(EmbedReport::default());
     };
+    let embedder = embedder.filter(|e| e.model_key() == model);
+    let cache = set.cache();
     let mut rep = EmbedReport {
-        targets: targets.len(),
-        model: models.first().cloned(),
+        model: Some(model.clone()),
         ..Default::default()
     };
-    for model in models {
-        let snap_path = snapshot_path(vectors_dir, &model);
-        let mut snap = load_snapshot(&snap_path);
-        let have: HashMap<String, String> = sqlx::query_as::<_, (String, String)>(
-            "SELECT node_key, embed_text_hash FROM kg_embeddings WHERE model = $1",
-        )
-        .bind(&model)
-        .fetch_all(pool)
-        .await
-        .map_err(db_err)?
-        .into_iter()
-        .collect();
-        let mut restore = Vec::new();
-        let mut miss = Vec::new();
-        for t in &targets {
-            if !force && have.get(&t.key) == Some(&t.embed_text_hash) {
-                rep.skipped += 1;
-                continue;
-            }
-            match snap.get(&t.key) {
-                Some(r)
-                    if r.embed_text_hash == t.embed_text_hash
-                        && r.vector.len() == EMBED_DIM
-                        && !(force && embedder.is_some()) =>
-                {
-                    restore.push((t.key.clone(), t.embed_text_hash.clone(), r.vector.clone()));
-                }
-                _ => miss.push(t),
-            }
+    let mut have: Vec<(&KgNode, Vec<f32>)> = Vec::new();
+    let mut miss: Vec<&KgNode> = Vec::new();
+    for n in &concepts {
+        let Some(hash) = n.embed_text_hash.as_deref() else {
+            idx.vectors.remove(&n.key)?;
+            continue;
+        };
+        if !["hot", "warm"].contains(&n.index_tier.as_str()) {
+            idx.vectors.remove(&n.key)?;
+            continue;
         }
-        insert_vectors(pool, &model, &restore).await?;
-        rep.restored += restore.len();
-        let now = tting_os_vault::now_kst();
-        if let Some(e) = embedder {
+        rep.targets += 1;
+        match cache.get(&model, hash)? {
+            Some(v) if !(force && embedder.is_some()) => {
+                rep.cached += 1;
+                have.push((n, v));
+            }
+            _ => miss.push(n),
+        }
+    }
+    match embedder {
+        Some(e) => {
             for chunk in miss.chunks(EMBED_BATCH) {
                 let inputs: Vec<String> = chunk
                     .iter()
-                    .map(|t| texts.get(&t.key).cloned().unwrap_or_else(|| t.key.clone()))
+                    .map(|n| texts.get(&n.key).cloned().unwrap_or_else(|| n.key.clone()))
                     .collect();
                 let vecs = e.embed(&inputs, BATCH_TIMEOUT).await?;
                 rep.api_calls += 1;
-                let rows: Vec<(String, String, Vec<f32>)> = chunk
-                    .iter()
-                    .zip(vecs)
-                    .map(|(t, v)| (t.key.clone(), t.embed_text_hash.clone(), v))
-                    .collect();
-                insert_vectors(pool, &model, &rows).await?;
-                for (k, h, v) in rows {
-                    snap.insert(
-                        k.clone(),
-                        SnapRow {
-                            node_key: k,
-                            model: model.clone(),
-                            embed_text_hash: h,
-                            vector: v,
-                            updated_at: now.clone(),
-                        },
-                    );
+                for (n, v) in chunk.iter().zip(vecs) {
+                    if let Some(hash) = n.embed_text_hash.as_deref() {
+                        cache.put(&model, hash, &v)?;
+                    }
+                    have.push((n, v));
                 }
                 rep.embedded += chunk.len();
             }
-        } else {
-            rep.missed += miss.len();
         }
-        // 해시가 바뀌었는데 새 벡터가 없는 행은 지운다 (혼용 방지)
-        sqlx::query("DELETE FROM kg_embeddings e USING nodes n WHERE n.key = e.node_key AND e.model = $1 AND e.embed_text_hash IS DISTINCT FROM n.embed_text_hash")
-            .bind(&model)
-            .execute(pool)
-            .await
-            .map_err(db_err)?;
-        // 스냅샷 = 현재 대상 중 벡터가 있는 것 (DB 에서 다시 읽지 않고 기존 + 새로)
-        if embedder.is_some() {
-            let keep: HashMap<&str, &str> = targets
-                .iter()
-                .map(|t| (t.key.as_str(), t.embed_text_hash.as_str()))
-                .collect();
-            for (k, h, v) in &restore {
-                snap.entry(k.clone()).or_insert_with(|| SnapRow {
-                    node_key: k.clone(),
-                    model: model.clone(),
-                    embed_text_hash: h.clone(),
-                    vector: v.clone(),
-                    updated_at: now.clone(),
-                });
+        None => {
+            rep.missed = miss.len();
+            for n in miss {
+                idx.vectors.remove(&n.key)?;
             }
-            let rows: Vec<&SnapRow> = snap
-                .values()
-                .filter(|r| keep.get(r.node_key.as_str()) == Some(&r.embed_text_hash.as_str()))
-                .collect();
-            save_snapshot(&snap_path, &rows)?;
         }
     }
+    for (n, v) in have {
+        if n.index_tier == "hot" {
+            idx.vectors.upsert(&n.key, &v)?;
+        } else {
+            idx.vectors.remove(&n.key)?;
+        }
+    }
+    idx.vectors.save()?;
     Ok(rep)
-}
-
-/// DB 의 벡터를 스냅샷으로 내보낸다 (스냅샷이 없을 때 · export).
-pub async fn dump_snapshot(pool: &PgPool, vectors_dir: &Path) -> AppResult<usize> {
-    let rows: Vec<(String, String, String, String)> =
-        sqlx::query_as("SELECT node_key, model, embed_text_hash, vector::text FROM kg_embeddings ORDER BY model, node_key").fetch_all(pool).await.map_err(db_err)?;
-    let mut by_model: BTreeMap<String, Vec<SnapRow>> = BTreeMap::new();
-    let now = tting_os_vault::now_kst();
-    for (k, m, h, v) in rows {
-        by_model.entry(m.clone()).or_default().push(SnapRow {
-            node_key: k,
-            model: m,
-            embed_text_hash: h,
-            vector: parse_vec(&v),
-            updated_at: now.clone(),
-        });
-    }
-    let mut n = 0;
-    for (m, rows) in &by_model {
-        save_snapshot(
-            &snapshot_path(vectors_dir, m),
-            &rows.iter().collect::<Vec<_>>(),
-        )?;
-        n += rows.len();
-    }
-    Ok(n)
-}
-
-pub fn parse_vec(s: &str) -> Vec<f32> {
-    s.trim_matches(['[', ']'])
-        .split(',')
-        .filter_map(|x| x.trim().parse().ok())
-        .collect()
 }
 
 /// 시험용 결정적 임베더 (단어 해시 → 1024차원).
@@ -526,34 +327,24 @@ impl Embedder for HashEmbedder {
     }
 }
 
+#[cfg(any(test, feature = "testing"))]
+#[async_trait]
+impl tting_os_index::Embed for HashEmbedder {
+    async fn embed(&self, texts: &[String]) -> AppResult<Vec<Vec<f32>>> {
+        Embedder::embed(self, texts, BATCH_TIMEOUT).await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn snapshot_roundtrip_and_dims() {
-        let d = tempfile::tempdir().unwrap();
-        let p = snapshot_path(d.path(), "google/gemini-embedding-2+similarity");
-        assert!(
-            p.file_name()
-                .unwrap()
-                .to_str()
-                .unwrap()
-                .starts_with("embeddings.google_gemini-embedding-2_similarity")
-        );
-        let r = SnapRow {
-            node_key: "k".into(),
-            model: "m".into(),
-            embed_text_hash: "h".into(),
-            vector: hash_vector("가나다라"),
-            updated_at: "t".into(),
-        };
-        save_snapshot(&p, &[&r]).unwrap();
-        assert_eq!(load_snapshot(&p)["k"], r);
-        assert_eq!(snapshot_files(d.path()).len(), 1);
+    fn dims_and_cosine() {
         assert!(fit_dim(vec![0.0; 10]).is_err());
         assert_eq!(fit_dim(vec![1.0; 2048]).unwrap().len(), EMBED_DIM);
         assert!((cosine(&hash_vector("캐시 개선"), &hash_vector("캐시 개선")) - 1.0).abs() < 1e-6);
+        assert!(cosine(&hash_vector("캐시 개선"), &hash_vector("결제 대시보드")) < 0.5);
     }
 
     #[tokio::test]

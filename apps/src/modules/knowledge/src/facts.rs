@@ -6,7 +6,9 @@ use tting_os_base::text::clip;
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::Config;
 use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::rusqlite::params;
+use tting_os_db::{Json, Ms, Store};
+use tting_os_index::Indexes;
 
 use crate::memory::{Judge, RememberArgs, remember};
 use crate::ontology::TBox;
@@ -108,8 +110,8 @@ fn to_remember(
 
 /// 보낸 출력(`state='sent' AND facts_at IS NULL`) 에서 사실을 뽑아 후보로 넣고 `facts_at` 을 찍는다.
 pub async fn extract_output_facts(
-    app: &PgPool,
-    kg: Option<&PgPool>,
+    app: &Store,
+    kg: Option<&Indexes>,
     cfg: &Config,
     tbox: &TBox,
     judge: &Judge,
@@ -117,13 +119,30 @@ pub async fn extract_output_facts(
     max_outputs: i64,
     now: DateTime<Utc>,
 ) -> AppResult<usize> {
-    let rows: Vec<(String, String, String, Value, Option<String>, Option<Value>)> = sqlx::query_as(
-        "SELECT id, target, kind, payload, account, result FROM outputs WHERE state = 'sent' AND facts_at IS NULL ORDER BY sent_at NULLS FIRST, created_at LIMIT $1",
-    )
-    .bind(max_outputs)
-    .fetch_all(app)
-    .await
-    .map_err(db_err)?;
+    type OutputRow = (String, String, String, Value, Option<String>, Option<Value>);
+    let rows: Vec<OutputRow> = app
+        .read(move |c| {
+            let mut st = c
+                .prepare_cached(
+                    "SELECT id, target, kind, payload, account, result FROM outputs
+                      WHERE state = 'sent' AND facts_at IS NULL ORDER BY sent_at NULLS FIRST, created_at LIMIT ?1",
+                )
+                .map_err(db_err)?;
+            let rows = st
+                .query_map([max_outputs], |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get::<_, Json<Value>>(3)?.0,
+                        r.get(4)?,
+                        r.get::<_, Option<Json<Value>>>(5)?.map(|j| j.0),
+                    ))
+                })
+                .map_err(db_err)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+        })
+        .await?;
     let schema = extract_schema(tbox);
     let mut n = 0;
     for (id, target, kind, payload, account, result) in rows {
@@ -163,11 +182,14 @@ pub async fn extract_output_facts(
                 Err(e) => tracing::debug!(error = %e, "candidate insert skipped"),
             }
         }
-        sqlx::query("UPDATE outputs SET facts_at = now() WHERE id = $1")
-            .bind(&id)
-            .execute(app)
-            .await
-            .map_err(db_err)?;
+        app.write(move |tx| {
+            tx.execute(
+                "UPDATE outputs SET facts_at = ?2 WHERE id = ?1",
+                params![id, Ms::now()],
+            )
+            .map_err(db_err)
+        })
+        .await?;
     }
     Ok(n)
 }

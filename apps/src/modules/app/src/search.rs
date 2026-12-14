@@ -1,5 +1,8 @@
-//! 통합 검색 (`app.search` · MCP `search`) — 할 일·Run·대화·일지·메모. 제목에 맞은 것을 먼저, 그다음 최근 순.
+//! 통합 검색 (`app.search` · MCP `search`) — 할 일·Run·대화·일지·메모. 전문 검색 색인(BM25) 순위로 찾고 본문은 app.sqlite 에서.
+//! 색인이 아직 없으면 원본에서 낱말을 품은 것을 제목 일치 먼저 → 최근 순으로 답하고 `preparing` 을 켠다.
 //! knowledge 칸은 비워 둔다 (화면이 `knowledge.search` 를 따로 부른다).
+
+use std::collections::HashMap;
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -8,9 +11,57 @@ use tting_os_base::text::clip;
 use tting_os_base::{AppError, AppResult};
 use tting_os_db::rusqlite::{Connection, params};
 use tting_os_db::{Json, Store, all, like_pattern};
+use tting_os_index::{Filters, Indexes, Status, index_set};
+use tting_os_runtime::Ctx;
 
 pub(crate) const SECTIONS: [&str; 6] = ["knowledge", "tasks", "runs", "chats", "days", "memos"];
 pub(crate) const PER_SECTION_DEFAULT: i64 = 20;
+/// 색인에는 memory 원본 · 지운 행도 섞여 있어 거른 뒤 모자라지 않게 넉넉히 받는다.
+const OVERSAMPLE: usize = 4;
+
+/// 섹션 → (색인 `Doc.kind` 목록, 색인 키 접두사).
+const INDEXED: [(&str, &[&str], &str); 5] = [
+    ("tasks", &["task"], "app:items:"),
+    ("memos", &["note", "comment"], "app:items:"),
+    ("days", &["daily"], "app:items:"),
+    ("runs", &["run"], "app:runs:"),
+    ("chats", &["message"], "app:chat_messages:"),
+];
+
+/// 섹션마다 색인 순위대로 늘어선 행 키. 없으면 원본 낱말 일치로 찾는다.
+type Ranked = HashMap<&'static str, Vec<String>>;
+
+fn ranked(idx: &Indexes, q: &str, limit: usize) -> AppResult<Ranked> {
+    let mut out = Ranked::new();
+    for (section, kinds, prefix) in INDEXED {
+        let filters = Filters {
+            kinds: kinds.iter().map(|k| k.to_string()).collect(),
+            ..Default::default()
+        };
+        let keys = idx
+            .text
+            .search(q, &filters, limit * OVERSAMPLE)?
+            .into_iter()
+            .filter_map(|h| h.id.strip_prefix(prefix).map(str::to_string))
+            .collect();
+        out.insert(section, keys);
+    }
+    Ok(out)
+}
+
+/// 색인 순서를 지킨다: SQL 은 키 목록으로 거르기만 한다.
+fn in_rank_order<T>(
+    keys: &[String],
+    rows: Vec<T>,
+    key: impl Fn(&T) -> String,
+    limit: i64,
+) -> Vec<T> {
+    let mut by: HashMap<String, T> = rows.into_iter().map(|r| (key(&r), r)).collect();
+    keys.iter()
+        .filter_map(|k| by.remove(k))
+        .take(limit as usize)
+        .collect()
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct Hit {
@@ -46,8 +97,32 @@ struct ItemHit {
     task_id: Option<String>,
 }
 
-// TODO(TNG-5242): 낱말 검색은 2C 에서 Tantivy 색인으로 바꾼다.
-fn items_of(c: &Connection, kinds: &[&str], q: &str, limit: i64) -> AppResult<Vec<ItemHit>> {
+fn item_hit(r: &tting_os_db::rusqlite::Row<'_>) -> tting_os_db::rusqlite::Result<ItemHit> {
+    Ok(ItemHit {
+        id: r.get(0)?,
+        title: r.get(1)?,
+        body: r.get(2)?,
+        task_id: r.get(3)?,
+    })
+}
+
+fn items_of(
+    c: &Connection,
+    kinds: &[&str],
+    q: &str,
+    keys: Option<&Vec<String>>,
+    limit: i64,
+) -> AppResult<Vec<ItemHit>> {
+    if let Some(keys) = keys {
+        let rows = all(
+            c,
+            "SELECT id, title, body, meta ->> 'task_id' AS task_id FROM items
+             WHERE id IN (SELECT value FROM json_each(?1)) AND invalid_at IS NULL",
+            params![Json(keys)],
+            item_hit,
+        )?;
+        return Ok(in_rank_order(keys, rows, |h| h.id.clone(), limit));
+    }
     all(
         c,
         "SELECT id, title, body, meta ->> 'task_id' AS task_id FROM items
@@ -56,14 +131,7 @@ fn items_of(c: &Connection, kinds: &[&str], q: &str, limit: i64) -> AppResult<Ve
          ORDER BY instr(lower(COALESCE(title,'')), lower(?3)) > 0 DESC, updated_at DESC NULLS LAST
          LIMIT ?4",
         params![Json(kinds), like_pattern(q), q.trim(), limit],
-        |r| {
-            Ok(ItemHit {
-                id: r.get(0)?,
-                title: r.get(1)?,
-                body: r.get(2)?,
-                task_id: r.get(3)?,
-            })
-        },
+        item_hit,
     )
 }
 
@@ -89,33 +157,52 @@ struct ChatHit {
     task_id: Option<String>,
 }
 
-/// `{ sections: { knowledge, tasks, runs, chats, days, memos } }`
+/// `{ sections: { knowledge, tasks, runs, chats, days, memos }, preparing }`
 pub(crate) async fn search(
-    db: &Store,
+    ctx: &Ctx,
     q: &str,
     sections: Option<Vec<String>>,
     limit: i64,
 ) -> AppResult<Value> {
-    let q = q.to_owned();
-    db.read(move |c| search_in(c, &q, sections.as_deref(), limit))
-        .await
-}
-
-fn search_in(c: &Connection, q: &str, sections: Option<&[String]>, limit: i64) -> AppResult<Value> {
     if q.trim().is_empty() {
         return Err(AppError::invalid("search query is empty"));
     }
+    let limit = limit.clamp(1, 100);
+    let idx = index_set(ctx)
+        .filter(|s| s.status() != Status::Preparing)
+        .map(|s| s.current())
+        .transpose()?;
+    let ranked = idx
+        .as_deref()
+        .map(|i| ranked(i, q, limit as usize))
+        .transpose()?;
+    let db: &Store = ctx.app_sqlite()?;
+    let q = q.to_owned();
+    let mut v = db
+        .read(move |c| search_in(c, &q, sections.as_deref(), ranked.as_ref(), limit))
+        .await?;
+    v["preparing"] = json!(idx.is_none());
+    Ok(v)
+}
+
+fn search_in(
+    c: &Connection,
+    q: &str,
+    sections: Option<&[String]>,
+    ranked: Option<&Ranked>,
+    limit: i64,
+) -> AppResult<Value> {
+    let keys = |s: &str| ranked.and_then(|r| r.get(s));
     let want = |s: &str| sections.is_none_or(|ss| ss.is_empty() || ss.iter().any(|x| x == s));
     if let Some(ss) = sections
         && let Some(bad) = ss.iter().find(|s| !SECTIONS.contains(&s.as_str()))
     {
         return Err(AppError::invalid(format!("unknown search section: {bad}")));
     }
-    let limit = limit.clamp(1, 100);
     let mut out = serde_json::Map::new();
     out.insert("knowledge".into(), json!([]));
     if want("tasks") {
-        let hits: Vec<Hit> = items_of(c, &["task"], q, limit)?
+        let hits: Vec<Hit> = items_of(c, &["task"], q, keys("tasks"), limit)?
             .into_iter()
             .map(|h| Hit {
                 r#ref: to_ref(&h.id),
@@ -127,8 +214,7 @@ fn search_in(c: &Connection, q: &str, sections: Option<&[String]>, limit: i64) -
         out.insert("tasks".into(), json!(hits));
     }
     if want("memos") {
-        let hits: Vec<Hit> = items_of(c, &["note", "comment"], q, limit)
-?
+        let hits: Vec<Hit> = items_of(c, &["note", "comment"], q, keys("memos"), limit)?
             .into_iter()
             .map(|h| Hit {
                 r#ref: to_ref(&h.id),
@@ -140,7 +226,7 @@ fn search_in(c: &Connection, q: &str, sections: Option<&[String]>, limit: i64) -
         out.insert("memos".into(), json!(hits));
     }
     if want("days") {
-        let hits: Vec<Hit> = items_of(c, &["daily"], q, limit)?
+        let hits: Vec<Hit> = items_of(c, &["daily"], q, keys("days"), limit)?
             .into_iter()
             .map(|h| Hit {
                 r#ref: to_ref(&h.id),
@@ -152,24 +238,37 @@ fn search_in(c: &Connection, q: &str, sections: Option<&[String]>, limit: i64) -
         out.insert("days".into(), json!(hits));
     }
     if want("runs") {
-        let rows = all(
-            c,
-            "SELECT r.id, r.task_id, COALESCE(r.draft_title, i.title) AS title,
+        let run_hit = |r: &tting_os_db::rusqlite::Row<'_>| {
+            Ok(RunHit {
+                id: r.get(0)?,
+                task_id: r.get(1)?,
+                title: r.get(2)?,
+                text: r.get(3)?,
+            })
+        };
+        const RUN_COLS: &str = "SELECT r.id, r.task_id, COALESCE(r.draft_title, i.title) AS title,
                     concat_ws(' · ', r.summary, r.note, r.plan) AS text
-             FROM runs r LEFT JOIN items i ON i.id = r.task_id
+             FROM runs r LEFT JOIN items i ON i.id = r.task_id";
+        let rows = match keys("runs") {
+            Some(k) => {
+                let rows = all(
+                    c,
+                    &format!("{RUN_COLS} WHERE r.id IN (SELECT value FROM json_each(?1))"),
+                    params![Json(k)],
+                    run_hit,
+                )?;
+                in_rank_order(k, rows, |r| r.id.clone(), limit)
+            }
+            None => all(
+                c,
+                &format!("{RUN_COLS}
              WHERE r.note LIKE ?1 ESCAPE '\\' OR r.summary LIKE ?1 ESCAPE '\\' OR r.draft_title LIKE ?1 ESCAPE '\\'
                 OR r.plan LIKE ?1 ESCAPE '\\' OR r.draft_body LIKE ?1 ESCAPE '\\'
-             ORDER BY r.updated_at DESC LIMIT ?2",
-            params![like_pattern(q), limit],
-            |r| {
-                Ok(RunHit {
-                    id: r.get(0)?,
-                    task_id: r.get(1)?,
-                    title: r.get(2)?,
-                    text: r.get(3)?,
-                })
-            },
-        )?;
+             ORDER BY r.updated_at DESC LIMIT ?2"),
+                params![like_pattern(q), limit],
+                run_hit,
+            )?,
+        };
         let hits: Vec<Hit> = rows
             .into_iter()
             .map(|r| Hit {
@@ -182,23 +281,37 @@ fn search_in(c: &Connection, q: &str, sections: Option<&[String]>, limit: i64) -
         out.insert("runs".into(), json!(hits));
     }
     if want("chats") {
-        let rows = all(
-            c,
-            "SELECT m.session_id, m.seq, s.title, m.text, s.task_id
+        let chat_hit = |r: &tting_os_db::rusqlite::Row<'_>| {
+            Ok(ChatHit {
+                session_id: r.get(0)?,
+                seq: r.get(1)?,
+                title: r.get(2)?,
+                text: r.get(3)?,
+                task_id: r.get(4)?,
+            })
+        };
+        const CHAT_COLS: &str = "SELECT m.session_id, m.seq, s.title, m.text, s.task_id
              FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id
-             WHERE s.deleted_at IS NULL AND m.role IN ('user','assistant') AND m.text LIKE ?1 ESCAPE '\\'
-             ORDER BY m.at DESC LIMIT ?2",
-            params![like_pattern(q), limit],
-            |r| {
-                Ok(ChatHit {
-                    session_id: r.get(0)?,
-                    seq: r.get(1)?,
-                    title: r.get(2)?,
-                    text: r.get(3)?,
-                    task_id: r.get(4)?,
-                })
-            },
-        )?;
+             WHERE s.deleted_at IS NULL AND m.role IN ('user','assistant')";
+        let rows = match keys("chats") {
+            Some(k) => {
+                let rows = all(
+                    c,
+                    &format!(
+                        "{CHAT_COLS} AND m.session_id || '/' || m.seq IN (SELECT value FROM json_each(?1))"
+                    ),
+                    params![Json(k)],
+                    chat_hit,
+                )?;
+                in_rank_order(k, rows, |h| format!("{}/{}", h.session_id, h.seq), limit)
+            }
+            None => all(
+                c,
+                &format!("{CHAT_COLS} AND m.text LIKE ?1 ESCAPE '\\' ORDER BY m.at DESC LIMIT ?2"),
+                params![like_pattern(q), limit],
+                chat_hit,
+            )?,
+        };
         let hits: Vec<Hit> = rows
             .into_iter()
             .map(|c| Hit {

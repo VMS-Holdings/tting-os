@@ -54,7 +54,7 @@ const MENUS: Menu[] = [
   { id: 'plugins', group: 'connect', icon: <Puzzle />, keys: ['plugins.settings_channel', 'plugins.settings_auto_update'] },
   { id: 'marketplace', group: 'connect', icon: <Store />, keys: ['settings.marketplace.cloud_runs'] },
   { id: 'tools', group: 'system', icon: <Terminal />, keys: ['tools.run_title', 'tools.connect_title'] },
-  { id: 'diagnostics', group: 'system', icon: <Stethoscope />, keys: ['settings.doctor', 'settings.kg_title'] },
+  { id: 'diagnostics', group: 'system', icon: <Stethoscope />, keys: ['settings.doctor'] },
   {
     id: 'advanced',
     group: 'system',

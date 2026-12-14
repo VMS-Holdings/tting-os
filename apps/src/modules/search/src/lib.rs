@@ -1,38 +1,17 @@
-//! 4버킷 하이브리드 RRF.
+//! 4버킷 하이브리드 RRF. 순위 · 버킷은 파생 색인 크레이트의 것을 쓴다.
 //!
 //! 대화·툴 로그가 확정 지식과 태스크를 밀어내지 않도록 버킷마다 쿼터를 먼저 확보한 뒤 통합 정렬한다.
 //! `score = RRF(keyword, semantic, graph, recency; k) × (0.7 + 0.3·truthWeight) × (0.85 + 0.3·qualifierMatch)`
 
 pub mod fetch;
+pub mod trgm;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-
-const RRF_K: f64 = 60.0;
-const QUOTA_PER_BUCKET: usize = 8;
-const LIMIT: usize = 20;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Bucket {
-    Knowledge,
-    Work,
-    Episode,
-    Chat,
-}
-
-impl Bucket {
-    pub fn name(self) -> &'static str {
-        match self {
-            Bucket::Knowledge => "knowledge",
-            Bucket::Work => "work",
-            Bucket::Episode => "episode",
-            Bucket::Chat => "chat",
-        }
-    }
-}
+use tting_os_index::rrf::{LIMIT, QUOTA_PER_BUCKET, RRF_K};
+pub use tting_os_index::{Bucket, Ranks};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -52,40 +31,17 @@ fn truth_weight(t: Truth) -> f64 {
     }
 }
 
-/// 채널별 순위 (1부터). 없으면 그 채널에 안 걸린 것.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Ranks {
-    pub keyword: Option<usize>,
-    pub semantic: Option<usize>,
-    pub graph: Option<usize>,
-    pub recency: Option<usize>,
-}
-
-impl Ranks {
-    pub fn channels(&self) -> Vec<&'static str> {
-        let mut v = Vec::new();
-        if self.keyword.is_some() {
-            v.push("keyword");
-        }
-        if self.semantic.is_some() {
-            v.push("semantic");
-        }
-        if self.graph.is_some() {
-            v.push("graph");
-        }
-        if self.recency.is_some() {
-            v.push("recency");
-        }
-        v
-    }
-}
-
-fn rrf(r: &Ranks, k: f64) -> f64 {
-    [r.keyword, r.semantic, r.graph, r.recency]
-        .iter()
-        .flatten()
-        .map(|rank| 1.0 / (k + *rank as f64))
-        .sum()
+/// 순위가 있는 채널 이름.
+pub fn channels(r: &Ranks) -> Vec<&'static str> {
+    [
+        ("keyword", r.keyword),
+        ("semantic", r.semantic),
+        ("graph", r.graph),
+        ("recency", r.recency),
+    ]
+    .into_iter()
+    .filter_map(|(n, v)| v.map(|_| n))
+    .collect()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,7 +68,7 @@ pub struct Scored {
 }
 
 fn score(c: &Candidate, k: f64) -> f64 {
-    rrf(&c.ranks, k)
+    c.ranks.rrf(k)
         * (0.7 + 0.3 * truth_weight(c.truth))
         * (0.85 + 0.3 * c.qualifier_match.clamp(0.0, 1.0))
 }
@@ -163,33 +119,22 @@ fn merge_candidates(cands: Vec<Candidate>) -> Vec<Candidate> {
 
 /// 버킷 쿼터 확보 → 통합 정렬 → limit.
 pub fn fuse(cands: Vec<Candidate>, opts: FuseOpts) -> Vec<Scored> {
-    let merged = merge_candidates(cands);
-    let mut per: BTreeMap<Bucket, Vec<Scored>> = BTreeMap::new();
-    for c in merged {
-        let s = score(&c, opts.k);
-        let channels = c.ranks.channels();
-        per.entry(c.bucket).or_default().push(Scored {
+    let scored: Vec<Scored> = merge_candidates(cands)
+        .into_iter()
+        .map(|c| Scored {
+            score: score(&c, opts.k),
+            channels: channels(&c.ranks),
             candidate: c,
-            score: s,
-            channels,
-        });
-    }
-    let mut pool = Vec::new();
-    for (_, mut v) in per {
-        v.sort_by(cmp_scored);
-        v.truncate(opts.quota_per_bucket);
-        pool.extend(v);
-    }
-    pool.sort_by(cmp_scored);
-    pool.truncate(opts.limit);
-    pool
-}
-
-fn cmp_scored(a: &Scored, b: &Scored) -> std::cmp::Ordering {
-    b.score
-        .partial_cmp(&a.score)
-        .unwrap_or(std::cmp::Ordering::Equal)
-        .then_with(|| a.candidate.id.cmp(&b.candidate.id))
+        })
+        .collect();
+    tting_os_index::rrf::fill_buckets(
+        scored,
+        |s| s.candidate.bucket,
+        |s| s.score,
+        |s| s.candidate.id.clone(),
+        opts.quota_per_bucket,
+        opts.limit,
+    )
 }
 
 /// 재정렬 결과 적용: 상위 `top_k` 를 `order`(그 안의 인덱스) 순서로 두고, 빠진 것은 원래 순서로 뒤에.

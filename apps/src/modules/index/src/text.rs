@@ -70,7 +70,8 @@ struct Fields {
 pub struct TextIndex {
     index: Index,
     reader: IndexReader,
-    writer: Mutex<IndexWriter>,
+    /// `None` 이면 읽기만 하는 프로세스(memory-server)가 연 것.
+    writer: Option<Mutex<IndexWriter>>,
     f: Fields,
 }
 
@@ -133,9 +134,35 @@ impl TextIndex {
         Ok(Self {
             index,
             reader,
-            writer: Mutex::new(writer),
+            writer: Some(Mutex::new(writer)),
             f,
         })
+    }
+
+    /// 쓰는 프로세스(app-server)가 commit 하면 잠시 뒤 다시 읽는다. 쓰기 잠금을 잡지 않는다.
+    pub fn open_read_only(dir: &Path) -> AppResult<Self> {
+        let dir = tantivy::directory::MmapDirectory::open(dir).map_err(AppError::internal)?;
+        let index = Index::open(dir).map_err(AppError::internal)?;
+        crate::analyzers::register(index.tokenizers())?;
+        let reader = index
+            .reader_builder()
+            .reload_policy(ReloadPolicy::OnCommitWithDelay)
+            .try_into()
+            .map_err(AppError::internal)?;
+        let f = fields(&index.schema())?;
+        Ok(Self {
+            index,
+            reader,
+            writer: None,
+            f,
+        })
+    }
+
+    fn writer(&self) -> AppResult<std::sync::MutexGuard<'_, IndexWriter>> {
+        self.writer
+            .as_ref()
+            .map(|w| w.lock().expect("text writer lock"))
+            .ok_or_else(|| AppError::internal("text index is open read-only"))
     }
 
     /// 같은 id 를 지우고 넣는다. `commit` 전에는 검색에 보이지 않는다.
@@ -151,23 +178,22 @@ impl TextIndex {
             doc.add_text(*title, &d.title);
             doc.add_text(*body, &d.body);
         }
-        let w = self.writer.lock().expect("text writer lock");
+        let w = self.writer()?;
         w.delete_term(Term::from_field_text(self.f.id, &d.id));
         w.add_document(doc).map_err(AppError::internal)?;
         Ok(())
     }
 
     pub fn delete(&self, id: &str) {
-        let w = self.writer.lock().expect("text writer lock");
-        w.delete_term(Term::from_field_text(self.f.id, id));
+        if let Some(w) = &self.writer {
+            w.lock()
+                .expect("text writer lock")
+                .delete_term(Term::from_field_text(self.f.id, id));
+        }
     }
 
     pub fn commit(&self) -> AppResult<()> {
-        self.writer
-            .lock()
-            .expect("text writer lock")
-            .commit()
-            .map_err(AppError::internal)?;
+        self.writer()?.commit().map_err(AppError::internal)?;
         self.reader.reload().map_err(AppError::internal)
     }
 
