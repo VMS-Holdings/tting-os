@@ -1,6 +1,7 @@
 //! 하이브리드 검색 상위 K 재정렬 — 판정 모델 listwise (설정 `knowledge.rerank`, 엄격한 시간 제한 · 실패 시 원래 순서).
 
 use std::time::{Duration, Instant};
+use tting_os_base::text::clip;
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -35,7 +36,7 @@ pub fn input(q: &str, items: &[Scored], top_k: usize) -> String {
                 "i": i,
                 "type": s.candidate.meta.get("type"),
                 "title": s.candidate.title,
-                "snippet": s.candidate.snippet.chars().take(200).collect::<String>(),
+                "snippet": clip(&s.candidate.snippet, 200),
             })
         })
         .collect();
@@ -44,7 +45,7 @@ pub fn input(q: &str, items: &[Scored], top_k: usize) -> String {
 
 /// 상위 `top_k` 만 모델 순서로 바꾼다. 시간 초과 · 오류 · 빈 순서면 그대로.
 pub async fn rerank(
-    judge: &dyn Judge,
+    judge: &Judge,
     system: &str,
     q: &str,
     items: Vec<Scored>,
@@ -89,7 +90,7 @@ pub async fn rerank(
             },
         ),
         Err(e) => {
-            tracing::debug!(error = %e, "재정렬 실패 → 원래 순서");
+            tracing::debug!(error = %e, "rerank failed, keeping order");
             (
                 items,
                 RerankInfo {
@@ -105,17 +106,32 @@ pub async fn rerank(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use async_trait::async_trait;
+    use std::sync::Arc;
+
     use tting_os_base::AppResult;
+    use tting_os_base::chat_models::Engine;
+    use tting_os_model::{JsonModel, ModelCall, ModelOutput};
     use tting_os_search::{Bucket, Candidate, Ranks, Truth};
 
     struct Fixed(Value, u64);
 
-    #[async_trait]
-    impl Judge for Fixed {
-        async fn judge(&self, _s: &str, _i: &str, _sc: &Value) -> AppResult<Value> {
+    #[async_trait::async_trait]
+    impl JsonModel for Fixed {
+        async fn run(&self, _c: ModelCall<'_>) -> AppResult<ModelOutput> {
             tokio::time::sleep(Duration::from_millis(self.1)).await;
-            Ok(self.0.clone())
+            Ok(ModelOutput {
+                value: self.0.clone(),
+                cost_usd: 0.0,
+                engine: Engine::Claude,
+            })
+        }
+    }
+
+    fn fixed(v: Value, delay_ms: u64) -> Judge {
+        Judge {
+            runner: Arc::new(Fixed(v, delay_ms)),
+            model: String::new(),
+            timeout: Duration::from_secs(60),
         }
     }
 
@@ -144,19 +160,19 @@ mod tests {
 
     #[tokio::test]
     async fn applies_order_and_falls_back() {
-        let j = Fixed(json!({"order": [2, 0]}), 0);
+        let j = fixed(json!({"order": [2, 0]}), 0);
         let (out, info) = rerank(&j, "s", "q", items(5), 3, Duration::from_secs(1)).await;
         assert!(info.applied);
         assert_eq!(ids(&out), vec!["k2", "k0", "k1", "k3", "k4"]);
         // 시간 초과 → 원래 순서
-        let slow = Fixed(json!({"order": [4, 3]}), 300);
+        let slow = fixed(json!({"order": [4, 3]}), 300);
         let (out, info) = rerank(&slow, "s", "q", items(5), 5, Duration::from_millis(50)).await;
         assert!(!info.applied);
         assert_eq!(info.fallback.as_deref(), Some("timeout"));
         assert_eq!(ids(&out), ids(&items(5)));
         // 빈 순서 → 그대로
         let (out, info) = rerank(
-            &Fixed(json!({}), 0),
+            &fixed(json!({}), 0),
             "s",
             "q",
             items(3),

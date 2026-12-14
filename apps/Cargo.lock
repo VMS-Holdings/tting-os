@@ -6312,6 +6312,7 @@ dependencies = [
  "tting-os-base",
  "tting-os-config",
  "tting-os-db",
+ "tting-os-knowledge",
  "tting-os-mcp",
  "tting-os-model",
  "tting-os-runtime",
@@ -6385,6 +6386,7 @@ dependencies = [
 name = "tting-os-model"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "dirs 6.0.0",
  "serde",
  "serde_json",
@@ -6559,12 +6561,8 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
- "tracing",
  "tting-os-base",
  "tting-os-db",
- "tting-os-mcp",
- "tting-os-runtime",
- "tting-os-server-kit",
 ]
 
 [[package]]

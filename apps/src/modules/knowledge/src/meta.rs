@@ -44,7 +44,7 @@ pub fn append_judgment(runtime_dir: &Path, row: &Value) {
         .open(judgments_path(runtime_dir))
         .and_then(|mut f| writeln!(f, "{row}"));
     if let Err(e) = r {
-        tracing::warn!(error = %e, "judgments.jsonl 기록 실패");
+        tracing::warn!(error = %e, "judgments.jsonl append failed");
     }
 }
 
@@ -194,12 +194,7 @@ pub async fn restore_judgments(app: &PgPool, runtime_dir: &Path) -> AppResult<us
     let mut n = 0;
     let mut seen = BTreeSet::new();
     for l in lines {
-        let key = (
-            l.get("subject").cloned(),
-            l.get("verdict").cloned(),
-            l.get("at").cloned(),
-        )
-            .clone();
+        let key = (l.get("subject"), l.get("verdict"), l.get("at"));
         if !seen.insert(format!("{key:?}")) {
             continue;
         }
@@ -216,10 +211,9 @@ pub async fn restore_judgments(app: &PgPool, runtime_dir: &Path) -> AppResult<us
             .bind(l.get("other").and_then(Value::as_str))
             .bind(at)
             .execute(app)
-            .await;
-        if r.is_ok() {
-            n += 1;
-        }
+            .await
+            .map_err(db_err)?;
+        n += r.rows_affected() as usize;
     }
     Ok(n)
 }
@@ -230,7 +224,6 @@ pub struct ReaccReport {
     pub supersede_edges: usize,
     pub semantic_edges: usize,
     pub inserted: usize,
-    pub promoted_runs: usize,
 }
 
 /// 공유 이슈키 → same_work_as/derived_from · 같은 fact_key+호환 env 시간순 supersedes · 코사인 ≥ 0.86 Top-3 related.

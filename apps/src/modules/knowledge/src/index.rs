@@ -133,6 +133,7 @@ pub fn owl2vec_text(i: &Owl2VecInput) -> String {
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
+        // 임베딩 해시가 바뀌지 않게 `clip` 의 말줄임표를 붙이지 않는다
         parts.push(d.chars().take(240).collect());
     }
     if !i.neighbors.is_empty() {

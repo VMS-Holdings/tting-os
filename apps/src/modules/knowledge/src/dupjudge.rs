@@ -4,6 +4,7 @@
 //! 관계(`duplicate|follow_up|subtask|new`)를 받는다. 비동기 (UI 는 배너를 나중에 고친다).
 
 use std::time::Duration;
+use tting_os_base::text::clip;
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -54,7 +55,7 @@ pub fn input(d: &WorkDraft, cands: &[Match]) -> String {
         .collect();
     tting_os_scrub::scrub(
         &json!({
-            "draft": {"title": d.title, "description": d.description.as_deref().map(|s| s.chars().take(600).collect::<String>()), "repo": d.repo, "topic": d.topic},
+            "draft": {"title": d.title, "description": d.description.as_deref().map(|s| clip(s, 600)), "repo": d.repo, "topic": d.topic},
             "candidates": c,
         })
         .to_string(),
@@ -72,7 +73,7 @@ fn rel_verdict(r: &str) -> Verdict {
 
 /// `needsLlmJudge` 가 아니면 모델을 부르지 않는다. 실패 · 시간 초과면 3채널 판정을 그대로 돌려준다.
 pub async fn tournament(
-    judge: &dyn Judge,
+    judge: &Judge,
     system: &str,
     d: &WorkDraft,
     base: DupResult,
@@ -140,17 +141,32 @@ pub async fn tournament(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use async_trait::async_trait;
     use std::collections::BTreeMap;
+    use std::sync::Arc;
+
     use tting_os_base::AppResult;
+    use tting_os_base::chat_models::Engine;
+    use tting_os_model::{JsonModel, ModelCall, ModelOutput};
 
     struct Fixed(Value);
 
-    #[async_trait]
-    impl Judge for Fixed {
-        async fn judge(&self, _s: &str, i: &str, _sc: &Value) -> AppResult<Value> {
-            assert!(i.contains("candidates"));
-            Ok(self.0.clone())
+    #[async_trait::async_trait]
+    impl JsonModel for Fixed {
+        async fn run(&self, c: ModelCall<'_>) -> AppResult<ModelOutput> {
+            assert!(c.input.contains("candidates"));
+            Ok(ModelOutput {
+                value: self.0.clone(),
+                cost_usd: 0.0,
+                engine: Engine::Claude,
+            })
+        }
+    }
+
+    fn fixed(v: Value) -> Judge {
+        Judge {
+            runner: Arc::new(Fixed(v)),
+            model: String::new(),
+            timeout: Duration::from_secs(60),
         }
     }
 
@@ -193,7 +209,7 @@ mod tests {
             title: "x".into(),
             ..Default::default()
         };
-        let j = Fixed(
+        let j = fixed(
             json!({"champion": 1, "relation": "subtask", "confidence": 0.8, "reason": "포함"}),
         );
         let r = tournament(&j, "s", &d, base(true), Duration::from_secs(1)).await;
@@ -202,14 +218,14 @@ mod tests {
         assert_eq!(r.base_verdict, Verdict::Ambiguous);
         assert_eq!(r.champion.unwrap().id, "b");
         // 챔피언 없음 → new
-        let j = Fixed(
+        let j = fixed(
             json!({"champion": -1, "relation": "duplicate", "confidence": 0.3, "reason": "-"}),
         );
         let r = tournament(&j, "s", &d, base(true), Duration::from_secs(1)).await;
         assert_eq!(r.verdict, Verdict::New);
         assert!(r.champion.is_none());
         // 범위 밖 인덱스(4건 상한) → new
-        let j = Fixed(
+        let j = fixed(
             json!({"champion": 4, "relation": "duplicate", "confidence": 0.9, "reason": "-"}),
         );
         assert_eq!(
@@ -220,7 +236,7 @@ mod tests {
         );
         // 모호하지 않으면 부르지 않는다
         let r = tournament(
-            &Fixed(json!({})),
+            &fixed(json!({})),
             "s",
             &d,
             base(false),

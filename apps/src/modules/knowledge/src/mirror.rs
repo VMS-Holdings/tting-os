@@ -7,11 +7,13 @@
 
 use std::path::Path;
 
-use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
+use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
 use tting_os_base::hash::urn_id;
+use tting_os_base::text::clip_line;
+use tting_os_base::time::kst_date;
 use tting_os_db::db_err;
 use tting_os_db::sqlx::{self, PgPool};
 use tting_os_vault::{fm, kst_iso};
@@ -30,11 +32,6 @@ pub struct MirrorReport {
     pub written: usize,
 }
 
-fn one(s: &str, n: usize) -> String {
-    let t = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    t.chars().take(n).collect()
-}
-
 struct W<'a> {
     root: &'a Path,
     rep: MirrorReport,
@@ -48,17 +45,6 @@ impl W<'_> {
             self.rep.written += 1;
         }
         Ok(())
-    }
-}
-
-fn period_key(period: &str, from: NaiveDate) -> String {
-    match period {
-        "weekly" => {
-            let w = from.iso_week();
-            format!("{}-W{:02}", w.year(), w.week())
-        }
-        "monthly" => format!("{}-{:02}", from.year(), from.month()),
-        _ => format!("{}-Q{}", from.year(), (from.month() - 1) / 3 + 1),
     }
 }
 
@@ -77,7 +63,7 @@ pub async fn run(
         rep: MirrorReport::default(),
     };
     let by = tting_os_vault::generated_by();
-    let today = (now + Duration::hours(9)).date_naive();
+    let today = kst_date(now);
 
     // 후보 (열린 것 + 최근 30일 처리분)
     let cands: Vec<Candidate> = sqlx::query_as(&format!(
@@ -111,7 +97,7 @@ pub async fn run(
             .collect();
         let front = json!({
             "type": c.typ, "id": format!("cand-{}", c.id.to_lowercase()), "urn_id": c.urn_id.clone().unwrap_or_else(|| urn_id(&c.typ, &c.id)),
-            "title": one(&c.title, 160), "status": status, "kg": false,
+            "title": clip_line(&c.title, 160), "status": status, "kg": false,
             "truth": c.status, "tier": c.tier, "origin": c.origin, "fact_key": c.fact_key, "value": c.value,
             "qualifiers": c.qualifiers, "file_path": c.file_path, "expires_at": c.expires_at.map(kst_iso),
             "time": {"phenomenon_at": c.phenomenon_at.map(kst_iso), "result_at": kst_iso(c.decided_at.unwrap_or(c.created_at))},
@@ -162,7 +148,7 @@ pub async fn run(
             Ok(t) if !t.trim().is_empty() => t,
             Ok(_) => continue,
             Err(e) => {
-                tracing::debug!(error = %e, "scrum 거울 건너뜀");
+                tracing::debug!(error = %e, "scrum mirror skipped");
                 continue;
             }
         };
@@ -188,14 +174,14 @@ pub async fn run(
             let n = match tting_os_app::notes::notes(app, period, date, today).await {
                 Ok(n) => n,
                 Err(e) => {
-                    tracing::debug!(error = %e, "노트 거울 건너뜀");
+                    tracing::debug!(error = %e, "notes mirror skipped");
                     continue;
                 }
             };
             if n.sections.iter().all(|s| s.lines.is_empty()) {
                 continue;
             }
-            let key = period_key(period, n.from);
+            let key = crate::rollup::period_key(period, n.from);
             let mut body = format!("# {}\n", n.title);
             for s in &n.sections {
                 body.push_str(&format!("\n## {}\n\n", s.heading));
@@ -229,16 +215,13 @@ pub async fn run(
     .bind(now - Duration::days(RUN_DAYS))
     .fetch_all(app)
     .await
-    .unwrap_or_else(|e| {
-        tracing::debug!(error = %e, "Run 거울 건너뜀");
-        Vec::new()
-    });
+    .map_err(db_err)?;
     for (id, task, title, summary, pr, repo, fin) in runs {
-        let title = one(title.as_deref().unwrap_or("Run"), 160);
+        let title = clip_line(title.as_deref().unwrap_or("Run"), 160);
         let date = &kst_iso(fin)[..10];
         let front = json!({
             "type": "episode", "id": format!("run-{}", id.to_lowercase()), "urn_id": urn_id("episode", &format!("run:{id}")),
-            "title": title, "description": summary.as_deref().map(|s| one(s, 200)), "status": "stable",
+            "title": title, "description": summary.as_deref().map(|s| clip_line(s, 200)), "status": "stable",
             "task": task, "qualifiers": {"repo": repo},
             "time": {"phenomenon_at": kst_iso(fin), "result_at": kst_iso(fin)},
             "sources": pr.as_ref().map(|u| vec![json!({"resource": u, "title": "PR"})]),

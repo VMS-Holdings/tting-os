@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
 use tting_os_base::hash::{sha256_hex, urn_id};
+use tting_os_base::text::clip;
 use tting_os_db::db_err;
 use tting_os_db::sqlx::{self, PgPool};
 
@@ -48,11 +49,13 @@ fn label_propagation(nodes: &[String], edges: &[(String, String)]) -> BTreeMap<S
                 *cnt.entry(label[*m].clone()).or_default() += w(n, m);
             }
             // 가장 무거운 레이블, 같으면 사전순 앞
-            let (best, bw) = cnt
+            let Some((best, bw)) = cnt
                 .iter()
                 .max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0)))
                 .map(|(l, c)| (l.clone(), *c))
-                .unwrap();
+            else {
+                continue;
+            };
             let cur = label[*n].clone();
             if best != cur && bw > cnt.get(&cur).copied().unwrap_or(0) {
                 label.insert(n.to_string(), best);
@@ -141,7 +144,7 @@ pub async fn run(
     kg: &PgPool,
     vault_root: &Path,
     default_vault: &str,
-    judge: &dyn Judge,
+    judge: &Judge,
     system: &str,
     min_size: usize,
     max_summaries: usize,
@@ -218,7 +221,7 @@ pub async fn run(
         let input: Vec<Value> = top
             .iter()
             .take(MAX_MEMBERS_IN_PROMPT)
-            .map(|m| json!({"type": m.typ, "title": m.title, "description": m.description.as_deref().map(|d| d.chars().take(160).collect::<String>())}))
+            .map(|m| json!({"type": m.typ, "title": m.title, "description": m.description.as_deref().map(|d| clip(d, 160))}))
             .collect();
         let out = match judge
             .judge(
@@ -260,7 +263,7 @@ pub async fn run(
             "id": format!("community-{}", c.id),
             "urn_id": urn_id("analysis", &format!("community:{}", c.id)),
             "title": label,
-            "description": summary.chars().take(200).collect::<String>(),
+            "description": clip(&summary, 200),
             "status": "stable",
             "community": {"id": c.id, "size": members.len(), "hash": c.hash, "cluster": cluster, "members": paths},
             "time": {"result_at": now_iso},

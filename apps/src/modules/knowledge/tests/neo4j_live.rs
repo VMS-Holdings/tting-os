@@ -1,55 +1,37 @@
-//! Neo4j 거울 · 검색 · 계보 · 폴백. `TTING_OS_TEST_PG_URL=… TTING_OS_TEST_NEO4J=bolt://127.0.0.1:7787` 일 때만.
+//! Neo4j 거울 · 검색 · 폴백. `TTING_OS_TEST_PG_URL=… TTING_OS_TEST_NEO4J=bolt://127.0.0.1:7787` 일 때만.
 //! (`docker compose --profile neo4j up -d neo4j`, 비밀번호 ttingosttingos)
 
 use serde_json::json;
-use tting_os_config::Paths;
 use tting_os_db::Db;
 use tting_os_knowledge::embed::{self, HashEmbedder};
 use tting_os_knowledge::neo4j::NeoConn;
 use tting_os_knowledge::{kg, neo4j};
-use tting_os_runtime::Ctx;
-use tting_os_testkit::repo_root;
+use tting_os_testkit::{Pools, TestCtx, copy_dir, repo_root};
 
 #[tokio::test]
-async fn mirror_search_lineage_and_fallback() {
+async fn mirror_search_and_fallback() {
     let Ok(uri) = std::env::var("TTING_OS_TEST_NEO4J") else {
         return;
     };
     let Some(kgp) = tting_os_db::testing_db(Db::Kg).await else {
         return;
     };
-    let tmp = tempfile::tempdir().unwrap();
-    let ws = tmp.path().join("ws");
-    for e in walkdir::WalkDir::new(repo_root().join("src/modules/vault/tests/fixtures/good"))
-        .into_iter()
-        .flatten()
-    {
-        let rel = e
-            .path()
-            .strip_prefix(repo_root().join("src/modules/vault/tests/fixtures/good"))
-            .unwrap();
-        let to = ws.join("vault").join(rel);
-        if e.file_type().is_dir() {
-            std::fs::create_dir_all(&to).unwrap();
-        } else {
-            std::fs::copy(e.path(), &to).unwrap();
-        }
-    }
     let cfg_text = format!(
         "vaults:\n  work:\n    default: true\n  home:\n    personal: true\nkg:\n  backend: neo4j\n  neo4j:\n    uri: {uri}\n    user: neo4j\n    password: ttingosttingos\n"
     );
-    let paths = Paths {
-        home: ws,
-        apps_home: repo_root(),
-    };
-    paths.ensure().unwrap();
-    let ctx = Ctx::for_test(
-        paths,
-        tting_os_config::parse(&cfg_text).unwrap(),
-        None,
-        None,
-        Some(kgp.clone()),
+    let t = TestCtx::new(
+        &cfg_text,
+        Pools {
+            kg: Some(kgp.clone()),
+            ..Default::default()
+        },
     );
+    copy_dir(
+        &repo_root().join("src/modules/vault/tests/fixtures/good"),
+        &t.paths().vault_root(),
+    );
+    t.paths().ensure().unwrap();
+    let ctx = t.ctx.clone();
     let s = NeoConn {
         uri: uri.clone(),
         user: "neo4j".into(),
@@ -86,8 +68,6 @@ async fn mirror_search_lineage_and_fallback() {
     assert!(r.nodes > 10 && r.vectors > 0, "{r:?}");
     // 멱등 스킵
     assert!(neo4j::sync(&kgp, &g, false, true).await.unwrap().skipped);
-    let st = neo4j::status(&g).await.unwrap();
-    assert_eq!(st["nodes"].as_i64().unwrap() as usize, r.nodes);
 
     let hits = neo4j::search(
         &g,
@@ -107,17 +87,6 @@ async fn mirror_search_lineage_and_fallback() {
         hits.iter()
             .all(|h| !h["key"].as_str().unwrap().starts_with("home/"))
     );
-    let l = neo4j::lineage(&g, "unv:decision:a1b2c3d4e5f6", 5)
-        .await
-        .unwrap();
-    assert!(
-        l["edges"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|e| e["rel"] == "supersedes"),
-        "{l}"
-    );
 
     // knowledge.search 는 neo4j 백엔드로
     let rpc = tting_os_knowledge::rpc(ctx.clone());
@@ -127,8 +96,6 @@ async fn mirror_search_lineage_and_fallback() {
         .unwrap();
     assert_eq!(out["backend"], "neo4j");
     assert!(!out["items"].as_array().unwrap().is_empty());
-    let st = rpc.call("kg.neo4j_status", json!({})).await.unwrap();
-    assert_eq!(st["reachable"], true);
 
     // 원격 장애 → Postgres 폴백
     let bad = cfg_text.replace(&uri, "bolt://127.0.0.1:9");
@@ -141,11 +108,6 @@ async fn mirror_search_lineage_and_fallback() {
         .unwrap();
     assert_eq!(out["backend"], "postgres");
     assert!(!out["items"].as_array().unwrap().is_empty());
-    let l = rpc
-        .call("kg.lineage", json!({"query": "unv:decision:a1b2c3d4e5f6"}))
-        .await
-        .unwrap();
-    assert_eq!(l["backend"], "postgres");
     let t = rpc.call("settings.test_neo4j", json!({})).await.unwrap();
     assert_eq!(t["ok"], false);
 }

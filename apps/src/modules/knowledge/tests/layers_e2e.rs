@@ -9,12 +9,12 @@ use async_trait::async_trait;
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
-use tting_os_config::Paths;
+use tting_os_base::chat_models::Engine;
 use tting_os_db::Db;
 use tting_os_db::sqlx;
 use tting_os_knowledge::memory::{self, Judge, RememberArgs};
-use tting_os_runtime::Ctx;
-use tting_os_testkit::{copy_dir, repo_root};
+use tting_os_model::{JsonModel, ModelCall, ModelOutput};
+use tting_os_testkit::{Pools, TestCtx, copy_dir, repo_root};
 
 const CONFIG: &str = r#"
 people:
@@ -29,34 +29,35 @@ vaults:
     personal: true
 "#;
 
-fn ctx_with(tmp: &Path, app: Option<sqlx::PgPool>, kgp: Option<sqlx::PgPool>) -> Arc<Ctx> {
-    let ws = tmp.join("ws");
+fn fixture_ctx(app: Option<sqlx::PgPool>, kg: Option<sqlx::PgPool>) -> TestCtx {
+    let t = TestCtx::new(
+        CONFIG,
+        Pools {
+            app,
+            kg,
+            ..Default::default()
+        },
+    );
     copy_dir(
         &repo_root().join("src/modules/vault/tests/fixtures/good"),
-        &ws.join("vault"),
+        &t.paths().vault_root(),
     );
-    let paths = Paths {
-        home: ws,
-        apps_home: repo_root(),
-    };
-    paths.ensure().unwrap();
-    Ctx::for_test(
-        paths,
-        tting_os_config::parse(CONFIG).unwrap(),
-        app,
-        None,
-        kgp,
-    )
+    t.paths().ensure().unwrap();
+    t
 }
 
-struct CountJudge(Value, AtomicUsize);
+struct FakeCount(Value, AtomicUsize);
 
 #[async_trait]
-impl Judge for CountJudge {
-    async fn judge(&self, _s: &str, i: &str, _schema: &Value) -> AppResult<Value> {
-        assert!(i.contains("members"));
+impl JsonModel for FakeCount {
+    async fn run(&self, c: ModelCall<'_>) -> AppResult<ModelOutput> {
+        assert!(c.input.contains("members"));
         self.1.fetch_add(1, Ordering::SeqCst);
-        Ok(self.0.clone())
+        Ok(ModelOutput {
+            value: self.0.clone(),
+            cost_usd: 0.0,
+            engine: Engine::Claude,
+        })
     }
 }
 
@@ -93,11 +94,11 @@ async fn rollup_communities_mirror_feedback() {
     let Some(app) = tting_os_db::testing_db(Db::App).await else {
         return;
     };
-    let tmp = tempfile::tempdir().unwrap();
-    let ctx = ctx_with(tmp.path(), Some(app.clone()), Some(kgp.clone()));
+    let t = fixture_ctx(Some(app.clone()), Some(kgp.clone()));
+    let ctx = t.ctx.clone();
     let vdir = ctx.paths.vault_root().join("work");
 
-    // ── ① 시간 롤업: 5일 · 45일 · 200일 · 400일 된 일화 + kg 제외 거울
+    // 1) 시간 롤업: 5일 · 45일 · 200일 · 400일 된 일화 + kg 제외 거울
     episodic(
         &vdir,
         "episodic/task/alex/fresh.md",
@@ -131,7 +132,7 @@ async fn rollup_communities_mirror_feedback() {
         50,
         "kg: false\n",
     );
-    let r = tting_os_knowledge::rollup(&ctx, Some(false)).await.unwrap();
+    let r = tting_os_knowledge::rollup(&ctx).await.unwrap();
     let w = &r["vaults"]["work"];
     assert_eq!(w["summaries"], 3, "{r}");
     assert_eq!(w["marked"], 3);
@@ -189,20 +190,25 @@ async fn rollup_communities_mirror_feedback() {
         "kg: false 는 kg 밖"
     );
     // 멱등
-    let again = tting_os_knowledge::rollup(&ctx, Some(false)).await.unwrap();
+    let again = tting_os_knowledge::rollup(&ctx).await.unwrap();
     assert_eq!(again["vaults"]["work"]["written"], 0);
     assert_eq!(again["vaults"]["work"]["marked"], 0);
     assert!(again["sync"].is_null());
 
-    // ── ② GraphRAG 커뮤니티 요약 (가짜 판정 모델)
-    let j = CountJudge(
+    // 2) GraphRAG 커뮤니티 요약 (가짜 판정 모델)
+    let count = Arc::new(FakeCount(
         json!({"label": "작업 묶음", "summary": "같은 일을 가리키는 작업들과 그 결정."}),
         AtomicUsize::new(0),
-    );
+    ));
+    let j = Judge {
+        runner: count.clone(),
+        model: String::new(),
+        timeout: std::time::Duration::from_secs(60),
+    };
     let c = tting_os_knowledge::communities(&ctx, &j).await.unwrap();
     let n = c["communities"]["summarized"].as_u64().unwrap();
     assert!(n >= 1, "{c}");
-    assert_eq!(j.1.load(Ordering::SeqCst) as u64, n);
+    assert_eq!(count.1.load(Ordering::SeqCst) as u64, n);
     let files: Vec<_> = std::fs::read_dir(vdir.join("knowledge/community"))
         .unwrap()
         .flatten()
@@ -236,7 +242,7 @@ async fn rollup_communities_mirror_feedback() {
     assert_eq!(c2["communities"]["summarized"], 0);
     assert!(c2["communities"]["unchanged"].as_u64().unwrap() >= n);
 
-    // ── ③ app 상태 거울 (후보 · 충돌 · 끝난 Run) — DB 표는 그대로 정본
+    // 3) app 상태 거울 (후보 · 충돌 · 끝난 Run) — DB 표는 그대로 정본
     let rem = tting_os_knowledge::remember(
         &ctx,
         &RememberArgs {
@@ -308,7 +314,7 @@ async fn rollup_communities_mirror_feedback() {
     tting_os_knowledge::mirror(&ctx).await.unwrap();
     assert_eq!(fm_str(&cpath, "status").as_deref(), Some("deprecated"));
 
-    // ── ④ 주간 진화 제안 (반려 · 검색 실패) — 자동 적용 없음
+    // 4) 주간 진화 제안 (반려 · 검색 실패) — 자동 적용 없음
     for t in ["오늘 점심 뭐 먹지", "확인 중입니다"] {
         let r = tting_os_knowledge::remember(
             &ctx,
@@ -349,7 +355,7 @@ async fn rollup_communities_mirror_feedback() {
         fb.proposals.len()
     );
 
-    // ── ⑤ 감쇠: 만료된 short 후보는 GC 로 아카이브(deprecated)
+    // 5) 감쇠: 만료된 short 후보는 GC 로 아카이브(deprecated)
     let r = tting_os_knowledge::remember(
         &ctx,
         &RememberArgs {
