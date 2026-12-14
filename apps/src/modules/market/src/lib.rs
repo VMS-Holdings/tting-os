@@ -1,4 +1,4 @@
-//! Marketplace (03): 상품 캐시 · 검색 · 클라우드 실행. 원격은 `tting` 모듈로만 부른다.
+//! Marketplace: 상품 캐시 · 검색 · 클라우드 실행. 원격은 `tting` 모듈로만 부른다.
 
 pub mod db;
 pub mod runs;
@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_os_server_kit::{NoArgs, NoticeLevel, Rpc};
 use tting_os_tting::port::{SearchQuery, SkuDetail};
 use tting_os_tting::{TtingMarket, paths};
 
@@ -20,38 +20,17 @@ const LIST_TTL: chrono::Duration = chrono::Duration::minutes(10);
 const DETAIL_TTL: chrono::Duration = chrono::Duration::hours(1);
 const POLL_EVERY: Duration = Duration::from_secs(15);
 
-type Source = Arc<dyn Fn(&Arc<Ctx>) -> Arc<dyn TtingMarket> + Send + Sync>;
-
 #[derive(Clone)]
 pub struct Market {
     pub ctx: Arc<Ctx>,
-    source: Source,
 }
 
 impl Market {
-    pub fn live(ctx: Arc<Ctx>) -> Self {
-        Self {
-            ctx,
-            source: Arc::new(tting_os_tting::live),
-        }
-    }
-
-    pub fn with(ctx: Arc<Ctx>, tting: Arc<dyn TtingMarket>) -> Self {
-        Self {
-            ctx,
-            source: Arc::new(move |_| tting.clone()),
-        }
-    }
-
     pub fn tting(&self) -> Arc<dyn TtingMarket> {
-        (self.source)(&self.ctx)
+        tting_os_tting::live(&self.ctx)
     }
 
-    pub fn lang(&self) -> String {
-        self.ctx.lang()
-    }
-
-    /// 신선하면 캐시, 아니면 받아서 캐시. tting 에 닿지 못하면 지난 결과에 `offline` 을 붙인다 (03 §3-3).
+    /// 신선하면 캐시, 아니면 받아서 캐시. tting 에 닿지 못하면 지난 결과에 `offline` 을 붙인다.
     async fn cached<T, Fut>(
         &self,
         key: &str,
@@ -62,10 +41,13 @@ impl Market {
         T: Serialize,
         Fut: Future<Output = AppResult<T>>,
     {
-        let lang = self.lang();
+        let lang = self.ctx.lang();
         let db = self.ctx.app_db.as_ref();
         let hit = match db {
-            Some(db) => db::cache_get(db, key, &lang).await.ok().flatten(),
+            Some(db) => db::cache_get(db, key, &lang).await.unwrap_or_else(|e| {
+                tracing::debug!(error = %e, "market cache read failed");
+                None
+            }),
             None => None,
         };
         if let Some(c) = &hit
@@ -94,7 +76,7 @@ impl Market {
     pub async fn detail(&self, sku_id: &str) -> AppResult<(SkuDetail, Value, bool)> {
         check_sku_id(sku_id)?;
         let t = self.tting();
-        let lang = self.lang();
+        let lang = self.ctx.lang();
         let (body, offline) = self
             .cached(&format!("sku:{sku_id}"), DETAIL_TTL, || async move {
                 t.sku(sku_id, &lang).await
@@ -104,16 +86,12 @@ impl Market {
         Ok((d, body, offline))
     }
 
-    pub fn notice(&self, key: &str, vars: Value, level: &str) {
-        let v: tting_os_i18n::Vars = vars
-            .as_object()
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .collect();
-        self.ctx.events.emit(
-            "notice",
-            json!({"key": key, "vars": vars, "text": self.ctx.t(key, &v), "level": level, "route": {"screen": "market", "tab": "mine"}}),
+    pub fn notice(&self, level: NoticeLevel, key: &str, vars: Value) {
+        self.ctx.events.notice(
+            level,
+            key,
+            vars,
+            Some(json!({"screen": "market", "tab": "mine"})),
         );
     }
 }
@@ -128,7 +106,7 @@ fn check_sku_id(id: &str) -> AppResult<()> {
     }
 }
 
-/// 1회 사용(횟수 판매) · 바로 사용(무제한). tting 판매 형태 `RUN_PACK` · `UNLIMITED` (03 §2).
+/// 1회 사용(횟수 판매) · 바로 사용(무제한). tting 판매 형태 `RUN_PACK` · `UNLIMITED`.
 pub fn run_kind(d: &SkuDetail) -> &'static str {
     if d.sale_mode.as_deref() == Some("RUN_PACK") {
         "once"
@@ -156,11 +134,7 @@ struct RunsArgs {
 }
 
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
-    rpc_for(Market::live(ctx))
-}
-
-/// `market.home` · `search` · `detail` · `run` · `runs`.
-pub fn rpc_for(m: Market) -> Rpc {
+    let m = Market { ctx };
     let mut r = Rpc::new();
     r.handle(
         &m,
@@ -185,7 +159,7 @@ pub fn rpc_for(m: Market) -> Rpc {
 
 async fn home(m: &Market) -> AppResult<Value> {
     let t = m.tting();
-    let lang = m.lang();
+    let lang = m.ctx.lang();
     let (body, offline) = m
         .cached("home", LIST_TTL, || async move { t.home(&lang).await })
         .await?;
@@ -203,7 +177,7 @@ async fn search(m: &Market, q: SearchQuery) -> AppResult<Value> {
         tting_os_base::hash::sha256_hex(serde_json::to_string(&q)?)
     );
     let t = m.tting();
-    let lang = m.lang();
+    let lang = m.ctx.lang();
     let (body, offline) = m
         .cached(&key, LIST_TTL, || async move { t.search(&q, &lang).await })
         .await?;
@@ -240,11 +214,8 @@ async fn detail(m: &Market, sku_id: &str) -> AppResult<Value> {
 }
 
 pub fn spawn_loops(ctx: Arc<Ctx>) {
-    if std::env::var("TTING_OS_NO_LOOPS").is_ok() {
-        return;
-    }
-    let m = Market::live(ctx);
-    tting_os_runtime::every("market-runs", POLL_EVERY, move || {
+    let m = Market { ctx };
+    tting_os_runtime::every("market.runs", POLL_EVERY, move || {
         let m = m.clone();
         async move { runs::poll_once(&m).await.map(|_| ()) }
     });

@@ -37,8 +37,9 @@ impl Turn {
 pub(crate) async fn get(c: &Connect, a: &Value) -> AppResult<ToolOutput> {
     let session = require_str(a, "session")?;
     let limit = list_limit(a);
-    let room = c.call("chat.room", json!({"session": session})).await?;
+    let room = c.rpc.call("chat.room", json!({"session": session})).await?;
     let msgs = c
+        .rpc
         .call(
             "chat.messages",
             json!({"session": session, "before_seq": a.get("before_seq"), "limit": limit}),
@@ -76,11 +77,12 @@ pub(crate) async fn send(c: &Connect, a: &Value) -> AppResult<ToolOutput> {
         .clamp(1, WAIT_MAX_SECS);
     // 보내기 전에 구독해야 빠른 답을 놓치지 않는다
     let mut rx = c.ctx.events.subscribe();
-    c.call(
-        "chat.send",
-        json!({"session": session, "text": require_str(a, "text")?}),
-    )
-    .await?;
+    c.rpc
+        .call(
+            "chat.send",
+            json!({"session": session, "text": require_str(a, "text")?}),
+        )
+        .await?;
     if !wait {
         return Ok(ToolOutput::new(
             "보냈습니다 (기다리지 않음)",
@@ -88,7 +90,7 @@ pub(crate) async fn send(c: &Connect, a: &Value) -> AppResult<ToolOutput> {
         ));
     }
     let turn = wait_turn(&mut rx, session, Duration::from_secs(secs)).await;
-    let room = c.call("chat.room", json!({"session": session})).await?;
+    let room = c.rpc.call("chat.room", json!({"session": session})).await?;
     let mut out = json!({
         "session": session,
         "state": turn.state(),
@@ -153,6 +155,7 @@ async fn wait_turn(rx: &mut Receiver<ServerEvent>, session: &str, limit: Duratio
 
 async fn last_reply(c: &Connect, session: &str) -> AppResult<String> {
     let msgs = c
+        .rpc
         .call("chat.messages", json!({"session": session, "limit": 20}))
         .await?;
     Ok(msgs["items"]
@@ -173,7 +176,7 @@ pub(crate) async fn approvals(c: &Connect, session: Option<&str>) -> AppResult<T
     };
     let items: Vec<Value> = match session {
         Some(s) => {
-            let room = c.call("chat.room", json!({"session": s})).await?;
+            let room = c.rpc.call("chat.room", json!({"session": s})).await?;
             room["approvals"]
                 .as_array()
                 .into_iter()
@@ -182,7 +185,7 @@ pub(crate) async fn approvals(c: &Connect, session: Option<&str>) -> AppResult<T
                 .collect()
         }
         None => {
-            let procs = c.call("chat.processes", json!({})).await?;
+            let procs = c.rpc.call("chat.processes", json!({})).await?;
             procs["items"]
                 .as_array()
                 .into_iter()

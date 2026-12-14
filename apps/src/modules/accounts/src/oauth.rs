@@ -2,6 +2,9 @@
 
 use std::fmt;
 
+use base64::Engine;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -46,7 +49,7 @@ impl Grant {
     }
 }
 
-/// 키 저장소 `accounts/<계정>/oauth` (05 §4). 값이 비밀이라 `Debug` 를 만들지 않는다.
+/// 키 저장소 `accounts/<계정>/oauth`. 값이 비밀이라 `Debug` 를 만들지 않는다.
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TokenBundle {
@@ -55,7 +58,6 @@ pub struct TokenBundle {
     pub refresh_token: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<String>,
-    #[serde(alias = "token_url")]
     pub token_endpoint: String,
     pub client_id: String,
     pub resource: String,
@@ -122,7 +124,7 @@ pub fn canonical_resource(url: &str) -> String {
     }
 }
 
-/// 저장된 `resource` 와 호출 대상이 같아야 토큰을 내준다 (05 §3-4).
+/// 저장된 `resource` 와 호출 대상이 같아야 토큰을 내준다.
 pub fn check_resource(bundle: &TokenBundle, target: Option<&str>) -> AppResult<()> {
     let Some(target) = target.filter(|t| !t.is_empty()) else {
         return Ok(());
@@ -145,37 +147,17 @@ pub fn check_resource(bundle: &TokenBundle, target: Option<&str>) -> AppResult<(
 pub fn random_token() -> String {
     let mut b = [0u8; 32];
     getrandom::fill(&mut b).expect("os random");
-    base64(&b, URL, false)
+    URL_SAFE_NO_PAD.encode(b)
 }
 
 /// HTTP Basic 인증 값 (`user:password` base64).
 pub fn basic_auth(user: &str, password: &str) -> String {
-    base64(format!("{user}:{password}").as_bytes(), STD, true)
+    STANDARD.encode(format!("{user}:{password}"))
 }
 
 /// PKCE `code_challenge` (S256).
 pub fn pkce_challenge(verifier: &str) -> String {
-    base64(&Sha256::digest(verifier.as_bytes()), URL, false)
-}
-
-const STD: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-fn base64(b: &[u8], table: &[u8; 64], pad: bool) -> String {
-    let mut out = String::new();
-    for c in b.chunks(3) {
-        let n = (c[0] as u32) << 16
-            | (*c.get(1).unwrap_or(&0) as u32) << 8
-            | *c.get(2).unwrap_or(&0) as u32;
-        for i in 0..4 {
-            if i <= c.len() {
-                out.push(table[(n >> (18 - 6 * i) & 63) as usize] as char);
-            } else if pad {
-                out.push('=');
-            }
-        }
-    }
-    out
+    URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
 #[cfg(test)]
@@ -186,8 +168,8 @@ mod tests {
 
     #[test]
     fn b64() {
-        assert_eq!(base64(b"id:sec", STD, true), "aWQ6c2Vj");
-        assert_eq!(base64(b"ab", STD, true), "YWI=");
+        assert_eq!(basic_auth("id", "sec"), "aWQ6c2Vj");
+        assert_eq!(basic_auth("a", "b"), "YTpi");
         assert_eq!(random_token().len(), 43);
         assert_ne!(random_token(), random_token());
     }
@@ -235,13 +217,5 @@ mod tests {
         assert!(check_resource(&b, None).is_ok());
         let e = check_resource(&b, Some("https://other.example/mcp")).unwrap_err();
         assert_eq!(e.code(), "forbidden");
-    }
-
-    #[test]
-    fn bundle_reads_old_token_url() {
-        let b =
-            TokenBundle::parse(r#"{"access_token":"a","token_url":"https://x/token"}"#).unwrap();
-        assert_eq!(b.token_endpoint, "https://x/token");
-        assert!(TokenBundle::parse("plain").is_none());
     }
 }

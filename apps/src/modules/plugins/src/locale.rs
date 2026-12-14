@@ -1,8 +1,15 @@
-//! 플러그인 자기 문구 `locales/<lang>.json` (04 §6). 매니페스트의 `$t:<키>` 를 이것으로 푼다.
+//! 플러그인 자기 문구 `locales/<lang>.json`. 매니페스트의 `$t:<키>` 를 이것으로 푼다.
 
 use std::path::Path;
 
 use serde_json::{Map, Value};
+
+const T_PREFIX: &str = "$t:";
+
+/// `$t:키` 의 키. 접두사가 없으면 그대로.
+pub(crate) fn strip_t(s: &str) -> &str {
+    s.strip_prefix(T_PREFIX).unwrap_or(s)
+}
 
 pub struct Messages(Value);
 
@@ -12,8 +19,7 @@ impl Messages {
             let t = std::fs::read_to_string(dir.join("locales").join(format!("{l}.json"))).ok()?;
             serde_json::from_str(&t).ok()
         };
-        let base = read("en").unwrap_or(Value::Object(Map::new()));
-        let mut v = base.clone();
+        let mut v = read("en").unwrap_or(Value::Object(Map::new()));
         if lang != "en"
             && let Some(own) = read(lang)
         {
@@ -37,7 +43,7 @@ impl Messages {
 
     /// `$t:키` 면 번역, 아니면 그대로.
     pub fn text(&self, s: &str) -> String {
-        match s.strip_prefix("$t:") {
+        match s.strip_prefix(T_PREFIX) {
             Some(k) => self.get(k).unwrap_or(k).to_string(),
             None => s.to_string(),
         }

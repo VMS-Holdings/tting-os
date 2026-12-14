@@ -14,7 +14,6 @@ use tting_os_mcp::{
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::Rpc;
 
-const TOOL_SKILL: &str = "app-sessions/connect-mcp-tools";
 const PRIORITIES: [&str; 4] = ["P0", "P1", "P2", "P3"];
 /// 바깥에서 고를 수 있는 처리 결정 (끝내기는 `report_task(kind=done)`).
 const DECIDE_ACTIONS: [&str; 4] = ["tomorrow", "date", "today", "ignore"];
@@ -22,17 +21,10 @@ const DECIDE_ACTIONS: [&str; 4] = ["tomorrow", "date", "today", "ignore"];
 const SEARCH_SECTIONS: [&str; 5] = ["tasks", "runs", "chats", "days", "memos"];
 const ROOM_KINDS: [&str; 3] = ["app", "run", "all"];
 
-/// 도구 상태: RPC 묶음 + 대화 이벤트를 기다릴 Ctx.
 #[derive(Clone)]
 struct Connect {
     ctx: Arc<Ctx>,
     rpc: Arc<Rpc>,
-}
-
-impl Connect {
-    async fn call(&self, method: &str, args: Value) -> AppResult<Value> {
-        self.rpc.call(method, args).await
-    }
 }
 
 type Summary = fn(&Value) -> String;
@@ -237,18 +229,11 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
     ]
 }
 
-/// `/mcp/connect` 도구. 도구 설명 스킬을 레지스트리에 더한다.
-pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
-    if !reg.skill_ids.iter().any(|s| s == TOOL_SKILL) {
-        reg.skill_ids.push(TOOL_SKILL.into());
-    }
-    let mut rpc = Rpc::new();
-    rpc.merge(tting_os_app::rpc(ctx.clone()))
-        .merge(tting_os_chat::rpc(ctx.clone()))
-        .merge(tting_os_runs::rpc(ctx.clone()));
+/// `/mcp/connect` 도구. `rpc` 는 앱 서버가 만든 것(`app.*` · `chat.*` · `runs.*` 포함)을 받는다.
+pub fn tools(ctx: Arc<Ctx>, rpc: Arc<Rpc>, reg: &mut ToolRegistry) -> AppResult<()> {
     let c = Connect {
         ctx: ctx.clone(),
-        rpc: Arc::new(rpc),
+        rpc,
     };
     let skills = ctx.skills.get();
 
@@ -259,7 +244,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             if limited && let Some(m) = a.as_object_mut() {
                 m.insert("limit".into(), json!(n));
             }
-            let v = c.call(method, a).await?;
+            let v = c.rpc.call(method, a).await?;
             Ok(ToolOutput::new(summarize(&v), v))
         })?;
     }
@@ -271,6 +256,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         vec![req("run", string()), limit_arg()],
         |c, a, _| async move {
             let mut v = c
+                .rpc
                 .call("runs.get", json!({"run": require_str(&a, "run")?}))
                 .await?;
             if let Some(msgs) = v["messages"].as_array_mut() {

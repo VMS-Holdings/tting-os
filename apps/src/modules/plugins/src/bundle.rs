@@ -1,4 +1,4 @@
-//! 플러그인 묶음: 받기 · SHA-256 확인 · 안전하게 풀기 (설계서 04 §4-3 ④ ⑤).
+//! 플러그인 묶음: 받기 · SHA-256 확인 · 안전하게 풀기.
 
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
@@ -7,7 +7,8 @@ use futures::StreamExt;
 use sha2::{Digest, Sha256};
 use tting_os_base::{AppError, AppResult};
 
-use crate::registry::{Asset, vars};
+use crate::registry::Asset;
+use tting_os_base::vars;
 
 pub const MAX_UNPACKED: u64 = 500 * 1024 * 1024;
 

@@ -1,4 +1,4 @@
-//! `market_*` 표 (01 §3, 0601). 이 크레이트만 쓴다.
+//! `market_*` 표. 이 크레이트만 쓴다.
 
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
@@ -47,14 +47,6 @@ pub async fn cache_put(
     .execute(db)
     .await
     .map_err(db_err)?;
-    Ok(())
-}
-
-pub async fn cache_clear(db: &PgPool) -> AppResult<()> {
-    sqlx::query("DELETE FROM market_cache")
-        .execute(db)
-        .await
-        .map_err(db_err)?;
     Ok(())
 }
 

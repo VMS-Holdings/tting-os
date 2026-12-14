@@ -6,6 +6,7 @@
 pub mod caldav;
 pub mod common;
 pub mod env;
+#[cfg(any(test, feature = "fake"))]
 pub mod fake;
 pub mod github;
 pub mod google;

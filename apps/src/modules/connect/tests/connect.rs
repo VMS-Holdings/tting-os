@@ -43,8 +43,12 @@ const TOOLS: [&str; 25] = [
 ];
 
 fn registry(ctx: &Arc<Ctx>) -> ToolRegistry {
-    let mut reg = ToolRegistry::new("tting-os-connect", &[]);
-    tting_os_connect::tools(ctx.clone(), &mut reg).unwrap();
+    let mut rpc = tting_os_server_kit::Rpc::new();
+    rpc.merge(tting_os_app::rpc(ctx.clone()))
+        .merge(tting_os_chat::rpc(ctx.clone()))
+        .merge(tting_os_runs::rpc(ctx.clone()));
+    let mut reg = ToolRegistry::new("tting-os-connect", &["app-sessions/connect-mcp-tools"]);
+    tting_os_connect::tools(ctx.clone(), Arc::new(rpc), &mut reg).unwrap();
     reg
 }
 
@@ -120,12 +124,12 @@ impl Client {
 }
 
 async fn serve(reg: ToolRegistry) -> Client {
-    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = l.local_addr().unwrap();
-    let app = axum::Router::new().nest("/mcp/connect", mcp_router(Arc::new(reg)));
-    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    let base = tting_os_testkit::serve(
+        axum::Router::new().nest("/mcp/connect", mcp_router(Arc::new(reg))),
+    )
+    .await;
     Client {
-        url: format!("http://{addr}/mcp/connect"),
+        url: format!("{base}/mcp/connect"),
         http: reqwest::Client::builder().no_proxy().build().unwrap(),
     }
 }

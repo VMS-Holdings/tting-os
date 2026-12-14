@@ -1,4 +1,4 @@
-//! `plugin.json` (tting-os 매니페스트 v1, 설계서 04 §3 · b02 §2) 검증.
+//! `plugin.json` (tting-os 매니페스트 v1) 검증.
 //! 모르는 `manifestVersion` 은 거부, 모르는 `slots` · `settings[].type` 은 조용히 버린다.
 
 use std::sync::LazyLock;

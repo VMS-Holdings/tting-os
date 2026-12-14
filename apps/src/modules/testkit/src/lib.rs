@@ -1,5 +1,7 @@
 //! 통합 시험 공용 준비물. dev-dependency 로만 쓴다.
 
+pub mod oauth;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
