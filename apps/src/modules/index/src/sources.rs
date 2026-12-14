@@ -6,6 +6,7 @@ use tting_os_base::text::clip;
 use tting_os_base::{AppError, AppResult};
 use tting_os_db::{DbFile, Store, db_err};
 
+use crate::graph::{Edge, Node};
 use crate::indexer::{Item, OutboxRow, OutboxSource};
 use crate::rrf::Bucket;
 use crate::text::Doc;
@@ -13,12 +14,18 @@ use crate::text::Doc;
 const EMBED_CHARS: usize = 2000;
 
 /// 색인하는 표 하나. `select` 는 (행 키, 종류, 제목, 본문, 시각 ms, 버킷) 을 내고, 뒤에 붙는 조건으로 거른다.
+/// `links` 가 있으면 그래프 노드가 되고, 그 질의(행 키 → (상대 행 키, 관계))가 나가는 간선이 된다.
 struct Table {
     name: &'static str,
     select: &'static str,
     key_expr: &'static str,
     embed: bool,
+    links: Option<&'static str>,
 }
+
+/// 원본에서 온 그래프 노드 · 간선 표시. knowledge 의 vault 적재는 이 표시가 있는 것을 건드리지 않는다.
+pub const GRAPH_SOURCE_ATTR: &str = "index_source";
+pub const GRAPH_SOURCE_ORIGIN: &str = "outbox";
 
 const APP_TABLES: &[Table] = &[
     Table {
@@ -27,6 +34,7 @@ const APP_TABLES: &[Table] = &[
                    FROM chat_messages WHERE role IN ('user', 'assistant')",
         key_expr: "session_id || '/' || seq",
         embed: false,
+        links: None,
     },
     Table {
         name: "items",
@@ -35,6 +43,7 @@ const APP_TABLES: &[Table] = &[
                    FROM items WHERE 1 = 1",
         key_expr: "id",
         embed: true,
+        links: None,
     },
     Table {
         name: "runs",
@@ -43,6 +52,7 @@ const APP_TABLES: &[Table] = &[
                    FROM runs WHERE 1 = 1",
         key_expr: "id",
         embed: false,
+        links: None,
     },
 ];
 
@@ -55,6 +65,7 @@ const MEMORY_TABLES: &[Table] = &[Table {
                FROM items WHERE 1 = 1",
     key_expr: "id",
     embed: false,
+    links: Some("SELECT dst, rel FROM links WHERE src = ?1 ORDER BY dst, rel"),
 }];
 
 pub struct SqliteSource {
@@ -104,12 +115,39 @@ fn bucket(s: &str) -> Bucket {
     }
 }
 
-fn item(source: &str, t: &Table, r: Row) -> Item {
+fn item(c: &Connection, source: &str, t: &Table, r: Row) -> AppResult<Item> {
     let (row_key, kind, title, body, at, b) = r;
     let key = format!("{source}:{}:{row_key}", t.name);
+    let (node, edges) = match t.links {
+        Some(sql) => {
+            let mut st = c.prepare_cached(sql).map_err(db_err)?;
+            let edges = st
+                .query_map([&row_key], |r| {
+                    Ok(Edge {
+                        src: key.clone(),
+                        dst: format!("{source}:{}:{}", t.name, r.get::<_, String>(0)?),
+                        kind: "rel".into(),
+                        rel: r.get(1)?,
+                        inferred: false,
+                    })
+                })
+                .map_err(db_err)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(db_err)?;
+            let node = Node {
+                key: key.clone(),
+                kind: "item".into(),
+                typ: Some(kind.clone()),
+                title: (!title.is_empty()).then(|| title.clone()),
+                attrs: serde_json::json!({ GRAPH_SOURCE_ATTR: source }),
+            };
+            (Some(node), edges)
+        }
+        None => (None, Vec::new()),
+    };
     let embed_text = (t.embed && !(title.is_empty() && body.is_empty()))
         .then(|| clip(&format!("{title}\n{body}"), EMBED_CHARS));
-    Item {
+    Ok(Item {
         doc: Some(Doc {
             id: key.clone(),
             kind,
@@ -121,9 +159,9 @@ fn item(source: &str, t: &Table, r: Row) -> Item {
         }),
         key,
         embed_text,
-        node: None,
-        edges: Vec::new(),
-    }
+        node,
+        edges,
+    })
 }
 
 #[async_trait]
@@ -182,9 +220,10 @@ impl OutboxSource for SqliteSource {
         let sql = format!("{} AND {} = ?1", t.select, t.key_expr);
         self.store
             .read(move |c| {
-                Ok(rows(c, &sql, [&row_key])?
+                rows(c, &sql, [&row_key])?
                     .pop()
-                    .map(|r| item(&source, t, r)))
+                    .map(|r| item(c, &source, t, r))
+                    .transpose()
             })
             .await
     }
@@ -209,11 +248,9 @@ impl OutboxSource for SqliteSource {
                         t.select,
                         k = t.key_expr
                     );
-                    out.extend(
-                        rows(c, &sql, (&from, left as i64))?
-                            .into_iter()
-                            .map(|r| item(&source, t, r)),
-                    );
+                    for r in rows(c, &sql, (&from, left as i64))? {
+                        out.push(item(c, &source, t, r)?);
+                    }
                     if out.len() >= limit {
                         break;
                     }

@@ -168,8 +168,8 @@ impl GraphStore {
             .map_err(AppError::internal)?;
         for e in edges.iter().filter(|e| e.src == node.key) {
             tx.execute(
-                "INSERT OR IGNORE INTO edges (src, dst, kind, rel, inferred) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![e.src, e.dst, e.kind, e.rel, e.inferred],
+                "INSERT OR IGNORE INTO edges (src, dst, kind, rel, inferred, origin) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![e.src, e.dst, e.kind, e.rel, e.inferred, crate::GRAPH_SOURCE_ORIGIN],
             )
             .map_err(AppError::internal)?;
         }

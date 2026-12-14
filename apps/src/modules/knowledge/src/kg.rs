@@ -144,6 +144,9 @@ pub fn last_commit(g: &GraphStore) -> AppResult<Option<String>> {
     })
 }
 
+/// vault 에서 온 노드. app · memory 원본에서 색인기가 넣은 노드는 vault 적재가 지우지 않는다.
+const VAULT_NODE: &str = "json_extract(attrs, '$.index_source') IS NULL";
+
 /// 지금 export 에 없는 노드를 지우고 지운 키를 돌려준다. 그 노드에 닿는 간선도 함께.
 fn remove_stale(tx: &Transaction<'_>, keys: &[&str]) -> AppResult<Vec<String>> {
     tx.execute_batch(
@@ -160,18 +163,22 @@ fn remove_stale(tx: &Transaction<'_>, keys: &[&str]) -> AppResult<Vec<String>> {
     }
     let removed: Vec<String> = {
         let mut st = tx
-            .prepare("SELECT key FROM nodes WHERE key NOT IN (SELECT key FROM temp.kg_keep)")
+            .prepare(&format!(
+                "SELECT key FROM nodes WHERE key NOT IN (SELECT key FROM temp.kg_keep) AND {VAULT_NODE}"
+            ))
             .map_err(db_err)?;
         st.query_map([], |r| r.get(0))
             .map_err(db_err)?
             .collect::<Result<_, _>>()
             .map_err(db_err)?
     };
-    tx.execute_batch(
-        "DELETE FROM edges WHERE src NOT IN (SELECT key FROM temp.kg_keep) OR dst NOT IN (SELECT key FROM temp.kg_keep);
-         DELETE FROM nodes WHERE key NOT IN (SELECT key FROM temp.kg_keep);
+    tx.execute_batch(&format!(
+        "DELETE FROM edges WHERE origin <> '{origin}'
+            AND (src NOT IN (SELECT key FROM temp.kg_keep) OR dst NOT IN (SELECT key FROM temp.kg_keep));
+         DELETE FROM nodes WHERE key NOT IN (SELECT key FROM temp.kg_keep) AND {VAULT_NODE};
          DELETE FROM temp.kg_keep;",
-    )
+        origin = tting_os_index::GRAPH_SOURCE_ORIGIN
+    ))
     .map_err(db_err)?;
     Ok(removed)
 }

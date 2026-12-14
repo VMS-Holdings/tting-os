@@ -239,6 +239,18 @@ async fn links_checked_and_one_replaces() {
         .collect();
     assert_eq!(froms.len(), 1);
     assert_eq!(froms[0].other_id, p2.id);
+    let src = m.id.clone();
+    let queued: i64 = store
+        .read(move |c| {
+            tting_os_db::scalar(
+                c,
+                "SELECT count(*) FROM outbox WHERE table_name = 'items' AND row_key = ?1",
+                [src],
+            )
+        })
+        .await
+        .unwrap();
+    assert!(queued >= 3, "each link change re-indexes the src item");
     // kind 불일치
     assert!(matches!(
         items::add_link(&store, &m.id, &p1.id, "attendee", "collect", None).await,
