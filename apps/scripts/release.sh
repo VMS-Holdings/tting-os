@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 로컬 macOS arm64 에서 앱을 빌드해 app-v0.1.<N+1> 로 릴리스한다 (2026-12-14 결정: 릴리스는 로컬 빌드로만).
+# 로컬 macOS arm64 에서 앱을 빌드해 app-v0.1.<N+1> 로 릴리스한다. 릴리스는 이 스크립트로만 낸다.
 #   bash apps/scripts/release.sh            # 다음 번호로 빌드 · 태그 · 릴리스
 #   bash apps/scripts/release.sh --dry-run  # 빌드만 하고 올리지 않는다
 # 조건: origin/main 과 같은 깨끗한 main, 업데이터 서명 키 .keys/updater.key (git 무시, TTING_OS_UPDATER_KEY 로 바꿀 수 있다).
@@ -11,16 +11,16 @@ repo="$(cd "$apps/.." && pwd)"
 dry=0
 [ "${1:-}" = "--dry-run" ] && dry=1
 
-[ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || { echo "macOS arm64 에서만 릴리스합니다" >&2; exit 1; }
+[ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || { echo "release runs on macOS arm64 only" >&2; exit 1; }
 key="${TTING_OS_UPDATER_KEY:-$repo/.keys/updater.key}"
-[ -f "$key" ] || { echo "업데이터 서명 키가 없습니다: $key" >&2; exit 1; }
+[ -f "$key" ] || { echo "updater signing key not found: $key" >&2; exit 1; }
 
 cd "$repo"
 git fetch -q origin main --tags
 if [ "$dry" = 0 ]; then
-  [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "main 에서만 릴리스합니다" >&2; exit 1; }
-  [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "커밋하지 않은 변경이 있습니다" >&2; exit 1; }
-  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "origin/main 과 다릅니다 (git pull)" >&2; exit 1; }
+  [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "release from main only" >&2; exit 1; }
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "uncommitted changes" >&2; exit 1; }
+  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "HEAD differs from origin/main (git pull)" >&2; exit 1; }
 fi
 
 ver="$(bash "$apps/scripts/version.sh")"
@@ -50,15 +50,15 @@ cp "$b/macos/tting-os.app.tar.gz" "$out/tting-os_${ver}_aarch64.app.tar.gz"
 cp "$b/macos/tting-os.app.tar.gz.sig" "$out/tting-os_${ver}_aarch64.app.tar.gz.sig"
 app="$b/macos/tting-os.app"
 got="$("$app/Contents/MacOS/tting-os" --version | awk '{print $2}')"
-[ "$got" = "$ver" ] || { echo "CLI 버전 $got ≠ $ver" >&2; exit 1; }
-[ -x "$app/Contents/Resources/pg/bin/postgres" ] || { echo "묶음에 내장 Postgres 가 없습니다" >&2; exit 1; }
-codesign --verify --deep --strict "$app" || { echo "코드 서명 확인 실패" >&2; exit 1; }
+[ "$got" = "$ver" ] || { echo "CLI version $got != $ver" >&2; exit 1; }
+[ -x "$app/Contents/Resources/pg/bin/postgres" ] || { echo "bundle has no embedded Postgres" >&2; exit 1; }
+codesign --verify --deep --strict "$app" || { echo "codesign verification failed" >&2; exit 1; }
 codesign -dv "$app" 2>&1 | grep -E '^(Signature|Authority|TeamIdentifier)=' | head -3
 langs="$(jq -r '.required | join(",")' "$apps/locales/languages.json")"
 got_langs="$(plutil -extract CFBundleLocalizations json -o - "$app/Contents/Info.plist" | jq -r 'join(",")')"
-[ "$got_langs" = "$langs" ] || { echo "CFBundleLocalizations $got_langs ≠ $langs" >&2; exit 1; }
+[ "$got_langs" = "$langs" ] || { echo "CFBundleLocalizations $got_langs != $langs" >&2; exit 1; }
 for l in $(echo "$langs" | tr , ' '); do
-  [ -f "$app/Contents/Resources/$l.lproj/InfoPlist.strings" ] || { echo "$l.lproj/InfoPlist.strings 가 없습니다" >&2; exit 1; }
+  [ -f "$app/Contents/Resources/$l.lproj/InfoPlist.strings" ] || { echo "missing $l.lproj/InfoPlist.strings" >&2; exit 1; }
 done
 
 base="https://github.com/VMS-Holdings/tting-os/releases/download/$tag"
@@ -69,7 +69,7 @@ jq -n --arg v "$ver" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg url "$base
 ls -la "$out"
 
 if [ "$dry" = 1 ]; then
-  echo "dry-run: $out (올리지 않음)"
+  echo "dry-run: $out (not uploaded)"
   exit 0
 fi
 git tag "$tag" HEAD

@@ -11,7 +11,7 @@ triple="${1:-${TAURI_ENV_TARGET_TRIPLE:-$(rustc -vV | sed -n 's/^host: //p')}}"
 dest="${2:-$apps/.cache/pg}"
 asset="tting-os-pg-$PG_VERSION-$PGVECTOR_VERSION-$triple.tar.gz"
 want="$(awk -v a="$asset" '$2==a {print $1}' "$apps/scripts/sidecars.lock")"
-[ -n "$want" ] || { echo "sidecars.lock 에 $asset 이 없습니다" >&2; exit 1; }
+[ -n "$want" ] || { echo "$asset is not in sidecars.lock" >&2; exit 1; }
 if [ -f "$dest/pg/VERSION.json" ] && [ "$(cat "$dest/.sha256" 2>/dev/null)" = "$want" ]; then
   echo "pg sidecar ok ($dest)"; exit 0
 fi
@@ -19,7 +19,7 @@ tmp="$(mktemp -d)"
 url="https://github.com/VMS-Holdings/tting-os/releases/download/$SIDECAR_TAG/$asset"
 curl -fsSL "$url" -o "$tmp/$asset"
 if command -v sha256sum >/dev/null; then got="$(sha256sum "$tmp/$asset" | awk '{print $1}')"; else got="$(shasum -a 256 "$tmp/$asset" | awk '{print $1}')"; fi
-[ "$got" = "$want" ] || { echo "사이드카 SHA-256 불일치: $asset" >&2; exit 1; }
+[ "$got" = "$want" ] || { echo "sidecar SHA-256 mismatch: $asset" >&2; exit 1; }
 rm -rf "$dest/pg"; mkdir -p "$dest"
 tar -xzf "$tmp/$asset" -C "$dest"
 echo "$want" > "$dest/.sha256"

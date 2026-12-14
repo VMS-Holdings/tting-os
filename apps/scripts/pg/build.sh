@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 내장 Postgres 사이드카 하나를 만든다 (sidecars.yml 이 플랫폼마다 부른다, 설계서 07 §7 · 08 §3).
+# 내장 Postgres 사이드카 하나를 만든다 (sidecars.yml 이 플랫폼마다 부른다).
 #   bash scripts/pg/build.sh <target triple> <out dir>
 # theseus-rs/postgresql-binaries 의 공식 빌드를 받아(SHA-256 확인) pgvector 를 얹고, 앱에 필요한 것만 남겨 묶는다.
 set -euo pipefail
@@ -19,7 +19,7 @@ case "$triple" in
     curl -fsSL "https://ftp.postgresql.org/pub/source/v${PG_VERSION%.*}/$src.tar.bz2.sha256" -o "$work/src.sha256"
     want="$(awk '{print $1}' "$work/src.sha256")"
     got="$(sha256sum "$work/src.tar.bz2" | awk '{print $1}')"
-    [ "$want" = "$got" ] || { echo "PostgreSQL 소스 SHA-256 불일치" >&2; exit 1; }
+    [ "$want" = "$got" ] || { echo "PostgreSQL source SHA-256 mismatch" >&2; exit 1; }
     tar -xjf "$work/src.tar.bz2" -C "$work"
     (cd "$work/$src" && ./configure --prefix="$work/$name" --without-icu --without-readline --without-openssl \
        --with-zlib --disable-rpath >/dev/null && make -s -j"$(nproc)" >/dev/null && make -s install >/dev/null \
@@ -31,7 +31,7 @@ case "$triple" in
     curl -fsSL "$base/$name.tar.gz.sha256" -o "$work/pg.sha256"
     want="$(awk '{print $1}' "$work/pg.sha256")"
     if command -v sha256sum >/dev/null; then got="$(sha256sum "$work/pg.tar.gz" | awk '{print $1}')"; else got="$(shasum -a 256 "$work/pg.tar.gz" | awk '{print $1}')"; fi
-    [ "$want" = "$got" ] || { echo "PostgreSQL 묶음 SHA-256 불일치" >&2; exit 1; }
+    [ "$want" = "$got" ] || { echo "PostgreSQL archive SHA-256 mismatch" >&2; exit 1; }
     tar -xzf "$work/pg.tar.gz" -C "$work"
     ;;
 esac
