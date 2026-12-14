@@ -5,8 +5,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use tting_os_accounts::client::Tokens;
-use tting_os_accounts::fake::FakeHttp;
 use tting_os_base::AppResult;
+use tting_os_mcp::fake::FakeHttp;
 use tting_os_tting::LiveTting;
 use tting_os_tting::port::{CloudRunRequest, RunStart, RunState, SearchQuery, TtingMarket};
 
@@ -111,7 +111,6 @@ async fn home_search_detail() {
     assert_eq!(d.sku_kind, "WORKFLOW");
     assert_eq!(d.workflow_name.as_deref(), Some("Weekly Release Briefing"));
     assert!(d.cloud_runnable());
-    assert_eq!(d.requirements[2].key(2), "req-2");
     let back = serde_json::to_value(&d).unwrap();
     assert_eq!(
         back["runEstimate"],

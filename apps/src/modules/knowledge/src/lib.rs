@@ -22,7 +22,6 @@ mod qualifiers;
 mod rerank;
 mod rollup;
 mod service;
-mod settings;
 mod tools;
 
 use std::sync::Arc;

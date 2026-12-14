@@ -176,7 +176,7 @@ async fn sign_in_browse_run_and_sign_out() {
         .unwrap();
     assert_eq!(d["cloud_runnable"], true);
     assert_eq!(d["run_kind"], "once");
-    assert_eq!(d["requirements"][2]["key"], "req-2");
+    assert!(d["requirements"][2].get("key").is_none());
     let e = r
         .call("market.run", json!({"sku_id": WF_SKU, "confirm": true}))
         .await
@@ -245,8 +245,8 @@ async fn sign_in_browse_run_and_sign_out() {
     assert_eq!(started["run"]["tting_run_id"], "hist-1");
     assert_eq!(started["run"]["kind"], "once");
     let m = Market { ctx: ctx.clone() };
-    assert_eq!(tting_os_market::runs::poll_once(&m).await.unwrap(), 0);
-    assert_eq!(tting_os_market::runs::poll_once(&m).await.unwrap(), 1);
+    assert_eq!(tting_os_market::testing::poll_once(&m).await.unwrap(), 0);
+    assert_eq!(tting_os_market::testing::poll_once(&m).await.unwrap(), 1);
     let runs = r.call("market.runs", json!({})).await.unwrap();
     let run = &runs["items"][0];
     assert_eq!(run["state"], "succeeded");

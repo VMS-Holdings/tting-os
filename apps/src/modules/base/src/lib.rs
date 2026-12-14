@@ -1,7 +1,7 @@
 //! 모든 크레이트가 쓰는 공용 계층. 파일·프로세스·네트워크를 다루는 코드는 두지 않는다.
 
 pub mod chat_models;
-pub mod error;
+mod error;
 pub mod hash;
 pub mod ids;
 pub mod ports;

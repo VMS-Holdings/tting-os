@@ -65,7 +65,7 @@ async fn overview(ctx: &Arc<Ctx>) -> AppResult<Value> {
         .map(|t| json!({"ref": t.r#ref(), "title": t.title, "status": t.status, "priority": t.priority, "due": t.due}))
         .collect();
     Ok(json!({
-        "system_models": {"conversation": m.conversation, "run": m.run_model(), "judge": m.judge, "batch": m.batch},
+        "system_models": m.system(),
         "processes": tting_os_chat::engine(ctx).processes(),
         "runs": runs, "rooms": rooms, "tasks": today,
     }))
@@ -125,7 +125,7 @@ fn engine_cmd(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
         }
         "set" => {
             let model = str_arg(a, "model").unwrap_or("");
-            tting_os_chat::agents::set_system_model(ctx, "run", model)?;
+            tting_os_chat::set_system_model(ctx, "run", model)?;
             Ok(json!({"run": ctx.config().models.run_model()}))
         }
         x => Err(AppError::invalid(format!("unknown action: {x}"))),

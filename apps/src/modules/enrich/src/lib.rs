@@ -3,8 +3,8 @@
 //! 모델은 무도구 JSON 러너(models.batch, 근거 검증은 judge)로만 부르고, 쓰기는 코드가 한다.
 //! memory → app 쓰기는 E4 의 앱 MCP `remember` 하나뿐이다 (앱 서버가 없으면 건너뛴다).
 
-pub mod env;
-pub mod layers;
+mod env;
+mod layers;
 pub mod stages;
 
 use std::sync::Arc;

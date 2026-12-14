@@ -10,10 +10,10 @@ use tting_os_base::{AppError, AppResult};
 use tting_os_secrets::SecretStore;
 
 use crate::client::{REFRESH_FAILED, needs_reauth, not_connected};
-use crate::http::{Body, Http};
 use crate::oauth::{Grant, TokenBundle, check_resource};
 use crate::providers::Method;
 use crate::store;
+use tting_os_mcp::{Body, Http};
 
 /// 만료 이만큼 전에 갱신한다.
 const MARGIN: chrono::Duration = chrono::Duration::minutes(5);

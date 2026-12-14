@@ -1,10 +1,15 @@
 //! 외부 쓰기 단일 관문(outbox). 외부 API 쓰기는 이 크레이트만 한다(예외: Run 코드 작업의 GitHub 브랜치/PR).
 //! 다른 크레이트는 [`enqueue`] 로 `outputs` 표에 적재만 한다.
 
-pub mod allow;
+mod allow;
 mod rate;
 mod send;
-pub mod tokens;
+
+/// 통합 시험이 허용 목록을 바로 보는 것.
+#[cfg(feature = "testing")]
+pub mod testing {
+    pub use crate::allow::check;
+}
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -122,6 +127,26 @@ pub async fn get(pool: &PgPool, id: &str) -> AppResult<OutputRow> {
         .await
         .map_err(db_err)?
         .ok_or_else(|| AppError::not_found(format!("output {id}")))
+}
+
+/// 10분 넘게 queued 인 것 수 (진단).
+pub async fn stuck_queued(pool: &PgPool) -> AppResult<i64> {
+    sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM outputs WHERE state = 'queued' AND created_at < now() - interval '10 minutes'",
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(db_err)
+}
+
+/// 24시간 안에 실패한 것 수 (진단).
+pub async fn failed_recent(pool: &PgPool) -> AppResult<i64> {
+    sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM outputs WHERE state = 'failed' AND created_at > now() - interval '24 hours'",
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(db_err)
 }
 
 /// 아직 보내지 않은 것(held · queued · failed)만 취소된다.
@@ -289,7 +314,7 @@ async fn deliver(ctx: &Ctx, row: &OutputRow, dm_user: Option<&str>) -> AppResult
     };
     match row.kind.as_str() {
         "slack_dm" => {
-            let token = tokens::token(ctx, "slack", acct)
+            let token = tting_os_accounts::source_token(ctx, "slack", acct)
                 .await?
                 .ok_or_else(|| missing("slack"))?;
             let me =
@@ -299,7 +324,7 @@ async fn deliver(ctx: &Ctx, row: &OutputRow, dm_user: Option<&str>) -> AppResult
             ))
         }
         kind => {
-            let token = tokens::token(ctx, "linear", acct)
+            let token = tting_os_accounts::source_token(ctx, "linear", acct)
                 .await?
                 .ok_or_else(|| missing("linear"))?;
             if kind == "linear_create" {

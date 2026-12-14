@@ -40,7 +40,7 @@ impl McpClient {
         let v: Value = self
             .client
             .post(&self.url)
-            .header("accept", "application/json, text/event-stream")
+            .header("accept", crate::ACCEPT)
             .json(&body)
             .send()
             .await

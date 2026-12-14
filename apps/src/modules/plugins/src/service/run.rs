@@ -56,7 +56,7 @@ impl PluginService {
             "config": values,
             "vaults": self.vaults(m),
             "vault_access": m.vault_access(),
-            "models": models(&cfg),
+            "models": cfg.models.system(),
             "lang": self.lang(),
             "platform": self.platform,
             "paths_sep": tting_os_platform::PATH_SEPARATOR,
@@ -208,7 +208,7 @@ impl PluginService {
         let forbidden = |what: String| Err((USER_ERROR, format!("forbidden: {what}")));
         match method {
             "host.config" => Ok(Value::Object(self.values(m))),
-            "host.models" => Ok(models(&self.ctx.config())),
+            "host.models" => Ok(json!(self.ctx.config().models.system())),
             "host.model_json" => {
                 let cfg = self.ctx.config();
                 let model = match (p["model"].as_str(), p["role"].as_str()) {
@@ -421,10 +421,6 @@ impl PluginService {
             }
         }
     }
-}
-
-fn models(cfg: &tting_os_config::Config) -> Value {
-    json!({"conversation": cfg.models.conversation, "run": cfg.models.run_model(), "judge": cfg.models.judge, "batch": cfg.models.batch})
 }
 
 fn is_script_launcher(cmd: &str) -> bool {

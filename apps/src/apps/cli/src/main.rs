@@ -50,6 +50,11 @@ enum Cmd {
         #[arg(value_parser = ["run", "baseline", "compare", "misses"])]
         action: String,
     },
+    /// 지식 그래프를 vault 파일 · 스냅샷에서 다시 만든다 (`kg.rebuild`)
+    Kg {
+        #[arg(value_parser = ["rebuild"])]
+        action: String,
+    },
     /// 연결한 계정의 접근 토큰을 표준 출력으로 (플러그인 CLI 심용). 앱 서버가 꺼져 있으면 키 저장소를 읽기만 한다
     AccountToken {
         account: String,
@@ -129,6 +134,7 @@ async fn main() -> anyhow::Result<()> {
                 std::process::exit(1);
             }
         }
+        Cmd::Kg { action } => print(&server.call(&format!("kg.{action}"), json!({})).await?),
         Cmd::Mcp { path } => {
             let url = format!("{app}{path}");
             mcp::bridge(

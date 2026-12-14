@@ -263,7 +263,7 @@ async fn finish_enqueues_outputs_once() {
     assert_eq!(rows[2].0, "slack_dm");
     for (k, p) in &rows {
         let target = if k == "slack_dm" { "slack" } else { "linear" };
-        tting_os_outputs::allow::check(target, k, p, Some("U0ME")).unwrap();
+        tting_os_outputs::testing::check(target, k, p, Some("U0ME")).unwrap();
     }
 
     // item 상세: runs · live_runs

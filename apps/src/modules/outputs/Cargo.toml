@@ -20,6 +20,10 @@ tracing.workspace = true
 reqwest.workspace = true
 chrono.workspace = true
 
+[features]
+# 통합 시험이 내부 함수를 부를 때만 (`testing` 모듈).
+testing = []
+
 [dev-dependencies]
 tting-os-db = { workspace = true, features = ["testing"] }
 tting-os-testkit.workspace = true

@@ -271,7 +271,7 @@ pub fn tools(ctx: Arc<Ctx>, rpc: Arc<Rpc>, reg: &mut ToolRegistry) -> AppResult<
         let m = c.ctx.config().models;
         let v = json!({
             "chat_models": m.chat,
-            "system_models": {"conversation": m.conversation, "run": m.run_model(), "judge": m.judge, "batch": m.batch},
+            "system_models": m.system(),
         });
         Ok(ToolOutput::new(
             format!("대화 모델 {}개 · 기본 {}", m.chat.len(), m.conversation),

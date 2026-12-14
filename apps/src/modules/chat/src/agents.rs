@@ -7,14 +7,12 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
-use tting_os_config::EditOp;
+use tting_os_config::{EditOp, MODEL_ROLES};
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::NoticeLevel;
 
 use crate::cli_accounts::{self, ClaudeWatch, PROVIDERS, UsageCache};
 use crate::engine::{EngineHolder, engine};
-
-const ROLES: [&str; 4] = ["conversation", "run", "judge", "batch"];
 
 fn usage_cache(ctx: &Ctx) -> UsageCache {
     UsageCache {
@@ -28,14 +26,14 @@ pub fn overview(ctx: &Arc<Ctx>) -> Value {
     let m = ctx.config().models;
     json!({
         "providers": providers,
-        "system_models": {"conversation": m.conversation, "run": m.run_model(), "judge": m.judge, "batch": m.batch},
+        "system_models": m.system(),
         "chat_models": m.chat,
     })
 }
 
 /// `agents.set_system_model` — config.yml `models.<role>` 만 고친다.
 pub fn set_system_model(ctx: &Arc<Ctx>, role: &str, model: &str) -> AppResult<Value> {
-    if !ROLES.contains(&role) {
+    if !MODEL_ROLES.contains(&role) {
         return Err(AppError::invalid(format!("unknown role: {role}")));
     }
     let empty_run = role == "run" && model.is_empty();

@@ -1,7 +1,6 @@
 //! 일괄 모델 러너 — 도구 없이 JSON 스키마만 돌려받는다 (claude · agy 의 `structured_output`).
 //! 빈 임시 폴더에서 돌려 저장소 파일을 못 보게 한다.
 
-mod bin;
 mod split;
 
 use std::time::Duration;
@@ -13,7 +12,6 @@ use tokio::process::Command;
 use tting_os_base::chat_models::{Engine, engine_model_id, engine_of_model};
 use tting_os_base::{AppError, AppResult};
 
-pub use bin::{resolve_cli_bin, with_user_path};
 pub use split::{Chunk, split_batches};
 
 #[derive(Debug, Clone)]

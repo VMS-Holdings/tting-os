@@ -53,18 +53,6 @@ impl Item {
     }
 }
 
-/// JSON 안의 문자열 값을 모두 scrub.
-pub fn scrub_value(v: &Value) -> Value {
-    match v {
-        Value::String(s) => Value::String(tting_os_scrub::scrub(s)),
-        Value::Array(a) => Value::Array(a.iter().map(scrub_value).collect()),
-        Value::Object(m) => {
-            Value::Object(m.iter().map(|(k, x)| (k.clone(), scrub_value(x))).collect())
-        }
-        o => o.clone(),
-    }
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct NewItem {
     pub kind: String,
@@ -119,7 +107,7 @@ pub async fn upsert_item(pool: &PgPool, n: NewItem) -> AppResult<Upserted> {
     let meta = if n.meta.is_null() {
         json!({})
     } else {
-        scrub_value(&n.meta)
+        tting_os_scrub::scrub_value(&n.meta)
     };
     let strip: Vec<String> = if changed {
         ENRICH_KEYS.iter().map(|s| s.to_string()).collect()
@@ -300,7 +288,7 @@ pub async fn insert_activity(
             "activities before collect_from({from}) are skipped"
         )));
     }
-    let payload = a.payload.as_ref().map(scrub_value);
+    let payload = a.payload.as_ref().map(tting_os_scrub::scrub_value);
     let r = sqlx::query(
         "INSERT INTO activities (id, source, source_event_id, verb, actor_id, object_id, target_id, occurred_at, observed_at, payload)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8, now(), $9) ON CONFLICT (source, source_event_id) DO NOTHING",
@@ -514,7 +502,6 @@ pub async fn seed_roster(pool: &PgPool, people: &[tting_os_config::Person]) -> A
             ("github", &p.github),
             ("linear", &p.linear),
             ("slack", &p.slack),
-            ("mail", &p.email),
         ];
         for (source, v) in pairs {
             if let Some(acc) = v.as_ref().filter(|s| !s.is_empty()) {
@@ -534,23 +521,6 @@ pub async fn seed_roster(pool: &PgPool, people: &[tting_os_config::Person]) -> A
                 )
                 .await?;
             }
-        }
-        if let Some(e) = p.email.as_ref() {
-            // 캘린더 참석자 매칭용
-            upsert_identity(
-                pool,
-                NewIdentity {
-                    person_id: item.id.clone(),
-                    source: "calendar".into(),
-                    account_id: e.clone(),
-                    handle: Some(p.handle.clone()),
-                    email: Some(e.clone()),
-                    origin: "roster".into(),
-                    confirmed: true,
-                    ..Default::default()
-                },
-            )
-            .await?;
         }
     }
     Ok(people.len())
@@ -691,6 +661,7 @@ pub async fn thread_messages(pool: &PgPool, thread_key: &str, limit: i64) -> App
     .map_err(db_err)
 }
 
+#[cfg(feature = "testing")]
 pub async fn ensure_topic(pool: &PgPool, slug: &str, title: &str) -> AppResult<Item> {
     Ok(upsert_item(
         pool,

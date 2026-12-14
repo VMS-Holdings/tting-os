@@ -151,7 +151,7 @@ pub struct SearchReq {
 
 pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
     let cfg = ctx.config();
-    let ko = crate::settings::opts(&cfg);
+    let ko = &cfg.knowledge;
     let vaults = queries::allowed_vaults(&cfg, &r.audience);
     let qvec = if r.semantic {
         embed::try_embed_texts(
@@ -212,7 +212,11 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
             ctx: r.ctx.clone(),
             per_channel: 30,
             all_tiers: false,
-            vec_mode: tting_os_search::fetch::VecMode::Auto(ko.vector.bq_threshold),
+            vec_mode: tting_os_search::fetch::VecMode::Auto(
+                ko.vector
+                    .bq_threshold
+                    .unwrap_or(tting_os_search::fetch::BQ_THRESHOLD),
+            ),
         };
         cands.extend(tting_os_search::fetch::kg_candidates(pool, &q).await?);
     }
@@ -361,7 +365,7 @@ pub(crate) async fn judge_duplicate(
 /// 커뮤니티 요약 → 목차 · kg sync.
 pub async fn communities(ctx: &Ctx, judge: &crate::memory::Judge) -> AppResult<Value> {
     let cfg = ctx.config();
-    let ko = crate::settings::opts(&cfg);
+    let ko = &cfg.knowledge;
     let def = cfg
         .default_vault()
         .ok_or_else(|| AppError::invalid("no vault is configured"))?
@@ -394,7 +398,7 @@ pub async fn communities(ctx: &Ctx, judge: &crate::memory::Judge) -> AppResult<V
 /// 시간 롤업 (모든 vault) → 바뀌었으면 kg sync.
 pub async fn rollup(ctx: &Ctx) -> AppResult<Value> {
     let cfg = ctx.config();
-    let ko = crate::settings::opts(&cfg);
+    let ko = &cfg.knowledge;
     let root = ctx.paths.vault_root();
     let sys = if ko.rollup.llm {
         skill_system(ctx, crate::rollup::SKILL).ok()

@@ -3,11 +3,8 @@
 
 pub mod client;
 pub mod clients;
-#[cfg(any(test, feature = "fake"))]
-pub mod fake;
+pub mod discover;
 pub mod flow;
-pub mod http;
-pub mod mcp;
 pub mod oauth;
 pub mod providers;
 pub mod refresher;
@@ -25,13 +22,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
 use tting_os_i18n::Vars;
+use tting_os_mcp::{Http, LiveHttp};
 use tting_os_runtime::Ctx;
 use tting_os_secrets::{SecretKey, SecretString};
 use tting_os_server_kit::{AgentClient, NoArgs, NoticeLevel, Rpc};
 
 use crate::clients::{ClientCache, MemoryClientCache, PgClientCache};
 use crate::flow::{CallbackQuery, Connected, Env, Flows, Outcome, Request, Target};
-use crate::http::{Http, LiveHttp};
 use crate::providers::{CUSTOM, CUSTOM_NAME_KEY, Method, PROVIDERS};
 use crate::refresher::{Deps, Issued, Refresher};
 
@@ -109,6 +106,36 @@ async fn issue(ctx: &Ctx, account: &str, resource: Option<&str>) -> AppResult<Is
 /// 앱 서버 안에서 계정 토큰이 필요한 곳(outputs 등)이 부른다. 갱신은 단일 갱신자가 한다.
 pub async fn access_token(ctx: &Ctx, account: &str, resource: Option<&str>) -> AppResult<String> {
     Ok(issue(ctx, account, resource).await?.access_token)
+}
+
+/// `source` 쪽 토큰. 계정을 주면 그 계정, 없으면 그 소스의 첫 계정. 연결된 계정이 없으면 `None`.
+pub async fn source_token(
+    ctx: &Ctx,
+    source: &str,
+    account: Option<&str>,
+) -> AppResult<Option<String>> {
+    let account = match account.filter(|a| !a.is_empty()) {
+        Some(a) => a.to_string(),
+        None => match ctx.account_for_source(source) {
+            Some(a) => a,
+            None => return Ok(None),
+        },
+    };
+    match access_token(ctx, &account, None).await {
+        Ok(t) => Ok(Some(t)),
+        Err(e) if e.key() == Some(client::NOT_CONNECTED) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// 앱 서버 안의 [`client::Tokens`]: 단일 갱신자에게 바로 받는다.
+pub struct CtxTokens(pub Arc<Ctx>);
+
+#[async_trait::async_trait]
+impl client::Tokens for CtxTokens {
+    async fn access_token(&self, account: &str, resource: Option<&str>) -> AppResult<String> {
+        access_token(&self.0, account, resource).await
+    }
 }
 
 #[derive(Debug, Deserialize)]

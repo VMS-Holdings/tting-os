@@ -471,21 +471,21 @@ async fn recover_and_schedule() {
     model::patch(
         pool,
         &a.id,
-        &json!({"resumes": tting_os_runs::rules::MAX_RESUMES}),
+        &json!({"resumes": tting_os_runs::testing::MAX_RESUMES}),
     )
     .await
     .unwrap();
     svc.recover().await.unwrap();
     assert_eq!(run(&e, &a.id).await.state, "stopped");
 
-    let monday_nine = tting_os_runs::recur::Recur::Weekly {
+    let monday_nine = tting_os_runs::testing::Recur::Weekly {
         weekdays: vec![1],
         at_minute: 540,
     };
     let now = monday_nine.next_after(chrono::Utc::now()).unwrap() + chrono::Duration::minutes(2);
-    let s = tting_os_runs::schedules::save(
+    let s = tting_os_runs::testing::schedules::save(
         &e.ctx,
-        tting_os_runs::schedules::SaveArgs {
+        tting_os_runs::testing::schedules::SaveArgs {
             id: None,
             title: "주간 리포트".into(),
             note: "지난주 지표 정리".into(),
@@ -498,11 +498,15 @@ async fn recover_and_schedule() {
     .await
     .unwrap();
     assert_eq!(
-        tting_os_runs::schedules::tick(&e.ctx, now).await.unwrap(),
+        tting_os_runs::testing::schedules::tick(&e.ctx, now)
+            .await
+            .unwrap(),
         1
     );
     assert_eq!(
-        tting_os_runs::schedules::tick(&e.ctx, now).await.unwrap(),
+        tting_os_runs::testing::schedules::tick(&e.ctx, now)
+            .await
+            .unwrap(),
         0,
         "하루 한 번"
     );

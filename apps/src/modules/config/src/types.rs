@@ -32,6 +32,9 @@ pub struct Config {
     pub roles: BTreeMap<String, crate::RoleConfig>,
     /// 시스템 배치 주기 (`collect` · `enrich` · `knowledge` · `knowledge_layers` · `watch` · `db_backup`)
     pub loops: BTreeMap<String, crate::LoopSetting>,
+    pub knowledge: KnowledgeSettings,
+    pub watch: WatchSettings,
+    pub runs: RunSettings,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
@@ -131,6 +134,18 @@ impl Default for Models {
     }
 }
 
+/// 시스템 모델 역할. `models.<role>` 키와 같다.
+pub const MODEL_ROLES: [&str; 4] = ["conversation", "run", "judge", "batch"];
+
+/// 역할별 실제 모델(`run` 은 비었으면 conversation). 화면 · 플러그인 · MCP 가 같은 모양으로 받는다.
+#[derive(Debug, Clone, Serialize)]
+pub struct SystemModels {
+    pub conversation: String,
+    pub run: String,
+    pub judge: String,
+    pub batch: String,
+}
+
 impl Models {
     pub fn run_model(&self) -> &str {
         self.run
@@ -138,6 +153,91 @@ impl Models {
             .filter(|s| !s.is_empty())
             .unwrap_or(&self.conversation)
     }
+
+    pub fn system(&self) -> SystemModels {
+        SystemModels {
+            conversation: self.conversation.clone(),
+            run: self.run_model().to_string(),
+            judge: self.judge.clone(),
+            batch: self.batch.clone(),
+        }
+    }
+}
+
+/// `knowledge:` 섹션: 검색 재정렬 · 벡터 · 기간 요약 · 커뮤니티.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KnowledgeSettings {
+    pub rerank: RerankSettings,
+    pub vector: VectorSettings,
+    pub rollup: RollupSettings,
+    pub community: CommunitySettings,
+}
+
+/// 판정 모델 listwise 재정렬.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RerankSettings {
+    pub enabled: bool,
+    pub timeout_ms: u64,
+    pub top_k: usize,
+    /// 비우면 models.judge.
+    pub model: Option<String>,
+}
+
+impl Default for RerankSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            timeout_ms: 3000,
+            top_k: 12,
+            model: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VectorSettings {
+    /// 이진 양자화 전처리 기준(hot 벡터 수). 비우면 검색 크레이트 기본값.
+    pub bq_threshold: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RollupSettings {
+    /// 기간 요약에 모델을 쓸지.
+    pub llm: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CommunitySettings {
+    pub max_summaries: usize,
+    pub min_size: usize,
+}
+
+impl Default for CommunitySettings {
+    fn default() -> Self {
+        Self {
+            max_summaries: 5,
+            min_size: 3,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RunSettings {
+    /// 활동 피드로 할 일에 Run 을 자동으로 건다.
+    pub auto_triggers: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WatchSettings {
+    /// 하루 판정 모델 호출 상한. 비우면 watch 크레이트 기본값.
+    pub daily_model_cap: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

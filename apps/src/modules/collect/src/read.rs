@@ -9,7 +9,7 @@ use tting_os_base::{AppError, AppResult};
 use tting_os_config::Config;
 
 use crate::env::{Account, Body, Http, Tokens};
-use crate::{linear, mcp, notion, slack};
+use crate::{linear, notion, slack};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Read {
@@ -118,7 +118,7 @@ async fn read_notion(
     };
     let id = &c[1];
     if acc.extra_str("mcp_url").is_some() {
-        let mut s = mcp::connect(http, tokens, acc).await?;
+        let mut s = acc.mcp(http, tokens).await?;
         let tools = s.tools().await?;
         let fetch = notion::pick(&tools, &["notion-fetch", "fetch"])
             .ok_or_else(|| AppError::unavailable("notion MCP has no fetch tool"))?;
@@ -152,7 +152,7 @@ async fn read_linear(
     let key = &c[1];
     let s = |x: &Value| x.as_str().unwrap_or("").to_string();
     if acc.extra_str("mcp_url").is_some() {
-        let mut m = mcp::connect(http, tokens, acc).await?;
+        let mut m = acc.mcp(http, tokens).await?;
         let i = m.call("get_issue", json!({"id": key})).await?;
         let mut lines = vec![
             format!("{} {}", s(&i["identifier"]), s(&i["title"])),

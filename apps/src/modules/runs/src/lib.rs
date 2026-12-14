@@ -1,21 +1,40 @@
 //! Run 상태 머신·run_* MCP·Work Delegation MCP·스케줄러·Preview 코멘트.
 
-pub mod bulk;
+mod bulk;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 mod handoffs;
-pub mod jobs;
+mod jobs;
 mod merge;
 pub mod model;
 mod preview;
-pub mod recur;
-pub mod rules;
-pub mod schedules;
+mod recur;
+mod rules;
+mod schedules;
 pub mod service;
 mod tools;
-pub mod triggers;
+mod triggers;
 mod work;
 mod workspace;
+
+/// 통합 시험이 시각 · 가짜 피드를 넣어 바로 부르는 것.
+#[cfg(feature = "testing")]
+pub mod testing {
+    pub mod bulk {
+        pub use crate::bulk::{StartManyArgs, start_many};
+    }
+    pub mod jobs {
+        pub use crate::jobs::{delete, history, list, run_now, save, tick};
+    }
+    pub use crate::recur::Recur;
+    pub use crate::rules::MAX_RESUMES;
+    pub mod schedules {
+        pub use crate::schedules::{SaveArgs, save, tick};
+    }
+    pub mod triggers {
+        pub use crate::triggers::{Feed, get_cursor, tick};
+    }
+}
 
 use std::sync::Arc;
 use std::time::Duration;

@@ -109,13 +109,13 @@ impl Runner for LiveRunner {
                 "coding agent account copies are only supported on macOS for now",
             ));
         }
-        let path = tting_os_model::resolve_cli_bin(bin);
+        let path = tting_os_platform::resolve_bin(bin);
         let mut cmd = tokio::process::Command::new(&path);
         tting_os_platform::prepare_tokio_command(&mut cmd);
         cmd.args(args)
             .env(
                 "PATH",
-                tting_os_model::with_user_path(std::env::var("PATH").ok().as_deref()),
+                tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
             )
             .stdin(if stdin.is_some() {
                 Stdio::piped()
@@ -147,7 +147,7 @@ impl Runner for LiveRunner {
         })
     }
     fn has(&self, bin: &str) -> bool {
-        tting_os_model::resolve_cli_bin(bin).is_absolute()
+        tting_os_platform::resolve_bin(bin).is_absolute()
     }
 }
 

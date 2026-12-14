@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use serde_json::Value;
 use tting_os_base::{AppError, AppResult};
 
-use crate::http::{Body, Exchange, Http};
+use crate::transport::{Body, Exchange, Http};
 
 /// `(method, url 조각, 응답)` 중 처음 맞는 것. 부른 URL 은 `calls` 에 남는다.
 #[derive(Default)]
@@ -32,20 +32,6 @@ impl Http for FakeHttp {
         body: Option<Body>,
     ) -> AppResult<Value> {
         self.answer(method, url, headers, body)
-    }
-
-    /// 응답이 JSON 문자열이면 그 글 그대로.
-    async fn request_text(
-        &self,
-        method: &str,
-        url: &str,
-        headers: &[(String, String)],
-        body: Option<Body>,
-    ) -> AppResult<String> {
-        Ok(match self.answer(method, url, headers, body)? {
-            Value::String(s) => s,
-            v => v.to_string(),
-        })
     }
 
     /// 응답이 `{"__status", "__headers", "__body"}` 이면 그 모양 그대로, 아니면 200 · 본문.
@@ -95,7 +81,6 @@ impl FakeHttp {
         let b = match &body {
             Some(Body::Json(v)) => v.to_string(),
             Some(Body::Form(f)) => format!("{f:?}"),
-            Some(Body::Xml(x)) => x.clone(),
             None => String::new(),
         };
         self.calls

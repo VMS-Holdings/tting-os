@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
 use tting_os_base::AppResult;
-use tting_os_chat::cli_accounts::{Accounts, Home, Out, Runner};
+use tting_os_chat::{Accounts, Home, Out, Runner};
 use tting_os_chat::{AuthOutcome, Authorizer, engine_with, store};
 use tting_os_config::Config;
 use tting_os_db::Db;
@@ -292,7 +292,11 @@ async fn account_switch_resumes(pool: &PgPool, tmp: &Path) {
     let go2 = tmp.join("go2");
     std::fs::write(&go2, "").unwrap();
     set_env("FAKE_WAIT_FILE", go2.to_str().unwrap());
-    let out = tting_os_chat::agents::switch(&ctx, "claude", "b")
+    let out = tting_os_chat::rpc(ctx.clone())
+        .call(
+            "agents.switch",
+            json!({"provider": "claude", "account": "b"}),
+        )
         .await
         .unwrap();
     assert_eq!(out["held"], json!([s2.id.clone()]));

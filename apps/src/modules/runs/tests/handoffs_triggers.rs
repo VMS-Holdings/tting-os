@@ -10,7 +10,7 @@ use tting_os_db::Db;
 use tting_os_db::sqlx;
 use tting_os_mcp::{ToolCtx, ToolRegistry};
 use tting_os_runs::fake::FakeDriver;
-use tting_os_runs::triggers::{self, Feed};
+use tting_os_runs::testing::triggers::{self, Feed};
 use tting_os_runs::{TICKET_WAIT, model, service, service_with};
 use tting_os_runtime::Ctx;
 use tting_os_testkit::{Pools, TestCtx};

@@ -7,9 +7,7 @@ pub mod port;
 
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use serde_json::{Value, json};
-use tting_os_accounts::client::Tokens;
 use tting_os_accounts::flow::{Request, Target};
 use tting_os_accounts::providers::TTING;
 use tting_os_accounts::store;
@@ -27,20 +25,6 @@ pub fn signed_out() -> AppError {
         .with_key("server.error.tting_signed_out", Default::default())
 }
 
-struct CtxTokens(Arc<Ctx>);
-
-#[async_trait]
-impl Tokens for CtxTokens {
-    async fn access_token(&self, account: &str, resource: Option<&str>) -> AppResult<String> {
-        tting_os_accounts::access_token(&self.0, account, resource)
-            .await
-            .map_err(|e| match e.key() {
-                Some(k) if tting_os_accounts::client::is_account_key(k) => signed_out(),
-                _ => e,
-            })
-    }
-}
-
 /// 설정의 주소로 만든 실제 어댑터.
 pub fn live(ctx: &Arc<Ctx>) -> Arc<dyn TtingMarket> {
     let c = ctx.config();
@@ -48,7 +32,7 @@ pub fn live(ctx: &Arc<Ctx>) -> Arc<dyn TtingMarket> {
         api_url: c.tting.api_url,
         mcp_url: c.tting.mcp_url,
         http: tting_os_accounts::http(),
-        tokens: Arc::new(CtxTokens(ctx.clone())),
+        tokens: Arc::new(tting_os_accounts::CtxTokens(ctx.clone())),
     })
 }
 

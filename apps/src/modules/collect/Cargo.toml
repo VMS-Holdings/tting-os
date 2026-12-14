@@ -21,14 +21,13 @@ serde_yaml.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 async-trait.workspace = true
-reqwest = { workspace = true, features = ["json", "rustls-tls"] }
 chrono.workspace = true
 regex.workspace = true
 url.workspace = true
 
 [features]
 # 시험용 가짜 경계 `fake` (FakeTokens · FakeHttp).
-fake = ["tting-os-accounts/fake"]
+fake = ["tting-os-mcp/fake"]
 
 [dev-dependencies]
 tting-os-collect = { path = ".", features = ["fake"] }

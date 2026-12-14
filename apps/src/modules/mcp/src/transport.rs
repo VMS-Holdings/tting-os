@@ -1,4 +1,4 @@
-//! 바깥 HTTP 경계. 수집기 · 계정 연결이 같이 쓰고, 시험은 [`crate::fake::FakeHttp`] 나 로컬 가짜 서버를 쓴다.
+//! 바깥 HTTP 경계. 원격 MCP · 계정 연결 · 수집기가 같이 쓰고, 시험은 `fake::FakeHttp` 나 로컬 가짜 서버를 쓴다.
 
 use async_trait::async_trait;
 use serde_json::Value;
@@ -8,8 +8,6 @@ use tting_os_base::{AppError, AppResult};
 pub enum Body {
     Json(Value),
     Form(Vec<(String, String)>),
-    /// WebDAV 요청 본문 (`application/xml`).
-    Xml(String),
 }
 
 #[async_trait]
@@ -21,14 +19,6 @@ pub trait Http: Send + Sync {
         headers: &[(String, String)],
         body: Option<Body>,
     ) -> AppResult<Value>;
-    /// 글 응답 그대로 (CalDAV 의 XML · iCalendar).
-    async fn request_text(
-        &self,
-        method: &str,
-        url: &str,
-        headers: &[(String, String)],
-        body: Option<Body>,
-    ) -> AppResult<String>;
     /// 상태 · 헤더 · 본문 그대로. 4xx · 5xx 도 오류로 바꾸지 않는다.
     async fn exchange(
         &self,
@@ -88,17 +78,6 @@ impl Http for LiveHttp {
         headers: &[(String, String)],
         body: Option<Body>,
     ) -> AppResult<Value> {
-        let text = self.request_text(method, url, headers, body).await?;
-        serde_json::from_str(&text).map_err(|e| AppError::internal(format!("not JSON: {e}")))
-    }
-
-    async fn request_text(
-        &self,
-        method: &str,
-        url: &str,
-        headers: &[(String, String)],
-        body: Option<Body>,
-    ) -> AppResult<String> {
         let r = self.exchange(method, url, headers, body).await?;
         let line = || tting_os_scrub::scrubbed_line(&r.body, 200);
         if r.status == 401 || r.status == 403 {
@@ -107,7 +86,7 @@ impl Http for LiveHttp {
         if !r.ok() {
             return Err(AppError::unavailable(format!("{}: {}", r.status, line())));
         }
-        Ok(r.body)
+        serde_json::from_str(&r.body).map_err(|e| AppError::internal(format!("not JSON: {e}")))
     }
 
     async fn exchange(
@@ -125,9 +104,6 @@ impl Http for LiveHttp {
         rb = match body {
             Some(Body::Json(v)) => rb.json(&v),
             Some(Body::Form(f)) => rb.form(&f),
-            Some(Body::Xml(x)) => rb
-                .header("Content-Type", "application/xml; charset=utf-8")
-                .body(x),
             None => rb,
         };
         let resp = rb.send().await.map_err(|e| {

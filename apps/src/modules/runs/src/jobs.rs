@@ -512,7 +512,7 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
         .current_dir(dir.path())
         .env(
             "PATH",
-            tting_os_model::with_user_path(std::env::var("PATH").ok().as_deref()),
+            tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
         )
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

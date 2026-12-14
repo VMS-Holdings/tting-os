@@ -13,6 +13,5 @@ tting-os-config.workspace = true
 tting-os-db.workspace = true
 tting-os-skills.workspace = true
 tting-os-server-kit.workspace = true
-serde_json.workspace = true
 tokio.workspace = true
 tracing.workspace = true

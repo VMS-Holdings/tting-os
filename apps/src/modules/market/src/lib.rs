@@ -1,7 +1,13 @@
 //! Marketplace: 상품 캐시 · 검색 · 클라우드 실행. 원격은 `tting` 모듈로만 부른다.
 
-pub mod db;
-pub mod runs;
+mod db;
+mod runs;
+
+/// 통합 시험이 클라우드 실행 확인 한 회차를 바로 부르는 것.
+#[cfg(feature = "testing")]
+pub mod testing {
+    pub use crate::runs::poll_once;
+}
 
 use std::future::Future;
 use std::sync::Arc;
@@ -191,19 +197,9 @@ async fn search(m: &Market, q: SearchQuery) -> AppResult<Value> {
 
 async fn detail(m: &Market, sku_id: &str) -> AppResult<Value> {
     let (d, body, offline) = m.detail(sku_id).await?;
-    let requirements: Vec<Value> = d
-        .requirements
-        .iter()
-        .enumerate()
-        .map(|(i, r)| {
-            let mut v = serde_json::to_value(r).unwrap_or_default();
-            v["key"] = r.key(i).into();
-            v
-        })
-        .collect();
     Ok(json!({
         "sku": body,
-        "requirements": requirements,
+        "requirements": d.requirements,
         "cloud_runnable": d.cloud_runnable(),
         "run_kind": run_kind(&d),
         "web_url": paths::web_listing(&d.sku_id),

@@ -10,7 +10,6 @@ pub mod fake;
 mod github;
 pub mod handoff;
 mod linear;
-mod mcp;
 mod notion;
 pub mod read;
 mod slack;

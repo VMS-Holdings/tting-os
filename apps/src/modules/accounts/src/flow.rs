@@ -8,11 +8,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult, vars};
 use tting_os_config::{Config, Paths};
+use tting_os_mcp::{Body, Http, Session};
 use tting_os_secrets::SecretStore;
 
 use crate::clients::ClientCache;
-use crate::http::{Body, Http};
-use crate::mcp::{self, AuthServer, Session};
+use crate::discover::{self, AuthServer};
 use crate::oauth::{Grant, TokenBundle, canonical_resource, pkce_challenge, random_token};
 use crate::providers::{CUSTOM, CUSTOM_NAME_KEY, Method, PROVIDERS, Provider};
 use crate::store::{self, Identity, NewAccount};
@@ -309,7 +309,7 @@ impl Flows {
         if req.method == Some(Method::ApiKey) {
             return manual(vec![Method::ApiKey]);
         }
-        let auth = match mcp::discover(env.http.as_ref(), &target.mcp_url).await {
+        let auth = match discover::discover(env.http.as_ref(), &target.mcp_url).await {
             Ok(a) => a,
             Err(e) if e.key() == Some("server.error.oauth_not_supported") => {
                 return match req.method {
@@ -379,7 +379,7 @@ impl Flows {
         if let Some(id) = env.clients.dcr(issuer, &env.redirect_uri).await? {
             return Ok(id);
         }
-        let id = mcp::register(env.http.as_ref(), endpoint, &env.redirect_uri).await?;
+        let id = discover::register(env.http.as_ref(), endpoint, &env.redirect_uri).await?;
         env.clients
             .put_dcr(&who.target.provider, issuer, &env.redirect_uri, &id)
             .await?;

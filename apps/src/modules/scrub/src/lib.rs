@@ -3,6 +3,7 @@
 use std::sync::LazyLock;
 
 use regex::Regex;
+use serde_json::Value;
 
 pub const MASK: &str = "[REDACTED]";
 
@@ -50,6 +51,18 @@ pub fn scrub(text: &str) -> String {
         .replace_all(&out, format!("${{1}}{MASK}"))
         .into_owned();
     out
+}
+
+/// JSON 안의 문자열 값을 모두 [`scrub`].
+pub fn scrub_value(v: &Value) -> Value {
+    match v {
+        Value::String(s) => Value::String(scrub(s)),
+        Value::Array(a) => Value::Array(a.iter().map(scrub_value).collect()),
+        Value::Object(m) => {
+            Value::Object(m.iter().map(|(k, x)| (k.clone(), scrub_value(x))).collect())
+        }
+        o => o.clone(),
+    }
 }
 
 pub fn has_secret(text: &str) -> bool {

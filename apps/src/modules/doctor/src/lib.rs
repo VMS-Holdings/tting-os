@@ -8,10 +8,10 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::AppError;
+use tting_os_base::{AppError, AppResult};
 use tting_os_config::Paths;
 use tting_os_db::Db;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::sqlx;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
@@ -253,7 +253,7 @@ async fn health_checks(ctx: &Ctx, out: &mut Vec<Check>) {
 
 fn cli_checks(out: &mut Vec<Check>) {
     for (name, required, fix) in CLIS {
-        let p = tting_os_model::resolve_cli_bin(name);
+        let p = tting_os_platform::resolve_bin(name);
         let found = p.is_absolute() && p.is_file();
         let detail = if found {
             p.display().to_string()
@@ -286,8 +286,15 @@ fn vault_checks(ctx: &Ctx, out: &mut Vec<Check>) {
     }
 }
 
-async fn scalar(pool: &PgPool, sql: &str) -> Option<i64> {
-    sqlx::query_scalar::<_, i64>(sql).fetch_one(pool).await.ok()
+/// 표가 아직 없으면(마이그레이션 전) 건너뛴다.
+fn count_check(out: &mut Vec<Check>, name: &str, n: AppResult<i64>, max: i64, fix: &str) {
+    match n {
+        Ok(n) => out.push(check("queues", name, n <= max, format!("{n}"), Some(fix))),
+        Err(e) => {
+            tracing::debug!(check = name, error = %e, "doctor count skipped");
+            out.push(check("queues", name, true, "no table (skipped)", None));
+        }
+    }
 }
 
 async fn queue_checks(ctx: &Ctx, out: &mut Vec<Check>) {
@@ -295,34 +302,35 @@ async fn queue_checks(ctx: &Ctx, out: &mut Vec<Check>) {
         out.push(check("queues", "queues", false, "no app DB", Some(DB_FIX)));
         return;
     };
-    let q = [
-        (
-            "stuck outputs",
-            "SELECT count(*)::bigint FROM outputs WHERE state = 'queued' AND created_at < now() - interval '10 minutes'",
-            0,
-            "Settings → Outputs (check outputs.enabled)",
-        ),
-        (
-            "stuck queued runs",
-            "SELECT count(*)::bigint FROM runs WHERE state = 'queued' AND COALESCE(start_after, now()) < now() - interval '30 minutes'",
-            0,
-            "tting-os work overview",
-        ),
-        (
-            "knowledge candidate backlog",
-            "SELECT count(*)::bigint FROM knowledge_candidates WHERE status = 'candidate' AND created_at < now() - interval '7 days'",
-            50,
-            "Review candidates on the Check screen",
-        ),
-    ];
-    for (name, sql, max, fix) in q {
-        match scalar(pool, sql).await {
-            Some(n) => out.push(check("queues", name, n <= max, format!("{n}"), Some(fix))),
-            None => out.push(check("queues", name, true, "no table (skipped)", None)),
-        }
-    }
-    if let Some(n) = scalar(pool, "SELECT count(*)::bigint FROM outputs WHERE state = 'failed' AND created_at > now() - interval '24 hours'").await {
-        out.push(check("outputs", "failed outputs (24h)", n == 0, format!("{n}"), Some("Settings → Outputs")));
+    count_check(
+        out,
+        "stuck outputs",
+        tting_os_outputs::stuck_queued(pool).await,
+        0,
+        "Settings → Outputs (check outputs.enabled)",
+    );
+    count_check(
+        out,
+        "stuck queued runs",
+        tting_os_runs::model::stuck_queued(pool).await,
+        0,
+        "tting-os work overview",
+    );
+    count_check(
+        out,
+        "knowledge candidate backlog",
+        tting_os_knowledge::memory::stale_candidates(pool).await,
+        50,
+        "Review candidates on the Check screen",
+    );
+    if let Ok(n) = tting_os_outputs::failed_recent(pool).await {
+        out.push(check(
+            "outputs",
+            "failed outputs (24h)",
+            n == 0,
+            format!("{n}"),
+            Some("Settings → Outputs"),
+        ));
     }
     let cfg = ctx.config();
     let detail = if cfg.outputs.enabled {
