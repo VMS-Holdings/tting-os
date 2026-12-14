@@ -30,6 +30,13 @@ use state::{Due, Event};
 
 /// 연속 실패 상한 → 그 대상 끔.
 pub const FAILURE_CAP: i32 = 5;
+
+/// 계정 · 키 저장소 장애는 링크 탓이 아니라 실패 횟수에 넣지 않는다(쌓이면 멀쩡한 링크가 꺼진다).
+fn is_link_fault(e: &AppError) -> bool {
+    !e.key().is_some_and(|k| {
+        k.starts_with("server.error.account_") || k.starts_with("server.error.keyring_")
+    })
+}
 /// 하루 모델 호출 기본 상한 (config `watch.daily_model_cap`).
 pub const DAILY_MODEL_CAP: i64 = 40;
 /// 한 회차에 요약할 새 링크 수.
@@ -296,6 +303,10 @@ impl Watcher {
                 }
                 Err(e) => {
                     let msg = tting_os_scrub::scrubbed_line(&e.to_string(), ERROR_CHARS);
+                    if !is_link_fault(&e) {
+                        rep.errors.push(format!("{}: {msg}", r.url));
+                        continue;
+                    }
                     let fails = r.failures + 1;
                     let off = fails >= FAILURE_CAP;
                     model::set_ref_failures(pool, &w.id, &r.url, fails, !off).await?;
@@ -598,4 +609,20 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
         let w = w.clone();
         async move { w.tick().await.map(|_| ()) }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn account_and_keyring_errors_are_not_link_faults() {
+        let keyring = AppError::unavailable("x")
+            .with_key("server.error.keyring_timed_out", Default::default());
+        let account = AppError::unavailable("x")
+            .with_key("server.error.account_needs_reauth", Default::default());
+        assert!(!is_link_fault(&keyring));
+        assert!(!is_link_fault(&account));
+        assert!(is_link_fault(&AppError::unavailable("web HTTP 500")));
+    }
 }
