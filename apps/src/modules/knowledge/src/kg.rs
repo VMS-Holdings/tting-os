@@ -384,6 +384,17 @@ pub fn update_embed_hashes(g: &GraphStore) -> AppResult<HashMap<String, String>>
     Ok(texts)
 }
 
+pub fn get_meta(g: &GraphStore, key: &str) -> AppResult<Option<Value>> {
+    let raw: Option<String> = g.read(|c| {
+        c.query_row("SELECT value FROM kg_meta WHERE key = ?1", [key], |r| {
+            r.get(0)
+        })
+        .optional()
+        .map_err(db_err)
+    })?;
+    Ok(raw.map(|v| serde_json::from_str(&v)).transpose()?)
+}
+
 pub fn set_meta(g: &GraphStore, key: &str, v: &Value) -> AppResult<()> {
     let value = v.to_string();
     g.write(|tx| {
