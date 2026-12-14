@@ -3,6 +3,7 @@
   "action.back": "Atrás",
   "action.restart_now": "Reiniciar ahora",
   "state.server_offline": "El servidor de la app no está en marcha. Se reinicia automáticamente.",
+  "state.timed_out": "La solicitud tardó demasiado y se agotó el tiempo. Es posible que el servidor siga trabajando en ella.",
   "dev_mode.banner": "Modo desarrollador — carpeta de datos {path}",
   "save": "Guardar",
   "cancel": "Cancelar",

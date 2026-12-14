@@ -13,7 +13,10 @@ const CONFIG_RELOAD_EVERY: std::time::Duration = std::time::Duration::from_secs(
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tting_os_server_kit::init_tracing("tting-os-memory-server");
+    tting_os_server_kit::init_tracing(
+        "tting-os-memory-server",
+        Some(&tting_os_config::Paths::from_env().logs_dir()),
+    );
     let ctx = Ctx::boot(Needs {
         app: false,
         memory: true,

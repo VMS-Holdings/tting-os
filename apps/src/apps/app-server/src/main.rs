@@ -19,7 +19,10 @@ const CONNECT_TOOL_SKILLS: [&str; 1] = ["app-sessions/connect-mcp-tools"];
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tting_os_server_kit::init_tracing("tting-os-app-server");
+    tting_os_server_kit::init_tracing(
+        "tting-os-app-server",
+        Some(&tting_os_config::Paths::from_env().logs_dir()),
+    );
     let ctx = Ctx::boot(Needs {
         app: true,
         memory: false,

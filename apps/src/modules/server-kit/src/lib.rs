@@ -4,6 +4,7 @@ mod client;
 mod events;
 mod guard;
 mod http;
+mod log;
 mod rpc;
 
 use std::net::SocketAddr;
@@ -12,21 +13,12 @@ use axum::Router;
 use axum::routing::get;
 use serde_json::json;
 
-pub use client::{AgentClient, CALL_PATH, DEFAULT_TIMEOUT, error_from, offline, open_envelope};
+pub use client::{AgentClient, CALL_PATH, DEFAULT_TIMEOUT, error_from, open_envelope, send_error};
 pub use events::{EventBus, NoticeLevel, ServerEvent, events_route};
 pub use guard::local_only;
 pub use http::{http_client, loopback_client};
+pub use log::init_tracing;
 pub use rpc::{LANG_HEADER, NoArgs, Rpc, Translator, rpc_route};
-
-pub fn init_tracing(service: &str) {
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,sqlx=warn,hyper=warn"));
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_target(false)
-        .try_init();
-    tracing::info!(service, "starting");
-}
 
 /// `/api/v1/health`. 워치독이 10초마다 부른다.
 pub fn health_route(service: &'static str, db: bool) -> Router {

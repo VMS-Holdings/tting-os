@@ -157,16 +157,7 @@ async fn main() -> anyhow::Result<()> {
             let secrets = tting_os_secrets::KeyringStore::new();
             match tting_os_plugins::shim::run(&paths, &secrets, &id, &lang).await {
                 Ok(code) => std::process::exit(code),
-                Err(e) => {
-                    let msg = match e.key() {
-                        Some(k) => {
-                            let vars = e.vars().clone().into_iter().collect();
-                            tting_os_i18n::Catalog::embedded().t(&lang, k, &vars)
-                        }
-                        None => e.to_string(),
-                    };
-                    anyhow::bail!("{msg}")
-                }
+                Err(e) => anyhow::bail!("{}", localized(&e, &lang, e.to_string())),
             }
         }
         Cmd::Call { method, args } => {
@@ -190,7 +181,17 @@ impl Server<'_> {
         self.client
             .call(Some(self.lang), method, args)
             .await
-            .map_err(|e| anyhow::anyhow!("{}", e.text()))
+            .map_err(|e| anyhow::anyhow!("{}", localized(&e, self.lang, e.text().to_string())))
+    }
+}
+
+fn localized(e: &tting_os_base::AppError, lang: &str, plain: String) -> String {
+    match e.key() {
+        Some(k) => {
+            let vars = e.vars().clone().into_iter().collect();
+            tting_os_i18n::Catalog::embedded().t(lang, k, &vars)
+        }
+        None => plain,
     }
 }
 

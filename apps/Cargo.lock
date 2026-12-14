@@ -6021,6 +6021,7 @@ dependencies = [
  "tting-os-accounts",
  "tting-os-app",
  "tting-os-chat",
+ "tting-os-config",
  "tting-os-connect",
  "tting-os-doctor",
  "tting-os-eval",
@@ -6197,7 +6198,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "tting-os-base",
  "tting-os-config",
  "tting-os-i18n",
@@ -6375,6 +6375,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tting-os-collect",
+ "tting-os-config",
  "tting-os-enrich",
  "tting-os-mcp",
  "tting-os-runtime",
@@ -6583,11 +6584,13 @@ dependencies = [
  "reqwest 0.12.28",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-subscriber",
  "tting-os-base",
  "tting-os-platform",
+ "tting-os-scrub",
 ]
 
 [[package]]
