@@ -1,7 +1,7 @@
 //! Watch 상태 머신 · 일정 · 5분 창.
 
 use chrono::{DateTime, Duration, NaiveTime, TimeZone, Utc};
-use chrono_tz::Asia::Seoul;
+use tting_os_base::time::TZ;
 
 pub const STATES: [&str; 4] = ["wait", "pause", "done", "delete"];
 
@@ -70,7 +70,7 @@ pub fn due(next_due: Option<DateTime<Utc>>, now: DateTime<Utc>) -> Due {
     }
 }
 
-/// `hourly` · `every:<분>` · `daily@HH:MM`(KST). 모르는 값은 hourly.
+/// `hourly` · `every:<분>` · `daily@HH:MM`(앱 시간대). 모르는 값은 hourly.
 pub fn next_after(schedule: &str, now: DateTime<Utc>) -> DateTime<Utc> {
     if let Some(m) = schedule
         .strip_prefix("every:")
@@ -81,10 +81,10 @@ pub fn next_after(schedule: &str, now: DateTime<Utc>) -> DateTime<Utc> {
     if let Some(hm) = schedule.strip_prefix("daily@")
         && let Ok(t) = NaiveTime::parse_from_str(hm, "%H:%M")
     {
-        let local = now.with_timezone(&Seoul);
+        let local = now.with_timezone(&TZ);
         let mut day = local.date_naive();
         loop {
-            if let Some(c) = Seoul.from_local_datetime(&day.and_time(t)).single() {
+            if let Some(c) = TZ.from_local_datetime(&day.and_time(t)).single() {
                 let c = c.with_timezone(&Utc);
                 if c > now {
                     return c;

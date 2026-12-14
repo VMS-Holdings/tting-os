@@ -1,6 +1,7 @@
 //! Run 시작 메시지의 `rules`(고정 선호) · `related`(관련 지식) 슬롯.
 
 use tting_os_base::AppResult;
+use tting_os_base::text::{clip, clip_line};
 use tting_os_db::sqlx;
 use tting_os_runtime::Ctx;
 use tting_os_search::Truth;
@@ -104,7 +105,7 @@ pub async fn related(ctx: &Ctx, title: &str) -> AppResult<Option<String>> {
             } else {
                 ""
             };
-            let snip: String = s.candidate.snippet.chars().take(160).collect();
+            let snip = clip(&s.candidate.snippet, 160);
             if snip.is_empty() {
                 format!("- [{typ}] {}{mark} ({})", s.candidate.title, s.candidate.id)
             } else {
@@ -120,14 +121,7 @@ pub async fn related(ctx: &Ctx, title: &str) -> AppResult<Option<String>> {
 
 fn line(title: Option<&str>, body: Option<&str>, candidate: bool) -> String {
     let t = title.unwrap_or("").trim();
-    let b: String = body
-        .unwrap_or("")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(200)
-        .collect();
+    let b = clip_line(body.unwrap_or(""), 200);
     let mark = if candidate { " (후보)" } else { "" };
     if b.is_empty() {
         format!("- {t}{mark}")

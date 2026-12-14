@@ -16,11 +16,17 @@ use crate::mcp;
 
 pub const API: &str = "https://api.notion.com/v1/";
 const VERSION: &str = "2022-06-28";
-pub const MCP_URL: &str = "https://mcp.notion.com/mcp";
 /// MCP 검색 한 번에 받는 최대 문서 수.
 const MCP_PAGE: u32 = 50;
 
 pub struct Notion;
+
+pub(crate) fn headers(token: &str) -> Vec<(String, String)> {
+    vec![
+        ("Authorization".to_string(), format!("Bearer {token}")),
+        ("Notion-Version".to_string(), VERSION.to_string()),
+    ]
+}
 
 fn norm_id(s: &str) -> String {
     s.replace('-', "").to_lowercase()
@@ -91,10 +97,7 @@ impl Collector for Notion {
         }
         let pool = &env.pool;
         let token = env.tokens.access_token(&acc.name, None).await?;
-        let headers = vec![
-            ("Authorization".to_string(), format!("Bearer {token}")),
-            ("Notion-Version".to_string(), VERSION.to_string()),
-        ];
+        let headers = headers(&token);
         let meeting_dbs: Vec<String> = acc
             .extra_list("meeting_notes")
             .iter()
@@ -156,7 +159,7 @@ impl Collector for Notion {
                     {
                         Ok(b) => Some(blocks_text(&b)),
                         Err(e) => {
-                            tracing::debug!(error = %e, "notion 블록 실패");
+                            tracing::debug!(error = %e, "notion blocks skipped");
                             None
                         }
                     }
@@ -210,7 +213,7 @@ impl Collector for Notion {
     }
 }
 
-fn pick<'a>(tools: &[String], names: &[&'a str]) -> Option<&'a str> {
+pub(crate) fn pick<'a>(tools: &[String], names: &[&'a str]) -> Option<&'a str> {
     names.iter().copied().find(|n| tools.iter().any(|t| t == n))
 }
 
@@ -228,7 +231,7 @@ pub fn is_meeting(hit: &Value, meeting_ids: &[String]) -> bool {
 }
 
 /// MCP `notion-fetch` 결과 → 본문 글.
-fn fetched_text(v: &Value) -> String {
+pub(crate) fn fetched_text(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
         v => v
@@ -254,7 +257,7 @@ async fn collect_mcp(env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppRe
         .and_then(|c| parse_time(Some(&c)))
         .or(acc.collect_from)
         .unwrap_or_else(|| now - Duration::days(14));
-    let mut s = mcp::connect(env, acc).await?;
+    let mut s = mcp::connect(env.http.as_ref(), env.tokens.as_ref(), acc).await?;
     let tools = s.tools().await?;
     let search = pick(&tools, &["notion-search", "search"]).ok_or_else(|| {
         AppError::unavailable(format!(
@@ -296,7 +299,7 @@ async fn collect_mcp(env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppRe
             (true, Some(f)) => match s.call(f, json!({"id": id})).await {
                 Ok(b) => Some(fetched_text(&b)),
                 Err(e) => {
-                    tracing::debug!(error = %e, "notion 본문 실패");
+                    tracing::debug!(error = %e, "notion body skipped");
                     None
                 }
             },

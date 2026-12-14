@@ -4,12 +4,13 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::Value;
 use tting_os_base::AppResult;
+use tting_os_base::text::clip;
 use tting_os_db::db_err;
 use tting_os_db::sqlx::{self, PgPool};
 
 /// 기록. 실패해도 검색은 계속된다.
 pub async fn log(pool: &PgPool, surface: &str, query: &str, hits: usize, top: &Value) {
-    let q: String = tting_os_scrub::scrub(query).chars().take(500).collect();
+    let q = clip(&tting_os_scrub::scrub(query), 500);
     if let Err(e) =
         sqlx::query("INSERT INTO search_log (surface, query, hits, top) VALUES ($1, $2, $3, $4)")
             .bind(surface)
@@ -19,7 +20,7 @@ pub async fn log(pool: &PgPool, surface: &str, query: &str, hits: usize, top: &V
             .execute(pool)
             .await
     {
-        tracing::debug!(error = %e, "search_log 기록 실패");
+        tracing::debug!(error = %e, "search_log insert failed");
     }
 }
 

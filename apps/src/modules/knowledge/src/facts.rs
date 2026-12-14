@@ -1,7 +1,8 @@
-//! 출력 사실 추출 (1분 루프) · 완료 Run 수확 — 판정 모델 + SPIRES 스키마 프롬프트.
+//! 출력 사실 추출 (1분 루프) — 판정 모델 + SPIRES 스키마 프롬프트.
 
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
+use tting_os_base::text::clip;
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::Config;
 use tting_os_db::db_err;
@@ -111,7 +112,7 @@ pub async fn extract_output_facts(
     kg: Option<&PgPool>,
     cfg: &Config,
     tbox: &TBox,
-    judge: &dyn Judge,
+    judge: &Judge,
     system: &str,
     max_outputs: i64,
     now: DateTime<Utc>,
@@ -133,19 +134,19 @@ pub async fn extract_output_facts(
         let url = result
             .as_ref()
             .and_then(|r| r.get("url").and_then(Value::as_str).map(str::to_string));
-        let input: String = tting_os_scrub::scrub(&format!(
-            "[{target}/{kind}]\n{}",
-            serde_json::to_string_pretty(&payload).unwrap_or_default()
-        ))
-        .chars()
-        .take(MAX_INPUT_CHARS)
-        .collect();
+        let input = clip(
+            &tting_os_scrub::scrub(&format!(
+                "[{target}/{kind}]\n{}",
+                serde_json::to_string_pretty(&payload)?
+            )),
+            MAX_INPUT_CHARS,
+        );
         let out = match judge.judge(system, &input, &schema).await {
             Ok(v) => v,
             // 모델이 없으면 다음 틱에 다시
             Err(e @ AppError::Unavailable(_)) => return Err(e),
             Err(e) => {
-                tracing::warn!(output = id, error = %e, "출력 사실 추출 실패 — 건너뜀");
+                tracing::warn!(output = id, error = %e, "output fact extraction failed, skipping");
                 json!({"statements": []})
             }
         };
@@ -159,7 +160,7 @@ pub async fn extract_output_facts(
         ) {
             match remember(app, kg, cfg, tbox, &a, now).await {
                 Ok(_) => n += 1,
-                Err(e) => tracing::debug!(error = %e, "후보 넣기 실패"),
+                Err(e) => tracing::debug!(error = %e, "candidate insert skipped"),
             }
         }
         sqlx::query("UPDATE outputs SET facts_at = now() WHERE id = $1")
@@ -167,45 +168,6 @@ pub async fn extract_output_facts(
             .execute(app)
             .await
             .map_err(db_err)?;
-    }
-    Ok(n)
-}
-
-/// 완료 Run 요약에서 후보 기억 수확 (`kg reaccumulate --promote-runs`).
-pub async fn promote_runs(
-    app: &PgPool,
-    kg: Option<&PgPool>,
-    cfg: &Config,
-    tbox: &TBox,
-    judge: &dyn Judge,
-    system: &str,
-    now: DateTime<Utc>,
-) -> AppResult<usize> {
-    let rows: Vec<(String, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT r.id, r.summary, r.note, r.pr_url FROM runs r WHERE r.state = 'done' AND r.summary IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM knowledge_candidates c WHERE c.origin = 'run' AND c.origin_ref = 'run:' || r.id)
-         ORDER BY r.id DESC LIMIT 20",
-    )
-    .fetch_all(app)
-    .await
-    .unwrap_or_default();
-    let schema = extract_schema(tbox);
-    let mut n = 0;
-    for (id, summary, note, pr) in rows {
-        let input: String = tting_os_scrub::scrub(&format!(
-            "[run 요청]\n{}\n\n[run 결과]\n{}",
-            note.unwrap_or_default(),
-            summary.unwrap_or_default()
-        ))
-        .chars()
-        .take(MAX_INPUT_CHARS)
-        .collect();
-        let out = judge.judge(system, &input, &schema).await?;
-        for a in to_remember(tbox, &out, "run", &format!("run:{id}"), None, pr.as_deref()) {
-            if remember(app, kg, cfg, tbox, &a, now).await.is_ok() {
-                n += 1;
-            }
-        }
     }
     Ok(n)
 }

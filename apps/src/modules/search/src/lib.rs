@@ -6,14 +6,9 @@
 pub mod fetch;
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_base::AppResult;
-use tting_os_mcp::ToolRegistry;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
 
 const RRF_K: f64 = 60.0;
 const QUOTA_PER_BUCKET: usize = 8;
@@ -223,18 +218,6 @@ pub fn rank_by<T: Clone>(items: &[(T, f64)]) -> Vec<(T, usize)> {
         .map(|(i, (t, _))| (t, i + 1))
         .collect()
 }
-
-/// 데스크톱 RPC — 검색 RPC(`knowledge.search`)는 임베더를 가진 knowledge 크레이트가 낸다.
-pub fn rpc(_ctx: Arc<Ctx>) -> Rpc {
-    Rpc::new()
-}
-
-/// MCP `search_knowledge` 는 knowledge 크레이트가 등록한다.
-pub fn tools(_ctx: Arc<Ctx>, _reg: &mut ToolRegistry) -> AppResult<()> {
-    Ok(())
-}
-
-pub fn spawn_loops(_ctx: Arc<Ctx>) {}
 
 #[cfg(test)]
 mod tests {

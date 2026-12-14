@@ -1,36 +1,29 @@
 //! E1~E8 단계. 모델은 무도구 JSON 만 돌려주고, DB·Vault 쓰기는 여기 코드가 한다.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use chrono::{NaiveDate, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tting_os_base::hash::sha256_hex;
-use tting_os_base::text::clip;
+use tting_os_base::text::{clip, clip_line};
 use tting_os_base::{AppError, AppResult};
 use tting_os_mcp::str_arg;
+use tting_os_model::ModelCall;
 use tting_os_store::items::{self, Item, NewAsk};
 use tting_os_store::{ops, query};
 
 use crate::env::EnrichEnv;
 
-pub const STAGES: [&str; 9] = [
-    "summary",
-    "digest",
-    "knowledge",
-    "late",
-    "threads",
-    "day",
-    "topics",
-    "layers",
-    "all",
-];
-pub const SOURCE_KINDS: [&str; 6] = ["message", "issue", "doc", "mail", "event", "commit"];
-/// 의미 1줄(`meta.summary`) 대상 = 저장되는 원문 전부 (원문 + 프로젝트).
+/// 의미 1줄(`meta.summary`) 대상 = 저장되는 원문 전부 (원문 + 프로젝트). 마지막 `project` 만 원문이 아니다.
 pub const MEANING_KINDS: [&str; 7] = [
     "message", "issue", "doc", "mail", "event", "commit", "project",
 ];
+const SOURCE_KINDS: &[&str] = MEANING_KINDS.split_last().unwrap().1;
 const BODY_MAX: usize = 4000;
+/// 모델 한 번의 시간 제한.
+const MODEL_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// 단계 한 번 결과 (enrich_runs 한 행).
 #[derive(Debug, Clone, Default, Serialize)]
@@ -65,6 +58,30 @@ fn items_schema(item_props: Value, required: &[&str]) -> Value {
     )
 }
 
+/// 모델 한 번. 호출 수 · 비용은 `rep` 에 더한다.
+async fn ask(
+    env: &EnrichEnv,
+    rep: &mut StageReport,
+    model: &str,
+    system: &str,
+    input: &str,
+    schema: &Value,
+) -> AppResult<Value> {
+    let out = env
+        .model
+        .run(ModelCall {
+            model,
+            system,
+            input,
+            schema,
+            timeout: MODEL_TIMEOUT,
+        })
+        .await?;
+    rep.calls += 1;
+    rep.cost_usd += out.cost_usd;
+    Ok(out.value)
+}
+
 /// 배치 자동 분할 후 호출. 반환: (원래 인덱스, 결과 원소).
 #[allow(clippy::too_many_arguments)]
 async fn batched(
@@ -96,9 +113,7 @@ async fn batched(
             })
             .collect();
         let input = json!({"context": ctx, "items": local}).to_string();
-        let (v, cost) = env.model.run(model, &system, &input, schema).await?;
-        rep.calls += 1;
-        rep.cost_usd += cost;
+        let v = ask(env, rep, model, &system, &input, schema).await?;
         for r in v
             .get("items")
             .and_then(Value::as_array)
@@ -180,7 +195,7 @@ pub async fn e1_summary(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> A
         let raw = str_arg(&r, "summary")
             .or(it.title.as_deref())
             .unwrap_or(it.kind.as_str());
-        let summary = crate::layers::one_line(&tting_os_scrub::scrub(raw), 200);
+        let summary = clip_line(&tting_os_scrub::scrub(raw), 200);
         items::merge_meta(
             &env.pool,
             &it.id,
@@ -305,7 +320,7 @@ pub fn knowledge_schema() -> Value {
 }
 
 pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
-    let pending = items::pending_flag(&env.pool, &SOURCE_KINDS, "summary", "e4_at", limit).await?;
+    let pending = items::pending_flag(&env.pool, SOURCE_KINDS, "summary", "e4_at", limit).await?;
     let mut inputs = Vec::new();
     for it in &pending {
         inputs.push(item_input(env, it).await?);
@@ -345,7 +360,7 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
                 "origin": "enrich",
                 "phenomenon_at": it.created_at,
             });
-            match env.app.remember(args).await {
+            match env.app.call_tool("remember", args).await {
                 Ok(_) => sent += 1,
                 // 앱 서버가 꺼져 있으면 이번 회차는 멈추고 다음에 다시
                 Err(AppError::Unavailable(e)) => {
@@ -355,7 +370,7 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
                     ));
                     return Ok(());
                 }
-                Err(e) => tracing::debug!(error = %e, "remember 거부"),
+                Err(e) => tracing::debug!(error = %e, "remember rejected"),
             }
         }
         items::merge_meta(
@@ -572,12 +587,15 @@ async fn write_digest(
             .collect();
         let input =
             json!({"context": roster_ctx(env), "heading": heading, "items": local}).to_string();
-        let (v, cost) = env
-            .model
-            .run(&env.config.models.batch, &system, &input, &day_schema())
-            .await?;
-        rep.calls += 1;
-        rep.cost_usd += cost;
+        let v = ask(
+            env,
+            rep,
+            &env.config.models.batch,
+            &system,
+            &input,
+            &day_schema(),
+        )
+        .await?;
         for l in v
             .get("lines")
             .and_then(Value::as_array)
@@ -713,17 +731,15 @@ pub async fn topics(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppRe
             .map(|(i, m)| json!({"i": i, "kind": m.kind, "title": m.title, "summary": m.meta.get("summary"), "body": clip(m.body.as_deref().unwrap_or(""), 800)}))
             .collect();
         let input = json!({"topic": t.title, "items": srcs}).to_string();
-        let (v, cost) = env
-            .model
-            .run(
-                &env.config.models.batch,
-                &env.system("topic-summary")?,
-                &input,
-                &topic_schema(),
-            )
-            .await?;
-        rep.calls += 1;
-        rep.cost_usd += cost;
+        let v = ask(
+            env,
+            rep,
+            &env.config.models.batch,
+            &env.system("topic-summary")?,
+            &input,
+            &topic_schema(),
+        )
+        .await?;
         let claims: Vec<Value> = v
             .get("claims")
             .and_then(Value::as_array)
@@ -771,7 +787,7 @@ pub async fn topics(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppRe
 
 /// 단계 실행 + enrich_runs 기록.
 pub async fn run_stage(env: &EnrichEnv, stage: &str) -> AppResult<StageReport> {
-    if !STAGES.contains(&stage) || stage == "all" {
+    if !ORDER.contains(&stage) {
         return Err(AppError::invalid(format!(
             "unknown stage: {stage} (summary|digest|knowledge|late|threads|day|topics|layers)"
         )));

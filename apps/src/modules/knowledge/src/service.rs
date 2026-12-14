@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use chrono::Utc;
 use serde_json::{Value, json};
+use tting_os_base::text::clip_line;
+use tting_os_base::time::today_kst;
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::EditOp;
 use tting_os_secrets::{SecretKey, SecretString};
@@ -16,7 +18,7 @@ use tting_os_search::{FuseOpts, Scored};
 
 use crate::embed::{self, EmbedReport, Embedder};
 use crate::kg::{self, SyncReport};
-use crate::memory::{self, ModelJudge, RememberArgs, ReviewCtx};
+use crate::memory::{self, Judge, RememberArgs, ReviewCtx};
 use crate::meta;
 use crate::neo4j;
 use crate::ontology::TBox;
@@ -24,17 +26,14 @@ use crate::queries;
 
 const EXTRACT_SKILL: &str = "knowledge/knowledge-extract";
 const CONFLICT_SKILL: &str = "knowledge/knowledge-conflict";
-const NOT_CONFIGURED: &str = "kg.neo4j.uri 가 설정되지 않았습니다";
+const NOT_CONFIGURED: &str = "kg.neo4j.uri is not set";
 
 pub fn tbox(ctx: &Ctx) -> AppResult<TBox> {
     TBox::load(&ctx.paths.ontology_file())
 }
 
-pub(crate) fn judge(ctx: &Ctx) -> ModelJudge {
-    ModelJudge {
-        model: ctx.config().models.judge,
-        timeout: Duration::from_secs(180),
-    }
+pub(crate) fn judge(ctx: &Ctx) -> Judge {
+    Judge::live(ctx.config().models.judge, Duration::from_secs(180))
 }
 
 fn skill_system(ctx: &Ctx, id: &str) -> AppResult<String> {
@@ -91,7 +90,7 @@ pub async fn run_kg_sync(ctx: &Ctx, embed_too: bool, force: bool) -> AppResult<S
     if !rep.skipped || force {
         rep.neo4j = mirror_neo4j(ctx, force, true).await;
     }
-    ctx.events.emit("changed", json!({"scope": "knowledge"}));
+    ctx.events.changed("knowledge");
     Ok(rep)
 }
 
@@ -123,7 +122,7 @@ pub(crate) async fn mirror_neo4j(ctx: &Ctx, force: bool, embed_too: bool) -> Opt
     Some(match r {
         Ok(r) => serde_json::to_value(r).unwrap_or(Value::Null),
         Err(e) => {
-            tracing::warn!(error = %e, "Neo4j 거울 실패");
+            tracing::warn!(error = %e, "neo4j mirror failed");
             json!({"ok": false, "error": e.to_string()})
         }
     })
@@ -200,8 +199,8 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
                         });
                 }
             }
-            Ok(Err(e)) => tracing::warn!(error = %e, "Neo4j 검색 실패 → Postgres 폴백"),
-            Err(_) => tracing::warn!("Neo4j 검색 시간 초과 → Postgres 폴백"),
+            Ok(Err(e)) => tracing::warn!(error = %e, "neo4j search failed, using postgres"),
+            Err(_) => tracing::warn!("neo4j search timed out, using postgres"),
         }
     }
     if backend == "postgres" {
@@ -236,14 +235,7 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
             && let Some(p) = s.candidate.meta.get("path").and_then(Value::as_str)
             && let Ok(t) = std::fs::read_to_string(root.join(p))
         {
-            s.candidate.snippet = tting_os_vault::fm::split(&t)
-                .1
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-                .chars()
-                .take(160)
-                .collect();
+            s.candidate.snippet = clip_line(tting_os_vault::fm::split(&t).1, 160);
         }
     }
     // 상위 K 재정렬 (판정 모델 listwise, 엄격한 시간 제한 · 실패 시 그대로)
@@ -251,14 +243,13 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
     if r.rerank.unwrap_or(ko.rerank.enabled) && items.len() > 1 {
         match skill_system(ctx, crate::rerank::SKILL) {
             Ok(sys) => {
-                let j = ModelJudge {
-                    model: ko
-                        .rerank
+                let j = Judge::live(
+                    ko.rerank
                         .model
                         .clone()
                         .unwrap_or_else(|| cfg.models.judge.clone()),
-                    timeout: Duration::from_millis(ko.rerank.timeout_ms),
-                };
+                    Duration::from_millis(ko.rerank.timeout_ms),
+                );
                 let (out, info) = crate::rerank::rerank(
                     &j,
                     &sys,
@@ -363,15 +354,12 @@ pub(crate) async fn judge_duplicate(
 ) -> AppResult<crate::dupjudge::JudgedDup> {
     let base = check_duplicate(ctx, d, "personal").await?;
     let sys = skill_system(ctx, crate::dupjudge::SKILL)?;
-    let j = ModelJudge {
-        model: ctx.config().models.judge,
-        timeout,
-    };
+    let j = Judge::live(ctx.config().models.judge, timeout);
     Ok(crate::dupjudge::tournament(&j, &sys, d, base, timeout).await)
 }
 
 /// 커뮤니티 요약 → 목차 · kg sync.
-pub async fn communities(ctx: &Ctx, judge: &dyn crate::memory::Judge) -> AppResult<Value> {
+pub async fn communities(ctx: &Ctx, judge: &crate::memory::Judge) -> AppResult<Value> {
     let cfg = ctx.config();
     let ko = crate::settings::opts(&cfg);
     let def = cfg
@@ -404,29 +392,21 @@ pub async fn communities(ctx: &Ctx, judge: &dyn crate::memory::Judge) -> AppResu
 }
 
 /// 시간 롤업 (모든 vault) → 바뀌었으면 kg sync.
-pub async fn rollup(ctx: &Ctx, llm: Option<bool>) -> AppResult<Value> {
+pub async fn rollup(ctx: &Ctx) -> AppResult<Value> {
     let cfg = ctx.config();
     let ko = crate::settings::opts(&cfg);
     let root = ctx.paths.vault_root();
-    let sys = if llm.unwrap_or(ko.rollup.llm) {
+    let sys = if ko.rollup.llm {
         skill_system(ctx, crate::rollup::SKILL).ok()
     } else {
         None
     };
-    let j = ModelJudge {
-        model: cfg.models.batch.clone(),
-        timeout: Duration::from_secs(120),
-    };
+    let j = Judge::live(cfg.models.batch.clone(), Duration::from_secs(120));
     let mut out = serde_json::Map::new();
     let mut changed = false;
     for v in cfg.vaults.keys() {
-        let r = crate::rollup::run_vault(
-            &root,
-            v,
-            sys.as_deref().map(|s| (&j as &dyn crate::memory::Judge, s)),
-            Utc::now(),
-        )
-        .await?;
+        let r =
+            crate::rollup::run_vault(&root, v, sys.as_deref().map(|s| (&j, s)), Utc::now()).await?;
         changed |= r.written > 0 || r.marked > 0;
         out.insert(v.clone(), serde_json::to_value(r)?);
     }
@@ -442,20 +422,20 @@ pub async fn rollup(ctx: &Ctx, llm: Option<bool>) -> AppResult<Value> {
 pub async fn feedback(ctx: &Ctx) -> AppResult<crate::feedback::FeedbackReport> {
     let tb = tbox(ctx)?;
     let mut rep = crate::feedback::collect(ctx.app().ok(), ctx.kg().ok(), &tb, Utc::now()).await?;
-    let date = tting_os_vault::today().to_string();
+    let date = today_kst().to_string();
     crate::feedback::write(
         &crate::feedback::proposals_dir(&ctx.paths.home),
         &date,
         &mut rep,
     )?;
-    ctx.events.emit("changed", json!({"scope": "knowledge"}));
+    ctx.events.changed("knowledge");
     Ok(rep)
 }
 
 pub(crate) fn proposals(ctx: &Ctx) -> Value {
     crate::feedback::list(
         &crate::feedback::proposals_dir(&ctx.paths.home),
-        tting_os_vault::today(),
+        today_kst(),
     )
 }
 
@@ -488,8 +468,17 @@ pub async fn team_memory(ctx: &Ctx, a: &queries::TeamMemoryArgs) -> AppResult<Va
             embed::try_embed_texts(&cfg.embeddings, &[q.to_string()], embed::REALTIME_TIMEOUT).await
     {
         let vaults = queries::allowed_vaults(&cfg, a.audience.as_deref().unwrap_or("team"));
-        sem = tting_os_search::fetch::kg_semantic(kgp, &m, &v[0], vaults.as_deref(), 10, false)
-            .await?
+        let (hits, _) = tting_os_search::fetch::kg_semantic_mode(
+            kgp,
+            &m,
+            &v[0],
+            vaults.as_deref(),
+            10,
+            false,
+            tting_os_search::fetch::VecMode::default(),
+        )
+        .await?;
+        sem = hits
             .into_iter()
             .filter(|h| h.s >= 0.5)
             .map(|h| h.key)
@@ -526,7 +515,7 @@ pub async fn remember(ctx: &Ctx, a: &RememberArgs) -> AppResult<memory::Remember
         Utc::now(),
     )
     .await?;
-    ctx.events.emit("changed", json!({"scope": "knowledge"}));
+    ctx.events.changed("knowledge");
     Ok(r)
 }
 
@@ -548,10 +537,10 @@ pub async fn review(ctx: &Ctx, id: &str, verdict: &str) -> AppResult<memory::Rev
     if r.file_path.is_some() {
         // 바로 검색되게 (임베딩은 1분 루프가)
         if let Err(e) = run_kg_sync(ctx, false, false).await {
-            tracing::warn!(error = %e, "확정 후 kg sync 실패");
+            tracing::warn!(error = %e, "kg sync after review failed");
         }
     }
-    ctx.events.emit("changed", json!({"scope": "knowledge"}));
+    ctx.events.changed("knowledge");
     Ok(r)
 }
 
@@ -565,7 +554,7 @@ pub async fn resolve(ctx: &Ctx, id: &str, resolution: &str) -> AppResult<Value> 
         resolution,
     )
     .await?;
-    ctx.events.emit("changed", json!({"scope": "knowledge"}));
+    ctx.events.changed("knowledge");
     Ok(r)
 }
 
@@ -583,33 +572,18 @@ pub async fn rebuild(ctx: &Ctx) -> AppResult<Value> {
         Err(_) => 0,
     };
     let neo = mirror_neo4j(ctx, true, true).await;
-    ctx.events.emit("changed", json!({"scope": "knowledge"}));
+    ctx.events.changed("knowledge");
     Ok(
         json!({"sync": sync, "entity_links": links, "embed": emb, "judgments": judgments, "neo4j": neo}),
     )
 }
 
-pub async fn reaccumulate(ctx: &Ctx, promote_runs: bool) -> AppResult<Value> {
+pub async fn reaccumulate(ctx: &Ctx) -> AppResult<Value> {
     let tb = tbox(ctx)?;
-    let mut promoted = 0;
-    if promote_runs && let Ok(app) = ctx.app() {
-        let sys = extract_system(ctx, &tb)?;
-        promoted = crate::facts::promote_runs(
-            app,
-            ctx.kg().ok(),
-            &ctx.config(),
-            &tb,
-            &judge(ctx),
-            &sys,
-            Utc::now(),
-        )
-        .await?;
-    }
-    let mut rep = meta::reaccumulate(ctx.kg()?, &tb).await?;
-    rep.promoted_runs = promoted;
+    let rep = meta::reaccumulate(ctx.kg()?, &tb).await?;
     let m = meta::export_meta(ctx.app().ok(), ctx.kg()?, &ctx.paths.runtime_dir()).await?;
     let neo = mirror_neo4j(ctx, false, true).await;
-    ctx.events.emit("changed", json!({"scope": "knowledge"}));
+    ctx.events.changed("knowledge");
     Ok(json!({"reaccumulate": rep, "meta": m, "neo4j": neo}))
 }
 
@@ -620,35 +594,6 @@ pub(crate) async fn export_meta(ctx: &Ctx) -> AppResult<Value> {
         m.vectors = embed::dump_snapshot(ctx.kg()?, &ctx.paths.vectors_dir()).await?;
     }
     Ok(serde_json::to_value(m)?)
-}
-
-pub(crate) async fn lineage(ctx: &Ctx, q: &str, hops: i64) -> AppResult<Value> {
-    if ctx.config().kg.backend == "neo4j"
-        && let Some(s) = neo_settings(ctx).await
-    {
-        let r = tokio::time::timeout(neo4j::READ_TIMEOUT, async {
-            let g = neo4j::connect(&s).await?;
-            neo4j::lineage(&g, q, hops).await
-        })
-        .await;
-        match r {
-            Ok(Ok(v)) => return Ok(v),
-            Ok(Err(e)) => tracing::warn!(error = %e, "Neo4j 계보 실패 → Postgres 폴백"),
-            Err(_) => tracing::warn!("Neo4j 계보 시간 초과 → Postgres 폴백"),
-        }
-    }
-    let mut v = trace(
-        ctx,
-        &queries::TraceArgs {
-            query: Some(q.into()),
-            hops: Some(hops),
-            ..Default::default()
-        },
-        "personal",
-    )
-    .await?;
-    v["backend"] = json!("postgres");
-    Ok(v)
 }
 
 /// 화면에 내보내는 kg 백엔드 설정 (비밀번호는 있는지만).
@@ -682,7 +627,8 @@ pub(crate) async fn set_kg(ctx: &Ctx, backend: &str, neo: Option<&NeoConn>) -> A
             ops.push(EditOp::set(&["kg", "neo4j", "database"], d.clone()));
         }
     }
-    if backend == "neo4j" && neo4j::configured(neo).is_none() && neo_settings(ctx).await.is_none() {
+    let has_uri = neo.is_some_and(|n| !n.uri.trim().is_empty());
+    if backend == "neo4j" && !has_uri && neo_settings(ctx).await.is_none() {
         return Err(AppError::invalid("the neo4j backend needs a uri"));
     }
     tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
@@ -697,33 +643,10 @@ pub(crate) async fn test_neo4j(ctx: &Ctx) -> Value {
     }
 }
 
-pub(crate) async fn neo4j_status(ctx: &Ctx) -> Value {
-    let Some(s) = neo_settings(ctx).await else {
-        return json!({"configured": false, "reachable": false});
-    };
-    let r = async {
-        let g = neo4j::connect(&s).await?;
-        neo4j::status(&g).await
-    }
-    .await;
-    match r {
-        Ok(mut v) => {
-            v["configured"] = json!(true);
-            v["backend"] = json!(ctx.config().kg.backend);
-            v
-        }
-        Err(e) => json!({"configured": true, "reachable": false, "error": e.to_string()}),
-    }
-}
-
-pub(crate) async fn neo4j_sync(
-    ctx: &Ctx,
-    force: bool,
-    embed_too: bool,
-) -> AppResult<neo4j::NeoSyncReport> {
+pub(crate) async fn neo4j_sync(ctx: &Ctx) -> AppResult<neo4j::NeoSyncReport> {
     let s = neo_settings(ctx)
         .await
         .ok_or_else(|| AppError::invalid(NOT_CONFIGURED))?;
     let g = neo4j::connect(&s).await?;
-    neo4j::sync(ctx.kg()?, &g, force, embed_too).await
+    neo4j::sync(ctx.kg()?, &g, true, true).await
 }

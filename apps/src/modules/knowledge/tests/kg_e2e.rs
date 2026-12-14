@@ -1,14 +1,13 @@
 //! e2e: fixture vault → kg sync → 임베딩 3단 캐시 → 검색 → CQ-1/2/3 → remember/review → rebuild.
 //! `TTING_OS_TEST_PG_URL` 일 때만 돈다 (Postgres 127.0.0.1:55432).
 
-use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::Utc;
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
-use tting_os_config::Paths;
+use tting_os_base::chat_models::Engine;
 use tting_os_db::Db;
 use tting_os_db::sqlx;
 use tting_os_knowledge::embed::{self, HashEmbedder};
@@ -16,9 +15,10 @@ use tting_os_knowledge::memory::{self, Judge, RememberArgs};
 use tting_os_knowledge::queries::{TeamMemoryArgs, TraceArgs};
 use tting_os_knowledge::{cq1, kg, meta};
 use tting_os_mcp::{ToolCtx, ToolRegistry};
+use tting_os_model::{JsonModel, ModelCall, ModelOutput};
 use tting_os_runtime::Ctx;
 use tting_os_search::fetch::{KgQuery, QualCtx};
-use tting_os_testkit::{copy_dir, repo_root};
+use tting_os_testkit::{Pools, TestCtx, copy_dir, repo_root};
 
 const CONFIG: &str = r#"
 people:
@@ -33,34 +33,41 @@ vaults:
     personal: true
 "#;
 
-fn ctx_with(tmp: &Path, app: Option<sqlx::PgPool>, kgp: Option<sqlx::PgPool>) -> Arc<Ctx> {
-    let ws = tmp.join("ws");
-    if !ws.join("vault").exists() {
-        copy_dir(
-            &repo_root().join("src/modules/vault/tests/fixtures/good"),
-            &ws.join("vault"),
-        );
-    }
-    let paths = Paths {
-        home: ws,
-        apps_home: repo_root(),
-    };
-    paths.ensure().unwrap();
-    Ctx::for_test(
-        paths,
-        tting_os_config::parse(CONFIG).unwrap(),
-        app,
-        None,
-        kgp,
-    )
+fn fixture_ctx(app: Option<sqlx::PgPool>, kg: Option<sqlx::PgPool>) -> TestCtx {
+    let t = TestCtx::new(
+        CONFIG,
+        Pools {
+            app,
+            kg,
+            ..Default::default()
+        },
+    );
+    copy_dir(
+        &repo_root().join("src/modules/vault/tests/fixtures/good"),
+        &t.paths().vault_root(),
+    );
+    t.paths().ensure().unwrap();
+    t
 }
 
 struct FakeJudge(Value);
 
 #[async_trait]
-impl Judge for FakeJudge {
-    async fn judge(&self, _s: &str, _i: &str, _schema: &Value) -> AppResult<Value> {
-        Ok(self.0.clone())
+impl JsonModel for FakeJudge {
+    async fn run(&self, _c: ModelCall<'_>) -> AppResult<ModelOutput> {
+        Ok(ModelOutput {
+            value: self.0.clone(),
+            cost_usd: 0.0,
+            engine: Engine::Claude,
+        })
+    }
+}
+
+fn judge(m: impl JsonModel + 'static) -> Judge {
+    Judge {
+        runner: Arc::new(m),
+        model: String::new(),
+        timeout: std::time::Duration::from_secs(60),
     }
 }
 
@@ -72,8 +79,8 @@ async fn fixture_vault_end_to_end() {
     let Some(app) = tting_os_db::testing_db(Db::App).await else {
         return;
     };
-    let tmp = tempfile::tempdir().unwrap();
-    let ctx = ctx_with(tmp.path(), Some(app.clone()), Some(kgp.clone()));
+    let t = fixture_ctx(Some(app.clone()), Some(kgp.clone()));
+    let ctx = t.ctx.clone();
 
     // 1) kg sync
     let rep = tting_os_knowledge::run_kg_sync(&ctx, false, false)
@@ -448,7 +455,7 @@ async fn fixture_vault_end_to_end() {
     let report = tting_os_vault::okf::check_vault(
         &ctx.paths.vault_root().join("work"),
         "work",
-        tting_os_vault::today(),
+        tting_os_base::time::today_kst(),
     );
     assert!(report.ok, "확정 후에도 OKF 검사 통과: {:#?}", report.errors);
     let n: i64 = sqlx::query_scalar(
@@ -504,14 +511,15 @@ async fn fixture_vault_end_to_end() {
     )
     .await
     .unwrap();
-    let judge =
-        FakeJudge(json!({"verdict": "contradict", "confidence": 0.9, "reason": "반대 결정"}));
+    let fake = judge(FakeJudge(
+        json!({"verdict": "contradict", "confidence": 0.9, "reason": "반대 결정"}),
+    ));
     let n = memory::judge_pending(
         &app,
         &kgp,
         &ctx.paths.vault_root(),
         &ctx.paths.runtime_dir(),
-        &judge,
+        &fake,
         "sys",
         10,
     )
@@ -537,9 +545,9 @@ async fn fixture_vault_end_to_end() {
         .await
         .unwrap();
     let tb = tting_os_knowledge::tbox(&ctx).unwrap();
-    let ex = FakeJudge(
+    let ex = judge(FakeJudge(
         json!({"statements": [{"quote": "배포는 화요일에만 한다", "reasoning": "팀 규칙", "type": "rule", "title": "배포는 화요일에만 한다"}]}),
-    );
+    ));
     let n = tting_os_knowledge::facts::extract_output_facts(
         &app,
         Some(&kgp),
@@ -576,7 +584,7 @@ async fn fixture_vault_end_to_end() {
     tting_os_knowledge::run_kg_sync(&ctx, false, false)
         .await
         .unwrap();
-    let rr = tting_os_knowledge::reaccumulate(&ctx, false).await.unwrap();
+    let rr = tting_os_knowledge::reaccumulate(&ctx).await.unwrap();
     assert!(
         rr["reaccumulate"]["issue_key_edges"].as_u64().unwrap() >= 1,
         "{rr}"
@@ -595,7 +603,13 @@ async fn fixture_vault_end_to_end() {
     let Some(kg2) = tting_os_db::testing_db(Db::Kg).await else {
         return;
     };
-    let ctx2 = ctx_with(tmp.path(), Some(app.clone()), Some(kg2.clone()));
+    let ctx2 = Ctx::for_test(
+        ctx.paths.clone(),
+        tting_os_config::parse(CONFIG).unwrap(),
+        Some(app.clone()),
+        None,
+        Some(kg2.clone()),
+    );
     let rb = tting_os_knowledge::rebuild(&ctx2).await.unwrap();
     assert!(rb["embed"]["restored"].as_u64().unwrap() > 0, "{rb}");
     assert_eq!(rb["embed"]["api_calls"], 0);
@@ -666,15 +680,7 @@ async fn fixture_vault_end_to_end() {
         "settings.set_kg",
         "settings.test_neo4j",
         "settings.sync_neo4j",
-        "kg.sync",
-        "kg.embed",
-        "kg.export_meta",
         "kg.rebuild",
-        "kg.reaccumulate",
-        "kg.health",
-        "kg.neo4j_sync",
-        "kg.neo4j_status",
-        "kg.lineage",
     ] {
         assert!(rpc.names().contains(&m), "RPC {m}");
     }
@@ -696,11 +702,6 @@ async fn fixture_vault_end_to_end() {
         .await
         .unwrap();
     assert!(!s["items"].as_array().unwrap().is_empty());
-    let l = rpc
-        .call("kg.lineage", json!({"query": "unv:decision:a1b2c3d4e5f6"}))
-        .await
-        .unwrap();
-    assert_eq!(l["backend"], "postgres");
 }
 
 fn he_model() -> String {

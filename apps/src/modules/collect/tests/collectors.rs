@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_collect::fake::{FakeHttp, FakeSecrets, FakeTokens, fixture};
+use tting_os_collect::fake::{FakeHttp, FakeTokens, fixture};
 use tting_os_collect::{CollectEnv, collect_all};
 use tting_os_config::Config;
 use tting_os_db::Db;
@@ -15,40 +15,34 @@ fn fx() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
-fn config(token_file: &Path) -> Config {
-    let y = format!(
-        r#"
+fn config() -> Config {
+    let y = r#"
 people:
-  - {{handle: me, name: 나, me: true, slack: UME, github: me-gh, linear: me@acme.com, email: me@acme.com}}
-  - {{handle: bob, name: Bob, slack: UBOB, github: bob-gh, linear: bob@acme.com, email: bob@acme.com}}
+  - {handle: me, name: 나, me: true, slack: UME, github: me-gh, linear: me@acme.com, email: me@acme.com}
+  - {handle: bob, name: Bob, slack: UBOB, github: bob-gh, linear: bob@acme.com, email: bob@acme.com}
 vaults:
-  work: {{default: true}}
+  work: {default: true}
 workspaces:
   - name: acme
     projects:
-      - {{name: r, git: {{url: "https://github.com/o/r.git"}}}}
-      - {{name: docs, tting: true}}
+      - {name: r, git: {url: "https://github.com/o/r.git"}}
+      - {name: docs, tting: true}
 accounts:
-  work_slack: {{source: slack, vault: work, collect_from: "2026-01-01", channels: [C200]}}
-  work_github: {{source: github, vault: work, collect_from: "2026-01-01"}}
-  work_linear: {{source: linear, vault: work, collect_from: "2026-01-01", review_state_names: [In Review]}}
-  work_notion: {{source: notion, vault: work, collect_from: "2026-01-01", meeting_notes: [MEET-DB-1]}}
-  work_gmail: {{source: gmail, vault: work, collect_from: "2026-01-01", token_file: '{tf}'}}
-  work_cal: {{source: calendar, vault: work, collect_from: "2026-01-01", token_file: '{tf}'}}
-  me_naver: {{source: caldav, vault: work, collect_from: "2026-01-01", username: naverid}}
-  me_linear: {{source: linear, vault: work, collect_from: "2026-01-01", mcp_url: "https://mcp.linear.app/mcp"}}
-  me_notion: {{source: notion, vault: work, collect_from: "2026-01-01", mcp_url: "https://mcp.notion.com/mcp"}}
-"#,
-        tf = token_file.display()
-    );
-    serde_yaml::from_str(&y).unwrap()
+  work_slack: {source: slack, vault: work, collect_from: "2026-01-01", channels: [C200]}
+  work_github: {source: github, vault: work, collect_from: "2026-01-01"}
+  work_linear: {source: linear, vault: work, collect_from: "2026-01-01", review_state_names: [In Review]}
+  work_notion: {source: notion, vault: work, collect_from: "2026-01-01", meeting_notes: [MEET-DB-1]}
+  me_linear: {source: linear, vault: work, collect_from: "2026-01-01", mcp_url: "https://mcp.linear.app/mcp"}
+  me_notion: {source: notion, vault: work, collect_from: "2026-01-01", mcp_url: "https://mcp.notion.com/mcp"}
+"#;
+    serde_yaml::from_str(y).unwrap()
 }
 
 fn http() -> FakeHttp {
     let d = fx();
     FakeHttp::default()
-        .route("GET", "is:open+involves:", fixture(&d, "gh_open"))
-        .route("GET", "updated:%3E%3D", fixture(&d, "gh_updated"))
+        .route("GET", "is%3Aopen+involves%3A", fixture(&d, "gh_open"))
+        .route("GET", "updated%3A%3E%3D", fixture(&d, "gh_updated"))
         .route("GET", "review-requested", fixture(&d, "gh_review"))
         .route("GET", "search/commits", fixture(&d, "gh_commits"))
         .route("GET", "search.messages", fixture(&d, "slack_search"))
@@ -112,64 +106,24 @@ fn http() -> FakeHttp {
             fixture(&d, "notion_search"),
         )
         .route("GET", "/blocks/", fixture(&d, "notion_blocks"))
-        .route("GET", "messages/m1?", fixture(&d, "gmail_m1"))
-        .route("GET", "messages/m2?", fixture(&d, "gmail_m2"))
-        .route("GET", "messages/m3?", fixture(&d, "gmail_m3"))
-        .route("GET", "messages?maxResults", fixture(&d, "gmail_list"))
-        .route("GET", "calendar/v3/", fixture(&d, "calendar_events"))
-        .route("PROPFIND", "current-user-principal", json!(DAV_PRINCIPAL))
-        .route("PROPFIND", "calendar-home-set", json!(DAV_HOME))
-        .route("PROPFIND", "resourcetype", json!(DAV_LIST))
-        .route("REPORT", "calendar-query", json!(DAV_EVENTS))
 }
-
-const DAV_PRINCIPAL: &str = r#"<d:multistatus xmlns:d="DAV:"><d:response><d:href>/</d:href><d:propstat><d:prop><d:current-user-principal><d:href>/principals/users/naverid/</d:href></d:current-user-principal></d:prop></d:propstat></d:response></d:multistatus>"#;
-const DAV_HOME: &str = r#"<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/principals/users/naverid/</d:href><d:propstat><d:prop><c:calendar-home-set><d:href>/calendar/naverid/</d:href></c:calendar-home-set></d:prop></d:propstat></d:response></d:multistatus>"#;
-const DAV_LIST: &str = r#"<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/calendar/naverid/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response><d:response><d:href>/calendar/naverid/default/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>내 캘린더</d:displayname></d:prop></d:propstat></d:response></d:multistatus>"#;
-const DAV_EVENTS: &str = r#"<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/calendar/naverid/default/nv1.ics</d:href><d:propstat><d:prop><c:calendar-data>BEGIN:VCALENDAR&#13;
-BEGIN:VEVENT&#13;
-UID:nv1&#13;
-DTSTART;TZID=Asia/Seoul:20261212T140000&#13;
-DTEND;TZID=Asia/Seoul:20261212T150000&#13;
-SUMMARY:네이버 일정 &amp; 점심&#13;
-END:VEVENT&#13;
-END:VCALENDAR</c:calendar-data></d:prop></d:propstat></d:response></d:multistatus>"#;
 
 /// MCP `tools/call` 응답 (글 내용에 JSON).
 fn mcp_text(id: u64, v: &Value) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": v.to_string()}]}})
 }
 
-fn secrets() -> FakeSecrets {
-    let s = FakeSecrets::with("work_slack", "xoxb-test-token-000");
-    s.values
-        .lock()
-        .unwrap()
-        .insert("work_github".into(), "gh-test-token".into());
+fn tokens() -> FakeTokens {
     let lin = json!({"access_token": "lin_oauth_live", "refresh_token": "r1", "expires_at": "2099-01-01T00:00:00Z", "client_id": "c", "client_secret": "s"});
-    s.values
-        .lock()
-        .unwrap()
-        .insert("work_linear".into(), lin.to_string());
-    s.values
-        .lock()
-        .unwrap()
-        .insert("work_notion".into(), "ntn_plain".into());
-    s.values
-        .lock()
-        .unwrap()
-        .insert("me_naver".into(), "app-password".into());
     let mcp = json!({"access_token": "mcp_live", "refresh_token": "mr1", "expires_at": "2099-01-01T00:00:00Z", "client_id": "dyn-1", "token_url": "https://mcp.linear.app/token", "resource": "https://mcp.linear.app/mcp"});
-    s.values
-        .lock()
-        .unwrap()
-        .insert("me_linear".into(), mcp.to_string());
     let notion = json!({"access_token": "ntn_mcp", "expires_at": "2099-01-01T00:00:00Z", "client_id": "dyn-n", "token_url": "https://mcp.notion.com/token", "resource": "https://mcp.notion.com/mcp"});
-    s.values
-        .lock()
-        .unwrap()
-        .insert("me_notion".into(), notion.to_string());
-    s
+    FakeTokens::default()
+        .with("work_slack", "xoxb-test-token-000")
+        .with("work_github", "gh-test-token")
+        .with("work_linear", &lin.to_string())
+        .with("work_notion", "ntn_plain")
+        .with("me_linear", &mcp.to_string())
+        .with("me_notion", &notion.to_string())
 }
 
 async fn count(pool: &PgPool, sql: &str) -> i64 {
@@ -196,17 +150,12 @@ async fn all_collectors_against_fixtures() {
     let Some(pool) = tting_os_db::testing_db(Db::Memory).await else {
         return;
     };
-    let tmp = tempfile::tempdir().unwrap();
-    let tf = tmp.path().join("google.json");
-    std::fs::write(&tf, r#"{"access_token":"ya29.test"}"#).unwrap();
-    let secrets = Arc::new(secrets());
     let env_http = Arc::new(http());
-    let tokens = Arc::new(FakeTokens::new(secrets.clone()));
+    let tokens = Arc::new(tokens());
     let env = CollectEnv {
         pool: pool.clone(),
-        config: config(&tf),
+        config: config(),
         http: env_http.clone(),
-        secrets: secrets.clone(),
         tokens: tokens.clone(),
     };
 
@@ -370,30 +319,6 @@ async fn all_collectors_against_fixtures() {
             .is_none()
     );
 
-    // Gmail — 타인 PR 코멘트만
-    by_source(&pool, "mail", "m1").await;
-    assert!(
-        items::find_by_source(&pool, "mail", "m2")
-            .await
-            .unwrap()
-            .is_none()
-    );
-    assert!(
-        items::find_by_source(&pool, "mail", "m3")
-            .await
-            .unwrap()
-            .is_none()
-    );
-    assert_eq!(rep("work_gmail").counts["drop:newsletter"], 1);
-    assert_eq!(rep("work_gmail").counts["drop:github_own"], 1);
-
-    // Calendar — 명부 참석자만 연결
-    let ev = by_source(&pool, "calendar", "ev1").await;
-    assert_eq!(
-        rels(&items::links_of(&pool, &ev.id).await.unwrap(), "attendee"),
-        2
-    );
-
     let calls = env_http.calls.lock().unwrap().clone();
 
     // Notion MCP — 새로 만든 문서, 회의록만 본문, 데이터베이스는 건너뜀, 주소의 ?pvs 는 뺀다
@@ -444,19 +369,6 @@ async fn all_collectors_against_fixtures() {
         calls.iter().find(|c| c.contains("list_issues"))
     );
 
-    // CalDAV (네이버) — principal → home → 캘린더 → 일정
-    let n = by_source(&pool, "caldav", "nv1").await;
-    assert_eq!(n.title.as_deref(), Some("네이버 일정 & 점심"));
-    assert_eq!(n.meta["calendar"], "내 캘린더");
-    assert_eq!(n.meta["start"], "2026-12-12T05:00:00Z");
-    let report = calls.iter().find(|c| c.starts_with("REPORT ")).unwrap();
-    assert!(
-        report.starts_with("REPORT https://caldav.calendar.naver.com/calendar/naverid/default/ "),
-        "{report}"
-    );
-    assert!(report.contains("expand"));
-    assert_eq!(rep("me_naver").counts["calendars"], 1);
-
     // 두 번째 회차: 중복 없음, 링크 원문(PR · Linear) 연결 완료
     let acts = count(&pool, "SELECT count(*) FROM activities").await;
     let n_items = count(&pool, "SELECT count(*) FROM items").await;
@@ -502,14 +414,12 @@ async fn missing_token_skips_cleanly() {
     let Some(pool) = tting_os_db::testing_db(Db::Memory).await else {
         return;
     };
-    let cfg: Config = serde_yaml::from_str("accounts:\n  w_slack: {source: slack}\n  w_linear: {source: linear}\n  w_mail: {source: gmail}\n").unwrap();
-    let secrets = Arc::new(FakeSecrets::default());
+    let cfg: Config = serde_yaml::from_str("accounts:\n  w_slack: {source: slack}\n  w_linear: {source: linear}\n  w_notion: {source: notion}\n").unwrap();
     let env = CollectEnv {
         pool: pool.clone(),
         config: cfg,
         http: Arc::new(FakeHttp::default()),
-        secrets: secrets.clone(),
-        tokens: Arc::new(FakeTokens::new(secrets)),
+        tokens: Arc::new(FakeTokens::default()),
     };
     let reps = collect_all(&env, None).await.unwrap();
     assert_eq!(reps.len(), 3);
@@ -533,7 +443,7 @@ async fn missing_token_skips_cleanly() {
             .all(|s| s.last_status.as_deref() == Some("skipped"))
     );
     // 소스 필터
-    assert_eq!(collect_all(&env, Some("mail")).await.unwrap().len(), 1);
+    assert_eq!(collect_all(&env, Some("linear")).await.unwrap().len(), 1);
 }
 
 /// 가짜 앱 MCP `slack_handoff`.
@@ -544,8 +454,9 @@ struct FakeApp {
 }
 
 #[async_trait::async_trait]
-impl tting_os_collect::handoff::AppTools for FakeApp {
-    async fn slack_handoff(&self, args: Value) -> tting_os_base::AppResult<Value> {
+impl tting_os_mcp::ToolCaller for FakeApp {
+    async fn call_tool(&self, name: &str, args: Value) -> tting_os_base::AppResult<Value> {
+        assert_eq!(name, "slack_handoff");
         if self.down.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(tting_os_base::AppError::unavailable("꺼짐"));
         }
@@ -564,7 +475,6 @@ async fn slack_robot_reaction_handoff_pushed_once() {
     let Some(pool) = tting_os_db::testing_db(Db::Memory).await else {
         return;
     };
-    let tmp = tempfile::tempdir().unwrap();
     let cfg: Config = serde_yaml::from_str(
         "people:\n  - {handle: me, me: true, slack: UME}\naccounts:\n  w_slack: {source: slack, collect_from: \"2026-01-01\"}\n",
     )
@@ -585,15 +495,11 @@ async fn slack_robot_reaction_handoff_pushed_once() {
                "permalink": format!("https://x.slack.com/archives/C100/p{}", ts.replace('.', "")),
                "reactions": [{"name": "robot_face", "users": ["UME"], "count": 1}]}})
     };
-    let mk = |http: Arc<FakeHttp>| {
-        let secrets = Arc::new(FakeSecrets::with("w_slack", "xoxb-1"));
-        CollectEnv {
-            pool: pool.clone(),
-            config: cfg.clone(),
-            http,
-            tokens: Arc::new(FakeTokens::new(secrets.clone())),
-            secrets,
-        }
+    let mk = |http: Arc<FakeHttp>| CollectEnv {
+        pool: pool.clone(),
+        config: cfg.clone(),
+        http,
+        tokens: Arc::new(FakeTokens::default().with("w_slack", "xoxb-1")),
     };
     // 1회차: 이미 달린 반응은 baseline
     let env = mk(reactions(json!([msg("1797043204.000001", "옛 맡기기")])));
@@ -607,7 +513,6 @@ async fn slack_robot_reaction_handoff_pushed_once() {
     let reps = collect_all(&env, None).await.unwrap();
     assert_eq!(reps[0].counts["handoffs"], 1, "{reps:?}");
     assert!(!reps[0].counts.contains_key("handoffs_baseline"));
-    let _ = tmp;
 
     // 앱이 꺼져 있으면 넘기지 않고 남긴다
     let app = FakeApp::default();

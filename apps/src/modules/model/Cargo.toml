@@ -12,5 +12,6 @@ tting-os-scrub.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+async-trait.workspace = true
 tempfile.workspace = true
 dirs.workspace = true

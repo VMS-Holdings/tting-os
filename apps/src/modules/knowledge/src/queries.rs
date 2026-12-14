@@ -202,7 +202,7 @@ pub async fn team_memory(
     let mut candidates = Vec::new();
     if let Some(app) = app {
         let checks: Vec<(String, String, String, Option<String>)> =
-            sqlx::query_as("SELECT id, a, b, reason FROM knowledge_checks WHERE state = 'open' AND verdict IN ('contradict','pending')").fetch_all(app).await.unwrap_or_default();
+            sqlx::query_as("SELECT id, a, b, reason FROM knowledge_checks WHERE state = 'open' AND verdict IN ('contradict','pending')").fetch_all(app).await.map_err(db_err)?;
         for (id, x, y, _) in &checks {
             open_check_keys.insert(x.clone(), id.clone());
             open_check_keys.insert(y.clone(), id.clone());
@@ -222,7 +222,7 @@ pub async fn team_memory(
         .bind(&a.query)
         .fetch_all(app)
         .await
-        .unwrap_or_default();
+        .map_err(db_err)?;
         for (id, typ, title, topic, fk, q, status, vault, exp) in cand {
             if !env_compatible(&q, a.env.as_deref()) {
                 continue;

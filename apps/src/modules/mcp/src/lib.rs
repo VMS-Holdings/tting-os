@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
 use tting_os_skills::Skills;
 
-pub use client::McpClient;
+pub use client::{McpClient, ToolCaller};
 pub use http::mcp_router;
 
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];

@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, Duration, Utc};
 use serde_json::Value;
+use tting_os_vault::okf::CLOSED_STATES;
 
 use crate::ontology::TBox;
 
@@ -23,11 +24,7 @@ pub struct TierInput<'a> {
 }
 
 pub fn is_done(status: Option<&str>, state: Option<&str>) -> bool {
-    status == Some("deprecated")
-        || matches!(
-            state,
-            Some("done" | "closed" | "merged" | "canceled" | "cancelled")
-        )
+    status == Some("deprecated") || state.is_some_and(|s| CLOSED_STATES.contains(&s))
 }
 
 /// `computeIndexTier`.
@@ -133,6 +130,7 @@ pub fn owl2vec_text(i: &Owl2VecInput) -> String {
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
+        // 임베딩 해시가 바뀌지 않게 `clip` 의 말줄임표를 붙이지 않는다
         parts.push(d.chars().take(240).collect());
     }
     if !i.neighbors.is_empty() {

@@ -1,27 +1,28 @@
 //! 소스 수집기. 수집은 모델 없이 결정론적 코드로만 한다.
 //!
-//! 바깥 경계(HTTP · `gh` · 토큰)는 [`env`] 의 트레이트 뒤에 있다. 토큰이 없으면 그 계정은
+//! 바깥 경계(HTTP · 토큰)는 [`env`] 의 트레이트 뒤에 있다. 토큰이 없으면 그 계정은
 //! `skipped` 로 깔끔히 건너뛰고 sync_state 에 이유를 남긴다.
 
-pub mod caldav;
-pub mod common;
+mod common;
 pub mod env;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
-pub mod github;
-pub mod google;
+mod github;
 pub mod handoff;
-pub mod linear;
-pub mod mcp;
-pub mod notion;
-pub mod slack;
+mod linear;
+mod mcp;
+mod notion;
+pub mod read;
+mod slack;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::json;
 use tting_os_base::{AppError, AppResult};
+use tting_os_mcp::McpClient;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::Rpc;
 use tting_os_store::ops;
@@ -34,20 +35,13 @@ pub trait Collector: Send + Sync {
     async fn collect(&self, env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppResult<()>;
 }
 
-pub(crate) fn missing_token_note(account: &str) -> String {
-    format!("no token: OS keychain `accounts/{account}/oauth` or `accounts/{account}/token`")
-}
-
-/// 소스 이름 → 수집기. `gmail` · `google_calendar` 별칭도 받는다.
-pub fn collector_for(source: &str) -> Option<Box<dyn Collector>> {
+/// 소스 이름 → 수집기.
+fn collector_for(source: &str) -> Option<Box<dyn Collector>> {
     Some(match source {
         "slack" => Box::new(slack::Slack),
         "github" => Box::new(github::GitHub),
         "linear" => Box::new(linear::Linear),
         "notion" => Box::new(notion::Notion),
-        "calendar" | "google_calendar" | "gcal" => Box::new(google::Calendar),
-        "mail" | "gmail" => Box::new(google::Gmail),
-        "caldav" => Box::new(caldav::CalDav),
         _ => return None,
     })
 }
@@ -57,7 +51,7 @@ pub async fn collect_account(env: &CollectEnv, acc: &Account) -> AppResult<Repor
     let mut rep = Report::new(acc);
     let Some(c) = collector_for(&acc.source) else {
         rep.status = "skipped".into();
-        rep.note = Some(format!("모르는 소스: {}", acc.source));
+        rep.note = Some(format!("unknown source: {}", acc.source));
         return Ok(rep);
     };
     let sub =
@@ -67,11 +61,7 @@ pub async fn collect_account(env: &CollectEnv, acc: &Account) -> AppResult<Repor
     let res = c.collect(env, acc, &mut rep).await;
     if let Err(e) = &res {
         // 토큰·로그인이 없으면 건너뜀, 나머지는 오류.
-        rep.status = if matches!(
-            e,
-            AppError::Unavailable(_) | AppError::Forbidden(_) | AppError::NotFound(_)
-        ) && is_auth_missing(e)
-        {
+        rep.status = if is_auth_missing(e) {
             "skipped".into()
         } else {
             "error".into()
@@ -93,13 +83,9 @@ pub async fn collect_account(env: &CollectEnv, acc: &Account) -> AppResult<Repor
 }
 
 fn is_auth_missing(e: &AppError) -> bool {
-    let s = e.to_string();
     matches!(e, AppError::Forbidden(_))
         || e.key()
             .is_some_and(tting_os_accounts::client::is_account_key)
-        || s.contains("no token")
-        || s.contains("토큰")
-        || s.contains("token_file")
 }
 
 /// 설정의 모든 계정 (소스 필터).
@@ -126,20 +112,14 @@ fn live_env(ctx: &Ctx) -> AppResult<CollectEnv> {
         pool: ctx.memory()?.clone(),
         config: ctx.config(),
         http: Arc::new(env::LiveHttp::default()),
-        secrets: Arc::new(env::LiveSecrets {
-            store: ctx.secrets.clone(),
-        }),
         tokens: Arc::new(tting_os_accounts::client::AppServerTokens::new(
             ctx.secrets.clone(),
-            &app_base(ctx),
+            &ctx.config().ports.app_url(),
         )),
     })
 }
 
-fn app_base(ctx: &Ctx) -> String {
-    let port = tting_os_base::ports::env_port("TTING_OS_APP_PORT", ctx.config().ports.app);
-    format!("http://{}:{port}", tting_os_base::ports::HOST)
-}
+const APP_MCP_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// 한 번에 한 회차만.
 static RUNNING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -148,15 +128,16 @@ async fn run_once(ctx: &Ctx, source: Option<&str>) -> AppResult<Vec<Report>> {
     let _g = RUNNING.lock().await;
     // 계정 연결·삭제는 앱 서버가 config.yml 에만 쓴다. 회차마다 다시 읽어 바로 반영한다.
     if let Err(e) = ctx.reload_config() {
-        tracing::warn!(error = %e, "config.yml 다시 읽기 실패, 이전 설정으로 수집");
+        tracing::warn!(error = %e, "config.yml reload failed, collecting with the previous settings");
     }
     let env = live_env(ctx)?;
     let reps = collect_all(&env, source).await?;
     // 🤖 맡기기를 앱으로 넘긴다. 앱이 꺼져 있으면 다음 회차에.
     if source.is_none_or(|s| s == "slack") {
-        match handoff::push_pending(&env.pool, &handoff::LiveAppTools::default()).await {
-            Ok(n) if n > 0 => tracing::info!(n, "slack 맡기기 넘김"),
-            Err(e) => tracing::warn!(error = %e, "slack 맡기기 넘기기 실패"),
+        let app = McpClient::new(&ctx.config().ports.app_url(), APP_MCP_TIMEOUT);
+        match handoff::push_pending(&env.pool, &app).await {
+            Ok(n) if n > 0 => tracing::info!(n, "slack handoffs pushed"),
+            Err(e) => tracing::warn!(error = %e, "slack handoff push failed"),
             _ => {}
         }
     }
@@ -168,8 +149,7 @@ async fn run_once(ctx: &Ctx, source: Option<&str>) -> AppResult<Vec<Report>> {
         })
         .sum();
     if n > 0 {
-        ctx.events
-            .emit("changed", json!({"scope": "memory", "count": n}));
+        ctx.events.changed_with("memory", json!({"count": n}));
     }
     Ok(reps)
 }
@@ -198,9 +178,6 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 
 /// 설정 `loops.collect` 간격(기본 10분)마다 수집한다. DB 가 없으면 조용히 쉰다.
 pub fn spawn_loops(ctx: Arc<Ctx>) {
-    if std::env::var("TTING_OS_NO_LOOPS").is_ok() {
-        return;
-    }
     let c = ctx.clone();
     tting_os_runtime::every_setting(c, "collect", move || {
         let ctx = ctx.clone();

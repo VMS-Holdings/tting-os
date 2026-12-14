@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -26,13 +27,9 @@ pub trait Embedder: Send + Sync {
     async fn embed(&self, texts: &[String], timeout: Duration) -> AppResult<Vec<Vec<f32>>>;
 }
 
-fn client(timeout: Duration) -> AppResult<reqwest::Client> {
-    reqwest::Client::builder()
-        .timeout(timeout)
-        .connect_timeout(timeout.min(Duration::from_millis(800)))
-        .build()
-        .map_err(AppError::internal)
-}
+/// 요청마다 시간 제한을 따로 준다(실시간 2초 · 일괄 더 길게).
+static CLIENT: LazyLock<reqwest::Client> =
+    LazyLock::new(|| tting_os_server_kit::http_client(Duration::from_secs(120)));
 
 /// 1024 차원으로 맞춘다 (길면 잘라 정규화, 짧으면 오류).
 fn fit_dim(mut v: Vec<f32>) -> AppResult<Vec<f32>> {
@@ -69,8 +66,9 @@ impl Embedder for RouterEmbedder {
             .iter()
             .map(|t| format!("{ROUTER_PREFIX}{t}"))
             .collect();
-        let mut req = client(timeout)?
+        let mut req = CLIENT
             .post(&self.url)
+            .timeout(timeout)
             .json(&json!({"model": self.model, "input": input, "dimensions": EMBED_DIM}));
         for (k, v) in &self.headers {
             req = req.header(k, v);
@@ -134,7 +132,7 @@ pub async fn select(cfg: &EmbeddingSettings, probe: Duration) -> Option<Box<dyn 
     match p.embed(&["ping".to_string()], probe).await {
         Ok(_) => Some(Box::new(p)),
         Err(e) => {
-            tracing::debug!(model = p.model_key(), error = %e, "임베더 사용 불가");
+            tracing::debug!(model = p.model_key(), error = %e, "embedder unavailable");
             None
         }
     }
@@ -151,11 +149,11 @@ pub async fn try_embed_texts(
         Ok(Ok(v)) if v.len() == texts.len() => Some((p.model_key(), v)),
         Ok(Ok(_)) => None,
         Ok(Err(e)) => {
-            tracing::debug!(model = p.model_key(), error = %e, "실시간 임베딩 실패");
+            tracing::debug!(model = p.model_key(), error = %e, "realtime embedding failed");
             None
         }
         Err(_) => {
-            tracing::debug!(model = p.model_key(), "실시간 임베딩 시간 초과");
+            tracing::debug!(model = p.model_key(), "realtime embedding timed out");
             None
         }
     }
@@ -365,7 +363,7 @@ pub async fn sync_embeddings(
         }
         insert_vectors(pool, &model, &restore).await?;
         rep.restored += restore.len();
-        let now = vault_now();
+        let now = tting_os_vault::now_kst();
         if let Some(e) = embedder {
             for chunk in miss.chunks(EMBED_BATCH) {
                 let inputs: Vec<String> = chunk
@@ -433,7 +431,7 @@ pub async fn dump_snapshot(pool: &PgPool, vectors_dir: &Path) -> AppResult<usize
     let rows: Vec<(String, String, String, String)> =
         sqlx::query_as("SELECT node_key, model, embed_text_hash, vector::text FROM kg_embeddings ORDER BY model, node_key").fetch_all(pool).await.map_err(db_err)?;
     let mut by_model: BTreeMap<String, Vec<SnapRow>> = BTreeMap::new();
-    let now = vault_now();
+    let now = tting_os_vault::now_kst();
     for (k, m, h, v) in rows {
         by_model.entry(m.clone()).or_default().push(SnapRow {
             node_key: k,
@@ -461,15 +459,13 @@ pub fn parse_vec(s: &str) -> Vec<f32> {
         .collect()
 }
 
-fn vault_now() -> String {
-    tting_os_vault::now_kst()
-}
-
 /// 시험용 결정적 임베더 (단어 해시 → 1024차원).
+#[cfg(any(test, feature = "testing"))]
 pub struct HashEmbedder {
     pub calls: std::sync::atomic::AtomicUsize,
 }
 
+#[cfg(any(test, feature = "testing"))]
 impl Default for HashEmbedder {
     fn default() -> Self {
         Self {
@@ -478,6 +474,7 @@ impl Default for HashEmbedder {
     }
 }
 
+#[cfg(any(test, feature = "testing"))]
 pub fn hash_vector(text: &str) -> Vec<f32> {
     let mut v = vec![0f32; EMBED_DIM];
     let lower = text.to_lowercase();
@@ -501,6 +498,7 @@ pub fn hash_vector(text: &str) -> Vec<f32> {
     v
 }
 
+#[cfg(any(test, feature = "testing"))]
 #[async_trait]
 impl Embedder for HashEmbedder {
     fn model_key(&self) -> String {
