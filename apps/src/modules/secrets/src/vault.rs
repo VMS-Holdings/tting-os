@@ -12,7 +12,7 @@ use tokio::task::JoinHandle;
 use tting_os_base::{AppError, AppResult};
 use zeroize::Zeroizing;
 
-use crate::{SERVICE, SecretKey, SecretStore, SecretString};
+use crate::{SecretKey, SecretStore, SecretString, service_name};
 
 const VAULT: &str = "vault";
 const LEGACY_INDEX: &str = "index";
@@ -232,7 +232,7 @@ pub struct KeyringStore {
 
 impl KeyringStore {
     pub fn new() -> Self {
-        Self::with_service(SERVICE)
+        Self::with_service(service_name())
     }
 
     /// 시험은 따로 service 이름을 써서 사용자 항목과 섞이지 않게 한다.
@@ -558,7 +558,8 @@ mod tests {
     #[ignore]
     async fn os_keyring_roundtrip() {
         let service = format!(
-            "{SERVICE}.test.{}",
+            "{}.test.{}",
+            crate::SERVICE,
             ulid::Ulid::new().to_string().to_lowercase()
         );
         let os = Arc::new(OsBackend {
