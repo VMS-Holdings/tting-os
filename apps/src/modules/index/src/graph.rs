@@ -28,9 +28,11 @@ CREATE TABLE IF NOT EXISTS edges (
   kind     TEXT NOT NULL,
   rel      TEXT NOT NULL DEFAULT '',
   inferred INTEGER NOT NULL DEFAULT 0,
+  origin   TEXT NOT NULL DEFAULT 'sync',
   PRIMARY KEY (src, dst, kind, rel)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS edges_dst ON edges (dst);
+CREATE INDEX IF NOT EXISTS edges_origin ON edges (origin);
 CREATE TABLE IF NOT EXISTS bundles (
   name TEXT PRIMARY KEY,
   root TEXT NOT NULL UNIQUE

@@ -7,23 +7,74 @@ use serde_json::Value;
 use tting_os_base::AppResult;
 use tting_os_base::time::day_range;
 use tting_os_db::{Json, Ms, Store, all, like_pattern};
+use tting_os_index::{Filters, TextIndex};
 
 use crate::items::{Activity, ITEM_COLS, Item, at, cols, item_at, items, json_path, one_item};
 
-// TODO(TNG-5242): 부분 일치를 Tantivy 색인 검색으로 바꾼다.
-/// 제목·본문·요약 부분 일치.
+/// memory 원본의 색인 키 접두사 (`memory:<표>:<행 키>`).
+const MEMORY_ITEM_KEY: &str = "memory:items:";
+/// 색인에는 app 원본도 섞여 있어 거른 뒤 모자라지 않게 넉넉히 받는다.
+const OVERSAMPLE: usize = 4;
+
+/// 전문 검색 색인에서 memory 원문 키를 BM25 순으로. 색인이 아직 없으면 `None`.
+fn ranked_ids(
+    text: Option<&TextIndex>,
+    q: &str,
+    kinds: &[&str],
+    limit: i64,
+) -> AppResult<Option<Vec<String>>> {
+    let Some(text) = text else {
+        return Ok(None);
+    };
+    let filters = Filters {
+        kinds: kinds.iter().map(|k| k.to_string()).collect(),
+        ..Default::default()
+    };
+    let hits = text.search(q, &filters, limit.max(1) as usize * OVERSAMPLE)?;
+    Ok(Some(
+        hits.into_iter()
+            .filter_map(|h| h.id.strip_prefix(MEMORY_ITEM_KEY).map(str::to_string))
+            .collect(),
+    ))
+}
+
+/// SQL 이 거른 행을 색인 순위대로 세운다.
+fn rank_order(ids: &[String], rows: Vec<Item>, limit: i64) -> Vec<Item> {
+    let mut by: std::collections::HashMap<String, Item> =
+        rows.into_iter().map(|i| (i.id.clone(), i)).collect();
+    ids.iter()
+        .filter_map(|id| by.remove(id))
+        .take(limit.max(0) as usize)
+        .collect()
+}
+
+/// 제목 · 본문 낱말 검색 (색인 순위). 색인이 없으면 제목 · 본문 · 요약 부분 일치.
 pub async fn search_items(
     store: &Store,
+    text: Option<&TextIndex>,
     q: &str,
     kind: Option<&str>,
     source: Option<&str>,
     limit: i64,
 ) -> AppResult<Vec<Item>> {
+    let kinds: Vec<&str> = kind.into_iter().collect();
+    let ranked = ranked_ids(text, q, &kinds, limit)?;
     let pat = like_pattern(q);
     let (kind, source) = (kind.map(str::to_string), source.map(str::to_string));
     store
-        .read(move |c| {
-            items(
+        .read(move |c| match ranked {
+            Some(ids) => {
+                let rows = items(
+                    c,
+                    &format!(
+                        "SELECT {ITEM_COLS} FROM items WHERE id IN (SELECT value FROM json_each(?1))
+                           AND (?2 IS NULL OR kind = ?2) AND (?3 IS NULL OR source = ?3) AND invalid_at IS NULL"
+                    ),
+                    params![Json(&ids), kind, source],
+                )?;
+                Ok(rank_order(&ids, rows, limit))
+            }
+            None => items(
                 c,
                 &format!(
                     "SELECT {ITEM_COLS} FROM items
@@ -32,7 +83,7 @@ pub async fn search_items(
                      ORDER BY (title LIKE ?1 ESCAPE '\\') DESC, updated_at DESC NULLS LAST LIMIT ?4"
                 ),
                 params![pat, kind, source, limit],
-            )
+            ),
         })
         .await
 }
@@ -259,24 +310,40 @@ pub async fn list_with_children(store: &Store, kind: &str, limit: i64) -> AppRes
 
 pub async fn channel_messages(
     store: &Store,
+    text: Option<&TextIndex>,
     channel: &str,
     q: Option<&str>,
     limit: i64,
 ) -> AppResult<Vec<Item>> {
+    const IN_CHANNEL: &str = "kind = 'message'
+        AND (channel_id = ?1 OR lower(json_extract(meta, '$.channel_name')) = lower(ltrim(?1, '#')))";
+    let ranked = match q {
+        Some(q) => ranked_ids(text, q, &["message"], limit)?,
+        None => None,
+    };
     let channel = channel.to_string();
     let pat = q.map(like_pattern);
     store
-        .read(move |c| {
-            items(
+        .read(move |c| match ranked {
+            Some(ids) => {
+                let rows = items(
+                    c,
+                    &format!(
+                        "SELECT {ITEM_COLS} FROM items WHERE {IN_CHANNEL} AND id IN (SELECT value FROM json_each(?2))"
+                    ),
+                    params![channel, Json(&ids)],
+                )?;
+                Ok(rank_order(&ids, rows, limit))
+            }
+            None => items(
                 c,
                 &format!(
-                    "SELECT {ITEM_COLS} FROM items WHERE kind = 'message'
-                       AND (channel_id = ?1 OR lower(json_extract(meta, '$.channel_name')) = lower(ltrim(?1, '#')))
+                    "SELECT {ITEM_COLS} FROM items WHERE {IN_CHANNEL}
                        AND (?2 IS NULL OR body LIKE ?2 ESCAPE '\\' OR title LIKE ?2 ESCAPE '\\')
                      ORDER BY created_at DESC NULLS LAST LIMIT ?3"
                 ),
                 params![channel, pat, limit],
-            )
+            ),
         })
         .await
 }

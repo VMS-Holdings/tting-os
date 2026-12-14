@@ -9,7 +9,7 @@ use tting_os_base::{AppError, AppResult};
 use crate::EMBED_DIM;
 
 /// 색인 파일 모양(필드 · 표)을 바꾸면 올린다.
-const SCHEMA: u32 = 1;
+const SCHEMA: u32 = 2;
 /// 의존성을 올리면 같이 고친다(`Cargo.lock` 과 맞는지 시험이 본다).
 pub(crate) const TANTIVY: &str = "0.27.0";
 pub(crate) const LINDERA: &str = "7.4.2";

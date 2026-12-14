@@ -85,7 +85,6 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 walkdir = "2"
 flate2 = "1"
-neo4rs = "0.8"
 dirs = "6"
 tempfile = "3"
 proptest = "1"

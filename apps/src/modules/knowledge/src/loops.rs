@@ -10,7 +10,7 @@ use tting_os_base::hash::sha256_hex;
 use tting_os_runtime::Ctx;
 use tting_os_vault::okf::{bundle_md_files, vault_bundles};
 
-use crate::{facts, feedback, memory, service};
+use crate::{facts, feedback, kg, memory, service};
 
 /// 1분 tick 한 번에 사실을 뽑는 출력 수.
 const EXTRACT_OUTPUTS_PER_TICK: i64 = 3;
@@ -53,13 +53,14 @@ fn file_stamp(path: &Path) -> Option<String> {
 
 async fn tick(ctx: &Ctx, last_fp: &Mutex<Option<String>>) -> AppResult<()> {
     let tb = service::tbox(ctx)?;
-    if let Ok(app) = ctx.app() {
+    let idx = service::index(ctx).ok();
+    if let Ok(app) = ctx.app_sqlite() {
         let j = service::judge(ctx);
         match service::extract_system(ctx, &tb) {
             Ok(sys) => {
                 if let Err(e) = facts::extract_output_facts(
                     app,
-                    ctx.kg().ok(),
+                    idx.as_deref(),
                     &ctx.config(),
                     &tb,
                     &j,
@@ -74,10 +75,10 @@ async fn tick(ctx: &Ctx, last_fp: &Mutex<Option<String>>) -> AppResult<()> {
             }
             Err(e) => tracing::warn!(error = %e, "extract prompt missing"),
         }
-        if let (Ok(kgp), Ok(sys)) = (ctx.kg(), service::conflict_system(ctx))
+        if let (Some(kg), Ok(sys)) = (idx.as_deref(), service::conflict_system(ctx))
             && let Err(e) = memory::judge_pending(
                 app,
-                kgp,
+                kg,
                 &ctx.paths.vault_root(),
                 &ctx.paths.runtime_dir(),
                 &j,
@@ -90,10 +91,11 @@ async fn tick(ctx: &Ctx, last_fp: &Mutex<Option<String>>) -> AppResult<()> {
         }
         memory::gc(app).await?;
     }
-    if ctx.kg().is_ok() {
+    if let Some(kg) = &idx {
         let fp = vault_fingerprint(ctx);
         let changed = last_fp.lock().expect("fingerprint lock").as_deref() != Some(fp.as_str());
-        if changed {
+        // 색인을 다시 만들어 바꿔 끼우면 새 graph.sqlite 에는 kg 가 없다 (sync_state 도 비어 있다).
+        if changed || kg::last_commit(&kg.graph)?.is_none() {
             service::run_kg_sync(ctx, true, false).await?;
             *last_fp.lock().expect("fingerprint lock") = Some(fp);
         }
@@ -103,13 +105,13 @@ async fn tick(ctx: &Ctx, last_fp: &Mutex<Option<String>>) -> AppResult<()> {
 
 /// 30분마다 app 상태 거울, 하루 한 번 롤업·커뮤니티, 월요일에 진화 제안.
 async fn layers_tick(ctx: &Ctx, day: &Mutex<Option<NaiveDate>>) -> AppResult<()> {
-    if ctx.app().is_ok()
+    if ctx.app_sqlite().is_ok()
         && let Err(e) = service::mirror(ctx).await
     {
         tracing::debug!(error = %e, "mirror skipped");
     }
     let today = tting_os_base::time::today_kst();
-    if *day.lock().expect("day lock") == Some(today) || ctx.kg().is_err() {
+    if *day.lock().expect("day lock") == Some(today) || service::index(ctx).is_err() {
         return Ok(());
     }
     *day.lock().expect("day lock") = Some(today);
@@ -151,7 +153,7 @@ pub fn spawn(ctx: Arc<Ctx>) {
         move || {
             let c = ctx.clone();
             async move {
-                if c.kg().is_err() {
+                if service::index(&c).is_err() {
                     return Ok(());
                 }
                 service::export_meta(&c).await.map(|_| ())

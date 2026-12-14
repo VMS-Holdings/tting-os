@@ -5,11 +5,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
+use tting_os_base::{AppError, AppResult};
 use tting_os_config::Config;
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::rusqlite::params;
+use tting_os_db::{Json, Ms, Store, db_err};
+use tting_os_index::{Dir, Edge, GraphView, IndexSet, Indexes};
+use tting_os_search::trgm;
 
+use crate::nodes::{self, KgEdge, KgNode};
 use crate::ontology::TBox;
 use crate::qualifiers::{QualCompat, env_compatible, judge_qualifier_compatibility};
 
@@ -26,6 +29,14 @@ const LINEAGE_RELS: [&str; 10] = [
     "subtask_of",
     "duplicate_of",
 ];
+const TEAM_MEMORY_SCAN: usize = 300;
+const CANDIDATES_SCAN: usize = 50;
+const TITLE_SIMILAR: f64 = 0.15;
+const WORD_SIMILAR: f64 = 0.4;
+const GRAPH_TITLE_SIMILAR: f64 = 0.1;
+const GRAPH_MAX_NODES: usize = 3000;
+const NEIGHBORS_MAX: usize = 200;
+const HUBS: usize = 10;
 
 /// audience 별 허용 vault. personal = 전부(None), team/external = 개인 vault 차단.
 pub fn allowed_vaults(cfg: &Config, audience: &str) -> Option<Vec<String>> {
@@ -41,31 +52,6 @@ pub fn allowed_vaults(cfg: &Config, audience: &str) -> Option<Vec<String>> {
     )
 }
 
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct NodeRow {
-    pub key: String,
-    pub urn_id: Option<String>,
-    #[sqlx(rename = "type")]
-    pub typ: Option<String>,
-    pub title: Option<String>,
-    pub description: Option<String>,
-    pub status: Option<String>,
-    pub rank: String,
-    pub qualifiers: Value,
-    pub frontmatter: Value,
-    pub path: Option<String>,
-    pub vault: Option<String>,
-    pub pinned: bool,
-    pub fact_key: Option<String>,
-    pub index_tier: String,
-    pub phenomenon_at: Option<DateTime<Utc>>,
-    pub result_at: Option<DateTime<Utc>>,
-    pub stale_after: Option<DateTime<Utc>>,
-}
-
-const NODE_SELECT: &str = "SELECT n.key, n.urn_id, n.type, n.title, n.description, n.status, n.rank, n.qualifiers, n.frontmatter, n.path, n.vault,
-  n.pinned, n.fact_key, n.index_tier, n.phenomenon_at, n.result_at, n.stale_after FROM nodes n";
-
 fn sources_of(fm: &Value) -> Vec<Value> {
     fm.get("sources")
         .and_then(Value::as_array)
@@ -73,7 +59,7 @@ fn sources_of(fm: &Value) -> Vec<Value> {
         .unwrap_or_default()
 }
 
-fn item(n: &NodeRow, truth: &str, now: DateTime<Utc>) -> Value {
+fn item(n: &KgNode, truth: &str, now: DateTime<Utc>) -> Value {
     let stale = n.stale_after.is_some_and(|s| s < now);
     json!({
         "key": n.key, "urn_id": n.urn_id, "type": n.typ, "title": n.title, "description": n.description,
@@ -83,6 +69,24 @@ fn item(n: &NodeRow, truth: &str, now: DateTime<Utc>) -> Value {
         "phenomenon_at": n.phenomenon_at, "result_at": n.result_at,
         "sources": sources_of(&n.frontmatter), "path": n.path, "vault": n.vault,
     })
+}
+
+/// jsonb `?` 와 같은 뜻: 배열이면 원소로, 글이면 같은지.
+fn json_has(v: Option<&Value>, s: &str) -> bool {
+    match v {
+        Some(Value::Array(a)) => a.iter().any(|x| x.as_str() == Some(s)),
+        Some(Value::String(x)) => x == s,
+        Some(Value::Object(o)) => o.contains_key(s),
+        _ => false,
+    }
+}
+
+fn qstr<'a>(q: &'a Value, k: &str) -> Option<&'a str> {
+    q.get(k).and_then(Value::as_str)
+}
+
+fn title_matches(title: &str, q: &str) -> bool {
+    trgm::similarity(title, q) > TITLE_SIMILAR || trgm::word_similarity(q, title) > WORD_SIMILAR
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -95,10 +99,130 @@ pub struct TeamMemoryArgs {
     pub limit: Option<i64>,
 }
 
+/// `applies_to` 간선이 가리키는 대상 (제목 · urn_id · 키).
+type AppliesTo = HashMap<String, Vec<(Option<String>, Option<String>, String)>>;
+
+fn applies_to(idx: &Indexes) -> AppResult<AppliesTo> {
+    let edges: Vec<KgEdge> = idx
+        .graph
+        .read(|c| nodes::edges_where(c, "rel = 'applies_to'", []))?;
+    let dst: Vec<String> = edges.iter().map(|e| e.dst.clone()).collect();
+    let targets: HashMap<String, KgNode> = nodes::get_many(&idx.graph, &dst)?
+        .into_iter()
+        .map(|n| (n.key.clone(), n))
+        .collect();
+    let mut out: AppliesTo = HashMap::new();
+    for e in edges {
+        if let Some(t) = targets.get(&e.dst) {
+            out.entry(e.src)
+                .or_default()
+                .push((t.title.clone(), t.urn_id.clone(), t.key.clone()));
+        }
+    }
+    Ok(out)
+}
+
+/// repo · topic 일치: qualifiers · 경로 · `applies_to` 대상.
+fn scope_matches(n: &KgNode, v: &str, with_repo: bool, at: &AppliesTo) -> bool {
+    let q = &n.qualifiers;
+    (with_repo && qstr(q, "repo") == Some(v))
+        || qstr(q, "scope") == Some(v)
+        || json_has(q.get("applies_to"), v)
+        || n.path
+            .as_deref()
+            .is_some_and(|p| p.contains(&format!("/knowledge/{v}/")))
+        || at.get(&n.key).is_some_and(|ts| {
+            ts.iter().any(|(title, urn, key)| {
+                title.as_deref() == Some(v)
+                    || urn
+                        .as_deref()
+                        .is_some_and(|u| u.ends_with(&format!(":{v}")))
+                    || key.contains(v)
+            })
+        })
+}
+
+fn query_matches(n: &KgNode, q: &str) -> bool {
+    let title = n.title.as_deref().unwrap_or_default();
+    let hay = format!(
+        "{title} {} {}",
+        n.description.as_deref().unwrap_or_default(),
+        n.fact_key.as_deref().unwrap_or_default()
+    )
+    .to_lowercase();
+    title_matches(title, q) || hay.contains(&q.to_lowercase())
+}
+
+struct OpenCandidate {
+    id: String,
+    typ: String,
+    title: String,
+    body: String,
+    topic: Option<String>,
+    fact_key: Option<String>,
+    qualifiers: Value,
+    status: String,
+    vault: String,
+    expires_at: Option<DateTime<Utc>>,
+}
+
+async fn open_candidates(app: &Store, now: DateTime<Utc>) -> AppResult<Vec<OpenCandidate>> {
+    app.read(move |c| {
+        let mut st = c
+            .prepare_cached(
+                "SELECT id, type, title, body, topic, fact_key, qualifiers, status, vault, expires_at
+                   FROM knowledge_candidates
+                  WHERE status IN ('candidate', 'disputed') AND (expires_at IS NULL OR expires_at > ?1)
+                  ORDER BY created_at DESC",
+            )
+            .map_err(db_err)?;
+        let rows = st
+            .query_map(params![Ms(now)], |r| {
+                Ok(OpenCandidate {
+                    id: r.get(0)?,
+                    typ: r.get(1)?,
+                    title: r.get(2)?,
+                    body: r.get(3)?,
+                    topic: r.get(4)?,
+                    fact_key: r.get(5)?,
+                    qualifiers: r.get::<_, Json<Value>>(6)?.0,
+                    status: r.get(7)?,
+                    vault: r.get(8)?,
+                    expires_at: r.get::<_, Option<Ms>>(9)?.map(|m| m.0),
+                })
+            })
+            .map_err(db_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+    })
+    .await
+}
+
+/// 열린 충돌 (`contradict` · `pending`) 의 양쪽 키 → 판정 id.
+async fn open_check_keys(app: &Store) -> AppResult<BTreeMap<String, String>> {
+    app.read(|c| {
+        let mut st = c
+            .prepare_cached(
+                "SELECT id, a, b FROM knowledge_checks WHERE state = 'open' AND verdict IN ('contradict', 'pending')",
+            )
+            .map_err(db_err)?;
+        let mut out = BTreeMap::new();
+        for r in st
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
+            .map_err(db_err)?
+        {
+            let (id, a, b) = r.map_err(db_err)?;
+            out.insert(a, id.clone());
+            out.insert(b, id);
+        }
+        Ok(out)
+    })
+    .await
+}
+
 /// CQ-2. `semantic` = 질의 임베딩 시맨틱 보강으로 찾은 노드 키 (없으면 빈 목록).
 pub async fn team_memory(
-    kg: &PgPool,
-    app: Option<&PgPool>,
+    idx: &Indexes,
+    app: Option<&Store>,
     cfg: &Config,
     tbox: &TBox,
     a: &TeamMemoryArgs,
@@ -112,127 +236,99 @@ pub async fn team_memory(
         .unwrap_or_else(|| "team".into());
     let vaults = allowed_vaults(cfg, &audience);
     let limit = a.limit.unwrap_or(20).clamp(1, 100) as usize;
-    let claims: Vec<String> = tbox
-        .class_order
-        .iter()
-        .filter(|c| tbox.is_claim(c))
-        .cloned()
-        .collect();
     let none = a.repo.is_none() && a.topic.is_none() && a.query.is_none();
-    let sql = format!(
-        "{NODE_SELECT} WHERE n.kind = 'concept' AND n.type = ANY($1) AND ($2::text[] IS NULL OR n.vault = ANY($2))
-           AND n.status IS DISTINCT FROM 'deprecated' AND n.rank <> 'deprecated'
-           AND (n.pinned OR $7 OR n.key = ANY($6)
-             OR ($3::text IS NOT NULL AND (n.qualifiers->>'repo' = $3 OR n.qualifiers->>'scope' = $3 OR n.qualifiers->'applies_to' ? $3
-                  OR strpos(n.path, '/knowledge/' || $3 || '/') > 0
-                  OR EXISTS (SELECT 1 FROM edges e JOIN nodes t ON t.key = e.dst WHERE e.src = n.key AND e.rel = 'applies_to'
-                             AND (t.title = $3 OR t.urn_id LIKE '%:' || $3 OR t.key LIKE '%' || $3 || '%'))))
-             OR ($4::text IS NOT NULL AND (n.qualifiers->>'scope' = $4 OR n.qualifiers->'applies_to' ? $4
-                  OR strpos(n.path, '/knowledge/' || $4 || '/') > 0
-                  OR EXISTS (SELECT 1 FROM edges e JOIN nodes t ON t.key = e.dst WHERE e.src = n.key AND e.rel = 'applies_to'
-                             AND (t.title = $4 OR t.urn_id LIKE '%:' || $4 OR t.key LIKE '%' || $4 || '%'))))
-             OR ($5::text IS NOT NULL AND (similarity(COALESCE(n.title,''), $5) > 0.15 OR word_similarity($5, COALESCE(n.title,'')) > 0.4
-                  OR strpos(lower(COALESCE(n.title,'') || ' ' || COALESCE(n.description,'') || ' ' || COALESCE(n.fact_key,'')), lower($5)) > 0)))
-         ORDER BY n.pinned DESC, COALESCE(n.phenomenon_at, n.result_at) DESC NULLS LAST LIMIT 300"
-    );
-    let rows: Vec<NodeRow> = sqlx::query_as(&sql)
-        .bind(&claims)
-        .bind(&vaults)
-        .bind(&a.repo)
-        .bind(&a.topic)
-        .bind(&a.query)
-        .bind(semantic)
-        .bind(none)
-        .fetch_all(kg)
-        .await
-        .map_err(db_err)?;
-    let rows: Vec<NodeRow> = rows
+    let at = applies_to(idx)?;
+    let mut rows: Vec<KgNode> = nodes::of_kind(&idx.graph, "concept")?
         .into_iter()
+        .filter(|n| n.typ.as_deref().is_some_and(|t| tbox.is_claim(t)))
+        .filter(|n| n.in_vaults(vaults.as_deref()) && !n.is_deprecated())
+        .filter(|n| {
+            n.pinned
+                || none
+                || semantic.contains(&n.key)
+                || a.repo
+                    .as_deref()
+                    .is_some_and(|r| scope_matches(n, r, true, &at))
+                || a.topic
+                    .as_deref()
+                    .is_some_and(|t| scope_matches(n, t, false, &at))
+                || a.query.as_deref().is_some_and(|q| query_matches(n, q))
+        })
         .filter(|n| env_compatible(&n.qualifiers, a.env.as_deref()))
         .collect();
+    rows.sort_by(|x, y| {
+        y.pinned
+            .cmp(&x.pinned)
+            .then_with(|| match (x.ts(), y.ts()) {
+                (Some(p), Some(q)) => q.cmp(&p),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => std::cmp::Ordering::Equal,
+            })
+    });
+    rows.truncate(TEAM_MEMORY_SCAN);
 
     // fact_key 별 충돌/공존
     let mut disputed_keys: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut coexist: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut by_fact: HashMap<&str, Vec<&NodeRow>> = HashMap::new();
+    let mut by_fact: HashMap<&str, Vec<&KgNode>> = HashMap::new();
     for n in &rows {
         if let Some(f) = n.fact_key.as_deref() {
             by_fact.entry(f).or_default().push(n);
         }
     }
+    let value = |n: &KgNode| {
+        n.frontmatter
+            .get("value")
+            .map(|v| v.to_string().to_lowercase())
+    };
     for group in by_fact.values() {
         for (i, x) in group.iter().enumerate() {
             for y in &group[i + 1..] {
-                let vx = x
-                    .frontmatter
-                    .get("value")
-                    .map(|v| v.to_string().to_lowercase());
-                let vy = y
-                    .frontmatter
-                    .get("value")
-                    .map(|v| v.to_string().to_lowercase());
-                match judge_qualifier_compatibility(&x.qualifiers, &y.qualifiers) {
-                    QualCompat::ScopedCoexist => {
-                        coexist
-                            .entry(x.key.clone())
-                            .or_default()
-                            .push(y.key.clone());
-                        coexist
-                            .entry(y.key.clone())
-                            .or_default()
-                            .push(x.key.clone());
-                    }
-                    QualCompat::Same if vx != vy => {
-                        disputed_keys
-                            .entry(x.key.clone())
-                            .or_default()
-                            .push(y.key.clone());
-                        disputed_keys
-                            .entry(y.key.clone())
-                            .or_default()
-                            .push(x.key.clone());
-                    }
-                    _ => {}
-                }
+                let pair = match judge_qualifier_compatibility(&x.qualifiers, &y.qualifiers) {
+                    QualCompat::ScopedCoexist => &mut coexist,
+                    QualCompat::Same if value(x) != value(y) => &mut disputed_keys,
+                    _ => continue,
+                };
+                pair.entry(x.key.clone()).or_default().push(y.key.clone());
+                pair.entry(y.key.clone()).or_default().push(x.key.clone());
             }
         }
     }
-    // app 쪽 열린 충돌 · 후보
-    let mut open_check_keys: BTreeMap<String, String> = BTreeMap::new();
+    let mut open_checks = BTreeMap::new();
     let mut candidates = Vec::new();
     if let Some(app) = app {
-        let checks: Vec<(String, String, String, Option<String>)> =
-            sqlx::query_as("SELECT id, a, b, reason FROM knowledge_checks WHERE state = 'open' AND verdict IN ('contradict','pending')").fetch_all(app).await.map_err(db_err)?;
-        for (id, x, y, _) in &checks {
-            open_check_keys.insert(x.clone(), id.clone());
-            open_check_keys.insert(y.clone(), id.clone());
-        }
-        let cand: Vec<(String, String, String, Option<String>, Option<String>, Value, String, String, Option<DateTime<Utc>>)> = sqlx::query_as(
-            "SELECT id, type, title, topic, fact_key, qualifiers, status, vault, expires_at FROM knowledge_candidates
-             WHERE status IN ('candidate','disputed') AND (expires_at IS NULL OR expires_at > now())
-               AND ($1::text[] IS NULL OR vault = ANY($1))
-               AND ($2::text IS NULL OR topic = $2 OR qualifiers->>'repo' = $2 OR qualifiers->>'scope' = $2)
-               AND ($3::text IS NULL OR topic = $3 OR qualifiers->>'scope' = $3)
-               AND ($4::text IS NULL OR similarity(title, $4) > 0.15 OR strpos(lower(title || ' ' || body), lower($4)) > 0)
-             ORDER BY created_at DESC LIMIT 50",
-        )
-        .bind(&vaults)
-        .bind(&a.repo)
-        .bind(&a.topic)
-        .bind(&a.query)
-        .fetch_all(app)
-        .await
-        .map_err(db_err)?;
-        for (id, typ, title, topic, fk, q, status, vault, exp) in cand {
-            if !env_compatible(&q, a.env.as_deref()) {
+        open_checks = open_check_keys(app).await?;
+        for c in open_candidates(app, now).await? {
+            let vault_ok = vaults.as_ref().is_none_or(|vs| vs.contains(&c.vault));
+            let repo_ok = a.repo.as_deref().is_none_or(|r| {
+                c.topic.as_deref() == Some(r)
+                    || qstr(&c.qualifiers, "repo") == Some(r)
+                    || qstr(&c.qualifiers, "scope") == Some(r)
+            });
+            let topic_ok = a.topic.as_deref().is_none_or(|t| {
+                c.topic.as_deref() == Some(t) || qstr(&c.qualifiers, "scope") == Some(t)
+            });
+            let query_ok = a.query.as_deref().is_none_or(|q| {
+                trgm::similarity(&c.title, q) > TITLE_SIMILAR
+                    || format!("{} {}", c.title, c.body)
+                        .to_lowercase()
+                        .contains(&q.to_lowercase())
+            });
+            if !(vault_ok && repo_ok && topic_ok && query_ok)
+                || !env_compatible(&c.qualifiers, a.env.as_deref())
+            {
                 continue;
             }
-            let truth = if status == "disputed" {
+            let truth = if c.status == "disputed" {
                 "disputed"
             } else {
                 "candidate"
             };
-            candidates.push(json!({"id": id, "type": typ, "title": title, "topic": topic, "fact_key": fk, "qualifiers": q, "truth": truth, "vault": vault, "expires_at": exp}));
+            candidates.push(json!({"id": c.id, "type": c.typ, "title": c.title, "topic": c.topic, "fact_key": c.fact_key, "qualifiers": c.qualifiers, "truth": truth, "vault": c.vault, "expires_at": c.expires_at}));
+            if candidates.len() >= CANDIDATES_SCAN {
+                break;
+            }
         }
     }
     let mut confirmed = Vec::new();
@@ -242,7 +338,7 @@ pub async fn team_memory(
             let mut v = item(n, "disputed", now);
             v["conflicts_with"] = json!(others);
             disputed.push(v);
-        } else if let Some(chk) = open_check_keys.get(&n.key) {
+        } else if let Some(chk) = open_checks.get(&n.key) {
             let mut v = item(n, "disputed", now);
             v["check"] = json!(chk);
             disputed.push(v);
@@ -276,89 +372,95 @@ pub struct TraceArgs {
     pub hops: Option<i64>,
 }
 
-/// 질의 → 씨앗 노드 (키 · urn_id · 제목 유사).
-pub async fn seed_nodes(
-    kg: &PgPool,
-    query: &str,
-    vaults: Option<&[String]>,
-) -> AppResult<Vec<String>> {
-    let exact: Vec<String> = sqlx::query_scalar("SELECT key FROM nodes WHERE kind = 'concept' AND (key = $1 OR urn_id = $1 OR fact_key = $1) AND ($2::text[] IS NULL OR vault = ANY($2))")
-        .bind(query)
-        .bind(vaults)
-        .fetch_all(kg)
-        .await
-        .map_err(db_err)?;
+const SEED_LIMIT: usize = 5;
+
+/// 질의 → 씨앗 노드 (키 · urn_id · fact_key 일치, 없으면 낱말 검색 상위).
+pub fn seed_nodes(idx: &Indexes, query: &str, vaults: Option<&[String]>) -> AppResult<Vec<String>> {
+    let exact: Vec<String> = nodes::exact(&idx.graph, query)?
+        .into_iter()
+        .filter(|n| n.in_vaults(vaults))
+        .map(|n| n.key)
+        .collect();
     if !exact.is_empty() {
         return Ok(exact);
     }
-    let hits = tting_os_search::fetch::kg_keyword(kg, query, vaults, 5).await?;
-    Ok(hits.into_iter().map(|h| h.key).collect())
+    Ok(crate::fetch::kg_keyword(idx, query, vaults, SEED_LIMIT)?
+        .into_iter()
+        .map(|n| n.key)
+        .collect())
 }
 
-pub async fn trace_history(
-    kg: &PgPool,
+pub fn trace_history(
+    idx: &Indexes,
     a: &TraceArgs,
     seeds: &[String],
     vaults: Option<&[String]>,
 ) -> AppResult<Value> {
     let as_of = a.as_of.as_deref().and_then(tting_os_vault::okf::parse_time);
-    let hops = a.hops.unwrap_or(5).clamp(1, 5);
-    let limit = a.limit.unwrap_or(50).clamp(1, 200);
-    let rels: Vec<String> = LINEAGE_RELS.iter().map(|s| s.to_string()).collect();
-    let keys: Vec<String> = sqlx::query_scalar(
-        "WITH RECURSIVE walk(key, depth) AS (
-           SELECT unnest($1::text[]), 0
-           UNION
-           SELECT CASE WHEN e.src = w.key THEN e.dst ELSE e.src END, w.depth + 1
-           FROM walk w JOIN edges e ON e.kind = 'rel' AND e.rel = ANY($2) AND w.key IN (e.src, e.dst)
-           WHERE w.depth < $3
-         ) SELECT DISTINCT key FROM walk",
-    )
-    .bind(seeds)
-    .bind(&rels)
-    .bind(hops as i32)
-    .fetch_all(kg)
-    .await
-    .map_err(db_err)?;
-    let sql = format!(
-        "{NODE_SELECT} WHERE n.key = ANY($1) AND n.kind IN ('concept','placeholder') AND ($2::text[] IS NULL OR n.vault = ANY($2) OR n.vault IS NULL)
-           AND ($3::timestamptz IS NULL OR COALESCE(n.phenomenon_at, n.result_at) <= $3)
-         ORDER BY COALESCE(n.phenomenon_at, n.result_at) ASC NULLS LAST, n.key LIMIT $4"
-    );
-    let nodes: Vec<NodeRow> = sqlx::query_as(&sql)
-        .bind(&keys)
-        .bind(vaults)
-        .bind(as_of)
-        .bind(limit)
-        .fetch_all(kg)
-        .await
-        .map_err(db_err)?;
-    let inset: BTreeSet<&str> = nodes.iter().map(|n| n.key.as_str()).collect();
-    let edges: Vec<(String, String, String, bool)> = sqlx::query_as("SELECT src, dst, rel, inferred FROM edges WHERE kind = 'rel' AND rel = ANY($1) AND src = ANY($2) AND dst = ANY($2) ORDER BY src, dst, rel")
-        .bind(&rels)
-        .bind(&keys)
-        .fetch_all(kg)
-        .await
-        .map_err(db_err)?;
-    let edges: Vec<_> = edges
+    let hops = a.hops.unwrap_or(5).clamp(1, 5) as usize;
+    let limit = a.limit.unwrap_or(50).clamp(1, 200) as usize;
+    let mut keys: BTreeSet<String> = seeds.iter().cloned().collect();
+    for s in seeds {
+        for step in idx.graph.walk(s, &LINEAGE_RELS, Dir::Both, hops)? {
+            keys.insert(step.key);
+        }
+    }
+    let keys: Vec<String> = keys.into_iter().collect();
+    let mut found: Vec<KgNode> = nodes::get_many(&idx.graph, &keys)?
         .into_iter()
-        .filter(|e| inset.contains(e.0.as_str()) && inset.contains(e.1.as_str()))
+        .filter(|n| ["concept", "placeholder"].contains(&n.kind.as_str()))
+        .filter(|n| n.vault.is_none() || n.in_vaults(vaults))
+        .filter(|n| as_of.is_none_or(|t| n.ts().is_some_and(|x| x <= t)))
         .collect();
-    let timeline: Vec<Value> = nodes
+    found.sort_by(|x, y| match (x.ts(), y.ts()) {
+        (Some(p), Some(q)) => p.cmp(&q).then(x.key.cmp(&y.key)),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => x.key.cmp(&y.key),
+    });
+    found.truncate(limit);
+    let inset: BTreeSet<&str> = found.iter().map(|n| n.key.as_str()).collect();
+    let rels = serde_json::to_string(&LINEAGE_RELS)?;
+    let edges: Vec<KgEdge> = idx
+        .graph
+        .read(|c| {
+            nodes::edges_where(
+                c,
+                "kind = 'rel' AND rel IN (SELECT value FROM json_each(?1))",
+                [rels],
+            )
+        })?
+        .into_iter()
+        .filter(|e| inset.contains(e.src.as_str()) && inset.contains(e.dst.as_str()))
+        .collect();
+    let timeline: Vec<Value> = found
         .iter()
         .map(|n| {
-            let sup: BTreeSet<&str> = edges.iter().filter(|e| e.0 == n.key && e.2 == "supersedes").map(|e| e.1.as_str()).chain(edges.iter().filter(|e| e.1 == n.key && e.2 == "superseded_by").map(|e| e.0.as_str())).collect();
-            let by: BTreeSet<&str> = edges.iter().filter(|e| e.0 == n.key && e.2 == "superseded_by").map(|e| e.1.as_str()).chain(edges.iter().filter(|e| e.1 == n.key && e.2 == "supersedes").map(|e| e.0.as_str())).collect();
+            let toward = |own: &str, inverse: &str| -> BTreeSet<&str> {
+                edges
+                    .iter()
+                    .filter(|e| e.src == n.key && e.rel == own)
+                    .map(|e| e.dst.as_str())
+                    .chain(
+                        edges
+                            .iter()
+                            .filter(|e| e.dst == n.key && e.rel == inverse)
+                            .map(|e| e.src.as_str()),
+                    )
+                    .collect()
+            };
             json!({
                 "key": n.key, "urn_id": n.urn_id, "type": n.typ, "title": n.title, "status": n.status, "rank": n.rank,
-                "phenomenon_at": n.phenomenon_at, "result_at": n.result_at, "supersedes": sup, "superseded_by": by,
+                "phenomenon_at": n.phenomenon_at, "result_at": n.result_at,
+                "supersedes": toward("supersedes", "superseded_by"),
+                "superseded_by": toward("superseded_by", "supersedes"),
                 "seed": seeds.contains(&n.key),
             })
         })
         .collect();
     let lineage: Vec<Value> = edges
         .iter()
-        .map(|(s, d, r, i)| json!({"src": s, "dst": d, "rel": r, "inferred": i}))
+        .map(|e| json!({"src": e.src, "dst": e.dst, "rel": e.rel, "inferred": e.inferred}))
         .collect();
     Ok(
         json!({"query": a.query.clone().or(a.node_key.clone()), "as_of": as_of, "timeline": timeline, "lineage_edges": lineage}),
@@ -366,74 +468,72 @@ pub async fn trace_history(
 }
 
 pub async fn memory_health(
-    kg: &PgPool,
-    app: Option<&PgPool>,
+    set: &IndexSet,
+    idx: &Indexes,
+    app: Option<&Store>,
     now: DateTime<Utc>,
 ) -> AppResult<Value> {
-    let (errors, warnings): (i64, i64) = sqlx::query_as(
-        "SELECT count(*) FILTER (WHERE severity = 'error'), count(*) FILTER (WHERE severity = 'warn') FROM validation_issues",
-    )
-    .fetch_one(kg)
-    .await
-    .map_err(db_err)?;
-    let open_conflicts: i64 = match app {
-        Some(p) => sqlx::query_scalar(
-            "SELECT count(*) FROM knowledge_checks WHERE state = 'open' AND verdict <> 'pending'",
+    let (errors, warnings): (i64, i64) = idx.graph.read(|c| {
+        c.query_row(
+            "SELECT count(*) FILTER (WHERE severity = 'error'), count(*) FILTER (WHERE severity = 'warn') FROM validation_issues",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
-        .fetch_one(p)
-        .await
-        .unwrap_or(0),
+        .map_err(db_err)
+    })?;
+    let open_conflicts: i64 = match app {
+        Some(s) => {
+            s.read(|c| {
+                c.query_row(
+                    "SELECT count(*) FROM knowledge_checks WHERE state = 'open' AND verdict <> 'pending'",
+                    [],
+                    |r| r.get(0),
+                )
+                .map_err(db_err)
+            })
+            .await?
+        }
         None => 0,
     };
-    #[derive(sqlx::FromRow)]
-    struct C {
-        total: i64,
-        urn: i64,
-        time_axis: i64,
-        quals: i64,
-        orphans: i64,
-        embedded: i64,
-        stale: i64,
-        hot: i64,
-        warm: i64,
-        cold: i64,
+    let concepts = nodes::of_kind(&idx.graph, "concept")?;
+    let linked: BTreeSet<String> = nodes::edges(&idx.graph, &["ref", "rel"])?
+        .into_iter()
+        .flat_map(|e| [e.src, e.dst])
+        .collect();
+    let model = set.embedding_model();
+    let mut embedded = 0;
+    for n in &concepts {
+        if let (Some(m), Some(h)) = (model, n.embed_text_hash.as_deref())
+            && set.cache().get(m, h)?.is_some()
+        {
+            embedded += 1;
+        }
     }
-    let c: C = sqlx::query_as(
-        "SELECT count(*) AS total,
-           count(*) FILTER (WHERE urn_id IS NOT NULL) AS urn,
-           count(*) FILTER (WHERE phenomenon_at IS NOT NULL OR result_at IS NOT NULL) AS time_axis,
-           count(*) FILTER (WHERE qualifiers <> '{}'::jsonb) AS quals,
-           count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM edges e WHERE (e.src = n.key OR e.dst = n.key) AND e.kind IN ('ref','rel'))) AS orphans,
-           count(*) FILTER (WHERE EXISTS (SELECT 1 FROM kg_embeddings k WHERE k.node_key = n.key)) AS embedded,
-           count(*) FILTER (WHERE stale_after IS NOT NULL AND stale_after < $1) AS stale,
-           count(*) FILTER (WHERE index_tier = 'hot') AS hot,
-           count(*) FILTER (WHERE index_tier = 'warm') AS warm,
-           count(*) FILTER (WHERE index_tier = 'cold') AS cold
-         FROM nodes n WHERE kind = 'concept'",
-    )
-    .bind(now)
-    .fetch_one(kg)
-    .await
-    .map_err(db_err)?;
-    let rate = |x: i64| {
-        if c.total == 0 {
+    let count = |f: &dyn Fn(&KgNode) -> bool| concepts.iter().filter(|n| f(n)).count();
+    let total = concepts.len();
+    let rate = |x: usize| {
+        if total == 0 {
             0.0
         } else {
-            ((x as f64 / c.total as f64) * 1000.0).round() / 1000.0
+            ((x as f64 / total as f64) * 1000.0).round() / 1000.0
         }
     };
+    let tier = |t: &str| count(&|n| n.index_tier == t);
     Ok(json!({
         "checked_at": now,
         "accuracy": {"validation_errors": errors, "validation_warnings": warnings, "open_conflicts": open_conflicts},
         "completeness": {
-            "total_concepts": c.total,
-            "urn_id_fill_rate": rate(c.urn),
-            "time_axis_fill_rate": rate(c.time_axis),
-            "qualifiers_fill_rate": rate(c.quals),
-            "orphan_node_rate": rate(c.orphans),
-            "embedding_coverage_rate": rate(c.embedded),
+            "total_concepts": total,
+            "urn_id_fill_rate": rate(count(&|n| n.urn_id.is_some())),
+            "time_axis_fill_rate": rate(count(&|n| n.ts().is_some())),
+            "qualifiers_fill_rate": rate(count(&|n| n.qualifiers.as_object().is_some_and(|o| !o.is_empty()))),
+            "orphan_node_rate": rate(count(&|n| !linked.contains(&n.key))),
+            "embedding_coverage_rate": rate(embedded),
         },
-        "timeliness": {"stale_concepts": c.stale, "tiers": {"hot": c.hot, "warm": c.warm, "cold": c.cold}},
+        "timeliness": {
+            "stale_concepts": count(&|n| n.stale_after.is_some_and(|s| s < now)),
+            "tiers": {"hot": tier("hot"), "warm": tier("warm"), "cold": tier("cold")},
+        },
     }))
 }
 
@@ -455,52 +555,53 @@ pub fn cluster_of(path: Option<&str>) -> String {
     }
 }
 
-pub async fn graph(kg: &PgPool, a: &GraphArgs) -> AppResult<Value> {
-    #[derive(sqlx::FromRow)]
-    struct Rw {
-        key: String,
-        #[sqlx(rename = "type")]
-        typ: Option<String>,
-        title: Option<String>,
-        index_tier: String,
-        path: Option<String>,
-    }
-    let rows: Vec<Rw> = sqlx::query_as(
-        "SELECT key, type, title, index_tier, path FROM nodes WHERE kind = 'concept'
-           AND ($1::text[] IS NULL OR type = ANY($1)) AND ($2::text IS NULL OR index_tier = $2)
-           AND ($3::text IS NULL OR similarity(COALESCE(title,''), $3) > 0.1 OR strpos(lower(COALESCE(title,'') || ' ' || COALESCE(description,'')), lower($3)) > 0)
-         ORDER BY key LIMIT 3000",
-    )
-    .bind(&a.types)
-    .bind(&a.tier)
-    .bind(&a.q)
-    .fetch_all(kg)
-    .await
-    .map_err(db_err)?;
-    let keys: Vec<String> = rows.iter().map(|r| r.key.clone()).collect();
-    let edges: Vec<(String, String, String, String, bool)> = sqlx::query_as(
-        "SELECT src, dst, kind, rel, inferred FROM edges WHERE kind IN ('ref','rel') AND src = ANY($1) AND dst = ANY($1) ORDER BY src, dst",
-    )
-    .bind(&keys)
-    .fetch_all(kg)
-    .await
-    .map_err(db_err)?;
-    let mut deg: HashMap<&str, usize> = HashMap::new();
-    for e in &edges {
-        *deg.entry(e.0.as_str()).or_default() += 1;
-        *deg.entry(e.1.as_str()).or_default() += 1;
-    }
+pub(crate) fn view_edges(edges: &[KgEdge]) -> Vec<Edge> {
+    edges
+        .iter()
+        .map(|e| Edge {
+            src: e.src.clone(),
+            dst: e.dst.clone(),
+            kind: e.kind.clone(),
+            rel: e.rel.clone(),
+            inferred: e.inferred,
+        })
+        .collect()
+}
+
+pub fn graph(idx: &Indexes, a: &GraphArgs) -> AppResult<Value> {
+    let concepts = nodes::of_kind(&idx.graph, "concept")?;
+    let rows: Vec<&KgNode> = concepts
+        .iter()
+        .filter(|n| {
+            a.types
+                .as_ref()
+                .is_none_or(|ts| n.typ.as_ref().is_some_and(|t| ts.contains(t)))
+        })
+        .filter(|n| a.tier.as_ref().is_none_or(|t| &n.index_tier == t))
+        .filter(|n| {
+            a.q.as_deref().is_none_or(|q| {
+                let title = n.title.as_deref().unwrap_or_default();
+                trgm::similarity(title, q) > GRAPH_TITLE_SIMILAR
+                    || format!("{title} {}", n.description.as_deref().unwrap_or_default())
+                        .to_lowercase()
+                        .contains(&q.to_lowercase())
+            })
+        })
+        .take(GRAPH_MAX_NODES)
+        .collect();
+    let keys: BTreeSet<&str> = rows.iter().map(|r| r.key.as_str()).collect();
+    let edges: Vec<KgEdge> = nodes::edges(&idx.graph, &["ref", "rel"])?
+        .into_iter()
+        .filter(|e| keys.contains(e.src.as_str()) && keys.contains(e.dst.as_str()))
+        .collect();
     // GraphRAG 커뮤니티 요약 (knowledge/community/*.md) — 구성원 경로 → 커뮤니티
-    let comm_rows: Vec<(String, Option<String>, Option<String>, Value)> = sqlx::query_as(
-        "SELECT key, title, description, frontmatter->'community' FROM nodes WHERE kind = 'concept' AND frontmatter ? 'community' ORDER BY key",
-    )
-    .fetch_all(kg)
-    .await
-    .map_err(db_err)?;
     let mut comm_of: HashMap<String, String> = HashMap::new();
     let mut communities: Vec<Value> = Vec::new();
     let mut comm_summary: HashMap<String, (Option<String>, Option<String>)> = HashMap::new();
-    for (key, title, desc, c) in &comm_rows {
+    for n in &concepts {
+        let Some(c) = n.frontmatter.get("community") else {
+            continue;
+        };
         let Some(id) = c.get("id").and_then(Value::as_str) else {
             continue;
         };
@@ -514,12 +615,12 @@ pub async fn graph(kg: &PgPool, a: &GraphArgs) -> AppResult<Value> {
                 comm_of.insert(p.to_string(), id.to_string());
             }
         }
-        comm_summary.insert(id.to_string(), (title.clone(), desc.clone()));
-        communities.push(json!({"id": id, "key": key, "label": title, "summary": desc, "size": c.get("size"), "cluster": c.get("cluster")}));
+        comm_summary.insert(id.to_string(), (n.title.clone(), n.description.clone()));
+        communities.push(json!({"id": id, "key": n.key, "label": n.title, "summary": n.description, "size": c.get("size"), "cluster": c.get("cluster")}));
     }
     let mut clusters: BTreeMap<String, usize> = BTreeMap::new();
     let mut cluster_comm: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
-    let nodes: Vec<Value> = rows
+    let nodes_out: Vec<Value> = rows
         .iter()
         .map(|r| {
             let c = cluster_of(r.path.as_deref());
@@ -531,8 +632,11 @@ pub async fn graph(kg: &PgPool, a: &GraphArgs) -> AppResult<Value> {
             json!({"key": r.key, "type": r.typ, "title": r.title, "cluster": c, "tier": r.index_tier, "community": cm})
         })
         .collect();
-    let mut hubs: Vec<(&str, usize)> = deg.into_iter().collect();
-    hubs.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+    let hubs = GraphView::new(
+        keys.iter().map(|k| k.to_string()).collect(),
+        view_edges(&edges),
+    )
+    .hubs(HUBS);
     let clusters: Vec<Value> = clusters
         .iter()
         .map(|(k, n)| {
@@ -551,63 +655,81 @@ pub async fn graph(kg: &PgPool, a: &GraphArgs) -> AppResult<Value> {
         })
         .collect();
     Ok(json!({
-        "nodes": nodes,
-        "edges": edges.iter().map(|(s, d, k, r, i)| json!({"src": s, "dst": d, "kind": k, "rel": r, "inferred": i})).collect::<Vec<_>>(),
+        "nodes": nodes_out,
+        "edges": edges.iter().map(|e| json!({"src": e.src, "dst": e.dst, "kind": e.kind, "rel": e.rel, "inferred": e.inferred})).collect::<Vec<_>>(),
         "clusters": clusters,
         "communities": communities,
         // 화면 계약: { key, title, degree }
-        "hubs": hubs.into_iter().take(10).map(|(k, d)| {
-            let title = rows.iter().find(|r| r.key == k).and_then(|r| r.title.clone()).unwrap_or_else(|| k.to_string());
+        "hubs": hubs.into_iter().map(|(k, d)| {
+            let title = rows.iter().find(|r| r.key == k).and_then(|r| r.title.clone()).unwrap_or_else(|| k.clone());
             json!({"key": k, "title": title, "degree": d})
         }).collect::<Vec<_>>(),
     }))
 }
 
 /// 노드 하나 (본문은 vault 파일에서 지연 로드).
-pub async fn node(kg: &PgPool, vault_root: &std::path::Path, key: &str) -> AppResult<Value> {
-    let sql = format!("{NODE_SELECT} WHERE n.key = $1");
-    let n: NodeRow = sqlx::query_as(&sql)
-        .bind(key)
-        .fetch_optional(kg)
-        .await
-        .map_err(db_err)?
-        .ok_or_else(|| tting_os_base::AppError::not_found(format!("node {key}")))?;
+pub fn node(idx: &Indexes, vault_root: &std::path::Path, key: &str) -> AppResult<Value> {
+    let n =
+        nodes::get(&idx.graph, key)?.ok_or_else(|| AppError::not_found(format!("node {key}")))?;
     let body = n
         .path
         .as_deref()
         .and_then(|p| std::fs::read_to_string(vault_root.join(p)).ok())
         .map(|t| tting_os_vault::fm::split(&t).1.trim().to_string());
-    let sources: Vec<(String, Option<String>, String)> =
-        sqlx::query_as("SELECT d.key, d.title, e.rel FROM edges e JOIN nodes d ON d.key = e.dst WHERE e.src = $1 AND e.kind = 'source' ORDER BY d.key")
-            .bind(key)
-            .fetch_all(kg)
-            .await
-            .map_err(db_err)?;
-    let nb: Vec<(String, Option<String>, Option<String>, String, String, String, bool, String)> = sqlx::query_as(
-        "SELECT o.key, o.title, o.type, o.kind, e.kind, e.rel, e.inferred, CASE WHEN e.src = $1 THEN 'out' ELSE 'in' END
-         FROM edges e JOIN nodes o ON o.key = CASE WHEN e.src = $1 THEN e.dst ELSE e.src END
-         WHERE (e.src = $1 OR e.dst = $1) AND e.kind IN ('ref','rel','contains') ORDER BY e.kind, e.rel, o.key LIMIT 200",
-    )
-    .bind(key)
-    .fetch_all(kg)
-    .await
-    .map_err(db_err)?;
-    let mut node = item(
-        &n,
-        if n.status.as_deref() == Some("deprecated") {
-            "deprecated"
-        } else {
-            "confirmed"
-        },
-        Utc::now(),
-    );
+    let touching = nodes::edges_of(&idx.graph, key)?;
+    let others: Vec<String> = touching
+        .iter()
+        .map(|e| {
+            if e.src == key {
+                e.dst.clone()
+            } else {
+                e.src.clone()
+            }
+        })
+        .collect();
+    let other: HashMap<String, KgNode> = nodes::get_many(&idx.graph, &others)?
+        .into_iter()
+        .map(|o| (o.key.clone(), o))
+        .collect();
+    let sources: Vec<Value> = touching
+        .iter()
+        .filter(|e| e.src == key && e.kind == "source")
+        .filter_map(|e| other.get(&e.dst).map(|d| (d, &e.rel)))
+        .map(|(d, r)| json!({"key": d.key, "url": d.key.strip_prefix("url:"), "title": d.title, "id": r}))
+        .collect();
+    let mut nb: Vec<(&KgEdge, &KgNode, &str)> = touching
+        .iter()
+        .filter(|e| ["ref", "rel", "contains"].contains(&e.kind.as_str()))
+        .filter_map(|e| {
+            let (k, dir) = if e.src == key {
+                (&e.dst, "out")
+            } else {
+                (&e.src, "in")
+            };
+            other.get(k).map(|o| (e, o, dir))
+        })
+        .collect();
+    nb.sort_by(|a, b| {
+        (a.0.kind.as_str(), a.0.rel.as_str(), a.1.key.as_str()).cmp(&(
+            b.0.kind.as_str(),
+            b.0.rel.as_str(),
+            b.1.key.as_str(),
+        ))
+    });
+    nb.truncate(NEIGHBORS_MAX);
+    let truth = if n.status.as_deref() == Some("deprecated") {
+        "deprecated"
+    } else {
+        "confirmed"
+    };
+    let mut node = item(&n, truth, Utc::now());
     node["body"] = json!(body);
     node["index_tier"] = json!(n.index_tier);
     Ok(json!({
         "node": node,
         "meta": n.frontmatter,
-        "sources": sources.iter().map(|(k, t, r)| json!({"key": k, "url": k.strip_prefix("url:"), "title": t, "id": r})).collect::<Vec<_>>(),
-        "neighbors": nb.iter().map(|(k, t, ty, nk, ek, r, i, dir)| json!({"key": k, "title": t, "type": ty, "kind": nk, "edge": ek, "rel": r, "inferred": i, "direction": dir})).collect::<Vec<_>>(),
+        "sources": sources,
+        "neighbors": nb.iter().map(|(e, o, dir)| json!({"key": o.key, "title": o.title, "type": o.typ, "kind": o.kind, "edge": e.kind, "rel": e.rel, "inferred": e.inferred, "direction": dir})).collect::<Vec<_>>(),
     }))
 }
 

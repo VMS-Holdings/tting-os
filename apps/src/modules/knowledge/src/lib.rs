@@ -1,13 +1,14 @@
-//! 온톨로지 TBox·kg sync·추론·임베딩·Neo4j·CQ-1/2/3·후보 기억·충돌.
+//! 온톨로지 TBox·kg sync·추론·임베딩·CQ-1/2/3·후보 기억·충돌. kg 는 파생 색인(`index/graph.sqlite`)에 둔다.
 
 pub mod cq1;
 pub mod dupjudge;
 pub mod embed;
 pub mod facts;
+pub mod fetch;
 pub mod kg;
 pub mod memory;
 pub mod meta;
-pub mod neo4j;
+pub mod nodes;
 pub mod queries;
 pub mod run_context;
 pub mod search_log;
@@ -66,12 +67,6 @@ struct ResolveArgs {
     resolution: String,
 }
 
-#[derive(Deserialize)]
-struct SetKgArgs {
-    backend: String,
-    neo4j: Option<crate::neo4j::NeoConn>,
-}
-
 async fn search(c: &Ctx, a: SearchArgs) -> AppResult<Value> {
     let out = service::hybrid_search(
         c,
@@ -94,7 +89,7 @@ async fn search(c: &Ctx, a: SearchArgs) -> AppResult<Value> {
         .map(service::search_item)
         .collect();
     Ok(
-        json!({"items": items, "semantic": out.semantic, "backend": out.backend, "rerank": out.rerank}),
+        json!({"items": items, "semantic": out.semantic, "preparing": out.preparing, "rerank": out.rerank}),
     )
 }
 
@@ -106,10 +101,10 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(
         &ctx,
         "knowledge.graph",
-        |c, a: queries::GraphArgs| async move { queries::graph(c.kg()?, &a).await },
+        |c, a: queries::GraphArgs| async move { queries::graph(service::index(&c)?.as_ref(), &a) },
     );
     r.handle(&ctx, "knowledge.node", |c, a: KeyArgs| async move {
-        queries::node(c.kg()?, &c.paths.vault_root(), &a.key).await
+        queries::node(service::index(&c)?.as_ref(), &c.paths.vault_root(), &a.key)
     });
     r.handle(&ctx, "knowledge.health", |c, _: NoArgs| async move {
         service::health(&c).await
@@ -150,26 +145,13 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         service::mirror(&c).await
     });
     r.handle(&ctx, "knowledge.pending", |c, _: NoArgs| async move {
-        memory::pending(c.app()?).await
+        memory::pending(c.app_sqlite()?).await
     });
     r.handle(&ctx, "knowledge.review", |c, a: ReviewArgs| async move {
         service::review(&c, &a.id, &a.verdict).await
     });
     r.handle(&ctx, "knowledge.resolve", |c, a: ResolveArgs| async move {
         service::resolve(&c, &a.id, &a.resolution).await
-    });
-
-    r.handle(&ctx, "settings.kg", |c, _: NoArgs| async move {
-        Ok(service::kg_settings(&c).await)
-    });
-    r.handle(&ctx, "settings.set_kg", |c, a: SetKgArgs| async move {
-        service::set_kg(&c, &a.backend, a.neo4j.as_ref()).await
-    });
-    r.handle(&ctx, "settings.test_neo4j", |c, _: NoArgs| async move {
-        Ok(service::test_neo4j(&c).await)
-    });
-    r.handle(&ctx, "settings.sync_neo4j", |c, _: NoArgs| async move {
-        service::neo4j_sync(&c).await
     });
 
     r.handle(&ctx, "kg.rebuild", |c, _: NoArgs| async move {

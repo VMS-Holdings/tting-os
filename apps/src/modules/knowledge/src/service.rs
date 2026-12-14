@@ -1,6 +1,7 @@
 //! kg sync · 임베딩 · 검색 · 기억 수명주기를 `Ctx` 위에서 조립한다. RPC·도구·루프가 함께 쓴다.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Utc;
@@ -8,25 +9,24 @@ use serde_json::{Value, json};
 use tting_os_base::text::clip_line;
 use tting_os_base::time::today_kst;
 use tting_os_base::{AppError, AppResult};
-use tting_os_config::EditOp;
-use tting_os_secrets::{SecretKey, SecretString};
-
-use crate::neo4j::NeoConn;
+use tting_os_index::{IndexSet, Indexes, Status, index_set};
 use tting_os_runtime::Ctx;
-use tting_os_search::fetch::{KgQuery, QualCtx};
+use tting_os_search::fetch::QualCtx;
 use tting_os_search::{FuseOpts, Scored};
 
 use crate::embed::{self, EmbedReport, Embedder};
+use crate::fetch::KgQuery;
 use crate::kg::{self, SyncReport};
 use crate::memory::{self, Judge, RememberArgs, ReviewCtx};
 use crate::meta;
-use crate::neo4j;
 use crate::ontology::TBox;
 use crate::queries;
 
 const EXTRACT_SKILL: &str = "knowledge/knowledge-extract";
 const CONFLICT_SKILL: &str = "knowledge/knowledge-conflict";
-const NOT_CONFIGURED: &str = "kg.neo4j.uri is not set";
+const PER_CHANNEL: usize = 30;
+const SEMANTIC_HINTS: usize = 10;
+const SEMANTIC_HINT_MIN: f32 = 0.5;
 
 pub fn tbox(ctx: &Ctx) -> AppResult<TBox> {
     TBox::load(&ctx.paths.ontology_file())
@@ -56,57 +56,38 @@ pub fn conflict_system(ctx: &Ctx) -> AppResult<String> {
     skill_system(ctx, CONFLICT_SKILL)
 }
 
-/// Neo4j 비밀번호 키 저장소 항목.
-const NEO4J_PASSWORD: &str = "kg/neo4j_password";
-
-async fn neo4j_password(ctx: &Ctx) -> String {
-    let Ok(k) = SecretKey::parse(NEO4J_PASSWORD) else {
-        return String::new();
-    };
-    match ctx.secrets.get(&k).await {
-        Ok(Some(v)) => v.expose().to_string(),
-        _ => String::new(),
-    }
+fn index_set_of(ctx: &Ctx) -> AppResult<Arc<IndexSet>> {
+    index_set(ctx).ok_or_else(|| AppError::unavailable("search index is not open"))
 }
 
-async fn neo_settings(ctx: &Ctx) -> Option<NeoConn> {
-    let n = ctx.config().kg.neo4j?;
-    if n.uri.trim().is_empty() {
-        return None;
-    }
-    Some(NeoConn {
-        uri: n.uri,
-        user: n.user,
-        password: neo4j_password(ctx).await,
-        database: n.database,
-    })
+/// kg 와 검색이 읽고 쓰는 파생 색인. 아직 없으면 `unavailable`.
+pub(crate) fn index(ctx: &Ctx) -> AppResult<Arc<Indexes>> {
+    index_set_of(ctx)?.current()
 }
 
-/// vault export → TBox 검증 → 추론 → upsert. `embed` 면 증분 임베딩, Neo4j 가 설정돼 있으면 거울.
+/// vault export → TBox 검증 → 추론 → `index/graph.sqlite` 적재 · 전문 검색 반영. `embed_too` 면 벡터도.
 pub async fn run_kg_sync(ctx: &Ctx, embed_too: bool, force: bool) -> AppResult<SyncReport> {
-    let pool = ctx.kg()?;
+    let idx = index(ctx)?;
     let tb = tbox(ctx)?;
     let ex = tting_os_vault::export_all(ctx);
-    let mut rep = kg::sync_export(pool, &tb, &ex, force, Utc::now()).await?;
+    let mut rep = kg::sync_export(&idx, &tb, &ex, force, Utc::now())?;
     if embed_too {
         rep.embed = Some(run_embed(ctx, false).await?);
-    }
-    if !rep.skipped || force {
-        rep.neo4j = mirror_neo4j(ctx, force, true).await;
     }
     ctx.events.changed("knowledge");
     Ok(rep)
 }
 
-/// 증분 임베딩 (임베더가 없으면 스냅샷 복원만 하고 남은 수를 알려 준다).
+/// 개념 벡터 채우기 (임베더가 없으면 임베딩 캐시만 쓰고 남은 수를 알려 준다).
 pub(crate) async fn run_embed(ctx: &Ctx, force: bool) -> AppResult<EmbedReport> {
-    let pool = ctx.kg()?;
-    let texts = kg::update_embed_hashes(pool).await?;
+    let set = index_set_of(ctx)?;
+    let idx = set.current()?;
+    let texts = kg::update_embed_hashes(&idx.graph)?;
     let cfg = ctx.config();
     let e = embed::select(&cfg.embeddings, Duration::from_millis(2500)).await;
     embed::sync_embeddings(
-        pool,
-        &ctx.paths.vectors_dir(),
+        &set,
+        &idx,
         e.as_deref().map(|b| b as &dyn Embedder),
         &texts,
         force,
@@ -114,28 +95,11 @@ pub(crate) async fn run_embed(ctx: &Ctx, force: bool) -> AppResult<EmbedReport> 
     .await
 }
 
-/// Neo4j 거울 (설정이 없으면 None, 실패는 값으로).
-pub(crate) async fn mirror_neo4j(ctx: &Ctx, force: bool, embed_too: bool) -> Option<Value> {
-    let s = neo_settings(ctx).await?;
-    let pool = ctx.kg().ok()?;
-    let r = async {
-        let g = neo4j::connect(&s).await?;
-        neo4j::sync(pool, &g, force, embed_too).await
-    }
-    .await;
-    Some(match r {
-        Ok(r) => serde_json::to_value(r).unwrap_or(Value::Null),
-        Err(e) => {
-            tracing::warn!(error = %e, "neo4j mirror failed");
-            json!({"ok": false, "error": e.to_string()})
-        }
-    })
-}
-
 pub struct SearchOut {
     pub items: Vec<Scored>,
     pub semantic: bool,
-    pub backend: &'static str,
+    /// 색인이 아직 없어 원본 제목 일치로 답했다 (화면: "검색 준비 중").
+    pub preparing: bool,
     pub rerank: crate::rerank::RerankInfo,
 }
 
@@ -157,77 +121,59 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
     let cfg = ctx.config();
     let ko = &cfg.knowledge;
     let vaults = queries::allowed_vaults(&cfg, &r.audience);
-    let qvec = if r.semantic {
-        embed::try_embed_texts(
-            &cfg.embeddings,
-            std::slice::from_ref(&r.q),
-            embed::REALTIME_TIMEOUT,
-        )
-        .await
-    } else {
-        None
-    };
-    let mut backend = "postgres";
+    let ready = index_set(ctx)
+        .filter(|s| s.status() != Status::Preparing)
+        .map(|s| s.current())
+        .transpose()?;
     let mut cands = Vec::new();
-    // Neo4j 백엔드: 실패하면 Postgres 로 자동 폴백
-    if cfg.kg.backend == "neo4j"
-        && let Some(s) = neo_settings(ctx).await
-    {
-        let res = tokio::time::timeout(neo4j::READ_TIMEOUT, async {
-            let g = neo4j::connect(&s).await?;
-            neo4j::search(
-                &g,
-                &r.q,
-                qvec.as_ref().map(|(_, v)| v[0].as_slice()),
-                vaults.as_deref(),
-                30,
-            )
-            .await
-        })
-        .await;
-        match res {
-            Ok(Ok(hits)) => {
-                backend = "neo4j";
-                for (i, h) in hits.iter().enumerate() {
-                    let key = h["key"].as_str().unwrap_or_default().to_string();
-                    let typ = h["type"].as_str();
-                    cands.push(tting_os_search::Candidate {
-                            id: key.clone(),
-                            bucket: tting_os_search::fetch::bucket_of_type(typ),
-                            ranks: tting_os_search::Ranks { keyword: Some(i + 1), ..Default::default() },
-                            truth: tting_os_search::Truth::Confirmed,
-                            qualifier_match: 0.0,
-                            title: h["title"].as_str().unwrap_or(&key).to_string(),
-                            snippet: String::new(),
-                            meta: json!({"key": key, "urn_id": h["urn_id"], "type": typ, "channels": h["channels"]}),
-                        });
-                }
+    let mut semantic = false;
+    match &ready {
+        Some(idx) => {
+            let qvec = if r.semantic {
+                embed::try_embed_texts(
+                    &cfg.embeddings,
+                    std::slice::from_ref(&r.q),
+                    embed::REALTIME_TIMEOUT,
+                )
+                .await
+            } else {
+                None
+            };
+            let index_model = idx.manifest().build.embedding_model;
+            let qvec = qvec.filter(|(m, _)| index_model.as_deref() == Some(m.as_str()));
+            semantic = qvec.is_some();
+            let q = KgQuery {
+                q: &r.q,
+                qvec: qvec.as_ref().map(|(m, v)| (m.as_str(), v[0].as_slice())),
+                vaults: vaults.as_deref(),
+                ctx: r.ctx.clone(),
+                per_channel: PER_CHANNEL,
+            };
+            cands.extend(crate::fetch::kg_candidates(idx, &q)?);
+            if r.include_app
+                && let Ok(app) = ctx.app_sqlite()
+            {
+                cands.extend(
+                    tting_os_search::fetch::app_candidates(idx, app, &r.q, PER_CHANNEL).await?,
+                );
             }
-            Ok(Err(e)) => tracing::warn!(error = %e, "neo4j search failed, using postgres"),
-            Err(_) => tracing::warn!("neo4j search timed out, using postgres"),
         }
-    }
-    if backend == "postgres" {
-        let pool = ctx.kg()?;
-        let q = KgQuery {
-            q: &r.q,
-            qvec: qvec.as_ref().map(|(m, v)| (m.as_str(), v[0].as_slice())),
-            vaults: vaults.as_deref(),
-            ctx: r.ctx.clone(),
-            per_channel: 30,
-            all_tiers: false,
-            vec_mode: tting_os_search::fetch::VecMode::Auto(
-                ko.vector
-                    .bq_threshold
-                    .unwrap_or(tting_os_search::fetch::BQ_THRESHOLD),
-            ),
-        };
-        cands.extend(tting_os_search::fetch::kg_candidates(pool, &q).await?);
-    }
-    if r.include_app
-        && let Ok(app) = ctx.app()
-    {
-        cands.extend(tting_os_search::fetch::app_candidates(app, &r.q, 30).await?);
+        None => {
+            let ex = tting_os_vault::export_all(ctx);
+            cands.extend(crate::fetch::vault_title_match(
+                &ex,
+                &r.q,
+                vaults.as_deref(),
+                &r.ctx,
+                PER_CHANNEL,
+            ));
+            if r.include_app
+                && let Ok(app) = ctx.app_sqlite()
+            {
+                cands
+                    .extend(tting_os_search::fetch::app_title_match(app, &r.q, PER_CHANNEL).await?);
+            }
+        }
     }
     let mut items = tting_os_search::fuse(
         cands,
@@ -274,7 +220,7 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
             Err(e) => rinfo.fallback = Some(e.to_string()),
         }
     }
-    if let Ok(app) = ctx.app() {
+    if let Ok(app) = ctx.app_sqlite() {
         let top: Vec<Value> = items
             .iter()
             .take(5)
@@ -284,8 +230,8 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
     }
     Ok(SearchOut {
         items,
-        semantic: qvec.is_some(),
-        backend,
+        semantic,
+        preparing: ready.is_none(),
         rerank: rinfo,
     })
 }
@@ -316,11 +262,11 @@ pub async fn check_duplicate(
     let tb = tbox(ctx)?;
     let vaults = queries::allowed_vaults(&cfg, audience);
     let mut cands = Vec::new();
-    if let Ok(app) = ctx.app() {
+    if let Ok(app) = ctx.app_sqlite() {
         cands.extend(crate::cq1::task_candidates(app, d).await);
     }
-    if let Ok(kg) = ctx.kg() {
-        cands.extend(crate::cq1::kg_candidates(kg, d, vaults.as_deref()).await?);
+    if let Ok(idx) = index(ctx) {
+        cands.extend(crate::cq1::kg_candidates(&idx, d, vaults.as_deref())?);
     }
     // 실시간 임베딩 비용 때문에 어휘 점수 상위 후보만 임베딩한다
     let mut by_lex: Vec<(usize, f64)> = cands
@@ -378,7 +324,7 @@ pub async fn communities(ctx: &Ctx, judge: &crate::memory::Judge) -> AppResult<V
     let sys = skill_system(ctx, crate::community::SKILL)?;
     let root = ctx.paths.vault_root();
     let rep = crate::community::run(
-        ctx.kg()?,
+        index(ctx)?.as_ref(),
         &root,
         &def,
         judge,
@@ -423,7 +369,7 @@ pub async fn rollup(ctx: &Ctx) -> AppResult<Value> {
         changed |= r.written > 0 || r.marked > 0;
         out.insert(v.clone(), serde_json::to_value(r)?);
     }
-    let sync = if changed && ctx.kg().is_ok() {
+    let sync = if changed && index(ctx).is_ok() {
         Some(run_kg_sync(ctx, true, false).await?)
     } else {
         None
@@ -434,7 +380,9 @@ pub async fn rollup(ctx: &Ctx) -> AppResult<Value> {
 /// 주간 진화 제안 쓰기 (자동 적용 없음).
 pub async fn feedback(ctx: &Ctx) -> AppResult<crate::feedback::FeedbackReport> {
     let tb = tbox(ctx)?;
-    let mut rep = crate::feedback::collect(ctx.app().ok(), ctx.kg().ok(), &tb, Utc::now()).await?;
+    let idx = index(ctx).ok();
+    let mut rep =
+        crate::feedback::collect(ctx.app_sqlite().ok(), idx.as_deref(), &tb, Utc::now()).await?;
     let date = today_kst().to_string();
     crate::feedback::write(
         &crate::feedback::proposals_dir(&ctx.paths.home),
@@ -461,8 +409,7 @@ pub async fn mirror(ctx: &Ctx) -> AppResult<crate::mirror::MirrorReport> {
         .to_string();
     let vaults: Vec<String> = cfg.vaults.keys().cloned().collect();
     crate::mirror::run(
-        ctx.app()?,
-        ctx.app_sqlite().ok(),
+        ctx.app_sqlite()?,
         &ctx.paths.vault_root(),
         &def,
         &vaults,
@@ -475,54 +422,47 @@ pub async fn mirror(ctx: &Ctx) -> AppResult<crate::mirror::MirrorReport> {
 pub async fn team_memory(ctx: &Ctx, a: &queries::TeamMemoryArgs) -> AppResult<Value> {
     let cfg = ctx.config();
     let tb = tbox(ctx)?;
-    let kgp = ctx.kg()?;
+    let idx = index(ctx)?;
     let mut sem = Vec::new();
     if let Some(q) = a.query.as_deref().filter(|q| !q.is_empty())
         && let Some((m, v)) =
             embed::try_embed_texts(&cfg.embeddings, &[q.to_string()], embed::REALTIME_TIMEOUT).await
     {
         let vaults = queries::allowed_vaults(&cfg, a.audience.as_deref().unwrap_or("team"));
-        let (hits, _) = tting_os_search::fetch::kg_semantic_mode(
-            kgp,
-            &m,
-            &v[0],
-            vaults.as_deref(),
-            10,
-            false,
-            tting_os_search::fetch::VecMode::default(),
-        )
-        .await?;
-        sem = hits
+        sem = crate::fetch::kg_semantic(&idx, &m, &v[0], vaults.as_deref(), SEMANTIC_HINTS)?
             .into_iter()
-            .filter(|h| h.s >= 0.5)
-            .map(|h| h.key)
+            .filter(|(_, s)| *s >= SEMANTIC_HINT_MIN)
+            .map(|(n, _)| n.key)
             .collect();
     }
-    queries::team_memory(kgp, ctx.app().ok(), &cfg, &tb, a, &sem, Utc::now()).await
+    queries::team_memory(&idx, ctx.app_sqlite().ok(), &cfg, &tb, a, &sem, Utc::now()).await
 }
 
 pub async fn trace(ctx: &Ctx, a: &queries::TraceArgs, audience: &str) -> AppResult<Value> {
     let cfg = ctx.config();
-    let kgp = ctx.kg()?;
+    let idx = index(ctx)?;
     let vaults = queries::allowed_vaults(&cfg, audience);
     let seeds = match (&a.node_key, &a.query) {
         (Some(k), _) => vec![k.clone()],
-        (None, Some(q)) => queries::seed_nodes(kgp, q, vaults.as_deref()).await?,
+        (None, Some(q)) => queries::seed_nodes(&idx, q, vaults.as_deref())?,
         _ => return Err(AppError::invalid("`query` or `node_key` is required")),
     };
-    queries::trace_history(kgp, a, &seeds, vaults.as_deref()).await
+    queries::trace_history(&idx, a, &seeds, vaults.as_deref())
 }
 
 pub async fn health(ctx: &Ctx) -> AppResult<Value> {
-    let mut v = queries::memory_health(ctx.kg()?, ctx.app().ok(), Utc::now()).await?;
+    let set = index_set_of(ctx)?;
+    let idx = set.current()?;
+    let mut v = queries::memory_health(&set, &idx, ctx.app_sqlite().ok(), Utc::now()).await?;
     v["evolution"] = proposals(ctx);
     Ok(v)
 }
 
 pub async fn remember(ctx: &Ctx, a: &RememberArgs) -> AppResult<memory::RememberResult> {
+    let idx = index(ctx).ok();
     let r = memory::remember(
-        ctx.app()?,
-        ctx.kg().ok(),
+        ctx.app_sqlite()?,
+        idx.as_deref(),
         &ctx.config(),
         &tbox(ctx)?,
         a,
@@ -536,9 +476,10 @@ pub async fn remember(ctx: &Ctx, a: &RememberArgs) -> AppResult<memory::Remember
 pub async fn review(ctx: &Ctx, id: &str, verdict: &str) -> AppResult<memory::ReviewResult> {
     let root = ctx.paths.vault_root();
     let rt = ctx.paths.runtime_dir();
+    let idx = index(ctx).ok();
     let rc = ReviewCtx {
-        app: ctx.app()?,
-        kg: ctx.kg().ok(),
+        app: ctx.app_sqlite()?,
+        kg: idx.as_deref(),
         vault_root: &root,
         runtime_dir: &rt,
         verified_by: format!(
@@ -559,9 +500,10 @@ pub async fn review(ctx: &Ctx, id: &str, verdict: &str) -> AppResult<memory::Rev
 }
 
 pub async fn resolve(ctx: &Ctx, id: &str, resolution: &str) -> AppResult<Value> {
+    let idx = index(ctx).ok();
     let r = memory::resolve(
-        ctx.app()?,
-        ctx.kg().ok(),
+        ctx.app_sqlite()?,
+        idx.as_deref(),
         &ctx.paths.vault_root(),
         &ctx.paths.runtime_dir(),
         id,
@@ -572,95 +514,36 @@ pub async fn resolve(ctx: &Ctx, id: &str, resolution: &str) -> AppResult<Value> 
     Ok(r)
 }
 
+/// vault 에서 kg 를 처음부터 다시 적재한다. 벡터는 임베딩 캐시에서만(API 0회), 재적재 간선 · 판정은 메타 파일에서.
 pub async fn rebuild(ctx: &Ctx) -> AppResult<Value> {
-    let pool = ctx.kg()?;
+    let set = index_set_of(ctx)?;
+    let idx = set.current()?;
     let tb = tbox(ctx)?;
     let ex = tting_os_vault::export_all(ctx);
-    let sync = kg::sync_export(pool, &tb, &ex, true, Utc::now()).await?;
-    let texts = kg::update_embed_hashes(pool).await?;
-    let links = meta::restore_entity_links(pool, &ctx.paths.runtime_dir()).await?;
-    // 임베딩 API 는 부르지 않고 스냅샷만 복원한다
-    let emb = embed::sync_embeddings(pool, &ctx.paths.vectors_dir(), None, &texts, false).await?;
-    let judgments = match ctx.app() {
+    let sync = kg::sync_export(&idx, &tb, &ex, true, Utc::now())?;
+    let texts = kg::update_embed_hashes(&idx.graph)?;
+    let links = meta::restore_entity_links(&idx, &ctx.paths.runtime_dir())?;
+    let emb = embed::sync_embeddings(&set, &idx, None, &texts, false).await?;
+    let judgments = match ctx.app_sqlite() {
         Ok(app) => meta::restore_judgments(app, &ctx.paths.runtime_dir()).await?,
         Err(_) => 0,
     };
-    let neo = mirror_neo4j(ctx, true, true).await;
     ctx.events.changed("knowledge");
-    Ok(
-        json!({"sync": sync, "entity_links": links, "embed": emb, "judgments": judgments, "neo4j": neo}),
-    )
+    Ok(json!({"sync": sync, "entity_links": links, "embed": emb, "judgments": judgments}))
 }
 
 pub async fn reaccumulate(ctx: &Ctx) -> AppResult<Value> {
+    let set = index_set_of(ctx)?;
+    let idx = set.current()?;
     let tb = tbox(ctx)?;
-    let rep = meta::reaccumulate(ctx.kg()?, &tb).await?;
-    let m = meta::export_meta(ctx.app().ok(), ctx.kg()?, &ctx.paths.runtime_dir()).await?;
-    let neo = mirror_neo4j(ctx, false, true).await;
+    let rep = meta::reaccumulate(&set, &idx, &tb)?;
+    let m = meta::export_meta(ctx.app_sqlite().ok(), &idx, &ctx.paths.runtime_dir()).await?;
     ctx.events.changed("knowledge");
-    Ok(json!({"reaccumulate": rep, "meta": m, "neo4j": neo}))
+    Ok(json!({"reaccumulate": rep, "meta": m}))
 }
 
 pub(crate) async fn export_meta(ctx: &Ctx) -> AppResult<Value> {
-    let mut m = meta::export_meta(ctx.app().ok(), ctx.kg()?, &ctx.paths.runtime_dir()).await?;
-    // 스냅샷이 없는 모델은 DB 에서 덤프
-    if embed::snapshot_files(&ctx.paths.vectors_dir()).is_empty() {
-        m.vectors = embed::dump_snapshot(ctx.kg()?, &ctx.paths.vectors_dir()).await?;
-    }
+    let idx = index(ctx)?;
+    let m = meta::export_meta(ctx.app_sqlite().ok(), &idx, &ctx.paths.runtime_dir()).await?;
     Ok(serde_json::to_value(m)?)
-}
-
-/// 화면에 내보내는 kg 백엔드 설정 (비밀번호는 있는지만).
-pub(crate) async fn kg_settings(ctx: &Ctx) -> Value {
-    let c = ctx.config();
-    let password_set = !neo4j_password(ctx).await.is_empty();
-    let n = c.kg.neo4j.as_ref();
-    json!({
-        "backend": c.kg.backend,
-        "neo4j": n.map(|n| json!({"uri": n.uri, "user": n.user, "database": n.database, "password_set": password_set})),
-    })
-}
-
-/// kg 백엔드 설정을 config 파일에 쓴다. 빈 비밀번호는 기존 값을 지우지 않는다.
-pub(crate) async fn set_kg(ctx: &Ctx, backend: &str, neo: Option<&NeoConn>) -> AppResult<Value> {
-    if !["postgres", "neo4j"].contains(&backend) {
-        return Err(AppError::invalid("backend must be postgres | neo4j"));
-    }
-    let mut ops = vec![EditOp::set(&["kg", "backend"], backend.to_string())];
-    if let Some(n) = neo {
-        ops.push(EditOp::set(&["kg", "neo4j", "uri"], n.uri.clone()));
-        let user = if n.user.is_empty() { "neo4j" } else { &n.user };
-        ops.push(EditOp::set(&["kg", "neo4j", "user"], user.to_string()));
-        if !n.password.is_empty() {
-            let k = SecretKey::parse(NEO4J_PASSWORD)?;
-            ctx.secrets
-                .set(&k, SecretString::new(n.password.clone()))
-                .await?;
-        }
-        if let Some(d) = &n.database {
-            ops.push(EditOp::set(&["kg", "neo4j", "database"], d.clone()));
-        }
-    }
-    let has_uri = neo.is_some_and(|n| !n.uri.trim().is_empty());
-    if backend == "neo4j" && !has_uri && neo_settings(ctx).await.is_none() {
-        return Err(AppError::invalid("the neo4j backend needs a uri"));
-    }
-    tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
-    ctx.reload_config()?;
-    Ok(kg_settings(ctx).await)
-}
-
-pub(crate) async fn test_neo4j(ctx: &Ctx) -> Value {
-    match neo_settings(ctx).await {
-        Some(s) => neo4j::test(&s).await,
-        None => json!({"ok": false, "detail": NOT_CONFIGURED}),
-    }
-}
-
-pub(crate) async fn neo4j_sync(ctx: &Ctx) -> AppResult<neo4j::NeoSyncReport> {
-    let s = neo_settings(ctx)
-        .await
-        .ok_or_else(|| AppError::invalid(NOT_CONFIGURED))?;
-    let g = neo4j::connect(&s).await?;
-    neo4j::sync(ctx.kg()?, &g, true, true).await
 }

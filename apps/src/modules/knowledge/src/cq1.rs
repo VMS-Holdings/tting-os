@@ -1,6 +1,6 @@
 //! CQ-1 `check_duplicate_work` — LLMEA 3채널 깔때기 + OntoEA CCM.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use chrono::{DateTime, Duration, Utc};
@@ -9,7 +9,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tting_os_base::AppResult;
 use tting_os_base::text::clip;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::rusqlite::Row;
+use tting_os_db::{Json, Ms, Store, db_err};
+use tting_os_index::Indexes;
+use tting_os_search::trgm::{similarity as trigram_similarity, word_similarity};
 
 use crate::embed::cosine;
 use crate::ontology::TBox;
@@ -94,31 +97,6 @@ impl WorkCand {
     pub fn text(&self) -> String {
         format!("[{}] {} | {}", self.typ, self.title, clip(&self.body, 240))
     }
-}
-
-fn trigrams(s: &str) -> HashSet<String> {
-    let mut out = HashSet::new();
-    let lower = s.to_lowercase();
-    for word in lower
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-    {
-        let padded: Vec<char> = format!("  {word} ").chars().collect();
-        for w in padded.windows(3) {
-            out.insert(w.iter().collect());
-        }
-    }
-    out
-}
-
-/// pg_trgm `similarity` 와 같은 방식.
-fn trigram_similarity(a: &str, b: &str) -> f64 {
-    let (x, y) = (trigrams(a), trigrams(b));
-    if x.is_empty() || y.is_empty() {
-        return 0.0;
-    }
-    let inter = x.intersection(&y).count() as f64;
-    inter / ((x.len() + y.len()) as f64 - inter)
 }
 
 fn norm_url(u: &str) -> String {
@@ -368,7 +346,26 @@ fn round(x: f64) -> f64 {
     (x * 1000.0).round() / 1000.0
 }
 
-#[derive(sqlx::FromRow)]
+/// 할 일 · kg 후보 수 상한 (제목 유사도 순).
+const CANDIDATES_MAX: usize = 80;
+const TITLE_SIMILAR: f64 = 0.1;
+const WORD_SIMILAR: f64 = 0.3;
+
+fn title_close(d: &WorkDraft, title: &str) -> bool {
+    trigram_similarity(title, &d.title) > TITLE_SIMILAR
+        || word_similarity(&d.title, title) > WORD_SIMILAR
+}
+
+fn keys_in(keys: &[String], text: &str) -> bool {
+    let up = text.to_uppercase();
+    keys.iter().any(|k| up.contains(k.as_str()))
+}
+
+fn top_by_title<T>(mut v: Vec<(f64, T)>) -> Vec<T> {
+    v.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    v.into_iter().take(CANDIDATES_MAX).map(|x| x.1).collect()
+}
+
 struct ItemRow {
     id: String,
     title: Option<String>,
@@ -379,30 +376,68 @@ struct ItemRow {
     done_at: Option<DateTime<Utc>>,
 }
 
-/// app 할 일 후보 (표가 없으면 빈 목록).
-pub async fn task_candidates(pool: &PgPool, d: &WorkDraft) -> Vec<WorkCand> {
-    let keys = d.keys();
-    let rows: Vec<ItemRow> = sqlx::query_as(
-        "SELECT id, title, body, status, url, meta, done_at FROM items
-         WHERE kind = 'task' AND invalid_at IS NULL AND (
-           similarity(COALESCE(title,''), $1) > 0.1 OR word_similarity($1, COALESCE(title,'')) > 0.3
-           OR (url IS NOT NULL AND lower(rtrim(url,'/')) = ANY($2))
-           OR EXISTS (SELECT 1 FROM unnest($3::text[]) k WHERE strpos(upper(COALESCE(title,'') || ' ' || COALESCE(body,'') || ' ' || COALESCE(url,'')), k) > 0)
-           OR ($4::text IS NOT NULL AND meta->>'repo' = $4) OR ($5::text IS NOT NULL AND meta->>'topic' = $5))
-         ORDER BY similarity(COALESCE(title,''), $1) DESC LIMIT 80",
-    )
-    .bind(&d.title)
-    .bind(d.origin_urls.iter().map(|u| norm_url(u)).collect::<Vec<_>>())
-    .bind(&keys)
-    .bind(&d.repo)
-    .bind(&d.topic)
-    .fetch_all(pool)
+fn item_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<ItemRow> {
+    Ok(ItemRow {
+        id: r.get(0)?,
+        title: r.get(1)?,
+        body: r.get(2)?,
+        status: r.get(3)?,
+        url: r.get(4)?,
+        meta: r.get::<_, Json<Value>>(5)?.0,
+        done_at: r.get::<_, Option<Ms>>(6)?.map(|m| m.0),
+    })
+}
+
+async fn task_rows(app: &Store) -> AppResult<Vec<ItemRow>> {
+    app.read(|c| {
+        let mut st = c
+            .prepare_cached(
+                "SELECT id, title, body, status, url, meta, done_at FROM items WHERE kind = 'task' AND invalid_at IS NULL",
+            )
+            .map_err(db_err)?;
+        let rows = st.query_map([], item_row).map_err(db_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+    })
     .await
-    .unwrap_or_else(|e| {
+}
+
+/// app 할 일 후보 (표가 없으면 빈 목록).
+pub async fn task_candidates(app: &Store, d: &WorkDraft) -> Vec<WorkCand> {
+    let rows = task_rows(app).await.unwrap_or_else(|e| {
         tracing::debug!(error = %e, "cq-1 task candidates skipped");
         Vec::new()
     });
-    rows.into_iter()
+    let keys = d.keys();
+    let urls: BTreeSet<String> = d.origin_urls.iter().map(|u| norm_url(u)).collect();
+    let picked: Vec<(f64, ItemRow)> = rows
+        .into_iter()
+        .filter(|r| {
+            let title = r.title.as_deref().unwrap_or_default();
+            let ms = |k: &str| r.meta.get(k).and_then(Value::as_str);
+            title_close(d, title)
+                || r.url
+                    .as_deref()
+                    .is_some_and(|u| urls.contains(&norm_url(u)))
+                || keys_in(
+                    &keys,
+                    &format!(
+                        "{title} {} {}",
+                        r.body.as_deref().unwrap_or_default(),
+                        r.url.as_deref().unwrap_or_default()
+                    ),
+                )
+                || d.repo.as_deref().is_some_and(|x| ms("repo") == Some(x))
+                || d.topic.as_deref().is_some_and(|x| ms("topic") == Some(x))
+        })
+        .map(|r| {
+            (
+                trigram_similarity(r.title.as_deref().unwrap_or_default(), &d.title),
+                r,
+            )
+        })
+        .collect();
+    top_by_title(picked)
+        .into_iter()
         .map(|r| {
             let status = r.status.unwrap_or_default();
             let ms = |k: &str| r.meta.get(k).and_then(Value::as_str).map(str::to_string);
@@ -429,81 +464,83 @@ pub async fn task_candidates(pool: &PgPool, d: &WorkDraft) -> Vec<WorkCand> {
         .collect()
 }
 
-#[derive(sqlx::FromRow)]
-struct NodeRow {
-    key: String,
-    #[sqlx(rename = "type")]
-    typ: Option<String>,
-    title: Option<String>,
-    description: Option<String>,
-    status: Option<String>,
-    qualifiers: Value,
-    frontmatter: Value,
-    urls: Vec<String>,
-    ts: Option<DateTime<Utc>>,
-}
-
 /// kg 의 일화·작업 노드 후보 (Linear · PR · Slack 요청이 vault 로 들어온 것).
-pub async fn kg_candidates(
-    pool: &PgPool,
+pub fn kg_candidates(
+    idx: &Indexes,
     d: &WorkDraft,
     vaults: Option<&[String]>,
 ) -> AppResult<Vec<WorkCand>> {
     let keys = d.keys();
-    let rows: Vec<NodeRow> = sqlx::query_as(
-        "SELECT n.key, n.type, n.title, n.description, n.status, n.qualifiers, n.frontmatter,
-                COALESCE(array_agg(substr(e.dst, 5)) FILTER (WHERE e.dst IS NOT NULL), '{}') AS urls,
-                COALESCE(n.phenomenon_at, n.result_at) AS ts
-         FROM nodes n LEFT JOIN edges e ON e.src = n.key AND e.kind = 'source'
-         WHERE n.kind = 'concept' AND n.type IN ('episode','work_item','issue') AND ($6::text[] IS NULL OR n.vault = ANY($6))
-           AND (similarity(COALESCE(n.title,''), $1) > 0.1 OR word_similarity($1, COALESCE(n.title,'')) > 0.3
-             OR EXISTS (SELECT 1 FROM edges s WHERE s.src = n.key AND s.kind = 'source' AND lower(rtrim(substr(s.dst, 5),'/')) = ANY($2))
-             OR EXISTS (SELECT 1 FROM unnest($3::text[]) k WHERE strpos(upper(COALESCE(n.title,'') || ' ' || COALESCE(n.description,'')), k) > 0)
-             OR ($4::text IS NOT NULL AND n.qualifiers->>'repo' = $4) OR ($5::text IS NOT NULL AND n.qualifiers->>'scope' = $5))
-         GROUP BY n.key ORDER BY similarity(COALESCE(n.title,''), $1) DESC LIMIT 80",
-    )
-    .bind(&d.title)
-    .bind(d.origin_urls.iter().map(|u| norm_url(u)).collect::<Vec<_>>())
-    .bind(&keys)
-    .bind(&d.repo)
-    .bind(&d.topic)
-    .bind(vaults)
-    .fetch_all(pool)
-    .await
-    .map_err(tting_os_db::db_err)?;
-    Ok(rows
+    let draft_urls: BTreeSet<String> = d.origin_urls.iter().map(|u| norm_url(u)).collect();
+    let mut sources: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for e in crate::nodes::edges(&idx.graph, &["source"])? {
+        if let Some(u) = e.dst.strip_prefix("url:") {
+            sources
+                .entry(e.src.clone())
+                .or_default()
+                .push(u.to_string());
+        }
+    }
+    let picked: Vec<(f64, crate::nodes::KgNode)> = crate::nodes::of_kind(&idx.graph, "concept")?
         .into_iter()
-        .map(|r| {
-            let state = r
+        .filter(|n| {
+            matches!(n.typ.as_deref(), Some("episode" | "work_item" | "issue"))
+                && n.in_vaults(vaults)
+        })
+        .filter(|n| {
+            let title = n.title.as_deref().unwrap_or_default();
+            let q = |k: &str| n.qualifiers.get(k).and_then(Value::as_str);
+            title_close(d, title)
+                || sources
+                    .get(&n.key)
+                    .is_some_and(|us| us.iter().any(|u| draft_urls.contains(&norm_url(u))))
+                || keys_in(
+                    &keys,
+                    &format!("{title} {}", n.description.as_deref().unwrap_or_default()),
+                )
+                || d.repo.as_deref().is_some_and(|x| q("repo") == Some(x))
+                || d.topic.as_deref().is_some_and(|x| q("scope") == Some(x))
+        })
+        .map(|n| {
+            (
+                trigram_similarity(n.title.as_deref().unwrap_or_default(), &d.title),
+                n,
+            )
+        })
+        .collect();
+    Ok(top_by_title(picked)
+        .into_iter()
+        .map(|n| {
+            let state = n
                 .frontmatter
                 .get("state")
                 .and_then(Value::as_str)
                 .map(str::to_string);
-            let done = crate::index::is_done(r.status.as_deref(), state.as_deref());
+            let done = crate::index::is_done(n.status.as_deref(), state.as_deref());
             let q = |k: &str| {
-                r.qualifiers
+                n.qualifiers
                     .get(k)
                     .and_then(Value::as_str)
                     .map(str::to_string)
             };
             WorkCand {
-                id: r.key.clone(),
-                reference: r.key,
-                title: r.title.unwrap_or_default(),
-                body: r.description.unwrap_or_default(),
+                id: n.key.clone(),
+                reference: n.key.clone(),
+                title: n.title.clone().unwrap_or_default(),
+                body: n.description.clone().unwrap_or_default(),
                 // 작업 상태 (OKF status 가 아니라 진행 여부 — 판정 모델 · 배너가 읽는다)
                 status: state.unwrap_or_else(|| if done { "done" } else { "open" }.into()),
                 done,
-                done_at: if done { r.ts } else { None },
+                done_at: if done { n.ts() } else { None },
                 repo: q("repo"),
                 topic: q("scope"),
-                person: r
+                person: n
                     .frontmatter
                     .get("person")
                     .and_then(Value::as_str)
                     .map(str::to_string),
-                urls: r.urls,
-                typ: r.typ.unwrap_or_else(|| "work_item".into()),
+                urls: sources.remove(&n.key).unwrap_or_default(),
+                typ: n.typ.clone().unwrap_or_else(|| "work_item".into()),
                 source: "kg".into(),
             }
         })

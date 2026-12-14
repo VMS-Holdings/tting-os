@@ -2,7 +2,7 @@
 
 use tting_os_base::AppResult;
 use tting_os_base::text::{clip, clip_line};
-use tting_os_db::sqlx;
+use tting_os_db::db_err;
 use tting_os_runtime::Ctx;
 use tting_os_search::Truth;
 
@@ -35,36 +35,45 @@ pub async fn profile_rules(ctx: &Ctx) -> AppResult<Option<String>> {
         return Ok(None);
     };
     let mut lines = Vec::new();
-    if let Ok(kg) = ctx.kg() {
-        let rows: Vec<(Option<String>, Option<String>)> = sqlx::query_as(
-            "SELECT title, description FROM nodes
-             WHERE kind = 'concept' AND bundle LIKE '%/user' AND path LIKE '%/' || $1 || '/%'
-               AND type IN ('preference', 'feedback') AND rank <> 'deprecated'
-               AND COALESCE(frontmatter->>'pinned', 'false') = 'true'
-             ORDER BY COALESCE(phenomenon_at, result_at) DESC NULLS LAST LIMIT $2",
-        )
-        .bind(&me)
-        .bind(PROFILE_MAX_ITEMS)
-        .fetch_all(kg)
-        .await
-        .map_err(tting_os_db::db_err)?;
-        for (t, d) in rows {
-            lines.push(line(t.as_deref(), d.as_deref(), false));
+    if let Ok(kg) = crate::service::index(ctx) {
+        let mut rows: Vec<crate::nodes::KgNode> = crate::nodes::of_kind(&kg.graph, "concept")?
+            .into_iter()
+            .filter(|n| n.bundle.as_deref().is_some_and(|b| b.ends_with("/user")))
+            .filter(|n| {
+                n.path
+                    .as_deref()
+                    .is_some_and(|p| p.contains(&format!("/{me}/")))
+            })
+            .filter(|n| matches!(n.typ.as_deref(), Some("preference" | "feedback")))
+            .filter(|n| n.rank != "deprecated")
+            .filter(|n| n.pinned)
+            .collect();
+        rows.sort_by_key(|n| std::cmp::Reverse(n.ts()));
+        for n in rows.into_iter().take(PROFILE_MAX_ITEMS as usize) {
+            lines.push(line(n.title.as_deref(), n.description.as_deref(), false));
         }
     }
-    if let Ok(app) = ctx.app() {
+    if let Ok(app) = ctx.app_sqlite() {
         let left = PROFILE_MAX_ITEMS - lines.len() as i64;
         if left > 0 {
-            let rows: Vec<(String, String)> = sqlx::query_as(
-                "SELECT title, body FROM knowledge_candidates
-                 WHERE bundle = 'user' AND status = 'candidate' AND person = $1
-                 ORDER BY created_at DESC LIMIT $2",
-            )
-            .bind(&me)
-            .bind(left)
-            .fetch_all(app)
-            .await
-            .map_err(tting_os_db::db_err)?;
+            let me = me.clone();
+            let rows: Vec<(String, String)> = app
+                .read(move |c| {
+                    let mut st = c
+                        .prepare_cached(
+                            "SELECT title, body FROM knowledge_candidates
+                              WHERE bundle = 'user' AND status = 'candidate' AND person = ?1
+                              ORDER BY created_at DESC LIMIT ?2",
+                        )
+                        .map_err(db_err)?;
+                    let rows = st
+                        .query_map(tting_os_db::rusqlite::params![me, left], |r| {
+                            Ok((r.get(0)?, r.get(1)?))
+                        })
+                        .map_err(db_err)?;
+                    rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+                })
+                .await?;
             for (t, b) in rows {
                 lines.push(line(Some(&t), Some(&b), true));
             }

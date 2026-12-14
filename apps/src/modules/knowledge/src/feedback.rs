@@ -8,8 +8,9 @@ use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::rusqlite::{Connection, Params, Row};
+use tting_os_db::{Ms, Store, db_err};
+use tting_os_index::Indexes;
 
 use crate::ontology::TBox;
 
@@ -44,8 +45,8 @@ pub struct FeedbackReport {
 
 /// 입력 모으기 + 제안 만들기 (파일 쓰기 없음 — 순수에 가깝게).
 pub async fn collect(
-    app: Option<&PgPool>,
-    kg: Option<&PgPool>,
+    app: Option<&Store>,
+    kg: Option<&Indexes>,
     tbox: &TBox,
     now: DateTime<Utc>,
 ) -> AppResult<FeedbackReport> {
@@ -54,21 +55,25 @@ pub async fn collect(
     let mut inputs = json!({});
     if let Some(app) = app {
         // 1) 사람 반려 — 타입별
-        let rejected: Vec<(String, String, String)> = sqlx::query_as(
-            "SELECT type, title, origin FROM knowledge_candidates
-             WHERE status = 'rejected' AND decided_by = 'human' AND decided_at > $1 ORDER BY decided_at DESC LIMIT 500",
-        )
-        .bind(since)
-        .fetch_all(app)
-        .await
-        .map_err(db_err)?;
-        let decided: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM knowledge_candidates WHERE decided_by = 'human' AND decided_at > $1",
-        )
-        .bind(since)
-        .fetch_one(app)
-        .await
-        .map_err(db_err)?;
+        let (rejected, decided) = app
+            .read(move |c| {
+                let rejected: Vec<(String, String, String)> = rows(
+                    c,
+                    "SELECT type, title, origin FROM knowledge_candidates
+                      WHERE status = 'rejected' AND decided_by = 'human' AND decided_at > ?1 ORDER BY decided_at DESC LIMIT 500",
+                    [Ms(since)],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )?;
+                let decided: i64 = c
+                    .query_row(
+                        "SELECT count(*) FROM knowledge_candidates WHERE decided_by = 'human' AND decided_at > ?1",
+                        [Ms(since)],
+                        |r| r.get(0),
+                    )
+                    .map_err(db_err)?;
+                Ok((rejected, decided))
+            })
+            .await?;
         let mut by_type: BTreeMap<&str, Vec<&(String, String, String)>> = BTreeMap::new();
         for r in &rejected {
             by_type.entry(r.0.as_str()).or_default().push(r);
@@ -140,13 +145,16 @@ pub async fn collect(
             });
         }
         // 3) 사람에게 올라간 충돌 패턴
-        let conflicts: Vec<(String, i64)> = sqlx::query_as(
-            "SELECT verdict, count(*) FROM knowledge_checks WHERE stage = 3 AND created_at > $1 GROUP BY verdict ORDER BY 2 DESC",
-        )
-        .bind(since)
-        .fetch_all(app)
-        .await
-        .map_err(db_err)?;
+        let conflicts: Vec<(String, i64)> = app
+            .read(move |c| {
+                rows(
+                    c,
+                    "SELECT verdict, count(*) FROM knowledge_checks WHERE stage = 3 AND created_at > ?1 GROUP BY verdict ORDER BY 2 DESC",
+                    [Ms(since)],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+            })
+            .await?;
         inputs["stage3_conflicts"] = json!(
             conflicts
                 .iter()
@@ -166,13 +174,16 @@ pub async fn collect(
     }
     if let Some(kg) = kg {
         // 4) TBox 에 없는 클래스 · 관계 (검증 경고)
-        let issues: Vec<(String, String, i64)> = sqlx::query_as(
-            "SELECT rule, message, count(*) FROM validation_issues WHERE rule IN ('unknown_class','unknown_relation','domain_mismatch','range_mismatch')
-             GROUP BY rule, message ORDER BY 3 DESC LIMIT 30",
-        )
-        .fetch_all(kg)
-        .await
-        .map_err(db_err)?;
+        let issues: Vec<(String, String, i64)> = kg.graph.read(|c| {
+            rows(
+                c,
+                "SELECT rule, message, count(*) FROM validation_issues
+                  WHERE rule IN ('unknown_class', 'unknown_relation', 'domain_mismatch', 'range_mismatch')
+                  GROUP BY rule, message ORDER BY 3 DESC LIMIT 30",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+        })?;
         inputs["validation"] = json!(issues.len());
         let unknown_class: Vec<&(String, String, i64)> =
             issues.iter().filter(|i| i.0 == "unknown_class").collect();
@@ -223,6 +234,17 @@ pub async fn collect(
         proposals: props,
         inputs,
     })
+}
+
+fn rows<T, P: Params>(
+    c: &Connection,
+    sql: &str,
+    p: P,
+    f: impl FnMut(&Row<'_>) -> tting_os_db::rusqlite::Result<T>,
+) -> AppResult<Vec<T>> {
+    let mut st = c.prepare_cached(sql).map_err(db_err)?;
+    let it = st.query_map(p, f).map_err(db_err)?;
+    it.collect::<Result<Vec<_>, _>>().map_err(db_err)
 }
 
 fn quoted(msg: &str) -> Option<String> {

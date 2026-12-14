@@ -264,7 +264,7 @@ async fn misses(ctx: &Ctx) -> AppResult<Value> {
         .map(|r| r.answers.iter().filter(|a| !a.hit).collect())
         .unwrap_or_default();
     let log = tting_os_knowledge::search_log::misses(
-        ctx.app()?,
+        ctx.app_sqlite()?,
         Utc::now() - chrono::Duration::days(MISS_LOG_DAYS),
         MISS_LOG_LIMIT,
     )
@@ -367,5 +367,35 @@ mod tests {
         assert_eq!(c.lost, vec!["a"]);
         assert!(!compare(&good, &good).regressed);
         assert!(!compare(&bad, &good).regressed);
+    }
+
+    /// 로컬 vault 로 채점 (저장소 전환 전후 비교용):
+    /// `TTING_OS_EVAL_VAULT=<vault 폴더> cargo test -p tting-os-eval local_vault -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore]
+    async fn local_vault_score() {
+        let Ok(src) = std::env::var("TTING_OS_EVAL_VAULT") else {
+            return;
+        };
+        let t = tting_os_testkit::TestCtx::sqlite("vaults:\n  default: {default: true}\n").await;
+        tting_os_testkit::copy_dir(
+            std::path::Path::new(&src),
+            &t.paths().vault_root().join("default"),
+        );
+        let job = tting_os_index::open(&t.ctx, None).await.unwrap();
+        job.rebuild().await.unwrap();
+        let rep = tting_os_knowledge::run_kg_sync(&t.ctx, false, true)
+            .await
+            .unwrap();
+        let set =
+            load_questions(&tting_os_testkit::repo_root().join("eval/questions.yaml")).unwrap();
+        let (r, _) = score(&set, |q, k| search(&t.ctx, q, k)).await;
+        println!(
+            "concepts={} recall={:.3} mrr={:.3} hits={}/{}",
+            rep.concepts, r.recall, r.mrr, r.hits, r.total
+        );
+        for a in &r.answers {
+            println!("{} rank={:?} top={:?}", a.id, a.rank, a.top);
+        }
     }
 }

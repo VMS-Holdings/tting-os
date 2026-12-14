@@ -251,7 +251,7 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                     items.len(),
                     if out.semantic { "켜짐" } else { "꺼짐" }
                 ),
-                json!({"items": items, "semantic": out.semantic, "backend": out.backend}),
+                json!({"items": items, "semantic": out.semantic, "preparing": out.preparing}),
             ))
         },
     )?;

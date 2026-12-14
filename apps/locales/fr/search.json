@@ -2,6 +2,7 @@
   "label": "Recherche",
   "placeholder": "Rechercher tâches · connaissances · Runs · discussions · jours · mémos",
   "empty": "Aucun résultat pour « {q} »",
+  "preparing": "Recherche en préparation : seuls les titres correspondants sont affichés pour l’instant",
   "searching": "Recherche…",
   "group_knowledge": "Connaissances",
   "group_tasks": "Tâches",

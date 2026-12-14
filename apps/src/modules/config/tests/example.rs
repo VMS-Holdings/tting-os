@@ -11,7 +11,6 @@ fn example_config_parses() {
     assert_eq!(c.me().unwrap().handle, "me");
     assert_eq!(c.default_vault(), Some("default"));
     assert_eq!(c.models.run_model(), "claude-opus-5-5");
-    assert_eq!(c.kg.backend, "postgres");
     assert_eq!(c.db.port, 7992);
     assert_eq!(c.ports.app, 7990);
     assert_eq!(c.plugins.repo, "VMS-Holdings/tting-os-plugin");

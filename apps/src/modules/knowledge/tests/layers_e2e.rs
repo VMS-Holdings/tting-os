@@ -1,5 +1,6 @@
 //! e2e: 시간 롤업 · 커뮤니티 요약 · app 상태 거울 · 진화 제안 · 후보 감쇠(GC).
-//! `TTING_OS_TEST_PG_URL` 일 때만 돈다.
+
+mod common;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -10,11 +11,13 @@ use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
 use tting_os_base::chat_models::Engine;
-use tting_os_db::Db;
-use tting_os_db::sqlx;
 use tting_os_knowledge::memory::{self, Judge, RememberArgs};
+use tting_os_knowledge::nodes;
 use tting_os_model::{JsonModel, ModelCall, ModelOutput};
-use tting_os_testkit::{Pools, TestCtx, copy_dir, repo_root};
+use tting_os_runtime::Ctx;
+use tting_os_testkit::repo_root;
+
+use common::{app_exec, app_text, idx};
 
 const CONFIG: &str = r#"
 people:
@@ -28,23 +31,6 @@ vaults:
     title: 개인
     personal: true
 "#;
-
-fn fixture_ctx(app: Option<sqlx::PgPool>, kg: Option<sqlx::PgPool>) -> TestCtx {
-    let t = TestCtx::new(
-        CONFIG,
-        Pools {
-            app,
-            kg,
-            ..Default::default()
-        },
-    );
-    copy_dir(
-        &repo_root().join("src/modules/vault/tests/fixtures/good"),
-        &t.paths().vault_root(),
-    );
-    t.paths().ensure().unwrap();
-    t
-}
 
 struct FakeCount(Value, AtomicUsize);
 
@@ -72,12 +58,10 @@ fn episodic(vdir: &Path, rel: &str, typ: &str, title: &str, days_ago: i64, extra
     .unwrap();
 }
 
-async fn tier(kg: &sqlx::PgPool, key: &str) -> Option<String> {
-    sqlx::query_scalar("SELECT index_tier FROM nodes WHERE key = $1")
-        .bind(key)
-        .fetch_optional(kg)
-        .await
+fn tier(ctx: &Ctx, key: &str) -> Option<String> {
+    nodes::get(&idx(ctx).graph, key)
         .unwrap()
+        .map(|n| n.index_tier)
 }
 
 fn fm_str(path: &Path, key: &str) -> Option<String> {
@@ -88,14 +72,9 @@ fn fm_str(path: &Path, key: &str) -> Option<String> {
 
 #[tokio::test]
 async fn rollup_communities_mirror_feedback() {
-    let Some(kgp) = tting_os_db::testing_db(Db::Kg).await else {
-        return;
-    };
-    let Some(app) = tting_os_db::testing_db(Db::App).await else {
-        return;
-    };
-    let t = fixture_ctx(Some(app.clone()), Some(kgp.clone()));
+    let (t, _job) = common::fixture(CONFIG).await;
     let ctx = t.ctx.clone();
+    let app = ctx.app_sqlite().unwrap().clone();
     let vdir = ctx.paths.vault_root().join("work");
 
     // 1) 시간 롤업: 5일 · 45일 · 200일 · 400일 된 일화 + kg 제외 거울
@@ -158,21 +137,19 @@ async fn rollup_communities_mirror_feedback() {
     );
     assert!(fm_str(&vdir.join("episodic/task/alex/fresh.md"), "index_tier").is_none());
     assert_eq!(
-        tier(&kgp, "work/episodic:task/alex/fresh.md")
-            .await
-            .as_deref(),
+        tier(&ctx, "work/episodic:task/alex/fresh.md").as_deref(),
         Some("hot")
     );
     assert_eq!(
-        tier(&kgp, "work/episodic:task/alex/w.md").await.as_deref(),
+        tier(&ctx, "work/episodic:task/alex/w.md").as_deref(),
         Some("warm")
     );
     assert_eq!(
-        tier(&kgp, "work/episodic:meeting/m.md").await.as_deref(),
+        tier(&ctx, "work/episodic:meeting/m.md").as_deref(),
         Some("cold")
     );
     assert_eq!(
-        tier(&kgp, "work/episodic:run/r.md").await.as_deref(),
+        tier(&ctx, "work/episodic:run/r.md").as_deref(),
         Some("cold")
     );
     let wk_key = format!(
@@ -180,12 +157,12 @@ async fn rollup_communities_mirror_feedback() {
         wk.file_name().unwrap().to_string_lossy()
     );
     assert_eq!(
-        tier(&kgp, &wk_key).await.as_deref(),
+        tier(&ctx, &wk_key).as_deref(),
         Some("hot"),
         "주간 요약은 hot"
     );
     assert_eq!(
-        tier(&kgp, "work/episodic:candidate/c.md").await,
+        tier(&ctx, "work/episodic:candidate/c.md"),
         None,
         "kg: false 는 kg 밖"
     );
@@ -218,9 +195,7 @@ async fn rollup_communities_mirror_feedback() {
     assert_eq!(files.len() as u64, n);
     let rep = tting_os_vault::okf::check_vault(&vdir, "work", tting_os_base::time::today_kst());
     assert!(rep.ok, "{:#?}", rep.errors);
-    let g = tting_os_knowledge::queries::graph(&kgp, &Default::default())
-        .await
-        .unwrap();
+    let g = tting_os_knowledge::queries::graph(&idx(&ctx), &Default::default()).unwrap();
     assert!(!g["communities"].as_array().unwrap().is_empty());
     assert!(
         g["clusters"]
@@ -256,19 +231,10 @@ async fn rollup_communities_mirror_feedback() {
     )
     .await
     .unwrap();
-    sqlx::query("INSERT INTO knowledge_checks (id, a, b, verdict, stage, state, reason) VALUES ('chk_t1', $1, 'work/knowledge:ops/deploy-rule.md', 'contradict', 3, 'open', '테스트')")
-        .bind(format!("cand:{}", rem.id))
-        .execute(&app)
-        .await
-        .unwrap();
-    sqlx::query("INSERT INTO items (id, kind, title, status, source, source_id, workspace) VALUES ('t_run', 'task', '캐시 개선', 'done', 'app', 't_run', 'default')")
-        .execute(&app)
-        .await
-        .unwrap();
-    sqlx::query("INSERT INTO runs (id, task_id, state, summary, pr_url, started_at, updated_at, finished_at) VALUES ('run_t1', 't_run', 'done', 'TTL 을 줄였다', 'https://github.com/x/pull/1', now(), now(), now())")
-        .execute(&app)
-        .await
-        .unwrap();
+    app_exec(&ctx, &format!("INSERT INTO knowledge_checks (id, a, b, verdict, stage, state, reason) VALUES ('chk_t1', 'cand:{}', 'work/knowledge:ops/deploy-rule.md', 'contradict', 3, 'open', '테스트')", rem.id)).await;
+    app_exec(&ctx, "INSERT INTO items (id, kind, title, status, source, source_id, workspace) VALUES ('t_run', 'task', '캐시 개선', 'done', 'app', 't_run', 'default')").await;
+    let now_ms = Utc::now().timestamp_millis();
+    app_exec(&ctx, &format!("INSERT INTO runs (id, task_id, state, summary, pr_url, started_at, updated_at, finished_at) VALUES ('run_t1', 't_run', 'done', 'TTL 을 줄였다', 'https://github.com/x/pull/1', {now_ms}, {now_ms}, {now_ms})")).await;
     let m = tting_os_knowledge::mirror(&ctx).await.unwrap();
     assert_eq!((m.candidates, m.conflicts, m.runs), (1, 1, 1), "{m:?}");
     let cpath = vdir.join(format!("episodic/candidate/{}.md", rem.id.to_lowercase()));
@@ -293,11 +259,16 @@ async fn rollup_communities_mirror_feedback() {
         .await
         .unwrap();
     assert_eq!(s.validation_errors, 0, "{s:?}");
-    let in_kg: Vec<String> =
-        sqlx::query_scalar("SELECT key FROM nodes WHERE key LIKE 'work/episodic:%' ORDER BY key")
-            .fetch_all(&kgp)
-            .await
-            .unwrap();
+    let in_kg: Vec<String> = idx(&ctx)
+        .graph
+        .read(|c| {
+            let mut st = c
+                .prepare("SELECT key FROM nodes WHERE key LIKE 'work/episodic:%' ORDER BY key")
+                .unwrap();
+            let rows = st.query_map([], |r| r.get(0)).unwrap();
+            Ok(rows.map(Result::unwrap).collect())
+        })
+        .unwrap();
     assert!(
         in_kg.iter().any(|k| k.contains("run_t1.md")),
         "Run 일화는 kg 로"
@@ -367,18 +338,23 @@ async fn rollup_communities_mirror_feedback() {
     )
     .await
     .unwrap();
-    sqlx::query(
-        "UPDATE knowledge_candidates SET expires_at = now() - interval '1 day' WHERE id = $1",
+    let day_ago = (Utc::now() - Duration::days(1)).timestamp_millis();
+    app_exec(
+        &ctx,
+        &format!(
+            "UPDATE knowledge_candidates SET expires_at = {day_ago} WHERE id = '{}'",
+            r.id
+        ),
     )
-    .bind(&r.id)
-    .execute(&app)
-    .await
-    .unwrap();
+    .await;
     assert!(memory::gc(&app).await.unwrap() >= 1);
-    let st: String = sqlx::query_scalar("SELECT status FROM knowledge_candidates WHERE id = $1")
-        .bind(&r.id)
-        .fetch_one(&app)
-        .await
-        .unwrap();
-    assert_eq!(st, "deprecated");
+    let st = app_text(
+        &ctx,
+        &format!(
+            "SELECT status FROM knowledge_candidates WHERE id = '{}'",
+            r.id
+        ),
+    )
+    .await;
+    assert_eq!(st.as_deref(), Some("deprecated"));
 }
