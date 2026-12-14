@@ -1,7 +1,7 @@
 //! 연결 흐름 (05 §1 · §3): 서버 찾기 → 클라이언트 고르기 → 인가 주소 · device 코드 → 콜백 · 토큰 교환 → 사람 확인 → 저장.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,9 @@ pub const CALLBACK_PATH: &str = "/oauth/callback";
 /// tting 이 정적 호스팅하는 CIMD 문서 (원본 `apps/oauth/client.json`).
 pub const CIMD_URL: &str = "https://os.tting.ai/oauth/client.json";
 const PENDING_TTL: Duration = Duration::from_secs(15 * 60);
+const CIMD_RETRY: Duration = Duration::from_secs(60);
+static CIMD_HOSTED: LazyLock<Mutex<HashMap<String, (bool, Instant)>>> =
+    LazyLock::new(Default::default);
 /// tting 공용 OAuth 연결은 tting 서버 쪽이 아직 없다 (09 C1). 열리면 서버가 알려 준 값으로 켠다.
 pub const TTING_SHARED_AVAILABLE: bool = false;
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
@@ -44,6 +47,8 @@ pub struct Env {
     pub secrets: Arc<dyn SecretStore>,
     pub clients: Arc<dyn ClientCache>,
     pub redirect_uri: String,
+    /// 보통 [`CIMD_URL`]. 시험은 로컬 주소를 넣는다.
+    pub cimd_url: String,
 }
 
 /// 연결할 곳: 정의된 제공자 또는 사용자 지정 MCP 주소.
@@ -226,6 +231,36 @@ fn tting_shared_client(def: Option<&Provider>, cfg: &Config) -> Option<String> {
     None
 }
 
+/// 인가 서버가 CIMD 를 받아도 문서를 실제로 내지 못하면 인가가 실패한다. 성공은 프로세스 동안, 실패는 잠깐 기억한다.
+pub async fn cimd_hosted(http: &dyn Http, url: &str) -> bool {
+    if let Some(&(ok, at)) = CIMD_HOSTED.lock().expect("cimd").get(url)
+        && (ok || at.elapsed() < CIMD_RETRY)
+    {
+        return ok;
+    }
+    let accept = [("Accept".to_string(), "application/json".to_string())];
+    let ok = match http.exchange("GET", url, &accept, None).await {
+        Ok(r) if r.ok() && r.json().get("client_id").and_then(Value::as_str) == Some(url) => true,
+        Ok(r) => {
+            tracing::info!(
+                url,
+                status = r.status,
+                "CIMD document not served; trying next method"
+            );
+            false
+        }
+        Err(e) => {
+            tracing::info!(url, error = %e, "CIMD document unreachable; trying next method");
+            false
+        }
+    };
+    CIMD_HOSTED
+        .lock()
+        .expect("cimd")
+        .insert(url.to_string(), (ok, Instant::now()));
+    ok
+}
+
 fn scope_for(t: &Target, auth: &AuthServer, write: bool) -> String {
     let mut wanted: Vec<&str> = t.def.map(|p| p.read_scopes.to_vec()).unwrap_or_default();
     if write {
@@ -303,7 +338,9 @@ impl Flows {
             }
             let client = match m {
                 Method::Preregistered => prereg.map(str::to_string),
-                Method::Cimd => who.auth.cimd_supported.then(|| CIMD_URL.to_string()),
+                Method::Cimd => (who.auth.cimd_supported
+                    && cimd_hosted(env.http.as_ref(), &env.cimd_url).await)
+                    .then(|| env.cimd_url.clone()),
                 Method::Dcr => match who.auth.registration_endpoint.clone() {
                     Some(ep) => Some(self.dcr_client(env, &who, &ep).await?),
                     None => None,
@@ -587,6 +624,11 @@ async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
             ops.extend(store::roster_ops(&env.cfg, src, email, &identity));
         }
         tting_os_config::edit_config_file(&env.paths, None, &ops)?;
+    } else if store::identity_of(&env.cfg.accounts[&name])
+        != (Some(identity.id.clone()), Some(identity.label.clone()))
+    {
+        let op = store::identity_op(&name, &identity);
+        tting_os_config::edit_config_file(&env.paths, None, &[op])?;
     }
     Ok(Connected {
         account: name,
@@ -667,24 +709,35 @@ fn text(v: &Value, ptr: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// `{user:{id,email,name}, workspace:{id,name}}` 또는 사용자 한 명 → `워크스페이스 · 이메일`.
+/// `{user:{id,email,name}, workspace:{id,name}}` · 사용자 한 명 · tting `whoami`(`{userId, workspaceId, email?, workspaceName?}`)
+/// → `워크스페이스 · 이메일`. tting 처럼 ID 만 오면 이름은 빈 채로 둔다.
 pub fn parse_identity(v: &Value) -> Option<Identity> {
     let u = v.get("user").or_else(|| v.get("bot")).unwrap_or(v);
-    let user = text(u, "/id").or_else(|| text(u, "/account_id"))?;
+    let ids_only = text(u, "/userId");
+    let user = text(u, "/id")
+        .or_else(|| text(u, "/account_id"))
+        .or_else(|| ids_only.clone())?;
     let email = text(u, "/email");
-    let name = text(u, "/name").or_else(|| text(u, "/login"));
-    let who = email.clone().or_else(|| name.clone())?;
+    let name = text(u, "/name")
+        .or_else(|| text(u, "/login"))
+        .or_else(|| text(u, "/userName"));
+    let who = email
+        .clone()
+        .or_else(|| name.clone())
+        .or_else(|| ids_only.map(|_| String::new()))?;
     let ws = v
         .get("workspace")
         .or_else(|| v.get("organization"))
         .unwrap_or(&Value::Null);
-    let (id, label) = match (text(ws, "/id"), text(ws, "/name")) {
-        (Some(w), Some(n)) => (format!("{w}:{user}"), format!("{n} · {who}")),
-        (Some(w), None) => (format!("{w}:{user}"), who),
-        (None, _) => (user, who),
+    let ws_id = text(ws, "/id").or_else(|| text(v, "/workspaceId"));
+    let ws_name = text(ws, "/name").or_else(|| text(v, "/workspaceName"));
+    let label = match ws_name {
+        Some(n) if who.is_empty() => n,
+        Some(n) => format!("{n} · {who}"),
+        None => who,
     };
     Some(Identity {
-        id,
+        id: ws_id.map_or(user.clone(), |w| format!("{w}:{user}")),
         label,
         email,
         name,
@@ -721,6 +774,14 @@ mod tests {
         let g = parse_identity(&json!({"id": "7", "login": "octo"})).unwrap();
         assert_eq!(g.label, "octo");
         assert!(parse_identity(&json!({"user": {"email": "a@b.c"}})).is_none());
+        assert!(parse_identity(&json!({"id": "7"})).is_none());
+        let t = parse_identity(&json!({"userId": "u-1", "workspaceId": "w-1"})).unwrap();
+        assert_eq!((t.id.as_str(), t.label.as_str()), ("w-1:u-1", ""));
+        let t = parse_identity(&json!({"userId": "u-1", "workspaceId": "w-1", "email": "ada@acme.test", "workspaceName": "Acme"})).unwrap();
+        assert_eq!(
+            (t.id.as_str(), t.label.as_str()),
+            ("w-1:u-1", "Acme · ada@acme.test")
+        );
     }
 
     #[test]

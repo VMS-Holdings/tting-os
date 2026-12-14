@@ -65,6 +65,7 @@ fn env(ctx: &Ctx) -> Env {
         secrets: ctx.secrets.clone(),
         clients: client_cache(ctx),
         redirect_uri: flow::redirect_uri(app_port(ctx)),
+        cimd_url: flow::CIMD_URL.into(),
     }
 }
 
@@ -247,7 +248,7 @@ pub async fn begin(ctx: &Arc<Ctx>, target: Target, req: Request) -> AppResult<Ou
 async fn callback(State(ctx): State<Arc<Ctx>>, Query(q): Query<CallbackQuery>) -> Response {
     let res = FLOWS.finish(&env(&ctx), q).await;
     let (status, ok, detail) = match &res {
-        Ok(c) => (StatusCode::OK, true, c.identity.label.clone()),
+        Ok(c) => (StatusCode::OK, true, who(&ctx, c)),
         Err(e @ (AppError::Invalid(_) | AppError::Forbidden(_))) => {
             (StatusCode::BAD_REQUEST, false, message(&ctx, e))
         }
@@ -264,13 +265,21 @@ fn message(ctx: &Ctx, e: &AppError) -> String {
     }
 }
 
+/// 이름 없이 ID 만 확인된 계정(tting)은 제공자 이름으로 보인다.
+fn who(ctx: &Ctx, c: &Connected) -> String {
+    match c.identity.label.as_str() {
+        "" => ctx.t(c.name_key, &Vars::new()),
+        l => l.to_string(),
+    }
+}
+
 fn connected(ctx: &Arc<Ctx>, res: AppResult<Connected>) {
     match res {
         Ok(c) => {
             let _ = ctx.reload_config();
             let mut v = Vars::new();
             v.insert("provider".into(), ctx.t(c.name_key, &Vars::new()).into());
-            v.insert("identity".into(), c.identity.label.clone().into());
+            v.insert("identity".into(), who(ctx, &c).into());
             ctx.events.emit("changed", json!({"scope": "accounts"}));
             ctx.events.emit(
                 "notice",
@@ -399,7 +408,7 @@ async fn list(ctx: &Arc<Ctx>) -> AppResult<Value> {
             method: store::extra(a, "method"),
             mcp_url: store::extra(a, "mcp_url"),
             vault: a.vault.clone(),
-            identity: store::identity_of(a).1,
+            identity: store::identity_of(a).1.filter(|l| !l.is_empty()),
             status,
             write: bundle.as_ref().is_some_and(|b| b.write),
             expires_at: bundle.and_then(|b| b.expires_at),

@@ -59,7 +59,7 @@ export default {
   'tting.status': () => ({
     signed_in: signedIn,
     state: signedIn ? 'signed_in' : 'signed_out',
-    identity: signedIn ? 'mcp.tting.ai' : null,
+    identity: signedIn ? 'Acme · ada@acme.test' : null,
     api_url: 'https://api.tting.ai',
     mcp_url: 'https://mcp.tting.ai/mcp',
     web_url: 'https://app.tting.ai',

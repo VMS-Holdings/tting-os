@@ -26,6 +26,8 @@ struct Shape {
     challenge: bool,
     metadata: bool,
     cimd: bool,
+    cimd_doc: bool,
+    tting_whoami: Option<&'static str>,
     dcr: bool,
     dcr_secret: bool,
     device: bool,
@@ -39,6 +41,8 @@ impl Default for Shape {
             challenge: true,
             metadata: true,
             cimd: false,
+            cimd_doc: false,
+            tting_whoami: None,
             dcr: true,
             dcr_secret: false,
             device: false,
@@ -56,6 +60,7 @@ struct Fake {
     code_exchanges: AtomicUsize,
     refreshes: AtomicUsize,
     registrations: AtomicUsize,
+    cimd_gets: AtomicUsize,
     device_polls: AtomicUsize,
     token_forms: Mutex<Vec<HashMap<String, String>>>,
     revoked: Mutex<Vec<String>>,
@@ -107,7 +112,12 @@ async fn mcp(State(f): S, h: HeaderMap, Json(m): Json<Value>) -> Response {
         "initialize" => json!({"protocolVersion": "2025-06-18", "capabilities": {}}),
         "tools/list" => json!({"tools": [{"name": "whoami"}, {"name": "search"}]}),
         "tools/call" => {
-            let me = json!({"user": {"id": "u1", "email": "ada@acme.test", "name": "Ada"}, "workspace": {"id": "w1", "name": "Acme"}});
+            let me = match f.shape().tting_whoami {
+                Some(w) => serde_json::from_str(w).unwrap(),
+                None => {
+                    json!({"user": {"id": "u1", "email": "ada@acme.test", "name": "Ada"}, "workspace": {"id": "w1", "name": "Acme"}})
+                }
+            };
             json!({"content": [{"type": "text", "text": me.to_string()}]})
         }
         _ => return StatusCode::ACCEPTED.into_response(),
@@ -143,6 +153,14 @@ async fn asm(State(f): S) -> Response {
         m["device_authorization_endpoint"] = json!(format!("{b}/device"));
     }
     Json(m).into_response()
+}
+
+async fn cimd_doc(State(f): S) -> Response {
+    f.cimd_gets.fetch_add(1, Ordering::SeqCst);
+    if !f.shape().cimd_doc {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    Json(json!({"client_id": format!("{}/oauth/client.json", f.base()), "token_endpoint_auth_method": "none"})).into_response()
 }
 
 async fn register(State(f): S, Json(body): Json<Value>) -> Response {
@@ -214,6 +232,7 @@ async fn fake(shape: Shape) -> Arc<Fake> {
         .route("/.well-known/oauth-protected-resource", get(prm))
         .route("/.well-known/oauth-authorization-server", get(asm))
         .route("/register", post(register))
+        .route("/oauth/client.json", get(cimd_doc))
         .route("/token", post(token))
         .route("/device", post(device))
         .route("/revoke", post(revoke))
@@ -246,6 +265,7 @@ fn rig_with(cfg_text: &str, store: Arc<MemoryStore>) -> Rig {
         secrets: store.clone(),
         clients: clients.clone(),
         redirect_uri: "http://127.0.0.1:7990/oauth/callback".into(),
+        cimd_url: "http://127.0.0.1:9/oauth/client.json".into(),
     };
     Rig {
         _tmp: tmp,
@@ -406,21 +426,133 @@ async fn s1_no_challenge_then_no_oauth() {
 async fn s2_cimd_skips_registration() {
     let f = fake(Shape {
         cimd: true,
+        cimd_doc: true,
         ..Default::default()
     })
     .await;
-    let r = rig(CONFIG);
+    let mut r = rig(CONFIG);
+    r.env.cimd_url = format!("{}/oauth/client.json", f.base());
     let t = Target::custom(&format!("{}/mcp", f.base())).unwrap();
     let (o, _) = r.flows.begin(&r.env, t, Request::default()).await.unwrap();
     let url = browser_url(&o);
-    assert_eq!(
-        query(&url, "client_id").as_deref(),
-        Some(tting_os_accounts::flow::CIMD_URL)
-    );
+    assert_eq!(query(&url, "client_id"), Some(r.env.cimd_url.clone()));
     assert_eq!(f.registrations.load(Ordering::SeqCst), 0);
     let doc: Value = serde_json::from_str(include_str!("../../../../oauth/client.json")).unwrap();
     assert_eq!(doc["client_id"], tting_os_accounts::flow::CIMD_URL);
     assert_eq!(doc["token_endpoint_auth_method"], "none");
+}
+
+/// 실측(2026-12-14): 인가 서버가 CIMD 를 받아도 우리 문서가 없으면(404 · 연결 실패) DCR 로 간다.
+#[tokio::test]
+async fn s2_cimd_document_missing_falls_back_to_dcr() {
+    let f = fake(Shape {
+        cimd: true,
+        ..Default::default()
+    })
+    .await;
+    let mut r = rig(CONFIG);
+    r.env.cimd_url = format!("{}/oauth/client.json", f.base());
+    let t = Target::custom(&format!("{}/mcp", f.base())).unwrap();
+    for _ in 0..2 {
+        let (o, _) = r
+            .flows
+            .begin(&r.env, t.clone(), Request::default())
+            .await
+            .unwrap();
+        assert!(matches!(
+            o,
+            Outcome::Browser {
+                method: Method::Dcr,
+                ..
+            }
+        ));
+        assert_eq!(
+            query(&browser_url(&o), "client_id").as_deref(),
+            Some("dyn-1")
+        );
+    }
+    assert_eq!(f.cimd_gets.load(Ordering::SeqCst), 1);
+    let e = r
+        .flows
+        .begin(
+            &r.env,
+            t.clone(),
+            Request {
+                method: Some(Method::Cimd),
+                ..Default::default()
+            },
+        )
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(e.key(), Some("server.error.oauth_method_unavailable"));
+
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    r.env.cimd_url = format!("http://{}/oauth/client.json", l.local_addr().unwrap());
+    drop(l);
+    let (o, _) = r.flows.begin(&r.env, t, Request::default()).await.unwrap();
+    assert!(matches!(
+        o,
+        Outcome::Browser {
+            method: Method::Dcr,
+            ..
+        }
+    ));
+}
+
+async fn tting_sign_in(r: &Rig, f: &Fake) -> tting_os_accounts::flow::Connected {
+    let target = Target {
+        provider: providers::TTING.id.into(),
+        mcp_url: format!("{}/mcp", f.base()),
+        def: Some(&providers::TTING),
+    };
+    let req = Request {
+        account: Some("tting".into()),
+        ..Default::default()
+    };
+    let (o, _) = r.flows.begin(&r.env, target, req).await.unwrap();
+    let url = browser_url(&o);
+    r.flows
+        .finish(
+            &r.env,
+            CallbackQuery {
+                state: query(&url, "state"),
+                code: Some("c".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+}
+
+/// tting 로그인: 계정 표시는 서버 주소가 아니라 `whoami` 결과. 다시 로그인하면 표시도 바뀐다.
+#[tokio::test]
+async fn tting_identity_from_whoami() {
+    let f = fake(Shape {
+        tting_whoami: Some(r#"{"userId": "u-1", "workspaceId": "w-1"}"#),
+        ..Default::default()
+    })
+    .await;
+    let mut r = rig(CONFIG);
+    let done = tting_sign_in(&r, &f).await;
+    assert_eq!(done.account, "tting");
+    assert_eq!(done.identity.id, "w-1:u-1");
+    assert_eq!(done.identity.label, "");
+
+    *f.shape.lock().unwrap() = Some(Shape {
+        tting_whoami: Some(
+            r#"{"userId": "u-1", "workspaceId": "w-1", "email": "ada@acme.test", "workspaceName": "Acme"}"#,
+        ),
+        ..Default::default()
+    });
+    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+    let again = tting_sign_in(&r, &f).await;
+    assert_eq!(again.identity.label, "Acme · ada@acme.test");
+    let cfg = tting_os_config::load(&r.env.paths).unwrap();
+    assert_eq!(
+        store::identity_of(&cfg.accounts["tting"]),
+        (Some("w-1:u-1".into()), Some("Acme · ada@acme.test".into()))
+    );
 }
 
 /// 시나리오 3: DCR 응답의 client_secret 은 버린다 (다시 한 번 등록해 보고, 어디에도 저장하지 않는다).
