@@ -9,7 +9,6 @@ tting-os-base.workspace = true
 tting-os-platform.workspace = true
 tting-os-config.workspace = true
 tting-os-db.workspace = true
-sqlx.workspace = true
 tting-os-runtime.workspace = true
 tting-os-skills.workspace = true
 serde_yaml.workspace = true
@@ -34,7 +33,7 @@ testing = []
 
 [dev-dependencies]
 tting-os-chat = { path = ".", features = ["testing"] }
-tting-os-db = { workspace = true, features = ["testing"] }
+tting-os-db.workspace = true
 tempfile.workspace = true
 tting-os-testkit.workspace = true
 proptest.workspace = true

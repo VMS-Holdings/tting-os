@@ -5,10 +5,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::chat_models::{Engine, engine_of_model};
 use tting_os_base::{AppError, AppResult, ids::new_id, refs::to_ref};
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, FromRow, PgPool};
+use tting_os_db::rusqlite::types::Value as SqlValue;
+use tting_os_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
+use tting_os_db::{Json, Ms, Op, RowExt, Store, all, exec, first, outbox, scalar};
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
     pub id: String,
     pub kind: String,
@@ -22,7 +23,7 @@ pub struct Session {
     pub transcript_path: Option<String>,
     pub started_at: DateTime<Utc>,
     pub last_at: DateTime<Utc>,
-    pub turns: i32,
+    pub turns: i64,
     pub cost_usd: f64,
     pub done_at: Option<DateTime<Utc>>,
     pub deleted_at: Option<DateTime<Utc>>,
@@ -31,9 +32,33 @@ pub struct Session {
     pub merged_sent: Vec<String>,
 }
 
-const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, cwd, project, model, transcript_path, started_at, last_at, turns, cost_usd::float8 AS cost_usd, done_at, deleted_at, engine_started, carry_over, merged_sent";
+const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, cwd, project, model, transcript_path, started_at, last_at, turns, cost_usd, done_at, deleted_at, engine_started, carry_over, merged_sent";
 
 impl Session {
+    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+        Ok(Self {
+            id: r.get("id")?,
+            kind: r.get("kind")?,
+            claude_session_id: r.get("claude_session_id")?,
+            task_id: r.get("task_id")?,
+            date: r.get("date")?,
+            title: r.get("title")?,
+            cwd: r.get("cwd")?,
+            project: r.get("project")?,
+            model: r.get("model")?,
+            transcript_path: r.get("transcript_path")?,
+            started_at: r.time("started_at")?,
+            last_at: r.time("last_at")?,
+            turns: r.get("turns")?,
+            cost_usd: r.get("cost_usd")?,
+            done_at: r.time_opt("done_at")?,
+            deleted_at: r.time_opt("deleted_at")?,
+            engine_started: r.get("engine_started")?,
+            carry_over: r.get("carry_over")?,
+            merged_sent: r.json("merged_sent")?,
+        })
+    }
+
     pub fn engine(&self) -> Engine {
         engine_of_model(self.model.as_deref().unwrap_or(""))
     }
@@ -52,14 +77,27 @@ impl Session {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Message {
     pub session_id: String,
-    pub seq: i32,
+    pub seq: i64,
     pub role: String,
     pub text: Option<String>,
     pub meta: Value,
     pub at: DateTime<Utc>,
+}
+
+impl Message {
+    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+        Ok(Self {
+            session_id: r.get("session_id")?,
+            seq: r.get("seq")?,
+            role: r.get("role")?,
+            text: r.get("text")?,
+            meta: r.json("meta")?,
+            at: r.time("at")?,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -93,57 +131,85 @@ fn new_uuid() -> String {
     )
 }
 
-pub async fn create(pool: &PgPool, s: NewSession) -> AppResult<Session> {
+fn not_found(id: &str) -> AppError {
+    AppError::not_found(format!("conversation {id}")).keyed(
+        "server.error.chat_not_found",
+        "session",
+        id,
+    )
+}
+
+/// 세션 한 행을 바꾸는 UPDATE 한 번.
+async fn update<P>(db: &Store, sql: &'static str, args: P) -> AppResult<usize>
+where
+    P: tting_os_db::rusqlite::Params + Send + 'static,
+{
+    db.write(move |tx| exec(tx, sql, args)).await
+}
+
+pub fn insert(tx: &Transaction<'_>, s: &NewSession) -> AppResult<Session> {
     if !matches!(s.kind.as_str(), "app" | "run" | "terminal") {
         return Err(AppError::invalid(format!(
             "unknown conversation kind: {}",
             s.kind
         )));
     }
-    sqlx::query_as::<_, Session>(&format!(
-        "INSERT INTO chat_sessions (id, kind, claude_session_id, task_id, date, title, cwd, project, model, started_at, last_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now(), now()) RETURNING {SESSION_COLS}"
-    ))
-    .bind(new_id())
-    .bind(&s.kind)
-    .bind(new_uuid())
-    .bind(&s.task_id)
-    .bind(tting_os_base::time::today_kst())
-    .bind(&s.title)
-    .bind(&s.cwd)
-    .bind(&s.project)
-    .bind(&s.model)
-    .fetch_one(pool)
-    .await
-    .map_err(db_err)
+    first(
+        tx,
+        &format!(
+            "INSERT INTO chat_sessions (id, kind, claude_session_id, task_id, date, title, cwd, project, model, started_at, last_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10) RETURNING {SESSION_COLS}"
+        ),
+        params![
+            new_id(),
+            s.kind,
+            new_uuid(),
+            s.task_id,
+            tting_os_base::time::today_kst(),
+            s.title,
+            s.cwd,
+            s.project,
+            s.model,
+            Ms::now()
+        ],
+        Session::from_row,
+    )?
+    .ok_or_else(|| AppError::internal("insert returned no row"))
 }
 
-pub async fn get(pool: &PgPool, id: &str) -> AppResult<Session> {
-    sqlx::query_as::<_, Session>(&format!(
-        "SELECT {SESSION_COLS} FROM chat_sessions WHERE id = $1"
-    ))
-    .bind(id)
-    .fetch_optional(pool)
-    .await
-    .map_err(db_err)?
-    .ok_or_else(|| {
-        AppError::not_found(format!("conversation {id}")).keyed(
-            "server.error.chat_not_found",
-            "session",
-            id,
-        )
-    })
+pub async fn create(db: &Store, s: NewSession) -> AppResult<Session> {
+    db.write(move |tx| insert(tx, &s)).await
+}
+
+pub fn get_in(c: &Connection, id: &str) -> AppResult<Session> {
+    first(
+        c,
+        &format!("SELECT {SESSION_COLS} FROM chat_sessions WHERE id = ?1"),
+        [id],
+        Session::from_row,
+    )?
+    .ok_or_else(|| not_found(id))
+}
+
+pub async fn get(db: &Store, id: &str) -> AppResult<Session> {
+    let id = id.to_owned();
+    db.read(move |c| get_in(c, &id)).await
 }
 
 /// 할 일의 Task Chat (kind='app', 1:1).
-pub async fn task_chat(pool: &PgPool, task_id: &str) -> AppResult<Option<Session>> {
-    sqlx::query_as::<_, Session>(&format!(
-        "SELECT {SESSION_COLS} FROM chat_sessions WHERE kind = 'app' AND task_id = $1 AND deleted_at IS NULL ORDER BY started_at LIMIT 1"
-    ))
-    .bind(task_id)
-    .fetch_optional(pool)
+pub async fn task_chat(db: &Store, task_id: &str) -> AppResult<Option<Session>> {
+    let task_id = task_id.to_owned();
+    db.read(move |c| {
+        first(
+            c,
+            &format!(
+                "SELECT {SESSION_COLS} FROM chat_sessions WHERE kind = 'app' AND task_id = ?1 AND deleted_at IS NULL ORDER BY started_at LIMIT 1"
+            ),
+            [&task_id],
+            Session::from_row,
+        )
+    })
     .await
-    .map_err(db_err)
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -155,71 +221,79 @@ pub struct RoomFilter {
     pub limit: Option<i64>,
 }
 
-pub async fn list(pool: &PgPool, f: &RoomFilter) -> AppResult<Vec<Session>> {
-    let mut qb = sqlx::QueryBuilder::<sqlx::Postgres>::new(format!(
-        "SELECT {SESSION_COLS} FROM chat_sessions WHERE deleted_at IS NULL"
-    ));
+pub fn list_in(c: &Connection, f: &RoomFilter) -> AppResult<Vec<Session>> {
+    let mut sql = format!("SELECT {SESSION_COLS} FROM chat_sessions WHERE deleted_at IS NULL");
+    let mut args: Vec<SqlValue> = Vec::new();
     match f.kind.as_deref() {
         Some("all") => {}
         Some(k) => {
-            qb.push(" AND kind = ").push_bind(k.to_string());
+            sql.push_str(" AND kind = ?");
+            args.push(k.to_string().into());
         }
-        None => {
-            qb.push(" AND kind = 'app'");
-        }
+        None => sql.push_str(" AND kind = 'app'"),
     }
     if let Some(d) = f.date {
-        qb.push(" AND date = ").push_bind(d);
+        sql.push_str(" AND date = ?");
+        args.push(d.to_string().into());
     }
     if let Some(t) = &f.task {
-        qb.push(" AND task_id = ")
-            .push_bind(tting_os_base::refs::parse_ref(t)?);
+        sql.push_str(" AND task_id = ?");
+        args.push(tting_os_base::refs::parse_ref(t)?.into());
     }
-    qb.push(" ORDER BY last_at DESC LIMIT ")
-        .push_bind(f.limit.unwrap_or(100).clamp(1, 500));
-    qb.build_query_as::<Session>()
-        .fetch_all(pool)
-        .await
-        .map_err(db_err)
+    sql.push_str(" ORDER BY last_at DESC LIMIT ?");
+    args.push(f.limit.unwrap_or(100).clamp(1, 500).into());
+    all(c, &sql, params_from_iter(args), Session::from_row)
 }
 
-/// 메시지 하나 저장. 세션별 advisory 잠금으로 `seq` 경합을 막는다.
+pub async fn list(db: &Store, f: &RoomFilter) -> AppResult<Vec<Session>> {
+    let f = f.clone();
+    db.read(move |c| list_in(c, &f)).await
+}
+
+/// 메시지 하나 저장. `BEGIN IMMEDIATE` 로 파일 쓰기 잠금을 잡은 뒤 순번을 매기므로 `seq` 가 엇갈리지 않는다.
 pub async fn add_message(
-    pool: &PgPool,
+    db: &Store,
     session_id: &str,
     role: &str,
     text: Option<&str>,
     meta: Value,
-) -> AppResult<i32> {
-    let mut tx = pool.begin().await.map_err(db_err)?;
-    tting_os_db::advisory_xact_lock(&mut tx, &format!("chat_msg:{session_id}")).await?;
-    let (seq,): (i32,) =
-        sqlx::query_as("SELECT COALESCE(max(seq), 0) + 1 FROM chat_messages WHERE session_id = $1")
-            .bind(session_id)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(db_err)?;
-    sqlx::query("INSERT INTO chat_messages (session_id, seq, role, text, meta, at) VALUES ($1,$2,$3,$4,$5, now())")
-        .bind(session_id)
-        .bind(seq)
-        .bind(role)
-        .bind(text.map(tting_os_scrub::scrub))
-        .bind(meta)
-        .execute(&mut *tx)
-        .await
-        .map_err(db_err)?;
-    sqlx::query("UPDATE chat_sessions SET last_at = now() WHERE id = $1")
-        .bind(session_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(db_err)?;
-    tx.commit().await.map_err(db_err)?;
-    Ok(seq)
+) -> AppResult<i64> {
+    let (session_id, role, text) = (
+        session_id.to_owned(),
+        role.to_owned(),
+        text.map(tting_os_scrub::scrub),
+    );
+    db.write(move |tx| {
+        let seq: i64 = scalar(
+            tx,
+            "SELECT COALESCE(max(seq), 0) + 1 FROM chat_messages WHERE session_id = ?1",
+            [&session_id],
+        )?;
+        let now = Ms::now();
+        exec(
+            tx,
+            "INSERT INTO chat_messages (session_id, seq, role, text, meta, at) VALUES (?1,?2,?3,?4,?5,?6)",
+            params![session_id, seq, role, text, Json(&meta), now],
+        )?;
+        exec(
+            tx,
+            "UPDATE chat_sessions SET last_at = ?2 WHERE id = ?1",
+            params![session_id, now],
+        )?;
+        outbox(tx, "chat_messages", &message_key(&session_id, seq), Op::Upsert)?;
+        Ok(seq)
+    })
+    .await
+}
+
+/// 검색 색인 변경 기록의 `chat_messages` 키.
+pub fn message_key(session_id: &str, seq: i64) -> String {
+    format!("{session_id}/{seq}")
 }
 
 /// 도구 단계의 결과 표시 (`meta.tool.isError` · `background`).
 pub async fn mark_tool_result(
-    pool: &PgPool,
+    db: &Store,
     session_id: &str,
     tool_id: &str,
     is_error: bool,
@@ -229,174 +303,177 @@ pub async fn mark_tool_result(
     if let Some(b) = background {
         patch["background"] = json!(b);
     }
-    sqlx::query(
-        "UPDATE chat_messages SET meta = jsonb_set(meta, '{tool}', (meta->'tool') || $3::jsonb)
-         WHERE session_id = $1 AND role = 'tool' AND meta->'tool'->>'id' = $2",
+    update(
+        db,
+        "UPDATE chat_messages SET meta = json_set(meta, '$.tool', json_patch(COALESCE(meta -> '$.tool', '{}'), ?3))
+         WHERE session_id = ?1 AND role = 'tool' AND meta ->> '$.tool.id' = ?2",
+        (session_id.to_owned(), tool_id.to_owned(), Json(patch)),
     )
-    .bind(session_id)
-    .bind(tool_id)
-    .bind(patch)
-    .execute(pool)
-    .await
-    .map_err(db_err)?;
+    .await?;
     Ok(())
 }
 
 pub async fn messages(
-    pool: &PgPool,
+    db: &Store,
     session_id: &str,
-    before_seq: Option<i32>,
+    before_seq: Option<i64>,
     limit: i64,
 ) -> AppResult<Vec<Message>> {
-    let mut rows = sqlx::query_as::<_, Message>(
-        "SELECT session_id, seq, role, text, meta, at FROM chat_messages
-         WHERE session_id = $1 AND ($2::int IS NULL OR seq < $2) ORDER BY seq DESC LIMIT $3",
-    )
-    .bind(session_id)
-    .bind(before_seq)
-    .bind(limit.clamp(1, 1000))
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)?;
+    let session_id = session_id.to_owned();
+    let mut rows = db
+        .read(move |c| {
+            all(
+                c,
+                "SELECT session_id, seq, role, text, meta, at FROM chat_messages
+                 WHERE session_id = ?1 AND (?2 IS NULL OR seq < ?2) ORDER BY seq DESC LIMIT ?3",
+                params![session_id, before_seq, limit.clamp(1, 1000)],
+                Message::from_row,
+            )
+        })
+        .await?;
     rows.reverse();
     Ok(rows)
 }
 
 /// 턴 하나가 끝났다 (`turns + 1`, 비용 누적).
-pub async fn finish_turn(pool: &PgPool, id: &str, cost_delta: f64) -> AppResult<()> {
-    sqlx::query(
-        "UPDATE chat_sessions SET turns = turns + 1, cost_usd = cost_usd + ($2::float8)::numeric, last_at = now(), engine_started = true WHERE id = $1",
+pub async fn finish_turn(db: &Store, id: &str, cost_delta: f64) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET turns = turns + 1, cost_usd = cost_usd + ?2, last_at = ?3, engine_started = 1 WHERE id = ?1",
+        (id.to_owned(), cost_delta.max(0.0), Ms::now()),
     )
-    .bind(id)
-    .bind(cost_delta.max(0.0))
-    .execute(pool)
-    .await
-    .map_err(db_err)?;
+    .await?;
     Ok(())
 }
 
-pub async fn set_engine_session(pool: &PgPool, id: &str, engine_session_id: &str) -> AppResult<()> {
-    sqlx::query(
-        "UPDATE chat_sessions SET claude_session_id = $2, engine_started = true WHERE id = $1",
+pub async fn set_engine_session(db: &Store, id: &str, engine_session_id: &str) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET claude_session_id = ?2, engine_started = 1 WHERE id = ?1",
+        (id.to_owned(), engine_session_id.to_owned()),
     )
-    .bind(id)
-    .bind(engine_session_id)
-    .execute(pool)
-    .await
-    .map_err(db_err)?;
+    .await?;
     Ok(())
 }
 
-pub async fn set_carry_over(pool: &PgPool, id: &str, on: bool) -> AppResult<()> {
-    sqlx::query("UPDATE chat_sessions SET carry_over = $2 WHERE id = $1")
-        .bind(id)
-        .bind(on)
-        .execute(pool)
-        .await
-        .map_err(db_err)?;
+pub async fn set_carry_over(db: &Store, id: &str, on: bool) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET carry_over = ?2 WHERE id = ?1",
+        (id.to_owned(), on),
+    )
+    .await?;
     Ok(())
 }
 
-pub async fn set_model(pool: &PgPool, id: &str, model: &str) -> AppResult<()> {
-    sqlx::query("UPDATE chat_sessions SET model = $2 WHERE id = $1")
-        .bind(id)
-        .bind(model)
-        .execute(pool)
-        .await
-        .map_err(db_err)?;
+pub async fn set_model(db: &Store, id: &str, model: &str) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET model = ?2 WHERE id = ?1",
+        (id.to_owned(), model.to_owned()),
+    )
+    .await?;
     Ok(())
 }
 
 /// 엔진을 갈아탄다 (work_handoff): 새 엔진 세션으로 시작하고 앞 대화를 이월한다.
-pub async fn switch_engine(pool: &PgPool, id: &str, model: &str) -> AppResult<()> {
-    sqlx::query("UPDATE chat_sessions SET model = $2, claude_session_id = $3, engine_started = false, carry_over = true WHERE id = $1")
-        .bind(id)
-        .bind(model)
-        .bind(new_uuid())
-        .execute(pool)
-        .await
-        .map_err(db_err)?;
-    Ok(())
-}
-
-pub async fn set_done(pool: &PgPool, id: &str, done: bool) -> AppResult<()> {
-    sqlx::query(
-        "UPDATE chat_sessions SET done_at = CASE WHEN $2 THEN now() ELSE NULL END WHERE id = $1",
+pub async fn switch_engine(db: &Store, id: &str, model: &str) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET model = ?2, claude_session_id = ?3, engine_started = 0, carry_over = 1 WHERE id = ?1",
+        (id.to_owned(), model.to_owned(), new_uuid()),
     )
-    .bind(id)
-    .bind(done)
-    .execute(pool)
-    .await
-    .map_err(db_err)?;
+    .await?;
     Ok(())
 }
 
-pub async fn soft_delete(pool: &PgPool, id: &str) -> AppResult<()> {
-    sqlx::query("UPDATE chat_sessions SET deleted_at = now() WHERE id = $1")
-        .bind(id)
-        .execute(pool)
-        .await
-        .map_err(db_err)?;
+pub async fn set_done(db: &Store, id: &str, done: bool) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET done_at = CASE WHEN ?2 THEN ?3 ELSE NULL END WHERE id = ?1",
+        (id.to_owned(), done, Ms::now()),
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn soft_delete(db: &Store, id: &str) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET deleted_at = ?2 WHERE id = ?1",
+        (id.to_owned(), Ms::now()),
+    )
+    .await?;
     Ok(())
 }
 
 /// 자유 대화에서 할 일이 생기면 그 할 일에 귀속시킨다.
-pub async fn link_task(pool: &PgPool, id: &str, task_id: &str) -> AppResult<bool> {
-    let r = sqlx::query(
-        "UPDATE chat_sessions SET task_id = $2 WHERE id = $1 AND task_id IS NULL AND kind = 'app'",
+pub async fn link_task(db: &Store, id: &str, task_id: &str) -> AppResult<bool> {
+    let n = update(
+        db,
+        "UPDATE chat_sessions SET task_id = ?2 WHERE id = ?1 AND task_id IS NULL AND kind = 'app'",
+        (id.to_owned(), task_id.to_owned()),
     )
-    .bind(id)
-    .bind(task_id)
-    .execute(pool)
-    .await
-    .map_err(db_err)?;
-    Ok(r.rows_affected() > 0)
+    .await?;
+    Ok(n > 0)
 }
 
-pub async fn set_title_if_empty(pool: &PgPool, id: &str, title: &str) -> AppResult<()> {
-    sqlx::query(
-        "UPDATE chat_sessions SET title = $2 WHERE id = $1 AND (title IS NULL OR title = '')",
+pub async fn set_title_if_empty(db: &Store, id: &str, title: &str) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET title = ?2 WHERE id = ?1 AND (title IS NULL OR title = '')",
+        (id.to_owned(), title.to_owned()),
     )
-    .bind(id)
-    .bind(title)
-    .execute(pool)
-    .await
-    .map_err(db_err)?;
+    .await?;
     Ok(())
 }
 
 /// 아직 이 방에 넣지 않은 병합 요약. task_merges 는 읽기만 한다.
 pub async fn unsent_merged_summaries(
-    pool: &PgPool,
+    db: &Store,
     s: &Session,
 ) -> AppResult<Vec<(String, String, String)>> {
-    let Some(task) = &s.task_id else {
+    let Some(task) = s.task_id.clone() else {
         return Ok(vec![]);
     };
-    sqlx::query_as::<_, (String, String, String)>(
-        "SELECT merged_id, COALESCE(title,''), summary FROM task_merges
-         WHERE keep_id = $1 AND state = 'done' AND summary IS NOT NULL AND NOT (merged_id = ANY($2)) ORDER BY merged_at",
-    )
-    .bind(task)
-    .bind(&s.merged_sent)
-    .fetch_all(pool)
+    let sent = Json(s.merged_sent.clone());
+    db.read(move |c| {
+        all(
+            c,
+            "SELECT merged_id, COALESCE(title,''), summary FROM task_merges
+             WHERE keep_id = ?1 AND state = 'done' AND summary IS NOT NULL
+               AND merged_id NOT IN (SELECT value FROM json_each(?2)) ORDER BY merged_at",
+            params![task, sent],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+    })
     .await
-    .map_err(db_err)
 }
 
-pub async fn mark_merged_sent(pool: &PgPool, id: &str, merged: &[String]) -> AppResult<()> {
-    sqlx::query("UPDATE chat_sessions SET merged_sent = merged_sent || $2 WHERE id = $1")
-        .bind(id)
-        .bind(merged)
-        .execute(pool)
-        .await
-        .map_err(db_err)?;
-    Ok(())
+pub async fn mark_merged_sent(db: &Store, id: &str, merged: &[String]) -> AppResult<()> {
+    let (id, merged) = (id.to_owned(), merged.to_vec());
+    db.write(move |tx| {
+        let mut sent: Vec<String> = first(
+            tx,
+            "SELECT merged_sent FROM chat_sessions WHERE id = ?1",
+            [&id],
+            |r| r.json("merged_sent"),
+        )?
+        .ok_or_else(|| not_found(&id))?;
+        sent.extend(merged);
+        exec(
+            tx,
+            "UPDATE chat_sessions SET merged_sent = ?2 WHERE id = ?1",
+            params![id, Json(sent)],
+        )?;
+        Ok(())
+    })
+    .await
 }
 
 /// 대화 전체 텍스트 (병합 요약·이월 기록용). 도구 단계는 한 줄 요약만.
 pub async fn transcript_text(
-    pool: &PgPool,
+    pool: &Store,
     session_id: &str,
     max_chars: usize,
 ) -> AppResult<String> {

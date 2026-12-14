@@ -1,12 +1,10 @@
 use serde_json::json;
 use tting_os_app::tasks::{self, NewTask};
-use tting_os_db::Db;
+use tting_os_db::{DbFile, Op};
 
 #[tokio::test]
 async fn create_status_meta_roundtrip() {
-    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
-        return;
-    };
+    let pool = tting_os_testkit::sqlite(DbFile::App).await;
     let t = tasks::create(
         &pool,
         NewTask {
@@ -44,4 +42,33 @@ async fn create_status_meta_roundtrip() {
             .is_none()
     );
     assert!(tasks::set_status(&pool, &t.id, "nope").await.is_err());
+}
+
+#[tokio::test]
+async fn item_writes_leave_outbox_rows() {
+    let pool = tting_os_testkit::sqlite(DbFile::App).await;
+    let t = tasks::create(
+        &pool,
+        NewTask {
+            title: "색인될 일".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    tasks::set_status(&pool, &t.id, "done").await.unwrap();
+    assert_eq!(tasks::delete(&pool, &t.id).await.unwrap(), "deleted");
+    let rows = pool.outbox_since(0, 10).await.unwrap();
+    let ops: Vec<(&str, &str, Op)> = rows
+        .iter()
+        .map(|r| (r.table.as_str(), r.key.as_str(), r.op))
+        .collect();
+    assert_eq!(
+        ops,
+        [
+            ("items", t.id.as_str(), Op::Upsert),
+            ("items", t.id.as_str(), Op::Upsert),
+            ("items", t.id.as_str(), Op::Delete),
+        ]
+    );
 }

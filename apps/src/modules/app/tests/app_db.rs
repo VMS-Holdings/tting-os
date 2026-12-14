@@ -1,27 +1,29 @@
-//! app RPC · MCP 도구 시험. DB 시험은 `TTING_OS_TEST_PG_URL` 일 때만.
+//! app RPC · MCP 도구 시험.
 
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_db::Db;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::rusqlite::params;
+use tting_os_db::{Ms, Store, all, exec, scalar};
 use tting_os_mcp::{ToolCtx, ToolRegistry};
 use tting_os_runtime::Ctx;
 use tting_os_testkit::{Pools, TestCtx};
 
-fn ctx(pool: Option<PgPool>) -> TestCtx {
-    TestCtx::new(
-        "people:
+const CONFIG: &str = "people:
   - {handle: alex, name: Alex, me: true}
   - {handle: mina, name: Mina}
 outputs:
   slack_dm_user: U0ME
-",
-        Pools {
-            app: pool,
-            ..Default::default()
-        },
-    )
+";
+
+fn ctx() -> TestCtx {
+    TestCtx::new(CONFIG, Pools::default())
+}
+
+async fn db_ctx() -> (TestCtx, Store) {
+    let t = TestCtx::sqlite(CONFIG).await;
+    let db = t.ctx.app_sqlite().unwrap().clone();
+    (t, db)
 }
 
 fn registry(c: &Arc<Ctx>) -> ToolRegistry {
@@ -32,7 +34,7 @@ fn registry(c: &Arc<Ctx>) -> ToolRegistry {
 
 #[test]
 fn tools_register_against_real_skills() {
-    let t = ctx(None);
+    let t = ctx();
     let c = t.ctx.clone();
     let reg = registry(&c);
     let mut names = reg.names();
@@ -88,7 +90,7 @@ fn tools_register_against_real_skills() {
 
 #[tokio::test]
 async fn workspaces_list_falls_back_to_default() {
-    let t = ctx(None);
+    let t = ctx();
     let c = t.ctx.clone();
     let w = call(&c, "workspaces.list", json!({})).await;
     assert_eq!(w["items"], json!([{"name": "default", "projects": []}]));
@@ -103,10 +105,7 @@ async fn call(c: &Arc<Ctx>, m: &str, a: Value) -> Value {
 
 #[tokio::test]
 async fn capture_decide_undo_move_delete() {
-    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
-        return;
-    };
-    let t = ctx(Some(pool.clone()));
+    let (t, pool) = db_ctx().await;
     let c = t.ctx.clone();
     let mut rx = c.events.subscribe();
     let t = call(&c, "app.capture", json!({"title": "캐시 점검 https://linear.app/x/issue/AD-7.", "body": "참고 https://github.com/a/b/pull/3"})).await;
@@ -203,17 +202,21 @@ async fn capture_decide_undo_move_delete() {
     // 지우기 — 원문 있는 할 일은 묘비
     let del = call(&c, "app.delete", json!({"ref": ext.r#ref()})).await;
     assert_eq!(del["result"], "deleted");
-    let (n,): (i64,) = sqlx::query_as(
-        "SELECT count(*) FROM task_tombstones WHERE source='slack' AND source_id='C1/p1'",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let n: i64 = pool
+        .read(|c| {
+            scalar(
+                c,
+                "SELECT count(*) FROM task_tombstones WHERE source='slack' AND source_id='C1/p1'",
+                [],
+            )
+        })
+        .await
+        .unwrap();
     assert_eq!(n, 1);
     let del = call(&c, "app.delete", json!({"ref": r})).await;
     assert_eq!(del["result"], "deleted");
-    let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM task_tombstones")
-        .fetch_one(&pool)
+    let n: i64 = pool
+        .read(|c| scalar(c, "SELECT count(*) FROM task_tombstones", []))
         .await
         .unwrap();
     assert_eq!(n, 1);
@@ -221,10 +224,7 @@ async fn capture_decide_undo_move_delete() {
 
 #[tokio::test]
 async fn finish_enqueues_outputs_once() {
-    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
-        return;
-    };
-    let t = ctx(Some(pool.clone()));
+    let (t, pool) = db_ctx().await;
     let c = t.ctx.clone();
     let t = call(&c, "app.capture", json!({"title": "광고 리포트 수정"})).await;
     let id = t["id"].as_str().unwrap().to_string();
@@ -237,12 +237,15 @@ async fn finish_enqueues_outputs_once() {
     tting_os_app::tasks::set_meta(&pool, &id, "finish_ask", Some(json!({"at": "x"})))
         .await
         .unwrap();
-    sqlx::query(
-        "INSERT INTO runs (id, task_id, state, note, summary, pr_url, started_at, updated_at, finished_at)
-         VALUES ('R1', $1, 'done', '리포트 고치기', '쿼리 수정', 'https://github.com/a/b/pull/9', now(), now(), now())",
-    )
-    .bind(&id)
-    .execute(&pool)
+    let task = id.clone();
+    pool.write(move |tx| {
+        exec(
+            tx,
+            "INSERT INTO runs (id, task_id, state, note, summary, pr_url, started_at, updated_at, finished_at)
+             VALUES ('R1', ?1, 'done', '리포트 고치기', '쿼리 수정', 'https://github.com/a/b/pull/9', ?2, ?2, ?2)",
+            params![task, Ms::now()],
+        )
+    })
     .await
     .unwrap();
     let f = call(&c, "app.finish", json!({"ref": t["ref"]})).await;
@@ -251,11 +254,17 @@ async fn finish_enqueues_outputs_once() {
     assert_eq!(f["outputs"].as_array().unwrap().len(), 3);
     // 두 번 눌러도 한 번만
     call(&c, "app.finish", json!({"ref": t["ref"]})).await;
-    let rows: Vec<(String, Value)> =
-        sqlx::query_as("SELECT kind, payload FROM outputs ORDER BY kind")
-            .fetch_all(&pool)
-            .await
-            .unwrap();
+    let rows: Vec<(String, Value)> = pool
+        .read(|c| {
+            all(
+                c,
+                "SELECT kind, payload FROM outputs ORDER BY kind",
+                [],
+                |r| Ok((r.get(0)?, r.get::<_, tting_os_db::Json<Value>>(1)?.0)),
+            )
+        })
+        .await
+        .unwrap();
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[0].0, "linear_comment");
     assert!(rows[0].1["body"].as_str().unwrap().contains("pull/9"));
@@ -274,10 +283,7 @@ async fn finish_enqueues_outputs_once() {
 
 #[tokio::test]
 async fn memos_notes_members_search_and_tools() {
-    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
-        return;
-    };
-    let t = ctx(Some(pool.clone()));
+    let (t, pool) = db_ctx().await;
     let c = t.ctx.clone();
     let t = call(
         &c,
@@ -435,10 +441,7 @@ async fn memos_notes_members_search_and_tools() {
 
 #[tokio::test]
 async fn scrum_save_overrides_generated_text() {
-    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
-        return;
-    };
-    let t = ctx(Some(pool.clone()));
+    let (t, pool) = db_ctx().await;
     let c = t.ctx.clone();
     call(&c, "app.capture", json!({"title": "스크럼 재료"})).await;
     let gen_morning = call(&c, "app.today", json!({})).await["scrum"]["morning"]
@@ -492,13 +495,19 @@ async fn scrum_save_overrides_generated_text() {
 
     // 저장된 줄은 하나 (source_id 로 upsert), kind='daily' · source='manual'
     let day = tting_os_base::time::today_kst();
-    let (n, kind): (i64, String) = sqlx::query_as(
-        "SELECT count(*) OVER (), kind FROM items WHERE source = 'manual' AND source_id = $1",
-    )
-    .bind(format!("scrum:mina:{day}:morning"))
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let sid = format!("scrum:mina:{day}:morning");
+    let (n, kind): (i64, String) = pool
+        .read(move |c| {
+            all(
+                c,
+                "SELECT count(*) OVER (), kind FROM items WHERE source = 'manual' AND source_id = ?1",
+                [sid],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+        })
+        .await
+        .unwrap()
+        .remove(0);
     assert_eq!((n, kind.as_str()), (1, "daily"));
     // 할 일 목록 · 메모에는 섞이지 않는다
     let tasks = call(&c, "app.tasks", json!({})).await;

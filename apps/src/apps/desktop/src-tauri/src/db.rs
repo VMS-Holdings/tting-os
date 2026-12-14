@@ -1,4 +1,4 @@
-//! 내장 PostgreSQL 을 데스크톱이 띄운다. 설정이 `db.mode: embedded` 일 때만.
+//! 내장 PostgreSQL 을 데스크톱이 띄운다.
 
 use std::sync::Mutex;
 
@@ -20,9 +20,6 @@ impl EmbeddedDb {
 pub(crate) fn start(app: &AppHandle) {
     let paths = tting_os_config::Paths::from_env();
     let config = tting_os_config::load(&paths).unwrap_or_default();
-    if config.db.mode != tting_os_config::DbMode::Embedded {
-        return;
-    }
     let Some(bin) = tting_os_pg::find_bin(&paths.apps_home) else {
         tracing::warn!("embedded postgres not bundled; starting without DB");
         return;

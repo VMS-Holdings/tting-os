@@ -5,7 +5,7 @@ import { type CliEvent, type CliRun, isDangerous, parseCommand } from '../shell/
 const FAKE: Record<string, string[]> = {
   '--version': ['tting-os 0.1.0'],
   status: ['app server     http://127.0.0.1:7990  ok  v0.1.0', 'memory server  http://127.0.0.1:7891  ok  v0.1.0'],
-  doctor: ['✓ setup   ~/.tting', '✓ db      Postgres app · memory · kg', '✗ cli     gh not found', '  → brew install gh && gh auth login'],
+  doctor: ['✓ setup   ~/.tting', '✓ db      app.sqlite · memory.sqlite', '✗ cli     gh not found', '  → brew install gh && gh auth login'],
   'kg health': ['consistency 0.92 · completeness 0.81 · redundancy 0.07'],
 }
 

@@ -7,8 +7,8 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
 use tting_os_base::time::kst_date;
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::rusqlite::{Connection, params};
+use tting_os_db::{Ms, all};
 
 use crate::decide::{self, Decision};
 use crate::tasks::{ITEM_COLUMNS, Item, status_of};
@@ -192,19 +192,20 @@ fn is_deleted(item: &Item) -> bool {
 }
 
 /// 보드에 올릴 후보 (열린 할 일 + 최근 끝낸 할 일).
-pub(crate) async fn load_items(pool: &PgPool, workspace: Option<&str>) -> AppResult<Vec<Item>> {
-    sqlx::query_as::<_, Item>(&format!(
-        "SELECT {ITEM_COLUMNS} FROM items
-         WHERE kind = 'task' AND invalid_at IS NULL AND ($2::text IS NULL OR workspace = $2)
-           AND (COALESCE(status,'todo') NOT IN ('done','canceled')
-                OR (status = 'done' AND done_at > now() - make_interval(days => $1)))
-         ORDER BY updated_at DESC NULLS LAST LIMIT 5000"
-    ))
-    .bind(DONE_DAYS as i32)
-    .bind(workspace)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
+pub(crate) fn load_items(c: &Connection, workspace: Option<&str>) -> AppResult<Vec<Item>> {
+    let done_since = Ms(chrono::Utc::now() - Days::new(DONE_DAYS));
+    all(
+        c,
+        &format!(
+            "SELECT {ITEM_COLUMNS} FROM items
+             WHERE kind = 'task' AND invalid_at IS NULL AND (?2 IS NULL OR workspace = ?2)
+               AND (COALESCE(status,'todo') NOT IN ('done','canceled')
+                    OR (status = 'done' AND done_at > ?1))
+             ORDER BY updated_at DESC NULLS LAST LIMIT 5000"
+        ),
+        params![done_since, workspace],
+        Item::from_row,
+    )
 }
 
 /// 사람 거르기. `me` 면 담당이 비어 있는 것도 내 것.
@@ -284,15 +285,15 @@ pub(crate) fn scrum_text(kind: &str, items: &[Item], today: NaiveDate) -> String
     out.join("\n")
 }
 
-pub(crate) async fn today(
-    pool: &PgPool,
+pub(crate) fn today(
+    c: &Connection,
     workspace: Option<&str>,
     today: NaiveDate,
     me: Option<&str>,
 ) -> AppResult<Today> {
-    let items = load_items(pool, workspace).await?;
+    let items = load_items(c, workspace)?;
     let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
-    let decisions = decide::for_items(pool, &ids).await?;
+    let decisions = decide::for_items(c, &ids)?;
     let (board, counts, waiting, summary) = arrange(&items, &decisions, today);
     let mine: Vec<Item> = match me {
         Some(h) => items.into_iter().filter(|i| belongs(i, h, true)).collect(),

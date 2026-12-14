@@ -7,7 +7,6 @@ publish.workspace = true
 [dependencies]
 tting-os-base.workspace = true
 tting-os-db.workspace = true
-sqlx.workspace = true
 tting-os-runtime.workspace = true
 tting-os-accounts.workspace = true
 tting-os-mcp.workspace = true
@@ -25,7 +24,7 @@ chrono.workspace = true
 testing = []
 
 [dev-dependencies]
-tting-os-db = { workspace = true, features = ["testing"] }
+tting-os-db.workspace = true
 tting-os-testkit.workspace = true
 tting-os-secrets.workspace = true
 axum.workspace = true

@@ -25,10 +25,6 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("tting.mcp_url", Kind::Url, false),
     Editable::new("ports.app", Kind::Port, true),
     Editable::new("ports.memory", Kind::Port, true),
-    Editable::new("db.mode", Kind::OneOf(&["embedded", "external"]), true),
-    Editable::new("db.external.host", Kind::Word, true),
-    Editable::new("db.external.port", Kind::Port, true),
-    Editable::new("db.external.user", Kind::Word, true),
     Editable::new("plugins.channel", Kind::OneOf(&["stable", "beta"]), false),
     Editable::new("plugins.auto_update", Kind::Bool, false),
 ];
@@ -38,14 +34,11 @@ pub const SETTABLE_SECRETS: &[&str] = &[
     "providers/anthropic/api_key",
     "providers/openai/api_key",
     "providers/google/api_key",
-    "db/password",
 ];
 
 #[derive(Debug, Clone, Copy)]
 pub enum Kind {
     Language,
-    /// 빈칸 · 공백 없는 한 낱말 (호스트 · 사용자 이름)
-    Word,
     Bool,
     Port,
     /// https, 또는 개발용 http 루프백
@@ -175,20 +168,6 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r
 }
 
-pub fn internal_rpc(ctx: Arc<Ctx>) -> Rpc {
-    let mut r = Rpc::new();
-    r.handle(
-        &ctx,
-        tting_os_runtime::DB_PASSWORD_METHOD,
-        |c, _: NoArgs| async move {
-            let key = SecretKey::parse(tting_os_runtime::DB_PASSWORD_KEY)?;
-            let password = c.secrets.get(&key).await?;
-            Ok(json!({ "password": password.as_ref().map(SecretString::expose) }))
-        },
-    );
-    r
-}
-
 fn settable_key(k: &str) -> AppResult<SecretKey> {
     let invalid = || {
         AppError::invalid(format!("invalid secret key: {k}"))
@@ -244,7 +223,6 @@ async fn get(ctx: &Ctx) -> AppResult<Value> {
         "theme": c.theme,
         "autostart": c.autostart(),
         "ports": c.ports,
-        "db": { "mode": c.db.mode, "port": c.db.port, "external": c.db.external },
         "providers": providers,
         "plugins": { "repo": c.plugins.repo, "channel": c.plugins.channel, "auto_update": c.plugins.auto_update },
         "tting": { "api_url": c.tting.api_url, "mcp_url": c.tting.mcp_url, "cloud_runs": c.tting.cloud_runs },
@@ -289,14 +267,6 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
                 _ => Err(AppError::invalid(format!("unsupported language: {s}"))
                     .with_key("server.error.invalid_language", vars(&[("language", s)]))),
             }
-        }
-        Kind::Word => {
-            let s = value
-                .as_str()
-                .map(str::trim)
-                .filter(|s| !s.is_empty() && s.len() <= 253 && !s.chars().any(char::is_whitespace))
-                .ok_or_else(bad)?;
-            Ok(serde_yaml::Value::String(s.to_string()))
         }
         Kind::Url => {
             let s = value.as_str().map(str::trim).ok_or_else(bad)?;

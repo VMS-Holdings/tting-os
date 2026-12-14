@@ -67,7 +67,7 @@ struct CreateArgs {
 #[derive(Deserialize)]
 struct MessagesArgs {
     session: String,
-    before_seq: Option<i32>,
+    before_seq: Option<i64>,
     limit: Option<i64>,
 }
 #[derive(Deserialize)]
@@ -123,7 +123,7 @@ pub async fn create_room(
     model: Option<&str>,
     title: Option<&str>,
 ) -> AppResult<Session> {
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let task_id = task.map(tting_os_base::refs::parse_ref).transpose()?;
     if let Some(t) = &task_id
         && let Some(s) = store::task_chat(pool, t).await?
@@ -156,7 +156,7 @@ pub async fn create_room(
 
 /// 모델 바꾸기 (엔진 잠금). 실행 중이면 끊어 다음 발화가 새 모델로 이어 가게 한다.
 pub async fn set_model(ctx: &Arc<Ctx>, session: &str, model: &str) -> AppResult<Session> {
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let s = store::get(pool, session).await?;
     let from = s
         .model
@@ -179,7 +179,7 @@ pub async fn set_model(ctx: &Arc<Ctx>, session: &str, model: &str) -> AppResult<
 }
 
 pub async fn trace_of(ctx: &Arc<Ctx>, session: &str, tool_id: &str) -> AppResult<Value> {
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let s = store::get(pool, session).await?;
     if s.engine() == Engine::Claude
         && let Ok(v) = trace::trace(&trace::projects_dir(), &s.claude_session_id, tool_id)
@@ -219,7 +219,7 @@ async fn rooms(ctx: &Arc<Ctx>, a: RoomsArgs) -> AppResult<Value> {
         kind: a.kind,
         limit: a.limit,
     };
-    let items: Vec<Value> = store::list(ctx.app()?, &f)
+    let items: Vec<Value> = store::list(ctx.app_sqlite()?, &f)
         .await?
         .iter()
         .map(|s| session_json(ctx, s))
@@ -233,7 +233,10 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         rooms(&c, a).await
     });
     r.handle(&ctx, "chat.room", |c, a: SessionArgs| async move {
-        Ok(session_json(&c, &store::get(c.app()?, &a.session).await?))
+        Ok(session_json(
+            &c,
+            &store::get(c.app_sqlite()?, &a.session).await?,
+        ))
     });
     r.handle(&ctx, "chat.create", |c, a: CreateArgs| async move {
         let s = create_room(
@@ -246,8 +249,13 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(session_json(&c, &s))
     });
     r.handle(&ctx, "chat.messages", |c, a: MessagesArgs| async move {
-        let items =
-            store::messages(c.app()?, &a.session, a.before_seq, a.limit.unwrap_or(200)).await?;
+        let items = store::messages(
+            c.app_sqlite()?,
+            &a.session,
+            a.before_seq,
+            a.limit.unwrap_or(200),
+        )
+        .await?;
         Ok(json!({"items": items}))
     });
     r.handle(&ctx, "chat.send", |c, a: SendArgs| async move {
@@ -268,13 +276,13 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         ))
     });
     r.handle(&ctx, "chat.set_done", |c, a: DoneArgs| async move {
-        store::set_done(c.app()?, &a.session, a.done).await?;
+        store::set_done(c.app_sqlite()?, &a.session, a.done).await?;
         c.events.changed("chat");
         Ok(json!({"ok": true}))
     });
     r.handle(&ctx, "chat.delete", |c, a: SessionArgs| async move {
         engine(&c).stop(&a.session);
-        store::soft_delete(c.app()?, &a.session).await?;
+        store::soft_delete(c.app_sqlite()?, &a.session).await?;
         c.events.changed("chat");
         Ok(json!({"ok": true}))
     });

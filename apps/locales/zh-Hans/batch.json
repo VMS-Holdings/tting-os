@@ -62,8 +62,6 @@
   "loop_desc_knowledge_layers": "重建知识聚类和汇总",
   "loop_watch": "监视检查",
   "loop_desc_watch": "检查等待中任务的链接是否有变化",
-  "loop_db_backup": "数据库备份",
-  "loop_desc_db_backup": "备份应用数据库",
   "every_minutes": "每隔（分钟）",
   "minutes_range": "{min}–{max} 分钟 · 默认 {def}",
   "weekdays_only": "仅工作日",

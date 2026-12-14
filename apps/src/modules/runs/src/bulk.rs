@@ -41,7 +41,7 @@ pub async fn start_many(ctx: &Arc<Ctx>, a: StartManyArgs) -> AppResult<Value> {
     }
     let model = a.model.filter(|m| !m.is_empty());
     let limit = a.limit.unwrap_or(LIMIT_DEFAULT).clamp(1, LIMIT_MAX);
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let ids: Vec<String> = match a.refs.filter(|r| !r.is_empty()) {
         Some(refs) => refs
             .iter()

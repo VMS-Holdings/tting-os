@@ -3,6 +3,7 @@
 mod migrate;
 mod ops;
 mod outbox;
+mod query;
 mod store;
 mod types;
 
@@ -13,6 +14,7 @@ use tting_os_config::Paths;
 
 pub use ops::{BACKUP_KEEP, sync_service};
 pub use outbox::{Op, OutboxRow, outbox};
+pub use query::{RowExt, all, exec, first, like_pattern, scalar};
 pub use store::Store;
 pub use types::{Json, Ms, from_ms, to_ms};
 

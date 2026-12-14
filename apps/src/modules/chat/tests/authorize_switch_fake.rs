@@ -14,11 +14,9 @@ use tting_os_base::AppResult;
 use tting_os_chat::{Accounts, Home, Out, Runner};
 use tting_os_chat::{AuthOutcome, Authorizer, engine_with, store};
 use tting_os_config::Config;
-use tting_os_db::Db;
-use tting_os_db::sqlx::PgPool;
 use tting_os_mcp::{ToolCtx, ToolRegistry};
 use tting_os_server_kit::ServerEvent;
-use tting_os_testkit::{Pools, TestCtx, repo_root};
+use tting_os_testkit::{TestCtx, repo_root};
 
 fn set_env(k: &str, v: &str) {
     // SAFETY: 이 파일의 시험은 하나라 다른 스레드가 같이 읽지 않는다
@@ -115,16 +113,6 @@ impl Runner for Kc {
     }
 }
 
-fn test_ctx(pool: &PgPool) -> TestCtx {
-    TestCtx::new(
-        "{}",
-        Pools {
-            app: Some(pool.clone()),
-            ..Default::default()
-        },
-    )
-}
-
 fn fake_auth() -> Arc<FakeAuth> {
     Arc::new(FakeAuth {
         calls: Mutex::new(vec![]),
@@ -137,18 +125,16 @@ async fn authorize_reconnect_and_account_switch() {
     if !tting_os_platform::runs_shebang_scripts() {
         return;
     }
-    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
-        return;
-    };
     let tmp = tempfile::tempdir().unwrap();
-    authorize_reconnects(&pool, tmp.path()).await;
-    account_switch_resumes(&pool, tmp.path()).await;
+    authorize_reconnects(tmp.path()).await;
+    account_switch_resumes(tmp.path()).await;
 }
 
 /// 실행 중이 아니면 인가만, 응답 중이면 턴 끝에 새 --mcp-config 로 다시 띄워 이어 간다.
-async fn authorize_reconnects(pool: &PgPool, tmp: &Path) {
-    let t = test_ctx(pool);
+async fn authorize_reconnects(tmp: &Path) {
+    let t = TestCtx::sqlite("{}").await;
     let ctx = t.ctx.clone();
+    let pool = ctx.app_sqlite().unwrap();
     let auth = fake_auth();
     let eng = engine_with(&ctx, Accounts::live(), auth.clone());
     set_env(
@@ -248,7 +234,7 @@ async fn authorize_reconnects(pool: &PgPool, tmp: &Path) {
 }
 
 /// 계정 전환: 응답 중 Claude 세션을 hold → 키체인 교체 → --resume + 이어 가기.
-async fn account_switch_resumes(pool: &PgPool, tmp: &Path) {
+async fn account_switch_resumes(tmp: &Path) {
     let args_log = tmp.join("args.log");
     let go = tmp.join("go");
     let home = Home::new(tmp.join("userhome"));
@@ -275,8 +261,9 @@ async fn account_switch_resumes(pool: &PgPool, tmp: &Path) {
         m.insert("Claude Code-credentials@a".into(), "ta".into());
         m.insert("Claude Code-credentials@b".into(), "tb".into());
     }
-    let t = test_ctx(pool);
+    let t = TestCtx::sqlite("{}").await;
     let ctx = t.ctx.clone();
+    let pool = ctx.app_sqlite().unwrap();
     let eng = engine_with(
         &ctx,
         Accounts {

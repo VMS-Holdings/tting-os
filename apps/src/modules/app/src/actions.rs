@@ -137,7 +137,7 @@ pub(crate) async fn capture(ctx: &Ctx, a: CaptureArgs, source: &str) -> AppResul
     if !matches!(kind.as_str(), "task" | "note") {
         return Err(AppError::invalid(format!("kind must be task|note: {kind}")));
     }
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let mut meta = json!({});
     let mut workspace = a.workspace.filter(|w| !w.trim().is_empty());
     if let Some(c) = a.context_ref.as_deref().filter(|s| !s.is_empty()) {
@@ -176,7 +176,7 @@ pub(crate) async fn capture(ctx: &Ctx, a: CaptureArgs, source: &str) -> AppResul
 }
 
 pub(crate) async fn decide_ref(ctx: &Ctx, a: DecideArgs) -> AppResult<Value> {
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let id = parse_ref(&a.r)?;
     let until = a
         .until
@@ -199,12 +199,18 @@ pub(crate) async fn decide_ref(ctx: &Ctx, a: DecideArgs) -> AppResult<Value> {
 
 pub(crate) async fn today(ctx: &Ctx, workspace: Option<String>) -> AppResult<board::Today> {
     let me = ctx.config().me().map(|p| p.handle.clone());
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let day = today_kst();
     let ws = workspace_or_default(ctx, workspace);
-    let mut t = board::today(pool, Some(&ws), day, me.as_deref()).await?;
+    let (mut t, mut saved) = pool
+        .read(move |c| {
+            Ok((
+                board::today(c, Some(&ws), day, me.as_deref())?,
+                scrum::saved_on(c, day)?,
+            ))
+        })
+        .await?;
     // 손으로 고친 스크럼이 있으면 그것을 보인다.
-    let mut saved = scrum::saved_on(pool, day).await?;
     let h = my_handle(ctx);
     if let Some(s) = saved.remove(&(h.clone(), "morning".into())) {
         t.scrum.morning = s;
@@ -218,7 +224,7 @@ pub(crate) async fn today(ctx: &Ctx, workspace: Option<String>) -> AppResult<boa
 pub(crate) async fn finish_ref(ctx: &Ctx, a: FinishArgs) -> AppResult<finish::Finished> {
     let dm = ctx.config().outputs.slack_dm_user.clone();
     let f = finish::finish(
-        ctx.app()?,
+        ctx.app_sqlite()?,
         dm.as_deref(),
         &parse_ref(&a.r)?,
         a.note.as_deref(),
@@ -239,7 +245,7 @@ fn finished(ctx: &Ctx, f: &finish::Finished) {
 pub(crate) async fn report_ref(ctx: &Ctx, a: ReportArgs) -> AppResult<finish::Finished> {
     let dm = ctx.config().outputs.slack_dm_user.clone();
     let f = finish::report(
-        ctx.app()?,
+        ctx.app_sqlite()?,
         dm.as_deref(),
         &parse_ref(&a.r)?,
         &a.kind,
@@ -265,7 +271,7 @@ pub(crate) async fn timeline(ctx: &Ctx, a: TimelineArgs) -> AppResult<Value> {
             })
     });
     notes::timeline(
-        ctx.app()?,
+        ctx.app_sqlite()?,
         parse_day(&a.from)?,
         parse_day(&a.to)?,
         person.as_ref(),
@@ -280,7 +286,7 @@ pub(crate) async fn scrum_save(ctx: &Ctx, a: ScrumSaveArgs) -> AppResult<Value> 
         .filter(|h| !h.trim().is_empty())
         .map(scrum::norm_handle)
         .unwrap_or_else(|| my_handle(ctx));
-    let saved = scrum::save(ctx.app()?, &handle, &a.kind, today_kst(), &a.text).await?;
+    let saved = scrum::save(ctx.app_sqlite()?, &handle, &a.kind, today_kst(), &a.text).await?;
     ctx.events.changed("scrum");
     Ok(json!({"ok": true, "saved": saved, "handle": handle, "kind": a.kind}))
 }

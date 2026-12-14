@@ -62,8 +62,6 @@
   "loop_desc_knowledge_layers": "知識のクラスターと要約を作り直します",
   "loop_watch": "Watch の確認",
   "loop_desc_watch": "待っているタスクのリンクが変わったか確認します",
-  "loop_db_backup": "DB バックアップ",
-  "loop_desc_db_backup": "アプリの DB をバックアップします",
   "every_minutes": "間隔 (分)",
   "minutes_range": "{min}〜{max} 分 · 既定 {def} 分",
   "weekdays_only": "平日のみ",

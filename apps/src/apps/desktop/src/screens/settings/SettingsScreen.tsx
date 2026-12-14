@@ -59,7 +59,7 @@ const MENUS: Menu[] = [
     id: 'advanced',
     group: 'system',
     icon: <Wrench />,
-    keys: ['settings.advanced.ports', 'settings.advanced.db_mode', 'settings.advanced.raw', 'settings.advanced.app_port'],
+    keys: ['settings.advanced.ports', 'settings.advanced.raw', 'settings.advanced.app_port'],
   },
 ]
 const GROUPS = ['personal', 'work', 'connect', 'system'] as const

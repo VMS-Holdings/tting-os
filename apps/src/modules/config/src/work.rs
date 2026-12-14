@@ -120,7 +120,7 @@ pub struct LoopSpec {
 
 const DAY: u32 = 24 * 60;
 
-pub const LOOPS: [LoopSpec; 6] = [
+pub const LOOPS: [LoopSpec; 5] = [
     LoopSpec {
         name: "collect",
         server: "memory",
@@ -164,15 +164,6 @@ pub const LOOPS: [LoopSpec; 6] = [
         min_minutes: 1,
         max_minutes: 60,
         model_role: Some("judge"),
-        weekdays_only: None,
-    },
-    LoopSpec {
-        name: "db_backup",
-        server: "app",
-        default_minutes: 20 * 60,
-        min_minutes: 60,
-        max_minutes: 7 * DAY,
-        model_role: None,
         weekdays_only: None,
     },
 ];

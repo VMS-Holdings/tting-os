@@ -42,7 +42,7 @@ import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './par
 const BULK_STATUSES = ['open', 'backlog', 'todo', 'in_progress', 'in_review'] as const
 const BULK_LIMIT = 20
 const PREVIEW_ROWS = 6
-const KNOWN_LOOPS = ['collect', 'enrich', 'knowledge', 'knowledge_layers', 'watch', 'db_backup'] as const
+const KNOWN_LOOPS = ['collect', 'enrich', 'knowledge', 'knowledge_layers', 'watch'] as const
 const isKnownLoop = (n: string): n is (typeof KNOWN_LOOPS)[number] => (KNOWN_LOOPS as readonly string[]).includes(n)
 const DEFAULT = '__default'
 const EFFORTS: Exclude<Effort, ''>[] = ['low', 'medium', 'high', 'xhigh', 'max']

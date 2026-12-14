@@ -23,7 +23,7 @@ pub fn engine_model_id(model: &str) -> &str {
 }
 
 /// 대화가 한 턴 이상 진행된 방은 같은 엔진 모델로만 바꿀 수 있다 (엔진 잠금).
-pub fn can_switch_model(turns: i32, from: &str, to: &str) -> bool {
+pub fn can_switch_model(turns: i64, from: &str, to: &str) -> bool {
     turns == 0 || engine_of_model(from) == engine_of_model(to)
 }
 

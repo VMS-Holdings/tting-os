@@ -7,9 +7,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
 use tting_os_chat::{engine, store};
-use tting_os_db::Db;
 use tting_os_server_kit::ServerEvent;
-use tting_os_testkit::{Pools, TestCtx, repo_root};
+use tting_os_testkit::{TestCtx, repo_root};
 
 fn write_fixture(dir: &Path, name: &str, lines: &[Value]) -> PathBuf {
     let p = dir.join(name);
@@ -74,18 +73,10 @@ async fn engine_with_fake_claude() {
     if !tting_os_platform::runs_shebang_scripts() {
         return;
     }
-    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
-        return;
-    };
     let tmp = tempfile::tempdir().unwrap();
-    let t = TestCtx::new(
-        "{}",
-        Pools {
-            app: Some(pool.clone()),
-            ..Default::default()
-        },
-    );
+    let t = TestCtx::sqlite("{}").await;
     let ctx = t.ctx.clone();
+    let pool = ctx.app_sqlite().unwrap().clone();
     let eng = engine(&ctx);
     set_env(
         "TTING_OS_CLAUDE_BIN",

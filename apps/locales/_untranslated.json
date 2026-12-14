@@ -3,7 +3,6 @@
   "keys": [
     "common.app.name",
     "shell.nav.group_window",
-    "settings.db.external",
     "settings.menu.agents",
     "settings.menu.general",
     "settings.group.personal",
@@ -11,8 +10,6 @@
     "settings.appearance.theme",
     "settings.advanced.ports",
     "settings.theme.system",
-    "settings.db.host",
-    "settings.db.port",
     "batch.job_cost",
     "notes.weekday",
     "settings.system_model_saved",

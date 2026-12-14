@@ -62,8 +62,6 @@
   "loop_desc_knowledge_layers": "Reconstrói os clusters e agregados de conhecimento",
   "loop_watch": "Verificações de Watch",
   "loop_desc_watch": "Verifica se os links das tarefas em espera mudaram",
-  "loop_db_backup": "Backup do banco",
-  "loop_desc_db_backup": "Faz backup do banco de dados do app",
   "every_minutes": "A cada (min)",
   "minutes_range": "{min}–{max} min · padrão {def}",
   "weekdays_only": "Somente dias úteis",
