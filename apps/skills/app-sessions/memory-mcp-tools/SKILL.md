@@ -1,158 +1,158 @@
 ---
 name: memory-mcp-tools
-description: tting-os-memory 읽기 전용 MCP 16도구 설명 (memory 서버 :7891)
+description: Descriptions of the 16 read-only tting-os-memory MCP tools (memory server :7891)
 ---
-# Memory MCP 도구
+# Memory MCP tools
 
-수집한 원문(Slack · GitHub · Linear · Notion · 캘린더 · 메일 알림)과 활동·요청·주제를 읽기만 한다. 쓰기 도구는 없다.
-1:1·그룹 DM 은 저장하지 않으므로 찾을 수 없다. 목록 도구는 `limit`(기본 30, 최대 100)을 받는다.
+Only reads collected sources (Slack · GitHub · Linear · Notion · calendar · mail notifications) and activities·requests·topics. There are no write tools.
+1:1·group DMs are not stored, so they cannot be found. List tools accept `limit` (default 30, max 100).
 
 ## search_items
-원문을 제목·본문·요약에서 부분 일치로 찾는다. 결과마다 id · kind · source · 제목 · 요약 · 앞부분 본문 · url.
+Finds sources by partial match in title·body·summary. Each result has id · kind · source · title · summary · beginning of body · url.
 
 ## search_items.args.q
-찾을 낱말 (부분 일치)
+Words to find (partial match)
 
 ## search_items.args.kind
-원문 종류로 좁히기 (issue · commit · message · doc · event · mail · project · person · topic · task)
+Narrow by source kind (issue · commit · message · doc · event · mail · project · person · topic · task)
 
 ## search_items.args.source
-출처로 좁히기 (slack · github · linear · notion · calendar · mail · agent · roster)
+Narrow by origin (slack · github · linear · notion · calendar · mail · agent · roster)
 
 ## search_items.args.limit
-최대 개수 (기본 30, 최대 100)
+Maximum count (default 30, max 100)
 
 ## get_item
-원문 하나를 연결(links)·같은 스레드 글·본문 속 링크(link_refs)와 함께 읽는다. id 대신 원문 url 도 받는다.
+Reads one source together with its links (links)·posts in the same thread·links in the body (link_refs). Also accepts the source url instead of id.
 
 ## get_item.args.id
-원문 id 또는 url
+Source id or url
 
 ## list_activities
-사람·날짜별 활동(글쓰기 · PR 열기 · 커밋 · 문서 수정 · 회의 등)을 최신순으로 본다.
+Shows activities per person·date (posting · opening PRs · commits · doc edits · meetings, etc.), newest first.
 
 ## list_activities.args.person
-사람 id 또는 handle
+Person id or handle
 
 ## list_activities.args.day
-날짜 YYYY-MM-DD (한국 시간 하루)
+Date YYYY-MM-DD (one day in Korea time)
 
 ## list_activities.args.verb
-활동 종류 (post · open · update · commit · edit · meeting · notice · review_requested · assigned · handoff)
+Activity kind (post · open · update · commit · edit · meeting · notice · review_requested · assigned · handoff)
 
 ## list_activities.args.target
-이 사람이 받은 활동만 (리뷰 요청 · 담당 지정 등). 사람 id · handle 또는 `me`. 주면 오래된 것부터 `seq` 순으로 준다.
+Only activities this person received (review requests · assignments, etc.). Person id · handle or `me`. If given, returns oldest first in `seq` order.
 
 ## list_activities.args.after
-이 `seq` 다음 활동부터 (커서). 응답의 `next` 를 다음 호출에 넘긴다. 주면 오래된 것부터 준다.
+Activities after this `seq` (cursor). Pass the response's `next` to the next call. If given, returns oldest first.
 
 ## list_activities.args.limit
-최대 개수 (기본 30, 최대 100)
+Maximum count (default 30, max 100)
 
 ## list_open_asks
-아직 열린 요청(ask) 할 일. 스레드마다 하나다. 요청한 사람 · 받은 사람 · 원문 · 기한을 같이 준다.
+Request (ask) tasks still open. One per thread. Includes requester · recipient · source · deadline.
 
 ## list_open_asks.args.person
-이 사람이 요청했거나 받은 것만 (id 또는 handle)
+Only those this person requested or received (id or handle)
 
 ## list_open_asks.args.limit
-최대 개수 (기본 30, 최대 100)
+Maximum count (default 30, max 100)
 
 ## get_thread
-스레드 하나의 글을 시간순으로 읽는다. 열린 요청과 감시 상태도 같이 준다.
+Reads the posts of one thread in time order. Also includes open requests and watch state.
 
 ## get_thread.args.key
-스레드 키(`slack:<채널>:<ts>` · `github:<repo>#<n>` · `linear:<키>`) 또는 그 스레드의 원문 id
+Thread key (`slack:<channel>:<ts>` · `github:<repo>#<n>` · `linear:<key>`) or a source id in that thread
 
 ## get_thread.args.limit
-최대 글 수 (기본 30, 최대 100)
+Maximum number of posts (default 30, max 100)
 
 ## list_people
-명부 사람과 소스별 계정 매핑(identities)을 본다.
+Shows roster people and their per-source account mappings (identities).
 
 ## list_people.args.q
-이름·handle 부분 일치
+Partial match on name·handle
 
 ## list_people.args.limit
-최대 개수 (기본 30, 최대 100)
+Maximum count (default 30, max 100)
 
 ## get_person
-사람 한 명: 계정 매핑 · 연결된 원문(작성 · 담당 · 멘션 · 참석 · 리뷰 요청) · 최근 활동 · 열린 요청.
+One person: account mappings · linked sources (authored · assigned · mentioned · attended · review requested) · recent activity · open requests.
 
 ## get_person.args.person
-사람 id 또는 handle
+Person id or handle
 
 ## get_person.args.limit
-각 목록 최대 개수 (기본 30, 최대 100)
+Maximum count per list (default 30, max 100)
 
 ## list_topics
-주제 목록과 딸린 원문 수 · 요약.
+Topic list with attached source counts · summaries.
 
 ## list_topics.args.limit
-최대 개수 (기본 30, 최대 100)
+Maximum count (default 30, max 100)
 
 ## get_topic
-주제 하나: 요약 · 근거 검증을 통과한 주장 · 딸린 원문 (규칙 + 사람이 넣고 뺀 것 반영).
+One topic: summary · claims that passed the grounding check · attached sources (rules + what people added and removed).
 
 ## get_topic.args.topic
-주제 id 또는 slug
+Topic id or slug
 
 ## get_topic.args.limit
-딸린 원문 최대 개수 (기본 30, 최대 100)
+Maximum number of attached sources (default 30, max 100)
 
 ## list_projects
-프로젝트(Linear 프로젝트 등)와 딸린 원문 수.
+Projects (Linear projects, etc.) and attached source counts.
 
 ## list_projects.args.limit
-최대 개수 (기본 30, 최대 100)
+Maximum count (default 30, max 100)
 
 ## search_channel_messages
-Slack 채널 하나의 글을 최신순으로 본다 (낱말로 좁히기 가능).
+Shows posts of one Slack channel, newest first (can narrow by words).
 
 ## search_channel_messages.args.channel
-채널 id 또는 이름 (`#` 없어도 됨)
+Channel id or name (`#` optional)
 
 ## search_channel_messages.args.q
-본문 부분 일치
+Partial match on body
 
 ## search_channel_messages.args.limit
-최대 개수 (기본 30, 최대 100)
+Maximum count (default 30, max 100)
 
 ## list_recent_changes
-최근 몇 시간 안에 새로 들어오거나 바뀐 원문.
+Sources newly added or changed within the last few hours.
 
 ## list_recent_changes.args.hours
-몇 시간 전부터 (기본 24, 최대 720)
+How many hours back (default 24, max 720)
 
 ## list_recent_changes.args.kind
-원문 종류로 좁히기
+Narrow by source kind
 
 ## list_recent_changes.args.limit
-최대 개수 (기본 30, 최대 100)
+Maximum count (default 30, max 100)
 
 ## get_day_digest
-하루 요약: 그날 들어온 원문 종류별 수 · 생긴 요청 · vault 의 `episodic/day/<날짜>/` 요약 파일(digest.md · channel-*.md).
+Day summary: counts of sources received that day per kind · requests created · summary files in the vault's `episodic/day/<date>/` (digest.md · channel-*.md).
 
 ## get_day_digest.args.day
-날짜 YYYY-MM-DD (없으면 오늘, 한국 시간)
+Date YYYY-MM-DD (today if omitted, Korea time)
 
 ## list_watched_threads
-답을 기다리며 지켜보는 Slack 스레드 (내가 쓰거나 나를 부른 스레드, 마지막 답글 뒤 며칠).
+Slack threads being watched while waiting for an answer (threads I wrote or was called in, for a few days after the last reply).
 
 ## list_watched_threads.args.active_only
-기한이 남은 것만 (기본 true)
+Only those not yet expired (default true)
 
 ## list_watched_threads.args.limit
-최대 개수 (기본 30, 최대 100)
+Maximum count (default 30, max 100)
 
 ## get_collect_status
-수집·보강 상태: 종류별 원문 수 · 활동 수 · 보강 대기 · 구독별 커서와 마지막 결과 · 최근 수집/보강 회차와 비용.
+Collection·enrichment status: source counts per kind · activity counts · enrichment backlog · cursor and last result per subscription · recent collection/enrichment rounds and cost.
 
 ## list_subscriptions
-수집 구독(계정 · 사람 · 채널 단위)과 커서 · 마지막 동기화 결과.
+Collection subscriptions (per account · person · channel) with cursors · last sync result.
 
 ## list_subscriptions.args.source
-출처로 좁히기
+Narrow by origin
 
 ## list_subscriptions.args.limit
-최대 개수 (기본 30, 최대 100)
+Maximum count (default 30, max 100)

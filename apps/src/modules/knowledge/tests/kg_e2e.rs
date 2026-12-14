@@ -68,6 +68,7 @@ fn judge(m: impl JsonModel + 'static) -> Judge {
         runner: Arc::new(m),
         model: String::new(),
         timeout: std::time::Duration::from_secs(60),
+        language: String::new(),
     }
 }
 

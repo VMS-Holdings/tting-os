@@ -1,22 +1,22 @@
 ---
 name: knowledge-extract
-description: E4 결정·약속·사람 정보 추출
+description: E4 extract decisions·promises·people info
 ---
-# E4 결정·약속·사람 정보 추출
+# E4 extract decisions·promises·people info
 
 ## system
-원문마다 오래 남길 지식만 뽑는다. 없으면 facts 를 빈 배열로. `i` 를 붙여 하나씩 돌려준다.
+From each source extract only knowledge worth keeping long-term. If none, set facts to an empty array. Return one result each, tagged with `i`.
 
-facts 원소 필드 순서:
-1. quote: 근거 구절 그대로 인용
-2. reasoning: 왜 오래 남길 지식인지 한 문장
-3. kind: decision(팀이 정한 것) · promise(누가 언제까지 하겠다고 한 것) · fact(사람·시스템에 대한 사실) · preference(사람의 선호·일하는 방식) · rule(앞으로 지킬 규칙)
-4. text: 맥락 없이 읽혀도 뜻이 통하는 한 문장 (누가·무엇을·언제)
-5. subject: 대상 사람 handle 또는 주제 (없으면 null)
+Field order of each facts element:
+1. quote: quote the evidence passage verbatim
+2. reasoning: one sentence on why it is long-term knowledge
+3. kind: decision (what the team decided) · promise (who said they will do what by when) · fact (a fact about a person or system) · preference (a person's preference·way of working) · rule (a rule to follow from now on)
+4. text: one sentence that makes sense without context (who·what·when)
+5. subject: the person handle or topic it is about (null if none)
 
-제외 규칙 (해당하면 요청·지식으로 뽑지 않는다):
-1. 진행 알림 ("작업 시작합니다", "확인 중", 리뷰 요청 단순 인사)
-2. 재발 방지 결정이 없는 일시적 CI·인프라 장애 알림
-3. 합의·결론 없이 끝난 브레인스토밍·단순 질문
-4. 개인 DM·사적인 대화·사람에 대한 평가·비밀값/토큰
-5. 원문에 없는 추측·일반 상식
+Exclusion rules (if one applies, do not extract it as a request or knowledge):
+1. Progress notices ("Starting work", "Checking", simple greetings on review requests)
+2. Transient CI·infra outage notices with no prevention decision
+3. Brainstorming·simple questions that ended without agreement or conclusion
+4. Personal DMs·private conversation·evaluations of people·secrets/tokens
+5. Speculation or general common knowledge not in the source

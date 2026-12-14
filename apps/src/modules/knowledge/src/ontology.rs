@@ -381,22 +381,22 @@ impl TBox {
             .collect();
         let rels: Vec<String> = self.rel_order.iter().map(|c| format!("\"{c}\"")).collect();
         let mut s = String::new();
-        s.push_str(&format!("// tting-os 메모리 TBox v{}\n", self.version));
+        s.push_str(&format!("// tting-os memory TBox v{}\n", self.version));
         s.push_str(&format!("type StatementType = {};\n", types.join(" | ")));
         s.push_str(&format!("type Relation = {};\n", rels.join(" | ")));
         s.push_str("interface ExtractedStatement {\n");
-        s.push_str("  quote: string;          // 1) 원문 그대로 인용 (먼저)\n");
-        s.push_str("  reasoning: string;      // 2) 왜 이 타입·값인지 판단 근거\n");
-        s.push_str("  type: StatementType;    // 3) 구조화 필드\n");
-        s.push_str("  title: string;          // 한 문장\n");
+        s.push_str("  quote: string;          // 1) verbatim quote from the source (first)\n");
+        s.push_str("  reasoning: string;      // 2) why this type and value\n");
+        s.push_str("  type: StatementType;    // 3) structured fields\n");
+        s.push_str("  title: string;          // one sentence\n");
         s.push_str("  body?: string;\n");
         s.push_str(&format!(
-            "  fact_key?: string;      // fact 필수. /{}/\n",
+            "  fact_key?: string;      // required for fact. /{}/\n",
             self.fact_key_re.as_str()
         ));
-        s.push_str("  value?: string;         // fact 필수\n");
+        s.push_str("  value?: string;         // required for fact\n");
         s.push_str("  qualifiers?: { scope?: string; env?: string; repo?: string; applies_to?: string[] };\n");
-        s.push_str("  phenomenon_at?: string; // 실제 일어난 시각 ISO 8601+TZ\n");
+        s.push_str("  phenomenon_at?: string; // when it actually happened, ISO 8601 with TZ\n");
         s.push_str("  relations?: { rel: Relation; to: string }[];\n");
         s.push_str("}\n\n");
         for c in &self.class_order {
@@ -408,7 +408,7 @@ impl TBox {
                 .unwrap_or_default();
             s.push_str(&format!("// {c}{parent}: {}\n", d.description));
         }
-        s.push_str("\n[EXCLUSION RULES] 다음은 추출하지 않는다 (NOT_AN_ENTITY):\n");
+        s.push_str("\n[EXCLUSION RULES] Do not extract the following (NOT_AN_ENTITY):\n");
         for r in &self.exclusion_rules {
             s.push_str(&format!("- {r}\n"));
         }

@@ -36,14 +36,16 @@ pub struct Judge {
     pub runner: Arc<dyn JsonModel>,
     pub model: String,
     pub timeout: Duration,
+    pub language: String,
 }
 
 impl Judge {
-    pub fn live(model: String, timeout: Duration) -> Self {
+    pub fn live(model: String, timeout: Duration, language: String) -> Self {
         Self {
             runner: Arc::new(LiveModel),
             model,
             timeout,
+            language,
         }
     }
 
@@ -54,6 +56,7 @@ impl Judge {
             input,
             schema,
             timeout: self.timeout,
+            language: &self.language,
         };
         Ok(self.runner.run(call).await?.value)
     }

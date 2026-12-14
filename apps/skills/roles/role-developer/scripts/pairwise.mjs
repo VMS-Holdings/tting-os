@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// 축약 조합 (pairwise, 탐욕법): 모든 요인 쌍의 값 조합이 한 번 이상 나오는 최소에 가까운 행 집합.
-// 사용: node pairwise.mjs '{"os":["mac","linux"],"db":["pg","none"],"lang":["ko","en","ja"]}'
+// Reduced combinations (pairwise, greedy): a near-minimal set of rows in which every value pair of every factor pair appears at least once.
+// Usage: node pairwise.mjs '{"os":["mac","linux"],"db":["pg","none"],"lang":["ko","en","ja"]}'
 const input = JSON.parse(process.argv[2] ?? '{}');
 const names = Object.keys(input);
 const values = names.map((n) => input[n]);
@@ -17,7 +17,7 @@ const gain = (row) => {
 };
 while (uncovered.size > 0 || rows.length === 0) {
   let row = values.map(() => 0);
-  // 아직 안 덮인 쌍 하나에서 시작해 요인마다 이득이 가장 큰 값을 고른다
+  // Start from one uncovered pair and pick, for each factor, the value with the largest gain
   const first = [...uncovered][0];
   const fixed = new Set();
   if (first) {

@@ -1,78 +1,78 @@
-# tting-os 메모리 TBox v1.0 — b04 §2-1 · 08 §2 2단계
-# kg sync 검증 게이트(validation_issues)·경량 추론기·추출 프롬프트(SPIRES/CodeKGC)가 이 파일을 읽는다.
+# tting-os memory TBox v1.0 — b04 §2-1 · 08 §2 stage 2
+# The kg sync validation gate (validation_issues), the lightweight reasoner and the extraction prompt (SPIRES/CodeKGC) read this file.
 version: "1.0"
 
 identifiers:
-  # 영구 불투명 ID: unv:<type>:<sha256(seed)[:12]>
+  # Permanent opaque ID: unv:<type>:<sha256(seed)[:12]>
   urn_id: '^unv:[a-z][a-z0-9_-]*:[a-z0-9][a-z0-9._-]*$'
   # <domain>:<subject>.<attribute>
   fact_key: '^[a-z0-9][a-z0-9._-]*:[a-z0-9][a-z0-9._/-]*$'
 
-# 20개 클래스. parent 가 없으면 최상위. permanent: false 는 비영구(시간이 지나면 강등).
+# 20 classes. No parent means top level. permanent: false means non-permanent (demoted over time).
 classes:
   claim:
-    description: 확정·주장된 진술의 최상위 클래스
+    description: Top-level class of confirmed·asserted statements
   decision:
     parent: claim
-    description: 팀이 내린 결정
+    description: A decision made by the team
   rule:
     parent: claim
-    description: 팀 규칙
+    description: A team rule
   policy:
     parent: claim
-    description: 내부·외부 정책
+    description: An internal·external policy
   fact:
     parent: claim
-    description: 확정 상태·범위 (fact_key · value 필수)
+    description: A confirmed state·scope (fact_key · value required)
   promise:
     parent: claim
     permanent: false
-    description: 누가 언제까지 하겠다는 약속
+    description: A promise of who will do what by when
   preference:
     parent: claim
-    description: 사람별 선호
+    description: A per-person preference
   feedback:
     parent: claim
-    description: 사람별 피드백
+    description: Per-person feedback
   episode:
     permanent: false
-    description: 회의·Run·스레드 같은 사건
+    description: An event such as a meeting·Run·thread
   work_item:
     parent: episode
     permanent: false
-    description: 태스크·PR·요청 같은 작업 단위
+    description: A unit of work such as a task·PR·request
   issue:
     parent: work_item
     permanent: false
-    description: Linear·GitHub 이슈
+    description: A Linear·GitHub issue
   entity:
-    description: 개체의 최상위 클래스
+    description: Top-level class of entities
   person:
     parent: entity
-    description: 명부 사람
+    description: A roster person
   spec:
     parent: entity
-    description: 설계 문서
+    description: A design document
   analysis:
     parent: entity
-    description: 분석 결과
+    description: An analysis result
   system:
     parent: entity
-    description: 서비스·시스템·레포
+    description: A service·system·repo
   project:
     parent: entity
-    description: 프로젝트
+    description: A project
   dataset:
     parent: entity
-    description: 데이터셋·표
+    description: A dataset·table
   guide:
     parent: entity
-    description: 사용·운영 안내서
+    description: A usage·operations guide
   glossary:
     parent: entity
-    description: 용어 사전
+    description: A glossary
 
-# OntoEA CCM 기초 — 같은 개체로 병합 금지
+# OntoEA CCM basics — never merge into the same entity
 disjoint_pairs:
   - [person, system]
   - [person, dataset]
@@ -80,69 +80,69 @@ disjoint_pairs:
   - [person, policy]
   - [person, decision]
 
-# 15개 관계 어휘. domain/range 를 비우면 제한 없음 (하위 클래스는 상위 클래스를 만족한다).
+# 15 relation terms. Empty domain/range means unrestricted (a subclass satisfies its superclass).
 relations:
   same_work_as:
     symmetric: true
     transitive: true
     domain: [episode]
     range: [episode]
-    description: 같은 일의 다른 표현 (Task ↔ Linear ↔ PR ↔ Slack 요청)
+    description: Different representations of the same work (Task ↔ Linear ↔ PR ↔ Slack request)
   supersedes:
     inverse: superseded_by
     domain: [decision, rule, policy, fact, promise, claim, preference, spec, guide]
     range: [decision, rule, policy, fact, promise, claim, preference, spec, guide]
-    description: 새 진술이 옛 진술을 대체한다
+    description: A new statement replaces an old statement
   superseded_by:
     inverse: supersedes
     domain: [decision, rule, policy, fact, promise, claim, preference, spec, guide]
     range: [decision, rule, policy, fact, promise, claim, preference, spec, guide]
-    description: 옛 진술이 새 진술로 대체되었다
+    description: An old statement was replaced by a new statement
   duplicate_of:
     symmetric: true
-    description: 같은 대상의 중복
+    description: A duplicate of the same target
   related:
     symmetric: true
-    description: 의미상 관련
+    description: Semantically related
   applies_to:
     domain: [claim, spec, guide]
-    description: 결정·규칙이 적용되는 repo · topic · env
+    description: The repo · topic · env a decision·rule applies to
   derived_from:
-    description: 근거가 된 원천 (이슈·문서)
+    description: The source it is based on (issue·document)
   produced_by:
     range: [episode]
-    description: Run · PR 이 만든 변경 · 결정
+    description: A change · decision made by a Run · PR
   caused_by:
-    description: 원인
+    description: Cause
   occurred_in:
     domain: [episode]
     range: [episode]
-    description: 사건이 일어난 회의 · 스레드
+    description: The meeting · thread where the event happened
   subtask_of:
     domain: [episode]
     range: [episode]
-    description: 상위 작업의 일부
+    description: Part of a parent work item
   blocks:
     domain: [episode]
     range: [episode]
-    description: 선행 작업이 막고 있다
+    description: A prerequisite work item is blocking it
   follow_up_of:
     domain: [episode]
     range: [episode]
-    description: 끝난 작업의 후속
+    description: Follow-up of finished work
   about:
-    description: 주제 · 대상
+    description: Topic · target
   mentions:
-    description: 언급
+    description: Mention
 
-# ReDefiNER [NOT_AN_ENTITY] — 추출하지 않는다
+# ReDefiNER [NOT_AN_ENTITY] — do not extract
 exclusion_rules:
-  - 진행 알림 ("작업 시작합니다", "확인 중", 리뷰 요청 같은 단순 인사)
-  - 재발 방지 결정이 없는 일시적 CI · 인프라 장애 알림
-  - 합의 · 결론 없이 끝난 브레인스토밍 · 단순 질문
-  - 개인 DM · 사적인 대화 · 사람에 대한 평가 · 비밀 · 토큰
+  - Progress notices ("Starting work", "Checking", simple greetings such as review requests)
+  - Transient CI · infra outage notices with no prevention decision
+  - Brainstorming · simple questions that ended without agreement · conclusion
+  - Personal DMs · private conversation · evaluations of people · secrets · tokens
 
-# 우선순위 규칙 [PRECEDENCE]
+# Precedence rules [PRECEDENCE]
 precedence:
-  - 같은 원문에 요청과 이미 결정된 결론이 함께 있으면 decision 을 우선 추출한다
-  - work_item 은 행동 동사와 완료 조건이 있을 때만 만든다
+  - If the same source contains both a request and an already decided conclusion, extract the decision first
+  - Create a work_item only when there is an action verb and a completion condition

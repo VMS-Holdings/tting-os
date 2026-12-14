@@ -108,6 +108,7 @@ fn env_for(pool: &PgPool, ws: &Path, model: Arc<FakeModel>, app: Arc<FakeApp>) -
         },
         skills: Skills::load(&repo_root().join("skills"), &ws.join("none")),
         model,
+        lang: "ko".into(),
         app,
     }
 }
@@ -350,6 +351,7 @@ async fn live_haiku_e1_once() {
         input: &input,
         schema: &tting_os_enrich::stages::summary_schema(),
         timeout: std::time::Duration::from_secs(180),
+        language: "ko",
     })
     .await
     .unwrap();

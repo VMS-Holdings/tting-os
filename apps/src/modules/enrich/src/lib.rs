@@ -33,6 +33,7 @@ fn live_env(ctx: &Ctx) -> AppResult<EnrichEnv> {
         paths: ctx.paths.clone(),
         skills: ctx.skills.get().clone(),
         model: Arc::new(LiveModel),
+        lang: ctx.lang(),
         app: Arc::new(McpClient::new(
             &ctx.config().ports.app_url(),
             APP_MCP_TIMEOUT,

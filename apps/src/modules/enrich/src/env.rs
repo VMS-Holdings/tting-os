@@ -16,6 +16,8 @@ pub struct EnrichEnv {
     pub paths: Paths,
     pub skills: Skills,
     pub model: Arc<dyn JsonModel>,
+    /// 모델이 쓰는 글의 언어(앱 언어).
+    pub lang: String,
     /// 앱 서버 MCP — memory 가 app 에 쓰는 유일한 길(`remember`).
     pub app: Arc<dyn ToolCaller>,
 }

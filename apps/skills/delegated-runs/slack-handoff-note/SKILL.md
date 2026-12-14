@@ -1,16 +1,16 @@
 ---
 name: slack-handoff-note
-description: Slack 글에 내가 🤖 반응을 달아 맡겼을 때 Run 명세로 쓰는 글.
+description: Text used as the Run spec when I hand off a Slack post by adding a 🤖 reaction.
 ---
-# Slack 🤖 맡기기 명세
+# Slack 🤖 handoff spec
 
-슬롯: author · url · text.
+Slots: author · url · text.
 
 ## note
-목표: 내가 🤖 로 맡긴 Slack 글이 요구하는 일을 끝낸다.
-글쓴이: {{author}}
-링크: {{url}}
-맡긴 글:
+Goal: Finish the work requested by the Slack post I handed off with 🤖.
+Author: {{author}}
+Link: {{url}}
+Handed-off post:
 {{text}}
-끝난 모습: 답장이 필요하면 run_draft(kind=reply) 로 답장 초안을, 문서·조사면 run_draft, 코드면 run_pr 로 낸다. 직접 Slack 에 올리지 않는다.
-제약: 글에 없는 사실은 지어내지 않고 questions 로 묻는다.
+Done when: if a reply is needed, a reply draft with run_draft(kind=reply); for documents·research, run_draft; for code, run_pr. Do not post to Slack directly.
+Constraints: Do not invent facts not in the post; ask with questions.

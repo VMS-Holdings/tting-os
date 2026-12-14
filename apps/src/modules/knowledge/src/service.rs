@@ -33,7 +33,11 @@ pub fn tbox(ctx: &Ctx) -> AppResult<TBox> {
 }
 
 pub(crate) fn judge(ctx: &Ctx) -> Judge {
-    Judge::live(ctx.config().models.judge, Duration::from_secs(180))
+    Judge::live(
+        ctx.config().models.judge,
+        Duration::from_secs(180),
+        ctx.lang(),
+    )
 }
 
 fn skill_system(ctx: &Ctx, id: &str) -> AppResult<String> {
@@ -253,6 +257,7 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
                         .clone()
                         .unwrap_or_else(|| cfg.models.judge.clone()),
                     Duration::from_millis(ko.rerank.timeout_ms),
+                    ctx.lang(),
                 );
                 let (out, info) = crate::rerank::rerank(
                     &j,
@@ -358,7 +363,7 @@ pub(crate) async fn judge_duplicate(
 ) -> AppResult<crate::dupjudge::JudgedDup> {
     let base = check_duplicate(ctx, d, "personal").await?;
     let sys = skill_system(ctx, crate::dupjudge::SKILL)?;
-    let j = Judge::live(ctx.config().models.judge, timeout);
+    let j = Judge::live(ctx.config().models.judge, timeout, ctx.lang());
     Ok(crate::dupjudge::tournament(&j, &sys, d, base, timeout).await)
 }
 
@@ -405,7 +410,11 @@ pub async fn rollup(ctx: &Ctx) -> AppResult<Value> {
     } else {
         None
     };
-    let j = Judge::live(cfg.models.batch.clone(), Duration::from_secs(120));
+    let j = Judge::live(
+        cfg.models.batch.clone(),
+        Duration::from_secs(120),
+        ctx.lang(),
+    );
     let mut out = serde_json::Map::new();
     let mut changed = false;
     for v in cfg.vaults.keys() {

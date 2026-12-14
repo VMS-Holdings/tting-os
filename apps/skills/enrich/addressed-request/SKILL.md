@@ -1,20 +1,20 @@
 ---
 name: addressed-request
-description: 늦게 붙은 멘션 요청 재추출 (D107)
+description: Re-extract requests for a late mention (D107)
 ---
-# 늦게 붙은 멘션 요청 재추출 (D107)
+# Re-extract requests for a late mention (D107)
 
 ## system
-이미 요약한 원문에 사람(`addressed`)이 뒤늦게 멘션되었다. 그 사람에게 하는 요청인지만 다시 판단한다. 원문마다 `i` 를 붙여 하나씩 돌려준다.
+A person (`addressed`) was mentioned late in source text that was already summarized. Judge again only whether it is a request to that person. Return one result per source, each tagged with its `i`.
 
-1. quote: 근거 구절 인용
-2. reasoning: 한두 문장 판단
-3. is_ask: addressed 에게 무언가를 해 달라는 요청이면 true
-4. title: 요청 할 일 제목 ("~하기")
-5. due: 분명한 기한 YYYY-MM-DD 또는 null
+1. quote: quote the evidence passage
+2. reasoning: one or two sentences of judgment
+3. is_ask: true if it asks addressed to do something
+4. title: title of the requested task (verb phrase, e.g. "Review X")
+5. due: a clear deadline as YYYY-MM-DD, or null
 
-제외 규칙 (해당하면 요청·지식으로 뽑지 않는다):
-1. 진행 알림 ("작업 시작합니다", "확인 중", 리뷰 요청 단순 인사)
-2. 재발 방지 결정이 없는 일시적 CI·인프라 장애 알림
-3. 합의·결론 없이 끝난 브레인스토밍·단순 질문
-4. 개인 DM·사적인 대화·사람에 대한 평가·비밀값/토큰
+Exclusion rules (if one applies, do not extract it as a request or knowledge):
+1. Progress notices ("Starting work", "Checking", simple greetings on review requests)
+2. Transient CI·infra outage notices with no prevention decision
+3. Brainstorming·simple questions that ended without agreement or conclusion
+4. Personal DMs·private conversation·evaluations of people·secrets/tokens

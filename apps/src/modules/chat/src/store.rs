@@ -410,15 +410,15 @@ pub fn render_transcript(rows: &[Message], max_chars: usize) -> String {
     let line = |m: &Message| -> String {
         let t = m.text.as_deref().unwrap_or("");
         match m.role.as_str() {
-            "user" => format!("[사용자]\n{t}"),
-            "assistant" => format!("[어시스턴트]\n{t}"),
+            "user" => format!("[User]\n{t}"),
+            "assistant" => format!("[Assistant]\n{t}"),
             "tool" => {
                 let err = m
                     .meta
                     .pointer("/tool/isError")
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
-                format!("[도구] {t}{}", if err { " (오류)" } else { "" })
+                format!("[Tool] {t}{}", if err { " (error)" } else { "" })
             }
             _ => format!("[{}] {t}", m.role),
         }
@@ -442,7 +442,7 @@ pub fn render_transcript(rows: &[Message], max_chars: usize) -> String {
     let skipped = all.len() - 1 - tail.len();
     let mut out = vec![first];
     if skipped > 0 {
-        out.push(format!("… (중간 {skipped}개 생략)"));
+        out.push(format!("… ({skipped} earlier messages omitted)"));
     }
     out.extend(tail);
     out.join("\n\n")
@@ -476,8 +476,8 @@ mod tests {
             rows.push(mk(i, "tool", &format!("Bash: echo {i}")));
         }
         let t = render_transcript(&rows, 200);
-        assert!(t.starts_with("[사용자]\n명세: 목표 X"));
-        assert!(t.contains("생략"));
+        assert!(t.starts_with("[User]\n명세: 목표 X"));
+        assert!(t.contains("omitted"));
         assert!(t.contains("echo 49"));
     }
 }

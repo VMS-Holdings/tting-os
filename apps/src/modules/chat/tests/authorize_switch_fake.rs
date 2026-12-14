@@ -236,7 +236,13 @@ async fn authorize_reconnects(pool: &PgPool, tmp: &Path) {
         .iter()
         .find(|m| m.meta["auto"] == "authorize")
         .expect("이어 가기 메시지");
-    assert!(resumed.text.as_deref().unwrap().contains("권한 갱신"));
+    assert!(
+        resumed
+            .text
+            .as_deref()
+            .unwrap()
+            .contains("Permissions renewed")
+    );
     assert_eq!(*auth.calls.lock().unwrap(), vec!["linear", "notion"]);
     eng.stop(&s.id);
 }
@@ -309,7 +315,7 @@ async fn account_switch_resumes(pool: &PgPool, tmp: &Path) {
     assert!(flag(&last, "--resume").is_some());
     let msgs = store::messages(pool, &s2.id, None, 50).await.unwrap();
     assert!(msgs.iter().any(|m| m.meta["auto"] == "account_switch"
-        && m.text.as_deref().unwrap_or("").contains("계정 전환")));
+        && m.text.as_deref().unwrap_or("").contains("Account switch")));
     assert!(!home.marker().exists());
     eng.stop(&s2.id);
 }

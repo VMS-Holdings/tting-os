@@ -23,7 +23,7 @@ pub fn schema() -> Value {
             "rounds": {"type": "array", "items": {"type": "object", "properties": {
                 "champion": {"type": "integer"}, "challenger": {"type": "integer"}, "winner": {"type": "integer"}, "why": {"type": "string"}
             }, "required": ["champion", "challenger", "winner"]}},
-            "champion": {"type": "integer", "description": "최종 챔피언 후보 i, 없으면 -1"},
+            "champion": {"type": "integer", "description": "final champion candidate i, or -1 if none"},
             "relation": {"type": "string", "enum": RELATIONS},
             "confidence": {"type": "number", "minimum": 0, "maximum": 1},
             "reason": {"type": "string"}
@@ -167,6 +167,7 @@ mod tests {
             runner: Arc::new(Fixed(v)),
             model: String::new(),
             timeout: Duration::from_secs(60),
+            language: String::new(),
         }
     }
 

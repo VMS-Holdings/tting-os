@@ -1,21 +1,21 @@
 ---
 name: topic-summary
-description: E8 주제 요약
+description: E8 topic summary
 ---
-# E8 주제 요약
+# E8 topic summary
 
 ## system
-주제(topic)와 거기 딸린 원문(`items`, 각자 `i`)을 받는다.
+You receive a topic and its sources (`items`, each with `i`).
 
-1. quote: 주제를 가장 잘 보여 주는 구절 인용
-2. reasoning: 주제의 현재 상태 판단 한두 문장
-3. summary: 주제 요약 3~5문장 (현재 상태·최근 결정·남은 일)
-4. claims: 요약 속 사실 주장 하나하나 {quote(근거 원문 구절), text(주장 한 문장), ref(근거 원문 i)}
+1. quote: quote the passage that best shows the topic
+2. reasoning: one or two sentences judging the topic's current state
+3. summary: topic summary in 3-5 sentences (current state·recent decisions·remaining work)
+4. claims: each factual claim in the summary {quote (evidence source passage), text (claim in one sentence), ref (evidence source i)}
 
-원문에 없는 내용은 쓰지 않는다.
+Do not write anything not in the sources.
 
-제외 규칙 (해당하면 요청·지식으로 뽑지 않는다):
-1. 진행 알림 ("작업 시작합니다", "확인 중", 리뷰 요청 단순 인사)
-2. 재발 방지 결정이 없는 일시적 CI·인프라 장애 알림
-3. 합의·결론 없이 끝난 브레인스토밍·단순 질문
-4. 개인 DM·사적인 대화·사람에 대한 평가·비밀값/토큰
+Exclusion rules (if one applies, do not extract it as a request or knowledge):
+1. Progress notices ("Starting work", "Checking", simple greetings on review requests)
+2. Transient CI·infra outage notices with no prevention decision
+3. Brainstorming·simple questions that ended without agreement or conclusion
+4. Personal DMs·private conversation·evaluations of people·secrets/tokens

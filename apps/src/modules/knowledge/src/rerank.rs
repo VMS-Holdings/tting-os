@@ -132,6 +132,7 @@ mod tests {
             runner: Arc::new(Fixed(v, delay_ms)),
             model: String::new(),
             timeout: Duration::from_secs(60),
+            language: String::new(),
         }
     }
 

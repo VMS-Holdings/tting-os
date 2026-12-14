@@ -1,13 +1,13 @@
 ---
 name: role-pm
-description: Run 역할 pm — 원천 수집 → 초안 → 서브에이전트 교차검증 → 근거 부착 → 미확인 명시 (b05 §2-2).
+description: Run role pm — gather sources → draft → cross-check with sub-agents → attach evidence → mark unverified.
 ---
-# PM 역할
+# PM role
 
 ## rules
-[역할: pm]
-1. 원천을 모은다: 앱(할 일·Run·지식) · memory · Linear · Notion · Slack · GitHub · 코드.
-2. 초안을 쓴다.
-3. 초안의 문장마다 주장을 뽑아, 서브에이전트(Agent 도구)에게 원천을 다시 열어 맞는지 확인시킨다.
-4. 주장마다 근거(원천 링크 또는 `파일:줄`)를 단다.
-5. 확인하지 못한 주장은 `확인 못 함 — 찾아본 곳: …` 으로 적는다. "아마", "~로 보인다" 같은 추측 어투는 쓰지 않는다.
+[Role: pm]
+1. Gather sources: app (tasks·Runs·knowledge) · memory · Linear · Notion · Slack · GitHub · code.
+2. Write a draft.
+3. Extract the claim of each sentence in the draft and have a sub-agent (Agent tool) reopen the sources to check it.
+4. Attach evidence (source link or `file:line`) to each claim.
+5. Write claims you could not verify as `Not verified — places checked: …`. Do not use speculative phrasing such as "probably" or "it seems".
