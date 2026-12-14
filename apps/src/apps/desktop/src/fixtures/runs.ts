@@ -26,7 +26,7 @@ const COMMENTS: PreviewComment[] = [
     run_id: 'R4003',
     anchor: 'cvr-card',
     quote: null,
-    body: '전환율 숫자를 더 크게, 증감은 작게 해 주세요.',
+    body: 'Make the conversion rate number bigger and the delta smaller.',
     sent_at: iso(90),
     addressed: true,
     created_at: iso(95),
@@ -36,15 +36,15 @@ const COMMENTS: PreviewComment[] = [
     n: 2,
     run_id: 'R4003',
     anchor: null,
-    quote: '지난주 대비',
-    body: '"전주 대비" 로 바꿔 주세요. 다른 화면과 용어를 맞춰야 해요.',
+    quote: 'vs. last week',
+    body: 'Change this to "WoW" so it matches the wording on the other screens.',
     sent_at: null,
     created_at: iso(30),
   },
 ]
 
 // 디자인 시안 (스크립트 없음, data-anchor · data-addressed). 색은 시안 문서 자체의 값이다.
-const PREVIEW_HTML = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+const PREVIEW_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
 body{font-family:-apple-system,"Apple SD Gothic Neo",sans-serif;margin:0;padding:24px;background:#f6f7f9;color:#1d2330;word-break:keep-all}/* tokens-ok: 시안 문서 자체 색 */
 h1{font-size:18px;margin:0 0 4px} .sub{color:#5b6372;font-size:13px;margin-bottom:20px}/* tokens-ok: 시안 문서 자체 색 */
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px} .card{background:#fff;border:1px solid #e3e6eb;border-radius:12px;padding:16px}/* tokens-ok: 시안 문서 자체 색 */
@@ -53,16 +53,16 @@ h1{font-size:18px;margin:0 0 4px} .sub{color:#5b6372;font-size:13px;margin-botto
 table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px} td,th{padding:8px;border-bottom:1px solid #eef0f3;text-align:left}/* tokens-ok: 시안 문서 자체 색 */
 [data-addressed]{outline:2px dashed #2f9e62;outline-offset:3px}/* tokens-ok: 시안 문서 자체 색 */
 </style></head><body>
-<header data-anchor="header"><h1>캠페인 성과</h1><div class="sub">2026년 12월 · 전체 광고주 · <span>지난주 대비</span> 비교</div></header>
+<header data-anchor="header"><h1>Campaign performance</h1><div class="sub">December 2026 · All advertisers · compared <span>vs. last week</span></div></header>
 <section class="grid" data-anchor="kpi-row">
- <div class="card" data-anchor="cvr-card" data-addressed="c1"><div class="label">전환율</div><div class="big">3.42%</div><div class="delta">▲ 0.31%p 지난주 대비</div></div>
- <div class="card" data-anchor="cpa-card"><div class="label">전환당 비용</div><div class="big">₩12,480</div><div class="delta">▼ ₩820</div></div>
- <div class="card" data-anchor="spend-card"><div class="label">광고비</div><div class="big">₩48.1M</div><div class="delta">▲ 4.2%</div></div>
+ <div class="card" data-anchor="cvr-card" data-addressed="c1"><div class="label">Conversion rate</div><div class="big">3.42%</div><div class="delta">▲ 0.31pp vs. last week</div></div>
+ <div class="card" data-anchor="cpa-card"><div class="label">Cost per conversion</div><div class="big">$12.48</div><div class="delta">▼ $0.82</div></div>
+ <div class="card" data-anchor="spend-card"><div class="label">Ad spend</div><div class="big">$48.1K</div><div class="delta">▲ 4.2%</div></div>
 </section>
-<section class="card" style="margin-top:12px" data-anchor="trend-chart"><div class="label">일별 전환 추이</div>
+<section class="card" style="margin-top:12px" data-anchor="trend-chart"><div class="label">Daily conversions</div>
  <div class="bar"><i style="height:40%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:70%"></i><i style="height:62%"></i><i style="height:84%"></i><i style="height:76%"></i></div></section>
-<section class="card" style="margin-top:12px" data-anchor="top-campaigns"><div class="label">상위 캠페인</div>
- <table><tr><th>캠페인</th><th>전환</th><th>전환율</th></tr><tr><td>겨울 세일 리타겟팅</td><td>1,204</td><td>4.8%</td></tr><tr><td>신규 가입 유도</td><td>882</td><td>3.1%</td></tr><tr><td>앱 설치 캠페인</td><td>640</td><td>2.2%</td></tr></table></section>
+<section class="card" style="margin-top:12px" data-anchor="top-campaigns"><div class="label">Top campaigns</div>
+ <table><tr><th>Campaign</th><th>Conversions</th><th>CVR</th></tr><tr><td>Winter sale retargeting</td><td>1,204</td><td>4.8%</td></tr><tr><td>New sign-up push</td><td>882</td><td>3.1%</td></tr><tr><td>App install campaign</td><td>640</td><td>2.2%</td></tr></table></section>
 </body></html>`
 
 export default {
@@ -75,8 +75,8 @@ export default {
   'runs.start': ({ task, note, role, model }) => {
     const tid = task.replace(/^#/, '')
     const t = findTask(tid)
-    if (!t) throw new FixtureError('not_found', `할 일 ${task}`)
-    if (!note.trim()) throw new FixtureError('invalid', '명세(note)가 비었어요')
+    if (!t) throw new FixtureError('not_found', `task ${task}`)
+    if (!note.trim()) throw new FixtureError('invalid', 'Spec (note) is empty')
     const sid = newId('S')
     const m = model ?? 'claude-opus-5-5'
     SESSIONS.push({
@@ -119,16 +119,16 @@ export default {
     RUNS.push(r)
     push(sid, 'user', note)
     setTimeout(() => setState(r, 'working'), 800)
-    simulateReply(sid, '명세를 확인했어요. 계획을 세우고 바로 시작합니다.')
+    simulateReply(sid, 'Got the spec. I\'ll put together a plan and start right away.')
     emitLocal({ kind: 'changed', data: { scope: 'runs' } })
     return r
   },
   'runs.reply': ({ run, text }) => {
     const r = get(run)
-    if (!r.session_id) throw new FixtureError('conflict', '세션이 없는 Run')
+    if (!r.session_id) throw new FixtureError('conflict', 'Run has no session')
     push(r.session_id, 'user', text)
     if (r.state === 'waiting' || r.state === 'done') setState(r, 'working')
-    simulateReply(r.session_id, '반영할게요. 수정이 끝나면 결과를 다시 올리겠습니다.')
+    simulateReply(r.session_id, 'On it. I\'ll post the result again once the changes are done.')
     return { ok: true }
   },
   'runs.stop': ({ run }) => (setState(get(run), 'stopped'), { ok: true }),
@@ -172,18 +172,18 @@ export default {
   'preview.send': ({ run }) => {
     const r = get(run)
     const unsent = COMMENTS.filter((c) => c.run_id === run && !c.sent_at)
-    if (!unsent.length) throw new FixtureError('invalid', '보낼 코멘트가 없어요')
+    if (!unsent.length) throw new FixtureError('invalid', 'No comments to send')
     for (const c of unsent) c.sent_at = new Date().toISOString()
     if (r.session_id) {
       push(r.session_id, 'user', unsent.map((c) => `c${c.n} ${c.anchor ? `[${c.anchor}]` : `"${c.quote}"`}: ${c.body}`).join('\n'))
       setState(r, 'working')
-      simulateReply(r.session_id, `코멘트 ${unsent.length}건을 받았어요. 반영 후 시안을 다시 올릴게요.`)
+      simulateReply(r.session_id, `Got ${unsent.length} comment(s). I'll apply them and post the mockup again.`)
     }
     return { ok: true }
   },
   'preview.html': ({ run }) => {
     const r = get(run)
-    if (!r.preview) throw new FixtureError('not_found', '시안이 없는 Run')
+    if (!r.preview) throw new FixtureError('not_found', 'Run has no mockup')
     return { html: PREVIEW_HTML }
   },
 } satisfies Handlers

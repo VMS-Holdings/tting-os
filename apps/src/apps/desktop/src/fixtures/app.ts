@@ -19,7 +19,7 @@ function locate(ref: string): { list: Item[]; where: 'tasks' | 'memos'; index: n
   if (index >= 0) return { list: MEMOS, where: 'memos', index }
   index = WAITING.findIndex((t) => t.id === id)
   if (index >= 0) return { list: WAITING, where: 'tasks', index }
-  throw new FixtureError('not_found', `할 일 ${ref} 없음`)
+  throw new FixtureError('not_found', `task ${ref} not found`)
 }
 
 function snapshot(ref: string) {
@@ -38,21 +38,21 @@ const CANDIDATES: KnowledgeCandidate[] = [
   {
     id: 'K5001',
     type: 'policy',
-    title: '광고 정산 집계 기준 시각은 KST 자정',
-    body: '정산 배치는 KST 00:00 기준으로 전날 노출을 집계한다. UTC 기준 집계는 9시간 어긋난다.',
-    topic: '광고 정산',
+    title: 'Ad billing aggregation cutoff is midnight UTC',
+    body: 'The billing batch aggregates the previous day\'s impressions as of 00:00 UTC. Using local time shifts the window and double-counts the boundary hour.',
+    topic: 'Ad billing',
     person: 'sam',
     tier: 'short',
     status: 'candidate',
-    sources: [{ title: 'Slack #ads-billing 스레드', url: 'https://acme.slack.com/archives/C02/p1701' }],
+    sources: [{ title: 'Slack #ads-billing thread', url: 'https://acme.slack.com/archives/C02/p1701' }],
     created_at: iso(90),
   },
   {
     id: 'K5002',
     type: 'system',
-    title: 'ads-billing 배치는 Airflow ads_daily DAG 에서 실행',
-    body: '매일 01:30 KST 에 ads_daily DAG 가 정산 쿼리를 실행한다.',
-    topic: '광고 정산',
+    title: 'The ads-billing batch runs in the Airflow ads_daily DAG',
+    body: 'The ads_daily DAG runs the billing query every day at 01:30 UTC.',
+    topic: 'Ad billing',
     person: null,
     tier: 'short',
     status: 'candidate',
@@ -65,23 +65,23 @@ const CONFLICTS: KnowledgeConflict[] = [
   {
     id: 'C6001',
     fact_key: 'logs.impressions.retention',
-    title: '노출 로그 보관 기간',
-    a: { value: '90일', source: 'Notion 데이터 보관 정책', at: day(-120) },
-    b: { value: '180일', source: 'Slack #infra (이서연)', at: day(-3) },
+    title: 'Impression log retention period',
+    a: { value: '90 days', source: 'Notion data retention policy', at: day(-120) },
+    b: { value: '180 days', source: 'Slack #infra (Sarah Brooks)', at: day(-3) },
   },
   {
     id: 'C6002',
     fact_key: 'report.weekly.day',
-    title: '주간 성과 메일 발송 요일',
-    a: { value: '월요일 오전', source: 'Linear ADS-388', at: day(-40) },
-    b: { value: '금요일 오후', source: 'Gmail 대행사 회신', at: day(-1) },
+    title: 'Weekly performance email send day',
+    a: { value: 'Monday morning', source: 'Linear ADS-388', at: day(-40) },
+    b: { value: 'Friday afternoon', source: 'Slack #agency-shared reply', at: day(-1) },
   },
   {
     id: 'C6003',
     fact_key: 'billing.currency',
-    title: '정산 통화 단위',
-    a: { value: 'KRW', source: '재무팀 문서', at: day(-200) },
-    b: { value: 'USD 병기', source: 'Slack #ads-global', at: day(-5) },
+    title: 'Billing currency',
+    a: { value: 'KRW', source: 'Finance team doc', at: day(-200) },
+    b: { value: 'KRW with USD alongside', source: 'Slack #ads-global', at: day(-5) },
   },
 ]
 
@@ -128,7 +128,7 @@ function checkDuplicate(title: string): DuplicateCheck {
       score: Math.round(score * 100) / 100,
       channels: (score > 0.6 ? { lexical: Math.round(score * 100) / 100, semantic: 0.7 } : { lexical: Math.round(score * 100) / 100 }) as Record<string, number>,
       ccmPenalty: 0,
-      reason: score >= 0.82 ? '제목이 거의 같음' : '주제 · 핵심 낱말이 겹침',
+      reason: score >= 0.82 ? 'Titles are nearly identical' : 'Topic and key terms overlap',
     })),
   }
 }
@@ -141,13 +141,13 @@ function scrumText(kind: 'morning' | 'evening'): string {
   const done = TASKS.filter((t) => t.status === 'done' && t.meta.person === 'alex')
   if (kind === 'morning')
     return [
-      '*오늘 할 일*',
-      ...doing.map((t) => `• ${t.title} (진행 중)`),
+      '*Today*',
+      ...doing.map((t) => `• ${t.title} (in progress)`),
       ...todo.slice(0, 3).map((t) => `• ${t.title}`),
-      '*막힌 것*',
-      '• 파트너사 정산 데이터 회신 대기',
+      '*Blockers*',
+      '• Waiting on partner billing data',
     ].join('\n')
-  return ['*오늘 한 일*', ...done.map((t) => `• ${t.title}`), ...doing.map((t) => `• ${t.title} — 계속 진행`), '*내일*', ...todo.slice(0, 2).map((t) => `• ${t.title}`)].join('\n')
+  return ['*Done today*', ...done.map((t) => `• ${t.title}`), ...doing.map((t) => `• ${t.title} — still in progress`), '*Tomorrow*', ...todo.slice(0, 2).map((t) => `• ${t.title}`)].join('\n')
 }
 
 /** 손으로 고친 스크럼: `<handle>:<kind>` → 글 */
@@ -185,7 +185,7 @@ const handlers = {
 
   'app.item': ({ ref }) => {
     const item = findTask(ref) ?? MEMOS.find((m) => m.ref === ref)
-    if (!item) throw new FixtureError('not_found', `할 일 ${ref} 없음`)
+    if (!item) throw new FixtureError('not_found', `task ${ref} not found`)
     const runs = RUNS.filter((r) => r.task_id === item.id)
     const d = decisions.get(item.id)
     return {
@@ -310,9 +310,9 @@ const handlers = {
         (p.handle === 'alex'
           ? scrumText('morning')
           : p.handle === 'sam'
-            ? '*오늘 할 일*\n• 주간 광고 성과 요약 메일 템플릿 검토\n• 대행사 API 키 교체 일정 공유'
+            ? '*Today*\n• Review weekly ad performance summary email template\n• Share agency API key rotation schedule'
             : p.handle === 'minho'
-              ? '*오늘 할 일*\n• 리타겟팅 세그먼트 크기 계산 오류 재현\n• PR 1882 리뷰'
+              ? '*Today*\n• Reproduce retargeting segment size miscount\n• Review PR 1882'
               : null),
     })),
   }),
@@ -321,7 +321,7 @@ const handlers = {
 
   'app.scrum_save': ({ handle, kind, text }) => {
     const h = (handle ?? 'alex').replace(/^@/, '')
-    if (kind !== 'morning' && kind !== 'evening') throw new FixtureError('invalid', `모르는 scrum: ${String(kind)}`)
+    if (kind !== 'morning' && kind !== 'evening') throw new FixtureError('invalid', `unknown scrum: ${String(kind)}`)
     const saved = !!text.trim()
     if (saved) SAVED_SCRUM.set(`${h}:${kind}`, text)
     else SAVED_SCRUM.delete(`${h}:${kind}`)
@@ -330,13 +330,13 @@ const handlers = {
 
   'app.merge': ({ keep, merge }) => {
     const keepItem = findTask(keep)
-    if (!keepItem) throw new FixtureError('not_found', `할 일 ${keep} 없음`)
+    if (!keepItem) throw new FixtureError('not_found', `task ${keep} not found`)
     const merged: string[] = []
     for (const r of merge) {
       const i = TASKS.findIndex((t) => t.ref === r || t.id === r.replace(/^#/, ''))
       if (i < 0 || TASKS[i]!.ref === keepItem.ref) continue
       const m = TASKS[i]!
-      keepItem.body = [keepItem.body, `— ${m.title} 에서 합침`].filter(Boolean).join('\n')
+      keepItem.body = [keepItem.body, `— merged from ${m.title}`].filter(Boolean).join('\n')
       for (const run of RUNS) if (run.task_id === m.id) Object.assign(run, { task_id: keepItem.id, merged_from: m.title })
       TASKS.splice(i, 1)
       merged.push(m.ref)
@@ -379,7 +379,7 @@ function judgeDuplicate(title: string): JudgedDuplicate {
     champion,
     relation: judged ? verdict : null,
     confidence: judged ? 0.72 : null,
-    reason: judged ? '대상과 목표가 같아 보여요 (고정 자료)' : null,
+    reason: judged ? 'Looks like the same target and goal (fixture)' : null,
     matches: base.matches,
     error: null,
   }

@@ -24,7 +24,7 @@ const ROLES: RoleSetting[] = [
   { name: 'developer', title: '', builtin: true, model: '', effort: 'high', skill: 'roles/role-developer' },
   { name: 'design', title: '', builtin: true, model: 'claude-opus-5-5', effort: '', skill: 'roles/role-design' },
   { name: 'pm', title: '', builtin: true, model: '', effort: '', skill: 'roles/role-pm' },
-  { name: 'reviewer', title: '코드 리뷰어', builtin: false, model: 'claude-sonnet-5-5', effort: 'high', skill: 'roles/role-reviewer' },
+  { name: 'reviewer', title: 'Code reviewer', builtin: false, model: 'claude-sonnet-5-5', effort: 'high', skill: 'roles/role-reviewer' },
 ]
 
 interface SkillState {
@@ -37,70 +37,70 @@ const sec = (key: string, original: string) => ({ key, original, text: original 
 
 const SKILLS: Record<string, SkillState> = {
   'app-sessions/app-mcp-instructions': {
-    title: '앱 대화 지침',
-    description: '앱 안 모든 대화방에 붙는 기본 규칙',
+    title: 'App chat instructions',
+    description: 'Base rules attached to every chat in the app',
     custom: false,
     sections: [
       sec(
         'rules',
-        '오늘은 {{today}} 이고 나는 {{me}} 이다. 답은 {{language}} 로 한다.\n- 할 일 · 지식 · 출력은 tting-os MCP 도구로 읽고 쓴다.\n- 확인되지 않은 사실은 추측이라고 밝힌다.\n- 외부로 보내는 글은 queue_output 으로 승인을 받는다.',
+        'Today is {{today}} and I am {{me}}. Reply in {{language}}.\n- Read and write tasks, knowledge, and outputs with the tting-os MCP tools.\n- Flag anything unverified as a guess.\n- Get approval through queue_output before sending anything externally.',
       ),
-      sec('merged-summary', '이전 대화 요약:\n{{summary}}'),
+      sec('merged-summary', 'Summary of the previous conversation:\n{{summary}}'),
     ],
   },
   'app-sessions/task-chat-room-rules': {
-    title: '할 일 대화방 규칙',
-    description: '할 일에 묶인 대화방에만 붙는 규칙',
+    title: 'Task chat rules',
+    description: 'Rules attached only to chats tied to a task',
     custom: false,
     sections: [
-      sec('rules', '이 방은 {{ref}} 할 일의 방이다.\n- 진행 상황은 report 로 남긴다.\n- 끝났다고 판단되면 decide 로 done 을 제안하고 승인을 받는다.'),
+      sec('rules', 'This chat belongs to task {{ref}}.\n- Log progress with report.\n- When you think it\'s finished, propose done with decide and get approval.'),
     ],
   },
   'delegated-runs/run-rules': {
-    title: 'Run 규칙',
-    description: '맡긴 일(Run) 세션의 기본 규칙',
+    title: 'Run rules',
+    description: 'Base rules for delegated (Run) sessions',
     custom: false,
     sections: [
       sec(
         'rules',
-        '너는 {{run}} Run 이다. 할 일 {{ref}} 를 혼자 끝낸다.\n- 작업 폴더: {{workspace}} · worktree 는 {{worktree_root}} 아래에 만든다.\n- 막히면 run_ask 로 묻고, 답을 기다리는 동안 할 수 있는 일을 먼저 한다.\n- 끝나면 run_pr 로 요약과 검사 증거를 남긴다.',
+        'You are Run {{run}}. Finish task {{ref}} on your own.\n- Working folder: {{workspace}} · create worktrees under {{worktree_root}}.\n- If you get stuck, ask with run_ask and do whatever you can while waiting for the answer.\n- When done, leave a summary and check evidence with run_pr.',
       ),
     ],
   },
   'delegated-runs/run-start-message': {
-    title: 'Run 시작 메시지',
-    description: 'Run 의 첫 사용자 메시지',
+    title: 'Run start message',
+    description: 'First user message of a Run',
     custom: false,
-    sections: [sec('message', '맡길 일:\n{{note}}\n\n먼저 계획을 run_plan 으로 남기고 시작해.')],
+    sections: [sec('message', 'Task:\n{{note}}\n\nRecord a plan with run_plan first, then start.')],
   },
   'roles/role-developer': {
-    title: '개발 역할',
-    description: 'Run 역할 developer',
+    title: 'Developer role',
+    description: 'Run role: developer',
     custom: false,
     sections: [
       sec(
         'rules',
-        '[역할: developer] 아래 순서를 건너뛰지 않는다.\n1. 기획: 바꿀 기능을 기능 지도로 적는다.\n2. e2e 케이스를 먼저 쓴다.\n3. `node {{skill_dir}}/scripts/pairwise.mjs` 로 단위 테스트 조합을 만든다.\n4. 구현하고 lint · test · build 증거를 남긴다.',
+        '[role: developer] Do not skip any of these steps.\n1. Plan: write the feature changes down as a feature map.\n2. Write the e2e cases first.\n3. Generate unit test combinations with `node {{skill_dir}}/scripts/pairwise.mjs`.\n4. Implement, and leave lint · test · build evidence.',
       ),
     ],
   },
   'roles/role-design': {
-    title: '디자인 역할',
-    description: 'Run 역할 design',
+    title: 'Design role',
+    description: 'Run role: design',
     custom: false,
-    sections: [sec('rules', '[역할: design] 시안은 {{preview_dir}} 에 HTML 로 만들고 Run {{run}} 미리보기로 보여 준다.')],
+    sections: [sec('rules', '[role: design] Build mockups as HTML in {{preview_dir}} and show them in the Run {{run}} preview.')],
   },
   'roles/role-pm': {
-    title: 'PM 역할',
-    description: 'Run 역할 pm',
+    title: 'PM role',
+    description: 'Run role: pm',
     custom: false,
-    sections: [sec('rules', '[역할: pm] 결정이 필요한 것과 근거를 표로 정리하고, 남은 질문은 run_ask 로 묻는다.')],
+    sections: [sec('rules', '[role: pm] Put the decisions needed and their rationale in a table, and ask remaining questions with run_ask.')],
   },
   'roles/role-reviewer': {
-    title: '코드 리뷰어',
-    description: '내 역할',
+    title: 'Code reviewer',
+    description: 'My role',
     custom: true,
-    sections: [{ key: 'rules', original: null, text: '[역할: reviewer] PR 을 읽고 버그 · 회귀 위험 · 빠진 시험만 짚는다. 취향 지적은 하지 않는다.' }],
+    sections: [{ key: 'rules', original: null, text: '[role: reviewer] Read the PR and point out only bugs, regression risks, and missing tests. No style nitpicks.' }],
   },
 }
 
@@ -108,7 +108,7 @@ const slotsOf = (s: string | null) => [...new Set([...(s ?? '').matchAll(/\{\{\s
 
 function skillDoc(id: string): SkillDoc {
   const s = SKILLS[id]
-  if (!s) throw new FixtureError('not_found', `스킬 ${id}`)
+  if (!s) throw new FixtureError('not_found', `skill ${id}`)
   return {
     id,
     title: s.title,
@@ -147,7 +147,7 @@ export default {
   'agents.work': () => design(),
   'agents.set_area': ({ area, model, effort, ask, deny }) => {
     const a = AREAS[area]
-    if (!a) throw new FixtureError('invalid', `영역 ${area}`)
+    if (!a) throw new FixtureError('invalid', `area ${area}`)
     if (model !== undefined) {
       if (area === 'chat') AGENTS.system_models.conversation = model
       else if (area === 'run') AGENTS.system_models.run = model
@@ -168,10 +168,10 @@ export default {
   'agents.save_role': ({ name, title, model, effort, rules }) => {
     const prev = ROLES.find((r) => r.name === name)
     if (!prev) {
-      if (!NAME_RE.test(name) || BUILTIN.includes(name)) throw new FixtureError('invalid', `역할 이름 ${name}`)
-      if (!rules?.trim()) throw new FixtureError('invalid', '새 역할에는 지침이 필요해요')
+      if (!NAME_RE.test(name) || BUILTIN.includes(name)) throw new FixtureError('invalid', `role name ${name}`)
+      if (!rules?.trim()) throw new FixtureError('invalid', 'A new role needs instructions')
       ROLES.push({ name, title: title?.trim() || name, builtin: false, model: model ?? '', effort: effort ?? '', skill: `roles/role-${name}` })
-      SKILLS[`roles/role-${name}`] = { title: title?.trim() || name, description: '내 역할', custom: true, sections: [{ key: 'rules', original: null, text: rules.trim() }] }
+      SKILLS[`roles/role-${name}`] = { title: title?.trim() || name, description: 'My role', custom: true, sections: [{ key: 'rules', original: null, text: rules.trim() }] }
     } else {
       if (title !== undefined && !prev.builtin) prev.title = title.trim() || name
       if (model !== undefined) prev.model = model
@@ -184,8 +184,8 @@ export default {
   },
   'agents.delete_role': ({ name }) => {
     const i = ROLES.findIndex((r) => r.name === name)
-    if (i < 0) throw new FixtureError('not_found', `역할 ${name}`)
-    if (ROLES[i]!.builtin) throw new FixtureError('invalid', '기본 역할은 지울 수 없어요')
+    if (i < 0) throw new FixtureError('not_found', `role ${name}`)
+    if (ROLES[i]!.builtin) throw new FixtureError('invalid', 'Built-in roles can\'t be deleted')
     delete SKILLS[ROLES[i]!.skill]
     ROLES.splice(i, 1)
     changed('settings')
@@ -194,14 +194,14 @@ export default {
   'skills.get': ({ id }) => skillDoc(id),
   'skills.save': ({ id, sections }) => {
     const s = SKILLS[id]
-    if (!s) throw new FixtureError('not_found', `스킬 ${id}`)
+    if (!s) throw new FixtureError('not_found', `skill ${id}`)
     for (const [key, text] of Object.entries(sections)) {
       const x = s.sections.find((y) => y.key === key)
-      if (!x) throw new FixtureError('invalid', `없는 섹션 ${key}`)
+      if (!x) throw new FixtureError('invalid', `no such section ${key}`)
       if (x.original !== null) {
         const allowed = slotsOf(x.original)
         const bad = slotsOf(text).find((v) => !allowed.includes(v))
-        if (bad) throw new FixtureError('invalid', `모르는 자리표 {{${bad}}} — 쓸 수 있는 것: ${allowed.join(', ') || '없음'}`)
+        if (bad) throw new FixtureError('invalid', `unknown placeholder {{${bad}}} — allowed: ${allowed.join(', ') || 'none'}`)
       }
       x.text = text
     }
@@ -210,8 +210,8 @@ export default {
   },
   'skills.reset': ({ id }) => {
     const s = SKILLS[id]
-    if (!s) throw new FixtureError('not_found', `스킬 ${id}`)
-    if (s.custom) throw new FixtureError('invalid', '내 역할 지침은 되돌릴 원본이 없어요')
+    if (!s) throw new FixtureError('not_found', `skill ${id}`)
+    if (s.custom) throw new FixtureError('invalid', 'Custom role instructions have no original to restore')
     for (const x of s.sections) x.text = x.original ?? x.text
     changed('skills')
     return skillDoc(id)
@@ -219,10 +219,10 @@ export default {
   'settings.loops': () => ({ items: LOOPS }),
   'settings.set_loop': ({ name, every_minutes, enabled, weekdays_only }) => {
     const l = LOOPS.find((x) => x.name === name)
-    if (!l) throw new FixtureError('not_found', `주기 작업 ${name}`)
+    if (!l) throw new FixtureError('not_found', `periodic job ${name}`)
     if (every_minutes !== undefined) {
       if (!Number.isInteger(every_minutes) || every_minutes < l.min_minutes || every_minutes > l.max_minutes)
-        throw new FixtureError('invalid', `${name} 간격은 ${l.min_minutes}~${l.max_minutes}분`)
+        throw new FixtureError('invalid', `${name} interval must be ${l.min_minutes}–${l.max_minutes} minutes`)
       l.every_minutes = every_minutes
     }
     if (enabled !== undefined) l.enabled = enabled

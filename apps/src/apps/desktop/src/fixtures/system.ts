@@ -43,9 +43,9 @@ const SETTINGS: SettingsView = {
 
 const VAULT_ROOT = '/Users/alex/.tting/vault'
 const VAULTS: Vault[] = [
-  { name: 'work', title: 'window 지식', default: true, path: `${VAULT_ROOT}/work` },
-  { name: 'stock', title: '주식 기록', default: false, path: `${VAULT_ROOT}/stock` },
-  { name: 'personal', title: '개인 메모', default: false, personal: true, path: `${VAULT_ROOT}/personal` },
+  { name: 'work', title: 'Work knowledge', default: true, path: `${VAULT_ROOT}/work` },
+  { name: 'stock', title: 'Stock notes', default: false, path: `${VAULT_ROOT}/stock` },
+  { name: 'personal', title: 'Personal notes', default: false, personal: true, path: `${VAULT_ROOT}/personal` },
 ]
 
 const KG: KgSettings = {
@@ -58,18 +58,18 @@ const failDoctor = () => new URLSearchParams(location.search).get('doctor') === 
 
 function doctor(): DoctorCheck[] {
   const checks: DoctorCheck[] = [
-    { group: '설치', name: '앱 버전', ok: true, detail: 'tting-os 0.1.0 (최신)' },
-    { group: '설치', name: '설정 파일', ok: true, detail: '~/.tting/config.yml 읽음' },
-    { group: 'DB', name: 'Postgres', ok: true, detail: '127.0.0.1:55432 연결됨 · 마이그레이션 최신' },
-    { group: '서버', name: '앱 서버', ok: true, detail: ':7990 정상' },
-    { group: '서버', name: '메모리 서버', ok: true, detail: ':7991 정상' },
-    { group: '수집', name: 'Slack 인증', ok: true, detail: 'acme 워크스페이스' },
-    { group: '수집', name: 'Linear 인증', ok: true, detail: 'acme 팀' },
-    { group: 'Vault', name: 'work 동기화', ok: true, detail: '3분 전' },
-    { group: '대기열', name: '지식 대기열', ok: true, detail: '후보 4건 · 정체 없음' },
+    { group: 'Install', name: 'App version', ok: true, detail: 'tting-os 0.1.0 (latest)' },
+    { group: 'Install', name: 'Config file', ok: true, detail: 'Read ~/.tting/config.yml' },
+    { group: 'DB', name: 'Postgres', ok: true, detail: 'Connected to 127.0.0.1:55432 · migrations up to date' },
+    { group: 'Servers', name: 'App server', ok: true, detail: ':7990 healthy' },
+    { group: 'Servers', name: 'Memory server', ok: true, detail: ':7991 healthy' },
+    { group: 'Collection', name: 'Slack auth', ok: true, detail: 'acme workspace' },
+    { group: 'Collection', name: 'Linear auth', ok: true, detail: 'acme team' },
+    { group: 'Vault', name: 'work sync', ok: true, detail: '3 minutes ago' },
+    { group: 'Queue', name: 'Knowledge queue', ok: true, detail: '4 candidates · no backlog' },
   ]
   if (failDoctor()) {
-    checks[5] = { group: '수집', name: 'Slack 인증', ok: false, detail: '토큰이 만료됐어요', fix: 'tting-os doctor --fix slack' }
+    checks[5] = { group: 'Collection', name: 'Slack auth', ok: false, detail: 'Token has expired', fix: 'tting-os doctor --fix slack' }
   }
   return checks
 }
@@ -97,7 +97,7 @@ export default {
   },
   'settings.test_neo4j': () => {
     if (KG.neo4j) KG.neo4j.connected = true
-    return { ok: true, detail: 'Neo4j 5.26 · 노드 1,284 · 관계 3,902' }
+    return { ok: true, detail: 'Neo4j 5.26 · 1,284 nodes · 3,902 relationships' }
   },
   'settings.sync_neo4j': () => {
     KG.indexed_at = new Date().toISOString()
@@ -113,7 +113,7 @@ export default {
   },
   'vault.delete': ({ name }) => {
     const i = VAULTS.findIndex((v) => v.name === name)
-    if (i >= 0 && VAULTS[i]!.default) throw new FixtureError('invalid', '기본 vault 는 지울 수 없어요')
+    if (i >= 0 && VAULTS[i]!.default) throw new FixtureError('invalid', 'The default vault can\'t be deleted')
     if (i >= 0) VAULTS.splice(i, 1)
     changed('vaults')
     return null
