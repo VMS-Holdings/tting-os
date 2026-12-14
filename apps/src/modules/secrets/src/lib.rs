@@ -16,6 +16,16 @@ pub use vault::KeyringStore;
 
 pub const SERVICE: &str = tting_os_platform::APP_ID;
 
+/// 설치된 앱(릴리스 빌드 · 기본 홈)만 실제 항목을 쓴다. 개발 빌드나 `TTING_HOME` 을 준 실행은
+/// 따로 떨어진 항목을 써서, 서명이 다른 바이너리가 사용자 항목에 닿아 허락 창을 띄우지 않게 한다.
+pub fn service_name() -> String {
+    if cfg!(debug_assertions) || tting_os_platform::is_dev_home() {
+        format!("{SERVICE}.dev")
+    } else {
+        SERVICE.to_string()
+    }
+}
+
 /// 비밀 값. 로그 · 응답 · 이벤트로 새지 않게 출력 · 직렬화를 막는다.
 pub struct SecretString(String);
 
