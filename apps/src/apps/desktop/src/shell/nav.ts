@@ -4,12 +4,11 @@ import * as React from 'react'
 export type ScreenId =
   | 'today'
   | 'tasks'
-  | 'notes'
+  | 'note'
   | 'rooms'
   | 'graph'
   | 'trigger'
   | 'people'
-  | 'memo'
   | 'help'
   | 'docs'
   | 'plugins'
@@ -24,7 +23,7 @@ export interface Route {
   run?: string
   session?: string
   seq?: number
-  /** memo: 강조할 메모 ref */
+  /** note: 받은 메모에서 강조할 ref */
   ref?: string
   date?: string
   key?: string
@@ -118,7 +117,7 @@ export function fromTarget(t: unknown): Route | null {
   return r
 }
 
-const SCREENS: ScreenId[] = ['today', 'tasks', 'notes', 'rooms', 'graph', 'trigger', 'people', 'memo', 'help', 'docs', 'plugins', 'plugin', 'market', 'settings']
+const SCREENS: ScreenId[] = ['today', 'tasks', 'note', 'rooms', 'graph', 'trigger', 'people', 'help', 'docs', 'plugins', 'plugin', 'market', 'settings']
 /** 이름이 바뀐 화면 (예전 알림 · 해시) */
 const RENAMED: Record<string, ScreenId> = { members: 'people' }
 const isScreen = (s: string): s is ScreenId => (SCREENS as string[]).includes(s)

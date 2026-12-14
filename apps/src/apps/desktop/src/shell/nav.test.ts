@@ -15,7 +15,8 @@ describe('해시 라우팅', () => {
     for (const r of [
       { screen: 'today' as const },
       { screen: 'rooms' as const, task: '#T1001', run: 'R4001' },
-      { screen: 'memo' as const, ref: '#M2003' },
+      { screen: 'note' as const, key: '@inbox', ref: '#M2003' },
+      { screen: 'note' as const, key: '회의-노트/12월' },
       { screen: 'graph' as const, key: 'urn:x/y z' },
       { screen: 'rooms' as const, session: 'S1', seq: 4 },
     ])

@@ -1,6 +1,6 @@
 // Window 모드 사이드바: 내장 플러그인 window 의 화면 · Marketplace · 플러그인, 아래 도움말 · 문서 · 버전
 import { SidebarItem, SidebarSection } from '@tting-os/ui'
-import { BookOpen, CircleHelp, NotebookPen, Puzzle, StickyNote, Store, Users, Waypoints, Zap } from 'lucide-react'
+import { BookOpen, CircleHelp, NotebookPen, Puzzle, Store, Users, Waypoints, Zap } from 'lucide-react'
 import * as React from 'react'
 import { appVersion } from '../api'
 import { useLatest } from './data'
@@ -9,8 +9,7 @@ import { go, type Route, type ScreenId } from './nav'
 import { WINDOW_SCREENS } from './views'
 
 const ICONS: Record<(typeof WINDOW_SCREENS)[number], React.ReactNode> = {
-  memo: <StickyNote />,
-  notes: <NotebookPen />,
+  note: <NotebookPen />,
   people: <Users />,
   graph: <Waypoints />,
   trigger: <Zap />,
@@ -25,7 +24,7 @@ export function Sidebar({ route, memoCount }: { route: Route; memoCount: number 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2">
         <SidebarSection title={t('shell.nav.group_window')}>
           {WINDOW_SCREENS.map((s) => (
-            <SidebarItem key={s} icon={ICONS[s]} active={is(s)} count={s === 'memo' ? memoCount : undefined} onClick={() => go({ screen: s })}>
+            <SidebarItem key={s} icon={ICONS[s]} active={is(s)} count={s === 'note' ? memoCount : undefined} onClick={() => go({ screen: s })}>
               {t(`shell.nav_${s}`)}
             </SidebarItem>
           ))}

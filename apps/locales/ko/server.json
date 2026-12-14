@@ -110,5 +110,11 @@
   "notice.storage_sync_folder": "데이터 폴더가 {service} 동기화 폴더 안에 있습니다. 동기화 중 데이터베이스가 손상될 수 있으니 ~/.tting 을 동기화 폴더 밖으로 옮기세요.",
   "notice.storage_full": "디스크가 가득 차 {file} 저장을 멈췄습니다. 공간을 비우면 저장이 다시 시작됩니다.",
   "error.storage_full": "디스크가 가득 차 이 변경을 저장하지 못했습니다. 공간을 비운 뒤 다시 시도하세요.",
-  "error.storage_read_only": "{file} 파일이 읽기 전용으로 열려 있어 이 변경을 저장하지 못했습니다. Doctor 를 확인하세요."
+  "error.storage_read_only": "{file} 파일이 읽기 전용으로 열려 있어 이 변경을 저장하지 못했습니다. Doctor 를 확인하세요.",
+  "error.note_bad_path": "쓸 수 없는 페이지 경로: {path}",
+  "error.note_not_found": "페이지를 찾을 수 없어요: {path}",
+  "error.note_changed": "{path} 가 다른 곳에서 바뀌었어요. 다시 열어 최신 내용을 보세요.",
+  "error.note_move_into_self": "페이지를 자기 안으로 옮길 수 없어요: {path}",
+  "error.note_bad_image": "넣을 수 없는 그림: {type}. PNG · JPEG · GIF · WebP 만 돼요.",
+  "error.note_image_too_big": "그림은 {mb}MB 까지 넣을 수 있어요."
 }

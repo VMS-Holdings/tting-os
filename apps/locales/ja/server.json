@@ -110,5 +110,11 @@
   "notice.storage_sync_folder": "データフォルダが {service} の同期フォルダ内にあります。同期によりデータベースが破損することがあります。~/.tting を同期フォルダの外へ移動してください。",
   "notice.storage_full": "ディスクがいっぱいのため、{file} の保存を停止しました。空き容量を作ると保存は自動で再開します。",
   "error.storage_full": "ディスクがいっぱいのため、この変更は保存されませんでした。空き容量を作ってからもう一度お試しください。",
-  "error.storage_read_only": "{file} が読み取り専用で開かれているため、この変更は保存されませんでした。Doctor を確認してください。"
+  "error.storage_read_only": "{file} が読み取り専用で開かれているため、この変更は保存されませんでした。Doctor を確認してください。",
+  "error.note_bad_path": "使えないページのパス: {path}",
+  "error.note_not_found": "ページが見つかりません: {path}",
+  "error.note_changed": "{path} は別の場所で変更されました。開き直して最新の内容を確認してください。",
+  "error.note_move_into_self": "ページを自分自身の中には移動できません: {path}",
+  "error.note_bad_image": "対応していない画像です: {type}。PNG · JPEG · GIF · WebP を使ってください。",
+  "error.note_image_too_big": "画像は {mb} MB までです。"
 }

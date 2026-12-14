@@ -14,6 +14,10 @@ use tting_os_db::{Json, Ms, RowExt, Store, all};
 use crate::board::{self, belongs};
 use crate::tasks::{ITEM_COLUMNS, Item, status_of};
 
+/// Note 화면의 고정 항목 (페이지 경로와 겹치지 않게 `@` 로 시작).
+pub(crate) const NOTE_INBOX: &str = "@inbox";
+pub(crate) const NOTE_SUMMARY: &str = "@summary";
+
 pub const PERIODS: [&str; 3] = ["weekly", "monthly", "quarterly"];
 /// 타임라인 최대 일수.
 const TIMELINE_MAX_DAYS: i64 = 93;
@@ -295,7 +299,7 @@ fn group_days(items: &[Item], runs: &[RunDone], from: NaiveDate, to: NaiveDate) 
                 "memo",
                 i.r#ref(),
                 t,
-                json!({"screen": "memo", "ref": i.r#ref()}),
+                json!({"screen": "note", "key": NOTE_INBOX, "ref": i.r#ref()}),
             );
         }
     }

@@ -14,6 +14,8 @@ use tting_os_db::{Json, Store, all, like_pattern};
 use tting_os_index::{Filters, Indexes, Status, index_set};
 use tting_os_runtime::Ctx;
 
+use crate::notes::{NOTE_INBOX, NOTE_SUMMARY};
+
 pub(crate) const SECTIONS: [&str; 6] = ["knowledge", "tasks", "runs", "chats", "days", "memos"];
 pub(crate) const PER_SECTION_DEFAULT: i64 = 20;
 /// 색인에는 memory 원본 · 지운 행도 섞여 있어 거른 뒤 모자라지 않게 넉넉히 받는다.
@@ -220,7 +222,10 @@ fn search_in(
                 r#ref: to_ref(&h.id),
                 title: h.title.clone().unwrap_or_default(),
                 snippet: text_hit(h.title.as_deref(), h.body.as_deref(), q),
-                route: json!({"screen": "memo", "ref": to_ref(&h.id), "task": h.task_id.as_deref().map(to_ref)}),
+                route: match h.task_id.as_deref() {
+                    Some(t) => json!({"screen": "rooms", "task": to_ref(t)}),
+                    None => json!({"screen": "note", "key": NOTE_INBOX, "ref": to_ref(&h.id)}),
+                },
             })
             .collect();
         out.insert("memos".into(), json!(hits));
@@ -232,7 +237,7 @@ fn search_in(
                 r#ref: to_ref(&h.id),
                 title: h.title.clone().unwrap_or_default(),
                 snippet: text_hit(h.title.as_deref(), h.body.as_deref(), q),
-                route: json!({"screen": "notes", "ref": to_ref(&h.id), "date": h.title}),
+                route: json!({"screen": "note", "key": NOTE_SUMMARY, "date": h.title}),
             })
             .collect();
         out.insert("days".into(), json!(hits));
