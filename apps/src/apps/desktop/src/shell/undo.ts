@@ -1,11 +1,12 @@
 // 되돌리기 스택: 결정 작업 뒤 토스트의 Undo 버튼 또는 `z` 키
 import { toast } from '@tting-os/ui'
-import { call } from '../api'
 import { t } from '../i18n'
+import { act } from './data'
 
 interface UndoEntry {
   label: string
-  undo: () => Promise<unknown> | void
+  /** 실패하면 act 가 토스트를 띄우고 undefined */
+  undo: () => Promise<unknown>
 }
 
 const MAX_UNDO = 20
@@ -20,13 +21,17 @@ function pushUndo(label: string, undo: UndoEntry['undo']): void {
 
 /** 서버 app.undo 로 되돌리는 작업 (끝나면 after) */
 export function pushUndoRef(label: string, ref: string, after?: () => void): void {
-  pushUndo(label, () => call('app.undo', { ref }).then(after))
+  pushUndo(label, async () => {
+    const r = await act('app.undo', { ref })
+    if (r !== undefined) after?.()
+    return r
+  })
 }
 
 export async function undoLast(): Promise<boolean> {
   const e = stack.pop()
   if (!e) return false
-  await e.undo()
+  if ((await e.undo()) === undefined) return false
   toast(t('common.undone'), { level: 'info' })
   return true
 }

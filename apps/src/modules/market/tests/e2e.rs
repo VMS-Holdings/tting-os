@@ -176,7 +176,7 @@ async fn sign_in_browse_run_and_sign_out() {
         .unwrap();
     assert_eq!(d["cloud_runnable"], true);
     assert_eq!(d["run_kind"], "once");
-    assert_eq!(d["requirements"][2]["key"], "req-2");
+    assert!(d["requirements"][2].get("key").is_none());
     let e = r
         .call("market.run", json!({"sku_id": WF_SKU, "confirm": true}))
         .await

@@ -87,7 +87,6 @@
   "role_hint_batch": "매시 메모리 보강 · 요약",
   "chat_models": "대화 모델",
   "chat_models_hint": "모델 피커에 보이는 목록 (config.yml models.chat)",
-  "accounts": "계정",
   "accounts_n": "계정 {n}개",
   "primary": "기본",
   "switch_account": "전환",

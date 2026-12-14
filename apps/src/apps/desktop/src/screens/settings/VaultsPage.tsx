@@ -2,15 +2,14 @@ import {
   AlertDialog,
   Badge,
   Button,
-  Card,
   Dialog,
   DialogContent,
   Dot,
   EmptyState,
+  ErrorLine,
   Field,
   IconButton,
   Input,
-  ListRow,
   Menu,
   MenuContent,
   MenuItem,
@@ -25,7 +24,7 @@ import { revealPath } from '../../api'
 import type { Vault } from '../../api-types'
 import { useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
-import { SettingsPage } from './parts'
+import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 
 const NAME_EXAMPLE = 'work'
 
@@ -37,84 +36,89 @@ export function VaultsPage() {
 
   return (
     <SettingsPage title={t('settings.menu.vaults')} description={t('settings.menu_desc.vaults')}>
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <p className="min-w-0 flex-1 text-sub text-ink2">{t('settings.vaults_hint')}</p>
-          <Button size="sm" onClick={vaults.reload} variant="ghost">
-            <RefreshCw />
-            {t('common.refresh')}
-          </Button>
-          <Button size="sm" variant="primary" onClick={() => setEdit({})}>
-            <Plus />
-            {t('settings.vault_add')}
-          </Button>
-        </div>
-        <Card className="p-1">
-          {!vaults.data ? (
-            <SkeletonList className="p-2" />
-          ) : vaults.data.items.length === 0 ? (
-            <EmptyState compact icon={<Archive />} title={t('settings.vault_empty')} />
-          ) : (
-            vaults.data.items.map((v) => (
-              <ListRow
-                key={v.name}
-                interactive={false}
-                leading={<Dot tone="ok" />}
-                title={
-                  <span className="flex items-center gap-2">
-                    <span className="font-medium">{v.title}</span>
-                    <span className="font-mono text-meta text-ink2">{v.name}</span>
-                    {v.default ? <Badge tone="accent">{t('settings.vault_default')}</Badge> : null}
-                  </span>
-                }
-                subtitle={<span className="font-mono">{v.path}</span>}
-                actions={
-                  <>
-                    <IconButton label={t('settings.vault_open')} onClick={() => void revealPath(v.path)}>
-                      <FolderOpen />
-                    </IconButton>
-                    <Menu>
-                      <MenuTrigger asChild>
-                        <IconButton label={t('common.menu')} noTooltip>
-                          <MoreHorizontal />
-                        </IconButton>
-                      </MenuTrigger>
-                      <MenuContent>
-                        <MenuItem onSelect={() => setEdit(v)}>{t('common.edit')}</MenuItem>
-                        <MenuItem disabled={v.default} onSelect={() => void act('vault.set_default', { name: v.name }).then(vaults.reload)}>
-                          {t('settings.vault_make_default')}
-                        </MenuItem>
-                        <MenuItem
-                          onSelect={() =>
-                            void act('vault.check', { name: v.name }).then((r) => r !== undefined && toast(t('settings.vault_checked', { name: v.title }), { level: 'ok' }))
-                          }
-                        >
-                          {t('settings.vault_check')}
-                        </MenuItem>
-                        <MenuSeparator />
-                        <MenuItem danger disabled={v.default} onSelect={() => setDel(v)}>
-                          {t('common.delete')}
-                        </MenuItem>
-                      </MenuContent>
-                    </Menu>
-                  </>
-                }
-              />
-            ))
-          )}
-        </Card>
-        {edit ? <VaultDialog initial={edit} onClose={() => setEdit(null)} onSaved={vaults.reload} /> : null}
-        <AlertDialog
-          open={!!del}
-          onOpenChange={(o) => !o && setDel(null)}
-          title={t('settings.vault_delete_title', { name: del?.title ?? '' })}
-          description={t('settings.vault_delete_body')}
-          confirmLabel={t('common.delete')}
-          cancelLabel={t('common.cancel')}
-          danger
-          onConfirm={() => del && void act('vault.delete', { name: del.name }).then(vaults.reload)}
-        />
-      </div>
+      <SettingsSection
+        description={t('settings.vaults_hint')}
+        actions={
+          <>
+            <Button size="sm" onClick={vaults.reload} variant="ghost">
+              <RefreshCw />
+              {t('common.refresh')}
+            </Button>
+            <Button size="sm" variant="primary" onClick={() => setEdit({})}>
+              <Plus />
+              {t('settings.vault_add')}
+            </Button>
+          </>
+        }
+      >
+        {vaults.error && !vaults.data ? (
+          <SettingsBlock>
+            <ErrorLine onRetry={vaults.reload} retryLabel={t('common.retry')}>
+              {vaults.error}
+            </ErrorLine>
+          </SettingsBlock>
+        ) : !vaults.data ? (
+          <SettingsBlock>
+            <SkeletonList />
+          </SettingsBlock>
+        ) : vaults.data.items.length === 0 ? (
+          <EmptyState compact icon={<Archive />} title={t('settings.vault_empty')} />
+        ) : (
+          vaults.data.items.map((v) => (
+            <SettingsRow
+              key={v.name}
+              leading={<Dot tone="ok" />}
+              label={
+                <span className="flex items-center gap-2">
+                  <span className="font-medium">{v.title}</span>
+                  <span className="font-mono text-meta text-ink2">{v.name}</span>
+                  {v.default ? <Badge tone="accent">{t('settings.vault_default')}</Badge> : null}
+                </span>
+              }
+              hint={<span className="block truncate font-mono">{v.path}</span>}
+            >
+              <IconButton label={t('settings.vault_open')} onClick={() => void revealPath(v.path)}>
+                <FolderOpen />
+              </IconButton>
+              <Menu>
+                <MenuTrigger asChild>
+                  <IconButton label={t('common.menu')} noTooltip>
+                    <MoreHorizontal />
+                  </IconButton>
+                </MenuTrigger>
+                <MenuContent>
+                  <MenuItem onSelect={() => setEdit(v)}>{t('common.edit')}</MenuItem>
+                  <MenuItem disabled={v.default} onSelect={() => void act('vault.set_default', { name: v.name }).then(vaults.reload)}>
+                    {t('settings.vault_make_default')}
+                  </MenuItem>
+                  <MenuItem
+                    onSelect={() =>
+                      void act('vault.check', { name: v.name }).then((r) => r !== undefined && toast(t('settings.vault_checked', { name: v.title }), { level: 'ok' }))
+                    }
+                  >
+                    {t('settings.vault_check')}
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem danger disabled={v.default} onSelect={() => setDel(v)}>
+                    {t('common.delete')}
+                  </MenuItem>
+                </MenuContent>
+              </Menu>
+            </SettingsRow>
+          ))
+        )}
+      </SettingsSection>
+      {edit ? <VaultDialog initial={edit} onClose={() => setEdit(null)} onSaved={vaults.reload} /> : null}
+      <AlertDialog
+        open={!!del}
+        onOpenChange={(o) => !o && setDel(null)}
+        title={t('settings.vault_delete_title', { name: del?.title ?? '' })}
+        description={t('settings.vault_delete_body')}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        danger
+        onConfirm={() => del && void act('vault.delete', { name: del.name }).then(vaults.reload)}
+      />
     </SettingsPage>
   )
 }

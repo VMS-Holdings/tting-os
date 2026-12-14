@@ -112,8 +112,8 @@ export default {
         runEstimate: c.skuKind === 'WORKFLOW' ? { blockingPoints: 120, medianPoints: null, rangeVisible: false } : null,
       },
       requirements: [
-        { key: 'req-0', refKind: 'AGENT', nameHint: 'Briefing agent', description: null, required: true },
-        { key: 'req-1', refKind: 'MCP_SERVER', nameHint: 'Notion', description: null, required: false },
+        { refKind: 'AGENT', nameHint: 'Briefing agent', description: null, required: true },
+        { refKind: 'MCP_SERVER', nameHint: 'Notion', description: null, required: false },
       ],
       cloud_runnable: c.skuKind === 'WORKFLOW',
       run_kind: c.saleMode === 'RUN_PACK' ? 'once' : 'direct',

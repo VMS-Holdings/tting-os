@@ -197,19 +197,9 @@ async fn search(m: &Market, q: SearchQuery) -> AppResult<Value> {
 
 async fn detail(m: &Market, sku_id: &str) -> AppResult<Value> {
     let (d, body, offline) = m.detail(sku_id).await?;
-    let requirements: Vec<Value> = d
-        .requirements
-        .iter()
-        .enumerate()
-        .map(|(i, r)| {
-            let mut v = serde_json::to_value(r).unwrap_or_default();
-            v["key"] = r.key(i).into();
-            v
-        })
-        .collect();
     Ok(json!({
         "sku": body,
-        "requirements": requirements,
+        "requirements": d.requirements,
         "cloud_runnable": d.cloud_runnable(),
         "run_kind": run_kind(&d),
         "web_url": paths::web_listing(&d.sku_id),

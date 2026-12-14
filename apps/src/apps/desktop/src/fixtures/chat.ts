@@ -6,7 +6,7 @@ import { FixtureError, type Handlers } from './types'
 
 const session = (id: string): Session => {
   const s = SESSIONS.find((x) => x.id === id)
-  if (!s) throw new FixtureError('not_found', `대화 ${id}`)
+  if (!s) throw new FixtureError('not_found', `session ${id}`)
   return s
 }
 
@@ -23,9 +23,9 @@ export const AGENTS: AgentsOverview = {
         { name: 'personal', email: 'alex@example.org', usage_cached_at: iso(180) },
       ],
       usage: [
-        { label: '5시간 창', percent: 42, resets_at: iso(-130) },
-        { label: '주간', percent: 71, resets_at: iso(-60 * 24 * 3) },
-        { label: 'Opus 주간', percent: 93, resets_at: iso(-60 * 24 * 3) },
+        { label: '5-hour window', percent: 42, resets_at: iso(-130) },
+        { label: 'Weekly', percent: 71, resets_at: iso(-60 * 24 * 3) },
+        { label: 'Opus weekly', percent: 93, resets_at: iso(-60 * 24 * 3) },
       ],
     },
     {
@@ -43,7 +43,7 @@ export const AGENTS: AgentsOverview = {
       installed: true,
       primary: 'main',
       accounts: [{ name: 'main', email: 'alex@acme.example', usage_cached_at: iso(1440) }],
-      usage: [{ label: '주간', percent: 12, resets_at: null }],
+      usage: [{ label: 'Weekly', percent: 12, resets_at: null }],
     },
     { id: 'grok', installed: false, primary: null, accounts: [], usage: [] },
   ],
@@ -52,8 +52,8 @@ export const AGENTS: AgentsOverview = {
 }
 
 const REPLIES = [
-  '확인했어요. 지금 살아 있는 Run 이 같은 주제를 다루고 있어서, **새 Run 대신 그 작업대에 후속 지시**를 보내는 게 좋아요.\n\n- 보낼 지시: "주 단위 롤업은 이번 PR 범위에서 빼고 TODO 로 남겨 줘"',
-  '정리하면 이래요.\n\n1. 집계 기준은 KST 자정\n2. 중복 노출은 분 단위로 제거\n3. 결과는 Slack #ads-report 로\n\n더 필요한 게 있으면 말씀해 주세요.',
+  'Got it. A live Run is already working on the same topic, so it\'s better to **send a follow-up to that Run instead of starting a new one**.\n\n- Follow-up to send: "Leave the weekly rollup out of this PR and add a TODO for it"',
+  'Here\'s the summary.\n\n1. Aggregation cutoff is midnight UTC\n2. Duplicate impressions are deduped per minute\n3. Results go to Slack #ads-report\n\nLet me know if you need anything else.',
 ]
 let replyN = 0
 
@@ -101,15 +101,15 @@ export default {
   'chat.stop': () => ({ ok: true }),
   'chat.approve': ({ session: id, request_id, allow }) => {
     const m = MESSAGES[id]?.find((x) => x.meta.request_id === request_id)
-    if (!m) throw new FixtureError('not_found', `승인 요청 ${request_id}`)
+    if (!m) throw new FixtureError('not_found', `approval request ${request_id}`)
     m.meta.answered = allow ? 'allow' : 'deny'
-    if (allow) simulateReply(id, '승인 고마워요. 새 Run 을 띄웠어요 — 오른쪽 Run 목록에서 진행을 볼 수 있어요.')
+    if (allow) simulateReply(id, 'Thanks for approving. I started a new Run — you can follow its progress in the Run list on the right.')
     return { ok: true }
   },
   'chat.set_model': ({ session: id, model }) => {
     const s = session(id)
     const eng = model.startsWith('agy:') ? 'agy' : 'claude'
-    if (s.turns > 0 && eng !== s.engine) throw new FixtureError('conflict', '대화가 시작된 방은 같은 엔진 모델로만 바꿀 수 있어요')
+    if (s.turns > 0 && eng !== s.engine) throw new FixtureError('conflict', 'Once a conversation has started, you can only switch to a model on the same engine')
     s.model = model
     s.engine = eng
     return { ok: true }
@@ -140,7 +140,7 @@ export default {
           '+    advertiser_id, day, count',
           '   FROM impressions',
           '-  WHERE day = $1',
-          '+  WHERE day = $1 -- KST 자정 기준',
+          '+  WHERE day = $1 -- midnight UTC cutoff',
           ' )',
         ].join('\n'),
       }
@@ -151,7 +151,7 @@ export default {
         output: 'running 12 tests\n............\ntest result: ok. 12 passed; 0 failed; 0 ignored\n',
         exit_code: 0,
       }
-    return { kind: 'mcp', server: 'tting-os', tool: name || 'get_item', input: { ref: '#T1001' }, output: '{"title":"광고 정산 리포트 자동화","live_runs":2}' }
+    return { kind: 'mcp', server: 'tting-os', tool: name || 'get_item', input: { ref: '#T1001' }, output: '{"title":"Automate ad billing report","live_runs":2}' }
   },
   'agents.overview': () => AGENTS,
   'agents.set_system_model': ({ role, model }) => {

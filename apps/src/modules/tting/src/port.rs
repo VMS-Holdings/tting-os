@@ -80,13 +80,6 @@ pub struct Requirement {
     pub rest: Map<String, Value>,
 }
 
-impl Requirement {
-    /// tting 응답에는 요구사항 키가 없어 순서로 만든다.
-    pub fn key(&self, index: usize) -> String {
-        format!("req-{}", self.sort_order.unwrap_or(index as i64))
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SkuDetail {

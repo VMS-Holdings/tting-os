@@ -12,10 +12,10 @@ let seq = 100
 export const newId = (prefix = '01JFX') => `${prefix}${(seq++).toString(36).toUpperCase().padStart(5, '0')}`
 
 export const PEOPLE = [
-  { handle: 'alex', name: '김하늘', me: true },
-  { handle: 'sam', name: '박서준', me: false },
-  { handle: 'seoyeon', name: '이서연', me: false },
-  { handle: 'minho', name: '정민호', me: false },
+  { handle: 'alex', name: 'Alex Morgan', me: true },
+  { handle: 'sam', name: 'Sam Carter', me: false },
+  { handle: 'seoyeon', name: 'Sarah Brooks', me: false },
+  { handle: 'minho', name: 'Mike Jensen', me: false },
 ]
 
 function task(
@@ -51,69 +51,69 @@ function task(
 
 /** 할 일 (가변: 화면 동작이 바꾼다) */
 export const TASKS: Item[] = [
-  task('T1001', '광고 정산 리포트 자동화 — 일 단위 집계 쿼리 정리', 'in_progress', {
+  task('T1001', 'Automate ad billing report — clean up daily aggregation query', 'in_progress', {
     priority_level: 'high',
     due: day(1),
     source: 'linear',
     url: 'https://linear.app/acme/issue/ADS-412',
-    tags: ['정산', 'ads'],
-    topic: '광고 정산',
+    tags: ['billing', 'ads'],
+    topic: 'Ad billing',
     project: 'acme/ads-billing',
-    body: '일 단위 광고 정산 집계를 배치로 돌리고, 결과를 Slack #ads-report 에 남긴다.\n\n- 집계 기준: KST 자정\n- 중복 노출 제거 규칙 반영',
+    body: 'Run the daily ad billing aggregation as a batch job and post the results to Slack #ads-report.\n\n- Cutoff: midnight UTC\n- Apply the duplicate-impression dedupe rule',
     min: 25,
   }),
-  task('T1002', '캠페인 대시보드 시안 — 전환율 카드 레이아웃', 'in_progress', {
-    topic: '대시보드',
+  task('T1002', 'Campaign dashboard mockup — conversion rate card layout', 'in_progress', {
+    topic: 'Dashboard',
     repo: 'acme/web',
     tags: ['design'],
     min: 80,
   }),
-  task('T1003', 'Slack 알림 봇 권한 범위 정리 (chat:write, users:read)', 'todo', {
+  task('T1003', 'Scope down Slack alert bot permissions (chat:write, users:read)', 'todo', {
     source: 'slack',
     url: 'https://acme.slack.com/archives/C01/p1700000',
-    topic: 'Slack 연동',
+    topic: 'Slack integration',
     due: day(0),
     priority_level: 'urgent',
     min: 140,
   }),
-  task('T1004', '노출 로그 S3 보관 기간 90일 → 180일 변경 검토', 'todo', { topic: '데이터 보관', min: 300 }),
-  task('T1005', '신규 광고주 온보딩 체크리스트 초안', 'todo', { person: 'seoyeon', topic: '온보딩', min: 420 }),
-  task('T1006', '전환 추적 픽셀 중복 발화 버그', 'in_review', {
+  task('T1004', 'Review extending impression log S3 retention from 90 to 180 days', 'todo', { topic: 'Data retention', min: 300 }),
+  task('T1005', 'Draft onboarding checklist for new advertisers', 'todo', { person: 'seoyeon', topic: 'Onboarding', min: 420 }),
+  task('T1006', 'Conversion pixel fires twice', 'in_review', {
     source: 'github',
     url: 'https://github.com/acme/web/pull/1882',
     repo: 'acme/web',
-    topic: '전환 추적',
+    topic: 'Conversion tracking',
     priority_level: 'high',
-    meta: { person: 'alex', topic: '전환 추적', finish_ask: true },
+    meta: { person: 'alex', topic: 'Conversion tracking', finish_ask: true },
     min: 35,
   }),
-  task('T1007', '주간 광고 성과 요약 메일 템플릿', 'in_review', { person: 'sam', topic: '리포트', min: 200 }),
-  task('T1008', 'Neo4j 색인 재구축 시간 측정', 'backlog', { topic: '지식 그래프', min: 2000 }),
-  task('T1009', '입찰 단가 이상치 알림 기준 정하기', 'backlog', { topic: '입찰', person: 'minho', min: 2600 }),
-  task('T1010', '광고 소재 심사 반려 사유 분류표', 'backlog', { topic: '심사', min: 3100 }),
-  task('T1011', 'Linear 라벨 정리 (ads-*, infra-*)', 'done', { source: 'linear', min: 90, auto_closed: true }),
-  task('T1012', '정산 쿼리 인덱스 추가 (impressions.day)', 'done', { repo: 'acme/ads-billing', topic: '광고 정산', min: 400 }),
-  task('T1013', '10월 광고비 세금계산서 확인', 'done', { person: 'sam', min: 1500 }),
-  task('T1014', '대행사 API 키 교체 일정 공유', 'todo', { person: 'sam', topic: '보안', min: 700 }),
-  task('T1015', '리타겟팅 세그먼트 크기 계산 오류 재현', 'in_progress', { person: 'minho', topic: '세그먼트', repo: 'acme/audience', min: 60 }),
-  task('T1016', '광고 정산 리포트 — 주 단위 롤업 추가', 'backlog', { topic: '광고 정산', repo: 'acme/ads-billing', min: 5000 }),
+  task('T1007', 'Weekly ad performance summary email template', 'in_review', { person: 'sam', topic: 'Reporting', min: 200 }),
+  task('T1008', 'Measure Neo4j index rebuild time', 'backlog', { topic: 'Knowledge graph', min: 2000 }),
+  task('T1009', 'Define alert thresholds for bid price outliers', 'backlog', { topic: 'Bidding', person: 'minho', min: 2600 }),
+  task('T1010', 'Taxonomy of ad creative rejection reasons', 'backlog', { topic: 'Ad review', min: 3100 }),
+  task('T1011', 'Clean up Linear labels (ads-*, infra-*)', 'done', { source: 'linear', min: 90, auto_closed: true }),
+  task('T1012', 'Add index for billing query (impressions.day)', 'done', { repo: 'acme/ads-billing', topic: 'Ad billing', min: 400 }),
+  task('T1013', 'Verify October ad spend invoices', 'done', { person: 'sam', min: 1500 }),
+  task('T1014', 'Share agency API key rotation schedule', 'todo', { person: 'sam', topic: 'Security', min: 700 }),
+  task('T1015', 'Reproduce retargeting segment size miscount', 'in_progress', { person: 'minho', topic: 'Segments', repo: 'acme/audience', min: 60 }),
+  task('T1016', 'Ad billing report — add weekly rollup', 'backlog', { topic: 'Ad billing', repo: 'acme/ads-billing', min: 5000 }),
 ]
 
 export const WAITING: Item[] = [
-  task('T1020', '파트너사 정산 데이터 회신 대기', 'todo', {
-    source: 'gmail',
-    topic: '광고 정산',
-    meta: { person: 'alex', waiting_for: '파트너사 담당자 회신', topic: '광고 정산' },
+  task('T1020', 'Waiting on partner billing data', 'todo', {
+    source: 'slack',
+    topic: 'Ad billing',
+    meta: { person: 'alex', waiting_for: 'Reply from partner contact', topic: 'Ad billing' },
     min: 900,
   }),
-  task('T1021', 'PR 1882 리뷰 대기 (정민호)', 'in_review', { source: 'github', meta: { person: 'alex', waiting_for: '정민호 리뷰' }, min: 120 }),
+  task('T1021', 'Waiting on review for PR 1882 (Mike Jensen)', 'in_review', { source: 'github', meta: { person: 'alex', waiting_for: 'Review from Mike Jensen' }, min: 120 }),
 ]
 
 export const MEMOS: Item[] = [
-  { ...task('M2001', '정산 배치 실패 시 재시도 3회로 충분한지 확인', 'todo'), kind: 'memo', status: null },
-  { ...task('M2002', '다음 주 화요일 대행사 미팅 안건: 단가 협상, 리포트 주기', 'todo', { min: 300 }), kind: 'memo', status: null },
-  { ...task('M2003', 'KST 자정 기준이 맞는지 재무팀에 확인', 'todo', { min: 40 }), kind: 'memo', status: null, meta: { task_id: 'T1001', person: 'alex' } },
-  { ...task('M2004', '전환율 카드는 숫자 크게, 증감은 작게', 'todo', { min: 70 }), kind: 'memo', status: null, meta: { task_id: 'T1002', person: 'alex' } },
+  { ...task('M2001', 'Check whether 3 retries is enough when the billing batch fails', 'todo'), kind: 'memo', status: null },
+  { ...task('M2002', 'Agenda for agency meeting next Tuesday: rate negotiation, reporting cadence', 'todo', { min: 300 }), kind: 'memo', status: null },
+  { ...task('M2003', 'Confirm with finance that the midnight UTC cutoff is correct', 'todo', { min: 40 }), kind: 'memo', status: null, meta: { task_id: 'T1001', person: 'alex' } },
+  { ...task('M2004', 'Conversion rate card: big number, small delta', 'todo', { min: 70 }), kind: 'memo', status: null, meta: { task_id: 'T1002', person: 'alex' } },
 ]
 
 export const findTask = (ref: string): Item | undefined => {
@@ -142,15 +142,15 @@ const session = (id: string, kind: string, task_id: string | null, title: string
 })
 
 export const SESSIONS: Session[] = [
-  session('S3001', 'app', 'T1001', '광고 정산 리포트 자동화', 'claude-opus-5-5', 6, 12),
-  session('S3002', 'app', 'T1002', '캠페인 대시보드 시안', 'claude-sonnet-5-5', 3, 75),
-  session('S3003', 'free', null, '정산 SQL 질문', 'agy:gemini-4-neon-high', 2, 180),
-  session('S3004', 'app', 'T1006', '픽셀 중복 발화', 'claude-opus-5-5', 4, 40),
-  session('S3005', 'terminal', null, 'acme/web 터미널 세션', 'claude-opus-5-5', 3, 300),
-  { ...session('S3006', 'free', null, 'Neo4j 색인 질문', 'claude-sonnet-5-5', 2, 60 * 26), date: day(-1) },
-  session('S3101', 'run', 'T1001', 'Run A — 집계 쿼리', 'claude-opus-5-5', 9, 3),
-  session('S3102', 'run', 'T1001', 'Run B — Slack 리포트', 'claude-sonnet-5-5', 5, 30),
-  session('S3103', 'run', 'T1002', 'Run — 대시보드 시안', 'claude-opus-5-5', 7, 70),
+  session('S3001', 'app', 'T1001', 'Automate ad billing report', 'claude-opus-5-5', 6, 12),
+  session('S3002', 'app', 'T1002', 'Campaign dashboard mockup', 'claude-sonnet-5-5', 3, 75),
+  session('S3003', 'free', null, 'Billing SQL question', 'agy:gemini-4-neon-high', 2, 180),
+  session('S3004', 'app', 'T1006', 'Duplicate pixel fire', 'claude-opus-5-5', 4, 40),
+  session('S3005', 'terminal', null, 'acme/web terminal session', 'claude-opus-5-5', 3, 300),
+  { ...session('S3006', 'free', null, 'Neo4j index question', 'claude-sonnet-5-5', 2, 60 * 26), date: day(-1) },
+  session('S3101', 'run', 'T1001', 'Run A — aggregation query', 'claude-opus-5-5', 9, 3),
+  session('S3102', 'run', 'T1001', 'Run B — Slack report', 'claude-sonnet-5-5', 5, 30),
+  session('S3103', 'run', 'T1002', 'Run — dashboard mockup', 'claude-opus-5-5', 7, 70),
 ]
 
 const run = (id: string, task_id: string, session_id: string, state: Run['state'], o: Partial<Run> = {}): Run => ({
@@ -187,25 +187,25 @@ const run = (id: string, task_id: string, session_id: string, state: Run['state'
 
 export const RUNS: Run[] = [
   run('R4001', 'T1001', 'S3101', 'working', {
-    note: '일 단위 광고 정산 집계 쿼리를 작성하고 배치 잡으로 등록한다. 끝난 모습: PR 1개 + 실행 결과 캡처.',
+    note: 'Write the daily ad billing aggregation query and register it as a batch job. Done when: 1 PR + a capture of the run output.',
     project: 'acme/ads-billing',
     branch: 'run/daily-settlement',
-    plan: '1) 기존 쿼리 확인 2) 중복 노출 제거 CTE 추가 3) 배치 등록 4) 테스트',
+    plan: '1) Review existing query 2) Add dedupe CTE for impressions 3) Register batch job 4) Test',
     updated_at: iso(2),
   }),
   run('R4002', 'T1001', 'S3102', 'done', {
-    note: '집계 결과를 Slack #ads-report 에 매일 09:00 KST 로 보내는 메시지 형식을 만든다.',
+    note: 'Design the message format for posting the aggregation results to Slack #ads-report daily at 09:00.',
     model: 'claude-sonnet-5-5',
     kind: 'reply',
     pending_result: true,
-    summary: 'Slack 메시지 블록 형식 초안을 만들었고, 채널 권한(chat:write) 확인이 필요합니다.',
-    draft_title: '정산 리포트 Slack 메시지',
-    draft_body: '*어제 광고 정산* — 노출 1,204,331 · 클릭 18,220 · 비용 ₩4,812,000',
+    summary: 'Drafted the Slack Block Kit message; still need to confirm the channel permission (chat:write).',
+    draft_title: 'Billing report Slack message',
+    draft_body: '*Yesterday\'s ad billing* — impressions 1,204,331 · clicks 18,220 · spend $4,812',
     questions: [
       {
-        question: '리포트에 광고주별 상위 5개만 넣을까요, 전부 넣을까요?',
-        why: '광고주가 40곳이 넘으면 Slack 메시지 길이 제한(4천 자)에 걸려 잘릴 수 있어서 확인이 필요합니다.',
-        assumed: '상위 5개만 넣고 나머지는 스레드에 붙임',
+        question: 'Should the report list only the top 5 advertisers, or all of them?',
+        why: 'With more than 40 advertisers the message can hit Slack\'s 4,000-character limit and get truncated.',
+        assumed: 'Top 5 in the message, the rest in a thread reply',
       },
     ],
     finished_at: iso(25),
@@ -214,15 +214,15 @@ export const RUNS: Run[] = [
   run('R4003', 'T1002', 'S3103', 'waiting', {
     role: 'design',
     kind: 'doc',
-    note: '캠페인 대시보드 전환율 카드 시안을 HTML 로 만든다. 각 섹션에 data-anchor.',
+    note: 'Build the campaign dashboard conversion rate card mockup in HTML. Add a data-anchor to each section.',
     preview: '/Users/alex/.tting/runs/R4003/preview.html',
-    summary: '전환율 카드 시안 2종을 만들었습니다. 코멘트를 주시면 반영하겠습니다.',
-    waiting_for: '시안 코멘트',
+    summary: 'Made two versions of the conversion rate card. Leave comments and I\'ll apply them.',
+    waiting_for: 'Comments on mockup',
     updated_at: iso(65),
   }),
   run('R4004', 'T1006', 'S3004', 'failed', {
-    note: '픽셀 중복 발화 원인을 찾아 고친다.',
-    last_error: 'worktree 충돌: run/pixel-dedupe 브랜치가 이미 있음',
+    note: 'Find and fix the cause of the duplicate pixel fire.',
+    last_error: 'worktree conflict: branch run/pixel-dedupe already exists',
     project: 'acme/web',
     updated_at: iso(50),
     finished_at: iso(50),

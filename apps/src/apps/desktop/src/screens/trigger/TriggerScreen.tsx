@@ -31,7 +31,7 @@ import {
 import { Eye, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
 import * as React from 'react'
 import type { Schedule, WatchWithTask } from '../../api-types'
-import { ago, hhmm, type MsgKey, useT } from '../../i18n'
+import { ago, hhmm, useT } from '../../i18n'
 import { sourceName } from '../../parts/task'
 import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps, taskRoute } from '../../shell/nav'
@@ -95,8 +95,8 @@ export default function TriggerScreen({ route, active }: ScreenProps) {
                       key={s}
                       title={
                         <span className="inline-flex items-center gap-2">
-                          <span>{t(`trigger.state_${s}` as MsgKey)}</span>
-                          <span className="font-normal">{t(`trigger.state_desc_${s}` as MsgKey)}</span>
+                          <span>{t(`trigger.state_${s}`)}</span>
+                          <span className="font-normal">{t(`trigger.state_desc_${s}`)}</span>
                         </span>
                       }
                       count={list.length}
@@ -139,7 +139,7 @@ function scheduleLabel(s: string | null | undefined, t: ReturnType<typeof useT>)
 function WatchRow({ w, reload }: { w: WatchWithTask; reload: () => void }) {
   const t = useT()
   const [del, setDel] = React.useState(false)
-  const set = async (state: 'wait' | 'pause' | 'delete', done: MsgKey) => {
+  const set = async (state: 'wait' | 'pause' | 'delete', done: Parameters<typeof t>[0]) => {
     if ((await act('watch.set', { ref: w.id, state })) !== undefined) {
       toast(t(done), { level: 'ok' })
       reload()
@@ -152,7 +152,7 @@ function WatchRow({ w, reload }: { w: WatchWithTask; reload: () => void }) {
   return (
     <>
       <ListRow
-        leading={<Dot tone={w.last_error ? 'danger' : w.state === 'wait' ? 'ink' : w.state === 'done' ? 'ok' : 'idle'} pulse={w.state === 'wait' && !w.last_error} label={w.last_error ?? t(`trigger.state_${w.state}` as MsgKey)} />}
+        leading={<Dot tone={w.last_error ? 'danger' : w.state === 'wait' ? 'ink' : w.state === 'done' ? 'ok' : 'idle'} pulse={w.state === 'wait' && !w.last_error} label={w.last_error ?? t(`trigger.state_${w.state}`)} />}
         title={
           <span className="flex items-center gap-2">
             <span className="truncate">{w.task?.title ?? w.task_id}</span>

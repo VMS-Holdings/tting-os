@@ -907,32 +907,3 @@ async fn pg_client_cache() {
     c.set_my_app("slack", "b").await.unwrap();
     assert_eq!(c.my_app("slack").await.unwrap().as_deref(), Some("b"));
 }
-
-/// 이 크레이트가 쓰는 문구 키는 모두 en 카탈로그에 있다.
-#[test]
-fn every_key_exists() {
-    let cat = tting_os_i18n::Catalog::embedded();
-    let src = [
-        include_str!("../src/lib.rs"),
-        include_str!("../src/client.rs"),
-        include_str!("../src/flow.rs"),
-        include_str!("../src/discover.rs"),
-        include_str!("../src/oauth.rs"),
-        include_str!("../src/providers.rs"),
-        include_str!("../src/store.rs"),
-    ]
-    .join("\n");
-    let re = server_keys(&src);
-    assert!(re.len() > 20);
-    for k in re {
-        assert!(cat.raw("en", &k).is_some(), "missing {k}");
-    }
-}
-
-fn server_keys(src: &str) -> Vec<String> {
-    regex::Regex::new(r#""(server\.[a-z_]+\.[a-z_.]+)""#)
-        .unwrap()
-        .captures_iter(src)
-        .map(|c| c[1].to_string())
-        .collect()
-}

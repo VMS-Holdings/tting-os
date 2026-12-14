@@ -25,7 +25,7 @@ async function one(method: string, args: unknown): Promise<Envelope> {
   await delay(60 + Math.random() * 80)
   const h = table[method]
   if (!h) {
-    console.warn(`[fixture] 등록되지 않은 RPC: ${method}`)
+    console.warn(`[fixture] unregistered RPC: ${method}`)
     return { ok: false, error: { code: 'not_found', message: `RPC ${method}` } }
   }
   try {

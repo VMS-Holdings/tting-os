@@ -87,7 +87,6 @@
   "role_hint_batch": "Hourly memory enrichment · summaries",
   "chat_models": "Chat models",
   "chat_models_hint": "Listed in model pickers (config.yml models.chat)",
-  "accounts": "Accounts",
   "accounts_n": "{n, plural, one {# account} other {# accounts}}",
   "primary": "Primary",
   "switch_account": "Switch",

@@ -2,7 +2,7 @@
 import { Badge, ErrorLine, KeyValue, KindDot, ListRow, Section, SidePanel, SkeletonList } from '@tting-os/ui'
 import { ExternalLink } from 'lucide-react'
 import { openUrl } from '../../api'
-import { ago, type MsgKey, shortDate, useT } from '../../i18n'
+import { ago, shortDate, tKey, useT } from '../../i18n'
 import { useLatest } from '../../shell/data'
 import type { CommunityInfo } from './communities'
 
@@ -25,7 +25,7 @@ export function Inspector({
   const t = useT()
   const q = useLatest('knowledge.node', { key: nodeKey }, { active })
   const d = q.data && q.data.node.key === nodeKey ? q.data : undefined
-  const typeLabel = (ty: string) => t(`graph.type_${ty}` as MsgKey)
+  const typeLabel = (ty: string) => tKey(`graph.type_${ty}`)
   const own = typeof d?.meta.community === 'object' ? d.meta.community : null
   const metaRows = d ? Object.entries(d.meta).filter(([k]) => k !== 'community') : []
   return (

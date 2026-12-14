@@ -87,7 +87,6 @@
   "role_hint_batch": "每小时记忆充实 · 摘要",
   "chat_models": "聊天模型",
   "chat_models_hint": "显示在模型选择器中（config.yml models.chat）",
-  "accounts": "账号",
   "accounts_n": "{n, plural, other {# 个账号}}",
   "primary": "主账号",
   "switch_account": "切换",

@@ -84,6 +84,7 @@ for (const lang of required) {
 
 // 5. 코드가 쓰는 키가 en 에 있다 · 아무도 안 쓰는 키는 경고
 //    t('…') 호출 말고도 삼항 · 배열 · Record 안의 키 리터럴, Rust json! 의 키, 매니페스트 "$t:<key>" 를 쓰는 것으로 본다
+//    Rust 의 server.* 리터럴 · plugins.notice* · keyed("…") · notice(.., "…") 는 en 에 없으면 오류다
 const used = new Set()
 const mentioned = new Set()
 const dynamic = []
@@ -101,6 +102,12 @@ function walk(dir) {
       for (const m of text.matchAll(/\bt\(\s*'([a-z0-9_]+\.[a-z0-9_.]+)'/g)) used.add(m[1])
       for (const m of text.matchAll(/\bt\(\s*"([a-z0-9_]+\.[a-z0-9_.]+)"/g)) used.add(m[1])
       for (const m of text.matchAll(/\b(?:with_key|t)\(\s*\(?\s*"([a-z0-9_]+\.[a-z0-9_.]+)"/g)) used.add(m[1])
+      if (name.endsWith('.rs') && !p.includes('/tests/')) {
+        const code = text.split('#[cfg(test)]')[0]
+        for (const m of code.matchAll(/"(server\.[a-z0-9_]+\.[a-z0-9_.]+)"/g)) used.add(m[1])
+        for (const m of code.matchAll(/"(plugins\.notice[a-z0-9_]*)"/g)) used.add(m[1])
+        for (const m of code.matchAll(/\b(?:keyed|notice)\(\s*(?:[A-Za-z_:]+\s*,\s*)?"([a-z0-9_]+\.[a-z0-9_.]+)"/g)) used.add(m[1])
+      }
       for (const m of text.matchAll(literal)) mentioned.add(m[1])
       for (const m of text.matchAll(/`([a-z0-9_]+\.[a-z0-9_.]*)\$\{/g)) dynamic.push(m[1])
     }

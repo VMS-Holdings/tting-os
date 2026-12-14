@@ -111,7 +111,6 @@ async fn home_search_detail() {
     assert_eq!(d.sku_kind, "WORKFLOW");
     assert_eq!(d.workflow_name.as_deref(), Some("Weekly Release Briefing"));
     assert!(d.cloud_runnable());
-    assert_eq!(d.requirements[2].key(2), "req-2");
     let back = serde_json::to_value(&d).unwrap();
     assert_eq!(
         back["runEstimate"],
