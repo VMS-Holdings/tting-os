@@ -6,6 +6,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use axum::extract::State;
+use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
 use serde::Serialize;
@@ -123,6 +124,29 @@ impl Rpc {
             }
         }
     }
+}
+
+/// 다른 프로세스(memory-server · CLI)용 내부 RPC. 토큰 · 비밀을 내주므로 `/agent/call` 에 두지 않는다.
+pub const INTERNAL_PATH: &str = "/internal/call";
+
+/// 브라우저 · 웹뷰는 `Origin` 을 붙인다. 붙은 요청은 받지 않는다.
+pub fn internal_route(rpc: Arc<Rpc>) -> Router {
+    Router::new()
+        .route(INTERNAL_PATH, post(internal_call))
+        .with_state(rpc)
+}
+
+async fn internal_call(
+    State(rpc): State<Arc<Rpc>>,
+    headers: http::HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
+    if headers.contains_key(http::header::ORIGIN) {
+        return (http::StatusCode::FORBIDDEN, "internal only").into_response();
+    }
+    let m = body["method"].as_str().unwrap_or_default().to_string();
+    let a = body.get("args").cloned().unwrap_or(Value::Null);
+    Json(rpc.call_envelope(&m, a).await).into_response()
 }
 
 pub fn rpc_route(rpc: Arc<Rpc>) -> Router {

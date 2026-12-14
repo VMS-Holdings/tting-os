@@ -147,15 +147,18 @@ async fn main() -> anyhow::Result<()> {
         Cmd::AccountToken { account, resource } => {
             use tting_os_accounts::client::{AppServerTokens, Tokens};
             let store = std::sync::Arc::new(tting_os_secrets::KeyringStore::new());
-            let token = AppServerTokens::new(store, &app)
+            let token = AppServerTokens::new(&app)
+                .fallback(store)
                 .access_token(&account, resource.as_deref())
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
             println!("{token}");
         }
         Cmd::PluginMcp { id } => {
-            let secrets = tting_os_secrets::KeyringStore::new();
-            match tting_os_plugins::shim::run(&paths, &secrets, &id, &lang).await {
+            let first = plugin_secrets(&app, &paths, &id)
+                .await
+                .map_err(|e| anyhow::anyhow!("{}", localized(&e, &lang, e.to_string())))?;
+            match tting_os_plugins::shim::run(&paths, first, &id, &lang).await {
                 Ok(code) => std::process::exit(code),
                 Err(e) => anyhow::bail!("{}", localized(&e, &lang, e.to_string())),
             }
@@ -169,6 +172,34 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// 앱 서버가 켜져 있으면 내부 RPC, 꺼져 있을 때만 키 저장소를 직접 읽는다.
+async fn plugin_secrets(
+    app: &str,
+    paths: &tting_os_config::Paths,
+    id: &str,
+) -> tting_os_base::AppResult<serde_json::Map<String, Value>> {
+    let internal = AgentClient::new(app, tting_os_server_kit::DEFAULT_TIMEOUT)
+        .path(tting_os_server_kit::INTERNAL_PATH)
+        .keys(&[
+            "server.error.plugin_not_installed",
+            "server.error.keyring_timed_out",
+            "server.error.keyring_unavailable",
+        ]);
+    match internal
+        .call_if_up(tting_os_plugins::SECRETS_METHOD, json!({ "id": id }))
+        .await?
+    {
+        Some(Value::Object(m)) => Ok(m),
+        Some(_) => Err(tting_os_base::AppError::internal(
+            "plugins.secrets: not an object",
+        )),
+        None => {
+            let store = tting_os_secrets::KeyringStore::new();
+            tting_os_plugins::shim::declared_secrets(paths, &store, id).await
+        }
+    }
 }
 
 struct Server<'a> {

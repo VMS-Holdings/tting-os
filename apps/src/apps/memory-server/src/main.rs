@@ -21,6 +21,7 @@ async fn main() -> anyhow::Result<()> {
         app: false,
         memory: true,
         kg: false,
+        keyring: false,
     })
     .await?;
 

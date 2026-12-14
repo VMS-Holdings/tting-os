@@ -14,6 +14,12 @@ pub const APP_ID: &str = "ai.tting.os";
 
 pub const HOME_ENV: &str = "TTING_HOME";
 
+/// 키 저장소 항목 하나에 담을 수 있는 값 길이(UTF-16 단위). Windows Credential Manager 는 2560바이트를 UTF-16 으로 센다.
+#[cfg(target_os = "windows")]
+pub const CREDENTIAL_MAX_UTF16: Option<usize> = Some(1280);
+#[cfg(not(target_os = "windows"))]
+pub const CREDENTIAL_MAX_UTF16: Option<usize> = None;
+
 /// 셋업 폴더 `~/.tting` (Windows `%USERPROFILE%\.tting`).
 pub fn home_dir() -> PathBuf {
     if let Some(h) = std::env::var_os(HOME_ENV).filter(|v| !v.is_empty()) {

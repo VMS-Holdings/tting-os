@@ -57,7 +57,6 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
-      TTING_OS_TEST_KEYRING: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: 시스템 패키지 (Linux)
@@ -100,7 +99,8 @@ jobs:
       # tauri::generate_context! 가 frontendDist(../dist) 를 요구한다
       - run: pnpm --filter @tting-os/desktop build
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: cargo test (OS 키 저장소 포함)
+      # 실제 OS 키 저장소 시험은 #[ignore] (로컬에서 `cargo test -p tting-os-secrets -- --ignored`).
+      - name: cargo test
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             dbus-run-session -- bash -c 'echo "" | gnome-keyring-daemon --unlock --replace --daemonize --components=secrets >/dev/null && cargo test --workspace --no-fail-fast'

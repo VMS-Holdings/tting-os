@@ -10,21 +10,32 @@ use tting_os_secrets::{SecretKey, SecretStore};
 
 use tting_os_base::vars;
 
+/// 매니페스트에 선언한 비밀만 꺼낸다. 앱 서버 내부 RPC `plugins.secrets` 와 앱 서버가 꺼졌을 때의 CLI 가 쓴다.
+pub async fn declared_secrets(
+    paths: &Paths,
+    secrets: &dyn SecretStore,
+    id: &str,
+) -> AppResult<Map<String, Value>> {
+    let (_, m, _) =
+        crate::state::current_dir(paths, id).ok_or_else(|| crate::service::not_installed(id))?;
+    let mut out = Map::new();
+    for key in m.secret_keys() {
+        let k = SecretKey::parse(&crate::state::secret_ref(id, &key))?;
+        if let Some(v) = secrets.get(&k).await? {
+            out.insert(key, Value::from(v.expose()));
+        }
+    }
+    Ok(out)
+}
+
 /// 지금 버전의 `server.bin` 을 `mcp.args` 로 띄우고 표준 입출력을 잇는다. 종료 코드를 돌려준다.
-pub async fn run(paths: &Paths, secrets: &dyn SecretStore, id: &str, lang: &str) -> AppResult<i32> {
+pub async fn run(paths: &Paths, first: Map<String, Value>, id: &str, lang: &str) -> AppResult<i32> {
     let (dir, m, _) =
         crate::state::current_dir(paths, id).ok_or_else(|| crate::service::not_installed(id))?;
     let (Some(server), Some(mcp)) = (&m.server, &m.mcp) else {
         return Err(AppError::not_found(format!("{id} has no MCP server"))
             .with_key("server.error.plugin_no_mcp", vars(&[("id", id)])));
     };
-    let mut first = Map::new();
-    for key in m.secret_keys() {
-        let k = SecretKey::parse(&crate::state::secret_ref(id, &key))?;
-        if let Some(v) = secrets.get(&k).await? {
-            first.insert(key, Value::from(v.expose()));
-        }
-    }
     let mut cmd = Command::new(tting_os_platform::plugin_bin(&dir, &server.bin));
     tting_os_platform::prepare_command(&mut cmd);
     cmd.args(&mcp.args)

@@ -76,6 +76,18 @@ pub fn registry_problem() -> Option<String> {
 }
 
 /// 서버 종료 때 플러그인에 `dispose`.
+/// CLI 심(`tting-os plugin-mcp`)이 받아 가는 플러그인 비밀. 키 저장소는 앱 서버만 연다.
+pub fn internal_rpc(ctx: Arc<Ctx>) -> Rpc {
+    let mut r = Rpc::new();
+    r.handle(&ctx, SECRETS_METHOD, |c, a: IdArgs| async move {
+        let s = shim::declared_secrets(&c.paths, c.secrets.as_ref(), &a.id).await?;
+        Ok(Value::Object(s))
+    });
+    r
+}
+
+pub const SECRETS_METHOD: &str = "plugins.secrets";
+
 pub async fn shutdown(ctx: &Arc<Ctx>) {
     service(ctx).shutdown_all().await;
 }

@@ -1,16 +1,18 @@
 //! OS 키 저장소. 비밀을 다루는 유일한 모듈이다.
 //!
 //! - 비밀은 [`SecretString`] 으로만 들고 다닌다. `Debug` 는 `***`, `Display` · `Serialize` 는 없다.
-//! - 키 이름 목록은 키 저장소에 값 없이 한 항목(`index`)으로 따로 둔다. OS 저장소들이 "접두사로 찾기"를 같은 방식으로 주지 않기 때문이다.
+//! - OS 키 저장소에는 항목 하나만 둔다([`KeyringStore`]). 키 저장소를 여는 프로세스는 앱 서버 하나다.
 
-use std::collections::BTreeSet;
 use std::fmt;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::Mutex;
 
 use async_trait::async_trait;
 use tting_os_base::{AppError, AppResult};
 use zeroize::Zeroize;
+
+mod vault;
+
+pub use vault::KeyringStore;
 
 pub const SERVICE: &str = tting_os_platform::APP_ID;
 
@@ -71,7 +73,7 @@ impl SecretKey {
             && s.chars().all(|c| {
                 c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '/' | '_' | '-' | '.')
             });
-        if ok && s != INDEX_KEY {
+        if ok {
             Ok(Self(s.to_string()))
         } else {
             Err(AppError::invalid(format!("secret key: {s}")))
@@ -104,8 +106,6 @@ impl fmt::Display for SecretKey {
     }
 }
 
-const INDEX_KEY: &str = "index";
-
 #[async_trait]
 pub trait SecretStore: Send + Sync {
     async fn get(&self, key: &SecretKey) -> AppResult<Option<SecretString>>;
@@ -115,153 +115,26 @@ pub trait SecretStore: Send + Sync {
     async fn list(&self, prefix: &str) -> AppResult<Vec<SecretKey>>;
 }
 
-/// OS 키 저장소 (macOS Keychain · Windows Credential Manager · Linux Secret Service).
-pub struct KeyringStore {
-    service: String,
-    lock: Arc<tokio::sync::Mutex<()>>,
-}
+/// 키 저장소를 열지 않는 프로세스(memory-server)의 자리. 비밀은 앱 서버 내부 RPC 로 받는다.
+pub struct AppServerOnly;
 
-impl KeyringStore {
-    pub fn new() -> Self {
-        Self::with_service(SERVICE)
-    }
-    /// 시험은 따로 service 이름을 써서 사용자 항목과 섞이지 않게 한다.
-    pub fn with_service(service: impl Into<String>) -> Self {
-        Self {
-            service: service.into(),
-            lock: Arc::new(tokio::sync::Mutex::new(())),
-        }
-    }
-
-    fn entry(&self, account: &str) -> AppResult<keyring::Entry> {
-        keyring::Entry::new(&self.service, account).map_err(unavailable)
-    }
-
-    fn read_index(&self) -> AppResult<BTreeSet<String>> {
-        match self.entry(INDEX_KEY)?.get_password() {
-            Ok(s) => Ok(serde_json::from_str(&s).unwrap_or_default()),
-            Err(keyring::Error::NoEntry) => Ok(BTreeSet::new()),
-            Err(e) => Err(unavailable(e)),
-        }
-    }
-
-    fn write_index(&self, idx: &BTreeSet<String>) -> AppResult<()> {
-        let e = self.entry(INDEX_KEY)?;
-        if idx.is_empty() {
-            match e.delete_credential() {
-                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-                Err(err) => Err(unavailable(err)),
-            }
-        } else {
-            let s = serde_json::to_string(idx).map_err(AppError::internal)?;
-            e.set_password(&s).map_err(unavailable)
-        }
-    }
-
-    /// 키 저장소를 쓸 수 있는가 (doctor 가 본다).
-    pub async fn probe(&self) -> AppResult<()> {
-        let this = self.clone_handle();
-        blocking(move || this.read_index().map(|_| ())).await
-    }
-
-    fn clone_handle(&self) -> Self {
-        Self {
-            service: self.service.clone(),
-            lock: self.lock.clone(),
-        }
-    }
-}
-
-impl Default for KeyringStore {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// macOS 는 서명이 바뀐 앱이 항목을 읽으면 허락 창을 띄우고 답이 올 때까지 호출을 붙잡는다.
-const STORE_WAIT: Duration = Duration::from_secs(30);
-
-async fn blocking<T: Send + 'static>(
-    f: impl FnOnce() -> AppResult<T> + Send + 'static,
-) -> AppResult<T> {
-    match tokio::time::timeout(STORE_WAIT, tokio::task::spawn_blocking(f)).await {
-        Ok(joined) => joined.map_err(AppError::internal)?,
-        Err(_) => Err(AppError::unavailable(format!(
-            "OS credential store did not answer within {}s",
-            STORE_WAIT.as_secs()
-        ))
-        .with_key("server.error.keyring_timed_out", Default::default())),
-    }
-}
-
-fn unavailable(e: impl fmt::Display) -> AppError {
-    AppError::unavailable(format!("OS credential store unavailable: {e}"))
-        .with_key("server.error.keyring_unavailable", Default::default())
+fn app_server_only() -> AppError {
+    AppError::unavailable("only the app server opens the OS credential store")
 }
 
 #[async_trait]
-impl SecretStore for KeyringStore {
-    async fn get(&self, key: &SecretKey) -> AppResult<Option<SecretString>> {
-        let this = self.clone_handle();
-        let k = key.clone();
-        blocking(move || match this.entry(k.as_str())?.get_password() {
-            Ok(v) => Ok(Some(SecretString(v))),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(unavailable(e)),
-        })
-        .await
+impl SecretStore for AppServerOnly {
+    async fn get(&self, _: &SecretKey) -> AppResult<Option<SecretString>> {
+        Err(app_server_only())
     }
-
-    async fn set(&self, key: &SecretKey, value: SecretString) -> AppResult<()> {
-        if value.is_empty() {
-            return Err(AppError::invalid("empty secret"));
-        }
-        let _g = self.lock.lock().await;
-        let this = self.clone_handle();
-        let k = key.clone();
-        blocking(move || {
-            this.entry(k.as_str())?
-                .set_password(value.expose())
-                .map_err(unavailable)?;
-            let mut idx = this.read_index()?;
-            if idx.insert(k.0.clone()) {
-                this.write_index(&idx)?;
-            }
-            Ok(())
-        })
-        .await
+    async fn set(&self, _: &SecretKey, _: SecretString) -> AppResult<()> {
+        Err(app_server_only())
     }
-
-    async fn delete(&self, key: &SecretKey) -> AppResult<()> {
-        let _g = self.lock.lock().await;
-        let this = self.clone_handle();
-        let k = key.clone();
-        blocking(move || {
-            match this.entry(k.as_str())?.delete_credential() {
-                Ok(()) | Err(keyring::Error::NoEntry) => {}
-                Err(e) => return Err(unavailable(e)),
-            }
-            let mut idx = this.read_index()?;
-            if idx.remove(k.as_str()) {
-                this.write_index(&idx)?;
-            }
-            Ok(())
-        })
-        .await
+    async fn delete(&self, _: &SecretKey) -> AppResult<()> {
+        Err(app_server_only())
     }
-
-    async fn list(&self, prefix: &str) -> AppResult<Vec<SecretKey>> {
-        let this = self.clone_handle();
-        let prefix = prefix.to_string();
-        blocking(move || {
-            Ok(this
-                .read_index()?
-                .into_iter()
-                .filter(|k| k.starts_with(&prefix))
-                .filter_map(|k| SecretKey::parse(&k).ok())
-                .collect())
-        })
-        .await
+    async fn list(&self, _: &str) -> AppResult<Vec<SecretKey>> {
+        Err(app_server_only())
     }
 }
 
@@ -320,7 +193,7 @@ mod tests {
             SecretKey::parse("plugins/hello/token").unwrap().kind(),
             "plugins"
         );
-        for bad in ["", "/x", "x/", "a//b", "Upper/x", "index", "a b"] {
+        for bad in ["", "/x", "x/", "a//b", "Upper/x", "a b"] {
             assert!(SecretKey::parse(bad).is_err(), "{bad}");
         }
     }
@@ -334,26 +207,5 @@ mod tests {
         assert_eq!(s.list("providers/").await.unwrap(), vec![k.clone()]);
         s.delete(&k).await.unwrap();
         assert!(s.get(&k).await.unwrap().is_none());
-    }
-
-    /// OS 실제 키 저장소. CI 는 세 OS 모두 돌린다 (Linux 는 gnome-keyring 을 띄움).
-    /// 로컬에서 키체인 승인 창이 뜨는 것을 피하려고 `TTING_OS_TEST_KEYRING=1` 일 때만 돈다.
-    #[tokio::test]
-    async fn os_keyring_roundtrip() {
-        if std::env::var("TTING_OS_TEST_KEYRING").ok().as_deref() != Some("1") {
-            return;
-        }
-        let service = format!(
-            "{SERVICE}.test.{}",
-            ulid::Ulid::new().to_string().to_lowercase()
-        );
-        let s = KeyringStore::with_service(service);
-        let k = SecretKey::parse("providers/anthropic/api_key").unwrap();
-        s.set(&k, SecretString::new("value-1")).await.unwrap();
-        assert_eq!(s.get(&k).await.unwrap().unwrap().expose(), "value-1");
-        assert_eq!(s.list("providers/").await.unwrap(), vec![k.clone()]);
-        s.delete(&k).await.unwrap();
-        assert!(s.get(&k).await.unwrap().is_none());
-        assert!(s.list("").await.unwrap().is_empty());
     }
 }

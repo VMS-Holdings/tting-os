@@ -5,7 +5,7 @@ use std::sync::Arc;
 use axum::Router;
 use tting_os_mcp::{ToolRegistry, mcp_router};
 use tting_os_runtime::{Ctx, Needs};
-use tting_os_server_kit::{Rpc, events_route, health_route, local_only, rpc_route};
+use tting_os_server_kit::{Rpc, events_route, health_route, internal_route, local_only, rpc_route};
 
 const APP_TOOL_SKILLS: [&str; 5] = [
     "app-sessions/app-mcp-tools-tasks",
@@ -27,6 +27,7 @@ async fn main() -> anyhow::Result<()> {
         app: true,
         memory: false,
         kg: true,
+        keyring: true,
     })
     .await?;
 
@@ -42,6 +43,7 @@ async fn main() -> anyhow::Result<()> {
         .nest("/mcp", mcp_router(Arc::new(app_tools)))
         .merge(rpc_route(rpc))
         .merge(events_route(ctx.events.clone()))
+        .merge(internal_route(Arc::new(internal_rpc(&ctx))))
         .merge(tting_os_accounts::router(ctx.clone()))
         .merge(tting_os_plugins::router(ctx.clone()))
         .layer(axum::middleware::from_fn(local_only));
@@ -75,6 +77,14 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
         let vars: tting_os_i18n::Vars = vars.clone().into_iter().collect();
         catalog.t(lang, key, &vars)
     }));
+    rpc
+}
+
+fn internal_rpc(ctx: &Arc<Ctx>) -> Rpc {
+    let mut rpc = Rpc::new();
+    rpc.merge(tting_os_accounts::internal_rpc(ctx.clone()))
+        .merge(tting_os_settings::internal_rpc(ctx.clone()))
+        .merge(tting_os_plugins::internal_rpc(ctx.clone()));
     rpc
 }
 

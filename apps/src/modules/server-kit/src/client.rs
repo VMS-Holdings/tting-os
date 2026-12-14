@@ -61,6 +61,16 @@ impl AgentClient {
         req.send().await?.json().await
     }
 
+    /// 서버가 꺼져 있으면(접속 거절) `None`. 꺼졌을 때 다른 길로 갈 호출자가 쓴다.
+    pub async fn call_if_up(&self, method: &str, args: Value) -> AppResult<Option<Value>> {
+        let body = json!({ "method": method, "args": args });
+        match self.post(None, &body).await {
+            Ok(v) => open_envelope(v, self.keys).map(Some),
+            Err(e) if e.is_connect() => Ok(None),
+            Err(e) => Err(send_error(self.base(), &e)),
+        }
+    }
+
     pub async fn call(&self, lang: Option<&str>, method: &str, args: Value) -> AppResult<Value> {
         let body = json!({ "method": method, "args": args });
         let v = self

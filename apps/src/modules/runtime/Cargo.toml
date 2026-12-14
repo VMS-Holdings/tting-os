@@ -14,4 +14,8 @@ tting-os-db.workspace = true
 tting-os-skills.workspace = true
 tting-os-server-kit.workspace = true
 tokio.workspace = true
+serde_json.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
