@@ -1,7 +1,8 @@
-//! `settings.*` RPC. 설정은 모두 여기로 고친다.
-//!
-//! - 비밀은 **있는지만** 알려 준다. 값을 읽어 오는 RPC 는 없다.
-//! - 재시작이 필요한 설정(포트 · DB)은 `restart_required: true` 를 돌려준다.
+//! `settings.*` · `skills.*` RPC. 설정 · 배치 주기 · 지침 사본은 모두 여기로 고친다.
+//! 비밀은 있는지만 알려 주고 값을 읽어 오는 RPC 는 없다.
+
+mod loops;
+mod prompts;
 
 use std::sync::Arc;
 
@@ -152,6 +153,25 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             Ok(json!({ "key": key.as_str(), "set": false }))
         },
     );
+    r.handle(&ctx, "settings.loops", |c, _: NoArgs| async move {
+        Ok(loops::view(&c))
+    });
+    r.handle(
+        &ctx,
+        "settings.set_loop",
+        |c, a: loops::LoopArgs| async move { loops::set(&c, a) },
+    );
+    r.handle(&ctx, "skills.get", |c, a: prompts::SkillArgs| async move {
+        prompts::get(&c, &a.id)
+    });
+    r.handle(&ctx, "skills.save", |c, a: prompts::SaveArgs| async move {
+        prompts::save(&c, a)
+    });
+    r.handle(
+        &ctx,
+        "skills.reset",
+        |c, a: prompts::SkillArgs| async move { prompts::reset(&c, &a.id) },
+    );
     r
 }
 
@@ -299,13 +319,12 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tting_os_config::Config;
+    use tting_os_testkit::{Pools, TestCtx};
 
-    fn ctx() -> (tempfile::TempDir, Arc<Ctx>) {
-        let d = tempfile::tempdir().unwrap();
-        let paths = Paths::at(d.path(), d.path());
-        let c = Ctx::for_test(paths, Config::default(), None, None, None);
-        (d, c)
+    fn ctx() -> (TestCtx, Arc<Ctx>) {
+        let t = TestCtx::new("{}", Pools::default());
+        let c = t.ctx.clone();
+        (t, c)
     }
 
     #[tokio::test]
@@ -380,6 +399,8 @@ mod tests {
         assert_eq!(g["theme"], "dark");
         assert_eq!(g["language"], "ja");
         assert_eq!(g["languages"].as_array().unwrap().len(), 7);
+        let l = r.call("settings.loops", json!({})).await.unwrap();
+        assert!(!l["items"].as_array().unwrap().is_empty());
     }
 
     #[tokio::test]

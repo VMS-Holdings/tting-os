@@ -6,71 +6,41 @@ use async_trait::async_trait;
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
-use tting_os_config::{Config, Paths};
 use tting_os_db::Db;
 use tting_os_db::sqlx;
 use tting_os_mcp::{ToolCtx, ToolRegistry};
+use tting_os_runs::fake::FakeDriver;
 use tting_os_runs::triggers::{self, Feed};
-use tting_os_runs::{Driver, model, service};
+use tting_os_runs::{TICKET_WAIT, model, service, service_with};
 use tting_os_runtime::Ctx;
-use tting_os_testkit::repo_root;
-
-#[derive(Default)]
-struct Fake {
-    sends: Mutex<Vec<(String, String)>>,
-}
-
-#[async_trait]
-impl Driver for Fake {
-    async fn send(&self, session: &str, text: &str, _meta: Value) -> AppResult<()> {
-        self.sends
-            .lock()
-            .unwrap()
-            .push((session.into(), text.into()));
-        Ok(())
-    }
-    fn stop(&self, _s: &str) -> bool {
-        true
-    }
-    fn is_busy(&self, _s: &str) -> bool {
-        false
-    }
-    async fn restart(&self, _s: &str, _m: Option<&str>) -> AppResult<bool> {
-        Ok(false)
-    }
-    async fn handoff(&self, _s: &str, _m: &str) -> AppResult<()> {
-        Ok(())
-    }
-}
+use tting_os_testkit::{Pools, TestCtx};
 
 struct Env {
     ctx: Arc<Ctx>,
-    fake: Arc<Fake>,
+    fake: Arc<FakeDriver>,
     reg: ToolRegistry,
-    _tmp: tempfile::TempDir,
+    _t: TestCtx,
 }
 
 async fn env(auto: bool) -> Option<Env> {
     let pool = tting_os_db::testing_db(Db::App).await?;
-    let tmp = tempfile::tempdir().unwrap();
-    let paths = Paths::at(tmp.path().join("home"), repo_root());
-    let mut cfg = Config::default();
-    if auto {
-        cfg.extra.insert(
-            "runs".into(),
-            serde_yaml::from_str("auto_triggers: true").unwrap(),
-        );
-    }
-    let ctx = Ctx::for_test(paths, cfg, Some(pool), None, None);
-    let fake = Arc::new(Fake::default());
-    service(&ctx).set_driver(fake.clone());
+    let t = TestCtx::new(
+        &format!("runs:\n  auto_triggers: {auto}\n"),
+        Pools {
+            app: Some(pool),
+            ..Default::default()
+        },
+    );
+    let ctx = t.ctx.clone();
+    let fake = Arc::new(FakeDriver::default());
+    service_with(&ctx, fake.clone(), TICKET_WAIT);
     let mut reg = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-runs"]);
     tting_os_runs::tools(ctx.clone(), &mut reg).unwrap();
     Some(Env {
         ctx,
         fake,
         reg,
-        _tmp: tmp,
+        _t: t,
     })
 }
 

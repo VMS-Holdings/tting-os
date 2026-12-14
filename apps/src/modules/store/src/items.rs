@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::hash::sha256_hex;
 use tting_os_base::ids::new_id;
+use tting_os_base::text::clip_line;
 use tting_os_base::{AppError, AppResult};
 use tting_os_db::db_err;
 use tting_os_db::sqlx::{self, FromRow, PgPool};
@@ -47,7 +48,7 @@ impl Item {
             "id": self.id, "kind": self.kind, "source": self.source, "account": self.account,
             "title": self.title, "summary": self.meta.get("summary"), "status": self.status,
             "url": self.url, "tags": self.tags, "created_at": self.created_at, "updated_at": self.updated_at,
-            "snippet": self.body.as_deref().map(|b| snippet(b, 240)),
+            "snippet": self.body.as_deref().map(|b| clip_line(b, 240)),
         })
     }
 }
@@ -61,15 +62,6 @@ pub fn scrub_value(v: &Value) -> Value {
             Value::Object(m.iter().map(|(k, x)| (k.clone(), scrub_value(x))).collect())
         }
         o => o.clone(),
-    }
-}
-
-pub fn snippet(text: &str, max: usize) -> String {
-    let one = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if one.chars().count() <= max {
-        one
-    } else {
-        one.chars().take(max).collect::<String>() + "…"
     }
 }
 
@@ -685,25 +677,6 @@ pub async fn open_asks(pool: &PgPool, person_id: Option<&str>, limit: i64) -> Ap
 pub async fn close_ask(pool: &PgPool, id: &str, reason: &str, auto: bool) -> AppResult<()> {
     set_status(pool, id, "done").await?;
     merge_meta(pool, id, &json!({"auto_closed": auto, "close_reason": tting_os_scrub::scrub(reason), "closed_at": Utc::now()})).await
-}
-
-pub async fn reopen_ask(pool: &PgPool, id: &str) -> AppResult<()> {
-    let it = get_item(pool, id).await?;
-    if let Some(open) = open_ask_for_thread(pool, it.meta_str("thread_key").unwrap_or("")).await?
-        && open.id != id
-    {
-        return Err(AppError::conflict(format!(
-            "an open request already exists in this thread: {}",
-            open.id
-        )));
-    }
-    set_status(pool, id, "todo").await?;
-    merge_meta(
-        pool,
-        id,
-        &json!({"auto_closed": false, "reopened_at": Utc::now()}),
-    )
-    .await
 }
 
 /// 같은 스레드의 글 (시간순).

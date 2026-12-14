@@ -281,7 +281,7 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
     })
 }
 
-pub(crate) fn search_item(s: &Scored) -> Value {
+pub fn search_item(s: &Scored) -> Value {
     let m = &s.candidate.meta;
     json!({
         "key": s.candidate.id,

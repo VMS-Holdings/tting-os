@@ -1,16 +1,13 @@
-//! Work Delegation: 외부 에이전트가 Run·Chat·Task 를 보고 움직이는 9개 도구.
-//! 같은 동작을 MCP(`/mcp/work` · `/mcp`) · RPC(`work.*`) · REST(`/api/v1/work/*`) 로 낸다.
+//! Work Delegation: 외부 에이전트가 Run·Chat·Task 를 보고 움직이는 도구.
+//! 같은 동작을 MCP(`/mcp/work` · `/mcp`) · RPC(`work.*`) 로 낸다. `call` 은 MCP 만.
 
 use std::sync::Arc;
 
-use axum::extract::{Path, State};
-use axum::routing::post;
-use axum::{Json, Router};
 use serde_json::{Value, json};
 use tting_os_app::tasks;
 use tting_os_base::{AppError, AppResult, refs::to_ref};
 use tting_os_mcp::{
-    ToolOutput, ToolRegistry, arg, boolean, enumeration, limit_arg, object, req, require_str,
+    Arg, ToolOutput, ToolRegistry, arg, boolean, enumeration, limit_arg, object, req, require_str,
     str_arg, string,
 };
 use tting_os_runtime::Ctx;
@@ -19,17 +16,6 @@ use tting_os_server_kit::Rpc;
 use crate::model::{self, NewRun};
 use crate::service::service;
 
-const NAMES: [&str; 9] = [
-    "overview",
-    "inspect",
-    "trace",
-    "engine",
-    "handoff",
-    "run_control",
-    "chat_control",
-    "task_board",
-    "call",
-];
 const RUN_ACTIONS: [&str; 10] = [
     "list",
     "of_task",
@@ -131,7 +117,7 @@ async fn inspect(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
     )
 }
 
-async fn engine_cmd(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
+fn engine_cmd(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
     match str_arg(a, "action").unwrap_or("get") {
         "get" => {
             let m = ctx.config().models;
@@ -335,32 +321,6 @@ async fn task_board(ctx: &Arc<Ctx>) -> AppResult<Value> {
     Ok(Value::Object(board))
 }
 
-/// 탈출구: 임의 `/agent/call` RPC (루프백).
-async fn call(a: &Value) -> AppResult<Value> {
-    let method = require_str(a, "method")?;
-    let args = a.get("args").cloned().unwrap_or(json!({}));
-    let url = format!("{}/agent/call", tting_os_base::ports::app_base_url());
-    let resp: Value = reqwest::Client::new()
-        .post(url)
-        .json(&json!({"method": method, "args": args}))
-        .send()
-        .await
-        .map_err(|e| AppError::unavailable(format!("app server call failed: {e}")))?
-        .json()
-        .await
-        .map_err(AppError::internal)?;
-    if resp.get("ok").and_then(Value::as_bool) == Some(true) {
-        Ok(resp.get("value").cloned().unwrap_or(Value::Null))
-    } else {
-        Err(AppError::invalid(
-            resp.pointer("/error/message")
-                .and_then(Value::as_str)
-                .unwrap_or("RPC 실패")
-                .to_string(),
-        ))
-    }
-}
-
 async fn dispatch(ctx: &Arc<Ctx>, name: &str, a: Value) -> AppResult<Value> {
     match name {
         "overview" => overview(ctx).await,
@@ -373,19 +333,17 @@ async fn dispatch(ctx: &Arc<Ctx>, name: &str, a: Value) -> AppResult<Value> {
             )
             .await
         }
-        "engine" => engine_cmd(ctx, &a).await,
+        "engine" => engine_cmd(ctx, &a),
         "handoff" => handoff(ctx, &a).await,
         "run_control" => run_control(ctx, &a).await,
         "chat_control" => chat_control(ctx, &a).await,
         "task_board" => task_board(ctx).await,
-        "call" => call(&a).await,
         x => Err(AppError::not_found(format!("work tool {x}"))),
     }
 }
 
-pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
-    let skills = ctx.skills.get();
-    let specs: Vec<(&str, Vec<tting_os_mcp::Arg>)> = vec![
+fn specs() -> Vec<(&'static str, Vec<Arg>)> {
+    vec![
         ("overview", vec![]),
         (
             "inspect",
@@ -438,50 +396,47 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             ],
         ),
         ("task_board", vec![]),
-        ("call", vec![req("method", string()), arg("args", object())]),
-    ];
-    for (name, args) in specs {
-        let tool = format!("work_{name}");
-        reg.define_with(&ctx, &skills, &tool, args, move |c, a, _| async move {
-            let v = dispatch(&c, name, a).await?;
-            Ok(ToolOutput::new(format!("work_{name} 완료"), v))
-        })?;
-    }
-    Ok(())
+    ]
 }
 
-pub fn rpc(ctx: &Arc<Ctx>, r: &mut Rpc) {
-    for name in NAMES {
+/// `/mcp/work` 도구. `work_call` 은 앱 서버의 RPC 를 그대로 부른다.
+pub fn work_tools(ctx: Arc<Ctx>, rpc: Arc<Rpc>, reg: &mut ToolRegistry) -> AppResult<()> {
+    let skills = ctx.skills.get();
+    for (name, args) in specs() {
+        reg.define_with(
+            &ctx,
+            &skills,
+            &format!("work_{name}"),
+            args,
+            move |c, a, _| async move {
+                let v = dispatch(&c, name, a).await?;
+                Ok(ToolOutput::new(format!("work_{name} done"), v))
+            },
+        )?;
+    }
+    reg.define_with(
+        &ctx,
+        &skills,
+        "work_call",
+        vec![req("method", string()), arg("args", object())],
+        move |_, a, _| {
+            let rpc = rpc.clone();
+            async move {
+                let method = require_str(&a, "method")?;
+                let args = a.get("args").cloned().unwrap_or(json!({}));
+                let v = rpc.call(method, args).await?;
+                Ok(ToolOutput::new("work_call done", v))
+            }
+        },
+    )
+}
+
+pub(crate) fn rpc(ctx: &Arc<Ctx>, r: &mut Rpc) {
+    for (name, _) in specs() {
         r.handle(
             ctx,
             &format!("work.{name}"),
             move |c, a: Value| async move { dispatch(&c, name, a).await },
         );
-    }
-}
-
-/// `POST /api/v1/work/{name}` (127.0.0.1 전용 — 서버가 local_only 로 감싼다).
-pub fn router(ctx: Arc<Ctx>) -> Router {
-    Router::new()
-        .route("/api/v1/work/{name}", post(rest))
-        .with_state(ctx)
-}
-
-async fn rest(
-    State(ctx): State<Arc<Ctx>>,
-    Path(name): Path<String>,
-    body: Option<Json<Value>>,
-) -> (axum::http::StatusCode, Json<Value>) {
-    let args = body.map(|b| b.0).unwrap_or(json!({}));
-    match dispatch(&ctx, &name, args).await {
-        Ok(v) => (
-            axum::http::StatusCode::OK,
-            Json(json!({"ok": true, "value": v})),
-        ),
-        Err(e) => (
-            axum::http::StatusCode::from_u16(e.http_status())
-                .unwrap_or(axum::http::StatusCode::INTERNAL_SERVER_ERROR),
-            Json(json!({"ok": false, "error": e.body()})),
-        ),
     }
 }

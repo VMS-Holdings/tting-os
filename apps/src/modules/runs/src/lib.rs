@@ -1,9 +1,11 @@
 //! Run 상태 머신·run_* MCP·Work Delegation MCP·스케줄러·Preview 코멘트.
 
 pub mod bulk;
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
 mod handoffs;
 pub mod jobs;
-pub mod merge;
+mod merge;
 pub mod model;
 mod preview;
 pub mod recur;
@@ -13,7 +15,7 @@ pub mod service;
 mod tools;
 pub mod triggers;
 mod work;
-pub mod workspace;
+mod workspace;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,9 +28,9 @@ use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
 pub use model::{NewRun, Run};
-pub use service::{Driver, service};
+pub use service::{Driver, TICKET_WAIT, service, service_with};
 
-/// 앱이 켜질 때 한 번, 그 뒤 1시간마다 (02 §1-1).
+/// 앱이 켜질 때 한 번, 그 뒤 1시간마다.
 const PROJECT_SYNC_EVERY: Duration = Duration::from_secs(3600);
 
 #[derive(Deserialize)]
@@ -103,7 +105,6 @@ async fn start_run(ctx: &Arc<Ctx>, a: StartArgs) -> AppResult<Value> {
     Ok(run.to_json())
 }
 
-/// 데스크톱이 부르는 `/agent/call` RPC.
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let _ = service(&ctx); // chat 엔진에 Run 세션 훅을 단다
     let mut r = Rpc::new();
@@ -208,7 +209,7 @@ struct SyncArgs {
     project: Option<String>,
 }
 
-/// 설정의 workspace · project 와 내려받은 상태 (02 §1-1).
+/// 설정의 workspace · project 와 내려받은 상태.
 fn projects_view(ctx: &Ctx) -> Value {
     let cfg = ctx.config();
     let items: Vec<Value> = cfg
@@ -237,18 +238,12 @@ fn projects_view(ctx: &Ctx) -> Value {
 }
 
 async fn sync_projects(ctx: &Ctx, only: Option<&str>) -> Vec<workspace::ProjectSync> {
-    let out = workspace::sync_projects(
-        &ctx.paths,
-        &ctx.config(),
-        &workspace::TtingDownloadNotYet,
-        only.filter(|s| !s.is_empty()),
-    )
-    .await;
-    ctx.events.emit("changed", json!({"scope": "projects"}));
+    let out =
+        workspace::sync_projects(&ctx.paths, &ctx.config(), only.filter(|s| !s.is_empty())).await;
+    ctx.events.changed("projects");
     out
 }
 
-/// 앱 MCP(`/mcp`) 도구.
 pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
     tools::tools(ctx.clone(), reg)?;
     handoffs::register(ctx, reg)
@@ -266,13 +261,13 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
                     let s = s.clone();
                     tokio::spawn(async move {
                         if let Err(e) = s.on_chat_event(&ev.data).await {
-                            tracing::warn!(error = %e, "run: chat 이벤트 처리 실패");
+                            tracing::warn!(error = %e, "handle chat event for run failed");
                         }
                     });
                 }
                 Ok(_) => {}
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
-                    tracing::warn!(n, "run: 이벤트 밀림")
+                    tracing::warn!(n, "run event receiver lagged")
                 }
                 Err(_) => break,
             }
@@ -283,8 +278,8 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
         // MCP 가 뜬 뒤에 이어 간다
         tokio::time::sleep(Duration::from_secs(3)).await;
         match s.recover().await {
-            Ok(n) if n > 0 => tracing::info!(n, "Run 재기동 복구"),
-            Err(e) => tracing::warn!(error = %e, "Run 복구 실패"),
+            Ok(n) if n > 0 => tracing::info!(n, "resumed runs after restart"),
+            Err(e) => tracing::warn!(error = %e, "resume runs failed"),
             _ => {}
         }
     });
@@ -316,26 +311,18 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
         async move { jobs::tick(&c, chrono::Utc::now()).await.map(|_| ()) }
     });
     // 자동 트리거 (runs.auto_triggers 가 켜졌을 때만 실제로 읽는다)
-    let feed: Arc<dyn triggers::Feed> = Arc::new(triggers::HttpFeed::default());
+    let feed: Arc<dyn triggers::Feed> = Arc::new(triggers::HttpFeed::new(&ctx));
     tting_os_runtime::every("runs.triggers", Duration::from_secs(60), move || {
         let c = ctx.clone();
         let f = feed.clone();
         async move {
             let r = triggers::tick(&c, f.as_ref(), chrono::Utc::now()).await?;
             if !r.queued.is_empty() {
-                tracing::info!(n = r.queued.len(), "자동 트리거 Run");
+                tracing::info!(n = r.queued.len(), "queued runs from auto triggers");
             }
             Ok(())
         }
     });
 }
 
-/// Work Delegation MCP (`/mcp/work`) 9개 도구. `/mcp` 에도 같이 노출된다.
-pub fn work_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
-    work::tools(ctx, reg)
-}
-
-/// 로컬 REST `/api/v1/work/*`.
-pub fn work_router(ctx: Arc<Ctx>) -> axum::Router {
-    work::router(ctx)
-}
+pub use work::work_tools;

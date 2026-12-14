@@ -1,8 +1,6 @@
 //! 시스템 배치 주기 (`settings.loops` · `settings.set_loop`): config.yml `loops.<이름>`.
 //! 기본값과 같은 값은 지워 둔다 (앱이 기본값을 바꾸면 따라가게).
 
-use std::sync::Arc;
-
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
@@ -10,14 +8,14 @@ use tting_os_config::{EditOp, LOOPS, loop_spec};
 use tting_os_runtime::Ctx;
 
 #[derive(Debug, Deserialize)]
-pub struct LoopArgs {
-    pub name: String,
-    pub every_minutes: Option<u32>,
-    pub enabled: Option<bool>,
-    pub weekdays_only: Option<bool>,
+pub(crate) struct LoopArgs {
+    name: String,
+    every_minutes: Option<u32>,
+    enabled: Option<bool>,
+    weekdays_only: Option<bool>,
 }
 
-pub fn view(ctx: &Arc<Ctx>) -> Value {
+pub(crate) fn view(ctx: &Ctx) -> Value {
     let cfg = ctx.config();
     let items: Vec<Value> = LOOPS
         .iter()
@@ -39,7 +37,7 @@ pub fn view(ctx: &Arc<Ctx>) -> Value {
     json!({"items": items})
 }
 
-pub fn set(ctx: &Arc<Ctx>, a: LoopArgs) -> AppResult<Value> {
+pub(crate) fn set(ctx: &Ctx, a: LoopArgs) -> AppResult<Value> {
     let spec = loop_spec(&a.name)
         .ok_or_else(|| AppError::invalid(format!("unknown batch: {}", a.name)))?;
     let key = |k: &str| ["loops", spec.name, k].map(String::from);
@@ -79,7 +77,7 @@ pub fn set(ctx: &Arc<Ctx>, a: LoopArgs) -> AppResult<Value> {
     if !ops.is_empty() {
         tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
         ctx.reload_config()?;
-        ctx.events.emit("changed", json!({"scope": "settings"}));
+        ctx.events.changed("settings");
     }
     Ok(view(ctx))
 }

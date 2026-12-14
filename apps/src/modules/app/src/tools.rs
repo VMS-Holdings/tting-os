@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tting_os_base::refs::parse_ref;
-use tting_os_base::time::today_kst;
 use tting_os_base::{AppError, AppResult};
 use tting_os_mcp::{
     ToolOutput, ToolRegistry, arg, array_of, enumeration, limit_arg, list_limit, req, require_str,
@@ -12,9 +11,12 @@ use tting_os_mcp::{
 };
 use tting_os_runtime::Ctx;
 
-use crate::rpc::{CaptureArgs, DecideArgs, ReportArgs, capture, decide_ref, report_ref};
+use crate::actions::{
+    CaptureArgs, DecideArgs, ReportArgs, capture, decide_ref, report_ref, today,
+    workspace_or_default,
+};
 use crate::tasks::{self, ListFilter, Patch};
-use crate::{board, changed, finish, item, search};
+use crate::{finish, item, search};
 
 /// MCP `search` 의 섹션당 기본 개수.
 const SEARCH_LIMIT_DEFAULT: i64 = 10;
@@ -28,7 +30,6 @@ fn str_list(a: &Value, k: &str) -> Option<Vec<String>> {
     })
 }
 
-/// 짧은 카드 (요약·목록용).
 fn brief(v: &Value) -> Value {
     json!({
         "ref": v["ref"], "title": v["title"], "status": v["status"], "priority": v["priority"],
@@ -72,7 +73,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             limit_arg(),
         ],
         |c, a, _| async move {
-            let ws = crate::rpc::workspace_or_default(&c, str_arg(&a, "workspace").map(Into::into));
+            let ws = workspace_or_default(&c, str_arg(&a, "workspace").map(Into::into));
             let f = ListFilter {
                 kind: None,
                 workspace: Some(ws),
@@ -95,9 +96,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
     )?;
 
     reg.define_with(&ctx, &skills, "today", vec![arg("workspace", string())], |c, a, _| async move {
-            let me = c.config().me().map(|p| p.handle.clone());
-            let ws = crate::rpc::workspace_or_default(&c, str_arg(&a, "workspace").map(Into::into));
-            let t = board::today(c.app()?, Some(&ws), today_kst(), me.as_deref()).await?;
+            let t = today(&c, str_arg(&a, "workspace").map(Into::into)).await?;
             let col = |v: &Vec<Value>| v.iter().map(brief).collect::<Vec<_>>();
             let summary = format!(
                 "요청 {} · 확인 {} · 기다림 {} · Todo {} · In progress {} · In review {}",
@@ -192,7 +191,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 }
                 it = finish::move_to(pool, &id, st).await?;
             }
-            changed(&c);
+            c.events.changed("tasks");
             Ok(ToolOutput::new(
                 format!("{} 고침", it.r#ref()),
                 it.to_json(),

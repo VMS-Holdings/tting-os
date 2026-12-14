@@ -1,8 +1,8 @@
-//! 반복 주기: 요일·시각(UTC 로 저장), N분마다, cron 5칸(서울 시각). 예약 Run 과 예약 프롬프트 작업이 같이 쓴다.
+//! 반복 주기: 요일·시각(UTC 로 저장), N분마다, cron 5칸(앱 시간대). 예약 Run 과 예약 프롬프트 작업이 같이 쓴다.
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Timelike, Utc};
-use chrono_tz::Asia::Seoul;
 use serde::{Deserialize, Serialize};
+use tting_os_base::time::TZ;
 use tting_os_base::{AppError, AppResult};
 
 /// 정해진 시각에서 이만큼 지나도록 못 돌았으면 그 회차는 건너뛴다
@@ -23,7 +23,7 @@ pub enum Recur {
     Every {
         minutes: i32,
     },
-    /// `분 시 일 월 요일`, 서울 시각
+    /// `분 시 일 월 요일`, 앱 시간대
     Cron {
         expr: String,
     },
@@ -132,12 +132,12 @@ impl Cron {
                 .ok_or_else(|| AppError::invalid(format!("could not read cron {name} field: {s}")))
         };
         // 요일 7 은 일요일(0)과 같다
-        let dow_bits = field(dow, 0, 7, "요일")?;
+        let dow_bits = field(dow, 0, 7, "weekday")?;
         Ok(Cron {
-            minutes: field(m, 0, 59, "분")?,
-            hours: field(h, 0, 23, "시")? as u32,
-            days: field(dom, 1, 31, "일")? as u32,
-            months: field(mon, 1, 12, "월")? as u16,
+            minutes: field(m, 0, 59, "minute")?,
+            hours: field(h, 0, 23, "hour")? as u32,
+            days: field(dom, 1, 31, "day")? as u32,
+            months: field(mon, 1, 12, "month")? as u16,
             weekdays: ((dow_bits | (dow_bits >> 7)) & 0x7f) as u8,
             any_day: dom == "*",
             any_weekday: dow == "*",
@@ -160,7 +160,7 @@ impl Cron {
     }
 
     pub fn next_after(&self, after: DateTime<Utc>) -> Option<DateTime<Utc>> {
-        let start = floor_minute(after).with_timezone(&Seoul).naive_local() + Duration::minutes(1);
+        let start = floor_minute(after).with_timezone(&TZ).naive_local() + Duration::minutes(1);
         for d in 0..CRON_HORIZON_DAYS {
             let day = start.date() + Duration::days(d);
             if !self.day_matches(day) {
@@ -177,8 +177,8 @@ impl Cron {
                     continue;
                 }
                 let local = day.and_hms_opt(h, m, 0)?;
-                // 서울은 일광 절약이 없어 늘 하나로 정해진다
-                if let Some(t) = Seoul.from_local_datetime(&local).earliest() {
+                // 일광 절약으로 겹치는 시각은 앞의 것, 건너뛴 시각은 없다
+                if let Some(t) = TZ.from_local_datetime(&local).earliest() {
                     return Some(t.with_timezone(&Utc));
                 }
             }
@@ -221,8 +221,7 @@ mod tests {
     use super::*;
 
     fn kst(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> DateTime<Utc> {
-        Seoul
-            .with_ymd_and_hms(y, mo, d, h, mi, 0)
+        TZ.with_ymd_and_hms(y, mo, d, h, mi, 0)
             .unwrap()
             .with_timezone(&Utc)
     }

@@ -8,12 +8,12 @@ use std::collections::VecDeque;
 
 use serde_json::Value;
 
-pub const THRESHOLD: usize = 10;
+pub(crate) const THRESHOLD: usize = 10;
 /// ③ 에서 오류로 치는 최소 길이.
-pub const MIN_ERROR_CHARS: usize = 8;
+pub(crate) const MIN_ERROR_CHARS: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Trip {
+pub(crate) enum Trip {
     SameCall { tool: String },
     PingPong { a: String, b: String },
     SameError { tool: String },
@@ -21,7 +21,7 @@ pub enum Trip {
 }
 
 impl Trip {
-    pub fn message(&self) -> String {
+    pub(crate) fn message(&self) -> String {
         match self {
             Trip::SameCall { tool } => {
                 format!("같은 도구 호출이 {THRESHOLD}회 이어져 멈췄습니다 ({tool})")
@@ -38,7 +38,7 @@ impl Trip {
 }
 
 /// 키 순서와 무관한 JSON 문자열.
-pub fn stable_json(v: &Value) -> String {
+pub(crate) fn stable_json(v: &Value) -> String {
     match v {
         Value::Object(m) => {
             let mut keys: Vec<&String> = m.keys().collect();
@@ -71,7 +71,7 @@ fn normalize_response(text: &str) -> String {
 }
 
 #[derive(Debug, Default, Clone)]
-pub struct LoopGuard {
+pub(crate) struct LoopGuard {
     /// 최근 호출 시그니처 (최대 2*THRESHOLD).
     calls: VecDeque<(String, String)>,
     err: Option<(String, usize)>,
@@ -79,7 +79,7 @@ pub struct LoopGuard {
 }
 
 impl LoopGuard {
-    pub fn on_call(&mut self, scope: &str, tool: &str, input: &Value) -> Option<Trip> {
+    pub(crate) fn on_call(&mut self, scope: &str, tool: &str, input: &Value) -> Option<Trip> {
         let sig = format!("{scope}\u{1f}{tool}\u{1f}{}", stable_json(input));
         self.calls.push_back((sig, tool.to_string()));
         while self.calls.len() > 2 * THRESHOLD {
@@ -118,7 +118,7 @@ impl LoopGuard {
     }
 
     /// 도구 결과 하나. 오류가 아니거나 짧은 오류면 ③ 카운터를 비운다.
-    pub fn on_result(&mut self, tool: &str, is_error: bool, text: &str) -> Option<Trip> {
+    pub(crate) fn on_result(&mut self, tool: &str, is_error: bool, text: &str) -> Option<Trip> {
         let t = text.trim();
         if !is_error || t.chars().count() < MIN_ERROR_CHARS {
             self.err = None;
@@ -136,7 +136,7 @@ impl LoopGuard {
     }
 
     /// 어시스턴트 응답 하나 (턴·재시작을 걸쳐 센다).
-    pub fn on_response(&mut self, text: &str) -> Option<Trip> {
+    pub(crate) fn on_response(&mut self, text: &str) -> Option<Trip> {
         let norm = normalize_response(text);
         if norm.is_empty() {
             return None;
@@ -150,7 +150,7 @@ impl LoopGuard {
     }
 
     /// 프로세스가 끊긴 뒤 다시 이어갈 때 — ④ 응답 카운터만 남긴다.
-    pub fn reset_calls(&mut self) {
+    pub(crate) fn reset_calls(&mut self) {
         self.calls.clear();
         self.err = None;
     }

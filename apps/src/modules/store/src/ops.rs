@@ -50,7 +50,7 @@ pub async fn ensure_subscription(
     .map_err(db_err)
 }
 
-/// 그 계정 · 소스의 구독 중 `keep` 에 없는 scope 를 끈다 (설정에서 빠진 저장소, b06 §2-3).
+/// 그 계정 · 소스의 구독 중 `keep` 에 없는 scope 를 끈다 (설정에서 빠진 저장소).
 pub async fn disable_subscriptions_except(
     pool: &PgPool,
     account: &str,

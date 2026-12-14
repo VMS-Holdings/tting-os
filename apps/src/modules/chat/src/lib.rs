@@ -1,11 +1,11 @@
 //! 대화 엔진(claude -p stream-json · agy acp)·LoopGuard·chat_* 저장·멀티 계정.
 
-pub mod accounts;
 mod acp;
 pub mod agents;
-pub mod authorize;
+mod authorize;
 mod claude;
-pub mod design;
+pub mod cli_accounts;
+mod design;
 mod engine;
 mod events;
 mod loop_guard;
@@ -24,7 +24,8 @@ use tting_os_mcp::ToolRegistry;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
-pub use engine::{ChatEngine, ExtrasHook, SessionExtras, engine};
+pub use authorize::{AuthOutcome, Authorizer};
+pub use engine::{ChatEngine, ExtrasHook, SessionExtras, cli_bin, engine, engine_with};
 pub use store::{NewSession, Session};
 
 /// 세션 + 실행 상태 (화면용).
@@ -141,7 +142,7 @@ pub async fn create_room(
         },
     )
     .await?;
-    ctx.events.emit("changed", json!({"scope": "chat"}));
+    ctx.events.changed("chat");
     Ok(s)
 }
 
@@ -152,7 +153,7 @@ pub async fn set_model(ctx: &Arc<Ctx>, session: &str, model: &str) -> AppResult<
     let from = s
         .model
         .clone()
-        .unwrap_or_else(|| ctx.config().models.conversation.clone());
+        .unwrap_or_else(|| ctx.config().models.conversation);
     if !can_switch_model(s.turns, &from, model) {
         return Err(AppError::conflict(
             "a started conversation can only switch to a model of the same engine",
@@ -218,7 +219,6 @@ async fn rooms(ctx: &Arc<Ctx>, a: RoomsArgs) -> AppResult<Value> {
     Ok(json!({"items": items}))
 }
 
-/// 데스크톱이 부르는 `/agent/call` RPC.
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "chat.rooms", |c, a: RoomsArgs| async move {
@@ -261,13 +261,13 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "chat.set_done", |c, a: DoneArgs| async move {
         store::set_done(c.app()?, &a.session, a.done).await?;
-        c.events.emit("changed", json!({"scope": "chat"}));
+        c.events.changed("chat");
         Ok(json!({"ok": true}))
     });
     r.handle(&ctx, "chat.delete", |c, a: SessionArgs| async move {
         engine(&c).stop(&a.session);
         store::soft_delete(c.app()?, &a.session).await?;
-        c.events.emit("changed", json!({"scope": "chat"}));
+        c.events.changed("chat");
         Ok(json!({"ok": true}))
     });
     r.handle(&ctx, "chat.trace", |c, a: TraceArgs| async move {
@@ -320,13 +320,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r
 }
 
-const TOOL_SKILL: &str = "app-sessions/app-mcp-tools-chat";
-
-/// 앱 MCP(`/mcp`) 도구: `authorize`.
 pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
-    if !reg.skill_ids.iter().any(|s| s == TOOL_SKILL) {
-        reg.skill_ids.push(TOOL_SKILL.into());
-    }
     let skills = ctx.skills.get();
     reg.define_with(
         &ctx,
@@ -362,9 +356,11 @@ async fn authorize_tool(
     let v = json!({"status": out.status, "url": out.url, "account": out.account, "note": out.note, "reconnect": reconnect});
     let sum = match v["url"].as_str() {
         Some(u) if v["status"] == "pending" => {
-            format!("{source} 인가 주소: {u} — 사용자에게 열어 달라고 하세요")
+            format!("{source} authorization URL: {u}. Ask the user to open it")
         }
-        _ => format!("{source} 다시 인가됨. 이 턴이 끝나면 새 권한으로 이어 갑니다"),
+        _ => format!(
+            "{source} authorized again. The session continues with new access after this turn"
+        ),
     };
     Ok(tting_os_mcp::ToolOutput::new(sum, v))
 }
@@ -372,7 +368,7 @@ async fn authorize_tool(
 /// 유휴 프로세스 회수 (1분마다) · 앱 밖 Claude 계정 전환 감지 (5초마다).
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     let c = ctx.clone();
-    let w = Arc::new(std::sync::Mutex::new(accounts::ClaudeWatch::default()));
+    let w = Arc::new(std::sync::Mutex::new(cli_accounts::ClaudeWatch::default()));
     tting_os_runtime::every("chat.account_watch", Duration::from_secs(5), move || {
         let c = c.clone();
         let w = w.clone();
@@ -383,7 +379,7 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
         async move {
             let gone = engine(&ctx).reap_idle(engine::idle_after());
             if !gone.is_empty() {
-                tracing::info!(n = gone.len(), "유휴 대화 프로세스 회수");
+                tracing::info!(n = gone.len(), "reaped idle chat processes");
             }
             Ok(())
         }

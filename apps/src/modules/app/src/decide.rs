@@ -12,12 +12,12 @@ use tting_os_db::sqlx::{self, FromRow, PgPool};
 
 use crate::tasks::{self, Item};
 
-pub const ACTIONS: [&str; 5] = ["tomorrow", "date", "today", "ignore", "done"];
+pub(crate) const ACTIONS: [&str; 5] = ["tomorrow", "date", "today", "ignore", "done"];
 
 const DECISION_COLS: &str = "item_id, action, until, basis_status, reason, prev, decided_at";
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
-pub struct Decision {
+pub(crate) struct Decision {
     pub item_id: String,
     pub action: String,
     pub until: Option<NaiveDate>,
@@ -29,13 +29,13 @@ pub struct Decision {
 
 /// 결정이 바꾸는 할 일 상태 부분.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TaskState {
+pub(crate) struct TaskState {
     pub status: String,
     pub due: Option<NaiveDate>,
 }
 
 impl TaskState {
-    pub fn of(item: &Item) -> Self {
+    pub(crate) fn of(item: &Item) -> Self {
         Self {
             status: tasks::status_of(item).to_string(),
             due: item.due,
@@ -44,7 +44,7 @@ impl TaskState {
 }
 
 /// 원문 상태 (결정 무효화 기준).
-pub fn basis_of(item: &Item) -> Option<String> {
+pub(crate) fn basis_of(item: &Item) -> Option<String> {
     item.meta
         .get("source_status")
         .and_then(Value::as_str)
@@ -52,7 +52,7 @@ pub fn basis_of(item: &Item) -> Option<String> {
 }
 
 /// 결정 하나가 할 일을 어떻게 바꾸는가. `(새 상태, until)`.
-pub fn plan(
+pub(crate) fn plan(
     cur: &TaskState,
     action: &str,
     until: Option<NaiveDate>,
@@ -86,7 +86,7 @@ pub fn plan(
 }
 
 /// 지금도 효력이 있는 결정인가. 원문 상태가 바뀌었거나 미룬 날이 지났으면 무효.
-pub fn effective(d: &Decision, basis_now: Option<&str>, today: NaiveDate) -> bool {
+pub(crate) fn effective(d: &Decision, basis_now: Option<&str>, today: NaiveDate) -> bool {
     if d.basis_status.as_deref() != basis_now {
         return false;
     }
@@ -98,7 +98,7 @@ pub fn effective(d: &Decision, basis_now: Option<&str>, today: NaiveDate) -> boo
     }
 }
 
-pub async fn get(pool: &PgPool, id: &str) -> AppResult<Option<Decision>> {
+pub(crate) async fn get(pool: &PgPool, id: &str) -> AppResult<Option<Decision>> {
     sqlx::query_as::<_, Decision>(&format!(
         "SELECT {DECISION_COLS} FROM item_decisions WHERE item_id = $1"
     ))
@@ -108,7 +108,7 @@ pub async fn get(pool: &PgPool, id: &str) -> AppResult<Option<Decision>> {
     .map_err(db_err)
 }
 
-pub async fn for_items(pool: &PgPool, ids: &[String]) -> AppResult<Vec<Decision>> {
+pub(crate) async fn for_items(pool: &PgPool, ids: &[String]) -> AppResult<Vec<Decision>> {
     sqlx::query_as::<_, Decision>(&format!(
         "SELECT {DECISION_COLS} FROM item_decisions WHERE item_id = ANY($1)"
     ))
@@ -119,7 +119,7 @@ pub async fn for_items(pool: &PgPool, ids: &[String]) -> AppResult<Vec<Decision>
 }
 
 /// 결정을 적고 할 일 상태를 바꾼다.
-pub async fn decide(
+pub(crate) async fn decide(
     pool: &PgPool,
     id: &str,
     action: &str,
@@ -164,7 +164,7 @@ pub async fn decide(
 }
 
 /// 결정을 지우고 첫 결정 직전 상태로 되돌린다.
-pub async fn undo(pool: &PgPool, id: &str) -> AppResult<Item> {
+pub(crate) async fn undo(pool: &PgPool, id: &str) -> AppResult<Item> {
     let d = get(pool, id)
         .await?
         .ok_or_else(|| AppError::not_found("no decision to undo"))?;
@@ -183,7 +183,7 @@ pub async fn undo(pool: &PgPool, id: &str) -> AppResult<Item> {
 }
 
 /// 결정만 지운다 (Move · Done 처럼 사람이 직접 옮겼을 때).
-pub async fn clear(pool: &PgPool, id: &str) -> AppResult<()> {
+pub(crate) async fn clear(pool: &PgPool, id: &str) -> AppResult<()> {
     sqlx::query("DELETE FROM item_decisions WHERE item_id = $1")
         .bind(id)
         .execute(pool)

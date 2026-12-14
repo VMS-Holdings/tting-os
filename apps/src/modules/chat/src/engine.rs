@@ -16,19 +16,20 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tting_os_base::chat_models::{Engine, engine_model_id};
+use tting_os_base::text::clip;
 use tting_os_base::{AppError, AppResult};
 use tting_os_runtime::Ctx;
 
-use crate::accounts::{Accounts, Holder};
 use crate::acp::{self, AcpIn, AcpParser};
 use crate::authorize::{Authorizer, LocalAuthorizer};
 use crate::claude::{self, Parsed, StreamParser};
+use crate::cli_accounts::{Accounts, Holder};
 use crate::events::ChatEvent;
 use crate::loop_guard::{LoopGuard, Trip};
 use crate::store::{self, Session};
 
 /// 유휴 프로세스 회수 기준. 프로세스 하나가 ~300MB 라 오래 두지 않는다.
-pub fn idle_after() -> Duration {
+pub(crate) fn idle_after() -> Duration {
     Duration::from_secs(
         std::env::var("TTING_OS_CHAT_IDLE_SECS")
             .ok()
@@ -37,6 +38,7 @@ pub fn idle_after() -> Duration {
     )
 }
 const ACP_TIMEOUT: Duration = Duration::from_secs(90);
+const TITLE_CHARS: usize = 40;
 const TERM_GRACE: Duration = Duration::from_secs(10);
 
 /// 세션을 띄울 때 더하는 것 (Run 세션은 runs 크레이트가 채운다).
@@ -50,7 +52,8 @@ pub struct SessionExtras {
     pub effort: Option<String>,
 }
 
-pub type ExtrasFuture = Pin<Box<dyn Future<Output = AppResult<Option<SessionExtras>>> + Send>>;
+pub(crate) type ExtrasFuture =
+    Pin<Box<dyn Future<Output = AppResult<Option<SessionExtras>>> + Send>>;
 pub type ExtrasHook = Arc<dyn Fn(Session) -> ExtrasFuture + Send + Sync>;
 
 #[derive(Debug)]
@@ -110,15 +113,15 @@ impl Running {
         let _ = self.stdin.send(line);
     }
     pub fn busy(&self) -> bool {
-        self.st.lock().expect("st").busy
+        self.st.lock().expect("st lock").busy
     }
     fn touch(&self) {
-        self.st.lock().expect("st").last = Some(Instant::now());
+        self.st.lock().expect("st lock").last = Some(Instant::now());
     }
     fn idle_for(&self) -> Duration {
         self.st
             .lock()
-            .expect("st")
+            .expect("st lock")
             .last
             .map(|t| t.elapsed())
             .unwrap_or_else(|| self.started.elapsed())
@@ -144,19 +147,28 @@ pub struct ChatEngine {
     guards: Mutex<HashMap<String, LoopGuard>>,
     hooks: RwLock<Vec<ExtrasHook>>,
     spawn_lock: tokio::sync::Mutex<()>,
-    accounts: RwLock<Arc<Accounts>>,
-    authorizer: RwLock<Arc<dyn Authorizer>>,
+    accounts: Arc<Accounts>,
+    authorizer: Arc<dyn Authorizer>,
 }
 
 static ENGINES: OnceLock<Mutex<Vec<(usize, Arc<ChatEngine>)>>> = OnceLock::new();
 
 /// Ctx 하나에 엔진 하나.
 pub fn engine(ctx: &Arc<Ctx>) -> Arc<ChatEngine> {
+    engine_with(ctx, Accounts::live(), Arc::new(LocalAuthorizer))
+}
+
+/// 계정 경계 · 인가를 정해 엔진을 만든다(시험은 임시 HOME · 가짜 인가). 이미 있으면 그것을 돌려준다.
+pub fn engine_with(
+    ctx: &Arc<Ctx>,
+    accounts: Accounts,
+    authorizer: Arc<dyn Authorizer>,
+) -> Arc<ChatEngine> {
     let key = Arc::as_ptr(ctx) as usize;
     let mut all = ENGINES
         .get_or_init(Default::default)
         .lock()
-        .expect("engines");
+        .expect("engines lock");
     if let Some((_, e)) = all.iter().find(|(k, _)| *k == key) {
         return e.clone();
     }
@@ -166,19 +178,19 @@ pub fn engine(ctx: &Arc<Ctx>) -> Arc<ChatEngine> {
         guards: Mutex::new(HashMap::new()),
         hooks: RwLock::new(Vec::new()),
         spawn_lock: tokio::sync::Mutex::new(()),
-        accounts: RwLock::new(Arc::new(Accounts::live())),
-        authorizer: RwLock::new(Arc::new(LocalAuthorizer)),
+        accounts: Arc::new(accounts),
+        authorizer,
     });
     all.push((key, e.clone()));
     e
 }
 
-/// 대화방이 속한 작업 영역 (일반 대화 · 할 일 대화방 · Run)
 fn area_of(s: &Session) -> tting_os_config::WorkArea {
     tting_os_config::WorkArea::of_session(&s.kind, s.task_id.is_some())
 }
 
-fn cli_bin(engine: Engine) -> std::path::PathBuf {
+/// 엔진 CLI. `TTING_OS_CLAUDE_BIN` · `TTING_OS_AGY_BIN` 이 있으면 그것(시험 · 다른 설치 경로).
+pub fn cli_bin(engine: Engine) -> std::path::PathBuf {
     let (var, name) = match engine {
         Engine::Claude => ("TTING_OS_CLAUDE_BIN", "claude"),
         Engine::Agy => ("TTING_OS_AGY_BIN", "agy"),
@@ -205,18 +217,11 @@ impl ChatEngine {
         self.ctx.events.emit("chat", ev);
     }
 
-    /// 계정 경계 (시험은 임시 HOME + 가짜 Runner 로 바꾼다).
     pub fn accounts(&self) -> Arc<Accounts> {
-        self.accounts.read().expect("accounts").clone()
-    }
-    pub fn set_accounts(&self, a: Accounts) {
-        *self.accounts.write().expect("accounts") = Arc::new(a);
+        self.accounts.clone()
     }
     pub fn authorizer(&self) -> Arc<dyn Authorizer> {
-        self.authorizer.read().expect("authorizer").clone()
-    }
-    pub fn set_authorizer(&self, a: Arc<dyn Authorizer>) {
-        *self.authorizer.write().expect("authorizer") = a;
+        self.authorizer.clone()
     }
 
     /// 다시 인가된 세션: 턴이 끝나면 프로세스를 새로 띄운다. 실행 중이 아니면 false
@@ -224,7 +229,7 @@ impl ChatEngine {
     pub fn mark_reconnect(&self, session_id: &str) -> bool {
         match self.get(session_id) {
             Some(r) => {
-                r.st.lock().expect("st").reconnect = true;
+                r.st.lock().expect("st lock").reconnect = true;
                 true
             }
             None => false,
@@ -233,13 +238,13 @@ impl ChatEngine {
 
     /// Run 세션 등 다른 크레이트가 규칙·헤더를 채운다.
     pub fn add_hook(&self, h: ExtrasHook) {
-        self.hooks.write().expect("hooks").push(h);
+        self.hooks.write().expect("hooks lock").push(h);
     }
 
     pub fn get(&self, session_id: &str) -> Option<Arc<Running>> {
         self.running
             .lock()
-            .expect("running")
+            .expect("running lock")
             .get(session_id)
             .cloned()
     }
@@ -252,13 +257,13 @@ impl ChatEngine {
         let all: Vec<Arc<Running>> = self
             .running
             .lock()
-            .expect("running")
+            .expect("running lock")
             .values()
             .cloned()
             .collect();
         all.iter()
             .map(|r| {
-                let st = r.st.lock().expect("st");
+                let st = r.st.lock().expect("st lock");
                 ProcessInfo {
                     session: r.session_id.clone(),
                     kind: r.kind.clone(),
@@ -282,7 +287,7 @@ impl ChatEngine {
         self.get(session_id)
             .map(|r| {
                 r.st.lock()
-                    .expect("st")
+                    .expect("st lock")
                     .approvals
                     .values()
                     .map(|(_, p)| p.clone())
@@ -292,11 +297,14 @@ impl ChatEngine {
     }
 
     fn detach(&self, session_id: &str) -> Option<Arc<Running>> {
-        self.running.lock().expect("running").remove(session_id)
+        self.running
+            .lock()
+            .expect("running lock")
+            .remove(session_id)
     }
 
     fn detach_if_same(&self, r: &Arc<Running>) {
-        let mut m = self.running.lock().expect("running");
+        let mut m = self.running.lock().expect("running lock");
         if m.get(&r.session_id).is_some_and(|x| Arc::ptr_eq(x, r)) {
             m.remove(&r.session_id);
         }
@@ -320,7 +328,7 @@ impl ChatEngine {
         }
         store::add_message(&pool, session_id, "user", Some(text), meta).await?;
         if s.kind == "app" {
-            let t: String = text.lines().next().unwrap_or("").chars().take(40).collect();
+            let t = clip(text.lines().next().unwrap_or(""), TITLE_CHARS);
             store::set_title_if_empty(&pool, session_id, &t).await?;
         }
         self.emit(ChatEvent::Turn {
@@ -374,7 +382,7 @@ impl ChatEngine {
     }
 
     fn dispatch(&self, r: &Arc<Running>, prompt: String) {
-        let mut st = r.st.lock().expect("st");
+        let mut st = r.st.lock().expect("st lock");
         st.last = Some(Instant::now());
         if st.busy {
             st.queue.push_back(prompt);
@@ -399,7 +407,7 @@ impl ChatEngine {
     }
 
     async fn extras(&self, s: &Session) -> AppResult<SessionExtras> {
-        let hooks: Vec<ExtrasHook> = self.hooks.read().expect("hooks").clone();
+        let hooks: Vec<ExtrasHook> = self.hooks.read().expect("hooks lock").clone();
         for h in hooks {
             if let Some(x) = h(s.clone()).await? {
                 return Ok(x);
@@ -469,8 +477,8 @@ impl ChatEngine {
         let _ = std::fs::create_dir_all(&cwd);
         let mut headers = vec![("x-tting-os-session".to_string(), s.id.clone())];
         headers.extend(x.headers);
-        let app_url = tting_os_base::ports::app_base_url();
-        let mem_url = tting_os_base::ports::memory_base_url();
+        let ports = self.ctx.config().ports;
+        let (app_url, mem_url) = (ports.app_url(), ports.memory_url());
         let engine = tting_os_base::chat_models::engine_of_model(&model);
         let (mut cmd, tmp) = match engine {
             Engine::Claude => {
@@ -522,7 +530,7 @@ impl ChatEngine {
             .start_process(child, &s, engine, model.clone(), policy, tmp);
         self.running
             .lock()
-            .expect("running")
+            .expect("running lock")
             .insert(s.id.clone(), r.clone());
         if engine == Engine::Agy
             && let Err(e) = self
@@ -539,7 +547,7 @@ impl ChatEngine {
                 .await
         {
             self.detach_if_same(&r);
-            r.st.lock().expect("st").cut = true;
+            r.st.lock().expect("st lock").cut = true;
             r.kill.notify_one();
             return Err(e);
         }
@@ -562,7 +570,7 @@ impl ChatEngine {
         let unavailable = |e: Value| {
             AppError::unavailable(format!(
                 "agy acp: {}",
-                e.get("message").and_then(Value::as_str).unwrap_or("오류")
+                e.get("message").and_then(Value::as_str).unwrap_or("error")
             ))
         };
         self.acp_call(r, "initialize", acp::initialize_params())
@@ -581,7 +589,7 @@ impl ChatEngine {
             {
                 Ok(_) => sid = Some(s.claude_session_id.clone()),
                 Err(e) if acp::is_lost_session(&e) => {
-                    tracing::info!(session = %s.id, "agy 세션 유실 → 새 세션 + 이월");
+                    tracing::info!(session = %s.id, "agy session lost; starting a new session with carry-over");
                     store::set_carry_over(pool, &s.id, true).await?;
                 }
                 Err(e) => return Err(unavailable(e)),
@@ -607,7 +615,7 @@ impl ChatEngine {
                 id
             }
         };
-        r.st.lock().expect("st").acp_session = Some(sid.clone());
+        r.st.lock().expect("st lock").acp_session = Some(sid.clone());
         self.acp_call(
             r,
             "session/set_model",
@@ -626,7 +634,7 @@ impl ChatEngine {
     ) -> Result<Value, Value> {
         let (tx, rx) = oneshot::channel();
         let id = {
-            let mut st = r.st.lock().expect("st");
+            let mut st = r.st.lock().expect("st lock");
             st.next_id += 1;
             let id = st.next_id;
             st.waiters.insert(id, tx);
@@ -635,8 +643,8 @@ impl ChatEngine {
         r.write(acp::request(id, method, params));
         match tokio::time::timeout(ACP_TIMEOUT, rx).await {
             Ok(Ok(v)) => v,
-            Ok(Err(_)) => Err(json!({"message": "프로세스가 끝났습니다"})),
-            Err(_) => Err(json!({"message": format!("{method} 시간 초과")})),
+            Ok(Err(_)) => Err(json!({"message": "the process exited"})),
+            Err(_) => Err(json!({"message": format!("{method} timed out")})),
         }
     }
 
@@ -699,7 +707,7 @@ impl ChatEngine {
                 _ = child.wait() => {}
                 _ = kill.notified() => {
                     if let Some(pid) = child.id() {
-                        // 엔진이 띄운 자식(node 등)까지 끝낸다 (07 §9).
+                        // 엔진이 띄운 자식(node 등)까지 끝낸다.
                         let _ = tokio::task::spawn_blocking(move || tting_os_platform::kill_tree(pid, TERM_GRACE)).await;
                     }
                     if tokio::time::timeout(Duration::from_secs(1), child.wait()).await.is_err() {
@@ -710,7 +718,7 @@ impl ChatEngine {
             let _ = exit_tx.send(());
         });
         // stdout 처리 (순서대로: DB 기록 → 이벤트)
-        let me = self.clone();
+        let me = self;
         let rr = r.clone();
         tokio::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
@@ -741,7 +749,7 @@ impl ChatEngine {
                     }
                 };
                 if let Err(e) = res {
-                    tracing::warn!(session = %rr.session_id, error = %e, "chat 이벤트 처리 실패");
+                    tracing::warn!(session = %rr.session_id, error = %e, "handle chat event failed");
                 }
             }
             let _ = exit_rx.await;
@@ -754,7 +762,7 @@ impl ChatEngine {
     async fn on_exit(&self, r: &Arc<Running>) {
         self.detach_if_same(r);
         let (cut, tripped, busy, waiters) = {
-            let mut st = r.st.lock().expect("st");
+            let mut st = r.st.lock().expect("st lock");
             (st.cut, st.tripped, st.busy, std::mem::take(&mut st.waiters))
         };
         drop(waiters); // 기다리던 ACP 호출은 실패로 끝난다
@@ -787,19 +795,22 @@ impl ChatEngine {
     }
 
     fn guard<T>(&self, session_id: &str, f: impl FnOnce(&mut LoopGuard) -> T) -> T {
-        let mut g = self.guards.lock().expect("guards");
+        let mut g = self.guards.lock().expect("guards lock");
         f(g.entry(session_id.to_string()).or_default())
     }
 
     async fn trip(&self, r: &Arc<Running>, t: Trip) -> AppResult<()> {
         {
-            let mut st = r.st.lock().expect("st");
+            let mut st = r.st.lock().expect("st lock");
             if st.tripped {
                 return Ok(());
             }
             st.tripped = true;
         }
-        self.guards.lock().expect("guards").remove(&r.session_id);
+        self.guards
+            .lock()
+            .expect("guards lock")
+            .remove(&r.session_id);
         let message = t.message();
         store::add_message(
             self.ctx.app()?,
@@ -828,7 +839,7 @@ impl ChatEngine {
     ) -> AppResult<()> {
         let pool = self.ctx.app()?;
         r.st.lock()
-            .expect("st")
+            .expect("st lock")
             .names
             .insert(id.clone(), name.clone());
         let line = claude::step_line(&name, &input);
@@ -891,7 +902,7 @@ impl ChatEngine {
                 .await
                 .unwrap_or(false)
         {
-            self.ctx.events.emit("changed", json!({"scope": "chat"}));
+            self.ctx.events.changed("chat");
         }
         if let Some(t) = self.guard(&r.session_id, |g| g.on_result(&name, is_error, text)) {
             self.trip(r, t).await?;
@@ -923,7 +934,7 @@ impl ChatEngine {
         match p {
             Parsed::Init { .. } => {}
             Parsed::TextDelta { text } => {
-                r.st.lock().expect("st").turn_text.push_str(&text);
+                r.st.lock().expect("st lock").turn_text.push_str(&text);
                 self.emit(ChatEvent::Text {
                     session_id: r.session_id.clone(),
                     text,
@@ -949,7 +960,7 @@ impl ChatEngine {
                 background,
             } => {
                 if background {
-                    r.st.lock().expect("st").background = parser.background.len();
+                    r.st.lock().expect("st lock").background = parser.background.len();
                 }
                 self.on_tool_result(
                     r,
@@ -967,10 +978,10 @@ impl ChatEngine {
                 parent,
                 is_error,
             } => {
-                r.st.lock().expect("st").background = parser.background.len();
+                r.st.lock().expect("st lock").background = parser.background.len();
                 let name =
                     r.st.lock()
-                        .expect("st")
+                        .expect("st lock")
                         .names
                         .get(&id)
                         .cloned()
@@ -993,7 +1004,7 @@ impl ChatEngine {
                         input: input.clone(),
                         description: description.clone(),
                     };
-                    r.st.lock().expect("st").approvals.insert(
+                    r.st.lock().expect("st lock").approvals.insert(
                         request_id.clone(),
                         (
                             Pending::Claude {
@@ -1019,7 +1030,7 @@ impl ChatEngine {
             } => {
                 r.write(claude::control_error(
                     &request_id,
-                    &format!("지원하지 않는 요청: {subtype}"),
+                    &format!("unsupported request: {subtype}"),
                 ));
             }
             Parsed::Result {
@@ -1029,7 +1040,7 @@ impl ChatEngine {
                 subtype,
             } => {
                 let delta = {
-                    let mut st = r.st.lock().expect("st");
+                    let mut st = r.st.lock().expect("st lock");
                     let d = (total_cost_usd - st.last_total).max(0.0);
                     st.last_total = total_cost_usd;
                     d
@@ -1045,7 +1056,7 @@ impl ChatEngine {
             AcpIn::Response { id, result, error } => {
                 let n = id.as_u64().unwrap_or(0);
                 let (waiter, is_prompt) = {
-                    let mut st = r.st.lock().expect("st");
+                    let mut st = r.st.lock().expect("st lock");
                     let is_prompt = st.prompt_id == Some(n);
                     if is_prompt {
                         st.prompt_id = None;
@@ -1058,7 +1069,7 @@ impl ChatEngine {
                         None => Ok(result.unwrap_or(Value::Null)),
                     });
                 } else if is_prompt {
-                    let text = r.st.lock().expect("st").turn_text.clone();
+                    let text = r.st.lock().expect("st lock").turn_text.clone();
                     if !text.trim().is_empty() {
                         self.on_assistant_text(r, &text).await?;
                     }
@@ -1084,7 +1095,7 @@ impl ChatEngine {
                 }
             }
             AcpIn::Text { text } => {
-                r.st.lock().expect("st").turn_text.push_str(&text);
+                r.st.lock().expect("st lock").turn_text.push_str(&text);
                 self.emit(ChatEvent::Text {
                     session_id: r.session_id.clone(),
                     text,
@@ -1124,7 +1135,7 @@ impl ChatEngine {
                         description: title.clone(),
                     };
                     r.st.lock()
-                        .expect("st")
+                        .expect("st lock")
                         .approvals
                         .insert(rid.clone(), (Pending::Acp { id, options }, pa));
                     self.emit(ChatEvent::Approval {
@@ -1144,7 +1155,7 @@ impl ChatEngine {
             AcpIn::OtherRequest { id, method } => r.write(acp::respond_error(
                 &id,
                 -32601,
-                &format!("지원하지 않는 요청: {method}"),
+                &format!("unsupported request: {method}"),
             )),
         }
         Ok(())
@@ -1160,7 +1171,7 @@ impl ChatEngine {
     ) -> AppResult<()> {
         store::finish_turn(self.ctx.app()?, &r.session_id, cost).await?;
         let (cut, continues, reconnect) = {
-            let mut st = r.st.lock().expect("st");
+            let mut st = r.st.lock().expect("st lock");
             st.busy = false;
             st.approvals.clear();
             let cut = st.cut || st.tripped;
@@ -1187,7 +1198,7 @@ impl ChatEngine {
             return Ok(());
         }
         // 기다리던 발화를 이어 보낸다
-        let next = r.st.lock().expect("st").queue.pop_front();
+        let next = r.st.lock().expect("st lock").queue.pop_front();
         if let Some(n) = next {
             self.dispatch(r, n);
         }
@@ -1198,7 +1209,7 @@ impl ChatEngine {
     /// stdout 처리 태스크 안에서 불리므로 따로 돈다.
     fn reconnect(&self, r: &Arc<Running>) {
         let queued: Vec<String> = {
-            let mut st = r.st.lock().expect("st");
+            let mut st = r.st.lock().expect("st lock");
             st.reconnect = false;
             st.queue.drain(..).collect()
         };
@@ -1213,12 +1224,12 @@ impl ChatEngine {
             ) {
                 Ok(m) => m,
                 Err(e) => {
-                    tracing::warn!(error = %e, "session-resume-after-authorize 스킬 없음");
+                    tracing::warn!(error = %e, "session-resume-after-authorize skill missing");
                     return;
                 }
             };
             if let Err(e) = eng.send(&id, &msg, json!({"auto": "authorize"})).await {
-                tracing::warn!(session = %id, error = %e, "인가 뒤 재기동 실패");
+                tracing::warn!(session = %id, error = %e, "restart after authorize failed");
                 return;
             }
             if let Some(nr) = eng.get(&id) {
@@ -1235,7 +1246,7 @@ impl ChatEngine {
             .ok_or_else(|| AppError::not_found(format!("running conversation {session_id}")))?;
         let (pending, _) =
             r.st.lock()
-                .expect("st")
+                .expect("st lock")
                 .approvals
                 .remove(request_id)
                 .ok_or_else(|| AppError::not_found(format!("approval request {request_id}")))?;
@@ -1260,7 +1271,7 @@ impl ChatEngine {
         match self.detach(session_id) {
             Some(r) => {
                 {
-                    let mut st = r.st.lock().expect("st");
+                    let mut st = r.st.lock().expect("st lock");
                     st.cut = true;
                     st.queue.clear();
                 }
@@ -1276,7 +1287,7 @@ impl ChatEngine {
         let Some(r) = self.detach(session_id) else {
             return false;
         };
-        r.st.lock().expect("st").cut = true;
+        r.st.lock().expect("st lock").cut = true;
         r.kill.notify_one();
         let mut ended = r.ended.clone();
         let _ =
@@ -1307,7 +1318,7 @@ impl ChatEngine {
         let ids: Vec<(String, bool)> = self
             .running
             .lock()
-            .expect("running")
+            .expect("running lock")
             .values()
             .filter(|r| r.engine == Engine::Claude)
             .map(|r| (r.session_id.clone(), r.busy()))
@@ -1322,12 +1333,11 @@ impl ChatEngine {
         cut
     }
 
-    /// 유휴 프로세스 회수.
     pub fn reap_idle(&self, idle: Duration) -> Vec<String> {
         let victims: Vec<String> = self
             .running
             .lock()
-            .expect("running")
+            .expect("running lock")
             .values()
             .filter(|r| !r.busy() && r.idle_for() >= idle)
             .map(|r| r.session_id.clone())
@@ -1351,7 +1361,9 @@ impl ChatEngine {
                 .await
             {
                 Ok(()) => ok.push(id.clone()),
-                Err(e) => tracing::warn!(session = %id, error = %e, "계정 전환 뒤 이어 가기 실패"),
+                Err(e) => {
+                    tracing::warn!(session = %id, error = %e, "resume after account switch failed")
+                }
             }
         }
         ok
@@ -1365,7 +1377,7 @@ impl ChatEngine {
 }
 
 /// 계정 전환이 끊고 이어 갈 세션 = 이 엔진의 Claude 세션.
-pub struct EngineHolder(pub Arc<ChatEngine>);
+pub(crate) struct EngineHolder(pub Arc<ChatEngine>);
 
 #[async_trait::async_trait]
 impl Holder for EngineHolder {

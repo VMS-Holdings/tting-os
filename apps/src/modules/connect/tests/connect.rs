@@ -10,7 +10,7 @@ use tting_os_base::AppResult;
 use tting_os_config::{Config, Paths};
 use tting_os_db::Db;
 use tting_os_mcp::{ToolRegistry, mcp_router};
-use tting_os_runs::{Driver, service};
+use tting_os_runs::{Driver, TICKET_WAIT, service_with};
 use tting_os_runtime::Ctx;
 use tting_os_testkit::repo_root;
 
@@ -150,7 +150,7 @@ async fn tasks_runs_chats_over_http() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::at(tmp.path().join("home"), repo_root());
     let ctx = Ctx::for_test(paths, Config::default(), Some(pool), None, None);
-    service(&ctx).set_driver(Arc::new(FakeDriver));
+    service_with(&ctx, Arc::new(FakeDriver), TICKET_WAIT);
     let c = serve(registry(&ctx)).await;
 
     let init = c

@@ -11,24 +11,17 @@ mod tools;
 
 use std::sync::Arc;
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::json;
-use tting_os_base::AppResult;
-use tting_os_mcp::ToolRegistry;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
 pub use rel::check_rel;
-pub use tools::MEMORY_TOOLS;
+pub use tools::memory_tools;
 
 const SUBS_LIMIT_DEFAULT: i64 = 100;
 const SUBS_LIMIT_MAX: i64 = 500;
-
-/// memory 서버(:7891) 읽기 전용 MCP 도구. 레지스트리는 `read_only()` 로 만들어진다.
-pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
-    tools::register(ctx, reg)
-}
 
 #[derive(Deserialize)]
 struct SubsArgs {
@@ -40,9 +33,7 @@ struct SubsArgs {
 pub fn memory_rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "memory.status", |c, _: NoArgs| async move {
-        let mut snap = ops::status_snapshot(c.memory()?).await?;
-        snap["db"] = json!(true);
-        Ok(snap)
+        ops::status_snapshot(c.memory()?).await
     });
     r.handle(&ctx, "memory.subscriptions", |c, a: SubsArgs| async move {
         let limit = a
@@ -55,7 +46,7 @@ pub fn memory_rpc(ctx: Arc<Ctx>) -> Rpc {
     r
 }
 
-/// `collect_from` 설정값 → 시각. `YYYY-MM-DD`(KST 0시) 또는 RFC3339.
+/// `collect_from` 설정값(`YYYY-MM-DD` 또는 RFC3339) → 시각.
 pub fn parse_collect_from(s: Option<&str>) -> Option<DateTime<Utc>> {
     let s = s?.trim();
     if s.is_empty() {
@@ -64,7 +55,7 @@ pub fn parse_collect_from(s: Option<&str>) -> Option<DateTime<Utc>> {
     if let Ok(t) = DateTime::parse_from_rfc3339(s) {
         return Some(t.with_timezone(&Utc));
     }
-    NaiveDate::parse_from_str(s, "%Y-%m-%d")
+    tting_os_base::time::parse_day(s)
         .ok()
-        .map(|d| query::kst_day_range(d).0)
+        .map(|d| tting_os_base::time::day_range(d).0)
 }

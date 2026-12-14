@@ -1,5 +1,6 @@
 //! app DB `items` 위의 할 일·결정·보드·메모·노트·멤버·병합·검색.
 
+mod actions;
 mod board;
 mod decide;
 pub mod finish;
@@ -8,7 +9,6 @@ pub mod links;
 mod memos;
 pub mod merges;
 pub mod notes;
-mod rpc;
 mod scrum;
 mod search;
 pub mod tasks;
@@ -16,29 +16,102 @@ mod tools;
 
 use std::sync::Arc;
 
+use serde_json::{Value, json};
 use tting_os_base::AppResult;
+use tting_os_base::refs::parse_ref;
+use tting_os_base::time::today_kst;
 use tting_os_mcp::ToolRegistry;
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
+use tting_os_server_kit::{NoArgs, Rpc};
 
-/// 할 일 도구 설명이 든 스킬.
-pub const TOOL_SKILL: &str = "app-sessions/app-mcp-tools-tasks";
+use actions::*;
+use tasks::ListFilter;
 
-/// 데스크톱이 부르는 `/agent/call` RPC.
-pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
-    rpc::build(ctx)
-}
-
-/// 앱 MCP(`/mcp`) 도구.
 pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
     tools::register(ctx, reg)
 }
 
-/// 주기 루프는 없다. 결정 무효화는 읽을 때 계산한다.
-pub fn spawn_loops(_ctx: Arc<Ctx>) {}
-
-/// 할 일이 바뀌었다고 화면에 알린다.
-pub(crate) fn changed(ctx: &Ctx) {
-    ctx.events
-        .emit("changed", serde_json::json!({"scope": "tasks"}));
+/// `app.merge` 는 runs 가 낸다.
+pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
+    let mut r = Rpc::new();
+    r.handle(&ctx, "workspaces.list", |c, _: NoArgs| async move {
+        Ok(workspaces(&c))
+    });
+    r.handle(&ctx, "app.today", |c, a: WorkspaceArgs| async move {
+        today(&c, a.workspace).await
+    });
+    r.handle(&ctx, "app.tasks", |c, mut f: ListFilter| async move {
+        f.workspace = Some(workspace_or_default(&c, f.workspace.take()));
+        let items: Vec<Value> = tasks::list(c.app()?, &f)
+            .await?
+            .iter()
+            .map(tasks::Item::to_json)
+            .collect();
+        Ok(json!({"items": items}))
+    });
+    r.handle(&ctx, "app.item", |c, a: RefArgs| async move {
+        item::detail(c.app()?, &parse_ref(&a.r)?).await
+    });
+    r.handle(&ctx, "app.capture", |c, a: CaptureArgs| async move {
+        Ok(capture(&c, a, "manual").await?.to_json())
+    });
+    r.handle(&ctx, "app.update", |c, a: UpdateArgs| async move {
+        let it = tasks::update(c.app()?, &parse_ref(&a.r)?, &a.patch).await?;
+        c.events.changed("tasks");
+        Ok(it.to_json())
+    });
+    r.handle(&ctx, "app.move", |c, a: MoveArgs| async move {
+        let it = finish::move_to(c.app()?, &parse_ref(&a.r)?, &a.status).await?;
+        c.events.changed("tasks");
+        Ok(it.to_json())
+    });
+    r.handle(&ctx, "app.decide", |c, a: DecideArgs| async move {
+        decide_ref(&c, a).await
+    });
+    r.handle(&ctx, "app.undo", |c, a: RefArgs| async move {
+        let it = decide::undo(c.app()?, &parse_ref(&a.r)?).await?;
+        c.events.changed("tasks");
+        Ok(it.to_json())
+    });
+    r.handle(&ctx, "app.delete", |c, a: RefArgs| async move {
+        let how = tasks::delete(c.app()?, &parse_ref(&a.r)?).await?;
+        c.events.changed("tasks");
+        Ok(json!({"ok": true, "result": how}))
+    });
+    r.handle(&ctx, "app.finish", |c, a: FinishArgs| async move {
+        finish_ref(&c, a).await
+    });
+    r.handle(&ctx, "app.report", |c, a: ReportArgs| async move {
+        report_ref(&c, a).await
+    });
+    r.handle(&ctx, "app.memos", |c, _: NoArgs| async move {
+        memos::memos(c.app()?).await
+    });
+    r.handle(&ctx, "app.notes", |c, a: NotesArgs| async move {
+        notes::notes(c.app()?, &a.period, date(a.date.as_deref())?, today_kst()).await
+    });
+    r.handle(&ctx, "app.timeline", |c, a: TimelineArgs| async move {
+        timeline(&c, a).await
+    });
+    r.handle(&ctx, "app.members", |c, _: NoArgs| async move {
+        notes::members(c.app()?, &c.config().people, today_kst()).await
+    });
+    r.handle(&ctx, "app.scrum", |c, a: ScrumArgs| async move {
+        let me = c.config().me().map(|p| p.handle.clone());
+        let text = notes::scrum(c.app()?, &a.kind, me.as_deref(), today_kst()).await?;
+        Ok(json!({"text": text}))
+    });
+    r.handle(&ctx, "app.scrum_save", |c, a: ScrumSaveArgs| async move {
+        scrum_save(&c, a).await
+    });
+    r.handle(&ctx, "app.search", |c, a: SearchArgs| async move {
+        search::search(
+            c.app()?,
+            &a.q,
+            a.sections.as_deref(),
+            a.limit.unwrap_or(search::PER_SECTION_DEFAULT),
+        )
+        .await
+    });
+    r
 }

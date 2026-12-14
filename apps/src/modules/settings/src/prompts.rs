@@ -1,7 +1,6 @@
 //! 지침 고치기 (`skills.get` · `skills.save` · `skills.reset`): 번들 스킬 섹션을 `~/.tting/skills` 사본으로 고쳐 쓴다.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -12,14 +11,14 @@ use tting_os_skills::{SkillDoc, slots_in, valid_id};
 const SECTION_MAX: usize = 20_000;
 
 #[derive(Debug, Deserialize)]
-pub struct SkillArgs {
-    pub id: String,
+pub(crate) struct SkillArgs {
+    pub(crate) id: String,
 }
 
 #[derive(Debug, Deserialize)]
-pub struct SaveArgs {
-    pub id: String,
-    pub sections: BTreeMap<String, String>,
+pub(crate) struct SaveArgs {
+    id: String,
+    sections: BTreeMap<String, String>,
 }
 
 struct Docs {
@@ -41,7 +40,7 @@ fn docs(ctx: &Ctx, id: &str) -> AppResult<Docs> {
     Ok(d)
 }
 
-/// 섹션에서 쓸 수 있는 슬롯: 번들 원본이 쓰는 것, 원본이 없는 내 역할은 Run 이 채우는 것
+/// 번들 원본이 쓰는 슬롯. 원본이 없는 내 역할은 Run 이 채우는 슬롯.
 fn allowed_slots(id: &str, original: Option<&str>) -> Vec<String> {
     match original {
         Some(o) => slots_in(o).into_iter().collect(),
@@ -53,7 +52,7 @@ fn allowed_slots(id: &str, original: Option<&str>) -> Vec<String> {
     }
 }
 
-pub fn get(ctx: &Arc<Ctx>, id: &str) -> AppResult<Value> {
+pub(crate) fn get(ctx: &Ctx, id: &str) -> AppResult<Value> {
     let d = docs(ctx, id)?;
     let base = d
         .code
@@ -94,7 +93,7 @@ pub fn get(ctx: &Arc<Ctx>, id: &str) -> AppResult<Value> {
     }))
 }
 
-pub fn save(ctx: &Arc<Ctx>, a: SaveArgs) -> AppResult<Value> {
+pub(crate) fn save(ctx: &Ctx, a: SaveArgs) -> AppResult<Value> {
     let d = docs(ctx, &a.id)?;
     let base = d
         .code
@@ -134,7 +133,7 @@ pub fn save(ctx: &Arc<Ctx>, a: SaveArgs) -> AppResult<Value> {
                     .collect::<Vec<_>>()
                     .join(", "),
                 if allowed.is_empty() {
-                    "없음".to_string()
+                    "none".to_string()
                 } else {
                     allowed.join(", ")
                 }
@@ -144,12 +143,12 @@ pub fn save(ctx: &Arc<Ctx>, a: SaveArgs) -> AppResult<Value> {
     }
     if !clean.is_empty() {
         ctx.skills.write_user(&a.id, &clean, None)?;
-        ctx.events.emit("changed", json!({"scope": "skills"}));
+        ctx.events.changed("skills");
     }
     get(ctx, &a.id)
 }
 
-pub fn reset(ctx: &Arc<Ctx>, id: &str) -> AppResult<Value> {
+pub(crate) fn reset(ctx: &Ctx, id: &str) -> AppResult<Value> {
     let d = docs(ctx, id)?;
     if d.code.is_none() {
         return Err(AppError::invalid(
@@ -157,6 +156,6 @@ pub fn reset(ctx: &Arc<Ctx>, id: &str) -> AppResult<Value> {
         ));
     }
     ctx.skills.remove_user(id)?;
-    ctx.events.emit("changed", json!({"scope": "skills"}));
+    ctx.events.changed("skills");
     get(ctx, id)
 }

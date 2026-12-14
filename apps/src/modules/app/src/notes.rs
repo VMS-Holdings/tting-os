@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use chrono::{DateTime, Datelike, Days, Months, NaiveDate, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::time::kst_date;
+use tting_os_base::time::{TZ_NAME, kst_date};
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::Person;
 use tting_os_db::db_err;
@@ -82,7 +82,7 @@ pub fn slack_title(i: &Item) -> String {
     }
 }
 
-/// 집계 (순수 함수). `items` 는 할 일, `runs` 는 끝낸 Run.
+/// `items` 는 할 일, `runs` 는 끝낸 Run.
 fn compose(
     period: &str,
     from: NaiveDate,
@@ -188,13 +188,14 @@ async fn period_items(pool: &PgPool, from: NaiveDate, to: NaiveDate) -> AppResul
     sqlx::query_as::<_, Item>(&format!(
         "SELECT {ITEM_COLUMNS} FROM items
          WHERE kind = 'task' AND invalid_at IS NULL AND (
-           (created_at AT TIME ZONE 'Asia/Seoul')::date BETWEEN $1 AND $2
-           OR (done_at AT TIME ZONE 'Asia/Seoul')::date BETWEEN $1 AND $2
+           (created_at AT TIME ZONE $3)::date BETWEEN $1 AND $2
+           OR (done_at AT TIME ZONE $3)::date BETWEEN $1 AND $2
            OR status IN ('in_progress','in_review'))
          ORDER BY seq LIMIT 5000"
     ))
     .bind(from)
     .bind(to)
+    .bind(TZ_NAME)
     .fetch_all(pool)
     .await
     .map_err(db_err)
@@ -204,11 +205,12 @@ async fn period_runs(pool: &PgPool, from: NaiveDate, to: NaiveDate) -> AppResult
     sqlx::query_as::<_, RunDone>(
         "SELECT r.task_id, COALESCE(r.draft_title, i.title, left(r.note, 80)) AS title, r.summary, r.pr_url, r.finished_at
          FROM runs r LEFT JOIN items i ON i.id = r.task_id
-         WHERE r.state = 'done' AND (r.finished_at AT TIME ZONE 'Asia/Seoul')::date BETWEEN $1 AND $2
+         WHERE r.state = 'done' AND (r.finished_at AT TIME ZONE $3)::date BETWEEN $1 AND $2
          ORDER BY r.finished_at LIMIT 2000",
     )
     .bind(from)
     .bind(to)
+    .bind(TZ_NAME)
     .fetch_all(pool)
     .await
     .map_err(db_err)
@@ -240,7 +242,7 @@ fn task_route(r: &str) -> Value {
     json!({"screen": "rooms", "task": r})
 }
 
-/// 날짜별로 묶는다 (순수 함수). 최근 날짜가 위.
+/// 날짜별로 묶는다. 최근 날짜가 위.
 fn group_days(items: &[Item], runs: &[RunDone], from: NaiveDate, to: NaiveDate) -> Vec<Value> {
     let mut days: BTreeMap<NaiveDate, Vec<Entry>> = BTreeMap::new();
     let mut push =
@@ -314,12 +316,13 @@ pub async fn timeline(
     let mut items = sqlx::query_as::<_, Item>(&format!(
         "SELECT {ITEM_COLUMNS} FROM items
          WHERE kind IN ('task','note') AND invalid_at IS NULL AND (
-           (created_at AT TIME ZONE 'Asia/Seoul')::date BETWEEN $1 AND $2
-           OR (done_at AT TIME ZONE 'Asia/Seoul')::date BETWEEN $1 AND $2)
+           (created_at AT TIME ZONE $3)::date BETWEEN $1 AND $2
+           OR (done_at AT TIME ZONE $3)::date BETWEEN $1 AND $2)
          ORDER BY seq LIMIT 5000"
     ))
     .bind(from)
     .bind(to)
+    .bind(TZ_NAME)
     .fetch_all(pool)
     .await
     .map_err(db_err)?;

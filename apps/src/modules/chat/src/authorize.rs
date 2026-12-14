@@ -12,7 +12,7 @@ use tting_os_base::{AppError, AppResult};
 use tting_os_config::Config;
 
 /// 다시 인가할 수 있는 원본.
-pub const SOURCES: [&str; 6] = ["slack", "github", "linear", "notion", "calendar", "mail"];
+pub(crate) const SOURCES: [&str; 6] = ["slack", "github", "linear", "notion", "calendar", "mail"];
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct AuthOutcome {
@@ -55,7 +55,7 @@ fn pick_account(cfg: &Config, source: &str, account: Option<&str>) -> AppResult<
 
 /// 로컬 도우미 흐름: `tting-os-auth <source> [account]` 가 PATH 에 있으면 그것을 부르고
 /// (JSON `{status, url?}` 을 낸다), 없으면 계정 설정의 `authorize_url` 을 돌려준다.
-pub struct LocalAuthorizer;
+pub(crate) struct LocalAuthorizer;
 
 #[async_trait]
 impl Authorizer for LocalAuthorizer {
@@ -119,7 +119,7 @@ impl Authorizer for LocalAuthorizer {
                 status: "pending".into(),
                 url: Some(u),
                 account: acc,
-                note: Some("브라우저에서 이 주소를 열어 인가를 마치세요".into()),
+                note: Some("Open this URL in a browser to finish authorization".into()),
             }),
             None => Err(AppError::unavailable(format!(
                 "{source}: no authorization helper (tting-os-auth) and no authorize_url"

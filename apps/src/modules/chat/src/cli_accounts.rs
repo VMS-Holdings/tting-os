@@ -412,7 +412,7 @@ impl Accounts {
         let cj_before = std::fs::read_to_string(&cj_path).ok();
         let res = self.claude_swap_inner(name, live_before.as_deref()).await;
         if let Err(e) = &res {
-            tracing::warn!(account = name, error = %e, "Claude 계정 전환 실패 → 되돌림");
+            tracing::warn!(account = name, error = %e, "claude account switch failed; rolling back");
             match &live_before {
                 Some(c) => {
                     let _ = kc.write(CLAUDE_SERVICE, c).await;
@@ -627,8 +627,8 @@ impl Accounts {
     fn codex_guard(&self) -> AppResult<()> {
         if self.codex_store().as_deref() != Some("file") {
             return Err(AppError::invalid(
-                "Codex 인증이 keyring 에 있어 전환할 수 없습니다. ~/.codex/config.toml 에 \
-                 cli_auth_credentials_store = \"file\" 을 넣고 `codex login` 으로 다시 로그인한 뒤 계정을 추가하세요",
+                "Codex credentials are in the keyring and cannot be switched. Set \
+                 cli_auth_credentials_store = \"file\" in ~/.codex/config.toml, run `codex login` again, then add the account",
             ));
         }
         Ok(())

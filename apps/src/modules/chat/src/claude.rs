@@ -14,17 +14,17 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Value, json};
 
 /// 승인 카드 후보.
-pub const ASK_TOOLS: [&str; 5] = [
+pub(crate) const ASK_TOOLS: [&str; 5] = [
     "queue_output",
     "review_knowledge",
     "resolve_conflict",
     "report",
     "decide",
 ];
-pub const APP_SERVER: &str = "tting-os";
-pub const MEMORY_SERVER: &str = "tting-os-memory";
+pub(crate) const APP_SERVER: &str = "tting-os";
+pub(crate) const MEMORY_SERVER: &str = "tting-os-memory";
 
-pub fn ask_rules() -> Vec<String> {
+pub(crate) fn ask_rules() -> Vec<String> {
     ASK_TOOLS
         .iter()
         .map(|t| format!("mcp__{APP_SERVER}__{t}"))
@@ -32,20 +32,19 @@ pub fn ask_rules() -> Vec<String> {
 }
 
 /// 결과 반영 동작만 승인 카드를 띄운다. Run 세션은 부르지 않는다.
-pub fn asks_user(tool: &str, input: &Value) -> bool {
+pub(crate) fn asks_user(tool: &str, input: &Value) -> bool {
     let Some(name) = tool.strip_prefix(&format!("mcp__{APP_SERVER}__")) else {
         return false;
     };
     match name {
-        "queue_output" | "review_knowledge" | "resolve_conflict" => true,
         "report" => input.get("kind").and_then(Value::as_str) == Some("done"),
         "decide" => input.get("action").and_then(Value::as_str) == Some("done"),
-        _ => false,
+        n => ASK_TOOLS.contains(&n),
     }
 }
 
 /// 자동 허락 도구 목록 (`--allowedTools`). tting-os 서버 도구는 서버 단위로 허락하고 ASK 규칙이 위에서 가로챈다.
-pub fn allowed_tools() -> Vec<String> {
+pub(crate) fn allowed_tools() -> Vec<String> {
     let mut v = vec![
         format!("mcp__{APP_SERVER}"),
         format!("mcp__{MEMORY_SERVER}"),
@@ -65,14 +64,14 @@ pub fn allowed_tools() -> Vec<String> {
 }
 
 /// 설정의 도구 규칙(`work.<영역>.ask|deny`)이 이 도구를 가리키는지. `mcp__tting-os` 처럼 서버 이름이면 그 서버 도구 전부.
-pub fn tool_matches(rules: &[String], tool: &str) -> bool {
+pub(crate) fn tool_matches(rules: &[String], tool: &str) -> bool {
     rules
         .iter()
         .any(|r| r == tool || tool.starts_with(&format!("{r}__")))
 }
 
 #[derive(Debug, Clone)]
-pub struct SpawnSpec {
+pub(crate) struct SpawnSpec {
     pub model: String,
     pub claude_session_id: String,
     pub resume: bool,
@@ -86,7 +85,7 @@ pub struct SpawnSpec {
 }
 
 /// `claude -p` 실행 인자.
-pub fn chat_args(s: &SpawnSpec) -> Vec<String> {
+pub(crate) fn chat_args(s: &SpawnSpec) -> Vec<String> {
     let mut a: Vec<String> = [
         "-p",
         "--input-format",
@@ -129,7 +128,7 @@ pub fn chat_args(s: &SpawnSpec) -> Vec<String> {
 }
 
 /// `--mcp-config` 파일 내용. 헤더(`x-tting-os-session` 등)는 이 임시 파일에만 둔다.
-pub fn mcp_config(app_url: &str, memory_url: &str, headers: &[(String, String)]) -> Value {
+pub(crate) fn mcp_config(app_url: &str, memory_url: &str, headers: &[(String, String)]) -> Value {
     let h: serde_json::Map<String, Value> = headers
         .iter()
         .map(|(k, v)| (k.clone(), Value::String(v.clone())))
@@ -140,25 +139,25 @@ pub fn mcp_config(app_url: &str, memory_url: &str, headers: &[(String, String)])
     }})
 }
 
-pub fn user_line(text: &str) -> String {
+pub(crate) fn user_line(text: &str) -> String {
     json!({"type": "user", "message": {"role": "user", "content": text}}).to_string()
 }
 
-pub fn permission_response(request_id: &str, allow: bool, input: &Value) -> String {
+pub(crate) fn permission_response(request_id: &str, allow: bool, input: &Value) -> String {
     let resp = if allow {
         json!({"behavior": "allow", "updatedInput": input})
     } else {
-        json!({"behavior": "deny", "message": "사용자가 거절했습니다"})
+        json!({"behavior": "deny", "message": "The user denied this tool call"})
     };
     json!({"type": "control_response", "response": {"subtype": "success", "request_id": request_id, "response": resp}}).to_string()
 }
 
-pub fn control_error(request_id: &str, msg: &str) -> String {
+pub(crate) fn control_error(request_id: &str, msg: &str) -> String {
     json!({"type": "control_response", "response": {"subtype": "error", "request_id": request_id, "error": msg}}).to_string()
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum Parsed {
+pub(crate) enum Parsed {
     Init {
         session_id: String,
     },
@@ -208,7 +207,7 @@ pub enum Parsed {
 }
 
 #[derive(Debug, Default)]
-pub struct StreamParser {
+pub(crate) struct StreamParser {
     names: HashMap<String, String>,
     parents: HashMap<String, Option<String>>,
     wants_background: HashSet<String>,
@@ -235,11 +234,11 @@ pub(crate) fn content_text(c: &Value) -> String {
 }
 
 impl StreamParser {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::default()
     }
 
-    pub fn feed(&mut self, line: &str) -> Vec<Parsed> {
+    pub(crate) fn feed(&mut self, line: &str) -> Vec<Parsed> {
         let Ok(v) = serde_json::from_str::<Value>(line.trim()) else {
             return vec![];
         };
@@ -424,7 +423,7 @@ impl StreamParser {
 }
 
 /// 도구 단계 한 줄 요약. DB 에는 이것만 남긴다.
-pub fn step_line(name: &str, input: &Value) -> String {
+pub(crate) fn step_line(name: &str, input: &Value) -> String {
     let key = [
         "command",
         "file_path",

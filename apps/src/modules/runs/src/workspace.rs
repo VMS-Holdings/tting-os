@@ -1,4 +1,4 @@
-//! project 작업 자료 (02 §1-1): `git/main` clone · 주기 fetch · fast-forward, Run 마다 `git/runs/{short_id}` worktree (07 §9).
+//! project 작업 자료: `git/main` clone · 주기 fetch · fast-forward, Run 마다 `git/runs/{short_id}` worktree.
 
 use std::path::{Path, PathBuf};
 
@@ -7,13 +7,13 @@ use tokio::process::Command;
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::{Config, Paths, ProjectConfig, split_project_ref};
 
-/// Windows 경로 길이 때문에 worktree 폴더는 Run id 끝 8자를 쓴다 (07 §9).
-pub fn short_id(run_id: &str) -> String {
+/// Windows 경로 길이 때문에 worktree 폴더는 Run id 끝 8자를 쓴다.
+pub(crate) fn short_id(run_id: &str) -> String {
     let n = run_id.len();
     run_id[n.saturating_sub(8)..].to_ascii_lowercase()
 }
 
-pub async fn git(dir: &Path, args: &[&str]) -> AppResult<(bool, String)> {
+pub(crate) async fn git(dir: &Path, args: &[&str]) -> AppResult<(bool, String)> {
     let mut cmd = Command::new(tting_os_platform::resolve_bin("git"));
     tting_os_platform::prepare_tokio_command(&mut cmd);
     let out = cmd
@@ -62,7 +62,7 @@ async fn default_branch(main: &Path, p: &ProjectConfig) -> String {
 }
 
 /// Run 의 worktree 를 만들거나(이미 있으면 그대로) 경로를 돌려준다. `git/main` 은 고치지 않는다.
-pub async fn ensure_worktree(
+pub(crate) async fn ensure_worktree(
     paths: &Paths,
     cfg: &Config,
     project: &str,
@@ -142,7 +142,7 @@ pub async fn ensure_worktree(
 }
 
 /// 결과가 나간 Run 의 worktree 를 지운다 (브랜치는 남긴다).
-pub async fn remove_worktree(paths: &Paths, project: &str, run_id: &str) -> AppResult<bool> {
+pub(crate) async fn remove_worktree(paths: &Paths, project: &str, run_id: &str) -> AppResult<bool> {
     let Some((ws, p)) = split_project_ref(project) else {
         return Ok(false);
     };
@@ -160,8 +160,8 @@ pub async fn remove_worktree(paths: &Paths, project: &str, run_id: &str) -> AppR
     Ok(true)
 }
 
-/// 결과가 나간 Run 의 worktree 를 뒤에서 지운다 (02 §1-1). 실패는 기록만 한다.
-pub fn cleanup(ctx: &std::sync::Arc<tting_os_runtime::Ctx>, run: &crate::Run) {
+/// 결과가 나간 Run 의 worktree 를 뒤에서 지운다. 실패는 기록만 한다.
+pub(crate) fn cleanup(ctx: &std::sync::Arc<tting_os_runtime::Ctx>, run: &crate::Run) {
     let (Some(project), Some(_)) = (run.project.clone(), run.worktree.as_ref()) else {
         return;
     };
@@ -175,7 +175,7 @@ pub fn cleanup(ctx: &std::sync::Arc<tting_os_runtime::Ctx>, run: &crate::Run) {
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct ProjectSync {
+pub(crate) struct ProjectSync {
     pub project: String,
     /// `cloned` · `fast_forwarded` · `up_to_date` · `dirty` · `diverged` · `no_git` · `error`
     pub git: String,
@@ -184,29 +184,12 @@ pub struct ProjectSync {
     pub error: Option<String>,
 }
 
-/// tting 서비스 자료(`project/{p}/tting/`)를 받는 자리. 경로 · 범위는 tting-cloud 와 정한다 (09 W1, S5).
-#[async_trait::async_trait]
-pub trait TtingDownloader: Send + Sync {
-    async fn download(
-        &self,
-        workspace: &str,
-        project: &str,
-        dest: &Path,
-    ) -> AppResult<&'static str>;
-}
-
-/// 아직 받을 API 가 없다 — 아무것도 하지 않는다.
-pub struct TtingDownloadNotYet;
-
-#[async_trait::async_trait]
-impl TtingDownloader for TtingDownloadNotYet {
-    async fn download(&self, _: &str, _: &str, _: &Path) -> AppResult<&'static str> {
-        Ok("not_available")
-    }
-}
-
 /// `git/main` 하나를 맞춘다: 없으면 clone, 있으면 fetch 후 작업 트리가 깨끗할 때만 fast-forward.
-pub async fn sync_git(main: &Path, url: &str, branch: Option<&str>) -> AppResult<&'static str> {
+pub(crate) async fn sync_git(
+    main: &Path,
+    url: &str,
+    branch: Option<&str>,
+) -> AppResult<&'static str> {
     if !main.join(".git").exists() {
         if let Some(parent) = main.parent() {
             std::fs::create_dir_all(parent).map_err(AppError::internal)?;
@@ -252,10 +235,9 @@ pub async fn sync_git(main: &Path, url: &str, branch: Option<&str>) -> AppResult
 }
 
 /// 설정의 모든 project 를 받는다 (앱이 켜질 때 · 1시간마다 · Settings 의 "지금 받기").
-pub async fn sync_projects(
+pub(crate) async fn sync_projects(
     paths: &Paths,
     cfg: &Config,
-    tting: &dyn TtingDownloader,
     only: Option<&str>,
 ) -> Vec<ProjectSync> {
     let mut out = Vec::new();
@@ -287,15 +269,9 @@ pub async fn sync_projects(
                     }
                 }
             }
+            // tting 서비스 자료를 받을 API 는 아직 없다
             if p.tting {
-                let dest = paths.project_dir(&w.name, &p.name).join("tting");
-                rep.tting = match tting.download(&w.name, &p.name, &dest).await {
-                    Ok(s) => s.into(),
-                    Err(e) => {
-                        rep.error.get_or_insert(e.to_string());
-                        "error".into()
-                    }
-                };
+                rep.tting = "not_available".into();
             }
             out.push(rep);
         }

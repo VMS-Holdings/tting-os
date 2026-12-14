@@ -1,6 +1,4 @@
-//! 외부 쓰기 단일 관문(outbox).
-//!
-//! 외부 API 쓰기는 이 크레이트만 한다 (예외: Run 코드 작업의 GitHub 브랜치/PR).
+//! 외부 쓰기 단일 관문(outbox). 외부 API 쓰기는 이 크레이트만 한다(예외: Run 코드 작업의 GitHub 브랜치/PR).
 //! 다른 크레이트는 [`enqueue`] 로 `outputs` 표에 적재만 한다.
 
 pub mod allow;
@@ -23,7 +21,7 @@ use tting_os_mcp::{
     require_str, str_arg, string,
 };
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
+use tting_os_server_kit::{NoticeLevel, Rpc};
 
 use rate::RateLimiter;
 
@@ -98,6 +96,8 @@ const LIST_DEFAULT: i64 = 100;
 const LIST_MAX: i64 = 500;
 /// 실패 사유로 남기는 최대 글자 수.
 const ERROR_CHARS: usize = 300;
+const SETTINGS_ROUTE: &str = "/settings/outputs";
+const CANCELED_NOTICE: &str = "server.notice.output_canceled";
 
 pub async fn list(pool: &PgPool, state: Option<&str>, limit: i64) -> AppResult<Vec<OutputRow>> {
     if let Some(s) = state
@@ -115,10 +115,19 @@ pub async fn list(pool: &PgPool, state: Option<&str>, limit: i64) -> AppResult<V
     .map_err(db_err)
 }
 
-/// 보내기 전(held·queued)만 취소된다.
+pub async fn get(pool: &PgPool, id: &str) -> AppResult<OutputRow> {
+    sqlx::query_as::<_, OutputRow>(&format!("SELECT {COLS} FROM outputs WHERE id = $1"))
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+        .map_err(db_err)?
+        .ok_or_else(|| AppError::not_found(format!("output {id}")))
+}
+
+/// 아직 보내지 않은 것(held · queued · failed)만 취소된다.
 pub async fn cancel(pool: &PgPool, id: &str) -> AppResult<OutputRow> {
     let r = sqlx::query_as::<_, OutputRow>(&format!(
-        "UPDATE outputs SET state = 'canceled', last_error = COALESCE(last_error, '사용자 취소')
+        "UPDATE outputs SET state = 'canceled', last_error = COALESCE(last_error, 'canceled by user')
          WHERE id = $1 AND state IN ('held','queued','failed') RETURNING {COLS}"
     ))
     .bind(id)
@@ -127,41 +136,36 @@ pub async fn cancel(pool: &PgPool, id: &str) -> AppResult<OutputRow> {
     .map_err(db_err)?;
     match r {
         Some(r) => Ok(r),
-        None => {
-            let exists: Option<(String,)> =
-                sqlx::query_as("SELECT state FROM outputs WHERE id = $1")
-                    .bind(id)
-                    .fetch_optional(pool)
-                    .await
-                    .map_err(db_err)?;
-            match exists {
-                Some((s,)) => Err(AppError::conflict(format!("already {s}; cannot cancel"))),
-                None => Err(AppError::not_found(format!("output {id}"))),
-            }
-        }
+        None => Err(not_in(pool, id, "cancel").await),
     }
 }
 
 /// held → queued (사용자 확인).
-pub async fn release(pool: &PgPool, id: &str) -> AppResult<()> {
-    sqlx::query("UPDATE outputs SET state = 'queued' WHERE id = $1 AND state = 'held'")
-        .bind(id)
-        .execute(pool)
-        .await
-        .map_err(db_err)?;
-    Ok(())
+pub async fn release(pool: &PgPool, id: &str) -> AppResult<OutputRow> {
+    let r = sqlx::query_as::<_, OutputRow>(&format!(
+        "UPDATE outputs SET state = 'queued' WHERE id = $1 AND state = 'held' RETURNING {COLS}"
+    ))
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+    .map_err(db_err)?;
+    match r {
+        Some(r) => Ok(r),
+        None => Err(not_in(pool, id, "release").await),
+    }
+}
+
+async fn not_in(pool: &PgPool, id: &str, action: &str) -> AppError {
+    match get(pool, id).await {
+        Ok(r) => AppError::conflict(format!("already {}; cannot {action}", r.state)),
+        Err(e) => e,
+    }
 }
 
 /// 루프 상태 (속도제한 창).
 pub struct Outbox {
     limiter: Mutex<RateLimiter>,
     started: Instant,
-}
-
-impl Default for Outbox {
-    fn default() -> Self {
-        Self::new()
-    }
 }
 
 impl Outbox {
@@ -193,9 +197,8 @@ impl Outbox {
         let dm_user = cfg.outputs.slack_dm_user.clone();
         let mut sent = 0;
         for row in rows {
-            if let Err(why) = allow::check(&row.target, &row.kind, &row.payload, dm_user.as_deref())
-            {
-                set_state(pool, &row.id, "failed", Some(&why), None).await?;
+            if let Err(e) = allow::check(&row.target, &row.kind, &row.payload, dm_user.as_deref()) {
+                set_state(pool, &row.id, "failed", Some(e.text()), None).await?;
                 continue;
             }
             let issue = allow::issue_key(&row.kind, &row.payload);
@@ -239,15 +242,26 @@ impl Outbox {
                     )
                     .await?;
                     if !retry {
-                        ctx.events.emit("notice", json!({"text": format!("외부 출력 실패: {msg}"), "level": "error", "route": "/settings/outputs"}));
+                        ctx.events.notice(
+                            NoticeLevel::Error,
+                            "server.notice.output_failed",
+                            json!({"error": msg}),
+                            Some(json!(SETTINGS_ROUTE)),
+                        );
                     }
                 }
             }
         }
         if sent > 0 {
-            ctx.events.emit("changed", json!({"scope": "outputs"}));
+            ctx.events.changed("outputs");
         }
         Ok(sent)
+    }
+}
+
+impl Default for Outbox {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -293,7 +307,7 @@ async fn deliver(ctx: &Ctx, row: &OutputRow, dm_user: Option<&str>) -> AppResult
                     .get("team")
                     .and_then(Value::as_str)
                     .map(str::to_string)
-                    .or_else(|| ctx.config().outputs.linear_team.clone())
+                    .or_else(|| ctx.config().outputs.linear_team)
                     .ok_or_else(|| {
                         AppError::invalid("no Linear team (payload.team or outputs.linear_team)")
                     })?;
@@ -303,7 +317,7 @@ async fn deliver(ctx: &Ctx, row: &OutputRow, dm_user: Option<&str>) -> AppResult
             let issue = send::linear_issue(&token, &s("issue_id")).await?;
             if issue.is_closed() {
                 return Ok(Delivery::Canceled(format!(
-                    "{} 이(가) 이미 {} 상태",
+                    "{} is already {}",
                     issue.identifier, issue.state_name
                 )));
             }
@@ -325,10 +339,15 @@ async fn deliver(ctx: &Ctx, row: &OutputRow, dm_user: Option<&str>) -> AppResult
 }
 
 async fn notify_canceled(ctx: &Ctx, pool: &PgPool, row: &OutputRow, why: &str) {
-    let text = format!("[tting-os] 보내려던 {} 를 취소했습니다: {why}", row.kind);
-    ctx.events.emit(
-        "notice",
-        json!({"text": text, "level": "warn", "route": "/settings/outputs"}),
+    let vars = std::collections::BTreeMap::from([
+        ("kind".to_string(), json!(row.kind)),
+        ("reason".to_string(), json!(why)),
+    ]);
+    ctx.events.notice(
+        NoticeLevel::Warn,
+        CANCELED_NOTICE,
+        json!(vars),
+        Some(json!(SETTINGS_ROUTE)),
     );
     if row.kind == "slack_dm" {
         return;
@@ -339,12 +358,12 @@ async fn notify_canceled(ctx: &Ctx, pool: &PgPool, row: &OutputRow, why: &str) {
         task_id: row.task_id.clone(),
         run_id: row.run_id.clone(),
         account: None,
-        payload: json!({"text": text}),
+        payload: json!({"text": ctx.t(CANCELED_NOTICE, &vars)}),
         idempotency_key: format!("canceled-notice:{}", row.id),
         held: false,
     };
     if let Err(e) = enqueue(pool, &o).await {
-        tracing::warn!(error = %e, "취소 알림 적재 실패");
+        tracing::warn!(error = %e, "enqueue cancel notice failed");
     }
 }
 
@@ -380,7 +399,6 @@ struct IdArgs {
     id: String,
 }
 
-/// 데스크톱이 부르는 `/agent/call` RPC.
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "outputs.list", |c, a: ListArgs| async move {
@@ -394,17 +412,17 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "outputs.cancel", |c, a: IdArgs| async move {
         let row = cancel(c.app()?, &a.id).await?;
-        c.events.emit("changed", json!({"scope": "outputs"}));
+        c.events.changed("outputs");
         Ok(row)
     });
     r.handle(&ctx, "outputs.release", |c, a: IdArgs| async move {
         release(c.app()?, &a.id).await?;
+        c.events.changed("outputs");
         Ok(json!({"ok": true}))
     });
     r
 }
 
-/// 앱 MCP(`/mcp`) 도구.
 pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
     let skills = ctx.skills.get();
     reg.define_with(
@@ -433,14 +451,12 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 "linear"
             };
             let payload = a.get("payload").cloned().unwrap_or(Value::Null);
-            if let Err(why) = allow::check(
+            allow::check(
                 target,
                 &kind,
                 &payload,
                 c.config().outputs.slack_dm_user.as_deref(),
-            ) {
-                return Err(AppError::forbidden(why));
-            }
+            )?;
             let task_id = str_arg(&a, "task")
                 .map(tting_os_base::refs::parse_ref)
                 .transpose()?;
@@ -450,7 +466,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             );
             let o = NewOutput {
                 target: target.into(),
-                kind: kind.clone(),
+                kind,
                 task_id,
                 run_id: tc.headers.get("x-tting-os-run").cloned(),
                 account: None,
@@ -459,15 +475,15 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 held: a.get("hold").and_then(Value::as_bool).unwrap_or(false),
             };
             let id = enqueue(c.app()?, &o).await?;
-            c.events.emit("changed", json!({"scope": "outputs"}));
+            c.events.changed("outputs");
             let enabled = c.config().outputs.enabled;
             let note = if enabled {
-                "5초 안에 발송 대기열에서 나갑니다"
+                "leaves the send queue within 5 seconds"
             } else {
-                "outputs.enabled=false 라 보류됩니다"
+                "held because outputs.enabled is false"
             };
             Ok(ToolOutput::new(
-                format!("{kind} 적재됨 ({id}) — {note}"),
+                format!("{} queued ({id}): {note}", o.kind),
                 json!({"id": id, "enabled": enabled}),
             ))
         },
@@ -479,14 +495,13 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         vec![arg("state", enumeration(&STATES)), limit_arg()],
         |c, a, _| async move {
             let items = list(c.app()?, str_arg(&a, "state"), list_limit(&a)).await?;
-            let summary = format!("외부 출력 {}건", items.len());
+            let summary = format!("{} outputs", items.len());
             Ok(ToolOutput::new(summary, json!({"items": items})))
         },
     )?;
     Ok(())
 }
 
-/// 주기 루프 (outbox).
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     let outbox = Arc::new(Outbox::new());
     tting_os_runtime::every("outputs.outbox", TICK_EVERY, move || {

@@ -15,7 +15,7 @@ use crate::model;
 use crate::service::service;
 
 #[derive(Debug, Clone, Serialize, FromRow)]
-pub struct Comment {
+pub(crate) struct Comment {
     pub id: String,
     pub task_id: String,
     pub n: i32,
@@ -30,7 +30,7 @@ pub struct Comment {
 
 const COLS: &str = "id, task_id, n, run_id, anchor, quote, body, sent_at, sent_to, created_at";
 
-pub async fn comments(ctx: &Arc<Ctx>, run_id: &str) -> AppResult<Vec<Comment>> {
+pub(crate) async fn comments(ctx: &Arc<Ctx>, run_id: &str) -> AppResult<Vec<Comment>> {
     sqlx::query_as::<_, Comment>(&format!(
         "SELECT {COLS} FROM preview_comments WHERE run_id = $1 ORDER BY n"
     ))
@@ -40,7 +40,7 @@ pub async fn comments(ctx: &Arc<Ctx>, run_id: &str) -> AppResult<Vec<Comment>> {
     .map_err(db_err)
 }
 
-pub async fn add(
+pub(crate) async fn add(
     ctx: &Arc<Ctx>,
     run_id: &str,
     anchor: Option<&str>,
@@ -74,7 +74,7 @@ pub async fn add(
 }
 
 /// 안 보낸 코멘트를 `preview-comments-message` 로 Run 세션에 보낸다.
-pub async fn send(ctx: &Arc<Ctx>, run_id: &str) -> AppResult<Value> {
+pub(crate) async fn send(ctx: &Arc<Ctx>, run_id: &str) -> AppResult<Value> {
     let unsent: Vec<Comment> = comments(ctx, run_id)
         .await?
         .into_iter()
@@ -114,7 +114,7 @@ pub async fn send(ctx: &Arc<Ctx>, run_id: &str) -> AppResult<Value> {
 }
 
 /// 시안 HTML (스크립트 제거본) + 반영된 코멘트(`data-addressed="c{n}"`).
-pub async fn html(ctx: &Arc<Ctx>, run_id: &str) -> AppResult<Value> {
+pub(crate) async fn html(ctx: &Arc<Ctx>, run_id: &str) -> AppResult<Value> {
     let run = model::get(ctx.app()?, run_id).await?;
     let p = run
         .preview

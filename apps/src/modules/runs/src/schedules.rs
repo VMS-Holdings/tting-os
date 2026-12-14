@@ -1,4 +1,4 @@
-//! 반복 예약 Run: 요일·시각(UTC) · N분마다 · cron(서울). 정해진 때부터 5분 창 안에서만 발사하고, 놓치면 건너뜀.
+//! 반복 예약 Run: 요일·시각(UTC) · N분마다 · cron. 정해진 때부터 5분 창 안에서만 발사하고, 놓치면 건너뜀.
 
 use std::sync::Arc;
 
@@ -20,57 +20,32 @@ pub struct Schedule {
     pub id: String,
     pub title: String,
     pub note: Option<String>,
-    pub weekdays: Vec<i32>,
-    pub at_minute: i32,
     pub enabled: bool,
     pub task_id: Option<String>,
     pub role: Option<String>,
     pub model: Option<String>,
-    pub last_fired: Option<NaiveDate>,
-    pub last_skipped: Option<NaiveDate>,
     pub created_at: DateTime<Utc>,
-    /// 비면 weekdays · at_minute 의 weekly (예전 예약)
-    pub recur: Option<Json<Recur>>,
+    pub recur: Json<Recur>,
+    /// 화면에 보이는 마지막 실행일
+    pub last_fired: Option<NaiveDate>,
     pub last_at: Option<DateTime<Utc>>,
 }
 
-const COLS: &str = "id, title, note, weekdays, at_minute, enabled, task_id, role, model, last_fired, last_skipped, created_at, recur, last_at";
+const COLS: &str =
+    "id, title, note, enabled, task_id, role, model, created_at, recur, last_fired, last_at";
 
 impl Schedule {
-    pub fn recur(&self) -> Recur {
-        match &self.recur {
-            Some(r) => r.0.clone(),
-            None => Recur::Weekly {
-                weekdays: self.weekdays.clone(),
-                at_minute: self.at_minute,
-            },
-        }
-    }
-
-    /// 다음 회차를 셀 기준: 마지막으로 돌았거나 건너뛴 때. 예전 예약은 그날의 정해진 분.
     fn baseline(&self) -> DateTime<Utc> {
-        let legacy = [self.last_fired, self.last_skipped]
-            .into_iter()
-            .flatten()
-            .filter_map(|d| d.and_hms_opt(0, 0, 0))
-            .map(|d| d.and_utc() + chrono::Duration::minutes(i64::from(self.at_minute)));
-        legacy
-            .chain(self.last_at)
-            .chain([self.created_at])
-            .max()
-            .unwrap_or(self.created_at)
+        self.last_at.unwrap_or(self.created_at).max(self.created_at)
     }
 
-    /// 화면 모양: 늘 채운 recur + 다음 회차
     pub fn view(&self) -> Value {
         let mut v = json!(self);
-        let recur = self.recur();
         v["next_at"] = json!(
             self.enabled
-                .then(|| recur.next_after(self.baseline()))
+                .then(|| self.recur.next_after(self.baseline()))
                 .flatten()
         );
-        v["recur"] = json!(recur);
         v
     }
 }
@@ -80,13 +55,10 @@ pub struct SaveArgs {
     pub id: Option<String>,
     pub title: String,
     pub note: String,
-    pub weekdays: Vec<i32>,
-    pub at_minute: i32,
     pub enabled: bool,
     pub role: Option<String>,
     pub model: Option<String>,
-    /// 없으면 weekdays · at_minute (weekly)
-    pub recur: Option<Recur>,
+    pub recur: Recur,
 }
 
 /// 지금 발사할지 판정한다.
@@ -94,12 +66,12 @@ pub fn decide(s: &Schedule, now: DateTime<Utc>) -> Action {
     if !s.enabled {
         return Action::Wait;
     }
-    s.recur().decide(s.baseline(), now)
+    s.recur.decide(s.baseline(), now)
 }
 
 pub async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<Schedule>> {
     sqlx::query_as::<_, Schedule>(&format!(
-        "SELECT {COLS} FROM run_schedules ORDER BY at_minute, title"
+        "SELECT {COLS} FROM run_schedules ORDER BY title, created_at"
     ))
     .fetch_all(ctx.app()?)
     .await
@@ -110,19 +82,7 @@ pub async fn save(ctx: &Arc<Ctx>, a: SaveArgs) -> AppResult<Schedule> {
     if a.title.trim().is_empty() || a.note.trim().is_empty() {
         return Err(AppError::invalid("title and spec are required"));
     }
-    let recur = a.recur.clone().unwrap_or(Recur::Weekly {
-        weekdays: a.weekdays.clone(),
-        at_minute: a.at_minute,
-    });
-    recur.validate()?;
-    // weekly 는 예전 칸에도 적어 둔다 (목록 정렬 · 예전 앱)
-    let (weekdays, at_minute) = match &recur {
-        Recur::Weekly {
-            weekdays,
-            at_minute,
-        } => (weekdays.clone(), *at_minute),
-        _ => (Vec::new(), 0),
-    };
+    a.recur.validate()?;
     if let Some(r) = a.role.as_deref().filter(|r| !r.is_empty()) {
         crate::rules::check_role(&ctx.config(), r)?;
     }
@@ -132,25 +92,23 @@ pub async fn save(ctx: &Arc<Ctx>, a: SaveArgs) -> AppResult<Schedule> {
     // 주기를 바꾸면 지금부터 센다 (지난 회차를 되돌려 쏘지 않게)
     let q = match &a.id {
         Some(_) => format!(
-            "UPDATE run_schedules SET title=$2, note=$3, weekdays=$4, at_minute=$5, enabled=$6, role=$7, model=$8, recur=$9,
-               last_at = CASE WHEN recur IS DISTINCT FROM $9 OR weekdays <> $4 OR at_minute <> $5 THEN now() ELSE last_at END
+            "UPDATE run_schedules SET title=$2, note=$3, enabled=$4, role=$5, model=$6, recur=$7,
+               last_at = CASE WHEN recur IS DISTINCT FROM $7 THEN now() ELSE last_at END
              WHERE id=$1 RETURNING {COLS}"
         ),
         None => format!(
-            "INSERT INTO run_schedules (id, title, note, weekdays, at_minute, enabled, role, model, recur, created_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now()) RETURNING {COLS}"
+            "INSERT INTO run_schedules (id, title, note, enabled, role, model, recur, created_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7, now()) RETURNING {COLS}"
         ),
     };
     sqlx::query_as::<_, Schedule>(&q)
         .bind(a.id.clone().unwrap_or_else(new_id))
         .bind(a.title.trim())
         .bind(tting_os_scrub::scrub(&a.note))
-        .bind(&weekdays)
-        .bind(at_minute)
         .bind(a.enabled)
         .bind(role)
         .bind(model)
-        .bind(Json(&recur))
+        .bind(Json(&a.recur))
         .fetch_optional(pool)
         .await
         .map_err(db_err)?
@@ -174,15 +132,12 @@ pub async fn tick(ctx: &Arc<Ctx>, now: DateTime<Utc>) -> AppResult<usize> {
         match decide(&s, now) {
             Action::Wait => {}
             Action::Skip => {
-                sqlx::query(
-                    "UPDATE run_schedules SET last_skipped = $2, last_at = $3 WHERE id = $1",
-                )
-                .bind(&s.id)
-                .bind(now.date_naive())
-                .bind(now)
-                .execute(&pool)
-                .await
-                .map_err(db_err)?;
+                sqlx::query("UPDATE run_schedules SET last_at = $2 WHERE id = $1")
+                    .bind(&s.id)
+                    .bind(now)
+                    .execute(&pool)
+                    .await
+                    .map_err(db_err)?;
             }
             Action::Fire => {
                 // 같은 예약의 이전 회차가 아직 돌면 건너뛴다
@@ -191,17 +146,12 @@ pub async fn tick(ctx: &Arc<Ctx>, now: DateTime<Utc>) -> AppResult<usize> {
                     .fetch_one(&pool)
                     .await
                     .map_err(db_err)?;
-                let col = if live > 0 {
-                    "last_skipped"
-                } else {
-                    "last_fired"
-                };
-                sqlx::query(&format!(
-                    "UPDATE run_schedules SET {col} = $2, last_at = $3 WHERE id = $1"
-                ))
+                sqlx::query(
+                    "UPDATE run_schedules SET last_at = $2, last_fired = COALESCE($3, last_fired) WHERE id = $1",
+                )
                 .bind(&s.id)
-                .bind(now.date_naive())
                 .bind(now)
+                .bind((live == 0).then(|| now.date_naive()))
                 .execute(&pool)
                 .await
                 .map_err(db_err)?;
@@ -262,21 +212,21 @@ mod tests {
     use super::*;
     use chrono::TimeZone;
 
-    fn sched(weekdays: Vec<i32>, at: i32) -> Schedule {
+    fn sched(weekdays: Vec<i32>, at_minute: i32) -> Schedule {
         Schedule {
             id: "s".into(),
             title: "t".into(),
             note: None,
-            weekdays,
-            at_minute: at,
             enabled: true,
             task_id: None,
             role: None,
             model: None,
-            last_fired: None,
-            last_skipped: None,
             created_at: Utc.with_ymd_and_hms(2026, 12, 13, 0, 0, 0).unwrap(),
-            recur: None,
+            recur: Json(Recur::Weekly {
+                weekdays,
+                at_minute,
+            }),
+            last_fired: None,
             last_at: None,
         }
     }
@@ -292,14 +242,14 @@ mod tests {
         assert_eq!(decide(&s, t(9, 5)), Action::Skip);
         assert_eq!(decide(&sched(vec![2], 540), t(9, 0)), Action::Wait);
         let mut fired = s.clone();
-        fired.last_fired = Some(t(9, 0).date_naive());
+        fired.last_at = Some(t(9, 0));
         assert_eq!(decide(&fired, t(9, 1)), Action::Wait);
         let mut off = s.clone();
         off.enabled = false;
         assert_eq!(decide(&off, t(9, 0)), Action::Wait);
         // N분마다 · cron 은 last_at 부터 센다
         let mut every = s;
-        every.recur = Some(Json(Recur::Every { minutes: 30 }));
+        every.recur = Json(Recur::Every { minutes: 30 });
         every.last_at = Some(t(8, 40));
         assert_eq!(decide(&every, t(9, 9)), Action::Wait);
         assert_eq!(decide(&every, t(9, 10)), Action::Fire);

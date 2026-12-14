@@ -11,18 +11,17 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
 use tting_os_base::AppResult;
-use tting_os_chat::accounts::{Accounts, Home, Out, Runner};
-use tting_os_chat::authorize::{AuthOutcome, Authorizer};
-use tting_os_chat::{engine, store};
-use tting_os_config::{Config, Paths};
+use tting_os_chat::cli_accounts::{Accounts, Home, Out, Runner};
+use tting_os_chat::{AuthOutcome, Authorizer, engine_with, store};
+use tting_os_config::Config;
 use tting_os_db::Db;
+use tting_os_db::sqlx::PgPool;
 use tting_os_mcp::{ToolCtx, ToolRegistry};
-use tting_os_runtime::Ctx;
 use tting_os_server_kit::ServerEvent;
-use tting_os_testkit::repo_root;
+use tting_os_testkit::{Pools, TestCtx, repo_root};
 
 fn set_env(k: &str, v: &str) {
-    // 이 시험 파일은 함수 하나라 순서대로만 바꾼다
+    // SAFETY: 이 파일의 시험은 하나라 다른 스레드가 같이 읽지 않는다
     unsafe { std::env::set_var(k, v) };
 }
 
@@ -116,6 +115,23 @@ impl Runner for Kc {
     }
 }
 
+fn test_ctx(pool: &PgPool) -> TestCtx {
+    TestCtx::new(
+        "{}",
+        Pools {
+            app: Some(pool.clone()),
+            ..Default::default()
+        },
+    )
+}
+
+fn fake_auth() -> Arc<FakeAuth> {
+    Arc::new(FakeAuth {
+        calls: Mutex::new(vec![]),
+    })
+}
+
+// 가짜 claude 가 읽는 환경 변수를 바꾸므로 순서대로 돈다.
 #[tokio::test(flavor = "multi_thread")]
 async fn authorize_reconnect_and_account_switch() {
     if !tting_os_platform::runs_shebang_scripts() {
@@ -125,13 +141,16 @@ async fn authorize_reconnect_and_account_switch() {
         return;
     };
     let tmp = tempfile::tempdir().unwrap();
-    let paths = Paths::at(tmp.path().join("home"), repo_root());
-    let ctx: Arc<Ctx> = Ctx::for_test(paths, Config::default(), Some(pool.clone()), None, None);
-    let eng = engine(&ctx);
-    let auth = Arc::new(FakeAuth {
-        calls: Mutex::new(vec![]),
-    });
-    eng.set_authorizer(auth.clone());
+    authorize_reconnects(&pool, tmp.path()).await;
+    account_switch_resumes(&pool, tmp.path()).await;
+}
+
+/// 실행 중이 아니면 인가만, 응답 중이면 턴 끝에 새 --mcp-config 로 다시 띄워 이어 간다.
+async fn authorize_reconnects(pool: &PgPool, tmp: &Path) {
+    let t = test_ctx(pool);
+    let ctx = t.ctx.clone();
+    let auth = fake_auth();
+    let eng = engine_with(&ctx, Accounts::live(), auth.clone());
     set_env(
         "TTING_OS_CLAUDE_BIN",
         repo_root()
@@ -139,9 +158,9 @@ async fn authorize_reconnect_and_account_switch() {
             .to_str()
             .unwrap(),
     );
-    let args_log = tmp.path().join("args.log");
+    let args_log = tmp.join("args.log");
     set_env("FAKE_ARGS_LOG", args_log.to_str().unwrap());
-    let fx = tmp.path().join("turn.jsonl");
+    let fx = tmp.join("turn.jsonl");
     std::fs::write(
         &fx,
         [
@@ -158,14 +177,14 @@ async fn authorize_reconnect_and_account_switch() {
     .unwrap();
     set_env("FAKE_FIXTURE", fx.to_str().unwrap());
     set_env("FAKE_HANG", "0");
-    let go = tmp.path().join("go");
+    let go = tmp.join("go");
     set_env("FAKE_WAIT_FILE", go.to_str().unwrap());
 
-    let mut reg = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-runs"]);
+    let mut reg = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-chat"]);
     tting_os_chat::tools(ctx.clone(), &mut reg).unwrap();
     assert!(reg.find("authorize").is_some());
 
-    // ── 1. 실행 중이 아닌 세션: 인가만, 재기동 없음 · 모르는 원본은 거절
+    // 실행 중이 아닌 세션: 인가만, 재기동 없음 · 모르는 원본은 거절
     let s = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None)
         .await
         .unwrap();
@@ -184,7 +203,7 @@ async fn authorize_reconnect_and_account_switch() {
             .is_err()
     );
 
-    // ── 2. 응답 중 authorize → 턴 끝에 새 --mcp-config 로 다시 띄워 이어 간다
+    // 응답 중 authorize
     let mut rx = ctx.events.subscribe();
     eng.send(&s.id, "이슈 찾아줘", json!({})).await.unwrap();
     next_chat(&mut rx, &s.id, "text", 15).await.expect("text");
@@ -212,7 +231,7 @@ async fn authorize_reconnect_and_account_switch() {
         flag(&spawns[1], "--mcp-config"),
         "새 --mcp-config"
     );
-    let msgs = store::messages(&pool, &s.id, None, 50).await.unwrap();
+    let msgs = store::messages(pool, &s.id, None, 50).await.unwrap();
     let resumed = msgs
         .iter()
         .find(|m| m.meta["auto"] == "authorize")
@@ -220,9 +239,13 @@ async fn authorize_reconnect_and_account_switch() {
     assert!(resumed.text.as_deref().unwrap().contains("권한 갱신"));
     assert_eq!(*auth.calls.lock().unwrap(), vec!["linear", "notion"]);
     eng.stop(&s.id);
+}
 
-    // ── 3. 계정 전환: 응답 중 Claude 세션을 hold → 키체인 교체 → --resume + 이어 가기
-    let home = Home::new(tmp.path().join("userhome"));
+/// 계정 전환: 응답 중 Claude 세션을 hold → 키체인 교체 → --resume + 이어 가기.
+async fn account_switch_resumes(pool: &PgPool, tmp: &Path) {
+    let args_log = tmp.join("args.log");
+    let go = tmp.join("go");
+    let home = Home::new(tmp.join("userhome"));
     let w = |p: PathBuf, v: Value| {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, v.to_string()).unwrap();
@@ -246,10 +269,16 @@ async fn authorize_reconnect_and_account_switch() {
         m.insert("Claude Code-credentials@a".into(), "ta".into());
         m.insert("Claude Code-credentials@b".into(), "tb".into());
     }
-    eng.set_accounts(Accounts {
-        home: home.clone(),
-        runner: kc.clone(),
-    });
+    let t = test_ctx(pool);
+    let ctx = t.ctx.clone();
+    let eng = engine_with(
+        &ctx,
+        Accounts {
+            home: home.clone(),
+            runner: kc.clone(),
+        },
+        fake_auth(),
+    );
     let _ = std::fs::remove_file(&go); // 첫 프로세스는 result 앞에서 멈춘다
     let s2 = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None)
         .await
@@ -258,9 +287,9 @@ async fn authorize_reconnect_and_account_switch() {
     eng.send(&s2.id, "길게 일해", json!({})).await.unwrap();
     next_chat(&mut rx, &s2.id, "text", 15).await.expect("text");
     // 첫 턴은 끝나지 않았지만 엔진에는 세션이 열린 상태 → 다음 프로세스는 --resume 이 되도록
-    store::finish_turn(&pool, &s2.id, 0.0).await.unwrap();
+    store::finish_turn(pool, &s2.id, 0.0).await.unwrap();
     // 재기동한 프로세스는 바로 끝내게 (첫 프로세스는 여전히 go 를 기다린다)
-    let go2 = tmp.path().join("go2");
+    let go2 = tmp.join("go2");
     std::fs::write(&go2, "").unwrap();
     set_env("FAKE_WAIT_FILE", go2.to_str().unwrap());
     let out = tting_os_chat::agents::switch(&ctx, "claude", "b")
@@ -274,7 +303,7 @@ async fn authorize_reconnect_and_account_switch() {
         .expect("이어 간 턴");
     let last = args_lines(&args_log).pop().unwrap();
     assert!(flag(&last, "--resume").is_some());
-    let msgs = store::messages(&pool, &s2.id, None, 50).await.unwrap();
+    let msgs = store::messages(pool, &s2.id, None, 50).await.unwrap();
     assert!(msgs.iter().any(|m| m.meta["auto"] == "account_switch"
         && m.text.as_deref().unwrap_or("").contains("계정 전환")));
     assert!(!home.marker().exists());

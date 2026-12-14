@@ -7,10 +7,10 @@ use tting_os_db::sqlx::{self, PgPool};
 
 use crate::tasks::{ITEM_COLUMNS, Item};
 
-pub const MEMO_LIMIT: i64 = 500;
+pub(crate) const MEMO_LIMIT: i64 = 500;
 
 /// `{ inbox, with_context }`. with_context 항목엔 `task: {ref, title}` 를 붙인다.
-pub async fn memos(pool: &PgPool) -> AppResult<Value> {
+pub(crate) async fn memos(pool: &PgPool) -> AppResult<Value> {
     let notes = sqlx::query_as::<_, Item>(&format!(
         "SELECT {ITEM_COLUMNS} FROM items WHERE kind = 'note' AND invalid_at IS NULL
          ORDER BY created_at DESC NULLS LAST, seq DESC LIMIT $1"
@@ -50,7 +50,7 @@ pub async fn memos(pool: &PgPool) -> AppResult<Value> {
     Ok(json!({"inbox": inbox, "with_context": with_context}))
 }
 
-pub fn context_of(n: &Item) -> Option<String> {
+pub(crate) fn context_of(n: &Item) -> Option<String> {
     n.meta
         .get("task_id")
         .and_then(Value::as_str)

@@ -1,22 +1,18 @@
-//! tting-os eval 품질 평가.
-//! `eval/questions.yaml` 을 앱 서버 RPC `knowledge.search` 로 채점하고, 기준선과 비교해 회귀를 잡는다.
+//! 검색 품질 평가: `eval/questions.yaml` 을 `knowledge.search` 와 같은 검색으로 채점하고 기준선과 비교한다.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::ToolRegistry;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
 /// MRR 이 이만큼 떨어지면 회귀.
 const MRR_TOLERANCE: f64 = 0.05;
-const SEARCH_TIMEOUT: Duration = Duration::from_secs(60);
 /// 검색 실패 로그를 보는 기간과 개수.
 const MISS_LOG_DAYS: i64 = 30;
 const MISS_LOG_LIMIT: i64 = 100;
@@ -76,7 +72,6 @@ fn load_questions(path: &Path) -> AppResult<QuestionSet> {
     Ok(s)
 }
 
-/// 검색 결과 항목이 기대값에 맞는가.
 fn matches(item: &Value, expect: &[String]) -> bool {
     let text = |k: &str| {
         item.get(k)
@@ -92,17 +87,22 @@ fn matches(item: &Value, expect: &[String]) -> bool {
     })
 }
 
-/// 채점. `search(q, k)` 는 `knowledge.search` 결과 `items`.
-async fn score<F, Fut>(set: &QuestionSet, search: F) -> Report
+/// `search(q, k)` 는 `knowledge.search` 결과 `items` 모양.
+async fn score<F, Fut>(set: &QuestionSet, search: F) -> (Report, Option<AppError>)
 where
     F: Fn(String, usize) -> Fut,
     Fut: Future<Output = AppResult<Vec<Value>>>,
 {
     let mut answers = Vec::new();
+    let mut first_err = None;
     for q in &set.questions {
         let (items, error) = match search(q.q.clone(), set.k).await {
             Ok(v) => (v, None),
-            Err(e) => (vec![], Some(e.to_string())),
+            Err(e) => {
+                let text = e.to_string();
+                first_err.get_or_insert(e);
+                (vec![], Some(text))
+            }
         };
         let rank = items
             .iter()
@@ -140,7 +140,7 @@ where
             g["hits"] = json!(g["hits"].as_u64().unwrap_or(0) + 1);
         }
     }
-    Report {
+    let report = Report {
         at: Utc::now(),
         k: set.k,
         total,
@@ -149,7 +149,8 @@ where
         mrr,
         groups,
         answers,
-    }
+    };
+    (report, first_err)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -217,62 +218,57 @@ fn read(path: &Path) -> AppResult<Report> {
     Ok(serde_json::from_str(&t)?)
 }
 
-/// 앱 서버 `/agent/call` 의 `knowledge.search`.
-async fn http_search(base: &str, q: &str, k: usize) -> AppResult<Vec<Value>> {
-    let v: Value = reqwest::Client::new()
-        .post(format!("{base}/agent/call"))
-        .timeout(SEARCH_TIMEOUT)
-        .json(&json!({"method": "knowledge.search", "args": {"q": q, "limit": k}}))
-        .send()
-        .await
-        .map_err(|e| AppError::unavailable(format!("app server connection failed: {e}")))?
-        .json()
-        .await
-        .map_err(|e| AppError::unavailable(format!("app server response error: {e}")))?;
-    if v["ok"] != true {
-        return Err(AppError::unavailable(format!(
-            "knowledge.search: {}",
-            v["error"]["message"].as_str().unwrap_or("?")
-        )));
-    }
-    Ok(v["value"]["items"].as_array().cloned().unwrap_or_default())
+/// `knowledge.search` 와 같은 요청 · 같은 거르기.
+async fn search(ctx: &Ctx, q: String, k: usize) -> AppResult<Vec<Value>> {
+    let out = tting_os_knowledge::hybrid_search(
+        ctx,
+        &tting_os_knowledge::SearchReq {
+            q,
+            limit: k.clamp(1, 100),
+            semantic: true,
+            audience: "personal".into(),
+            surface: "cmdk",
+            ..Default::default()
+        },
+    )
+    .await?;
+    Ok(out
+        .items
+        .iter()
+        .filter(|s| s.candidate.bucket != tting_os_search::Bucket::Chat)
+        .map(tting_os_knowledge::search_item)
+        .collect())
 }
 
 async fn run_now(ctx: &Ctx) -> AppResult<Report> {
     let set = load_questions(&questions_path(ctx))?;
-    let base = tting_os_base::ports::app_base_url();
-    let r = score(&set, |q, k| {
-        let base = base.clone();
-        async move { http_search(&base, &q, k).await }
-    })
-    .await;
-    if r.answers.iter().all(|a| a.error.is_some()) {
-        let e = r.answers[0].error.clone().unwrap_or_default();
-        return Err(AppError::unavailable(
-            e.trim_start_matches("unavailable: ").to_string(),
-        ));
+    let (r, first_err) = score(&set, |q, k| search(ctx, q, k)).await;
+    if let Some(e) = first_err
+        && r.answers.iter().all(|a| a.error.is_some())
+    {
+        return Err(e);
     }
     save(&last_path(ctx), &r)?;
     Ok(r)
 }
 
-/// 검색 실패 로그 (search_log: hits = 0) + 마지막 채점에서 놓친 질문.
+/// 검색 실패 로그(hits = 0)와 마지막 채점에서 놓친 질문. 채점한 적이 없으면 질문은 비운다.
 async fn misses(ctx: &Ctx) -> AppResult<Value> {
-    let last = read(&last_path(ctx)).ok();
+    let last = match std::fs::read_to_string(last_path(ctx)) {
+        Ok(t) => Some(serde_json::from_str::<Report>(&t)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(AppError::internal(e)),
+    };
     let missed: Vec<&Answer> = last
         .as_ref()
         .map(|r| r.answers.iter().filter(|a| !a.hit).collect())
         .unwrap_or_default();
-    let log = match ctx.app() {
-        Ok(pool) => tting_os_knowledge::search_log::misses(
-            pool,
-            Utc::now() - chrono::Duration::days(MISS_LOG_DAYS),
-            MISS_LOG_LIMIT,
-        )
-        .await
-        .unwrap_or_default(),
-        Err(_) => vec![],
-    };
+    let log = tting_os_knowledge::search_log::misses(
+        ctx.app()?,
+        Utc::now() - chrono::Duration::days(MISS_LOG_DAYS),
+        MISS_LOG_LIMIT,
+    )
+    .await?;
     Ok(json!({"questions": missed, "search_log": log}))
 }
 
@@ -288,7 +284,6 @@ async fn compare_now(ctx: &Ctx) -> AppResult<Value> {
     Ok(json!({"comparison": compare(&base, &now), "report": now}))
 }
 
-/// 데스크톱 · CLI 가 부르는 RPC.
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(
@@ -307,14 +302,6 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r
 }
-
-/// 앱 MCP 도구 없음.
-pub fn tools(_ctx: Arc<Ctx>, _reg: &mut ToolRegistry) -> AppResult<()> {
-    Ok(())
-}
-
-/// 주기 루프 없음.
-pub fn spawn_loops(_ctx: Arc<Ctx>) {}
 
 #[cfg(test)]
 mod tests {
@@ -354,7 +341,7 @@ mod tests {
                 },
             ],
         };
-        let good = score(&set, |q, _| async move {
+        let (good, _) = score(&set, |q, _| async move {
             Ok(if q == "alpha" {
                 vec![
                     json!({"title": "x"}),
@@ -367,7 +354,7 @@ mod tests {
         .await;
         assert_eq!(good.hits, 2);
         assert!((good.mrr - 0.75).abs() < 1e-9);
-        let bad = score(&set, |q, _| async move {
+        let (bad, _) = score(&set, |q, _| async move {
             Ok(if q == "alpha" {
                 vec![]
             } else {

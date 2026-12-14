@@ -13,6 +13,7 @@ use tting_os_base::{AppError, AppResult, ids::new_id, text::clip};
 use tting_os_db::db_err;
 use tting_os_db::sqlx::{self, FromRow, types::Json};
 use tting_os_runtime::Ctx;
+use tting_os_server_kit::NoticeLevel;
 
 use crate::recur::{Action, Recur};
 
@@ -220,7 +221,7 @@ pub async fn save(ctx: &Arc<Ctx>, a: SaveArgs) -> AppResult<Value> {
             id
         }
     };
-    ctx.events.emit("changed", json!({"scope": "jobs"}));
+    ctx.events.changed("jobs");
     let job = get(ctx, &id).await?;
     Ok(view(&job, last_run(ctx, &id).await?.as_ref()))
 }
@@ -231,7 +232,7 @@ pub async fn delete(ctx: &Arc<Ctx>, id: &str) -> AppResult<()> {
         .execute(ctx.app()?)
         .await
         .map_err(db_err)?;
-    ctx.events.emit("changed", json!({"scope": "jobs"}));
+    ctx.events.changed("jobs");
     Ok(())
 }
 
@@ -296,7 +297,7 @@ async fn insert_run(
 
 async fn start(ctx: &Arc<Ctx>, job: Job, origin: &str) -> AppResult<JobRun> {
     let run = insert_run(ctx, &job.id, "running", origin, None).await?;
-    ctx.events.emit("changed", json!({"scope": "jobs"}));
+    ctx.events.changed("jobs");
     let (c, run_id) = (ctx.clone(), run.id.clone());
     tokio::spawn(async move {
         let result = tokio::time::timeout(RUN_TIMEOUT, execute(&c, &job))
@@ -307,7 +308,7 @@ async fn start(ctx: &Arc<Ctx>, job: Job, origin: &str) -> AppResult<JobRun> {
                 ))
             });
         if let Err(e) = finish(&c, &job, &run_id, result).await {
-            tracing::warn!(job = %job.id, error = %e, "예약 작업 결과 저장 실패");
+            tracing::warn!(job = %job.id, error = %e, "save scheduled job result failed");
         }
     });
     Ok(run)
@@ -349,25 +350,25 @@ async fn finish(
     .execute(pool)
     .await
     .map_err(db_err)?;
-    ctx.events.emit("changed", json!({"scope": "jobs"}));
+    ctx.events.changed("jobs");
     if job.notify || state == "failed" {
-        let text = match (&output, &error) {
-            (Some(o), _) => format!(
-                "예약 작업 「{}」: {}",
-                job.title,
-                clip(o.trim(), NOTICE_CHARS)
+        let (level, key, vars) = match &error {
+            None => (
+                NoticeLevel::Ok,
+                "server.notice.job_done",
+                json!({"title": job.title}),
             ),
-            (_, Some(e)) => format!(
-                "예약 작업 「{}」 실패: {}",
-                job.title,
-                clip(e, NOTICE_CHARS)
+            Some(e) => (
+                NoticeLevel::Error,
+                "server.notice.job_failed",
+                json!({"title": job.title, "error": clip(e, NOTICE_CHARS)}),
             ),
-            _ => format!("예약 작업 「{}」", job.title),
         };
-        let level = if state == "done" { "info" } else { "error" };
-        ctx.events.emit(
-            "notice",
-            json!({"text": text, "level": level, "route": {"screen": "settings", "tab": "batch"}}),
+        ctx.events.notice(
+            level,
+            key,
+            vars,
+            Some(json!({"screen": "settings", "tab": "batch"})),
         );
     }
     Ok(())
@@ -378,7 +379,7 @@ pub async fn tick(ctx: &Arc<Ctx>, now: DateTime<Utc>) -> AppResult<usize> {
     let pool = ctx.app()?;
     // 서버가 다시 떠서 끊긴 회차
     sqlx::query(
-        "UPDATE batch_job_runs SET state='failed', error='서버가 다시 시작돼 끊김', finished_at=now()
+        "UPDATE batch_job_runs SET state='failed', error='interrupted by a server restart', finished_at=now()
          WHERE state='running' AND started_at < now() - make_interval(secs => $1)",
     )
     .bind((RUN_TIMEOUT + Duration::from_secs(300)).as_secs_f64())
@@ -408,10 +409,10 @@ pub async fn tick(ctx: &Arc<Ctx>, now: DateTime<Utc>) -> AppResult<usize> {
                 &job.id,
                 "skipped",
                 "schedule",
-                Some("제때 돌지 못해 건너뜀"),
+                Some("skipped: missed its scheduled time"),
             )
             .await?;
-            ctx.events.emit("changed", json!({"scope": "jobs"}));
+            ctx.events.changed("jobs");
         } else if !running(ctx, &job.id).await? {
             start(ctx, job, "schedule").await?;
             fired += 1;
@@ -488,8 +489,8 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
     }
     if job.tools == "read" {
         let mcp = dir.path().join("mcp.json");
-        let app = tting_os_base::ports::app_base_url();
-        let mem = tting_os_base::ports::memory_base_url();
+        let ports = ctx.config().ports;
+        let (app, mem) = (ports.app_url(), ports.memory_url());
         std::fs::write(
             &mcp,
             json!({"mcpServers": {
@@ -502,13 +503,9 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
         args.extend(["--mcp-config".into(), mcp.to_string_lossy().to_string()]);
         args.extend(["--allowedTools".into(), READ_TOOLS.join(",")]);
     }
-    // 대화 엔진과 같은 덮어쓰기 (시험 · 다른 설치 경로)
-    let bin = std::env::var("TTING_OS_CLAUDE_BIN")
-        .ok()
-        .filter(|p| !p.is_empty())
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| tting_os_model::resolve_cli_bin("claude"));
-    let mut cmd = tokio::process::Command::new(bin);
+    let mut cmd = tokio::process::Command::new(tting_os_chat::cli_bin(
+        tting_os_base::chat_models::Engine::Claude,
+    ));
     tting_os_platform::prepare_tokio_command(&mut cmd);
     let mut child = cmd
         .args(&args)

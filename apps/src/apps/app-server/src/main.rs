@@ -7,9 +7,10 @@ use tting_os_mcp::{ToolRegistry, mcp_router};
 use tting_os_runtime::{Ctx, Needs};
 use tting_os_server_kit::{Rpc, events_route, health_route, local_only, rpc_route};
 
-const APP_TOOL_SKILLS: [&str; 4] = [
+const APP_TOOL_SKILLS: [&str; 5] = [
     "app-sessions/app-mcp-tools-tasks",
     "app-sessions/app-mcp-tools-runs",
+    "app-sessions/app-mcp-tools-chat",
     "app-sessions/app-mcp-tools-knowledge",
     "app-sessions/app-mcp-tools-outputs",
 ];
@@ -27,7 +28,7 @@ async fn main() -> anyhow::Result<()> {
     .await?;
 
     let rpc = Arc::new(build_rpc(&ctx));
-    let (app_tools, work_tools) = build_tools(&ctx)?;
+    let (app_tools, work_tools) = build_tools(&ctx, &rpc)?;
     let mut connect_tools = ToolRegistry::new("tting-os-connect", &CONNECT_TOOL_SKILLS);
     tting_os_connect::tools(ctx.clone(), rpc.clone(), &mut connect_tools)?;
     spawn_loops(&ctx);
@@ -38,7 +39,6 @@ async fn main() -> anyhow::Result<()> {
         .nest("/mcp", mcp_router(Arc::new(app_tools)))
         .merge(rpc_route(rpc))
         .merge(events_route(ctx.events.clone()))
-        .merge(tting_os_runs::work_router(ctx.clone()))
         .merge(tting_os_accounts::router(ctx.clone()))
         .merge(tting_os_plugins::router(ctx.clone()))
         .layer(axum::middleware::from_fn(local_only));
@@ -75,9 +75,9 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
     rpc
 }
 
-fn build_tools(ctx: &Arc<Ctx>) -> anyhow::Result<(ToolRegistry, ToolRegistry)> {
+fn build_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<(ToolRegistry, ToolRegistry)> {
     let mut work = ToolRegistry::new("tting-os-work", &WORK_TOOL_SKILLS);
-    tting_os_runs::work_tools(ctx.clone(), &mut work)?;
+    tting_os_runs::work_tools(ctx.clone(), rpc.clone(), &mut work)?;
 
     let mut app = ToolRegistry::new("tting-os", &APP_TOOL_SKILLS);
     tting_os_app::tools(ctx.clone(), &mut app)?;

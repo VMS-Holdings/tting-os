@@ -68,7 +68,7 @@ async fn run_lines(pool: &PgPool, id: &str) -> AppResult<Vec<String>> {
         .collect())
 }
 
-/// 끝냄 본문 (순수 함수).
+/// 끝냄 본문.
 pub fn finish_text(title: &str, note: Option<&str>, runs: &[String]) -> String {
     let mut out = format!("끝냈습니다: {title}");
     if let Some(n) = note.filter(|n| !n.trim().is_empty()) {

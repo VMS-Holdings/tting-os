@@ -1,25 +1,23 @@
 //! 실제 발송자 — Linear GraphQL · Slack `chat.postMessage`(본인 DM).
 //! 외부 쓰기 엔드포인트를 부르는 곳은 워크스페이스에서 이 파일 하나뿐이다.
 
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
 
-pub fn linear_url() -> String {
+fn linear_url() -> String {
     std::env::var("TTING_OS_LINEAR_API_URL")
         .unwrap_or_else(|_| "https://api.linear.app/graphql".into())
 }
-pub fn slack_url() -> String {
+fn slack_url() -> String {
     std::env::var("TTING_OS_SLACK_API_URL").unwrap_or_else(|_| "https://slack.com/api".into())
 }
 
-fn client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .expect("http client")
-}
+const TIMEOUT: Duration = Duration::from_secs(20);
+static CLIENT: LazyLock<reqwest::Client> =
+    LazyLock::new(|| tting_os_server_kit::http_client(TIMEOUT));
 
 /// Linear 키: 개인 API 키(`lin_api_`)는 그대로, OAuth 토큰은 Bearer.
 fn linear_auth(token: &str) -> String {
@@ -30,8 +28,8 @@ fn linear_auth(token: &str) -> String {
     }
 }
 
-pub async fn linear_gql(token: &str, query: &str, vars: Value) -> AppResult<Value> {
-    let r = client()
+async fn linear_gql(token: &str, query: &str, vars: Value) -> AppResult<Value> {
+    let r = CLIENT
         .post(linear_url())
         .header("authorization", linear_auth(token))
         .json(&json!({"query": query, "variables": vars}))
@@ -48,7 +46,7 @@ pub async fn linear_gql(token: &str, query: &str, vars: Value) -> AppResult<Valu
         .filter(|e| e.as_array().is_some_and(|a| !a.is_empty()))
     {
         return Err(AppError::unavailable(tting_os_scrub::scrubbed_line(
-            &format!("Linear 오류({status}): {errs}"),
+            &format!("Linear error ({status}): {errs}"),
             300,
         )));
     }
@@ -58,9 +56,8 @@ pub async fn linear_gql(token: &str, query: &str, vars: Value) -> AppResult<Valu
     Ok(v["data"].clone())
 }
 
-/// 직전 재확인용 이슈 정보.
 #[derive(Debug, Clone)]
-pub struct IssueInfo {
+pub(crate) struct IssueInfo {
     pub id: String,
     pub identifier: String,
     pub state_type: String,
@@ -70,12 +67,12 @@ pub struct IssueInfo {
 }
 
 impl IssueInfo {
-    pub fn is_closed(&self) -> bool {
+    pub(crate) fn is_closed(&self) -> bool {
         matches!(self.state_type.as_str(), "completed" | "canceled")
     }
 
     /// `review` · `done` → 팀 상태 id.
-    pub fn state_for(&self, want: &str) -> Option<String> {
+    pub(crate) fn state_for(&self, want: &str) -> Option<String> {
         let pick = |pred: &dyn Fn(&(String, String, String)) -> bool| {
             self.states.iter().find(|s| pred(s)).map(|s| s.0.clone())
         };
@@ -88,7 +85,7 @@ impl IssueInfo {
     }
 }
 
-pub async fn linear_issue(token: &str, issue: &str) -> AppResult<IssueInfo> {
+pub(crate) async fn linear_issue(token: &str, issue: &str) -> AppResult<IssueInfo> {
     let q = "query($id:String!){ issue(id:$id){ id identifier state{ name type } team{ states{ nodes{ id name type } } } } }";
     let d = linear_gql(token, q, json!({"id": issue})).await?;
     let i = &d["issue"];
@@ -126,7 +123,7 @@ async fn linear_team_id(token: &str, team: &str) -> AppResult<String> {
         .ok_or_else(|| AppError::not_found(format!("Linear team {team}")))
 }
 
-pub async fn linear_create(token: &str, team: &str, payload: &Value) -> AppResult<Value> {
+pub(crate) async fn linear_create(token: &str, team: &str, payload: &Value) -> AppResult<Value> {
     let team_id = linear_team_id(token, team).await?;
     let q = "mutation($input:IssueCreateInput!){ issueCreate(input:$input){ success issue{ id identifier url } } }";
     let input = json!({
@@ -138,7 +135,7 @@ pub async fn linear_create(token: &str, team: &str, payload: &Value) -> AppResul
     Ok(d["issueCreate"]["issue"].clone())
 }
 
-pub async fn linear_comment(token: &str, issue_id: &str, body: &str) -> AppResult<Value> {
+pub(crate) async fn linear_comment(token: &str, issue_id: &str, body: &str) -> AppResult<Value> {
     let q = "mutation($input:CommentCreateInput!){ commentCreate(input:$input){ success comment{ id url } } }";
     let d = linear_gql(
         token,
@@ -149,7 +146,11 @@ pub async fn linear_comment(token: &str, issue_id: &str, body: &str) -> AppResul
     Ok(d["commentCreate"]["comment"].clone())
 }
 
-pub async fn linear_set_state(token: &str, issue_id: &str, state_id: &str) -> AppResult<Value> {
+pub(crate) async fn linear_set_state(
+    token: &str,
+    issue_id: &str,
+    state_id: &str,
+) -> AppResult<Value> {
     let q = "mutation($id:String!,$input:IssueUpdateInput!){ issueUpdate(id:$id, input:$input){ success issue{ id identifier state{ name } } } }";
     let d = linear_gql(
         token,
@@ -161,8 +162,8 @@ pub async fn linear_set_state(token: &str, issue_id: &str, state_id: &str) -> Ap
 }
 
 /// 본인 DM 하나로만 보낸다 (`channel` = 사용자 id → 봇과의 DM).
-pub async fn slack_self_dm(token: &str, me: &str, text: &str) -> AppResult<Value> {
-    let r = client()
+pub(crate) async fn slack_self_dm(token: &str, me: &str, text: &str) -> AppResult<Value> {
+    let r = CLIENT
         .post(format!("{}/chat.postMessage", slack_url()))
         .bearer_auth(token)
         .json(&json!({"channel": me, "text": text, "unfurl_links": false}))

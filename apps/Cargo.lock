@@ -6218,7 +6218,6 @@ dependencies = [
  "reqwest 0.12.28",
  "serde",
  "serde_json",
- "serde_yaml",
  "sqlx",
  "tempfile",
  "tokio",
@@ -6226,7 +6225,6 @@ dependencies = [
  "tting-os-base",
  "tting-os-config",
  "tting-os-db",
- "tting-os-mcp",
  "tting-os-model",
  "tting-os-pg",
  "tting-os-platform",
@@ -6234,6 +6232,7 @@ dependencies = [
  "tting-os-runtime",
  "tting-os-server-kit",
  "tting-os-skills",
+ "tting-os-testkit",
 ]
 
 [[package]]
@@ -6268,16 +6267,14 @@ name = "tting-os-eval"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "reqwest 0.12.28",
  "serde",
  "serde_json",
  "serde_yaml",
- "tempfile",
  "tokio",
  "tting-os-base",
  "tting-os-knowledge",
- "tting-os-mcp",
  "tting-os-runtime",
+ "tting-os-search",
  "tting-os-server-kit",
  "tting-os-testkit",
 ]
@@ -6412,12 +6409,10 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
- "tempfile",
  "tokio",
  "tracing",
  "tting-os-accounts",
  "tting-os-base",
- "tting-os-config",
  "tting-os-db",
  "tting-os-mcp",
  "tting-os-runtime",
@@ -6520,6 +6515,7 @@ dependencies = [
  "tting-os-model",
  "tting-os-outputs",
  "tting-os-platform",
+ "tting-os-runs",
  "tting-os-runtime",
  "tting-os-scrub",
  "tting-os-server-kit",
@@ -6606,7 +6602,6 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
- "tempfile",
  "tokio",
  "tting-os-base",
  "tting-os-config",
@@ -6615,6 +6610,8 @@ dependencies = [
  "tting-os-runtime",
  "tting-os-secrets",
  "tting-os-server-kit",
+ "tting-os-skills",
+ "tting-os-testkit",
  "url",
 ]
 
@@ -6638,9 +6635,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
- "serde_yaml",
  "sqlx",
- "tempfile",
  "tokio",
  "tting-os-base",
  "tting-os-config",
@@ -6649,7 +6644,6 @@ dependencies = [
  "tting-os-runtime",
  "tting-os-scrub",
  "tting-os-server-kit",
- "tting-os-skills",
  "tting-os-testkit",
 ]
 

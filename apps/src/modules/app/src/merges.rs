@@ -1,20 +1,18 @@
 //! 할 일 병합의 app 표 부분. Run 이동과 RPC `app.merge` 는 runs 크레이트가 한다.
-//! 순서: runs 가 Run 을 keep 으로 옮긴 뒤 [`merge_items`] → 요약이 끝나면 [`finish_merge`].
+//! runs 가 같은 트랜잭션에서 Run 을 keep 으로 옮긴 뒤 [`merge_items`] → 요약이 끝나면 [`finish_merge`].
 
 use tting_os_base::{AppError, AppResult};
 use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::sqlx::{self, PgConnection, PgPool};
 
-use crate::tasks;
+use crate::tasks::{self, Item};
 
 /// 본문·레퍼런스를 keep 으로 모으고, 병합 기록을 남기고, 합쳐진 할 일을 지운다.
-pub async fn merge_items(pool: &PgPool, keep_id: &str, merged_id: &str) -> AppResult<()> {
+pub async fn merge_items(tx: &mut PgConnection, keep: &Item, merged: &Item) -> AppResult<()> {
+    let (keep_id, merged_id) = (keep.id.as_str(), merged.id.as_str());
     if keep_id == merged_id {
         return Err(AppError::invalid("cannot merge a task into itself"));
     }
-    let keep = tasks::get(pool, keep_id).await?;
-    let merged = tasks::get(pool, merged_id).await?;
-    let mut tx = pool.begin().await.map_err(db_err)?;
     let (left,): (i64,) = sqlx::query_as("SELECT count(*) FROM runs WHERE task_id = $1")
         .bind(merged_id)
         .fetch_one(&mut *tx)
@@ -96,7 +94,6 @@ pub async fn merge_items(pool: &PgPool, keep_id: &str, merged_id: &str) -> AppRe
         .execute(&mut *tx)
         .await
         .map_err(db_err)?;
-    tx.commit().await.map_err(db_err)?;
     Ok(())
 }
 

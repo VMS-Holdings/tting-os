@@ -1,19 +1,17 @@
-//! `/agent/call` RPC. `app.merge` 는 runs 가 제공한다.
-
-use std::sync::Arc;
+//! RPC · MCP 가 같이 쓰는 동작.
 
 use chrono::NaiveDate;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tting_os_base::refs::parse_ref;
-use tting_os_base::time::today_kst;
+use tting_os_base::time::{parse_day, today_kst};
 use tting_os_base::{AppError, AppResult};
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
 
-use crate::tasks::{self, ListFilter, NewTask, Patch};
-use crate::{board, changed, decide, finish, item, memos, notes, scrum, search};
 use tting_os_config::Person;
+
+use crate::tasks::{self, NewTask, Patch};
+use crate::{board, decide, finish, notes, scrum};
 
 fn my_handle(ctx: &Ctx) -> String {
     ctx.config()
@@ -25,27 +23,27 @@ fn my_handle(ctx: &Ctx) -> String {
 #[derive(Deserialize)]
 pub(crate) struct RefArgs {
     #[serde(rename = "ref")]
-    pub r: String,
+    pub(crate) r: String,
 }
 
 #[derive(Deserialize, Default)]
 pub(crate) struct CaptureArgs {
-    pub kind: Option<String>,
-    pub title: String,
-    pub body: Option<String>,
-    pub status: Option<String>,
-    pub priority: Option<String>,
-    pub due: Option<String>,
-    pub tags: Option<Vec<String>>,
-    pub context_ref: Option<String>,
-    pub workspace: Option<String>,
-    pub project: Option<String>,
-    pub priority_level: Option<String>,
+    pub(crate) kind: Option<String>,
+    pub(crate) title: String,
+    pub(crate) body: Option<String>,
+    pub(crate) status: Option<String>,
+    pub(crate) priority: Option<String>,
+    pub(crate) due: Option<String>,
+    pub(crate) tags: Option<Vec<String>>,
+    pub(crate) context_ref: Option<String>,
+    pub(crate) workspace: Option<String>,
+    pub(crate) project: Option<String>,
+    pub(crate) priority_level: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
 pub(crate) struct WorkspaceArgs {
-    pub workspace: Option<String>,
+    pub(crate) workspace: Option<String>,
 }
 
 /// 요청이 workspace 를 주지 않으면 첫 workspace (없으면 `default`).
@@ -57,78 +55,78 @@ pub(crate) fn workspace_or_default(ctx: &Ctx, w: Option<String>) -> String {
 #[derive(Deserialize)]
 pub(crate) struct UpdateArgs {
     #[serde(rename = "ref")]
-    pub r: String,
+    pub(crate) r: String,
     #[serde(flatten)]
-    pub patch: Patch,
+    pub(crate) patch: Patch,
 }
 
 #[derive(Deserialize)]
-struct MoveArgs {
+pub(crate) struct MoveArgs {
     #[serde(rename = "ref")]
-    r: String,
-    status: String,
+    pub(crate) r: String,
+    pub(crate) status: String,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct DecideArgs {
     #[serde(rename = "ref")]
-    pub r: String,
-    pub action: String,
-    pub until: Option<String>,
-    pub reason: Option<String>,
+    pub(crate) r: String,
+    pub(crate) action: String,
+    pub(crate) until: Option<String>,
+    pub(crate) reason: Option<String>,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct ReportArgs {
     #[serde(rename = "ref")]
-    pub r: String,
-    pub kind: String,
-    pub text: String,
+    pub(crate) r: String,
+    pub(crate) kind: String,
+    pub(crate) text: String,
 }
 
 #[derive(Deserialize)]
-struct FinishArgs {
+pub(crate) struct FinishArgs {
     #[serde(rename = "ref")]
-    r: String,
-    note: Option<String>,
+    pub(crate) r: String,
+    pub(crate) note: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct NotesArgs {
-    period: String,
-    date: Option<String>,
+pub(crate) struct NotesArgs {
+    pub(crate) period: String,
+    pub(crate) date: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct TimelineArgs {
-    from: String,
-    to: String,
-    person: Option<String>,
+pub(crate) struct TimelineArgs {
+    pub(crate) from: String,
+    pub(crate) to: String,
+    pub(crate) person: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct ScrumArgs {
-    kind: String,
+pub(crate) struct ScrumArgs {
+    pub(crate) kind: String,
 }
 
 #[derive(Deserialize)]
-struct ScrumSaveArgs {
+pub(crate) struct ScrumSaveArgs {
     /// 없으면 config people 의 나.
-    handle: Option<String>,
-    kind: String,
-    text: String,
+    pub(crate) handle: Option<String>,
+    pub(crate) kind: String,
+    pub(crate) text: String,
 }
 
 #[derive(Deserialize)]
-struct SearchArgs {
-    q: String,
-    sections: Option<Vec<String>>,
-    limit: Option<i64>,
+pub(crate) struct SearchArgs {
+    pub(crate) q: String,
+    pub(crate) sections: Option<Vec<String>>,
+    pub(crate) limit: Option<i64>,
 }
 
-fn date(s: Option<&str>) -> AppResult<NaiveDate> {
+pub(crate) fn date(s: Option<&str>) -> AppResult<NaiveDate> {
     match s.filter(|s| !s.trim().is_empty()) {
-        Some(s) => tasks::parse_due(s),
+        Some(s) => parse_day(s),
         None => Ok(today_kst()),
     }
 }
@@ -152,7 +150,7 @@ pub(crate) async fn capture(ctx: &Ctx, a: CaptureArgs, source: &str) -> AppResul
         .due
         .as_deref()
         .filter(|s| !s.is_empty())
-        .map(tasks::parse_due)
+        .map(parse_day)
         .transpose()?;
     let it = tasks::create(
         pool,
@@ -173,7 +171,7 @@ pub(crate) async fn capture(ctx: &Ctx, a: CaptureArgs, source: &str) -> AppResul
         },
     )
     .await?;
-    changed(ctx);
+    ctx.events.changed("tasks");
     Ok(it)
 }
 
@@ -184,7 +182,7 @@ pub(crate) async fn decide_ref(ctx: &Ctx, a: DecideArgs) -> AppResult<Value> {
         .until
         .as_deref()
         .filter(|s| !s.is_empty())
-        .map(tasks::parse_due)
+        .map(parse_day)
         .transpose()?;
     let (it, d) = decide::decide(
         pool,
@@ -195,11 +193,11 @@ pub(crate) async fn decide_ref(ctx: &Ctx, a: DecideArgs) -> AppResult<Value> {
         today_kst(),
     )
     .await?;
-    changed(ctx);
+    ctx.events.changed("tasks");
     Ok(json!({"item": it.to_json(), "decision": d}))
 }
 
-async fn today(ctx: &Ctx, workspace: Option<String>) -> AppResult<board::Today> {
+pub(crate) async fn today(ctx: &Ctx, workspace: Option<String>) -> AppResult<board::Today> {
     let me = ctx.config().me().map(|p| p.handle.clone());
     let pool = ctx.app()?;
     let day = today_kst();
@@ -217,7 +215,7 @@ async fn today(ctx: &Ctx, workspace: Option<String>) -> AppResult<board::Today> 
     Ok(t)
 }
 
-async fn finish_ref(ctx: &Ctx, a: FinishArgs) -> AppResult<finish::Finished> {
+pub(crate) async fn finish_ref(ctx: &Ctx, a: FinishArgs) -> AppResult<finish::Finished> {
     let dm = ctx.config().outputs.slack_dm_user.clone();
     let f = finish::finish(
         ctx.app()?,
@@ -226,11 +224,15 @@ async fn finish_ref(ctx: &Ctx, a: FinishArgs) -> AppResult<finish::Finished> {
         a.note.as_deref(),
     )
     .await?;
-    changed(ctx);
-    if !f.outputs.is_empty() {
-        ctx.events.emit("changed", json!({"scope": "outputs"}));
-    }
+    finished(ctx, &f);
     Ok(f)
+}
+
+fn finished(ctx: &Ctx, f: &finish::Finished) {
+    ctx.events.changed("tasks");
+    if !f.outputs.is_empty() {
+        ctx.events.changed("outputs");
+    }
 }
 
 /// 진행 보고 (RPC `app.report` · MCP `report` 공용).
@@ -244,14 +246,11 @@ pub(crate) async fn report_ref(ctx: &Ctx, a: ReportArgs) -> AppResult<finish::Fi
         &a.text,
     )
     .await?;
-    changed(ctx);
-    if !f.outputs.is_empty() {
-        ctx.events.emit("changed", json!({"scope": "outputs"}));
-    }
+    finished(ctx, &f);
     Ok(f)
 }
 
-async fn timeline(ctx: &Ctx, a: TimelineArgs) -> AppResult<Value> {
+pub(crate) async fn timeline(ctx: &Ctx, a: TimelineArgs) -> AppResult<Value> {
     let person = a.person.as_deref().filter(|s| !s.is_empty()).map(|h| {
         ctx.config()
             .people
@@ -267,14 +266,14 @@ async fn timeline(ctx: &Ctx, a: TimelineArgs) -> AppResult<Value> {
     });
     notes::timeline(
         ctx.app()?,
-        tasks::parse_due(&a.from)?,
-        tasks::parse_due(&a.to)?,
+        parse_day(&a.from)?,
+        parse_day(&a.to)?,
         person.as_ref(),
     )
     .await
 }
 
-async fn scrum_save(ctx: &Ctx, a: ScrumSaveArgs) -> AppResult<Value> {
+pub(crate) async fn scrum_save(ctx: &Ctx, a: ScrumSaveArgs) -> AppResult<Value> {
     let handle = a
         .handle
         .as_deref()
@@ -282,12 +281,12 @@ async fn scrum_save(ctx: &Ctx, a: ScrumSaveArgs) -> AppResult<Value> {
         .map(scrum::norm_handle)
         .unwrap_or_else(|| my_handle(ctx));
     let saved = scrum::save(ctx.app()?, &handle, &a.kind, today_kst(), &a.text).await?;
-    ctx.events.emit("changed", json!({"scope": "scrum"}));
+    ctx.events.changed("scrum");
     Ok(json!({"ok": true, "saved": saved, "handle": handle, "kind": a.kind}))
 }
 
-/// 화면의 workspace 고르기 목록. 설정에 없으면 할 일이 들어가는 `default` 하나 (b01 §1-1).
-fn workspaces(ctx: &Ctx) -> Value {
+/// 화면의 workspace 고르기 목록. 설정에 없으면 할 일이 들어가는 `default` 하나.
+pub(crate) fn workspaces(ctx: &Ctx) -> Value {
     let cfg = ctx.config();
     let items: Vec<Value> = cfg
         .workspaces
@@ -299,88 +298,4 @@ fn workspaces(ctx: &Ctx) -> Value {
         return json!({"items": [{"name": cfg.default_workspace(), "projects": []}]});
     }
     json!({"items": items})
-}
-
-pub(crate) fn build(ctx: Arc<Ctx>) -> Rpc {
-    let mut r = Rpc::new();
-    r.handle(&ctx, "workspaces.list", |c, _: NoArgs| async move {
-        Ok(workspaces(&c))
-    });
-    r.handle(&ctx, "app.today", |c, a: WorkspaceArgs| async move {
-        today(&c, a.workspace).await
-    });
-    r.handle(&ctx, "app.tasks", |c, mut f: ListFilter| async move {
-        f.workspace = Some(workspace_or_default(&c, f.workspace.take()));
-        let items: Vec<Value> = tasks::list(c.app()?, &f)
-            .await?
-            .iter()
-            .map(tasks::Item::to_json)
-            .collect();
-        Ok(json!({"items": items}))
-    });
-    r.handle(&ctx, "app.item", |c, a: RefArgs| async move {
-        item::detail(c.app()?, &parse_ref(&a.r)?).await
-    });
-    r.handle(&ctx, "app.capture", |c, a: CaptureArgs| async move {
-        Ok(capture(&c, a, "manual").await?.to_json())
-    });
-    r.handle(&ctx, "app.update", |c, a: UpdateArgs| async move {
-        let it = tasks::update(c.app()?, &parse_ref(&a.r)?, &a.patch).await?;
-        changed(&c);
-        Ok(it.to_json())
-    });
-    r.handle(&ctx, "app.move", |c, a: MoveArgs| async move {
-        let it = finish::move_to(c.app()?, &parse_ref(&a.r)?, &a.status).await?;
-        changed(&c);
-        Ok(it.to_json())
-    });
-    r.handle(&ctx, "app.decide", |c, a: DecideArgs| async move {
-        decide_ref(&c, a).await
-    });
-    r.handle(&ctx, "app.undo", |c, a: RefArgs| async move {
-        let it = decide::undo(c.app()?, &parse_ref(&a.r)?).await?;
-        changed(&c);
-        Ok(it.to_json())
-    });
-    r.handle(&ctx, "app.delete", |c, a: RefArgs| async move {
-        let how = tasks::delete(c.app()?, &parse_ref(&a.r)?).await?;
-        changed(&c);
-        Ok(json!({"ok": true, "result": how}))
-    });
-    r.handle(&ctx, "app.finish", |c, a: FinishArgs| async move {
-        finish_ref(&c, a).await
-    });
-    r.handle(&ctx, "app.report", |c, a: ReportArgs| async move {
-        report_ref(&c, a).await
-    });
-    r.handle(&ctx, "app.memos", |c, _: NoArgs| async move {
-        memos::memos(c.app()?).await
-    });
-    r.handle(&ctx, "app.notes", |c, a: NotesArgs| async move {
-        notes::notes(c.app()?, &a.period, date(a.date.as_deref())?, today_kst()).await
-    });
-    r.handle(&ctx, "app.timeline", |c, a: TimelineArgs| async move {
-        timeline(&c, a).await
-    });
-    r.handle(&ctx, "app.members", |c, _: NoArgs| async move {
-        notes::members(c.app()?, &c.config().people, today_kst()).await
-    });
-    r.handle(&ctx, "app.scrum", |c, a: ScrumArgs| async move {
-        let me = c.config().me().map(|p| p.handle.clone());
-        let text = notes::scrum(c.app()?, &a.kind, me.as_deref(), today_kst()).await?;
-        Ok(json!({"text": text}))
-    });
-    r.handle(&ctx, "app.scrum_save", |c, a: ScrumSaveArgs| async move {
-        scrum_save(&c, a).await
-    });
-    r.handle(&ctx, "app.search", |c, a: SearchArgs| async move {
-        search::search(
-            c.app()?,
-            &a.q,
-            a.sections.as_deref(),
-            a.limit.unwrap_or(search::PER_SECTION_DEFAULT),
-        )
-        .await
-    });
-    r
 }

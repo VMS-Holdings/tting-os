@@ -9,9 +9,9 @@ use tting_os_base::{AppError, AppResult, ids::new_id};
 use tting_os_db::db_err;
 use tting_os_db::sqlx::{self, PgPool};
 
-pub const KINDS: [&str; 2] = ["morning", "evening"];
+pub(crate) const KINDS: [&str; 2] = ["morning", "evening"];
 
-pub fn check_kind(kind: &str) -> AppResult<()> {
+pub(crate) fn check_kind(kind: &str) -> AppResult<()> {
     if KINDS.contains(&kind) {
         Ok(())
     } else {
@@ -22,16 +22,16 @@ pub fn check_kind(kind: &str) -> AppResult<()> {
 }
 
 /// `@alex` → `alex`
-pub fn norm_handle(h: &str) -> String {
+pub(crate) fn norm_handle(h: &str) -> String {
     h.trim().trim_start_matches('@').to_string()
 }
 
-pub fn source_id(handle: &str, date: NaiveDate, kind: &str) -> String {
+pub(crate) fn source_id(handle: &str, date: NaiveDate, kind: &str) -> String {
     format!("scrum:{}:{date}:{kind}", norm_handle(handle))
 }
 
 /// 저장. 빈 글이면 지워서 만든 글로 돌아간다. 저장했으면 `true`.
-pub async fn save(
+pub(crate) async fn save(
     pool: &PgPool,
     handle: &str,
     kind: &str,
@@ -73,7 +73,7 @@ pub async fn save(
 }
 
 /// 그날 저장된 글: (handle, kind) → 글
-pub async fn saved_on(
+pub(crate) async fn saved_on(
     pool: &PgPool,
     date: NaiveDate,
 ) -> AppResult<HashMap<(String, String), String>> {

@@ -12,10 +12,10 @@ use tting_os_db::sqlx::{self, FromRow, PgPool};
 use crate::decide;
 use crate::tasks::{self, ITEM_COLUMNS, Item};
 
-pub const LIVE_STATES: [&str; 4] = ["queued", "planning", "working", "waiting"];
+pub(crate) const LIVE_STATES: [&str; 4] = ["queued", "planning", "working", "waiting"];
 
 #[derive(Debug, Clone, Serialize, FromRow)]
-pub struct RefRow {
+pub(crate) struct RefRow {
     pub rel: String,
     pub r#ref: String,
     pub url: Option<String>,
@@ -24,7 +24,7 @@ pub struct RefRow {
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
-pub struct RunRow {
+pub(crate) struct RunRow {
     pub id: String,
     pub state: String,
     pub role: Option<String>,
@@ -44,7 +44,7 @@ pub struct RunRow {
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
-pub struct MergeRow {
+pub(crate) struct MergeRow {
     pub merged_id: String,
     pub title: Option<String>,
     pub chat_turns: i32,
@@ -55,7 +55,7 @@ pub struct MergeRow {
     pub merged_at: DateTime<Utc>,
 }
 
-pub async fn runs_of(pool: &PgPool, task_id: &str) -> AppResult<Vec<RunRow>> {
+pub(crate) async fn runs_of(pool: &PgPool, task_id: &str) -> AppResult<Vec<RunRow>> {
     sqlx::query_as::<_, RunRow>(
         "SELECT id, state, role, kind, model, note, draft_title, summary, pr_url, ticket_ref, waiting_for,
                 pending_result, merged_from, started_at, updated_at, finished_at
@@ -68,7 +68,7 @@ pub async fn runs_of(pool: &PgPool, task_id: &str) -> AppResult<Vec<RunRow>> {
 }
 
 /// 할 일에 달린 댓글·메모 (`meta.task_id`).
-pub async fn comments_of(pool: &PgPool, task_id: &str) -> AppResult<Vec<Item>> {
+pub(crate) async fn comments_of(pool: &PgPool, task_id: &str) -> AppResult<Vec<Item>> {
     sqlx::query_as::<_, Item>(&format!(
         "SELECT {ITEM_COLUMNS} FROM items
          WHERE kind IN ('comment','note') AND meta->>'task_id' = $1 AND invalid_at IS NULL
@@ -97,7 +97,7 @@ async fn watch_of(pool: &PgPool, task_id: &str) -> AppResult<Value> {
 }
 
 /// `{ item, refs, comments, live_runs, runs, watch, merged_from, decision }`
-pub async fn detail(pool: &PgPool, id: &str) -> AppResult<Value> {
+pub(crate) async fn detail(pool: &PgPool, id: &str) -> AppResult<Value> {
     let item = tasks::get(pool, id).await?;
     let refs = sqlx::query_as::<_, RefRow>(
         "SELECT rel, ref, url, title, created_at FROM external_ref WHERE item_id = $1 ORDER BY created_at",

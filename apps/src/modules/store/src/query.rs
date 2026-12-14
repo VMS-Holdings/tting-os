@@ -1,24 +1,14 @@
 //! 읽기 전용 조회 (memory MCP 도구 · RPC 가 쓴다).
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
+use tting_os_base::AppResult;
+use tting_os_base::time::day_range;
 use tting_os_db::db_err;
 use tting_os_db::sqlx::{self, FromRow, PgPool};
 
 use crate::items::{Activity, ITEM_COLS, Item};
-
-/// KST 하루 [시작, 끝) 을 UTC 로.
-pub fn kst_day_range(day: NaiveDate) -> (DateTime<Utc>, DateTime<Utc>) {
-    let start = day.and_time(NaiveTime::MIN).and_utc() - Duration::hours(9);
-    (start, start + Duration::days(1))
-}
-
-pub fn parse_day(s: &str) -> AppResult<NaiveDate> {
-    NaiveDate::parse_from_str(s, "%Y-%m-%d")
-        .map_err(|_| AppError::invalid(format!("date must be YYYY-MM-DD: {s}")))
-}
 
 fn cols(prefix: &str) -> String {
     ITEM_COLS
@@ -81,7 +71,7 @@ pub async fn activities(
 ) -> AppResult<Vec<ActivityRow>> {
     let (from, to) = match day {
         Some(d) => {
-            let (a, b) = kst_day_range(d);
+            let (a, b) = day_range(d);
             (Some(a), Some(b))
         }
         None => (None, None),
@@ -154,7 +144,7 @@ pub async fn activity_feed(
 
 /// KST 하루에 들어온 원문 (사람·주제·프로젝트 제외).
 pub async fn items_on_day(pool: &PgPool, day: NaiveDate, limit: i64) -> AppResult<Vec<Item>> {
-    let (from, to) = kst_day_range(day);
+    let (from, to) = day_range(day);
     sqlx::query_as(&format!(
         "SELECT {ITEM_COLS} FROM items WHERE kind NOT IN ('person','topic','project') AND invalid_at IS NULL
            AND COALESCE(created_at, inserted_at) >= $1 AND COALESCE(created_at, inserted_at) < $2

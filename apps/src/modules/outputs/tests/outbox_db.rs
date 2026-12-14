@@ -5,11 +5,10 @@ use std::sync::{Arc, Mutex};
 use axum::routing::post;
 use axum::{Json, Router};
 use serde_json::{Value, json};
-use tting_os_config::{Config, Paths};
 use tting_os_db::Db;
 use tting_os_db::sqlx;
 use tting_os_outputs::{NewOutput, Outbox, enqueue, list};
-use tting_os_runtime::Ctx;
+use tting_os_testkit::{Pools, TestCtx};
 
 type Log = Arc<Mutex<Vec<Value>>>;
 
@@ -51,10 +50,7 @@ async fn mock() -> (String, Log) {
                 }
             }),
         );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    (format!("http://{addr}"), log)
+    (tting_os_testkit::serve(app).await, log)
 }
 
 fn out(kind: &str, payload: Value, key: &str) -> NewOutput {
@@ -85,25 +81,28 @@ async fn outbox_round() {
         std::env::set_var("TTING_OS_LINEAR_API_URL", format!("{base}/graphql"));
         std::env::set_var("TTING_OS_SLACK_API_URL", format!("{base}/slack"));
     }
-    let home = tempfile::tempdir().unwrap();
-    let mut cfg: Config = tting_os_config::parse(
-        "accounts:\n  work_slack: {source: slack}\n  work_linear: {source: linear}\n",
-    )
-    .unwrap();
-    cfg.outputs.slack_dm_user = Some("U_ME".into());
-    let paths = Paths::at(home.path(), home.path());
+    let cfg = |enabled: bool| {
+        format!(
+            "accounts:\n  work_slack: {{source: slack}}\n  work_linear: {{source: linear}}\noutputs:\n  enabled: {enabled}\n  slack_dm_user: U_ME\n"
+        )
+    };
+    let pools = || Pools {
+        app: Some(pool.clone()),
+        ..Default::default()
+    };
 
     // 꺼져 있으면 아무것도 안 보낸다.
-    let ctx = Ctx::for_test(paths.clone(), cfg.clone(), Some(pool.clone()), None, None);
+    let off = TestCtx::new(&cfg(false), pools());
+    let ctx = &off.ctx;
     enqueue(&pool, &out("slack_dm", json!({"text": "hi"}), "k1"))
         .await
         .unwrap();
     let ob = Outbox::new();
-    assert_eq!(ob.tick(&ctx).await.unwrap(), 0);
+    assert_eq!(ob.tick(ctx).await.unwrap(), 0);
     assert!(log.lock().unwrap().is_empty());
 
-    cfg.outputs.enabled = true;
-    let ctx = Ctx::for_test(paths, cfg, Some(pool.clone()), None, None);
+    let on = TestCtx::new(&cfg(true), pools());
+    let ctx = &on.ctx;
     for (k, v) in [
         ("accounts/work_slack/token", "xoxb-test"),
         ("accounts/work_linear/token", "lin_api_test"),
@@ -162,7 +161,7 @@ async fn outbox_round() {
     .await
     .unwrap();
 
-    let sent = ob.tick(&ctx).await.unwrap();
+    let sent = ob.tick(ctx).await.unwrap();
     assert_eq!(sent, 3, "slack_dm · comment(open) · state");
     let rows = list(&pool, None, 100).await.unwrap();
     let st = |k: &str| {
