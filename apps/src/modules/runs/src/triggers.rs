@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 use tting_os_app::tasks::{self, NewTask};
 use tting_os_base::text::clip;
 use tting_os_base::{AppResult, refs::to_ref};
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::rusqlite::params;
+use tting_os_db::{Ms, Store, exec, scalar};
 use tting_os_mcp::McpClient;
 use tting_os_mcp::str_arg;
 use tting_os_runtime::Ctx;
@@ -76,51 +76,62 @@ pub struct TickReport {
     pub skipped: usize,
 }
 
-pub async fn get_cursor(pool: &PgPool) -> AppResult<Option<i64>> {
-    let r: Option<(String,)> = sqlx::query_as("SELECT cursor FROM trigger_cursors WHERE feed = $1")
-        .bind(FEED)
-        .fetch_optional(pool)
-        .await
-        .map_err(db_err)?;
-    Ok(r.and_then(|(c,)| c.parse().ok()))
+pub async fn get_cursor(db: &Store) -> AppResult<Option<i64>> {
+    let r: Option<String> = db
+        .read(|c| {
+            tting_os_db::first(
+                c,
+                "SELECT cursor FROM trigger_cursors WHERE feed = ?1",
+                [FEED],
+                |r| r.get(0),
+            )
+        })
+        .await?;
+    Ok(r.and_then(|c| c.parse().ok()))
 }
 
-async fn set_cursor(pool: &PgPool, seq: i64) -> AppResult<()> {
-    sqlx::query(
-        "INSERT INTO trigger_cursors (feed, cursor) VALUES ($1, $2)
-         ON CONFLICT (feed) DO UPDATE SET cursor = EXCLUDED.cursor, updated_at = now()",
-    )
-    .bind(FEED)
-    .bind(seq.to_string())
-    .execute(pool)
-    .await
-    .map_err(db_err)?;
+async fn set_cursor(db: &Store, seq: i64) -> AppResult<()> {
+    db.write(move |tx| {
+        exec(
+            tx,
+            "INSERT INTO trigger_cursors (feed, cursor, updated_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (feed) DO UPDATE SET cursor = excluded.cursor, updated_at = excluded.updated_at",
+            params![FEED, seq.to_string(), Ms::now()],
+        )
+    })
+    .await?;
     Ok(())
 }
 
-async fn record(
-    pool: &PgPool,
-    task_id: &str,
-    kind: &str,
-    outcome: &str,
-    reason: Option<&str>,
-    run_id: Option<&str>,
-    source_ref: &str,
-) -> AppResult<()> {
-    sqlx::query(
-        "INSERT INTO run_triggers (task_id, kind, outcome, reason, run_id, source_ref) VALUES ($1,$2,$3,$4,$5,$6)
-         ON CONFLICT (task_id) DO UPDATE SET kind = EXCLUDED.kind, outcome = EXCLUDED.outcome, reason = EXCLUDED.reason,
-           run_id = EXCLUDED.run_id, source_ref = EXCLUDED.source_ref, created_at = now()",
-    )
-    .bind(task_id)
-    .bind(kind)
-    .bind(outcome)
-    .bind(reason)
-    .bind(run_id)
-    .bind(source_ref)
-    .execute(pool)
-    .await
-    .map_err(db_err)?;
+struct Record<'a> {
+    task_id: &'a str,
+    kind: &'a str,
+    outcome: &'a str,
+    reason: Option<&'a str>,
+    run_id: Option<&'a str>,
+    source_ref: &'a str,
+}
+
+async fn record(db: &Store, r: Record<'_>) -> AppResult<()> {
+    let args = (
+        r.task_id.to_owned(),
+        r.kind.to_owned(),
+        r.outcome.to_owned(),
+        r.reason.map(str::to_owned),
+        r.run_id.map(str::to_owned),
+        r.source_ref.to_owned(),
+        Ms::now(),
+    );
+    db.write(move |tx| {
+        exec(
+            tx,
+            "INSERT INTO run_triggers (task_id, kind, outcome, reason, run_id, source_ref, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7)
+             ON CONFLICT (task_id) DO UPDATE SET kind = excluded.kind, outcome = excluded.outcome, reason = excluded.reason,
+               run_id = excluded.run_id, source_ref = excluded.source_ref, created_at = excluded.created_at",
+            args,
+        )
+    })
+    .await?;
     Ok(())
 }
 
@@ -138,7 +149,7 @@ pub async fn tick(ctx: &Arc<Ctx>, feed: &dyn Feed, now: DateTime<Utc>) -> AppRes
     if !ctx.config().runs.auto_triggers {
         return Ok(rep);
     }
-    let pool = ctx.app()?.clone();
+    let pool = ctx.app_sqlite()?.clone();
     let cursor = get_cursor(&pool).await?;
     let first = cursor.is_none();
     let mut after = cursor.unwrap_or(0);
@@ -173,7 +184,7 @@ pub async fn tick(ctx: &Arc<Ctx>, feed: &dyn Feed, now: DateTime<Utc>) -> AppRes
 /// 활동 하나. 띄운 Run id (없으면 None).
 async fn on_activity(
     ctx: &Arc<Ctx>,
-    pool: &PgPool,
+    pool: &Store,
     row: &Value,
     first: bool,
     now: DateTime<Utc>,
@@ -198,25 +209,26 @@ async fn on_activity(
         str_arg(row, "object_kind").unwrap_or("issue"),
         str_arg(row, "object_id").unwrap_or(source_id)
     );
-    let found: Option<(String,)> = sqlx::query_as(
-        "SELECT id FROM items WHERE source = $1 AND source_id = $2 AND kind = 'task'",
-    )
-    .bind(source)
-    .bind(source_id)
-    .fetch_optional(pool)
-    .await
-    .map_err(db_err)?;
+    let key = (source.to_owned(), source_id.to_owned());
+    let (found, tomb): (Option<String>, bool) = pool
+        .read(move |c| {
+            let found = tting_os_db::first(
+                c,
+                "SELECT id FROM items WHERE source = ?1 AND source_id = ?2 AND kind = 'task'",
+                [&key.0, &key.1],
+                |r| r.get(0),
+            )?;
+            let tomb = scalar(
+                c,
+                "SELECT EXISTS (SELECT 1 FROM task_tombstones WHERE source = ?1 AND source_id = ?2)",
+                [&key.0, &key.1],
+            )?;
+            Ok((found, tomb))
+        })
+        .await?;
     let task_id = match found {
-        Some((id,)) => id,
+        Some(id) => id,
         None => {
-            let (tomb,): (bool,) = sqlx::query_as(
-                "SELECT EXISTS (SELECT 1 FROM task_tombstones WHERE source = $1 AND source_id = $2)",
-            )
-            .bind(source)
-            .bind(source_id)
-            .fetch_one(pool)
-            .await
-            .map_err(db_err)?;
             if tomb {
                 return Ok(None);
             }
@@ -251,12 +263,14 @@ async fn on_activity(
     if !task.is_open() {
         record(
             pool,
-            &task_id,
-            kind,
-            "skipped",
-            Some("끝난 할 일"),
-            None,
-            &source_ref,
+            Record {
+                task_id: &task_id,
+                kind,
+                outcome: "skipped",
+                reason: Some("끝난 할 일"),
+                run_id: None,
+                source_ref: &source_ref,
+            },
         )
         .await?;
         return Ok(None);
@@ -273,12 +287,14 @@ async fn on_activity(
     if let Some(r) = live.first() {
         record(
             pool,
-            &task_id,
-            kind,
-            "skipped",
-            Some("살아 있는 Run 있음"),
-            Some(&r.id),
-            &source_ref,
+            Record {
+                task_id: &task_id,
+                kind,
+                outcome: "skipped",
+                reason: Some("살아 있는 Run 있음"),
+                run_id: Some(&r.id),
+                source_ref: &source_ref,
+            },
         )
         .await?;
         return Ok(None);
@@ -305,12 +321,14 @@ async fn on_activity(
         Ok(run) => {
             record(
                 pool,
-                &task_id,
-                kind,
-                "queued",
-                None,
-                Some(&run.id),
-                &source_ref,
+                Record {
+                    task_id: &task_id,
+                    kind,
+                    outcome: "queued",
+                    reason: None,
+                    run_id: Some(&run.id),
+                    source_ref: &source_ref,
+                },
             )
             .await?;
             ctx.events.notice(
@@ -324,12 +342,14 @@ async fn on_activity(
         Err(e) => {
             record(
                 pool,
-                &task_id,
-                kind,
-                "skipped",
-                Some(&e.to_string()),
-                None,
-                &source_ref,
+                Record {
+                    task_id: &task_id,
+                    kind,
+                    outcome: "skipped",
+                    reason: Some(&e.to_string()),
+                    run_id: None,
+                    source_ref: &source_ref,
+                },
             )
             .await?;
             Ok(None)

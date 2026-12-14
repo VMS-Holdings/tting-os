@@ -2,30 +2,35 @@
 
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::rusqlite::Connection;
+use tting_os_db::{Json, Store, all};
 
 use crate::tasks::{ITEM_COLUMNS, Item};
 
 pub(crate) const MEMO_LIMIT: i64 = 500;
 
 /// `{ inbox, with_context }`. with_context 항목엔 `task: {ref, title}` 를 붙인다.
-pub(crate) async fn memos(pool: &PgPool) -> AppResult<Value> {
-    let notes = sqlx::query_as::<_, Item>(&format!(
-        "SELECT {ITEM_COLUMNS} FROM items WHERE kind = 'note' AND invalid_at IS NULL
-         ORDER BY created_at DESC NULLS LAST, seq DESC LIMIT $1"
-    ))
-    .bind(MEMO_LIMIT)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)?;
+pub(crate) async fn memos(db: &Store) -> AppResult<Value> {
+    db.read(memos_in).await
+}
+
+fn memos_in(c: &Connection) -> AppResult<Value> {
+    let notes = all(
+        c,
+        &format!(
+            "SELECT {ITEM_COLUMNS} FROM items WHERE kind = 'note' AND invalid_at IS NULL
+             ORDER BY created_at DESC NULLS LAST, seq DESC LIMIT ?1"
+        ),
+        [MEMO_LIMIT],
+        Item::from_row,
+    )?;
     let ids: Vec<String> = notes.iter().filter_map(context_of).collect();
-    let titles: Vec<(String, Option<String>)> =
-        sqlx::query_as("SELECT id, title FROM items WHERE id = ANY($1)")
-            .bind(&ids)
-            .fetch_all(pool)
-            .await
-            .map_err(db_err)?;
+    let titles: Vec<(String, Option<String>)> = all(
+        c,
+        "SELECT id, title FROM items WHERE id IN (SELECT value FROM json_each(?1))",
+        [Json(&ids)],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
     let mut inbox = Vec::new();
     let mut with_context = Vec::new();
     for n in &notes {

@@ -462,6 +462,7 @@ pub async fn mirror(ctx: &Ctx) -> AppResult<crate::mirror::MirrorReport> {
     let vaults: Vec<String> = cfg.vaults.keys().cloned().collect();
     crate::mirror::run(
         ctx.app()?,
+        ctx.app_sqlite().ok(),
         &ctx.paths.vault_root(),
         &def,
         &vaults,

@@ -264,7 +264,7 @@ export interface StartManyResult {
 }
 
 export interface LoopSetting {
-  name: 'collect' | 'enrich' | 'knowledge' | 'knowledge_layers' | 'watch' | 'db_backup' | string
+  name: 'collect' | 'enrich' | 'knowledge' | 'knowledge_layers' | 'watch' | string
   server: 'app' | 'memory'
   every_minutes: number
   default_minutes: number
@@ -778,7 +778,6 @@ export interface SettingsView {
   tting: { api_url: string; mcp_url: string; cloud_runs: boolean }
   autostart: boolean
   ports: { app: number; memory: number }
-  db: { mode: 'embedded' | 'external'; port: number; external: { host: string; port: number; user: string; database_prefix: string } }
   providers: Record<string, { mode: string }>
   plugins?: { repo: string; channel: 'stable' | 'beta'; auto_update: boolean }
   secrets: { key: string; kind: string; set: boolean }[]

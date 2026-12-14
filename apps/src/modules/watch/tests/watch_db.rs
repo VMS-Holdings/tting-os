@@ -7,10 +7,9 @@ use axum::routing::get;
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
 use tting_os_base::chat_models::Engine;
-use tting_os_db::Db;
-use tting_os_db::sqlx;
+use tting_os_db::{Json, all, exec, scalar};
 use tting_os_model::{JsonModel, ModelCall, ModelOutput};
-use tting_os_testkit::{Pools, TestCtx};
+use tting_os_testkit::TestCtx;
 use tting_os_watch::Watcher;
 
 /// 가짜 판정 모델. 부른 (system, input) 을 남긴다.
@@ -65,21 +64,13 @@ async fn site(page: Arc<Mutex<String>>) -> String {
 
 #[tokio::test]
 async fn watch_round() {
-    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
-        return;
-    };
     let page = Arc::new(Mutex::new(
         "<p>배포 일정 미정</p><script>x=1</script><i>10:00</i>".to_string(),
     ));
     let base = site(page.clone()).await;
-    let t = TestCtx::new(
-        "{}",
-        Pools {
-            app: Some(pool.clone()),
-            ..Default::default()
-        },
-    );
+    let t = TestCtx::sqlite("{}").await;
     let ctx = t.ctx.clone();
+    let pool = ctx.app_sqlite().unwrap().clone();
     let model = Arc::new(FakeModel::default());
     let calls = model.calls.clone();
     let w = Watcher::with_model(ctx.clone(), model);
@@ -115,12 +106,18 @@ async fn watch_round() {
     let r = w.check(&watch.id).await.unwrap();
     assert_eq!(r.changed, 1);
     assert_eq!(r.comments, 2, "변화 요약 + 새 링크 요약");
-    let comments: Vec<(String, Value)> =
-        sqlx::query_as("SELECT body, meta FROM items WHERE kind = 'comment' AND meta->>'task_id' = $1 ORDER BY seq")
-            .bind(&task.id)
-            .fetch_all(&pool)
-            .await
-            .unwrap();
+    let tid = task.id.clone();
+    let comments: Vec<(String, Value)> = pool
+        .read(move |c| {
+            all(
+                c,
+                "SELECT body, meta FROM items WHERE kind = 'comment' AND meta ->> 'task_id' = ?1 ORDER BY seq",
+                [tid],
+                |r| Ok((r.get(0)?, r.get::<_, Json<Value>>(1)?.0)),
+            )
+        })
+        .await
+        .unwrap();
     assert_eq!(comments.len(), 2);
     assert_eq!(comments[0].0, "배포가 금요일로 잡혔다");
     assert_eq!(comments[0].1["watch"]["watch_id"], watch.id.as_str());
@@ -135,8 +132,8 @@ async fn watch_round() {
     *page.lock().unwrap() = format!("<p>배포 금요일 오후</p>{base}/linked");
     let r = w.check(&watch.id).await.unwrap();
     assert_eq!(r.comments, 1);
-    let outputs: i64 = sqlx::query_scalar("SELECT count(*) FROM outputs")
-        .fetch_one(&pool)
+    let outputs: i64 = pool
+        .read(|c| scalar(c, "SELECT count(*) FROM outputs", []))
         .await
         .unwrap();
     assert_eq!(outputs, 0, "외부 출력 없음");
@@ -163,13 +160,17 @@ async fn watch_round() {
     tting_os_watch::set(&pool, &task.id, "delete")
         .await
         .unwrap();
-    let left: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM items WHERE kind='comment' AND meta->>'task_id' = $1",
-    )
-    .bind(&task.id)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let tid = task.id.clone();
+    let left: i64 = pool
+        .read(move |c| {
+            scalar(
+                c,
+                "SELECT count(*) FROM items WHERE kind='comment' AND meta ->> 'task_id' = ?1",
+                [tid],
+            )
+        })
+        .await
+        .unwrap();
     assert_eq!(left, 0);
     w.tick().await.unwrap();
     assert_eq!(
@@ -207,17 +208,9 @@ async fn watch_round() {
 /// 같은 Watch 를 겹쳐 확인하면 뒤의 것은 `conflict`.
 #[tokio::test]
 async fn reclassifies_kind_and_blocks_overlap() {
-    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
-        return;
-    };
-    let t = TestCtx::new(
-        "{}",
-        Pools {
-            app: Some(pool.clone()),
-            ..Default::default()
-        },
-    );
+    let t = TestCtx::sqlite("{}").await;
     let ctx = t.ctx.clone();
+    let pool = ctx.app_sqlite().unwrap().clone();
     let w = Arc::new(Watcher::with_model(
         ctx.clone(),
         Arc::new(FakeModel::default()),
@@ -235,11 +228,16 @@ async fn reclassifies_kind_and_blocks_overlap() {
     let watch = tting_os_watch::add(&pool, &task.id, Some(url))
         .await
         .unwrap();
-    sqlx::query("UPDATE watch_refs SET kind = 'web', checksum = 'old' WHERE watch_id = $1")
-        .bind(&watch.id)
-        .execute(&pool)
-        .await
-        .unwrap();
+    let wid = watch.id.clone();
+    pool.write(move |tx| {
+        exec(
+            tx,
+            "UPDATE watch_refs SET kind = 'web', checksum = 'old' WHERE watch_id = ?1",
+            [wid],
+        )
+    })
+    .await
+    .unwrap();
 
     let r = w.check(&watch.id).await.unwrap();
     assert_eq!(r.skipped.len(), 1, "notion 계정 없음 → 건너뜀");
@@ -247,11 +245,16 @@ async fn reclassifies_kind_and_blocks_overlap() {
     assert_eq!(refs[0].kind, "notion");
     assert_eq!(refs[0].checksum, None);
 
-    sqlx::query("UPDATE watch_refs SET kind = 'web' WHERE watch_id = $1")
-        .bind(&watch.id)
-        .execute(&pool)
-        .await
-        .unwrap();
+    let wid = watch.id.clone();
+    pool.write(move |tx| {
+        exec(
+            tx,
+            "UPDATE watch_refs SET kind = 'web' WHERE watch_id = ?1",
+            [wid],
+        )
+    })
+    .await
+    .unwrap();
     tting_os_watch::add(&pool, &task.id, Some(url))
         .await
         .unwrap();

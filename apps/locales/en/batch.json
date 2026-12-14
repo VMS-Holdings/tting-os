@@ -62,8 +62,6 @@
   "loop_desc_knowledge_layers": "Rebuilds knowledge clusters and rollups",
   "loop_watch": "Watch checks",
   "loop_desc_watch": "Checks whether links on waiting tasks changed",
-  "loop_db_backup": "DB backup",
-  "loop_desc_db_backup": "Backs up the app database",
   "every_minutes": "Every (min)",
   "minutes_range": "{min}–{max} min · default {def}",
   "weekdays_only": "Weekdays only",

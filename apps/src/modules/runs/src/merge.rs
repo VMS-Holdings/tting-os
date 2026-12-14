@@ -8,45 +8,41 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tting_os_app::tasks;
 use tting_os_base::{AppError, AppResult, refs::to_ref};
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgConnection};
+use tting_os_db::rusqlite::{Transaction, params};
+use tting_os_db::{Ms, all, exec};
 use tting_os_runtime::Ctx;
 
 const SUMMARY_INPUT_CHARS: usize = 40_000;
 
-async fn move_rows(tx: &mut PgConnection, keep: &str, merged: &str, title: &str) -> AppResult<()> {
-    let stmts: [(&str, bool); 7] = [
-        ("UPDATE runs SET task_id = $1, merged_from = $3, updated_at = now() WHERE task_id = $2", true),
-        (
-            "UPDATE preview_comments SET task_id = $1,
-               n = n + (SELECT COALESCE(max(n),0) FROM preview_comments WHERE task_id = $1) WHERE task_id = $2",
-            false,
-        ),
-        ("UPDATE slack_handoffs SET task_id = $1 WHERE task_id = $2", false),
-        ("DELETE FROM run_triggers WHERE task_id = $2 AND EXISTS (SELECT 1 FROM run_triggers WHERE task_id = $1)", false),
-        ("UPDATE run_triggers SET task_id = $1 WHERE task_id = $2", false),
-        ("UPDATE run_schedules SET task_id = $1 WHERE task_id = $2", false),
-        // keep 의 감시가 없거나 지운 상태면 합쳐지는 쪽 감시를 넘긴다
-        ("DELETE FROM watches WHERE task_id = $1 AND state = 'delete' AND EXISTS (SELECT 1 FROM watches WHERE task_id = $2)", false),
-    ];
-    for (q, with_title) in stmts {
-        let mut x = sqlx::query(q).bind(keep).bind(merged);
-        if with_title {
-            x = x.bind(title);
-        }
-        x.execute(&mut *tx).await.map_err(db_err)?;
+fn move_rows(tx: &Transaction<'_>, keep: &str, merged: &str, title: &str) -> AppResult<()> {
+    let moved: Vec<String> = all(
+        tx,
+        "UPDATE runs SET task_id = ?1, merged_from = ?3, updated_at = ?4 WHERE task_id = ?2 RETURNING id",
+        params![keep, merged, title, Ms::now()],
+        |r| r.get(0),
+    )?;
+    for id in &moved {
+        crate::model::touched(tx, id)?;
     }
-    sqlx::query("UPDATE watches SET task_id = $1 WHERE task_id = $2 AND NOT EXISTS (SELECT 1 FROM watches WHERE task_id = $1)")
-        .bind(keep)
-        .bind(merged)
-        .execute(&mut *tx)
-        .await
-        .map_err(db_err)?;
+    let stmts = [
+        "UPDATE preview_comments SET task_id = ?1,
+           n = n + (SELECT COALESCE(max(n),0) FROM preview_comments WHERE task_id = ?1) WHERE task_id = ?2",
+        "UPDATE slack_handoffs SET task_id = ?1 WHERE task_id = ?2",
+        "DELETE FROM run_triggers WHERE task_id = ?2 AND EXISTS (SELECT 1 FROM run_triggers WHERE task_id = ?1)",
+        "UPDATE run_triggers SET task_id = ?1 WHERE task_id = ?2",
+        "UPDATE run_schedules SET task_id = ?1 WHERE task_id = ?2",
+        // keep 의 감시가 없거나 지운 상태면 합쳐지는 쪽 감시를 넘긴다
+        "DELETE FROM watches WHERE task_id = ?1 AND state = 'delete' AND EXISTS (SELECT 1 FROM watches WHERE task_id = ?2)",
+        "UPDATE watches SET task_id = ?1 WHERE task_id = ?2 AND NOT EXISTS (SELECT 1 FROM watches WHERE task_id = ?1)",
+    ];
+    for q in stmts {
+        exec(tx, q, [keep, merged])?;
+    }
     Ok(())
 }
 
 async fn chat_text(ctx: &Arc<Ctx>, task_id: &str) -> AppResult<String> {
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let rooms = tting_os_chat::store::list(
         pool,
         &tting_os_chat::store::RoomFilter {
@@ -63,7 +59,7 @@ async fn chat_text(ctx: &Arc<Ctx>, task_id: &str) -> AppResult<String> {
 }
 
 async fn summarise(ctx: Arc<Ctx>, merged_id: String, title: String, text: String) {
-    let pool = match ctx.app() {
+    let pool = match ctx.app_sqlite() {
         Ok(p) => p.clone(),
         Err(_) => return,
     };
@@ -122,7 +118,7 @@ pub(crate) async fn merge(
     keep_ref: &str,
     merge_refs: &[String],
 ) -> AppResult<Value> {
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let keep = tasks::resolve(pool, keep_ref).await?;
     if merge_refs.is_empty() {
         return Err(AppError::invalid("nothing to merge"));
@@ -135,12 +131,15 @@ pub(crate) async fn merge(
         }
         let title = m.title.clone().unwrap_or_default();
         let text = chat_text(ctx, &m.id).await?;
-        // 앞 회차가 keep 본문을 바꿨을 수 있다
-        let keep_now = tasks::get(pool, &keep.id).await?;
-        let mut tx = pool.begin().await.map_err(db_err)?;
-        move_rows(&mut tx, &keep.id, &m.id, &title).await?;
-        tting_os_app::merges::merge_items(&mut tx, &keep_now, &m).await?;
-        tx.commit().await.map_err(db_err)?;
+        let (keep_id, t) = (keep.id.clone(), title.clone());
+        let mm = m.clone();
+        pool.write(move |tx| {
+            // 앞 회차가 keep 본문을 바꿨을 수 있다
+            let keep_now = tasks::get_in(tx, &keep_id)?;
+            move_rows(tx, &keep_id, &mm.id, &t)?;
+            tting_os_app::merges::merge_items(tx, &keep_now, &mm)
+        })
+        .await?;
         tokio::spawn(summarise(ctx.clone(), m.id.clone(), title, text));
         merged.push(to_ref(&m.id));
     }

@@ -5,7 +5,6 @@ mod sqlite;
 use std::time::Duration;
 
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
-use sqlx::{Postgres, Transaction};
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::DbSettings;
 
@@ -59,17 +58,6 @@ async fn migrate(pool: &PgPool, db: Db) -> AppResult<()> {
         .await
         .map_err(|e| AppError::internal(format!("{} migration failed: {e}", db.name())))?;
     tracing::info!(db = db.name(), "migrated");
-    Ok(())
-}
-
-/// 트랜잭션 안에서 키별 직렬화 (`pg_advisory_xact_lock(hashtext(key))`).
-/// `chat_messages.seq` 경합 방지처럼 같은 키의 쓰기를 한 줄로 세운다.
-pub async fn advisory_xact_lock(tx: &mut Transaction<'_, Postgres>, key: &str) -> AppResult<()> {
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
-        .bind(key)
-        .execute(&mut **tx)
-        .await
-        .map_err(db_err)?;
     Ok(())
 }
 

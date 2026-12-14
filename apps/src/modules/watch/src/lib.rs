@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use tting_os_base::refs::{parse_ref, to_ref};
 use tting_os_base::text::clip;
 use tting_os_base::{AppError, AppResult, ids::new_id};
-use tting_os_db::sqlx::PgPool;
+use tting_os_db::Store;
 use tting_os_model::{JsonModel, LiveModel, ModelCall};
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoticeLevel, Rpc};
@@ -29,7 +29,7 @@ use model::{add_ref, models_used_today, set_state};
 use state::{Due, Event};
 
 /// 연속 실패 상한 → 그 대상 끔.
-pub const FAILURE_CAP: i32 = 5;
+pub const FAILURE_CAP: i64 = 5;
 
 /// 계정 · 키 저장소 장애는 링크 탓이 아니라 실패 횟수에 넣지 않는다(쌓이면 멀쩡한 링크가 꺼진다).
 fn is_link_fault(e: &AppError) -> bool {
@@ -54,7 +54,7 @@ const JUDGE_TIMEOUT: Duration = Duration::from_secs(120);
 const CHECK_WAIT: Duration = Duration::from_secs(20);
 
 /// 사람이 켬 / 링크 추가 (AddWatch).
-pub async fn add(pool: &PgPool, task_id: &str, url: Option<&str>) -> AppResult<Watch> {
+pub async fn add(pool: &Store, task_id: &str, url: Option<&str>) -> AppResult<Watch> {
     let task = tting_os_app::tasks::get(pool, task_id).await?;
     if let Some(u) = url
         && !(u.starts_with("http://") || u.starts_with("https://"))
@@ -102,7 +102,7 @@ fn links_of(task: &tting_os_app::tasks::Item) -> Vec<String> {
 }
 
 /// 사람의 상태 변경 (`wait`·`pause`·`delete`).
-pub async fn set(pool: &PgPool, task_id: &str, want: &str) -> AppResult<Watch> {
+pub async fn set(pool: &Store, task_id: &str, want: &str) -> AppResult<Watch> {
     let w = for_task(pool, task_id)
         .await?
         .ok_or_else(|| AppError::not_found(format!("watch of {}", to_ref(task_id))))?;
@@ -241,7 +241,7 @@ impl Watcher {
 
     /// 1분 루프 한 번.
     pub async fn tick(&self) -> AppResult<usize> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         sync_watch_states(pool).await?;
         model::ensure_auto_watches(pool).await?;
         let now = Utc::now();
@@ -273,7 +273,7 @@ impl Watcher {
         let _claim = self.claim(watch_id).ok_or_else(|| {
             AppError::conflict(format!("watch {watch_id} is already being checked"))
         })?;
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         let w = get(pool, watch_id).await?;
         let task = tting_os_app::tasks::get(pool, &w.task_id).await?;
         let title = task.title.clone().unwrap_or_default();
@@ -398,7 +398,7 @@ impl Watcher {
     /// 원문에서 처음 보는 링크를 기록하고, 요약할 것(기준선이 아닐 때)을 돌려준다. 감시 목록에는 넣지 않는다.
     async fn record_links(
         &self,
-        pool: &PgPool,
+        pool: &Store,
         watch_id: &str,
         own: &str,
         text: &str,
@@ -440,7 +440,7 @@ impl Watcher {
         summary: &str,
         link: Option<&str>,
     ) -> AppResult<()> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         let now = Utc::now();
         let watch_meta =
             json!({"watch_id": w.id, "url": url, "link": link, "checked_at": now, "seen": false});
@@ -503,7 +503,7 @@ struct IdArgs {
     id: String,
 }
 
-async fn with_detail(pool: &PgPool, w: Watch) -> AppResult<Value> {
+async fn with_detail(pool: &Store, w: Watch) -> AppResult<Value> {
     let rs = refs(pool, &w.id).await?;
     let task = match tting_os_app::tasks::get(pool, &w.task_id).await {
         Ok(t) => Some(t.to_json()),
@@ -527,7 +527,7 @@ struct Running {
 
 /// Watch id 또는 할 일 참조로 Watch 를 찾아 확인한다. 확인은 RPC 와 떨어져 돌아, 호출이 끊겨도 끝까지 간다.
 async fn check_now(ctx: Arc<Ctx>, key: &str) -> AppResult<Value> {
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let id = match get(pool, key).await {
         Ok(w) => w.id,
         Err(AppError::NotFound(_)) => {
@@ -577,7 +577,7 @@ async fn check_now(ctx: Arc<Ctx>, key: &str) -> AppResult<Value> {
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "watch.list", |c, a: ListArgs| async move {
-        let pool = c.app()?;
+        let pool = c.app_sqlite()?;
         let mut items = Vec::new();
         for w in model::list(pool, a.state.as_deref()).await? {
             items.push(with_detail(pool, w).await?);
@@ -585,13 +585,13 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(json!({"items": items}))
     });
     r.handle(&ctx, "watch.set", |c, a: SetArgs| async move {
-        let pool = c.app()?;
+        let pool = c.app_sqlite()?;
         let w = set(pool, &parse_ref(&a.r#ref)?, &a.state).await?;
         c.events.changed("watch");
         with_detail(pool, w).await
     });
     r.handle(&ctx, "watch.add", |c, a: AddArgs| async move {
-        let pool = c.app()?;
+        let pool = c.app_sqlite()?;
         let w = add(pool, &parse_ref(&a.r#ref)?, a.url.as_deref()).await?;
         c.events.changed("watch");
         with_detail(pool, w).await

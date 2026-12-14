@@ -42,7 +42,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "app.tasks", |c, mut f: ListFilter| async move {
         f.workspace = Some(workspace_or_default(&c, f.workspace.take()));
-        let items: Vec<Value> = tasks::list(c.app()?, &f)
+        let items: Vec<Value> = tasks::list(c.app_sqlite()?, &f)
             .await?
             .iter()
             .map(tasks::Item::to_json)
@@ -50,18 +50,18 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(json!({"items": items}))
     });
     r.handle(&ctx, "app.item", |c, a: RefArgs| async move {
-        item::detail(c.app()?, &parse_ref(&a.r)?).await
+        item::detail(c.app_sqlite()?, &parse_ref(&a.r)?).await
     });
     r.handle(&ctx, "app.capture", |c, a: CaptureArgs| async move {
         Ok(capture(&c, a, "manual").await?.to_json())
     });
     r.handle(&ctx, "app.update", |c, a: UpdateArgs| async move {
-        let it = tasks::update(c.app()?, &parse_ref(&a.r)?, &a.patch).await?;
+        let it = tasks::update(c.app_sqlite()?, &parse_ref(&a.r)?, &a.patch).await?;
         c.events.changed("tasks");
         Ok(it.to_json())
     });
     r.handle(&ctx, "app.move", |c, a: MoveArgs| async move {
-        let it = finish::move_to(c.app()?, &parse_ref(&a.r)?, &a.status).await?;
+        let it = finish::move_to(c.app_sqlite()?, &parse_ref(&a.r)?, &a.status).await?;
         c.events.changed("tasks");
         Ok(it.to_json())
     });
@@ -69,12 +69,12 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         decide_ref(&c, a).await
     });
     r.handle(&ctx, "app.undo", |c, a: RefArgs| async move {
-        let it = decide::undo(c.app()?, &parse_ref(&a.r)?).await?;
+        let it = decide::undo(c.app_sqlite()?, &parse_ref(&a.r)?).await?;
         c.events.changed("tasks");
         Ok(it.to_json())
     });
     r.handle(&ctx, "app.delete", |c, a: RefArgs| async move {
-        let how = tasks::delete(c.app()?, &parse_ref(&a.r)?).await?;
+        let how = tasks::delete(c.app_sqlite()?, &parse_ref(&a.r)?).await?;
         c.events.changed("tasks");
         Ok(json!({"ok": true, "result": how}))
     });
@@ -85,20 +85,26 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         report_ref(&c, a).await
     });
     r.handle(&ctx, "app.memos", |c, _: NoArgs| async move {
-        memos::memos(c.app()?).await
+        memos::memos(c.app_sqlite()?).await
     });
     r.handle(&ctx, "app.notes", |c, a: NotesArgs| async move {
-        notes::notes(c.app()?, &a.period, date(a.date.as_deref())?, today_kst()).await
+        notes::notes(
+            c.app_sqlite()?,
+            &a.period,
+            date(a.date.as_deref())?,
+            today_kst(),
+        )
+        .await
     });
     r.handle(&ctx, "app.timeline", |c, a: TimelineArgs| async move {
         timeline(&c, a).await
     });
     r.handle(&ctx, "app.members", |c, _: NoArgs| async move {
-        notes::members(c.app()?, &c.config().people, today_kst()).await
+        notes::members(c.app_sqlite()?, &c.config().people, today_kst()).await
     });
     r.handle(&ctx, "app.scrum", |c, a: ScrumArgs| async move {
         let me = c.config().me().map(|p| p.handle.clone());
-        let text = notes::scrum(c.app()?, &a.kind, me.as_deref(), today_kst()).await?;
+        let text = notes::scrum(c.app_sqlite()?, &a.kind, me.as_deref(), today_kst()).await?;
         Ok(json!({"text": text}))
     });
     r.handle(&ctx, "app.scrum_save", |c, a: ScrumSaveArgs| async move {
@@ -106,9 +112,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "app.search", |c, a: SearchArgs| async move {
         search::search(
-            c.app()?,
+            c.app_sqlite()?,
             &a.q,
-            a.sections.as_deref(),
+            a.sections,
             a.limit.unwrap_or(search::PER_SECTION_DEFAULT),
         )
         .await

@@ -50,6 +50,7 @@ impl W<'_> {
 #[allow(clippy::type_complexity)]
 pub async fn run(
     app: &PgPool,
+    work: Option<&tting_os_db::Store>,
     vault_root: &Path,
     default_vault: &str,
     vaults: &[String],
@@ -140,67 +141,69 @@ pub async fn run(
         w.rep.conflicts += 1;
     }
 
-    // Scrum (오늘 아침 · 저녁)
-    for kind in ["morning", "evening"] {
-        let text = match tting_os_app::notes::scrum(app, kind, me, today).await {
-            Ok(t) if !t.trim().is_empty() => t,
-            Ok(_) => continue,
-            Err(e) => {
-                tracing::debug!(error = %e, "scrum mirror skipped");
-                continue;
-            }
-        };
-        let front = json!({
-            "type": "episode", "id": format!("scrum-{today}-{kind}"), "title": format!("{today} Scrum ({kind})"),
-            "status": "stable", "kg": false,
-            "time": {"phenomenon_at": format!("{today}T{}:00+09:00", if kind == "morning" { "09:00" } else { "18:00" })},
-            "generated": {"by": by, "at": format!("{today}T00:00:00+09:00")},
-        });
-        w.put(
-            default_vault,
-            &format!("episodic/scrum/{today}-{kind}.md"),
-            front,
-            &format!("{}\n", tting_os_scrub::scrub(text.trim())),
-        )?;
-        w.rep.scrum += 1;
-    }
-
-    // 주 · 월 · 분기 노트 (이번 기간 + 지난 기간)
-    for period in tting_os_app::notes::PERIODS {
-        let (from, _) = tting_os_app::notes::range(period, today)?;
-        for date in [today, from - Duration::days(1)] {
-            let n = match tting_os_app::notes::notes(app, period, date, today).await {
-                Ok(n) => n,
+    // Scrum (오늘 아침 · 저녁) · 노트는 app.sqlite 를 연 프로세스에서만
+    if let Some(work) = work {
+        for kind in ["morning", "evening"] {
+            let text = match tting_os_app::notes::scrum(work, kind, me, today).await {
+                Ok(t) if !t.trim().is_empty() => t,
+                Ok(_) => continue,
                 Err(e) => {
-                    tracing::debug!(error = %e, "notes mirror skipped");
+                    tracing::debug!(error = %e, "scrum mirror skipped");
                     continue;
                 }
             };
-            if n.sections.iter().all(|s| s.lines.is_empty()) {
-                continue;
-            }
-            let key = crate::rollup::period_key(period, n.from);
-            let mut body = format!("# {}\n", n.title);
-            for s in &n.sections {
-                body.push_str(&format!("\n## {}\n\n", s.heading));
-                for l in &s.lines {
-                    body.push_str(&format!("- {}\n", tting_os_scrub::scrub(l)));
-                }
-            }
             let front = json!({
-                "type": "episode", "id": format!("notes-{period}-{key}"), "urn_id": urn_id("episode", &format!("notes:{period}:{key}")),
-                "title": n.title, "status": "stable",
-                "description": format!("{period} 노트 {} ~ {}", n.from, n.to),
-                "time": {"phenomenon_at": format!("{}T00:00:00+09:00", n.from), "result_at": format!("{}T23:59:59+09:00", n.to)},
-                "generated": {"by": by, "at": format!("{}T00:00:00+09:00", n.from)},
+                "type": "episode", "id": format!("scrum-{today}-{kind}"), "title": format!("{today} Scrum ({kind})"),
+                "status": "stable", "kg": false,
+                "time": {"phenomenon_at": format!("{today}T{}:00+09:00", if kind == "morning" { "09:00" } else { "18:00" })},
+                "generated": {"by": by, "at": format!("{today}T00:00:00+09:00")},
             });
             w.put(
                 default_vault,
-                &format!("episodic/notes/{period}/{key}.md"),
+                &format!("episodic/scrum/{today}-{kind}.md"),
                 front,
-                &body,
+                &format!("{}\n", tting_os_scrub::scrub(text.trim())),
             )?;
-            w.rep.notes += 1;
+            w.rep.scrum += 1;
+        }
+
+        // 주 · 월 · 분기 노트 (이번 기간 + 지난 기간)
+        for period in tting_os_app::notes::PERIODS {
+            let (from, _) = tting_os_app::notes::range(period, today)?;
+            for date in [today, from - Duration::days(1)] {
+                let n = match tting_os_app::notes::notes(work, period, date, today).await {
+                    Ok(n) => n,
+                    Err(e) => {
+                        tracing::debug!(error = %e, "notes mirror skipped");
+                        continue;
+                    }
+                };
+                if n.sections.iter().all(|s| s.lines.is_empty()) {
+                    continue;
+                }
+                let key = crate::rollup::period_key(period, n.from);
+                let mut body = format!("# {}\n", n.title);
+                for s in &n.sections {
+                    body.push_str(&format!("\n## {}\n\n", s.heading));
+                    for l in &s.lines {
+                        body.push_str(&format!("- {}\n", tting_os_scrub::scrub(l)));
+                    }
+                }
+                let front = json!({
+                    "type": "episode", "id": format!("notes-{period}-{key}"), "urn_id": urn_id("episode", &format!("notes:{period}:{key}")),
+                    "title": n.title, "status": "stable",
+                    "description": format!("{period} 노트 {} ~ {}", n.from, n.to),
+                    "time": {"phenomenon_at": format!("{}T00:00:00+09:00", n.from), "result_at": format!("{}T23:59:59+09:00", n.to)},
+                    "generated": {"by": by, "at": format!("{}T00:00:00+09:00", n.from)},
+                });
+                w.put(
+                    default_vault,
+                    &format!("episodic/notes/{period}/{key}.md"),
+                    front,
+                    &body,
+                )?;
+                w.rep.notes += 1;
+            }
         }
     }
 

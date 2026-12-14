@@ -1,12 +1,11 @@
 //! `/mcp/connect` 시험: 실제 `skills/` 로 도구 등록(DB 없이) + HTTP 로 띄운 라우터에 JSON-RPC 로
-//! 할 일 · Run(가짜 엔진) · 대화(가짜 `claude`) 를 돌린다. DB 시험은 `TTING_OS_TEST_PG_URL` 일 때만.
+//! 할 일 · Run(가짜 엔진) · 대화(가짜 `claude`) 를 돌린다.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use tting_os_config::{Config, Paths};
-use tting_os_db::Db;
 use tting_os_mcp::{ToolRegistry, mcp_router};
 use tting_os_runs::fake::FakeDriver;
 use tting_os_runs::{TICKET_WAIT, service_with};
@@ -122,19 +121,9 @@ async fn tasks_runs_chats_over_http() {
     if !tting_os_platform::runs_shebang_scripts() {
         return;
     }
-    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
-        return;
-    };
+    let t = tting_os_testkit::TestCtx::sqlite("{}").await;
+    let ctx = t.ctx.clone();
     let tmp = tempfile::tempdir().unwrap();
-    let paths = Paths::at(tmp.path().join("home"), repo_root());
-    let ctx = Ctx::for_test(
-        paths,
-        Config::default(),
-        Some(pool),
-        None,
-        None,
-        Default::default(),
-    );
     service_with(&ctx, Arc::new(FakeDriver::default()), TICKET_WAIT);
     let c = serve(registry(&ctx)).await;
 

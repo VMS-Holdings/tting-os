@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 use tting_os_base::{AppError, AppResult, hash::sha256_hex, ids::new_id};
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, FromRow, PgPool};
+use tting_os_db::rusqlite::{Connection, Row, Transaction, params};
+use tting_os_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
 use tting_os_mcp::{
     ToolOutput, ToolRegistry, arg, boolean, enumeration, limit_arg, list_limit, object, req,
     require_str, str_arg, string,
@@ -48,31 +48,35 @@ pub struct NewOutput {
 }
 
 /// 적재. 이미 같은 `idempotency_key` 가 있으면 그 id 를 돌려준다.
-pub async fn enqueue(pool: &PgPool, o: &NewOutput) -> AppResult<String> {
-    let id = new_id();
+pub fn enqueue_in(tx: &Transaction<'_>, o: &NewOutput) -> AppResult<String> {
     let state = if o.held { "held" } else { "queued" };
-    let row: (String,) = sqlx::query_as(
-        "INSERT INTO outputs (id, target, kind, task_id, run_id, account, payload, state, idempotency_key)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-         ON CONFLICT (idempotency_key) DO UPDATE SET idempotency_key = EXCLUDED.idempotency_key
+    scalar(
+        tx,
+        "INSERT INTO outputs (id, target, kind, task_id, run_id, account, payload, state, idempotency_key, created_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
+         ON CONFLICT (idempotency_key) DO UPDATE SET idempotency_key = excluded.idempotency_key
          RETURNING id",
+        params![
+            new_id(),
+            o.target,
+            o.kind,
+            o.task_id,
+            o.run_id,
+            o.account,
+            Json(&o.payload),
+            state,
+            o.idempotency_key,
+            Ms::now()
+        ],
     )
-    .bind(&id)
-    .bind(&o.target)
-    .bind(&o.kind)
-    .bind(&o.task_id)
-    .bind(&o.run_id)
-    .bind(&o.account)
-    .bind(&o.payload)
-    .bind(state)
-    .bind(&o.idempotency_key)
-    .fetch_one(pool)
-    .await
-    .map_err(db_err)?;
-    Ok(row.0)
 }
 
-#[derive(Debug, Clone, Serialize, FromRow)]
+pub async fn enqueue(db: &Store, o: &NewOutput) -> AppResult<String> {
+    let o = o.clone();
+    db.write(move |tx| enqueue_in(tx, &o)).await
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct OutputRow {
     pub id: String,
     pub target: String,
@@ -83,17 +87,38 @@ pub struct OutputRow {
     pub payload: Value,
     pub state: String,
     pub idempotency_key: String,
-    pub attempts: i32,
+    pub attempts: i64,
     pub last_error: Option<String>,
     pub result: Option<Value>,
     pub created_at: DateTime<Utc>,
     pub sent_at: Option<DateTime<Utc>>,
 }
 
+impl OutputRow {
+    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+        Ok(Self {
+            id: r.get("id")?,
+            target: r.get("target")?,
+            kind: r.get("kind")?,
+            task_id: r.get("task_id")?,
+            run_id: r.get("run_id")?,
+            account: r.get("account")?,
+            payload: r.json("payload")?,
+            state: r.get("state")?,
+            idempotency_key: r.get("idempotency_key")?,
+            attempts: r.get("attempts")?,
+            last_error: r.get("last_error")?,
+            result: r.json_opt("result")?,
+            created_at: r.time("created_at")?,
+            sent_at: r.time_opt("sent_at")?,
+        })
+    }
+}
+
 const COLS: &str = "id, target, kind, task_id, run_id, account, payload, state, idempotency_key, attempts, last_error, result, created_at, sent_at";
 const STATES: [&str; 6] = ["held", "queued", "sending", "sent", "failed", "canceled"];
 /// 일시 오류 재시도 상한.
-const MAX_ATTEMPTS: i32 = 5;
+const MAX_ATTEMPTS: i64 = 5;
 /// 한 회차에 꺼내는 건수.
 const TICK_BATCH: i64 = 50;
 const TICK_EVERY: Duration = Duration::from_secs(5);
@@ -104,87 +129,119 @@ const ERROR_CHARS: usize = 300;
 const SETTINGS_ROUTE: &str = "/settings/outputs";
 const CANCELED_NOTICE: &str = "server.notice.output_canceled";
 
-pub async fn list(pool: &PgPool, state: Option<&str>, limit: i64) -> AppResult<Vec<OutputRow>> {
+pub async fn list(db: &Store, state: Option<&str>, limit: i64) -> AppResult<Vec<OutputRow>> {
     if let Some(s) = state
         && !STATES.contains(&s)
     {
         return Err(AppError::invalid(format!("unknown status: {s}")));
     }
-    sqlx::query_as::<_, OutputRow>(&format!(
-        "SELECT {COLS} FROM outputs WHERE ($1::text IS NULL OR state = $1) ORDER BY created_at DESC LIMIT $2"
-    ))
-    .bind(state)
-    .bind(limit.clamp(1, LIST_MAX))
-    .fetch_all(pool)
+    let state = state.map(str::to_owned);
+    db.read(move |c| {
+        all(
+            c,
+            &format!(
+                "SELECT {COLS} FROM outputs WHERE (?1 IS NULL OR state = ?1) ORDER BY created_at DESC LIMIT ?2"
+            ),
+            params![state, limit.clamp(1, LIST_MAX)],
+            OutputRow::from_row,
+        )
+    })
     .await
-    .map_err(db_err)
 }
 
-pub async fn get(pool: &PgPool, id: &str) -> AppResult<OutputRow> {
-    sqlx::query_as::<_, OutputRow>(&format!("SELECT {COLS} FROM outputs WHERE id = $1"))
-        .bind(id)
-        .fetch_optional(pool)
-        .await
-        .map_err(db_err)?
-        .ok_or_else(|| AppError::not_found(format!("output {id}")))
+fn get_in(c: &Connection, id: &str) -> AppResult<OutputRow> {
+    first(
+        c,
+        &format!("SELECT {COLS} FROM outputs WHERE id = ?1"),
+        [id],
+        OutputRow::from_row,
+    )?
+    .ok_or_else(|| AppError::not_found(format!("output {id}")))
 }
+
+pub async fn get(db: &Store, id: &str) -> AppResult<OutputRow> {
+    let id = id.to_owned();
+    db.read(move |c| get_in(c, &id)).await
+}
+
+const STUCK_AFTER: chrono::TimeDelta = chrono::TimeDelta::minutes(10);
+const RECENT_FAILURES: chrono::TimeDelta = chrono::TimeDelta::hours(24);
 
 /// 10분 넘게 queued 인 것 수 (진단).
-pub async fn stuck_queued(pool: &PgPool) -> AppResult<i64> {
-    sqlx::query_scalar(
-        "SELECT count(*)::bigint FROM outputs WHERE state = 'queued' AND created_at < now() - interval '10 minutes'",
-    )
-    .fetch_one(pool)
+pub async fn stuck_queued(db: &Store) -> AppResult<i64> {
+    let before = Ms(Utc::now() - STUCK_AFTER);
+    db.read(move |c| {
+        scalar(
+            c,
+            "SELECT count(*) FROM outputs WHERE state = 'queued' AND created_at < ?1",
+            [before],
+        )
+    })
     .await
-    .map_err(db_err)
 }
 
 /// 24시간 안에 실패한 것 수 (진단).
-pub async fn failed_recent(pool: &PgPool) -> AppResult<i64> {
-    sqlx::query_scalar(
-        "SELECT count(*)::bigint FROM outputs WHERE state = 'failed' AND created_at > now() - interval '24 hours'",
-    )
-    .fetch_one(pool)
+pub async fn failed_recent(db: &Store) -> AppResult<i64> {
+    let since = Ms(Utc::now() - RECENT_FAILURES);
+    db.read(move |c| {
+        scalar(
+            c,
+            "SELECT count(*) FROM outputs WHERE state = 'failed' AND created_at > ?1",
+            [since],
+        )
+    })
     .await
-    .map_err(db_err)
+}
+
+/// `sql` 은 `?1` 에 id 를 받아 바꿀 수 있을 때만 바꾸는 UPDATE. 바꾸지 못했으면 지금 상태로 conflict.
+async fn transition(
+    db: &Store,
+    id: &str,
+    sql: &'static str,
+    action: &'static str,
+) -> AppResult<OutputRow> {
+    let id = id.to_owned();
+    db.write(move |tx| {
+        match first(
+            tx,
+            &format!("{sql} RETURNING {COLS}"),
+            [&id],
+            OutputRow::from_row,
+        )? {
+            Some(r) => Ok(r),
+            None => {
+                let r = get_in(tx, &id)?;
+                Err(AppError::conflict(format!(
+                    "already {}; cannot {action}",
+                    r.state
+                )))
+            }
+        }
+    })
+    .await
 }
 
 /// 아직 보내지 않은 것(held · queued · failed)만 취소된다.
-pub async fn cancel(pool: &PgPool, id: &str) -> AppResult<OutputRow> {
-    let r = sqlx::query_as::<_, OutputRow>(&format!(
+pub async fn cancel(db: &Store, id: &str) -> AppResult<OutputRow> {
+    transition(
+        db,
+        id,
         "UPDATE outputs SET state = 'canceled', last_error = COALESCE(last_error, 'canceled by user')
-         WHERE id = $1 AND state IN ('held','queued','failed') RETURNING {COLS}"
-    ))
-    .bind(id)
-    .fetch_optional(pool)
+         WHERE id = ?1 AND state IN ('held','queued','failed')",
+        "cancel",
+    )
     .await
-    .map_err(db_err)?;
-    match r {
-        Some(r) => Ok(r),
-        None => Err(not_in(pool, id, "cancel").await),
-    }
 }
 
 /// held → queued (사용자 확인).
-pub async fn release(pool: &PgPool, id: &str) -> AppResult<OutputRow> {
-    let r = sqlx::query_as::<_, OutputRow>(&format!(
-        "UPDATE outputs SET state = 'queued' WHERE id = $1 AND state = 'held' RETURNING {COLS}"
-    ))
-    .bind(id)
-    .fetch_optional(pool)
+pub async fn release(db: &Store, id: &str) -> AppResult<OutputRow> {
+    transition(
+        db,
+        id,
+        "UPDATE outputs SET state = 'queued' WHERE id = ?1 AND state = 'held'",
+        "release",
+    )
     .await
-    .map_err(db_err)?;
-    match r {
-        Some(r) => Ok(r),
-        None => Err(not_in(pool, id, "release").await),
-    }
-}
-
-async fn not_in(pool: &PgPool, id: &str, action: &str) -> AppError {
-    match get(pool, id).await {
-        Ok(r) => AppError::conflict(format!("already {}; cannot {action}", r.state)),
-        Err(e) => e,
-    }
 }
 
 /// 루프 상태 (속도제한 창).
@@ -211,14 +268,19 @@ impl Outbox {
         if !cfg.outputs.enabled {
             return Ok(0);
         }
-        let pool = ctx.app()?;
-        let rows = sqlx::query_as::<_, OutputRow>(&format!(
-            "SELECT {COLS} FROM outputs WHERE state = 'queued' ORDER BY created_at LIMIT $1"
-        ))
-        .bind(TICK_BATCH)
-        .fetch_all(pool)
-        .await
-        .map_err(db_err)?;
+        let pool = ctx.app_sqlite()?;
+        let rows = pool
+            .read(|c| {
+                all(
+                    c,
+                    &format!(
+                        "SELECT {COLS} FROM outputs WHERE state = 'queued' ORDER BY created_at LIMIT ?1"
+                    ),
+                    [TICK_BATCH],
+                    OutputRow::from_row,
+                )
+            })
+            .await?;
         let dm_user = cfg.outputs.slack_dm_user.clone();
         let mut sent = 0;
         for row in rows {
@@ -236,12 +298,16 @@ impl Outbox {
                 continue;
             }
             // 다른 회차와 겹치지 않게 선점한다.
-            let claimed = sqlx::query("UPDATE outputs SET state = 'sending', attempts = attempts + 1 WHERE id = $1 AND state = 'queued'")
-                .bind(&row.id)
-                .execute(pool)
-                .await
-                .map_err(db_err)?
-                .rows_affected();
+            let id = row.id.clone();
+            let claimed = pool
+                .write(move |tx| {
+                    exec(
+                        tx,
+                        "UPDATE outputs SET state = 'sending', attempts = attempts + 1 WHERE id = ?1 AND state = 'queued'",
+                        [&id],
+                    )
+                })
+                .await?;
             if claimed == 0 {
                 continue;
             }
@@ -363,7 +429,7 @@ async fn deliver(ctx: &Ctx, row: &OutputRow, dm_user: Option<&str>) -> AppResult
     }
 }
 
-async fn notify_canceled(ctx: &Ctx, pool: &PgPool, row: &OutputRow, why: &str) {
+async fn notify_canceled(ctx: &Ctx, pool: &Store, row: &OutputRow, why: &str) {
     let vars = std::collections::BTreeMap::from([
         ("kind".to_string(), json!(row.kind)),
         ("reason".to_string(), json!(why)),
@@ -393,24 +459,23 @@ async fn notify_canceled(ctx: &Ctx, pool: &PgPool, row: &OutputRow, why: &str) {
 }
 
 async fn set_state(
-    pool: &PgPool,
+    db: &Store,
     id: &str,
     state: &str,
     err: Option<&str>,
     result: Option<Value>,
 ) -> AppResult<()> {
-    sqlx::query(
-        "UPDATE outputs SET state = $2, last_error = COALESCE($3, last_error), result = COALESCE($4, result),
-           sent_at = CASE WHEN $2 = 'sent' THEN now() ELSE sent_at END
-         WHERE id = $1",
-    )
-    .bind(id)
-    .bind(state)
-    .bind(err)
-    .bind(result)
-    .execute(pool)
-    .await
-    .map_err(db_err)?;
+    let (id, state, err) = (id.to_owned(), state.to_owned(), err.map(str::to_owned));
+    db.write(move |tx| {
+        exec(
+            tx,
+            "UPDATE outputs SET state = ?2, last_error = COALESCE(?3, last_error), result = COALESCE(?4, result),
+               sent_at = CASE WHEN ?2 = 'sent' THEN ?5 ELSE sent_at END
+             WHERE id = ?1",
+            params![id, state, err, result.map(Json), Ms::now()],
+        )
+    })
+    .await?;
     Ok(())
 }
 
@@ -428,7 +493,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "outputs.list", |c, a: ListArgs| async move {
         let items = list(
-            c.app()?,
+            c.app_sqlite()?,
             a.state.as_deref(),
             a.limit.unwrap_or(LIST_DEFAULT),
         )
@@ -436,12 +501,12 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(json!({"items": items, "enabled": c.config().outputs.enabled}))
     });
     r.handle(&ctx, "outputs.cancel", |c, a: IdArgs| async move {
-        let row = cancel(c.app()?, &a.id).await?;
+        let row = cancel(c.app_sqlite()?, &a.id).await?;
         c.events.changed("outputs");
         Ok(row)
     });
     r.handle(&ctx, "outputs.release", |c, a: IdArgs| async move {
-        release(c.app()?, &a.id).await?;
+        release(c.app_sqlite()?, &a.id).await?;
         c.events.changed("outputs");
         Ok(json!({"ok": true}))
     });
@@ -499,7 +564,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 idempotency_key: key,
                 held: a.get("hold").and_then(Value::as_bool).unwrap_or(false),
             };
-            let id = enqueue(c.app()?, &o).await?;
+            let id = enqueue(c.app_sqlite()?, &o).await?;
             c.events.changed("outputs");
             let enabled = c.config().outputs.enabled;
             let note = if enabled {
@@ -519,7 +584,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         "list_outputs",
         vec![arg("state", enumeration(&STATES)), limit_arg()],
         |c, a, _| async move {
-            let items = list(c.app()?, str_arg(&a, "state"), list_limit(&a)).await?;
+            let items = list(c.app_sqlite()?, str_arg(&a, "state"), list_limit(&a)).await?;
             let summary = format!("{} outputs", items.len());
             Ok(ToolOutput::new(summary, json!({"items": items})))
         },

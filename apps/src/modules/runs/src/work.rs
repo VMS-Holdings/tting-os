@@ -42,12 +42,12 @@ const CHAT_ACTIONS: [&str; 9] = [
 
 async fn messages(ctx: &Arc<Ctx>, session: &str, limit: i64) -> AppResult<Value> {
     Ok(json!(
-        tting_os_chat::store::messages(ctx.app()?, session, None, limit).await?
+        tting_os_chat::store::messages(ctx.app_sqlite()?, session, None, limit).await?
     ))
 }
 
 async fn overview(ctx: &Arc<Ctx>) -> AppResult<Value> {
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let m = ctx.config().models;
     let runs: Vec<Value> = model::list(pool, &model::ListFilter { state: Some("live".into()), limit: Some(100), ..Default::default() })
         .await?
@@ -72,7 +72,7 @@ async fn overview(ctx: &Arc<Ctx>) -> AppResult<Value> {
 }
 
 async fn inspect(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let target = require_str(a, "target")?;
     let limit = a.get("limit").and_then(Value::as_i64).unwrap_or(100);
     let id = target.trim_start_matches('#');
@@ -134,7 +134,7 @@ fn engine_cmd(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
 
 /// Claude Run/Chat → 다른 엔진(보통 `agy:<id>`)으로 이월.
 async fn handoff(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let target = require_str(a, "target")?.trim_start_matches('#');
     let model = require_str(a, "model")?;
     if !tting_os_base::chat_models::is_valid_model_setting(model) {
@@ -177,7 +177,7 @@ async fn handoff(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
 
 async fn run_control(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
     let svc = service(ctx);
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let action = require_str(a, "action")?;
     let run = || require_str(a, "run");
     Ok(match action {
@@ -226,7 +226,7 @@ async fn run_control(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
 }
 
 async fn chat_control(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     let eng = tting_os_chat::engine(ctx);
     let action = require_str(a, "action")?;
     let session = || require_str(a, "session");
@@ -301,7 +301,7 @@ async fn chat_control(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
 
 async fn task_board(ctx: &Arc<Ctx>) -> AppResult<Value> {
     let items = tasks::list(
-        ctx.app()?,
+        ctx.app_sqlite()?,
         &tasks::ListFilter {
             status: Some("open".into()),
             limit: Some(500),

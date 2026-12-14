@@ -140,7 +140,6 @@ const LOOPS: LoopSetting[] = [
   { name: 'knowledge', server: 'app', every_minutes: 1, default_minutes: 1, min_minutes: 1, max_minutes: 60, enabled: true, weekdays_only: null, model_role: 'judge' },
   { name: 'knowledge_layers', server: 'app', every_minutes: 30, default_minutes: 30, min_minutes: 5, max_minutes: 1440, enabled: true, weekdays_only: null, model_role: 'batch' },
   { name: 'watch', server: 'app', every_minutes: 1, default_minutes: 1, min_minutes: 1, max_minutes: 60, enabled: true, weekdays_only: null, model_role: 'judge' },
-  { name: 'db_backup', server: 'app', every_minutes: 1200, default_minutes: 1200, min_minutes: 60, max_minutes: 10080, enabled: true, weekdays_only: null, model_role: null },
 ]
 
 export default {

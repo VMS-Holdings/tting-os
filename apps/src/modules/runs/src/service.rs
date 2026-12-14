@@ -96,7 +96,7 @@ pub fn service_with(
             if sess.kind != "run" {
                 return Ok(None);
             }
-            let Some(run) = model::by_session(c.app()?, &sess.id).await? else {
+            let Some(run) = model::by_session(c.app_sqlite()?, &sess.id).await? else {
                 return Ok(None);
             };
             Ok(Some(SessionExtras {
@@ -168,14 +168,14 @@ impl RunService {
     }
 
     async fn emit_id(&self, id: &str) -> AppResult<Run> {
-        let r = model::get(self.ctx.app()?, id).await?;
+        let r = model::get(self.ctx.app_sqlite()?, id).await?;
         self.emit(&r);
         Ok(r)
     }
 
     /// Run 하나를 큐에 넣는다 (`run_request` · `runs.start` · 스케줄).
     pub async fn request(self: &Arc<Self>, n: NewRun) -> AppResult<Run> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         if n.note.trim().is_empty() {
             return Err(AppError::invalid("note (the work spec) is empty"));
         }
@@ -226,7 +226,7 @@ impl RunService {
     /// queued → 실행 (15초마다 + 큐에 넣을 때).
     pub async fn tick(self: &Arc<Self>) -> AppResult<usize> {
         let _g = self.tick_lock.lock().await;
-        let pool = self.ctx.app()?.clone();
+        let pool = self.ctx.app_sqlite()?.clone();
         let due = model::due_queued(&pool).await?;
         let n = due.len();
         for run in due {
@@ -241,7 +241,7 @@ impl RunService {
     }
 
     async fn start(self: &Arc<Self>, run: &Run) -> AppResult<()> {
-        let pool = self.ctx.app()?.clone();
+        let pool = self.ctx.app_sqlite()?.clone();
         let task = tasks::get(&pool, &run.task_id).await?;
         let cfg = self.ctx.config();
         let model_id = run
@@ -301,7 +301,7 @@ impl RunService {
 
     /// run-start-message 슬롯 채우기.
     async fn start_message(&self, run: &Run, task: &Item) -> AppResult<String> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         let title = task.title.clone().unwrap_or_default();
         let meta = &task.meta;
         let s = |k: &str| str_arg(meta, k).map(String::from);
@@ -348,7 +348,7 @@ impl RunService {
 
     /// 결과 도구로 끝난 Run 정리: 다른 Run 이 살아 있으면 `pending_result`, 마지막이면 In Review + FinishAsk.
     pub async fn settle(&self, run_id: &str) -> AppResult<Run> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         let run = model::get(pool, run_id).await?;
         let task = tasks::get(pool, &run.task_id).await?;
         if !task.is_open() {
@@ -368,7 +368,7 @@ impl RunService {
 
     /// 실패·버림·미완: 다른 Run 이 없으면 할 일을 `prev_status` 로 되돌린다.
     pub async fn release_task(&self, run: &Run) -> AppResult<()> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         let task = tasks::get(pool, &run.task_id).await?;
         if !task.is_open() || model::other_live(pool, &run.task_id, &run.id).await? > 0 {
             return Ok(());
@@ -385,7 +385,7 @@ impl RunService {
     }
 
     pub async fn fail(&self, run: &Run, error: &str) -> AppResult<Run> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         model::patch(
             pool,
             &run.id,
@@ -407,7 +407,7 @@ impl RunService {
         if !matches!(kind, "done" | "error") {
             return Ok(());
         }
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         let Some(run) = model::by_session(pool, session).await? else {
             return Ok(());
         };
@@ -462,7 +462,7 @@ impl RunService {
 
     /// 서버 기동 시 끊긴 Run 을 이어 간다.
     pub async fn recover(&self) -> AppResult<usize> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         let mut n = 0;
         for run in model::interrupted(pool).await? {
             let session = run.session_id.clone().unwrap_or_default();
@@ -499,7 +499,7 @@ impl RunService {
 
     /// Restart: stopped·failed·done 만. 할 일이 끝났으면 읽기 전용.
     pub async fn restart(self: &Arc<Self>, run_id: &str) -> AppResult<Run> {
-        let pool = self.ctx.app()?.clone();
+        let pool = self.ctx.app_sqlite()?.clone();
         let run = model::get(&pool, run_id).await?;
         if !matches!(run.state.as_str(), "stopped" | "failed" | "done") {
             return Err(AppError::conflict(format!(
@@ -550,7 +550,7 @@ impl RunService {
 
     /// Restart session: 상태·대화는 그대로 두고 최신 스킬·MCP·설정으로 프로세스만 다시.
     pub async fn restart_session(&self, run_id: &str) -> AppResult<Value> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         let run = model::get(pool, run_id).await?;
         if !matches!(run.state.as_str(), "planning" | "working" | "waiting") {
             return Err(AppError::conflict(format!(
@@ -580,7 +580,7 @@ impl RunService {
     }
 
     pub async fn stop(&self, run_id: &str) -> AppResult<Run> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         let run = model::get(pool, run_id).await?;
         if let Some(s) = &run.session_id {
             self.driver().stop(s);
@@ -596,7 +596,7 @@ impl RunService {
 
     /// 초안 받아들이기 → done + 정리.
     pub async fn accept(&self, run_id: &str) -> AppResult<Run> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         let run = model::get(pool, run_id).await?;
         if run.state != "waiting" {
             return Err(AppError::conflict("no draft is waiting"));
@@ -609,7 +609,7 @@ impl RunService {
     }
 
     pub async fn discard(&self, run_id: &str) -> AppResult<Run> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         let run = model::get(pool, run_id).await?;
         if let Some(s) = &run.session_id {
             self.driver().stop(s);
@@ -642,7 +642,7 @@ impl RunService {
 
     /// 사용자 답·후속 지시.
     pub async fn reply(&self, run_id: &str, text: &str) -> AppResult<Run> {
-        let pool = self.ctx.app()?;
+        let pool = self.ctx.app_sqlite()?;
         let run = model::get(pool, run_id).await?;
         let sid = run
             .session_id

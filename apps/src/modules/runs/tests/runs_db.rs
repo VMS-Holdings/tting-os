@@ -1,4 +1,4 @@
-//! Run 상태 머신 DB 시험. `TTING_OS_TEST_PG_URL` 일 때만 돈다. 엔진은 가짜.
+//! Run 상태 머신 DB 시험. 엔진은 가짜.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -7,12 +7,12 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
-use tting_os_db::Db;
+use tting_os_db::Op;
 use tting_os_mcp::{ToolCtx, ToolRegistry};
 use tting_os_runs::fake::FakeDriver;
 use tting_os_runs::{model, service, service_with};
 use tting_os_runtime::Ctx;
-use tting_os_testkit::{Pools, TestCtx};
+use tting_os_testkit::TestCtx;
 
 fn git(dir: &Path, args: &[&str]) {
     let ok = std::process::Command::new("git")
@@ -42,14 +42,7 @@ struct Env {
 }
 
 async fn env() -> Option<Env> {
-    let pool = tting_os_db::testing_db(Db::App).await?;
-    let t = TestCtx::new(
-        "workspaces:\n  - name: acme\n    projects:\n      - name: ads-api\n        git: { url: 'https://github.com/acme/ads-api', branch: main }\n      - name: docs\n        tting: true\n",
-        Pools {
-            app: Some(pool),
-            ..Default::default()
-        },
-    );
+    let t = TestCtx::sqlite("workspaces:\n  - name: acme\n    projects:\n      - name: ads-api\n        git: { url: 'https://github.com/acme/ads-api', branch: main }\n      - name: docs\n        tting: true\n").await;
     let paths = t.paths();
     // project `acme/ads-api` 는 git 이 있고 이미 내려받았다. `acme/docs` 는 git 이 없다.
     let main = paths.project_git_main("acme", "ads-api");
@@ -73,7 +66,7 @@ async fn env() -> Option<Env> {
 
 async fn task(ctx: &Arc<Ctx>, title: &str) -> String {
     tting_os_app::tasks::create(
-        ctx.app().unwrap(),
+        ctx.app_sqlite().unwrap(),
         tting_os_app::tasks::NewTask {
             title: title.into(),
             ..Default::default()
@@ -93,7 +86,7 @@ async fn call(e: &Env, name: &str, args: Value, session: Option<&str>) -> AppRes
 }
 
 async fn run(e: &Env, id: &str) -> model::Run {
-    model::get(e.ctx.app().unwrap(), id).await.unwrap()
+    model::get(e.ctx.app_sqlite().unwrap(), id).await.unwrap()
 }
 
 const WHY: &str = "운영 정책 값이라 사람이 정해야 하고 잘못 고르면 광고 노출량이 바로 달라진다";
@@ -144,7 +137,7 @@ async fn checklist_parallel_runs_pending_and_finish_ask() {
             .any(|(_, m)| m.contains(&a.id) && m.contains("API 캐시 TTL"))
     );
     assert_eq!(
-        tting_os_app::tasks::get(e.ctx.app().unwrap(), &t)
+        tting_os_app::tasks::get(e.ctx.app_sqlite().unwrap(), &t)
             .await
             .unwrap()
             .status
@@ -243,7 +236,7 @@ async fn checklist_parallel_runs_pending_and_finish_ask() {
     let ra = run(&e, &a.id).await;
     assert_eq!(ra.state, "done");
     assert!(ra.pending_result);
-    let item = tting_os_app::tasks::get(e.ctx.app().unwrap(), &t)
+    let item = tting_os_app::tasks::get(e.ctx.app_sqlite().unwrap(), &t)
         .await
         .unwrap();
     assert_eq!(item.status.as_deref(), Some("in_progress"));
@@ -258,14 +251,17 @@ async fn checklist_parallel_runs_pending_and_finish_ask() {
     )
     .await
     .unwrap();
-    let item = tting_os_app::tasks::get(e.ctx.app().unwrap(), &t)
+    let item = tting_os_app::tasks::get(e.ctx.app_sqlite().unwrap(), &t)
         .await
         .unwrap();
     assert_eq!(item.status.as_deref(), Some("in_review"));
     assert!(item.meta.get("finish_ask").is_some());
     assert!(!run(&e, &a.id).await.pending_result);
-    let (n,): (i64,) = tting_os_db::sqlx::query_as("SELECT count(*) FROM outputs")
-        .fetch_one(e.ctx.app().unwrap())
+    let n: i64 = e
+        .ctx
+        .app_sqlite()
+        .unwrap()
+        .read(|c| tting_os_db::scalar(c, "SELECT count(*) FROM outputs", []))
         .await
         .unwrap();
     assert_eq!(n, 0, "Done 을 누르기 전에는 외부 출력이 없다");
@@ -401,7 +397,7 @@ async fn checklist_no_duplicate_run_request() {
     .await
     .unwrap();
     let live = model::list(
-        e.ctx.app().unwrap(),
+        e.ctx.app_sqlite().unwrap(),
         &model::ListFilter {
             task: Some(t.clone()),
             state: Some("live".into()),
@@ -451,7 +447,7 @@ async fn nudges_then_waiting_and_unfinished_restores() {
     )
     .await
     .unwrap();
-    let item = tting_os_app::tasks::get(e.ctx.app().unwrap(), &t)
+    let item = tting_os_app::tasks::get(e.ctx.app_sqlite().unwrap(), &t)
         .await
         .unwrap();
     assert_eq!(item.status.as_deref(), Some("todo"));
@@ -467,7 +463,7 @@ async fn recover_and_schedule() {
     let t = task(&e.ctx, "복구").await;
     let (a, _) = two_runs(&e, &t).await;
     let svc = service(&e.ctx);
-    let pool = e.ctx.app().unwrap();
+    let pool = e.ctx.app_sqlite().unwrap();
     model::patch(
         pool,
         &a.id,
@@ -545,9 +541,16 @@ async fn merge_moves_runs() {
     let moved = run(&e, r["run"].as_str().unwrap()).await;
     assert_eq!(moved.task_id, keep);
     assert_eq!(moved.merged_from.as_deref(), Some("합칠 일"));
+    let db = e.ctx.app_sqlite().unwrap();
+    assert!(tting_os_app::tasks::get(db, &gone).await.is_err());
+    let rows = db.outbox_since(0, 1000).await.unwrap();
+    let has = |table: &str, key: &str, op: Op| {
+        rows.iter()
+            .any(|x| x.table == table && x.key == key && x.op == op)
+    };
     assert!(
-        tting_os_app::tasks::get(e.ctx.app().unwrap(), &gone)
-            .await
-            .is_err()
+        has("runs", &moved.id, Op::Upsert),
+        "Run 이동도 색인에 알린다"
     );
+    assert!(has("items", &gone, Op::Delete));
 }

@@ -7,8 +7,8 @@ use chrono::{DateTime, Days, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, FromRow, PgPool};
+use tting_os_db::rusqlite::{Connection, Row, Transaction, params};
+use tting_os_db::{Json, Ms, RowExt, Store, all, exec, first};
 
 use crate::tasks::{self, Item};
 
@@ -16,7 +16,7 @@ pub(crate) const ACTIONS: [&str; 5] = ["tomorrow", "date", "today", "ignore", "d
 
 const DECISION_COLS: &str = "item_id, action, until, basis_status, reason, prev, decided_at";
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Decision {
     pub item_id: String,
     pub action: String,
@@ -98,118 +98,115 @@ pub(crate) fn effective(d: &Decision, basis_now: Option<&str>, today: NaiveDate)
     }
 }
 
-pub(crate) async fn get(pool: &PgPool, id: &str) -> AppResult<Option<Decision>> {
-    sqlx::query_as::<_, Decision>(&format!(
-        "SELECT {DECISION_COLS} FROM item_decisions WHERE item_id = $1"
-    ))
-    .bind(id)
-    .fetch_optional(pool)
-    .await
-    .map_err(db_err)
+impl Decision {
+    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+        Ok(Self {
+            item_id: r.get("item_id")?,
+            action: r.get("action")?,
+            until: r.get("until")?,
+            basis_status: r.get("basis_status")?,
+            reason: r.get("reason")?,
+            prev: r.json_opt("prev")?,
+            decided_at: r.time("decided_at")?,
+        })
+    }
 }
 
-pub(crate) async fn for_items(pool: &PgPool, ids: &[String]) -> AppResult<Vec<Decision>> {
-    sqlx::query_as::<_, Decision>(&format!(
-        "SELECT {DECISION_COLS} FROM item_decisions WHERE item_id = ANY($1)"
-    ))
-    .bind(ids)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
+pub(crate) fn get(c: &Connection, id: &str) -> AppResult<Option<Decision>> {
+    first(
+        c,
+        &format!("SELECT {DECISION_COLS} FROM item_decisions WHERE item_id = ?1"),
+        [id],
+        Decision::from_row,
+    )
+}
+
+pub(crate) fn for_items(c: &Connection, ids: &[String]) -> AppResult<Vec<Decision>> {
+    all(
+        c,
+        &format!(
+            "SELECT {DECISION_COLS} FROM item_decisions WHERE item_id IN (SELECT value FROM json_each(?1))"
+        ),
+        [Json(ids)],
+        Decision::from_row,
+    )
 }
 
 /// 결정을 적고 할 일 상태를 바꾼다.
 pub(crate) async fn decide(
-    pool: &PgPool,
+    db: &Store,
     id: &str,
     action: &str,
     until: Option<NaiveDate>,
     reason: Option<&str>,
     today: NaiveDate,
 ) -> AppResult<(Item, Decision)> {
-    let item = tasks::get(pool, id).await?;
-    if item.kind != "task" {
-        return Err(AppError::invalid("decisions apply only to tasks"));
-    }
-    let cur = TaskState::of(&item);
-    let (next, until) = plan(&cur, action, until, today)?;
-    let mut tx = pool.begin().await.map_err(db_err)?;
-    let d = sqlx::query_as::<_, Decision>(&format!(
-        "INSERT INTO item_decisions ({DECISION_COLS})
-         VALUES ($1,$2,$3,$4,$5,$6, now())
-         ON CONFLICT (item_id) DO UPDATE SET action = EXCLUDED.action, until = EXCLUDED.until,
-           basis_status = EXCLUDED.basis_status, reason = EXCLUDED.reason,
-           prev = COALESCE(item_decisions.prev, EXCLUDED.prev), decided_at = now()
-         RETURNING {DECISION_COLS}"
-    ))
-    .bind(id)
-    .bind(action)
-    .bind(until)
-    .bind(basis_of(&item))
-    .bind(reason)
-    .bind(json!(cur))
-    .fetch_one(&mut *tx)
+    let (id, action, reason) = (id.to_owned(), action.to_owned(), reason.map(str::to_owned));
+    db.write(move |tx| {
+        let item = tasks::get_in(tx, &id)?;
+        if item.kind != "task" {
+            return Err(AppError::invalid("decisions apply only to tasks"));
+        }
+        let cur = TaskState::of(&item);
+        let (next, until) = plan(&cur, &action, until, today)?;
+        let d = first(
+            tx,
+            &format!(
+                "INSERT INTO item_decisions ({DECISION_COLS})
+                 VALUES (?1,?2,?3,?4,?5,?6,?7)
+                 ON CONFLICT (item_id) DO UPDATE SET action = excluded.action, until = excluded.until,
+                   basis_status = excluded.basis_status, reason = excluded.reason,
+                   prev = COALESCE(item_decisions.prev, excluded.prev), decided_at = excluded.decided_at
+                 RETURNING {DECISION_COLS}"
+            ),
+            params![id, action, until, basis_of(&item), reason, Json(json!(cur)), Ms::now()],
+            Decision::from_row,
+        )?
+        .ok_or_else(|| AppError::internal("decision insert returned no row"))?;
+        apply_state(tx, &id, &next)?;
+        if action == "done" {
+            exec(
+                tx,
+                "UPDATE items SET meta = json_remove(meta, '$.finish_ask') WHERE id = ?1",
+                [&id],
+            )?;
+        }
+        Ok((tasks::get_in(tx, &id)?, d))
+    })
     .await
-    .map_err(db_err)?;
-    apply_state(&mut tx, id, &next).await?;
-    if action == "done" {
-        sqlx::query("UPDATE items SET meta = meta - 'finish_ask' WHERE id = $1")
-            .bind(id)
-            .execute(&mut *tx)
-            .await
-            .map_err(db_err)?;
-    }
-    tx.commit().await.map_err(db_err)?;
-    Ok((tasks::get(pool, id).await?, d))
 }
 
 /// 결정을 지우고 첫 결정 직전 상태로 되돌린다.
-pub(crate) async fn undo(pool: &PgPool, id: &str) -> AppResult<Item> {
-    let d = get(pool, id)
-        .await?
-        .ok_or_else(|| AppError::not_found("no decision to undo"))?;
-    let prev: Option<TaskState> = d.prev.and_then(|v| serde_json::from_value(v).ok());
-    let mut tx = pool.begin().await.map_err(db_err)?;
-    sqlx::query("DELETE FROM item_decisions WHERE item_id = $1")
-        .bind(id)
-        .execute(&mut *tx)
-        .await
-        .map_err(db_err)?;
-    if let Some(p) = prev {
-        apply_state(&mut tx, id, &p).await?;
-    }
-    tx.commit().await.map_err(db_err)?;
-    tasks::get(pool, id).await
+pub(crate) async fn undo(db: &Store, id: &str) -> AppResult<Item> {
+    let id = id.to_owned();
+    db.write(move |tx| {
+        let d = get(tx, &id)?.ok_or_else(|| AppError::not_found("no decision to undo"))?;
+        let prev: Option<TaskState> = d.prev.and_then(|v| serde_json::from_value(v).ok());
+        clear(tx, &id)?;
+        if let Some(p) = prev {
+            apply_state(tx, &id, &p)?;
+        }
+        tasks::get_in(tx, &id)
+    })
+    .await
 }
 
 /// 결정만 지운다 (Move · Done 처럼 사람이 직접 옮겼을 때).
-pub(crate) async fn clear(pool: &PgPool, id: &str) -> AppResult<()> {
-    sqlx::query("DELETE FROM item_decisions WHERE item_id = $1")
-        .bind(id)
-        .execute(pool)
-        .await
-        .map_err(db_err)?;
+pub(crate) fn clear(tx: &Transaction<'_>, id: &str) -> AppResult<()> {
+    exec(tx, "DELETE FROM item_decisions WHERE item_id = ?1", [id])?;
     Ok(())
 }
 
-async fn apply_state(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    id: &str,
-    s: &TaskState,
-) -> AppResult<()> {
+fn apply_state(tx: &Transaction<'_>, id: &str, s: &TaskState) -> AppResult<()> {
     tasks::check_status(&s.status)?;
-    sqlx::query(
-        "UPDATE items SET status = $2, due = $3, updated_at = now(),
-           done_at = CASE WHEN $2 IN ('done','canceled') THEN COALESCE(done_at, now()) ELSE NULL END
-         WHERE id = $1",
-    )
-    .bind(id)
-    .bind(&s.status)
-    .bind(s.due)
-    .execute(&mut **tx)
-    .await
-    .map_err(db_err)?;
-    Ok(())
+    exec(
+        tx,
+        "UPDATE items SET status = ?2, due = ?3, updated_at = ?4,
+           done_at = CASE WHEN ?2 IN ('done','canceled') THEN COALESCE(done_at, ?4) ELSE NULL END
+         WHERE id = ?1",
+        params![id, s.status, s.due, Ms::now()],
+    )?;
+    tasks::touched(tx, id)
 }
 
 #[cfg(test)]

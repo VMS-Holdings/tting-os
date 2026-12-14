@@ -62,8 +62,6 @@
   "loop_desc_knowledge_layers": "Reconstruit les clusters et les agrégats de connaissance",
   "loop_watch": "Vérifications de veille",
   "loop_desc_watch": "Vérifie si les liens des tâches en attente ont changé",
-  "loop_db_backup": "Sauvegarde de la base",
-  "loop_desc_db_backup": "Sauvegarde la base de données de l’application",
   "every_minutes": "Toutes les (min)",
   "minutes_range": "{min}–{max} min · par défaut {def}",
   "weekdays_only": "Jours ouvrés uniquement",

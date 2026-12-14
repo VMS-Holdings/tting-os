@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 use tting_os_base::chat_models::{Engine, engine_of_model};
 use tting_os_base::{AppError, AppResult, ids::new_id, text::clip};
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, FromRow, types::Json};
+use tting_os_db::rusqlite::{Row, params};
+use tting_os_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::NoticeLevel;
 
@@ -40,12 +40,12 @@ const READ_TOOLS: [&str; 9] = [
     "mcp__tting-os-memory",
 ];
 
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Job {
     pub id: String,
     pub title: String,
     pub prompt: String,
-    pub recur: Json<Recur>,
+    pub recur: Recur,
     pub model: Option<String>,
     pub effort: Option<String>,
     pub tools: String,
@@ -55,7 +55,7 @@ pub struct Job {
     pub created_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct JobRun {
     pub id: String,
     pub job_id: String,
@@ -93,18 +93,49 @@ pub struct HistoryArgs {
 }
 
 impl Job {
+    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+        Ok(Self {
+            id: r.get("id")?,
+            title: r.get("title")?,
+            prompt: r.get("prompt")?,
+            recur: r.json("recur")?,
+            model: r.get("model")?,
+            effort: r.get("effort")?,
+            tools: r.get("tools")?,
+            notify: r.get("notify")?,
+            enabled: r.get("enabled")?,
+            last_at: r.time_opt("last_at")?,
+            created_at: r.time("created_at")?,
+        })
+    }
+
     fn baseline(&self) -> DateTime<Utc> {
         self.last_at.unwrap_or(self.created_at)
+    }
+}
+
+impl JobRun {
+    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+        Ok(Self {
+            id: r.get("id")?,
+            job_id: r.get("job_id")?,
+            state: r.get("state")?,
+            origin: r.get("origin")?,
+            output: r.get("output")?,
+            error: r.get("error")?,
+            cost_usd: r.get("cost_usd")?,
+            started_at: r.time("started_at")?,
+            finished_at: r.time_opt("finished_at")?,
+        })
     }
 }
 
 /// 화면 모양: 작업 + 다음 회차 + 마지막 회차
 fn view(job: &Job, last: Option<&JobRun>) -> Value {
     let mut v = json!(job);
-    v["recur"] = json!(job.recur.0);
     v["next_at"] = json!(
         job.enabled
-            .then(|| job.recur.0.next_after(job.baseline()))
+            .then(|| job.recur.next_after(job.baseline()))
             .flatten()
     );
     v["last"] = json!(last);
@@ -112,19 +143,27 @@ fn view(job: &Job, last: Option<&JobRun>) -> Value {
 }
 
 pub async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<Value>> {
-    let pool = ctx.app()?;
-    let jobs = sqlx::query_as::<_, Job>(&format!(
-        "SELECT {JOB_COLS} FROM batch_jobs ORDER BY created_at"
-    ))
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)?;
-    let lasts = sqlx::query_as::<_, JobRun>(&format!(
-        "SELECT DISTINCT ON (job_id) {RUN_COLS} FROM batch_job_runs ORDER BY job_id, started_at DESC"
-    ))
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)?;
+    let (jobs, lasts) = ctx
+        .app_sqlite()?
+        .read(|c| {
+            let jobs = all(
+                c,
+                &format!("SELECT {JOB_COLS} FROM batch_jobs ORDER BY created_at"),
+                [],
+                Job::from_row,
+            )?;
+            let lasts = all(
+                c,
+                &format!(
+                    "SELECT {RUN_COLS} FROM (SELECT *, row_number() OVER (PARTITION BY job_id ORDER BY started_at DESC, rowid DESC) AS n
+                     FROM batch_job_runs) WHERE n = 1"
+                ),
+                [],
+                JobRun::from_row,
+            )?;
+            Ok((jobs, lasts))
+        })
+        .await?;
     Ok(jobs
         .iter()
         .map(|j| view(j, lasts.iter().find(|r| r.job_id == j.id)))
@@ -132,12 +171,18 @@ pub async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<Value>> {
 }
 
 async fn get(ctx: &Arc<Ctx>, id: &str) -> AppResult<Job> {
-    sqlx::query_as::<_, Job>(&format!("SELECT {JOB_COLS} FROM batch_jobs WHERE id = $1"))
-        .bind(id)
-        .fetch_optional(ctx.app()?)
+    let id = id.to_owned();
+    ctx.app_sqlite()?
+        .read(move |c| {
+            first(
+                c,
+                &format!("SELECT {JOB_COLS} FROM batch_jobs WHERE id = ?1"),
+                [&id],
+                Job::from_row,
+            )?
+            .ok_or_else(|| AppError::not_found(format!("scheduled job {id}")))
+        })
         .await
-        .map_err(db_err)?
-        .ok_or_else(|| AppError::not_found(format!("scheduled job {id}")))
 }
 
 pub async fn save(ctx: &Arc<Ctx>, a: SaveArgs) -> AppResult<Value> {
@@ -175,63 +220,58 @@ pub async fn save(ctx: &Arc<Ctx>, a: SaveArgs) -> AppResult<Value> {
     if !["none", "read"].contains(&a.tools.as_str()) {
         return Err(AppError::invalid("tools must be none or read"));
     }
-    let pool = ctx.app()?;
-    let id = match a.id {
-        Some(id) => {
-            let n = sqlx::query(
-                "UPDATE batch_jobs SET title=$2, prompt=$3, recur=$4, model=$5, effort=$6, tools=$7, notify=$8, enabled=$9,
-                   last_at = CASE WHEN recur = $4 THEN last_at ELSE now() END
-                 WHERE id=$1",
-            )
-            .bind(&id)
-            .bind(title)
-            .bind(prompt)
-            .bind(Json(&a.recur))
-            .bind(&model)
-            .bind(&effort)
-            .bind(&a.tools)
-            .bind(a.notify)
-            .bind(a.enabled)
-            .execute(pool)
-            .await
-            .map_err(db_err)?;
-            if n.rows_affected() == 0 {
-                return Err(AppError::not_found(format!("scheduled job {id}")));
+    let args = (
+        title.to_owned(),
+        prompt.to_owned(),
+        Json(a.recur),
+        model,
+        effort,
+        a.tools,
+        a.notify,
+        a.enabled,
+        Ms::now(),
+    );
+    let id = ctx
+        .app_sqlite()?
+        .write(move |tx| {
+            let (title, prompt, recur, model, effort, tools, notify, enabled, now) = args;
+            match a.id {
+                Some(id) => {
+                    let n = exec(
+                        tx,
+                        "UPDATE batch_jobs SET title=?2, prompt=?3, recur=?4, model=?5, effort=?6, tools=?7, notify=?8, enabled=?9,
+                           last_at = CASE WHEN json(recur) = json(?4) THEN last_at ELSE ?10 END
+                         WHERE id=?1",
+                        params![id, title, prompt, recur, model, effort, tools, notify, enabled, now],
+                    )?;
+                    if n == 0 {
+                        return Err(AppError::not_found(format!("scheduled job {id}")));
+                    }
+                    Ok(id)
+                }
+                None => {
+                    let id = new_id();
+                    exec(
+                        tx,
+                        "INSERT INTO batch_jobs (id, title, prompt, recur, model, effort, tools, notify, enabled, created_at)
+                         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+                        params![id, title, prompt, recur, model, effort, tools, notify, enabled, now],
+                    )?;
+                    Ok(id)
+                }
             }
-            id
-        }
-        None => {
-            let id = new_id();
-            sqlx::query(
-                "INSERT INTO batch_jobs (id, title, prompt, recur, model, effort, tools, notify, enabled, created_at)
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now())",
-            )
-            .bind(&id)
-            .bind(title)
-            .bind(prompt)
-            .bind(Json(&a.recur))
-            .bind(&model)
-            .bind(&effort)
-            .bind(&a.tools)
-            .bind(a.notify)
-            .bind(a.enabled)
-            .execute(pool)
-            .await
-            .map_err(db_err)?;
-            id
-        }
-    };
+        })
+        .await?;
     ctx.events.changed("jobs");
     let job = get(ctx, &id).await?;
     Ok(view(&job, last_run(ctx, &id).await?.as_ref()))
 }
 
 pub async fn delete(ctx: &Arc<Ctx>, id: &str) -> AppResult<()> {
-    sqlx::query("DELETE FROM batch_jobs WHERE id = $1")
-        .bind(id)
-        .execute(ctx.app()?)
-        .await
-        .map_err(db_err)?;
+    let id = id.to_owned();
+    ctx.app_sqlite()?
+        .write(move |tx| exec(tx, "DELETE FROM batch_jobs WHERE id = ?1", [&id]))
+        .await?;
     ctx.events.changed("jobs");
     Ok(())
 }
@@ -241,14 +281,22 @@ async fn last_run(ctx: &Arc<Ctx>, id: &str) -> AppResult<Option<JobRun>> {
 }
 
 pub async fn history(ctx: &Arc<Ctx>, id: &str, limit: Option<i64>) -> AppResult<Vec<JobRun>> {
-    sqlx::query_as::<_, JobRun>(&format!(
-        "SELECT {RUN_COLS} FROM batch_job_runs WHERE job_id = $1 ORDER BY started_at DESC LIMIT $2"
-    ))
-    .bind(id)
-    .bind(limit.unwrap_or(HISTORY_DEFAULT).clamp(1, HISTORY_MAX))
-    .fetch_all(ctx.app()?)
-    .await
-    .map_err(db_err)
+    let args = (
+        id.to_owned(),
+        limit.unwrap_or(HISTORY_DEFAULT).clamp(1, HISTORY_MAX),
+    );
+    ctx.app_sqlite()?
+        .read(move |c| {
+            all(
+                c,
+                &format!(
+                    "SELECT {RUN_COLS} FROM batch_job_runs WHERE job_id = ?1 ORDER BY started_at DESC, rowid DESC LIMIT ?2"
+                ),
+                args,
+                JobRun::from_row,
+            )
+        })
+        .await
 }
 
 /// 지금 한 번 돌린다 (기다리지 않고 회차를 돌려준다)
@@ -264,13 +312,17 @@ pub async fn run_now(ctx: &Arc<Ctx>, id: &str) -> AppResult<JobRun> {
 }
 
 async fn running(ctx: &Arc<Ctx>, id: &str) -> AppResult<bool> {
-    let n: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM batch_job_runs WHERE job_id = $1 AND state = 'running'",
-    )
-    .bind(id)
-    .fetch_one(ctx.app()?)
-    .await
-    .map_err(db_err)?;
+    let id = id.to_owned();
+    let n: i64 = ctx
+        .app_sqlite()?
+        .read(move |c| {
+            scalar(
+                c,
+                "SELECT count(*) FROM batch_job_runs WHERE job_id = ?1 AND state = 'running'",
+                [&id],
+            )
+        })
+        .await?;
     Ok(n > 0)
 }
 
@@ -281,18 +333,28 @@ async fn insert_run(
     origin: &str,
     error: Option<&str>,
 ) -> AppResult<JobRun> {
-    sqlx::query_as::<_, JobRun>(&format!(
-        "INSERT INTO batch_job_runs (id, job_id, state, origin, error, started_at, finished_at)
-         VALUES ($1,$2,$3,$4,$5, now(), CASE WHEN $3 = 'running' THEN NULL ELSE now() END) RETURNING {RUN_COLS}"
-    ))
-    .bind(new_id())
-    .bind(job)
-    .bind(state)
-    .bind(origin)
-    .bind(error)
-    .fetch_one(ctx.app()?)
-    .await
-    .map_err(db_err)
+    let args = (
+        new_id(),
+        job.to_owned(),
+        state.to_owned(),
+        origin.to_owned(),
+        error.map(str::to_owned),
+        Ms::now(),
+    );
+    ctx.app_sqlite()?
+        .write(move |tx| {
+            first(
+                tx,
+                &format!(
+                    "INSERT INTO batch_job_runs (id, job_id, state, origin, error, started_at, finished_at)
+                     VALUES (?1,?2,?3,?4,?5,?6, CASE WHEN ?3 = 'running' THEN NULL ELSE ?6 END) RETURNING {RUN_COLS}"
+                ),
+                args,
+                JobRun::from_row,
+            )?
+            .ok_or_else(|| AppError::internal("insert returned no row"))
+        })
+        .await
 }
 
 async fn start(ctx: &Arc<Ctx>, job: Job, origin: &str) -> AppResult<JobRun> {
@@ -320,7 +382,6 @@ async fn finish(
     run_id: &str,
     result: AppResult<(String, f64)>,
 ) -> AppResult<()> {
-    let pool = ctx.app()?;
     let (state, output, error, cost) = match result {
         Ok((text, cost)) => (
             "done",
@@ -330,26 +391,31 @@ async fn finish(
         ),
         Err(e) => ("failed", None, Some(e.to_string()), None),
     };
-    sqlx::query(
-        "UPDATE batch_job_runs SET state=$2, output=$3, error=$4, cost_usd=$5, finished_at=now() WHERE id=$1",
-    )
-    .bind(run_id)
-    .bind(state)
-    .bind(&output)
-    .bind(&error)
-    .bind(cost)
-    .execute(pool)
-    .await
-    .map_err(db_err)?;
-    sqlx::query(
-        "DELETE FROM batch_job_runs WHERE job_id = $1 AND id NOT IN
-           (SELECT id FROM batch_job_runs WHERE job_id = $1 ORDER BY started_at DESC LIMIT $2)",
-    )
-    .bind(&job.id)
-    .bind(KEEP_RUNS)
-    .execute(pool)
-    .await
-    .map_err(db_err)?;
+    let args = (
+        run_id.to_owned(),
+        state,
+        output,
+        error.clone(),
+        cost,
+        Ms::now(),
+        job.id.clone(),
+    );
+    ctx.app_sqlite()?
+        .write(move |tx| {
+            let (run_id, state, output, error, cost, now, job_id) = args;
+            exec(
+                tx,
+                "UPDATE batch_job_runs SET state=?2, output=?3, error=?4, cost_usd=?5, finished_at=?6 WHERE id=?1",
+                params![run_id, state, output, error, cost, now],
+            )?;
+            exec(
+                tx,
+                "DELETE FROM batch_job_runs WHERE job_id = ?1 AND id NOT IN
+                   (SELECT id FROM batch_job_runs WHERE job_id = ?1 ORDER BY started_at DESC, rowid DESC LIMIT ?2)",
+                params![job_id, KEEP_RUNS],
+            )
+        })
+        .await?;
     ctx.events.changed("jobs");
     if job.notify || state == "failed" {
         let (level, key, vars) = match &error {
@@ -374,35 +440,41 @@ async fn finish(
     Ok(())
 }
 
+async fn set_last(db: &Store, id: &str, now: DateTime<Utc>) -> AppResult<()> {
+    let args = (id.to_owned(), Ms(now));
+    db.write(move |tx| exec(tx, "UPDATE batch_jobs SET last_at = ?2 WHERE id = ?1", args))
+        .await?;
+    Ok(())
+}
+
 /// 1분마다: 때가 된 작업을 돌리고, 제때 못 돈 회차는 건너뜀으로 남긴다.
 pub async fn tick(ctx: &Arc<Ctx>, now: DateTime<Utc>) -> AppResult<usize> {
-    let pool = ctx.app()?;
+    let pool = ctx.app_sqlite()?;
     // 서버가 다시 떠서 끊긴 회차
-    sqlx::query(
-        "UPDATE batch_job_runs SET state='failed', error='interrupted by a server restart', finished_at=now()
-         WHERE state='running' AND started_at < now() - make_interval(secs => $1)",
-    )
-    .bind((RUN_TIMEOUT + Duration::from_secs(300)).as_secs_f64())
-    .execute(pool)
-    .await
-    .map_err(db_err)?;
-    let jobs =
-        sqlx::query_as::<_, Job>(&format!("SELECT {JOB_COLS} FROM batch_jobs WHERE enabled"))
-            .fetch_all(pool)
-            .await
-            .map_err(db_err)?;
+    let stale = Utc::now() - (RUN_TIMEOUT + Duration::from_secs(300));
+    let jobs = pool
+        .write(move |tx| {
+            exec(
+                tx,
+                "UPDATE batch_job_runs SET state='failed', error='interrupted by a server restart', finished_at=?1
+                 WHERE state='running' AND started_at < ?2",
+                params![Ms::now(), Ms(stale)],
+            )?;
+            all(
+                tx,
+                &format!("SELECT {JOB_COLS} FROM batch_jobs WHERE enabled"),
+                [],
+                Job::from_row,
+            )
+        })
+        .await?;
     let mut fired = 0;
     for job in jobs {
-        let action = job.recur.0.decide(job.baseline(), now);
+        let action = job.recur.decide(job.baseline(), now);
         if action == Action::Wait {
             continue;
         }
-        sqlx::query("UPDATE batch_jobs SET last_at = $2 WHERE id = $1")
-            .bind(&job.id)
-            .bind(now)
-            .execute(pool)
-            .await
-            .map_err(db_err)?;
+        set_last(pool, &job.id, now).await?;
         if action == Action::Skip {
             insert_run(
                 ctx,

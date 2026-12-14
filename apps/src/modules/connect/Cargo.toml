@@ -16,7 +16,6 @@ tokio.workspace = true
 [dev-dependencies]
 tting-os-chat.workspace = true
 tting-os-runs = { workspace = true, features = ["fake"] }
-tting-os-db = { workspace = true, features = ["testing"] }
 tting-os-platform.workspace = true
 tting-os-config.workspace = true
 tting-os-testkit.workspace = true

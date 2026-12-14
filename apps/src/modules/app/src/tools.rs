@@ -49,7 +49,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         vec![req("ref", string())],
         |c, a, _| async move {
             let id = parse_ref(require_str(&a, "ref")?)?;
-            let d = item::detail(c.app()?, &id).await?;
+            let d = item::detail(c.app_sqlite()?, &id).await?;
             let live = d["live_runs"].as_array().map(Vec::len).unwrap_or(0);
             let summary = format!(
                 "{} {} [{}] · 살아 있는 Run {live}개",
@@ -83,7 +83,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 q: str_arg(&a, "q").map(Into::into),
                 limit: Some(list_limit(&a)),
             };
-            let items: Vec<Value> = tasks::list(c.app()?, &f)
+            let items: Vec<Value> = tasks::list(c.app_sqlite()?, &f)
                 .await?
                 .iter()
                 .map(|i| brief(&i.to_json()))
@@ -170,7 +170,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             arg("status", enumeration(&tasks::STATUSES)),
         ],
         |c, a, _| async move {
-            let pool = c.app()?;
+            let pool = c.app_sqlite()?;
             let id = parse_ref(require_str(&a, "ref")?)?;
             // 빈 문자열은 priority·due 를 지운다 (str_arg 는 빈 문자열을 버리므로 따로 읽는다).
             let raw = |k: &str| a.get(k).and_then(Value::as_str).map(str::to_string);
@@ -273,8 +273,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 .and_then(Value::as_i64)
                 .unwrap_or(SEARCH_LIMIT_DEFAULT)
                 .clamp(1, 100);
-            let v =
-                search::search(c.app()?, require_str(&a, "q")?, sections.as_deref(), limit).await?;
+            let v = search::search(c.app_sqlite()?, require_str(&a, "q")?, sections, limit).await?;
             let counts: Vec<String> = v["sections"]
                 .as_object()
                 .map(|m| {
