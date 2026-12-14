@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_app::tasks::{self, NewTask};
@@ -26,10 +26,13 @@ pub struct Schedule {
     pub model: Option<String>,
     pub created_at: DateTime<Utc>,
     pub recur: Json<Recur>,
+    /// 화면에 보이는 마지막 실행일
+    pub last_fired: Option<NaiveDate>,
     pub last_at: Option<DateTime<Utc>>,
 }
 
-const COLS: &str = "id, title, note, enabled, task_id, role, model, created_at, recur, last_at";
+const COLS: &str =
+    "id, title, note, enabled, task_id, role, model, created_at, recur, last_fired, last_at";
 
 impl Schedule {
     fn baseline(&self) -> DateTime<Utc> {
@@ -143,12 +146,15 @@ pub async fn tick(ctx: &Arc<Ctx>, now: DateTime<Utc>) -> AppResult<usize> {
                     .fetch_one(&pool)
                     .await
                     .map_err(db_err)?;
-                sqlx::query("UPDATE run_schedules SET last_at = $2 WHERE id = $1")
-                    .bind(&s.id)
-                    .bind(now)
-                    .execute(&pool)
-                    .await
-                    .map_err(db_err)?;
+                sqlx::query(
+                    "UPDATE run_schedules SET last_at = $2, last_fired = COALESCE($3, last_fired) WHERE id = $1",
+                )
+                .bind(&s.id)
+                .bind(now)
+                .bind((live == 0).then(|| now.date_naive()))
+                .execute(&pool)
+                .await
+                .map_err(db_err)?;
                 if live > 0 {
                     continue;
                 }
@@ -220,6 +226,7 @@ mod tests {
                 weekdays,
                 at_minute,
             }),
+            last_fired: None,
             last_at: None,
         }
     }

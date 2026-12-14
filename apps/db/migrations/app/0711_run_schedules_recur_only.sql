@@ -1,4 +1,4 @@
--- 반복 예약은 recur · last_at 만 쓴다. 옛 weekly 칸을 recur 로 옮기고 지운다.
+-- 반복 예약 주기는 recur 하나. 옛 weekly 칸을 recur 로 옮기고 지운다.
 UPDATE run_schedules
    SET recur = jsonb_build_object('kind', 'weekly', 'weekdays', to_jsonb(weekdays), 'at_minute', at_minute)
  WHERE recur IS NULL;
@@ -12,5 +12,4 @@ ALTER TABLE run_schedules
   ALTER COLUMN recur SET NOT NULL,
   DROP COLUMN weekdays,
   DROP COLUMN at_minute,
-  DROP COLUMN last_fired,
   DROP COLUMN last_skipped;
