@@ -80,7 +80,7 @@ interface Methods {
   'preview.html': [{ run: string }, { html: string }]
   'schedules.list': [{}, { items: T.Schedule[] }]
   'schedules.save': [
-    { id?: string; title: string; note: string; weekdays: number[]; at_minute: number; recur?: T.Recur; enabled: boolean; role?: string; model?: string },
+    { id?: string; title: string; note: string; recur: T.Recur; enabled: boolean; role?: string; model?: string },
     T.Schedule,
   ]
   'schedules.delete': [{ id: string }, Ok]

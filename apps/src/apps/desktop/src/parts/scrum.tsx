@@ -1,8 +1,7 @@
 // 스크럼 글 고치기: 그 자리에서 고치면 잠시 뒤 app.scrum_save (빈 글이면 만든 글로 돌아간다)
-import { Button, CopyBlock, toast } from '@tting-os/ui'
+import { Button, CopyBlock } from '@tting-os/ui'
 import { Copy, RefreshCw } from 'lucide-react'
 import * as React from 'react'
-import { call, errorText } from '../api'
 import { useT } from '../i18n'
 import { act } from '../shell/data'
 import { copyText } from '../shell/clipboard'
@@ -43,17 +42,13 @@ export function ScrumEditor({
     () =>
       debounce((v: string) => {
         setStatus('saving')
-        call('app.scrum_save', { ...(handle ? { handle } : {}), kind, text: v })
-          .then(() => {
-            dirty.current = false
-            setStatus('saved')
-          })
-          .catch((e: unknown) => {
-            setStatus('dirty')
-            toast(t('common.error', { message: errorText(e) }), { level: 'error' })
-          })
+        void act('app.scrum_save', { ...(handle ? { handle } : {}), kind, text: v }).then((r) => {
+          if (r === undefined) return setStatus('dirty')
+          dirty.current = false
+          setStatus('saved')
+        })
       }, SCRUM_SAVE_MS),
-    [handle, kind, t],
+    [handle, kind],
   )
   // 떠날 때 기다리던 저장은 바로
   React.useEffect(() => () => save.flush(), [save])

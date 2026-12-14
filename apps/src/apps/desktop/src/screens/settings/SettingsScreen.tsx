@@ -1,7 +1,7 @@
 // 설정: 왼쪽 위 ← 뒤로 · 제목 · 검색, 무리별 메뉴 | 가운데 정렬 본문.
 // 메뉴는 주소 #/settings?tab=<id> 로도 연다.
 import * as React from 'react'
-import { Input, ScrollArea, SidebarItem, SidebarSection } from '@tting-os/ui'
+import { ErrorLine, Input, ScrollArea, SidebarItem, SidebarSection } from '@tting-os/ui'
 import { ArrowLeft, Bot, Briefcase, Cable, Cpu, Database, Layers, Palette, Puzzle, Search, SlidersHorizontal, Stethoscope, Store, Terminal, UserRound, Wrench } from 'lucide-react'
 import { type MsgKey, useT } from '../../i18n'
 import { AdvancedPage } from './AdvancedPage'
@@ -16,6 +16,7 @@ import { PluginsPage } from './PluginsPage'
 import { ToolsPage } from './ToolsPage'
 import { AccountPage, MarketplacePage } from './TtingPages'
 import { VaultsPage } from './VaultsPage'
+import { useSettings } from './useSettings'
 import { WorkPage } from './WorkPage'
 
 const MENU_IDS = ['account', 'appearance', 'general', 'agents', 'models', 'work', 'batch', 'vaults', 'connections', 'plugins', 'marketplace', 'tools', 'diagnostics', 'advanced'] as const
@@ -66,6 +67,7 @@ const GROUPS = ['personal', 'work', 'connect', 'system'] as const
 export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu: (m: MenuId) => void; onBack: () => void }) {
   const t = useT()
   const setMenu = onMenu
+  const settings = useSettings()
   const [q, setQ] = React.useState('')
 
   React.useEffect(() => {
@@ -114,6 +116,13 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
         </ScrollArea>
       </aside>
       <ScrollArea className="flex-1">
+        {settings.error && !settings.data ? (
+          <div className="mx-auto w-full max-w-page-form px-6 py-8">
+            <ErrorLine onRetry={settings.reload} retryLabel={t('common.retry')}>
+              {settings.error}
+            </ErrorLine>
+          </div>
+        ) : null}
         {menu === 'account' ? <AccountPage /> : null}
         {menu === 'appearance' ? <AppearancePage /> : null}
         {menu === 'general' ? <GeneralPage /> : null}

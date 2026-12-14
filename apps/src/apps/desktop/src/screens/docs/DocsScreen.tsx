@@ -2,11 +2,11 @@ import { EmptyState, MarkedFigure, Markdown, PageHeader, ScrollArea, SidebarItem
 import { BookOpen } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
-import { type MsgKey, t, useT } from '../../i18n'
+import { t, useT } from '../../i18n'
 import { go, type ScreenProps } from '../../shell/nav'
-import { guides, linkSlug, shotOf } from './docs-data'
+import { guides, isGroup, linkSlug, shotOf } from './docs-data'
 
-const groupLabel = (g: string) => (/^[a-z]+$/.test(g) ? t(`docs.group_${g}` as MsgKey) : g)
+const groupLabel = (g: string) => (isGroup(g) ? t(`docs.group_${g}`) : g)
 
 // 앱 내장 가이드: 왼쪽 무리별 목록, 오른쪽 본문 + 마크 그림
 export default function DocsScreen({ route }: ScreenProps) {

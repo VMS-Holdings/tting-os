@@ -32,6 +32,7 @@ function parseFrontmatter(raw: string): { meta: Record<string, string>; body: st
 
 // 무리 순서 (6개). 머리말 group 은 이 id 중 하나
 const GROUP_ORDER = ['start', 'work', 'runs', 'knowledge', 'auto', 'settings'] as const
+export const isGroup = (g: string): g is (typeof GROUP_ORDER)[number] => (GROUP_ORDER as readonly string[]).includes(g)
 
 /** 앱 언어 → en → index.md 순으로 고른 가이드 목록 */
 export function guides(): Guide[] {

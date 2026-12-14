@@ -38,7 +38,7 @@ export const SHORTCUTS: Shortcut[] = [
 ]
 
 /** 숫자 키 → 화면 (8·9 는 플러그인 메뉴) */
-export const NUMBER_SCREENS: Record<string, ScreenId> = {
+export const NUMBER_SCREENS: Record<string, Extract<ScreenId, 'today' | 'tasks' | 'notes' | 'rooms' | 'graph' | 'trigger' | 'members'>> = {
   '1': 'today',
   '2': 'tasks',
   '3': 'notes',

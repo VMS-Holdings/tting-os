@@ -35,43 +35,34 @@ import { fmtMinute, toLocal } from './time'
 
 export const useSchedules = (active: boolean) => useLatest('schedules.list', {}, { active, scopes: ['schedules'] })
 
-/** 예전 서버가 recur 를 안 줘도 weekdays · at_minute 로 읽는다 */
-const recurOfSchedule = (s: Schedule) => s.recur ?? { kind: 'weekly' as const, weekdays: s.weekdays, at_minute: s.at_minute }
-
-export function ScheduleList({
-  q,
-  active,
-  onEdit,
-}: {
-  q: ReturnType<typeof useSchedules>
-  active: boolean
-  onEdit: (s: Schedule) => void
-}) {
+/** flat: 설정 묶음 안에 카드 없이 행으로 놓는다 */
+export function ScheduleList({ q, active, flat, onEdit }: { q: ReturnType<typeof useSchedules>; active: boolean; flat?: boolean; onEdit: (s: Schedule) => void }) {
   const t = useT()
   const roles = useRoles(active)
-  if (q.error && !q.data) return <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>{q.error}</ErrorLine>
-  if (!q.data) return <SkeletonList />
+  const pad = flat ? 'px-4 py-3' : undefined
+  if (q.error && !q.data)
+    return (
+      <div className={pad}>
+        <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>
+          {q.error}
+        </ErrorLine>
+      </div>
+    )
+  if (!q.data) return <SkeletonList className={pad} />
   if (!q.data.items.length) return <EmptyState icon={<CalendarClock />} title={t('trigger.no_schedules')} compact />
-  return (
-    <div className="flex flex-col gap-2">
-      {q.data.items.map((s) => (
-        <ScheduleRow key={s.id} s={s} roles={roles} onEdit={() => onEdit(s)} reload={q.reload} />
-      ))}
-    </div>
-  )
+  const rows = q.data.items.map((s) => <ScheduleRow key={s.id} s={s} roles={roles} flat={flat} onEdit={() => onEdit(s)} reload={q.reload} />)
+  return flat ? rows : <div className="flex flex-col gap-2">{rows}</div>
 }
 
-function ScheduleRow({ s, roles, onEdit, reload }: { s: Schedule; roles: RoleSetting[]; onEdit: () => void; reload: () => void }) {
+function ScheduleRow({ s, roles, flat, onEdit, reload }: { s: Schedule; roles: RoleSetting[]; flat?: boolean; onEdit: () => void; reload: () => void }) {
   const t = useT()
   const [del, setDel] = React.useState(false)
-  const recur = recurOfSchedule(s)
+  const recur = s.recur
   const save = (enabled: boolean) =>
     act('schedules.save', {
       id: s.id,
       title: s.title,
       note: s.note ?? '',
-      weekdays: s.weekdays,
-      at_minute: s.at_minute,
       recur,
       enabled,
       ...(s.role ? { role: s.role } : {}),
@@ -79,14 +70,10 @@ function ScheduleRow({ s, roles, onEdit, reload }: { s: Schedule; roles: RoleSet
     }).then((r) => r && reload())
   const local = recur.kind === 'weekly' ? toLocal(recur.weekdays, recur.at_minute) : null
   const next = s.enabled ? nextLabel(s.next_at) : null
-  return (
-    <Card interactive className="flex items-start gap-4 px-4 py-3" onClick={onEdit}>
+  const body = (
+    <>
       <div className="w-16 shrink-0 pt-0.5">
-        {local ? (
-          <div className="text-body font-semibold text-ink tabular-nums">{fmtMinute(local.minute)}</div>
-        ) : (
-          <Repeat className="size-4 text-ink2" aria-hidden />
-        )}
+        {local ? <div className="text-body font-semibold text-ink tabular-nums">{fmtMinute(local.minute)}</div> : <Repeat className="size-4 text-ink2" aria-hidden />}
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
@@ -132,6 +119,15 @@ function ScheduleRow({ s, roles, onEdit, reload }: { s: Schedule; roles: RoleSet
         danger
         onConfirm={() => void act('schedules.delete', { id: s.id }).then((r) => r !== undefined && reload())}
       />
+    </>
+  )
+  return flat ? (
+    <div className="flex cursor-default items-start gap-4 px-4 py-3 first:rounded-t-xl last:rounded-b-xl hover:bg-hover" onClick={onEdit}>
+      {body}
+    </div>
+  ) : (
+    <Card interactive className="flex items-start gap-4 px-4 py-3" onClick={onEdit}>
+      {body}
     </Card>
   )
 }
@@ -144,24 +140,21 @@ export function ScheduleDialog({ initial, active, onClose, onSaved }: { initial:
   const roles = useRoles(active)
   const [title, setTitle] = React.useState(initial.title ?? '')
   const [note, setNote] = React.useState(initial.note ?? '')
-  const [draft, setDraft] = React.useState(() =>
-    draftOf(initial.recur ?? (initial.weekdays ? { kind: 'weekly', weekdays: initial.weekdays, at_minute: initial.at_minute ?? 0 } : undefined)),
-  )
+  const [draft, setDraft] = React.useState(() => draftOf(initial.recur))
   const [role, setRole] = React.useState(initial.role ?? NO_ROLE)
   const [model, setModel] = React.useState<string | undefined>(initial.model ?? undefined)
   const [enabled, setEnabled] = React.useState(initial.enabled ?? true)
   const recur = recurOf(draft)
   const valid = !!title.trim() && !!note.trim() && recur !== null
   // 지워진 내 역할로 잡힌 예약도 그 이름을 그대로 보여 준다
-  const roleList = role === NO_ROLE || roles.some((r) => r.name === role) ? roles : [...roles, { name: role, title: role, builtin: false, model: '', effort: '' as const, skill: '' }]
+  const roleList =
+    role === NO_ROLE || roles.some((r) => r.name === role) ? roles : [...roles, { name: role, title: role, builtin: false, model: '', effort: '' as const, skill: '' }]
   const save = async () => {
     if (!valid || !recur) return
     const r = await act('schedules.save', {
       ...(initial.id ? { id: initial.id } : {}),
       title: title.trim(),
       note: note.trim(),
-      weekdays: recur.kind === 'weekly' ? recur.weekdays : [],
-      at_minute: recur.kind === 'weekly' ? recur.at_minute : 0,
       recur,
       enabled,
       ...(role !== NO_ROLE ? { role } : {}),
@@ -196,12 +189,7 @@ export function ScheduleDialog({ initial, active, onClose, onSaved }: { initial:
           <RecurField value={draft} onChange={setDraft} idPrefix="sc" />
           <div className="grid grid-cols-2 gap-3">
             <Field label={t('trigger.role')}>
-              <Select
-                aria-label={t('trigger.role')}
-                value={role}
-                onValueChange={setRole}
-                options={[{ value: NO_ROLE, label: t('trigger.role_none') }, ...roleOptions(roleList)]}
-              />
+              <Select aria-label={t('trigger.role')} value={role} onValueChange={setRole} options={[{ value: NO_ROLE, label: t('trigger.role_none') }, ...roleOptions(roleList)]} />
             </Field>
             <Field label={t('common.model')}>
               <ModelPicker

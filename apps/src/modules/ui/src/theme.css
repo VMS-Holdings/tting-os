@@ -85,7 +85,6 @@
   --spacing-field-sm: 220px;
   --spacing-field: 260px;
   --spacing-row-actions: 84px;
-  --spacing-check-indent: 156px;
 
   /* 손가락(pointer: coarse)으로 누르는 자리 최소 크기 (tap-target) */
   --spacing-touch: 44px;

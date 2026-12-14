@@ -76,9 +76,10 @@ export interface NotesResult {
   slack_text: string
 }
 
+export type TimelineKind = 'created' | 'done' | 'run' | 'chat' | 'memo' | 'review'
 export interface TimelineEntry {
   at: string
-  kind: string
+  kind: TimelineKind
   title: string
   person?: string | null
   ref?: string | null
@@ -332,9 +333,6 @@ export interface Schedule {
   id: string
   title: string
   note: string | null
-  weekdays: number[]
-  at_minute: number
-  /** 늘 채워진다 (예전 예약은 weekdays · at_minute 로 만든 weekly) */
   recur: Recur
   enabled: boolean
   role: string | null
@@ -427,7 +425,7 @@ export interface DuplicateCheck {
     id: string
     ref: string
     title: string
-    status: string
+    status: TaskStatus | null
     score: number
     /** 채널별 점수 (lexical · semantic · ...) */
     channels: Record<string, number>
@@ -492,11 +490,14 @@ export interface KgSettings {
 }
 
 
+export const WATCH_STATES = ['wait', 'pause', 'done'] as const
+export type WatchState = (typeof WATCH_STATES)[number]
+
 export interface Watch {
   id: string
   task_id: string
   schedule: string
-  state: 'wait' | 'pause' | 'done' | string
+  state: WatchState
   auto: boolean
   next_due: string | null
   last_checked: string | null
@@ -711,7 +712,6 @@ export interface MarketSearch {
 }
 
 interface SkuRequirement {
-  key: string
   refKind: string
   nameHint: string
   description: string | null

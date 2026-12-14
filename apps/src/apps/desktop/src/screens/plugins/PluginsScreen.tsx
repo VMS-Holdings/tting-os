@@ -11,6 +11,7 @@ import {
   Input,
   KeyValue,
   ListRow,
+  PageHeader,
   ScrollArea,
   Section,
   SkeletonList,
@@ -22,11 +23,10 @@ import {
 } from '@tting-os/ui'
 import { ArrowLeft, BookOpen, Puzzle, RefreshCw, Search } from 'lucide-react'
 import * as React from 'react'
-import { call } from '../../api'
 import type { McpClient, PluginItem } from '../../api-types'
 import { tKey, useT } from '../../i18n'
 import { copyText } from '../../shell/clipboard'
-import { useLatest } from '../../shell/data'
+import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
 import { PermissionList, usePluginActions } from './actions'
 import { type Entry, mergeEntries } from './model'
@@ -55,63 +55,69 @@ export default function PluginsScreen({ route, active }: ScreenProps) {
 
   const refresh = async () => {
     setRefreshing(true)
-    try {
-      catalog.set(await call('plugins.catalog', { refresh: true }))
-      list.reload()
-    } finally {
-      setRefreshing(false)
-    }
+    const r = await act('plugins.catalog', { refresh: true })
+    if (r) catalog.set(r)
+    list.reload()
+    setRefreshing(false)
   }
 
   const selected = route.key ? entries.find((e) => e.id === route.key) : undefined
-  if (route.key && selected) {
-    return (
-      <>
-        <PluginDetail entry={selected} actions={actions} repo={catalog.data?.registry.repo} />
-        {actions.dialog}
-      </>
-    )
-  }
-
+  const detail = !!(route.key && selected)
   const needle = q.trim().toLowerCase()
   const shown = entries.filter((e) => !needle || `${e.name} ${e.description} ${e.id}`.toLowerCase().includes(needle))
   const reg = catalog.data?.registry
   return (
-    <ScrollArea className="flex-1">
-      <div className="mx-auto flex w-full max-w-page-wide flex-col gap-5 px-6 py-6">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as 'plugins' | 'skills')}>
-          <TabsList variant="segment">
-            <TabsTrigger value="plugins">{t('plugins.tab_plugins')}</TabsTrigger>
-            <TabsTrigger value="skills">{t('plugins.tab_skills')}</TabsTrigger>
-          </TabsList>
-        </Tabs>
-        <div className="flex items-end gap-3">
-          <div className="min-w-0 flex-1">
-            <h1 className="text-title font-semibold text-ink">{t(tab === 'plugins' ? 'plugins.title' : 'plugins.skills_title')}</h1>
-            <p className="mt-0.5 text-sub text-ink2">{t(tab === 'plugins' ? 'plugins.description' : 'plugins.skills_description')}</p>
+    <div className="flex h-full min-h-0 flex-col">
+      <PageHeader
+        title={t(detail || tab === 'plugins' ? 'plugins.title' : 'plugins.skills_title')}
+        description={detail ? undefined : t(tab === 'plugins' ? 'plugins.description' : 'plugins.skills_description')}
+        actions={
+          detail ? undefined : (
+            <IconButton label={t('plugins.refresh')} onClick={() => void refresh()} disabled={refreshing}>
+              <RefreshCw className={cn(refreshing && 'animate-spin')} />
+            </IconButton>
+          )
+        }
+        tabs={
+          detail ? undefined : (
+            <Tabs value={tab} onValueChange={(v) => setTab(v === 'skills' ? 'skills' : 'plugins')}>
+              <TabsList variant="segment" className="mb-2">
+                <TabsTrigger value="plugins">{t('plugins.tab_plugins')}</TabsTrigger>
+                <TabsTrigger value="skills">{t('plugins.tab_skills')}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          )
+        }
+      />
+      {selected && detail ? (
+        <PluginDetail entry={selected} actions={actions} repo={catalog.data?.registry.repo} />
+      ) : (
+        <ScrollArea className="flex-1">
+          <div className="mx-auto flex w-full max-w-page-wide flex-col gap-5 px-6 py-6">
+            <Input icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('plugins.search')} aria-label={t('plugins.search')} />
+            {list.data?.dev ? <Banner tone="warn">{t('plugins.dev_banner')}</Banner> : null}
+            {reg?.stale ? <Banner tone="warn">{t('plugins.registry_stale')}</Banner> : null}
+            {reg?.error ? (
+              <ErrorLine onRetry={() => void refresh()} retryLabel={t('common.retry')}>
+                {reg.error.key ? tKey(reg.error.key, reg.error.vars) : reg.error.message}
+              </ErrorLine>
+            ) : null}
+            {list.error ? (
+              <ErrorLine onRetry={reload} retryLabel={t('common.retry')}>
+                {list.error}
+              </ErrorLine>
+            ) : null}
+            {!list.data && list.loading ? <SkeletonList rows={4} /> : null}
+            {tab === 'plugins' ? (
+              <PluginGrid entries={shown} actions={actions} />
+            ) : (
+              <SkillList items={(list.data?.items ?? []).filter((p) => !needle || p.name.toLowerCase().includes(needle))} />
+            )}
           </div>
-          <IconButton label={t('plugins.refresh')} onClick={() => void refresh()} disabled={refreshing}>
-            <RefreshCw className={cn(refreshing && 'animate-spin')} />
-          </IconButton>
-        </div>
-        <Input icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('plugins.search')} aria-label={t('plugins.search')} />
-        {list.data?.dev ? <Banner tone="warn">{t('plugins.dev_banner')}</Banner> : null}
-        {reg?.stale ? <Banner tone="warn">{t('plugins.registry_stale')}</Banner> : null}
-        {reg?.error ? (
-          <ErrorLine onRetry={() => void refresh()} retryLabel={t('common.retry')}>
-            {reg.error.key ? tKey(reg.error.key, reg.error.vars) : reg.error.message}
-          </ErrorLine>
-        ) : null}
-        {list.error ? <ErrorLine onRetry={reload} retryLabel={t('common.retry')}>{list.error}</ErrorLine> : null}
-        {!list.data && list.loading ? <SkeletonList rows={4} /> : null}
-        {tab === 'plugins' ? (
-          <PluginGrid entries={shown} actions={actions} />
-        ) : (
-          <SkillList items={(list.data?.items ?? []).filter((p) => !needle || p.name.toLowerCase().includes(needle))} />
-        )}
-      </div>
+        </ScrollArea>
+      )}
       {actions.dialog}
-    </ScrollArea>
+    </div>
   )
 }
 
@@ -121,7 +127,7 @@ function PluginGrid({ entries, actions }: { entries: Entry[]; actions: ReturnTyp
   return (
     <>
       {CATEGORIES.map((cat) => {
-        const items = entries.filter((e) => (CATEGORIES as readonly string[]).includes(e.category) ? e.category === cat : cat === 'other')
+        const items = entries.filter((e) => ((CATEGORIES as readonly string[]).includes(e.category) ? e.category === cat : cat === 'other'))
         if (!items.length) return null
         return (
           <section key={cat} className="flex flex-col gap-2">
@@ -220,7 +226,7 @@ function PluginDetail({ entry, actions, repo }: { entry: Entry; actions: ReturnT
         <div className="flex items-start gap-4">
           <PluginIcon />
           <div className="min-w-0 flex-1">
-            <h1 className="text-title font-semibold text-ink">{entry.name}</h1>
+            <h2 className="text-title font-semibold text-ink">{entry.name}</h2>
             <p className="mt-0.5 text-sub text-ink2">{entry.description}</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -236,12 +242,7 @@ function PluginDetail({ entry, actions, repo }: { entry: Entry; actions: ReturnT
                 <Button size="sm" onClick={() => go({ screen: 'settings', tab: 'plugins' })}>
                   {t('plugins.settings')}
                 </Button>
-                <Switch
-                  checked={!!p.enabled}
-                  disabled={busy || p.dev}
-                  onCheckedChange={(on) => void actions.toggle(entry.id, on)}
-                  aria-label={t('plugins.enabled')}
-                />
+                <Switch checked={!!p.enabled} disabled={busy || p.dev} onCheckedChange={(on) => void actions.toggle(entry.id, on)} aria-label={t('plugins.enabled')} />
                 {!p.dev ? (
                   <Button size="sm" variant="danger" disabled={busy} onClick={() => setConfirmRemove(true)}>
                     {t('plugins.remove')}
@@ -273,13 +274,7 @@ function PluginDetail({ entry, actions, repo }: { entry: Entry; actions: ReturnT
                 <ListRow
                   key={s}
                   title={s}
-                  onClick={() =>
-                    p?.builtin
-                      ? go({ screen: (p.screens?.[i] ?? 'today') as 'today' })
-                      : p?.enabled && p.ui
-                        ? go({ screen: 'plugin', key: entry.id })
-                        : undefined
-                  }
+                  onClick={() => (p?.builtin ? go({ screen: (p.screens?.[i] ?? 'today') as 'today' }) : p?.enabled && p.ui ? go({ screen: 'plugin', key: entry.id }) : undefined)}
                 />
               ))}
             </div>

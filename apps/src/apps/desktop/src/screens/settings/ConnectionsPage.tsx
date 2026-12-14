@@ -7,6 +7,7 @@ import {
   Dialog,
   DialogContent,
   Dot,
+  ErrorLine,
   Field,
   IconButton,
   Input,
@@ -82,6 +83,11 @@ export function ConnectionsPage() {
 
   return (
     <SettingsPage title={t('settings.menu.connections')} description={t('settings.menu_desc.connections')}>
+      {list.error && !data ? (
+        <ErrorLine onRetry={list.reload} retryLabel={t('common.retry')}>
+          {list.error}
+        </ErrorLine>
+      ) : null}
       <SettingsSection title={t('settings.connections.services')}>
         {(data?.providers ?? []).map((p) => (
           <React.Fragment key={p.id}>

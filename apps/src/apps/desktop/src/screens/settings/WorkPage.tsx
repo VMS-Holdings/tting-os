@@ -3,9 +3,6 @@ import {
   AlertDialog,
   Badge,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
   Dialog,
   DialogContent,
   ErrorLine,
@@ -13,7 +10,6 @@ import {
   FilterChip,
   IconButton,
   Input,
-  ListRow,
   ModelPicker,
   Select,
   SkeletonList,
@@ -28,7 +24,7 @@ import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts
 import { BUILTIN_ROLES, roleLabel } from '../../parts/roles'
 import { act, useLatest } from '../../shell/data'
 import { SkillEditor } from './SkillEditor'
-import { SettingsPage } from './parts'
+import { SettingsPage, SettingsRow, SettingsSection } from './parts'
 
 const ROLE_EXAMPLE = 'reviewer'
 
@@ -45,15 +41,11 @@ const SKILL_NAMES: Record<string, MsgKey> = {
 }
 
 const effortLabel = (e: Effort) => (e ? t(`work.effort_${e}`) : t('work.effort_default'))
-const effortOptions = (efforts: WorkDesign['efforts']) => [
-  { value: DEFAULT, label: t('work.effort_default') },
-  ...efforts.map((e) => ({ value: e, label: effortLabel(e) })),
-]
+const effortOptions = (efforts: WorkDesign['efforts']) => [{ value: DEFAULT, label: t('work.effort_default') }, ...efforts.map((e) => ({ value: e, label: effortLabel(e) }))]
 const toEffort = (v: string, efforts: WorkDesign['efforts']): Effort => efforts.find((e) => e === v) ?? ''
 
 /** mcp__tting-os__queue_output → tting-os:queue_output · mcp__tting-os(서버 전체) → tting-os:* */
-const toolLabel = (name: string) =>
-  name.startsWith('mcp__') && !name.slice(5).includes('__') ? `${name.slice(5)}:*` : name.replace(/^mcp__(.+?)__/, '$1:')
+const toolLabel = (name: string) => (name.startsWith('mcp__') && !name.slice(5).includes('__') ? `${name.slice(5)}:*` : name.replace(/^mcp__(.+?)__/, '$1:'))
 
 export function WorkPage() {
   const t = useT()
@@ -63,7 +55,9 @@ export function WorkPage() {
   if (q.error && !q.data)
     return (
       <SettingsPage {...head}>
-        <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>{q.error}</ErrorLine>
+        <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>
+          {q.error}
+        </ErrorLine>
       </SettingsPage>
     )
   if (!q.data)
@@ -80,41 +74,16 @@ export function WorkPage() {
   }
   return (
     <SettingsPage {...head}>
-      <div className="flex flex-col gap-4">
-        {AREAS.map((a) => (
-          <AreaCard key={a} area={a} d={d} onSaved={(next) => apply(next, t('work.area_saved', { area: t(`work.area_${a}`) }))} onEditSkill={setSkill} />
-        ))}
-        <RolesCard d={d} onSaved={apply} onEditSkill={setSkill} />
-        {skill ? <SkillEditor id={skill} onClose={() => setSkill(null)} /> : null}
-      </div>
+      {AREAS.map((a) => (
+        <AreaSection key={a} area={a} d={d} onSaved={(next) => apply(next, t('work.area_saved', { area: t(`work.area_${a}`) }))} onEditSkill={setSkill} />
+      ))}
+      <RolesSection d={d} onSaved={apply} onEditSkill={setSkill} />
+      {skill ? <SkillEditor id={skill} onClose={() => setSkill(null)} /> : null}
     </SettingsPage>
   )
 }
 
-/** 라벨 · 설명이 위, 컨트롤이 아래인 설정 행 (칩처럼 넓은 컨트롤) */
-function StackRow({ label, hint, children }: { label: React.ReactNode; hint?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2 py-2.5">
-      <div>
-        <div className="text-sub font-medium text-ink">{label}</div>
-        {hint ? <div className="mt-0.5 text-meta text-ink2">{hint}</div> : null}
-      </div>
-      {children}
-    </div>
-  )
-}
-
-function AreaCard({
-  area,
-  d,
-  onSaved,
-  onEditSkill,
-}: {
-  area: WorkArea
-  d: WorkDesign
-  onSaved: (next: WorkDesign | undefined) => void
-  onEditSkill: (id: string) => void
-}) {
+function AreaSection({ area, d, onSaved, onEditSkill }: { area: WorkArea; d: WorkDesign; onSaved: (next: WorkDesign | undefined) => void; onEditSkill: (id: string) => void }) {
   const t = useT()
   const s = d.areas[area]
   const set = async (p: { model?: string; effort?: Effort; ask?: string[]; deny?: string[] }) => onSaved(await act('agents.set_area', { area, ...p }))
@@ -124,32 +93,34 @@ function AreaCard({
   }
   const follows = area === 'task_chat' && !!s.follows
   return (
-    <Card data-area={area}>
-      <CardHeader title={t(`work.area_${area}`)} description={t(`work.area_desc_${area}`)} />
-      <CardBody className="flex flex-col divide-y divide-line">
-        <Field inline label={t('work.model')} hint={t(`work.model_hint_${area}`)}>
-          <ModelPicker
-            className="w-60"
-            value={follows ? DEFAULT : s.model}
-            onChange={(m) => void set({ model: m === DEFAULT ? '' : m })}
-            models={modelOptions(withCurrent(d.chat_models, follows ? null : s.model))}
-            special={area === 'task_chat' ? [{ id: DEFAULT, label: t('work.follows') }] : undefined}
-            labels={pickerLabels(t('common.model'))}
-            aria-label={t('work.model')}
-          />
-        </Field>
-        <Field inline label={t('work.effort')} hint={t('work.effort_hint')}>
-          <Select
-            className="w-40"
-            aria-label={t('work.effort')}
-            value={s.effort || DEFAULT}
-            onValueChange={(v) => void set({ effort: toEffort(v, d.efforts) })}
-            options={effortOptions(d.efforts)}
-          />
-        </Field>
-        {(['ask', 'deny'] as const).map((list) => (
-          <StackRow key={list} label={t(`work.${list}`)} hint={t(`work.${list}_hint`)}>
-            {d.tools.length ? (
+    <SettingsSection title={t(`work.area_${area}`)} description={t(`work.area_desc_${area}`)}>
+      <SettingsRow data-area={area} label={t('work.model')} hint={t(`work.model_hint_${area}`)}>
+        <ModelPicker
+          className="w-60"
+          value={follows ? DEFAULT : s.model}
+          onChange={(m) => void set({ model: m === DEFAULT ? '' : m })}
+          models={modelOptions(withCurrent(d.chat_models, follows ? null : s.model))}
+          special={area === 'task_chat' ? [{ id: DEFAULT, label: t('work.follows') }] : undefined}
+          labels={pickerLabels(t('common.model'))}
+          aria-label={t('work.model')}
+        />
+      </SettingsRow>
+      <SettingsRow label={t('work.effort')} hint={t('work.effort_hint')}>
+        <Select
+          className="w-40"
+          aria-label={t('work.effort')}
+          value={s.effort || DEFAULT}
+          onValueChange={(v) => void set({ effort: toEffort(v, d.efforts) })}
+          options={effortOptions(d.efforts)}
+        />
+      </SettingsRow>
+      {(['ask', 'deny'] as const).map((list) => (
+        <SettingsRow
+          key={list}
+          label={t(`work.${list}`)}
+          hint={t(`work.${list}_hint`)}
+          below={
+            d.tools.length ? (
               <div className="flex flex-wrap gap-1.5" role="group" aria-label={t(`work.${list}`)}>
                 {d.tools.map((tool) => (
                   <FilterChip
@@ -165,79 +136,73 @@ function AreaCard({
               </div>
             ) : (
               <p className="text-meta text-ink2">{t('work.no_tools')}</p>
-            )}
-          </StackRow>
-        ))}
-        <StackRow label={t('work.instructions')} hint={t('work.instructions_hint')}>
-          <div className="flex flex-col">
+            )
+          }
+        />
+      ))}
+      <SettingsRow
+        label={t('work.instructions')}
+        hint={t('work.instructions_hint')}
+        below={
+          <div className="flex flex-col divide-y divide-line rounded-lg border border-line">
             {s.skills.map((id) => (
-              <ListRow
-                key={id}
-                interactive={false}
-                className="px-0"
-                title={SKILL_NAMES[id] ? t(SKILL_NAMES[id]) : id}
-                subtitle={<span className="font-mono">{id}</span>}
-                actions={
-                  <Button size="sm" onClick={() => onEditSkill(id)}>
-                    {t('work.edit')}
-                  </Button>
-                }
-              />
+              <div key={id} className="flex items-center gap-3 px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sub text-ink">{SKILL_NAMES[id] ? t(SKILL_NAMES[id]) : id}</div>
+                  <div className="truncate font-mono text-meta text-ink2">{id}</div>
+                </div>
+                <Button size="sm" onClick={() => onEditSkill(id)}>
+                  {t('work.edit')}
+                </Button>
+              </div>
             ))}
           </div>
-        </StackRow>
-      </CardBody>
-    </Card>
+        }
+      />
+    </SettingsSection>
   )
 }
 
-function RolesCard({ d, onSaved, onEditSkill }: { d: WorkDesign; onSaved: (next: WorkDesign | undefined, msg: string) => void; onEditSkill: (id: string) => void }) {
+function RolesSection({ d, onSaved, onEditSkill }: { d: WorkDesign; onSaved: (next: WorkDesign | undefined, msg: string) => void; onEditSkill: (id: string) => void }) {
   const t = useT()
   const [editing, setEditing] = React.useState<RoleSetting | 'new' | null>(null)
   const [deleting, setDeleting] = React.useState<RoleSetting | null>(null)
   return (
-    <Card data-area="roles">
-      <CardHeader
-        title={t('work.roles')}
-        description={t('work.roles_hint')}
-        actions={
-          <Button size="sm" onClick={() => setEditing('new')}>
-            <Plus />
-            {t('work.role_add')}
+    <SettingsSection
+      title={t('work.roles')}
+      description={t('work.roles_hint')}
+      actions={
+        <Button size="sm" onClick={() => setEditing('new')}>
+          <Plus />
+          {t('work.role_add')}
+        </Button>
+      }
+    >
+      {d.roles.map((r) => (
+        <SettingsRow
+          key={r.name}
+          data-area="roles"
+          label={
+            <span className="flex items-center gap-2">
+              <span className="font-medium">{roleLabel(r.name, d.roles)}</span>
+              <Badge tone={r.builtin ? 'outline' : 'accent'}>{r.builtin ? t('work.role_builtin') : t('work.role_custom')}</Badge>
+            </span>
+          }
+          hint={[r.name, r.model ? modelLabel(r.model) : t('work.role_model_default'), `${t('work.effort')} ${effortLabel(r.effort)}`].join(' · ')}
+        >
+          <Button size="sm" onClick={() => onEditSkill(r.skill)}>
+            {t('work.instructions')}
           </Button>
-        }
-      />
-      <CardBody className="flex flex-col divide-y divide-line">
-        {d.roles.map((r) => (
-          <ListRow
-            key={r.name}
-            interactive={false}
-            className="px-0"
-            title={
-              <span className="flex items-center gap-2">
-                <span className="font-medium">{roleLabel(r.name, d.roles)}</span>
-                <Badge tone={r.builtin ? 'outline' : 'accent'}>{r.builtin ? t('work.role_builtin') : t('work.role_custom')}</Badge>
-              </span>
-            }
-            subtitle={[r.name, r.model ? modelLabel(r.model) : t('work.role_model_default'), `${t('work.effort')} ${effortLabel(r.effort)}`].join(' · ')}
-            actions={
-              <>
-                <Button size="sm" onClick={() => onEditSkill(r.skill)}>
-                  {t('work.instructions')}
-                </Button>
-                <Button size="sm" onClick={() => setEditing(r)}>
-                  {t('work.edit')}
-                </Button>
-                {r.builtin ? null : (
-                  <IconButton size="sm" label={t('work.role_delete')} onClick={() => setDeleting(r)}>
-                    <Trash2 />
-                  </IconButton>
-                )}
-              </>
-            }
-          />
-        ))}
-      </CardBody>
+          <Button size="sm" onClick={() => setEditing(r)}>
+            {t('work.edit')}
+          </Button>
+          {r.builtin ? null : (
+            <IconButton size="sm" label={t('work.role_delete')} onClick={() => setDeleting(r)}>
+              <Trash2 />
+            </IconButton>
+          )}
+        </SettingsRow>
+      ))}
       {editing ? <RoleDialog d={d} role={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={onSaved} /> : null}
       <AlertDialog
         open={!!deleting}
@@ -253,21 +218,11 @@ function RolesCard({ d, onSaved, onEditSkill }: { d: WorkDesign; onSaved: (next:
           void act('agents.delete_role', { name: deleting.name }).then((next) => onSaved(next, t('work.role_deleted', { title })))
         }}
       />
-    </Card>
+    </SettingsSection>
   )
 }
 
-function RoleDialog({
-  d,
-  role,
-  onClose,
-  onSaved,
-}: {
-  d: WorkDesign
-  role: RoleSetting | null
-  onClose: () => void
-  onSaved: (next: WorkDesign | undefined, msg: string) => void
-}) {
+function RoleDialog({ d, role, onClose, onSaved }: { d: WorkDesign; role: RoleSetting | null; onClose: () => void; onSaved: (next: WorkDesign | undefined, msg: string) => void }) {
   const t = useT()
   const isNew = !role
   const [name, setName] = React.useState(role?.name ?? '')
@@ -276,7 +231,14 @@ function RoleDialog({
   const [effort, setEffort] = React.useState<Effort>(role?.effort ?? '')
   const [rules, setRules] = React.useState('')
   const [busy, setBusy] = React.useState(false)
-  const nameErr = !isNew || !name ? null : !ROLE_NAME.test(name) ? t('work.role_name_bad') : (BUILTIN_ROLES as readonly string[]).includes(name) || d.roles.some((r) => r.name === name) ? t('work.role_name_taken') : null
+  const nameErr =
+    !isNew || !name
+      ? null
+      : !ROLE_NAME.test(name)
+        ? t('work.role_name_bad')
+        : (BUILTIN_ROLES as readonly string[]).includes(name) || d.roles.some((r) => r.name === name)
+          ? t('work.role_name_taken')
+          : null
   const valid = isNew ? !!name && !nameErr && !!rules.trim() : true
   const save = async () => {
     setBusy(true)

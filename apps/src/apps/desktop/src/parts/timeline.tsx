@@ -1,10 +1,10 @@
 // 하루치 기록 줄 (Notes · Members 공용). 누르면 그 할 일로
 import { TimelineRow, type Tone } from '@tting-os/ui'
-import type { TimelineEntry } from '../api-types'
-import { hhmm, type MsgKey, t } from '../i18n'
+import type { TimelineEntry, TimelineKind } from '../api-types'
+import { hhmm, t } from '../i18n'
 import { go, taskRoute } from '../shell/nav'
 
-const KIND_TONE: Record<string, Tone> = { created: 'ink', done: 'ok', run: 'accent', chat: 'ink', memo: 'idle', review: 'warn' }
+const KIND_TONE: Record<TimelineKind, Tone> = { created: 'ink', done: 'ok', run: 'accent', chat: 'ink', memo: 'idle', review: 'warn' }
 
 export function TimelineEntries({ entries, who }: { entries: TimelineEntry[]; who?: (handle: string) => string }) {
   return entries.map((e, i) => (
@@ -15,7 +15,7 @@ export function TimelineEntries({ entries, who }: { entries: TimelineEntry[]; wh
       title={e.title}
       meta={
         <span>
-          {t(`notes.kind_${e.kind}` as MsgKey)}
+          {t(`notes.kind_${e.kind}`)}
           {who && e.person ? ` · ${who(e.person)}` : ''}
         </span>
       }
