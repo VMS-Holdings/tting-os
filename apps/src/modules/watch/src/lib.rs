@@ -33,9 +33,9 @@ pub const FAILURE_CAP: i32 = 5;
 
 /// 계정 · 키 저장소 장애는 링크 탓이 아니라 실패 횟수에 넣지 않는다(쌓이면 멀쩡한 링크가 꺼진다).
 fn is_link_fault(e: &AppError) -> bool {
-    !e.key().is_some_and(|k| {
-        k.starts_with("server.error.account_") || k.starts_with("server.error.keyring_")
-    })
+    !e.key()
+        .and_then(|k| k.strip_prefix("server.error."))
+        .is_some_and(|k| k.starts_with("account_") || k.starts_with("keyring_"))
 }
 /// 하루 모델 호출 기본 상한 (config `watch.daily_model_cap`).
 pub const DAILY_MODEL_CAP: i64 = 40;
