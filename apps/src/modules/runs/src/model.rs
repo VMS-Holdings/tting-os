@@ -404,7 +404,7 @@ pub async fn clear_pending(db: &Store, task_id: &str) -> AppResult<()> {
 
 /// 제목이 비슷한 지난 회차를 찾을 때 훑는 최근 끝난 Run 수.
 const PAST_SCAN: i64 = 500;
-/// pg_trgm `similarity` 기본 문턱과 같게.
+/// 3-gram `similarity` 의 흔한 기본 문턱.
 const PAST_SIMILARITY: f64 = 0.5;
 
 /// 지난 회차 (같은 schedule 또는 제목 비슷한 끝난 Run). 같은 작업을 되풀이하지 않게 시작 메시지에 넣는다.
@@ -449,7 +449,7 @@ pub async fn past(
         .collect())
 }
 
-/// pg_trgm 의 `similarity`: 낱말마다 앞 공백 둘 · 뒤 공백 하나를 붙인 3글자 조각 집합의 자카드 계수.
+/// 3-gram `similarity`: 낱말마다 앞 공백 둘 · 뒤 공백 하나를 붙인 3글자 조각 집합의 자카드 계수.
 fn similarity(a: &str, b: &str) -> f64 {
     let (a, b) = (trigrams(a), trigrams(b));
     let union = a.union(&b).count();
@@ -477,9 +477,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn similarity_matches_pg_trgm() {
+    fn similarity_matches_reference_values() {
         assert_eq!(similarity("word", "word"), 1.0);
-        // pg_trgm: similarity('word', 'two words') = 0.363636
+        // 기준 값: similarity('word', 'two words') = 0.363636
         assert!((similarity("word", "two words") - 4.0 / 11.0).abs() < 1e-9);
         assert!(similarity("주간 광고 리포트", "주간 광고 리포트 정리") > PAST_SIMILARITY);
         assert!(similarity("광고 리포트", "배포 점검") < PAST_SIMILARITY);

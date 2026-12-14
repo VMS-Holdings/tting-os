@@ -17,13 +17,6 @@ fn example_config_parses() {
     assert!(!c.outputs.enabled);
 }
 
-/// 옛 설정 파일의 `db` 칸(내장 Postgres)은 읽혀도 쓰이지 않는다.
-#[test]
-fn old_db_section_still_parses() {
-    let c = tting_os_config::parse("db:\n  port: 7992\n").unwrap();
-    assert!(c.section("db").is_some());
-}
-
 #[test]
 fn knowledge_and_watch_sections() {
     let c = tting_os_config::parse(

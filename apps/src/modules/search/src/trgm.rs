@@ -1,4 +1,4 @@
-//! pg_trgm 의 `similarity` · `word_similarity` 와 같은 방식의 3-gram 유사도. 짧은 제목끼리 견줄 때 쓴다.
+//! 3-gram 유사도 `similarity` · `word_similarity`. 짧은 제목끼리 견줄 때 쓴다.
 
 use std::collections::HashSet;
 
@@ -61,8 +61,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn matches_pg_trgm() {
-        // pg_trgm 문서의 값: similarity('word','words') = 0.5714286, word_similarity('word', 'two words') = 0.8
+    fn matches_reference_values() {
+        // 기준 값: similarity('word','words') = 0.5714286, word_similarity('word', 'two words') = 0.8
         assert!((similarity("word", "words") - 4.0 / 7.0).abs() < 1e-6);
         assert!((word_similarity("word", "two words") - 0.8).abs() < 1e-6);
         assert_eq!(similarity("", "x"), 0.0);

@@ -37,7 +37,7 @@ apps/src/apps/desktop/src-tauri/gen/
 apps/src/apps/desktop/src-tauri/binaries/*
 !apps/src/apps/desktop/src-tauri/binaries/.gitkeep
 
-# 내장 Postgres 사이드카 (scripts/pg/fetch.sh)
+# 받아 둔 사전 · 묶음 생성물 (scripts/lindera/fetch.sh · desktop build.rs)
 apps/.cache/
 
 # 서명 키 · 에이전트 작업 폴더

@@ -1,7 +1,7 @@
 //! tting-os 데스크톱 메인 (Tauri v2). 렌더러는 `tting_os_call` · `tting_os_batch` 로만 서버를 부른다.
 
 mod events;
-mod migrate;
+mod legacy;
 mod plugin_scheme;
 mod rpc;
 mod updater;
@@ -51,9 +51,9 @@ async fn watchdog_state(wd: State<'_, Watchdog>) -> Result<String, ()> {
     Ok(wd.state().as_str().to_string())
 }
 
-/// 데이터 옮기기가 끝났으면 그 결과 문구 키 (한 번만).
+/// 옛 판 데이터가 옮겨지지 않은 채 남아 있으면 그 알림 문구 키 (한 번만).
 #[tauri::command]
-fn migration_notice(n: State<'_, migrate::Notice>) -> Option<&'static str> {
+fn legacy_data_notice(n: State<'_, legacy::Notice>) -> Option<&'static str> {
     n.take()
 }
 
@@ -230,7 +230,7 @@ pub fn run() {
         ))
         .manage(api)
         .manage(wd)
-        .manage(migrate::Notice::default())
+        .manage(legacy::Notice::default())
         .manage(shell)
         .manage(updater::Pending::default())
         .register_asynchronous_uri_scheme_protocol(plugin_scheme::SCHEME, plugin_scheme::handle)
@@ -248,7 +248,7 @@ pub fn run() {
             tting_os_call,
             tting_os_batch,
             watchdog_state,
-            migration_notice,
+            legacy_data_notice,
             restart_servers,
             open_url,
             reveal_path,
@@ -258,11 +258,10 @@ pub fn run() {
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
+            handle.state::<Watchdog>().spawn(handle.clone());
+            // 옛 폴더 지우기는 수백 MB 일 수 있어 창을 막지 않게 따로 돈다.
             let h = handle.clone();
-            std::thread::spawn(move || {
-                migrate::run(&h);
-                h.state::<Watchdog>().spawn(h.clone());
-            });
+            std::thread::spawn(move || legacy::run(&h));
             events::spawn(handle.clone());
             updater::spawn(handle.clone());
             exit_on_signal(handle.clone());

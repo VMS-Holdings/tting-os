@@ -50,9 +50,7 @@
   "nav_market": "마켓플레이스",
   "tray.restart_update": "다시 시작해 업데이트 ({version})",
   "update_ready": "tting-os {version} 을 설치했습니다. 다시 시작하면 적용됩니다.",
-  "migrating": "데이터를 새 저장소로 옮기는 중…",
-  "migrated": "데이터를 새 저장소로 옮겼습니다.",
-  "migrate_failed": "데이터를 옮기지 못했습니다. 다음에 시작할 때 다시 합니다. 기록은 ~/.tting/logs 에 있습니다.",
+  "legacy_data_found": "이전 tting-os 의 데이터가 ~/.tting/data/pg 에 남아 있고 옮겨지지 않았습니다. 그 데이터를 살리려면 tting-os 0.1.12 를 설치해 한 번 켠 뒤 다시 업데이트하세요.",
   "view.label": "보기",
   "view_chatting": "대화",
   "view_window": "Window"

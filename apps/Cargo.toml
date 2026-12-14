@@ -27,7 +27,6 @@ tting-os-scrub = { path = "src/modules/scrub" }
 tting-os-skills = { path = "src/modules/skills" }
 tting-os-server-kit = { path = "src/modules/server-kit" }
 tting-os-settings = { path = "src/modules/settings" }
-tting-os-pg = { path = "src/modules/pg" }
 tting-os-mcp = { path = "src/modules/mcp" }
 tting-os-model = { path = "src/modules/model" }
 tting-os-testkit = { path = "src/modules/testkit" }

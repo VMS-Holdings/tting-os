@@ -50,9 +50,7 @@
   "nav_market": "Marketplace",
   "tray.restart_update": "Redémarrer pour mettre à jour ({version})",
   "update_ready": "tting-os {version} est installé. Redémarrez pour l'utiliser.",
-  "migrating": "Déplacement de vos données vers le nouveau stockage…",
-  "migrated": "Vos données ont été déplacées vers le nouveau stockage.",
-  "migrate_failed": "Impossible de déplacer vos données. tting-os réessaiera au prochain démarrage. Les journaux sont dans ~/.tting/logs.",
+  "legacy_data_found": "Les données d’une ancienne version de tting-os sont toujours dans ~/.tting/data/pg et n’ont pas été déplacées. Pour les garder, installez tting-os 0.1.12, lancez-le une fois, puis mettez à jour à nouveau.",
   "view.label": "Vues",
   "view_chatting": "Discussions",
   "view_window": "Window"
