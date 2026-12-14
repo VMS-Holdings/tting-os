@@ -116,5 +116,8 @@
   "error.note_changed": "{path} 가 다른 곳에서 바뀌었어요. 다시 열어 최신 내용을 보세요.",
   "error.note_move_into_self": "페이지를 자기 안으로 옮길 수 없어요: {path}",
   "error.note_bad_image": "넣을 수 없는 그림: {type}. PNG · JPEG · GIF · WebP 만 돼요.",
-  "error.note_image_too_big": "그림은 {mb}MB 까지 넣을 수 있어요."
+  "error.note_image_too_big": "그림은 {mb}MB 까지 넣을 수 있어요.",
+  "error.plugin_forbidden": "{id} 플러그인은 그 일을 할 수 없어요({reason}).",
+  "error.plugin_grant_invalid": "{scope} 은 그렇게 바꿀 수 없어요.",
+  "error.plugin_view_invalid": "그 보기는 {view} 자리에 쓸 수 없어요."
 }

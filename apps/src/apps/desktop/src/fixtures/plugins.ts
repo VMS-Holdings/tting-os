@@ -1,6 +1,6 @@
 // 고정 자료: 플러그인 (레지스트리 registry-v5 모양 · hello 설치됨 · daily_article 미설치)
 import { emitLocal } from '../api'
-import type { PluginCatalog, PluginItem, PluginPermissions } from '../api-types'
+import type { PluginCatalog, PluginGrantState, PluginItem, PluginPermissions, PluginView } from '../api-types'
 import { FixtureError, type Handlers } from './types'
 
 const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'plugins' } }), 0)
@@ -63,7 +63,40 @@ const hello = (): PluginItem => ({
   platforms: PLATFORMS,
 })
 
-const installed = new Map<string, PluginItem>([['hello', hello()]])
+const FOLDERS_PERMS: PluginPermissions = { network: [], filesystem: ['data'], run: [], app: ['tasks:read', 'tasks:write', 'app.finish', 'app.delete'] }
+const folders = (): PluginItem => ({
+  ...hello(),
+  id: 'folders',
+  name: 'Folders',
+  description: 'Keep tasks in folders on a desktop, with folder kinds, emoji and an archive.',
+  category: 'productivity',
+  version: '0.1.0',
+  latest: '0.1.0',
+  menu: null,
+  ui: null,
+  settings: [],
+  values: {},
+  methods: ['tree'],
+  skills: [],
+  mcp: null,
+  permissions: FOLDERS_PERMS,
+})
+
+const installed = new Map<string, PluginItem>([
+  ['hello', hello()],
+  ['folders', folders()],
+])
+
+const VIEWS: PluginView[] = [
+  { key: 'window.list', plugin: 'window', id: 'list', builtin: true, label: 'List', icon: 'list', order: 10, replaces: null },
+  { key: 'window.board', plugin: 'window', id: 'board', builtin: true, label: 'Board', icon: 'board', order: 20, replaces: null },
+  { key: 'folders.folder', plugin: 'folders', id: 'folder', builtin: false, label: 'Folders', icon: 'folder', order: 40, replaces: null },
+]
+const chosen: Record<string, string> = {}
+const grants = new Map<string, PluginGrantState>()
+const ACTION_SCOPES = ['app.finish', 'app.delete', 'runs.start', 'outputs.release']
+const grantOf = (id: string, scope: string): PluginGrantState =>
+  grants.get(`${id}/${scope}`) ?? (ACTION_SCOPES.includes(scope) ? 'screen' : scope === 'memory:read' ? 'ask' : 'allow')
 
 const CATALOG: PluginCatalog = {
   items: [
@@ -146,9 +179,38 @@ export default {
   'plugins.delete_secret': () => ({ ok: true }),
   'plugins.mcp_command': ({ id, client }) => ({ command: installed.get(id)?.mcp?.commands[client] ?? '' }),
   'plugins.call': ({ method, args }) => (method === 'greet' ? { text: `Hello, ${(args as { name?: string })?.name ?? 'everyone'}!` } : null),
-  'plugins.frame': ({ id }) => {
+  'plugins.frame': ({ id, view }) => {
     const p = installed.get(id)
     if (!p) throw new FixtureError('not_found', `plugin ${id} is not running`)
-    return { id, name: p.name, entry: 'index.html', version: p.version ?? '', dev: false, lang: 'en', dir: 'ltr', locale_messages: {} }
+    return { id, name: p.name, view: view ?? null, scopes: p.permissions?.app ?? [], entry: 'index.html', version: p.version ?? '', dev: false, lang: 'en', dir: 'ltr', locale_messages: {} }
+  },
+  'plugins.views': ({ slot }) => ({ items: slot === 'tasks.view' ? VIEWS.filter((v) => v.builtin || installed.has(v.plugin)) : [], chosen: { ...chosen } }),
+  'plugins.choose_view': ({ view, use }) => {
+    if (use) chosen[view] = use
+    else delete chosen[view]
+    changed()
+    return { ok: true }
+  },
+  'plugins.permissions': ({ id }) => {
+    const p = installed.get(id)
+    if (!p) throw new FixtureError('not_found', `plugin ${id} is not installed`)
+    return {
+      items: (p.permissions?.app ?? []).map((scope) => ({
+        scope,
+        action: ACTION_SCOPES.includes(scope),
+        state: grantOf(id, scope),
+        choices: ACTION_SCOPES.includes(scope) ? (['screen', 'deny'] as const) : (['allow', 'deny'] as const),
+        reason: null,
+      })),
+    }
+  },
+  'plugins.grant': ({ id, scope, state }) => {
+    if (state) grants.set(`${id}/${scope}`, state)
+    else grants.delete(`${id}/${scope}`)
+    changed()
+    return { ok: true }
+  },
+  'plugins.host_call': ({ id, method }) => {
+    throw new FixtureError('forbidden', `plugin ${id}: ${method} is not available in fixture mode`)
   },
 } satisfies Handlers

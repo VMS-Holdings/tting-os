@@ -116,5 +116,8 @@
   "error.note_changed": "{path} se cambió en otro lugar. Vuelve a abrirla para ver la versión más reciente.",
   "error.note_move_into_self": "No se puede mover una página dentro de sí misma: {path}",
   "error.note_bad_image": "Imagen no compatible: {type}. Usa PNG, JPEG, GIF o WebP.",
-  "error.note_image_too_big": "Las imágenes pueden tener hasta {mb} MB."
+  "error.note_image_too_big": "Las imágenes pueden tener hasta {mb} MB.",
+  "error.plugin_forbidden": "El complemento {id} no tiene permiso para eso ({reason}).",
+  "error.plugin_grant_invalid": "{scope} no se puede configurar así.",
+  "error.plugin_view_invalid": "Esa vista no puede ocupar el lugar de {view}."
 }

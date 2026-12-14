@@ -124,6 +124,12 @@ fn main() {
                         json!({"cmd": cmd, "args": []}),
                     )
                 }
+                Some("host") => ask(
+                    &mut out,
+                    &mut lines,
+                    "host.call",
+                    v["params"]["args"].clone(),
+                ),
                 Some("probe") => probe(&v["params"]["args"]),
                 Some("env") => json!({
                     "id": std::env::var("TTING_OS_PLUGIN_ID").ok(),

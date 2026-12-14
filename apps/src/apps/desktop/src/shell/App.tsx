@@ -4,6 +4,7 @@ import * as React from 'react'
 import { errorText, legacyDataNotice, onShellEvent, watchdogRestart, watchdogState } from '../api'
 import type { WatchdogState } from '../api-types'
 import { tKey, useT, t as tt } from '../i18n'
+import { PluginAskDialog } from '../parts/plugin-grants'
 import { SCREENS } from '../screens/registry'
 import SearchDialog from '../screens/search/SearchDialog'
 import { isMenu, SettingsScreen } from '../screens/settings/SettingsScreen'
@@ -46,6 +47,7 @@ export function App() {
       <SettingsProvider>
         <Shell />
       </SettingsProvider>
+      <PluginAskDialog />
       <Toaster theme={theme} />
     </TooltipProvider>
   )

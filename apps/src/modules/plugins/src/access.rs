@@ -1,0 +1,217 @@
+//! 플러그인이 부르는 앱 RPC(`host.call`)의 범위 · 승인 상태 · 사람이 누르는 동작.
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+
+/// 범위 → 그 범위로 부를 수 있는 앱 RPC. 여기에 없는 RPC(설정 · 비밀 · 계정 · 플러그인)는 열지 않는다.
+const SCOPES: [(&str, &[&str]); 7] = [
+    (
+        "tasks:read",
+        &[
+            "workspaces.list",
+            "projects.list",
+            "app.tasks",
+            "app.item",
+            "app.today",
+            "app.search",
+        ],
+    ),
+    (
+        "tasks:write",
+        &[
+            "app.capture",
+            "app.update",
+            "app.move",
+            "app.decide",
+            "app.undo",
+        ],
+    ),
+    ("runs:read", &["runs.list"]),
+    ("chat:read", &["chat.rooms", "chat.messages"]),
+    ("notes:read", &["note.tree", "note.get"]),
+    ("notes:write", &["note.create", "note.save"]),
+    (
+        "memory:read",
+        &["knowledge.search", "knowledge.graph", "knowledge.node"],
+    ),
+];
+
+/// 사람이 눌러야 하는 동작. 화면(iframe)에서 시작된 요청만 통과한다 (b01 §1-2).
+pub const ACTIONS: [&str; 4] = ["app.finish", "app.delete", "runs.start", "outputs.release"];
+
+/// 설치만으로는 열리지 않고 처음 쓸 때 사용자가 승인하는 범위.
+const ASK_FIRST: [&str; 1] = ["memory:read"];
+
+pub const NETWORK: &str = "network";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Grant {
+    Allow,
+    Deny,
+    /// 사람이 누르는 동작: 화면에서 시작된 요청만.
+    Screen,
+    /// 아직 묻지 않음.
+    Ask,
+}
+
+impl Grant {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "allow" => Some(Self::Allow),
+            "deny" => Some(Self::Deny),
+            "screen" => Some(Self::Screen),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    Screen,
+    Process,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Decision {
+    Allow,
+    Ask(&'static str),
+    Deny(String),
+}
+
+pub fn is_known(name: &str) -> bool {
+    SCOPES.iter().any(|(s, _)| *s == name) || ACTIONS.contains(&name)
+}
+
+pub fn scope_of(method: &str) -> Option<&'static str> {
+    if let Some(a) = ACTIONS.iter().find(|a| **a == method) {
+        return Some(a);
+    }
+    SCOPES
+        .iter()
+        .find(|(_, ms)| ms.contains(&method))
+        .map(|(s, _)| *s)
+}
+
+/// 사용자가 아무것도 정하지 않았을 때의 상태.
+pub fn default_grant(scope: &str) -> Grant {
+    if ACTIONS.contains(&scope) {
+        Grant::Screen
+    } else if ASK_FIRST.contains(&scope) {
+        Grant::Ask
+    } else {
+        Grant::Allow
+    }
+}
+
+pub fn grant_of(grants: &BTreeMap<String, String>, scope: &str) -> Grant {
+    grants
+        .get(scope)
+        .and_then(|g| Grant::parse(g))
+        .unwrap_or_else(|| default_grant(scope))
+}
+
+/// 고를 수 있는 상태. 사람이 누르는 동작은 `allow` 가 없다.
+pub fn choices(scope: &str) -> &'static [&'static str] {
+    if ACTIONS.contains(&scope) {
+        &["screen", "deny"]
+    } else {
+        &["allow", "deny"]
+    }
+}
+
+pub fn decide(
+    declared: &[String],
+    grants: &BTreeMap<String, String>,
+    method: &str,
+    origin: Origin,
+) -> Decision {
+    let Some(scope) = scope_of(method) else {
+        return Decision::Deny(format!("{method} is not open to plugins"));
+    };
+    if !declared.iter().any(|d| d == scope) {
+        return Decision::Deny(format!("{scope} is not in permissions.app"));
+    }
+    match (grant_of(grants, scope), origin) {
+        (Grant::Deny, _) => Decision::Deny(format!("{scope} is turned off")),
+        (Grant::Ask, _) => Decision::Ask(scope),
+        (Grant::Screen, Origin::Process) => {
+            Decision::Deny(format!("{scope} needs a person on the screen"))
+        }
+        (Grant::Screen | Grant::Allow, _) => Decision::Allow,
+    }
+}
+
+/// 서버 이벤트를 받을 수 있는 범위. `None` 이면 플러그인에 보내지 않는다.
+pub fn event_scope(kind: &str, changed_scope: Option<&str>) -> Option<&'static str> {
+    match (kind, changed_scope) {
+        ("changed", Some("tasks" | "projects")) => Some("tasks:read"),
+        ("changed", Some("runs")) | ("run", _) => Some("runs:read"),
+        ("changed", Some("notes")) => Some("notes:read"),
+        ("chat", _) => Some("chat:read"),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn declared() -> Vec<String> {
+        ["tasks:read", "tasks:write", "memory:read", "app.finish"]
+            .map(String::from)
+            .to_vec()
+    }
+
+    #[test]
+    fn scopes_and_origins() {
+        let none = BTreeMap::new();
+        let d = |m: &str, o| decide(&declared(), &none, m, o);
+        assert_eq!(d("app.tasks", Origin::Process), Decision::Allow);
+        assert_eq!(d("app.move", Origin::Process), Decision::Allow);
+        assert!(matches!(
+            d("settings.get", Origin::Screen),
+            Decision::Deny(_)
+        ));
+        assert!(matches!(
+            d("plugins.remove", Origin::Screen),
+            Decision::Deny(_)
+        ));
+        assert!(
+            matches!(d("runs.list", Origin::Screen), Decision::Deny(_)),
+            "선언하지 않은 범위"
+        );
+        assert_eq!(d("app.finish", Origin::Screen), Decision::Allow);
+        assert!(matches!(
+            d("app.finish", Origin::Process),
+            Decision::Deny(_)
+        ));
+        assert!(matches!(d("app.delete", Origin::Screen), Decision::Deny(_)));
+        assert_eq!(
+            d("knowledge.search", Origin::Process),
+            Decision::Ask("memory:read")
+        );
+    }
+
+    #[test]
+    fn user_choices_win() {
+        let mut g = BTreeMap::new();
+        g.insert("memory:read".to_string(), "allow".to_string());
+        g.insert("tasks:write".to_string(), "deny".to_string());
+        g.insert("app.finish".to_string(), "deny".to_string());
+        let d = |m: &str| decide(&declared(), &g, m, Origin::Screen);
+        assert_eq!(d("knowledge.node"), Decision::Allow);
+        assert!(matches!(d("app.update"), Decision::Deny(_)));
+        assert!(matches!(d("app.finish"), Decision::Deny(_)));
+        assert_eq!(choices("app.finish"), ["screen", "deny"]);
+    }
+
+    #[test]
+    fn events_follow_scopes() {
+        assert_eq!(event_scope("changed", Some("tasks")), Some("tasks:read"));
+        assert_eq!(event_scope("run", None), Some("runs:read"));
+        assert_eq!(event_scope("changed", Some("settings")), None);
+        assert_eq!(event_scope("notice", None), None);
+    }
+}

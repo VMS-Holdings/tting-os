@@ -32,6 +32,7 @@ async fn main() -> anyhow::Result<()> {
     .await?;
 
     let rpc = Arc::new(build_rpc(&ctx));
+    tting_os_plugins::bind_app_rpc(&ctx, &rpc);
     let (app_tools, work_tools) = build_tools(&ctx, &rpc)?;
     let mut connect_tools = ToolRegistry::new("tting-os-connect", &CONNECT_TOOL_SKILLS);
     tting_os_connect::tools(ctx.clone(), rpc.clone(), &mut connect_tools)?;

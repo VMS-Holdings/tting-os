@@ -116,5 +116,8 @@
   "error.note_changed": "{path} 已在别处被修改。请重新打开查看最新内容。",
   "error.note_move_into_self": "不能把页面移到它自己里面：{path}",
   "error.note_bad_image": "不支持的图片：{type}。请使用 PNG、JPEG、GIF 或 WebP。",
-  "error.note_image_too_big": "图片最大 {mb} MB。"
+  "error.note_image_too_big": "图片最大 {mb} MB。",
+  "error.plugin_forbidden": "{id} 插件无权执行此操作({reason})。",
+  "error.plugin_grant_invalid": "{scope} 不能这样设置。",
+  "error.plugin_view_invalid": "该视图不能替代 {view}。"
 }

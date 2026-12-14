@@ -568,6 +568,7 @@ export type ServerEvent =
   | { kind: 'notice'; data: { key: string; vars?: Record<string, string | number>; level: 'info' | 'warn' | 'error' | 'ok'; route?: RouteTarget | string | null } }
   | { kind: 'changed'; data: { scope: string } }
   | { kind: 'market_run'; data: { run: string; sku_id: string; state: MarketRun['state'] } }
+  | { kind: 'plugin_ask'; data: PluginAsk }
 
 export type WatchdogState = 'healthy' | 'recovering' | 'down'
 
@@ -630,6 +631,42 @@ export interface PluginPermissions {
   network: string[]
   filesystem: string[]
   run: string[]
+  /** 앱 RPC 범위 · 사람이 누르는 동작 */
+  app?: string[]
+}
+
+/** 보기 자리(`tasks.view`)의 보기 하나. key = `<plugin>.<id>` */
+export interface PluginView {
+  key: string
+  plugin: string
+  id: string
+  builtin: boolean
+  label: string
+  icon: string | null
+  order: number
+  /** 가져가려는 보기 key */
+  replaces: string | null
+}
+export interface PluginViews {
+  items: PluginView[]
+  /** 원래 보기 key → 대신 쓸 보기 key */
+  chosen: Record<string, string>
+}
+
+export type PluginGrantState = 'allow' | 'deny' | 'screen' | 'ask'
+export interface PluginGrant {
+  scope: string
+  action: boolean
+  state: PluginGrantState
+  choices: Exclude<PluginGrantState, 'ask'>[]
+  reason?: string | null
+  hosts?: string[]
+}
+export interface PluginAsk {
+  id: string
+  name: string
+  scope: string
+  reason: string | null
 }
 export interface PluginRequires {
   plugins: { id: string; range?: string }[]
@@ -702,6 +739,9 @@ export type PluginInstallResult =
 export interface PluginFrameInfo {
   id: string
   name: string
+  view?: string | null
+  /** 이벤트를 받을 수 있는 범위 (선언 + 꺼지지 않음) */
+  scopes?: string[]
   entry: string
   version: string
   dev: boolean

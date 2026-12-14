@@ -39,6 +39,7 @@ struct Instance {
     methods: Vec<String>,
     tick: bool,
     page: bool,
+    events: bool,
 }
 
 struct CachedRegistry {
@@ -64,6 +65,8 @@ pub struct PluginService {
     staged: Mutex<HashMap<String, Staged>>,
     lang: std::sync::RwLock<String>,
     me: Weak<PluginService>,
+    app_rpc: std::sync::OnceLock<Weak<tting_os_server_kit::Rpc>>,
+    grants_changed: tokio::sync::Notify,
 }
 
 pub(crate) fn not_installed(id: &str) -> AppError {
@@ -106,6 +109,8 @@ impl PluginService {
             staged: Mutex::default(),
             lang: std::sync::RwLock::new(lang),
             me: me.clone(),
+            app_rpc: std::sync::OnceLock::new(),
+            grants_changed: tokio::sync::Notify::new(),
         })
     }
 
@@ -155,10 +160,12 @@ impl PluginService {
 }
 
 mod catalog;
+mod grants;
 mod install;
 mod list;
 mod run;
 mod settings;
+mod views;
 
 /// 플러그인 프로세스 환경변수. 비밀 · `.env` 경로는 넘기지 않는다.
 pub(crate) fn plugin_env(

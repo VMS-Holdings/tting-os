@@ -116,5 +116,8 @@
   "error.note_changed": "{path} was changed elsewhere. Reopen it to see the latest version.",
   "error.note_move_into_self": "A page can’t be moved inside itself: {path}",
   "error.note_bad_image": "Unsupported image: {type}. Use PNG, JPEG, GIF or WebP.",
-  "error.note_image_too_big": "Images can be up to {mb} MB."
+  "error.note_image_too_big": "Images can be up to {mb} MB.",
+  "error.plugin_forbidden": "The {id} plugin is not allowed to do that ({reason}).",
+  "error.plugin_grant_invalid": "{scope} cannot be set that way.",
+  "error.plugin_view_invalid": "That view cannot take the place of {view}."
 }
