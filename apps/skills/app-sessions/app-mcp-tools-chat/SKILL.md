@@ -1,14 +1,14 @@
 ---
 name: app-mcp-tools-chat
-description: 앱 MCP 의 대화 엔진 도구 설명 — authorize (b05 §4-2 AUTHORIZE_TOOL).
+description: Chat engine tool descriptions for the app MCP — authorize.
 ---
-# 대화 엔진 도구
+# Chat engine tools
 
 ## authorize
-원본(Slack · GitHub · Linear · Notion · Calendar · Mail) 권한이 만료되어 도구가 인증 오류를 낼 때만 부른다. 다시 인가하고, 이 턴이 끝나면 대화 프로세스를 새 권한으로 다시 띄워 이어 간다. 응답이 `pending` 이면 `url` 을 사용자에게 그대로 보여 주고 열어 달라고 한 뒤 턴을 마친다.
+Call only when a source (Slack · GitHub · Linear · Notion · Calendar · Mail) permission has expired and a tool returns an authentication error. Re-authorizes, and when this turn ends, relaunches the chat process with the new permissions and continues. If the response is `pending`, show `url` to the user as is, ask them to open it, then end the turn.
 
 ## authorize.args.source
-다시 인가할 원본: `slack` · `github` · `linear` · `notion` · `calendar` · `mail`.
+Source to re-authorize: `slack` · `github` · `linear` · `notion` · `calendar` · `mail`.
 
 ## authorize.args.account
-설정의 계정 이름 (예: `work_linear`). 비우면 그 원본의 첫 계정.
+Account name from settings (e.g. `work_linear`). Empty means the first account of that source.

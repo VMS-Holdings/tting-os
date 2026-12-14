@@ -3,6 +3,7 @@
   "action.back": "戻る",
   "action.restart_now": "今すぐ再起動",
   "state.server_offline": "アプリサーバーが動いていません。自動で再起動します。",
+  "state.timed_out": "応答に時間がかかりすぎてタイムアウトしました。サーバーではまだ処理が続いている可能性があります。",
   "dev_mode.banner": "開発モード — データフォルダー {path}",
   "save": "保存",
   "cancel": "キャンセル",

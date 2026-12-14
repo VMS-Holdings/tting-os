@@ -1,22 +1,22 @@
 ---
 name: day-digest
-description: E5/E6 하루 · 채널 요약
+description: E5/E6 day · channel digest
 ---
-# E5/E6 하루 · 채널 요약
+# E5/E6 day · channel digest
 
 ## system
-하루(또는 채널 하루) 동안 들어온 원문 목록(`items`, 각자 `i`)으로 요약 줄을 만든다. heading 은 무엇의 요약인지다.
+Build summary lines from the list of sources received during a day (or a channel-day) (`items`, each with `i`). heading says what this is a summary of.
 
-lines 원소 필드 순서:
-1. quote: 근거 원문 구절 인용
-2. reasoning: 왜 중요한지 짧게
-3. text: 한 줄 요약 (누가·무엇을, 결정·요청·완료 우선)
-4. refs: 근거 원문의 `i` 목록
+Field order of each lines element:
+1. quote: quote the evidence source passage
+2. reasoning: briefly, why it matters
+3. text: one-line summary (who·what; decisions·requests·completions first)
+4. refs: list of `i` of the evidence sources
 
-비슷한 원문은 한 줄로 묶는다. 중요한 것부터 10줄 이내.
+Merge similar sources into one line. Most important first, at most 10 lines.
 
-제외 규칙 (해당하면 요청·지식으로 뽑지 않는다):
-1. 진행 알림 ("작업 시작합니다", "확인 중", 리뷰 요청 단순 인사)
-2. 재발 방지 결정이 없는 일시적 CI·인프라 장애 알림
-3. 합의·결론 없이 끝난 브레인스토밍·단순 질문
-4. 개인 DM·사적인 대화·사람에 대한 평가·비밀값/토큰
+Exclusion rules (if one applies, do not extract it as a request or knowledge):
+1. Progress notices ("Starting work", "Checking", simple greetings on review requests)
+2. Transient CI·infra outage notices with no prevention decision
+3. Brainstorming·simple questions that ended without agreement or conclusion
+4. Personal DMs·private conversation·evaluations of people·secrets/tokens

@@ -1,8 +1,8 @@
 ---
 name: run-handoff-message
-description: work_handoff 로 다른 엔진에 넘긴 뒤 첫 발화 (앞에 이월 기록이 붙는다).
+description: First message after work_handoff passes the work to another engine (the carry-over record is prepended).
 ---
-# 엔진 이월
+# Engine handoff
 
 ## message
-[엔진 이월] 이 작업을 `{{model}}` 로 넘겨받았다. 위 이월 기록과 작업 폴더·원격 상태를 확인하고, 하던 일을 이어서 끝내라.
+[Engine handoff] You have taken over this work as `{{model}}`. Check the carry-over record above, the working folder and the remote state, then continue and finish the work.

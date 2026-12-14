@@ -103,8 +103,8 @@ pub fn schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "label": {"type": "string", "description": "커뮤니티 이름 (짧게)"},
-            "summary": {"type": "string", "description": "2~3문장 요약"}
+            "label": {"type": "string", "description": "short community name"},
+            "summary": {"type": "string", "description": "2-3 sentence summary"}
         },
         "required": ["label", "summary"]
     })

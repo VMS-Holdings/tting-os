@@ -3,6 +3,7 @@
   "error.conflict": "As configurações mudaram em outro lugar. Recarregue e tente de novo.",
   "error.invalid_language": "Idioma não suportado: {language}",
   "error.keyring_unavailable": "O cofre de credenciais do sistema não está disponível.",
+  "error.keyring_timed_out": "O armazenamento de credenciais do sistema não respondeu. Verifique se ele está pedindo permissão para o tting-os ler a chave.",
   "error.invalid_secret_key": "Nome de segredo inválido: {key}",
   "notice.job_done": "O prompt agendado “{title}” terminou",
   "notice.job_failed": "O prompt agendado “{title}” falhou: {error}",

@@ -20,6 +20,7 @@
   "remove": "Eliminar watch",
   "check_now": "Comprobar ahora",
   "checked": "Comprobado",
+  "checking": "Sigue comprobando. La lista se actualizará al terminar.",
   "paused": "En pausa",
   "resumed": "Vigilando de nuevo",
   "removed": "Watch eliminado",

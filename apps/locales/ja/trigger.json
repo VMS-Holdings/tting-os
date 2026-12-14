@@ -20,6 +20,7 @@
   "remove": "Watch を削除",
   "check_now": "今すぐ確認",
   "checked": "確認しました",
+  "checking": "確認を続けています。終わると一覧が更新されます。",
   "paused": "停止しました",
   "resumed": "監視を再開しました",
   "removed": "Watch を削除しました",

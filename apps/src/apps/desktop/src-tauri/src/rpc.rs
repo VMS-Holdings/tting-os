@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tting_os_base::AppError;
 use tting_os_config::PortSettings;
-use tting_os_server_kit::{AgentClient, DEFAULT_TIMEOUT, offline};
+use tting_os_server_kit::{AgentClient, DEFAULT_TIMEOUT, send_error};
 
 pub(crate) fn ports() -> PortSettings {
     let paths = tting_os_config::Paths::from_env();
@@ -60,7 +60,7 @@ impl Api {
         let body = json!({ "method": method, "args": args });
         match c.post(Some(&self.lang()), &body).await {
             Ok(v) => v,
-            Err(e) => failed(offline(c.base(), &e)),
+            Err(e) => failed(send_error(c.base(), &e)),
         }
     }
 
@@ -71,7 +71,7 @@ impl Api {
         let err = match c.post(Some(&self.lang()), &body).await {
             Ok(v) if v.get("results").is_some() => return v,
             Ok(v) => offline_key(AppError::unavailable(format!("bad response: {v}"))),
-            Err(e) => offline(c.base(), &e),
+            Err(e) => send_error(c.base(), &e),
         };
         json!({ "results": vec![failed(err); n] })
     }

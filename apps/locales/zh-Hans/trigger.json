@@ -20,6 +20,7 @@
   "remove": "删除监视",
   "check_now": "立即检查",
   "checked": "已检查",
+  "checking": "仍在检查，完成后列表会更新。",
   "paused": "已暂停",
   "resumed": "已恢复监视",
   "removed": "监视已删除",

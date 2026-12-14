@@ -45,7 +45,7 @@ fn registers_run_and_work_tools() {
         t.input_schema["properties"]["questions"]["description"]
             .as_str()
             .unwrap()
-            .contains("40자")
+            .contains("40 characters")
     );
 }
 
@@ -113,7 +113,7 @@ fn prompt_skills_render() {
                      "rules" => None::<String>, "related" => None::<String>, "past" => None::<String>, "text" => None::<String>},
         )
         .unwrap();
-    assert!(start.contains("명세") && !start.contains("링크:"));
+    assert!(start.contains("명세") && !start.contains("Link:"));
     assert!(
         s.render(
             "app-sessions/task-chat-room-rules",

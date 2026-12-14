@@ -3,6 +3,7 @@
   "action.back": "Back",
   "action.restart_now": "Restart now",
   "state.server_offline": "The app server is not running. It restarts automatically.",
+  "state.timed_out": "The request took too long and timed out. The server may still be working on it.",
   "dev_mode.banner": "Developer mode — data folder {path}",
   "save": "Save",
   "cancel": "Cancel",

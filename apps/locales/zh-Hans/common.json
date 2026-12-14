@@ -3,6 +3,7 @@
   "action.back": "返回",
   "action.restart_now": "立即重启",
   "state.server_offline": "应用服务器未运行，将自动重启。",
+  "state.timed_out": "请求耗时过长，已超时。服务器可能仍在处理。",
   "dev_mode.banner": "开发模式 — 数据文件夹 {path}",
   "save": "保存",
   "cancel": "取消",

@@ -357,7 +357,7 @@ async fn checklist_restart_session_keeps_state() {
     assert_eq!(v["was_busy"], true);
     let (sid, msg) = e.fake.restarts.lock().unwrap().last().cloned().unwrap();
     assert_eq!(sid, s);
-    assert!(msg.unwrap().contains("세션 재시작"));
+    assert!(msg.unwrap().contains("Session restart"));
     assert_eq!(run(&e, &a.id).await.state, "working");
     // 유휴 → 끊기만
     e.fake.busy.store(false, Ordering::SeqCst);
@@ -431,7 +431,7 @@ async fn nudges_then_waiting_and_unfinished_restores() {
             .lock()
             .unwrap()
             .iter()
-            .filter(|(x, m)| *x == s && m.contains("결과 없이"))
+            .filter(|(x, m)| *x == s && m.contains("without a result"))
             .count()
             == 2
     );

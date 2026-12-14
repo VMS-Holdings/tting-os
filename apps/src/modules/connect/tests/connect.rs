@@ -66,7 +66,7 @@ fn registers_connect_tools() {
     names.sort();
     assert_eq!(names, TOOLS);
     let t = reg.find("send_chat_message").unwrap();
-    assert!(t.description.contains("기다려"));
+    assert!(t.description.contains("waits until"));
     assert_eq!(t.input_schema["required"], json!(["session", "text"]));
 }
 

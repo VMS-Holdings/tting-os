@@ -39,19 +39,28 @@ static WEB: LazyLock<reqwest::Client> =
     LazyLock::new(|| tting_os_server_kit::http_client(Duration::from_secs(20)));
 static HTTP: LazyLock<LiveHttp> = LazyLock::new(LiveHttp::default);
 
+/// MCP 읽기는 요청 여러 번(세션 열기 · 도구 목록 · 댓글)이라 요청마다 걸린 시간 제한만으로는 길어진다.
+const READ_TIMEOUT: Duration = Duration::from_secs(60);
+
 /// 감시 대상 원문. web 이 아니면 수집기와 같은 계정 · 토큰 · MCP 경로로 읽는다.
 pub async fn fetch(ctx: &Arc<Ctx>, kind: &str, url: &str) -> AppResult<Read> {
-    if kind == "web" {
-        return web(url).await;
-    }
-    read(
-        &*HTTP,
-        &tting_os_accounts::CtxTokens(ctx.clone()),
-        &ctx.config(),
-        kind,
-        url,
-    )
-    .await
+    let tokens = tting_os_accounts::CtxTokens(ctx.clone());
+    let config = ctx.config();
+    let job = async {
+        if kind == "web" {
+            web(url).await
+        } else {
+            read(&*HTTP, &tokens, &config, kind, url).await
+        }
+    };
+    tokio::time::timeout(READ_TIMEOUT, job)
+        .await
+        .unwrap_or_else(|_| {
+            Err(AppError::unavailable(format!(
+                "{kind} read timed out ({}s)",
+                READ_TIMEOUT.as_secs()
+            )))
+        })
 }
 
 async fn web(url: &str) -> AppResult<Read> {

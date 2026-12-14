@@ -1,130 +1,130 @@
 ---
 name: work-mcp-tools
-description: Work Delegation MCP(`/mcp/work`, `/mcp` 에도 노출) 9개 도구 설명. 외부 에이전트가 tting-os 의 Run·Chat·Task 를 보고 움직이고, Claude 세션을 Antigravity 로 이월한다 (b05 §4-5).
+description: Descriptions of the 9 Work Delegation MCP tools (`/mcp/work`, also exposed on `/mcp`). External agents view and drive tting-os Runs·Chats·Tasks and carry Claude sessions over to Antigravity.
 ---
-# Work Delegation 도구
+# Work Delegation tools
 
-`work_call` 밖의 도구는 RPC `work.<이름>` · CLI `tting-os work ...` 로도 있다.
+Tools other than `work_call` also exist as RPC `work.<name>` · CLI `tting-os work ...`.
 
 ## work_overview
-한 번에 보는 스냅샷: 시스템 모델 · 실행 중인 엔진 프로세스 · 살아 있는 Run · 최근 대화방 · 열린 할 일.
+One-shot snapshot: system models · running engine processes · live Runs · recent chat rooms · open tasks.
 
 ## work_inspect
-할 일(`#id`) · Run id · 대화 세션 id 중 하나를 자세히 본다 (메시지 포함). `trace` 를 주면 그 도구 단계의 상세도 붙인다.
+Shows one of task (`#id`) · Run id · chat session id in detail (including messages). Given `trace`, also attaches the details of that tool step.
 
 ## work_inspect.args.target
-`#<task_id>` · Run id · 세션 id.
+`#<task_id>` · Run id · session id.
 
 ## work_inspect.args.trace
-펼쳐 볼 도구 단계 id (선택).
+Tool step id to expand (optional).
 
 ## work_inspect.args.limit
-메시지 최대 개수.
+Maximum number of messages.
 
 ## work_trace
-Claude 도구 단계 하나의 상세 (diff 400줄 상한 · 명령과 출력 · MCP 입력과 결과). 비밀은 가린다.
+Details of one Claude tool step (diff capped at 400 lines · command and output · MCP input and result). Secrets are masked.
 
 ## work_trace.args.session
-대화 세션 id.
+Chat session id.
 
 ## work_trace.args.tool_id
-도구 단계 id (`toolu_...`).
+Tool step id (`toolu_...`).
 
 ## work_engine
-시스템 Run 모델(`models.run`)을 보거나 바꾼다. 빈 값으로 set 하면 대화 모델을 따른다.
+Gets or changes the system Run model (`models.run`). Setting an empty value follows the chat model.
 
 ## work_engine.args.action
-`get` 또는 `set`.
+`get` or `set`.
 
 ## work_engine.args.model
-set 할 모델 (`claude-...` 또는 `agy:<id>`).
+Model to set (`claude-...` or `agy:<id>`).
 
 ## work_handoff
-진행 중이거나 멈춘 Run/대화를 다른 엔진으로 넘긴다: 안전하게 끊고 → 대화·도구 진행 기록을 이월 기록으로 만들고 → 모델을 바꿔 새 엔진 세션에서 이어 간다.
+Hands an in-progress or stopped Run/chat to another engine: cut safely → turn the chat·tool progress into a carry-over record → switch the model and continue in a new engine session.
 
 ## work_handoff.args.target
-Run id 또는 대화 세션 id.
+Run id or chat session id.
 
 ## work_handoff.args.model
-넘길 모델 (보통 `agy:<id>`).
+Model to hand off to (usually `agy:<id>`).
 
 ## work_run_control
-Run 제어: `list` · `of_task` · `start` · `reply` · `stop` · `restart` · `restart_session` · `approve` · `accept` · `discard`.
+Run control: `list` · `of_task` · `start` · `reply` · `stop` · `restart` · `restart_session` · `approve` · `accept` · `discard`.
 
 ## work_run_control.args.action
-할 동작.
+Action to perform.
 
 ## work_run_control.args.run
-대상 Run id (reply·stop·restart·restart_session·approve·accept·discard).
+Target Run id (reply·stop·restart·restart_session·approve·accept·discard).
 
 ## work_run_control.args.task
-할 일 참조 (`of_task` · `start`).
+Task reference (`of_task` · `start`).
 
 ## work_run_control.args.text
-보낼 말 (`reply`).
+Message to send (`reply`).
 
 ## work_run_control.args.note
-작업 명세 전문 (`start`).
+Full work spec (`start`).
 
 ## work_run_control.args.role
-역할 (`start`): developer · design · pm 또는 설정의 내 역할 이름.
+Role (`start`): developer · design · pm or my role name from settings.
 
 ## work_run_control.args.model
-모델 (`start`).
+Model (`start`).
 
 ## work_run_control.args.state
-상태 거르기 (`list`).
+State filter (`list`).
 
 ## work_run_control.args.request_id
-승인 요청 id (`approve`).
+Approval request id (`approve`).
 
 ## work_run_control.args.allow
-허락 여부 (`approve`, 기본 true).
+Whether to allow (`approve`, default true).
 
 ## work_run_control.args.limit
-최대 개수 (`list`).
+Maximum count (`list`).
 
 ## work_chat_control
-대화 제어: `rooms` · `processes` · `create` · `room_of_task` · `send` · `stop` · `approve` · `set_model` · `set_done`.
+Chat control: `rooms` · `processes` · `create` · `room_of_task` · `send` · `stop` · `approve` · `set_model` · `set_done`.
 
 ## work_chat_control.args.action
-할 동작.
+Action to perform.
 
 ## work_chat_control.args.session
-대상 대화 세션 id.
+Target chat session id.
 
 ## work_chat_control.args.task
-할 일 참조 (`create` · `room_of_task`).
+Task reference (`create` · `room_of_task`).
 
 ## work_chat_control.args.text
-보낼 말 (`send`).
+Message to send (`send`).
 
 ## work_chat_control.args.model
-모델 (`create` · `set_model`). 대화가 시작된 방은 같은 엔진 모델로만 바뀐다.
+Model (`create` · `set_model`). A room whose chat has started can only switch to a model of the same engine.
 
 ## work_chat_control.args.title
-방 제목 (`create`).
+Room title (`create`).
 
 ## work_chat_control.args.request_id
-승인 요청 id (`approve`).
+Approval request id (`approve`).
 
 ## work_chat_control.args.allow
-허락 여부 (`approve`).
+Whether to allow (`approve`).
 
 ## work_chat_control.args.done
-Done 묶음으로 내릴지 (`set_done`).
+Whether to move it to the Done group (`set_done`).
 
 ## work_chat_control.args.limit
-최대 개수 (`rooms`).
+Maximum count (`rooms`).
 
 ## work_task_board
-Tasks 보드 전체 (backlog · todo · in_progress · in_review 칸별).
+The whole Tasks board (per column: backlog · todo · in_progress · in_review).
 
 ## work_call
-탈출구: 앱 서버 RPC 하나를 부른다 (예: `app.item`, `knowledge.search`).
+Escape hatch: calls one app server RPC (e.g. `app.item`, `knowledge.search`).
 
 ## work_call.args.method
-RPC 이름 (`group.method`).
+RPC name (`group.method`).
 
 ## work_call.args.args
-RPC 인자 (snake_case JSON).
+RPC arguments (snake_case JSON).

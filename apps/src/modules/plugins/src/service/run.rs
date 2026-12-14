@@ -221,6 +221,7 @@ impl PluginService {
                     .get("schema")
                     .cloned()
                     .unwrap_or(json!({"type": "object"}));
+                let lang = self.lang();
                 let out = tting_os_model::run_json(tting_os_model::ModelCall {
                     model: &model,
                     system: p["system"].as_str().unwrap_or(""),
@@ -229,6 +230,7 @@ impl PluginService {
                     timeout: Duration::from_secs(
                         p["timeout_s"].as_u64().unwrap_or(180).clamp(5, 1800),
                     ),
+                    language: &lang,
                 })
                 .await
                 .map_err(user)?;

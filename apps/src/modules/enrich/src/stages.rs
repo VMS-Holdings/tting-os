@@ -75,6 +75,7 @@ async fn ask(
             input,
             schema,
             timeout: MODEL_TIMEOUT,
+            language: &env.lang,
         })
         .await?;
     rep.calls += 1;

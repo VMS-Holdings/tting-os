@@ -199,11 +199,10 @@ fn exit_on_signal(app: AppHandle) {
 }
 
 pub fn run() {
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
-        .try_init();
+    tting_os_server_kit::init_tracing(
+        "tting-os-desktop",
+        Some(&tting_os_config::Paths::from_env().logs_dir()),
+    );
 
     let lang = current_language();
     let api = Api::new(lang.clone());

@@ -22,7 +22,7 @@ struct FakeModel {
 #[async_trait::async_trait]
 impl JsonModel for FakeModel {
     async fn run(&self, c: ModelCall<'_>) -> AppResult<ModelOutput> {
-        let is_link = c.system.contains("처음 나온 링크");
+        let is_link = c.schema["properties"].get("material").is_none();
         self.calls
             .lock()
             .unwrap()
@@ -82,10 +82,7 @@ async fn watch_round() {
     let ctx = t.ctx.clone();
     let model = Arc::new(FakeModel::default());
     let calls = model.calls.clone();
-    let w = Watcher {
-        ctx: ctx.clone(),
-        model,
-    };
+    let w = Watcher::with_model(ctx.clone(), model);
 
     // 링크 든 할 일 → 자동 Watch
     let task = tting_os_app::tasks::create(
@@ -204,4 +201,69 @@ async fn watch_round() {
             .unwrap()
             .enabled
     );
+}
+
+/// 예전에 web 으로 매겨진 Notion 링크는 확인할 때 notion 으로 다시 매기고 기준선부터 다시 잡는다.
+/// 같은 Watch 를 겹쳐 확인하면 뒤의 것은 `conflict`.
+#[tokio::test]
+async fn reclassifies_kind_and_blocks_overlap() {
+    let Some(pool) = tting_os_db::testing_db(Db::App).await else {
+        return;
+    };
+    let t = TestCtx::new(
+        "{}",
+        Pools {
+            app: Some(pool.clone()),
+            ..Default::default()
+        },
+    );
+    let ctx = t.ctx.clone();
+    let w = Arc::new(Watcher::with_model(
+        ctx.clone(),
+        Arc::new(FakeModel::default()),
+    ));
+    let task = tting_os_app::tasks::create(
+        &pool,
+        tting_os_app::tasks::NewTask {
+            title: "kind".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let url = "https://app.notion.com/p/0123456789abcdef0123456789abcdef";
+    let watch = tting_os_watch::add(&pool, &task.id, Some(url))
+        .await
+        .unwrap();
+    sqlx::query("UPDATE watch_refs SET kind = 'web', checksum = 'old' WHERE watch_id = $1")
+        .bind(&watch.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let r = w.check(&watch.id).await.unwrap();
+    assert_eq!(r.skipped.len(), 1, "notion 계정 없음 → 건너뜀");
+    let refs = tting_os_watch::refs(&pool, &watch.id).await.unwrap();
+    assert_eq!(refs[0].kind, "notion");
+    assert_eq!(refs[0].checksum, None);
+
+    sqlx::query("UPDATE watch_refs SET kind = 'web' WHERE watch_id = $1")
+        .bind(&watch.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    tting_os_watch::add(&pool, &task.id, Some(url))
+        .await
+        .unwrap();
+    let refs = tting_os_watch::refs(&pool, &watch.id).await.unwrap();
+    assert_eq!(refs[0].kind, "notion", "다시 넣으면 kind 도 다시 매긴다");
+
+    let (a, b) = tokio::join!(w.check(&watch.id), w.check(&watch.id));
+    let codes: Vec<_> = [a, b]
+        .iter()
+        .map(|r| r.as_ref().err().map(|e| e.code()))
+        .collect();
+    assert!(codes.contains(&Some("conflict")), "{codes:?}");
+    assert!(codes.contains(&None), "{codes:?}");
+    assert!(!w.is_running(&watch.id));
 }

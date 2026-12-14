@@ -147,6 +147,7 @@ async fn live_router_embedding_end_to_end() {
             runner: live.clone(),
             model: "claude-haiku-5-5".into(),
             timeout: Duration::from_secs(180),
+            language: String::new(),
         };
         let sys = ctx
             .skills
@@ -216,6 +217,7 @@ async fn live_haiku_conflict_gate_and_community() {
         runner: live.clone(),
         model: "claude-haiku-5-5".into(),
         timeout: Duration::from_secs(180),
+        language: String::new(),
     };
 
     // 2단 충돌 판정: 확정 결정과 반대되는 후보

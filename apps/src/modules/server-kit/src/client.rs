@@ -11,6 +11,7 @@ pub const CALL_PATH: &str = "/agent/call";
 /// 앱 서버 RPC 중 가장 긴 것(대화 한 턴 기다리기)보다 조금 길게.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(125);
 const OFFLINE_KEY: &str = "common.state.server_offline";
+const TIMED_OUT_KEY: &str = "common.state.timed_out";
 
 #[derive(Clone)]
 pub struct AgentClient {
@@ -65,14 +66,20 @@ impl AgentClient {
         let v = self
             .post(lang, &body)
             .await
-            .map_err(|e| offline(self.base(), &e))?;
+            .map_err(|e| send_error(self.base(), &e))?;
         open_envelope(v, self.keys)
     }
 }
 
-pub fn offline(base: &str, e: &reqwest::Error) -> AppError {
-    AppError::unavailable(format!("server offline ({base}): {e}"))
-        .with_key(OFFLINE_KEY, Default::default())
+/// 보낸 뒤 시간이 넘은 것은 서버가 아직 일하는 중일 수 있어 꺼짐과 나눈다.
+pub fn send_error(base: &str, e: &reqwest::Error) -> AppError {
+    if e.is_timeout() {
+        AppError::unavailable(format!("request timed out ({base}): {e}"))
+            .with_key(TIMED_OUT_KEY, Default::default())
+    } else {
+        AppError::unavailable(format!("server offline ({base}): {e}"))
+            .with_key(OFFLINE_KEY, Default::default())
+    }
 }
 
 pub fn open_envelope(v: Value, keys: &'static [&'static str]) -> AppResult<Value> {
@@ -131,6 +138,10 @@ mod tests {
     async fn calls_rpc_and_reports_offline() {
         let mut rpc = Rpc::new();
         rpc.typed("echo", |v: Value| async move { Ok(v) });
+        rpc.typed("slow", |_: Value| async move {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            Ok::<Value, AppError>(Value::Null)
+        });
         rpc.typed("fail", |_: Value| async move {
             Err::<Value, _>(AppError::not_found("nope"))
         });
@@ -149,5 +160,9 @@ mod tests {
         let down = AgentClient::new("http://127.0.0.1:9", Duration::from_secs(2));
         let e = down.call(None, "echo", json!({})).await.unwrap_err();
         assert_eq!((e.code(), e.key()), ("unavailable", Some(OFFLINE_KEY)));
+
+        let slow = AgentClient::new(&base, Duration::from_millis(200));
+        let e = slow.call(None, "slow", json!({})).await.unwrap_err();
+        assert_eq!((e.code(), e.key()), ("unavailable", Some(TIMED_OUT_KEY)));
     }
 }

@@ -104,11 +104,11 @@ async fn slack_handoff_idempotent_outcomes() {
         .find(|(_, m)| m.contains(&run.id))
         .expect("시작 메시지");
     assert!(
-        first.contains("원문 참조: slack:C100/1765500000.000100"),
+        first.contains("Source ref: slack:C100/1765500000.000100"),
         "{first}"
     );
     assert!(first.contains("배포 스크립트 로그 경로"));
-    assert!(first.contains("출처: slack"));
+    assert!(first.contains("From: slack"));
 
     // baseline: 기록만
     let c = handoff(
@@ -251,7 +251,7 @@ async fn auto_triggers_queue_delayed_runs() {
         delay > Duration::seconds(100) && delay <= Duration::seconds(130),
         "{delay}"
     );
-    assert!(run.note.as_deref().unwrap().contains("리뷰"));
+    assert!(run.note.as_deref().unwrap().contains("Review"));
     let task = tting_os_app::tasks::get(&pool, &run.task_id).await.unwrap();
     assert_eq!(task.source_id, "org/api#7");
     assert_eq!(task.meta["source_ref"], "memory:issue/mem-org/api#7");
@@ -294,9 +294,9 @@ async fn auto_triggers_queue_delayed_runs() {
     let sends = e.fake.sends.lock().unwrap().clone();
     assert_eq!(sends.len(), 1);
     let m = &sends[0].1;
-    assert!(m.contains("원문 참조: memory:issue/mem-org/api#7"), "{m}");
+    assert!(m.contains("Source ref: memory:issue/mem-org/api#7"), "{m}");
     assert!(m.contains("PR 본문: 캐시 키 변경"));
-    assert!(m.contains("링크: https://github.com/org/api#7"));
+    assert!(m.contains("Link: https://github.com/org/api#7"));
 
     // 끝난 할 일이면 건너뜀
     tting_os_app::finish::move_to(&pool, &task.id, "done")

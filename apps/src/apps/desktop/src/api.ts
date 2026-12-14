@@ -121,7 +121,7 @@ interface Methods {
   'watch.list': [{ state?: string }, { items: T.WatchWithTask[] }]
   'watch.set': [{ ref: string; state: 'wait' | 'pause' | 'delete' }, Ok]
   'watch.add': [{ ref: string; url: string }, Ok]
-  'watch.check_now': [{ id: string }, Ok]
+  'watch.check_now': [{ id: string }, T.WatchCheck]
   'doctor.run': [{}, { checks: T.DoctorCheck[] }]
   'accounts.list': [{}, T.AccountsList]
   'accounts.connect': [{ provider: string; method?: T.ConnectMethod; vault?: string; account?: string }, T.ConnectOutcome]

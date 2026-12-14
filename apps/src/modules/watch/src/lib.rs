@@ -8,7 +8,8 @@ mod model;
 mod normalize;
 mod state;
 
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use chrono::Utc;
@@ -41,7 +42,9 @@ const ERROR_CHARS: usize = 300;
 /// 원문 하나에서 기록하는 링크 수.
 const LINKS_PER_SOURCE: usize = 50;
 const TICK_BATCH: i64 = 50;
-const JUDGE_TIMEOUT: Duration = Duration::from_secs(180);
+const JUDGE_TIMEOUT: Duration = Duration::from_secs(120);
+/// `watch.check_now` 가 결과를 기다리는 시간. 넘으면 확인은 뒤에서 이어지고 끝날 때 `changed` 를 낸다.
+const CHECK_WAIT: Duration = Duration::from_secs(20);
 
 /// 사람이 켬 / 링크 추가 (AddWatch).
 pub async fn add(pool: &PgPool, task_id: &str, url: Option<&str>) -> AppResult<Watch> {
@@ -123,10 +126,41 @@ pub async fn set(pool: &PgPool, task_id: &str, want: &str) -> AppResult<Watch> {
 }
 
 /// 감시 판정에 필요한 것 묶음.
-#[derive(Clone)]
 pub struct Watcher {
-    pub ctx: Arc<Ctx>,
-    pub model: Arc<dyn JsonModel>,
+    ctx: Arc<Ctx>,
+    model: Arc<dyn JsonModel>,
+    running: Arc<Mutex<HashSet<String>>>,
+}
+
+static WATCHERS: OnceLock<Mutex<Vec<(usize, Arc<Watcher>)>>> = OnceLock::new();
+
+/// Ctx 하나에 Watcher 하나. 루프와 `watch.check_now` 가 같은 진행 표를 봐야 같은 Watch 를 겹쳐 확인하지 않는다.
+pub fn watcher(ctx: &Arc<Ctx>) -> Arc<Watcher> {
+    let key = Arc::as_ptr(ctx) as usize;
+    let mut all = WATCHERS
+        .get_or_init(Default::default)
+        .lock()
+        .expect("watchers lock");
+    if let Some((_, w)) = all.iter().find(|(k, _)| *k == key) {
+        return w.clone();
+    }
+    let w = Arc::new(Watcher::with_model(ctx.clone(), Arc::new(LiveModel)));
+    all.push((key, w.clone()));
+    w
+}
+
+struct Claim {
+    running: Arc<Mutex<HashSet<String>>>,
+    id: String,
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        self.running
+            .lock()
+            .expect("watch running lock")
+            .remove(&self.id);
+    }
 }
 
 fn daily_cap(ctx: &Ctx) -> i64 {
@@ -148,21 +182,43 @@ pub struct CheckReport {
 }
 
 impl Watcher {
-    pub fn new(ctx: Arc<Ctx>) -> Self {
+    pub fn with_model(ctx: Arc<Ctx>, model: Arc<dyn JsonModel>) -> Self {
         Self {
             ctx,
-            model: Arc::new(LiveModel),
+            model,
+            running: Default::default(),
         }
+    }
+
+    fn claim(&self, id: &str) -> Option<Claim> {
+        let fresh = self
+            .running
+            .lock()
+            .expect("watch running lock")
+            .insert(id.to_string());
+        fresh.then(|| Claim {
+            running: self.running.clone(),
+            id: id.to_string(),
+        })
+    }
+
+    pub fn is_running(&self, id: &str) -> bool {
+        self.running
+            .lock()
+            .expect("watch running lock")
+            .contains(id)
     }
 
     async fn judge(&self, system: &str, input: &str, schema: &Value) -> AppResult<Value> {
         let model = self.ctx.config().models.judge;
+        let lang = self.ctx.lang();
         let call = ModelCall {
             model: &model,
             system,
             input,
             schema,
             timeout: JUDGE_TIMEOUT,
+            language: &lang,
         };
         Ok(self.model.run(call).await?.value)
     }
@@ -190,19 +246,26 @@ impl Watcher {
                 Due::Skip => {
                     model::skip(pool, &w.id, state::next_after(&w.schedule, now)).await?;
                 }
-                Due::Run => {
-                    if let Err(e) = self.check(&w.id).await {
-                        tracing::warn!(watch = %w.id, error = %e, "watch check failed");
+                Due::Run => match self.check(&w.id).await {
+                    Ok(_) => ran += 1,
+                    Err(e) if e.code() == "conflict" => {
+                        tracing::debug!(watch = %w.id, "watch check already running");
                     }
-                    ran += 1;
-                }
+                    Err(e) => {
+                        tracing::warn!(watch = %w.id, error = %e, "watch check failed");
+                        ran += 1;
+                    }
+                },
             }
         }
         Ok(ran)
     }
 
-    /// Watch 하나를 지금 확인한다 (`watch.check_now`).
+    /// Watch 하나를 지금 확인한다. 같은 Watch 를 이미 확인 중이면 `conflict`.
     pub async fn check(&self, watch_id: &str) -> AppResult<CheckReport> {
+        let _claim = self.claim(watch_id).ok_or_else(|| {
+            AppError::conflict(format!("watch {watch_id} is already being checked"))
+        })?;
         let pool = self.ctx.app()?;
         let w = get(pool, watch_id).await?;
         let task = tting_os_app::tasks::get(pool, &w.task_id).await?;
@@ -216,7 +279,14 @@ impl Watcher {
         let mut model_used = false;
         let mut capped = false;
 
-        for r in refs(pool, &w.id).await?.into_iter().filter(|r| r.enabled) {
+        for mut r in refs(pool, &w.id).await?.into_iter().filter(|r| r.enabled) {
+            let kind = fetch::kind_of(&r.url);
+            if r.kind != kind {
+                model::set_ref_kind(pool, &w.id, &r.url, kind).await?;
+                r.kind = kind.to_string();
+                r.checksum = None;
+                r.content = None;
+            }
             let fetched = fetch::fetch(&self.ctx, &r.kind, &r.url).await;
             let raw = match fetched {
                 Ok(Read::Content(c)) => c,
@@ -299,8 +369,8 @@ impl Watcher {
         let now = Utc::now();
         let note = [
             (!rep.errors.is_empty()).then(|| rep.errors.join(" | ")),
-            (!rep.skipped.is_empty()).then(|| format!("건너뜀: {}", rep.skipped.join(" | "))),
-            capped.then(|| "하루 모델 상한 — 체크섬만 갱신".to_string()),
+            (!rep.skipped.is_empty()).then(|| format!("skipped: {}", rep.skipped.join(" | "))),
+            capped.then(|| "daily model cap reached, checksums only".to_string()),
         ]
         .into_iter()
         .flatten()
@@ -437,8 +507,15 @@ async fn with_detail(pool: &PgPool, w: Watch) -> AppResult<Value> {
     Ok(v)
 }
 
-/// Watch id 또는 할 일 참조로 Watch 를 찾아 지금 확인한다.
-async fn check_now(ctx: Arc<Ctx>, key: &str) -> AppResult<CheckReport> {
+/// `check_now` 가 기다리는 시간 안에 끝나지 않았거나 이미 확인 중일 때의 답.
+#[derive(Serialize)]
+struct Running {
+    watch: String,
+    running: bool,
+}
+
+/// Watch id 또는 할 일 참조로 Watch 를 찾아 확인한다. 확인은 RPC 와 떨어져 돌아, 호출이 끊겨도 끝까지 간다.
+async fn check_now(ctx: Arc<Ctx>, key: &str) -> AppResult<Value> {
     let pool = ctx.app()?;
     let id = match get(pool, key).await {
         Ok(w) => w.id,
@@ -451,7 +528,38 @@ async fn check_now(ctx: Arc<Ctx>, key: &str) -> AppResult<CheckReport> {
         }
         Err(e) => return Err(e),
     };
-    Watcher::new(ctx).check(&id).await
+    let w = watcher(&ctx);
+    let running = || {
+        serde_json::to_value(Running {
+            watch: id.clone(),
+            running: true,
+        })
+        .map_err(AppError::internal)
+    };
+    if w.is_running(&id) {
+        return running();
+    }
+    let job = {
+        let (w, id, ctx) = (w.clone(), id.clone(), ctx.clone());
+        tokio::spawn(async move {
+            let r = w.check(&id).await;
+            match &r {
+                Err(e) if e.code() == "conflict" => return r,
+                Err(e) => tracing::warn!(watch = %id, error = %e, "watch check failed"),
+                Ok(_) => {}
+            }
+            ctx.events.changed("watch");
+            r
+        })
+    };
+    match tokio::time::timeout(CHECK_WAIT, job).await {
+        Ok(joined) => match joined.map_err(AppError::internal)? {
+            Ok(rep) => serde_json::to_value(rep).map_err(AppError::internal),
+            Err(e) if e.code() == "conflict" => running(),
+            Err(e) => Err(e),
+        },
+        Err(_) => running(),
+    }
 }
 
 /// 데스크톱이 부르는 `/agent/call` RPC.
@@ -485,7 +593,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 
 /// 설정 `loops.watch` 간격(기본 1분) 루프.
 pub fn spawn_loops(ctx: Arc<Ctx>) {
-    let w = Arc::new(Watcher::new(ctx.clone()));
+    let w = watcher(&ctx);
     tting_os_runtime::every_setting(ctx, "watch", move || {
         let w = w.clone();
         async move { w.tick().await.map(|_| ()) }

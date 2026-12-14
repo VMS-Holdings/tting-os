@@ -204,6 +204,7 @@ async fn rollup_communities_mirror_feedback() {
         runner: count.clone(),
         model: String::new(),
         timeout: std::time::Duration::from_secs(60),
+        language: String::new(),
     };
     let c = tting_os_knowledge::communities(&ctx, &j).await.unwrap();
     let n = c["communities"]["summarized"].as_u64().unwrap();

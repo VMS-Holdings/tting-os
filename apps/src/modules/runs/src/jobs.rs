@@ -460,6 +460,7 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
             input: &job.prompt,
             schema: &schema,
             timeout: RUN_TIMEOUT,
+            language: "",
         })
         .await?;
         let text = out
