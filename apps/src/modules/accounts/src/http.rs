@@ -14,7 +14,6 @@ pub enum Body {
 
 #[async_trait]
 pub trait Http: Send + Sync {
-    /// JSON 응답.
     async fn request(
         &self,
         method: &str,

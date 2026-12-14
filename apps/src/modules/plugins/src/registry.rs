@@ -1,15 +1,16 @@
-//! 레지스트리 `registry.json` (설계서 04 §4): 받기 · 서명 확인 · serial 역행 거절 · 묶음 고르기.
+//! 레지스트리 `registry.json`: 받기 · 서명 확인 · serial 역행 거절 · 묶음 고르기.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
+use tting_os_base::{AppError, AppResult, vars};
 
 use crate::manifest::MANIFEST_VERSIONS;
 
 pub const DEFAULT_API: &str = "https://api.github.com";
 pub const DEFAULT_DOWNLOAD: &str = "https://github.com";
+const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Registry {
@@ -144,12 +145,6 @@ fn sig_error() -> AppError {
         .with_key("server.error.plugin_registry_signature", Default::default())
 }
 
-pub fn vars(kv: &[(&str, &str)]) -> serde_json::Map<String, Value> {
-    kv.iter()
-        .map(|(k, v)| (k.to_string(), Value::from(*v)))
-        .collect()
-}
-
 /// 이 플랫폼 · 앱 버전 · 채널에서 깔 수 있는 버전. `want` 가 있으면 그 버전만.
 pub fn pick<'a>(
     p: &'a RegPlugin,
@@ -202,19 +197,14 @@ impl Remote {
     }
 
     pub fn new(api: &str, download: &str) -> Self {
-        let http = reqwest::Client::builder()
-            .user_agent(concat!("tting-os/", env!("CARGO_PKG_VERSION")))
-            .timeout(std::time::Duration::from_secs(120))
-            .build()
-            .expect("http client");
         Self {
             api: api.trim_end_matches('/').into(),
             download: download.trim_end_matches('/').into(),
-            http,
+            http: tting_os_server_kit::http_client(FETCH_TIMEOUT),
         }
     }
 
-    /// 자산 주소는 `<download>/<repo>/releases/download/` 로 시작해야 한다 (04 §4-3 ④).
+    /// 자산 주소는 `<download>/<repo>/releases/download/` 로 시작해야 한다.
     pub fn allowed(&self, repo: &str, url: &str) -> bool {
         let prefix = format!("{}/{repo}/releases/download/", self.download);
         url.starts_with(&prefix) && !url[prefix.len()..].contains("..")

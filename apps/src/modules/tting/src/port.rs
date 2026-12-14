@@ -1,4 +1,4 @@
-//! 좁은 포트 (03 §3-1): tting-os 가 실제로 부르는 연산만. 응답 원문의 나머지 칸은 `rest` 로 그대로 지나간다.
+//! 좁은 포트: tting-os 가 실제로 부르는 연산만. 응답 원문의 나머지 칸은 `rest` 로 그대로 지나간다.
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};

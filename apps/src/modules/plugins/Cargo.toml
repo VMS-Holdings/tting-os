@@ -19,12 +19,10 @@ tting-os-secrets.workspace = true
 tting-os-i18n.workspace = true
 tting-os-db.workspace = true
 tting-os-runtime.workspace = true
-tting-os-mcp.workspace = true
 tting-os-server-kit.workspace = true
 tting-os-model.workspace = true
 tting-os-scrub.workspace = true
 tting-os-accounts.workspace = true
-sqlx.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true
@@ -43,6 +41,7 @@ flate2.workspace = true
 tar.workspace = true
 minisign-verify.workspace = true
 ulid.workspace = true
+base64 = "0.22"
 
 [dev-dependencies]
 tting-os-db = { workspace = true, features = ["testing"] }

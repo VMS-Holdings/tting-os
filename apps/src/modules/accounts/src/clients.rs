@@ -1,4 +1,4 @@
-//! `oauth_clients` 캐시: DCR 로 받은 클라이언트 ID · "내 앱" 클라이언트 ID. 비밀은 두지 않는다 (01 §3).
+//! `oauth_clients` 캐시: DCR 로 받은 클라이언트 ID · "내 앱" 클라이언트 ID. 비밀은 두지 않는다.
 //! 앱 DB 가 없으면 프로세스 메모리에만 둔다.
 
 use std::sync::Mutex;
@@ -40,10 +40,6 @@ pub struct MemoryClientCache(Mutex<Vec<Row>>);
 impl MemoryClientCache {
     fn rows(&self) -> std::sync::MutexGuard<'_, Vec<Row>> {
         self.0.lock().expect("clients lock")
-    }
-
-    pub fn client_ids(&self) -> Vec<String> {
-        self.rows().iter().map(|r| r.client_id.clone()).collect()
     }
 }
 

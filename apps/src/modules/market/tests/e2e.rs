@@ -1,35 +1,32 @@
 //! 로컬 가짜 tting(공개 마켓 REST · OAuth 인가 서버 · 공개 MCP)으로 끝에서 끝까지:
-//! 로그인 → 홈 · 검색 · 상세 → 클라우드 실행 → Artifact 저장 → 오프라인 · 언어 변경 → 로그아웃 (03 §8 1 · 6 · 7).
+//! 로그인 → 홈 · 검색 · 상세 → 클라우드 실행 → Artifact 저장 → 오프라인 · 언어 변경 → 로그아웃
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use axum::extract::{Form, Path, State};
+use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use tting_os_config::Paths;
 use tting_os_db::Db;
-use tting_os_market::{Market, rpc_for};
+use tting_os_market::Market;
 use tting_os_runtime::Ctx;
+use tting_os_testkit::oauth::{FakeAuth, Shape};
 
 const LISTINGS: &str = include_str!("../../tting/tests/fixtures/listings.json");
 const FEATURED: &str = include_str!("../../tting/tests/fixtures/featured.json");
 const CATEGORIES: &str = include_str!("../../tting/tests/fixtures/categories.json");
 const DETAIL: &str = include_str!("../../tting/tests/fixtures/detail-workflow.json");
 const WF_SKU: &str = "0190a000-0000-7000-8000-000000000001";
-const ACCESS: &str = "at-e2e-0f3c9a71";
 
 #[derive(Default)]
 struct Tting {
-    base: Mutex<String>,
     rest_hits: AtomicUsize,
     langs: Mutex<Vec<String>>,
-    polls: AtomicUsize,
-    runs: AtomicUsize,
 }
 
 type S = State<Arc<Tting>>;
@@ -71,98 +68,38 @@ async fn detail(State(t): S, h: HeaderMap, Path(id): Path<String>) -> Response {
     Json(j(DETAIL)).into_response()
 }
 
-async fn prm(State(t): S) -> Json<Value> {
-    let b = t.base.lock().unwrap().clone();
-    Json(
-        json!({"resource": format!("{b}/mcp"), "authorization_servers": [b], "scopes_supported": ["mcp:read", "mcp:write", "mcp:run"]}),
-    )
-}
-async fn as_meta(State(t): S) -> Json<Value> {
-    let b = t.base.lock().unwrap().clone();
-    Json(json!({
-        "issuer": b, "authorization_endpoint": format!("{b}/oauth/authorize"),
-        "token_endpoint": format!("{b}/oauth/token"), "registration_endpoint": format!("{b}/oauth/register"),
-        "revocation_endpoint": format!("{b}/oauth/revoke"), "client_id_metadata_document_supported": true,
-        "code_challenge_methods_supported": ["S256"], "scopes_supported": ["mcp:read", "mcp:write", "mcp:run", "offline_access"],
-    }))
-}
-async fn register(Json(v): Json<Value>) -> (StatusCode, Json<Value>) {
-    assert_eq!(v["token_endpoint_auth_method"], "none");
-    (
-        StatusCode::CREATED,
-        Json(json!({"client_id": "dcr-client-1"})),
-    )
-}
-async fn token(Form(f): Form<HashMap<String, String>>) -> Json<Value> {
-    assert_eq!(f["grant_type"], "authorization_code");
-    assert_eq!(f["client_id"], "dcr-client-1");
-    assert!(f["resource"].ends_with("/mcp"));
-    Json(
-        json!({"access_token": ACCESS, "refresh_token": "rt-e2e", "expires_in": 3600, "token_type": "Bearer"}),
-    )
-}
-async fn revoke() -> StatusCode {
-    StatusCode::OK
-}
-
-fn text(v: Value) -> Value {
-    json!({"content": [{"type": "text", "text": v.to_string()}]})
-}
-
-async fn mcp(State(t): S, h: HeaderMap, Json(m): Json<Value>) -> Response {
-    let bearer = h
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("");
-    if bearer != format!("Bearer {ACCESS}") {
-        let b = t.base.lock().unwrap().clone();
-        let mut r = StatusCode::UNAUTHORIZED.into_response();
-        // API Gateway 는 이 헤더를 바꿔 싣는다. 탐색은 well-known 으로 이어 가야 한다.
-        r.headers_mut().insert(
-            "x-amzn-remapped-www-authenticate",
-            format!("Bearer resource_metadata=\"{b}/.well-known/oauth-protected-resource/mcp\"")
-                .parse()
-                .unwrap(),
-        );
-        return r;
-    }
-    let id = m.get("id").cloned().unwrap_or(Value::Null);
-    let result = match m["method"].as_str().unwrap_or("") {
-        "initialize" => json!({"protocolVersion": "2025-06-18", "capabilities": {}}),
-        "tools/list" => {
-            json!({"tools": [{"name": "whoami"}, {"name": "list_workflows"}, {"name": "run_workflow"}, {"name": "get_workflow_run"}]})
-        }
-        "tools/call" => match m["params"]["name"].as_str().unwrap_or("") {
-            "whoami" => text(json!({"userId": "u-1", "workspaceId": "w-1"})),
-            "list_workflows" => text(
-                json!([{"workflowId": "wf-1", "key": "weekly", "name": "Weekly Release Briefing", "lifecycleState": "ACTIVE"}]),
-            ),
-            "run_workflow" => {
-                t.runs.fetch_add(1, Ordering::SeqCst);
-                assert_eq!(m["params"]["arguments"]["workflowId"], "wf-1");
-                text(json!({"historyId": "hist-1", "workflowId": "wf-1", "runState": "RUNNING"}))
-            }
-            "get_workflow_run" => {
-                let n = t.polls.fetch_add(1, Ordering::SeqCst);
-                let state = if n == 0 { "RUNNING" } else { "SUCCEEDED" };
-                text(json!({
-                    "historyId": "hist-1", "runState": state, "points": 120,
-                    "artifacts": [{"storageFileId": "f-1", "name": "brief.pdf", "contentType": "application/pdf"}],
-                    "result": {"taskKey": "t3", "name": "Write", "body": {"available": true, "value": "# This week\n\n- Show A"}},
-                }))
-            }
-            other => panic!("tool {other}"),
-        },
-        _ => return StatusCode::ACCEPTED.into_response(),
-    };
-    Json(json!({"jsonrpc": "2.0", "id": id, "result": result})).into_response()
-}
-
-async fn serve(router: Router) -> String {
-    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = l.local_addr().unwrap();
-    tokio::spawn(async move { axum::serve(l, router).await.unwrap() });
-    format!("http://{addr}")
+/// tting 공개 MCP 도구. `run_workflow` 를 부른 횟수를 돌려준다.
+fn tting_mcp() -> (FakeAuth, Arc<AtomicUsize>) {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let polls = AtomicUsize::new(0);
+    let counted = runs.clone();
+    let f = FakeAuth::new(Shape {
+        challenge_header: "x-amzn-remapped-www-authenticate",
+        scopes: &["mcp:read", "mcp:write", "mcp:run"],
+        whoami: Some(r#"{"userId": "u-1", "workspaceId": "w-1"}"#),
+        ..Default::default()
+    })
+    .tool("list_workflows", |_| {
+        json!([{"workflowId": "wf-1", "key": "weekly", "name": "Weekly Release Briefing", "lifecycleState": "ACTIVE"}])
+    })
+    .tool("run_workflow", move |a| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(a["workflowId"], "wf-1");
+        json!({"historyId": "hist-1", "workflowId": "wf-1", "runState": "RUNNING"})
+    })
+    .tool("get_workflow_run", move |_| {
+        let state = if polls.fetch_add(1, Ordering::SeqCst) == 0 {
+            "RUNNING"
+        } else {
+            "SUCCEEDED"
+        };
+        json!({
+            "historyId": "hist-1", "runState": state, "points": 120,
+            "artifacts": [{"storageFileId": "f-1", "name": "brief.pdf", "contentType": "application/pdf"}],
+            "result": {"taskKey": "t3", "name": "Write", "body": {"available": true, "value": "# This week\n\n- Show A"}},
+        })
+    });
+    (f, runs)
 }
 
 fn write_config(paths: &Paths, api: &str, app_port: u16) {
@@ -179,26 +116,22 @@ async fn sign_in_browse_run_and_sign_out() {
         return;
     };
     let fake = Arc::new(Tting::default());
-    let api = serve(
-        Router::new()
-            .route("/v1/marketplace/featured", get(featured))
-            .route(
-                "/v1/marketplace/publishers/official/listings",
-                get(listings),
-            )
-            .route("/v1/marketplace/listings", get(listings))
-            .route("/v1/marketplace/listings/{id}", get(detail))
-            .route("/v1/marketplace/categories", get(categories))
-            .route("/.well-known/oauth-protected-resource/mcp", get(prm))
-            .route("/.well-known/oauth-authorization-server", get(as_meta))
-            .route("/oauth/register", post(register))
-            .route("/oauth/token", post(token))
-            .route("/oauth/revoke", post(revoke))
-            .route("/mcp", post(mcp))
-            .with_state(fake.clone()),
-    )
-    .await;
-    *fake.base.lock().unwrap() = api.clone();
+    let (mcp, runs) = tting_mcp();
+    let auth = mcp
+        .serve_with(
+            Router::new()
+                .route("/v1/marketplace/featured", get(featured))
+                .route(
+                    "/v1/marketplace/publishers/official/listings",
+                    get(listings),
+                )
+                .route("/v1/marketplace/listings", get(listings))
+                .route("/v1/marketplace/listings/{id}", get(detail))
+                .route("/v1/marketplace/categories", get(categories))
+                .with_state(fake.clone()),
+        )
+        .await;
+    let api = auth.base();
 
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::at(home.path(), home.path());
@@ -216,7 +149,7 @@ async fn sign_in_browse_run_and_sign_out() {
     tokio::spawn(async move { axum::serve(app, callback_router).await.unwrap() });
 
     let tting = tting_os_tting::rpc(ctx.clone());
-    let r = rpc_for(Market::live(ctx.clone()));
+    let r = tting_os_market::rpc(ctx.clone());
 
     // 1. 로그인 전: 목록 · 상세는 보이고 실행은 로그인을 요구한다.
     let h = r.call("market.home", json!({})).await.unwrap();
@@ -303,7 +236,7 @@ async fn sign_in_browse_run_and_sign_out() {
         .await
         .unwrap_err();
     assert_eq!(e.key(), Some("server.error.market_run_needs_confirm"));
-    assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
+    assert_eq!(runs.load(Ordering::SeqCst), 0);
     let started = r
         .call("market.run", json!({"sku_id": WF_SKU, "confirm": true}))
         .await
@@ -311,7 +244,7 @@ async fn sign_in_browse_run_and_sign_out() {
     assert_eq!(started["kind"], "started", "{started}");
     assert_eq!(started["run"]["tting_run_id"], "hist-1");
     assert_eq!(started["run"]["kind"], "once");
-    let m = Market::live(ctx.clone());
+    let m = Market { ctx: ctx.clone() };
     assert_eq!(tting_os_market::runs::poll_once(&m).await.unwrap(), 0);
     assert_eq!(tting_os_market::runs::poll_once(&m).await.unwrap(), 1);
     let runs = r.call("market.runs", json!({})).await.unwrap();
@@ -328,12 +261,13 @@ async fn sign_in_browse_run_and_sign_out() {
     assert_eq!(meta["tting_artifacts"][0]["storageFileId"], "f-1");
 
     // 토큰은 키 저장소 밖(설정 · Artifact · 캐시) 어디에도 없다.
+    let access = auth.tokens()[0].clone();
     for f in std::fs::read_dir(home.path()).unwrap().flatten() {
         if f.path().is_file() {
             assert!(
                 !std::fs::read_to_string(f.path())
                     .unwrap_or_default()
-                    .contains(ACCESS)
+                    .contains(&access)
             );
         }
     }
@@ -341,14 +275,14 @@ async fn sign_in_browse_run_and_sign_out() {
         assert!(
             !std::fs::read_to_string(home.path().join(f))
                 .unwrap()
-                .contains(ACCESS)
+                .contains(&access)
         );
     }
     let cache: Vec<(String,)> = tting_os_db::sqlx::query_as("SELECT body::text FROM market_cache")
         .fetch_all(ctx.app().unwrap())
         .await
         .unwrap();
-    assert!(cache.iter().all(|(b,)| !b.contains(ACCESS)));
+    assert!(cache.iter().all(|(b,)| !b.contains(&access)));
 
     // 6. 오프라인: 지난 캐시로 뜨고 offline 띠.
     tting_os_db::sqlx::query("UPDATE market_cache SET expires_at = now() - interval '1 second'")

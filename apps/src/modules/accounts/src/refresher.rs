@@ -1,4 +1,4 @@
-//! 단일 갱신자 (05 §4 · 경계 ⑥). 토큰 갱신은 앱 서버의 이것 하나만 한다.
+//! 단일 갱신자. 토큰 갱신은 앱 서버의 이것 하나만 한다.
 //! refresh token 이 회전하는 서버는 동시에 두 번 갱신하면 둘째가 무효가 되므로 계정마다 한 줄로 세운다.
 
 use std::collections::HashMap;
@@ -16,7 +16,7 @@ use crate::providers::Method;
 use crate::store;
 
 /// 만료 이만큼 전에 갱신한다.
-pub const MARGIN: chrono::Duration = chrono::Duration::minutes(5);
+const MARGIN: chrono::Duration = chrono::Duration::minutes(5);
 const BACKOFF_BASE: Duration = Duration::from_secs(30);
 const BACKOFF_MAX: Duration = Duration::from_secs(30 * 60);
 
