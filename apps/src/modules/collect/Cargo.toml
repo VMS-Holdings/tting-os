@@ -30,5 +30,4 @@ fake = ["tting-os-mcp/fake"]
 
 [dev-dependencies]
 tting-os-collect = { path = ".", features = ["fake"] }
-tting-os-db = { workspace = true, features = ["testing"] }
 tting-os-testkit.workspace = true

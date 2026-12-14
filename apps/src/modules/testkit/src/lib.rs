@@ -60,7 +60,6 @@ pub struct TestCtx {
 #[derive(Default)]
 pub struct Pools {
     pub app: Option<PgPool>,
-    pub memory: Option<PgPool>,
     pub kg: Option<PgPool>,
 }
 
@@ -90,7 +89,7 @@ impl TestCtx {
         stores: Stores,
     ) -> Self {
         let config: Config = tting_os_config::parse(config_yml).unwrap();
-        let ctx = Ctx::for_test(paths, config, pools.app, pools.memory, pools.kg, stores);
+        let ctx = Ctx::for_test(paths, config, pools.app, pools.kg, stores);
         Self { ctx, home }
     }
 

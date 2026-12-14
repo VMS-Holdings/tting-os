@@ -378,7 +378,6 @@ async fn s4_state_reuse_and_unknown_are_rejected() {
         tting_os_config::load(&paths).unwrap(),
         None,
         None,
-        None,
         Default::default(),
     );
     let rpc = tting_os_accounts::rpc(ctx.clone());
@@ -660,7 +659,6 @@ async fn remove_revokes_and_clears_cache() {
         store.clone(),
         None,
         None,
-        None,
         Default::default(),
     );
     let mut r = rig_with(CONFIG, store);
@@ -699,7 +697,6 @@ async fn set_my_app_keeps_secret_in_keychain_only() {
     let ctx = tting_os_runtime::Ctx::for_test(
         paths.clone(),
         Config::default(),
-        None,
         None,
         None,
         Default::default(),
@@ -748,14 +745,16 @@ async fn tokens_live_only_in_the_keychain() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::at(tmp.path(), tmp.path());
     std::fs::write(paths.config_file(), CONFIG).unwrap();
-    let app_db = tting_os_db::testing_db(tting_os_db::Db::App).await;
+    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::App).await;
     let ctx = tting_os_runtime::Ctx::for_test(
         paths.clone(),
         tting_os_config::load(&paths).unwrap(),
-        app_db.clone(),
         None,
         None,
-        Default::default(),
+        tting_os_runtime::Stores {
+            app: Some(db.store.clone()),
+            memory: None,
+        },
     );
     let mut events = ctx.events.subscribe();
     let rpc = tting_os_accounts::rpc(ctx.clone());
@@ -831,15 +830,19 @@ async fn tokens_live_only_in_the_keychain() {
     for entry in walk(tmp.path()) {
         haystack.push(String::from_utf8_lossy(&std::fs::read(entry).unwrap()).to_string());
     }
-    if let Some(pool) = app_db {
-        let rows: Vec<(Value,)> =
-            tting_os_db::sqlx::query_as("SELECT to_jsonb(o) FROM oauth_clients o")
-                .fetch_all(&pool)
-                .await
-                .unwrap();
-        assert_eq!(rows.len(), 1, "DCR 클라이언트 캐시");
-        haystack.extend(rows.into_iter().map(|(v,)| v.to_string()));
-    }
+    let rows: Vec<String> = db
+        .read(|c| {
+            tting_os_db::all(
+                c,
+                "SELECT json_object('provider', provider, 'method', method, 'issuer', issuer, 'redirect_uri', redirect_uri, 'client_id', client_id) FROM oauth_clients",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1, "DCR 클라이언트 캐시");
+    haystack.extend(rows);
     let tokens = f.tokens();
     assert!(tokens.len() >= 4);
     for t in &tokens {
@@ -882,11 +885,9 @@ impl std::io::Write for Writer {
 }
 
 #[tokio::test]
-async fn pg_client_cache() {
-    let Some(pool) = tting_os_db::testing_db(tting_os_db::Db::App).await else {
-        return;
-    };
-    let c = tting_os_accounts::clients::PgClientCache(pool);
+async fn sqlite_client_cache() {
+    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::App).await;
+    let c = tting_os_accounts::clients::SqliteClientCache(db.store.clone());
     c.put_dcr(
         "linear",
         "https://as.example",

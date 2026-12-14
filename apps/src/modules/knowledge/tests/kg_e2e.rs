@@ -39,7 +39,6 @@ fn fixture_ctx(app: Option<sqlx::PgPool>, kg: Option<sqlx::PgPool>) -> TestCtx {
         Pools {
             app,
             kg,
-            ..Default::default()
         },
     );
     copy_dir(
@@ -608,7 +607,6 @@ async fn fixture_vault_end_to_end() {
         ctx.paths.clone(),
         tting_os_config::parse(CONFIG).unwrap(),
         Some(app.clone()),
-        None,
         Some(kg2.clone()),
         Default::default(),
     );

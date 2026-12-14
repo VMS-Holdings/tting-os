@@ -44,7 +44,6 @@ ulid.workspace = true
 base64 = "0.22"
 
 [dev-dependencies]
-tting-os-db = { workspace = true, features = ["testing"] }
 tting-os-testkit.workspace = true
 proptest.workspace = true
 tempfile.workspace = true

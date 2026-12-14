@@ -58,7 +58,6 @@ fn registers_connect_tools() {
         Config::default(),
         None,
         None,
-        None,
         Default::default(),
     );
     let reg = registry(&ctx);

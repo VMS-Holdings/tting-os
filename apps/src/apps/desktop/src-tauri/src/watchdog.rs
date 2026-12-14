@@ -20,6 +20,7 @@ pub(crate) enum State {
     Healthy,
     Recovering,
     Down,
+    Migrating,
 }
 
 impl State {
@@ -28,6 +29,7 @@ impl State {
             State::Healthy => "healthy",
             State::Recovering => "recovering",
             State::Down => "down",
+            State::Migrating => "migrating",
         }
     }
 }
@@ -54,10 +56,9 @@ impl Server {
 
 #[derive(Clone)]
 pub(crate) struct Watchdog {
-    /// 서버 프로세스에만 넘기는 환경 (내장 DB 비밀번호). 로그에 찍지 않는다.
-    env: Arc<Mutex<Vec<(String, String)>>>,
-    /// 내장 DB 비밀번호가 새로 정해졌다 — 앞서 남은 서버는 옛 비밀번호를 들고 있으니 한 번 갈아 띄운다.
+    /// 앞서 남은 서버(옛 판일 수 있다)는 처음 한 번 갈아 띄운다.
     replace_strays: Arc<Mutex<bool>>,
+    migrating: Arc<AtomicBool>,
     servers: Arc<Mutex<Vec<Server>>>,
     state: Arc<Mutex<State>>,
     poke: Arc<Notify>,
@@ -69,8 +70,8 @@ pub(crate) struct Watchdog {
 impl Watchdog {
     pub(crate) fn new() -> Self {
         Self {
-            env: Arc::new(Mutex::new(Vec::new())),
-            replace_strays: Arc::new(Mutex::new(false)),
+            replace_strays: Arc::new(Mutex::new(true)),
+            migrating: Arc::new(AtomicBool::new(false)),
             servers: Arc::new(Mutex::new(vec![
                 Server::new("tting-os-app-server"),
                 Server::new("tting-os-memory-server"),
@@ -82,12 +83,15 @@ impl Watchdog {
         }
     }
 
-    pub(crate) fn set_env(&self, env: Vec<(String, String)>) {
-        *self.env.lock().expect("env") = env;
-        *self.replace_strays.lock().expect("strays") = true;
+    pub(crate) fn set_migrating(&self, app: &AppHandle, on: bool) {
+        self.migrating.store(on, Ordering::SeqCst);
+        let _ = app.emit("tting-os://watchdog", self.state().as_str());
     }
 
     pub(crate) fn state(&self) -> State {
+        if self.migrating.load(Ordering::SeqCst) {
+            return State::Migrating;
+        }
         *self.state.lock().expect("state")
     }
 
@@ -211,9 +215,6 @@ impl Watchdog {
         let spawned = match find_binary(bin) {
             Some(path) => {
                 let mut cmd = Command::new(&path);
-                for (k, v) in self.env.lock().expect("env").iter() {
-                    cmd.env(k, v);
-                }
                 // 서버 안의 다른 모듈(doctor · chat · runs)은 이 환경 변수로 서로를 찾는다
                 let ports = crate::rpc::ports();
                 cmd.env("TTING_OS_APP_PORT", ports.app_port().to_string())

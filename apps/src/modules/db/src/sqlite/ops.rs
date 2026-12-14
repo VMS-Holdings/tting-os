@@ -15,7 +15,7 @@ pub(crate) fn quick_check(conn: &Connection) -> rusqlite::Result<bool> {
     Ok(first == "ok")
 }
 
-pub(crate) fn day_dir(backup_root: &Path) -> PathBuf {
+pub fn day_dir(backup_root: &Path) -> PathBuf {
     backup_root.join(tting_os_base::time::today_kst().to_string())
 }
 

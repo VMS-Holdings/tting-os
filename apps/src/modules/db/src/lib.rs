@@ -1,12 +1,10 @@
-//! 저장 계층. 표 SQL 은 표마다 주인 크레이트만 쓴다. SQLite 원본(`sqlite`)으로 옮기는 동안 Postgres 3-DB 코드가 함께 있다.
+//! 저장 계층. 표 SQL 은 표마다 주인 크레이트만 쓴다. knowledge · search 가 SQLite 로 옮겨 오기 전까지 그 시험용 Postgres 코드가 함께 있다.
 
 mod sqlite;
 
-use std::time::Duration;
-
+#[cfg(feature = "testing")]
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::DbSettings;
+use tting_os_base::AppError;
 
 pub use rusqlite;
 pub use sqlite::*;
@@ -15,7 +13,6 @@ pub use sqlx;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Db {
     App,
-    Memory,
     Kg,
 }
 
@@ -23,42 +20,9 @@ impl Db {
     pub fn name(self) -> &'static str {
         match self {
             Db::App => "app",
-            Db::Memory => "memory",
             Db::Kg => "kg",
         }
     }
-}
-
-static APP_MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!("../../../db/migrations/app");
-static MEMORY_MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!("../../../db/migrations/memory");
-static KG_MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!("../../../db/migrations/kg");
-
-pub async fn connect(settings: &DbSettings, db: Db) -> AppResult<PgPool> {
-    let opts: PgConnectOptions = settings
-        .url(db.name())
-        .parse()
-        .map_err(|e| AppError::internal(format!("db url: {e}")))?;
-    PgPoolOptions::new()
-        .max_connections(10)
-        .acquire_timeout(Duration::from_secs(5))
-        .connect_with(opts)
-        .await
-        .map_err(|e| {
-            AppError::unavailable(format!("Postgres `{}` connection failed: {e}", db.name()))
-        })
-}
-
-async fn migrate(pool: &PgPool, db: Db) -> AppResult<()> {
-    let m = match db {
-        Db::App => &APP_MIGRATIONS,
-        Db::Memory => &MEMORY_MIGRATIONS,
-        Db::Kg => &KG_MIGRATIONS,
-    };
-    m.run(pool)
-        .await
-        .map_err(|e| AppError::internal(format!("{} migration failed: {e}", db.name())))?;
-    tracing::info!(db = db.name(), "migrated");
-    Ok(())
 }
 
 /// `.map_err(db_err)`: 행 없음 → not_found, 유일 제약 → conflict, 디스크 부족 · 읽기 전용 → 문구 키가 붙은 unavailable.
@@ -103,22 +67,6 @@ impl DbError for rusqlite::Error {
     }
 }
 
-/// 서버가 DB 없이도 뜰 수 있게 한다 (Settings·Doctor 화면은 DB 없이도 열려야 한다).
-pub async fn try_connect_migrated(settings: &DbSettings, db: Db) -> Option<PgPool> {
-    let pool = async {
-        let pool = connect(settings, db).await?;
-        migrate(&pool, db).await?;
-        AppResult::Ok(pool)
-    };
-    match pool.await {
-        Ok(p) => Some(p),
-        Err(e) => {
-            tracing::warn!(db = db.name(), error = %e, "starting without db");
-            None
-        }
-    }
-}
-
 /// 시험용: 새 DB 를 만들어 마이그레이션까지 한 풀. `TTING_OS_TEST_PG_URL`(예: `postgres://u:p@127.0.0.1:55432`)
 /// 이 없으면 `None` (시험은 건너뛴다).
 #[cfg(feature = "testing")]
@@ -152,7 +100,11 @@ pub async fn testing_db(db: Db) -> Option<PgPool> {
             .execute(&pool)
             .await;
     }
-    migrate(&pool, db).await.expect("test migrate");
+    let m = match db {
+        Db::App => sqlx::migrate!("../../../db/migrations/app"),
+        Db::Kg => sqlx::migrate!("../../../db/migrations/kg"),
+    };
+    m.run(&pool).await.expect("test migrate");
     Some(pool)
 }
 

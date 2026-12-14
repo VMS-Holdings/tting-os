@@ -5,9 +5,9 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, DbSettings, Paths};
+use tting_os_config::{Config, Paths};
 use tting_os_db::sqlx::PgPool;
-use tting_os_db::{Db, DbFile, Store};
+use tting_os_db::{DbFile, Store};
 use tting_os_i18n::{Catalog, Vars};
 use tting_os_secrets::{AppServerOnly, KeyringStore, SecretStore};
 use tting_os_server_kit::{EventBus, NoticeLevel};
@@ -18,8 +18,8 @@ pub struct Ctx {
     pub secrets: Arc<dyn SecretStore>,
     pub i18n: Arc<Catalog>,
     config: RwLock<Config>,
+    /// knowledge · search 가 SQLite 로 옮겨 오기 전까지 시험에서만 채운다. 서버 기동은 Postgres 에 붙지 않는다.
     pub app_db: Option<PgPool>,
-    pub memory_db: Option<PgPool>,
     pub kg_db: Option<PgPool>,
     pub stores: Stores,
     pub skills: SharedSkills,
@@ -37,13 +37,12 @@ pub struct Stores {
 pub struct Needs {
     pub app: bool,
     pub memory: bool,
-    pub kg: bool,
     /// OS 키 저장소를 여는가. 앱 서버만 연다: 서명이 바뀔 때마다 여는 프로세스 수만큼 허락 창이 뜬다.
     pub keyring: bool,
 }
 
 impl Ctx {
-    /// 설정을 읽고 필요한 DB 에 붙는다. DB 가 없어도 서버는 뜬다 (health · settings · doctor).
+    /// 설정을 읽고 필요한 원본 파일을 연다. 열지 못해도 서버는 뜬다 (health · settings · doctor).
     pub async fn boot(needs: Needs) -> AppResult<Arc<Self>> {
         let paths = Paths::from_env();
         paths.ensure().map_err(AppError::internal)?;
@@ -60,29 +59,22 @@ impl Ctx {
         } else {
             Arc::new(AppServerOnly)
         };
-        let db = db_settings(&config);
-        let app_db = connect_if(needs.app, db.as_ref(), Db::App).await;
-        let memory_db = connect_if(needs.memory, db.as_ref(), Db::Memory).await;
-        let kg_db = connect_if(needs.kg, db.as_ref(), Db::Kg).await;
         let stores = Stores {
             app: open_if(needs.app, DbFile::App, &paths).await,
             memory: open_if(needs.memory, DbFile::Memory, &paths).await,
         };
-        Ok(Self::build(
-            paths, config, secrets, app_db, memory_db, kg_db, stores,
-        ))
+        Ok(Self::build(paths, config, secrets, None, None, stores))
     }
 
     pub fn for_test(
         paths: Paths,
         config: Config,
         app_db: Option<PgPool>,
-        memory_db: Option<PgPool>,
         kg_db: Option<PgPool>,
         stores: Stores,
     ) -> Arc<Self> {
         let secrets: Arc<dyn SecretStore> = Arc::new(tting_os_secrets::MemoryStore::default());
-        Self::build(paths, config, secrets, app_db, memory_db, kg_db, stores)
+        Self::build(paths, config, secrets, app_db, kg_db, stores)
     }
 
     pub fn build(
@@ -90,7 +82,6 @@ impl Ctx {
         config: Config,
         secrets: Arc<dyn SecretStore>,
         app_db: Option<PgPool>,
-        memory_db: Option<PgPool>,
         kg_db: Option<PgPool>,
         stores: Stores,
     ) -> Arc<Self> {
@@ -104,7 +95,6 @@ impl Ctx {
             i18n: Arc::new(Catalog::embedded()),
             config: RwLock::new(config),
             app_db,
-            memory_db,
             kg_db,
             stores,
             skills,
@@ -145,11 +135,6 @@ impl Ctx {
         self.app_db
             .as_ref()
             .ok_or_else(|| AppError::unavailable("app DB is not connected"))
-    }
-    pub fn memory(&self) -> AppResult<&PgPool> {
-        self.memory_db
-            .as_ref()
-            .ok_or_else(|| AppError::unavailable("memory DB is not connected"))
     }
     pub fn kg(&self) -> AppResult<&PgPool> {
         self.kg_db
@@ -220,20 +205,6 @@ async fn forward_alerts(events: EventBus, store: Store) {
         if rx.changed().await.is_err() {
             return;
         }
-    }
-}
-
-/// 내장 Postgres 접속 정보. 데스크톱이 띄우고 비밀번호를 환경으로 넘긴다. 없으면 DB 없이 뜬다.
-fn db_settings(config: &Config) -> Option<DbSettings> {
-    let mut db = config.db.clone();
-    db.password = std::env::var("TTING_OS_EMBEDDED_PG_PASSWORD").ok()?;
-    Some(db)
-}
-
-async fn connect_if(need: bool, settings: Option<&DbSettings>, db: Db) -> Option<PgPool> {
-    match (need, settings) {
-        (true, Some(s)) => tting_os_db::try_connect_migrated(s, db).await,
-        _ => None,
     }
 }
 

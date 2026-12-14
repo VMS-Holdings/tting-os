@@ -15,7 +15,6 @@ serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 chrono.workspace = true
-sqlx.workspace = true
 
 [features]
 # 통합 시험이 내부 함수를 부를 때만 (`testing` 모듈).
@@ -24,7 +23,7 @@ testing = []
 [dev-dependencies]
 tting-os-market = { path = ".", features = ["testing"] }
 tting-os-testkit.workspace = true
-tting-os-db = { workspace = true, features = ["testing"] }
+tting-os-db.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
 tting-os-accounts.workspace = true

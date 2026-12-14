@@ -35,7 +35,6 @@ fn fixture_ctx(app: Option<sqlx::PgPool>, kg: Option<sqlx::PgPool>) -> TestCtx {
         Pools {
             app,
             kg,
-            ..Default::default()
         },
     );
     copy_dir(

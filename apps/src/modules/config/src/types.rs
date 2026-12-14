@@ -22,7 +22,6 @@ pub struct Config {
     pub people: Vec<Person>,
     pub models: Models,
     pub kg: KgSettings,
-    pub db: DbSettings,
     pub batches: BTreeMap<String, BatchLimit>,
     pub embeddings: EmbeddingSettings,
     pub outputs: OutputSettings,
@@ -263,34 +262,6 @@ pub struct Neo4jSettings {
     pub user: String,
     /// 비밀번호는 키 저장소 `kg/neo4j_password` 에만 있다.
     pub database: Option<String>,
-}
-
-/// 데스크톱이 띄우는 내장 Postgres. 저장소를 SQLite 로 옮기는 동안만 남는다.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct DbSettings {
-    pub port: u16,
-    /// 데스크톱이 기동 때 정해 환경으로 넘긴다. 파일에 쓰지 않는다.
-    #[serde(skip)]
-    pub password: String,
-}
-
-impl Default for DbSettings {
-    fn default() -> Self {
-        Self {
-            port: 7992,
-            password: String::new(),
-        }
-    }
-}
-
-impl DbSettings {
-    pub fn url(&self, db: &str) -> String {
-        format!(
-            "postgres://tting_os:{}@127.0.0.1:{}/{db}",
-            self.password, self.port
-        )
-    }
 }
 
 /// 배치 한 번에 넣는 항목 수·글자 수 한도.

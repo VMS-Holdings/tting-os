@@ -1,12 +1,11 @@
 //! `oauth_clients` 캐시: DCR 로 받은 클라이언트 ID · "내 앱" 클라이언트 ID. 비밀은 두지 않는다.
-//! 앱 DB 가 없으면 프로세스 메모리에만 둔다.
+//! `app.sqlite` 가 없으면 프로세스 메모리에만 둔다.
 
 use std::sync::Mutex;
 
 use async_trait::async_trait;
 use tting_os_base::AppResult;
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::{Ms, Store, exec, first};
 
 #[async_trait]
 pub trait ClientCache: Send + Sync {
@@ -100,19 +99,22 @@ impl ClientCache for MemoryClientCache {
     }
 }
 
-pub struct PgClientCache(pub PgPool);
+pub struct SqliteClientCache(pub Store);
 
 #[async_trait]
-impl ClientCache for PgClientCache {
+impl ClientCache for SqliteClientCache {
     async fn dcr(&self, issuer: &str, redirect_uri: &str) -> AppResult<Option<String>> {
-        sqlx::query_scalar(
-            "SELECT client_id FROM oauth_clients WHERE method = 'dcr' AND issuer = $1 AND redirect_uri = $2",
-        )
-        .bind(issuer)
-        .bind(redirect_uri)
-        .fetch_optional(&self.0)
-        .await
-        .map_err(db_err)
+        let args = (issuer.to_string(), redirect_uri.to_string());
+        self.0
+            .read(move |c| {
+                first(
+                    c,
+                    "SELECT client_id FROM oauth_clients WHERE method = 'dcr' AND issuer = ?1 AND redirect_uri = ?2",
+                    args,
+                    |r| r.get(0),
+                )
+            })
+            .await
     }
 
     async fn put_dcr(
@@ -122,56 +124,77 @@ impl ClientCache for PgClientCache {
         redirect_uri: &str,
         client_id: &str,
     ) -> AppResult<()> {
-        let mut tx = self.0.begin().await.map_err(db_err)?;
-        sqlx::query("DELETE FROM oauth_clients WHERE method = 'dcr' AND issuer = $1")
-            .bind(issuer)
-            .execute(&mut *tx)
+        let row = (
+            tting_os_base::ids::new_id(),
+            provider.to_string(),
+            issuer.to_string(),
+            redirect_uri.to_string(),
+            client_id.to_string(),
+            Ms::now(),
+        );
+        self.0
+            .write(move |tx| {
+                exec(
+                    tx,
+                    "DELETE FROM oauth_clients WHERE method = 'dcr' AND issuer = ?1",
+                    [&row.2],
+                )?;
+                exec(
+                    tx,
+                    "INSERT INTO oauth_clients (id, provider, method, issuer, redirect_uri, client_id, created_at)
+                     VALUES (?1, ?2, 'dcr', ?3, ?4, ?5, ?6)",
+                    row,
+                )
+                .map(drop)
+            })
             .await
-            .map_err(db_err)?;
-        sqlx::query(
-            "INSERT INTO oauth_clients (id, provider, method, issuer, redirect_uri, client_id) VALUES ($1, $2, 'dcr', $3, $4, $5)",
-        )
-        .bind(tting_os_base::ids::new_id())
-        .bind(provider)
-        .bind(issuer)
-        .bind(redirect_uri)
-        .bind(client_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(db_err)?;
-        tx.commit().await.map_err(db_err)
     }
 
     async fn delete_client(&self, client_id: &str) -> AppResult<()> {
-        sqlx::query("DELETE FROM oauth_clients WHERE method = 'dcr' AND client_id = $1")
-            .bind(client_id)
-            .execute(&self.0)
+        let id = client_id.to_string();
+        self.0
+            .write(move |tx| {
+                exec(
+                    tx,
+                    "DELETE FROM oauth_clients WHERE method = 'dcr' AND client_id = ?1",
+                    [id],
+                )
+                .map(drop)
+            })
             .await
-            .map_err(db_err)
-            .map(|_| ())
     }
 
     async fn my_app(&self, provider: &str) -> AppResult<Option<String>> {
-        sqlx::query_scalar(
-            "SELECT client_id FROM oauth_clients WHERE method = 'my_app' AND provider = $1",
-        )
-        .bind(provider)
-        .fetch_optional(&self.0)
-        .await
-        .map_err(db_err)
+        let provider = provider.to_string();
+        self.0
+            .read(move |c| {
+                first(
+                    c,
+                    "SELECT client_id FROM oauth_clients WHERE method = 'my_app' AND provider = ?1",
+                    [provider],
+                    |r| r.get(0),
+                )
+            })
+            .await
     }
 
     async fn set_my_app(&self, provider: &str, client_id: &str) -> AppResult<()> {
-        sqlx::query(
-            "INSERT INTO oauth_clients (id, provider, method, client_id) VALUES ($1, $2, 'my_app', $3)
-             ON CONFLICT (method, provider, issuer, redirect_uri) DO UPDATE SET client_id = EXCLUDED.client_id, created_at = now()",
-        )
-        .bind(tting_os_base::ids::new_id())
-        .bind(provider)
-        .bind(client_id)
-        .execute(&self.0)
-        .await
-        .map_err(db_err)
-        .map(|_| ())
+        let row = (
+            tting_os_base::ids::new_id(),
+            provider.to_string(),
+            client_id.to_string(),
+            Ms::now(),
+        );
+        self.0
+            .write(move |tx| {
+                exec(
+                    tx,
+                    "INSERT INTO oauth_clients (id, provider, method, client_id, created_at) VALUES (?1, ?2, 'my_app', ?3, ?4)
+                     ON CONFLICT (method, provider, issuer, redirect_uri) DO UPDATE SET client_id = excluded.client_id, created_at = excluded.created_at",
+                    row,
+                )
+                .map(drop)
+            })
+            .await
     }
 }

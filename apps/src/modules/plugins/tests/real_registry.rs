@@ -16,7 +16,6 @@ async fn installs_and_runs_every_registry_plugin() {
         Config::default(),
         None,
         None,
-        None,
         Default::default(),
     );
     let keys = tting_os_plugins::keys::REGISTRY_PUBLIC_KEYS

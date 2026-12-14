@@ -50,5 +50,8 @@
   "nav_plugins": "プラグイン",
   "nav_market": "マーケットプレイス",
   "tray.restart_update": "再起動してアップデート ({version})",
-  "update_ready": "tting-os {version} をインストールしました。再起動すると使えます。"
+  "update_ready": "tting-os {version} をインストールしました。再起動すると使えます。",
+  "migrating": "データを新しい保存先へ移しています…",
+  "migrated": "データを新しい保存先へ移しました。",
+  "migrate_failed": "データを移せませんでした。次回の起動時にもう一度試します。ログは ~/.tting/logs にあります。"
 }

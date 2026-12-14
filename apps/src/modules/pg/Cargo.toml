@@ -7,8 +7,13 @@ publish.workspace = true
 [dependencies]
 tting-os-base.workspace = true
 tting-os-platform.workspace = true
+tting-os-config.workspace = true
+tting-os-db.workspace = true
 getrandom.workspace = true
 hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

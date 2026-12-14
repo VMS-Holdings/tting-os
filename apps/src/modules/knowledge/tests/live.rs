@@ -23,7 +23,6 @@ fn fixture_ctx(config: &str, app: Option<sqlx::PgPool>, kg: Option<sqlx::PgPool>
         Pools {
             app,
             kg,
-            ..Default::default()
         },
     );
     copy_dir(

@@ -31,6 +31,5 @@ base64 = "0.22"
 [dev-dependencies]
 tting-os-mcp = { workspace = true, features = ["fake"] }
 tting-os-testkit.workspace = true
-tting-os-db = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
 tracing-subscriber.workspace = true
