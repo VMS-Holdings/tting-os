@@ -1,5 +1,5 @@
 //! `/agent/events` SSE → `tting-os://event`. 끊기면 다시 붙고 워치독을 깨운다.
-//! `notice` 는 `{ key, vars, level, route? }` 만 싣는다 — OS 알림 글은 여기서 화면 언어로 만든다 (06 §3).
+//! `notice` 는 `{ key, vars, level, route? }` 만 싣는다 — OS 알림 글은 여기서 화면 언어로 만든다.
 
 use std::time::Duration;
 
@@ -12,7 +12,7 @@ use crate::Shell;
 use crate::rpc::Api;
 use crate::watchdog::Watchdog;
 
-pub fn spawn(app: AppHandle) {
+pub(crate) fn spawn(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         // SSE 는 오래 열려 있으므로 전체 제한 시간이 없는 클라이언트
         let client = reqwest::Client::builder()

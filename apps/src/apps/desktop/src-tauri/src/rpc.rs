@@ -1,109 +1,94 @@
 //! 앱 서버 RPC — 데스크톱의 유일한 HTTP 클라이언트. 요청마다 화면 언어를 헤더로 싣는다.
 
 use std::sync::{Arc, RwLock};
-use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tting_os_base::AppError;
+use tting_os_config::PortSettings;
+use tting_os_server_kit::{AgentClient, DEFAULT_TIMEOUT, offline};
 
-/// 설정 파일의 포트 (개발 덮어쓰기는 `TTING_OS_APP_PORT`).
-pub fn ports() -> (u16, u16) {
+/// 설정 파일의 포트 (개발 덮어쓰기 포함).
+pub(crate) fn ports() -> PortSettings {
     let paths = tting_os_config::Paths::from_env();
-    let c = tting_os_config::load(&paths).unwrap_or_default();
-    (
-        tting_os_base::ports::env_port("TTING_OS_APP_PORT", c.ports.app),
-        tting_os_base::ports::env_port("TTING_OS_MEMORY_PORT", c.ports.memory),
-    )
-}
-
-pub fn bases() -> (String, String) {
-    let host = tting_os_base::ports::HOST;
-    let (app, mem) = ports();
-    (
-        format!("http://{host}:{app}"),
-        format!("http://{host}:{mem}"),
-    )
+    tting_os_config::load(&paths).unwrap_or_default().ports
 }
 
 #[derive(Clone)]
-pub struct Api {
-    client: reqwest::Client,
-    base: Arc<RwLock<String>>,
+pub(crate) struct Api {
+    client: Arc<RwLock<AgentClient>>,
     lang: Arc<RwLock<String>>,
 }
 
 impl Api {
-    pub fn new(lang: String) -> Self {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(125))
-            .no_proxy()
-            .build()
-            .expect("http client");
+    pub(crate) fn new(lang: String) -> Self {
         Self {
-            client,
-            base: Arc::new(RwLock::new(bases().0)),
+            client: Arc::new(RwLock::new(AgentClient::new(
+                &ports().app_url(),
+                DEFAULT_TIMEOUT,
+            ))),
             lang: Arc::new(RwLock::new(lang)),
         }
     }
 
-    pub fn base(&self) -> String {
-        self.base.read().expect("base").clone()
+    fn client(&self) -> AgentClient {
+        self.client.read().expect("client lock").clone()
+    }
+
+    pub(crate) fn base(&self) -> String {
+        self.client().base().to_string()
     }
 
     /// 포트를 바꾼 뒤 다시 읽는다.
-    pub fn refresh_base(&self) {
-        *self.base.write().expect("base") = bases().0;
+    pub(crate) fn refresh_base(&self) {
+        self.client
+            .write()
+            .expect("client lock")
+            .set_base(&ports().app_url());
     }
 
-    pub fn lang(&self) -> String {
-        self.lang.read().expect("lang").clone()
+    pub(crate) fn lang(&self) -> String {
+        self.lang.read().expect("lang lock").clone()
     }
 
-    pub fn set_lang(&self, lang: &str) {
-        *self.lang.write().expect("lang") = lang.to_string();
+    pub(crate) fn set_lang(&self, lang: &str) {
+        *self.lang.write().expect("lang lock") = lang.to_string();
     }
 
     /// 단건 호출. 전송 실패도 봉투(`ok:false`)로 돌려준다.
-    pub async fn call(&self, method: &str, args: Value) -> Value {
+    pub(crate) async fn call(&self, method: &str, args: Value) -> Value {
+        let c = self.client();
         let body = json!({ "method": method, "args": args });
-        match self.post(body).await {
+        match c.post(Some(&self.lang()), &body).await {
             Ok(v) => v,
-            Err(e) => unavailable(&e),
+            Err(e) => failed(offline(c.base(), &e)),
         }
     }
 
-    pub async fn batch(&self, calls: Vec<Call>) -> Value {
+    pub(crate) async fn batch(&self, calls: Vec<Call>) -> Value {
+        let c = self.client();
         let n = calls.len();
         let body = json!({ "calls": calls.iter().map(|c| json!({"method": c.method, "args": c.args})).collect::<Vec<_>>() });
-        match self.post(body).await {
-            Ok(v) if v.get("results").is_some() => v,
-            Ok(v) => json!({ "results": vec![unavailable(&format!("bad response: {v}")); n] }),
-            Err(e) => json!({ "results": vec![unavailable(&e); n] }),
-        }
-    }
-
-    async fn post(&self, body: Value) -> Result<Value, String> {
-        let res = self
-            .client
-            .post(format!("{}/agent/call", self.base()))
-            .header("x-tting-os-lang", self.lang())
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| format!("app server unreachable: {e}"))?;
-        res.json::<Value>()
-            .await
-            .map_err(|e| format!("bad response: {e}"))
+        let err = match c.post(Some(&self.lang()), &body).await {
+            Ok(v) if v.get("results").is_some() => return v,
+            Ok(v) => offline_key(AppError::unavailable(format!("bad response: {v}"))),
+            Err(e) => offline(c.base(), &e),
+        };
+        json!({ "results": vec![failed(err); n] })
     }
 }
 
-fn unavailable(msg: &str) -> Value {
-    json!({ "ok": false, "error": { "code": "unavailable", "key": "common.state.server_offline", "message": msg } })
+fn offline_key(e: AppError) -> AppError {
+    e.with_key("common.state.server_offline", Default::default())
+}
+
+fn failed(e: AppError) -> Value {
+    json!({ "ok": false, "error": e.body() })
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct Call {
-    pub method: String,
+pub(crate) struct Call {
+    method: String,
     #[serde(default)]
-    pub args: Value,
+    args: Value,
 }

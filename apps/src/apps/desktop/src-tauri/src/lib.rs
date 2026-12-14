@@ -21,8 +21,8 @@ use rpc::{Api, Call};
 use watchdog::Watchdog;
 
 /// 데스크톱이 직접 그리는 문구(트레이 · OS 알림)용 카탈로그.
-pub struct Shell {
-    pub catalog: Arc<tting_os_i18n::Catalog>,
+pub(crate) struct Shell {
+    catalog: Arc<tting_os_i18n::Catalog>,
 }
 
 const TRAY_ID: &str = "main";
@@ -97,11 +97,6 @@ async fn set_theme(app: AppHandle, theme: String) -> Result<(), String> {
         let _ = w.set_theme(t);
     }
     Ok(())
-}
-
-#[tauri::command]
-fn autostart_get(app: AppHandle) -> bool {
-    app.autolaunch().is_enabled().unwrap_or(false)
 }
 
 #[tauri::command]
@@ -194,6 +189,15 @@ fn build_tray(app: &AppHandle, lang: &str) -> tauri::Result<()> {
     Ok(())
 }
 
+/// SIGTERM · SIGINT 도 트레이 "끝내기" 와 같은 길(RunEvent::Exit)로 끝내 서버 · DB 를 남기지 않는다.
+fn exit_on_signal(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        tting_os_platform::shutdown_signal().await;
+        tracing::info!("exit signal received");
+        app.exit(0);
+    });
+}
+
 pub fn run() {
     let _ = tracing_subscriber::fmt()
         .with_env_filter(
@@ -226,7 +230,7 @@ pub fn run() {
         .manage(updater::Pending::default())
         .register_asynchronous_uri_scheme_protocol(plugin_scheme::SCHEME, plugin_scheme::handle)
         .on_window_event(|w, ev| {
-            // 창을 닫아도 트레이에 남아 서버가 돈다 (07 §4).
+            // 창을 닫아도 트레이에 남아 서버가 돈다.
             if w.label() == "main"
                 && let WindowEvent::CloseRequested { api, .. } = ev
             {
@@ -243,7 +247,6 @@ pub fn run() {
             open_url,
             reveal_path,
             set_theme,
-            autostart_get,
             autostart_set,
             set_language
         ])
@@ -257,6 +260,7 @@ pub fn run() {
             });
             events::spawn(handle.clone());
             updater::spawn(handle.clone());
+            exit_on_signal(handle.clone());
             if let Err(e) = build_tray(&handle, &lang) {
                 tracing::warn!(error = %e, "tray failed");
             }
@@ -272,7 +276,7 @@ pub fn run() {
 
     app.run(|handle, ev| match ev {
         RunEvent::Exit => {
-            // 서버 → DB 순서로 내린다 (07 §4).
+            // 서버 → DB 순서로 내린다.
             handle.state::<Watchdog>().shutdown();
             handle.state::<db::EmbeddedDb>().stop();
         }

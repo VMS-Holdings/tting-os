@@ -9,7 +9,6 @@ name = "tting-os-app-server"
 path = "src/main.rs"
 
 [dependencies]
-tting-os-base.workspace = true
 tting-os-runtime.workspace = true
 tting-os-server-kit.workspace = true
 tting-os-settings.workspace = true
@@ -19,7 +18,6 @@ tting-os-app.workspace = true
 tting-os-chat.workspace = true
 tting-os-runs.workspace = true
 tting-os-knowledge.workspace = true
-tting-os-search.workspace = true
 tting-os-vault.workspace = true
 tting-os-outputs.workspace = true
 tting-os-watch.workspace = true

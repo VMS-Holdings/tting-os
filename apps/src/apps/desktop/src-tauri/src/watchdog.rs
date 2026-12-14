@@ -1,4 +1,4 @@
-//! ServerWatchdog — 앱 · memory 서버를 자식으로 띄우고 감시한다 (07 §4).
+//! ServerWatchdog — 앱 · memory 서버를 자식으로 띄우고 감시한다.
 //! 10초 주기 · 3초 제한 · 2회 연속 실패 → 재기동 · 15초 쿨다운. 이미 떠 있는 서버는 건드리지 않는다.
 
 use std::path::PathBuf;
@@ -16,14 +16,14 @@ const COOLDOWN: Duration = Duration::from_secs(15);
 const FAIL_LIMIT: u32 = 2;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum State {
+pub(crate) enum State {
     Healthy,
     Recovering,
     Down,
 }
 
 impl State {
-    pub fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             State::Healthy => "healthy",
             State::Recovering => "recovering",
@@ -53,7 +53,7 @@ impl Server {
 }
 
 #[derive(Clone)]
-pub struct Watchdog {
+pub(crate) struct Watchdog {
     /// 서버 프로세스에만 넘기는 환경 (내장 DB 비밀번호). 로그에 찍지 않는다.
     env: Arc<Mutex<Vec<(String, String)>>>,
     /// 내장 DB 비밀번호가 새로 정해졌다 — 앞서 남은 서버는 옛 비밀번호를 들고 있으니 한 번 갈아 띄운다.
@@ -67,7 +67,7 @@ pub struct Watchdog {
 }
 
 impl Watchdog {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             env: Arc::new(Mutex::new(Vec::new())),
             replace_strays: Arc::new(Mutex::new(false)),
@@ -78,29 +78,25 @@ impl Watchdog {
             state: Arc::new(Mutex::new(State::Healthy)),
             poke: Arc::new(Notify::new()),
             stopping: Arc::new(AtomicBool::new(false)),
-            client: reqwest::Client::builder()
-                .timeout(TIMEOUT)
-                .no_proxy()
-                .build()
-                .expect("health client"),
+            client: tting_os_server_kit::loopback_client(Some(TIMEOUT)),
         }
     }
 
-    pub fn set_env(&self, env: Vec<(String, String)>) {
+    pub(crate) fn set_env(&self, env: Vec<(String, String)>) {
         *self.env.lock().expect("env") = env;
         *self.replace_strays.lock().expect("strays") = true;
     }
 
-    pub fn state(&self) -> State {
+    pub(crate) fn state(&self) -> State {
         *self.state.lock().expect("state")
     }
 
     /// SSE 끊김 등에서 바로 점검한다.
-    pub fn poke(&self) {
+    pub(crate) fn poke(&self) {
         self.poke.notify_one();
     }
 
-    pub fn spawn(&self, app: AppHandle) {
+    pub(crate) fn spawn(&self, app: AppHandle) {
         let me = self.clone();
         tauri::async_runtime::spawn(async move {
             loop {
@@ -114,7 +110,7 @@ impl Watchdog {
     }
 
     /// 내가 띄운 서버는 다시 띄우고, 죽은 서버는 띄운다 (포트를 바꾼 뒤 · 트레이 메뉴).
-    pub async fn restart_now(&self, app: &AppHandle) {
+    pub(crate) async fn restart_now(&self, app: &AppHandle) {
         self.tick(app, true).await;
     }
 
@@ -141,7 +137,8 @@ impl Watchdog {
         if self.stopping.load(Ordering::SeqCst) {
             return;
         }
-        let (app_base, mem_base) = crate::rpc::bases();
+        let ports = crate::rpc::ports();
+        let (app_base, mem_base) = (ports.app_url(), ports.memory_url());
         let n = self.servers.lock().expect("servers").len();
         let replace = std::mem::take(&mut *self.replace_strays.lock().expect("strays"));
         if replace {
@@ -218,9 +215,9 @@ impl Watchdog {
                     cmd.env(k, v);
                 }
                 // 서버 안의 다른 모듈(doctor · chat · runs)은 이 환경 변수로 서로를 찾는다
-                let (app_port, mem_port) = crate::rpc::ports();
-                cmd.env("TTING_OS_APP_PORT", app_port.to_string())
-                    .env("TTING_OS_MEMORY_PORT", mem_port.to_string());
+                let ports = crate::rpc::ports();
+                cmd.env("TTING_OS_APP_PORT", ports.app_port().to_string())
+                    .env("TTING_OS_MEMORY_PORT", ports.memory_port().to_string());
                 cmd.stdin(Stdio::null())
                     .stdout(Stdio::null())
                     .stderr(Stdio::null());
@@ -282,7 +279,7 @@ impl Watchdog {
     }
 
     /// 앱을 끝낼 때 내가 띄운 자식만 정리한다.
-    pub fn shutdown(&self) {
+    pub(crate) fn shutdown(&self) {
         self.stopping.store(true, Ordering::SeqCst);
         for s in self.servers.lock().expect("servers").iter_mut() {
             if let Some(mut c) = s.child.take() {

@@ -8,7 +8,7 @@ fn main() {
     tauri_build::build()
 }
 
-/// macOS 묶음의 언어 자원 (06 §3). 결과는 `apps/.cache/macos-bundle`, tauri.bundle.conf.json 이 묶는다.
+/// macOS 묶음의 언어 자원. 결과는 `apps/.cache/macos-bundle`, tauri.bundle.conf.json 이 묶는다.
 fn macos_localizations() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("manifest dir"));
     let apps = manifest.join("../../../..");
@@ -44,7 +44,7 @@ fn macos_localizations() {
         let rel = format!("Resources/{lang}.lproj/InfoPlist.strings");
         assert!(
             files.get(&rel).is_some(),
-            "tauri.bundle.conf.json bundle.macOS.files 에 {rel} 이 없습니다"
+            "tauri.bundle.conf.json bundle.macOS.files is missing {rel}"
         );
         write(
             &out.join(format!("{lang}.lproj/InfoPlist.strings")),

@@ -1,4 +1,4 @@
-//! `tting-os-plugin://<id>/<path>` — 플러그인 정적 UI (b02 §6-1). 플러그인마다 출처가 따로라 앱 렌더러 · 서버 RPC 에 닿지 못한다.
+//! `tting-os-plugin://<id>/<path>` — 플러그인 정적 UI. 플러그인마다 출처가 따로라 앱 렌더러 · 서버 RPC 에 닿지 못한다.
 //! Windows WebView2 는 `http://tting-os-plugin.localhost/<id>/<path>` 로 들어온다.
 
 use std::path::{Component, Path, PathBuf};
@@ -8,9 +8,9 @@ use tauri::{Manager, UriSchemeContext, UriSchemeResponder};
 
 use crate::rpc::Api;
 
-pub const SCHEME: &str = "tting-os-plugin";
+pub(crate) const SCHEME: &str = "tting-os-plugin";
 
-pub fn handle<R: tauri::Runtime>(
+pub(crate) fn handle<R: tauri::Runtime>(
     ctx: UriSchemeContext<'_, R>,
     req: Request<Vec<u8>>,
     responder: UriSchemeResponder,
@@ -22,7 +22,7 @@ pub fn handle<R: tauri::Runtime>(
 }
 
 /// URI → (플러그인 id, 파일 상대 경로).
-pub fn split(uri: &tauri::http::Uri) -> Option<(String, String)> {
+pub(crate) fn split(uri: &tauri::http::Uri) -> Option<(String, String)> {
     let host = uri.host()?;
     let path = uri.path().trim_start_matches('/');
     let (id, rest) = if host == format!("{SCHEME}.localhost") {

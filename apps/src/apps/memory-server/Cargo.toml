@@ -9,7 +9,6 @@ name = "tting-os-memory-server"
 path = "src/main.rs"
 
 [dependencies]
-tting-os-base.workspace = true
 tting-os-runtime.workspace = true
 tting-os-server-kit.workspace = true
 tting-os-mcp.workspace = true

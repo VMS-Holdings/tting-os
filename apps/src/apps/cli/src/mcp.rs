@@ -5,16 +5,16 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
 
 /// 바깥 에이전트용 끝점 (`/mcp/connect`).
-pub const DEFAULT_PATH: &str = "/mcp/connect";
+pub(crate) const DEFAULT_PATH: &str = "/mcp/connect";
 const INTERNAL_ERROR: i64 = -32603;
 
-pub async fn bridge(
+pub(crate) async fn bridge(
     url: &str,
     input: impl AsyncBufRead + Unpin,
     mut out: impl AsyncWrite + Unpin,
 ) -> anyhow::Result<()> {
-    // 루프백이라 프록시를 거치지 않는다. 대화 답을 기다리는 도구가 있어 시간 제한은 두지 않는다.
-    let client = reqwest::Client::builder().no_proxy().build()?;
+    // 대화 답을 기다리는 도구가 있어 시간 제한은 두지 않는다.
+    let client = tting_os_server_kit::loopback_client(None);
     let mut lines = input.lines();
     let mut session: Option<String> = None;
     while let Some(line) = lines.next_line().await? {

@@ -1,4 +1,4 @@
-//! 내장 PostgreSQL 을 데스크톱이 띄운다 (설계서 07 §4 · §7). 설정이 `db.mode: embedded` 일 때만.
+//! 내장 PostgreSQL 을 데스크톱이 띄운다. 설정이 `db.mode: embedded` 일 때만.
 
 use std::sync::Mutex;
 
@@ -7,17 +7,17 @@ use tauri::{AppHandle, Manager};
 use crate::watchdog::Watchdog;
 
 #[derive(Default)]
-pub struct EmbeddedDb(Mutex<Option<tting_os_pg::Embedded>>);
+pub(crate) struct EmbeddedDb(Mutex<Option<tting_os_pg::Embedded>>);
 
 impl EmbeddedDb {
-    pub fn stop(&self) {
+    pub(crate) fn stop(&self) {
         if let Some(pg) = self.0.lock().expect("db").take() {
             pg.stop();
         }
     }
 }
 
-pub fn start(app: &AppHandle) {
+pub(crate) fn start(app: &AppHandle) {
     let paths = tting_os_config::Paths::from_env();
     let config = tting_os_config::load(&paths).unwrap_or_default();
     if config.db.mode != tting_os_config::DbMode::Embedded {
