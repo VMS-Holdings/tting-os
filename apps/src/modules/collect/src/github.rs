@@ -85,7 +85,7 @@ impl Collector for GitHub {
     }
 
     async fn collect(&self, env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppResult<()> {
-        let pool = &env.pool;
+        let store = &env.store;
         let repos = project_repos(&env.config);
         let mut keep = Vec::new();
         let people: Vec<String> = env
@@ -100,7 +100,7 @@ impl Collector for GitHub {
             }
         }
         // 설정에서 빠진 저장소의 구독은 끈다 (모은 원문은 그대로 둔다).
-        ops::disable_subscriptions_except(pool, &acc.name, "github", &keep).await?;
+        ops::disable_subscriptions_except(store, &acc.name, "github", &keep).await?;
         if keep.is_empty() {
             rep.note = Some("no GitHub project repositories in config.yml".into());
             return Ok(());
@@ -110,7 +110,7 @@ impl Collector for GitHub {
             for login in &people {
                 let scope = format!("{repo}:{login}");
                 let sub =
-                    ops::ensure_subscription(pool, &acc.name, "github", "person", &scope, None)
+                    ops::ensure_subscription(store, &acc.name, "github", "person", &scope, None)
                         .await?;
                 let now = Utc::now();
                 if sub.seeded_at.is_none() {
@@ -119,9 +119,9 @@ impl Collector for GitHub {
                         save_issue(env, acc, rep, &it, None, repo).await?;
                         rep.bump("seeded");
                     }
-                    ops::mark_seeded(pool, &sub.id).await?;
+                    ops::mark_seeded(store, &sub.id).await?;
                 }
-                let since = ops::get_cursor(pool, &sub.id)
+                let since = ops::get_cursor(store, &sub.id)
                     .await?
                     .and_then(|c| parse_time(Some(&c)))
                     .or(acc.collect_from)
@@ -139,7 +139,7 @@ impl Collector for GitHub {
                 for c in take_items(search(env, &token, "search/commits", &q).await?) {
                     save_commit(env, acc, rep, &c, repo).await?;
                 }
-                ops::set_sync(pool, &sub.id, Some(&now.to_rfc3339()), "ok", None).await?;
+                ops::set_sync(store, &sub.id, Some(&now.to_rfc3339()), "ok", None).await?;
             }
         }
         Ok(())
@@ -148,9 +148,9 @@ impl Collector for GitHub {
 
 async fn implements(env: &CollectEnv, item: &Item, text: &str) -> AppResult<()> {
     for k in LINEAR_KEY.captures_iter(text) {
-        if let Some(t) = items::find_by_source(&env.pool, "linear", &k[1]).await? {
+        if let Some(t) = items::find_by_source(&env.store, "linear", &k[1]).await? {
             items::add_link(
-                &env.pool,
+                &env.store,
                 &item.id,
                 &t.id,
                 "implements",
@@ -171,7 +171,7 @@ async fn save_issue(
     review_for: Option<&str>,
     want_repo: &str,
 ) -> AppResult<Option<Item>> {
-    let pool = &env.pool;
+    let store = &env.store;
     let repo = ptr_str(it, "/repository_url")
         .map(|u| {
             u.trim_start_matches("https://api.github.com/repos/")
@@ -201,7 +201,7 @@ async fn save_issue(
         .or(created)
         .unwrap_or_else(Utc::now);
     let actor = match &author {
-        Some(a) => items::person_for(pool, "github", a).await?,
+        Some(a) => items::person_for(store, "github", a).await?,
         None => None,
     };
     let title = ptr_str(it, "/title").map(str::to_string);
@@ -213,7 +213,7 @@ async fn save_issue(
         "update"
     };
     let item = save(
-        pool,
+        store,
         acc,
         rep,
         NewItem {
@@ -238,21 +238,21 @@ async fn save_issue(
     )
     .await?;
     if let Some(a) = ptr_str(it, "/assignees/0/login")
-        && let Some(pid) = items::person_for(pool, "github", a).await?
-        && items::add_link(pool, &item.id, &pid, "assigned_to", "collect", None).await?
+        && let Some(pid) = items::person_for(store, "github", a).await?
+        && items::add_link(store, &item.id, &pid, "assigned_to", "collect", None).await?
     {
-        target_activity(pool, acc, rep, &item, &pid, "assigned", updated).await?;
+        target_activity(store, acc, rep, &item, &pid, "assigned", updated).await?;
     }
     if let Some(login) = review_for
-        && let Some(pid) = items::person_for(pool, "github", login).await?
+        && let Some(pid) = items::person_for(store, "github", login).await?
     {
-        if items::add_link(pool, &item.id, &pid, "review_requested", "collect", None).await? {
-            target_activity(pool, acc, rep, &item, &pid, "review_requested", updated).await?;
+        if items::add_link(store, &item.id, &pid, "review_requested", "collect", None).await? {
+            target_activity(store, acc, rep, &item, &pid, "review_requested", updated).await?;
         }
         rep.bump("review_requests");
     }
     implements(env, &item, &format!("{} {body}", title.unwrap_or_default())).await?;
-    record_link_refs(pool, &item, body, rep).await?;
+    record_link_refs(store, &item, body, rep).await?;
     Ok(Some(item))
 }
 
@@ -263,7 +263,7 @@ async fn save_commit(
     c: &Value,
     want_repo: &str,
 ) -> AppResult<()> {
-    let pool = &env.pool;
+    let store = &env.store;
     let sha = ptr_str(c, "/sha").unwrap_or_default();
     let repo = ptr_str(c, "/repository/full_name").unwrap_or_default();
     if !repo.eq_ignore_ascii_case(want_repo) {
@@ -273,11 +273,11 @@ async fn save_commit(
     let msg = ptr_str(c, "/commit/message").unwrap_or_default();
     let at: DateTime<Utc> = parse_time(ptr_str(c, "/commit/author/date")).unwrap_or_else(Utc::now);
     let actor = match ptr_str(c, "/author/login") {
-        Some(l) => items::person_for(pool, "github", l).await?,
+        Some(l) => items::person_for(store, "github", l).await?,
         None => None,
     };
     let item = save(
-        pool,
+        store,
         acc,
         rep,
         NewItem {

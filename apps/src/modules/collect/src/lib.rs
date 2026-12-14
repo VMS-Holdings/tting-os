@@ -53,10 +53,16 @@ pub async fn collect_account(env: &CollectEnv, acc: &Account) -> AppResult<Repor
         rep.note = Some(format!("unknown source: {}", acc.source));
         return Ok(rep);
     };
-    let sub =
-        ops::ensure_subscription(&env.pool, &acc.name, c.source(), "account", &acc.name, None)
-            .await?;
-    let run = ops::start_collect_run(&env.pool, &sub.id).await?;
+    let sub = ops::ensure_subscription(
+        &env.store,
+        &acc.name,
+        c.source(),
+        "account",
+        &acc.name,
+        None,
+    )
+    .await?;
+    let run = ops::start_collect_run(&env.store, &sub.id).await?;
     let res = c.collect(env, acc, &mut rep).await;
     if let Err(e) = &res {
         // 토큰·로그인이 없으면 건너뜀, 나머지는 오류.
@@ -70,14 +76,14 @@ pub async fn collect_account(env: &CollectEnv, acc: &Account) -> AppResult<Repor
     if acc.source == "slack" || acc.source == "github" {
         rep.add(
             "link_refs_resolved",
-            common::resolve_pending_link_refs(&env.pool)
+            common::resolve_pending_link_refs(&env.store)
                 .await
                 .unwrap_or(0) as i64,
         );
     }
     let counts = serde_json::to_value(&rep.counts)?;
-    ops::finish_collect_run(&env.pool, run, &rep.status, &counts, rep.note.as_deref()).await?;
-    ops::set_sync(&env.pool, &sub.id, None, &rep.status, rep.note.as_deref()).await?;
+    ops::finish_collect_run(&env.store, run, &rep.status, &counts, rep.note.as_deref()).await?;
+    ops::set_sync(&env.store, &sub.id, None, &rep.status, rep.note.as_deref()).await?;
     Ok(rep)
 }
 
@@ -89,7 +95,7 @@ fn is_auth_missing(e: &AppError) -> bool {
 
 /// 설정의 모든 계정 (소스 필터).
 pub async fn collect_all(env: &CollectEnv, source: Option<&str>) -> AppResult<Vec<Report>> {
-    tting_os_store::items::seed_roster(&env.pool, &env.config.people).await?;
+    tting_os_store::items::seed_roster(&env.store, &env.config.people).await?;
     let mut out = Vec::new();
     for (name, a) in &env.config.accounts {
         let acc = Account::from_config(name, a);
@@ -108,7 +114,7 @@ pub async fn collect_all(env: &CollectEnv, source: Option<&str>) -> AppResult<Ve
 
 fn live_env(ctx: &Ctx) -> AppResult<CollectEnv> {
     Ok(CollectEnv {
-        pool: ctx.memory()?.clone(),
+        store: ctx.memory_sqlite()?.clone(),
         config: ctx.config(),
         http: Arc::new(env::LiveHttp::default()),
         tokens: Arc::new(tting_os_accounts::client::AppServerTokens::new(
@@ -133,7 +139,7 @@ async fn run_once(ctx: &Ctx, source: Option<&str>) -> AppResult<Vec<Report>> {
     // 🤖 맡기기를 앱으로 넘긴다. 앱이 꺼져 있으면 다음 회차에.
     if source.is_none_or(|s| s == "slack") {
         let app = McpClient::new(&ctx.config().ports.app_url(), APP_MCP_TIMEOUT);
-        match handoff::push_pending(&env.pool, &app).await {
+        match handoff::push_pending(&env.store, &app).await {
             Ok(n) if n > 0 => tracing::info!(n, "slack handoffs pushed"),
             Err(e) => tracing::warn!(error = %e, "slack handoff push failed"),
             _ => {}
@@ -180,7 +186,7 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
     tting_os_runtime::every_setting(c, "collect", move || {
         let ctx = ctx.clone();
         async move {
-            ctx.memory()?;
+            ctx.memory_sqlite()?;
             let reps = run_once(&ctx, None).await?;
             for r in reps.iter().filter(|r| r.status == "error") {
                 tracing::warn!(account = %r.account, note = ?r.note, "collect error");

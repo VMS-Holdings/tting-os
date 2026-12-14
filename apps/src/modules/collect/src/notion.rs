@@ -94,7 +94,7 @@ impl Collector for Notion {
         if acc.extra_str("mcp_url").is_some() {
             return collect_mcp(env, acc, rep).await;
         }
-        let pool = &env.pool;
+        let store = &env.store;
         let token = env.tokens.access_token(&acc.name, None).await?;
         let headers = headers(&token);
         let meeting_dbs: Vec<String> = acc
@@ -102,10 +102,10 @@ impl Collector for Notion {
             .iter()
             .map(|s| norm_id(s))
             .collect();
-        let sub =
-            ops::ensure_subscription(pool, &acc.name, "notion", "account", &acc.name, None).await?;
+        let sub = ops::ensure_subscription(store, &acc.name, "notion", "account", &acc.name, None)
+            .await?;
         let now = Utc::now();
-        let since = ops::get_cursor(pool, &sub.id)
+        let since = ops::get_cursor(store, &sub.id)
             .await?
             .and_then(|c| parse_time(Some(&c)))
             .or(acc.collect_from)
@@ -166,11 +166,11 @@ impl Collector for Notion {
                     None
                 };
                 let actor = match ptr_str(&page, "/last_edited_by/id") {
-                    Some(u) => items::person_for(pool, "notion", u).await?,
+                    Some(u) => items::person_for(store, "notion", u).await?,
                     None => None,
                 };
                 let item = save(
-                    pool,
+                    store,
                     acc,
                     rep,
                     NewItem {
@@ -196,7 +196,7 @@ impl Collector for Notion {
                     rep.bump("meeting_notes");
                 }
                 if let Some(t) = &text {
-                    record_link_refs(pool, &item, t, rep).await?;
+                    record_link_refs(store, &item, t, rep).await?;
                 }
             }
             if v.get("has_more").and_then(Value::as_bool) != Some(true) {
@@ -207,7 +207,7 @@ impl Collector for Notion {
                 .and_then(Value::as_str)
                 .map(str::to_string);
         }
-        ops::set_sync(pool, &sub.id, Some(&latest.to_rfc3339()), "ok", None).await?;
+        ops::set_sync(store, &sub.id, Some(&latest.to_rfc3339()), "ok", None).await?;
         Ok(())
     }
 }
@@ -242,16 +242,16 @@ pub(crate) fn fetched_text(v: &Value) -> String {
 }
 
 async fn collect_mcp(env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppResult<()> {
-    let pool = &env.pool;
+    let store = &env.store;
     let meeting_ids: Vec<String> = acc
         .extra_list("meeting_notes")
         .iter()
         .map(|s| norm_id(s))
         .collect();
     let sub =
-        ops::ensure_subscription(pool, &acc.name, "notion", "account", &acc.name, None).await?;
+        ops::ensure_subscription(store, &acc.name, "notion", "account", &acc.name, None).await?;
     let now = Utc::now();
-    let since = ops::get_cursor(pool, &sub.id)
+    let since = ops::get_cursor(store, &sub.id)
         .await?
         .and_then(|c| parse_time(Some(&c)))
         .or(acc.collect_from)
@@ -309,7 +309,7 @@ async fn collect_mcp(env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppRe
             .and_then(Value::as_str)
             .map(|u| u.split('?').next().unwrap_or(u).to_string());
         let item = save(
-            pool,
+            store,
             acc,
             rep,
             NewItem {
@@ -335,9 +335,9 @@ async fn collect_mcp(env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppRe
             rep.bump("meeting_notes");
         }
         if let Some(t) = &text {
-            record_link_refs(pool, &item, t, rep).await?;
+            record_link_refs(store, &item, t, rep).await?;
         }
     }
-    ops::set_sync(pool, &sub.id, Some(&latest.to_rfc3339()), "ok", None).await?;
+    ops::set_sync(store, &sub.id, Some(&latest.to_rfc3339()), "ok", None).await?;
     Ok(())
 }

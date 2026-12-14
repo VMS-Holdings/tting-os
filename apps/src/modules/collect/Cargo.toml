@@ -10,7 +10,6 @@ tting-os-accounts.workspace = true
 tting-os-base.workspace = true
 tting-os-config.workspace = true
 tting-os-db.workspace = true
-sqlx.workspace = true
 tting-os-runtime.workspace = true
 tting-os-server-kit.workspace = true
 tting-os-store.workspace = true
@@ -32,3 +31,4 @@ fake = ["tting-os-mcp/fake"]
 [dev-dependencies]
 tting-os-collect = { path = ".", features = ["fake"] }
 tting-os-db = { workspace = true, features = ["testing"] }
+tting-os-testkit.workspace = true

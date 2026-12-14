@@ -4,21 +4,15 @@
 
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::Store;
 use tting_os_mcp::ToolCaller;
+use tting_os_store::ops;
+
+const HANDOFF_BATCH: i64 = 50;
 
 /// 넘길 것들을 넘긴다. 앱이 꺼져 있으면(`Unavailable`) 멈추고 다음 회차에 다시 한다.
-pub async fn push_pending(pool: &PgPool, app: &dyn ToolCaller) -> AppResult<usize> {
-    let rows: Vec<(String, Option<Value>)> = sqlx::query_as(
-        "SELECT a.id, a.payload FROM activities a
-          WHERE a.verb = 'handoff' AND a.source = 'slack'
-            AND NOT EXISTS (SELECT 1 FROM handoff_push h WHERE h.activity_id = a.id)
-          ORDER BY a.seq LIMIT 50",
-    )
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)?;
+pub async fn push_pending(store: &Store, app: &dyn ToolCaller) -> AppResult<usize> {
+    let rows = ops::pending_handoffs(store, HANDOFF_BATCH).await?;
     let mut n = 0;
     for (id, payload) in rows {
         let p = payload.unwrap_or(Value::Null);
@@ -45,16 +39,7 @@ pub async fn push_pending(pool: &PgPool, app: &dyn ToolCaller) -> AppResult<usiz
             }
             Err(e) => ("error".to_string(), None, Some(e.to_string())),
         };
-        sqlx::query(
-            "INSERT INTO handoff_push (activity_id, outcome, task_id, error) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",
-        )
-        .bind(&id)
-        .bind(&outcome)
-        .bind(&task)
-        .bind(&error)
-        .execute(pool)
-        .await
-        .map_err(db_err)?;
+        ops::record_handoff(store, &id, &outcome, task.as_deref(), error.as_deref()).await?;
         n += 1;
     }
     Ok(n)

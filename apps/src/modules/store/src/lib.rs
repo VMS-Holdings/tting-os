@@ -1,4 +1,4 @@
-//! memory DB 저장소 · 관계 계약 · memory 서버의 읽기 전용 MCP.
+//! memory.sqlite 저장소 · 관계 계약 · memory 서버의 읽기 전용 MCP.
 //!
 //! memory DB 의 표는 이 크레이트만 SQL 을 쓴다 (collect · enrich 는 여기 `pub` 함수를 부른다).
 //! 원문·활동 삭제 메서드는 두지 않는다 (append-only, 시험이 소스를 훑어 막는다).
@@ -33,14 +33,14 @@ struct SubsArgs {
 pub fn memory_rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "memory.status", |c, _: NoArgs| async move {
-        ops::status_snapshot(c.memory()?).await
+        ops::status_snapshot(c.memory_sqlite()?).await
     });
     r.handle(&ctx, "memory.subscriptions", |c, a: SubsArgs| async move {
         let limit = a
             .limit
             .unwrap_or(SUBS_LIMIT_DEFAULT)
             .clamp(1, SUBS_LIMIT_MAX);
-        let rows = ops::list_subscriptions(c.memory()?, a.source.as_deref(), limit).await?;
+        let rows = ops::list_subscriptions(c.memory_sqlite()?, a.source.as_deref(), limit).await?;
         Ok(json!({"items": rows}))
     });
     r

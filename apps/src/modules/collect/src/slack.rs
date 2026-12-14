@@ -115,9 +115,10 @@ impl Collector for Slack {
         // 1) 명부 사람 글
         for p in env.config.people.iter().filter(|p| p.slack.is_some()) {
             let uid = p.slack.clone().unwrap_or_default();
-            let sub = ops::ensure_subscription(&env.pool, &acc.name, "slack", "person", &uid, None)
-                .await?;
-            let cursor = ops::get_cursor(&env.pool, &sub.id).await?;
+            let sub =
+                ops::ensure_subscription(&env.store, &acc.name, "slack", "person", &uid, None)
+                    .await?;
+            let cursor = ops::get_cursor(&env.store, &sub.id).await?;
             let after = cursor
                 .as_deref()
                 .and_then(ts_time)
@@ -170,14 +171,15 @@ impl Collector for Slack {
                 .await?;
                 last = Some(ts.to_string());
             }
-            ops::set_sync(&env.pool, &sub.id, last.as_deref(), "ok", None).await?;
+            ops::set_sync(&env.store, &sub.id, last.as_deref(), "ok", None).await?;
         }
 
         // 2) 소식 채널
         for ch in &acc.channels {
             let cid = ch.trim_start_matches('#');
-            let sub = ops::ensure_subscription(&env.pool, &acc.name, "slack", "channel", cid, None)
-                .await?;
+            let sub =
+                ops::ensure_subscription(&env.store, &acc.name, "slack", "channel", cid, None)
+                    .await?;
             let info = api
                 .call("conversations.info", &[("channel", cid.to_string())])
                 .await
@@ -191,7 +193,7 @@ impl Collector for Slack {
                 .and_then(|c| c.get("name"))
                 .and_then(Value::as_str)
                 .map(str::to_string);
-            let cursor = ops::get_cursor(&env.pool, &sub.id).await?;
+            let cursor = ops::get_cursor(&env.store, &sub.id).await?;
             let oldest = cursor
                 .clone()
                 .or_else(|| {
@@ -229,11 +231,11 @@ impl Collector for Slack {
                 .await?;
                 last = Some(ts.to_string());
             }
-            ops::set_sync(&env.pool, &sub.id, last.as_deref(), "ok", None).await?;
+            ops::set_sync(&env.store, &sub.id, last.as_deref(), "ok", None).await?;
         }
 
         // 3) 감시 스레드 (기한 안)
-        for w in ops::watched_threads(&env.pool, true, 100).await? {
+        for w in ops::watched_threads(&env.store, true, 100).await? {
             if w.account.as_deref().is_some_and(|a| a != acc.name) || is_dm(&w.channel_id, None) {
                 continue;
             }
@@ -263,7 +265,7 @@ impl Collector for Slack {
                 )
                 .await?;
             }
-            ops::touch_thread(&env.pool, &w.channel_id, &w.thread_ts).await?;
+            ops::touch_thread(&env.store, &w.channel_id, &w.thread_ts).await?;
             rep.bump("threads_checked");
         }
 
@@ -320,10 +322,10 @@ impl Run<'_> {
     /// `reactions.list(user=me)` 에서 🤖 단 글을 찾아 `handoff` 활동으로 남긴다.
     /// 처음 읽을 때 이미 달려 있던 반응은 `baseline` (Run 을 띄우지 않는다). DM 은 버린다.
     async fn handoffs(&self, me: &str, rep: &mut Report) -> AppResult<()> {
-        let pool = &self.env.pool;
+        let store = &self.env.store;
         let sub =
-            ops::ensure_subscription(pool, &self.acc.name, "slack", "reactions", me, None).await?;
-        let baseline = ops::get_cursor(pool, &sub.id).await?.is_none();
+            ops::ensure_subscription(store, &self.acc.name, "slack", "reactions", me, None).await?;
+        let baseline = ops::get_cursor(store, &sub.id).await?.is_none();
         let v = self
             .api
             .call(
@@ -335,7 +337,7 @@ impl Run<'_> {
                 ],
             )
             .await?;
-        let me_pid = items::person_for(pool, "slack", me).await?;
+        let me_pid = items::person_for(store, "slack", me).await?;
         for it in v
             .get("items")
             .and_then(Value::as_array)
@@ -371,8 +373,11 @@ impl Run<'_> {
             let text = m.get("text").and_then(Value::as_str).unwrap_or("");
             let user = m.get("user").and_then(Value::as_str);
             let author = match user {
-                Some(u) => match items::person_for(pool, "slack", u).await? {
-                    Some(pid) => items::get_item(pool, &pid).await.ok().and_then(|p| p.title),
+                Some(u) => match items::person_for(store, "slack", u).await? {
+                    Some(pid) => items::get_item(store, &pid)
+                        .await
+                        .ok()
+                        .and_then(|p| p.title),
                     None => None,
                 }
                 .or_else(|| Some(u.to_string())),
@@ -397,7 +402,7 @@ impl Run<'_> {
                 ),
                 ..Default::default()
             };
-            if items::insert_activity(pool, ev, None).await? {
+            if items::insert_activity(store, ev, None).await? {
                 rep.bump(if baseline {
                     "handoffs_baseline"
                 } else {
@@ -405,12 +410,12 @@ impl Run<'_> {
                 });
             }
         }
-        ops::set_sync(pool, &sub.id, Some("seen"), "ok", None).await?;
+        ops::set_sync(store, &sub.id, Some("seen"), "ok", None).await?;
         Ok(())
     }
 
     async fn save_msg(&self, m: &Msg<'_>, rep: &mut Report) -> AppResult<Option<Item>> {
-        let pool = &self.env.pool;
+        let store = &self.env.store;
         let v = m.v;
         let ts = v.get("ts").and_then(Value::as_str).unwrap_or_default();
         let Some(at) = ts_time(ts) else {
@@ -445,12 +450,12 @@ impl Run<'_> {
                 )
             });
         let actor = match user {
-            Some(u) => items::person_for(pool, "slack", u).await?,
+            Some(u) => items::person_for(store, "slack", u).await?,
             None => None,
         };
         let thread_key = format!("slack:{}:{thread_ts}", m.channel_id);
         let item = save(
-            pool,
+            store,
             self.acc,
             rep,
             NewItem {
@@ -473,10 +478,10 @@ impl Run<'_> {
         // 답글 → 부모 글
         if thread_ts != ts
             && let Some(parent) =
-                items::find_by_source(pool, "slack", &format!("{}:{thread_ts}", m.channel_id))
+                items::find_by_source(store, "slack", &format!("{}:{thread_ts}", m.channel_id))
                     .await?
         {
-            items::add_link(pool, &item.id, &parent.id, "part_of", "collect", None).await?;
+            items::add_link(store, &item.id, &parent.id, "part_of", "collect", None).await?;
         }
         // 멘션 (그룹 멘션은 구성원 전개)
         let mut mentioned: Vec<String> = USER_RE
@@ -504,8 +509,8 @@ impl Run<'_> {
         mentioned.dedup();
         let mut addressed_me = false;
         for u in &mentioned {
-            if let Some(pid) = items::person_for(pool, "slack", u).await? {
-                mention_person(pool, &item, &pid, None).await?;
+            if let Some(pid) = items::person_for(store, "slack", u).await? {
+                mention_person(store, &item, &pid, None).await?;
             }
             addressed_me |= Some(u.as_str()) == self.me_slack;
         }
@@ -517,11 +522,11 @@ impl Run<'_> {
                 .and_then(|d| d.parse().ok())
                 .unwrap_or(3);
             let me_pid = match self.me_slack {
-                Some(u) => items::person_for(pool, "slack", u).await?,
+                Some(u) => items::person_for(store, "slack", u).await?,
                 None => None,
             };
             ops::watch_thread(
-                pool,
+                store,
                 m.channel_id,
                 &thread_ts,
                 Some(&self.acc.name),
@@ -530,7 +535,7 @@ impl Run<'_> {
             )
             .await?;
         }
-        record_link_refs(pool, &item, text, rep).await?;
+        record_link_refs(store, &item, text, rep).await?;
         Ok(Some(item))
     }
 }

@@ -1,4 +1,4 @@
-//! 수집기 vs 녹화 JSON. DB 시험은 `TTING_OS_TEST_PG_URL` 일 때만.
+//! 수집기 vs 녹화 JSON. memory.sqlite 를 임시 폴더에 새로 만들어 돈다.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 use tting_os_collect::fake::{FakeHttp, FakeTokens, fixture};
 use tting_os_collect::{CollectEnv, collect_all};
 use tting_os_config::Config;
-use tting_os_db::Db;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::{Json, Store, db_err};
 use tting_os_store::items;
+use tting_os_testkit::TestStore;
 
 fn fx() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
@@ -126,13 +126,20 @@ fn tokens() -> FakeTokens {
         .with("me_notion", &notion.to_string())
 }
 
-async fn count(pool: &PgPool, sql: &str) -> i64 {
-    let (n,): (i64,) = sqlx::query_as(sql).fetch_one(pool).await.unwrap();
-    n
+async fn count(store: &Store, sql: &str) -> i64 {
+    let sql = sql.to_string();
+    store
+        .read(move |c| c.query_row(&sql, [], |r| r.get(0)).map_err(db_err))
+        .await
+        .unwrap()
 }
 
-async fn by_source(pool: &PgPool, source: &str, sid: &str) -> items::Item {
-    items::find_by_source(pool, source, sid)
+async fn memory() -> TestStore {
+    tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await
+}
+
+async fn by_source(store: &Store, source: &str, sid: &str) -> items::Item {
+    items::find_by_source(store, source, sid)
         .await
         .unwrap()
         .unwrap_or_else(|| panic!("{source}/{sid}"))
@@ -147,13 +154,12 @@ fn rels(links: &[items::LinkRow], rel: &str) -> usize {
 
 #[tokio::test]
 async fn all_collectors_against_fixtures() {
-    let Some(pool) = tting_os_db::testing_db(Db::Memory).await else {
-        return;
-    };
+    let db = memory().await;
+    let store = db.store.clone();
     let env_http = Arc::new(http());
     let tokens = Arc::new(tokens());
     let env = CollectEnv {
-        pool: pool.clone(),
+        store: store.clone(),
         config: config(),
         http: env_http.clone(),
         tokens: tokens.clone(),
@@ -170,22 +176,22 @@ async fn all_collectors_against_fixtures() {
     assert_eq!(rep("work_slack").counts["dropped_dm"], 5);
     assert_eq!(
         count(
-            &pool,
+            &store,
             "SELECT count(*) FROM items WHERE meta->>'channel_id' IN ('D111','G222')"
         )
         .await,
         0
     );
     assert_eq!(
-        count(&pool, "SELECT count(*) FROM items WHERE body LIKE '%DM%'").await,
+        count(&store, "SELECT count(*) FROM items WHERE body LIKE '%DM%'").await,
         0
     );
     assert!(rep("work_slack").counts["before_collect_from"] >= 1);
     let search = fixture(&fx(), "slack_search");
     let root_ts = search["messages"]["matches"][2]["ts"].as_str().unwrap();
-    let m = by_source(&pool, "slack", &format!("C100:{root_ts}")).await;
+    let m = by_source(&store, "slack", &format!("C100:{root_ts}")).await;
     assert!(m.body.as_deref().unwrap().contains("[REDACTED]"), "scrub");
-    let links = items::links_of(&pool, &m.id).await.unwrap();
+    let links = items::links_of(&store, &m.id).await.unwrap();
     assert_eq!(rels(&links, "from"), 1);
     assert_eq!(
         links
@@ -195,13 +201,13 @@ async fn all_collectors_against_fixtures() {
         2,
         "멘션 + 그룹 전개: {links:?}"
     );
-    let watched = tting_os_store::ops::watched_threads(&pool, true, 10)
+    let watched = tting_os_store::ops::watched_threads(&store, true, 10)
         .await
         .unwrap();
     assert_eq!(watched.len(), 1);
     assert_eq!(watched[0].thread_ts, root_ts);
     assert_eq!(
-        items::thread_messages(&pool, &format!("slack:C100:{root_ts}"), 10)
+        items::thread_messages(&store, &format!("slack:C100:{root_ts}"), 10)
             .await
             .unwrap()
             .len(),
@@ -210,7 +216,7 @@ async fn all_collectors_against_fixtures() {
     );
     assert_eq!(
         count(
-            &pool,
+            &store,
             "SELECT count(*) FROM items WHERE meta->>'channel_name' = 'news'"
         )
         .await,
@@ -219,12 +225,17 @@ async fn all_collectors_against_fixtures() {
 
     // Slack 🤖 — 처음 읽은 반응은 baseline, DM · 남의 반응은 제외
     assert_eq!(rep("work_slack").counts["handoffs_baseline"], 1);
-    let (payload,): (Value,) = sqlx::query_as(
-        "SELECT payload FROM activities WHERE verb = 'handoff' AND source_event_id = 'handoff:C100:1797043204.586978'",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let Json(payload): Json<Value> = store
+        .read(|c| {
+            c.query_row(
+                "SELECT payload FROM activities WHERE verb = 'handoff' AND source_event_id = 'handoff:C100:1797043204.586978'",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(db_err)
+        })
+        .await
+        .unwrap();
     assert_eq!(payload["baseline"], true);
     assert_eq!(payload["url"], "https://x.slack.com/archives/C100/p1");
     assert!(
@@ -233,7 +244,7 @@ async fn all_collectors_against_fixtures() {
     );
     assert_eq!(
         count(
-            &pool,
+            &store,
             "SELECT count(*) FROM activities WHERE verb = 'handoff'"
         )
         .await,
@@ -241,14 +252,14 @@ async fn all_collectors_against_fixtures() {
     );
 
     // GitHub — 스냅샷 · 리뷰 요청 · 커밋
-    let pr = by_source(&pool, "github", "o/r#7").await;
+    let pr = by_source(&store, "github", "o/r#7").await;
     assert_eq!(pr.status.as_deref(), Some("open"));
-    let pl = items::links_of(&pool, &pr.id).await.unwrap();
+    let pl = items::links_of(&store, &pr.id).await.unwrap();
     assert_eq!(rels(&pl, "review_requested"), 2);
     assert_eq!(rels(&pl, "assigned_to"), 1);
     // 받은 사람(target)이 있는 활동 → 자동 트리거 피드
-    let me = items::me_person(&pool).await.unwrap().unwrap();
-    let feed = tting_os_store::query::activity_feed(&pool, Some(&me.id), None, 0, 100)
+    let me = items::me_person(&store).await.unwrap().unwrap();
+    let feed = tting_os_store::query::activity_feed(&store, Some(&me.id), None, 0, 100)
         .await
         .unwrap();
     assert!(
@@ -263,18 +274,18 @@ async fn all_collectors_against_fixtures() {
     );
     let after = feed.last().unwrap().seq;
     assert!(
-        tting_os_store::query::activity_feed(&pool, Some(&me.id), None, after, 100)
+        tting_os_store::query::activity_feed(&store, Some(&me.id), None, after, 100)
             .await
             .unwrap()
             .is_empty()
     );
     assert_eq!(
-        by_source(&pool, "github", "o/r#8").await.status.as_deref(),
+        by_source(&store, "github", "o/r#8").await.status.as_deref(),
         Some("closed")
     );
-    by_source(&pool, "github", "o/r@abc123").await;
+    by_source(&store, "github", "o/r@abc123").await;
     assert!(rep("work_github").counts["seeded"] >= 1);
-    let subs = tting_os_store::ops::list_subscriptions(&pool, Some("github"), 10)
+    let subs = tting_os_store::ops::list_subscriptions(&store, Some("github"), 10)
         .await
         .unwrap();
     assert!(
@@ -285,22 +296,22 @@ async fn all_collectors_against_fixtures() {
 
     // Linear — review 정규화 · 명부 밖 제외 · 프로젝트 · 토큰 갱신
     assert_eq!(
-        by_source(&pool, "linear", "ENG-1").await.status.as_deref(),
+        by_source(&store, "linear", "ENG-1").await.status.as_deref(),
         Some("in_review")
     );
     assert_eq!(
-        by_source(&pool, "linear", "ENG-2").await.status.as_deref(),
+        by_source(&store, "linear", "ENG-2").await.status.as_deref(),
         Some("in_progress")
     );
     assert!(
-        items::find_by_source(&pool, "linear", "ENG-3")
+        items::find_by_source(&store, "linear", "ENG-3")
             .await
             .unwrap()
             .is_none()
     );
     assert_eq!(
         count(
-            &pool,
+            &store,
             "SELECT count(*) FROM items WHERE kind='project' AND account='work_linear'"
         )
         .await,
@@ -308,12 +319,17 @@ async fn all_collectors_against_fixtures() {
     );
 
     // Notion — 회의록 본문 · 오래된 것 제외
-    let meet = by_source(&pool, "notion", "aaaa-1111").await;
+    let meet = by_source(&store, "notion", "aaaa-1111").await;
     assert_eq!(meet.meta["meeting"], true);
     assert!(meet.body.as_deref().unwrap().contains("배포는 목요일"));
-    assert!(by_source(&pool, "notion", "bbbb-2222").await.body.is_none());
     assert!(
-        items::find_by_source(&pool, "notion", "cccc-3333")
+        by_source(&store, "notion", "bbbb-2222")
+            .await
+            .body
+            .is_none()
+    );
+    assert!(
+        items::find_by_source(&store, "notion", "cccc-3333")
             .await
             .unwrap()
             .is_none()
@@ -322,13 +338,13 @@ async fn all_collectors_against_fixtures() {
     let calls = env_http.calls.lock().unwrap().clone();
 
     // Notion MCP — 새로 만든 문서, 회의록만 본문, 데이터베이스는 건너뜀, 주소의 ?pvs 는 뺀다
-    let meet = by_source(&pool, "notion", "np-1").await;
+    let meet = by_source(&store, "notion", "np-1").await;
     assert_eq!(meet.body.as_deref(), Some("결정: ENG-1 은 금요일까지"));
     assert_eq!(meet.url.as_deref(), Some("https://app.notion.com/p/np1"));
     assert!(meet.tags.contains(&"meeting".to_string()));
-    assert_eq!(by_source(&pool, "notion", "np-2").await.body, None);
+    assert_eq!(by_source(&store, "notion", "np-2").await.body, None);
     assert!(
-        items::find_by_source(&pool, "notion", "db-1")
+        items::find_by_source(&store, "notion", "db-1")
             .await
             .unwrap()
             .is_none()
@@ -342,11 +358,11 @@ async fn all_collectors_against_fixtures() {
     );
 
     // Linear MCP — 담당자는 list_users 로 이메일, 명부 밖은 건너뜀. 토큰은 받기만 하고 갱신하지 않는다
-    let m = by_source(&pool, "linear", "AX-7").await;
+    let m = by_source(&store, "linear", "AX-7").await;
     assert_eq!(m.status.as_deref(), Some("in_review"));
     assert_eq!(m.account.as_deref(), Some("me_linear"));
     assert!(
-        items::find_by_source(&pool, "linear", "AX-8")
+        items::find_by_source(&store, "linear", "AX-8")
             .await
             .unwrap()
             .is_none()
@@ -370,30 +386,30 @@ async fn all_collectors_against_fixtures() {
     );
 
     // 두 번째 회차: 중복 없음, 링크 원문(PR · Linear) 연결 완료
-    let acts = count(&pool, "SELECT count(*) FROM activities").await;
-    let n_items = count(&pool, "SELECT count(*) FROM items").await;
+    let acts = count(&store, "SELECT count(*) FROM activities").await;
+    let n_items = count(&store, "SELECT count(*) FROM items").await;
     collect_all(&env, None).await.unwrap();
-    assert_eq!(count(&pool, "SELECT count(*) FROM activities").await, acts);
-    assert_eq!(count(&pool, "SELECT count(*) FROM items").await, n_items);
+    assert_eq!(count(&store, "SELECT count(*) FROM activities").await, acts);
+    assert_eq!(count(&store, "SELECT count(*) FROM items").await, n_items);
     assert_eq!(
         count(
-            &pool,
+            &store,
             "SELECT count(*) FROM link_refs WHERE status = 'resolved'"
         )
         .await,
         2
     );
-    let commit = by_source(&pool, "github", "o/r@abc123").await;
+    let commit = by_source(&store, "github", "o/r@abc123").await;
     assert_eq!(
         rels(
-            &items::links_of(&pool, &commit.id).await.unwrap(),
+            &items::links_of(&store, &commit.id).await.unwrap(),
             "implements"
         ),
         1
     );
     assert!(
         count(
-            &pool,
+            &store,
             "SELECT count(*) FROM collect_runs WHERE status = 'ok'"
         )
         .await
@@ -401,8 +417,8 @@ async fn all_collectors_against_fixtures() {
     );
     assert!(
         count(
-            &pool,
-            "SELECT count(*) FROM activities WHERE occurred_at < '2026-01-01'"
+            &store,
+            "SELECT count(*) FROM activities WHERE occurred_at < 1767225600000"
         )
         .await
             == 0
@@ -411,12 +427,11 @@ async fn all_collectors_against_fixtures() {
 
 #[tokio::test]
 async fn missing_token_skips_cleanly() {
-    let Some(pool) = tting_os_db::testing_db(Db::Memory).await else {
-        return;
-    };
+    let db = memory().await;
+    let store = db.store.clone();
     let cfg: Config = serde_yaml::from_str("accounts:\n  w_slack: {source: slack}\n  w_linear: {source: linear}\n  w_notion: {source: notion}\n").unwrap();
     let env = CollectEnv {
-        pool: pool.clone(),
+        store: store.clone(),
         config: cfg,
         http: Arc::new(FakeHttp::default()),
         tokens: Arc::new(FakeTokens::default()),
@@ -435,7 +450,7 @@ async fn missing_token_skips_cleanly() {
             .unwrap()
             .contains("accounts/w_slack")
     );
-    let subs = tting_os_store::ops::list_subscriptions(&pool, None, 10)
+    let subs = tting_os_store::ops::list_subscriptions(&store, None, 10)
         .await
         .unwrap();
     assert!(
@@ -472,9 +487,8 @@ impl tting_os_mcp::ToolCaller for FakeApp {
 
 #[tokio::test]
 async fn slack_robot_reaction_handoff_pushed_once() {
-    let Some(pool) = tting_os_db::testing_db(Db::Memory).await else {
-        return;
-    };
+    let db = memory().await;
+    let store = db.store.clone();
     let cfg: Config = serde_yaml::from_str(
         "people:\n  - {handle: me, me: true, slack: UME}\naccounts:\n  w_slack: {source: slack, collect_from: \"2026-01-01\"}\n",
     )
@@ -496,7 +510,7 @@ async fn slack_robot_reaction_handoff_pushed_once() {
                "reactions": [{"name": "robot_face", "users": ["UME"], "count": 1}]}})
     };
     let mk = |http: Arc<FakeHttp>| CollectEnv {
-        pool: pool.clone(),
+        store: store.clone(),
         config: cfg.clone(),
         http,
         tokens: Arc::new(FakeTokens::default().with("w_slack", "xoxb-1")),
@@ -518,14 +532,14 @@ async fn slack_robot_reaction_handoff_pushed_once() {
     let app = FakeApp::default();
     app.down.store(true, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(
-        tting_os_collect::handoff::push_pending(&pool, &app)
+        tting_os_collect::handoff::push_pending(&store, &app)
             .await
             .unwrap(),
         0
     );
     app.down.store(false, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(
-        tting_os_collect::handoff::push_pending(&pool, &app)
+        tting_os_collect::handoff::push_pending(&store, &app)
             .await
             .unwrap(),
         2
@@ -539,14 +553,14 @@ async fn slack_robot_reaction_handoff_pushed_once() {
     assert_eq!(calls[1]["author"], "UBOB");
     // 한 번만
     assert_eq!(
-        tting_os_collect::handoff::push_pending(&pool, &app)
+        tting_os_collect::handoff::push_pending(&store, &app)
             .await
             .unwrap(),
         0
     );
     assert_eq!(
         count(
-            &pool,
+            &store,
             "SELECT count(*) FROM handoff_push WHERE outcome = 'queued'"
         )
         .await,

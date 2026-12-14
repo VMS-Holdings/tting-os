@@ -28,7 +28,7 @@ const APP_MCP_TIMEOUT: Duration = Duration::from_secs(30);
 
 fn live_env(ctx: &Ctx) -> AppResult<EnrichEnv> {
     Ok(EnrichEnv {
-        pool: ctx.memory()?.clone(),
+        store: ctx.memory_sqlite()?.clone(),
         config: ctx.config(),
         paths: ctx.paths.clone(),
         skills: ctx.skills.get().clone(),
@@ -90,7 +90,7 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
     tting_os_runtime::every_setting(c, "enrich", move || {
         let ctx = ctx.clone();
         async move {
-            ctx.memory()?;
+            ctx.memory_sqlite()?;
             let weekend = local(Utc::now()).weekday().number_from_monday() > 5;
             if ctx.config().loop_plan("enrich").weekdays_only && weekend {
                 return Ok(());

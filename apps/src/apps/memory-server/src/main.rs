@@ -50,7 +50,7 @@ async fn main() -> anyhow::Result<()> {
         .merge(events_route(ctx.events.clone()))
         .layer(axum::middleware::from_fn(local_only));
     let router = Router::new()
-        .merge(health_route("memory", ctx.memory_db.is_some()))
+        .merge(health_route("memory", ctx.stores.memory.is_some()))
         .merge(guarded);
 
     tting_os_server_kit::serve(router, ctx.config().ports.memory_port()).await?;
