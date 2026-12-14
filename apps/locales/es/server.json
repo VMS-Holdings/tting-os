@@ -110,5 +110,11 @@
   "notice.storage_sync_folder": "Tu carpeta de datos está dentro de {service}. La sincronización puede dañar la base de datos. Mueve ~/.tting fuera de la carpeta sincronizada.",
   "notice.storage_full": "El disco está lleno, así que tting-os dejó de guardar {file}. Libera espacio y el guardado se reanudará solo.",
   "error.storage_full": "El disco está lleno, así que este cambio no se guardó. Libera espacio e inténtalo de nuevo.",
-  "error.storage_read_only": "{file} está abierto en solo lectura, así que este cambio no se guardó. Revisa Doctor."
+  "error.storage_read_only": "{file} está abierto en solo lectura, así que este cambio no se guardó. Revisa Doctor.",
+  "error.note_bad_path": "Ruta de página no válida: {path}",
+  "error.note_not_found": "No se encontró la página: {path}",
+  "error.note_changed": "{path} se cambió en otro lugar. Vuelve a abrirla para ver la versión más reciente.",
+  "error.note_move_into_self": "No se puede mover una página dentro de sí misma: {path}",
+  "error.note_bad_image": "Imagen no compatible: {type}. Usa PNG, JPEG, GIF o WebP.",
+  "error.note_image_too_big": "Las imágenes pueden tener hasta {mb} MB."
 }

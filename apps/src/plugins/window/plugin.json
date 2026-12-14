@@ -5,5 +5,5 @@
   "description": "$t:plugins.builtin.window_description",
   "category": "productivity",
   "publisher": "tting official",
-  "screens": ["today", "tasks", "rooms", "notes", "graph", "trigger", "people"]
+  "screens": ["today", "tasks", "rooms", "note", "graph", "trigger", "people"]
 }

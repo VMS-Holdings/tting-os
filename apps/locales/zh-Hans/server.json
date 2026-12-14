@@ -110,5 +110,11 @@
   "notice.storage_sync_folder": "数据文件夹位于 {service} 同步文件夹中。同步可能损坏数据库，请将 ~/.tting 移出同步文件夹。",
   "notice.storage_full": "磁盘已满，tting-os 已停止保存 {file}。释放空间后会自动恢复保存。",
   "error.storage_full": "磁盘已满，此更改未保存。请释放空间后重试。",
-  "error.storage_read_only": "{file} 以只读方式打开，此更改未保存。请查看 Doctor。"
+  "error.storage_read_only": "{file} 以只读方式打开，此更改未保存。请查看 Doctor。",
+  "error.note_bad_path": "无效的页面路径：{path}",
+  "error.note_not_found": "找不到页面：{path}",
+  "error.note_changed": "{path} 已在别处被修改。请重新打开查看最新内容。",
+  "error.note_move_into_self": "不能把页面移到它自己里面：{path}",
+  "error.note_bad_image": "不支持的图片：{type}。请使用 PNG、JPEG、GIF 或 WebP。",
+  "error.note_image_too_big": "图片最大 {mb} MB。"
 }

@@ -110,5 +110,11 @@
   "notice.storage_sync_folder": "Your data folder is inside {service}. Syncing can damage the database. Move ~/.tting out of the synced folder.",
   "notice.storage_full": "The disk is full, so tting-os stopped saving {file}. Free up some space and saving resumes on its own.",
   "error.storage_full": "The disk is full, so this change was not saved. Free up some space and try again.",
-  "error.storage_read_only": "{file} is open read-only, so this change was not saved. Check Doctor."
+  "error.storage_read_only": "{file} is open read-only, so this change was not saved. Check Doctor.",
+  "error.note_bad_path": "Invalid page path: {path}",
+  "error.note_not_found": "Page not found: {path}",
+  "error.note_changed": "{path} was changed elsewhere. Reopen it to see the latest version.",
+  "error.note_move_into_self": "A page can’t be moved inside itself: {path}",
+  "error.note_bad_image": "Unsupported image: {type}. Use PNG, JPEG, GIF or WebP.",
+  "error.note_image_too_big": "Images can be up to {mb} MB."
 }

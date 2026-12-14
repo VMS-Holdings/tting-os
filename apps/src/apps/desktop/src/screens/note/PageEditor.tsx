@@ -1,0 +1,335 @@
+// 페이지 하나: 큰 제목 + 마크다운 쓰기 / 미리보기, 그림 붙여넣기 · 끌어 놓기, 자동 저장
+import { Banner, Button, ErrorLine, IconButton, Markdown, ScrollArea, Segmented, SkeletonList, toast } from '@tting-os/ui'
+import { ChevronRight, ImagePlus } from 'lucide-react'
+import * as React from 'react'
+import { call, CallError, errorText, openUrl } from '../../api'
+import { hhmm, useT } from '../../i18n'
+import { act, useLatest } from '../../shell/data'
+import { insertAt } from './tree'
+
+const SAVE_AFTER_MS = 700
+const IMAGE_REF = /!\[[^\]]*\]\(([^)\s]+)\)/g
+
+export interface EditorHandle {
+  flush: () => Promise<void>
+}
+
+type Mode = 'write' | 'preview'
+type SaveState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; at: string } | { kind: 'conflict' }
+
+function readBase64(f: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''))
+    r.onerror = () => reject(r.error)
+    r.readAsDataURL(f)
+  })
+}
+
+/** `a/b` 기준 상대 링크 → 페이지 경로 (`../c/page.md` · `./d/`) */
+function linkedPage(base: string, href: string): string | null {
+  if (/^[a-z]+:/i.test(href) || href.startsWith('#')) return null
+  const parts = base ? base.split('/') : []
+  for (const seg of href.replace(/\/?page\.md$/, '').split('/')) {
+    if (!seg || seg === '.') continue
+    if (seg === '..') parts.pop()
+    else parts.push(seg)
+  }
+  return parts.join('/')
+}
+
+export function PageEditor({
+  vault,
+  path,
+  crumbs,
+  onOpen,
+  ref,
+}: {
+  vault: string | undefined
+  path: string
+  crumbs: { path: string; title: string }[]
+  onOpen: (key: string) => void
+  ref: React.Ref<EditorHandle>
+}) {
+  const t = useT()
+  const v = vault ? { vault } : {}
+  const page = useLatest('note.get', { ...v, path })
+  const [title, setTitle] = React.useState('')
+  const [body, setBody] = React.useState('')
+  const [mode, setMode] = React.useState<Mode>('write')
+  const [state, setState] = React.useState<SaveState>({ kind: 'idle' })
+  const [uploading, setUploading] = React.useState(0)
+  const revision = React.useRef<string | null>(null)
+  const dirty = React.useRef({ title: false, body: false })
+  const latest = React.useRef({ title, body })
+  latest.current = { title, body }
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  const saving = React.useRef<Promise<void> | null>(null)
+  const area = React.useRef<HTMLTextAreaElement>(null)
+
+  React.useEffect(() => {
+    const p = page.data
+    if (!p || dirty.current.title || dirty.current.body) return
+    setTitle(p.title)
+    setBody(p.body)
+    revision.current = p.revision
+    setState(p.updated ? { kind: 'saved', at: p.updated } : { kind: 'idle' })
+  }, [page.data])
+
+  const save = React.useCallback(
+    async (force = false) => {
+      const v = vault ? { vault } : {}
+      if (timer.current) clearTimeout(timer.current)
+      timer.current = null
+      if (saving.current) await saving.current
+      const d = dirty.current
+      if (!d.title && !d.body) return
+      const sent = { ...latest.current }
+      dirty.current = { title: false, body: false }
+      setState({ kind: 'saving' })
+      const job = call('note.save', {
+        ...v,
+        path,
+        ...(d.title ? { title: sent.title } : {}),
+        ...(d.body ? { body: sent.body } : {}),
+        ...(force || !revision.current ? {} : { revision: revision.current }),
+      })
+        .then((r) => {
+          revision.current = r.revision
+          setState({ kind: 'saved', at: r.updated })
+        })
+        .catch((e: unknown) => {
+          dirty.current = { title: dirty.current.title || d.title, body: dirty.current.body || d.body }
+          if (e instanceof CallError && e.code === 'conflict') setState({ kind: 'conflict' })
+          else {
+            setState({ kind: 'idle' })
+            toast(t('common.error', { message: errorText(e) }), { level: 'error' })
+          }
+        })
+      saving.current = job
+      await job
+      saving.current = null
+    },
+    [vault, path, t],
+  )
+
+  React.useImperativeHandle(ref, () => ({ flush: () => save() }), [save])
+  React.useEffect(() => () => void save(), [save])
+
+  const changed = (field: 'title' | 'body', value: string) => {
+    dirty.current[field] = true
+    if (field === 'title') setTitle(value)
+    else setBody(value)
+    if (state.kind === 'conflict') return
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => void save(), SAVE_AFTER_MS)
+  }
+
+  // 글이 길어지면 입력칸도 같이 길어진다 (바깥 칸이 스크롤)
+  React.useLayoutEffect(() => {
+    const el = area.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [body, mode])
+
+  const addImages = async (files: File[]) => {
+    const images = files.filter((f) => f.type.startsWith('image/'))
+    if (!images.length) return
+    setUploading((n) => n + images.length)
+    for (const f of images) {
+      const data = await readBase64(f).catch(() => null)
+      const r = data ? await act('note.add_image', { ...v, path, mime: f.type, data }) : undefined
+      setUploading((n) => n - 1)
+      if (!r) continue
+      const el = area.current
+      const alt = f.name.replace(/\.[^.]+$/, '').replace(/[[\]]/g, '')
+      const next = insertAt(latest.current.body, mode === 'write' && el ? el.selectionStart : null, `![${alt}](${r.src})`)
+      changed('body', next.text)
+      requestAnimationFrame(() => el?.setSelectionRange(next.cursor, next.cursor))
+    }
+  }
+
+  const onFiles = (e: React.ClipboardEvent | React.DragEvent, files: FileList | undefined) => {
+    const list = Array.from(files ?? [])
+    if (!list.some((f) => f.type.startsWith('image/'))) return
+    e.preventDefault()
+    void addImages(list)
+  }
+
+  const pick = React.useRef<HTMLInputElement>(null)
+  const images = React.useMemo(() => [...body.matchAll(IMAGE_REF)].map((m) => m[1]!).filter((s) => !/^https?:/i.test(s)), [body])
+
+  if (page.error && !page.data)
+    return (
+      <div className="p-6">
+        <ErrorLine onRetry={page.reload} retryLabel={t('common.retry')}>
+          {t('common.load_failed')}: {page.error}
+        </ErrorLine>
+      </div>
+    )
+
+  return (
+    <div
+      className="flex h-full min-h-0 flex-col"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) e.preventDefault()
+      }}
+      onDrop={(e) => onFiles(e, e.dataTransfer.files)}
+    >
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4">
+        <nav aria-label={t('note.pages')} className="flex min-w-0 flex-1 items-center gap-1 text-meta text-ink2">
+          {crumbs.map((c) => (
+            <React.Fragment key={c.path}>
+              <button type="button" onClick={() => onOpen(c.path)} className="max-w-40 cursor-default truncate hover:text-ink">
+                {c.title}
+              </button>
+              <ChevronRight className="size-3 shrink-0" />
+            </React.Fragment>
+          ))}
+          <span className="truncate text-ink">{title || page.data?.title}</span>
+        </nav>
+        <span className="shrink-0 text-meta text-ink2" aria-live="polite">
+          {uploading ? t('note.uploading') : state.kind === 'saving' ? t('note.saving') : state.kind === 'saved' ? t('note.saved_at', { time: hhmm(state.at) }) : null}
+        </span>
+        <IconButton label={t('note.add_image')} onClick={() => pick.current?.click()}>
+          <ImagePlus />
+        </IconButton>
+        <input
+          ref={pick}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          multiple
+          hidden
+          onChange={(e) => {
+            void addImages(Array.from(e.currentTarget.files ?? []))
+            e.currentTarget.value = ''
+          }}
+        />
+        <Segmented<Mode>
+          aria-label={t('note.write')}
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'write', label: t('note.write') },
+            { value: 'preview', label: t('note.preview') },
+          ]}
+        />
+      </div>
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="mx-auto flex max-w-page-read flex-col gap-3 px-8 py-6">
+          {state.kind === 'conflict' ? (
+            <Banner
+              tone="warn"
+              title={t('note.conflict')}
+              actions={
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      dirty.current = { title: false, body: false }
+                      setState({ kind: 'idle' })
+                      page.reload()
+                    }}
+                  >
+                    {t('note.reload')}
+                  </Button>
+                  <Button size="sm" onClick={() => void save(true)}>
+                    {t('note.overwrite')}
+                  </Button>
+                </>
+              }
+            />
+          ) : null}
+          {!page.data ? (
+            <SkeletonList rows={6} />
+          ) : (
+            <>
+              <input
+                value={title}
+                onChange={(e) => changed('title', e.target.value)}
+                onBlur={() => void save()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                    e.preventDefault()
+                    setMode('write')
+                    requestAnimationFrame(() => area.current?.focus())
+                  }
+                }}
+                placeholder={t('note.title_placeholder')}
+                aria-label={t('note.title_placeholder')}
+                className="w-full bg-transparent text-title font-semibold tracking-tight text-ink outline-none placeholder:text-ink2"
+              />
+              {mode === 'write' ? (
+                <>
+                  <textarea
+                    ref={area}
+                    value={body}
+                    onChange={(e) => changed('body', e.target.value)}
+                    onBlur={() => void save()}
+                    onPaste={(e) => onFiles(e, e.clipboardData.files)}
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+                        e.preventDefault()
+                        void save()
+                      }
+                    }}
+                    placeholder={t('note.body_placeholder')}
+                    aria-label={t('note.body_placeholder')}
+                    className="min-h-scroll w-full resize-none overflow-hidden bg-transparent text-body leading-relaxed text-ink outline-none placeholder:text-ink2"
+                  />
+                  {images.length ? (
+                    <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+                      {images.map((src) => (
+                        <NoteImage key={src} vault={vault} path={path} src={src} alt={src} thumb />
+                      ))}
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <Markdown
+                  className="min-h-scroll"
+                  renderImage={(src, alt) => <NoteImage vault={vault} path={path} src={src} alt={alt} />}
+                  onLink={(href) => {
+                    const target = linkedPage(path, href)
+                    if (target !== null) onOpen(target)
+                    else void openUrl(href)
+                  }}
+                >
+                  {body}
+                </Markdown>
+              )}
+            </>
+          )}
+        </div>
+      </ScrollArea>
+    </div>
+  )
+}
+
+function NoteImage({ vault, path, src, alt, thumb }: { vault: string | undefined; path: string; src: string; alt: string; thumb?: boolean }) {
+  const t = useT()
+  const remote = /^https?:/i.test(src)
+  const img = useLatest('note.image', { ...(vault ? { vault } : {}), path, src }, { skip: remote })
+  if (remote)
+    return (
+      <a
+        href={src}
+        onClick={(e) => {
+          e.preventDefault()
+          void openUrl(src)
+        }}
+        className="text-meta text-ink2 underline"
+      >
+        {t('note.remote_image', { src })}
+      </a>
+    )
+  if (img.error) return <div className="text-meta text-danger">{t('note.image_missing', { src })}</div>
+  if (!img.data) return <div className={thumb ? 'size-20 animate-pulse rounded-md bg-hover' : 'h-24 animate-pulse rounded-lg bg-hover'} />
+  return thumb ? (
+    <img src={img.data.url} alt={alt} className="h-20 max-w-40 rounded-md border border-line bg-panel object-contain" />
+  ) : (
+    <img src={img.data.url} alt={alt} className="my-2 max-w-full rounded-lg border border-line" />
+  )
+}

@@ -1,8 +1,9 @@
-//! 로컬 vault(`~/.tting/vault/{name}`) · OKF v0.2 검사 · 목차. 원격 저장 · 보관 기간 정리는 없다.
+//! 로컬 vault(`~/.tting/vault/{name}`) · OKF v0.2 검사 · 목차 · Note 페이지. 원격 저장 · 보관 기간 정리는 없다.
 
 pub mod export;
 pub mod fm;
 pub mod index_json;
+mod note;
 pub mod okf;
 pub mod write;
 
@@ -249,6 +250,32 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "vault.check", |c, a: TargetArgs| async move {
         check(&c, a)
+    });
+    r.handle(&ctx, "note.tree", |c, a: note::TreeArgs| async move {
+        note::tree(&c, a)
+    });
+    r.handle(&ctx, "note.get", |c, a: note::PathArgs| async move {
+        note::get(&c, a)
+    });
+    r.handle(&ctx, "note.create", |c, a: note::CreateArgs| async move {
+        note::create(&c, a)
+    });
+    r.handle(&ctx, "note.save", |c, a: note::SaveArgs| async move {
+        note::save(&c, a)
+    });
+    r.handle(&ctx, "note.move", |c, a: note::MoveArgs| async move {
+        note::move_page(&c, a)
+    });
+    r.handle(&ctx, "note.delete", |c, a: note::PathArgs| async move {
+        note::delete(&c, a)
+    });
+    r.handle(
+        &ctx,
+        "note.add_image",
+        |c, a: note::AddImageArgs| async move { note::add_image(&c, a) },
+    );
+    r.handle(&ctx, "note.image", |c, a: note::ImageArgs| async move {
+        note::image(&c, a)
     });
     r
 }

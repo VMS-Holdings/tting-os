@@ -12,7 +12,7 @@ export const VIEWS: { id: ViewId; label: MsgKey; key: string }[] = [
 ]
 
 /** Window 모드 사이드바 순서. 처음 Window 를 열면 첫 화면이 보인다 */
-export const WINDOW_SCREENS = ['memo', 'notes', 'people', 'graph', 'trigger', 'market'] as const satisfies readonly ScreenId[]
+export const WINDOW_SCREENS = ['note', 'people', 'graph', 'trigger', 'market'] as const satisfies readonly ScreenId[]
 
 const SINGLE: Record<Exclude<ViewId, 'window'>, ScreenId> = { today: 'today', tasks: 'tasks', chatting: 'rooms' }
 

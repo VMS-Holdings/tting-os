@@ -80,9 +80,9 @@ export default {
     }))
     const days: SearchHit[] = []
     for (let o = 0; o > -14; o--) {
-      for (const e of entriesFor(o)) if (has(e.title, q) && days.length < 6) days.push({ ref: day(o), title: day(o), snippet: e.title, route: { screen: 'notes', date: day(o) } })
+      for (const e of entriesFor(o)) if (has(e.title, q) && days.length < 6) days.push({ ref: day(o), title: day(o), snippet: e.title, route: { screen: 'note', key: '@summary', date: day(o) } })
     }
-    const memos: SearchHit[] = MEMOS.filter((m) => has(m.title, q)).map((m) => ({ ref: m.ref, title: m.title!, snippet: snip(m.title, q), route: { screen: 'memo', ref: m.ref } }))
+    const memos: SearchHit[] = MEMOS.filter((m) => has(m.title, q)).map((m) => ({ ref: m.ref, title: m.title!, snippet: snip(m.title, q), route: typeof m.meta.task_id === 'string' ? { screen: 'rooms', task: `#${m.meta.task_id}` } : { screen: 'note', key: '@inbox', ref: m.ref } }))
     return {
       sections: {
         knowledge: [], // 화면이 knowledge.search 로 따로 채운다

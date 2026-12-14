@@ -76,6 +76,24 @@ export interface NotesResult {
   slack_text: string
 }
 
+export interface NoteNode {
+  path: string
+  title: string
+  icon: string | null
+  children: NoteNode[]
+}
+
+export interface NotePage {
+  vault: string
+  path: string
+  title: string
+  icon: string | null
+  body: string
+  created: string | null
+  updated: string | null
+  revision: string
+}
+
 export type TimelineKind = 'created' | 'done' | 'run' | 'chat' | 'memo' | 'review'
 export interface TimelineEntry {
   at: string
@@ -122,8 +140,7 @@ export interface ConnectionsResult {
 /** 화면 이동 대상 (검색 결과 · 알림) */
 type RouteTarget =
   | { screen: 'rooms'; task?: string; run?: string; session?: string; seq?: number }
-  | { screen: 'memo'; ref: string }
-  | { screen: 'notes'; date?: string }
+  | { screen: 'note'; key?: string; ref?: string; date?: string }
   | { screen: 'graph'; key?: string }
   | { screen: string; [k: string]: unknown }
 

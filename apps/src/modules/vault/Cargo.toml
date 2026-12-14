@@ -17,6 +17,7 @@ tracing.workspace = true
 chrono.workspace = true
 regex.workspace = true
 walkdir.workspace = true
+base64 = "0.22"
 
 [dev-dependencies]
 tempfile.workspace = true

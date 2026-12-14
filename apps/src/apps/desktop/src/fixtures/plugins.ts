@@ -19,7 +19,7 @@ const WINDOW: PluginItem = {
   category: 'productivity',
   publisher: 'tting official',
   version: '0.1.0',
-  screens: ['today', 'tasks', 'notes', 'rooms', 'graph', 'trigger', 'members'],
+  screens: ['today', 'tasks', 'rooms', 'note', 'graph', 'trigger', 'people'],
 }
 
 const hello = (): PluginItem => ({
