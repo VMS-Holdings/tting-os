@@ -112,7 +112,7 @@ pub async fn export_meta(
                 "SELECT e.src, e.dst, e.rel, e.inferred, e.origin, json_extract(s.attrs, '$.urn_id'), json_extract(d.attrs, '$.urn_id')
                    FROM edges e JOIN nodes s ON s.key = e.src JOIN nodes d ON d.key = e.dst
                   WHERE e.kind = 'rel' AND e.rel IN (SELECT value FROM json_each(?1))
-                    AND (e.origin = 'reaccumulate' OR NOT e.inferred)
+                    AND (e.origin = 'reaccumulate' OR (NOT e.inferred AND e.origin <> 'outbox'))
                   ORDER BY e.src, e.dst, e.rel",
             )
             .map_err(db_err)?;
@@ -141,7 +141,12 @@ pub fn restore_entity_links(kg: &Indexes, runtime_dir: &Path) -> AppResult<usize
         .filter_map(|n| n.urn_id.clone().map(|u| (u, n.key.clone())))
         .collect();
     let keys: BTreeSet<String> = kg.graph.read(|c| {
-        let mut st = c.prepare("SELECT key FROM nodes").map_err(db_err)?;
+        let mut st = c
+            .prepare(&format!(
+                "SELECT key FROM nodes WHERE {}",
+                crate::nodes::KNOWLEDGE_NODE
+            ))
+            .map_err(db_err)?;
         let rows = st.query_map([], |r| r.get(0)).map_err(db_err)?;
         rows.collect::<Result<_, _>>().map_err(db_err)
     })?;
@@ -188,7 +193,9 @@ fn insert_reaccumulated(
             .prepare_cached(
                 "INSERT INTO edges (src, dst, kind, rel, inferred, origin)
                  SELECT ?1, ?2, 'rel', ?3, 1, 'reaccumulate'
-                  WHERE ?1 <> ?2 AND EXISTS (SELECT 1 FROM nodes WHERE key = ?1) AND EXISTS (SELECT 1 FROM nodes WHERE key = ?2)
+                  WHERE ?1 <> ?2
+                    AND EXISTS (SELECT 1 FROM nodes WHERE key = ?1 AND json_extract(attrs, '$.index_source') IS NULL)
+                    AND EXISTS (SELECT 1 FROM nodes WHERE key = ?2 AND json_extract(attrs, '$.index_source') IS NULL)
                  ON CONFLICT (src, dst, kind, rel) DO NOTHING",
             )
             .map_err(db_err)?;

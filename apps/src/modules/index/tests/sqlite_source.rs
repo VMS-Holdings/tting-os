@@ -5,7 +5,7 @@ use tting_os_db::rusqlite::params;
 use tting_os_db::{DbFile, Ms, Op, Store, db_err, outbox};
 use tting_os_index::fake::FakeEmbed;
 use tting_os_index::{
-    Bucket, Embed, Filters, IndexSet, Indexer, OutboxSource, SqliteSource, trim_acked,
+    Bucket, Embed, Filters, IndexSet, Indexer, Layer, OutboxSource, SqliteSource, trim_acked,
 };
 
 const MODEL: &str = "test/hash-embed";
@@ -137,7 +137,7 @@ async fn app_and_memory_outbox_reach_the_index() {
     assert_eq!(node.typ.as_deref(), Some("note"));
     let near = idx
         .graph
-        .graph_rank(&["memory:items:m2".to_string()], 1)
+        .graph_rank(Layer::Sources, &["memory:items:m2".to_string()], 1)
         .unwrap();
     assert!(near.contains(&"memory:items:m1".to_string()), "{near:?}");
 }

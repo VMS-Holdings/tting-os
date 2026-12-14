@@ -36,6 +36,8 @@ node -e 'const f=process.argv[1];const fs=require("fs");const j=JSON.parse(fs.re
   "$apps/src/apps/desktop/package.json" "$ver"
 
 (cd "$apps" && pnpm install --frozen-lockfile >/dev/null)
+# 앱 자원 lindera/ 에 싣는 형태소 사전 (이미 받았으면 SHA-256 만 맞춰 본다)
+bash "$apps/scripts/lindera/fetch.sh"
 export TTING_OS_VERSION="$ver"
 export TAURI_SIGNING_PRIVATE_KEY="$(cat "$key")"
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
@@ -58,6 +60,11 @@ app="$b/macos/tting-os.app"
 got="$("$app/Contents/MacOS/tting-os" --version | awk '{print $2}')"
 [ "$got" = "$ver" ] || { echo "CLI version $got != $ver" >&2; exit 1; }
 [ -x "$app/Contents/Resources/pg/bin/postgres" ] || { echo "bundle has no embedded Postgres" >&2; exit 1; }
+for d in lindera-ko-dic lindera-ipadic lindera-jieba; do
+  [ -f "$app/Contents/Resources/lindera/$d/metadata.json" ] || { echo "bundle has no $d dictionary" >&2; exit 1; }
+done
+grep -q "mecab-ipadic" "$app/Contents/Resources/licenses/THIRD-PARTY-NOTICES.txt" \
+  || { echo "bundle has no third-party notices" >&2; exit 1; }
 codesign --verify --deep --strict "$app" || { echo "codesign verification failed" >&2; exit 1; }
 codesign -dv "$app" 2>&1 | grep -E '^(Signature|Authority|TeamIdentifier)=' | head -3
 if [ "$APPLE_SIGNING_IDENTITY" != "-" ]; then

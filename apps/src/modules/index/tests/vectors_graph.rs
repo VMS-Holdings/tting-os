@@ -1,6 +1,6 @@
 use serde_json::json;
 use tting_os_index::fake::hash_vector;
-use tting_os_index::{Dir, Edge, GraphStore, Node, VectorIndex};
+use tting_os_index::{Dir, Edge, GraphStore, Layer, Node, VectorIndex};
 
 #[test]
 fn nearest_neighbours_survive_save_and_reload() {
@@ -59,22 +59,38 @@ fn supersedes_lineage_by_recursive_cte() {
     let dir = tempfile::tempdir().unwrap();
     let g = GraphStore::open(&dir.path().join("graph.sqlite")).unwrap();
     // d3 → d2 → d1 (새 결정이 옛 결정을 대체), d1 ↔ t 는 다른 관계.
-    g.put(&node("d1"), &[rel("d1", "t", "applies_to")]).unwrap();
-    g.put(&node("d2"), &[rel("d2", "d1", "supersedes")])
+    g.put(
+        Layer::Knowledge,
+        &node("d1"),
+        &[rel("d1", "t", "applies_to")],
+    )
+    .unwrap();
+    g.put(
+        Layer::Knowledge,
+        &node("d2"),
+        &[rel("d2", "d1", "supersedes")],
+    )
+    .unwrap();
+    g.put(
+        Layer::Knowledge,
+        &node("d3"),
+        &[rel("d3", "d2", "supersedes")],
+    )
+    .unwrap();
+    g.put(Layer::Knowledge, &node("t"), &[rel("t", "d3", "about")])
         .unwrap();
-    g.put(&node("d3"), &[rel("d3", "d2", "supersedes")])
-        .unwrap();
-    g.put(&node("t"), &[rel("t", "d3", "about")]).unwrap();
 
     let older: Vec<(String, usize)> = g
-        .walk("d3", &["supersedes"], Dir::Out, 10)
+        .walk(Layer::Knowledge, "d3", &["supersedes"], Dir::Out, 10)
         .unwrap()
         .into_iter()
         .map(|s| (s.key, s.depth))
         .collect();
     assert_eq!(older, vec![("d2".into(), 1), ("d1".into(), 2)]);
 
-    let newer = g.walk("d1", &["supersedes"], Dir::In, 10).unwrap();
+    let newer = g
+        .walk(Layer::Knowledge, "d1", &["supersedes"], Dir::In, 10)
+        .unwrap();
     assert_eq!(
         newer.iter().map(|s| s.key.as_str()).collect::<Vec<_>>(),
         vec!["d2", "d3"]
@@ -82,7 +98,7 @@ fn supersedes_lineage_by_recursive_cte() {
     assert_eq!(newer[1].from, "d2");
 
     // 순환(d1 → t → d3 → d2 → d1)에서도 끝나고, 각 노드는 가장 짧은 거리로 한 번만 나온다.
-    let all = g.walk("d1", &[], Dir::Both, 5).unwrap();
+    let all = g.walk(Layer::Knowledge, "d1", &[], Dir::Both, 5).unwrap();
     let mut keys: Vec<&str> = all.iter().map(|s| s.key.as_str()).collect();
     keys.sort();
     assert_eq!(keys, vec!["d2", "d3", "t"]);
@@ -92,13 +108,17 @@ fn supersedes_lineage_by_recursive_cte() {
         (Some(1), Some(1), Some(2))
     );
 
-    let ranked = g.graph_rank(&["d3".into(), "t".into()], 1).unwrap();
+    let ranked = g
+        .graph_rank(Layer::Knowledge, &["d3".into(), "t".into()], 1)
+        .unwrap();
     assert_eq!(ranked.first().map(String::as_str), Some("d2"));
 
-    g.put(&node("d2"), &[]).unwrap();
-    g.put(&node("d2"), &[]).unwrap();
+    g.put(Layer::Knowledge, &node("d2"), &[]).unwrap();
+    g.put(Layer::Knowledge, &node("d2"), &[]).unwrap();
     assert_eq!(
-        g.walk("d3", &["supersedes"], Dir::Out, 10).unwrap().len(),
+        g.walk(Layer::Knowledge, "d3", &["supersedes"], Dir::Out, 10)
+            .unwrap()
+            .len(),
         1
     );
     g.remove("d3").unwrap();
@@ -125,14 +145,15 @@ fn petgraph_communities_from_store() {
                     inferred: false,
                 })
                 .collect();
-            g.put(&node(k), &edges).unwrap();
+            g.put(Layer::Knowledge, &node(k), &edges).unwrap();
         }
     }
     let tag = Node {
         kind: "tag".into(),
         ..node("tag:x")
     };
-    g.put(&tag, &[rel("tag:x", "a1", "tag")]).unwrap();
+    g.put(Layer::Knowledge, &tag, &[rel("tag:x", "a1", "tag")])
+        .unwrap();
     let view = g.view(&["concept"], &["ref", "rel"]).unwrap();
     let c = view.communities(2);
     assert_eq!(c.len(), 2);

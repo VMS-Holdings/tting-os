@@ -14,7 +14,7 @@ use tting_os_index::{Doc, GraphStore, Indexes};
 use tting_os_vault::{Export, ExportNode};
 
 use crate::index::{Owl2VecInput, TierInput, compute_index_tier, owl2vec_text};
-use crate::nodes::{self, KgNode};
+use crate::nodes::{self, KNOWLEDGE_EDGE, KNOWLEDGE_NODE, KgNode};
 use crate::ontology::{Sev, TBox, VEdge, VNode};
 
 /// 전문 검색 색인에서 kg 개념의 `Doc.kind`.
@@ -144,9 +144,6 @@ pub fn last_commit(g: &GraphStore) -> AppResult<Option<String>> {
     })
 }
 
-/// vault 에서 온 노드. app · memory 원본에서 색인기가 넣은 노드는 vault 적재가 지우지 않는다.
-const VAULT_NODE: &str = "json_extract(attrs, '$.index_source') IS NULL";
-
 /// 지금 export 에 없는 노드를 지우고 지운 키를 돌려준다. 그 노드에 닿는 간선도 함께.
 fn remove_stale(tx: &Transaction<'_>, keys: &[&str]) -> AppResult<Vec<String>> {
     tx.execute_batch(
@@ -164,7 +161,7 @@ fn remove_stale(tx: &Transaction<'_>, keys: &[&str]) -> AppResult<Vec<String>> {
     let removed: Vec<String> = {
         let mut st = tx
             .prepare(&format!(
-                "SELECT key FROM nodes WHERE key NOT IN (SELECT key FROM temp.kg_keep) AND {VAULT_NODE}"
+                "SELECT key FROM nodes WHERE key NOT IN (SELECT key FROM temp.kg_keep) AND {KNOWLEDGE_NODE}"
             ))
             .map_err(db_err)?;
         st.query_map([], |r| r.get(0))
@@ -173,11 +170,10 @@ fn remove_stale(tx: &Transaction<'_>, keys: &[&str]) -> AppResult<Vec<String>> {
             .map_err(db_err)?
     };
     tx.execute_batch(&format!(
-        "DELETE FROM edges WHERE origin <> '{origin}'
+        "DELETE FROM edges WHERE {KNOWLEDGE_EDGE}
             AND (src NOT IN (SELECT key FROM temp.kg_keep) OR dst NOT IN (SELECT key FROM temp.kg_keep));
-         DELETE FROM nodes WHERE key NOT IN (SELECT key FROM temp.kg_keep) AND {VAULT_NODE};
-         DELETE FROM temp.kg_keep;",
-        origin = tting_os_index::GRAPH_SOURCE_ORIGIN
+         DELETE FROM nodes WHERE key NOT IN (SELECT key FROM temp.kg_keep) AND {KNOWLEDGE_NODE};
+         DELETE FROM temp.kg_keep;"
     ))
     .map_err(db_err)?;
     Ok(removed)
@@ -340,10 +336,10 @@ pub fn owl2vec_texts(g: &GraphStore) -> AppResult<HashMap<String, String>> {
     let concepts = nodes::of_kind(g, "concept")?;
     let nb: Vec<(String, String, String)> = g.read(|c| {
         let mut st = c
-            .prepare(
+            .prepare(&format!(
                 "SELECT e.src, e.rel, coalesce(d.title, json_extract(d.attrs, '$.urn_id'), d.key)
-                   FROM edges e JOIN nodes d ON d.key = e.dst WHERE e.kind = 'rel' AND NOT e.inferred",
-            )
+                   FROM edges e JOIN nodes d ON d.key = e.dst WHERE e.kind = 'rel' AND NOT e.inferred AND {KNOWLEDGE_EDGE}"
+            ))
             .map_err(db_err)?;
         st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
             .map_err(db_err)?

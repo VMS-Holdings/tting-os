@@ -72,7 +72,7 @@ impl Indexes {
             None => self.text.delete(&item.key),
         }
         match &item.node {
-            Some(n) => self.graph.put(n, &item.edges)?,
+            Some(n) => self.graph.put(crate::Layer::Sources, n, &item.edges)?,
             None => self.graph.remove(&item.key)?,
         }
         if item.embed_text.is_none() {

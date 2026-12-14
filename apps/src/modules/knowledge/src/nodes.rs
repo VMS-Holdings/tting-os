@@ -105,6 +105,10 @@ pub struct KgEdge {
 
 const NODE_COLS: &str = "key, kind, type, title, attrs";
 
+/// 지식 노드 · 간선만: 색인기가 app · memory 원본에서 넣은 항목 노드와 연결 간선은 지식 계산에 섞지 않는다.
+pub(crate) const KNOWLEDGE_NODE: &str = "json_extract(attrs, '$.index_source') IS NULL";
+pub(crate) const KNOWLEDGE_EDGE: &str = "origin <> 'outbox'";
+
 fn node_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<(KgNode, String)> {
     let n = KgNode {
         key: r.get(0)?,
@@ -126,7 +130,9 @@ fn parse((base, attrs): (KgNode, String)) -> AppResult<KgNode> {
 }
 
 pub(crate) fn query<P: Params>(c: &Connection, where_sql: &str, p: P) -> AppResult<Vec<KgNode>> {
-    let sql = format!("SELECT {NODE_COLS} FROM nodes WHERE {where_sql} ORDER BY key");
+    let sql = format!(
+        "SELECT {NODE_COLS} FROM nodes WHERE ({where_sql}) AND {KNOWLEDGE_NODE} ORDER BY key"
+    );
     let mut st = c.prepare_cached(&sql).map_err(AppError::internal)?;
     let rows = st
         .query_map(p, node_row)
@@ -168,7 +174,7 @@ pub(crate) fn edges_where<P: Params>(
     p: P,
 ) -> AppResult<Vec<KgEdge>> {
     let sql = format!(
-        "SELECT src, dst, kind, rel, inferred, origin FROM edges WHERE {where_sql} ORDER BY src, dst, kind, rel"
+        "SELECT src, dst, kind, rel, inferred, origin FROM edges WHERE ({where_sql}) AND {KNOWLEDGE_EDGE} ORDER BY src, dst, kind, rel"
     );
     let mut st = c.prepare_cached(&sql).map_err(AppError::internal)?;
     let rows = st
