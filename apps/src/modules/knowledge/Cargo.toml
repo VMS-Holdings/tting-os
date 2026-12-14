@@ -17,6 +17,7 @@ tting-os-model.workspace = true
 tting-os-scrub.workspace = true
 tting-os-vault.workspace = true
 tting-os-search.workspace = true
+tting-os-index.workspace = true
 tting-os-app.workspace = true
 sqlx.workspace = true
 serde.workspace = true

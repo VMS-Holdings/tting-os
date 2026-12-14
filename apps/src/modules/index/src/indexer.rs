@@ -11,7 +11,7 @@ use crate::graph::{Edge, Node};
 use crate::set::IndexSet;
 use crate::text::Doc;
 
-const BATCH: usize = 512;
+pub(crate) const BATCH: usize = 512;
 
 /// 원본 한 건이 세 색인에 남기는 모양. 키는 세 색인에서 같다.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -30,19 +30,20 @@ pub struct OutboxRow {
     pub key: String,
 }
 
-/// 원본 파일 하나의 outbox. 구현은 저장 계층(`db`)이 한다.
+/// 원본 파일 하나의 outbox. 구현은 `sources::SqliteSource`, 시험은 `fake::FakeSource`.
+#[async_trait]
 pub trait OutboxSource: Send + Sync {
     /// manifest 에 쓰는 이름 (`app` · `memory`).
     fn name(&self) -> &str;
-    /// 지금 outbox 마지막 번호. 비었으면 지금까지 쓴 가장 큰 번호(없으면 0).
-    fn head(&self) -> AppResult<i64>;
-    fn since(&self, after: i64, limit: usize) -> AppResult<Vec<OutboxRow>>;
-    /// `upto` 이하 줄을 지운다.
-    fn ack(&self, upto: i64) -> AppResult<()>;
+    /// 지금까지 쓴 가장 큰 outbox 번호(지운 줄 포함, 없으면 0).
+    async fn head(&self) -> AppResult<i64>;
+    async fn since(&self, after: i64, limit: usize) -> AppResult<Vec<OutboxRow>>;
+    /// `upto` 이하 줄을 지운다. 원본을 쓰지 못하는 쪽은 아무것도 하지 않는다(쓰는 프로세스가 manifest 를 보고 지운다).
+    async fn ack(&self, upto: i64) -> AppResult<()>;
     /// 원본에서 지금 모양을 다시 읽는다. 지워졌으면 `None`.
-    fn load(&self, key: &str) -> AppResult<Option<Item>>;
-    /// 다시 만들 때 원본 전체를 훑는다.
-    fn scan(&self, visit: &mut dyn FnMut(Item) -> AppResult<()>) -> AppResult<()>;
+    async fn load(&self, key: &str) -> AppResult<Option<Item>>;
+    /// 다시 만들 때 원본 전체를 키 순으로 `after` 다음부터 `limit` 개씩 훑는다. 빈 목록이면 끝.
+    async fn scan(&self, after: Option<&str>, limit: usize) -> AppResult<Vec<Item>>;
 }
 
 /// 임베딩 모델 호출. 모델 키는 `IndexSet` 이 들고 있고, 캐시에 없는 입력만 여기로 온다.
@@ -62,23 +63,26 @@ impl Indexer {
     }
 
     /// 원본마다 outbox 한 묶음을 반영한다. 반영한 줄 수를 돌려준다.
-    /// 다시 만드는 중에는 기존 색인에 반영만 하고 ack 하지 않는다(새 색인이 그 줄들을 다시 읽는다).
+    /// 다시 만드는 중에는 쉰다: 그동안 ack 한 줄은 새 색인이 못 받는다(memory 는 manifest 번호로 지워진다).
     pub async fn run_once(&self, sources: &[&dyn OutboxSource]) -> AppResult<usize> {
         let _turn = self.set.apply_lock.lock().await;
+        if self.set.is_rebuilding() {
+            return Ok(0);
+        }
         let Some(idx) = self.set.live() else {
             return Ok(0);
         };
         let mut done = 0;
         for src in sources {
             let cursor = idx.cursor(src.name());
-            let rows = src.since(cursor, BATCH)?;
+            let rows = src.since(cursor, BATCH).await?;
             let Some(last) = rows.iter().map(|r| r.seq).max() else {
                 continue;
             };
             let keys: BTreeSet<&str> = rows.iter().map(|r| r.key.as_str()).collect();
             let mut pending = Vec::new();
             for key in keys {
-                match src.load(key)? {
+                match src.load(key).await? {
                     Some(item) => {
                         idx.apply(&item)?;
                         if let Some(t) = item.embed_text {
@@ -92,9 +96,7 @@ impl Indexer {
                 .fill_vectors(&idx, pending, self.embed.as_deref())
                 .await?;
             idx.flush(Some((src.name(), last)))?;
-            if !self.set.is_rebuilding() {
-                src.ack(last)?;
-            }
+            src.ack(last).await?;
             done += rows.len();
         }
         Ok(done)

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Mutex;
 
-use rusqlite::{Connection, OpenFlags, params};
+use rusqlite::{Connection, OpenFlags, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tting_os_base::{AppError, AppResult};
@@ -30,7 +30,30 @@ CREATE TABLE IF NOT EXISTS edges (
   inferred INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (src, dst, kind, rel)
 ) STRICT;
-CREATE INDEX IF NOT EXISTS edges_dst ON edges (dst);";
+CREATE INDEX IF NOT EXISTS edges_dst ON edges (dst);
+CREATE TABLE IF NOT EXISTS bundles (
+  name TEXT PRIMARY KEY,
+  root TEXT NOT NULL UNIQUE
+) STRICT;
+CREATE TABLE IF NOT EXISTS sync_state (
+  only_row            INTEGER PRIMARY KEY DEFAULT 1 CHECK (only_row = 1),
+  last_applied_commit TEXT NOT NULL,
+  branch_commit       TEXT,
+  applied_at          INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS validation_issues (
+  id         INTEGER PRIMARY KEY,
+  node_key   TEXT NOT NULL,
+  rule       TEXT NOT NULL,
+  severity   TEXT NOT NULL CHECK (severity IN ('error', 'warn')),
+  message    TEXT NOT NULL,
+  checked_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+) STRICT;
+CREATE TABLE IF NOT EXISTS kg_meta (
+  key        TEXT PRIMARY KEY,
+  value      TEXT NOT NULL,
+  updated_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+) STRICT;";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Node {
@@ -107,6 +130,19 @@ impl GraphStore {
         Ok(Self {
             conn: Mutex::new(conn),
         })
+    }
+
+    /// `bundles` · `sync_state` · `validation_issues` · `kg_meta` 처럼 주인 크레이트가 SQL 을 쓰는 표용.
+    pub fn read<T>(&self, f: impl FnOnce(&Connection) -> AppResult<T>) -> AppResult<T> {
+        f(&self.conn.lock().expect("graph lock"))
+    }
+
+    pub fn write<T>(&self, f: impl FnOnce(&Transaction<'_>) -> AppResult<T>) -> AppResult<T> {
+        let mut c = self.conn.lock().expect("graph lock");
+        let tx = c.transaction().map_err(AppError::internal)?;
+        let out = f(&tx)?;
+        tx.commit().map_err(AppError::internal)?;
+        Ok(out)
     }
 
     /// 노드와 그 노드에서 나가는 간선을 한 트랜잭션으로 바꾼다. 두 번 해도 결과가 같다.

@@ -1,4 +1,6 @@
-//! Postgres 3-DB (`app` · `memory` · `kg`) 연결·마이그레이션·잠금. 표 SQL 은 표마다 주인 크레이트만 쓴다.
+//! 저장 계층. 표 SQL 은 표마다 주인 크레이트만 쓴다. SQLite 원본(`sqlite`)으로 옮기는 동안 Postgres 3-DB 코드가 함께 있다.
+
+mod sqlite;
 
 use std::time::Duration;
 
@@ -7,6 +9,8 @@ use sqlx::{Postgres, Transaction};
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::DbSettings;
 
+pub use rusqlite;
+pub use sqlite::*;
 pub use sqlx;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,13 +73,45 @@ pub async fn advisory_xact_lock(tx: &mut Transaction<'_, Postgres>, key: &str) -
     Ok(())
 }
 
-pub fn db_err(e: sqlx::Error) -> AppError {
-    match &e {
-        sqlx::Error::RowNotFound => AppError::not_found("row"),
-        sqlx::Error::Database(d) if d.code().as_deref() == Some("23505") => {
-            AppError::conflict(d.message().to_string())
+/// `.map_err(db_err)`: 행 없음 → not_found, 유일 제약 → conflict, 디스크 부족 · 읽기 전용 → 문구 키가 붙은 unavailable.
+pub fn db_err<E: DbError>(e: E) -> AppError {
+    e.into_app_error()
+}
+
+pub trait DbError {
+    fn into_app_error(self) -> AppError;
+}
+
+impl DbError for sqlx::Error {
+    fn into_app_error(self) -> AppError {
+        match &self {
+            sqlx::Error::RowNotFound => AppError::not_found("row"),
+            sqlx::Error::Database(d) if d.code().as_deref() == Some("23505") => {
+                AppError::conflict(d.message().to_string())
+            }
+            _ => AppError::internal(self),
         }
-        _ => AppError::internal(e),
+    }
+}
+
+impl DbError for rusqlite::Error {
+    fn into_app_error(self) -> AppError {
+        use rusqlite::ErrorCode;
+        if let rusqlite::Error::QueryReturnedNoRows = self {
+            return AppError::not_found("row");
+        }
+        match self.sqlite_error_code() {
+            Some(ErrorCode::DiskFull) => AppError::unavailable(format!("disk is full: {self}"))
+                .with_key(STORAGE_FULL_KEY, Default::default()),
+            Some(ErrorCode::ConstraintViolation)
+                if matches!(&self, rusqlite::Error::SqliteFailure(f, _)
+                    if f.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE
+                        || f.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY) =>
+            {
+                AppError::conflict(self.to_string())
+            }
+            _ => AppError::internal(self),
+        }
     }
 }
 

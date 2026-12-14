@@ -171,7 +171,7 @@ async fn build_change_rebuilds_in_background_and_swaps() {
     assert!(!data.path().join("index.old").exists());
     let m = set.current().unwrap().manifest();
     assert_eq!(m.build.embedding_model.as_deref(), Some("test/other-model"));
-    assert_eq!(m.cursor("app"), app.head().unwrap());
+    assert_eq!(m.cursor("app"), app.head().await.unwrap());
     assert_eq!(m.cursor("memory"), 1);
     let new = snapshot(&set);
     assert_eq!(new.counts.0, 6);

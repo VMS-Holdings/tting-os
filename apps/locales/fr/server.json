@@ -102,5 +102,12 @@
   "error.market_run_needs_confirm": "Exécuter dans tting utilise des points : votre accord est requis.",
   "error.market_not_runnable": "Ce produit ne peut pas être lancé dans tting d’ici. Ouvrez-le dans tting.",
   "notice.market_run_done": "{name} est terminé dans tting. Le résultat est enregistré.",
-  "notice.market_run_failed": "{name} n’a pas abouti dans tting : {reason}"
+  "notice.market_run_failed": "{name} n’a pas abouti dans tting : {reason}",
+  "notice.storage_corrupt": "{file} est endommagé, tting-os l’a donc ouvert en lecture seule. Restaurez la dernière sauvegarde depuis Doctor.",
+  "notice.storage_migration_failed": "tting-os n’a pas pu mettre à niveau {file} et l’a ouvert en lecture seule. Vos données n’ont pas été modifiées.",
+  "notice.storage_too_new": "{file} a été enregistré par une version plus récente de tting-os et s’est ouvert en lecture seule. Mettez à jour tting-os.",
+  "notice.storage_sync_folder": "Votre dossier de données se trouve dans {service}. La synchronisation peut endommager la base de données. Déplacez ~/.tting hors du dossier synchronisé.",
+  "notice.storage_full": "Le disque est plein, tting-os a donc cessé d’enregistrer {file}. Libérez de l’espace et l’enregistrement reprendra tout seul.",
+  "error.storage_full": "Le disque est plein, cette modification n’a donc pas été enregistrée. Libérez de l’espace et réessayez.",
+  "error.storage_read_only": "{file} est ouvert en lecture seule, cette modification n’a donc pas été enregistrée. Consultez Doctor."
 }

@@ -102,5 +102,12 @@
   "error.market_run_needs_confirm": "Executar no tting usa pontos, então precisa da sua aprovação.",
   "error.market_not_runnable": "Este item não pode rodar no tting a partir daqui. Abra no tting.",
   "notice.market_run_done": "{name} terminou no tting. O resultado foi salvo.",
-  "notice.market_run_failed": "{name} não terminou no tting: {reason}"
+  "notice.market_run_failed": "{name} não terminou no tting: {reason}",
+  "notice.storage_corrupt": "{file} está danificado, então o tting-os o abriu somente para leitura. Restaure o backup mais recente no Doctor.",
+  "notice.storage_migration_failed": "O tting-os não conseguiu atualizar {file} e o abriu somente para leitura. Seus dados não foram alterados.",
+  "notice.storage_too_new": "{file} foi salvo por uma versão mais nova do tting-os, então foi aberto somente para leitura. Atualize o tting-os.",
+  "notice.storage_sync_folder": "Sua pasta de dados está dentro do {service}. A sincronização pode danificar o banco de dados. Mova ~/.tting para fora da pasta sincronizada.",
+  "notice.storage_full": "O disco está cheio, então o tting-os parou de salvar {file}. Libere espaço e o salvamento volta sozinho.",
+  "error.storage_full": "O disco está cheio, então esta alteração não foi salva. Libere espaço e tente de novo.",
+  "error.storage_read_only": "{file} está aberto somente para leitura, então esta alteração não foi salva. Verifique o Doctor."
 }

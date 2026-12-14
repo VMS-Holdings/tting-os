@@ -67,16 +67,17 @@ impl FakeSource {
     }
 }
 
+#[async_trait]
 impl OutboxSource for FakeSource {
     fn name(&self) -> &str {
         &self.name
     }
 
-    fn head(&self) -> AppResult<i64> {
+    async fn head(&self) -> AppResult<i64> {
         Ok(self.state.lock().expect("fake source lock").next)
     }
 
-    fn since(&self, after: i64, limit: usize) -> AppResult<Vec<OutboxRow>> {
+    async fn since(&self, after: i64, limit: usize) -> AppResult<Vec<OutboxRow>> {
         let s = self.state.lock().expect("fake source lock");
         Ok(s.outbox
             .iter()
@@ -86,13 +87,13 @@ impl OutboxSource for FakeSource {
             .collect())
     }
 
-    fn ack(&self, upto: i64) -> AppResult<()> {
+    async fn ack(&self, upto: i64) -> AppResult<()> {
         let mut s = self.state.lock().expect("fake source lock");
         s.outbox.retain(|r| r.seq > upto);
         Ok(())
     }
 
-    fn load(&self, key: &str) -> AppResult<Option<Item>> {
+    async fn load(&self, key: &str) -> AppResult<Option<Item>> {
         Ok(self
             .state
             .lock()
@@ -102,16 +103,14 @@ impl OutboxSource for FakeSource {
             .cloned())
     }
 
-    fn scan(&self, visit: &mut dyn FnMut(Item) -> AppResult<()>) -> AppResult<()> {
-        let rows: Vec<Item> = self
-            .state
-            .lock()
-            .expect("fake source lock")
-            .rows
+    async fn scan(&self, after: Option<&str>, limit: usize) -> AppResult<Vec<Item>> {
+        let s = self.state.lock().expect("fake source lock");
+        Ok(s.rows
             .values()
+            .filter(|i| after.is_none_or(|a| i.key.as_str() > a))
+            .take(limit)
             .cloned()
-            .collect();
-        rows.into_iter().try_for_each(visit)
+            .collect())
     }
 }
 

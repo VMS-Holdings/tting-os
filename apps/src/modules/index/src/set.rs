@@ -10,7 +10,7 @@ use tting_os_base::{AppError, AppResult};
 
 use crate::embed_cache::EmbeddingCache;
 use crate::graph::GraphStore;
-use crate::indexer::{Embed, Item, OutboxSource};
+use crate::indexer::{BATCH, Embed, Item, OutboxSource};
 use crate::manifest::{Build, Manifest};
 use crate::text::TextIndex;
 use crate::vectors::VectorIndex;
@@ -205,10 +205,21 @@ impl IndexSet {
         };
         for chunk in missing.chunks(EMBED_BATCH) {
             let texts: Vec<String> = chunk.iter().map(|(_, _, t)| t.clone()).collect();
-            let vecs = embed.embed(&texts).await?;
-            if vecs.len() != chunk.len() {
-                return Err(AppError::internal("embedder returned a different count"));
-            }
+            let vecs = match embed.embed(&texts).await {
+                Ok(v) if v.len() == chunk.len() => v,
+                r => {
+                    // 임베딩이 안 돼도 낱말 · 그래프 색인과 ack 는 진행한다. 빠진 벡터는 다시 만들 때 채운다.
+                    let error = r
+                        .err()
+                        .map(|e| e.to_string())
+                        .unwrap_or_else(|| "count mismatch".into());
+                    tracing::warn!(error = %error, n = chunk.len(), "embedding failed, vectors left out");
+                    for (key, ..) in chunk {
+                        idx.vectors.remove(key)?;
+                    }
+                    continue;
+                }
+            };
             for ((key, hash, _), v) in chunk.iter().zip(vecs) {
                 self.cache.put(model, hash, &v)?;
                 idx.vectors.upsert(key, &v)?;
@@ -223,8 +234,12 @@ impl IndexSet {
         sources: &[&dyn OutboxSource],
         embed: Option<&dyn Embed>,
     ) -> AppResult<()> {
-        if self.rebuilding.swap(true, Ordering::SeqCst) {
-            return Err(AppError::conflict("index rebuild already running"));
+        {
+            // 색인기 한 번이 끝난 뒤에 깃발을 세워야, 훑기 전에 잡는 번호 뒤의 줄이 ack 되지 않는다.
+            let _turn = self.apply_lock.lock().await;
+            if self.rebuilding.swap(true, Ordering::SeqCst) {
+                return Err(AppError::conflict("index rebuild already running"));
+            }
         }
         let r = self.rebuild_inner(sources, embed).await;
         self.rebuilding.store(false, Ordering::SeqCst);
@@ -239,24 +254,35 @@ impl IndexSet {
         let building = self.data.join(BUILDING_DIR);
         remove_dir(&building)?;
         let idx = Indexes::open(&building, Some(self.build.clone()))?;
+        let mut heads = Vec::new();
         for src in sources {
             // 훑기 전에 번호를 잡아야, 훑는 동안 바뀐 줄을 교체 뒤 색인기가 다시 읽는다.
-            let head = src.head()?;
-            let mut pending = Vec::new();
-            src.scan(&mut |item: Item| {
-                idx.apply(&item)?;
-                if let Some(t) = item.embed_text {
-                    pending.push((item.key, t));
+            let head = src.head().await?;
+            let mut after: Option<String> = None;
+            loop {
+                let items = src.scan(after.as_deref(), BATCH).await?;
+                let Some(last) = items.last() else { break };
+                after = Some(last.key.clone());
+                let mut pending = Vec::new();
+                for item in items {
+                    idx.apply(&item)?;
+                    if let Some(t) = item.embed_text {
+                        pending.push((item.key, t));
+                    }
                 }
-                Ok(())
-            })?;
-            self.fill_vectors(&idx, pending, embed).await?;
+                self.fill_vectors(&idx, pending, embed).await?;
+            }
             idx.flush(Some((src.name(), head)))?;
+            heads.push(head);
         }
         idx.flush(None)?;
         drop(idx);
         let _turn = self.apply_lock.lock().await;
-        self.swap(&building)
+        self.swap(&building)?;
+        for (src, head) in sources.iter().zip(heads) {
+            src.ack(head).await?;
+        }
+        Ok(())
     }
 
     fn swap(&self, building: &Path) -> AppResult<()> {

@@ -8,17 +8,21 @@ pub mod fake;
 pub mod graph;
 mod graph_calc;
 mod indexer;
+mod loops;
 pub mod manifest;
 pub mod rrf;
 mod set;
+mod sources;
 pub mod text;
 pub mod vectors;
 
 pub use graph::{Dir, Edge, GraphStore, Node, Step};
 pub use graph_calc::{Community, GraphView};
 pub use indexer::{Embed, Indexer, Item, OutboxRow, OutboxSource};
+pub use loops::{index_set, memory_spawn_loops, spawn_loops};
 pub use rrf::{Bucket, Ranks};
 pub use set::{IndexSet, Indexes, Status};
+pub use sources::{SqliteSource, trim_acked};
 pub use text::{Doc, Filters, Hit, TextIndex};
 pub use vectors::VectorIndex;
 

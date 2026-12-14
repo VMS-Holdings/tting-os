@@ -102,5 +102,12 @@
   "error.market_run_needs_confirm": "在 tting 中运行会消耗积分，需要你确认。",
   "error.market_not_runnable": "无法从这里在 tting 中运行此项目，请在 tting 中打开。",
   "notice.market_run_done": "{name} 已在 tting 中完成，结果已保存。",
-  "notice.market_run_failed": "{name} 未能在 tting 中完成：{reason}"
+  "notice.market_run_failed": "{name} 未能在 tting 中完成：{reason}",
+  "notice.storage_corrupt": "{file} 已损坏，tting-os 以只读方式打开了它。请在 Doctor 中恢复最近的备份。",
+  "notice.storage_migration_failed": "tting-os 无法升级 {file}，已以只读方式打开。你的数据没有改动。",
+  "notice.storage_too_new": "{file} 由更新版本的 tting-os 保存，已以只读方式打开。请更新 tting-os。",
+  "notice.storage_sync_folder": "数据文件夹位于 {service} 同步文件夹中。同步可能损坏数据库，请将 ~/.tting 移出同步文件夹。",
+  "notice.storage_full": "磁盘已满，tting-os 已停止保存 {file}。释放空间后会自动恢复保存。",
+  "error.storage_full": "磁盘已满，此更改未保存。请释放空间后重试。",
+  "error.storage_read_only": "{file} 以只读方式打开，此更改未保存。请查看 Doctor。"
 }
