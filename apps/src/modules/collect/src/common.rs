@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
 use regex::Regex;
 use tting_os_base::AppResult;
-use tting_os_db::sqlx::PgPool;
+use tting_os_db::Store;
 use tting_os_store::items::{self, Item, NewActivity, NewItem};
 use tting_os_store::ops;
 
@@ -50,7 +50,7 @@ pub fn parse_time(s: Option<&str>) -> Option<DateTime<Utc>> {
 
 /// 원문 저장 → `from` 링크 → 활동(collect_from 이후만). 저장된 원문을 돌려준다.
 pub async fn save(
-    pool: &PgPool,
+    store: &Store,
     acc: &Account,
     rep: &mut Report,
     item: NewItem,
@@ -59,7 +59,7 @@ pub async fn save(
     at: DateTime<Utc>,
 ) -> AppResult<Item> {
     let source = item.source.clone();
-    let up = items::upsert_item(pool, item).await?;
+    let up = items::upsert_item(store, item).await?;
     rep.bump(if up.inserted {
         "inserted"
     } else if up.changed {
@@ -68,7 +68,7 @@ pub async fn save(
         "seen"
     });
     if let Some(p) = actor {
-        items::add_link(pool, &up.item.id, p, "from", "collect", None).await?;
+        items::add_link(store, &up.item.id, p, "from", "collect", None).await?;
     }
     if acc.allows(at) {
         let ev = NewActivity {
@@ -80,7 +80,7 @@ pub async fn save(
             occurred_at: at,
             ..Default::default()
         };
-        if items::insert_activity(pool, ev, acc.collect_from).await? {
+        if items::insert_activity(store, ev, acc.collect_from).await? {
             rep.bump("activities");
         }
     }
@@ -89,36 +89,42 @@ pub async fn save(
 
 /// 본문 링크를 link_refs 에 적고, 이미 있는 원문이면 `mentions` 로 잇는다.
 pub async fn record_link_refs(
-    pool: &PgPool,
+    store: &Store,
     item: &Item,
     text: &str,
     rep: &mut Report,
 ) -> AppResult<()> {
     for url in detail_urls(text) {
-        let target = items::find_by_url(pool, &url).await?;
-        ops::add_link_ref(pool, &item.id, &url, target.as_ref().map(|t| t.id.as_str())).await?;
+        let target = items::find_by_url(store, &url).await?;
+        ops::add_link_ref(
+            store,
+            &item.id,
+            &url,
+            target.as_ref().map(|t| t.id.as_str()),
+        )
+        .await?;
         rep.bump("link_refs");
         if let Some(t) = target
             && t.id != item.id
             && tting_os_store::check_rel("mentions", &item.kind, &t.kind).is_ok()
         {
-            items::add_link(pool, &item.id, &t.id, "mentions", "collect", Some(&url)).await?;
+            items::add_link(store, &item.id, &t.id, "mentions", "collect", Some(&url)).await?;
         }
     }
     Ok(())
 }
 
 /// 대기 중인 link_refs 를 다시 맞춰 본다 (나중에 수집된 원문).
-pub async fn resolve_pending_link_refs(pool: &PgPool) -> AppResult<usize> {
+pub async fn resolve_pending_link_refs(store: &Store) -> AppResult<usize> {
     let mut n = 0;
-    for r in ops::pending_link_refs(pool, 200).await? {
-        if let Some(t) = items::find_by_url(pool, &r.url).await? {
-            ops::add_link_ref(pool, &r.message_id, &r.url, Some(&t.id)).await?;
-            if let Ok(src) = items::get_item(pool, &r.message_id).await
+    for r in ops::pending_link_refs(store, 200).await? {
+        if let Some(t) = items::find_by_url(store, &r.url).await? {
+            ops::add_link_ref(store, &r.message_id, &r.url, Some(&t.id)).await?;
+            if let Ok(src) = items::get_item(store, &r.message_id).await
                 && tting_os_store::check_rel("mentions", &src.kind, &t.kind).is_ok()
                 && src.id != t.id
             {
-                items::add_link(pool, &src.id, &t.id, "mentions", "collect", Some(&r.url)).await?;
+                items::add_link(store, &src.id, &t.id, "mentions", "collect", Some(&r.url)).await?;
             }
             n += 1;
         }
@@ -128,15 +134,16 @@ pub async fn resolve_pending_link_refs(pool: &PgPool) -> AppResult<usize> {
 
 /// `mentions` 사람 링크. 이미 보강된 글에 새로 붙은 멘션이면 late_addressed 로 표시한다.
 pub async fn mention_person(
-    pool: &PgPool,
+    store: &Store,
     item: &Item,
     person_id: &str,
     evidence: Option<&str>,
 ) -> AppResult<()> {
-    let added = items::add_link(pool, &item.id, person_id, "mentions", "collect", evidence).await?;
+    let added =
+        items::add_link(store, &item.id, person_id, "mentions", "collect", evidence).await?;
     if added && item.meta.get("enriched_at").is_some() {
         items::merge_meta(
-            pool,
+            store,
             &item.id,
             &serde_json::json!({"late_addressed": person_id}),
         )
@@ -148,7 +155,7 @@ pub async fn mention_person(
 /// 담당 지정 · 리뷰 요청 활동 (`target_id` = 받은 사람). 링크가 새로 생겼을 때만 부른다.
 /// 자동 트리거(runs)가 이 활동을 읽는다.
 pub async fn target_activity(
-    pool: &PgPool,
+    store: &Store,
     acc: &Account,
     rep: &mut Report,
     item: &Item,
@@ -168,7 +175,7 @@ pub async fn target_activity(
         occurred_at: at,
         ..Default::default()
     };
-    if items::insert_activity(pool, ev, acc.collect_from).await? {
+    if items::insert_activity(store, ev, acc.collect_from).await? {
         rep.bump(verb);
     }
     Ok(())

@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::{AccountConfig, Config};
-use tting_os_db::sqlx::PgPool;
+use tting_os_db::Store;
 use tting_os_mcp::Session;
 
 pub use tting_os_accounts::client::Tokens;
@@ -15,7 +15,7 @@ pub use tting_os_mcp::{Body, Exchange, Http, LiveHttp};
 
 #[derive(Clone)]
 pub struct CollectEnv {
-    pub pool: PgPool,
+    pub store: Store,
     pub config: Config,
     pub http: Arc<dyn Http>,
     /// OAuth · API 키 토큰. 수집기는 갱신하지 않고 이것으로만 받는다.

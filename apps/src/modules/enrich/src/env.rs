@@ -4,14 +4,14 @@ use std::sync::Arc;
 
 use tting_os_base::AppResult;
 use tting_os_config::{Config, Paths};
-use tting_os_db::sqlx::PgPool;
+use tting_os_db::Store;
 use tting_os_mcp::ToolCaller;
 use tting_os_model::JsonModel;
 use tting_os_skills::Skills;
 
 #[derive(Clone)]
 pub struct EnrichEnv {
-    pub pool: PgPool,
+    pub store: Store,
     pub config: Config,
     pub paths: Paths,
     pub skills: Skills,

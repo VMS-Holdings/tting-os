@@ -1,60 +1,72 @@
-//! 읽기 전용 조회 (memory MCP 도구 · RPC 가 쓴다).
+//! 읽기 전용 조회 (memory MCP 도구 · RPC · 보강이 쓴다).
 
 use chrono::{DateTime, NaiveDate, Utc};
+use rusqlite::params;
 use serde::Serialize;
 use serde_json::Value;
 use tting_os_base::AppResult;
 use tting_os_base::time::day_range;
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, FromRow, PgPool};
+use tting_os_db::{Json, Ms, Store};
 
-use crate::items::{Activity, ITEM_COLS, Item};
+use crate::items::{
+    Activity, ITEM_COLS, Item, at, cols, item_at, items, json_path, one_item, rows,
+};
 
-fn cols(prefix: &str) -> String {
-    ITEM_COLS
-        .split(", ")
-        .map(|c| format!("{prefix}.{c}"))
-        .collect::<Vec<_>>()
-        .join(", ")
+/// `LIKE` 패턴 글자(`%` · `_` · `\`)를 글자 그대로 찾게 한다 (`ESCAPE '\'`).
+fn like_pattern(q: &str) -> String {
+    let q = q
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{q}%")
 }
 
-/// 제목·본문 부분 일치 (pg_trgm 색인).
+// TODO(TNG-5242): 부분 일치를 Tantivy 색인 검색으로 바꾼다.
+/// 제목·본문·요약 부분 일치.
 pub async fn search_items(
-    pool: &PgPool,
+    store: &Store,
     q: &str,
     kind: Option<&str>,
     source: Option<&str>,
     limit: i64,
 ) -> AppResult<Vec<Item>> {
-    let pat = format!("%{}%", q.replace('%', "\\%").replace('_', "\\_"));
-    sqlx::query_as(&format!(
-        "SELECT {ITEM_COLS} FROM items WHERE (title ILIKE $1 OR body ILIKE $1 OR meta->>'summary' ILIKE $1)
-           AND ($2::text IS NULL OR kind = $2) AND ($3::text IS NULL OR source = $3) AND invalid_at IS NULL
-         ORDER BY (title ILIKE $1) DESC, updated_at DESC NULLS LAST LIMIT $4"
-    ))
-    .bind(&pat)
-    .bind(kind)
-    .bind(source)
-    .bind(limit)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
+    let pat = like_pattern(q);
+    let (kind, source) = (kind.map(str::to_string), source.map(str::to_string));
+    store
+        .read(move |c| {
+            items(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLS} FROM items
+                     WHERE (title LIKE ?1 ESCAPE '\\' OR body LIKE ?1 ESCAPE '\\' OR json_extract(meta, '$.summary') LIKE ?1 ESCAPE '\\')
+                       AND (?2 IS NULL OR kind = ?2) AND (?3 IS NULL OR source = ?3) AND invalid_at IS NULL
+                     ORDER BY (title LIKE ?1 ESCAPE '\\') DESC, updated_at DESC NULLS LAST LIMIT ?4"
+                ),
+                params![pat, kind, source, limit],
+            )
+        })
+        .await
 }
 
 /// id 또는 handle 로 사람 찾기.
-pub async fn resolve_person(pool: &PgPool, key: &str) -> AppResult<Option<Item>> {
-    sqlx::query_as(&format!(
-        "SELECT {ITEM_COLS} FROM items WHERE kind = 'person' AND (id = $1 OR lower(source_id) = lower($1) OR lower(meta->>'handle') = lower($1)) LIMIT 1"
-    ))
-    .bind(key)
-    .fetch_optional(pool)
-    .await
-    .map_err(db_err)
+pub async fn resolve_person(store: &Store, key: &str) -> AppResult<Option<Item>> {
+    let key = key.to_string();
+    store
+        .read(move |c| {
+            one_item(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLS} FROM items WHERE kind = 'person'
+                       AND (id = ?1 OR lower(source_id) = lower(?1) OR lower(json_extract(meta, '$.handle')) = lower(?1)) LIMIT 1"
+                ),
+                [&key],
+            )
+        })
+        .await
 }
 
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct ActivityRow {
-    #[sqlx(flatten)]
     #[serde(flatten)]
     pub activity: Activity,
     pub object_title: Option<String>,
@@ -63,40 +75,54 @@ pub struct ActivityRow {
 }
 
 pub async fn activities(
-    pool: &PgPool,
+    store: &Store,
     person_id: Option<&str>,
     day: Option<NaiveDate>,
     verb: Option<&str>,
     limit: i64,
 ) -> AppResult<Vec<ActivityRow>> {
-    let (from, to) = match day {
-        Some(d) => {
-            let (a, b) = day_range(d);
-            (Some(a), Some(b))
-        }
+    let (from, to) = match day.map(day_range) {
+        Some((a, b)) => (Some(Ms(a)), Some(Ms(b))),
         None => (None, None),
     };
-    sqlx::query_as(
-        "SELECT a.id, a.source, a.source_event_id, a.verb, a.actor_id, a.object_id, a.target_id, a.occurred_at, a.payload,
-                o.title AS object_title, o.kind AS object_kind, p.title AS actor_name
-           FROM activities a LEFT JOIN items o ON o.id = a.object_id LEFT JOIN items p ON p.id = a.actor_id
-          WHERE ($1::text IS NULL OR a.actor_id = $1)
-            AND ($2::timestamptz IS NULL OR a.occurred_at >= $2) AND ($3::timestamptz IS NULL OR a.occurred_at < $3)
-            AND ($4::text IS NULL OR a.verb = $4)
-          ORDER BY a.occurred_at DESC LIMIT $5",
-    )
-    .bind(person_id)
-    .bind(from)
-    .bind(to)
-    .bind(verb)
-    .bind(limit)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
+    let (person_id, verb) = (person_id.map(str::to_string), verb.map(str::to_string));
+    store
+        .read(move |c| {
+            rows(
+                c,
+                "SELECT a.id, a.source, a.source_event_id, a.verb, a.actor_id, a.object_id, a.target_id, a.occurred_at, a.payload,
+                        o.title, o.kind, p.title
+                   FROM activities a LEFT JOIN items o ON o.id = a.object_id LEFT JOIN items p ON p.id = a.actor_id
+                  WHERE (?1 IS NULL OR a.actor_id = ?1)
+                    AND (?2 IS NULL OR a.occurred_at >= ?2) AND (?3 IS NULL OR a.occurred_at < ?3)
+                    AND (?4 IS NULL OR a.verb = ?4)
+                  ORDER BY a.occurred_at DESC LIMIT ?5",
+                params![person_id, from, to, verb, limit],
+                |r| {
+                    Ok(ActivityRow {
+                        activity: Activity {
+                            id: r.get(0)?,
+                            source: r.get(1)?,
+                            source_event_id: r.get(2)?,
+                            verb: r.get(3)?,
+                            actor_id: r.get(4)?,
+                            object_id: r.get(5)?,
+                            target_id: r.get(6)?,
+                            occurred_at: r.get::<_, Ms>(7)?.0,
+                            payload: r.get::<_, Option<Json<Value>>>(8)?.map(|j| j.0),
+                        },
+                        object_title: r.get(9)?,
+                        object_kind: r.get(10)?,
+                        actor_name: r.get(11)?,
+                    })
+                },
+            )
+        })
+        .await
 }
 
 /// 자동 트리거가 읽는 활동 피드: 받은 사람(`target_id`) · 종류로 거르고 `seq` 오름차순 (커서 `after`).
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct FeedRow {
     pub seq: i64,
     pub id: String,
@@ -118,66 +144,91 @@ pub struct FeedRow {
 }
 
 pub async fn activity_feed(
-    pool: &PgPool,
+    store: &Store,
     target_id: Option<&str>,
     verb: Option<&str>,
     after: i64,
     limit: i64,
 ) -> AppResult<Vec<FeedRow>> {
-    sqlx::query_as(
-        "SELECT a.seq, a.id, a.source, a.verb, a.actor_id, a.object_id, a.target_id, a.occurred_at, a.payload,
-                o.title AS object_title, o.kind AS object_kind, o.url AS object_url, o.source AS object_source,
-                o.source_id AS object_source_id, o.status AS object_status, left(o.body, 4000) AS object_body,
-                p.title AS actor_name
-           FROM activities a LEFT JOIN items o ON o.id = a.object_id LEFT JOIN items p ON p.id = a.actor_id
-          WHERE a.seq > $1 AND ($2::text IS NULL OR a.target_id = $2) AND ($3::text IS NULL OR a.verb = $3)
-          ORDER BY a.seq ASC LIMIT $4",
-    )
-    .bind(after)
-    .bind(target_id)
-    .bind(verb)
-    .bind(limit)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
+    let (target_id, verb) = (target_id.map(str::to_string), verb.map(str::to_string));
+    store
+        .read(move |c| {
+            rows(
+                c,
+                "SELECT a.seq, a.id, a.source, a.verb, a.actor_id, a.object_id, a.target_id, a.occurred_at, a.payload,
+                        o.title, o.kind, o.url, o.source, o.source_id, o.status, substr(o.body, 1, 4000), p.title
+                   FROM activities a LEFT JOIN items o ON o.id = a.object_id LEFT JOIN items p ON p.id = a.actor_id
+                  WHERE a.seq > ?1 AND (?2 IS NULL OR a.target_id = ?2) AND (?3 IS NULL OR a.verb = ?3)
+                  ORDER BY a.seq ASC LIMIT ?4",
+                params![after, target_id, verb, limit],
+                |r| {
+                    Ok(FeedRow {
+                        seq: r.get(0)?,
+                        id: r.get(1)?,
+                        source: r.get(2)?,
+                        verb: r.get(3)?,
+                        actor_id: r.get(4)?,
+                        object_id: r.get(5)?,
+                        target_id: r.get(6)?,
+                        occurred_at: r.get::<_, Ms>(7)?.0,
+                        payload: r.get::<_, Option<Json<Value>>>(8)?.map(|j| j.0),
+                        object_title: r.get(9)?,
+                        object_kind: r.get(10)?,
+                        object_url: r.get(11)?,
+                        object_source: r.get(12)?,
+                        object_source_id: r.get(13)?,
+                        object_status: r.get(14)?,
+                        object_body: r.get(15)?,
+                        actor_name: r.get(16)?,
+                    })
+                },
+            )
+        })
+        .await
 }
 
-/// KST 하루에 들어온 원문 (사람·주제·프로젝트 제외).
-pub async fn items_on_day(pool: &PgPool, day: NaiveDate, limit: i64) -> AppResult<Vec<Item>> {
+/// 앱 시간대 하루에 들어온 원문 (사람·주제·프로젝트 제외).
+pub async fn items_on_day(store: &Store, day: NaiveDate, limit: i64) -> AppResult<Vec<Item>> {
     let (from, to) = day_range(day);
-    sqlx::query_as(&format!(
-        "SELECT {ITEM_COLS} FROM items WHERE kind NOT IN ('person','topic','project') AND invalid_at IS NULL
-           AND COALESCE(created_at, inserted_at) >= $1 AND COALESCE(created_at, inserted_at) < $2
-         ORDER BY COALESCE(created_at, inserted_at), seq LIMIT $3"
-    ))
-    .bind(from)
-    .bind(to)
-    .bind(limit)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
+    store
+        .read(move |c| {
+            items(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLS} FROM items WHERE kind NOT IN ('person','topic','project') AND invalid_at IS NULL
+                       AND COALESCE(created_at, inserted_at) >= ?1 AND COALESCE(created_at, inserted_at) < ?2
+                     ORDER BY COALESCE(created_at, inserted_at), seq LIMIT ?3"
+                ),
+                params![Ms(from), Ms(to), limit],
+            )
+        })
+        .await
 }
 
 pub async fn list_kind(
-    pool: &PgPool,
+    store: &Store,
     kind: &str,
     q: Option<&str>,
     limit: i64,
 ) -> AppResult<Vec<Item>> {
-    let pat = q.map(|q| format!("%{q}%"));
-    sqlx::query_as(&format!(
-        "SELECT {ITEM_COLS} FROM items WHERE kind = $1 AND ($2::text IS NULL OR title ILIKE $2 OR source_id ILIKE $2)
-         ORDER BY updated_at DESC NULLS LAST, seq DESC LIMIT $3"
-    ))
-    .bind(kind)
-    .bind(pat)
-    .bind(limit)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
+    let kind = kind.to_string();
+    let pat = q.map(like_pattern);
+    store
+        .read(move |c| {
+            items(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLS} FROM items WHERE kind = ?1
+                       AND (?2 IS NULL OR title LIKE ?2 ESCAPE '\\' OR source_id LIKE ?2 ESCAPE '\\')
+                     ORDER BY updated_at DESC NULLS LAST, seq DESC LIMIT ?3"
+                ),
+                params![kind, pat, limit],
+            )
+        })
+        .await
 }
 
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Counted {
     pub id: String,
     pub title: Option<String>,
@@ -190,55 +241,76 @@ pub struct Counted {
 }
 
 /// 프로젝트·주제 목록 + 딸린 원문 수 (`part_of`).
-pub async fn list_with_children(pool: &PgPool, kind: &str, limit: i64) -> AppResult<Vec<Counted>> {
-    sqlx::query_as(
-        "SELECT i.id, i.title, i.source, i.source_id, i.url, i.meta->>'summary' AS summary,
-                (SELECT count(*) FROM links l WHERE l.dst = i.id AND l.rel = 'part_of') AS members, i.updated_at
-           FROM items i WHERE i.kind = $1 ORDER BY members DESC, i.updated_at DESC NULLS LAST LIMIT $2",
-    )
-    .bind(kind)
-    .bind(limit)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
+pub async fn list_with_children(store: &Store, kind: &str, limit: i64) -> AppResult<Vec<Counted>> {
+    let kind = kind.to_string();
+    store
+        .read(move |c| {
+            rows(
+                c,
+                "SELECT i.id, i.title, i.source, i.source_id, i.url, i.meta ->> '$.summary',
+                        (SELECT count(*) FROM links l WHERE l.dst = i.id AND l.rel = 'part_of') AS members, i.updated_at
+                   FROM items i WHERE i.kind = ?1 ORDER BY members DESC, i.updated_at DESC NULLS LAST LIMIT ?2",
+                params![kind, limit],
+                |r| {
+                    Ok(Counted {
+                        id: r.get(0)?,
+                        title: r.get(1)?,
+                        source: r.get(2)?,
+                        source_id: r.get(3)?,
+                        url: r.get(4)?,
+                        summary: r.get(5)?,
+                        members: r.get(6)?,
+                        updated_at: at(r, 7)?,
+                    })
+                },
+            )
+        })
+        .await
 }
 
 pub async fn channel_messages(
-    pool: &PgPool,
+    store: &Store,
     channel: &str,
     q: Option<&str>,
     limit: i64,
 ) -> AppResult<Vec<Item>> {
-    let pat = q.map(|q| format!("%{q}%"));
-    sqlx::query_as(&format!(
-        "SELECT {ITEM_COLS} FROM items WHERE kind = 'message'
-           AND (meta->>'channel_id' = $1 OR lower(meta->>'channel_name') = lower(ltrim($1, '#')))
-           AND ($2::text IS NULL OR body ILIKE $2 OR title ILIKE $2)
-         ORDER BY created_at DESC NULLS LAST LIMIT $3"
-    ))
-    .bind(channel)
-    .bind(pat)
-    .bind(limit)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
+    let channel = channel.to_string();
+    let pat = q.map(like_pattern);
+    store
+        .read(move |c| {
+            items(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLS} FROM items WHERE kind = 'message'
+                       AND (channel_id = ?1 OR lower(json_extract(meta, '$.channel_name')) = lower(ltrim(?1, '#')))
+                       AND (?2 IS NULL OR body LIKE ?2 ESCAPE '\\' OR title LIKE ?2 ESCAPE '\\')
+                     ORDER BY created_at DESC NULLS LAST LIMIT ?3"
+                ),
+                params![channel, pat, limit],
+            )
+        })
+        .await
 }
 
 pub async fn recent_changes(
-    pool: &PgPool,
+    store: &Store,
     since: DateTime<Utc>,
     kind: Option<&str>,
     limit: i64,
 ) -> AppResult<Vec<Item>> {
-    sqlx::query_as(&format!(
-        "SELECT {ITEM_COLS} FROM items WHERE observed_at >= $1 AND ($2::text IS NULL OR kind = $2) ORDER BY observed_at DESC LIMIT $3"
-    ))
-    .bind(since)
-    .bind(kind)
-    .bind(limit)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
+    let kind = kind.map(str::to_string);
+    store
+        .read(move |c| {
+            items(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLS} FROM items WHERE observed_at >= ?1 AND (?2 IS NULL OR kind = ?2)
+                     ORDER BY observed_at DESC NULLS FIRST LIMIT ?3"
+                ),
+                params![Ms(since), kind, limit],
+            )
+        })
+        .await
 }
 
 /// 원문의 스레드 키 (메타 없으면 자기 자신).
@@ -249,39 +321,74 @@ pub fn thread_key_of(item: &Item) -> String {
 }
 
 /// 링크로 이어진 같은 종류 상위 항목 찾기 (`part_of`).
-pub async fn parents(pool: &PgPool, id: &str) -> AppResult<Vec<Item>> {
-    sqlx::query_as(&format!(
-        "SELECT {} FROM links l JOIN items i ON i.id = l.dst WHERE l.src = $1 AND l.rel = 'part_of'",
+pub async fn parents(store: &Store, id: &str) -> AppResult<Vec<Item>> {
+    let id = id.to_string();
+    let sql = format!(
+        "SELECT {} FROM links l JOIN items i ON i.id = l.dst WHERE l.src = ?1 AND l.rel = 'part_of'",
         cols("i")
-    ))
-    .bind(id)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)
+    );
+    store.read(move |c| items(c, &sql, [&id])).await
 }
 
 /// 사람이 연결된 최근 원문 (from · assigned_to · mentions · attendee · review_requested).
 pub async fn person_items(
-    pool: &PgPool,
+    store: &Store,
     person_id: &str,
     limit: i64,
 ) -> AppResult<Vec<(String, Item)>> {
-    #[derive(FromRow)]
-    struct Row {
-        rel: String,
-        #[sqlx(flatten)]
-        item: Item,
-    }
-    let rows: Vec<Row> = sqlx::query_as(&format!(
-        "SELECT l.rel, {} FROM links l JOIN items i ON i.id = l.src WHERE l.dst = $1 ORDER BY i.updated_at DESC NULLS LAST LIMIT $2",
+    let person_id = person_id.to_string();
+    let sql = format!(
+        "SELECT l.rel, {} FROM links l JOIN items i ON i.id = l.src WHERE l.dst = ?1 ORDER BY i.updated_at DESC NULLS LAST LIMIT ?2",
         cols("i")
-    ))
-    .bind(person_id)
-    .bind(limit)
-    .fetch_all(pool)
-    .await
-    .map_err(db_err)?;
-    Ok(rows.into_iter().map(|r| (r.rel, r.item)).collect())
+    );
+    store
+        .read(move |c| {
+            rows(c, &sql, params![person_id, limit], |r| {
+                Ok((r.get(0)?, item_at(r, 1)?))
+            })
+        })
+        .await
+}
+
+/// 명부 사람에게 맡겨진 작업 (요청 task · 이슈) 과 그 사람 handle. 여럿에게 맡겨졌으면 handle 이 앞서는 사람 하나.
+pub async fn assigned_to_roster(store: &Store, limit: i64) -> AppResult<Vec<(Item, String)>> {
+    let sql = format!(
+        "SELECT {}, min(p.source_id)
+         FROM items t JOIN links l ON l.src = t.id AND l.rel = 'assigned_to'
+         JOIN items p ON p.id = l.dst AND p.kind = 'person' AND p.source = 'roster'
+         WHERE t.kind IN ('task','issue') AND t.invalid_at IS NULL
+         GROUP BY t.id ORDER BY t.id LIMIT ?1",
+        cols("t")
+    );
+    store
+        .read(move |c| {
+            rows(c, &sql, [limit], |r| {
+                Ok((item_at(r, 0)?, r.get(ITEM_COLS.split(", ").count())?))
+            })
+        })
+        .await
+}
+
+/// 그 종류 중 meta 에 `key` 가 있는 항목 (넣은 순).
+pub async fn kind_with_meta(
+    store: &Store,
+    kind: &str,
+    key: &str,
+    limit: i64,
+) -> AppResult<Vec<Item>> {
+    let (kind, key) = (kind.to_string(), json_path(key));
+    store
+        .read(move |c| {
+            items(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLS} FROM items WHERE kind = ?1 AND json_type(meta, ?2) IS NOT NULL
+                       AND invalid_at IS NULL ORDER BY seq LIMIT ?3"
+                ),
+                params![kind, key, limit],
+            )
+        })
+        .await
 }
 
 pub fn briefs(items: &[Item]) -> Vec<Value> {

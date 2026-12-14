@@ -36,10 +36,10 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             limit_arg(),
         ],
         |c, a, _| async move {
-            let pool = c.memory()?;
+            let store = c.memory_sqlite()?;
             let q = require_str(&a, "q")?;
             let rows = query::search_items(
-                pool,
+                store,
                 q,
                 str_arg(&a, "kind"),
                 str_arg(&a, "source"),
@@ -59,19 +59,19 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         "get_item",
         vec![req("id", string())],
         |c, a, _| async move {
-            let pool = c.memory()?;
+            let store = c.memory_sqlite()?;
             let id = require_str(&a, "id")?;
-            let it = match items::get_item(pool, id).await {
+            let it = match items::get_item(store, id).await {
                 Ok(i) => i,
-                Err(AppError::NotFound(_)) => items::find_by_url(pool, id)
+                Err(AppError::NotFound(_)) => items::find_by_url(store, id)
                     .await?
                     .ok_or_else(|| AppError::not_found(format!("item {id}")))?,
                 Err(e) => return Err(e),
             };
-            let links = items::links_of(pool, &it.id).await?;
+            let links = items::links_of(store, &it.id).await?;
             let tk = query::thread_key_of(&it);
-            let thread = items::thread_messages(pool, &tk, 30).await?;
-            let refs = ops::link_refs_of(pool, &it.id).await?;
+            let thread = items::thread_messages(store, &tk, 30).await?;
+            let refs = ops::link_refs_of(store, &it.id).await?;
             let sum = format!(
                 "{} [{}] 링크 {} · 스레드 {}",
                 title(&it),
@@ -99,18 +99,18 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             limit_arg(),
         ],
         |c, a, _| async move {
-            let pool = c.memory()?;
+            let store = c.memory_sqlite()?;
             // 피드 모드: 받은 사람(target) · 커서(after) 가 있으면 seq 오름차순
             if a.get("target").is_some() || a.get("after").is_some() {
                 let target = match str_arg(&a, "target") {
                     Some("me") => Some(
-                        items::me_person(pool)
+                        items::me_person(store)
                             .await?
                             .ok_or_else(|| AppError::not_found("me in people"))?
                             .id,
                     ),
                     Some(p) => Some(
-                        query::resolve_person(pool, p)
+                        query::resolve_person(store, p)
                             .await?
                             .ok_or_else(|| AppError::not_found(format!("person {p}")))?
                             .id,
@@ -119,7 +119,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 };
                 let after = a.get("after").and_then(Value::as_i64).unwrap_or(0);
                 let rows = query::activity_feed(
-                    pool,
+                    store,
                     target.as_deref(),
                     str_arg(&a, "verb"),
                     after,
@@ -134,7 +134,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             }
             let person = match str_arg(&a, "person") {
                 Some(p) => Some(
-                    query::resolve_person(pool, p)
+                    query::resolve_person(store, p)
                         .await?
                         .ok_or_else(|| AppError::not_found(format!("person {p}")))?
                         .id,
@@ -145,7 +145,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 .map(tting_os_base::time::parse_day)
                 .transpose()?;
             let rows = query::activities(
-                pool,
+                store,
                 person.as_deref(),
                 day,
                 str_arg(&a, "verb"),
@@ -165,17 +165,17 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         "list_open_asks",
         vec![arg("person", string()), limit_arg()],
         |c, a, _| async move {
-            let pool = c.memory()?;
+            let store = c.memory_sqlite()?;
             let person = match str_arg(&a, "person") {
                 Some(p) => Some(
-                    query::resolve_person(pool, p)
+                    query::resolve_person(store, p)
                         .await?
                         .ok_or_else(|| AppError::not_found(format!("person {p}")))?
                         .id,
                 ),
                 None => None,
             };
-            let rows = items::open_asks(pool, person.as_deref(), list_limit(&a)).await?;
+            let rows = items::open_asks(store, person.as_deref(), list_limit(&a)).await?;
             let out: Vec<Value> = rows.iter().map(|i| json!({"ask": i.brief(), "thread_key": i.meta.get("thread_key"), "requester": i.meta.get("requester"), "assignee": i.meta.get("assignee"), "origin": i.meta.get("origin"), "due": i.due})).collect();
             Ok(ToolOutput::new(
                 format!("열린 요청 {}건", rows.len()),
@@ -190,16 +190,16 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         "get_thread",
         vec![req("key", string()), limit_arg()],
         |c, a, _| async move {
-            let pool = c.memory()?;
+            let store = c.memory_sqlite()?;
             let key = require_str(&a, "key")?;
             // 원문 id 를 주면 그 스레드로
-            let tk = match items::get_item(pool, key).await {
+            let tk = match items::get_item(store, key).await {
                 Ok(i) => query::thread_key_of(&i),
                 Err(_) => key.to_string(),
             };
-            let msgs = items::thread_messages(pool, &tk, list_limit(&a)).await?;
-            let ask = items::open_ask_for_thread(pool, &tk).await?;
-            let watched = ops::watched_threads(pool, false, 500)
+            let msgs = items::thread_messages(store, &tk, list_limit(&a)).await?;
+            let ask = items::open_ask_for_thread(store, &tk).await?;
+            let watched = ops::watched_threads(store, false, 500)
                 .await?
                 .into_iter()
                 .find(|w| tk == format!("slack:{}:{}", w.channel_id, w.thread_ts));
@@ -216,11 +216,11 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         "list_people",
         vec![arg("q", string()), limit_arg()],
         |c, a, _| async move {
-            let pool = c.memory()?;
-            let rows = query::list_kind(pool, "person", str_arg(&a, "q"), list_limit(&a)).await?;
+            let store = c.memory_sqlite()?;
+            let rows = query::list_kind(store, "person", str_arg(&a, "q"), list_limit(&a)).await?;
             let mut out = Vec::new();
             for p in &rows {
-                let ids = items::identities_of(pool, &p.id).await?;
+                let ids = items::identities_of(store, &p.id).await?;
                 out.push(json!({"id": p.id, "name": p.title, "handle": p.meta.get("handle"), "me": p.meta.get("me"), "identities": ids}));
             }
             Ok(ToolOutput::new(
@@ -236,16 +236,16 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         "get_person",
         vec![req("person", string()), limit_arg()],
         |c, a, _| async move {
-            let pool = c.memory()?;
+            let store = c.memory_sqlite()?;
             let key = require_str(&a, "person")?;
-            let p = query::resolve_person(pool, key)
+            let p = query::resolve_person(store, key)
                 .await?
                 .ok_or_else(|| AppError::not_found(format!("person {key}")))?;
             let lim = list_limit(&a);
-            let ids = items::identities_of(pool, &p.id).await?;
-            let rel_items = query::person_items(pool, &p.id, lim).await?;
-            let acts = query::activities(pool, Some(&p.id), None, None, lim).await?;
-            let asks = items::open_asks(pool, Some(&p.id), lim).await?;
+            let ids = items::identities_of(store, &p.id).await?;
+            let rel_items = query::person_items(store, &p.id, lim).await?;
+            let acts = query::activities(store, Some(&p.id), None, None, lim).await?;
+            let asks = items::open_asks(store, Some(&p.id), lim).await?;
             let related: Vec<Value> = rel_items
                 .iter()
                 .map(|(r, i)| json!({"rel": r, "item": i.brief()}))
@@ -269,7 +269,8 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         "list_topics",
         vec![limit_arg()],
         |c, a, _| async move {
-            let rows = query::list_with_children(c.memory()?, "topic", list_limit(&a)).await?;
+            let rows =
+                query::list_with_children(c.memory_sqlite()?, "topic", list_limit(&a)).await?;
             Ok(ToolOutput::new(
                 format!("주제 {}개", rows.len()),
                 json!({"items": rows}),
@@ -283,15 +284,15 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         "get_topic",
         vec![req("topic", string()), limit_arg()],
         |c, a, _| async move {
-            let pool = c.memory()?;
+            let store = c.memory_sqlite()?;
             let key = require_str(&a, "topic")?;
-            let t = match items::get_item(pool, key).await {
+            let t = match items::get_item(store, key).await {
                 Ok(t) if t.kind == "topic" => t,
-                _ => items::find_by_source(pool, "agent", &format!("topic:{key}"))
+                _ => items::find_by_source(store, "agent", &format!("topic:{key}"))
                     .await?
                     .ok_or_else(|| AppError::not_found(format!("topic {key}")))?,
             };
-            let members = items::topic_items(pool, &t.id, list_limit(&a)).await?;
+            let members = items::topic_items(store, &t.id, list_limit(&a)).await?;
             Ok(ToolOutput::new(
                 format!("{} — 원문 {}건", title(&t), members.len()),
                 json!({"topic": t.brief(), "summary": t.meta.get("summary"), "claims": t.meta.get("claims"), "grounded_at": t.meta.get("grounded_at"), "items": query::briefs(&members)}),
@@ -305,7 +306,8 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         "list_projects",
         vec![limit_arg()],
         |c, a, _| async move {
-            let rows = query::list_with_children(c.memory()?, "project", list_limit(&a)).await?;
+            let rows =
+                query::list_with_children(c.memory_sqlite()?, "project", list_limit(&a)).await?;
             Ok(ToolOutput::new(
                 format!("프로젝트 {}개", rows.len()),
                 json!({"items": rows}),
@@ -321,7 +323,8 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         |c, a, _| async move {
             let ch = require_str(&a, "channel")?;
             let rows =
-                query::channel_messages(c.memory()?, ch, str_arg(&a, "q"), list_limit(&a)).await?;
+                query::channel_messages(c.memory_sqlite()?, ch, str_arg(&a, "q"), list_limit(&a))
+                    .await?;
             Ok(ToolOutput::new(
                 format!("{ch} 글 {}건", rows.len()),
                 json!({"items": query::briefs(&rows)}),
@@ -345,9 +348,13 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 .unwrap_or(24)
                 .clamp(1, 24 * 30);
             let since = Utc::now() - Duration::hours(hours);
-            let rows =
-                query::recent_changes(c.memory()?, since, str_arg(&a, "kind"), list_limit(&a))
-                    .await?;
+            let rows = query::recent_changes(
+                c.memory_sqlite()?,
+                since,
+                str_arg(&a, "kind"),
+                list_limit(&a),
+            )
+            .await?;
             Ok(ToolOutput::new(
                 format!("최근 {hours}시간 바뀐 원문 {}건", rows.len()),
                 json!({"since": since, "items": query::briefs(&rows)}),
@@ -361,12 +368,12 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         "get_day_digest",
         vec![arg("day", string())],
         |c, a, _| async move {
-            let pool = c.memory()?;
+            let store = c.memory_sqlite()?;
             let day = match str_arg(&a, "day") {
                 Some(d) => tting_os_base::time::parse_day(d)?,
                 None => tting_os_base::time::today_kst(),
             };
-            let rows = query::items_on_day(pool, day, 500).await?;
+            let rows = query::items_on_day(store, day, 500).await?;
             let mut counts = serde_json::Map::new();
             for i in &rows {
                 let n = counts.get(&i.kind).and_then(Value::as_i64).unwrap_or(0);
@@ -399,7 +406,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 .get("active_only")
                 .and_then(Value::as_bool)
                 .unwrap_or(true);
-            let rows = ops::watched_threads(c.memory()?, active, list_limit(&a)).await?;
+            let rows = ops::watched_threads(c.memory_sqlite()?, active, list_limit(&a)).await?;
             Ok(ToolOutput::new(
                 format!("감시 스레드 {}개", rows.len()),
                 json!({"items": rows}),
@@ -413,7 +420,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         "get_collect_status",
         vec![],
         |c, _a, _| async move {
-            let snap = ops::status_snapshot(c.memory()?).await?;
+            let snap = ops::status_snapshot(c.memory_sqlite()?).await?;
             let n = snap["subscriptions"].as_array().map(Vec::len).unwrap_or(0);
             Ok(ToolOutput::new(
                 format!("구독 {n}개 · 보강 대기 {}", snap["enrich_pending"]),
@@ -429,7 +436,8 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         vec![arg("source", string()), limit_arg()],
         |c, a, _| async move {
             let rows =
-                ops::list_subscriptions(c.memory()?, str_arg(&a, "source"), list_limit(&a)).await?;
+                ops::list_subscriptions(c.memory_sqlite()?, str_arg(&a, "source"), list_limit(&a))
+                    .await?;
             Ok(ToolOutput::new(
                 format!("구독 {}개", rows.len()),
                 json!({"items": rows}),

@@ -141,7 +141,7 @@ fn roster_ctx(env: &EnrichEnv) -> Value {
 }
 
 async fn author_handle(env: &EnrichEnv, id: &str) -> AppResult<Option<String>> {
-    Ok(items::author_of(&env.pool, id).await?.map(|p| {
+    Ok(items::author_of(&env.store, id).await?.map(|p| {
         p.meta_str("handle")
             .map(str::to_string)
             .unwrap_or_else(|| p.source_id.clone())
@@ -174,7 +174,7 @@ pub fn summary_schema() -> Value {
 }
 
 pub async fn e1_summary(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
-    let pending = items::pending_enrich(&env.pool, &MEANING_KINDS, limit).await?;
+    let pending = items::pending_enrich(&env.store, &MEANING_KINDS, limit).await?;
     let mut inputs = Vec::new();
     for it in &pending {
         inputs.push(item_input(env, it).await?);
@@ -198,7 +198,7 @@ pub async fn e1_summary(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> A
             .unwrap_or(it.kind.as_str());
         let summary = clip_line(&tting_os_scrub::scrub(raw), 200);
         items::merge_meta(
-            &env.pool,
+            &env.store,
             &it.id,
             &json!({"summary": summary, "enriched_at": Utc::now()}),
         )
@@ -223,10 +223,10 @@ async fn save_ask_from(
     let Some(h) = assignee_handle else {
         return Ok(false);
     };
-    let Some(assignee) = items::person_by_handle(&env.pool, h).await? else {
+    let Some(assignee) = items::person_by_handle(&env.store, h).await? else {
         return Ok(false);
     };
-    let requester = items::author_of(&env.pool, &it.id).await?.map(|p| p.id);
+    let requester = items::author_of(&env.store, &it.id).await?.map(|p| p.id);
     if requester.as_deref() == Some(assignee.as_str()) {
         return Ok(false); // 스스로에게 한 말
     }
@@ -235,7 +235,7 @@ async fn save_ask_from(
         .map(str::to_string)
         .unwrap_or_else(|| it.title.clone().unwrap_or_default());
     let (_, created) = items::save_ask(
-        &env.pool,
+        &env.store,
         NewAsk {
             origin_item_id: it.id.clone(),
             thread_key: query::thread_key_of(it),
@@ -265,7 +265,7 @@ pub fn digest_schema() -> Value {
 }
 
 pub async fn e3_digest(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
-    let docs: Vec<Item> = items::pending_flag(&env.pool, &["doc"], "meeting", "digest", limit)
+    let docs: Vec<Item> = items::pending_flag(&env.store, &["doc"], "meeting", "digest", limit)
         .await?
         .into_iter()
         .filter(|d| {
@@ -294,7 +294,7 @@ pub async fn e3_digest(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> Ap
             m.remove("i");
         }
         items::merge_meta(
-            &env.pool,
+            &env.store,
             &docs[gi].id,
             &json!({"digest": tting_os_scrub::scrub_value(&d), "digest_at": Utc::now()}),
         )
@@ -321,7 +321,7 @@ pub fn knowledge_schema() -> Value {
 }
 
 pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
-    let pending = items::pending_flag(&env.pool, SOURCE_KINDS, "summary", "e4_at", limit).await?;
+    let pending = items::pending_flag(&env.store, SOURCE_KINDS, "summary", "e4_at", limit).await?;
     let mut inputs = Vec::new();
     for it in &pending {
         inputs.push(item_input(env, it).await?);
@@ -375,7 +375,7 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
             }
         }
         items::merge_meta(
-            &env.pool,
+            &env.store,
             &it.id,
             &json!({"e4_at": Utc::now(), "e4_facts": sent}),
         )
@@ -395,12 +395,12 @@ pub fn addressed_schema() -> Value {
 }
 
 pub async fn late_mentions(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
-    let list = items::with_meta_key(&env.pool, "late_addressed", limit).await?;
+    let list = items::with_meta_key(&env.store, "late_addressed", limit).await?;
     let mut inputs = Vec::new();
     let mut handles = Vec::new();
     for it in &list {
         let pid = it.meta_str("late_addressed").unwrap_or("").to_string();
-        let h = match items::get_item(&env.pool, &pid).await {
+        let h = match items::get_item(&env.store, &pid).await {
             Ok(p) => Some(
                 p.meta_str("handle")
                     .map(str::to_string)
@@ -432,7 +432,7 @@ pub async fn late_mentions(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -
         }
     }
     for it in &list {
-        items::clear_meta_keys(&env.pool, &it.id, &["late_addressed"]).await?;
+        items::clear_meta_keys(&env.store, &it.id, &["late_addressed"]).await?;
     }
     rep.bump("rechecked", list.len() as i64);
     Ok(())
@@ -447,7 +447,7 @@ pub fn threads_schema() -> Value {
 }
 
 pub async fn rejudge_threads(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
-    let asks = items::open_asks(&env.pool, None, limit).await?;
+    let asks = items::open_asks(&env.store, None, limit).await?;
     let mut targets = Vec::new();
     let mut inputs = Vec::new();
     for a in asks {
@@ -460,14 +460,14 @@ pub async fn rejudge_threads(env: &EnrichEnv, rep: &mut StageReport, limit: i64)
             .map(|t| t.with_timezone(&Utc))
             .or(a.created_at)
             .unwrap_or_else(Utc::now);
-        let msgs = items::thread_messages_after(&env.pool, &tk, since, 30).await?;
+        let msgs = items::thread_messages_after(&env.store, &tk, since, 30).await?;
         if msgs.is_empty() {
             continue;
         }
         let assignee = a.meta_str("assignee").map(str::to_string);
         let mut lines = Vec::new();
         for m in &msgs {
-            let author = items::author_of(&env.pool, &m.id).await?;
+            let author = items::author_of(&env.store, &m.id).await?;
             lines.push(json!({
                 "author": author.as_ref().map(|p| p.title.clone()),
                 "is_assignee": author.as_ref().map(|p| Some(&p.id) == assignee.as_ref()),
@@ -493,7 +493,7 @@ pub async fn rejudge_threads(env: &EnrichEnv, rep: &mut StageReport, limit: i64)
         judged[gi] = true;
         if r.get("answered").and_then(Value::as_bool) == Some(true) {
             items::close_ask(
-                &env.pool,
+                &env.store,
                 &targets[gi].id,
                 str_arg(&r, "quote").unwrap_or("answered"),
                 true,
@@ -502,7 +502,7 @@ pub async fn rejudge_threads(env: &EnrichEnv, rep: &mut StageReport, limit: i64)
             rep.bump("auto_closed", 1);
         } else {
             items::merge_meta(
-                &env.pool,
+                &env.store,
                 &targets[gi].id,
                 &json!({"rejudged_at": Utc::now()}),
             )
@@ -639,7 +639,7 @@ pub async fn day_digest(env: &EnrichEnv, rep: &mut StageReport, day: NaiveDate) 
         rep.note = Some("기본 vault 없음 — 하루 요약 건너뜀".into());
         return Ok(());
     };
-    let rows: Vec<Item> = query::items_on_day(&env.pool, day, 400)
+    let rows: Vec<Item> = query::items_on_day(&env.store, day, 400)
         .await?
         .into_iter()
         .filter(|i| i.kind != "task")
@@ -711,8 +711,8 @@ pub fn grounding_schema() -> Value {
 }
 
 pub async fn topics(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
-    for t in items::list_topics(&env.pool, limit).await? {
-        let members = items::topic_items(&env.pool, &t.id, 40).await?;
+    for t in items::list_topics(&env.store, limit).await? {
+        let members = items::topic_items(&env.store, &t.id, 40).await?;
         if members.is_empty() {
             continue;
         }
@@ -780,7 +780,7 @@ pub async fn topics(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppRe
         rep.bump("claims", claims.len() as i64);
         rep.bump("grounded", kept.len() as i64);
         let patch = json!({"summary": tting_os_scrub::scrub(str_arg(&v, "summary").unwrap_or("")), "claims": tting_os_scrub::scrub_value(&json!(kept)), "grounded_at": Utc::now(), "summary_hash": hash});
-        items::merge_meta(&env.pool, &t.id, &patch).await?;
+        items::merge_meta(&env.store, &t.id, &patch).await?;
         rep.bump("topics", 1);
     }
     Ok(())
@@ -793,7 +793,7 @@ pub async fn run_stage(env: &EnrichEnv, stage: &str) -> AppResult<StageReport> {
             "unknown stage: {stage} (summary|digest|knowledge|late|threads|day|topics|layers)"
         )));
     }
-    let run = ops::start_enrich_run(&env.pool, stage).await?;
+    let run = ops::start_enrich_run(&env.store, stage).await?;
     let mut rep = StageReport {
         stage: stage.into(),
         status: "ok".into(),
@@ -824,7 +824,7 @@ pub async fn run_stage(env: &EnrichEnv, stage: &str) -> AppResult<StageReport> {
         _ => None,
     };
     ops::finish_enrich_run(
-        &env.pool,
+        &env.store,
         run,
         rep.calls,
         rep.cost_usd,

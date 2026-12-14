@@ -1,4 +1,4 @@
-//! 보강 단계 vs 가짜 모델 러너. DB 시험은 `TTING_OS_TEST_PG_URL` 일 때만.
+//! 보강 단계 vs 가짜 모델 러너. memory.sqlite 를 임시 폴더에 새로 만들어 돈다.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -9,8 +9,7 @@ use serde_json::{Value, json};
 use tting_os_base::chat_models::Engine;
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::{Config, Paths};
-use tting_os_db::Db;
-use tting_os_db::sqlx::{self, PgPool};
+use tting_os_db::{Store, db_err};
 use tting_os_enrich::{EnrichEnv, run_stage};
 use tting_os_mcp::ToolCaller;
 use tting_os_model::{JsonModel, ModelCall, ModelOutput};
@@ -94,13 +93,13 @@ impl ToolCaller for FakeApp {
     }
 }
 
-fn env_for(pool: &PgPool, ws: &Path, model: Arc<FakeModel>, app: Arc<FakeApp>) -> EnrichEnv {
+fn env_for(store: &Store, ws: &Path, model: Arc<FakeModel>, app: Arc<FakeApp>) -> EnrichEnv {
     let cfg: Config = serde_yaml::from_str(
         "people:\n  - {handle: me, me: true, slack: UME}\n  - {handle: bob, slack: UBOB}\nvaults:\n  work: {default: true}\naccounts:\n  work_slack: {source: slack, vault: work, channels: [C1]}\nbatches:\n  enrich: {items: 2, chars: 60000}\n",
     )
     .unwrap();
     EnrichEnv {
-        pool: pool.clone(),
+        store: store.clone(),
         config: cfg,
         paths: Paths {
             home: ws.to_path_buf(),
@@ -114,7 +113,7 @@ fn env_for(pool: &PgPool, ws: &Path, model: Arc<FakeModel>, app: Arc<FakeApp>) -
 }
 
 async fn message(
-    pool: &PgPool,
+    store: &Store,
     sid: &str,
     text: &str,
     author: &str,
@@ -122,7 +121,7 @@ async fn message(
     at: chrono::DateTime<Utc>,
 ) -> items::Item {
     let it = items::upsert_item(
-        pool,
+        store,
         NewItem {
             kind: "message".into(),
             title: Some(text.chars().take(20).collect()),
@@ -139,35 +138,42 @@ async fn message(
     .await
     .unwrap()
     .item;
-    let p = items::person_by_handle(pool, author)
+    let p = items::person_by_handle(store, author)
         .await
         .unwrap()
         .unwrap();
-    items::add_link(pool, &it.id, &p, "from", "collect", None)
+    items::add_link(store, &it.id, &p, "from", "collect", None)
         .await
         .unwrap();
     it
 }
 
-async fn n(pool: &PgPool, sql: &str) -> i64 {
-    let (n,): (i64,) = sqlx::query_as(sql).fetch_one(pool).await.unwrap();
-    n
+async fn n(store: &Store, sql: &str) -> i64 {
+    let sql = sql.to_string();
+    store
+        .read(move |c| c.query_row(&sql, [], |r| r.get(0)).map_err(db_err))
+        .await
+        .unwrap()
 }
 
 #[tokio::test]
 async fn stages_end_to_end_with_fake_model() {
-    let Some(pool) = tting_os_db::testing_db(Db::Memory).await else {
-        return;
-    };
+    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let store = db.store.clone();
     let ws = tempfile::tempdir().unwrap();
     let model = Arc::new(FakeModel::default());
     let app = Arc::new(FakeApp::default());
-    let env = env_for(&pool, ws.path(), model.clone(), app.clone());
-    items::seed_roster(&pool, &env.config.people).await.unwrap();
-    let me = items::person_by_handle(&pool, "me").await.unwrap().unwrap();
+    let env = env_for(&store, ws.path(), model.clone(), app.clone());
+    items::seed_roster(&store, &env.config.people)
+        .await
+        .unwrap();
+    let me = items::person_by_handle(&store, "me")
+        .await
+        .unwrap()
+        .unwrap();
     let t0 = Utc::now() - Duration::hours(2);
     let ask_msg = message(
-        &pool,
+        &store,
         "1",
         "<@UME> PR 리뷰 부탁해요",
         "bob",
@@ -175,9 +181,9 @@ async fn stages_end_to_end_with_fake_model() {
         t0,
     )
     .await;
-    message(&pool, "2", "점심 메뉴 공유", "bob", "slack:C1:2", t0).await;
+    message(&store, "2", "점심 메뉴 공유", "bob", "slack:C1:2", t0).await;
     message(
-        &pool,
+        &store,
         "3",
         "같은 스레드에서 다시 부탁해요",
         "bob",
@@ -192,10 +198,10 @@ async fn stages_end_to_end_with_fake_model() {
     assert_eq!(r.calls, 2);
     assert_eq!(r.counts["summarized"], 3);
     assert_eq!(r.counts["asks"], 1);
-    let asks = items::open_asks(&pool, Some(&me), 10).await.unwrap();
+    let asks = items::open_asks(&store, Some(&me), 10).await.unwrap();
     assert_eq!(asks.len(), 1);
     assert_eq!(
-        items::get_item(&pool, &ask_msg.id).await.unwrap().meta["summary"],
+        items::get_item(&store, &ask_msg.id).await.unwrap().meta["summary"],
         "요약: <@UME> PR 리뷰 부탁해요"
     );
     assert_eq!(
@@ -205,26 +211,26 @@ async fn stages_end_to_end_with_fake_model() {
     );
 
     // 늦게 붙은 멘션
-    items::merge_meta(&pool, &ask_msg.id, &json!({"late_addressed": me}))
+    items::merge_meta(&store, &ask_msg.id, &json!({"late_addressed": me}))
         .await
         .unwrap();
     let r = run_stage(&env, "late").await.unwrap();
     assert_eq!(r.counts["rechecked"], 1);
     assert!(
-        items::with_meta_key(&pool, "late_addressed", 10)
+        items::with_meta_key(&store, "late_addressed", 10)
             .await
             .unwrap()
             .is_empty()
     );
     assert_eq!(
-        items::open_asks(&pool, Some(&me), 10).await.unwrap().len(),
+        items::open_asks(&store, Some(&me), 10).await.unwrap().len(),
         1,
         "스레드당 하나 유지"
     );
 
     // 스레드 재판정: 받은 사람이 답하면 자동 닫기
     message(
-        &pool,
+        &store,
         "4",
         "확인했어요, 승인!",
         "me",
@@ -234,13 +240,13 @@ async fn stages_end_to_end_with_fake_model() {
     .await;
     let r = run_stage(&env, "threads").await.unwrap();
     assert_eq!(r.counts["auto_closed"], 1);
-    let closed = items::get_item(&pool, &asks[0].id).await.unwrap();
+    let closed = items::get_item(&store, &asks[0].id).await.unwrap();
     assert_eq!(closed.status.as_deref(), Some("done"));
     assert_eq!(closed.meta["auto_closed"], true);
 
     // E3 회의록
     items::upsert_item(
-        &pool,
+        &store,
         NewItem {
             kind: "doc".into(),
             title: Some("주간 회의".into()),
@@ -257,7 +263,7 @@ async fn stages_end_to_end_with_fake_model() {
     let r = run_stage(&env, "digest").await.unwrap();
     assert_eq!(r.counts["digests"], 1);
     assert_eq!(
-        items::find_by_source(&pool, "notion", "meet1")
+        items::find_by_source(&store, "notion", "meet1")
             .await
             .unwrap()
             .unwrap()
@@ -267,7 +273,7 @@ async fn stages_end_to_end_with_fake_model() {
 
     // E4: 앱 서버 꺼짐 → 건너뜀(표시 안 함)
     let down = env_for(
-        &pool,
+        &store,
         ws.path(),
         model.clone(),
         Arc::new(FakeApp {
@@ -278,7 +284,11 @@ async fn stages_end_to_end_with_fake_model() {
     let r = run_stage(&down, "knowledge").await.unwrap();
     assert!(r.note.as_deref().unwrap().contains("앱 서버 없음"));
     assert_eq!(
-        n(&pool, "SELECT count(*) FROM items WHERE meta ? 'e4_at'").await,
+        n(
+            &store,
+            "SELECT count(*) FROM items WHERE json_type(meta, '$.e4_at') IS NOT NULL"
+        )
+        .await,
         0
     );
     // 켜짐 → remember 로만 전달
@@ -307,14 +317,14 @@ async fn stages_end_to_end_with_fake_model() {
     assert_eq!(again.calls, 0, "바뀐 것 없으면 다시 안 부른다");
 
     // E8 주제 + 근거 검증 (judge)
-    let topic = items::ensure_topic(&pool, "deploy", "배포").await.unwrap();
-    items::add_link(&pool, &ask_msg.id, &topic.id, "part_of", "agent", None)
+    let topic = items::ensure_topic(&store, "deploy", "배포").await.unwrap();
+    items::add_link(&store, &ask_msg.id, &topic.id, "part_of", "agent", None)
         .await
         .unwrap();
     let r = run_stage(&env, "topics").await.unwrap();
     assert_eq!(r.counts["claims"], 2);
     assert_eq!(r.counts["grounded"], 1);
-    let t = items::get_item(&pool, &topic.id).await.unwrap();
+    let t = items::get_item(&store, &topic.id).await.unwrap();
     assert_eq!(t.meta["claims"].as_array().unwrap().len(), 1);
     assert!(
         model
@@ -326,7 +336,14 @@ async fn stages_end_to_end_with_fake_model() {
     );
 
     // enrich_runs 에 비용 기록
-    assert!(n(&pool, "SELECT count(*) FROM enrich_runs WHERE cost_usd > 0").await >= 6);
+    assert!(
+        n(
+            &store,
+            "SELECT count(*) FROM enrich_runs WHERE cost_usd > 0"
+        )
+        .await
+            >= 6
+    );
     assert!(run_stage(&env, "nope").await.is_err());
 }
 
@@ -366,24 +383,28 @@ async fn live_haiku_e1_once() {
 /// 사람 · 작업 · 회의 · 주제 문서가 OKF 규격으로 써지고, 원문마다 의미 1줄이 붙는다.
 #[tokio::test]
 async fn layers_write_okf_valid_vault_files() {
-    let Some(pool) = tting_os_db::testing_db(Db::Memory).await else {
-        return;
-    };
+    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let store = db.store.clone();
     let ws = tempfile::tempdir().unwrap();
     let model = Arc::new(FakeModel::default());
     let env = env_for(
-        &pool,
+        &store,
         ws.path(),
         model.clone(),
         Arc::new(FakeApp::default()),
     );
-    items::seed_roster(&pool, &env.config.people).await.unwrap();
-    let me = items::person_by_handle(&pool, "me").await.unwrap().unwrap();
+    items::seed_roster(&store, &env.config.people)
+        .await
+        .unwrap();
+    let me = items::person_by_handle(&store, "me")
+        .await
+        .unwrap()
+        .unwrap();
     let t0 = Utc::now() - Duration::days(2);
     // 원문 + 프로젝트 → 의미 1줄
-    message(&pool, "10", "배포\n일정\n공유", "bob", "slack:C1:10", t0).await;
+    message(&store, "10", "배포\n일정\n공유", "bob", "slack:C1:10", t0).await;
     let project = items::upsert_item(
-        &pool,
+        &store,
         NewItem {
             kind: "project".into(),
             title: Some("광고 캐시".into()),
@@ -398,7 +419,7 @@ async fn layers_write_okf_valid_vault_files() {
     .item;
     // 나에게 맡겨진 이슈
     let issue = items::upsert_item(
-        &pool,
+        &store,
         NewItem {
             kind: "issue".into(),
             title: Some("ADSDATA-830 캐시 TTL 조정".into()),
@@ -416,12 +437,12 @@ async fn layers_write_okf_valid_vault_files() {
     .await
     .unwrap()
     .item;
-    items::add_link(&pool, &issue.id, &me, "assigned_to", "collect", None)
+    items::add_link(&store, &issue.id, &me, "assigned_to", "collect", None)
         .await
         .unwrap();
     // 회의록 요지
     items::upsert_item(
-        &pool,
+        &store,
         NewItem {
             kind: "doc".into(),
             title: Some("주간 회의".into()),
@@ -437,9 +458,9 @@ async fn layers_write_okf_valid_vault_files() {
     .await
     .unwrap();
     // 근거 검증된 주제 요약
-    let topic = items::ensure_topic(&pool, "deploy", "배포").await.unwrap();
+    let topic = items::ensure_topic(&store, "deploy", "배포").await.unwrap();
     items::merge_meta(
-        &pool,
+        &store,
         &topic.id,
         &json!({"summary": "배포는 목요일에 한다", "claims": [{"text": "배포는 목요일", "quote": "목요일", "url": "https://slack.com/archives/C1/p10"}], "grounded_at": "2026-12-10T10:00:00+09:00"}),
     )
@@ -448,15 +469,20 @@ async fn layers_write_okf_valid_vault_files() {
 
     let r = run_stage(&env, "summary").await.unwrap();
     assert_eq!(r.status, "ok", "{:?}", r.note);
-    let p = items::get_item(&pool, &project.id).await.unwrap();
+    let p = items::get_item(&store, &project.id).await.unwrap();
     assert!(p.meta["summary"].as_str().is_some(), "프로젝트도 의미 1줄");
-    let (no_meaning,): (i64,) = sqlx::query_as(
-        "SELECT count(*) FROM items WHERE kind = ANY($1) AND (NOT (meta ? 'summary') OR meta->>'summary' LIKE '%' || chr(10) || '%')",
+    let kinds = tting_os_enrich::stages::MEANING_KINDS
+        .iter()
+        .map(|k| format!("'{k}'"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let no_meaning = n(
+        &store,
+        &format!(
+            "SELECT count(*) FROM items WHERE kind IN ({kinds}) AND (json_type(meta, '$.summary') IS NULL OR meta ->> 'summary' LIKE '%' || char(10) || '%')"
+        ),
     )
-    .bind(tting_os_enrich::stages::MEANING_KINDS.iter().map(|s| s.to_string()).collect::<Vec<_>>())
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    .await;
     assert_eq!(no_meaning, 0, "모든 원문에 한 줄 의미");
 
     let r = run_stage(&env, "layers").await.unwrap();

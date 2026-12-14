@@ -1,13 +1,13 @@
-//! store 시험. DB 시험은 `TTING_OS_TEST_PG_URL` 일 때만 돈다.
+//! store 시험. memory.sqlite 를 임시 폴더에 새로 만들어 돈다.
 
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 use tting_os_base::AppError;
-use tting_os_db::Db;
+use tting_os_db::Store;
 use tting_os_mcp::{ToolCtx, ToolRegistry};
 use tting_os_store::items::{self, NewActivity, NewAsk, NewItem};
 use tting_os_store::ops;
-use tting_os_testkit::{Pools, TestCtx, repo_root, walk};
+use tting_os_testkit::{TestCtx, repo_root, walk};
 
 /// 원문·활동 삭제 경로가 없어야 한다 (append-only, 경계 2).
 #[test]
@@ -65,23 +65,21 @@ const MEMORY_TOOLS: [&str; 16] = [
     "list_subscriptions",
 ];
 
-fn test_ctx(memory: Option<tting_os_db::sqlx::PgPool>) -> TestCtx {
-    TestCtx::new(
-        "vaults:
+const VAULTS: &str = "vaults:
   work:
     default: true
-",
-        Pools {
-            memory,
-            ..Default::default()
-        },
-    )
+";
+
+async fn memory() -> (TestCtx, Store) {
+    let t = TestCtx::sqlite(VAULTS).await;
+    let store = t.ctx.memory_sqlite().unwrap().clone();
+    (t, store)
 }
 
 /// 실제 skills/ 로 16도구가 읽기 전용 레지스트리에 등록된다.
 #[test]
 fn sixteen_read_only_tools_register() {
-    let t = test_ctx(None);
+    let t = TestCtx::new(VAULTS, Default::default());
     let ctx = t.ctx.clone();
     let mut reg =
         ToolRegistry::new("tting-os-memory", &["app-sessions/memory-mcp-tools"]).read_only();
@@ -108,9 +106,9 @@ fn sixteen_read_only_tools_register() {
     }
 }
 
-async fn msg(pool: &tting_os_db::sqlx::PgPool, sid: &str, thread: &str) -> items::Item {
+async fn msg(store: &Store, sid: &str, thread: &str) -> items::Item {
     items::upsert_item(
-        pool,
+        store,
         NewItem {
             kind: "message".into(),
             title: Some(format!("글 {sid}")),
@@ -129,14 +127,12 @@ async fn msg(pool: &tting_os_db::sqlx::PgPool, sid: &str, thread: &str) -> items
 
 #[tokio::test]
 async fn open_ask_unique_per_thread() {
-    let Some(pool) = tting_os_db::testing_db(Db::Memory).await else {
-        return;
-    };
-    let a = msg(&pool, "C1:1", "slack:C1:1").await;
-    let b = msg(&pool, "C1:2", "slack:C1:1").await;
+    let (_t, store) = memory().await;
+    let a = msg(&store, "C1:1", "slack:C1:1").await;
+    let b = msg(&store, "C1:2", "slack:C1:1").await;
     // 저장 시 비밀값은 가려진다
     assert!(a.body.as_deref().unwrap().contains("[REDACTED]"));
-    let me = items::ensure_person(&pool, "me", Some("나"), true)
+    let me = items::ensure_person(&store, "me", Some("나"), true)
         .await
         .unwrap();
     let ask = |origin: &str| NewAsk {
@@ -146,14 +142,14 @@ async fn open_ask_unique_per_thread() {
         assignee: Some(me.id.clone()),
         ..Default::default()
     };
-    let (first, created) = items::save_ask(&pool, ask(&a.id)).await.unwrap();
+    let (first, created) = items::save_ask(&store, ask(&a.id)).await.unwrap();
     assert!(created);
-    let (second, created2) = items::save_ask(&pool, ask(&b.id)).await.unwrap();
+    let (second, created2) = items::save_ask(&store, ask(&b.id)).await.unwrap();
     assert!(!created2);
     assert_eq!(first.id, second.id);
     // DB 부분 유일 색인도 막는다
     let dup = items::upsert_item(
-        &pool,
+        &store,
         NewItem {
             kind: "task".into(),
             source: "agent".into(),
@@ -167,20 +163,20 @@ async fn open_ask_unique_per_thread() {
     .await;
     assert!(matches!(dup, Err(AppError::Conflict(_))));
     // 닫으면 새 요청 가능
-    items::close_ask(&pool, &first.id, "답함", true)
+    items::close_ask(&store, &first.id, "답함", true)
         .await
         .unwrap();
-    let (third, created3) = items::save_ask(&pool, ask(&b.id)).await.unwrap();
+    let (third, created3) = items::save_ask(&store, ask(&b.id)).await.unwrap();
     assert!(created3);
     assert_ne!(third.id, first.id);
     assert_eq!(
-        items::open_asks(&pool, Some(&me.id), 10)
+        items::open_asks(&store, Some(&me.id), 10)
             .await
             .unwrap()
             .len(),
         1
     );
-    let links = items::links_of(&pool, &third.id).await.unwrap();
+    let links = items::links_of(&store, &third.id).await.unwrap();
     assert!(
         links
             .iter()
@@ -190,9 +186,7 @@ async fn open_ask_unique_per_thread() {
 
 #[tokio::test]
 async fn collect_from_gate_and_idempotent_activity() {
-    let Some(pool) = tting_os_db::testing_db(Db::Memory).await else {
-        return;
-    };
+    let (_t, store) = memory().await;
     let from = Utc::now() - Duration::days(1);
     let ev = |sec: i64, id: &str| NewActivity {
         source: "slack".into(),
@@ -202,16 +196,16 @@ async fn collect_from_gate_and_idempotent_activity() {
         ..Default::default()
     };
     assert!(matches!(
-        items::insert_activity(&pool, ev(3 * 86400, "old"), Some(from)).await,
+        items::insert_activity(&store, ev(3 * 86400, "old"), Some(from)).await,
         Err(AppError::Invalid(_))
     ));
     assert!(
-        items::insert_activity(&pool, ev(10, "new"), Some(from))
+        items::insert_activity(&store, ev(10, "new"), Some(from))
             .await
             .unwrap()
     );
     assert!(
-        !items::insert_activity(&pool, ev(10, "new"), Some(from))
+        !items::insert_activity(&store, ev(10, "new"), Some(from))
             .await
             .unwrap()
     );
@@ -221,21 +215,23 @@ async fn collect_from_gate_and_idempotent_activity() {
 
 #[tokio::test]
 async fn links_checked_and_one_replaces() {
-    let Some(pool) = tting_os_db::testing_db(Db::Memory).await else {
-        return;
-    };
-    let m = msg(&pool, "C1:9", "t").await;
-    let p1 = items::ensure_person(&pool, "a", None, false).await.unwrap();
-    let p2 = items::ensure_person(&pool, "b", None, false).await.unwrap();
+    let (_t, store) = memory().await;
+    let m = msg(&store, "C1:9", "t").await;
+    let p1 = items::ensure_person(&store, "a", None, false)
+        .await
+        .unwrap();
+    let p2 = items::ensure_person(&store, "b", None, false)
+        .await
+        .unwrap();
     assert!(
-        items::add_link(&pool, &m.id, &p1.id, "from", "collect", None)
+        items::add_link(&store, &m.id, &p1.id, "from", "collect", None)
             .await
             .unwrap()
     );
-    items::add_link(&pool, &m.id, &p2.id, "from", "collect", None)
+    items::add_link(&store, &m.id, &p2.id, "from", "collect", None)
         .await
         .unwrap();
-    let froms: Vec<_> = items::links_of(&pool, &m.id)
+    let froms: Vec<_> = items::links_of(&store, &m.id)
         .await
         .unwrap()
         .into_iter()
@@ -245,28 +241,25 @@ async fn links_checked_and_one_replaces() {
     assert_eq!(froms[0].other_id, p2.id);
     // kind 불일치
     assert!(matches!(
-        items::add_link(&pool, &m.id, &p1.id, "attendee", "collect", None).await,
+        items::add_link(&store, &m.id, &p1.id, "attendee", "collect", None).await,
         Err(AppError::Invalid(_))
     ));
     assert!(matches!(
-        items::add_link(&pool, &m.id, &p1.id, "nope", "collect", None).await,
+        items::add_link(&store, &m.id, &p1.id, "nope", "collect", None).await,
         Err(AppError::Invalid(_))
     ));
 }
 
 #[tokio::test]
 async fn tools_answer_against_db() {
-    let Some(pool) = tting_os_db::testing_db(Db::Memory).await else {
-        return;
-    };
-    let t = test_ctx(Some(pool.clone()));
+    let (t, store) = memory().await;
     let ctx = t.ctx.clone();
-    let m = msg(&pool, "C1:5", "slack:C1:5").await;
-    ops::ensure_subscription(&pool, "work_slack", "slack", "channel", "C1", None)
+    let m = msg(&store, "C1:5", "slack:C1:5").await;
+    ops::ensure_subscription(&store, "work_slack", "slack", "channel", "C1", None)
         .await
         .unwrap();
     ops::watch_thread(
-        &pool,
+        &store,
         "C1",
         "5",
         Some("work_slack"),
@@ -351,4 +344,44 @@ async fn tools_answer_against_db() {
     // RPC
     let rpc = tting_os_store::memory_rpc(ctx);
     assert!(rpc.call("memory.status", json!({})).await.unwrap()["subscriptions"].is_array());
+}
+
+/// 원문을 바꾸는 쓰기는 같은 트랜잭션에 검색 색인용 outbox 줄을 남긴다. 운영 표 쓰기는 남기지 않는다.
+#[tokio::test]
+async fn item_writes_leave_outbox_rows() {
+    let (_t, store) = memory().await;
+    let m = msg(&store, "C1:7", "slack:C1:7").await;
+    items::merge_meta(&store, &m.id, &json!({"summary": "요약"}))
+        .await
+        .unwrap();
+    ops::ensure_subscription(&store, "work_slack", "slack", "channel", "C1", None)
+        .await
+        .unwrap();
+    let rows = store.outbox_since(0, 100).await.unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows.iter()
+            .all(|r| r.table == items::ITEMS_TABLE && r.key == m.id)
+    );
+    let again = items::get_item(&store, &m.id).await.unwrap();
+    assert_eq!(again.meta["summary"], "요약");
+    assert_eq!(again.meta["channel_id"], "C1");
+    // 본문이 바뀌면 보강 결과 키를 지우고 태그는 합친다
+    let up = items::upsert_item(
+        &store,
+        NewItem {
+            kind: "message".into(),
+            body: Some("다른 본문".into()),
+            source: "slack".into(),
+            source_id: "C1:7".into(),
+            tags: vec!["x".into()],
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert!(up.changed && !up.inserted);
+    assert!(up.item.meta.get("summary").is_none());
+    assert_eq!(up.item.meta["thread_key"], "slack:C1:7");
+    assert_eq!(up.item.tags, ["x"]);
 }

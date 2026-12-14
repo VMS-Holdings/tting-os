@@ -10,9 +10,8 @@ use serde_json::{Value, json};
 use tting_os_base::hash::urn_id;
 use tting_os_base::text::clip_line;
 use tting_os_base::{AppError, AppResult};
-use tting_os_db::db_err;
-use tting_os_db::sqlx::{self, FromRow};
-use tting_os_store::items::{ITEM_COLS, Item};
+use tting_os_store::items::Item;
+use tting_os_store::query;
 use tting_os_vault::kst_iso;
 use tting_os_vault::okf::CLOSED_STATES;
 use tting_os_vault::write::{slugify, upsert_json};
@@ -60,33 +59,6 @@ fn put(
     Ok(changed)
 }
 
-#[derive(FromRow)]
-struct Tracked {
-    #[sqlx(flatten)]
-    item: Item,
-    handle: String,
-}
-
-/// 명부 사람에게 맡겨진 작업 (요청 task · 이슈).
-async fn tracked(env: &EnrichEnv, limit: i64) -> AppResult<Vec<Tracked>> {
-    let cols = ITEM_COLS
-        .split(", ")
-        .map(|c| format!("t.{c}"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    sqlx::query_as(&format!(
-        "SELECT DISTINCT ON (t.id) {cols}, p.source_id AS handle
-         FROM items t JOIN links l ON l.src = t.id AND l.rel = 'assigned_to'
-         JOIN items p ON p.id = l.dst AND p.kind = 'person' AND p.source = 'roster'
-         WHERE t.kind IN ('task','issue') AND t.invalid_at IS NULL
-         ORDER BY t.id, p.source_id LIMIT $1"
-    ))
-    .bind(limit)
-    .fetch_all(&env.pool)
-    .await
-    .map_err(db_err)
-}
-
 fn work_key(it: &Item) -> String {
     if it.kind == "issue" {
         file_key(&it.source_id)
@@ -107,12 +79,11 @@ pub async fn task_docs(
     rep: &mut StageReport,
 ) -> AppResult<Vec<(String, String, Item)>> {
     let mut out = Vec::new();
-    for t in tracked(env, 2000).await? {
-        let it = t.item;
+    for (it, person) in query::assigned_to_roster(&env.store, 2000).await? {
         let Some(vault) = vault_of(env, it.account.as_deref()) else {
             continue;
         };
-        let handle = file_key(&t.handle);
+        let handle = file_key(&person);
         let key = work_key(&it);
         let rel = format!("episodic/task/{handle}/{key}.md");
         let typ = if it.kind == "issue" {
@@ -130,7 +101,7 @@ pub async fn task_docs(
             "description": summary,
             "status": "stable",
             "state": it.status.clone().unwrap_or_else(|| "open".into()),
-            "person": t.handle,
+            "person": person,
             "qualifiers": {"repo": it.meta_str("repo")},
             "time": {"phenomenon_at": it.created_at.map(kst_iso), "result_at": it.updated_at.or(it.created_at).map(kst_iso)},
             "sources": it.url.as_ref().map(|u| vec![json!({"resource": u, "title": key})]),
@@ -144,7 +115,7 @@ pub async fn task_docs(
             body.push_str(&format!("원문: [↗]({u})\n"));
         }
         put(env, rep, &vault, &rel, &front, &body, "task_files")?;
-        out.push((vault, t.handle, it));
+        out.push((vault, person, it));
     }
     Ok(out)
 }
@@ -250,12 +221,7 @@ pub fn person_docs(
 
 /// `episodic/meeting/{date}_{slug}.md` — 회의록 요지.
 pub async fn meeting_docs(env: &EnrichEnv, rep: &mut StageReport) -> AppResult<()> {
-    let docs: Vec<Item> = sqlx::query_as(&format!(
-        "SELECT {ITEM_COLS} FROM items WHERE kind = 'doc' AND meta ? 'digest' AND invalid_at IS NULL ORDER BY seq LIMIT 1000"
-    ))
-    .fetch_all(&env.pool)
-    .await
-    .map_err(db_err)?;
+    let docs = query::kind_with_meta(&env.store, "doc", "digest", 1000).await?;
     for d in docs {
         let Some(vault) = vault_of(env, d.account.as_deref()) else {
             continue;
@@ -351,12 +317,7 @@ pub async fn topic_docs(
     let Some(vault) = env.config.default_vault().map(str::to_string) else {
         return Ok(touched);
     };
-    let topics: Vec<Item> = sqlx::query_as(&format!(
-        "SELECT {ITEM_COLS} FROM items WHERE kind = 'topic' AND meta ? 'summary' ORDER BY seq LIMIT 500"
-    ))
-    .fetch_all(&env.pool)
-    .await
-    .map_err(db_err)?;
+    let topics = query::kind_with_meta(&env.store, "topic", "summary", 500).await?;
     for t in topics {
         let slug = t
             .meta_str("slug")

@@ -146,7 +146,7 @@ impl Collector for Linear {
     }
 
     async fn collect(&self, env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppResult<()> {
-        let pool = &env.pool;
+        let store = &env.store;
         let review_names = {
             let l = acc.extra_list("review_state_names");
             if l.is_empty() {
@@ -155,10 +155,10 @@ impl Collector for Linear {
                 l
             }
         };
-        let sub =
-            ops::ensure_subscription(pool, &acc.name, "linear", "account", &acc.name, None).await?;
+        let sub = ops::ensure_subscription(store, &acc.name, "linear", "account", &acc.name, None)
+            .await?;
         let now = Utc::now();
-        let after = ops::get_cursor(pool, &sub.id)
+        let after = ops::get_cursor(store, &sub.id)
             .await?
             .and_then(|c| parse_time(Some(&c)))
             .or(acc.collect_from)
@@ -174,7 +174,7 @@ impl Collector for Linear {
             latest = latest.max(updated);
             save_issue(env, acc, rep, &i, &review_names, updated).await?;
         }
-        ops::set_sync(pool, &sub.id, Some(&latest.to_rfc3339()), "ok", None).await?;
+        ops::set_sync(store, &sub.id, Some(&latest.to_rfc3339()), "ok", None).await?;
         Ok(())
     }
 }
@@ -291,13 +291,13 @@ async fn save_issue(
     review_names: &[String],
     updated: DateTime<Utc>,
 ) -> AppResult<()> {
-    let pool = &env.pool;
+    let store = &env.store;
     let ass_p = match &n.assignee {
-        Some(e) => items::person_for(pool, "linear", e).await?,
+        Some(e) => items::person_for(store, "linear", e).await?,
         None => None,
     };
     let cre_p = match &n.creator {
-        Some(e) => items::person_for(pool, "linear", e).await?,
+        Some(e) => items::person_for(store, "linear", e).await?,
         None => None,
     };
     // 명부 사람과 닿은 것만
@@ -308,7 +308,7 @@ async fn save_issue(
     let key = n.key.clone();
     let status = normalize_state(&n.state_type, &n.state_name, review_names);
     let item = save(
-        pool,
+        store,
         acc,
         rep,
         NewItem {
@@ -337,13 +337,13 @@ async fn save_issue(
     )
     .await?;
     if let Some(p) = &ass_p
-        && items::add_link(pool, &item.id, p, "assigned_to", "collect", None).await?
+        && items::add_link(store, &item.id, p, "assigned_to", "collect", None).await?
     {
-        target_activity(pool, acc, rep, &item, p, "assigned", updated).await?;
+        target_activity(store, acc, rep, &item, p, "assigned", updated).await?;
     }
     if let Some((pid, name, url)) = &n.project {
         let proj = items::upsert_item(
-            pool,
+            store,
             NewItem {
                 kind: "project".into(),
                 title: name.clone(),
@@ -355,9 +355,9 @@ async fn save_issue(
             },
         )
         .await?;
-        items::add_link(pool, &item.id, &proj.item.id, "part_of", "collect", None).await?;
+        items::add_link(store, &item.id, &proj.item.id, "part_of", "collect", None).await?;
     }
-    record_link_refs(pool, &item, &n.description, rep).await?;
+    record_link_refs(store, &item, &n.description, rep).await?;
     Ok(())
 }
 
