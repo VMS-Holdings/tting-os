@@ -62,6 +62,8 @@ serde_yaml = "0.9"
 axum = { version = "0.8", features = ["macros"] }
 http = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+# 0.44 로 올리는 것은 sqlx 를 걷어낸 뒤: sqlx 0.8 이 libsqlite3-sys 0.30 을 묶어 두어 links 가 겹친다.
+rusqlite = { version = "0.32", features = ["bundled", "chrono", "serde_json"] }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "chrono", "json", "macros", "migrate"] }
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"

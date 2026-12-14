@@ -127,8 +127,14 @@ impl Fixture {
         let home = tempfile::tempdir().unwrap();
         let paths = Paths::at(home.path(), tting_os_testkit::repo_root());
         paths.ensure().unwrap();
-        let ctx =
-            tting_os_runtime::Ctx::for_test(paths.clone(), Config::default(), app_db, None, None);
+        let ctx = tting_os_runtime::Ctx::for_test(
+            paths.clone(),
+            Config::default(),
+            app_db,
+            None,
+            None,
+            Default::default(),
+        );
         let keys = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
             .unwrap();
         let svc = PluginService::new(
@@ -455,7 +461,14 @@ async fn cached_serial_survives_restart() {
     f.publish(7, &[("0.1.0", bundle("0.1.0", &[]), None)], json!([]), None);
     assert_eq!(f.svc.registry(true).await.unwrap().serial, 7);
     let again = tting_os_plugins::PluginService::new(
-        tting_os_runtime::Ctx::for_test(f.paths.clone(), Config::default(), Some(pool), None, None),
+        tting_os_runtime::Ctx::for_test(
+            f.paths.clone(),
+            Config::default(),
+            Some(pool),
+            None,
+            None,
+            Default::default(),
+        ),
         Remote::new(&format!("{}/api", f.base), &format!("{}/dl", f.base)),
         vec![f.keys.pk.to_base64()],
     );

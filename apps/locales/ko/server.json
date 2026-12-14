@@ -102,5 +102,12 @@
   "error.market_run_needs_confirm": "tting 실행은 포인트를 써서 승인이 필요해요.",
   "error.market_not_runnable": "이 상품은 여기서 tting 실행을 할 수 없어요. tting 에서 열어 주세요.",
   "notice.market_run_done": "{name} 이(가) tting 에서 끝났어요. 결과를 저장했어요.",
-  "notice.market_run_failed": "{name} 이(가) tting 에서 끝나지 못했어요: {reason}"
+  "notice.market_run_failed": "{name} 이(가) tting 에서 끝나지 못했어요: {reason}",
+  "notice.storage_corrupt": "{file} 파일이 손상되어 읽기 전용으로 열었습니다. Doctor 에서 마지막 백업으로 되돌리세요.",
+  "notice.storage_migration_failed": "{file} 파일을 새 버전으로 올리지 못해 읽기 전용으로 열었습니다. 데이터는 바뀌지 않았습니다.",
+  "notice.storage_too_new": "{file} 파일은 더 새 버전의 tting-os 가 저장해 읽기 전용으로 열었습니다. tting-os 를 업데이트하세요.",
+  "notice.storage_sync_folder": "데이터 폴더가 {service} 동기화 폴더 안에 있습니다. 동기화 중 데이터베이스가 손상될 수 있으니 ~/.tting 을 동기화 폴더 밖으로 옮기세요.",
+  "notice.storage_full": "디스크가 가득 차 {file} 저장을 멈췄습니다. 공간을 비우면 저장이 다시 시작됩니다.",
+  "error.storage_full": "디스크가 가득 차 이 변경을 저장하지 못했습니다. 공간을 비운 뒤 다시 시도하세요.",
+  "error.storage_read_only": "{file} 파일이 읽기 전용으로 열려 있어 이 변경을 저장하지 못했습니다. Doctor 를 확인하세요."
 }
