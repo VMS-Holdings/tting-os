@@ -25,6 +25,7 @@ pub fn detail_urls(text: &str) -> Vec<String> {
                 "linear.app/",
                 "notion.so/",
                 "notion.site/",
+                "notion.com/",
                 "slack.com/archives/",
             ]
             .iter()

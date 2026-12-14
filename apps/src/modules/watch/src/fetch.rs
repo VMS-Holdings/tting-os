@@ -21,7 +21,10 @@ pub fn kind_of(url: &str) -> &'static str {
         .to_lowercase();
     if host.ends_with("slack.com") {
         "slack"
-    } else if host.ends_with("notion.so") || host.ends_with("notion.site") {
+    } else if ["notion.so", "notion.site", "notion.com"]
+        .iter()
+        .any(|d| host == *d || host.ends_with(&format!(".{d}")))
+    {
         "notion"
     } else if host.ends_with("linear.app") {
         "linear"
@@ -85,6 +88,11 @@ mod tests {
             kind_of("https://www.notion.so/x/Page-0123456789abcdef0123456789abcdef"),
             "notion"
         );
+        assert_eq!(
+            kind_of("https://app.notion.com/p/0123456789abcdef0123456789abcdef"),
+            "notion"
+        );
+        assert_eq!(kind_of("https://notnotion.so/a"), "web");
         assert_eq!(kind_of("https://linear.app/acme/issue/AD-1/x"), "linear");
         assert_eq!(kind_of("https://github.com/a/b/pull/3"), "github");
         assert_eq!(kind_of("https://example.com/a"), "web");
