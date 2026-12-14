@@ -1,5 +1,5 @@
 // 고정 자료 모드의 공용 씨앗 자료. 여러 묶음(app · chat · runs · trigger …)이 같은 할 일을 가리키도록 여기 둔다.
-import type { Item, Run, Session, TaskStatus } from '../api-types'
+import type { Connection, Item, Run, Session, TaskStatus } from '../api-types'
 
 export const NOW = Date.now()
 export const iso = (minAgo: number) => new Date(NOW - minAgo * 60000).toISOString()
@@ -11,11 +11,11 @@ export const day = (offsetDays: number) => {
 let seq = 100
 export const newId = (prefix = '01JFX') => `${prefix}${(seq++).toString(36).toUpperCase().padStart(5, '0')}`
 
-export const PEOPLE = [
-  { handle: 'alex', name: 'Alex Morgan', me: true },
-  { handle: 'sam', name: 'Sam Carter', me: false },
-  { handle: 'seoyeon', name: 'Sarah Brooks', me: false },
-  { handle: 'minho', name: 'Mike Jensen', me: false },
+export const PEOPLE: { handle: string; name: string; me: boolean; group: string | null }[] = [
+  { handle: 'alex', name: 'Alex Morgan', me: true, group: 'Growth' },
+  { handle: 'sam', name: 'Sam Carter', me: false, group: 'Growth' },
+  { handle: 'seoyeon', name: 'Sarah Brooks', me: false, group: 'Design' },
+  { handle: 'minho', name: 'Mike Jensen', me: false, group: null },
 ]
 
 function task(
@@ -227,4 +227,18 @@ export const RUNS: Run[] = [
     updated_at: iso(50),
     finished_at: iso(50),
   }),
+]
+
+/** People 의 연결 날짜 축 (지난 2주 · 앞으로 2주) */
+export const CONNECTIONS: Connection[] = [
+  { date: day(-12), kind: 'contact', item_kind: 'message', title: 'Q1 budget thread', url: null, handles: ['alex', 'sam'] },
+  { date: day(-9), kind: 'contact', item_kind: 'issue', title: 'PR 1882 — retargeting fix review', url: null, handles: ['minho', 'seoyeon'] },
+  { date: day(-5), kind: 'done', item_kind: 'task', title: 'Agency API key rotation', url: null, ref: '#T1004', handles: ['sam'] },
+  { date: day(-3), kind: 'contact', item_kind: 'issue', title: 'Retargeting segment size miscount', url: null, handles: ['minho'] },
+  { date: day(-1), kind: 'contact', item_kind: 'doc', title: 'Weekly ad review notes', url: null, handles: ['sam', 'seoyeon'] },
+  { date: day(0), kind: 'event', item_kind: 'event', title: 'Growth weekly sync', url: null, handles: ['alex', 'sam'] },
+  { date: day(2), kind: 'due', item_kind: 'issue', title: 'Landing page copy for spring campaign', url: null, handles: ['seoyeon'] },
+  { date: day(5), kind: 'event', item_kind: 'event', title: 'Q1 planning', url: null, handles: ['alex', 'minho', 'sam', 'seoyeon'] },
+  { date: day(9), kind: 'due', item_kind: 'task', title: 'Weekly ad performance summary template', url: null, ref: '#T1002', handles: ['sam'] },
+  { date: day(14), kind: 'event', item_kind: 'event', title: '1:1 with Mike', url: null, handles: ['alex', 'minho'] },
 ]

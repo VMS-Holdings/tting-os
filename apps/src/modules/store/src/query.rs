@@ -425,6 +425,115 @@ pub async fn assigned_to_roster(store: &Store, limit: i64) -> AppResult<Vec<(Ite
         .await
 }
 
+/// 연결을 셀 수 있는 가장 긴 기간.
+pub const CONNECTIONS_MAX_DAYS: i64 = 93;
+
+/// 명부 사람과 닿은 원문 하나가 날짜 축에 놓이는 자리.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Connection {
+    pub date: NaiveDate,
+    /// `event`(일정) · `due`(마감) · `contact`(그날 만든 원문)
+    pub kind: &'static str,
+    pub item_kind: String,
+    pub title: String,
+    pub url: Option<String>,
+    /// 닿은 명부 사람 handle (정렬 · 중복 없음).
+    pub handles: Vec<String>,
+}
+
+/// `[from, to]` 날짜에 놓이는 명부 사람 연결. 일정은 시작일, 마감은 due, 그 밖은 만든 날.
+pub async fn connections(
+    store: &Store,
+    from: NaiveDate,
+    to: NaiveDate,
+    limit: i64,
+) -> AppResult<Vec<Connection>> {
+    if to < from || (to - from).num_days() > CONNECTIONS_MAX_DAYS {
+        return Err(tting_os_base::AppError::invalid(format!(
+            "from..to must be 0..={CONNECTIONS_MAX_DAYS} days"
+        )));
+    }
+    let (start, end) = (day_range(from).0, day_range(to).1);
+    let (from_s, to_s) = (from.to_string(), to.to_string());
+    let handle_col = ITEM_COLS.split(", ").count();
+    let sql = format!(
+        "SELECT {}, p.source_id FROM links l
+         JOIN items i ON i.id = l.src AND i.invalid_at IS NULL
+         JOIN items p ON p.id = l.dst AND p.kind = 'person' AND p.source = 'roster'
+         WHERE i.due BETWEEN ?1 AND ?2
+            OR (i.kind = 'event' AND substr(i.meta ->> '$.start', 1, 10) BETWEEN ?1 AND ?2)
+            OR (i.created_at >= ?3 AND i.created_at < ?4)
+         ORDER BY i.seq DESC LIMIT ?5",
+        cols("i")
+    );
+    let rows: Vec<(Item, String)> = store
+        .read(move |c| {
+            all(
+                c,
+                &sql,
+                params![from_s, to_s, Ms(start), Ms(end), limit],
+                |r| Ok((item_at(r, 0)?, r.get(handle_col)?)),
+            )
+        })
+        .await?;
+    Ok(place_connections(rows, from, to))
+}
+
+fn place_connections(rows: Vec<(Item, String)>, from: NaiveDate, to: NaiveDate) -> Vec<Connection> {
+    let mut by_item: std::collections::BTreeMap<String, (Item, Vec<String>)> = Default::default();
+    for (it, handle) in rows {
+        let e = by_item.entry(it.id.clone()).or_insert_with(|| (it, vec![]));
+        if !e.1.contains(&handle) {
+            e.1.push(handle);
+        }
+    }
+    let inside = |d: NaiveDate| d >= from && d <= to;
+    let mut out = Vec::new();
+    for (it, mut handles) in by_item.into_values() {
+        handles.sort();
+        let mut put = |date: NaiveDate, kind: &'static str| {
+            out.push(Connection {
+                date,
+                kind,
+                item_kind: it.kind.clone(),
+                title: it.title.clone().unwrap_or_else(|| it.source_id.clone()),
+                url: it.url.clone(),
+                handles: handles.clone(),
+            })
+        };
+        if it.kind == "event" {
+            if let Some(d) = it
+                .meta_str("start")
+                .and_then(start_day)
+                .filter(|d| inside(*d))
+            {
+                put(d, "event");
+            }
+            continue;
+        }
+        if let Some(d) = it.due.filter(|d| inside(*d)) {
+            put(d, "due");
+        }
+        if let Some(d) = it
+            .created_at
+            .map(tting_os_base::time::kst_date)
+            .filter(|d| inside(*d))
+        {
+            put(d, "contact");
+        }
+    }
+    out.sort_by(|a, b| (a.date, &a.title).cmp(&(b.date, &b.title)));
+    out
+}
+
+/// 일정 시작 (`YYYY-MM-DD` 또는 RFC3339) → 날짜.
+fn start_day(s: &str) -> Option<NaiveDate> {
+    DateTime::parse_from_rfc3339(s)
+        .map(|t| tting_os_base::time::kst_date(t.with_timezone(&Utc)))
+        .ok()
+        .or_else(|| NaiveDate::parse_from_str(s.get(..10)?, "%Y-%m-%d").ok())
+}
+
 /// 그 종류 중 meta 에 `key` 가 있는 항목 (넣은 순).
 pub async fn kind_with_meta(
     store: &Store,
@@ -449,4 +558,122 @@ pub async fn kind_with_meta(
 
 pub fn briefs(items: &[Item]) -> Vec<Value> {
     items.iter().map(Item::brief).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn item(id: &str, kind: &str, due: Option<&str>, created: &str, meta: Value) -> Item {
+        Item {
+            id: id.into(),
+            kind: kind.into(),
+            title: Some(id.into()),
+            body: None,
+            source: "linear".into(),
+            source_id: id.into(),
+            account: None,
+            url: None,
+            status: None,
+            priority: None,
+            due: due.map(|d| d.parse().unwrap()),
+            tags: vec![],
+            meta,
+            content_hash: None,
+            created_at: Some(created.parse().unwrap()),
+            updated_at: None,
+            done_at: None,
+            observed_at: None,
+            invalid_at: None,
+        }
+    }
+
+    #[test]
+    fn places_due_event_and_contact() {
+        let d = |s: &str| s.parse::<NaiveDate>().unwrap();
+        let rows = vec![
+            (
+                item(
+                    "AX-1",
+                    "issue",
+                    Some("2026-12-16"),
+                    "2026-12-10T01:00:00Z",
+                    json!({}),
+                ),
+                "kim".to_string(),
+            ),
+            (
+                item(
+                    "AX-1",
+                    "issue",
+                    Some("2026-12-16"),
+                    "2026-12-10T01:00:00Z",
+                    json!({}),
+                ),
+                "lee".to_string(),
+            ),
+            (
+                item(
+                    "AX-1",
+                    "issue",
+                    Some("2026-12-16"),
+                    "2026-12-10T01:00:00Z",
+                    json!({}),
+                ),
+                "kim".to_string(),
+            ),
+            (
+                item(
+                    "ev",
+                    "event",
+                    None,
+                    "2026-11-01T00:00:00Z",
+                    json!({"start": "2026-12-27T23:30:00Z"}),
+                ),
+                "park".to_string(),
+            ),
+            (
+                item("old", "message", None, "2026-11-01T00:00:00Z", json!({})),
+                "kim".to_string(),
+            ),
+        ];
+        let got = place_connections(rows, d("2026-12-07"), d("2026-12-28"));
+        let short: Vec<(String, &str, String, Vec<String>)> = got
+            .iter()
+            .map(|c| {
+                (
+                    c.date.to_string(),
+                    c.kind,
+                    c.title.clone(),
+                    c.handles.clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            short,
+            vec![
+                (
+                    "2026-12-10".into(),
+                    "contact",
+                    "AX-1".into(),
+                    vec!["kim".into(), "lee".into()]
+                ),
+                (
+                    "2026-12-16".into(),
+                    "due",
+                    "AX-1".into(),
+                    vec!["kim".into(), "lee".into()]
+                ),
+                (
+                    "2026-12-28".into(),
+                    "event",
+                    "ev".into(),
+                    vec!["park".into()]
+                ),
+            ],
+            "일정은 KST 시작일, 범위 밖 원문은 빠짐"
+        );
+    }
 }

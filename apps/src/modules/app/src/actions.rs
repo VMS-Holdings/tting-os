@@ -105,6 +105,18 @@ pub(crate) struct TimelineArgs {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct RangeArgs {
+    pub(crate) from: String,
+    pub(crate) to: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct PersonGroupArgs {
+    pub(crate) handle: String,
+    pub(crate) group: Option<String>,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct ScrumArgs {
     pub(crate) kind: String,
 }

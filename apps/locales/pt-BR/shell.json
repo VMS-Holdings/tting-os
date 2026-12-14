@@ -11,7 +11,7 @@
   "nav_rooms": "Chats",
   "nav_graph": "Grafo",
   "nav_trigger": "Automações",
-  "nav_members": "Membros",
+  "nav_people": "Pessoas",
   "nav_help": "Ajuda",
   "nav_docs": "Documentação",
   "nav_settings": "Configurações",
@@ -28,7 +28,7 @@
   "sc_settings": "Abrir configurações",
   "sc_help": "Mostrar atalhos",
   "sc_back": "Voltar",
-  "sc_screen": "Trocar de tela (Hoje · Tarefas · Chats · Automações · Grafo · Registros · Membros)",
+  "sc_screen": "Trocar de visualização (Hoje · Tarefas · Chats · Window)",
   "sc_undo": "Desfazer a última ação",
   "sc_refresh": "Atualizar",
   "sc_quick": "Painel de chat rápido",
@@ -53,5 +53,8 @@
   "update_ready": "O tting-os {version} foi instalado. Reinicie para começar a usar.",
   "migrating": "Movendo seus dados para o novo armazenamento…",
   "migrated": "Seus dados foram movidos para o novo armazenamento.",
-  "migrate_failed": "Não foi possível mover seus dados. O tting-os tentará novamente na próxima inicialização. Os registros estão em ~/.tting/logs."
+  "migrate_failed": "Não foi possível mover seus dados. O tting-os tentará novamente na próxima inicialização. Os registros estão em ~/.tting/logs.",
+  "view.label": "Visualizações",
+  "view_chatting": "Chats",
+  "view_window": "Window"
 }

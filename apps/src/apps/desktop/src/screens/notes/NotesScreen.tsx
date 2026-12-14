@@ -49,7 +49,7 @@ export default function NotesScreen({ route, active }: ScreenProps) {
   const notes = useLatest('app.notes', { period, date }, { active, scopes: ['tasks', 'notes'] })
   const to = localDay()
   const from = localDay(1 - TIMELINE_DAYS)
-  const members = useLatest('app.members', {}, { active })
+  const members = useLatest('app.people', {}, { active })
   const people = members.data?.people ?? []
   const timeline = useLatest('app.timeline', { from, to, ...(person ? { person } : {}) }, { active, scopes: ['tasks', 'notes'] })
 

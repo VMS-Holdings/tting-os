@@ -9,9 +9,9 @@ import type en_docs from '../../../../locales/en/docs.json'
 import type en_graph from '../../../../locales/en/graph.json'
 import type en_help from '../../../../locales/en/help.json'
 import type en_market from '../../../../locales/en/market.json'
-import type en_members from '../../../../locales/en/members.json'
 import type en_memo from '../../../../locales/en/memo.json'
 import type en_notes from '../../../../locales/en/notes.json'
+import type en_people from '../../../../locales/en/people.json'
 import type en_plugins from '../../../../locales/en/plugins.json'
 import type en_search from '../../../../locales/en/search.json'
 import type en_server from '../../../../locales/en/server.json'
@@ -49,7 +49,7 @@ export function setLang(l: string) {
   }
 }
 
-type Catalog = { batch: typeof en_batch; chat: typeof en_chat; common: typeof en_common; docs: typeof en_docs; graph: typeof en_graph; help: typeof en_help; market: typeof en_market; members: typeof en_members; memo: typeof en_memo; notes: typeof en_notes; plugins: typeof en_plugins; search: typeof en_search; server: typeof en_server; settings: typeof en_settings; shell: typeof en_shell; tasks: typeof en_tasks; today: typeof en_today; tools: typeof en_tools; trigger: typeof en_trigger; work: typeof en_work }
+type Catalog = { batch: typeof en_batch; chat: typeof en_chat; common: typeof en_common; docs: typeof en_docs; graph: typeof en_graph; help: typeof en_help; market: typeof en_market; memo: typeof en_memo; notes: typeof en_notes; people: typeof en_people; plugins: typeof en_plugins; search: typeof en_search; server: typeof en_server; settings: typeof en_settings; shell: typeof en_shell; tasks: typeof en_tasks; today: typeof en_today; tools: typeof en_tools; trigger: typeof en_trigger; work: typeof en_work }
 /** 문구 키 `<ns>.<key>`: en 파일에 있는 키만 (오타는 타입 오류) */
 export type MsgKey = { [N in keyof Catalog]: `${N}.${Extract<keyof Catalog[N], string>}` }[keyof Catalog]
 

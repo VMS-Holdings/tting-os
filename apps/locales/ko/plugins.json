@@ -94,5 +94,5 @@
   "notice_activate_failed": "{id} {version} 을 시작하지 못해 이전 버전을 그대로 둡니다.",
   "notice_needs_consent": "{id} {version} 이 권한을 더 요청해요. 플러그인 화면에서 확인하세요.",
   "builtin.window_name": "Window",
-  "builtin.window_description": "오늘 · 할 일 · 기록 · 대화 · 그래프 · 자동화 · 팀원 — tting-os 의 기본 화면입니다."
+  "builtin.window_description": "오늘 · 할 일 · 기록 · 대화 · 그래프 · 자동화 · 사람 — tting-os 의 기본 화면입니다."
 }

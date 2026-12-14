@@ -77,7 +77,9 @@ fn tools_register_against_real_skills() {
         "app.memos",
         "app.notes",
         "app.timeline",
-        "app.members",
+        "app.people",
+        "app.person_group",
+        "app.connections",
         "app.scrum",
         "app.scrum_save",
         "app.search",
@@ -282,7 +284,7 @@ async fn finish_enqueues_outputs_once() {
 }
 
 #[tokio::test]
-async fn memos_notes_members_search_and_tools() {
+async fn memos_notes_people_search_and_tools() {
     let (t, pool) = db_ctx().await;
     let c = t.ctx.clone();
     let t = call(
@@ -319,7 +321,7 @@ async fn memos_notes_members_search_and_tools() {
     )
     .await
     .unwrap();
-    let mem = call(&c, "app.members", json!({})).await;
+    let mem = call(&c, "app.people", json!({})).await;
     assert_eq!(mem["people"][0]["open"].as_array().unwrap().len(), 1);
     assert_eq!(mem["people"][1]["open"][0]["title"], "미나 일");
 
@@ -476,7 +478,7 @@ async fn scrum_save_overrides_generated_text() {
     let t = call(&c, "app.today", json!({})).await;
     assert_eq!(t["scrum"]["evening"], "손으로 고친 저녁");
     assert_eq!(t["scrum"]["morning"], gen_morning.as_str());
-    let m = call(&c, "app.members", json!({})).await;
+    let m = call(&c, "app.people", json!({})).await;
     let mina = m["people"]
         .as_array()
         .unwrap()
@@ -536,4 +538,64 @@ async fn scrum_save_overrides_generated_text() {
             .await
             .is_err()
     );
+}
+
+/// 그룹은 config.yml 명부에 남고, 연결은 담당이 드러난 할 일 마감을 날짜에 놓는다 (memory 서버 없이).
+#[tokio::test]
+async fn people_groups_and_connections() {
+    const PEOPLE: &str = "people:
+  - {handle: alex, name: Alex, me: true}
+  - {handle: mina, name: Mina}
+ports: {app: 9, memory: 9}
+";
+    let t = TestCtx::sqlite(PEOPLE).await;
+    let (c, pool) = (t.ctx.clone(), t.ctx.app_sqlite().unwrap().clone());
+    std::fs::write(c.paths.config_file(), PEOPLE).unwrap();
+
+    call(
+        &c,
+        "app.person_group",
+        json!({"handle": "mina", "group": "VMS"}),
+    )
+    .await;
+    let p = call(&c, "app.people", json!({})).await;
+    assert_eq!(p["groups"], json!(["VMS"]));
+    assert_eq!(p["people"][1]["group"], "VMS");
+    assert_eq!(p["people"][0]["group"], Value::Null);
+    assert_eq!(
+        c.config().ports.memory,
+        9,
+        "명부만 다시 쓰고 다른 설정은 그대로"
+    );
+
+    let today = tting_os_base::time::today_kst();
+    let due = (today + chrono::Days::new(2)).to_string();
+    let it = call(&c, "app.capture", json!({"title": "미나 마감", "due": due})).await;
+    tting_os_app::tasks::set_meta(
+        &pool,
+        it["id"].as_str().unwrap(),
+        "assignee",
+        Some(json!("mina")),
+    )
+    .await
+    .unwrap();
+    call(
+        &c,
+        "app.capture",
+        json!({"title": "담당 없는 마감", "due": due}),
+    )
+    .await;
+    let to = (today + chrono::Days::new(14)).to_string();
+    let r = call(
+        &c,
+        "app.connections",
+        json!({"from": today.to_string(), "to": to}),
+    )
+    .await;
+    assert_eq!(r["memory"], false);
+    let items = r["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["date"], due);
+    assert_eq!(items[0]["handles"], json!(["mina"]));
+    assert_eq!(items[0]["ref"], it["ref"]);
 }

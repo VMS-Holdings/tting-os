@@ -24,5 +24,7 @@ describe('해시 라우팅', () => {
   it('알림 route 문자열 · 객체', () => {
     expect(fromTarget('#/docs')).toEqual({ screen: 'docs' })
     expect(fromTarget({ screen: 'rooms', task: '#T1', extra: 1 })).toEqual({ screen: 'rooms', task: '#T1' })
+    expect(fromTarget('#/members')).toEqual({ screen: 'people' })
+    expect(parseHash('#/members')).toEqual({ screen: 'people' })
   })
 })

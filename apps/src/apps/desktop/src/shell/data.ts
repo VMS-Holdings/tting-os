@@ -8,7 +8,7 @@ import { useWorkspace } from './workspace'
 
 const OFFLINE_RETRY_MS = 2000
 
-interface Latest<T> {
+export interface Latest<T> {
   data: T | undefined
   error: string | null
   loading: boolean

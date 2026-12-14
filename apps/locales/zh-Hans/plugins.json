@@ -94,5 +94,5 @@
   "notice_activate_failed": "{id} {version} 无法启动，已保留之前的版本。",
   "notice_needs_consent": "{id} {version} 需要更多权限。请在“插件”中查看。",
   "builtin.window_name": "Window",
-  "builtin.window_description": "今天、任务、笔记、对话、图谱、自动化和成员 — tting-os 的基本界面。"
+  "builtin.window_description": "今天、任务、笔记、对话、图谱、自动化和人员 — tting-os 的基本界面。"
 }

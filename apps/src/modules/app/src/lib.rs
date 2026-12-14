@@ -1,4 +1,4 @@
-//! app DB `items` 위의 할 일·결정·보드·메모·노트·멤버·병합·검색.
+//! app DB `items` 위의 할 일·결정·보드·메모·노트·사람·병합·검색.
 
 mod actions;
 mod board;
@@ -9,6 +9,7 @@ pub mod links;
 mod memos;
 pub mod merges;
 pub mod notes;
+mod people;
 mod scrum;
 mod search;
 pub mod tasks;
@@ -19,7 +20,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
 use tting_os_base::refs::parse_ref;
-use tting_os_base::time::today_kst;
+use tting_os_base::time::{parse_day, today_kst};
 use tting_os_mcp::ToolRegistry;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
@@ -99,8 +100,22 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "app.timeline", |c, a: TimelineArgs| async move {
         timeline(&c, a).await
     });
-    r.handle(&ctx, "app.members", |c, _: NoArgs| async move {
-        notes::members(c.app_sqlite()?, &c.config().people, today_kst()).await
+    r.handle(&ctx, "app.people", |c, _: NoArgs| async move {
+        people::people(c.app_sqlite()?, &c.config().people, today_kst()).await
+    });
+    r.handle(
+        &ctx,
+        "app.person_group",
+        |c, a: PersonGroupArgs| async move {
+            let ops = people::group_ops(&c.config(), &a.handle, a.group.as_deref())?;
+            tting_os_config::edit_config_file(&c.paths, None, &ops)?;
+            c.reload_config()?;
+            c.events.changed("people");
+            Ok(json!({"ok": true}))
+        },
+    );
+    r.handle(&ctx, "app.connections", |c, a: RangeArgs| async move {
+        people::connections(&c, parse_day(&a.from)?, parse_day(&a.to)?).await
     });
     r.handle(&ctx, "app.scrum", |c, a: ScrumArgs| async move {
         let me = c.config().me().map(|p| p.handle.clone());

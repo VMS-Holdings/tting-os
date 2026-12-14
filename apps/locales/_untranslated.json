@@ -61,6 +61,8 @@
     "market.points",
     "settings.menu.marketplace",
     "shell.nav_market",
-    "server.provider.tting"
+    "server.provider.tting",
+    "shell.view_window",
+    "people.more"
   ]
 }

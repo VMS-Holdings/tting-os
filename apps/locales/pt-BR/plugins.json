@@ -94,5 +94,5 @@
   "notice_activate_failed": "Não foi possível iniciar {id} {version}. A versão anterior foi mantida.",
   "notice_needs_consent": "{id} {version} pede mais permissões. Revise em Plugins.",
   "builtin.window_name": "Window",
-  "builtin.window_description": "Hoje, tarefas, notas, conversas, grafo, automações e membros — as telas básicas do tting-os."
+  "builtin.window_description": "Hoje, tarefas, notas, conversas, grafo, automações e pessoas — as telas básicas do tting-os."
 }

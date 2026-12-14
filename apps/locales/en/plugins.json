@@ -94,5 +94,5 @@
   "notice_activate_failed": "{id} {version} could not start. The previous version is kept.",
   "notice_needs_consent": "{id} {version} asks for more permissions. Review it in Plugins.",
   "builtin.window_name": "Window",
-  "builtin.window_description": "Today, tasks, notes, chats, graph, automations and members — the basic screens of tting-os."
+  "builtin.window_description": "Today, tasks, notes, chats, graph, automations and people — the basic screens of tting-os."
 }

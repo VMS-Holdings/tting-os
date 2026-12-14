@@ -8,7 +8,7 @@ export type ScreenId =
   | 'rooms'
   | 'graph'
   | 'trigger'
-  | 'members'
+  | 'people'
   | 'memo'
   | 'help'
   | 'docs'
@@ -104,12 +104,12 @@ export function useRoute(): Route {
 export function fromTarget(t: unknown): Route | null {
   if (!t) return null
   if (typeof t === 'string') {
-    const s = t.replace(/^#?\/?/, '')
-    return isScreen(s) ? { screen: s } : null
+    const s = screenOf(t.replace(/^#?\/?/, ''))
+    return s ? { screen: s } : null
   }
   const o = t as Record<string, unknown>
-  const screen = typeof o.screen === 'string' ? o.screen : ''
-  if (!isScreen(screen)) return null
+  const screen = screenOf(typeof o.screen === 'string' ? o.screen : '')
+  if (!screen) return null
   const r: Route = { screen }
   for (const k of ['task', 'run', 'session', 'ref', 'date', 'key', 'doc', 'tab'] as const) {
     if (typeof o[k] === 'string') r[k] = o[k] as string
@@ -118,5 +118,8 @@ export function fromTarget(t: unknown): Route | null {
   return r
 }
 
-const SCREENS: ScreenId[] = ['today', 'tasks', 'notes', 'rooms', 'graph', 'trigger', 'members', 'memo', 'help', 'docs', 'plugins', 'plugin', 'market', 'settings']
+const SCREENS: ScreenId[] = ['today', 'tasks', 'notes', 'rooms', 'graph', 'trigger', 'people', 'memo', 'help', 'docs', 'plugins', 'plugin', 'market', 'settings']
+/** 이름이 바뀐 화면 (예전 알림 · 해시) */
+const RENAMED: Record<string, ScreenId> = { members: 'people' }
 const isScreen = (s: string): s is ScreenId => (SCREENS as string[]).includes(s)
+const screenOf = (s: string): ScreenId | null => RENAMED[s] ?? (isScreen(s) ? s : null)

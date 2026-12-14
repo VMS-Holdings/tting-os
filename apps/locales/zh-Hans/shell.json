@@ -11,7 +11,7 @@
   "nav_rooms": "聊天",
   "nav_graph": "图谱",
   "nav_trigger": "自动化",
-  "nav_members": "成员",
+  "nav_people": "人员",
   "nav_help": "帮助",
   "nav_docs": "文档",
   "nav_settings": "设置",
@@ -28,7 +28,7 @@
   "sc_settings": "打开设置",
   "sc_help": "显示快捷键",
   "sc_back": "返回",
-  "sc_screen": "切换页面（今天 · 任务 · 聊天 · 自动化 · 图谱 · 记录 · 成员）",
+  "sc_screen": "切换视图（今天 · 任务 · 聊天 · Window）",
   "sc_undo": "撤销上一步操作",
   "sc_refresh": "刷新",
   "sc_quick": "快速聊天面板",
@@ -53,5 +53,8 @@
   "update_ready": "tting-os {version} 已安装。重新启动后即可使用。",
   "migrating": "正在将数据迁移到新的存储…",
   "migrated": "数据已迁移到新的存储。",
-  "migrate_failed": "无法迁移数据。tting-os 将在下次启动时重试。日志位于 ~/.tting/logs。"
+  "migrate_failed": "无法迁移数据。tting-os 将在下次启动时重试。日志位于 ~/.tting/logs。",
+  "view.label": "视图",
+  "view_chatting": "聊天",
+  "view_window": "Window"
 }

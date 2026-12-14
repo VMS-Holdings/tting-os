@@ -1,5 +1,5 @@
 //! 손으로 고친 스크럼 글 저장 — `items` kind='daily' · source='manual' · source_id='scrum:<handle>:<date>:<kind>' (upsert).
-//! 저장된 글이 있으면 `app.today` · `app.members` 가 만든 글 대신 돌려준다.
+//! 저장된 글이 있으면 `app.today` · `app.people` 가 만든 글 대신 돌려준다.
 
 use std::collections::HashMap;
 
