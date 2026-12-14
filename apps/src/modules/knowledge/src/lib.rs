@@ -164,7 +164,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
     tools::register(ctx, reg)
 }
 
-/// 1분: 출력 사실 추출 · 2단 판정 · 후보 GC · 바뀐 vault 의 kg sync+embed. 30분: app 상태 거울,
+/// 15초: 빈 그래프면 vault 전체, 바뀐 vault 면 바뀐 만큼 kg 적재+embed. 1분: 출력 사실 추출 · 2단 판정 · 후보 GC. 30분: app 상태 거울,
 /// 하루 한 번 롤업 · 커뮤니티 요약, 월요일 진화 제안. 6시간: 메타 백업.
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     loops::spawn(ctx)

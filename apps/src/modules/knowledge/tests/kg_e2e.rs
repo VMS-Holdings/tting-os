@@ -585,8 +585,8 @@ async fn fixture_vault_end_to_end() {
     job.rebuild().await.unwrap();
     assert_eq!(graph_i64(&ctx, "SELECT count(*) FROM nodes"), 0);
     let rb = tting_os_knowledge::rebuild(&ctx).await.unwrap();
-    assert!(rb["embed"]["cached"].as_u64().unwrap() > 0, "{rb}");
-    assert_eq!(rb["embed"]["api_calls"], 0);
+    assert!(rb.embed.cached > 0, "{rb:?}");
+    assert_eq!(rb.embed.api_calls, 0);
     let re = graph_i64(
         &ctx,
         "SELECT count(*) FROM edges WHERE origin = 'reaccumulate'",

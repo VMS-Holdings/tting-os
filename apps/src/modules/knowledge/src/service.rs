@@ -1,11 +1,14 @@
 //! kg sync · 임베딩 · 검색 · 기억 수명주기를 `Ctx` 위에서 조립한다. RPC·도구·루프가 함께 쓴다.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 use chrono::Utc;
+use serde::Serialize;
 use serde_json::{Value, json};
+use tting_os_base::hash::sha256_hex;
 use tting_os_base::text::clip_line;
 use tting_os_base::time::today_kst;
 use tting_os_base::{AppError, AppResult};
@@ -13,6 +16,7 @@ use tting_os_index::{IndexSet, Indexes, Status, index_set};
 use tting_os_runtime::Ctx;
 use tting_os_search::fetch::QualCtx;
 use tting_os_search::{FuseOpts, Scored};
+use tting_os_vault::okf::{bundle_md_files, vault_bundles};
 
 use crate::embed::{self, EmbedReport, Embedder};
 use crate::fetch::KgQuery;
@@ -27,6 +31,7 @@ const CONFLICT_SKILL: &str = "knowledge/knowledge-conflict";
 const PER_CHANNEL: usize = 30;
 const SEMANTIC_HINTS: usize = 10;
 const SEMANTIC_HINT_MIN: f32 = 0.5;
+const VAULT_FINGERPRINT: &str = "vault_fingerprint";
 
 pub fn tbox(ctx: &Ctx) -> AppResult<TBox> {
     TBox::load(&ctx.paths.ontology_file())
@@ -514,22 +519,122 @@ pub async fn resolve(ctx: &Ctx, id: &str, resolution: &str) -> AppResult<Value> 
     Ok(r)
 }
 
+#[derive(Debug, Serialize)]
+pub struct RebuildReport {
+    pub sync: SyncReport,
+    pub entity_links: usize,
+    pub embed: EmbedReport,
+    pub judgments: usize,
+}
+
 /// vault 에서 kg 를 처음부터 다시 적재한다. 벡터는 임베딩 캐시에서만(API 0회), 재적재 간선 · 판정은 메타 파일에서.
-pub async fn rebuild(ctx: &Ctx) -> AppResult<Value> {
+pub async fn rebuild(ctx: &Ctx) -> AppResult<RebuildReport> {
     let set = index_set_of(ctx)?;
     let idx = set.current()?;
     let tb = tbox(ctx)?;
     let ex = tting_os_vault::export_all(ctx);
     let sync = kg::sync_export(&idx, &tb, &ex, true, Utc::now())?;
     let texts = kg::update_embed_hashes(&idx.graph)?;
-    let links = meta::restore_entity_links(&idx, &ctx.paths.runtime_dir())?;
-    let emb = embed::sync_embeddings(&set, &idx, None, &texts, false).await?;
+    let entity_links = meta::restore_entity_links(&idx, &ctx.paths.runtime_dir())?;
+    let embed = embed::sync_embeddings(&set, &idx, None, &texts, false).await?;
     let judgments = match ctx.app_sqlite() {
         Ok(app) => meta::restore_judgments(app, &ctx.paths.runtime_dir()).await?,
         Err(_) => 0,
     };
     ctx.events.changed("knowledge");
-    Ok(json!({"sync": sync, "entity_links": links, "embed": emb, "judgments": judgments}))
+    Ok(RebuildReport {
+        sync,
+        entity_links,
+        embed,
+        judgments,
+    })
+}
+
+fn vault_fingerprint(ctx: &Ctx) -> String {
+    let cfg = ctx.config();
+    let root = ctx.paths.vault_root();
+    let mut parts = Vec::new();
+    for v in cfg.vaults.keys() {
+        let vdir = root.join(v);
+        let mut bundles = vault_bundles(&vdir);
+        // episodic 생성 문서는 번들 목록에 없어도 kg 로 들어간다
+        if !bundles.iter().any(|b| b == "episodic") {
+            bundles.push("episodic".into());
+        }
+        for b in &bundles {
+            for rel in bundle_md_files(&vdir, b) {
+                if let Some(p) = file_stamp(&vdir.join(&rel)) {
+                    parts.push(format!("{v}/{rel}:{p}"));
+                }
+            }
+        }
+    }
+    parts.sort();
+    sha256_hex(parts.join("\n"))
+}
+
+fn file_stamp(path: &Path) -> Option<String> {
+    let md = std::fs::metadata(path).ok()?;
+    let mt = md
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis());
+    Some(format!("{}:{mt}", md.len()))
+}
+
+#[derive(Debug, Serialize)]
+pub struct VaultLoad {
+    pub full: bool,
+    pub sync: SyncReport,
+}
+
+/// 그래프에 kg 가 없으면 vault 전체를, vault 가 바뀌었으면 바뀐 만큼 적재한다. 그대로면 `None`.
+/// 지문은 그 그래프 파일의 `kg_meta` 에 두어, 색인을 바꿔 끼우면 지문도 함께 사라진다.
+pub async fn load_vault(ctx: &Ctx) -> AppResult<Option<VaultLoad>> {
+    let idx = match index(ctx) {
+        Ok(idx) => idx,
+        Err(e) => {
+            tracing::debug!(error = %e, "vault load waits for index");
+            return Ok(None);
+        }
+    };
+    let fp = vault_fingerprint(ctx);
+    let empty = kg::last_commit(&idx.graph)?.is_none();
+    let stored = kg::get_meta(&idx.graph, VAULT_FINGERPRINT)?;
+    if !empty && stored.as_ref().and_then(Value::as_str) == Some(fp.as_str()) {
+        return Ok(None);
+    }
+    let load = if empty {
+        let r = rebuild(ctx).await?;
+        let e = run_embed(ctx, false).await?;
+        tracing::info!(
+            nodes = r.sync.nodes,
+            concepts = r.sync.concepts,
+            edges = r.sync.edges,
+            entity_links = r.entity_links,
+            cached = e.cached,
+            embedded = e.embedded,
+            "knowledge graph loaded from vault"
+        );
+        VaultLoad {
+            full: true,
+            sync: r.sync,
+        }
+    } else {
+        let sync = run_kg_sync(ctx, true, false).await?;
+        if !sync.skipped {
+            tracing::info!(
+                nodes = sync.nodes,
+                edges = sync.edges,
+                removed = sync.removed,
+                "knowledge graph synced from vault"
+            );
+        }
+        VaultLoad { full: false, sync }
+    };
+    kg::set_meta(&idx.graph, VAULT_FINGERPRINT, &json!(fp))?;
+    Ok(Some(load))
 }
 
 pub async fn reaccumulate(ctx: &Ctx) -> AppResult<Value> {
@@ -542,8 +647,13 @@ pub async fn reaccumulate(ctx: &Ctx) -> AppResult<Value> {
     Ok(json!({"reaccumulate": rep, "meta": m}))
 }
 
-pub(crate) async fn export_meta(ctx: &Ctx) -> AppResult<Value> {
+/// kg 를 아직 적재하지 않은 그래프로 백업을 덮어쓰지 않는다.
+pub(crate) async fn export_meta(ctx: &Ctx) -> AppResult<()> {
     let idx = index(ctx)?;
-    let m = meta::export_meta(ctx.app_sqlite().ok(), &idx, &ctx.paths.runtime_dir()).await?;
-    Ok(serde_json::to_value(m)?)
+    if kg::last_commit(&idx.graph)?.is_none() {
+        tracing::debug!("meta backup waits for knowledge graph");
+        return Ok(());
+    }
+    meta::export_meta(ctx.app_sqlite().ok(), &idx, &ctx.paths.runtime_dir()).await?;
+    Ok(())
 }
