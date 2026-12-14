@@ -20,6 +20,7 @@ use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
 pub use export::{Export, ExportBundle, ExportEdge, ExportNode, export_vaults};
+pub use note::{NoteDoc, note_doc, note_stamps};
 
 /// 지금 (앱 시간대, ISO 8601+TZ).
 pub fn now_kst() -> String {
@@ -269,6 +270,20 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "note.delete", |c, a: note::PathArgs| async move {
         note::delete(&c, a)
     });
+    r.handle(&ctx, "note.trash", |c, a: note::TreeArgs| async move {
+        note::trash(&c, a)
+    });
+    r.handle(&ctx, "note.restore", |c, a: note::TrashArgs| async move {
+        note::restore(&c, a)
+    });
+    r.handle(&ctx, "note.purge", |c, a: note::TrashArgs| async move {
+        note::purge(&c, a)
+    });
+    r.handle(
+        &ctx,
+        "note.empty_trash",
+        |c, a: note::TreeArgs| async move { note::empty_trash(&c, a) },
+    );
     r.handle(
         &ctx,
         "note.add_image",

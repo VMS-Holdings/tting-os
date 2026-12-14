@@ -1,4 +1,5 @@
-//! 통합 검색 (`app.search` · MCP `search`) — 할 일·Run·대화·일지·메모. 전문 검색 색인(BM25) 순위로 찾고 본문은 app.sqlite 에서.
+//! 통합 검색 (`app.search` · MCP `search`) — 할 일·Run·대화·일지·메모·Note 페이지. 전문 검색 색인(BM25) 순위로 찾고
+//! 본문은 app.sqlite · vault 파일에서.
 //! 색인이 아직 없으면 원본에서 낱말을 품은 것을 제목 일치 먼저 → 최근 순으로 답하고 `preparing` 을 켠다.
 //! knowledge 칸은 비워 둔다 (화면이 `knowledge.search` 를 따로 부른다).
 
@@ -11,23 +12,35 @@ use tting_os_base::text::clip;
 use tting_os_base::{AppError, AppResult};
 use tting_os_db::rusqlite::{Connection, params};
 use tting_os_db::{Json, Store, all, like_pattern};
-use tting_os_index::{Filters, Indexes, Status, index_set};
+use tting_os_index::{
+    Filters, Indexes, NOTE_KEY_PREFIX, NOTE_KIND, Status, index_set, parse_note_key,
+};
 use tting_os_runtime::Ctx;
+use tting_os_vault::{NoteDoc, note_doc, note_stamps};
 
 use crate::notes::{NOTE_INBOX, NOTE_SUMMARY};
 
-pub(crate) const SECTIONS: [&str; 6] = ["knowledge", "tasks", "runs", "chats", "days", "memos"];
+pub(crate) const SECTIONS: [&str; 7] = [
+    "knowledge",
+    "tasks",
+    "runs",
+    "chats",
+    "days",
+    "memos",
+    "pages",
+];
 pub(crate) const PER_SECTION_DEFAULT: i64 = 20;
 /// 색인에는 memory 원본 · 지운 행도 섞여 있어 거른 뒤 모자라지 않게 넉넉히 받는다.
 const OVERSAMPLE: usize = 4;
 
 /// 섹션 → (색인 `Doc.kind` 목록, 색인 키 접두사).
-const INDEXED: [(&str, &[&str], &str); 5] = [
+const INDEXED: [(&str, &[&str], &str); 6] = [
     ("tasks", &["task"], "app:items:"),
     ("memos", &["note", "comment"], "app:items:"),
     ("days", &["daily"], "app:items:"),
     ("runs", &["run"], "app:runs:"),
     ("chats", &["message"], "app:chat_messages:"),
+    ("pages", &[NOTE_KIND], NOTE_KEY_PREFIX),
 ];
 
 /// 섹션마다 색인 순위대로 늘어선 행 키. 없으면 원본 낱말 일치로 찾는다.
@@ -71,6 +84,9 @@ pub(crate) struct Hit {
     pub title: String,
     pub snippet: String,
     pub route: Value,
+    /// Note 페이지의 상위 페이지 제목들.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
 }
 
 /// 맞은 곳 앞뒤를 `width` 글자로 잘라 보여 준다.
@@ -178,13 +194,87 @@ pub(crate) async fn search(
         .as_deref()
         .map(|i| ranked(i, q, limit as usize))
         .transpose()?;
+    let page_keys = ranked.as_ref().and_then(|r| r.get("pages")).cloned();
+    let want_pages = sections
+        .as_ref()
+        .is_none_or(|ss| ss.is_empty() || ss.iter().any(|s| s == "pages"));
     let db: &Store = ctx.app_sqlite()?;
-    let q = q.to_owned();
+    let qs = q.to_owned();
     let mut v = db
-        .read(move |c| search_in(c, &q, sections.as_deref(), ranked.as_ref(), limit))
+        .read(move |c| search_in(c, &qs, sections.as_deref(), ranked.as_ref(), limit))
         .await?;
+    if want_pages {
+        let vaults: Vec<String> = ctx.config().vaults.keys().cloned().collect();
+        let hits = page_hits(
+            &ctx.paths.vault_root(),
+            &vaults,
+            q,
+            page_keys.as_deref(),
+            limit,
+        )?;
+        v["sections"]["pages"] = json!(hits);
+    }
     v["preparing"] = json!(idx.is_none());
     Ok(v)
+}
+
+fn page_hit(d: NoteDoc, q: &str) -> Hit {
+    Hit {
+        r#ref: format!("{}/{}", d.vault, d.path),
+        snippet: text_hit(Some(&d.title), Some(&d.body), q),
+        route: json!({"screen": "note", "vault": d.vault, "key": d.path}),
+        context: (!d.trail.is_empty()).then(|| d.trail.join(" / ")),
+        title: d.title,
+    }
+}
+
+/// 색인 순위가 있으면 그 순서로 파일을 읽고, 없으면 모든 페이지에서 낱말을 품은 것을 제목 일치 먼저 → 최근 순으로.
+fn page_hits(
+    root: &std::path::Path,
+    vaults: &[String],
+    q: &str,
+    keys: Option<&[String]>,
+    limit: i64,
+) -> AppResult<Vec<Hit>> {
+    let limit = limit as usize;
+    if let Some(keys) = keys {
+        let mut out = Vec::new();
+        for k in keys {
+            let full = format!("{NOTE_KEY_PREFIX}{k}");
+            let Some((vault, path)) = parse_note_key(&full) else {
+                continue;
+            };
+            if !vaults.iter().any(|v| v == vault) {
+                continue;
+            }
+            if let Some(d) = note_doc(&root.join(vault), vault, path)? {
+                out.push(page_hit(d, q));
+            }
+            if out.len() >= limit {
+                break;
+            }
+        }
+        return Ok(out);
+    }
+    let needle = q.trim().to_lowercase();
+    let mut found = Vec::new();
+    for v in vaults {
+        for (path, _) in note_stamps(&root.join(v)) {
+            let Some(d) = note_doc(&root.join(v), v, &path)? else {
+                continue;
+            };
+            let in_title = d.title.to_lowercase().contains(&needle);
+            if in_title || d.body.to_lowercase().contains(&needle) {
+                found.push((in_title, d));
+            }
+        }
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.updated.cmp(&a.1.updated)));
+    Ok(found
+        .into_iter()
+        .take(limit)
+        .map(|(_, d)| page_hit(d, q))
+        .collect())
 }
 
 fn search_in(
@@ -211,6 +301,7 @@ fn search_in(
                 title: h.title.clone().unwrap_or_default(),
                 snippet: text_hit(h.title.as_deref(), h.body.as_deref(), q),
                 route: json!({"screen": "rooms", "task": to_ref(&h.id)}),
+                context: None,
             })
             .collect();
         out.insert("tasks".into(), json!(hits));
@@ -226,6 +317,7 @@ fn search_in(
                     Some(t) => json!({"screen": "rooms", "task": to_ref(t)}),
                     None => json!({"screen": "note", "key": NOTE_INBOX, "ref": to_ref(&h.id)}),
                 },
+                context: None,
             })
             .collect();
         out.insert("memos".into(), json!(hits));
@@ -238,6 +330,7 @@ fn search_in(
                 title: h.title.clone().unwrap_or_default(),
                 snippet: text_hit(h.title.as_deref(), h.body.as_deref(), q),
                 route: json!({"screen": "note", "key": NOTE_SUMMARY, "date": h.title}),
+                context: None,
             })
             .collect();
         out.insert("days".into(), json!(hits));
@@ -281,6 +374,7 @@ fn search_in(
                 title: r.title.clone().unwrap_or_else(|| "Run".into()),
                 snippet: text_hit(r.title.as_deref(), r.text.as_deref(), q),
                 route: json!({"screen": "rooms", "task": to_ref(&r.task_id), "run": r.id}),
+                context: None,
             })
             .collect();
         out.insert("runs".into(), json!(hits));
@@ -324,6 +418,7 @@ fn search_in(
                 title: c.title.clone().unwrap_or_else(|| "Chat".into()),
                 snippet: snippet(c.text.as_deref().unwrap_or_default(), q, 120),
                 route: json!({"screen": "rooms", "task": c.task_id.as_deref().map(to_ref), "session": c.session_id, "seq": c.seq}),
+                context: None,
             })
             .collect();
         out.insert("chats".into(), json!(hits));

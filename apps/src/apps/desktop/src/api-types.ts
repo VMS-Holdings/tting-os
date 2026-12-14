@@ -83,6 +83,16 @@ export interface NoteNode {
   children: NoteNode[]
 }
 
+export interface NoteTrashItem {
+  id: string
+  title: string
+  icon: string | null
+  /** 지우기 전 경로 (모르면 null) */
+  path: string | null
+  deleted_at: string | null
+  pages: number
+}
+
 export interface NotePage {
   vault: string
   path: string
@@ -140,7 +150,7 @@ export interface ConnectionsResult {
 /** 화면 이동 대상 (검색 결과 · 알림) */
 type RouteTarget =
   | { screen: 'rooms'; task?: string; run?: string; session?: string; seq?: number }
-  | { screen: 'note'; key?: string; ref?: string; date?: string }
+  | { screen: 'note'; key?: string; ref?: string; date?: string; vault?: string }
   | { screen: 'graph'; key?: string }
   | { screen: string; [k: string]: unknown }
 
@@ -149,8 +159,10 @@ export interface SearchHit {
   title: string
   snippet: string
   route: RouteTarget
+  /** Note 페이지: 상위 페이지 제목들 */
+  context?: string
 }
-const SEARCH_SECTIONS = ['knowledge', 'tasks', 'runs', 'chats', 'days', 'memos'] as const
+const SEARCH_SECTIONS = ['knowledge', 'tasks', 'runs', 'chats', 'days', 'memos', 'pages'] as const
 export type SearchSection = (typeof SEARCH_SECTIONS)[number]
 
 export interface Session {

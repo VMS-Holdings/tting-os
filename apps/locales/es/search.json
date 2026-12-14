@@ -1,6 +1,6 @@
 {
   "label": "Buscar",
-  "placeholder": "Buscar tareas · conocimiento · ejecuciones · chats · días · notas",
+  "placeholder": "Buscar tareas · conocimiento · ejecuciones · chats · días · notas · páginas",
   "empty": "Sin resultados para \"{q}\"",
   "preparing": "La búsqueda se está preparando: por ahora solo se muestran coincidencias de título",
   "searching": "Buscando…",
@@ -10,6 +10,7 @@
   "group_chats": "Chats",
   "group_days": "Días",
   "group_memos": "Notas",
+  "group_pages": "Páginas",
   "go_to": "Ir a",
   "hint": "↑↓ seleccionar · Intro abrir · Esc cerrar"
 }

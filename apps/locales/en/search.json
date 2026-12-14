@@ -1,6 +1,6 @@
 {
   "label": "Search",
-  "placeholder": "Search tasks · knowledge · runs · chats · days · memos",
+  "placeholder": "Search tasks · knowledge · runs · chats · days · memos · pages",
   "empty": "No results for \"{q}\"",
   "preparing": "Search is getting ready — showing title matches for now",
   "searching": "Searching…",
@@ -10,6 +10,7 @@
   "group_chats": "Chats",
   "group_days": "Days",
   "group_memos": "Memos",
+  "group_pages": "Pages",
   "go_to": "Go to",
   "hint": "↑↓ select · Enter open · Esc close"
 }

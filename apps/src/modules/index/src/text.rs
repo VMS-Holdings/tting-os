@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tantivy::collector::TopDocs;
+use tantivy::collector::{DocSetCollector, TopDocs};
 use tantivy::query::{BooleanQuery, BoostQuery, Occur, Query, RangeQuery, TermQuery, TermSetQuery};
 use tantivy::schema::{
     Field, INDEXED, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions,
@@ -195,6 +195,26 @@ impl TextIndex {
     pub fn commit(&self) -> AppResult<()> {
         self.writer()?.commit().map_err(AppError::internal)?;
         self.reader.reload().map_err(AppError::internal)
+    }
+
+    /// 그 종류의 모든 문서 id. 지문 표 없이 색인과 원본을 처음 맞출 때 쓴다.
+    pub fn ids_of_kind(&self, kind: &str) -> AppResult<Vec<String>> {
+        let searcher = self.reader.searcher();
+        let q = TermQuery::new(
+            Term::from_field_text(self.f.kind, kind),
+            IndexRecordOption::Basic,
+        );
+        let addrs = searcher
+            .search(&q, &DocSetCollector)
+            .map_err(AppError::internal)?;
+        let mut out = Vec::with_capacity(addrs.len());
+        for addr in addrs {
+            let doc: TantivyDocument = searcher.doc(addr).map_err(AppError::internal)?;
+            if let Some(id) = doc.get_first(self.f.id).and_then(|v| v.as_str()) {
+                out.push(id.to_string());
+            }
+        }
+        Ok(out)
     }
 
     pub fn num_docs(&self) -> u64 {

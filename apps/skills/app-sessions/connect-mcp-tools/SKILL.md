@@ -109,7 +109,7 @@ Task reference (`#<id>`).
 Report content (one or two sentences, with a result link if there is one).
 
 ## search_all
-Searches tasks · Runs · chats · date records · memos at once. `{ref, title, snippet, route}` per section.
+Searches tasks · Runs · chats · date records · memos · Note pages at once. `{ref, title, snippet, route}` per section.
 
 ## search_all.args.q
 Search terms.

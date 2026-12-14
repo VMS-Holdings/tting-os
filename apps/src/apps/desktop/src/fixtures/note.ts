@@ -1,6 +1,6 @@
 // Note 페이지 트리 고정 자료 (vault 마다 따로, 메모리 안에서만 바뀐다)
 import { emitLocal } from '../api'
-import type { NoteNode, NotePage } from '../api-types'
+import type { NoteNode, NotePage, NoteTrashItem, SearchHit } from '../api-types'
 import { FixtureError, type Handlers } from './types'
 
 const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'note' } }), 0)
@@ -42,6 +42,27 @@ const PAGES: Record<string, Map<string, Doc>> = {
 }
 const ROOTS: Record<string, string[]> = { work: ['roadmap', 'meetings', 'reading-list'] }
 
+/** 휴지통: 지운 페이지와 그 아래 페이지를 경로째 묶어 둔다 */
+interface Trashed {
+  item: NoteTrashItem
+  pages: Map<string, Doc>
+}
+const TRASH: Record<string, Trashed[]> = {
+  work: [
+    {
+      item: { id: '20261212093000-old-onboarding', title: 'Old onboarding flow', icon: null, path: 'roadmap/old-onboarding', deleted_at: at(60 * 52), pages: 2 },
+      pages: new Map<string, Doc>([
+        ['roadmap/old-onboarding', { title: 'Old onboarding flow', icon: null, body: 'Seven steps, two emails. Replaced by the Q1 plan.\n', updated: at(60 * 80), rev: 1, children: ['roadmap/old-onboarding/emails'] }],
+        ['roadmap/old-onboarding/emails', { title: 'Welcome emails', icon: null, body: 'Day 0 and day 3 drafts.\n', updated: at(60 * 90), rev: 1, children: [] }],
+      ]),
+    },
+    {
+      item: { id: '20261210170000-standup-notes', title: 'Standup notes', icon: '🗒️', path: 'meetings/standup-notes', deleted_at: at(60 * 24 * 5), pages: 1 },
+      pages: new Map<string, Doc>([['meetings/standup-notes', { title: 'Standup notes', icon: '🗒️', body: 'Short daily notes.\n', updated: at(60 * 24 * 6), rev: 1, children: [] }]]),
+    },
+  ],
+}
+
 const store = (vault = 'work') => {
   PAGES[vault] ??= new Map()
   ROOTS[vault] ??= []
@@ -70,6 +91,45 @@ function node(vault: string | undefined, path: string): NoteNode {
 function page(vault: string | undefined, path: string): NotePage {
   const d = doc(vault, path)
   return { vault: vault ?? 'work', path, title: d.title, icon: d.icon, body: d.body, created: d.updated, updated: d.updated, revision: `r${d.rev}` }
+}
+
+function trashOf(vault: string | undefined): Trashed[] {
+  TRASH[vault ?? 'work'] ??= []
+  return TRASH[vault ?? 'work']!
+}
+
+function takeTrashed(vault: string | undefined, id: string): Trashed {
+  const list = trashOf(vault)
+  const i = list.findIndex((x) => x.item.id === id)
+  if (i < 0) throw new FixtureError('not_found', `note page ${id}`)
+  return list.splice(i, 1)[0]!
+}
+
+/** 모든 vault 의 페이지에서 제목 · 본문 · 상위 페이지 이름이 질의를 품은 것 */
+export function searchPages(q: string): SearchHit[] {
+  const needle = q.toLowerCase()
+  const out: SearchHit[] = []
+  for (const [vault, pages] of Object.entries(PAGES)) {
+    for (const [path, d] of pages) {
+      const trail = path
+        .split('/')
+        .slice(0, -1)
+        .map((_, i, a) => pages.get(path.split('/').slice(0, i + 1).join('/'))?.title ?? a[i]!)
+      const hay = `${d.title}\n${trail.join(' / ')}\n${d.body}`.toLowerCase()
+      const i = hay.indexOf(needle)
+      if (i < 0) continue
+      const body = d.body.replace(/\s+/g, ' ').trim()
+      const j = body.toLowerCase().indexOf(needle)
+      out.push({
+        ref: `${vault}/${path}`,
+        title: d.title,
+        snippet: j > 20 ? `…${body.slice(j - 20, j + 100)}` : body.slice(0, 120),
+        route: { screen: 'note', vault, key: path },
+        ...(trail.length ? { context: trail.join(' / ') } : {}),
+      })
+    }
+  }
+  return out
 }
 
 function rename(vault: string | undefined, from: string, to: string) {
@@ -124,9 +184,44 @@ export default {
   'note.delete': ({ vault, path }) => {
     const list = siblings(vault, parentOf(path))
     list.splice(list.indexOf(path), 1)
-    for (const k of [...store(vault).pages.keys()]) if (k === path || k.startsWith(`${path}/`)) store(vault).pages.delete(k)
+    const pages = new Map<string, Doc>()
+    for (const [k, d] of [...store(vault).pages]) {
+      if (k !== path && !k.startsWith(`${path}/`)) continue
+      pages.set(k, d)
+      store(vault).pages.delete(k)
+    }
+    const d = pages.get(path)!
+    const id = `${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}-${path.split('/').pop()}`
+    trashOf(vault).unshift({ item: { id, title: d.title, icon: d.icon, path, deleted_at: new Date().toISOString(), pages: pages.size }, pages })
     changed()
     return { ok: true }
+  },
+  'note.trash': ({ vault }) => ({ vault: vault ?? 'work', items: trashOf(vault).map((x) => x.item) }),
+  'note.restore': ({ vault, id }) => {
+    const { item, pages } = takeTrashed(vault, id)
+    const from = item.path ?? id
+    const wanted = parentOf(from)
+    const parent = wanted && store(vault).pages.has(wanted) ? wanted : ''
+    const base = (parent ? `${parent}/` : '') + from.split('/').pop()
+    let to = base
+    for (let n = 2; store(vault).pages.has(to); n++) to = `${base}-${n}`
+    for (const [k, d] of pages) {
+      d.children = d.children.map((c) => to + c.slice(from.length))
+      store(vault).pages.set(to + k.slice(from.length), d)
+    }
+    siblings(vault, parent).push(to)
+    changed()
+    return { path: to, to_top: !parent && !!wanted }
+  },
+  'note.purge': ({ vault, id }) => {
+    takeTrashed(vault, id)
+    changed()
+    return { ok: true }
+  },
+  'note.empty_trash': ({ vault }) => {
+    const removed = trashOf(vault).splice(0).length
+    changed()
+    return { removed }
   },
   'note.add_image': ({ mime }) => ({ src: `img-${Date.now().toString(36)}.${mime.split('/')[1] ?? 'png'}` }),
   'note.image': () => ({ url: CHART }),

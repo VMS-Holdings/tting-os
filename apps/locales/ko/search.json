@@ -1,6 +1,6 @@
 {
   "label": "검색",
-  "placeholder": "할 일 · 지식 · Run · 대화 · 날짜 · 메모 검색",
+  "placeholder": "할 일 · 지식 · Run · 대화 · 날짜 · 메모 · 페이지 검색",
   "empty": "\"{q}\"에 맞는 결과가 없어요",
   "preparing": "검색 준비 중 — 지금은 제목이 맞는 것만 보여 줍니다",
   "searching": "찾는 중…",
@@ -10,6 +10,7 @@
   "group_chats": "대화",
   "group_days": "날짜",
   "group_memos": "메모",
+  "group_pages": "페이지",
   "go_to": "바로 가기",
   "hint": "↑↓ 고르기 · Enter 열기 · Esc 닫기"
 }

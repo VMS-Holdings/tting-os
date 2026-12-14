@@ -3,8 +3,9 @@ import type { NoteNode } from '../../api-types'
 
 export const INBOX = '@inbox'
 export const SUMMARY = '@summary'
+export const TRASH = '@trash'
 
-export const isPinned = (key: string | undefined): boolean => key === INBOX || key === SUMMARY
+export const isPinned = (key: string | undefined): boolean => key === INBOX || key === SUMMARY || key === TRASH
 
 export const parentPath = (path: string): string => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 

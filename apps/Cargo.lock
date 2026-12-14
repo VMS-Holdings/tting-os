@@ -6558,6 +6558,7 @@ dependencies = [
  "tting-os-db",
  "tting-os-index",
  "tting-os-runtime",
+ "tting-os-vault",
  "usearch",
 ]
 

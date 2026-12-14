@@ -1,6 +1,6 @@
 {
   "label": "Recherche",
-  "placeholder": "Rechercher tâches · connaissances · Runs · discussions · jours · mémos",
+  "placeholder": "Rechercher tâches · connaissances · Runs · discussions · jours · mémos · pages",
   "empty": "Aucun résultat pour « {q} »",
   "preparing": "Recherche en préparation : seuls les titres correspondants sont affichés pour l’instant",
   "searching": "Recherche…",
@@ -10,6 +10,7 @@
   "group_chats": "Discussions",
   "group_days": "Jours",
   "group_memos": "Mémos",
+  "group_pages": "Pages",
   "go_to": "Aller à",
   "hint": "↑↓ sélectionner · Entrée ouvrir · Échap fermer"
 }

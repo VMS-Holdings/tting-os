@@ -1,6 +1,6 @@
 {
   "label": "Buscar",
-  "placeholder": "Buscar tarefas · conhecimento · Runs · chats · dias · memos",
+  "placeholder": "Buscar tarefas · conhecimento · Runs · chats · dias · memos · páginas",
   "empty": "Nenhum resultado para “{q}”",
   "preparing": "A busca está sendo preparada — por enquanto, só aparecem títulos correspondentes",
   "searching": "Buscando…",
@@ -10,6 +10,7 @@
   "group_chats": "Chats",
   "group_days": "Dias",
   "group_memos": "Memos",
+  "group_pages": "Páginas",
   "go_to": "Ir para",
   "hint": "↑↓ selecionar · Enter abrir · Esc fechar"
 }

@@ -115,13 +115,13 @@ Task reference (`#<id>`).
 Report content. Short text for people to read (what was done · what remains · why blocked).
 
 ## search
-Searches tasks · Runs · chats · journals · memos at once. Returns a `{ref, title, snippet, route}` list per section. Knowledge is searched separately with the `knowledge` tool.
+Searches tasks · Runs · chats · journals · memos · Note pages at once. Returns a `{ref, title, snippet, route}` list per section (Note pages also carry `context`, the parent page titles). Knowledge is searched separately with the `knowledge` tool.
 
 ## search.args.q
 Search terms.
 
 ## search.args.sections
-Choose only these sections: `tasks` · `runs` · `chats` · `days` · `memos`. Empty means all.
+Choose only these sections: `tasks` · `runs` · `chats` · `days` · `memos` · `pages`. Empty means all.
 
 ## search.args.limit
 Maximum count per section (default 10, max 100).

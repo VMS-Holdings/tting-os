@@ -166,3 +166,76 @@ async fn images() {
     .unwrap_err();
     assert_eq!(escape.key(), Some("server.error.note_bad_path"));
 }
+
+#[tokio::test]
+async fn trash_restore_purge_empty() {
+    let (_t, c) = setup().await;
+    ok(&c, "note.create", json!({"title": "plan"})).await;
+    ok(&c, "note.create", json!({"parent": "plan", "title": "q1"})).await;
+    ok(
+        &c,
+        "note.create",
+        json!({"parent": "plan/q1", "title": "jan"}),
+    )
+    .await;
+    ok(&c, "note.create", json!({"title": "other"})).await;
+
+    ok(&c, "note.delete", json!({"path": "plan/q1"})).await;
+    let t = ok(&c, "note.trash", json!({})).await;
+    let item = &t["items"][0];
+    assert_eq!(item["title"], "q1");
+    assert_eq!(item["path"], "plan/q1");
+    assert_eq!(item["pages"], 2);
+    assert!(item["deleted_at"].as_str().is_some());
+
+    let id = item["id"].as_str().unwrap().to_string();
+    let r = ok(&c, "note.restore", json!({"id": id})).await;
+    assert_eq!(r, json!({"path": "plan/q1", "to_top": false}));
+    let page = ok(&c, "note.get", json!({"path": "plan/q1/jan"})).await;
+    assert_eq!(page["title"], "jan");
+    assert!(
+        !c.paths
+            .vault_dir("work")
+            .join("note/plan/q1/.deleted.json")
+            .exists()
+    );
+    assert_eq!(ok(&c, "note.trash", json!({})).await["items"], json!([]));
+
+    // 부모가 없어졌으면 맨 위로, 같은 이름이 있으면 새 이름으로
+    ok(&c, "note.delete", json!({"path": "plan/q1"})).await;
+    ok(&c, "note.delete", json!({"path": "plan"})).await;
+    ok(&c, "note.create", json!({"title": "q1"})).await;
+    let items = ok(&c, "note.trash", json!({})).await["items"].clone();
+    let q1 = items
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["path"] == "plan/q1")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let r = ok(&c, "note.restore", json!({"id": q1})).await;
+    assert_eq!(r, json!({"path": "q1-2", "to_top": true}));
+    let tree = ok(&c, "note.tree", json!({})).await;
+    assert_eq!(titles(&tree["items"]), vec!["other", "q1", "q1"]);
+
+    let left = ok(&c, "note.trash", json!({})).await["items"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let e = call(&c, "note.restore", json!({"id": "../x"}))
+        .await
+        .unwrap_err();
+    assert_eq!(e.key(), Some("server.error.note_not_found"));
+    ok(&c, "note.purge", json!({"id": left})).await;
+    assert_eq!(ok(&c, "note.trash", json!({})).await["items"], json!([]));
+
+    ok(&c, "note.delete", json!({"path": "other"})).await;
+    ok(&c, "note.delete", json!({"path": "q1"})).await;
+    assert_eq!(
+        ok(&c, "note.empty_trash", json!({})).await,
+        json!({"removed": 2})
+    );
+    assert_eq!(ok(&c, "note.trash", json!({})).await["items"], json!([]));
+}

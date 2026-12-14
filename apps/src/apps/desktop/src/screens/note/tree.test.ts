@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NoteNode } from '../../api-types'
-import { ancestors, canDrop, dropAt, findNode, insertAt, moveTargets, parentPath, rebase } from './tree'
+import { ancestors, canDrop, dropAt, findNode, INBOX, insertAt, isPinned, moveTargets, parentPath, rebase, SUMMARY, TRASH } from './tree'
 
 const n = (path: string, children: NoteNode[] = []): NoteNode => ({ path, title: path.split('/').pop()!, icon: null, children })
 const TREE = [n('a', [n('a/x', [n('a/x/deep')]), n('a/y')]), n('b'), n('c')]
@@ -41,5 +41,12 @@ describe('Note 트리', () => {
     expect(insertAt('첫 줄', null, '![](img.png)')).toEqual({ text: '첫 줄\n![](img.png)\n', cursor: 17 })
     expect(insertAt('', null, '![](a.png)')).toEqual({ text: '![](a.png)\n', cursor: 11 })
     expect(insertAt('ab\ncd', 3, '![](a.png)').text).toBe('ab\n![](a.png)\ncd')
+  })
+})
+
+describe('pinned keys', () => {
+  it('inbox · summary · trash are not page paths', () => {
+    expect([INBOX, SUMMARY, TRASH].every(isPinned)).toBe(true)
+    expect(isPinned('roadmap')).toBe(false)
   })
 })
