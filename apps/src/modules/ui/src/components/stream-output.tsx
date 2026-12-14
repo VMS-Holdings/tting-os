@@ -18,6 +18,7 @@ export function StreamOutput({
   maxHeight = 320,
   className,
   label,
+  runningLabel,
 }: {
   command: string
   lines: StreamLine[]
@@ -31,6 +32,7 @@ export function StreamOutput({
   className?: string
   /** 출력 영역 aria-label */
   label?: string
+  runningLabel: string
 }) {
   const ref = React.useRef<HTMLDivElement>(null)
   const stick = React.useRef(true)
@@ -46,7 +48,7 @@ export function StreamOutput({
         </span>
         <span className="min-w-0 flex-1 truncate">{command}</span>
         {status ? <span className="text-ink2">{status}</span> : null}
-        {running ? <Spinner className="size-3" /> : null}
+        {running ? <Spinner className="size-3" label={runningLabel} /> : null}
         {!running && exitCode !== undefined ? (
           <span className="inline-flex items-center gap-1 text-ink2" data-exit-code={exitCode ?? ''}>
             <Dot tone={exitCode === 0 ? 'ok' : 'danger'} />

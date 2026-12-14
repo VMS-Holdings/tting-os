@@ -2,7 +2,7 @@
 import * as React from 'react'
 import { Button, Dot, Input, Switch, toast } from '@tting-os/ui'
 import { fixtureMode, openUrl } from '../../api'
-import { useT } from '../../i18n'
+import { type MsgKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { useSetter } from './useSettings'
@@ -70,7 +70,7 @@ export function MarketplacePage() {
   const t = useT()
   const { data, busy, set } = useSetter()
   if (!data) return null
-  const rows: { path: string; id: string; on: boolean; label: string; hint: string }[] = [
+  const rows: { path: string; id: string; on: boolean; label: MsgKey; hint: MsgKey }[] = [
     { path: 'tting.cloud_runs', id: 'cloud-runs', on: data.tting.cloud_runs, label: 'settings.marketplace.cloud_runs', hint: 'settings.marketplace.cloud_runs_hint' },
   ]
   return (

@@ -194,7 +194,7 @@ export function Separator({ vertical, className }: { vertical?: boolean; classNa
 }
 
 
-export function Spinner({ className, label = 'Loading' }: { className?: string; label?: string }) {
+export function Spinner({ className, label }: { className?: string; label: string }) {
   return (
     <span
       role="status"

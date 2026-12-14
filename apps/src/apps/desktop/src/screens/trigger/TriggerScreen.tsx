@@ -81,7 +81,7 @@ export default function TriggerScreen({ route, active }: ScreenProps) {
       <ScrollArea className="flex-1">
         <div className="mx-auto max-w-page-wide px-6 py-5">
           <TabsContent value="watch">
-            {watches.error ? <ErrorLine onRetry={watches.reload}>{watches.error}</ErrorLine> : null}
+            {watches.error ? <ErrorLine onRetry={watches.reload} retryLabel={t('common.retry')}>{watches.error}</ErrorLine> : null}
             {!watches.data ? (
               <SkeletonList />
             ) : !watches.data.items.length ? (
@@ -131,7 +131,7 @@ function scheduleLabel(s: string | null | undefined, t: ReturnType<typeof useT>)
   if (!s) return null
   if (s === 'hourly') return t('trigger.sched_hourly')
   const every = /^every[: ](\d+)m?$/.exec(s)
-  if (every) return t('trigger.sched_every', { n: Number(every[1]) })
+  if (every) return t('trigger.every_label', { n: Number(every[1]) })
   if (s.startsWith('daily@')) return t('trigger.sched_daily', { time: s.slice(6) })
   return s
 }

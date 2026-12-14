@@ -2,7 +2,7 @@
 import { Badge, Button, Card, CardBody, CardHeader, ErrorLine, Field, ListRow, ModelPicker, Progress, SkeletonList, Status, toast } from '@tting-os/ui'
 import * as React from 'react'
 import type { Provider, SystemModelRole } from '../../api-types'
-import { ago, hhmm, type MsgKey, shortDate, useT } from '../../i18n'
+import { ago, hhmm, shortDate, useT } from '../../i18n'
 import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
 import { act, useLatest } from '../../shell/data'
 import { SettingsPage } from './parts'
@@ -22,7 +22,7 @@ export function ModelsPage() {
   if (q.error && !q.data)
     return (
       <SettingsPage {...head}>
-        <ErrorLine onRetry={q.reload}>{q.error}</ErrorLine>
+        <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>{q.error}</ErrorLine>
       </SettingsPage>
     )
   if (!q.data)
@@ -34,7 +34,7 @@ export function ModelsPage() {
   const d = q.data
   const setRole = async (role: SystemModelRole, model: string) => {
     if ((await act('agents.set_system_model', { role, model })) !== undefined) {
-      toast(t('settings.system_model_saved', { role: t(`settings.role_${role}` as MsgKey), model: modelLabel(model) }), { level: 'ok' })
+      toast(t('settings.system_model_saved', { role: t(`settings.role_${role}`), model: modelLabel(model) }), { level: 'ok' })
       q.reload()
     }
   }
@@ -45,14 +45,14 @@ export function ModelsPage() {
           <CardHeader title={t('settings.system_models')} description={t('settings.system_models_hint')} />
           <CardBody className="flex flex-col divide-y divide-line">
             {ROLES.map((r) => (
-              <Field key={r} inline label={t(`settings.role_${r}` as MsgKey)} hint={t(`settings.role_hint_${r}` as MsgKey)}>
+              <Field key={r} inline label={t(`settings.role_${r}`)} hint={t(`settings.role_hint_${r}`)}>
                 <ModelPicker
                   className="w-60"
                   value={d.system_models[r]}
                   onChange={(m) => void setRole(r, m)}
                   models={modelOptions(withCurrent(d.chat_models, d.system_models[r]))}
                   labels={pickerLabels(t('common.model'))}
-                  aria-label={t(`settings.role_${r}` as MsgKey)}
+                  aria-label={t(`settings.role_${r}`)}
                 />
               </Field>
             ))}

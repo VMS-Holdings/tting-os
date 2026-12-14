@@ -83,20 +83,25 @@ for (const lang of required) {
 }
 
 // 5. 코드가 쓰는 키가 en 에 있다 · 아무도 안 쓰는 키는 경고
+//    t('…') 호출 말고도 삼항 · 배열 · Record 안의 키 리터럴, Rust json! 의 키, 매니페스트 "$t:<key>" 를 쓰는 것으로 본다
 const used = new Set()
 const mentioned = new Set()
 const dynamic = []
+const namespaces = baseSet.files.map((f) => f.replace(/\.json$/, '')).join('|')
+const literal = new RegExp(`['"\`]((?:${namespaces})\\.[a-z0-9_.]+)['"\`]`, 'g')
 function walk(dir) {
   for (const name of readdirSync(dir)) {
     if (name === 'node_modules' || name === 'dist' || name === 'target' || name === 'gen' || name.startsWith('.')) continue
     const p = join(dir, name)
     if (statSync(p).isDirectory()) walk(p)
-    else if (/\.(tsx?|rs)$/.test(name)) {
+    else if (name === 'plugin.json' && p.startsWith(join(apps, 'src/plugins'))) {
+      for (const m of readFileSync(p, 'utf8').matchAll(/"\$t:([a-z0-9_]+\.[a-z0-9_.]+)"/g)) used.add(m[1])
+    } else if (/\.(tsx?|rs)$/.test(name)) {
       const text = readFileSync(p, 'utf8')
       for (const m of text.matchAll(/\bt\(\s*'([a-z0-9_]+\.[a-z0-9_.]+)'/g)) used.add(m[1])
       for (const m of text.matchAll(/\bt\(\s*"([a-z0-9_]+\.[a-z0-9_.]+)"/g)) used.add(m[1])
       for (const m of text.matchAll(/\b(?:with_key|t)\(\s*\(?\s*"([a-z0-9_]+\.[a-z0-9_.]+)"/g)) used.add(m[1])
-      for (const m of text.matchAll(/['"`]((?:common|shell|settings|server)\.[a-z0-9_.]+)['"`]/g)) mentioned.add(m[1])
+      for (const m of text.matchAll(literal)) mentioned.add(m[1])
       for (const m of text.matchAll(/`([a-z0-9_]+\.[a-z0-9_.]*)\$\{/g)) dynamic.push(m[1])
     }
   }

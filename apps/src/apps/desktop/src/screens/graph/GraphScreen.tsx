@@ -23,7 +23,7 @@ import {
 import { Maximize2, Minus, Plus, RefreshCw, Search, Waypoints } from 'lucide-react'
 import * as React from 'react'
 import type { KnowledgeHealth } from '../../api-types'
-import { ago, type MsgKey, useT } from '../../i18n'
+import { ago, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { useDebounced } from '../../shell/debounce'
 import { go, type ScreenProps } from '../../shell/nav'
@@ -118,14 +118,14 @@ export default function GraphScreen({ route, active }: ScreenProps) {
                 aria-label={t('graph.tier')}
                 value={tier}
                 onChange={setTier}
-                options={TIERS.map((x) => ({ value: x, label: x === 'all' ? t('graph.tier_all') : t(`graph.tier_${x}` as MsgKey) }))}
+                options={TIERS.map((x) => ({ value: x, label: x === 'all' ? t('graph.tier_all') : t(`graph.tier_${x}`) }))}
               />
             </Section>
             <Section title={t('graph.types')} bodyClassName="flex flex-wrap gap-1.5">
               {TYPES.map((ty) => (
                 <FilterChip key={ty} active={types.has(ty)} onClick={() => setTypes((s) => toggle(s, ty))}>
                   <KindDot type={ty} />
-                  {t(`graph.type_${ty}` as MsgKey)}
+                  {t(`graph.type_${ty}`)}
                 </FilterChip>
               ))}
             </Section>
@@ -133,7 +133,7 @@ export default function GraphScreen({ route, active }: ScreenProps) {
               {GRAPH_EDGE_TOKENS.map((k) => (
                 <FilterChip key={k} active={edgeKinds.has(k)} onClick={() => setEdgeKinds((s) => toggle(s, k))}>
                   <EdgeLine kind={k} />
-                  {t(`graph.edge_${k}` as MsgKey)}
+                  {t(`graph.edge_${k}`)}
                 </FilterChip>
               ))}
             </Section>
@@ -194,7 +194,7 @@ export default function GraphScreen({ route, active }: ScreenProps) {
 
       <div className="relative min-w-0 flex-1 bg-bg">
         {graph.error ? (
-          <ErrorLine className="p-6" onRetry={graph.reload}>
+          <ErrorLine className="p-6" onRetry={graph.reload} retryLabel={t('common.retry')}>
             {graph.error}
           </ErrorLine>
         ) : !layout ? (

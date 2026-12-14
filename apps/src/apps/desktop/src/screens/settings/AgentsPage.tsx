@@ -62,7 +62,7 @@ function ProviderKey({ id, name, set }: { id: string; name: string; set: boolean
           placeholder={t('settings.agents.key_placeholder')}
         />
         <Button type="submit" size="sm" variant="primary" disabled={busy || !value.trim()}>
-          {t('common.action.save')}
+          {t('common.save')}
         </Button>
         {set ? (
           <Button

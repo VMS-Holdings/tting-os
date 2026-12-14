@@ -46,7 +46,8 @@ export function ChatSheet({ open, onOpenChange }: { open: boolean; onOpenChange:
             onChange={changeModel}
             models={modelOptions(agents.data?.chat_models ?? [])}
             turns={turns}
-            labels={pickerLabels(t('common.model'), t('today.model_locked'))}
+            labels={pickerLabels(t('common.model'), t('chat.engine_locked'))}
+            aria-label={t('common.model')}
           />
         }
         footer={
@@ -57,7 +58,7 @@ export function ChatSheet({ open, onOpenChange }: { open: boolean; onOpenChange:
             onStop={stop}
             busy={busy}
             placeholder={t('today.chat_placeholder')}
-            labels={{ send: t('today.chat_send'), stop: t('today.chat_stop') }}
+            labels={{ send: t('chat.send'), stop: t('chat.stop') }}
           />
         }
       >

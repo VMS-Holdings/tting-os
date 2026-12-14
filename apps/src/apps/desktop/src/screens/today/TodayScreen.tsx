@@ -88,7 +88,7 @@ export default function TodayScreen({ active }: ScreenProps) {
       />
       <ScrollArea className="flex-1">
         <div className="flex flex-col gap-5 px-6 pt-5 pb-8">
-          {today.error ? <ErrorLine onRetry={today.reload}>{t('common.load_failed')}: {today.error}</ErrorLine> : null}
+          {today.error ? <ErrorLine onRetry={today.reload} retryLabel={t('common.retry')}>{t('common.load_failed')}: {today.error}</ErrorLine> : null}
 
           <div className="grid grid-cols-3 gap-5">
             <Stat label={t('today.requests')} value={d?.summary.requests ?? '–'} tone="accent" onClick={() => go({ screen: 'tasks' })} />

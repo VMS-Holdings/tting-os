@@ -37,7 +37,7 @@ const ICONS: Partial<Record<ScreenId, React.ReactNode>> = {
 /** 내장 플러그인 window 의 화면 (숫자 단축키 순서) */
 const WINDOW: { screen: ScreenId; label: MsgKey; key: string }[] = Object.entries(NUMBER_SCREENS).map(([key, screen]) => ({
   screen,
-  label: `shell.nav_${screen}`,
+  label: `shell.nav_${screen}` as MsgKey,
   key,
 }))
 
@@ -84,7 +84,7 @@ export function Sidebar({ route, memoCount, onSearch }: { route: Route; memoCoun
           {t('shell.nav_docs')}
         </SidebarItem>
         <SidebarItem icon={<Settings />} shortcut="⌘," onClick={() => go({ screen: 'settings' })}>
-          {t('shell.nav.settings')}
+          {t('shell.nav_settings')}
         </SidebarItem>
         <AppVersion />
       </div>

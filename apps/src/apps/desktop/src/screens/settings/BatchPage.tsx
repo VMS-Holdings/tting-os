@@ -175,7 +175,7 @@ function BulkDialog({ onClose }: { onClose: () => void }) {
                   aria-label={t('batch.bulk_status')}
                   value={status}
                   onValueChange={setStatus}
-                  options={BULK_STATUSES.map((s) => ({ value: s, label: t(`batch.status_${s}`) }))}
+                  options={BULK_STATUSES.map((s) => ({ value: s, label: s === 'open' ? t('batch.status_open') : t(`common.status_${s}`) }))}
                 />
               </Field>
               <Field label={t('batch.bulk_topic')} htmlFor="bulk-topic">
@@ -187,7 +187,7 @@ function BulkDialog({ onClose }: { onClose: () => void }) {
             </div>
             <div className="rounded-md border border-line px-3 py-2">
               {preview.error ? (
-                <ErrorLine onRetry={preview.reload}>{preview.error}</ErrorLine>
+                <ErrorLine onRetry={preview.reload} retryLabel={t('common.retry')}>{preview.error}</ErrorLine>
               ) : !preview.data ? (
                 <SkeletonList />
               ) : !tasks.length ? (
@@ -246,7 +246,7 @@ function LoopsCard() {
       <CardHeader title={t('batch.loops')} description={t('batch.loops_hint')} />
       <CardBody className="flex flex-col divide-y divide-line">
         {q.error && !q.data ? (
-          <ErrorLine onRetry={q.reload}>{q.error}</ErrorLine>
+          <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>{q.error}</ErrorLine>
         ) : !q.data ? (
           <SkeletonList />
         ) : (
@@ -348,7 +348,7 @@ function JobsCard() {
       />
       <CardBody className="flex flex-col divide-y divide-line">
         {q.error && !q.data ? (
-          <ErrorLine onRetry={q.reload}>{q.error}</ErrorLine>
+          <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>{q.error}</ErrorLine>
         ) : !q.data ? (
           <SkeletonList />
         ) : !q.data.items.length ? (
@@ -543,7 +543,7 @@ function HistoryDialog({ job, onClose }: { job: BatchJob; onClose: () => void })
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent width="lg" title={t('batch.job_history_title', { title: job.title })} description={recurLabel(job.recur)} closeLabel={t('common.close')}>
         {q.error && !q.data ? (
-          <ErrorLine onRetry={q.reload}>{q.error}</ErrorLine>
+          <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>{q.error}</ErrorLine>
         ) : !q.data ? (
           <SkeletonList />
         ) : !q.data.items.length ? (

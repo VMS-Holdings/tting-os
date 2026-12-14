@@ -1,11 +1,7 @@
 {
   "app.name": "tting-os",
-  "action.save": "Guardar",
-  "action.cancel": "Cancelar",
   "action.back": "Atrás",
   "action.restart_now": "Reiniciar ahora",
-  "state.saved": "Guardado",
-  "state.error": "Algo salió mal: {message}",
   "state.server_offline": "El servidor de la app no está en marcha. Se reinicia automáticamente.",
   "dev_mode.banner": "Modo desarrollador — carpeta de datos {path}",
   "save": "Guardar",

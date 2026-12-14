@@ -38,7 +38,7 @@ export function Inspector({
       closeLabel={t('graph.close_inspector')}
     >
       {q.error && !d ? (
-        <ErrorLine onRetry={q.reload}>{q.error}</ErrorLine>
+        <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>{q.error}</ErrorLine>
       ) : !d ? (
         <SkeletonList rows={5} />
       ) : (

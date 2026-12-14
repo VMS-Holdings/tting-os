@@ -13,7 +13,6 @@
   "last_checked": "確認 {when}",
   "last_changed": "変更 {when}",
   "sched_hourly": "1時間ごと",
-  "sched_every": "{n}分ごと",
   "sched_daily": "毎日 {time}",
   "never": "まだなし",
   "pause": "停止",

@@ -114,7 +114,7 @@ export function PreviewPane({ run, active, onSent }: { run: Run; active: boolean
       <SplitPanel id="frame" minSize={320}>
         <div className="flex h-full flex-col bg-muted p-3">
           {html.error ? (
-            <ErrorLine onRetry={html.reload}>{html.error}</ErrorLine>
+            <ErrorLine onRetry={html.reload} retryLabel={t('common.retry')}>{html.error}</ErrorLine>
           ) : html.data ? (
             <iframe
               ref={frame}

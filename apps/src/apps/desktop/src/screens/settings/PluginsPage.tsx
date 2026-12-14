@@ -157,7 +157,7 @@ function SecretRow({ p, s, set, onSaved }: { p: PluginItem; s: PluginSetting; se
     <SettingsRow label={s.label} hint={s.description ?? (set ? t('plugins.secret_set') : t('plugins.secret_unset'))}>
       <Input size="sm" className="w-field-sm" type="password" autoComplete="off" value={value} aria-label={s.label} onChange={(e) => setValue(e.target.value)} />
       <Button size="sm" disabled={!value.trim()} onClick={() => void save()}>
-        {t('common.action.save')}
+        {t('common.save')}
       </Button>
       {set ? (
         <Button size="sm" variant="ghost" onClick={() => void remove()}>

@@ -3,7 +3,7 @@
 import * as React from 'react'
 import { Input, ScrollArea, SidebarItem, SidebarSection } from '@tting-os/ui'
 import { ArrowLeft, Bot, Briefcase, Cable, Cpu, Database, Layers, Palette, Puzzle, Search, SlidersHorizontal, Stethoscope, Store, Terminal, UserRound, Wrench } from 'lucide-react'
-import { useT } from '../../i18n'
+import { type MsgKey, useT } from '../../i18n'
 import { AdvancedPage } from './AdvancedPage'
 import { AgentsPage } from './AgentsPage'
 import { AppearancePage } from './AppearancePage'
@@ -27,7 +27,7 @@ interface Menu {
   group: 'personal' | 'work' | 'connect' | 'system'
   icon: React.ReactNode
   /** 검색에 쓰는 이 메뉴 안의 문구 키 */
-  keys: string[]
+  keys: MsgKey[]
 }
 
 const MENUS: Menu[] = [
@@ -42,8 +42,8 @@ const MENUS: Menu[] = [
   { id: 'agents', group: 'work', icon: <Bot />, keys: ['settings.agents.api_key'] },
   { id: 'models', group: 'work', icon: <Cpu />, keys: ['settings.system_models', 'settings.chat_models'] },
   { id: 'work', group: 'work', icon: <Briefcase />, keys: ['work.roles', 'work.area_run'] },
-  { id: 'batch', group: 'work', icon: <Layers />, keys: ['batch.loops', 'batch.bulk_title'] },
-  { id: 'vaults', group: 'work', icon: <Database />, keys: ['settings.vaults'] },
+  { id: 'batch', group: 'work', icon: <Layers />, keys: ['batch.loops', 'batch.bulk'] },
+  { id: 'vaults', group: 'work', icon: <Database />, keys: ['settings.vaults_hint', 'settings.vault_add'] },
   {
     id: 'connections',
     group: 'connect',
@@ -76,7 +76,7 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
 
   const needle = q.trim().toLowerCase()
   const visible = MENUS.filter(
-    (m) => !needle || [`settings.menu.${m.id}`, ...m.keys].some((k) => t(k).toLowerCase().includes(needle)),
+    (m) => !needle || [`settings.menu.${m.id}` as const, ...m.keys].some((k) => t(k).toLowerCase().includes(needle)),
   )
 
   return (

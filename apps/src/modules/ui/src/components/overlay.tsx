@@ -53,7 +53,7 @@ export function DialogContent({
   className,
   title,
   description,
-  closeLabel = 'Close',
+  closeLabel,
   width = 'md',
   footer,
   children,
@@ -61,7 +61,7 @@ export function DialogContent({
 }: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, 'title'> & {
   title: React.ReactNode
   description?: React.ReactNode
-  closeLabel?: string
+  closeLabel: string
   width?: 'sm' | 'md' | 'lg'
   footer?: React.ReactNode
 }) {
@@ -109,7 +109,7 @@ export function AlertDialog({
   title,
   description,
   confirmLabel,
-  cancelLabel = 'Cancel',
+  cancelLabel,
   danger,
   onConfirm,
   trigger,
@@ -119,7 +119,7 @@ export function AlertDialog({
   title: React.ReactNode
   description?: React.ReactNode
   confirmLabel: string
-  cancelLabel?: string
+  cancelLabel: string
   danger?: boolean
   onConfirm: () => void
   trigger?: React.ReactElement

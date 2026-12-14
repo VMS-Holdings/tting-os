@@ -63,7 +63,7 @@ export function WorkPage() {
   if (q.error && !q.data)
     return (
       <SettingsPage {...head}>
-        <ErrorLine onRetry={q.reload}>{q.error}</ErrorLine>
+        <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>{q.error}</ErrorLine>
       </SettingsPage>
     )
   if (!q.data)

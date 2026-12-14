@@ -1,11 +1,7 @@
 {
   "app.name": "tting-os",
-  "action.save": "保存",
-  "action.cancel": "キャンセル",
   "action.back": "戻る",
   "action.restart_now": "今すぐ再起動",
-  "state.saved": "保存しました",
-  "state.error": "問題が発生しました: {message}",
   "state.server_offline": "アプリサーバーが動いていません。自動で再起動します。",
   "dev_mode.banner": "開発モード — データフォルダー {path}",
   "save": "保存",

@@ -1,11 +1,7 @@
 {
   "app.name": "tting-os",
-  "action.save": "Enregistrer",
-  "action.cancel": "Annuler",
   "action.back": "Retour",
   "action.restart_now": "Redémarrer maintenant",
-  "state.saved": "Enregistré",
-  "state.error": "Une erreur s’est produite : {message}",
   "state.server_offline": "Le serveur de l’app ne tourne pas. Il redémarre automatiquement.",
   "dev_mode.banner": "Mode développeur — dossier de données {path}",
   "save": "Enregistrer",

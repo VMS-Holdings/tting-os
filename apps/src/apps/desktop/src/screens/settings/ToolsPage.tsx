@@ -187,6 +187,7 @@ export function ToolsPage() {
                   status={exit?.cancelled ? t('tools.cancelled') : undefined}
                   empty={t('tools.output_empty')}
                   label={t('tools.output_label')}
+                runningLabel={t('common.loading')}
                 />
               </CardBody>
             </Card>

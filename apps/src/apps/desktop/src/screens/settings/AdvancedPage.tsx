@@ -78,10 +78,10 @@ export function AdvancedPage() {
           />
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="ghost" disabled={raw === null} onClick={() => setRaw(null)}>
-              {t('common.action.cancel')}
+              {t('common.cancel')}
             </Button>
             <Button size="sm" variant="primary" disabled={raw === null || raw === data.raw} onClick={() => void saveRaw()}>
-              {t('common.action.save')}
+              {t('common.save')}
             </Button>
           </div>
         </div>
@@ -164,7 +164,7 @@ function DbPassword({ set, onSaved }: { set: boolean; onSaved: () => void }) {
           placeholder={set ? t('settings.agents.key_set') : t('settings.agents.key_not_set')}
         />
         <Button type="submit" size="sm" variant="primary" disabled={!v}>
-          {t('common.action.save')}
+          {t('common.save')}
         </Button>
       </div>
     </form>

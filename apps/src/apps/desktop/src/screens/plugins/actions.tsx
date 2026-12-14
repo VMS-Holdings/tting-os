@@ -2,7 +2,7 @@
 import { Badge, Button, DialogContent, Dialog, toast } from '@tting-os/ui'
 import * as React from 'react'
 import type { PluginInstallResult, PluginPermissions, PluginRequires } from '../../api-types'
-import { useT } from '../../i18n'
+import { tKey, useT } from '../../i18n'
 import { act } from '../../shell/data'
 
 type Consent = Extract<PluginInstallResult, { status: 'consent_required' }> & { kind: 'install' | 'update' }
@@ -74,7 +74,7 @@ function ConsentDialog({
         footer={
           <>
             <Button variant="secondary" onClick={onCancel}>
-              {t('common.action.cancel')}
+              {t('common.cancel')}
             </Button>
             <Button variant="primary" disabled={busy} onClick={() => onAccept(consent)} data-testid="plugin-consent-accept">
               {t(consent.kind === 'install' ? 'plugins.consent.accept_install' : 'plugins.consent.accept_update')}
@@ -93,7 +93,7 @@ export function PermissionList({ permissions, requires }: { permissions?: Plugin
   const t = useT()
   const rows: { label: string; items: string[]; code?: boolean }[] = [
     { label: t('plugins.perm.network'), items: (permissions?.network ?? []).map((h) => (h === '*' ? t('plugins.perm.network_any') : h)) },
-    { label: t('plugins.perm.filesystem'), items: (permissions?.filesystem ?? []).map((f) => t(`plugins.perm.fs_${f.replace(':', '_')}`)) },
+    { label: t('plugins.perm.filesystem'), items: (permissions?.filesystem ?? []).map((f) => tKey(`plugins.perm.fs_${f.replace(':', '_')}`)) },
     { label: t('plugins.perm.run'), items: permissions?.run ?? [], code: true },
     { label: t('plugins.perm.plugins'), items: (requires?.plugins ?? []).map((p) => p.id), code: true },
     { label: t('plugins.perm.mcp'), items: (requires?.mcp ?? []).map((m) => m.provider) },

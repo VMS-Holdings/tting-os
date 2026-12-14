@@ -3,7 +3,7 @@ import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } 
 import * as React from 'react'
 import { errorText, onShellEvent, watchdogRestart, watchdogState } from '../api'
 import type { WatchdogState } from '../api-types'
-import { useT, t as tt } from '../i18n'
+import { tKey, useT, t as tt } from '../i18n'
 import { SCREENS } from '../screens/registry'
 import SearchDialog from '../screens/search/SearchDialog'
 import { isMenu, SettingsScreen } from '../screens/settings/SettingsScreen'
@@ -71,7 +71,7 @@ function Shell() {
   useServerEvent((e) => {
     if (e.kind !== 'notice') return
     const to = fromTarget(e.data.route)
-    toast(tt(e.data.key, e.data.vars), { level: e.data.level, onClick: to ? () => go(to) : undefined })
+    toast(tKey(e.data.key, e.data.vars), { level: e.data.level, onClick: to ? () => go(to) : undefined })
   })
 
   React.useEffect(() => {
