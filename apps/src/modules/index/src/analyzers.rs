@@ -3,12 +3,19 @@
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
-use lindera::analysis::token_filter::BoxTokenFilter;
+use std::borrow::Cow;
+
+use lindera::LinderaResult;
 use lindera::analysis::token_filter::japanese_stop_tags::JapaneseStopTagsTokenFilter;
+use lindera::analysis::token_filter::korean_decompound::{
+    KoreanDecompoundMode, KoreanDecompoundTokenFilter,
+};
 use lindera::analysis::token_filter::korean_stop_tags::KoreanStopTagsTokenFilter;
+use lindera::analysis::token_filter::{BoxTokenFilter, TokenFilter};
 use lindera::dictionary::load_dictionary;
 use lindera::mode::Mode;
 use lindera::segmenter::Segmenter;
+use lindera::token::Token as LToken;
 use lindera_tantivy::tokenizer::LinderaTokenizer;
 use tantivy::tokenizer::{
     Language, LowerCaser, RemoveLongFilter, SimpleTokenizer, Stemmer, TextAnalyzer, Token,
@@ -41,8 +48,7 @@ pub(crate) const LANGS: [Lang; 7] = [
 pub(crate) const CJK2: &str = "cjk2";
 
 /// 분석기 설정이 바뀌면 이 문자열을 바꾼다. manifest 에 들어가 색인을 다시 만들게 한다.
-pub(crate) const ANALYZERS: &str =
-    "ko=ko-dic+stop,ja=ipadic+stop,zh=jieba,en|es|fr|pt=simple+stem,cjk2=bigram;lower;v1";
+pub(crate) const ANALYZERS: &str = "ko=ko-dic+decompound(mixed)+stop,ja=ipadic+baseform(mixed)+stop,zh=jieba,en|es|fr|pt=simple+stem,cjk2=bigram;lower;v2";
 
 const KO_STOP_TAGS: &[&str] = &[
     "JKS", "JKC", "JKG", "JKO", "JKB", "JKV", "JKQ", "JX", "JC", "EP", "EF", "EC", "ETN", "ETM",
@@ -141,17 +147,66 @@ struct Lindera {
     zh: LinderaTokenizer,
 }
 
-fn lindera(uri: &str, stop: Option<BoxTokenFilter>) -> Result<LinderaTokenizer, String> {
+fn lindera(uri: &str, filters: Vec<BoxTokenFilter>) -> Result<LinderaTokenizer, String> {
     let dict = load_dictionary(uri).map_err(|e| format!("{uri}: {e}"))?;
     let mut t = LinderaTokenizer::from_segmenter(Segmenter::new(Mode::Normal, dict, None));
-    if let Some(f) = stop {
+    for f in filters {
         t.append_token_filter(f);
     }
     Ok(t)
 }
 
+/// 활용형 옆에 원형(`食べた` → `食べる`)을 같은 자리에 하나 더 둔다. 겉모양도 남겨 그대로 찾는 검색도 맞는다.
+#[derive(Clone)]
+struct JapaneseBaseFormAlso;
+
+impl TokenFilter for JapaneseBaseFormAlso {
+    fn name(&self) -> &'static str {
+        "japanese_base_form_also"
+    }
+
+    fn apply(&self, tokens: &mut Vec<LToken<'_>>) -> LinderaResult<()> {
+        let source = std::mem::take(tokens);
+        for mut t in source {
+            let base = (!t.word_id.is_unknown())
+                .then(|| t.get("base_form").map(str::to_string))
+                .flatten()
+                .filter(|b| b != "*" && b.as_str() != t.surface.as_ref());
+            match base {
+                Some(b) => {
+                    let mut extra = t.clone();
+                    extra.surface = Cow::Owned(b);
+                    tokens.push(t);
+                    tokens.push(extra);
+                }
+                None => tokens.push(t),
+            }
+        }
+        Ok(())
+    }
+}
+
 fn tags(list: &[&str]) -> HashSet<String> {
     list.iter().map(|s| s.to_string()).collect()
+}
+
+/// 사전 폴더: 앱 묶음 `<자원>/lindera/<이름>` → 개발 `apps/.cache/lindera-dicts/<이름>` (`scripts/lindera/fetch.sh`).
+fn dictionary_dir(name: &str) -> Result<String, String> {
+    let home = tting_os_config::Paths::from_env().apps_home;
+    [
+        home.join("lindera"),
+        home.join(".cache").join("lindera-dicts"),
+    ]
+    .into_iter()
+    .map(|d| d.join(name))
+    .find(|d| d.join("metadata.json").is_file())
+    .map(|d| d.to_string_lossy().into_owned())
+    .ok_or_else(|| {
+        format!(
+            "{name} not found under {} (run scripts/lindera/fetch.sh)",
+            home.display()
+        )
+    })
 }
 
 /// 사전 셋은 크고 읽는 데 시간이 들어 프로세스에서 한 번만 연다.
@@ -159,15 +214,26 @@ fn dictionaries() -> AppResult<&'static Lindera> {
     static CELL: OnceLock<Result<Lindera, String>> = OnceLock::new();
     CELL.get_or_init(|| {
         Ok(Lindera {
+            // 활용형 · 복합어를 형태소로 나눠 겉모양과 함께 둔다: `줄였다` · `줄인다` 가 원형 `줄이` 로 서로 찾힌다.
             ko: lindera(
-                "embedded://ko-dic",
-                Some(KoreanStopTagsTokenFilter::new(tags(KO_STOP_TAGS)).into()),
+                &dictionary_dir("lindera-ko-dic")?,
+                vec![
+                    KoreanDecompoundTokenFilter::new(
+                        KoreanDecompoundMode::Mixed,
+                        KoreanDecompoundTokenFilter::default_types(),
+                    )
+                    .into(),
+                    KoreanStopTagsTokenFilter::new(tags(KO_STOP_TAGS)).into(),
+                ],
             )?,
             ja: lindera(
-                "embedded://ipadic",
-                Some(JapaneseStopTagsTokenFilter::new(tags(JA_STOP_TAGS)).into()),
+                &dictionary_dir("lindera-ipadic")?,
+                vec![
+                    JapaneseBaseFormAlso.into(),
+                    JapaneseStopTagsTokenFilter::new(tags(JA_STOP_TAGS)).into(),
+                ],
             )?,
-            zh: lindera("embedded://jieba", None)?,
+            zh: lindera(&dictionary_dir("lindera-jieba")?, Vec::new())?,
         })
     })
     .as_ref()
@@ -295,5 +361,30 @@ mod tests {
         assert_eq!(Lang::detect("búsqueda rápida", Some("es")), Lang::Es);
         assert_eq!(Lang::detect("busca", Some("pt-BR")), Lang::Pt);
         assert_eq!(Lang::detect("search", None), Lang::En);
+    }
+
+    fn terms(lang: Lang, text: &str) -> Vec<String> {
+        let m = TokenizerManager::default();
+        register(&m).unwrap();
+        let mut a = m.get(lang.code()).unwrap();
+        let mut s = a.token_stream(text);
+        let mut out = Vec::new();
+        while s.advance() {
+            out.push(s.token().text.clone());
+        }
+        out
+    }
+
+    #[test]
+    fn inflected_forms_share_the_base_form() {
+        let past = terms(Lang::Ko, "예산을 줄였다");
+        let now = terms(Lang::Ko, "예산을 줄인다");
+        assert!(
+            past.iter().any(|t| now.contains(t) && t != "예산"),
+            "{past:?} / {now:?}"
+        );
+        let ja_past = terms(Lang::Ja, "ご飯を食べた");
+        assert!(ja_past.contains(&"食べる".to_string()), "{ja_past:?}");
+        assert!(terms(Lang::Ja, "ご飯を食べる").contains(&"食べる".to_string()));
     }
 }

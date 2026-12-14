@@ -1,0 +1,4 @@
+# <sha256>  <asset> — scripts/lindera/fetch.sh 가 확인한다. lindera 7.4.2 크레이트들의 prebuilt.json 값.
+cbcedd1a3422e7361fabcd260a595b6633ff463fa2ba9f6b95b49448395c7a6f  lindera-ko-dic-7.4.2.zip
+351e03fb1b03381e61c44166dfb1b6b496c016a69d8c261b2cfe19d3a30b6446  lindera-ipadic-7.4.2.zip
+de151cbde5e451fcafbc26452140b012750cf4575ae3b3961731e3c22b792061  lindera-jieba-7.4.2.zip

@@ -64,10 +64,10 @@ axum = { version = "0.8", features = ["macros"] }
 http = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 rusqlite = { version = "0.44", features = ["bundled", "chrono", "serde_json"] }
-# 파생 색인 (tting-os-index). 사전은 빌드 때 받는다: apps/.cargo/config.toml
+# 파생 색인 (tting-os-index). 사전은 바이너리에 넣지 않고 앱 자원으로 묶는다: scripts/lindera/fetch.sh
 tantivy = "0.27"
 lindera = "7.4"
-lindera-tantivy = { version = "7.4", features = ["embed-ko-dic", "embed-ipadic", "embed-jieba"] }
+lindera-tantivy = "7.4"
 usearch = "2.26"
 petgraph = { version = "0.8", default-features = false, features = ["graphmap", "std"] }
 half = "2"
