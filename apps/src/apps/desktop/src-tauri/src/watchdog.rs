@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -60,6 +61,8 @@ pub struct Watchdog {
     servers: Arc<Mutex<Vec<Server>>>,
     state: Arc<Mutex<State>>,
     poke: Arc<Notify>,
+    /// 종료 중에는 죽어 가는 서버를 다시 띄우지 않는다 (띄우면 앱이 끝난 뒤에도 남는다).
+    stopping: Arc<AtomicBool>,
     client: reqwest::Client,
 }
 
@@ -74,6 +77,7 @@ impl Watchdog {
             ])),
             state: Arc::new(Mutex::new(State::Healthy)),
             poke: Arc::new(Notify::new()),
+            stopping: Arc::new(AtomicBool::new(false)),
             client: reqwest::Client::builder()
                 .timeout(TIMEOUT)
                 .no_proxy()
@@ -134,6 +138,9 @@ impl Watchdog {
     }
 
     async fn tick(&self, app: &AppHandle, force: bool) {
+        if self.stopping.load(Ordering::SeqCst) {
+            return;
+        }
         let (app_base, mem_base) = crate::rpc::bases();
         let n = self.servers.lock().expect("servers").len();
         let replace = std::mem::take(&mut *self.replace_strays.lock().expect("strays"));
@@ -191,6 +198,9 @@ impl Watchdog {
     async fn restart(&self, app: &AppHandle, i: usize, base: &str) {
         let bin = {
             let mut s = self.servers.lock().expect("servers");
+            if self.stopping.load(Ordering::SeqCst) {
+                return;
+            }
             let s = &mut s[i];
             s.state = State::Recovering;
             s.last_restart = Some(Instant::now());
@@ -207,14 +217,22 @@ impl Watchdog {
                 for (k, v) in self.env.lock().expect("env").iter() {
                     cmd.env(k, v);
                 }
+                // 서버 안의 다른 모듈(doctor · chat · runs)은 이 환경 변수로 서로를 찾는다
+                let (app_port, mem_port) = crate::rpc::ports();
+                cmd.env("TTING_OS_APP_PORT", app_port.to_string())
+                    .env("TTING_OS_MEMORY_PORT", mem_port.to_string());
                 cmd.stdin(Stdio::null())
                     .stdout(Stdio::null())
                     .stderr(Stdio::null());
                 tting_os_platform::prepare_command(&mut cmd);
+                let mut servers = self.servers.lock().expect("servers");
+                if self.stopping.load(Ordering::SeqCst) {
+                    return;
+                }
                 match cmd.spawn() {
                     Ok(c) => {
                         tracing::info!(bin, path = %path.display(), "server started");
-                        self.servers.lock().expect("servers")[i].child = Some(c);
+                        servers[i].child = Some(c);
                         true
                     }
                     Err(e) => {
@@ -265,6 +283,7 @@ impl Watchdog {
 
     /// 앱을 끝낼 때 내가 띄운 자식만 정리한다.
     pub fn shutdown(&self) {
+        self.stopping.store(true, Ordering::SeqCst);
         for s in self.servers.lock().expect("servers").iter_mut() {
             if let Some(mut c) = s.child.take() {
                 let _ = tting_os_platform::kill_tree(c.id(), Duration::from_secs(5));

@@ -50,5 +50,7 @@
   "app_version": "tting-os {version}",
   "nav.group_plugins": "插件",
   "nav_plugins": "插件",
-  "nav_market": "市场"
+  "nav_market": "市场",
+  "tray.restart_update": "重新启动以更新 ({version})",
+  "update_ready": "tting-os {version} 已安装。重新启动后即可使用。"
 }

@@ -141,7 +141,8 @@ function Shell() {
   if (route.screen === 'settings') {
     return (
       <div className="flex h-screen flex-col bg-bg text-ink">
-        {strips}
+        {/* 사이드바가 없는 화면이라 띠가 macOS 창 버튼과 겹치지 않게 비켜 둔다 */}
+        <div className="ps-20">{strips}</div>
         <SettingsScreen
           menu={isMenu(route.tab) ? route.tab : 'appearance'}
           onMenu={(m) => go({ screen: 'settings', tab: m })}

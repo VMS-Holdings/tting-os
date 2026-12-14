@@ -6,6 +6,7 @@
   },
   "bundle": {
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "externalBin": [
       "binaries/tting-os-app-server",
       "binaries/tting-os-memory-server",
@@ -21,7 +22,17 @@
     },
     "macOS": {
       "signingIdentity": "-",
-      "minimumSystemVersion": "13.0"
+      "minimumSystemVersion": "13.0",
+      "infoPlist": "../../../../.cache/macos-bundle/Info.plist",
+      "files": {
+        "Resources/en.lproj/InfoPlist.strings": "../../../../.cache/macos-bundle/en.lproj/InfoPlist.strings",
+        "Resources/ja.lproj/InfoPlist.strings": "../../../../.cache/macos-bundle/ja.lproj/InfoPlist.strings",
+        "Resources/zh-Hans.lproj/InfoPlist.strings": "../../../../.cache/macos-bundle/zh-Hans.lproj/InfoPlist.strings",
+        "Resources/ko.lproj/InfoPlist.strings": "../../../../.cache/macos-bundle/ko.lproj/InfoPlist.strings",
+        "Resources/es.lproj/InfoPlist.strings": "../../../../.cache/macos-bundle/es.lproj/InfoPlist.strings",
+        "Resources/fr.lproj/InfoPlist.strings": "../../../../.cache/macos-bundle/fr.lproj/InfoPlist.strings",
+        "Resources/pt-BR.lproj/InfoPlist.strings": "../../../../.cache/macos-bundle/pt-BR.lproj/InfoPlist.strings"
+      }
     },
     "windows": {
       "webviewInstallMode": {

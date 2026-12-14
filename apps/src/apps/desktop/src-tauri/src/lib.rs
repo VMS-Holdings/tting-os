@@ -4,6 +4,7 @@ mod db;
 mod events;
 mod plugin_scheme;
 mod rpc;
+mod updater;
 mod watchdog;
 
 use std::path::PathBuf;
@@ -136,11 +137,7 @@ fn apply_language(app: &AppHandle, lang: &str) {
         return;
     };
     app.state::<Api>().set_lang(&lang);
-    if let Some(tray) = app.tray_by_id(TRAY_ID)
-        && let Ok(menu) = tray_menu(app, &lang)
-    {
-        let _ = tray.set_menu(Some(menu));
-    }
+    refresh_tray(app);
 }
 
 fn tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
@@ -150,7 +147,24 @@ fn tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let open = MenuItem::with_id(app, "open", t("shell.tray.open"), true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", t("shell.tray.quit"), true, None::<&str>)?;
-    Menu::with_items(app, &[&open, &sep, &quit])
+    let menu = Menu::with_items(app, &[&open, &sep, &quit])?;
+    if let Some(ver) = app.state::<updater::Pending>().version() {
+        let mut vars = tting_os_i18n::Vars::new();
+        vars.insert("version".into(), ver.into());
+        let label = shell.catalog.t(lang, "shell.tray.restart_update", &vars);
+        let restart = MenuItem::with_id(app, "restart_update", label, true, None::<&str>)?;
+        menu.insert(&restart, 1)?;
+    }
+    Ok(menu)
+}
+
+pub(crate) fn refresh_tray(app: &AppHandle) {
+    let lang = app.state::<Api>().lang();
+    if let Some(tray) = app.tray_by_id(TRAY_ID)
+        && let Ok(menu) = tray_menu(app, &lang)
+    {
+        let _ = tray.set_menu(Some(menu));
+    }
 }
 
 fn show_main(app: &AppHandle) {
@@ -169,6 +183,8 @@ fn build_tray(app: &AppHandle, lang: &str) -> tauri::Result<()> {
         .on_menu_event(|app, ev| match ev.id.as_ref() {
             "open" => show_main(app),
             "quit" => app.exit(0),
+            // 서버 · DB 는 RunEvent::Exit 에서 내린다.
+            "restart_update" => app.request_restart(),
             _ => {}
         });
     if let Some(icon) = app.default_window_icon() {
@@ -198,6 +214,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--minimized"]),
@@ -206,6 +223,7 @@ pub fn run() {
         .manage(wd)
         .manage(db::EmbeddedDb::default())
         .manage(shell)
+        .manage(updater::Pending::default())
         .register_asynchronous_uri_scheme_protocol(plugin_scheme::SCHEME, plugin_scheme::handle)
         .on_window_event(|w, ev| {
             // 창을 닫아도 트레이에 남아 서버가 돈다 (07 §4).
@@ -238,6 +256,7 @@ pub fn run() {
                 h.state::<Watchdog>().spawn(h.clone());
             });
             events::spawn(handle.clone());
+            updater::spawn(handle.clone());
             if let Err(e) = build_tray(&handle, &lang) {
                 tracing::warn!(error = %e, "tray failed");
             }

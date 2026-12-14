@@ -50,5 +50,7 @@
   "app_version": "tting-os {version}",
   "nav.group_plugins": "プラグイン",
   "nav_plugins": "プラグイン",
-  "nav_market": "マーケットプレイス"
+  "nav_market": "マーケットプレイス",
+  "tray.restart_update": "再起動してアップデート ({version})",
+  "update_ready": "tting-os {version} をインストールしました。再起動すると使えます。"
 }

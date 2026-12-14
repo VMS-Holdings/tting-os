@@ -6,13 +6,19 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// 설정 파일의 포트로 서버 주소를 만든다 (개발 덮어쓰기는 `TTING_OS_APP_PORT`).
-pub fn bases() -> (String, String) {
+/// 설정 파일의 포트 (개발 덮어쓰기는 `TTING_OS_APP_PORT`).
+pub fn ports() -> (u16, u16) {
     let paths = tting_os_config::Paths::from_env();
     let c = tting_os_config::load(&paths).unwrap_or_default();
+    (
+        tting_os_base::ports::env_port("TTING_OS_APP_PORT", c.ports.app),
+        tting_os_base::ports::env_port("TTING_OS_MEMORY_PORT", c.ports.memory),
+    )
+}
+
+pub fn bases() -> (String, String) {
     let host = tting_os_base::ports::HOST;
-    let app = tting_os_base::ports::env_port("TTING_OS_APP_PORT", c.ports.app);
-    let mem = tting_os_base::ports::env_port("TTING_OS_MEMORY_PORT", c.ports.memory);
+    let (app, mem) = ports();
     (
         format!("http://{host}:{app}"),
         format!("http://{host}:{mem}"),

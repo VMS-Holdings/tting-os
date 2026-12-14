@@ -1,10 +1,12 @@
 // 자료 불러오기 훅. 화면이 숨으면 멈추고, 다시 보이거나 `changed` 이벤트가 오면 새로 부른다.
 import * as React from 'react'
-import { call, errorText, onServerEvent, WS_METHODS, type ArgsOf, type Method, type ResultOf } from '../api'
+import { call, CallError, errorText, onServerEvent, WS_METHODS, type ArgsOf, type Method, type ResultOf } from '../api'
 import type { ServerEvent } from '../api-types'
 import { t } from '../i18n'
 import { toast } from '@tting-os/ui'
 import { useWorkspace } from './workspace'
+
+const OFFLINE_RETRY_MS = 2000
 
 interface Latest<T> {
   data: T | undefined
@@ -23,6 +25,7 @@ export function useLatest<M extends Method>(
   const [data, setData] = React.useState<ResultOf<M>>()
   const [error, setError] = React.useState<string | null>(null)
   const [loading, setLoading] = React.useState(!skip)
+  const [offline, setOffline] = React.useState(false)
   const workspace = useWorkspace()
   // workspace 를 받는 RPC 는 workspace 가 바뀌면 다시 부른다
   const key = JSON.stringify(WS_METHODS.has(method) ? { workspace: workspace ?? undefined, ...args } : args)
@@ -38,11 +41,13 @@ export function useLatest<M extends Method>(
         if (my !== seq.current) return
         setData(v)
         setError(null)
+        setOffline(false)
         stale.current = false
       })
       .catch((e: unknown) => {
         if (my !== seq.current) return
         setError(errorText(e))
+        setOffline(e instanceof CallError && e.code === 'unavailable')
       })
       .finally(() => {
         if (my === seq.current) setLoading(false)
@@ -73,6 +78,13 @@ export function useLatest<M extends Method>(
     const h = setInterval(load, pollMs)
     return () => clearInterval(h)
   }, [pollMs, active, load])
+
+  // 첫 실행처럼 서버가 아직 안 떴을 때 실패한 화면은 서버가 뜨면 스스로 다시 부른다
+  React.useEffect(() => {
+    if (!offline || !active) return
+    const h = setInterval(load, OFFLINE_RETRY_MS)
+    return () => clearInterval(h)
+  }, [offline, active, load])
 
   return { data, error, loading, reload: load, set: setData }
 }
