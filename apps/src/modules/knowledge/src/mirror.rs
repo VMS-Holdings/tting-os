@@ -16,7 +16,7 @@ use tting_os_base::text::clip_line;
 use tting_os_base::time::kst_date;
 use tting_os_db::db_err;
 use tting_os_db::sqlx::{self, PgPool};
-use tting_os_vault::{fm, kst_iso};
+use tting_os_vault::kst_iso;
 
 use crate::memory::Candidate;
 
@@ -39,9 +39,7 @@ struct W<'a> {
 
 impl W<'_> {
     fn put(&mut self, vault: &str, rel: &str, front: Value, body: &str) -> AppResult<()> {
-        let (_, changed) =
-            tting_os_vault::write::upsert_doc(self.root, vault, rel, &fm::from_json(&front), body)?;
-        if changed {
+        if tting_os_vault::write::upsert_json(self.root, vault, rel, &front, body)? {
             self.rep.written += 1;
         }
         Ok(())

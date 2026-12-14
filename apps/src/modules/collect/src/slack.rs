@@ -12,8 +12,8 @@ use tting_os_store::items::{self, Item, NewItem};
 use tting_os_store::ops;
 
 use crate::Collector;
-use crate::common::{mention_person, record_link_refs, save};
-use crate::env::{Account, CollectEnv, Report};
+use crate::common::{mention_person, query, record_link_refs, save};
+use crate::env::{Account, CollectEnv, Http, Report};
 
 const API: &str = "https://slack.com/api/";
 static USER_RE: LazyLock<Regex> =
@@ -50,20 +50,16 @@ fn first_line(text: &str, max: usize) -> String {
     clip(l, max)
 }
 
-struct Api<'a> {
-    env: &'a CollectEnv,
-    token: String,
+pub(crate) struct Api<'a> {
+    pub http: &'a dyn Http,
+    pub token: String,
 }
 
 impl Api<'_> {
-    async fn call(&self, method: &str, params: &[(&str, String)]) -> AppResult<Value> {
-        let qs: Vec<String> = params
-            .iter()
-            .map(|(k, v)| format!("{k}={}", urlenc(v)))
-            .collect();
-        let url = format!("{API}{method}?{}", qs.join("&"));
+    pub async fn call(&self, method: &str, params: &[(&str, String)]) -> AppResult<Value> {
+        let pairs: Vec<(&str, &str)> = params.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        let url = format!("{API}{method}?{}", query(&pairs));
         let v = self
-            .env
             .http
             .request(
                 "GET",
@@ -89,17 +85,6 @@ impl Api<'_> {
     }
 }
 
-pub fn urlenc(s: &str) -> String {
-    s.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                (b as char).to_string()
-            }
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
-}
-
 /// 저장 단위로 정리한 글 하나.
 struct Msg<'a> {
     channel_id: &'a str,
@@ -115,7 +100,10 @@ impl Collector for Slack {
 
     async fn collect(&self, env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppResult<()> {
         let token = env.tokens.access_token(&acc.name, None).await?;
-        let api = Api { env, token };
+        let api = Api {
+            http: env.http.as_ref(),
+            token,
+        };
         let me_slack = env.config.me().and_then(|p| p.slack.clone());
         let ctx = Run {
             env,
@@ -283,7 +271,7 @@ impl Collector for Slack {
         if let Some(me) = me_slack.as_deref()
             && let Err(e) = ctx.handoffs(me, rep).await
         {
-            tracing::warn!(error = %e, "slack 🤖 반응 읽기 실패");
+            tracing::warn!(error = %e, "slack robot reactions read failed");
             rep.bump("handoff_errors");
         }
         Ok(())
@@ -508,7 +496,7 @@ impl Run<'_> {
                         .flatten()
                         .filter_map(|u| u.as_str().map(str::to_string)),
                 ),
-                Err(e) => tracing::debug!(error = %e, "usergroup 전개 실패"),
+                Err(e) => tracing::debug!(error = %e, "usergroup expansion failed"),
             }
             rep.bump("group_mentions");
         }

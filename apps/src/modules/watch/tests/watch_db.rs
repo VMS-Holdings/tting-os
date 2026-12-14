@@ -5,11 +5,40 @@ use std::sync::{Arc, Mutex};
 use axum::Router;
 use axum::routing::get;
 use serde_json::{Value, json};
-use tting_os_config::{Config, Paths};
+use tting_os_base::AppResult;
+use tting_os_base::chat_models::Engine;
 use tting_os_db::Db;
 use tting_os_db::sqlx;
-use tting_os_runtime::Ctx;
-use tting_os_watch::{JudgeCall, Watcher};
+use tting_os_model::{JsonModel, ModelCall, ModelOutput};
+use tting_os_testkit::{Pools, TestCtx};
+use tting_os_watch::Watcher;
+
+/// 가짜 판정 모델. 부른 (system, input) 을 남긴다.
+#[derive(Default)]
+struct FakeModel {
+    calls: Arc<Mutex<Vec<(String, String)>>>,
+}
+
+#[async_trait::async_trait]
+impl JsonModel for FakeModel {
+    async fn run(&self, c: ModelCall<'_>) -> AppResult<ModelOutput> {
+        let is_link = c.system.contains("처음 나온 링크");
+        self.calls
+            .lock()
+            .unwrap()
+            .push((c.system.to_string(), c.input.to_string()));
+        let value = if is_link {
+            json!({"summary": "출시일 1월이라는 문서"})
+        } else {
+            json!({"material": true, "summary": "배포가 금요일로 잡혔다"})
+        };
+        Ok(ModelOutput {
+            value,
+            cost_usd: 0.0,
+            engine: Engine::Claude,
+        })
+    }
+}
 
 async fn site(page: Arc<Mutex<String>>) -> String {
     let app = Router::new()
@@ -43,31 +72,19 @@ async fn watch_round() {
         "<p>배포 일정 미정</p><script>x=1</script><i>10:00</i>".to_string(),
     ));
     let base = site(page.clone()).await;
-    let home = tempfile::tempdir().unwrap();
-    let repo = tting_os_testkit::repo_root();
-    let ctx = Ctx::for_test(
-        Paths::at(home.path(), &repo),
-        Config::default(),
-        Some(pool.clone()),
-        None,
-        None,
+    let t = TestCtx::new(
+        "{}",
+        Pools {
+            app: Some(pool.clone()),
+            ..Default::default()
+        },
     );
-    let calls: Arc<Mutex<Vec<JudgeCall>>> = Arc::default();
-    let cl = calls.clone();
+    let ctx = t.ctx.clone();
+    let model = Arc::new(FakeModel::default());
+    let calls = model.calls.clone();
     let w = Watcher {
         ctx: ctx.clone(),
-        judge: Arc::new(move |c: JudgeCall| {
-            let cl = cl.clone();
-            Box::pin(async move {
-                let is_link = c.system.contains("처음 나온 링크");
-                cl.lock().unwrap().push(c);
-                Ok(if is_link {
-                    json!({"summary": "출시일 1월이라는 문서"})
-                } else {
-                    json!({"material": true, "summary": "배포가 금요일로 잡혔다"})
-                })
-            })
-        }),
+        model,
     };
 
     // 링크 든 할 일 → 자동 Watch

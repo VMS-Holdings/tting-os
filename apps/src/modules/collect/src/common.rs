@@ -172,3 +172,10 @@ pub async fn target_activity(
     }
     Ok(())
 }
+
+/// URL 질의 문자열 (`application/x-www-form-urlencoded`).
+pub(crate) fn query(pairs: &[(&str, &str)]) -> String {
+    url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(pairs)
+        .finish()
+}

@@ -3,21 +3,8 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_config::{Config, Paths};
 use tting_os_runtime::Ctx;
-use tting_os_testkit::repo_root;
-
-fn ctx() -> Arc<Ctx> {
-    let home = std::env::temp_dir().join(format!(
-        "tting-os-vault-test-{}",
-        tting_os_base::ids::new_id()
-    ));
-    std::fs::create_dir_all(&home).unwrap();
-    let paths = Paths::at(home, repo_root());
-    let mut cfg = Config::default();
-    tting_os_config::apply_local_vaults(&mut cfg, &paths);
-    Ctx::for_test(paths, cfg, None, None, None)
-}
+use tting_os_testkit::{Pools, TestCtx};
 
 async fn call(c: &Arc<Ctx>, m: &str, a: Value) -> Result<Value, tting_os_base::AppError> {
     tting_os_vault::rpc(c.clone()).call(m, a).await
@@ -34,7 +21,8 @@ fn names(c: &Arc<Ctx>) -> Vec<(String, bool)> {
 
 #[tokio::test]
 async fn save_default_delete() {
-    let c = ctx();
+    let t = TestCtx::new("{}", Pools::default());
+    let c = t.ctx.clone();
     call(&c, "vault.save", json!({"name": "work", "title": "Work"}))
         .await
         .unwrap();

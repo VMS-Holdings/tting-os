@@ -6,59 +6,26 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
+use tting_os_base::AppResult;
 
-use std::sync::Arc;
-
-use crate::env::{Secrets, Tokens};
+use crate::env::Tokens;
 pub use tting_os_accounts::fake::FakeHttp;
 
+/// 계정별 저장 값을 그대로 내주는 토큰 (갱신하지 않는다). OAuth 묶음 JSON 이면 `access_token` 만.
+/// 부른 계정은 `calls` 에 남는다.
 #[derive(Default)]
-pub struct FakeSecrets {
-    pub values: Mutex<BTreeMap<String, String>>,
-}
-
-impl FakeSecrets {
-    pub fn with(account: &str, v: &str) -> Self {
-        let s = Self::default();
-        s.values
-            .lock()
-            .expect("lock")
-            .insert(account.into(), v.into());
-        s
-    }
-}
-
-#[async_trait]
-impl Secrets for FakeSecrets {
-    async fn get(&self, account: &str) -> Option<String> {
-        self.values.lock().expect("lock").get(account).cloned()
-    }
-    async fn set(&self, account: &str, value: &str) -> AppResult<()> {
-        self.values
-            .lock()
-            .expect("lock")
-            .insert(account.into(), value.into());
-        Ok(())
-    }
-    async fn delete(&self, account: &str) -> AppResult<()> {
-        self.values.lock().expect("lock").remove(account);
-        Ok(())
-    }
-}
-
-/// 키 저장소 값을 그대로 내주는 토큰 (갱신하지 않는다). 부른 계정은 `calls` 에 남는다.
 pub struct FakeTokens {
-    pub secrets: Arc<dyn Secrets>,
+    pub values: Mutex<BTreeMap<String, String>>,
     pub calls: Mutex<Vec<(String, Option<String>)>>,
 }
 
 impl FakeTokens {
-    pub fn new(secrets: Arc<dyn Secrets>) -> Self {
-        Self {
-            secrets,
-            calls: Mutex::default(),
-        }
+    pub fn with(self, account: &str, value: &str) -> Self {
+        self.values
+            .lock()
+            .expect("tokens lock")
+            .insert(account.into(), value.into());
+        self
     }
 }
 
@@ -67,13 +34,15 @@ impl Tokens for FakeTokens {
     async fn access_token(&self, account: &str, resource: Option<&str>) -> AppResult<String> {
         self.calls
             .lock()
-            .expect("lock")
+            .expect("calls lock")
             .push((account.into(), resource.map(str::to_string)));
         let raw = self
-            .secrets
+            .values
+            .lock()
+            .expect("tokens lock")
             .get(account)
-            .await
-            .ok_or_else(|| AppError::unavailable(crate::missing_token_note(account)))?;
+            .cloned()
+            .ok_or_else(|| tting_os_accounts::client::not_connected(account))?;
         Ok(serde_json::from_str::<Value>(&raw)
             .ok()
             .and_then(|v| v["access_token"].as_str().map(str::to_string))

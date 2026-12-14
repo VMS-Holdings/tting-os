@@ -3,71 +3,19 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
-use tting_os_base::AppResult;
 use tting_os_config::{AccountConfig, Config};
 use tting_os_db::sqlx::PgPool;
-use tting_os_secrets::{SecretKey, SecretStore, SecretString};
 
 pub use tting_os_accounts::client::Tokens;
 pub use tting_os_accounts::http::{Body, Exchange, Http, LiveHttp};
-
-/// 계정 토큰 (키 저장소 `accounts/<계정>/*`, 05 §1).
-#[async_trait]
-pub trait Secrets: Send + Sync {
-    async fn get(&self, account: &str) -> Option<String>;
-    async fn set(&self, account: &str, value: &str) -> AppResult<()>;
-    /// 키체인 항목을 지운다. 없으면 그대로 성공.
-    async fn delete(&self, account: &str) -> AppResult<()>;
-}
-
-/// 키 저장소의 계정 항목 (05 §1). OAuth 묶음(`accounts/<계정>/oauth`)이 있으면 그 JSON, 없으면 `accounts/<계정>/token`.
-pub struct LiveSecrets {
-    pub store: Arc<dyn SecretStore>,
-}
-
-fn secret_key(account: &str, kind: &str) -> AppResult<SecretKey> {
-    SecretKey::parse(&format!(
-        "accounts/{}/{kind}",
-        account.trim().to_ascii_lowercase()
-    ))
-}
-
-#[async_trait]
-impl Secrets for LiveSecrets {
-    async fn get(&self, account: &str) -> Option<String> {
-        for kind in ["oauth", "token"] {
-            let k = secret_key(account, kind).ok()?;
-            if let Ok(Some(v)) = self.store.get(&k).await
-                && !v.is_empty()
-            {
-                return Some(v.expose().to_string());
-            }
-        }
-        None
-    }
-
-    async fn set(&self, account: &str, value: &str) -> AppResult<()> {
-        let k = secret_key(account, "oauth")?;
-        self.store.set(&k, SecretString::new(value)).await
-    }
-
-    async fn delete(&self, account: &str) -> AppResult<()> {
-        for kind in ["oauth", "token"] {
-            self.store.delete(&secret_key(account, kind)?).await?;
-        }
-        Ok(())
-    }
-}
 
 #[derive(Clone)]
 pub struct CollectEnv {
     pub pool: PgPool,
     pub config: Config,
     pub http: Arc<dyn Http>,
-    pub secrets: Arc<dyn Secrets>,
     /// OAuth · API 키 토큰. 수집기는 갱신하지 않고 이것으로만 받는다.
     pub tokens: Arc<dyn Tokens>,
 }

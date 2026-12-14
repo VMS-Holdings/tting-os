@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, Duration, Utc};
 use serde_json::Value;
+use tting_os_vault::okf::CLOSED_STATES;
 
 use crate::ontology::TBox;
 
@@ -23,11 +24,7 @@ pub struct TierInput<'a> {
 }
 
 pub fn is_done(status: Option<&str>, state: Option<&str>) -> bool {
-    status == Some("deprecated")
-        || matches!(
-            state,
-            Some("done" | "closed" | "merged" | "canceled" | "cancelled")
-        )
+    status == Some("deprecated") || state.is_some_and(|s| CLOSED_STATES.contains(&s))
 }
 
 /// `computeIndexTier`.

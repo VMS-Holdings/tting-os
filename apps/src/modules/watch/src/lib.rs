@@ -7,8 +7,6 @@ mod fetch;
 mod normalize;
 mod state;
 
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,14 +14,15 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::refs::{parse_ref, to_ref};
+use tting_os_base::text::clip;
 use tting_os_base::{AppError, AppResult, ids::new_id};
 use tting_os_db::db_err;
 use tting_os_db::sqlx::{self, FromRow, PgPool};
-use tting_os_mcp::ToolRegistry;
+use tting_os_model::{JsonModel, LiveModel, ModelCall};
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::Rpc;
 
-use fetch::Fetched;
+use fetch::Read;
 use state::{Due, Event};
 
 /// 연속 실패 상한 → 그 대상 끔.
@@ -282,40 +281,11 @@ pub async fn ensure_auto_watches(pool: &PgPool) -> AppResult<usize> {
     Ok(n)
 }
 
-#[derive(Debug, Clone)]
-pub struct JudgeCall {
-    pub system: String,
-    pub input: String,
-    pub schema: Value,
-}
-
-pub type JudgeFuture = Pin<Box<dyn Future<Output = AppResult<Value>> + Send>>;
-/// 무도구 JSON 모델 (시험에서는 가짜를 넣는다).
-pub type Judge = Arc<dyn Fn(JudgeCall) -> JudgeFuture + Send + Sync>;
-
-pub fn model_judge(ctx: Arc<Ctx>) -> Judge {
-    Arc::new(move |c: JudgeCall| {
-        let ctx = ctx.clone();
-        Box::pin(async move {
-            let model = ctx.config().models.judge.clone();
-            let out = tting_os_model::run_json(tting_os_model::ModelCall {
-                model: &model,
-                system: &c.system,
-                input: &c.input,
-                schema: &c.schema,
-                timeout: JUDGE_TIMEOUT,
-            })
-            .await?;
-            Ok(out.value)
-        })
-    })
-}
-
 /// 감시 판정에 필요한 것 묶음.
 #[derive(Clone)]
 pub struct Watcher {
     pub ctx: Arc<Ctx>,
-    pub judge: Judge,
+    pub model: Arc<dyn JsonModel>,
 }
 
 fn daily_cap(ctx: &Ctx) -> i64 {
@@ -329,8 +299,9 @@ fn daily_cap(ctx: &Ctx) -> i64 {
 async fn models_used_today(pool: &PgPool) -> AppResult<i64> {
     let (n,): (i64,) = sqlx::query_as(
         "SELECT COALESCE(SUM(CASE WHEN model_used THEN 1 ELSE 0 END),0)::bigint FROM watch_checks
-         WHERE checked_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul'",
+         WHERE checked_at >= date_trunc('day', now() AT TIME ZONE $1) AT TIME ZONE $1",
     )
+    .bind(tting_os_base::time::TZ_NAME)
     .fetch_one(pool)
     .await
     .map_err(db_err)?;
@@ -350,8 +321,22 @@ pub struct CheckReport {
 
 impl Watcher {
     pub fn new(ctx: Arc<Ctx>) -> Self {
-        let judge = model_judge(ctx.clone());
-        Self { ctx, judge }
+        Self {
+            ctx,
+            model: Arc::new(LiveModel),
+        }
+    }
+
+    async fn judge(&self, system: &str, input: &str, schema: &Value) -> AppResult<Value> {
+        let model = self.ctx.config().models.judge;
+        let call = ModelCall {
+            model: &model,
+            system,
+            input,
+            schema,
+            timeout: JUDGE_TIMEOUT,
+        };
+        Ok(self.model.run(call).await?.value)
     }
 
     fn prompt(&self, key: &str, slots: &tting_os_skills::Slots) -> AppResult<(String, Value)> {
@@ -420,8 +405,8 @@ impl Watcher {
         for r in refs(pool, &w.id).await?.into_iter().filter(|r| r.enabled) {
             let fetched = fetch::fetch(&self.ctx, &r.kind, &r.url).await;
             let raw = match fetched {
-                Ok(Fetched::Content(c)) => c,
-                Ok(Fetched::Skip(why)) => {
+                Ok(Read::Content(c)) => c,
+                Ok(Read::Skip(why)) => {
                     rep.skipped.push(format!("{}: {why}", r.url));
                     continue;
                 }
@@ -479,12 +464,7 @@ impl Watcher {
             used += 1;
             rep.model_calls += 1;
             model_used = true;
-            let v = (self.judge)(JudgeCall {
-                system,
-                input: diff,
-                schema,
-            })
-            .await?;
+            let v = self.judge(&system, &diff, &schema).await?;
             let summary = v["summary"].as_str().unwrap_or("").trim().to_string();
             if v["material"] == false || summary.is_empty() {
                 continue;
@@ -594,20 +574,15 @@ impl Watcher {
     async fn summarize_link(&self, title: &str, link: &str) -> AppResult<String> {
         let kind = fetch::kind_of(link);
         let text = match fetch::fetch(&self.ctx, kind, link).await? {
-            Fetched::Content(c) => tting_os_scrub::scrub(&normalize::normalize(kind, &c)),
-            Fetched::Skip(why) => return Err(AppError::unavailable(why)),
+            Read::Content(c) => tting_os_scrub::scrub(&normalize::normalize(kind, &c)),
+            Read::Skip(why) => return Err(AppError::unavailable(why)),
         };
-        let input: String = text.chars().take(MODEL_INPUT_CHARS).collect();
+        let input = clip(&text, MODEL_INPUT_CHARS);
         let (system, schema) = self.prompt(
             "link",
             &tting_os_skills::slots! {"title" => title, "url" => link},
         )?;
-        let v = (self.judge)(JudgeCall {
-            system,
-            input,
-            schema,
-        })
-        .await?;
+        let v = self.judge(&system, &input, &schema).await?;
         Ok(v["summary"].as_str().unwrap_or("").trim().to_string())
     }
 
@@ -624,7 +599,7 @@ impl Watcher {
         let watch_meta =
             json!({"watch_id": w.id, "url": url, "link": link, "checked_at": now, "seen": false});
         let title = match link {
-            Some(l) => format!("새 링크 요약: {}", l.chars().take(80).collect::<String>()),
+            Some(l) => format!("새 링크 요약: {}", clip(l, 80)),
             None => "원문이 바뀌었습니다".to_string(),
         };
         tting_os_app::tasks::create(
@@ -656,7 +631,7 @@ impl Watcher {
             "notice",
             json!({"text": format!("{} — {}", task.title.as_deref().unwrap_or(""), summary.lines().next().unwrap_or("")), "level": "info", "route": format!("/tasks/{}", to_ref(&task.id))}),
         );
-        self.ctx.events.emit("changed", json!({"scope": "tasks"}));
+        self.ctx.events.changed("tasks");
         Ok(())
     }
 }
@@ -682,10 +657,11 @@ struct IdArgs {
 
 async fn with_detail(pool: &PgPool, w: Watch) -> AppResult<Value> {
     let rs = refs(pool, &w.id).await?;
-    let task = tting_os_app::tasks::get(pool, &w.task_id)
-        .await
-        .ok()
-        .map(|t| t.to_json());
+    let task = match tting_os_app::tasks::get(pool, &w.task_id).await {
+        Ok(t) => Some(t.to_json()),
+        Err(AppError::NotFound(_)) => None,
+        Err(e) => return Err(e),
+    };
     let mut v = serde_json::to_value(&w)?;
     if let Value::Object(m) = &mut v {
         m.insert("task".into(), task.unwrap_or(Value::Null));
@@ -699,13 +675,14 @@ async fn check_now(ctx: Arc<Ctx>, key: &str) -> AppResult<CheckReport> {
     let pool = ctx.app()?;
     let id = match get(pool, key).await {
         Ok(w) => w.id,
-        Err(_) => {
+        Err(AppError::NotFound(_)) => {
             let t = parse_ref(key)?;
             for_task(pool, &t)
                 .await?
                 .ok_or_else(|| AppError::not_found(format!("watch {key}")))?
                 .id
         }
+        Err(e) => return Err(e),
     };
     Watcher::new(ctx).check(&id).await
 }
@@ -724,24 +701,19 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "watch.set", |c, a: SetArgs| async move {
         let pool = c.app()?;
         let w = set(pool, &parse_ref(&a.r#ref)?, &a.state).await?;
-        c.events.emit("changed", json!({"scope": "watch"}));
+        c.events.changed("watch");
         with_detail(pool, w).await
     });
     r.handle(&ctx, "watch.add", |c, a: AddArgs| async move {
         let pool = c.app()?;
         let w = add(pool, &parse_ref(&a.r#ref)?, a.url.as_deref()).await?;
-        c.events.emit("changed", json!({"scope": "watch"}));
+        c.events.changed("watch");
         with_detail(pool, w).await
     });
     r.handle(&ctx, "watch.check_now", |c, a: IdArgs| async move {
         check_now(c, &a.id).await
     });
     r
-}
-
-/// 앱 MCP 도구 없음 (Watch 는 화면·루프로만 움직인다).
-pub fn tools(_ctx: Arc<Ctx>, _reg: &mut ToolRegistry) -> AppResult<()> {
-    Ok(())
 }
 
 /// 설정 `loops.watch` 간격(기본 1분) 루프.

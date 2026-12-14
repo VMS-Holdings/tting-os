@@ -1,4 +1,4 @@
-//! GitHub REST 검색으로 등록된 project 저장소의 PR · 이슈 · 커밋 · 리뷰 요청 (b06 §2-3). `gh` CLI 는 쓰지 않는다.
+//! GitHub REST 검색으로 등록된 project 저장소의 PR · 이슈 · 커밋 · 리뷰 요청.
 //! 수집 대상은 `config.yml` `workspaces[].projects[].git.url` 의 GitHub 저장소뿐이고, 구독은 (계정, 저장소, 명부 사람)마다 하나다.
 
 use std::sync::LazyLock;
@@ -7,12 +7,12 @@ use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use regex::Regex;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
+use tting_os_base::AppResult;
 use tting_os_store::items::{self, Item, NewItem};
 use tting_os_store::ops;
 
 use crate::Collector;
-use crate::common::{parse_time, ptr_str, record_link_refs, save, target_activity};
+use crate::common::{parse_time, ptr_str, query, record_link_refs, save, target_activity};
 use crate::env::{Account, CollectEnv, Report};
 
 static LINEAR_KEY: LazyLock<Regex> =
@@ -28,43 +28,30 @@ fn take_items(mut v: Value) -> Vec<Value> {
     }
 }
 
-fn api_base() -> String {
+pub(crate) fn api_base() -> String {
     std::env::var("TTING_OS_GITHUB_API_URL").unwrap_or_else(|_| "https://api.github.com".into())
 }
 
-/// 검색어 인코딩 (공백 → `+`). `:` · `/` 는 그대로 둔다.
-fn encode_q(q: &str) -> String {
-    q.chars()
-        .map(|c| match c {
-            ' ' => "+".to_string(),
-            c if c.is_ascii_alphanumeric() || matches!(c, ':' | '/' | '-' | '_' | '.' | '@') => {
-                c.to_string()
-            }
-            c => {
-                let mut b = [0u8; 4];
-                c.encode_utf8(&mut b)
-                    .bytes()
-                    .map(|x| format!("%{x:02X}"))
-                    .collect()
-            }
-        })
-        .collect()
-}
-
-async fn search(env: &CollectEnv, token: &str, path: &str, q: &str) -> AppResult<Value> {
-    let url = format!("{}/{path}?q={}&per_page=100", api_base(), encode_q(q));
-    let headers = [
+pub(crate) fn headers(token: &str) -> [(String, String); 3] {
+    [
         ("Authorization".to_string(), format!("Bearer {token}")),
         (
             "Accept".to_string(),
             "application/vnd.github+json".to_string(),
         ),
         ("User-Agent".to_string(), "tting-os".to_string()),
-    ];
-    env.http.request("GET", &url, &headers, None).await
+    ]
 }
 
-/// git 주소 → `owner/name` (github.com 만).
+async fn search(env: &CollectEnv, token: &str, path: &str, q: &str) -> AppResult<Value> {
+    let url = format!(
+        "{}/{path}?{}",
+        api_base(),
+        query(&[("q", q), ("per_page", "100")])
+    );
+    env.http.request("GET", &url, &headers(token), None).await
+}
+
 pub fn github_repo(url: &str) -> Option<String> {
     let u = url.trim().trim_end_matches('/').trim_end_matches(".git");
     let rest = u
@@ -118,11 +105,7 @@ impl Collector for GitHub {
             rep.note = Some("no GitHub project repositories in config.yml".into());
             return Ok(());
         }
-        let token = env
-            .secrets
-            .get(&acc.name)
-            .await
-            .ok_or_else(|| AppError::unavailable(crate::missing_token_note(&acc.name)))?;
+        let token = env.tokens.access_token(&acc.name, None).await?;
         for repo in &repos {
             for login in &people {
                 let scope = format!("{repo}:{login}");
@@ -195,7 +178,7 @@ async fn save_issue(
                 .to_string()
         })
         .unwrap_or_default();
-    // 검색 결과에 다른 저장소가 섞여 와도 저장하지 않는다 (b06 §8 시나리오 4).
+    // 검색 결과에 다른 저장소가 섞여 와도 저장하지 않는다.
     if !repo.eq_ignore_ascii_case(want_repo) {
         rep.bump("dropped_repo");
         return Ok(None);

@@ -35,6 +35,9 @@ static BY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(ai\.tting/[0-9a-f]{7,40}|[a-z0-9][a-z0-9._-]*/[0-9a-f]{7,40}|claude-code/[A-Za-z0-9._:\[\]-]+|human:[A-Za-z0-9._-]+|process:[A-Za-z0-9._-]+)$").unwrap()
 });
 
+/// 일화 문서 `state` 중 끝난 일. 작업 일화를 쓰는 보강과 색인 계층을 정하는 kg 가 같이 본다.
+pub const CLOSED_STATES: [&str; 5] = ["done", "canceled", "cancelled", "closed", "merged"];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
@@ -307,43 +310,6 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// 상대 링크 간선 (`vault links`).
-#[derive(Debug, Clone, Serialize)]
-pub struct LinkEdge {
-    pub src: String,
-    pub dst: String,
-    pub text: String,
-    pub exists: bool,
-}
-
-pub fn vault_links(vault_dir: &Path) -> Vec<LinkEdge> {
-    let mut out = Vec::new();
-    for b in vault_bundles(vault_dir) {
-        for rel in bundle_md_files(vault_dir, &b) {
-            if !is_concept(&rel) {
-                continue;
-            }
-            let Ok(text) = std::fs::read_to_string(vault_dir.join(&rel)) else {
-                continue;
-            };
-            let (_, body) = fm::split(&text);
-            let (links, _) = scan_links(body);
-            for l in links {
-                if let Some(dst) = resolve(parent_dir(&rel), &l.target) {
-                    let exists = vault_dir.join(&dst).exists();
-                    out.push(LinkEdge {
-                        src: rel.clone(),
-                        dst,
-                        text: l.text,
-                        exists,
-                    });
-                }
-            }
-        }
-    }
-    out
-}
-
 #[derive(Debug, Clone, Default)]
 struct ConceptMeta {
     pub file: String,
@@ -572,15 +538,6 @@ fn check_index_json(c: &mut Checker, name: &str) {
                     "index_json",
                     format!("name `{n}` 이 vault 이름 `{name}` 과 다릅니다"),
                 );
-            }
-            for k in crate::index_json::REMOTE_ONLY {
-                if v.get(k).is_some() {
-                    c.warn(
-                        "index.json",
-                        "index_json",
-                        format!("원격 전용 필드 `{k}` 가 로컬 사본에 있습니다"),
-                    );
-                }
             }
             if let Some(topics) = v.get("topics").and_then(|t| t.as_object()) {
                 let kdir = c.vault_dir.join("knowledge");

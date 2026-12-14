@@ -4,27 +4,31 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-/// 원격 S3 `index.json` 에만 두는 필드.
-pub const REMOTE_ONLY: [&str; 4] = ["user", "updated_at", "dts", "files"];
-
-const KNOWN: [(&str, &str, bool); 4] = [
+const KNOWN: [(&str, &str, bool); 3] = [
     ("knowledge", "현재의 사실", true),
     ("user", "명부 사람별 업무 메모리", true),
-    ("repo", "main/ 의 repo 에 대한 정보", false),
     ("episodic", "일하면서 생기는 기록", false),
 ];
 
-/// 로컬 사본 내용. 기존 categories·topics 는 보존하고, 없는 것만 채운다.
-pub fn build_vault_index(vault_dir: &Path, name: &str, title: Option<&str>) -> Value {
-    let existing: Map<String, Value> = std::fs::read_to_string(vault_dir.join("index.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default();
-    let mut out = existing.clone();
-    for k in REMOTE_ONLY {
-        out.remove(k);
+/// vault 폴더의 `index.json` 객체. 없거나 깨졌으면 빈 객체(다음 쓰기가 새로 만든다).
+pub fn read_index(vault_dir: &Path) -> Map<String, Value> {
+    let path = vault_dir.join("index.json");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Map::new();
+    };
+    match serde_json::from_str::<Value>(&text) {
+        Ok(Value::Object(m)) => m,
+        _ => {
+            tracing::warn!(path = %path.display(), "index.json is not a json object, rewriting");
+            Map::new()
+        }
     }
+}
+
+/// 기존 categories · topics 는 보존하고, 없는 것만 채운다.
+pub fn build_vault_index(vault_dir: &Path, name: &str, title: Option<&str>) -> Value {
+    let existing = read_index(vault_dir);
+    let mut out = existing.clone();
     out.insert("name".into(), json!(name));
     if let Some(t) = title {
         out.insert("title".into(), json!(t));
@@ -84,19 +88,12 @@ pub fn write_json(path: &Path, v: &Value) -> std::io::Result<bool> {
     Ok(true)
 }
 
-/// 루트 `~/.tting/vault/index.json` — vault 목록.
-pub fn build_root_index(vaults: &[(String, String)]) -> Value {
-    json!({
-        "vaults": vaults.iter().map(|(n, t)| json!({"name": n, "title": t})).collect::<Vec<_>>()
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn preserves_topics_and_strips_remote() {
+    fn preserves_topics() {
         let d = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(d.path().join("knowledge/ads")).unwrap();
         std::fs::create_dir_all(d.path().join("episodic")).unwrap();
@@ -108,7 +105,6 @@ mod tests {
         let v = build_vault_index(d.path(), "w", Some("window"));
         assert_eq!(v["topics"]["x"], "설명");
         assert_eq!(v["topics"]["ads"], "");
-        assert!(v.get("files").is_none() && v.get("user").is_none());
         assert_eq!(v["categories"].as_array().unwrap().len(), 2);
     }
 }

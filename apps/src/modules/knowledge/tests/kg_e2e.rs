@@ -455,7 +455,7 @@ async fn fixture_vault_end_to_end() {
     let report = tting_os_vault::okf::check_vault(
         &ctx.paths.vault_root().join("work"),
         "work",
-        tting_os_vault::today(),
+        tting_os_base::time::today_kst(),
     );
     assert!(report.ok, "확정 후에도 OKF 검사 통과: {:#?}", report.errors);
     let n: i64 = sqlx::query_scalar(
