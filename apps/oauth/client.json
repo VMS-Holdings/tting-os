@@ -2,7 +2,7 @@
   "client_id": "https://os.tting.ai/oauth/client.json",
   "client_name": "tting-os",
   "client_uri": "https://os.tting.ai",
-  "redirect_uris": ["http://127.0.0.1/oauth/callback"],
+  "redirect_uris": ["http://127.0.0.1/oauth/callback", "http://127.0.0.1:7990/oauth/callback"],
   "grant_types": ["authorization_code", "refresh_token"],
   "response_types": ["code"],
   "token_endpoint_auth_method": "none",
