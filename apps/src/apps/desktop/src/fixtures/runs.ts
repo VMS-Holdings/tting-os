@@ -4,7 +4,7 @@ import type { LiveItem, LiveKind, LiveTask, PreviewComment, Run, TurnItem, TurnK
 import { ANSWERING, APPROVALS, push, simulateReply } from './chat-data'
 import { connections } from './accounts'
 import { requestsIn } from './app'
-import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, TASKS, workspaceOf } from './data'
+import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, taskOf, TASKS, workspaceOf } from './data'
 import { waitingMails } from './mail'
 import { FixtureError, type Handlers } from './types'
 
@@ -119,7 +119,7 @@ function liveWork(workspace: string | undefined): LiveItem[] {
   for (const sid of ANSWERING) {
     const s = SESSIONS.find((x) => x.id === sid)
     if (!s || s.kind === 'run' || APPROVALS.get(sid)?.length) continue
-    items.push({ kind: 'chat', state: 'working', title: s.title, model: s.model, at: s.last_at, run: null, route: s.task_ref ? { screen: 'rooms', task: s.task_ref } : { screen: 'chats', session: sid } })
+    items.push({ kind: 'chat', state: 'working', title: (s.task_id && findTask(s.task_id)?.title) || s.title, model: s.model, at: s.last_at, run: null, route: s.task_ref ? { screen: 'rooms', task: s.task_ref } : { screen: 'chats', session: sid } })
   }
   if (!EMPTY) {
     items.push({ kind: 'collect', state: 'working', title: 'Notion', model: null, at: iso(3), run: null, route: { screen: 'graph' } })
@@ -188,6 +188,7 @@ export default {
       kind: 'run',
       task_id: tid,
       task_ref: `#${tid}`,
+      ...taskOf(tid),
       date: day(0),
       title: note.slice(0, 30),
       model: m,
