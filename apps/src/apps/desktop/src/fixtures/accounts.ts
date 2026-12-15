@@ -46,7 +46,7 @@ const account = (p: ConnectionProvider, name: string, identity: string, extra: P
 const PROVIDERS: ConnectionProvider[] = [
   provider('notion', 'https://mcp.notion.com/mcp', 'notion', false, apiKey('notion')),
   provider('linear', 'https://mcp.linear.app/mcp', 'linear', false, apiKey('linear')),
-  provider('atlassian', 'https://mcp.atlassian.com/v1/mcp', 'jira'),
+  provider('atlassian', 'https://mcp.atlassian.com/v2/mcp', 'jira'),
   provider('github', 'https://api.githubcopilot.com/mcp/', 'github', false, apiKey('github')),
   provider('slack', 'https://mcp.slack.com/mcp', 'slack', true, apiKey('slack')),
   {
