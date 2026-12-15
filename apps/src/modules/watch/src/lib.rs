@@ -503,6 +503,15 @@ struct IdArgs {
     id: String,
 }
 
+/// 지켜보기마다 할 일 · 링크를 붙인 것 (`watch.list`).
+pub async fn list(pool: &Store, state: Option<&str>) -> AppResult<Vec<Value>> {
+    let mut items = Vec::new();
+    for w in model::list(pool, state).await? {
+        items.push(with_detail(pool, w).await?);
+    }
+    Ok(items)
+}
+
 async fn with_detail(pool: &Store, w: Watch) -> AppResult<Value> {
     let rs = refs(pool, &w.id).await?;
     let task = match tting_os_app::tasks::get(pool, &w.task_id).await {
@@ -577,12 +586,7 @@ async fn check_now(ctx: Arc<Ctx>, key: &str) -> AppResult<Value> {
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "watch.list", |c, a: ListArgs| async move {
-        let pool = c.app_sqlite()?;
-        let mut items = Vec::new();
-        for w in model::list(pool, a.state.as_deref()).await? {
-            items.push(with_detail(pool, w).await?);
-        }
-        Ok(json!({"items": items}))
+        Ok(json!({"items": list(c.app_sqlite()?, a.state.as_deref()).await?}))
     });
     r.handle(&ctx, "watch.set", |c, a: SetArgs| async move {
         let pool = c.app_sqlite()?;

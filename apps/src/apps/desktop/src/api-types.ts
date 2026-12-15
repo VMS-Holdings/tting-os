@@ -347,6 +347,15 @@ export interface SearchHit {
 const SEARCH_SECTIONS = ['knowledge', 'tasks', 'runs', 'chats', 'days', 'memos', 'pages'] as const
 export type SearchSection = (typeof SEARCH_SECTIONS)[number]
 
+/** `app.find`: 이름으로 찾는 것. `snippet` 은 보낸 사람 · 계정 · 링크 · 지시 */
+export interface FoundHit extends SearchHit {
+  kind?: 'project' | 'folder' | 'watch' | 'schedule' | 'job'
+  /** 받은 메일이 온 때 */
+  at?: string
+}
+const FOUND_SECTIONS = ['folders', 'people', 'mails', 'automations'] as const
+export type FoundSection = (typeof FOUND_SECTIONS)[number]
+
 export type RoomKind = 'task' | 'free' | 'app' | 'run' | 'all'
 
 export interface Session {

@@ -44,6 +44,7 @@ export function SettingsRow({
   className,
   htmlFor,
   onClick,
+  selected,
   ...rest
 }: {
   label?: React.ReactNode
@@ -54,6 +55,7 @@ export function SettingsRow({
   className?: string
   htmlFor?: string
   onClick?: () => void
+  selected?: boolean
 } & { [data: `data-${string}`]: string }) {
   const head = (
     <div className={cn('flex items-center justify-between gap-4', !below && 'px-4 py-3', !below && className)}>
@@ -89,7 +91,7 @@ export function SettingsRow({
       {...rest}
       role="button"
       tabIndex={0}
-      className="cursor-default first:rounded-t-xl last:rounded-b-xl hover:bg-hover focus-visible:-outline-offset-2"
+      className={cn('cursor-default first:rounded-t-xl last:rounded-b-xl hover:bg-hover focus-visible:-outline-offset-2', selected && 'bg-selected')}
       onClick={onClick}
       onKeyDown={(e) => {
         if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {

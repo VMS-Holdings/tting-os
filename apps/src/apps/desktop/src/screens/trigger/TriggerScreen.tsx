@@ -33,6 +33,7 @@ import * as React from 'react'
 import { HEAD_LABEL_BUSY, Screen } from '../../parts/screen'
 import type { Schedule, WatchWithTask } from '../../api-types'
 import { ago, hhmm, useT } from '../../i18n'
+import { useTargetRow } from '../../parts/target-row'
 import { sourceName } from '../../parts/task'
 import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps, taskRoute } from '../../shell/nav'
@@ -52,6 +53,7 @@ export default function TriggerScreen({ route, active }: ScreenProps) {
   const tab = route.tab === 'scheduler' || route.tab === 'loops' ? route.tab : 'watch'
   const watches = useLatest('watch.list', {}, { active, scopes: ['watch'] })
   const schedules = useSchedules(active)
+  useTargetRow(route.ref, !!(tab === 'watch' ? watches.data : schedules.data))
   const [adding, setAdding] = React.useState(false)
   const [editing, setEditing] = React.useState<Partial<Schedule> | null>(null)
   const [bulk, setBulk] = React.useState(false)
@@ -117,7 +119,7 @@ export default function TriggerScreen({ route, active }: ScreenProps) {
                       {list.length ? (
                         <Card className="p-1">
                           {list.map((w) => (
-                            <WatchRow key={w.id} w={w} reload={watches.reload} />
+                            <WatchRow key={w.id} w={w} picked={w.id === route.ref} reload={watches.reload} />
                           ))}
                         </Card>
                       ) : (
@@ -131,9 +133,9 @@ export default function TriggerScreen({ route, active }: ScreenProps) {
           </TabsContent>
           <TabsContent value="scheduler" className="flex flex-col gap-6">
             <Section title={t('batch.schedules')} actions={<span className="text-meta text-ink2">{t('batch.schedules_hint')}</span>}>
-              <ScheduleList q={schedules} active={active} onEdit={setEditing} />
+              <ScheduleList q={schedules} active={active} picked={route.ref} onEdit={setEditing} />
             </Section>
-            <JobsSection active={active && tab === 'scheduler'} />
+            <JobsSection active={active && tab === 'scheduler'} picked={route.ref} />
           </TabsContent>
           <TabsContent value="loops">
             <LoopsSection />
@@ -157,7 +159,7 @@ function scheduleLabel(s: string | null | undefined, t: ReturnType<typeof useT>)
   return s
 }
 
-function WatchRow({ w, reload }: { w: WatchWithTask; reload: () => void }) {
+function WatchRow({ w, picked, reload }: { w: WatchWithTask; picked: boolean; reload: () => void }) {
   const t = useT()
   const [del, setDel] = React.useState(false)
   const set = async (state: 'wait' | 'pause' | 'delete', done: Parameters<typeof t>[0]) => {
@@ -173,6 +175,8 @@ function WatchRow({ w, reload }: { w: WatchWithTask; reload: () => void }) {
   return (
     <>
       <ListRow
+        data-row={w.id}
+        selected={picked}
         leading={<Dot tone={w.last_error ? 'danger' : w.state === 'wait' ? 'ink' : w.state === 'done' ? 'done' : 'idle'} pulse={w.state === 'wait' && !w.last_error} label={w.last_error ?? t(`trigger.state_${w.state}`)} />}
         title={
           <span className="flex items-center gap-2">
