@@ -436,7 +436,7 @@ export function FloatTarget({ children, className, ref, ...p }: React.ComponentP
   )
 }
 
-/** 대화 입력칸. Enter 보내기, Shift+Enter 줄바꿈 (또는 ⌘Enter 만 보내기). */
+/** 제자리 대화 입력칸 (빠른 대화 창). Enter 보내기, Shift+Enter 줄바꿈. 앱 창의 입력은 FloatComposer 하나다 */
 export function Composer({
   value,
   onChange,
@@ -444,12 +444,7 @@ export function Composer({
   onStop,
   busy,
   placeholder,
-  tools,
-  top,
-  submitOn = 'enter',
   labels,
-  disabled,
-  className,
   minRows = 2,
   ref,
 }: {
@@ -459,39 +454,26 @@ export function Composer({
   onStop?: () => void
   busy?: boolean
   placeholder?: string
-  /** 왼쪽 아래 (모델 피커 등) */
-  tools?: React.ReactNode
-  /** 입력칸 위 (중복 경고 배너 등) */
-  top?: React.ReactNode
-  submitOn?: 'enter' | 'mod-enter'
   labels: { send: string; stop: string }
-  disabled?: boolean
-  className?: string
   minRows?: number
   ref?: React.Ref<HTMLTextAreaElement>
 }) {
   return (
-    <div className={cn('flex min-h-0 flex-col rounded-lg border border-input bg-panel focus-within:border-ring', className)}>
-      {top ? <div className="flex min-h-0 flex-col px-2 pt-2">{top}</div> : null}
+    <div className="flex min-h-0 flex-col rounded-lg border border-input bg-panel focus-within:border-ring">
       <textarea
         ref={ref}
         value={value}
         rows={minRows}
-        disabled={disabled}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
-          const mod = e.metaKey || e.ctrlKey
-          if ((submitOn === 'enter' && !e.shiftKey) || (submitOn === 'mod-enter' && mod)) {
-            e.preventDefault()
-            if (value.trim()) onSubmit()
-          }
+          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+          e.preventDefault()
+          if (value.trim()) onSubmit()
         }}
         className="block max-h-60 min-h-0 w-full shrink-0 resize-none bg-transparent px-3 pt-2.5 text-sub text-ink outline-none [field-sizing:content] placeholder:text-ink2"
       />
-      <div className="flex shrink-0 items-center gap-2 px-2 pb-2">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">{tools}</div>
+      <div className="flex shrink-0 justify-end px-2 pb-2">
         {busy && onStop ? (
           <button
             type="button"
@@ -505,7 +487,7 @@ export function Composer({
           <button
             type="button"
             aria-label={labels.send}
-            disabled={disabled || !value.trim()}
+            disabled={!value.trim()}
             onClick={onSubmit}
             className="tap-target inline-flex size-7 cursor-default items-center justify-center rounded-md bg-ink text-bg hover:opacity-90 disabled:opacity-30"
           >

@@ -42,7 +42,7 @@ The three tabs are three ways to look at your tasks. Switch with the number keys
 - One row has the count, the filters (status, topic, assignee, due date, project, search) and the view switch: Board, List and plugin views. In a narrow window, assignee, due date and project sit behind one **Filter** button.
 - Set the assignee, due date and project with the buttons in the input or from a card's `⋯` menu. Type `@name` in the title and, if that person is in People, the app offers them as the assignee.
 - Drag a card to change its status. **+ Task** under a column adds one there.
-- A card shows when a Run is working, or when it waits for your approval, your answer or your review.
+- A task is marked Working, Needs approval, Question waiting or Review result. The same badge shows on the board and the list, in the room list and the room head of Chatting, on Today, in People, in Explorer and under the running work.
 - **Combine tasks** lets you pick two or more cards and choose the one to keep.
 
 ## New task
@@ -64,7 +64,7 @@ On Task and in Explorer you pick on that screen. On any other screen a window op
 ![The task room: assignee, due date, project and an approval card](shots/room.en.png)
 
 - Click a card to open its room in Chatting. Change the assignee, due date and project right in the head. A task with no assignee is yours.
-- What you write in the input below goes to the AI in this room. Click **Send to** in the input to switch to another room or to a new task. Files attached to the task are under **Attachments** in the room head.
+- What you write in the input below goes to the AI in this room; with a Run open on the right, it goes to that Run. Click **Send to** in the input to switch to this task's chat, another room or a new task. Files attached to the task are under **Attachments** in the room head.
 - A task that came from outside, such as Linear, changes here only. The original stays as it is.
 - Before the agent uses a tool it shows an **approval card** that says what it wants to do. **Show the raw request** opens what the tool received.
 

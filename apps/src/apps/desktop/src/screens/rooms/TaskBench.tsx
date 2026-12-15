@@ -9,7 +9,7 @@ import { RunBench } from './RunBench'
 import { RunList } from './RunList'
 import { RoomHeadActions } from './RoomHead'
 import { TaskHead } from './TaskHead'
-import { useSession } from './useSession'
+import { useChatTarget, useSession } from './useSession'
 
 const HEAD_HEIGHT = 184
 const HEAD_MIN = 112
@@ -45,6 +45,22 @@ export function TaskBench({ taskRef, live, runId, seq, active }: { taskRef: stri
     return act('chat.send', { session: id, text, ...(files.length ? { files } : {}) })
   }
 
+  useChatTarget(
+    view,
+    active
+      ? {
+          key: `task:${taskRef}`,
+          label: detail.data?.item.title ?? taskRef,
+          placeholder: t('chat.task_chat_placeholder'),
+          session: room,
+          models: agents.data?.chat_models,
+          send,
+          stop: room ? () => void act('chat.stop', { session: room.id }) : undefined,
+          onModelChanged: rooms.reload,
+        }
+      : null,
+  )
+
   const run = runId ? runs.data?.items.find((r) => r.id === runId) : undefined
   const expanded = !!run
 
@@ -58,21 +74,7 @@ export function TaskBench({ taskRef, live, runId, seq, active }: { taskRef: stri
         <div className="flex h-full min-h-0 flex-col">
           <PaneHead title={t('chat.task_chat')} actions={room ? <RoomHeadActions session={room} /> : undefined} />
           <div className="min-h-0 flex-1">
-            <ChatPane
-              target={detail.data?.item.title ?? taskRef}
-              active={active}
-              draftKey={`task:${taskRef}`}
-              session={room?.id ?? null}
-              view={view}
-              meta={room}
-              models={agents.data?.chat_models}
-              placeholder={t('chat.task_chat_placeholder')}
-              emptyTitle={t('chat.task_chat_empty')}
-              highlightSeq={seq}
-              onSend={send}
-              onStop={room ? () => void act('chat.stop', { session: room.id }) : undefined}
-              onModelChanged={rooms.reload}
-            />
+            <ChatPane session={room?.id ?? null} view={view} emptyTitle={t('chat.task_chat_empty')} highlightSeq={seq} />
           </div>
         </div>
       </SplitPanel>

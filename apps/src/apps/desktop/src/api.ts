@@ -113,7 +113,7 @@ interface Methods {
     Ws & { status?: string; topic?: string; q?: string; refs?: string[]; note: string; role?: string; model?: string; limit?: number },
     T.StartManyResult,
   ]
-  'runs.reply': [{ run: string; text: string }, Ok]
+  'runs.reply': [{ run: string; text: string; files?: string[] }, Ok]
   'runs.stop': [{ run: string }, Ok]
   'runs.restart': [{ run: string }, Ok]
   'runs.restart_session': [{ run: string }, Ok]

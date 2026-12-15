@@ -5,6 +5,7 @@ import { ANSWERING, APPROVALS, push, simulateReply } from './chat-data'
 import { connections } from './accounts'
 import { requestsIn } from './app'
 import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, taskOf, TASKS, workspaceOf } from './data'
+import { sendFiles } from './files'
 import { waitingMails } from './mail'
 import { FixtureError, type Handlers } from './types'
 
@@ -244,10 +245,12 @@ export default {
     emitLocal({ kind: 'changed', data: { scope: 'runs' } })
     return r
   },
-  'runs.reply': ({ run, text }) => {
+  'runs.reply': ({ run, text, files }) => {
     const r = get(run)
     if (!r.session_id) throw new FixtureError('conflict', 'Run has no session')
-    push(r.session_id, 'user', text)
+    const sent = sendFiles(r.session_id, files)
+    push(r.session_id, 'user', text, sent.length ? { files: sent } : {})
+    r.pending_result = false
     if (r.state === 'waiting' || r.state === 'done') setState(r, 'working')
     simulateReply(r.session_id, 'On it. I\'ll post the result again once the changes are done.')
     return { ok: true }
