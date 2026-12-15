@@ -71,10 +71,59 @@ export interface Item {
 }
 
 export interface TodayResult {
-  summary: { requests: number; check: number; waiting: number }
-  board: Record<BoardColumn, Item[]>
+  /** 예정 · 진행 중 가운데 오늘 볼 내 할 일. `total` 은 줄이기 전 수 */
+  todo: { items: Item[]; total: number }
   waiting: Item[]
   scrum: { morning: string | null; evening: string | null }
+}
+
+export type TurnKind = 'approval' | 'question' | 'result' | 'finish' | 'mail' | 'reauth' | 'request'
+
+/** `app.my_turn` 한 줄: 내가 답해야 하는 것 */
+export interface TurnItem {
+  kind: TurnKind
+  /** 알림(`notices`)의 `subject` 와 같은 값 */
+  subject: string
+  title: string | null
+  task: string | null
+  /** 승인할 도구 · 받는 사람 · 요청이 온 곳 */
+  detail: string | null
+  /** 메일을 쓴 쪽: `app`(사람) · `agent` · `plugin:<id>` */
+  author?: string
+  uncertain?: boolean
+  at: string | null
+  route: RouteTarget
+}
+
+/** `app.agenda` 한 줄: 수집해 둔 오늘 일정 */
+export interface AgendaItem {
+  title: string | null
+  start: string
+  end: string | null
+  all_day: boolean
+  location: string | null
+  calendar: string | null
+  url: string | null
+  /** 나를 뺀 참석자 이름 (앞의 몇 명) */
+  people: string[]
+  more_people: number
+}
+
+export interface Agenda {
+  day: string
+  items: AgendaItem[]
+  connected: boolean
+  memory: boolean
+}
+
+export type StartStep = 'connect' | 'model' | 'task' | 'folder'
+
+/** `app.setup`: 처음 켰을 때의 「시작하기」 */
+export interface StartState {
+  show: boolean
+  steps: Record<StartStep, boolean>
+  model: { provider: string; account: string } | null
+  installed: string[]
 }
 
 interface ItemRefLink {

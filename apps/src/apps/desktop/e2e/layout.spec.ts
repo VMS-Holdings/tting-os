@@ -148,7 +148,7 @@ test('switching the workspace changes tasks, chats and today together', async ({
   await tab(page, 'Chatting').click()
   await expect(page.getByText('0 rooms')).toBeVisible()
   await tab(page, 'Today').click()
-  await expect(page.frameLocator('[data-screen="today"] iframe').getByRole('button', { name: /^Requests/ })).toContainText('0')
+  await expect(page.frameLocator('[data-screen="today"] iframe').getByTestId('today-todo')).toContainText('No tasks for today')
   await page.getByTestId('workspace-picker').click()
   await page.getByRole('menuitemradio', { name: 'acme' }).click()
   await tab(page, 'Chatting').click()

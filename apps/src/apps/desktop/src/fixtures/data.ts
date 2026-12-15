@@ -1,6 +1,11 @@
 // 고정 자료 모드의 공용 씨앗 자료. 여러 묶음(app · chat · runs · trigger …)이 같은 할 일을 가리키도록 여기 둔다.
 import type { Connection, Item, Person, Run, Session, TaskStatus } from '../api-types'
 
+/** 고정 자료의 모양: `?seed=empty` 는 처음 켠 상태(할 일도 연결도 없음), `?seed=many` 는 확인할 지식이 100건인 상태 */
+const SEED = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('seed')
+export const EMPTY = SEED === 'empty'
+export const MANY = SEED === 'many'
+
 export const NOW = Date.now()
 export const iso = (minAgo: number) => new Date(NOW - minAgo * 60000).toISOString()
 export const day = (offsetDays: number) => {
@@ -239,6 +244,8 @@ export const RUNS: Run[] = [
     finished_at: iso(50),
   }),
 ]
+
+if (EMPTY) for (const list of [TASKS, WAITING, MEMOS, SESSIONS, RUNS] as unknown[][]) list.length = 0
 
 /** People 의 연결 날짜 축 (지난 2주 · 앞으로 2주) */
 export const CONNECTIONS: Connection[] = [

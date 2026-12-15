@@ -2,6 +2,7 @@
   "title": "チャット",
   "new_chat": "新しいチャット",
   "no_rooms": "チャットがありません",
+  "no_rooms_desc": "タスクごとに、AI と話すルームが 1 つできます。",
   "pick_room": "ルームを選んでください",
   "pick_room_hint": "タスクのルームを開くと TaskBench、自由チャットを開くと会話が表示されます。",
   "yesterday": "昨日",

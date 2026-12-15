@@ -1,15 +1,19 @@
 // 고정 자료: settings · workspace · vault · outputs · doctor
 import { emitLocal } from '../api'
 import type { DoctorCheck, Notice, SettingsView, Vault, Workspace } from '../api-types'
-import { iso } from './data'
+import { EMPTY, iso } from './data'
 import { FixtureError, type Handlers } from './types'
 
 const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
 
-export const WORKSPACES: Workspace[] = [
-  { name: 'acme', projects: [{ name: 'ads-billing' }, { name: 'web' }, { name: 'audience' }] },
-  { name: 'side', projects: [] },
-]
+export const WORKSPACES: Workspace[] = EMPTY
+  ? [{ name: 'acme', projects: [] }]
+  : [
+      { name: 'acme', projects: [{ name: 'ads-billing' }, { name: 'web' }, { name: 'audience' }] },
+      { name: 'side', projects: [] },
+    ]
+
+export const hasProject = (): boolean => WORKSPACES.some((w) => w.projects.length > 0)
 
 const RAW = `# ~/.tting/config.yml
 language: en
@@ -83,6 +87,8 @@ const NOTICES: Notice[] = [
   { id: 'N3', kind: 'mail', key: 'server.notice.mail_draft_ready', vars: { subject: 'Re: Quote for the Q1 rollout' }, level: 'info', route: { screen: 'mail' }, at: iso(60), read: false },
   { id: 'N4', kind: 'work', key: 'server.notice.job_done', vars: { title: 'Morning summary' }, level: 'ok', route: { screen: 'settings', tab: 'batch' }, at: iso(180), read: true },
 ]
+
+if (EMPTY) NOTICES.length = 0
 
 export default {
   'notices.list': ({ limit = 30 }) => ({ items: NOTICES.slice(0, limit), unread: NOTICES.filter((n) => !n.read).length }),

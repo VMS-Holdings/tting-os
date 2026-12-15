@@ -2,6 +2,7 @@
   "title": "Chats",
   "new_chat": "Novo chat",
   "no_rooms": "Nenhum chat ainda",
+  "no_rooms_desc": "Cada tarefa ganha uma sala onde você conversa com a IA.",
   "pick_room": "Escolha uma sala",
   "pick_room_hint": "Abra uma sala de tarefa para ver o TaskBench, ou um chat livre.",
   "yesterday": "Ontem",

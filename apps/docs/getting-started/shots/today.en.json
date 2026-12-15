@@ -1,0 +1,46 @@
+{
+  "width": 1280,
+  "height": 800,
+  "marks": [
+    {
+      "box": [
+        237,
+        111,
+        1022,
+        28
+      ],
+      "kind": "press",
+      "label": "Write a task"
+    },
+    {
+      "box": [
+        237,
+        233,
+        644,
+        344
+      ],
+      "kind": "look",
+      "label": "My turn"
+    },
+    {
+      "box": [
+        237,
+        623,
+        644,
+        178
+      ],
+      "kind": "look",
+      "label": "Today's tasks"
+    },
+    {
+      "box": [
+        899,
+        233,
+        361,
+        131
+      ],
+      "kind": "look",
+      "label": "Schedule"
+    }
+  ]
+}

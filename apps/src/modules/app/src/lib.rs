@@ -178,6 +178,31 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r
 }
 
+/// 오늘 화면 「내 차례」에 올라가는 할 일.
+pub struct Asking {
+    /// 끝낼지 묻는 할 일 (`meta.finish_ask`)
+    pub finish: Vec<tasks::Item>,
+    /// 밖에서 들어와 아직 아무것도 정하지 않은 할 일 (Today 의 「요청」과 같다)
+    pub requests: Vec<tasks::Item>,
+}
+
+pub async fn asking(ctx: &Ctx, workspace: Option<String>) -> AppResult<Asking> {
+    let ws = workspace_or_default(ctx, workspace);
+    let day = today_kst();
+    ctx.app_sqlite()?
+        .read(move |c| {
+            Ok(Asking {
+                finish: board::finish_asks(c, Some(&ws))?,
+                requests: board::requests(c, Some(&ws), day)?,
+            })
+        })
+        .await
+}
+
+pub async fn has_tasks(ctx: &Ctx) -> AppResult<bool> {
+    ctx.app_sqlite()?.read(tasks::any).await
+}
+
 fn save_roster(c: &Ctx, ops: &[tting_os_config::EditOp]) -> AppResult<Value> {
     tting_os_config::edit_config_file(&c.paths, None, ops)?;
     c.reload_config()?;

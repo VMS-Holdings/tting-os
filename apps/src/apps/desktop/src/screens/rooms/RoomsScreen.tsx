@@ -7,6 +7,7 @@ import { hhmm, localDay, shortDate, useT } from '../../i18n'
 import { useChatEvents } from '../../parts/live-chat'
 import { modelLabel } from '../../parts/models'
 import { ScreenHeader } from '../../parts/screen-header'
+import { shellAction } from '../../shell/actions'
 import { act, useLatest, useServerEvent } from '../../shell/data'
 import { go, type ScreenProps, taskRoute } from '../../shell/nav'
 import { ChatPane } from './ChatPane'
@@ -41,7 +42,24 @@ export default function RoomsScreen({ route, active }: ScreenProps) {
   else if (route.session) {
     const s = rooms.data?.items.find((x) => x.id === route.session)
     main = <FreeRoom key={route.session} id={route.session} meta={s} models={agents.data?.chat_models} seq={route.seq} active={active} onChanged={rooms.reload} />
-  } else
+  } else if (rooms.data && !rooms.data.items.length)
+    main = (
+      <div data-testid="rooms-none" className="h-full">
+        <EmptyState
+          className="h-full"
+          icon={<MessagesSquare />}
+          title={t('chat.no_rooms')}
+          description={t('chat.no_rooms_desc')}
+          action={
+            <Button variant="primary" onClick={() => shellAction('new_task')}>
+              <Plus />
+              {t('tasks.first_task')}
+            </Button>
+          }
+        />
+      </div>
+    )
+  else
     main = (
       <EmptyState
         className="h-full"

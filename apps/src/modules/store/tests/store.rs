@@ -447,3 +447,64 @@ async fn item_writes_leave_outbox_rows() {
     assert_eq!(up.item.meta["thread_key"], "slack:C1:7");
     assert_eq!(up.item.tags, ["x"]);
 }
+
+/// 오늘 화면의 일정: 그 날에 걸친 것만, 하루 종일 일정이 먼저. 거둔 일정은 빠진다.
+#[tokio::test]
+async fn events_rpc_returns_the_events_of_the_range() {
+    let (t, store) = memory().await;
+    let mut gone = String::new();
+    for (sid, start, end, all_day) in [
+        (
+            "standup",
+            "2026-12-15T01:30:00Z",
+            Some("2026-12-15T02:00:00Z"),
+            false,
+        ),
+        (
+            "holiday",
+            "2026-12-14T15:00:00Z",
+            Some("2026-12-15T15:00:00Z"),
+            true,
+        ),
+        (
+            "yesterday",
+            "2026-12-14T05:00:00Z",
+            Some("2026-12-14T06:00:00Z"),
+            false,
+        ),
+        ("cancelled", "2026-12-15T05:00:00Z", None, false),
+    ] {
+        let start_at: chrono::DateTime<Utc> = start.parse().unwrap();
+        let up = items::upsert_item(
+            &store,
+            NewItem {
+                kind: "event".into(),
+                title: Some(sid.into()),
+                source: "caldav".into(),
+                source_id: sid.into(),
+                account: Some("work_cal".into()),
+                meta: json!({"start": start, "end": end, "all_day": all_day, "attendees": ["sam@acme.example"]}),
+                created_at: Some(start_at),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        if sid == "cancelled" {
+            gone = up.item.id;
+        }
+    }
+    items::retire(&store, &gone, "cancelled").await.unwrap();
+    let rpc = tting_os_store::memory_rpc(t.ctx.clone());
+    let range = json!({"from": "2026-12-14T15:00:00Z", "to": "2026-12-15T15:00:00Z"});
+    let v = rpc.call("memory.events", range).await.unwrap();
+    let titles: Vec<&str> = v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["holiday", "standup"]);
+    assert_eq!(v["items"][1]["attendees"], json!(["sam@acme.example"]));
+    assert_eq!(v["items"][1]["account"], "work_cal");
+}

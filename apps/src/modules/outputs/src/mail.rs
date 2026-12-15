@@ -811,6 +811,9 @@ async fn list(ctx: &Ctx) -> AppResult<Vec<MailRow>> {
     rows.iter().map(|r| view(&cfg, r)).collect()
 }
 
+/// 사람이 봐야 하는 메일: 보내기 전 초안과 나갔는지 모르는 것.
+const WAITING: &str = "target = 'mail' AND state IN ('held','failed')";
+
 /// 확인할 초안 수(사이드바 배지).
 async fn waiting(ctx: &Ctx) -> AppResult<i64> {
     let n = ctx
@@ -818,13 +821,59 @@ async fn waiting(ctx: &Ctx) -> AppResult<i64> {
         .read(|c| {
             first(
                 c,
-                "SELECT count(*) FROM outputs WHERE target = 'mail' AND state IN ('held','failed')",
+                &format!("SELECT count(*) FROM outputs WHERE {WAITING}"),
                 [],
                 |r| r.get(0),
             )
         })
         .await?;
     Ok(n.unwrap_or(0))
+}
+
+/// 오늘 화면 「내 차례」의 메일 한 줄. 배지와 같은 것을 센다.
+#[derive(Debug, Serialize)]
+pub struct WaitingMail {
+    pub id: String,
+    pub subject: String,
+    pub to: Vec<String>,
+    pub author: String,
+    pub task_id: Option<String>,
+    pub uncertain: bool,
+    pub created_at: DateTime<Utc>,
+}
+
+pub async fn waiting_mails(ctx: &Ctx) -> AppResult<Vec<WaitingMail>> {
+    let rows = ctx
+        .app_sqlite()?
+        .read(|c| {
+            all(
+                c,
+                &format!(
+                    "SELECT {COLS} FROM outputs WHERE {WAITING} ORDER BY created_at DESC LIMIT {LIST_MAX}"
+                ),
+                [],
+                OutputRow::from_row,
+            )
+        })
+        .await?;
+    rows.iter()
+        .map(|r| {
+            let d = draft_of(r)?;
+            Ok(WaitingMail {
+                id: r.id.clone(),
+                subject: d.subject,
+                to: d
+                    .to
+                    .into_iter()
+                    .map(|a| a.name.unwrap_or(a.email))
+                    .collect(),
+                author: d.author,
+                task_id: r.task_id.clone(),
+                uncertain: result(r, "uncertain").is_some(),
+                created_at: r.created_at,
+            })
+        })
+        .collect()
 }
 
 fn accounts(cfg: &Config) -> Vec<Value> {

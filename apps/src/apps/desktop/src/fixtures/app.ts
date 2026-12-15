@@ -1,8 +1,9 @@
 // 고정 자료: app.* (search/notes/timeline 제외) + knowledge 중복 검사 · 대기 지식
 import { emitLocal } from '../api'
-import type { BoardColumn, DuplicateCheck, Item, ItemActivity, JudgedDuplicate, KnowledgeCandidate, KnowledgeConflict, TaskStatus } from '../api-types'
-import { BOARD_COLUMNS } from '../api-types'
-import { CONNECTIONS, day, findTask, iso, MEMOS, newId, PEOPLE, RUNS, TASKS, WAITING } from './data'
+import type { AgendaItem, DuplicateCheck, Item, ItemActivity, JudgedDuplicate, KnowledgeCandidate, KnowledgeConflict, TaskStatus } from '../api-types'
+import { connections } from './accounts'
+import { CONNECTIONS, day, EMPTY, findTask, iso, MANY, MEMOS, newId, PEOPLE, RUNS, TASKS, WAITING } from './data'
+import { hasProject } from './system'
 import { FixtureError, type Handlers } from './types'
 
 const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
@@ -82,6 +83,11 @@ const CANDIDATES: KnowledgeCandidate[] = [
   },
 ]
 
+if (MANY)
+  for (let n = CANDIDATES.length + 1; n <= 100; n++)
+    CANDIDATES.push({ ...CANDIDATES[n % 2]!, id: `K5${String(n).padStart(3, '0')}`, title: `Collected fact ${n} about the ads billing pipeline`, created_at: iso(240 + n * 30) })
+if (EMPTY) CANDIDATES.length = 0
+
 const CONFLICTS: KnowledgeConflict[] = [
   {
     id: 'C6001',
@@ -105,6 +111,8 @@ const CONFLICTS: KnowledgeConflict[] = [
     b: { value: 'KRW with USD alongside', source: 'Slack #ads-global', at: day(-5) },
   },
 ]
+
+if (EMPTY) CONFLICTS.length = 0
 
 // 중복 검사 (간단한 어휘 겹침)
 
@@ -186,28 +194,61 @@ function person(raw: string): string {
 
 const isRequest = (t: Item) => (t.status === 'todo' || t.status === 'backlog') && t.source !== 'app' && !decisions.has(t.id)
 
+/** 밖에서 들어와 아직 정하지 않은 할 일 (할 일 화면의 「요청」과 오늘 화면 「내 차례」가 같이 쓴다) */
+export const requestsIn = (workspace: string | undefined): Item[] => TASKS.filter((t) => inWorkspace(t, workspace) && isRequest(t))
+
+const TODO_SHOWN = 7
+const URGENCY = ['urgent', 'high', 'medium', 'low', 'none']
+
+/** 서버 `todo_list`: 오늘 하기로 한 것, 기한이 오늘이거나 지난 것, 진행 중, 그다음 우선순위 순 */
+function todo(workspace: string | undefined): { items: Item[]; total: number } {
+  const group = (t: Item) => (t.due && t.due <= day(0) ? 0 : t.status === 'in_progress' ? 1 : 2)
+  const key = (t: Item) => [decisions.get(t.id)?.action === 'today' ? 0 : 1, group(t), URGENCY.indexOf(t.priority_level ?? 'none'), t.due ?? '9']
+  const list = TASKS.filter((t) => t.meta.person === 'alex' && !hidden(t) && inWorkspace(t, workspace) && (t.status === 'todo' || t.status === 'in_progress')).sort((a, b) => {
+    const [ka, kb] = [key(a), key(b)]
+    const at = ka.findIndex((v, i) => v !== kb[i])
+    return at < 0 ? 0 : ka[at]! < kb[at]! ? -1 : 1
+  })
+  return { items: list.slice(0, TODO_SHOWN), total: list.length }
+}
+
+const at = (hour: number, minute = 0) => {
+  const d = new Date()
+  d.setHours(hour, minute, 0, 0)
+  return d.toISOString()
+}
+const event = (title: string, start: string, end: string, o: Partial<AgendaItem> = {}): AgendaItem => ({ title, start, end, all_day: false, location: null, calendar: 'Team schedule', url: null, people: [], more_people: 0, ...o })
+const AGENDA: AgendaItem[] = EMPTY
+  ? []
+  : [
+      event('Team scrum', at(10, 30), at(10, 45)),
+      event('Q1 planning', at(14), at(15), { people: ['Sarah Brooks', 'Mike Jensen'], location: 'Room 3F' }),
+      event('Billing deploy check', at(17), at(17, 30)),
+    ]
+
+let setupClosed = false
+
 const handlers = {
-  'app.today': ({ workspace }) => {
-    const board = Object.fromEntries(BOARD_COLUMNS.map((c) => [c, [] as Item[]])) as Record<BoardColumn, Item[]>
-    for (const t of TASKS) {
-      if (t.meta.person !== 'alex' || hidden(t) || !inWorkspace(t, workspace)) continue
-      const s = t.status as BoardColumn
-      if (board[s] && board[s].length < 20) board[s].push(t)
-    }
-    return {
-      summary: {
-        requests: TASKS.filter((t) => inWorkspace(t, workspace) && isRequest(t)).length,
-        check: CANDIDATES.length + Math.min(2, CONFLICTS.length),
-        waiting: WAITING.filter((t) => inWorkspace(t, workspace)).length,
-      },
-      board,
-      waiting: WAITING.filter((t) => inWorkspace(t, workspace)),
-      scrum: { morning: savedScrum('alex', 'morning') ?? scrumText('morning'), evening: savedScrum('alex', 'evening') ?? null },
-    }
+  'app.today': ({ workspace }) => ({
+    todo: todo(workspace),
+    waiting: WAITING.filter((t) => inWorkspace(t, workspace)),
+    scrum: { morning: savedScrum('alex', 'morning') ?? (EMPTY ? null : scrumText('morning')), evening: savedScrum('alex', 'evening') ?? null },
+  }),
+
+  'app.agenda': () => ({ day: day(0), items: AGENDA, connected: connections().some((c) => c.accounts.some((a) => a.caps.includes('cal_read'))), memory: true }),
+
+  'app.setup': () => {
+    const steps = { connect: connections().length > 0, model: true, task: TASKS.length > 0, folder: hasProject() }
+    return { show: EMPTY && !setupClosed && !Object.values(steps).every(Boolean), steps, model: { provider: 'claude', account: 'work' }, installed: ['claude'] }
+  },
+
+  'app.setup_close': () => {
+    setupClosed = true
+    return { ok: true }
   },
 
   'app.tasks': ({ workspace, status, topic, q, limit, requests }) => {
-    if (requests) return { items: TASKS.filter((t) => inWorkspace(t, workspace) && isRequest(t)) }
+    if (requests) return { items: requestsIn(workspace) }
     let items = TASKS.filter((t) => inWorkspace(t, workspace)).filter((t) => !status || status === 'all' || (status === 'open' ? t.status !== 'done' : t.status === status))
     if (topic) items = items.filter((t) => t.meta.topic === topic)
     if (q) items = items.filter((t) => (t.title ?? '').includes(q) || (t.body ?? '').includes(q))

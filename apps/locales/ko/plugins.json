@@ -114,6 +114,7 @@
   "perm.app": "앱 데이터",
   "scope.tasks_read": "할 일 읽기",
   "scope.tasks_write": "할 일 쓰기",
+  "scope.today_read": "내 차례 · 오늘 일정 · 시작하기 읽기",
   "scope.runs_read": "Run 읽기",
   "scope.chat_read": "대화 읽기",
   "scope.notes_read": "Note 읽기",

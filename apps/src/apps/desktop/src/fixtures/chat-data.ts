@@ -1,7 +1,7 @@
 // 대화 · Run 트랜스크립트 씨앗 (chat · runs 묶음 공용)
 import { emitLocal } from '../api'
 import type { Approval, ChatEvent, Message, Meta } from '../api-types'
-import { iso, SESSIONS } from './data'
+import { EMPTY, iso, SESSIONS } from './data'
 
 export const MESSAGES: Record<string, Message[]> = {}
 
@@ -65,6 +65,7 @@ export const APPROVALS = new Map<string, Approval[]>([
     ],
   ],
 ])
+if (EMPTY) APPROVALS.clear()
 
 push('S3002', 'user', 'Which direction is the conversion rate card mockup going?', {}, 90)
 push('S3002', 'assistant', 'The mockup Run made two card variants (big number · sparkline). Use **Open preview** in the workspace to take a look and leave comments.', {}, 88)

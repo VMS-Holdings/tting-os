@@ -114,6 +114,7 @@
   "perm.app": "アプリのデータ",
   "scope.tasks_read": "タスクの読み取り",
   "scope.tasks_write": "タスクの変更",
+  "scope.today_read": "自分の番・今日の予定・はじめにの読み取り",
   "scope.runs_read": "Run の読み取り",
   "scope.chat_read": "チャットの読み取り",
   "scope.notes_read": "ノートの読み取り",

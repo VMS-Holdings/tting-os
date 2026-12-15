@@ -2,6 +2,7 @@
   "title": "Discussions",
   "new_chat": "Nouvelle discussion",
   "no_rooms": "Aucune discussion pour l’instant",
+  "no_rooms_desc": "Chaque tâche a un salon où vous parlez avec l’IA.",
   "pick_room": "Choisissez un salon",
   "pick_room_hint": "Ouvrez un salon de tâche pour son TaskBench, ou une discussion libre.",
   "yesterday": "Hier",

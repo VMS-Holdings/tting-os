@@ -84,6 +84,10 @@ interface Methods {
   'runs.list': [{ task?: string; state?: string; limit?: number }, { items: T.Run[] }]
   'runs.live': [Ws, { items: T.LiveTask[] }]
   'app.live': [Ws, T.LiveWork]
+  'app.my_turn': [Ws, { items: T.TurnItem[] }]
+  'app.agenda': [{}, T.Agenda]
+  'app.setup': [{}, T.StartState]
+  'app.setup_close': [{}, Ok]
   'runs.start': [{ task: string; note: string; role?: string; model?: string }, T.Run]
   'runs.start_many': [
     Ws & { status?: string; topic?: string; q?: string; refs?: string[]; note: string; role?: string; model?: string; limit?: number },
@@ -314,6 +318,7 @@ export const WS_METHODS: ReadonlySet<string> = new Set([
   'app.scrum',
   'app.search',
   'app.live',
+  'app.my_turn',
   'chat.rooms',
   'chat.create',
   'runs.live',

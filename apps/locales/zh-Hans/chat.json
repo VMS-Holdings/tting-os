@@ -2,6 +2,7 @@
   "title": "聊天",
   "new_chat": "新建聊天",
   "no_rooms": "还没有聊天",
+  "no_rooms_desc": "每个任务都会有一个与 AI 对话的聊天室。",
   "pick_room": "选择聊天室",
   "pick_room_hint": "打开任务聊天室查看其 TaskBench，或打开自由聊天。",
   "yesterday": "昨天",

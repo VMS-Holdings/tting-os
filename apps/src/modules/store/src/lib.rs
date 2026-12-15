@@ -27,6 +27,7 @@ const MAILS_DEFAULT: i64 = 50;
 const MAILS_MAX: i64 = 200;
 /// 한 번에 읽는 사람 링크 행 수 (Slack 이 많은 날도 화면이 버티게).
 const CONNECTIONS_LIMIT: i64 = 5000;
+const EVENTS_LIMIT: i64 = 500;
 
 #[derive(Deserialize)]
 struct SubsArgs {
@@ -38,6 +39,13 @@ struct SubsArgs {
 struct RangeArgs {
     from: String,
     to: String,
+}
+
+/// RFC3339 시각 `[from, to)`.
+#[derive(Deserialize)]
+struct EventsArgs {
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
 }
 
 #[derive(Deserialize)]
@@ -71,6 +79,10 @@ pub fn memory_rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "memory.connections", |c, a: RangeArgs| async move {
         let (from, to) = (parse_day(&a.from)?, parse_day(&a.to)?);
         let items = query::connections(c.memory_sqlite()?, from, to, CONNECTIONS_LIMIT).await?;
+        Ok(json!({"items": items}))
+    });
+    r.handle(&ctx, "memory.events", |c, a: EventsArgs| async move {
+        let items = query::events_between(c.memory_sqlite()?, a.from, a.to, EVENTS_LIMIT).await?;
         Ok(json!({"items": items}))
     });
     r.handle(&ctx, "memory.mails", |c, a: MailsArgs| async move {

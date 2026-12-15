@@ -1,268 +1,235 @@
-// Today: 요약 · 5칸 보드 · Waiting · Check · Scrum · 하단 할 일 입력칸. 합치기 · 자유 대화는 할 일 · 대화 탭에 있다
-import {
-  Banner,
-  Button,
-  Card,
-  ChoiceTile,
-  EmptyState,
-  ErrorLine,
-  IconButton,
-  KanbanBoard,
-  KanbanColumn,
-  ListRow,
-  ScrollArea,
-  Section,
-  Segmented,
-  SkeletonList,
-  Stat,
-  Dot,
-  toast,
-} from '@tting-os/ui'
-import { Check, Pin, RefreshCw, X } from 'lucide-react'
+// 오늘: 맨 위 할 일 입력칸, 왼쪽 「내 차례」 · 오늘 할 일 · 확인할 지식, 오른쪽 일정 · 기다리는 중 · 스크럼.
+// 처음 켰을 때는 「시작하기」 네 단계가 먼저 보인다. 보드는 할 일 탭에만 있다.
+import { Button, Card, Dot, EmptyState, ErrorLine, IconButton, ListRow, ScrollArea, Section, Segmented, SkeletonList, cn } from '@tting-os/ui'
+import { RefreshCw } from 'lucide-react'
 import * as React from 'react'
-import { BOARD_COLUMNS, type BoardColumn, type Item, type KnowledgePending } from '../../api-types'
-import { ago, getLang, type MsgKey, useT } from '../../i18n'
+import { openUrl } from '../../api'
+import type { Agenda, AgendaItem, Item, LiveKind, TurnItem } from '../../api-types'
+import { getLang, hhmm, localDay, shortDate, t as tt, useT } from '../../i18n'
 import { ScreenHeader } from '../../parts/screen-header'
-import { moveTask, StatusName, TaskCard } from '../../parts/task'
-import { act, useLatest } from '../../shell/data'
-import { pushUndoRef } from '../../shell/undo'
-import { go, type ScreenProps, taskRoute } from '../../shell/nav'
-import { REQUESTS } from '../tasks/filter'
 import { ScrumEditor } from '../../parts/scrum'
+import { LiveBadge, sourceName, StatusIcon } from '../../parts/task'
+import { shellAction } from '../../shell/actions'
+import { act, useLatest, useServerEvent } from '../../shell/data'
+import { CONNECTIONS, go, type ScreenProps, taskRoute } from '../../shell/nav'
+import { pushUndoRef } from '../../shell/undo'
+import { CheckSection } from './Checks'
+import { GettingStarted } from './GettingStarted'
+import { MyTurnSection } from './MyTurn'
 import { TaskComposer } from './TaskComposer'
+import { agendaDetail, isPast, openTurns, projectName, toCheck } from './today'
+
+const POLL_MS = 30_000
+const AGENDA_POLL_MS = 5 * 60_000
+/** 「내 차례」가 바뀌는 `changed` 범위와 대화 이벤트 */
+const TURN_SCOPES = ['tasks', 'runs', 'outputs', 'accounts', 'notices']
+const CHAT_EVENTS: ReadonlySet<string> = new Set(['approval', 'approval_answered', 'done', 'closed'])
+
+/** 기다린 동안: `15시간째` */
+function since(iso: string | null): string {
+  if (!iso) return ''
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000))
+  return m < 60 ? tt('shell.live_for_minutes', { n: m }) : tt('shell.live_for_hours', { n: Math.round(m / 60) })
+}
 
 export default function TodayScreen({ active }: ScreenProps) {
   const t = useT()
-  const today = useLatest('app.today', {}, { active, scopes: ['tasks'] })
+  const today = useLatest('app.today', {}, { active, scopes: ['tasks', 'scrum'] })
+  const turn = useLatest('app.my_turn', {}, { active, scopes: TURN_SCOPES, pollMs: POLL_MS })
+  const live = useLatest('runs.live', {}, { active, scopes: ['tasks', 'runs'] })
   const pending = useLatest('knowledge.pending', {}, { active, scopes: ['knowledge'] })
+  const agenda = useLatest('app.agenda', {}, { active, scopes: ['accounts'], pollMs: AGENDA_POLL_MS })
+  const setup = useLatest('app.setup', {}, { active, scopes: ['tasks', 'accounts', 'projects', 'agents', 'settings'] })
+  useServerEvent((e) => {
+    if (e.kind === 'run' || (e.kind === 'chat' && CHAT_EVENTS.has(e.data.type))) (turn.reload(), live.reload())
+  })
   const [dismissed, setDismissed] = React.useState<string[]>([])
   const checkRef = React.useRef<HTMLDivElement>(null)
-  const waitingRef = React.useRef<HTMLDivElement>(null)
-  const reveal = (r: React.RefObject<HTMLDivElement | null>) => r.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  const d = today.data
 
-  const finish = async (it: Item) => {
-    if ((await act('app.finish', { ref: it.ref })) === undefined) return
-    pushUndoRef(t('today.finished'), it.ref)
+  const reload = () => {
+    for (const q of [today, turn, live, pending, agenda, setup]) q.reload()
+  }
+  const finish = async (i: TurnItem) => {
+    if (!i.task || (await act('app.finish', { ref: i.task })) === undefined) return
+    pushUndoRef(t('today.finished'), i.task)
+    turn.reload()
     today.reload()
   }
-
-  const findCard = (ref: string): Item | undefined => (d ? BOARD_COLUMNS.flatMap((c) => d.board[c]).find((i) => i.ref === ref) : undefined)
-  const onDrop = (col: BoardColumn) => (ref: string) => {
-    const it = findCard(ref)
-    if (!it || it.status === col) return
-    // 낙관적으로 옮겨 두고 서버 결과로 다시 그린다
-    today.set((prev) => {
-      if (!prev) return prev
-      const board = { ...prev.board }
-      for (const c of BOARD_COLUMNS) board[c] = c === col ? [{ ...it, status: col }, ...prev.board[c]] : prev.board[c].filter((x) => x.ref !== ref)
-      return { ...prev, board }
-    })
-    void moveTask(it, col).then(today.reload)
+  const closeSetup = async () => {
+    if ((await act('app.setup_close', {})) !== undefined) setup.reload()
   }
 
+  const d = today.data
+  const check = toCheck(pending.data)
+  const liveOf = React.useMemo(() => new Map((live.data?.items ?? []).flatMap((l) => (l.ref ? [[l.ref, l.kind] as const] : []))), [live.data])
+  const starting = setup.data?.show ? setup.data : null
+  // 처음 켠 채 할 일이 아직 없으면 빈 묶음들을 늘어놓지 않는다. 처음 켰는지 알기 전에도 그리지 않는다
+  const bare = starting ? !starting.steps.task : !setup.data && !setup.error
   const dateLabel = new Date().toLocaleDateString(getLang(), { month: 'long', day: 'numeric', weekday: 'long' })
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <ScreenHeader
-        title={t('shell.nav_today')}
-        description={dateLabel}
+        title={dateLabel}
         actions={
-          <IconButton label={t('common.refresh')} onClick={() => (today.reload(), pending.reload())}>
+          <IconButton label={t('common.refresh')} onClick={reload}>
             <RefreshCw />
           </IconButton>
         }
       />
       <ScrollArea className="flex-1">
-        <div className="flex flex-col gap-5 px-6 pt-5 pb-8">
-          {today.error ? <ErrorLine onRetry={today.reload} retryLabel={t('common.retry')}>{t('common.load_failed')}: {today.error}</ErrorLine> : null}
-
-          <div className="grid grid-cols-3 gap-5">
-            <Stat label={t('today.requests')} value={d?.summary.requests ?? '–'} tone="accent" onClick={() => go({ screen: 'tasks', tab: REQUESTS })} />
-            <Stat label={t('today.check')} value={pending.data ? toCheck(pending.data).total : '–'} tone="warn" onClick={() => reveal(checkRef)} />
-            <Stat label={t('today.waiting')} value={d?.waiting.length ?? '–'} tone="idle" onClick={() => reveal(waitingRef)} />
-          </div>
-
-          {/* 리뷰 칸에서 끝낼지 묻는 카드 */}
-          {d?.board.in_review
-            .filter((it) => it.meta.finish_ask && !dismissed.includes(it.ref))
-            .map((it) => (
-              <Banner
-                key={it.ref}
-                tone="accent"
-                title={t('today.finish_ask')}
-                onDismiss={() => setDismissed((x) => [...x, it.ref])}
-                dismissLabel={t('common.close')}
-                actions={
-                  <>
-                    <Button size="sm" variant="ghost" onClick={() => go(taskRoute(it.ref))}>
-                      {t('common.open')}
-                    </Button>
-                    <Button size="sm" variant="primary" onClick={() => void finish(it)}>
-                      {t('common.done')}
-                    </Button>
-                  </>
-                }
-              >
-                {it.title}
-              </Banner>
-            ))}
-
-          {!d ? (
-            <SkeletonList rows={5} />
-          ) : (
-            <KanbanBoard data-tour="board" rows={Math.max(...BOARD_COLUMNS.map((c) => d.board[c].length))}>
-              {BOARD_COLUMNS.map((col) => (
-                <KanbanColumn
-                  key={col}
-                  title={<StatusName status={col} />}
-                  count={d.board[col].length}
-                  onDropRef={onDrop(col)}
-                  empty={t('today.column_empty')}
-                >
-                  {d.board[col].map((it) => (
-                    <TaskCard
-                      key={it.ref}
-                      item={it}
-                      extra={
-                        it.auto_closed ? (
-                          <div className="mt-1.5 flex items-center gap-2 text-meta text-ink2">
-                            <span>{t('today.auto_closed')}</span>
-                            <Button
-                              size="sm"
-                              variant="link"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                void moveTask(it, 'todo').then(today.reload)
-                              }}
-                            >
-                              {t('today.reopen')}
-                            </Button>
-                          </div>
-                        ) : it.meta.finish_ask ? (
-                          <div className="mt-1.5 flex items-center gap-1.5 text-meta text-ink2">
-                            <Dot tone="accent" />
-                            {t('today.finish_ask')}
-                          </div>
-                        ) : null
-                      }
-                    />
-                  ))}
-                </KanbanColumn>
-              ))}
-            </KanbanBoard>
+        <div className="flex flex-col gap-5 px-6 pt-4 pb-8">
+          {today.error || turn.error ? <ErrorLine onRetry={reload} retryLabel={t('common.retry')}>{t('common.load_failed')}</ErrorLine> : null}
+          <TaskComposer />
+          {starting ? <GettingStarted state={starting} onClose={() => void closeSetup()} /> : null}
+          {bare ? null : (
+            <div className="grid grid-cols-11 gap-5">
+              <div className="col-span-7 flex min-w-0 flex-col gap-5">
+                <MyTurnSection
+                  items={turn.data ? openTurns(turn.data.items, dismissed) : turn.error ? [] : undefined}
+                  knowledge={
+                    check.entries.length
+                      ? { total: check.entries.length, candidates: check.candidates, conflicts: check.conflicts, onShow: () => checkRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+                      : null
+                  }
+                  onFinish={(i) => void finish(i)}
+                  onDismiss={(i) => setDismissed((x) => [...x, i.subject])}
+                />
+                <TodoSection items={d?.todo.items ?? (today.error ? [] : undefined)} total={d?.todo.total ?? 0} liveOf={liveOf} />
+                {check.entries.length ? (
+                  <div ref={checkRef} className="min-w-0 scroll-mt-4">
+                    <CheckSection entries={check.entries} reload={pending.reload} />
+                  </div>
+                ) : null}
+              </div>
+              <div className="col-span-4 flex min-w-0 flex-col gap-5">
+                <AgendaSection data={agenda.data} failed={!!agenda.error} />
+                <WaitingSection items={d?.waiting ?? (today.error ? [] : undefined)} />
+                <ScrumSection initial={d?.scrum} />
+              </div>
+            </div>
           )}
-
-          <div className="grid grid-cols-3 gap-5">
-            <div ref={waitingRef} className="min-w-0 scroll-mt-4">
-            <Section title={t('today.waiting')} count={d?.waiting.length}>
-              <Card className="p-1">
-                {d && d.waiting.length === 0 ? <EmptyState compact title={t('today.waiting_empty')} /> : null}
-                {d?.waiting.map((w) => (
-                  <ListRow
-                    key={w.ref}
-                    leading={<Dot tone="idle" label={t('today.waiting')} />}
-                    title={w.title ?? ''}
-                    subtitle={typeof w.meta.waiting_for === 'string' ? w.meta.waiting_for : w.source}
-                    meta={ago(w.updated_at)}
-                    onClick={() => go(taskRoute(w.ref))}
-                  />
-                ))}
-              </Card>
-            </Section>
-            </div>
-            <div ref={checkRef} className="min-w-0 scroll-mt-4">
-              <CheckSection data={pending.data} reload={pending.reload} />
-            </div>
-            <ScrumSection initial={d?.scrum} />
-          </div>
-
         </div>
       </ScrollArea>
-      <div data-tour="composer" className="border-t border-line">
-        <TaskComposer />
-      </div>
     </div>
   )
 }
 
-type Verdict = 'confirm' | 'reject' | 'pin'
-const REVIEWED: Record<Verdict, MsgKey> = { confirm: 'today.reviewed_confirm', reject: 'today.reviewed_reject', pin: 'today.reviewed_pin' }
-/** 충돌은 하루 이만큼만 묻는다 */
-const MAX_CONFLICTS = 2
-
-/** 위 숫자와 아래 목록이 같이 쓰는 확인할 것 */
-function toCheck(d: KnowledgePending) {
-  const conflicts = d.conflicts.slice(0, MAX_CONFLICTS)
-  return { conflicts, candidates: d.candidates, total: conflicts.length + d.candidates.length }
+/** 오늘 할 일: 기한이 오늘이거나 지난 것, 진행 중, 그다음 우선순위 순 (서버가 줄여 준다) */
+function TodoSection({ items, total, liveOf }: { items: Item[] | undefined; total: number; liveOf: Map<string, LiveKind> }) {
+  const t = useT()
+  return (
+    <Section title={t('today.todo')} count={items ? total : undefined}>
+      <Card className="p-1" data-testid="today-todo">
+        {!items ? <SkeletonList rows={4} className="p-2" /> : null}
+        {items && !items.length ? (
+          <EmptyState
+            compact
+            title={t('today.todo_empty')}
+            description={t('today.todo_empty_hint')}
+            action={
+              <Button size="sm" onClick={() => shellAction('new_task')}>
+                {t('today.todo_write')}
+              </Button>
+            }
+          />
+        ) : null}
+        {items?.map((it) => {
+          const today = localDay()
+          const where = projectName(it.project) ?? (typeof it.meta.topic === 'string' ? it.meta.topic : null)
+          return (
+            <ListRow
+              key={it.ref}
+              leading={<StatusIcon status={it.status} />}
+              title={it.title ?? t('tasks.untitled')}
+              subtitle={
+                where || it.due ? (
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    {where ? <span className="truncate">{where}</span> : null}
+                    {where && it.due ? <span aria-hidden>·</span> : null}
+                    {it.due ? (
+                      <span className="inline-flex shrink-0 items-center gap-1">
+                        {it.due < today ? <Dot tone="danger" label={t('common.overdue')} /> : null}
+                        {t('common.due', { date: it.due === today ? t('common.today') : shortDate(it.due) })}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : undefined
+              }
+              meta={<LiveBadge kind={liveOf.get(it.ref)} />}
+              onClick={() => go(taskRoute(it.ref))}
+            />
+          )
+        })}
+        {items && total > items.length ? (
+          <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => go({ screen: 'tasks' })} data-testid="today-todo-all">
+            {t('today.todo_all', { n: total })}
+          </Button>
+        ) : null}
+      </Card>
+    </Section>
+  )
 }
 
-/** Check: 후보 지식 · 충돌 */
-function CheckSection({ data, reload }: { data: KnowledgePending | undefined; reload: () => void }) {
+function AgendaSection({ data, failed }: { data: Agenda | undefined; failed: boolean }) {
   const t = useT()
-  const review = async (id: string, verdict: Verdict) => {
-    if ((await act('knowledge.review', { id, verdict })) !== undefined) {
-      toast(t(REVIEWED[verdict]), { level: 'ok' })
-      reload()
-    }
-  }
-  const resolve = async (id: string, resolution: string) => {
-    if ((await act('knowledge.resolve', { id, resolution })) !== undefined) {
-      toast(t('today.resolved'), { level: 'ok' })
-      reload()
-    }
-  }
-  const { conflicts = [], candidates = [], total } = data ? toCheck(data) : {}
+  const when = (e: AgendaItem) => (e.all_day ? t('today.agenda_all_day') : hhmm(e.start))
   return (
-    <Section title={t('today.check')} count={total}>
-      <div className="flex flex-col gap-2">
-        {data && total === 0 ? (
-          <Card className="p-1">
-            <EmptyState compact title={t('today.check_empty')} />
-          </Card>
+    <Section title={t('today.agenda')}>
+      <Card className="p-1" data-testid="today-agenda">
+        {!data ? failed ? <EmptyState compact title={t('today.agenda_offline')} /> : <SkeletonList rows={3} className="p-2" /> : null}
+        {data && !data.items.length ? (
+          data.connected ? (
+            <EmptyState compact title={data.memory ? t('today.agenda_empty') : t('today.agenda_offline')} />
+          ) : (
+            <EmptyState
+              compact
+              title={t('today.agenda_connect_hint')}
+              action={
+                <Button size="sm" onClick={() => go(CONNECTIONS)}>
+                  {t('today.agenda_connect')}
+                </Button>
+              }
+            />
+          )
         ) : null}
-        {conflicts.map((c) => (
-          <Card key={c.id} className="px-3 py-2.5">
-            <div className="flex items-center gap-1.5 text-meta text-ink2">
-              <Dot tone="danger" />
-              {t('today.conflict')}
-            </div>
-            <div className="mt-1 text-sub font-medium text-ink">{c.title}</div>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              {(['a', 'b'] as const).map((side) => (
-                <ChoiceTile key={side} value={c[side].value} caption={c[side].source} onClick={() => void resolve(c.id, side)} />
-              ))}
-            </div>
-          </Card>
+        {data?.items.map((e, i) => (
+          <ListRow
+            key={`${e.start}:${e.title ?? ''}:${i}`}
+            interactive={!!e.url}
+            leading={<time className={cn('w-10 text-meta tabular-nums', isPast(e) ? 'text-ink2' : 'text-ink')}>{when(e)}</time>}
+            title={<span className={cn(isPast(e) && 'text-ink2')}>{e.title ?? t('today.agenda_untitled')}</span>}
+            subtitle={agendaDetail(e) || undefined}
+            onClick={e.url ? () => void openUrl(e.url!) : undefined}
+          />
         ))}
-        {candidates.map((k) => (
-          <Card key={k.id} className="px-3 py-2.5">
-            <div className="flex items-start gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-meta text-ink2">
-                  <Dot tone="warn" />
-                  {t('today.candidate')} · {k.type}
-                  {k.topic ? ` · ${k.topic}` : ''}
-                </div>
-                <div className="mt-1 text-sub font-medium text-ink">{k.title}</div>
-                <div className="mt-0.5 line-clamp-2 text-meta text-ink2">{k.body}</div>
-              </div>
-              <div className="flex shrink-0 gap-0.5">
-                <IconButton size="sm" label={t('today.confirm')} onClick={() => void review(k.id, 'confirm')}>
-                  <Check />
-                </IconButton>
-                <IconButton size="sm" label={t('today.pin')} onClick={() => void review(k.id, 'pin')}>
-                  <Pin />
-                </IconButton>
-                <IconButton size="sm" label={t('today.reject')} onClick={() => void review(k.id, 'reject')}>
-                  <X />
-                </IconButton>
-              </div>
-            </div>
-          </Card>
+      </Card>
+    </Section>
+  )
+}
+
+/** 무엇을 기다리는지. 적어 둔 것이 없으면 그 일이 온 곳 */
+function waitingFor(w: Item): string | null {
+  if (typeof w.meta.waiting_for === 'string') return w.meta.waiting_for
+  return w.source === 'app' || w.source === 'manual' ? null : sourceName(w.source)
+}
+
+function WaitingSection({ items }: { items: Item[] | undefined }) {
+  const t = useT()
+  return (
+    <Section title={t('today.waiting')} count={items?.length}>
+      <Card className="p-1" data-testid="today-waiting">
+        {items && items.length === 0 ? <EmptyState compact title={t('today.waiting_empty')} /> : null}
+        {items?.map((w) => (
+          <ListRow
+            key={w.ref}
+            leading={<Dot tone="idle" label={t('today.waiting')} />}
+            title={w.title ?? t('tasks.untitled')}
+            subtitle={[waitingFor(w), since(w.updated_at)].filter(Boolean).join(' · ')}
+            onClick={() => go(taskRoute(w.ref))}
+          />
         ))}
-      </div>
+      </Card>
     </Section>
   )
 }

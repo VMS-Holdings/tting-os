@@ -32,7 +32,7 @@ use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoticeLevel, Rpc, require_screen};
 
 use mail::ReleaseArgs;
-pub use mail::boot;
+pub use mail::{WaitingMail, boot, waiting_mails};
 use rate::RateLimiter;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

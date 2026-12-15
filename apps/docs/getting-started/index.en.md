@@ -17,10 +17,21 @@ order: 1
 
 Switch tabs with the number keys.
 
-- **Today** (`1`) — the board for today, waiting items, things to check and your scrum. New task puts the cursor in the box at the bottom.
+- **Today** (`1`) — my turn, today's tasks, the schedule, what you're waiting on, and the scrum. New task puts the cursor in the composer at the top.
 - **Task** (`2`) — every task in the workspace. The same screen opens from Task in the side navigation.
 - **Chatting** (`3`) — each task has one Task Chat for planning and any number of Runs that do the work. Free chats are here too.
 - **Explorer** (`4`) — the screen you last opened from the side navigation. The first time it is Note.
+
+## Today
+
+![Today: the composer, My turn, today's tasks and the schedule](shots/today.en.png)
+
+- Type a title in the composer at the top and press `Enter` to create a task. `⌘Enter` creates it and opens its room.
+- **My turn** holds everything that waits for your answer: approvals, questions, results to check, mail drafts, requests, tasks asking to be finished, and connections that need a new sign-in. Open a row to answer it. Tool approvals are answered in the room.
+- **Today's tasks** come in this order: due today or overdue, in progress, then by priority. The full list is in the Task tab.
+- **Knowledge to check** shows five at a time; the rest opens with the button below them.
+- **Schedule** shows today's events from the calendars you connected. Without a calendar it offers to connect one.
+- On a first run you see **Get started** with four steps: connect your tools, check the model, write your first task, pick a work folder. It goes away when all four are done or when you close it.
 
 ## Task
 

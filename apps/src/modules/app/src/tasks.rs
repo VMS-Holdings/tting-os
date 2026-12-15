@@ -552,6 +552,17 @@ pub async fn titles(
     Ok(rows.into_iter().collect())
 }
 
+/// 할 일이 하나라도 있는가 (지운 것은 세지 않는다).
+pub fn any(c: &Connection) -> AppResult<bool> {
+    let n: i64 = scalar(
+        c,
+        "SELECT EXISTS (SELECT 1 FROM items WHERE kind = 'task' AND invalid_at IS NULL
+                         AND COALESCE(json_extract(meta, '$.deleted'), 0) = 0)",
+        [],
+    )?;
+    Ok(n == 1)
+}
+
 /// 원문이 있는 출처인가 (지우면 재수집을 막아야 한다).
 pub fn is_external(source: &str) -> bool {
     !matches!(source, "manual" | "agent" | "watch")

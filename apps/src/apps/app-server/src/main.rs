@@ -1,6 +1,7 @@
 //! tting-os 앱 서버: 데스크톱 `/agent/*` · MCP `/mcp` · `/mcp/work` · `/mcp/connect` · 계정 연결 · 플러그인.
 
 mod live;
+mod today;
 
 use std::sync::Arc;
 
@@ -84,7 +85,8 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
         .merge(tting_os_doctor::rpc(ctx.clone()))
         .merge(tting_os_eval::rpc(ctx.clone()))
         .merge(tting_os_plugins::rpc(ctx.clone()))
-        .merge(live::rpc(ctx.clone()));
+        .merge(live::rpc(ctx.clone()))
+        .merge(today::rpc(ctx.clone()));
     let catalog = ctx.i18n.clone();
     rpc.set_translator(Arc::new(move |lang, key, vars| {
         let vars: tting_os_i18n::Vars = vars.clone().into_iter().collect();

@@ -68,6 +68,7 @@ export const SCOPE_METHODS: Record<string, readonly string[]> = {
     'app.undo',
     'app.merge',
     'app.scrum_save',
+    'app.setup_close',
     'folders.create',
     'folders.update',
     'folders.move',
@@ -78,6 +79,7 @@ export const SCOPE_METHODS: Record<string, readonly string[]> = {
     'folders.cell',
     'folders.kind_create',
   ],
+  'today:read': ['app.my_turn', 'app.agenda', 'app.setup'],
   'runs:read': ['runs.list', 'runs.live'],
   'chat:read': ['chat.rooms', 'chat.room', 'chat.messages'],
   'chat:write': ['chat.create', 'chat.stop', 'chat.set_model', 'chat.set_done'],
@@ -112,6 +114,10 @@ export function eventScope(kind: string, scope: string | undefined): string | nu
     case 'scrum':
     case 'folders':
       return 'tasks:read'
+    case 'outputs':
+    case 'accounts':
+    case 'notices':
+      return 'today:read'
     case 'runs':
       return 'runs:read'
     case 'note':

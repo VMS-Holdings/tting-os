@@ -10,7 +10,7 @@ export function NewTaskDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('shell.new_task')} closeLabel={t('common.close')} data-testid="new-task-dialog">
         <TaskComposer
-          bare
+          dialog
           autoFocus
           onCreated={(item, opened) => {
             onOpenChange(false)

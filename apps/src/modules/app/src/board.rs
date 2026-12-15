@@ -1,4 +1,4 @@
-//! Today 보드 — 5칸(칸당 20장) · Waiting · 요약 · Scrum 글.
+//! Today — 오늘 할 일 · Waiting · Scrum 글, 그리고 MCP 가 쓰는 5칸 보드(칸당 20장) · 요약.
 
 use std::collections::HashMap;
 
@@ -17,6 +17,8 @@ pub(crate) const COLUMNS: [&str; 5] = ["backlog", "todo", "in_progress", "in_rev
 pub(crate) const PER_COLUMN: usize = 20;
 /// Done 칸은 최근 며칠 끝낸 것만.
 pub(crate) const DONE_DAYS: u64 = 7;
+/// 오늘 화면 「오늘 할 일」에 보이는 수.
+pub(crate) const TODO_SHOWN: usize = 7;
 
 #[derive(Debug, Clone, Serialize, Default)]
 pub(crate) struct Summary {
@@ -62,8 +64,16 @@ pub(crate) struct Today {
     pub board: Board,
     /// 칸별 전체 수 (20장 넘는 것 표시용).
     pub counts: HashMap<String, usize>,
+    pub todo: Todo,
     pub waiting: Vec<Value>,
     pub scrum: Scrum,
+}
+
+/// 예정 · 진행 중 가운데 오늘 볼 내 할 일. `total` 은 줄이기 전 수.
+#[derive(Debug, Clone, Serialize, Default)]
+pub(crate) struct Todo {
+    pub items: Vec<Value>,
+    pub total: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -90,6 +100,76 @@ fn priority_rank(p: Option<&str>) -> u8 {
         Some("P3") => 3,
         _ => 4,
     }
+}
+
+/// 화면이 고친 우선순위가 먼저, 없으면 원문 우선순위.
+fn urgency(item: &Item) -> u8 {
+    match item.priority_level.as_deref() {
+        Some("urgent") => 0,
+        Some("high") => 1,
+        Some("medium") => 2,
+        Some("low") => 3,
+        _ => priority_rank(item.priority.as_deref()),
+    }
+}
+
+/// 오늘 할 일: 오늘 하기로 한 것, 기한이 오늘이거나 지난 것, 진행 중, 그다음 우선순위 순.
+pub(crate) fn todo_list(
+    items: &[Item],
+    decisions: &[Decision],
+    today: NaiveDate,
+    me: Option<&str>,
+) -> Todo {
+    let by_id: HashMap<&str, &Decision> =
+        decisions.iter().map(|d| (d.item_id.as_str(), d)).collect();
+    let mut list: Vec<(&Item, Option<&Decision>)> = items
+        .iter()
+        .filter(|i| i.kind == "task" && !is_deleted(i))
+        .filter(|i| matches!(status_of(i), "todo" | "in_progress"))
+        .filter(|i| me.is_none_or(|h| belongs(i, h, true)))
+        .filter_map(|i| {
+            let d = by_id
+                .get(i.id.as_str())
+                .copied()
+                .filter(|d| decide::effective(d, decide::basis_of(i).as_deref(), today));
+            let put_off = d.is_some_and(|d| d.action != "today");
+            (!put_off).then_some((i, d))
+        })
+        .collect();
+    list.sort_by_key(|(i, d)| {
+        let group = if i.due.is_some_and(|due| due <= today) {
+            0
+        } else if status_of(i) == "in_progress" {
+            1
+        } else {
+            2
+        };
+        (
+            d.is_none(),
+            group,
+            urgency(i),
+            i.due.is_none(),
+            i.due,
+            std::cmp::Reverse(i.updated_at),
+        )
+    });
+    Todo {
+        total: list.len(),
+        items: list
+            .into_iter()
+            .take(TODO_SHOWN)
+            .map(|(i, d)| card(i, d))
+            .collect(),
+    }
+}
+
+/// 끝낼지 묻는 할 일 (`meta.finish_ask`). 최근에 물은 것이 먼저.
+pub(crate) fn finish_asks(c: &Connection, workspace: Option<&str>) -> AppResult<Vec<Item>> {
+    let mut items = load_items(c, workspace)?;
+    items.retain(|i| {
+        i.is_open() && !is_deleted(i) && i.meta.get("finish_ask").is_some_and(|v| !v.is_null())
+    });
+    Ok(items)
 }
 
 /// 카드 JSON (`auto_closed` · `decision` 덧붙임).
@@ -316,6 +396,7 @@ pub(crate) fn today(
     let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
     let decisions = decide::for_items(c, &ids)?;
     let (board, counts, waiting, summary) = arrange(&items, &decisions, today);
+    let todo = todo_list(&items, &decisions, today, me);
     let mine: Vec<Item> = match me {
         Some(h) => items.into_iter().filter(|i| belongs(i, h, true)).collect(),
         None => items,
@@ -328,6 +409,7 @@ pub(crate) fn today(
         summary,
         board,
         counts,
+        todo,
         waiting,
         scrum,
     })
@@ -416,6 +498,58 @@ pub(crate) mod tests {
             tting_os_base::time::today_kst(),
         );
         assert!(t.contains("*Done today*") && t.contains("t1") && t.contains("t2"));
+    }
+
+    #[test]
+    fn todo_puts_due_then_in_progress_then_priority_and_caps() {
+        let day = today();
+        let mut due = item(1, "todo", "manual", None);
+        due.due = Some(day);
+        let doing = item(2, "in_progress", "manual", None);
+        let mut high = item(3, "todo", "manual", None);
+        high.priority_level = Some("high".into());
+        let low = item(4, "todo", "manual", Some("P3"));
+        let mut later = item(5, "todo", "manual", None);
+        later.due = Some(day + Days::new(3));
+        later.priority_level = Some("urgent".into());
+        let mut theirs = item(6, "todo", "manual", None);
+        theirs.meta = json!({"assignee": "sam"});
+        let hidden = [
+            item(7, "backlog", "manual", None),
+            item(8, "in_review", "manual", None),
+            item(9, "done", "manual", None),
+        ];
+        let mut all = vec![low, later, high, doing, due, theirs];
+        all.extend(hidden);
+        let t = todo_list(&all, &[], day, Some("alex"));
+        let ids: Vec<&str> = t.items.iter().map(|v| v["id"].as_str().unwrap()).collect();
+        assert_eq!(
+            ids,
+            ["ID000001", "ID000002", "ID000005", "ID000003", "ID000004"]
+        );
+        assert_eq!(t.total, 5);
+
+        // 미룬 것은 빠지고, 오늘 하기로 한 것은 맨 앞
+        let mk = |id: &str, action: &str, until| Decision {
+            item_id: id.into(),
+            action: action.into(),
+            until,
+            basis_status: None,
+            reason: None,
+            prev: None,
+            decided_at: Utc::now(),
+        };
+        let ds = [
+            mk("ID000001", "tomorrow", day.succ_opt()),
+            mk("ID000004", "today", None),
+        ];
+        let t = todo_list(&all, &ds, day, Some("alex"));
+        let ids: Vec<&str> = t.items.iter().map(|v| v["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["ID000004", "ID000002", "ID000005", "ID000003"]);
+
+        let many: Vec<Item> = (0..30).map(|n| item(n, "todo", "manual", None)).collect();
+        let t = todo_list(&many, &[], day, None);
+        assert_eq!((t.items.len(), t.total), (TODO_SHOWN, 30));
     }
 
     proptest! {

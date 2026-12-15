@@ -40,7 +40,8 @@ describe('plugins', () => {
     expect(eventScope('run', undefined)).toBe('runs:read')
     expect(eventScope('changed', 'settings')).toBe('models:read')
     expect(eventScope('changed', 'people')).toBe('people:read')
-    expect(eventScope('changed', 'accounts')).toBeNull()
+    expect(eventScope('changed', 'accounts')).toBe('today:read')
+    expect(eventScope('changed', 'vaults')).toBeNull()
   })
 
   it('merges catalog and installed plugins, built-in first category', () => {

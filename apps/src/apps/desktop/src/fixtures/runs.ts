@@ -1,8 +1,11 @@
 // runs.* · preview.* 고정 자료
 import { emitLocal } from '../api'
-import type { LiveItem, LiveKind, LiveTask, PreviewComment, Run } from '../api-types'
+import type { LiveItem, LiveKind, LiveTask, PreviewComment, Run, TurnItem, TurnKind } from '../api-types'
 import { APPROVALS, push, simulateReply } from './chat-data'
-import { day, findTask, iso, newId, RUNS, SESSIONS, workspaceOf } from './data'
+import { connections } from './accounts'
+import { requestsIn } from './app'
+import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, TASKS, workspaceOf } from './data'
+import { waitingMails } from './mail'
 import { FixtureError, type Handlers } from './types'
 
 const get = (id: string): Run => {
@@ -110,14 +113,55 @@ function liveWork(workspace: string | undefined): LiveItem[] {
     run: l.run,
     route: { screen: 'rooms', ...(l.ref ? { task: l.ref, ...(l.run ? { run: l.run } : {}) } : { session: l.session ?? undefined }) },
   }))
-  items.push({ kind: 'collect', state: 'working', title: 'Notion', model: null, at: iso(3), run: null, route: { screen: 'graph' } })
-  items.push({ kind: 'job', state: 'working', title: 'Morning summary', model: 'claude-haiku-5-5', at: iso(1), run: null, route: { screen: 'settings', tab: 'batch' } })
+  if (!EMPTY) {
+    items.push({ kind: 'collect', state: 'working', title: 'Notion', model: null, at: iso(3), run: null, route: { screen: 'graph' } })
+    items.push({ kind: 'job', state: 'working', title: 'Morning summary', model: 'claude-haiku-5-5', at: iso(1), run: null, route: { screen: 'settings', tab: 'batch' } })
+  }
   return items.sort((a, b) => b.at.localeCompare(a.at))
+}
+
+const TURN_ORDER: TurnKind[] = ['approval', 'question', 'result', 'finish', 'mail', 'reauth', 'request']
+
+/** 서버 `app.my_turn`: heading 과 같은 줄(liveRows)의 기다리는 것 + 끝낼지 묻는 할 일 · 메일 초안 · 다시 로그인 · 받은 요청 */
+function myTurn(workspace: string | undefined): TurnItem[] {
+  const room = (ref: string) => ({ screen: 'rooms' as const, task: ref })
+  const items: TurnItem[] = liveRows(workspace)
+    .filter((l) => l.kind !== 'working')
+    .map((l) => ({
+      kind: l.kind as TurnKind,
+      subject: l.kind === 'approval' ? `approval:${l.session}:${l.approval?.request_id}` : `run:${l.run}:${l.kind === 'result' ? 'result' : 'waiting'}`,
+      title: l.title,
+      task: l.ref,
+      detail: l.approval ? (l.approval.description ?? l.approval.tool) : null,
+      at: l.at,
+      route: { screen: 'rooms', ...(l.ref ? { task: l.ref, ...(l.run ? { run: l.run } : {}) } : { session: l.session ?? undefined }) },
+    }))
+  const mine = TASKS.filter((t) => !workspace || t.workspace === workspace)
+  for (const t of mine.filter((x) => x.status === 'in_review' && x.meta.finish_ask))
+    items.push({ kind: 'finish', subject: `task:${t.id}:finish`, title: t.title, task: t.ref, detail: null, at: t.updated_at, route: room(t.ref) })
+  for (const m of waitingMails())
+    items.push({
+      kind: 'mail',
+      subject: `mail:${m.id}`,
+      title: m.subject || null,
+      task: m.task_id ? `#${m.task_id}` : null,
+      detail: m.to.map((a) => a.name ?? a.email).join(', ') || null,
+      author: m.author,
+      ...(m.uncertain ? { uncertain: true } : {}),
+      at: m.created_at,
+      route: { screen: 'mail' },
+    })
+  for (const c of connections().filter((x) => x.status === 'needs_reauth' || x.status === 'expired'))
+    items.push({ kind: 'reauth', subject: `account:${c.key}:reauth`, title: c.name, task: null, detail: c.provider, at: null, route: { screen: 'settings', tab: 'connections' } })
+  for (const t of requestsIn(workspace))
+    items.push({ kind: 'request', subject: `request:${t.id}`, title: t.title, task: t.ref, detail: t.source, at: t.created_at, route: room(t.ref) })
+  return items.sort((a, b) => TURN_ORDER.indexOf(a.kind) - TURN_ORDER.indexOf(b.kind) || (b.at ?? '').localeCompare(a.at ?? ''))
 }
 
 export default {
   'runs.live': ({ workspace }) => ({ items: live(workspace) }),
-  'app.live': ({ workspace }) => ({ items: liveWork(workspace), next: { kind: 'schedule', title: 'Weekly billing summary', at: iso(-60 * 20) } }),
+  'app.live': ({ workspace }) => ({ items: liveWork(workspace), next: EMPTY ? null : { kind: 'schedule', title: 'Weekly billing summary', at: iso(-60 * 20) } }),
+  'app.my_turn': ({ workspace }) => ({ items: myTurn(workspace) }),
   'runs.list': ({ task, state, limit = 100 }) => {
     let items = RUNS
     if (task) items = items.filter((r) => `#${r.task_id}` === task || r.task_id === task)

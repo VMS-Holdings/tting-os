@@ -1,7 +1,8 @@
 {
   "title": "대화",
   "new_chat": "새 대화",
-  "no_rooms": "대화가 없어요",
+  "no_rooms": "대화가 없습니다",
+  "no_rooms_desc": "할 일마다 AI 와 이야기하는 방이 하나씩 생깁니다.",
   "pick_room": "대화방을 고르세요",
   "pick_room_hint": "할 일 방을 열면 할 일 작업대가, 자유 대화를 열면 대화가 보여요.",
   "yesterday": "어제",
