@@ -331,7 +331,6 @@ impl Accounts {
         Self::live_with(None)
     }
 
-    /// 바깥 CLI 를 `cwd` 에서 띄운다 (앱 데이터 폴더).
     pub fn live_in(cwd: impl Into<PathBuf>) -> Self {
         Self::live_with(Some(cwd.into()))
     }

@@ -1,4 +1,4 @@
-//! 사용량 조회 · 캐시 · 스스로 새로 읽기. Primary 계정만 부르고, 비활성 계정은 마지막 캐시를 보여 준다.
+//! 사용량 조회 · 캐시. Primary 계정만 부르고, 비활성 계정은 마지막 캐시를 보여 준다.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -61,7 +61,7 @@ impl ReadError {
 }
 
 impl Accounts {
-    /// Primary 계정의 한도 목록 (비활성 계정은 부르지 않는다).
+    /// Primary 계정 사용량 조회 (비활성 계정은 부르지 않는다).
     async fn fetch_usage(&self, provider: &str) -> Result<Vec<Value>, ReadError> {
         let (out, limits) = match provider {
             "claude" => {
@@ -202,7 +202,6 @@ fn has_resets(limit: &Value) -> bool {
     limit.get("resets_at").is_some() || limit.get("resets").is_some()
 }
 
-/// 시각으로 바꿀 수 있으면 `resets_at`(ISO), 아니면 원문을 `resets` 에 둔다.
 fn set_resets(limit: &mut Value, when: &str, now: DateTime<Utc>) {
     let when = when.trim();
     match claude_reset_at(when, now) {
@@ -363,7 +362,7 @@ fn codex_limits(v: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// `<apps_home>/data/agent-usage.json`: `{ <provider>: { <account>: { as_of, windows } } }`.
+/// `<apps_home>/data/agent-usage.json`: `{ <provider>: { <account>: { as_of, windows, ... } } }`.
 pub struct UsageCache {
     pub path: PathBuf,
 }
@@ -453,7 +452,6 @@ impl UsagePoller {
         out
     }
 
-    /// 실패하면 이전 캐시는 그대로 두고 로그만 남긴다.
     async fn read_one(&self, provider: &str) -> Value {
         let who = self
             .acc
@@ -498,7 +496,6 @@ impl UsagePoller {
         }
     }
 
-    /// 스스로 새로 읽는 루프. 하나라도 읽으면 `changed` 를 부른다.
     pub async fn run(&self, plan: PollPlan, changed: impl Fn()) {
         tokio::time::sleep(plan.first).await;
         loop {

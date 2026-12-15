@@ -1,7 +1,7 @@
 //! Coding Agent 설정: 시스템 모델 4분리 · 멀티 계정 전환 · 사용량.
 //!
 //! 계정 사본은 config.yml 에 두지 않는다 (각 CLI 의 키체인·파일 위치는 [`crate::cli_accounts`]).
-//! 사용량은 Primary 만 조회하고 `<data>/agent-usage.json` 에 캐시한다. 서버가 스스로 새로 읽는다 ([`spawn_usage`]).
+//! 사용량은 Primary 만 조회하고 `<data>/agent-usage.json` 에 캐시한다.
 
 use std::sync::{Arc, Mutex};
 

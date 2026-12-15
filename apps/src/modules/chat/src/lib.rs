@@ -396,7 +396,7 @@ async fn authorize_tool(
     Ok(tting_os_mcp::ToolOutput::new(sum, v))
 }
 
-/// 유휴 프로세스 회수 (1분마다) · 앱 밖 Claude 계정 전환 감지 (5초마다) · 사용량 새로 읽기.
+/// 유휴 프로세스 회수 (1분마다) · 앱 밖 Claude 계정 전환 감지 (5초마다).
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     if !tting_os_runtime::loops_disabled() {
         agents::spawn_usage(&ctx, PollPlan::default());

@@ -1,5 +1,4 @@
 // heading 의 AI 사용량: 제공자마다 고리 하나. 커서를 올리거나 키보드 포커스를 주면 그 제공자의 펼침 칸이 열린다.
-// 사용량은 서버가 스스로 새로 읽는다. 펼칠 때 읽은 지 2분이 넘었으면 그 제공자만 새로 읽게 한다.
 import { Button, UsageBar, UsageRing, cn } from '@tting-os/ui'
 import * as React from 'react'
 import { call } from '../api'
@@ -40,7 +39,7 @@ function Ring({ p, spend, onRead }: { p: UsedProvider; spend: AgentsToday['provi
   const show = () => {
     clearTimeout(closing.current)
     setOpen(true)
-    // 읽지 못해도 알리지 않는다. 같은 제공자는 2분에 한 번만 다시 묻는다
+    // 펼칠 때 읽은 지 2분이 넘었으면 새로 읽게 한다. 읽지 못해도 알리지 않고, 같은 제공자는 2분에 한 번만 묻는다
     if (!usageStale(p.usage_at) || Date.now() - asked.current < USAGE_STALE_MS) return
     asked.current = Date.now()
     call('agents.refresh_usage', { provider: p.id }).then(onRead, () => {})

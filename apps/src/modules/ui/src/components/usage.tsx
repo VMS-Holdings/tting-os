@@ -1,4 +1,4 @@
-// AI 사용량: 제공자 표식 · 사용량 고리(가장 많이 쓴 한도 둘을 안팎으로) · 한도 막대. 80% 부터 warn, 95% 부터 danger.
+// AI 사용량: 제공자 표식 · 사용량 고리(한도 둘까지 안팎으로) · 한도 막대. 80% 부터 warn, 95% 부터 danger.
 import * as React from 'react'
 import { cn } from '../lib/cn'
 
@@ -55,7 +55,6 @@ export function ProviderMark({ provider, name, className }: { provider: string; 
   )
 }
 
-/** 고리에 그릴 한도: 가장 많이 쓴 것부터 둘 */
 export const ringLimits = (limits: number[]): number[] => [...limits].sort((a, b) => b - a).slice(0, RADII.length)
 
 /** 제공자 하나의 사용량 고리. `limits` 는 한도별 % — 가장 많이 쓴 둘만 그린다(바깥이 가장 많이 쓴 것) */
@@ -88,7 +87,7 @@ export function UsageRing({ provider, name, limits, className }: { provider: str
   )
 }
 
-/** 한도 하나: 이름 · % · 막대 · 덧붙임(초기화 시각). 이름이 길어도 잘리지 않게 덧붙임은 막대 아래에 둔다 */
+/** 한도 하나: 이름 · % · 덧붙임(초기화 시각) · 막대 */
 export function UsageBar({ label, percent, detail, className }: { label: React.ReactNode; percent: number; detail?: React.ReactNode; className?: string }) {
   const p = clamp(percent)
   const level = usageLevel(p)
