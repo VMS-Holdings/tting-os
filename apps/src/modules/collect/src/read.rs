@@ -9,7 +9,7 @@ use tting_os_base::{AppError, AppResult};
 use tting_os_config::Config;
 
 use crate::env::{Account, Body, Http, Tokens};
-use crate::{linear, notion, slack};
+use crate::{jira, linear, notion, slack};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Read {
@@ -18,7 +18,7 @@ pub enum Read {
     Skip(String),
 }
 
-/// `source`(slack · notion · linear · github) 계정으로 `url` 원문을 읽는다. 그 소스 계정이 없거나
+/// `source`(slack · notion · linear · github · jira) 계정으로 `url` 원문을 읽는다. 그 소스 계정이 없거나
 /// 연결되지 않았으면 `Skip`.
 pub async fn read(
     http: &dyn Http,
@@ -27,15 +27,21 @@ pub async fn read(
     source: &str,
     url: &str,
 ) -> AppResult<Read> {
-    let Some((name, a)) = config.accounts.iter().find(|(_, a)| a.source == source) else {
+    let accounts: Vec<Account> = config
+        .accounts
+        .iter()
+        .filter(|(_, a)| a.source == source)
+        .map(|(name, a)| Account::from_config(name, a))
+        .collect();
+    let Some(acc) = accounts.first() else {
         return Ok(Read::Skip(format!("no {source} account")));
     };
-    let acc = Account::from_config(name, a);
     let r = match source {
-        "slack" => read_slack(http, tokens, &acc, url).await,
-        "notion" => read_notion(http, tokens, &acc, url).await,
-        "linear" => read_linear(http, tokens, &acc, url).await,
-        "github" => read_github(http, tokens, &acc, url).await,
+        "slack" => read_slack(http, tokens, acc, url).await,
+        "notion" => read_notion(http, tokens, acc, url).await,
+        "linear" => read_linear(http, tokens, acc, url).await,
+        "github" => read_github(http, tokens, acc, url).await,
+        jira::SOURCE => read_jira(http, tokens, &accounts, url).await,
         s => return Err(AppError::invalid(format!("unknown source: {s}"))),
     };
     match r {
@@ -238,6 +244,40 @@ async fn read_github(
     Ok(Read::Content(lines.join("\n")))
 }
 
+static JIRA: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^https?://([a-z0-9-]+\.atlassian\.net)/browse/([a-z][a-z0-9_]*-\d+)").unwrap()
+});
+
+fn host(url: &str) -> String {
+    url.split("://")
+        .nth(1)
+        .unwrap_or(url)
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .to_lowercase()
+}
+
+async fn read_jira(
+    http: &dyn Http,
+    tokens: &dyn Tokens,
+    accounts: &[Account],
+    url: &str,
+) -> AppResult<Read> {
+    let Some(c) = JIRA.captures(url) else {
+        return Ok(Read::Skip("not a Jira issue link".into()));
+    };
+    let (site_host, key) = (c[1].to_lowercase(), c[2].to_uppercase());
+    for acc in accounts {
+        let mut s = acc.mcp(http, tokens).await?;
+        let found = jira::sites(&s.call("getAccessibleAtlassianResources", json!({})).await?);
+        if let Some(site) = found.iter().find(|x| host(&x.url) == site_host) {
+            return Ok(Read::Content(jira::issue_text(&mut s, site, &key).await?));
+        }
+    }
+    Ok(Read::Skip(format!("no Atlassian account for {site_host}")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -314,5 +354,99 @@ mod tests {
             r,
             Read::Content("버그\nstate: open\n본문\nbob: 확인".into())
         );
+    }
+
+    fn tool(v: &Value) -> Value {
+        let rpc = json!({"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": v.to_string()}]}});
+        json!({"__status": 200, "__body": rpc})
+    }
+
+    #[tokio::test]
+    async fn reads_jira_issue_over_mcp() {
+        let http = FakeHttp::default()
+            .route(
+                "POST",
+                "\"method\":\"initialize\"",
+                json!({"__status": 200, "__body": {"jsonrpc": "2.0", "id": 0, "result": {}}}),
+            )
+            .route("POST", "notifications/initialized", json!({"__status": 202}))
+            .route(
+                "POST",
+                "\"method\":\"tools/list\"",
+                json!({"__status": 200, "__body": {"jsonrpc": "2.0", "id": 1, "result": {"tools": [
+                    {"name": "getJiraIssue", "inputSchema": {"properties": {"cloudId": {}, "issueIdOrKey": {}, "fields": {}}}},
+                    {"name": "listJiraIssueComments", "inputSchema": {"properties": {"cloudId": {}, "issueIdOrKey": {}, "maxResults": {}}}}
+                ]}}}),
+            )
+            .route(
+                "POST",
+                "getAccessibleAtlassianResources",
+                tool(&json!([{"id": "cloud-1", "url": "https://acme.atlassian.net", "scopes": ["read:jira-work"]}])),
+            )
+            .route(
+                "POST",
+                "\"name\":\"getJiraIssue\"",
+                tool(&json!({"key": "OPS-7", "fields": {
+                    "summary": "배포 점검", "status": {"name": "진행 중"},
+                    "assignee": {"displayName": "나"},
+                    "description": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "금요일 배포"}]}]}
+                }})),
+            )
+            .route(
+                "POST",
+                "\"name\":\"listJiraIssueComments\"",
+                tool(&json!({"comments": [
+                    {"id": "2", "created": "2026-12-14T11:00:00.000+0900", "author": {"displayName": "Kim"}, "body": "확인"},
+                    {"id": "1", "created": "2026-12-14T10:00:00.000+0900", "author": {"displayName": "Bob"}},
+                    {"weird": true}
+                ]})),
+            );
+        let tokens = FakeTokens::default().with("w_jira", "atl-1");
+        let c = cfg(
+            "accounts:\n  w_jira: {source: jira, mcp_url: \"https://mcp.atlassian.com/v2/mcp\"}\n",
+        );
+        let r = read(
+            &http,
+            &tokens,
+            &c,
+            "jira",
+            "https://ACME.atlassian.net/browse/ops-7?focusedCommentId=2",
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            r,
+            Read::Content(
+                "OPS-7 배포 점검\nstatus: 진행 중\nassignee: 나\n금요일 배포\nKim: 확인".into()
+            )
+        );
+        let calls = http.calls.lock().unwrap().join("\n");
+        assert!(calls.contains("\"issueIdOrKey\":\"OPS-7\""), "{calls}");
+        assert!(calls.contains("\"maxResults\":50"), "{calls}");
+
+        let r = read(
+            &http,
+            &tokens,
+            &c,
+            "jira",
+            "https://other.atlassian.net/browse/OPS-7",
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            r,
+            Read::Skip("no Atlassian account for other.atlassian.net".into())
+        );
+        let none = cfg("{}");
+        let r = read(
+            &http,
+            &tokens,
+            &none,
+            "jira",
+            "https://acme.atlassian.net/browse/OPS-7",
+        )
+        .await
+        .unwrap();
+        assert!(matches!(r, Read::Skip(_)));
     }
 }
