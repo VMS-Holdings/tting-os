@@ -1,6 +1,6 @@
 ---
 name: prompt-job
-description: Scheduled prompt job (Settings → Batch jobs). Runs the instruction the user wrote once per cycle and leaves only the result text.
+description: Scheduled prompt job (Automations → Scheduler → Scheduled prompts). Runs the instruction the user wrote once per cycle and leaves only the result text.
 ---
 # Scheduled prompt job
 
