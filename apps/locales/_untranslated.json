@@ -72,6 +72,7 @@
     "shell.live_for_minutes",
     "shell.live_for_hours",
     "explorer.kind_sprint",
-    "explorer.field_emoji"
+    "explorer.field_emoji",
+    "settings.menu.workspace"
   ]
 }

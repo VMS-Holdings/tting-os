@@ -189,5 +189,9 @@
   "error.project_url_empty": "Escribe la dirección de git.",
   "error.project_folder_missing": "No existe esa carpeta: {path}",
   "error.project_folder_inside": "Elige una carpeta fuera de la carpeta de configuración de tting-os: {path}",
-  "error.project_busy": "El proyecto {project} está en uso: hay un Run en curso o se está preparando su carpeta. Inténtalo cuando termine."
+  "error.project_busy": "El proyecto {project} está en uso: hay un Run en curso o se está preparando su carpeta. Inténtalo cuando termine.",
+  "error.workspace_exists": "Ya existe un workspace llamado {name}.",
+  "error.workspace_not_found": "No hay ningún workspace llamado {name}.",
+  "error.workspace_busy": "El workspace {name} está en uso: hay un Run en curso o se está preparando la carpeta de un proyecto. Inténtalo cuando termine.",
+  "error.workspace_not_empty": "No se puede eliminar el workspace {name}: aún tiene tareas, conversaciones o proyectos, o es el último."
 }

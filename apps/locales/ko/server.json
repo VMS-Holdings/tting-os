@@ -189,5 +189,9 @@
   "error.project_url_empty": "git 주소를 적어 주세요.",
   "error.project_folder_missing": "그런 폴더가 없어요: {path}",
   "error.project_folder_inside": "tting-os 셋업 폴더 밖의 폴더를 골라 주세요: {path}",
-  "error.project_busy": "{project} 프로젝트를 쓰는 중이에요(Run 이 돌고 있거나 폴더를 준비하고 있어요). 끝난 뒤 다시 해 주세요."
+  "error.project_busy": "{project} 프로젝트를 쓰는 중이에요(Run 이 돌고 있거나 폴더를 준비하고 있어요). 끝난 뒤 다시 해 주세요.",
+  "error.workspace_exists": "{name} workspace 가 이미 있어요.",
+  "error.workspace_not_found": "{name} workspace 가 없어요.",
+  "error.workspace_busy": "{name} workspace 를 쓰는 중이에요(Run 이 돌고 있거나 프로젝트 폴더를 준비하고 있어요). 끝난 뒤 다시 해 주세요.",
+  "error.workspace_not_empty": "{name} workspace 는 지울 수 없어요. 할 일 · 대화 · 프로젝트가 남아 있거나 마지막 하나예요."
 }

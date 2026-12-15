@@ -250,5 +250,22 @@
   "notifications.quiet": "Não perturbe",
   "notifications.quiet_hint": "Nesse horário só as notificações do {os} são retidas. Elas continuam na lista.",
   "notifications.quiet_from": "De",
-  "notifications.quiet_to": "Até"
+  "notifications.quiet_to": "Até",
+  "menu.workspace": "Workspace",
+  "menu_desc.workspace": "Cada workspace tem suas próprias tarefas, conversas, pastas e projetos.",
+  "workspace.hint": "O nome também é o da pasta dentro da pasta de workspaces. Escolha em qual trabalhar no fim da navegação lateral.",
+  "workspace.new": "Novo workspace",
+  "workspace.name": "Nome",
+  "workspace.new_hint": "Letras, dígitos, espaços, - _ . (até 64). Dá para renomear depois.",
+  "workspace.rename_title": "Renomear workspace",
+  "workspace.rename_hint": "As tarefas, conversas, pastas, projetos e a pasta dele passam para o novo nome.",
+  "workspace.current": "Em uso",
+  "workspace.use": "Trabalhar neste",
+  "workspace.running": "{n, plural, one {# Run rodando} other {# Runs rodando}}",
+  "workspace.counts": "Tarefas {tasks} · Projetos {projects} · Conversas {chats}",
+  "workspace.delete_rule": "Um workspace só pode ser excluído quando não tem tarefas, conversas nem projetos e não é o último. Não dá para renomear enquanto um Run dele está rodando.",
+  "workspace.delete_title": "Excluir o workspace {name}?",
+  "workspace.created": "Workspace {name} criado",
+  "workspace.renamed": "O workspace agora se chama {name}",
+  "workspace.deleted": "Workspace {name} excluído"
 }

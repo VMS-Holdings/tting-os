@@ -189,5 +189,9 @@
   "error.project_url_empty": "Digite o endereço git.",
   "error.project_folder_missing": "Essa pasta não existe: {path}",
   "error.project_folder_inside": "Escolha uma pasta fora da pasta de configuração do tting-os: {path}",
-  "error.project_busy": "O projeto {project} está em uso: há um Run rodando ou a pasta está sendo preparada. Tente de novo depois."
+  "error.project_busy": "O projeto {project} está em uso: há um Run rodando ou a pasta está sendo preparada. Tente de novo depois.",
+  "error.workspace_exists": "Já existe um workspace chamado {name}.",
+  "error.workspace_not_found": "Não há workspace chamado {name}.",
+  "error.workspace_busy": "O workspace {name} está em uso: há um Run rodando ou a pasta de um projeto está sendo preparada. Tente de novo depois.",
+  "error.workspace_not_empty": "Não dá para excluir o workspace {name}: ele ainda tem tarefas, conversas ou projetos, ou é o último."
 }

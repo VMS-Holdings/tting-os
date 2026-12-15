@@ -2,7 +2,7 @@
 // 셸 문서와 보기 칸 문서가 같은 모듈을 따로 갖는다: 칸에서는 동작이 셸 메시지로 나가고, 명령은 셸 메시지로 들어온다.
 import * as React from 'react'
 
-export const SHELL_ACTIONS = ['search', 'merge', 'new_task', 'new_project'] as const
+export const SHELL_ACTIONS = ['search', 'merge', 'new_task', 'new_project', 'new_workspace'] as const
 export type ShellAction = (typeof SHELL_ACTIONS)[number]
 export const isShellAction = (v: unknown): v is ShellAction => (SHELL_ACTIONS as readonly unknown[]).includes(v)
 

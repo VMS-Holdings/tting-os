@@ -458,3 +458,225 @@ async fn renaming_carries_tasks_and_the_folder_and_deleting_moves_the_folder_to_
         .unwrap_err();
     assert_eq!(gone.key(), Some("server.error.project_not_configured"));
 }
+
+async fn info(e: &Env) -> Value {
+    ok(e, "workspaces.info", json!({})).await
+}
+
+#[tokio::test]
+async fn a_workspace_is_made_renamed_with_everything_in_it_and_deleted_only_when_empty() {
+    let e = env().await;
+    let db = e.ctx.app_sqlite().unwrap();
+    ok(
+        &e,
+        "projects.create",
+        json!({"workspace": "acme", "name": "docs", "source": "empty"}),
+    )
+    .await;
+    std::fs::write(
+        e.t.paths()
+            .project_files_dir("acme", "docs")
+            .join("note.md"),
+        "n",
+    )
+    .unwrap();
+    let t = task(&e, "문서 일", Some("acme/docs")).await;
+    let app = tting_os_app::rpc(e.ctx.clone());
+    let tree = app
+        .call("folders.tree", json!({"workspace": "acme"}))
+        .await
+        .unwrap();
+    let made = app
+        .call(
+            "folders.create",
+            json!({"workspace": "acme", "parent_id": tree["folders"][0]["id"], "name": "초안"}),
+        )
+        .await
+        .unwrap();
+    app.call(
+        "folders.place",
+        json!({"ref": format!("#{t}"), "folder_id": made["id"]}),
+    )
+    .await
+    .unwrap();
+    let chat = tting_os_chat::create_room(&e.ctx, None, None, Some("잡담"), Some("acme"))
+        .await
+        .unwrap();
+
+    ok(&e, "workspaces.create", json!({"name": "개인"})).await;
+    let before = info(&e).await;
+    assert_eq!(before["items"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        (
+            before["items"][0]["tasks"].as_i64(),
+            before["items"][0]["projects"].as_i64(),
+            before["items"][0]["empty"].as_bool()
+        ),
+        (Some(1), Some(1), Some(false))
+    );
+    assert_eq!(before["items"][1]["empty"], true);
+    assert!(e.t.paths().workspace_dir("개인").is_dir());
+    assert_eq!(
+        rpc(&e, "workspaces.create", json!({"name": "acme"}))
+            .await
+            .unwrap_err()
+            .key(),
+        Some("server.error.workspace_exists")
+    );
+    assert_eq!(
+        rpc(&e, "workspaces.create", json!({"name": "a/b"}))
+            .await
+            .unwrap_err()
+            .key(),
+        Some("server.error.invalid_name")
+    );
+    assert_eq!(
+        rpc(&e, "workspaces.delete", json!({"name": "acme"}))
+            .await
+            .unwrap_err()
+            .key(),
+        Some("server.error.workspace_not_empty")
+    );
+
+    // 도는 Run 이 있으면 이름을 못 바꾼다
+    let (run, _) = started(&e, &t).await;
+    assert_eq!(
+        rpc(
+            &e,
+            "workspaces.rename",
+            json!({"name": "acme", "to": "우리 팀"})
+        )
+        .await
+        .unwrap_err()
+        .key(),
+        Some("server.error.workspace_busy")
+    );
+    service(&e.ctx).stop(&run.id).await.unwrap();
+
+    let r = ok(
+        &e,
+        "workspaces.rename",
+        json!({"name": "acme", "to": "우리 팀"}),
+    )
+    .await;
+    assert_eq!(r["name"], "우리 팀");
+    assert!(!e.t.paths().workspace_dir("acme").exists());
+    assert!(
+        e.t.paths()
+            .project_files_dir("우리 팀", "docs")
+            .join("note.md")
+            .is_file()
+    );
+    let item = tting_os_app::tasks::get(db, &t).await.unwrap();
+    assert_eq!(
+        (item.workspace.as_str(), item.project.as_deref()),
+        ("우리 팀", Some("우리 팀/docs"))
+    );
+    let tree = app
+        .call("folders.tree", json!({"workspace": "우리 팀"}))
+        .await
+        .unwrap();
+    assert_eq!(tree["folders"].as_array().unwrap().len(), 2);
+    assert!(
+        tree["folders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["project"] == "우리 팀/docs")
+    );
+    assert_eq!(tree["links"].as_array().unwrap().len(), 1);
+    assert!(
+        app.call("folders.tree", json!({"workspace": "acme"}))
+            .await
+            .unwrap()["folders"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        tting_os_chat::store::get(db, &chat.id)
+            .await
+            .unwrap()
+            .workspace
+            .as_deref(),
+        Some("우리 팀")
+    );
+    let after = model::get(db, &run.id).await.unwrap();
+    assert_eq!(after.project.as_deref(), Some("우리 팀/docs"));
+    let cwd = tting_os_chat::store::get(db, after.session_id.as_deref().unwrap())
+        .await
+        .unwrap()
+        .cwd
+        .unwrap();
+    assert_eq!(
+        PathBuf::from(cwd),
+        e.t.paths().project_files_dir("우리 팀", "docs")
+    );
+    let raw = std::fs::read_to_string(e.t.paths().config_file()).unwrap();
+    assert!(
+        raw.contains("name: 우리 팀") && !raw.contains("name: acme"),
+        "{raw}"
+    );
+    assert_eq!(info(&e).await["default"], "우리 팀");
+
+    ok(&e, "workspaces.delete", json!({"name": "개인"})).await;
+    assert!(!e.t.paths().workspace_dir("개인").exists());
+    let last = info(&e).await;
+    assert_eq!(last["items"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        last["items"][0]["empty"], false,
+        "마지막 하나는 지울 수 없다"
+    );
+}
+
+#[tokio::test]
+async fn the_unnamed_default_workspace_keeps_its_tasks_when_another_is_made_or_it_is_renamed() {
+    let t = TestCtx::sqlite("").await;
+    std::fs::create_dir_all(&t.paths().home).unwrap();
+    let e = Env {
+        ctx: t.ctx.clone(),
+        fake: Arc::new(FakeDriver::default()),
+        reg: ToolRegistry::new("tting-os", &[]),
+        t,
+    };
+    let db = e.ctx.app_sqlite().unwrap();
+    let id = tting_os_app::tasks::create(
+        db,
+        tting_os_app::tasks::NewTask {
+            title: "첫 일".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .id;
+    assert_eq!(info(&e).await["items"][0]["name"], "default");
+
+    ok(&e, "workspaces.create", json!({"name": "side"})).await;
+    let names: Vec<String> = info(&e).await["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["name"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(
+        names,
+        ["default", "side"],
+        "이름 없이 쓰던 default 를 목록에 남긴다"
+    );
+    assert_eq!(info(&e).await["items"][0]["tasks"], 1);
+
+    ok(
+        &e,
+        "workspaces.rename",
+        json!({"name": "default", "to": "main"}),
+    )
+    .await;
+    assert_eq!(
+        tting_os_app::tasks::get(db, &id).await.unwrap().workspace,
+        "main"
+    );
+    assert_eq!(e.ctx.config().default_workspace(), "main");
+    let _ = &e.fake;
+    let _ = &e.reg;
+}

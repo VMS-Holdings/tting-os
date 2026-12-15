@@ -18,6 +18,7 @@ mod tools;
 mod triggers;
 mod work;
 mod workspace;
+mod workspaces;
 
 /// 통합 시험이 시각 · 가짜 피드를 넣어 바로 부르는 것.
 #[cfg(feature = "testing")]
@@ -250,6 +251,24 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         &ctx,
         "projects.delete",
         |c, a: projects::ProjectArgs| async move { projects::delete(&c, &a.project).await },
+    );
+    r.handle(&ctx, "workspaces.info", |c, _: NoArgs| async move {
+        workspaces::info(&c).await
+    });
+    r.handle(
+        &ctx,
+        "workspaces.create",
+        |c, a: workspaces::NameArgs| async move { workspaces::create(&c, &a.name).await },
+    );
+    r.handle(
+        &ctx,
+        "workspaces.rename",
+        |c, a: workspaces::RenameArgs| async move { workspaces::rename(&c, &a.name, &a.to).await },
+    );
+    r.handle(
+        &ctx,
+        "workspaces.delete",
+        |c, a: workspaces::NameArgs| async move { workspaces::delete(&c, &a.name).await },
     );
     r.handle(&ctx, "runs.place", |c, a: projects::PlaceArgs| async move {
         projects::place_of_ref(&c, &a.task, a.run.as_deref()).await

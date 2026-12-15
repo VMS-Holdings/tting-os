@@ -1,8 +1,9 @@
 // side navigation: 창 전체 높이. 맨 위 창 단추 자리(macOS) → Explorer 묶음 → 맨 아래 workspace · 도움말 · 설정.
-import { cn, ErrorLine, Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger, SidebarItem, SidebarSection } from '@tting-os/ui'
-import { ChevronsUpDown, CircleHelp, ListChecks, Mail, NotebookPen, Puzzle, Settings, Users, Waypoints, Zap } from 'lucide-react'
+import { cn, ErrorLine, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, SidebarItem, SidebarSection } from '@tting-os/ui'
+import { ChevronsUpDown, CircleHelp, ListChecks, Mail, NotebookPen, Plus, Puzzle, Settings, Users, Waypoints, Zap } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'
+import { shellAction } from './actions'
 import { useLatest } from './data'
 import { go, type Route, type ScreenId } from './nav'
 import { EXPLORER_HOME, EXPLORER_SCREENS } from './views'
@@ -84,7 +85,7 @@ function PluginMenus({ route }: { route: Route }) {
 /** workspace 가 둘 이상일 때만 보인다. 바꾸면 오늘 · 할 일 · 대화가 같이 바뀐다 */
 function WorkspacePicker() {
   const t = useT()
-  const q = useLatest('workspaces.list', {})
+  const q = useLatest('workspaces.list', {}, { scopes: ['settings', 'projects'] })
   React.useEffect(() => {
     if (q.data) setWorkspaces(q.data.items)
   }, [q.data])
@@ -122,6 +123,15 @@ function WorkspacePicker() {
             </MenuRadioItem>
           ))}
         </MenuRadioGroup>
+        <MenuSeparator />
+        <MenuItem onSelect={() => shellAction('new_workspace')}>
+          <Plus />
+          {t('settings.workspace.new')}
+        </MenuItem>
+        <MenuItem onSelect={() => go({ screen: 'settings', tab: 'workspace' })}>
+          <Settings />
+          {t('explorer.menu_rename')}
+        </MenuItem>
       </MenuContent>
     </Menu>
   )

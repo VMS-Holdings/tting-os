@@ -15,6 +15,19 @@ export interface Workspace {
   projects: { name: string }[]
 }
 
+/** 설정의 workspace 한 줄 (`workspaces.info`) */
+export interface WorkspaceInfo {
+  name: string
+  /** `~/.tting/workspace/{name}` */
+  path: string
+  projects: number
+  tasks: number
+  chats: number
+  live_runs: number
+  /** 할 일 · 대화 · project 가 없고 마지막 하나가 아니어서 지울 수 있다 */
+  empty: boolean
+}
+
 /** `projects.list` 의 project 한 줄 */
 export interface ProjectInfo {
   name: string

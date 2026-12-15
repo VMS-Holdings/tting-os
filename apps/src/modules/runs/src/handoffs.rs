@@ -201,6 +201,7 @@ async fn run_handoff(
                     source: Some("slack".into()),
                     source_id: Some(source_id.clone()),
                     url: a.url.clone(),
+                    workspace: Some(ctx.config().default_workspace().to_string()),
                     tags: vec!["handoff".into()],
                     meta: Some(json!({
                         "channel": channel, "ts": ts, "author": a.author,

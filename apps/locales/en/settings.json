@@ -250,5 +250,22 @@
   "notifications.quiet": "Do not disturb",
   "notifications.quiet_hint": "During these hours only the {os} notifications are held back. They still appear in the list.",
   "notifications.quiet_from": "From",
-  "notifications.quiet_to": "Until"
+  "notifications.quiet_to": "Until",
+  "menu.workspace": "Workspace",
+  "menu_desc.workspace": "Each workspace has its own tasks, chats, folders and projects.",
+  "workspace.hint": "The name is also the folder name under the workspace folder. Pick the one to work in at the bottom of the side navigation.",
+  "workspace.new": "New workspace",
+  "workspace.name": "Name",
+  "workspace.new_hint": "Letters, digits, spaces, - _ . (up to 64). You can rename it later.",
+  "workspace.rename_title": "Rename workspace",
+  "workspace.rename_hint": "Its tasks, chats, folders, projects and its folder follow the new name.",
+  "workspace.current": "In use",
+  "workspace.use": "Work in this one",
+  "workspace.running": "{n, plural, one {# Run going} other {# Runs going}}",
+  "workspace.counts": "Tasks {tasks} · Projects {projects} · Chats {chats}",
+  "workspace.delete_rule": "A workspace can be deleted only when it has no tasks, chats or projects, and it is not the last one. It cannot be renamed while one of its Runs is going.",
+  "workspace.delete_title": "Delete workspace {name}?",
+  "workspace.created": "Created workspace {name}",
+  "workspace.renamed": "The workspace is now {name}",
+  "workspace.deleted": "Deleted workspace {name}"
 }
