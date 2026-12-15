@@ -22,6 +22,7 @@ import {
   Switch,
   Textarea,
   WeekdayPicker,
+  cn,
 } from '@tting-os/ui'
 import { CalendarClock, MoreHorizontal, Repeat } from 'lucide-react'
 import * as React from 'react'
@@ -36,7 +37,7 @@ import { fmtMinute, toLocal } from './time'
 export const useSchedules = (active: boolean) => useLatest('schedules.list', {}, { active, scopes: ['schedules'] })
 
 /** flat: 설정 묶음 안에 카드 없이 행으로 놓는다 */
-export function ScheduleList({ q, active, flat, onEdit }: { q: ReturnType<typeof useSchedules>; active: boolean; flat?: boolean; onEdit: (s: Schedule) => void }) {
+export function ScheduleList({ q, active, flat, picked, onEdit }: { q: ReturnType<typeof useSchedules>; active: boolean; flat?: boolean; picked?: string; onEdit: (s: Schedule) => void }) {
   const t = useT()
   const roles = useRoles(active)
   const pad = flat ? 'px-4 py-3' : undefined
@@ -50,11 +51,11 @@ export function ScheduleList({ q, active, flat, onEdit }: { q: ReturnType<typeof
     )
   if (!q.data) return <SkeletonList className={pad} />
   if (!q.data.items.length) return <EmptyState icon={<CalendarClock />} title={t('trigger.no_schedules')} compact />
-  const rows = q.data.items.map((s) => <ScheduleRow key={s.id} s={s} roles={roles} flat={flat} onEdit={() => onEdit(s)} reload={q.reload} />)
+  const rows = q.data.items.map((s) => <ScheduleRow key={s.id} s={s} roles={roles} flat={flat} picked={s.id === picked} onEdit={() => onEdit(s)} reload={q.reload} />)
   return flat ? rows : <div className="flex flex-col gap-2">{rows}</div>
 }
 
-function ScheduleRow({ s, roles, flat, onEdit, reload }: { s: Schedule; roles: RoleSetting[]; flat?: boolean; onEdit: () => void; reload: () => void }) {
+function ScheduleRow({ s, roles, flat, picked, onEdit, reload }: { s: Schedule; roles: RoleSetting[]; flat?: boolean; picked: boolean; onEdit: () => void; reload: () => void }) {
   const t = useT()
   const [del, setDel] = React.useState(false)
   const recur = s.recur
@@ -126,7 +127,7 @@ function ScheduleRow({ s, roles, flat, onEdit, reload }: { s: Schedule; roles: R
       {body}
     </div>
   ) : (
-    <Card interactive className="flex items-start gap-4 px-4 py-3" onClick={onEdit}>
+    <Card interactive data-row={s.id} className={cn('flex items-start gap-4 px-4 py-3', picked && 'bg-selected')} onClick={onEdit}>
       {body}
     </Card>
   )

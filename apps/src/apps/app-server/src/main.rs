@@ -1,5 +1,6 @@
 //! tting-os 앱 서버: 데스크톱 `/agent/*` · MCP `/mcp` · `/mcp/work` · `/mcp/connect` · 계정 연결 · 플러그인.
 
+mod find;
 mod live;
 mod today;
 
@@ -85,6 +86,7 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
         .merge(tting_os_doctor::rpc(ctx.clone()))
         .merge(tting_os_eval::rpc(ctx.clone()))
         .merge(tting_os_plugins::rpc(ctx.clone()))
+        .merge(find::rpc(ctx.clone()))
         .merge(live::rpc(ctx.clone()))
         .merge(today::rpc(ctx.clone()));
     let catalog = ctx.i18n.clone();

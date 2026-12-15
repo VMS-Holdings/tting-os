@@ -51,9 +51,9 @@ test('New chat starts a chat on the Chats screen and it stays in that list', asy
   const box = page.locator('[data-float-composer] textarea')
   await box.fill('What is the UTC cutoff?')
   await box.press('Enter')
-  await expect(chats(page).getByText('What is the UTC cutoff?')).toBeVisible()
+  await expect(list(page, 'chats').locator('.bg-selected')).toHaveText(/What is the UTC cutoff\?/)
   await page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio', { name: 'Chatting', exact: true }).click()
-  await expect(list(page, 'rooms').getByText('Untitled chat')).toHaveCount(0)
+  await expect(list(page, 'rooms').getByText('What is the UTC cutoff?')).toHaveCount(0)
 })
 
 test('an old address of a chat with no task opens on Chats, and a task room chat goes to Chatting', async ({ page }) => {

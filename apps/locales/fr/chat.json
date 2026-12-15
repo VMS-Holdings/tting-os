@@ -1,5 +1,11 @@
 {
   "new_chat": "Nouvelle discussion",
+  "new_task_hint": "Écrivez ci-dessous et envoyez : le salon s’ouvre et la discussion commence.",
+  "files": "Pièces jointes",
+  "file_path": "envoyé par son emplacement",
+  "file_app_only": "Les pièces jointes s’ouvrent dans l’application de bureau.",
+  "file_delete_title": "Supprimer cette pièce jointe ?",
+  "file_delete_body": "La copie de « {name} » gardée par l’application est supprimée. Votre fichier d’origine reste en place.",
   "no_rooms": "Aucune discussion pour l’instant",
   "no_rooms_desc": "Chaque tâche a un salon où vous parlez avec l’IA.",
   "yesterday": "Hier",
@@ -161,14 +167,8 @@
   "approval_url": "Adresse",
   "approval_query": "Recherche",
   "approval_raw": "Voir la demande brute",
-  "new_task_hint": "Écrivez ci-dessous et envoyez : le salon s’ouvre et la discussion commence.",
   "chats_count": "{n, plural, one {# discussion} other {# discussions}}",
   "no_chats_desc": "Les discussions sans lien avec une tâche se trouvent ici.",
   "pick_chat": "Choisissez une discussion",
-  "pick_chat_hint": "Choisissez une discussion à gauche ou commencez-en une nouvelle.",
-  "files": "Pièces jointes",
-  "file_path": "envoyé par son emplacement",
-  "file_app_only": "Les pièces jointes s’ouvrent dans l’application de bureau.",
-  "file_delete_title": "Supprimer cette pièce jointe ?",
-  "file_delete_body": "La copie de « {name} » gardée par l’application est supprimée. Votre fichier d’origine reste en place."
+  "pick_chat_hint": "Choisissez une discussion à gauche ou commencez-en une nouvelle."
 }

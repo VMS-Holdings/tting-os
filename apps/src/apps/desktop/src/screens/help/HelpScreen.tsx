@@ -4,6 +4,7 @@ import { GraduationCap } from 'lucide-react'
 import { useT } from '../../i18n'
 import { Screen } from '../../parts/screen'
 import { go, type ScreenProps } from '../../shell/nav'
+import { keycaps } from '../../shell/hotkey'
 import { SHORTCUT_GROUPS, SHORTCUTS } from '../../shell/shortcuts'
 import { startTutorial } from '../../shell/tour'
 import { Docs } from '../docs/DocsScreen'
@@ -13,7 +14,9 @@ const DOCS = 'docs'
 
 export default function HelpScreen({ route }: ScreenProps) {
   const t = useT()
-  const version = useSettings().data?.version
+  const settings = useSettings().data
+  const version = settings?.version
+  const keysOf = (s: (typeof SHORTCUTS)[number]) => (s.setting && settings ? keycaps(settings.shortcuts[s.setting], settings.platform.startsWith('macos')) : s.keys)
   const tab = route.tab === DOCS ? DOCS : 'keys'
   return (
     <Screen
@@ -44,11 +47,11 @@ export default function HelpScreen({ route }: ScreenProps) {
               <Card key={g.id}>
                 <CardHeader title={t(g.label)} />
                 <ul className="px-2 pb-2">
-                  {SHORTCUTS.filter((s) => s.group === g.id).map((s) => (
+                  {SHORTCUTS.filter((s) => s.group === g.id && keysOf(s).length).map((s) => (
                     <li key={s.label + s.keys.join('')} className="flex min-h-9 items-center gap-3 rounded-md px-2 py-1.5 hover:bg-hover">
                       <span className="min-w-0 flex-1 text-sub text-ink">{t(s.label)}</span>
                       <span className="flex shrink-0 items-center gap-1">
-                        {s.keys.map((k, i) => (k === '–' ? <span key={i} className="text-meta text-ink2">–</span> : <Kbd key={i}>{k}</Kbd>))}
+                        {keysOf(s).map((k, i) => (k === '–' ? <span key={i} className="text-meta text-ink2">–</span> : <Kbd key={i}>{k}</Kbd>))}
                       </span>
                     </li>
                   ))}

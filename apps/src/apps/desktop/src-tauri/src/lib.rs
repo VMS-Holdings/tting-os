@@ -4,6 +4,7 @@ mod events;
 mod legacy;
 mod plugin_drop;
 mod plugin_scheme;
+mod quick;
 mod rpc;
 mod tutorial;
 mod updater;
@@ -185,15 +186,16 @@ fn tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let none = tting_os_i18n::Vars::new();
     let t = |k: &str| shell.catalog.t(lang, k, &none);
     let open = MenuItem::with_id(app, "open", t("shell.tray.open"), true, None::<&str>)?;
+    let quick = MenuItem::with_id(app, "quick", t("shell.quick_title"), true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", t("shell.tray.quit"), true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &sep, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &quick, &sep, &quit])?;
     if let Some(ver) = app.state::<updater::Pending>().version() {
         let mut vars = tting_os_i18n::Vars::new();
         vars.insert("version".into(), ver.into());
         let label = shell.catalog.t(lang, "shell.tray.restart_update", &vars);
         let restart = MenuItem::with_id(app, "restart_update", label, true, None::<&str>)?;
-        menu.insert(&restart, 1)?;
+        menu.insert(&restart, 2)?;
     }
     Ok(menu)
 }
@@ -207,7 +209,7 @@ pub(crate) fn refresh_tray(app: &AppHandle) {
     }
 }
 
-fn show_main(app: &AppHandle) {
+pub(crate) fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
@@ -222,6 +224,7 @@ fn build_tray(app: &AppHandle, lang: &str) -> tauri::Result<()> {
         .tooltip("tting-os")
         .on_menu_event(|app, ev| match ev.id.as_ref() {
             "open" => show_main(app),
+            "quick" => quick::open(app),
             "quit" => app.exit(0),
             // 서버는 RunEvent::Exit 에서 내린다.
             "restart_update" => app.request_restart(),
@@ -263,6 +266,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -273,14 +277,19 @@ pub fn run() {
         .manage(legacy::Notice::default())
         .manage(shell)
         .manage(updater::Pending::default())
+        .manage(quick::Quick::default())
         .register_asynchronous_uri_scheme_protocol(plugin_scheme::SCHEME, plugin_scheme::handle)
         .on_window_event(|w, ev| {
             // 창을 닫아도 트레이에 남아 서버가 돈다.
-            if w.label() == "main"
-                && let WindowEvent::CloseRequested { api, .. } = ev
-            {
+            if let WindowEvent::CloseRequested { api, .. } = ev {
+                match w.label() {
+                    "main" => {
+                        let _ = w.hide();
+                    }
+                    quick::LABEL => quick::hide(w.app_handle()),
+                    _ => return,
+                }
                 api.prevent_close();
-                let _ = w.hide();
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -299,7 +308,11 @@ pub fn run() {
             set_language,
             tutorial_get,
             tutorial_set,
-            plugin_drop::plugin_drop_file
+            plugin_drop::plugin_drop_file,
+            quick::quick_shortcut,
+            quick::quick_shortcut_pause,
+            quick::quick_hide,
+            quick::quick_open_app
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -308,6 +321,7 @@ pub fn run() {
             let h = handle.clone();
             std::thread::spawn(move || legacy::run(&h));
             events::open_on_click(&handle);
+            quick::sync(&handle);
             events::spawn(handle.clone());
             updater::spawn(handle.clone());
             exit_on_signal(handle.clone());

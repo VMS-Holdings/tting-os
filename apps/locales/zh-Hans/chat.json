@@ -1,5 +1,11 @@
 {
   "new_chat": "新建聊天",
+  "new_task_hint": "在下方写下内容并发送，聊天室会打开并开始对话。",
+  "files": "附件",
+  "file_path": "以文件路径发送",
+  "file_app_only": "附件在桌面应用中打开。",
+  "file_delete_title": "删除这个附件？",
+  "file_delete_body": "将删除应用中“{name}”的副本。原文件会保留。",
   "no_rooms": "还没有聊天",
   "no_rooms_desc": "每个任务都会有一个与 AI 对话的聊天室。",
   "yesterday": "昨天",
@@ -161,14 +167,8 @@
   "approval_url": "地址",
   "approval_query": "搜索词",
   "approval_raw": "查看原始请求",
-  "new_task_hint": "在下方写下内容并发送，聊天室会打开并开始对话。",
   "chats_count": "{n} 个聊天",
   "no_chats_desc": "不关联任务的聊天在这里进行。",
   "pick_chat": "选择聊天",
-  "pick_chat_hint": "在左侧选择聊天，或新建一个聊天。",
-  "files": "附件",
-  "file_path": "以文件路径发送",
-  "file_app_only": "附件在桌面应用中打开。",
-  "file_delete_title": "删除这个附件？",
-  "file_delete_body": "将删除应用中“{name}”的副本。原文件会保留。"
+  "pick_chat_hint": "在左侧选择聊天，或新建一个聊天。"
 }

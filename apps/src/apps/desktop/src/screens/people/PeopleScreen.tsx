@@ -23,6 +23,7 @@ import { localDay, shortDate, useT } from '../../i18n'
 import { type LaneGroup, PeopleTimeline } from '../../parts/connections'
 import { lastContacts } from '../../parts/connections-data'
 import { ScrumEditor } from '../../parts/scrum'
+import { useTargetRow } from '../../parts/target-row'
 import { StatusIcon, TaskMenu, TaskMeta } from '../../parts/task'
 import { isOverdue } from '../../parts/due'
 import { TimelineEntries } from '../../parts/timeline'
@@ -39,13 +40,22 @@ const EMPTY: Connection[] = []
 const NO_GROUP = '\u0000none'
 const NEW_GROUP = '\u0000new'
 
-export default function PeopleScreen({ active }: ScreenProps) {
+export default function PeopleScreen({ route, active }: ScreenProps) {
   const t = useT()
   const q = useLatest('app.people', {}, { active, scopes: ['tasks', 'people'] })
   const [from, to, today] = [localDay(-PAST_DAYS), localDay(AHEAD_DAYS), localDay()]
   const conn = useLatest('app.connections', { from, to }, { active, scopes: ['tasks', 'people'] })
   const people = q.data?.people ?? []
   const [pick, setPick] = React.useState<string | null>(null)
+  // ⌘K 의 사람 결과(`#/people?key=<handle>`)로 오면 그 사람을 고른다
+  React.useEffect(() => {
+    if (route.key) setPick(route.key)
+  }, [route.key])
+  useTargetRow(route.key, !!q.data && !!conn.data, 'start')
+  const choose = (handle: string) => {
+    setPick(handle)
+    if (route.key) go({ screen: 'people' })
+  }
   const cur = people.find((p) => p.handle === pick) ?? people.find((p) => p.me) ?? people[0]
   const items = conn.data?.items ?? EMPTY
   const names = React.useMemo(() => new Map(people.map((x) => [x.handle, x.name])), [people])
@@ -99,7 +109,7 @@ export default function PeopleScreen({ active }: ScreenProps) {
                   </div>
                 ) : (
                   <>
-                    <PeopleTimeline from={from} to={to} today={today} items={items} groups={groups} names={names} selected={cur?.handle ?? null} onPick={setPick} />
+                    <PeopleTimeline from={from} to={to} today={today} items={items} groups={groups} names={names} selected={cur?.handle ?? null} onPick={choose} />
                     {!items.length ? <p className="px-3 pb-2 text-meta text-ink2">{t('people.connections_empty')}</p> : null}
                     {!conn.data.memory ? <p className="px-3 pb-2 text-meta text-ink2">{t('people.connections_memory_off')}</p> : null}
                   </>
@@ -123,7 +133,7 @@ function PersonDetail({ p, groups, today, active }: { p: Person; groups: string[
   const overdue = p.open.filter((i) => isOverdue(i, today)).length
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5" data-row={p.handle}>
       <div className="flex items-center gap-3">
         <Avatar name={p.name} className="size-9 text-sub" />
         <div className="min-w-0 flex-1">

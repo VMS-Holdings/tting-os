@@ -107,8 +107,8 @@ export default {
     return { items: items.slice(-limit) }
   },
   'chat.send': ({ session: id, text, files }) => {
-    session(id)
     const sent = sendFiles(id, files)
+    if (text) session(id).title ??= text.split('\n')[0]!.slice(0, 40)
     push(id, 'user', text, sent.length ? { files: sent } : {})
     simulateReply(id, REPLIES[replyN++ % REPLIES.length]!)
     return { ok: true }

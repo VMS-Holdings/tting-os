@@ -3,6 +3,7 @@
 
 mod import;
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -577,6 +578,85 @@ fn workspace_projects(ctx: &Ctx, ws: &str) -> Vec<(String, String)> {
                 .collect::<Vec<_>>()
         })
         .collect()
+}
+
+/// 이름으로 찾을 폴더 하나 (보관한 폴더와 그 아래는 뺀다).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NamedFolder {
+    /// 아직 폴더를 만들지 않은 project 는 `None` (폴더 화면을 처음 열 때 맨 위에 생긴다)
+    pub id: Option<String>,
+    pub name: String,
+    pub project: bool,
+    /// 맨 위부터 바로 위 폴더까지의 이름
+    pub trail: Vec<String>,
+}
+
+pub async fn named(ctx: &Ctx, workspace: Option<String>) -> AppResult<Vec<NamedFolder>> {
+    let ws = workspace_or_default(ctx, workspace);
+    let projects = workspace_projects(ctx, &ws);
+    ctx.app_sqlite()?
+        .read(move |c| named_in(c, &ws, &projects))
+        .await
+}
+
+fn named_in(
+    c: &Connection,
+    ws: &str,
+    projects: &[(String, String)],
+) -> AppResult<Vec<NamedFolder>> {
+    struct Row {
+        id: String,
+        parent: Option<String>,
+        name: String,
+        project: Option<String>,
+    }
+    let rows = all(
+        c,
+        "SELECT id, parent_id, name, CASE WHEN kind = ?2 THEN project END FROM window_folders
+         WHERE workspace = ?1 AND archived_at IS NULL ORDER BY name",
+        [ws, PROJECT],
+        |r| {
+            Ok(Row {
+                id: r.get(0)?,
+                parent: r.get(1)?,
+                name: r.get(2)?,
+                project: r.get(3)?,
+            })
+        },
+    )?;
+    let by: HashMap<&str, &Row> = rows.iter().map(|r| (r.id.as_str(), r)).collect();
+    let trail = |r: &Row| -> Option<Vec<String>> {
+        let mut out = Vec::new();
+        let mut at = r.parent.as_deref();
+        while let Some(id) = at {
+            let up = by.get(id).filter(|_| out.len() <= rows.len())?;
+            out.insert(0, up.name.clone());
+            at = up.parent.as_deref();
+        }
+        Some(out)
+    };
+    let mut out: Vec<NamedFolder> = rows
+        .iter()
+        .filter_map(|r| {
+            Some(NamedFolder {
+                id: Some(r.id.clone()),
+                name: r.name.clone(),
+                project: r.project.is_some(),
+                trail: trail(r)?,
+            })
+        })
+        .collect();
+    for (key, name) in projects {
+        if !rows.iter().any(|r| r.project.as_ref() == Some(key)) {
+            out.push(NamedFolder {
+                id: None,
+                name: name.clone(),
+                project: true,
+                trail: Vec::new(),
+            });
+        }
+    }
+    Ok(out)
 }
 
 /// 폴더를 따라 `items.project` 를 맞춘다.
