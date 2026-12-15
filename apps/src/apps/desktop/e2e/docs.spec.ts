@@ -47,7 +47,7 @@ const SHOTS: { name: string; hash: string; loaded: (page: Page) => Locator[]; ma
     hash: 'today',
     loaded: (p) => [today(p).locator('[data-turn]').first(), today(p).getByTestId('today-todo').getByRole('button').first(), today(p).getByTestId('today-agenda').locator('time').first(), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
     marks: [
-      { at: (p) => p.locator('[data-tour="float-composer"] [data-float-composer]'), kind: 'press', label: 'composer' },
+      { at: (p) => p.locator('[data-float-composer]'), kind: 'press', label: 'composer' },
       { at: (p) => today(p).getByTestId('my-turn'), kind: 'look', label: 'turn' },
       { at: (p) => today(p).getByTestId('today-todo'), kind: 'look', label: 'todo' },
       { at: (p) => today(p).getByTestId('today-agenda'), kind: 'look', label: 'agenda' },
