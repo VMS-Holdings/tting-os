@@ -14,6 +14,8 @@ while True:
         break
     if json.loads(inp).get("type") != "user":
         continue
+    with open(os.environ.get("FAKE_STDIN_LOG", os.devnull), "a") as f:
+        f.write(inp)
     for l in lines:
         o = json.loads(l)
         if hang and o.get("type") == "result":

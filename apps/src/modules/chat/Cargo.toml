@@ -27,6 +27,8 @@ dirs.workspace = true
 walkdir.workspace = true
 async-trait.workspace = true
 regex.workspace = true
+base64 = "0.22"
+imagesize = "0.14"
 
 [features]
 # 통합 시험이 내부 함수를 부를 때만 (`testing` 모듈).

@@ -1,6 +1,11 @@
 {
   "new_chat": "New chat",
   "new_task_hint": "Write below and send: the room opens and the chat starts.",
+  "files": "Attachments",
+  "file_path": "sent as a file path",
+  "file_app_only": "Attachments open in the desktop app.",
+  "file_delete_title": "Delete this attachment?",
+  "file_delete_body": "The app’s copy of “{name}” is deleted. Your original file stays.",
   "no_rooms": "No chats yet",
   "no_rooms_desc": "Every task gets a room where you talk with AI.",
   "yesterday": "Yesterday",

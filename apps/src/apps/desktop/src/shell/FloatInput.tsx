@@ -8,6 +8,7 @@ import { useDraft } from '../parts/draft'
 import { useDuplicates } from '../parts/duplicate'
 import { modelOptions, pickerLabels, withCurrent } from '../parts/models'
 import { mentioned, usePeople, withoutMention } from '../parts/people'
+import { addFiles, AttachButton, DraftFiles, takeFiles, uploadFiles, useDraftFiles } from '../parts/files'
 import { AssigneeField, DueField, ProjectField } from '../parts/task-fields'
 import { act, useLatest } from './data'
 import { closeFloat, FLOAT_SCREENS, focusDone, type NewTask, startNewTask, useFloat } from './float'
@@ -25,8 +26,12 @@ export function FloatInput({ route }: { route: Route }) {
   const always = FLOAT_SCREENS.includes(route.screen)
   const shown = !!room || always || f.summoned
   const input = React.useRef<HTMLTextAreaElement>(null)
-  const [text, setText] = useDraft(room ? room.key : DRAFT)
+  const draftKey = room ? room.key : DRAFT
+  const [text, setText] = useDraft(draftKey)
+  const files = useDraftFiles(draftKey)
   const [busy, setBusy] = React.useState(false)
+  /** 첨부를 올리는 동안 0–1 */
+  const [sent, setSent] = React.useState<number | null>(null)
   const [picked, setModel] = React.useState<string | null>(null)
   const [assignee, setAssignee] = React.useState<string | null>(null)
   const [due, setDue] = React.useState<string | null>(null)
@@ -73,14 +78,28 @@ export function FloatInput({ route }: { route: Route }) {
     }
   }, [shown])
 
+  /** 첨부의 사본을 만들고 id 를 받는다. 못 올리면 null */
+  const upload = async () => {
+    if (!files.length) return []
+    setSent(0)
+    const ids = await uploadFiles(files, setSent)
+    setSent(null)
+    return ids
+  }
+
   const create = async (open: boolean) => {
     const body = text.trim()
-    if (!title || busy) return
+    // 글 없이 파일만 보내면 파일 이름이 제목이다
+    const name = title || files[0]?.name
+    if (!name || busy) return
     setBusy(true)
-    const draft: NewTask = { title, ...(body === title ? {} : { body }), ...(assignee ? { assignee } : {}), ...(due ? { due } : {}), ...(project ? { project } : {}) }
+    const ids = await upload()
+    if (!ids) return setBusy(false)
+    const draft: NewTask = { title: name, ...(!body || body === title ? {} : { body }), ...(assignee ? { assignee } : {}), ...(due ? { due } : {}), ...(project ? { project } : {}) }
     const item = await (place ? place.create(draft) : act('app.capture', { kind: 'task', status: 'todo', ...draft }))
     if (!item) return setBusy(false)
     setText('')
+    takeFiles(DRAFT).sent()
     setAssignee(null)
     setDue(null)
     setProject(place?.project ?? null)
@@ -88,10 +107,10 @@ export function FloatInput({ route }: { route: Route }) {
     // 모델 목록이 아직 오지 않았으면 기다렸다가 정한다
     const known = agents.data ?? (await act('agents.overview', {}))
     const to = picked ?? known?.system_models.conversation ?? null
-    if (to && modelReady(known?.providers, to)) {
-      const made = await act('chat.create', { task: item.ref, model: to })
-      if (made) await act('chat.send', { session: made.id, text: body })
-    }
+    const made = to && modelReady(known?.providers, to) ? await act('chat.create', { task: item.ref, model: to }) : undefined
+    const said = made && (await act('chat.send', { session: made.id, text: body, ...(ids.length ? { files: ids } : {}) }))
+    // 대화가 시작되지 않아도 첨부는 할 일에 남긴다
+    if (!said && ids.length) await act('files.attach', { task: item.ref, files: ids })
     setBusy(false)
     closeFloat()
     // 대화 화면에서는 그 자리에서 방이 열린다
@@ -101,9 +120,15 @@ export function FloatInput({ route }: { route: Route }) {
 
   const send = async () => {
     const q = text.trim()
-    if (!room || !q) return
+    if (!room || busy || (!q && !files.length)) return
+    setBusy(!!files.length)
+    const ids = await upload()
+    setBusy(false)
+    if (!ids) return
     setText('')
-    if (!(await room.send(q))) setText(q)
+    const held = takeFiles(draftKey)
+    if (await room.send(q, ids)) held.sent()
+    else (setText(q), held.back())
   }
 
   if (!shown) return null
@@ -180,7 +205,11 @@ export function FloatInput({ route }: { route: Route }) {
         busy={room?.busy}
         disabled={busy}
         placeholder={room ? room.placeholder : place?.label ? t('shell.float_placeholder_in', { name: place.label }) : t('shell.float_placeholder')}
-        labels={{ send: t('chat.send'), stop: t('chat.stop') }}
+        labels={{ send: t('chat.send'), stop: t('chat.stop'), drop: t('shell.float_drop') }}
+        attach={<AttachButton disabled={busy} onPick={(list) => void addFiles(draftKey, { files: list, folders: [] }, 'pick').then(() => input.current?.focus())} />}
+        files={files.length ? <DraftFiles draft={draftKey} files={files} disabled={busy} /> : undefined}
+        filled={!!files.length}
+        onFiles={(got, from) => void addFiles(draftKey, got, from).then(() => input.current?.focus())}
         target={target}
         top={
           dup.banner || (agents.data && !ready) ? (
@@ -198,7 +227,9 @@ export function FloatInput({ route }: { route: Route }) {
           ) : undefined
         }
         hint={
-          // 대화 화면에서는 Enter 로도 그 방이 열린다
+          sent !== null ? (
+            <span data-testid="float-progress">{t('shell.float_sending', { n: Math.round(sent * 100) })}</span>
+          ) : // 대화 화면에서는 Enter 로도 그 방이 열린다
           room || route.screen === 'rooms' ? undefined : (
             <>
               <Kbd>⌘↵</Kbd>

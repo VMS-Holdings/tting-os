@@ -55,6 +55,10 @@ impl Paths {
     pub fn backup_dir(&self) -> PathBuf {
         self.data_dir().join("backup")
     }
+    /// 할 일 · 대화에 붙인 파일의 사본 (`{첨부 id}/{이름}`).
+    pub fn files_dir(&self) -> PathBuf {
+        self.data_dir().join("files")
+    }
     pub fn runtime_dir(&self) -> PathBuf {
         self.data_dir().join("runtime")
     }

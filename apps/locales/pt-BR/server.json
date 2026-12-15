@@ -163,6 +163,7 @@
   "error.mail_changed": "O rascunho mudou depois que você o abriu. Confira antes de enviar.",
   "error.mail_not_editable": "Este e-mail já está sendo enviado ou foi enviado.",
   "error.mail_file_missing": "O anexo {name} sumiu ou mudou. Anexe de novo.",
+  "error.file_gone": "Este arquivo foi excluído ou não foi encontrado.",
   "error.mail_file_refused": "Não é possível anexar este arquivo: {path}",
   "error.mail_has_secret": "O e-mail contém uma senha ou chave; o rascunho não foi salvo.",
   "provider.ics": "Endereço de agenda (ICS)",

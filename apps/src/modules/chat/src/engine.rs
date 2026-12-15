@@ -25,6 +25,7 @@ use crate::authorize::{Authorizer, LocalAuthorizer};
 use crate::claude::{self, Parsed, StreamParser};
 use crate::cli_accounts::{Accounts, Holder, UsageCache, UsagePoller};
 use crate::events::ChatEvent;
+use crate::files::{self, File, Image};
 use crate::loop_guard::{LoopGuard, Trip};
 use crate::store::{self, Session};
 
@@ -56,6 +57,12 @@ pub(crate) type ExtrasFuture =
     Pin<Box<dyn Future<Output = AppResult<Option<SessionExtras>>> + Send>>;
 pub type ExtrasHook = Arc<dyn Fn(Session) -> ExtrasFuture + Send + Sync>;
 
+/// 엔진에 보낼 한 마디: 글과 그림 그대로 보내는 첨부.
+struct Prompt {
+    text: String,
+    images: Vec<Image>,
+}
+
 #[derive(Debug)]
 enum Pending {
     Claude { input: Value },
@@ -79,11 +86,13 @@ struct RunState {
     approvals: HashMap<String, (Pending, PendingApproval)>,
     turn_text: String,
     last_total: f64,
-    queue: VecDeque<String>,
+    queue: VecDeque<Prompt>,
     next_id: u64,
     waiters: HashMap<u64, oneshot::Sender<Result<Value, Value>>>,
     prompt_id: Option<u64>,
     acp_session: Option<String>,
+    /// agy 가 그림을 받는다 (`initialize` 의 `promptCapabilities.image`)
+    acp_images: bool,
     background: usize,
     names: HashMap<String, String>,
     /// `authorize` 성공 → 턴 끝에 새 `--mcp-config` 로 다시 띄운다.
@@ -334,8 +343,19 @@ impl ChatEngine {
         text: &str,
         meta: Value,
     ) -> AppResult<()> {
+        self.send_with(session_id, text, meta, &[]).await
+    }
+
+    /// 첨부와 함께 보낸다. 읽을 수 있는 그림은 그대로, 그 밖은 사본의 경로로 모델에게 알린다.
+    pub async fn send_with(
+        self: &Arc<Self>,
+        session_id: &str,
+        text: &str,
+        mut meta: Value,
+        file_ids: &[String],
+    ) -> AppResult<()> {
         let text = text.trim();
-        if text.is_empty() {
+        if text.is_empty() && file_ids.is_empty() {
             return Err(AppError::invalid("empty message"));
         }
         let pool = self.ctx.app_sqlite()?.clone();
@@ -343,18 +363,71 @@ impl ChatEngine {
         if s.deleted_at.is_some() {
             return Err(AppError::conflict("the conversation was deleted"));
         }
+        let files = files::claim(&pool, file_ids, Some(session_id), s.task_id.as_deref()).await?;
+        let images: Vec<(String, Image)> = files
+            .iter()
+            .filter_map(|f| {
+                Some((
+                    f.id.clone(),
+                    files::inline(&files::path_of(&self.ctx, f), f.size)?,
+                ))
+            })
+            .collect();
+        if !files.is_empty() {
+            // 경로는 싣지 않는다: 대화를 읽는 플러그인에게 첨부 자리를 알리지 않는다
+            meta["files"] = files
+                .iter()
+                .map(|f| {
+                    let mut v = json!(f);
+                    v["inline"] = json!(images.iter().any(|(id, _)| *id == f.id));
+                    v
+                })
+                .collect();
+            self.ctx.events.changed("files");
+        }
         store::add_message(&pool, session_id, "user", Some(text), meta).await?;
         if s.kind == "app" {
-            let t = clip(text.lines().next().unwrap_or(""), TITLE_CHARS);
+            let first = text.lines().next().filter(|l| !l.trim().is_empty());
+            let first = first.or(files.first().map(|f| f.name.as_str()));
+            let t = clip(first.unwrap_or(""), TITLE_CHARS);
             store::set_title_if_empty(&pool, session_id, &t).await?;
         }
         self.emit(ChatEvent::Turn {
             session_id: session_id.into(),
         });
         let r = self.ensure(session_id).await?;
-        let prompt = self.compose_prompt(session_id, text).await?;
+        let takes_images = r.engine == Engine::Claude || r.st.lock().expect("st lock").acp_images;
+        let images = if takes_images { images } else { vec![] };
+        let text = self.with_files(text, &files, &images)?;
+        let prompt = Prompt {
+            text: self.compose_prompt(session_id, &text).await?,
+            images: images.into_iter().map(|(_, i)| i).collect(),
+        };
         self.dispatch(&r, prompt);
         Ok(())
+    }
+
+    /// 발화 뒤에 첨부의 경로 목록을 붙인다.
+    fn with_files(
+        &self,
+        text: &str,
+        files: &[File],
+        images: &[(String, Image)],
+    ) -> AppResult<String> {
+        if files.is_empty() {
+            return Ok(text.to_string());
+        }
+        let shown: Vec<String> = images.iter().map(|(id, _)| id.clone()).collect();
+        let list = self.ctx.skills.get().render(
+            "app-sessions/app-mcp-instructions",
+            "attached-files",
+            &tting_os_skills::slots! {"files" => files::listing(&self.ctx, files, &shown)},
+        )?;
+        Ok(if text.is_empty() {
+            list
+        } else {
+            format!("{text}\n\n{list}")
+        })
     }
 
     /// 이월 기록 · 병합 요약을 앞에 붙인다 (한 번만).
@@ -365,6 +438,16 @@ impl ChatEngine {
         if s.carry_over {
             let mut rows = store::messages(pool, session_id, None, 1000).await?;
             rows.pop(); // 방금 넣은 발화
+            for m in &mut rows {
+                let sent = files::in_message(&m.meta);
+                if !sent.is_empty() {
+                    let list = files::listing(&self.ctx, &sent, &[]);
+                    m.text = Some(format!(
+                        "{}\n[Attached files]\n{list}",
+                        m.text.as_deref().unwrap_or("")
+                    ));
+                }
+            }
             let transcript = store::render_transcript(&rows, 60_000);
             if !transcript.is_empty() {
                 let m = self.ctx.skills.get().render(
@@ -398,7 +481,7 @@ impl ChatEngine {
         Ok(parts.join("\n\n---\n\n"))
     }
 
-    fn dispatch(&self, r: &Arc<Running>, prompt: String) {
+    fn dispatch(&self, r: &Arc<Running>, prompt: Prompt) {
         let mut st = r.st.lock().expect("st lock");
         st.last = Some(Instant::now());
         if st.busy {
@@ -408,7 +491,7 @@ impl ChatEngine {
         st.busy = true;
         st.turn_text.clear();
         match r.engine {
-            Engine::Claude => r.write(claude::user_line(&prompt)),
+            Engine::Claude => r.write(claude::user_line(&prompt.text, &prompt.images)),
             Engine::Agy => {
                 st.next_id += 1;
                 let id = st.next_id;
@@ -417,7 +500,7 @@ impl ChatEngine {
                 r.write(acp::request(
                     id,
                     "session/prompt",
-                    acp::prompt_params(&sid, &prompt),
+                    acp::prompt_params(&sid, &prompt.text, &prompt.images),
                 ));
             }
         }
@@ -590,9 +673,14 @@ impl ChatEngine {
                 e.get("message").and_then(Value::as_str).unwrap_or("error")
             ))
         };
-        self.acp_call(r, "initialize", acp::initialize_params())
+        let hello = self
+            .acp_call(r, "initialize", acp::initialize_params())
             .await
             .map_err(unavailable)?;
+        r.st.lock().expect("st lock").acp_images = hello
+            .pointer("/agentCapabilities/promptCapabilities/image")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let mcp = acp::mcp_servers(app_url, mem_url, headers);
         let mut sid: Option<String> = None;
         if s.engine_started {
@@ -1232,7 +1320,7 @@ impl ChatEngine {
     /// 다시 인가 뒤: 프로세스를 내리고(cut) 새 `--mcp-config` 로 띄워 `session-resume-after-authorize` 로 이어 간다.
     /// stdout 처리 태스크 안에서 불리므로 따로 돈다.
     fn reconnect(&self, r: &Arc<Running>) {
-        let queued: Vec<String> = {
+        let queued: Vec<Prompt> = {
             let mut st = r.st.lock().expect("st lock");
             st.reconnect = false;
             st.queue.drain(..).collect()

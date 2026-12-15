@@ -299,6 +299,21 @@ mod tests {
         );
     }
 
+    /// 할 일 · 대화에 붙인 파일을 읽는 길은 어느 범위로도 열지 않는다
+    #[test]
+    fn attached_files_are_never_open_to_plugins() {
+        for m in [
+            "files.put",
+            "files.attach",
+            "files.list",
+            "files.image",
+            "files.path",
+            "files.remove",
+        ] {
+            assert_eq!(scope_of(m), None, "{m}");
+        }
+    }
+
     #[test]
     fn user_choices_win() {
         let mut g = BTreeMap::new();

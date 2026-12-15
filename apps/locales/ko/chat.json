@@ -1,6 +1,11 @@
 {
   "new_chat": "새 대화",
   "new_task_hint": "아래에 내용을 적어 보내면 방이 열리고 대화가 시작돼요.",
+  "files": "첨부",
+  "file_path": "파일 위치로 전달",
+  "file_app_only": "첨부는 데스크톱 앱에서 열려요.",
+  "file_delete_title": "이 첨부를 지울까요?",
+  "file_delete_body": "앱에 둔 「{name}」 사본을 지워요. 원래 파일은 그대로 있어요.",
   "no_rooms": "대화가 없습니다",
   "no_rooms_desc": "할 일마다 AI 와 이야기하는 방이 하나씩 생깁니다.",
   "yesterday": "어제",

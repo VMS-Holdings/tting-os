@@ -8,6 +8,7 @@ mod cli_accounts;
 mod design;
 mod engine;
 mod events;
+pub mod files;
 mod loop_guard;
 pub mod store;
 mod trace;
@@ -76,7 +77,11 @@ struct MessagesArgs {
 #[derive(Deserialize)]
 struct SendArgs {
     session: String,
+    #[serde(default)]
     text: String,
+    /// 함께 보내는 첨부 (`files.put` 이 돌려준 id)
+    #[serde(default)]
+    files: Vec<String>,
 }
 #[derive(Deserialize)]
 struct ApproveArgs {
@@ -271,7 +276,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(json!({"items": items}))
     });
     r.handle(&ctx, "chat.send", |c, a: SendArgs| async move {
-        engine(&c).send(&a.session, &a.text, json!({})).await?;
+        engine(&c)
+            .send_with(&a.session, &a.text, json!({}), &a.files)
+            .await?;
         Ok(json!({"ok": true}))
     });
     r.handle(&ctx, "chat.stop", |c, a: SessionArgs| async move {
@@ -295,9 +302,11 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "chat.delete", |c, a: SessionArgs| async move {
         engine(&c).stop(&a.session);
         store::soft_delete(c.app_sqlite()?, &a.session).await?;
+        files::drop_session(&c, &a.session).await?;
         c.events.changed("chat");
         Ok(json!({"ok": true}))
     });
+    files::rpc(&ctx, &mut r);
     r.handle(&ctx, "chat.trace", |c, a: TraceArgs| async move {
         trace_of(&c, &a.session, &a.tool_id).await
     });
@@ -407,6 +416,11 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
         let c = c.clone();
         let w = w.clone();
         async move { agents::watch_external(&c, &w).await }
+    });
+    let f = ctx.clone();
+    tting_os_runtime::every("chat.files", Duration::from_secs(60 * 60), move || {
+        let f = f.clone();
+        async move { files::sweep(&f).await }
     });
     tting_os_runtime::every("chat.idle", Duration::from_secs(60), move || {
         let ctx = ctx.clone();

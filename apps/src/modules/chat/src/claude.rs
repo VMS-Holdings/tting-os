@@ -13,6 +13,8 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 
+use crate::files::Image;
+
 /// 승인 카드 후보.
 pub(crate) const ASK_TOOLS: [&str; 5] = [
     "queue_output",
@@ -139,8 +141,19 @@ pub(crate) fn mcp_config(app_url: &str, memory_url: &str, headers: &[(String, St
     }})
 }
 
-pub(crate) fn user_line(text: &str) -> String {
-    json!({"type": "user", "message": {"role": "user", "content": text}}).to_string()
+/// 그림이 있으면 `content` 는 블록 배열(그림 먼저)이다.
+pub(crate) fn user_line(text: &str, images: &[Image]) -> String {
+    let content = if images.is_empty() {
+        json!(text)
+    } else {
+        let mut blocks: Vec<Value> = images
+            .iter()
+            .map(|i| json!({"type": "image", "source": {"type": "base64", "media_type": i.mime, "data": i.data}}))
+            .collect();
+        blocks.push(json!({"type": "text", "text": text}));
+        json!(blocks)
+    };
+    json!({"type": "user", "message": {"role": "user", "content": content}}).to_string()
 }
 
 pub(crate) fn permission_response(request_id: &str, allow: bool, input: &Value) -> String {

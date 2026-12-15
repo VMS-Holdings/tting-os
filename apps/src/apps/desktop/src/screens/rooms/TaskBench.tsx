@@ -24,7 +24,7 @@ export function TaskBench({ taskRef, runId, seq, active }: { taskRef: string; ru
     detail.reload()
   })
 
-  const send = async (text: string) => {
+  const send = async (text: string, files: string[]) => {
     // 방 목록이 오기 전에 보내면 먼저 물어본다: 같은 할 일에 대화가 둘 생기지 않는다
     const known = rooms.data ?? (await act('chat.rooms', { task: taskRef }))
     if (!known) return undefined
@@ -35,7 +35,7 @@ export function TaskBench({ taskRef, runId, seq, active }: { taskRef: string; ru
       id = s.id
       rooms.reload()
     }
-    return act('chat.send', { session: id, text })
+    return act('chat.send', { session: id, text, ...(files.length ? { files } : {}) })
   }
 
   const run = runId ? runs.data?.items.find((r) => r.id === runId) : undefined

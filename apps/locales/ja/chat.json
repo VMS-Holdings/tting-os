@@ -1,6 +1,11 @@
 {
   "new_chat": "新しいチャット",
   "new_task_hint": "下に内容を書いて送ると、ルームが開いて会話が始まります。",
+  "files": "添付",
+  "file_path": "ファイルの場所で送信",
+  "file_app_only": "添付はデスクトップアプリで開けます。",
+  "file_delete_title": "この添付を削除しますか?",
+  "file_delete_body": "アプリ内の「{name}」のコピーを削除します。元のファイルは残ります。",
   "no_rooms": "チャットがありません",
   "no_rooms_desc": "タスクごとに、AI と話すルームが 1 つできます。",
   "yesterday": "昨日",

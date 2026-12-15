@@ -163,6 +163,7 @@
   "error.mail_changed": "The draft changed after you opened it. Check it again before sending.",
   "error.mail_not_editable": "This mail is already being sent or was sent.",
   "error.mail_file_missing": "The attachment {name} is gone or changed. Attach it again.",
+  "error.file_gone": "This file was deleted or can’t be found.",
   "error.mail_file_refused": "This file cannot be attached: {path}",
   "error.mail_has_secret": "The mail contains a password or key, so the draft was not saved.",
   "provider.ics": "Calendar address (ICS)",

@@ -1,6 +1,11 @@
 {
   "new_chat": "Nuevo chat",
   "new_task_hint": "Escribe abajo y envía: se abre la sala y empieza el chat.",
+  "files": "Adjuntos",
+  "file_path": "enviado como ruta",
+  "file_app_only": "Los adjuntos se abren en la app de escritorio.",
+  "file_delete_title": "¿Eliminar este adjunto?",
+  "file_delete_body": "Se elimina la copia de «{name}» guardada en la app. Tu archivo original se conserva.",
   "no_rooms": "Aún no hay chats",
   "no_rooms_desc": "Cada tarea tiene una sala donde hablas con la IA.",
   "yesterday": "Ayer",

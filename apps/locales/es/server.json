@@ -163,6 +163,7 @@
   "error.mail_changed": "El borrador cambió después de abrirlo. Revísalo antes de enviar.",
   "error.mail_not_editable": "Este correo ya se está enviando o ya se envió.",
   "error.mail_file_missing": "El adjunto {name} falta o cambió. Adjúntalo de nuevo.",
+  "error.file_gone": "Este archivo se eliminó o no se encuentra.",
   "error.mail_file_refused": "No se puede adjuntar este archivo: {path}",
   "error.mail_has_secret": "El correo contiene una contraseña o clave; no se guardó el borrador.",
   "provider.ics": "Dirección de calendario (ICS)",

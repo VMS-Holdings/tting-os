@@ -6,6 +6,7 @@ import type { Run, Session } from '../../api-types'
 import { hhmm, localDay, shortDate, useT } from '../../i18n'
 import { useChatEvents } from '../../parts/live-chat'
 import { refLabel } from '../../parts/task-source'
+import { FilesButton } from '../../parts/files'
 import { modelLabel } from '../../parts/models'
 import { Screen } from '../../parts/screen'
 import { shellAction } from '../../shell/actions'
@@ -235,6 +236,7 @@ function FreeRoom({
             {t('chat.turns', { n: s.turns })} · ${s.cost_usd.toFixed(2)}
           </span>
         ) : null}
+        <FilesButton session={id} active={active} />
         {s ? (
           <RoomHeadActions
             session={s}
@@ -257,7 +259,7 @@ function FreeRoom({
           models={models}
           highlightSeq={seq}
           placeholder={t('chat.placeholder')}
-          onSend={(text) => act('chat.send', { session: id, text })}
+          onSend={(text, files) => act('chat.send', { session: id, text, ...(files.length ? { files } : {}) })}
           onStop={() => void act('chat.stop', { session: id })}
           onModelChanged={room.reload}
         />

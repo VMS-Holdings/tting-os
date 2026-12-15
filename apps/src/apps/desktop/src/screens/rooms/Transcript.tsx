@@ -3,7 +3,8 @@ import { ApprovalCard, Badge, ChatMessage, CommandOutput, DiffView, ErrorLine, M
 import { Bot, FileCode, Search, Terminal, Wrench } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
-import type { Approval, Message } from '../../api-types'
+import type { Approval, Message, SentFile } from '../../api-types'
+import { SentFiles } from '../../parts/files'
 import { runRequestTask } from '../../parts/place'
 import { WorkPlaceLine } from '../../parts/work-place'
 import { hhmm, useT } from '../../i18n'
@@ -42,6 +43,8 @@ function childrenOf(lines: Message[]): Map<string, Message[]> {
   }
   return map
 }
+
+const filesOf = (m: Message): SentFile[] => (Array.isArray(m.meta.files) ? (m.meta.files as SentFile[]) : [])
 
 function TraceDetail({ session, id }: { session: string; id: string }) {
   const t = useT()
@@ -117,6 +120,10 @@ export function Transcript({
   const t = useT()
   const blocks = React.useMemo(() => blocksOf(messages), [messages])
   const kids = React.useMemo(() => childrenOf(messages), [messages])
+  // 지운 첨부는 지웠다고 보인다
+  const withFiles = messages.some((m) => filesOf(m).length)
+  const kept = useLatest('files.list', { session }, { skip: !withFiles, scopes: ['files', 'chat'] }).data
+  const have = React.useMemo(() => (kept ? new Set(kept.items.map((f) => f.id)) : null), [kept])
   const hlRef = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
     hlRef.current?.scrollIntoView({ block: 'center' })
@@ -161,7 +168,10 @@ export function Transcript({
               highlighted={hl}
             >
               {m.role === 'user' ? (
-                <div className="text-sub whitespace-pre-wrap">{m.text}</div>
+                <div className="flex flex-col gap-2">
+                  {m.text ? <div className="text-sub whitespace-pre-wrap">{m.text}</div> : null}
+                  {filesOf(m).length ? <SentFiles files={filesOf(m)} have={have} /> : null}
+                </div>
               ) : (
                 <Markdown compact onLink={(h) => void openUrl(h)}>
                   {m.text ?? ''}

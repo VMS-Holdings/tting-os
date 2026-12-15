@@ -15,6 +15,8 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
+use crate::files::Image;
+
 pub(crate) fn request(id: u64, method: &str, params: Value) -> String {
     json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string()
 }
@@ -59,8 +61,13 @@ pub(crate) fn session_params(
     p
 }
 
-pub(crate) fn prompt_params(session_id: &str, text: &str) -> Value {
-    json!({"sessionId": session_id, "prompt": [{"type": "text", "text": text}]})
+pub(crate) fn prompt_params(session_id: &str, text: &str, images: &[Image]) -> Value {
+    let mut blocks: Vec<Value> = images
+        .iter()
+        .map(|i| json!({"type": "image", "mimeType": i.mime, "data": i.data}))
+        .collect();
+    blocks.push(json!({"type": "text", "text": text}));
+    json!({"sessionId": session_id, "prompt": blocks})
 }
 
 /// 승인 선택지: 허락은 allow_once 우선(allow_always 는 agy 전역 규칙을 남겨 피한다), 거절은 reject_once 우선.
@@ -262,6 +269,22 @@ pub(crate) fn is_lost_session(err: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pictures_are_image_blocks_before_the_text() {
+        let img = Image {
+            mime: "image/png",
+            data: "AA==".into(),
+        };
+        let p = prompt_params("s", "look", &[img]);
+        assert_eq!(
+            p["prompt"],
+            json!([
+                {"type": "image", "mimeType": "image/png", "data": "AA=="},
+                {"type": "text", "text": "look"},
+            ])
+        );
+    }
 
     #[test]
     fn parses_recorded_prompt() {

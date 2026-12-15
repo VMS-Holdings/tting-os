@@ -1,6 +1,11 @@
 {
   "new_chat": "Nouvelle discussion",
   "new_task_hint": "Écrivez ci-dessous et envoyez : le salon s’ouvre et la discussion commence.",
+  "files": "Pièces jointes",
+  "file_path": "envoyé par son emplacement",
+  "file_app_only": "Les pièces jointes s’ouvrent dans l’application de bureau.",
+  "file_delete_title": "Supprimer cette pièce jointe ?",
+  "file_delete_body": "La copie de « {name} » gardée par l’application est supprimée. Votre fichier d’origine reste en place.",
   "no_rooms": "Aucune discussion pour l’instant",
   "no_rooms_desc": "Chaque tâche a un salon où vous parlez avec l’IA.",
   "yesterday": "Hier",

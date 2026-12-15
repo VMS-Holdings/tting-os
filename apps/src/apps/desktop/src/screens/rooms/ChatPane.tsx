@@ -37,7 +37,8 @@ export function ChatPane({
   draftKey: string
   session: string | null
   view: SessionView
-  onSend: (text: string) => Promise<unknown>
+  /** `files`: 함께 보낼 첨부의 id (방의 대화만) */
+  onSend: (text: string, files: string[]) => Promise<unknown>
   onStop?: () => void
   /** Run 이 살아 있다 */
   live?: boolean
@@ -85,9 +86,9 @@ export function ChatPane({
     }
   }, [highlightSeq])
 
-  const deliver = async (q: string) => {
+  const deliver = async (q: string, files: string[] = []) => {
     view.setBusy(true)
-    const r = await onSend(q)
+    const r = await onSend(q, files)
     if (r === undefined) view.setBusy(false)
     view.reload()
     return r !== undefined
