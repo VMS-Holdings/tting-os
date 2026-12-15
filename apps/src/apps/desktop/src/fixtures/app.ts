@@ -13,7 +13,7 @@ const activity = new Map<string, ItemActivity[]>()
 type Via = { _via?: { plugin?: string; origin?: 'screen' | 'process' } }
 function log(ref: string, action: ItemActivity['action'], args: unknown, detail: ItemActivity['detail'] = {}) {
   const v = (args as Via)._via
-  const e: ItemActivity = { action, actor: v?.plugin ? `plugin:${v.plugin}` : 'app', origin: v?.plugin ? (v.origin ?? 'screen') : null, detail, at: iso(0) }
+  const e: ItemActivity = { action, actor: v?.plugin ? `plugin:${v.plugin}` : 'app', actor_name: v?.plugin === 'folders' ? 'Folders' : null, origin: v?.plugin ? (v.origin ?? 'screen') : null, detail, at: iso(0) }
   const id = ref.replace(/^#/, '')
   activity.set(id, [e, ...(activity.get(id) ?? [])])
 }
@@ -22,10 +22,10 @@ function seeded(item: Item): ItemActivity[] {
   const base: ItemActivity[] = [{ action: 'create', actor: 'app', origin: null, detail: {}, at: item.created_at ?? iso(4320) }]
   if (item.id !== TASKS[0]?.id) return base
   return [
-    { action: 'memo', actor: 'plugin:folders', origin: 'process', detail: { memo: '#M900', title: 'Ask design about the empty state' }, at: iso(1) },
+    { action: 'memo', actor: 'plugin:folders', actor_name: 'Folders', origin: 'process', detail: { memo: '#M900', title: 'Ask design about the empty state' }, at: iso(1) },
     { action: 'report', actor: 'agent', origin: null, detail: { kind: 'progress' }, at: iso(8) },
-    { action: 'move', actor: 'plugin:folders', origin: 'screen', detail: { from: 'todo', to: 'in_progress' }, at: iso(3) },
-    { action: 'update', actor: 'plugin:folders', origin: 'process', detail: { fields: ['tags'] }, at: iso(12) },
+    { action: 'move', actor: 'plugin:folders', actor_name: 'Folders', origin: 'screen', detail: { from: 'todo', to: 'in_progress' }, at: iso(3) },
+    { action: 'update', actor: 'plugin:folders', actor_name: 'Folders', origin: 'process', detail: { fields: ['tags'] }, at: iso(12) },
     { action: 'update', actor: 'agent', origin: null, detail: { fields: ['body', 'due'] }, at: iso(60) },
     ...base,
   ]

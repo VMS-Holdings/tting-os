@@ -6,11 +6,13 @@ use tting_os_base::AppResult;
 pub(crate) use tting_os_base::via::{Via, Who};
 use tting_os_db::rusqlite::{Connection, params};
 use tting_os_db::{Json, Ms, RowExt, Store, all, exec};
+use tting_os_runtime::Ctx;
 
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct Entry {
     pub action: String,
     pub actor: String,
+    pub actor_name: Option<String>,
     pub origin: Option<String>,
     pub detail: Value,
     pub at: chrono::DateTime<chrono::Utc>,
@@ -45,10 +47,18 @@ pub(crate) fn list_in(c: &Connection, item_id: &str) -> AppResult<Vec<Entry>> {
             Ok(Entry {
                 action: r.get("action")?,
                 actor: r.get("actor")?,
+                actor_name: None,
                 origin: r.get("origin")?,
                 detail: r.json("detail")?,
                 at: r.time("at")?,
             })
         },
     )
+}
+
+pub(crate) fn name_actors(ctx: &Ctx, items: &mut Value) {
+    for e in items.as_array_mut().into_iter().flatten() {
+        let name = e["actor"].as_str().and_then(|a| ctx.actor_name(a));
+        e["actor_name"] = name.map_or(Value::Null, Value::String);
+    }
 }

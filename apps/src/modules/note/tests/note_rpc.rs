@@ -262,7 +262,10 @@ async fn activity_follows_the_page_through_moves_and_the_trash() {
     )
     .await;
 
+    c.set_plugin_namer(|_, id| (id == "folders").then(|| "폴더".to_string()));
     let a = ok(&c, "note.activity", json!({"path": "archive/plan/q1"})).await;
+    assert_eq!(a["items"][1]["actor_name"], "폴더");
+    assert_eq!(a["items"][0]["actor_name"], Value::Null);
     let row = |a: &str, who: &str, o: Value| (a.to_string(), who.to_string(), o);
     assert_eq!(
         actions(&a),
