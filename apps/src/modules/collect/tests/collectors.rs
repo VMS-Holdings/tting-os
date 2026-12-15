@@ -28,7 +28,8 @@ workspaces:
       - {name: r, git: {url: "https://github.com/o/r.git"}}
       - {name: docs, tting: true}
 accounts:
-  work_slack: {source: slack, vault: work, collect_from: "2026-01-01", channels: [C200]}
+  # 시험 자료의 메시지 시각이 고정이라 스레드 지켜보기 기한(기본 3일)이 실제 시각에 지나지 않게 길게 둔다.
+  work_slack: {source: slack, vault: work, collect_from: "2026-01-01", channels: [C200], watch_days: "36500"}
   work_github: {source: github, vault: work, collect_from: "2026-01-01"}
   work_linear: {source: linear, vault: work, collect_from: "2026-01-01", review_state_names: [In Review]}
   work_notion: {source: notion, vault: work, collect_from: "2026-01-01", meeting_notes: [MEET-DB-1]}
