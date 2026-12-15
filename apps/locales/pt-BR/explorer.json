@@ -7,15 +7,12 @@
   "archive": "Arquivo",
   "active": "Em andamento",
   "empty": "Ainda não há nada aqui",
-  "empty_desc": "Crie uma pasta ou arraste uma tarefa para cá.",
+  "empty_desc": "Escreva uma nova tarefa, crie uma pasta ou arraste uma tarefa para cá.",
   "empty_active": "Nenhuma tarefa em andamento aqui",
   "archive_empty": "O arquivo está vazio",
   "archive_empty_desc": "Tarefas concluídas e pastas arquivadas aparecem aqui.",
   "sub_tasks": "{n, plural, one {# tarefa} other {# tarefas}}",
   "sub_empty": "Vazia",
-  "sub_pages": "{n, plural, one {# página} other {# páginas}}",
-  "sub_mail": "{n, plural, one {# rascunho para enviar} other {# rascunhos para enviar}}",
-  "sub_people": "{n, plural, one {# pessoa} other {# pessoas}}",
   "sub_archive": "{n, plural, one {# tarefa concluída} other {# tarefas concluídas}}",
   "untitled": "Tarefa sem título",
   "kind_project": "Projeto",
@@ -26,7 +23,6 @@
   "kind_folder": "Pasta",
   "kind_task": "Tarefa",
   "kind_group": "Tarefas em andamento",
-  "kind_screen": "Tela",
   "menu_open": "Abrir",
   "menu_rename": "Renomear",
   "menu_emoji": "Trocar emoji",
@@ -95,5 +91,6 @@
   "place": "Trabalha em",
   "place_none": "Sem projeto",
   "place_new_branch": "novo branch a partir de {branch}",
-  "place_branch": "branch {branch}"
+  "place_branch": "branch {branch}",
+  "composer_in": "Será criada em {name}"
 }

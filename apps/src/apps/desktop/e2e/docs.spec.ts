@@ -67,7 +67,7 @@ const SHOTS: { name: string; hash: string; loaded: (page: Page) => Locator[]; ma
   {
     name: 'explorer',
     hash: 'explorer',
-    loaded: (p) => [explorer(p).locator('[data-entry="folder:FP-acme-web"]'), explorer(p).locator('[data-entry="sys:note"]').getByText(/\d/), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
+    loaded: (p) => [explorer(p).locator('[data-entry="folder:FP-acme-web"]'), explorer(p).locator('[data-entry="sys:archive"]').getByText(/\d/), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
     marks: [
       { at: (p) => explorer(p).locator('header nav'), kind: 'look', label: 'path' },
       { at: (p) => explorer(p).locator('header [role="radiogroup"]'), kind: 'look', label: 'view' },

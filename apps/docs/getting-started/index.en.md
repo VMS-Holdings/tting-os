@@ -20,7 +20,7 @@ Switch tabs with the number keys.
 - **Today** (`1`) — my turn, today's tasks, the schedule, what you're waiting on, and the scrum. New task puts the cursor in the composer at the top.
 - **Task** (`2`) — every task in the workspace. The same screen opens from Task in the side navigation.
 - **Chatting** (`3`) — each task has one Task Chat for planning and any number of Runs that do the work. Free chats are here too.
-- **Explorer** (`4`) — projects, folders and tasks as folders and files. The tab stays lit when you open a screen from the side navigation (Note, Mail, People …).
+- **Explorer** (`4`) — projects, folders and tasks as folders and files.
 
 ## Today
 
@@ -63,7 +63,8 @@ Switch tabs with the number keys.
 
 ![Explorer: path · icons or list · new project · project folders · archive](shots/explorer.en.png)
 
-- The top level holds the project folders, the folders you made, Note · Mail · People (they open those screens) and the Archive. Tasks without a project show here too.
+- Explorer holds tasks only. The top level has the project folders, the folders you made and the Archive (finished tasks). Tasks without a project show here too.
+- **New task** (`N`) opens an input on this screen. Type a title and press `Enter`: the task goes into the folder you are looking at (and its project). **Combine tasks** works here too: pick two or more task files and choose the one to keep.
 - Double-click a folder to go in. Tasks in progress or in review gather in the **In progress** group; the other tasks show as files. Double-click a task to open its room in Chatting.
 - Drag a task or a folder onto a folder to move it. Dropping a task on the **Archive** finishes it; right-click it in the Archive to restore it.
 - Right-click menu: new folder, rename, emoji, kind (epic, user story, sprint, milestone or your own), info, archive.

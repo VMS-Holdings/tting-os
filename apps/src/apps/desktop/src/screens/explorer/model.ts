@@ -5,9 +5,8 @@ import { TASK_STATUSES } from '../../api-types'
 /** 묶음 폴더 「진행 중」에 모으는 상태 */
 export const GROUPED: readonly TaskStatus[] = ['in_progress', 'in_review']
 const CLOSED: readonly TaskStatus[] = ['done', 'canceled']
-/** 맨 위에만 있는 폴더: 누르면 그 화면, 보관함은 끝난 할 일 */
-export const SYSTEM = ['note', 'mail', 'people', 'archive'] as const
-export type SystemId = (typeof SYSTEM)[number]
+/** 맨 위에만 있는 보관함 (끝난 할 일) */
+export const ARCHIVE_KEY = 'sys:archive'
 
 /** `null` 은 workspace 맨 위 */
 export type Place = string | null
@@ -21,7 +20,7 @@ export type Entry =
   | { key: string; type: 'folder'; folder: FolderRow }
   | { key: string; type: 'group'; tasks: Item[] }
   | { key: string; type: 'task'; task: Item }
-  | { key: string; type: 'system'; id: SystemId }
+  | { key: string; type: 'archive' }
 
 const statusOf = (t: Item): TaskStatus => t.status ?? 'todo'
 export const isOpen = (t: Item) => !CLOSED.includes(statusOf(t))
@@ -130,7 +129,14 @@ export class Model {
     return { folder, view: l.folder && !folder ? 'folder' : l.view }
   }
 
-  /** 그 자리에 보이는 것: 폴더 → (맨 위만) 노트 · 메일 · 사람 · 보관함 → 묶음 「진행 중」 → 그 밖의 할 일 */
+  /** 이 자리에서 만든 할 일이 갈 곳. 고른 project 가 이 폴더의 것과 다르면 그 project 로만 보낸다 (`here` 가 false) */
+  newTaskAt(l: Loc, picked?: string): { project: string | null; folder: string | null; here: boolean } {
+    const at = l.view === 'archive' || !l.folder ? undefined : this.byId.get(l.folder)
+    if (picked && picked !== at?.project) return { project: picked, folder: null, here: false }
+    return { project: at?.project ?? null, folder: at && at.kind !== 'project' ? at.id : null, here: true }
+  }
+
+  /** 그 자리에 보이는 것: 폴더 → (맨 위만) 보관함 → 묶음 「진행 중」 → 그 밖의 할 일 */
   entries(l: Loc): Entry[] {
     if (l.view === 'archive') {
       const a = this.archive()
@@ -141,7 +147,7 @@ export class Model {
     if (l.view === 'active') return grouped.map(taskEntry)
     return [
       ...this.folders(l.folder).map(folderEntry),
-      ...(l.folder === null ? SYSTEM.map((id) => ({ key: `sys:${id}`, type: 'system' as const, id })) : []),
+      ...(l.folder === null ? [{ key: ARCHIVE_KEY, type: 'archive' as const }] : []),
       ...(grouped.length ? [{ key: GROUP_KEY, type: 'group' as const, tasks: grouped }] : []),
       ...open.filter((t) => !isGrouped(t)).map(taskEntry),
     ]

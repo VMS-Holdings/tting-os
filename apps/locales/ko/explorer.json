@@ -7,15 +7,12 @@
   "archive": "보관함",
   "active": "진행 중",
   "empty": "아직 아무것도 없어요",
-  "empty_desc": "폴더를 만들거나 할 일을 여기로 끌어 오세요.",
+  "empty_desc": "새 할 일을 적거나, 폴더를 만들거나, 할 일을 여기로 끌어 오세요.",
   "empty_active": "여기에 진행 중인 할 일이 없어요",
   "archive_empty": "보관함이 비어 있어요",
   "archive_empty_desc": "끝난 할 일과 보관한 폴더가 여기 보여요.",
   "sub_tasks": "{n, plural, other {할 일 #}}",
   "sub_empty": "비어 있음",
-  "sub_pages": "{n, plural, other {페이지 #}}",
-  "sub_mail": "{n, plural, other {보낼 메일 #}}",
-  "sub_people": "{n, plural, other {#명}}",
   "sub_archive": "{n, plural, other {끝난 할 일 #}}",
   "untitled": "제목 없는 할 일",
   "kind_project": "프로젝트",
@@ -26,7 +23,6 @@
   "kind_folder": "폴더",
   "kind_task": "할 일",
   "kind_group": "진행 중인 할 일",
-  "kind_screen": "화면",
   "menu_open": "열기",
   "menu_rename": "이름 바꾸기",
   "menu_emoji": "이모지 바꾸기",
@@ -95,5 +91,6 @@
   "place": "일할 곳",
   "place_none": "프로젝트 없음",
   "place_new_branch": "{branch} 에서 새 브랜치",
-  "place_branch": "브랜치 {branch}"
+  "place_branch": "브랜치 {branch}",
+  "composer_in": "「{name}」에 만들어요"
 }

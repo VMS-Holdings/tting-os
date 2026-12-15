@@ -38,6 +38,7 @@ export function TaskComposer({
   dialog = false,
   autoFocus = false,
   initialTitle = '',
+  initialProject = null,
   create,
   onCreated,
 }: {
@@ -46,6 +47,8 @@ export function TaskComposer({
   autoFocus?: boolean
   /** 메일 · 노트의 「할 일로」가 채워 주는 제목 */
   initialTitle?: string
+  /** 처음 골라 둘 프로젝트 (Explorer 의 프로젝트 폴더 안에서 만들 때) */
+  initialProject?: string | null
   /** 만드는 길을 바꾼다 (기본은 `app.capture`) */
   create?: (draft: ComposerDraft) => Promise<Item | undefined>
   onCreated?: (item: Item, opened: boolean) => void
@@ -61,7 +64,7 @@ export function TaskComposer({
   const [busy, setBusy] = React.useState(false)
   const [assignee, setAssignee] = React.useState<string | null>(null)
   const [due, setDue] = React.useState<string | null>(null)
-  const [project, setProject] = React.useState<string | null>(null)
+  const [project, setProject] = React.useState<string | null>(initialProject)
   const workspace = useWorkspace()
   const people = usePeople()
   // 제목의 `@이름` 이 명부의 한 사람만 가리킬 때만 담당자로 권한다
@@ -106,7 +109,7 @@ export function TaskComposer({
     setTitle('')
     setAssignee(null)
     setDue(null)
-    setProject(null)
+    setProject(initialProject)
     setDup(null)
     setJudged(null)
     setIgnored(null)

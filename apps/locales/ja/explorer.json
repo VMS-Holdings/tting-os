@@ -7,15 +7,12 @@
   "archive": "アーカイブ",
   "active": "進行中",
   "empty": "まだ何もありません",
-  "empty_desc": "フォルダを作るか、タスクをここにドラッグしてください。",
+  "empty_desc": "新しいタスクを書くか、フォルダを作るか、タスクをここにドラッグしてください。",
   "empty_active": "ここに進行中のタスクはありません",
   "archive_empty": "アーカイブは空です",
   "archive_empty_desc": "完了したタスクとアーカイブしたフォルダがここに表示されます。",
   "sub_tasks": "{n, plural, other {タスク #件}}",
   "sub_empty": "空",
-  "sub_pages": "{n, plural, other {#ページ}}",
-  "sub_mail": "{n, plural, other {送信待ち #件}}",
-  "sub_people": "{n, plural, other {#人}}",
   "sub_archive": "{n, plural, other {完了したタスク #件}}",
   "untitled": "無題のタスク",
   "kind_project": "プロジェクト",
@@ -26,7 +23,6 @@
   "kind_folder": "フォルダ",
   "kind_task": "タスク",
   "kind_group": "進行中のタスク",
-  "kind_screen": "画面",
   "menu_open": "開く",
   "menu_rename": "名前を変更",
   "menu_emoji": "絵文字を変更",
@@ -95,5 +91,6 @@
   "place": "作業場所",
   "place_none": "プロジェクトなし",
   "place_new_branch": "{branch} から新しいブランチ",
-  "place_branch": "ブランチ {branch}"
+  "place_branch": "ブランチ {branch}",
+  "composer_in": "「{name}」に作成します"
 }

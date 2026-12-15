@@ -1,20 +1,24 @@
 // Explorer 폴더 화면의 두 보기: 아이콘 칸 격자와 목록. 고르기 · 열기 · 끌기 · 우클릭 · 화살표 키를 같이 쓴다.
-import { Card, CountBadge, FileGlyph, FolderGlyph, IconGrid, IconTile, ListRow, iconCell, type FileTone } from '@tting-os/ui'
-import { Archive, Mail, NotebookPen, Users } from 'lucide-react'
+import { Card, Checkbox, CountBadge, FileGlyph, FolderGlyph, IconGrid, IconTile, ListRow, iconCell, type FileTone } from '@tting-os/ui'
+import { Archive } from 'lucide-react'
 import * as React from 'react'
 import type { FolderRow, FolderTree, ProjectInfo, TaskStatus } from '../../api-types'
-import { ago, useT, type MsgKey } from '../../i18n'
+import { ago, useT } from '../../i18n'
 import { StatusIcon, statusLabel } from '../../parts/task'
 import { projectStateKey } from '../../parts/place'
 import { kindLabel } from './dialogs'
-import { containerKey, isOpen, layout, step, type Cell, type Dir, type Entry, type Loc, type Model, type SystemId } from './model'
+import { containerKey, isOpen, layout, step, type Cell, type Dir, type Entry, type Loc, type Model } from './model'
 
 export type Drag = { type: 'folder' | 'task'; id: string }
 export interface DropTarget {
   accepts: (d: Drag) => boolean
   drop: (d: Drag) => void
 }
-export type SystemCounts = Record<SystemId, number | null>
+/** 합치기 모드: 할 일을 누르면 열지 않고 고른다 */
+export interface Picking {
+  has: (ref: string) => boolean
+  toggle: (ref: string) => void
+}
 type DragHandlers = Pick<React.ComponentProps<'div'>, 'onDragOver' | 'onDragLeave' | 'onDrop'>
 
 const DRAG_TYPE = 'application/x-tting-os-explorer'
@@ -26,7 +30,9 @@ interface Shared {
   m: Model
   loc: Loc
   entries: Entry[]
-  counts: SystemCounts
+  /** 보관함에 든 끝난 할 일 수 */
+  archived: number
+  picking: Picking | null
   /** project 참조 → 받은 상태 · 작업 폴더 */
   projects: Map<string, ProjectInfo>
   selected: string | null
@@ -44,19 +50,18 @@ interface Shared {
 }
 
 const TONE: Record<TaskStatus, FileTone> = { backlog: 'idle', todo: 'ink', in_progress: 'warn', in_review: 'ok', done: 'done', canceled: 'idle' }
-const SYS_ICON: Record<SystemId, React.ReactNode> = {
-  note: <NotebookPen />,
-  mail: <Mail />,
-  people: <Users />,
-  archive: <Archive />,
-}
-const SYS_LABEL: Record<SystemId, MsgKey> = { note: 'shell.nav_note', mail: 'shell.nav_mail', people: 'shell.nav_people', archive: 'explorer.archive' }
-const SYS_SUB: Record<SystemId, MsgKey> = { note: 'explorer.sub_pages', mail: 'explorer.sub_mail', people: 'explorer.sub_people', archive: 'explorer.sub_archive' }
 
 /** 목록 보기에서 폴더 그림 대신 보이는 이모지 · 아이콘 */
 const Mark = ({ children }: { children: React.ReactNode }) => (
   <span aria-hidden className="inline-flex h-4 w-5 items-center justify-center text-sub leading-none [&_svg]:size-4 [&_svg]:stroke-ink2">
     {children}
+  </span>
+)
+
+/** 합치기 모드에서 할 일에 얹는 체크 칸 (누르기는 칸 전체가 받는다) */
+const PickMark = ({ on }: { on: boolean }) => (
+  <span aria-hidden className="pointer-events-none inline-flex rounded-sm bg-bg">
+    <Checkbox checked={on} tabIndex={-1} />
   </span>
 )
 
@@ -69,7 +74,7 @@ interface Look {
   updated: string | null
 }
 
-function useLook(m: Model, counts: SystemCounts, projects: Map<string, ProjectInfo>): (e: Entry) => Look {
+function useLook(m: Model, archived: number, projects: Map<string, ProjectInfo>): (e: Entry) => Look {
   const t = useT()
   return (e) => {
     if (e.type === 'task') {
@@ -92,17 +97,15 @@ function useLook(m: Model, counts: SystemCounts, projects: Map<string, ProjectIn
         review: e.tasks.filter((x) => x.status === 'in_review').length,
         updated: null,
       }
-    if (e.type === 'system') {
-      const n = counts[e.id]
+    if (e.type === 'archive')
       return {
-        label: t(SYS_LABEL[e.id]),
-        sub: n === null ? '' : t(SYS_SUB[e.id], { n }),
-        kind: t('explorer.kind_screen'),
-        glyph: (small) => (small ? <Mark>{SYS_ICON[e.id]}</Mark> : <FolderGlyph mark={SYS_ICON[e.id]} />),
+        label: t('explorer.archive'),
+        sub: t('explorer.sub_archive', { n: archived }),
+        kind: t('explorer.archive'),
+        glyph: (small) => (small ? <Mark>{<Archive />}</Mark> : <FolderGlyph mark={<Archive />} />),
         review: 0,
         updated: null,
       }
-    }
     const f = e.folder
     const under = m.tasksUnder(f.id)
     const open = under.filter(isOpen).length
@@ -128,8 +131,8 @@ const dragOf = (e: Entry, loc: Loc): Drag | null =>
         ? { type: 'folder', id: e.folder.id }
         : null
 
-function dragProps(e: Entry, loc: Loc): Pick<React.ComponentProps<'div'>, 'draggable' | 'onDragStart' | 'onDragEnd'> {
-  const d = dragOf(e, loc)
+function dragProps(e: Entry, loc: Loc, picking: Picking | null): Pick<React.ComponentProps<'div'>, 'draggable' | 'onDragStart' | 'onDragEnd'> {
+  const d = picking ? null : dragOf(e, loc)
   if (!d) return {}
   return {
     draggable: true,
@@ -146,14 +149,18 @@ function dragProps(e: Entry, loc: Loc): Pick<React.ComponentProps<'div'>, 'dragg
 
 const ARROWS: Record<string, Dir> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
 
-type Keys = Pick<Shared, 'entries' | 'selected' | 'onOpen' | 'onUp' | 'onArchive' | 'onRename' | 'onSelect' | 'mover'>
+type Keys = Pick<Shared, 'entries' | 'selected' | 'onOpen' | 'onUp' | 'onArchive' | 'onRename' | 'onSelect' | 'mover' | 'picking'> & { onStopPicking: () => void }
 
-/** 폴더 화면이 듣는 키: Enter 열기 · ⌘↑ 위로 · F2 이름 · ⌘⌫ 보관 · 화살표 이동 */
+/** 폴더 화면이 듣는 키: Enter 열기 · ⌘↑ 위로 · F2 이름 · ⌘⌫ 보관 · 화살표 이동. 합치기 모드에서는 Enter · 빈칸이 고르고 Esc 가 끝낸다 */
 export function onKeys(e: React.KeyboardEvent, p: Keys) {
   const mod = e.metaKey || e.ctrlKey
   const cur = p.entries.find((x) => x.key === p.selected)
   const dir = ARROWS[e.key]
-  if (e.key === 'Enter' && cur) p.onOpen(cur)
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+  if (p.picking && cur?.type === 'task' && (e.key === 'Enter' || e.key === ' ')) p.picking.toggle(cur.task.ref)
+  else if (p.picking && e.key === 'Escape') p.onStopPicking()
+  else if (p.picking && (e.key === 'F2' || (e.key === 'Backspace' && mod))) return
+  else if (e.key === 'Enter' && cur) p.onOpen(cur)
   else if (e.key === 'ArrowUp' && mod) p.onUp()
   else if (e.key === 'Backspace' && mod && cur) p.onArchive(cur)
   else if (e.key === 'F2' && cur?.type === 'folder') p.onRename(cur.folder)
@@ -169,7 +176,7 @@ export function onKeys(e: React.KeyboardEvent, p: Keys) {
 }
 
 export function IconsView(p: Shared & { saved: FolderTree['cells']; onCell: (entry: string, x: number, y: number) => void }) {
-  const look = useLook(p.m, p.counts, p.projects)
+  const look = useLook(p.m, p.archived, p.projects)
   const container = containerKey(p.loc)
   const saved = React.useMemo(() => new Map(p.saved.filter((c) => c.container === container).map((c) => [c.entry, { x: c.x, y: c.y }])), [p.saved, container])
   const wrap = React.useRef<HTMLDivElement>(null)
@@ -203,6 +210,8 @@ export function IconsView(p: Shared & { saved: FolderTree['cells']; onCell: (ent
           return p.entries.map((e, i) => {
             const l = look(e)
             const target = p.targetOf(e)
+            const pick = p.picking && e.type === 'task' ? { on: p.picking.has(e.task.ref), toggle: () => p.picking?.toggle(e.task.ref) } : null
+            const review = l.review ? <CountBadge n={l.review} tone="accent" /> : undefined
             return (
               <IconTile
                 key={e.key}
@@ -214,14 +223,15 @@ export function IconsView(p: Shared & { saved: FolderTree['cells']; onCell: (ent
                 glyph={l.glyph(false)}
                 label={l.label}
                 sub={l.sub}
-                badge={l.review ? <CountBadge n={l.review} tone="accent" /> : undefined}
-                selected={p.selected === e.key}
+                badge={pick ? <PickMark on={pick.on} /> : review}
+                data-picked={pick ? pick.on : undefined}
+                selected={pick ? pick.on : p.selected === e.key}
                 over={p.over === e.key}
-                onClick={() => p.onSelect(e.key)}
+                onClick={() => (pick ? (p.onSelect(e.key), pick.toggle()) : p.onSelect(e.key))}
                 onFocus={() => p.selected !== e.key && p.onSelect(e.key)}
-                onDoubleClick={() => p.onOpen(e)}
-                onContextMenu={(ev) => p.onMenu(ev, e)}
-                {...dragProps(e, p.loc)}
+                onDoubleClick={() => !pick && p.onOpen(e)}
+                onContextMenu={(ev) => (p.picking ? ev.preventDefault() : p.onMenu(ev, e))}
+                {...dragProps(e, p.loc, p.picking)}
                 {...p.dropProps(e.key, target)}
               />
             )
@@ -233,7 +243,7 @@ export function IconsView(p: Shared & { saved: FolderTree['cells']; onCell: (ent
 }
 
 export function ListView(p: Shared) {
-  const look = useLook(p.m, p.counts, p.projects)
+  const look = useLook(p.m, p.archived, p.projects)
   const t = useT()
   const keys = p.entries.map((e) => e.key)
   p.mover.current = (dir) => {
@@ -246,14 +256,16 @@ export function ListView(p: Shared) {
       <Card className="p-1" data-list-view>
         {p.entries.map((e) => {
           const l = look(e)
+          const pick = p.picking && e.type === 'task' ? { on: p.picking.has(e.task.ref), toggle: () => p.picking?.toggle(e.task.ref) } : null
           return (
-            <div key={e.key} {...dragProps(e, p.loc)} {...p.dropProps(e.key, p.targetOf(e))}>
+            <div key={e.key} {...dragProps(e, p.loc, p.picking)} {...p.dropProps(e.key, p.targetOf(e))}>
               <ListRow
                 data-entry={e.key}
                 data-entry-type={e.type}
-                leading={l.glyph(true)}
+                data-picked={pick ? pick.on : undefined}
+                leading={pick ? <PickMark on={pick.on} /> : l.glyph(true)}
                 title={l.label}
-                selected={p.selected === e.key}
+                selected={pick ? pick.on : p.selected === e.key}
                 className={p.over === e.key ? 'bg-accent-soft' : undefined}
                 meta={
                   <>
@@ -263,9 +275,9 @@ export function ListView(p: Shared) {
                   </>
                 }
                 aria-label={`${l.label}, ${l.sub || l.kind}`}
-                onClick={() => p.onSelect(e.key)}
-                onDoubleClick={() => p.onOpen(e)}
-                onContextMenu={(ev) => p.onMenu(ev, e)}
+                onClick={() => (pick ? (p.onSelect(e.key), pick.toggle()) : p.onSelect(e.key))}
+                onDoubleClick={() => !pick && p.onOpen(e)}
+                onContextMenu={(ev) => (p.picking ? ev.preventDefault() : p.onMenu(ev, e))}
               />
             </div>
           )

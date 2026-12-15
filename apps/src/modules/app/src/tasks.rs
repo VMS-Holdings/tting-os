@@ -151,13 +151,9 @@ pub fn check_priority_level(s: &str) -> AppResult<()> {
     }
 }
 
+/// workspace 이름은 설정의 이름 규칙(`config::valid_name`)을 따른다. 한글과 빈칸도 된다.
 pub fn check_workspace_name(s: &str) -> AppResult<()> {
-    let ok = !s.is_empty()
-        && s.len() <= 100
-        && s.chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-        && !s.starts_with('.');
-    if ok {
+    if tting_os_config::valid_name(s) {
         Ok(())
     } else {
         Err(
