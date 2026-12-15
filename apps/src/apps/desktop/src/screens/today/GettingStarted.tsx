@@ -4,20 +4,10 @@ import { Check, X } from 'lucide-react'
 import type { StartState, StartStep } from '../../api-types'
 import { type MsgKey, useT } from '../../i18n'
 import { providerName } from '../../parts/providers'
-import { shellAction } from '../../shell/actions'
-import { CONNECTIONS, go } from '../../shell/nav'
-import { EXPLORER_HOME } from '../../shell/views'
-import { SETUP_STEPS, setupProgress } from './today'
+import { openSetupStep, SETUP_STEPS, setupProgress } from './today'
 
 const TITLE: Record<StartStep, MsgKey> = { connect: 'today.setup_connect', model: 'today.setup_model', task: 'today.setup_task', folder: 'today.setup_folder' }
 const BUTTON: Record<StartStep, MsgKey> = { connect: 'today.setup_connect_go', model: 'today.setup_model_go', task: 'today.setup_task_go', folder: 'today.setup_folder_go' }
-
-const OPEN: Record<StartStep, () => void> = {
-  connect: () => go(CONNECTIONS),
-  model: () => go({ screen: 'settings', tab: 'models' }),
-  task: () => shellAction('new_task'),
-  folder: () => go(EXPLORER_HOME),
-}
 
 export function GettingStarted({ state, onClose }: { state: StartState; onClose: () => void }) {
   const t = useT()
@@ -58,7 +48,7 @@ export function GettingStarted({ state, onClose }: { state: StartState; onClose:
               {finished ? (
                 <Badge>{t('today.setup_done')}</Badge>
               ) : (
-                <Button size="sm" variant={k === next ? 'primary' : 'secondary'} onClick={OPEN[k]}>
+                <Button size="sm" variant={k === next ? 'primary' : 'secondary'} onClick={() => openSetupStep(k)}>
                   {t(BUTTON[k])}
                 </Button>
               )}

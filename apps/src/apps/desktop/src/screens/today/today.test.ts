@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgendaItem, KnowledgeCandidate, KnowledgeConflict, StartState, TurnItem } from '../../api-types'
-import { agendaDetail, CHECK_SHOWN, isPast, openTurns, page, projectName, setupProgress, toCheck } from './today'
+import { handleShellActions } from '../../shell/actions'
+import { peekRoute } from '../../shell/nav'
+import { agendaDetail, CHECK_SHOWN, isPast, openSetupStep, openTurns, page, projectName, setupProgress, toCheck } from './today'
 
 const candidate = (id: string) => ({ id, title: id }) as KnowledgeCandidate
 const conflict = (id: string) => ({ id, title: id }) as KnowledgeConflict
@@ -43,6 +45,19 @@ describe('today', () => {
     expect(setupProgress(s({ connect: false, model: true, task: false, folder: false }))).toEqual({ done: 1, next: 'connect' })
     expect(setupProgress(s({ connect: true, model: true, task: false, folder: true }))).toEqual({ done: 3, next: 'task' })
     expect(setupProgress(s({ connect: true, model: true, task: true, folder: true }))).toEqual({ done: 4, next: null })
+  })
+
+  it('opens the task composer and the new project window without leaving Today', () => {
+    vi.stubGlobal('window', { location: { hash: '' }, history: { state: null, replaceState: () => {} } })
+    const asked: string[] = []
+    handleShellActions((a) => asked.push(a))
+    openSetupStep('task')
+    openSetupStep('folder')
+    expect(asked).toEqual(['new_task', 'new_project'])
+    expect(peekRoute()).toEqual({ screen: 'today' })
+    openSetupStep('connect')
+    expect(peekRoute()).toEqual({ screen: 'settings', tab: 'connections' })
+    vi.unstubAllGlobals()
   })
 
   it('shows only the project part of a project ref', () => {
