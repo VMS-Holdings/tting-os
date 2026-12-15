@@ -22,7 +22,7 @@ export interface RoomTarget {
   session: Session | null
   models: string[] | undefined
   /** 보내지 못했으면 false: 쓰던 글을 되돌려 놓는다 */
-  send: (text: string) => Promise<boolean>
+  send: (text: string, files: string[]) => Promise<boolean>
   stop?: () => void
   onModelChanged?: () => void
 }
@@ -107,7 +107,7 @@ export function useRoomTarget(room: RoomTarget | null): void {
     () =>
       room && {
         ...room,
-        send: (text) => live.current?.send(text) ?? Promise.resolve(false),
+        send: (text, files) => live.current?.send(text, files) ?? Promise.resolve(false),
         stop: room.stop ? () => live.current?.stop?.() : undefined,
         onModelChanged: () => live.current?.onModelChanged?.(),
       },

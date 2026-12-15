@@ -1,5 +1,5 @@
 // 대화 부품: 말 한 덩이 · 도구 단계(서브에이전트 트리) · 승인 카드 · 입력칸.
-import { ArrowUp, ChevronRight, Square } from 'lucide-react'
+import { ArrowUp, ChevronRight, File as FileIcon, FileArchive, FileAudio, FileSpreadsheet, FileText, FileVideo, Image as ImageIcon, Square, X } from 'lucide-react'
 import * as React from 'react'
 import { cn } from '../lib/cn'
 import { Dot, type Tone } from './basics'
@@ -186,6 +186,84 @@ export function ApprovalCard({
   )
 }
 
+export type FileKind = 'image' | 'video' | 'audio' | 'sheet' | 'text' | 'archive' | 'other'
+const FILE_ICON: Record<FileKind, React.ComponentType> = { image: ImageIcon, video: FileVideo, audio: FileAudio, sheet: FileSpreadsheet, text: FileText, archive: FileArchive, other: FileIcon }
+
+/** 붙인 파일 하나: 그림은 작은 미리 그림, 그 밖은 아이콘. 이름 · 크기, 누르면 열고 × 로 지운다 */
+export function FileChip({
+  name,
+  detail,
+  kind = 'other',
+  thumb,
+  onOpen,
+  onRemove,
+  labels,
+  faded,
+  className,
+}: {
+  name: string
+  detail?: React.ReactNode
+  kind?: FileKind
+  /** 미리 그림 주소 */
+  thumb?: string | null
+  onOpen?: () => void
+  onRemove?: () => void
+  labels?: { remove: string }
+  /** 지워서 열 수 없는 파일 */
+  faded?: boolean
+  className?: string
+}) {
+  const Icon = FILE_ICON[kind]
+  const Body = onOpen ? 'button' : 'div'
+  return (
+    <div data-file-chip={kind} className={cn('flex h-11 max-w-56 min-w-0 shrink-0 items-center rounded-md border border-line bg-bg pr-1', faded && 'opacity-60', className)}>
+      <Body {...(onOpen ? { type: 'button' as const, onClick: onOpen, title: name } : { title: name })} className={cn('flex h-full min-w-0 flex-1 cursor-default items-center gap-2 rounded-md pr-1.5 pl-1 text-left', onOpen && 'hover:bg-hover')}>
+        <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted text-ink2 [&_svg]:size-4">
+          {thumb ? <img src={thumb} alt="" className="size-full object-cover" /> : <Icon />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-meta font-medium text-ink">{name}</span>
+          {detail ? <span className="block truncate text-meta text-ink2">{detail}</span> : null}
+        </span>
+      </Body>
+      {onRemove ? (
+        <button type="button" aria-label={labels?.remove} onClick={onRemove} className="tap-target inline-flex size-5 shrink-0 cursor-default items-center justify-center rounded-sm text-ink2 hover:bg-hover hover:text-ink">
+          <X className="size-3.5" />
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+/** 입력에 들어온 파일이 온 길 */
+export type FilesFrom = 'drop' | 'paste'
+export interface IncomingFiles {
+  files: File[]
+  /** 끌어 놓은 것 가운데 폴더의 이름 (파일로 읽을 수 없다) */
+  folders: string[]
+}
+
+const hasFiles = (d: DataTransfer | null) => !!d && Array.from(d.types).includes('Files')
+
+/** 끌어 놓은 것에서 파일과 폴더를 가른다 (놓는 순간에만 읽을 수 있다) */
+function dropped(d: DataTransfer): IncomingFiles {
+  const folders = Array.from(d.items)
+    .map((i) => (i.kind === 'file' ? i.webkitGetAsEntry?.() : null))
+    .filter((e): e is FileSystemEntry => !!e?.isDirectory)
+    .map((e) => e.name)
+  return { files: Array.from(d.files).filter((f) => !folders.includes(f.name)), folders }
+}
+
+/**
+ * 붙여넣은 것이 파일이면 그 파일. 표 · 글을 복사하면 그림이 함께 오는데 그때는 글로 붙인다.
+ * Finder 에서 복사한 파일은 파일 이름이 글로도 온다.
+ */
+function pasted(d: DataTransfer): File[] {
+  const files = Array.from(d.files)
+  const text = d.getData('text/plain').trim()
+  return files.length && (!text || files.every((f) => text.includes(f.name))) ? files : []
+}
+
 /**
  * 떠 있는 입력. 새 할 일과 방의 대화가 같은 이 부품을 쓴다 (`FloatDock` 안에 놓는다).
  * 글 칸은 내용만큼 위로 늘고 `float-text` 에서 스크롤한다. 아래 줄: 보낼 곳 · 도구(모델 · 담당자 …) · 단축키 안내 · 보내기.
@@ -203,6 +281,10 @@ export function FloatComposer({
   tools,
   hint,
   top,
+  attach,
+  files,
+  filled,
+  onFiles,
   labels,
   disabled,
   ref,
@@ -225,7 +307,15 @@ export function FloatComposer({
   hint?: React.ReactNode
   /** 글 칸 위 (비슷한 할 일 경고 · 모델 안내) */
   top?: React.ReactNode
-  labels: { send: string; stop: string }
+  /** 파일 고르기 단추 (아래 줄 맨 앞) */
+  attach?: React.ReactNode
+  /** 붙인 파일 줄 (글 칸 바로 위, `FileChip`) */
+  files?: React.ReactNode
+  /** 글이 없어도 보낼 것이 있다 (첨부) */
+  filled?: boolean
+  /** 끌어 놓거나 붙여넣은 파일 */
+  onFiles?: (got: IncomingFiles, from: FilesFrom) => void
+  labels: { send: string; stop: string; drop?: string }
   disabled?: boolean
   ref?: React.Ref<HTMLTextAreaElement>
 }) {
@@ -245,9 +335,32 @@ export function FloatComposer({
     el.style.height = 'auto'
     el.style.height = `${el.scrollHeight}px`
   }, [value])
+  const [over, setOver] = React.useState(false)
+  const ready = !disabled && (filled || !!value.trim())
   return (
-    <div data-float-composer className="@container/float rounded-xl border border-input bg-panel shadow-pop focus-within:border-ring" {...p}>
+    <div
+      data-float-composer
+      data-drop={over || undefined}
+      className="@container/float relative rounded-xl border border-input bg-panel shadow-pop focus-within:border-ring"
+      onDragEnter={(e) => onFiles && hasFiles(e.dataTransfer) && (e.preventDefault(), setOver(true))}
+      onDragOver={(e) => {
+        if (!onFiles || !hasFiles(e.dataTransfer)) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'copy'
+        if (!over) setOver(true)
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(false)}
+      onDrop={(e) => {
+        setOver(false)
+        if (!onFiles || !hasFiles(e.dataTransfer)) return
+        e.preventDefault()
+        onFiles(dropped(e.dataTransfer), 'drop')
+      }}
+      {...p}
+    >
+      {over ? <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl border-2 border-accent bg-panel text-sub font-medium text-ink">{labels.drop}</div> : null}
       {top ? <div className="flex flex-col gap-2 px-2 pt-2">{top}</div> : null}
+      {files ? <div data-float-files className="flex max-h-float-files flex-wrap gap-2 overflow-y-auto px-2.5 pt-2.5">{files}</div> : null}
       <textarea
         ref={setArea}
         value={value}
@@ -264,11 +377,18 @@ export function FloatComposer({
           }
           if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.shiftKey) return
           e.preventDefault()
-          if (value.trim() && !disabled) onSubmit(e.metaKey || e.ctrlKey)
+          if (ready) onSubmit(e.metaKey || e.ctrlKey)
+        }}
+        onPaste={(e) => {
+          const got = onFiles ? pasted(e.clipboardData) : []
+          if (!got.length) return
+          e.preventDefault()
+          onFiles?.({ files: got, folders: [] }, 'paste')
         }}
         className="block max-h-float-text min-h-float-line w-full resize-none overflow-y-auto bg-transparent px-3.5 pt-3 pb-1 text-sub text-ink outline-none placeholder:text-ink2"
       />
       <div data-float-row className="flex h-11 items-center gap-1.5 px-2 pb-1">
+        {attach}
         {target}
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">{tools}</div>
         {hint ? <div className="hidden shrink-0 items-center gap-1 text-meta text-ink2 @2xl/float:flex">{hint}</div> : null}
@@ -285,7 +405,7 @@ export function FloatComposer({
           <button
             type="button"
             aria-label={labels.send}
-            disabled={disabled || !value.trim()}
+            disabled={!ready}
             onClick={(e) => onSubmit(e.metaKey || e.ctrlKey)}
             className="tap-target inline-flex size-7 shrink-0 cursor-default items-center justify-center rounded-md bg-ink text-bg hover:opacity-90 disabled:opacity-30"
           >

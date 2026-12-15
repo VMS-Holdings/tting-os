@@ -163,6 +163,7 @@
   "error.mail_changed": "草稿在打开后已更改。请重新确认后再发送。",
   "error.mail_not_editable": "该邮件正在发送或已发送。",
   "error.mail_file_missing": "附件 {name} 已丢失或更改，请重新添加。",
+  "error.file_gone": "此文件已删除或找不到。",
   "error.mail_file_refused": "无法附加此文件：{path}",
   "error.mail_has_secret": "邮件包含密码或密钥，草稿未保存。",
   "provider.ics": "日历地址 (ICS)",

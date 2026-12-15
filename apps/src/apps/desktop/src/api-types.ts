@@ -377,6 +377,19 @@ export interface Approval {
   description: string | null
 }
 
+/** 할 일 · 대화에 붙인 파일 */
+export interface AttachedFile {
+  id: string
+  name: string
+  mime: string
+  size: number
+}
+
+/** 메시지와 함께 보낸 파일 (`meta.files`). `inline`: 그림을 그대로 보냈다 (아니면 사본의 경로로 알렸다) */
+export interface SentFile extends AttachedFile {
+  inline: boolean
+}
+
 export interface Message {
   session_id: string
   seq: number

@@ -85,9 +85,9 @@ export function ChatPane({
     }
   }, [highlightSeq])
 
-  const deliver = async (q: string) => {
+  const deliver = async (q: string, files: string[] = []) => {
     view.setBusy(true)
-    const r = await onSend(q)
+    const r = await onSend(q, files)
     if (r === undefined) view.setBusy(false)
     view.reload()
     return r !== undefined

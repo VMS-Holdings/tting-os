@@ -74,7 +74,14 @@ interface Methods {
   'chat.room': [{ session: string }, T.Session]
   'chat.create': [Ws & { task?: string; model?: string; title?: string }, T.Session]
   'chat.messages': [{ session: string; before_seq?: number; limit?: number }, { items: T.Message[] }]
-  'chat.send': [{ session: string; text: string }, Ok]
+  'chat.send': [{ session: string; text: string; files?: string[] }, Ok]
+  /** 파일을 조각으로 보낸다. 첫 조각이 파일을 만들고, 돌려받은 `id` 로 이어 보낸다 */
+  'files.put': [{ id?: string; name?: string; mime?: string; offset: number; data: string }, T.AttachedFile]
+  'files.attach': [{ task: string; files: string[] }, { items: T.AttachedFile[] }]
+  'files.list': [{ task?: string; session?: string }, { items: T.AttachedFile[] }]
+  'files.image': [{ id: string }, { url: string }]
+  'files.path': [{ id: string }, { path: string }]
+  'files.delete': [{ id: string }, Ok]
   'chat.stop': [{ session: string }, Ok]
   'chat.approve': [{ session: string; request_id: string; allow: boolean }, Ok]
   'chat.set_model': [{ session: string; model: string }, Ok]
@@ -425,6 +432,14 @@ export async function pickFolder(): Promise<string | null> {
 export async function revealPath(path: string): Promise<boolean> {
   if (!inTauri) return false
   await shell('reveal_path', { path })
+  return true
+}
+
+/** 붙인 파일을 OS 의 기본 앱으로 연다. Tauri 밖에서는 열지 못한다(false) */
+export async function openFile(id: string): Promise<boolean> {
+  const env = await shell<Envelope>('open_file', { id })
+  if (!env) return false
+  if (!env.ok) throw new CallError(env.error)
   return true
 }
 

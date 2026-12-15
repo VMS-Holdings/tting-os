@@ -69,6 +69,11 @@ pub fn merge_items(tx: &Transaction<'_>, keep: &Item, merged: &Item) -> AppResul
            chat_turns = excluded.chat_turns, runs = excluded.runs, state = 'summarizing', merged_at = excluded.merged_at",
         params![merged_id, keep_id, title, turns, runs, now],
     )?;
+    exec(
+        tx,
+        "UPDATE files SET task_id = ?1 WHERE task_id = ?2 OR session_id IN (SELECT id FROM chat_sessions WHERE task_id = ?2)",
+        [keep_id, merged_id],
+    )?;
     exec(tx, "DELETE FROM items WHERE id = ?1", [merged_id])?;
     tasks::removed(tx, merged_id)?;
     exec(

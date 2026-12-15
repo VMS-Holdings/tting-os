@@ -163,6 +163,7 @@
   "error.mail_changed": "開いた後に下書きが変わりました。もう一度確認してから送信してください。",
   "error.mail_not_editable": "このメールはすでに送信中か送信済みです。",
   "error.mail_file_missing": "添付ファイル {name} がないか、変更されています。もう一度添付してください。",
+  "error.file_gone": "このファイルは削除されたか、見つかりません。",
   "error.mail_file_refused": "添付できないファイルです: {path}",
   "error.mail_has_secret": "メールにパスワードやキーが含まれるため、下書きを保存しませんでした。",
   "provider.ics": "カレンダーのアドレス (ICS)",

@@ -329,6 +329,7 @@ impl RunService {
             })
             .collect();
         let from = tasks::is_external(&task.source).then(|| task.source.clone());
+        let files = tting_os_chat::files::paths_of_task(&self.ctx, &task.id).await?;
         let text = s("text").map(|t| clip(&tting_os_scrub::scrub(&t), rules::START_TEXT_CHARS));
         // 고정 선호·관련 지식: 할 일 meta 에 적힌 게 있으면 그것, 없으면 지식 영역에서 찾는다.
         let found = tting_os_knowledge::run_context::run_context(&self.ctx, &title).await;
@@ -349,6 +350,7 @@ impl RunService {
                 "related" => s("related").or(found.related),
                 "past" => (!past.is_empty()).then(|| past.join("\n")),
                 "text" => text,
+                "files" => files.map(|f| format!("\n{f}")),
             },
         )
     }
