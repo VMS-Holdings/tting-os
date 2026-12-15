@@ -125,6 +125,56 @@ async fn msg(store: &Store, sid: &str, thread: &str) -> items::Item {
     .item
 }
 
+/// 명부 id 칸마다 사람을 찾고, 명부에서 지우거나 바꾼 id 로는 더 찾지 않는다.
+#[tokio::test]
+async fn roster_ids_follow_config() {
+    let (_t, store) = memory().await;
+    let mut kim = tting_os_config::Person {
+        handle: "kim".into(),
+        github: Some("kim-gh".into()),
+        notion: Some("338d872b-594c".into()),
+        atlassian: Some("acc-kim".into()),
+        ..Default::default()
+    };
+    items::seed_roster(&store, std::slice::from_ref(&kim))
+        .await
+        .unwrap();
+    let pid = items::person_for(&store, "notion", "338d872b-594c")
+        .await
+        .unwrap()
+        .expect("notion");
+    for (src, v) in [("github", "kim-gh"), ("atlassian", "acc-kim")] {
+        assert_eq!(
+            items::person_for(&store, src, v).await.unwrap(),
+            Some(pid.clone())
+        );
+    }
+
+    kim.notion = None;
+    kim.github = Some("kim2".into());
+    items::seed_roster(&store, &[kim]).await.unwrap();
+    assert_eq!(
+        items::person_for(&store, "notion", "338d872b-594c")
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        items::person_for(&store, "github", "kim-gh").await.unwrap(),
+        None
+    );
+    assert_eq!(
+        items::person_for(&store, "github", "kim2").await.unwrap(),
+        Some(pid.clone())
+    );
+    assert_eq!(
+        items::person_for(&store, "atlassian", "acc-kim")
+            .await
+            .unwrap(),
+        Some(pid)
+    );
+}
+
 #[tokio::test]
 async fn open_ask_unique_per_thread() {
     let (_t, store) = memory().await;

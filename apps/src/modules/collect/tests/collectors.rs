@@ -19,7 +19,7 @@ fn config() -> Config {
     let y = r#"
 people:
   - {handle: me, name: 나, me: true, slack: UME, github: me-gh, linear: me@acme.com, email: me@acme.com}
-  - {handle: bob, name: Bob, slack: UBOB, github: bob-gh, linear: bob@acme.com, email: bob@acme.com}
+  - {handle: bob, name: Bob, slack: UBOB, github: bob-gh, linear: bob@acme.com, email: bob@acme.com, notion: n-bob}
 vaults:
   work: {default: true}
 workspaces:
@@ -319,10 +319,19 @@ async fn all_collectors_against_fixtures() {
         1
     );
 
-    // Notion — 회의록 본문 · 오래된 것 제외
+    // Notion — 회의록 본문 · 오래된 것 제외 · 마지막에 고친 사람은 명부 notion 칸으로
     let meet = by_source(&store, "notion", "aaaa-1111").await;
     assert_eq!(meet.meta["meeting"], true);
     assert!(meet.body.as_deref().unwrap().contains("배포는 목요일"));
+    let bob = items::person_for(&store, "notion", "n-bob")
+        .await
+        .unwrap()
+        .expect("명부 notion 칸");
+    let links = items::links_of(&store, &meet.id).await.unwrap();
+    assert!(
+        links.iter().any(|l| l.rel == "from" && l.other_id == bob),
+        "{links:?}"
+    );
     assert!(
         by_source(&store, "notion", "bbbb-2222")
             .await

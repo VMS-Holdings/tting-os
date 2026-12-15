@@ -651,42 +651,64 @@ pub async fn identities_of(store: &Store, person_id: &str) -> AppResult<Vec<Iden
         .await
 }
 
-/// config.yml `people` 명부를 사람 노드 + 확정 매핑으로 넣는다.
+/// config.yml `people` 명부를 사람 노드 + 확정 매핑으로 넣는다. 명부에서 지우거나 바꾼 id 의 매핑은 뺀다.
 pub async fn seed_roster(store: &Store, people: &[tting_os_config::Person]) -> AppResult<usize> {
     let people = people.to_vec();
     store
         .write(move |tx| {
             for p in &people {
                 let item = upsert_in(tx, &person_item(&p.handle, p.name.as_deref(), p.me))?.item;
-                let pairs = [
-                    ("github", &p.github),
-                    ("linear", &p.linear),
-                    ("slack", &p.slack),
-                    ("atlassian", &p.atlassian),
-                    ("email", &p.email),
-                ];
-                for (source, v) in pairs {
-                    if let Some(acc) = v.as_ref().filter(|s| !s.is_empty()) {
-                        upsert_identity_in(
-                            tx,
-                            &NewIdentity {
-                                person_id: item.id.clone(),
-                                source: source.into(),
-                                account_id: acc.clone(),
-                                handle: Some(p.handle.clone()),
-                                display_name: p.name.clone(),
-                                email: p.email.clone(),
-                                origin: "roster".into(),
-                                confirmed: true,
-                                ..Default::default()
-                            },
-                        )?;
-                    }
+                let ids: Vec<(&str, &str)> = tting_os_config::PERSON_ID_FIELDS
+                    .iter()
+                    .filter_map(|f| Some((*f, p.id(f).filter(|v| !v.is_empty())?)))
+                    .collect();
+                for (source, acc) in &ids {
+                    upsert_identity_in(
+                        tx,
+                        &NewIdentity {
+                            person_id: item.id.clone(),
+                            source: source.to_string(),
+                            account_id: acc.to_string(),
+                            handle: Some(p.handle.clone()),
+                            display_name: p.name.clone(),
+                            email: p.email.clone(),
+                            origin: "roster".into(),
+                            confirmed: true,
+                            ..Default::default()
+                        },
+                    )?;
                 }
+                drop_stale_roster_ids(tx, &item.id, &ids)?;
             }
             Ok(people.len())
         })
         .await
+}
+
+fn drop_stale_roster_ids(
+    tx: &Transaction<'_>,
+    person_id: &str,
+    keep: &[(&str, &str)],
+) -> AppResult<()> {
+    let rows = all(
+        tx,
+        "SELECT id, source, account_id FROM identities WHERE person_id = ?1 AND origin = 'roster'",
+        [person_id],
+        |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        },
+    )?;
+    for (id, source, acc) in rows {
+        if !keep.contains(&(source.as_str(), acc.as_str())) {
+            tx.execute("DELETE FROM identities WHERE id = ?1", [id])
+                .map_err(db_err)?;
+        }
+    }
+    Ok(())
 }
 
 pub async fn me_person(store: &Store) -> AppResult<Option<Item>> {

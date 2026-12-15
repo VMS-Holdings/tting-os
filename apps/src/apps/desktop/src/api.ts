@@ -37,6 +37,7 @@ interface Methods {
   'app.timeline': [Ws & { from: string; to: string; person?: string }, T.TimelineResult]
   'app.people': [{}, T.PeopleResult]
   'app.person_group': [{ handle: string; group: string | null }, Ok]
+  'app.person_id': [{ handle: string; field: T.PersonIdField; value: string | null }, Ok]
   'app.connections': [{ from: string; to: string }, T.ConnectionsResult]
   'app.scrum': [Ws & { kind: 'morning' | 'evening' }, { text: string }]
   'app.scrum_save': [{ handle?: string; kind: 'morning' | 'evening'; text: string }, { ok: true; saved: boolean; handle: string; kind: string }]

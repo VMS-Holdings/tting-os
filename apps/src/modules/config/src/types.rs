@@ -105,10 +105,40 @@ pub struct Person {
     pub slack: Option<String>,
     /// Atlassian 계정 id (Jira · Confluence 공통)
     pub atlassian: Option<String>,
+    /// Notion 사용자 id
+    pub notion: Option<String>,
     pub group: Option<String>,
 }
 
+/// 수집한 원문을 사람에 잇는 계정 id 칸. 이름이 곧 `identities.source` 다.
+pub const PERSON_ID_FIELDS: [&str; 6] =
+    ["email", "github", "linear", "slack", "atlassian", "notion"];
+
 impl Person {
+    pub fn id(&self, field: &str) -> Option<&str> {
+        match field {
+            "email" => self.email.as_deref(),
+            "github" => self.github.as_deref(),
+            "linear" => self.linear.as_deref(),
+            "slack" => self.slack.as_deref(),
+            "atlassian" => self.atlassian.as_deref(),
+            "notion" => self.notion.as_deref(),
+            _ => None,
+        }
+    }
+
+    pub fn id_mut(&mut self, field: &str) -> Option<&mut Option<String>> {
+        Some(match field {
+            "email" => &mut self.email,
+            "github" => &mut self.github,
+            "linear" => &mut self.linear,
+            "slack" => &mut self.slack,
+            "atlassian" => &mut self.atlassian,
+            "notion" => &mut self.notion,
+            _ => return None,
+        })
+    }
+
     /// config.yml `people` 한 줄. 빈 칸은 쓰지 않는다 (명부를 통째로 다시 쓸 때).
     pub fn to_yaml(&self) -> serde_yaml::Mapping {
         let mut m = serde_yaml::Mapping::new();
@@ -120,6 +150,7 @@ impl Person {
             ("linear", &self.linear),
             ("slack", &self.slack),
             ("atlassian", &self.atlassian),
+            ("notion", &self.notion),
             ("group", &self.group),
         ] {
             if let Some(v) = v {

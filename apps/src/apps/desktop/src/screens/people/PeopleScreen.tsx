@@ -6,6 +6,7 @@ import {
   Card,
   EmptyState,
   ErrorLine,
+  IconButton,
   Input,
   ListRow,
   PageHeader,
@@ -15,9 +16,9 @@ import {
   SkeletonList,
   Stat,
 } from '@tting-os/ui'
-import { Users } from 'lucide-react'
+import { Pencil, Users } from 'lucide-react'
 import * as React from 'react'
-import type { Connection, Person } from '../../api-types'
+import { type Connection, PERSON_ID_FIELDS, type Person, type PersonIdField } from '../../api-types'
 import { localDay, shortDate, useT } from '../../i18n'
 import { type LaneGroup, PeopleTimeline } from '../../parts/connections'
 import { lastContacts } from '../../parts/connections-data'
@@ -26,6 +27,7 @@ import { StatusIcon, TaskMenu, TaskMeta } from '../../parts/task'
 import { TimelineEntries } from '../../parts/timeline'
 import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps, taskRoute } from '../../shell/nav'
+import { ID_HINTS, ID_LABELS, idChanged, idValue } from './ids'
 
 /** 이번 주 기록이 보이는 날 수 */
 const WEEK_DAYS = 7
@@ -132,28 +134,38 @@ function PersonDetail({ p, groups, today, active }: { p: Person; groups: string[
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-5">
-        <Section title={t('people.open')} count={p.open.length}>
-          <Card className="p-1">
-            {p.open.length ? (
-              p.open.map((it) => (
-                <ListRow
-                  key={it.ref}
-                  leading={<StatusIcon status={it.status} />}
-                  title={it.title ?? it.ref}
-                  subtitle={
-                    <span className="inline-flex min-w-0 items-center gap-2">
-                      <TaskMeta item={it} />
-                    </span>
-                  }
-                  actions={<TaskMenu item={it} />}
-                  onClick={() => go(taskRoute(it.ref))}
-                />
-              ))
-            ) : (
-              <EmptyState compact title={t('people.open_empty')} />
-            )}
-          </Card>
-        </Section>
+        <div className="flex min-w-0 flex-col gap-5">
+          <Section title={t('people.open')} count={p.open.length}>
+            <Card className="p-1">
+              {p.open.length ? (
+                p.open.map((it) => (
+                  <ListRow
+                    key={it.ref}
+                    leading={<StatusIcon status={it.status} />}
+                    title={it.title ?? it.ref}
+                    subtitle={
+                      <span className="inline-flex min-w-0 items-center gap-2">
+                        <TaskMeta item={it} />
+                      </span>
+                    }
+                    actions={<TaskMenu item={it} />}
+                    onClick={() => go(taskRoute(it.ref))}
+                  />
+                ))
+              ) : (
+                <EmptyState compact title={t('people.open_empty')} />
+              )}
+            </Card>
+          </Section>
+
+          <Section title={t('people.ids')} actions={<span className="text-meta text-ink2">{t('people.ids_desc')}</span>}>
+            <Card className="p-1">
+              {PERSON_ID_FIELDS.map((f) => (
+                <IdRow key={f} p={p} field={f} />
+              ))}
+            </Card>
+          </Section>
+        </div>
 
         <div className="flex min-w-0 flex-col gap-5">
           <Section title={t('people.scrum')}>
@@ -181,6 +193,53 @@ function PersonDetail({ p, groups, today, active }: { p: Person; groups: string[
         </div>
       </div>
     </div>
+  )
+}
+
+function IdRow({ p, field }: { p: Person; field: PersonIdField }) {
+  const t = useT()
+  const cur = p.ids?.[field] ?? null
+  const [draft, setDraft] = React.useState<string | null>(null)
+  const label = t(ID_LABELS[field])
+  const name = <span className="w-24 shrink-0 truncate text-sub text-ink2">{label}</span>
+  if (draft !== null)
+    return (
+      <form
+        className="flex min-h-10 items-center gap-3 px-3 py-1.5"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (idChanged(cur, draft)) void act('app.person_id', { handle: p.handle, field, value: idValue(draft) })
+          setDraft(null)
+        }}
+      >
+        {name}
+        <Input
+          size="sm"
+          autoFocus
+          aria-label={label}
+          placeholder={t(ID_HINTS[field])}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setDraft(null)
+          }}
+        />
+        <Button size="sm" type="submit">
+          {t('common.save')}
+        </Button>
+      </form>
+    )
+  return (
+    <ListRow
+      leading={name}
+      title={cur ?? <span className="text-ink2">{t('people.id_unset')}</span>}
+      actions={
+        <IconButton size="sm" label={t('people.id_edit', { field: label })} onClick={() => setDraft(cur ?? '')}>
+          <Pencil />
+        </IconButton>
+      }
+      onClick={() => setDraft(cur ?? '')}
+    />
   )
 }
 

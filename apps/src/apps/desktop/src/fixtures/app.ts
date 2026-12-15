@@ -362,6 +362,14 @@ const handlers = {
     return { ok: true }
   },
 
+  'app.person_id': ({ handle, field, value }) => {
+    const p = PEOPLE.find((x) => x.handle === handle)
+    if (!p) throw new FixtureError('not_found', `person ${handle}`)
+    p.ids[field] = value?.trim() || null
+    changed('people')
+    return { ok: true }
+  },
+
   'app.connections': ({ from, to }) => ({
     items: CONNECTIONS.filter((c) => c.date >= from && c.date <= to),
     memory: true,
