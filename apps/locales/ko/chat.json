@@ -135,5 +135,9 @@
   "activity_field_project": "project",
   "activity_field_priority": "우선순위 표시",
   "activity_field_due": "기한",
-  "activity_field_tags": "태그"
+  "activity_field_tags": "태그",
+  "activity_report_progress": "진행 보고",
+  "activity_report_blocked": "막힘 보고",
+  "activity_report_done": "끝남 보고",
+  "activity_memo": "메모 남김: {title}"
 }

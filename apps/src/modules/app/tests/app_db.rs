@@ -702,3 +702,67 @@ async fn activity_names_the_screen_agent_or_plugin() {
         .unwrap();
     assert_eq!(left, 1);
 }
+
+#[tokio::test]
+async fn reports_and_memos_land_on_the_task_activity() {
+    let (t, _pool) = db_ctx().await;
+    let c = t.ctx.clone();
+    let it = call(&c, "app.capture", json!({"title": "보고 받을 일"})).await;
+    let r = it["ref"].as_str().unwrap().to_string();
+    let reg = registry(&c);
+    reg.call(
+        "report",
+        json!({"ref": r, "kind": "progress", "text": "반쯤 했다"}),
+        ToolCtx::default(),
+    )
+    .await
+    .unwrap();
+    reg.call(
+        "capture",
+        json!({"title": "에이전트 메모", "kind": "note", "context_ref": r}),
+        ToolCtx::default(),
+    )
+    .await
+    .unwrap();
+    call(
+        &c,
+        "app.capture",
+        json!({"title": "플러그인 메모", "kind": "note", "context_ref": r,
+               "_via": {"plugin": "folders", "origin": "process"}}),
+    )
+    .await;
+    call(
+        &c,
+        "app.report",
+        json!({"ref": r, "kind": "blocked", "text": "막혔다"}),
+    )
+    .await;
+
+    let d = call(&c, "app.item", json!({"ref": r})).await;
+    let got: Vec<(String, String, Value)> = d["activity"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .map(|e| {
+            (
+                e["action"].as_str().unwrap().into(),
+                e["actor"].as_str().unwrap().into(),
+                e["origin"].clone(),
+            )
+        })
+        .collect();
+    let row = |a: &str, who: &str, o: Value| (a.to_string(), who.to_string(), o);
+    assert_eq!(
+        got,
+        vec![
+            row("create", "app", Value::Null),
+            row("report", "agent", Value::Null),
+            row("memo", "agent", Value::Null),
+            row("memo", "plugin:folders", json!("process")),
+            row("report", "app", Value::Null),
+        ]
+    );
+    assert_eq!(d["activity"][0]["detail"], json!({"kind": "blocked"}));
+    assert_eq!(d["activity"][1]["detail"]["title"], "플러그인 메모");
+}

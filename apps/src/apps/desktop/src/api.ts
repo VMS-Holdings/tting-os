@@ -121,6 +121,7 @@ interface Methods {
   'note.empty_trash': [{ vault?: string }, { removed: number }]
   'note.add_image': [{ vault?: string; path: string; mime: string; data: string }, { src: string }]
   'note.image': [{ vault?: string; path: string; src: string }, { url: string }]
+  'note.activity': [{ vault?: string; path: string }, { vault: string; path: string; items: T.NoteActivity[] }]
   'settings.get': [{}, T.SettingsView]
   'settings.set': [{ path: string; value: unknown; revision: string }, { revision: string; restart_required?: boolean }]
   'settings.save_raw': [{ raw: string; revision: string }, { revision: string; restart_required?: boolean }]

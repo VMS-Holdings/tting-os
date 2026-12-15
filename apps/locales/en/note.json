@@ -71,5 +71,18 @@
   "empty_trash_body": "{n, plural, one {# deleted page} other {# deleted pages}} will be deleted forever. This can’t be undone.",
   "trash_emptied": "Trash emptied",
   "search_placeholder": "Search pages",
-  "search_results": "Page search results"
+  "search_results": "Page search results",
+  "activity": "Activity",
+  "activity_empty": "No changes recorded yet",
+  "activity_create": "Created",
+  "activity_save": "Edited {fields}",
+  "activity_move": "Moved from {from}",
+  "activity_reorder": "Changed order",
+  "activity_delete": "Moved to trash",
+  "activity_restore": "Restored",
+  "activity_purge": "Deleted forever",
+  "activity_field_title": "title",
+  "activity_field_icon": "icon",
+  "activity_field_body": "body",
+  "activity_field_image": "image"
 }

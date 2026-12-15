@@ -135,5 +135,9 @@
   "activity_field_project": "项目",
   "activity_field_priority": "优先级标签",
   "activity_field_due": "截止日期",
-  "activity_field_tags": "标签"
+  "activity_field_tags": "标签",
+  "activity_report_progress": "报告了进展",
+  "activity_report_blocked": "报告了阻塞",
+  "activity_report_done": "报告了完成",
+  "activity_memo": "添加了备忘：{title}"
 }

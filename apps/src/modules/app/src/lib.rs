@@ -101,7 +101,8 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         finish_ref(&c, a).await
     });
     r.handle(&ctx, "app.report", |c, a: ReportArgs| async move {
-        report_ref(&c, a).await
+        let who = a.via.who();
+        report_ref(&c, a, &who).await
     });
     r.handle(&ctx, "app.memos", |c, _: NoArgs| async move {
         memos::memos(c.app_sqlite()?).await

@@ -7,6 +7,7 @@ publish.workspace = true
 [dependencies]
 tting-os-base.workspace = true
 tting-os-config.workspace = true
+tting-os-db.workspace = true
 tting-os-runtime.workspace = true
 tting-os-server-kit.workspace = true
 serde.workspace = true

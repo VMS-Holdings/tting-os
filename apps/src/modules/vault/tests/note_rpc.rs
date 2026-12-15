@@ -239,3 +239,99 @@ async fn trash_restore_purge_empty() {
     );
     assert_eq!(ok(&c, "note.trash", json!({})).await["items"], json!([]));
 }
+
+fn actions(v: &Value) -> Vec<(String, String, Value)> {
+    v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .map(|e| {
+            (
+                e["action"].as_str().unwrap().to_string(),
+                e["actor"].as_str().unwrap().to_string(),
+                e["origin"].clone(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn activity_follows_the_page_through_moves_and_the_trash() {
+    let t = TestCtx::sqlite("{}").await;
+    let c = t.ctx.clone();
+    ok(&c, "vault.save", json!({"name": "work"})).await;
+    let via = json!({"plugin": "folders", "origin": "process"});
+    ok(&c, "note.create", json!({"title": "plan"})).await;
+    ok(
+        &c,
+        "note.create",
+        json!({"title": "q1", "parent": "plan", "_via": via}),
+    )
+    .await;
+    ok(&c, "note.save", json!({"path": "plan/q1", "body": "a"})).await;
+    ok(&c, "note.save", json!({"path": "plan/q1", "title": "Q1"})).await;
+    ok(&c, "note.create", json!({"title": "archive"})).await;
+    ok(
+        &c,
+        "note.move",
+        json!({"path": "plan", "parent": "archive"}),
+    )
+    .await;
+
+    let a = ok(&c, "note.activity", json!({"path": "archive/plan/q1"})).await;
+    let row = |a: &str, who: &str, o: Value| (a.to_string(), who.to_string(), o);
+    assert_eq!(
+        actions(&a),
+        vec![
+            row("create", "plugin:folders", json!("process")),
+            row("save", "app", Value::Null),
+        ]
+    );
+    assert_eq!(
+        a["items"][0]["detail"],
+        json!({"fields": ["body", "title"]})
+    );
+    let plan = ok(&c, "note.activity", json!({"path": "archive/plan"})).await;
+    assert_eq!(plan["items"][0]["action"], "move");
+    assert_eq!(
+        plan["items"][0]["detail"],
+        json!({"from": "plan", "to": "archive/plan"})
+    );
+
+    ok(&c, "note.delete", json!({"path": "archive/plan"})).await;
+    let gone = ok(&c, "note.activity", json!({"path": "archive/plan/q1"})).await;
+    assert!(gone["items"].as_array().unwrap().is_empty());
+    let id = ok(&c, "note.trash", json!({})).await["items"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let back = ok(&c, "note.restore", json!({"id": id, "_via": via})).await;
+    let q1 = format!("{}/q1", back["path"].as_str().unwrap());
+    let a = ok(&c, "note.activity", json!({"path": q1})).await;
+    assert_eq!(a["items"].as_array().unwrap().len(), 2);
+    let plan = ok(&c, "note.activity", json!({"path": back["path"]})).await;
+    assert_eq!(
+        actions(&plan).last().unwrap(),
+        &row("restore", "plugin:folders", json!("process"))
+    );
+
+    ok(&c, "note.delete", json!({"path": "archive"})).await;
+    assert_eq!(
+        ok(&c, "note.empty_trash", json!({})).await,
+        json!({"removed": 1})
+    );
+    let left: i64 = c
+        .app_sqlite()
+        .unwrap()
+        .read(|c| {
+            tting_os_db::scalar(
+                c,
+                "SELECT count(*) FROM note_activity WHERE action = 'purge'",
+                [],
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(left, 1);
+}

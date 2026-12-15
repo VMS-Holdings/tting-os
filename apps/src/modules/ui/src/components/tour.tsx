@@ -80,17 +80,17 @@ export function TourCard({ target, title, body, progress, nextLabel, backLabel, 
       {rect ? (
         <div
           aria-hidden
-          className="pointer-events-none fixed rounded-md ring-2 ring-accent transition-all duration-200"
+          className="pointer-events-none fixed rounded-md outline-2 outline-accent transition-all duration-200"
           style={{
             left: rect.left - PAD,
             top: rect.top - PAD,
             width: rect.width + PAD * 2,
             height: rect.height + PAD * 2,
-            boxShadow: '0 0 0 9999px var(--scrim)',
+            boxShadow: '0 0 0 9999px var(--spotlight)',
           }}
         />
       ) : (
-        <div aria-hidden className="fixed inset-0 bg-scrim" />
+        <div aria-hidden className="fixed inset-0 bg-spotlight" />
       )}
       <section
         role="dialog"

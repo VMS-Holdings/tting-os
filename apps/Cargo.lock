@@ -7169,6 +7169,7 @@ dependencies = [
  "tracing",
  "tting-os-base",
  "tting-os-config",
+ "tting-os-db",
  "tting-os-runtime",
  "tting-os-server-kit",
  "tting-os-testkit",

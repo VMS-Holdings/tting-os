@@ -71,13 +71,21 @@ export interface ItemDetail {
   activity: ItemActivity[]
 }
 
-export interface ItemActivity {
-  action: 'create' | 'update' | 'move' | 'decide' | 'undo' | 'finish' | 'delete'
-  /** `app` · `agent` · `plugin:<id>` */
+/** 활동 기록 한 줄의 출처. actor = `app` · `agent` · `plugin:<id>` */
+export interface ActivityBy {
   actor: string
   origin: 'screen' | 'process' | null
-  detail: { fields?: string[]; from?: TaskStatus; to?: TaskStatus; action?: string; until?: string | null }
   at: string
+}
+
+export interface ItemActivity extends ActivityBy {
+  action: 'create' | 'update' | 'move' | 'decide' | 'undo' | 'finish' | 'delete' | 'report' | 'memo'
+  detail: { fields?: string[]; from?: TaskStatus; to?: TaskStatus; action?: string; until?: string | null; kind?: 'progress' | 'blocked' | 'done'; memo?: string; title?: string | null }
+}
+
+export interface NoteActivity extends ActivityBy {
+  action: 'create' | 'save' | 'move' | 'delete' | 'restore' | 'purge'
+  detail: { fields?: string[]; from?: string; to?: string; parent?: string | null; path?: string; to_top?: boolean }
 }
 
 export interface NotesResult {

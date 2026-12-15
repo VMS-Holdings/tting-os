@@ -71,5 +71,18 @@
   "empty_trash_body": "{n, plural, one {# página excluída será apagada} other {# páginas excluídas serão apagadas}} para sempre. Não dá para desfazer.",
   "trash_emptied": "Lixeira esvaziada",
   "search_placeholder": "Buscar páginas",
-  "search_results": "Resultados de páginas"
+  "search_results": "Resultados de páginas",
+  "activity": "Atividade",
+  "activity_empty": "Nenhuma alteração registrada ainda",
+  "activity_create": "Criada",
+  "activity_save": "Editou {fields}",
+  "activity_move": "Movida de {from}",
+  "activity_reorder": "Mudou a ordem",
+  "activity_delete": "Movida para a lixeira",
+  "activity_restore": "Restaurada",
+  "activity_purge": "Excluída para sempre",
+  "activity_field_title": "título",
+  "activity_field_icon": "ícone",
+  "activity_field_body": "texto",
+  "activity_field_image": "imagem"
 }

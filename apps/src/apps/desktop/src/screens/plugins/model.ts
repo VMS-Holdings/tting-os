@@ -64,7 +64,7 @@ export const SCOPE_METHODS: Record<string, readonly string[]> = {
   'runs:read': ['runs.list'],
   'chat:read': ['chat.rooms', 'chat.room', 'chat.messages'],
   'chat:write': ['chat.create', 'chat.stop', 'chat.set_model', 'chat.set_done'],
-  'notes:read': ['note.tree', 'note.get', 'note.trash', 'note.image', 'vault.list'],
+  'notes:read': ['note.tree', 'note.get', 'note.trash', 'note.image', 'note.activity', 'vault.list'],
   'notes:write': ['note.create', 'note.save', 'note.move', 'note.delete', 'note.restore', 'note.add_image'],
   'memory:read': ['knowledge.search', 'knowledge.graph', 'knowledge.node', 'knowledge.health', 'knowledge.pending', 'knowledge.check_duplicate', 'knowledge.judge_duplicate'],
   'memory:write': ['knowledge.review', 'knowledge.resolve', 'knowledge.refresh'],

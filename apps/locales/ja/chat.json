@@ -135,5 +135,9 @@
   "activity_field_project": "プロジェクト",
   "activity_field_priority": "優先度ラベル",
   "activity_field_due": "期限",
-  "activity_field_tags": "タグ"
+  "activity_field_tags": "タグ",
+  "activity_report_progress": "進捗を報告",
+  "activity_report_blocked": "詰まりを報告",
+  "activity_report_done": "完了を報告",
+  "activity_memo": "メモを追加: {title}"
 }

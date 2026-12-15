@@ -71,5 +71,18 @@
   "empty_trash_body": "{n, plural, other {지운 페이지 #개}}를 영구 삭제해요. 되돌릴 수 없어요.",
   "trash_emptied": "휴지통을 비웠어요",
   "search_placeholder": "페이지 검색",
-  "search_results": "페이지 검색 결과"
+  "search_results": "페이지 검색 결과",
+  "activity": "활동",
+  "activity_empty": "아직 남은 기록이 없어요",
+  "activity_create": "만듦",
+  "activity_save": "{fields} 고침",
+  "activity_move": "{from} 에서 옮김",
+  "activity_reorder": "순서 바꿈",
+  "activity_delete": "휴지통으로 보냄",
+  "activity_restore": "되살림",
+  "activity_purge": "영구 삭제",
+  "activity_field_title": "제목",
+  "activity_field_icon": "아이콘",
+  "activity_field_body": "본문",
+  "activity_field_image": "그림"
 }

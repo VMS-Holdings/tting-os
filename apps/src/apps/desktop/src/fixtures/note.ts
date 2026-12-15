@@ -1,6 +1,6 @@
 // Note 페이지 트리 고정 자료 (vault 마다 따로, 메모리 안에서만 바뀐다)
 import { emitLocal } from '../api'
-import type { NoteNode, NotePage, NoteTrashItem, SearchHit } from '../api-types'
+import type { NoteActivity, NoteNode, NotePage, NoteTrashItem, SearchHit } from '../api-types'
 import { FixtureError, type Handlers } from './types'
 
 const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'note' } }), 0)
@@ -132,6 +132,44 @@ export function searchPages(q: string): SearchHit[] {
   return out
 }
 
+// 활동 기록: vault 마다 경로 → 새것부터. 휴지통 안은 `.trash/<id>`
+const LOG: Record<string, Map<string, NoteActivity[]>> = {
+  work: new Map<string, NoteActivity[]>([
+    [
+      'roadmap/q1-plan',
+      [
+        { action: 'save', actor: 'plugin:folders', origin: 'process', detail: { fields: ['body'] }, at: at(35) },
+        { action: 'save', actor: 'agent', origin: null, detail: { fields: ['body', 'image'] }, at: at(180) },
+        { action: 'move', actor: 'app', origin: null, detail: { from: 'q1-plan', to: 'roadmap/q1-plan' }, at: at(600) },
+        { action: 'create', actor: 'plugin:folders', origin: 'screen', detail: { parent: null }, at: at(2000) },
+      ],
+    ],
+  ]),
+}
+const logOf = (vault = 'work') => (LOG[vault] ??= new Map())
+type Via = { _via?: { plugin?: string; origin?: 'screen' | 'process' } }
+const SAVE_MERGE_MS = 10 * 60_000
+
+function log(vault: string | undefined, path: string, action: NoteActivity['action'], args: unknown, detail: NoteActivity['detail'] = {}) {
+  const v = (args as Via)._via
+  const e: NoteActivity = { action, actor: v?.plugin ? `plugin:${v.plugin}` : 'app', origin: v?.plugin ? (v.origin ?? 'screen') : null, detail, at: new Date().toISOString() }
+  const list = logOf(vault).get(path) ?? []
+  const last = list[0]
+  if (action === 'save' && last?.action === 'save' && last.actor === e.actor && last.origin === e.origin && Date.now() - Date.parse(last.at) < SAVE_MERGE_MS) {
+    last.detail = { fields: [...new Set([...(last.detail.fields ?? []), ...(detail.fields ?? [])])] }
+    last.at = e.at
+  } else logOf(vault).set(path, [e, ...list])
+}
+
+function rekey(vault: string | undefined, from: string, to: string) {
+  const m = logOf(vault)
+  for (const [k, list] of [...m]) {
+    if (k !== from && !k.startsWith(`${from}/`)) continue
+    m.delete(k)
+    m.set(to + k.slice(from.length), list)
+  }
+}
+
 function rename(vault: string | undefined, from: string, to: string) {
   const { pages } = store(vault)
   for (const [k, d] of [...pages]) {
@@ -145,17 +183,21 @@ function rename(vault: string | undefined, from: string, to: string) {
 export default {
   'note.tree': ({ vault }) => ({ vault: vault ?? 'work', items: store(vault).roots.map((p) => node(vault, p)) }),
   'note.get': ({ vault, path }) => page(vault, path),
-  'note.create': ({ vault, parent, title, body }) => {
+  'note.activity': ({ vault, path }) => ({ vault: vault ?? 'work', path, items: logOf(vault).get(path) ?? [] }),
+  'note.create': (args) => {
+    const { vault, parent, title, body } = args
     const list = siblings(vault, parent ?? '')
     const base = (parent ? `${parent}/` : '') + slug(title)
     let path = base
     for (let n = 2; store(vault).pages.has(path); n++) path = `${base}-${n}`
     store(vault).pages.set(path, { title: title.trim() || 'page', icon: null, body: body ?? '', updated: new Date().toISOString(), rev: 1, children: [] })
     list.push(path)
+    log(vault, path, 'create', args, { parent: parent ?? null })
     changed()
     return page(vault, path)
   },
-  'note.save': ({ vault, path, title, icon, body, revision }) => {
+  'note.save': (args) => {
+    const { vault, path, title, icon, body, revision } = args
     const d = doc(vault, path)
     if (revision && revision !== `r${d.rev}`) throw new FixtureError('conflict', `note page changed: ${path}`)
     if (title?.trim()) d.title = title.trim()
@@ -163,10 +205,13 @@ export default {
     if (body !== undefined) d.body = body
     d.rev += 1
     d.updated = new Date().toISOString()
+    const fields = (['title', 'icon', 'body'] as const).filter((k) => args[k] !== undefined)
+    log(vault, path, 'save', args, { fields })
     changed()
     return { revision: `r${d.rev}`, updated: d.updated }
   },
-  'note.move': ({ vault, path, parent = '', before }) => {
+  'note.move': (args) => {
+    const { vault, path, parent = '', before } = args
     if (parent === path || parent.startsWith(`${path}/`)) throw new FixtureError('invalid', `cannot move ${path} into itself`)
     const from = siblings(vault, parentOf(path))
     from.splice(from.indexOf(path), 1)
@@ -178,10 +223,13 @@ export default {
     const to = siblings(vault, parent)
     const i = before ? to.indexOf(before) : -1
     to.splice(i >= 0 ? i : to.length, 0, next)
+    rekey(vault, path, next)
+    log(vault, next, 'move', args, { from: path, to: next })
     changed()
     return { path: next }
   },
-  'note.delete': ({ vault, path }) => {
+  'note.delete': (args) => {
+    const { vault, path } = args
     const list = siblings(vault, parentOf(path))
     list.splice(list.indexOf(path), 1)
     const pages = new Map<string, Doc>()
@@ -193,11 +241,14 @@ export default {
     const d = pages.get(path)!
     const id = `${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}-${path.split('/').pop()}`
     trashOf(vault).unshift({ item: { id, title: d.title, icon: d.icon, path, deleted_at: new Date().toISOString(), pages: pages.size }, pages })
+    rekey(vault, path, `.trash/${id}`)
+    log(vault, `.trash/${id}`, 'delete', args, { path })
     changed()
     return { ok: true }
   },
   'note.trash': ({ vault }) => ({ vault: vault ?? 'work', items: trashOf(vault).map((x) => x.item) }),
-  'note.restore': ({ vault, id }) => {
+  'note.restore': (args) => {
+    const { vault, id } = args
     const { item, pages } = takeTrashed(vault, id)
     const from = item.path ?? id
     const wanted = parentOf(from)
@@ -210,19 +261,29 @@ export default {
       store(vault).pages.set(to + k.slice(from.length), d)
     }
     siblings(vault, parent).push(to)
+    rekey(vault, `.trash/${id}`, to)
+    log(vault, to, 'restore', args, { to_top: !parent && !!wanted })
     changed()
     return { path: to, to_top: !parent && !!wanted }
   },
-  'note.purge': ({ vault, id }) => {
+  'note.purge': (args) => {
+    const { vault, id } = args
     takeTrashed(vault, id)
+    log(vault, `.trash/${id}`, 'purge', args)
     changed()
     return { ok: true }
   },
-  'note.empty_trash': ({ vault }) => {
-    const removed = trashOf(vault).splice(0).length
+  'note.empty_trash': (args) => {
+    const { vault } = args
+    const gone = trashOf(vault).splice(0)
+    for (const x of gone) log(vault, `.trash/${x.item.id}`, 'purge', args)
+    const removed = gone.length
     changed()
     return { removed }
   },
-  'note.add_image': ({ mime }) => ({ src: `img-${Date.now().toString(36)}.${mime.split('/')[1] ?? 'png'}` }),
+  'note.add_image': (args) => {
+    log(args.vault, args.path, 'save', args, { fields: ['image'] })
+    return { src: `img-${Date.now().toString(36)}.${args.mime.split('/')[1] ?? 'png'}` }
+  },
   'note.image': () => ({ url: CHART }),
 } satisfies Handlers

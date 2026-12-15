@@ -135,5 +135,9 @@
   "activity_field_project": "projeto",
   "activity_field_priority": "rótulo de prioridade",
   "activity_field_due": "prazo",
-  "activity_field_tags": "tags"
+  "activity_field_tags": "tags",
+  "activity_report_progress": "Informou o andamento",
+  "activity_report_blocked": "Informou um bloqueio",
+  "activity_report_done": "Informou a conclusão",
+  "activity_memo": "Adicionou um memo: {title}"
 }
