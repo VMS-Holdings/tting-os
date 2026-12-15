@@ -94,7 +94,7 @@
   "notice_security_off": "{id} プラグインはセキュリティ上の理由で配布が中止されたため、オフにしました。",
   "notice_activate_failed": "{id} {version} を起動できませんでした。以前のバージョンを使い続けます。",
   "notice_needs_consent": "{id} {version} が追加の権限を求めています。プラグイン画面で確認してください。",
-  "builtin.window_name": "Window",
+  "builtin.window_name": "Explorer",
   "builtin.window_description": "今日・タスク・ノート・チャット・グラフ・自動化・人物 — tting-os の基本画面です。",
   "view.confirm": "OK",
   "view.choose": "ビューを選択",

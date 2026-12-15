@@ -61,7 +61,7 @@ export function slotTabs(v: PluginViews | undefined): { tab: PluginView; base: P
 export const SCOPE_METHODS: Record<string, readonly string[]> = {
   'tasks:read': ['workspaces.list', 'projects.list', 'app.tasks', 'app.item', 'app.today', 'app.search', 'app.scrum', 'app.memos', 'app.notes'],
   'tasks:write': ['app.capture', 'app.update', 'app.move', 'app.decide', 'app.undo', 'app.merge', 'app.scrum_save'],
-  'runs:read': ['runs.list'],
+  'runs:read': ['runs.list', 'runs.live'],
   'chat:read': ['chat.rooms', 'chat.room', 'chat.messages'],
   'chat:write': ['chat.create', 'chat.stop', 'chat.set_model', 'chat.set_done'],
   'notes:read': ['note.tree', 'note.get', 'note.trash', 'note.image', 'note.activity'],
@@ -118,6 +118,6 @@ export function eventScope(kind: string, scope: string | undefined): string | nu
 /** 칸에 초점이 있을 때 부모 창에 다시 낼 셸 단축키 (shell/App.tsx 의 전역 단축키) */
 export function isShellKey(m: Record<string, unknown>): boolean {
   const key = String(m.key ?? '')
-  if (m.metaKey || m.ctrlKey) return ['k', 'K', ',', '/', '['].includes(key)
-  return !m.altKey && (/^[1-9]$/.test(key) || key === 'z')
+  if (m.metaKey || m.ctrlKey) return ['k', 'K', ',', '/', '[', ']'].includes(key)
+  return !m.altKey && (/^[1-9]$/.test(key) || key === 'z' || key === 'n')
 }

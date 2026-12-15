@@ -11,7 +11,6 @@ import {
   Input,
   KeyValue,
   ListRow,
-  PageHeader,
   ScrollArea,
   Section,
   SkeletonList,
@@ -23,6 +22,7 @@ import {
 } from '@tting-os/ui'
 import { ArrowLeft, BookOpen, Puzzle, RefreshCw, Search } from 'lucide-react'
 import * as React from 'react'
+import { ScreenHeader } from '../../parts/screen-header'
 import type { McpClient, PluginItem } from '../../api-types'
 import { tKey, useT } from '../../i18n'
 import { copyText } from '../../shell/clipboard'
@@ -30,6 +30,7 @@ import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
 import { PermissionList, usePluginActions } from './actions'
 import { type Entry, mergeEntries } from './model'
+import { PluginSections } from './sections'
 
 const CATEGORIES = ['builtin', 'productivity', 'communication', 'developer', 'other'] as const
 const CLIENTS: McpClient[] = ['claude', 'codex', 'gemini', 'generic']
@@ -68,14 +69,17 @@ export default function PluginsScreen({ route, active }: ScreenProps) {
   const reg = catalog.data?.registry
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader
+      <ScreenHeader
         title={t(detail || tab === 'plugins' ? 'plugins.title' : 'plugins.skills_title')}
         description={detail ? undefined : t(tab === 'plugins' ? 'plugins.description' : 'plugins.skills_description')}
         actions={
           detail ? undefined : (
-            <IconButton label={t('plugins.refresh')} onClick={() => void refresh()} disabled={refreshing}>
-              <RefreshCw className={cn(refreshing && 'animate-spin')} />
-            </IconButton>
+            <>
+              <IconButton label={t('plugins.refresh')} onClick={() => void refresh()} disabled={refreshing}>
+                <RefreshCw className={cn(refreshing && 'animate-spin')} />
+              </IconButton>
+              <PluginSections at="plugins" />
+            </>
           )
         }
         tabs={

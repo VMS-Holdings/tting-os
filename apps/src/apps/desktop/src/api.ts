@@ -43,9 +43,9 @@ interface Methods {
   'app.scrum_save': [{ handle?: string; kind: 'morning' | 'evening'; text: string }, { ok: true; saved: boolean; handle: string; kind: string }]
   'app.merge': [{ keep: string; merge: string[] }, { keep: string; merged: string[] }]
   'app.search': [Ws & { q: string; sections?: T.SearchSection[] }, { sections: Record<T.SearchSection, T.SearchHit[]>; preparing?: boolean }]
-  'chat.rooms': [{ date?: string; task?: string }, { items: T.Session[] }]
+  'chat.rooms': [Ws & { date?: string; task?: string }, { items: T.Session[] }]
   'chat.room': [{ session: string }, T.Session]
-  'chat.create': [{ task?: string; model?: string; title?: string }, T.Session]
+  'chat.create': [Ws & { task?: string; model?: string; title?: string }, T.Session]
   'chat.messages': [{ session: string; before_seq?: number; limit?: number }, { items: T.Message[] }]
   'chat.send': [{ session: string; text: string }, Ok]
   'chat.stop': [{ session: string }, Ok]
@@ -65,6 +65,7 @@ interface Methods {
   'skills.save': [{ id: string; sections: Record<string, string> }, T.SkillDoc]
   'skills.reset': [{ id: string }, T.SkillDoc]
   'runs.list': [{ task?: string; state?: string; limit?: number }, { items: T.Run[] }]
+  'runs.live': [Ws, { items: T.LiveTask[] }]
   'runs.start': [{ task: string; note: string; role?: string; model?: string }, T.Run]
   'runs.start_many': [
     Ws & { status?: string; topic?: string; q?: string; refs?: string[]; note: string; role?: string; model?: string; limit?: number },
@@ -292,6 +293,9 @@ export const WS_METHODS: ReadonlySet<string> = new Set([
   'app.timeline',
   'app.scrum',
   'app.search',
+  'chat.rooms',
+  'chat.create',
+  'runs.live',
   'runs.start_many',
 ])
 let workspace: string | null = null

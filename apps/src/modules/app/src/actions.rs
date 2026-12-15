@@ -144,6 +144,7 @@ pub(crate) struct PersonIdArgs {
 #[derive(Deserialize)]
 pub(crate) struct ScrumArgs {
     pub(crate) kind: String,
+    pub(crate) workspace: Option<String>,
 }
 
 #[derive(Deserialize)]

@@ -1,7 +1,8 @@
 // Note: `~/.tting/note/` 페이지 트리 + 마크다운 편집, 맨 위 고정 항목 받은 메모 · 정리 · 휴지통, 페이지 검색
-import { Button, EmptyState, ErrorLine, Input, PageHeader } from '@tting-os/ui'
+import { Button, EmptyState, ErrorLine, Input } from '@tting-os/ui'
 import { FileText, Plus, Search } from 'lucide-react'
 import * as React from 'react'
+import { ScreenHeader } from '../../parts/screen-header'
 import { useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
@@ -116,11 +117,11 @@ export default function NoteScreen({ route, active }: ScreenProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader
+      <ScreenHeader
         title={t('note.title')}
         description={t('note.description', { inbox: memos.data?.inbox.length ?? 0 })}
         actions={
-          <Button size="sm" variant="primary" onClick={() => setCreating('')}>
+          <Button onClick={() => setCreating('')}>
             <Plus />
             {t('note.new_page')}
           </Button>

@@ -1,0 +1,86 @@
+// 화면 제목 줄의 세 단추(검색 · 할 일 합치기 · 새 할 일)가 셸에 청하는 동작과, 셸이 보이는 화면에 보내는 명령.
+// 셸 문서와 보기 칸 문서가 같은 모듈을 따로 갖는다: 칸에서는 동작이 셸 메시지로 나가고, 명령은 셸 메시지로 들어온다.
+import * as React from 'react'
+
+export const SHELL_ACTIONS = ['search', 'merge', 'new_task'] as const
+export type ShellAction = (typeof SHELL_ACTIONS)[number]
+export const isShellAction = (v: unknown): v is ShellAction => (SHELL_ACTIONS as readonly unknown[]).includes(v)
+
+let run: (a: ShellAction) => void = () => {}
+
+/** 셸은 동작을 하는 함수를, 보기 칸은 셸에 보내는 함수를 건다 */
+export function handleShellActions(f: (a: ShellAction) => void): void {
+  run = f
+}
+
+export const shellAction = (a: ShellAction): void => run(a)
+
+/** 화면이 받는 명령: 새 할 일 입력칸에 커서 · 합치기 모드 시작 */
+export const SCREEN_COMMANDS = ['new_task', 'merge'] as const
+export type ScreenCommand = (typeof SCREEN_COMMANDS)[number]
+export const isScreenCommand = (v: unknown): v is ScreenCommand => (SCREEN_COMMANDS as readonly unknown[]).includes(v)
+
+type Taker = (c: ScreenCommand) => boolean
+
+const WAIT_MS = 5000
+const takers = new Set<Taker>()
+let waiting: { command: ScreenCommand; at: number } | null = null
+const subs = new Set<() => void>()
+
+const fresh = () => (waiting && Date.now() - waiting.at < WAIT_MS ? waiting.command : null)
+const setWaiting = (w: typeof waiting) => {
+  waiting = w
+  subs.forEach((f) => f())
+}
+
+/** 지금 받을 화면이 있으면 보내고 true */
+export function sendCommand(c: ScreenCommand): boolean {
+  for (const t of takers) if (t(c)) return true
+  return false
+}
+
+/** 받을 화면이 아직 없으면 그 화면이 준비될 때까지 잠깐 기다린다 */
+export function queueCommand(c: ScreenCommand): void {
+  if (!sendCommand(c)) setWaiting({ command: c, at: Date.now() })
+}
+
+/** 기다리는 명령을 다시 보내 본다 (화면 · 칸이 준비됐을 때) */
+export function retryCommand(): void {
+  const c = fresh()
+  if (c && sendCommand(c)) setWaiting(null)
+}
+
+export function onCommand(t: Taker): () => void {
+  takers.add(t)
+  retryCommand()
+  return () => {
+    takers.delete(t)
+  }
+}
+
+/** 받을 화면을 기다리는 명령 (할 일 화면이 내장 보기로 바꿔 받는다) */
+export function useWaitingCommand(): ScreenCommand | null {
+  return React.useSyncExternalStore(
+    (f) => {
+      subs.add(f)
+      return () => subs.delete(f)
+    },
+    fresh,
+  )
+}
+
+/** 이 화면이 명령 `c` 를 받는다 */
+export function useCommand(c: ScreenCommand, f: () => void, on = true): void {
+  const ref = React.useRef(f)
+  React.useLayoutEffect(() => {
+    ref.current = f
+  })
+  React.useEffect(() => {
+    if (!on) return
+    return onCommand((got) => {
+      if (got !== c) return false
+      ref.current()
+      return true
+    })
+  }, [c, on])
+}

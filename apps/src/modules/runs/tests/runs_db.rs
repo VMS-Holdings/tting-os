@@ -564,3 +564,38 @@ async fn merge_moves_runs() {
     );
     assert!(has("items", &gone, Op::Delete));
 }
+
+#[tokio::test]
+async fn live_lists_one_line_per_task_in_its_workspace() {
+    let Some(e) = env().await else {
+        return;
+    };
+    let t = task(&e.ctx, "정산 보고서").await;
+    let (a, _b) = two_runs(&e, &t).await;
+    let rpc = tting_os_runs::rpc(e.ctx.clone());
+    let live = |ws: &'static str| {
+        let rpc = &rpc;
+        async move {
+            let v = rpc.call("runs.live", json!({ "workspace": ws })).await;
+            v.unwrap()["items"].as_array().unwrap().clone()
+        }
+    };
+    // 시험 할 일은 workspace 를 주지 않아 `default` 에 있다
+    let items = live("default").await;
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(items[0]["kind"], "working");
+    assert_eq!(items[0]["ref"], format!("#{t}"));
+    assert_eq!(items[0]["title"], "정산 보고서");
+
+    // 결과 확인을 기다리는 Run 이 도는 Run 보다 먼저다
+    let pending = json!({"pending_result": true});
+    model::patch(e.ctx.app_sqlite().unwrap(), &a.id, &pending)
+        .await
+        .unwrap();
+    let items = live("default").await;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["kind"], "result");
+    assert_eq!(items[0]["run"], a.id);
+
+    assert!(live("acme").await.is_empty());
+}

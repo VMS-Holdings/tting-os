@@ -1,8 +1,8 @@
 // runs.* · preview.* 고정 자료
 import { emitLocal } from '../api'
-import type { PreviewComment, Run } from '../api-types'
-import { push, simulateReply } from './chat-data'
-import { day, findTask, iso, newId, RUNS, SESSIONS } from './data'
+import type { LiveKind, LiveTask, PreviewComment, Run } from '../api-types'
+import { APPROVALS, push, simulateReply } from './chat-data'
+import { day, findTask, iso, newId, RUNS, SESSIONS, workspaceOf } from './data'
 import { FixtureError, type Handlers } from './types'
 
 const get = (id: string): Run => {
@@ -65,7 +65,36 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px} td,th{p
  <table><tr><th>Campaign</th><th>Conversions</th><th>CVR</th></tr><tr><td>Winter sale retargeting</td><td>1,204</td><td>4.8%</td></tr><tr><td>New sign-up push</td><td>882</td><td>3.1%</td></tr><tr><td>App install campaign</td><td>640</td><td>2.2%</td></tr></table></section>
 </body></html>`
 
+const LIVE_STATES: Run['state'][] = ['queued', 'planning', 'working', 'waiting']
+const URGENCY: LiveKind[] = ['working', 'result', 'question', 'approval']
+
+/** 서버 `runs.live` 와 같은 규칙: 할 일마다 가장 급한 것 하나, 최근 순 */
+function live(workspace: string | undefined): LiveTask[] {
+  const by = new Map<string, LiveTask>()
+  const put = (l: LiveTask) => {
+    if (workspace && workspaceOf(l.ref?.slice(1)) !== workspace) return
+    const cur = by.get(l.ref ?? l.session ?? '')
+    if (!cur) by.set(l.ref ?? l.session ?? '', l)
+    else if (URGENCY.indexOf(l.kind) > URGENCY.indexOf(cur.kind)) by.set(l.ref ?? l.session ?? '', { ...l, at: l.at > cur.at ? l.at : cur.at })
+    else if (l.at > cur.at) cur.at = l.at
+  }
+  for (const r of RUNS) {
+    if (!r.pending_result && !LIVE_STATES.includes(r.state)) continue
+    const kind: LiveKind = r.pending_result ? 'result' : r.state === 'waiting' ? 'question' : 'working'
+    put({ ref: `#${r.task_id}`, title: findTask(r.task_id)?.title ?? null, project: r.project, kind, at: r.updated_at, run: r.id, session: r.session_id, approval: null })
+  }
+  for (const [sid, asks] of APPROVALS) {
+    const s = SESSIONS.find((x) => x.id === sid)
+    const a = asks[0]
+    if (!s || !a) continue
+    const title = s.task_id ? (findTask(s.task_id)?.title ?? s.title) : s.title
+    put({ ref: s.task_ref ?? null, title, project: null, kind: 'approval', at: new Date().toISOString(), run: null, session: sid, approval: { session: sid, ...a, description: a.description ?? null } })
+  }
+  return [...by.values()].sort((a, b) => b.at.localeCompare(a.at))
+}
+
 export default {
+  'runs.live': ({ workspace }) => ({ items: live(workspace) }),
   'runs.list': ({ task, state, limit = 100 }) => {
     let items = RUNS
     if (task) items = items.filter((r) => `#${r.task_id}` === task || r.task_id === task)

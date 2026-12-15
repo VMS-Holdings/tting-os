@@ -142,7 +142,8 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "app.scrum", |c, a: ScrumArgs| async move {
         let me = c.config().me().map(|p| p.handle.clone());
-        let text = notes::scrum(c.app_sqlite()?, &a.kind, me.as_deref(), today_kst()).await?;
+        let ws = Some(workspace_or_default(&c, a.workspace));
+        let text = notes::scrum(c.app_sqlite()?, &a.kind, me.as_deref(), today_kst(), ws).await?;
         Ok(json!({"text": text}))
     });
     r.handle(&ctx, "app.scrum_save", |c, a: ScrumSaveArgs| async move {

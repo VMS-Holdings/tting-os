@@ -1,9 +1,10 @@
-// 설정: 왼쪽 위 ← 뒤로 · 제목 · 검색, 무리별 메뉴 | 가운데 정렬 본문.
-// 메뉴는 주소 #/settings?tab=<id> 로도 연다.
+// 설정: 맨 위 제목 줄, 그 아래 무리별 메뉴 칸 | 가운데 정렬 본문. 셸 틀(사이드바 · heading) 안에서 열린다.
+// 메뉴는 주소 #/settings?tab=<id> 로도 연다. Esc 로 열기 전 화면에 돌아간다.
 import * as React from 'react'
 import { ErrorLine, Input, ScrollArea, SidebarItem, SidebarSection } from '@tting-os/ui'
-import { ArrowLeft, Bot, Briefcase, Cable, Cpu, Database, Layers, Palette, Puzzle, Search, SlidersHorizontal, Stethoscope, Store, Terminal, UserRound, Wrench } from 'lucide-react'
+import { Bot, Briefcase, Cable, Cpu, Database, Layers, Palette, Puzzle, Search, SlidersHorizontal, Stethoscope, Store, Terminal, UserRound, Wrench } from 'lucide-react'
 import { type MsgKey, useT } from '../../i18n'
+import { ScreenHeader } from '../../parts/screen-header'
 import { AdvancedPage } from './AdvancedPage'
 import { AgentsPage } from './AgentsPage'
 import { AppearancePage } from './AppearancePage'
@@ -69,7 +70,7 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
   const [q, setQ] = React.useState('')
 
   React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onBack()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]') && onBack()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onBack])
@@ -80,62 +81,61 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
   )
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <aside className="flex w-pane-sm shrink-0 flex-col gap-2 border-r border-line bg-sidebar px-2 pt-10 pb-2 app-drag">
-        <SidebarItem icon={<ArrowLeft />} onClick={onBack}>
-          {t('common.action.back')}
-        </SidebarItem>
-        <h1 className="px-2.5 pt-2 text-heading font-semibold text-ink">{t('settings.title')}</h1>
-        <div className="px-1 no-drag">
-          <Input
-            size="sm"
-            icon={<Search />}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={t('settings.search_placeholder')}
-            aria-label={t('settings.search_placeholder')}
-          />
-        </div>
-        <ScrollArea className="flex-1">
-          {GROUPS.map((g) => {
-            const items = visible.filter((m) => m.group === g)
-            if (items.length === 0) return null
-            return (
-              <SidebarSection key={g} title={t(`settings.group.${g}`)}>
-                {items.map((m) => (
-                  <SidebarItem key={m.id} icon={m.icon} active={menu === m.id} onClick={() => setMenu(m.id)}>
-                    {t(`settings.menu.${m.id}`)}
-                  </SidebarItem>
-                ))}
-              </SidebarSection>
-            )
-          })}
-          {visible.length === 0 ? <p className="px-2.5 py-2 text-meta text-ink2">{t('settings.no_results', { query: q })}</p> : null}
-        </ScrollArea>
-      </aside>
-      <ScrollArea className="flex-1">
-        {settings.error && !settings.data ? (
-          <div className="mx-auto w-full max-w-page-form px-6 py-8">
-            <ErrorLine onRetry={settings.reload} retryLabel={t('common.retry')}>
-              {settings.error}
-            </ErrorLine>
+    <div className="flex h-full min-h-0 flex-col">
+      <ScreenHeader title={t('settings.title')} />
+      <div className="flex min-h-0 flex-1">
+        <nav aria-label={t('settings.title')} className="flex w-pane-xs shrink-0 flex-col gap-2 border-r border-line px-2 pt-3 pb-2">
+          <div className="px-1">
+            <Input
+              size="sm"
+              icon={<Search />}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t('settings.search_placeholder')}
+              aria-label={t('settings.search_placeholder')}
+            />
           </div>
-        ) : null}
-        {menu === 'account' ? <AccountPage /> : null}
-        {menu === 'appearance' ? <AppearancePage /> : null}
-        {menu === 'general' ? <GeneralPage /> : null}
-        {menu === 'agents' ? <AgentsPage /> : null}
-        {menu === 'advanced' ? <AdvancedPage /> : null}
-        {menu === 'connections' ? <ConnectionsPage /> : null}
-        {menu === 'plugins' ? <PluginsPage /> : null}
-        {menu === 'marketplace' ? <MarketplacePage /> : null}
-        {menu === 'models' ? <ModelsPage /> : null}
-        {menu === 'work' ? <WorkPage /> : null}
-        {menu === 'batch' ? <BatchPage /> : null}
-        {menu === 'vaults' ? <VaultsPage /> : null}
-        {menu === 'tools' ? <ToolsPage /> : null}
-        {menu === 'diagnostics' ? <DiagnosticsPage /> : null}
-      </ScrollArea>
+          <ScrollArea className="flex-1">
+            {GROUPS.map((g) => {
+              const items = visible.filter((m) => m.group === g)
+              if (items.length === 0) return null
+              return (
+                <SidebarSection key={g} title={t(`settings.group.${g}`)}>
+                  {items.map((m) => (
+                    <SidebarItem key={m.id} icon={m.icon} active={menu === m.id} onClick={() => setMenu(m.id)}>
+                      {t(`settings.menu.${m.id}`)}
+                    </SidebarItem>
+                  ))}
+                </SidebarSection>
+              )
+            })}
+            {visible.length === 0 ? <p className="px-2.5 py-2 text-meta text-ink2">{t('settings.no_results', { query: q })}</p> : null}
+          </ScrollArea>
+        </nav>
+        <ScrollArea className="flex-1">
+          {settings.error && !settings.data ? (
+            <div className="mx-auto w-full max-w-page-form px-6 py-8">
+              <ErrorLine onRetry={settings.reload} retryLabel={t('common.retry')}>
+                {settings.error}
+              </ErrorLine>
+            </div>
+          ) : null}
+          {menu === 'account' ? <AccountPage /> : null}
+          {menu === 'appearance' ? <AppearancePage /> : null}
+          {menu === 'general' ? <GeneralPage /> : null}
+          {menu === 'agents' ? <AgentsPage /> : null}
+          {menu === 'advanced' ? <AdvancedPage /> : null}
+          {menu === 'connections' ? <ConnectionsPage /> : null}
+          {menu === 'plugins' ? <PluginsPage /> : null}
+          {menu === 'marketplace' ? <MarketplacePage /> : null}
+          {menu === 'models' ? <ModelsPage /> : null}
+          {menu === 'work' ? <WorkPage /> : null}
+          {menu === 'batch' ? <BatchPage /> : null}
+          {menu === 'vaults' ? <VaultsPage /> : null}
+          {menu === 'tools' ? <ToolsPage /> : null}
+          {menu === 'diagnostics' ? <DiagnosticsPage /> : null}
+        </ScrollArea>
+      </div>
     </div>
   )
 }

@@ -169,7 +169,7 @@
   "marketplace.cloud_runs": "在 tting 中运行",
   "marketplace.cloud_runs_hint": "按次和即用型项目在 tting 中运行并消耗积分。",
   "general.tour": "首次运行导览",
-  "general.tour_hint": "再次介绍四个视图、Window、搜索和设置。",
+  "general.tour_hint": "再次介绍四个标签、Explorer、搜索和设置。",
   "connections.login_password": "用户名和密码",
   "connections.api_key": "API 密钥",
   "connections.login_hint": "会先用这些值登录一次确认身份，然后只加密保存在这台电脑上。",

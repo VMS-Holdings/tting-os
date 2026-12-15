@@ -94,7 +94,7 @@
   "notice_security_off": "L’extension {id} a été retirée pour une raison de sécurité et a été désactivée.",
   "notice_activate_failed": "Impossible de démarrer {id} {version}. La version précédente est conservée.",
   "notice_needs_consent": "{id} {version} demande davantage d’autorisations. Examinez-la dans Extensions.",
-  "builtin.window_name": "Window",
+  "builtin.window_name": "Explorer",
   "builtin.window_description": "Aujourd’hui, tâches, notes, discussions, graphe, automatisations et personnes — les écrans de base de tting-os.",
   "view.confirm": "OK",
   "view.choose": "Choisir les vues",

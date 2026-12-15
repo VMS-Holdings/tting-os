@@ -48,3 +48,55 @@ async fn concurrent_messages_get_distinct_seq() {
     assert_eq!(keys.len(), 20);
     assert!(keys.contains(&format!("{}/20", s.id)));
 }
+
+/// 방 목록은 workspace 를 따른다: 할 일 방은 할 일의 workspace, 자유 대화는 자기 workspace(없으면 기본).
+#[tokio::test]
+async fn rooms_follow_the_workspace() {
+    use tting_os_chat::store::{RoomFilter, create, list};
+    let t = TestCtx::sqlite("{}").await;
+    let db = t.ctx.app_sqlite().unwrap().clone();
+    db.write(|tx| {
+        tting_os_db::exec(
+            tx,
+            "INSERT INTO items (id, kind, title, source, source_id, workspace) VALUES ('T1', 'task', 't', 'manual', 'T1', 'side')",
+            [],
+        )
+    })
+    .await
+    .unwrap();
+    let rooms = [
+        ("old chat", None, None),
+        ("side chat", Some("side"), None),
+        ("side task", None, Some("T1")),
+    ];
+    for (title, workspace, task) in rooms {
+        let s = tting_os_chat::NewSession {
+            kind: "app".into(),
+            title: Some(title.into()),
+            workspace: workspace.map(String::from),
+            task_id: task.map(String::from),
+            ..Default::default()
+        };
+        create(&db, s).await.unwrap();
+    }
+    let titles = |workspace: Option<&str>| {
+        let f = RoomFilter {
+            workspace: workspace.map(|w| (w.to_string(), "main".to_string())),
+            ..Default::default()
+        };
+        let db = db.clone();
+        async move {
+            let mut v: Vec<String> = list(&db, &f)
+                .await
+                .unwrap()
+                .into_iter()
+                .filter_map(|s| s.title)
+                .collect();
+            v.sort();
+            v
+        }
+    };
+    assert_eq!(titles(Some("main")).await, ["old chat"]);
+    assert_eq!(titles(Some("side")).await, ["side chat", "side task"]);
+    assert_eq!(titles(None).await.len(), 3);
+}

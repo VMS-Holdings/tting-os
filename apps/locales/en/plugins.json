@@ -94,7 +94,7 @@
   "notice_security_off": "The {id} plugin was withdrawn for a security reason and has been turned off.",
   "notice_activate_failed": "{id} {version} could not start. The previous version is kept.",
   "notice_needs_consent": "{id} {version} asks for more permissions. Review it in Plugins.",
-  "builtin.window_name": "Window",
+  "builtin.window_name": "Explorer",
   "builtin.window_description": "Today, tasks, notes, chats, graph, automations and people — the basic screens of tting-os.",
   "view.confirm": "OK",
   "view.choose": "Choose views",

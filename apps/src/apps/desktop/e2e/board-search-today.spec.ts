@@ -2,14 +2,31 @@ import { expect, test } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 
-test('status tabs stop offering a drop target once the card is dropped', async ({ page }) => {
+test('a card dropped inside the board leaves no drop targets behind', async ({ page }) => {
   await page.goto(`${APP}/#/board`)
-  const board = page.frameLocator('[data-screen="board"] iframe')
+  const board = page.frameLocator('[data-screen="tasks"] iframe')
   const card = board.getByRole('button', { name: /Scope down Slack alert bot/ })
   const progress = board.locator('section', { has: page.getByRole('heading', { name: 'In Progress' }) })
   await card.dragTo(progress)
   await expect(progress.getByText(/Scope down Slack alert bot/)).toBeVisible()
+  await page.locator('[data-tasks-bar]').getByRole('radio', { name: 'List' }).click()
+  await expect(page.getByTestId('tasks-count')).toBeVisible()
   await expect(page.locator('[data-drop-status]')).toHaveCount(0)
+})
+
+test('dragging a row out of the list offers the statuses and moves it there', async ({ page }) => {
+  await page.goto(`${APP}/#/tasks`)
+  await page.locator('[data-tasks-bar]').getByRole('radio', { name: 'List' }).click()
+  const list = page.frameLocator('[data-screen="tasks"] iframe')
+  const row = list.locator('[draggable="true"]', { hasText: 'Share agency API key rotation schedule' })
+  await expect(row).toBeVisible()
+  await row.evaluate((el) => el.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: new DataTransfer() })))
+  await expect(page.locator('[data-drop-status]')).toHaveCount(6)
+  await page.locator('[data-drop-status="in_review"]').dispatchEvent('drop')
+  await row.evaluate((el) => el.dispatchEvent(new DragEvent('dragend', { bubbles: true })))
+  await expect(page.locator('[data-drop-status]')).toHaveCount(0)
+  const review = list.locator('section', { has: page.getByRole('heading', { name: 'In Review' }) })
+  await expect(review.getByText('Share agency API key rotation schedule')).toBeVisible()
 })
 
 test('⌘K finds screens and settings menus by name', async ({ page }) => {

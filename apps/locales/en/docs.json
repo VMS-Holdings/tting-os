@@ -1,6 +1,5 @@
 {
   "title": "Docs",
-  "description": "{n, plural, one {# guide} other {# guides}} · ⌘[ to go back",
   "not_found": "Guide not found",
   "group_start": "Getting started",
   "group_work": "Tasks",

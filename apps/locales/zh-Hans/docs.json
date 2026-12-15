@@ -1,6 +1,5 @@
 {
   "title": "文档",
-  "description": "{n, plural, other {# 篇指南}} · ⌘[ 返回",
   "not_found": "未找到指南",
   "group_start": "快速入门",
   "group_work": "任务",

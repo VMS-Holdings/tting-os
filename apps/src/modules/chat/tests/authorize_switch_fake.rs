@@ -171,7 +171,7 @@ async fn authorize_reconnects(tmp: &Path) {
     assert!(reg.find("authorize").is_some());
 
     // 실행 중이 아닌 세션: 인가만, 재기동 없음 · 모르는 원본은 거절
-    let s = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None)
+    let s = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
         .await
         .unwrap();
     let tc = ToolCtx {
@@ -273,7 +273,7 @@ async fn account_switch_resumes(tmp: &Path) {
         fake_auth(),
     );
     let _ = std::fs::remove_file(&go); // 첫 프로세스는 result 앞에서 멈춘다
-    let s2 = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None)
+    let s2 = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
         .await
         .unwrap();
     let mut rx = ctx.events.subscribe();

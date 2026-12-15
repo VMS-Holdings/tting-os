@@ -1,4 +1,4 @@
-// Today: 요약 · 5칸 보드 · Waiting · Check · Scrum · 하단 할 일 입력칸
+// Today: 요약 · 5칸 보드 · Waiting · Check · Scrum · 하단 할 일 입력칸. 합치기 · 자유 대화는 할 일 · 대화 탭에 있다
 import {
   Banner,
   Button,
@@ -10,7 +10,6 @@ import {
   KanbanBoard,
   KanbanColumn,
   ListRow,
-  PageHeader,
   ScrollArea,
   Section,
   Segmented,
@@ -19,26 +18,23 @@ import {
   Dot,
   toast,
 } from '@tting-os/ui'
-import { Check, GitMerge, MessagesSquare, Pin, RefreshCw, X } from 'lucide-react'
+import { Check, Pin, RefreshCw, X } from 'lucide-react'
 import * as React from 'react'
 import { BOARD_COLUMNS, type BoardColumn, type Item, type KnowledgePending } from '../../api-types'
 import { ago, getLang, type MsgKey, useT } from '../../i18n'
-import { MergeBar, useMerge } from '../../parts/merge'
+import { ScreenHeader } from '../../parts/screen-header'
 import { moveTask, StatusName, TaskCard } from '../../parts/task'
 import { act, useLatest } from '../../shell/data'
 import { pushUndoRef } from '../../shell/undo'
 import { go, type ScreenProps, taskRoute } from '../../shell/nav'
 import { REQUESTS } from '../tasks/filter'
 import { ScrumEditor } from '../../parts/scrum'
-import { ChatSheet } from './ChatSheet'
 import { TaskComposer } from './TaskComposer'
 
 export default function TodayScreen({ active }: ScreenProps) {
   const t = useT()
   const today = useLatest('app.today', {}, { active, scopes: ['tasks'] })
   const pending = useLatest('knowledge.pending', {}, { active, scopes: ['knowledge'] })
-  const merge = useMerge()
-  const [chatOpen, setChatOpen] = React.useState(false)
   const [dismissed, setDismissed] = React.useState<string[]>([])
   const checkRef = React.useRef<HTMLDivElement>(null)
   const waitingRef = React.useRef<HTMLDivElement>(null)
@@ -66,27 +62,16 @@ export default function TodayScreen({ active }: ScreenProps) {
   }
 
   const dateLabel = new Date().toLocaleDateString(getLang(), { month: 'long', day: 'numeric', weekday: 'long' })
-  const allCards = d ? BOARD_COLUMNS.flatMap((c) => d.board[c]) : []
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader
+      <ScreenHeader
         title={t('shell.nav_today')}
         description={dateLabel}
         actions={
-          <>
-            <Button size="sm" variant={merge.on ? 'accent' : 'secondary'} onClick={merge.on ? merge.stop : merge.start}>
-              <GitMerge />
-              {t('tasks.merge_mode')}
-            </Button>
-            <Button size="sm" onClick={() => setChatOpen(true)}>
-              <MessagesSquare />
-              {t('today.chat')}
-            </Button>
-            <IconButton label={t('common.refresh')} onClick={() => (today.reload(), pending.reload())}>
-              <RefreshCw />
-            </IconButton>
-          </>
+          <IconButton label={t('common.refresh')} onClick={() => (today.reload(), pending.reload())}>
+            <RefreshCw />
+          </IconButton>
         }
       />
       <ScrollArea className="flex-1">
@@ -98,8 +83,6 @@ export default function TodayScreen({ active }: ScreenProps) {
             <Stat label={t('today.check')} value={pending.data ? toCheck(pending.data).total : '–'} tone="warn" onClick={() => reveal(checkRef)} />
             <Stat label={t('today.waiting')} value={d?.waiting.length ?? '–'} tone="idle" onClick={() => reveal(waitingRef)} />
           </div>
-
-          {merge.on ? <MergeBar m={merge} items={allCards} onDone={today.reload} /> : null}
 
           {/* 리뷰 칸에서 끝낼지 묻는 카드 */}
           {d?.board.in_review
@@ -135,14 +118,13 @@ export default function TodayScreen({ active }: ScreenProps) {
                   key={col}
                   title={<StatusName status={col} />}
                   count={d.board[col].length}
-                  onDropRef={merge.on ? undefined : onDrop(col)}
+                  onDropRef={onDrop(col)}
                   empty={t('today.column_empty')}
                 >
                   {d.board[col].map((it) => (
                     <TaskCard
                       key={it.ref}
                       item={it}
-                      merge={merge.cardProps(it)}
                       extra={
                         it.auto_closed ? (
                           <div className="mt-1.5 flex items-center gap-2 text-meta text-ink2">
@@ -201,7 +183,6 @@ export default function TodayScreen({ active }: ScreenProps) {
       <div data-tour="composer" className="border-t border-line">
         <TaskComposer />
       </div>
-      <ChatSheet open={chatOpen} onOpenChange={setChatOpen} />
     </div>
   )
 }

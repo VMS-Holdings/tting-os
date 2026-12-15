@@ -1,4 +1,4 @@
-// 앱 셸: 맨 위 네 보기 + (Window 모드면) 사이드바 + 살려 둔 화면(keep-alive) + 경고 띠 + 검색 · 알림 토스트. 설정은 전체 화면이다.
+// 앱 셸: 창 전체 높이 사이드바 | heading + 경고 띠 + 살려 둔 화면(keep-alive). 설정도 같은 틀의 화면 자리에 연다.
 import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } from '@tting-os/ui'
 import * as React from 'react'
 import { watchFileDrag } from '../parts/plugin-drag'
@@ -11,13 +11,15 @@ import SearchDialog from '../screens/search/SearchDialog'
 import { isMenu } from '../screens/settings/menus'
 import { SettingsScreen } from '../screens/settings/SettingsScreen'
 import { SettingsProvider, useSettings } from '../screens/settings/useSettings'
+import { handleShellActions, queueCommand, sendCommand, shellAction } from './actions'
 import { useLatest, useServerEvent } from './data'
-import { back, fromTarget, go, type Route, useRoute } from './nav'
+import { Heading } from './Heading'
+import { back, forward, fromTarget, go, type Route, useRoute } from './nav'
+import { NewTaskDialog } from './NewTaskDialog'
 import { isTyping } from './shortcuts'
 import { Sidebar } from './Sidebar'
-import { TopBar } from './TopBar'
 import { Tutorial } from './Tutorial'
-import { goView, remember, VIEWS, viewOf } from './views'
+import { goView, remember, VIEWS } from './views'
 import { useTheme } from './theme'
 import { undoLast } from './undo'
 
@@ -65,6 +67,7 @@ function Shell() {
   const t = useT()
   const route = useRoute()
   const [searchOpen, setSearchOpen] = React.useState(false)
+  const [newOpen, setNewOpen] = React.useState(false)
   const memoCount = useLatest('app.memos', {}, { scopes: ['memos', 'tasks'] }).data?.inbox.length ?? 0
   const mailCount = useLatest('mail.list', {}, { scopes: ['outputs'] }).data?.waiting ?? 0
   // 셸이 서버보다 먼저 뜨면 첫 검사가 기억 서버를 놓친다. 실패가 남아 있는 동안 다시 본다
@@ -108,6 +111,19 @@ function Shell() {
 
   React.useEffect(watchFileDrag, [])
 
+  const screen = route.screen
+  React.useEffect(
+    () =>
+      handleShellActions((a) => {
+        if (a === 'search') setSearchOpen(true)
+        else if (a === 'merge') {
+          if (screen !== 'tasks') go({ screen: 'tasks' })
+          queueCommand('merge')
+        } else if (!(screen === 'today' && sendCommand('new_task'))) setNewOpen(true)
+      }),
+    [screen],
+  )
+
   // 전역 단축키 (shortcuts.ts)
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -121,40 +137,23 @@ function Shell() {
       } else if (mod && e.key === '/') {
         e.preventDefault()
         go({ screen: 'help' })
-      } else if (mod && e.key === '[') {
+      } else if (mod && (e.key === '[' || e.key === ']')) {
         e.preventDefault()
-        back()
+        if (e.key === '[') back()
+        else forward()
       } else if (!mod && !e.altKey && !isTyping(e) && !document.querySelector('[role=dialog],[role=alertdialog]')) {
         const view = VIEWS.find((v) => v.key === e.key)
         if (view) goView(view.id)
         else if (e.key === 'z') void undoLast()
+        else if (e.key === 'n' || e.key === 'N') {
+          e.preventDefault()
+          shellAction('new_task')
+        }
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
-
-  const strips = (
-    <>
-      {settings?.dev_home ? (
-        <Banner tone="warn" className="m-2">
-          {t('common.dev_mode.banner', { path: settings.paths.home })}
-        </Banner>
-      ) : null}
-      {wd === 'recovering' || wd === 'down' ? (
-        <TopStrip
-          tone={wd === 'down' ? 'danger' : 'warn'}
-          actions={
-            <Button size="sm" variant="ghost" onClick={() => void watchdogRestart()}>
-              {t('shell.restart_servers')}
-            </Button>
-          }
-        >
-          {wd === 'down' ? t('shell.server_down') : t('shell.server_recovering')}
-        </TopStrip>
-      ) : null}
-    </>
-  )
 
   // 설정은 화면들을 내리지 않고 가리기만 한다 (쓰던 글이 남게)
   const inSettings = route.screen === 'settings'
@@ -162,52 +161,63 @@ function Shell() {
 
   return (
     <>
-    {inSettings ? (
-      <div className="flex h-screen flex-col bg-bg text-ink">
-        {/* 사이드바가 없는 화면이라 띠가 macOS 창 버튼과 겹치지 않게 비켜 둔다 */}
-        <div className="ps-20">{strips}</div>
-        <SettingsScreen
-          menu={isMenu(route.tab) ? route.tab : 'appearance'}
-          onMenu={(m) => go({ screen: 'settings', tab: m })}
-          onBack={() => go(lastScreen)}
-        />
-      </div>
-    ) : null}
-    <div data-shell-main hidden={inSettings} className="flex h-screen w-screen flex-col overflow-hidden bg-bg text-ink">
-      <TopBar route={shown} onSearch={() => setSearchOpen(true)} />
-      <div className="flex min-h-0 flex-1">
-      {viewOf(shown.screen) === 'window' ? <Sidebar route={shown} counts={{ note: memoCount, mail: mailCount }} /> : null}
-      <main className="flex min-w-0 flex-1 flex-col">
-        {inSettings ? null : strips}
-        {failed.length ? (
-          <TopStrip
-            tone="warn"
-            actions={
-              <Button size="sm" variant="ghost" onClick={() => go({ screen: 'settings', tab: 'diagnostics' })}>
-                {t('shell.doctor_open')}
-              </Button>
-            }
-          >
-            {t('shell.doctor_failed', { n: failed.length })} — {failed.map((c) => c.name).join(' · ')}
-          </TopStrip>
-        ) : null}
-        <div className="relative min-h-0 flex-1">
-          {[...frames.entries()].map(([key, r]) => {
-            const Screen = SCREENS[r.screen as FrameScreen]
-            const active = key === route.screen
-            return (
-              <div key={key} data-screen={key} hidden={key !== shown.screen} className="absolute inset-0 flex flex-col">
-                <Boundary name={key}>
-                  <Screen route={active ? route : r} active={active} />
+      <div data-shell-main className="flex h-screen w-screen overflow-hidden bg-bg text-ink">
+        <Sidebar route={route} counts={{ note: memoCount, mail: mailCount }} windowButtons={(settings?.platform ?? 'macos').startsWith('macos')} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Heading route={route} />
+          {settings?.dev_home ? (
+            <Banner tone="warn" className="m-2">
+              {t('common.dev_mode.banner', { path: settings.paths.home })}
+            </Banner>
+          ) : null}
+          {wd === 'recovering' || wd === 'down' ? (
+            <TopStrip
+              tone={wd === 'down' ? 'danger' : 'warn'}
+              actions={
+                <Button size="sm" variant="ghost" onClick={() => void watchdogRestart()}>
+                  {t('shell.restart_servers')}
+                </Button>
+              }
+            >
+              {wd === 'down' ? t('shell.server_down') : t('shell.server_recovering')}
+            </TopStrip>
+          ) : null}
+          {failed.length ? (
+            <TopStrip
+              tone="warn"
+              actions={
+                <Button size="sm" variant="ghost" onClick={() => go({ screen: 'settings', tab: 'diagnostics' })}>
+                  {t('shell.doctor_open')}
+                </Button>
+              }
+            >
+              {t('shell.doctor_failed', { n: failed.length })} — {failed.map((c) => c.name).join(' · ')}
+            </TopStrip>
+          ) : null}
+          <main className="relative min-h-0 flex-1">
+            {[...frames.entries()].map(([key, r]) => {
+              const Screen = SCREENS[r.screen as FrameScreen]
+              const active = key === route.screen
+              return (
+                <div key={key} data-screen={key} hidden={inSettings || key !== shown.screen} className="absolute inset-0 flex flex-col">
+                  <Boundary name={key}>
+                    <Screen route={active ? route : r} active={active} />
+                  </Boundary>
+                </div>
+              )
+            })}
+            {inSettings ? (
+              <div data-screen="settings" className="absolute inset-0 flex flex-col">
+                <Boundary name="settings">
+                  <SettingsScreen menu={isMenu(route.tab) ? route.tab : 'appearance'} onMenu={(m) => go({ screen: 'settings', tab: m })} onBack={() => go(lastScreen)} />
                 </Boundary>
               </div>
-            )
-          })}
+            ) : null}
+          </main>
         </div>
-      </main>
       </div>
-    </div>
-    <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+      <NewTaskDialog open={newOpen} onOpenChange={setNewOpen} />
     </>
   )
 }

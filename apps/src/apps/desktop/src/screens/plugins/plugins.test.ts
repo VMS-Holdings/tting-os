@@ -46,7 +46,7 @@ describe('plugins', () => {
   it('merges catalog and installed plugins, built-in first category', () => {
     const entries = mergeEntries(
       [
-        { id: 'window', name: 'Window', builtin: true, installed: true },
+        { id: 'window', name: 'Explorer', builtin: true, installed: true },
         { id: 'hello', name: 'Hello', installed: true, category: 'developer', version: '0.1.0' },
       ],
       {

@@ -103,7 +103,7 @@ async fn engine_with_fake_claude() {
     );
     set_env("FAKE_FIXTURE", ask.to_str().unwrap());
     set_env("FAKE_HANG", "0");
-    let s = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None)
+    let s = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
         .await
         .unwrap();
     let mut rx = ctx.events.subscribe();

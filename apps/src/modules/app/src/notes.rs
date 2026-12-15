@@ -387,9 +387,12 @@ pub async fn scrum(
     kind: &str,
     me: Option<&str>,
     today: NaiveDate,
+    workspace: Option<String>,
 ) -> AppResult<String> {
     crate::scrum::check_kind(kind)?;
-    let items = db.read(|c| board::load_items(c, None)).await?;
+    let items = db
+        .read(move |c| board::load_items(c, workspace.as_deref()))
+        .await?;
     let mine: Vec<Item> = match me {
         Some(h) => items.into_iter().filter(|i| belongs(i, h, true)).collect(),
         None => items,

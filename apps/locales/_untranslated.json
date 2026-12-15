@@ -2,7 +2,6 @@
   "note": "en 과 글자가 같아도 되는 키 (브랜드 · 고유명사 · 단위). 06 §5-6",
   "keys": [
     "common.app.name",
-    "shell.nav.group_window",
     "settings.menu.agents",
     "settings.menu.general",
     "settings.group.personal",
@@ -44,7 +43,6 @@
     "plugins.info.version",
     "plugins.version_line",
     "plugins.category.communication",
-    "shell.nav.group_plugins",
     "shell.nav_plugins",
     "settings.menu.plugins",
     "market.title",
@@ -61,14 +59,14 @@
     "settings.menu.marketplace",
     "shell.nav_market",
     "server.provider.tting",
-    "shell.view_window",
     "people.more",
     "shell.tour_progress",
-    "shell.tour_window_title",
     "chat.activity_move",
     "chat.activity_by_agent",
     "chat.activity_field_body",
     "chat.activity_field_project",
-    "chat.activity_field_tags"
+    "chat.activity_field_tags",
+    "shell.view_explorer",
+    "shell.tour_explorer_title"
   ]
 }

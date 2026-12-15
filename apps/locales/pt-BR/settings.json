@@ -169,7 +169,7 @@
   "marketplace.cloud_runs": "Executar no tting",
   "marketplace.cloud_runs_hint": "Itens por execução e de uso direto rodam no tting e usam pontos.",
   "general.tour": "Tour inicial",
-  "general.tour_hint": "Mostra de novo as quatro visualizações, Window, a busca e as configurações.",
+  "general.tour_hint": "Mostra de novo as quatro abas, Explorer, a busca e as configurações.",
   "connections.login_password": "Usuário e senha",
   "connections.api_key": "Chave de API",
   "connections.login_hint": "Entramos uma vez com esses dados para confirmar quem você é e depois os guardamos criptografados só neste computador.",

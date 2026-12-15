@@ -169,7 +169,7 @@
   "marketplace.cloud_runs": "tting で実行する",
   "marketplace.cloud_runs_hint": "回数購入・すぐ使えるアイテムは tting で実行し、ポイントを使います。",
   "general.tour": "初回チュートリアル",
-  "general.tour_hint": "4 つのビュー・Window・検索・設定をもう一度案内します。",
+  "general.tour_hint": "4 つのタブ・Explorer・検索・設定をもう一度案内します。",
   "connections.login_password": "ユーザー名とパスワード",
   "connections.api_key": "API キー",
   "connections.login_hint": "入力した値で一度ログインして本人確認を行い、値はこのコンピューターにのみ暗号化して保存します。",

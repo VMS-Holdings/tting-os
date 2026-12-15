@@ -24,6 +24,7 @@ import { Maximize2, Minus, Plus, RefreshCw, Search, Waypoints } from 'lucide-rea
 import * as React from 'react'
 import type { KnowledgeHealth } from '../../api-types'
 import { ago, useT } from '../../i18n'
+import { ScreenHeader } from '../../parts/screen-header'
 import { act, useLatest } from '../../shell/data'
 import { useDebounced } from '../../shell/debounce'
 import { go, type ScreenProps } from '../../shell/nav'
@@ -103,152 +104,151 @@ export default function GraphScreen({ route, active }: ScreenProps) {
   }
 
   return (
-    <div className="flex h-full min-h-0">
-      <aside className="flex h-full w-pane-lg shrink-0 flex-col border-r border-line bg-bg">
-        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4">
-          <h1 className="min-w-0 flex-1 truncate text-body font-semibold text-ink">{t('graph.title')}</h1>
-          {graph.data ? <span className="text-meta tabular-nums text-ink2">{t('graph.nodes', { n: graph.data.nodes.length })}</span> : null}
-        </div>
-        <ScrollArea className="flex-1">
-          <div className="flex flex-col gap-4 px-3 py-3">
-            <KnowledgeSearch active={active} onPick={focusNode} />
+    <div className="flex h-full min-h-0 flex-col">
+      <ScreenHeader title={t('graph.title')} description={graph.data ? t('graph.nodes', { n: graph.data.nodes.length }) : undefined} />
+      <div className="flex min-h-0 flex-1">
+        <aside className="flex h-full w-pane-lg shrink-0 flex-col border-r border-line bg-bg">
+          <ScrollArea className="flex-1">
+            <div className="flex flex-col gap-4 px-3 py-3">
+              <KnowledgeSearch active={active} onPick={focusNode} />
 
-            <Section title={t('graph.tier')}>
-              <Segmented
-                aria-label={t('graph.tier')}
-                value={tier}
-                onChange={setTier}
-                options={TIERS.map((x) => ({ value: x, label: x === 'all' ? t('graph.tier_all') : t(`graph.tier_${x}`) }))}
-              />
-            </Section>
-            <Section title={t('graph.types')} bodyClassName="flex flex-wrap gap-1.5">
-              {TYPES.map((ty) => (
-                <FilterChip key={ty} active={types.has(ty)} onClick={() => setTypes((s) => toggle(s, ty))}>
-                  <KindDot type={ty} />
-                  {t(`graph.type_${ty}`)}
-                </FilterChip>
-              ))}
-            </Section>
-            <Section title={t('graph.lineage')} bodyClassName="flex flex-wrap gap-1.5">
-              {GRAPH_EDGE_TOKENS.map((k) => (
-                <FilterChip key={k} active={edgeKinds.has(k)} onClick={() => setEdgeKinds((s) => toggle(s, k))}>
-                  <EdgeLine kind={k} />
-                  {t(`graph.edge_${k}`)}
-                </FilterChip>
-              ))}
-            </Section>
-
-            <Section title={t('graph.clusters')} count={graph.data?.clusters.length} bodyClassName="flex flex-col">
-              {graph.data ? (
-                graph.data.clusters.map((c) => (
-                  <ListRow
-                    key={c.id}
-                    className="min-h-8 py-1"
-                    title={c.label}
-                    subtitle={clusterSummary(c) ? <span className="line-clamp-2" title={clusterSummary(c)!}>{clusterSummary(c)}</span> : undefined}
-                    meta={<span className="text-meta tabular-nums">{c.size}</span>}
-                    onClick={() => {
-                      const cc = layout?.clusters.find((x) => x.id === c.id)
-                      if (cc) api.current?.flyTo(cc.x, cc.y, cc.r)
-                    }}
-                  />
-                ))
-              ) : (
-                <SkeletonList rows={4} />
-              )}
-            </Section>
-            {communities.length ? (
-              <Section title={t('graph.communities')} count={communities.length} bodyClassName="flex flex-col">
-                {communities.map((c) => (
-                  <ListRow
-                    key={c.id}
-                    className="min-h-9 py-1.5"
-                    selected={selected === c.key}
-                    title={c.label}
-                    subtitle={c.summary ? <span className="line-clamp-2" title={c.summary}>{c.summary}</span> : undefined}
-                    meta={<span className="text-meta tabular-nums">{c.size}</span>}
-                    onClick={() => focusNode(c.key)}
-                  />
+              <Section title={t('graph.tier')}>
+                <Segmented
+                  aria-label={t('graph.tier')}
+                  value={tier}
+                  onChange={setTier}
+                  options={TIERS.map((x) => ({ value: x, label: x === 'all' ? t('graph.tier_all') : t(`graph.tier_${x}`) }))}
+                />
+              </Section>
+              <Section title={t('graph.types')} bodyClassName="flex flex-wrap gap-1.5">
+                {TYPES.map((ty) => (
+                  <FilterChip key={ty} active={types.has(ty)} onClick={() => setTypes((s) => toggle(s, ty))}>
+                    <KindDot type={ty} />
+                    {t(`graph.type_${ty}`)}
+                  </FilterChip>
                 ))}
               </Section>
-            ) : null}
-            <Section title={t('graph.hubs')} bodyClassName="flex flex-col">
-              {(graph.data?.hubs ?? []).map((h) => {
-                const n = layout?.byKey.get(h.key)?.node
-                return (
-                  <ListRow
-                    key={h.key}
-                    className="min-h-8 py-1"
-                    selected={selected === h.key}
-                    leading={n ? <KindDot type={n.type} /> : undefined}
-                    title={h.title}
-                    meta={<span className="text-meta tabular-nums">{h.degree}</span>}
-                    onClick={() => focusNode(h.key)}
-                  />
-                )
-              })}
-            </Section>
-          </div>
-        </ScrollArea>
-      </aside>
+              <Section title={t('graph.lineage')} bodyClassName="flex flex-wrap gap-1.5">
+                {GRAPH_EDGE_TOKENS.map((k) => (
+                  <FilterChip key={k} active={edgeKinds.has(k)} onClick={() => setEdgeKinds((s) => toggle(s, k))}>
+                    <EdgeLine kind={k} />
+                    {t(`graph.edge_${k}`)}
+                  </FilterChip>
+                ))}
+              </Section>
 
-      <div className="relative min-w-0 flex-1 bg-bg">
-        {graph.error ? (
-          <ErrorLine className="p-6" onRetry={graph.reload} retryLabel={t('common.retry')}>
-            {graph.error}
-          </ErrorLine>
-        ) : !layout ? (
-          <div className="flex h-full items-center justify-center">
-            <Spinner label={t('common.loading')} />
-          </div>
-        ) : !layout.nodes.length ? (
-          <EmptyState className="h-full" icon={<Waypoints />} title={t('graph.no_results')} />
-        ) : (
-          <MemoryCanvas
-            layout={layout}
-            edges={graph.data!.edges}
-            clusterLabels={clusterLabels}
-            selected={selected}
-            onSelect={select}
-            semantic={semanticLines}
-            edgeKinds={edgeKinds}
-            theme={theme}
-            apiRef={api}
-            label={t('graph.canvas_label')}
-          />
-        )}
-        <div className="pointer-events-none absolute inset-x-3 top-3 flex">
-          <Hud health={health.data} />
-        </div>
-        <div className="pointer-events-none absolute right-3 bottom-3 flex items-end gap-2">
-          <HudBar className="gap-2 py-1">
-            <label className="inline-flex items-center gap-2 text-meta whitespace-nowrap text-ink2">
-              <Switch checked={semanticLines} onCheckedChange={setSemanticLines} aria-label={t('graph.semantic_lines')} />
-              {t('graph.semantic_lines')}
-            </label>
-            <Button size="sm" variant="ghost" disabled={refreshing} onClick={() => void refresh()} data-testid="kg-refresh">
-              <RefreshCw className={refreshing ? 'animate-spin' : undefined} />
-              {t('graph.refresh')}
-            </Button>
-          </HudBar>
-          <HudBar className="gap-0.5 px-1 py-1">
-            <IconButton size="sm" label={t('graph.zoom_in')} onClick={() => api.current?.zoom(1.4)}>
-              <Plus />
-            </IconButton>
-            <IconButton size="sm" label={t('graph.zoom_out')} onClick={() => api.current?.zoom(1 / 1.4)}>
-              <Minus />
-            </IconButton>
-            <IconButton size="sm" label={t('graph.fit')} onClick={() => api.current?.fit()}>
-              <Maximize2 />
-            </IconButton>
-          </HudBar>
-        </div>
-      </div>
+              <Section title={t('graph.clusters')} count={graph.data?.clusters.length} bodyClassName="flex flex-col">
+                {graph.data ? (
+                  graph.data.clusters.map((c) => (
+                    <ListRow
+                      key={c.id}
+                      className="min-h-8 py-1"
+                      title={c.label}
+                      subtitle={clusterSummary(c) ? <span className="line-clamp-2" title={clusterSummary(c)!}>{clusterSummary(c)}</span> : undefined}
+                      meta={<span className="text-meta tabular-nums">{c.size}</span>}
+                      onClick={() => {
+                        const cc = layout?.clusters.find((x) => x.id === c.id)
+                        if (cc) api.current?.flyTo(cc.x, cc.y, cc.r)
+                      }}
+                    />
+                  ))
+                ) : (
+                  <SkeletonList rows={4} />
+                )}
+              </Section>
+              {communities.length ? (
+                <Section title={t('graph.communities')} count={communities.length} bodyClassName="flex flex-col">
+                  {communities.map((c) => (
+                    <ListRow
+                      key={c.id}
+                      className="min-h-9 py-1.5"
+                      selected={selected === c.key}
+                      title={c.label}
+                      subtitle={c.summary ? <span className="line-clamp-2" title={c.summary}>{c.summary}</span> : undefined}
+                      meta={<span className="text-meta tabular-nums">{c.size}</span>}
+                      onClick={() => focusNode(c.key)}
+                    />
+                  ))}
+                </Section>
+              ) : null}
+              <Section title={t('graph.hubs')} bodyClassName="flex flex-col">
+                {(graph.data?.hubs ?? []).map((h) => {
+                  const n = layout?.byKey.get(h.key)?.node
+                  return (
+                    <ListRow
+                      key={h.key}
+                      className="min-h-8 py-1"
+                      selected={selected === h.key}
+                      leading={n ? <KindDot type={n.type} /> : undefined}
+                      title={h.title}
+                      meta={<span className="text-meta tabular-nums">{h.degree}</span>}
+                      onClick={() => focusNode(h.key)}
+                    />
+                  )
+                })}
+              </Section>
+            </div>
+          </ScrollArea>
+        </aside>
 
-      <div className={`h-full shrink-0 overflow-hidden transition-[width] duration-200 ${selected ? 'w-inspector' : 'w-0'}`}>
-        {selected ? (
-          <Inspector nodeKey={selected} active={active} community={communityOfNode(graph.data, selected)} onClose={() => select(null)} onPick={focusNode} />
-        ) : null}
+        <div className="relative min-w-0 flex-1 bg-bg">
+          {graph.error ? (
+            <ErrorLine className="p-6" onRetry={graph.reload} retryLabel={t('common.retry')}>
+              {graph.error}
+            </ErrorLine>
+          ) : !layout ? (
+            <div className="flex h-full items-center justify-center">
+              <Spinner label={t('common.loading')} />
+            </div>
+          ) : !layout.nodes.length ? (
+            <EmptyState className="h-full" icon={<Waypoints />} title={t('graph.no_results')} />
+          ) : (
+            <MemoryCanvas
+              layout={layout}
+              edges={graph.data!.edges}
+              clusterLabels={clusterLabels}
+              selected={selected}
+              onSelect={select}
+              semantic={semanticLines}
+              edgeKinds={edgeKinds}
+              theme={theme}
+              apiRef={api}
+              label={t('graph.canvas_label')}
+            />
+          )}
+          <div className="pointer-events-none absolute inset-x-3 top-3 flex">
+            <Hud health={health.data} />
+          </div>
+          <div className="pointer-events-none absolute right-3 bottom-3 flex items-end gap-2">
+            <HudBar className="gap-2 py-1">
+              <label className="inline-flex items-center gap-2 text-meta whitespace-nowrap text-ink2">
+                <Switch checked={semanticLines} onCheckedChange={setSemanticLines} aria-label={t('graph.semantic_lines')} />
+                {t('graph.semantic_lines')}
+              </label>
+              <Button size="sm" variant="ghost" disabled={refreshing} onClick={() => void refresh()} data-testid="kg-refresh">
+                <RefreshCw className={refreshing ? 'animate-spin' : undefined} />
+                {t('graph.refresh')}
+              </Button>
+            </HudBar>
+            <HudBar className="gap-0.5 px-1 py-1">
+              <IconButton size="sm" label={t('graph.zoom_in')} onClick={() => api.current?.zoom(1.4)}>
+                <Plus />
+              </IconButton>
+              <IconButton size="sm" label={t('graph.zoom_out')} onClick={() => api.current?.zoom(1 / 1.4)}>
+                <Minus />
+              </IconButton>
+              <IconButton size="sm" label={t('graph.fit')} onClick={() => api.current?.fit()}>
+                <Maximize2 />
+              </IconButton>
+            </HudBar>
+          </div>
+        </div>
+
+        <div className={`h-full shrink-0 overflow-hidden transition-[width] duration-200 ${selected ? 'w-inspector' : 'w-0'}`}>
+          {selected ? (
+            <Inspector nodeKey={selected} active={active} community={communityOfNode(graph.data, selected)} onClose={() => select(null)} onPick={focusNode} />
+          ) : null}
+        </div>
       </div>
     </div>
   )

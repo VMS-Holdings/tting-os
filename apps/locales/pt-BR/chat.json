@@ -138,5 +138,6 @@
   "activity_report_blocked": "Informou um bloqueio",
   "activity_report_done": "Informou a conclusão",
   "activity_memo": "Adicionou um memo: {title}",
-  "activity_mail": "Enviou um e-mail: {title}"
+  "activity_mail": "Enviou um e-mail: {title}",
+  "rooms_count": "{n, plural, one {# sala} other {# salas}}"
 }

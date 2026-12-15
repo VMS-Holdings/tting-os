@@ -94,7 +94,7 @@
   "notice_security_off": "El complemento {id} se retiró por un motivo de seguridad y se ha desactivado.",
   "notice_activate_failed": "{id} {version} no pudo iniciarse. Se conserva la versión anterior.",
   "notice_needs_consent": "{id} {version} pide más permisos. Revísalo en Complementos.",
-  "builtin.window_name": "Window",
+  "builtin.window_name": "Explorer",
   "builtin.window_description": "Hoy, tareas, notas, chats, grafo, automatizaciones y personas: las pantallas básicas de tting-os.",
   "view.confirm": "Aceptar",
   "view.choose": "Elegir vistas",
