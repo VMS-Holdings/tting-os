@@ -134,5 +134,6 @@
   "error.calendar_no_account": "No hay una cuenta de calendario conectada: {account}",
   "error.calendar_pick_account": "Hay varias cuentas de calendario conectadas. Elige una: {accounts}",
   "error.calendar_write_off": "La escritura está desactivada para {account}. Activa “Permitir escritura” en Ajustes → Conexiones.",
-  "provider.imap": "Otro servidor de correo IMAP"
+  "provider.imap": "Otro servidor de correo IMAP",
+  "provider.microsoft": "Microsoft"
 }

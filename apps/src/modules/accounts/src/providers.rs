@@ -180,6 +180,15 @@ pub struct OAuthOpts {
     /// 내 앱 입력 창의 준비 안내 문구 키와 앱을 만드는 곳.
     pub my_app_note_key: Option<&'static str>,
     pub my_app_url: Option<&'static str>,
+    /// MCP 없이 붙는 제공자의 인가 서버. 있으면 MCP 메타데이터를 찾지 않는다.
+    pub auth_server: Option<FixedAuth>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct FixedAuth {
+    pub issuer: &'static str,
+    pub authorization_endpoint: &'static str,
+    pub token_endpoint: &'static str,
 }
 
 pub const STANDARD: OAuthOpts = OAuthOpts {
@@ -189,6 +198,7 @@ pub const STANDARD: OAuthOpts = OAuthOpts {
     userinfo: None,
     my_app_note_key: None,
     my_app_url: None,
+    auth_server: None,
 };
 
 /// Google 인가 서버는 DCR · CIMD 가 없어 내 앱으로 붙는다. 갱신 토큰은 `access_type=offline` 일 때만 준다.
@@ -205,6 +215,28 @@ const GOOGLE_OAUTH: OAuthOpts = OAuthOpts {
     my_app_url: Some(
         "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp&clientType=desktop&isAgent=true",
     ),
+    auth_server: None,
+};
+
+/// Microsoft 는 원격 MCP · DCR 이 없어 Graph 를 내 앱(Entra 공용 클라이언트)으로 쓴다. v2.0 끝점은 `resource` 를 받지 않는다.
+/// <https://learn.microsoft.com/entra/identity-platform/v2-oauth2-auth-code-flow>
+const MICROSOFT_OAUTH: OAuthOpts = OAuthOpts {
+    also: &[McpEndpoint {
+        source: "outlook",
+        mcp_url: "",
+    }],
+    auth_params: &[],
+    resource: false,
+    userinfo: Some("https://graph.microsoft.com/oidc/userinfo"),
+    my_app_note_key: Some("settings.connections.my_app_note.microsoft"),
+    my_app_url: Some(
+        "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
+    ),
+    auth_server: Some(FixedAuth {
+        issuer: "https://login.microsoftonline.com/common/v2.0",
+        authorization_endpoint: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+        token_endpoint: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+    }),
 };
 
 #[derive(Debug)]
@@ -236,14 +268,14 @@ impl Provider {
     }
 
     pub fn oauth(&self) -> bool {
-        !self.mcp_url.is_empty()
+        !self.mcp_url.is_empty() || self.opts.auth_server.is_some()
     }
 }
 
 pub const CUSTOM: &str = "custom";
 pub const CUSTOM_NAME_KEY: &str = "server.provider.custom";
 
-pub const PROVIDERS: [Provider; 9] = [
+pub const PROVIDERS: [Provider; 10] = [
     Provider {
         id: "notion",
         name_key: "server.provider.notion",
@@ -342,6 +374,29 @@ pub const PROVIDERS: [Provider; 9] = [
         workspace_tool: None,
         logins: GOOGLE_LOGINS,
         opts: GOOGLE_OAUTH,
+    },
+    Provider {
+        id: "microsoft",
+        name_key: "server.provider.microsoft",
+        mcp_url: "",
+        source: Some("outlook_calendar"),
+        preregistered_client_id: None,
+        device_flow: None,
+        tting_shared: false,
+        read_scopes: &[
+            "openid",
+            "email",
+            "profile",
+            "offline_access",
+            "User.Read",
+            "Mail.Read",
+            "Calendars.Read",
+        ],
+        write_scopes: &["Calendars.ReadWrite"],
+        identity_tools: &[],
+        workspace_tool: None,
+        logins: &[],
+        opts: MICROSOFT_OAUTH,
     },
     Provider {
         id: "naver",

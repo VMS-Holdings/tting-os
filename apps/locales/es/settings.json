@@ -198,5 +198,7 @@
   "connections.login_note.naver": "Activa IMAP/SMTP en la configuración de Naver Mail y escribe una contraseña de aplicación creada con la verificación en dos pasos.",
   "connections.login_note.google": "Solo lee la bandeja de entrada de Gmail. Escribe una contraseña de aplicación creada en una cuenta de Google con la verificación en dos pasos activada.",
   "connections.my_app_note.google": "En Google Cloud, activa las API de Gmail y Calendar y sus servicios MCP, y crea un cliente OAuth de app de escritorio marcado para un agente de IA. Con un solo consentimiento se conectan Calendar y Gmail.",
-  "connections.my_app_open": "Abrir la página de configuración"
+  "connections.my_app_open": "Abrir la página de configuración",
+  "connections.desc.microsoft": "Correo y calendario de Outlook",
+  "connections.my_app_note.microsoft": "En el centro de administración de Microsoft Entra, registra una app para cualquier organización y cuentas personales de Microsoft, agrega la URL de redirección de arriba en Aplicaciones móviles y de escritorio y activa Permitir flujos de clientes públicos. Deja el secreto vacío. Con un solo consentimiento se conectan el correo y el calendario."
 }

@@ -198,5 +198,7 @@
   "connections.login_note.naver": "Ative IMAP/SMTP nas configurações do Naver Mail e digite uma senha de app criada na verificação em duas etapas.",
   "connections.login_note.google": "Lê só a caixa de entrada do Gmail. Digite uma senha de app criada em uma conta Google com a verificação em duas etapas ativada.",
   "connections.my_app_note.google": "No Google Cloud, ative as APIs do Gmail e do Calendar e seus serviços MCP e crie um cliente OAuth de app para computador marcado para um agente de IA. Um único consentimento conecta a Agenda e o Gmail.",
-  "connections.my_app_open": "Abrir a página de configuração"
+  "connections.my_app_open": "Abrir a página de configuração",
+  "connections.desc.microsoft": "E-mail e agenda do Outlook",
+  "connections.my_app_note.microsoft": "No centro de administração do Microsoft Entra, registre um app para qualquer organização e contas Microsoft pessoais, adicione a URL de redirecionamento acima em Aplicativos móveis e da área de trabalho e ative Permitir fluxos de clientes públicos. Deixe o segredo vazio. Um único consentimento conecta o e-mail e a agenda."
 }

@@ -198,5 +198,7 @@
   "connections.login_note.naver": "Activez IMAP/SMTP dans les réglages de Naver Mail, puis saisissez un mot de passe d’application créé avec la validation en deux étapes.",
   "connections.login_note.google": "Lit uniquement la boîte de réception Gmail. Saisissez un mot de passe d’application créé dans un compte Google avec la validation en deux étapes activée.",
   "connections.my_app_note.google": "Dans Google Cloud, activez les API Gmail et Calendar et leurs services MCP, puis créez un client OAuth d’application de bureau marqué pour un agent d’IA. Un seul consentement connecte Agenda et Gmail.",
-  "connections.my_app_open": "Ouvrir la page de configuration"
+  "connections.my_app_open": "Ouvrir la page de configuration",
+  "connections.desc.microsoft": "Mail et calendrier Outlook",
+  "connections.my_app_note.microsoft": "Dans le centre d’administration Microsoft Entra, inscrivez une application pour toutes les organisations et les comptes Microsoft personnels, ajoutez l’URL de redirection ci-dessus sous Applications mobiles et de bureau, puis activez Autoriser les flux de clients publics. Laissez le secret vide. Un seul consentement connecte le mail et le calendrier."
 }

@@ -15,6 +15,7 @@ pub mod handoff;
 mod imap;
 mod linear;
 mod notion;
+mod outlook;
 pub mod read;
 mod slack;
 
@@ -49,6 +50,8 @@ fn collector_for(source: &str) -> Option<Box<dyn Collector>> {
         imap::SOURCE => Box::new(imap::Imap),
         gcal::SOURCE => Box::new(gcal::GoogleCalendar),
         gmail::SOURCE => Box::new(gmail::Gmail),
+        outlook::CALENDAR => Box::new(outlook::OutlookCalendar),
+        outlook::MAIL => Box::new(outlook::OutlookMail),
         _ => return None,
     })
 }

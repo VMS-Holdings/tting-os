@@ -1,8 +1,9 @@
-//! 캘린더 계정의 일정 읽기 · 쓰기. 앱 서버가 키 저장소의 비밀번호(CalDAV)나 OAuth 토큰(Google 캘린더 MCP)으로
-//! 서버에 바로 쓰고, 쓴 뒤 memory 수집을 깨운다. 수집(memory `kind=event`)은 collect 의 `caldav` · `gcal` 수집기가 한다.
+//! 캘린더 계정의 일정 읽기 · 쓰기. 앱 서버가 키 저장소의 비밀번호(CalDAV)나 OAuth 토큰(Google 캘린더 MCP · Microsoft Graph)으로
+//! 서버에 바로 쓰고, 쓴 뒤 memory 수집을 깨운다. 수집(memory `kind=event`)은 collect 의 같은 이름 수집기가 한다.
 
 pub mod dav;
 pub mod google;
+pub mod graph;
 pub mod ics;
 mod tools;
 
@@ -23,10 +24,11 @@ pub use tools::tools;
 
 use crate::dav::{Calendar, Dav};
 use crate::google::Google;
+use crate::graph::Graph;
 use crate::ics::{Event, Fields};
 
 /// 일정을 읽고 쓰는 계정 소스.
-pub const SOURCES: [&str; 2] = ["caldav", google::SOURCE];
+pub const SOURCES: [&str; 3] = ["caldav", google::SOURCE, graph::SOURCE];
 const GOOGLE_PRIMARY: &str = "primary";
 const RANGE_MAX_DAYS: i64 = 93;
 const UID_HOST: &str = "tting-os";
@@ -203,9 +205,14 @@ fn extra(a: &AccountConfig, k: &str) -> Option<String> {
 enum Backend<'e> {
     Dav(Dav<'e>),
     Google(Google<'e>),
+    Graph(Graph<'e>),
 }
 
 async fn open<'e>(env: &'e Env, name: &str, a: &AccountConfig) -> AppResult<Backend<'e>> {
+    if a.source == graph::SOURCE {
+        let token = env.tokens.access_token(name, None).await?;
+        return Ok(Backend::Graph(Graph::new(env.http.as_ref(), &token)));
+    }
     if a.source == google::SOURCE {
         let url =
             extra(a, "mcp_url").ok_or_else(|| tting_os_accounts::client::not_connected(name))?;
@@ -263,6 +270,16 @@ fn version(e: &Event) -> Option<String> {
     e.updated.map(|t| t.to_rfc3339())
 }
 
+/// Graph 일정 ID 는 사서함 안에서 하나라 그대로 `href` 로 쓴다.
+fn graph_out(account: &str, event: Event) -> EventOut {
+    EventOut {
+        account: account.into(),
+        href: event.uid.clone(),
+        etag: version(&event),
+        event,
+    }
+}
+
 fn google_out(account: &str, calendar: &str, event: Event) -> EventOut {
     EventOut {
         account: account.into(),
@@ -277,6 +294,7 @@ impl Backend<'_> {
         match self {
             Backend::Dav(d) => d.calendars().await,
             Backend::Google(g) => g.calendars().await,
+            Backend::Graph(g) => g.calendars().await,
         }
     }
 
@@ -304,6 +322,11 @@ impl Backend<'_> {
                 Backend::Google(g) => {
                     for event in g.events(&cal.href, from, to).await? {
                         out.push(google_out(account, &cal.href, event));
+                    }
+                }
+                Backend::Graph(g) => {
+                    for event in g.events(&cal.href, from, to).await? {
+                        out.push(graph_out(account, event));
                     }
                 }
             }
@@ -371,6 +394,7 @@ pub async fn create(env: &Env, a: CreateArgs) -> AppResult<EventOut> {
             let e = g.create(&cal, &a.fields).await?;
             google_out(name, &cal, e)
         }
+        Backend::Graph(g) => graph_out(name, g.create(calendar.as_deref(), &a.fields).await?),
         Backend::Dav(dav) => {
             let cal = match calendar {
                 Some(c) => c,
@@ -414,6 +438,14 @@ pub async fn update(env: &Env, a: UpdateArgs) -> AppResult<EventOut> {
             let e = g.update(cal, id, &a.fields).await?;
             google_out(name, cal, e)
         }
+        Backend::Graph(g) => {
+            if let Some(want) = &a.etag
+                && version(&g.event(&a.href).await?).as_ref() != Some(want)
+            {
+                return Err(changed(&a.href));
+            }
+            graph_out(name, g.update(&a.href, &a.fields).await?)
+        }
         Backend::Dav(dav) => {
             let current = dav.get(&a.href).await?;
             if let (Some(want), Some(have)) = (&a.etag, &current.etag)
@@ -444,6 +476,14 @@ pub async fn delete(env: &Env, a: DeleteArgs) -> AppResult<()> {
                 return Err(changed(&a.href));
             }
             g.delete(cal, id).await?;
+        }
+        Backend::Graph(g) => {
+            if let Some(want) = &a.etag
+                && version(&g.event(&a.href).await?).as_ref() != Some(want)
+            {
+                return Err(changed(&a.href));
+            }
+            g.delete(&a.href).await?;
         }
         Backend::Dav(dav) => dav.delete(&a.href, a.etag.as_deref()).await?,
     }

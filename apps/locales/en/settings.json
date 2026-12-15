@@ -198,5 +198,7 @@
   "connections.login_note.naver": "Turn on IMAP/SMTP in Naver Mail settings, then enter an app password made under two-step verification.",
   "connections.login_note.google": "Reads the Gmail inbox only. Enter an app password made in a Google account with 2-Step Verification on.",
   "connections.my_app_note.google": "In Google Cloud, turn on the Gmail and Calendar APIs and their MCP services, then create a Desktop app OAuth client marked for an AI-powered agent. One consent connects both Calendar and Gmail.",
-  "connections.my_app_open": "Open setup page"
+  "connections.my_app_open": "Open setup page",
+  "connections.desc.microsoft": "Outlook mail and calendar",
+  "connections.my_app_note.microsoft": "In the Microsoft Entra admin center, register an app for any organization and personal Microsoft accounts, add the redirect URL above under Mobile and desktop applications, and turn on Allow public client flows. Leave the secret empty. One consent connects both mail and calendar."
 }

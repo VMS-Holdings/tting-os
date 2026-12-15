@@ -1042,3 +1042,75 @@ async fn one_consent_opens_sibling_mcp_accounts() {
         2
     );
 }
+
+#[tokio::test]
+async fn fixed_auth_server_without_mcp() {
+    let f = FakeAuth::new(Shape {
+        dcr: false,
+        resource: false,
+        ..Default::default()
+    })
+    .serve_with(axum::Router::new().route(
+        "/userinfo",
+        axum::routing::get(|| async {
+            axum::Json(json!({"sub": "ms-1", "email": "me@contoso.com"}))
+        }),
+    ))
+    .await;
+    let base = f.base();
+    let ms: &'static providers::Provider = Box::leak(Box::new(providers::Provider {
+        id: "microsoft",
+        name_key: "server.provider.microsoft",
+        mcp_url: "",
+        source: Some("outlook_calendar"),
+        preregistered_client_id: None,
+        device_flow: None,
+        tting_shared: false,
+        read_scopes: &["offline_access", "Mail.Read"],
+        write_scopes: &[],
+        identity_tools: &[],
+        workspace_tool: None,
+        logins: &[],
+        opts: providers::OAuthOpts {
+            also: &[providers::McpEndpoint {
+                source: "outlook",
+                mcp_url: "",
+            }],
+            resource: false,
+            userinfo: Some(leak(format!("{base}/userinfo"))),
+            auth_server: Some(providers::FixedAuth {
+                issuer: leak(base.clone()),
+                authorization_endpoint: leak(format!("{base}/authorize")),
+                token_endpoint: leak(format!("{base}/token")),
+            }),
+            ..providers::STANDARD
+        },
+    }));
+    assert!(ms.oauth());
+    let mut r = rig(CONFIG);
+    r.clients
+        .set_my_app("microsoft", "my-ms-app")
+        .await
+        .unwrap();
+    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+    let (o, _) = begin_for(&r, ms, None).await;
+    let url = browser_url(&o);
+    assert!(url.starts_with(&format!("{base}/authorize?")), "{url}");
+    assert_eq!(query(&url, "resource"), None);
+    assert_eq!(query(&url, "client_id").as_deref(), Some("my-ms-app"));
+    let c = finish_code(&r, &url).await;
+    assert_eq!(c.account, "work_outlook_calendar");
+    let cfg = tting_os_config::load(&r.env.paths).unwrap();
+    assert_eq!(cfg.accounts["work_outlook"].source, "outlook");
+    assert_eq!(cfg.accounts.len(), 2);
+
+    r.env.cfg = cfg;
+    let (o, _) = begin_for(&r, ms, None).await;
+    let c = finish_code(&r, &browser_url(&o)).await;
+    assert_eq!(
+        c.account, "work_outlook_calendar",
+        "같은 사람이면 같은 계정"
+    );
+    let cfg = tting_os_config::load(&r.env.paths).unwrap();
+    assert_eq!(cfg.accounts.len(), 2);
+}
