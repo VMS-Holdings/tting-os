@@ -1,5 +1,7 @@
 // 내장 window 보기 칸 → 셸 postMessage 다리. 외부 플러그인과 같은 메시지만 쓴다 (b02 §6-2).
 import { frameClient } from '../../parts/post-message'
+import type { SlotViews } from '../../parts/slot-views'
+
 export interface FrameContext {
   workspace: string | null
   q: string
@@ -11,6 +13,8 @@ export interface FrameContext {
   me?: string | null
   due?: string | null
   project?: string | null
+  /** 화면 보기의 제목 줄에 둘 보기 전환 */
+  views?: SlotViews | null
 }
 
 export interface FrameInit {
@@ -65,6 +69,9 @@ export const go = (route: unknown) => post({ kind: 'go', route })
 export const open = (url: string) => post({ kind: 'open', url })
 /** 화면 제목 줄의 세 단추: 검색 · 할 일 합치기 · 새 할 일은 셸이 한다 */
 export const action = (name: string) => post({ kind: 'action', name })
+/** 제목 줄의 보기 전환에서 고른 것 */
+export const pickView = (key: string) => post({ kind: 'slot_view', key })
+export const chooseView = (view: string, use: string) => post({ kind: 'slot_choose', view, use })
 export const tourRect = (target: string, rect: { x: number; y: number; width: number; height: number } | null) => post({ kind: 'tour_rect', target, rect })
 
 export interface Handlers {

@@ -104,7 +104,7 @@ export default function GraphScreen({ route, active }: ScreenProps) {
   }
 
   return (
-    <Screen title={t('graph.title')} description={graph.data ? t('graph.nodes', { n: graph.data.nodes.length }) : undefined}>
+    <Screen head="new" title={t('graph.title')} description={graph.data ? t('graph.nodes', { n: graph.data.nodes.length }) : undefined}>
       <div className="flex min-h-0 flex-1">
         <aside className="flex h-full w-pane-lg shrink-0 flex-col border-r border-line bg-bg">
           <ScrollArea className="flex-1">

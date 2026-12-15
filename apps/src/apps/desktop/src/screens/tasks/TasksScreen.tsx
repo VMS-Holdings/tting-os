@@ -28,7 +28,7 @@ import { usePluginDrag } from '../../parts/plugin-drag'
 import { PluginFrame } from '../../parts/plugin-frame'
 import { Screen } from '../../parts/screen'
 import { StatusName, statusLabel } from '../../parts/task'
-import { ViewChooser } from '../../parts/view-chooser'
+import { slotChoices, ViewChooser } from '../../parts/view-chooser'
 import { useWaitingCommand } from '../../shell/actions'
 import { act, useLatest } from '../../shell/data'
 import { BOARD_VIEW, go, type ScreenProps } from '../../shell/nav'
@@ -154,15 +154,17 @@ export default function TasksScreen({ route, active }: ScreenProps) {
     setView(key)
     if (requests && !key.startsWith('window.')) showAll()
   }
-  const swappable = tabs.filter((x) => x.candidates.length > 0)
+  const swappable = slotChoices(tabs)
+  const choose = (base: string, use: string) =>
+    void act('plugins.choose_view', { slot: SLOT, view: base, use: use === base ? null : use }).then((r) => r !== undefined && views.reload())
   // 보드는 칸이 놓을 곳이다. 그 밖의 보기에서 끄는 동안만 상태별 놓을 곳을 보인다
   const dropping = !!drag?.ref && view.key !== BOARD
 
   return (
     <Screen
       data-tasks-bar
-      hideTitle
       title={t('tasks.title')}
+      head="float"
       lead={
         dropping ? (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -233,7 +235,7 @@ export default function TasksScreen({ route, active }: ScreenProps) {
         <span data-tour="tasks-views" className="inline-flex shrink-0">
           <Segmented<string> aria-label={t('tasks.view')} value={view.key} onChange={pickView} options={options.map((v) => ({ value: v.key, label: v.label, icon: viewIcon(v) }))} />
         </span>
-        {swappable.length ? <ViewChooser slot={SLOT} rows={swappable} onDone={views.reload} /> : null}
+        {swappable.length ? <ViewChooser rows={swappable} onChoose={choose} /> : null}
         </>
       }
     >

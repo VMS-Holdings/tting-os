@@ -58,6 +58,7 @@ export default function TriggerScreen({ route, active }: ScreenProps) {
   return (
     <Tabs value={tab} onValueChange={(v) => go({ screen: 'trigger', tab: v })} className="flex h-full min-h-0 flex-col">
       <Screen
+        head="new"
         title={t('trigger.title')}
         description={t('trigger.desc')}
         actions={

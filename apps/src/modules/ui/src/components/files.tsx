@@ -3,7 +3,7 @@ import * as MenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { ChevronRight } from 'lucide-react'
 import * as React from 'react'
 import { cn } from '../lib/cn'
-import { MenuContent } from './overlay'
+import { MenuContent, MenuItem } from './overlay'
 
 /** 폴더 그림. `mark` 는 앞판 가운데에 얹는 이모지나 아이콘 */
 export function FolderGlyph({ mark, small, className }: { mark?: React.ReactNode; small?: boolean; className?: string }) {
@@ -128,32 +128,79 @@ export interface Crumb {
   drop?: Pick<React.ComponentProps<'button'>, 'onDragOver' | 'onDragLeave' | 'onDrop'> & { over?: boolean }
 }
 
-/** 경로 줄. 마지막 것이 지금 자리다 */
-export function Crumbs({ items, className, 'aria-label': ariaLabel }: { items: Crumb[]; className?: string; 'aria-label': string }) {
+/**
+ * 제목 옆의 작은 경로 줄: 마디마다 앞에 `›` 가 있고 마지막 것이 지금 자리다.
+ * 자리가 모자라면 처음과 지금 자리만 남기고 가운데를 `…`(누르면 감춘 마디 목록)로 접는다.
+ */
+export function Crumbs({ items, className, moreLabel, 'aria-label': ariaLabel }: { items: Crumb[]; className?: string; moreLabel: string; 'aria-label': string }) {
+  const nav = React.useRef<HTMLElement>(null)
+  const full = React.useRef<HTMLSpanElement>(null)
+  const [folded, setFolded] = React.useState(false)
+  const key = items.map((i) => i.key).join()
+  React.useLayoutEffect(() => {
+    const [box, text] = [nav.current, full.current]
+    if (!box || !text) return
+    const measure = () => setFolded(items.length > 2 && text.offsetWidth > box.clientWidth)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(box)
+    ro.observe(text)
+    return () => ro.disconnect()
+  }, [key])
+  const step = <ChevronRight aria-hidden className="size-3.5 shrink-0 text-ink2" />
+  const crumb = (c: Crumb, current: boolean) => {
+    const { over, ...drop } = c.drop ?? {}
+    return (
+      <React.Fragment key={c.key}>
+        {step}
+        <button
+          type="button"
+          aria-current={current ? 'page' : undefined}
+          onClick={c.onClick}
+          className={cn(
+            'min-w-0 cursor-default truncate rounded-md px-1 py-0.5 hover:bg-hover',
+            current ? 'font-semibold text-ink' : 'text-ink2 hover:text-ink',
+            over && 'bg-accent-soft ring-2 ring-ring',
+          )}
+          {...drop}
+        >
+          {c.label}
+        </button>
+      </React.Fragment>
+    )
+  }
+  const last = items.length - 1
   return (
-    <nav aria-label={ariaLabel} className={cn('flex min-w-0 items-center gap-0.5', className)}>
-      {items.map((c, i) => {
-        const current = i === items.length - 1
-        const { over, ...drop } = c.drop ?? {}
-        return (
+    <nav ref={nav} aria-label={ariaLabel} className={cn('relative flex min-w-0 flex-1 items-center gap-0.5 text-meta', className)}>
+      <span ref={full} aria-hidden className="pointer-events-none invisible absolute flex items-center gap-0.5 whitespace-nowrap">
+        {items.map((c, i) => (
           <React.Fragment key={c.key}>
-            {i ? <ChevronRight aria-hidden className="size-4 shrink-0 text-ink2" /> : null}
-            <button
-              type="button"
-              aria-current={current ? 'page' : undefined}
-              onClick={c.onClick}
-              className={cn(
-                'min-w-0 cursor-default truncate rounded-md px-1.5 py-0.5 hover:bg-hover',
-                current ? 'font-semibold text-ink' : 'font-normal text-ink2 hover:text-ink',
-                over && 'bg-accent-soft ring-2 ring-ring',
-              )}
-              {...drop}
-            >
-              {c.label}
-            </button>
+            {step}
+            <span className={cn('px-1', i === last && 'font-semibold')}>{c.label}</span>
           </React.Fragment>
-        )
-      })}
+        ))}
+      </span>
+      {folded ? (
+        <>
+          {crumb(items[0]!, false)}
+          {step}
+          <MenuPrimitive.Root>
+            <MenuPrimitive.Trigger aria-label={moreLabel} className="shrink-0 cursor-default rounded-md px-1 py-0.5 text-ink2 hover:bg-hover hover:text-ink">
+              …
+            </MenuPrimitive.Trigger>
+            <MenuContent align="start">
+              {items.slice(1, last).map((c) => (
+                <MenuItem key={c.key} onSelect={c.onClick}>
+                  {c.label}
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </MenuPrimitive.Root>
+          {crumb(items[last]!, true)}
+        </>
+      ) : (
+        items.map((c, i) => crumb(c, i === last))
+      )}
     </nav>
   )
 }

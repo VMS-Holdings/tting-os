@@ -117,6 +117,7 @@ export default function NoteScreen({ route, active }: ScreenProps) {
 
   return (
     <Screen
+      head="new"
       title={t('note.title')}
       description={t('note.description', { inbox: memos.data?.inbox.length ?? 0 })}
       actions={

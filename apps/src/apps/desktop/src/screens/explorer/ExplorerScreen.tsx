@@ -124,7 +124,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
 
   if (tree.error || tasks.error)
     return (
-      <Screen title={workspace ?? t('shell.view_explorer')}>
+      <Screen head="float" title={t('shell.view_explorer')}>
         <div className="px-6 py-4">
           <ErrorLine onRetry={reload} retryLabel={t('common.retry')}>
             {t('common.load_failed')}: {tree.error ?? tasks.error}
@@ -134,7 +134,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
     )
   if (!m)
     return (
-      <Screen title={workspace ?? t('shell.view_explorer')}>
+      <Screen head="float" title={t('shell.view_explorer')}>
         <SkeletonList className="px-6 py-4" rows={6} />
       </Screen>
     )
@@ -375,8 +375,12 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   }
 
   return (
-    <Screen data-explorer={containerKey(loc)} data-explorer-view={loc.view}
-      title={<Crumbs aria-label={t('explorer.path')} items={crumbs} />}
+    <Screen
+      data-explorer={containerKey(loc)}
+      data-explorer-view={loc.view}
+      head="float"
+      title={t('shell.view_explorer')}
+      lead={<Crumbs aria-label={t('explorer.path')} moreLabel={t('explorer.path_more')} items={crumbs} />}
       actions={
         <>
           <Segmented<ViewMode>
