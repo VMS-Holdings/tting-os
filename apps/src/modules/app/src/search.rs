@@ -12,11 +12,9 @@ use tting_os_base::text::clip;
 use tting_os_base::{AppError, AppResult};
 use tting_os_db::rusqlite::{Connection, params};
 use tting_os_db::{Json, Store, all, like_pattern};
-use tting_os_index::{
-    Filters, Indexes, NOTE_KEY_PREFIX, NOTE_KIND, Status, index_set, parse_note_key,
-};
+use tting_os_index::{Filters, Indexes, NOTE_KEY_PREFIX, NOTE_KIND, Status, index_set};
+use tting_os_note::{NoteDoc, note_doc, note_stamps};
 use tting_os_runtime::Ctx;
-use tting_os_vault::{NoteDoc, note_doc, note_stamps};
 
 use crate::notes::{NOTE_INBOX, NOTE_SUMMARY};
 
@@ -204,14 +202,7 @@ pub(crate) async fn search(
         .read(move |c| search_in(c, &qs, sections.as_deref(), ranked.as_ref(), limit))
         .await?;
     if want_pages {
-        let vaults: Vec<String> = ctx.config().vaults.keys().cloned().collect();
-        let hits = page_hits(
-            &ctx.paths.vault_root(),
-            &vaults,
-            q,
-            page_keys.as_deref(),
-            limit,
-        )?;
+        let hits = page_hits(&tting_os_note::root(ctx), q, page_keys.as_deref(), limit)?;
         v["sections"]["pages"] = json!(hits);
     }
     v["preparing"] = json!(idx.is_none());
@@ -220,9 +211,9 @@ pub(crate) async fn search(
 
 fn page_hit(d: NoteDoc, q: &str) -> Hit {
     Hit {
-        r#ref: format!("{}/{}", d.vault, d.path),
         snippet: text_hit(Some(&d.title), Some(&d.body), q),
-        route: json!({"screen": "note", "vault": d.vault, "key": d.path}),
+        route: json!({"screen": "note", "key": d.path}),
+        r#ref: d.path,
         context: (!d.trail.is_empty()).then(|| d.trail.join(" / ")),
         title: d.title,
     }
@@ -231,7 +222,6 @@ fn page_hit(d: NoteDoc, q: &str) -> Hit {
 /// 색인 순위가 있으면 그 순서로 파일을 읽고, 없으면 모든 페이지에서 낱말을 품은 것을 제목 일치 먼저 → 최근 순으로.
 fn page_hits(
     root: &std::path::Path,
-    vaults: &[String],
     q: &str,
     keys: Option<&[String]>,
     limit: i64,
@@ -239,15 +229,8 @@ fn page_hits(
     let limit = limit as usize;
     if let Some(keys) = keys {
         let mut out = Vec::new();
-        for k in keys {
-            let full = format!("{NOTE_KEY_PREFIX}{k}");
-            let Some((vault, path)) = parse_note_key(&full) else {
-                continue;
-            };
-            if !vaults.iter().any(|v| v == vault) {
-                continue;
-            }
-            if let Some(d) = note_doc(&root.join(vault), vault, path)? {
+        for path in keys {
+            if let Some(d) = note_doc(root, path)? {
                 out.push(page_hit(d, q));
             }
             if out.len() >= limit {
@@ -258,15 +241,13 @@ fn page_hits(
     }
     let needle = q.trim().to_lowercase();
     let mut found = Vec::new();
-    for v in vaults {
-        for (path, _) in note_stamps(&root.join(v)) {
-            let Some(d) = note_doc(&root.join(v), v, &path)? else {
-                continue;
-            };
-            let in_title = d.title.to_lowercase().contains(&needle);
-            if in_title || d.body.to_lowercase().contains(&needle) {
-                found.push((in_title, d));
-            }
+    for (path, _) in note_stamps(root) {
+        let Some(d) = note_doc(root, &path)? else {
+            continue;
+        };
+        let in_title = d.title.to_lowercase().contains(&needle);
+        if in_title || d.body.to_lowercase().contains(&needle) {
+            found.push((in_title, d));
         }
     }
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.updated.cmp(&a.1.updated)));

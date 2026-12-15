@@ -112,7 +112,6 @@ export interface NoteTrashItem {
 }
 
 export interface NotePage {
-  vault: string
   path: string
   title: string
   icon: string | null
@@ -168,7 +167,7 @@ export interface ConnectionsResult {
 /** 화면 이동 대상 (검색 결과 · 알림) */
 type RouteTarget =
   | { screen: 'rooms'; task?: string; run?: string; session?: string; seq?: number }
-  | { screen: 'note'; key?: string; ref?: string; date?: string; vault?: string }
+  | { screen: 'note'; key?: string; ref?: string; date?: string }
   | { screen: 'graph'; key?: string }
   | { screen: string; [k: string]: unknown }
 

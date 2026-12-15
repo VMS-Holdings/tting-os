@@ -8,17 +8,16 @@ import { act, useLatest } from '../../shell/data'
 
 type Confirm = { kind: 'purge'; item: NoteTrashItem } | { kind: 'empty' }
 
-export function TrashView({ vault, active, onOpen }: { vault: string | undefined; active: boolean; onOpen: (path: string) => void }) {
+export function TrashView({ active, onOpen }: { active: boolean; onOpen: (path: string) => void }) {
   const t = useT()
-  const v = vault ? { vault } : {}
-  const trash = useLatest('note.trash', v, { active, scopes: ['note'] })
+  const trash = useLatest('note.trash', {}, { active, scopes: ['note'] })
   const [confirm, setConfirm] = React.useState<Confirm | null>(null)
   const items = trash.data?.items ?? []
 
   const drop = (id: string) => trash.set((p) => p && { ...p, items: p.items.filter((x) => x.id !== id) })
 
   const restore = async (it: NoteTrashItem) => {
-    const r = await act('note.restore', { ...v, id: it.id })
+    const r = await act('note.restore', { id: it.id })
     if (!r) return
     drop(it.id)
     toast(r.to_top ? t('note.restored_to_top', { title: it.title }) : t('note.restored', { title: it.title }), { level: 'ok', onClick: () => onOpen(r.path) })
@@ -26,11 +25,11 @@ export function TrashView({ vault, active, onOpen }: { vault: string | undefined
 
   const run = async (c: Confirm) => {
     if (c.kind === 'purge') {
-      if ((await act('note.purge', { ...v, id: c.item.id })) !== undefined) {
+      if ((await act('note.purge', { id: c.item.id })) !== undefined) {
         drop(c.item.id)
         toast(t('note.purged'), { level: 'ok' })
       }
-    } else if (await act('note.empty_trash', v)) {
+    } else if (await act('note.empty_trash', {})) {
       trash.set((p) => p && { ...p, items: [] })
       toast(t('note.trash_emptied'), { level: 'ok' })
     }

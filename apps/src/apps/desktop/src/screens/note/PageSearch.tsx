@@ -1,4 +1,4 @@
-// Note 화면 안 검색: app.search 의 pages 칸 (모든 vault 의 페이지 제목 · 본문 · 상위 페이지 이름)
+// Note 화면 안 검색: app.search 의 pages 칸 (페이지 제목 · 본문 · 상위 페이지 이름)
 import { EmptyState, ErrorLine, ScrollArea, Spinner } from '@tting-os/ui'
 import { FileText, Search } from 'lucide-react'
 import { useT } from '../../i18n'

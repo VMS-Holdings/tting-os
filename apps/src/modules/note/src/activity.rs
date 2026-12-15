@@ -9,7 +9,7 @@ use tting_os_db::rusqlite::{Connection, Transaction, params};
 use tting_os_db::{Json, RowExt, all, exec, first, to_ms};
 use tting_os_runtime::Ctx;
 
-use crate::note::TRASH_DIR;
+use crate::pages::TRASH_DIR;
 
 /// 같은 사람이 이 시간 안에 다시 저장하면 앞 줄에 합친다 (자동 저장).
 const SAVE_MERGE_MS: i64 = 10 * 60 * 1000;
@@ -54,23 +54,23 @@ pub(crate) fn rekey(from: &str, to: &str) -> Op {
     }
 }
 
-pub(crate) async fn record(ctx: &Ctx, vault: &str, who: &Who, ops: Vec<Op>) {
+pub(crate) async fn record(ctx: &Ctx, who: &Who, ops: Vec<Op>) {
     let Ok(db) = ctx.app_sqlite() else {
         tracing::debug!("app.sqlite is not open; note activity skipped");
         return;
     };
-    let (vault, who) = (vault.to_string(), who.clone());
+    let who = who.clone();
     let res = db
         .write(move |tx| {
             let now = to_ms(chrono::Utc::now());
             for op in ops {
                 match op {
-                    Op::Rekey { from, to } => rekey_in(tx, &vault, &from, &to)?,
+                    Op::Rekey { from, to } => rekey_in(tx, &from, &to)?,
                     Op::Add {
                         path,
                         action,
                         detail,
-                    } => add_in(tx, &vault, &path, action, &who, detail, now)?,
+                    } => add_in(tx, &path, action, &who, detail, now)?,
                 }
             }
             Ok(())
@@ -81,19 +81,18 @@ pub(crate) async fn record(ctx: &Ctx, vault: &str, who: &Who, ops: Vec<Op>) {
     }
 }
 
-fn rekey_in(tx: &Transaction<'_>, vault: &str, from: &str, to: &str) -> AppResult<()> {
+fn rekey_in(tx: &Transaction<'_>, from: &str, to: &str) -> AppResult<()> {
     exec(
         tx,
-        "UPDATE note_activity SET path = ?3 || substr(path, length(?2) + 1)
-         WHERE vault = ?1 AND (path = ?2 OR substr(path, 1, length(?2) + 1) = ?2 || '/')",
-        params![vault, from, to],
+        "UPDATE note_activity SET path = ?2 || substr(path, length(?1) + 1)
+         WHERE path = ?1 OR substr(path, 1, length(?1) + 1) = ?1 || '/'",
+        params![from, to],
     )?;
     Ok(())
 }
 
 fn add_in(
     tx: &Transaction<'_>,
-    vault: &str,
     path: &str,
     action: &str,
     who: &Who,
@@ -104,8 +103,8 @@ fn add_in(
         let last: Option<(i64, String, String, Option<String>, String, i64)> = first(
             tx,
             "SELECT seq, action, actor, origin, detail, at FROM note_activity
-             WHERE vault = ?1 AND path = ?2 ORDER BY seq DESC LIMIT 1",
-            params![vault, path],
+             WHERE path = ?1 ORDER BY seq DESC LIMIT 1",
+            params![path],
             |r| {
                 Ok((
                     r.get(0)?,
@@ -134,16 +133,8 @@ fn add_in(
     }
     exec(
         tx,
-        "INSERT INTO note_activity (vault, path, action, actor, origin, detail, at) VALUES (?1,?2,?3,?4,?5,?6,?7)",
-        params![
-            vault,
-            path,
-            action,
-            who.actor,
-            who.origin,
-            Json(detail),
-            now
-        ],
+        "INSERT INTO note_activity (path, action, actor, origin, detail, at) VALUES (?1,?2,?3,?4,?5,?6)",
+        params![path, action, who.actor, who.origin, Json(detail), now],
     )?;
     Ok(())
 }
@@ -163,19 +154,17 @@ fn merge_fields(a: &Value, b: &Value) -> Value {
 }
 
 /// 새것부터.
-pub async fn list(ctx: &Ctx, vault: &str, path: &str) -> AppResult<Vec<Entry>> {
-    let (vault, path) = (vault.to_string(), path.to_string());
-    ctx.app_sqlite()?
-        .read(move |c| list_in(c, &vault, &path))
-        .await
+pub async fn list(ctx: &Ctx, path: &str) -> AppResult<Vec<Entry>> {
+    let path = path.to_string();
+    ctx.app_sqlite()?.read(move |c| list_in(c, &path)).await
 }
 
-fn list_in(c: &Connection, vault: &str, path: &str) -> AppResult<Vec<Entry>> {
+fn list_in(c: &Connection, path: &str) -> AppResult<Vec<Entry>> {
     all(
         c,
         "SELECT action, actor, origin, detail, at FROM note_activity
-         WHERE vault = ?1 AND path = ?2 ORDER BY seq DESC LIMIT ?3",
-        params![vault, path, LIST_LIMIT],
+         WHERE path = ?1 ORDER BY seq DESC LIMIT ?2",
+        params![path, LIST_LIMIT],
         |r| {
             Ok(Entry {
                 action: r.get("action")?,

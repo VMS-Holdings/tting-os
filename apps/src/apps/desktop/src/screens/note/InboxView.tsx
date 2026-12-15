@@ -8,7 +8,7 @@ import { act, useLatest } from '../../shell/data'
 import { go, taskRoute } from '../../shell/nav'
 import { pushUndoRef } from '../../shell/undo'
 
-export function InboxView({ vault, highlight, active, onOpen }: { vault: string | undefined; highlight: string | undefined; active: boolean; onOpen: (key: string) => void }) {
+export function InboxView({ highlight, active, onOpen }: { highlight: string | undefined; active: boolean; onOpen: (key: string) => void }) {
   const t = useT()
   const memos = useLatest('app.memos', {}, { active, scopes: ['memos'] })
   const [text, setText] = React.useState('')
@@ -47,7 +47,7 @@ export function InboxView({ vault, highlight, active, onOpen }: { vault: string 
   }
 
   const toPage = async (m: Item) => {
-    const page = await act('note.create', { ...(vault ? { vault } : {}), title: m.title ?? '', body: m.body ?? undefined })
+    const page = await act('note.create', { title: m.title ?? '', body: m.body ?? undefined })
     if (!page) return
     drop(m.ref)
     await act('app.delete', { ref: m.ref })

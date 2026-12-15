@@ -4,11 +4,10 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-const KNOWN: [(&str, &str, bool); 4] = [
+const KNOWN: [(&str, &str, bool); 3] = [
     ("knowledge", "현재의 사실", true),
     ("user", "명부 사람별 업무 메모리", true),
     ("episodic", "일하면서 생기는 기록", false),
-    ("note", "직접 쓰는 페이지 (페이지 하나 = 폴더 하나)", false),
 ];
 
 /// vault 폴더의 `index.json` 객체. 없거나 깨졌으면 빈 객체(다음 쓰기가 새로 만든다).

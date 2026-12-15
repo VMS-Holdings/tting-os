@@ -1,4 +1,4 @@
-//! note.* — vault `note/` 페이지 폴더를 만들고 고치고 옮기고 지운다.
+//! note.* — `~/.tting/note/` 페이지 폴더를 만들고 고치고 옮기고 지운다.
 
 use std::sync::Arc;
 
@@ -7,17 +7,16 @@ use tting_os_runtime::Ctx;
 use tting_os_testkit::TestCtx;
 
 async fn call(c: &Arc<Ctx>, m: &str, a: Value) -> Result<Value, tting_os_base::AppError> {
-    tting_os_vault::rpc(c.clone()).call(m, a).await
+    tting_os_note::rpc(c.clone()).call(m, a).await
 }
 
 async fn ok(c: &Arc<Ctx>, m: &str, a: Value) -> Value {
     call(c, m, a).await.unwrap_or_else(|e| panic!("{m}: {e:?}"))
 }
 
-async fn setup() -> (TestCtx, Arc<Ctx>) {
+fn setup() -> (TestCtx, Arc<Ctx>) {
     let t = TestCtx::new("{}");
     let c = t.ctx.clone();
-    ok(&c, "vault.save", json!({"name": "work"})).await;
     (t, c)
 }
 
@@ -32,23 +31,14 @@ fn titles(items: &Value) -> Vec<String> {
 
 #[tokio::test]
 async fn create_save_tree() {
-    let (_t, c) = setup().await;
-    let root = c.paths.vault_dir("work").join("note");
+    let (_t, c) = setup();
+    let root = c.paths.home.join("note");
 
     let a = ok(&c, "note.create", json!({"title": "회의 노트"})).await;
     assert_eq!(a["path"], "회의-노트");
+    assert!(a.get("vault").is_none());
     assert!(root.join("회의-노트/page.md").is_file());
-    let idx: Value = serde_json::from_str(
-        &std::fs::read_to_string(c.paths.vault_dir("work").join("index.json")).unwrap(),
-    )
-    .unwrap();
-    assert!(
-        idx["categories"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|x| x["id"] == "note")
-    );
+    assert!(!c.paths.vault_dir("work").join("note").exists());
 
     let child = ok(
         &c,
@@ -82,7 +72,6 @@ async fn create_save_tree() {
     assert_eq!(page["body"], "# 안건\n- 하나");
 
     let tree = ok(&c, "note.tree", json!({})).await;
-    assert_eq!(tree["vault"], "work");
     assert_eq!(titles(&tree["items"]), vec!["회의 노트", "회의 노트"]);
     assert_eq!(titles(&tree["items"][0]["children"]), vec!["12월 회의"]);
 
@@ -98,7 +87,7 @@ async fn create_save_tree() {
 
 #[tokio::test]
 async fn move_reorder_delete() {
-    let (_t, c) = setup().await;
+    let (_t, c) = setup();
     for t in ["a", "b", "c"] {
         ok(&c, "note.create", json!({"title": t})).await;
     }
@@ -116,7 +105,7 @@ async fn move_reorder_delete() {
     ok(&c, "note.delete", json!({"path": "a"})).await;
     let tree = ok(&c, "note.tree", json!({})).await;
     assert_eq!(titles(&tree["items"]), vec!["c"]);
-    let trash = c.paths.vault_dir("work").join("note/.trash");
+    let trash = c.paths.note_root().join(".trash");
     let kept: Vec<_> = std::fs::read_dir(&trash).unwrap().flatten().collect();
     assert_eq!(kept.len(), 1);
     assert!(
@@ -127,7 +116,7 @@ async fn move_reorder_delete() {
 
 #[tokio::test]
 async fn images() {
-    let (_t, c) = setup().await;
+    let (_t, c) = setup();
     ok(&c, "note.create", json!({"title": "p"})).await;
     ok(&c, "note.create", json!({"parent": "p", "title": "q"})).await;
     let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
@@ -169,7 +158,7 @@ async fn images() {
 
 #[tokio::test]
 async fn trash_restore_purge_empty() {
-    let (_t, c) = setup().await;
+    let (_t, c) = setup();
     ok(&c, "note.create", json!({"title": "plan"})).await;
     ok(&c, "note.create", json!({"parent": "plan", "title": "q1"})).await;
     ok(
@@ -193,12 +182,7 @@ async fn trash_restore_purge_empty() {
     assert_eq!(r, json!({"path": "plan/q1", "to_top": false}));
     let page = ok(&c, "note.get", json!({"path": "plan/q1/jan"})).await;
     assert_eq!(page["title"], "jan");
-    assert!(
-        !c.paths
-            .vault_dir("work")
-            .join("note/plan/q1/.deleted.json")
-            .exists()
-    );
+    assert!(!c.paths.note_root().join("plan/q1/.deleted.json").exists());
     assert_eq!(ok(&c, "note.trash", json!({})).await["items"], json!([]));
 
     // 부모가 없어졌으면 맨 위로, 같은 이름이 있으면 새 이름으로
@@ -260,7 +244,6 @@ fn actions(v: &Value) -> Vec<(String, String, Value)> {
 async fn activity_follows_the_page_through_moves_and_the_trash() {
     let t = TestCtx::sqlite("{}").await;
     let c = t.ctx.clone();
-    ok(&c, "vault.save", json!({"name": "work"})).await;
     let via = json!({"plugin": "folders", "origin": "process"});
     ok(&c, "note.create", json!({"title": "plan"})).await;
     ok(
