@@ -662,6 +662,7 @@ pub async fn seed_roster(store: &Store, people: &[tting_os_config::Person]) -> A
                     ("github", &p.github),
                     ("linear", &p.linear),
                     ("slack", &p.slack),
+                    ("atlassian", &p.atlassian),
                     ("email", &p.email),
                 ];
                 for (source, v) in pairs {

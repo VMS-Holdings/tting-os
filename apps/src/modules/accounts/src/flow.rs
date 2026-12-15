@@ -687,8 +687,10 @@ async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
             };
             ops.extend(store::add_account_ops_after(&known, n, &new));
             known.push(n.clone());
-            if let (Some(src), Some(email)) = (*source, identity.email.as_deref()) {
-                ops.extend(store::roster_ops(&env.cfg, src, email, &identity));
+            if let Some(src) = *source
+                && let Some(v) = store::oauth_roster_value(src, &identity)
+            {
+                ops.extend(store::roster_ops(&env.cfg, src, v, &identity));
             }
         } else if store::identity_of(&env.cfg.accounts[n])
             != (Some(identity.id.clone()), Some(identity.label.clone()))

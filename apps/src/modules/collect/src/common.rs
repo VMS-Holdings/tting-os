@@ -14,7 +14,7 @@ use crate::env::{Account, Report};
 static URL_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"https?://[^\s<>|"')\]]+"#).expect("url re"));
 
-/// 본문 속 세부 수집 대상 링크 (GitHub · Linear · Notion · Slack).
+/// 본문 속 세부 수집 대상 링크 (GitHub · Linear · Notion · Slack · Jira).
 pub fn detail_urls(text: &str) -> Vec<String> {
     let mut out: Vec<String> = URL_RE
         .find_iter(text)
@@ -27,6 +27,7 @@ pub fn detail_urls(text: &str) -> Vec<String> {
                 "notion.site/",
                 "notion.com/",
                 "slack.com/archives/",
+                "atlassian.net/browse/",
             ]
             .iter()
             .any(|h| u.contains(h))
@@ -117,17 +118,20 @@ pub async fn record_link_refs(
 /// 대기 중인 link_refs 를 다시 맞춰 본다 (나중에 수집된 원문).
 pub async fn resolve_pending_link_refs(store: &Store) -> AppResult<usize> {
     let mut n = 0;
-    for r in ops::pending_link_refs(store, 200).await? {
-        if let Some(t) = items::find_by_url(store, &r.url).await? {
-            ops::add_link_ref(store, &r.message_id, &r.url, Some(&t.id)).await?;
-            if let Ok(src) = items::get_item(store, &r.message_id).await
-                && tting_os_store::check_rel("mentions", &src.kind, &t.kind).is_ok()
-                && src.id != t.id
-            {
-                items::add_link(store, &src.id, &t.id, "mentions", "collect", Some(&r.url)).await?;
-            }
-            n += 1;
+    for r in ops::resolvable_link_refs(store, 200).await? {
+        let Some(target) = r.target_item_id.as_deref() else {
+            continue;
+        };
+        ops::add_link_ref(store, &r.message_id, &r.url, Some(target)).await?;
+        if let (Ok(src), Ok(t)) = (
+            items::get_item(store, &r.message_id).await,
+            items::get_item(store, target).await,
+        ) && tting_os_store::check_rel("mentions", &src.kind, &t.kind).is_ok()
+            && src.id != t.id
+        {
+            items::add_link(store, &src.id, &t.id, "mentions", "collect", Some(&r.url)).await?;
         }
+        n += 1;
     }
     Ok(n)
 }
@@ -186,4 +190,22 @@ pub(crate) fn query(pairs: &[(&str, &str)]) -> String {
     url::form_urlencoded::Serializer::new(String::new())
         .extend_pairs(pairs)
         .finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detail_urls_include_jira_issues() {
+        assert_eq!(
+            detail_urls(
+                "봐 주세요 <https://acme.atlassian.net/browse/OPS-7>, https://linear.app/x/issue/AD-1. https://example.com/a"
+            ),
+            vec![
+                "https://acme.atlassian.net/browse/OPS-7",
+                "https://linear.app/x/issue/AD-1"
+            ]
+        );
+    }
 }

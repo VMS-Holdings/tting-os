@@ -389,12 +389,15 @@ fn link_ref(r: &Row<'_>) -> rusqlite::Result<LinkRef> {
     })
 }
 
-pub async fn pending_link_refs(store: &Store, limit: i64) -> AppResult<Vec<LinkRef>> {
+/// 대기 중인 link_refs 가운데 이제 같은 주소의 원문이 있는 것. `target_item_id` 가 그 원문이다.
+pub async fn resolvable_link_refs(store: &Store, limit: i64) -> AppResult<Vec<LinkRef>> {
     store
         .read(move |c| {
             all(
                 c,
-                "SELECT message_id, url, target_item_id, status FROM link_refs WHERE status = 'pending' ORDER BY checked_at LIMIT ?1",
+                "SELECT r.message_id, r.url, t.id, r.status FROM link_refs r
+                 JOIN items t ON t.seq = (SELECT min(seq) FROM items WHERE url = r.url)
+                 WHERE r.status = 'pending' ORDER BY r.checked_at LIMIT ?1",
                 [limit],
                 link_ref,
             )
