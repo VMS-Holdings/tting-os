@@ -133,5 +133,8 @@
   "scope.people_write": "人物のグループを変更",
   "scope.models_read": "モデルとロールを読む",
   "scope.note_purge": "ページを完全に削除",
-  "scope.note_empty_trash": "ノートのゴミ箱を空にする"
+  "scope.note_empty_trash": "ノートのゴミ箱を空にする",
+  "scope.automations_read": "自動化を読む",
+  "scope.automations_write": "自動化を変更",
+  "scope.schedules_save": "予約 Run を保存"
 }

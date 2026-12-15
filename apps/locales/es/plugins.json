@@ -133,5 +133,8 @@
   "scope.people_write": "Cambiar grupos de personas",
   "scope.models_read": "Ver modelos y roles",
   "scope.note_purge": "Eliminar páginas definitivamente",
-  "scope.note_empty_trash": "Vaciar la papelera de notas"
+  "scope.note_empty_trash": "Vaciar la papelera de notas",
+  "scope.automations_read": "Ver automatizaciones",
+  "scope.automations_write": "Cambiar automatizaciones",
+  "scope.schedules_save": "Guardar Runs programados"
 }

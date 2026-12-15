@@ -6,4 +6,6 @@ export const SCREEN_VIEWS: Record<string, React.LazyExoticComponent<React.Compon
   today: React.lazy(() => import('../../screens/today/TodayScreen')),
   people: React.lazy(() => import('../../screens/people/PeopleScreen')),
   note: React.lazy(() => import('../../screens/note/NoteScreen')),
+  graph: React.lazy(() => import('../../screens/graph/GraphScreen')),
+  trigger: React.lazy(() => import('../../screens/trigger/TriggerScreen')),
 }

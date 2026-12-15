@@ -133,5 +133,8 @@
   "scope.people_write": "Change people groups",
   "scope.models_read": "Read models and roles",
   "scope.note_purge": "Delete pages for good",
-  "scope.note_empty_trash": "Empty the note trash"
+  "scope.note_empty_trash": "Empty the note trash",
+  "scope.automations_read": "Read automations",
+  "scope.automations_write": "Change automations",
+  "scope.schedules_save": "Save scheduled runs"
 }

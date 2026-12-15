@@ -133,5 +133,8 @@
   "scope.people_write": "更改人员分组",
   "scope.models_read": "查看模型和角色",
   "scope.note_purge": "永久删除页面",
-  "scope.note_empty_trash": "清空笔记回收站"
+  "scope.note_empty_trash": "清空笔记回收站",
+  "scope.automations_read": "查看自动化",
+  "scope.automations_write": "更改自动化",
+  "scope.schedules_save": "保存定时 Run"
 }
