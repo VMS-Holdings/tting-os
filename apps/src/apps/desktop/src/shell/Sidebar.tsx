@@ -20,7 +20,7 @@ export function Sidebar({ route, memoCount }: { route: Route; memoCount: number 
   const t = useT()
   const is = (s: ScreenId) => route.screen === s
   return (
-    <nav aria-label={t('shell.nav.label')} className="flex h-full w-nav shrink-0 flex-col border-r border-line bg-sidebar">
+    <nav aria-label={t('shell.nav.label')} data-tour="window-nav" className="flex h-full w-nav shrink-0 flex-col border-r border-line bg-sidebar">
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2">
         <SidebarSection title={t('shell.nav.group_window')}>
           {WINDOW_SCREENS.map((s) => (
@@ -32,9 +32,11 @@ export function Sidebar({ route, memoCount }: { route: Route; memoCount: number 
         <PluginMenus route={route} />
       </div>
       <div className="shrink-0 border-t border-line px-2 py-1.5">
-        <SidebarItem icon={<CircleHelp />} active={is('help')} shortcut="⌘/" onClick={() => go({ screen: 'help' })}>
-          {t('shell.nav_help')}
-        </SidebarItem>
+        <div data-tour="help">
+          <SidebarItem icon={<CircleHelp />} active={is('help')} shortcut="⌘/" onClick={() => go({ screen: 'help' })}>
+            {t('shell.nav_help')}
+          </SidebarItem>
+        </div>
         <SidebarItem icon={<BookOpen />} active={is('docs')} onClick={() => go({ screen: 'docs' })}>
           {t('shell.nav_docs')}
         </SidebarItem>

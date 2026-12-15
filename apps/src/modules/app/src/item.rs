@@ -190,7 +190,7 @@ fn watch_of(c: &Connection, task_id: &str) -> AppResult<Value> {
     Ok(json!(w))
 }
 
-/// `{ item, refs, comments, live_runs, runs, watch, merged_from, decision }`
+/// `{ item, refs, comments, live_runs, runs, watch, merged_from, decision, activity }`
 pub(crate) async fn detail(db: &Store, id: &str) -> AppResult<Value> {
     let id = id.to_owned();
     db.read(move |c| detail_in(c, &id)).await
@@ -230,5 +230,6 @@ fn detail_in(c: &Connection, id: &str) -> AppResult<Value> {
         "watch": watch_of(c, id)?,
         "merged_from": merged,
         "decision": decision,
+        "activity": crate::activity::list_in(c, id)?,
     }))
 }

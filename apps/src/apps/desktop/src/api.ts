@@ -360,3 +360,29 @@ export async function onShellEvent<P>(name: 'tting-os://watchdog' | 'tting-os://
   const { listen } = await import('@tauri-apps/api/event')
   return listen<P>(name, (ev) => cb(ev.payload))
 }
+
+export interface TutorialState {
+  state: 'pending' | 'done'
+  step: number
+}
+
+/** 고정 자료 · 브라우저에서는 파일 대신 이 값 (`?tour=<단계>` 로 열면 그 단계부터) */
+let localTutorial: TutorialState | null = (() => {
+  if (inTauri || typeof location === 'undefined') return null
+  const s = new URLSearchParams(location.search).get('tour')
+  return s === null ? null : { state: 'pending', step: Number(s) || 0 }
+})()
+
+/** `<home>/tutorial.json`. 없으면 null (보여 주지 않는다) */
+export async function tutorialGet(): Promise<TutorialState | null> {
+  if (!inTauri) return localTutorial
+  return (await shell<TutorialState | null>('tutorial_get')) ?? null
+}
+
+export async function tutorialSet(t: TutorialState): Promise<void> {
+  if (!inTauri) {
+    localTutorial = t
+    return
+  }
+  await shell('tutorial_set', { state: t.state, step: t.step })
+}

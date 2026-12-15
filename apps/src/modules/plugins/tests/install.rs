@@ -595,7 +595,10 @@ async fn host_call_follows_scopes_origin_and_approval() {
         "knowledge.search",
         "app.update",
     ] {
-        rpc.on(m, move |_| async move { Ok(json!({"called": m})) });
+        rpc.on(
+            m,
+            move |a| async move { Ok(json!({"called": m, "args": a})) },
+        );
     }
     let rpc = Arc::new(rpc);
     f.svc.bind_app_rpc(&rpc);
@@ -603,6 +606,10 @@ async fn host_call_follows_scopes_origin_and_approval() {
     let via = |method: &str| json!({"method": method, "args": {}});
     let r = f.svc.call(ID, "host", via("app.tasks")).await.unwrap();
     assert_eq!(r["result"]["called"], "app.tasks");
+    assert_eq!(
+        r["result"]["args"]["_via"],
+        json!({"plugin": ID, "origin": "process"})
+    );
     for m in ["app.finish", "settings.get", "app.update"] {
         let r = f.svc.call(ID, "host", via(m)).await.unwrap();
         assert!(
@@ -612,10 +619,20 @@ async fn host_call_follows_scopes_origin_and_approval() {
     }
     let screen = f
         .svc
-        .host_call(ID, "app.finish", json!({}), Origin::Screen)
+        .host_call(
+            ID,
+            "app.finish",
+            json!({"_via": {"plugin": "other", "origin": "process"}}),
+            Origin::Screen,
+        )
         .await
         .unwrap();
     assert_eq!(screen["called"], "app.finish");
+    assert_eq!(
+        screen["args"]["_via"],
+        json!({"plugin": ID, "origin": "screen"}),
+        "a plugin cannot claim another source"
+    );
 
     let mut events = f.ctx.events.subscribe();
     let svc = f.svc.clone();

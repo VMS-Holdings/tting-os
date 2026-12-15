@@ -15,13 +15,14 @@ export function TopBar({ route, onSearch }: { route: Route; onSearch: () => void
   const t = useT()
   return (
     <header className="app-drag flex h-11 shrink-0 items-center gap-2 border-b border-line bg-sidebar ps-20 pe-2">
-      <Segmented
-        aria-label={t('shell.view.label')}
-        value={viewOf(route.screen)}
-        onChange={goView}
-        options={VIEWS.map((v) => ({ value: v.id, label: t(v.label) }))}
-        className="no-drag shrink-0"
-      />
+      <div data-tour="views" className="no-drag shrink-0">
+        <Segmented
+          aria-label={t('shell.view.label')}
+          value={viewOf(route.screen)}
+          onChange={goView}
+          options={VIEWS.map((v) => ({ value: v.id, label: t(v.label) }))}
+        />
+      </div>
       {fixtureMode ? (
         <Badge tone="outline" className="no-drag">
           {t('common.fixture_mode')}
@@ -29,12 +30,12 @@ export function TopBar({ route, onSearch }: { route: Route; onSearch: () => void
       ) : null}
       <div className="flex-1" />
       <WorkspacePicker />
-      <Button size="sm" variant="ghost" className="no-drag shrink-0" onClick={onSearch}>
+      <Button size="sm" variant="ghost" className="no-drag shrink-0" onClick={onSearch} data-tour="search">
         <Search />
         {t('shell.nav_search')}
         <Kbd>{SEARCH_KEY}</Kbd>
       </Button>
-      <IconButton label={t('shell.nav_settings')} className="no-drag" onClick={() => go({ screen: 'settings' })}>
+      <IconButton label={t('shell.nav_settings')} className="no-drag" onClick={() => go({ screen: 'settings' })} data-tour="settings">
         <Settings />
       </IconButton>
     </header>

@@ -1,6 +1,6 @@
 // 고정 자료: app.* (search/notes/timeline 제외) + knowledge 중복 검사 · 대기 지식
 import { emitLocal } from '../api'
-import type { BoardColumn, DuplicateCheck, Item, JudgedDuplicate, KnowledgeCandidate, KnowledgeConflict, TaskStatus } from '../api-types'
+import type { BoardColumn, DuplicateCheck, Item, ItemActivity, JudgedDuplicate, KnowledgeCandidate, KnowledgeConflict, TaskStatus } from '../api-types'
 import { BOARD_COLUMNS } from '../api-types'
 import { CONNECTIONS, day, findTask, iso, MEMOS, newId, PEOPLE, RUNS, TASKS, WAITING } from './data'
 import { FixtureError, type Handlers } from './types'
@@ -9,6 +9,25 @@ const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed',
 
 // 되돌리기용 직전 상태
 const snapshots = new Map<string, { item: Item; where: 'tasks' | 'memos'; index: number }>()
+const activity = new Map<string, ItemActivity[]>()
+type Via = { _via?: { plugin?: string; origin?: 'screen' | 'process' } }
+function log(ref: string, action: ItemActivity['action'], args: unknown, detail: ItemActivity['detail'] = {}) {
+  const v = (args as Via)._via
+  const e: ItemActivity = { action, actor: v?.plugin ? `plugin:${v.plugin}` : 'app', origin: v?.plugin ? (v.origin ?? 'screen') : null, detail, at: iso(0) }
+  const id = ref.replace(/^#/, '')
+  activity.set(id, [e, ...(activity.get(id) ?? [])])
+}
+/** 첫 할 일은 플러그인 출처가 보이게 이력을 깔아 둔다 */
+function seeded(item: Item): ItemActivity[] {
+  const base: ItemActivity[] = [{ action: 'create', actor: 'app', origin: null, detail: {}, at: item.created_at ?? iso(4320) }]
+  if (item.id !== TASKS[0]?.id) return base
+  return [
+    { action: 'move', actor: 'plugin:folders', origin: 'screen', detail: { from: 'todo', to: 'in_progress' }, at: iso(3) },
+    { action: 'update', actor: 'plugin:folders', origin: 'process', detail: { fields: ['tags'] }, at: iso(12) },
+    { action: 'update', actor: 'agent', origin: null, detail: { fields: ['body', 'due'] }, at: iso(60) },
+    ...base,
+  ]
+}
 const decisions = new Map<string, { action: 'tomorrow' | 'date' | 'today' | 'ignore'; until: string | null }>()
 
 function locate(ref: string): { list: Item[]; where: 'tasks' | 'memos'; index: number } {
@@ -197,6 +216,7 @@ const handlers = {
       watch: null,
       merged_from: [],
       decision: d ? { ...d, effective: true } : null,
+      activity: [...(activity.get(item.id) ?? []), ...seeded(item)],
     }
   },
 
@@ -228,8 +248,10 @@ const handlers = {
     return item
   },
 
-  'app.update': ({ ref, ...patch }) => {
+  'app.update': (args) => {
+    const { ref, ...patch } = args
     snapshot(ref)
+    log(ref, 'update', args, { fields: Object.keys(patch).filter((k) => k !== '_via') })
     const { list, index, where } = locate(ref)
     const cur = list[index]!
     const next: Item = { ...cur, updated_at: iso(0) }
@@ -244,18 +266,22 @@ const handlers = {
     return next
   },
 
-  'app.move': ({ ref, status }) => {
+  'app.move': (args) => {
+    const { ref, status } = args
     snapshot(ref)
     const { list, index } = locate(ref)
     const cur = list[index]!
+    log(ref, 'move', args, { from: cur.status ?? 'todo', to: status })
     const next: Item = { ...cur, status, auto_closed: undefined, done_at: status === 'done' ? iso(0) : null, updated_at: iso(0) }
     list[index] = next
     changed('tasks')
     return next
   },
 
-  'app.decide': ({ ref, action, until }) => {
+  'app.decide': (args) => {
+    const { ref, action, until } = args
     snapshot(ref)
+    log(ref, 'decide', args, { action, until: until ?? null })
     const id = ref.replace(/^#/, '')
     if (action === 'today') decisions.delete(id)
     else decisions.set(id, { action, until: until ?? (action === 'tomorrow' ? day(1) : null) })
@@ -263,7 +289,9 @@ const handlers = {
     return { ok: true }
   },
 
-  'app.undo': ({ ref }) => {
+  'app.undo': (args) => {
+    const { ref } = args
+    log(ref, 'undo', args)
     const id = ref.replace(/^#/, '')
     const s = snapshots.get(id)
     decisions.delete(id)
@@ -279,7 +307,9 @@ const handlers = {
     return { ok: true }
   },
 
-  'app.delete': ({ ref }) => {
+  'app.delete': (args) => {
+    const { ref } = args
+    log(ref, 'delete', args)
     snapshot(ref)
     const { list, index, where } = locate(ref)
     list.splice(index, 1)
@@ -287,7 +317,9 @@ const handlers = {
     return { ok: true }
   },
 
-  'app.finish': ({ ref }) => {
+  'app.finish': (args) => {
+    const { ref } = args
+    log(ref, 'finish', args)
     snapshot(ref)
     const { list, index } = locate(ref)
     list[index] = { ...list[index]!, status: 'done', done_at: iso(0), meta: { ...list[index]!.meta, finish_ask: false } }

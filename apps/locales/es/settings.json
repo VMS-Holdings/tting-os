@@ -176,5 +176,7 @@
   "account.mcp_url": "Dirección MCP de tting",
   "account.mcp_url_hint": "El inicio de sesión y las ejecuciones usan esta dirección. Vuelve a iniciar sesión tras cambiarla.",
   "marketplace.cloud_runs": "Ejecutar en tting",
-  "marketplace.cloud_runs_hint": "Los productos por ejecución y de uso directo se ejecutan en tting y usan puntos."
+  "marketplace.cloud_runs_hint": "Los productos por ejecución y de uso directo se ejecutan en tting y usan puntos.",
+  "general.tour": "Recorrido inicial",
+  "general.tour_hint": "Vuelve a mostrar las cuatro vistas, Window, la búsqueda y los ajustes."
 }

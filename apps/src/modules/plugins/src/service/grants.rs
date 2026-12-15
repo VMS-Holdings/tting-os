@@ -67,10 +67,18 @@ impl PluginService {
             .get()
             .and_then(Weak::upgrade)
             .ok_or_else(|| AppError::unavailable("app RPC is not ready"))?;
-        if method == "app.capture"
-            && let Value::Object(o) = &mut args
-        {
-            o.insert("source".into(), json!(format!("plugin:{id}")));
+        if args.is_null() {
+            args = json!({});
+        }
+        if let Value::Object(o) = &mut args {
+            let origin = match origin {
+                Origin::Screen => "screen",
+                Origin::Process => "process",
+            };
+            o.insert("_via".into(), json!({"plugin": id, "origin": origin}));
+            if method == "app.capture" {
+                o.insert("source".into(), json!(format!("plugin:{id}")));
+            }
         }
         tracing::info!(plugin = %id, method, origin = ?origin, "plugin host.call");
         rpc.call(method, args).await

@@ -176,5 +176,7 @@
   "account.mcp_url": "tting MCP 地址",
   "account.mcp_url_hint": "登录和在 tting 中运行都使用此地址。更改后请重新登录。",
   "marketplace.cloud_runs": "在 tting 中运行",
-  "marketplace.cloud_runs_hint": "按次和即用型项目在 tting 中运行并消耗积分。"
+  "marketplace.cloud_runs_hint": "按次和即用型项目在 tting 中运行并消耗积分。",
+  "general.tour": "首次运行导览",
+  "general.tour_hint": "再次介绍四个视图、Window、搜索和设置。"
 }

@@ -1,0 +1,35 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { clampStep, TOUR_STEPS } from './tour'
+
+const src = fileURLToPath(new URL('..', import.meta.url))
+const shell = JSON.parse(readFileSync(new URL('../../../../../locales/en/shell.json', import.meta.url), 'utf8')) as Record<string, string>
+
+function sources(dir: string, out: string[] = []): string[] {
+  for (const n of readdirSync(dir)) {
+    const p = join(dir, n)
+    if (statSync(p).isDirectory()) sources(p, out)
+    else if (n.endsWith('.tsx')) out.push(readFileSync(p, 'utf8'))
+  }
+  return out
+}
+
+describe('첫 실행 튜토리얼', () => {
+  it('단계마다 문구가 있고 비출 요소가 화면 코드에 있다', () => {
+    const code = sources(src).join('\n')
+    expect(new Set(TOUR_STEPS.map((s) => s.id)).size).toBe(TOUR_STEPS.length)
+    for (const s of TOUR_STEPS) {
+      expect(shell[s.title.replace('shell.', '')], s.title).toBeTruthy()
+      expect(shell[s.body.replace('shell.', '')], s.body).toBeTruthy()
+      if (s.target) expect(code, s.target).toContain(`data-tour="${s.target}"`)
+    }
+  })
+  it('저장된 단계는 범위 안으로 맞춘다', () => {
+    expect(clampStep(-3)).toBe(0)
+    expect(clampStep(2.7)).toBe(2)
+    expect(clampStep(99)).toBe(TOUR_STEPS.length - 1)
+    expect(clampStep(Number.NaN)).toBe(0)
+  })
+})

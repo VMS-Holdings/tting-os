@@ -1,6 +1,7 @@
 //! app DB `items` 위의 할 일·결정·보드·메모·노트·사람·병합·검색.
 
 mod actions;
+mod activity;
 mod board;
 mod decide;
 pub mod finish;
@@ -62,25 +63,37 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(capture(&c, a, &source).await?.to_json())
     });
     r.handle(&ctx, "app.update", |c, a: UpdateArgs| async move {
-        let it = tasks::update(c.app_sqlite()?, &parse_ref(&a.r)?, &a.patch).await?;
+        let (pool, id) = (c.app_sqlite()?, parse_ref(&a.r)?);
+        let it = tasks::update(pool, &id, &a.patch).await?;
+        let fields = json!({"fields": a.patch.fields()});
+        activity::record(pool, &id, "update", &a.via.who(), fields).await?;
         c.events.changed("tasks");
         Ok(it.to_json())
     });
     r.handle(&ctx, "app.move", |c, a: MoveArgs| async move {
-        let it = finish::move_to(c.app_sqlite()?, &parse_ref(&a.r)?, &a.status).await?;
+        let (pool, id) = (c.app_sqlite()?, parse_ref(&a.r)?);
+        let from = tasks::status_of(&tasks::get(pool, &id).await?).to_string();
+        let it = finish::move_to(pool, &id, &a.status).await?;
+        let detail = json!({"from": from, "to": a.status});
+        activity::record(pool, &id, "move", &a.via.who(), detail).await?;
         c.events.changed("tasks");
         Ok(it.to_json())
     });
     r.handle(&ctx, "app.decide", |c, a: DecideArgs| async move {
-        decide_ref(&c, a).await
+        let who = a.via.who();
+        decide_ref(&c, a, &who).await
     });
     r.handle(&ctx, "app.undo", |c, a: RefArgs| async move {
-        let it = decide::undo(c.app_sqlite()?, &parse_ref(&a.r)?).await?;
+        let (pool, id) = (c.app_sqlite()?, parse_ref(&a.r)?);
+        let it = decide::undo(pool, &id).await?;
+        activity::record(pool, &id, "undo", &a.via.who(), json!({})).await?;
         c.events.changed("tasks");
         Ok(it.to_json())
     });
     r.handle(&ctx, "app.delete", |c, a: RefArgs| async move {
-        let how = tasks::delete(c.app_sqlite()?, &parse_ref(&a.r)?).await?;
+        let (pool, id) = (c.app_sqlite()?, parse_ref(&a.r)?);
+        let how = tasks::delete(pool, &id).await?;
+        activity::record(pool, &id, "delete", &a.via.who(), json!({"result": how})).await?;
         c.events.changed("tasks");
         Ok(json!({"ok": true, "result": how}))
     });

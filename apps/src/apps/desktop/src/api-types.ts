@@ -68,6 +68,16 @@ export interface ItemDetail {
   watch: Watch | null
   merged_from: { ref: string; title: string; state: 'summarizing' | 'done' }[]
   decision: ItemDecision | null
+  activity: ItemActivity[]
+}
+
+export interface ItemActivity {
+  action: 'create' | 'update' | 'move' | 'decide' | 'undo' | 'finish' | 'delete'
+  /** `app` · `agent` · `plugin:<id>` */
+  actor: string
+  origin: 'screen' | 'process' | null
+  detail: { fields?: string[]; from?: TaskStatus; to?: TaskStatus; action?: string; until?: string | null }
+  at: string
 }
 
 export interface NotesResult {

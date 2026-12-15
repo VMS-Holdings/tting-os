@@ -14,6 +14,7 @@ import { back, fromTarget, go, type Route, useRoute } from './nav'
 import { isTyping } from './shortcuts'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
+import { Tutorial } from './Tutorial'
 import { goView, remember, VIEWS, viewOf } from './views'
 import { useTheme } from './theme'
 import { undoLast } from './undo'
@@ -48,6 +49,7 @@ export function App() {
         <Shell />
       </SettingsProvider>
       <PluginAskDialog />
+      <Tutorial />
       <Toaster theme={theme} />
     </TooltipProvider>
   )
