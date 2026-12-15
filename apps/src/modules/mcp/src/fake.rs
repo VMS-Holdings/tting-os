@@ -81,6 +81,7 @@ impl FakeHttp {
         let b = match &body {
             Some(Body::Json(v)) => v.to_string(),
             Some(Body::Form(f)) => format!("{f:?}"),
+            Some(Body::Text { text, .. }) => text.clone(),
             None => String::new(),
         };
         self.calls

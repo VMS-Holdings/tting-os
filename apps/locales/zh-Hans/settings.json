@@ -190,5 +190,8 @@
   "connections.password": "密码",
   "connections.server": "服务器地址",
   "connections.server_hint": "留空则使用默认地址。",
-  "connections.change_login": "更改…"
+  "connections.change_login": "更改…",
+  "connections.desc.naver": "日历（应用专用密码）",
+  "connections.desc.caldav": "任意 CalDAV 服务器上的日历",
+  "connections.server_required_hint": "请输入服务器地址。"
 }

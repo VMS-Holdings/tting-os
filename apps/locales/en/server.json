@@ -125,5 +125,13 @@
   "error.login_secret_required": "Enter the password or key.",
   "error.login_username_required": "Enter the username.",
   "error.login_server_invalid": "This server address cannot be used: {server}",
-  "error.login_rejected": "{provider} did not accept these values. Check the username, password or key."
+  "error.login_rejected": "{provider} did not accept these values. Check the username, password or key.",
+  "provider.naver": "Naver",
+  "provider.caldav": "Other CalDAV server",
+  "error.calendar_event_invalid": "The event values are not valid. A title and start are required, and the end cannot be before the start.",
+  "error.calendar_event_not_found": "The event is no longer on the calendar.",
+  "error.calendar_event_changed": "The event was changed on the calendar in the meantime. Read it again and retry.",
+  "error.calendar_no_account": "No connected calendar account: {account}",
+  "error.calendar_pick_account": "Several calendar accounts are connected. Choose one: {accounts}",
+  "error.calendar_write_off": "Writing is off for {account}. Turn on “Allow writing” in Settings → Connections."
 }

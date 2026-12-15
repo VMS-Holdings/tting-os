@@ -18,6 +18,7 @@ const LINEAR_GRAPHQL: &str = "https://api.linear.app/graphql";
 const NOTION_ME: &str = "https://api.notion.com/v1/users/me";
 const NOTION_VERSION: &str = "2022-06-28";
 const SLACK_AUTH_TEST: &str = "https://slack.com/api/auth.test";
+const CALDAV_PRINCIPAL: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>"#;
 const LINEAR_VIEWER: &str = "{ viewer { id name email } organization { id name } }";
 const SECRET_MAX: usize = 4096;
 const FIELD_MAX: usize = 300;
@@ -314,20 +315,101 @@ fn text(v: &Value, ptr: &str) -> Option<String> {
 }
 
 /// 그 값으로 서비스에 한 번 닿아 사람을 읽는다. 닿지 않으면 저장하지 않는다.
+/// 끝점마다 한 번씩 닿아 본다. 사람은 첫 끝점의 것.
 pub async fn probe(
     http: &dyn Http,
     p: &Provider,
     login: &Login,
     c: &Credential,
 ) -> AppResult<Identity> {
-    let source = login
-        .endpoints
-        .first()
-        .map(|e| e.source)
+    let mut first: Option<Identity> = None;
+    for ep in login.endpoints {
+        let server = c.server.as_deref().or(ep.server);
+        let id = probe_one(http, p, ep.source, server, c)
+            .await
+            .map_err(|e| rejected(p, e))?;
+        first.get_or_insert(id);
+    }
+    let id = first.unwrap_or_default();
+    if id.id.is_empty() {
+        return Err(AppError::unavailable(format!(
+            "{}: no user in sign-in check",
+            p.id
+        )));
+    }
+    Ok(id)
+}
+
+/// CalDAV 는 사용자 principal 을 한 번 물어 비밀번호를 확인한다.
+async fn probe_caldav(
+    http: &dyn Http,
+    server: Option<&str>,
+    c: &Credential,
+) -> AppResult<Identity> {
+    let username = c.username.as_deref().unwrap_or_default();
+    let server = server.ok_or_else(|| {
+        AppError::invalid("CalDAV server address is required").keyed(
+            "server.error.login_server_invalid",
+            "server",
+            "",
+        )
+    })?;
+    let url = if server.contains("://") {
+        server.to_string()
+    } else {
+        format!("https://{server}")
+    };
+    let host = url::Url::parse(&url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
         .unwrap_or_default();
+    let r = http
+        .exchange(
+            "PROPFIND",
+            &url,
+            &[
+                (
+                    "Authorization".into(),
+                    format!(
+                        "Basic {}",
+                        crate::oauth::basic_auth(username, c.secret.expose())
+                    ),
+                ),
+                ("Depth".into(), "0".into()),
+            ],
+            Some(Body::Text {
+                content_type: "application/xml; charset=utf-8",
+                text: CALDAV_PRINCIPAL.into(),
+            }),
+        )
+        .await?;
+    match r.status {
+        200..=299 => Ok(Identity {
+            id: format!("{host}:{username}"),
+            label: format!("{username} · {host}"),
+            email: username
+                .contains('@')
+                .then(|| username.to_ascii_lowercase()),
+            name: None,
+        }),
+        401 | 403 => Err(AppError::forbidden(format!("CalDAV {}", r.status))),
+        s => Err(AppError::unavailable(format!("CalDAV PROPFIND {s}"))),
+    }
+}
+
+async fn probe_one(
+    http: &dyn Http,
+    p: &Provider,
+    source: &str,
+    server: Option<&str>,
+    c: &Credential,
+) -> AppResult<Identity> {
+    if (c.kind, source) == (LoginKind::Password, "caldav") {
+        return probe_caldav(http, server, c).await;
+    }
     let key = c.secret.expose();
     let bearer = || ("Authorization".to_string(), format!("Bearer {key}"));
-    let res = match (c.kind, source) {
+    match (c.kind, source) {
         (LoginKind::ApiKey, "github") => http
             .request(
                 "GET",
@@ -426,15 +508,7 @@ pub async fn probe(
             p.id,
             kind.as_str()
         ))),
-    };
-    let id = res.map_err(|e| rejected(p, e))?;
-    if id.id.is_empty() {
-        return Err(AppError::unavailable(format!(
-            "{}: no user in sign-in check",
-            p.id
-        )));
     }
-    Ok(id)
 }
 
 #[cfg(test)]

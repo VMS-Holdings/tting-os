@@ -112,6 +112,23 @@ const SLACK_LOGINS: &[Login] = &[api_key_login(&[LoginEndpoint {
     source: "slack",
     server: None,
 }])];
+/// 네이버는 OAuth 로 캘린더를 열지 않아 2단계 인증의 애플리케이션 비밀번호로 CalDAV 에 붙는다.
+const NAVER_LOGINS: &[Login] = &[Login {
+    kind: LoginKind::Password,
+    endpoints: &[LoginEndpoint {
+        source: "caldav",
+        server: Some("https://caldav.calendar.naver.com"),
+    }],
+    custom_server: false,
+}];
+const CALDAV_LOGINS: &[Login] = &[Login {
+    kind: LoginKind::Password,
+    endpoints: &[LoginEndpoint {
+        source: "caldav",
+        server: None,
+    }],
+    custom_server: true,
+}];
 
 #[derive(Debug)]
 pub struct Provider {
@@ -148,7 +165,7 @@ impl Provider {
 pub const CUSTOM: &str = "custom";
 pub const CUSTOM_NAME_KEY: &str = "server.provider.custom";
 
-pub const PROVIDERS: [Provider; 6] = [
+pub const PROVIDERS: [Provider; 8] = [
     Provider {
         id: "notion",
         name_key: "server.provider.notion",
@@ -237,6 +254,34 @@ pub const PROVIDERS: [Provider; 6] = [
         workspace_tool: None,
         logins: &[],
     },
+    Provider {
+        id: "naver",
+        name_key: "server.provider.naver",
+        mcp_url: "",
+        source: Some("caldav"),
+        preregistered_client_id: None,
+        device_flow: None,
+        tting_shared: false,
+        read_scopes: &[],
+        write_scopes: &[],
+        identity_tools: &[],
+        workspace_tool: None,
+        logins: NAVER_LOGINS,
+    },
+    Provider {
+        id: "caldav",
+        name_key: "server.provider.caldav",
+        mcp_url: "",
+        source: Some("caldav"),
+        preregistered_client_id: None,
+        device_flow: None,
+        tting_shared: false,
+        read_scopes: &[],
+        write_scopes: &[],
+        identity_tools: &[],
+        workspace_tool: None,
+        logins: CALDAV_LOGINS,
+    },
 ];
 
 /// tting 계정 로그인. 연결 화면 목록에는 넣지 않는다. 주소는 `tting.mcp_url` 을 따른다.
@@ -273,7 +318,12 @@ mod tests {
     fn lookup() {
         assert_eq!(provider("linear").unwrap().source, Some("linear"));
         assert_eq!(provider("nope").unwrap_err().code(), "invalid");
-        assert!(PROVIDERS.iter().all(|p| p.mcp_url.starts_with("https://")));
+        assert!(
+            PROVIDERS
+                .iter()
+                .all(|p| p.mcp_url.is_empty() || p.mcp_url.starts_with("https://"))
+        );
+        assert!(PROVIDERS.iter().all(|p| p.oauth() || !p.logins.is_empty()));
         assert_eq!(
             serde_json::to_value(Method::MyApp).unwrap(),
             serde_json::json!("my_app")

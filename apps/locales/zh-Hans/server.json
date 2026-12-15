@@ -125,5 +125,13 @@
   "error.login_secret_required": "请输入密码或密钥。",
   "error.login_username_required": "请输入用户名。",
   "error.login_server_invalid": "无法使用此服务器地址：{server}",
-  "error.login_rejected": "{provider} 未接受这些值。请检查用户名、密码或密钥。"
+  "error.login_rejected": "{provider} 未接受这些值。请检查用户名、密码或密钥。",
+  "provider.naver": "Naver",
+  "provider.caldav": "其他 CalDAV 服务器",
+  "error.calendar_event_invalid": "日程的值无效。标题和开始时间为必填，结束时间不能早于开始时间。",
+  "error.calendar_event_not_found": "该日程已不在日历中。",
+  "error.calendar_event_changed": "日程在此期间已在日历中被修改。请重新读取后再试。",
+  "error.calendar_no_account": "没有已连接的日历账户：{account}",
+  "error.calendar_pick_account": "已连接多个日历账户。请选择一个：{accounts}",
+  "error.calendar_write_off": "{account} 未开启写入。请在 设置 → 连接 中打开“允许写入”。"
 }

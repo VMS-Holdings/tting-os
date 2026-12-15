@@ -85,7 +85,7 @@ impl Target {
         }
         if let Some(p) = PROVIDERS
             .iter()
-            .find(|p| canonical_resource(p.mcp_url) == canonical_resource(url))
+            .find(|p| p.oauth() && canonical_resource(p.mcp_url) == canonical_resource(url))
         {
             return Ok(Self::builtin(p));
         }

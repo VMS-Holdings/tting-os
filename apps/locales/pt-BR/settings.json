@@ -190,5 +190,8 @@
   "connections.password": "Senha",
   "connections.server": "Endereço do servidor",
   "connections.server_hint": "Deixe vazio para usar o endereço padrão.",
-  "connections.change_login": "Alterar…"
+  "connections.change_login": "Alterar…",
+  "connections.desc.naver": "Agenda (senha de app)",
+  "connections.desc.caldav": "Agenda em qualquer servidor CalDAV",
+  "connections.server_required_hint": "Digite o endereço do servidor."
 }

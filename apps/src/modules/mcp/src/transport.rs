@@ -8,6 +8,11 @@ use tting_os_base::{AppError, AppResult};
 pub enum Body {
     Json(Value),
     Form(Vec<(String, String)>),
+    /// XML · iCalendar 같은 글 본문과 그 `Content-Type`.
+    Text {
+        content_type: &'static str,
+        text: String,
+    },
 }
 
 #[async_trait]
@@ -104,6 +109,9 @@ impl Http for LiveHttp {
         rb = match body {
             Some(Body::Json(v)) => rb.json(&v),
             Some(Body::Form(f)) => rb.form(&f),
+            Some(Body::Text { content_type, text }) => {
+                rb.header("Content-Type", content_type).body(text)
+            }
             None => rb,
         };
         let resp = rb.send().await.map_err(|e| {

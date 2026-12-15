@@ -6270,6 +6270,7 @@ dependencies = [
  "tracing",
  "tting-os-accounts",
  "tting-os-app",
+ "tting-os-calendar",
  "tting-os-chat",
  "tting-os-config",
  "tting-os-connect",
@@ -6304,6 +6305,31 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "ulid",
+]
+
+[[package]]
+name = "tting-os-calendar"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "regex",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-os-accounts",
+ "tting-os-base",
+ "tting-os-config",
+ "tting-os-mcp",
+ "tting-os-runtime",
+ "tting-os-scrub",
+ "tting-os-secrets",
+ "tting-os-server-kit",
+ "tting-os-testkit",
+ "ulid",
+ "url",
 ]
 
 [[package]]
@@ -6371,12 +6397,14 @@ dependencies = [
  "tracing",
  "tting-os-accounts",
  "tting-os-base",
+ "tting-os-calendar",
  "tting-os-collect",
  "tting-os-config",
  "tting-os-db",
  "tting-os-mcp",
  "tting-os-runtime",
  "tting-os-scrub",
+ "tting-os-secrets",
  "tting-os-server-kit",
  "tting-os-store",
  "tting-os-testkit",

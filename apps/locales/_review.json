@@ -842,7 +842,18 @@
       "server.error.login_username_required",
       "server.error.login_server_invalid",
       "server.error.login_rejected",
-      "settings.menu_desc.connections"
+      "settings.menu_desc.connections",
+      "server.provider.naver",
+      "server.provider.caldav",
+      "server.error.calendar_event_invalid",
+      "server.error.calendar_event_not_found",
+      "server.error.calendar_event_changed",
+      "server.error.calendar_no_account",
+      "server.error.calendar_pick_account",
+      "server.error.calendar_write_off",
+      "settings.connections.desc.naver",
+      "settings.connections.desc.caldav",
+      "settings.connections.server_required_hint"
     ],
     "es": [
       "batch.jobs",
@@ -1685,7 +1696,18 @@
       "server.error.login_username_required",
       "server.error.login_server_invalid",
       "server.error.login_rejected",
-      "settings.menu_desc.connections"
+      "settings.menu_desc.connections",
+      "server.provider.naver",
+      "server.provider.caldav",
+      "server.error.calendar_event_invalid",
+      "server.error.calendar_event_not_found",
+      "server.error.calendar_event_changed",
+      "server.error.calendar_no_account",
+      "server.error.calendar_pick_account",
+      "server.error.calendar_write_off",
+      "settings.connections.desc.naver",
+      "settings.connections.desc.caldav",
+      "settings.connections.server_required_hint"
     ],
     "fr": [
       "batch.jobs",
@@ -2528,7 +2550,18 @@
       "server.error.login_username_required",
       "server.error.login_server_invalid",
       "server.error.login_rejected",
-      "settings.menu_desc.connections"
+      "settings.menu_desc.connections",
+      "server.provider.naver",
+      "server.provider.caldav",
+      "server.error.calendar_event_invalid",
+      "server.error.calendar_event_not_found",
+      "server.error.calendar_event_changed",
+      "server.error.calendar_no_account",
+      "server.error.calendar_pick_account",
+      "server.error.calendar_write_off",
+      "settings.connections.desc.naver",
+      "settings.connections.desc.caldav",
+      "settings.connections.server_required_hint"
     ],
     "pt-BR": [
       "batch.jobs",
@@ -3371,7 +3404,18 @@
       "server.error.login_username_required",
       "server.error.login_server_invalid",
       "server.error.login_rejected",
-      "settings.menu_desc.connections"
+      "settings.menu_desc.connections",
+      "server.provider.naver",
+      "server.provider.caldav",
+      "server.error.calendar_event_invalid",
+      "server.error.calendar_event_not_found",
+      "server.error.calendar_event_changed",
+      "server.error.calendar_no_account",
+      "server.error.calendar_pick_account",
+      "server.error.calendar_write_off",
+      "settings.connections.desc.naver",
+      "settings.connections.desc.caldav",
+      "settings.connections.server_required_hint"
     ],
     "ja": [
       "people.title",
@@ -3522,7 +3566,18 @@
       "server.error.login_username_required",
       "server.error.login_server_invalid",
       "server.error.login_rejected",
-      "settings.menu_desc.connections"
+      "settings.menu_desc.connections",
+      "server.provider.naver",
+      "server.provider.caldav",
+      "server.error.calendar_event_invalid",
+      "server.error.calendar_event_not_found",
+      "server.error.calendar_event_changed",
+      "server.error.calendar_no_account",
+      "server.error.calendar_pick_account",
+      "server.error.calendar_write_off",
+      "settings.connections.desc.naver",
+      "settings.connections.desc.caldav",
+      "settings.connections.server_required_hint"
     ]
   }
 }

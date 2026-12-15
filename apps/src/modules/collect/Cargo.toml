@@ -7,6 +7,8 @@ publish.workspace = true
 [dependencies]
 tting-os-mcp.workspace = true
 tting-os-accounts.workspace = true
+tting-os-calendar.workspace = true
+tting-os-secrets.workspace = true
 tting-os-base.workspace = true
 tting-os-config.workspace = true
 tting-os-db.workspace = true

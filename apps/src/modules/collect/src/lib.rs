@@ -3,6 +3,7 @@
 //! 바깥 경계(HTTP · 토큰)는 [`env`] 의 트레이트 뒤에 있다. 토큰이 없으면 그 계정은
 //! `skipped` 로 깔끔히 건너뛰고 sync_state 에 이유를 남긴다.
 
+mod caldav;
 mod common;
 pub mod env;
 #[cfg(any(test, feature = "fake"))]
@@ -41,6 +42,7 @@ fn collector_for(source: &str) -> Option<Box<dyn Collector>> {
         "github" => Box::new(github::GitHub),
         "linear" => Box::new(linear::Linear),
         "notion" => Box::new(notion::Notion),
+        caldav::SOURCE => Box::new(caldav::CalDav),
         _ => return None,
     })
 }

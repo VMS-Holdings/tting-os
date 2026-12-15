@@ -190,5 +190,8 @@
   "connections.password": "Mot de passe",
   "connections.server": "Adresse du serveur",
   "connections.server_hint": "Laissez vide pour utiliser l’adresse par défaut.",
-  "connections.change_login": "Modifier…"
+  "connections.change_login": "Modifier…",
+  "connections.desc.naver": "Calendrier (mot de passe d’application)",
+  "connections.desc.caldav": "Calendrier sur un serveur CalDAV",
+  "connections.server_required_hint": "Saisissez l’adresse du serveur."
 }
