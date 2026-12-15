@@ -164,7 +164,7 @@
   "account.mcp_url": "Adresse MCP de tting",
   "account.mcp_url_hint": "La connexion et les exécutions utilisent cette adresse. Reconnectez-vous après modification.",
   "general.tour": "Visite de démarrage",
-  "general.tour_hint": "Présente à nouveau les quatre onglets, Explorer, la recherche et les réglages.",
+  "general.tour_hint": "Présente à nouveau Aujourd’hui, les onglets, la barre latérale, la recherche et les réglages.",
   "connections.login_password": "Identifiant et mot de passe",
   "connections.api_key": "Clé d’API",
   "connections.login_hint": "Nous nous connectons une fois avec ces valeurs pour vérifier votre identité, puis elles ne sont conservées, chiffrées, que sur cet ordinateur.",

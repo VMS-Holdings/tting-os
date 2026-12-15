@@ -164,7 +164,7 @@
   "account.mcp_url": "Dirección MCP de tting",
   "account.mcp_url_hint": "El inicio de sesión y las ejecuciones usan esta dirección. Vuelve a iniciar sesión tras cambiarla.",
   "general.tour": "Recorrido inicial",
-  "general.tour_hint": "Vuelve a mostrar las cuatro pestañas, Explorer, la búsqueda y los ajustes.",
+  "general.tour_hint": "Vuelve a recorrer Hoy, las pestañas, la barra lateral, la búsqueda y los ajustes.",
   "connections.login_password": "Usuario y contraseña",
   "connections.api_key": "Clave de API",
   "connections.login_hint": "Iniciamos sesión una vez con estos datos para comprobar quién eres y luego solo se guardan cifrados en este ordenador.",

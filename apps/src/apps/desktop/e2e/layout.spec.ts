@@ -3,19 +3,72 @@ import { expect, test, type Page } from '@playwright/test'
 const APP = 'http://127.0.0.1:4803'
 const open = (page: Page, hash: string) => page.goto(`${APP}/#/${hash}`)
 const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Main navigation' })
+const tabs = (page: Page) => page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio')
 const tab = (page: Page, name: string) => page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio', { name, exact: true })
+/** 사이드바 항목 (화면 id). 숫자가 붙는 항목이 있어 이름으로 찾지 않는다 */
+const side = (page: Page, screen: string) => sidebar(page).getByTestId(`nav-${screen}`)
 
 test('the side navigation and the heading stay on every screen, Settings included', async ({ page }) => {
   for (const hash of ['today', 'tasks', 'rooms', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'help', 'settings']) {
     await open(page, hash)
     await expect(sidebar(page), hash).toBeVisible()
-    await expect(tab(page, 'Today'), hash).toBeVisible()
+    await expect(tabs(page), hash).toHaveText(['Task', 'Chatting', 'Explorer'])
     await expect(page.locator('[data-render-error]')).toHaveCount(0)
   }
   const box = await sidebar(page).boundingBox()
   expect(box?.y).toBe(0)
   expect(box?.height).toBe(page.viewportSize()!.height)
-  await expect(sidebar(page).getByRole('button')).toHaveText([/^Explorer/, /^Task/, /^Note/, /^Mail/, /^People/, /^Automations/, /^Graph/, /^Plugins/, /^Hello/, /acme/, /^Help/, /^Settings/])
+  await expect(sidebar(page).getByRole('button')).toHaveText([/^Today/, /^Explorer/, /^Task/, /^Note/, /^Mail/, /^People/, /^Automations/, /^Graph/, /^Plugins/, /^Hello/, /acme/, /^Help/, /^Settings/])
+})
+
+test('Today is the first sidebar item, above Explorer, and the app opens on it', async ({ page }) => {
+  await page.goto(`${APP}/`)
+  await expect(page.locator('[data-screen="today"]')).toBeVisible()
+  await expect(side(page, 'today')).toHaveAttribute('aria-current', 'page')
+  await expect(tabs(page).and(page.locator('[aria-checked=true]'))).toHaveCount(0)
+  const y = async (testid: string) => (await page.getByTestId(testid).boundingBox())!.y
+  expect(await y('nav-today')).toBeLessThan(await y('nav-explorer'))
+  expect(await y('nav-graph')).toBeLessThan(await y('nav-extensions'))
+  expect(await y('nav-extensions')).toBeLessThan(await y('nav-plugins'))
+  // 켜진 플러그인의 메뉴는 Extensions 묶음 안, 플러그인 항목 아래다
+  const hello = (await sidebar(page).getByRole('button', { name: 'Hello' }).boundingBox())!.y
+  expect(await y('nav-plugins')).toBeLessThan(hello)
+  await side(page, 'mail').click()
+  await side(page, 'today').click()
+  await expect(page).toHaveURL(/#\/today$/)
+})
+
+test('a tab is picked only on its own screen', async ({ page }) => {
+  const picked = { tasks: 'Task', rooms: 'Chatting', explorer: 'Explorer' } as Record<string, string>
+  for (const hash of ['today', 'tasks', 'rooms', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'plugin?key=hello', 'help', 'settings']) {
+    await open(page, hash)
+    const on = tabs(page).and(page.locator('[aria-checked=true]'))
+    if (picked[hash]) await expect(on, hash).toHaveText([picked[hash]])
+    else await expect(on, hash).toHaveCount(0)
+  }
+})
+
+test('the Explorer tab always opens the folder screen, not the last sidebar screen', async ({ page }) => {
+  await open(page, 'explorer?key=FP-acme-web')
+  await side(page, 'mail').click()
+  await expect(page).toHaveURL(/#\/mail$/)
+  await tab(page, 'Explorer').click()
+  await expect(page).toHaveURL(/#\/explorer\?key=FP-acme-web$/)
+  await tab(page, 'Explorer').click()
+  await expect(page).toHaveURL(/#\/explorer$/)
+  await side(page, 'plugins').click()
+  await tab(page, 'Explorer').click()
+  await expect(page).toHaveURL(/#\/explorer$/)
+})
+
+test('1 to 4 go to Today, Task, Chatting and Explorer', async ({ page }) => {
+  await open(page, 'mail')
+  await expect(page.locator('[data-screen="mail"] [data-shell-actions]')).toBeVisible()
+  for (const [key, url] of [['2', /#\/tasks$/], ['3', /#\/rooms$/], ['4', /#\/explorer$/], ['1', /#\/today$/]] as const) {
+    await page.keyboard.press(key)
+    await expect(page, key).toHaveURL(url)
+  }
+  await expect(side(page, 'today')).toHaveAttribute('aria-current', 'page')
 })
 
 test('Task is one screen: the tab and the sidebar item both light up, Explorer does not', async ({ page }) => {
@@ -34,12 +87,10 @@ test('Task is one screen: the tab and the sidebar item both light up, Explorer d
   await tab(page, 'Explorer').click()
   await expect(page).toHaveURL(/#\/explorer$/)
   await expect(tab(page, 'Explorer')).toBeChecked()
-  await sidebar(page).getByRole('button', { name: 'Mail' }).click()
+  await side(page, 'mail').click()
   await expect(page).toHaveURL(/#\/mail$/)
-  await expect(tab(page, 'Explorer')).toBeChecked()
-  await tab(page, 'Today').click()
-  await tab(page, 'Explorer').click()
-  await expect(page).toHaveURL(/#\/explorer$/)
+  await expect(tab(page, 'Explorer')).not.toBeChecked()
+  await expect(side(page, 'mail')).toHaveAttribute('aria-current', 'page')
 })
 
 test('search, merge and new task sit at the right end of every title row', async ({ page }) => {
@@ -147,7 +198,7 @@ test('switching the workspace changes tasks, chats and today together', async ({
   await expect(page.getByTestId('tasks-count')).toHaveText('0 tasks')
   await tab(page, 'Chatting').click()
   await expect(page.getByText('0 rooms')).toBeVisible()
-  await tab(page, 'Today').click()
+  await side(page, 'today').click()
   await expect(page.frameLocator('[data-screen="today"] iframe').getByTestId('today-todo')).toContainText('No tasks for today')
   await page.getByTestId('workspace-picker').click()
   await page.getByRole('menuitemradio', { name: 'acme' }).click()

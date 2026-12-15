@@ -164,7 +164,7 @@
   "account.mcp_url": "Endereço MCP do tting",
   "account.mcp_url_hint": "O login e as execuções usam este endereço. Entre novamente após alterar.",
   "general.tour": "Tour inicial",
-  "general.tour_hint": "Mostra de novo as quatro abas, Explorer, a busca e as configurações.",
+  "general.tour_hint": "Mostra de novo Hoje, as abas, a barra lateral, a busca e as configurações.",
   "connections.login_password": "Usuário e senha",
   "connections.api_key": "Chave de API",
   "connections.login_hint": "Entramos uma vez com esses dados para confirmar quem você é e depois os guardamos criptografados só neste computador.",

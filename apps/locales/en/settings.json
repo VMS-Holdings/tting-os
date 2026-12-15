@@ -164,7 +164,7 @@
   "account.mcp_url": "tting MCP address",
   "account.mcp_url_hint": "Sign-in and runs in tting use this address. Sign in again after changing it.",
   "general.tour": "First-run tour",
-  "general.tour_hint": "Walks through the four tabs, Explorer, search and settings again.",
+  "general.tour_hint": "Walks through Today, the tabs, the sidebar, search and settings again.",
   "connections.login_password": "Username & password",
   "connections.api_key": "API key",
   "connections.login_hint": "We sign in once with these values to check who you are, then keep them encrypted on this computer only.",

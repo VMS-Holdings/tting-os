@@ -1,29 +1,30 @@
-// heading 의 탭 넷. 오늘 · 할 일 · 대화 는 화면 하나, Explorer 는 폴더 화면과 사이드바 Explorer 묶음의 화면들이다.
+// heading 의 탭 셋(할 일을 보는 세 가지 보기)과 숫자 키로 가는 자리 넷. 오늘은 탭이 아니라 사이드바 맨 위 항목이다.
 import type { MsgKey } from '../i18n'
 import { go, type Route, type ScreenId } from './nav'
 
-export type ViewId = 'today' | 'tasks' | 'chatting' | 'explorer'
+export type ViewId = 'tasks' | 'chatting' | 'explorer'
+export type PlaceId = 'today' | ViewId
 
-export const VIEWS: { id: ViewId; label: MsgKey; key: string }[] = [
-  { id: 'today', label: 'shell.nav_today', key: '1' },
-  { id: 'tasks', label: 'shell.nav_tasks', key: '2' },
-  { id: 'chatting', label: 'shell.view_chatting', key: '3' },
-  { id: 'explorer', label: 'shell.view_explorer', key: '4' },
+export const VIEWS: { id: ViewId; label: MsgKey }[] = [
+  { id: 'tasks', label: 'shell.nav_tasks' },
+  { id: 'chatting', label: 'shell.view_chatting' },
+  { id: 'explorer', label: 'shell.view_explorer' },
 ]
+
+export const PLACES: { id: PlaceId; label: MsgKey; key: string }[] = [{ id: 'today' as const, label: 'shell.nav_today' as const }, ...VIEWS].map((p, i) => ({ ...p, key: String(i + 1) }))
 
 /** Explorer 탭을 누르면 여는 폴더 화면 */
 export const EXPLORER_HOME: Route = { screen: 'explorer' }
 
-/** 사이드바 Explorer 묶음 순서 */
-export const EXPLORER_SCREENS = ['note', 'mail', 'people', 'trigger', 'graph', 'plugins'] as const satisfies readonly ScreenId[]
+/** 사이드바 묶음 순서. 「할 일」은 heading 의 「할 일」 탭과 같은 화면이다 */
+export const SIDE_EXPLORER = ['tasks', 'note', 'mail', 'people', 'trigger', 'graph'] as const satisfies readonly ScreenId[]
+export const SIDE_EXTENSIONS = ['plugins'] as const satisfies readonly ScreenId[]
 
-const SINGLE: Record<Exclude<ViewId, 'explorer'>, ScreenId> = { today: 'today', tasks: 'tasks', chatting: 'rooms' }
-/** 탭에 속하지 않는 화면 (탭이 하나도 골라지지 않는다) */
-const NO_VIEW: readonly ScreenId[] = ['help', 'settings']
+const SCREEN_OF: Record<ViewId, ScreenId> = { tasks: 'tasks', chatting: 'rooms', explorer: 'explorer' }
 
 export function viewOf(screen: ScreenId): ViewId | null {
-  for (const [v, s] of Object.entries(SINGLE)) if (s === screen) return v as ViewId
-  return NO_VIEW.includes(screen) ? null : 'explorer'
+  for (const v of VIEWS) if (SCREEN_OF[v.id] === screen) return v.id
+  return null
 }
 
 /** 탭마다 마지막 자리 (대화는 고른 방, Explorer 는 보던 폴더) */
@@ -37,5 +38,10 @@ export function remember(r: Route): void {
 /** Explorer 탭은 늘 폴더 화면을 연다: 다른 화면에서 누르면 보던 폴더, 폴더 화면에서 누르면 맨 위 */
 export function goView(v: ViewId, from?: ScreenId): void {
   if (v === 'explorer') return go(from === 'explorer' ? EXPLORER_HOME : (last.get(v) ?? EXPLORER_HOME))
-  go(last.get(v) ?? { screen: SINGLE[v] })
+  go(last.get(v) ?? { screen: SCREEN_OF[v] })
+}
+
+export function goPlace(p: PlaceId, from?: ScreenId): void {
+  if (p === 'today') go({ screen: 'today' })
+  else goView(p, from)
 }
