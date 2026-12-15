@@ -1,4 +1,5 @@
 // 내장 window 보기 칸 → 셸 postMessage 다리. 외부 플러그인과 같은 메시지만 쓴다 (b02 §6-2).
+import { postTo } from '../../parts/post-message'
 export interface FrameContext {
   workspace: string | null
   q: string
@@ -27,7 +28,9 @@ export class HostError extends Error {
 type Waiter = { resolve: (v: unknown) => void; reject: (e: Error) => void }
 const waiting = new Map<number, Waiter>()
 let seq = 0
-const post = (msg: Record<string, unknown>) => parent.postMessage(msg, '*')
+const post = (msg: Record<string, unknown>) => {
+  postTo(parent, msg)
+}
 
 function ask<T>(msg: Record<string, unknown>): Promise<T> {
   return new Promise((resolve, reject) => {

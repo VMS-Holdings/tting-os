@@ -58,12 +58,17 @@ export function App() {
 
 type FrameScreen = Exclude<Route['screen'], 'settings'>
 
+const DOCTOR_RETRY_MS = 10_000
+
 function Shell() {
   const t = useT()
   const route = useRoute()
   const [searchOpen, setSearchOpen] = React.useState(false)
   const memoCount = useLatest('app.memos', {}, { scopes: ['memos', 'tasks'] }).data?.inbox.length ?? 0
-  const failed = useLatest('doctor.run', {}).data?.checks.filter((c) => !c.ok) ?? []
+  // 셸이 서버보다 먼저 뜨면 첫 검사가 기억 서버를 놓친다. 실패가 남아 있는 동안 다시 본다
+  const [doctorRetry, setDoctorRetry] = React.useState(false)
+  const failed = useLatest('doctor.run', {}, { pollMs: doctorRetry ? DOCTOR_RETRY_MS : undefined }).data?.checks.filter((c) => !c.ok) ?? []
+  React.useEffect(() => setDoctorRetry(failed.length > 0), [failed.length])
   const { data: settings } = useSettings()
   const [wd, setWd] = React.useState<WatchdogState>('healthy')
   const [lastScreen, setLastScreen] = React.useState<Route>({ screen: 'today' })
