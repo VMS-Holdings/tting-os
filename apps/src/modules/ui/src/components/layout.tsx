@@ -88,33 +88,59 @@ export function ResizeHandle({ className, label }: { className?: string; label: 
 }
 
 
-export function PageHeader({
+/**
+ * 화면 한 장의 틀: 제목 줄(고정 높이 `screen-head`) / 본문 / 본문 위에 떠 있는 입력 자리. 화면은 이 부품으로만 틀을 잡는다.
+ * 제목 줄 자리: 제목 · 한 줄 설명 · `lead`(탭 · 거르기 · 경로처럼 화면마다 다른 것) · `actions`(그 화면의 단추) · `common`(모든 화면 공통 단추).
+ * 넘치면 설명 → 제목 순으로 줄이고(`lead` 는 그 안에서 옆으로 넘긴다) 높이는 바꾸지 않는다. 설명은 줄이 1024px 보다 좁으면 감춘다.
+ */
+export function ScreenFrame({
   title,
+  hideTitle,
   description,
+  lead,
   actions,
-  tabs,
+  common,
+  float,
+  children,
   className,
-}: {
+  ...p
+}: Omit<React.ComponentProps<'div'>, 'title'> & {
   title: React.ReactNode
+  /** 제목을 화면에 그리지 않는다 (읽어 주는 이름으로만 둔다) */
+  hideTitle?: boolean
   description?: React.ReactNode
+  lead?: React.ReactNode
   actions?: React.ReactNode
-  tabs?: React.ReactNode
-  className?: string
+  common?: React.ReactNode
+  /** 본문 아래쪽 가운데에 떠 있는 입력. 자리를 차지하지 않고 본문이 그 뒤로 스크롤된다 (본문은 `pb-float-clear` 로 비운다) */
+  float?: React.ReactNode
 }) {
   return (
-    <header className={cn('shrink-0 border-b border-line px-6', !tabs && 'pb-3', className)}>
-      <div className="flex min-h-12 items-end gap-3 pt-5">
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-title font-semibold tracking-tight text-ink">{title}</h1>
-          {description ? <p className="mt-0.5 truncate text-meta text-ink2">{description}</p> : null}
+    <div data-screen-frame className={cn('flex h-full min-h-0 flex-1 flex-col', className)} {...p}>
+      <header data-screen-head className="@container/head flex h-screen-head shrink-0 items-center gap-3 border-b border-line px-screen-x">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <h1 className={hideTitle ? 'sr-only' : 'min-w-0 truncate text-title font-semibold tracking-tight text-ink'}>{title}</h1>
+          {description ? <p className="hidden min-w-0 shrink-[1000] truncate text-meta text-ink2 @5xl/head:block">{description}</p> : null}
+          {lead ? <div data-screen-lead className="flex min-w-0 flex-auto items-center gap-1.5 no-scrollbar overflow-x-auto overflow-y-hidden">{lead}</div> : null}
         </div>
-        {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
+        {actions || common ? (
+          <div className="flex shrink-0 items-center gap-1.5">
+            {actions}
+            {common}
+          </div>
+        ) : null}
+      </header>
+      <div data-screen-body className="relative flex min-h-0 flex-1 flex-col">
+        {children}
+        {float ? (
+          <div data-screen-float className="pointer-events-none absolute inset-x-0 bottom-float-gap z-10 flex justify-center px-screen-x">
+            <div className="pointer-events-auto w-full max-w-float">{float}</div>
+          </div>
+        ) : null}
       </div>
-      {tabs ? <div className="mt-2 -mb-px">{tabs}</div> : null}
-    </header>
+    </div>
   )
 }
-
 
 export function Section({
   title,
@@ -142,11 +168,6 @@ export function Section({
       <div className={cn('min-w-0', bodyClassName)}>{children}</div>
     </section>
   )
-}
-
-
-export function Toolbar({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn('flex min-h-10 shrink-0 flex-wrap items-center gap-1.5 px-6 py-2', className)}>{children}</div>
 }
 
 

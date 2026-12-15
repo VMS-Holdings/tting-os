@@ -7,7 +7,7 @@ import { hhmm, localDay, shortDate, useT } from '../../i18n'
 import { useChatEvents } from '../../parts/live-chat'
 import { refLabel } from '../../parts/task-source'
 import { modelLabel } from '../../parts/models'
-import { ScreenHeader } from '../../parts/screen-header'
+import { Screen } from '../../parts/screen'
 import { shellAction } from '../../shell/actions'
 import { act, useLatest, useServerEvent } from '../../shell/data'
 import { go, type ScreenProps, taskRoute } from '../../shell/nav'
@@ -77,22 +77,21 @@ export default function RoomsScreen({ route, active }: ScreenProps) {
     )
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <ScreenHeader
-        title={t('chat.title')}
-        description={rooms.data ? t('chat.rooms_count', { n: rooms.data.items.length }) : undefined}
-        actions={
-          <Button onClick={() => void newChat()} data-testid="new-chat">
-            <Plus />
-            {t('chat.new_chat')}
-          </Button>
-        }
-      />
+    <Screen
+      title={t('chat.title')}
+      description={rooms.data ? t('chat.rooms_count', { n: rooms.data.items.length }) : undefined}
+      actions={
+        <Button onClick={() => void newChat()} data-testid="new-chat">
+          <Plus />
+          {t('chat.new_chat')}
+        </Button>
+      }
+    >
       <div className="flex min-h-0 flex-1">
         <RoomList rooms={rooms.data?.items} runs={runs.data?.items} active={active} error={rooms.error} reload={rooms.reload} route={route} />
         <div className="min-w-0 flex-1">{main}</div>
       </div>
-    </div>
+    </Screen>
   )
 }
 
@@ -182,7 +181,7 @@ function FreeRoom({
   useChatEvents(id, (c) => TURN_EVENTS.has(c.type) && room.reload())
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-5">
+      <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-5">
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-body font-semibold text-ink">{s?.title ?? t('chat.untitled')}</h2>
         </div>
@@ -202,7 +201,7 @@ function FreeRoom({
             }}
           />
         ) : null}
-      </header>
+      </div>
       <div className="mx-auto min-h-0 w-full max-w-page flex-1">
         <ChatPane
           draftKey={`room:${id}`}

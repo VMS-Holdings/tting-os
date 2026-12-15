@@ -2,7 +2,7 @@
 import { Button, EmptyState, ErrorLine, Input } from '@tting-os/ui'
 import { FileText, Plus, Search } from 'lucide-react'
 import * as React from 'react'
-import { ScreenHeader } from '../../parts/screen-header'
+import { Screen } from '../../parts/screen'
 import { useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
@@ -116,17 +116,16 @@ export default function NoteScreen({ route, active }: ScreenProps) {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <ScreenHeader
-        title={t('note.title')}
-        description={t('note.description', { inbox: memos.data?.inbox.length ?? 0 })}
-        actions={
-          <Button onClick={() => setCreating('')}>
-            <Plus />
-            {t('note.new_page')}
-          </Button>
-        }
-      />
+    <Screen
+      title={t('note.title')}
+      description={t('note.description', { inbox: memos.data?.inbox.length ?? 0 })}
+      actions={
+        <Button onClick={() => setCreating('')}>
+          <Plus />
+          {t('note.new_page')}
+        </Button>
+      }
+    >
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-pane-sm shrink-0 flex-col border-r border-line">
           <div className="px-2 pt-2">
@@ -159,6 +158,6 @@ export default function NoteScreen({ route, active }: ScreenProps) {
         </aside>
         <main className="min-w-0 flex-1">{main()}</main>
       </div>
-    </div>
+    </Screen>
   )
 }

@@ -22,7 +22,7 @@ import {
 } from '@tting-os/ui'
 import { ArrowLeft, BookOpen, Puzzle, RefreshCw, Search } from 'lucide-react'
 import * as React from 'react'
-import { ScreenHeader } from '../../parts/screen-header'
+import { Screen } from '../../parts/screen'
 import type { McpClient, PluginItem } from '../../api-types'
 import { tKey, useT } from '../../i18n'
 import { copyText } from '../../shell/clipboard'
@@ -69,32 +69,31 @@ export default function PluginsScreen({ route, active }: ScreenProps) {
   const shown = entries.filter((e) => !needle || `${e.name} ${e.description} ${e.id}`.toLowerCase().includes(needle))
   const reg = catalog.data?.registry
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <ScreenHeader
-        title={t(detail || tab === 'plugins' ? 'plugins.title' : 'plugins.skills_title')}
-        description={detail ? undefined : t(tab === 'plugins' ? 'plugins.description' : 'plugins.skills_description')}
-        actions={
-          detail ? undefined : (
-            <>
-              <IconButton label={t('plugins.refresh')} onClick={() => void refresh()} disabled={refreshing}>
-                <RefreshCw className={cn(refreshing && 'animate-spin')} />
-              </IconButton>
-              <SourceSettings />
-              <PluginSections at="plugins" />
-            </>
-          )
-        }
-        tabs={
-          detail ? undefined : (
-            <Tabs value={tab} onValueChange={(v) => setTab(v === 'skills' ? 'skills' : 'plugins')}>
-              <TabsList variant="segment" className="mb-2">
-                <TabsTrigger value="plugins">{t('plugins.tab_plugins')}</TabsTrigger>
-                <TabsTrigger value="skills">{t('plugins.tab_skills')}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          )
-        }
-      />
+    <Screen
+      title={t(detail || tab === 'plugins' ? 'plugins.title' : 'plugins.skills_title')}
+      description={detail ? undefined : t(tab === 'plugins' ? 'plugins.description' : 'plugins.skills_description')}
+      actions={
+        detail ? undefined : (
+          <>
+            <IconButton label={t('plugins.refresh')} onClick={() => void refresh()} disabled={refreshing}>
+              <RefreshCw className={cn(refreshing && 'animate-spin')} />
+            </IconButton>
+            <SourceSettings />
+            <PluginSections at="plugins" />
+          </>
+        )
+      }
+      lead={
+        detail ? undefined : (
+          <Tabs value={tab} onValueChange={(v) => setTab(v === 'skills' ? 'skills' : 'plugins')}>
+            <TabsList variant="segment">
+              <TabsTrigger value="plugins">{t('plugins.tab_plugins')}</TabsTrigger>
+              <TabsTrigger value="skills">{t('plugins.tab_skills')}</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )
+      }
+    >
       {selected && detail ? (
         <PluginDetail entry={selected} actions={actions} repo={catalog.data?.registry.repo} onSaved={list.reload} />
       ) : (
@@ -123,7 +122,7 @@ export default function PluginsScreen({ route, active }: ScreenProps) {
         </ScrollArea>
       )}
       {actions.dialog}
-    </div>
+    </Screen>
   )
 }
 

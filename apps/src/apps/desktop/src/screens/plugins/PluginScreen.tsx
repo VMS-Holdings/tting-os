@@ -5,7 +5,7 @@ import * as React from 'react'
 import { fixtureMode } from '../../api'
 import { useT } from '../../i18n'
 import { PluginFrame } from '../../parts/plugin-frame'
-import { ScreenHeader } from '../../parts/screen-header'
+import { Screen } from '../../parts/screen'
 import { useLatest } from '../../shell/data'
 import { type ScreenProps } from '../../shell/nav'
 
@@ -28,9 +28,8 @@ export default function PluginScreen({ route, active }: ScreenProps) {
     <PluginFrame info={frame.data} active={active} route={frameRoute} />
   )
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <ScreenHeader title={frame.data?.name ?? t('shell.nav_plugins')} />
+    <Screen title={frame.data?.name ?? t('shell.nav_plugins')}>
       {body}
-    </div>
+    </Screen>
   )
 }

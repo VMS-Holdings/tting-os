@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
-const bar = (page: Page) => page.locator('[data-tasks-bar]')
+const bar = (page: Page) => page.locator('[data-tasks-bar] [data-screen-head]')
 const board = (page: Page) => page.frameLocator('[data-screen="tasks"] iframe')
 
 test('the task room head changes the assignee, due date and project in place', async ({ page }) => {
@@ -72,6 +72,7 @@ test('new task: pick the fields, and @name offers a person from People', async (
 })
 
 test('the task screen filters by assignee, due date and project in both views', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto(`${APP}/#/tasks`)
   await expect(page.getByTestId('tasks-count')).toHaveText('16 tasks')
   await bar(page).getByRole('button', { name: 'Assignee' }).click()

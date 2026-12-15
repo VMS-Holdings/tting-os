@@ -4,7 +4,7 @@ import * as React from 'react'
 import { ErrorLine, Input, ScrollArea, SidebarItem, SidebarSection, Tooltip } from '@tting-os/ui'
 import { Bell, Boxes, Briefcase, Cable, Cpu, Database, KeyRound, Palette, Search, SlidersHorizontal, Stethoscope, Terminal, UserRound, Wrench } from 'lucide-react'
 import { type MsgKey, useT } from '../../i18n'
-import { ScreenHeader } from '../../parts/screen-header'
+import { Screen } from '../../parts/screen'
 import { AdvancedPage } from './AdvancedPage'
 import { AgentsPage } from './AgentsPage'
 import { AppearancePage } from './AppearancePage'
@@ -92,8 +92,7 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
   )
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <ScreenHeader title={t('settings.title')} />
+    <Screen title={t('settings.title')}>
       <div className="flex min-h-0 flex-1">
         <nav aria-label={t('settings.title')} className="flex w-pane-xs shrink-0 flex-col gap-2 border-r border-line px-2 pt-3 pb-2">
           <div className="px-1">
@@ -148,7 +147,7 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
           {menu === 'diagnostics' ? <DiagnosticsPage /> : null}
         </ScrollArea>
       </div>
-    </div>
+    </Screen>
   )
 }
 

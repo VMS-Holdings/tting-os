@@ -2,7 +2,7 @@
 import { Badge, Button, EmptyState, ErrorLine, Input, ListRow, ScrollArea, Sheet, SheetContent, SkeletonList, Tabs, TabsContent, TabsList, TabsTrigger } from '@tting-os/ui'
 import { Inbox, ListPlus, Mail, PenLine, Reply, Search } from 'lucide-react'
 import * as React from 'react'
-import { ScreenHeader } from '../../parts/screen-header'
+import { Screen } from '../../parts/screen'
 import type { MailAccount, MailRow, ReceivedMail } from '../../api-types'
 import { ago, t as tt, useT } from '../../i18n'
 import { StatusIcon } from '../../parts/task'
@@ -51,7 +51,7 @@ export default function MailScreen({ route, active }: ScreenProps) {
 
   return (
     <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
-      <ScreenHeader
+      <Screen
         title={t('mail.title')}
         actions={
           <Button disabled={!canSend} onClick={() => setCompose({})}>
@@ -59,8 +59,8 @@ export default function MailScreen({ route, active }: ScreenProps) {
             {t('mail.new')}
           </Button>
         }
-        tabs={
-          <TabsList>
+        lead={
+          <TabsList className="border-b-0">
             <TabsTrigger value="drafts" count={drafts.length}>
               {t('mail.tab_drafts')}
             </TabsTrigger>
@@ -68,7 +68,7 @@ export default function MailScreen({ route, active }: ScreenProps) {
             <TabsTrigger value="sent">{t('mail.tab_sent')}</TabsTrigger>
           </TabsList>
         }
-      />
+      >
       {unconnected ? (
         <EmptyState
           className="flex-1"
@@ -154,6 +154,7 @@ export default function MailScreen({ route, active }: ScreenProps) {
         />
       ) : null}
       {compose ? <Composer key={compose.row?.id ?? compose.reply?.id ?? 'new'} target={compose} senders={senders} onClose={() => setCompose(null)} /> : null}
+      </Screen>
     </Tabs>
   )
 }

@@ -6,7 +6,7 @@ import * as React from 'react'
 import { openUrl } from '../../api'
 import type { Agenda, AgendaItem, Item, LiveKind, TurnItem } from '../../api-types'
 import { getLang, hhmm, localDay, shortDate, t as tt, useT } from '../../i18n'
-import { ScreenHeader } from '../../parts/screen-header'
+import { Screen } from '../../parts/screen'
 import { ScrumEditor } from '../../parts/scrum'
 import { LiveBadge, sourceName, StatusIcon } from '../../parts/task'
 import { shellAction } from '../../shell/actions'
@@ -68,15 +68,14 @@ export default function TodayScreen({ active }: ScreenProps) {
   const dateLabel = new Date().toLocaleDateString(getLang(), { month: 'long', day: 'numeric', weekday: 'long' })
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <ScreenHeader
-        title={dateLabel}
-        actions={
-          <IconButton label={t('common.refresh')} onClick={reload}>
-            <RefreshCw />
-          </IconButton>
-        }
-      />
+    <Screen
+      title={dateLabel}
+      actions={
+        <IconButton label={t('common.refresh')} onClick={reload}>
+          <RefreshCw />
+        </IconButton>
+      }
+    >
       <ScrollArea className="flex-1">
         <div className="flex flex-col gap-5 px-6 pt-4 pb-8">
           {today.error || turn.error ? <ErrorLine onRetry={reload} retryLabel={t('common.retry')}>{t('common.load_failed')}</ErrorLine> : null}
@@ -111,7 +110,7 @@ export default function TodayScreen({ active }: ScreenProps) {
           )}
         </div>
       </ScrollArea>
-    </div>
+    </Screen>
   )
 }
 

@@ -73,6 +73,14 @@
   --spacing-nav: 216px;
   /* 창 맨 위 heading 높이 (사이드바의 macOS 창 단추 자리도 같은 높이) */
   --spacing-heading: 40px;
+  /* 화면 한 장의 틀 (ScreenFrame): 제목 줄 높이는 모든 화면이 같다 · 본문 좌우 여백 */
+  --spacing-screen-head: 56px;
+  --spacing-screen-x: 24px;
+  /* 본문 위에 떠 있는 입력: 최대 폭 · 본문 아래에서 띄우는 간격 · 글 칸 최대 높이 · 본문이 그 뒤로 가려지지 않게 두는 아래 여백 */
+  --spacing-float: 720px;
+  --spacing-float-gap: 16px;
+  --spacing-float-text: 200px;
+  --spacing-float-clear: 152px;
   --spacing-pane-xs: 232px;
   --spacing-pane-sm: 248px;
   --spacing-pane-md: 264px;
@@ -144,6 +152,14 @@
   }
   ::-webkit-scrollbar-track {
     background: transparent;
+  }
+}
+
+/* 옆으로 넘기되 스크롤 막대는 그리지 않는다 (제목 줄의 탭 · 거르기 자리) */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
 

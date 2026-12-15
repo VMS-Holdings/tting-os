@@ -6,7 +6,7 @@ import { revealPath } from '../../api'
 import type { FolderRow, Item, ProjectInfo, TaskStatus } from '../../api-types'
 import { useT } from '../../i18n'
 import { MergeBar, useMerge } from '../../parts/merge'
-import { HEAD_LABEL, ScreenHeader } from '../../parts/screen-header'
+import { HEAD_LABEL, Screen } from '../../parts/screen'
 import { statusLabel } from '../../parts/task'
 import { tildePath } from '../../parts/place'
 import { onCommand, shellAction } from '../../shell/actions'
@@ -125,21 +125,19 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
 
   if (tree.error || tasks.error)
     return (
-      <div className="flex h-full min-h-0 flex-col">
-        <ScreenHeader title={workspace ?? t('shell.view_explorer')} />
+      <Screen title={workspace ?? t('shell.view_explorer')}>
         <div className="px-6 py-4">
           <ErrorLine onRetry={reload} retryLabel={t('common.retry')}>
             {t('common.load_failed')}: {tree.error ?? tasks.error}
           </ErrorLine>
         </div>
-      </div>
+      </Screen>
     )
   if (!m)
     return (
-      <div className="flex h-full min-h-0 flex-col">
-        <ScreenHeader title={workspace ?? t('shell.view_explorer')} />
+      <Screen title={workspace ?? t('shell.view_explorer')}>
         <SkeletonList className="px-6 py-4" rows={6} />
-      </div>
+      </Screen>
     )
 
   const entries = m.entries(loc)
@@ -379,34 +377,32 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col" data-explorer={containerKey(loc)} data-explorer-view={loc.view}>
-      <ScreenHeader
-        room="busy"
-        title={<Crumbs aria-label={t('explorer.path')} items={crumbs} />}
-        actions={
-          <>
-            <Segmented<ViewMode>
-              aria-label={t('explorer.view')}
-              value={mode}
-              onChange={pickMode}
-              options={[
-                { value: 'icons', label: t('explorer.view_icons') },
-                { value: 'list', label: t('explorer.view_list') },
-              ]}
-            />
-            <Button disabled={!canCreate} aria-label={t('explorer.new_folder')} onClick={() => setDialog({ kind: 'new', parent: loc.folder })} data-testid="new-folder">
-              <FolderPlus />
-              <span className={HEAD_LABEL.busy}>{t('explorer.new_folder')}</span>
+    <Screen data-explorer={containerKey(loc)} data-explorer-view={loc.view}
+      title={<Crumbs aria-label={t('explorer.path')} items={crumbs} />}
+      actions={
+        <>
+          <Segmented<ViewMode>
+            aria-label={t('explorer.view')}
+            value={mode}
+            onChange={pickMode}
+            options={[
+              { value: 'icons', label: t('explorer.view_icons') },
+              { value: 'list', label: t('explorer.view_list') },
+            ]}
+          />
+          <Button disabled={!canCreate} aria-label={t('explorer.new_folder')} onClick={() => setDialog({ kind: 'new', parent: loc.folder })} data-testid="new-folder">
+            <FolderPlus />
+            <span className={HEAD_LABEL}>{t('explorer.new_folder')}</span>
+          </Button>
+          {atTop ? (
+            <Button aria-label={t('explorer.new_project')} onClick={() => shellAction('new_project')} data-testid="new-project">
+              <FolderGit2 />
+              <span className={HEAD_LABEL}>{t('explorer.new_project')}</span>
             </Button>
-            {atTop ? (
-              <Button aria-label={t('explorer.new_project')} onClick={() => shellAction('new_project')} data-testid="new-project">
-                <FolderGit2 />
-                <span className={HEAD_LABEL.busy}>{t('explorer.new_project')}</span>
-              </Button>
-            ) : null}
-          </>
-        }
-      />
+          ) : null}
+        </>
+      }
+    >
       {atTop && projectList.data && projects.size === 0 ? (
         <div className="px-6 pt-3">
           <Banner
@@ -492,7 +488,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
           onConfirm={() => (confirm.run(), setConfirm(null))}
         />
       ) : null}
-    </div>
+    </Screen>
   )
 }
 

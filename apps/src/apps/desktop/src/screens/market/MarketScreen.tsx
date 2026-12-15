@@ -25,9 +25,9 @@ import {
   Switch,
   toast,
 } from '@tting-os/ui'
-import { ArrowLeft, PackageOpen, Search, SlidersHorizontal, Store } from 'lucide-react'
+import { ArrowLeft, LogOut, PackageOpen, Search, SlidersHorizontal, Store } from 'lucide-react'
 import * as React from 'react'
-import { ScreenHeader } from '../../parts/screen-header'
+import { HEAD_LABEL_BUSY, Screen } from '../../parts/screen'
 import { fixtureMode, openUrl, revealPath } from '../../api'
 import type { MarketDetail, MarketQuery, MarketRun, SkuCard, SkuKind } from '../../api-types'
 import { ago, getLang, tKey, useT } from '../../i18n'
@@ -56,40 +56,41 @@ export default function MarketScreen({ route, active }: ScreenProps) {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <ScreenHeader
-        title={t('market.title')}
-        description={t('market.description')}
-        actions={
-          <>
-            {signedIn ? (
-              <>
-                <Badge tone="outline">{t('market.signed_in_as', { who: status.data?.identity ?? 'tting' })}</Badge>
-                <Button variant="ghost" onClick={() => void act('tting.sign_out', {})}>
-                  {t('market.sign_out')}
-                </Button>
-              </>
-            ) : (
-              <Button onClick={() => void signIn()}>
-                {t('market.sign_in')}
+    <Screen
+      title={t('market.title')}
+      description={t('market.description')}
+      actions={
+        <>
+          {signedIn ? (
+            <>
+              <Badge tone="outline" className="hidden @7xl/head:inline-flex">
+                {t('market.signed_in_as', { who: status.data?.identity ?? 'tting' })}
+              </Badge>
+              <Button variant="ghost" aria-label={t('market.sign_out')} onClick={() => void act('tting.sign_out', {})}>
+                <LogOut />
+                <span className={HEAD_LABEL_BUSY}>{t('market.sign_out')}</span>
               </Button>
-            )}
-            <RunSettings />
-            <PluginSections at="market" />
-          </>
-        }
-        tabs={
-          route.key ? undefined : (
-            <Segmented
-              aria-label={t('market.title')}
-              value={tab}
-              onChange={(v) => go({ screen: 'market', tab: v })}
-              options={TABS.map((v) => ({ value: v, label: t(`market.tab.${v}`) }))}
-              className="mb-2"
-            />
-          )
-        }
-      />
+            </>
+          ) : (
+            <Button onClick={() => void signIn()}>
+              {t('market.sign_in')}
+            </Button>
+          )}
+          <RunSettings />
+          <PluginSections at="market" />
+        </>
+      }
+      lead={
+        route.key ? undefined : (
+          <Segmented
+            aria-label={t('market.title')}
+            value={tab}
+            onChange={(v) => go({ screen: 'market', tab: v })}
+            options={TABS.map((v) => ({ value: v, label: t(`market.tab.${v}`) }))}
+          />
+        )
+      }
+    >
       {status.data?.state === 'needs_reauth' ? (
         <Banner tone="warn" className="m-2">
           {t('market.needs_reauth')}
@@ -106,7 +107,7 @@ export default function MarketScreen({ route, active }: ScreenProps) {
           <Mine active={active} />
         )}
       </ScrollArea>
-    </div>
+    </Screen>
   )
 }
 
