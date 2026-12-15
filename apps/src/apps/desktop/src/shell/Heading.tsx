@@ -32,7 +32,9 @@ export function Heading({ route, children }: { route: Route; children?: React.Re
         </Badge>
       ) : null}
       <div className="flex-1" />
-      {children}
+      <div data-tour="heading-status" className="flex shrink-0 items-center gap-1">
+        {children}
+      </div>
     </header>
   )
 }

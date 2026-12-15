@@ -22,6 +22,7 @@ export const TOUR_STEPS: TourStep[] = [
   { id: 'tasks', target: 'tasks-views', view: 'tasks', title: 'shell.tour_tasks_title', body: 'shell.tour_tasks_body' },
   { id: 'chatting', target: 'rooms-list', view: 'chatting', title: 'shell.tour_chatting_title', body: 'shell.tour_chatting_body' },
   { id: 'explorer', target: 'side-nav', view: 'explorer', title: 'shell.tour_explorer_title', body: 'shell.tour_explorer_body' },
+  { id: 'status', target: 'heading-status', title: 'shell.tour_status_title', body: 'shell.tour_status_body' },
   { id: 'search', target: 'search', title: 'shell.tour_search_title', body: 'shell.tour_search_body' },
   { id: 'settings', target: 'settings', title: 'shell.tour_settings_title', body: 'shell.tour_settings_body' },
   { id: 'help', target: 'help', title: 'shell.tour_help_title', body: 'shell.tour_help_body' },

@@ -107,5 +107,7 @@
   "notices_empty": "Aucune notification.",
   "notices_read_all": "Tout marquer comme lu",
   "notices_settings": "Réglages des notifications",
-  "notices_unread_one": "Non lu"
+  "notices_unread_one": "Non lu",
+  "tour_status_title": "Ce qui se passe",
+  "tour_status_body": "Les travaux en cours, l’utilisation de l’IA et les notifications restent ici sur tous les écrans. Cliquez sur Travaux ou sur la cloche pour ouvrir la liste, et survolez un anneau pour voir les limites."
 }

@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests && node ../../modules/ui/scripts/check-tokens.mjs src",
     "tauri": "tauri",
-    "e2e": "vite build && vite build -c e2e/vite.config.ts && playwright test"
+    "e2e": "vite build && vite build -c e2e/vite.config.ts && playwright test",
+    "docs:shoot": "vite build && vite build -c e2e/vite.config.ts && DOCS_SHOOT=1 playwright test e2e/docs.spec.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

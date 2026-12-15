@@ -107,5 +107,7 @@
   "notices_empty": "알림이 없어요.",
   "notices_read_all": "모두 읽음",
   "notices_settings": "알림 설정",
-  "notices_unread_one": "안 읽음"
+  "notices_unread_one": "안 읽음",
+  "tour_status_title": "지금 벌어지는 일",
+  "tour_status_body": "진행 중인 작업 · AI 사용량 · 알림은 어느 화면에서나 여기 있어요. 작업과 종은 눌러서 목록을 열고, 고리에 커서를 올리면 한도가 보여요."
 }

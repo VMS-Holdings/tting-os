@@ -107,5 +107,7 @@
   "notices_empty": "没有通知。",
   "notices_read_all": "全部标为已读",
   "notices_settings": "通知设置",
-  "notices_unread_one": "未读"
+  "notices_unread_one": "未读",
+  "tour_status_title": "正在发生的事",
+  "tour_status_body": "进行中的工作、AI 用量和通知在每个页面都在这里。点击“工作”或铃铛打开列表，把光标移到圆环上可查看限额。"
 }

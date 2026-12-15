@@ -1,0 +1,46 @@
+{
+  "width": 1280,
+  "height": 800,
+  "marks": [
+    {
+      "box": [
+        237,
+        49,
+        535,
+        25
+      ],
+      "kind": "look",
+      "label": "Count and filters"
+    },
+    {
+      "box": [
+        779,
+        48,
+        132,
+        27
+      ],
+      "kind": "look",
+      "label": "Views"
+    },
+    {
+      "box": [
+        665,
+        220,
+        94,
+        18
+      ],
+      "kind": "look",
+      "label": "Waiting for you"
+    },
+    {
+      "box": [
+        243,
+        449,
+        186,
+        25
+      ],
+      "kind": "press",
+      "label": "Add a task here"
+    }
+  ]
+}

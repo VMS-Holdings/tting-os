@@ -1,0 +1,71 @@
+// 앱 안 문서의 그림. 평소에는 표시할 요소가 보이는지만 보고, `DOCS_SHOOT=1` 이면 고정 자료 화면을 찍어 그림과 표시 자리(JSON)를 덮어쓴다.
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+const APP = 'http://127.0.0.1:4803'
+const SHOOT = process.env.DOCS_SHOOT === '1'
+const OUT = fileURLToPath(new URL('../../../../docs/getting-started/shots/', import.meta.url))
+const SIZE = { width: 1280, height: 800 }
+const MAX_BYTES = 500_000
+
+const LABELS = {
+  en: { side: 'Side navigation', tabs: 'Tabs', status: 'Work · AI usage · notifications', actions: 'Search · Merge tasks · New task', filters: 'Count and filters', views: 'Views', add: 'Add a task here', badge: 'Waiting for you' },
+  ko: { side: 'side navigation', tabs: '탭', status: '작업 · AI 사용량 · 알림', actions: '검색 · 할 일 합치기 · 새 할 일', filters: '개수와 거르기', views: '보기 전환', add: '이 칸에 할 일 적기', badge: '내 답을 기다림' },
+  ja: { side: 'サイドナビゲーション', tabs: 'タブ', status: '作業 · AI 使用量 · 通知', actions: '検索 · タスクを統合 · 新しいタスク', filters: '件数とフィルター', views: 'ビュー切り替え', add: 'この列にタスクを追加', badge: '回答待ち' },
+} as const
+type Lang = keyof typeof LABELS
+type Label = keyof (typeof LABELS)['en']
+
+interface Mark {
+  at: (page: Page) => Locator
+  kind: 'press' | 'look'
+  label: Label
+}
+
+const board = (page: Page) => page.frameLocator('[data-screen="tasks"] iframe')
+
+const SHOTS: { name: string; hash: string; marks: Mark[] }[] = [
+  {
+    name: 'layout',
+    hash: 'today',
+    marks: [
+      { at: (p) => p.locator('[data-tour="side-nav"]'), kind: 'look', label: 'side' },
+      { at: (p) => p.locator('[data-tour="views"]'), kind: 'look', label: 'tabs' },
+      { at: (p) => p.locator('[data-tour="heading-status"]'), kind: 'look', label: 'status' },
+      { at: (p) => p.frameLocator('[data-screen="today"] iframe').locator('[data-shell-actions]'), kind: 'press', label: 'actions' },
+    ],
+  },
+  {
+    name: 'tasks',
+    hash: 'tasks',
+    marks: [
+      { at: (p) => p.locator('[data-tasks-bar] > div').first(), kind: 'look', label: 'filters' },
+      { at: (p) => p.locator('[data-tour="tasks-views"]'), kind: 'look', label: 'views' },
+      { at: (p) => board(p).locator('[data-live="approval"]').first(), kind: 'look', label: 'badge' },
+      { at: (p) => board(p).getByTestId('column-add').first(), kind: 'press', label: 'add' },
+    ],
+  },
+]
+
+for (const lang of Object.keys(LABELS) as Lang[])
+  for (const shot of SHOTS)
+    test(`guide picture: ${shot.name} (${lang})`, async ({ page }) => {
+      await page.setViewportSize(SIZE)
+      await page.goto(`${APP}/?lang=${lang}&theme=light#/${shot.hash}`)
+      await expect(page.locator('html')).toHaveAttribute('lang', lang)
+      const marks = []
+      for (const m of shot.marks) {
+        const el = m.at(page)
+        await expect(el, m.label).toBeVisible()
+        const b = (await el.boundingBox())!
+        marks.push({ box: [b.x, b.y, b.width, b.height].map(Math.round), kind: m.kind, label: LABELS[lang][m.label] })
+      }
+      expect(marks.filter((m) => m.kind === 'press')).toHaveLength(1)
+      if (!SHOOT) return
+      mkdirSync(OUT, { recursive: true })
+      const png = `${OUT}${shot.name}.${lang}.png`
+      await page.screenshot({ path: png, scale: 'css' })
+      expect(statSync(png).size).toBeLessThan(MAX_BYTES)
+      writeFileSync(`${OUT}${shot.name}.${lang}.json`, `${JSON.stringify({ ...SIZE, marks }, null, 2)}\n`)
+    })
