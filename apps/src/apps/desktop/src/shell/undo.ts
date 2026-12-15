@@ -13,7 +13,7 @@ const MAX_UNDO = 20
 const stack: UndoEntry[] = []
 
 /** 작업을 기록하고 되돌리기 토스트를 띄운다 */
-function pushUndo(label: string, undo: UndoEntry['undo']): void {
+export function pushUndo(label: string, undo: UndoEntry['undo']): void {
   stack.push({ label, undo })
   if (stack.length > MAX_UNDO) stack.shift()
   toast(label, { level: 'ok', action: { label: `${t('common.undo')} (z)`, onClick: () => void undoLast() } })

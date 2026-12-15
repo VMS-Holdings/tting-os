@@ -808,7 +808,10 @@
       "chat.activity_field_project",
       "chat.activity_field_priority",
       "chat.activity_field_due",
-      "chat.activity_field_tags"
+      "chat.activity_field_tags",
+      "plugins.files.drop_here",
+      "plugins.files.refused",
+      "server.error.plugin_no_files"
     ],
     "es": [
       "batch.jobs",
@@ -1617,7 +1620,10 @@
       "chat.activity_field_project",
       "chat.activity_field_priority",
       "chat.activity_field_due",
-      "chat.activity_field_tags"
+      "chat.activity_field_tags",
+      "plugins.files.drop_here",
+      "plugins.files.refused",
+      "server.error.plugin_no_files"
     ],
     "fr": [
       "batch.jobs",
@@ -2426,7 +2432,10 @@
       "chat.activity_field_project",
       "chat.activity_field_priority",
       "chat.activity_field_due",
-      "chat.activity_field_tags"
+      "chat.activity_field_tags",
+      "plugins.files.drop_here",
+      "plugins.files.refused",
+      "server.error.plugin_no_files"
     ],
     "pt-BR": [
       "batch.jobs",
@@ -3235,7 +3244,10 @@
       "chat.activity_field_project",
       "chat.activity_field_priority",
       "chat.activity_field_due",
-      "chat.activity_field_tags"
+      "chat.activity_field_tags",
+      "plugins.files.drop_here",
+      "plugins.files.refused",
+      "server.error.plugin_no_files"
     ],
     "ja": [
       "people.title",
@@ -3352,7 +3364,10 @@
       "chat.activity_field_project",
       "chat.activity_field_priority",
       "chat.activity_field_due",
-      "chat.activity_field_tags"
+      "chat.activity_field_tags",
+      "plugins.files.drop_here",
+      "plugins.files.refused",
+      "server.error.plugin_no_files"
     ]
   }
 }

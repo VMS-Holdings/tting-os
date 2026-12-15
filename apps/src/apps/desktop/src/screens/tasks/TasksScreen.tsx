@@ -1,14 +1,10 @@
-// Tasks: 전체 할 일 목록/보드 · 상태 탭 · 주제 필터 · 검색 · 합치기 모드
+// Tasks: 상태 탭 · 주제 필터 · 검색과 보기 자리 `tasks.view`. 내장 목록 · 보드도 플러그인 보기 칸으로 그린다 (04 §5-2)
 import {
   Button,
-  Card,
-  Checkbox,
   EmptyState,
   ErrorLine,
   FilterChip,
   Input,
-  KanbanColumn,
-  ListRow,
   Menu,
   MenuContent,
   MenuLabel,
@@ -16,8 +12,6 @@ import {
   MenuRadioItem,
   MenuTrigger,
   PageHeader,
-  ScrollArea,
-  Section,
   Segmented,
   SkeletonList,
   Tabs,
@@ -26,20 +20,21 @@ import {
   Toolbar,
   cn,
 } from '@tting-os/ui'
-import { ChevronDown, Folder, GitMerge, KanbanSquare, ListChecks, Puzzle, Search } from 'lucide-react'
+import { ChevronDown, Folder, KanbanSquare, ListChecks, Puzzle, Search } from 'lucide-react'
 import * as React from 'react'
 import { fixtureMode } from '../../api'
-import { TASK_STATUSES, type Item, type PluginView, type TaskStatus } from '../../api-types'
-import { ago, useT } from '../../i18n'
-import { type MergeCard, MergeBar, useMerge } from '../../parts/merge'
-import { moveTask, StatusIcon, statusLabel, StatusName, TaskCard, TaskMenu, TaskMeta } from '../../parts/task'
+import { TASK_STATUSES, type PluginView, type TaskStatus } from '../../api-types'
+import { useT } from '../../i18n'
+import { usePluginDrag } from '../../parts/plugin-drag'
 import { PluginFrame } from '../../parts/plugin-frame'
+import { statusLabel } from '../../parts/task'
 import { act, useLatest } from '../../shell/data'
-import { go, type ScreenProps, taskRoute } from '../../shell/nav'
+import type { ScreenProps } from '../../shell/nav'
+import { pushUndo } from '../../shell/undo'
 import { useWorkspace } from '../../shell/workspace'
 import { slotTabs } from '../plugins/model'
+import { matchTasks, tabOf, topicOf, visibleTasks, type TaskTab } from './filter'
 
-type Tab = 'all' | TaskStatus
 const SLOT = 'tasks.view'
 const VIEW_KEY = 'tting-os.tasks.view'
 const LIST = 'window.list'
@@ -60,8 +55,6 @@ function viewIcon(v: PluginView) {
   return v.icon === 'folder' ? <Folder data-testid={`view-${v.key}`} /> : <Puzzle data-testid={`view-${v.key}`} />
 }
 
-const topicOf = (i: Item) => (typeof i.meta.topic === 'string' && i.meta.topic ? i.meta.topic : null)
-
 export default function TasksScreen({ active }: ScreenProps) {
   const t = useT()
   const tasks = useLatest('app.tasks', {}, { active, scopes: ['tasks'] })
@@ -69,10 +62,9 @@ export default function TasksScreen({ active }: ScreenProps) {
   const tabs = React.useMemo(() => slotTabs(views.data), [views.data])
   const [picked, setView] = React.useState<string>(storedView)
   const workspace = useWorkspace()
-  const [tab, setTab] = React.useState<Tab>('all')
+  const [tab, setTab] = React.useState<TaskTab>('all')
   const [topic, setTopic] = React.useState<string | null>(null)
   const [q, setQ] = React.useState('')
-  const merge = useMerge()
 
   React.useEffect(() => {
     try {
@@ -81,11 +73,10 @@ export default function TasksScreen({ active }: ScreenProps) {
       /* 못 저장해도 이번 실행에는 쓴다 */
     }
   }, [picked])
-  const current = tabs.find((x) => x.tab.key === picked || x.base.key === picked)?.tab
-  const view = current?.key ?? (picked === BOARD ? BOARD : LIST)
-  const pluginView = current && !current.builtin ? current : null
+  const options = tabs.length ? tabs.map((x) => x.tab) : FALLBACK_TABS(t)
+  const view = options.find((v) => v.key === picked) ?? tabs.find((x) => x.base.key === picked)?.tab ?? options[0]!
 
-  const all = React.useMemo(() => (tasks.data?.items ?? []).filter((i) => i.status !== 'canceled'), [tasks.data])
+  const all = React.useMemo(() => visibleTasks(tasks.data?.items ?? []), [tasks.data])
   const topics = React.useMemo(() => {
     const m = new Map<string, number>()
     for (const i of all) {
@@ -95,23 +86,9 @@ export default function TasksScreen({ active }: ScreenProps) {
     return [...m.entries()].sort((a, b) => b[1] - a[1])
   }, [all])
 
-  // 탭 · 주제 · 검색어 거르기 (탭 수는 탭을 빼고 센다)
   const needle = q.trim().toLowerCase()
-  const base = all.filter(
-    (i) =>
-      (!topic || topicOf(i) === topic) &&
-      (!needle || (i.title ?? '').toLowerCase().includes(needle) || (i.body ?? '').toLowerCase().includes(needle) || i.ref.toLowerCase().includes(needle)),
-  )
-  const shown = tab === 'all' ? base : base.filter((i) => i.status === tab)
+  const base = matchTasks(all, q, topic)
   const countOf = (s: TaskStatus) => base.filter((i) => i.status === s).length
-
-  const onDrop = (col: TaskStatus) => (ref: string) => {
-    const it = all.find((i) => i.ref === ref)
-    if (!it || it.status === col) return
-    tasks.set((p) => (p ? { items: p.items.map((x) => (x.ref === ref ? { ...x, status: col } : x)) } : p))
-    void moveTask(it, col).then(tasks.reload)
-  }
-
   const filtered = !!topic || !!needle
   const context = React.useMemo(() => ({ workspace, q: needle, status: tab, topic }), [workspace, needle, tab, topic])
   const swappable = tabs.filter((x) => x.candidates.length > 0)
@@ -123,33 +100,20 @@ export default function TasksScreen({ active }: ScreenProps) {
         description={t('tasks.description', { n: all.length })}
         actions={
           <>
-            {pluginView ? null : (
-              <Button size="sm" variant={merge.on ? 'accent' : 'secondary'} onClick={merge.on ? merge.stop : merge.start}>
-                <GitMerge />
-                {t('tasks.merge_mode')}
-              </Button>
-            )}
             <span data-tour="tasks-views" className="inline-flex">
-              <Segmented<string>
-                aria-label={t('tasks.view')}
-                value={view}
-                onChange={setView}
-                options={(tabs.length ? tabs.map((x) => x.tab) : FALLBACK_TABS(t)).map((v) => ({ value: v.key, label: v.label, icon: viewIcon(v) }))}
-              />
+              <Segmented<string> aria-label={t('tasks.view')} value={view.key} onChange={setView} options={options.map((v) => ({ value: v.key, label: v.label, icon: viewIcon(v) }))} />
             </span>
             {swappable.length ? <ViewChooser rows={swappable} onDone={views.reload} /> : null}
           </>
         }
         tabs={
-          <Tabs value={tab} onValueChange={(v) => setTab(v === 'all' ? 'all' : (TASK_STATUSES.find((c) => c === v) ?? 'all'))}>
+          <Tabs value={tab} onValueChange={(v) => setTab(tabOf(v))}>
             <TabsList className="border-b-0">
               <TabsTrigger value="all" count={base.length}>
                 {t('tasks.all')}
               </TabsTrigger>
               {TASK_STATUSES.map((s) => (
-                <TabsTrigger key={s} value={s} count={countOf(s)}>
-                  {statusLabel(s)}
-                </TabsTrigger>
+                <StatusTab key={s} status={s} count={countOf(s)} />
               ))}
             </TabsList>
           </Tabs>
@@ -176,79 +140,59 @@ export default function TasksScreen({ active }: ScreenProps) {
             {tp}
           </FilterChip>
         ))}
+        {filtered ? (
+          <Button size="sm" variant="ghost" className="ml-auto" onClick={() => (setTopic(null), setQ(''))}>
+            {t('tasks.clear_filters')}
+          </Button>
+        ) : null}
       </Toolbar>
-
-      {pluginView ? (
-        <PluginViewFrame view={pluginView} active={active} context={context} />
-      ) : merge.on ? (
+      {tasks.error ? (
         <div className="px-6 pt-3">
-          <MergeBar m={merge} items={all} onDone={tasks.reload} />
-        </div>
-      ) : null}
-
-      {pluginView ? null : tasks.error ? (
-        <div className="px-6 py-4">
           <ErrorLine onRetry={tasks.reload} retryLabel={t('common.retry')}>
             {t('common.load_failed')}: {tasks.error}
           </ErrorLine>
         </div>
-      ) : !tasks.data ? (
-        <div className="px-6 py-4">
-          <SkeletonList rows={8} />
-        </div>
-      ) : view === 'board' ? (
-        <div className={cn('grid min-h-0 flex-1 gap-2 px-6 py-4', tab === 'all' ? 'grid-cols-6' : 'max-w-page-read grid-cols-1')}>
-          {TASK_STATUSES.filter((c) => tab === 'all' || c === tab).map((col) => {
-            const items = shown.filter((i) => i.status === col)
-            return (
-              <KanbanColumn
-                key={col}
-                title={<StatusName status={col} />}
-                count={items.length}
-                onDropRef={merge.on ? undefined : onDrop(col)}
-                empty={t('tasks.column_empty')}
-                className={tab === 'all' ? undefined : 'col-span-2'}
-              >
-                {items.map((it) => (
-                  <TaskCard key={it.ref} item={it} merge={merge.cardProps(it)} />
-                ))}
-              </KanbanColumn>
-            )
-          })}
-        </div>
-      ) : shown.length === 0 ? (
-        <EmptyState
-          icon={<ListChecks />}
-          title={t('tasks.empty')}
-          description={t('tasks.empty_desc')}
-          action={
-            filtered ? (
-              <Button size="sm" onClick={() => (setTopic(null), setQ(''))}>
-                {t('tasks.clear_filters')}
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="mx-auto flex max-w-page-wide flex-col gap-4 px-6 py-5">
-            {(tab === 'all' ? TASK_STATUSES : [tab]).map((col) => {
-              const items = shown.filter((i) => i.status === col)
-              if (!items.length) return null
-              return (
-                <Section key={col} title={<StatusName status={col} />} count={items.length}>
-                  <Card className="p-1">
-                    {items.map((it) => (
-                      <TaskRow key={it.ref} item={it} merge={merge.cardProps(it)} />
-                    ))}
-                  </Card>
-                </Section>
-              )
-            })}
-          </div>
-        </ScrollArea>
-      )}
+      ) : null}
+      <PluginViewFrame view={view} active={active} context={context} />
     </div>
+  )
+}
+
+/** 상태 탭. 플러그인 칸에서 끌어 나온 할 일을 놓으면 그 플러그인 권한으로 옮긴다 */
+function StatusTab({ status, count }: { status: TaskStatus; count: number }) {
+  const t = useT()
+  const drag = usePluginDrag()
+  const [over, setOver] = React.useState(false)
+  const target = drag?.ref ? drag : null
+  const drop = async () => {
+    setOver(false)
+    if (!target?.ref) return
+    const r = await act('plugins.host_call', { id: target.plugin, method: 'app.move', args: { ref: target.ref, status } })
+    if (r === undefined) return
+    const ref = target.ref
+    pushUndo(t('common.moved', { status: statusLabel(status) }), () => act('plugins.host_call', { id: target.plugin, method: 'app.undo', args: { ref } }))
+  }
+  return (
+    <TabsTrigger
+      value={status}
+      count={count}
+      data-drop-status={target ? status : undefined}
+      className={cn(target && 'rounded-sm outline-1 outline-dashed outline-line', over && 'bg-selected outline-ring')}
+      onDragOver={(e) => {
+        if (!target) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+        if (!over) setOver(true)
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        if (!target) return
+        e.preventDefault()
+        void drop()
+      }}
+    >
+      {statusLabel(status)}
+    </TabsTrigger>
   )
 }
 
@@ -302,43 +246,10 @@ function PluginViewFrame({ view, active, context }: { view: PluginView; active: 
       </div>
     )
   if (!frame.data) return <SkeletonList className="px-6 py-4" rows={6} />
-  if (fixtureMode) return <EmptyState icon={<Puzzle />} title={view.label} description={t('plugins.frame_fixture')} />
+  if (fixtureMode && !frame.data.builtin) return <EmptyState icon={<Puzzle />} title={view.label} description={t('plugins.frame_fixture')} />
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-plugin-view={view.key}>
-      <PluginFrame info={frame.data} active={active} route={route} context={context} />
+      <PluginFrame key={frame.data.id} info={frame.data} active={active} route={route} context={context} />
     </div>
-  )
-}
-
-/** 목록 한 줄: 제목 · 메타 · ref · 갱신 · ⋯ */
-function TaskRow({ item, merge }: { item: Item; merge?: MergeCard }) {
-  const t = useT()
-  return (
-    <ListRow
-      leading={
-        merge ? (
-          <span onClick={(e) => e.stopPropagation()}>
-            <Checkbox checked={merge.checked} onCheckedChange={merge.onToggle} aria-label={item.title ?? item.ref} />
-          </span>
-        ) : (
-          <StatusIcon status={item.status} />
-        )
-      }
-      selected={merge?.keep}
-      title={item.title ?? t('tasks.untitled')}
-      subtitle={
-        <span className="inline-flex min-w-0 items-center gap-2">
-          <TaskMeta item={item} />
-        </span>
-      }
-      meta={
-        <>
-          <span className="font-mono text-min">{item.ref}</span>
-          <span className="w-16 text-right">{ago(item.updated_at)}</span>
-        </>
-      }
-      actions={merge ? undefined : <TaskMenu item={item} />}
-      onClick={() => (merge ? merge.onToggle() : go(taskRoute(item.ref)))}
-    />
   )
 }

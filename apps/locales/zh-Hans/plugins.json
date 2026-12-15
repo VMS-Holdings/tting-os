@@ -122,5 +122,7 @@
   "scope.app_delete": "删除任务",
   "scope.runs_start": "启动 Run",
   "scope.outputs_release": "发送输出",
-  "scope.network": "网络"
+  "scope.network": "网络",
+  "files.drop_here": "将文件放到 {name}",
+  "files.refused": "{name} 不接收文件"
 }

@@ -119,5 +119,6 @@
   "error.note_image_too_big": "图片最大 {mb} MB。",
   "error.plugin_forbidden": "{id} 插件无权执行此操作({reason})。",
   "error.plugin_grant_invalid": "{scope} 不能这样设置。",
-  "error.plugin_view_invalid": "该视图不能替代 {view}。"
+  "error.plugin_view_invalid": "该视图不能替代 {view}。",
+  "error.plugin_no_files": "{id} 插件不接收文件(需要 filesystem data 权限)。"
 }

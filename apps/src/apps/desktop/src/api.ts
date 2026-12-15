@@ -165,6 +165,7 @@ interface Methods {
   'plugins.permissions': [{ id: string }, { items: T.PluginGrant[] }]
   'plugins.grant': [{ id: string; scope: string; state: T.PluginGrantState | null }, Ok]
   'plugins.host_call': [{ id: string; method: string; args?: unknown }, unknown]
+  'plugins.drop_target': [{ id: string; name: string }, { path: string }]
 }
 
 export type Method = keyof Methods
@@ -385,4 +386,17 @@ export async function tutorialSet(t: TutorialState): Promise<void> {
     return
   }
   await shell('tutorial_set', { state: t.state, step: t.step })
+}
+
+/** Finder 에서 끈 파일을 플러그인 데이터 폴더에 둔다. 웹뷰가 경로를 주지 않아 내용을 보낸다 */
+export async function dropFile(plugin: string, file: File): Promise<T.DroppedFile> {
+  if (fixtureMode) return { path: `/fixture/plugins/${plugin}/drops/${file.name}`, name: file.name, size: file.size }
+  if (!inTauri) throw new CallError({ code: 'unavailable', message: 'desktop only' })
+  const { invoke } = await import('@tauri-apps/api/core')
+  const body = new Uint8Array(await file.arrayBuffer())
+  const env = await invoke<Envelope>('plugin_drop_file', body, {
+    headers: { 'x-tting-os-plugin': encodeURIComponent(plugin), 'x-tting-os-name': encodeURIComponent(file.name) },
+  })
+  if (!env.ok) throw new CallError(env.error)
+  return env.value as T.DroppedFile
 }

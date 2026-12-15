@@ -1,10 +1,13 @@
 // 플러그인 iframe 과 셸 사이의 postMessage 다리. 플러그인은 칸 안만 그리고, 메뉴 · 확인 창 · 끌기 미리보기는 셸이 그린다.
-import { AlertDialog, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, pluginTokensCss, toast } from '@tting-os/ui'
+import { AlertDialog, cn, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, pluginTokensCss, toast } from '@tting-os/ui'
+import { FileUp } from 'lucide-react'
 import * as React from 'react'
-import { call, errorText, liveBrowser, openUrl } from '../api'
-import type { PluginFrameInfo } from '../api-types'
+import { call, dropFile, errorText, liveBrowser, openUrl } from '../api'
+import type { DroppedFile, PluginFrameInfo } from '../api-types'
 import { useT } from '../i18n'
-import { eventScope, frameSrc } from '../screens/plugins/model'
+import { pushUndo } from '../shell/undo'
+import { setPluginDrag, useFileDrag } from './plugin-drag'
+import { eventScope, frameSrc, isShellKey } from '../screens/plugins/model'
 import { useSettings } from '../screens/settings/useSettings'
 import { useServerEvent } from '../shell/data'
 import { fromTarget, go, taskRoute } from '../shell/nav'
@@ -27,6 +30,8 @@ const at = (x: number, y: number) => (el: HTMLElement | null) => {
 }
 
 const clip = (v: unknown, n = LABEL_MAX) => String(v ?? '').slice(0, n)
+
+const MAX_DROP_FILES = 20
 
 function menuItems(v: unknown): MenuEntry[] {
   if (!Array.isArray(v)) return []
@@ -59,6 +64,9 @@ export function PluginFrame({
   const src = frameSrc(info, settings?.platform, liveBrowser)
   const ctxRef = React.useRef(context)
   ctxRef.current = context
+  const ready = React.useRef(false)
+  const fileDrag = useFileDrag()
+  const [fileOver, setFileOver] = React.useState(false)
 
   const post = React.useCallback((msg: unknown) => ref.current?.contentWindow?.postMessage(msg, '*'), [])
   const init = React.useCallback(
@@ -86,12 +94,49 @@ export function PluginFrame({
     [info.id, post],
   )
 
+  /** 셸이 이 플러그인 대신 부르는 앱 RPC (되돌리기 · 칸 밖 놓기). 실패하면 토스트 */
+  const hostCallOnce = React.useCallback(
+    (method: string, args: unknown) =>
+      call('plugins.host_call', { id: info.id, method, args }).catch((e: unknown) => {
+        toast(t('common.error', { message: errorText(e) }), { level: 'error' })
+        return undefined
+      }),
+    [info.id, t],
+  )
+
+  /** Finder 파일을 플러그인 데이터 폴더에 둔다. 서버가 filesystem 권한을 다시 본다 */
+  const importFiles = React.useCallback(
+    async (files: File[]): Promise<DroppedFile[]> => {
+      if (!info.files) throw new Error(t('plugins.files.refused', { name: info.name }))
+      const out: DroppedFile[] = []
+      for (const f of files.slice(0, MAX_DROP_FILES)) out.push(await dropFile(info.id, f))
+      return out
+    },
+    [info.files, info.id, info.name, t],
+  )
+
+  const onFileDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    setFileOver(false)
+    if (!info.files) return
+    const rect = ref.current?.getBoundingClientRect()
+    const x = Math.round(e.clientX - (rect?.left ?? 0))
+    const y = Math.round(e.clientY - (rect?.top ?? 0))
+    void importFiles(Array.from(e.dataTransfer.files)).then(
+      (items) => {
+        if (items.length) post({ kind: 'files', items, x, y })
+      },
+      (err: unknown) => toast(t('common.error', { message: errorText(err) }), { level: 'error' }),
+    )
+  }
+
   React.useEffect(() => {
     const onMessage = (ev: MessageEvent) => {
       if (!ref.current || ev.source !== ref.current.contentWindow) return
       const m = (ev.data ?? {}) as Record<string, unknown>
       switch (m.kind) {
         case 'ready':
+          ready.current = true
           init()
           break
         case 'call':
@@ -125,12 +170,36 @@ export function PluginFrame({
         case 'open_task':
           if (typeof m.ref === 'string') go(taskRoute(m.ref))
           break
-        case 'drag_start':
-          setDrag({ label: clip(m.label), x: -1, y: -1 })
+        case 'drag_start': {
+          const label = clip(m.label)
+          setDrag({ label, x: -1, y: -1 })
+          setPluginDrag({ plugin: info.id, label, ref: typeof m.ref === 'string' ? m.ref : null })
           break
+        }
         case 'drag_end':
           setDrag(null)
+          setPluginDrag(null)
           break
+        case 'undo':
+          if (typeof m.ref === 'string') {
+            const target = m.ref
+            pushUndo(clip(m.label), () => hostCallOnce('app.undo', { ref: target }))
+          }
+          break
+        case 'key':
+          if (isShellKey(m))
+            window.dispatchEvent(
+              new KeyboardEvent('keydown', { key: String(m.key), code: String(m.code ?? ''), metaKey: !!m.metaKey, ctrlKey: !!m.ctrlKey, shiftKey: !!m.shiftKey, altKey: !!m.altKey }),
+            )
+          break
+        case 'import_files': {
+          const list = Array.isArray(m.files) ? m.files.filter((f): f is File => f instanceof File) : []
+          void importFiles(list).then(
+            (items) => post({ kind: 'result', seq: m.seq, ok: true, value: { items } }),
+            (e: unknown) => post({ kind: 'result', seq: m.seq, ok: false, error: { code: 'forbidden', message: errorText(e) } }),
+          )
+          break
+        }
         case 'open':
           if (typeof m.url === 'string' && /^https?:\/\//i.test(m.url)) void openUrl(m.url)
           break
@@ -148,7 +217,7 @@ export function PluginFrame({
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [info.id, init, post, hostCall, t])
+  }, [info.id, init, post, hostCall, hostCallOnce, importFiles, t])
 
   // 끌기가 칸 밖으로 나가면 셸이 미리보기를 그린다.
   React.useEffect(() => {
@@ -164,6 +233,16 @@ export function PluginFrame({
       window.removeEventListener('dragend', end)
     }
   }, [drag])
+
+  // 같은 칸에서 보기 · 언어만 바뀌면(목록 ↔ 보드) 문서를 다시 읽지 않고 init 을 새로 보낸다
+  const view = info.view ?? null
+  React.useEffect(() => {
+    if (ready.current) init()
+  }, [view, info.lang])
+
+  React.useEffect(() => {
+    if (ready.current) post({ kind: 'theme', theme, tokens_css: pluginTokensCss })
+  }, [theme, post])
 
   React.useEffect(() => {
     if (context) post({ kind: 'context', context })
@@ -198,16 +277,36 @@ export function PluginFrame({
   }
 
   return (
-    <>
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <iframe
         ref={ref}
         title={info.name}
         src={src}
         data-plugin-frame={info.id}
         sandbox="allow-scripts allow-same-origin allow-forms"
-        className="h-full w-full flex-1 border-0 bg-bg"
+        className={cn('h-full w-full flex-1 border-0 bg-bg', fileDrag && 'pointer-events-none')}
         aria-label={t('plugins.frame_label', { name: info.name })}
       />
+      {fileDrag ? (
+        <div
+          data-plugin-drop={info.id}
+          className={cn(
+            'absolute inset-2 flex items-center justify-center gap-2 rounded-lg border-2 border-dashed text-sub',
+            !info.files ? 'border-transparent bg-bg/60 text-ink2' : fileOver ? 'border-ring bg-selected text-ink' : 'border-line bg-bg/70 text-ink2',
+          )}
+          onDragOver={(e) => {
+            if (!info.files) return
+            e.preventDefault()
+            e.dataTransfer.dropEffect = 'copy'
+            if (!fileOver) setFileOver(true)
+          }}
+          onDragLeave={() => setFileOver(false)}
+          onDrop={onFileDrop}
+        >
+          <FileUp className="size-4" aria-hidden />
+          {info.files ? t('plugins.files.drop_here', { name: info.name }) : t('plugins.files.refused', { name: info.name })}
+        </div>
+      ) : null}
       {menu ? (
         <Menu open onOpenChange={(o) => !o && answerMenu(null)}>
           <MenuTrigger asChild>
@@ -248,6 +347,6 @@ export function PluginFrame({
           {drag.label}
         </div>
       ) : null}
-    </>
+    </div>
   )
 }

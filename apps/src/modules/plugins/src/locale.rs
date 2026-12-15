@@ -28,6 +28,10 @@ impl Messages {
         Self(v)
     }
 
+    pub fn from_value(v: Value) -> Self {
+        Self(v)
+    }
+
     pub fn raw(&self) -> &Value {
         &self.0
     }

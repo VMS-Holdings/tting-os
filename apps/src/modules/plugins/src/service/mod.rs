@@ -40,6 +40,8 @@ struct Instance {
     tick: bool,
     page: bool,
     events: bool,
+    /// 앱과 함께 묶여 나가는 `window`. 프로세스 · 데이터 폴더가 없고 문구는 앱 문구다.
+    builtin: bool,
 }
 
 struct CachedRegistry {
@@ -67,6 +69,7 @@ pub struct PluginService {
     me: Weak<PluginService>,
     app_rpc: std::sync::OnceLock<Weak<tting_os_server_kit::Rpc>>,
     grants_changed: tokio::sync::Notify,
+    builtin: Arc<Instance>,
 }
 
 pub(crate) fn not_installed(id: &str) -> AppError {
@@ -111,6 +114,17 @@ impl PluginService {
             me: me.clone(),
             app_rpc: std::sync::OnceLock::new(),
             grants_changed: tokio::sync::Notify::new(),
+            builtin: Arc::new(Instance {
+                manifest: crate::builtin_manifest(),
+                dir: PathBuf::new(),
+                dev: false,
+                proc: None,
+                methods: vec![],
+                tick: false,
+                page: false,
+                events: false,
+                builtin: true,
+            }),
         })
     }
 
@@ -147,6 +161,29 @@ impl PluginService {
         format!("{}/plugins/{id}", self.ctx.config().ports.app_url())
     }
 
+    /// 플러그인 문구. 내장 `window` 는 매니페스트의 `$t:` 키를 앱 문구로 푼다.
+    fn messages(&self, inst: &Instance) -> Messages {
+        if !inst.builtin {
+            return Messages::load(&inst.dir, &self.lang());
+        }
+        let m = &inst.manifest;
+        let lang = self.lang();
+        let labels = m.views.iter().map(|v| v.label.as_str());
+        let out: Map<String, Value> = [m.name.as_str()]
+            .into_iter()
+            .chain(m.description.as_deref())
+            .chain(labels)
+            .map(|s| {
+                let k = crate::locale::strip_t(s);
+                (
+                    k.to_string(),
+                    json!(self.ctx.i18n.t(&lang, k, &Default::default())),
+                )
+            })
+            .collect();
+        Messages::from_value(Value::Object(out))
+    }
+
     fn changed(&self) {
         self.ctx.events.changed("plugins");
     }
@@ -160,6 +197,7 @@ impl PluginService {
 }
 
 mod catalog;
+mod drops;
 mod grants;
 mod install;
 mod list;

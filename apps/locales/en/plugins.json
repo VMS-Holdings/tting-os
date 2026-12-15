@@ -122,5 +122,7 @@
   "scope.app_delete": "Delete tasks",
   "scope.runs_start": "Start runs",
   "scope.outputs_release": "Send outputs",
-  "scope.network": "Network"
+  "scope.network": "Network",
+  "files.drop_here": "Drop files into {name}",
+  "files.refused": "{name} does not take files"
 }

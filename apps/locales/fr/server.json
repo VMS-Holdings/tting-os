@@ -119,5 +119,6 @@
   "error.note_image_too_big": "Les images peuvent faire jusqu’à {mb} Mo.",
   "error.plugin_forbidden": "Le plugin {id} n'est pas autorisé à faire cela ({reason}).",
   "error.plugin_grant_invalid": "{scope} ne peut pas être réglé ainsi.",
-  "error.plugin_view_invalid": "Cette vue ne peut pas remplacer {view}."
+  "error.plugin_view_invalid": "Cette vue ne peut pas remplacer {view}.",
+  "error.plugin_no_files": "Le plugin {id} n’accepte pas de fichiers (il lui faut la permission filesystem data)."
 }

@@ -50,6 +50,12 @@ export default defineConfig({
   },
   clearScreen: false,
   envPrefix: ['VITE_', 'TAURI_'],
-  build: { target: 'safari16', outDir: 'dist', chunkSizeWarningLimit: 2000 },
+  build: {
+    target: 'safari16',
+    outDir: 'dist',
+    chunkSizeWarningLimit: 2000,
+    // 내장 window 의 보기 칸(plugin-ui/window/index.html)도 앱과 함께 묶는다
+    rollupOptions: { input: { main: fileURLToPath(new URL('index.html', import.meta.url)), window: fileURLToPath(new URL('plugin-ui/window/index.html', import.meta.url)) } },
+  },
   test: { environment: 'node', include: ['src/**/*.test.ts'] },
 })

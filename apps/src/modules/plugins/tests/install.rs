@@ -674,3 +674,81 @@ async fn host_call_follows_scopes_origin_and_approval() {
     assert_eq!(frame["entry"], "index.html");
     f.svc.shutdown_all().await;
 }
+
+#[tokio::test]
+async fn builtin_window_draws_through_the_same_view_and_host_call_path() {
+    use tting_os_plugins::access::Origin;
+    let f = installed(&[]).await;
+    let mut rpc = tting_os_server_kit::Rpc::new();
+    for m in ["app.tasks", "app.move", "app.delete", "settings.get"] {
+        rpc.on(
+            m,
+            move |a| async move { Ok(json!({"called": m, "args": a})) },
+        );
+    }
+    let rpc = Arc::new(rpc);
+    f.svc.bind_app_rpc(&rpc);
+
+    let views = f.svc.views("tasks.view").await.unwrap();
+    let keys: Vec<&str> = views["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|v| v["builtin"] == true)
+        .map(|v| v["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["window.list", "window.board"]);
+
+    let frame = f.svc.frame("window", Some("board")).await.unwrap();
+    assert_eq!(
+        (
+            frame["entry"].as_str(),
+            frame["builtin"].as_bool(),
+            frame["files"].as_bool()
+        ),
+        (Some("index.html"), Some(true), Some(false))
+    );
+    assert!(
+        frame["scopes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s == "tasks:read")
+    );
+    assert!(
+        f.svc.ui_root("window").await.is_err(),
+        "nothing on disk to serve"
+    );
+
+    let call = |m: &'static str, o| {
+        let svc = f.svc.clone();
+        async move { svc.host_call("window", m, json!({}), o).await }
+    };
+    assert_eq!(
+        call("app.tasks", Origin::Screen).await.unwrap()["called"],
+        "app.tasks"
+    );
+    assert_eq!(
+        call("app.move", Origin::Screen).await.unwrap()["called"],
+        "app.move"
+    );
+    assert_eq!(
+        call("app.delete", Origin::Screen).await.unwrap()["called"],
+        "app.delete"
+    );
+    assert!(call("app.delete", Origin::Process).await.is_err());
+    assert!(call("settings.get", Origin::Screen).await.is_err());
+    assert!(f.svc.drop_target("window", "a.txt").await.is_err());
+    f.svc.shutdown_all().await;
+}
+
+#[tokio::test]
+async fn dropped_files_land_in_the_plugin_data_folder() {
+    let f = installed(&[]).await;
+    let r = f.svc.drop_target(ID, "../../보고서.pdf").await.unwrap();
+    let path = std::path::PathBuf::from(r["path"].as_str().unwrap());
+    assert!(path.starts_with(f.ctx.paths.plugin_data_dir(ID).join("drops")));
+    assert_eq!(path.file_name().unwrap(), "보고서.pdf");
+    assert!(path.parent().unwrap().is_dir());
+    f.svc.shutdown_all().await;
+}

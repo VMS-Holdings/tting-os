@@ -119,5 +119,6 @@
   "error.note_image_too_big": "画像は {mb} MB までです。",
   "error.plugin_forbidden": "{id} プラグインにはその操作が許可されていません({reason})。",
   "error.plugin_grant_invalid": "{scope} はその値にできません。",
-  "error.plugin_view_invalid": "その表示は {view} の代わりにできません。"
+  "error.plugin_view_invalid": "その表示は {view} の代わりにできません。",
+  "error.plugin_no_files": "{id} プラグインはファイルを受け取りません(filesystem data 権限が必要です)。"
 }

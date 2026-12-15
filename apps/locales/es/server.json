@@ -119,5 +119,6 @@
   "error.note_image_too_big": "Las imágenes pueden tener hasta {mb} MB.",
   "error.plugin_forbidden": "El complemento {id} no tiene permiso para eso ({reason}).",
   "error.plugin_grant_invalid": "{scope} no se puede configurar así.",
-  "error.plugin_view_invalid": "Esa vista no puede ocupar el lugar de {view}."
+  "error.plugin_view_invalid": "Esa vista no puede ocupar el lugar de {view}.",
+  "error.plugin_no_files": "El complemento {id} no acepta archivos (necesita el permiso filesystem data)."
 }

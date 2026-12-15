@@ -49,6 +49,12 @@ export function setLang(l: string) {
   }
 }
 
+/** 셸에 알리지 않고 이 문서만 맞춘다 (내장 window 보기 칸은 init 의 lang 을 따른다) */
+export function setFrameLang(l: string) {
+  const next = resolveLanguage(l, null)
+  if (next !== current) apply(next)
+}
+
 type Catalog = { batch: typeof en_batch; chat: typeof en_chat; common: typeof en_common; docs: typeof en_docs; graph: typeof en_graph; help: typeof en_help; market: typeof en_market; note: typeof en_note; notes: typeof en_notes; people: typeof en_people; plugins: typeof en_plugins; search: typeof en_search; server: typeof en_server; settings: typeof en_settings; shell: typeof en_shell; tasks: typeof en_tasks; today: typeof en_today; tools: typeof en_tools; trigger: typeof en_trigger; work: typeof en_work }
 /** 문구 키 `<ns>.<key>`: en 파일에 있는 키만 (오타는 타입 오류) */
 export type MsgKey = { [N in keyof Catalog]: `${N}.${Extract<keyof Catalog[N], string>}` }[keyof Catalog]

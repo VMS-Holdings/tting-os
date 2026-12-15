@@ -5,10 +5,12 @@ const SCHEME_BASE = 'tting-os-plugin://'
 const WINDOWS_BASE = 'http://tting-os-plugin.localhost/'
 /** 개발 전용 VITE_TTING_OS_LIVE=1 브라우저: Vite 가 plugins.ui_root 로 찾아 낸다 (vite.config.ts) */
 export const LIVE_BASE = '/__plugin-ui/'
+/** 내장 `window` 의 보기는 앱과 함께 묶여 나가 앱 출처에서 연다 (vite.config.ts 의 plugin-ui 입력) */
+export const BUILTIN_BASE = '/plugin-ui/'
 /** 정적 UI 주소. Windows WebView2 는 커스텀 프로토콜을 http 의 localhost 하위 이름으로만 연다 */
-export function frameSrc(f: Pick<PluginFrameInfo, 'id' | 'entry' | 'version'>, platform: string | undefined, live = false): string {
+export function frameSrc(f: Pick<PluginFrameInfo, 'id' | 'entry' | 'version' | 'builtin'>, platform: string | undefined, live = false): string {
   const path = `${f.entry.split('/').map(encodeURIComponent).join('/')}?v=${encodeURIComponent(f.version)}`
-  const base = live ? LIVE_BASE : platform?.startsWith('windows') ? WINDOWS_BASE : SCHEME_BASE
+  const base = f.builtin ? BUILTIN_BASE : live ? LIVE_BASE : platform?.startsWith('windows') ? WINDOWS_BASE : SCHEME_BASE
   return `${base}${f.id}/${path}`
 }
 
@@ -62,4 +64,11 @@ export function eventScope(kind: string, scope: string | undefined): string | nu
   if (kind === 'changed' && scope === 'notes') return 'notes:read'
   if (kind === 'chat') return 'chat:read'
   return null
+}
+
+/** 칸에 초점이 있을 때 부모 창에 다시 낼 셸 단축키 (shell/App.tsx 의 전역 단축키) */
+export function isShellKey(m: Record<string, unknown>): boolean {
+  const key = String(m.key ?? '')
+  if (m.metaKey || m.ctrlKey) return ['k', 'K', ',', '/', '['].includes(key)
+  return !m.altKey && (/^[1-9]$/.test(key) || key === 'z')
 }

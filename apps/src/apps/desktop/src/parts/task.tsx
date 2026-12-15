@@ -159,8 +159,19 @@ async function deleteTask(item: Item): Promise<void> {
   if (r !== undefined) pushUndoRef(t('common.deleted'), item.ref)
 }
 
+/** 할 일 동작. 플러그인 보기 칸은 셸 메시지(host · open_task)로 바꿔 끼운다 */
+export interface TaskOps {
+  open: (item: Item) => void
+  move: (item: Item, status: TaskStatus) => Promise<void>
+  decide: (item: Item, action: 'tomorrow' | 'today' | 'ignore') => Promise<void>
+  /** 주면 확인 창을 이 함수가 맡는다 (플러그인 칸은 셸이 띄운다) */
+  remove?: (item: Item) => Promise<void>
+}
+
+export const shellTaskOps: TaskOps = { open: (i) => go(taskRoute(i.ref)), move: moveTask, decide: decideTask }
+
 /** ⋯ 메뉴 */
-export function TaskMenu({ item }: { item: Item }) {
+export function TaskMenu({ item, ops = shellTaskOps }: { item: Item; ops?: TaskOps }) {
   const [confirm, setConfirm] = React.useState(false)
   return (
     <>
@@ -171,13 +182,13 @@ export function TaskMenu({ item }: { item: Item }) {
           </IconButton>
         </MenuTrigger>
         <MenuContent>
-          <MenuItem onSelect={() => go(taskRoute(item.ref))}>{t('common.chat_about')}</MenuItem>
+          <MenuItem onSelect={() => ops.open(item)}>{t('common.chat_about')}</MenuItem>
           <MenuSub>
             <MenuSubTrigger>{t('common.move_to')}</MenuSubTrigger>
             <MenuSubContent>
               <MenuRadioGroup value={item.status ?? ''} onValueChange={(v) => {
                   const to = TASK_STATUSES.find((c) => c === v)
-                  if (to) void moveTask(item, to)
+                  if (to) void ops.move(item, to)
                 }}>
                 {TASK_STATUSES.map((s) => (
                   <MenuRadioItem key={s} value={s}>
@@ -189,11 +200,11 @@ export function TaskMenu({ item }: { item: Item }) {
             </MenuSubContent>
           </MenuSub>
           <MenuSeparator />
-          <MenuItem onSelect={() => void decideTask(item, 'today')}>{t('tasks.decide_today')}</MenuItem>
-          <MenuItem onSelect={() => void decideTask(item, 'tomorrow')}>{t('tasks.decide_tomorrow')}</MenuItem>
-          <MenuItem onSelect={() => void decideTask(item, 'ignore')}>{t('tasks.decide_ignore')}</MenuItem>
+          <MenuItem onSelect={() => void ops.decide(item, 'today')}>{t('tasks.decide_today')}</MenuItem>
+          <MenuItem onSelect={() => void ops.decide(item, 'tomorrow')}>{t('tasks.decide_tomorrow')}</MenuItem>
+          <MenuItem onSelect={() => void ops.decide(item, 'ignore')}>{t('tasks.decide_ignore')}</MenuItem>
           <MenuSeparator />
-          <MenuItem danger onSelect={() => setConfirm(true)}>
+          <MenuItem danger onSelect={() => (ops.remove ? void ops.remove(item) : setConfirm(true))}>
             {t('common.delete')}
           </MenuItem>
         </MenuContent>
@@ -218,25 +229,33 @@ export function TaskCard({
   merge,
   showStatus,
   extra,
+  ops = shellTaskOps,
+  onDragStart,
+  onDragEnd,
 }: {
   item: Item
   merge?: MergeCard
   showStatus?: boolean
   extra?: React.ReactNode
+  ops?: TaskOps
+  onDragStart?: () => void
+  onDragEnd?: () => void
 }) {
   return (
     <KanbanCard
       dragRef={merge ? undefined : item.ref}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
       title={item.title ?? t('tasks.untitled')}
       selected={merge?.keep}
       meta={<TaskMeta item={item} showStatus={showStatus} />}
-      menu={merge ? undefined : <TaskMenu item={item} />}
+      menu={merge ? undefined : <TaskMenu item={item} ops={ops} />}
       leading={
         merge ? (
           <Checkbox checked={merge.checked} onCheckedChange={merge.onToggle} aria-label={item.title ?? item.ref} />
         ) : undefined
       }
-      onClick={() => (merge ? merge.onToggle() : go(taskRoute(item.ref)))}
+      onClick={() => (merge ? merge.onToggle() : ops.open(item))}
     >
       {extra}
     </KanbanCard>

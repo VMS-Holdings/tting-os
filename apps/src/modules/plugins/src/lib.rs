@@ -73,24 +73,11 @@ pub(crate) fn builtin_item(ctx: &Ctx, lang: &str) -> Value {
     })
 }
 
-/// 내장 `window` 가 자리마다 내는 보기.
-pub(crate) fn builtin_views(ctx: &Ctx, lang: &str, slot: &str) -> Vec<Value> {
-    let m: Value = serde_json::from_str(BUILTIN_MANIFEST).unwrap_or_default();
-    m["contributes"]["views"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|v| v["slot"] == slot)
-        .map(|v| {
-            let key = locale::strip_t(v["label"].as_str().unwrap_or_default());
-            json!({
-                "key": format!("{BUILTIN_ID}.{}", v["id"].as_str().unwrap_or_default()),
-                "plugin": BUILTIN_ID, "id": v["id"], "builtin": true,
-                "label": ctx.i18n.t(lang, key, &Default::default()),
-                "icon": v["icon"], "order": v["order"], "replaces": null,
-            })
-        })
-        .collect()
+/// 내장 `window` 매니페스트. 버전은 앱 버전을 따른다.
+pub(crate) fn builtin_manifest() -> manifest::Manifest {
+    let mut m = manifest::parse(BUILTIN_MANIFEST).expect("built-in window manifest");
+    m.version = tting_os_base::VERSION.to_string();
+    m
 }
 
 /// `host.call` 이 부를 앱 RPC. app-server 가 RPC 를 다 만든 뒤 한 번 부른다.
@@ -191,6 +178,11 @@ struct ChooseViewArgs {
     using: Option<String>,
 }
 #[derive(Deserialize)]
+struct DropArgs {
+    id: String,
+    name: String,
+}
+#[derive(Deserialize)]
 struct GrantArgs {
     id: String,
     scope: String,
@@ -264,6 +256,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&s, "plugins.grant", |c, a: GrantArgs| async move {
         c.grant(&a.id, &a.scope, a.state.as_deref()).await
+    });
+    r.handle(&s, "plugins.drop_target", |c, a: DropArgs| async move {
+        c.drop_target(&a.id, &a.name).await
     });
     // 데스크톱 렌더러만 부른다: 플러그인 화면(iframe)의 `host` 메시지 = 화면에서 시작된 요청.
     r.handle(&s, "plugins.host_call", |c, a: CallArgs| async move {

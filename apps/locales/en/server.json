@@ -119,5 +119,6 @@
   "error.note_image_too_big": "Images can be up to {mb} MB.",
   "error.plugin_forbidden": "The {id} plugin is not allowed to do that ({reason}).",
   "error.plugin_grant_invalid": "{scope} cannot be set that way.",
-  "error.plugin_view_invalid": "That view cannot take the place of {view}."
+  "error.plugin_view_invalid": "That view cannot take the place of {view}.",
+  "error.plugin_no_files": "The {id} plugin does not take files (it needs filesystem data)."
 }

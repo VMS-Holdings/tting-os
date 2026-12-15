@@ -758,6 +758,17 @@ export interface PluginFrameInfo {
   lang: string
   dir: 'ltr' | 'rtl'
   locale_messages: Record<string, unknown>
+  /** 앱과 함께 묶여 나가는 내장 `window` 의 보기 */
+  builtin?: boolean
+  /** Finder 에서 끈 파일을 받는다 (`permissions.filesystem` 에 `data`) */
+  files?: boolean
+}
+
+/** 셸이 플러그인 데이터 폴더에 둔, 끌어 놓은 파일 하나 */
+export interface DroppedFile {
+  path: string
+  name: string
+  size: number
 }
 
 // tting 로그인 · Marketplace (03). 상품 칸은 tting 응답 원문(camelCase) 그대로다.
