@@ -210,3 +210,15 @@ test('New task and Combine tasks in the title row always do something from this 
   await screen(page).getByTestId('new-task').click()
   await expect.poll(async () => (await screen(page).getByTestId('explorer-composer').isVisible()) || (await page.getByTestId('new-task-dialog').isVisible())).toBe(true)
 })
+
+test('in a narrow window the title-row buttons shrink to icons so the whole path shows', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await open(page, 'explorer?key=F-launch')
+  await expect(crumbs(page).getByRole('button')).toHaveText(['acme', 'web', 'Q1 launch'])
+  expect(await crumbs(page).getByRole('button').evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).length)).toBe(0)
+  await expect(screen(page).getByRole('button', { name: 'New folder' })).toBeVisible()
+  await expect(screen(page).getByTestId('new-folder').locator('span')).toBeHidden()
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(screen(page).getByTestId('new-folder').locator('span')).toBeVisible()
+})

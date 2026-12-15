@@ -6,7 +6,7 @@ import { revealPath } from '../../api'
 import type { FolderRow, Item, ProjectInfo, TaskStatus } from '../../api-types'
 import { useT } from '../../i18n'
 import { MergeBar, useMerge } from '../../parts/merge'
-import { ScreenHeader } from '../../parts/screen-header'
+import { HEAD_LABEL, ScreenHeader } from '../../parts/screen-header'
 import { statusLabel } from '../../parts/task'
 import { tildePath } from '../../parts/place'
 import { onCommand, shellAction } from '../../shell/actions'
@@ -381,6 +381,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   return (
     <div className="flex h-full min-h-0 flex-col" data-explorer={containerKey(loc)} data-explorer-view={loc.view}>
       <ScreenHeader
+        room="busy"
         title={<Crumbs aria-label={t('explorer.path')} items={crumbs} />}
         actions={
           <>
@@ -393,14 +394,14 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
                 { value: 'list', label: t('explorer.view_list') },
               ]}
             />
-            <Button disabled={!canCreate} onClick={() => setDialog({ kind: 'new', parent: loc.folder })} data-testid="new-folder">
+            <Button disabled={!canCreate} aria-label={t('explorer.new_folder')} onClick={() => setDialog({ kind: 'new', parent: loc.folder })} data-testid="new-folder">
               <FolderPlus />
-              {t('explorer.new_folder')}
+              <span className={HEAD_LABEL.busy}>{t('explorer.new_folder')}</span>
             </Button>
             {atTop ? (
-              <Button onClick={() => shellAction('new_project')} data-testid="new-project">
+              <Button aria-label={t('explorer.new_project')} onClick={() => shellAction('new_project')} data-testid="new-project">
                 <FolderGit2 />
-                {t('explorer.new_project')}
+                <span className={HEAD_LABEL.busy}>{t('explorer.new_project')}</span>
               </Button>
             ) : null}
           </>
