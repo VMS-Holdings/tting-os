@@ -41,5 +41,6 @@
   "send_started": "正在发送邮件。",
   "saved": "草稿已保存。",
   "changed": "附件已更改，请确认后再发送。",
-  "unconnected": "尚未连接邮箱账户"
+  "unconnected": "尚未连接邮箱账户",
+  "sender": "发件人 {name}"
 }

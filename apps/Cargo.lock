@@ -6428,6 +6428,7 @@ dependencies = [
 name = "tting-os-app"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "chrono",
  "proptest",
  "regex",

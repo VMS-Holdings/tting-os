@@ -147,5 +147,8 @@
   "activity_due": "Échéance fixée au {date}",
   "activity_due_cleared": "Échéance retirée",
   "activity_project": "Déplacée dans le projet {name}",
-  "activity_project_cleared": "Retirée de son projet"
+  "activity_project_cleared": "Retirée de son projet",
+  "activity_create_memo": "Créée à partir d’un mémo reçu",
+  "activity_create_mail": "Créée à partir d’un e-mail : {title}",
+  "activity_create_note": "Créée à partir d’une note : {title}"
 }

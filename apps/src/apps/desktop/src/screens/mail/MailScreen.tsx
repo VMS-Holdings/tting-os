@@ -1,21 +1,43 @@
-// Mail: 보낼 메일(초안) · 받은 메일 · 보낸 메일. AI 가 쓴 초안도 여기서 사람이 보고 눌러야 나간다.
+// Mail: 보낼 메일(초안) · 받은 메일 · 보낸 메일. AI 가 쓴 초안도 여기서 사람이 보고 눌러야 나간다. 받은 메일은 「할 일로」 만들 수 있다.
 import { Badge, Button, EmptyState, ErrorLine, Input, ListRow, ScrollArea, Sheet, SheetContent, SkeletonList, Tabs, TabsContent, TabsList, TabsTrigger } from '@tting-os/ui'
-import { Inbox, Mail, PenLine, Reply, Search } from 'lucide-react'
+import { Inbox, ListPlus, Mail, PenLine, Reply, Search } from 'lucide-react'
 import * as React from 'react'
 import { ScreenHeader } from '../../parts/screen-header'
 import type { MailAccount, MailRow, ReceivedMail } from '../../api-types'
-import { ago, useT } from '../../i18n'
+import { ago, t as tt, useT } from '../../i18n'
+import { StatusIcon } from '../../parts/task'
+import { ToTaskDialog } from '../../parts/to-task'
 import { useLatest } from '../../shell/data'
-import { CONNECTIONS, go, type ScreenProps } from '../../shell/nav'
+import { CONNECTIONS, go, type ScreenProps, taskRoute } from '../../shell/nav'
 import { addressLine, people } from './address'
 import { Composer, type Compose } from './Composer'
 
-export default function MailScreen({ active }: ScreenProps) {
+/** 할 일 본문: 보낸 사람 · 원문 주소 · 메일 글 앞부분 */
+const BODY_MAX = 4000
+function taskBody(m: ReceivedMail): string {
+  const head = [m.meta.from ? tt('mail.sender', { name: addressLine([m.meta.from]) }) : '', m.url ?? ''].filter(Boolean).join('\n')
+  return [head, (m.body ?? '').slice(0, BODY_MAX)].filter(Boolean).join('\n\n')
+}
+
+export default function MailScreen({ route, active }: ScreenProps) {
   const t = useT()
   const [tab, setTab] = React.useState('drafts')
   const [q, setQ] = React.useState('')
   const [compose, setCompose] = React.useState<Compose | null>(null)
   const [reading, setReading] = React.useState<ReceivedMail | null>(null)
+  const [toTask, setToTask] = React.useState<ReceivedMail | null>(null)
+  // 할 일의 원문 링크(`#/mail?tab=received&key=<id>`)로 오면 그 메일을 연다
+  const linked = useLatest('mail.read', { id: route.key ?? '' }, { active, skip: !route.key })
+  React.useEffect(() => {
+    if (route.tab === 'received' || route.tab === 'sent' || route.tab === 'drafts') setTab(route.tab)
+  }, [route.tab])
+  React.useEffect(() => {
+    if (route.key && linked.data?.id === route.key) setReading(linked.data)
+  }, [route.key, linked.data])
+  const closeReading = () => {
+    setReading(null)
+    if (route.key) go({ screen: 'mail', tab: 'received' })
+  }
   const query = React.useDeferredValue(q.trim())
   const accounts = useLatest('mail.accounts', {}, { active, scopes: ['accounts'] })
   const list = useLatest('mail.list', {}, { active, scopes: ['outputs', 'accounts'] })
@@ -79,6 +101,7 @@ export default function MailScreen({ active }: ScreenProps) {
               </ErrorLine>
             ) : null}
             {!received.data && !received.error ? <SkeletonList rows={5} /> : null}
+            {route.key && linked.error ? <ErrorLine>{linked.error}</ErrorLine> : null}
             {received.data?.items.length === 0 ? <EmptyState icon={<Inbox />} title={t('mail.received_empty')} /> : null}
             <div>
               {received.data?.items.map((m) => (
@@ -87,6 +110,12 @@ export default function MailScreen({ active }: ScreenProps) {
                   title={m.title || t('mail.no_subject')}
                   subtitle={[m.meta.from ? people([m.meta.from]) : '', m.account].filter(Boolean).join(' · ')}
                   meta={ago(m.created_at)}
+                  actions={
+                    <Button size="sm" variant="ghost" data-testid="mail-to-task" onClick={() => setToTask(m)}>
+                      <ListPlus />
+                      {t('tasks.to_task')}
+                    </Button>
+                  }
                   onClick={() => setReading(m)}
                 />
               ))}
@@ -102,11 +131,26 @@ export default function MailScreen({ active }: ScreenProps) {
         <ReadSheet
           mail={reading}
           canReply={senders.some((a) => a.write && a.name === reading.account)}
-          onClose={() => setReading(null)}
-          onReply={() => {
+          active={active}
+          onClose={closeReading}
+          onOpenTask={(ref) => {
             setReading(null)
+            go(taskRoute(ref))
+          }}
+          onToTask={() => setToTask(reading)}
+          onReply={() => {
+            closeReading()
             setCompose({ reply: reading })
           }}
+        />
+      ) : null}
+      {toTask ? (
+        <ToTaskDialog
+          from={{ kind: 'mail', id: toTask.id }}
+          title={toTask.title ?? ''}
+          body={taskBody(toTask)}
+          about={[toTask.meta.from ? t('mail.sender', { name: people([toTask.meta.from]) }) : '', toTask.title || t('mail.no_subject')].filter(Boolean).join(' · ')}
+          onClose={() => setToTask(null)}
         />
       ) : null}
       {compose ? <Composer key={compose.row?.id ?? compose.reply?.id ?? 'new'} target={compose} senders={senders} onClose={() => setCompose(null)} /> : null}
@@ -154,8 +198,25 @@ function MailList({ rows, loading, empty, hint, onOpen }: { rows: MailRow[]; loa
   )
 }
 
-function ReadSheet({ mail: m, canReply, onClose, onReply }: { mail: ReceivedMail; canReply: boolean; onClose: () => void; onReply: () => void }) {
+function ReadSheet({
+  mail: m,
+  canReply,
+  active,
+  onClose,
+  onReply,
+  onToTask,
+  onOpenTask,
+}: {
+  mail: ReceivedMail
+  canReply: boolean
+  active: boolean
+  onClose: () => void
+  onReply: () => void
+  onToTask: () => void
+  onOpenTask: (ref: string) => void
+}) {
   const t = useT()
+  const made = useLatest('app.made_from', { kind: 'mail', key: m.id }, { active, scopes: ['tasks'] }).data?.items ?? []
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent
@@ -166,6 +227,10 @@ function ReadSheet({ mail: m, canReply, onClose, onReply }: { mail: ReceivedMail
         footer={
           <div className="flex items-center justify-end gap-3">
             {canReply ? null : <span className="min-w-0 flex-1 text-meta text-ink2">{t('mail.reply_off')}</span>}
+            <Button onClick={onToTask} data-testid="mail-to-task">
+              <ListPlus />
+              {t('tasks.to_task')}
+            </Button>
             <Button variant="primary" disabled={!canReply} onClick={onReply}>
               <Reply />
               {t('mail.reply')}
@@ -187,6 +252,14 @@ function ReadSheet({ mail: m, canReply, onClose, onReply }: { mail: ReceivedMail
                 </>
               ) : null}
             </dl>
+            {made.length ? (
+              <section aria-label={t('tasks.made_here')} data-testid="made-tasks" className="rounded-lg border border-line p-1">
+                <h3 className="px-3 pt-1.5 text-meta font-semibold text-ink2">{t('tasks.made_here')}</h3>
+                {made.map((i) => (
+                  <ListRow key={i.ref} leading={<StatusIcon status={i.status} />} title={i.title ?? i.ref} onClick={() => onOpenTask(i.ref)} />
+                ))}
+              </section>
+            ) : null}
             <p className="text-sub break-words whitespace-pre-wrap text-ink select-text">{m.body}</p>
           </div>
         </ScrollArea>

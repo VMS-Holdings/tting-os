@@ -20,6 +20,47 @@ pub fn root(ctx: &Ctx) -> PathBuf {
     ctx.paths.note_root()
 }
 
+/// 페이지 제목. 없는 페이지면 오류.
+pub fn page_title(ctx: &Ctx, path: &str) -> tting_os_base::AppResult<String> {
+    let a = pages::PathArgs {
+        path: path.to_string(),
+        via: Default::default(),
+    };
+    Ok(pages::get(ctx, a)?.title)
+}
+
+/// 이 페이지에서 만든 할 일 `(ref, 제목)` 을 페이지 활동 기록에 남긴다.
+pub async fn made_tasks(
+    ctx: &Ctx,
+    who: &tting_os_base::via::Who,
+    path: &str,
+    tasks: &[(String, String)],
+) {
+    let ops = tasks
+        .iter()
+        .map(|(r, title)| activity::add(path, "task", json!({"ref": r, "title": title})))
+        .collect();
+    activity::record(ctx, who, ops).await;
+}
+
+/// 이 페이지에서 만든 할 일의 ref (새것부터).
+pub async fn task_refs(ctx: &Ctx, path: &str) -> tting_os_base::AppResult<Vec<String>> {
+    let path = path.to_string();
+    ctx.app_sqlite()?
+        .read(move |c| activity::task_refs_in(c, &path))
+        .await
+}
+
+/// 그 할 일을 만든 페이지의 지금 경로. 휴지통에 있거나 지워졌으면 `None`.
+pub async fn page_of_task(ctx: &Ctx, task_ref: &str) -> tting_os_base::AppResult<Option<String>> {
+    let r = task_ref.to_string();
+    let path = ctx
+        .app_sqlite()?
+        .read(move |c| activity::page_of_task_in(c, &r))
+        .await?;
+    Ok(path.filter(|p| !p.starts_with(pages::TRASH_DIR) && page_title(ctx, p).is_ok()))
+}
+
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(

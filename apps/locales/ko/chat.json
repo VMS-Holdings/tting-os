@@ -147,5 +147,8 @@
   "activity_due": "기한: {date}",
   "activity_due_cleared": "기한을 지움",
   "activity_project": "프로젝트: {name}",
-  "activity_project_cleared": "프로젝트에서 뺌"
+  "activity_project_cleared": "프로젝트에서 뺌",
+  "activity_create_memo": "받은 메모에서 만듦",
+  "activity_create_mail": "메일에서 만듦: {title}",
+  "activity_create_note": "노트에서 만듦: {title}"
 }

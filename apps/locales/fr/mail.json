@@ -41,5 +41,6 @@
   "send_started": "E-mail en cours d’envoi.",
   "saved": "Brouillon enregistré.",
   "changed": "Les pièces jointes ont changé. Vérifiez-les avant l’envoi.",
-  "unconnected": "Aucun compte de messagerie connecté"
+  "unconnected": "Aucun compte de messagerie connecté",
+  "sender": "De {name}"
 }

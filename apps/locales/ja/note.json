@@ -83,5 +83,12 @@
   "activity_field_title": "タイトル",
   "activity_field_icon": "アイコン",
   "activity_field_body": "本文",
-  "activity_field_image": "画像"
+  "activity_field_image": "画像",
+  "activity_task": "タスクにした: {title}",
+  "to_task_from": "ノート「{title}」から",
+  "to_task_make": "{n, plural, other {タスクを # 件作る}}",
+  "to_task_how": "作り方",
+  "to_task_each": "行ごとに 1 件（{n} 件）",
+  "to_task_one": "1 件にまとめる",
+  "made_tasks": "{n, plural, other {作ったタスク #}}"
 }

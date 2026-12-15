@@ -58,5 +58,12 @@
   "project_is": "프로젝트 {name}",
   "local_only": "이 앱 안에서만 바뀌어요. {source} 원본은 그대로예요.",
   "mention_suggest": "{name} 담당으로",
-  "filters": "거르기"
+  "filters": "거르기",
+  "to_task": "할 일로",
+  "created_many": "할 일 {n}개를 만들었어요",
+  "made_here": "여기서 만든 할 일",
+  "origin_mail": "원문 메일: {title}",
+  "origin_note": "원문 노트: {title}",
+  "origin_note_gone": "원문 노트가 지워졌어요: {title}",
+  "open_web": "웹에서 열기"
 }

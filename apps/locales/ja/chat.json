@@ -147,5 +147,8 @@
   "activity_due": "期限を {date} に設定",
   "activity_due_cleared": "期限を消した",
   "activity_project": "プロジェクト {name} に移動",
-  "activity_project_cleared": "プロジェクトから外した"
+  "activity_project_cleared": "プロジェクトから外した",
+  "activity_create_memo": "受信メモから作成",
+  "activity_create_mail": "メールから作成: {title}",
+  "activity_create_note": "ノートから作成: {title}"
 }

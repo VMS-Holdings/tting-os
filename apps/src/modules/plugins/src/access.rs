@@ -19,12 +19,14 @@ const SCOPES: [(&str, &[&str]); 15] = [
             "app.memos",
             "app.notes",
             "folders.tree",
+            "app.made_from",
         ],
     ),
     (
         "tasks:write",
         &[
             "app.capture",
+            "app.to_task",
             "app.update",
             "app.move",
             "app.decide",

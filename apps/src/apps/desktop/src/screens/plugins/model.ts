@@ -59,9 +59,10 @@ export function slotTabs(v: PluginViews | undefined): { tab: PluginView; base: P
 
 /** 범위 → 열리는 앱 RPC (서버 access::SCOPES 와 같다, 시험이 맞춰 본다) */
 export const SCOPE_METHODS: Record<string, readonly string[]> = {
-  'tasks:read': ['workspaces.list', 'projects.list', 'app.tasks', 'app.item', 'app.today', 'app.search', 'app.scrum', 'app.memos', 'app.notes', 'folders.tree'],
+  'tasks:read': ['workspaces.list', 'projects.list', 'app.tasks', 'app.item', 'app.today', 'app.search', 'app.scrum', 'app.memos', 'app.notes', 'folders.tree', 'app.made_from'],
   'tasks:write': [
     'app.capture',
+    'app.to_task',
     'app.update',
     'app.move',
     'app.decide',

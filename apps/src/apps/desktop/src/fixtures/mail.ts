@@ -76,6 +76,7 @@ const RECEIVED: ReceivedMail[] = [
     body: 'Hi Alex,\n\nCould you send the quote for 40 seats by Wednesday?\n\nMina',
     account: 'Personal',
     created_at: iso(3),
+    url: 'https://mail.example.com/m/rm-1',
     meta: { from: { email: 'mina@partner.test', name: 'Mina Park' }, to: [{ email: 'alex@naver.test', name: 'Alex' }], cc: [] },
   },
   {
@@ -87,6 +88,13 @@ const RECEIVED: ReceivedMail[] = [
     meta: { from: { email: 'jo@friends.test', name: 'Jo' }, to: [{ email: 'alex@naver.test', name: null }] },
   },
 ]
+
+/** 받은 메일 하나 (「할 일로」 · 원문 열기) */
+export function receivedMail(id: string): ReceivedMail {
+  const m = RECEIVED.find((x) => x.id === id)
+  if (!m) throw new FixtureError('not_found', `mail ${id}`)
+  return m
+}
 
 const find = (id: string) => {
   const r = STATE.rows.find((x) => x.id === id)
@@ -103,6 +111,7 @@ export default {
   'mail.accounts': () => ({ items: mailSenders() }),
   'mail.list': () => ({ items: STATE.rows, waiting: waitingMails().length }),
   'mail.received': ({ q }) => ({ items: RECEIVED.filter((m) => !q || `${m.title} ${m.body} ${m.meta.from?.name}`.toLowerCase().includes(q.toLowerCase())) }),
+  'mail.read': ({ id }) => receivedMail(id),
   'mail.save': ({ id, reply_to, account, to, cc = [], bcc = [], subject, body }) => {
     const sender = mailSenders().find((a) => a.account === account)
     if (!sender?.write) throw new FixtureError('forbidden', 'sending mail is off')

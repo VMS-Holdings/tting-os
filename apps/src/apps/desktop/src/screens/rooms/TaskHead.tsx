@@ -28,10 +28,10 @@ import {
   TabsTrigger,
   Textarea,
 } from '@tting-os/ui'
-import { ArrowRightLeft, ExternalLink, Info, Pencil, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowRightLeft, ExternalLink, Info, Mail, NotebookPen, Pencil, RefreshCw, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
-import { TASK_STATUSES, type ItemDetail, type TaskStatus } from '../../api-types'
+import { TASK_STATUSES, type ItemDetail, type TaskOrigin, type TaskStatus } from '../../api-types'
 import { ago, type MsgKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
@@ -40,6 +40,7 @@ import { ActivityList } from '../../parts/activity'
 import { assigneeOf } from '../../parts/people'
 import { moveTask, statusLabel, StatusIcon, StatusName, updateTask } from '../../parts/task'
 import { AssigneeField, DueField, type FieldPatch, ProjectField } from '../../parts/task-fields'
+import { isLocalSource, sourceName } from '../../parts/task-source'
 
 const WATCH_STATES: Record<string, MsgKey> = { wait: 'trigger.state_wait', pause: 'trigger.state_pause', done: 'trigger.state_done' }
 
@@ -76,10 +77,11 @@ export function TaskHead({ detail, error, reload, compact }: { detail?: ItemDeta
             </span>
             <span className="font-mono">{ref}</span>
             {detail.live_runs.length ? <span>{t('chat.live_runs', { n: detail.live_runs.length })}</span> : null}
+            {detail.origin ? <OriginLink origin={detail.origin} /> : null}
             {item.url ? (
               <button type="button" className="inline-flex cursor-default items-center gap-1 hover:text-ink" onClick={() => void openUrl(item.url!)}>
                 <ExternalLink className="size-3" />
-                {item.source}
+                {isLocalSource(item.source) ? t('tasks.open_web') : sourceName(item.source)}
               </button>
             ) : null}
           </div>
@@ -153,6 +155,21 @@ export function TaskHead({ detail, error, reload, compact }: { detail?: ItemDeta
         }
       />
     </div>
+  )
+}
+
+/** 「할 일로」 만든 할 일에서 원문(메일 · 노트 페이지)으로 돌아간다 */
+function OriginLink({ origin }: { origin: TaskOrigin }) {
+  const t = useT()
+  if (origin.kind === 'memo' || !origin.key) return null
+  const title = origin.title || t('tasks.untitled')
+  if (origin.kind === 'note' && origin.gone) return <span data-testid="task-origin">{t('tasks.origin_note_gone', { title })}</span>
+  const to = origin.kind === 'mail' ? ({ screen: 'mail', tab: 'received', key: origin.key } as const) : ({ screen: 'note', key: origin.key } as const)
+  return (
+    <button type="button" data-testid="task-origin" aria-label={t(origin.kind === 'mail' ? 'tasks.origin_mail' : 'tasks.origin_note', { title })} className="inline-flex min-w-0 cursor-default items-center gap-1 hover:text-ink" onClick={() => go(to)}>
+      {origin.kind === 'mail' ? <Mail className="size-3 shrink-0" /> : <NotebookPen className="size-3 shrink-0" />}
+      <span className="max-w-56 truncate">{title}</span>
+    </button>
   )
 }
 

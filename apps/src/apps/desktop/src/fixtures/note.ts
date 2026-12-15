@@ -34,7 +34,17 @@ const PAGES = new Map<string, Doc>([
   ],
   ['roadmap/pricing-ideas', { title: 'Pricing ideas', icon: null, body: '- Annual plan with two months free\n- Team seats from 3\n', updated: at(2900), rev: 1, children: [] }],
   ['meetings', { title: 'Meeting notes', icon: '📝', body: '', updated: at(60), rev: 1, children: ['meetings/weekly-sync', 'meetings/agency-call'] }],
-  ['meetings/weekly-sync', { title: 'Weekly sync · Dec 8', icon: null, body: '**Decided**\n\n- Billing retry stays at 3\n- Alex owns the report email\n', updated: at(1500), rev: 1, children: [] }],
+  [
+    'meetings/weekly-sync',
+    {
+      title: 'Weekly sync · Dec 8',
+      icon: null,
+      body: '**Decided**\n\n- Billing retry stays at 3\n- Alex owns the report email\n\n**To do**\n\n- [ ] Send the Q1 quote by Wednesday\n- [ ] Draft the onboarding checklist\n- [x] Book the room\n',
+      updated: at(1500),
+      rev: 1,
+      children: [],
+    },
+  ],
   ['meetings/agency-call', { title: 'Agency call', icon: null, body: 'Rate negotiation, reporting cadence.\n', updated: at(4300), rev: 1, children: [] }],
   ['reading-list', { title: 'Reading list', icon: '📚', body: '- Shape Up\n- The Mom Test\n', updated: at(9000), rev: 1, children: [] }],
 ])
@@ -138,6 +148,18 @@ function log(path: string, action: NoteActivity['action'], args: unknown, detail
     last.detail = { fields: [...new Set([...(last.detail.fields ?? []), ...(detail.fields ?? [])])] }
     last.at = e.at
   } else LOG.set(path, [e, ...list])
+}
+
+/** 「할 일로」: 페이지 제목 · 만든 할 일 남기기 · 그 페이지에서 만든 할 일 · 할 일을 만든 페이지 */
+export const noteTitle = (path: string) => doc(path).title
+export function noteMadeTask(path: string, ref: string, title: string, args: unknown) {
+  log(path, 'task', args, { ref, title })
+  changed()
+}
+export const noteTaskRefs = (path: string) => (LOG.get(path) ?? []).flatMap((e) => (e.action === 'task' && e.detail.ref ? [e.detail.ref] : []))
+export function notePageOfTask(ref: string): string | null {
+  for (const [path, list] of LOG) if (list.some((e) => e.action === 'task' && e.detail.ref === ref)) return path.startsWith('.trash/') ? null : path
+  return null
 }
 
 function rekey(from: string, to: string) {

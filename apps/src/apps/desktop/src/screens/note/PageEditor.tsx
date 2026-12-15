@@ -1,11 +1,16 @@
-// 페이지 하나: 큰 제목 + 마크다운 쓰기 / 미리보기, 그림 붙여넣기 · 끌어 놓기, 자동 저장
-import { Banner, Button, EmptyState, ErrorLine, IconButton, Markdown, ScrollArea, Segmented, SkeletonList, toast } from '@tting-os/ui'
-import { ChevronRight, History, ImagePlus } from 'lucide-react'
+// 페이지 하나: 큰 제목 + 마크다운 쓰기 / 미리보기, 그림 붙여넣기 · 끌어 놓기, 자동 저장, 「할 일로」와 이 페이지에서 만든 할 일
+import { Banner, Button, EmptyState, ErrorLine, IconButton, ListRow, Markdown, Popover, PopoverContent, PopoverTrigger, ScrollArea, Segmented, SkeletonList, toast } from '@tting-os/ui'
+import { ChevronRight, History, ImagePlus, ListChecks, ListPlus } from 'lucide-react'
 import * as React from 'react'
 import { call, CallError, errorText, openUrl } from '../../api'
 import { hhmm, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { ActivityList, noteActivityText } from '../../parts/activity'
+import { StatusIcon } from '../../parts/task'
+import { toastMade } from '../../parts/to-task'
+import { go, taskRoute } from '../../shell/nav'
+import { NoteToTask } from './NoteToTask'
+import { taskLines } from './to-task'
 import { insertAt } from './tree'
 
 const SAVE_AFTER_MS = 700
@@ -66,6 +71,8 @@ export function PageEditor({
   const [state, setState] = React.useState<SaveState>({ kind: 'idle' })
   const [uploading, setUploading] = React.useState(0)
   const [showActivity, setShowActivity] = React.useState(false)
+  const [toTask, setToTask] = React.useState<{ lines: string[]; picked: boolean } | null>(null)
+  const made = useLatest('app.made_from', { kind: 'note', key: path ?? '' }, { skip: path === null, scopes: ['tasks', 'note'] }).data?.items ?? []
   const revision = React.useRef<string | null>(null)
   const dirty = React.useRef({ title: false, body: false })
   // 새 페이지에서 먼저 친 글이 뒤늦게 온 빈 본문에 덮이지 않게
@@ -181,6 +188,15 @@ export function PageEditor({
     void addImages(list)
   }
 
+  // 단추를 누르기 직전에 고른 글을 읽는다 (쓰기는 입력칸의 선택, 미리보기는 화면의 선택)
+  const openToTask = async () => {
+    const el = area.current
+    const picked = mode === 'write' && el ? el.value.slice(el.selectionStart, el.selectionEnd) : (window.getSelection()?.toString() ?? '')
+    await save()
+    const sel = picked.trim() ? picked : null
+    setToTask({ lines: taskLines(latest.current.body, sel), picked: !!sel })
+  }
+
   const pick = React.useRef<HTMLInputElement>(null)
   const images = React.useMemo(() => [...body.matchAll(IMAGE_REF)].map((m) => m[1]!).filter((s) => !/^https?:/i.test(s)), [body])
 
@@ -216,6 +232,25 @@ export function PageEditor({
         <span className="shrink-0 text-meta text-ink2" aria-live="polite">
           {uploading ? t('note.uploading') : state.kind === 'saving' ? t('note.saving') : state.kind === 'saved' ? t('note.saved_at', { time: hhmm(state.at) }) : null}
         </span>
+        {made.length ? (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button size="sm" variant="ghost" data-testid="note-made-tasks">
+                <ListChecks />
+                {t('note.made_tasks', { n: made.length })}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-inspector p-1">
+              {made.map((i) => (
+                <ListRow key={i.ref} leading={<StatusIcon status={i.status} />} title={i.title ?? i.ref} onClick={() => go(taskRoute(i.ref))} />
+              ))}
+            </PopoverContent>
+          </Popover>
+        ) : null}
+        <Button size="sm" disabled={path === null || !page.data} onMouseDown={(e) => e.preventDefault()} onClick={() => void openToTask()} data-testid="note-to-task-open">
+          <ListPlus />
+          {t('tasks.to_task')}
+        </Button>
         <IconButton label={t('note.activity')} pressed={showActivity} onClick={() => setShowActivity((v) => !v)}>
           <History />
         </IconButton>
@@ -335,6 +370,9 @@ export function PageEditor({
       </ScrollArea>
       {showActivity && path !== null ? <PageActivity path={path} /> : null}
       </div>
+      {toTask && path !== null ? (
+        <NoteToTask path={path} pageTitle={title || page.data?.title || ''} lines={toTask.lines} picked={toTask.picked} onClose={() => setToTask(null)} onDone={(items) => toastMade(items, t)} />
+      ) : null}
     </div>
   )
 }

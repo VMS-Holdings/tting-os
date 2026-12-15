@@ -83,5 +83,12 @@
   "activity_field_title": "title",
   "activity_field_icon": "icon",
   "activity_field_body": "body",
-  "activity_field_image": "image"
+  "activity_field_image": "image",
+  "activity_task": "Made a task: {title}",
+  "to_task_from": "From the note “{title}”",
+  "to_task_make": "{n, plural, one {Make # task} other {Make # tasks}}",
+  "to_task_how": "How to make them",
+  "to_task_each": "One per line ({n})",
+  "to_task_one": "As one task",
+  "made_tasks": "{n, plural, one {# task made} other {# tasks made}}"
 }

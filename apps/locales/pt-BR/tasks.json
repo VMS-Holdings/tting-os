@@ -58,5 +58,12 @@
   "project_is": "Projeto: {name}",
   "local_only": "Muda só aqui. O original em {source} continua como está.",
   "mention_suggest": "Atribuir a {name}",
-  "filters": "Filtrar"
+  "filters": "Filtrar",
+  "to_task": "Transformar em tarefa",
+  "created_many": "{n} tarefas criadas",
+  "made_here": "Tarefas criadas a partir daqui",
+  "origin_mail": "E-mail original: {title}",
+  "origin_note": "Nota original: {title}",
+  "origin_note_gone": "A nota original foi excluída: {title}",
+  "open_web": "Abrir na web"
 }

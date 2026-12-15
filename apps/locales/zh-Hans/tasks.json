@@ -58,5 +58,12 @@
   "project_is": "项目：{name}",
   "local_only": "只在此应用内更改，{source} 中的原件保持不变。",
   "mention_suggest": "指派给 {name}",
-  "filters": "筛选"
+  "filters": "筛选",
+  "to_task": "转为任务",
+  "created_many": "已创建 {n} 个任务",
+  "made_here": "由此创建的任务",
+  "origin_mail": "原邮件：{title}",
+  "origin_note": "原笔记：{title}",
+  "origin_note_gone": "原笔记已删除：{title}",
+  "open_web": "在网页中打开"
 }

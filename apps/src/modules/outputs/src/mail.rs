@@ -260,6 +260,11 @@ async fn memory(ctx: &Ctx, method: &str, args: Value) -> AppResult<Value> {
         .await
 }
 
+/// 받은 메일 하나 (memory 서버의 `mail` 항목).
+pub(crate) async fn received(ctx: &Ctx, id: &str) -> AppResult<Value> {
+    memory(ctx, "memory.mail", json!({"id": id})).await
+}
+
 /// 답장은 그 메일을 받은 연결로만 보낸다.
 async fn fill_reply(ctx: &Ctx, item: &str, a: &mut SaveArgs, d: &mut Draft) -> AppResult<()> {
     let m = memory(ctx, "memory.mail", json!({"id": item})).await?;
@@ -926,6 +931,11 @@ pub(crate) fn rpc(ctx: &Arc<Ctx>, r: &mut Rpc) {
     });
     r.handle(ctx, "mail.received", |c, a: ReceivedArgs| async move {
         let mut v = memory(&c, "memory.mails", serde_json::to_value(a)?).await?;
+        names::relabel(&c.config(), &mut v);
+        Ok(v)
+    });
+    r.handle(ctx, "mail.read", |c, a: IdArgs| async move {
+        let mut v = received(&c, &a.id).await?;
         names::relabel(&c.config(), &mut v);
         Ok(v)
     });

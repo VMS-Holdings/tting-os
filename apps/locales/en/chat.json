@@ -147,5 +147,8 @@
   "activity_due": "Due date set to {date}",
   "activity_due_cleared": "Cleared the due date",
   "activity_project": "Moved to project {name}",
-  "activity_project_cleared": "Removed from its project"
+  "activity_project_cleared": "Removed from its project",
+  "activity_create_memo": "Made from an inbox memo",
+  "activity_create_mail": "Made from mail: {title}",
+  "activity_create_note": "Made from note: {title}"
 }

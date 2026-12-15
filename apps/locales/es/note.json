@@ -83,5 +83,12 @@
   "activity_field_title": "título",
   "activity_field_icon": "icono",
   "activity_field_body": "texto",
-  "activity_field_image": "imagen"
+  "activity_field_image": "imagen",
+  "activity_task": "Se creó una tarea: {title}",
+  "to_task_from": "Desde la nota «{title}»",
+  "to_task_make": "{n, plural, one {Crear # tarea} other {Crear # tareas}}",
+  "to_task_how": "Cómo crearlas",
+  "to_task_each": "Una por línea ({n})",
+  "to_task_one": "Como una sola tarea",
+  "made_tasks": "{n, plural, one {# tarea creada} other {# tareas creadas}}"
 }

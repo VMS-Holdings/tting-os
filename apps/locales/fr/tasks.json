@@ -58,5 +58,12 @@
   "project_is": "Projet : {name}",
   "local_only": "Le changement reste dans cette app. L’original dans {source} ne bouge pas.",
   "mention_suggest": "Attribuer à {name}",
-  "filters": "Filtrer"
+  "filters": "Filtrer",
+  "to_task": "En faire une tâche",
+  "created_many": "{n} tâches créées",
+  "made_here": "Tâches créées à partir d’ici",
+  "origin_mail": "E-mail d’origine : {title}",
+  "origin_note": "Note d’origine : {title}",
+  "origin_note_gone": "La note d’origine a été supprimée : {title}",
+  "open_web": "Ouvrir sur le web"
 }
