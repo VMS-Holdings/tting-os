@@ -107,7 +107,10 @@ pub(crate) fn edit_yaml_text(text: &str, ops: &[EditOp]) -> AppResult<String> {
     for op in ops {
         match op {
             EditOp::Set { path, value } => set(&mut lines, path, value)?,
-            EditOp::Delete { path } => delete(&mut lines, path),
+            EditOp::Delete { path } => {
+                expand_inline(&mut lines, path)?;
+                delete(&mut lines, path);
+            }
         }
     }
     let mut out = lines.join("\n");
@@ -228,10 +231,40 @@ fn render_entry(key: &str, v: &Value, ind: usize) -> AppResult<Vec<String>> {
     }
 }
 
+/// 경로 중간이 한 줄 매핑(`key: {a: 1}`)이면 그 안에는 줄을 더할 수 없어 여러 줄로 편다.
+fn expand_inline(lines: &mut Vec<String>, path: &[String]) -> AppResult<()> {
+    loop {
+        let found = find(lines, path);
+        let Some(&idx) = found.last().filter(|_| found.len() < path.len()) else {
+            return Ok(());
+        };
+        let line = &lines[idx];
+        let raw = line.split_once(':').map_or("", |(_, v)| v.trim());
+        if !raw.starts_with('{') {
+            return Ok(());
+        }
+        let Ok(v @ Value::Mapping(_)) = serde_yaml::from_str::<Value>(raw) else {
+            return Ok(());
+        };
+        let ind = indent_of(line);
+        let empty = v.as_mapping().is_some_and(serde_yaml::Mapping::is_empty);
+        let new = if empty {
+            vec![format!("{}{}:", " ".repeat(ind), path[found.len() - 1])]
+        } else {
+            render_entry(&path[found.len() - 1], &v, ind)?
+        };
+        lines.splice(idx..idx + 1, new);
+        if empty {
+            return Ok(());
+        }
+    }
+}
+
 fn set(lines: &mut Vec<String>, path: &[String], value: &Value) -> AppResult<()> {
     if path.is_empty() {
         return Err(AppError::invalid("empty config path"));
     }
+    expand_inline(lines, path)?;
     let found = find(lines, path);
     if found.len() == path.len() {
         let idx = *found.last().unwrap();
@@ -338,6 +371,23 @@ mod tests {
         let out = edit_yaml_text(SRC, &[EditOp::set(&["mytool", "env"], "alpha")]).unwrap();
         let c = crate::parse(&out).unwrap();
         assert_eq!(c.section("mytool").unwrap()["env"], Value::from("alpha"));
+    }
+
+    #[test]
+    fn inline_mappings_open_up() {
+        let src = "accounts: {}\nmore:\n  a: {x: 1, y: {z: 2}}  # 메모\n  b: {x: 3}\n";
+        let ops = [
+            EditOp::set(&["accounts", "one"], "v"),
+            EditOp::set(&["more", "a", "y", "w"], 4),
+            EditOp::delete(&["more", "a", "x"]),
+        ];
+        let out = edit_yaml_text(src, &ops).unwrap();
+        let v: Value = serde_yaml::from_str(&out).unwrap();
+        assert_eq!(v["accounts"]["one"], Value::from("v"));
+        assert_eq!(v["more"]["a"]["y"]["z"], Value::from(2));
+        assert_eq!(v["more"]["a"]["y"]["w"], Value::from(4));
+        assert!(v["more"]["a"].get("x").is_none());
+        assert!(out.contains("  b: {x: 3}\n"), "건드리지 않은 줄은 그대로");
     }
 
     #[test]

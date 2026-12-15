@@ -9,8 +9,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tting_os_accounts::flow::{Request, Target};
-use tting_os_accounts::providers::TTING;
-use tting_os_accounts::store;
+use tting_os_accounts::store::{self, Owner};
 use tting_os_base::{AppError, AppResult};
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
@@ -18,7 +17,7 @@ use tting_os_server_kit::{NoArgs, Rpc};
 pub use live::LiveTting;
 pub use port::TtingMarket;
 
-pub const ACCOUNT: &str = "tting";
+pub const ACCOUNT: &str = tting_os_accounts::providers::TTING;
 
 pub fn signed_out() -> AppError {
     AppError::forbidden("tting sign-in required")
@@ -37,7 +36,7 @@ pub fn live(ctx: &Arc<Ctx>) -> Arc<dyn TtingMarket> {
 }
 
 pub async fn signed_in(ctx: &Ctx) -> bool {
-    matches!(store::load_bundle(ctx.secrets.as_ref(), ACCOUNT).await, Ok(Some(b)) if !b.needs_reauth)
+    matches!(store::load_bundle(ctx.secrets.as_ref(), &Owner::account(ACCOUNT)).await, Ok(Some(b)) if !b.needs_reauth)
 }
 
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
@@ -46,20 +45,12 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         status(&c).await
     });
     r.handle(&ctx, "tting.sign_in", |c, _: NoArgs| async move {
-        let target = Target {
-            provider: TTING.id.into(),
-            mcp_url: c.config().tting.mcp_url,
-            def: Some(&TTING),
-        };
-        let req = Request {
-            account: Some(ACCOUNT.into()),
-            ..Default::default()
-        };
-        tting_os_accounts::begin(&c, target, req).await
+        let target = Target::tting(&c.config().tting.mcp_url);
+        tting_os_accounts::begin(&c, target, Request::default()).await
     });
     r.handle(&ctx, "tting.sign_out", |c, _: NoArgs| async move {
         let known = c.config().accounts.contains_key(ACCOUNT)
-            || store::load_bundle(c.secrets.as_ref(), ACCOUNT)
+            || store::load_bundle(c.secrets.as_ref(), &Owner::account(ACCOUNT))
                 .await?
                 .is_some();
         if known {
@@ -73,7 +64,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 
 async fn status(ctx: &Ctx) -> AppResult<Value> {
     let c = ctx.config();
-    let bundle = store::load_bundle(ctx.secrets.as_ref(), ACCOUNT).await?;
+    let bundle = store::load_bundle(ctx.secrets.as_ref(), &Owner::account(ACCOUNT)).await?;
     let state = match &bundle {
         None => "signed_out",
         Some(b) if b.needs_reauth => "needs_reauth",
@@ -82,7 +73,7 @@ async fn status(ctx: &Ctx) -> AppResult<Value> {
     let identity = c
         .accounts
         .get(ACCOUNT)
-        .and_then(|a| store::identity_of(a).1)
+        .and_then(|a| store::identity_of(a.extra.get("identity")).1)
         .filter(|l| !l.is_empty());
     Ok(json!({
         "signed_in": state == "signed_in",

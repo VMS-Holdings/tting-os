@@ -13,6 +13,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_accounts::client::Tokens;
+use tting_os_accounts::names;
+use tting_os_accounts::store::Owner;
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::{AccountConfig, Config};
 use tting_os_mcp::Http;
@@ -156,34 +158,28 @@ pub(crate) fn after_write(ctx: &Arc<Ctx>) {
 fn calendar_accounts(cfg: &Config) -> Vec<(&String, &AccountConfig)> {
     cfg.accounts
         .iter()
-        .filter(|(_, a)| SOURCES.contains(&a.source.as_str()))
+        .filter(|(n, a)| is_calendar(n, a))
         .collect()
 }
 
-/// 이름을 주면 그 계정, 아니면 캘린더 계정이 하나일 때 그것.
+fn is_calendar(_: &str, a: &AccountConfig) -> bool {
+    SOURCES.contains(&a.source.as_str())
+}
+
+/// 연결 이름을 주면 그 연결의 캘린더 계정, 아니면 캘린더 계정이 하나일 때 그것.
 fn pick<'a>(cfg: &'a Config, account: Option<&str>) -> AppResult<(&'a String, &'a AccountConfig)> {
-    let all = calendar_accounts(cfg);
     if let Some(name) = account.filter(|n| !n.is_empty()) {
-        return all
-            .into_iter()
-            .find(|(n, _)| n.as_str() == name)
-            .ok_or_else(|| {
-                AppError::not_found(format!("calendar account {name}")).keyed(
-                    "server.error.calendar_no_account",
-                    "account",
-                    name,
-                )
-            });
+        return names::pick(cfg, name, is_calendar);
     }
-    match all.as_slice() {
+    match calendar_accounts(cfg).as_slice() {
         [one] => Ok(*one),
-        [] => Err(AppError::not_found("no calendar account").keyed(
-            "server.error.calendar_no_account",
-            "account",
-            "",
-        )),
+        [] => Err(AppError::not_found("no calendar account")
+            .with_key("server.error.calendar_no_account", Default::default())),
         many => {
-            let names: Vec<&str> = many.iter().map(|(n, _)| n.as_str()).collect();
+            let names: Vec<String> = many
+                .iter()
+                .map(|(n, _)| names::of_account(cfg, n))
+                .collect();
             Err(
                 AppError::invalid(format!("pick a calendar account: {}", names.join(", "))).keyed(
                     "server.error.calendar_pick_account",
@@ -221,9 +217,10 @@ async fn open<'e>(env: &'e Env, name: &str, a: &AccountConfig) -> AppResult<Back
             Google::open(env.http.as_ref(), &url, &token).await?,
         ));
     }
-    let password = tting_os_accounts::store::load_password(env.secrets.as_ref(), name)
-        .await?
-        .ok_or_else(|| tting_os_accounts::client::not_connected(name))?;
+    let password =
+        tting_os_accounts::store::load_password(env.secrets.as_ref(), &Owner::of(&env.cfg, name))
+            .await?
+            .ok_or_else(|| tting_os_accounts::client::not_connected(name))?;
     let (Some(user), Some(server)) = (extra(a, "username"), extra(a, "server")) else {
         return Err(tting_os_accounts::client::not_connected(name));
     };
@@ -235,27 +232,16 @@ async fn open<'e>(env: &'e Env, name: &str, a: &AccountConfig) -> AppResult<Back
     )?))
 }
 
-/// 아이디 · 비밀번호 계정은 설정 `write`, OAuth 계정은 쓰기 동의를 받은 토큰.
-async fn writable(env: &Env, name: &str, a: &AccountConfig) -> AppResult<bool> {
-    if a.extra.get("write").and_then(serde_yaml::Value::as_bool) == Some(true) {
-        return Ok(true);
-    }
-    Ok(
-        tting_os_accounts::store::load_bundle(env.secrets.as_ref(), name)
-            .await?
-            .is_some_and(|b| b.write),
-    )
-}
-
-async fn check_write(env: &Env, name: &str, a: &AccountConfig) -> AppResult<()> {
-    if writable(env, name, a).await? {
+fn check_write(env: &Env, name: &str, a: &AccountConfig) -> AppResult<()> {
+    if tting_os_accounts::store::writable(a) {
         return Ok(());
     }
+    let shown = names::of_account(&env.cfg, name);
     Err(
-        AppError::forbidden(format!("{name}: writing is off for this account")).keyed(
+        AppError::forbidden(format!("{shown}: writing is off for this account")).keyed(
             "server.error.calendar_write_off",
             "account",
-            name,
+            shown,
         ),
     )
 }
@@ -345,8 +331,8 @@ pub async fn list(env: &Env, account: Option<&str>) -> AppResult<Vec<CalendarAcc
         let mut b = open(env, name, a).await?;
         out.push(CalendarAccount {
             account: name.clone(),
-            identity: tting_os_accounts::store::identity_of(a).1,
-            write: writable(env, name, a).await?,
+            identity: tting_os_accounts::store::identity_of(a.extra.get("identity")).1,
+            write: tting_os_accounts::store::writable(a),
             calendars: b.calendars().await?,
         });
     }
@@ -386,7 +372,7 @@ fn event_of(account: &str, href: String, etag: Option<String>, text: &str) -> Ap
 
 pub async fn create(env: &Env, a: CreateArgs) -> AppResult<EventOut> {
     let (name, acc) = pick(&env.cfg, a.account.as_deref())?;
-    check_write(env, name, acc).await?;
+    check_write(env, name, acc)?;
     let calendar = a.calendar.filter(|c| !c.is_empty());
     let out = match open(env, name, acc).await? {
         Backend::Google(mut g) => {
@@ -405,11 +391,8 @@ pub async fn create(env: &Env, a: CreateArgs) -> AppResult<EventOut> {
                     .next()
                     .map(|c| c.href)
                     .ok_or_else(|| {
-                        AppError::not_found(format!("{name}: no calendar")).keyed(
-                            "server.error.calendar_no_account",
-                            "account",
-                            name.as_str(),
-                        )
+                        AppError::not_found(format!("{name}: no calendar"))
+                            .with_key("server.error.calendar_no_account", Default::default())
                     })?,
             };
             let id = tting_os_base::ids::new_id().to_lowercase();
@@ -426,7 +409,7 @@ pub async fn create(env: &Env, a: CreateArgs) -> AppResult<EventOut> {
 
 pub async fn update(env: &Env, a: UpdateArgs) -> AppResult<EventOut> {
     let (name, acc) = pick(&env.cfg, a.account.as_deref())?;
-    check_write(env, name, acc).await?;
+    check_write(env, name, acc)?;
     let out = match open(env, name, acc).await? {
         Backend::Google(mut g) => {
             let (cal, id) = google::split_href(&a.href)?;
@@ -466,7 +449,7 @@ pub async fn update(env: &Env, a: UpdateArgs) -> AppResult<EventOut> {
 
 pub async fn delete(env: &Env, a: DeleteArgs) -> AppResult<()> {
     let (name, acc) = pick(&env.cfg, a.account.as_deref())?;
-    check_write(env, name, acc).await?;
+    check_write(env, name, acc)?;
     match open(env, name, acc).await? {
         Backend::Google(mut g) => {
             let (cal, id) = google::split_href(&a.href)?;

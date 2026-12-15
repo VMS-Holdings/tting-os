@@ -24,7 +24,9 @@ async fn main() -> anyhow::Result<()> {
     })
     .await?;
 
-    let mut tools = ToolRegistry::new("tting-os-memory", &MEMORY_TOOL_SKILLS).read_only();
+    let mut tools = ToolRegistry::new("tting-os-memory", &MEMORY_TOOL_SKILLS)
+        .read_only()
+        .on_result(tting_os_accounts::names::hook(&ctx));
     tting_os_store::memory_tools(ctx.clone(), &mut tools)?;
     tracing::info!(tools = tools.tools().len(), "memory mcp tools");
 

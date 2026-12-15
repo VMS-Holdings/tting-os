@@ -132,9 +132,15 @@
   "error.calendar_event_invalid": "Os dados do evento não são válidos. Título e início são obrigatórios, e o fim não pode ser antes do início.",
   "error.calendar_event_not_found": "O evento não está mais na agenda.",
   "error.calendar_event_changed": "O evento foi alterado na agenda nesse meio-tempo. Leia de novo e tente outra vez.",
-  "error.calendar_no_account": "Nenhuma conta de agenda conectada: {account}",
+  "error.calendar_no_account": "Nenhuma agenda conectada. Conecte uma em Configurações → Conexões.",
   "error.calendar_pick_account": "Há várias contas de agenda conectadas. Escolha uma: {accounts}",
-  "error.calendar_write_off": "A escrita está desligada para {account}. Ative “Permitir gravação” em Configurações → Conexões.",
+  "error.calendar_write_off": "A edição está desativada em {account}. Ative “Editar agenda” em Configurações → Conexões.",
   "provider.imap": "Outro servidor de e-mail IMAP",
-  "provider.microsoft": "Microsoft"
+  "provider.microsoft": "Microsoft",
+  "error.connection_name_invalid": "O nome da conexão deve ter de 1 a {max} caracteres em uma linha.",
+  "error.connection_name_taken": "Já existe outra conexão chamada {name}.",
+  "error.connection_note_invalid": "A nota pode ter até {max} caracteres.",
+  "error.connection_not_found": "Não há uma conexão chamada {name} para isso. Disponíveis: {names}",
+  "error.write_not_granted": "O login funcionou, mas o serviço não concedeu a permissão, então ela continua desativada. Tente de novo e marque todas as opções.",
+  "error.account_read_only": "Esta conta é somente leitura."
 }

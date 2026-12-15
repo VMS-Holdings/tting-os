@@ -1,68 +1,103 @@
-//! 계정 저장: 키 저장소 `accounts/<계정>/oauth` · `/token` 과 config.yml `accounts.<계정>`.
-//! config 항목은 `{source, provider, method, mcp_url, vault, identity}` 만 쓴다.
+//! 계정 저장: 연결마다 하나인 비밀(키 저장소 `connections/<키>/*`)과 config.yml `connections` · `accounts`.
+//! 연결이 없는 계정(tting 로그인)의 비밀은 `accounts/<계정>/*` 에 둔다.
 
 use serde_yaml::{Mapping, Value as Yaml};
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::{AccountConfig, Config, EditOp, Paths};
 use tting_os_secrets::{SecretKey, SecretStore, SecretString};
 
+use crate::names;
 use crate::oauth::TokenBundle;
-use crate::providers::LoginKind;
 
 const SLUG_MAX: usize = 20;
+const CONNECTIONS: &str = "connections";
+const ACCOUNTS: &str = "accounts";
 
-fn key(account: &str, kind: &str) -> AppResult<SecretKey> {
-    SecretKey::parse(&format!(
-        "accounts/{}/{kind}",
-        account.trim().to_ascii_lowercase()
-    ))
+/// 비밀 종류: OAuth 토큰 묶음 · API 키 · 비밀번호.
+pub(crate) const OAUTH: &str = "oauth";
+pub(crate) const TOKEN: &str = "token";
+pub(crate) const PASSWORD: &str = "password";
+pub(crate) const KINDS: [&str; 3] = [OAUTH, TOKEN, PASSWORD];
+
+/// 비밀이 있는 자리 하나. 같은 연결의 계정들은 자리가 같다.
+#[derive(Debug, Clone)]
+pub struct Owner {
+    base: String,
+    /// 알림 · 오류에 보이는 이름
+    pub label: String,
+}
+
+impl Owner {
+    /// 설정에서 이 계정의 비밀이 있는 자리.
+    pub fn of(cfg: &Config, account: &str) -> Self {
+        let account = account.trim().to_ascii_lowercase();
+        match cfg.connection_of(&account) {
+            Some((key, _)) => Self {
+                label: names::of_account(cfg, &account),
+                ..Self::connection(key)
+            },
+            None => Self::account(&account),
+        }
+    }
+
+    pub fn connection(key: &str) -> Self {
+        Self {
+            base: format!("{CONNECTIONS}/{key}"),
+            label: key.into(),
+        }
+    }
+
+    pub fn account(name: &str) -> Self {
+        Self {
+            base: format!("{ACCOUNTS}/{name}"),
+            label: name.into(),
+        }
+    }
+
+    pub(crate) fn base(&self) -> &str {
+        &self.base
+    }
+
+    pub(crate) fn key(&self, kind: &str) -> AppResult<SecretKey> {
+        SecretKey::parse(&format!("{}/{kind}", self.base))
+    }
 }
 
 pub fn client_secret_key(provider: &str) -> AppResult<SecretKey> {
     SecretKey::parse(&format!("oauth_clients/{provider}/secret"))
 }
 
-pub async fn load_bundle(s: &dyn SecretStore, account: &str) -> AppResult<Option<TokenBundle>> {
-    Ok(s.get(&key(account, "oauth")?)
+pub async fn load_bundle(s: &dyn SecretStore, o: &Owner) -> AppResult<Option<TokenBundle>> {
+    Ok(s.get(&o.key(OAUTH)?)
         .await?
         .and_then(|v| TokenBundle::parse(v.expose())))
 }
 
-pub async fn save_bundle(s: &dyn SecretStore, account: &str, b: &TokenBundle) -> AppResult<()> {
-    s.set(&key(account, "oauth")?, SecretString::new(b.to_json()))
-        .await
+pub async fn save_bundle(s: &dyn SecretStore, o: &Owner, b: &TokenBundle) -> AppResult<()> {
+    s.set(&o.key(OAUTH)?, SecretString::new(b.to_json())).await
 }
 
-pub async fn load_plain(s: &dyn SecretStore, account: &str) -> AppResult<Option<SecretString>> {
-    Ok(s.get(&key(account, "token")?)
-        .await?
-        .filter(|v| !v.is_empty()))
+async fn load(s: &dyn SecretStore, o: &Owner, kind: &str) -> AppResult<Option<SecretString>> {
+    Ok(s.get(&o.key(kind)?).await?.filter(|v| !v.is_empty()))
 }
 
-/// 아이디 · 비밀번호 로그인의 비밀번호.
-pub async fn load_password(s: &dyn SecretStore, account: &str) -> AppResult<Option<SecretString>> {
-    Ok(s.get(&key(account, "password")?)
-        .await?
-        .filter(|v| !v.is_empty()))
+/// 붙여 넣은 API 키.
+pub async fn load_token(s: &dyn SecretStore, o: &Owner) -> AppResult<Option<SecretString>> {
+    load(s, o, TOKEN).await
 }
 
-/// 로그인 비밀을 그 종류의 자리에 둔다(API 키 = `token`, 비밀번호 = `password`).
-pub async fn save_login_secret(
-    s: &dyn SecretStore,
-    account: &str,
-    kind: LoginKind,
-    secret: &str,
-) -> AppResult<()> {
-    let slot = match kind {
-        LoginKind::ApiKey => "token",
-        LoginKind::Password => "password",
-    };
-    s.set(&key(account, slot)?, SecretString::new(secret)).await
+pub async fn load_password(s: &dyn SecretStore, o: &Owner) -> AppResult<Option<SecretString>> {
+    load(s, o, PASSWORD).await
 }
 
-pub async fn delete_account_secrets(s: &dyn SecretStore, account: &str) -> AppResult<()> {
-    for kind in ["oauth", "token", "password"] {
-        s.delete(&key(account, kind)?).await?;
+/// API 키나 비밀번호가 있는가.
+pub(crate) async fn has_login(s: &dyn SecretStore, o: &Owner) -> AppResult<bool> {
+    Ok(load_token(s, o).await?.is_some() || load_password(s, o).await?.is_some())
+}
+
+pub async fn delete_secrets(s: &dyn SecretStore, o: &Owner) -> AppResult<()> {
+    for kind in KINDS {
+        s.delete(&o.key(kind)?).await?;
     }
     Ok(())
 }
@@ -76,8 +111,8 @@ pub struct Identity {
     pub name: Option<String>,
 }
 
-pub fn identity_of(a: &AccountConfig) -> (Option<String>, Option<String>) {
-    match a.extra.get("identity") {
+pub fn identity_of(v: Option<&Yaml>) -> (Option<String>, Option<String>) {
+    match v {
         Some(Yaml::Mapping(m)) => {
             let s = |k: &str| m.get(k).and_then(Yaml::as_str).map(str::to_string);
             (s("id"), s("label"))
@@ -90,24 +125,9 @@ pub fn extra(a: &AccountConfig, k: &str) -> Option<String> {
     a.extra.get(k).and_then(Yaml::as_str).map(str::to_string)
 }
 
-pub fn login_kind(a: &AccountConfig) -> Option<LoginKind> {
-    extra(a, "method").as_deref().and_then(LoginKind::parse)
-}
-
-/// 같은 로그인으로 만든 계정들(자기 포함). `login` 이 없으면 자기 하나.
-pub fn login_group(cfg: &Config, account: &str) -> Vec<String> {
-    let Some(a) = cfg.accounts.get(account) else {
-        return vec![];
-    };
-    match extra(a, "login") {
-        Some(g) => cfg
-            .accounts
-            .iter()
-            .filter(|(_, x)| extra(x, "login").as_deref() == Some(g.as_str()))
-            .map(|(n, _)| n.clone())
-            .collect(),
-        None => vec![account.to_string()],
-    }
+/// 이 계정으로 바깥에 써도 되는가. 사용자가 계정마다 켠다.
+pub fn writable(a: &AccountConfig) -> bool {
+    a.extra.get("write").and_then(Yaml::as_bool) == Some(true)
 }
 
 fn slug(label: &str) -> String {
@@ -125,27 +145,8 @@ fn slug(label: &str) -> String {
     s.trim_end_matches('_').to_string()
 }
 
-/// 이미 이 사람으로 연결한 계정.
-pub fn existing_account(
-    cfg: &Config,
-    provider: &str,
-    source: Option<&str>,
-    mcp_url: &str,
-    id: &str,
-) -> Option<String> {
-    cfg.accounts
-        .iter()
-        .find(|(_, a)| {
-            extra(a, "provider").as_deref() == Some(provider)
-                && source.is_none_or(|s| a.source == s)
-                && extra(a, "mcp_url").as_deref() == Some(mcp_url)
-                && identity_of(a).0.as_deref() == Some(id)
-        })
-        .map(|(n, _)| n.clone())
-}
-
-/// 새 계정 이름 `<stem>` → `<stem>_<사람>` → `<stem>_<사람>_2` …
-pub fn new_account_name(cfg: &Config, stem: &str, id: &Identity) -> String {
+/// 새 이름 `<stem>` → `<stem>_<사람>` → `<stem>_<사람>_2` …
+fn new_name(stem: &str, id: &Identity, taken: impl Fn(&str) -> bool) -> String {
     let s = slug(&id.label);
     let with = if s.is_empty() {
         stem.to_string()
@@ -156,17 +157,8 @@ pub fn new_account_name(cfg: &Config, stem: &str, id: &Identity) -> String {
     candidates.extend((2..102).map(|n| format!("{with}_{n}")));
     candidates
         .into_iter()
-        .find(|c| !cfg.accounts.contains_key(c))
+        .find(|c| !taken(c))
         .unwrap_or_else(|| format!("{with}_{}", tting_os_base::ids::new_id().to_lowercase()))
-}
-
-pub struct NewAccount<'a> {
-    pub source: Option<&'a str>,
-    pub provider: &'a str,
-    pub method: &'a str,
-    pub mcp_url: &'a str,
-    pub vault: Option<&'a str>,
-    pub identity: &'a Identity,
 }
 
 pub(crate) fn identity_yaml(id: &Identity) -> Yaml {
@@ -176,63 +168,188 @@ pub(crate) fn identity_yaml(id: &Identity) -> Yaml {
     Yaml::Mapping(m)
 }
 
-/// 다시 연결해 확인한 사람이 바뀌었으면(이름 · 워크스페이스 포함) 그 값으로.
-pub fn identity_op(name: &str, id: &Identity) -> EditOp {
-    EditOp::set(&["accounts", name, "identity"], identity_yaml(id))
+/// 끝점 하나의 계정 설정.
+pub(crate) struct AccountEntry<'a> {
+    pub source: Option<&'a str>,
+    pub mcp_url: Option<&'a str>,
+    pub server: Option<&'a str>,
 }
 
-fn account_entry(n: &NewAccount<'_>) -> Yaml {
-    let mut m = Mapping::new();
-    if let Some(s) = n.source {
-        m.insert("source".into(), s.into());
-    }
-    m.insert("provider".into(), n.provider.into());
-    m.insert("method".into(), n.method.into());
-    m.insert("mcp_url".into(), n.mcp_url.into());
-    if let Some(v) = n.vault {
-        m.insert("vault".into(), v.into());
-    }
-    m.insert("identity".into(), identity_yaml(n.identity));
-    Yaml::Mapping(m)
+/// 연결 하나를 저장할 때 쓰는 값.
+pub(crate) struct Save<'a> {
+    pub provider: &'a str,
+    pub setup: &'a str,
+    pub method: &'a str,
+    pub username: Option<&'a str>,
+    pub identity: &'a Identity,
+    pub vault: Option<&'a str>,
+    pub name: Option<&'a str>,
+    /// 이름을 안 정했을 때
+    pub default_name: String,
+    pub note: Option<&'a str>,
+    pub accounts: Vec<AccountEntry<'a>>,
 }
 
-/// 새 계정을 쓰는 편집. `accounts: {}` 아래에는 자식을 붙일 수 없어 처음에는 통째로 쓴다.
-pub fn add_account_ops(cfg: &Config, name: &str, n: &NewAccount<'_>) -> Vec<EditOp> {
-    let known: Vec<String> = cfg.accounts.keys().cloned().collect();
-    add_account_ops_after(&known, name, n)
-}
-
-/// 같은 편집에서 앞서 더한 계정(`known`)이 있어도 맞는 연산. 계정이 하나도 없으면 `accounts` 를 통째로 쓴다.
-pub fn add_account_ops_after(known: &[String], name: &str, n: &NewAccount<'_>) -> Vec<EditOp> {
-    if known.is_empty() {
-        let mut all = Mapping::new();
-        all.insert(name.into(), account_entry(n));
-        return vec![EditOp::set(&["accounts"], Yaml::Mapping(all))];
-    }
-    vec![EditOp::set(&["accounts", name], account_entry(n))]
-}
-
-pub fn remove_account(paths: &Paths, cfg: &Config, name: &str) -> AppResult<()> {
-    remove_accounts(paths, cfg, &[name.to_string()])
-}
-
-/// 마지막 계정까지 지우면 `accounts: {}` 로 둔다(빈 키는 null 이 되어 설정을 못 읽는다).
-pub fn remove_accounts(paths: &Paths, cfg: &Config, names: &[String]) -> AppResult<()> {
-    let names: Vec<&String> = names
+/// 이미 이 사람으로 연결한 것. 사용자 지정 MCP 는 주소까지 같아야 한다.
+pub(crate) fn existing_connection(
+    cfg: &Config,
+    provider: &str,
+    setup: &str,
+    mcp_url: Option<&str>,
+    id: &str,
+) -> Option<String> {
+    cfg.connections
         .iter()
-        .filter(|n| cfg.accounts.contains_key(n.as_str()))
-        .collect();
-    if names.is_empty() {
-        return Ok(());
+        .find(|(k, c)| {
+            c.provider == provider
+                && c.setup.as_deref() == Some(setup)
+                && identity_of(c.identity.as_ref()).0.as_deref() == Some(id)
+                && mcp_url.is_none_or(|u| {
+                    cfg.accounts_of(k)
+                        .iter()
+                        .any(|a| extra(&cfg.accounts[*a], "mcp_url").as_deref() == Some(u))
+                })
+        })
+        .map(|(k, _)| k.clone())
+}
+
+pub(crate) fn new_connection_key(cfg: &Config, provider: &str, id: &Identity) -> String {
+    new_name(provider, id, |c| cfg.connections.contains_key(c))
+}
+
+fn put(m: &mut Mapping, k: &str, v: Option<&str>) {
+    if let Some(v) = v.filter(|v| !v.is_empty()) {
+        m.insert(k.into(), v.into());
     }
-    let ops = if names.len() == cfg.accounts.len() {
-        vec![EditOp::set(&["accounts"], Yaml::Mapping(Mapping::new()))]
+}
+
+/// 연결과 그 계정을 쓰는 편집. 있던 연결이면 바뀐 값과 없는 끝점만 더한다. 계정 이름을 끝점 순서로 돌려준다.
+pub(crate) fn save_ops(cfg: &Config, key: &str, s: &Save<'_>) -> (Vec<EditOp>, Vec<String>) {
+    let mut ops = Vec::new();
+    if cfg.connections.contains_key(key) {
+        let mut fields = vec![
+            ("method", Yaml::from(s.method)),
+            ("identity", identity_yaml(s.identity)),
+        ];
+        for (k, v) in [("username", s.username), ("name", s.name), ("note", s.note)] {
+            fields.extend(v.map(|v| (k, Yaml::from(v))));
+        }
+        ops.extend(
+            fields
+                .into_iter()
+                .map(|(k, v)| EditOp::set(&[CONNECTIONS, key, k], v)),
+        );
     } else {
-        names
-            .iter()
-            .map(|n| EditOp::delete(&["accounts", n.as_str()]))
-            .collect()
-    };
+        let mut m = Mapping::new();
+        put(&mut m, "name", Some(s.name.unwrap_or(&s.default_name)));
+        put(&mut m, "note", s.note);
+        put(&mut m, "provider", Some(s.provider));
+        put(&mut m, "setup", Some(s.setup));
+        put(&mut m, "method", Some(s.method));
+        put(&mut m, "username", s.username);
+        m.insert("identity".into(), identity_yaml(s.identity));
+        ops.push(EditOp::set(&[CONNECTIONS, key], Yaml::Mapping(m)));
+    }
+    let mine = cfg.accounts_of(key);
+    let mut accounts: Vec<String> = Vec::new();
+    for e in &s.accounts {
+        let same = |n: &&&String| {
+            e.source.is_none() || cfg.accounts[**n].source == e.source.unwrap_or_default()
+        };
+        if let Some(n) = mine.iter().find(same) {
+            if let Some(server) = e.server {
+                ops.push(EditOp::set(&[ACCOUNTS, n.as_str(), "server"], server));
+            }
+            accounts.push((*n).clone());
+            continue;
+        }
+        let stem = match (e.source, s.vault) {
+            (Some(x), Some(v)) => format!("{v}_{x}"),
+            (Some(x), None) => x.to_string(),
+            (None, _) => mcp_stem(e.mcp_url.unwrap_or_default()),
+        };
+        let name = new_name(&stem, s.identity, |c| {
+            cfg.accounts.contains_key(c) || accounts.iter().any(|a| a == c)
+        });
+        let mut m = Mapping::new();
+        put(&mut m, "source", e.source);
+        put(&mut m, "connection", Some(key));
+        put(&mut m, "vault", s.vault);
+        put(&mut m, "mcp_url", e.mcp_url);
+        put(&mut m, "server", e.server);
+        ops.push(EditOp::set(&[ACCOUNTS, name.as_str()], Yaml::Mapping(m)));
+        accounts.push(name);
+    }
+    (ops, accounts)
+}
+
+fn mcp_stem(url: &str) -> String {
+    let host = url::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_default();
+    let h: String = host
+        .split('.')
+        .find(|p| !matches!(*p, "mcp" | "api" | "www"))
+        .unwrap_or("custom")
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    format!("mcp_{h}")
+}
+
+/// 연결 없이 두는 계정 하나(tting 로그인). 있으면 사람만 바꾼다.
+pub(crate) fn plain_account_ops(
+    cfg: &Config,
+    name: &str,
+    provider: &str,
+    method: &str,
+    mcp_url: &str,
+    id: &Identity,
+) -> Vec<EditOp> {
+    if cfg.accounts.contains_key(name) {
+        return vec![EditOp::set(
+            &[ACCOUNTS, name, "identity"],
+            identity_yaml(id),
+        )];
+    }
+    let mut m = Mapping::new();
+    put(&mut m, "provider", Some(provider));
+    put(&mut m, "method", Some(method));
+    put(&mut m, "mcp_url", Some(mcp_url));
+    m.insert("identity".into(), identity_yaml(id));
+    vec![EditOp::set(&[ACCOUNTS, name], Yaml::Mapping(m))]
+}
+
+/// 연결과 그 계정을 지우는 편집. 마지막 계정까지 지우면 `accounts: {}` 로 둔다(빈 키는 null 이 되어 설정을 못 읽는다).
+pub(crate) fn remove(
+    paths: &Paths,
+    cfg: &Config,
+    connection: Option<&str>,
+    accounts: &[String],
+) -> AppResult<()> {
+    let mut ops = Vec::new();
+    if let Some(key) = connection {
+        ops.push(match cfg.connections.len() {
+            1 => EditOp::delete(&[CONNECTIONS]),
+            _ => EditOp::delete(&[CONNECTIONS, key]),
+        });
+    }
+    if !accounts.is_empty() && accounts.len() == cfg.accounts.len() {
+        ops.push(EditOp::set(&[ACCOUNTS], Yaml::Mapping(Mapping::new())));
+    } else {
+        ops.extend(
+            accounts
+                .iter()
+                .map(|n| EditOp::delete(&[ACCOUNTS, n.as_str()])),
+        );
+    }
     tting_os_config::edit_config_file(paths, None, &ops).map(|_| ())
 }
 
@@ -300,6 +417,19 @@ pub fn roster_ops(cfg: &Config, source: &str, value: &str, id: &Identity) -> Vec
     vec![EditOp::set(&["people"], Yaml::Sequence(list))]
 }
 
+pub fn require_connection<'a>(
+    cfg: &'a Config,
+    key: &str,
+) -> AppResult<&'a tting_os_config::ConnectionConfig> {
+    cfg.connections.get(key).ok_or_else(|| {
+        AppError::not_found(format!("connection {key}")).keyed(
+            "server.error.account_not_found",
+            "account",
+            key,
+        )
+    })
+}
+
 pub fn require_account<'a>(cfg: &'a Config, name: &str) -> AppResult<&'a AccountConfig> {
     cfg.accounts.get(name).ok_or_else(|| {
         AppError::not_found(format!("account {name}")).keyed(
@@ -338,45 +468,76 @@ mod tests {
     fn slugs_and_names() {
         assert_eq!(slug("Acme Corp · jo"), "acme_corp");
         assert_eq!(slug("me.dev@example.com"), "me_dev");
-        let c = cfg("accounts: {}\n");
+        let free = |_: &str| false;
+        let acme = who("1", "Acme · a@b.c");
+        assert_eq!(new_name("work_linear", &acme, free), "work_linear");
+        let beta = who("2", "Beta · a@b.c");
         assert_eq!(
-            new_account_name(&c, "work_linear", &who("1", "Acme · a@b.c")),
-            "work_linear"
-        );
-        let c = cfg("accounts:\n  work_linear: {source: linear}\n");
-        assert_eq!(
-            new_account_name(&c, "work_linear", &who("2", "Beta · a@b.c")),
+            new_name("work_linear", &beta, |n| n == "work_linear"),
             "work_linear_beta"
         );
+        assert_eq!(mcp_stem("https://mcp.example.org/mcp"), "mcp_example");
+    }
+
+    fn save<'a>(id: &'a Identity, name: Option<&'a str>) -> Save<'a> {
+        let entry = |source, server| AccountEntry {
+            source: Some(source),
+            mcp_url: None,
+            server: Some(server),
+        };
+        Save {
+            provider: "naver",
+            setup: "app_password",
+            method: "app_password",
+            username: Some("jin"),
+            identity: id,
+            vault: Some("work"),
+            name,
+            default_name: "네이버".into(),
+            note: None,
+            accounts: vec![
+                entry("imap", "imap.naver.com:993"),
+                entry("caldav", "https://c"),
+            ],
+        }
     }
 
     #[test]
-    fn entry_has_only_contract_fields() {
-        let id = who("w1:u1", "Acme · a@b.c");
-        let n = NewAccount {
-            source: Some("linear"),
-            provider: "linear",
-            method: "dcr",
-            mcp_url: "https://mcp.example.com/mcp",
-            vault: Some("work"),
-            identity: &id,
-        };
-        let c = apply(
-            "language: en\naccounts: {}\n",
-            &add_account_ops(&cfg("accounts: {}\n"), "work_linear", &n),
-        );
-        let a = &c.accounts["work_linear"];
-        let mut keys: Vec<&str> = a.extra.keys().map(String::as_str).collect();
-        keys.sort();
-        assert_eq!(keys, vec!["identity", "mcp_url", "method", "provider"]);
-        assert_eq!(
-            identity_of(a),
-            (Some("w1:u1".into()), Some("Acme · a@b.c".into()))
-        );
-        assert_eq!(
-            existing_account(&c, "linear", None, "https://mcp.example.com/mcp", "w1:u1").as_deref(),
-            Some("work_linear")
-        );
+    fn connection_holds_shared_values_once() {
+        let id = who("imap.naver.com:jin", "jin");
+        for start in [
+            "accounts: {}\n",
+            "connections: {}\naccounts: {}\n",
+            "language: en\n",
+        ] {
+            let cfg0 = cfg(start);
+            let (ops, names) = save_ops(&cfg0, "naver_jin", &save(&id, None));
+            assert_eq!(names, ["work_imap", "work_caldav"]);
+            let c = apply(start, &ops);
+            let a = &c.accounts["work_caldav"];
+            assert_eq!(
+                extra(a, "username").as_deref(),
+                Some("jin"),
+                "연결의 값을 계정에서 읽는다"
+            );
+            assert_eq!(names::of_account(&c, "work_imap"), "네이버");
+            assert_eq!(c.accounts_of("naver_jin").len(), 2);
+            assert_eq!(
+                Owner::of(&c, "work_imap").key(PASSWORD).unwrap().as_str(),
+                "connections/naver_jin/password"
+            );
+            assert_eq!(
+                existing_connection(&c, "naver", "app_password", None, "imap.naver.com:jin")
+                    .as_deref(),
+                Some("naver_jin")
+            );
+            let (ops, again) = save_ops(&c, "naver_jin", &save(&id, Some("개인")));
+            assert_eq!(again, names, "다시 연결해도 계정이 늘지 않는다");
+            assert!(
+                ops.iter()
+                    .all(|o| matches!(o, EditOp::Set { path, .. } if path.len() == 3))
+            );
+        }
     }
 
     #[test]

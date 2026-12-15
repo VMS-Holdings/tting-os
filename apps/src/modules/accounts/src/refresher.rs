@@ -1,5 +1,5 @@
 //! 단일 갱신자. 토큰 갱신은 앱 서버의 이것 하나만 한다.
-//! refresh token 이 회전하는 서버는 동시에 두 번 갱신하면 둘째가 무효가 되므로 계정마다 한 줄로 세운다.
+//! refresh token 이 회전하는 서버는 동시에 두 번 갱신하면 둘째가 무효가 되므로 연결마다 한 줄로 세운다.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -12,7 +12,7 @@ use tting_os_secrets::SecretStore;
 use crate::client::{REFRESH_FAILED, needs_reauth, not_connected};
 use crate::oauth::{Grant, TokenBundle, check_resource};
 use crate::providers::Method;
-use crate::store;
+use crate::store::{self, Owner};
 use tting_os_mcp::{Body, Http};
 
 /// 만료 이만큼 전에 갱신한다.
@@ -45,43 +45,44 @@ enum Outcome {
 }
 
 impl Refresher {
-    fn lock_for(&self, account: &str) -> Arc<tokio::sync::Mutex<()>> {
+    fn lock_for(&self, owner: &Owner) -> Arc<tokio::sync::Mutex<()>> {
         self.locks
             .lock()
             .expect("locks")
-            .entry(account.to_string())
+            .entry(owner.base().to_string())
             .or_default()
             .clone()
     }
 
-    fn backing_off(&self, account: &str) -> bool {
+    fn backing_off(&self, owner: &Owner) -> bool {
         self.failures
             .lock()
             .expect("failures")
-            .get(account)
+            .get(owner.base())
             .is_some_and(|(_, until)| Instant::now() < *until)
     }
 
-    fn record_failure(&self, account: &str) {
+    fn record_failure(&self, owner: &Owner) {
         let mut f = self.failures.lock().expect("failures");
-        let n = f.get(account).map_or(0, |(n, _)| *n) + 1;
+        let n = f.get(owner.base()).map_or(0, |(n, _)| *n) + 1;
         let wait = BACKOFF_BASE
             .saturating_mul(2u32.saturating_pow(n - 1))
             .min(BACKOFF_MAX);
-        f.insert(account.to_string(), (n, Instant::now() + wait));
+        f.insert(owner.base().to_string(), (n, Instant::now() + wait));
     }
 
-    /// 계정 토큰. 만료 5분 전이면 갱신한 뒤 내준다. 같은 계정의 동시 요청은 갱신 한 번을 같이 기다린다.
+    /// 계정 토큰. 만료 5분 전이면 갱신한 뒤 내준다. 같은 연결의 동시 요청은 갱신 한 번을 같이 기다린다.
     pub async fn access_token(
         &self,
         d: &Deps<'_>,
-        account: &str,
+        owner: &Owner,
         resource: Option<&str>,
     ) -> AppResult<Issued> {
-        let lock = self.lock_for(account);
+        let account = owner.label.as_str();
+        let lock = self.lock_for(owner);
         let _g = lock.lock().await;
-        let Some(mut b) = store::load_bundle(d.secrets, account).await? else {
-            return match store::load_plain(d.secrets, account).await? {
+        let Some(mut b) = store::load_bundle(d.secrets, owner).await? else {
+            return match store::load_token(d.secrets, owner).await? {
                 Some(t) => Ok(Issued {
                     access_token: t.expose().to_string(),
                     expires_at: None,
@@ -101,9 +102,9 @@ impl Refresher {
             if !expired {
                 return Ok(issued(&b));
             }
-            return self.reject(d, account, &mut b).await;
+            return self.reject(d, owner, &mut b).await;
         }
-        if self.backing_off(account) {
+        if self.backing_off(owner) {
             return if expired {
                 Err(refresh_failed(account, "backing off"))
             } else {
@@ -112,13 +113,13 @@ impl Refresher {
         }
         match refresh(d, &b).await? {
             Outcome::Renewed(next) => {
-                store::save_bundle(d.secrets, account, &next).await?;
-                self.failures.lock().expect("failures").remove(account);
+                store::save_bundle(d.secrets, owner, &next).await?;
+                self.failures.lock().expect("failures").remove(owner.base());
                 Ok(issued(&next))
             }
-            Outcome::Rejected => self.reject(d, account, &mut b).await,
+            Outcome::Rejected => self.reject(d, owner, &mut b).await,
             Outcome::Failed(why) => {
-                self.record_failure(account);
+                self.record_failure(owner);
                 tracing::warn!(account, why = %why, "token refresh failed");
                 if expired {
                     Err(refresh_failed(account, &why))
@@ -129,22 +130,22 @@ impl Refresher {
         }
     }
 
-    async fn reject(&self, d: &Deps<'_>, account: &str, b: &mut TokenBundle) -> AppResult<Issued> {
+    async fn reject(&self, d: &Deps<'_>, owner: &Owner, b: &mut TokenBundle) -> AppResult<Issued> {
         b.needs_reauth = true;
-        store::save_bundle(d.secrets, account, b).await?;
-        (d.on_reauth)(account);
-        Err(needs_reauth(account))
+        store::save_bundle(d.secrets, owner, b).await?;
+        (d.on_reauth)(&owner.label);
+        Err(needs_reauth(&owner.label))
     }
 
     /// 주기 루프: 만료가 가까운 계정을 미리 갱신한다.
-    pub async fn refresh_due(&self, d: &Deps<'_>, accounts: &[String]) {
-        for a in accounts {
+    pub async fn refresh_due(&self, d: &Deps<'_>, owners: &[Owner]) {
+        for a in owners {
             let due = matches!(
                 store::load_bundle(d.secrets, a).await,
                 Ok(Some(b)) if !b.needs_reauth && b.refresh_token.is_some() && b.expiring_within(MARGIN)
             );
             if due && let Err(e) = self.access_token(d, a, None).await {
-                tracing::debug!(account = %a, error = %e, "scheduled refresh");
+                tracing::debug!(account = %a.label, error = %e, "scheduled refresh");
             }
         }
     }

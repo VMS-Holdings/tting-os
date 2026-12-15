@@ -1,9 +1,10 @@
-//! 제공자 정의. 실측 · 수집은 Notion · Linear 부터. 나머지 주소 · 방식은 실측 후 고친다.
+//! 제공자 카탈로그: 제공자 → 붙는 길([`Setup`]) → 끝점([`Endpoint`]).
+//! 무엇으로 말하나([`Transport`])와 열쇠를 어떻게 받나([`Auth`])를 따로 적는다.
 
 use serde::{Deserialize, Serialize};
 use tting_os_base::{AppError, AppResult};
 
-/// 연결 방식. `ORDER` 가 시도 순서.
+/// 열쇠를 얻은 방식. 앞의 일곱이 OAuth · API 키 시도 순서([`Method::ORDER`])다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Method {
@@ -14,6 +15,7 @@ pub enum Method {
     Device,
     MyApp,
     ApiKey,
+    AppPassword,
 }
 
 impl Method {
@@ -36,6 +38,7 @@ impl Method {
             Method::Device => "device",
             Method::MyApp => "my_app",
             Method::ApiKey => "api_key",
+            Method::AppPassword => "app_password",
         }
     }
 }
@@ -47,141 +50,86 @@ pub struct DeviceFlow {
     pub token_endpoint: &'static str,
 }
 
-/// OAuth 와 따로 붙는 길. 설정 `accounts.<계정>.method` 에 이 이름이 들어간다.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LoginKind {
-    /// 아이디 + 비밀번호(앱 비밀번호 포함). 키 저장소 `accounts/<계정>/password`
-    Password,
-    /// 키 저장소 `accounts/<계정>/token`
-    ApiKey,
+/// 무엇으로 말하나. 주소가 `None` 이면 사용자가 넣는다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Transport {
+    Mcp { url: &'static str },
+    Imap { server: Option<&'static str> },
+    CalDav { server: Option<&'static str> },
+    Rest { url: &'static str },
 }
 
-impl LoginKind {
-    pub fn as_str(self) -> &'static str {
+impl Transport {
+    /// 설정 `accounts.<계정>.server` 에 들어가는 주소.
+    pub fn server(self) -> Option<&'static str> {
         match self {
-            LoginKind::Password => "password",
-            LoginKind::ApiKey => "api_key",
+            Transport::Imap { server } | Transport::CalDav { server } => server,
+            Transport::Mcp { .. } | Transport::Rest { .. } => None,
         }
     }
 
-    pub fn parse(s: &str) -> Option<Self> {
-        [LoginKind::Password, LoginKind::ApiKey]
-            .into_iter()
-            .find(|k| k.as_str() == s)
+    pub fn asks_server(self) -> bool {
+        matches!(
+            self,
+            Transport::Imap { server: None } | Transport::CalDav { server: None }
+        )
+    }
+
+    pub fn mcp_url(self) -> Option<&'static str> {
+        match self {
+            Transport::Mcp { url } => Some(url),
+            _ => None,
+        }
     }
 }
 
-/// 로그인 하나로 만드는 계정 하나: 수집 소스와 그 서버 기본 주소.
-#[derive(Debug, Clone, Copy, Serialize)]
-pub struct LoginEndpoint {
-    pub source: &'static str,
-    pub server: Option<&'static str>,
+/// 할 수 있는 일. 쓰기 쪽은 계정마다 사용자가 켠다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cap {
+    Read,
+    Write,
+    MailRead,
+    CalRead,
+    CalWrite,
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
-pub struct Login {
-    pub kind: LoginKind,
-    pub endpoints: &'static [LoginEndpoint],
-    /// 사용자가 서버 주소를 넣거나 바꿀 수 있다.
-    pub custom_server: bool,
-    /// 입력 창에 보일 제공자별 준비 안내 문구 키.
-    pub note_key: Option<&'static str>,
-}
-
-/// 소스 하나를 API 키 하나로 받는 길.
-const fn api_key_login(endpoints: &'static [LoginEndpoint]) -> Login {
-    Login {
-        kind: LoginKind::ApiKey,
-        endpoints,
-        custom_server: false,
-        note_key: None,
+impl Cap {
+    pub fn writes(self) -> bool {
+        matches!(self, Cap::Write | Cap::CalWrite)
     }
 }
 
-const NOTION_LOGINS: &[Login] = &[api_key_login(&[LoginEndpoint {
-    source: "notion",
-    server: None,
-}])];
-const LINEAR_LOGINS: &[Login] = &[api_key_login(&[LoginEndpoint {
-    source: "linear",
-    server: None,
-}])];
-const GITHUB_LOGINS: &[Login] = &[api_key_login(&[LoginEndpoint {
-    source: "github",
-    server: None,
-}])];
-const SLACK_LOGINS: &[Login] = &[api_key_login(&[LoginEndpoint {
-    source: "slack",
-    server: None,
-}])];
-/// 네이버는 OAuth 로 메일 · 캘린더를 열지 않아 2단계 인증의 애플리케이션 비밀번호로 IMAP · CalDAV 에 붙는다.
-const NAVER_LOGINS: &[Login] = &[Login {
-    kind: LoginKind::Password,
-    endpoints: &[
-        LoginEndpoint {
-            source: "imap",
-            server: Some("imap.naver.com:993"),
-        },
-        LoginEndpoint {
-            source: "caldav",
-            server: Some("https://caldav.calendar.naver.com"),
-        },
-    ],
-    custom_server: false,
-    note_key: Some("settings.connections.login_note.naver"),
-}];
-/// Gmail 은 2단계 인증의 앱 비밀번호로 IMAP 을 연다(캘린더는 OAuth 로만).
-const GOOGLE_LOGINS: &[Login] = &[Login {
-    kind: LoginKind::Password,
-    endpoints: &[LoginEndpoint {
-        source: "imap",
-        server: Some("imap.gmail.com:993"),
-    }],
-    custom_server: false,
-    note_key: Some("settings.connections.login_note.google"),
-}];
-const IMAP_LOGINS: &[Login] = &[Login {
-    kind: LoginKind::Password,
-    endpoints: &[LoginEndpoint {
-        source: "imap",
-        server: None,
-    }],
-    custom_server: true,
-    note_key: None,
-}];
-const CALDAV_LOGINS: &[Login] = &[Login {
-    kind: LoginKind::Password,
-    endpoints: &[LoginEndpoint {
-        source: "caldav",
-        server: None,
-    }],
-    custom_server: true,
-    note_key: None,
-}];
+/// (할 수 있는 일, 그 일에 필요한 OAuth 스코프).
+pub type CapScopes = (Cap, &'static [&'static str]);
 
-/// 같은 동의로 함께 만드는 다른 MCP 서버 계정.
-#[derive(Debug, Clone, Copy, Serialize)]
-pub struct McpEndpoint {
-    pub source: &'static str,
-    pub mcp_url: &'static str,
-}
-
-/// 표준 MCP OAuth(RFC 8707 `resource` · MCP 도구로 사람 확인)와 다른 점.
+/// 계정 하나가 되는 끝점.
 #[derive(Debug, Clone, Copy)]
-pub struct OAuthOpts {
-    pub also: &'static [McpEndpoint],
-    /// 인가 요청에 더하는 값.
-    pub auth_params: &'static [(&'static str, &'static str)],
-    /// `resource` 를 보낸다.
-    pub resource: bool,
-    /// 사람 확인을 MCP 도구 대신 OpenID userinfo 로 한다.
-    pub userinfo: Option<&'static str>,
-    /// 내 앱 입력 창의 준비 안내 문구 키와 앱을 만드는 곳.
-    pub my_app_note_key: Option<&'static str>,
-    pub my_app_url: Option<&'static str>,
-    /// MCP 없이 붙는 제공자의 인가 서버. 있으면 MCP 메타데이터를 찾지 않는다.
-    pub auth_server: Option<FixedAuth>,
+pub struct Endpoint {
+    /// 설정 `accounts.<계정>.source`. 없으면 도구 전용.
+    pub source: Option<&'static str>,
+    pub transport: Transport,
+    pub caps: &'static [CapScopes],
+}
+
+pub fn scopes(caps: &'static [CapScopes], writes: bool) -> Vec<&'static str> {
+    caps.iter()
+        .filter(|(c, _)| c.writes() == writes)
+        .flat_map(|(_, s)| s.iter().copied())
+        .collect()
+}
+
+/// 연결한 사람을 어떻게 알아내나.
+#[derive(Debug, Clone, Copy)]
+pub enum Whoami {
+    /// `(도구, 인자 JSON)` 가운데 `tools/list` 에 있는 첫 번째. `workspace` 는 결과에 워크스페이스가 없을 때 이름을 읽는 도구.
+    Tools {
+        tools: &'static [(&'static str, &'static str)],
+        workspace: Option<&'static str>,
+    },
+    /// OpenID Connect userinfo
+    UserInfo(&'static str),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -191,287 +139,545 @@ pub struct FixedAuth {
     pub token_endpoint: &'static str,
 }
 
-pub const STANDARD: OAuthOpts = OAuthOpts {
-    also: &[],
-    auth_params: &[],
+#[derive(Debug, Clone, Copy)]
+pub struct OAuth {
+    /// 공개 클라이언트 ID (비밀 아님)
+    pub preregistered_client_id: Option<&'static str>,
+    pub device_flow: Option<DeviceFlow>,
+    pub tting_shared: bool,
+    /// 끝점의 일과 상관없이 늘 청하는 스코프.
+    pub base_scopes: &'static [&'static str],
+    /// 인가 요청에 더하는 값.
+    pub params: &'static [(&'static str, &'static str)],
+    /// RFC 8707 `resource` 를 보낸다.
+    pub resource: bool,
+    pub whoami: Whoami,
+    /// MCP 없이 붙는 제공자의 인가 서버. 있으면 MCP 메타데이터를 찾지 않는다.
+    pub server: Option<FixedAuth>,
+}
+
+const fn whoami(tools: &'static [(&'static str, &'static str)]) -> Whoami {
+    Whoami::Tools {
+        tools,
+        workspace: None,
+    }
+}
+
+/// 표준 MCP OAuth.
+pub const STANDARD: OAuth = OAuth {
+    preregistered_client_id: None,
+    device_flow: None,
+    tting_shared: false,
+    base_scopes: &[],
+    params: &[],
     resource: true,
-    userinfo: None,
-    my_app_note_key: None,
-    my_app_url: None,
-    auth_server: None,
+    whoami: whoami(&[]),
+    server: None,
 };
 
-/// Google 인가 서버는 DCR · CIMD 가 없어 내 앱으로 붙는다. 갱신 토큰은 `access_type=offline` 일 때만 준다.
-/// <https://developers.google.com/identity/protocols/oauth2/native-app>
-const GOOGLE_OAUTH: OAuthOpts = OAuthOpts {
-    also: &[McpEndpoint {
-        source: "gmail",
-        mcp_url: "https://gmailmcp.googleapis.com/mcp/v1",
-    }],
-    auth_params: &[("access_type", "offline"), ("prompt", "consent")],
-    resource: false,
-    userinfo: Some("https://openidconnect.googleapis.com/v1/userinfo"),
-    my_app_note_key: Some("settings.connections.my_app_note.google"),
-    my_app_url: Some(
-        "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp&clientType=desktop&isAgent=true",
-    ),
-    auth_server: None,
+pub static CUSTOM_OAUTH: OAuth = OAuth {
+    whoami: whoami(&[
+        ("whoami", "{}"),
+        ("get_me", "{}"),
+        ("get-self", "{}"),
+        ("get_user", r#"{"query":"me"}"#),
+    ]),
+    ..STANDARD
 };
 
-/// Microsoft 는 원격 MCP · DCR 이 없어 Graph 를 내 앱(Entra 공용 클라이언트)으로 쓴다. v2.0 끝점은 `resource` 를 받지 않는다.
-/// <https://learn.microsoft.com/entra/identity-platform/v2-oauth2-auth-code-flow>
-const MICROSOFT_OAUTH: OAuthOpts = OAuthOpts {
-    also: &[McpEndpoint {
-        source: "outlook",
-        mcp_url: "",
-    }],
-    auth_params: &[],
-    resource: false,
-    userinfo: Some("https://graph.microsoft.com/oidc/userinfo"),
-    my_app_note_key: Some("settings.connections.my_app_note.microsoft"),
-    my_app_url: Some(
-        "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
-    ),
-    auth_server: Some(FixedAuth {
-        issuer: "https://login.microsoftonline.com/common/v2.0",
-        authorization_endpoint: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
-        token_endpoint: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
-    }),
-};
+/// 열쇠를 어떻게 받나. 비밀은 연결마다 하나다.
+#[derive(Debug, Clone, Copy)]
+pub enum Auth {
+    OAuth(&'static OAuth),
+    ApiKey,
+    /// 아이디 + (앱) 비밀번호
+    AppPassword,
+}
+
+/// 안내 한 단계: 문구 키와 그 일을 하는 곳.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Step {
+    pub text_key: &'static str,
+    pub url: Option<&'static str>,
+}
+
+const fn step(text_key: &'static str, url: Option<&'static str>) -> Step {
+    Step { text_key, url }
+}
+
+/// 한 번 연결하면 끝점마다 계정이 하나씩 생긴다.
+#[derive(Debug, Clone, Copy)]
+pub struct Setup {
+    pub id: &'static str,
+    pub auth: Auth,
+    pub endpoints: &'static [Endpoint],
+    /// 아이디 · 비밀번호 · 내 앱을 넣기 전에 할 일.
+    pub steps: &'static [Step],
+}
+
+impl Setup {
+    pub fn oauth(&self) -> Option<&'static OAuth> {
+        match self.auth {
+            Auth::OAuth(o) => Some(o),
+            _ => None,
+        }
+    }
+
+    pub fn asks_server(&self) -> bool {
+        self.endpoints.iter().any(|e| e.transport.asks_server())
+    }
+}
+
+/// 되지 않는 일과 이유. 화면이 숨기지 않고 보여 준다.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Blocked {
+    pub cap: Cap,
+    pub reason_key: &'static str,
+}
 
 #[derive(Debug)]
 pub struct Provider {
     pub id: &'static str,
     pub name_key: &'static str,
-    /// Streamable HTTP. 비면 OAuth 연결이 없다.
-    pub mcp_url: &'static str,
-    /// 수집 소스 (없으면 도구 전용)
-    pub source: Option<&'static str>,
-    /// 공개 클라이언트 ID (비밀 아님)
-    pub preregistered_client_id: Option<&'static str>,
-    pub device_flow: Option<DeviceFlow>,
-    pub tting_shared: bool,
-    pub read_scopes: &'static [&'static str],
-    pub write_scopes: &'static [&'static str],
-    /// `(도구, 인자 JSON)`. `tools/list` 에 있는 첫 번째를 쓴다.
-    pub identity_tools: &'static [(&'static str, &'static str)],
-    /// 사용자 확인 결과에 워크스페이스가 없을 때 이름을 읽는 도구.
-    pub workspace_tool: Option<&'static str>,
-    /// OAuth 와 따로 아이디 · 비밀번호나 API 키로 붙는 길.
-    pub logins: &'static [Login],
-    pub opts: OAuthOpts,
+    /// 앞에 있는 것이 기본 길이다.
+    pub setups: &'static [Setup],
+    pub blocked: &'static [Blocked],
 }
 
 impl Provider {
-    pub fn login(&self, kind: LoginKind) -> Option<&'static Login> {
-        self.logins.iter().find(|l| l.kind == kind)
-    }
-
-    pub fn oauth(&self) -> bool {
-        !self.mcp_url.is_empty() || self.opts.auth_server.is_some()
+    /// `None` 이면 기본 길.
+    pub fn setup(&self, id: Option<&str>) -> AppResult<&'static Setup> {
+        let found = match id {
+            Some(id) => self.setups.iter().find(|s| s.id == id),
+            None => self.setups.first(),
+        };
+        found.ok_or_else(|| {
+            AppError::invalid(format!("{}: no setup {}", self.id, id.unwrap_or_default())).keyed(
+                "server.error.login_not_supported",
+                "provider",
+                self.id,
+            )
+        })
     }
 }
 
+pub const OAUTH: &str = "oauth";
+pub const API_KEY: &str = "api_key";
+pub const APP_PASSWORD: &str = "app_password";
+
 pub const CUSTOM: &str = "custom";
 pub const CUSTOM_NAME_KEY: &str = "server.provider.custom";
+/// tting 계정 로그인. 연결 목록에 넣지 않고 이름 · 연결 묶음도 두지 않는다.
+pub const TTING: &str = "tting";
+pub const TTING_NAME_KEY: &str = "server.provider.tting";
+pub static TTING_OAUTH: OAuth = OAuth {
+    base_scopes: &["mcp:read", "mcp:run"],
+    whoami: whoami(&[("whoami", "{}")]),
+    ..STANDARD
+};
 
-pub const PROVIDERS: [Provider; 10] = [
+const READ_WRITE: &[CapScopes] = &[(Cap::Read, &[]), (Cap::Write, &[])];
+pub static CUSTOM_CAPS: &[CapScopes] = READ_WRITE;
+const CAL_READ_WRITE: &[CapScopes] = &[(Cap::CalRead, &[]), (Cap::CalWrite, &[])];
+
+const fn api_key(endpoints: &'static [Endpoint], steps: &'static [Step]) -> Setup {
+    Setup {
+        id: API_KEY,
+        auth: Auth::ApiKey,
+        endpoints,
+        steps,
+    }
+}
+
+const fn app_password(endpoints: &'static [Endpoint], steps: &'static [Step]) -> Setup {
+    Setup {
+        id: APP_PASSWORD,
+        auth: Auth::AppPassword,
+        endpoints,
+        steps,
+    }
+}
+
+const fn oauth(
+    auth: &'static OAuth,
+    endpoints: &'static [Endpoint],
+    steps: &'static [Step],
+) -> Setup {
+    Setup {
+        id: OAUTH,
+        auth: Auth::OAuth(auth),
+        endpoints,
+        steps,
+    }
+}
+
+const fn imap(server: Option<&'static str>) -> Endpoint {
+    Endpoint {
+        source: Some("imap"),
+        transport: Transport::Imap { server },
+        caps: &[(Cap::MailRead, &[])],
+    }
+}
+
+const fn caldav(server: Option<&'static str>) -> Endpoint {
+    Endpoint {
+        source: Some("caldav"),
+        transport: Transport::CalDav { server },
+        caps: CAL_READ_WRITE,
+    }
+}
+
+static NOTION: OAuth = OAuth {
+    whoami: whoami(&[("notion-get-self", "{}"), ("get-self", "{}")]),
+    ..STANDARD
+};
+static LINEAR: OAuth = OAuth {
+    whoami: Whoami::Tools {
+        tools: &[("whoami", "{}"), ("get_user", r#"{"query":"me"}"#)],
+        workspace: Some("get_workspace"),
+    },
+    ..STANDARD
+};
+static ATLASSIAN: OAuth = OAuth {
+    whoami: whoami(&[("atlassianUserInfo", "{}")]),
+    ..STANDARD
+};
+/// GitHub OAuth App 을 등록하면 그 공개 클라이언트 ID 를 넣는다. 그 전에는 device flow 도 꺼진다.
+static GITHUB: OAuth = OAuth {
+    device_flow: Some(DeviceFlow {
+        device_authorization_endpoint: "https://github.com/login/device/code",
+        token_endpoint: "https://github.com/login/oauth/access_token",
+    }),
+    whoami: whoami(&[("get_me", "{}")]),
+    ..STANDARD
+};
+static SLACK: OAuth = OAuth {
+    tting_shared: true,
+    whoami: whoami(&[("slack_read_user_profile", "{}")]),
+    ..STANDARD
+};
+/// Google 인가 서버는 DCR · CIMD 가 없어 내 앱으로 붙는다. 갱신 토큰은 `access_type=offline` 일 때만 준다.
+/// <https://developers.google.com/identity/protocols/oauth2/native-app>
+static GOOGLE: OAuth = OAuth {
+    base_scopes: &["openid", "email"],
+    params: &[("access_type", "offline"), ("prompt", "consent")],
+    resource: false,
+    whoami: Whoami::UserInfo("https://openidconnect.googleapis.com/v1/userinfo"),
+    ..STANDARD
+};
+/// Microsoft 는 원격 MCP · DCR 이 없어 Graph 를 내 앱(Entra 공용 클라이언트)으로 쓴다. v2.0 끝점은 `resource` 를 받지 않는다.
+/// <https://learn.microsoft.com/entra/identity-platform/v2-oauth2-auth-code-flow>
+static MICROSOFT: OAuth = OAuth {
+    base_scopes: &["openid", "email", "profile", "offline_access", "User.Read"],
+    resource: false,
+    whoami: Whoami::UserInfo("https://graph.microsoft.com/oidc/userinfo"),
+    server: Some(FixedAuth {
+        issuer: "https://login.microsoftonline.com/common/v2.0",
+        authorization_endpoint: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+        token_endpoint: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+    }),
+    ..STANDARD
+};
+
+pub const GRAPH_URL: &str = "https://graph.microsoft.com/v1.0";
+
+pub static PROVIDERS: [Provider; 10] = [
     Provider {
         id: "notion",
         name_key: "server.provider.notion",
-        mcp_url: "https://mcp.notion.com/mcp",
-        source: Some("notion"),
-        preregistered_client_id: None,
-        device_flow: None,
-        tting_shared: false,
-        read_scopes: &[],
-        write_scopes: &[],
-        identity_tools: &[("notion-get-self", "{}"), ("get-self", "{}")],
-        workspace_tool: None,
-        logins: NOTION_LOGINS,
-        opts: STANDARD,
+        setups: &[
+            oauth(
+                &NOTION,
+                &[Endpoint {
+                    source: Some("notion"),
+                    transport: Transport::Mcp {
+                        url: "https://mcp.notion.com/mcp",
+                    },
+                    caps: READ_WRITE,
+                }],
+                &[],
+            ),
+            api_key(
+                &[Endpoint {
+                    source: Some("notion"),
+                    transport: Transport::Rest {
+                        url: "https://api.notion.com/v1",
+                    },
+                    caps: READ_WRITE,
+                }],
+                &[step(
+                    "settings.connections.step.notion_key",
+                    Some("https://www.notion.so/profile/integrations"),
+                )],
+            ),
+        ],
+        blocked: &[],
     },
     Provider {
         id: "linear",
         name_key: "server.provider.linear",
-        mcp_url: "https://mcp.linear.app/mcp",
-        source: Some("linear"),
-        preregistered_client_id: None,
-        device_flow: None,
-        tting_shared: false,
-        read_scopes: &["read"],
-        write_scopes: &["write"],
-        identity_tools: &[("whoami", "{}"), ("get_user", r#"{"query":"me"}"#)],
-        workspace_tool: Some("get_workspace"),
-        logins: LINEAR_LOGINS,
-        opts: STANDARD,
+        setups: &[
+            oauth(
+                &LINEAR,
+                &[Endpoint {
+                    source: Some("linear"),
+                    transport: Transport::Mcp {
+                        url: "https://mcp.linear.app/mcp",
+                    },
+                    caps: &[(Cap::Read, &["read"]), (Cap::Write, &["write"])],
+                }],
+                &[],
+            ),
+            api_key(
+                &[Endpoint {
+                    source: Some("linear"),
+                    transport: Transport::Rest {
+                        url: "https://api.linear.app/graphql",
+                    },
+                    caps: READ_WRITE,
+                }],
+                &[step(
+                    "settings.connections.step.linear_key",
+                    Some("https://linear.app/settings/account/security"),
+                )],
+            ),
+        ],
+        blocked: &[],
     },
     Provider {
         id: "atlassian",
         name_key: "server.provider.atlassian",
-        mcp_url: "https://mcp.atlassian.com/v2/mcp",
-        source: Some("jira"),
-        preregistered_client_id: None,
-        device_flow: None,
-        tting_shared: false,
-        read_scopes: &[
-            "read:me",
-            "read:account",
-            "offline_access",
-            "read:jira:agent-interface",
-            "search:jira:agent-interface",
-            "read:confluence:agent-interface",
-            "search:confluence:agent-interface",
-        ],
-        write_scopes: &[
-            "write:jira:agent-interface",
-            "write:confluence:agent-interface",
-        ],
-        identity_tools: &[("atlassianUserInfo", "{}")],
-        workspace_tool: None,
-        logins: &[],
-        opts: STANDARD,
+        setups: &[oauth(
+            &ATLASSIAN,
+            &[Endpoint {
+                source: Some("jira"),
+                transport: Transport::Mcp {
+                    url: "https://mcp.atlassian.com/v2/mcp",
+                },
+                caps: &[
+                    (
+                        Cap::Read,
+                        &[
+                            "read:me",
+                            "read:account",
+                            "offline_access",
+                            "read:jira:agent-interface",
+                            "search:jira:agent-interface",
+                            "read:confluence:agent-interface",
+                            "search:confluence:agent-interface",
+                        ],
+                    ),
+                    (
+                        Cap::Write,
+                        &[
+                            "write:jira:agent-interface",
+                            "write:confluence:agent-interface",
+                        ],
+                    ),
+                ],
+            }],
+            &[],
+        )],
+        blocked: &[],
     },
     Provider {
         id: "github",
         name_key: "server.provider.github",
-        mcp_url: "https://api.githubcopilot.com/mcp/",
-        source: Some("github"),
-        // GitHub OAuth App 을 등록하면 그 공개 클라이언트 ID 를 넣는다. 그 전에는 device flow 도 꺼진다.
-        preregistered_client_id: None,
-        device_flow: Some(DeviceFlow {
-            device_authorization_endpoint: "https://github.com/login/device/code",
-            token_endpoint: "https://github.com/login/oauth/access_token",
-        }),
-        tting_shared: false,
-        read_scopes: &["read:user", "repo"],
-        write_scopes: &[],
-        identity_tools: &[("get_me", "{}")],
-        workspace_tool: None,
-        logins: GITHUB_LOGINS,
-        opts: STANDARD,
+        setups: &[
+            oauth(
+                &GITHUB,
+                &[Endpoint {
+                    source: Some("github"),
+                    transport: Transport::Mcp {
+                        url: "https://api.githubcopilot.com/mcp/",
+                    },
+                    caps: &[(Cap::Read, &["read:user", "repo"]), (Cap::Write, &[])],
+                }],
+                &[step(
+                    "settings.connections.step.github_app",
+                    Some("https://github.com/settings/developers"),
+                )],
+            ),
+            api_key(
+                &[Endpoint {
+                    source: Some("github"),
+                    transport: Transport::Rest {
+                        url: "https://api.github.com",
+                    },
+                    caps: READ_WRITE,
+                }],
+                &[step(
+                    "settings.connections.step.github_key",
+                    Some("https://github.com/settings/personal-access-tokens"),
+                )],
+            ),
+        ],
+        blocked: &[],
     },
     Provider {
         id: "slack",
         name_key: "server.provider.slack",
-        mcp_url: "https://mcp.slack.com/mcp",
-        source: Some("slack"),
-        preregistered_client_id: None,
-        device_flow: None,
-        tting_shared: true,
-        read_scopes: &[],
-        write_scopes: &[],
-        identity_tools: &[("slack_read_user_profile", "{}")],
-        workspace_tool: None,
-        logins: SLACK_LOGINS,
-        opts: STANDARD,
+        setups: &[
+            oauth(
+                &SLACK,
+                &[Endpoint {
+                    source: Some("slack"),
+                    transport: Transport::Mcp {
+                        url: "https://mcp.slack.com/mcp",
+                    },
+                    caps: READ_WRITE,
+                }],
+                &[step(
+                    "settings.connections.step.slack_app",
+                    Some("https://api.slack.com/apps"),
+                )],
+            ),
+            api_key(
+                &[Endpoint {
+                    source: Some("slack"),
+                    transport: Transport::Rest {
+                        url: "https://slack.com/api",
+                    },
+                    caps: READ_WRITE,
+                }],
+                &[step(
+                    "settings.connections.step.slack_key",
+                    Some("https://api.slack.com/apps"),
+                )],
+            ),
+        ],
+        blocked: &[],
     },
     Provider {
         id: "google",
         name_key: "server.provider.google",
-        mcp_url: "https://calendarmcp.googleapis.com/mcp/v1",
-        source: Some("gcal"),
-        preregistered_client_id: None,
-        device_flow: None,
-        tting_shared: false,
-        read_scopes: &[
-            "openid",
-            "email",
-            "https://www.googleapis.com/auth/calendar.readonly",
-            "https://www.googleapis.com/auth/gmail.readonly",
+        setups: &[
+            oauth(
+                &GOOGLE,
+                &[
+                    Endpoint {
+                        source: Some("gcal"),
+                        transport: Transport::Mcp {
+                            url: "https://calendarmcp.googleapis.com/mcp/v1",
+                        },
+                        caps: &[
+                            (
+                                Cap::CalRead,
+                                &["https://www.googleapis.com/auth/calendar.readonly"],
+                            ),
+                            (
+                                Cap::CalWrite,
+                                &["https://www.googleapis.com/auth/calendar.events"],
+                            ),
+                        ],
+                    },
+                    Endpoint {
+                        source: Some("gmail"),
+                        transport: Transport::Mcp {
+                            url: "https://gmailmcp.googleapis.com/mcp/v1",
+                        },
+                        caps: &[(
+                            Cap::MailRead,
+                            &["https://www.googleapis.com/auth/gmail.readonly"],
+                        )],
+                    },
+                ],
+                &[
+                    step(
+                        "settings.connections.step.google_apis",
+                        Some(
+                            "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp&clientType=desktop&isAgent=true",
+                        ),
+                    ),
+                    step("settings.connections.step.google_client", None),
+                ],
+            ),
+            app_password(
+                &[imap(Some("imap.gmail.com:993"))],
+                &[
+                    step("settings.connections.step.google_2sv", None),
+                    step(
+                        "settings.connections.step.google_app_password",
+                        Some("https://myaccount.google.com/apppasswords"),
+                    ),
+                ],
+            ),
         ],
-        write_scopes: &["https://www.googleapis.com/auth/calendar.events"],
-        identity_tools: &[],
-        workspace_tool: None,
-        logins: GOOGLE_LOGINS,
-        opts: GOOGLE_OAUTH,
+        blocked: &[Blocked {
+            cap: Cap::CalRead,
+            reason_key: "settings.connections.blocked.google_calendar",
+        }],
     },
     Provider {
         id: "microsoft",
         name_key: "server.provider.microsoft",
-        mcp_url: "",
-        source: Some("outlook_calendar"),
-        preregistered_client_id: None,
-        device_flow: None,
-        tting_shared: false,
-        read_scopes: &[
-            "openid",
-            "email",
-            "profile",
-            "offline_access",
-            "User.Read",
-            "Mail.Read",
-            "Calendars.Read",
-        ],
-        write_scopes: &["Calendars.ReadWrite"],
-        identity_tools: &[],
-        workspace_tool: None,
-        logins: &[],
-        opts: MICROSOFT_OAUTH,
+        setups: &[oauth(
+            &MICROSOFT,
+            &[
+                Endpoint {
+                    source: Some("outlook_calendar"),
+                    transport: Transport::Rest { url: GRAPH_URL },
+                    caps: &[
+                        (Cap::CalRead, &["Calendars.Read"]),
+                        (Cap::CalWrite, &["Calendars.ReadWrite"]),
+                    ],
+                },
+                Endpoint {
+                    source: Some("outlook"),
+                    transport: Transport::Rest { url: GRAPH_URL },
+                    caps: &[(Cap::MailRead, &["Mail.Read"])],
+                },
+            ],
+            &[
+                step(
+                    "settings.connections.step.microsoft_app",
+                    Some(
+                        "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
+                    ),
+                ),
+                step("settings.connections.step.microsoft_redirect", None),
+                step("settings.connections.step.microsoft_public", None),
+            ],
+        )],
+        blocked: &[Blocked {
+            cap: Cap::MailRead,
+            reason_key: "settings.connections.blocked.microsoft_mail",
+        }],
     },
     Provider {
         id: "naver",
         name_key: "server.provider.naver",
-        mcp_url: "",
-        source: Some("caldav"),
-        preregistered_client_id: None,
-        device_flow: None,
-        tting_shared: false,
-        read_scopes: &[],
-        write_scopes: &[],
-        identity_tools: &[],
-        workspace_tool: None,
-        logins: NAVER_LOGINS,
-        opts: STANDARD,
+        setups: &[app_password(
+            &[
+                imap(Some("imap.naver.com:993")),
+                caldav(Some("https://caldav.calendar.naver.com")),
+            ],
+            &[
+                step(
+                    "settings.connections.step.naver_imap",
+                    Some("https://mail.naver.com/"),
+                ),
+                step(
+                    "settings.connections.step.naver_app_password",
+                    Some("https://nid.naver.com/user2/help/myInfoV2?m=viewSecurity"),
+                ),
+            ],
+        )],
+        blocked: &[],
     },
     Provider {
         id: "caldav",
         name_key: "server.provider.caldav",
-        mcp_url: "",
-        source: Some("caldav"),
-        preregistered_client_id: None,
-        device_flow: None,
-        tting_shared: false,
-        read_scopes: &[],
-        write_scopes: &[],
-        identity_tools: &[],
-        workspace_tool: None,
-        logins: CALDAV_LOGINS,
-        opts: STANDARD,
+        setups: &[app_password(&[caldav(None)], &[])],
+        blocked: &[],
     },
     Provider {
         id: "imap",
         name_key: "server.provider.imap",
-        mcp_url: "",
-        source: Some("imap"),
-        preregistered_client_id: None,
-        device_flow: None,
-        tting_shared: false,
-        read_scopes: &[],
-        write_scopes: &[],
-        identity_tools: &[],
-        workspace_tool: None,
-        logins: IMAP_LOGINS,
-        opts: STANDARD,
+        setups: &[app_password(&[imap(None)], &[])],
+        blocked: &[],
     },
 ];
-
-/// tting 계정 로그인. 연결 화면 목록에는 넣지 않는다. 주소는 `tting.mcp_url` 을 따른다.
-pub const TTING: Provider = Provider {
-    id: "tting",
-    name_key: "server.provider.tting",
-    mcp_url: "https://mcp.tting.ai/mcp",
-    source: None,
-    preregistered_client_id: None,
-    device_flow: None,
-    tting_shared: false,
-    read_scopes: &["mcp:read", "mcp:run"],
-    write_scopes: &[],
-    identity_tools: &[("whoami", "{}")],
-    workspace_tool: None,
-    logins: &[],
-    opts: STANDARD,
-};
 
 pub fn provider(id: &str) -> AppResult<&'static Provider> {
     PROVIDERS.iter().find(|p| p.id == id).ok_or_else(|| {
@@ -483,23 +689,64 @@ pub fn provider(id: &str) -> AppResult<&'static Provider> {
     })
 }
 
+/// 연결의 끝점 가운데 이 소스의 것.
+pub fn endpoint(provider: &str, setup: &str, source: &str) -> Option<&'static Endpoint> {
+    PROVIDERS
+        .iter()
+        .find(|p| p.id == provider)?
+        .setups
+        .iter()
+        .find(|s| s.id == setup)?
+        .endpoints
+        .iter()
+        .find(|e| e.source == Some(source))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn lookup() {
-        assert_eq!(provider("linear").unwrap().source, Some("linear"));
+    fn catalog_is_consistent() {
         assert_eq!(provider("nope").unwrap_err().code(), "invalid");
-        assert!(
-            PROVIDERS
-                .iter()
-                .all(|p| p.mcp_url.is_empty() || p.mcp_url.starts_with("https://"))
-        );
-        assert!(PROVIDERS.iter().all(|p| p.oauth() || !p.logins.is_empty()));
+        for p in &PROVIDERS {
+            let mut ids: Vec<_> = p.setups.iter().map(|s| s.id).collect();
+            assert!(!ids.is_empty(), "{}", p.id);
+            ids.dedup();
+            assert_eq!(ids.len(), p.setups.len(), "{}: 붙는 길 id 가 겹친다", p.id);
+            for s in p.setups {
+                let mut sources: Vec<_> = s.endpoints.iter().map(|e| e.source).collect();
+                sources.sort();
+                sources.dedup();
+                assert_eq!(sources.len(), s.endpoints.len(), "{} {}", p.id, s.id);
+                for e in s.endpoints {
+                    assert!(
+                        e.transport
+                            .mcp_url()
+                            .is_none_or(|u| u.starts_with("https://"))
+                    );
+                    assert!(!e.caps.is_empty());
+                }
+                for url in s.steps.iter().filter_map(|s| s.url) {
+                    assert!(url.starts_with("https://"), "{url}");
+                }
+            }
+        }
         assert_eq!(
             serde_json::to_value(Method::MyApp).unwrap(),
             serde_json::json!("my_app")
         );
+    }
+
+    #[test]
+    fn endpoints_by_source() {
+        let cal = endpoint("google", OAUTH, "gcal").unwrap();
+        assert_eq!(
+            scopes(cal.caps, true),
+            ["https://www.googleapis.com/auth/calendar.events"]
+        );
+        assert!(endpoint("google", APP_PASSWORD, "gcal").is_none());
+        assert!(provider("imap").unwrap().setup(None).unwrap().asks_server());
+        assert!(provider("naver").unwrap().setup(Some(OAUTH)).is_err());
     }
 }

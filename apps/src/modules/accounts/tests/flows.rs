@@ -6,11 +6,14 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use tting_os_accounts::client::{AppServerTokens, Tokens};
 use tting_os_accounts::clients::{ClientCache, MemoryClientCache};
-use tting_os_accounts::flow::{CallbackQuery, Env, Flows, Outcome, Request, Target, poll_device};
+use tting_os_accounts::flow::{
+    CallbackQuery, Connected, Env, Flows, Outcome, Request, Target, poll_device,
+};
 use tting_os_accounts::oauth::{TokenBundle, random_token};
 use tting_os_accounts::providers::{self, Method};
 use tting_os_accounts::refresher::{Deps, Refresher};
-use tting_os_accounts::store;
+use tting_os_accounts::store::{self, Owner};
+use tting_os_base::AppResult;
 use tting_os_config::{Config, Paths};
 use tting_os_mcp::LiveHttp;
 use tting_os_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
@@ -43,6 +46,7 @@ fn rig_with(cfg_text: &str, store: Arc<MemoryStore>) -> Rig {
         mailbox: Arc::new(tting_os_mail::LiveMailbox),
         redirect_uri: "http://127.0.0.1:7990/oauth/callback".into(),
         cimd_url: "http://127.0.0.1:9/oauth/client.json".into(),
+        lang: "en".into(),
     };
     Rig {
         _tmp: tmp,
@@ -70,7 +74,16 @@ fn browser_url(o: &Outcome) -> String {
     }
 }
 
-async fn connect(r: &Rig, f: &FakeAuth) -> tting_os_accounts::flow::Connected {
+/// 카탈로그의 끝점 주소만 가짜 서버로 바꾼 대상.
+fn at(p: &'static providers::Provider, urls: &[&str]) -> Target {
+    let mut t = Target::builtin(p).unwrap();
+    for (e, url) in t.endpoints.iter_mut().zip(urls) {
+        e.mcp_url = Some(url.to_string());
+    }
+    t
+}
+
+async fn connect(r: &Rig, f: &FakeAuth) -> Connected {
     let t = Target::custom(&format!("{}/mcp", f.base())).unwrap();
     let (o, _) = r.flows.begin(&r.env, t, Request::default()).await.unwrap();
     let url = browser_url(&o);
@@ -116,15 +129,23 @@ async fn dcr_connect_saves_contract_only_and_reconnect_swaps_token() {
         )
         .await
         .unwrap();
-    assert_eq!(done.account, "mcp_127");
+    assert_eq!(done.accounts, ["mcp_127"]);
     assert_eq!(done.identity.label, "Acme · ada@acme.test");
 
     let cfg = tting_os_config::load(&r.env.paths).unwrap();
-    let a = &cfg.accounts[&done.account];
-    let mut keys: Vec<&str> = a.extra.keys().map(String::as_str).collect();
-    keys.sort();
-    assert_eq!(keys, vec!["identity", "mcp_url", "method", "provider"]);
-    let b = store::load_bundle(r.store.as_ref(), &done.account)
+    let c = &cfg.connections[&done.connection];
+    assert_eq!(
+        (c.provider.as_str(), c.method.as_deref()),
+        ("custom", Some("dcr"))
+    );
+    assert_eq!(c.name, "127.0.0.1", "사용자 지정 MCP 의 처음 이름은 호스트");
+    let text = std::fs::read_to_string(r.env.paths.config_file()).unwrap();
+    assert_eq!(
+        text.matches("identity:").count(),
+        1,
+        "연결의 값은 연결에만 적는다"
+    );
+    let b = store::load_bundle(r.store.as_ref(), &Owner::connection(&done.connection))
         .await
         .unwrap()
         .unwrap();
@@ -136,8 +157,8 @@ async fn dcr_connect_saves_contract_only_and_reconnect_swaps_token() {
     let mut r = r;
     r.env.cfg = cfg;
     let again = connect(&r, &f).await;
-    assert_eq!(again.account, done.account);
-    let b2 = store::load_bundle(r.store.as_ref(), &done.account)
+    assert_eq!(again.connection, done.connection);
+    let b2 = store::load_bundle(r.store.as_ref(), &Owner::connection(&done.connection))
         .await
         .unwrap()
         .unwrap();
@@ -286,17 +307,13 @@ async fn s2_cimd_document_missing_falls_back_to_dcr() {
     ));
 }
 
-async fn tting_sign_in(r: &Rig, f: &FakeAuth) -> tting_os_accounts::flow::Connected {
-    let target = Target {
-        provider: providers::TTING.id.into(),
-        mcp_url: format!("{}/mcp", f.base()),
-        def: Some(&providers::TTING),
-    };
-    let req = Request {
-        account: Some("tting".into()),
-        ..Default::default()
-    };
-    let (o, _) = r.flows.begin(&r.env, target, req).await.unwrap();
+async fn tting_sign_in(r: &Rig, f: &FakeAuth) -> Connected {
+    let target = Target::tting(&format!("{}/mcp", f.base()));
+    let (o, _) = r
+        .flows
+        .begin(&r.env, target, Request::default())
+        .await
+        .unwrap();
     let url = browser_url(&o);
     r.flows
         .finish(
@@ -321,7 +338,16 @@ async fn tting_identity_from_whoami() {
     .await;
     let mut r = rig(CONFIG);
     let done = tting_sign_in(&r, &f).await;
-    assert_eq!(done.account, "tting");
+    assert_eq!(done.accounts, ["tting"]);
+    assert!(
+        r.store
+            .list("accounts/tting/")
+            .await
+            .unwrap()
+            .iter()
+            .any(|k| k.as_str() == "accounts/tting/oauth"),
+        "tting 로그인은 연결로 묶지 않는다"
+    );
     assert_eq!(done.identity.id, "w-1:u-1");
     assert_eq!(done.identity.label, "");
 
@@ -336,7 +362,7 @@ async fn tting_identity_from_whoami() {
     assert_eq!(again.identity.label, "Acme · ada@acme.test");
     let cfg = tting_os_config::load(&r.env.paths).unwrap();
     assert_eq!(
-        store::identity_of(&cfg.accounts["tting"]),
+        store::identity_of(cfg.accounts["tting"].extra.get("identity")),
         (Some("w-1:u-1".into()), Some("Acme · ada@acme.test".into()))
     );
 }
@@ -369,7 +395,7 @@ async fn s3_dcr_secret_is_discarded() {
         Some("dyn-2")
     );
     assert!(
-        store::load_bundle(r.store.as_ref(), &done.account)
+        store::load_bundle(r.store.as_ref(), &Owner::connection(&done.connection))
             .await
             .unwrap()
             .is_some()
@@ -409,7 +435,7 @@ async fn s4_state_reuse_and_unknown_are_rejected() {
     assert_eq!(hit(&state).await, 400);
     assert_eq!(f.code_exchanges.load(Ordering::SeqCst), 1);
     let list = rpc.call("accounts.list", json!({})).await.unwrap();
-    assert_eq!(list["custom"]["accounts"][0]["status"], "connected");
+    assert_eq!(list["items"][0]["status"], "connected");
 }
 
 fn bundle(resource: &str, token_endpoint: &str, expires_at: &str) -> TokenBundle {
@@ -443,18 +469,24 @@ fn deps<'a>(
 async fn s5_resource_mismatch_is_forbidden() {
     let s = MemoryStore::default();
     let b = bundle("https://mcp.example.com/mcp", "", "2099-01-01T00:00:00Z");
-    store::save_bundle(&s, "w_x", &b).await.unwrap();
+    store::save_bundle(&s, &Owner::account("w_x"), &b)
+        .await
+        .unwrap();
     let (http, refresher, none) = (LiveHttp::default(), Refresher::default(), |_: &str| {});
     let d = deps(&s, &http, &none);
     let e = refresher
-        .access_token(&d, "w_x", Some("https://evil.example/mcp"))
+        .access_token(&d, &Owner::account("w_x"), Some("https://evil.example/mcp"))
         .await
         .err()
         .unwrap();
     assert_eq!(e.code(), "forbidden");
     assert_eq!(e.key(), Some("server.error.account_resource_mismatch"));
     let ok = refresher
-        .access_token(&d, "w_x", Some("https://mcp.example.com/mcp/"))
+        .access_token(
+            &d,
+            &Owner::account("w_x"),
+            Some("https://mcp.example.com/mcp/"),
+        )
         .await
         .unwrap();
     assert_eq!(ok.access_token, b.access_token);
@@ -474,14 +506,16 @@ async fn s6_concurrent_requests_refresh_once() {
         &format!("{}/token", f.base()),
         "2020-01-01T00:00:00Z",
     );
-    store::save_bundle(s.as_ref(), "w_x", &old).await.unwrap();
+    store::save_bundle(s.as_ref(), &Owner::account("w_x"), &old)
+        .await
+        .unwrap();
     let refresher = Arc::new(Refresher::default());
     let http = Arc::new(LiveHttp::default());
     let run = || {
         let (s, r, h) = (s.clone(), refresher.clone(), http.clone());
         tokio::spawn(async move {
             let none = |_: &str| {};
-            r.access_token(&deps(&s, &h, &none), "w_x", None)
+            r.access_token(&deps(&s, &h, &none), &Owner::account("w_x"), None)
                 .await
                 .unwrap()
                 .access_token
@@ -505,9 +539,13 @@ async fn invalid_grant_marks_needs_reauth_and_others_back_off() {
     .await;
     let s = MemoryStore::default();
     let te = format!("{}/token", f.base());
-    store::save_bundle(&s, "w_x", &bundle("", &te, "2020-01-01T00:00:00Z"))
-        .await
-        .unwrap();
+    store::save_bundle(
+        &s,
+        &Owner::account("w_x"),
+        &bundle("", &te, "2020-01-01T00:00:00Z"),
+    )
+    .await
+    .unwrap();
     let seen = Mutex::new(Vec::<String>::new());
     let on = |a: &str| seen.lock().unwrap().push(a.to_string());
     let (http, refresher) = (LiveHttp::default(), Refresher::default());
@@ -516,17 +554,26 @@ async fn invalid_grant_marks_needs_reauth_and_others_back_off() {
         http: &http,
         on_reauth: &on,
     };
-    let e = refresher.access_token(&d, "w_x", None).await.err().unwrap();
+    let e = refresher
+        .access_token(&d, &Owner::account("w_x"), None)
+        .await
+        .err()
+        .unwrap();
     assert_eq!(e.key(), Some("server.error.account_needs_reauth"));
     assert!(
-        store::load_bundle(&s, "w_x")
+        store::load_bundle(&s, &Owner::account("w_x"))
             .await
             .unwrap()
             .unwrap()
             .needs_reauth
     );
     assert_eq!(seen.lock().unwrap().clone(), vec!["w_x".to_string()]);
-    assert!(refresher.access_token(&d, "w_x", None).await.is_err());
+    assert!(
+        refresher
+            .access_token(&d, &Owner::account("w_x"), None)
+            .await
+            .is_err()
+    );
     assert_eq!(
         f.refreshes.load(Ordering::SeqCst),
         1,
@@ -537,11 +584,19 @@ async fn invalid_grant_marks_needs_reauth_and_others_back_off() {
         refresh_error: Some("server_error"),
         ..Default::default()
     });
-    store::save_bundle(&s, "w_y", &bundle("", &te, "2020-01-01T00:00:00Z"))
-        .await
-        .unwrap();
+    store::save_bundle(
+        &s,
+        &Owner::account("w_y"),
+        &bundle("", &te, "2020-01-01T00:00:00Z"),
+    )
+    .await
+    .unwrap();
     for _ in 0..3 {
-        let e = refresher.access_token(&d, "w_y", None).await.err().unwrap();
+        let e = refresher
+            .access_token(&d, &Owner::account("w_y"), None)
+            .await
+            .err()
+            .unwrap();
         assert_eq!(e.key(), Some("server.error.account_refresh_failed"));
     }
     assert_eq!(f.refreshes.load(Ordering::SeqCst), 2, "실패 뒤에는 백오프");
@@ -559,10 +614,7 @@ async fn s7_slack_goes_to_my_app() {
         rig("tting:\n  shared_oauth: false\nvaults:\n  work: {default: true}\naccounts: {}\n");
     assert!(!r.env.cfg.tting.shared_oauth);
     let slack = providers::provider("slack").unwrap();
-    let t = Target {
-        mcp_url: format!("{}/mcp", f.base()),
-        ..Target::builtin(slack)
-    };
+    let t = at(slack, &[&format!("{}/mcp", f.base())]);
     let (o, _) = r
         .flows
         .begin(&r.env, t.clone(), Request::default())
@@ -616,25 +668,19 @@ async fn device_flow_polls_until_granted() {
     })
     .await;
     let r = rig(CONFIG);
-    static GH: providers::Provider = providers::Provider {
-        id: "github",
-        name_key: "server.provider.github",
-        mcp_url: "",
-        source: Some("github"),
+    static GH: providers::OAuth = providers::OAuth {
         preregistered_client_id: Some("public-device-client"),
-        device_flow: None,
-        tting_shared: false,
-        read_scopes: &["repo"],
-        write_scopes: &[],
-        identity_tools: &[("whoami", "{}")],
-        workspace_tool: None,
-        logins: &[],
-        opts: providers::STANDARD,
+        whoami: providers::Whoami::Tools {
+            tools: &[("whoami", "{}")],
+            workspace: None,
+        },
+        ..providers::STANDARD
     };
-    let t = Target {
-        mcp_url: format!("{}/mcp", f.base()),
-        ..Target::builtin(&GH)
-    };
+    let mut t = at(
+        providers::provider("github").unwrap(),
+        &[&format!("{}/mcp", f.base())],
+    );
+    t.oauth = &GH;
     let (o, wait) = r
         .flows
         .begin(
@@ -653,7 +699,8 @@ async fn device_flow_polls_until_granted() {
     }
     let done = poll_device(&r.env, wait.unwrap()).await.unwrap();
     assert_eq!(f.device_polls.load(Ordering::SeqCst), 2);
-    assert_eq!(done.account, "work_github");
+    assert_eq!(done.accounts, ["work_github"]);
+    assert_eq!(done.connection, "github");
 }
 
 #[tokio::test]
@@ -674,7 +721,7 @@ async fn remove_revokes_and_clears_cache() {
     r.env.cfg = ctx.config();
     let done = connect(&r, &f).await;
     ctx.reload_config().unwrap();
-    let rt = store::load_bundle(ctx.secrets.as_ref(), &done.account)
+    let rt = store::load_bundle(ctx.secrets.as_ref(), &Owner::connection(&done.connection))
         .await
         .unwrap()
         .unwrap()
@@ -682,15 +729,15 @@ async fn remove_revokes_and_clears_cache() {
         .unwrap();
     let rpc = tting_os_accounts::rpc(ctx.clone());
     let out = rpc
-        .call("accounts.remove", json!({"account": done.account}))
+        .call("accounts.remove", json!({"connection": done.connection}))
         .await
         .unwrap();
     assert_eq!(out["revoked"], true);
     assert_eq!(f.revoked.lock().unwrap().clone(), vec![rt]);
-    assert!(ctx.secrets.list("accounts/").await.unwrap().is_empty());
+    assert!(ctx.secrets.list("").await.unwrap().is_empty());
     assert!(ctx.config().accounts.is_empty());
     assert_eq!(
-        rpc.call("accounts.remove", json!({"account": "nobody"}))
+        rpc.call("accounts.remove", json!({"connection": "nobody"}))
             .await
             .unwrap_err()
             .key(),
@@ -717,7 +764,7 @@ async fn set_my_app_keeps_secret_in_keychain_only() {
         json!({"provider": "slack", "client_id": "123.456", "secret_set": true})
     );
     let list = rpc
-        .call("accounts.list", json!({}))
+        .call("accounts.catalog", json!({}))
         .await
         .unwrap()
         .to_string();
@@ -781,14 +828,18 @@ async fn tokens_live_only_in_the_keychain() {
         .unwrap();
     let account = ctx.config().accounts.keys().next().unwrap().clone();
     // 만료 직전으로 돌려 단일 갱신자가 한 번 갱신하게 한다
-    let mut b = store::load_bundle(ctx.secrets.as_ref(), &account)
+    let mut b = store::load_bundle(ctx.secrets.as_ref(), &Owner::of(&ctx.config(), &account))
         .await
         .unwrap()
         .unwrap();
     b.expires_at = Some("2020-01-01T00:00:00Z".into());
-    store::save_bundle(ctx.secrets.as_ref(), &account, &b)
-        .await
-        .unwrap();
+    store::save_bundle(
+        ctx.secrets.as_ref(),
+        &Owner::of(&ctx.config(), &account),
+        &b,
+    )
+    .await
+    .unwrap();
     let got = internal
         .call("accounts.access_token", json!({"account": account}))
         .await
@@ -930,201 +981,146 @@ async fn sqlite_client_cache() {
     assert_eq!(c.my_app("slack").await.unwrap().as_deref(), Some("b"));
 }
 
-async fn begin_for(
-    r: &Rig,
-    p: &'static providers::Provider,
-    account: Option<&str>,
-) -> (Outcome, Option<tting_os_accounts::flow::DeviceWait>) {
+async fn begin_for(r: &Rig, t: &Target, connection: Option<&str>) -> String {
     let req = Request {
-        account: account.map(str::to_string),
+        connection: connection.map(str::to_string),
         ..Default::default()
     };
-    r.flows
-        .begin(&r.env, Target::builtin(p), req)
-        .await
-        .unwrap()
+    browser_url(&r.flows.begin(&r.env, t.clone(), req).await.unwrap().0)
 }
 
-async fn finish_code(r: &Rig, url: &str) -> tting_os_accounts::flow::Connected {
-    r.flows
-        .finish(
-            &r.env,
-            CallbackQuery {
-                state: query(url, "state"),
-                code: Some("c".into()),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap()
+async fn finish_code(r: &Rig, url: &str) -> AppResult<Connected> {
+    let q = CallbackQuery {
+        state: query(url, "state"),
+        code: Some("c".into()),
+        ..Default::default()
+    };
+    r.flows.finish(&r.env, q).await
 }
 
 fn leak(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
 
-#[tokio::test]
-async fn one_consent_opens_sibling_mcp_accounts() {
-    let f = FakeAuth::new(Shape {
+async fn userinfo_server(scopes: &'static [&'static str], who: Value) -> Arc<FakeAuth> {
+    FakeAuth::new(Shape {
         dcr: false,
         resource: false,
+        scopes,
         ..Default::default()
     })
     .serve_with(axum::Router::new().route(
         "/userinfo",
-        axum::routing::get(|| async {
-            axum::Json(json!({"sub": "g-1", "email": "Me@Example.com", "name": "Me"}))
-        }),
+        axum::routing::get(move || async move { axum::Json(who) }),
     ))
+    .await
+}
+
+/// Google: 한 번 동의하면 캘린더 · Gmail 계정이 같이 생기고 토큰은 하나다. 쓰기는 켠 계정의 스코프만 더 받는다.
+#[tokio::test]
+async fn one_consent_opens_sibling_accounts_with_one_token() {
+    let f = userinfo_server(
+        &["read"],
+        json!({"sub": "g-1", "email": "Me@Example.com", "name": "Me"}),
+    )
     .await;
     let base = f.base();
-    let also: &'static [providers::McpEndpoint] = Box::leak(Box::new([providers::McpEndpoint {
-        source: "gmail",
-        mcp_url: leak(format!("{base}/mcp2")),
-    }]));
-    let google: &'static providers::Provider = Box::leak(Box::new(providers::Provider {
-        id: "google",
-        name_key: "server.provider.google",
-        mcp_url: leak(format!("{base}/mcp")),
-        source: Some("gcal"),
-        preregistered_client_id: None,
-        device_flow: None,
-        tting_shared: false,
-        read_scopes: &["openid", "cal.read", "mail.read"],
-        write_scopes: &["cal.write"],
-        identity_tools: &[],
-        workspace_tool: None,
-        logins: &[],
-        opts: providers::OAuthOpts {
-            also,
-            auth_params: &[("access_type", "offline"), ("prompt", "consent")],
-            resource: false,
-            userinfo: Some(leak(format!("{base}/userinfo"))),
-            ..providers::STANDARD
-        },
+    let google = providers::provider("google").unwrap();
+    let mut t = at(google, &[&format!("{base}/mcp"), &format!("{base}/mcp2")]);
+    t.oauth = Box::leak(Box::new(providers::OAuth {
+        whoami: providers::Whoami::UserInfo(leak(format!("{base}/userinfo"))),
+        ..*t.oauth
     }));
     let mut r = rig(CONFIG);
     r.clients
         .set_my_app("google", "my-google-app")
         .await
         .unwrap();
-    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
-    let (o, _) = begin_for(&r, google, None).await;
-    let url = browser_url(&o);
+    let url = begin_for(&r, &t, None).await;
     assert_eq!(query(&url, "client_id").as_deref(), Some("my-google-app"));
     assert_eq!(query(&url, "access_type").as_deref(), Some("offline"));
     assert_eq!(query(&url, "prompt").as_deref(), Some("consent"));
     assert_eq!(query(&url, "resource"), None);
-    assert_eq!(
-        query(&url, "scope").as_deref(),
-        Some("openid cal.read mail.read"),
-        "한 서버의 scopes_supported 로 거르지 않는다"
+    let scope = query(&url, "scope").unwrap();
+    assert!(
+        scope.contains("calendar.readonly") && scope.contains("gmail.readonly"),
+        "한 서버의 scopes_supported 로 거르지 않는다: {scope}"
     );
-    let c = finish_code(&r, &url).await;
-    assert_eq!(c.account, "work_gcal");
+    assert!(!scope.contains("calendar.events"), "쓰기는 켤 때만 청한다");
+    let c = finish_code(&r, &url).await.unwrap();
+    assert_eq!(c.accounts, ["work_gcal", "work_gmail"]);
     assert_eq!(c.identity.label, "me@example.com");
-    let cfg = tting_os_config::load(&r.env.paths).unwrap();
-    let gmail = &cfg.accounts["work_gmail"];
-    assert_eq!(gmail.source, "gmail");
+    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+    let cfg = &r.env.cfg;
+    assert_eq!(cfg.connections[&c.connection].name, "Google");
     assert_eq!(
-        store::extra(gmail, "mcp_url").as_deref(),
-        Some(format!("{base}/mcp2").as_str())
+        store::extra(&cfg.accounts["work_gmail"], "mcp_url"),
+        Some(format!("{base}/mcp2"))
     );
-    let mut group = store::login_group(&cfg, "work_gmail");
-    group.sort();
-    assert_eq!(group, vec!["work_gcal", "work_gmail"]);
-    for n in ["work_gcal", "work_gmail"] {
-        let b = store::load_bundle(r.store.as_ref(), n)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(b.method, "my_app");
-        assert!(b.resource.is_empty(), "토큰이 한 서버에 묶이지 않는다");
-    }
+    let keys = r.store.list("connections/").await.unwrap();
+    assert_eq!(keys.len(), 1, "비밀은 연결에 하나: {keys:?}");
 
-    r.env.cfg = cfg;
-    let (o, _) = begin_for(&r, google, Some("work_gmail")).await;
-    let c = finish_code(&r, &browser_url(&o)).await;
-    assert_eq!(c.account, "work_gcal", "다시 연결해도 같은 묶음");
-    assert_eq!(
-        tting_os_config::load(&r.env.paths).unwrap().accounts.len(),
-        2
+    let req = Request {
+        connection: Some(c.connection.clone()),
+        write: Some("work_gcal".into()),
+        ..Default::default()
+    };
+    let (o, _) = r.flows.begin(&r.env, t.clone(), req).await.unwrap();
+    let url = browser_url(&o);
+    assert!(query(&url, "scope").unwrap().contains("calendar.events"));
+    let again = finish_code(&r, &url).await.unwrap();
+    assert_eq!(again.connection, c.connection);
+    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+    assert_eq!(r.env.cfg.accounts.len(), 2);
+    assert!(store::writable(&r.env.cfg.accounts["work_gcal"]));
+    assert!(
+        !store::writable(&r.env.cfg.accounts["work_gmail"]),
+        "켠 계정만"
+    );
+    let url = begin_for(&r, &t, Some(&c.connection)).await;
+    assert!(
+        query(&url, "scope").unwrap().contains("calendar.events"),
+        "다시 연결해도 켜 둔 쓰기를 잃지 않는다"
     );
 }
 
 #[tokio::test]
 async fn fixed_auth_server_without_mcp() {
-    let f = FakeAuth::new(Shape {
-        dcr: false,
-        resource: false,
-        ..Default::default()
-    })
-    .serve_with(axum::Router::new().route(
-        "/userinfo",
-        axum::routing::get(|| async {
-            axum::Json(json!({"sub": "ms-1", "email": "me@contoso.com"}))
-        }),
-    ))
-    .await;
+    let f = userinfo_server(&["read"], json!({"sub": "ms-1", "email": "me@contoso.com"})).await;
     let base = f.base();
-    let ms: &'static providers::Provider = Box::leak(Box::new(providers::Provider {
-        id: "microsoft",
-        name_key: "server.provider.microsoft",
-        mcp_url: "",
-        source: Some("outlook_calendar"),
-        preregistered_client_id: None,
-        device_flow: None,
-        tting_shared: false,
-        read_scopes: &["offline_access", "Mail.Read"],
-        write_scopes: &[],
-        identity_tools: &[],
-        workspace_tool: None,
-        logins: &[],
-        opts: providers::OAuthOpts {
-            also: &[providers::McpEndpoint {
-                source: "outlook",
-                mcp_url: "",
-            }],
-            resource: false,
-            userinfo: Some(leak(format!("{base}/userinfo"))),
-            auth_server: Some(providers::FixedAuth {
-                issuer: leak(base.clone()),
-                authorization_endpoint: leak(format!("{base}/authorize")),
-                token_endpoint: leak(format!("{base}/token")),
-            }),
-            ..providers::STANDARD
-        },
+    let mut t = Target::builtin(providers::provider("microsoft").unwrap()).unwrap();
+    t.oauth = Box::leak(Box::new(providers::OAuth {
+        whoami: providers::Whoami::UserInfo(leak(format!("{base}/userinfo"))),
+        server: Some(providers::FixedAuth {
+            issuer: leak(base.clone()),
+            authorization_endpoint: leak(format!("{base}/authorize")),
+            token_endpoint: leak(format!("{base}/token")),
+        }),
+        ..*t.oauth
     }));
-    assert!(ms.oauth());
     let mut r = rig(CONFIG);
     r.clients
         .set_my_app("microsoft", "my-ms-app")
         .await
         .unwrap();
-    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
-    let (o, _) = begin_for(&r, ms, None).await;
-    let url = browser_url(&o);
-    assert!(url.starts_with(&format!("{base}/authorize?")), "{url}");
-    assert_eq!(query(&url, "resource"), None);
-    assert_eq!(query(&url, "client_id").as_deref(), Some("my-ms-app"));
-    let c = finish_code(&r, &url).await;
-    assert_eq!(c.account, "work_outlook_calendar");
-    let cfg = tting_os_config::load(&r.env.paths).unwrap();
-    assert_eq!(cfg.accounts["work_outlook"].source, "outlook");
-    assert_eq!(cfg.accounts.len(), 2);
-
-    r.env.cfg = cfg;
-    let (o, _) = begin_for(&r, ms, None).await;
-    let c = finish_code(&r, &browser_url(&o)).await;
-    assert_eq!(
-        c.account, "work_outlook_calendar",
-        "같은 사람이면 같은 계정"
-    );
-    let cfg = tting_os_config::load(&r.env.paths).unwrap();
-    assert_eq!(cfg.accounts.len(), 2);
+    for round in 0..2 {
+        let url = begin_for(&r, &t, None).await;
+        assert!(url.starts_with(&format!("{base}/authorize?")), "{url}");
+        assert_eq!(query(&url, "resource"), None);
+        assert_eq!(query(&url, "client_id").as_deref(), Some("my-ms-app"));
+        let c = finish_code(&r, &url).await.unwrap();
+        assert_eq!(
+            c.accounts,
+            ["work_outlook_calendar", "work_outlook"],
+            "{round}: 같은 사람이면 같은 연결"
+        );
+        r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+        assert_eq!(r.env.cfg.accounts.len(), 2);
+        assert_eq!(r.env.cfg.connections.len(), 1);
+    }
 }
 
-/// Notion MCP `notion-get-self` 응답 모양(claude.ai Notion 커넥터에서 본 것, 값은 가짜). 이미 있는 계정을 다시 연결해도 `me.notion` 을 채운다.
+/// Notion MCP `notion-get-self` 응답 모양(claude.ai Notion 커넥터에서 본 것, 값은 가짜). 이미 있는 연결을 다시 인가해도 `me.notion` 을 채운다.
 #[tokio::test]
 async fn notion_reconnect_fills_my_notion_id() {
     let f = FakeAuth::new(Shape::default())
@@ -1134,18 +1130,62 @@ async fn notion_reconnect_fills_my_notion_id() {
         .serve_with(axum::Router::new())
         .await;
     let base = f.base();
-    let notion: &'static providers::Provider = Box::leak(Box::new(providers::Provider {
-        mcp_url: leak(format!("{base}/mcp")),
-        ..*providers::provider("notion").unwrap()
-    }));
-    let cfg = format!(
-        "people:\n  - {{handle: me, me: true, email: ada@acme.test}}\nvaults:\n  work: {{default: true}}\naccounts:\n  work_notion: {{source: notion, provider: notion, method: dcr, vault: work, mcp_url: \"{base}/mcp\", identity: {{id: \"w-1:n-me\", label: \"Acme · ada@acme.test\"}}}}\n"
+    let t = at(
+        providers::provider("notion").unwrap(),
+        &[&format!("{base}/mcp")],
     );
-    let r = rig(&cfg);
-    let (o, _) = begin_for(&r, notion, None).await;
-    let c = finish_code(&r, &browser_url(&o)).await;
-    assert_eq!(c.account, "work_notion");
+    let r = rig(&format!(
+        "people:\n  - {{handle: me, me: true, email: ada@acme.test}}\nvaults:\n  work: {{default: true}}\nconnections:\n  n1: {{name: 문서, provider: notion, setup: oauth, method: dcr, identity: {{id: \"w-1:n-me\", label: \"Acme · ada@acme.test\"}}}}\naccounts:\n  work_notion: {{source: notion, connection: n1, vault: work, mcp_url: \"{base}/mcp\"}}\n"
+    ));
+    let url = begin_for(&r, &t, None).await;
+    let c = finish_code(&r, &url).await.unwrap();
+    assert_eq!(
+        (c.connection.as_str(), c.accounts),
+        ("n1", vec!["work_notion".to_string()])
+    );
     let cfg = tting_os_config::load(&r.env.paths).unwrap();
     assert_eq!(cfg.accounts.len(), 1);
+    assert_eq!(cfg.connections["n1"].name, "문서", "이름은 그대로");
     assert_eq!(cfg.people[0].notion.as_deref(), Some("n-me"));
+}
+
+#[tokio::test]
+async fn name_note_and_rename() {
+    let f = start(Shape::default()).await;
+    let mut r = rig(CONFIG);
+    let t = Target::custom(&format!("{}/mcp", f.base())).unwrap();
+    let req = Request {
+        name: Some(" 회사 도구 ".into()),
+        note: Some("업무용".into()),
+        ..Default::default()
+    };
+    let (o, _) = r.flows.begin(&r.env, t.clone(), req.clone()).await.unwrap();
+    let c = finish_code(&r, &browser_url(&o)).await.unwrap();
+    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+    let saved = &r.env.cfg.connections[&c.connection];
+    assert_eq!(
+        (saved.name.as_str(), saved.note.as_deref()),
+        ("회사 도구", Some("업무용"))
+    );
+    let taken = r.flows.begin(&r.env, t, req).await.err().unwrap();
+    assert_eq!(taken.key(), Some("server.error.connection_name_taken"));
+
+    let ctx = tting_os_runtime::Ctx::build(
+        r.env.paths.clone(),
+        r.env.cfg.clone(),
+        r.store.clone(),
+        Default::default(),
+    );
+    let rpc = tting_os_accounts::rpc(ctx.clone());
+    let args = json!({"connection": c.connection, "name": "개인", "note": ""});
+    rpc.call("accounts.rename", args).await.unwrap();
+    let list = rpc.call("accounts.list", json!({})).await.unwrap();
+    assert_eq!(list["items"][0]["name"], "개인");
+    assert_eq!(list["items"][0]["note"], Value::Null);
+    assert_eq!(
+        list["items"][0]["key"],
+        json!(c.connection),
+        "키는 바뀌지 않는다"
+    );
+    assert_eq!(list["items"][0]["status"], "connected");
 }

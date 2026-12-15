@@ -490,7 +490,7 @@ async fn missing_token_skips_cleanly() {
             .note
             .as_deref()
             .unwrap()
-            .contains("accounts/w_slack")
+            .contains("not connected")
     );
     let subs = tting_os_store::ops::list_subscriptions(&store, None, 10)
         .await

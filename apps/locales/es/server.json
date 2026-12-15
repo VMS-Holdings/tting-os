@@ -132,9 +132,15 @@
   "error.calendar_event_invalid": "Los datos del evento no son válidos. El título y el inicio son obligatorios, y el final no puede ser anterior al inicio.",
   "error.calendar_event_not_found": "El evento ya no está en el calendario.",
   "error.calendar_event_changed": "El evento cambió en el calendario mientras tanto. Vuelve a leerlo e inténtalo de nuevo.",
-  "error.calendar_no_account": "No hay una cuenta de calendario conectada: {account}",
+  "error.calendar_no_account": "No hay ningún calendario conectado. Conecta uno en Ajustes → Conexiones.",
   "error.calendar_pick_account": "Hay varias cuentas de calendario conectadas. Elige una: {accounts}",
-  "error.calendar_write_off": "La escritura está desactivada para {account}. Activa «Permitir escritura» en Ajustes → Conexiones.",
+  "error.calendar_write_off": "La edición está desactivada en {account}. Activa «Editar calendario» en Ajustes → Conexiones.",
   "provider.imap": "Otro servidor de correo IMAP",
-  "provider.microsoft": "Microsoft"
+  "provider.microsoft": "Microsoft",
+  "error.connection_name_invalid": "El nombre de la conexión debe tener de 1 a {max} caracteres en una línea.",
+  "error.connection_name_taken": "Ya hay otra conexión llamada {name}.",
+  "error.connection_note_invalid": "La nota puede tener hasta {max} caracteres.",
+  "error.connection_not_found": "No hay una conexión llamada {name} para esto. Disponibles: {names}",
+  "error.write_not_granted": "Iniciaste sesión, pero el servicio no concedió el permiso, así que sigue desactivado. Inténtalo de nuevo y marca todas las casillas.",
+  "error.account_read_only": "Esta cuenta es solo de lectura."
 }

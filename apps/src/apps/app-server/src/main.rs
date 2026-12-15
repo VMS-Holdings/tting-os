@@ -7,7 +7,8 @@ use tting_os_mcp::{ToolRegistry, mcp_router};
 use tting_os_runtime::{Ctx, Needs};
 use tting_os_server_kit::{Rpc, events_route, health_route, internal_route, local_only, rpc_route};
 
-const APP_TOOL_SKILLS: [&str; 6] = [
+const APP_TOOL_SKILLS: [&str; 7] = [
+    "app-sessions/app-mcp-tools-accounts",
     "app-sessions/app-mcp-tools-tasks",
     "app-sessions/app-mcp-tools-runs",
     "app-sessions/app-mcp-tools-chat",
@@ -32,6 +33,7 @@ async fn main() -> anyhow::Result<()> {
     })
     .await?;
 
+    tting_os_accounts::boot(&ctx).await;
     let rpc = Arc::new(build_rpc(&ctx));
     tting_os_plugins::bind_app_rpc(&ctx, &rpc);
     let (app_tools, work_tools) = build_tools(&ctx, &rpc)?;
@@ -95,7 +97,9 @@ fn build_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<(ToolRegistry, 
     let mut work = ToolRegistry::new("tting-os-work", &WORK_TOOL_SKILLS);
     tting_os_runs::work_tools(ctx.clone(), rpc.clone(), &mut work)?;
 
-    let mut app = ToolRegistry::new("tting-os", &APP_TOOL_SKILLS);
+    let mut app = ToolRegistry::new("tting-os", &APP_TOOL_SKILLS)
+        .on_result(tting_os_accounts::names::hook(ctx));
+    tting_os_accounts::tools(ctx.clone(), &mut app)?;
     tting_os_app::tools(ctx.clone(), &mut app)?;
     tting_os_chat::tools(ctx.clone(), &mut app)?;
     tting_os_runs::tools(ctx.clone(), &mut app)?;

@@ -18,6 +18,8 @@ pub struct Config {
     pub autostart: Option<bool>,
     pub telemetry: TelemetrySettings,
     pub vaults: BTreeMap<String, VaultConfig>,
+    /// 연결(로그인 하나). 키는 바뀌지 않고, 이름은 사용자가 정한다.
+    pub connections: BTreeMap<String, ConnectionConfig>,
     pub accounts: BTreeMap<String, AccountConfig>,
     pub people: Vec<Person>,
     pub models: Models,
@@ -58,6 +60,43 @@ impl Config {
         self.people.iter().find(|p| p.me)
     }
 
+    /// 계정이 속한 연결의 `(키, 설정)`.
+    pub fn connection_of(&self, account: &str) -> Option<(&String, &ConnectionConfig)> {
+        let key = self.accounts.get(account)?.extra.get("connection")?;
+        self.connections.get_key_value(key.as_str()?)
+    }
+
+    /// 연결의 계정 이름들.
+    pub fn accounts_of(&self, connection: &str) -> Vec<&String> {
+        self.accounts
+            .iter()
+            .filter(|(_, a)| a.extra.get("connection").and_then(Value::as_str) == Some(connection))
+            .map(|(n, _)| n)
+            .collect()
+    }
+
+    /// 연결에 한 번만 적은 값을 계정에서도 읽게 한다. 계정에 적힌 값이 앞선다.
+    pub(crate) fn fill_accounts(&mut self) {
+        for a in self.accounts.values_mut() {
+            let key = a.extra.get("connection").and_then(Value::as_str);
+            let Some(c) = key.and_then(|k| self.connections.get(k)) else {
+                continue;
+            };
+            let mut inherit = vec![("provider", Value::from(c.provider.as_str()))];
+            for (k, v) in [
+                ("setup", &c.setup),
+                ("method", &c.method),
+                ("username", &c.username),
+            ] {
+                inherit.extend(v.as_deref().map(|v| (k, Value::from(v))));
+            }
+            inherit.extend(c.identity.clone().map(|v| ("identity", v)));
+            for (k, v) in inherit {
+                a.extra.entry(k.to_string()).or_insert(v);
+            }
+        }
+    }
+
     pub fn section(&self, name: &str) -> Option<&Value> {
         self.extra.get(name)
     }
@@ -79,6 +118,21 @@ pub struct VaultConfig {
     pub retention_days: Option<u32>,
     /// 개인 vault 는 team/external audience 에서 차단된다.
     pub personal: bool,
+}
+
+/// 로그인 하나. 비밀은 키 저장소 `connections/<키>/*` 에 하나만 둔다.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ConnectionConfig {
+    /// 화면과 AI 가 부르는 이름
+    pub name: String,
+    /// 언제 이 연결을 쓰나
+    pub note: Option<String>,
+    pub provider: String,
+    pub setup: Option<String>,
+    pub method: Option<String>,
+    pub username: Option<String>,
+    pub identity: Option<Value>,
 }
 
 /// 소스 계정 (`<vault>_<source>`).

@@ -13,11 +13,13 @@ use tting_os_secrets::SecretStore;
 
 use crate::clients::ClientCache;
 use crate::discover::{self, AuthServer};
+use crate::names;
 use crate::oauth::{Grant, TokenBundle, canonical_resource, pkce_challenge, random_token};
 use crate::providers::{
-    CUSTOM, CUSTOM_NAME_KEY, McpEndpoint, Method, OAuthOpts, PROVIDERS, Provider, STANDARD,
+    self, CUSTOM, CUSTOM_CAPS, CUSTOM_NAME_KEY, CUSTOM_OAUTH, CapScopes, Method, OAuth, PROVIDERS,
+    Provider, TTING, TTING_NAME_KEY, TTING_OAUTH, Whoami,
 };
-use crate::store::{self, Identity, NewAccount};
+use crate::store::{self, AccountEntry, Identity, Owner, Save};
 
 pub const CALLBACK_PATH: &str = "/oauth/callback";
 /// tting 이 정적 호스팅하는 CIMD 문서 (원본 `apps/oauth/client.json`).
@@ -29,12 +31,6 @@ static CIMD_HOSTED: LazyLock<Mutex<HashMap<String, (bool, Instant)>>> =
 /// tting 공용 OAuth 연결은 tting 서버 쪽이 아직 없다. 열리면 서버가 알려 준 값으로 켠다.
 pub const TTING_SHARED_AVAILABLE: bool = false;
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
-const CUSTOM_IDENTITY_TOOLS: [(&str, &str); 4] = [
-    ("whoami", "{}"),
-    ("get_me", "{}"),
-    ("get-self", "{}"),
-    ("get_user", r#"{"query":"me"}"#),
-];
 
 /// RFC 8252 §7.3: `localhost` 이름이 아닌 루프백 IP 리터럴.
 pub fn redirect_uri(app_port: u16) -> String {
@@ -52,23 +48,77 @@ pub struct Env {
     pub redirect_uri: String,
     /// 보통 [`CIMD_URL`]. 시험은 로컬 주소를 넣는다.
     pub cimd_url: String,
+    /// 기본 이름을 짓는 화면 언어
+    pub lang: String,
 }
 
-/// 연결할 곳: 정의된 제공자 또는 사용자 지정 MCP 주소.
+impl Env {
+    /// 이름을 안 정한 연결의 이름.
+    pub(crate) fn default_name(&self, name_key: &str) -> String {
+        let base = tting_os_i18n::Catalog::embedded().t(&self.lang, name_key, &Default::default());
+        names::unused(&self.cfg, &base)
+    }
+}
+
+/// 연결할 곳의 끝점 하나.
+#[derive(Debug, Clone)]
+pub struct TargetEndpoint {
+    pub source: Option<&'static str>,
+    /// MCP 로 말하는 끝점의 주소
+    pub mcp_url: Option<String>,
+    pub caps: &'static [CapScopes],
+}
+
+/// OAuth 로 연결할 곳: 카탈로그의 붙는 길 또는 사용자 지정 MCP 주소.
 #[derive(Debug, Clone)]
 pub struct Target {
     pub provider: String,
-    pub mcp_url: String,
-    pub def: Option<&'static Provider>,
+    pub name_key: &'static str,
+    pub oauth: &'static OAuth,
+    pub endpoints: Vec<TargetEndpoint>,
 }
 
 impl Target {
-    pub fn builtin(p: &'static Provider) -> Self {
-        Self {
+    pub fn builtin(p: &'static Provider) -> AppResult<Self> {
+        let not_oauth = || {
+            AppError::invalid(format!("{}: no OAuth sign-in", p.id)).keyed(
+                "server.error.login_not_supported",
+                "provider",
+                p.id,
+            )
+        };
+        let setup = p.setup(Some(providers::OAUTH))?;
+        Ok(Self {
             provider: p.id.into(),
-            mcp_url: p.mcp_url.into(),
-            def: Some(p),
+            name_key: p.name_key,
+            oauth: setup.oauth().ok_or_else(not_oauth)?,
+            endpoints: setup
+                .endpoints
+                .iter()
+                .map(|e| TargetEndpoint {
+                    source: e.source,
+                    mcp_url: e.transport.mcp_url().map(str::to_string),
+                    caps: e.caps,
+                })
+                .collect(),
+        })
+    }
+
+    fn one(provider: &str, name_key: &'static str, oauth: &'static OAuth, url: &str) -> Self {
+        Self {
+            provider: provider.into(),
+            name_key,
+            oauth,
+            endpoints: vec![TargetEndpoint {
+                source: None,
+                mcp_url: Some(url.trim().to_string()),
+                caps: CUSTOM_CAPS,
+            }],
         }
+    }
+
+    pub fn tting(mcp_url: &str) -> Self {
+        Self::one(TTING, TTING_NAME_KEY, &TTING_OAUTH, mcp_url)
     }
 
     pub fn custom(url: &str) -> AppResult<Self> {
@@ -86,55 +136,23 @@ impl Target {
         {
             return Err(bad());
         }
-        if let Some(p) = PROVIDERS.iter().find(|p| {
-            !p.mcp_url.is_empty() && canonical_resource(p.mcp_url) == canonical_resource(url)
-        }) {
-            return Ok(Self::builtin(p));
-        }
-        Ok(Self {
-            provider: CUSTOM.into(),
-            mcp_url: url.trim().to_string(),
-            def: None,
-        })
+        let known = PROVIDERS
+            .iter()
+            .filter_map(|p| Self::builtin(p).ok())
+            .find(|t| {
+                t.endpoints.iter().any(|e| {
+                    e.mcp_url.as_deref().map(canonical_resource) == Some(canonical_resource(url))
+                })
+            });
+        Ok(known.unwrap_or_else(|| Self::one(CUSTOM, CUSTOM_NAME_KEY, &CUSTOM_OAUTH, url)))
     }
 
-    pub fn source(&self) -> Option<&'static str> {
-        self.def.and_then(|p| p.source)
-    }
-
-    pub fn opts(&self) -> OAuthOpts {
-        self.def.map_or(STANDARD, |p| p.opts)
-    }
-
-    pub fn name_key(&self) -> &'static str {
-        self.def.map_or(CUSTOM_NAME_KEY, |p| p.name_key)
-    }
-
-    fn stem(&self, vault: Option<&str>) -> String {
-        match (self.source(), vault) {
-            (Some(s), Some(v)) => format!("{v}_{s}"),
-            (Some(s), None) => s.to_string(),
-            (None, _) => {
-                let host = url::Url::parse(&self.mcp_url)
-                    .ok()
-                    .and_then(|u| u.host_str().map(str::to_string))
-                    .unwrap_or_default();
-                let h: String = host
-                    .split('.')
-                    .find(|p| !matches!(*p, "mcp" | "api" | "www"))
-                    .unwrap_or("custom")
-                    .chars()
-                    .map(|c| {
-                        if c.is_ascii_alphanumeric() {
-                            c.to_ascii_lowercase()
-                        } else {
-                            '_'
-                        }
-                    })
-                    .collect();
-                format!("mcp_{h}")
-            }
-        }
+    /// 인가 서버 · 사람 확인을 묻는 주소.
+    fn mcp_url(&self) -> &str {
+        self.endpoints
+            .iter()
+            .find_map(|e| e.mcp_url.as_deref())
+            .unwrap_or_default()
     }
 }
 
@@ -142,10 +160,13 @@ impl Target {
 pub struct Request {
     pub method: Option<Method>,
     pub vault: Option<String>,
-    /// 다시 연결 · 추가 동의할 계정.
-    pub account: Option<String>,
+    /// 다시 연결할 연결의 키.
+    pub connection: Option<String>,
+    pub name: Option<String>,
+    pub note: Option<String>,
+    /// 쓰기 동의를 더 받을 계정.
     #[serde(skip)]
-    pub write: bool,
+    pub write: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -159,6 +180,12 @@ pub enum Outcome {
         verification_uri: String,
         expires_in: u64,
         method: Method,
+    },
+    /// 비밀번호 · 키를 확인하고 저장했다.
+    Saved {
+        connection: String,
+        accounts: Vec<String>,
+        identity: String,
     },
     /// 자동으로 되는 방식이 없다. 화면이 `options` 첫 번째(내 앱 등록 · API 키) 화면으로 간다.
     Manual {
@@ -184,8 +211,10 @@ struct Grantee {
     auth: AuthServer,
     scope: String,
     vault: Option<String>,
-    account: Option<String>,
-    write: bool,
+    connection: Option<String>,
+    name: Option<String>,
+    note: Option<String>,
+    write: Option<String>,
 }
 
 struct Pending {
@@ -205,10 +234,12 @@ pub struct DeviceWait {
 
 #[derive(Debug, Clone)]
 pub struct Connected {
-    pub account: String,
+    /// 연결 키. tting 로그인은 계정 이름.
+    pub connection: String,
+    pub accounts: Vec<String>,
     pub provider: String,
     pub name_key: &'static str,
-    pub source: Option<&'static str>,
+    pub sources: Vec<&'static str>,
     pub identity: Identity,
 }
 
@@ -230,8 +261,8 @@ fn method_unavailable(t: &Target, m: Method) -> AppError {
 }
 
 /// 공용 연결은 tting 서버가 시크릿을 들고 대신 교환한다. 서버 쪽이 열리기 전에는 늘 없음.
-fn tting_shared_client(def: Option<&Provider>, cfg: &Config) -> Option<String> {
-    if !TTING_SHARED_AVAILABLE || !cfg.tting.shared_oauth || !def.is_some_and(|p| p.tting_shared) {
+fn tting_shared_client(oauth: &OAuth, cfg: &Config) -> Option<String> {
+    if !TTING_SHARED_AVAILABLE || !cfg.tting.shared_oauth || !oauth.tting_shared {
         return None;
     }
     None
@@ -267,10 +298,14 @@ pub async fn cimd_hosted(http: &dyn Http, url: &str) -> bool {
     ok
 }
 
-fn scope_for(t: &Target, auth: &AuthServer, write: bool) -> String {
-    let mut wanted: Vec<&str> = t.def.map(|p| p.read_scopes.to_vec()).unwrap_or_default();
-    if write {
-        wanted.extend(t.def.map(|p| p.write_scopes.to_vec()).unwrap_or_default());
+/// 늘 청하는 것 + 끝점마다 읽기 + 쓰기가 켜졌거나 이번에 켜는 끝점의 쓰기.
+fn scope_for(t: &Target, auth: &AuthServer, writes: &dyn Fn(Option<&str>) -> bool) -> String {
+    let mut wanted = t.oauth.base_scopes.to_vec();
+    for e in &t.endpoints {
+        wanted.extend(providers::scopes(e.caps, false));
+        if writes(e.source) {
+            wanted.extend(providers::scopes(e.caps, true));
+        }
     }
     if wanted.is_empty() {
         return if auth.challenge_scope {
@@ -279,11 +314,19 @@ fn scope_for(t: &Target, auth: &AuthServer, write: bool) -> String {
             String::new()
         };
     }
-    let one_server = t.def.is_none_or(|p| p.opts.also.is_empty());
-    if one_server && !auth.scopes.is_empty() && !auth.challenge_scope {
+    if t.endpoints.len() == 1 && !auth.scopes.is_empty() && !auth.challenge_scope {
         wanted.retain(|s| auth.scopes.iter().any(|x| x == s));
     }
     wanted.join(" ")
+}
+
+/// 받은 스코프가 `need` 를 다 담는가. Microsoft 는 `https://graph.microsoft.com/` 을 앞에 붙여 돌려주기도 한다.
+pub(crate) fn granted(scope: &str, need: &[&str]) -> bool {
+    need.iter().all(|n| {
+        scope
+            .split([' ', ','])
+            .any(|s| s.eq_ignore_ascii_case(n) || s.ends_with(&format!("/{n}")))
+    })
 }
 
 impl Flows {
@@ -293,6 +336,14 @@ impl Flows {
         target: Target,
         req: Request,
     ) -> AppResult<(Outcome, Option<DeviceWait>)> {
+        if let Some(key) = &req.connection {
+            store::require_connection(&env.cfg, key)?;
+        }
+        let name = match req.name.as_deref().filter(|n| !n.trim().is_empty()) {
+            Some(n) => Some(names::check(&env.cfg, n, req.connection.as_deref())?),
+            None => None,
+        };
+        let note = names::check_note(req.note.as_deref().unwrap_or_default())?;
         let vault = match &req.vault {
             Some(v) if !env.cfg.vaults.contains_key(v) => {
                 return Err(AppError::invalid(format!("vault {v}")).keyed(
@@ -316,15 +367,14 @@ impl Flows {
         if req.method == Some(Method::ApiKey) {
             return manual(vec![Method::ApiKey]);
         }
-        let fixed = target.opts().auth_server;
-        let auth = match fixed {
+        let auth = match target.oauth.server {
             Some(a) => Ok(AuthServer {
                 issuer: a.issuer.into(),
                 authorization_endpoint: a.authorization_endpoint.into(),
                 token_endpoint: a.token_endpoint.into(),
                 ..Default::default()
             }),
-            None => discover::discover(env.http.as_ref(), &target.mcp_url).await,
+            None => discover::discover(env.http.as_ref(), target.mcp_url()).await,
         };
         let auth = match auth {
             Ok(a) => a,
@@ -337,17 +387,27 @@ impl Flows {
             Err(e) => return Err(e),
         };
         let my_app = env.clients.my_app(&target.provider).await?;
-        let def = target.def;
-        let prereg = def.and_then(|p| p.preregistered_client_id);
+        let oauth = target.oauth;
+        let prereg = oauth.preregistered_client_id;
+        let writes = |source: Option<&str>| {
+            let mine = req.connection.iter().flat_map(|k| env.cfg.accounts_of(k));
+            mine.into_iter().any(|n| {
+                let a = &env.cfg.accounts[n];
+                source.is_none_or(|s| s == a.source)
+                    && (store::writable(a) || req.write.as_ref() == Some(n))
+            })
+        };
         let mut who = Grantee {
-            scope: scope_for(&target, &auth, req.write),
+            scope: scope_for(&target, &auth, &writes),
             target: target.clone(),
             method: Method::ApiKey,
             client_id: String::new(),
             auth,
             vault,
-            account: req.account.clone(),
-            write: req.write,
+            connection: req.connection.clone(),
+            name,
+            note,
+            write: req.write.clone(),
         };
         for m in Method::ORDER {
             if req.method.is_some_and(|x| x != m) {
@@ -362,10 +422,11 @@ impl Flows {
                     Some(ep) => Some(self.dcr_client(env, &who, &ep).await?),
                     None => None,
                 },
-                Method::TtingShared => tting_shared_client(def, &env.cfg),
+                Method::TtingShared => tting_shared_client(oauth, &env.cfg),
                 Method::Device => {
                     let endpoint = who.auth.device_authorization_endpoint.clone().or_else(|| {
-                        def.and_then(|p| p.device_flow)
+                        oauth
+                            .device_flow
                             .map(|d| d.device_authorization_endpoint.to_string())
                     });
                     if let (Some(id), Some(ep)) = (prereg, endpoint) {
@@ -377,7 +438,7 @@ impl Flows {
                     None
                 }
                 Method::MyApp => my_app.clone(),
-                Method::ApiKey => None,
+                Method::ApiKey | Method::AppPassword => None,
             };
             if let Some(id) = client {
                 who.method = m;
@@ -414,11 +475,11 @@ impl Flows {
             ("code_challenge", pkce_challenge(&verifier)),
             ("code_challenge_method", "S256".into()),
         ];
-        let opts = who.target.opts();
-        if opts.resource {
+        let oauth = who.target.oauth;
+        if oauth.resource {
             params.push(("resource", who.auth.resource.clone()));
         }
-        params.extend(opts.auth_params.iter().map(|(k, v)| (*k, v.to_string())));
+        params.extend(oauth.params.iter().map(|(k, v)| (*k, v.to_string())));
         if !who.scope.is_empty() {
             params.push(("scope", who.scope.clone()));
         }
@@ -481,7 +542,7 @@ impl Flows {
             ("client_id".into(), p.who.client_id.clone()),
             ("code_verifier".into(), p.verifier.clone()),
         ];
-        if p.who.target.opts().resource {
+        if p.who.target.oauth.resource {
             form.push(("resource".into(), p.who.auth.resource.clone()));
         }
         if p.who.method == Method::MyApp
@@ -571,8 +632,8 @@ pub async fn poll_device(env: &Env, mut w: DeviceWait) -> AppResult<Connected> {
     let token_endpoint = if w.who.auth.token_endpoint.is_empty() {
         w.who
             .target
-            .def
-            .and_then(|p| p.device_flow)
+            .oauth
+            .device_flow
             .map(|d| d.token_endpoint.to_string())
             .unwrap_or_default()
     } else {
@@ -609,37 +670,19 @@ pub async fn poll_device(env: &Env, mut w: DeviceWait) -> AppResult<Connected> {
         .with_key("server.error.oauth_state_invalid", Default::default()))
 }
 
-/// 토큰 → 사람 확인 → 키 저장소 · config.yml. 같은 사람이면 그 계정 토큰만 바꾼다.
+/// 토큰 → 사람 확인 → 키 저장소 · config.yml. 같은 사람이면 그 연결의 토큰만 바꾼다.
 async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
     let t = &who.target;
-    let opts = t.opts();
-    let identity = match opts.userinfo {
-        Some(url) => userinfo(env.http.as_ref(), t, url, &g.access_token).await?,
-        None => identify(env.http.as_ref(), t, &g.access_token).await?,
+    let identity = match t.oauth.whoami {
+        Whoami::UserInfo(url) => userinfo(env.http.as_ref(), t, url, &g.access_token).await?,
+        Whoami::Tools { tools, workspace } => {
+            identify(env.http.as_ref(), t, tools, workspace, &g.access_token).await?
+        }
     };
-    let group = who
-        .account
-        .as_deref()
-        .map(|a| store::login_group(&env.cfg, a))
-        .unwrap_or_default();
-    let in_group = |source: Option<&str>| {
-        group
-            .iter()
-            .find(|n| env.cfg.accounts.get(*n).map(|a| Some(a.source.as_str())) == Some(source))
-            .cloned()
-    };
-    let found = in_group(t.source())
-        .or_else(|| who.account.clone().filter(|_| opts.also.is_empty()))
-        .or_else(|| {
-            store::existing_account(&env.cfg, &t.provider, t.source(), &t.mcp_url, &identity.id)
-        });
-    let name = found.unwrap_or_else(|| {
-        store::new_account_name(&env.cfg, &t.stem(who.vault.as_deref()), &identity)
-    });
     let mut b = TokenBundle {
         token_endpoint: who.auth.token_endpoint.clone(),
         client_id: who.client_id.clone(),
-        resource: if opts.resource {
+        resource: if t.oauth.resource {
             who.auth.resource.clone()
         } else {
             String::new()
@@ -648,79 +691,100 @@ async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
         method: who.method.as_str().into(),
         provider: t.provider.clone(),
         revocation_endpoint: who.auth.revocation_endpoint.clone(),
-        write: who.write,
         ..Default::default()
     };
-    if let Some(old) = store::load_bundle(env.secrets.as_ref(), &name).await? {
-        b.write = who.write || old.write;
-    }
     b.apply(g);
-    let mut members = vec![(name.clone(), t.source(), t.mcp_url.clone())];
-    for ep in opts.also {
-        let sibling = in_group(Some(ep.source))
-            .or_else(|| {
-                store::existing_account(
-                    &env.cfg,
-                    &t.provider,
-                    Some(ep.source),
-                    ep.mcp_url,
-                    &identity.id,
-                )
-            })
-            .unwrap_or_else(|| {
-                store::new_account_name(&env.cfg, &stem(ep, who.vault.as_deref()), &identity)
-            });
-        members.push((sibling, Some(ep.source), ep.mcp_url.to_string()));
+    let method = who.method.as_str();
+    let done = |connection: String, accounts: Vec<String>| Connected {
+        connection,
+        accounts,
+        provider: t.provider.clone(),
+        name_key: t.name_key,
+        sources: t.endpoints.iter().filter_map(|e| e.source).collect(),
+        identity: identity.clone(),
+    };
+    if t.provider == TTING {
+        store::save_bundle(env.secrets.as_ref(), &Owner::account(TTING), &b).await?;
+        let ops = store::plain_account_ops(&env.cfg, TTING, TTING, method, t.mcp_url(), &identity);
+        tting_os_config::edit_config_file(&env.paths, None, &ops)?;
+        return Ok(done(TTING.into(), vec![TTING.into()]));
     }
-    let mut ops = Vec::new();
-    let mut known = env.cfg.accounts.keys().cloned().collect::<Vec<_>>();
-    for (n, source, url) in &members {
-        store::save_bundle(env.secrets.as_ref(), n, &b).await?;
-        if !known.contains(n) {
-            let new = NewAccount {
-                source: *source,
-                provider: &t.provider,
-                method: who.method.as_str(),
-                mcp_url: url,
-                vault: who.vault.as_deref(),
-                identity: &identity,
-            };
-            ops.extend(store::add_account_ops_after(&known, n, &new));
-            known.push(n.clone());
-        } else if store::identity_of(&env.cfg.accounts[n])
-            != (Some(identity.id.clone()), Some(identity.label.clone()))
-        {
-            ops.push(store::identity_op(n, &identity));
-        }
-        if let Some(src) = *source
+    let custom_url = (t.provider == CUSTOM).then(|| t.mcp_url());
+    // 브라우저에서 로그인하는 사이에 그 이름이 다른 연결에 쓰였을 수 있다.
+    let name = who.name.as_deref().map(|n| {
+        names::check(&env.cfg, n, who.connection.as_deref())
+            .unwrap_or_else(|_| names::unused(&env.cfg, n))
+    });
+    let key = who
+        .connection
+        .clone()
+        .or_else(|| {
+            let setup = providers::OAUTH;
+            store::existing_connection(&env.cfg, &t.provider, setup, custom_url, &identity.id)
+        })
+        .unwrap_or_else(|| store::new_connection_key(&env.cfg, &t.provider, &identity));
+    let (mut ops, accounts) = store::save_ops(
+        &env.cfg,
+        &key,
+        &Save {
+            provider: &t.provider,
+            setup: providers::OAUTH,
+            method,
+            username: None,
+            identity: &identity,
+            vault: who.vault.as_deref(),
+            name: name.as_deref(),
+            default_name: match custom_url {
+                Some(url) => names::unused(&env.cfg, &host_of(url)),
+                None => env.default_name(t.name_key),
+            },
+            note: who.note.as_deref(),
+            accounts: t
+                .endpoints
+                .iter()
+                .map(|e| AccountEntry {
+                    source: e.source,
+                    mcp_url: e.mcp_url.as_deref(),
+                    server: None,
+                })
+                .collect(),
+        },
+    );
+    for e in &t.endpoints {
+        if let Some(src) = e.source
             && let Some(v) = store::oauth_roster_value(src, &identity)
         {
             ops.extend(store::roster_ops(&env.cfg, src, v, &identity));
         }
-        if members.len() > 1 {
-            ops.push(EditOp::set(
-                &["accounts", n.as_str(), "login"],
-                name.as_str(),
-            ));
+    }
+    let refused = who.write.as_ref().is_some_and(|w| {
+        let source = env.cfg.accounts.get(w).map(|a| a.source.as_str());
+        let caps = t
+            .endpoints
+            .iter()
+            .find(|e| e.source.is_none() || e.source == source);
+        let ok = caps.is_some_and(|e| granted(&b.scope, &providers::scopes(e.caps, true)));
+        if ok {
+            ops.push(EditOp::set(&["accounts", w.as_str(), "write"], true));
         }
+        !ok
+    });
+    store::save_bundle(env.secrets.as_ref(), &Owner::connection(&key), &b).await?;
+    tting_os_config::edit_config_file(&env.paths, None, &ops)?;
+    if refused {
+        return Err(
+            AppError::forbidden(format!("{}: write scope not granted", t.provider))
+                .with_key("server.error.write_not_granted", Default::default()),
+        );
     }
-    if !ops.is_empty() {
-        tting_os_config::edit_config_file(&env.paths, None, &ops)?;
-    }
-    Ok(Connected {
-        account: name,
-        provider: t.provider.clone(),
-        name_key: t.name_key(),
-        source: t.source(),
-        identity,
-    })
+    Ok(done(key, accounts))
 }
 
-fn stem(ep: &McpEndpoint, vault: Option<&str>) -> String {
-    match vault {
-        Some(v) => format!("{v}_{}", ep.source),
-        None => ep.source.to_string(),
-    }
+fn host_of(url: &str) -> String {
+    url::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_else(|| url.to_string())
 }
 
 /// OpenID Connect userinfo (`sub` · `email` · `name`).
@@ -754,29 +818,20 @@ async fn userinfo(http: &dyn Http, t: &Target, url: &str, token: &str) -> AppRes
     })
 }
 
-async fn identify(http: &dyn Http, t: &Target, token: &str) -> AppResult<Identity> {
-    let mut s = Session::open(http, &t.mcp_url, token).await?;
+async fn identify(
+    http: &dyn Http,
+    t: &Target,
+    candidates: &[(&str, &str)],
+    workspace_tool: Option<&str>,
+    token: &str,
+) -> AppResult<Identity> {
+    let mut s = Session::open(http, t.mcp_url(), token).await?;
     let tools = s.tools().await?;
-    let candidates: &[(&str, &str)] = match t.def {
-        Some(p) => p.identity_tools,
-        None => &CUSTOM_IDENTITY_TOOLS,
-    };
-    let fallback = || {
-        let host = url::Url::parse(&t.mcp_url)
-            .ok()
-            .and_then(|u| u.host_str().map(str::to_string))
-            .unwrap_or_else(|| t.mcp_url.clone());
-        Identity {
-            id: canonical_resource(&t.mcp_url),
-            label: host,
-            ..Default::default()
-        }
-    };
     let Some((tool, args)) = candidates
         .iter()
         .find(|(n, _)| tools.iter().any(|x| x == n))
     else {
-        if t.def.is_some_and(|p| !p.identity_tools.is_empty()) {
+        if t.provider != CUSTOM {
             return Err(AppError::unavailable(format!(
                 "{}: no identity tool among {}",
                 t.provider,
@@ -788,7 +843,11 @@ async fn identify(http: &dyn Http, t: &Target, token: &str) -> AppResult<Identit
                 t.provider.clone(),
             ));
         }
-        return Ok(fallback());
+        return Ok(Identity {
+            id: canonical_resource(t.mcp_url()),
+            label: host_of(t.mcp_url()),
+            ..Default::default()
+        });
     };
     let v = s
         .call(tool, serde_json::from_str(args).unwrap_or(json!({})))
@@ -803,10 +862,7 @@ async fn identify(http: &dyn Http, t: &Target, token: &str) -> AppResult<Identit
         );
     };
     if v.get("workspace").is_none()
-        && let Some(ws_tool) = t
-            .def
-            .and_then(|p| p.workspace_tool)
-            .filter(|w| tools.iter().any(|x| x == w))
+        && let Some(ws_tool) = workspace_tool.filter(|w| tools.iter().any(|x| x == w))
         && let Ok(ws) = s.call(ws_tool, json!({})).await
         && let Some(name) = text(ws.get("workspace").unwrap_or(&ws), "/name")
     {
@@ -903,25 +959,45 @@ mod tests {
     fn targets() {
         let t = Target::custom("https://mcp.linear.app/mcp/").unwrap();
         assert_eq!(t.provider, "linear");
+        assert_eq!(
+            Target::custom("https://gmailmcp.googleapis.com/mcp/v1")
+                .unwrap()
+                .provider,
+            "google"
+        );
         let c = Target::custom("https://mcp.example.org/mcp").unwrap();
         assert_eq!(c.provider, CUSTOM);
-        assert_eq!(c.stem(Some("work")), "mcp_example");
         assert!(Target::custom("http://evil.example/mcp").is_err());
         assert!(Target::custom("https://u:p@x.example/mcp").is_err());
         assert!(Target::custom("http://127.0.0.1:9/mcp").is_ok());
         assert_eq!(redirect_uri(7990), "http://127.0.0.1:7990/oauth/callback");
     }
 
+    fn builtin(id: &str) -> Target {
+        Target::builtin(providers::provider(id).unwrap()).unwrap()
+    }
+
     #[test]
     fn scopes_minimal() {
-        let t = Target::builtin(crate::providers::provider("linear").unwrap());
+        let t = builtin("linear");
         let auth = AuthServer {
             scopes: vec!["read".into(), "write".into(), "admin".into()],
             ..Default::default()
         };
-        assert_eq!(scope_for(&t, &auth, false), "read");
-        assert_eq!(scope_for(&t, &auth, true), "read write");
-        let n = Target::builtin(crate::providers::provider("notion").unwrap());
-        assert_eq!(scope_for(&n, &auth, false), "");
+        assert_eq!(scope_for(&t, &auth, &|_| false), "read");
+        assert_eq!(scope_for(&t, &auth, &|_| true), "read write");
+        assert_eq!(scope_for(&builtin("notion"), &auth, &|_| false), "");
+        let ms = scope_for(&builtin("microsoft"), &auth, &|s| {
+            s == Some("outlook_calendar")
+        });
+        assert_eq!(
+            ms,
+            "openid email profile offline_access User.Read Calendars.Read Calendars.ReadWrite Mail.Read"
+        );
+        assert!(granted(
+            "openid https://graph.microsoft.com/Mail.Read",
+            &["Mail.Read"]
+        ));
+        assert!(!granted("openid Mail.ReadWrite", &["Mail.Read"]));
     }
 }

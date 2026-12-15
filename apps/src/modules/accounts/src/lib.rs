@@ -6,10 +6,13 @@ pub mod clients;
 pub mod discover;
 pub mod flow;
 pub mod login;
+pub mod migrate;
+pub mod names;
 pub mod oauth;
 pub mod providers;
 pub mod refresher;
 pub mod store;
+mod tools;
 
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -22,17 +25,22 @@ use axum::routing::get;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
-use tting_os_config::EditOp;
+use tting_os_config::{Config, EditOp};
 use tting_os_i18n::Vars;
 use tting_os_mcp::{Http, LiveHttp};
 use tting_os_runtime::Ctx;
 use tting_os_secrets::{SecretKey, SecretString};
 use tting_os_server_kit::{AgentClient, NoArgs, NoticeLevel, Rpc};
 
+pub use tools::tools;
+
 use crate::clients::{ClientCache, MemoryClientCache, SqliteClientCache};
 use crate::flow::{CallbackQuery, Connected, Env, Flows, Outcome, Request, Target};
-use crate::providers::{CUSTOM, CUSTOM_NAME_KEY, Login, Method, PROVIDERS};
+use crate::providers::{
+    Auth, Blocked, CUSTOM, CUSTOM_NAME_KEY, Cap, Method, PROVIDERS, Step, Transport,
+};
 use crate::refresher::{Deps, Issued, Refresher};
+use crate::store::Owner;
 
 const KICK_TIMEOUT: Duration = Duration::from_secs(5);
 const REFRESH_EVERY: Duration = Duration::from_secs(60);
@@ -71,6 +79,7 @@ fn env(ctx: &Ctx) -> Env {
         clients: client_cache(ctx),
         mailbox: Arc::new(tting_os_mail::LiveMailbox),
         cimd_url: flow::CIMD_URL.into(),
+        lang: ctx.lang(),
     }
 }
 
@@ -100,7 +109,7 @@ async fn issue(ctx: &Ctx, account: &str, resource: Option<&str>) -> AppResult<Is
         .refresher
         .access_token(
             &deps(ctx, &on_reauth),
-            &account.trim().to_ascii_lowercase(),
+            &Owner::of(&ctx.config(), account),
             resource,
         )
         .await
@@ -147,15 +156,21 @@ impl client::Tokens for CtxTokens {
 
 /// 아이디 · 비밀번호 로그인 계정의 비밀번호. 키 저장소는 앱 서버만 연다.
 pub async fn password(ctx: &Ctx, account: &str) -> AppResult<SecretString> {
-    let account = account.trim().to_ascii_lowercase();
-    store::load_password(ctx.secrets.as_ref(), &account)
+    let owner = Owner::of(&ctx.config(), account);
+    store::load_password(ctx.secrets.as_ref(), &owner)
         .await?
-        .ok_or_else(|| client::not_connected(&account))
+        .ok_or_else(|| client::not_connected(&owner.label))
 }
 
 #[derive(Debug, Deserialize)]
 struct ConnectArgs {
     provider: String,
+    /// 카탈로그의 붙는 길. 비우면 첫 번째.
+    setup: Option<String>,
+    username: Option<String>,
+    /// 비밀번호나 키
+    secret: Option<String>,
+    server: Option<String>,
     #[serde(flatten)]
     req: Request,
 }
@@ -165,6 +180,18 @@ struct CustomArgs {
     url: String,
     #[serde(flatten)]
     req: Request,
+}
+
+#[derive(Debug, Deserialize)]
+struct ConnectionArgs {
+    connection: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RenameArgs {
+    connection: String,
+    name: String,
+    note: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -193,30 +220,25 @@ struct TokenArgs {
 
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
+    r.handle(&ctx, "accounts.catalog", |c, _: NoArgs| async move {
+        catalog(&c).await
+    });
     r.handle(&ctx, "accounts.list", |c, _: NoArgs| async move {
-        list(&c).await
+        Ok(json!({"items": list(&c).await?}))
     });
     r.handle(&ctx, "accounts.connect", |c, a: ConnectArgs| async move {
-        let p = providers::provider(&a.provider)?;
-        if !p.oauth() {
-            return Err(
-                AppError::invalid(format!("{}: no OAuth sign-in", p.id)).keyed(
-                    "server.error.login_not_supported",
-                    "provider",
-                    p.id,
-                ),
-            );
-        }
-        let t = Target::builtin(p);
-        begin(&c, t, a.req).await
+        connect(&c, a).await
     });
     r.handle(
         &ctx,
         "accounts.add_custom_mcp",
         |c, a: CustomArgs| async move { begin(&c, Target::custom(&a.url)?, a.req).await },
     );
-    r.handle(&ctx, "accounts.remove", |c, a: AccountArgs| async move {
-        remove(&c, &a.account).await
+    r.handle(&ctx, "accounts.rename", |c, a: RenameArgs| async move {
+        rename(&c, a)
+    });
+    r.handle(&ctx, "accounts.remove", |c, a: ConnectionArgs| async move {
+        remove(&c, &a.connection).await
     });
     r.handle(&ctx, "accounts.set_write", |c, a: WriteArgs| async move {
         set_write(&c, &a.account, a.enabled).await
@@ -224,24 +246,72 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "accounts.set_my_app", |c, a: MyAppArgs| async move {
         set_my_app(&c, a).await
     });
-    r.handle(
-        &ctx,
-        "accounts.set_login",
-        |c, a: login::LoginArgs| async move { set_login(&c, a).await },
-    );
     r
 }
 
-async fn set_login(ctx: &Arc<Ctx>, a: login::LoginArgs) -> AppResult<Value> {
-    let provider = a.provider.clone();
-    let saved = login::save(&env(ctx), a).await?;
+async fn connect(ctx: &Arc<Ctx>, a: ConnectArgs) -> AppResult<Outcome> {
+    let p = providers::provider(&a.provider)?;
+    let setup = p.setup(a.setup.as_deref())?;
+    if setup.oauth().is_some() {
+        return begin(ctx, Target::builtin(p)?, a.req).await;
+    }
+    let args = login::LoginArgs {
+        username: a.username,
+        secret: a.secret.unwrap_or_default(),
+        server: a.server,
+        vault: a.req.vault,
+        connection: a.req.connection,
+        name: a.req.name,
+        note: a.req.note,
+    };
+    let saved = login::save(&env(ctx), p, setup, args).await?;
     ctx.reload_config()?;
     ctx.events.changed("accounts");
-    tracing::info!(provider = %provider, accounts = ?saved.accounts, "login saved");
+    tracing::info!(provider = p.id, connection = %saved.connection, "login saved");
     for src in saved.sources {
         tokio::spawn(collect_now(ctx.clone(), src));
     }
-    Ok(json!({"accounts": saved.accounts, "identity": saved.identity.label}))
+    Ok(Outcome::Saved {
+        connection: saved.connection,
+        accounts: saved.accounts,
+        identity: saved.identity.label,
+    })
+}
+
+fn rename(ctx: &Arc<Ctx>, a: RenameArgs) -> AppResult<Value> {
+    let cfg = ctx.config();
+    store::require_connection(&cfg, &a.connection)?;
+    let name = names::check(&cfg, &a.name, Some(&a.connection))?;
+    let mut ops = vec![EditOp::set(
+        &["connections", a.connection.as_str(), "name"],
+        name.as_str(),
+    )];
+    if let Some(note) = &a.note {
+        let path = ["connections", a.connection.as_str(), "note"];
+        ops.push(match names::check_note(note)? {
+            Some(n) => EditOp::set(&path, n),
+            None => EditOp::delete(&path),
+        });
+    }
+    tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
+    ctx.reload_config()?;
+    ctx.events.changed("accounts");
+    Ok(json!({"connection": a.connection, "name": name}))
+}
+
+/// 앱 서버가 뜰 때 한 번: 연결이 없던 설정을 옮긴다. 실패해도 옛 자리의 비밀로 계속 돈다.
+pub async fn boot(ctx: &Arc<Ctx>) {
+    let name = |cfg: &Config, provider: &str, label: &str| {
+        let key = PROVIDERS
+            .iter()
+            .find(|p| p.id == provider)
+            .map_or(CUSTOM_NAME_KEY, |p| p.name_key);
+        migrate::default_name(cfg, &ctx.t(key, &Vars::new()), provider, label)
+    };
+    let moved = migrate::run(&ctx.paths, ctx.secrets.as_ref(), name).await;
+    if let Err(e) = moved.and_then(|_| ctx.reload_config()) {
+        tracing::warn!(error = %e, "moving accounts to connections failed; keeping the old layout");
+    }
 }
 
 pub fn internal_rpc(ctx: Arc<Ctx>) -> Rpc {
@@ -269,15 +339,28 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
     tting_os_runtime::every("accounts.refresh", REFRESH_EVERY, move || {
         let ctx = ctx.clone();
         async move {
-            let names: Vec<String> = ctx.config().accounts.keys().cloned().collect();
             let on_reauth = notify_reauth(&ctx);
             ACCOUNTS
                 .refresher
-                .refresh_due(&deps(&ctx, &on_reauth), &names)
+                .refresh_due(&deps(&ctx, &on_reauth), &owners(&ctx.config()))
                 .await;
             Ok(())
         }
     });
+}
+
+/// 비밀이 있는 자리마다 하나씩.
+fn owners(cfg: &Config) -> Vec<Owner> {
+    let loose = cfg
+        .accounts
+        .keys()
+        .filter(|n| cfg.connection_of(n).is_none());
+    cfg.connections
+        .keys()
+        .filter_map(|k| cfg.accounts_of(k).first().copied())
+        .chain(loose)
+        .map(|n| Owner::of(cfg, n))
+        .collect()
 }
 
 pub async fn begin(ctx: &Arc<Ctx>, target: Target, req: Request) -> AppResult<Outcome> {
@@ -334,8 +417,8 @@ fn connected(ctx: &Arc<Ctx>, res: AppResult<Connected>) {
                 json!({"provider": ctx.t(c.name_key, &Vars::new()), "identity": who(ctx, &c)}),
                 Some(settings_route()),
             );
-            tracing::info!(provider = %c.provider, account = %c.account, "account connected");
-            if let Some(src) = c.source {
+            tracing::info!(provider = %c.provider, connection = %c.connection, "account connected");
+            for src in c.sources {
                 tokio::spawn(collect_now(ctx.clone(), src));
             }
         }
@@ -395,38 +478,54 @@ fn escape(s: &str) -> String {
 }
 
 #[derive(Debug, Serialize)]
-struct AccountRow {
-    name: String,
-    provider: String,
-    source: Option<String>,
-    method: Option<String>,
-    mcp_url: Option<String>,
-    vault: Option<String>,
-    identity: Option<String>,
+pub struct AccountRow {
+    pub name: String,
+    pub source: Option<String>,
+    pub transport: Option<&'static Transport>,
+    pub vault: Option<String>,
+    pub server: Option<String>,
+    pub mcp_url: Option<String>,
+    pub caps: Vec<Cap>,
+    /// 사용자가 켠 쓰기
+    pub write: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ConnectionRow {
+    pub key: String,
+    pub name: String,
+    pub note: Option<String>,
+    pub provider: String,
+    pub setup: Option<String>,
+    pub method: Option<String>,
+    pub username: Option<String>,
+    pub identity: Option<String>,
     /// `connected` · `needs_reauth` · `expired` · `missing`
-    status: &'static str,
-    write: bool,
-    expires_at: Option<String>,
-    /// 아이디 · 비밀번호 로그인의 아이디
-    username: Option<String>,
-    server: Option<String>,
-    /// 같은 로그인으로 만든 계정 묶음
-    login: Option<String>,
+    pub status: &'static str,
+    pub expires_at: Option<String>,
+    pub accounts: Vec<AccountRow>,
+}
+
+#[derive(Debug, Serialize)]
+struct SetupRow {
+    id: &'static str,
+    /// `oauth` · `api_key` · `app_password`
+    auth: &'static str,
+    asks_server: bool,
+    /// 사용자의 OAuth 앱이 있어야 붙는다(자동 등록이 없는 제공자).
+    needs_my_app: bool,
+    tting_shared: bool,
+    caps: Vec<Cap>,
+    steps: &'static [Step],
 }
 
 #[derive(Debug, Serialize)]
 struct ProviderRow {
     id: &'static str,
     name_key: &'static str,
-    mcp_url: &'static str,
-    source: Option<&'static str>,
-    tting_shared: bool,
-    oauth: bool,
-    logins: &'static [Login],
-    my_app_note_key: Option<&'static str>,
-    my_app_url: Option<&'static str>,
+    setups: Vec<SetupRow>,
+    blocked: &'static [Blocked],
     my_app: Option<MyAppRow>,
-    accounts: Vec<AccountRow>,
 }
 
 #[derive(Debug, Serialize)]
@@ -435,48 +534,11 @@ struct MyAppRow {
     secret_set: bool,
 }
 
-async fn list(ctx: &Arc<Ctx>) -> AppResult<Value> {
+/// 붙을 수 있는 제공자와 붙는 길. 화면이 이것으로 연결 카드를 그린다.
+async fn catalog(ctx: &Arc<Ctx>) -> AppResult<Value> {
     let cfg = ctx.config();
     let cache = client_cache(ctx);
-    let mut rows = Vec::new();
-    for (name, a) in &cfg.accounts {
-        let provider = store::extra(a, "provider").unwrap_or_else(|| a.source.clone());
-        let bundle = store::load_bundle(ctx.secrets.as_ref(), name).await?;
-        let plain = bundle.is_none()
-            && match store::login_kind(a) {
-                Some(providers::LoginKind::Password) => {
-                    store::load_password(ctx.secrets.as_ref(), name).await?
-                }
-                _ => store::load_plain(ctx.secrets.as_ref(), name).await?,
-            }
-            .is_some();
-        let status = match &bundle {
-            Some(b) if b.needs_reauth => "needs_reauth",
-            Some(b) if b.refresh_token.is_none() && b.expiring_within(chrono::Duration::zero()) => {
-                "expired"
-            }
-            Some(_) => "connected",
-            None if plain => "connected",
-            None => "missing",
-        };
-        rows.push(AccountRow {
-            name: name.clone(),
-            provider,
-            source: Some(a.source.clone()).filter(|s| !s.is_empty()),
-            method: store::extra(a, "method"),
-            mcp_url: store::extra(a, "mcp_url"),
-            vault: a.vault.clone(),
-            identity: store::identity_of(a).1.filter(|l| !l.is_empty()),
-            status,
-            write: bundle.as_ref().is_some_and(|b| b.write)
-                || a.extra.get("write").and_then(serde_yaml::Value::as_bool) == Some(true),
-            expires_at: bundle.and_then(|b| b.expires_at),
-            username: store::extra(a, "username"),
-            server: store::extra(a, "server"),
-            login: store::extra(a, "login"),
-        });
-    }
-    let mut providers = Vec::new();
+    let mut items = Vec::new();
     for p in &PROVIDERS {
         let my_app = match cache.my_app(p.id).await? {
             Some(client_id) => Some(MyAppRow {
@@ -489,61 +551,151 @@ async fn list(ctx: &Arc<Ctx>) -> AppResult<Value> {
             }),
             None => None,
         };
-        let (mine, rest): (Vec<_>, Vec<_>) = rows.into_iter().partition(|r| r.provider == p.id);
-        rows = rest;
-        providers.push(ProviderRow {
+        let setups = p.setups.iter().map(|s| SetupRow {
+            id: s.id,
+            auth: match s.auth {
+                Auth::OAuth(_) => "oauth",
+                Auth::ApiKey => "api_key",
+                Auth::AppPassword => "app_password",
+            },
+            asks_server: s.asks_server(),
+            needs_my_app: s.oauth().is_some() && !s.steps.is_empty(),
+            tting_shared: s.oauth().is_some_and(|o| o.tting_shared)
+                && cfg.tting.shared_oauth
+                && flow::TTING_SHARED_AVAILABLE,
+            caps: s
+                .endpoints
+                .iter()
+                .flat_map(|e| e.caps.iter().map(|(c, _)| *c))
+                .collect(),
+            steps: s.steps,
+        });
+        items.push(ProviderRow {
             id: p.id,
             name_key: p.name_key,
-            mcp_url: p.mcp_url,
-            source: p.source,
-            tting_shared: p.tting_shared && cfg.tting.shared_oauth && flow::TTING_SHARED_AVAILABLE,
-            oauth: p.oauth(),
-            logins: p.logins,
-            my_app_note_key: p.opts.my_app_note_key,
-            my_app_url: p.opts.my_app_url,
+            setups: setups.collect(),
+            blocked: p.blocked,
             my_app,
-            accounts: mine,
         });
     }
     Ok(json!({
-        "providers": providers,
-        "custom": {"name_key": CUSTOM_NAME_KEY, "accounts": rows.into_iter().filter(|r| r.provider != providers::TTING.id).collect::<Vec<_>>()},
+        "items": items,
+        "custom_name_key": CUSTOM_NAME_KEY,
         "shared_oauth": cfg.tting.shared_oauth,
         "redirect_uri": flow::redirect_uri(cfg.ports.app_port()),
     }))
 }
 
-pub async fn remove(ctx: &Arc<Ctx>, account: &str) -> AppResult<Value> {
+/// 연결한 것. tting 로그인은 넣지 않는다.
+pub async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<ConnectionRow>> {
     let cfg = ctx.config();
-    let in_config = cfg.accounts.contains_key(account);
-    let bundle = store::load_bundle(ctx.secrets.as_ref(), account).await?;
-    if !in_config && bundle.is_none() {
-        store::require_account(&cfg, account)?;
+    let mut out = Vec::new();
+    for (key, c) in &cfg.connections {
+        let owner = Owner::connection(key);
+        let bundle = store::load_bundle(ctx.secrets.as_ref(), &owner).await?;
+        let status = match &bundle {
+            Some(b) if b.needs_reauth => "needs_reauth",
+            Some(b) if b.refresh_token.is_none() && b.expiring_within(chrono::Duration::zero()) => {
+                "expired"
+            }
+            Some(_) => "connected",
+            None if store::has_login(ctx.secrets.as_ref(), &owner).await? => "connected",
+            None => "missing",
+        };
+        let accounts = cfg.accounts_of(key).into_iter().map(|n| {
+            let a = &cfg.accounts[n];
+            let ep = endpoint_of(&cfg, n);
+            AccountRow {
+                name: n.clone(),
+                source: Some(a.source.clone()).filter(|s| !s.is_empty()),
+                transport: ep.map(|e| &e.transport),
+                vault: a.vault.clone(),
+                server: store::extra(a, "server"),
+                mcp_url: store::extra(a, "mcp_url"),
+                caps: caps_of(&cfg, n),
+                write: store::writable(a),
+            }
+        });
+        out.push(ConnectionRow {
+            key: key.clone(),
+            name: c.name.clone(),
+            note: c.note.clone(),
+            provider: c.provider.clone(),
+            setup: c.setup.clone(),
+            method: c.method.clone(),
+            username: c.username.clone(),
+            identity: store::identity_of(c.identity.as_ref())
+                .1
+                .filter(|l| !l.is_empty()),
+            status,
+            expires_at: bundle.and_then(|b| b.expires_at),
+            accounts: accounts.collect(),
+        });
+    }
+    Ok(out)
+}
+
+fn endpoint_of(cfg: &Config, account: &str) -> Option<&'static providers::Endpoint> {
+    let (_, c) = cfg.connection_of(account)?;
+    providers::endpoint(
+        &c.provider,
+        c.setup.as_deref()?,
+        &cfg.accounts.get(account)?.source,
+    )
+}
+
+/// 이 계정으로 할 수 있는 일(쓰기를 켰는지와 상관없이).
+pub fn caps_of(cfg: &Config, account: &str) -> Vec<Cap> {
+    let caps = match endpoint_of(cfg, account) {
+        Some(e) => e.caps,
+        None if cfg.connection_of(account).is_some() => providers::CUSTOM_CAPS,
+        None => &[],
+    };
+    caps.iter().map(|(c, _)| *c).collect()
+}
+
+/// `name` 은 연결의 키, 연결이 없으면 계정 이름(tting 로그인).
+pub async fn remove(ctx: &Arc<Ctx>, name: &str) -> AppResult<Value> {
+    let cfg = ctx.config();
+    let connection = cfg.connections.contains_key(name).then_some(name);
+    let owner = match connection {
+        Some(key) => Owner::connection(key),
+        None => Owner::account(name),
+    };
+    let accounts: Vec<String> = match connection {
+        Some(key) => cfg.accounts_of(key).into_iter().cloned().collect(),
+        None => cfg
+            .accounts
+            .keys()
+            .filter(|n| *n == name)
+            .cloned()
+            .collect(),
+    };
+    let bundle = store::load_bundle(ctx.secrets.as_ref(), &owner).await?;
+    if connection.is_none() && accounts.is_empty() && bundle.is_none() {
+        store::require_account(&cfg, name)?;
     }
     let mut revoked = false;
     if let Some(b) = &bundle {
         revoked = flow::revoke(ACCOUNTS.http.as_ref(), b).await;
-        if b.method == Method::Dcr.as_str() && !client_shared(ctx, account, &b.client_id).await {
+        if b.method == Method::Dcr.as_str() && !client_shared(ctx, &owner, &b.client_id).await {
             client_cache(ctx).delete_client(&b.client_id).await?;
         }
     }
-    let mut names = store::login_group(&cfg, account);
-    if names.is_empty() {
-        names.push(account.to_string());
-    }
-    for n in &names {
-        store::delete_account_secrets(ctx.secrets.as_ref(), n).await?;
-    }
-    store::remove_accounts(&ctx.paths, &cfg, &names)?;
+    store::remove(&ctx.paths, &cfg, connection, &accounts)?;
+    store::delete_secrets(ctx.secrets.as_ref(), &owner).await?;
     ctx.reload_config()?;
     ctx.events.changed("accounts");
-    Ok(json!({"account": account, "removed": true, "revoked": revoked, "accounts": names}))
+    Ok(json!({"connection": name, "revoked": revoked, "accounts": accounts}))
 }
 
-/// 다른 계정도 같은 DCR 클라이언트를 쓰는가.
-async fn client_shared(ctx: &Ctx, account: &str, client_id: &str) -> bool {
-    for name in ctx.config().accounts.keys().filter(|n| *n != account) {
-        if let Ok(Some(b)) = store::load_bundle(ctx.secrets.as_ref(), name).await
+/// 다른 연결도 같은 DCR 클라이언트를 쓰는가.
+async fn client_shared(ctx: &Ctx, owner: &Owner, client_id: &str) -> bool {
+    for o in owners(&ctx.config())
+        .iter()
+        .filter(|o| o.base() != owner.base())
+    {
+        if let Ok(Some(b)) = store::load_bundle(ctx.secrets.as_ref(), o).await
             && b.client_id == client_id
         {
             return true;
@@ -552,41 +704,72 @@ async fn client_shared(ctx: &Ctx, account: &str, client_id: &str) -> bool {
     false
 }
 
-/// 켜면 쓰기 스코프로 추가 동의를 받는다. 끄면 이 계정으로 외부에 쓰지 않는다.
+/// 계정마다 따로 켠다. OAuth 는 그 일의 쓰기 스코프가 아직 없을 때만 추가 동의를 받는다.
 async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Value> {
     let cfg = ctx.config();
     let a = store::require_account(&cfg, account)?;
-    if store::login_kind(a).is_some() {
-        let ops: Vec<EditOp> = store::login_group(&cfg, account)
-            .iter()
-            .map(|n| EditOp::set(&["accounts", n.as_str(), "write"], enabled))
-            .collect();
-        tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
-        ctx.reload_config()?;
-        ctx.events.changed("accounts");
-        return Ok(json!({"account": account, "write": enabled}));
+    let caps = endpoint_of(&cfg, account).map_or(providers::CUSTOM_CAPS, |e| e.caps);
+    if enabled && !caps.iter().any(|(c, _)| c.writes()) {
+        return Err(AppError::invalid(format!("{account}: read only"))
+            .with_key("server.error.account_read_only", Default::default()));
     }
-    if !enabled {
-        if let Some(mut b) = store::load_bundle(ctx.secrets.as_ref(), account).await? {
-            b.write = false;
-            store::save_bundle(ctx.secrets.as_ref(), account, &b).await?;
-        }
-        ctx.events.changed("accounts");
-        return Ok(json!({"account": account, "write": false}));
+    let bundle = store::load_bundle(ctx.secrets.as_ref(), &Owner::of(&cfg, account)).await?;
+    let need = providers::scopes(caps, true);
+    if enabled
+        && bundle.is_some_and(|b| !flow::granted(&b.scope, &need))
+        && let Some((key, c)) = cfg.connection_of(account)
+    {
+        let target = oauth_target(c, a)?;
+        let req = Request {
+            method: c
+                .method
+                .as_ref()
+                .and_then(|m| serde_json::from_value(json!(m)).ok()),
+            vault: a.vault.clone(),
+            connection: Some(key.clone()),
+            write: Some(account.to_string()),
+            ..Default::default()
+        };
+        return Ok(serde_json::to_value(begin(ctx, target, req).await?)?);
     }
-    let target = match (store::extra(a, "provider"), store::extra(a, "mcp_url")) {
-        (Some(p), _) if p != CUSTOM => Target::builtin(providers::provider(&p)?),
-        (_, Some(url)) => Target::custom(&url)?,
-        _ => return Err(AppError::invalid(format!("{account}: no provider"))),
+    let path = ["accounts", account, "write"];
+    let op = if enabled {
+        EditOp::set(&path, true)
+    } else {
+        EditOp::delete(&path)
     };
-    let method = store::extra(a, "method").and_then(|m| serde_json::from_value(json!(m)).ok());
+    tting_os_config::edit_config_file(&ctx.paths, None, &[op])?;
+    ctx.reload_config()?;
+    ctx.events.changed("accounts");
+    Ok(json!({"account": account, "write": enabled}))
+}
+
+/// 이 계정의 연결을 다시 인가한다. 비밀번호 · 키로 붙은 연결은 사용자가 설정에서 새 값을 넣어야 한다.
+pub async fn reconnect(ctx: &Arc<Ctx>, account: &str) -> AppResult<Outcome> {
+    let cfg = ctx.config();
+    let a = store::require_account(&cfg, account)?;
+    let Some((key, c)) = cfg.connection_of(account) else {
+        return Err(client::not_connected(account));
+    };
+    if c.setup.as_deref() != Some(providers::OAUTH) {
+        return Err(client::needs_reauth(&c.name));
+    }
     let req = Request {
-        method,
-        vault: a.vault.clone(),
-        account: Some(account.to_string()),
-        write: true,
+        connection: Some(key.clone()),
+        ..Default::default()
     };
-    Ok(serde_json::to_value(begin(ctx, target, req).await?)?)
+    begin(ctx, oauth_target(c, a)?, req).await
+}
+
+/// 이미 붙은 연결의 OAuth 대상.
+fn oauth_target(
+    c: &tting_os_config::ConnectionConfig,
+    a: &tting_os_config::AccountConfig,
+) -> AppResult<Target> {
+    match store::extra(a, "mcp_url") {
+        Some(url) if c.provider == CUSTOM => Target::custom(&url),
+        _ => Target::builtin(providers::provider(&c.provider)?),
+    }
 }
 
 async fn set_my_app(ctx: &Arc<Ctx>, a: MyAppArgs) -> AppResult<Value> {

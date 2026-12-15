@@ -132,9 +132,15 @@
   "error.calendar_event_invalid": "The event values are not valid. A title and start are required, and the end cannot be before the start.",
   "error.calendar_event_not_found": "The event is no longer on the calendar.",
   "error.calendar_event_changed": "The event was changed on the calendar in the meantime. Read it again and retry.",
-  "error.calendar_no_account": "No connected calendar account: {account}",
+  "error.calendar_no_account": "No calendar is connected. Connect one in Settings → Connections.",
   "error.calendar_pick_account": "Several calendar accounts are connected. Choose one: {accounts}",
-  "error.calendar_write_off": "Writing is off for {account}. Turn on “Allow writing” in Settings → Connections.",
+  "error.calendar_write_off": "Editing is off for {account}. Turn on “Edit calendar” in Settings → Connections.",
   "provider.imap": "Other IMAP mail server",
-  "provider.microsoft": "Microsoft"
+  "provider.microsoft": "Microsoft",
+  "error.connection_name_invalid": "A connection name needs 1 to {max} characters on one line.",
+  "error.connection_name_taken": "Another connection is already named {name}.",
+  "error.connection_note_invalid": "A note can have up to {max} characters.",
+  "error.connection_not_found": "There is no connection named {name} for this. Available: {names}",
+  "error.write_not_granted": "The service signed you in but did not grant the permission, so it stays off. Try again and tick every box on the consent page.",
+  "error.account_read_only": "This account can only read."
 }

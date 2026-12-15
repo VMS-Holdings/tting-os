@@ -596,59 +596,85 @@ export type ServerEvent =
 export type WatchdogState = 'healthy' | 'recovering' | 'down'
 
 // 계정 연결 (05). 토큰은 화면에 오지 않는다.
-export type ConnectMethod = 'preregistered' | 'cimd' | 'dcr' | 'tting_shared' | 'device' | 'my_app' | 'api_key'
-/** OAuth 와 따로 붙는 길 */
-export type LoginKind = 'password' | 'api_key'
-type AccountStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing'
+export type ConnectMethod = 'preregistered' | 'cimd' | 'dcr' | 'tting_shared' | 'device' | 'my_app' | 'api_key' | 'app_password'
+type ConnectionStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing'
+/** 할 수 있는 일. 쓰기 쪽은 계정마다 켠다 */
+export type Cap = 'read' | 'write' | 'mail_read' | 'cal_read' | 'cal_write'
 
 export interface ConnectedAccount {
   name: string
-  provider: string
   source: string | null
-  method: ConnectMethod | LoginKind | null
-  mcp_url: string | null
+  transport: { kind: 'mcp' | 'imap' | 'cal_dav' | 'rest' } | null
   vault: string | null
-  identity: string | null
-  status: AccountStatus
-  write: boolean
-  expires_at: string | null
-  username: string | null
   server: string | null
-  /** 같은 로그인으로 만든 계정 묶음 */
-  login: string | null
+  mcp_url: string | null
+  caps: Cap[]
+  write: boolean
 }
 
-export interface ProviderLogin {
-  kind: LoginKind
-  endpoints: { source: string; server: string | null }[]
-  custom_server: boolean
-  note_key: string | null
+/** 로그인 하나. key 는 바뀌지 않고 name 은 사용자가 정한다 */
+export interface AccountConnection {
+  key: string
+  name: string
+  note: string | null
+  provider: string
+  setup: string | null
+  method: ConnectMethod | null
+  username: string | null
+  identity: string | null
+  status: ConnectionStatus
+  expires_at: string | null
+  accounts: ConnectedAccount[]
+}
+
+export interface SetupStep {
+  text_key: string
+  url: string | null
+}
+
+/** 제공자에 붙는 길 하나 */
+export interface ConnectionSetup {
+  id: string
+  auth: 'oauth' | 'api_key' | 'app_password'
+  asks_server: boolean
+  needs_my_app: boolean
+  tting_shared: boolean
+  caps: Cap[]
+  steps: SetupStep[]
 }
 
 export interface ConnectionProvider {
   id: string
   name_key: string
-  mcp_url: string
-  source: string | null
-  tting_shared: boolean
-  oauth: boolean
-  logins: ProviderLogin[]
-  my_app_note_key: string | null
-  my_app_url: string | null
+  setups: ConnectionSetup[]
+  blocked: { cap: Cap; reason_key: string }[]
   my_app: { client_id: string; secret_set: boolean } | null
-  accounts: ConnectedAccount[]
 }
 
-export interface AccountsList {
-  providers: ConnectionProvider[]
-  custom: { name_key: string; accounts: ConnectedAccount[] }
+export interface ConnectionCatalog {
+  items: ConnectionProvider[]
+  custom_name_key: string
   shared_oauth: boolean
   redirect_uri: string
+}
+
+/** 붙는 길에 넣는 값 */
+export interface ConnectArgs {
+  provider: string
+  setup: string
+  method?: ConnectMethod
+  username?: string
+  secret?: string
+  server?: string
+  connection?: string
+  name?: string
+  note?: string
 }
 
 export type ConnectOutcome =
   | { kind: 'browser'; url: string; method: ConnectMethod }
   | { kind: 'device'; user_code: string; verification_uri: string; expires_in: number; method: ConnectMethod }
+  | { kind: 'saved'; connection: string; accounts: string[]; identity: string }
   | { kind: 'manual'; provider: string; options: ConnectMethod[] }
 
 // 플러그인

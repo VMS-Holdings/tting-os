@@ -1,17 +1,15 @@
-//! OAuth 와 따로 붙는 길: 아이디 · 비밀번호, API 키. 저장 전에 그 값으로 사람을 확인한다.
-//! 로그인 하나가 소스 여럿을 열면(예: 메일 + 캘린더) 계정마다 비밀을 두고 `login` 으로 묶는다.
+//! OAuth 와 따로 붙는 길: 아이디 · 비밀번호, API 키. 저장 전에 그 값으로 끝점마다 접속해 사람을 확인한다.
+//! 비밀은 연결에 하나만 두고 그 연결의 계정(메일 · 캘린더)이 같이 쓴다.
 
-use serde::Deserialize;
 use serde_json::{Value, json};
-use serde_yaml::{Mapping, Value as Yaml};
 use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, EditOp};
 use tting_os_mcp::{Body, Http};
 use tting_os_secrets::SecretString;
 
 use crate::flow::Env;
-use crate::providers::{self, Login, LoginEndpoint, LoginKind, Provider};
-use crate::store::{self, Identity};
+use crate::names;
+use crate::providers::{Auth, Endpoint, Method, Provider, Setup, Transport};
+use crate::store::{self, AccountEntry, Identity, Owner, Save};
 
 const GITHUB_USER: &str = "https://api.github.com/user";
 const LINEAR_GRAPHQL: &str = "https://api.linear.app/graphql";
@@ -23,28 +21,28 @@ const LINEAR_VIEWER: &str = "{ viewer { id name email } organization { id name }
 const SECRET_MAX: usize = 4096;
 const FIELD_MAX: usize = 300;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default)]
 pub struct LoginArgs {
-    pub provider: String,
-    pub kind: LoginKind,
     pub username: Option<String>,
     pub secret: String,
     pub server: Option<String>,
     pub vault: Option<String>,
-    /// 바꿀 계정. 같은 로그인으로 만든 계정도 함께 바뀐다.
-    pub account: Option<String>,
+    /// 비밀을 바꿀 연결의 키.
+    pub connection: Option<String>,
+    pub name: Option<String>,
+    pub note: Option<String>,
 }
 
 /// 확인에 쓰는 값. 비밀번호 · 키는 `SecretString` 으로만 들고 다닌다.
-pub struct Credential {
-    pub kind: LoginKind,
-    pub username: Option<String>,
-    pub secret: SecretString,
-    pub server: Option<String>,
+struct Credential {
+    username: Option<String>,
+    secret: SecretString,
+    server: Option<String>,
 }
 
 #[derive(Debug)]
 pub struct Saved {
+    pub connection: String,
     pub accounts: Vec<String>,
     pub identity: Identity,
     pub sources: Vec<&'static str>,
@@ -60,43 +58,61 @@ fn field(v: Option<&str>) -> Option<String> {
         .map(str::to_string)
 }
 
-pub async fn save(env: &Env, a: LoginArgs) -> AppResult<Saved> {
-    let p = providers::provider(&a.provider)?;
-    let login = p
-        .login(a.kind)
-        .ok_or_else(|| invalid("server.error.login_not_supported", p.id))?;
+/// 비밀이 들어갈 자리와 설정에 남길 방식. OAuth 로 붙는 길이면 없다.
+fn slot(setup: &Setup) -> Option<(&'static str, Method)> {
+    match setup.auth {
+        Auth::ApiKey => Some((store::TOKEN, Method::ApiKey)),
+        Auth::AppPassword => Some((store::PASSWORD, Method::AppPassword)),
+        Auth::OAuth(_) => None,
+    }
+}
+
+pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppResult<Saved> {
+    let (kind, method) =
+        slot(setup).ok_or_else(|| invalid("server.error.login_not_supported", p.id))?;
     let secret = a.secret.trim();
     if secret.is_empty() || secret.len() > SECRET_MAX {
         return Err(invalid("server.error.login_secret_required", p.id));
     }
-    let group = match &a.account {
-        Some(n) => existing_group(&env.cfg, p, a.kind, n)?,
-        None => vec![],
+    let old = match &a.connection {
+        Some(key) => {
+            let c = store::require_connection(&env.cfg, key)?;
+            if c.provider != p.id || c.setup.as_deref() != Some(setup.id) {
+                return Err(AppError::invalid(format!(
+                    "{key}: not a {} {}",
+                    p.id, setup.id
+                )));
+            }
+            Some((key, c))
+        }
+        None => None,
     };
-    let first = group.first().and_then(|n| env.cfg.accounts.get(n));
+    let old_server = old.and_then(|(key, _)| {
+        let names = env.cfg.accounts_of(key);
+        names
+            .iter()
+            .find_map(|n| store::extra(&env.cfg.accounts[*n], "server"))
+    });
     let username =
-        field(a.username.as_deref()).or_else(|| first.and_then(|x| store::extra(x, "username")));
-    if a.kind == LoginKind::Password && username.is_none() {
+        field(a.username.as_deref()).or_else(|| old.and_then(|(_, c)| c.username.clone()));
+    let password = method == Method::AppPassword;
+    if password && username.as_deref().is_none_or(|u| u.len() > FIELD_MAX) {
         return Err(invalid("server.error.login_username_required", p.id));
     }
     let server = match field(a.server.as_deref()) {
-        Some(s) if !login.custom_server => {
+        Some(s) if !setup.asks_server() => {
             return Err(AppError::invalid(format!("{}: server is fixed: {s}", p.id)));
         }
         Some(s) => Some(check_server(&s)?),
-        None if login.custom_server => first.and_then(|x| store::extra(x, "server")),
+        None if setup.asks_server() => old_server,
         None => None,
     };
-    if username.as_deref().is_some_and(|u| u.len() > FIELD_MAX) {
-        return Err(invalid("server.error.login_username_required", p.id));
-    }
-    let cred = Credential {
-        kind: a.kind,
-        username,
-        secret: SecretString::new(secret),
-        server,
+    let except = a.connection.as_deref();
+    let name = match field(a.name.as_deref()) {
+        Some(n) => Some(names::check(&env.cfg, &n, except)?),
+        None => None,
     };
-    let identity = probe(env, p, login, &cred).await?;
+    let note = names::check_note(a.note.as_deref().unwrap_or_default())?;
     let vault = match field(a.vault.as_deref()) {
         Some(v) if !env.cfg.vaults.contains_key(&v) => {
             return Err(AppError::invalid(format!("vault {v}")).keyed(
@@ -106,52 +122,61 @@ pub async fn save(env: &Env, a: LoginArgs) -> AppResult<Saved> {
             ));
         }
         Some(v) => Some(v),
-        None => first
-            .and_then(|x| x.vault.clone())
-            .or_else(|| env.cfg.default_vault().map(str::to_string)),
+        None => env.cfg.default_vault().map(str::to_string),
     };
-    let names = account_names(&env.cfg, p, login, &group, &identity, vault.as_deref());
-    let group_key = (names.len() > 1).then(|| names[0].clone());
-    let mut ops = Vec::new();
-    let mut fresh = Mapping::new();
-    for (name, ep) in names.iter().zip(login.endpoints) {
-        if env.cfg.accounts.contains_key(name) {
-            ops.extend(update_ops(name, &cred, &identity, group_key.as_deref()));
-        } else {
-            let entry = entry(
-                p,
-                ep,
-                &cred,
-                &identity,
-                vault.as_deref(),
-                group_key.as_deref(),
-            );
-            fresh.insert(name.as_str().into(), entry);
+    let cred = Credential {
+        username: username.filter(|_| password),
+        secret: SecretString::new(secret),
+        server,
+    };
+    let identity = probe(env, p, setup, &cred).await?;
+    let key = a
+        .connection
+        .clone()
+        .or_else(|| store::existing_connection(&env.cfg, p.id, setup.id, None, &identity.id))
+        .unwrap_or_else(|| store::new_connection_key(&env.cfg, p.id, &identity));
+    let (mut ops, accounts) = store::save_ops(
+        &env.cfg,
+        &key,
+        &Save {
+            provider: p.id,
+            setup: setup.id,
+            method: method.as_str(),
+            username: cred.username.as_deref(),
+            identity: &identity,
+            vault: vault.as_deref(),
+            name: name.as_deref(),
+            default_name: match &cred.server {
+                Some(s) => names::unused(&env.cfg, &host(s)),
+                None => env.default_name(p.name_key),
+            },
+            note: note.as_deref(),
+            accounts: setup
+                .endpoints
+                .iter()
+                .map(|e| AccountEntry {
+                    source: e.source,
+                    mcp_url: None,
+                    server: e.transport.server().or(cred.server.as_deref()),
+                })
+                .collect(),
+        },
+    );
+    let sources: Vec<&'static str> = setup.endpoints.iter().filter_map(|e| e.source).collect();
+    for src in &sources {
+        if let Some(v) = roster_value(src, &identity) {
+            ops.extend(store::roster_ops(&env.cfg, src, &v, &identity));
         }
     }
-    if !fresh.is_empty() {
-        if env.cfg.accounts.is_empty() {
-            ops.push(EditOp::set(&["accounts"], Yaml::Mapping(fresh)));
-        } else {
-            for (k, v) in fresh {
-                let name = k.as_str().unwrap_or_default().to_string();
-                ops.push(EditOp::set(&["accounts", name.as_str()], v));
-            }
-        }
-    }
-    for ep in login.endpoints {
-        if let Some(v) = roster_value(ep.source, &identity) {
-            ops.extend(store::roster_ops(&env.cfg, ep.source, &v, &identity));
-        }
-    }
-    for name in &names {
-        store::save_login_secret(env.secrets.as_ref(), name, a.kind, cred.secret.expose()).await?;
-    }
+    env.secrets
+        .set(&Owner::connection(&key).key(kind)?, cred.secret.clone())
+        .await?;
     tting_os_config::edit_config_file(&env.paths, None, &ops)?;
     Ok(Saved {
-        accounts: names,
+        connection: key,
+        accounts,
         identity,
-        sources: login.endpoints.iter().map(|e| e.source).collect(),
+        sources,
     })
 }
 
@@ -165,21 +190,17 @@ fn roster_value(source: &str, id: &Identity) -> Option<String> {
     }
 }
 
-fn existing_group(
-    cfg: &Config,
-    p: &Provider,
-    kind: LoginKind,
-    account: &str,
-) -> AppResult<Vec<String>> {
-    let a = store::require_account(cfg, account)?;
-    if store::extra(a, "provider").as_deref() != Some(p.id) || store::login_kind(a) != Some(kind) {
-        return Err(AppError::invalid(format!(
-            "{account}: not a {} {} login",
-            p.id,
-            kind.as_str()
-        )));
-    }
-    Ok(store::login_group(cfg, account))
+/// `host[:port]` 또는 주소에서 호스트 이름.
+fn host(server: &str) -> String {
+    let url = if server.contains("://") {
+        server.to_string()
+    } else {
+        format!("https://{server}")
+    };
+    url::Url::parse(&url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_default()
 }
 
 /// https, 또는 개발용 http 루프백.
@@ -209,91 +230,6 @@ fn check_server(s: &str) -> AppResult<String> {
     Ok(s.trim_end_matches('/').to_string())
 }
 
-/// 로그인 끝점마다 계정 이름. 바꾸기면 그 묶음에서 같은 소스, 아니면 같은 사람의 계정, 아니면 새 이름.
-fn account_names(
-    cfg: &Config,
-    p: &Provider,
-    login: &Login,
-    group: &[String],
-    id: &Identity,
-    vault: Option<&str>,
-) -> Vec<String> {
-    let mut taken: Vec<String> = Vec::new();
-    for ep in login.endpoints {
-        let same_source = |n: &&String| {
-            cfg.accounts
-                .get(n.as_str())
-                .is_some_and(|a| a.source == ep.source)
-        };
-        let found = group.iter().find(same_source).cloned().or_else(|| {
-            cfg.accounts
-                .iter()
-                .find(|(_, a)| {
-                    a.source == ep.source
-                        && store::extra(a, "provider").as_deref() == Some(p.id)
-                        && store::login_kind(a) == Some(login.kind)
-                        && store::identity_of(a).0.as_deref() == Some(id.id.as_str())
-                })
-                .map(|(n, _)| n.clone())
-        });
-        let name = found.unwrap_or_else(|| {
-            let stem = match vault {
-                Some(v) => format!("{v}_{}", ep.source),
-                None => ep.source.to_string(),
-            };
-            let mut view = cfg.clone();
-            for t in &taken {
-                view.accounts.insert(t.clone(), Default::default());
-            }
-            store::new_account_name(&view, &stem, id)
-        });
-        taken.push(name);
-    }
-    taken
-}
-
-fn entry(
-    p: &Provider,
-    ep: &LoginEndpoint,
-    cred: &Credential,
-    id: &Identity,
-    vault: Option<&str>,
-    group: Option<&str>,
-) -> Yaml {
-    let mut m = Mapping::new();
-    m.insert("source".into(), ep.source.into());
-    m.insert("provider".into(), p.id.into());
-    m.insert("method".into(), cred.kind.as_str().into());
-    if let Some(v) = vault {
-        m.insert("vault".into(), v.into());
-    }
-    m.insert("identity".into(), store::identity_yaml(id));
-    if let Some(u) = &cred.username {
-        m.insert("username".into(), u.as_str().into());
-    }
-    if let Some(s) = cred.server.as_deref().or(ep.server) {
-        m.insert("server".into(), s.into());
-    }
-    if let Some(g) = group {
-        m.insert("login".into(), g.into());
-    }
-    Yaml::Mapping(m)
-}
-
-fn update_ops(name: &str, cred: &Credential, id: &Identity, group: Option<&str>) -> Vec<EditOp> {
-    let mut ops = vec![store::identity_op(name, id)];
-    if let Some(u) = &cred.username {
-        ops.push(EditOp::set(&["accounts", name, "username"], u.as_str()));
-    }
-    if let Some(s) = &cred.server {
-        ops.push(EditOp::set(&["accounts", name, "server"], s.as_str()));
-    }
-    if let Some(g) = group {
-        ops.push(EditOp::set(&["accounts", name, "login"], g));
-    }
-    ops
-}
-
 fn rejected(p: &Provider, e: AppError) -> AppError {
     match e {
         AppError::Forbidden(_) => AppError::forbidden(format!("{}: sign-in rejected", p.id)).keyed(
@@ -315,15 +251,11 @@ fn text(v: &Value, ptr: &str) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-/// 그 값으로 서비스에 한 번 닿아 사람을 읽는다. 닿지 않으면 저장하지 않는다.
-/// 끝점마다 한 번씩 닿아 본다. 사람은 첫 끝점의 것.
-pub async fn probe(env: &Env, p: &Provider, login: &Login, c: &Credential) -> AppResult<Identity> {
+/// 끝점마다 한 번씩 닿아 본다. 하나라도 안 되면 저장하지 않는다. 사람은 첫 끝점의 것.
+async fn probe(env: &Env, p: &Provider, setup: &Setup, c: &Credential) -> AppResult<Identity> {
     let mut first: Option<Identity> = None;
-    for ep in login.endpoints {
-        let server = c.server.as_deref().or(ep.server);
-        let id = probe_one(env, p, ep.source, server, c)
-            .await
-            .map_err(|e| rejected(p, e))?;
+    for ep in setup.endpoints {
+        let id = probe_one(env, p, ep, c).await.map_err(|e| rejected(p, e))?;
         first.get_or_insert(id);
     }
     let id = first.unwrap_or_default();
@@ -355,10 +287,7 @@ async fn probe_caldav(
     } else {
         format!("https://{server}")
     };
-    let host = url::Url::parse(&url)
-        .ok()
-        .and_then(|u| u.host_str().map(str::to_string))
-        .unwrap_or_default();
+    let host = host(&url);
     let r = http
         .exchange(
             "PROPFIND",
@@ -417,24 +346,28 @@ async fn probe_imap(
     })
 }
 
-async fn probe_one(
-    env: &Env,
+async fn probe_one(env: &Env, p: &Provider, ep: &Endpoint, c: &Credential) -> AppResult<Identity> {
+    let http = env.http.as_ref();
+    let server = ep.transport.server().or(c.server.as_deref());
+    match ep.transport {
+        Transport::CalDav { .. } => probe_caldav(http, server, c).await,
+        Transport::Imap { .. } => probe_imap(env.mailbox.as_ref(), server, c).await,
+        Transport::Rest { .. } | Transport::Mcp { .. } => {
+            probe_api_key(http, p, ep.source.unwrap_or_default(), c).await
+        }
+    }
+}
+
+async fn probe_api_key(
+    http: &dyn Http,
     p: &Provider,
     source: &str,
-    server: Option<&str>,
     c: &Credential,
 ) -> AppResult<Identity> {
-    let http = env.http.as_ref();
-    if (c.kind, source) == (LoginKind::Password, "caldav") {
-        return probe_caldav(http, server, c).await;
-    }
-    if (c.kind, source) == (LoginKind::Password, "imap") {
-        return probe_imap(env.mailbox.as_ref(), server, c).await;
-    }
     let key = c.secret.expose();
     let bearer = || ("Authorization".to_string(), format!("Bearer {key}"));
-    match (c.kind, source) {
-        (LoginKind::ApiKey, "github") => http
+    match source {
+        "github" => http
             .request(
                 "GET",
                 GITHUB_USER,
@@ -452,7 +385,7 @@ async fn probe_one(
                 email: text(&v, "/email"),
                 name: text(&v, "/name"),
             }),
-        (LoginKind::ApiKey, "linear") => http
+        "linear" => http
             .request(
                 "POST",
                 LINEAR_GRAPHQL,
@@ -486,7 +419,7 @@ async fn probe_one(
                     },
                 )
             }),
-        (LoginKind::ApiKey, "notion") => http
+        "notion" => http
             .request(
                 "GET",
                 NOTION_ME,
@@ -502,7 +435,7 @@ async fn probe_one(
                 email: text(&v, "/bot/owner/user/person/email"),
                 name: text(&v, "/bot/owner/user/name"),
             }),
-        (LoginKind::ApiKey, "slack") => http
+        "slack" => http
             .request("POST", SLACK_AUTH_TEST, &[bearer()], None)
             .await
             .and_then(|v| {
@@ -527,10 +460,9 @@ async fn probe_one(
                     name: text(&v, "/user"),
                 })
             }),
-        (kind, source) => Err(AppError::invalid(format!(
-            "{}: no sign-in check for {source} {}",
-            p.id,
-            kind.as_str()
+        source => Err(AppError::invalid(format!(
+            "{}: no sign-in check for {source}",
+            p.id
         ))),
     }
 }
