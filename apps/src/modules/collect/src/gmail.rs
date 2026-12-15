@@ -81,7 +81,6 @@ pub(crate) fn mail(m: &Value) -> Option<Mail> {
         return None;
     }
     Some(Mail {
-        uid: 0,
         message_id: text(m, "id"),
         subject: text(m, "subject"),
         from: addrs(m, "sender").into_iter().next(),
@@ -91,8 +90,8 @@ pub(crate) fn mail(m: &Value) -> Option<Mail> {
             .and_then(|d| DateTime::parse_from_rfc3339(&d).ok())
             .map(|d| d.to_utc()),
         text: text(m, "snippet"),
-        list_id: None,
         automated: labels.iter().any(|l| AUTOMATED_LABELS.contains(l)),
+        ..Default::default()
     })
 }
 

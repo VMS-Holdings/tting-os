@@ -79,8 +79,9 @@ fn addrs(v: &Value, key: &str) -> Vec<Addr> {
 
 pub(crate) fn mail(v: &Value) -> Mail {
     Mail {
-        uid: 0,
-        message_id: text(v, "/internetMessageId"),
+        message_id: text(v, "/internetMessageId")
+            .as_deref()
+            .and_then(tting_os_mail::compose::message_id),
         subject: text(v, "/subject"),
         from: v.get("from").and_then(addr),
         to: addrs(v, "toRecipients"),
@@ -89,8 +90,7 @@ pub(crate) fn mail(v: &Value) -> Mail {
             .and_then(|d| DateTime::parse_from_rfc3339(&d).ok())
             .map(|d| d.to_utc()),
         text: text(v, "/bodyPreview"),
-        list_id: None,
-        automated: false,
+        ..Default::default()
     }
 }
 

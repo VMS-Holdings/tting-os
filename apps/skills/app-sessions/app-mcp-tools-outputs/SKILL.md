@@ -1,10 +1,10 @@
 ---
 name: app-mcp-tools-outputs
-description: External output tool descriptions for the app MCP (queue_output · list_outputs). This is the only gate for external writes.
+description: External output tool descriptions for the app MCP (queue_output · list_outputs · draft_mail). This is the only gate for external writes.
 ---
 # External output tools
 
-The only path for writing externally (Linear · Slack) is the outputs queue. Allowed: creating Linear issues · comments · review/done state, and Slack DMs to myself only. Channel writes · DMs to others · Notion writes · GitHub comments are rejected.
+The only path for writing externally (Linear · Slack) is the outputs queue. Allowed: creating Linear issues · comments · review/done state, and Slack DMs to myself only. Channel writes · DMs to others · Notion writes · GitHub comments are rejected. Mail is never sent by a tool: `draft_mail` saves a draft and a person sends it on the Mail screen.
 
 ## queue_output
 Puts one external output into the send queue (a user approval card appears first). A 5-second loop sends it after checking the allowlist · rate limits (20 per minute, 5 per issue) · rechecking the target issue's state. If the target issue is already closed, it does not send, cancels, and notifies me by DM. If config `outputs.enabled` is false, it only queues.
@@ -20,6 +20,36 @@ Related task reference (`#<id>`). Leave empty if none.
 
 ## queue_output.args.hold
 If true, do not send; keep it on hold (held). It goes out only when the user releases it on screen.
+
+## draft_mail
+Writes an email draft in the app. It does not send: a person reviews the recipients, subject, body and sending connection on the Mail screen and presses Send. Say so when you report back. The connection must have "Send mail" turned on in Settings → Connections (`list_accounts` shows `mail_send`).
+
+## draft_mail.args.body
+Plain text body. Do not use Markdown.
+
+## draft_mail.args.to
+Recipients: `kim@example.com` or `Kim <kim@example.com>`. For a reply, leave empty to answer the sender.
+
+## draft_mail.args.subject
+Subject. For a reply, leave empty to use `Re: <original subject>`.
+
+## draft_mail.args.account
+Connection name to send from (see `list_accounts`). Leave empty when only one connection can send. A reply always goes out from the connection that received the mail.
+
+## draft_mail.args.cc
+Cc recipients.
+
+## draft_mail.args.bcc
+Bcc recipients.
+
+## draft_mail.args.reply_to
+Memory item ID of the mail to reply to (an item with `kind: mail` from the memory tools).
+
+## draft_mail.args.attachments
+Absolute paths of files to attach, up to 20 files and 20 MB in total. Hidden files and the app's own data are refused.
+
+## draft_mail.args.task
+Related task reference (`#<id>`). The sent mail is recorded in that task's activity.
 
 ## list_outputs
 Shows the external output queue, most recent first. Can filter by state.

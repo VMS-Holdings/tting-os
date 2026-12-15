@@ -1,12 +1,12 @@
 // 고정 자료: 계정 연결. 연결은 브라우저 대신 바로 하나 더한다.
 import { emitLocal } from '../api'
-import type { AccountConnection, Cap, ConnectedAccount, ConnectionProvider, ConnectionSetup, SetupStep } from '../api-types'
+import type { AccountConnection, Cap, ConnectedAccount, ConnectionProvider, ConnectionSetup, MailAccount, SetupStep } from '../api-types'
 import { FixtureError, type Handlers } from './types'
 
 const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'accounts' } }), 0)
 
 /** 끝점 하나: [소스, 전송, 할 일, 서버나 MCP 주소] */
-type Endpoint = [source: string, transport: 'mcp' | 'imap' | 'cal_dav' | 'rest', caps: Cap[], address: string | null]
+type Endpoint = [source: string, transport: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'rest', caps: Cap[], address: string | null]
 interface Setup extends ConnectionSetup {
   endpoints: Endpoint[]
 }
@@ -16,6 +16,7 @@ const setup = (auth: ConnectionSetup['auth'], endpoints: Endpoint[], steps: Setu
   id: auth,
   auth,
   asks_server: endpoints.some((e) => ['imap', 'cal_dav'].includes(e[1]) && e[3] === null),
+  asks_send_server: endpoints.some((e) => e[1] === 'smtp' && e[3] === null),
   needs_my_app: auth === 'oauth' && steps.length > 0,
   tting_shared: false,
   caps: endpoints.flatMap((e) => e[2]),
@@ -43,11 +44,11 @@ const PROVIDERS = [
         'oauth',
         [
           ['gcal', 'mcp', CAL, 'https://calendarmcp.googleapis.com/mcp/v1'],
-          ['gmail', 'mcp', ['mail_read'], 'https://gmailmcp.googleapis.com/mcp/v1'],
+          ['gmail', 'mcp', ['mail_read', 'mail_send'], 'https://gmailmcp.googleapis.com/mcp/v1'],
         ],
         [step('google_apis', 'https://console.cloud.google.com/auth/overview/personal'), step('google_client')],
       ),
-      setup('app_password', [['imap', 'imap', ['mail_read'], 'imap.gmail.com:993']], [step('google_2sv'), step('google_app_password', 'https://myaccount.google.com/apppasswords')]),
+      setup('app_password', [['imap', 'imap', ['mail_read'], 'imap.gmail.com:993'], ['smtp', 'smtp', ['mail_send'], 'smtp.gmail.com:465']], [step('google_2sv'), step('google_app_password', 'https://myaccount.google.com/apppasswords')]),
     ],
     [{ cap: 'cal_read', reason_key: 'settings.connections.blocked.google_calendar' }],
   ),
@@ -58,7 +59,7 @@ const PROVIDERS = [
         'oauth',
         [
           ['outlook_calendar', 'rest', CAL, GRAPH],
-          ['outlook', 'rest', ['mail_read'], GRAPH],
+          ['outlook', 'rest', ['mail_read', 'mail_send'], GRAPH],
         ],
         [step('microsoft_app', 'https://entra.microsoft.com'), step('microsoft_redirect'), step('microsoft_public')],
       ),
@@ -70,13 +71,14 @@ const PROVIDERS = [
       'app_password',
       [
         ['imap', 'imap', ['mail_read'], 'imap.naver.com:993'],
+        ['smtp', 'smtp', ['mail_send'], 'smtp.naver.com:465'],
         ['caldav', 'cal_dav', CAL, 'https://caldav.calendar.naver.com'],
       ],
       [step('naver_imap', 'https://mail.naver.com/'), step('naver_app_password', 'https://nid.naver.com/user2/help/myInfoV2?m=viewSecurity')],
     ),
   ]),
   provider('caldav', [setup('app_password', [['caldav', 'cal_dav', CAL, null]])]),
-  provider('imap', [setup('app_password', [['imap', 'imap', ['mail_read'], null]])]),
+  provider('imap', [setup('app_password', [['imap', 'imap', ['mail_read'], null], ['smtp', 'smtp', ['mail_send'], null]])]),
 ]
 
 const accounts = (s: Setup, server: string | null = null): ConnectedAccount[] =>
@@ -118,6 +120,15 @@ const STATE = {
   redirect_uri: 'http://127.0.0.1:7990/oauth/callback',
 }
 STATE.connections[1]!.accounts[1]!.write = true
+STATE.connections[1]!.accounts[2]!.write = true
+
+/** 메일을 보낼 수 있는 계정 */
+export const mailSenders = (): MailAccount[] =>
+  STATE.connections.flatMap((c) =>
+    c.accounts
+      .filter((a) => a.caps.includes('mail_send'))
+      .map((a) => ({ account: a.name, name: c.name, connection: c.key, from: { email: 'alex@naver.test', name: 'Alex' }, write: a.write })),
+  )
 
 const find = (key: string) => {
   const c = STATE.connections.find((x) => x.key === key)

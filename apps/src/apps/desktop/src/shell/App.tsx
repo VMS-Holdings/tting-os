@@ -65,6 +65,7 @@ function Shell() {
   const route = useRoute()
   const [searchOpen, setSearchOpen] = React.useState(false)
   const memoCount = useLatest('app.memos', {}, { scopes: ['memos', 'tasks'] }).data?.inbox.length ?? 0
+  const mailCount = useLatest('mail.list', {}, { scopes: ['outputs'] }).data?.waiting ?? 0
   // 셸이 서버보다 먼저 뜨면 첫 검사가 기억 서버를 놓친다. 실패가 남아 있는 동안 다시 본다
   const [doctorRetry, setDoctorRetry] = React.useState(false)
   const failed = useLatest('doctor.run', {}, { pollMs: doctorRetry ? DOCTOR_RETRY_MS : undefined }).data?.checks.filter((c) => !c.ok) ?? []
@@ -173,7 +174,7 @@ function Shell() {
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-bg text-ink">
       <TopBar route={route} onSearch={() => setSearchOpen(true)} />
       <div className="flex min-h-0 flex-1">
-      {viewOf(route.screen) === 'window' ? <Sidebar route={route} memoCount={memoCount} /> : null}
+      {viewOf(route.screen) === 'window' ? <Sidebar route={route} counts={{ note: memoCount, mail: mailCount }} /> : null}
       <main className="flex min-w-0 flex-1 flex-col">
         {strips}
         {failed.length ? (

@@ -139,5 +139,6 @@
   "activity_report_progress": "進捗を報告",
   "activity_report_blocked": "ブロッカーを報告",
   "activity_report_done": "完了を報告",
-  "activity_memo": "メモを追加: {title}"
+  "activity_memo": "メモを追加: {title}",
+  "activity_mail": "メールを送信: {title}"
 }

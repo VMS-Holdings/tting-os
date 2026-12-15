@@ -1,6 +1,6 @@
 // Window 모드 사이드바: 내장 플러그인 window 의 화면 · Marketplace · 플러그인, 아래 도움말 · 문서 · 버전
 import { SidebarItem, SidebarSection } from '@tting-os/ui'
-import { BookOpen, CircleHelp, ListChecks, NotebookPen, Puzzle, Store, Users, Waypoints, Zap } from 'lucide-react'
+import { BookOpen, CircleHelp, ListChecks, Mail, NotebookPen, Puzzle, Store, Users, Waypoints, Zap } from 'lucide-react'
 import * as React from 'react'
 import { appVersion } from '../api'
 import { useLatest } from './data'
@@ -11,13 +11,14 @@ import { WINDOW_SCREENS } from './views'
 const ICONS: Record<(typeof WINDOW_SCREENS)[number], React.ReactNode> = {
   note: <NotebookPen />,
   tasks: <ListChecks />,
+  mail: <Mail />,
   people: <Users />,
   graph: <Waypoints />,
   trigger: <Zap />,
   market: <Store />,
 }
 
-export function Sidebar({ route, memoCount }: { route: Route; memoCount: number }) {
+export function Sidebar({ route, counts }: { route: Route; counts: Partial<Record<ScreenId, number>> }) {
   const t = useT()
   const is = (s: ScreenId) => route.screen === s
   return (
@@ -25,7 +26,7 @@ export function Sidebar({ route, memoCount }: { route: Route; memoCount: number 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2">
         <SidebarSection title={t('shell.nav.group_window')}>
           {WINDOW_SCREENS.map((s) => (
-            <SidebarItem key={s} icon={ICONS[s]} active={is(s)} count={s === 'note' ? memoCount : undefined} onClick={() => go({ screen: s })}>
+            <SidebarItem key={s} icon={ICONS[s]} active={is(s)} count={counts[s]} onClick={() => go({ screen: s })}>
               {t(`shell.nav_${s}`)}
             </SidebarItem>
           ))}

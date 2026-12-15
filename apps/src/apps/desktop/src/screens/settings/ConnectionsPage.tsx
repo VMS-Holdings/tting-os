@@ -30,7 +30,7 @@ import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './par
 import { useSetter } from './useSettings'
 
 const MCP_URL_EXAMPLE = 'https://mcp.example.com/mcp'
-const WRITE_CAPS: readonly Cap[] = ['write', 'cal_write']
+const WRITE_CAPS: readonly Cap[] = ['write', 'mail_send', 'cal_write']
 
 type Device = Extract<ConnectOutcome, { kind: 'device' }>
 

@@ -139,5 +139,6 @@
   "activity_report_progress": "Reported progress",
   "activity_report_blocked": "Reported a blocker",
   "activity_report_done": "Reported done",
-  "activity_memo": "Added a memo: {title}"
+  "activity_memo": "Added a memo: {title}",
+  "activity_mail": "Sent mail: {title}"
 }

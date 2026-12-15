@@ -5,7 +5,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
@@ -129,6 +129,9 @@ impl Rpc {
 /// 다른 프로세스(memory-server · CLI)용 내부 RPC. 토큰 · 비밀을 내주므로 `/agent/call` 에 두지 않는다.
 pub const INTERNAL_PATH: &str = "/internal/call";
 
+/// 첨부 파일 하나(20MB)를 base64 로 싣는 크기.
+const BODY_MAX: usize = 30 * 1024 * 1024;
+
 /// 브라우저 · 웹뷰는 `Origin` 을 붙인다. 붙은 요청은 받지 않는다.
 pub fn internal_route(rpc: Arc<Rpc>) -> Router {
     Router::new()
@@ -152,6 +155,7 @@ async fn internal_call(
 pub fn rpc_route(rpc: Arc<Rpc>) -> Router {
     Router::new()
         .route("/agent/call", post(call))
+        .layer(DefaultBodyLimit::max(BODY_MAX))
         .with_state(rpc)
 }
 
@@ -160,6 +164,11 @@ async fn call(
     headers: http::HeaderMap,
     Json(body): Json<Value>,
 ) -> Json<Value> {
+    let screen = crate::screen::is_screen(&headers);
+    crate::screen::scoped(screen, dispatch(rpc, headers, body)).await
+}
+
+async fn dispatch(rpc: Arc<Rpc>, headers: http::HeaderMap, body: Value) -> Json<Value> {
     let lang = headers
         .get(LANG_HEADER)
         .and_then(|v| v.to_str().ok())

@@ -290,3 +290,24 @@ async fn interrupted_moves_finish_next_time() {
         .unwrap();
     assert_eq!(kept.access_token, b.access_token);
 }
+
+#[tokio::test]
+async fn older_mail_connections_gain_a_sending_account() {
+    let old = Old::new(
+        "connections:\n  naver: {name: 개인, provider: naver, setup: app_password, username: jin}\naccounts:\n  work_imap: {source: imap, connection: naver, vault: work, server: 'imap.naver.com:993'}\n  work_caldav: {source: caldav, connection: naver, vault: work, server: 'https://caldav.calendar.naver.com'}\n",
+    );
+    for _ in 0..2 {
+        tting_os_accounts::boot(&old.ctx()).await;
+        let cfg = tting_os_config::load(&old.paths).unwrap();
+        assert_eq!(
+            cfg.accounts_of("naver"),
+            ["work_caldav", "work_imap", "work_smtp"]
+        );
+        let smtp = &cfg.accounts["work_smtp"];
+        assert_eq!(
+            store::extra(smtp, "server").as_deref(),
+            Some("smtp.naver.com:465")
+        );
+        assert!(!store::writable(smtp), "보내기는 사용자가 켜야 한다");
+    }
+}

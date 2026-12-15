@@ -10,6 +10,7 @@ export type ScreenId =
   | 'graph'
   | 'trigger'
   | 'people'
+  | 'mail'
   | 'help'
   | 'docs'
   | 'plugins'
@@ -132,7 +133,7 @@ export function fromTarget(t: unknown): Route | null {
   return r
 }
 
-const SCREENS: ScreenId[] = ['today', 'tasks', 'board', 'note', 'rooms', 'graph', 'trigger', 'people', 'help', 'docs', 'plugins', 'plugin', 'market', 'settings']
+const SCREENS: ScreenId[] = ['today', 'tasks', 'board', 'note', 'rooms', 'graph', 'trigger', 'people', 'mail', 'help', 'docs', 'plugins', 'plugin', 'market', 'settings']
 /** 이름이 바뀐 화면 (예전 알림 · 해시) */
 const RENAMED: Record<string, ScreenId> = { members: 'people' }
 const isScreen = (s: string): s is ScreenId => (SCREENS as string[]).includes(s)

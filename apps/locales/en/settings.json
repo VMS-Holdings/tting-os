@@ -182,7 +182,7 @@
   "connections.desc.naver": "Mail and calendar (app password)",
   "connections.desc.caldav": "Calendar on any CalDAV server",
   "connections.server_required_hint": "Enter the server address.",
-  "connections.desc.imap": "Mail inbox on any IMAP server",
+  "connections.desc.imap": "Mail on any IMAP and SMTP server",
   "connections.my_app_open": "Open page",
   "connections.desc.microsoft": "Outlook mail and calendar",
   "connections.connected": "Connected",
@@ -222,5 +222,8 @@
   "connections.step.microsoft_redirect": "Add the “Mobile and desktop applications” platform with the redirect URL below.",
   "connections.step.microsoft_public": "Turn on “Allow public client flows” and leave the secret empty.",
   "connections.step.naver_imap": "In Naver Mail settings, turn on IMAP/SMTP.",
-  "connections.step.naver_app_password": "Turn on 2-step verification, create an application password, and enter it below."
+  "connections.step.naver_app_password": "Turn on 2-step verification, create an application password, and enter it below.",
+  "connections.cap.mail_send": "Send mail",
+  "connections.send_server": "Outgoing server",
+  "connections.send_server_hint": "Leave it empty to only read mail."
 }

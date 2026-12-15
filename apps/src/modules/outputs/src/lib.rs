@@ -2,6 +2,8 @@
 //! 다른 크레이트는 [`enqueue`] 로 `outputs` 표에 적재만 한다.
 
 mod allow;
+mod deliver;
+mod mail;
 mod rate;
 mod send;
 
@@ -9,6 +11,7 @@ mod send;
 #[cfg(feature = "testing")]
 pub mod testing {
     pub use crate::allow::check;
+    pub use crate::deliver::{Job, Route, deliver};
 }
 
 use std::sync::Arc;
@@ -26,15 +29,17 @@ use tting_os_mcp::{
     require_str, str_arg, string,
 };
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoticeLevel, Rpc};
+use tting_os_server_kit::{NoticeLevel, Rpc, require_screen};
 
+use mail::ReleaseArgs;
+pub use mail::boot;
 use rate::RateLimiter;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewOutput {
-    /// `linear` | `slack`
+    /// `linear` | `slack` | `mail`
     pub target: String,
-    /// `linear_create` · `linear_comment` · `linear_state` · `slack_dm`
+    /// `linear_create` · `linear_comment` · `linear_state` · `slack_dm` · `mail_send`
     pub kind: String,
     pub task_id: Option<String>,
     pub run_id: Option<String>,
@@ -274,7 +279,7 @@ impl Outbox {
                 all(
                     c,
                     &format!(
-                        "SELECT {COLS} FROM outputs WHERE state = 'queued' ORDER BY created_at LIMIT ?1"
+                        "SELECT {COLS} FROM outputs WHERE state = 'queued' AND target <> 'mail' ORDER BY created_at LIMIT ?1"
                     ),
                     [TICK_BATCH],
                     OutputRow::from_row,
@@ -470,7 +475,7 @@ async fn set_state(
         exec(
             tx,
             "UPDATE outputs SET state = ?2, last_error = COALESCE(?3, last_error), result = COALESCE(?4, result),
-               sent_at = CASE WHEN ?2 = 'sent' THEN ?5 ELSE sent_at END
+               sent_at = CASE WHEN ?2 = 'sent' THEN COALESCE(sent_at, ?5) ELSE sent_at END
              WHERE id = ?1",
             params![id, state, err, result.map(Json), Ms::now()],
         )
@@ -502,18 +507,27 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "outputs.cancel", |c, a: IdArgs| async move {
         let row = cancel(c.app_sqlite()?, &a.id).await?;
+        mail::remove_files(&c, &a.id).await;
         c.events.changed("outputs");
         Ok(row)
     });
-    r.handle(&ctx, "outputs.release", |c, a: IdArgs| async move {
-        release(c.app_sqlite()?, &a.id).await?;
-        c.events.changed("outputs");
+    r.handle(&ctx, "outputs.release", |c, a: ReleaseArgs| async move {
+        require_screen()?;
+        let db = c.app_sqlite()?;
+        if get(db, &a.id).await?.target == mail::TARGET {
+            mail::release(&c, &a).await?;
+        } else {
+            release(db, &a.id).await?;
+            c.events.changed("outputs");
+        }
         Ok(json!({"ok": true}))
     });
+    mail::rpc(&ctx, &mut r);
     r
 }
 
 pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
+    mail::tools(&ctx, reg)?;
     let skills = ctx.skills.get();
     reg.define_with(
         &ctx,
@@ -597,6 +611,13 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
     tting_os_runtime::every("outputs.outbox", TICK_EVERY, move || {
         let ctx = ctx.clone();
         let ob = outbox.clone();
-        async move { ob.tick(&ctx).await.map(|_| ()) }
+        async move {
+            ob.tick(&ctx).await?;
+            // memory 서버가 꺼져 있으면 다음 회차에 남긴다.
+            if let Err(e) = mail::record_pending(&ctx).await {
+                tracing::debug!(error = %e, "sent mail waits for the memory server");
+            }
+            Ok(())
+        }
     });
 }

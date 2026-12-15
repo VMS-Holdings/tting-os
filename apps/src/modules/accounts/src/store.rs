@@ -283,6 +283,47 @@ pub(crate) fn save_ops(cfg: &Config, key: &str, s: &Save<'_>) -> (Vec<EditOp>, V
     (ops, accounts)
 }
 
+/// 주소가 정해진 끝점이 카탈로그에 새로 생겼을 때, 있던 연결에 그 계정을 더하는 편집.
+pub(crate) fn missing_accounts(cfg: &Config) -> Vec<EditOp> {
+    let mut ops = Vec::new();
+    let mut named: Vec<String> = Vec::new();
+    for (key, c) in &cfg.connections {
+        let mine = cfg.accounts_of(key);
+        let setup = crate::providers::provider(&c.provider)
+            .and_then(|p| p.setup(c.setup.as_deref()))
+            .ok()
+            .filter(|_| !mine.is_empty());
+        let Some(setup) = setup else { continue };
+        let vault = mine.iter().find_map(|n| cfg.accounts[*n].vault.as_deref());
+        for e in setup.endpoints {
+            let (Some(source), Some(server)) = (e.source, e.transport.server()) else {
+                continue;
+            };
+            if mine.iter().any(|n| cfg.accounts[*n].source == source) {
+                continue;
+            }
+            let stem = vault.map_or(source.to_string(), |v| format!("{v}_{source}"));
+            let (id, label) = identity_of(c.identity.as_ref());
+            let who = Identity {
+                id: id.unwrap_or_default(),
+                label: label.unwrap_or_default(),
+                ..Default::default()
+            };
+            let name = new_name(&stem, &who, |n| {
+                cfg.accounts.contains_key(n) || named.iter().any(|x| x == n)
+            });
+            let mut m = Mapping::new();
+            put(&mut m, "source", Some(source));
+            put(&mut m, "connection", Some(key));
+            put(&mut m, "vault", vault);
+            put(&mut m, "server", Some(server));
+            ops.push(EditOp::set(&[ACCOUNTS, name.as_str()], Yaml::Mapping(m)));
+            named.push(name);
+        }
+    }
+    ops
+}
+
 fn mcp_stem(url: &str) -> String {
     let host = url::Url::parse(url)
         .ok()

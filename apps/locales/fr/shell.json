@@ -77,5 +77,6 @@
   "tour_settings_title": "Réglages",
   "tour_settings_body": "Connectez comptes et modèles, et réglez tout ce que fait l’application. ⌘, pour les ouvrir.",
   "tour_help_title": "Aide",
-  "tour_help_body": "Raccourcis et guides sont ici (⌘/). Vous pouvez revoir cette visite depuis Aide ou Réglages → Général."
+  "tour_help_body": "Raccourcis et guides sont ici (⌘/). Vous pouvez revoir cette visite depuis Aide ou Réglages → Général.",
+  "nav_mail": "E-mails"
 }

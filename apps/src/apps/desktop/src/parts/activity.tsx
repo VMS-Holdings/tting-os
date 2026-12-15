@@ -48,6 +48,8 @@ export function activityText(e: ItemActivity, t: ReturnType<typeof useT>): strin
       return t(REPORTED[e.detail.kind ?? ''] ?? 'chat.activity_report_progress')
     case 'memo':
       return t('chat.activity_memo', { title: e.detail.title ?? e.detail.memo ?? '' })
+    case 'mail':
+      return t('chat.activity_mail', { title: e.detail.title ?? '' })
     default:
       return t(`chat.activity_${e.action}`)
   }

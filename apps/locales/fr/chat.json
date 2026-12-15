@@ -139,5 +139,6 @@
   "activity_report_progress": "Avancement signalé",
   "activity_report_blocked": "Blocage signalé",
   "activity_report_done": "Fin signalée",
-  "activity_memo": "Mémo ajouté : {title}"
+  "activity_memo": "Mémo ajouté : {title}",
+  "activity_mail": "E-mail envoyé : {title}"
 }

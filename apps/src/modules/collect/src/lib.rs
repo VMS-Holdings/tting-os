@@ -24,9 +24,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::json;
 use tting_os_base::{AppError, AppResult};
+use tting_os_config::Config;
+use tting_os_mail::{Addr, Mail};
 use tting_os_mcp::McpClient;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::Rpc;
@@ -109,6 +112,9 @@ pub async fn collect_all(env: &CollectEnv, source: Option<&str>) -> AppResult<Ve
     tting_os_store::items::seed_roster(&env.store, &env.config.people).await?;
     let mut out = Vec::new();
     for (name, a) in &env.config.accounts {
+        if a.source == tting_os_accounts::providers::SMTP {
+            continue;
+        }
         let acc = Account::from_config(name, a);
         let want = source.is_none_or(|s| {
             s == acc.source
@@ -175,6 +181,52 @@ struct CollectNowArgs {
     source: Option<String>,
 }
 
+/// 앱이 보낸 메일 한 통.
+#[derive(Deserialize)]
+struct SentArgs {
+    account: String,
+    /// 제공자가 준 ID, 없으면 메시지 ID
+    id: String,
+    from: Addr,
+    to: Vec<Addr>,
+    cc: Vec<Addr>,
+    bcc: Vec<Addr>,
+    subject: String,
+    text: String,
+    message_id: Option<String>,
+    references: Vec<String>,
+    at: DateTime<Utc>,
+}
+
+async fn record_sent(ctx: &Ctx, a: SentArgs) -> AppResult<()> {
+    ctx.reload_config()?;
+    let env = live_env(ctx)?;
+    let acc = store_account(&env.config, &a.account)?;
+    let mail = Mail {
+        message_id: a.message_id,
+        references: a.references,
+        subject: Some(a.subject),
+        from: Some(a.from),
+        to: a.to,
+        cc: a.cc,
+        date: Some(a.at),
+        text: Some(a.text),
+        ..Default::default()
+    };
+    let extra = json!({"sent": true, "bcc": a.bcc});
+    let source = acc.source.clone();
+    let mut rep = Report::new(&acc);
+    imap::save_mail(&env, &acc, &source, a.id, &mail, extra, &mut rep).await?;
+    ctx.events.changed_with("memory", json!({"count": 1}));
+    Ok(())
+}
+
+fn store_account(cfg: &Config, name: &str) -> AppResult<Account> {
+    let a = cfg.accounts.get(name);
+    let a = a.ok_or_else(|| tting_os_accounts::client::not_connected(name))?;
+    Ok(Account::from_config(name, a))
+}
+
 /// `memory.collect_now { source? }` → `{ items: Report[] }`.
 /// 수집은 따로 띄운 작업에서 돈다: 부른 쪽이 먼저 끊어도(앱 서버는 5초만 기다린다) 끝까지 모은다.
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
@@ -189,6 +241,10 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             Ok(json!({"items": reps}))
         },
     );
+    r.handle(&ctx, "memory.record_sent", |c, a: SentArgs| async move {
+        record_sent(&c, a).await?;
+        Ok(json!({"ok": true}))
+    });
     r
 }
 

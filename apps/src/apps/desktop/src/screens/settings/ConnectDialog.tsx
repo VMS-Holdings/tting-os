@@ -9,6 +9,8 @@ import { act } from '../../shell/data'
 import { CodeLine } from './parts'
 
 const SERVER_EXAMPLE = 'https://caldav.example.com'
+const IMAP_EXAMPLE = 'imap.example.com'
+const SEND_EXAMPLE = 'smtp.example.com'
 const NAME_MAX = 20
 const NOTE_MAX = 200
 
@@ -39,7 +41,8 @@ export function ConnectDialog({
   const [clientId, setClientId] = React.useState(p.my_app?.client_id ?? '')
   const [username, setUsername] = React.useState(connection?.username ?? '')
   const [secret, setSecret] = React.useState('')
-  const [server, setServer] = React.useState(connection?.accounts.find((a) => a.server)?.server ?? '')
+  const [server, setServer] = React.useState(connection?.accounts.find((a) => a.server && a.transport?.kind !== 'smtp')?.server ?? '')
+  const [sendServer, setSendServer] = React.useState(connection?.accounts.find((a) => a.transport?.kind === 'smtp')?.server ?? '')
   const [name, setName] = React.useState(connection?.name ?? '')
   const [note, setNote] = React.useState(connection?.note ?? '')
   const [busy, setBusy] = React.useState(false)
@@ -62,6 +65,7 @@ export function ConnectDialog({
     if (!oauth) args.secret = secret
     if (setup.auth === 'app_password') args.username = username.trim()
     if (setup.asks_server) args.server = server.trim()
+    if (setup.asks_send_server && sendServer.trim()) args.send_server = sendServer.trim()
     if (connection) args.connection = connection.key
     if (name.trim()) args.name = name.trim()
     if (note.trim()) args.note = note.trim()
@@ -125,7 +129,12 @@ export function ConnectDialog({
           ) : null}
           {setup.asks_server ? (
             <Field label={t('settings.connections.server')} htmlFor="connect-server" hint={t('settings.connections.server_required_hint')}>
-              <Input id="connect-server" autoComplete="off" value={server} onChange={(e) => setServer(e.target.value)} placeholder={SERVER_EXAMPLE} />
+              <Input id="connect-server" autoComplete="off" value={server} onChange={(e) => setServer(e.target.value)} placeholder={setup.asks_send_server ? IMAP_EXAMPLE : SERVER_EXAMPLE} />
+            </Field>
+          ) : null}
+          {setup.asks_send_server ? (
+            <Field label={t('settings.connections.send_server')} htmlFor="connect-send-server" hint={t('settings.connections.send_server_hint')}>
+              <Input id="connect-send-server" autoComplete="off" value={sendServer} onChange={(e) => setSendServer(e.target.value)} placeholder={SEND_EXAMPLE} />
             </Field>
           ) : null}
           {setup.auth === 'app_password' ? (

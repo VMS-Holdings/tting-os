@@ -4,7 +4,7 @@ use std::sync::{Arc, RwLock};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::AppError;
+use tting_os_base::{AppError, ids::new_id};
 use tting_os_config::PortSettings;
 use tting_os_server_kit::{AgentClient, DEFAULT_TIMEOUT, send_error};
 
@@ -17,17 +17,24 @@ pub(crate) fn ports() -> PortSettings {
 pub(crate) struct Api {
     client: Arc<RwLock<AgentClient>>,
     lang: Arc<RwLock<String>>,
+    screen: String,
 }
 
 impl Api {
     pub(crate) fn new(lang: String) -> Self {
+        // ULID 하나에 난수 80비트가 들어 있다.
+        let screen = [new_id(), new_id()].concat();
+        let client = AgentClient::new(&ports().app_url(), DEFAULT_TIMEOUT).screen(&screen);
         Self {
-            client: Arc::new(RwLock::new(AgentClient::new(
-                &ports().app_url(),
-                DEFAULT_TIMEOUT,
-            ))),
+            client: Arc::new(RwLock::new(client)),
+            screen,
             lang: Arc::new(RwLock::new(lang)),
         }
+    }
+
+    /// 앱 서버를 띄울 때 표준 입력으로 넘기는 값.
+    pub(crate) fn screen(&self) -> &str {
+        &self.screen
     }
 
     fn client(&self) -> AgentClient {

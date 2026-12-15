@@ -182,7 +182,7 @@
   "connections.desc.naver": "Mail et calendrier (mot de passe d’application)",
   "connections.desc.caldav": "Calendrier sur un serveur CalDAV",
   "connections.server_required_hint": "Saisissez l’adresse du serveur.",
-  "connections.desc.imap": "Boîte de réception sur un serveur IMAP",
+  "connections.desc.imap": "E-mails sur tout serveur IMAP et SMTP",
   "connections.my_app_open": "Ouvrir la page",
   "connections.desc.microsoft": "Mail et calendrier Outlook",
   "connections.connected": "Connecté",
@@ -222,5 +222,8 @@
   "connections.step.microsoft_redirect": "Ajoutez la plateforme « Applications mobiles et de bureau » avec l’URL de redirection ci-dessous.",
   "connections.step.microsoft_public": "Activez « Autoriser les flux de clients publics » et laissez le secret vide.",
   "connections.step.naver_imap": "Dans les réglages de Naver Mail, activez IMAP/SMTP.",
-  "connections.step.naver_app_password": "Activez la validation en deux étapes, créez un mot de passe d’application et saisissez-le ci-dessous."
+  "connections.step.naver_app_password": "Activez la validation en deux étapes, créez un mot de passe d’application et saisissez-le ci-dessous.",
+  "connections.cap.mail_send": "Envoyer des e-mails",
+  "connections.send_server": "Serveur d’envoi",
+  "connections.send_server_hint": "Laissez vide pour seulement lire les e-mails."
 }

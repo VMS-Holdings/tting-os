@@ -77,5 +77,6 @@
   "tour_settings_title": "设置",
   "tour_settings_body": "连接账号和模型，并更改应用的所有行为。按 ⌘, 打开。",
   "tour_help_title": "帮助",
-  "tour_help_body": "快捷键和指南在这里（⌘/）。可以在“帮助”或“设置 → 通用”中重新查看本导览。"
+  "tour_help_body": "快捷键和指南在这里（⌘/）。可以在“帮助”或“设置 → 通用”中重新查看本导览。",
+  "nav_mail": "邮件"
 }

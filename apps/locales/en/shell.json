@@ -77,5 +77,6 @@
   "tour_settings_title": "Settings",
   "tour_settings_body": "Connect accounts and models, and change everything the app does. ⌘, opens it.",
   "tour_help_title": "Help",
-  "tour_help_body": "Shortcuts and guides are here (⌘/). You can replay this tour from Help or Settings → General."
+  "tour_help_body": "Shortcuts and guides are here (⌘/). You can replay this tour from Help or Settings → General.",
+  "nav_mail": "Mail"
 }

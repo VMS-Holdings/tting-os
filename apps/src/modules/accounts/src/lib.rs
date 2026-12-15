@@ -27,6 +27,7 @@ use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::{Config, EditOp};
 use tting_os_i18n::Vars;
+use tting_os_mail::smtp::Smtp;
 use tting_os_mcp::{Http, LiveHttp};
 use tting_os_runtime::Ctx;
 use tting_os_secrets::{SecretKey, SecretString};
@@ -171,6 +172,7 @@ struct ConnectArgs {
     /// 비밀번호나 키
     secret: Option<String>,
     server: Option<String>,
+    send_server: Option<String>,
     #[serde(flatten)]
     req: Request,
 }
@@ -259,6 +261,7 @@ async fn connect(ctx: &Arc<Ctx>, a: ConnectArgs) -> AppResult<Outcome> {
         username: a.username,
         secret: a.secret.unwrap_or_default(),
         server: a.server,
+        send_server: a.send_server,
         vault: a.req.vault,
         connection: a.req.connection,
         name: a.req.name,
@@ -309,7 +312,15 @@ pub async fn boot(ctx: &Arc<Ctx>) {
         migrate::default_name(cfg, &ctx.t(key, &Vars::new()), provider, label)
     };
     let moved = migrate::run(&ctx.paths, ctx.secrets.as_ref(), name).await;
-    if let Err(e) = moved.and_then(|_| ctx.reload_config()) {
+    let moved = moved.and_then(|_| ctx.reload_config()).and_then(|_| {
+        let ops = store::missing_accounts(&ctx.config());
+        if ops.is_empty() {
+            return Ok(());
+        }
+        tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
+        ctx.reload_config()
+    });
+    if let Err(e) = moved {
         tracing::warn!(error = %e, "moving accounts to connections failed; keeping the old layout");
     }
 }
@@ -512,6 +523,7 @@ struct SetupRow {
     /// `oauth` · `api_key` · `app_password`
     auth: &'static str,
     asks_server: bool,
+    asks_send_server: bool,
     /// 사용자의 OAuth 앱이 있어야 붙는다(자동 등록이 없는 제공자).
     needs_my_app: bool,
     tting_shared: bool,
@@ -559,6 +571,7 @@ async fn catalog(ctx: &Arc<Ctx>) -> AppResult<Value> {
                 Auth::AppPassword => "app_password",
             },
             asks_server: s.asks_server(),
+            asks_send_server: s.asks_send_server(),
             needs_my_app: s.oauth().is_some() && !s.steps.is_empty(),
             tting_shared: s.oauth().is_some_and(|o| o.tting_shared)
                 && cfg.tting.shared_oauth
@@ -713,6 +726,9 @@ async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Va
         return Err(AppError::invalid(format!("{account}: read only"))
             .with_key("server.error.account_read_only", Default::default()));
     }
+    if enabled && a.source == providers::SMTP {
+        check_smtp(ctx, &cfg, account).await?;
+    }
     let bundle = store::load_bundle(ctx.secrets.as_ref(), &Owner::of(&cfg, account)).await?;
     let need = providers::scopes(caps, true);
     if enabled
@@ -742,6 +758,40 @@ async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Va
     ctx.reload_config()?;
     ctx.events.changed("accounts");
     Ok(json!({"account": account, "write": enabled}))
+}
+
+/// SMTP 계정의 서버 · 아이디 · 비밀번호.
+pub async fn smtp_login(
+    ctx: &Ctx,
+    account: &str,
+) -> AppResult<(tting_os_mail::Server, String, SecretString)> {
+    let cfg = ctx.config();
+    let a = store::require_account(&cfg, account)?;
+    let (Some(server), Some(user)) = (store::extra(a, "server"), store::extra(a, "username"))
+    else {
+        return Err(client::not_connected(account));
+    };
+    Ok((
+        tting_os_mail::smtp::server(&server)?,
+        user,
+        password(ctx, account).await?,
+    ))
+}
+
+async fn check_smtp(ctx: &Ctx, cfg: &Config, account: &str) -> AppResult<()> {
+    let (server, user, password) = smtp_login(ctx, account).await?;
+    tting_os_mail::smtp::LiveSmtp
+        .check(&server, &user, password.expose())
+        .await
+        .map_err(|e| match e {
+            AppError::Forbidden(_) => AppError::forbidden(format!("{account}: {}", e.text()))
+                .keyed(
+                    "server.error.smtp_rejected",
+                    "account",
+                    names::of_account(cfg, account),
+                ),
+            e => e,
+        })
 }
 
 /// 이 계정의 연결을 다시 인가한다. 비밀번호 · 키로 붙은 연결은 사용자가 설정에서 새 값을 넣어야 한다.

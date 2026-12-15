@@ -1,4 +1,5 @@
-//! IMAP 받은편지함 읽기 전용 클라이언트. 993 암시적 TLS 만 쓰고, 개발용 루프백만 평문을 허락한다.
+//! 메일: IMAP 받은편지함 읽기, 보낼 원문 만들기([`compose`]), SMTP([`smtp`]).
+//! IMAP 은 993 암시적 TLS 만 쓰고, 개발용 루프백만 평문을 허락한다.
 //! 메일 원문은 크기 상한 안에서만 받아 머리와 글 부분만 꺼낸다.
 
 use std::sync::{Arc, LazyLock};
@@ -9,15 +10,17 @@ use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
 use futures::TryStreamExt;
 use mail_parser::{AddressList, MessageParser};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::rustls::{ClientConfig, RootCertStore, pki_types::ServerName};
 use tting_os_base::{AppError, AppResult};
 
-#[cfg(feature = "fake")]
+pub mod compose;
+#[cfg(any(test, feature = "fake"))]
 pub mod fake;
+pub mod smtp;
 
 const IMAPS_PORT: u16 = 993;
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -49,13 +52,17 @@ pub struct Server {
     pub tls: bool,
 }
 
-/// `호스트[:포트]`. 포트를 빼면 993. 평문은 루프백의 993 아닌 포트만(개발용 시험 서버).
+/// `호스트[:포트]`. 포트를 빼면 993.
 pub fn server(s: &str) -> AppResult<Server> {
-    let s = s.trim().trim_start_matches("imaps://");
-    let bad = || AppError::invalid(format!("IMAP server: {s}"));
+    parse_server(s.trim().trim_start_matches("imaps://"), IMAPS_PORT, "IMAP")
+}
+
+/// 평문은 루프백의 기본 아닌 포트만(개발용 시험 서버).
+fn parse_server(s: &str, default_port: u16, what: &str) -> AppResult<Server> {
+    let bad = || AppError::invalid(format!("{what} server: {s}"));
     let (host, port) = match s.rsplit_once(':') {
         Some((h, p)) => (h, p.parse().map_err(|_| bad())?),
-        None => (s, IMAPS_PORT),
+        None => (s, default_port),
     };
     if host.is_empty() || host.contains('/') {
         return Err(bad());
@@ -64,21 +71,24 @@ pub fn server(s: &str) -> AppResult<Server> {
     Ok(Server {
         host: host.to_ascii_lowercase(),
         port,
-        tls: !(loopback && port != IMAPS_PORT),
+        tls: !(loopback && port != default_port),
     })
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Addr {
     /// 소문자
     pub email: String,
     pub name: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Mail {
     pub uid: u32,
+    /// `<>` 없이
     pub message_id: Option<String>,
+    pub in_reply_to: Option<String>,
+    pub references: Vec<String>,
     pub subject: Option<String>,
     pub from: Option<Addr>,
     pub to: Vec<Addr>,
@@ -145,7 +155,7 @@ trait Stream: AsyncRead + AsyncWrite + Unpin + Send + std::fmt::Debug {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send + std::fmt::Debug> Stream for T {}
 
 fn unavailable(what: &str, e: impl std::fmt::Display) -> AppError {
-    AppError::unavailable(format!("IMAP {what}: {e}"))
+    AppError::unavailable(format!("mail server {what}: {e}"))
 }
 
 async fn connect(srv: &Server) -> AppResult<Box<dyn Stream>> {
@@ -156,8 +166,12 @@ async fn connect(srv: &Server) -> AppResult<Box<dyn Stream>> {
     if !srv.tls {
         return Ok(Box::new(tcp));
     }
-    let name = ServerName::try_from(srv.host.clone()).map_err(|e| unavailable("server name", e))?;
-    let tls = tokio::time::timeout(TIMEOUT, TLS.connect(name, tcp))
+    start_tls(&srv.host, Box::new(tcp)).await
+}
+
+async fn start_tls(host: &str, io: Box<dyn Stream>) -> AppResult<Box<dyn Stream>> {
+    let name = ServerName::try_from(host.to_string()).map_err(|e| unavailable("server name", e))?;
+    let tls = tokio::time::timeout(TIMEOUT, TLS.connect(name, io))
         .await
         .map_err(|_| unavailable("tls", "timed out"))?
         .map_err(|e| unavailable("tls", e))?;
@@ -293,6 +307,13 @@ fn addrs(a: Option<AddressList<'_>>) -> Vec<Addr> {
         .collect()
 }
 
+fn ids(v: Option<mail_parser::TextList<'_>>) -> Vec<String> {
+    v.iter()
+        .flat_map(|l| l.iter())
+        .filter_map(compose::message_id)
+        .collect()
+}
+
 fn header_raw(m: &mail_parser::Message<'_>, name: &str) -> Option<String> {
     let h = m.headers().get(name)?;
     let v = String::from_utf8_lossy(h.raw_value()).trim().to_string();
@@ -304,6 +325,8 @@ pub fn parse(uid: u32, raw: &[u8], internal: Option<DateTime<Utc>>) -> Mail {
         return Mail {
             uid,
             message_id: None,
+            in_reply_to: None,
+            references: vec![],
             subject: None,
             from: None,
             to: vec![],
@@ -325,6 +348,8 @@ pub fn parse(uid: u32, raw: &[u8], internal: Option<DateTime<Utc>>) -> Mail {
     Mail {
         uid,
         message_id: m.message_id().map(str::to_string),
+        in_reply_to: ids(m.in_reply_to()).into_iter().next(),
+        references: ids(m.references()),
         subject: m
             .subject()
             .map(str::to_string)

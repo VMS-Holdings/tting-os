@@ -139,5 +139,6 @@
   "activity_report_progress": "Informou o andamento",
   "activity_report_blocked": "Informou um bloqueio",
   "activity_report_done": "Informou a conclusão",
-  "activity_memo": "Adicionou um memo: {title}"
+  "activity_memo": "Adicionou um memo: {title}",
+  "activity_mail": "Enviou um e-mail: {title}"
 }
