@@ -59,7 +59,6 @@ pub struct PluginService {
     remote: Remote,
     keys: Vec<String>,
     platform: String,
-    /// 개발 빌드는 None: main 에서 나와 어느 릴리스보다 새것이라 최소 앱 버전을 보지 않는다.
     app_version: Option<String>,
     instances: RwLock<HashMap<String, Arc<Instance>>>,
     ops: Mutex<()>,
