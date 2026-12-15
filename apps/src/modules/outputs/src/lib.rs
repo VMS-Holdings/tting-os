@@ -362,7 +362,7 @@ enum Delivery {
 }
 
 fn missing(source: &str) -> AppError {
-    AppError::invalid(format!("no {source} account token in the OS keychain")).keyed(
+    AppError::invalid(format!("no {source} account token in the secret store")).keyed(
         "server.error.account_token_missing",
         "source",
         source,
