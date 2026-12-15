@@ -11,7 +11,7 @@
   "search_placeholder": "搜索标题 · 正文",
   "topics": "主题",
   "empty": "没有匹配的任务",
-  "empty_desc": "清除筛选，或在“今天”底部的输入框中添加任务。",
+  "empty_desc": "清除筛选，或在 Today 底部的输入框中添加任务。",
   "decide_today": "今天做",
   "decide_tomorrow": "推迟到明天",
   "decide_ignore": "忽略",

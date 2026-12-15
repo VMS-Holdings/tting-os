@@ -1,8 +1,8 @@
 {
-  "kind_done": "完成",
+  "kind_done": "已完成",
   "kind_run": "Run",
   "kind_chat": "聊天",
   "kind_memo": "备忘",
   "kind_review": "审查",
-  "kind_created": "创建"
+  "kind_created": "已创建"
 }

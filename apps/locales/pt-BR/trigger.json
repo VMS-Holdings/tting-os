@@ -1,6 +1,6 @@
 {
   "title": "Automações",
-  "desc": "Monitore fontes e execute em um horário agendado",
+  "desc": "Monitore fontes e execute em horários agendados",
   "watches": "Watch",
   "scheduler": "Agendador",
   "state_wait": "Aguardando",
@@ -13,7 +13,7 @@
   "last_checked": "Verificado {when}",
   "last_changed": "Alterado {when}",
   "sched_hourly": "A cada hora",
-  "sched_daily": "Diariamente {time}",
+  "sched_daily": "Diariamente às {time}",
   "never": "nunca",
   "pause": "Pausar",
   "resume": "Retomar",
@@ -71,5 +71,5 @@
   "every_hours_label": "A cada {n} h",
   "cron_label": "cron {expr}",
   "weekdays_weekend": "Fins de semana",
-  "next_at": "Próxima {when}"
+  "next_at": "Próxima: {when}"
 }

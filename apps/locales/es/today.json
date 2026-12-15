@@ -1,5 +1,5 @@
 {
-  "finished": "Marcadas como hechas",
+  "finished": "Marcada como hecha",
   "requests": "Solicitudes",
   "check": "Revisar",
   "waiting": "En espera",
@@ -31,7 +31,7 @@
   "scrum_make": "Regenerar",
   "composer_placeholder": "Nueva tarea: escribe un título y pulsa Intro",
   "composer_add": "Añadir",
-  "composer_hint": "Intro para añadir · ⌘Intro para añadir y abrir el chat · te avisamos de tareas similares arriba",
+  "composer_hint": "Intro para añadir · ⌘Enter para añadir y abrir el chat · te avisamos de tareas similares arriba",
   "dup_duplicate": "Esta tarea ya existe",
   "dup_follow_up": "Parece un seguimiento de una tarea terminada",
   "dup_ambiguous": "Existen tareas similares",

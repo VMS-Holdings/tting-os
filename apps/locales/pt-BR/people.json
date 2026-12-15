@@ -20,7 +20,7 @@
   "group_clear": "Tirar do grupo",
   "group_save": "Salvar",
   "ids": "Contas",
-  "ids_desc": "Ligam o que foi coletado a esta pessoa",
+  "ids_desc": "Vinculam os itens coletados a esta pessoa",
   "id_email": "E-mail",
   "id_unset": "Não definido",
   "id_edit": "Editar {field}",
@@ -42,6 +42,6 @@
   "kind_due": "Prazo",
   "kind_contact": "Contato",
   "kind_done": "Concluída",
-  "last_contact": "Último: {date}",
+  "last_contact": "Último contato: {date}",
   "more": "+{n}"
 }

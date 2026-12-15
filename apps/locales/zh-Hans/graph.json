@@ -38,7 +38,7 @@
   "sources": "依据",
   "neighbors": "一跳邻居",
   "no_neighbors": "没有连接",
-  "fit": "适应窗口",
+  "fit": "适合窗口大小",
   "zoom_in": "放大",
   "zoom_out": "缩小",
   "close_inspector": "关闭检查器",

@@ -15,7 +15,7 @@
   "danger_title": "Este comando es peligroso",
   "danger_body": "«{cmd}» puede borrar o sobrescribir datos. ¿Ejecutarlo?",
   "danger_badge": "Requiere confirmación",
-  "use_command": "Poner en el campo",
+  "use_command": "Insertar en el campo",
   "fixture_note": "Modo de datos de ejemplo: ejecuta una CLI simulada",
   "failed": "No se pudo ejecutar: {message}",
   "connect_title": "Conectar agentes externos (MCP)",

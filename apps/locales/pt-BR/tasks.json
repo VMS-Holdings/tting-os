@@ -25,5 +25,5 @@
   "merge_keep": "Manter",
   "merge_picked": "{n} escolhidos",
   "merge_run": "Mesclar",
-  "merged": "{n} mesclados"
+  "merged": "Mescladas: {n}"
 }

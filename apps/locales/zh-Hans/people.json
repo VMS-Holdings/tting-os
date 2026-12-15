@@ -20,7 +20,7 @@
   "group_clear": "移出分组",
   "group_save": "保存",
   "ids": "账号",
-  "ids_desc": "将收集到的内容关联到此人的 ID",
+  "ids_desc": "用于将收集到的内容关联到此人",
   "id_email": "邮箱",
   "id_unset": "未设置",
   "id_edit": "编辑 {field}",
@@ -41,7 +41,7 @@
   "kind_event": "日程",
   "kind_due": "截止",
   "kind_contact": "联系",
-  "kind_done": "完成",
+  "kind_done": "已完成",
   "last_contact": "最近 {date}",
   "more": "+{n}"
 }
