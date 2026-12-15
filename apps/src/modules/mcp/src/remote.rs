@@ -150,6 +150,17 @@ impl<'a> Session<'a> {
 
     /// 서버가 가진 도구 이름 (`tools/list`, 쪽 넘김 포함).
     pub async fn tools(&mut self) -> AppResult<Vec<String>> {
+        Ok(self
+            .tool_defs()
+            .await?
+            .iter()
+            .filter_map(|t| t.get("name").and_then(Value::as_str))
+            .map(str::to_string)
+            .collect())
+    }
+
+    /// 서버가 가진 도구 정의 (`name` · `inputSchema` …).
+    pub async fn tool_defs(&mut self) -> AppResult<Vec<Value>> {
         let mut out = Vec::new();
         let mut cursor: Option<String> = None;
         for _ in 0..20 {
@@ -163,8 +174,7 @@ impl<'a> Session<'a> {
                     .and_then(Value::as_array)
                     .into_iter()
                     .flatten()
-                    .filter_map(|t| t.get("name").and_then(Value::as_str))
-                    .map(str::to_string),
+                    .cloned(),
             );
             cursor = r
                 .get("nextCursor")

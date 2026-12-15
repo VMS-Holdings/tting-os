@@ -269,4 +269,11 @@ async fn reclassifies_kind_and_blocks_overlap() {
     assert!(codes.contains(&Some("conflict")), "{codes:?}");
     assert!(codes.contains(&None), "{codes:?}");
     assert!(!w.is_running(&watch.id));
+
+    let jira = "https://acme.atlassian.net/browse/OPS-7";
+    tting_os_watch::add(&pool, &task.id, Some(jira))
+        .await
+        .unwrap();
+    let refs = tting_os_watch::refs(&pool, &watch.id).await.unwrap();
+    assert_eq!(refs.iter().find(|r| r.url == jira).unwrap().kind, "jira");
 }
