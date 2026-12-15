@@ -164,7 +164,7 @@
   "account.mcp_url": "tting MCP 地址",
   "account.mcp_url_hint": "登录和在 tting 中运行都使用此地址。更改后请重新登录。",
   "general.tour": "首次运行导览",
-  "general.tour_hint": "再次介绍 Today、标签、侧边栏、搜索和设置。",
+  "general.tour_hint": "再次介绍“今天”、标签、侧边栏、搜索和设置。",
   "connections.login_password": "用户名和密码",
   "connections.api_key": "API 密钥",
   "connections.login_hint": "会先用这些值登录一次确认身份，然后只加密保存在这台电脑上。",

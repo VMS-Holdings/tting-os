@@ -28,7 +28,7 @@ Shows one task in detail: body · state · references · comments (progress repo
 Task reference (`#<id>`).
 
 ## get_today
-Today board: counts of requests · checks · waiting, up to 20 cards per column (Backlog/Todo/In progress/In review/Done), deferred tasks, and today's scrum post.
+Today's summary: counts of requests · checks · waiting, up to 20 tasks per status (Backlog/Todo/In progress/In review/Done), deferred tasks, and today's scrum post.
 
 ## create_task
 Creates a new task. First check with `search_all` whether the same work already exists. Links in the title·body automatically become watch targets.
@@ -232,7 +232,7 @@ Task reference (`#<id>`).
 Full work spec: what · where · done state.
 
 ## start_run.args.role
-Role `developer` · `design` · `pm`, or my role name created in Settings → Work design (optional).
+Role `developer` · `design` · `pm`, or my role name created in Settings → Roles & areas (optional).
 
 ## start_run.args.model
 Model (optional; empty means the default Run model).

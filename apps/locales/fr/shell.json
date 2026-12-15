@@ -43,7 +43,7 @@
   "quick_open_app": "Ouvrir dans l’application",
   "render_error": "Un problème est survenu à l’affichage de cet écran",
   "app_version": "tting-os {version}",
-  "nav_plugins": "Extensions",
+  "nav_plugins": "Plugins",
   "nav_extensions": "Extensions",
   "nav_market": "Marketplace",
   "tray.restart_update": "Redémarrer pour mettre à jour ({version})",
@@ -66,7 +66,7 @@
   "tour_turn_title": "À moi de jouer",
   "tour_turn_body": "Tout ce qui attend votre réponse est dans cette liste : approbations, questions, résultats à vérifier, brouillons d’e-mail et demandes. Ouvrez une ligne pour répondre.",
   "tour_chatting_title": "Discussions",
-  "tour_chatting_body": "Chaque tâche a son salon pour parler à l’agent et suivre ses Runs. Les discussions sans lien avec une tâche sont dans Discussions, dans la barre latérale.",
+  "tour_chatting_body": "Chaque tâche a son salon pour parler à l’agent et suivre ses Runs. Les discussions sans lien avec une tâche sont dans Discussions générales, dans la barre latérale.",
   "tour_search_title": "Recherche",
   "tour_search_body": "Cherchez connaissances, tâches, Runs, discussions et notes, ou accédez à un écran. ⌘K l’ouvre de partout. Les deux boutons voisins fusionnent des tâches et en créent une nouvelle (N) sans quitter l’écran.",
   "tour_settings_title": "Réglages",
@@ -115,7 +115,7 @@
   "tour_status_title": "Ce qui se passe",
   "tour_status_body": "Les travaux en cours, l’utilisation de l’IA et les notifications restent ici sur tous les écrans. Cliquez sur Travaux ou sur la cloche pour ouvrir la liste, et survolez un anneau pour voir les limites.",
   "tour_side_title": "Navigation latérale",
-  "tour_side_body": "Aujourd’hui est tout en haut. Sous Explorer se trouvent Tâches, Discussions, Notes, Mail, Personnes, les automatisations et le graphe, et sous Extensions vos plugins. La barre latérale est présente sur tous les écrans.",
+  "tour_side_body": "Aujourd’hui est tout en haut. Sous Explorer se trouvent Tâches, Discussions générales, Notes, E-mails, Personnes, les automatisations et le graphe, et sous Extensions vos plugins. La barre latérale est présente sur tous les écrans.",
   "sc_group_folders": "Dossiers d'Explorer",
   "sc_folder_move": "Se déplacer entre les icônes",
   "sc_folder_open": "Ouvrir le dossier ou la tâche",
@@ -131,5 +131,5 @@
   "tour_float_title": "Saisie d’une nouvelle tâche",
   "tour_float_body": "Cette saisie flotte en bas d’Aujourd’hui, Tâches, Discussions et Explorer. Écrivez ce qu’il faut faire, choisissez un modèle et appuyez sur Entrée : la tâche est créée et la discussion avec ce modèle commence. ⌘Entrée ouvre aussi son salon. Sur les autres écrans, appuyez sur N pour l’afficher.",
   "live_chat": "Discussion",
-  "nav_chats": "Discussions"
+  "nav_chats": "Discussions générales"
 }
