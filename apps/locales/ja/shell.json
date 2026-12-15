@@ -122,5 +122,6 @@
   "sc_folder_up": "上のフォルダへ",
   "sc_folder_rename": "フォルダ名を変更",
   "sc_folder_archive": "アーカイブ（タスクは完了）",
-  "nav_chats": "通常の会話"
+  "nav_chats": "通常の会話",
+  "quick_kept": "ここで始めた会話は「{screen}」に残ります。"
 }

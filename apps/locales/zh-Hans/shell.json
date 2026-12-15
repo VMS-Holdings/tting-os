@@ -122,5 +122,6 @@
   "sc_folder_up": "返回上一级文件夹",
   "sc_folder_rename": "重命名文件夹",
   "sc_folder_archive": "归档（任务标记为完成）",
-  "nav_chats": "普通聊天"
+  "nav_chats": "普通聊天",
+  "quick_kept": "在这里开始的对话会保留在「{screen}」中。"
 }

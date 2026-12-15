@@ -66,7 +66,10 @@ fn handle_block(app: &AppHandle, block: &str) {
     };
     match ev.get("kind").and_then(Value::as_str) {
         Some("notice") => notify(app, &ev["data"]),
-        Some("changed") if ev["data"]["scope"] == "settings" => crate::sync_language(app),
+        Some("changed") if ev["data"]["scope"] == "settings" => {
+            crate::sync_language(app);
+            crate::quick::sync(app);
+        }
         _ => {}
     }
     let _ = app.emit("tting-os://event", ev);

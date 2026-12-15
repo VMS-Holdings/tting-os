@@ -17,7 +17,7 @@
   "theme.dark": "Sombre",
   "appearance.language": "Langue",
   "appearance.language_hint": "S’applique immédiatement, sans redémarrage.",
-  "general.description": "Démarrage et emplacement de vos données.",
+  "general.description": "Démarrage, raccourci de la discussion rapide et emplacement de vos données.",
   "general.autostart": "Ouvrir à la connexion",
   "general.autostart_hint": "Garde tting-os dans la barre d’état après la connexion.",
   "general.data_folder": "Dossier de données",
@@ -267,5 +267,11 @@
   "workspace.delete_title": "Supprimer le workspace {name} ?",
   "workspace.created": "Workspace {name} créé",
   "workspace.renamed": "Le workspace s'appelle maintenant {name}",
-  "workspace.deleted": "Workspace {name} supprimé"
+  "workspace.deleted": "Workspace {name} supprimé",
+  "general.quick_chat": "Raccourci de la discussion rapide",
+  "general.quick_chat_hint": "Ouvre la discussion rapide depuis n’importe quelle application. Ces discussions restent dans {screen}.",
+  "general.quick_chat_failed": "Impossible d’attribuer {keys}. Une autre application l’utilise peut-être ; choisissez un autre raccourci.",
+  "general.quick_chat_change": "Changer le raccourci de la discussion rapide",
+  "general.quick_chat_press": "Appuyez sur le nouveau raccourci",
+  "general.quick_chat_shared": "Sur macOS, si une autre application utilise le même raccourci, les deux s’ouvrent. Changez-le ici ou désactivez-le."
 }

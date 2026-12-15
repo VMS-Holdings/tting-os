@@ -122,5 +122,6 @@
   "sc_folder_up": "위 폴더로",
   "sc_folder_rename": "폴더 이름 바꾸기",
   "sc_folder_archive": "보관 (할 일은 완료)",
-  "nav_chats": "일반 대화"
+  "nav_chats": "일반 대화",
+  "quick_kept": "여기서 한 대화는 「{screen}」에 남아요."
 }

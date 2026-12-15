@@ -8,6 +8,8 @@ interface Shortcut {
   /** 보여 줄 키 (⌘ ⌥ ⇧ 기호) */
   keys: string[]
   label: MsgKey
+  /** 설정에서 바꿀 수 있는 전역 단축키. `keys` 대신 설정 값을 보인다 */
+  setting?: 'quick_chat'
 }
 
 export const SHORTCUT_GROUPS: { id: ShortcutGroup; label: MsgKey }[] = [
@@ -28,7 +30,7 @@ export const SHORTCUTS: Shortcut[] = [
   { group: 'everywhere', keys: ['N'], label: 'shell.new_task' },
   { group: 'everywhere', keys: ['z'], label: 'shell.sc_undo' },
   { group: 'everywhere', keys: ['⌘', 'R'], label: 'shell.sc_refresh' },
-  { group: 'everywhere', keys: ['⌥', 'Space'], label: 'shell.sc_quick' },
+  { group: 'everywhere', keys: [], label: 'shell.sc_quick', setting: 'quick_chat' },
   { group: 'lists', keys: ['↑', '↓'], label: 'shell.sc_list_move' },
   { group: 'lists', keys: ['Enter'], label: 'shell.sc_list_open' },
   { group: 'cards', keys: ['⋯'], label: 'shell.sc_card_menu' },

@@ -122,5 +122,6 @@
   "sc_folder_up": "Go up one folder",
   "sc_folder_rename": "Rename the folder",
   "sc_folder_archive": "Archive (a task is finished)",
-  "nav_chats": "Chats"
+  "nav_chats": "Chats",
+  "quick_kept": "Chats you start here stay in {screen}."
 }

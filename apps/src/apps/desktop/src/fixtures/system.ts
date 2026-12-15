@@ -52,6 +52,7 @@ const SETTINGS: SettingsView = {
     system: { app: true, os: true },
     quiet: { enabled: false, from: '21:00', to: '08:00' },
   },
+  shortcuts: { quick_chat: 'Alt+Space', quick_chat_default: 'Alt+Space' },
   secrets: [{ key: 'providers/anthropic/api_key', kind: 'api_key', set: true }],
   keyring_available: true,
   version: '0.1.0',
@@ -150,6 +151,7 @@ export default {
     const [head, key] = path.split('.')
     if (head === 'tting' && key) (SETTINGS.tting as Record<string, unknown>)[key] = value
     if (head === 'plugins' && key && SETTINGS.plugins) (SETTINGS.plugins as Record<string, unknown>)[key] = value
+    if (path === 'shortcuts.quick_chat') SETTINGS.shortcuts.quick_chat = String(value)
     const [, kind, field] = path.split('.')
     if (head === 'notifications' && kind && field) (SETTINGS.notifications as unknown as Record<string, Record<string, unknown>>)[kind]![field] = value
     SETTINGS.revision = `r-${Date.now()}`

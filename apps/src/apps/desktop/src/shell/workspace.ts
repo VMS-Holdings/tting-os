@@ -4,13 +4,14 @@ import { setRequestWorkspace } from '../api'
 import type { Workspace } from '../api-types'
 
 const KEY = 'tting-os.workspace'
-let current: string | null = (() => {
+const stored = (): string | null => {
   try {
     return localStorage.getItem(KEY)
   } catch {
     return null
   }
-})()
+}
+let current: string | null = stored()
 let list: Workspace[] = []
 const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
@@ -35,6 +36,9 @@ export function followWorkspace(name: string | null): void {
   setRequestWorkspace(name)
   emit()
 }
+
+/** 빠른 대화 창: 앱 창에서 마지막에 고른 workspace 를 따른다 */
+export const followStoredWorkspace = (): void => followWorkspace(stored() ?? current)
 
 /** workspaces.list 결과를 받는다. 지금 고른 것이 목록에 없으면 첫 것으로 */
 export function setWorkspaces(items: Workspace[]): void {
