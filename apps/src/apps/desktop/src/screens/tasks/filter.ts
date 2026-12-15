@@ -2,7 +2,7 @@
 import { TASK_STATUSES, type Item, type TaskStatus } from '../../api-types'
 import { isOverdue, localToday } from '../../parts/due'
 import { belongsTo } from '../../parts/people'
-import { projectName } from '../../parts/task-source'
+import { projectOf, topicOf } from '../../parts/task-source'
 
 /** Today 의 「요청 N」이 여는 거르기 (`#/tasks?tab=requests`) */
 export const REQUESTS = 'requests'
@@ -22,10 +22,6 @@ export interface TaskFilter {
   due?: DueFilter | null
   project?: string | null
 }
-
-export const topicOf = (i: Item) => (typeof i.meta.topic === 'string' && i.meta.topic ? i.meta.topic : null)
-
-export const projectOf = (i: Item) => projectName(i.project, i.workspace)
 
 export const visibleTasks = (items: Item[]) => items.filter((i) => i.status !== 'canceled')
 

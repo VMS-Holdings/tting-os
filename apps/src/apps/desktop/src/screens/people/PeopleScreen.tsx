@@ -22,13 +22,14 @@ import { type Connection, PERSON_ID_FIELDS, type Person, type PersonIdField } fr
 import { localDay, shortDate, useT } from '../../i18n'
 import { type LaneGroup, PeopleTimeline } from '../../parts/connections'
 import { lastContacts } from '../../parts/connections-data'
+import { useLiveKinds } from '../../parts/live'
 import { ScrumEditor } from '../../parts/scrum'
 import { useTargetRow } from '../../parts/target-row'
-import { StatusIcon, TaskMenu, TaskMeta } from '../../parts/task'
+import { TaskRow } from '../../parts/task'
 import { isOverdue } from '../../parts/due'
 import { TimelineEntries } from '../../parts/timeline'
 import { act, useLatest } from '../../shell/data'
-import { CONNECTIONS, go, type ScreenProps, taskRoute } from '../../shell/nav'
+import { CONNECTIONS, go, type ScreenProps } from '../../shell/nav'
 import { ID_HINTS, ID_LABELS, idChanged, idValue } from './ids'
 
 /** 이번 주 기록이 보이는 날 수 */
@@ -73,13 +74,13 @@ export default function PeopleScreen({ route, active }: ScreenProps) {
   return (
     <Screen head="new" title={t('people.title')} description={t('people.description', { n: people.length })}>
       {q.error ? (
-        <div className="px-6 py-4">
+        <div className="px-screen-x py-4">
           <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>
             {t('common.load_failed')}: {q.error}
           </ErrorLine>
         </div>
       ) : !q.data ? (
-        <div className="px-6 py-4">
+        <div className="px-screen-x py-4">
           <SkeletonList rows={5} />
         </div>
       ) : !people.length ? (
@@ -96,7 +97,7 @@ export default function PeopleScreen({ route, active }: ScreenProps) {
         />
       ) : (
         <ScrollArea className="min-h-0 flex-1">
-          <div className="mx-auto flex w-full max-w-page-full flex-col gap-5 px-6 py-5">
+          <div className="mx-auto flex w-full max-w-page-full flex-col gap-5 px-screen-x py-5">
             <Section title={t('people.connections')} actions={<span className="text-meta text-ink2">{t('people.connections_desc')}</span>}>
               <Card className="overflow-hidden">
                 {conn.error ? (
@@ -126,6 +127,7 @@ export default function PeopleScreen({ route, active }: ScreenProps) {
 
 function PersonDetail({ p, groups, today, active }: { p: Person; groups: string[]; today: string; active: boolean }) {
   const t = useT()
+  const live = useLiveKinds(active)
   const week = useLatest('app.timeline', { from: localDay(1 - WEEK_DAYS), to: today, person: p.handle }, { active, scopes: ['tasks'] })
 
   const doing = p.open.filter((i) => i.status === 'in_progress').length
@@ -158,20 +160,7 @@ function PersonDetail({ p, groups, today, active }: { p: Person; groups: string[
           <Section title={t('people.open')} count={p.open.length}>
             <Card className="p-1">
               {p.open.length ? (
-                p.open.map((it) => (
-                  <ListRow
-                    key={it.ref}
-                    leading={<StatusIcon status={it.status} />}
-                    title={it.title ?? it.ref}
-                    subtitle={
-                      <span className="inline-flex min-w-0 items-center gap-2">
-                        <TaskMeta item={it} />
-                      </span>
-                    }
-                    actions={<TaskMenu item={it} />}
-                    onClick={() => go(taskRoute(it.ref))}
-                  />
-                ))
+                p.open.map((it) => <TaskRow key={it.ref} item={it} live={live.get(it.ref)} />)
               ) : (
                 <EmptyState compact title={t('people.open_empty')} />
               )}

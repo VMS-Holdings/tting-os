@@ -95,7 +95,7 @@ export default function TriggerScreen({ route, active }: ScreenProps) {
         }
       >
       <ScrollArea className="flex-1">
-        <div className="mx-auto max-w-page-wide px-6 py-5">
+        <div className="mx-auto max-w-page-wide px-screen-x py-5">
           <TabsContent value="watch">
             {watches.error ? <ErrorLine onRetry={watches.reload} retryLabel={t('common.retry')}>{watches.error}</ErrorLine> : null}
             {!watches.data ? (

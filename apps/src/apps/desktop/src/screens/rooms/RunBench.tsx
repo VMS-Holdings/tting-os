@@ -1,13 +1,13 @@
 // 펼친 Run 작업대: Run 고르기 · 다시 시작 · 미리 보기 · 받아들이기 · 질문 · 입력칸 (Run 이 바뀌면 새로 그린다)
 import {
   AlertDialog,
-  Badge,
   Banner,
   Button,
   Dot,
   Input,
   KeyValue,
   Markdown,
+  PaneHead,
   QuestionCard,
   Segmented,
   Status,
@@ -23,13 +23,14 @@ import type { Run } from '../../api-types'
 import { ago, useT } from '../../i18n'
 import { modelLabel } from '../../parts/models'
 import { roleLabel, useRoles } from '../../parts/roles'
+import { LiveBadge } from '../../parts/task'
 import { WorkPlaceLine } from '../../parts/work-place'
 import { useDraft } from '../../parts/draft'
 import { act } from '../../shell/data'
 import { go, taskRoute } from '../../shell/nav'
 import { ChatPane } from './ChatPane'
 import { PreviewPane } from './PreviewPane'
-import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone } from './runs'
+import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone, waitingKind } from './runs'
 import { useSession } from './useSession'
 
 export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: string; runs: Run[]; run: Run; active: boolean; reload: () => void }) {
@@ -51,46 +52,52 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
       view.reload()
     }
   }
+  const state = runStateLabel(run.state)
   const sorted = [...runs].sort((a, b) => a.started_at.localeCompare(b.started_at))
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg pb-float-clear">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
-        <Button size="sm" variant="ghost" onClick={() => go(taskRoute(taskRef))} data-testid="back-runs">
-          <ArrowLeft />
-          {t('chat.runs')}
-        </Button>
-        <Tabs value={run.id} onValueChange={(id) => go(taskRoute(taskRef, id))}>
-          <TabsList variant="segment" aria-label={t('chat.runs')}>
-            {sorted.map((r) => (
-              <TabsTrigger key={r.id} value={r.id}>
-                <Dot tone={runTone(r.state)} />
-                {t('chat.run_label', { n: letters.get(r.id) ?? '' })}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <span className="flex-1" />
-        {run.preview ? (
-          <Segmented
-            aria-label={t('chat.preview')}
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: 'chat', label: t('chat.transcript'), icon: <MessageSquareText /> },
-              { value: 'preview', label: t('chat.open_preview'), icon: <Eye /> },
-            ]}
-          />
-        ) : null}
-      </div>
+      <PaneHead
+        leading={
+          <>
+            <Button size="sm" variant="ghost" className="-ml-2" onClick={() => go(taskRoute(taskRef))} data-testid="back-runs">
+              <ArrowLeft />
+              {t('chat.runs')}
+            </Button>
+            <Tabs value={run.id} onValueChange={(id) => go(taskRoute(taskRef, id))}>
+              <TabsList variant="segment" aria-label={t('chat.runs')}>
+                {sorted.map((r) => (
+                  <TabsTrigger key={r.id} value={r.id}>
+                    <Dot tone={waitingKind(r) ? 'accent' : runTone(r.state)} />
+                    {t('chat.run_label', { n: letters.get(r.id) ?? '' })}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </>
+        }
+        actions={
+          run.preview ? (
+            <Segmented
+              aria-label={t('chat.preview')}
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: 'chat', label: t('chat.transcript'), icon: <MessageSquareText /> },
+                { value: 'preview', label: t('chat.open_preview'), icon: <Eye /> },
+              ]}
+            />
+          ) : undefined
+        }
+      />
 
       <div className="flex shrink-0 flex-col gap-2 border-b border-line px-4 py-3">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="text-sub font-semibold text-ink">{t('chat.run_label', { n: letters.get(run.id) ?? '' })}</span>
-              <Status tone={runTone(run.state)} pulse={runLive(run.state)} label={runStateLabel(run.state)} />
-              {run.waiting_for ? <Badge tone="warn">{t('chat.waiting_for', { what: run.waiting_for })}</Badge> : null}
+              {state ? <Status tone={runTone(run.state)} pulse={runLive(run.state)} label={state} /> : null}
+              <LiveBadge kind={view.approvals.length ? 'approval' : waitingKind(run)} />
             </div>
             <p className="mt-1 line-clamp-2 text-sub text-ink2">{run.note}</p>
           </div>
@@ -113,7 +120,7 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
                 {t('chat.restart')}
               </Button>
             ) : null}
-            {run.pending_result ? (
+            {waitingKind(run) === 'result' ? (
               <>
                 <Button size="sm" variant="ghost" onClick={() => setDiscard(true)}>
                   {t('chat.discard')}

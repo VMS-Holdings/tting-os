@@ -622,6 +622,11 @@ impl RunService {
     pub async fn accept(&self, run_id: &str) -> AppResult<Run> {
         let pool = self.ctx.app_sqlite()?;
         let run = model::get(pool, run_id).await?;
+        // 이미 끝난 Run 의 결과는 확인했다고만 적는다
+        if run.pending_result {
+            model::patch(pool, &run.id, &json!({"pending_result": false})).await?;
+            return self.emit_id(&run.id).await;
+        }
         if run.state != "waiting" {
             return Err(AppError::conflict("no draft is waiting"));
         }

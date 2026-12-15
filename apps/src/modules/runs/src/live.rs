@@ -1,7 +1,7 @@
 //! 지금 도는 Run 과 내 답을 기다리는 것(도구 승인 · 질문 · 결과 확인).
 //! `runs.live` 는 할 일마다 한 줄(할 일 카드의 표시), `entries` 는 Run · 승인마다 한 줄(heading 「진행 중인 작업」).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
@@ -29,6 +29,25 @@ pub enum Kind {
     Approval,
 }
 
+impl Kind {
+    /// Run 하나에 붙는 표시. 초안을 낸 Run 은 알림과 같이 결과 확인이다. `asking` 은 도구 승인을 기다리는지.
+    pub(crate) fn of_run(
+        state: &str,
+        waiting_for: Option<&str>,
+        pending: bool,
+        asking: bool,
+    ) -> Option<Self> {
+        Some(match state {
+            _ if asking => Self::Approval,
+            _ if pending => Self::Result,
+            "waiting" if waiting_for == Some("draft") => Self::Result,
+            "waiting" => Self::Question,
+            "queued" | "planning" | "working" => Self::Working,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Live {
     #[serde(rename = "ref")]
@@ -42,12 +61,16 @@ pub struct Live {
     pub run: Option<String>,
     pub session: Option<String>,
     pub approval: Option<Value>,
+    /// Run 이 끝나지 않고 기다린다 (알림의 `run:…:waiting`)
+    #[serde(skip)]
+    pub waiting: bool,
 }
 
 /// 할 일(없으면 세션) 하나에 가장 급한 것 하나. 최근 순.
-pub(crate) fn arrange(rows: Vec<(String, Live)>) -> Vec<Live> {
-    let mut by: HashMap<String, Live> = HashMap::new();
-    for (key, l) in rows {
+fn arrange(rows: Vec<Live>) -> Vec<Live> {
+    let mut by: HashMap<Option<String>, Live> = HashMap::new();
+    for l in rows {
+        let key = l.task_ref.clone().or_else(|| l.session.clone());
         match by.get_mut(&key) {
             Some(cur) => {
                 let at = cur.at.max(l.at);
@@ -66,40 +89,30 @@ pub(crate) fn arrange(rows: Vec<(String, Live)>) -> Vec<Live> {
     out
 }
 
-fn run_rows(c: &Connection, ws: &str) -> AppResult<Vec<(String, Live)>> {
+fn run_rows(c: &Connection, ws: &str) -> AppResult<Vec<Live>> {
     all(
         c,
-        "SELECT r.id, r.task_id, r.session_id, r.state, r.pending_result, r.updated_at, i.title, i.project, r.started_at, r.model
+        "SELECT r.id, r.task_id, r.session_id, r.state, r.pending_result, r.updated_at, i.title, i.project, r.started_at, r.model, r.waiting_for
          FROM runs r JOIN items i ON i.id = r.task_id
          WHERE (r.state IN ('queued','planning','working','waiting') OR r.pending_result = 1)
            AND i.invalid_at IS NULL AND i.workspace = ?1",
         [ws],
         |r| {
             let state: String = r.get(3)?;
-            let pending: bool = r.get(4)?;
-            let kind = if pending {
-                Kind::Result
-            } else if state == "waiting" {
-                Kind::Question
-            } else {
-                Kind::Working
-            };
-            let task: String = r.get(1)?;
-            Ok((
-                task.clone(),
-                Live {
-                    task_ref: Some(to_ref(&task)),
-                    title: r.get(6)?,
-                    project: r.get(7)?,
-                    kind,
-                    at: r.time("updated_at")?,
-                    since: Some(r.time("started_at")?),
-                    model: r.get(9)?,
-                    run: Some(r.get(0)?),
-                    session: r.get(2)?,
-                    approval: None,
-                },
-            ))
+            let waiting_for: Option<String> = r.get(10)?;
+            Ok(Live {
+                task_ref: Some(to_ref(&r.get::<_, String>(1)?)),
+                title: r.get(6)?,
+                project: r.get(7)?,
+                kind: Kind::of_run(&state, waiting_for.as_deref(), r.get(4)?, false).unwrap_or(Kind::Working),
+                at: r.time("updated_at")?,
+                since: Some(r.time("started_at")?),
+                model: r.get(9)?,
+                run: Some(r.get(0)?),
+                session: r.get(2)?,
+                approval: None,
+                waiting: state == "waiting",
+            })
         },
     )
 }
@@ -146,8 +159,16 @@ fn session_rows(c: &Connection, ids: &[String]) -> AppResult<HashMap<String, Ses
     Ok(rows.into_iter().collect())
 }
 
-/// Run 마다 · 승인마다 한 줄 (묶는 키와 함께). 승인은 그 대화의 workspace 를 따른다.
-async fn rows(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<(String, Live)>> {
+pub(crate) fn asking(ctx: &Arc<Ctx>) -> HashSet<String> {
+    let all = tting_os_chat::engine(ctx).processes();
+    all.into_iter()
+        .filter(|p| !p.approvals.is_empty())
+        .map(|p| p.session)
+        .collect()
+}
+
+/// Run 마다 · 승인마다 한 줄. 승인은 그 대화의 workspace 를 따른다.
+async fn rows(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<Live>> {
     let default = ctx.config().default_workspace().to_string();
     let ws = workspace
         .filter(|w| !w.trim().is_empty())
@@ -170,47 +191,39 @@ async fn rows(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<(Strin
         if s.workspace.as_deref().unwrap_or(&default) != ws {
             continue;
         }
-        let key = s
-            .task
-            .clone()
-            .unwrap_or_else(|| format!("session:{session}"));
-        rows.push((
-            key,
-            Live {
-                task_ref: s.task.as_deref().map(to_ref),
-                title: s.title.clone(),
-                project: s.project.clone(),
-                kind: Kind::Approval,
-                at: s.last_at,
-                since: None,
-                model: s.model.clone(),
-                run: s.run.clone(),
-                session: Some(session.clone()),
-                approval: Some(json!({
-                    "session": session,
-                    "request_id": a.request_id,
-                    "tool": a.tool,
-                    "description": a.description,
-                    "input": a.input,
-                })),
-            },
-        ));
+        rows.push(Live {
+            task_ref: s.task.as_deref().map(to_ref),
+            title: s.title.clone(),
+            project: s.project.clone(),
+            kind: Kind::Approval,
+            at: s.last_at,
+            since: None,
+            model: s.model.clone(),
+            run: s.run.clone(),
+            session: Some(session.clone()),
+            approval: Some(json!({
+                "session": session,
+                "request_id": a.request_id,
+                "tool": a.tool,
+                "description": a.description,
+                "input": a.input,
+            })),
+            waiting: false,
+        });
     }
     Ok(rows)
 }
 
-/// `runs.live`
+/// `runs.live`: 답하고 있는 대화도 그 할 일이 도는 중인 것으로 친다.
 pub(crate) async fn live(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> {
-    Ok(json!({ "items": arrange(rows(ctx, workspace).await?) }))
+    let mut all = rows(ctx, workspace.clone()).await?;
+    all.extend(chatting(ctx, workspace).await?);
+    Ok(json!({ "items": arrange(all) }))
 }
 
 /// 살아 있는 Run 과 기다리는 승인 전부, 최근 순.
 pub async fn entries(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<Live>> {
-    let mut out: Vec<Live> = rows(ctx, workspace)
-        .await?
-        .into_iter()
-        .map(|(_, l)| l)
-        .collect();
+    let mut out = rows(ctx, workspace).await?;
     out.sort_by_key(|l| std::cmp::Reverse(l.at));
     Ok(out)
 }
@@ -247,6 +260,7 @@ pub async fn chatting(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Ve
                 run: None,
                 session: Some(id),
                 approval: None,
+                waiting: false,
             })
         })
         .collect())
@@ -288,9 +302,9 @@ fn soonest(all: Vec<(&str, Value)>) -> Option<Value> {
 mod tests {
     use super::*;
 
-    fn l(kind: Kind, mins: i64, run: &str) -> Live {
+    fn l(task: &str, kind: Kind, mins: i64, run: &str) -> Live {
         Live {
-            task_ref: Some("#T1".into()),
+            task_ref: Some(task.into()),
             title: None,
             project: None,
             kind,
@@ -300,20 +314,35 @@ mod tests {
             run: Some(run.into()),
             session: None,
             approval: None,
+            waiting: false,
         }
+    }
+
+    #[test]
+    fn a_run_is_marked_the_same_way_its_notice_is() {
+        let of = |state, what, pending| Kind::of_run(state, what, pending, false);
+        assert_eq!(of("waiting", Some("answer"), false), Some(Kind::Question));
+        assert_eq!(of("waiting", Some("draft"), false), Some(Kind::Result));
+        assert_eq!(of("done", None, true), Some(Kind::Result));
+        assert_eq!(of("planning", None, false), Some(Kind::Working));
+        assert_eq!(of("done", None, false), None);
+        assert_eq!(
+            Kind::of_run("working", None, false, true),
+            Some(Kind::Approval)
+        );
     }
 
     #[test]
     fn one_line_per_task_with_the_most_urgent_kind_and_latest_time() {
         let out = arrange(vec![
-            ("a".into(), l(Kind::Working, 10, "R1")),
-            ("a".into(), l(Kind::Approval, 1, "R2")),
-            ("b".into(), l(Kind::Result, 5, "R3")),
+            l("#A", Kind::Working, 10, "R1"),
+            l("#A", Kind::Approval, 1, "R2"),
+            l("#B", Kind::Result, 5, "R3"),
         ]);
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].kind, Kind::Approval);
         assert_eq!(out[0].run.as_deref(), Some("R2"));
-        assert_eq!(out[0].at, l(Kind::Working, 10, "").at);
+        assert_eq!(out[0].at, l("", Kind::Working, 10, "").at);
         assert_eq!(out[1].kind, Kind::Result);
     }
 

@@ -55,13 +55,13 @@ export function ScreenSlot({ slot, route, active }: ScreenProps & { slot: string
 
   if (views.error)
     return (
-      <div className="px-6 py-4">
+      <div className="px-screen-x py-4">
         <ErrorLine onRetry={views.reload} retryLabel={t('common.retry')}>
           {t('common.load_failed')}: {views.error}
         </ErrorLine>
       </div>
     )
-  if (!views.data) return <SkeletonList className="px-6 py-4" rows={6} />
+  if (!views.data) return <SkeletonList className="px-screen-x py-4" rows={6} />
   if (!view) return <EmptyState icon={<Puzzle />} title={t('plugins.view.none')} />
   const frame = <SlotFrame view={view} route={route} active={active} context={context} slotViews={api} />
 
@@ -86,13 +86,13 @@ function SlotFrame({ view, route, active, context, slotViews }: { view: PluginVi
   const frame = useLatest('plugins.frame', { id: view.plugin, view: view.id }, { active, scopes: ['plugins', 'settings'] })
   if (frame.error)
     return (
-      <div className="px-6 py-4">
+      <div className="px-screen-x py-4">
         <ErrorLine onRetry={frame.reload} retryLabel={t('common.retry')}>
           {frame.error}
         </ErrorLine>
       </div>
     )
-  if (!frame.data) return <SkeletonList className="px-6 py-4" rows={6} />
+  if (!frame.data) return <SkeletonList className="px-screen-x py-4" rows={6} />
   if (fixtureMode && !frame.data.builtin) return <EmptyState icon={<Puzzle />} title={view.label} description={t('plugins.frame_fixture')} />
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-plugin-view={view.key}>

@@ -70,7 +70,7 @@ export function KanbanColumn({
         }
       }}
     >
-      <header className="flex h-9 shrink-0 items-center gap-2 px-2.5">
+      <header className="flex h-8 shrink-0 items-center gap-2 px-2.5">
         {tone ? <Dot tone={tone} /> : null}
         <h3 className="truncate text-sub font-semibold text-ink">{title}</h3>
         {count !== undefined ? <span className="text-meta tabular-nums text-ink2">{count}</span> : null}

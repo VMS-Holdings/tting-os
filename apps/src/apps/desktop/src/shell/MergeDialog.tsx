@@ -1,11 +1,11 @@
 // 할 일 화면 밖에서 「할 일 합치기」를 누르면 뜨는 창: 할 일을 찾아 둘 이상 고르고 남길 것을 정해 합친다.
-import { Button, Checkbox, Dialog, DialogContent, ErrorLine, Input, Select, SkeletonList, cn } from '@tting-os/ui'
+import { Button, Dialog, DialogContent, ErrorLine, Input, Select, SkeletonList } from '@tting-os/ui'
 import { Search } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'
 import { shellMerge, useMerge } from '../parts/merge'
-import { StatusIcon, statusLabel } from '../parts/task'
-import { matchTasks, projectOf, visibleTasks } from '../screens/tasks/filter'
+import { TaskRow } from '../parts/task'
+import { matchTasks, visibleTasks } from '../screens/tasks/filter'
 import { useLatest } from './data'
 
 export function MergeDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -19,7 +19,7 @@ export function MergeDialog({ open, onOpenChange }: { open: boolean; onOpenChang
 function Picker({ close }: { close: () => void }) {
   const t = useT()
   const tasks = useLatest('app.tasks', {}, { scopes: ['tasks'] })
-  const m = useMerge()
+  const m = useMerge(true)
   const [q, setQ] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const all = React.useMemo(() => visibleTasks(tasks.data?.items ?? []), [tasks.data])
@@ -75,18 +75,7 @@ function Picker({ close }: { close: () => void }) {
         ) : shown.length === 0 ? (
           <div className="px-3 py-6 text-center text-sub text-ink2">{t(all.length ? 'tasks.empty' : 'tasks.none')}</div>
         ) : (
-          shown.map((i) => {
-            const on = m.picked.includes(i.ref)
-            const project = projectOf(i)
-            return (
-              <label key={i.ref} data-merge-row={i.ref} className={cn('flex min-h-10 cursor-default items-center gap-3 rounded-md px-3 py-2 hover:bg-hover', on && 'bg-selected')}>
-                <Checkbox checked={on} onCheckedChange={() => m.toggle(i.ref)} aria-label={i.title ?? i.ref} />
-                <StatusIcon status={i.status} />
-                <span className="min-w-0 flex-1 truncate text-sub text-ink">{i.title ?? t('tasks.untitled')}</span>
-                <span className="shrink-0 text-meta text-ink2">{[statusLabel(i.status ?? 'todo'), project].filter(Boolean).join(' · ')}</span>
-              </label>
-            )
-          })
+          shown.map((i) => <TaskRow key={i.ref} data-merge-row={i.ref} item={i} merge={m.cardProps(i)} />)
         )}
       </div>
     </DialogContent>

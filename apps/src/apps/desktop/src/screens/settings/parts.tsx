@@ -1,13 +1,13 @@
 // 설정 화면 부품: 페이지 머리, 행을 구분선으로 잇는 묶음, 복사할 수 있는 명령 한 줄.
 import * as React from 'react'
-import { cn, IconButton } from '@tting-os/ui'
+import { cn, IconButton, Section } from '@tting-os/ui'
 import { Copy } from 'lucide-react'
 import { t } from '../../i18n'
 import { copyText } from '../../shell/clipboard'
 
 export function SettingsPage({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <div className="mx-auto flex w-full max-w-page-form flex-col gap-6 px-6 py-8">
+    <div className="mx-auto flex w-full max-w-page-form flex-col gap-6 px-screen-x py-8">
       <div className="flex flex-col gap-1">
         <h1 className="text-title font-semibold text-ink">{title}</h1>
         {description ? <p className="text-sub text-ink2">{description}</p> : null}
@@ -18,19 +18,13 @@ export function SettingsPage({ title, description, children }: { title: string; 
 }
 
 export function SettingsSection({ title, description, actions, children }: { title?: string; description?: string; actions?: React.ReactNode; children: React.ReactNode }) {
+  const rows = <div className="divide-y divide-line rounded-lg border border-line bg-panel">{children}</div>
+  if (!title && !actions) return rows
   return (
-    <section className="flex flex-col gap-2">
-      {title || actions ? (
-        <div className="flex items-end gap-3">
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            {title ? <h2 className="text-sub font-medium text-ink2">{title}</h2> : null}
-            {description ? <p className="text-meta text-ink2">{description}</p> : null}
-          </div>
-          {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
-        </div>
-      ) : null}
-      <div className="divide-y divide-line rounded-xl border border-line bg-panel">{children}</div>
-    </section>
+    <Section title={title} actions={actions}>
+      {description ? <p className="mb-2 text-meta text-ink2">{description}</p> : null}
+      {rows}
+    </Section>
   )
 }
 
@@ -91,7 +85,7 @@ export function SettingsRow({
       {...rest}
       role="button"
       tabIndex={0}
-      className={cn('cursor-default first:rounded-t-xl last:rounded-b-xl hover:bg-hover focus-visible:-outline-offset-2', selected && 'bg-selected')}
+      className={cn('cursor-default first:rounded-t-lg last:rounded-b-lg hover:bg-hover focus-visible:-outline-offset-2', selected && 'bg-selected')}
       onClick={onClick}
       onKeyDown={(e) => {
         if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {

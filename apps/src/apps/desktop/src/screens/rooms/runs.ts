@@ -1,6 +1,6 @@
 // Run 상태 → 점 색 · 이름, Run A/B/C 이름표
 import type { Tone } from '@tting-os/ui'
-import type { Run, RunState } from '../../api-types'
+import type { LiveKind, Run, RunState } from '../../api-types'
 import { t } from '../../i18n'
 import { runLive } from './run-state'
 
@@ -9,7 +9,8 @@ export const runTone = (s: RunState): Tone =>
 
 export { runLive }
 
-export const runStateLabel = (s: RunState) => t(`chat.run_${s}`)
+/** 기다리는 Run 은 상태 이름 대신 표시(LiveBadge)가 말한다 */
+export const runStateLabel = (s: RunState) => (s === 'waiting' ? undefined : t(`chat.run_${s}`))
 
 /** 할 일 안 순번으로 Run A, B, C … */
 export function runLetters(runs: Run[]): Map<string, string> {
@@ -24,11 +25,14 @@ export function runLetters(runs: Run[]): Map<string, string> {
 
 export const runTitle = (r: Run) => (r.note ?? r.draft_title ?? r.id).split('\n')[0]!
 
+/** 내 답을 기다리는 표시. 도는 중인 것은 상태 이름이 이미 말한다 */
+export const waitingKind = (r: Run): LiveKind | null => (r.live && r.live !== 'working' ? r.live : null)
+
 /** 목록 칸 묶음 */
 export type RunGroup = 'live' | 'check' | 'done' | 'stopped'
 export function runGroup(r: Run): RunGroup {
+  if (waitingKind(r)) return 'check'
   if (runLive(r.state)) return 'live'
-  if (r.state === 'waiting' || r.pending_result || r.questions.length > 0) return r.state === 'stopped' || r.state === 'failed' ? 'stopped' : 'check'
   if (r.state === 'done') return 'done'
   return 'stopped'
 }

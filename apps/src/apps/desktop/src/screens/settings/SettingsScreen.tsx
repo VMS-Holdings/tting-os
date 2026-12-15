@@ -126,7 +126,7 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
         </nav>
         <ScrollArea className="flex-1">
           {settings.error && !settings.data ? (
-            <div className="mx-auto w-full max-w-page-form px-6 py-8">
+            <div className="mx-auto w-full max-w-page-form px-screen-x py-8">
               <ErrorLine onRetry={settings.reload} retryLabel={t('common.retry')}>
                 {settings.error}
               </ErrorLine>

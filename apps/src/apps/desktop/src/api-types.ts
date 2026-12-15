@@ -573,6 +573,9 @@ export interface Run {
   task_id: string
   task_ref?: string
   task_title?: string | null
+  task_status?: TaskStatus | null
+  /** 지금 붙는 표시 (`runs.list`). 도구 승인을 기다리는 것도 안다 */
+  live?: LiveKind | null
   session_id: string | null
   state: RunState
   origin: string

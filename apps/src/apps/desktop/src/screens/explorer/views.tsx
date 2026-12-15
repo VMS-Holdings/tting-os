@@ -4,7 +4,8 @@ import { Archive } from 'lucide-react'
 import * as React from 'react'
 import type { FolderRow, FolderTree, ProjectInfo, TaskStatus } from '../../api-types'
 import { ago, useT } from '../../i18n'
-import { StatusIcon, statusLabel } from '../../parts/task'
+import type { LiveKinds } from '../../parts/live'
+import { LiveBadge, liveLabel, StatusIcon, statusLabel, TaskRow } from '../../parts/task'
 import { projectStateKey } from '../../parts/place'
 import { kindLabel } from './dialogs'
 import { containerKey, isOpen, layout, step, type Cell, type Dir, type Entry, type Loc, type Model } from './model'
@@ -35,6 +36,7 @@ interface Shared {
   picking: Picking | null
   /** project 참조 → 받은 상태 · 작업 폴더 */
   projects: Map<string, ProjectInfo>
+  live: LiveKinds
   selected: string | null
   over: string | null
   onSelect: (key: string | null) => void
@@ -53,7 +55,7 @@ const TONE: Record<TaskStatus, FileTone> = { backlog: 'idle', todo: 'ink', in_pr
 
 /** 목록 보기에서 폴더 그림 대신 보이는 이모지 · 아이콘 */
 const Mark = ({ children }: { children: React.ReactNode }) => (
-  <span aria-hidden className="inline-flex h-4 w-5 items-center justify-center text-sub leading-none [&_svg]:size-4 [&_svg]:stroke-ink2">
+  <span aria-hidden className="-mx-0.75 inline-flex h-4 w-5 items-center justify-center text-sub leading-none [&_svg]:size-4 [&_svg]:stroke-ink2">
     {children}
   </span>
 )
@@ -83,7 +85,7 @@ function useLook(m: Model, archived: number, projects: Map<string, ProjectInfo>)
         label: e.task.title ?? t('explorer.untitled'),
         sub: statusLabel(s),
         kind: t('explorer.kind_task'),
-        glyph: (small) => <FileGlyph small={small} tone={TONE[s]} dashed={s === 'backlog'} />,
+        glyph: () => <FileGlyph tone={TONE[s]} dashed={s === 'backlog'} />,
         review: 0,
         updated: e.task.updated_at,
       }
@@ -211,6 +213,7 @@ export function IconsView(p: Shared & { saved: FolderTree['cells']; onCell: (ent
             const l = look(e)
             const target = p.targetOf(e)
             const pick = p.picking && e.type === 'task' ? { on: p.picking.has(e.task.ref), toggle: () => p.picking?.toggle(e.task.ref) } : null
+            const live = e.type === 'task' ? p.live.get(e.task.ref) : undefined
             const review = l.review ? <CountBadge n={l.review} tone="accent" /> : undefined
             return (
               <IconTile
@@ -219,10 +222,10 @@ export function IconsView(p: Shared & { saved: FolderTree['cells']; onCell: (ent
                 data-entry-type={e.type}
                 tabIndex={p.selected === e.key || (!p.selected && i === 0) ? 0 : -1}
                 cell={cells.get(e.key)}
-                aria-label={l.sub ? `${l.label}, ${l.sub}` : l.label}
+                aria-label={[l.label, l.sub, live && liveLabel(live)].filter(Boolean).join(', ')}
                 glyph={l.glyph(false)}
                 label={l.label}
-                sub={l.sub}
+                sub={live ? <LiveBadge kind={live} /> : l.sub}
                 badge={pick ? <PickMark on={pick.on} /> : review}
                 data-picked={pick ? pick.on : undefined}
                 selected={pick ? pick.on : p.selected === e.key}
@@ -252,33 +255,49 @@ export function ListView(p: Shared) {
     return keys[Math.max(0, Math.min(keys.length - 1, next))] ?? null
   }
   return (
-    <div className="mx-auto max-w-page-wide px-6 py-4">
+    <div className="mx-auto max-w-page-wide px-screen-x py-4">
       <Card className="p-1" data-list-view>
         {p.entries.map((e) => {
           const l = look(e)
           const pick = p.picking && e.type === 'task' ? { on: p.picking.has(e.task.ref), toggle: () => p.picking?.toggle(e.task.ref) } : null
+          const row = {
+            'data-entry': e.key,
+            'data-entry-type': e.type,
+            'data-picked': pick ? pick.on : undefined,
+            selected: pick ? pick.on : p.selected === e.key,
+            className: p.over === e.key ? 'bg-accent-soft' : undefined,
+            onClick: () => (pick ? (p.onSelect(e.key), pick.toggle()) : p.onSelect(e.key)),
+            onDoubleClick: () => !pick && p.onOpen(e),
+            onContextMenu: (ev: React.MouseEvent) => (p.picking ? ev.preventDefault() : p.onMenu(ev, e)),
+          }
+          const updated = <span className="w-16 text-right">{l.updated ? ago(l.updated) : ''}</span>
           return (
             <div key={e.key} {...dragProps(e, p.loc, p.picking)} {...p.dropProps(e.key, p.targetOf(e))}>
-              <ListRow
-                data-entry={e.key}
-                data-entry-type={e.type}
-                data-picked={pick ? pick.on : undefined}
-                leading={pick ? <PickMark on={pick.on} /> : l.glyph(true)}
-                title={l.label}
-                selected={pick ? pick.on : p.selected === e.key}
-                className={p.over === e.key ? 'bg-accent-soft' : undefined}
-                meta={
-                  <>
-                    {l.review ? <CountBadge n={l.review} tone="accent" /> : null}
-                    <span>{l.sub || l.kind}</span>
-                    <span className="w-16 text-right">{l.updated ? ago(l.updated) : ''}</span>
-                  </>
-                }
-                aria-label={`${l.label}, ${l.sub || l.kind}`}
-                onClick={() => (pick ? (p.onSelect(e.key), pick.toggle()) : p.onSelect(e.key))}
-                onDoubleClick={() => !pick && p.onOpen(e)}
-                onContextMenu={(ev) => (p.picking ? ev.preventDefault() : p.onMenu(ev, e))}
-              />
+              {e.type === 'task' ? (
+                <TaskRow
+                  item={e.task}
+                  live={p.live.get(e.task.ref)}
+                  trail={updated}
+                  merge={pick ? { checked: pick.on, keep: false, onToggle: pick.toggle } : undefined}
+                  {...row}
+                />
+              ) : (
+                <ListRow
+                  leading={l.glyph(true)}
+                  title={l.label}
+                  meta={
+                    <>
+                      {l.review ? <CountBadge n={l.review} tone="accent" /> : null}
+                      <span>{l.sub || l.kind}</span>
+                      {updated}
+                    </>
+                  }
+                  // 할 일 줄의 ⋯ 자리만큼 비워 시각을 한 줄로 맞춘다
+                  actions={<span className="size-6" />}
+                  aria-label={`${l.label}, ${l.sub || l.kind}`}
+                  {...row}
+                />
+              )}
             </div>
           )
         })}

@@ -42,7 +42,7 @@ export default function HelpScreen({ route }: ScreenProps) {
         <Docs doc={route.doc} />
       ) : (
         <ScrollArea className="flex-1">
-          <div className="mx-auto grid max-w-page-full grid-cols-2 items-start gap-4 px-6 py-5">
+          <div className="mx-auto grid max-w-page-full grid-cols-2 items-start gap-4 px-screen-x py-5">
             {SHORTCUT_GROUPS.map((g) => (
               <Card key={g.id}>
                 <CardHeader title={t(g.label)} />

@@ -9,7 +9,7 @@ test('My turn lists the same waiting work the heading does, plus mail, sign-in a
   await open(page, 'today')
   const turn = today(page).getByTestId('my-turn')
   await expect(turn.locator('[data-turn="approval"]')).toContainText('Automate ad billing report')
-  await expect(turn.locator('[data-turn="approval"]')).toContainText('Approval · Start a new Run')
+  await expect(turn.locator('[data-turn="approval"]')).toContainText('Start a new Run')
   const waiting = turn.locator('[data-turn="approval"], [data-turn="question"], [data-turn="result"]')
   await expect(waiting).toHaveCount(3)
   await expect(turn.locator('[data-turn="finish"]')).toContainText('Finish this task?')
@@ -61,7 +61,7 @@ test('a hundred pieces of knowledge stay one line in My turn and five in their o
 
 test("today's tasks put what is due first and show what each one waits for", async ({ page }) => {
   await open(page, 'today')
-  const rows = today(page).getByTestId('today-todo').getByRole('button')
+  const rows = today(page).getByTestId('today-todo').locator('[role="button"]')
   await expect(rows.first()).toContainText('Scope down Slack alert bot permissions')
   await expect(rows.first()).toContainText('Due today')
   await expect(rows.nth(1)).toContainText('ads-billing')

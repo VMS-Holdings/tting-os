@@ -1,4 +1,4 @@
-// 할 일 작업대 왼쪽 위: 제목 · 상태 · 담당자 · 기한 · 프로젝트 · 옮기기 · 고치기 · 자세히 · 지우기 + 끝낼지 묻는 배너
+// 할 일 작업대 왼쪽 위: 제목 · 지금 표시, 붙은 정보(TaskMeta 와 같은 차례, 여기서는 고칠 수 있다), 끝낼지 묻는 배너, 늘 보이는 동작 줄
 import {
   AlertDialog,
   Banner,
@@ -27,11 +27,12 @@ import {
   TabsList,
   TabsTrigger,
   Textarea,
+  cn,
 } from '@tting-os/ui'
 import { ArrowRightLeft, ExternalLink, Info, Mail, NotebookPen, Pencil, RefreshCw, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
-import { TASK_STATUSES, type ItemDetail, type TaskOrigin, type TaskStatus } from '../../api-types'
+import { type ItemDetail, type LiveKind, TASK_STATUSES, type TaskOrigin, type TaskStatus } from '../../api-types'
 import { ago, type MsgKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
@@ -39,14 +40,14 @@ import { pushUndoRef } from '../../shell/undo'
 import { ActivityList } from '../../parts/activity'
 import { FilesButton } from '../../parts/files'
 import { assigneeOf } from '../../parts/people'
-import { moveTask, statusLabel, StatusIcon, StatusName, updateTask } from '../../parts/task'
+import { LiveBadge, moveTask, PriorityName, statusLabel, StatusIcon, StatusName, TaskRef, updateTask } from '../../parts/task'
 import { AssigneeField, DueField, type FieldPatch, ProjectField } from '../../parts/task-fields'
-import { isLocalSource, refLabel, sourceName } from '../../parts/task-source'
+import { isLocalSource, projectOf, sourceName, topicOf } from '../../parts/task-source'
 import { WorkPlaceLine } from '../../parts/work-place'
 
 const WATCH_STATES: Record<string, MsgKey> = { wait: 'trigger.state_wait', pause: 'trigger.state_pause', done: 'trigger.state_done' }
 
-export function TaskHead({ detail, error, reload, compact }: { detail?: ItemDetail; error: string | null; reload: () => void; compact?: boolean }) {
+export function TaskHead({ detail, live, error, reload, compact }: { detail?: ItemDetail; live?: LiveKind; error: string | null; reload: () => void; compact?: boolean }) {
   const t = useT()
   const [editing, setEditing] = React.useState(false)
   const [confirmDelete, setConfirmDelete] = React.useState(false)
@@ -60,38 +61,57 @@ export function TaskHead({ detail, error, reload, compact }: { detail?: ItemDeta
     )
   const { item } = detail
   const ref = item.ref
-  const finishAsk = item.meta.finish_ask === true && item.status !== 'done'
+  // 소속은 프로젝트, 없으면 주제 (task-source 의 belongsIn)
+  const topic = projectOf(item) ? null : topicOf(item)
+  const finishAsk = !!item.meta.finish_ask && item.status !== 'done'
 
   const move = (status: TaskStatus) => void moveTask(item, status).then(reload)
   const save = (patch: FieldPatch) => void updateTask(item, patch).then(reload)
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto">
-      <div className="flex items-start gap-2 px-4 pt-3">
-        <div className="min-w-0 flex-1">
-          <h1 className={compact ? 'line-clamp-2 text-sub font-semibold text-ink' : 'text-body font-semibold text-ink'}>{item.title}</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink2">
-            <StatusName status={item.status} />
-            <span data-task-fields className="-mx-1.5 flex flex-wrap items-center">
-              <AssigneeField value={assigneeOf(item)} source={item.source} onChange={(assignee) => save({ assignee })} />
-              <DueField value={item.due} status={item.status} source={item.source} onChange={(due) => save({ due })} />
-              <ProjectField value={item.project} workspace={item.workspace} source={item.source} onChange={(project) => save({ project })} />
-            </span>
-            {refLabel(ref) ? <span className="font-mono">{ref}</span> : null}
-            {detail.live_runs.length ? <span>{t('chat.live_runs', { n: detail.live_runs.length })}</span> : null}
-            {detail.origin ? <OriginLink origin={detail.origin} /> : null}
-            {item.url ? (
-              <button type="button" className="inline-flex cursor-default items-center gap-1 hover:text-ink" onClick={() => void openUrl(item.url!)}>
-                <ExternalLink className="size-3" />
-                {isLocalSource(item.source) ? t('tasks.open_web') : sourceName(item.source)}
-              </button>
-            ) : null}
-          </div>
-          <WorkPlaceLine task={ref} className="mt-1" />
-          {item.body && !compact ? <p className="mt-1.5 line-clamp-2 text-meta text-ink2">{item.body.replace(/[*`]/g, '').replace(/^\s*[#>-]+\s*/gm, '').replace(/\s+/g, ' ').trim()}</p> : null}
+    <div data-task-head className="flex h-full min-h-0 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-1">
+        <div className="flex items-start gap-2">
+          <h1 className={cn('min-w-0 flex-1 font-semibold text-ink', compact ? 'line-clamp-2 text-sub' : 'text-body')}>{item.title}</h1>
+          <LiveBadge kind={live} />
         </div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink2">
+          <StatusName status={item.status} />
+          <PriorityName priority={item.priority_level} />
+          <span data-task-fields className="-mx-1.5 flex flex-wrap items-center">
+            <AssigneeField value={assigneeOf(item)} source={item.source} onChange={(assignee) => save({ assignee })} />
+            <DueField value={item.due} status={item.status} source={item.source} onChange={(due) => save({ due })} />
+            <ProjectField value={item.project} workspace={item.workspace} source={item.source} onChange={(project) => save({ project })} />
+          </span>
+          {topic ? <span>{topic}</span> : null}
+          {detail.origin ? <OriginLink origin={detail.origin} /> : null}
+          {item.url ? (
+            <button type="button" className="inline-flex cursor-default items-center gap-1 hover:text-ink" onClick={() => void openUrl(item.url!)}>
+              <ExternalLink className="size-3" />
+              {isLocalSource(item.source) ? t('tasks.open_web') : sourceName(item.source)}
+            </button>
+          ) : null}
+          <TaskRef value={ref} />
+        </div>
+        <WorkPlaceLine task={ref} className="mt-1" />
+        {item.body && !compact ? <p className="mt-1.5 line-clamp-2 text-meta text-ink2">{item.body.replace(/[*`]/g, '').replace(/^\s*[#>-]+\s*/gm, '').replace(/\s+/g, ' ').trim()}</p> : null}
       </div>
-      <div className="flex flex-wrap items-center gap-1 px-3 pt-2 pb-3">
+      {finishAsk ? (
+        <div className="shrink-0 px-4 py-1">
+          <Banner
+            tone="accent"
+            title={t('chat.finish_ask')}
+            actions={
+              <Button size="sm" variant="primary" onClick={() => void act('app.finish', { ref }).then((r) => r && reload())}>
+                {t('common.done')}
+              </Button>
+            }
+          >
+            {t('chat.finish_ask_hint')}
+          </Banner>
+        </div>
+      ) : null}
+      <div data-task-actions className="flex shrink-0 flex-wrap items-center gap-1 px-3 pt-1 pb-2">
         <Menu>
           <MenuTrigger asChild>
             <Button size="sm" variant="ghost">
@@ -126,21 +146,6 @@ export function TaskHead({ detail, error, reload, compact }: { detail?: ItemDeta
           <Trash2 />
         </IconButton>
       </div>
-      {finishAsk ? (
-        <div className="px-4 pb-3">
-          <Banner
-            tone="accent"
-            title={t('chat.finish_ask')}
-            actions={
-              <Button size="sm" variant="primary" onClick={() => void act('app.finish', { ref }).then((r) => r && reload())}>
-                {t('common.done')}
-              </Button>
-            }
-          >
-            {t('chat.finish_ask_hint')}
-          </Banner>
-        </div>
-      ) : null}
       <EditDialog open={editing} onOpenChange={setEditing} detail={detail} onSaved={reload} />
       <AlertDialog
         open={confirmDelete}

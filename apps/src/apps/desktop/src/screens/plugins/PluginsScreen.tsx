@@ -99,7 +99,7 @@ export default function PluginsScreen({ route, active }: ScreenProps) {
         <PluginDetail entry={selected} actions={actions} repo={catalog.data?.registry.repo} onSaved={list.reload} />
       ) : (
         <ScrollArea className="flex-1">
-          <div className="mx-auto flex w-full max-w-page-wide flex-col gap-5 px-6 py-6">
+          <div className="mx-auto flex w-full max-w-page-wide flex-col gap-5 px-screen-x py-6">
             <Input icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('plugins.search')} aria-label={t('plugins.search')} />
             {list.data?.dev ? <Banner tone="warn">{t('plugins.dev_banner')}</Banner> : null}
             {reg?.stale ? <Banner tone="warn">{t('plugins.registry_stale')}</Banner> : null}
@@ -136,14 +136,11 @@ function PluginGrid({ entries, actions }: { entries: Entry[]; actions: ReturnTyp
         const items = entries.filter((e) => ((CATEGORIES as readonly string[]).includes(e.category) ? e.category === cat : cat === 'other'))
         if (!items.length) return null
         return (
-          <section key={cat} className="flex flex-col gap-2">
-            <h2 className="text-heading font-semibold text-ink">{t(`plugins.category.${cat}`)}</h2>
-            <div className="grid grid-cols-2 gap-2">
-              {items.map((e) => (
-                <PluginCard key={e.id} entry={e} actions={actions} />
-              ))}
-            </div>
-          </section>
+          <Section key={cat} title={t(`plugins.category.${cat}`)} count={items.length} bodyClassName="grid grid-cols-2 gap-2">
+            {items.map((e) => (
+              <PluginCard key={e.id} entry={e} actions={actions} />
+            ))}
+          </Section>
         )
       })}
     </>
@@ -224,7 +221,7 @@ function PluginDetail({ entry, actions, repo, onSaved }: { entry: Entry; actions
   const screens = p?.builtin ? (p.screens ?? []).map((s) => (s === 'explorer' ? t('shell.view_explorer') : tKey(`shell.nav_${s}`))) : p?.menu ? [p.menu.label] : []
   return (
     <ScrollArea className="flex-1">
-      <div className="mx-auto flex w-full max-w-page-wide flex-col gap-6 px-6 py-6">
+      <div className="mx-auto flex w-full max-w-page-wide flex-col gap-6 px-screen-x py-6">
         <div>
           <Button variant="ghost" size="sm" onClick={() => go({ screen: 'plugins' })}>
             <ArrowLeft />

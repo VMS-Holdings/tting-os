@@ -1,4 +1,4 @@
-// 할 일: 한 줄에 개수 · 거르기(상태 · 주제 · 담당자 · 기한 · 프로젝트 · 검색) · 보기 전환과 공통 단추, 그 아래 보기 자리 `tasks.view`.
+// 할 일: 한 줄에 제목 · 개수 · 거르기(상태 · 주제 · 담당자 · 기한 · 프로젝트 · 검색) · 보기 전환과 공통 단추, 그 아래 보기 자리 `tasks.view`.
 // 내장 보드 · 목록도 플러그인 보기 칸으로 그린다 (04 §5-2).
 import {
   Button,
@@ -28,6 +28,7 @@ import { usePluginDrag } from '../../parts/plugin-drag'
 import { PluginFrame } from '../../parts/plugin-frame'
 import { Screen } from '../../parts/screen'
 import { StatusName, statusLabel } from '../../parts/task'
+import { projectOf, topicOf } from '../../parts/task-source'
 import { slotChoices, ViewChooser } from '../../parts/view-chooser'
 import { useWaitingCommand } from '../../shell/actions'
 import { act, useLatest } from '../../shell/data'
@@ -35,7 +36,7 @@ import { BOARD_VIEW, go, type ScreenProps } from '../../shell/nav'
 import { pushUndo } from '../../shell/undo'
 import { useWorkspace } from '../../shell/workspace'
 import { slotTabs } from '../plugins/model'
-import { DUE_FILTERS, dueFilterOf, dueMatches, type DueFilter, matchTasks, projectOf, REQUESTS, tabOf, topicOf, visibleTasks, type TaskTab } from './filter'
+import { DUE_FILTERS, dueFilterOf, dueMatches, type DueFilter, matchTasks, REQUESTS, tabOf, visibleTasks, type TaskTab } from './filter'
 
 const SLOT = 'tasks.view'
 const VIEW_KEY = 'tting-os.tasks.view'
@@ -165,6 +166,7 @@ export default function TasksScreen({ route, active }: ScreenProps) {
       data-tasks-bar
       title={t('tasks.title')}
       head="float"
+      description={tasks.data ? <span data-testid="tasks-count">{t('tasks.count', { n: shownCount })}</span> : undefined}
       lead={
         dropping ? (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -174,9 +176,6 @@ export default function TasksScreen({ route, active }: ScreenProps) {
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-            <span data-testid="tasks-count" className="shrink-0 pr-1 text-meta tabular-nums text-ink2">
-              {t('tasks.count', { n: shownCount })}
-            </span>
             <FilterMenu
               label={t('tasks.status')}
               value={tab}
@@ -240,7 +239,7 @@ export default function TasksScreen({ route, active }: ScreenProps) {
       }
     >
       {tasks.error ? (
-        <div className="px-6 pt-3">
+        <div className="px-screen-x pt-3">
           <ErrorLine onRetry={tasks.reload} retryLabel={t('common.retry')}>
             {t('common.load_failed')}: {tasks.error}
           </ErrorLine>
@@ -371,13 +370,13 @@ function PluginViewFrame({ view, active, context }: { view: PluginView; active: 
   const route = React.useMemo(() => ({ screen: 'tasks', view: view.key }), [view.key])
   if (frame.error)
     return (
-      <div className="px-6 py-4">
+      <div className="px-screen-x py-4">
         <ErrorLine onRetry={frame.reload} retryLabel={t('common.retry')}>
           {frame.error}
         </ErrorLine>
       </div>
     )
-  if (!frame.data) return <SkeletonList className="px-6 py-4" rows={6} />
+  if (!frame.data) return <SkeletonList className="px-screen-x py-4" rows={6} />
   if (fixtureMode && !frame.data.builtin) return <EmptyState icon={<Puzzle />} title={view.label} description={t('plugins.frame_fixture')} />
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-plugin-view={view.key}>

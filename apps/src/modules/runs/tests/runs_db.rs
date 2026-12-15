@@ -571,7 +571,7 @@ async fn live_lists_one_line_per_task_in_its_workspace() {
         return;
     };
     let t = task(&e.ctx, "정산 보고서").await;
-    let (a, _b) = two_runs(&e, &t).await;
+    let (a, b) = two_runs(&e, &t).await;
     let rpc = tting_os_runs::rpc(e.ctx.clone());
     let live = |ws: &'static str| {
         let rpc = &rpc;
@@ -604,4 +604,24 @@ async fn live_lists_one_line_per_task_in_its_workspace() {
     let each = tting_os_runs::live_entries(&e.ctx, ws).await.unwrap();
     assert_eq!(each.len(), 2);
     assert!(each.iter().all(|l| l.since.is_some()));
+
+    // Run 목록도 같은 표시와 할 일의 상태를 준다
+    let marks = || async {
+        let v = rpc
+            .call("runs.list", json!({ "task": format!("#{t}") }))
+            .await;
+        let items = v.unwrap()["items"].as_array().unwrap().clone();
+        let of = |id: &str| items.iter().find(|r| r["id"] == id).unwrap().clone();
+        (of(&a.id), of(&b.id))
+    };
+    let (ra, rb) = marks().await;
+    assert_eq!(ra["live"], "result");
+    assert_eq!(rb["live"], "working");
+    assert_eq!(ra["task_title"], "정산 보고서");
+    assert_eq!(ra["task_status"], "in_progress");
+
+    let done = json!({"run": a.id});
+    rpc.call("runs.accept", done).await.unwrap();
+    assert_eq!(marks().await.0["live"], "working");
+    assert_eq!(live("default").await[0]["kind"], "working");
 }

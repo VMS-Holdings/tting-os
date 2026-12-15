@@ -1,16 +1,15 @@
 // 왼쪽 대화 목록의 줄: 대화 세션 + 아직 대화는 없지만 Run 이 있거나 지금 열어 둔 할 일 방
 import type { Run, Session, TaskStatus } from '../../api-types'
-import { runLive } from './run-state'
 
 /** `title`: 할 일 방이면 그 할 일의 제목, 자유 대화면 처음 보낸 글 */
-export type Room = Pick<Session, 'id' | 'kind' | 'task_ref' | 'task_title' | 'task_status' | 'date' | 'title' | 'model' | 'last_at' | 'busy'>
+export type Room = Pick<Session, 'id' | 'kind' | 'task_ref' | 'task_title' | 'task_status' | 'date' | 'title' | 'model' | 'last_at'>
 
 const day = (iso: string) => {
   const d = new Date(iso)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-const taskRoom = (ref: string, title: string | null, status: TaskStatus | null, at: string, model: string | null, busy: boolean): Room => ({
+const taskRoom = (ref: string, title: string | null, status: TaskStatus | null, at: string, model: string | null): Room => ({
   id: `task:${ref}`,
   kind: 'app',
   task_ref: ref,
@@ -20,7 +19,6 @@ const taskRoom = (ref: string, title: string | null, status: TaskStatus | null, 
   title,
   model,
   last_at: at,
-  busy,
 })
 
 export function roomList(sessions: Session[], runs: Run[], open: { ref: string; title: string | null; status: TaskStatus | null; at: string } | null): Room[] {
@@ -29,9 +27,9 @@ export function roomList(sessions: Session[], runs: Run[], open: { ref: string; 
   for (const r of [...runs].sort((a, b) => b.updated_at.localeCompare(a.updated_at))) {
     if (!r.task_ref || !r.task_title || has.has(r.task_ref)) continue
     has.add(r.task_ref)
-    out.push(taskRoom(r.task_ref, r.task_title, null, r.updated_at, r.model, runLive(r.state)))
+    out.push(taskRoom(r.task_ref, r.task_title, r.task_status ?? null, r.updated_at, r.model))
   }
-  if (open && !has.has(open.ref)) out.push(taskRoom(open.ref, open.title, open.status, open.at, null, false))
+  if (open && !has.has(open.ref)) out.push(taskRoom(open.ref, open.title, open.status, open.at, null))
   return out
 }
 

@@ -1,30 +1,28 @@
 // 오늘: 왼쪽 「내 차례」 · 오늘 할 일 · 확인할 지식, 오른쪽 일정 · 기다리는 중 · 스크럼. 새 할 일은 셸이 아래에 띄운 입력으로 적는다.
 // 처음 켰을 때는 「시작하기」 네 단계가 먼저 보인다. 보드는 할 일 탭에만 있다.
-import { Button, Card, Dot, EmptyState, ErrorLine, IconButton, ListRow, ScrollArea, Section, Segmented, SkeletonList, cn } from '@tting-os/ui'
+import { Button, Card, EmptyState, ErrorLine, IconButton, ListRow, ScrollArea, Section, Segmented, SkeletonList, cn } from '@tting-os/ui'
 import { RefreshCw } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
-import type { Agenda, AgendaItem, Item, LiveKind, TurnItem } from '../../api-types'
+import type { Agenda, AgendaItem, Item, TurnItem } from '../../api-types'
 import { getLang, hhmm, t as tt, useT } from '../../i18n'
-import { isOverdue } from '../../parts/due'
+import { changesLive, type LiveKinds, useLiveKinds } from '../../parts/live'
 import { Screen } from '../../parts/screen'
 import { ScrumEditor } from '../../parts/scrum'
-import { LiveBadge, sourceName, StatusIcon } from '../../parts/task'
-import { dueText } from '../../parts/task-fields'
+import { sourceName, TaskRow } from '../../parts/task'
 import { shellAction } from '../../shell/actions'
 import { act, useLatest, useServerEvent } from '../../shell/data'
-import { CONNECTIONS, go, type ScreenProps, taskRoute } from '../../shell/nav'
+import { CONNECTIONS, go, type ScreenProps } from '../../shell/nav'
 import { pushUndoRef } from '../../shell/undo'
 import { CheckSection } from './Checks'
 import { GettingStarted } from './GettingStarted'
 import { MyTurnSection } from './MyTurn'
-import { agendaDetail, isPast, openTurns, projectName, toCheck } from './today'
+import { agendaDetail, isPast, openTurns, toCheck } from './today'
 
 const POLL_MS = 30_000
 const AGENDA_POLL_MS = 5 * 60_000
-/** 「내 차례」가 바뀌는 `changed` 범위와 대화 이벤트 */
+/** 「내 차례」가 바뀌는 `changed` 범위 */
 const TURN_SCOPES = ['tasks', 'runs', 'outputs', 'accounts', 'notices']
-const CHAT_EVENTS: ReadonlySet<string> = new Set(['approval', 'approval_answered', 'done', 'closed'])
 
 /** 기다린 동안: `15시간째` */
 function since(iso: string | null): string {
@@ -37,18 +35,18 @@ export default function TodayScreen({ active }: ScreenProps) {
   const t = useT()
   const today = useLatest('app.today', {}, { active, scopes: ['tasks', 'scrum'] })
   const turn = useLatest('app.my_turn', {}, { active, scopes: TURN_SCOPES, pollMs: POLL_MS })
-  const live = useLatest('runs.live', {}, { active, scopes: ['tasks', 'runs'] })
+  const live = useLiveKinds(active)
   const pending = useLatest('knowledge.pending', {}, { active, scopes: ['knowledge'] })
   const agenda = useLatest('app.agenda', {}, { active, scopes: ['accounts'], pollMs: AGENDA_POLL_MS })
   const setup = useLatest('app.setup', {}, { active, scopes: ['tasks', 'accounts', 'projects', 'agents', 'settings'] })
   useServerEvent((e) => {
-    if (e.kind === 'run' || (e.kind === 'chat' && CHAT_EVENTS.has(e.data.type))) (turn.reload(), live.reload())
+    if (changesLive(e)) turn.reload()
   })
   const [dismissed, setDismissed] = React.useState<string[]>([])
   const checkRef = React.useRef<HTMLDivElement>(null)
 
   const reload = () => {
-    for (const q of [today, turn, live, pending, agenda, setup]) q.reload()
+    for (const q of [today, turn, pending, agenda, setup]) q.reload()
   }
   const finish = async (i: TurnItem) => {
     if (!i.task || (await act('app.finish', { ref: i.task })) === undefined) return
@@ -62,7 +60,6 @@ export default function TodayScreen({ active }: ScreenProps) {
 
   const d = today.data
   const check = toCheck(pending.data)
-  const liveOf = React.useMemo(() => new Map((live.data?.items ?? []).flatMap((l) => (l.ref ? [[l.ref, l.kind] as const] : []))), [live.data])
   const starting = setup.data?.show ? setup.data : null
   // 처음 켠 채 할 일이 아직 없으면 빈 묶음들을 늘어놓지 않는다. 처음 켰는지 알기 전에도 그리지 않는다
   const bare = starting ? !starting.steps.task : !setup.data && !setup.error
@@ -79,7 +76,7 @@ export default function TodayScreen({ active }: ScreenProps) {
       }
     >
       <ScrollArea className="flex-1">
-        <div className="flex flex-col gap-5 px-6 pt-4 pb-float-clear">
+        <div className="flex flex-col gap-5 px-screen-x pt-4 pb-float-clear">
           {today.error || turn.error ? <ErrorLine onRetry={reload} retryLabel={t('common.retry')}>{t('common.load_failed')}</ErrorLine> : null}
           {starting ? <GettingStarted state={starting} onClose={() => void closeSetup()} /> : null}
           {bare ? null : (
@@ -95,7 +92,7 @@ export default function TodayScreen({ active }: ScreenProps) {
                   onFinish={(i) => void finish(i)}
                   onDismiss={(i) => setDismissed((x) => [...x, i.subject])}
                 />
-                <TodoSection items={d?.todo.items ?? (today.error ? [] : undefined)} total={d?.todo.total ?? 0} liveOf={liveOf} />
+                <TodoSection items={d?.todo.items ?? (today.error ? [] : undefined)} total={d?.todo.total ?? 0} live={live} />
                 {check.entries.length ? (
                   <div ref={checkRef} className="min-w-0 scroll-mt-4">
                     <CheckSection entries={check.entries} reload={pending.reload} />
@@ -104,7 +101,7 @@ export default function TodayScreen({ active }: ScreenProps) {
               </div>
               <div className="col-span-4 flex min-w-0 flex-col gap-5">
                 <AgendaSection data={agenda.data} failed={!!agenda.error} />
-                <WaitingSection items={d?.waiting ?? (today.error ? [] : undefined)} />
+                <WaitingSection items={d?.waiting ?? (today.error ? [] : undefined)} live={live} />
                 <ScrumSection initial={d?.scrum} />
               </div>
             </div>
@@ -116,7 +113,7 @@ export default function TodayScreen({ active }: ScreenProps) {
 }
 
 /** 오늘 할 일: 기한이 오늘이거나 지난 것, 진행 중, 그다음 우선순위 순 (서버가 줄여 준다) */
-function TodoSection({ items, total, liveOf }: { items: Item[] | undefined; total: number; liveOf: Map<string, LiveKind> }) {
+function TodoSection({ items, total, live }: { items: Item[] | undefined; total: number; live: LiveKinds }) {
   const t = useT()
   return (
     <Section title={t('today.todo')} count={items ? total : undefined}>
@@ -134,32 +131,7 @@ function TodoSection({ items, total, liveOf }: { items: Item[] | undefined; tota
             }
           />
         ) : null}
-        {items?.map((it) => {
-          const where = projectName(it.project) ?? (typeof it.meta.topic === 'string' ? it.meta.topic : null)
-          return (
-            <ListRow
-              key={it.ref}
-              leading={<StatusIcon status={it.status} />}
-              title={it.title ?? t('tasks.untitled')}
-              subtitle={
-                where || it.due ? (
-                  <span className="inline-flex min-w-0 items-center gap-1.5">
-                    {where ? <span className="truncate">{where}</span> : null}
-                    {where && it.due ? <span aria-hidden>·</span> : null}
-                    {it.due ? (
-                      <span className="inline-flex shrink-0 items-center gap-1">
-                        {isOverdue(it) ? <Dot tone="danger" label={t('common.overdue')} /> : null}
-                        {dueText(it.due)}
-                      </span>
-                    ) : null}
-                  </span>
-                ) : undefined
-              }
-              meta={<LiveBadge kind={liveOf.get(it.ref)} />}
-              onClick={() => go(taskRoute(it.ref))}
-            />
-          )
-        })}
+        {items?.map((it) => <TaskRow key={it.ref} item={it} live={live.get(it.ref)} />)}
         {items && total > items.length ? (
           <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => go({ screen: 'tasks' })} data-testid="today-todo-all">
             {t('today.todo_all', { n: total })}
@@ -213,20 +185,14 @@ function waitingFor(w: Item): string | null {
   return w.source === 'app' || w.source === 'manual' ? null : sourceName(w.source)
 }
 
-function WaitingSection({ items }: { items: Item[] | undefined }) {
+function WaitingSection({ items, live }: { items: Item[] | undefined; live: LiveKinds }) {
   const t = useT()
   return (
     <Section title={t('today.waiting')} count={items?.length}>
       <Card className="p-1" data-testid="today-waiting">
         {items && items.length === 0 ? <EmptyState compact title={t('today.waiting_empty')} /> : null}
         {items?.map((w) => (
-          <ListRow
-            key={w.ref}
-            leading={<Dot tone="idle" label={t('today.waiting')} />}
-            title={w.title ?? t('tasks.untitled')}
-            subtitle={[waitingFor(w), since(w.updated_at)].filter(Boolean).join(' · ')}
-            onClick={() => go(taskRoute(w.ref))}
-          />
+          <TaskRow key={w.ref} size="sm" item={w} live={live.get(w.ref)} note={[waitingFor(w), since(w.updated_at)].filter(Boolean).join(' · ')} />
         ))}
       </Card>
     </Section>

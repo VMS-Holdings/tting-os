@@ -149,6 +149,7 @@ mod tests {
             run: Some("R1".into()),
             session: Some("S1".into()),
             approval: None,
+            waiting: false,
         }
     }
 

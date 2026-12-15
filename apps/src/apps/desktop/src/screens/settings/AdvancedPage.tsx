@@ -29,7 +29,7 @@ export function AdvancedPage() {
   return (
     <SettingsPage title={t('settings.menu.advanced')} description={t('settings.advanced.description')}>
       {restart ? (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-warn px-4 py-3">
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-warn px-4 py-3">
           <p className="text-sub text-ink">{t('settings.advanced.restart_required')}</p>
           <Button
             size="sm"

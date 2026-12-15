@@ -245,7 +245,7 @@ export const RUNS: Run[] = [
     note: 'Build the campaign dashboard conversion rate card mockup in HTML. Add a data-anchor to each section.',
     preview: '/Users/alex/.tting/runs/R4003/preview.html',
     summary: 'Made two versions of the conversion rate card. Leave comments and I\'ll apply them.',
-    waiting_for: 'Comments on mockup',
+    waiting_for: 'answer',
     updated_at: iso(65),
   }),
   run('R4004', 'T1006', 'S3004', 'failed', {

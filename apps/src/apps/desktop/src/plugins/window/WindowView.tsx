@@ -1,13 +1,13 @@
 // 내장 window 의 할 일 보기(목록 · 보드). 외부 플러그인처럼 칸 안만 그리고 앱 자료는 host 로만 받는다.
-import { Button, Card, Checkbox, EmptyState, ErrorLine, Input, KanbanColumn, ListRow, ScrollArea, Section, SkeletonList, cn } from '@tting-os/ui'
+import { Button, Card, EmptyState, ErrorLine, Input, KanbanColumn, ScrollArea, Section, SkeletonList, cn } from '@tting-os/ui'
 import { ListChecks, Plus } from 'lucide-react'
 import * as React from 'react'
-import { BOARD_COLUMNS, TASK_STATUSES, type Item, type LiveKind, type LiveTask, type TaskStatus } from '../../api-types'
+import { BOARD_COLUMNS, TASK_STATUSES, type Item, type LiveTask, type TaskStatus } from '../../api-types'
 import { ago, t, useT } from '../../i18n'
-import { type MergeCard, MergeBar, useMerge } from '../../parts/merge'
-import { LiveBadge, StatusIcon, statusLabel, StatusName, TaskCard, TaskMenu, TaskMeta, type TaskOps } from '../../parts/task'
+import { type LiveKinds, liveKinds } from '../../parts/live'
+import { MergeBar, useMerge } from '../../parts/merge'
+import { statusLabel, StatusName, TaskCard, type TaskOps, TaskRef, TaskRow } from '../../parts/task'
 import { dueFilterOf, inTab, matchTasks, tabOf, visibleTasks } from '../../screens/tasks/filter'
-import { refLabel } from '../../parts/task-source'
 import { shellAction, useCommand } from '../../shell/actions'
 import * as bridge from './bridge'
 
@@ -50,7 +50,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
   const tr = useT()
   const [items, setItems] = React.useState<Item[] | null>(null)
   const [error, setError] = React.useState<string | null>(null)
-  const [live, setLive] = React.useState<Map<string, LiveKind>>(new Map())
+  const [live, setLive] = React.useState<LiveKinds>(new Map())
   const merge = useMerge()
   useCommand('merge', merge.start)
   const workspace = context?.workspace ?? null
@@ -66,7 +66,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
     // 카드 표시(승인 대기 · 결과 확인 · 작업 중)는 없어도 목록은 보인다
     bridge
       .host<{ items: LiveTask[] }>('runs.live', workspace ? { workspace } : {})
-      .then((r) => my === seq.current && setLive(new Map(r.items.flatMap((l) => (l.ref ? [[l.ref, l.kind] as const] : [])))))
+      .then((r) => my === seq.current && setLive(liveKinds(r.items)))
       .catch(() => {})
   }, [workspace, requests])
   React.useEffect(load, [load, tick])
@@ -84,16 +84,16 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
 
   if (error)
     return (
-      <div className="px-6 py-4">
+      <div className="px-screen-x py-4">
         <ErrorLine onRetry={load} retryLabel={tr('common.retry')}>
           {tr('common.load_failed')}: {error}
         </ErrorLine>
       </div>
     )
-  if (!items) return <SkeletonList className="px-6 py-4" rows={8} />
+  if (!items) return <SkeletonList className="px-screen-x py-4" rows={8} />
 
   const bar = merge.on ? (
-    <div className="px-6 pt-3">
+    <div className="px-screen-x pt-3">
       <MergeBar m={merge} items={all} onDone={load} merge={mergeVia} />
     </div>
   ) : null
@@ -124,7 +124,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
     return (
       <div className="flex h-full min-h-0 flex-col">
         {bar}
-        <div className={cn('grid min-h-0 flex-1 gap-2 px-6 py-4', tab === 'all' ? 'grid-cols-5' : 'max-w-page-read grid-cols-1')}>
+        <div className={cn('grid min-h-0 flex-1 gap-2 px-screen-x py-4', tab === 'all' ? 'grid-cols-5' : 'max-w-page-read grid-cols-1')}>
           {(tab === 'all' ? BOARD_COLUMNS : [tab]).map((col) => {
             const list = shown.filter((i) => i.status === col)
             return (
@@ -143,7 +143,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
                     item={it}
                     merge={merge.cardProps(it)}
                     ops={ops}
-                    extra={<LiveBadge kind={live.get(it.ref)} className="mt-1.5" />}
+                    live={live.get(it.ref)}
                     onDragStart={() => bridge.dragStart(it.title ?? it.ref, it.ref)}
                   />
                 ))}
@@ -166,7 +166,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
   return (
     <ScrollArea className="h-full">
       {bar}
-      <div className="mx-auto flex max-w-page-wide flex-col gap-4 px-6 pt-5 pb-float-clear">
+      <div className="mx-auto flex max-w-page-wide flex-col gap-4 px-screen-x pt-5 pb-float-clear">
         {(tab === 'all' ? TASK_STATUSES : [tab]).map((col) => {
           const list = shown.filter((i) => i.status === col)
           if (!list.length) return null
@@ -174,7 +174,25 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
             <Section key={col} title={<StatusName status={col} />} count={list.length}>
               <Card className="p-1">
                 {list.map((it) => (
-                  <TaskRow key={it.ref} item={it} merge={merge.cardProps(it)} live={live.get(it.ref)} />
+                  <TaskRow
+                    key={it.ref}
+                    item={it}
+                    live={live.get(it.ref)}
+                    trail={
+                      <>
+                        <TaskRef value={it.ref} />
+                        <span className="w-16 text-right">{ago(it.updated_at)}</span>
+                      </>
+                    }
+                    merge={merge.cardProps(it)}
+                    ops={ops}
+                    draggable={!merge.on}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('application/x-tting-os-ref', it.ref)
+                      e.dataTransfer.effectAllowed = 'move'
+                      bridge.dragStart(it.title ?? it.ref, it.ref)
+                    }}
+                  />
                 ))}
               </Card>
             </Section>
@@ -182,49 +200,6 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
         })}
       </div>
     </ScrollArea>
-  )
-}
-
-/** 목록 한 줄: 제목 · 메타 · ref · 갱신 · ⋯. 칸 밖(상태 탭)으로 끌 수 있다 */
-function TaskRow({ item, merge, live }: { item: Item; merge?: MergeCard; live?: LiveKind }) {
-  const tr = useT()
-  return (
-    <div
-      draggable={!merge}
-      onDragStart={(e) => {
-        e.dataTransfer.setData('application/x-tting-os-ref', item.ref)
-        e.dataTransfer.effectAllowed = 'move'
-        bridge.dragStart(item.title ?? item.ref, item.ref)
-      }}
-    >
-      <ListRow
-        leading={
-          merge ? (
-            <span onClick={(e) => e.stopPropagation()}>
-              <Checkbox checked={merge.checked} onCheckedChange={merge.onToggle} aria-label={item.title ?? item.ref} />
-            </span>
-          ) : (
-            <StatusIcon status={item.status} />
-          )
-        }
-        selected={merge?.keep}
-        title={item.title ?? tr('tasks.untitled')}
-        subtitle={
-          <span className="inline-flex min-w-0 items-center gap-2">
-            <TaskMeta item={item} />
-          </span>
-        }
-        meta={
-          <>
-            <LiveBadge kind={live} />
-            {refLabel(item.ref) ? <span className="font-mono text-min">{item.ref}</span> : null}
-            <span className="w-16 text-right">{ago(item.updated_at)}</span>
-          </>
-        }
-        actions={merge ? undefined : <TaskMenu item={item} ops={ops} />}
-        onClick={() => (merge ? merge.onToggle() : ops.open(item))}
-      />
-    </div>
   )
 }
 

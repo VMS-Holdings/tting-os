@@ -1,14 +1,15 @@
 // 대화 탭(할 일 방)과 일반 대화(할 일 없는 대화 · 터미널 세션)가 같이 쓰는 화면: 맨 위 제목 줄, 왼쪽 날짜별 목록, 오른쪽 할 일 작업대 또는 대화
-import { Button, Dot, EmptyState, ErrorLine, ListRow, ScrollArea, Section, SkeletonList } from '@tting-os/ui'
-import { Hash, MessageSquare, MessagesSquare, Plus, SquareTerminal } from 'lucide-react'
+import { Button, EmptyState, ErrorLine, ListRow, PaneHead, ScrollArea, Section, SkeletonList } from '@tting-os/ui'
+import { MessageSquare, MessagesSquare, Plus, SquareTerminal } from 'lucide-react'
 import * as React from 'react'
-import type { Run, Session } from '../../api-types'
+import type { LiveKind, Run, Session } from '../../api-types'
 import { hhmm, localDay, shortDate, useT } from '../../i18n'
+import { type LiveKinds, useLiveKinds } from '../../parts/live'
 import { useChatEvents } from '../../parts/live-chat'
-import { refLabel } from '../../parts/task-source'
 import { FilesButton } from '../../parts/files'
 import { modelLabel } from '../../parts/models'
 import { Screen } from '../../parts/screen'
+import { LiveBadge, TaskRow } from '../../parts/task'
 import { shellAction } from '../../shell/actions'
 import { act, useLatest, useServerEvent } from '../../shell/data'
 import { useRoomChoices } from '../../shell/float'
@@ -44,6 +45,7 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
     if (e.kind === 'chat' && TURN_EVENTS.has(e.data.type)) rooms.reload()
   })
   const agents = useLatest('agents.overview', {}, { active })
+  const live = useLiveKinds(active)
 
   const newChat = async () => {
     const s = await act('chat.create', { model: agents.data?.system_models.conversation })
@@ -60,10 +62,10 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
   )
 
   let main: React.ReactNode
-  if (!free && route.task) main = <TaskBench key={route.task} taskRef={route.task} runId={route.run} seq={route.seq} active={active} />
+  if (!free && route.task) main = <TaskBench key={route.task} taskRef={route.task} live={live.get(route.task)} runId={route.run} seq={route.seq} active={active} />
   else if (free && route.session) {
     const s = rooms.data?.items.find((x) => x.id === route.session)
-    main = <FreeRoom key={route.session} id={route.session} meta={s} models={agents.data?.chat_models} seq={route.seq} active={active} onChanged={rooms.reload} />
+    main = <FreeRoom key={route.session} id={route.session} live={live.get(route.session)} meta={s} models={agents.data?.chat_models} seq={route.seq} active={active} onChanged={rooms.reload} />
   } else if (rooms.data && !rooms.data.items.length)
     main = (
       <div data-testid="rooms-none" className="h-full">
@@ -104,7 +106,7 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
       actions={free ? newChatButton('new-chat') : undefined}
     >
       <div className="flex min-h-0 flex-1">
-        <RoomList free={free} rooms={rooms.data?.items} runs={runs.data?.items} active={active} error={rooms.error} reload={rooms.reload} route={route} />
+        <RoomList free={free} rooms={rooms.data?.items} runs={runs.data?.items} live={live} active={active} error={rooms.error} reload={rooms.reload} route={route} />
         <div className="min-w-0 flex-1">{main}</div>
       </div>
     </Screen>
@@ -115,6 +117,7 @@ function RoomList({
   free,
   rooms: sessions,
   runs,
+  live,
   active,
   error,
   reload,
@@ -123,6 +126,7 @@ function RoomList({
   free: boolean
   rooms: Session[] | undefined
   runs: Run[] | undefined
+  live: LiveKinds
   active: boolean
   error: string | null
   reload: () => void
@@ -156,9 +160,9 @@ function RoomList({
           {free ? null : (
             <ListRow
               data-testid="room-new-task"
-              className="min-h-9 py-1.5 pr-2 pl-2"
+              size="sm"
               selected={!route.task}
-              leading={<Plus className="size-4 text-ink2" />}
+              leading={<Plus className="size-3.5 text-ink2" />}
               title={t('shell.new_task')}
               onClick={() => shellAction('new_task')}
             />
@@ -168,27 +172,19 @@ function RoomList({
           {rooms && !rooms.length ? <EmptyState compact title={t('chat.no_rooms')} /> : null}
           {days.map(([day, list]) => (
             <Section key={day} title={dayLabel(day)} count={list.length} className="[&>div:first-child]:px-2" bodyClassName="flex flex-col gap-px">
-              {list.map((s) => (
-                <ListRow
-                  key={s.id}
-                  className="min-h-9 py-1.5 pr-2 pl-2"
-                  selected={isOn(s)}
-                  leading={
-                    <span className="text-ink2 [&_svg]:size-4">
-                      {s.kind === 'terminal' ? (<SquareTerminal />) : s.task_ref ? (<Hash />) : (<MessageSquare />)}
-                    </span>
-                  }
-                  title={s.title ?? s.task_ref ?? t('chat.untitled')}
-                  subtitle={[refLabel(s.task_ref), s.kind === 'terminal' ? t('chat.terminal') : null, modelLabel(s.model)].filter(Boolean).join(' · ')}
-                  meta={
-                    <>
-                      {s.busy ? <Dot tone="warn" pulse /> : null}
-                      <span className="text-meta tabular-nums">{hhmm(s.last_at)}</span>
-                    </>
-                  }
-                  onClick={() => go(routeOf(s))}
-                />
-              ))}
+              {list.map((s) => {
+                const row = {
+                  selected: isOn(s),
+                  trail: <span className="tabular-nums">{hhmm(s.last_at)}</span>,
+                  note: [s.kind === 'terminal' ? t('chat.terminal') : null, modelLabel(s.model)].filter(Boolean).join(' · '),
+                  onClick: () => go(routeOf(s)),
+                }
+                return !free && s.task_ref ? (
+                  <TaskRow key={s.id} size="sm" item={{ ref: s.task_ref, title: s.title, status: s.task_status }} live={live.get(s.task_ref)} {...row} />
+                ) : (
+                  <ChatRow key={s.id} room={s} live={live.get(s.id)} {...row} />
+                )
+              })}
             </Section>
           ))}
         </div>
@@ -197,9 +193,30 @@ function RoomList({
   )
 }
 
+/** 할 일이 없는 대화 한 줄: `sm` 할 일 줄과 같은 모양 */
+function ChatRow({ room, live, trail, note, ...p }: { room: Room; live?: LiveKind; trail: React.ReactNode; note: string; selected: boolean; onClick: () => void }) {
+  const t = useT()
+  return (
+    <ListRow
+      size="sm"
+      leading={<span className="text-ink2 [&_svg]:size-3.5">{room.kind === 'terminal' ? <SquareTerminal /> : <MessageSquare />}</span>}
+      title={room.title ?? t('chat.untitled')}
+      subtitle={
+        <span className="flex min-w-0 items-center gap-1.5">
+          <LiveBadge kind={live} />
+          <span className="truncate">{note}</span>
+        </span>
+      }
+      meta={trail}
+      {...p}
+    />
+  )
+}
+
 /** 자유 대화 · 터미널 세션 */
 function FreeRoom({
   id,
+  live,
   meta,
   models,
   seq,
@@ -207,6 +224,7 @@ function FreeRoom({
   onChanged,
 }: {
   id: string
+  live: LiveKind | undefined
   meta: Session | undefined
   models: string[] | undefined
   seq?: number
@@ -227,28 +245,29 @@ function FreeRoom({
   useChatEvents(id, (c) => TURN_EVENTS.has(c.type) && room.reload())
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-5">
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-body font-semibold text-ink">{s?.title ?? t('chat.untitled')}</h2>
-        </div>
-        {s ? (
-          <span className="shrink-0 text-meta text-ink2">
-            {s.kind === 'terminal' ? `${t('chat.terminal')} · ` : ''}
-            {t('chat.turns', { n: s.turns })} · ${s.cost_usd.toFixed(2)}
-          </span>
-        ) : null}
-        <FilesButton session={id} active={active} />
-        {s ? (
-          <RoomHeadActions
-            session={s}
-            deletable
-            onChanged={() => {
-              room.reload()
-              onChanged()
-            }}
-          />
-        ) : null}
-      </div>
+      <PaneHead
+        title={s?.title ?? t('chat.untitled')}
+        actions={
+          s ? (
+            <>
+              <LiveBadge kind={live} />
+              <span className="text-meta text-ink2">
+                {s.kind === 'terminal' ? `${t('chat.terminal')} · ` : ''}
+                {t('chat.turns', { n: s.turns })} · ${s.cost_usd.toFixed(2)}
+              </span>
+              <FilesButton session={id} active={active} />
+              <RoomHeadActions
+                session={s}
+                deletable
+                onChanged={() => {
+                  room.reload()
+                  onChanged()
+                }}
+              />
+            </>
+          ) : undefined
+        }
+      />
       <div className="mx-auto min-h-0 w-full max-w-page flex-1">
         <ChatPane
           target={s?.title ?? t('chat.untitled')}

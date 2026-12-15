@@ -8,7 +8,7 @@ import { MenuContent, MenuItem } from './overlay'
 /** 폴더 그림. `mark` 는 앞판 가운데에 얹는 이모지나 아이콘 */
 export function FolderGlyph({ mark, small, className }: { mark?: React.ReactNode; small?: boolean; className?: string }) {
   return (
-    <span aria-hidden className={cn('relative inline-flex shrink-0', small ? 'h-4 w-5' : 'h-[52px] w-16', className)}>
+    <span aria-hidden className={cn('relative inline-flex shrink-0', small ? '-mx-0.75 h-4 w-5' : 'h-[52px] w-16', className)}>
       <svg viewBox="0 0 64 52" className="size-full">
         <path d="M4 9a5 5 0 0 1 5-5h14l6 6h26a5 5 0 0 1 5 5v28a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="var(--folder)" />
         <path d="M4 19a4 4 0 0 1 4-4h48a4 4 0 0 1 4 4v24a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" fill="var(--folder-front)" />
@@ -26,9 +26,9 @@ export type FileTone = 'idle' | 'ink' | 'warn' | 'ok' | 'done'
 const RING: Record<FileTone, string> = { idle: 'var(--ink2)', ink: 'var(--ink)', warn: 'var(--warn)', ok: 'var(--ok)', done: 'var(--task-done)' }
 
 /** 문서 그림. `tone` 이 있으면 할 일(상태 고리), 없으면 글 줄 */
-export function FileGlyph({ tone, dashed, small, className }: { tone?: FileTone; dashed?: boolean; small?: boolean; className?: string }) {
+export function FileGlyph({ tone, dashed, className }: { tone?: FileTone; dashed?: boolean; className?: string }) {
   return (
-    <span aria-hidden className={cn('inline-flex shrink-0', small ? 'h-4 w-5' : 'h-[52px] w-16', className)}>
+    <span aria-hidden className={cn('inline-flex h-[52px] w-16 shrink-0', className)}>
       <svg viewBox="0 0 64 52" className="size-full">
         <path d="M16 5a3 3 0 0 1 3-3h19l10 10v35a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3z" fill="var(--panel)" stroke="var(--input)" strokeWidth="1.5" />
         <path d="M38 2v10h10" fill="none" stroke="var(--input)" strokeWidth="1.5" />

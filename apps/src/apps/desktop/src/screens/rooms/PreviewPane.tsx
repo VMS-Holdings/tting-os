@@ -4,6 +4,7 @@ import {
   CommentItem,
   EmptyState,
   ErrorLine,
+  PaneHead,
   ResizeHandle,
   ScrollArea,
   SkeletonList,
@@ -133,10 +134,7 @@ export function PreviewPane({ run, active, onSent }: { run: Run; active: boolean
       <ResizeHandle label={t('chat.resize')} />
       <SplitPanel id="comments" defaultSize={300} minSize={240} maxSize={520} groupResizeBehavior="preserve-pixel-size">
         <div className="flex h-full min-h-0 flex-col bg-bg">
-          <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-3">
-            <span className="text-sub font-semibold text-ink">{t('chat.comments')}</span>
-            <span className="text-meta tabular-nums text-ink2">{items.length}</span>
-          </div>
+          <PaneHead title={t('chat.comments')} count={items.length} />
           <ScrollArea className="flex-1">
             <div className="flex flex-col p-1.5">
               {items.length === 0 ? (
