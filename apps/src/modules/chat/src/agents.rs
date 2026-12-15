@@ -11,18 +11,12 @@ use tting_os_config::{EditOp, MODEL_ROLES};
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::NoticeLevel;
 
-use crate::cli_accounts::{self, ClaudeWatch, PROVIDERS, UsageCache};
+use crate::cli_accounts::{self, ClaudeWatch, PROVIDERS, PollPlan};
 use crate::engine::{EngineHolder, engine};
 
-fn usage_cache(ctx: &Ctx) -> UsageCache {
-    UsageCache {
-        path: ctx.paths.data_dir().join("agent-usage.json"),
-    }
-}
-
 pub fn overview(ctx: &Arc<Ctx>) -> Value {
-    let acc = engine(ctx).accounts();
-    let providers = cli_accounts::providers_view(&acc, &usage_cache(ctx));
+    let eng = engine(ctx);
+    let providers = cli_accounts::providers_view(&eng.accounts(), eng.usage().cache());
     let m = ctx.config().models;
     json!({
         "providers": providers,
@@ -82,12 +76,13 @@ fn resume_message(ctx: &Ctx) -> AppResult<String> {
     )
 }
 
-fn check_provider(p: &str) -> AppResult<()> {
-    if PROVIDERS.contains(&p) {
-        Ok(())
-    } else {
-        Err(AppError::invalid(format!("unknown provider: {p}")))
-    }
+/// 화면이 주는 제공자 id(`agy`)를 안에서 쓰는 이름으로.
+fn provider_key(id: &str) -> AppResult<&'static str> {
+    let key = if id == "agy" { "antigravity" } else { id };
+    PROVIDERS
+        .into_iter()
+        .find(|p| *p == key)
+        .ok_or_else(|| AppError::invalid(format!("unknown provider: {id}")))
 }
 
 /// 한 번에 전환 하나.
@@ -96,7 +91,7 @@ static SWITCHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// `agents.switch` — Claude: hold → 표식 → 교체(실패 시 되돌림) → `--resume` + 이어 가기 메시지.
 /// Antigravity: 백업 → 주입 → `agy login --status` 검증. Codex: file 모드에서만 auth.json 교체.
 pub async fn switch(ctx: &Arc<Ctx>, provider: &str, account: &str) -> AppResult<Value> {
-    check_provider(provider)?;
+    let provider = provider_key(provider)?;
     let _g = SWITCHING.lock().await;
     let eng = engine(ctx);
     let msg = resume_message(ctx)?;
@@ -111,18 +106,19 @@ pub async fn switch(ctx: &Arc<Ctx>, provider: &str, account: &str) -> AppResult<
         json!({"provider": provider, "account": account}),
         None,
     );
+    refresh_usage_soon(ctx, provider);
     Ok(out)
 }
 
 pub async fn add_account(ctx: &Arc<Ctx>, provider: &str, name: &str) -> AppResult<Value> {
-    check_provider(provider)?;
+    let provider = provider_key(provider)?;
     engine(ctx).accounts().add_account(provider, name).await?;
     ctx.events.changed("agents");
     Ok(overview(ctx))
 }
 
 pub async fn remove_account(ctx: &Arc<Ctx>, provider: &str, name: &str) -> AppResult<Value> {
-    check_provider(provider)?;
+    let provider = provider_key(provider)?;
     engine(ctx)
         .accounts()
         .remove_account(provider, name)
@@ -131,19 +127,53 @@ pub async fn remove_account(ctx: &Arc<Ctx>, provider: &str, name: &str) -> AppRe
     Ok(overview(ctx))
 }
 
-/// Primary 계정만 다시 조회 (비활성 계정은 캐시 그대로).
+/// `agents.refresh_usage` — Primary 계정만 다시 조회. 서버가 읽는 중이면 그것이 끝나기를 기다려 그 결과를 돌려준다.
 pub async fn refresh_usage(ctx: &Arc<Ctx>, provider: Option<&str>) -> AppResult<Value> {
-    if let Some(p) = provider {
-        check_provider(p)?;
-    }
     let list: Vec<&str> = match provider {
-        Some(p) => vec![p],
-        None => vec!["claude", "antigravity", "codex"],
+        Some(p) => vec![provider_key(p)?],
+        None => cli_accounts::READABLE.to_vec(),
     };
-    let acc = engine(ctx).accounts();
-    let out = cli_accounts::refresh_usage(&acc, &usage_cache(ctx), &list).await;
-    ctx.events.changed("agents");
+    let out = engine(ctx).usage().refresh(&list).await;
+    if out.values().any(|v| v.get("error").is_none()) {
+        ctx.events.changed("agents");
+    }
     Ok(json!({"refreshed": out, "providers": overview(ctx)["providers"].clone()}))
+}
+
+/// 주 계정이 바뀐 뒤: 새 계정의 사용량을 바로 읽어 둔다.
+fn refresh_usage_soon(ctx: &Arc<Ctx>, provider: &'static str) {
+    let ctx = ctx.clone();
+    tokio::spawn(async move {
+        let _ = refresh_usage(&ctx, Some(provider)).await;
+    });
+}
+
+const RUN_ENDED: [&str; 3] = ["done", "failed", "stopped"];
+
+/// 사용량을 스스로 새로 읽는다: 시작 뒤 · 10분마다 · 대화 턴과 Run 이 끝난 뒤([`PollPlan`]). 실패는 로그만 남긴다.
+pub fn spawn_usage(ctx: &Arc<Ctx>, plan: PollPlan) {
+    let usage = engine(ctx).usage();
+    let (u, c) = (usage.clone(), ctx.clone());
+    tokio::spawn(async move { u.run(plan, || c.events.changed("agents")).await });
+    let mut rx = ctx.events.subscribe();
+    tokio::spawn(async move {
+        use tokio::sync::broadcast::error::RecvError;
+        loop {
+            let ev = match rx.recv().await {
+                Ok(ev) => ev,
+                Err(RecvError::Lagged(_)) => continue,
+                Err(RecvError::Closed) => break,
+            };
+            let ended = match ev.kind.as_str() {
+                "chat" => ev.data["type"] == "done",
+                "run" => RUN_ENDED.contains(&ev.data["state"].as_str().unwrap_or("")),
+                _ => false,
+            };
+            if ended {
+                usage.work_finished();
+            }
+        }
+    });
 }
 
 /// 앱 밖 전환 감지 (5초마다): 끊고 새 계정으로 이어 간다.
@@ -170,6 +200,7 @@ pub async fn watch_external(ctx: &Arc<Ctx>, w: &Mutex<ClaudeWatch>) -> AppResult
         json!({}),
         None,
     );
+    refresh_usage_soon(ctx, "claude");
     Ok(())
 }
 

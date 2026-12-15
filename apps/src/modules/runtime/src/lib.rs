@@ -239,7 +239,7 @@ impl TickLog {
 
 const NO_LOOPS_ENV: &str = "TTING_OS_NO_LOOPS";
 
-fn loops_disabled() -> bool {
+pub fn loops_disabled() -> bool {
     std::env::var_os(NO_LOOPS_ENV).is_some()
 }
 

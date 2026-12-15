@@ -19,7 +19,7 @@ use tting_os_base::{AppError, AppResult};
 
 mod usage;
 
-pub use usage::{UsageCache, providers_view, refresh_usage};
+pub use usage::{PollPlan, READABLE, UsageCache, UsagePoller, providers_view};
 
 /// Claude Code 의 실제 로그인 키체인 항목. 사본은 `<이것>@<이름>`.
 const CLAUDE_SERVICE: &str = "Claude Code-credentials";
@@ -93,6 +93,8 @@ pub trait Runner: Send + Sync {
 /// 실제 실행. `TTING_OS_AGENT_HOME` 이 있으면 자식의 HOME 도 그곳으로.
 struct LiveRunner {
     home: Option<PathBuf>,
+    /// 자식의 작업 폴더 (CLI 가 작업 폴더마다 남기는 기록이 한곳에만 생기게).
+    cwd: Option<PathBuf>,
 }
 
 #[async_trait]
@@ -127,6 +129,9 @@ impl Runner for LiveRunner {
             .kill_on_drop(true);
         if let Some(h) = &self.home {
             cmd.env("HOME", h);
+        }
+        if let Some(d) = self.cwd.as_deref().filter(|d| d.is_dir()) {
+            cmd.current_dir(d);
         }
         let mut child = cmd
             .spawn()
@@ -323,10 +328,19 @@ pub trait Holder: Send + Sync {
 
 impl Accounts {
     pub fn live() -> Self {
+        Self::live_with(None)
+    }
+
+    pub fn live_in(cwd: impl Into<PathBuf>) -> Self {
+        Self::live_with(Some(cwd.into()))
+    }
+
+    fn live_with(cwd: Option<PathBuf>) -> Self {
         Self {
             home: Home::real(),
             runner: Arc::new(LiveRunner {
                 home: Home::is_override().then(|| Home::real().root),
+                cwd,
             }),
         }
     }

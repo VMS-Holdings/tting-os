@@ -1,9 +1,10 @@
 // heading 의 AI 사용량: 제공자마다 고리 하나. 커서를 올리거나 키보드 포커스를 주면 그 제공자의 펼침 칸이 열린다.
 import { Button, UsageBar, UsageRing, cn } from '@tting-os/ui'
 import * as React from 'react'
+import { call } from '../api'
 import type { AgentsToday } from '../api-types'
 import { dayTime, useT } from '../i18n'
-import { providerName, type UsedProvider, withUsage } from '../parts/providers'
+import { providerName, USAGE_STALE_MS, type UsedProvider, usageStale, withUsage } from '../parts/providers'
 import { useLatest, useServerEvent } from './data'
 import { go } from './nav'
 
@@ -24,19 +25,24 @@ export function UsageRings() {
   return (
     <div data-tour="usage" data-testid="usage-rings" className="flex shrink-0 items-center">
       {list.map((p) => (
-        <Ring key={p.id} p={p} spend={today.data?.providers[p.id]} />
+        <Ring key={p.id} p={p} spend={today.data?.providers[p.id]} onRead={agents.reload} />
       ))}
     </div>
   )
 }
 
-function Ring({ p, spend }: { p: UsedProvider; spend: AgentsToday['providers'][string] | undefined }) {
+function Ring({ p, spend, onRead }: { p: UsedProvider; spend: AgentsToday['providers'][string] | undefined; onRead: () => void }) {
   const t = useT()
   const [open, setOpen] = React.useState(false)
   const closing = React.useRef<ReturnType<typeof setTimeout>>(undefined)
+  const asked = React.useRef(0)
   const show = () => {
     clearTimeout(closing.current)
     setOpen(true)
+    // 펼칠 때 읽은 지 2분이 넘었으면 새로 읽게 한다. 읽지 못해도 알리지 않고, 같은 제공자는 2분에 한 번만 묻는다
+    if (!usageStale(p.usage_at) || Date.now() - asked.current < USAGE_STALE_MS) return
+    asked.current = Date.now()
+    call('agents.refresh_usage', { provider: p.id }).then(onRead, () => {})
   }
   // 고리에서 펼침 칸으로 넘어가는 사이에는 닫지 않는다
   const hideSoon = () => {
@@ -71,14 +77,20 @@ function Ring({ p, spend }: { p: UsedProvider; spend: AgentsToday['providers'][s
             {p.primary ? <span className="min-w-0 truncate text-meta text-ink2">{t('shell.usage_account', { name: p.primary })}</span> : null}
           </div>
           <div className="flex flex-col gap-2.5 px-3 pt-1 pb-3">
-            {p.usage.map((u) => (
-              <UsageBar key={u.label} label={u.label} percent={u.percent} detail={u.resets_at ? t('settings.resets_at', { when: dayTime(u.resets_at) }) : undefined} />
-            ))}
+            {p.usage.map((u) => {
+              const when = u.resets_at ? dayTime(u.resets_at) : u.resets
+              return <UsageBar key={u.label} label={u.label} percent={u.percent} detail={when ? t('settings.resets_at', { when }) : undefined} />
+            })}
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-line py-1.5 pr-1.5 pl-3">
-            <span className="min-w-0 truncate text-meta tabular-nums text-ink2">
-              {t('shell.usage_today', { cost: (spend?.cost_usd ?? 0).toFixed(2), chats: spend?.chats ?? 0, runs: spend?.runs ?? 0 })}
-            </span>
+            <div className="flex min-w-0 flex-col tabular-nums text-ink2">
+              <span className="truncate text-meta">{t('shell.usage_today', { cost: (spend?.cost_usd ?? 0).toFixed(2), chats: spend?.chats ?? 0, runs: spend?.runs ?? 0 })}</span>
+              {p.usage_at ? (
+                <span data-testid="usage-as-of" className="truncate text-min">
+                  {t('shell.usage_as_of', { when: dayTime(p.usage_at) })}
+                </span>
+              ) : null}
+            </div>
             <Button size="sm" variant="ghost" onClick={() => (setOpen(false), go({ screen: 'settings', tab: 'models' }))}>
               {t('shell.usage_models')}
             </Button>

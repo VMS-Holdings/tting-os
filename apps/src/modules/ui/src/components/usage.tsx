@@ -16,7 +16,7 @@ const FILL: Record<UsageLevel, string> = { normal: 'bg-ink2', warn: 'bg-warn', d
 const VIEW = 32
 const CENTER = VIEW / 2
 const STROKE = 2.4
-/** 바깥(첫 한도) · 안쪽(둘째 한도) 고리 반지름 */
+/** 바깥(가장 많이 쓴 한도) · 안쪽(그다음) 고리 반지름 */
 const RADII = [13.4, 9.6]
 const RAYS = 8
 
@@ -55,11 +55,13 @@ export function ProviderMark({ provider, name, className }: { provider: string; 
   )
 }
 
-/** 제공자 하나의 사용량 고리. `limits` 는 한도별 %(앞의 둘만 그린다) */
+export const ringLimits = (limits: number[]): number[] => [...limits].sort((a, b) => b - a).slice(0, RADII.length)
+
+/** 제공자 하나의 사용량 고리. `limits` 는 한도별 % — 가장 많이 쓴 둘만 그린다(바깥이 가장 많이 쓴 것) */
 export function UsageRing({ provider, name, limits, className }: { provider: string; name: string; limits: number[]; className?: string }) {
   return (
     <svg viewBox={`0 0 ${VIEW} ${VIEW}`} aria-hidden className={cn('size-[30px] shrink-0', className)} data-usage-ring={provider}>
-      {limits.slice(0, RADII.length).map((p, k) => {
+      {ringLimits(limits).map((p, k) => {
         const r = RADII[k]!
         const around = 2 * Math.PI * r
         const level = usageLevel(p)
@@ -93,13 +95,12 @@ export function UsageBar({ label, percent, detail, className }: { label: React.R
     <div className={cn('flex flex-col gap-1', className)}>
       <div className="flex items-baseline justify-between gap-3 text-sub">
         <span className="min-w-0 truncate text-ink">{label}</span>
-        <span className="shrink-0 text-meta tabular-nums text-ink2">
-          {Math.round(p)}%{detail ? <> · {detail}</> : null}
-        </span>
+        <span className="shrink-0 text-meta tabular-nums text-ink2">{Math.round(p)}%</span>
       </div>
       <div role="progressbar" aria-valuenow={Math.round(p)} aria-valuemin={0} aria-valuemax={100} data-level={level} className="h-1.5 overflow-hidden rounded-full bg-muted">
         <div className={cn('h-full rounded-full transition-[width]', FILL[level])} style={{ width: `${p}%` }} />
       </div>
+      {detail ? <span className="text-min tabular-nums text-ink2">{detail}</span> : null}
     </div>
   )
 }

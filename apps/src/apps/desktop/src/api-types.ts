@@ -254,13 +254,27 @@ export type TraceResult = { tool: string; truncated: boolean; is_error: boolean 
   | { kind: 'mcp'; server: string; input: unknown; result: string[] }
 )
 
+export interface UsageLimit {
+  label: string
+  percent: number
+  /** 초기화 시각 (ISO). CLI 가 준 글을 시각으로 바꾸지 못했으면 `resets` 에 그 글 */
+  resets_at?: string | null
+  resets?: string | null
+}
 export interface Provider {
   id: 'claude' | 'agy' | 'codex' | 'grok' | string
   accounts: { name: string; email?: string | null; usage_cached_at?: string | null }[]
   primary: string | null
   /** 주 계정 사용량. 아직 못 읽었으면 null */
-  usage: { label: string; percent: number; resets_at?: string | null }[] | null
+  usage: UsageLimit[] | null
+  /** 주 계정 사용량을 읽은 시각 */
+  usage_at?: string | null
   installed?: boolean
+}
+/** `agents.refresh_usage`: 새로 읽은 제공자마다 결과. 형식을 읽지 못했으면 `unreadable`, 실행이 실패했으면 `failed` */
+export interface UsageRefresh {
+  refreshed: Record<string, { account: string; usage?: UsageLimit[]; usage_at?: string; error?: 'unreadable' | 'failed'; message?: string }>
+  providers: Provider[]
 }
 export interface AgentsOverview {
   providers: Provider[]

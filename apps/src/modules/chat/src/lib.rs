@@ -26,14 +26,15 @@ use tting_os_server_kit::{NoArgs, Rpc};
 
 pub use agents::set_system_model;
 pub use authorize::{AuthOutcome, Authorizer};
-pub use cli_accounts::{Accounts, Home, Out, Runner};
+pub use cli_accounts::{Accounts, Home, Out, PollPlan, Runner, UsageCache, UsagePoller};
 pub use engine::{ChatEngine, ExtrasHook, SessionExtras, cli_bin, engine, engine_with};
 pub use store::{NewSession, Session};
 
 /// 통합 시험이 가짜 키체인 · 임시 홈으로 바로 부르는 것.
 #[cfg(feature = "testing")]
 pub mod testing {
-    pub use crate::cli_accounts::{ClaudeWatch, Holder, UsageCache, providers_view, refresh_usage};
+    pub use crate::agents::spawn_usage;
+    pub use crate::cli_accounts::{ClaudeWatch, Holder, providers_view};
 }
 
 /// 세션 + 실행 상태 (화면용).
@@ -397,6 +398,9 @@ async fn authorize_tool(
 
 /// 유휴 프로세스 회수 (1분마다) · 앱 밖 Claude 계정 전환 감지 (5초마다).
 pub fn spawn_loops(ctx: Arc<Ctx>) {
+    if !tting_os_runtime::loops_disabled() {
+        agents::spawn_usage(&ctx, PollPlan::default());
+    }
     let c = ctx.clone();
     let w = Arc::new(std::sync::Mutex::new(cli_accounts::ClaudeWatch::default()));
     tting_os_runtime::every("chat.account_watch", Duration::from_secs(5), move || {

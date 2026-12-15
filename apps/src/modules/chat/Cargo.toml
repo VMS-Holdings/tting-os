@@ -38,3 +38,4 @@ tting-os-db.workspace = true
 tempfile.workspace = true
 tting-os-testkit.workspace = true
 proptest.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

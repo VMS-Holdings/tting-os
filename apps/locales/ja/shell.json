@@ -102,6 +102,7 @@
   "usage_account": "メインアカウント {name}",
   "usage_today": "今日 ${cost} · チャット {chats} · Run {runs}",
   "usage_models": "モデル設定",
+  "usage_as_of": "使用量 {when} 時点",
   "notices": "通知",
   "notices_unread": "通知、未読 {n} 件",
   "notices_empty": "通知はありません。",

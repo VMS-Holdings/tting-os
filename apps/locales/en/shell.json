@@ -102,6 +102,7 @@
   "usage_account": "Primary account {name}",
   "usage_today": "Today ${cost} · Chats {chats} · Runs {runs}",
   "usage_models": "Model settings",
+  "usage_as_of": "Usage as of {when}",
   "notices": "Notifications",
   "notices_unread": "Notifications, {n} unread",
   "notices_empty": "No notifications.",

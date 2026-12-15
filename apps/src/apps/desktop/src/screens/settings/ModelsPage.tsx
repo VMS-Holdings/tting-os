@@ -73,7 +73,17 @@ export function ModelsPage() {
 function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => void }) {
   const t = useT()
   const [busy, setBusy] = React.useState<string | null>(null)
+  const [reading, setReading] = React.useState(false)
   const installed = p.installed !== false
+  const readsUsage = installed && p.id !== 'grok'
+  const readUsage = async () => {
+    setReading(true)
+    const r = await act('agents.refresh_usage', { provider: p.id })
+    setReading(false)
+    const failed = r?.refreshed[p.id]?.error
+    if (failed) toast(t(failed === 'unreadable' ? 'settings.usage_unreadable' : 'settings.usage_read_failed'), { level: 'error' })
+    else if (r !== undefined) onSwitched()
+  }
   const switchTo = async (account: string) => {
     setBusy(account)
     const r = await act('agents.switch', { provider: p.id, account })
@@ -113,24 +123,28 @@ function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => voi
             )
           })
         : null}
-      {installed && p.usage?.length ? (
+      {readsUsage ? (
         <SettingsRow
+          data-usage-row={p.id}
           label={t('settings.usage')}
+          hint={p.usage_at ? t('settings.usage_cached', { when: ago(p.usage_at) }) : undefined}
           below={
-            <div className="grid grid-cols-2 gap-x-6 gap-y-2.5">
-              {p.usage.map((u) => (
-                <Progress
-                  key={u.label}
-                  value={u.percent}
-                  label={u.label}
-                  detail={`${Math.round(u.percent)}%${u.resets_at ? ` · ${t('settings.resets_at', { when: dayTime(u.resets_at) })}` : ''}`}
-                />
-              ))}
-            </div>
+            p.usage?.length ? (
+              <div className="grid grid-cols-2 gap-x-6 gap-y-2.5">
+                {p.usage.map((u) => {
+                  const when = u.resets_at ? dayTime(u.resets_at) : u.resets
+                  return <Progress key={u.label} value={u.percent} label={u.label} detail={`${Math.round(u.percent)}%${when ? ` · ${t('settings.resets_at', { when })}` : ''}`} />
+                })}
+              </div>
+            ) : undefined
           }
-        />
+        >
+          <Button size="sm" disabled={reading} onClick={() => void readUsage()}>
+            {t('settings.usage_refresh')}
+          </Button>
+        </SettingsRow>
       ) : null}
-      {!installed || (!p.accounts.length && !p.usage?.length) ? <SettingsRow hint={installed ? '—' : t('settings.not_installed_cli')} /> : null}
+      {!installed || (!readsUsage && !p.accounts.length) ? <SettingsRow hint={installed ? '—' : t('settings.not_installed_cli')} /> : null}
     </SettingsSection>
   )
 }

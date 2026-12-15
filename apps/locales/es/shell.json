@@ -102,6 +102,7 @@
   "usage_account": "Cuenta principal {name}",
   "usage_today": "Hoy ${cost} · Chats {chats} · Runs {runs}",
   "usage_models": "Ajustes de modelos",
+  "usage_as_of": "Uso leído: {when}",
   "notices": "Notificaciones",
   "notices_unread": "Notificaciones, {n} sin leer",
   "notices_empty": "No hay notificaciones.",

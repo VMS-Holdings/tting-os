@@ -32,7 +32,11 @@ test('a usage ring opens on hover, stays while the pointer is on the card, and c
   await expect(rings.locator('[data-usage]')).toHaveCount(3)
   await expect(rings.locator('[data-usage="grok"]')).toHaveCount(0)
   const claude = rings.locator('[data-usage="claude"]')
-  await expect(claude.locator('svg circle[data-level]')).toHaveCount(2)
+  // 한도 셋(42 · 71 · 93) 가운데 가장 많이 쓴 둘만, 바깥이 가장 많이 쓴 것
+  const drawn = claude.locator('svg circle[data-level]')
+  await expect(drawn).toHaveCount(2)
+  await expect(drawn.first()).toHaveAttribute('data-level', 'warn')
+  await expect(drawn.last()).toHaveAttribute('data-level', 'normal')
   const card = page.getByTestId('usage-popover')
   await expect(card).toHaveCount(0)
   await claude.getByRole('button').first().hover()
@@ -42,6 +46,10 @@ test('a usage ring opens on hover, stays while the pointer is on the card, and c
   await expect(card.getByRole('progressbar')).toHaveCount(3)
   await expect(card.locator('[data-level="warn"]')).toHaveCount(1)
   await expect(card).toContainText('Today $3.10 · Chats 7 · Runs 4')
+  // 읽은 지 30분 된 자료라 펼치면서 새로 읽는다: 읽은 시각이 지금으로 바뀐다
+  const clock = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  const now = Date.now()
+  await expect(card.getByTestId('usage-as-of')).toHaveText(new RegExp(`^Usage as of (${clock(new Date(now))}|${clock(new Date(now + 60_000))})$`))
   await card.getByText('Opus weekly').hover()
   await page.waitForTimeout(300)
   await expect(card).toBeVisible()
