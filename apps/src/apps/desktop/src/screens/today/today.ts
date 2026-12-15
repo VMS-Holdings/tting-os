@@ -1,5 +1,7 @@
 // 오늘 화면의 계산: 「내 차례」 줄 수 · 확인할 지식 묶음 · 일정 시각 · 시작하기 단계.
 import type { AgendaItem, KnowledgeCandidate, KnowledgeConflict, KnowledgePending, StartState, StartStep, TurnItem } from '../../api-types'
+import { shellAction } from '../../shell/actions'
+import { CONNECTIONS, go } from '../../shell/nav'
 
 /** 「내 차례」에 처음 보이는 줄 수. 나머지는 더보기 */
 export const TURN_SHOWN = 5
@@ -42,6 +44,16 @@ export const SETUP_STEPS: readonly StartStep[] = ['connect', 'model', 'task', 'f
 export function setupProgress(s: StartState): { done: number; next: StartStep | null } {
   return { done: SETUP_STEPS.filter((k) => s.steps[k]).length, next: SETUP_STEPS.find((k) => !s.steps[k]) ?? null }
 }
+
+/** 단계 단추: 연결 · 모델은 설정으로 가고, 첫 할 일 · 작업 폴더는 오늘 화면에 있는 채로 입력칸 · 「새 프로젝트」 창을 연다 */
+const OPEN: Record<StartStep, () => void> = {
+  connect: () => go(CONNECTIONS),
+  model: () => go({ screen: 'settings', tab: 'models' }),
+  task: () => shellAction('new_task'),
+  folder: () => shellAction('new_project'),
+}
+
+export const openSetupStep = (k: StartStep): void => OPEN[k]()
 
 /** `workspace/project` → project */
 export const projectName = (project: string | null): string | null => (project ? (project.split('/').pop() ?? project) : null)

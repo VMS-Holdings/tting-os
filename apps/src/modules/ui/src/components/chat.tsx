@@ -351,8 +351,8 @@ export function Composer({
   ref?: React.Ref<HTMLTextAreaElement>
 }) {
   return (
-    <div className={cn('rounded-lg border border-input bg-panel focus-within:border-ring', className)}>
-      {top ? <div className="px-2 pt-2">{top}</div> : null}
+    <div className={cn('flex min-h-0 flex-col rounded-lg border border-input bg-panel focus-within:border-ring', className)}>
+      {top ? <div className="flex min-h-0 flex-col px-2 pt-2">{top}</div> : null}
       <textarea
         ref={ref}
         value={value}
@@ -368,9 +368,9 @@ export function Composer({
             if (value.trim()) onSubmit()
           }
         }}
-        className="block max-h-60 min-h-0 w-full resize-none bg-transparent px-3 pt-2.5 text-sub text-ink outline-none [field-sizing:content] placeholder:text-ink2"
+        className="block max-h-60 min-h-0 w-full shrink-0 resize-none bg-transparent px-3 pt-2.5 text-sub text-ink outline-none [field-sizing:content] placeholder:text-ink2"
       />
-      <div className="flex items-center gap-2 px-2 pb-2">
+      <div className="flex shrink-0 items-center gap-2 px-2 pb-2">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">{tools}</div>
         {busy && onStop ? (
           <button

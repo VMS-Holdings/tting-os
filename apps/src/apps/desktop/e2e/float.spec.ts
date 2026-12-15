@@ -21,8 +21,8 @@ const settled = async (page: Page, hash: string) => {
   await expect(scope.locator('[data-screen-head]').first(), hash).toBeVisible()
 }
 
-const ALWAYS = ['today', 'tasks', 'rooms', 'rooms?task=%23T1001', 'rooms?session=S3004', 'explorer', 'explorer?key=FP-acme-web', 'explorer?tab=archive']
-const CALLED = ['note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'plugin?key=hello', 'help', 'settings']
+const ALWAYS = ['today', 'tasks', 'rooms', 'rooms?task=%23T1001', 'chats?session=S3003', 'explorer', 'explorer?key=FP-acme-web', 'explorer?tab=archive']
+const CALLED = ['chats', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'plugin?key=hello', 'help', 'settings']
 
 for (const [width, height] of [[1024, 800], [1280, 800], [1440, 900], [960, 620]] as const)
   test(`the floating input is one part at one place on every screen (${width}×${height})`, async ({ page }) => {
@@ -134,7 +134,7 @@ test('⌘Enter makes the task and opens its room', async ({ page }) => {
 test('Today: the task shows up in today’s tasks and there is no input at the top', async ({ page }) => {
   await page.goto(`${APP}/#/today`)
   await expect(today(page).getByTestId('today-todo').getByRole('button').first()).toBeVisible()
-  await expect(today(page).locator('input[type="text"], textarea')).toHaveCount(1)
+  await expect(today(page).locator('input[type="text"], textarea')).toHaveCount(0)
   await today(page).getByTestId('new-task').click()
   await expect(input(page)).toBeFocused()
   await input(page).fill('Call the agency about Q1 rates')
@@ -191,18 +191,45 @@ test('Chatting: in a room the same input talks to that room; N, + and the target
 
   // 보낼 곳 메뉴에서 방을 고르면 그 방으로 돌아간다
   await target(page).click()
-  await page.getByTestId('float-targets').getByRole('menuitemradio', { name: /Automate ad billing report/ }).click()
+  await page.getByTestId('float-targets').getByRole('menuitemradio', { name: 'Automate ad billing report', exact: true }).click()
   await expect(page).toHaveURL(/#\/rooms\?task=%23T1001$/)
   await target(page).click()
   await page.getByTestId('float-targets').getByRole('menuitemradio', { name: 'New task' }).click()
   await expect(page).toHaveURL(/#\/rooms$/)
   await expect(input(page)).toBeFocused()
 
-  await page.goto(`${APP}/#/rooms?session=S3004`)
-  await expect(target(page)).toContainText('Billing SQL question')
+  await page.goto(`${APP}/#/rooms?task=%23T1006`)
   await page.getByTestId('room-new-task').click()
   await expect(page).toHaveURL(/#\/rooms$/)
   await expect(input(page)).toBeFocused()
+})
+
+test('Chats: an open chat is written to with the same input, and N writes a new task over it without closing the chat', async ({ page }) => {
+  await page.goto(`${APP}/#/chats?session=S3003`)
+  const chats = page.locator('[data-screen="chats"]')
+  await expect(target(page)).toContainText('Billing SQL question')
+  await expect(chats.locator('textarea')).toHaveCount(0)
+  await input(page).fill('And per creative?')
+  await input(page).press('Enter')
+  await expect(chats.getByText('And per creative?')).toBeVisible()
+
+  await input(page).fill('half written for this chat')
+  await target(page).click()
+  await page.getByTestId('float-targets').getByRole('menuitemradio', { name: 'New task' }).click()
+  await expect(target(page)).toHaveText('New task')
+  await expect(input(page)).toBeFocused()
+  await expect(input(page)).toHaveValue('')
+  await expect(page).toHaveURL(/#\/chats\?session=S3003$/)
+  await page.keyboard.press('Escape')
+  await expect(target(page)).toContainText('Billing SQL question')
+  await expect(input(page)).toHaveValue('half written for this chat')
+
+  await chats.locator('[data-screen-head]').getByTestId('new-task').click()
+  await input(page).fill('Add an index for the per-creative query')
+  await input(page).press('Enter')
+  await expect(page.getByText('Task created: Add an index for the per-creative query')).toBeVisible()
+  await expect(page).toHaveURL(/#\/chats\?session=S3003$/)
+  await expect(target(page)).toContainText('Billing SQL question')
 })
 
 test('an open run keeps its own input above the floating one', async ({ page }) => {
@@ -218,7 +245,7 @@ test('what is being typed stays when you go to another tab, to Settings and back
   await page.goto(`${APP}/#/tasks`)
   await input(page).fill('half written task')
   await float(page).getByTestId('task-due').click()
-  await page.getByRole('button', { name: 'Today' }).click()
+  await page.getByRole('button', { name: 'Today' }).last().click()
   await page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio', { name: 'Explorer' }).click()
   await expect(input(page)).toHaveValue('half written task')
   await page.keyboard.press('Meta+,')
@@ -258,7 +285,8 @@ test('with no model signed in the input says so, links to the model settings and
   await expect(board(page).getByText('Only a task this time')).toBeVisible()
   await page.getByText('Task created: Only a task this time').click()
   await expect(page).toHaveURL(/#\/rooms\?task=/)
-  await expect(page.locator('[data-screen="rooms"]').getByText('No conversation yet', { exact: false })).toBeVisible()
+  await expect(page.locator('[data-screen="rooms"]').getByText('about this task here', { exact: false })).toBeVisible()
+  await expect(note).toContainText('This chat’s model isn’t signed in')
   await note.getByRole('button', { name: 'Model settings' }).click()
   await expect(page).toHaveURL(/#\/settings\?tab=models$/)
 })

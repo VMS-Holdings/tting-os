@@ -62,7 +62,7 @@ test('new task: pick the fields, and @name offers a person from People', async (
   await expect(title).toHaveValue('Send the Q1 quote')
   await expect(dialog.getByTestId('task-assignee')).toHaveText('Mike Jensen')
   await dialog.getByTestId('task-due').click()
-  await page.getByRole('button', { name: 'Today' }).click()
+  await page.getByRole('button', { name: 'Today' }).last().click()
   await title.press('Enter')
   await expect(dialog).toBeHidden()
 

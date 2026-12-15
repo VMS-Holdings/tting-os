@@ -77,7 +77,7 @@ export default {
       ref: s.id,
       title: s.title!,
       snippet: `${s.turns}-turn chat · ${snip(s.title, q)}`,
-      route: { screen: 'rooms', task: s.task_ref ?? undefined, session: s.id, seq: 2 + i },
+      route: s.task_ref ? { screen: 'rooms', task: s.task_ref, session: s.id, seq: 2 + i } : { screen: 'chats', session: s.id, seq: 2 + i },
     }))
     const days: SearchHit[] = []
     for (let o = 0; o > -14; o--) {

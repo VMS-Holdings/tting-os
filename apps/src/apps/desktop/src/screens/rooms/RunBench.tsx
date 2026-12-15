@@ -185,7 +185,7 @@ function RunResult({ run, onReplied }: { run: Run; onReplied: () => void }) {
       </button>
     )
   return (
-    <div className="flex max-h-scroll-sm flex-col gap-2 overflow-y-auto pb-1">
+    <div className="flex max-h-scroll-sm min-h-0 flex-col gap-2 overflow-y-auto pb-1">
       {run.summary || run.draft_body ? (
         <div className="rounded-md border border-line bg-bg px-3 py-2">
           <div className="flex items-center gap-2">

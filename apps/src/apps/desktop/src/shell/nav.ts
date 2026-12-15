@@ -7,6 +7,7 @@ export type ScreenId =
   | 'explorer'
   | 'note'
   | 'rooms'
+  | 'chats'
   | 'graph'
   | 'trigger'
   | 'people'
@@ -65,6 +66,16 @@ export function go(to: Route): void {
   history.push(route)
   if (history.length > 50) history.shift()
   future.length = 0
+  route = next
+  syncHash()
+  emit()
+}
+
+/** 기록을 쌓지 않고 자리만 바꾼다 (잘못 든 주소를 제자리로 옮길 때. 뒤로 가도 그 주소로 돌아가지 않는다) */
+export function replace(to: Route): void {
+  const next = moved(to)
+  if (goSink) return goSink(next)
+  if (JSON.stringify(next) === JSON.stringify(route)) return
   route = next
   syncHash()
   emit()
@@ -130,6 +141,8 @@ export const CONNECTIONS: Route = { screen: 'settings', tab: 'connections' }
 /** 할 일로 가는 길은 이것 하나 */
 export const taskRoute = (ref: string, run?: string): Route => ({ screen: 'rooms', task: ref, ...(run ? { run } : {}) })
 
+export const chatRoute = (session: string, seq?: number): Route => ({ screen: 'chats', session, ...(seq === undefined ? {} : { seq }) })
+
 export const peekRoute = (): Route => route
 
 export function useRoute(): Route {
@@ -163,9 +176,12 @@ const MOVED_SETTINGS: Record<string, Route> = {
   batch: { screen: 'trigger', tab: 'scheduler' },
 }
 
-const moved = (r: Route): Route => (r.screen === 'settings' && r.tab && MOVED_SETTINGS[r.tab] ? { ...MOVED_SETTINGS[r.tab]! } : r)
+/** 대화 탭에는 할 일 방만 있다: 할 일 없이 대화만 가리키는 옛 주소 · 옛 알림(`#/rooms?session=`)은 일반 대화 화면으로 */
+const movedChat = (r: Route): Route => (r.screen === 'rooms' && r.session && !r.task ? chatRoute(r.session, r.seq) : r)
 
-const SCREENS: ScreenId[] = ['today', 'tasks', 'explorer', 'note', 'rooms', 'graph', 'trigger', 'people', 'mail', 'help', 'plugins', 'plugin', 'market', 'settings']
+const moved = (r: Route): Route => (r.screen === 'settings' && r.tab && MOVED_SETTINGS[r.tab] ? { ...MOVED_SETTINGS[r.tab]! } : movedChat(r))
+
+const SCREENS: ScreenId[] = ['today', 'tasks', 'explorer', 'note', 'rooms', 'chats', 'graph', 'trigger', 'people', 'mail', 'help', 'plugins', 'plugin', 'market', 'settings']
 /** 이름이 바뀌거나 다른 화면 안으로 들어간 화면 (예전 알림 · 해시) */
 const MOVED: Record<string, Route> = {
   members: { screen: 'people' },

@@ -21,7 +21,7 @@ const DRAFT = 'new-task'
 export function FloatInput({ route }: { route: Route }) {
   const t = useT()
   const f = useFloat()
-  const room = f.room
+  const room = f.summoned ? null : f.room
   const always = FLOAT_SCREENS.includes(route.screen)
   const shown = !!room || always || f.summoned
   const input = React.useRef<HTMLTextAreaElement>(null)
@@ -33,13 +33,14 @@ export function FloatInput({ route }: { route: Route }) {
   const [project, setProject] = React.useState<string | null>(null)
   const place = room ? null : f.place
   React.useEffect(() => setProject(place?.project ?? null), [place?.project])
-  // 불러낸 입력은 다른 화면으로 가면 닫는다 (쓰던 글은 남는다)
-  React.useEffect(() => closeFloat, [route.screen])
+  // 불러낸 입력은 다른 화면 · 다른 대화로 가면 닫는다 (쓰던 글은 남는다)
+  React.useEffect(() => closeFloat, [route.screen, route.screen === 'chats' ? route.session : null])
 
   const workspace = useWorkspace()
   const people = usePeople()
   const agents = useLatest('agents.overview', {}, { scopes: ['agents', 'settings'] })
-  const model = picked ?? agents.data?.system_models.conversation ?? null
+  const standard = agents.data?.system_models.conversation ?? null
+  const model = room ? (room.session?.model ?? standard) : (picked ?? standard)
   // 준비되지 않았으면 할 일만 만든다
   const ready = modelReady(agents.data?.providers, model)
   const title = room ? '' : titleOf(text)
@@ -95,17 +96,22 @@ export function FloatInput({ route }: { route: Route }) {
     else toast(t('tasks.created', { title: item.title ?? item.ref }), { level: 'ok', onClick: () => go(taskRoute(item.ref)) })
   }
 
-  const send = () => {
+  const send = async () => {
     const q = text.trim()
     if (!room || !q) return
     setText('')
-    room.send(q)
+    if (!(await room.send(q))) setText(q)
   }
 
   if (!shown) return null
   const choices = f.rooms
   const current = room ? room.key : NEW
   const label = room ? room.label : t('shell.new_task')
+  const aim = (v: string) => {
+    if (v === NEW) return startNewTask()
+    closeFloat()
+    go(choices.find((c) => c.key === v)?.route ?? peekRoute())
+  }
   const target =
     room || choices.length ? (
       <Menu>
@@ -116,8 +122,8 @@ export function FloatInput({ route }: { route: Route }) {
             <ChevronDown />
           </FloatTarget>
         </MenuTrigger>
-        <MenuContent align="start" side="top" className="max-w-pane-lg" data-testid="float-targets">
-          <MenuRadioGroup value={current} onValueChange={(v) => (v === NEW ? startNewTask() : go(choices.find((c) => c.key === v)?.route ?? peekRoute()))}>
+        <MenuContent align="start" side="top" className="max-w-pane-lg" data-testid="float-targets" onCloseAutoFocus={(e) => (e.preventDefault(), input.current?.focus())}>
+          <MenuRadioGroup value={current} onValueChange={aim}>
             <MenuRadioItem value={NEW}>{t('shell.new_task')}</MenuRadioItem>
             {room || choices.length ? <MenuSeparator /> : null}
             {room && !choices.some((c) => c.key === current) ? <MenuRadioItem value={current}>{room.label}</MenuRadioItem> : null}
@@ -165,7 +171,7 @@ export function FloatInput({ route }: { route: Route }) {
         ref={input}
         value={text}
         onChange={setText}
-        onSubmit={(mod) => (room ? send() : void create(mod))}
+        onSubmit={(mod) => void (room ? send() : create(mod))}
         onStop={room?.stop}
         onEscape={() => (input.current?.blur(), f.summoned ? (closeFloat(), true) : false)}
         busy={room?.busy}
@@ -174,11 +180,11 @@ export function FloatInput({ route }: { route: Route }) {
         labels={{ send: t('chat.send'), stop: t('chat.stop') }}
         target={target}
         top={
-          room ? undefined : dup.banner || (agents.data && !ready) ? (
+          dup.banner || (agents.data && !ready) ? (
             <>
               {agents.data && !ready ? (
                 <div data-testid="float-no-model" className="flex min-h-7 items-center gap-2 px-1.5 text-meta text-ink2">
-                  <span className="min-w-0 flex-1 truncate">{t('shell.float_no_model')}</span>
+                  <span className="min-w-0 flex-1 truncate">{t(room ? 'shell.float_room_no_model' : 'shell.float_no_model')}</span>
                   <Button size="sm" variant="ghost" className="shrink-0" onClick={() => go({ screen: 'settings', tab: 'models' })}>
                     {t('shell.usage_models')}
                   </Button>

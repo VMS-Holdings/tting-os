@@ -27,15 +27,12 @@ export function ChatPane({
   top,
   target,
   active = true,
-  onNewTask,
   onModelChanged,
 }: {
   /** 보낼 곳의 이름 (방의 대화). 주면 셸의 떠 있는 입력이 이 방에 보낸다 */
   target?: string
   /** 보이는 화면인지 (숨은 화면의 방은 보낼 곳이 아니다) */
   active?: boolean
-  /** 보낼 곳을 「새 할 일」로 바꿀 때 (없으면 같은 화면에서 방 선택을 푼다) */
-  onNewTask?: () => void
   /** 보내지 않은 글을 남겨 둘 자리 (방 · Run 마다 하나) */
   draftKey: string
   session: string | null
@@ -93,17 +90,18 @@ export function ChatPane({
     const r = await onSend(q)
     if (r === undefined) view.setBusy(false)
     view.reload()
+    return r !== undefined
   }
-  const send = () => {
+  const send = async () => {
     const q = text.trim()
     if (!q) return
     setText('')
-    void deliver(q)
+    if (!(await deliver(q))) setText(q)
   }
   const floating = React.useContext(FloatHost) && target !== undefined
   useRoomTarget(
     floating && active
-      ? { key: draftKey, label: target, placeholder, busy: view.busy, session: meta ?? null, models, send: (q) => void deliver(q), stop: onStop, onModelChanged, toNew: onNewTask }
+      ? { key: draftKey, label: target, placeholder, busy: view.busy, session: meta ?? null, models, send: deliver, stop: onStop, onModelChanged }
       : null,
   )
 
@@ -122,30 +120,30 @@ export function ChatPane({
         </div>
       </ScrollArea>
       {floating ? null : (
-      <div className="shrink-0 px-4 pb-4">
-        <Composer
-          value={text}
-          onChange={setText}
-          onSubmit={send}
-          busy={view.busy}
-          onStop={onStop}
-          placeholder={placeholder}
-          top={top}
-          labels={{ send: t('chat.send'), stop: t('chat.stop') }}
-          tools={
-            models && meta ? (
-              <ModelPicker
-                value={meta.model ?? undefined}
-                models={modelOptions(withCurrent(models, meta.model))}
-                turns={meta.turns}
-                labels={pickerLabels(t('common.model'), t('chat.engine_locked'))}
-                aria-label={t('common.model')}
-                onChange={(model) => void act('chat.set_model', { session: meta.id, model }).then((r) => r && onModelChanged?.())}
-              />
-            ) : null
-          }
-        />
-      </div>
+        <div className="flex min-h-0 flex-col px-4 pb-4">
+          <Composer
+            value={text}
+            onChange={setText}
+            onSubmit={() => void send()}
+            busy={view.busy}
+            onStop={onStop}
+            placeholder={placeholder}
+            top={top}
+            labels={{ send: t('chat.send'), stop: t('chat.stop') }}
+            tools={
+              models && meta ? (
+                <ModelPicker
+                  value={meta.model ?? undefined}
+                  models={modelOptions(withCurrent(models, meta.model))}
+                  turns={meta.turns}
+                  labels={pickerLabels(t('common.model'), t('chat.engine_locked'))}
+                  aria-label={t('common.model')}
+                  onChange={(model) => void act('chat.set_model', { session: meta.id, model }).then((r) => r && onModelChanged?.())}
+                />
+              ) : null
+            }
+          />
+        </div>
       )}
     </div>
   )

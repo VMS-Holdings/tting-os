@@ -66,7 +66,7 @@
   "tour_turn_title": "Mi turno",
   "tour_turn_body": "Todo lo que espera tu respuesta está en esta lista: aprobaciones, preguntas, resultados por revisar, borradores de correo y solicitudes. Abre una fila para responder.",
   "tour_chatting_title": "Chats",
-  "tour_chatting_body": "Cada tarea tiene su sala para hablar con el agente y seguir sus ejecuciones. Los chats libres también están aquí.",
+  "tour_chatting_body": "Cada tarea tiene su sala para hablar con el agente y seguir sus ejecuciones. Los chats que no están vinculados a una tarea están en Chats, en la barra lateral.",
   "tour_search_title": "Buscar",
   "tour_search_body": "Busca conocimiento, tareas, ejecuciones, chats y notas, o salta a una pantalla. ⌘K la abre en cualquier sitio. Los dos botones de al lado combinan tareas y crean una nueva (N) sin salir de la pantalla.",
   "tour_settings_title": "Ajustes",
@@ -115,7 +115,7 @@
   "tour_status_title": "Lo que está pasando",
   "tour_status_body": "El trabajo en curso, el uso de IA y las notificaciones están aquí en todas las pantallas. Pulsa Trabajos o la campana para abrir la lista y pasa el cursor por un anillo para ver los límites.",
   "tour_side_title": "Navegación lateral",
-  "tour_side_body": "Hoy está arriba del todo. En Explorer están Tareas, Notas, Correo, Personas, las automatizaciones y el grafo, y en Extensions los complementos. La barra lateral se ve en todas las pantallas.",
+  "tour_side_body": "Hoy está arriba del todo. En Explorer están Tareas, Chats, Notas, Correo, Personas, las automatizaciones y el grafo, y en Extensions los complementos. La barra lateral se ve en todas las pantallas.",
   "sc_group_folders": "Carpetas de Explorer",
   "sc_folder_move": "Moverse entre iconos",
   "sc_folder_open": "Abrir la carpeta o la tarea",
@@ -126,8 +126,10 @@
   "float_placeholder_in": "Escribe una tarea para «{name}». La primera línea será el título.",
   "float_to": "Enviar a: {name}",
   "float_no_model": "No hay ningún modelo con sesión iniciada; solo se crea la tarea.",
+  "float_room_no_model": "No has iniciado sesión en el modelo de este chat.",
   "float_open_hint": "abre la sala",
   "tour_float_title": "Entrada de nueva tarea",
   "tour_float_body": "Esta entrada flota en la parte inferior de Hoy, Tareas, Chats y Explorer. Escribe lo que hay que hacer, elige un modelo y pulsa Intro: se crea la tarea y empieza el chat con ese modelo. ⌘Intro además abre su sala. En otras pantallas, pulsa N para mostrarla.",
-  "live_chat": "Chat"
+  "live_chat": "Chat",
+  "nav_chats": "Chats"
 }

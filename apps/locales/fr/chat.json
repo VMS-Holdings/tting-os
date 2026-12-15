@@ -1,5 +1,4 @@
 {
-  "title": "Discussions",
   "new_chat": "Nouvelle discussion",
   "no_rooms": "Aucune discussion pour l’instant",
   "no_rooms_desc": "Chaque tâche a un salon où vous parlez avec l’IA.",
@@ -162,5 +161,9 @@
   "approval_url": "Adresse",
   "approval_query": "Recherche",
   "approval_raw": "Voir la demande brute",
-  "new_task_hint": "Écrivez ci-dessous et envoyez : le salon s’ouvre et la discussion commence."
+  "new_task_hint": "Écrivez ci-dessous et envoyez : le salon s’ouvre et la discussion commence.",
+  "chats_count": "{n, plural, one {# discussion} other {# discussions}}",
+  "no_chats_desc": "Les discussions sans lien avec une tâche se trouvent ici.",
+  "pick_chat": "Choisissez une discussion",
+  "pick_chat_hint": "Choisissez une discussion à gauche ou commencez-en une nouvelle."
 }

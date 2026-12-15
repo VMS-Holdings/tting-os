@@ -66,7 +66,7 @@
   "tour_turn_title": "Minha vez",
   "tour_turn_body": "Tudo o que espera sua resposta está nesta lista: aprovações, perguntas, resultados a verificar, rascunhos de e-mail e pedidos. Abra uma linha para responder.",
   "tour_chatting_title": "Chats",
-  "tour_chatting_body": "Cada tarefa tem sua sala para conversar com o agente e acompanhar as Runs. Chats livres também ficam aqui.",
+  "tour_chatting_body": "Cada tarefa tem sua sala para conversar com o agente e acompanhar as Runs. Os chats sem vínculo com tarefa ficam em Chats, na barra lateral.",
   "tour_search_title": "Busca",
   "tour_search_body": "Encontre conhecimento, tarefas, Runs, chats e notas, ou vá para uma tela. ⌘K abre de qualquer lugar. Os dois botões ao lado juntam tarefas e criam uma nova (N) sem sair da tela.",
   "tour_settings_title": "Configurações",
@@ -115,7 +115,7 @@
   "tour_status_title": "O que está acontecendo",
   "tour_status_body": "O trabalho em andamento, o uso de IA e as notificações ficam aqui em todas as telas. Clique em Trabalhos ou no sino para abrir a lista e passe o cursor sobre um anel para ver os limites.",
   "tour_side_title": "Navegação lateral",
-  "tour_side_body": "Hoje fica no topo. Em Explorer estão Tarefas, Notas, E-mail, Pessoas, as automações e o grafo, e em Extensions os plugins. A barra lateral aparece em todas as telas.",
+  "tour_side_body": "Hoje fica no topo. Em Explorer estão Tarefas, Chats, Notas, E-mail, Pessoas, as automações e o grafo, e em Extensions os plugins. A barra lateral aparece em todas as telas.",
   "sc_group_folders": "Pastas do Explorer",
   "sc_folder_move": "Mover entre ícones",
   "sc_folder_open": "Abrir a pasta ou a tarefa",
@@ -126,8 +126,10 @@
   "float_placeholder_in": "Escreva uma tarefa para “{name}”. A primeira linha vira o título.",
   "float_to": "Enviar para: {name}",
   "float_no_model": "Nenhum modelo está conectado; só a tarefa é criada.",
+  "float_room_no_model": "O modelo deste chat não está conectado.",
   "float_open_hint": "abre a sala",
   "tour_float_title": "Entrada de nova tarefa",
   "tour_float_body": "Esta entrada flutua na parte de baixo de Hoje, Tarefas, Chats e Explorer. Escreva o que precisa ser feito, escolha um modelo e pressione Enter: a tarefa é criada e o chat com esse modelo começa. ⌘Enter também abre a sala. Em outras telas, pressione N para chamá-la.",
-  "live_chat": "Chat"
+  "live_chat": "Chat",
+  "nav_chats": "Chats"
 }

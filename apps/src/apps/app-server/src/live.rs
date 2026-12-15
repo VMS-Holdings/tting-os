@@ -23,7 +23,7 @@ pub(crate) fn room_of(l: &Live) -> Value {
     let mut route = json!({"screen": "rooms"});
     match (&l.task_ref, &l.session) {
         (Some(task), _) => route["task"] = json!(task),
-        (None, Some(session)) => route["session"] = json!(session),
+        (None, Some(session)) => route = json!({"screen": "chats", "session": session}),
         _ => {}
     }
     if let (Some(run), Some(_)) = (&l.run, &l.task_ref) {
@@ -168,7 +168,7 @@ mod tests {
         let v = run_item(&live_of(LiveKind::Result, Some("#T1")));
         assert_eq!(v["at"], json!(at(30)));
         let free = run_item(&live_of(LiveKind::Approval, None));
-        assert_eq!(free["route"], json!({"screen": "rooms", "session": "S1"}));
+        assert_eq!(free["route"], json!({"screen": "chats", "session": "S1"}));
     }
 
     #[test]
@@ -183,7 +183,7 @@ mod tests {
         l.task_ref = None;
         assert_eq!(
             chat_item(&l)["route"],
-            json!({"screen": "rooms", "session": "S1"})
+            json!({"screen": "chats", "session": "S1"})
         );
     }
 

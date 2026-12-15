@@ -21,11 +21,10 @@ export interface RoomTarget {
   /** 모델 고르기 (방이 아직 없으면 null) */
   session: Session | null
   models: string[] | undefined
-  send: (text: string) => void
+  /** 보내지 못했으면 false: 쓰던 글을 되돌려 놓는다 */
+  send: (text: string) => Promise<boolean>
   stop?: () => void
   onModelChanged?: () => void
-  /** 보낼 곳을 「새 할 일」로 바꾼다 (없으면 같은 화면에서 방 선택을 푼다) */
-  toNew?: () => void
 }
 
 /** 새 할 일이 들어갈 곳 (Explorer 의 지금 보는 폴더) */
@@ -47,7 +46,7 @@ interface State {
   room: RoomTarget | null
   place: FloatPlace | null
   rooms: RoomChoice[]
-  /** 늘 떠 있지 않은 화면에서 불러냈다 */
+  /** 새 할 일 입력을 불러냈다 (늘 떠 있지 않은 화면). 일반 대화가 열려 있으면 그 대화 대신 새 할 일을 받는다 */
   summoned: boolean
   /** 커서를 둘 차례. `new`: 새 할 일 입력이 되면 둔다 */
   focus: 'new' | null
@@ -68,11 +67,10 @@ const subscribe = (f: () => void) => {
 
 export const useFloat = (): State => React.useSyncExternalStore(subscribe, () => state)
 
-/** 새 할 일: 방이 열려 있으면 보낼 곳을 새 할 일로 바꾸고(방 선택을 푼다), 입력에 커서를 둔다. 늘 떠 있지 않은 화면이면 불러낸다 */
+/** 새 할 일: 할 일 방이 열려 있으면 방 선택을 풀고 입력에 커서를 둔다. 늘 떠 있지 않은 화면이면 불러낸다 */
 export function startNewTask(): void {
   const at = peekRoute()
-  if (state.room?.toNew) state.room.toNew()
-  else if (state.room || at.task || at.session) go({ screen: at.screen })
+  if (at.screen === 'rooms' && at.task) go({ screen: 'rooms' })
   set({ summoned: !FLOAT_SCREENS.includes(at.screen), focus: 'new' })
 }
 
@@ -104,15 +102,14 @@ function useSlot<K extends Slot>(slot: K, value: State[K]): void {
 export function useRoomTarget(room: RoomTarget | null): void {
   const live = React.useRef(room)
   live.current = room
-  const shown = room && JSON.stringify([room.key, room.label, room.placeholder, room.busy, room.session?.id, room.session?.model, room.session?.turns, room.models, !!room.stop, !!room.toNew])
+  const shown = room && JSON.stringify([room.key, room.label, room.placeholder, room.busy, room.session?.id, room.session?.model, room.session?.turns, room.models, !!room.stop])
   const stable = React.useMemo<RoomTarget | null>(
     () =>
       room && {
         ...room,
-        send: (text) => live.current?.send(text),
+        send: (text) => live.current?.send(text) ?? Promise.resolve(false),
         stop: room.stop ? () => live.current?.stop?.() : undefined,
         onModelChanged: () => live.current?.onModelChanged?.(),
-        toNew: room.toNew ? () => live.current?.toNew?.() : undefined,
       },
     [shown],
   )

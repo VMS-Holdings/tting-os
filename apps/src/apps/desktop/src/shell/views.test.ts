@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { peekRoute, type ScreenId } from './nav'
-import { goPlace, goView, PLACES, remember, SIDE_EXPLORER, SIDE_EXTENSIONS, viewOf, VIEWS } from './views'
+import { forgetChat, goPlace, goView, PLACES, remember, SIDE_EXPLORER, SIDE_EXTENSIONS, sideRoute, viewOf, VIEWS } from './views'
 
 const stubWindow = () => vi.stubGlobal('window', { location: { hash: '' }, history: { state: null, replaceState: () => {} } })
 
@@ -22,12 +22,21 @@ describe('heading 탭', () => {
     expect(viewOf('explorer')).toBe('explorer')
   })
   it('오늘 · 사이드바 화면 · 플러그인 화면 · 설정 · 도움말에서는 어느 탭도 골라지지 않는다', () => {
-    const none: ScreenId[] = ['today', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'plugin', 'settings', 'help']
+    const none: ScreenId[] = ['today', 'chats', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'plugin', 'settings', 'help']
     for (const s of none) expect(viewOf(s), s).toBeNull()
   })
-  it('사이드바 묶음: Explorer 는 할 일부터 그래프까지, Extensions 는 플러그인', () => {
-    expect(SIDE_EXPLORER).toEqual(['tasks', 'note', 'mail', 'people', 'trigger', 'graph'])
+  it('사이드바 묶음: Explorer 는 할 일부터 그래프까지(일반 대화는 할 일 바로 아래), Extensions 는 플러그인', () => {
+    expect(SIDE_EXPLORER).toEqual(['tasks', 'chats', 'note', 'mail', 'people', 'trigger', 'graph'])
     expect(SIDE_EXTENSIONS).toEqual(['plugins'])
+  })
+  it('사이드바의 일반 대화는 고른 대화를 다시 열고, 그 대화가 할 일 방으로 옮겨 갔으면 목록을 연다', () => {
+    expect(sideRoute('chats')).toEqual({ screen: 'chats' })
+    remember({ screen: 'chats', session: 'S1' })
+    remember({ screen: 'note' })
+    expect(sideRoute('chats')).toEqual({ screen: 'chats', session: 'S1' })
+    expect(sideRoute('note')).toEqual({ screen: 'note' })
+    forgetChat()
+    expect(sideRoute('chats')).toEqual({ screen: 'chats' })
   })
   it('Explorer 탭은 늘 폴더 화면을 연다: 다른 화면에서는 보던 폴더, 폴더 화면에서는 맨 위', () => {
     stubWindow()

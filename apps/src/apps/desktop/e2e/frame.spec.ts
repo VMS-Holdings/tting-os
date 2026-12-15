@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 const FRAMED = new Set(['today', 'note', 'people', 'trigger', 'graph'])
-const SCREENS = ['tasks', 'rooms', 'rooms?task=%23T1001', 'explorer', 'explorer?key=FP-acme-web', 'explorer?tab=archive', 'today', 'note', 'mail', 'people', 'trigger', 'trigger?tab=scheduler', 'graph', 'plugins', 'market', 'plugin?key=hello', 'help', 'help?tab=docs', 'settings', 'settings?tab=models']
+const SCREENS = ['tasks', 'rooms', 'rooms?task=%23T1001', 'chats', 'chats?session=S3003', 'explorer', 'explorer?key=FP-acme-web', 'explorer?tab=archive', 'today', 'note', 'mail', 'people', 'trigger', 'trigger?tab=scheduler', 'graph', 'plugins', 'market', 'plugin?key=hello', 'help', 'help?tab=docs', 'settings', 'settings?tab=models']
 
 async function measure(page: Page, hash: string) {
   const name = hash.split('?')[0]!

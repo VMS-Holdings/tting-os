@@ -102,6 +102,9 @@ function live(workspace: string | undefined): LiveTask[] {
   return [...by.values()].sort((a, b) => b.at.localeCompare(a.at))
 }
 
+const roomOf = (l: LiveTask): LiveItem['route'] =>
+  l.ref ? { screen: 'rooms', task: l.ref, ...(l.run ? { run: l.run } : {}) } : { screen: 'chats', session: l.session ?? undefined }
+
 /** 서버 `app.live`: Run · 승인마다 한 줄 + 앱 전체의 수집 · 예약 실행 */
 function liveWork(workspace: string | undefined): LiveItem[] {
   const items: LiveItem[] = liveRows(workspace).map((l) => ({
@@ -111,12 +114,12 @@ function liveWork(workspace: string | undefined): LiveItem[] {
     model: l.model,
     at: l.kind === 'working' ? (l.since ?? l.at) : l.at,
     run: l.run,
-    route: { screen: 'rooms', ...(l.ref ? { task: l.ref, ...(l.run ? { run: l.run } : {}) } : { session: l.session ?? undefined }) },
+    route: roomOf(l),
   }))
   for (const sid of ANSWERING) {
     const s = SESSIONS.find((x) => x.id === sid)
     if (!s || s.kind === 'run' || APPROVALS.get(sid)?.length) continue
-    items.push({ kind: 'chat', state: 'working', title: s.title, model: s.model, at: s.last_at, run: null, route: { screen: 'rooms', ...(s.task_ref ? { task: s.task_ref } : { session: sid }) } })
+    items.push({ kind: 'chat', state: 'working', title: s.title, model: s.model, at: s.last_at, run: null, route: s.task_ref ? { screen: 'rooms', task: s.task_ref } : { screen: 'chats', session: sid } })
   }
   if (!EMPTY) {
     items.push({ kind: 'collect', state: 'working', title: 'Notion', model: null, at: iso(3), run: null, route: { screen: 'graph' } })
@@ -139,7 +142,7 @@ function myTurn(workspace: string | undefined): TurnItem[] {
       task: l.ref,
       detail: l.approval ? (l.approval.description ?? l.approval.tool) : null,
       at: l.at,
-      route: { screen: 'rooms', ...(l.ref ? { task: l.ref, ...(l.run ? { run: l.run } : {}) } : { session: l.session ?? undefined }) },
+      route: roomOf(l),
     }))
   const mine = TASKS.filter((t) => !workspace || t.workspace === workspace)
   for (const t of mine.filter((x) => x.status === 'in_review' && x.meta.finish_ask))

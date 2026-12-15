@@ -164,10 +164,10 @@ const session = (id: string, kind: string, task_id: string | null, title: string
 export const SESSIONS: Session[] = [
   session('S3001', 'app', 'T1001', 'Automate ad billing report', 'claude-opus-5-5', 6, 12),
   session('S3002', 'app', 'T1002', 'Campaign dashboard mockup', 'claude-sonnet-5-5', 3, 75),
-  session('S3003', 'free', null, 'Billing SQL question', 'agy:gemini-4-neon-high', 2, 180),
+  session('S3003', 'app', null, 'Billing SQL question', 'agy:gemini-4-neon-high', 2, 180),
   session('S3004', 'app', 'T1006', 'Duplicate pixel fire', 'claude-opus-5-5', 4, 40),
   session('S3005', 'terminal', null, 'acme/web terminal session', 'claude-opus-5-5', 3, 300),
-  { ...session('S3006', 'free', null, 'Neo4j index question', 'claude-sonnet-5-5', 2, 60 * 26), date: day(-1) },
+  { ...session('S3006', 'app', null, 'Neo4j index question', 'claude-sonnet-5-5', 2, 60 * 26), date: day(-1) },
   session('S3101', 'run', 'T1001', 'Run A — aggregation query', 'claude-opus-5-5', 9, 3),
   session('S3102', 'run', 'T1001', 'Run B — Slack report', 'claude-sonnet-5-5', 5, 30),
   session('S3103', 'run', 'T1002', 'Run — dashboard mockup', 'claude-opus-5-5', 7, 70),

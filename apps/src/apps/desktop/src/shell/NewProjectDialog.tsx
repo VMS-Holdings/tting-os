@@ -7,7 +7,7 @@ import { useT } from '../i18n'
 import { nameFrom, tildePath } from '../parts/place'
 import { useSettings } from '../screens/settings/useSettings'
 import { act } from './data'
-import { go } from './nav'
+import { go, peekRoute } from './nav'
 import { useWorkspace, useWorkspaces } from './workspace'
 
 type Source = 'git' | 'folder' | 'empty'
@@ -50,7 +50,8 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
     if (!made) return
     toast(t(made.state === 'preparing' ? 'explorer.project_created_preparing' : 'explorer.project_created', { name: made.name }), { level: 'ok' })
     onOpenChange(false)
-    go({ screen: 'explorer' })
+    // Explorer 에서는 새 프로젝트가 보이는 맨 위 폴더로, 다른 화면에서는 그 화면에 남는다
+    if (peekRoute().screen === 'explorer') go({ screen: 'explorer' })
   }
   const where = paths ? `${tildePath(paths.workspace, paths.home)}/${workspace}/project/${shown.trim() || '…'}` : ''
 

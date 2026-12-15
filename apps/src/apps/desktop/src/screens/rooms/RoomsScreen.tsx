@@ -1,4 +1,4 @@
-// 대화: 맨 위 제목 줄, 왼쪽 대화방 목록 (날짜별 · 할 일 방 · 자유 대화 · 터미널), 오른쪽 할 일 작업대 또는 대화
+// 대화 탭(할 일 방)과 일반 대화(할 일 없는 대화 · 터미널 세션)가 같이 쓰는 화면: 맨 위 제목 줄, 왼쪽 날짜별 목록, 오른쪽 할 일 작업대 또는 대화
 import { Button, Dot, EmptyState, ErrorLine, ListRow, ScrollArea, Section, SkeletonList } from '@tting-os/ui'
 import { Hash, MessageSquare, MessagesSquare, Plus, SquareTerminal } from 'lucide-react'
 import * as React from 'react'
@@ -11,7 +11,8 @@ import { Screen } from '../../parts/screen'
 import { shellAction } from '../../shell/actions'
 import { act, useLatest, useServerEvent } from '../../shell/data'
 import { useRoomChoices } from '../../shell/float'
-import { go, type ScreenProps, taskRoute } from '../../shell/nav'
+import { chatRoute, go, replace, type ScreenProps, taskRoute } from '../../shell/nav'
+import { forgetChat } from '../../shell/views'
 import { ChatPane } from './ChatPane'
 import { RoomHeadActions } from './RoomHead'
 import { TaskBench } from './TaskBench'
@@ -24,10 +25,19 @@ const CHOICES = 8
 /** 실행 중 표시 · 턴 수가 바뀌는 이벤트 */
 const TURN_EVENTS: ReadonlySet<string> = new Set(['turn', 'done', 'error', 'closed'])
 
-export default function RoomsScreen({ route, active }: ScreenProps) {
+export default function RoomsScreen(p: ScreenProps) {
+  return <Rooms {...p} kind="task" />
+}
+
+export function ChatsScreen(p: ScreenProps) {
+  return <Rooms {...p} kind="free" />
+}
+
+function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' }) {
   const t = useT()
-  const rooms = useLatest('chat.rooms', {}, { active, scopes: ['chat'] })
-  const runs = useLatest('runs.list', { limit: 200 }, { active, scopes: ['tasks'] })
+  const free = kind === 'free'
+  const rooms = useLatest('chat.rooms', { kind }, { active, scopes: ['chat'] })
+  const runs = useLatest('runs.list', { limit: 200 }, { active, skip: free, scopes: ['tasks'] })
   useServerEvent((e) => {
     if (e.kind === 'run') runs.reload()
     if (e.kind === 'chat' && TURN_EVENTS.has(e.data.type)) rooms.reload()
@@ -38,13 +48,19 @@ export default function RoomsScreen({ route, active }: ScreenProps) {
     const s = await act('chat.create', { model: agents.data?.system_models.conversation })
     if (s) {
       rooms.reload()
-      go({ screen: 'rooms', session: s.id })
+      go(chatRoute(s.id))
     }
   }
+  const newChatButton = (testid?: string) => (
+    <Button onClick={() => void newChat()} data-testid={testid}>
+      <Plus />
+      {t('chat.new_chat')}
+    </Button>
+  )
 
   let main: React.ReactNode
-  if (route.task) main = <TaskBench key={route.task} taskRef={route.task} runId={route.run} seq={route.seq} active={active} />
-  else if (route.session) {
+  if (!free && route.task) main = <TaskBench key={route.task} taskRef={route.task} runId={route.run} seq={route.seq} active={active} />
+  else if (free && route.session) {
     const s = rooms.data?.items.find((x) => x.id === route.session)
     main = <FreeRoom key={route.session} id={route.session} meta={s} models={agents.data?.chat_models} seq={route.seq} active={active} onChanged={rooms.reload} />
   } else if (rooms.data && !rooms.data.items.length)
@@ -54,32 +70,39 @@ export default function RoomsScreen({ route, active }: ScreenProps) {
           className="h-full"
           icon={<MessagesSquare />}
           title={t('chat.no_rooms')}
-          description={t('chat.no_rooms_desc')}
+          description={t(free ? 'chat.no_chats_desc' : 'chat.no_rooms_desc')}
           action={
-            <Button variant="primary" onClick={() => shellAction('new_task')}>
-              <Plus />
-              {t('tasks.first_task')}
-            </Button>
+            free ? (
+              newChatButton()
+            ) : (
+              <Button variant="primary" onClick={() => shellAction('new_task')}>
+                <Plus />
+                {t('tasks.first_task')}
+              </Button>
+            )
           }
         />
       </div>
     )
-  // 방을 고르지 않았으면 아래 입력은 새 할 일이다
-  else main = <EmptyState className="h-full" icon={<MessagesSquare />} title={t('shell.new_task')} description={t('chat.new_task_hint')} />
+  // 할 일 방을 고르지 않았으면 아래 입력은 새 할 일이다
+  else
+    main = (
+      <EmptyState
+        className="h-full"
+        icon={<MessagesSquare />}
+        title={t(free ? 'chat.pick_chat' : 'shell.new_task')}
+        description={t(free ? 'chat.pick_chat_hint' : 'chat.new_task_hint')}
+      />
+    )
 
   return (
     <Screen
-      title={t('chat.title')}
-      description={rooms.data ? t('chat.rooms_count', { n: rooms.data.items.length }) : undefined}
-      actions={
-        <Button onClick={() => void newChat()} data-testid="new-chat">
-          <Plus />
-          {t('chat.new_chat')}
-        </Button>
-      }
+      title={t(free ? 'shell.nav_chats' : 'shell.view_chatting')}
+      description={rooms.data ? t(free ? 'chat.chats_count' : 'chat.rooms_count', { n: rooms.data.items.length }) : undefined}
+      actions={free ? newChatButton('new-chat') : undefined}
     >
       <div className="flex min-h-0 flex-1">
-        <RoomList rooms={rooms.data?.items} runs={runs.data?.items} active={active} error={rooms.error} reload={rooms.reload} route={route} />
+        <RoomList free={free} rooms={rooms.data?.items} runs={runs.data?.items} active={active} error={rooms.error} reload={rooms.reload} route={route} />
         <div className="min-w-0 flex-1">{main}</div>
       </div>
     </Screen>
@@ -87,6 +110,7 @@ export default function RoomsScreen({ route, active }: ScreenProps) {
 }
 
 function RoomList({
+  free,
   rooms: sessions,
   runs,
   active,
@@ -94,6 +118,7 @@ function RoomList({
   reload,
   route,
 }: {
+  free: boolean
   rooms: Session[] | undefined
   runs: Run[] | undefined
   active: boolean
@@ -102,22 +127,22 @@ function RoomList({
   route: ScreenProps['route']
 }) {
   const t = useT()
-  const ref = route.task
+  const ref = free ? undefined : route.task
   const task = useLatest('app.item', { ref: ref ?? '' }, { active, skip: !ref, scopes: ['tasks'] }).data?.item
   const openedAt = React.useMemo(() => new Date().toISOString(), [ref])
   const title = task?.ref === ref ? (task?.title ?? null) : null
   const rooms = React.useMemo(() => sessions && roomList(sessions, runs ?? [], ref ? { ref, title, at: openedAt } : null), [sessions, runs, ref, title, openedAt])
   const days = React.useMemo(() => byDay(rooms ?? []), [rooms])
   const dayLabel = (d: string) => (d === localDay() ? t('common.today') : d === localDay(-1) ? t('chat.yesterday') : shortDate(d))
-  const isOn = (s: Room) => (s.task_ref ? route.task === s.task_ref : route.session === s.id)
-  const routeOf = (s: Room) => (s.task_ref ? taskRoute(s.task_ref) : { screen: 'rooms' as const, session: s.id })
+  const isOn = (s: Room) => (free ? route.session === s.id : route.task === s.task_ref)
+  const routeOf = (s: Room) => (!free && s.task_ref ? taskRoute(s.task_ref) : chatRoute(s.id))
   // 아래 입력의 「보낼 곳」에서 고를 수 있는 방: 요즘 것부터
   useRoomChoices(
     active && rooms
       ? days
           .flatMap(([, list]) => list)
           .slice(0, CHOICES)
-          .map((s) => ({ key: s.task_ref ? `task:${s.task_ref}` : `room:${s.id}`, label: s.title ?? s.task_ref ?? t('chat.untitled'), route: routeOf(s) }))
+          .map((s) => ({ key: !free && s.task_ref ? `task:${s.task_ref}` : `room:${s.id}`, label: s.title ?? s.task_ref ?? t('chat.untitled'), route: routeOf(s) }))
       : null,
   )
 
@@ -125,14 +150,16 @@ function RoomList({
     <aside data-tour="rooms-list" className="flex h-full w-pane-md shrink-0 flex-col border-r border-line bg-bg">
       <ScrollArea className="flex-1">
         <div className="flex flex-col gap-2 px-2 pt-2 pb-float-clear">
-          <ListRow
-            data-testid="room-new-task"
-            className="min-h-9 py-1.5 pr-2 pl-2"
-            selected={!route.task && !route.session}
-            leading={<Plus className="size-4 text-ink2" />}
-            title={t('shell.new_task')}
-            onClick={() => shellAction('new_task')}
-          />
+          {free ? null : (
+            <ListRow
+              data-testid="room-new-task"
+              className="min-h-9 py-1.5 pr-2 pl-2"
+              selected={!route.task}
+              leading={<Plus className="size-4 text-ink2" />}
+              title={t('shell.new_task')}
+              onClick={() => shellAction('new_task')}
+            />
+          )}
           {error ? <ErrorLine className="px-2" onRetry={reload} retryLabel={t('common.retry')}>{error}</ErrorLine> : null}
           {!rooms && !error ? <SkeletonList rows={6} className="px-1" /> : null}
           {rooms && !rooms.length ? <EmptyState compact title={t('chat.no_rooms')} /> : null}
@@ -186,6 +213,13 @@ function FreeRoom({
   const t = useT()
   const room = useLatest('chat.room', { session: id }, { active, scopes: ['chat'] })
   const s = room.data ?? meta
+  // 할 일 방의 대화를 이 주소로 열었으면(옛 주소 · 대화에서 할 일이 생겼을 때) 대화 탭의 그 방으로 옮긴다
+  const taskRef = s?.id === id && s.kind === 'app' ? s.task_ref : null
+  React.useEffect(() => {
+    if (!taskRef || !active) return
+    forgetChat()
+    replace(taskRoute(taskRef))
+  }, [taskRef, active])
   const view = useSession(id, active)
   useChatEvents(id, (c) => TURN_EVENTS.has(c.type) && room.reload())
   return (

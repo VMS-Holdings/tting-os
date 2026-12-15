@@ -10,7 +10,7 @@ const find = (q: string) => matchJumps(JUMPS, q, allNames).map((j) => j.id)
 describe('⌘K 바로 가기', () => {
   it('모든 화면과 설정 메뉴가 있다', () => {
     const ids = JUMPS.map((j) => j.id)
-    for (const id of ['today', 'chatting', 'note', 'tasks', 'mail', 'people', 'graph', 'trigger', 'market', 'plugins', 'docs', 'help', 'settings']) expect(ids).toContain(id)
+    for (const id of ['today', 'chatting', 'chats', 'note', 'tasks', 'mail', 'people', 'graph', 'trigger', 'market', 'plugins', 'docs', 'help', 'settings']) expect(ids).toContain(id)
     expect(ids.filter((i) => i.startsWith('settings:'))).toEqual(MENU_IDS.map((m) => `settings:${m}`))
   })
   it('오늘과 탭 셋에는 숫자 키가 적힌다', () => {
@@ -26,6 +26,8 @@ describe('⌘K 바로 가기', () => {
     for (const q of ['connections', '연결']) expect(find(q)).toContain('settings:connections')
     for (const q of ['설정', 'settings']) expect(find(q)[0]).toBe('settings')
     for (const q of ['chats', '대화', 'chatting']) expect(find(q)).toContain('chatting')
+    for (const q of ['chats', '일반 대화', '通常の会話']) expect(find(q)).toContain('chats')
+    expect(JUMPS.find((j) => j.id === 'chats')?.route).toEqual({ screen: 'chats' })
     for (const q of ['task', '할 일', 'board', '보드', 'list']) expect(find(q)).toContain('tasks')
     for (const q of ['docs', '문서']) expect(find(q)).toContain('docs')
     for (const q of ['explorer', '보관함', '폴더', 'folder']) expect(find(q)).toContain('explorer')
@@ -39,6 +41,9 @@ describe('⌘K 바로 가기', () => {
   it('새 메뉴 이름으로 찾는다', () => {
     for (const q of ['api', 'API 키', 'keys']) expect(find(q)).toContain('settings:agents')
     for (const q of ['command', '명령줄']) expect(find(q)).toContain('settings:tools')
+  })
+  it('사이드바의 일반 대화는 설정 → 역할 · 영역의 「일반 대화」와 일곱 언어 모두 같은 낱말이다', () => {
+    expect(allNames('shell.nav_chats')).toEqual(allNames('work.area_chat'))
   })
   it('이름이 아닌 말에는 나오지 않는다', () => {
     expect(find('billing')).toEqual([])
