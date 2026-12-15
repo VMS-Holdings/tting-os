@@ -1,4 +1,5 @@
-// Tasks: 상태 탭 · 주제 필터 · 검색과 보기 자리 `tasks.view`. 내장 목록 · 보드도 플러그인 보기 칸으로 그린다 (04 §5-2)
+// Tasks: 상태 탭 · 주제 필터 · 검색과 보기 자리 `tasks.view`. 내장 목록 · 보드도 플러그인 보기 칸으로 그린다 (04 §5-2).
+// 맨 위 「보드」 보기는 같은 화면을 보드 보기로 고정해 쓴다.
 import {
   Button,
   EmptyState,
@@ -50,7 +51,11 @@ function viewIcon(v: PluginView) {
   return v.icon === 'folder' ? <Folder data-testid={`view-${v.key}`} /> : <Puzzle data-testid={`view-${v.key}`} />
 }
 
-export default function TasksScreen({ active }: ScreenProps) {
+export default function TasksScreen(p: ScreenProps) {
+  return <TasksView {...p} />
+}
+
+export function TasksView({ active, board = false }: ScreenProps & { board?: boolean }) {
   const t = useT()
   const tasks = useLatest('app.tasks', {}, { active, scopes: ['tasks'] })
   const views = useLatest('plugins.views', { slot: SLOT }, { active, scopes: ['plugins'] })
@@ -62,14 +67,16 @@ export default function TasksScreen({ active }: ScreenProps) {
   const [q, setQ] = React.useState('')
 
   React.useEffect(() => {
+    if (board) return
     try {
       localStorage.setItem(VIEW_KEY, picked)
     } catch {
       /* 못 저장해도 이번 실행에는 쓴다 */
     }
-  }, [picked])
+  }, [picked, board])
   const options = tabs.length ? tabs.map((x) => x.tab) : FALLBACK_TABS(t)
-  const view = options.find((v) => v.key === picked) ?? tabs.find((x) => x.base.key === picked)?.tab ?? options[0]!
+  const want = board ? BOARD : picked
+  const view = options.find((v) => v.key === want) ?? tabs.find((x) => x.base.key === want)?.tab ?? options[0]!
 
   const all = React.useMemo(() => visibleTasks(tasks.data?.items ?? []), [tasks.data])
   const topics = React.useMemo(() => {
@@ -91,15 +98,17 @@ export default function TasksScreen({ active }: ScreenProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        title={t('tasks.title')}
+        title={board ? t('tasks.board') : t('tasks.title')}
         description={t('tasks.description', { n: all.length })}
         actions={
-          <>
-            <span data-tour="tasks-views" className="inline-flex">
-              <Segmented<string> aria-label={t('tasks.view')} value={view.key} onChange={setView} options={options.map((v) => ({ value: v.key, label: v.label, icon: viewIcon(v) }))} />
-            </span>
-            {swappable.length ? <ViewChooser slot={SLOT} rows={swappable} onDone={views.reload} /> : null}
-          </>
+          board ? undefined : (
+            <>
+              <span data-tour="tasks-views" className="inline-flex">
+                <Segmented<string> aria-label={t('tasks.view')} value={view.key} onChange={setView} options={options.map((v) => ({ value: v.key, label: v.label, icon: viewIcon(v) }))} />
+              </span>
+              {swappable.length ? <ViewChooser slot={SLOT} rows={swappable} onDone={views.reload} /> : null}
+            </>
+          )
         }
         tabs={
           <Tabs value={tab} onValueChange={(v) => setTab(tabOf(v))}>
@@ -148,7 +157,13 @@ export default function TasksScreen({ active }: ScreenProps) {
           </ErrorLine>
         </div>
       ) : null}
-      <PluginViewFrame view={view} active={active} context={context} />
+      {board ? (
+        <div data-tour="board-view" className="flex min-h-0 flex-1 flex-col">
+          <PluginViewFrame view={view} active={active} context={context} />
+        </div>
+      ) : (
+        <PluginViewFrame view={view} active={active} context={context} />
+      )}
     </div>
   )
 }
