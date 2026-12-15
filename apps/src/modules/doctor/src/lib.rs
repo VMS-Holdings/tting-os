@@ -66,9 +66,9 @@ fn setup_checks(paths: &Paths, out: &mut Vec<Check>) {
         Err(_) => out.push(check(
             "setup",
             "config.yml",
-            false,
-            format!("{} not found — using defaults", cfg_file.display()),
-            Some("Reinstall tting-os"),
+            true,
+            format!("{} not created yet — using defaults", cfg_file.display()),
+            None,
         )),
         Ok(t) => match tting_os_config::parse(&t) {
             Ok(_) => out.push(check(
@@ -424,6 +424,15 @@ mod tests {
             checks.iter().filter(|c| !c.ok).all(|c| c.fix.is_some()),
             "실패에는 fix 가 붙는다"
         );
+    }
+
+    #[test]
+    fn missing_config_is_first_run_not_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut out = Vec::new();
+        setup_checks(&Paths::at(dir.path(), dir.path()), &mut out);
+        let cfg = out.iter().find(|c| c.name == "config.yml").unwrap();
+        assert!(cfg.ok && cfg.fix.is_none(), "{cfg:?}");
     }
 
     #[tokio::test]
