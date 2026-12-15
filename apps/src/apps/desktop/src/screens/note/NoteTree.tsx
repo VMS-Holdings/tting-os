@@ -45,6 +45,7 @@ export function NoteTree({
   inboxCount,
   creating,
   setCreating,
+  onCreate,
   reload,
   ops,
 }: {
@@ -54,6 +55,7 @@ export function NoteTree({
   inboxCount: number
   creating: string | null
   setCreating: (parent: string | null) => void
+  onCreate: (parent: string, title: string) => void
   reload: () => void
   ops: TreeOps
 }) {
@@ -84,13 +86,16 @@ export function NoteTree({
       return n
     })
 
-  const create = async (parent: string, title: string) => {
+  // Enter · Esc 로 이름칸이 사라질 때 blur 가 한 번 더 부르지 않게
+  const naming = React.useRef(false)
+  React.useLayoutEffect(() => {
+    naming.current = creating !== null
+  }, [creating])
+  const finishName = (parent: string, title: string) => {
+    if (!naming.current) return
+    naming.current = false
     setCreating(null)
-    if (!title.trim()) return
-    const page = await act('note.create', { ...(parent ? { parent } : {}), title })
-    if (!page) return
-    reload()
-    ops.open(page.path)
+    if (title.trim()) onCreate(parent, title)
   }
 
   const rename = async (path: string, title: string) => {
@@ -134,10 +139,12 @@ export function NoteTree({
         placeholder={t('note.new_page_placeholder')}
         aria-label={t('note.new_page_placeholder')}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) void create(parent, e.currentTarget.value)
-          else if (e.key === 'Escape') setCreating(null)
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            finishName(parent, e.currentTarget.value)
+          } else if (e.key === 'Escape') finishName(parent, '')
         }}
-        onBlur={(e) => void create(parent, e.currentTarget.value)}
+        onBlur={(e) => finishName(parent, e.currentTarget.value)}
       />
     </div>
   )

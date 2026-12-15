@@ -54,6 +54,7 @@ export function TaskBench({ taskRef, runId, seq, active }: { taskRef: string; ru
           </div>
           <div className="min-h-0 flex-1">
             <ChatPane
+              draftKey={`task:${taskRef}`}
               session={room?.id ?? null}
               view={view}
               meta={room}

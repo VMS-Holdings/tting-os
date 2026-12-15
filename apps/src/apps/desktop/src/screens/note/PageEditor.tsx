@@ -39,20 +39,28 @@ function linkedPage(base: string, href: string): string | null {
   return parts.join('/')
 }
 
+/** 방금 이름을 정해 만드는 중인 페이지. 경로가 정해지기 전에 친 글은 `created` 를 기다렸다가 그 페이지에만 저장한다 */
+export interface FreshPage {
+  title: string
+  created: Promise<string | null>
+}
+
 export function PageEditor({
   path,
+  fresh,
   crumbs,
   onOpen,
   ref,
 }: {
-  path: string
+  path: string | null
+  fresh?: FreshPage
   crumbs: { path: string; title: string }[]
   onOpen: (key: string) => void
   ref: React.Ref<EditorHandle>
 }) {
   const t = useT()
-  const page = useLatest('note.get', { path })
-  const [title, setTitle] = React.useState('')
+  const page = useLatest('note.get', { path: path ?? '' }, { skip: path === null })
+  const [title, setTitle] = React.useState(fresh?.title ?? '')
   const [body, setBody] = React.useState('')
   const [mode, setMode] = React.useState<Mode>('write')
   const [state, setState] = React.useState<SaveState>({ kind: 'idle' })
@@ -60,6 +68,10 @@ export function PageEditor({
   const [showActivity, setShowActivity] = React.useState(false)
   const revision = React.useRef<string | null>(null)
   const dirty = React.useRef({ title: false, body: false })
+  // 새 페이지에서 먼저 친 글이 뒤늦게 온 빈 본문에 덮이지 않게
+  const typed = React.useRef(false)
+  const created = fresh?.created
+  const target = React.useCallback(async () => path ?? (await created) ?? null, [path, created])
   const latest = React.useRef({ title, body })
   latest.current = { title, body }
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -68,25 +80,36 @@ export function PageEditor({
 
   React.useEffect(() => {
     const p = page.data
-    if (!p || dirty.current.title || dirty.current.body) return
+    if (!p || dirty.current.title || dirty.current.body || (created && typed.current)) return
     setTitle(p.title)
     setBody(p.body)
     revision.current = p.revision
     setState(p.updated ? { kind: 'saved', at: p.updated } : { kind: 'idle' })
-  }, [page.data])
+  }, [page.data, created])
+
+  React.useLayoutEffect(() => {
+    if (!created) return
+    if (document.hasFocus()) area.current?.focus()
+    // 옛 본문을 눌러 이름칸을 벗어났으면 사라진 그 자리로 초점이 풀린다
+    const f = requestAnimationFrame(() => {
+      if (document.hasFocus() && document.activeElement === document.body) area.current?.focus()
+    })
+    return () => cancelAnimationFrame(f)
+  }, [created])
 
   const save = React.useCallback(
     async (force = false) => {
       if (timer.current) clearTimeout(timer.current)
       timer.current = null
+      const to = await target()
       if (saving.current) await saving.current
       const d = dirty.current
-      if (!d.title && !d.body) return
+      if (to === null || (!d.title && !d.body)) return
       const sent = { ...latest.current }
       dirty.current = { title: false, body: false }
       setState({ kind: 'saving' })
       const job = call('note.save', {
-        path,
+        path: to,
         ...(d.title ? { title: sent.title } : {}),
         ...(d.body ? { body: sent.body } : {}),
         ...(force || !revision.current ? {} : { revision: revision.current }),
@@ -107,7 +130,7 @@ export function PageEditor({
       await job
       saving.current = null
     },
-    [path, t],
+    [target, t],
   )
 
   React.useImperativeHandle(ref, () => ({ flush: () => save() }), [save])
@@ -115,6 +138,7 @@ export function PageEditor({
 
   const changed = (field: 'title' | 'body', value: string) => {
     dirty.current[field] = true
+    typed.current = true
     if (field === 'title') setTitle(value)
     else setBody(value)
     if (state.kind === 'conflict') return
@@ -133,10 +157,12 @@ export function PageEditor({
   const addImages = async (files: File[]) => {
     const images = files.filter((f) => f.type.startsWith('image/'))
     if (!images.length) return
+    const to = await target()
+    if (to === null) return
     setUploading((n) => n + images.length)
     for (const f of images) {
       const data = await readBase64(f).catch(() => null)
-      const r = data ? await act('note.add_image', { path, mime: f.type, data }) : undefined
+      const r = data ? await act('note.add_image', { path: to, mime: f.type, data }) : undefined
       setUploading((n) => n - 1)
       if (!r) continue
       const el = area.current
@@ -231,6 +257,7 @@ export function PageEditor({
                     variant="ghost"
                     onClick={() => {
                       dirty.current = { title: false, body: false }
+                      typed.current = false
                       setState({ kind: 'idle' })
                       page.reload()
                     }}
@@ -244,7 +271,7 @@ export function PageEditor({
               }
             />
           ) : null}
-          {!page.data ? (
+          {!page.data && !fresh ? (
             <SkeletonList rows={6} />
           ) : (
             <>
@@ -284,7 +311,7 @@ export function PageEditor({
                   {images.length ? (
                     <div className="flex flex-wrap gap-2 border-t border-line pt-3">
                       {images.map((src) => (
-                        <NoteImage key={src} path={path} src={src} alt={src} thumb />
+                        <NoteImage key={src} path={path ?? ''} src={src} alt={src} thumb />
                       ))}
                     </div>
                   ) : null}
@@ -292,9 +319,9 @@ export function PageEditor({
               ) : (
                 <Markdown
                   className="min-h-scroll"
-                  renderImage={(src, alt) => <NoteImage path={path} src={src} alt={alt} />}
+                  renderImage={(src, alt) => <NoteImage path={path ?? ''} src={src} alt={alt} />}
                   onLink={(href) => {
-                    const target = linkedPage(path, href)
+                    const target = linkedPage(path ?? '', href)
                     if (target !== null) onOpen(target)
                     else void openUrl(href)
                   }}
@@ -306,7 +333,7 @@ export function PageEditor({
           )}
         </div>
       </ScrollArea>
-      {showActivity ? <PageActivity path={path} /> : null}
+      {showActivity && path !== null ? <PageActivity path={path} /> : null}
       </div>
     </div>
   )

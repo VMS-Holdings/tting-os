@@ -4,12 +4,14 @@ import { MessagesSquare } from 'lucide-react'
 import * as React from 'react'
 import type { Session } from '../../api-types'
 import { useT } from '../../i18n'
+import { useDraft } from '../../parts/draft'
 import { act } from '../../shell/data'
 import { modelOptions, pickerLabels, withCurrent } from '../../parts/models'
 import { Transcript } from './Transcript'
 import type { SessionView } from './useSession'
 
 export function ChatPane({
+  draftKey,
   session,
   view,
   onSend,
@@ -22,6 +24,8 @@ export function ChatPane({
   top,
   onModelChanged,
 }: {
+  /** 보내지 않은 글을 남겨 둘 자리 (방 · Run 마다 하나) */
+  draftKey: string
   session: string | null
   view: SessionView
   onSend: (text: string) => Promise<unknown>
@@ -36,7 +40,7 @@ export function ChatPane({
   onModelChanged?: () => void
 }) {
   const t = useT()
-  const [text, setText] = React.useState('')
+  const [text, setText] = useDraft(draftKey)
   const vp = React.useRef<HTMLDivElement>(null)
   const count = view.messages.length + view.live.length
   React.useEffect(() => {

@@ -3,15 +3,24 @@ import { Button, EmptyState, ErrorLine, Input, PageHeader } from '@tting-os/ui'
 import { FileText, Plus, Search } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../../i18n'
-import { useLatest } from '../../shell/data'
+import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
 import { InboxView } from './InboxView'
 import { NoteTree, type TreeOps } from './NoteTree'
-import { type EditorHandle, PageEditor } from './PageEditor'
+import { type EditorHandle, type FreshPage, PageEditor } from './PageEditor'
 import { PageSearch } from './PageSearch'
 import { SummaryView } from './SummaryView'
 import { TrashView } from './TrashView'
 import { ancestors, findNode, INBOX, rebase, SUMMARY, TRASH } from './tree'
+
+/** 만드는 중이거나 막 만든 페이지. 이름을 정한 순간부터 편집칸은 이것 하나다 */
+interface Fresh extends FreshPage {
+  id: number
+  parent: string
+  /** 만들기 시작할 때 열려 있던 것. 새 페이지로 옮겨 가면 지운다 */
+  from?: { key: string | undefined }
+  path: string | null
+}
 
 export default function NoteScreen({ route, active }: ScreenProps) {
   const t = useT()
@@ -21,9 +30,41 @@ export default function NoteScreen({ route, active }: ScreenProps) {
   const [creating, setCreating] = React.useState<string | null>(null)
   const editor = React.useRef<EditorHandle>(null)
   const items = tree.data?.items ?? []
-  const shown = route.key ?? items[0]?.path
+  const [made, setMade] = React.useState<Fresh | null>(null)
+  const madeRef = React.useRef<Fresh | null>(null)
+  const setFresh = React.useCallback((f: Fresh | null) => {
+    madeRef.current = f
+    setMade(f)
+  }, [])
+  const landed = !!made?.path && route.key === made.path
+  const fresh = made && (landed || (made.from && made.from.key === route.key)) ? made : null
+  const shown = fresh ? (fresh.path ?? undefined) : (route.key ?? items[0]?.path)
 
-  const open = React.useCallback((key: string) => go({ screen: 'note', key }), [])
+  React.useEffect(() => {
+    if (made && !fresh) setFresh(null)
+    else if (made?.from && landed) setFresh({ ...made, from: undefined })
+  }, [made, fresh, landed, setFresh])
+
+  const open = React.useCallback(
+    (key: string) => {
+      if (madeRef.current?.path !== key) setFresh(null)
+      go({ screen: 'note', key })
+    },
+    [setFresh],
+  )
+
+  const freshId = React.useRef(0)
+  const create = async (parent: string, title: string) => {
+    const id = ++freshId.current
+    const created = act('note.create', { ...(parent ? { parent } : {}), title }).then((p) => p?.path ?? null)
+    setFresh({ id, title: title.trim(), parent, created, from: { key: route.key }, path: null })
+    const path = await created
+    if (path) tree.reload()
+    if (madeRef.current?.id !== id) return
+    if (!path) return setFresh(null)
+    setFresh({ ...madeRef.current, path })
+    go({ screen: 'note', key: path })
+  }
   const ops: TreeOps = {
     open,
     flush: async () => {
@@ -37,9 +78,11 @@ export default function NoteScreen({ route, active }: ScreenProps) {
     },
   }
 
-  const crumbs = shown ? ancestors(shown).map((p) => ({ path: p, title: findNode(items, p)?.title ?? p })) : []
+  const above = fresh && !fresh.path ? (fresh.parent ? [...ancestors(fresh.parent), fresh.parent] : []) : shown ? ancestors(shown) : []
+  const crumbs = above.map((p) => ({ path: p, title: findNode(items, p)?.title ?? p }))
 
   const main = () => {
+    if (fresh) return <PageEditor key={`new:${fresh.id}`} ref={editor} path={fresh.path} fresh={fresh} crumbs={crumbs} onOpen={open} />
     if (shown === INBOX) return <InboxView highlight={route.ref} active={active} onOpen={open} />
     if (shown === SUMMARY) return <SummaryView date={route.date} active={active} />
     if (shown === TRASH) return <TrashView active={active} onOpen={open} />
@@ -107,6 +150,7 @@ export default function NoteScreen({ route, active }: ScreenProps) {
               inboxCount={memos.data?.inbox.length ?? 0}
               creating={creating}
               setCreating={setCreating}
+              onCreate={(parent, title) => void create(parent, title)}
               reload={tree.reload}
               ops={ops}
             />
