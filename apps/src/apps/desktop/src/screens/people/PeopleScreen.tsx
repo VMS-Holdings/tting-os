@@ -17,7 +17,7 @@ import {
 } from '@tting-os/ui'
 import { Pencil, Users } from 'lucide-react'
 import * as React from 'react'
-import { ScreenHeader } from '../../parts/screen-header'
+import { Screen } from '../../parts/screen'
 import { type Connection, PERSON_ID_FIELDS, type Person, type PersonIdField } from '../../api-types'
 import { localDay, shortDate, useT } from '../../i18n'
 import { type LaneGroup, PeopleTimeline } from '../../parts/connections'
@@ -60,8 +60,7 @@ export default function PeopleScreen({ active }: ScreenProps) {
   }, [q.data, people, items, today, t])
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <ScreenHeader title={t('people.title')} description={t('people.description', { n: people.length })} />
+    <Screen title={t('people.title')} description={t('people.description', { n: people.length })}>
       {q.error ? (
         <div className="px-6 py-4">
           <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>
@@ -110,7 +109,7 @@ export default function PeopleScreen({ active }: ScreenProps) {
           </div>
         </ScrollArea>
       )}
-    </div>
+    </Screen>
   )
 }
 

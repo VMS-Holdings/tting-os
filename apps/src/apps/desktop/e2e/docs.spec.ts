@@ -58,7 +58,7 @@ const SHOTS: { name: string; hash: string; loaded: (page: Page) => Locator[]; ma
     hash: 'tasks',
     loaded: (p) => [board(p).getByText('Conversion pixel fires twice'), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
     marks: [
-      { at: (p) => p.locator('[data-tasks-bar] > div').first(), kind: 'look', label: 'filters' },
+      { at: (p) => p.locator('[data-tasks-bar] [data-screen-head] > div').first(), kind: 'look', label: 'filters' },
       { at: (p) => p.locator('[data-tour="tasks-views"]'), kind: 'look', label: 'views' },
       { at: (p) => board(p).locator('[data-live="approval"]').first(), kind: 'look', label: 'badge' },
       { at: (p) => board(p).getByTestId('column-add').first(), kind: 'press', label: 'add' },

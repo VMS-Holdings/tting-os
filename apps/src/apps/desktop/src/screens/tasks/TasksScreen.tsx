@@ -26,7 +26,7 @@ import { localDay, useT } from '../../i18n'
 import { belongsTo, usePeople } from '../../parts/people'
 import { usePluginDrag } from '../../parts/plugin-drag'
 import { PluginFrame } from '../../parts/plugin-frame'
-import { ShellActions } from '../../parts/screen-header'
+import { Screen } from '../../parts/screen'
 import { StatusName, statusLabel } from '../../parts/task'
 import { ViewChooser } from '../../parts/view-chooser'
 import { useWaitingCommand } from '../../shell/actions'
@@ -159,17 +159,19 @@ export default function TasksScreen({ route, active }: ScreenProps) {
   const dropping = !!drag?.ref && view.key !== BOARD
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <header data-tasks-bar className="@container/head flex min-h-12 shrink-0 items-center gap-2 border-b border-line px-6 py-2">
-        <h1 className="sr-only">{t('tasks.title')}</h1>
-        {dropping ? (
+    <Screen
+      data-tasks-bar
+      hideTitle
+      title={t('tasks.title')}
+      lead={
+        dropping ? (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
             {TASK_STATUSES.map((s) => (
               <StatusDrop key={s} status={s} />
             ))}
           </div>
         ) : (
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
             <span data-testid="tasks-count" className="shrink-0 pr-1 text-meta tabular-nums text-ink2">
               {t('tasks.count', { n: shownCount })}
             </span>
@@ -192,17 +194,17 @@ export default function TasksScreen({ route, active }: ScreenProps) {
             ) : null}
             {more.length ? (
               <>
-                <span className="hidden shrink-0 items-center gap-1.5 @5xl/head:flex">
+                <span className="hidden shrink-0 items-center gap-1.5 @7xl/head:flex">
                   {more.map((f) => (
                     <FilterMenu key={f.id} label={f.label} value={f.value} onChange={f.onChange} options={f.options} />
                   ))}
                 </span>
-                <span className="shrink-0 @5xl/head:hidden">
+                <span className="shrink-0 @7xl/head:hidden">
                   <MoreFilters label={t('tasks.filters')} filters={more} />
                 </span>
               </>
             ) : null}
-            <div className="max-w-field-sm min-w-24 flex-1 basis-24">
+            <div className="max-w-field-sm min-w-28 flex-1 basis-28">
               <Input
                 size="sm"
                 icon={<Search />}
@@ -224,13 +226,17 @@ export default function TasksScreen({ route, active }: ScreenProps) {
               </Button>
             ) : null}
           </div>
-        )}
+        )
+      }
+      actions={
+        <>
         <span data-tour="tasks-views" className="inline-flex shrink-0">
           <Segmented<string> aria-label={t('tasks.view')} value={view.key} onChange={pickView} options={options.map((v) => ({ value: v.key, label: v.label, icon: viewIcon(v) }))} />
         </span>
         {swappable.length ? <ViewChooser slot={SLOT} rows={swappable} onDone={views.reload} /> : null}
-        <ShellActions crowded />
-      </header>
+        </>
+      }
+    >
       {tasks.error ? (
         <div className="px-6 pt-3">
           <ErrorLine onRetry={tasks.reload} retryLabel={t('common.retry')}>
@@ -239,7 +245,7 @@ export default function TasksScreen({ route, active }: ScreenProps) {
         </div>
       ) : null}
       <PluginViewFrame view={view} active={active} context={context} />
-    </div>
+    </Screen>
   )
 }
 

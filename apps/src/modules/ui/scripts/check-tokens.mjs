@@ -4,6 +4,7 @@
 // - Tailwind 기본 팔레트(gray-500 등) · 기본 글자 크기(text-sm 등) · px 글자 크기 금지
 // - ink3 는 글자 색으로 금지 (text-ink3)
 // - 앱 화면(apps/desktop)은 임의 px 값 · style={{}} 금지 (theme.css 의 크기 이름을 쓴다)
+// - 앱 화면은 머리 줄을 따로 그리지 않는다. 화면 틀은 ScreenFrame(parts/screen.tsx 의 Screen) 하나로만 잡는다
 // 쓰기: node check-tokens.mjs [dir ...]  (기본: src/modules/ui/src src/apps/desktop/src)
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -27,6 +28,7 @@ const rules = [
   { name: 'ink3 글자 금지', re: /(?<![\w-])(?:text|placeholder)-ink3(?![\w-])/g },
   { name: '화면의 임의 px 값', re: /\[[^\]\s]*\d+px[^\]\s]*\]/g, appOnly: true },
   { name: '화면의 style={{}}', re: /style=\{\{/g, appOnly: true },
+  { name: '화면 머리 줄은 Screen 부품으로만', re: /<header\b|\bPageHeader\b|<Toolbar\b/g, appOnly: true, skipFile: (f) => f.endsWith('/shell/Heading.tsx') || f.includes('/fixtures/') },
 ]
 const isApp = (f) => f.includes('/apps/desktop/src/')
 
@@ -56,6 +58,7 @@ for (const f of files) {
     if (line.includes('tokens-ok')) return // 의도된 예외 표시
     for (const r of rules) {
       if (r.appOnly && !isApp(f)) continue
+      if (r.skipFile?.(f)) continue
       if (r.skipLine?.(line)) continue
       r.re.lastIndex = 0
       let m

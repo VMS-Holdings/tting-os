@@ -2,7 +2,7 @@
 import { Button, Card, CardHeader, Kbd, ScrollArea, Tabs, TabsList, TabsTrigger } from '@tting-os/ui'
 import { GraduationCap } from 'lucide-react'
 import { useT } from '../../i18n'
-import { ScreenHeader } from '../../parts/screen-header'
+import { Screen } from '../../parts/screen'
 import { go, type ScreenProps } from '../../shell/nav'
 import { SHORTCUT_GROUPS, SHORTCUTS } from '../../shell/shortcuts'
 import { startTutorial } from '../../shell/tour'
@@ -16,25 +16,24 @@ export default function HelpScreen({ route }: ScreenProps) {
   const version = useSettings().data?.version
   const tab = route.tab === DOCS ? DOCS : 'keys'
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <ScreenHeader
-        title={t('help.title')}
-        description={version ? t('shell.app_version', { version }) : undefined}
-        actions={
-          <Button onClick={startTutorial}>
-            <GraduationCap />
-            {t('shell.tour_replay')}
-          </Button>
-        }
-        tabs={
-          <Tabs value={tab} onValueChange={(v) => go(v === DOCS ? { screen: 'help', tab: DOCS } : { screen: 'help' })}>
-            <TabsList className="border-b-0">
-              <TabsTrigger value="keys">{t('help.tab_keys')}</TabsTrigger>
-              <TabsTrigger value={DOCS}>{t('shell.nav_docs')}</TabsTrigger>
-            </TabsList>
-          </Tabs>
-        }
-      />
+    <Screen
+      title={t('help.title')}
+      description={version ? t('shell.app_version', { version }) : undefined}
+      actions={
+        <Button onClick={startTutorial}>
+          <GraduationCap />
+          {t('shell.tour_replay')}
+        </Button>
+      }
+      lead={
+        <Tabs value={tab} onValueChange={(v) => go(v === DOCS ? { screen: 'help', tab: DOCS } : { screen: 'help' })}>
+          <TabsList className="border-b-0">
+            <TabsTrigger value="keys">{t('help.tab_keys')}</TabsTrigger>
+            <TabsTrigger value={DOCS}>{t('shell.nav_docs')}</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      }
+    >
       {tab === DOCS ? (
         <Docs doc={route.doc} />
       ) : (
@@ -58,6 +57,6 @@ export default function HelpScreen({ route }: ScreenProps) {
           </div>
         </ScrollArea>
       )}
-    </div>
+    </Screen>
   )
 }

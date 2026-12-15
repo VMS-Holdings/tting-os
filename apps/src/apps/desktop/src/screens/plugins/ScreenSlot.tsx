@@ -1,5 +1,5 @@
 // 내장 window 화면(Today · People …)의 보기 자리 `<화면>.view`. 내장 보기도 플러그인 칸으로 그린다 (04 §5-2)
-import { EmptyState, ErrorLine, Segmented, SkeletonList, Toolbar } from '@tting-os/ui'
+import { EmptyState, ErrorLine, Segmented, SkeletonList } from '@tting-os/ui'
 import { Puzzle } from 'lucide-react'
 import * as React from 'react'
 import { fixtureMode } from '../../api'
@@ -54,8 +54,10 @@ export function ScreenSlot({ slot, route, active }: ScreenProps & { slot: string
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-slot={slot}>
+      <SlotFrame view={view} route={route} active={active} context={context} />
+      {/* 보기가 둘 이상일 때의 전환은 아래에 둔다: 제목 줄의 자리와 높이를 바꾸지 않는다 */}
       {tabs.length > 1 || swappable.length ? (
-        <Toolbar className="justify-end gap-2 border-b border-line">
+        <div data-slot-views className="flex h-10 shrink-0 items-center justify-end gap-2 border-t border-line px-screen-x">
           {tabs.length > 1 ? (
             <Segmented<string>
               aria-label={t('plugins.view.choose_for', { name: tabs[0]!.base.label })}
@@ -65,9 +67,8 @@ export function ScreenSlot({ slot, route, active }: ScreenProps & { slot: string
             />
           ) : null}
           {swappable.length ? <ViewChooser slot={slot} rows={swappable} onDone={views.reload} /> : null}
-        </Toolbar>
+        </div>
       ) : null}
-      <SlotFrame view={view} route={route} active={active} context={context} />
     </div>
   )
 }

@@ -30,7 +30,7 @@ import {
 } from '@tting-os/ui'
 import { Eye, ListChecks, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
 import * as React from 'react'
-import { ScreenHeader } from '../../parts/screen-header'
+import { HEAD_LABEL_BUSY, Screen } from '../../parts/screen'
 import type { Schedule, WatchWithTask } from '../../api-types'
 import { ago, hhmm, useT } from '../../i18n'
 import { sourceName } from '../../parts/task'
@@ -57,30 +57,30 @@ export default function TriggerScreen({ route, active }: ScreenProps) {
   const [bulk, setBulk] = React.useState(false)
   return (
     <Tabs value={tab} onValueChange={(v) => go({ screen: 'trigger', tab: v })} className="flex h-full min-h-0 flex-col">
-      <ScreenHeader
+      <Screen
         title={t('trigger.title')}
         description={t('trigger.desc')}
         actions={
           tab === 'watch' ? (
-            <Button onClick={() => setAdding(true)}>
+            <Button aria-label={t('trigger.add_watch')} onClick={() => setAdding(true)}>
               <Plus />
-              {t('trigger.add_watch')}
+              <span className={HEAD_LABEL_BUSY}>{t('trigger.add_watch')}</span>
             </Button>
           ) : tab === 'scheduler' ? (
             <>
-              <Button variant="ghost" onClick={() => setBulk(true)} data-testid="bulk-open">
+              <Button variant="ghost" aria-label={t('batch.bulk')} onClick={() => setBulk(true)} data-testid="bulk-open">
                 <ListChecks />
-                {t('batch.bulk')}
+                <span className={HEAD_LABEL_BUSY}>{t('batch.bulk')}</span>
               </Button>
-              <Button onClick={() => setEditing({})} data-testid="new-schedule">
+              <Button aria-label={t('trigger.new_schedule')} onClick={() => setEditing({})} data-testid="new-schedule">
                 <Plus />
-                {t('trigger.new_schedule')}
+                <span className={HEAD_LABEL_BUSY}>{t('trigger.new_schedule')}</span>
               </Button>
             </>
           ) : undefined
         }
-        tabs={
-          <TabsList>
+        lead={
+          <TabsList className="border-b-0">
             <TabsTrigger value="watch" count={watches.data?.items.length}>
               {t('trigger.watches')}
             </TabsTrigger>
@@ -90,7 +90,7 @@ export default function TriggerScreen({ route, active }: ScreenProps) {
             <TabsTrigger value="loops">{t('batch.loops')}</TabsTrigger>
           </TabsList>
         }
-      />
+      >
       <ScrollArea className="flex-1">
         <div className="mx-auto max-w-page-wide px-6 py-5">
           <TabsContent value="watch">
@@ -143,6 +143,7 @@ export default function TriggerScreen({ route, active }: ScreenProps) {
       {adding ? <AddWatchDialog onClose={() => setAdding(false)} onAdded={watches.reload} /> : null}
       {bulk ? <BulkDialog onClose={() => setBulk(false)} /> : null}
       {editing ? <ScheduleDialog initial={editing} active={active} onClose={() => setEditing(null)} onSaved={schedules.reload} /> : null}
+      </Screen>
     </Tabs>
   )
 }

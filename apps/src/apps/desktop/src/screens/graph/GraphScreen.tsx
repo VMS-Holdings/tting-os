@@ -24,7 +24,7 @@ import { Maximize2, Minus, Plus, RefreshCw, Search, Waypoints } from 'lucide-rea
 import * as React from 'react'
 import type { KnowledgeHealth } from '../../api-types'
 import { ago, useT } from '../../i18n'
-import { ScreenHeader } from '../../parts/screen-header'
+import { Screen } from '../../parts/screen'
 import { act, useLatest } from '../../shell/data'
 import { useDebounced } from '../../shell/debounce'
 import { go, type ScreenProps } from '../../shell/nav'
@@ -104,8 +104,7 @@ export default function GraphScreen({ route, active }: ScreenProps) {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <ScreenHeader title={t('graph.title')} description={graph.data ? t('graph.nodes', { n: graph.data.nodes.length }) : undefined} />
+    <Screen title={t('graph.title')} description={graph.data ? t('graph.nodes', { n: graph.data.nodes.length }) : undefined}>
       <div className="flex min-h-0 flex-1">
         <aside className="flex h-full w-pane-lg shrink-0 flex-col border-r border-line bg-bg">
           <ScrollArea className="flex-1">
@@ -250,7 +249,7 @@ export default function GraphScreen({ route, active }: ScreenProps) {
           ) : null}
         </div>
       </div>
-    </div>
+    </Screen>
   )
 }
 
