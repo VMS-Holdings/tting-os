@@ -15,6 +15,7 @@ tting-os-scrub.workspace = true
 tting-os-mcp.workspace = true
 tting-os-i18n.workspace = true
 tting-os-mail.workspace = true
+tting-os-feed.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true
@@ -32,6 +33,7 @@ base64 = "0.22"
 [dev-dependencies]
 tting-os-mcp = { workspace = true, features = ["fake"] }
 tting-os-mail = { workspace = true, features = ["fake"] }
+tting-os-feed = { workspace = true, features = ["fake"] }
 tting-os-testkit.workspace = true
 tempfile.workspace = true
 tracing-subscriber.workspace = true

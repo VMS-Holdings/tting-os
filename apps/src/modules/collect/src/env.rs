@@ -21,6 +21,7 @@ pub struct CollectEnv {
     /// OAuth · API 키 토큰. 수집기는 갱신하지 않고 이것으로만 받는다.
     pub tokens: Arc<dyn Tokens>,
     pub mailbox: Arc<dyn tting_os_mail::Mailbox>,
+    pub feeds: Arc<dyn tting_os_feed::Feeds>,
 }
 
 /// 계정 하나 (`<vault>_<source>`).

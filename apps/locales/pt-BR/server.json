@@ -163,5 +163,11 @@
   "error.mail_not_editable": "Este e-mail já está sendo enviado ou foi enviado.",
   "error.mail_file_missing": "O anexo {name} sumiu ou mudou. Anexe de novo.",
   "error.mail_file_refused": "Não é possível anexar este arquivo: {path}",
-  "error.mail_has_secret": "O e-mail contém uma senha ou chave; o rascunho não foi salvo."
+  "error.mail_has_secret": "O e-mail contém uma senha ou chave; o rascunho não foi salvo.",
+  "provider.ics": "Endereço de agenda (ICS)",
+  "error.feed_address_invalid": "Digite um endereço que comece com https://, http:// ou webcal://.",
+  "error.feed_address_refused": "{host} está neste computador ou em uma rede privada, ou redireciona para um endereço inseguro, por isso não foi aberto.",
+  "error.feed_gone": "O endereço da agenda em {host} não funciona mais. Copie um novo e conecte de novo.",
+  "error.feed_not_calendar": "{host} não retornou uma agenda. Confira se você copiou o endereço ICS.",
+  "error.feed_too_big": "A agenda de {host} passa de 10 MB."
 }

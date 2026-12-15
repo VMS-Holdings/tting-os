@@ -9,7 +9,7 @@ use tting_os_db::Store;
 use tting_os_store::items::{self, Item, NewActivity, NewItem};
 use tting_os_store::ops;
 
-use crate::env::{Account, Report};
+use crate::env::{Account, CollectEnv, Report};
 
 static URL_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"https?://[^\s<>|"')\]]+"#).expect("url re"));
@@ -50,6 +50,38 @@ pub fn parse_time(s: Option<&str>) -> Option<DateTime<Utc>> {
 }
 
 /// 원문 저장 → `from` 링크 → 활동(collect_from 이후만). 저장된 원문을 돌려준다.
+/// 다른 연결이 이미 가져온 같은 일정 · 메일인가. 구독한 캘린더 주소는 늘 양보한다.
+pub(crate) async fn taken(
+    env: &CollectEnv,
+    item: &NewItem,
+    field: &'static str,
+    kind: &'static str,
+    key: &str,
+) -> AppResult<bool> {
+    let same = items::same_key(&env.store, field, kind, key).await?;
+    let own = |i: &Item| i.source == item.source && i.source_id == item.source_id;
+    let feed = |source: &str| source == crate::ics::SOURCE;
+    let others: Vec<&Item> = same
+        .iter()
+        .filter(|i| !own(i) && i.meta.get("sent").is_none())
+        .filter(|i| {
+            let account = i.account.as_deref().unwrap_or_default();
+            env.config.accounts.contains_key(account) && Some(account) != item.account.as_deref()
+        })
+        .collect();
+    let mine = same.iter().find(|i| own(i));
+    if feed(&item.source) {
+        if let (Some(m), false) = (mine, others.is_empty()) {
+            items::retire(&env.store, &m.id, "duplicate").await?;
+        }
+        return Ok(!others.is_empty());
+    }
+    for i in others.iter().filter(|i| feed(&i.source)) {
+        items::retire(&env.store, &i.id, "duplicate").await?;
+    }
+    Ok(mine.is_none() && others.iter().any(|i| !feed(&i.source)))
+}
+
 pub async fn save(
     store: &Store,
     acc: &Account,

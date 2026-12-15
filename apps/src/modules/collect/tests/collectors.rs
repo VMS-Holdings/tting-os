@@ -179,6 +179,7 @@ async fn all_collectors_against_fixtures() {
         http: env_http.clone(),
         tokens: tokens.clone(),
         mailbox: Arc::new(tting_os_mail::LiveMailbox),
+        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
     };
 
     let reps = collect_all(&env, None).await.unwrap();
@@ -477,6 +478,7 @@ async fn missing_token_skips_cleanly() {
         http: Arc::new(FakeHttp::default()),
         tokens: Arc::new(FakeTokens::default()),
         mailbox: Arc::new(tting_os_mail::LiveMailbox),
+        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
     };
     let reps = collect_all(&env, None).await.unwrap();
     assert_eq!(reps.len(), 3);
@@ -557,6 +559,7 @@ async fn slack_robot_reaction_handoff_pushed_once() {
         http,
         tokens: Arc::new(FakeTokens::default().with("w_slack", "xoxb-1")),
         mailbox: Arc::new(tting_os_mail::LiveMailbox),
+        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
     };
     // 1회차: 이미 달린 반응은 baseline
     let env = mk(reactions(json!([msg("1797043204.000001", "옛 맡기기")])));

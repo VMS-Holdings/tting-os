@@ -53,6 +53,7 @@ pub fn event(v: &Value) -> Option<Event> {
     Some(Event {
         uid: text(v, "/id")?,
         recurrence_id: None,
+        occurrence: None,
         summary: text(v, "/subject"),
         description: text(v, "/bodyPreview"),
         location: text(v, "/location/displayName"),

@@ -16,6 +16,7 @@ pub enum Method {
     MyApp,
     ApiKey,
     AppPassword,
+    SecretUrl,
 }
 
 impl Method {
@@ -39,6 +40,7 @@ impl Method {
             Method::MyApp => "my_app",
             Method::ApiKey => "api_key",
             Method::AppPassword => "app_password",
+            Method::SecretUrl => "secret_url",
         }
     }
 }
@@ -54,11 +56,23 @@ pub struct DeviceFlow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Transport {
-    Mcp { url: &'static str },
-    Imap { server: Option<&'static str> },
-    Smtp { server: Option<&'static str> },
-    CalDav { server: Option<&'static str> },
-    Rest { url: &'static str },
+    Mcp {
+        url: &'static str,
+    },
+    Imap {
+        server: Option<&'static str>,
+    },
+    Smtp {
+        server: Option<&'static str>,
+    },
+    CalDav {
+        server: Option<&'static str>,
+    },
+    Rest {
+        url: &'static str,
+    },
+    /// 캘린더 주소 구독. 주소는 비밀이라 설정에 없다.
+    Ics,
 }
 
 impl Transport {
@@ -68,7 +82,7 @@ impl Transport {
             Transport::Imap { server }
             | Transport::Smtp { server }
             | Transport::CalDav { server } => server,
-            Transport::Mcp { .. } | Transport::Rest { .. } => None,
+            Transport::Mcp { .. } | Transport::Rest { .. } | Transport::Ics => None,
         }
     }
 
@@ -196,6 +210,8 @@ pub enum Auth {
     ApiKey,
     /// 아이디 + (앱) 비밀번호
     AppPassword,
+    /// 주소 자체가 비밀
+    SecretUrl,
 }
 
 /// 안내 한 단계: 문구 키와 그 일을 하는 곳.
@@ -217,6 +233,7 @@ pub struct Setup {
     pub endpoints: &'static [Endpoint],
     /// 아이디 · 비밀번호 · 내 앱을 넣기 전에 할 일.
     pub steps: &'static [Step],
+    pub blocked: &'static [Blocked],
 }
 
 impl Setup {
@@ -239,7 +256,7 @@ impl Setup {
     }
 }
 
-/// 되지 않는 일과 이유. 화면이 숨기지 않고 보여 준다.
+/// 이 길로 되지 않는 일과 이유. 화면이 숨기지 않고 보여 준다.
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct Blocked {
     pub cap: Cap,
@@ -252,7 +269,6 @@ pub struct Provider {
     pub name_key: &'static str,
     /// 앞에 있는 것이 기본 길이다.
     pub setups: &'static [Setup],
-    pub blocked: &'static [Blocked],
 }
 
 impl Provider {
@@ -275,9 +291,13 @@ impl Provider {
 pub const OAUTH: &str = "oauth";
 pub const API_KEY: &str = "api_key";
 pub const APP_PASSWORD: &str = "app_password";
+pub const SECRET_URL: &str = "secret_url";
 
 /// 보내기만 하는 계정의 소스. 수집하지 않는다.
 pub const SMTP: &str = "smtp";
+
+/// 캘린더 주소로 구독하는 계정의 소스.
+pub const ICS: &str = "ics";
 
 pub const CUSTOM: &str = "custom";
 pub const CUSTOM_NAME_KEY: &str = "server.provider.custom";
@@ -300,6 +320,7 @@ const fn api_key(endpoints: &'static [Endpoint], steps: &'static [Step]) -> Setu
         auth: Auth::ApiKey,
         endpoints,
         steps,
+        blocked: &[],
     }
 }
 
@@ -309,6 +330,7 @@ const fn app_password(endpoints: &'static [Endpoint], steps: &'static [Step]) ->
         auth: Auth::AppPassword,
         endpoints,
         steps,
+        blocked: &[],
     }
 }
 
@@ -322,6 +344,31 @@ const fn oauth(
         auth: Auth::OAuth(auth),
         endpoints,
         steps,
+        blocked: &[],
+    }
+}
+
+/// 캘린더 주소 구독. 읽기만 한다.
+const fn secret_url(steps: &'static [Step]) -> Setup {
+    Setup {
+        id: SECRET_URL,
+        auth: Auth::SecretUrl,
+        endpoints: &[Endpoint {
+            source: Some(ICS),
+            transport: Transport::Ics,
+            caps: &[(Cap::CalRead, &[])],
+        }],
+        steps,
+        blocked: &[Blocked {
+            cap: Cap::CalWrite,
+            reason_key: "settings.connections.blocked.ics_read_only",
+        }],
+    }
+}
+
+impl Setup {
+    const fn blocked(self, blocked: &'static [Blocked]) -> Self {
+        Self { blocked, ..self }
     }
 }
 
@@ -403,7 +450,7 @@ static MICROSOFT: OAuth = OAuth {
 
 pub const GRAPH_URL: &str = "https://graph.microsoft.com/v1.0";
 
-pub static PROVIDERS: [Provider; 10] = [
+pub static PROVIDERS: [Provider; 11] = [
     Provider {
         id: "notion",
         name_key: "server.provider.notion",
@@ -433,7 +480,6 @@ pub static PROVIDERS: [Provider; 10] = [
                 )],
             ),
         ],
-        blocked: &[],
     },
     Provider {
         id: "linear",
@@ -464,7 +510,6 @@ pub static PROVIDERS: [Provider; 10] = [
                 )],
             ),
         ],
-        blocked: &[],
     },
     Provider {
         id: "atlassian",
@@ -500,7 +545,6 @@ pub static PROVIDERS: [Provider; 10] = [
             }],
             &[],
         )],
-        blocked: &[],
     },
     Provider {
         id: "github",
@@ -534,7 +578,6 @@ pub static PROVIDERS: [Provider; 10] = [
                 )],
             ),
         ],
-        blocked: &[],
     },
     Provider {
         id: "slack",
@@ -568,7 +611,6 @@ pub static PROVIDERS: [Provider; 10] = [
                 )],
             ),
         ],
-        blocked: &[],
     },
     Provider {
         id: "google",
@@ -632,12 +674,16 @@ pub static PROVIDERS: [Provider; 10] = [
                         Some("https://myaccount.google.com/apppasswords"),
                     ),
                 ],
-            ),
+            )
+            .blocked(&[Blocked {
+                cap: Cap::CalRead,
+                reason_key: "settings.connections.blocked.google_calendar",
+            }]),
+            secret_url(&[step(
+                "settings.connections.step.google_ics",
+                Some("https://calendar.google.com/calendar/u/0/r/settings"),
+            )]),
         ],
-        blocked: &[Blocked {
-            cap: Cap::CalRead,
-            reason_key: "settings.connections.blocked.google_calendar",
-        }],
     },
     Provider {
         id: "microsoft",
@@ -672,11 +718,15 @@ pub static PROVIDERS: [Provider; 10] = [
                 step("settings.connections.step.microsoft_redirect", None),
                 step("settings.connections.step.microsoft_public", None),
             ],
-        )],
-        blocked: &[Blocked {
+        )
+        .blocked(&[Blocked {
             cap: Cap::MailRead,
             reason_key: "settings.connections.blocked.microsoft_mail",
-        }],
+        }]),
+        secret_url(&[step(
+            "settings.connections.step.microsoft_ics",
+            Some("https://outlook.live.com/calendar/0/options/calendar/SharedCalendars"),
+        )])],
     },
     Provider {
         id: "naver",
@@ -698,19 +748,21 @@ pub static PROVIDERS: [Provider; 10] = [
                 ),
             ],
         )],
-        blocked: &[],
     },
     Provider {
         id: "caldav",
         name_key: "server.provider.caldav",
         setups: &[app_password(&[caldav(None)], &[])],
-        blocked: &[],
+    },
+    Provider {
+        id: "ics",
+        name_key: "server.provider.ics",
+        setups: &[secret_url(&[])],
     },
     Provider {
         id: "imap",
         name_key: "server.provider.imap",
         setups: &[app_password(&[imap(None), smtp(None)], &[])],
-        blocked: &[],
     },
 ];
 

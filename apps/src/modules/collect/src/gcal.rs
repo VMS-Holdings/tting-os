@@ -44,6 +44,7 @@ impl Collector for GoogleCalendar {
                     calendar: cal.name.as_deref(),
                     href: &href,
                     etag: etag.as_deref(),
+                    key: Some(google::ical_key(&e.uid)),
                 };
                 save_event(env, acc, &place, &e, rep).await?;
             }

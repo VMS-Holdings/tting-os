@@ -10,7 +10,7 @@ use tting_os_store::items::{self, NewItem};
 use tting_os_store::ops;
 
 use crate::Collector;
-use crate::common::save;
+use crate::common::{save, taken};
 use crate::env::{Account, CollectEnv, Report};
 
 pub(crate) const SOURCE: &str = "imap";
@@ -33,7 +33,7 @@ impl Collector for Imap {
     }
 
     async fn collect(&self, env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppResult<()> {
-        let password = env.tokens.password(&acc.name).await?;
+        let password = env.tokens.secret(&acc.name).await?;
         let (Some(user), Some(server)) = (acc.extra_str("username"), acc.extra_str("server"))
         else {
             return Err(tting_os_accounts::client::not_connected(&acc.name));
@@ -101,6 +101,13 @@ pub(crate) async fn save_mail(
         updated_at: Some(at),
         ..Default::default()
     };
+    if let Some(id) = m.message_id.as_deref().filter(|i| i.contains('@'))
+        && item.meta.get("sent").is_none()
+        && taken(env, &item, "message_id", "mail", id).await?
+    {
+        rep.bump("drop:duplicate");
+        return Ok(());
+    }
     let verb = match item.meta.get("sent") {
         Some(_) => "sent",
         None => "received",

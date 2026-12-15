@@ -36,9 +36,68 @@ pub fn day_range(day: NaiveDate) -> (DateTime<Utc>, DateTime<Utc>) {
     (start(day), start(next))
 }
 
-/// 시간대 이름(IANA) 의 그 지역 시각 → UTC. 이름이 없거나 모르면 [`TZ`].
+/// Outlook · Exchange 가 쓰는 Windows 시간대 이름.
+/// <https://github.com/unicode-org/cldr/blob/main/common/supplemental/windowsZones.xml>
+const WINDOWS_ZONES: [(&str, Tz); 32] = [
+    ("Korea Standard Time", chrono_tz::Asia::Seoul),
+    ("Tokyo Standard Time", chrono_tz::Asia::Tokyo),
+    ("China Standard Time", chrono_tz::Asia::Shanghai),
+    ("Taipei Standard Time", chrono_tz::Asia::Taipei),
+    ("Singapore Standard Time", chrono_tz::Asia::Singapore),
+    ("SE Asia Standard Time", chrono_tz::Asia::Bangkok),
+    ("India Standard Time", chrono_tz::Asia::Kolkata),
+    ("Arabian Standard Time", chrono_tz::Asia::Dubai),
+    ("Arab Standard Time", chrono_tz::Asia::Riyadh),
+    ("Israel Standard Time", chrono_tz::Asia::Jerusalem),
+    ("Turkey Standard Time", chrono_tz::Europe::Istanbul),
+    ("Russian Standard Time", chrono_tz::Europe::Moscow),
+    ("FLE Standard Time", chrono_tz::Europe::Kiev),
+    ("GTB Standard Time", chrono_tz::Europe::Bucharest),
+    ("W. Europe Standard Time", chrono_tz::Europe::Berlin),
+    ("Central Europe Standard Time", chrono_tz::Europe::Budapest),
+    ("Central European Standard Time", chrono_tz::Europe::Warsaw),
+    ("Romance Standard Time", chrono_tz::Europe::Paris),
+    ("GMT Standard Time", chrono_tz::Europe::London),
+    ("Greenwich Standard Time", chrono_tz::Atlantic::Reykjavik),
+    (
+        "E. South America Standard Time",
+        chrono_tz::America::Sao_Paulo,
+    ),
+    ("Argentina Standard Time", chrono_tz::America::Buenos_Aires),
+    ("Atlantic Standard Time", chrono_tz::America::Halifax),
+    ("Eastern Standard Time", chrono_tz::America::New_York),
+    ("Central Standard Time", chrono_tz::America::Chicago),
+    ("Mountain Standard Time", chrono_tz::America::Denver),
+    ("US Mountain Standard Time", chrono_tz::America::Phoenix),
+    ("Pacific Standard Time", chrono_tz::America::Los_Angeles),
+    ("Alaskan Standard Time", chrono_tz::America::Anchorage),
+    ("Hawaiian Standard Time", chrono_tz::Pacific::Honolulu),
+    ("AUS Eastern Standard Time", chrono_tz::Australia::Sydney),
+    ("New Zealand Standard Time", chrono_tz::Pacific::Auckland),
+];
+
+/// IANA 이름(`/mozilla.org/…/Asia/Seoul` 처럼 앞에 붙은 것도) 이나 Windows 이름.
+pub fn zone(name: &str) -> Option<Tz> {
+    let name = name.trim();
+    let tail = |n: usize| {
+        let at = name.rmatch_indices('/').nth(n - 1)?.0;
+        name[at + 1..].parse().ok()
+    };
+    let windows = || {
+        let hit = WINDOWS_ZONES
+            .iter()
+            .find(|(w, _)| w.eq_ignore_ascii_case(name));
+        hit.map(|(_, tz)| *tz)
+    };
+    let iana = name.parse().ok();
+    iana.or_else(windows)
+        .or_else(|| tail(3))
+        .or_else(|| tail(2))
+}
+
+/// 시간대 이름([`zone`]) 의 그 지역 시각 → UTC. 이름이 없거나 모르면 [`TZ`].
 pub fn zoned_to_utc(t: NaiveDateTime, tzid: Option<&str>) -> Option<DateTime<Utc>> {
-    let tz: Tz = tzid.and_then(|n| n.parse().ok()).unwrap_or(TZ);
+    let tz = tzid.and_then(zone).unwrap_or(TZ);
     tz.from_local_datetime(&t).earliest().map(|x| x.to_utc())
 }
 
@@ -58,6 +117,18 @@ mod tests {
         assert_eq!(a.to_rfc3339(), "2026-12-13T15:00:00+00:00");
         assert_eq!((b - a).num_hours(), 24);
         assert_eq!(kst_date(a), d);
+    }
+
+    #[test]
+    fn zone_names() {
+        assert_eq!(zone("Asia/Seoul"), Some(TZ));
+        assert_eq!(zone("Korea Standard Time"), Some(TZ));
+        assert_eq!(zone("/mozilla.org/20050126_1/Asia/Seoul"), Some(TZ));
+        assert_eq!(
+            zone("/x/America/Argentina/Buenos_Aires"),
+            Some(chrono_tz::America::Argentina::Buenos_Aires)
+        );
+        assert_eq!(zone("Customized Time Zone"), None);
     }
 
     #[test]

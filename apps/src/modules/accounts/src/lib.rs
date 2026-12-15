@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::{Config, EditOp};
+use tting_os_feed::{Feeds, LiveFeeds};
 use tting_os_i18n::Vars;
 use tting_os_mail::smtp::Smtp;
 use tting_os_mcp::{Http, LiveHttp};
@@ -53,6 +54,7 @@ struct Accounts {
     refresher: Refresher,
     memory_clients: Arc<MemoryClientCache>,
     http: Arc<LiveHttp>,
+    feeds: Arc<LiveFeeds>,
 }
 
 static ACCOUNTS: LazyLock<Accounts> = LazyLock::new(Accounts::default);
@@ -69,6 +71,10 @@ pub fn http() -> Arc<dyn Http> {
     ACCOUNTS.http.clone()
 }
 
+pub fn feeds() -> Arc<dyn Feeds> {
+    ACCOUNTS.feeds.clone()
+}
+
 fn env(ctx: &Ctx) -> Env {
     let cfg = ctx.config();
     Env {
@@ -79,6 +85,7 @@ fn env(ctx: &Ctx) -> Env {
         secrets: ctx.secrets.clone(),
         clients: client_cache(ctx),
         mailbox: Arc::new(tting_os_mail::LiveMailbox),
+        feeds: feeds(),
         cimd_url: flow::CIMD_URL.into(),
         lang: ctx.lang(),
     }
@@ -150,15 +157,15 @@ impl client::Tokens for CtxTokens {
         access_token(&self.0, account, resource).await
     }
 
-    async fn password(&self, account: &str) -> AppResult<SecretString> {
-        password(&self.0, account).await
+    async fn secret(&self, account: &str) -> AppResult<SecretString> {
+        secret(&self.0, account).await
     }
 }
 
-/// 아이디 · 비밀번호 로그인 계정의 비밀번호. 키 저장소는 앱 서버만 연다.
-pub async fn password(ctx: &Ctx, account: &str) -> AppResult<SecretString> {
+/// 아이디 · 비밀번호 계정의 비밀번호나 구독 계정의 주소. 키 저장소는 앱 서버만 연다.
+pub async fn secret(ctx: &Ctx, account: &str) -> AppResult<SecretString> {
     let owner = Owner::of(&ctx.config(), account);
-    store::load_password(ctx.secrets.as_ref(), &owner)
+    store::load_secret(ctx.secrets.as_ref(), &owner)
         .await?
         .ok_or_else(|| client::not_connected(&owner.label))
 }
@@ -335,9 +342,9 @@ pub fn internal_rpc(ctx: Arc<Ctx>) -> Rpc {
             Ok(json!({"access_token": i.access_token, "expires_at": i.expires_at}))
         },
     );
-    r.handle(&ctx, "accounts.password", |c, a: AccountArgs| async move {
-        let p = password(&c, &a.account).await?;
-        Ok(json!({"password": p.expose()}))
+    r.handle(&ctx, "accounts.secret", |c, a: AccountArgs| async move {
+        let p = secret(&c, &a.account).await?;
+        Ok(json!({"secret": p.expose()}))
     });
     r
 }
@@ -520,7 +527,7 @@ pub struct ConnectionRow {
 #[derive(Debug, Serialize)]
 struct SetupRow {
     id: &'static str,
-    /// `oauth` · `api_key` · `app_password`
+    /// `oauth` · `api_key` · `app_password` · `secret_url`
     auth: &'static str,
     asks_server: bool,
     asks_send_server: bool,
@@ -529,6 +536,7 @@ struct SetupRow {
     tting_shared: bool,
     caps: Vec<Cap>,
     steps: &'static [Step],
+    blocked: &'static [Blocked],
 }
 
 #[derive(Debug, Serialize)]
@@ -536,7 +544,6 @@ struct ProviderRow {
     id: &'static str,
     name_key: &'static str,
     setups: Vec<SetupRow>,
-    blocked: &'static [Blocked],
     my_app: Option<MyAppRow>,
 }
 
@@ -569,6 +576,7 @@ async fn catalog(ctx: &Arc<Ctx>) -> AppResult<Value> {
                 Auth::OAuth(_) => "oauth",
                 Auth::ApiKey => "api_key",
                 Auth::AppPassword => "app_password",
+                Auth::SecretUrl => "secret_url",
             },
             asks_server: s.asks_server(),
             asks_send_server: s.asks_send_server(),
@@ -582,12 +590,12 @@ async fn catalog(ctx: &Arc<Ctx>) -> AppResult<Value> {
                 .flat_map(|e| e.caps.iter().map(|(c, _)| *c))
                 .collect(),
             steps: s.steps,
+            blocked: s.blocked,
         });
         items.push(ProviderRow {
             id: p.id,
             name_key: p.name_key,
             setups: setups.collect(),
-            blocked: p.blocked,
             my_app,
         });
     }
@@ -774,7 +782,7 @@ pub async fn smtp_login(
     Ok((
         tting_os_mail::smtp::server(&server)?,
         user,
-        password(ctx, account).await?,
+        secret(ctx, account).await?,
     ))
 }
 

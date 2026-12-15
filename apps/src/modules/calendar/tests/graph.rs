@@ -68,6 +68,7 @@ async fn graph_calendar() {
         secrets,
         http: fake.clone(),
         tokens: Arc::new(Fixed),
+        feeds: Arc::new(tting_os_feed::LiveFeeds::default()),
     };
     let from = Utc.with_ymd_and_hms(2026, 12, 15, 0, 0, 0).unwrap();
     let got = tting_os_calendar::events(

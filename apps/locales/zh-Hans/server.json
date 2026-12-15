@@ -163,5 +163,11 @@
   "error.mail_not_editable": "该邮件正在发送或已发送。",
   "error.mail_file_missing": "附件 {name} 已丢失或更改，请重新添加。",
   "error.mail_file_refused": "无法附加此文件：{path}",
-  "error.mail_has_secret": "邮件包含密码或密钥，草稿未保存。"
+  "error.mail_has_secret": "邮件包含密码或密钥，草稿未保存。",
+  "provider.ics": "日历地址 (ICS)",
+  "error.feed_address_invalid": "请输入以 https://、http:// 或 webcal:// 开头的日历地址。",
+  "error.feed_address_refused": "{host} 位于本机或内网，或会跳转到不安全的地址，因此未打开。",
+  "error.feed_gone": "{host} 的日历地址已失效。请复制新地址后重新连接。",
+  "error.feed_not_calendar": "{host} 返回的不是日历。请确认复制的是 ICS 地址。",
+  "error.feed_too_big": "{host} 的日历超过 10 MB。"
 }

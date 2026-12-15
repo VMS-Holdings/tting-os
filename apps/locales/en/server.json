@@ -163,5 +163,11 @@
   "error.mail_not_editable": "This mail is already being sent or was sent.",
   "error.mail_file_missing": "The attachment {name} is gone or changed. Attach it again.",
   "error.mail_file_refused": "This file cannot be attached: {path}",
-  "error.mail_has_secret": "The mail contains a password or key, so the draft was not saved."
+  "error.mail_has_secret": "The mail contains a password or key, so the draft was not saved.",
+  "provider.ics": "Calendar address (ICS)",
+  "error.feed_address_invalid": "Enter a calendar address that starts with https://, http:// or webcal://.",
+  "error.feed_address_refused": "{host} is on this computer or a private network, or it moves to an unsafe address, so it was not opened.",
+  "error.feed_gone": "The calendar address at {host} no longer works. Copy a new address and connect again.",
+  "error.feed_not_calendar": "{host} did not return a calendar. Check that you copied the ICS address.",
+  "error.feed_too_big": "The calendar at {host} is larger than 10 MB."
 }

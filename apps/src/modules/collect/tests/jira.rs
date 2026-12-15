@@ -52,6 +52,7 @@ fn env(db: &tting_os_testkit::TestStore, fake: &Arc<FakeHttp>) -> CollectEnv {
         http: fake.clone(),
         tokens: Arc::new(FakeTokens::default().with("work_jira", "atl-token")),
         mailbox: Arc::new(FakeMailbox::new("")),
+        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
     }
 }
 

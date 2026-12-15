@@ -163,5 +163,11 @@
   "error.mail_not_editable": "Cet e-mail est déjà en cours d’envoi ou envoyé.",
   "error.mail_file_missing": "La pièce jointe {name} est manquante ou modifiée. Joignez-la à nouveau.",
   "error.mail_file_refused": "Impossible de joindre ce fichier : {path}",
-  "error.mail_has_secret": "L’e-mail contient un mot de passe ou une clé ; le brouillon n’a pas été enregistré."
+  "error.mail_has_secret": "L’e-mail contient un mot de passe ou une clé ; le brouillon n’a pas été enregistré.",
+  "provider.ics": "Adresse d’agenda (ICS)",
+  "error.feed_address_invalid": "Saisissez une adresse commençant par https://, http:// ou webcal://.",
+  "error.feed_address_refused": "{host} se trouve sur cet ordinateur ou un réseau privé, ou redirige vers une adresse non sûre ; il n’a pas été ouvert.",
+  "error.feed_gone": "L’adresse d’agenda sur {host} ne fonctionne plus. Copiez une nouvelle adresse et reconnectez.",
+  "error.feed_not_calendar": "{host} n’a pas renvoyé d’agenda. Vérifiez que vous avez copié l’adresse ICS.",
+  "error.feed_too_big": "L’agenda de {host} dépasse 10 Mo."
 }

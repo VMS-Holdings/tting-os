@@ -6,13 +6,13 @@ import { FixtureError, type Handlers } from './types'
 const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'accounts' } }), 0)
 
 /** 끝점 하나: [소스, 전송, 할 일, 서버나 MCP 주소] */
-type Endpoint = [source: string, transport: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'rest', caps: Cap[], address: string | null]
+type Endpoint = [source: string, transport: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'ics' | 'rest', caps: Cap[], address: string | null]
 interface Setup extends ConnectionSetup {
   endpoints: Endpoint[]
 }
 
 const step = (key: string, url: string | null = null): SetupStep => ({ text_key: `settings.connections.step.${key}`, url })
-const setup = (auth: ConnectionSetup['auth'], endpoints: Endpoint[], steps: SetupStep[] = []): Setup => ({
+const setup = (auth: ConnectionSetup['auth'], endpoints: Endpoint[], steps: SetupStep[] = [], blocked: ConnectionSetup['blocked'] = []): Setup => ({
   id: auth,
   auth,
   asks_server: endpoints.some((e) => ['imap', 'cal_dav'].includes(e[1]) && e[3] === null),
@@ -22,11 +22,14 @@ const setup = (auth: ConnectionSetup['auth'], endpoints: Endpoint[], steps: Setu
   caps: endpoints.flatMap((e) => e[2]),
   steps,
   endpoints,
+  blocked,
 })
-const provider = (id: string, setups: Setup[], blocked: ConnectionProvider['blocked'] = []) => ({ id, name_key: `server.provider.${id}`, setups, blocked, my_app: null as ConnectionProvider['my_app'] })
+const provider = (id: string, setups: Setup[]) => ({ id, name_key: `server.provider.${id}`, setups, my_app: null as ConnectionProvider['my_app'] })
 
 const RW: Cap[] = ['read', 'write']
 const CAL: Cap[] = ['cal_read', 'cal_write']
+const icsUrl = (steps: SetupStep[] = []) =>
+  setup('secret_url', [['ics', 'ics', ['cal_read'], null]], steps, [{ cap: 'cal_write', reason_key: 'settings.connections.blocked.ics_read_only' }])
 const GRAPH = 'https://graph.microsoft.com/v1.0'
 const simple = (id: string, url: string, apiKey: SetupStep | null, app: SetupStep[] = []) =>
   provider(id, [setup('oauth', [[id === 'atlassian' ? 'jira' : id, 'mcp', RW, url]], app), ...(apiKey ? [setup('api_key', [[id, 'rest', RW, null]], [apiKey])] : [])])
@@ -48,9 +51,11 @@ const PROVIDERS = [
         ],
         [step('google_apis', 'https://console.cloud.google.com/auth/overview/personal'), step('google_client')],
       ),
-      setup('app_password', [['imap', 'imap', ['mail_read'], 'imap.gmail.com:993'], ['smtp', 'smtp', ['mail_send'], 'smtp.gmail.com:465']], [step('google_2sv'), step('google_app_password', 'https://myaccount.google.com/apppasswords')]),
+      setup('app_password', [['imap', 'imap', ['mail_read'], 'imap.gmail.com:993'], ['smtp', 'smtp', ['mail_send'], 'smtp.gmail.com:465']], [step('google_2sv'), step('google_app_password', 'https://myaccount.google.com/apppasswords')], [
+        { cap: 'cal_read', reason_key: 'settings.connections.blocked.google_calendar' },
+      ]),
+      icsUrl([step('google_ics', 'https://calendar.google.com/calendar/u/0/r/settings')]),
     ],
-    [{ cap: 'cal_read', reason_key: 'settings.connections.blocked.google_calendar' }],
   ),
   provider(
     'microsoft',
@@ -62,9 +67,10 @@ const PROVIDERS = [
           ['outlook', 'rest', ['mail_read', 'mail_send'], GRAPH],
         ],
         [step('microsoft_app', 'https://entra.microsoft.com'), step('microsoft_redirect'), step('microsoft_public')],
+        [{ cap: 'mail_read', reason_key: 'settings.connections.blocked.microsoft_mail' }],
       ),
+      icsUrl([step('microsoft_ics', 'https://outlook.live.com/calendar/0/options/calendar/SharedCalendars')]),
     ],
-    [{ cap: 'mail_read', reason_key: 'settings.connections.blocked.microsoft_mail' }],
   ),
   provider('naver', [
     setup(
@@ -78,6 +84,7 @@ const PROVIDERS = [
     ),
   ]),
   provider('caldav', [setup('app_password', [['caldav', 'cal_dav', CAL, null]])]),
+  provider('ics', [icsUrl()]),
   provider('imap', [setup('app_password', [['imap', 'imap', ['mail_read'], null], ['smtp', 'smtp', ['mail_send'], null]])]),
 ]
 
@@ -116,6 +123,7 @@ const STATE = {
     connection('linear', 'oauth', 'Linear', 'Acme · alex@acme.test', { status: 'needs_reauth' }),
     connection('naver', 'app_password', 'Personal', 'alex · imap.naver.com', { username: 'alex', note: 'Family and private plans' }),
     connection('notion', 'oauth', 'Notion', 'Acme · alex@acme.test'),
+    connection('ics', 'secret_url', 'Team schedule', 'calendar.acme.test'),
   ],
   redirect_uri: 'http://127.0.0.1:7990/oauth/callback',
 }

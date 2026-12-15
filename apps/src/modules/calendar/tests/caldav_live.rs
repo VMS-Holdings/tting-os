@@ -36,6 +36,7 @@ async fn env(write: bool) -> Env {
         secrets,
         http: Arc::new(LiveHttp::default()),
         tokens: Arc::new(NoTokens),
+        feeds: Arc::new(tting_os_feed::LiveFeeds::default()),
     }
 }
 

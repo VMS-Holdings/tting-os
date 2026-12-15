@@ -225,5 +225,11 @@
   "connections.step.naver_app_password": "Activez la validation en deux étapes, créez un mot de passe d’application et saisissez-le ci-dessous.",
   "connections.cap.mail_send": "Envoyer des e-mails",
   "connections.send_server": "Serveur d’envoi",
-  "connections.send_server_hint": "Laissez vide pour seulement lire les e-mails."
+  "connections.send_server_hint": "Laissez vide pour seulement lire les e-mails.",
+  "connections.desc.ics": "Abonnez-vous à un agenda par son adresse",
+  "connections.setup_url": "Adresse de l’agenda",
+  "connections.url_hint": "Toute personne ayant cette adresse peut voir l’agenda. Elle est chiffrée sur cet ordinateur et n’est plus affichée.",
+  "connections.blocked.ics_read_only": "Une adresse d’agenda est en lecture seule. Impossible d’ajouter ou de modifier des événements.",
+  "connections.step.google_ics": "Dans les paramètres de Google Agenda, choisissez l’agenda et copiez l’« Adresse secrète au format iCal ».",
+  "connections.step.microsoft_ics": "Dans Outlook, ouvrez Calendriers partagés, publiez le calendrier et copiez le lien ICS."
 }

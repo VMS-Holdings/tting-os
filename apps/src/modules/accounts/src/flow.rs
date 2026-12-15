@@ -44,6 +44,7 @@ pub struct Env {
     pub http: Arc<dyn Http>,
     pub secrets: Arc<dyn SecretStore>,
     pub clients: Arc<dyn ClientCache>,
+    pub feeds: Arc<dyn tting_os_feed::Feeds>,
     pub mailbox: Arc<dyn tting_os_mail::Mailbox>,
     pub redirect_uri: String,
     /// 보통 [`CIMD_URL`]. 시험은 로컬 주소를 넣는다.
@@ -438,7 +439,7 @@ impl Flows {
                     None
                 }
                 Method::MyApp => my_app.clone(),
-                Method::ApiKey | Method::AppPassword => None,
+                Method::ApiKey | Method::AppPassword | Method::SecretUrl => None,
             };
             if let Some(id) = client {
                 who.method = m;

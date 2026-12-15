@@ -596,7 +596,7 @@ export type ServerEvent =
 export type WatchdogState = 'healthy' | 'recovering' | 'down'
 
 // 계정 연결 (05). 토큰은 화면에 오지 않는다.
-export type ConnectMethod = 'preregistered' | 'cimd' | 'dcr' | 'tting_shared' | 'device' | 'my_app' | 'api_key' | 'app_password'
+export type ConnectMethod = 'preregistered' | 'cimd' | 'dcr' | 'tting_shared' | 'device' | 'my_app' | 'api_key' | 'app_password' | 'secret_url'
 type ConnectionStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing'
 /** 할 수 있는 일. 쓰기 쪽은 계정마다 켠다 */
 export type Cap = 'read' | 'write' | 'mail_read' | 'mail_send' | 'cal_read' | 'cal_write'
@@ -604,7 +604,7 @@ export type Cap = 'read' | 'write' | 'mail_read' | 'mail_send' | 'cal_read' | 'c
 export interface ConnectedAccount {
   name: string
   source: string | null
-  transport: { kind: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'rest' } | null
+  transport: { kind: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'ics' | 'rest' } | null
   vault: string | null
   server: string | null
   mcp_url: string | null
@@ -683,7 +683,7 @@ export interface SetupStep {
 /** 제공자에 붙는 길 하나 */
 export interface ConnectionSetup {
   id: string
-  auth: 'oauth' | 'api_key' | 'app_password'
+  auth: 'oauth' | 'api_key' | 'app_password' | 'secret_url'
   asks_server: boolean
   /** 보내는 서버를 따로 묻는다 (비워도 된다) */
   asks_send_server: boolean
@@ -691,13 +691,14 @@ export interface ConnectionSetup {
   tting_shared: boolean
   caps: Cap[]
   steps: SetupStep[]
+  /** 이 길로 되지 않는 일과 이유 */
+  blocked: { cap: Cap; reason_key: string }[]
 }
 
 export interface ConnectionProvider {
   id: string
   name_key: string
   setups: ConnectionSetup[]
-  blocked: { cap: Cap; reason_key: string }[]
   my_app: { client_id: string; secret_set: boolean } | null
 }
 

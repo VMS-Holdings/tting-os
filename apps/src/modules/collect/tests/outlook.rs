@@ -70,6 +70,7 @@ async fn outlook_calendar_and_mail() {
                 .with("work_outlook", "ms-token"),
         ),
         mailbox: Arc::new(FakeMailbox::new("")),
+        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
     };
     let reps = collect_all(&env, Some("outlook_calendar")).await.unwrap();
     assert_eq!(reps[0].status, "ok", "{:?}", reps[0].note);

@@ -59,6 +59,7 @@ pub fn event(v: &Value) -> Option<Event> {
     Some(Event {
         uid: text(v, "id")?,
         recurrence_id: None,
+        occurrence: None,
         summary: text(v, "summary"),
         description: text(v, "description"),
         location: text(v, "location"),
@@ -240,6 +241,22 @@ impl<'a> Google<'a> {
 /// 쓰기 RPC 의 `href`: `<캘린더 ID>/<일정 ID>`. 일정 ID 에는 `/` 가 없다.
 pub fn href(calendar: &str, id: &str) -> String {
     format!("{calendar}/{id}")
+}
+
+/// 일정 ID 에서 iCal UID 와 회차를 얻는다. Google 에서 만든 일정만 맞고, MCP 는 UID 를 따로 주지 않는다.
+/// <https://developers.google.com/workspace/calendar/api/concepts/events-calendars>
+pub fn ical_key(id: &str) -> String {
+    let (base, at) = id.rsplit_once('_').unwrap_or((id, ""));
+    let day = chrono::NaiveDate::parse_from_str(at, "%Y%m%d").ok();
+    let at = match day {
+        Some(d) => ics::stamp(tting_os_base::time::day_range(d).0),
+        None => at.to_string(),
+    };
+    let dated = at.len() == 16 && at.ends_with('Z');
+    match dated {
+        true => format!("{base}@google.com/{at}"),
+        false => format!("{id}@google.com"),
+    }
 }
 
 pub fn split_href(href: &str) -> AppResult<(&str, &str)> {

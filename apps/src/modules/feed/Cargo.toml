@@ -1,0 +1,21 @@
+[package]
+name = "tting-os-feed"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tting-os-base.workspace = true
+tting-os-secrets.workspace = true
+async-trait.workspace = true
+reqwest.workspace = true
+tokio.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tokio.workspace = true
+
+[features]
+# 시험에서만: 이 컴퓨터의 서버를 받는 `LiveFeeds::loopback`.
+fake = []

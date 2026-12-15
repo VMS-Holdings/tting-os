@@ -211,12 +211,15 @@ pub(crate) fn upsert_in(tx: &Transaction<'_>, n: &NewItem) -> AppResult<Upserted
                     o.remove(k);
                 }
             }
+            if let Value::Object(o) = &mut m {
+                o.remove("retired");
+            }
             merge_top(&mut m, &meta);
             tx.query_row(
                 &format!(
                     "UPDATE items SET title = ?2, body = COALESCE(?3, body), account = COALESCE(?4, account),
                        url = COALESCE(?5, url), status = COALESCE(?6, status), priority = COALESCE(?7, priority),
-                       due = COALESCE(?8, due), tags = ?9, meta = ?10, content_hash = ?11,
+                       due = COALESCE(?8, due), tags = ?9, meta = ?10, content_hash = ?11, invalid_at = NULL,
                        updated_at = COALESCE(?12, updated_at), done_at = ?13, observed_at = ?14
                      WHERE id = ?1 RETURNING {ITEM_COLS}"
                 ),
@@ -297,6 +300,66 @@ fn patch_meta_in(tx: &Transaction<'_>, id: &str, f: impl FnOnce(&mut Value)) -> 
     )
     .map_err(db_err)?;
     outbox(tx, ITEMS_TABLE, id, Op::Upsert)
+}
+
+/// 원본에서 사라졌거나 다른 길로 들어온 원문을 거둔다. 지우지 않고, 다시 들어오면 되살아난다.
+pub async fn retire(store: &Store, id: &str, why: &'static str) -> AppResult<()> {
+    let id = id.to_string();
+    store
+        .write(move |tx| {
+            patch_meta_in(tx, &id, |m| merge_top(m, &json!({"retired": why})))?;
+            tx.execute(
+                "UPDATE items SET invalid_at = ?2 WHERE id = ?1 AND invalid_at IS NULL",
+                params![id, Ms::now()],
+            )
+            .map_err(db_err)?;
+            outbox(tx, ITEMS_TABLE, &id, Op::Delete)
+        })
+        .await
+}
+
+/// 같은 일정(`ical_key`) · 메일(`message_id`)의 살아 있는 원문.
+pub async fn same_key(
+    store: &Store,
+    field: &'static str,
+    kind: &'static str,
+    value: &str,
+) -> AppResult<Vec<Item>> {
+    let value = value.to_string();
+    store
+        .read(move |c| {
+            items(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLS} FROM items WHERE json_extract(meta, '$.{field}') = ?1
+                       AND kind = ?2 AND invalid_at IS NULL ORDER BY seq"
+                ),
+                params![value, kind],
+            )
+        })
+        .await
+}
+
+/// 이 계정의 앞으로의 원문.
+pub async fn upcoming(
+    store: &Store,
+    account: &str,
+    kind: &'static str,
+    from: DateTime<Utc>,
+) -> AppResult<Vec<Item>> {
+    let account = account.to_string();
+    store
+        .read(move |c| {
+            items(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLS} FROM items WHERE account = ?1 AND kind = ?2
+                       AND created_at >= ?3 AND invalid_at IS NULL"
+                ),
+                params![account, kind, Ms(from)],
+            )
+        })
+        .await
 }
 
 /// meta 일부 키를 합친다 (보강 결과 기록).

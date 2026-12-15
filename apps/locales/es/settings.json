@@ -225,5 +225,11 @@
   "connections.step.naver_app_password": "Activa la verificación en dos pasos, crea una contraseña de aplicación e introdúcela abajo.",
   "connections.cap.mail_send": "Enviar correo",
   "connections.send_server": "Servidor de salida",
-  "connections.send_server_hint": "Déjalo vacío si solo quieres leer correos."
+  "connections.send_server_hint": "Déjalo vacío si solo quieres leer correos.",
+  "connections.desc.ics": "Suscríbete a un calendario con su dirección",
+  "connections.setup_url": "Dirección del calendario",
+  "connections.url_hint": "Cualquiera con esta dirección puede ver el calendario. Se guarda cifrada en este equipo y no se vuelve a mostrar.",
+  "connections.blocked.ics_read_only": "Una dirección de calendario es solo de lectura. No se pueden crear ni cambiar eventos.",
+  "connections.step.google_ics": "En los ajustes de Google Calendar, elige el calendario y copia la «Dirección secreta en formato iCal».",
+  "connections.step.microsoft_ics": "En Outlook, abre Calendarios compartidos, publica el calendario y copia el vínculo ICS."
 }

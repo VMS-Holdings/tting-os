@@ -225,5 +225,11 @@
   "connections.step.naver_app_password": "2 段階認証をオンにし、アプリケーションパスワードを作って下に入力してください。",
   "connections.cap.mail_send": "メールを送信",
   "connections.send_server": "送信サーバー",
-  "connections.send_server_hint": "受信だけなら空のままにしてください。"
+  "connections.send_server_hint": "受信だけなら空のままにしてください。",
+  "connections.desc.ics": "アドレスで購読する読み取り専用カレンダー",
+  "connections.setup_url": "カレンダーのアドレス",
+  "connections.url_hint": "このアドレスを知っている人は誰でもカレンダーを見られます。この PC に暗号化して保存し、再表示しません。",
+  "connections.blocked.ics_read_only": "カレンダーのアドレスは読み取り専用です。予定の追加や変更はできません。",
+  "connections.step.google_ics": "Google カレンダーの設定でカレンダーを選び、「iCal 形式の限定公開 URL」をコピーします。",
+  "connections.step.microsoft_ics": "Outlook の「共有予定表」で予定表を公開し、ICS リンクをコピーします。"
 }

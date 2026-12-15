@@ -2,6 +2,7 @@
 //! 서버에 바로 쓰고, 쓴 뒤 memory 수집을 깨운다. 수집(memory `kind=event`)은 collect 의 같은 이름 수집기가 한다.
 
 pub mod dav;
+pub mod feed;
 pub mod google;
 pub mod graph;
 pub mod ics;
@@ -17,6 +18,7 @@ use tting_os_accounts::names;
 use tting_os_accounts::store::Owner;
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::{AccountConfig, Config};
+use tting_os_feed::Feeds;
 use tting_os_mcp::Http;
 use tting_os_runtime::Ctx;
 use tting_os_secrets::SecretStore;
@@ -29,8 +31,8 @@ use crate::google::Google;
 use crate::graph::Graph;
 use crate::ics::{Event, Fields};
 
-/// 일정을 읽고 쓰는 계정 소스.
-pub const SOURCES: [&str; 3] = ["caldav", google::SOURCE, graph::SOURCE];
+/// 일정을 읽는 계정 소스. 구독한 주소([`feed`])는 쓰지 못한다.
+pub const SOURCES: [&str; 4] = ["caldav", google::SOURCE, graph::SOURCE, feed::SOURCE];
 const GOOGLE_PRIMARY: &str = "primary";
 const RANGE_MAX_DAYS: i64 = 93;
 const UID_HOST: &str = "tting-os";
@@ -41,6 +43,7 @@ pub struct Env {
     pub secrets: Arc<dyn SecretStore>,
     pub http: Arc<dyn Http>,
     pub tokens: Arc<dyn Tokens>,
+    pub feeds: Arc<dyn Feeds>,
 }
 
 impl Env {
@@ -50,6 +53,7 @@ impl Env {
             secrets: ctx.secrets.clone(),
             http: tting_os_accounts::http(),
             tokens: Arc::new(tting_os_accounts::CtxTokens(ctx.clone())),
+            feeds: tting_os_accounts::feeds(),
         }
     }
 }
@@ -150,7 +154,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 
 /// memory 의 일정이 바로 따라오게 수집을 깨운다.
 pub(crate) fn after_write(ctx: &Arc<Ctx>) {
-    for s in SOURCES {
+    for s in SOURCES.into_iter().filter(|s| *s != feed::SOURCE) {
         tokio::spawn(tting_os_accounts::collect_now(ctx.clone(), s));
     }
 }
@@ -166,12 +170,14 @@ fn is_calendar(_: &str, a: &AccountConfig) -> bool {
     SOURCES.contains(&a.source.as_str())
 }
 
-/// 연결 이름을 주면 그 연결의 캘린더 계정, 아니면 캘린더 계정이 하나일 때 그것.
+/// 연결 이름을 주면 그 연결의 캘린더 계정, 아니면 쓸 수 있는 캘린더 계정이 하나일 때 그것.
 fn pick<'a>(cfg: &'a Config, account: Option<&str>) -> AppResult<(&'a String, &'a AccountConfig)> {
     if let Some(name) = account.filter(|n| !n.is_empty()) {
         return names::pick(cfg, name, is_calendar);
     }
-    match calendar_accounts(cfg).as_slice() {
+    let mut editable = calendar_accounts(cfg);
+    editable.retain(|(_, a)| a.source != feed::SOURCE);
+    match editable.as_slice() {
         [one] => Ok(*one),
         [] => Err(AppError::not_found("no calendar account")
             .with_key("server.error.calendar_no_account", Default::default())),
@@ -202,6 +208,7 @@ enum Backend<'e> {
     Dav(Dav<'e>),
     Google(Google<'e>),
     Graph(Graph<'e>),
+    Feed(Arc<str>),
 }
 
 async fn open<'e>(env: &'e Env, name: &str, a: &AccountConfig) -> AppResult<Backend<'e>> {
@@ -217,10 +224,13 @@ async fn open<'e>(env: &'e Env, name: &str, a: &AccountConfig) -> AppResult<Back
             Google::open(env.http.as_ref(), &url, &token).await?,
         ));
     }
-    let password =
-        tting_os_accounts::store::load_password(env.secrets.as_ref(), &Owner::of(&env.cfg, name))
+    let secret =
+        tting_os_accounts::store::load_secret(env.secrets.as_ref(), &Owner::of(&env.cfg, name))
             .await?
             .ok_or_else(|| tting_os_accounts::client::not_connected(name))?;
+    if a.source == feed::SOURCE {
+        return Ok(Backend::Feed(env.feeds.fetch(&secret).await?));
+    }
     let (Some(user), Some(server)) = (extra(a, "username"), extra(a, "server")) else {
         return Err(tting_os_accounts::client::not_connected(name));
     };
@@ -228,11 +238,19 @@ async fn open<'e>(env: &'e Env, name: &str, a: &AccountConfig) -> AppResult<Back
         env.http.as_ref(),
         &server,
         &user,
-        password.expose(),
+        secret.expose(),
     )?))
 }
 
+fn read_only(name: &str) -> AppError {
+    AppError::invalid(format!("{name}: read only"))
+        .with_key("server.error.account_read_only", Default::default())
+}
+
 fn check_write(env: &Env, name: &str, a: &AccountConfig) -> AppResult<()> {
+    if a.source == feed::SOURCE {
+        return Err(read_only(&names::of_account(&env.cfg, name)));
+    }
     if tting_os_accounts::store::writable(a) {
         return Ok(());
     }
@@ -281,6 +299,10 @@ impl Backend<'_> {
             Backend::Dav(d) => d.calendars().await,
             Backend::Google(g) => g.calendars().await,
             Backend::Graph(g) => g.calendars().await,
+            Backend::Feed(text) => Ok(vec![Calendar {
+                href: String::new(),
+                name: tting_os_feed::name(text),
+            }]),
         }
     }
 
@@ -314,6 +336,17 @@ impl Backend<'_> {
                     for event in g.events(&cal.href, from, to).await? {
                         out.push(graph_out(account, event));
                     }
+                }
+                Backend::Feed(text) => {
+                    let live = feed::expand(text, from, to)
+                        .into_iter()
+                        .filter(|e| e.status.as_deref() != Some("CANCELLED"));
+                    out.extend(live.map(|event| EventOut {
+                        account: account.into(),
+                        href: String::new(),
+                        etag: None,
+                        event,
+                    }));
                 }
             }
         }
@@ -381,6 +414,7 @@ pub async fn create(env: &Env, a: CreateArgs) -> AppResult<EventOut> {
             google_out(name, &cal, e)
         }
         Backend::Graph(g) => graph_out(name, g.create(calendar.as_deref(), &a.fields).await?),
+        Backend::Feed(_) => return Err(read_only(name)),
         Backend::Dav(dav) => {
             let cal = match calendar {
                 Some(c) => c,
@@ -429,6 +463,7 @@ pub async fn update(env: &Env, a: UpdateArgs) -> AppResult<EventOut> {
             }
             graph_out(name, g.update(&a.href, &a.fields).await?)
         }
+        Backend::Feed(_) => return Err(read_only(name)),
         Backend::Dav(dav) => {
             let current = dav.get(&a.href).await?;
             if let (Some(want), Some(have)) = (&a.etag, &current.etag)
@@ -469,6 +504,7 @@ pub async fn delete(env: &Env, a: DeleteArgs) -> AppResult<()> {
             g.delete(&a.href).await?;
         }
         Backend::Dav(dav) => dav.delete(&a.href, a.etag.as_deref()).await?,
+        Backend::Feed(_) => return Err(read_only(name)),
     }
     tracing::info!(account = %name, "calendar event deleted");
     Ok(())

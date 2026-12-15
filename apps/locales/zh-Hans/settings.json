@@ -225,5 +225,11 @@
   "connections.step.naver_app_password": "开启两步验证，创建应用程序密码并填入下方。",
   "connections.cap.mail_send": "发送邮件",
   "connections.send_server": "发件服务器",
-  "connections.send_server_hint": "只读取邮件时可留空。"
+  "connections.send_server_hint": "只读取邮件时可留空。",
+  "connections.desc.ics": "通过地址订阅的只读日历",
+  "connections.setup_url": "日历地址",
+  "connections.url_hint": "知道此地址的人都能查看该日历。地址会加密保存在本机，且不再显示。",
+  "connections.blocked.ics_read_only": "日历地址仅可读取，无法新增或修改日程。",
+  "connections.step.google_ics": "在 Google 日历设置中选择日历，复制“iCal 格式的私密地址”。",
+  "connections.step.microsoft_ics": "在 Outlook 的“共享日历”中发布日历，然后复制 ICS 链接。"
 }
