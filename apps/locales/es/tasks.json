@@ -23,7 +23,7 @@
   "merge_hint": "Elige dos o más tarjetas para fusionar",
   "merge_keep_hint": "Elige la tarea que se conserva y fusiona. Las ejecuciones, descripciones y referencias se trasladan.",
   "merge_keep": "Conservar",
-  "merge_picked": "{n} elegidas",
+  "merge_picked": "{n} seleccionadas",
   "merge_run": "Fusionar",
   "merged": "Se fusionaron {n}"
 }

@@ -36,7 +36,7 @@
   "type_person": "Personne",
   "meta": "Méta-ontologie",
   "sources": "Preuves",
-  "neighbors": "Voisins à 1 saut",
+  "neighbors": "Voisins directs",
   "no_neighbors": "Aucune connexion",
   "fit": "Ajuster",
   "zoom_in": "Zoom avant",

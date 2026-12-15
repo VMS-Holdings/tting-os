@@ -1,11 +1,11 @@
 {
-  "finished": "Marqué comme terminé",
+  "finished": "Marquée comme terminée",
   "requests": "Demandes",
   "check": "À vérifier",
   "waiting": "En attente",
   "waiting_empty": "Rien en attente",
   "column_empty": "Déposez des cartes ici",
-  "auto_closed": "Clôturé automatiquement",
+  "auto_closed": "Clôturée automatiquement",
   "reopen": "Rouvrir",
   "finish_ask": "Terminer cette tâche ?",
   "chat": "Discussion",

@@ -117,7 +117,7 @@
   "error.note_move_into_self": "Impossible de déplacer une page dans elle-même : {path}",
   "error.note_bad_image": "Image non prise en charge : {type}. Utilisez PNG, JPEG, GIF ou WebP.",
   "error.note_image_too_big": "Les images peuvent faire jusqu’à {mb} Mo.",
-  "error.plugin_forbidden": "Le plugin {id} n'est pas autorisé à faire cela ({reason}).",
+  "error.plugin_forbidden": "Le plugin {id} n’est pas autorisé à faire cela ({reason}).",
   "error.plugin_grant_invalid": "{scope} ne peut pas être réglé ainsi.",
   "error.plugin_view_invalid": "Cette vue ne peut pas remplacer {view}.",
   "error.plugin_no_files": "Le plugin {id} n’accepte pas de fichiers (il lui faut la permission filesystem data).",

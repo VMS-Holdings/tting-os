@@ -33,7 +33,7 @@
   "composer_add": "Adicionar",
   "composer_hint": "Enter para adicionar · ⌘Enter para adicionar e abrir o chat · avisamos acima sobre tarefas parecidas",
   "dup_duplicate": "Esta tarefa já existe",
-  "dup_follow_up": "Parece um acompanhamento de uma tarefa concluída",
+  "dup_follow_up": "Parece uma continuação de uma tarefa concluída",
   "dup_ambiguous": "Existem tarefas parecidas",
   "dup_subtask": "Pode ser uma subtarefa desta",
   "dup_ignore": "Ignorar e continuar",
