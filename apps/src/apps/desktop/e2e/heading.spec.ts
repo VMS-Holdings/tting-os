@@ -22,6 +22,7 @@ test('work in progress lists the latest five, expands, and opens the room of a r
 test('the automations button under the list opens the schedules', async ({ page }) => {
   await page.goto(`${APP}/#/today`)
   await page.getByTestId('live-work').click()
+  await expect(page.getByTestId('live-work-list').locator('[data-live]')).toHaveCount(5)
   await page.getByTestId('live-work-list').getByRole('button', { name: 'Automations' }).click()
   await expect(page).toHaveURL(/#\/trigger\?tab=scheduler/)
 })

@@ -10,9 +10,9 @@ const SIZE = { width: 1280, height: 800 }
 const MAX_BYTES = 500_000
 
 const LABELS = {
-  en: { side: 'Side navigation', tabs: 'Tabs', status: 'Work · AI usage · notifications', actions: 'Search · Merge tasks · New task', filters: 'Count and filters', views: 'Views', add: 'Add a task here', badge: 'Waiting for you', composer: 'Write a task', turn: 'My turn', todo: "Today's tasks", agenda: 'Schedule' },
-  ko: { side: 'side navigation', tabs: '탭', status: '작업 · AI 사용량 · 알림', actions: '검색 · 할 일 합치기 · 새 할 일', filters: '개수와 거르기', views: '보기 전환', add: '이 칸에 할 일 적기', badge: '내 답을 기다림', composer: '할 일 적기', turn: '내 차례', todo: '오늘 할 일', agenda: '일정' },
-  ja: { side: 'サイドナビゲーション', tabs: 'タブ', status: '作業 · AI 使用量 · 通知', actions: '検索 · タスクを統合 · 新しいタスク', filters: '件数とフィルター', views: 'ビュー切り替え', add: 'この列にタスクを追加', badge: '回答待ち', composer: 'タスクを書く', turn: '自分の番', todo: '今日のタスク', agenda: '予定' },
+  en: { side: 'Side navigation', tabs: 'Tabs', status: 'Work · AI usage · notifications', actions: 'Search · Merge tasks · New task', filters: 'Count and filters', views: 'Views', add: 'Add a task here', badge: 'Waiting for you', composer: 'Write a task', turn: 'My turn', todo: "Today's tasks", agenda: 'Schedule', path: 'Path', view: 'Icons or list', project: 'New project', folder: 'Project folder', archive: 'Archive', place: 'Where the work happens', run: 'New run' },
+  ko: { side: 'side navigation', tabs: '탭', status: '작업 · AI 사용량 · 알림', actions: '검색 · 할 일 합치기 · 새 할 일', filters: '개수와 거르기', views: '보기 전환', add: '이 칸에 할 일 적기', badge: '내 답을 기다림', composer: '할 일 적기', turn: '내 차례', todo: '오늘 할 일', agenda: '일정', path: '경로', view: '아이콘 | 목록', project: '새 프로젝트', folder: '프로젝트 폴더', archive: '보관함', place: '일할 곳', run: '새 Run' },
+  ja: { side: 'サイドナビゲーション', tabs: 'タブ', status: '作業 · AI 使用量 · 通知', actions: '検索 · タスクを統合 · 新しいタスク', filters: '件数とフィルター', views: 'ビュー切り替え', add: 'この列にタスクを追加', badge: '回答待ち', composer: 'タスクを書く', turn: '自分の番', todo: '今日のタスク', agenda: '予定', path: 'パス', view: 'アイコン | リスト', project: '新規プロジェクト', folder: 'プロジェクトのフォルダ', archive: 'アーカイブ', place: '作業場所', run: '新しい Run' },
 } as const
 type Lang = keyof typeof LABELS
 type Label = keyof (typeof LABELS)['en']
@@ -25,6 +25,8 @@ interface Mark {
 
 const board = (page: Page) => page.frameLocator('[data-screen="tasks"] iframe')
 const today = (page: Page) => page.frameLocator('[data-screen="today"] iframe')
+const explorer = (page: Page) => page.locator('[data-screen="explorer"]')
+const room = (page: Page) => page.locator('[data-screen="rooms"]')
 
 /** `loaded` 는 자료가 다 그려졌을 때 보이는 것 (자리표가 남은 채 찍지 않는다) */
 const SHOTS: { name: string; hash: string; loaded: (page: Page) => Locator[]; marks: Mark[] }[] = [
@@ -59,6 +61,27 @@ const SHOTS: { name: string; hash: string; loaded: (page: Page) => Locator[]; ma
       { at: (p) => p.locator('[data-tour="tasks-views"]'), kind: 'look', label: 'views' },
       { at: (p) => board(p).locator('[data-live="approval"]').first(), kind: 'look', label: 'badge' },
       { at: (p) => board(p).getByTestId('column-add').first(), kind: 'press', label: 'add' },
+    ],
+  },
+  {
+    name: 'explorer',
+    hash: 'explorer',
+    loaded: (p) => [explorer(p).locator('[data-entry="folder:FP-acme-web"]'), explorer(p).locator('[data-entry="sys:note"]').getByText(/\d/), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
+    marks: [
+      { at: (p) => explorer(p).locator('header nav'), kind: 'look', label: 'path' },
+      { at: (p) => explorer(p).locator('header [role="radiogroup"]'), kind: 'look', label: 'view' },
+      { at: (p) => explorer(p).getByTestId('new-project'), kind: 'press', label: 'project' },
+      { at: (p) => explorer(p).locator('[data-entry="folder:FP-acme-web"]'), kind: 'look', label: 'folder' },
+      { at: (p) => explorer(p).locator('[data-entry="sys:archive"]'), kind: 'look', label: 'archive' },
+    ],
+  },
+  {
+    name: 'place',
+    hash: 'rooms?task=%23T1001',
+    loaded: (p) => [room(p).getByTestId('work-place').first(), room(p).getByText('run_request'), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
+    marks: [
+      { at: (p) => room(p).getByTestId('work-place').first(), kind: 'look', label: 'place' },
+      { at: (p) => room(p).getByTestId('new-run'), kind: 'press', label: 'run' },
     ],
   },
 ]

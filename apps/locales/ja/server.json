@@ -193,5 +193,5 @@
   "error.workspace_exists": "{name} という workspace はすでにあります。",
   "error.workspace_not_found": "{name} という workspace はありません。",
   "error.workspace_busy": "workspace {name} は使用中です（Run が実行中、またはプロジェクトのフォルダを準備中）。終わってからもう一度お試しください。",
-  "error.workspace_not_empty": "workspace {name} は削除できません。タスク・会話・プロジェクトが残っているか、最後の 1 つです。"
+  "error.workspace_not_empty": "workspace {name} は削除できません。タスク・チャット・プロジェクトが残っているか、最後の 1 つです。"
 }

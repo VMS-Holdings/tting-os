@@ -1,0 +1,56 @@
+{
+  "width": 1280,
+  "height": 800,
+  "marks": [
+    {
+      "box": [
+        237,
+        58,
+        334,
+        30
+      ],
+      "kind": "look",
+      "label": "Path"
+    },
+    {
+      "box": [
+        582,
+        60,
+        94,
+        27
+      ],
+      "kind": "look",
+      "label": "Icons or list"
+    },
+    {
+      "box": [
+        796,
+        59,
+        117,
+        28
+      ],
+      "kind": "press",
+      "label": "New project"
+    },
+    {
+      "box": [
+        454,
+        109,
+        112,
+        124
+      ],
+      "kind": "look",
+      "label": "Project folder"
+    },
+    {
+      "box": [
+        1014,
+        109,
+        112,
+        124
+      ],
+      "kind": "look",
+      "label": "Archive"
+    }
+  ]
+}
