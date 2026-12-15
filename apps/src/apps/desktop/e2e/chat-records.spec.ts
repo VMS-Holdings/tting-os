@@ -47,7 +47,7 @@ test('the open task room is listed and selected before its first message', async
 })
 
 test('continue in terminal copies the folder of that session', async ({ page }) => {
-  await page.goto(`${APP}/#/rooms?session=S3005`)
+  await page.goto(`${APP}/#/chats?session=S3005`)
   await page.getByTestId('continue-terminal').click()
   await expect(page.getByText(/cd '\/Users\/alex\/Projects\/acme-web' && claude --resume/)).toBeVisible()
 })

@@ -70,7 +70,7 @@ interface Methods {
   'app.scrum_save': [{ handle?: string; kind: 'morning' | 'evening'; text: string }, { ok: true; saved: boolean; handle: string; kind: string }]
   'app.merge': [{ keep: string; merge: string[] }, { keep: string; merged: string[] }]
   'app.search': [Ws & { q: string; sections?: T.SearchSection[] }, { sections: Record<T.SearchSection, T.SearchHit[]>; preparing?: boolean }]
-  'chat.rooms': [Ws & { date?: string; task?: string }, { items: T.Session[] }]
+  'chat.rooms': [Ws & { date?: string; task?: string; kind?: T.RoomKind }, { items: T.Session[] }]
   'chat.room': [{ session: string }, T.Session]
   'chat.create': [Ws & { task?: string; model?: string; title?: string }, T.Session]
   'chat.messages': [{ session: string; before_seq?: number; limit?: number }, { items: T.Message[] }]

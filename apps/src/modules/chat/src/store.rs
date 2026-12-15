@@ -221,7 +221,7 @@ pub async fn task_chat(db: &Store, task_id: &str) -> AppResult<Option<Session>> 
 pub struct RoomFilter {
     pub date: Option<NaiveDate>,
     pub task: Option<String>,
-    /// 기본 `app`. `all` 이면 종류 무관.
+    /// 기본 `app`. `all` 이면 종류 무관, `task` 는 할 일 방만, `free` 는 할 일 없는 대화와 터미널 세션.
     pub kind: Option<String>,
     pub limit: Option<i64>,
     /// `(workspace, 기본 workspace)`: 할 일 방은 할 일의 workspace, 자유 대화는 자기 workspace(없으면 기본)로 거른다.
@@ -234,6 +234,10 @@ pub fn list_in(c: &Connection, f: &RoomFilter) -> AppResult<Vec<Session>> {
     let mut args: Vec<SqlValue> = Vec::new();
     match f.kind.as_deref() {
         Some("all") => {}
+        Some("task") => sql.push_str(" AND kind = 'app' AND task_id IS NOT NULL"),
+        Some("free") => {
+            sql.push_str(" AND (kind = 'terminal' OR (kind = 'app' AND task_id IS NULL))")
+        }
         Some(k) => {
             sql.push_str(" AND kind = ?");
             args.push(k.to_string().into());

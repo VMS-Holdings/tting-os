@@ -9,7 +9,7 @@ const tab = (page: Page, name: string) => page.getByRole('radiogroup', { name: '
 const side = (page: Page, screen: string) => sidebar(page).getByTestId(`nav-${screen}`)
 
 test('the side navigation and the heading stay on every screen, Settings included', async ({ page }) => {
-  for (const hash of ['today', 'tasks', 'rooms', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'help', 'settings']) {
+  for (const hash of ['today', 'tasks', 'rooms', 'chats', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'help', 'settings']) {
     await open(page, hash)
     await expect(sidebar(page), hash).toBeVisible()
     await expect(tabs(page), hash).toHaveText(['Task', 'Chatting', 'Explorer'])
@@ -18,7 +18,7 @@ test('the side navigation and the heading stay on every screen, Settings include
   const box = await sidebar(page).boundingBox()
   expect(box?.y).toBe(0)
   expect(box?.height).toBe(page.viewportSize()!.height)
-  await expect(sidebar(page).getByRole('button')).toHaveText([/^Today/, /^Explorer/, /^Task/, /^Note/, /^Mail/, /^People/, /^Automations/, /^Graph/, /^Plugins/, /^Hello/, /acme/, /^Help/, /^Settings/])
+  await expect(sidebar(page).getByRole('button')).toHaveText([/^Today/, /^Explorer/, /^Task/, /^Chats/, /^Note/, /^Mail/, /^People/, /^Automations/, /^Graph/, /^Plugins/, /^Hello/, /acme/, /^Help/, /^Settings/])
 })
 
 test('Today is the first sidebar item, above Explorer, and the app opens on it', async ({ page }) => {
@@ -40,7 +40,7 @@ test('Today is the first sidebar item, above Explorer, and the app opens on it',
 
 test('a tab is picked only on its own screen', async ({ page }) => {
   const picked = { tasks: 'Task', rooms: 'Chatting', explorer: 'Explorer' } as Record<string, string>
-  for (const hash of ['today', 'tasks', 'rooms', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'plugin?key=hello', 'help', 'settings']) {
+  for (const hash of ['today', 'tasks', 'rooms', 'chats', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'plugin?key=hello', 'help', 'settings']) {
     await open(page, hash)
     const on = tabs(page).and(page.locator('[aria-checked=true]'))
     if (picked[hash]) await expect(on, hash).toHaveText([picked[hash]])
@@ -95,7 +95,7 @@ test('Task is one screen: the tab and the sidebar item both light up, Explorer d
 
 test('search, merge and new task sit at the right end of every title row', async ({ page }) => {
   const width = page.viewportSize()!.width
-  for (const hash of ['tasks', 'rooms', 'explorer', 'mail', 'plugins', 'market', 'help', 'settings']) {
+  for (const hash of ['tasks', 'rooms', 'chats', 'explorer', 'mail', 'plugins', 'market', 'help', 'settings']) {
     await open(page, hash)
     const unit = page.locator(`[data-screen="${hash}"] [data-shell-actions]`)
     await expect(unit.getByRole('button')).toHaveCount(3)
@@ -204,12 +204,16 @@ test('switching the workspace changes tasks, chats and today together', async ({
   await expect(page.getByTestId('tasks-count')).toHaveText('0 tasks')
   await tab(page, 'Chatting').click()
   await expect(page.getByText('0 rooms')).toBeVisible()
+  await side(page, 'chats').click()
+  await expect(page.getByText('0 chats')).toBeVisible()
   await side(page, 'today').click()
   await expect(page.frameLocator('[data-screen="today"] iframe').getByTestId('today-todo')).toContainText('No tasks for today')
   await page.getByTestId('workspace-picker').click()
   await page.getByRole('menuitemradio', { name: 'acme' }).click()
   await tab(page, 'Chatting').click()
-  await expect(page.getByText('6 rooms')).toBeVisible()
+  await expect(page.getByText('3 rooms')).toBeVisible()
+  await side(page, 'chats').click()
+  await expect(page.getByText('3 chats')).toBeVisible()
 })
 
 test('the tutorial starts on Today, then shows the three tabs on the Task screen', async ({ page }) => {

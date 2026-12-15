@@ -1,4 +1,4 @@
-// heading 의 탭 셋(할 일을 보는 세 가지 보기)과 숫자 키로 가는 자리 넷. 오늘은 탭이 아니라 사이드바 맨 위 항목이다.
+// heading 의 탭 셋(할 일을 보는 세 가지 보기)과 숫자 키로 가는 자리 넷. 오늘과 일반 대화는 탭이 아니라 사이드바 항목이다.
 import type { MsgKey } from '../i18n'
 import { go, type Route, type ScreenId } from './nav'
 
@@ -17,7 +17,7 @@ export const PLACES: { id: PlaceId; label: MsgKey; key: string }[] = [{ id: 'tod
 export const EXPLORER_HOME: Route = { screen: 'explorer' }
 
 /** 사이드바 묶음 순서. 「할 일」은 heading 의 「할 일」 탭과 같은 화면이다 */
-export const SIDE_EXPLORER = ['tasks', 'note', 'mail', 'people', 'trigger', 'graph'] as const satisfies readonly ScreenId[]
+export const SIDE_EXPLORER = ['tasks', 'chats', 'note', 'mail', 'people', 'trigger', 'graph'] as const satisfies readonly ScreenId[]
 export const SIDE_EXTENSIONS = ['plugins'] as const satisfies readonly ScreenId[]
 
 const SCREEN_OF: Record<ViewId, ScreenId> = { tasks: 'tasks', chatting: 'rooms', explorer: 'explorer' }
@@ -27,12 +27,20 @@ export function viewOf(screen: ScreenId): ViewId | null {
   return null
 }
 
-/** 탭마다 마지막 자리 (대화는 고른 방, Explorer 는 보던 폴더) */
-const last = new Map<ViewId, Route>()
+/** 마지막 자리 (대화 탭은 고른 방, Explorer 는 보던 폴더, 일반 대화는 고른 대화) */
+const last = new Map<ViewId | 'chats', Route>()
 
 export function remember(r: Route): void {
   if (r.screen === 'rooms') last.set('chatting', r)
   else if (r.screen === 'explorer') last.set('explorer', r)
+  else if (r.screen === 'chats') last.set('chats', r)
+}
+
+export const sideRoute = (s: ScreenId): Route => (s === 'chats' ? (last.get('chats') ?? { screen: s }) : { screen: s })
+
+/** 고른 대화가 할 일 방으로 옮겨 갔으면 일반 대화가 그 대화를 다시 열지 않게 한다 */
+export function forgetChat(): void {
+  last.delete('chats')
 }
 
 /** Explorer 탭은 늘 폴더 화면을 연다: 다른 화면에서 누르면 보던 폴더, 폴더 화면에서 누르면 맨 위 */

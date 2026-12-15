@@ -1,6 +1,6 @@
 // chat.* · agents.* 고정 자료
 import { emitLocal } from '../api'
-import type { AgentsOverview, Session } from '../api-types'
+import type { AgentsOverview, RoomKind, Session } from '../api-types'
 import { APPROVALS, MESSAGES, push, simulateReply, toolMeta } from './chat-data'
 import { day, EMPTY, findTask, iso, newId, SESSIONS, workspaceOf } from './data'
 import { FixtureError, type Handlers } from './types'
@@ -9,6 +9,13 @@ const session = (id: string): Session => {
   const s = SESSIONS.find((x) => x.id === id)
   if (!s) throw new FixtureError('not_found', `session ${id}`)
   return s
+}
+
+const inKind = (s: Session, kind: RoomKind = 'app'): boolean => {
+  if (kind === 'all') return true
+  if (kind === 'task') return s.kind === 'app' && !!s.task_id
+  if (kind === 'free') return s.kind === 'terminal' || (s.kind === 'app' && !s.task_id)
+  return s.kind === kind
 }
 
 const CHAT_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'agy:gemini-4-neon-high', 'agy:gemini-4-flash']
@@ -62,8 +69,8 @@ const REPLIES = [
 let replyN = 0
 
 export default {
-  'chat.rooms': ({ date, task, workspace }) => {
-    let items = SESSIONS.filter((s) => s.kind !== 'run' && !s.done_at)
+  'chat.rooms': ({ date, task, workspace, kind }) => {
+    let items = SESSIONS.filter((s) => inKind(s, kind) && !s.done_at)
     if (task) items = items.filter((s) => s.task_ref === task || `#${s.task_id}` === task)
     else if (workspace) items = items.filter((s) => workspaceOf(s.task_id) === workspace)
     if (date) items = items.filter((s) => s.date === date)
@@ -75,7 +82,7 @@ export default {
     const tid = task ? task.replace(/^#/, '') : null
     const s: Session = {
       id,
-      kind: tid ? 'app' : 'free',
+      kind: 'app',
       task_id: tid,
       task_ref: tid ? `#${tid}` : null,
       date: day(0),

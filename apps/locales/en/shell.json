@@ -66,7 +66,7 @@
   "tour_turn_title": "My turn",
   "tour_turn_body": "Everything that waits for your answer is in this one list: approvals, questions, results to check, mail drafts and requests. Open a row to answer it.",
   "tour_chatting_title": "Chatting",
-  "tour_chatting_body": "Each task has its own room where you talk with the agent and follow its runs. Free chats live here too.",
+  "tour_chatting_body": "Each task has its own room where you talk with the agent and follow its runs. Chats that aren’t tied to a task are under Chats in the sidebar.",
   "tour_search_title": "Search",
   "tour_search_body": "Find knowledge, tasks, runs, chats and notes, or jump to a screen. ⌘K opens it anywhere. The two buttons next to it combine tasks and add a new one (N) on the screen you are on.",
   "tour_settings_title": "Settings",
@@ -115,11 +115,12 @@
   "tour_status_title": "What is happening now",
   "tour_status_body": "Work in progress, AI usage and notifications stay here on every screen. Click Work or the bell to open the list, and hover a ring to see the limits.",
   "tour_side_title": "Side navigation",
-  "tour_side_body": "Today is at the top. Under Explorer are Task, Note, Mail, People, automations and the graph, and under Extensions are your plugins. It stays on every screen.",
+  "tour_side_body": "Today is at the top. Under Explorer are Task, Chats, Note, Mail, People, automations and the graph, and under Extensions are your plugins. It stays on every screen.",
   "sc_group_folders": "Explorer folders",
   "sc_folder_move": "Move between icons",
   "sc_folder_open": "Open the folder or task",
   "sc_folder_up": "Go up one folder",
   "sc_folder_rename": "Rename the folder",
-  "sc_folder_archive": "Archive (a task is finished)"
+  "sc_folder_archive": "Archive (a task is finished)",
+  "nav_chats": "Chats"
 }

@@ -100,3 +100,77 @@ async fn rooms_follow_the_workspace() {
     assert_eq!(titles(Some("side")).await, ["side chat", "side task"]);
     assert_eq!(titles(None).await.len(), 3);
 }
+
+/// 종류로 거른다: 할 일 방(`task`)과 할 일 없는 대화 · 터미널 세션(`free`). 거르기를 더해도 있던 대화는 그대로 있다.
+#[tokio::test]
+async fn rooms_split_into_task_rooms_and_free_chats() {
+    use tting_os_chat::store::{RoomFilter, create, list};
+    let t = TestCtx::sqlite("{}").await;
+    let db = t.ctx.app_sqlite().unwrap().clone();
+    db.write(|tx| {
+        tting_os_db::exec(
+            tx,
+            "INSERT INTO items (id, kind, title, source, source_id, workspace) VALUES ('T1', 'task', 't', 'manual', 'T1', 'main')",
+            [],
+        )
+    })
+    .await
+    .unwrap();
+    let rooms = [
+        ("task room", "app", Some("T1")),
+        ("free chat", "app", None),
+        ("terminal", "terminal", None),
+        ("run", "run", Some("T1")),
+    ];
+    for (title, kind, task) in rooms {
+        let s = tting_os_chat::NewSession {
+            kind: kind.into(),
+            title: Some(title.into()),
+            task_id: task.map(String::from),
+            ..Default::default()
+        };
+        create(&db, s).await.unwrap();
+    }
+    let titles = |kind: Option<&str>| {
+        let f = RoomFilter {
+            kind: kind.map(String::from),
+            ..Default::default()
+        };
+        let db = db.clone();
+        async move {
+            let mut v: Vec<String> = list(&db, &f)
+                .await
+                .unwrap()
+                .into_iter()
+                .filter_map(|s| s.title)
+                .collect();
+            v.sort();
+            v
+        }
+    };
+    assert_eq!(titles(Some("task")).await, ["task room"]);
+    assert_eq!(titles(Some("free")).await, ["free chat", "terminal"]);
+    // 일반 대화 화면의 대화는 설정의 「일반 대화」 영역을 따른다
+    let free = RoomFilter {
+        kind: Some("free".into()),
+        ..Default::default()
+    };
+    for s in list(&db, &free).await.unwrap() {
+        let area = tting_os_config::WorkArea::of_session(&s.kind, s.task_id.is_some());
+        assert_eq!(area, tting_os_config::WorkArea::Chat, "{:?}", s.title);
+    }
+    assert_eq!(titles(None).await, ["free chat", "task room"]);
+    assert_eq!(titles(Some("all")).await.len(), 4);
+
+    let main = RoomFilter {
+        kind: Some("free".into()),
+        workspace: Some(("main".into(), "main".into())),
+        ..Default::default()
+    };
+    assert_eq!(list(&db, &main).await.unwrap().len(), 2);
+    let side = RoomFilter {
+        workspace: Some(("side".into(), "main".into())),
+        ..main
+    };
+    assert!(list(&db, &side).await.unwrap().is_empty());
+}

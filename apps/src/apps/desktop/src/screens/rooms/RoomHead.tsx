@@ -54,7 +54,7 @@ export function RoomHeadActions({ session, deletable, onChanged }: { session: Se
           void act('chat.delete', { session: session.id }).then((r) => {
             if (r === undefined) return
             onChanged?.()
-            go({ screen: 'rooms' })
+            go({ screen: session.task_ref ? 'rooms' : 'chats' })
           })
         }
       />

@@ -66,7 +66,7 @@
   "tour_turn_title": "내 차례",
   "tour_turn_body": "AI 가 내 답을 기다리는 것이 모두 이 목록에 있어요: 승인, 질문, 결과 확인, 메일 초안, 받은 요청. 줄을 열어 답해요.",
   "tour_chatting_title": "대화",
-  "tour_chatting_body": "할 일마다 방이 있어서 에이전트와 이야기하고 Run 을 지켜봐요. 자유 대화도 여기 있어요.",
+  "tour_chatting_body": "할 일마다 방이 있어서 에이전트와 이야기하고 Run 을 지켜봐요. 할 일에 묶이지 않은 대화는 사이드바의 일반 대화에 있어요.",
   "tour_search_title": "검색",
   "tour_search_body": "지식 · 할 일 · Run · 대화 · 메모를 찾거나 화면으로 바로 가요. 어디서나 ⌘K. 옆의 두 단추로 보던 화면에서 할 일을 합치고 새 할 일을 적어요(N).",
   "tour_settings_title": "설정",
@@ -115,11 +115,12 @@
   "tour_status_title": "지금 벌어지는 일",
   "tour_status_body": "진행 중인 작업 · AI 사용량 · 알림은 어느 화면에서나 여기 있어요. 작업과 종은 눌러서 목록을 열고, 고리에 커서를 올리면 한도가 보여요.",
   "tour_side_title": "side navigation",
-  "tour_side_body": "맨 위에 오늘이 있어요. Explorer 아래에 할 일 · 노트 · 메일 · 사람 · 자동화 · 그래프가, Extensions 아래에 플러그인이 있어요. 사이드바는 어느 화면에서나 보여요.",
+  "tour_side_body": "맨 위에 오늘이 있어요. Explorer 아래에 할 일 · 일반 대화 · 노트 · 메일 · 사람 · 자동화 · 그래프가, Extensions 아래에 플러그인이 있어요. 사이드바는 어느 화면에서나 보여요.",
   "sc_group_folders": "Explorer 폴더 화면",
   "sc_folder_move": "아이콘 사이를 옮겨 다니기",
   "sc_folder_open": "폴더나 할 일 열기",
   "sc_folder_up": "위 폴더로",
   "sc_folder_rename": "폴더 이름 바꾸기",
-  "sc_folder_archive": "보관 (할 일은 완료)"
+  "sc_folder_archive": "보관 (할 일은 완료)",
+  "nav_chats": "일반 대화"
 }

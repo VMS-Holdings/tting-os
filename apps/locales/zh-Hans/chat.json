@@ -1,10 +1,9 @@
 {
-  "title": "聊天",
   "new_chat": "新建聊天",
   "no_rooms": "还没有聊天",
   "no_rooms_desc": "每个任务都会有一个与 AI 对话的聊天室。",
   "pick_room": "选择聊天室",
-  "pick_room_hint": "打开任务聊天室可查看该任务的对话和 Run，或打开自由聊天。",
+  "pick_room_hint": "打开任务聊天室可查看该任务的对话和 Run。",
   "yesterday": "昨天",
   "untitled": "未命名聊天",
   "terminal": "终端",
@@ -163,5 +162,9 @@
   "approval_file": "文件",
   "approval_url": "地址",
   "approval_query": "搜索词",
-  "approval_raw": "查看原始请求"
+  "approval_raw": "查看原始请求",
+  "chats_count": "{n} 个聊天",
+  "no_chats_desc": "不关联任务的聊天在这里进行。",
+  "pick_chat": "选择聊天",
+  "pick_chat_hint": "在左侧选择聊天，或新建一个聊天。"
 }

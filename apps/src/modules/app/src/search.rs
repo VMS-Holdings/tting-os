@@ -395,16 +395,27 @@ fn search_in(
         let hits: Vec<Hit> = rows
             .into_iter()
             .map(|c| Hit {
-                r#ref: c.task_id.as_deref().map(to_ref).unwrap_or_else(|| c.session_id.clone()),
+                r#ref: c
+                    .task_id
+                    .as_deref()
+                    .map(to_ref)
+                    .unwrap_or_else(|| c.session_id.clone()),
                 title: c.title.clone().unwrap_or_else(|| "Chat".into()),
                 snippet: snippet(c.text.as_deref().unwrap_or_default(), q, 120),
-                route: json!({"screen": "rooms", "task": c.task_id.as_deref().map(to_ref), "session": c.session_id, "seq": c.seq}),
+                route: chat_route(c.task_id.as_deref(), &c.session_id, c.seq),
                 context: None,
             })
             .collect();
         out.insert("chats".into(), json!(hits));
     }
     Ok(json!({"sections": out}))
+}
+
+fn chat_route(task_id: Option<&str>, session: &str, seq: i64) -> Value {
+    match task_id {
+        Some(t) => json!({"screen": "rooms", "task": to_ref(t), "session": session, "seq": seq}),
+        None => json!({"screen": "chats", "session": session, "seq": seq}),
+    }
 }
 
 #[cfg(test)]
@@ -417,5 +428,17 @@ mod tests {
         let s = snippet(&t, "캐시", 30);
         assert!(s.contains("캐시") && s.starts_with('…') && s.ends_with('…'));
         assert_eq!(snippet("짧은 글", "없음", 30), "짧은 글");
+    }
+
+    #[test]
+    fn a_chat_hit_opens_the_task_room_or_the_free_chat() {
+        assert_eq!(
+            chat_route(Some("T1"), "S1", 3),
+            json!({"screen": "rooms", "task": "#T1", "session": "S1", "seq": 3})
+        );
+        assert_eq!(
+            chat_route(None, "S2", 4),
+            json!({"screen": "chats", "session": "S2", "seq": 4})
+        );
     }
 }

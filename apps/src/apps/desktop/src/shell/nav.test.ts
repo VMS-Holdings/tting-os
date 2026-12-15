@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import { back, forward, fromTarget, go, parseHash, peekRoute, toHash } from './nav'
+import { back, chatRoute, forward, fromTarget, go, parseHash, peekRoute, replace, taskRoute, toHash } from './nav'
+
+const stubWindow = () => vi.stubGlobal('window', { location: { hash: '' }, history: { state: null, replaceState: () => {} } })
 
 describe('해시 라우팅', () => {
   it('해시 → Route', () => {
     expect(parseHash('#/today')).toEqual({ screen: 'today' })
     expect(parseHash('#/rooms?task=%23T1001&run=R4001')).toEqual({ screen: 'rooms', task: '#T1001', run: 'R4001' })
-    expect(parseHash('#/rooms?session=S1&seq=12')).toEqual({ screen: 'rooms', session: 'S1', seq: 12 })
+    expect(parseHash('#/chats?session=S1&seq=12')).toEqual({ screen: 'chats', session: 'S1', seq: 12 })
     expect(parseHash('#/settings?tab=tools')).toEqual({ screen: 'settings', tab: 'tools' })
     expect(parseHash('#/quick')).toBe('quick')
     expect(parseHash('#/nope')).toBeNull()
@@ -18,7 +20,7 @@ describe('해시 라우팅', () => {
       { screen: 'note' as const, key: '@inbox', ref: '#M2003' },
       { screen: 'note' as const, key: '회의-노트/12월' },
       { screen: 'graph' as const, key: 'urn:x/y z' },
-      { screen: 'rooms' as const, session: 'S1', seq: 4 },
+      { screen: 'chats' as const, session: 'S1', seq: 4 },
     ])
       expect(parseHash(toHash(r))).toEqual(r)
   })
@@ -34,6 +36,29 @@ describe('해시 라우팅', () => {
     expect(parseHash('#/docs?doc=getting-started')).toEqual({ screen: 'help', tab: 'docs', doc: 'getting-started' })
     expect(fromTarget('#/docs')).toEqual({ screen: 'help', tab: 'docs' })
     expect(parseHash('#/tasks?tab=requests')).toEqual({ screen: 'tasks', tab: 'requests' })
+  })
+  it('할 일 없이 대화만 가리키는 옛 주소 · 알림 · 검색 결과는 일반 대화로, 할 일 방은 대화 탭으로 간다', () => {
+    expect(parseHash('#/rooms?session=S1&seq=12')).toEqual({ screen: 'chats', session: 'S1', seq: 12 })
+    expect(fromTarget({ screen: 'rooms', session: 'S1' })).toEqual(chatRoute('S1'))
+    expect(fromTarget({ screen: 'rooms', task: null, session: 'S1', seq: 3 })).toEqual(chatRoute('S1', 3))
+    expect(fromTarget({ screen: 'chats', session: 'S1', seq: 3 })).toEqual({ screen: 'chats', session: 'S1', seq: 3 })
+    expect(fromTarget({ screen: 'rooms', task: '#T1', session: 'S1', seq: 3 })).toEqual({ screen: 'rooms', task: '#T1', session: 'S1', seq: 3 })
+    expect(parseHash('#/rooms?task=%23T1')).toEqual(taskRoute('#T1'))
+    expect(parseHash('#/rooms')).toEqual({ screen: 'rooms' })
+    stubWindow()
+    go({ screen: 'rooms', session: 'S9' })
+    expect(peekRoute()).toEqual({ screen: 'chats', session: 'S9' })
+    vi.unstubAllGlobals()
+  })
+  it('자리를 바꿔 치우면 뒤로 가도 그 주소로 돌아가지 않는다', () => {
+    stubWindow()
+    go({ screen: 'today' })
+    go(chatRoute('S1'))
+    replace(taskRoute('#T1'))
+    expect(peekRoute()).toEqual(taskRoute('#T1'))
+    back()
+    expect(peekRoute()).toEqual({ screen: 'today' })
+    vi.unstubAllGlobals()
   })
   it('설정에서 뺀 메뉴의 옛 주소는 옮겨 간 화면으로 간다', () => {
     expect(parseHash('#/settings?tab=plugins')).toEqual({ screen: 'plugins' })
