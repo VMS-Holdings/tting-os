@@ -21,6 +21,29 @@ pub const CREDENTIAL_MAX_UTF16: Option<usize> = Some(1280);
 #[cfg(not(target_os = "windows"))]
 pub const CREDENTIAL_MAX_UTF16: Option<usize> = None;
 
+/// 비밀 묶음을 OS 키 저장소 대신 `~/.tting/data` 의 암호화 파일에 둔다.
+/// macOS 는 Team ID 없는 앱의 키체인 항목을 빌드의 cdhash 에 묶어 릴리스마다 허락 창을 띄운다.
+pub const SECRETS_IN_FILE: bool = cfg!(target_os = "macos");
+
+/// 이 기기의 고유값 (macOS IOPlatformUUID · Linux machine-id). 없으면 `None`.
+pub fn device_id() -> Option<String> {
+    if cfg!(target_os = "macos") {
+        let out = std::process::Command::new("/usr/sbin/ioreg")
+            .args(["-rd1", "-c", "IOPlatformExpertDevice"])
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let line = text.lines().find(|l| l.contains("\"IOPlatformUUID\""))?;
+        let id = line.rsplit('"').nth(1)?.trim();
+        (!id.is_empty()).then(|| id.to_string())
+    } else {
+        std::fs::read_to_string("/etc/machine-id")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    }
+}
+
 /// 셋업 폴더 `~/.tting` (Windows `%USERPROFILE%\.tting`).
 pub fn home_dir() -> PathBuf {
     if let Some(h) = std::env::var_os(HOME_ENV).filter(|v| !v.is_empty()) {
@@ -256,6 +279,14 @@ mod tests {
     fn open_url_rejects_non_http() {
         let u = url::Url::parse("file:///etc/passwd").unwrap();
         assert!(open_url(&u).is_err());
+    }
+
+    #[test]
+    fn device_id_is_stable_where_secrets_use_it() {
+        if SECRETS_IN_FILE {
+            let id = device_id().expect("device id");
+            assert_eq!(device_id().as_deref(), Some(id.as_str()));
+        }
     }
 
     #[test]

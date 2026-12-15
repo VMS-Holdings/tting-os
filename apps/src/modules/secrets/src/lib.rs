@@ -2,6 +2,7 @@
 //!
 //! - 비밀은 [`SecretString`] 으로만 들고 다닌다. `Debug` 는 `***`, `Display` · `Serialize` 는 없다.
 //! - OS 키 저장소에는 항목 하나만 둔다([`KeyringStore`]). 키 저장소를 여는 프로세스는 앱 서버 하나다.
+//!   macOS 는 키체인 대신 `~/.tting/data/<service>.vault` 암호화 파일을 쓴다.
 
 use std::fmt;
 use std::sync::Mutex;
@@ -10,6 +11,7 @@ use async_trait::async_trait;
 use tting_os_base::{AppError, AppResult};
 use zeroize::Zeroize;
 
+mod file;
 mod vault;
 
 pub use vault::KeyringStore;
