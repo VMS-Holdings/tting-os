@@ -1,6 +1,6 @@
 // 화면 언어. 바꾸면 재시작 없이 모든 화면 · 트레이 · 요청 헤더가 따라간다.
 import * as React from 'react'
-import { fromFiles, resolveLanguage, translate, type Lang, type Vars } from '@tting-os/i18n'
+import { fromFiles, LANGS, resolveLanguage, translate, type Lang, type Vars } from '@tting-os/i18n'
 import { setErrorTranslator, setRequestLanguage, shell } from './api'
 import type en_batch from '../../../../locales/en/batch.json'
 import type en_chat from '../../../../locales/en/chat.json'
@@ -63,6 +63,9 @@ export type MsgKey = { [N in keyof Catalog]: `${N}.${Extract<keyof Catalog[N], s
 export function t(key: MsgKey, vars?: Vars): string {
   return translate(messages, current, key, vars)
 }
+
+/** 문구 하나의 모든 언어 글 (이름으로 찾기) */
+export const inAllLanguages = (key: MsgKey): string[] => LANGS.map((l) => translate(messages, l, key))
 
 const subscribe = (f: () => void) => {
   subs.add(f)

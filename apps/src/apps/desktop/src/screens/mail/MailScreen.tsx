@@ -5,11 +5,9 @@ import * as React from 'react'
 import type { MailAccount, MailRow, ReceivedMail } from '../../api-types'
 import { ago, useT } from '../../i18n'
 import { useLatest } from '../../shell/data'
-import { go, type ScreenProps } from '../../shell/nav'
+import { CONNECTIONS, go, type ScreenProps } from '../../shell/nav'
 import { addressLine, people } from './address'
 import { Composer, type Compose } from './Composer'
-
-const CONNECTIONS = { screen: 'settings', tab: 'connections' } as const
 
 export default function MailScreen({ active }: ScreenProps) {
   const t = useT()
@@ -26,6 +24,7 @@ export default function MailScreen({ active }: ScreenProps) {
   const drafts = rows.filter((r) => r.state !== 'sent')
   const sent = rows.filter((r) => r.state === 'sent')
   const canSend = senders.some((a) => a.write)
+  const unconnected = !!accounts.data && !senders.length && !!list.data && !rows.length
 
   return (
     <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
@@ -47,6 +46,19 @@ export default function MailScreen({ active }: ScreenProps) {
           </TabsList>
         }
       />
+      {unconnected ? (
+        <EmptyState
+          className="flex-1"
+          icon={<Mail />}
+          title={t('mail.unconnected')}
+          description={t('mail.no_connection')}
+          action={
+            <Button variant="primary" onClick={() => go(CONNECTIONS)}>
+              {t('mail.open_connections')}
+            </Button>
+          }
+        />
+      ) : (
       <ScrollArea className="flex-1">
         <div className="mx-auto flex max-w-page-read flex-col gap-3 p-6">
           {accounts.data && !canSend ? <NoSender senders={senders} /> : null}
@@ -84,6 +96,7 @@ export default function MailScreen({ active }: ScreenProps) {
           </TabsContent>
         </div>
       </ScrollArea>
+      )}
       {reading ? (
         <ReadSheet
           mail={reading}

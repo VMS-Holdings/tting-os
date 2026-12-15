@@ -26,7 +26,7 @@ import { ScrumEditor } from '../../parts/scrum'
 import { StatusIcon, TaskMenu, TaskMeta } from '../../parts/task'
 import { TimelineEntries } from '../../parts/timeline'
 import { act, useLatest } from '../../shell/data'
-import { go, type ScreenProps, taskRoute } from '../../shell/nav'
+import { CONNECTIONS, go, type ScreenProps, taskRoute } from '../../shell/nav'
 import { ID_HINTS, ID_LABELS, idChanged, idValue } from './ids'
 
 /** 이번 주 기록이 보이는 날 수 */
@@ -73,7 +73,17 @@ export default function PeopleScreen({ active }: ScreenProps) {
           <SkeletonList rows={5} />
         </div>
       ) : !people.length ? (
-        <EmptyState icon={<Users />} title={t('people.pick')} className="flex-1" />
+        <EmptyState
+          icon={<Users />}
+          title={t('people.empty')}
+          description={t('people.empty_hint')}
+          className="flex-1"
+          action={
+            <Button variant="primary" onClick={() => go(CONNECTIONS)}>
+              {t('people.open_connections')}
+            </Button>
+          }
+        />
       ) : (
         <ScrollArea className="min-h-0 flex-1">
           <div className="mx-auto flex w-full max-w-page-full flex-col gap-5 px-6 py-5">

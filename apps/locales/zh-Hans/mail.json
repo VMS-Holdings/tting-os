@@ -40,5 +40,6 @@
   "mark_sent": "已发出",
   "send_started": "正在发送邮件。",
   "saved": "草稿已保存。",
-  "changed": "附件已更改，请确认后再发送。"
+  "changed": "附件已更改，请确认后再发送。",
+  "unconnected": "尚未连接邮箱账户"
 }

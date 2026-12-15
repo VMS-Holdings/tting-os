@@ -25,11 +25,11 @@ import { PluginFrame } from '../../parts/plugin-frame'
 import { ViewChooser } from '../../parts/view-chooser'
 import { statusLabel } from '../../parts/task'
 import { act, useLatest } from '../../shell/data'
-import type { ScreenProps } from '../../shell/nav'
+import { go, type ScreenProps } from '../../shell/nav'
 import { pushUndo } from '../../shell/undo'
 import { useWorkspace } from '../../shell/workspace'
 import { slotTabs } from '../plugins/model'
-import { matchTasks, tabOf, topicOf, visibleTasks, type TaskTab } from './filter'
+import { matchTasks, REQUESTS, tabOf, topicOf, visibleTasks, type TaskTab } from './filter'
 
 const SLOT = 'tasks.view'
 const VIEW_KEY = 'tting-os.tasks.view'
@@ -55,9 +55,10 @@ export default function TasksScreen(p: ScreenProps) {
   return <TasksView {...p} />
 }
 
-export function TasksView({ active, board = false }: ScreenProps & { board?: boolean }) {
+export function TasksView({ route, active, board = false }: ScreenProps & { board?: boolean }) {
   const t = useT()
-  const tasks = useLatest('app.tasks', {}, { active, scopes: ['tasks'] })
+  const requests = !board && route.tab === REQUESTS
+  const tasks = useLatest('app.tasks', requests ? { requests } : {}, { active, scopes: ['tasks'] })
   const views = useLatest('plugins.views', { slot: SLOT }, { active, scopes: ['plugins'] })
   const tabs = React.useMemo(() => slotTabs(views.data), [views.data])
   const [picked, setView] = React.useState<string>(storedView)
@@ -75,7 +76,8 @@ export function TasksView({ active, board = false }: ScreenProps & { board?: boo
     }
   }, [picked, board])
   const options = tabs.length ? tabs.map((x) => x.tab) : FALLBACK_TABS(t)
-  const want = board ? BOARD : picked
+  // 요청 거르기는 내장 보기만 안다
+  const want = board ? BOARD : requests && !picked.startsWith('window.') ? LIST : picked
   const view = options.find((v) => v.key === want) ?? tabs.find((x) => x.base.key === want)?.tab ?? options[0]!
 
   const all = React.useMemo(() => visibleTasks(tasks.data?.items ?? []), [tasks.data])
@@ -91,8 +93,16 @@ export function TasksView({ active, board = false }: ScreenProps & { board?: boo
   const needle = q.trim().toLowerCase()
   const base = matchTasks(all, q, topic)
   const countOf = (s: TaskStatus) => base.filter((i) => i.status === s).length
-  const filtered = !!topic || !!needle
-  const context = React.useMemo(() => ({ workspace, q: needle, status: tab, topic }), [workspace, needle, tab, topic])
+  const filtered = !!topic || !!needle || requests
+  const context = React.useMemo(() => ({ workspace, q: needle, status: tab, topic, requests }), [workspace, needle, tab, topic, requests])
+  const showAll = () => go({ screen: 'tasks' })
+  React.useEffect(() => {
+    if (requests) (setTab('all'), setTopic(null), setQ(''))
+  }, [requests])
+  const pickView = (key: string) => {
+    setView(key)
+    if (requests && !key.startsWith('window.')) showAll()
+  }
   const swappable = tabs.filter((x) => x.candidates.length > 0)
 
   return (
@@ -104,7 +114,7 @@ export function TasksView({ active, board = false }: ScreenProps & { board?: boo
           board ? undefined : (
             <>
               <span data-tour="tasks-views" className="inline-flex">
-                <Segmented<string> aria-label={t('tasks.view')} value={view.key} onChange={setView} options={options.map((v) => ({ value: v.key, label: v.label, icon: viewIcon(v) }))} />
+                <Segmented<string> aria-label={t('tasks.view')} value={view.key} onChange={pickView} options={options.map((v) => ({ value: v.key, label: v.label, icon: viewIcon(v) }))} />
               </span>
               {swappable.length ? <ViewChooser slot={SLOT} rows={swappable} onDone={views.reload} /> : null}
             </>
@@ -135,6 +145,11 @@ export function TasksView({ active, board = false }: ScreenProps & { board?: boo
             aria-label={t('tasks.search_placeholder')}
           />
         </div>
+        {requests ? (
+          <FilterChip active count={all.length} onClick={showAll}>
+            {t('today.requests')}
+          </FilterChip>
+        ) : null}
         <span className="ml-2 text-meta text-ink2">{t('tasks.topics')}</span>
         <FilterChip active={!topic} onClick={() => setTopic(null)}>
           {t('tasks.all')}
@@ -145,7 +160,7 @@ export function TasksView({ active, board = false }: ScreenProps & { board?: boo
           </FilterChip>
         ))}
         {filtered ? (
-          <Button size="sm" variant="ghost" className="ml-auto" onClick={() => (setTopic(null), setQ(''))}>
+          <Button size="sm" variant="ghost" className="ml-auto" onClick={() => (setTopic(null), setQ(''), requests && showAll())}>
             {t('tasks.clear_filters')}
           </Button>
         ) : null}

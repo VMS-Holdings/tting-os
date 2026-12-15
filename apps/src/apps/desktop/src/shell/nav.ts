@@ -102,6 +102,9 @@ function syncHash(): void {
   if (window.location.hash !== h) window.history.replaceState(window.history.state, '', h)
 }
 
+/** 도구를 연결하는 설정 화면 */
+export const CONNECTIONS: Route = { screen: 'settings', tab: 'connections' }
+
 /** 할 일로 가는 길은 이것 하나 */
 export const taskRoute = (ref: string, run?: string): Route => ({ screen: 'rooms', task: ref, ...(run ? { run } : {}) })
 

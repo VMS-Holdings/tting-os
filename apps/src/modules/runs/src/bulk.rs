@@ -60,6 +60,7 @@ pub async fn start_many(ctx: &Arc<Ctx>, a: StartManyArgs) -> AppResult<Value> {
                 topic: a.topic.filter(|t| !t.trim().is_empty()),
                 q: a.q.filter(|q| !q.trim().is_empty()),
                 limit: Some(limit),
+                requests: None,
                 workspace: Some(
                     a.workspace
                         .filter(|w| !w.trim().is_empty())

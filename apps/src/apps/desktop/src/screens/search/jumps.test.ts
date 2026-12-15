@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest'
+import { fromFiles, LANGS } from '@tting-os/i18n'
+import { MENU_IDS } from '../settings/menus'
+import { JUMPS, matchJumps } from './jumps'
+
+const messages = fromFiles(import.meta.glob<Record<string, string>>('../../../../../../locales/*/*.json', { eager: true, import: 'default' }))
+const allNames = (key: string) => LANGS.map((l) => messages[l]![key]!)
+const find = (q: string) => matchJumps(JUMPS, q, allNames).map((j) => j.id)
+
+describe('⌘K 바로 가기', () => {
+  it('모든 화면과 설정 메뉴가 있다', () => {
+    const ids = JUMPS.map((j) => j.id)
+    for (const id of ['today', 'board', 'chatting', 'note', 'tasks', 'mail', 'people', 'graph', 'trigger', 'market', 'plugins', 'docs', 'help', 'settings']) expect(ids).toContain(id)
+    expect(ids.filter((i) => i.startsWith('settings:'))).toEqual(MENU_IDS.map((m) => `settings:${m}`))
+  })
+  it('영어 · 한국어 이름으로 찾는다', () => {
+    for (const q of ['mail', '메일']) expect(find(q)).toContain('mail')
+    for (const q of ['Marketplace', '마켓']) expect(find(q)).toEqual(expect.arrayContaining(['market', 'settings:marketplace']))
+    for (const q of ['plugin', '플러그인']) expect(find(q)).toEqual(expect.arrayContaining(['plugins', 'settings:plugins']))
+    for (const q of ['models', '모델', 'settings model', '설정 모델']) expect(find(q)).toContain('settings:models')
+    for (const q of ['connections', '연결']) expect(find(q)).toContain('settings:connections')
+    for (const q of ['설정', 'settings']) expect(find(q)[0]).toBe('settings')
+    for (const q of ['chats', '대화', 'chatting']) expect(find(q)).toContain('chatting')
+  })
+  it('이름이 아닌 말에는 나오지 않는다', () => {
+    expect(find('billing')).toEqual([])
+    expect(find('ail')).toEqual([])
+  })
+})

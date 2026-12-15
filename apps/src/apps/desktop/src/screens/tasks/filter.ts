@@ -1,6 +1,9 @@
 // 할 일 화면 거르기: 셸(탭 수 · 주제)과 보기 칸(목록 · 보드)이 같은 규칙을 쓴다.
 import { TASK_STATUSES, type Item, type TaskStatus } from '../../api-types'
 
+/** Today 의 「요청 N」이 여는 거르기 (`#/tasks?tab=requests`) */
+export const REQUESTS = 'requests'
+
 export type TaskTab = 'all' | TaskStatus
 
 export const topicOf = (i: Item) => (typeof i.meta.topic === 'string' && i.meta.topic ? i.meta.topic : null)

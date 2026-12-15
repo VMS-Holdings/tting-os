@@ -8,21 +8,25 @@ import {
   FileText,
   KanbanSquare,
   ListChecks,
+  Mail,
   MessagesSquare,
   NotebookPen,
   Play,
+  Puzzle,
   Settings,
   StickyNote,
+  Store,
   Users,
   Waypoints,
   Zap,
 } from 'lucide-react'
 import * as React from 'react'
 import type { KnowledgeHit, SearchHit, SearchSection } from '../../api-types'
-import { type MsgKey, useT } from '../../i18n'
+import { inAllLanguages, type MsgKey, useT } from '../../i18n'
 import { useLatest } from '../../shell/data'
 import { useDebounced } from '../../shell/debounce'
 import { fromTarget, go, type Route } from '../../shell/nav'
+import { type Jump, JUMPS, matchJumps } from './jumps'
 
 const ESC_KEY = 'Esc'
 const SEARCH_DELAY_MS = 250
@@ -39,19 +43,24 @@ const GROUPS: { id: SearchSection; label: MsgKey; icon: React.ReactNode }[] = [
   { id: 'pages', label: 'search.group_pages', icon: <FileText /> },
 ]
 
-const JUMPS: { route: Route; label: MsgKey; icon: React.ReactNode; key?: string }[] = [
-  { route: { screen: 'today' }, label: 'shell.nav_today', icon: <CalendarCheck />, key: '1' },
-  { route: { screen: 'board' }, label: 'tasks.board', icon: <KanbanSquare />, key: '2' },
-  { route: { screen: 'tasks' }, label: 'shell.nav_tasks', icon: <ListChecks /> },
-  { route: { screen: 'rooms' }, label: 'shell.view_chatting', icon: <MessagesSquare />, key: '3' },
-  { route: { screen: 'note' }, label: 'shell.nav_note', icon: <NotebookPen /> },
-  { route: { screen: 'people' }, label: 'shell.nav_people', icon: <Users /> },
-  { route: { screen: 'graph' }, label: 'shell.nav_graph', icon: <Waypoints /> },
-  { route: { screen: 'trigger' }, label: 'shell.nav_trigger', icon: <Zap /> },
-  { route: { screen: 'docs' }, label: 'shell.nav_docs', icon: <BookOpen /> },
-  { route: { screen: 'help' }, label: 'shell.nav_help', icon: <CircleHelp />, key: '⌘/' },
-  { route: { screen: 'settings' }, label: 'shell.nav_settings', icon: <Settings />, key: '⌘,' },
-]
+const ICONS: Record<string, React.ReactNode> = {
+  today: <CalendarCheck />,
+  board: <KanbanSquare />,
+  chatting: <MessagesSquare />,
+  note: <NotebookPen />,
+  tasks: <ListChecks />,
+  mail: <Mail />,
+  people: <Users />,
+  graph: <Waypoints />,
+  trigger: <Zap />,
+  market: <Store />,
+  plugins: <Puzzle />,
+  docs: <BookOpen />,
+  help: <CircleHelp />,
+  settings: <Settings />,
+}
+
+const iconOf = (j: Jump) => (j.group === 'settings' ? <Settings /> : (ICONS[j.id] ?? <Puzzle />))
 
 function metaOf(section: SearchSection, h: SearchHit): React.ReactNode {
   if (section === 'tasks' || section === 'memos') return <span className="font-mono">{h.ref}</span>
@@ -92,6 +101,14 @@ export default function SearchDialog({ open, onOpenChange }: { open: boolean; on
     go(r)
   }
 
+  const plugins = useLatest('plugins.list', {}, { active: open, scopes: ['plugins'] }).data?.items
+  const jumps = React.useMemo(() => {
+    const own = (plugins ?? [])
+      .filter((p) => !p.builtin && p.enabled && p.ui && p.menu)
+      .map((p): Jump => ({ id: `plugin:${p.id}`, route: { screen: 'plugin', key: p.id }, text: p.menu?.label ?? p.name, group: 'screen' }))
+    return matchJumps([...JUMPS, ...own], q, inAllLanguages)
+  }, [plugins, q])
+
   const total = res ? res.knowledgeHits.length + GROUPS.reduce((n, g) => n + (g.id === 'knowledge' ? 0 : res[g.id].length), 0) : 0
 
   return (
@@ -108,15 +125,20 @@ export default function SearchDialog({ open, onOpenChange }: { open: boolean; on
             {error}
           </ErrorLine>
         ) : null}
-        {!q.trim() ? (
-          <CommandGroup heading={t('search.go_to')}>
-            {JUMPS.map((j) => (
-              <CommandItem key={j.label} value={j.label} icon={j.icon} meta={j.key ? <Kbd>{j.key}</Kbd> : undefined} onSelect={() => open_(j.route)}>
-                {t(j.label)}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        ) : res && total === 0 && !busy && !error ? (
+        {(['screen', 'settings'] as const).map((g) => {
+          const rows = jumps.filter((j) => j.group === g)
+          if (!rows.length) return null
+          return (
+            <CommandGroup key={g} heading={t(g === 'screen' ? 'search.go_to' : 'shell.nav_settings')}>
+              {rows.map((j) => (
+                <CommandItem key={j.id} value={`go:${j.id}`} icon={iconOf(j)} meta={j.key ? <Kbd>{j.key}</Kbd> : undefined} onSelect={() => open_(j.route)}>
+                  {j.label ? t(j.label) : j.text}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )
+        })}
+        {!q.trim() ? null : res && total === 0 && !jumps.length && !busy && !error ? (
           <CommandEmpty>{t('search.empty', { q: q.trim() })}</CommandEmpty>
         ) : res ? (
           GROUPS.map((g) => {

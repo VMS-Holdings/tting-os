@@ -141,10 +141,7 @@ pub(crate) fn arrange(
             if it.meta.get("finish_ask").is_some_and(|v| !v.is_null()) {
                 summary.check += 1;
             }
-            if crate::tasks::is_external(&it.source)
-                && matches!(st, "backlog" | "todo")
-                && d.is_none()
-            {
+            if is_request(it, d) {
                 summary.requests += 1;
             }
         }
@@ -185,6 +182,30 @@ pub(crate) fn arrange(
     summary.waiting = waiting.len();
     let waiting = waiting.into_iter().map(|(i, d)| card(i, Some(d))).collect();
     (board, counts, waiting, summary)
+}
+
+/// 밖에서 들어와 아직 아무것도 정하지 않은 할 일 (Today 의 요청 수와 요청 목록이 같이 쓴다).
+fn is_request(item: &Item, d: Option<&Decision>) -> bool {
+    crate::tasks::is_external(&item.source)
+        && matches!(status_of(item), "backlog" | "todo")
+        && d.is_none()
+}
+
+pub(crate) fn requests(
+    c: &Connection,
+    workspace: Option<&str>,
+    today: NaiveDate,
+) -> AppResult<Vec<Item>> {
+    let mut items = load_items(c, workspace)?;
+    let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
+    let decisions = decide::for_items(c, &ids)?;
+    items.retain(|i| {
+        let d = decisions.iter().find(|d| {
+            d.item_id == i.id && decide::effective(d, decide::basis_of(i).as_deref(), today)
+        });
+        !is_deleted(i) && is_request(i, d)
+    });
+    Ok(items)
 }
 
 fn is_deleted(item: &Item) -> bool {

@@ -823,3 +823,55 @@ async fn reports_and_memos_land_on_the_task_activity() {
     assert_eq!(d["activity"][0]["detail"], json!({"kind": "blocked"}));
     assert_eq!(d["activity"][1]["detail"]["title"], "플러그인 메모");
 }
+
+/// Today 의 「요청 N」과 그것이 여는 목록이 같은 할 일이다 (workspace · 미룬 것 · 상태까지).
+#[tokio::test]
+async fn today_requests_open_the_same_tasks() {
+    let (t, pool) = db_ctx().await;
+    let c = t.ctx.clone();
+    for (n, source, status, ws) in [
+        (1, "slack", "todo", "default"),
+        (2, "linear", "backlog", "default"),
+        (3, "slack", "in_progress", "default"),
+        (4, "manual", "todo", "default"),
+        (5, "slack", "todo", "side"),
+        (6, "slack", "todo", "default"),
+    ] {
+        tting_os_app::tasks::create(
+            &pool,
+            tting_os_app::tasks::NewTask {
+                title: format!("t{n}"),
+                source: Some(source.into()),
+                source_id: Some(format!("s{n}")),
+                status: Some(status.into()),
+                workspace: Some(ws.into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let all = call(&c, "app.tasks", json!({})).await;
+    let six = all["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["title"] == "t6")
+        .unwrap()["ref"]
+        .clone();
+    call(&c, "app.decide", json!({"ref": six, "action": "tomorrow"})).await;
+
+    for (ws, want) in [("default", vec!["t1", "t2"]), ("side", vec!["t5"])] {
+        let today = call(&c, "app.today", json!({"workspace": ws})).await;
+        let r = call(&c, "app.tasks", json!({"workspace": ws, "requests": true})).await;
+        let mut titles: Vec<&str> = r["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["title"].as_str().unwrap())
+            .collect();
+        titles.sort_unstable();
+        assert_eq!(titles, want, "{ws}");
+        assert_eq!(today["summary"]["requests"], json!(want.len()), "{ws}");
+    }
+}

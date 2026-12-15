@@ -47,13 +47,16 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
   const [error, setError] = React.useState<string | null>(null)
   const merge = useMerge()
   const workspace = context?.workspace ?? null
+  const requests = !!context?.requests
+  const seq = React.useRef(0)
 
   const load = React.useCallback(() => {
+    const my = ++seq.current
     bridge
-      .host<{ items: Item[] }>('app.tasks', workspace ? { workspace } : {})
-      .then((r) => (setItems(r.items), setError(null)))
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
-  }, [workspace])
+      .host<{ items: Item[] }>('app.tasks', { ...(workspace ? { workspace } : {}), ...(requests ? { requests } : {}) })
+      .then((r) => my === seq.current && (setItems(r.items), setError(null)))
+      .catch((e: unknown) => my === seq.current && setError(e instanceof Error ? e.message : String(e)))
+  }, [workspace, requests])
   React.useEffect(load, [load, tick])
 
   const all = React.useMemo(() => visibleTasks(items ?? []), [items])
@@ -114,7 +117,6 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
                     merge={merge.cardProps(it)}
                     ops={ops}
                     onDragStart={() => bridge.dragStart(it.title ?? it.ref, it.ref)}
-                    onDragEnd={bridge.dragEnd}
                   />
                 ))}
               </KanbanColumn>
@@ -165,7 +167,6 @@ function TaskRow({ item, merge }: { item: Item; merge?: MergeCard }) {
         e.dataTransfer.effectAllowed = 'move'
         bridge.dragStart(item.title ?? item.ref, item.ref)
       }}
-      onDragEnd={bridge.dragEnd}
     >
       <ListRow
         leading={
