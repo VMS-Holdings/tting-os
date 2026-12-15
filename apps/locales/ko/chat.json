@@ -1,5 +1,6 @@
 {
   "new_chat": "새 대화",
+  "new_task_hint": "아래에 내용을 적어 보내면 방이 열리고 대화가 시작돼요.",
   "no_rooms": "대화가 없습니다",
   "no_rooms_desc": "할 일마다 AI 와 이야기하는 방이 하나씩 생깁니다.",
   "yesterday": "어제",
@@ -161,7 +162,6 @@
   "approval_url": "주소",
   "approval_query": "검색어",
   "approval_raw": "원문 보기",
-  "new_task_hint": "아래에 내용을 적어 보내면 방이 열리고 대화가 시작돼요.",
   "chats_count": "대화 {n}개",
   "no_chats_desc": "할 일에 묶이지 않은 대화를 여기서 해요.",
   "pick_chat": "대화를 고르세요",

@@ -1,5 +1,6 @@
 {
   "new_chat": "新しいチャット",
+  "new_task_hint": "下に内容を書いて送ると、ルームが開いて会話が始まります。",
   "no_rooms": "チャットがありません",
   "no_rooms_desc": "タスクごとに、AI と話すルームが 1 つできます。",
   "yesterday": "昨日",
@@ -161,7 +162,6 @@
   "approval_url": "アドレス",
   "approval_query": "検索語",
   "approval_raw": "元のリクエストを表示",
-  "new_task_hint": "下に内容を書いて送ると、ルームが開いて会話が始まります。",
   "chats_count": "チャット {n} 件",
   "no_chats_desc": "タスクに紐づかない会話はここで行います。",
   "pick_chat": "チャットを選んでください",

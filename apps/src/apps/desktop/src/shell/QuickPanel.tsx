@@ -1,49 +1,148 @@
-import { ChatMessage, Composer, Markdown, ScrollArea, Toaster, TooltipProvider, Button } from '@tting-os/ui'
+import { Button, Composer, EmptyState, ErrorLine, IconButton, Kbd, ScrollArea, Toaster, Tooltip, TooltipProvider } from '@tting-os/ui'
+import { MessagesSquare, Plus, X } from 'lucide-react'
 import * as React from 'react'
+import { flushSync } from 'react-dom'
+import { quickHide, quickOpenApp } from '../api'
 import { useT } from '../i18n'
-import { useLiveChat } from '../parts/live-chat'
-import { toHash } from './nav'
+import { Transcript } from '../screens/rooms/Transcript'
+import { useSession } from '../screens/rooms/useSession'
+import { SettingsProvider } from '../screens/settings/useSettings'
+import { act, useLatest } from './data'
+import { chatRoute, toHash } from './nav'
 import { useTheme } from './theme'
+import { followStoredWorkspace, setWorkspaces } from './workspace'
 
-/** ⌥Space 빠른 대화 패널 (창 `quick`, 주소 #/quick) */
+/** 빠른 대화 창 (창 `quick`, 주소 #/quick). 여기서 한 대화는 일반 대화 화면에 남는다 */
 export function QuickPanel() {
-  const t = useT()
   const { theme } = useTheme()
-  const [text, setText] = React.useState('')
-  const { session, lines, busy, send } = useLiveChat()
+  return (
+    <TooltipProvider>
+      <SettingsProvider>
+        <Panel />
+      </SettingsProvider>
+      <Toaster theme={theme} />
+    </TooltipProvider>
+  )
+}
 
-  const submit = () => {
+function Panel() {
+  const t = useT()
+  const [session, setSession] = React.useState<string | null>(null)
+  const [text, setText] = React.useState('')
+  const [starting, setStarting] = React.useState(false)
+  const view = useSession(session, true)
+  const latest = React.useRef(view)
+  latest.current = view
+  const input = React.useRef<HTMLTextAreaElement>(null)
+  const scroll = React.useRef<HTMLDivElement>(null)
+
+  const workspaces = useLatest('workspaces.list', {}, { scopes: ['settings'] }).data
+  React.useEffect(() => {
+    if (workspaces) setWorkspaces(workspaces.items)
+  }, [workspaces])
+
+  React.useEffect(() => {
+    const onFocus = () => {
+      followStoredWorkspace()
+      input.current?.focus()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.isComposing) void quickHide()
+    }
+    onFocus()
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [])
+
+  React.useEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
+  }, [view.messages, view.live, view.approvals, view.failure, view.busy])
+
+  const reset = () => {
+    setSession(null)
+    input.current?.focus()
+  }
+  const openInApp = async () => {
+    if (!session) return
+    if (!(await quickOpenApp(session))) window.location.hash = toHash(chatRoute(session))
+    setSession(null)
+  }
+  const send = async () => {
     const q = text.trim()
-    if (!q) return
+    if (!q || starting) return
     setText('')
-    void send(q)
+    let id = session
+    if (!id) {
+      setStarting(true)
+      id = (await act('chat.create', {}))?.id ?? null
+      flushSync(() => {
+        setStarting(false)
+        setSession(id)
+      })
+      if (!id) return setText(q)
+    }
+    latest.current.setBusy(true)
+    if ((await act('chat.send', { session: id, text: q })) === undefined) {
+      latest.current.setBusy(false)
+      setText(q)
+    }
+    latest.current.reload()
   }
 
   return (
-    <TooltipProvider>
-      <div className="flex h-screen flex-col bg-bg text-ink">
-        <div className="app-drag flex h-10 shrink-0 items-center justify-between border-b border-line px-3">
-          <span className="text-meta font-semibold text-ink2">{t('shell.quick_title')}</span>
-          {session ? (
-            <Button size="sm" variant="ghost" className="no-drag" onClick={() => window.open(toHash({ screen: 'rooms', session: session.id }), '_self')}>
+    <div data-testid="quick-panel" className="flex h-screen flex-col bg-bg text-ink">
+      <div className="app-drag flex h-heading shrink-0 items-center gap-1 border-b border-line pr-2 pl-4">
+        <h1 className="min-w-0 flex-1 truncate text-sub font-semibold text-ink">{t('shell.quick_title')}</h1>
+        {session ? (
+          <>
+            <IconButton label={t('chat.new_chat')} className="no-drag" onClick={reset}>
+              <Plus />
+            </IconButton>
+            <Button size="sm" variant="ghost" className="no-drag" onClick={() => void openInApp()}>
               {t('shell.quick_open_app')}
             </Button>
-          ) : null}
-        </div>
-        <ScrollArea className="flex-1">
-          <div className="flex flex-col gap-3 p-3">
-            {lines.map((l, i) => (
-              <ChatMessage key={i} role={l.role}>
-                {l.role === 'assistant' ? <Markdown compact>{l.text}</Markdown> : <span className="text-sub">{l.text}</span>}
-              </ChatMessage>
-            ))}
-          </div>
-        </ScrollArea>
-        <div className="p-3 pt-0">
-          <Composer value={text} onChange={setText} onSubmit={submit} busy={busy} placeholder={t('shell.quick_placeholder')} labels={{ send: t('chat.send'), stop: t('chat.stop') }} minRows={1} />
-        </div>
+          </>
+        ) : null}
+        <Tooltip
+          content={
+            <span className="flex items-center gap-1.5">
+              {t('common.close')}
+              <Kbd>{'Esc'}</Kbd>
+            </span>
+          }
+        >
+          <IconButton noTooltip label={t('common.close')} className="no-drag" onClick={() => void quickHide()}>
+            <X />
+          </IconButton>
+        </Tooltip>
       </div>
-      <Toaster theme={theme} />
-    </TooltipProvider>
+      <ScrollArea className="flex-1" viewportRef={scroll}>
+        <div className="p-3">
+          {view.error ? <ErrorLine onRetry={view.reload} retryLabel={t('common.retry')}>{view.error}</ErrorLine> : null}
+          {session ? (
+            <Transcript session={session} messages={view.messages} live={view.live} busy={view.busy} running={view.busy || view.running} approvals={view.approvals} failure={view.failure} onAnswered={view.reload} />
+          ) : (
+            <EmptyState compact icon={<MessagesSquare />} title={t('shell.quick_kept', { screen: t('shell.nav_chats') })} />
+          )}
+        </div>
+      </ScrollArea>
+      <div className="shrink-0 p-3 pt-0">
+        <Composer
+          ref={input}
+          value={text}
+          onChange={setText}
+          onSubmit={() => void send()}
+          busy={starting || view.busy || view.running}
+          onStop={session ? () => void act('chat.stop', { session }) : undefined}
+          placeholder={t('shell.quick_placeholder')}
+          labels={{ send: t('chat.send'), stop: t('chat.stop') }}
+          minRows={1}
+        />
+      </div>
+    </div>
   )
 }

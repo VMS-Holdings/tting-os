@@ -22,6 +22,26 @@
         "trafficLightPosition": { "x": 14, "y": 24 },
         "hiddenTitle": true,
         "dragDropEnabled": false
+      },
+      {
+        "label": "quick",
+        "create": false,
+        "url": "index.html#/quick",
+        "title": "tting-os",
+        "width": 480,
+        "height": 560,
+        "minWidth": 380,
+        "minHeight": 320,
+        "center": true,
+        "visible": false,
+        "alwaysOnTop": true,
+        "visibleOnAllWorkspaces": true,
+        "skipTaskbar": true,
+        "maximizable": false,
+        "minimizable": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "dragDropEnabled": false
       }
     ],
     "security": {

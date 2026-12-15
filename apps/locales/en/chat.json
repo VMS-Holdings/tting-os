@@ -1,5 +1,6 @@
 {
   "new_chat": "New chat",
+  "new_task_hint": "Write below and send: the room opens and the chat starts.",
   "no_rooms": "No chats yet",
   "no_rooms_desc": "Every task gets a room where you talk with AI.",
   "yesterday": "Yesterday",
@@ -161,7 +162,6 @@
   "approval_url": "Address",
   "approval_query": "Search for",
   "approval_raw": "Show the raw request",
-  "new_task_hint": "Write below and send: the room opens and the chat starts.",
   "chats_count": "{n, plural, one {# chat} other {# chats}}",
   "no_chats_desc": "Chats that aren’t tied to a task live here.",
   "pick_chat": "Pick a chat",

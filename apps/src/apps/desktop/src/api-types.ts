@@ -1250,6 +1250,8 @@ export interface SettingsView {
   providers: Record<string, { mode: string }>
   plugins?: { repo: string; channel: 'stable' | 'beta'; auto_update: boolean }
   notifications: NotificationSettings
+  /** 전역 단축키 (`Alt+Space`). 빈 글이면 끔 */
+  shortcuts: { quick_chat: string; quick_chat_default: string }
   secrets: { key: string; kind: string; set: boolean }[]
   keyring_available: boolean
   version: string

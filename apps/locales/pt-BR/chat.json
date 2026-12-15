@@ -1,5 +1,6 @@
 {
   "new_chat": "Novo chat",
+  "new_task_hint": "Escreva abaixo e envie: a sala abre e o chat começa.",
   "no_rooms": "Nenhum chat ainda",
   "no_rooms_desc": "Cada tarefa ganha uma sala onde você conversa com a IA.",
   "yesterday": "Ontem",
@@ -161,7 +162,6 @@
   "approval_url": "Endereço",
   "approval_query": "Busca",
   "approval_raw": "Ver a solicitação original",
-  "new_task_hint": "Escreva abaixo e envie: a sala abre e o chat começa.",
   "chats_count": "{n, plural, one {# chat} other {# chats}}",
   "no_chats_desc": "Os chats sem vínculo com tarefa ficam aqui.",
   "pick_chat": "Escolha um chat",

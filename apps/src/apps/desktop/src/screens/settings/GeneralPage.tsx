@@ -1,8 +1,10 @@
 import * as React from 'react'
-import { Button, Switch } from '@tting-os/ui'
-import { shell } from '../../api'
+import { Button, ErrorLine, Kbd, Switch } from '@tting-os/ui'
+import { quickShortcut, quickShortcutPause, shell } from '../../api'
+import type { SettingsView } from '../../api-types'
 import { useT } from '../../i18n'
 import { act } from '../../shell/data'
+import { keycaps, shortcutOf } from '../../shell/hotkey'
 import { startTutorial } from '../../shell/tour'
 import { SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { useSetter } from './useSettings'
@@ -23,6 +25,7 @@ export function GeneralPage() {
         <SettingsRow htmlFor="autostart" label={t('settings.general.autostart')} hint={t('settings.general.autostart_hint')}>
           <Switch id="autostart" checked={data.autostart} disabled={busy || switching} onCheckedChange={(v) => void setAutostart(v)} />
         </SettingsRow>
+        <QuickChatRow data={data} busy={busy} set={set} />
         <SettingsRow label={t('settings.general.data_folder')} hint={t('settings.general.data_folder_hint')}>
           <Button size="sm" variant="secondary" onClick={() => void act(shell('reveal_path', { path: data.paths.home }))}>
             {t('settings.general.reveal')}
@@ -35,5 +38,64 @@ export function GeneralPage() {
         </SettingsRow>
       </SettingsSection>
     </SettingsPage>
+  )
+}
+
+const QUICK_CHAT = 'shortcuts.quick_chat'
+
+/** 빠른 대화를 여는 전역 단축키: 켜고 끄기 · 눌러서 바꾸기 · 걸지 못했으면 그 사실 */
+function QuickChatRow({ data, busy, set }: { data: SettingsView; busy: boolean; set: (path: string, value: unknown) => Promise<unknown> }) {
+  const t = useT()
+  const { quick_chat: value, quick_chat_default: preset } = data.shortcuts
+  const [listening, setListening] = React.useState(false)
+  const [failed, setFailed] = React.useState(false)
+  const check = React.useCallback(() => void quickShortcut(value).then((s) => setFailed(!!s.shortcut && !s.registered)), [value])
+  React.useEffect(check, [check])
+  const save = React.useRef(set)
+  save.current = set
+
+  React.useEffect(() => {
+    if (!listening) return
+    void quickShortcutPause()
+    const stop = () => setListening(false)
+    // 고른 뒤 저장하는 동안 누른 키는 원래대로 쓴다
+    let picked = false
+    const onKey = (e: KeyboardEvent) => {
+      if (picked) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.code === 'Escape') return stop()
+      const keys = shortcutOf(e)
+      if (!keys) return
+      picked = true
+      void save.current(QUICK_CHAT, keys).then(stop)
+    }
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('blur', stop)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('blur', stop)
+      check()
+    }
+  }, [listening, check])
+
+  // macOS 는 두 앱이 같은 단축키를 걸어도 모두 받아 준다. 겹침을 알 수 없어 미리 적어 둔다
+  const mac = data.platform.startsWith('macos')
+  const keys = keycaps(value, mac)
+  return (
+    <SettingsRow
+      data-testid="quick-chat"
+      htmlFor="quick-chat"
+      label={t('settings.general.quick_chat')}
+      hint={[t('settings.general.quick_chat_hint', { screen: t('shell.nav_chats') }), mac ? t('settings.general.quick_chat_shared') : ''].join(' ')}
+      below={failed && !listening ? <ErrorLine>{t('settings.general.quick_chat_failed', { keys: keys.join(' ') })}</ErrorLine> : undefined}
+    >
+      {value ? (
+        <Button size="sm" variant="secondary" disabled={busy} aria-label={t('settings.general.quick_chat_change')} onClick={() => setListening((l) => !l)}>
+          {listening ? t('settings.general.quick_chat_press') : keys.map((k) => <Kbd key={k}>{k}</Kbd>)}
+        </Button>
+      ) : null}
+      <Switch id="quick-chat" checked={!!value} disabled={busy} onCheckedChange={(v) => void set(QUICK_CHAT, v ? preset : '')} />
+    </SettingsRow>
   )
 }

@@ -106,7 +106,7 @@ export default {
     return { items: items.slice(-limit) }
   },
   'chat.send': ({ session: id, text }) => {
-    session(id)
+    session(id).title ??= text.split('\n')[0]!.slice(0, 40)
     push(id, 'user', text)
     simulateReply(id, REPLIES[replyN++ % REPLIES.length]!)
     return { ok: true }
