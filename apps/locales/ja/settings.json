@@ -182,7 +182,7 @@
   "connections.desc.naver": "メール · カレンダー（アプリパスワード）",
   "connections.desc.caldav": "任意の CalDAV サーバーのカレンダー",
   "connections.server_required_hint": "サーバーアドレスを入力してください。",
-  "connections.desc.imap": "任意の IMAP サーバーの受信トレイ",
+  "connections.desc.imap": "任意の IMAP・SMTP サーバーのメール",
   "connections.my_app_open": "ページを開く",
   "connections.desc.microsoft": "Outlook メール · カレンダー",
   "connections.connected": "接続済み",
@@ -222,5 +222,8 @@
   "connections.step.microsoft_redirect": "「モバイル アプリケーションとデスクトップ アプリケーション」プラットフォームに下のリダイレクト URL を追加してください。",
   "connections.step.microsoft_public": "「パブリック クライアント フローを許可する」をオンにし、シークレットは空のままにしてください。",
   "connections.step.naver_imap": "NAVER メールの設定で IMAP/SMTP の使用をオンにしてください。",
-  "connections.step.naver_app_password": "2 段階認証をオンにし、アプリケーションパスワードを作って下に入力してください。"
+  "connections.step.naver_app_password": "2 段階認証をオンにし、アプリケーションパスワードを作って下に入力してください。",
+  "connections.cap.mail_send": "メールを送信",
+  "connections.send_server": "送信サーバー",
+  "connections.send_server_hint": "受信だけなら空のままにしてください。"
 }

@@ -19,6 +19,7 @@ pub struct AgentClient {
     url: String,
     path: String,
     keys: &'static [&'static str],
+    screen: Option<String>,
 }
 
 impl AgentClient {
@@ -28,6 +29,7 @@ impl AgentClient {
             url: join(base, CALL_PATH),
             path: CALL_PATH.into(),
             keys: &[],
+            screen: None,
         }
     }
 
@@ -44,6 +46,12 @@ impl AgentClient {
         self
     }
 
+    /// 화면이 누른 요청임을 보이는 값([`crate::SCREEN_HEADER`]).
+    pub fn screen(mut self, token: &str) -> Self {
+        self.screen = Some(token.to_string());
+        self
+    }
+
     pub fn set_base(&mut self, base: &str) {
         self.url = join(base, &self.path);
     }
@@ -57,6 +65,9 @@ impl AgentClient {
         let mut req = self.http.post(&self.url).json(body);
         if let Some(l) = lang {
             req = req.header(LANG_HEADER, l);
+        }
+        if let Some(t) = &self.screen {
+            req = req.header(crate::SCREEN_HEADER, t);
         }
         req.send().await?.json().await
     }

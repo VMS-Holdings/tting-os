@@ -23,6 +23,8 @@ pub use tools::memory_tools;
 
 const SUBS_LIMIT_DEFAULT: i64 = 100;
 const SUBS_LIMIT_MAX: i64 = 500;
+const MAILS_DEFAULT: i64 = 50;
+const MAILS_MAX: i64 = 200;
 /// 한 번에 읽는 사람 링크 행 수 (Slack 이 많은 날도 화면이 버티게).
 const CONNECTIONS_LIMIT: i64 = 5000;
 
@@ -36,6 +38,17 @@ struct SubsArgs {
 struct RangeArgs {
     from: String,
     to: String,
+}
+
+#[derive(Deserialize)]
+struct MailsArgs {
+    q: Option<String>,
+    limit: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct MailArgs {
+    id: String,
 }
 
 /// memory 서버 RPC. `memory.collect_now` 는 collect, `memory.enrich_now` 는 enrich 가 낸다.
@@ -56,6 +69,18 @@ pub fn memory_rpc(ctx: Arc<Ctx>) -> Rpc {
         let (from, to) = (parse_day(&a.from)?, parse_day(&a.to)?);
         let items = query::connections(c.memory_sqlite()?, from, to, CONNECTIONS_LIMIT).await?;
         Ok(json!({"items": items}))
+    });
+    r.handle(&ctx, "memory.mails", |c, a: MailsArgs| async move {
+        let limit = a.limit.unwrap_or(MAILS_DEFAULT).clamp(1, MAILS_MAX);
+        let items = query::received_mails(c.memory_sqlite()?, a.q.as_deref(), limit).await?;
+        Ok(json!({"items": items}))
+    });
+    r.handle(&ctx, "memory.mail", |c, a: MailArgs| async move {
+        let item = items::get_item(c.memory_sqlite()?, &a.id).await?;
+        if item.kind != "mail" {
+            return Err(tting_os_base::AppError::not_found(format!("mail {}", a.id)));
+        }
+        Ok(item)
     });
     r
 }

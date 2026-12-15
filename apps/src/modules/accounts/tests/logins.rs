@@ -298,7 +298,10 @@ async fn naver_opens_mail_and_calendar_with_one_password() {
     )
     .await
     .unwrap();
-    assert_eq!(saved.accounts, vec!["work_imap", "work_caldav"]);
+    assert_eq!(
+        saved.accounts,
+        vec!["work_imap", "work_smtp", "work_caldav"]
+    );
     assert_eq!(saved.identity.label, "jin · imap.naver.com");
     assert_eq!(
         mailbox.logins.lock().unwrap().clone(),
@@ -314,7 +317,7 @@ async fn naver_opens_mail_and_calendar_with_one_password() {
     assert_eq!(cfg.connections[&saved.connection].name, "네이버");
     assert_eq!(
         cfg.accounts_of(&saved.connection),
-        ["work_caldav", "work_imap"]
+        ["work_caldav", "work_imap", "work_smtp"]
     );
     assert_eq!(
         rig.secret("connections/naver/password").await.as_deref(),
@@ -359,7 +362,7 @@ async fn naver_opens_mail_and_calendar_with_one_password() {
         Some("new-pw")
     );
     let cfg = tting_os_config::load(&rig.paths).unwrap();
-    assert_eq!((cfg.connections.len(), cfg.accounts.len()), (1, 2));
+    assert_eq!((cfg.connections.len(), cfg.accounts.len()), (1, 3));
 }
 
 #[tokio::test]
@@ -372,7 +375,7 @@ async fn imap_logins_for_gmail_and_any_server() {
     )
     .await
     .unwrap();
-    assert_eq!(saved.accounts, vec!["work_imap"]);
+    assert_eq!(saved.accounts, vec!["work_imap", "work_smtp"]);
     assert_eq!(saved.identity.email.as_deref(), Some("me@gmail.com"));
 
     let mut other = password("imap", "me@acme.com", "pw");
@@ -395,6 +398,27 @@ async fn imap_logins_for_gmail_and_any_server() {
             .map(|(h, _)| h.as_str())
             .collect::<Vec<_>>(),
         ["imap.gmail.com", "127.0.0.1"]
+    );
+    let mut sends = args("imap", APP_PASSWORD, "pw");
+    sends.2.connection = Some(saved.connection.clone());
+    sends.2.send_server = Some("127.0.0.1:3025".into());
+    let again = save(&rig.env_mail(FakeHttp::default(), mailbox.clone()), sends)
+        .await
+        .unwrap();
+    assert_eq!(
+        again.accounts.len(),
+        2,
+        "보내는 서버를 나중에 넣으면 보내기 계정이 더해진다"
+    );
+    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let server = |n: &str| store::extra(&cfg.accounts[n], "server");
+    assert_eq!(
+        server(&again.accounts[0]).as_deref(),
+        Some("127.0.0.1:3143")
+    );
+    assert_eq!(
+        server(&again.accounts[1]).as_deref(),
+        Some("127.0.0.1:3025")
     );
     let mut bad = password("imap", "me@acme.com", "pw");
     bad.2.server = Some("mail.example.com/x".into());

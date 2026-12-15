@@ -22,6 +22,7 @@ const CONNECT_TOOL_SKILLS: [&str; 1] = ["app-sessions/connect-mcp-tools"];
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tting_os_platform::sandbox::run_launcher_if_requested();
+    tting_os_server_kit::read_screen_token();
     tting_os_server_kit::init_tracing(
         "tting-os-app-server",
         Some(&tting_os_config::Paths::from_env().logs_dir()),
@@ -34,6 +35,7 @@ async fn main() -> anyhow::Result<()> {
     .await?;
 
     tting_os_accounts::boot(&ctx).await;
+    tting_os_outputs::boot(&ctx).await;
     let rpc = Arc::new(build_rpc(&ctx));
     tting_os_plugins::bind_app_rpc(&ctx, &rpc);
     let (app_tools, work_tools) = build_tools(&ctx, &rpc)?;

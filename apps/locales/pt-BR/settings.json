@@ -182,7 +182,7 @@
   "connections.desc.naver": "E-mail e agenda (senha de app)",
   "connections.desc.caldav": "Agenda em qualquer servidor CalDAV",
   "connections.server_required_hint": "Digite o endereço do servidor.",
-  "connections.desc.imap": "Caixa de entrada em qualquer servidor IMAP",
+  "connections.desc.imap": "E-mail em qualquer servidor IMAP e SMTP",
   "connections.my_app_open": "Abrir página",
   "connections.desc.microsoft": "E-mail e agenda do Outlook",
   "connections.connected": "Conectado",
@@ -222,5 +222,8 @@
   "connections.step.microsoft_redirect": "Adicione a plataforma “Aplicativos móveis e de área de trabalho” com a URL de redirecionamento abaixo.",
   "connections.step.microsoft_public": "Ative “Permitir fluxos de clientes públicos” e deixe o segredo vazio.",
   "connections.step.naver_imap": "Nas configurações do Naver Mail, ative IMAP/SMTP.",
-  "connections.step.naver_app_password": "Ative a verificação em duas etapas, crie uma senha de aplicativo e digite-a abaixo."
+  "connections.step.naver_app_password": "Ative a verificação em duas etapas, crie uma senha de aplicativo e digite-a abaixo.",
+  "connections.cap.mail_send": "Enviar e-mail",
+  "connections.send_server": "Servidor de saída",
+  "connections.send_server_hint": "Deixe vazio para apenas ler e-mails."
 }

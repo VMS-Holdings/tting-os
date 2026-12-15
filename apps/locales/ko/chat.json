@@ -139,5 +139,6 @@
   "activity_report_progress": "진행 보고",
   "activity_report_blocked": "막힘 보고",
   "activity_report_done": "끝남 보고",
-  "activity_memo": "메모 남김: {title}"
+  "activity_memo": "메모 남김: {title}",
+  "activity_mail": "메일 보냄: {title}"
 }

@@ -8,7 +8,7 @@ use tting_os_secrets::SecretString;
 
 use crate::flow::Env;
 use crate::names;
-use crate::providers::{Auth, Endpoint, Method, Provider, Setup, Transport};
+use crate::providers::{Auth, Endpoint, Method, Provider, SMTP, Setup, Transport};
 use crate::store::{self, AccountEntry, Identity, Owner, Save};
 
 const GITHUB_USER: &str = "https://api.github.com/user";
@@ -26,6 +26,8 @@ pub struct LoginArgs {
     pub username: Option<String>,
     pub secret: String,
     pub server: Option<String>,
+    /// 보내는 서버. 비우면 보내기 계정을 만들지 않는다.
+    pub send_server: Option<String>,
     pub vault: Option<String>,
     /// 비밀을 바꿀 연결의 키.
     pub connection: Option<String>,
@@ -38,6 +40,18 @@ struct Credential {
     username: Option<String>,
     secret: SecretString,
     server: Option<String>,
+    send_server: Option<String>,
+}
+
+impl Credential {
+    /// 이 끝점의 주소. 정해진 것이 먼저다.
+    fn server(&self, t: Transport) -> Option<&str> {
+        let typed = match t {
+            Transport::Smtp { .. } => &self.send_server,
+            _ => &self.server,
+        };
+        t.server().or(typed.as_deref())
+    }
 }
 
 #[derive(Debug)]
@@ -87,12 +101,15 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
         }
         None => None,
     };
-    let old_server = old.and_then(|(key, _)| {
-        let names = env.cfg.accounts_of(key);
-        names
+    let old_server = |sends: bool| {
+        let (key, _) = old?;
+        env.cfg
+            .accounts_of(key)
             .iter()
-            .find_map(|n| store::extra(&env.cfg.accounts[*n], "server"))
-    });
+            .map(|n| &env.cfg.accounts[*n])
+            .filter(|a| (a.source == SMTP) == sends)
+            .find_map(|a| store::extra(a, "server"))
+    };
     let username =
         field(a.username.as_deref()).or_else(|| old.and_then(|(_, c)| c.username.clone()));
     let password = method == Method::AppPassword;
@@ -104,7 +121,15 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
             return Err(AppError::invalid(format!("{}: server is fixed: {s}", p.id)));
         }
         Some(s) => Some(check_server(&s)?),
-        None if setup.asks_server() => old_server,
+        None if setup.asks_server() => old_server(false),
+        None => None,
+    };
+    let send_server = match field(a.send_server.as_deref()).filter(|_| setup.asks_send_server()) {
+        Some(s) => {
+            tting_os_mail::smtp::server(&s).map_err(|_| bad_server(&s))?;
+            Some(s)
+        }
+        None if setup.asks_send_server() => old_server(true),
         None => None,
     };
     let except = a.connection.as_deref();
@@ -128,8 +153,16 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
         username: username.filter(|_| password),
         secret: SecretString::new(secret),
         server,
+        send_server,
     };
-    let identity = probe(env, p, setup, &cred).await?;
+    let endpoints: Vec<&Endpoint> = setup
+        .endpoints
+        .iter()
+        .filter(|e| {
+            !matches!(e.transport, Transport::Smtp { .. }) || cred.server(e.transport).is_some()
+        })
+        .collect();
+    let identity = probe(env, p, &endpoints, &cred).await?;
     let key = a
         .connection
         .clone()
@@ -151,18 +184,17 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
                 None => env.default_name(p.name_key),
             },
             note: note.as_deref(),
-            accounts: setup
-                .endpoints
+            accounts: endpoints
                 .iter()
                 .map(|e| AccountEntry {
                     source: e.source,
                     mcp_url: None,
-                    server: e.transport.server().or(cred.server.as_deref()),
+                    server: cred.server(e.transport),
                 })
                 .collect(),
         },
     );
-    let sources: Vec<&'static str> = setup.endpoints.iter().filter_map(|e| e.source).collect();
+    let sources: Vec<&'static str> = endpoints.iter().filter_map(|e| e.source).collect();
     for src in &sources {
         if let Some(v) = roster_value(src, &identity) {
             ops.extend(store::roster_ops(&env.cfg, src, &v, &identity));
@@ -203,15 +235,17 @@ fn host(server: &str) -> String {
         .unwrap_or_default()
 }
 
+fn bad_server(s: &str) -> AppError {
+    AppError::invalid(format!("invalid server: {s}")).keyed(
+        "server.error.login_server_invalid",
+        "server",
+        s,
+    )
+}
+
 /// https, 또는 개발용 http 루프백.
 fn check_server(s: &str) -> AppResult<String> {
-    let bad = || {
-        AppError::invalid(format!("invalid server: {s}")).keyed(
-            "server.error.login_server_invalid",
-            "server",
-            s,
-        )
-    };
+    let bad = || bad_server(s);
     if !s.contains("://") {
         return if s.len() <= FIELD_MAX
             && s.chars()
@@ -252,9 +286,16 @@ fn text(v: &Value, ptr: &str) -> Option<String> {
 }
 
 /// 끝점마다 한 번씩 닿아 본다. 하나라도 안 되면 저장하지 않는다. 사람은 첫 끝점의 것.
-async fn probe(env: &Env, p: &Provider, setup: &Setup, c: &Credential) -> AppResult<Identity> {
+/// 보내기는 쓰기를 켤 때 확인한다.
+async fn probe(
+    env: &Env,
+    p: &Provider,
+    endpoints: &[&Endpoint],
+    c: &Credential,
+) -> AppResult<Identity> {
     let mut first: Option<Identity> = None;
-    for ep in setup.endpoints {
+    let reads = |e: &&&Endpoint| !matches!(e.transport, Transport::Smtp { .. });
+    for ep in endpoints.iter().filter(reads) {
         let id = probe_one(env, p, ep, c).await.map_err(|e| rejected(p, e))?;
         first.get_or_insert(id);
     }
@@ -348,11 +389,11 @@ async fn probe_imap(
 
 async fn probe_one(env: &Env, p: &Provider, ep: &Endpoint, c: &Credential) -> AppResult<Identity> {
     let http = env.http.as_ref();
-    let server = ep.transport.server().or(c.server.as_deref());
+    let server = c.server(ep.transport);
     match ep.transport {
         Transport::CalDav { .. } => probe_caldav(http, server, c).await,
         Transport::Imap { .. } => probe_imap(env.mailbox.as_ref(), server, c).await,
-        Transport::Rest { .. } | Transport::Mcp { .. } => {
+        Transport::Rest { .. } | Transport::Mcp { .. } | Transport::Smtp { .. } => {
             probe_api_key(http, p, ep.source.unwrap_or_default(), c).await
         }
     }

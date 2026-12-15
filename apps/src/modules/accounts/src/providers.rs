@@ -56,6 +56,7 @@ pub struct DeviceFlow {
 pub enum Transport {
     Mcp { url: &'static str },
     Imap { server: Option<&'static str> },
+    Smtp { server: Option<&'static str> },
     CalDav { server: Option<&'static str> },
     Rest { url: &'static str },
 }
@@ -64,7 +65,9 @@ impl Transport {
     /// 설정 `accounts.<계정>.server` 에 들어가는 주소.
     pub fn server(self) -> Option<&'static str> {
         match self {
-            Transport::Imap { server } | Transport::CalDav { server } => server,
+            Transport::Imap { server }
+            | Transport::Smtp { server }
+            | Transport::CalDav { server } => server,
             Transport::Mcp { .. } | Transport::Rest { .. } => None,
         }
     }
@@ -91,13 +94,14 @@ pub enum Cap {
     Read,
     Write,
     MailRead,
+    MailSend,
     CalRead,
     CalWrite,
 }
 
 impl Cap {
     pub fn writes(self) -> bool {
-        matches!(self, Cap::Write | Cap::CalWrite)
+        matches!(self, Cap::Write | Cap::MailSend | Cap::CalWrite)
     }
 }
 
@@ -226,6 +230,13 @@ impl Setup {
     pub fn asks_server(&self) -> bool {
         self.endpoints.iter().any(|e| e.transport.asks_server())
     }
+
+    /// 보내는 서버를 따로 묻는가. 비우면 읽기만 하는 연결이 된다.
+    pub fn asks_send_server(&self) -> bool {
+        self.endpoints
+            .iter()
+            .any(|e| matches!(e.transport, Transport::Smtp { server: None }))
+    }
 }
 
 /// 되지 않는 일과 이유. 화면이 숨기지 않고 보여 준다.
@@ -264,6 +275,9 @@ impl Provider {
 pub const OAUTH: &str = "oauth";
 pub const API_KEY: &str = "api_key";
 pub const APP_PASSWORD: &str = "app_password";
+
+/// 보내기만 하는 계정의 소스. 수집하지 않는다.
+pub const SMTP: &str = "smtp";
 
 pub const CUSTOM: &str = "custom";
 pub const CUSTOM_NAME_KEY: &str = "server.provider.custom";
@@ -316,6 +330,14 @@ const fn imap(server: Option<&'static str>) -> Endpoint {
         source: Some("imap"),
         transport: Transport::Imap { server },
         caps: &[(Cap::MailRead, &[])],
+    }
+}
+
+const fn smtp(server: Option<&'static str>) -> Endpoint {
+    Endpoint {
+        source: Some(SMTP),
+        transport: Transport::Smtp { server },
+        caps: &[(Cap::MailSend, &[])],
     }
 }
 
@@ -576,10 +598,16 @@ pub static PROVIDERS: [Provider; 10] = [
                         transport: Transport::Mcp {
                             url: "https://gmailmcp.googleapis.com/mcp/v1",
                         },
-                        caps: &[(
-                            Cap::MailRead,
-                            &["https://www.googleapis.com/auth/gmail.readonly"],
-                        )],
+                        caps: &[
+                            (
+                                Cap::MailRead,
+                                &["https://www.googleapis.com/auth/gmail.readonly"],
+                            ),
+                            (
+                                Cap::MailSend,
+                                &["https://www.googleapis.com/auth/gmail.compose"],
+                            ),
+                        ],
                     },
                 ],
                 &[
@@ -593,7 +621,10 @@ pub static PROVIDERS: [Provider; 10] = [
                 ],
             ),
             app_password(
-                &[imap(Some("imap.gmail.com:993"))],
+                &[
+                    imap(Some("imap.gmail.com:993")),
+                    smtp(Some("smtp.gmail.com:465")),
+                ],
                 &[
                     step("settings.connections.step.google_2sv", None),
                     step(
@@ -625,7 +656,10 @@ pub static PROVIDERS: [Provider; 10] = [
                 Endpoint {
                     source: Some("outlook"),
                     transport: Transport::Rest { url: GRAPH_URL },
-                    caps: &[(Cap::MailRead, &["Mail.Read"])],
+                    caps: &[
+                        (Cap::MailRead, &["Mail.Read"]),
+                        (Cap::MailSend, &["Mail.Send"]),
+                    ],
                 },
             ],
             &[
@@ -650,6 +684,7 @@ pub static PROVIDERS: [Provider; 10] = [
         setups: &[app_password(
             &[
                 imap(Some("imap.naver.com:993")),
+                smtp(Some("smtp.naver.com:465")),
                 caldav(Some("https://caldav.calendar.naver.com")),
             ],
             &[
@@ -674,7 +709,7 @@ pub static PROVIDERS: [Provider; 10] = [
     Provider {
         id: "imap",
         name_key: "server.provider.imap",
-        setups: &[app_password(&[imap(None)], &[])],
+        setups: &[app_password(&[imap(None), smtp(None)], &[])],
         blocked: &[],
     },
 ];

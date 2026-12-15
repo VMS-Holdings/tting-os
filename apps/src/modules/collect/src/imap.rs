@@ -81,6 +81,7 @@ pub(crate) async fn save_mail(
         "to": m.to,
         "cc": m.cc,
         "message_id": m.message_id,
+        "references": m.references,
         "list_id": m.list_id,
         "automated": m.automated,
         "account": acc.name,
@@ -100,7 +101,11 @@ pub(crate) async fn save_mail(
         updated_at: Some(at),
         ..Default::default()
     };
-    save(&env.store, acc, rep, item, from.as_deref(), "received", at).await?;
+    let verb = match item.meta.get("sent") {
+        Some(_) => "sent",
+        None => "received",
+    };
+    save(&env.store, acc, rep, item, from.as_deref(), verb, at).await?;
     if m.automated {
         rep.bump("automated");
     }

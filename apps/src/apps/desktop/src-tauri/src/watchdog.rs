@@ -1,6 +1,7 @@
 //! ServerWatchdog — 앱 · memory 서버를 자식으로 띄우고 감시한다.
 //! 10초 주기 · 3초 제한 · 2회 연속 실패 → 재기동 · 15초 쿨다운. 이미 떠 있는 서버는 건드리지 않는다.
 
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter};
 use tokio::sync::Notify;
+use tting_os_server_kit::{SCREEN_ENV, SCREEN_STDIN};
 
 const INTERVAL: Duration = Duration::from_secs(10);
 const TIMEOUT: Duration = Duration::from_secs(3);
@@ -62,11 +64,14 @@ pub(crate) struct Watchdog {
     /// 종료 중에는 죽어 가는 서버를 다시 띄우지 않는다 (띄우면 앱이 끝난 뒤에도 남는다).
     stopping: Arc<AtomicBool>,
     client: reqwest::Client,
+    screen: Arc<str>,
 }
 
 impl Watchdog {
-    pub(crate) fn new() -> Self {
+    /// `screen` 은 앱 서버가 화면의 요청을 알아보는 값.
+    pub(crate) fn new(screen: &str) -> Self {
         Self {
+            screen: screen.into(),
             replace_strays: Arc::new(Mutex::new(true)),
             servers: Arc::new(Mutex::new(vec![
                 Server::new("tting-os-app-server"),
@@ -207,16 +212,25 @@ impl Watchdog {
                 let ports = crate::rpc::ports();
                 cmd.env("TTING_OS_APP_PORT", ports.app_port().to_string())
                     .env("TTING_OS_MEMORY_PORT", ports.memory_port().to_string());
-                cmd.stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null());
+                let app_server = i == 0;
+                if app_server {
+                    cmd.env(SCREEN_ENV, SCREEN_STDIN).stdin(Stdio::piped());
+                } else {
+                    cmd.stdin(Stdio::null());
+                }
+                cmd.stdout(Stdio::null()).stderr(Stdio::null());
                 tting_os_platform::prepare_command(&mut cmd);
                 let mut servers = self.servers.lock().expect("servers");
                 if self.stopping.load(Ordering::SeqCst) {
                     return;
                 }
                 match cmd.spawn() {
-                    Ok(c) => {
+                    Ok(mut c) => {
+                        if let Some(mut pipe) = c.stdin.take()
+                            && let Err(e) = writeln!(pipe, "{}", self.screen)
+                        {
+                            tracing::error!(error = %e, "screen value not handed over");
+                        }
                         tracing::info!(bin, path = %path.display(), "server started");
                         servers[i].child = Some(c);
                         true

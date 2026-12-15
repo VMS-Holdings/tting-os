@@ -226,7 +226,7 @@ pub fn run() {
     tutorial::mark_first_run(&tting_os_config::Paths::from_env());
     let lang = current_language();
     let api = Api::new(lang.clone());
-    let wd = Watchdog::new();
+    let wd = Watchdog::new(api.screen());
     let shell = Shell {
         catalog: Arc::new(tting_os_i18n::Catalog::embedded()),
     };

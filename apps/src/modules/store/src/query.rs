@@ -245,6 +245,27 @@ pub async fn items_on_day(store: &Store, day: NaiveDate, limit: i64) -> AppResul
         .await
 }
 
+/// 사람이 보낸 받은 메일, 새것부터. 내가 보낸 것 · 자동 메일은 뺀다.
+pub async fn received_mails(store: &Store, q: Option<&str>, limit: i64) -> AppResult<Vec<Item>> {
+    let pat = q.filter(|q| !q.trim().is_empty()).map(like_pattern);
+    store
+        .read(move |c| {
+            items(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLS} FROM items WHERE kind = 'mail' AND invalid_at IS NULL
+                       AND json_extract(meta, '$.sent') IS NULL
+                       AND COALESCE(json_extract(meta, '$.automated'), 0) = 0
+                       AND (?1 IS NULL OR title LIKE ?1 ESCAPE '\\' OR body LIKE ?1 ESCAPE '\\'
+                            OR json_extract(meta, '$.from') LIKE ?1 ESCAPE '\\')
+                     ORDER BY COALESCE(created_at, inserted_at) DESC LIMIT ?2"
+                ),
+                params![pat, limit],
+            )
+        })
+        .await
+}
+
 pub async fn list_kind(
     store: &Store,
     kind: &str,

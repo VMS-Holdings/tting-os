@@ -182,7 +182,7 @@
   "connections.desc.naver": "邮件和日历（应用专用密码）",
   "connections.desc.caldav": "任意 CalDAV 服务器上的日历",
   "connections.server_required_hint": "请输入服务器地址。",
-  "connections.desc.imap": "任意 IMAP 服务器上的收件箱",
+  "connections.desc.imap": "任意 IMAP / SMTP 服务器上的邮件",
   "connections.my_app_open": "打开页面",
   "connections.desc.microsoft": "Outlook 邮件和日历",
   "connections.connected": "已连接",
@@ -222,5 +222,8 @@
   "connections.step.microsoft_redirect": "添加“移动和桌面应用程序”平台，并填入下方的重定向 URL。",
   "connections.step.microsoft_public": "开启“允许公共客户端流”，密钥留空。",
   "connections.step.naver_imap": "在 NAVER 邮箱设置中启用 IMAP/SMTP。",
-  "connections.step.naver_app_password": "开启两步验证，创建应用程序密码并填入下方。"
+  "connections.step.naver_app_password": "开启两步验证，创建应用程序密码并填入下方。",
+  "connections.cap.mail_send": "发送邮件",
+  "connections.send_server": "发件服务器",
+  "connections.send_server_hint": "只读取邮件时可留空。"
 }

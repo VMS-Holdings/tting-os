@@ -12,6 +12,7 @@ fn rules() -> Vec<(&'static str, Regex, &'static [&'static str])> {
         ("Linear mutation", Regex::new(r"\b(issueCreate|issueUpdate|issueDelete|issueArchive|commentCreate|commentUpdate|commentDelete|attachmentCreate|issueRelationCreate)\b").unwrap(), &[]),
         ("Notion 쓰기", Regex::new(r#"(?i)(\.patch\(|Method::PATCH|"PATCH").{0,200}api\.notion\.com|api\.notion\.com.{0,200}(\.patch\(|Method::PATCH|"PATCH")|v1/(pages|comments)"\s*\)?\s*\)?\s*\.post|\.post\([^)]*v1/(pages|comments)"#).unwrap(), &[]),
         ("GitHub 코멘트", Regex::new(r#"/(issues|pulls)/[^"]*/comments[^"]*"[^;]{0,120}\.post|\.post\([^)]*/(issues|pulls)/[^)]*comments"#).unwrap(), &["runs"]),
+        ("메일 보내기", Regex::new(r#"/sendMail\b|"(send_message|create_draft|update_draft)"|\bSendError\b"#).unwrap(), &["mail"]),
     ]
 }
 
@@ -98,6 +99,9 @@ fn rules_catch_samples() {
         2,
         r#"c.post(format!("https://api.notion.com/v1/databases/{id}/query"))"#
     ));
+    assert!(hit(4, r#"s.call("send_message", json!({}))"#));
+    assert!(hit(4, r#"format!("{GRAPH_URL}/me/sendMail")"#));
+    assert!(!hit(4, r#"s.call("search_threads", args)"#));
     assert!(hit(
         3,
         r#"c.post(format!("https://api.github.com/repos/{r}/issues/{n}/comments"))"#

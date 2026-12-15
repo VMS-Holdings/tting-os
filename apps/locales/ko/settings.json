@@ -182,7 +182,7 @@
   "connections.desc.naver": "메일 · 캘린더 (애플리케이션 비밀번호)",
   "connections.desc.caldav": "주소를 넣어 붙는 CalDAV 캘린더",
   "connections.server_required_hint": "서버 주소를 넣어 주세요.",
-  "connections.desc.imap": "주소를 넣어 붙는 IMAP 받은편지함",
+  "connections.desc.imap": "주소를 넣어 붙는 IMAP · SMTP 메일",
   "connections.my_app_open": "페이지 열기",
   "connections.desc.microsoft": "Outlook 메일 · 캘린더",
   "connections.connected": "연결한 것",
@@ -222,5 +222,8 @@
   "connections.step.microsoft_redirect": "「모바일 및 데스크톱 애플리케이션」 플랫폼에 아래 리디렉트 URL 을 넣으세요.",
   "connections.step.microsoft_public": "「퍼블릭 클라이언트 흐름 허용」을 켜고 시크릿은 비워 두세요.",
   "connections.step.naver_imap": "네이버 메일 환경설정에서 IMAP/SMTP 사용을 켜세요.",
-  "connections.step.naver_app_password": "2단계 인증을 켜고 애플리케이션 비밀번호를 만들어 아래에 넣으세요."
+  "connections.step.naver_app_password": "2단계 인증을 켜고 애플리케이션 비밀번호를 만들어 아래에 넣으세요.",
+  "connections.cap.mail_send": "메일 보내기",
+  "connections.send_server": "보내는 서버 (SMTP)",
+  "connections.send_server_hint": "메일을 읽기만 하려면 비워 두세요."
 }

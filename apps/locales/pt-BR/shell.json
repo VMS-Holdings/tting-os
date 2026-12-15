@@ -77,5 +77,6 @@
   "tour_settings_title": "Configurações",
   "tour_settings_body": "Conecte contas e modelos e mude tudo o que o app faz. ⌘, abre as configurações.",
   "tour_help_title": "Ajuda",
-  "tour_help_body": "Atalhos e guias ficam aqui (⌘/). Você pode rever este tour em Ajuda ou Configurações → Geral."
+  "tour_help_body": "Atalhos e guias ficam aqui (⌘/). Você pode rever este tour em Ajuda ou Configurações → Geral.",
+  "nav_mail": "E-mail"
 }

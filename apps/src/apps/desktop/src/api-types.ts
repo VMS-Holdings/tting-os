@@ -80,7 +80,7 @@ export interface ActivityBy {
 }
 
 export interface ItemActivity extends ActivityBy {
-  action: 'create' | 'update' | 'move' | 'decide' | 'undo' | 'finish' | 'delete' | 'report' | 'memo'
+  action: 'create' | 'update' | 'move' | 'decide' | 'undo' | 'finish' | 'delete' | 'report' | 'memo' | 'mail'
   detail: { fields?: string[]; from?: TaskStatus; to?: TaskStatus; action?: string; until?: string | null; kind?: 'progress' | 'blocked' | 'done'; memo?: string; title?: string | null }
 }
 
@@ -599,12 +599,12 @@ export type WatchdogState = 'healthy' | 'recovering' | 'down'
 export type ConnectMethod = 'preregistered' | 'cimd' | 'dcr' | 'tting_shared' | 'device' | 'my_app' | 'api_key' | 'app_password'
 type ConnectionStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing'
 /** 할 수 있는 일. 쓰기 쪽은 계정마다 켠다 */
-export type Cap = 'read' | 'write' | 'mail_read' | 'cal_read' | 'cal_write'
+export type Cap = 'read' | 'write' | 'mail_read' | 'mail_send' | 'cal_read' | 'cal_write'
 
 export interface ConnectedAccount {
   name: string
   source: string | null
-  transport: { kind: 'mcp' | 'imap' | 'cal_dav' | 'rest' } | null
+  transport: { kind: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'rest' } | null
   vault: string | null
   server: string | null
   mcp_url: string | null
@@ -627,6 +627,54 @@ export interface AccountConnection {
   accounts: ConnectedAccount[]
 }
 
+export interface MailAddr {
+  email: string
+  name: string | null
+}
+
+/** 메일을 보낼 수 있는 계정. write 가 꺼져 있으면 보내지 못한다 */
+export interface MailAccount {
+  account: string
+  name: string
+  connection: string | null
+  from: MailAddr | null
+  write: boolean
+}
+
+/** 초안 · 보낸 메일 하나 */
+export interface MailRow {
+  id: string
+  state: 'held' | 'sending' | 'sent' | 'failed'
+  account: string
+  connection: string
+  from: MailAddr | null
+  to: MailAddr[]
+  cc: MailAddr[]
+  bcc: MailAddr[]
+  subject: string
+  body: string
+  reply_to: string | null
+  attachments: { id: string; name: string; mime: string; size: number }[]
+  /** 'app'(사람) · 'agent' */
+  author: string
+  revision: string
+  uncertain: boolean
+  error: { key: string | null; vars?: Record<string, string | number>; message: string } | null
+  task_id: string | null
+  created_at: string
+  sent_at: string | null
+}
+
+export interface ReceivedMail {
+  id: string
+  title: string | null
+  body: string | null
+  /** 받은 연결의 이름 */
+  account: string | null
+  created_at: string | null
+  meta: { from?: MailAddr | null; to?: MailAddr[]; cc?: MailAddr[] }
+}
+
 export interface SetupStep {
   text_key: string
   url: string | null
@@ -637,6 +685,8 @@ export interface ConnectionSetup {
   id: string
   auth: 'oauth' | 'api_key' | 'app_password'
   asks_server: boolean
+  /** 보내는 서버를 따로 묻는다 (비워도 된다) */
+  asks_send_server: boolean
   needs_my_app: boolean
   tting_shared: boolean
   caps: Cap[]
@@ -666,6 +716,7 @@ export interface ConnectArgs {
   username?: string
   secret?: string
   server?: string
+  send_server?: string
   connection?: string
   name?: string
   note?: string

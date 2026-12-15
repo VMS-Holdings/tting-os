@@ -125,7 +125,7 @@ pub async fn extract_output_facts(
             let mut st = c
                 .prepare_cached(
                     "SELECT id, target, kind, payload, account, result FROM outputs
-                      WHERE state = 'sent' AND facts_at IS NULL ORDER BY sent_at NULLS FIRST, created_at LIMIT ?1",
+                      WHERE state = 'sent' AND target <> 'mail' AND facts_at IS NULL ORDER BY sent_at NULLS FIRST, created_at LIMIT ?1",
                 )
                 .map_err(db_err)?;
             let rows = st

@@ -7,6 +7,7 @@ import app from './app'
 import chat from './chat'
 import jobs from './jobs'
 import knowledge from './knowledge'
+import mail from './mail'
 import plugins from './plugins'
 import market from './market'
 import note from './note'
@@ -17,7 +18,7 @@ import trigger from './trigger'
 import work from './work'
 import { FixtureError, type Handlers } from './types'
 
-const handlers: Handlers = { ...app, ...chat, ...runs, ...knowledge, ...note, ...notes, ...trigger, ...system, ...work, ...jobs, ...accounts, ...plugins, ...market }
+const handlers: Handlers = { ...app, ...chat, ...runs, ...knowledge, ...note, ...notes, ...trigger, ...system, ...work, ...jobs, ...accounts, ...mail, ...plugins, ...market }
 const table = handlers as Record<string, ((a: unknown) => unknown) | undefined>
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))

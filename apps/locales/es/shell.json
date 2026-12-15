@@ -77,5 +77,6 @@
   "tour_settings_title": "Ajustes",
   "tour_settings_body": "Conecta cuentas y modelos, y cambia todo lo que hace la app. ⌘, los abre.",
   "tour_help_title": "Ayuda",
-  "tour_help_body": "Los atajos y las guías están aquí (⌘/). Puedes volver a ver este recorrido desde Ayuda o Ajustes → General."
+  "tour_help_body": "Los atajos y las guías están aquí (⌘/). Puedes volver a ver este recorrido desde Ayuda o Ajustes → General.",
+  "nav_mail": "Correo"
 }
