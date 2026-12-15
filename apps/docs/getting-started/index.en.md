@@ -9,7 +9,7 @@ order: 1
 
 ![The window: side navigation, heading and title row](shots/layout.en.png)
 
-- **Side navigation** (left) stays on every screen, Settings included. Today is at the top. Explorer lists Task, Note, Mail, People, Automations and Graph, and Extensions lists Plugins and the menus of the plugins you turned on. Help and Settings are at the bottom.
+- **Side navigation** (left) stays on every screen, Settings included. Today is at the top. Explorer lists Task, Chats, Note, Mail, People, Automations and Graph, and Extensions lists Plugins and the menus of the plugins you turned on. Help and Settings are at the bottom.
 - **Heading** (top) has back and forward, the three tabs (Task, Chatting, Explorer), and what is happening across the app: work in progress, AI usage and notifications.
 - **Title row**: the right end of every screen has Search (`⌘K`), Combine tasks and New task (`N`). They work on the screen you are on.
 
@@ -20,7 +20,7 @@ The app opens on **Today** (`1`), at the top of the side navigation: my turn, to
 The three tabs are three ways to look at your tasks. Switch with the number keys. A tab is picked only while you are on its screen.
 
 - **Task** (`2`) — every task in the workspace. The same screen opens from Task in the side navigation.
-- **Chatting** (`3`) — each task has one Task Chat for planning and any number of Runs that do the work. Free chats are here too.
+- **Chatting** (`3`) — each task has one Task Chat for planning and any number of Runs that do the work. Chats that aren’t tied to a task are under Chats in the side navigation.
 - **Explorer** (`4`) — projects, folders and tasks as folders and files.
 
 ## Today
@@ -92,6 +92,12 @@ The three tabs are three ways to look at your tasks. Switch with the number keys
 - **AI usage** shows one ring per provider. Hover a ring to see each limit, when it resets and what you spent today. A provider with no usage data has no ring.
 - **Notifications** (the bell) keeps what used to pass by as a toast. A notice about something you must answer is marked read once you answer it. Choose which kinds notify you in Settings → Notifications.
 
+## Chats and quick chat
+
+- **Chats** sits under Task in the side navigation. It lists chats that aren’t tied to a task and terminal sessions, by day. **New chat** starts one.
+- **Quick chat** is a small window you open from any app with `⌥Space`, or with Quick chat in the tray menu. Press it again, `Esc`, or the X at the top right to close it and go back to the app you were in. Those chats stay in Chats, and **Open in app** continues one there.
+- Change or turn off the shortcut in Settings → General. On macOS, if another app uses the same shortcut, both open.
+
 ## Where the settings are
 
 - **Settings** (`⌘,`) has Account, Appearance, Notifications, General, Workspace, API keys, Models, Roles & areas, Vaults, Connections, Command line, Diagnostics and Advanced. Hover a menu to see what it holds.
@@ -106,4 +112,4 @@ Make and rename workspaces in Settings → Workspace. Renaming carries everythin
 
 ## Shortcuts
 
-`⌘K` search · `N` new task · `⌘,` settings (`Esc` goes back) · `⌘/` help · `⌘[` back · `⌘]` forward · `z` undo the last action. In Explorer: arrow keys · `Enter` · `⌘↑` · `F2` (rename) · `⌘⌫` (archive).
+`⌘K` search · `N` new task · `⌘,` settings (`Esc` goes back) · `⌘/` help · `⌘[` back · `⌘]` forward · `z` undo the last action · `⌥Space` quick chat (from any app). In Explorer: arrow keys · `Enter` · `⌘↑` · `F2` (rename) · `⌘⌫` (archive).
