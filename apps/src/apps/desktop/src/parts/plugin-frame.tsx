@@ -4,7 +4,7 @@ import { FileUp } from 'lucide-react'
 import * as React from 'react'
 import { call, CallError, dropFile, errorText, liveBrowser, openUrl } from '../api'
 import type { DroppedFile, PluginFrameInfo } from '../api-types'
-import { useT } from '../i18n'
+import { type MsgKey, useT } from '../i18n'
 import { pushUndo } from '../shell/undo'
 import { setPluginDrag, useFileDrag } from './plugin-drag'
 import { eventScope, frameSrc, isShellKey } from '../screens/plugins/model'
@@ -33,6 +33,9 @@ const at = (x: number, y: number) => (el: HTMLElement | null) => {
 const clip = (v: unknown, n = LABEL_MAX) => String(v ?? '').slice(0, n)
 
 const MAX_DROP_FILES = 20
+
+/** 셸이 확인한 뒤에만 보내는 지우기 동작 */
+const CONFIRM: Partial<Record<string, MsgKey>> = { 'app.delete': 'tasks.delete_title' }
 
 function menuItems(v: unknown): MenuEntry[] {
   if (!Array.isArray(v)) return []
@@ -161,10 +164,12 @@ export function PluginFrame({
           break
         case 'host': {
           const method = String(m.method ?? '')
-          if (method === 'app.delete')
+          // 내장 window 화면은 앱 화면이라 자기 확인 창을 쓴다. 외부 플러그인의 지우기만 셸이 묻는다
+          const ask = info.builtin ? undefined : CONFIRM[method]
+          if (ask)
             setConfirm({
               seq: m.seq,
-              title: t('tasks.delete_title'),
+              title: t(ask),
               confirm: t('common.delete'),
               danger: true,
               then: () => void hostCall(m.seq, method, m.args ?? {}),
@@ -237,7 +242,7 @@ export function PluginFrame({
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [info.id, init, post, hostCall, hostCallOnce, importFiles, t])
+  }, [info.id, info.builtin, init, post, hostCall, hostCallOnce, importFiles, t])
 
   // 끌기가 칸 밖으로 나가면 셸이 미리보기를 그린다.
   React.useEffect(() => {

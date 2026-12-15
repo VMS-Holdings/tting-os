@@ -33,14 +33,6 @@ const ops: TaskOps = {
     const label = action === 'tomorrow' ? 'tasks.decided_tomorrow' : action === 'ignore' ? 'tasks.decided_ignore' : 'tasks.decided_today'
     if ((await hostAct('app.decide', { ref: i.ref, action })) !== undefined) bridge.undoable(t(label), i.ref)
   },
-  remove: async (i) => {
-    try {
-      await bridge.host('app.delete', { ref: i.ref })
-      bridge.undoable(t('common.deleted'), i.ref)
-    } catch (e) {
-      if (!(e instanceof bridge.HostError && e.code === 'canceled')) fail(e)
-    }
-  },
 }
 
 const mergeVia = async (keep: string, merge: string[]) => {
