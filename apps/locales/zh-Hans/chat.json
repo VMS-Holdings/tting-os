@@ -3,8 +3,6 @@
   "new_chat": "新建聊天",
   "no_rooms": "还没有聊天",
   "no_rooms_desc": "每个任务都会有一个与 AI 对话的聊天室。",
-  "pick_room": "选择聊天室",
-  "pick_room_hint": "打开任务聊天室可查看该任务的对话和 Run，或打开自由聊天。",
   "yesterday": "昨天",
   "untitled": "未命名聊天",
   "terminal": "终端",
@@ -163,5 +161,6 @@
   "approval_file": "文件",
   "approval_url": "地址",
   "approval_query": "搜索词",
-  "approval_raw": "查看原始请求"
+  "approval_raw": "查看原始请求",
+  "new_task_hint": "在下方写下内容并发送，聊天室会打开并开始对话。"
 }

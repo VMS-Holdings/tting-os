@@ -91,6 +91,5 @@
   "place": "Travaille dans",
   "place_none": "Sans projet",
   "place_new_branch": "nouvelle branche depuis {branch}",
-  "place_branch": "branche {branch}",
-  "composer_in": "Créée dans {name}"
+  "place_branch": "branche {branch}"
 }

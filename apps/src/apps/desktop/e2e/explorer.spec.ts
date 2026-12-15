@@ -127,7 +127,7 @@ test('the Folders plugin is shown as part of the app and adds no view to the tas
 })
 
 test('the tutorial shows the folder screen and then the side navigation, and Help has the folder keys and pictures', async ({ page }) => {
-  await page.goto(`${APP}/?tour=6#/today`)
+  await page.goto(`${APP}/?tour=7#/today`)
   await expect(page.getByRole('dialog').getByText('Projects, folders and tasks as folders and files.', { exact: false })).toBeVisible()
   await expect(page).toHaveURL(/#\/explorer$/)
   await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
@@ -144,29 +144,28 @@ test('the tutorial shows the folder screen and then the side navigation, and Hel
   await expect(help.getByRole('img', { name: /^Works in/ })).toBeVisible()
 })
 
-test('a new task is written on this screen and lands in the folder that is open', async ({ page }) => {
+test('a new task is written in the floating input and lands in the folder that is open', async ({ page }) => {
   await open(page, 'explorer?key=FP-acme-web')
-  await screen(page).locator('[data-tour="explorer"]').click({ button: 'right', position: { x: 700, y: 520 } })
+  await screen(page).locator('[data-tour="explorer"]').click({ button: 'right', position: { x: 700, y: 420 } })
   await page.getByRole('menuitem', { name: 'New task' }).click()
-  const composer = screen(page).getByTestId('explorer-composer')
-  await expect(composer).toContainText('Goes into web')
+  const composer = page.locator('[data-float-composer]')
+  const text = composer.locator('textarea')
+  await expect(text).toBeFocused()
+  await expect(text).toHaveAttribute('placeholder', /“web”/)
   await expect(composer.locator('[data-task-fields]')).toContainText('web')
-  await composer.getByTestId('composer-title').fill('Tidy the sign-in copy')
+  await text.fill('Tidy the sign-in copy')
   await page.keyboard.press('Enter')
   const made = screen(page).locator('[data-entry-type="task"]', { hasText: 'Tidy the sign-in copy' })
   await expect(made).toBeVisible()
   await expect(made).toHaveAttribute('aria-pressed', 'true')
   await expect(page).toHaveURL(/#\/explorer\?key=FP-acme-web$/)
-  await expect(page.getByTestId('new-task-dialog')).toHaveCount(0)
-  await expect(composer.getByTestId('composer-title')).toHaveValue('')
+  await expect(text).toHaveValue('')
 
   await entry(page, 'folder:F-launch').dblclick()
-  await expect(composer).toContainText('Goes into Q1 launch')
-  await composer.getByTestId('composer-title').fill('Write the launch checklist')
-  await page.keyboard.press('Enter')
+  await expect(text).toHaveAttribute('placeholder', /“Q1 launch”/)
+  await text.fill('Write the launch checklist')
+  await text.press('Enter')
   await expect(screen(page).locator('[data-entry-type="task"]', { hasText: 'Write the launch checklist' })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(composer).toHaveCount(0)
   await crumbs(page).getByRole('button', { name: 'acme' }).click()
   await expect(screen(page).locator('[data-entry-type="task"]', { hasText: 'Write the launch checklist' })).toHaveCount(0)
   await expect(entry(page, 'folder:FP-acme-web')).toContainText('4 tasks')
@@ -174,7 +173,7 @@ test('a new task is written on this screen and lands in the folder that is open'
 
 test('tasks are combined on this screen by picking their files', async ({ page }) => {
   await open(page)
-  await screen(page).locator('[data-tour="explorer"]').click({ button: 'right', position: { x: 700, y: 620 } })
+  await screen(page).locator('[data-tour="explorer"]').click({ button: 'right', position: { x: 700, y: 420 } })
   await page.getByRole('menuitem', { name: 'Combine tasks' }).click()
   const bar = screen(page).getByTestId('explorer-merge')
   await expect(bar).toContainText('Pick two or more cards to combine')
@@ -191,7 +190,7 @@ test('tasks are combined on this screen by picking their files', async ({ page }
   await expect(entry(page, 'task:T1004')).toHaveCount(0)
 
   await page.keyboard.press('Escape')
-  await screen(page).locator('[data-tour="explorer"]').click({ button: 'right', position: { x: 700, y: 620 } })
+  await screen(page).locator('[data-tour="explorer"]').click({ button: 'right', position: { x: 700, y: 420 } })
   await page.getByRole('menuitem', { name: 'Combine tasks' }).click()
   await expect(bar).toBeVisible()
   await bar.getByRole('button', { name: 'Cancel' }).click()
@@ -203,12 +202,13 @@ test('tasks are combined on this screen by picking their files', async ({ page }
 test('New task and Combine tasks in the title row always do something from this screen', async ({ page }) => {
   await open(page)
   await screen(page).getByTestId('merge-tasks').click()
-  const board = page.frameLocator('[data-screen="tasks"] iframe').getByText('Pick two or more cards to combine')
-  await expect.poll(async () => (await screen(page).getByTestId('explorer-merge').isVisible()) || (await board.isVisible())).toBe(true)
+  await expect(screen(page).getByTestId('explorer-merge')).toBeVisible()
+  await page.keyboard.press('Escape')
 
   await open(page, 'explorer?key=FP-acme-web')
+  await expect(entry(page, 'folder:F-launch')).toBeVisible()
   await screen(page).getByTestId('new-task').click()
-  await expect.poll(async () => (await screen(page).getByTestId('explorer-composer').isVisible()) || (await page.getByTestId('new-task-dialog').isVisible())).toBe(true)
+  await expect(page.locator('[data-float-composer] textarea')).toBeFocused()
 })
 
 test('in a narrow window the title-row buttons shrink to icons so the whole path shows', async ({ page }) => {

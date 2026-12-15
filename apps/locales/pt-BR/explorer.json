@@ -91,6 +91,5 @@
   "place": "Trabalha em",
   "place_none": "Sem projeto",
   "place_new_branch": "novo branch a partir de {branch}",
-  "place_branch": "branch {branch}",
-  "composer_in": "Será criada em {name}"
+  "place_branch": "branch {branch}"
 }

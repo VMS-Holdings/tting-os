@@ -91,6 +91,5 @@
   "place": "作業場所",
   "place_none": "プロジェクトなし",
   "place_new_branch": "{branch} から新しいブランチ",
-  "place_branch": "ブランチ {branch}",
-  "composer_in": "「{name}」に作成します"
+  "place_branch": "ブランチ {branch}"
 }

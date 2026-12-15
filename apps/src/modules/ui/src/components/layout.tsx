@@ -89,7 +89,7 @@ export function ResizeHandle({ className, label }: { className?: string; label: 
 
 
 /**
- * 화면 한 장의 틀: 제목 줄(고정 높이 `screen-head`) / 본문 / 본문 위에 떠 있는 입력 자리. 화면은 이 부품으로만 틀을 잡는다.
+ * 화면 한 장의 틀: 제목 줄(고정 높이 `screen-head`) / 본문. 화면은 이 부품으로만 틀을 잡는다. 떠 있는 입력은 셸이 `FloatDock` 으로 한 번만 그린다.
  * 제목 줄 자리: 제목 · 한 줄 설명 · `lead`(탭 · 거르기 · 경로처럼 화면마다 다른 것) · `actions`(그 화면의 단추) · `common`(모든 화면 공통 단추).
  * 넘치면 설명 → 제목 순으로 줄이고(`lead` 는 그 안에서 옆으로 넘긴다) 높이는 바꾸지 않는다. 설명은 줄이 1024px 보다 좁으면 감춘다.
  */
@@ -100,7 +100,6 @@ export function ScreenFrame({
   lead,
   actions,
   common,
-  float,
   children,
   className,
   ...p
@@ -112,8 +111,6 @@ export function ScreenFrame({
   lead?: React.ReactNode
   actions?: React.ReactNode
   common?: React.ReactNode
-  /** 본문 아래쪽 가운데에 떠 있는 입력. 자리를 차지하지 않고 본문이 그 뒤로 스크롤된다 (본문은 `pb-float-clear` 로 비운다) */
-  float?: React.ReactNode
 }) {
   return (
     <div data-screen-frame className={cn('flex h-full min-h-0 flex-1 flex-col', className)} {...p}>
@@ -132,12 +129,19 @@ export function ScreenFrame({
       </header>
       <div data-screen-body className="relative flex min-h-0 flex-1 flex-col">
         {children}
-        {float ? (
-          <div data-screen-float className="pointer-events-none absolute inset-x-0 bottom-float-gap z-10 flex justify-center px-screen-x">
-            <div className="pointer-events-auto w-full max-w-float">{float}</div>
-          </div>
-        ) : null}
       </div>
+    </div>
+  )
+}
+
+/**
+ * 떠 있는 입력의 자리: 화면 본문 아래쪽 가운데. 자리를 차지하지 않고 본문이 그 뒤로 스크롤된다 (본문은 `pb-float-clear` 로 비운다).
+ * 화면 자리(제목 줄 + 본문)를 감싼 `relative` 칸 안에 셸이 한 번만 놓는다. 아래 기준 자리는 그대로이고 위로만 커진다.
+ */
+export function FloatDock({ children, className, ...p }: React.ComponentProps<'div'>) {
+  return (
+    <div data-float-dock className={cn('pointer-events-none absolute inset-x-0 bottom-float-gap z-10 flex justify-center px-screen-x', className)} {...p}>
+      <div className="pointer-events-auto w-full max-w-float">{children}</div>
     </div>
   )
 }

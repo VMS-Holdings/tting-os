@@ -3,8 +3,6 @@
   "new_chat": "Nouvelle discussion",
   "no_rooms": "Aucune discussion pour l’instant",
   "no_rooms_desc": "Chaque tâche a un salon où vous parlez avec l’IA.",
-  "pick_room": "Choisissez un salon",
-  "pick_room_hint": "Ouvrez un salon de tâche pour voir sa discussion et ses Runs, ou une discussion libre.",
   "yesterday": "Hier",
   "untitled": "Discussion sans titre",
   "terminal": "Terminal",
@@ -163,5 +161,6 @@
   "approval_file": "Fichier",
   "approval_url": "Adresse",
   "approval_query": "Recherche",
-  "approval_raw": "Voir la demande brute"
+  "approval_raw": "Voir la demande brute",
+  "new_task_hint": "Écrivez ci-dessous et envoyez : le salon s’ouvre et la discussion commence."
 }

@@ -1,6 +1,6 @@
-// Explorer 탭의 화면: 프로젝트 · 폴더 · 할 일 · 보관함을 폴더와 파일 아이콘으로 본다. 새 할 일과 할 일 합치기도 이 화면에서 한다.
-import { AlertDialog, Banner, Button, Crumbs, EmptyState, ErrorLine, IconButton, MenuItem, MenuSeparator, PointMenu, Segmented, SkeletonList, toast, type Crumb } from '@tting-os/ui'
-import { FolderGit2, FolderOpen, FolderPlus, Merge, Plus, X } from 'lucide-react'
+// Explorer 탭의 화면: 프로젝트 · 폴더 · 할 일 · 보관함을 폴더와 파일 아이콘으로 본다. 아래에 떠 있는 입력으로 적은 할 일은 지금 보는 폴더에 들어가고, 할 일 합치기도 이 화면에서 한다.
+import { AlertDialog, Banner, Button, Crumbs, EmptyState, ErrorLine, MenuItem, MenuSeparator, PointMenu, Segmented, SkeletonList, toast, type Crumb } from '@tting-os/ui'
+import { FolderGit2, FolderOpen, FolderPlus, Merge, Plus } from 'lucide-react'
 import * as React from 'react'
 import { revealPath } from '../../api'
 import type { FolderRow, Item, ProjectInfo, TaskStatus } from '../../api-types'
@@ -11,11 +11,11 @@ import { statusLabel } from '../../parts/task'
 import { tildePath } from '../../parts/place'
 import { onCommand, shellAction } from '../../shell/actions'
 import { act, useLatest } from '../../shell/data'
+import { type NewTask, useFloatPlace } from '../../shell/float'
 import { go, peekRoute, taskRoute, type Route, type ScreenProps } from '../../shell/nav'
 import { pushUndo } from '../../shell/undo'
 import { useWorkspace } from '../../shell/workspace'
 import { useSettings } from '../settings/useSettings'
-import { type ComposerDraft, TaskComposer } from '../today/TaskComposer'
 import { FolderDialogs, type FolderDialog, type FolderOps } from './dialogs'
 import { containerKey, isGrouped, isOpen, locOf, Model, type Dir, type Entry, type Loc, type Place } from './model'
 import { currentDrag, IconsView, ListView, onKeys, type Drag, type DropTarget } from './views'
@@ -50,8 +50,6 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   const [dialog, setDialog] = React.useState<FolderDialog | null>(null)
   const [confirm, setConfirm] = React.useState<Confirm | null>(null)
   const [over, setOver] = React.useState<string | null>(null)
-  const [composing, setComposing] = React.useState(false)
-  const composer = React.useRef<HTMLDivElement>(null)
   const merge = useMerge()
 
   const m = React.useMemo(
@@ -75,25 +73,26 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
     if (active && el && (at === document.body || at === null || el.contains(at))) el.focus()
   }, [locKey, active, ready])
 
-  // 셸의 「새 할 일」 · 「할 일 합치기」를 이 화면이 보일 때 여기서 받는다 (보관함은 받지 않는다).
+  // 셸의 「할 일 합치기」를 이 화면이 보일 때 여기서 받는다 (보관함은 받지 않는다).
   // 셸이 다른 화면으로 옮기면서 보낸 명령은 받지 않고 그 화면에 넘긴다.
   const takes = active && ready && loc.view !== 'archive'
   const startMerge = merge.start
   React.useEffect(() => {
     if (!takes) return
     return onCommand((c) => {
-      if (peekRoute().screen !== 'explorer') return false
-      if (c === 'merge') startMerge()
-      else {
-        setComposing(true)
-        composer.current?.querySelector('input')?.focus()
-      }
+      if (peekRoute().screen !== 'explorer' || c !== 'merge') return false
+      startMerge()
       return true
     })
   }, [takes])
   React.useEffect(() => {
-    if (loc.view === 'archive') (setComposing(false), merge.stop())
+    if (loc.view === 'archive') merge.stop()
   }, [loc.view])
+
+  // 아래에 떠 있는 입력으로 적은 할 일은 보고 있는 폴더(그 project)에 들어간다 (보관함에서는 그냥 만든다)
+  const createRef = React.useRef<(d: NewTask) => Promise<Item | undefined>>(() => Promise.resolve(undefined))
+  const here = active && m && loc.view !== 'archive' ? { label: (loc.folder && m.byId.get(loc.folder)?.name) || '', project: m.newTaskAt(loc).project } : null
+  useFloatPlace(here && { ...here, create: (d) => createRef.current(d) })
 
   const imported = tree.data?.imported
   React.useEffect(() => {
@@ -329,9 +328,8 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
 
   const canCreate = loc.view === 'folder'
   const canAdd = loc.view !== 'archive'
-  const hereName = (loc.folder ? m.byId.get(loc.folder)?.name : null) ?? tree.data?.workspace ?? workspace ?? ''
   /** 이 자리에 할 일을 만든다: 보고 있는 폴더와 그 project 로 */
-  const createHere = async (draft: ComposerDraft) => {
+  const createHere = async (draft: NewTask) => {
     const to = m.newTaskAt(loc, draft.project)
     const { project: _picked, ...rest } = draft
     const item = await act('app.capture', { kind: 'task', status: 'todo', ...rest, ...(to.project ? { project: to.project } : {}), workspace: tree.data?.workspace })
@@ -339,9 +337,9 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
     if (to.folder) await act('folders.place', { ref: item.ref, folder_id: to.folder })
     reload()
     if (to.here) setSelected(`task:${item.id}`)
-    else toast(t('tasks.created', { title: item.title ?? item.ref }), { level: 'ok', onClick: () => go(taskRoute(item.ref)) })
     return item
   }
+  createRef.current = createHere
   const atTop = canCreate && loc.folder === null
   const openMenu = (e: React.MouseEvent, entry: Entry | null) => {
     e.preventDefault()
@@ -417,28 +415,12 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
           </Banner>
         </div>
       ) : null}
-      {composing && canAdd ? (
-        <div
-          ref={composer}
-          className="flex items-start gap-2 border-b border-line px-6 py-3"
-          data-testid="explorer-composer"
-          onKeyDown={(e) => e.key === 'Escape' && e.target instanceof HTMLInputElement && !e.target.value && (setComposing(false), body.current?.focus())}
-        >
-          <div className="min-w-0 flex-1">
-            <div className="mb-1 text-meta text-ink2">{t('explorer.composer_in', { name: hereName })}</div>
-            <TaskComposer key={locKey} dialog autoFocus initialProject={m.newTaskAt(loc).project} create={createHere} />
-          </div>
-          <IconButton label={t('common.close')} onClick={() => setComposing(false)}>
-            <X />
-          </IconButton>
-        </div>
-      ) : null}
       {merge.on ? (
         <div className="px-6 pt-3" data-testid="explorer-merge">
           <MergeBar m={merge} items={m.tasks.filter(isOpen)} onDone={reload} />
         </div>
       ) : null}
-      <div ref={body} tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none" data-tour="explorer" onContextMenu={(e) => (merge.on ? e.preventDefault() : openMenu(e, null))} onKeyDown={(e) => onKeys(e, shared)}>
+      <div ref={body} tabIndex={-1} className="min-h-0 flex-1 overflow-auto pb-float-clear outline-none" data-tour="explorer" onContextMenu={(e) => (merge.on ? e.preventDefault() : openMenu(e, null))} onKeyDown={(e) => onKeys(e, shared)}>
         {entries.length === 0 ? (
           <EmptyState
             icon={<FolderOpen />}
@@ -459,7 +441,8 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
             m={m}
             onOpen={open}
             onNew={canCreate ? () => setDialog({ kind: 'new', parent: loc.folder }) : undefined}
-            onNewTask={() => setComposing(true)}
+            // 메뉴가 닫히며 초점을 되돌린 뒤에 아래 입력에 커서를 둔다
+            onNewTask={() => window.setTimeout(() => shellAction('new_task'))}
             onMerge={merge.start}
             onNewProject={atTop ? () => shellAction('new_project') : undefined}
             project={menu.entry?.type === 'folder' && menu.entry.folder.project ? projects.get(menu.entry.folder.project) : undefined}

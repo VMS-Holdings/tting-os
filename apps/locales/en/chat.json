@@ -3,8 +3,6 @@
   "new_chat": "New chat",
   "no_rooms": "No chats yet",
   "no_rooms_desc": "Every task gets a room where you talk with AI.",
-  "pick_room": "Pick a room",
-  "pick_room_hint": "Open a task room to see its chat and runs, or open a free chat.",
   "yesterday": "Yesterday",
   "untitled": "Untitled chat",
   "terminal": "Terminal",
@@ -163,5 +161,6 @@
   "approval_file": "File",
   "approval_url": "Address",
   "approval_query": "Search for",
-  "approval_raw": "Show the raw request"
+  "approval_raw": "Show the raw request",
+  "new_task_hint": "Write below and send: the room opens and the chat starts."
 }

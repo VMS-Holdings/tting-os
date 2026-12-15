@@ -1,11 +1,13 @@
 // 대화칸: 기록 + 입력칸 (+ 모델 피커). Task Chat · 자유 대화 · Run 작업대가 같이 쓴다.
-import { Composer, EmptyState, ErrorLine, ModelPicker, ScrollArea, SkeletonList } from '@tting-os/ui'
+// 방의 대화(`target`)는 입력칸을 그리지 않고 셸의 떠 있는 입력에 「보낼 곳」으로 알린다. Run 작업대는 제자리에 그린다.
+import { cn, Composer, EmptyState, ErrorLine, ModelPicker, ScrollArea, SkeletonList } from '@tting-os/ui'
 import { MessagesSquare } from 'lucide-react'
 import * as React from 'react'
 import type { Session } from '../../api-types'
 import { useT } from '../../i18n'
 import { useDraft } from '../../parts/draft'
 import { act } from '../../shell/data'
+import { FloatHost, useRoomTarget } from '../../shell/float'
 import { modelOptions, pickerLabels, withCurrent } from '../../parts/models'
 import { Transcript } from './Transcript'
 import type { SessionView } from './useSession'
@@ -23,8 +25,17 @@ export function ChatPane({
   highlightSeq,
   emptyTitle,
   top,
+  target,
+  active = true,
+  onNewTask,
   onModelChanged,
 }: {
+  /** 보낼 곳의 이름 (방의 대화). 주면 셸의 떠 있는 입력이 이 방에 보낸다 */
+  target?: string
+  /** 보이는 화면인지 (숨은 화면의 방은 보낼 곳이 아니다) */
+  active?: boolean
+  /** 보낼 곳을 「새 할 일」로 바꿀 때 (없으면 같은 화면에서 방 선택을 푼다) */
+  onNewTask?: () => void
   /** 보내지 않은 글을 남겨 둘 자리 (방 · Run 마다 하나) */
   draftKey: string
   session: string | null
@@ -77,20 +88,29 @@ export function ChatPane({
     }
   }, [highlightSeq])
 
-  const send = async () => {
-    const q = text.trim()
-    if (!q) return
-    setText('')
+  const deliver = async (q: string) => {
     view.setBusy(true)
     const r = await onSend(q)
     if (r === undefined) view.setBusy(false)
     view.reload()
   }
+  const send = () => {
+    const q = text.trim()
+    if (!q) return
+    setText('')
+    void deliver(q)
+  }
+  const floating = React.useContext(FloatHost) && target !== undefined
+  useRoomTarget(
+    floating && active
+      ? { key: draftKey, label: target, placeholder, busy: view.busy, session: meta ?? null, models, send: (q) => void deliver(q), stop: onStop, onModelChanged, toNew: onNewTask }
+      : null,
+  )
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <ScrollArea className="flex-1" viewportRef={vp}>
-        <div ref={body} className="px-4 py-4">
+        <div ref={body} className={cn('px-4 pt-4', floating ? 'pb-float-clear' : 'pb-4')}>
           {view.error ? <ErrorLine onRetry={view.reload} retryLabel={t('common.retry')}>{view.error}</ErrorLine> : null}
           {view.loading ? (
             <SkeletonList rows={3} />
@@ -101,11 +121,12 @@ export function ChatPane({
           )}
         </div>
       </ScrollArea>
+      {floating ? null : (
       <div className="shrink-0 px-4 pb-4">
         <Composer
           value={text}
           onChange={setText}
-          onSubmit={() => void send()}
+          onSubmit={send}
           busy={view.busy}
           onStop={onStop}
           placeholder={placeholder}
@@ -125,6 +146,7 @@ export function ChatPane({
           }
         />
       </div>
+      )}
     </div>
   )
 }

@@ -3,8 +3,6 @@
   "new_chat": "Nuevo chat",
   "no_rooms": "Aún no hay chats",
   "no_rooms_desc": "Cada tarea tiene una sala donde hablas con la IA.",
-  "pick_room": "Elige una sala",
-  "pick_room_hint": "Abre una sala de tarea para ver su chat y sus ejecuciones, o un chat libre.",
   "yesterday": "Ayer",
   "untitled": "Chat sin título",
   "terminal": "Terminal",
@@ -163,5 +161,6 @@
   "approval_file": "Archivo",
   "approval_url": "Dirección",
   "approval_query": "Búsqueda",
-  "approval_raw": "Ver la solicitud original"
+  "approval_raw": "Ver la solicitud original",
+  "new_task_hint": "Escribe abajo y envía: se abre la sala y empieza el chat."
 }

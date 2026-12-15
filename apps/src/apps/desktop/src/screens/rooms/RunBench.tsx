@@ -54,7 +54,7 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
   const sorted = [...runs].sort((a, b) => a.started_at.localeCompare(b.started_at))
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-bg">
+    <div className="flex h-full min-h-0 flex-col bg-bg pb-float-clear">
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
         <Button size="sm" variant="ghost" onClick={() => go(taskRoute(taskRef))} data-testid="back-runs">
           <ArrowLeft />

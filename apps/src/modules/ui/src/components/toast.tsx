@@ -3,11 +3,13 @@ import * as React from 'react'
 import { Toaster as Sonner, toast as sonnerToast } from 'sonner'
 import { cn } from '../lib/cn'
 
+/** `--float-top`(떠 있는 입력의 윗변까지의 높이)이 있으면 그 위에 띄운다: 토스트가 입력을 가리지 않는다 */
 export function Toaster({ theme = 'light' }: { theme?: 'light' | 'dark' }) {
   return (
     <Sonner
       theme={theme}
       position="bottom-right"
+      offset={{ bottom: 'calc(var(--float-top, 0px) + 24px)' }}
       gap={8}
       visibleToasts={4}
       toastOptions={{

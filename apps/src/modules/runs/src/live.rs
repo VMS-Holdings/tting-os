@@ -215,6 +215,43 @@ pub async fn entries(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec
     Ok(out)
 }
 
+/// 지금 답하고 있는 방의 대화 (할 일 방 · 자유 대화). 승인을 기다리는 방은 승인 줄이 따로 있어 뺀다.
+pub async fn chatting(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<Live>> {
+    let default = ctx.config().default_workspace().to_string();
+    let ws = workspace
+        .filter(|w| !w.trim().is_empty())
+        .unwrap_or_else(|| default.clone());
+    let ids: Vec<String> = tting_os_chat::engine(ctx)
+        .processes()
+        .into_iter()
+        .filter(|p| p.kind == "app" && p.busy && p.approvals.is_empty())
+        .map(|p| p.session)
+        .collect();
+    let key = ids.clone();
+    let sessions = ctx
+        .app_sqlite()?
+        .read(move |c| session_rows(c, &key))
+        .await?;
+    Ok(ids
+        .into_iter()
+        .filter_map(|id| {
+            let s = sessions.get(&id)?;
+            (s.workspace.as_deref().unwrap_or(&default) == ws).then(|| Live {
+                task_ref: s.task.as_deref().map(to_ref),
+                title: s.title.clone(),
+                project: s.project.clone(),
+                kind: Kind::Working,
+                at: s.last_at,
+                since: Some(s.last_at),
+                model: s.model.clone(),
+                run: None,
+                session: Some(id),
+                approval: None,
+            })
+        })
+        .collect())
+}
+
 /// 지금 도는 예약 프롬프트 작업 (마지막 회차가 `running`): `{ id, title, model, at }`.
 pub async fn running_jobs(ctx: &Arc<Ctx>) -> AppResult<Vec<Value>> {
     let jobs = crate::jobs::list(ctx).await?;

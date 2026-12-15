@@ -8,7 +8,7 @@ async function open(page: Page, hash: string) {
 
 test('a message draft stays when a run is opened and closed', async ({ page }) => {
   await open(page, 'rooms?task=%23T1001')
-  const chat = page.locator('[data-screen="rooms"] textarea').first()
+  const chat = page.locator('[data-float-composer] textarea')
   await chat.fill('not sent yet')
   await page.getByRole('button', { name: /^Run B/ }).click()
   await expect(page.getByTestId('back-runs')).toBeVisible()
@@ -19,7 +19,7 @@ test('a message draft stays when a run is opened and closed', async ({ page }) =
 
 test('a message and a run answer being typed survive a trip to Settings', async ({ page }) => {
   await open(page, 'rooms?task=%23T1001&run=R4002')
-  const chat = page.locator('[data-screen="rooms"] textarea').first()
+  const chat = page.locator('[data-float-composer] textarea')
   const answer = page.getByPlaceholder(/answer/i).first()
   await chat.fill('half written message')
   await answer.fill('top 5 only')

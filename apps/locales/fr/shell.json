@@ -62,7 +62,7 @@
   "tour_views_title": "Trois onglets",
   "tour_views_body": "Tâches, Discussions et Explorer sont trois façons de voir vos tâches. Appuyez sur 2–4 pour changer d’onglet où que vous soyez, et sur 1 pour aller à Aujourd’hui.",
   "tour_today_title": "Aujourd’hui",
-  "tour_today_body": "L’application s’ouvre sur Aujourd’hui, en haut de la barre latérale (touche 1 pour y revenir). Écrivez une tâche en haut puis Entrée ; vous êtes prévenu s’il en existe une similaire. En dessous : les tâches du jour, votre agenda et ce que vous attendez.",
+  "tour_today_body": "L’application s’ouvre sur Aujourd’hui, en haut de la barre latérale (touche 1 pour y revenir). Vous y trouvez les tâches du jour, ce qui attend votre réponse, votre agenda et ce que vous attendez.",
   "tour_turn_title": "À moi de jouer",
   "tour_turn_body": "Tout ce qui attend votre réponse est dans cette liste : approbations, questions, résultats à vérifier, brouillons d’e-mail et demandes. Ouvrez une ligne pour répondre.",
   "tour_chatting_title": "Discussions",
@@ -121,5 +121,13 @@
   "sc_folder_open": "Ouvrir le dossier ou la tâche",
   "sc_folder_up": "Remonter d'un dossier",
   "sc_folder_rename": "Renommer le dossier",
-  "sc_folder_archive": "Archiver (la tâche est terminée)"
+  "sc_folder_archive": "Archiver (la tâche est terminée)",
+  "float_placeholder": "Écrivez une nouvelle tâche. La première ligne devient le titre.",
+  "float_placeholder_in": "Écrivez une tâche pour « {name} ». La première ligne devient le titre.",
+  "float_to": "Envoyer à : {name}",
+  "float_no_model": "Aucun modèle n’est connecté : seule la tâche est créée.",
+  "float_open_hint": "ouvre le salon",
+  "tour_float_title": "Saisie d’une nouvelle tâche",
+  "tour_float_body": "Cette saisie flotte en bas d’Aujourd’hui, Tâches, Discussions et Explorer. Écrivez ce qu’il faut faire, choisissez un modèle et appuyez sur Entrée : la tâche est créée et la discussion avec ce modèle commence. ⌘Entrée ouvre aussi son salon. Sur les autres écrans, appuyez sur N pour l’afficher.",
+  "live_chat": "Discussion"
 }

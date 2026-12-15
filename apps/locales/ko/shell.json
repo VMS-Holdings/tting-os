@@ -62,7 +62,7 @@
   "tour_views_title": "탭 셋",
   "tour_views_body": "할 일 · 대화 · Explorer 는 할 일을 보는 세 가지 보기예요. 어디서나 2–4 키로 바꾸고, 1 키는 오늘로 가요.",
   "tour_today_title": "오늘",
-  "tour_today_body": "앱을 켜면 오늘에서 시작해요. 사이드바 맨 위에 있고 1 키로 돌아와요. 맨 위에 할 일을 적고 Enter — 비슷한 할 일이 있으면 알려 줘요. 아래에는 오늘 할 일, 일정, 기다리는 일이 있어요.",
+  "tour_today_body": "앱을 켜면 오늘에서 시작해요. 사이드바 맨 위에 있고 1 키로 돌아와요. 오늘 할 일, 내 답을 기다리는 일, 일정, 기다리는 일이 여기 있어요.",
   "tour_turn_title": "내 차례",
   "tour_turn_body": "AI 가 내 답을 기다리는 것이 모두 이 목록에 있어요: 승인, 질문, 결과 확인, 메일 초안, 받은 요청. 줄을 열어 답해요.",
   "tour_chatting_title": "대화",
@@ -121,5 +121,13 @@
   "sc_folder_open": "폴더나 할 일 열기",
   "sc_folder_up": "위 폴더로",
   "sc_folder_rename": "폴더 이름 바꾸기",
-  "sc_folder_archive": "보관 (할 일은 완료)"
+  "sc_folder_archive": "보관 (할 일은 완료)",
+  "float_placeholder": "새 할 일을 적으세요. 첫 줄이 제목이 돼요.",
+  "float_placeholder_in": "「{name}」에 넣을 할 일을 적으세요. 첫 줄이 제목이 돼요.",
+  "float_to": "보낼 곳: {name}",
+  "float_no_model": "로그인한 모델이 없어 할 일만 만들어요.",
+  "float_open_hint": "방 열기",
+  "tour_float_title": "새 할 일 입력",
+  "tour_float_body": "오늘 · 할 일 · 대화 · Explorer 아래에는 이 입력이 떠 있어요. 할 일을 적고 모델을 골라 Enter 를 누르면 할 일이 생기고 그 모델과 대화가 시작돼요. ⌘Enter 는 그 방까지 열어요. 다른 화면에서는 N 키로 불러요.",
+  "live_chat": "대화"
 }

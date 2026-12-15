@@ -91,6 +91,5 @@
   "place": "Works in",
   "place_none": "No project",
   "place_new_branch": "new branch from {branch}",
-  "place_branch": "branch {branch}",
-  "composer_in": "Goes into {name}"
+  "place_branch": "branch {branch}"
 }

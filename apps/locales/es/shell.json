@@ -62,7 +62,7 @@
   "tour_views_title": "Tres pestañas",
   "tour_views_body": "Tareas, Chats y Explorer son tres formas de ver tus tareas. Pulsa 2–4 para cambiar desde cualquier sitio y 1 para ir a Hoy.",
   "tour_today_title": "Hoy",
-  "tour_today_body": "La app se abre en Hoy, lo primero de la barra lateral (pulsa 1 para volver). Escribe una tarea arriba y pulsa Intro; te avisa si ya hay una parecida. Debajo están las tareas de hoy, tu agenda y lo que esperas.",
+  "tour_today_body": "La app se abre en Hoy, lo primero de la barra lateral (pulsa 1 para volver). Aquí están las tareas de hoy, lo que espera tu respuesta, tu agenda y lo que esperas.",
   "tour_turn_title": "Mi turno",
   "tour_turn_body": "Todo lo que espera tu respuesta está en esta lista: aprobaciones, preguntas, resultados por revisar, borradores de correo y solicitudes. Abre una fila para responder.",
   "tour_chatting_title": "Chats",
@@ -121,5 +121,13 @@
   "sc_folder_open": "Abrir la carpeta o la tarea",
   "sc_folder_up": "Subir una carpeta",
   "sc_folder_rename": "Cambiar el nombre de la carpeta",
-  "sc_folder_archive": "Archivar (la tarea se termina)"
+  "sc_folder_archive": "Archivar (la tarea se termina)",
+  "float_placeholder": "Escribe una tarea nueva. La primera línea será el título.",
+  "float_placeholder_in": "Escribe una tarea para «{name}». La primera línea será el título.",
+  "float_to": "Enviar a: {name}",
+  "float_no_model": "No hay ningún modelo con sesión iniciada; solo se crea la tarea.",
+  "float_open_hint": "abre la sala",
+  "tour_float_title": "Entrada de nueva tarea",
+  "tour_float_body": "Esta entrada flota en la parte inferior de Hoy, Tareas, Chats y Explorer. Escribe lo que hay que hacer, elige un modelo y pulsa Intro: se crea la tarea y empieza el chat con ese modelo. ⌘Intro además abre su sala. En otras pantallas, pulsa N para mostrarla.",
+  "live_chat": "Chat"
 }

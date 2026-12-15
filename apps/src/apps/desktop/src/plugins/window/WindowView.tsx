@@ -124,7 +124,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
     return (
       <div className="flex h-full min-h-0 flex-col">
         {bar}
-        <div className={cn('grid min-h-0 flex-1 gap-2 px-6 py-4', tab === 'all' ? 'grid-cols-5' : 'max-w-page-read grid-cols-1')}>
+        <div className={cn('grid min-h-0 flex-1 gap-2 px-6 pt-4 pb-float-clear', tab === 'all' ? 'grid-cols-5' : 'max-w-page-read grid-cols-1')}>
           {(tab === 'all' ? BOARD_COLUMNS : [tab]).map((col) => {
             const list = shown.filter((i) => i.status === col)
             return (
@@ -165,7 +165,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
   return (
     <ScrollArea className="h-full">
       {bar}
-      <div className="mx-auto flex max-w-page-wide flex-col gap-4 px-6 py-5">
+      <div className="mx-auto flex max-w-page-wide flex-col gap-4 px-6 pt-5 pb-float-clear">
         {(tab === 'all' ? TASK_STATUSES : [tab]).map((col) => {
           const list = shown.filter((i) => i.status === col)
           if (!list.length) return null

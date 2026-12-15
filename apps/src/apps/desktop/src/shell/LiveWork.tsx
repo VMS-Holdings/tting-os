@@ -12,9 +12,9 @@ import { fromTarget, go } from './nav'
 const POLL_MS = 30_000
 const SHOWN = 5
 const CHANGED: ReadonlySet<string> = new Set(['tasks', 'runs', 'jobs', 'market', 'chat'])
-const CHAT_EVENTS: ReadonlySet<string> = new Set(['approval', 'approval_answered', 'done', 'closed'])
+const CHAT_EVENTS: ReadonlySet<string> = new Set(['turn', 'approval', 'approval_answered', 'done', 'error', 'closed'])
 
-const KIND: Record<LiveItem['kind'], MsgKey> = { run: 'shell.live_run', collect: 'shell.live_collect', job: 'shell.live_job', market: 'shell.live_market' }
+const KIND: Record<LiveItem['kind'], MsgKey> = { run: 'shell.live_run', chat: 'shell.live_chat', collect: 'shell.live_collect', job: 'shell.live_job', market: 'shell.live_market' }
 const WAITING: Record<Exclude<LiveItem['state'], 'working'>, MsgKey> = { approval: 'tasks.live_approval', question: 'tasks.live_question', result: 'tasks.live_result' }
 const TAG: Record<LiveItem['state'], MsgKey> = { working: 'tasks.live_working', approval: 'shell.live_tag_approval', question: 'shell.live_tag_question', result: 'shell.live_tag_result' }
 

@@ -186,6 +186,136 @@ export function ApprovalCard({
   )
 }
 
+/**
+ * 떠 있는 입력. 새 할 일과 방의 대화가 같은 이 부품을 쓴다 (`FloatDock` 안에 놓는다).
+ * 글 칸은 내용만큼 위로 늘고 `float-text` 에서 스크롤한다. 아래 줄: 보낼 곳 · 도구(모델 · 담당자 …) · 단축키 안내 · 보내기.
+ * Enter 보내기 · Shift+Enter 줄바꿈 · ⌘Enter 는 `onSubmit(true)`. 한글 조합 중 Enter 와 빈 글은 보내지 않는다.
+ */
+export function FloatComposer({
+  value,
+  onChange,
+  onSubmit,
+  onStop,
+  onEscape,
+  busy,
+  placeholder,
+  target,
+  tools,
+  hint,
+  top,
+  labels,
+  disabled,
+  ref,
+  ...p
+}: Omit<React.ComponentProps<'div'>, 'onChange' | 'onSubmit' | 'ref'> & {
+  value: string
+  onChange: (v: string) => void
+  /** `mod`: ⌘ · Ctrl 을 누른 채 보냈다 */
+  onSubmit: (mod: boolean) => void
+  onStop?: () => void
+  /** true 를 돌려주면 Esc 를 여기서 끝낸다 */
+  onEscape?: () => boolean | void
+  busy?: boolean
+  placeholder?: string
+  /** 보낼 곳 (아래 줄 맨 앞) */
+  target?: React.ReactNode
+  /** 모델 고르기 · 담당자 · 기한 · 프로젝트 */
+  tools?: React.ReactNode
+  /** 보내기 단추 앞의 단축키 안내. 좁으면 감춘다 */
+  hint?: React.ReactNode
+  /** 글 칸 위 (비슷한 할 일 경고 · 모델 안내) */
+  top?: React.ReactNode
+  labels: { send: string; stop: string }
+  disabled?: boolean
+  ref?: React.Ref<HTMLTextAreaElement>
+}) {
+  const area = React.useRef<HTMLTextAreaElement | null>(null)
+  const setArea = React.useCallback(
+    (el: HTMLTextAreaElement | null) => {
+      area.current = el
+      if (typeof ref === 'function') ref(el)
+      else if (ref) ref.current = el
+    },
+    [ref],
+  )
+  // 내용만큼 위로 늘린다 (field-sizing 이 없는 웹뷰에서도 같게)
+  React.useLayoutEffect(() => {
+    const el = area.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [value])
+  return (
+    <div data-float-composer className="@container/float rounded-xl border border-input bg-panel shadow-pop focus-within:border-ring" {...p}>
+      {top ? <div className="flex flex-col gap-2 px-2 pt-2">{top}</div> : null}
+      <textarea
+        ref={setArea}
+        value={value}
+        rows={2}
+        disabled={disabled}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            // 입력이 Esc 를 썼으면(불러낸 입력 닫기) 화면의 Esc 는 하지 않는다
+            if (onEscape?.()) (e.preventDefault(), e.stopPropagation())
+            return
+          }
+          if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.shiftKey) return
+          e.preventDefault()
+          if (value.trim() && !disabled) onSubmit(e.metaKey || e.ctrlKey)
+        }}
+        className="block max-h-float-text min-h-float-line w-full resize-none overflow-y-auto bg-transparent px-3.5 pt-3 pb-1 text-sub text-ink outline-none placeholder:text-ink2"
+      />
+      <div data-float-row className="flex h-11 items-center gap-1.5 px-2 pb-1">
+        {target}
+        <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">{tools}</div>
+        {hint ? <div className="hidden shrink-0 items-center gap-1 text-meta text-ink2 @2xl/float:flex">{hint}</div> : null}
+        {busy && onStop ? (
+          <button
+            type="button"
+            aria-label={labels.stop}
+            onClick={onStop}
+            className="tap-target inline-flex size-7 shrink-0 cursor-default items-center justify-center rounded-md border border-input bg-panel text-ink hover:bg-muted"
+          >
+            <Square className="size-3" fill="currentColor" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label={labels.send}
+            disabled={disabled || !value.trim()}
+            onClick={(e) => onSubmit(e.metaKey || e.ctrlKey)}
+            className="tap-target inline-flex size-7 shrink-0 cursor-default items-center justify-center rounded-md bg-ink text-bg hover:opacity-90 disabled:opacity-30"
+          >
+            <ArrowUp className="size-4" />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** 떠 있는 입력 아래 줄의 「보낼 곳」 표시. `onClick` 이 없으면 글자만 */
+export function FloatTarget({ children, className, ref, ...p }: React.ComponentProps<'button'>) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      data-float-target
+      className={cn(
+        'inline-flex h-6 max-w-44 shrink-0 cursor-default items-center gap-1 rounded-sm bg-accent-soft px-2 text-meta font-medium text-ink [&_svg]:size-3.5 [&_svg]:shrink-0',
+        'enabled:hover:bg-muted disabled:opacity-100',
+        className,
+      )}
+      {...p}
+    >
+      {children}
+    </button>
+  )
+}
+
 /** 대화 입력칸. Enter 보내기, Shift+Enter 줄바꿈 (또는 ⌘Enter 만 보내기). */
 export function Composer({
   value,
