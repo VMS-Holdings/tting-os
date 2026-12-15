@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { handleShellActions, onCommand, queueCommand, sendCommand, shellAction } from './actions'
+import { handleShellActions, onCommand, queueCommand, runInPlace, sendCommand, shellAction } from './actions'
 
 describe('셸 동작과 화면 명령', () => {
   it('세 단추는 걸어 둔 함수로 간다', () => {
@@ -25,5 +25,49 @@ describe('셸 동작과 화면 명령', () => {
     expect(sendCommand('new_task')).toBe(false)
     expect(sendCommand('merge')).toBe(true)
     off()
+  })
+  it('받는 화면이 없으면 곧바로 셸의 창을 띄우고, 기다리는 명령을 남기지 않는다', () => {
+    const windows: string[] = []
+    runInPlace('new_task', false, () => windows.push('new_task'))
+    runInPlace('merge', false, () => windows.push('merge'))
+    expect(windows).toEqual(['new_task', 'merge'])
+    const late = vi.fn(() => true)
+    onCommand(late)()
+    expect(late).not.toHaveBeenCalled()
+  })
+  it('보이는 화면이 명령을 받으면 그 화면이 하고 셸의 창은 뜨지 않는다', () => {
+    const orElse = vi.fn()
+    const off = onCommand((c) => c === 'new_task')
+    runInPlace('new_task', false, orElse)
+    expect(orElse).not.toHaveBeenCalled()
+    runInPlace('merge', false, orElse)
+    expect(orElse).toHaveBeenCalledTimes(1)
+    off()
+  })
+  it('스스로 받는 화면이 아직 준비되지 않았으면 기다렸다가 그 화면이 한다', () => {
+    vi.useFakeTimers()
+    const orElse = vi.fn()
+    runInPlace('merge', true, orElse)
+    expect(orElse).not.toHaveBeenCalled()
+    const board = vi.fn((c: string) => c === 'merge')
+    const off = onCommand(board)
+    expect(board).toHaveBeenCalledWith('merge')
+    vi.advanceTimersByTime(5000)
+    expect(orElse).not.toHaveBeenCalled()
+    off()
+    vi.useRealTimers()
+  })
+  it('스스로 받는 화면이 끝내 받지 않으면 셸의 창을 띄운다', () => {
+    vi.useFakeTimers()
+    const orElse = vi.fn()
+    runInPlace('new_task', true, orElse)
+    vi.advanceTimersByTime(1000)
+    expect(orElse).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1000)
+    expect(orElse).toHaveBeenCalledTimes(1)
+    const late = vi.fn(() => true)
+    onCommand(late)()
+    expect(late).not.toHaveBeenCalled()
+    vi.useRealTimers()
   })
 })

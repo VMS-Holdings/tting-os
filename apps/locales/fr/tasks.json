@@ -22,6 +22,7 @@
   "decided_ignore": "Ignorée",
   "delete_title": "Supprimer cette tâche ?",
   "merge_hint": "Choisissez au moins deux cartes à fusionner",
+  "merge_dialog_hint": "Choisissez au moins deux tâches à fusionner.",
   "merge_keep_hint": "Choisissez la tâche à conserver, puis fusionnez. Les Runs, descriptions et références sont transférés.",
   "merge_keep": "Conserver",
   "merge_picked": "{n} choisies",
