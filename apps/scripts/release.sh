@@ -63,7 +63,8 @@ grep -q "mecab-ipadic" "$app/Contents/Resources/licenses/THIRD-PARTY-NOTICES.txt
 codesign --verify --deep --strict "$app" || { echo "codesign verification failed" >&2; exit 1; }
 codesign -dv "$app" 2>&1 | grep -E '^(Signature|Authority|TeamIdentifier)=' | head -3
 for f in "$app"/Contents/MacOS/*; do
-  codesign -dvv "$f" 2>&1 | grep -q '^Signature=adhoc' || { echo "$f is not ad-hoc signed" >&2; exit 1; }
+  sig="$(codesign -dvv "$f" 2>&1)"
+  grep -q '^Signature=adhoc' <<<"$sig" || { echo "$f is not ad-hoc signed" >&2; exit 1; }
 done
 langs="$(jq -r '.required | join(",")' "$apps/locales/languages.json")"
 got_langs="$(plutil -extract CFBundleLocalizations json -o - "$app/Contents/Info.plist" | jq -r 'join(",")')"
