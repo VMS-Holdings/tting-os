@@ -5,4 +5,5 @@ import type { ScreenProps } from '../../shell/nav'
 export const SCREEN_VIEWS: Record<string, React.LazyExoticComponent<React.ComponentType<ScreenProps>>> = {
   today: React.lazy(() => import('../../screens/today/TodayScreen')),
   people: React.lazy(() => import('../../screens/people/PeopleScreen')),
+  note: React.lazy(() => import('../../screens/note/NoteScreen')),
 }

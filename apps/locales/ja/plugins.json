@@ -131,5 +131,7 @@
   "scope.memory_write": "記憶を確認・修正",
   "scope.people_read": "人物を読む",
   "scope.people_write": "人物のグループを変更",
-  "scope.models_read": "モデルとロールを読む"
+  "scope.models_read": "モデルとロールを読む",
+  "scope.note_purge": "ページを完全に削除",
+  "scope.note_empty_trash": "ノートのゴミ箱を空にする"
 }

@@ -131,5 +131,7 @@
   "scope.memory_write": "Review memory",
   "scope.people_read": "Read people",
   "scope.people_write": "Change people groups",
-  "scope.models_read": "Read models and roles"
+  "scope.models_read": "Read models and roles",
+  "scope.note_purge": "Delete pages for good",
+  "scope.note_empty_trash": "Empty the note trash"
 }

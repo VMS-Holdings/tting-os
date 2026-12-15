@@ -131,5 +131,7 @@
   "scope.memory_write": "기억 쓰기",
   "scope.people_read": "사람 읽기",
   "scope.people_write": "사람 쓰기",
-  "scope.models_read": "모델 · 역할 읽기"
+  "scope.models_read": "모델 · 역할 읽기",
+  "scope.note_purge": "페이지 영구 삭제",
+  "scope.note_empty_trash": "노트 휴지통 비우기"
 }

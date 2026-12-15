@@ -818,7 +818,9 @@
       "plugins.scope.memory_write",
       "plugins.scope.people_read",
       "plugins.scope.people_write",
-      "plugins.scope.models_read"
+      "plugins.scope.models_read",
+      "plugins.scope.note_purge",
+      "plugins.scope.note_empty_trash"
     ],
     "es": [
       "batch.jobs",
@@ -1637,7 +1639,9 @@
       "plugins.scope.memory_write",
       "plugins.scope.people_read",
       "plugins.scope.people_write",
-      "plugins.scope.models_read"
+      "plugins.scope.models_read",
+      "plugins.scope.note_purge",
+      "plugins.scope.note_empty_trash"
     ],
     "fr": [
       "batch.jobs",
@@ -2456,7 +2460,9 @@
       "plugins.scope.memory_write",
       "plugins.scope.people_read",
       "plugins.scope.people_write",
-      "plugins.scope.models_read"
+      "plugins.scope.models_read",
+      "plugins.scope.note_purge",
+      "plugins.scope.note_empty_trash"
     ],
     "pt-BR": [
       "batch.jobs",
@@ -3275,7 +3281,9 @@
       "plugins.scope.memory_write",
       "plugins.scope.people_read",
       "plugins.scope.people_write",
-      "plugins.scope.models_read"
+      "plugins.scope.models_read",
+      "plugins.scope.note_purge",
+      "plugins.scope.note_empty_trash"
     ],
     "ja": [
       "people.title",
@@ -3402,7 +3410,9 @@
       "plugins.scope.memory_write",
       "plugins.scope.people_read",
       "plugins.scope.people_write",
-      "plugins.scope.models_read"
+      "plugins.scope.models_read",
+      "plugins.scope.note_purge",
+      "plugins.scope.note_empty_trash"
     ]
   }
 }

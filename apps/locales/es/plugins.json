@@ -131,5 +131,7 @@
   "scope.memory_write": "Revisar la memoria",
   "scope.people_read": "Ver personas",
   "scope.people_write": "Cambiar grupos de personas",
-  "scope.models_read": "Ver modelos y roles"
+  "scope.models_read": "Ver modelos y roles",
+  "scope.note_purge": "Eliminar páginas definitivamente",
+  "scope.note_empty_trash": "Vaciar la papelera de notas"
 }

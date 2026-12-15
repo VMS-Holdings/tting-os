@@ -16,6 +16,8 @@ const SCOPES: [(&str, &[&str]); 12] = [
             "app.today",
             "app.search",
             "app.scrum",
+            "app.memos",
+            "app.notes",
         ],
     ),
     (
@@ -41,8 +43,27 @@ const SCOPES: [(&str, &[&str]); 12] = [
             "chat.set_done",
         ],
     ),
-    ("notes:read", &["note.tree", "note.get"]),
-    ("notes:write", &["note.create", "note.save"]),
+    (
+        "notes:read",
+        &[
+            "note.tree",
+            "note.get",
+            "note.trash",
+            "note.image",
+            "vault.list",
+        ],
+    ),
+    (
+        "notes:write",
+        &[
+            "note.create",
+            "note.save",
+            "note.move",
+            "note.delete",
+            "note.restore",
+            "note.add_image",
+        ],
+    ),
     (
         "memory:read",
         &[
@@ -68,12 +89,14 @@ const SCOPES: [(&str, &[&str]); 12] = [
 ];
 
 /// 사람이 눌러야 하는 동작. 화면(iframe)에서 시작된 요청만 통과한다 (b01 §1-2).
-pub const ACTIONS: [&str; 5] = [
+pub const ACTIONS: [&str; 7] = [
     "app.finish",
     "app.delete",
     "runs.start",
     "outputs.release",
     "chat.send",
+    "note.purge",
+    "note.empty_trash",
 ];
 
 /// 설치만으로는 열리지 않고 처음 쓸 때 사용자가 승인하는 범위.
@@ -184,7 +207,7 @@ pub fn event_scope(kind: &str, changed_scope: Option<&str>) -> Option<&'static s
     match (kind, changed_scope) {
         ("changed", Some("tasks" | "projects" | "memos" | "scrum")) => Some("tasks:read"),
         ("changed", Some("runs")) | ("run", _) => Some("runs:read"),
-        ("changed", Some("notes")) => Some("notes:read"),
+        ("changed", Some("note" | "notes" | "vaults")) => Some("notes:read"),
         ("changed", Some("chat")) | ("chat", _) => Some("chat:read"),
         ("changed", Some("people")) => Some("people:read"),
         ("changed", Some("knowledge")) => Some("memory:read"),
@@ -251,6 +274,7 @@ mod tests {
         assert_eq!(event_scope("changed", Some("tasks")), Some("tasks:read"));
         assert_eq!(event_scope("run", None), Some("runs:read"));
         assert_eq!(event_scope("changed", Some("people")), Some("people:read"));
+        assert_eq!(event_scope("changed", Some("note")), Some("notes:read"));
         assert_eq!(event_scope("changed", Some("accounts")), None);
         assert_eq!(event_scope("notice", None), None);
     }

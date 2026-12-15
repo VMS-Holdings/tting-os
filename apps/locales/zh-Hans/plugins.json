@@ -131,5 +131,7 @@
   "scope.memory_write": "确认和修正记忆",
   "scope.people_read": "查看人员",
   "scope.people_write": "更改人员分组",
-  "scope.models_read": "查看模型和角色"
+  "scope.models_read": "查看模型和角色",
+  "scope.note_purge": "永久删除页面",
+  "scope.note_empty_trash": "清空笔记回收站"
 }
