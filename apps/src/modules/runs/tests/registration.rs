@@ -111,10 +111,15 @@ fn prompt_skills_render() {
             &slots! {"run" => "R1", "ref" => "#T", "title" => "제목", "source_ref" => None::<String>, "url" => None::<String>,
                      "from" => None::<String>, "where" => None::<String>, "cwd" => "/w/files", "branch" => None::<String>,
                      "detail" => None::<String>, "note" => "명세",
-                     "rules" => None::<String>, "related" => None::<String>, "past" => None::<String>, "text" => None::<String>},
+                     "rules" => None::<String>, "related" => None::<String>, "past" => None::<String>, "text" => None::<String>,
+                     "files" => "\n- /d/files/F1/a.png (image/png, 2 KB)"},
         )
         .unwrap();
     assert!(start.contains("명세") && !start.contains("Link:"));
+    assert!(
+        start.contains("these paths: \n- /d/files/F1/a.png"),
+        "할 일의 첨부: {start}"
+    );
     assert!(start.contains("Working folder: /w/files") && !start.contains("Branch:"));
     assert!(
         s.render(

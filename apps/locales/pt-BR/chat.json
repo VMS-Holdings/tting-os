@@ -165,5 +165,10 @@
   "chats_count": "{n, plural, one {# chat} other {# chats}}",
   "no_chats_desc": "Os chats sem vínculo com tarefa ficam aqui.",
   "pick_chat": "Escolha um chat",
-  "pick_chat_hint": "Escolha um chat à esquerda ou comece um novo."
+  "pick_chat_hint": "Escolha um chat à esquerda ou comece um novo.",
+  "files": "Anexos",
+  "file_path": "enviado como caminho",
+  "file_app_only": "Os anexos abrem no app para desktop.",
+  "file_delete_title": "Excluir este anexo?",
+  "file_delete_body": "A cópia de “{name}” guardada no app é excluída. O arquivo original continua no lugar."
 }

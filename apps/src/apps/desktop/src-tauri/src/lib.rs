@@ -105,6 +105,23 @@ async fn reveal_path(path: String) -> Result<(), String> {
     tting_os_platform::reveal_in_file_manager(&p).map_err(|e| e.to_string())
 }
 
+/// 할 일 · 대화에 붙인 파일의 사본을 OS 의 기본 앱으로 연다. 화면은 id 만 주고 경로는 서버가 정한다.
+#[tauri::command]
+async fn open_file(app: AppHandle, api: State<'_, Api>, id: String) -> Result<Value, ()> {
+    let env = api
+        .call("files.path", serde_json::json!({ "id": id }))
+        .await;
+    let Some(path) = env["value"]["path"].as_str() else {
+        return Ok(env);
+    };
+    Ok(match app.opener().open_path(path, None::<&str>) {
+        Ok(()) => serde_json::json!({ "ok": true, "value": null }),
+        Err(e) => {
+            serde_json::json!({ "ok": false, "error": { "code": "internal", "message": e.to_string() } })
+        }
+    })
+}
+
 /// 가져올 폴더를 OS 창으로 고른다 (새 프로젝트). 닫으면 `None`.
 #[tauri::command]
 async fn pick_folder() -> Result<Option<String>, String> {
@@ -275,6 +292,7 @@ pub fn run() {
             restart_servers,
             open_url,
             reveal_path,
+            open_file,
             pick_folder,
             set_theme,
             autostart_set,

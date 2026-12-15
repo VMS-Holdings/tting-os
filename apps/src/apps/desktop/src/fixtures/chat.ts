@@ -3,6 +3,7 @@ import { emitLocal } from '../api'
 import type { AgentsOverview, RoomKind, Session } from '../api-types'
 import { APPROVALS, MESSAGES, push, simulateReply, toolMeta } from './chat-data'
 import { day, EMPTY, findTask, iso, newId, NO_MODEL, SESSIONS, workspaceOf } from './data'
+import { sendFiles } from './files'
 import { FixtureError, type Handlers } from './types'
 
 const session = (id: string): Session => {
@@ -104,9 +105,10 @@ export default {
     if (before_seq) items = items.filter((m) => m.seq < before_seq)
     return { items: items.slice(-limit) }
   },
-  'chat.send': ({ session: id, text }) => {
+  'chat.send': ({ session: id, text, files }) => {
     session(id)
-    push(id, 'user', text)
+    const sent = sendFiles(id, files)
+    push(id, 'user', text, sent.length ? { files: sent } : {})
     simulateReply(id, REPLIES[replyN++ % REPLIES.length]!)
     return { ok: true }
   },

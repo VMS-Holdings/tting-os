@@ -2,10 +2,10 @@
 import { AlertDialog, Button, FileChip, type FileKind, IconButton, type IncomingFiles, Popover, PopoverContent, PopoverTrigger, toast } from '@tting-os/ui'
 import { Paperclip, Trash2 } from 'lucide-react'
 import * as React from 'react'
-import { call, openFile } from '../api'
+import { call, errorText, openFile } from '../api'
 import type { AttachedFile, SentFile } from '../api-types'
 import { t, useT } from '../i18n'
-import { act, errorText, useLatest } from '../shell/data'
+import { act, useLatest } from '../shell/data'
 
 /** 보내지 않은 첨부. `id` 는 서버에 올린 뒤에 생긴다 */
 export interface DraftFile {
@@ -94,13 +94,14 @@ const release = (f: DraftFile) => f.thumb && URL.revokeObjectURL(f.thumb)
 export function removeFile(key: string, file: DraftFile): void {
   release(file)
   put(key, (drafts.get(key) ?? []).filter((f) => f.key !== file.key))
-  if (file.id) void call('files.delete', { id: file.id }).catch(() => {})
+  if (file.id) void call('files.remove', { id: file.id }).catch(() => {})
 }
 
-/** 보낸 뒤 비운다 */
-export function clearFiles(key: string): void {
-  drafts.get(key)?.forEach(release)
+/** 보내는 순간 입력을 비운다. 보내지 못했으면 `back` 으로 되돌린다 */
+export function takeFiles(key: string): { sent: () => void; back: () => void } {
+  const held = drafts.get(key) ?? []
   put(key, [])
+  return { sent: () => held.forEach(release), back: () => put(key, [...held, ...(drafts.get(key) ?? [])]) }
 }
 
 const base64 = (b: Blob) =>
@@ -128,7 +129,7 @@ export async function uploadFiles(files: DraftFile[], progress: (done: number) =
           progress((done + offset) / total)
         } while (offset < f.size)
       } catch (e) {
-        if (id) void call('files.delete', { id }).catch(() => {})
+        if (id) void call('files.remove', { id }).catch(() => {})
         toast(t('shell.float_not_sent', { name: f.name }), { level: 'error', description: errorText(e) })
         return null
       }
@@ -279,7 +280,7 @@ export function FilesButton({ task, session, active = true }: { task?: string; s
         confirmLabel={tr('common.delete')}
         cancelLabel={tr('common.cancel')}
         danger
-        onConfirm={() => gone && void act('files.delete', { id: gone.id }).then(list.reload)}
+        onConfirm={() => gone && void act('files.remove', { id: gone.id }).then(list.reload)}
       />
     </>
   )

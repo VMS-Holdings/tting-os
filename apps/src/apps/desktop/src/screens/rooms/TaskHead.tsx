@@ -37,6 +37,7 @@ import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
 import { pushUndoRef } from '../../shell/undo'
 import { ActivityList } from '../../parts/activity'
+import { FilesButton } from '../../parts/files'
 import { assigneeOf } from '../../parts/people'
 import { moveTask, statusLabel, StatusIcon, StatusName, updateTask } from '../../parts/task'
 import { AssigneeField, DueField, type FieldPatch, ProjectField } from '../../parts/task-fields'
@@ -119,6 +120,7 @@ export function TaskHead({ detail, error, reload, compact }: { detail?: ItemDeta
           </Button>
         ) : null}
         <Details detail={detail} />
+        <FilesButton task={ref} />
         <span className="flex-1" />
         <IconButton label={t('common.delete')} size="sm" onClick={() => setConfirmDelete(true)}>
           <Trash2 />

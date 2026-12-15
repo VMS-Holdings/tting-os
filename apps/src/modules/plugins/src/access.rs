@@ -308,7 +308,7 @@ mod tests {
             "files.list",
             "files.image",
             "files.path",
-            "files.delete",
+            "files.remove",
         ] {
             assert_eq!(scope_of(m), None, "{m}");
         }

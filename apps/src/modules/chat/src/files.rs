@@ -451,7 +451,7 @@ pub(crate) fn rpc(ctx: &Arc<Ctx>, r: &mut tting_os_server_kit::Rpc) {
         }
         Ok(json!({"path": p}))
     });
-    r.handle(ctx, "files.delete", |c, a: IdArgs| async move {
+    r.handle(ctx, "files.remove", |c, a: IdArgs| async move {
         let f = get(c.app_sqlite()?, &a.id).await?;
         forget(&c, vec![f.id]).await?;
         Ok(json!({"ok": true}))

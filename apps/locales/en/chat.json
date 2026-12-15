@@ -165,5 +165,10 @@
   "chats_count": "{n, plural, one {# chat} other {# chats}}",
   "no_chats_desc": "Chats that aren’t tied to a task live here.",
   "pick_chat": "Pick a chat",
-  "pick_chat_hint": "Pick a chat on the left, or start a new one."
+  "pick_chat_hint": "Pick a chat on the left, or start a new one.",
+  "files": "Attachments",
+  "file_path": "sent as a file path",
+  "file_app_only": "Attachments open in the desktop app.",
+  "file_delete_title": "Delete this attachment?",
+  "file_delete_body": "The app’s copy of “{name}” is deleted. Your original file stays."
 }

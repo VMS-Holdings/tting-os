@@ -165,5 +165,10 @@
   "chats_count": "{n} 个聊天",
   "no_chats_desc": "不关联任务的聊天在这里进行。",
   "pick_chat": "选择聊天",
-  "pick_chat_hint": "在左侧选择聊天，或新建一个聊天。"
+  "pick_chat_hint": "在左侧选择聊天，或新建一个聊天。",
+  "files": "附件",
+  "file_path": "以文件路径发送",
+  "file_app_only": "附件在桌面应用中打开。",
+  "file_delete_title": "删除这个附件？",
+  "file_delete_body": "将删除应用中“{name}”的副本。原文件会保留。"
 }

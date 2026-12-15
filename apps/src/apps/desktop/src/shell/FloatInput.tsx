@@ -8,7 +8,7 @@ import { useDraft } from '../parts/draft'
 import { useDuplicates } from '../parts/duplicate'
 import { modelOptions, pickerLabels, withCurrent } from '../parts/models'
 import { mentioned, usePeople, withoutMention } from '../parts/people'
-import { addFiles, AttachButton, clearFiles, DraftFiles, uploadFiles, useDraftFiles } from '../parts/files'
+import { addFiles, AttachButton, DraftFiles, takeFiles, uploadFiles, useDraftFiles } from '../parts/files'
 import { AssigneeField, DueField, ProjectField } from '../parts/task-fields'
 import { act, useLatest } from './data'
 import { closeFloat, FLOAT_SCREENS, focusDone, type NewTask, startNewTask, useFloat } from './float'
@@ -99,7 +99,7 @@ export function FloatInput({ route }: { route: Route }) {
     const item = await (place ? place.create(draft) : act('app.capture', { kind: 'task', status: 'todo', ...draft }))
     if (!item) return setBusy(false)
     setText('')
-    clearFiles(DRAFT)
+    takeFiles(DRAFT).sent()
     setAssignee(null)
     setDue(null)
     setProject(place?.project ?? null)
@@ -123,8 +123,9 @@ export function FloatInput({ route }: { route: Route }) {
     setBusy(false)
     if (!ids) return
     setText('')
-    if (await room.send(q, ids)) clearFiles(draftKey)
-    else setText(q)
+    const held = takeFiles(draftKey)
+    if (await room.send(q, ids)) held.sent()
+    else (setText(q), held.back())
   }
 
   if (!shown) return null

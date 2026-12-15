@@ -131,5 +131,14 @@
   "tour_float_title": "Entrada de nueva tarea",
   "tour_float_body": "Esta entrada flota en la parte inferior de Hoy, Tareas, Chats y Explorer. Escribe lo que hay que hacer, elige un modelo y pulsa Intro: se crea la tarea y empieza el chat con ese modelo. ⌘Intro además abre su sala. En otras pantallas, pulsa N para mostrarla.",
   "live_chat": "Chat",
-  "nav_chats": "Chats generales"
+  "nav_chats": "Chats generales",
+  "float_attach": "Adjuntar archivos",
+  "float_drop": "Suelta aquí los archivos para adjuntarlos",
+  "float_pasted": "Imagen pegada",
+  "float_clipboard": "Portapapeles",
+  "float_remove": "Quitar {name}",
+  "float_folder": "«{name}» es una carpeta. Adjunta los archivos que contiene.",
+  "float_unreadable": "No se puede leer «{name}», así que no se adjuntó.",
+  "float_not_sent": "No se pudo adjuntar «{name}». No se envió nada.",
+  "float_sending": "Adjuntando {n} %"
 }

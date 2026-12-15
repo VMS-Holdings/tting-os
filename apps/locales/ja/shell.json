@@ -131,5 +131,14 @@
   "tour_float_title": "新しいタスクの入力",
   "tour_float_body": "今日・タスク・チャット・Explorer の下にはこの入力欄が浮かんでいます。やることを書いてモデルを選び Enter を押すと、タスクが作成され、そのモデルとの会話が始まります。⌘Enter ならルームも開きます。ほかの画面では N キーで呼び出せます。",
   "live_chat": "チャット",
-  "nav_chats": "通常の会話"
+  "nav_chats": "通常の会話",
+  "float_attach": "ファイルを添付",
+  "float_drop": "ここにドロップして添付",
+  "float_pasted": "貼り付けた画像",
+  "float_clipboard": "クリップボード",
+  "float_remove": "{name} を削除",
+  "float_folder": "「{name}」はフォルダーです。中のファイルを添付してください。",
+  "float_unreadable": "「{name}」を読み込めないため、添付できませんでした。",
+  "float_not_sent": "「{name}」を添付できなかったため、送信していません。",
+  "float_sending": "添付中 {n}%"
 }

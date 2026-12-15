@@ -81,7 +81,7 @@ interface Methods {
   'files.list': [{ task?: string; session?: string }, { items: T.AttachedFile[] }]
   'files.image': [{ id: string }, { url: string }]
   'files.path': [{ id: string }, { path: string }]
-  'files.delete': [{ id: string }, Ok]
+  'files.remove': [{ id: string }, Ok]
   'chat.stop': [{ session: string }, Ok]
   'chat.approve': [{ session: string; request_id: string; allow: boolean }, Ok]
   'chat.set_model': [{ session: string; model: string }, Ok]

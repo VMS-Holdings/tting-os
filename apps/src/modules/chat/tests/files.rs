@@ -102,7 +102,7 @@ async fn pieces_join_into_one_file_and_deleting_removes_the_copy() {
             .is_err()
     );
 
-    call(&t, "files.delete", json!({"id": id})).await;
+    call(&t, "files.remove", json!({"id": id})).await;
     assert!(!path.parent().unwrap().exists());
     assert!(r.call("files.path", json!({"id": id})).await.is_err());
 }

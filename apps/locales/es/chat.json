@@ -165,5 +165,10 @@
   "chats_count": "{n, plural, one {# chat} other {# chats}}",
   "no_chats_desc": "Aquí van los chats que no están vinculados a una tarea.",
   "pick_chat": "Elige un chat",
-  "pick_chat_hint": "Elige un chat a la izquierda o empieza uno nuevo."
+  "pick_chat_hint": "Elige un chat a la izquierda o empieza uno nuevo.",
+  "files": "Adjuntos",
+  "file_path": "enviado como ruta",
+  "file_app_only": "Los adjuntos se abren en la app de escritorio.",
+  "file_delete_title": "¿Eliminar este adjunto?",
+  "file_delete_body": "Se elimina la copia de «{name}» guardada en la app. Tu archivo original se conserva."
 }

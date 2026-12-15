@@ -165,5 +165,10 @@
   "chats_count": "대화 {n}개",
   "no_chats_desc": "할 일에 묶이지 않은 대화를 여기서 해요.",
   "pick_chat": "대화를 고르세요",
-  "pick_chat_hint": "왼쪽에서 대화를 고르거나 새 대화를 시작하세요."
+  "pick_chat_hint": "왼쪽에서 대화를 고르거나 새 대화를 시작하세요.",
+  "files": "첨부",
+  "file_path": "파일 위치로 전달",
+  "file_app_only": "첨부는 데스크톱 앱에서 열려요.",
+  "file_delete_title": "이 첨부를 지울까요?",
+  "file_delete_body": "앱에 둔 「{name}」 사본을 지워요. 원래 파일은 그대로 있어요."
 }

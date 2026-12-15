@@ -24,7 +24,7 @@ export function TaskBench({ taskRef, runId, seq, active }: { taskRef: string; ru
     detail.reload()
   })
 
-  const send = async (text: string) => {
+  const send = async (text: string, files: string[]) => {
     let id = room?.id
     if (!id) {
       const s = await act('chat.create', { task: taskRef, model: agents.data?.system_models.conversation })
@@ -32,7 +32,7 @@ export function TaskBench({ taskRef, runId, seq, active }: { taskRef: string; ru
       id = s.id
       rooms.reload()
     }
-    return act('chat.send', { session: id, text })
+    return act('chat.send', { session: id, text, ...(files.length ? { files } : {}) })
   }
 
   const run = runId ? runs.data?.items.find((r) => r.id === runId) : undefined

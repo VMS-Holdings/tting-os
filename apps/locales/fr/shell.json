@@ -131,5 +131,14 @@
   "tour_float_title": "Saisie d’une nouvelle tâche",
   "tour_float_body": "Cette saisie flotte en bas d’Aujourd’hui, Tâches, Discussions et Explorer. Écrivez ce qu’il faut faire, choisissez un modèle et appuyez sur Entrée : la tâche est créée et la discussion avec ce modèle commence. ⌘Entrée ouvre aussi son salon. Sur les autres écrans, appuyez sur N pour l’afficher.",
   "live_chat": "Discussion",
-  "nav_chats": "Discussions générales"
+  "nav_chats": "Discussions générales",
+  "float_attach": "Joindre des fichiers",
+  "float_drop": "Déposez les fichiers ici pour les joindre",
+  "float_pasted": "Image collée",
+  "float_clipboard": "Presse-papiers",
+  "float_remove": "Retirer {name}",
+  "float_folder": "« {name} » est un dossier. Joignez les fichiers qu’il contient.",
+  "float_unreadable": "Impossible de lire « {name} » : il n’a pas été joint.",
+  "float_not_sent": "« {name} » n’a pas pu être joint. Rien n’a été envoyé.",
+  "float_sending": "Ajout en cours {n} %"
 }
