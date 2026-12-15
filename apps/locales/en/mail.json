@@ -40,5 +40,6 @@
   "mark_sent": "It was sent",
   "send_started": "Sending the mail.",
   "saved": "Draft saved.",
-  "changed": "Attachments changed. Check them before you send."
+  "changed": "Attachments changed. Check them before you send.",
+  "unconnected": "No mail account connected"
 }

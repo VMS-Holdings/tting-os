@@ -251,14 +251,14 @@ export function PluginFrame({
   React.useEffect(() => {
     if (!drag) return
     const move = (e: DragEvent) => setDrag((d) => (d ? { ...d, x: e.clientX, y: e.clientY } : d))
-    const end = () => setDrag(null)
+    const end = () => (setDrag(null), setPluginDrag(null))
+    // 끄는 동안에는 pointermove 가 오지 않는다. 오면 칸이 끝을 알리지 못한 끌기다
+    const ends = ['drop', 'dragend', 'pointermove'] as const
     window.addEventListener('dragover', move)
-    window.addEventListener('drop', end)
-    window.addEventListener('dragend', end)
+    for (const k of ends) window.addEventListener(k, end)
     return () => {
       window.removeEventListener('dragover', move)
-      window.removeEventListener('drop', end)
-      window.removeEventListener('dragend', end)
+      for (const k of ends) window.removeEventListener(k, end)
     }
   }, [drag])
 

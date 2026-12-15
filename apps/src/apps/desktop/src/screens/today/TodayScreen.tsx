@@ -28,6 +28,7 @@ import { moveTask, StatusName, TaskCard } from '../../parts/task'
 import { act, useLatest } from '../../shell/data'
 import { pushUndoRef } from '../../shell/undo'
 import { go, type ScreenProps, taskRoute } from '../../shell/nav'
+import { REQUESTS } from '../tasks/filter'
 import { ScrumEditor } from '../../parts/scrum'
 import { ChatSheet } from './ChatSheet'
 import { TaskComposer } from './TaskComposer'
@@ -40,6 +41,8 @@ export default function TodayScreen({ active }: ScreenProps) {
   const [chatOpen, setChatOpen] = React.useState(false)
   const [dismissed, setDismissed] = React.useState<string[]>([])
   const checkRef = React.useRef<HTMLDivElement>(null)
+  const waitingRef = React.useRef<HTMLDivElement>(null)
+  const reveal = (r: React.RefObject<HTMLDivElement | null>) => r.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const d = today.data
 
   const finish = async (it: Item) => {
@@ -91,9 +94,9 @@ export default function TodayScreen({ active }: ScreenProps) {
           {today.error ? <ErrorLine onRetry={today.reload} retryLabel={t('common.retry')}>{t('common.load_failed')}: {today.error}</ErrorLine> : null}
 
           <div className="grid grid-cols-3 gap-5">
-            <Stat label={t('today.requests')} value={d?.summary.requests ?? '–'} tone="accent" onClick={() => go({ screen: 'tasks' })} />
-            <Stat label={t('today.check')} value={d?.summary.check ?? '–'} tone="warn" onClick={() => checkRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-            <Stat label={t('today.waiting')} value={d?.summary.waiting ?? '–'} tone="idle" />
+            <Stat label={t('today.requests')} value={d?.summary.requests ?? '–'} tone="accent" onClick={() => go({ screen: 'tasks', tab: REQUESTS })} />
+            <Stat label={t('today.check')} value={pending.data ? toCheck(pending.data).total : '–'} tone="warn" onClick={() => reveal(checkRef)} />
+            <Stat label={t('today.waiting')} value={d?.waiting.length ?? '–'} tone="idle" onClick={() => reveal(waitingRef)} />
           </div>
 
           {merge.on ? <MergeBar m={merge} items={allCards} onDone={today.reload} /> : null}
@@ -170,6 +173,7 @@ export default function TodayScreen({ active }: ScreenProps) {
           )}
 
           <div className="grid grid-cols-3 gap-5">
+            <div ref={waitingRef} className="min-w-0 scroll-mt-4">
             <Section title={t('today.waiting')} count={d?.waiting.length}>
               <Card className="p-1">
                 {d && d.waiting.length === 0 ? <EmptyState compact title={t('today.waiting_empty')} /> : null}
@@ -185,6 +189,7 @@ export default function TodayScreen({ active }: ScreenProps) {
                 ))}
               </Card>
             </Section>
+            </div>
             <div ref={checkRef} className="min-w-0 scroll-mt-4">
               <CheckSection data={pending.data} reload={pending.reload} />
             </div>
@@ -206,6 +211,12 @@ const REVIEWED: Record<Verdict, MsgKey> = { confirm: 'today.reviewed_confirm', r
 /** 충돌은 하루 이만큼만 묻는다 */
 const MAX_CONFLICTS = 2
 
+/** 위 숫자와 아래 목록이 같이 쓰는 확인할 것 */
+function toCheck(d: KnowledgePending) {
+  const conflicts = d.conflicts.slice(0, MAX_CONFLICTS)
+  return { conflicts, candidates: d.candidates, total: conflicts.length + d.candidates.length }
+}
+
 /** Check: 후보 지식 · 충돌 */
 function CheckSection({ data, reload }: { data: KnowledgePending | undefined; reload: () => void }) {
   const t = useT()
@@ -221,8 +232,7 @@ function CheckSection({ data, reload }: { data: KnowledgePending | undefined; re
       reload()
     }
   }
-  const conflicts = data?.conflicts.slice(0, MAX_CONFLICTS) ?? []
-  const total = data ? data.candidates.length + conflicts.length : undefined
+  const { conflicts = [], candidates = [], total } = data ? toCheck(data) : {}
   return (
     <Section title={t('today.check')} count={total}>
       <div className="flex flex-col gap-2">
@@ -245,7 +255,7 @@ function CheckSection({ data, reload }: { data: KnowledgePending | undefined; re
             </div>
           </Card>
         ))}
-        {data?.candidates.map((k) => (
+        {candidates.map((k) => (
           <Card key={k.id} className="px-3 py-2.5">
             <div className="flex items-start gap-2">
               <div className="min-w-0 flex-1">

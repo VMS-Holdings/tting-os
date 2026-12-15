@@ -83,6 +83,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 topic: str_arg(&a, "topic").map(Into::into),
                 q: str_arg(&a, "q").map(Into::into),
                 limit: Some(list_limit(&a)),
+                requests: None,
             };
             let items: Vec<Value> = tasks::list(c.app_sqlite()?, &f)
                 .await?

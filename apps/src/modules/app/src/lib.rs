@@ -44,11 +44,14 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "app.tasks", |c, mut f: ListFilter| async move {
         f.workspace = Some(workspace_or_default(&c, f.workspace.take()));
-        let items: Vec<Value> = tasks::list(c.app_sqlite()?, &f)
-            .await?
-            .iter()
-            .map(tasks::Item::to_json)
-            .collect();
+        let pool = c.app_sqlite()?;
+        let found = if f.requests == Some(true) {
+            pool.read(move |c| board::requests(c, f.workspace.as_deref(), today_kst()))
+                .await?
+        } else {
+            tasks::list(pool, &f).await?
+        };
+        let items: Vec<Value> = found.iter().map(tasks::Item::to_json).collect();
         Ok(json!({"items": items}))
     });
     r.handle(&ctx, "app.item", |c, a: RefArgs| async move {

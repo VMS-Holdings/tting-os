@@ -177,6 +177,8 @@ const savedScrum = (handle: string, kind: 'morning' | 'evening') => SAVED_SCRUM.
 
 const inWorkspace = (t: Item, ws: string | undefined) => !ws || t.workspace === ws
 
+const isRequest = (t: Item) => (t.status === 'todo' || t.status === 'backlog') && t.source !== 'app' && !decisions.has(t.id)
+
 const handlers = {
   'app.today': ({ workspace }) => {
     const board = Object.fromEntries(BOARD_COLUMNS.map((c) => [c, [] as Item[]])) as Record<BoardColumn, Item[]>
@@ -187,9 +189,9 @@ const handlers = {
     }
     return {
       summary: {
-        requests: TASKS.filter((t) => t.status === 'todo' && t.source !== 'app' && !hidden(t)).length,
+        requests: TASKS.filter((t) => inWorkspace(t, workspace) && isRequest(t)).length,
         check: CANDIDATES.length + Math.min(2, CONFLICTS.length),
-        waiting: WAITING.length,
+        waiting: WAITING.filter((t) => inWorkspace(t, workspace)).length,
       },
       board,
       waiting: WAITING.filter((t) => inWorkspace(t, workspace)),
@@ -197,7 +199,8 @@ const handlers = {
     }
   },
 
-  'app.tasks': ({ workspace, status, topic, q, limit }) => {
+  'app.tasks': ({ workspace, status, topic, q, limit, requests }) => {
+    if (requests) return { items: TASKS.filter((t) => inWorkspace(t, workspace) && isRequest(t)) }
     let items = TASKS.filter((t) => inWorkspace(t, workspace)).filter((t) => !status || status === 'all' || (status === 'open' ? t.status !== 'done' : t.status === status))
     if (topic) items = items.filter((t) => t.meta.topic === topic)
     if (q) items = items.filter((t) => (t.title ?? '').includes(q) || (t.body ?? '').includes(q))

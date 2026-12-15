@@ -11,7 +11,7 @@ type Ws = { workspace?: string }
 interface Methods {
   'workspaces.list': [{}, { items: T.Workspace[] }]
   'app.today': [Ws, T.TodayResult]
-  'app.tasks': [Ws & { status?: string; topic?: string; q?: string; limit?: number }, { items: T.Item[] }]
+  'app.tasks': [Ws & { status?: string; topic?: string; q?: string; limit?: number; requests?: boolean }, { items: T.Item[] }]
   'app.item': [{ ref: string }, T.ItemDetail]
   'app.capture': [
     Ws & {

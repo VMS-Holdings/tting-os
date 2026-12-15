@@ -11,6 +11,7 @@ import { BatchPage } from './BatchPage'
 import { ConnectionsPage } from './ConnectionsPage'
 import { DiagnosticsPage } from './DiagnosticsPage'
 import { GeneralPage } from './GeneralPage'
+import type { MenuId } from './menus'
 import { ModelsPage } from './ModelsPage'
 import { PluginsPage } from './PluginsPage'
 import { ToolsPage } from './ToolsPage'
@@ -19,9 +20,6 @@ import { VaultsPage } from './VaultsPage'
 import { useSettings } from './useSettings'
 import { WorkPage } from './WorkPage'
 
-const MENU_IDS = ['account', 'appearance', 'general', 'agents', 'models', 'work', 'batch', 'vaults', 'connections', 'plugins', 'marketplace', 'tools', 'diagnostics', 'advanced'] as const
-type MenuId = (typeof MENU_IDS)[number]
-export const isMenu = (s: string | undefined): s is MenuId => (MENU_IDS as readonly string[]).includes(s ?? '')
 
 interface Menu {
   id: MenuId

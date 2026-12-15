@@ -40,5 +40,6 @@
   "mark_sent": "Sí se envió",
   "send_started": "Enviando el correo.",
   "saved": "Borrador guardado.",
-  "changed": "Los adjuntos cambiaron. Revísalos antes de enviar."
+  "changed": "Los adjuntos cambiaron. Revísalos antes de enviar.",
+  "unconnected": "No hay ninguna cuenta de correo conectada"
 }

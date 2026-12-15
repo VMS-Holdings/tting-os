@@ -473,6 +473,8 @@ pub struct ListFilter {
     pub topic: Option<String>,
     pub q: Option<String>,
     pub limit: Option<i64>,
+    /// Today 의 「요청」만 (다른 거르기는 보지 않는다).
+    pub requests: Option<bool>,
 }
 
 const LIST_DEFAULT: i64 = 500;
