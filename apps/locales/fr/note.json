@@ -74,7 +74,7 @@
   "activity": "Activité",
   "activity_empty": "Aucune modification enregistrée",
   "activity_create": "Créée",
-  "activity_save": "{fields} modifié",
+  "activity_save": "Modifié : {fields}",
   "activity_move": "Déplacée depuis {from}",
   "activity_reorder": "Ordre modifié",
   "activity_delete": "Mise à la corbeille",

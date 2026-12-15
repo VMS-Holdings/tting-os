@@ -36,7 +36,7 @@
   "priority_low": "Baixa",
   "move_to": "Mover para",
   "chat_about": "Conversar sobre isto",
-  "due": "Prazo {date}",
+  "due": "Prazo: {date}",
   "overdue": "Atrasada",
   "undone": "Desfeito",
   "moved": "Movida para {status}",
