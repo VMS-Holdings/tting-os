@@ -50,6 +50,7 @@ const SCOPES: [(&str, &[&str]); 14] = [
             "note.get",
             "note.trash",
             "note.image",
+            "note.activity",
             "vault.list",
         ],
     ),

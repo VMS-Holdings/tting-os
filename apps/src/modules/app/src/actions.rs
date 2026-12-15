@@ -96,6 +96,8 @@ pub(crate) struct ReportArgs {
     pub(crate) r: String,
     pub(crate) kind: String,
     pub(crate) text: String,
+    #[serde(default, rename = "_via")]
+    pub(crate) via: crate::activity::Via,
 }
 
 #[derive(Deserialize)]
@@ -173,9 +175,11 @@ pub(crate) async fn capture(ctx: &Ctx, a: CaptureArgs, source: &str) -> AppResul
     let pool = ctx.app_sqlite()?;
     let mut meta = json!({});
     let mut workspace = a.workspace.filter(|w| !w.trim().is_empty());
+    let mut context = None;
     if let Some(c) = a.context_ref.as_deref().filter(|s| !s.is_empty()) {
         let target = tasks::resolve(pool, c).await?;
         meta["task_id"] = json!(target.id);
+        context = (kind == "note").then(|| target.id.clone());
         workspace.get_or_insert(target.workspace);
     }
     let workspace = workspace_or_default(ctx, workspace);
@@ -205,6 +209,10 @@ pub(crate) async fn capture(ctx: &Ctx, a: CaptureArgs, source: &str) -> AppResul
     )
     .await?;
     activity::record(pool, &it.id, "create", &who, json!({})).await?;
+    if let Some(task) = context {
+        let detail = json!({"memo": it.r#ref(), "title": it.title});
+        activity::record(pool, &task, "memo", &who, detail).await?;
+    }
     ctx.events.changed("tasks");
     Ok(it)
 }
@@ -280,16 +288,11 @@ fn finished(ctx: &Ctx, f: &finish::Finished) {
 }
 
 /// 진행 보고 (RPC `app.report` · MCP `report` 공용).
-pub(crate) async fn report_ref(ctx: &Ctx, a: ReportArgs) -> AppResult<finish::Finished> {
+pub(crate) async fn report_ref(ctx: &Ctx, a: ReportArgs, who: &Who) -> AppResult<finish::Finished> {
     let dm = ctx.config().outputs.slack_dm_user.clone();
-    let f = finish::report(
-        ctx.app_sqlite()?,
-        dm.as_deref(),
-        &parse_ref(&a.r)?,
-        &a.kind,
-        &a.text,
-    )
-    .await?;
+    let (pool, id) = (ctx.app_sqlite()?, parse_ref(&a.r)?);
+    let f = finish::report(pool, dm.as_deref(), &id, &a.kind, &a.text).await?;
+    activity::record(pool, &id, "report", who, json!({"kind": a.kind})).await?;
     finished(ctx, &f);
     Ok(f)
 }

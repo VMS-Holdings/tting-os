@@ -14,7 +14,7 @@ use crate::{fm, index_json, now_kst, write::slugify};
 
 pub(crate) const NOTE_DIR: &str = "note";
 const PAGE_FILE: &str = "page.md";
-const TRASH_DIR: &str = ".trash";
+pub(crate) const TRASH_DIR: &str = ".trash";
 /// 휴지통에 옮긴 페이지 폴더 안에 두는 원래 위치 · 지운 시각.
 const DELETED_FILE: &str = ".deleted.json";
 /// 휴지통 폴더 이름 앞의 지운 시각 (UTC).
@@ -51,45 +51,57 @@ pub struct Page {
 
 #[derive(Deserialize)]
 pub(crate) struct TreeArgs {
-    vault: Option<String>,
+    pub(crate) vault: Option<String>,
+    #[serde(default, rename = "_via")]
+    pub(crate) via: tting_os_base::via::Via,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct PathArgs {
-    vault: Option<String>,
-    path: String,
+    pub(crate) vault: Option<String>,
+    pub(crate) path: String,
+    #[serde(default, rename = "_via")]
+    pub(crate) via: tting_os_base::via::Via,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct CreateArgs {
-    vault: Option<String>,
-    parent: Option<String>,
-    title: String,
-    body: Option<String>,
+    pub(crate) vault: Option<String>,
+    pub(crate) parent: Option<String>,
+    pub(crate) title: String,
+    pub(crate) body: Option<String>,
+    #[serde(default, rename = "_via")]
+    pub(crate) via: tting_os_base::via::Via,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct SaveArgs {
-    vault: Option<String>,
-    path: String,
-    title: Option<String>,
-    icon: Option<String>,
-    body: Option<String>,
-    revision: Option<String>,
+    pub(crate) vault: Option<String>,
+    pub(crate) path: String,
+    pub(crate) title: Option<String>,
+    pub(crate) icon: Option<String>,
+    pub(crate) body: Option<String>,
+    pub(crate) revision: Option<String>,
+    #[serde(default, rename = "_via")]
+    pub(crate) via: tting_os_base::via::Via,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct MoveArgs {
-    vault: Option<String>,
-    path: String,
-    parent: Option<String>,
-    before: Option<String>,
+    pub(crate) vault: Option<String>,
+    pub(crate) path: String,
+    pub(crate) parent: Option<String>,
+    pub(crate) before: Option<String>,
+    #[serde(default, rename = "_via")]
+    pub(crate) via: tting_os_base::via::Via,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct TrashArgs {
-    vault: Option<String>,
-    id: String,
+    pub(crate) vault: Option<String>,
+    pub(crate) id: String,
+    #[serde(default, rename = "_via")]
+    pub(crate) via: tting_os_base::via::Via,
 }
 
 #[derive(Debug, Serialize)]
@@ -123,10 +135,12 @@ pub struct NoteDoc {
 
 #[derive(Deserialize)]
 pub(crate) struct AddImageArgs {
-    vault: Option<String>,
-    path: String,
-    mime: String,
-    data: String,
+    pub(crate) vault: Option<String>,
+    pub(crate) path: String,
+    pub(crate) mime: String,
+    pub(crate) data: String,
+    #[serde(default, rename = "_via")]
+    pub(crate) via: tting_os_base::via::Via,
 }
 
 #[derive(Deserialize)]
@@ -137,7 +151,7 @@ pub(crate) struct ImageArgs {
 }
 
 /// 기본 vault 또는 고른 vault 와 그 `note/` 폴더.
-fn root(ctx: &Ctx, vault: Option<String>) -> AppResult<(String, PathBuf)> {
+pub(crate) fn root(ctx: &Ctx, vault: Option<String>) -> AppResult<(String, PathBuf)> {
     let cfg = ctx.config();
     let name = match vault {
         Some(v) => v,
@@ -512,7 +526,8 @@ pub(crate) fn delete(ctx: &Ctx, a: PathArgs) -> AppResult<Value> {
     let raw = serde_json::to_vec(&meta).map_err(AppError::internal)?;
     std::fs::write(target.join(DELETED_FILE), raw).map_err(AppError::internal)?;
     ctx.events.changed("note");
-    Ok(json!({"ok": true}))
+    let id = target.file_name().map(|n| n.to_string_lossy().into_owned());
+    Ok(json!({"ok": true, "id": id}))
 }
 
 /// 이 기능 전에 지운 폴더는 이름(`<UTC 시각>-<폴더>`)에서 지운 시각과 맨 위 경로를 읽는다.
@@ -631,18 +646,18 @@ pub(crate) fn purge(ctx: &Ctx, a: TrashArgs) -> AppResult<Value> {
 pub(crate) fn empty_trash(ctx: &Ctx, a: TreeArgs) -> AppResult<Value> {
     let (_, note) = root(ctx, a.vault)?;
     let trash = note.join(TRASH_DIR);
-    let mut removed = 0;
+    let mut ids = Vec::new();
     for e in std::fs::read_dir(&trash).into_iter().flatten().flatten() {
         let p = e.path();
         if p.is_dir() {
             std::fs::remove_dir_all(&p).map_err(AppError::internal)?;
-            removed += 1;
+            ids.push(e.file_name().to_string_lossy().into_owned());
         } else {
             std::fs::remove_file(&p).map_err(AppError::internal)?;
         }
     }
     ctx.events.changed("note");
-    Ok(json!({"removed": removed}))
+    Ok(json!({"removed": ids.len(), "ids": ids}))
 }
 
 fn file_stamp(path: &Path) -> String {

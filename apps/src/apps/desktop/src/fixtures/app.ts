@@ -22,6 +22,8 @@ function seeded(item: Item): ItemActivity[] {
   const base: ItemActivity[] = [{ action: 'create', actor: 'app', origin: null, detail: {}, at: item.created_at ?? iso(4320) }]
   if (item.id !== TASKS[0]?.id) return base
   return [
+    { action: 'memo', actor: 'plugin:folders', origin: 'process', detail: { memo: '#M900', title: 'Ask design about the empty state' }, at: iso(1) },
+    { action: 'report', actor: 'agent', origin: null, detail: { kind: 'progress' }, at: iso(8) },
     { action: 'move', actor: 'plugin:folders', origin: 'screen', detail: { from: 'todo', to: 'in_progress' }, at: iso(3) },
     { action: 'update', actor: 'plugin:folders', origin: 'process', detail: { fields: ['tags'] }, at: iso(12) },
     { action: 'update', actor: 'agent', origin: null, detail: { fields: ['body', 'due'] }, at: iso(60) },
@@ -220,7 +222,8 @@ const handlers = {
     }
   },
 
-  'app.capture': ({ kind, title, body, status, priority_level, due, context_ref, workspace, project }) => {
+  'app.capture': (args) => {
+    const { kind, title, body, status, priority_level, due, context_ref, workspace, project } = args
     const id = newId(kind === 'task' ? 'T' : 'M')
     const item: Item = {
       id,
@@ -244,6 +247,7 @@ const handlers = {
     }
     if (kind === 'task') TASKS.unshift(item)
     else MEMOS.unshift(item)
+    if (kind !== 'task' && context_ref) log(context_ref, 'memo', args, { memo: item.ref, title })
     changed(kind === 'task' ? 'tasks' : 'memos')
     return item
   },

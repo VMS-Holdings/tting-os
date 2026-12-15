@@ -71,5 +71,18 @@
   "empty_trash_body": "Se eliminarán para siempre {n, plural, one {# página eliminada} other {# páginas eliminadas}}. No se puede deshacer.",
   "trash_emptied": "Papelera vaciada",
   "search_placeholder": "Buscar páginas",
-  "search_results": "Resultados de páginas"
+  "search_results": "Resultados de páginas",
+  "activity": "Actividad",
+  "activity_empty": "Aún no hay cambios registrados",
+  "activity_create": "Creada",
+  "activity_save": "Editó {fields}",
+  "activity_move": "Movida desde {from}",
+  "activity_reorder": "Cambió el orden",
+  "activity_delete": "Movida a la papelera",
+  "activity_restore": "Restaurada",
+  "activity_purge": "Eliminada para siempre",
+  "activity_field_title": "título",
+  "activity_field_icon": "icono",
+  "activity_field_body": "texto",
+  "activity_field_image": "imagen"
 }

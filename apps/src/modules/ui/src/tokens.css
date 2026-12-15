@@ -32,6 +32,8 @@
   --danger-soft: color-mix(in oklab, var(--danger) 10%, var(--bg));
   --shadow-color: color-mix(in srgb, var(--ink) 14%, transparent);
   --scrim: color-mix(in srgb, var(--ink) 28%, transparent);
+  /* 둘러보기에서 비추는 곳 바깥 (밝은 바탕이라 모달 덮개보다 진하게) */
+  --spotlight: color-mix(in srgb, #000000 55%, transparent);
 }
 
 [data-theme="dark"] {
@@ -62,6 +64,7 @@
   --danger-soft: color-mix(in oklab, var(--danger) 14%, var(--bg));
   --shadow-color: color-mix(in srgb, #000000 55%, transparent);
   --scrim: color-mix(in srgb, #000000 55%, transparent);
+  --spotlight: color-mix(in srgb, #000000 70%, transparent);
 }
 
 /* Graph 화면 전용 팔레트 (두 테마 공통) */

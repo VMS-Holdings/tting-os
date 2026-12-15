@@ -71,5 +71,18 @@
   "empty_trash_body": "{n, plural, one {# page supprimée sera effacée} other {# pages supprimées seront effacées}} définitivement. Action irréversible.",
   "trash_emptied": "Corbeille vidée",
   "search_placeholder": "Rechercher des pages",
-  "search_results": "Résultats de pages"
+  "search_results": "Résultats de pages",
+  "activity": "Activité",
+  "activity_empty": "Aucune modification enregistrée",
+  "activity_create": "Créée",
+  "activity_save": "{fields} modifié",
+  "activity_move": "Déplacée depuis {from}",
+  "activity_reorder": "Ordre modifié",
+  "activity_delete": "Mise à la corbeille",
+  "activity_restore": "Restaurée",
+  "activity_purge": "Supprimée définitivement",
+  "activity_field_title": "titre",
+  "activity_field_icon": "icône",
+  "activity_field_body": "texte",
+  "activity_field_image": "image"
 }

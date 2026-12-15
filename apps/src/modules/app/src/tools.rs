@@ -254,8 +254,9 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 r: require_str(&a, "ref")?.to_string(),
                 kind: kind.clone(),
                 text: require_str(&a, "text")?.to_string(),
+                via: Default::default(),
             };
-            let f = report_ref(&c, r).await?;
+            let f = report_ref(&c, r, &Who::agent()).await?;
             let n = f.outputs.len();
             Ok(ToolOutput::new(
                 format!(

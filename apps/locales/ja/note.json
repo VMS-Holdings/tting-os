@@ -71,5 +71,18 @@
   "empty_trash_body": "削除したページ {n, plural, other {# 件}} を完全に削除します。元に戻せません。",
   "trash_emptied": "ゴミ箱を空にしました",
   "search_placeholder": "ページを検索",
-  "search_results": "ページの検索結果"
+  "search_results": "ページの検索結果",
+  "activity": "アクティビティ",
+  "activity_empty": "まだ記録された変更はありません",
+  "activity_create": "作成",
+  "activity_save": "{fields}を編集",
+  "activity_move": "{from} から移動",
+  "activity_reorder": "順序を変更",
+  "activity_delete": "ゴミ箱へ移動",
+  "activity_restore": "復元",
+  "activity_purge": "完全に削除",
+  "activity_field_title": "タイトル",
+  "activity_field_icon": "アイコン",
+  "activity_field_body": "本文",
+  "activity_field_image": "画像"
 }

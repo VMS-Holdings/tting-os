@@ -33,7 +33,7 @@ import * as React from 'react'
 import { openUrl } from '../../api'
 import { TASK_STATUSES, type ItemDetail, type TaskStatus } from '../../api-types'
 import { ago, type MsgKey, shortDate, useT } from '../../i18n'
-import { act } from '../../shell/data'
+import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
 import { pushUndoRef } from '../../shell/undo'
 import { ActivityList } from '../../parts/activity'
@@ -152,6 +152,8 @@ export function TaskHead({ detail, error, reload, compact }: { detail?: ItemDeta
 function Details({ detail }: { detail: ItemDetail }) {
   const t = useT()
   const { item } = detail
+  const plugins = useLatest('plugins.list', {}, { scopes: ['plugins'] }).data?.items ?? []
+  const pluginName = (id: string) => plugins.find((p) => p.id === id)?.name ?? id
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -220,7 +222,7 @@ function Details({ detail }: { detail: ItemDetail }) {
                 <Empty />
               )}
             </TabsContent>
-            <TabsContent value="activity">{detail.activity.length ? <ActivityList items={detail.activity} /> : <Empty />}</TabsContent>
+            <TabsContent value="activity">{detail.activity.length ? <ActivityList items={detail.activity} pluginName={pluginName} /> : <Empty />}</TabsContent>
           </div>
         </Tabs>
       </PopoverContent>
