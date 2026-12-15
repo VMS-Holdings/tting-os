@@ -70,6 +70,7 @@ interface Methods {
   'app.scrum_save': [{ handle?: string; kind: 'morning' | 'evening'; text: string }, { ok: true; saved: boolean; handle: string; kind: string }]
   'app.merge': [{ keep: string; merge: string[] }, { keep: string; merged: string[] }]
   'app.search': [Ws & { q: string; sections?: T.SearchSection[] }, { sections: Record<T.SearchSection, T.SearchHit[]>; preparing?: boolean }]
+  'app.find': [Ws & { q: string; limit?: number }, { sections: Record<T.FoundSection, T.FoundHit[]> }]
   'chat.rooms': [Ws & { date?: string; task?: string; kind?: T.RoomKind }, { items: T.Session[] }]
   'chat.room': [{ session: string }, T.Session]
   'chat.create': [Ws & { task?: string; model?: string; title?: string }, T.Session]
@@ -351,6 +352,7 @@ export const WS_METHODS: ReadonlySet<string> = new Set([
   'app.timeline',
   'app.scrum',
   'app.search',
+  'app.find',
   'app.live',
   'app.my_turn',
   'chat.rooms',

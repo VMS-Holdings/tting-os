@@ -984,3 +984,58 @@ async fn chat_hits_are_named_after_the_task() {
     titles.sort();
     assert_eq!(titles, ["물어볼 것", "정산 자동화"]);
 }
+
+/// 할 일 · 메모 · Run · 대화는 고른 workspace 의 것만, 비우면 모두. 색인을 쓸 때도 같다.
+#[tokio::test]
+async fn search_keeps_to_the_workspace() {
+    let t = TestCtx::sqlite("workspaces: [{name: acme}, {name: home}]").await;
+    let c = t.ctx.clone();
+    for (ws, title) in [("acme", "정산 보고서"), ("home", "집 정산")] {
+        call(&c, "app.capture", json!({"title": title, "workspace": ws})).await;
+    }
+    c.app_sqlite()
+        .unwrap()
+        .write(|tx| {
+            exec(
+                tx,
+                "INSERT INTO runs (id, task_id, state, summary, started_at, updated_at)
+                 SELECT 'R-' || workspace, id, 'done', '정산 쿼리', 0, 0 FROM items",
+                [],
+            )?;
+            exec(
+                tx,
+                "INSERT INTO chat_sessions (id, kind, claude_session_id, title, workspace, task_id, date, started_at, last_at)
+                 SELECT 'S-' || workspace, 'app', 'c-' || workspace, '방', NULL, id, '2026-12-15', 0, 0 FROM items
+                 UNION ALL SELECT 'S-free', 'app', 'c-free', '자유', NULL, NULL, '2026-12-15', 0, 0",
+                [],
+            )?;
+            exec(
+                tx,
+                "INSERT INTO chat_messages (session_id, seq, role, text, at) SELECT id, 1, 'user', '정산 이야기', 0 FROM chat_sessions",
+                [],
+            )
+        })
+        .await
+        .unwrap();
+    let found = async |args: Value| {
+        let v = call(&c, "app.search", args).await["sections"].clone();
+        let n = |k: &str| v[k].as_array().unwrap().len();
+        (n("tasks"), n("runs"), n("chats"))
+    };
+    let both = async || {
+        assert_eq!(found(json!({"q": "정산"})).await, (2, 2, 3));
+        // 할 일도 workspace 도 없는 대화는 기본(첫) workspace 의 것이다
+        assert_eq!(
+            found(json!({"q": "정산", "workspace": "acme"})).await,
+            (1, 1, 2)
+        );
+        assert_eq!(
+            found(json!({"q": "정산", "workspace": "home"})).await,
+            (1, 1, 1)
+        );
+    };
+    both().await;
+    let job = tting_os_index::open(&c, None).await.unwrap();
+    job.rebuild().await.unwrap();
+    both().await;
+}
