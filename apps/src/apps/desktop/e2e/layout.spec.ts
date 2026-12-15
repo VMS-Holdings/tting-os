@@ -110,27 +110,26 @@ test('search, merge and new task sit at the right end of every title row', async
   }
 })
 
-test('N opens a new-task window away from Today and puts the cursor in the composer on Today', async ({ page }) => {
+test('N brings up the floating input away from the four screens and puts the cursor in it on Today', async ({ page }) => {
   await open(page, 'mail')
   await expect(page.locator('[data-screen="mail"] [data-shell-actions]')).toBeVisible()
+  const text = page.locator('[data-float-composer] textarea')
+  await expect(text).toHaveCount(0)
   await page.keyboard.press('n')
-  const dialog = page.getByTestId('new-task-dialog')
-  const title = dialog.getByTestId('composer-title')
-  await expect(title).toBeFocused()
-  await title.fill('Write the launch checklist')
+  await expect(text).toBeFocused()
+  await text.fill('Write the launch checklist')
   await page.keyboard.press('Enter')
-  await expect(dialog).toBeHidden()
+  await expect(text).toHaveCount(0)
   await page.getByText('Task created: Write the launch checklist').click()
   await expect(page).toHaveURL(/#\/rooms\?task=/)
 
   await open(page, 'today')
   const today = page.frameLocator('[data-screen="today"] iframe')
-  await expect(today.getByTestId('composer-title')).toBeVisible()
+  await expect(text).toBeVisible()
   await today.getByTestId('new-task').click()
-  await expect(today.getByTestId('composer-title')).toBeFocused()
-  await expect(page.getByTestId('new-task-dialog')).toHaveCount(0)
+  await expect(text).toBeFocused()
   await page.keyboard.type('n is just a letter here')
-  await expect(today.getByTestId('composer-title')).toHaveValue('n is just a letter here')
+  await expect(text).toHaveValue('n is just a letter here')
 })
 
 test('Combine tasks from another screen opens a window there, and the Task screen combines in place', async ({ page }) => {
@@ -223,7 +222,11 @@ test('the tutorial starts on Today, then shows the three tabs on the Task screen
   await expect(page).toHaveURL(/#\/today$/)
   await page.keyboard.press('ArrowRight')
   await expect(card.getByText('The app opens on Today, the first item in the sidebar', { exact: false })).toBeVisible()
+  await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
   await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(card.getByText('This input floats at the bottom of Today, Task, Chatting and Explorer.', { exact: false })).toBeVisible()
+  await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
   await page.keyboard.press('ArrowRight')
   await expect(card.getByText('Three tabs')).toBeVisible()
   await expect(card.getByText('three ways to look at your tasks', { exact: false })).toBeVisible()

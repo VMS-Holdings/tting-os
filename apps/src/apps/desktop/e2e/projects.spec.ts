@@ -30,7 +30,7 @@ test('a folder on this computer and an empty project', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Create' }).click()
   await expect(folder(page, 'Ads API')).toBeVisible()
 
-  await screen(page).locator('[data-tour="explorer"]').click({ button: 'right', position: { x: 700, y: 520 } })
+  await screen(page).locator('[data-tour="explorer"]').click({ button: 'right', position: { x: 700, y: 420 } })
   await page.getByRole('menuitem', { name: 'New project' }).click()
   await dialog.getByRole('radio', { name: 'Empty project' }).click()
   await dialog.getByLabel('Name').fill('광고 정산')

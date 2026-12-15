@@ -25,7 +25,10 @@ export function TaskBench({ taskRef, runId, seq, active }: { taskRef: string; ru
   })
 
   const send = async (text: string) => {
-    let id = room?.id
+    // 방 목록이 오기 전에 보내면 먼저 물어본다: 같은 할 일에 대화가 둘 생기지 않는다
+    const known = rooms.data ?? (await act('chat.rooms', { task: taskRef }))
+    if (!known) return undefined
+    let id = known.items.find((s) => s.kind === 'app')?.id
     if (!id) {
       const s = await act('chat.create', { task: taskRef, model: agents.data?.system_models.conversation })
       if (!s) return undefined
@@ -53,6 +56,8 @@ export function TaskBench({ taskRef, runId, seq, active }: { taskRef: string; ru
           </div>
           <div className="min-h-0 flex-1">
             <ChatPane
+              target={detail.data?.item.title ?? taskRef}
+              active={active}
               draftKey={`task:${taskRef}`}
               session={room?.id ?? null}
               view={view}

@@ -10,6 +10,7 @@ import { modelLabel } from '../../parts/models'
 import { Screen } from '../../parts/screen'
 import { shellAction } from '../../shell/actions'
 import { act, useLatest, useServerEvent } from '../../shell/data'
+import { useRoomChoices } from '../../shell/float'
 import { chatRoute, go, replace, type ScreenProps, taskRoute } from '../../shell/nav'
 import { forgetChat } from '../../shell/views'
 import { ChatPane } from './ChatPane'
@@ -17,6 +18,9 @@ import { RoomHeadActions } from './RoomHead'
 import { TaskBench } from './TaskBench'
 import { byDay, type Room, roomList } from './room-list'
 import { useSession } from './useSession'
+
+/** 「보낼 곳」 메뉴에 보일 방의 수 */
+const CHOICES = 8
 
 /** 실행 중 표시 · 턴 수가 바뀌는 이벤트 */
 const TURN_EVENTS: ReadonlySet<string> = new Set(['turn', 'done', 'error', 'closed'])
@@ -80,13 +84,14 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
         />
       </div>
     )
+  // 할 일 방을 고르지 않았으면 아래 입력은 새 할 일이다
   else
     main = (
       <EmptyState
         className="h-full"
         icon={<MessagesSquare />}
-        title={t(free ? 'chat.pick_chat' : 'chat.pick_room')}
-        description={t(free ? 'chat.pick_chat_hint' : 'chat.pick_room_hint')}
+        title={t(free ? 'chat.pick_chat' : 'shell.new_task')}
+        description={t(free ? 'chat.pick_chat_hint' : 'chat.new_task_hint')}
       />
     )
 
@@ -131,11 +136,31 @@ function RoomList({
   const days = React.useMemo(() => byDay(rooms ?? []), [rooms])
   const dayLabel = (d: string) => (d === localDay() ? t('common.today') : d === localDay(-1) ? t('chat.yesterday') : shortDate(d))
   const isOn = (s: Room) => (free ? route.session === s.id : route.task === s.task_ref)
+  const routeOf = (s: Room) => (!free && s.task_ref ? taskRoute(s.task_ref) : chatRoute(s.id))
+  // 아래 입력의 「보낼 곳」에서 고를 수 있는 방: 요즘 것부터
+  useRoomChoices(
+    active && rooms
+      ? days
+          .flatMap(([, list]) => list)
+          .slice(0, CHOICES)
+          .map((s) => ({ key: !free && s.task_ref ? `task:${s.task_ref}` : `room:${s.id}`, label: s.title ?? s.task_ref ?? t('chat.untitled'), route: routeOf(s) }))
+      : null,
+  )
 
   return (
     <aside data-tour="rooms-list" className="flex h-full w-pane-md shrink-0 flex-col border-r border-line bg-bg">
       <ScrollArea className="flex-1">
-        <div className="flex flex-col gap-2 px-2 py-2">
+        <div className="flex flex-col gap-2 px-2 pt-2 pb-float-clear">
+          {free ? null : (
+            <ListRow
+              data-testid="room-new-task"
+              className="min-h-9 py-1.5 pr-2 pl-2"
+              selected={!route.task}
+              leading={<Plus className="size-4 text-ink2" />}
+              title={t('shell.new_task')}
+              onClick={() => shellAction('new_task')}
+            />
+          )}
           {error ? <ErrorLine className="px-2" onRetry={reload} retryLabel={t('common.retry')}>{error}</ErrorLine> : null}
           {!rooms && !error ? <SkeletonList rows={6} className="px-1" /> : null}
           {rooms && !rooms.length ? <EmptyState compact title={t('chat.no_rooms')} /> : null}
@@ -159,7 +184,7 @@ function RoomList({
                       <span className="text-meta tabular-nums">{hhmm(s.last_at)}</span>
                     </>
                   }
-                  onClick={() => go(!free && s.task_ref ? taskRoute(s.task_ref) : chatRoute(s.id))}
+                  onClick={() => go(routeOf(s))}
                 />
               ))}
             </Section>
@@ -223,6 +248,8 @@ function FreeRoom({
       </div>
       <div className="mx-auto min-h-0 w-full max-w-page flex-1">
         <ChatPane
+          target={s?.title ?? t('chat.untitled')}
+          active={active}
           draftKey={`room:${id}`}
           session={id}
           view={view}

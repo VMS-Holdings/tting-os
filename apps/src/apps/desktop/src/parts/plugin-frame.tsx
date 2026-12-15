@@ -37,7 +37,7 @@ const clip = (v: unknown, n = LABEL_MAX) => String(v ?? '').slice(0, n)
 const MAX_DROP_FILES = 20
 
 /** 명령을 받는 내장 window 보기 */
-const COMMAND_VIEWS: Record<ScreenCommand, readonly string[]> = { new_task: ['today'], merge: ['list', 'board'] }
+const COMMAND_VIEWS: Record<ScreenCommand, readonly string[]> = { merge: ['list', 'board'] }
 
 /** 셸이 확인한 뒤에만 보내는 지우기 동작 */
 const CONFIRM: Partial<Record<string, MsgKey>> = { 'app.delete': 'tasks.delete_title', 'note.purge': 'note.purge_title', 'note.empty_trash': 'note.empty_trash_title' }

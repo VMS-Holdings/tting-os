@@ -49,7 +49,10 @@ use tting_os_mcp::ToolRegistry;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
-pub use live::{Kind as LiveKind, Live, entries as live_entries, next_scheduled, running_jobs};
+pub use live::{
+    Kind as LiveKind, Live, chatting as live_chats, entries as live_entries, next_scheduled,
+    running_jobs,
+};
 pub use model::{NewRun, Run};
 pub use service::{Driver, TICKET_WAIT, service, service_with};
 

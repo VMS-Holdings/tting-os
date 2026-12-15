@@ -1,9 +1,8 @@
 {
   "new_chat": "新しいチャット",
+  "new_task_hint": "下に内容を書いて送ると、ルームが開いて会話が始まります。",
   "no_rooms": "チャットがありません",
   "no_rooms_desc": "タスクごとに、AI と話すルームが 1 つできます。",
-  "pick_room": "ルームを選んでください",
-  "pick_room_hint": "タスクのルームを開くと、そのタスクの会話と Run が表示されます。",
   "yesterday": "昨日",
   "untitled": "無題のチャット",
   "terminal": "ターミナル",

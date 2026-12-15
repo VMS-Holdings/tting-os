@@ -16,8 +16,9 @@ export interface TourStep {
 
 export const TOUR_STEPS: TourStep[] = [
   { id: 'welcome', target: null, view: 'today', title: 'shell.tour_welcome_title', body: 'shell.tour_welcome_body' },
-  { id: 'today', target: 'today-composer', view: 'today', title: 'shell.tour_today_title', body: 'shell.tour_today_body' },
+  { id: 'today', target: 'today-todo', view: 'today', title: 'shell.tour_today_title', body: 'shell.tour_today_body' },
   { id: 'turn', target: 'today-turn', view: 'today', title: 'shell.tour_turn_title', body: 'shell.tour_turn_body' },
+  { id: 'float', target: 'float-composer', view: 'today', title: 'shell.tour_float_title', body: 'shell.tour_float_body' },
   { id: 'views', target: 'views', view: 'tasks', title: 'shell.tour_views_title', body: 'shell.tour_views_body' },
   { id: 'tasks', target: 'tasks-views', view: 'tasks', title: 'shell.tour_tasks_title', body: 'shell.tour_tasks_body' },
   { id: 'chatting', target: 'rooms-list', view: 'chatting', title: 'shell.tour_chatting_title', body: 'shell.tour_chatting_body' },

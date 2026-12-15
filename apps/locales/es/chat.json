@@ -1,9 +1,8 @@
 {
   "new_chat": "Nuevo chat",
+  "new_task_hint": "Escribe abajo y envía: se abre la sala y empieza el chat.",
   "no_rooms": "Aún no hay chats",
   "no_rooms_desc": "Cada tarea tiene una sala donde hablas con la IA.",
-  "pick_room": "Elige una sala",
-  "pick_room_hint": "Abre una sala de tarea para ver su chat y sus ejecuciones.",
   "yesterday": "Ayer",
   "untitled": "Chat sin título",
   "terminal": "Terminal",

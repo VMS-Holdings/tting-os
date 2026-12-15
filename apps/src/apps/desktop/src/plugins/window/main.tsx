@@ -19,8 +19,17 @@ const root = createRoot(document.getElementById('root')!)
 type State = { init: bridge.FrameInit; context: bridge.FrameContext | null; route: Route; active: boolean; tick: number }
 let state: State | null = null
 
+/** 셸이 아래에 입력을 띄워 두는 화면의 보기: 칸 안의 토스트를 그 위로 올린다 */
+const UNDER_FLOAT = ['today', 'list', 'board']
+
 function Frame({ s }: { s: State }) {
   const { theme } = useTheme()
+  const lifted = UNDER_FLOAT.includes(s.init.view ?? '')
+  React.useEffect(() => {
+    const root = document.documentElement.style
+    if (lifted) root.setProperty('--float-top', 'var(--spacing-float-clear)')
+    else root.removeProperty('--float-top')
+  }, [lifted])
   const Screen = s.init.view ? SCREEN_VIEWS[s.init.view] : undefined
   return (
     <TooltipProvider>

@@ -20,29 +20,30 @@ describe('셸 동작과 화면 명령', () => {
     expect(again).not.toHaveBeenCalled()
     off()
   })
-  it('다른 명령을 받는 화면에는 가지 않는다', () => {
-    const off = onCommand((c) => c === 'merge')
-    expect(sendCommand('new_task')).toBe(false)
+  it('받지 않겠다는 화면에는 가지 않는다', () => {
+    const off = onCommand(() => false)
+    expect(sendCommand('merge')).toBe(false)
+    const take = onCommand((c) => c === 'merge')
     expect(sendCommand('merge')).toBe(true)
     off()
+    take()
   })
   it('받는 화면이 없으면 곧바로 셸의 창을 띄우고, 기다리는 명령을 남기지 않는다', () => {
     const windows: string[] = []
-    runInPlace('new_task', false, () => windows.push('new_task'))
     runInPlace('merge', false, () => windows.push('merge'))
-    expect(windows).toEqual(['new_task', 'merge'])
+    expect(windows).toEqual(['merge'])
     const late = vi.fn(() => true)
     onCommand(late)()
     expect(late).not.toHaveBeenCalled()
   })
   it('보이는 화면이 명령을 받으면 그 화면이 하고 셸의 창은 뜨지 않는다', () => {
     const orElse = vi.fn()
-    const off = onCommand((c) => c === 'new_task')
-    runInPlace('new_task', false, orElse)
+    const off = onCommand((c) => c === 'merge')
+    runInPlace('merge', false, orElse)
     expect(orElse).not.toHaveBeenCalled()
+    off()
     runInPlace('merge', false, orElse)
     expect(orElse).toHaveBeenCalledTimes(1)
-    off()
   })
   it('스스로 받는 화면이 아직 준비되지 않았으면 기다렸다가 그 화면이 한다', () => {
     vi.useFakeTimers()
@@ -60,7 +61,7 @@ describe('셸 동작과 화면 명령', () => {
   it('스스로 받는 화면이 끝내 받지 않으면 셸의 창을 띄운다', () => {
     vi.useFakeTimers()
     const orElse = vi.fn()
-    runInPlace('new_task', true, orElse)
+    runInPlace('merge', true, orElse)
     vi.advanceTimersByTime(1000)
     expect(orElse).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1000)

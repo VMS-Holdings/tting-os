@@ -91,6 +91,5 @@
   "place": "工作位置",
   "place_none": "无项目",
   "place_new_branch": "从 {branch} 新建分支",
-  "place_branch": "分支 {branch}",
-  "composer_in": "创建到「{name}」"
+  "place_branch": "分支 {branch}"
 }

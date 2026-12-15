@@ -1,14 +1,15 @@
 // 새 할 일 · 할 일 합치기는 어느 화면에서나 그 자리에서 한다: 다른 탭 · 화면으로 옮겨 가지 않는다.
+// 새 할 일은 셸의 떠 있는 입력으로 적는다 (자리와 모양은 float.spec.ts 가 본다).
 import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 
-/** `frame`: 제목 줄이 보기 칸 안에 있다. `own`: 그 화면이 스스로 받는 명령 (나머지는 셸의 창) */
-const SCREENS: { hash: string; frame?: boolean; own?: ('new_task' | 'merge')[] }[] = [
-  { hash: 'today', frame: true, own: ['new_task'] },
-  { hash: 'tasks', own: ['merge'] },
-  { hash: 'rooms' },
-  { hash: 'rooms?task=%23T1001' },
+/** `frame`: 제목 줄이 보기 칸 안에 있다. `merge`: 합치기를 그 화면이 스스로 한다 (나머지는 셸의 창). `room`: 대화 화면은 새 할 일을 보내면 그 방이 열린다 */
+const SCREENS: { hash: string; frame?: boolean; merge?: boolean; room?: boolean }[] = [
+  { hash: 'today', frame: true },
+  { hash: 'tasks', merge: true },
+  { hash: 'rooms', room: true },
+  { hash: 'rooms?task=%23T1001', room: true },
   { hash: 'explorer?tab=archive' },
   { hash: 'note', frame: true },
   { hash: 'mail' },
@@ -51,26 +52,23 @@ for (const s of SCREENS)
 
     await buttons.getByTestId('new-task').click()
     const title = `Written on ${s.hash.split('?')[0]}`
-    if (s.own?.includes('new_task')) {
-      const composer = page.frameLocator('[data-screen="today"] iframe').getByTestId('composer-title')
-      await expect(composer).toBeFocused()
-      await expect(page.getByTestId('new-task-dialog')).toHaveCount(0)
-      await composer.fill(title)
-      await page.keyboard.press('Enter')
-      await expect(page.frameLocator('[data-screen="today"] iframe').getByTestId('today-todo')).toContainText(title)
+    const text = page.locator('[data-float-composer] textarea')
+    await expect(text).toBeFocused()
+    await expect(page.locator('[data-float-composer] [data-task-fields]').getByRole('button')).toHaveCount(3)
+    await text.fill(title)
+    await page.keyboard.press('Enter')
+    if (s.room) {
+      await expect(page).toHaveURL(/#\/rooms\?task=/)
+      await expect(page.locator('[data-tour="rooms-list"]').getByText(title)).toBeVisible()
+      await page.goto(`${APP}/#/${s.hash}`)
     } else {
-      const dialog = page.getByTestId('new-task-dialog')
-      await expect(dialog.getByTestId('composer-title')).toBeFocused()
-      await expect(dialog.locator('[data-task-fields]').getByRole('button')).toHaveCount(3)
-      await dialog.getByTestId('composer-title').fill(title)
-      await page.keyboard.press('Enter')
-      await expect(dialog).toBeHidden()
       await expect(page.getByText(`Task created: ${title}`)).toBeVisible()
+      if (s.hash === 'today') await expect(page.frameLocator('[data-screen="today"] iframe').getByTestId('today-todo')).toContainText(title)
+      expect(here(page), 'after New task').toBe(at)
     }
-    expect(here(page), 'after New task').toBe(at)
 
     await buttons.getByTestId('merge-tasks').click()
-    if (s.own?.includes('merge')) {
+    if (s.merge) {
       const board = page.frameLocator('[data-screen="tasks"] iframe')
       await expect(board.getByText('Pick two or more cards to combine')).toBeVisible()
       await expect(page.getByTestId('merge-dialog')).toHaveCount(0)
@@ -80,14 +78,14 @@ for (const s of SCREENS)
     await expect(page.locator('[data-render-error]')).toHaveCount(0)
   })
 
-test('the Explorer folder screen takes both buttons itself: the task goes into the open folder and files are picked to combine', async ({ page }) => {
+test('the Explorer folder screen: the task goes into the open folder and files are picked to combine', async ({ page }) => {
   await page.goto(`${APP}/#/explorer?key=FP-acme-web`)
   const screen = page.locator('[data-screen="explorer"]')
+  await expect(screen.locator('[data-entry="folder:F-launch"]')).toBeVisible()
   await screen.getByTestId('new-task').click()
-  const composer = screen.getByTestId('explorer-composer')
-  await expect(composer.getByTestId('composer-title')).toBeFocused()
-  await expect(page.getByTestId('new-task-dialog')).toHaveCount(0)
-  await composer.getByTestId('composer-title').fill('Written in the web folder')
+  const text = page.locator('[data-float-composer] textarea')
+  await expect(text).toBeFocused()
+  await text.fill('Written in the web folder')
   await page.keyboard.press('Enter')
   await expect(screen.locator('[data-entry-type="task"]', { hasText: 'Written in the web folder' })).toBeVisible()
   await expect(page).toHaveURL(/#\/explorer\?key=FP-acme-web$/)
@@ -128,18 +126,19 @@ test('the combine window finds tasks by name and keeps the one you choose', asyn
   await expect(board.getByText('Conversion pixel fires twice')).toHaveCount(0)
 })
 
-test('Escape closes either window and leaves the screen as it was', async ({ page }) => {
+test('Escape closes the combine window or the floating input and leaves the screen as it was', async ({ page }) => {
   await page.goto(`${APP}/#/plugins`)
   const screen = page.locator('[data-screen="plugins"]')
+  const text = page.locator('[data-float-composer] textarea')
   await screen.getByTestId('merge-tasks').click()
   await expect(page.getByTestId('merge-dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('merge-dialog')).toHaveCount(0)
   await page.keyboard.press('n')
-  await expect(page.getByTestId('new-task-dialog').getByTestId('composer-title')).toBeFocused()
+  await expect(text).toBeFocused()
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('new-task-dialog')).toHaveCount(0)
+  await expect(text).toHaveCount(0)
   await expect(page).toHaveURL(/#\/plugins$/)
 
   // 설정에서는 Esc 가 창만 닫고, 한 번 더 눌러야 설정에서 나간다
@@ -149,20 +148,20 @@ test('Escape closes either window and leaves the screen as it was', async ({ pag
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('merge-dialog')).toHaveCount(0)
   await page.keyboard.press('n')
-  await expect(page.getByTestId('new-task-dialog').getByTestId('composer-title')).toBeFocused()
+  await expect(text).toBeFocused()
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('new-task-dialog')).toHaveCount(0)
+  await expect(text).toHaveCount(0)
   await expect(page).toHaveURL(/#\/settings\?tab=models$/)
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/plugins$/)
 })
 
-test('⌘Enter in the new-task window adds the task and opens its room', async ({ page }) => {
+test('⌘Enter in the floating input adds the task and opens its room', async ({ page }) => {
   await page.goto(`${APP}/#/graph`)
   await page.frameLocator('[data-screen="graph"] iframe').getByTestId('new-task').click()
-  const dialog = page.getByTestId('new-task-dialog')
-  await dialog.getByTestId('composer-title').fill('Open this one right away')
+  const text = page.locator('[data-float-composer] textarea')
+  await text.fill('Open this one right away')
   await page.keyboard.press('Meta+Enter')
   await expect(page).toHaveURL(/#\/rooms\?task=/)
-  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('[data-float-target]')).toContainText('Open this one right away')
 })

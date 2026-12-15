@@ -1,0 +1,239 @@
+// 떠 있는 입력. 셸이 화면 자리 위에 한 번만 그린다: 오늘 · 할 일 · 대화 · Explorer 에는 늘 떠 있고, 그 밖의 화면에서는 N · 「새 할 일」로 불러낸다.
+// 새 할 일: 보내면 할 일이 생기고 적은 글이 그 할 일 대화의 첫 메시지로 고른 모델에게 간다. 방이 열려 있으면 그 방에 보낸다.
+import { Button, FloatComposer, FloatDock, FloatTarget, Kbd, Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, ModelPicker, toast } from '@tting-os/ui'
+import { ChevronDown, Plus } from 'lucide-react'
+import * as React from 'react'
+import { useT } from '../i18n'
+import { useDraft } from '../parts/draft'
+import { useDuplicates } from '../parts/duplicate'
+import { modelOptions, pickerLabels, withCurrent } from '../parts/models'
+import { mentioned, usePeople, withoutMention } from '../parts/people'
+import { AssigneeField, DueField, ProjectField } from '../parts/task-fields'
+import { act, useLatest } from './data'
+import { closeFloat, FLOAT_SCREENS, focusDone, type NewTask, startNewTask, useFloat } from './float'
+import { go, peekRoute, type Route, taskRoute } from './nav'
+import { modelReady, titleOf } from './new-task'
+import { useWorkspace } from './workspace'
+
+const NEW = 'new'
+const DRAFT = 'new-task'
+
+export function FloatInput({ route }: { route: Route }) {
+  const t = useT()
+  const f = useFloat()
+  const room = f.summoned ? null : f.room
+  const always = FLOAT_SCREENS.includes(route.screen)
+  const shown = !!room || always || f.summoned
+  const input = React.useRef<HTMLTextAreaElement>(null)
+  const [text, setText] = useDraft(room ? room.key : DRAFT)
+  const [busy, setBusy] = React.useState(false)
+  const [picked, setModel] = React.useState<string | null>(null)
+  const [assignee, setAssignee] = React.useState<string | null>(null)
+  const [due, setDue] = React.useState<string | null>(null)
+  const [project, setProject] = React.useState<string | null>(null)
+  const place = room ? null : f.place
+  React.useEffect(() => setProject(place?.project ?? null), [place?.project])
+  // 불러낸 입력은 다른 화면 · 다른 대화로 가면 닫는다 (쓰던 글은 남는다)
+  React.useEffect(() => closeFloat, [route.screen, route.screen === 'chats' ? route.session : null])
+
+  const workspace = useWorkspace()
+  const people = usePeople()
+  const agents = useLatest('agents.overview', {}, { scopes: ['agents', 'settings'] })
+  const standard = agents.data?.system_models.conversation ?? null
+  const model = room ? (room.session?.model ?? standard) : (picked ?? standard)
+  // 준비되지 않았으면 할 일만 만든다
+  const ready = modelReady(agents.data?.providers, model)
+  const title = room ? '' : titleOf(text)
+  const dup = useDuplicates(title)
+  const hint = room || assignee ? null : mentioned(title, people)
+
+  React.useEffect(() => {
+    if (f.focus !== NEW || room || !shown) return
+    input.current?.focus()
+    focusDone()
+  })
+
+  // 토스트가 입력을 가리지 않게 입력의 윗변 높이를 알린다 (@tting-os/ui Toaster)
+  const dock = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    const el = dock.current
+    const root = document.documentElement.style
+    if (!el) {
+      root.removeProperty('--float-top')
+      return
+    }
+    const tell = () => root.setProperty('--float-top', `${Math.round(window.innerHeight - el.getBoundingClientRect().top)}px`)
+    const ro = new ResizeObserver(tell)
+    ro.observe(el)
+    window.addEventListener('resize', tell)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', tell)
+      root.removeProperty('--float-top')
+    }
+  }, [shown])
+
+  const create = async (open: boolean) => {
+    const body = text.trim()
+    if (!title || busy) return
+    setBusy(true)
+    const draft: NewTask = { title, ...(body === title ? {} : { body }), ...(assignee ? { assignee } : {}), ...(due ? { due } : {}), ...(project ? { project } : {}) }
+    const item = await (place ? place.create(draft) : act('app.capture', { kind: 'task', status: 'todo', ...draft }))
+    if (!item) return setBusy(false)
+    setText('')
+    setAssignee(null)
+    setDue(null)
+    setProject(place?.project ?? null)
+    dup.reset()
+    // 모델 목록이 아직 오지 않았으면 기다렸다가 정한다
+    const known = agents.data ?? (await act('agents.overview', {}))
+    const to = picked ?? known?.system_models.conversation ?? null
+    if (to && modelReady(known?.providers, to)) {
+      const made = await act('chat.create', { task: item.ref, model: to })
+      if (made) await act('chat.send', { session: made.id, text: body })
+    }
+    setBusy(false)
+    closeFloat()
+    // 대화 화면에서는 그 자리에서 방이 열린다
+    if (open || peekRoute().screen === 'rooms') go(taskRoute(item.ref))
+    else toast(t('tasks.created', { title: item.title ?? item.ref }), { level: 'ok', onClick: () => go(taskRoute(item.ref)) })
+  }
+
+  const send = async () => {
+    const q = text.trim()
+    if (!room || !q) return
+    setText('')
+    if (!(await room.send(q))) setText(q)
+  }
+
+  if (!shown) return null
+  const choices = f.rooms
+  const current = room ? room.key : NEW
+  const label = room ? room.label : t('shell.new_task')
+  const aim = (v: string) => {
+    if (v === NEW) return startNewTask()
+    closeFloat()
+    go(choices.find((c) => c.key === v)?.route ?? peekRoute())
+  }
+  const target =
+    room || choices.length ? (
+      <Menu>
+        <MenuTrigger asChild>
+          <FloatTarget aria-label={t('shell.float_to', { name: label })} data-testid="float-target">
+            {room ? null : <Plus />}
+            <span className="truncate">{label}</span>
+            <ChevronDown />
+          </FloatTarget>
+        </MenuTrigger>
+        <MenuContent align="start" side="top" className="max-w-pane-lg" data-testid="float-targets" onCloseAutoFocus={(e) => (e.preventDefault(), input.current?.focus())}>
+          <MenuRadioGroup value={current} onValueChange={aim}>
+            <MenuRadioItem value={NEW}>{t('shell.new_task')}</MenuRadioItem>
+            {room || choices.length ? <MenuSeparator /> : null}
+            {room && !choices.some((c) => c.key === current) ? <MenuRadioItem value={current}>{room.label}</MenuRadioItem> : null}
+            {choices.map((c) => (
+              <MenuRadioItem key={c.key} value={c.key}>
+                <span className="truncate">{c.label}</span>
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        </MenuContent>
+      </Menu>
+    ) : (
+      <FloatTarget disabled data-testid="float-target">
+        <Plus />
+        <span className="truncate">{label}</span>
+      </FloatTarget>
+    )
+
+  const picker = room ? (
+    room.session && room.models ? (
+      <ModelPicker
+        className="w-auto min-w-0 shrink-0"
+        value={room.session.model ?? undefined}
+        models={modelOptions(withCurrent(room.models, room.session.model))}
+        turns={room.session.turns}
+        labels={pickerLabels(t('common.model'), t('chat.engine_locked'))}
+        aria-label={t('common.model')}
+        onChange={(m) => void act('chat.set_model', { session: room.session!.id, model: m }).then((r) => r && room.onModelChanged?.())}
+      />
+    ) : null
+  ) : model ? (
+    <ModelPicker
+      className="w-auto min-w-0 shrink-0"
+      value={model}
+      models={modelOptions(withCurrent(agents.data?.chat_models ?? [], model))}
+      labels={pickerLabels(t('common.model'))}
+      aria-label={t('common.model')}
+      onChange={setModel}
+    />
+  ) : null
+
+  return (
+    <FloatDock ref={dock} data-tour="float-composer" data-float={room ? 'room' : NEW}>
+      <FloatComposer
+        ref={input}
+        value={text}
+        onChange={setText}
+        onSubmit={(mod) => void (room ? send() : create(mod))}
+        onStop={room?.stop}
+        onEscape={() => (input.current?.blur(), f.summoned ? (closeFloat(), true) : false)}
+        busy={room?.busy}
+        disabled={busy}
+        placeholder={room ? room.placeholder : place?.label ? t('shell.float_placeholder_in', { name: place.label }) : t('shell.float_placeholder')}
+        labels={{ send: t('chat.send'), stop: t('chat.stop') }}
+        target={target}
+        top={
+          dup.banner || (agents.data && !ready) ? (
+            <>
+              {agents.data && !ready ? (
+                <div data-testid="float-no-model" className="flex min-h-7 items-center gap-2 px-1.5 text-meta text-ink2">
+                  <span className="min-w-0 flex-1 truncate">{t(room ? 'shell.float_room_no_model' : 'shell.float_no_model')}</span>
+                  <Button size="sm" variant="ghost" className="shrink-0" onClick={() => go({ screen: 'settings', tab: 'models' })}>
+                    {t('shell.usage_models')}
+                  </Button>
+                </div>
+              ) : null}
+              {dup.banner}
+            </>
+          ) : undefined
+        }
+        hint={
+          // 대화 화면에서는 Enter 로도 그 방이 열린다
+          room || route.screen === 'rooms' ? undefined : (
+            <>
+              <Kbd>⌘↵</Kbd>
+              <span>{t('shell.float_open_hint')}</span>
+            </>
+          )
+        }
+        tools={
+          <>
+            {picker}
+            {room ? null : (
+              <span data-task-fields className="flex shrink-0 items-center">
+                <AssigneeField value={assignee} onChange={setAssignee} />
+                <DueField value={due} onChange={(d) => setDue(d || null)} />
+                <ProjectField value={project} workspace={workspace} onChange={(p) => setProject(p || null)} />
+              </span>
+            )}
+            {hint ? (
+              <Button
+                size="sm"
+                variant="accent"
+                className="shrink-0"
+                data-testid="mention-suggest"
+                onClick={() => {
+                  setAssignee(hint.who.handle)
+                  setText(withoutMention(text, hint.token))
+                  input.current?.focus()
+                }}
+              >
+                {t('tasks.mention_suggest', { name: hint.who.name })}
+              </Button>
+            ) : null}
+          </>
+        }
+      />
+    </FloatDock>
+  )
+}

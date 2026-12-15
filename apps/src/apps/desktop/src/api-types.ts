@@ -608,7 +608,8 @@ export interface LiveTask {
 
 /** `app.live` 한 줄: 지금 돌고 있거나 내 답을 기다리는 것 */
 export interface LiveItem {
-  kind: 'run' | 'collect' | 'job' | 'market'
+  /** `chat`: 답하고 있는 방의 대화 (새 할 일의 첫 메시지도) */
+  kind: 'run' | 'chat' | 'collect' | 'job' | 'market'
   state: LiveKind
   title: string | null
   model: string | null

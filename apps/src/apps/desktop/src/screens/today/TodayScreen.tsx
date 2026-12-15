@@ -1,4 +1,4 @@
-// 오늘: 맨 위 할 일 입력칸, 왼쪽 「내 차례」 · 오늘 할 일 · 확인할 지식, 오른쪽 일정 · 기다리는 중 · 스크럼.
+// 오늘: 왼쪽 「내 차례」 · 오늘 할 일 · 확인할 지식, 오른쪽 일정 · 기다리는 중 · 스크럼. 새 할 일은 셸이 아래에 띄운 입력으로 적는다.
 // 처음 켰을 때는 「시작하기」 네 단계가 먼저 보인다. 보드는 할 일 탭에만 있다.
 import { Button, Card, Dot, EmptyState, ErrorLine, IconButton, ListRow, ScrollArea, Section, Segmented, SkeletonList, cn } from '@tting-os/ui'
 import { RefreshCw } from 'lucide-react'
@@ -18,7 +18,6 @@ import { pushUndoRef } from '../../shell/undo'
 import { CheckSection } from './Checks'
 import { GettingStarted } from './GettingStarted'
 import { MyTurnSection } from './MyTurn'
-import { TaskComposer } from './TaskComposer'
 import { agendaDetail, isPast, openTurns, projectName, toCheck } from './today'
 
 const POLL_MS = 30_000
@@ -79,9 +78,8 @@ export default function TodayScreen({ active }: ScreenProps) {
       }
     >
       <ScrollArea className="flex-1">
-        <div className="flex flex-col gap-5 px-6 pt-4 pb-8">
+        <div className="flex flex-col gap-5 px-6 pt-4 pb-float-clear">
           {today.error || turn.error ? <ErrorLine onRetry={reload} retryLabel={t('common.retry')}>{t('common.load_failed')}</ErrorLine> : null}
-          <TaskComposer />
           {starting ? <GettingStarted state={starting} onClose={() => void closeSetup()} /> : null}
           {bare ? null : (
             <div className="grid grid-cols-11 gap-5">
@@ -121,7 +119,7 @@ function TodoSection({ items, total, liveOf }: { items: Item[] | undefined; tota
   const t = useT()
   return (
     <Section title={t('today.todo')} count={items ? total : undefined}>
-      <Card className="p-1" data-testid="today-todo">
+      <Card className="p-1" data-tour="today-todo" data-testid="today-todo">
         {!items ? <SkeletonList rows={4} className="p-2" /> : null}
         {items && !items.length ? (
           <EmptyState

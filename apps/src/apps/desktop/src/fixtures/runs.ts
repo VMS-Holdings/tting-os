@@ -1,7 +1,7 @@
 // runs.* · preview.* 고정 자료
 import { emitLocal } from '../api'
 import type { LiveItem, LiveKind, LiveTask, PreviewComment, Run, TurnItem, TurnKind } from '../api-types'
-import { APPROVALS, push, simulateReply } from './chat-data'
+import { ANSWERING, APPROVALS, push, simulateReply } from './chat-data'
 import { connections } from './accounts'
 import { requestsIn } from './app'
 import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, taskOf, TASKS, workspaceOf } from './data'
@@ -116,6 +116,11 @@ function liveWork(workspace: string | undefined): LiveItem[] {
     run: l.run,
     route: roomOf(l),
   }))
+  for (const sid of ANSWERING) {
+    const s = SESSIONS.find((x) => x.id === sid)
+    if (!s || s.kind === 'run' || APPROVALS.get(sid)?.length) continue
+    items.push({ kind: 'chat', state: 'working', title: (s.task_id && findTask(s.task_id)?.title) || s.title, model: s.model, at: s.last_at, run: null, route: s.task_ref ? { screen: 'rooms', task: s.task_ref } : { screen: 'chats', session: sid } })
+  }
   if (!EMPTY) {
     items.push({ kind: 'collect', state: 'working', title: 'Notion', model: null, at: iso(3), run: null, route: { screen: 'graph' } })
     items.push({ kind: 'job', state: 'working', title: 'Morning summary', model: 'claude-haiku-5-5', at: iso(1), run: null, route: { screen: 'trigger', tab: 'scheduler' } })

@@ -131,9 +131,14 @@ function chat(e: ChatEvent) {
   emitLocal({ kind: 'chat', data: e })
 }
 
+/** 지금 답하고 있는 대화 (heading 「진행 중인 작업」에 뜬다) */
+export const ANSWERING = new Set<string>()
+
 /** 사용자 말에 대한 가짜 대답: 글 조각 → 도구 → Agent 하위 단계 → 끝 */
 export function simulateReply(session: string, reply: string): void {
   const sid = session
+  ANSWERING.add(sid)
+  chat({ type: 'turn', sessionId: sid })
   const tid = `t${Date.now().toString(36)}`
   const aid = `${tid}a`
   let at = 300
@@ -160,6 +165,7 @@ export function simulateReply(session: string, reply: string): void {
   for (const c of chunks) later((at += 70), () => chat({ type: 'text', sessionId: sid, text: c }))
   later((at += 200), () => {
     push(sid, 'assistant', reply)
+    ANSWERING.delete(sid)
     chat({ type: 'done', sessionId: sid, text: reply, costUsd: 0.04, isError: false, subtype: 'success', continues: false })
     emitLocal({ kind: 'changed', data: { scope: 'chat' } })
   })

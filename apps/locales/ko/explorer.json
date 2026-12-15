@@ -91,6 +91,5 @@
   "place": "일할 곳",
   "place_none": "프로젝트 없음",
   "place_new_branch": "{branch} 에서 새 브랜치",
-  "place_branch": "브랜치 {branch}",
-  "composer_in": "「{name}」에 만들어요"
+  "place_branch": "브랜치 {branch}"
 }

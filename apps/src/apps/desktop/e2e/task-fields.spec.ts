@@ -49,9 +49,10 @@ test('a task that came from outside says the original stays as it is', async ({ 
 
 test('new task: pick the fields, and @name offers a person from People', async ({ page }) => {
   await page.goto(`${APP}/#/mail`)
+  await expect(page.locator('[data-screen="mail"] [data-shell-actions]')).toBeVisible()
   await page.keyboard.press('n')
-  const dialog = page.getByTestId('new-task-dialog')
-  const title = dialog.getByTestId('composer-title')
+  const dialog = page.locator('[data-float-composer]')
+  const title = dialog.locator('textarea')
   await title.fill('@Zed nobody by that name')
   await expect(dialog.getByTestId('task-assignee')).toHaveText('Me')
   await expect(dialog.getByTestId('mention-suggest')).toHaveCount(0)
@@ -61,7 +62,7 @@ test('new task: pick the fields, and @name offers a person from People', async (
   await expect(title).toHaveValue('Send the Q1 quote')
   await expect(dialog.getByTestId('task-assignee')).toHaveText('Mike Jensen')
   await dialog.getByTestId('task-due').click()
-  await page.getByRole('button', { name: 'Today' }).click()
+  await page.getByRole('button', { name: 'Today' }).last().click()
   await title.press('Enter')
   await expect(dialog).toBeHidden()
 

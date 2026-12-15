@@ -1,9 +1,8 @@
 {
   "new_chat": "Nouvelle discussion",
+  "new_task_hint": "Écrivez ci-dessous et envoyez : le salon s’ouvre et la discussion commence.",
   "no_rooms": "Aucune discussion pour l’instant",
   "no_rooms_desc": "Chaque tâche a un salon où vous parlez avec l’IA.",
-  "pick_room": "Choisissez un salon",
-  "pick_room_hint": "Ouvrez un salon de tâche pour voir sa discussion et ses Runs.",
   "yesterday": "Hier",
   "untitled": "Discussion sans titre",
   "terminal": "Terminal",

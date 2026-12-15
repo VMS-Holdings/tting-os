@@ -134,6 +134,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
                 count={list.length}
                 onDropRef={merge.on ? undefined : onDrop(col)}
                 empty={tr('tasks.column_empty')}
+                underFloat
                 className={tab === 'all' ? undefined : 'col-span-2'}
               >
                 {list.map((it) => (
@@ -165,7 +166,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
   return (
     <ScrollArea className="h-full">
       {bar}
-      <div className="mx-auto flex max-w-page-wide flex-col gap-4 px-6 py-5">
+      <div className="mx-auto flex max-w-page-wide flex-col gap-4 px-6 pt-5 pb-float-clear">
         {(tab === 'all' ? TASK_STATUSES : [tab]).map((col) => {
           const list = shown.filter((i) => i.status === col)
           if (!list.length) return null

@@ -1,5 +1,5 @@
 //! `app.live` — heading 「진행 중인 작업」: 지금 돌고 있거나 내 답을 기다리는 것을 한 목록으로.
-//! Run · 승인(고른 workspace) + 수집 · 예약 프롬프트 작업 · Marketplace 실행(앱 전체), 그리고 다음 예약.
+//! Run · 승인 · 답하고 있는 대화(고른 workspace) + 수집 · 예약 프롬프트 작업 · Marketplace 실행(앱 전체), 그리고 다음 예약.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -46,6 +46,19 @@ fn run_item(l: &Live) -> Value {
     })
 }
 
+/// 답하고 있는 방의 대화: 새 할 일의 첫 메시지도 여기 뜬다.
+fn chat_item(l: &Live) -> Value {
+    json!({
+        "kind": "chat",
+        "state": "working",
+        "title": l.title,
+        "model": l.model,
+        "at": l.at,
+        "run": null,
+        "route": room_of(l),
+    })
+}
+
 fn job_item(kind: &str, title: &Value, v: &Value, route: Value) -> Value {
     json!({"kind": kind, "state": "working", "title": title, "model": v["model"], "at": v["at"], "run": null, "route": route})
 }
@@ -68,11 +81,17 @@ fn newest_first(items: &mut [Value]) {
 }
 
 pub(crate) async fn live(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> {
-    let mut items: Vec<Value> = tting_os_runs::live_entries(ctx, workspace)
+    let mut items: Vec<Value> = tting_os_runs::live_entries(ctx, workspace.clone())
         .await?
         .iter()
         .map(run_item)
         .collect();
+    items.extend(
+        tting_os_runs::live_chats(ctx, workspace)
+            .await?
+            .iter()
+            .map(chat_item),
+    );
     for c in collecting(ctx).await {
         let title = if c["source"].is_null() {
             &c["account"]
@@ -150,6 +169,22 @@ mod tests {
         assert_eq!(v["at"], json!(at(30)));
         let free = run_item(&live_of(LiveKind::Approval, None));
         assert_eq!(free["route"], json!({"screen": "chats", "session": "S1"}));
+    }
+
+    #[test]
+    fn a_chat_that_is_answering_is_a_working_row_that_opens_its_room() {
+        let mut l = live_of(LiveKind::Working, Some("#T1"));
+        l.run = None;
+        let v = chat_item(&l);
+        assert_eq!(v["kind"], "chat");
+        assert_eq!(v["state"], "working");
+        assert!(v["run"].is_null());
+        assert_eq!(v["route"], json!({"screen": "rooms", "task": "#T1"}));
+        l.task_ref = None;
+        assert_eq!(
+            chat_item(&l)["route"],
+            json!({"screen": "chats", "session": "S1"})
+        );
     }
 
     #[test]

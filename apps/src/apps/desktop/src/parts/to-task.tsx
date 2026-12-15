@@ -45,7 +45,6 @@ export function ToTaskDialog({
           </p>
         ) : null}
         <TaskComposer
-          dialog
           autoFocus
           initialTitle={title}
           create={async (d) => (await toTask(from, [{ ...d, ...(body ? { body } : {}) }]))?.[0]}

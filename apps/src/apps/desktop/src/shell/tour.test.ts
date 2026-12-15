@@ -27,17 +27,18 @@ describe('첫 실행 튜토리얼', () => {
     }
   })
   it('오늘에서 시작해 탭 셋을 보이고, 탭마다 그 화면을 연다', () => {
-    expect(TOUR_STEPS.slice(0, 7).map((s) => [s.id, s.view])).toEqual([
+    expect(TOUR_STEPS.slice(0, 8).map((s) => [s.id, s.view])).toEqual([
       ['welcome', 'today'],
       ['today', 'today'],
       ['turn', 'today'],
+      ['float', 'today'],
       ['views', 'tasks'],
       ['tasks', 'tasks'],
       ['chatting', 'chatting'],
       ['explorer', 'explorer'],
     ])
-    expect(TOUR_STEPS.slice(7).map((s) => s.id)).toEqual(['side', 'status', 'search', 'settings', 'help'])
-    expect(TOUR_STEPS.slice(7).every((s) => !s.view)).toBe(true)
+    expect(TOUR_STEPS.slice(8).map((s) => s.id)).toEqual(['side', 'status', 'search', 'settings', 'help'])
+    expect(TOUR_STEPS.slice(8).every((s) => !s.view)).toBe(true)
   })
   it('저장된 단계는 범위 안으로 맞춘다', () => {
     expect(clampStep(-3)).toBe(0)

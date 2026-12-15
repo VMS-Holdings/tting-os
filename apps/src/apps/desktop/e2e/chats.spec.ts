@@ -38,7 +38,7 @@ test('Chats lists free chats and terminal sessions by day, Chatting lists task r
   await expect(list(page, 'rooms').getByText('Billing SQL question')).toHaveCount(0)
   await expect(list(page, 'rooms').getByText('acme/web terminal session')).toHaveCount(0)
   await expect(rooms(page).getByTestId('new-chat')).toHaveCount(0)
-  await expect(rooms(page).getByText('Open a task room to see its chat and runs.')).toBeVisible()
+  await expect(rooms(page).getByText('Write below and send: the room opens and the chat starts.')).toBeVisible()
   await expect(rooms(page).getByRole('button', { name: 'New chat' })).toHaveCount(0)
 })
 
@@ -48,12 +48,12 @@ test('New chat starts a chat on the Chats screen and it stays in that list', asy
   await expect(page).toHaveURL(/#\/chats\?session=S/)
   await expect(chats(page).locator('[data-screen-head]')).toContainText('4 chats')
   await expect(list(page, 'chats').locator('.bg-selected')).toHaveText(/Untitled chat/)
-  const box = chats(page).locator('textarea').first()
+  const box = page.locator('[data-float-composer] textarea')
   await box.fill('What is the UTC cutoff?')
   await box.press('Enter')
-  await expect(chats(page).getByText('What is the UTC cutoff?')).toBeVisible()
+  await expect(list(page, 'chats').locator('.bg-selected')).toHaveText(/What is the UTC cutoff\?/)
   await page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio', { name: 'Chatting', exact: true }).click()
-  await expect(list(page, 'rooms').getByText('Untitled chat')).toHaveCount(0)
+  await expect(list(page, 'rooms').getByText('What is the UTC cutoff?')).toHaveCount(0)
 })
 
 test('an old address of a chat with no task opens on Chats, and a task room chat goes to Chatting', async ({ page }) => {

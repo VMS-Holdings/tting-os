@@ -43,7 +43,7 @@ export function RunList({
         </Button>
       </div>
       <ScrollArea className="flex-1">
-        <div className="flex flex-col gap-4 p-3">
+        <div className="flex flex-col gap-4 px-3 pt-3 pb-float-clear">
           {adding ? <NewRunForm taskRef={taskRef} active={active} onClose={() => setAdding(false)} onStarted={onStarted} /> : null}
           {!runs && loading ? (
             <SkeletonList rows={3} />
