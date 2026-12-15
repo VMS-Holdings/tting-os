@@ -145,7 +145,7 @@ function SkuBadges({ c }: { c: SkuCard }) {
   return (
     <div className="flex flex-wrap items-center gap-1">
       <Badge tone="neutral">{t(`market.kind.${c.skuKind}`)}</Badge>
-      {c.publisher.official ? <Badge tone="accent">{t('market.badge.official')}</Badge> : null}
+      {c.publisher.official ? <Badge tone="neutral">{t('market.badge.official')}</Badge> : null}
       {c.saleMode === 'RUN_PACK' ? <Badge tone="outline">{t('market.badge.once')}</Badge> : null}
       {c.machineTranslated ? <Badge tone="outline">{t('market.badge.translated')}</Badge> : null}
       <Badge tone="outline">{p ?? t('market.free')}</Badge>
@@ -455,7 +455,7 @@ function Mine({ active }: { active: boolean }) {
             meta={
               <>
                 {r.points !== null ? <Badge tone="outline">{t('market.points', { points: r.points })}</Badge> : null}
-                <Badge tone={r.state === 'failed' ? 'danger' : r.state === 'succeeded' ? 'accent' : 'neutral'}>{t(`market.run_state.${r.state}`)}</Badge>
+                <Badge tone={r.state === 'failed' ? 'danger' : 'neutral'}>{t(`market.run_state.${r.state}`)}</Badge>
               </>
             }
             onClick={r.artifact_refs.length ? () => void open(r) : undefined}

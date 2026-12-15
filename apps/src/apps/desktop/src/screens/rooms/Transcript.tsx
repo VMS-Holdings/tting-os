@@ -69,7 +69,7 @@ function StepLine({ m, kids, session, live }: { m: Message; kids: Map<string, Me
   const [open, setOpen] = React.useState(false)
   const children = (id && kids.get(id)) || []
   const running = background === true || (live && !done)
-  const tone: Tone = running ? 'accent' : error ? 'danger' : done ? 'ok' : 'idle'
+  const tone: Tone = running ? 'warn' : error ? 'danger' : 'idle'
   const expandable = id !== null && name !== 'Agent' && name !== 'Task'
   const t = useT()
   return (
@@ -83,7 +83,7 @@ function StepLine({ m, kids, session, live }: { m: Message; kids: Map<string, Me
       detail={expandable && open ? <TraceDetail session={session} id={id} /> : undefined}
       badge={
         <>
-          {background === null ? null : <Badge tone={background ? 'accent' : 'neutral'}>{background ? t('chat.bg_running') : t('chat.bg_done')}</Badge>}
+          {background === null ? null : <Badge>{background ? t('chat.bg_running') : t('chat.bg_done')}</Badge>}
           {children.length ? <span className="text-meta tabular-nums text-ink2">{children.length}</span> : null}
         </>
       }

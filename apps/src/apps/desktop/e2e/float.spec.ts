@@ -191,7 +191,7 @@ test('Chatting: in a room the same input talks to that room; N, + and the target
 
   // 보낼 곳 메뉴에서 방을 고르면 그 방으로 돌아간다
   await target(page).click()
-  await page.getByTestId('float-targets').getByRole('menuitemradio', { name: 'Automate ad billing report', exact: true }).click()
+  await page.getByTestId('float-targets').getByRole('menuitemradio', { name: /clean up daily aggregation query/ }).click()
   await expect(page).toHaveURL(/#\/rooms\?task=%23T1001$/)
   await target(page).click()
   await page.getByTestId('float-targets').getByRole('menuitemradio', { name: 'New task' }).click()
@@ -253,7 +253,7 @@ test('what is being typed stays when you go to another tab, to Settings and back
   await page.keyboard.press('Escape')
   await page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio', { name: 'Chatting' }).click()
   await expect(input(page)).toHaveValue('half written task')
-  await expect(float(page).getByTestId('task-due')).toContainText(/Due \d/)
+  await expect(float(page).getByTestId('task-due')).toHaveText('Due today')
   // 방의 글은 방마다 따로 남는다
   await page.goto(`${APP}/#/tasks`)
   await input(page).fill('for the new task')
@@ -352,6 +352,6 @@ test('a toast does not cover the floating input', async ({ page }) => {
   await input(page).press('Enter')
   const toast = page.getByText('Task created: Check where the toast lands')
   await expect(toast).toBeVisible()
-  const t = (await toast.boundingBox())!
-  expect(t.y + t.height).toBeLessThanOrEqual((await box(page))[1]!)
+  const top = (await box(page))[1]!
+  await expect.poll(async () => { const t = await toast.boundingBox(); return t ? t.y + t.height : 9999 }).toBeLessThanOrEqual(top)
 })

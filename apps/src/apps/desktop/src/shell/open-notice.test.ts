@@ -1,0 +1,32 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const act = vi.hoisted(() => vi.fn(async () => ({ read: 1 })))
+vi.mock('./data', () => ({ act }))
+
+import { go, peekRoute } from './nav'
+import { openNotice } from './open-notice'
+
+beforeEach(() => {
+  vi.stubGlobal('window', { location: { hash: '' }, history: { state: null, replaceState: () => {} } })
+  act.mockClear()
+  go({ screen: 'today' })
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('알림 열기 (종의 줄 · 토스트 · OS 알림)', () => {
+  it('그 화면으로 가고 읽음으로 돌린다', () => {
+    openNotice({ id: 'N2', route: { screen: 'rooms', task: '#T1001', run: 'R4002' } })
+    expect(peekRoute()).toEqual({ screen: 'rooms', task: '#T1001', run: 'R4002' })
+    expect(act).toHaveBeenCalledWith('notices.read', { id: 'N2' })
+  })
+  it('옛 주소는 옮겨 간 화면으로, 읽은 것은 다시 부르지 않는다', () => {
+    openNotice({ id: 'N4', route: { screen: 'settings', tab: 'batch' }, read: true })
+    expect(peekRoute()).toEqual({ screen: 'trigger', tab: 'scheduler' })
+    expect(act).not.toHaveBeenCalled()
+  })
+  it('갈 곳이 없으면 보던 화면에 남는다', () => {
+    openNotice({ id: 'N9', route: null })
+    expect(peekRoute()).toEqual({ screen: 'today' })
+    expect(act).toHaveBeenCalledWith('notices.read', { id: 'N9' })
+  })
+})

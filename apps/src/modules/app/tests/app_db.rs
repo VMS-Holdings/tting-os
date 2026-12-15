@@ -944,3 +944,43 @@ async fn assignee_due_and_project_are_set_changed_and_logged() {
         ]
     );
 }
+
+/// 대화 글로 찾은 방도 목록과 같은 이름이다: 할 일 방은 할 일의 제목, 자유 대화는 처음 보낸 글.
+#[tokio::test]
+async fn chat_hits_are_named_after_the_task() {
+    let (t, pool) = db_ctx().await;
+    let task = call(&t.ctx, "app.capture", json!({"title": "정산 자동화"})).await;
+    let id = task["id"].as_str().unwrap().to_string();
+    pool.write(move |tx| {
+        for (session, task, title) in [("S1", Some(&id), "어디까지"), ("S2", None, "물어볼 것")]
+        {
+            exec(
+                tx,
+                "INSERT INTO chat_sessions (id, kind, claude_session_id, task_id, date, title, started_at, last_at) VALUES (?1, 'app', ?1, ?2, '2026-12-16', ?3, ?4, ?4)",
+                params![session, task, title, Ms::now()],
+            )?;
+            exec(
+                tx,
+                "INSERT INTO chat_messages (session_id, seq, role, text, meta, at) VALUES (?1, 1, 'user', '마감 시각을 확인해 줘', '{}', ?2)",
+                params![session, Ms::now()],
+            )?;
+        }
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let found = call(
+        &t.ctx,
+        "app.search",
+        json!({"q": "마감 시각", "sections": ["chats"]}),
+    )
+    .await;
+    let mut titles: Vec<_> = found["sections"]["chats"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["title"].as_str().unwrap())
+        .collect();
+    titles.sort();
+    assert_eq!(titles, ["물어볼 것", "정산 자동화"]);
+}

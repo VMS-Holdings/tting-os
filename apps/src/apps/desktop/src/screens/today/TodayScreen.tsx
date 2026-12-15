@@ -5,10 +5,12 @@ import { RefreshCw } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
 import type { Agenda, AgendaItem, Item, LiveKind, TurnItem } from '../../api-types'
-import { getLang, hhmm, localDay, shortDate, t as tt, useT } from '../../i18n'
+import { getLang, hhmm, t as tt, useT } from '../../i18n'
+import { isOverdue } from '../../parts/due'
 import { Screen } from '../../parts/screen'
 import { ScrumEditor } from '../../parts/scrum'
 import { LiveBadge, sourceName, StatusIcon } from '../../parts/task'
+import { dueText } from '../../parts/task-fields'
 import { shellAction } from '../../shell/actions'
 import { act, useLatest, useServerEvent } from '../../shell/data'
 import { CONNECTIONS, go, type ScreenProps, taskRoute } from '../../shell/nav'
@@ -133,7 +135,6 @@ function TodoSection({ items, total, liveOf }: { items: Item[] | undefined; tota
           />
         ) : null}
         {items?.map((it) => {
-          const today = localDay()
           const where = projectName(it.project) ?? (typeof it.meta.topic === 'string' ? it.meta.topic : null)
           return (
             <ListRow
@@ -147,8 +148,8 @@ function TodoSection({ items, total, liveOf }: { items: Item[] | undefined; tota
                     {where && it.due ? <span aria-hidden>·</span> : null}
                     {it.due ? (
                       <span className="inline-flex shrink-0 items-center gap-1">
-                        {it.due < today ? <Dot tone="danger" label={t('common.overdue')} /> : null}
-                        {t('common.due', { date: it.due === today ? t('common.today') : shortDate(it.due) })}
+                        {isOverdue(it) ? <Dot tone="danger" label={t('common.overdue')} /> : null}
+                        {dueText(it.due)}
                       </span>
                     ) : null}
                   </span>

@@ -2,7 +2,7 @@
 import { emitLocal } from '../api'
 import type { AgentsOverview, RoomKind, Session } from '../api-types'
 import { APPROVALS, MESSAGES, push, simulateReply, toolMeta } from './chat-data'
-import { day, EMPTY, findTask, iso, newId, NO_MODEL, SESSIONS, workspaceOf } from './data'
+import { day, EMPTY, iso, newId, NO_MODEL, SESSIONS, taskOf, workspaceOf } from './data'
 import { sendFiles } from './files'
 import { FixtureError, type Handlers } from './types'
 
@@ -75,9 +75,9 @@ export default {
     if (task) items = items.filter((s) => s.task_ref === task || `#${s.task_id}` === task)
     else if (workspace) items = items.filter((s) => workspaceOf(s.task_id) === workspace)
     if (date) items = items.filter((s) => s.date === date)
-    return { items: [...items].sort((a, b) => b.last_at.localeCompare(a.last_at)) }
+    return { items: items.map((s) => ({ ...s, ...taskOf(s.task_id) })).sort((a, b) => b.last_at.localeCompare(a.last_at)) }
   },
-  'chat.room': ({ session: id }) => ({ ...session(id), approvals: APPROVALS.get(id) ?? [] }),
+  'chat.room': ({ session: id }) => ({ ...session(id), ...taskOf(session(id).task_id), approvals: APPROVALS.get(id) ?? [] }),
   'chat.create': ({ task, model, title }) => {
     const id = newId('S')
     const tid = task ? task.replace(/^#/, '') : null
@@ -86,8 +86,9 @@ export default {
       kind: 'app',
       task_id: tid,
       task_ref: tid ? `#${tid}` : null,
+      ...taskOf(tid),
       date: day(0),
-      title: title ?? (tid ? (findTask(tid)?.title ?? null) : null),
+      title: title ?? null,
       model: model ?? 'claude-opus-5-5',
       engine: model?.startsWith('agy:') ? 'agy' : 'claude',
       started_at: new Date().toISOString(),

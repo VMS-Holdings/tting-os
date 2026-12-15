@@ -174,7 +174,7 @@ function WatchRow({ w, reload }: { w: WatchWithTask; reload: () => void }) {
   return (
     <>
       <ListRow
-        leading={<Dot tone={w.last_error ? 'danger' : w.state === 'wait' ? 'ink' : w.state === 'done' ? 'ok' : 'idle'} pulse={w.state === 'wait' && !w.last_error} label={w.last_error ?? t(`trigger.state_${w.state}`)} />}
+        leading={<Dot tone={w.last_error ? 'danger' : w.state === 'wait' ? 'ink' : w.state === 'done' ? 'done' : 'idle'} pulse={w.state === 'wait' && !w.last_error} label={w.last_error ?? t(`trigger.state_${w.state}`)} />}
         title={
           <span className="flex items-center gap-2">
             <span className="truncate">{w.task?.title ?? w.task_id}</span>

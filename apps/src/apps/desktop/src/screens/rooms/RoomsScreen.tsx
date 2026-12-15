@@ -37,7 +37,7 @@ export function ChatsScreen(p: ScreenProps) {
 function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' }) {
   const t = useT()
   const free = kind === 'free'
-  const rooms = useLatest('chat.rooms', { kind }, { active, scopes: ['chat'] })
+  const rooms = useLatest('chat.rooms', { kind }, { active, scopes: free ? ['chat'] : ['chat', 'tasks'] })
   const runs = useLatest('runs.list', { limit: 200 }, { active, skip: free, scopes: ['tasks'] })
   useServerEvent((e) => {
     if (e.kind === 'run') runs.reload()
@@ -132,8 +132,9 @@ function RoomList({
   const ref = free ? undefined : route.task
   const task = useLatest('app.item', { ref: ref ?? '' }, { active, skip: !ref, scopes: ['tasks'] }).data?.item
   const openedAt = React.useMemo(() => new Date().toISOString(), [ref])
-  const title = task?.ref === ref ? (task?.title ?? null) : null
-  const rooms = React.useMemo(() => sessions && roomList(sessions, runs ?? [], ref ? { ref, title, at: openedAt } : null), [sessions, runs, ref, title, openedAt])
+  const mine = task?.ref === ref ? task : undefined
+  const [title, status] = [mine?.title ?? null, mine?.status ?? null]
+  const rooms = React.useMemo(() => sessions && roomList(sessions, runs ?? [], ref ? { ref, title, status, at: openedAt } : null), [sessions, runs, ref, title, status, openedAt])
   const days = React.useMemo(() => byDay(rooms ?? []), [rooms])
   const dayLabel = (d: string) => (d === localDay() ? t('common.today') : d === localDay(-1) ? t('chat.yesterday') : shortDate(d))
   const isOn = (s: Room) => (free ? route.session === s.id : route.task === s.task_ref)
@@ -181,7 +182,7 @@ function RoomList({
                   subtitle={[refLabel(s.task_ref), s.kind === 'terminal' ? t('chat.terminal') : null, modelLabel(s.model)].filter(Boolean).join(' · ')}
                   meta={
                     <>
-                      {s.busy ? <Dot tone="accent" pulse /> : null}
+                      {s.busy ? <Dot tone="warn" pulse /> : null}
                       <span className="text-meta tabular-nums">{hhmm(s.last_at)}</span>
                     </>
                   }
