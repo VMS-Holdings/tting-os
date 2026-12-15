@@ -1,15 +1,19 @@
 // Explorer 탭의 첫 화면: 프로젝트 · 폴더 · 할 일 · 보관함을 폴더와 파일 아이콘으로 본다.
-import { AlertDialog, Button, Crumbs, EmptyState, ErrorLine, MenuItem, MenuSeparator, PointMenu, Segmented, SkeletonList, toast, type Crumb } from '@tting-os/ui'
-import { FolderOpen, FolderPlus } from 'lucide-react'
+import { AlertDialog, Banner, Button, Crumbs, EmptyState, ErrorLine, MenuItem, MenuSeparator, PointMenu, Segmented, SkeletonList, toast, type Crumb } from '@tting-os/ui'
+import { FolderGit2, FolderOpen, FolderPlus } from 'lucide-react'
 import * as React from 'react'
-import type { FolderRow, Item, TaskStatus } from '../../api-types'
+import { revealPath } from '../../api'
+import type { FolderRow, Item, ProjectInfo, TaskStatus } from '../../api-types'
 import { useT } from '../../i18n'
 import { ScreenHeader } from '../../parts/screen-header'
 import { statusLabel } from '../../parts/task'
+import { tildePath } from '../../parts/place'
+import { shellAction } from '../../shell/actions'
 import { act, useLatest } from '../../shell/data'
 import { go, taskRoute, type Route, type ScreenProps } from '../../shell/nav'
 import { pushUndo } from '../../shell/undo'
 import { useWorkspace } from '../../shell/workspace'
+import { useSettings } from '../settings/useSettings'
 import { FolderDialogs, type FolderDialog, type FolderOps } from './dialogs'
 import { containerKey, isGrouped, isOpen, locOf, Model, type Dir, type Entry, type Loc, type Place } from './model'
 import { currentDrag, IconsView, ListView, onKeys, type Drag, type DropTarget, type SystemCounts } from './views'
@@ -40,6 +44,8 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   const notes = useLatest('note.tree', {}, { active, scopes: ['note', 'notes'] })
   const mail = useLatest('mail.list', {}, { active, scopes: ['outputs'] })
   const people = useLatest('app.people', {}, { active, scopes: ['people'] })
+  const projectList = useLatest('projects.list', {}, { active, scopes: ['projects'] })
+  const paths = useSettings().data?.paths
   const [mode, setMode] = React.useState<ViewMode>(storedView)
   const [selected, setSelected] = React.useState<string | null>(null)
   const [menu, setMenu] = React.useState<MenuAt | null>(null)
@@ -52,6 +58,10 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
     [tree.data, tasks.data],
   )
   const loc = React.useMemo(() => (m ? m.resolve(locOf(route)) : locOf(route)), [m, route])
+  const projects = React.useMemo(
+    () => new Map<string, ProjectInfo>((projectList.data?.items ?? []).flatMap((w) => w.projects.map((p) => [p.ref, p] as const))),
+    [projectList.data],
+  )
   const locKey = `${loc.view}:${loc.folder ?? ''}`
   React.useEffect(() => setSelected(null), [locKey])
   const mover = React.useRef<(dir: Dir) => string | null>(() => null)
@@ -172,6 +182,22 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
       label: t('common.delete'),
       run: () => void act('folders.delete', { id: f.id }).then(reload),
     })
+  const renameProject = async (f: FolderRow, next: string) => {
+    if (!f.project || next === f.name) return true
+    const ok = await act('projects.rename', { project: f.project, name: next })
+    return done(ok, t('explorer.done_renamed', { name: next }), ok ? () => act('projects.rename', { project: ok.ref, name: f.name }) : undefined)
+  }
+  const deleteProject = (f: FolderRow) => {
+    const project = f.project
+    if (!project) return
+    const trash = paths ? `${tildePath(paths.workspace, paths.home)}/${tree.data?.workspace ?? ''}/.trash` : '.trash'
+    setConfirm({
+      title: t('explorer.confirm_delete_project', { name: name(f) }),
+      body: t('explorer.confirm_delete_project_body', { path: trash }),
+      label: t('common.delete'),
+      run: () => void act('projects.delete', { project }).then((ok) => (reload(), ok && toast(t('explorer.project_deleted', { name: name(f) }), { level: 'ok' }))),
+    })
+  }
   const deleteTask = (task: Item) => setConfirm({ title: t('tasks.delete_title'), label: t('common.delete'), run: () => void act('app.delete', { ref: task.ref }).then(reload) })
 
   const kindFor = async (kind: string, fresh: string | null, emoji: string | null) =>
@@ -183,6 +209,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
       const made = await act('folders.create', { parent_id: parent, kind: k, name: folderName, emoji: fresh ? null : emoji })
       return done(made, t('explorer.done_created', { name: folderName }), made ? () => act('folders.delete', { id: made.id }) : undefined)
     },
+    renameProject,
     rename: async (f, next) => {
       if (next === f.name) return true
       const ok = await act('folders.update', { id: f.id, name: next })
@@ -288,6 +315,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
     archive: m.archive().tasks.length,
   }
   const canCreate = loc.view === 'folder'
+  const atTop = canCreate && loc.folder === null
   const openMenu = (e: React.MouseEvent, entry: Entry | null) => {
     e.preventDefault()
     e.stopPropagation()
@@ -301,13 +329,14 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
     loc,
     entries,
     counts,
+    projects,
     selected,
     over,
     onSelect: setSelected,
     onOpen: open,
     onUp: up,
     onMenu: openMenu,
-    onRename: (f: FolderRow) => f.kind !== 'project' && !f.archived_at && setDialog({ kind: 'rename', folder: f }),
+    onRename: (f: FolderRow) => !f.archived_at && setDialog({ kind: f.kind === 'project' ? 'rename_project' : 'rename', folder: f }),
     onArchive: (e: Entry) => {
       if (loc.view === 'archive') return
       if (e.type === 'task') void closeTask(e.task, 'finish')
@@ -337,9 +366,29 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
               <FolderPlus />
               {t('explorer.new_folder')}
             </Button>
+            {atTop ? (
+              <Button onClick={() => shellAction('new_project')} data-testid="new-project">
+                <FolderGit2 />
+                {t('explorer.new_project')}
+              </Button>
+            ) : null}
           </>
         }
       />
+      {atTop && projectList.data && projects.size === 0 ? (
+        <div className="px-6 pt-3">
+          <Banner
+            title={t('explorer.no_project_title')}
+            actions={
+              <Button size="sm" onClick={() => shellAction('new_project')}>
+                {t('explorer.new_project')}
+              </Button>
+            }
+          >
+            {t('explorer.no_project_desc')}
+          </Banner>
+        </div>
+      ) : null}
       <div ref={body} tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none" data-tour="explorer" onContextMenu={(e) => openMenu(e, null)} onKeyDown={(e) => onKeys(e, shared)}>
         {entries.length === 0 ? (
           <EmptyState
@@ -361,6 +410,11 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
             m={m}
             onOpen={open}
             onNew={() => setDialog({ kind: 'new', parent: loc.folder })}
+            onNewProject={atTop ? () => shellAction('new_project') : undefined}
+            project={menu.entry?.type === 'folder' && menu.entry.folder.project ? projects.get(menu.entry.folder.project) : undefined}
+            onReveal={(p) => void revealPath(p.work_dir)}
+            onRetry={(p) => void act('projects.sync', { project: p.ref }).then(() => projectList.reload())}
+            onDeleteProject={deleteProject}
             onDialog={setDialog}
             onTop={(e) => (e.type === 'folder' ? void moveFolder(e.folder, null) : e.type === 'task' ? void placeTask(e.task, null) : undefined)}
             onArchiveFolder={archiveFolder}
@@ -370,7 +424,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
           />
         </PointMenu>
       ) : null}
-      <FolderDialogs dialog={dialog} m={m} ops={ops} onClose={() => setDialog(null)} />
+      <FolderDialogs dialog={dialog} m={m} ops={ops} projects={projects} onClose={() => setDialog(null)} />
       {confirm ? (
         <AlertDialog
           open
@@ -393,6 +447,11 @@ function EntryMenu({
   m,
   onOpen,
   onNew,
+  onNewProject,
+  project,
+  onReveal,
+  onRetry,
+  onDeleteProject,
   onDialog,
   onTop,
   onArchiveFolder,
@@ -405,6 +464,12 @@ function EntryMenu({
   m: Model
   onOpen: (e: Entry) => void
   onNew: () => void
+  onNewProject?: () => void
+  /** 고른 것이 project 폴더일 때 그 project */
+  project?: ProjectInfo
+  onReveal: (p: ProjectInfo) => void
+  onRetry: (p: ProjectInfo) => void
+  onDeleteProject: (f: FolderRow) => void
   onDialog: (d: FolderDialog) => void
   onTop: (e: Entry) => void
   onArchiveFolder: (f: FolderRow) => void
@@ -415,10 +480,18 @@ function EntryMenu({
   const t = useT()
   if (!entry)
     return (
-      <MenuItem onSelect={onNew}>
-        <FolderPlus />
-        {t('explorer.new_folder')}
-      </MenuItem>
+      <>
+        <MenuItem onSelect={onNew}>
+          <FolderPlus />
+          {t('explorer.new_folder')}
+        </MenuItem>
+        {onNewProject ? (
+          <MenuItem onSelect={onNewProject}>
+            <FolderGit2 />
+            {t('explorer.new_project')}
+          </MenuItem>
+        ) : null}
+      </>
     )
   if (loc.view === 'archive')
     return (
@@ -447,17 +520,26 @@ function EntryMenu({
   }
   if (entry.type !== 'folder') return <MenuItem onSelect={() => onOpen(entry)}>{t('explorer.menu_open')}</MenuItem>
   const f = entry.folder
-  const project = f.kind === 'project'
+  const isProject = f.kind === 'project'
   return (
     <>
       <MenuItem onSelect={() => onOpen(entry)}>{t('explorer.menu_open')}</MenuItem>
       <MenuItem onSelect={() => onDialog({ kind: 'new', parent: f.id })}>{t('explorer.new_folder')}</MenuItem>
       <MenuSeparator />
-      {project ? null : <MenuItem onSelect={() => onDialog({ kind: 'rename', folder: f })}>{t('explorer.menu_rename')}</MenuItem>}
+      <MenuItem onSelect={() => onDialog({ kind: isProject ? 'rename_project' : 'rename', folder: f })}>{t('explorer.menu_rename')}</MenuItem>
       <MenuItem onSelect={() => onDialog({ kind: 'emoji', folder: f })}>{t('explorer.menu_emoji')}</MenuItem>
-      {project ? null : <MenuItem onSelect={() => onDialog({ kind: 'kind', folder: f })}>{t('explorer.menu_kind')}</MenuItem>}
+      {isProject ? null : <MenuItem onSelect={() => onDialog({ kind: 'kind', folder: f })}>{t('explorer.menu_kind')}</MenuItem>}
       <MenuItem onSelect={() => onDialog({ kind: 'info', folder: f })}>{t('explorer.menu_info')}</MenuItem>
-      {project ? null : (
+      {isProject ? (
+        <>
+          {project ? <MenuItem onSelect={() => onReveal(project)}>{t('explorer.menu_reveal')}</MenuItem> : null}
+          {project && (project.state === 'failed' || project.state === 'missing') ? <MenuItem onSelect={() => onRetry(project)}>{t('explorer.menu_retry')}</MenuItem> : null}
+          <MenuSeparator />
+          <MenuItem danger onSelect={() => onDeleteProject(f)}>
+            {t('explorer.menu_delete_project')}
+          </MenuItem>
+        </>
+      ) : (
         <>
           <MenuSeparator />
           {f.parent_id ? <MenuItem onSelect={() => onTop(entry)}>{t('explorer.menu_to_top')}</MenuItem> : null}

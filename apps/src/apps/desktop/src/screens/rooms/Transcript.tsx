@@ -4,6 +4,8 @@ import { Bot, FileCode, Search, Terminal, Wrench } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
 import type { Approval, Message } from '../../api-types'
+import { runRequestTask } from '../../parts/place'
+import { WorkPlaceLine } from '../../parts/work-place'
 import { hhmm, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { stepOf, traceView } from './steps'
@@ -171,7 +173,7 @@ export function Transcript({
         <ApprovalCard
           key={a.request_id}
           tool={a.tool}
-          description={a.description ?? undefined}
+          description={<ApprovalText approval={a} />}
           input={JSON.stringify(a.input ?? {}, null, 2)}
           labels={{ title: t('chat.approval_title'), allow: t('chat.allow'), deny: t('chat.deny') }}
           onAllow={() => void act('chat.approve', { session, request_id: a.request_id, allow: true }).then(onAnswered)}
@@ -189,6 +191,18 @@ export function Transcript({
           {t('chat.thinking')}
         </div>
       ) : null}
+    </div>
+  )
+}
+
+/** 승인 카드 글. 새 Run 을 청하는 것이면 그 Run 이 일할 곳을 함께 보인다 */
+function ApprovalText({ approval }: { approval: Approval }) {
+  const task = runRequestTask(approval.tool, approval.input)
+  if (!approval.description && !task) return null
+  return (
+    <div className="flex flex-col gap-1.5">
+      {approval.description}
+      {task ? <WorkPlaceLine task={task} /> : null}
     </div>
   )
 }

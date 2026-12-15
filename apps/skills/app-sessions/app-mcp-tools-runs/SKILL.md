@@ -65,7 +65,7 @@ Issue title.
 Issue body (goal · scope · done state). Do not include secrets.
 
 ## run_workspace
-Gets a code working folder: leaves the project's `git/main` original untouched and creates a `git/runs/<run>` worktree based on `origin/<default branch>`. Works only for projects listed in `config.yml` `workspaces[].projects[]` that have git. Do every edit·command in the returned path, using absolute paths.
+Gets a code working folder: leaves the project's `git/main` original untouched and creates a `git/runs/<run>` worktree based on `origin/<default branch>`. Works only for projects listed in `config.yml` `workspaces[].projects[]` that have git. If this Run already started in that worktree (its task has the project), returns the same folder and renames its branch to `branch`. Do every edit·command in the returned path, using absolute paths.
 
 ## run_workspace.args.run
 This Run's id.

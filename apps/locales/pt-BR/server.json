@@ -182,5 +182,12 @@
   "error.folder_project_fixed": "Esta é uma pasta de projeto. Não pode ser alterada assim.",
   "error.folder_not_found": "Essa pasta não existe mais.",
   "error.folder_not_empty": "Só é possível excluir uma pasta vazia ou arquivada.",
-  "error.plugin_superseded": "{id} agora faz parte do app, então não é mais instalado nem ativado."
+  "error.plugin_superseded": "{id} agora faz parte do app, então não é mais instalado nem ativado.",
+  "error.invalid_name": "Use letras, dígitos, espaços, - _ . no nome, começando por letra ou dígito (até 64): {name}",
+  "error.project_exists": "Já existe um projeto chamado {name} neste workspace.",
+  "error.project_folder_exists": "Já existe uma pasta aí: {path}",
+  "error.project_url_empty": "Digite o endereço git.",
+  "error.project_folder_missing": "Essa pasta não existe: {path}",
+  "error.project_folder_inside": "Escolha uma pasta fora da pasta de configuração do tting-os: {path}",
+  "error.project_busy": "O projeto {project} está em uso: há um Run rodando ou a pasta está sendo preparada. Tente de novo depois."
 }

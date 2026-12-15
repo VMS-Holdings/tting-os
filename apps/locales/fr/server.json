@@ -182,5 +182,12 @@
   "error.folder_project_fixed": "C'est un dossier de projet. Il ne peut pas être modifié ainsi.",
   "error.folder_not_found": "Ce dossier n'existe plus.",
   "error.folder_not_empty": "Seul un dossier vide ou archivé peut être supprimé.",
-  "error.plugin_superseded": "{id} fait désormais partie de l'application : il n'est plus installé ni activé."
+  "error.plugin_superseded": "{id} fait désormais partie de l'application : il n'est plus installé ni activé.",
+  "error.invalid_name": "Utilisez des lettres, chiffres, espaces, - _ . pour le nom, en commençant par une lettre ou un chiffre (64 au plus) : {name}",
+  "error.project_exists": "Un projet nommé {name} existe déjà dans ce workspace.",
+  "error.project_folder_exists": "Un dossier existe déjà à cet endroit : {path}",
+  "error.project_url_empty": "Saisissez l'adresse git.",
+  "error.project_folder_missing": "Ce dossier n'existe pas : {path}",
+  "error.project_folder_inside": "Choisissez un dossier en dehors du dossier de configuration de tting-os : {path}",
+  "error.project_busy": "Le projet {project} est en cours d'utilisation : un Run tourne ou son dossier est en préparation. Réessayez ensuite."
 }

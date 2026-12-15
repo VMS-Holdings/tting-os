@@ -105,6 +105,30 @@ pub fn reveal_in_file_manager(p: &Path) -> AppResult<()> {
     open::that_detached(&target).map_err(AppError::internal)
 }
 
+/// OS 의 폴더 고르기 창을 띄운다. 고르지 않고 닫으면 `None`. 창이 없는 환경(Linux 에 zenity 없음)도 `None`.
+pub fn pick_folder() -> Option<PathBuf> {
+    let (bin, args): (&str, &[&str]) = if cfg!(target_os = "macos") {
+        (
+            "/usr/bin/osascript",
+            &["-e", "POSIX path of (choose folder)"],
+        )
+    } else if cfg!(windows) {
+        (
+            "powershell",
+            &[
+                "-NoProfile",
+                "-Command",
+                "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }",
+            ],
+        )
+    } else {
+        ("zenity", &["--file-selection", "--directory"])
+    };
+    let out = std::process::Command::new(bin).args(args).output().ok()?;
+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !path.is_empty()).then(|| PathBuf::from(path))
+}
+
 /// 현재 사용자만 읽고 쓰게 한다. Unix 는 파일 0600 · 폴더 0700.
 /// Windows 는 사용자 프로필 아래 파일이 기본으로 그 사용자에게만 열려 있어 따로 바꾸지 않는다.
 pub fn set_private_permissions(p: &Path) -> AppResult<()> {

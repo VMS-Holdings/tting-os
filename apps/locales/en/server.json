@@ -182,5 +182,12 @@
   "error.folder_project_fixed": "This is a project folder. It cannot be changed this way.",
   "error.folder_not_found": "That folder no longer exists.",
   "error.folder_not_empty": "Only an empty or archived folder can be deleted.",
-  "error.plugin_superseded": "{id} is now part of the app, so it is no longer installed or turned on."
+  "error.plugin_superseded": "{id} is now part of the app, so it is no longer installed or turned on.",
+  "error.invalid_name": "Use letters, digits, spaces, - _ . for the name, starting with a letter or digit (up to 64): {name}",
+  "error.project_exists": "A project named {name} is already in this workspace.",
+  "error.project_folder_exists": "A folder is already there: {path}",
+  "error.project_url_empty": "Enter the git address.",
+  "error.project_folder_missing": "There is no such folder: {path}",
+  "error.project_folder_inside": "Choose a folder outside the tting-os setup folder: {path}",
+  "error.project_busy": "Project {project} is in use: a Run is going or its folder is being prepared. Try again when it is done."
 }

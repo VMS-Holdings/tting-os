@@ -32,14 +32,32 @@ const row = (id: string, name: string, o: Partial<Row> = {}): Row => ({
   ...o,
 })
 
+const projectRow = (ws: string, name: string) => row(`FP-${ws}-${name}`, name, { workspace: ws, kind: 'project', project: `${ws}/${name}` })
+
 const folders: Row[] = [
-  ...WORKSPACES.flatMap((w) => w.projects.map((p) => row(`FP-${w.name}-${p.name}`, p.name, { workspace: w.name, kind: 'project', project: `${w.name}/${p.name}` }))),
+  ...WORKSPACES.flatMap((w) => w.projects.map((p) => projectRow(w.name, p.name))),
   row('F-launch', 'Q1 launch', { kind: 'epic', project: 'acme/web', parent_id: 'FP-acme-web' }),
   row('F-reading', 'Reading list', { emoji: '📚' }),
   row('F-sprint41', 'Sprint 41', { kind: 'sprint', archived_at: NOW - 3 * DAY }),
 ]
 const links = new Map<string, string>([['T1002', 'F-launch']])
 const cells: { workspace: string; container: string; entry: string; x: number; y: number }[] = []
+
+/** 설정의 project 마다 project 폴더 하나 (서버 `sync_projects` 와 같다) */
+function syncProjects(ws: string): void {
+  const refs = (WORKSPACES.find((w) => w.name === ws)?.projects ?? []).map((p) => ({ ref: `${ws}/${p.name}`, name: p.name }))
+  for (const p of refs) {
+    const f = folders.find((x) => x.workspace === ws && x.kind === 'project' && x.project === p.ref)
+    if (f) (f.archived_at = null), (f.name = p.name)
+    else folders.push(projectRow(ws, p.name))
+  }
+  for (const f of folders) if (f.workspace === ws && f.kind === 'project' && !f.archived_at && !refs.some((p) => p.ref === f.project)) f.archived_at = Date.now()
+}
+
+/** project 이름이 바뀌면 그 폴더와 아래 폴더가 새 참조를 따른다 */
+export function retargetFolders(from: string, to: string): void {
+  for (const f of folders) if (f.project === from) f.project = to
+}
 
 const get = (id: string): Row => {
   const f = folders.find((x) => x.id === id)
@@ -64,6 +82,7 @@ const retag = (taskIds: string[], project: string | null) => {
 export default {
   'folders.tree': ({ workspace }) => {
     const ws = workspace ?? WORKSPACES[0]!.name
+    syncProjects(ws)
     const mine = folders.filter((f) => f.workspace === ws)
     const ids = new Set(mine.map((f) => f.id))
     return {

@@ -1,0 +1,85 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const APP = 'http://127.0.0.1:4803'
+const open = (page: Page, hash = 'explorer') => page.goto(`${APP}/#/${hash}`)
+const screen = (page: Page) => page.locator('[data-screen="explorer"]')
+const folder = (page: Page, name: string | RegExp) => screen(page).locator('[data-entry-type="folder"]', { hasText: name })
+
+test('a new project from a git address: the name comes from the address and the folder shows while it downloads', async ({ page }) => {
+  await open(page)
+  await page.getByTestId('new-project').click()
+  const dialog = page.getByTestId('new-project-dialog')
+  await expect(dialog.getByRole('radio', { name: 'Git address' })).toBeChecked()
+  await expect(dialog.getByRole('button', { name: 'Create' })).toBeDisabled()
+  await dialog.getByLabel('Git address').fill('https://github.com/acme/landing.git')
+  await expect(dialog.getByLabel('Name')).toHaveValue('landing')
+  await expect(dialog.getByTestId('project-where')).toHaveText('Kept in ~/.tting/workspace/acme/project/landing')
+  await dialog.getByRole('button', { name: 'Create' }).click()
+  await expect(folder(page, 'landing')).toContainText('Getting ready…')
+  await expect(folder(page, 'landing')).toContainText('Empty')
+})
+
+test('a folder on this computer and an empty project', async ({ page }) => {
+  await open(page)
+  await page.getByTestId('new-project').click()
+  const dialog = page.getByTestId('new-project-dialog')
+  await dialog.getByRole('radio', { name: 'Folder on this computer' }).click()
+  await dialog.getByLabel('Folder').fill('/Users/alex/code/ads-api/')
+  await expect(dialog.getByLabel('Name')).toHaveValue('ads-api')
+  await dialog.getByLabel('Name').fill('Ads API')
+  await dialog.getByRole('button', { name: 'Create' }).click()
+  await expect(folder(page, 'Ads API')).toBeVisible()
+
+  await screen(page).locator('[data-tour="explorer"]').click({ button: 'right', position: { x: 700, y: 520 } })
+  await page.getByRole('menuitem', { name: 'New project' }).click()
+  await dialog.getByRole('radio', { name: 'Empty project' }).click()
+  await dialog.getByLabel('Name').fill('광고 정산')
+  await dialog.getByRole('button', { name: 'Create' }).click()
+  await expect(folder(page, '광고 정산')).toContainText('Empty')
+  await folder(page, '광고 정산').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Info' }).click()
+  await expect(page.getByRole('dialog')).toContainText('/Users/alex/.tting/workspace/acme/project/광고 정산/files')
+})
+
+test('a project is renamed and deleted from its folder; its tasks stay', async ({ page }) => {
+  await open(page)
+  await folder(page, 'audience').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Rename' }).click()
+  await page.getByRole('dialog').getByLabel('Name').fill('segments')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await expect(folder(page, 'segments')).toContainText('1 task')
+  await expect(folder(page, 'audience')).toHaveCount(0)
+
+  await folder(page, 'segments').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Delete project' }).click()
+  const confirm = page.getByRole('alertdialog')
+  await expect(confirm).toContainText('~/.tting/workspace/acme/.trash')
+  await confirm.getByRole('button', { name: 'Delete' }).click()
+  await expect(folder(page, 'segments')).toHaveCount(0)
+  await screen(page).locator('[data-entry="group:active"]').dblclick()
+  await expect(screen(page).locator('[data-entry="task:T1015"]')).toBeVisible()
+})
+
+test('the room head, the new-run card and the run show where the work happens', async ({ page }) => {
+  await open(page, 'rooms?task=%23T1001')
+  const room = page.locator('[data-screen="rooms"]')
+  const places = room.getByTestId('work-place')
+  await expect(places.first()).toHaveAttribute('data-kind', 'git')
+  await expect(places.first()).toContainText('Works in')
+  await expect(places.first()).toContainText('ads-billing')
+  await expect(places.first()).toContainText('new branch from main')
+  await expect(places.first()).toHaveAttribute('title', '/Users/alex/.tting/workspace/acme/project/ads-billing/git')
+  await expect(room.getByText('run_request').locator('xpath=../..').getByTestId('work-place')).toContainText('ads-billing')
+
+  await room.getByTestId('new-run').click()
+  await expect(room.locator('#run-spec').locator('xpath=../..').getByTestId('work-place')).toContainText('new branch from main')
+
+  await open(page, 'rooms?task=%23T1001&run=R4001')
+  const run = room.getByTestId('work-place').filter({ hasText: 'branch run/daily-settlement' })
+  await expect(run).toHaveAttribute('title', /ads-billing\/git\/runs\/r4001$/)
+
+  await open(page, 'rooms?task=%23T1003')
+  await expect(room.getByTestId('work-place').first()).toHaveAttribute('data-kind', 'home')
+  await expect(room.getByTestId('work-place').first()).toContainText('No project')
+  await expect(room.getByTestId('work-place').first()).toContainText('~/.tting/workspace')
+})

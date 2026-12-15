@@ -2,9 +2,10 @@
 import { Card, CountBadge, FileGlyph, FolderGlyph, IconGrid, IconTile, ListRow, iconCell, type FileTone } from '@tting-os/ui'
 import { Archive, Mail, NotebookPen, Users } from 'lucide-react'
 import * as React from 'react'
-import type { FolderRow, FolderTree, TaskStatus } from '../../api-types'
+import type { FolderRow, FolderTree, ProjectInfo, TaskStatus } from '../../api-types'
 import { ago, useT, type MsgKey } from '../../i18n'
 import { StatusIcon, statusLabel } from '../../parts/task'
+import { projectStateKey } from '../../parts/place'
 import { kindLabel } from './dialogs'
 import { containerKey, isOpen, layout, step, type Cell, type Dir, type Entry, type Loc, type Model, type SystemId } from './model'
 
@@ -26,6 +27,8 @@ interface Shared {
   loc: Loc
   entries: Entry[]
   counts: SystemCounts
+  /** project 참조 → 받은 상태 · 작업 폴더 */
+  projects: Map<string, ProjectInfo>
   selected: string | null
   over: string | null
   onSelect: (key: string | null) => void
@@ -66,7 +69,7 @@ interface Look {
   updated: string | null
 }
 
-function useLook(m: Model, counts: SystemCounts): (e: Entry) => Look {
+function useLook(m: Model, counts: SystemCounts, projects: Map<string, ProjectInfo>): (e: Entry) => Look {
   const t = useT()
   return (e) => {
     if (e.type === 'task') {
@@ -104,9 +107,10 @@ function useLook(m: Model, counts: SystemCounts): (e: Entry) => Look {
     const under = m.tasksUnder(f.id)
     const open = under.filter(isOpen).length
     const kind = kindLabel(m, f.kind, t)
+    const waiting = f.kind === 'project' && f.project ? projectStateKey(projects.get(f.project)?.state ?? 'ready') : null
     return {
       label: f.name,
-      sub: open ? t('explorer.sub_tasks', { n: open }) : f.kind === 'folder' || f.kind === 'project' ? t('explorer.sub_empty') : kind,
+      sub: waiting ? t(waiting) : open ? t('explorer.sub_tasks', { n: open }) : f.kind === 'folder' || f.kind === 'project' ? t('explorer.sub_empty') : kind,
       kind,
       glyph: (small) => (small && m.emojiOf(f) ? <Mark>{m.emojiOf(f)}</Mark> : <FolderGlyph small={small} mark={m.emojiOf(f)} />),
       review: under.filter((x) => x.status === 'in_review').length,
@@ -165,7 +169,7 @@ export function onKeys(e: React.KeyboardEvent, p: Keys) {
 }
 
 export function IconsView(p: Shared & { saved: FolderTree['cells']; onCell: (entry: string, x: number, y: number) => void }) {
-  const look = useLook(p.m, p.counts)
+  const look = useLook(p.m, p.counts, p.projects)
   const container = containerKey(p.loc)
   const saved = React.useMemo(() => new Map(p.saved.filter((c) => c.container === container).map((c) => [c.entry, { x: c.x, y: c.y }])), [p.saved, container])
   const wrap = React.useRef<HTMLDivElement>(null)
@@ -229,7 +233,7 @@ export function IconsView(p: Shared & { saved: FolderTree['cells']; onCell: (ent
 }
 
 export function ListView(p: Shared) {
-  const look = useLook(p.m, p.counts)
+  const look = useLook(p.m, p.counts, p.projects)
   const t = useT()
   const keys = p.entries.map((e) => e.key)
   p.mover.current = (dir) => {

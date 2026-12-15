@@ -43,8 +43,6 @@ static SAFE_BRANCH: LazyLock<Regex> =
 static PR_URL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/\d+/?$").expect("pr re")
 });
-static SAFE_REPO: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$").expect("repo re"));
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Question {
@@ -98,11 +96,8 @@ pub fn check_branch(b: &str) -> AppResult<()> {
 
 /// project 참조 `'{workspace}/{project}'`. 두 이름 모두 폴더 이름으로 쓸 수 있어야 한다.
 pub fn check_project(r: &str) -> AppResult<()> {
-    let ok = tting_os_config::split_project_ref(r).is_some_and(|(w, p)| {
-        [w, p]
-            .iter()
-            .all(|x| SAFE_REPO.is_match(x) && !x.contains(".."))
-    });
+    let ok = tting_os_config::split_project_ref(r)
+        .is_some_and(|(w, p)| tting_os_config::valid_name(w) && tting_os_config::valid_name(p));
     if ok {
         Ok(())
     } else {
@@ -210,6 +205,7 @@ mod tests {
         assert!(check_pr_url("https://github.com/o/r/issues/12").is_err());
         assert!(check_pr_url("http://github.com/o/r/pull/1").is_err());
         assert!(check_project("acme/ads-api").is_ok());
+        assert!(check_project("우리 팀/광고 정산").is_ok());
         assert!(check_project("ads-api").is_err());
         assert!(check_project("acme/../etc").is_err());
         assert!(check_project("../x/y").is_err());

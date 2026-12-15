@@ -98,6 +98,14 @@ impl Paths {
     pub fn project_dir(&self, workspace: &str, project: &str) -> PathBuf {
         self.workspace_dir(workspace).join("project").join(project)
     }
+    /// git 이 없는 project 의 작업 파일 (빈 프로젝트 · 가져온 폴더).
+    pub fn project_files_dir(&self, workspace: &str, project: &str) -> PathBuf {
+        self.project_dir(workspace, project).join("files")
+    }
+    /// 지운 project 폴더가 가는 곳 (`{시각}-{이름}/`).
+    pub fn workspace_trash_dir(&self, workspace: &str) -> PathBuf {
+        self.workspace_dir(workspace).join(".trash")
+    }
     pub fn project_git_main(&self, workspace: &str, project: &str) -> PathBuf {
         self.project_dir(workspace, project)
             .join("git")

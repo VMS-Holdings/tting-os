@@ -77,6 +77,27 @@ impl Config {
     }
 }
 
+pub const NAME_MAX_CHARS: usize = 64;
+const RESERVED_NAMES: [&str; 6] = ["con", "prn", "aux", "nul", "com1", "lpt1"];
+
+/// workspace · project 이름은 폴더 이름이 된다: 글자 · 숫자로 시작하고, 글자 · 숫자 · 빈칸 · `-` `_` `.` 만 쓴다.
+pub fn valid_name(name: &str) -> bool {
+    let n = name.chars().count();
+    let ok = |c: char| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.');
+    (1..=NAME_MAX_CHARS).contains(&n)
+        && name.chars().next().is_some_and(char::is_alphanumeric)
+        && name.chars().all(ok)
+        && !name.ends_with([' ', '.'])
+        && !name.contains("..")
+        && !RESERVED_NAMES.contains(&name.to_lowercase().as_str())
+}
+
+/// `workspaces` 를 통째로 다시 쓰는 편집 (목록 한 칸만 고치는 편집이 없다).
+pub fn workspaces_op(list: &[WorkspaceConfig]) -> crate::EditOp {
+    let value = serde_yaml::to_value(list).unwrap_or(serde_yaml::Value::Null);
+    crate::EditOp::set(&["workspaces"], value)
+}
+
 pub fn split_project_ref(r: &str) -> Option<(&str, &str)> {
     let (ws, p) = r.trim().split_once('/')?;
     (!ws.is_empty() && !p.is_empty() && !p.contains('/')).then_some((ws, p))
@@ -111,6 +132,17 @@ mod tests {
         assert!(cfg.project("acme/web").unwrap().1.git.is_some());
         assert!(cfg.project("acme/none").is_none());
         assert!(split_project_ref("web").is_none());
+        for ok in ["web", "ads-billing", "광고 정산", "v1.2_api", "Q1 launch"] {
+            assert!(valid_name(ok), "{ok}");
+        }
+        for bad in [
+            "", " web", "web ", "web.", "a/b", "..", "a..b", "-x", "con", "a:b", "한\n글",
+        ] {
+            assert!(!valid_name(bad), "{bad}");
+        }
+        assert!(!valid_name(&"가".repeat(NAME_MAX_CHARS + 1)));
+        let yaml = serde_yaml::to_string(&cfg.workspaces).unwrap();
+        assert!(!yaml.contains("tting: false") && !yaml.contains("branch: null"));
         assert_eq!(cfg.project_refs(), vec!["acme/web".to_string()]);
     }
 }
