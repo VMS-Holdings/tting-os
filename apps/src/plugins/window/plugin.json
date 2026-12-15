@@ -14,7 +14,9 @@
       { "slot": "tasks.view", "id": "board", "label": "$t:tasks.board", "icon": "board", "entry": "ui/index.html", "order": 20 },
       { "slot": "today.view", "id": "today", "label": "$t:shell.nav_today", "icon": "today", "entry": "ui/index.html", "order": 10 },
       { "slot": "people.view", "id": "people", "label": "$t:shell.nav_people", "icon": "people", "entry": "ui/index.html", "order": 10 },
-      { "slot": "note.view", "id": "note", "label": "$t:shell.nav_note", "icon": "note", "entry": "ui/index.html", "order": 10 }
+      { "slot": "note.view", "id": "note", "label": "$t:shell.nav_note", "icon": "note", "entry": "ui/index.html", "order": 10 },
+      { "slot": "graph.view", "id": "graph", "label": "$t:shell.nav_graph", "icon": "graph", "entry": "ui/index.html", "order": 10 },
+      { "slot": "trigger.view", "id": "trigger", "label": "$t:shell.nav_trigger", "icon": "trigger", "entry": "ui/index.html", "order": 10 }
     ]
   },
   "permissions": {
@@ -24,7 +26,8 @@
     "app": [
       "tasks:read", "tasks:write", "chat:read", "chat:write", "notes:read", "notes:write",
       "memory:read", "memory:write", "people:read", "people:write", "models:read",
-      "app.finish", "app.delete", "chat.send", "note.purge", "note.empty_trash"
+      "automations:read", "automations:write",
+      "app.finish", "app.delete", "chat.send", "note.purge", "note.empty_trash", "schedules.save"
     ]
   }
 }

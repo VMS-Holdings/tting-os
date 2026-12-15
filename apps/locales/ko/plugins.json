@@ -133,5 +133,8 @@
   "scope.people_write": "사람 쓰기",
   "scope.models_read": "모델 · 역할 읽기",
   "scope.note_purge": "페이지 영구 삭제",
-  "scope.note_empty_trash": "노트 휴지통 비우기"
+  "scope.note_empty_trash": "노트 휴지통 비우기",
+  "scope.automations_read": "자동화 읽기",
+  "scope.automations_write": "자동화 쓰기",
+  "scope.schedules_save": "예약 Run 저장"
 }

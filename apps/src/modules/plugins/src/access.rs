@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 /// 범위 → 그 범위로 부를 수 있는 앱 RPC. 여기에 없는 RPC(설정 · 비밀 · 계정 · 플러그인)는 열지 않는다.
-const SCOPES: [(&str, &[&str]); 12] = [
+const SCOPES: [(&str, &[&str]); 14] = [
     (
         "tasks:read",
         &[
@@ -86,10 +86,20 @@ const SCOPES: [(&str, &[&str]); 12] = [
     ),
     ("people:write", &["app.person_group"]),
     ("models:read", &["agents.overview", "agents.work"]),
+    ("automations:read", &["schedules.list", "watch.list"]),
+    (
+        "automations:write",
+        &[
+            "schedules.delete",
+            "watch.add",
+            "watch.set",
+            "watch.check_now",
+        ],
+    ),
 ];
 
 /// 사람이 눌러야 하는 동작. 화면(iframe)에서 시작된 요청만 통과한다 (b01 §1-2).
-pub const ACTIONS: [&str; 7] = [
+pub const ACTIONS: [&str; 8] = [
     "app.finish",
     "app.delete",
     "runs.start",
@@ -97,6 +107,7 @@ pub const ACTIONS: [&str; 7] = [
     "chat.send",
     "note.purge",
     "note.empty_trash",
+    "schedules.save",
 ];
 
 /// 설치만으로는 열리지 않고 처음 쓸 때 사용자가 승인하는 범위.
@@ -212,6 +223,7 @@ pub fn event_scope(kind: &str, changed_scope: Option<&str>) -> Option<&'static s
         ("changed", Some("people")) => Some("people:read"),
         ("changed", Some("knowledge")) => Some("memory:read"),
         ("changed", Some("agents" | "settings" | "skills")) => Some("models:read"),
+        ("changed", Some("schedules" | "watch")) => Some("automations:read"),
         _ => None,
     }
 }
@@ -275,6 +287,10 @@ mod tests {
         assert_eq!(event_scope("run", None), Some("runs:read"));
         assert_eq!(event_scope("changed", Some("people")), Some("people:read"));
         assert_eq!(event_scope("changed", Some("note")), Some("notes:read"));
+        assert_eq!(
+            event_scope("changed", Some("watch")),
+            Some("automations:read")
+        );
         assert_eq!(event_scope("changed", Some("accounts")), None);
         assert_eq!(event_scope("notice", None), None);
     }

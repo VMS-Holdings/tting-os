@@ -2,7 +2,6 @@
 import type * as React from 'react'
 import type { ScreenId, ScreenProps } from '../shell/nav'
 import DocsScreen from './docs/DocsScreen'
-import GraphScreen from './graph/GraphScreen'
 import HelpScreen from './help/HelpScreen'
 import MarketScreen from './market/MarketScreen'
 import PluginScreen from './plugins/PluginScreen'
@@ -10,7 +9,6 @@ import PluginsScreen from './plugins/PluginsScreen'
 import { slotScreen } from './plugins/ScreenSlot'
 import RoomsScreen from './rooms/RoomsScreen'
 import TasksScreen from './tasks/TasksScreen'
-import TriggerScreen from './trigger/TriggerScreen'
 
 /** 설정은 셸이 전체 화면으로 따로 그린다 */
 export const SCREENS: Record<Exclude<ScreenId, 'settings'>, React.ComponentType<ScreenProps>> = {
@@ -18,8 +16,8 @@ export const SCREENS: Record<Exclude<ScreenId, 'settings'>, React.ComponentType<
   tasks: TasksScreen,
   note: slotScreen('note.view'),
   rooms: RoomsScreen,
-  graph: GraphScreen,
-  trigger: TriggerScreen,
+  graph: slotScreen('graph.view'),
+  trigger: slotScreen('trigger.view'),
   people: slotScreen('people.view'),
   help: HelpScreen,
   docs: DocsScreen,

@@ -133,5 +133,8 @@
   "scope.people_write": "Modifier les groupes de personnes",
   "scope.models_read": "Voir les modèles et rôles",
   "scope.note_purge": "Supprimer définitivement des pages",
-  "scope.note_empty_trash": "Vider la corbeille des notes"
+  "scope.note_empty_trash": "Vider la corbeille des notes",
+  "scope.automations_read": "Voir les automatisations",
+  "scope.automations_write": "Modifier les automatisations",
+  "scope.schedules_save": "Enregistrer des Runs planifiés"
 }

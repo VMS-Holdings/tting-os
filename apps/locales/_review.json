@@ -820,7 +820,10 @@
       "plugins.scope.people_write",
       "plugins.scope.models_read",
       "plugins.scope.note_purge",
-      "plugins.scope.note_empty_trash"
+      "plugins.scope.note_empty_trash",
+      "plugins.scope.automations_read",
+      "plugins.scope.automations_write",
+      "plugins.scope.schedules_save"
     ],
     "es": [
       "batch.jobs",
@@ -1641,7 +1644,10 @@
       "plugins.scope.people_write",
       "plugins.scope.models_read",
       "plugins.scope.note_purge",
-      "plugins.scope.note_empty_trash"
+      "plugins.scope.note_empty_trash",
+      "plugins.scope.automations_read",
+      "plugins.scope.automations_write",
+      "plugins.scope.schedules_save"
     ],
     "fr": [
       "batch.jobs",
@@ -2462,7 +2468,10 @@
       "plugins.scope.people_write",
       "plugins.scope.models_read",
       "plugins.scope.note_purge",
-      "plugins.scope.note_empty_trash"
+      "plugins.scope.note_empty_trash",
+      "plugins.scope.automations_read",
+      "plugins.scope.automations_write",
+      "plugins.scope.schedules_save"
     ],
     "pt-BR": [
       "batch.jobs",
@@ -3283,7 +3292,10 @@
       "plugins.scope.people_write",
       "plugins.scope.models_read",
       "plugins.scope.note_purge",
-      "plugins.scope.note_empty_trash"
+      "plugins.scope.note_empty_trash",
+      "plugins.scope.automations_read",
+      "plugins.scope.automations_write",
+      "plugins.scope.schedules_save"
     ],
     "ja": [
       "people.title",
@@ -3412,7 +3424,10 @@
       "plugins.scope.people_write",
       "plugins.scope.models_read",
       "plugins.scope.note_purge",
-      "plugins.scope.note_empty_trash"
+      "plugins.scope.note_empty_trash",
+      "plugins.scope.automations_read",
+      "plugins.scope.automations_write",
+      "plugins.scope.schedules_save"
     ]
   }
 }
