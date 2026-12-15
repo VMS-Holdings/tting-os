@@ -1,5 +1,5 @@
 // 고정 자료 모드의 공용 씨앗 자료. 여러 묶음(app · chat · runs · trigger …)이 같은 할 일을 가리키도록 여기 둔다.
-import type { Connection, Item, Run, Session, TaskStatus } from '../api-types'
+import type { Connection, Item, Person, Run, Session, TaskStatus } from '../api-types'
 
 export const NOW = Date.now()
 export const iso = (minAgo: number) => new Date(NOW - minAgo * 60000).toISOString()
@@ -11,11 +11,19 @@ export const day = (offsetDays: number) => {
 let seq = 100
 export const newId = (prefix = '01JFX') => `${prefix}${(seq++).toString(36).toUpperCase().padStart(5, '0')}`
 
-export const PEOPLE: { handle: string; name: string; me: boolean; group: string | null }[] = [
-  { handle: 'alex', name: 'Alex Morgan', me: true, group: 'Growth' },
-  { handle: 'sam', name: 'Sam Carter', me: false, group: 'Growth' },
-  { handle: 'seoyeon', name: 'Sarah Brooks', me: false, group: 'Design' },
-  { handle: 'minho', name: 'Mike Jensen', me: false, group: null },
+const ids = (o: Partial<Person['ids']>): Person['ids'] => ({ email: null, github: null, linear: null, slack: null, atlassian: null, notion: null, ...o })
+
+export const PEOPLE: Pick<Person, 'handle' | 'name' | 'me' | 'group' | 'ids'>[] = [
+  {
+    handle: 'alex',
+    name: 'Alex Morgan',
+    me: true,
+    group: 'Growth',
+    ids: ids({ email: 'alex@acme.example', github: 'alexm', linear: 'alex@acme.example', slack: 'U04ALEX01', notion: '1f2e3d4c-5b6a-4789-8a0b-1c2d3e4f5a6b' }),
+  },
+  { handle: 'sam', name: 'Sam Carter', me: false, group: 'Growth', ids: ids({ email: 'sam@acme.example', slack: 'U04SAM002', atlassian: '712020:3f6c2a1e-9b4d-4e8a-b1c7-0d2e5f6a7b8c' }) },
+  { handle: 'seoyeon', name: 'Sarah Brooks', me: false, group: 'Design', ids: ids({ email: 'sarah@acme.example' }) },
+  { handle: 'minho', name: 'Mike Jensen', me: false, group: null, ids: ids({}) },
 ]
 
 function task(

@@ -130,7 +130,7 @@
   "scope.chat_send": "Enviar mensagens",
   "scope.memory_write": "Revisar a memória",
   "scope.people_read": "Ver pessoas",
-  "scope.people_write": "Alterar grupos de pessoas",
+  "scope.people_write": "Alterar grupos e IDs de conta de pessoas",
   "scope.models_read": "Ver modelos e funções",
   "scope.note_purge": "Excluir páginas definitivamente",
   "scope.note_empty_trash": "Esvaziar a lixeira de notas",

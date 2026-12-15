@@ -133,11 +133,16 @@ export interface TimelineResult {
   days: { date: string; entries: TimelineEntry[] }[]
 }
 
+/** 수집한 원문을 사람에 잇는 계정 id 칸 (config.yml `people[].<칸>`) */
+export const PERSON_ID_FIELDS = ['email', 'github', 'linear', 'slack', 'atlassian', 'notion'] as const
+export type PersonIdField = (typeof PERSON_ID_FIELDS)[number]
+
 export interface Person {
   handle: string
   name: string
   me: boolean
   group: string | null
+  ids: Record<PersonIdField, string | null>
   open: Item[]
   scrum: string | null
   scrum_saved?: boolean

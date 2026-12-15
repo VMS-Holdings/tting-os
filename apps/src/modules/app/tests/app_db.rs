@@ -79,6 +79,7 @@ fn tools_register_against_real_skills() {
         "app.timeline",
         "app.people",
         "app.person_group",
+        "app.person_id",
         "app.connections",
         "app.scrum",
         "app.scrum_save",
@@ -566,6 +567,59 @@ ports: {app: 9, memory: 9}
         c.config().ports.memory,
         9,
         "명부만 다시 쓰고 다른 설정은 그대로"
+    );
+
+    let mut rx = c.events.subscribe();
+    call(
+        &c,
+        "app.person_id",
+        json!({"handle": "mina", "field": "notion", "value": " 338d872b-594c "}),
+    )
+    .await;
+    assert!(
+        std::iter::from_fn(|| rx.try_recv().ok())
+            .any(|e| e.kind == "changed" && e.data["scope"] == "people"),
+        "people 바뀜 알림"
+    );
+    call(
+        &c,
+        "app.person_id",
+        json!({"handle": "mina", "field": "github", "value": "mina-gh"}),
+    )
+    .await;
+    let p = call(&c, "app.people", json!({})).await;
+    assert_eq!(p["people"][1]["ids"]["notion"], "338d872b-594c");
+    assert_eq!(p["people"][1]["ids"]["github"], "mina-gh");
+    assert_eq!(p["people"][1]["ids"]["slack"], Value::Null);
+    assert_eq!(p["people"][1]["group"], "VMS");
+    call(
+        &c,
+        "app.person_id",
+        json!({"handle": "mina", "field": "github", "value": ""}),
+    )
+    .await;
+    let text = std::fs::read_to_string(c.paths.config_file()).unwrap();
+    assert!(!text.contains("mina-gh"), "{text}");
+    assert_eq!(
+        c.config().people[1].notion.as_deref(),
+        Some("338d872b-594c")
+    );
+    let rpc = tting_os_app::rpc(c.clone());
+    assert!(
+        rpc.call(
+            "app.person_id",
+            json!({"handle": "mina", "field": "handle", "value": "x"})
+        )
+        .await
+        .is_err()
+    );
+    assert!(
+        rpc.call(
+            "app.person_id",
+            json!({"handle": "nobody", "field": "email", "value": "a@b.c"})
+        )
+        .await
+        .is_err()
     );
 
     let today = tting_os_base::time::today_kst();

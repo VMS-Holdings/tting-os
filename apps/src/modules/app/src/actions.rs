@@ -135,6 +135,13 @@ pub(crate) struct PersonGroupArgs {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct PersonIdArgs {
+    pub(crate) handle: String,
+    pub(crate) field: String,
+    pub(crate) value: Option<String>,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct ScrumArgs {
     pub(crate) kind: String,
 }

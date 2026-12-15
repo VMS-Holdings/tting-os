@@ -127,12 +127,13 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         "app.person_group",
         |c, a: PersonGroupArgs| async move {
             let ops = people::group_ops(&c.config(), &a.handle, a.group.as_deref())?;
-            tting_os_config::edit_config_file(&c.paths, None, &ops)?;
-            c.reload_config()?;
-            c.events.changed("people");
-            Ok(json!({"ok": true}))
+            save_roster(&c, &ops)
         },
     );
+    r.handle(&ctx, "app.person_id", |c, a: PersonIdArgs| async move {
+        let ops = people::id_ops(&c.config(), &a.handle, &a.field, a.value.as_deref())?;
+        save_roster(&c, &ops)
+    });
     r.handle(&ctx, "app.connections", |c, a: RangeArgs| async move {
         people::connections(&c, parse_day(&a.from)?, parse_day(&a.to)?).await
     });
@@ -154,4 +155,11 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         .await
     });
     r
+}
+
+fn save_roster(c: &Ctx, ops: &[tting_os_config::EditOp]) -> AppResult<Value> {
+    tting_os_config::edit_config_file(&c.paths, None, ops)?;
+    c.reload_config()?;
+    c.events.changed("people");
+    Ok(json!({"ok": true}))
 }

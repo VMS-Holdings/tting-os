@@ -7,7 +7,7 @@ use chrono::NaiveDate;
 use serde_json::{Value, json};
 use tting_os_base::time::{day_range, kst_date};
 use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, EditOp, Person};
+use tting_os_config::{Config, EditOp, PERSON_ID_FIELDS, Person};
 use tting_os_db::rusqlite::params;
 use tting_os_db::{Ms, Store, all};
 use tting_os_runtime::Ctx;
@@ -45,11 +45,16 @@ pub async fn people(db: &Store, people: &[Person], today: NaiveDate) -> AppResul
                 .collect();
             // 손으로 고친 아침 스크럼이 있으면 그것을 보인다.
             let edited = saved.get(&(crate::scrum::norm_handle(&p.handle), "morning".to_string()));
+            let ids: serde_json::Map<String, Value> = PERSON_ID_FIELDS
+                .iter()
+                .map(|f| (f.to_string(), json!(p.id(f))))
+                .collect();
             json!({
                 "handle": p.handle,
                 "name": p.name.clone().unwrap_or_else(|| p.handle.clone()),
                 "me": p.me,
                 "group": p.group,
+                "ids": ids,
                 "open": open,
                 "scrum": edited
                     .cloned()
@@ -62,7 +67,7 @@ pub async fn people(db: &Store, people: &[Person], today: NaiveDate) -> AppResul
     Ok(json!({"groups": groups, "people": out}))
 }
 
-/// 사람 한 명의 그룹을 바꾸는 편집. 명부를 통째로 다시 쓴다 (목록 한 칸만 고치는 편집이 없다).
+/// 사람 한 명의 그룹을 바꾸는 편집.
 pub fn group_ops(cfg: &Config, handle: &str, group: Option<&str>) -> AppResult<Vec<EditOp>> {
     let group = group.map(str::trim).filter(|g| !g.is_empty());
     if group.is_some_and(|g| g.chars().count() > GROUP_MAX_CHARS) {
@@ -70,22 +75,43 @@ pub fn group_ops(cfg: &Config, handle: &str, group: Option<&str>) -> AppResult<V
             "group is limited to {GROUP_MAX_CHARS} characters"
         )));
     }
+    rewrite_person(cfg, handle, |p| p.group = group.map(str::to_string))
+}
+
+/// 사람 한 명의 계정 id 칸(`PERSON_ID_FIELDS`)을 바꾸는 편집. 비우면 칸을 지운다.
+pub fn id_ops(
+    cfg: &Config,
+    handle: &str,
+    field: &str,
+    value: Option<&str>,
+) -> AppResult<Vec<EditOp>> {
+    if !PERSON_ID_FIELDS.contains(&field) {
+        return Err(AppError::invalid(format!("unknown id field {field}")));
+    }
+    let value = value.map(str::trim).filter(|v| !v.is_empty());
+    rewrite_person(cfg, handle, |p| {
+        if let Some(slot) = p.id_mut(field) {
+            *slot = value.map(str::to_string);
+        }
+    })
+}
+
+/// 명부를 통째로 다시 쓴다 (목록 한 칸만 고치는 편집이 없다). 순서와 다른 사람은 그대로.
+fn rewrite_person(
+    cfg: &Config,
+    handle: &str,
+    change: impl FnOnce(&mut Person),
+) -> AppResult<Vec<EditOp>> {
     let at = cfg
         .people
         .iter()
         .position(|p| p.handle == handle)
         .ok_or_else(|| AppError::not_found(format!("person {handle}")))?;
-    let list = cfg
-        .people
+    let mut people = cfg.people.clone();
+    change(&mut people[at]);
+    let list = people
         .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let mut p = p.clone();
-            if i == at {
-                p.group = group.map(str::to_string);
-            }
-            serde_yaml::Value::Mapping(p.to_yaml())
-        })
+        .map(|p| serde_yaml::Value::Mapping(p.to_yaml()))
         .collect();
     Ok(vec![EditOp::set(
         &["people"],
@@ -209,6 +235,31 @@ mod tests {
         assert!(value[1].get("group").is_none());
         assert!(group_ops(&cfg, "nobody", None).is_err());
         assert!(group_ops(&cfg, "kim", Some(&"가".repeat(GROUP_MAX_CHARS + 1))).is_err());
+    }
+
+    #[test]
+    fn id_rewrites_one_field_and_clears_empty() {
+        let mut kim = person("kim", false, Some("VMS"));
+        kim.github = Some("kim-gh".into());
+        let cfg = Config {
+            people: vec![person("jin", true, None), kim],
+            ..Default::default()
+        };
+        let list = |ops: Vec<EditOp>| match ops.into_iter().next() {
+            Some(EditOp::Set { value, .. }) => value,
+            _ => panic!("set"),
+        };
+        let v = list(id_ops(&cfg, "kim", "notion", Some("  338d872b-594c ")).unwrap());
+        assert_eq!(v[1]["notion"].as_str(), Some("338d872b-594c"));
+        assert_eq!(v[1]["github"].as_str(), Some("kim-gh"));
+        assert_eq!(v[1]["group"].as_str(), Some("VMS"));
+        assert!(v[0].get("notion").is_none());
+        let v = list(id_ops(&cfg, "kim", "github", Some(" ")).unwrap());
+        assert!(v[1].get("github").is_none());
+        let v = list(id_ops(&cfg, "kim", "github", None).unwrap());
+        assert!(v[1].get("github").is_none());
+        assert!(id_ops(&cfg, "kim", "handle", Some("x")).is_err());
+        assert!(id_ops(&cfg, "nobody", "email", Some("a@b.c")).is_err());
     }
 
     #[test]

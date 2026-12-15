@@ -84,7 +84,7 @@ const SCOPES: [(&str, &[&str]); 14] = [
         "people:read",
         &["app.people", "app.timeline", "app.connections"],
     ),
-    ("people:write", &["app.person_group"]),
+    ("people:write", &["app.person_group", "app.person_id"]),
     ("models:read", &["agents.overview", "agents.work"]),
     ("automations:read", &["schedules.list", "watch.list"]),
     (

@@ -243,14 +243,16 @@ fn roster_field(source: &str) -> Option<&'static str> {
         "slack" => Some("slack"),
         "github" => Some("github"),
         "jira" => Some("atlassian"),
+        "notion" => Some("notion"),
         _ => None,
     }
 }
 
-/// OAuth 로 연결한 본인의 명부 값: Atlassian 은 계정 id, 나머지는 이메일.
+/// OAuth 로 연결한 본인의 명부 값: Atlassian 은 계정 id, Notion 은 사용자 id(`워크스페이스:사용자` 의 뒤), 나머지는 이메일.
 pub fn oauth_roster_value<'a>(source: &str, id: &'a Identity) -> Option<&'a str> {
     match roster_field(source)? {
         "atlassian" => Some(id.id.as_str()),
+        "notion" => id.id.rsplit(':').next(),
         _ => id.email.as_deref(),
     }
 }
@@ -280,15 +282,7 @@ pub fn roster_ops(cfg: &Config, source: &str, value: &str, id: &Identity) -> Vec
             Yaml::Sequence(vec![Yaml::Mapping(m)]),
         )];
     };
-    let p = &cfg.people[me];
-    let has = match field {
-        "linear" => &p.linear,
-        "github" => &p.github,
-        "atlassian" => &p.atlassian,
-        _ => &p.slack,
-    }
-    .is_some();
-    if has {
+    if cfg.people[me].id(field).is_some() {
         return vec![];
     }
     let list = cfg
@@ -399,7 +393,7 @@ mod tests {
         assert_eq!(c.people[0].linear.as_deref(), Some("a@b.c"));
         assert!(roster_ops(&cfg("people:\n  - {handle: bob}\n"), "linear", "x", &id).is_empty());
         assert!(roster_ops(&c, "linear", "a@b.c", &id).is_empty());
-        assert!(roster_ops(&c, "notion", "x", &id).is_empty());
+        assert!(roster_ops(&c, "gcal", "x", &id).is_empty());
     }
 
     #[test]
@@ -421,5 +415,24 @@ mod tests {
         assert_eq!(c.people[0].group.as_deref(), Some("VMS"));
         assert_eq!(c.people[1].handle, "bob");
         assert!(roster_ops(&c, "jira", "other", &id).is_empty());
+    }
+
+    #[test]
+    fn roster_me_notion_user_id() {
+        let id = Identity {
+            id: "9c29afa0-79ae:338d872b-594c".into(),
+            label: "Acme · a@b.c".into(),
+            email: Some("a@b.c".into()),
+            name: Some("Ada".into()),
+        };
+        assert_eq!(oauth_roster_value("notion", &id), Some("338d872b-594c"));
+        let start = "people:\n  - {handle: me, me: true, linear: a@b.c}\n";
+        let c = apply(
+            start,
+            &roster_ops(&cfg(start), "notion", "338d872b-594c", &id),
+        );
+        assert_eq!(c.people[0].notion.as_deref(), Some("338d872b-594c"));
+        assert_eq!(c.people[0].linear.as_deref(), Some("a@b.c"));
+        assert!(roster_ops(&c, "notion", "other", &id).is_empty());
     }
 }

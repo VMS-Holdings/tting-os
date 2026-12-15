@@ -69,7 +69,7 @@ export const SCOPE_METHODS: Record<string, readonly string[]> = {
   'memory:read': ['knowledge.search', 'knowledge.graph', 'knowledge.node', 'knowledge.health', 'knowledge.pending', 'knowledge.check_duplicate', 'knowledge.judge_duplicate'],
   'memory:write': ['knowledge.review', 'knowledge.resolve', 'knowledge.refresh'],
   'people:read': ['app.people', 'app.timeline', 'app.connections'],
-  'people:write': ['app.person_group'],
+  'people:write': ['app.person_group', 'app.person_id'],
   'models:read': ['agents.overview', 'agents.work'],
   'automations:read': ['schedules.list', 'watch.list'],
   'automations:write': ['schedules.delete', 'watch.add', 'watch.set', 'watch.check_now'],
