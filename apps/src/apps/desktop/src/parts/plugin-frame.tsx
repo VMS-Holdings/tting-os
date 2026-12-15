@@ -7,6 +7,7 @@ import type { DroppedFile, PluginFrameInfo } from '../api-types'
 import { type MsgKey, useT } from '../i18n'
 import { pushUndo } from '../shell/undo'
 import { setPluginDrag, useFileDrag } from './plugin-drag'
+import { postTo } from './post-message'
 import { eventScope, frameSrc, isShellKey } from '../screens/plugins/model'
 import { useSettings } from '../screens/settings/useSettings'
 import { useServerEvent } from '../shell/data'
@@ -82,7 +83,10 @@ export function PluginFrame({
   const fileDrag = useFileDrag()
   const [fileOver, setFileOver] = React.useState(false)
 
-  const post = React.useCallback((msg: unknown) => ref.current?.contentWindow?.postMessage(msg, '*'), [])
+  const post = React.useCallback((msg: unknown) => {
+    const w = ref.current?.contentWindow
+    if (w) postTo(w, msg)
+  }, [])
   const init = React.useCallback(
     () =>
       post({
