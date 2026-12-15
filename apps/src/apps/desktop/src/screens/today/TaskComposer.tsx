@@ -1,11 +1,12 @@
-// 하단 할 일 입력칸: 제목을 멈추면 중복 검사 → 막지 않는 경고 배너.
+// 할 일 입력칸(오늘 화면 아래 · 「새 할 일」 창): 제목을 멈추면 중복 검사 → 막지 않는 경고 배너.
 // 모호 구간이면 판정 모델 토너먼트(knowledge.judge_duplicate)를 따로 불러 배너를 고친다.
-import { Banner, Button, Input, Kbd } from '@tting-os/ui'
+import { Banner, Button, Input, Kbd, cn } from '@tting-os/ui'
 import { Plus } from 'lucide-react'
 import * as React from 'react'
 import { call, withTimeout } from '../../api'
-import type { DuplicateCheck, DuplicateVerdict, JudgedDuplicate } from '../../api-types'
+import type { DuplicateCheck, DuplicateVerdict, Item, JudgedDuplicate } from '../../api-types'
 import { type MsgKey, useT } from '../../i18n'
+import { useCommand } from '../../shell/actions'
 import { act } from '../../shell/data'
 import { useDebounced } from '../../shell/debounce'
 import { go, taskRoute } from '../../shell/nav'
@@ -22,8 +23,19 @@ const DUP_TITLE: Record<Exclude<DuplicateVerdict, 'new'>, MsgKey> = {
   subtask: 'today.dup_subtask',
 }
 
-export function TaskComposer() {
+export function TaskComposer({
+  bare = false,
+  autoFocus = false,
+  onCreated,
+}: {
+  /** 창 안에 넣을 때: 바깥 테두리 · 여백 없이, 「새 할 일」 명령은 받지 않는다 */
+  bare?: boolean
+  autoFocus?: boolean
+  onCreated?: (item: Item, opened: boolean) => void
+}) {
   const t = useT()
+  const input = React.useRef<HTMLInputElement>(null)
+  useCommand('new_task', () => input.current?.focus(), !bare)
   const [title, setTitle] = React.useState('')
   const [dup, setDup] = React.useState<DuplicateCheck | null>(null)
   const [judged, setJudged] = React.useState<{ title: string; r: JudgedDuplicate } | null>(null)
@@ -70,6 +82,7 @@ export function TaskComposer() {
     setDup(null)
     setJudged(null)
     setIgnored(null)
+    onCreated?.(item, open)
     if (open) go(taskRoute(item.ref))
   }
 
@@ -79,7 +92,7 @@ export function TaskComposer() {
   const matches = j ? (j.champion ? [j.champion, ...j.matches.filter((m) => m.ref !== j.champion!.ref)] : []) : (dup?.matches ?? [])
   const show = dup && verdict && verdict !== 'new' && matches.length > 0 && ignored !== title.trim()
   return (
-    <div className="shrink-0 border-t border-line bg-bg px-6 py-3">
+    <div className={cn('shrink-0', !bare && 'border-t border-line bg-bg px-6 py-3')}>
       {show ? (
         <Banner
           tone="warn"
@@ -121,6 +134,8 @@ export function TaskComposer() {
       ) : null}
       <div data-tour="today-composer" className="flex items-center gap-2">
         <Input
+          ref={input}
+          autoFocus={autoFocus}
           data-testid="composer-title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}

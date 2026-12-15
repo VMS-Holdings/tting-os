@@ -138,5 +138,6 @@
   "activity_report_blocked": "막힘 보고",
   "activity_report_done": "끝남 보고",
   "activity_memo": "메모 남김: {title}",
-  "activity_mail": "메일 보냄: {title}"
+  "activity_mail": "메일 보냄: {title}",
+  "rooms_count": "방 {n}개"
 }

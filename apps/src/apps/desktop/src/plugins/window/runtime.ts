@@ -2,6 +2,7 @@
 import { sendToastsTo } from '@tting-os/ui'
 import { emitLocal, installFrame, type Envelope, type Transport } from '../../api'
 import type { ServerEvent } from '../../api-types'
+import { handleShellActions } from '../../shell/actions'
 import { routeViaShell } from '../../shell/nav'
 import { undoViaShell } from '../../shell/undo'
 import * as bridge from './bridge'
@@ -25,6 +26,7 @@ export function installRuntime(): void {
   routeViaShell(bridge.go)
   undoViaShell(bridge.undoable)
   sendToastsTo(bridge.toast)
+  handleShellActions(bridge.action)
   // 칸 안 어디에도 받는 곳이 없는 파일 끌기는 칸이 그 파일로 넘어가지 않게 막는다
   for (const k of ['dragover', 'drop'] as const)
     window.addEventListener(k, (e) => {

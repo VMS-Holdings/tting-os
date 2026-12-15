@@ -14,7 +14,6 @@ import {
   Input,
   ListRow,
   Markdown,
-  PageHeader,
   ScrollArea,
   Section,
   Segmented,
@@ -23,11 +22,13 @@ import {
 } from '@tting-os/ui'
 import { ArrowLeft, PackageOpen, Search, Store } from 'lucide-react'
 import * as React from 'react'
+import { ScreenHeader } from '../../parts/screen-header'
 import { fixtureMode, openUrl, revealPath } from '../../api'
 import type { MarketDetail, MarketQuery, MarketRun, SkuCard, SkuKind } from '../../api-types'
 import { ago, getLang, tKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
+import { PluginSections } from '../plugins/sections'
 import { useSettings } from '../settings/useSettings'
 
 type Tab = 'home' | 'search' | 'mine'
@@ -50,22 +51,25 @@ export default function MarketScreen({ route, active }: ScreenProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader
+      <ScreenHeader
         title={t('market.title')}
         description={t('market.description')}
         actions={
-          signedIn ? (
-            <>
-              <Badge tone="outline">{t('market.signed_in_as', { who: status.data?.identity ?? 'tting' })}</Badge>
-              <Button size="sm" variant="ghost" onClick={() => void act('tting.sign_out', {})}>
-                {t('market.sign_out')}
+          <>
+            {signedIn ? (
+              <>
+                <Badge tone="outline">{t('market.signed_in_as', { who: status.data?.identity ?? 'tting' })}</Badge>
+                <Button variant="ghost" onClick={() => void act('tting.sign_out', {})}>
+                  {t('market.sign_out')}
+                </Button>
+              </>
+            ) : (
+              <Button onClick={() => void signIn()}>
+                {t('market.sign_in')}
               </Button>
-            </>
-          ) : (
-            <Button size="sm" variant="primary" onClick={() => void signIn()}>
-              {t('market.sign_in')}
-            </Button>
-          )
+            )}
+            <PluginSections at="market" />
+          </>
         }
         tabs={
           route.key ? undefined : (

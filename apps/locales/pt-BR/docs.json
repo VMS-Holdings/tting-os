@@ -1,6 +1,5 @@
 {
   "title": "Documentação",
-  "description": "{n, plural, one {# guia} other {# guias}} · ⌘[ para voltar",
   "not_found": "Guia não encontrado",
   "group_start": "Primeiros passos",
   "group_work": "Tarefas",

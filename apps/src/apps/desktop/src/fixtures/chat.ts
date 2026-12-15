@@ -2,7 +2,7 @@
 import { emitLocal } from '../api'
 import type { AgentsOverview, Session } from '../api-types'
 import { APPROVALS, MESSAGES, push, simulateReply, toolMeta } from './chat-data'
-import { day, findTask, iso, newId, SESSIONS } from './data'
+import { day, findTask, iso, newId, SESSIONS, workspaceOf } from './data'
 import { FixtureError, type Handlers } from './types'
 
 const session = (id: string): Session => {
@@ -59,9 +59,10 @@ const REPLIES = [
 let replyN = 0
 
 export default {
-  'chat.rooms': ({ date, task }) => {
+  'chat.rooms': ({ date, task, workspace }) => {
     let items = SESSIONS.filter((s) => s.kind !== 'run' && !s.done_at)
     if (task) items = items.filter((s) => s.task_ref === task || `#${s.task_id}` === task)
+    else if (workspace) items = items.filter((s) => workspaceOf(s.task_id) === workspace)
     if (date) items = items.filter((s) => s.date === date)
     return { items: [...items].sort((a, b) => b.last_at.localeCompare(a.last_at)) }
   },

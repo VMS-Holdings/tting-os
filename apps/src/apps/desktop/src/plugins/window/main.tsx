@@ -3,6 +3,7 @@ import { Toaster, TooltipProvider } from '@tting-os/ui'
 import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 import { setFrameLang } from '../../i18n'
+import { isScreenCommand, queueCommand } from '../../shell/actions'
 import { followRoute, type Route } from '../../shell/nav'
 import { pinTheme, useTheme } from '../../shell/theme'
 import { followWorkspace } from '../../shell/workspace'
@@ -79,4 +80,7 @@ bridge.connect({
   },
   active: (active) => render({ active }),
   tour: followTour,
+  command: (name) => {
+    if (isScreenCommand(name)) queueCommand(name)
+  },
 })

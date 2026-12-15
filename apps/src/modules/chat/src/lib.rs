@@ -53,6 +53,7 @@ struct RoomsArgs {
     task: Option<String>,
     kind: Option<String>,
     limit: Option<i64>,
+    workspace: Option<String>,
 }
 #[derive(Deserialize)]
 struct SessionArgs {
@@ -63,6 +64,7 @@ struct CreateArgs {
     task: Option<String>,
     model: Option<String>,
     title: Option<String>,
+    workspace: Option<String>,
 }
 #[derive(Deserialize)]
 struct MessagesArgs {
@@ -122,6 +124,7 @@ pub async fn create_room(
     task: Option<&str>,
     model: Option<&str>,
     title: Option<&str>,
+    workspace: Option<&str>,
 ) -> AppResult<Session> {
     let pool = ctx.app_sqlite()?;
     let task_id = task.map(tting_os_base::refs::parse_ref).transpose()?;
@@ -145,6 +148,7 @@ pub async fn create_room(
             task_id,
             title: title.map(String::from),
             cwd: Some(ctx.paths.workspaces_root().to_string_lossy().to_string()),
+            workspace: workspace.filter(|w| !w.trim().is_empty()).map(String::from),
             model: Some(model),
             ..Default::default()
         },
@@ -213,11 +217,17 @@ pub async fn trace_of(ctx: &Arc<Ctx>, session: &str, tool_id: &str) -> AppResult
 }
 
 async fn rooms(ctx: &Arc<Ctx>, a: RoomsArgs) -> AppResult<Value> {
+    // 할 일 하나의 방을 찾을 때는 workspace 로 거르지 않는다 (다른 workspace 의 알림에서 열 수 있다)
+    let workspace = a
+        .workspace
+        .filter(|w| !w.trim().is_empty() && a.task.is_none())
+        .map(|w| (w, ctx.config().default_workspace().to_string()));
     let f = store::RoomFilter {
         date: a.date,
         task: a.task,
         kind: a.kind,
         limit: a.limit,
+        workspace,
     };
     let items: Vec<Value> = store::list(ctx.app_sqlite()?, &f)
         .await?
@@ -244,6 +254,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             a.task.as_deref(),
             a.model.as_deref(),
             a.title.as_deref(),
+            a.workspace.as_deref(),
         )
         .await?;
         Ok(session_json(&c, &s))

@@ -58,6 +58,8 @@ export function dragStart(label: string, ref?: string): void {
 }
 export const go = (route: unknown) => post({ kind: 'go', route })
 export const open = (url: string) => post({ kind: 'open', url })
+/** 화면 제목 줄의 세 단추: 검색 · 할 일 합치기 · 새 할 일은 셸이 한다 */
+export const action = (name: string) => post({ kind: 'action', name })
 export const tourRect = (target: string, rect: { x: number; y: number; width: number; height: number } | null) => post({ kind: 'tour_rect', target, rect })
 
 export interface Handlers {
@@ -69,6 +71,7 @@ export interface Handlers {
   route?: (r: unknown) => void
   active?: (a: boolean) => void
   tour?: (target: string | null) => void
+  command?: (name: unknown) => void
 }
 
 const typing = (el: Element | null) =>
@@ -111,6 +114,9 @@ export function connect(h: Handlers): void {
         break
       case 'tick':
         h.tick()
+        break
+      case 'command':
+        h.command?.(m.name)
         break
       case 'result': {
         if (!w) break

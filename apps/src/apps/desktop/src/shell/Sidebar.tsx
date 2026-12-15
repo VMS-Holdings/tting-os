@@ -1,83 +1,116 @@
-// Window 모드 사이드바: 내장 플러그인 window 의 화면 · Marketplace · 플러그인, 아래 도움말 · 문서 · 버전
-import { SidebarItem, SidebarSection } from '@tting-os/ui'
-import { BookOpen, CircleHelp, ListChecks, Mail, NotebookPen, Puzzle, Store, Users, Waypoints, Zap } from 'lucide-react'
+// side navigation: 창 전체 높이. 맨 위 창 단추 자리(macOS) → Explorer 묶음 → 맨 아래 workspace · 도움말 · 설정.
+import { cn, ErrorLine, Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger, SidebarItem, SidebarSection } from '@tting-os/ui'
+import { ChevronsUpDown, CircleHelp, ListChecks, Mail, NotebookPen, Puzzle, Settings, Users, Waypoints, Zap } from 'lucide-react'
 import * as React from 'react'
-import { appVersion } from '../api'
-import { useLatest } from './data'
 import { useT } from '../i18n'
+import { useLatest } from './data'
 import { go, type Route, type ScreenId } from './nav'
-import { WINDOW_SCREENS } from './views'
+import { EXPLORER_SCREENS } from './views'
+import { setWorkspace, setWorkspaces, useWorkspace, useWorkspaces } from './workspace'
 
-const ICONS: Record<(typeof WINDOW_SCREENS)[number], React.ReactNode> = {
-  note: <NotebookPen />,
+/** Explorer 묶음: 맨 위 「할 일」은 heading 의 「할 일」 탭과 같은 화면이다 */
+const ITEMS = ['tasks', ...EXPLORER_SCREENS] as const
+
+const ICONS: Record<(typeof ITEMS)[number], React.ReactNode> = {
   tasks: <ListChecks />,
+  note: <NotebookPen />,
   mail: <Mail />,
   people: <Users />,
-  graph: <Waypoints />,
   trigger: <Zap />,
-  market: <Store />,
+  graph: <Waypoints />,
+  plugins: <Puzzle />,
 }
 
-export function Sidebar({ route, counts }: { route: Route; counts: Partial<Record<ScreenId, number>> }) {
+/** 플러그인 항목은 플러그인 목록과 Marketplace 둘 다에서 켜진다 */
+const SAME_ITEM: Partial<Record<ScreenId, ScreenId>> = { market: 'plugins' }
+
+export function Sidebar({ route, counts, windowButtons }: { route: Route; counts: Partial<Record<ScreenId, number>>; windowButtons: boolean }) {
   const t = useT()
-  const is = (s: ScreenId) => route.screen === s
+  const at = SAME_ITEM[route.screen] ?? route.screen
   return (
-    <nav aria-label={t('shell.nav.label')} data-tour="window-nav" className="flex h-full w-nav shrink-0 flex-col border-r border-line bg-sidebar">
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-2">
-        <SidebarSection title={t('shell.nav.group_window')}>
-          {WINDOW_SCREENS.map((s) => (
-            <SidebarItem key={s} icon={ICONS[s]} active={is(s)} count={counts[s]} onClick={() => go({ screen: s })}>
+    <nav aria-label={t('shell.nav.label')} data-tour="side-nav" className="flex h-full w-nav shrink-0 flex-col border-r border-line bg-sidebar">
+      <div data-window-buttons={windowButtons || undefined} className={cn('app-drag shrink-0', windowButtons ? 'h-heading' : 'h-2')} />
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
+        <SidebarSection title={t('shell.view_explorer')}>
+          {ITEMS.map((s) => (
+            <SidebarItem key={s} icon={ICONS[s]} active={at === s} count={counts[s]} onClick={() => go({ screen: s })}>
               {t(`shell.nav_${s}`)}
             </SidebarItem>
           ))}
+          <PluginMenus route={route} />
         </SidebarSection>
-        <PluginMenus route={route} />
       </div>
       <div className="shrink-0 border-t border-line px-2 py-1.5">
+        <WorkspacePicker />
         <div data-tour="help">
-          <SidebarItem icon={<CircleHelp />} active={is('help')} shortcut="⌘/" onClick={() => go({ screen: 'help' })}>
+          <SidebarItem icon={<CircleHelp />} active={at === 'help'} shortcut="⌘/" onClick={() => go({ screen: 'help' })}>
             {t('shell.nav_help')}
           </SidebarItem>
         </div>
-        <SidebarItem icon={<BookOpen />} active={is('docs')} onClick={() => go({ screen: 'docs' })}>
-          {t('shell.nav_docs')}
-        </SidebarItem>
-        <AppVersion />
+        <div data-tour="settings">
+          <SidebarItem icon={<Settings />} active={at === 'settings'} shortcut="⌘," onClick={() => go({ screen: 'settings' })}>
+            {t('shell.nav_settings')}
+          </SidebarItem>
+        </div>
       </div>
     </nav>
   )
 }
 
-/** 레일의 플러그인 화면 + 켜진 플러그인의 메뉴 */
+/** 켜진 플러그인 중 메뉴가 있는 것 */
 function PluginMenus({ route }: { route: Route }) {
-  const t = useT()
   const list = useLatest('plugins.list', {}, { scopes: ['plugins'] }).data?.items ?? []
-  const menus = list.filter((p) => !p.builtin && p.enabled && p.ui && p.menu)
-  return (
-    <SidebarSection title={t('shell.nav.group_plugins')}>
-      <SidebarItem icon={<Puzzle />} active={route.screen === 'plugins'} onClick={() => go({ screen: 'plugins' })}>
-        {t('shell.nav_plugins')}
+  return list
+    .filter((p) => !p.builtin && p.enabled && p.ui && p.menu)
+    .map((p) => (
+      <SidebarItem key={p.id} icon={<Puzzle />} active={route.screen === 'plugin' && route.key === p.id} onClick={() => go({ screen: 'plugin', key: p.id })}>
+        {p.menu?.label ?? p.name}
       </SidebarItem>
-      {menus.map((p) => (
-        <SidebarItem
-          key={p.id}
-          icon={<Puzzle />}
-          active={route.screen === 'plugin' && route.key === p.id}
-          onClick={() => go({ screen: 'plugin', key: p.id })}
-        >
-          {p.menu?.label ?? p.name}
-        </SidebarItem>
-      ))}
-    </SidebarSection>
-  )
+    ))
 }
 
-function AppVersion() {
+/** workspace 가 둘 이상일 때만 보인다. 바꾸면 오늘 · 할 일 · 대화가 같이 바뀐다 */
+function WorkspacePicker() {
   const t = useT()
-  const [v, setV] = React.useState<string | null>(null)
+  const q = useLatest('workspaces.list', {})
   React.useEffect(() => {
-    void appVersion().then(setV, () => setV(null))
-  }, [])
-  if (!v) return null
-  return <div className="select-text px-2 pt-1 font-mono text-meta text-ink2">{t('shell.app_version', { version: v })}</div>
+    if (q.data) setWorkspaces(q.data.items)
+  }, [q.data])
+  const list = useWorkspaces()
+  const current = useWorkspace()
+  if (q.error && !list.length)
+    return (
+      <ErrorLine className="px-2.5 py-1" onRetry={q.reload} retryLabel={t('common.retry')}>
+        {q.error}
+      </ErrorLine>
+    )
+  if (list.length < 2) return null
+  const name = current ?? list[0]!.name
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <button
+          type="button"
+          data-testid="workspace-picker"
+          aria-label={t('shell.workspace_pick', { name })}
+          className="no-drag flex h-8 w-full cursor-default items-center gap-2.5 rounded-md px-2.5 text-left text-sub font-medium text-ink hover:bg-hover"
+        >
+          <span aria-hidden className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm bg-ink text-min font-semibold text-bg">
+            {name.slice(0, 1).toUpperCase()}
+          </span>
+          <span className="min-w-0 flex-1 truncate">{name}</span>
+          <ChevronsUpDown aria-hidden className="size-3.5 shrink-0 text-ink2" />
+        </button>
+      </MenuTrigger>
+      <MenuContent align="start" side="top" className="w-field-sm">
+        <MenuRadioGroup value={name} onValueChange={setWorkspace}>
+          {list.map((w) => (
+            <MenuRadioItem key={w.name} value={w.name}>
+              {w.name}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuContent>
+    </Menu>
+  )
 }

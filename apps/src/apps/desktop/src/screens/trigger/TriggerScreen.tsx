@@ -18,7 +18,6 @@ import {
   MenuItem,
   MenuSeparator,
   MenuTrigger,
-  PageHeader,
   ScrollArea,
   Section,
   SkeletonList,
@@ -30,6 +29,7 @@ import {
 } from '@tting-os/ui'
 import { Eye, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
 import * as React from 'react'
+import { ScreenHeader } from '../../parts/screen-header'
 import type { Schedule, WatchWithTask } from '../../api-types'
 import { ago, hhmm, useT } from '../../i18n'
 import { sourceName } from '../../parts/task'
@@ -51,17 +51,17 @@ export default function TriggerScreen({ route, active }: ScreenProps) {
   const [editing, setEditing] = React.useState<Partial<Schedule> | null>(null)
   return (
     <Tabs value={tab} onValueChange={(v) => go({ screen: 'trigger', tab: v })} className="flex h-full min-h-0 flex-col">
-      <PageHeader
+      <ScreenHeader
         title={t('trigger.title')}
         description={t('trigger.desc')}
         actions={
           tab === 'watch' ? (
-            <Button size="sm" onClick={() => setAdding(true)}>
+            <Button onClick={() => setAdding(true)}>
               <Plus />
               {t('trigger.add_watch')}
             </Button>
           ) : (
-            <Button size="sm" onClick={() => setEditing({})} data-testid="new-schedule">
+            <Button onClick={() => setEditing({})} data-testid="new-schedule">
               <Plus />
               {t('trigger.new_schedule')}
             </Button>

@@ -32,7 +32,7 @@ const SCOPES: [(&str, &[&str]); 14] = [
             "app.scrum_save",
         ],
     ),
-    ("runs:read", &["runs.list"]),
+    ("runs:read", &["runs.list", "runs.live"]),
     ("chat:read", &["chat.rooms", "chat.room", "chat.messages"]),
     (
         "chat:write",

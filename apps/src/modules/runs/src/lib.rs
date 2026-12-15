@@ -5,6 +5,7 @@ mod bulk;
 pub mod fake;
 mod handoffs;
 mod jobs;
+mod live;
 mod merge;
 pub mod model;
 mod preview;
@@ -136,6 +137,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "runs.list", |c, f: model::ListFilter| async move {
         list_runs(&c, &f).await
+    });
+    r.handle(&ctx, "runs.live", |c, a: live::LiveArgs| async move {
+        live::live(&c, a.workspace).await
     });
     r.handle(&ctx, "runs.get", |c, a: RunArgs| async move {
         run_detail(&c, &a.run).await

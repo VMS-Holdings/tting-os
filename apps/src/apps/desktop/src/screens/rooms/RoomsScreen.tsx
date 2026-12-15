@@ -1,11 +1,12 @@
-// 대화: 왼쪽 대화방 목록 (날짜별 · 할 일 방 · 자유 대화 · 터미널), 오른쪽 할 일 작업대 또는 대화
-import { Button, Dot, EmptyState, ErrorLine, IconButton, ListRow, ScrollArea, Section, SkeletonList } from '@tting-os/ui'
+// 대화: 맨 위 제목 줄, 왼쪽 대화방 목록 (날짜별 · 할 일 방 · 자유 대화 · 터미널), 오른쪽 할 일 작업대 또는 대화
+import { Button, Dot, EmptyState, ErrorLine, ListRow, ScrollArea, Section, SkeletonList } from '@tting-os/ui'
 import { Hash, MessageSquare, MessagesSquare, Plus, SquareTerminal } from 'lucide-react'
 import * as React from 'react'
 import type { Run, Session } from '../../api-types'
 import { hhmm, localDay, shortDate, useT } from '../../i18n'
 import { useChatEvents } from '../../parts/live-chat'
 import { modelLabel } from '../../parts/models'
+import { ScreenHeader } from '../../parts/screen-header'
 import { act, useLatest, useServerEvent } from '../../shell/data'
 import { go, type ScreenProps, taskRoute } from '../../shell/nav'
 import { ChatPane } from './ChatPane'
@@ -57,9 +58,21 @@ export default function RoomsScreen({ route, active }: ScreenProps) {
     )
 
   return (
-    <div className="flex h-full min-h-0">
-      <RoomList rooms={rooms.data?.items} runs={runs.data?.items} active={active} error={rooms.error} reload={rooms.reload} route={route} onNew={() => void newChat()} />
-      <div className="min-w-0 flex-1">{main}</div>
+    <div className="flex h-full min-h-0 flex-col">
+      <ScreenHeader
+        title={t('chat.title')}
+        description={rooms.data ? t('chat.rooms_count', { n: rooms.data.items.length }) : undefined}
+        actions={
+          <Button onClick={() => void newChat()} data-testid="new-chat">
+            <Plus />
+            {t('chat.new_chat')}
+          </Button>
+        }
+      />
+      <div className="flex min-h-0 flex-1">
+        <RoomList rooms={rooms.data?.items} runs={runs.data?.items} active={active} error={rooms.error} reload={rooms.reload} route={route} />
+        <div className="min-w-0 flex-1">{main}</div>
+      </div>
     </div>
   )
 }
@@ -71,7 +84,6 @@ function RoomList({
   error,
   reload,
   route,
-  onNew,
 }: {
   rooms: Session[] | undefined
   runs: Run[] | undefined
@@ -79,7 +91,6 @@ function RoomList({
   error: string | null
   reload: () => void
   route: ScreenProps['route']
-  onNew: () => void
 }) {
   const t = useT()
   const ref = route.task
@@ -93,12 +104,6 @@ function RoomList({
 
   return (
     <aside data-tour="rooms-list" className="flex h-full w-pane-md shrink-0 flex-col border-r border-line bg-bg">
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line pr-2 pl-4">
-        <h1 className="min-w-0 flex-1 truncate text-body font-semibold text-ink">{t('chat.title')}</h1>
-        <IconButton label={t('chat.new_chat')} onClick={onNew} data-testid="new-chat">
-          <Plus />
-        </IconButton>
-      </div>
       <ScrollArea className="flex-1">
         <div className="flex flex-col gap-2 px-2 py-2">
           {error ? <ErrorLine className="px-2" onRetry={reload} retryLabel={t('common.retry')}>{error}</ErrorLine> : null}

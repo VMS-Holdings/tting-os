@@ -10,6 +10,7 @@ import { setPluginDrag, useFileDrag } from './plugin-drag'
 import { FrameLink } from './post-message'
 import { eventScope, frameSrc, isShellKey } from '../screens/plugins/model'
 import { useSettings } from '../screens/settings/useSettings'
+import { isShellAction, onCommand, retryCommand, type ScreenCommand, shellAction } from '../shell/actions'
 import { useServerEvent } from '../shell/data'
 import { fromTarget, go, taskRoute } from '../shell/nav'
 import { useTheme } from '../shell/theme'
@@ -34,6 +35,9 @@ const at = (x: number, y: number) => (el: HTMLElement | null) => {
 const clip = (v: unknown, n = LABEL_MAX) => String(v ?? '').slice(0, n)
 
 const MAX_DROP_FILES = 20
+
+/** 명령을 받는 내장 window 보기 */
+const COMMAND_VIEWS: Record<ScreenCommand, readonly string[]> = { new_task: ['today'], merge: ['list', 'board'] }
 
 /** 셸이 확인한 뒤에만 보내는 지우기 동작 */
 const CONFIRM: Partial<Record<string, MsgKey>> = { 'app.delete': 'tasks.delete_title', 'note.purge': 'note.purge_title', 'note.empty_trash': 'note.empty_trash_title' }
@@ -156,6 +160,10 @@ export function PluginFrame({
           ready.current = true
           init()
           if (targetRef.current) post({ kind: 'tour', target: targetRef.current })
+          retryCommand()
+          break
+        case 'action':
+          if (info.builtin && isShellAction(m.name)) shellAction(m.name)
           break
         case 'call':
           // 플러그인이 다른 id 를 넣어도 자기 id 로만 보낸다.
@@ -280,7 +288,18 @@ export function PluginFrame({
     if (!ready.current) return
     post({ kind: 'active', active })
     if (active) post({ kind: 'tick' })
+    if (active) retryCommand()
   }, [active, post])
+
+  const commandView = info.builtin ? (info.view ?? '') : null
+  React.useEffect(() => {
+    if (commandView === null) return
+    return onCommand((c) => {
+      if (!ready.current || !activeRef.current || !COMMAND_VIEWS[c].includes(commandView)) return false
+      post({ kind: 'command', name: c })
+      return true
+    })
+  }, [commandView, post])
 
   const routeKey = JSON.stringify(route ?? null)
   React.useEffect(() => {

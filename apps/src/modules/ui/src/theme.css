@@ -69,6 +69,8 @@
 
   /* 화면 틀 크기 (w-* · max-w-* · max-h-* 로 쓴다). 화면에서 임의 px 대신 이 이름을 쓴다 */
   --spacing-nav: 216px;
+  /* 창 맨 위 heading 높이 (사이드바의 macOS 창 단추 자리도 같은 높이) */
+  --spacing-heading: 40px;
   --spacing-pane-xs: 232px;
   --spacing-pane-sm: 248px;
   --spacing-pane-md: 264px;

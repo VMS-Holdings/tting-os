@@ -1,7 +1,8 @@
 // Mail: 보낼 메일(초안) · 받은 메일 · 보낸 메일. AI 가 쓴 초안도 여기서 사람이 보고 눌러야 나간다.
-import { Badge, Button, EmptyState, ErrorLine, Input, ListRow, PageHeader, ScrollArea, Sheet, SheetContent, SkeletonList, Tabs, TabsContent, TabsList, TabsTrigger } from '@tting-os/ui'
+import { Badge, Button, EmptyState, ErrorLine, Input, ListRow, ScrollArea, Sheet, SheetContent, SkeletonList, Tabs, TabsContent, TabsList, TabsTrigger } from '@tting-os/ui'
 import { Inbox, Mail, PenLine, Reply, Search } from 'lucide-react'
 import * as React from 'react'
+import { ScreenHeader } from '../../parts/screen-header'
 import type { MailAccount, MailRow, ReceivedMail } from '../../api-types'
 import { ago, useT } from '../../i18n'
 import { useLatest } from '../../shell/data'
@@ -28,10 +29,10 @@ export default function MailScreen({ active }: ScreenProps) {
 
   return (
     <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
-      <PageHeader
+      <ScreenHeader
         title={t('mail.title')}
         actions={
-          <Button variant="primary" size="sm" disabled={!canSend} onClick={() => setCompose({})}>
+          <Button disabled={!canSend} onClick={() => setCompose({})}>
             <PenLine />
             {t('mail.new')}
           </Button>

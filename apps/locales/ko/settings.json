@@ -169,7 +169,7 @@
   "marketplace.cloud_runs": "tting 에서 실행하기",
   "marketplace.cloud_runs_hint": "1회 사용 · 바로 사용 상품은 tting 에서 돌고 포인트를 써요.",
   "general.tour": "첫 실행 튜토리얼",
-  "general.tour_hint": "네 보기 · Window · 검색 · 설정을 다시 안내해요.",
+  "general.tour_hint": "탭 넷 · Explorer · 검색 · 설정을 다시 안내해요.",
   "connections.login_password": "아이디 · 비밀번호",
   "connections.api_key": "API 키",
   "connections.login_hint": "넣은 값으로 한 번 접속해 사람을 확인한 뒤 이 컴퓨터에만 암호화해 둡니다.",

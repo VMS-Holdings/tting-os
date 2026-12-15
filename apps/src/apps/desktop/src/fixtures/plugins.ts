@@ -17,7 +17,7 @@ const WINDOW: PluginItem = {
   installed: true,
   enabled: true,
   active: true,
-  name: 'Window',
+  name: 'Explorer',
   description: 'Today, tasks, notes, chats, graph, triggers and members.',
   category: 'productivity',
   publisher: 'tting official',
@@ -188,7 +188,7 @@ export default {
   'plugins.call': ({ method, args }) => (method === 'greet' ? { text: `Hello, ${(args as { name?: string })?.name ?? 'everyone'}!` } : null),
   'plugins.frame': ({ id, view }) => {
     if (id === 'window')
-      return { id, name: WINDOW.name, view: view ?? null, scopes: WINDOW_SCOPES, entry: 'index.html', version: WINDOW.version ?? '', dev: false, lang: getLang(), dir: 'ltr', locale_messages: {}, builtin: true, files: false }
+      return { id, name: WINDOW.name, view: view ?? null, scopes: WINDOW_SCOPES, entry: 'index.html', version: WINDOW.version ?? '', dev: false, lang: new URLSearchParams(location.search).get('lang') ?? getLang(), dir: 'ltr', locale_messages: {}, builtin: true, files: false }
     const p = installed.get(id)
     if (!p) throw new FixtureError('not_found', `plugin ${id} is not running`)
     return { id, name: p.name, view: view ?? null, scopes: p.permissions?.app ?? [], entry: 'index.html', version: p.version ?? '', dev: false, lang: 'en', dir: 'ltr', locale_messages: {} }

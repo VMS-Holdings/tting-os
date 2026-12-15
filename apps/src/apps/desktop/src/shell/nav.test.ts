@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { fromTarget, parseHash, toHash } from './nav'
+import { describe, expect, it, vi } from 'vitest'
+import { back, forward, fromTarget, go, parseHash, peekRoute, toHash } from './nav'
 
 describe('해시 라우팅', () => {
   it('해시 → Route', () => {
@@ -23,9 +23,31 @@ describe('해시 라우팅', () => {
       expect(parseHash(toHash(r))).toEqual(r)
   })
   it('알림 route 문자열 · 객체', () => {
-    expect(fromTarget('#/docs')).toEqual({ screen: 'docs' })
+    expect(fromTarget('#/help')).toEqual({ screen: 'help' })
     expect(fromTarget({ screen: 'rooms', task: '#T1', extra: 1 })).toEqual({ screen: 'rooms', task: '#T1' })
     expect(fromTarget('#/members')).toEqual({ screen: 'people' })
     expect(parseHash('#/members')).toEqual({ screen: 'people' })
+  })
+  it('옛 화면 주소는 새 자리로 간다', () => {
+    expect(parseHash('#/board')).toEqual({ screen: 'tasks', key: 'window.board' })
+    expect(fromTarget({ screen: 'board' })).toEqual({ screen: 'tasks', key: 'window.board' })
+    expect(parseHash('#/docs?doc=getting-started')).toEqual({ screen: 'help', tab: 'docs', doc: 'getting-started' })
+    expect(fromTarget('#/docs')).toEqual({ screen: 'help', tab: 'docs' })
+    expect(parseHash('#/tasks?tab=requests')).toEqual({ screen: 'tasks', tab: 'requests' })
+  })
+  it('뒤로 간 뒤 앞으로 돌아오고, 새로 이동하면 앞으로 갈 곳이 없다', () => {
+    vi.stubGlobal('window', { location: { hash: '' }, history: { state: null, replaceState: () => {} } })
+    const room = { screen: 'rooms' as const, task: '#T1' }
+    go({ screen: 'tasks' })
+    go(room)
+    back()
+    expect(peekRoute()).toEqual({ screen: 'tasks' })
+    forward()
+    expect(peekRoute()).toEqual(room)
+    back()
+    go({ screen: 'help' })
+    forward()
+    expect(peekRoute()).toEqual({ screen: 'help' })
+    vi.unstubAllGlobals()
   })
 })

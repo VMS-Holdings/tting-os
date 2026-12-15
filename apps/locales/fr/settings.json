@@ -169,7 +169,7 @@
   "marketplace.cloud_runs": "Exécuter dans tting",
   "marketplace.cloud_runs_hint": "Les produits à l’exécution et prêts à l’emploi tournent dans tting et utilisent des points.",
   "general.tour": "Visite de démarrage",
-  "general.tour_hint": "Présente à nouveau les quatre vues, Window, la recherche et les réglages.",
+  "general.tour_hint": "Présente à nouveau les quatre onglets, Explorer, la recherche et les réglages.",
   "connections.login_password": "Identifiant et mot de passe",
   "connections.api_key": "Clé d’API",
   "connections.login_hint": "Nous nous connectons une fois avec ces valeurs pour vérifier votre identité, puis elles ne sont conservées, chiffrées, que sur cet ordinateur.",

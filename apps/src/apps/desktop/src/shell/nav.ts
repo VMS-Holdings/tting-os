@@ -1,10 +1,9 @@
-// 화면 이동 상태 (작은 저장소). go() 는 기록을 쌓고 back() (⌘[) 으로 돌아간다.
+// 화면 이동 상태 (작은 저장소). go() 는 기록을 쌓고 back() (⌘[) · forward() (⌘]) 로 오간다.
 import * as React from 'react'
 
 export type ScreenId =
   | 'today'
   | 'tasks'
-  | 'board'
   | 'note'
   | 'rooms'
   | 'graph'
@@ -12,7 +11,6 @@ export type ScreenId =
   | 'people'
   | 'mail'
   | 'help'
-  | 'docs'
   | 'plugins'
   | 'plugin'
   | 'market'
@@ -41,6 +39,7 @@ export interface ScreenProps {
 
 let route: Route = { screen: 'today' }
 const history: Route[] = []
+const future: Route[] = []
 const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
 
@@ -62,6 +61,7 @@ export function go(next: Route): void {
   if (JSON.stringify(next) === JSON.stringify(route)) return
   history.push(route)
   if (history.length > 50) history.shift()
+  future.length = 0
   route = next
   syncHash()
   emit()
@@ -70,9 +70,25 @@ export function go(next: Route): void {
 export function back(): void {
   const prev = history.pop()
   if (!prev) return
+  future.push(route)
   route = prev
   syncHash()
   emit()
+}
+
+export function forward(): void {
+  const next = future.pop()
+  if (!next) return
+  history.push(route)
+  route = next
+  syncHash()
+  emit()
+}
+
+/** 뒤로 · 앞으로 갈 곳이 있는가 (heading 단추) */
+export function useCanMove(): { back: boolean; forward: boolean } {
+  useRoute()
+  return { back: history.length > 0, forward: future.length > 0 }
 }
 
 const ROUTE_KEYS = ['task', 'run', 'session', 'seq', 'ref', 'date', 'key', 'doc', 'tab'] as const
@@ -102,11 +118,16 @@ function syncHash(): void {
   if (window.location.hash !== h) window.history.replaceState(window.history.state, '', h)
 }
 
+/** 할 일 탭의 보드 보기 (`route.key`) */
+export const BOARD_VIEW = 'window.board'
+
 /** 도구를 연결하는 설정 화면 */
 export const CONNECTIONS: Route = { screen: 'settings', tab: 'connections' }
 
 /** 할 일로 가는 길은 이것 하나 */
 export const taskRoute = (ref: string, run?: string): Route => ({ screen: 'rooms', task: ref, ...(run ? { run } : {}) })
+
+export const peekRoute = (): Route => route
 
 export function useRoute(): Route {
   return React.useSyncExternalStore(
@@ -121,14 +142,10 @@ export function useRoute(): Route {
 /** 서버가 준 route 객체(검색 결과 · 알림)를 화면 Route 로 */
 export function fromTarget(t: unknown): Route | null {
   if (!t) return null
-  if (typeof t === 'string') {
-    const s = screenOf(t.replace(/^#?\/?/, ''))
-    return s ? { screen: s } : null
-  }
+  if (typeof t === 'string') return baseOf(t.replace(/^#?\/?/, ''))
   const o = t as Record<string, unknown>
-  const screen = screenOf(typeof o.screen === 'string' ? o.screen : '')
-  if (!screen) return null
-  const r: Route = { screen }
+  const r = baseOf(typeof o.screen === 'string' ? o.screen : '')
+  if (!r) return null
   for (const k of ['task', 'run', 'session', 'ref', 'date', 'key', 'doc', 'tab'] as const) {
     if (typeof o[k] === 'string') r[k] = o[k] as string
   }
@@ -136,8 +153,12 @@ export function fromTarget(t: unknown): Route | null {
   return r
 }
 
-const SCREENS: ScreenId[] = ['today', 'tasks', 'board', 'note', 'rooms', 'graph', 'trigger', 'people', 'mail', 'help', 'docs', 'plugins', 'plugin', 'market', 'settings']
-/** 이름이 바뀐 화면 (예전 알림 · 해시) */
-const RENAMED: Record<string, ScreenId> = { members: 'people' }
+const SCREENS: ScreenId[] = ['today', 'tasks', 'note', 'rooms', 'graph', 'trigger', 'people', 'mail', 'help', 'plugins', 'plugin', 'market', 'settings']
+/** 이름이 바뀌거나 다른 화면 안으로 들어간 화면 (예전 알림 · 해시) */
+const MOVED: Record<string, Route> = {
+  members: { screen: 'people' },
+  board: { screen: 'tasks', key: BOARD_VIEW },
+  docs: { screen: 'help', tab: 'docs' },
+}
 const isScreen = (s: string): s is ScreenId => (SCREENS as string[]).includes(s)
-const screenOf = (s: string): ScreenId | null => RENAMED[s] ?? (isScreen(s) ? s : null)
+const baseOf = (s: string): Route | null => (MOVED[s] ? { ...MOVED[s] } : isScreen(s) ? { screen: s } : null)

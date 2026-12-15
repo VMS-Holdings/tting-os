@@ -169,7 +169,7 @@
   "marketplace.cloud_runs": "Run items in tting",
   "marketplace.cloud_runs_hint": "Pay-per-run and ready-to-use items run in tting and use points.",
   "general.tour": "First-run tour",
-  "general.tour_hint": "Walks through the four views, Window, search and settings again.",
+  "general.tour_hint": "Walks through the four tabs, Explorer, search and settings again.",
   "connections.login_password": "Username & password",
   "connections.api_key": "API key",
   "connections.login_hint": "We sign in once with these values to check who you are, then keep them encrypted on this computer only.",

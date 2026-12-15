@@ -138,5 +138,6 @@
   "activity_report_blocked": "报告了阻塞",
   "activity_report_done": "报告了完成",
   "activity_memo": "添加了备忘：{title}",
-  "activity_mail": "已发送邮件：{title}"
+  "activity_mail": "已发送邮件：{title}",
+  "rooms_count": "{n} 个房间"
 }

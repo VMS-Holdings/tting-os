@@ -706,7 +706,7 @@ async fn builtin_window_draws_through_the_same_view_and_host_call_path() {
         .filter(|v| v["builtin"] == true)
         .map(|v| v["key"].as_str().unwrap())
         .collect();
-    assert_eq!(keys, ["window.list", "window.board"]);
+    assert_eq!(keys, ["window.board", "window.list"]);
 
     let frame = f.svc.frame("window", Some("board")).await.unwrap();
     assert_eq!(

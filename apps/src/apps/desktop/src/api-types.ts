@@ -401,6 +401,20 @@ export interface Run {
   seen_at: string | null
 }
 
+export type LiveKind = 'working' | 'result' | 'question' | 'approval'
+
+/** `runs.live` 한 줄: 할 일(없으면 대화)마다 가장 급한 것 하나 */
+export interface LiveTask {
+  ref: string | null
+  title: string | null
+  project: string | null
+  kind: LiveKind
+  at: string
+  run: string | null
+  session: string | null
+  approval: { session: string; request_id: string; tool: string; description: string | null; input: unknown } | null
+}
+
 export interface PreviewComment {
   id: string
   n: number

@@ -36,7 +36,7 @@ const SETTINGS: SettingsView = {
   secrets: [{ key: 'providers/anthropic/api_key', kind: 'api_key', set: true }],
   keyring_available: true,
   version: '0.1.0',
-  platform: 'macos',
+  platform: 'macos-arm64',
 }
 
 const VAULT_ROOT = '/Users/alex/.tting/vault'

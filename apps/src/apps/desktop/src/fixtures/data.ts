@@ -129,6 +129,9 @@ export const findTask = (ref: string): Item | undefined => {
   return [...TASKS, ...WAITING].find((t) => t.id === id)
 }
 
+/** 할 일 방은 할 일의 workspace, 자유 대화는 기본 workspace */
+export const workspaceOf = (taskId: string | null | undefined): string => (taskId && findTask(taskId)?.workspace) || 'acme'
+
 // 대화 · Run 씨앗 (chat · runs 묶음이 쓴다)
 
 const session = (id: string, kind: string, task_id: string | null, title: string, model: string, turns: number, minAgo: number): Session => ({
