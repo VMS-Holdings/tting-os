@@ -1114,3 +1114,29 @@ async fn fixed_auth_server_without_mcp() {
     let cfg = tting_os_config::load(&r.env.paths).unwrap();
     assert_eq!(cfg.accounts.len(), 2);
 }
+
+/// Notion MCP `notion-get-self` 응답 모양(claude.ai Notion 커넥터에서 본 것, 값은 가짜). 이미 있는 계정을 다시 연결해도 `me.notion` 을 채운다.
+#[tokio::test]
+async fn notion_reconnect_fills_my_notion_id() {
+    let f = FakeAuth::new(Shape::default())
+        .tool("notion-get-self", |_| {
+            json!({"workspace": {"id": "w-1", "name": "Acme"}, "user": {"type": "person", "id": "n-me", "name": "Ada", "email": "ada@acme.test"}})
+        })
+        .serve_with(axum::Router::new())
+        .await;
+    let base = f.base();
+    let notion: &'static providers::Provider = Box::leak(Box::new(providers::Provider {
+        mcp_url: leak(format!("{base}/mcp")),
+        ..*providers::provider("notion").unwrap()
+    }));
+    let cfg = format!(
+        "people:\n  - {{handle: me, me: true, email: ada@acme.test}}\nvaults:\n  work: {{default: true}}\naccounts:\n  work_notion: {{source: notion, provider: notion, method: dcr, vault: work, mcp_url: \"{base}/mcp\", identity: {{id: \"w-1:n-me\", label: \"Acme · ada@acme.test\"}}}}\n"
+    );
+    let r = rig(&cfg);
+    let (o, _) = begin_for(&r, notion, None).await;
+    let c = finish_code(&r, &browser_url(&o)).await;
+    assert_eq!(c.account, "work_notion");
+    let cfg = tting_os_config::load(&r.env.paths).unwrap();
+    assert_eq!(cfg.accounts.len(), 1);
+    assert_eq!(cfg.people[0].notion.as_deref(), Some("n-me"));
+}

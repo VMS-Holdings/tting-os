@@ -792,7 +792,10 @@ async fn reports_and_memos_land_on_the_task_activity() {
     )
     .await;
 
+    c.set_plugin_namer(|_, id| (id == "folders").then(|| "폴더".to_string()));
     let d = call(&c, "app.item", json!({"ref": r})).await;
+    assert_eq!(d["activity"][1]["actor_name"], "폴더");
+    assert_eq!(d["activity"][0]["actor_name"], Value::Null);
     let got: Vec<(String, String, Value)> = d["activity"]
         .as_array()
         .unwrap()

@@ -119,10 +119,10 @@ const LOG = new Map<string, NoteActivity[]>([
   [
     'roadmap/q1-plan',
     [
-      { action: 'save', actor: 'plugin:folders', origin: 'process', detail: { fields: ['body'] }, at: at(35) },
+      { action: 'save', actor: 'plugin:folders', actor_name: 'Folders', origin: 'process', detail: { fields: ['body'] }, at: at(35) },
       { action: 'save', actor: 'agent', origin: null, detail: { fields: ['body', 'image'] }, at: at(180) },
       { action: 'move', actor: 'app', origin: null, detail: { from: 'q1-plan', to: 'roadmap/q1-plan' }, at: at(600) },
-      { action: 'create', actor: 'plugin:folders', origin: 'screen', detail: { parent: null }, at: at(2000) },
+      { action: 'create', actor: 'plugin:folders', actor_name: 'Folders', origin: 'screen', detail: { parent: null }, at: at(2000) },
     ],
   ],
 ])
@@ -131,7 +131,7 @@ const SAVE_MERGE_MS = 10 * 60_000
 
 function log(path: string, action: NoteActivity['action'], args: unknown, detail: NoteActivity['detail'] = {}) {
   const v = (args as Via)._via
-  const e: NoteActivity = { action, actor: v?.plugin ? `plugin:${v.plugin}` : 'app', origin: v?.plugin ? (v.origin ?? 'screen') : null, detail, at: new Date().toISOString() }
+  const e: NoteActivity = { action, actor: v?.plugin ? `plugin:${v.plugin}` : 'app', actor_name: v?.plugin === 'folders' ? 'Folders' : null, origin: v?.plugin ? (v.origin ?? 'screen') : null, detail, at: new Date().toISOString() }
   const list = LOG.get(path) ?? []
   const last = list[0]
   if (action === 'save' && last?.action === 'save' && last.actor === e.actor && last.origin === e.origin && Date.now() - Date.parse(last.at) < SAVE_MERGE_MS) {

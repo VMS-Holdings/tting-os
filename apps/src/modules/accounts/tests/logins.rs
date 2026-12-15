@@ -186,6 +186,12 @@ async fn identities_per_service() {
         .await
         .unwrap();
     assert_eq!(n.identity.label, "Acme Wiki");
+    let me = &tting_os_config::load(&rig.paths).unwrap().people[0];
+    assert_eq!(
+        (me.linear.as_deref(), me.notion.as_deref()),
+        (Some("jin@example.com"), None),
+        "API 키의 봇 id 는 명부에 쓰지 않는다"
+    );
     let env = rig.env(FakeHttp::default().route(
         "POST",
         "slack.com/api/auth.test",

@@ -74,6 +74,7 @@ export interface ItemDetail {
 /** 활동 기록 한 줄의 출처. actor = `app` · `agent` · `plugin:<id>` */
 export interface ActivityBy {
   actor: string
+  actor_name?: string | null
   origin: 'screen' | 'process' | null
   at: string
 }
