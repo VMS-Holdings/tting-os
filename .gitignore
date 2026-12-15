@@ -43,3 +43,8 @@ apps/.cache/
 # 서명 키 · 에이전트 작업 폴더
 .keys/
 .claude/worktrees/
+
+# Playwright e2e (apps/src/apps/desktop/e2e)
+**/e2e/.out/
+test-results/
+playwright-report/

@@ -7,7 +7,7 @@ import type { DroppedFile, PluginFrameInfo } from '../api-types'
 import { type MsgKey, useT } from '../i18n'
 import { pushUndo } from '../shell/undo'
 import { setPluginDrag, useFileDrag } from './plugin-drag'
-import { postTo } from './post-message'
+import { FrameLink } from './post-message'
 import { eventScope, frameSrc, isShellKey } from '../screens/plugins/model'
 import { useSettings } from '../screens/settings/useSettings'
 import { useServerEvent } from '../shell/data'
@@ -83,10 +83,9 @@ export function PluginFrame({
   const fileDrag = useFileDrag()
   const [fileOver, setFileOver] = React.useState(false)
 
-  const post = React.useCallback((msg: unknown) => {
-    const w = ref.current?.contentWindow
-    if (w) postTo(w, msg)
-  }, [])
+  const handle = React.useRef<(m: Record<string, unknown>) => void>(() => {})
+  const link = React.useMemo(() => new FrameLink(() => ref.current?.contentWindow, (m) => handle.current(m)), [])
+  const post = React.useCallback((msg: Record<string, unknown>) => link.post(msg), [link])
   const init = React.useCallback(
     () =>
       post({
@@ -150,9 +149,8 @@ export function PluginFrame({
   }
 
   React.useEffect(() => {
-    const onMessage = (ev: MessageEvent) => {
-      if (!ref.current || ev.source !== ref.current.contentWindow) return
-      const m = (ev.data ?? {}) as Record<string, unknown>
+    handle.current = (m) => {
+      if (!ref.current) return
       switch (m.kind) {
         case 'ready':
           ready.current = true
@@ -244,9 +242,10 @@ export function PluginFrame({
         }
       }
     }
+    const onMessage = (ev: MessageEvent) => link.fromWindow(ev)
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [info.id, info.builtin, init, post, hostCall, hostCallOnce, importFiles, t])
+  }, [link, info.id, info.builtin, init, post, hostCall, hostCallOnce, importFiles, t])
 
   // 끌기가 칸 밖으로 나가면 셸이 미리보기를 그린다.
   React.useEffect(() => {
@@ -331,6 +330,7 @@ export function PluginFrame({
         title={label ?? info.name}
         src={src}
         data-plugin-frame={info.id}
+        onLoad={() => link.loaded()}
         sandbox="allow-scripts allow-same-origin allow-forms"
         className={cn('h-full w-full flex-1 border-0 bg-bg', fileDrag && !ownDrops && 'pointer-events-none')}
         aria-label={label ?? t('plugins.frame_label', { name: info.name })}

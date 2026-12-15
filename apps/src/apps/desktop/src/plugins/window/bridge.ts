@@ -1,5 +1,5 @@
 // 내장 window 보기 칸 → 셸 postMessage 다리. 외부 플러그인과 같은 메시지만 쓴다 (b02 §6-2).
-import { postTo } from '../../parts/post-message'
+import { frameClient } from '../../parts/post-message'
 export interface FrameContext {
   workspace: string | null
   q: string
@@ -28,8 +28,10 @@ export class HostError extends Error {
 type Waiter = { resolve: (v: unknown) => void; reject: (e: Error) => void }
 const waiting = new Map<number, Waiter>()
 let seq = 0
+let receive: (m: Record<string, unknown>) => void = () => {}
+const client = frameClient((m) => receive(m))
 const post = (msg: Record<string, unknown>) => {
-  postTo(parent, msg)
+  client.post(msg)
 }
 
 function ask<T>(msg: Record<string, unknown>): Promise<T> {
@@ -75,9 +77,7 @@ function forwardKeys() {
 }
 
 export function connect(h: Handlers): void {
-  window.addEventListener('message', (e) => {
-    if (e.source !== parent) return
-    const m = (e.data ?? {}) as Record<string, unknown>
+  receive = (m) => {
     const w = typeof m.seq === 'number' ? waiting.get(m.seq) : undefined
     switch (m.kind) {
       case 'init':
@@ -113,7 +113,7 @@ export function connect(h: Handlers): void {
         break
       }
     }
-  })
+  }
   forwardKeys()
-  post({ kind: 'ready' })
+  client.start()
 }
