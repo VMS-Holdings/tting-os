@@ -147,7 +147,6 @@ export function InboxView({ highlight, active, onOpen }: { highlight: string | u
   )
 }
 
-/** 이 메모를 누가 언제 바꿨나 (새것부터) */
 function MemoActivity({ memoRef }: { memoRef: string }) {
   const t = useT()
   const d = useLatest('app.item', { ref: memoRef }, { scopes: ['memos'] })

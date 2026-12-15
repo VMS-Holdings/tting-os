@@ -56,7 +56,6 @@ pub(crate) fn list_in(c: &Connection, item_id: &str) -> AppResult<Vec<Entry>> {
     )
 }
 
-/// `activity` 줄마다 플러그인 표시 이름(`actor_name`)을 붙인다.
 pub(crate) fn name_actors(ctx: &Ctx, items: &mut Value) {
     for e in items.as_array_mut().into_iter().flatten() {
         let name = e["actor"].as_str().and_then(|a| ctx.actor_name(a));

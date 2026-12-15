@@ -19,7 +19,6 @@ const LIST_LIMIT: i64 = 200;
 pub struct Entry {
     pub action: String,
     pub actor: String,
-    /// 플러그인이면 그 표시 이름 (없으면 화면이 id 를 보인다).
     pub actor_name: Option<String>,
     pub origin: Option<String>,
     pub detail: Value,
