@@ -28,7 +28,7 @@ workspaces:
       - {name: r, git: {url: "https://github.com/o/r.git"}}
       - {name: docs, tting: true}
 accounts:
-  work_slack: {source: slack, vault: work, collect_from: "2026-01-01", channels: [C200]}
+  work_slack: {source: slack, vault: work, collect_from: "2026-01-01", channels: [C200], watch_days: "36500"}
   work_github: {source: github, vault: work, collect_from: "2026-01-01"}
   work_linear: {source: linear, vault: work, collect_from: "2026-01-01", review_state_names: [In Review]}
   work_notion: {source: notion, vault: work, collect_from: "2026-01-01", meeting_notes: [MEET-DB-1]}
@@ -163,6 +163,7 @@ async fn all_collectors_against_fixtures() {
         config: config(),
         http: env_http.clone(),
         tokens: tokens.clone(),
+        mailbox: Arc::new(tting_os_mail::LiveMailbox),
     };
 
     let reps = collect_all(&env, None).await.unwrap();
@@ -435,6 +436,7 @@ async fn missing_token_skips_cleanly() {
         config: cfg,
         http: Arc::new(FakeHttp::default()),
         tokens: Arc::new(FakeTokens::default()),
+        mailbox: Arc::new(tting_os_mail::LiveMailbox),
     };
     let reps = collect_all(&env, None).await.unwrap();
     assert_eq!(reps.len(), 3);
@@ -514,6 +516,7 @@ async fn slack_robot_reaction_handoff_pushed_once() {
         config: cfg.clone(),
         http,
         tokens: Arc::new(FakeTokens::default().with("w_slack", "xoxb-1")),
+        mailbox: Arc::new(tting_os_mail::LiveMailbox),
     };
     // 1회차: 이미 달린 반응은 baseline
     let env = mk(reactions(json!([msg("1797043204.000001", "옛 맡기기")])));

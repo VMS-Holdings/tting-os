@@ -1,0 +1,113 @@
+//! IMAP 수집기 vs 가짜 받은편지함: 메일 → `mail` · 보낸 사람 → 명부 사람 `from`, UID 커서로 이어 읽기.
+
+use std::sync::Arc;
+
+use chrono::Duration;
+use tting_os_collect::fake::{FakeHttp, FakeMailbox, FakeTokens};
+use tting_os_collect::{CollectEnv, collect_all};
+use tting_os_store::items;
+
+const CONFIG: &str = r#"
+people:
+  - {handle: me, name: 나, me: true, email: me@acme.com}
+  - {handle: bob, name: Bob, email: Bob@Acme.com}
+vaults:
+  work: {default: true}
+accounts:
+  work_imap: {source: imap, provider: naver, method: password, vault: work, username: me, server: "imap.naver.com:993"}
+"#;
+
+fn mail(id: &str, from: &str, subject: &str, extra: &str) -> String {
+    let date = (chrono::Utc::now() - Duration::hours(1)).to_rfc2822();
+    format!(
+        "Message-ID: <{id}>\r\nFrom: {from}\r\nTo: me@acme.com\r\nSubject: {subject}\r\nDate: {date}\r\n{extra}Content-Type: text/plain; charset=utf-8\r\n\r\n본문 {subject}\r\n"
+    )
+}
+
+#[tokio::test]
+async fn mails_link_sender_to_roster() {
+    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let mailbox = Arc::new(FakeMailbox::new("app-password"));
+    mailbox.deliver(&mail("m1@acme.com", "Bob <bob@acme.com>", "견적 회신", ""));
+    mailbox.deliver(&mail(
+        "m2@news.example",
+        "news@news.example",
+        "주간 소식",
+        "List-Unsubscribe: <mailto:u@news.example>\r\n",
+    ));
+    let env = CollectEnv {
+        store: db.store.clone(),
+        config: serde_yaml::from_str(CONFIG).unwrap(),
+        http: Arc::new(FakeHttp::default()),
+        tokens: Arc::new(FakeTokens::default().with("work_imap", "app-password")),
+        mailbox: mailbox.clone(),
+    };
+    let reps = collect_all(&env, Some("imap")).await.unwrap();
+    assert_eq!(reps[0].status, "ok", "{:?}", reps[0].note);
+    assert_eq!(reps[0].counts["inserted"], 2);
+    assert_eq!(reps[0].counts["automated"], 1);
+    assert_eq!(
+        mailbox.logins.lock().unwrap()[0],
+        ("imap.naver.com".to_string(), "me".to_string())
+    );
+
+    let m1 = items::find_by_source(&db.store, "imap", "m1@acme.com")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(m1.kind, "mail");
+    assert_eq!(m1.title.as_deref(), Some("견적 회신"));
+    let from: Vec<_> = items::links_of(&db.store, &m1.id)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|l| l.rel == "from" && l.dir == "out")
+        .collect();
+    assert_eq!(from.len(), 1, "명부의 bob");
+    let m2 = items::find_by_source(&db.store, "imap", "m2@news.example")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        items::links_of(&db.store, &m2.id)
+            .await
+            .unwrap()
+            .iter()
+            .all(|l| l.rel != "from"),
+        "명부에 없는 보낸 사람은 잇지 않는다"
+    );
+
+    mailbox.deliver(&mail("m3@acme.com", "bob@acme.com", "다시", ""));
+    let reps = collect_all(&env, Some("imap")).await.unwrap();
+    assert_eq!(reps[0].counts.get("inserted"), Some(&1), "새 메일만");
+    assert_eq!(
+        reps[0].counts.get("seen"),
+        None,
+        "읽은 메일은 다시 받지 않는다"
+    );
+
+    let today = tting_os_base::time::today_kst();
+    let conns = tting_os_store::query::connections(&db.store, today - Duration::days(1), today, 50)
+        .await
+        .unwrap();
+    assert!(
+        conns
+            .iter()
+            .any(|c| c.item_kind == "mail" && c.handles.contains(&"bob".to_string())),
+        "{conns:?}"
+    );
+}
+
+#[tokio::test]
+async fn wrong_password_is_reported() {
+    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let env = CollectEnv {
+        store: db.store.clone(),
+        config: serde_yaml::from_str(CONFIG).unwrap(),
+        http: Arc::new(FakeHttp::default()),
+        tokens: Arc::new(FakeTokens::default().with("work_imap", "old")),
+        mailbox: Arc::new(FakeMailbox::new("new")),
+    };
+    let reps = collect_all(&env, Some("imap")).await.unwrap();
+    assert_ne!(reps[0].status, "ok");
+}

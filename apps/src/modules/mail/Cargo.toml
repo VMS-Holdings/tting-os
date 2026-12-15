@@ -1,0 +1,21 @@
+[package]
+name = "tting-os-mail"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tting-os-base.workspace = true
+async-trait.workspace = true
+async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
+futures.workspace = true
+mail-parser = "1.0"
+tokio.workspace = true
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+webpki-roots = "1"
+chrono.workspace = true
+serde.workspace = true
+
+[features]
+# 시험용 가짜 받은편지함 `fake::FakeMailbox`.
+fake = []

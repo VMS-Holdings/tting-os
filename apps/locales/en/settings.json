@@ -191,7 +191,10 @@
   "connections.server": "Server address",
   "connections.server_hint": "Leave empty to use the default address.",
   "connections.change_login": "Change…",
-  "connections.desc.naver": "Calendar (app password)",
+  "connections.desc.naver": "Mail and calendar (app password)",
   "connections.desc.caldav": "Calendar on any CalDAV server",
-  "connections.server_required_hint": "Enter the server address."
+  "connections.server_required_hint": "Enter the server address.",
+  "connections.desc.imap": "Mail inbox on any IMAP server",
+  "connections.login_note.naver": "Turn on IMAP/SMTP in Naver Mail settings, then enter an app password made under two-step verification.",
+  "connections.login_note.google": "Reads the Gmail inbox only. Enter an app password made in a Google account with 2-Step Verification on."
 }

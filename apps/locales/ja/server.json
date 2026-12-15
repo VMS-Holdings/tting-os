@@ -133,5 +133,6 @@
   "error.calendar_event_changed": "その間にカレンダー側で予定が変更されました。読み直してからもう一度試してください。",
   "error.calendar_no_account": "接続されたカレンダーアカウントがありません: {account}",
   "error.calendar_pick_account": "複数のカレンダーアカウントが接続されています。どれか選んでください: {accounts}",
-  "error.calendar_write_off": "{account} は書き込みがオフです。設定 → 接続で「書き込みを許可」をオンにしてください。"
+  "error.calendar_write_off": "{account} は書き込みがオフです。設定 → 接続で「書き込みを許可」をオンにしてください。",
+  "provider.imap": "その他の IMAP メールサーバー"
 }

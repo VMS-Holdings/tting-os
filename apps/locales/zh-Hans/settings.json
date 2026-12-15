@@ -191,7 +191,10 @@
   "connections.server": "服务器地址",
   "connections.server_hint": "留空则使用默认地址。",
   "connections.change_login": "更改…",
-  "connections.desc.naver": "日历（应用专用密码）",
+  "connections.desc.naver": "邮件和日历（应用专用密码）",
   "connections.desc.caldav": "任意 CalDAV 服务器上的日历",
-  "connections.server_required_hint": "请输入服务器地址。"
+  "connections.server_required_hint": "请输入服务器地址。",
+  "connections.desc.imap": "任意 IMAP 服务器上的收件箱",
+  "connections.login_note.naver": "请先在 Naver 邮箱设置中开启 IMAP/SMTP，再填写在两步验证中生成的应用专用密码。",
+  "connections.login_note.google": "只读取 Gmail 收件箱。请填写在已开启两步验证的 Google 账号中生成的应用专用密码。"
 }

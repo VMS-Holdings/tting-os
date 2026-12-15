@@ -69,6 +69,7 @@ fn env(ctx: &Ctx) -> Env {
         http: ACCOUNTS.http.clone(),
         secrets: ctx.secrets.clone(),
         clients: client_cache(ctx),
+        mailbox: Arc::new(tting_os_mail::LiveMailbox),
         cimd_url: flow::CIMD_URL.into(),
     }
 }

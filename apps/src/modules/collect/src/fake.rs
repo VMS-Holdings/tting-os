@@ -9,6 +9,7 @@ use serde_json::Value;
 use tting_os_base::AppResult;
 
 use crate::env::Tokens;
+pub use tting_os_mail::fake::FakeMailbox;
 pub use tting_os_mcp::fake::FakeHttp;
 
 /// 계정별 저장 값을 그대로 내주는 토큰 (갱신하지 않는다). OAuth 묶음 JSON 이면 `access_token` 만.

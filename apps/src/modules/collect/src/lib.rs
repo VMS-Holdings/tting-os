@@ -10,6 +10,7 @@ pub mod env;
 pub mod fake;
 mod github;
 pub mod handoff;
+mod imap;
 mod linear;
 mod notion;
 pub mod read;
@@ -43,6 +44,7 @@ fn collector_for(source: &str) -> Option<Box<dyn Collector>> {
         "linear" => Box::new(linear::Linear),
         "notion" => Box::new(notion::Notion),
         caldav::SOURCE => Box::new(caldav::CalDav),
+        imap::SOURCE => Box::new(imap::Imap),
         _ => return None,
     })
 }
@@ -122,6 +124,7 @@ fn live_env(ctx: &Ctx) -> AppResult<CollectEnv> {
         tokens: Arc::new(tting_os_accounts::client::AppServerTokens::new(
             &ctx.config().ports.app_url(),
         )),
+        mailbox: Arc::new(tting_os_mail::LiveMailbox),
     })
 }
 

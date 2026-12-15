@@ -48,6 +48,7 @@ async fn events_link_roster_people() {
         config: serde_yaml::from_str(CONFIG).unwrap(),
         http: fake.clone(),
         tokens: Arc::new(FakeTokens::default().with("work_caldav", "app-password")),
+        mailbox: Arc::new(tting_os_mail::LiveMailbox),
     };
     let reps = collect_all(&env, Some("caldav")).await.unwrap();
     assert_eq!(reps[0].status, "ok", "{:?}", reps[0].note);

@@ -46,6 +46,7 @@ pub struct Env {
     pub http: Arc<dyn Http>,
     pub secrets: Arc<dyn SecretStore>,
     pub clients: Arc<dyn ClientCache>,
+    pub mailbox: Arc<dyn tting_os_mail::Mailbox>,
     pub redirect_uri: String,
     /// 보통 [`CIMD_URL`]. 시험은 로컬 주소를 넣는다.
     pub cimd_url: String,

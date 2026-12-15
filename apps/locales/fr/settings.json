@@ -191,7 +191,10 @@
   "connections.server": "Adresse du serveur",
   "connections.server_hint": "Laissez vide pour utiliser l’adresse par défaut.",
   "connections.change_login": "Modifier…",
-  "connections.desc.naver": "Calendrier (mot de passe d’application)",
+  "connections.desc.naver": "Mail et calendrier (mot de passe d’application)",
   "connections.desc.caldav": "Calendrier sur un serveur CalDAV",
-  "connections.server_required_hint": "Saisissez l’adresse du serveur."
+  "connections.server_required_hint": "Saisissez l’adresse du serveur.",
+  "connections.desc.imap": "Boîte de réception sur un serveur IMAP",
+  "connections.login_note.naver": "Activez IMAP/SMTP dans les réglages de Naver Mail, puis saisissez un mot de passe d’application créé avec la validation en deux étapes.",
+  "connections.login_note.google": "Lit uniquement la boîte de réception Gmail. Saisissez un mot de passe d’application créé dans un compte Google avec la validation en deux étapes activée."
 }

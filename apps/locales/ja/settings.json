@@ -191,7 +191,10 @@
   "connections.server": "サーバーアドレス",
   "connections.server_hint": "空のままにすると既定のアドレスを使います。",
   "connections.change_login": "変更…",
-  "connections.desc.naver": "カレンダー（アプリパスワード）",
+  "connections.desc.naver": "メール · カレンダー（アプリパスワード）",
   "connections.desc.caldav": "任意の CalDAV サーバーのカレンダー",
-  "connections.server_required_hint": "サーバーアドレスを入力してください。"
+  "connections.server_required_hint": "サーバーアドレスを入力してください。",
+  "connections.desc.imap": "任意の IMAP サーバーの受信トレイ",
+  "connections.login_note.naver": "NAVER メールの環境設定で IMAP/SMTP を有効にし、2 段階認証で作ったアプリパスワードを入力してください。",
+  "connections.login_note.google": "Gmail の受信トレイだけを読みます。2 段階認証を有効にした Google アカウントで作ったアプリパスワードを入力してください。"
 }
