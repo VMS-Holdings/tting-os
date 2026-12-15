@@ -285,7 +285,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 .and_then(Value::as_i64)
                 .unwrap_or(SEARCH_LIMIT_DEFAULT)
                 .clamp(1, 100);
-            let v = search::search(&c, require_str(&a, "q")?, sections, limit).await?;
+            let v = search::search(&c, require_str(&a, "q")?, sections, limit, None).await?;
             let counts: Vec<String> = v["sections"]
                 .as_object()
                 .map(|m| {

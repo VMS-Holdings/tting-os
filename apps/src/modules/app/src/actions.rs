@@ -162,6 +162,8 @@ pub(crate) struct SearchArgs {
     pub(crate) q: String,
     pub(crate) sections: Option<Vec<String>>,
     pub(crate) limit: Option<i64>,
+    /// 할 일 · 메모 · Run · 대화를 이 workspace 의 것만. 비우면 모두.
+    pub(crate) workspace: Option<String>,
 }
 
 pub(crate) fn date(s: Option<&str>) -> AppResult<NaiveDate> {

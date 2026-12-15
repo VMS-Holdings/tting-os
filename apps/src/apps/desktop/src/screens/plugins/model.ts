@@ -43,6 +43,8 @@ export function mergeEntries(list: PluginItem[], catalog: PluginCatalog | undefi
   return [...out.values()]
 }
 
+/** 플러그인 화면의 검색 칸과 ⌘K 가 같은 글로 찾는다 */
+export const matchEntry = (e: Entry, q: string): boolean => `${e.name} ${e.description} ${e.id}`.toLowerCase().includes(q.trim().toLowerCase())
 
 /** 보기 자리에 보일 탭: 더한 보기는 붙이고, 교체 보기는 사용자가 고른 자리에서만 원래 보기 대신 보인다 */
 export function slotTabs(v: PluginViews | undefined): { tab: PluginView; base: PluginView; candidates: PluginView[] }[] {

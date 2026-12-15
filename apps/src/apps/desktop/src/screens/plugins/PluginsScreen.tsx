@@ -29,7 +29,7 @@ import { copyText } from '../../shell/clipboard'
 import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
 import { PermissionList, usePluginActions } from './actions'
-import { type Entry, mergeEntries } from './model'
+import { type Entry, matchEntry, mergeEntries } from './model'
 import { PluginSettings, SourceSettings } from './PluginSettings'
 import { PluginSections } from './sections'
 
@@ -66,7 +66,7 @@ export default function PluginsScreen({ route, active }: ScreenProps) {
   const selected = route.key ? entries.find((e) => e.id === route.key) : undefined
   const detail = !!(route.key && selected)
   const needle = q.trim().toLowerCase()
-  const shown = entries.filter((e) => !needle || `${e.name} ${e.description} ${e.id}`.toLowerCase().includes(needle))
+  const shown = entries.filter((e) => matchEntry(e, q))
   const reg = catalog.data?.registry
   return (
     <Screen

@@ -1,6 +1,6 @@
 {
   "label": "Buscar",
-  "placeholder": "Buscar tareas · conocimiento · ejecuciones · chats · días · notas · páginas",
+  "placeholder": "Buscar tareas · correo · personas · carpetas · automatizaciones · chats · notas",
   "empty": "Sin resultados para «{q}»",
   "preparing": "La búsqueda se está preparando: por ahora solo se muestran coincidencias de título",
   "searching": "Buscando…",
