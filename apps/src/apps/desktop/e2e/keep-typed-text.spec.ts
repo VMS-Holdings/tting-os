@@ -10,7 +10,7 @@ test('a message draft stays when a run is opened and closed', async ({ page }) =
   await open(page, 'rooms?task=%23T1001')
   const chat = page.locator('[data-screen="rooms"] textarea').first()
   await chat.fill('not sent yet')
-  await page.getByText('Run B', { exact: true }).first().click()
+  await page.getByRole('button', { name: /^Run B/ }).click()
   await expect(page.getByTestId('back-runs')).toBeVisible()
   await expect(chat).toHaveValue('not sent yet')
   await page.getByTestId('back-runs').click()
