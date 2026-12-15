@@ -24,21 +24,25 @@ interface Mark {
 }
 
 const board = (page: Page) => page.frameLocator('[data-screen="tasks"] iframe')
+const today = (page: Page) => page.frameLocator('[data-screen="today"] iframe')
 
-const SHOTS: { name: string; hash: string; marks: Mark[] }[] = [
+/** `loaded` 는 자료가 다 그려졌을 때 보이는 것 (자리표가 남은 채 찍지 않는다) */
+const SHOTS: { name: string; hash: string; loaded: (page: Page) => Locator[]; marks: Mark[] }[] = [
   {
     name: 'layout',
     hash: 'today',
+    loaded: (p) => [today(p).locator('[data-tour="board"]'), today(p).getByText('Waiting on partner billing data').first(), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
     marks: [
       { at: (p) => p.locator('[data-tour="side-nav"]'), kind: 'look', label: 'side' },
       { at: (p) => p.locator('[data-tour="views"]'), kind: 'look', label: 'tabs' },
       { at: (p) => p.locator('[data-tour="heading-status"]'), kind: 'look', label: 'status' },
-      { at: (p) => p.frameLocator('[data-screen="today"] iframe').locator('[data-shell-actions]'), kind: 'press', label: 'actions' },
+      { at: (p) => today(p).locator('[data-shell-actions]'), kind: 'press', label: 'actions' },
     ],
   },
   {
     name: 'tasks',
     hash: 'tasks',
+    loaded: (p) => [board(p).getByText('Conversion pixel fires twice'), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
     marks: [
       { at: (p) => p.locator('[data-tasks-bar] > div').first(), kind: 'look', label: 'filters' },
       { at: (p) => p.locator('[data-tour="tasks-views"]'), kind: 'look', label: 'views' },
@@ -54,6 +58,7 @@ for (const lang of Object.keys(LABELS) as Lang[])
       await page.setViewportSize(SIZE)
       await page.goto(`${APP}/?lang=${lang}&theme=light#/${shot.hash}`)
       await expect(page.locator('html')).toHaveAttribute('lang', lang)
+      for (const el of shot.loaded(page)) await expect(el).toBeVisible()
       const marks = []
       for (const m of shot.marks) {
         const el = m.at(page)
