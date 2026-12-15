@@ -103,30 +103,12 @@ jobs:
           ver="$TTING_OS_VERSION"
           sed -i.bak "s/^version = \"0.1.0\"/version = \"$ver\"/" Cargo.toml && rm Cargo.toml.bak
           node -e 'const f=process.argv[1];const fs=require("fs");const j=JSON.parse(fs.readFileSync(f));j.version=process.argv[2];fs.writeFileSync(f,JSON.stringify(j,null,2))' src/apps/desktop/package.json "$ver"
-      - name: macOS 서명 · 공증 (secret 이 있을 때만, 없으면 ad-hoc)
-        if: runner.os == 'macOS'
-        env:
-          CERT: ${{ secrets.APPLE_CERTIFICATE }}
-          CERT_PW: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          KEY_P8: ${{ secrets.APPLE_API_KEY }}
-        run: |
-          set -euo pipefail
-          if [ -n "$CERT" ] && [ -n "$IDENTITY" ]; then
-            { echo "APPLE_CERTIFICATE=$CERT"; echo "APPLE_CERTIFICATE_PASSWORD=$CERT_PW"; echo "APPLE_SIGNING_IDENTITY=$IDENTITY"; } >> "$GITHUB_ENV"
-            echo "Developer ID 서명"
-          fi
-          if [ -n "$ISSUER" ] && [ -n "$KEY_ID" ] && [ -n "$KEY_P8" ]; then
-            mkdir -p "$RUNNER_TEMP/apple" && printf '%s' "$KEY_P8" > "$RUNNER_TEMP/apple/key.p8"
-            { echo "APPLE_API_ISSUER=$ISSUER"; echo "APPLE_API_KEY=$KEY_ID"; echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/apple/key.p8"; } >> "$GITHUB_ENV"
-            echo "공증"
-          fi
       - name: 묶기
         working-directory: apps/src/apps/desktop
         env:
           TAURI_ENV_TARGET_TRIPLE: ${{ matrix.target }}
+          # 코드 서명은 ad-hoc 하나 (설계서 08 §3)
+          APPLE_SIGNING_IDENTITY: "-"
         run: |
           extra='{}'
           [ "${{ github.event_name }}" = pull_request ] && extra='{"bundle":{"createUpdaterArtifacts":false}}'
