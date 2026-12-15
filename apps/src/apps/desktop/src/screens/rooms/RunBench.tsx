@@ -1,4 +1,4 @@
-// 펼친 Run 작업대: Run 고르기 · 다시 시작 · 미리 보기 · 받아들이기 · 질문 · 입력칸 (Run 이 바뀌면 새로 그린다)
+// 펼친 Run 작업대: Run 고르기 · 다시 시작 · 미리 보기 · 받아들이기 · 기록 · 질문 (Run 이 바뀌면 새로 그린다). 후속 지시는 떠 있는 입력이 보낸다
 import {
   AlertDialog,
   Banner,
@@ -15,6 +15,7 @@ import {
   TabsTrigger,
   Tabs,
   toast,
+  cn,
 } from '@tting-os/ui'
 import { ArrowLeft, Check, Eye, MessageSquareText, RotateCcw, RotateCw, Square } from 'lucide-react'
 import * as React from 'react'
@@ -31,7 +32,7 @@ import { go, taskRoute } from '../../shell/nav'
 import { ChatPane } from './ChatPane'
 import { PreviewPane } from './PreviewPane'
 import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone, waitingKind } from './runs'
-import { useSession } from './useSession'
+import { useChatTarget, useSession } from './useSession'
 
 export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: string; runs: Run[]; run: Run; active: boolean; reload: () => void }) {
   const t = useT()
@@ -53,10 +54,32 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
     }
   }
   const state = runStateLabel(run.state)
+  const previewing = mode === 'preview' && !!run.preview
+  useChatTarget(
+    view,
+    active
+      ? {
+          key: `run:${run.id}`,
+          label: t('chat.run_label', { n: letters.get(run.id) ?? '' }),
+          placeholder: t('chat.run_placeholder'),
+          session: null,
+          model: run.model,
+          models: undefined,
+          send: async (text, files) => {
+            const r = await act('runs.reply', { run: run.id, text, ...(files.length ? { files } : {}) })
+            if (r) setMode('chat')
+            reload()
+            return r
+          },
+          stop: runLive(run.state) ? () => void doAct('runs.stop', t('chat.stopped')) : undefined,
+        }
+      : null,
+    'run',
+  )
   const sorted = [...runs].sort((a, b) => a.started_at.localeCompare(b.started_at))
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-bg pb-float-clear">
+    <div className="flex h-full min-h-0 flex-col bg-bg">
       <PaneHead
         leading={
           <>
@@ -148,24 +171,18 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
         {run.last_error ? <Banner tone="danger" title={t('chat.run_stopped_title')}>{run.last_error}</Banner> : null}
       </div>
 
-      {mode === 'preview' && run.preview ? (
-        <div className="min-h-0 flex-1">
+      <div className={cn('min-h-0 flex-1', previewing && 'pb-float-clear')}>
+        {previewing ? (
           <PreviewPane run={run} active={active} onSent={() => { reload(); view.reload(); setMode('chat') }} />
-        </div>
-      ) : (
-        <div className="min-h-0 flex-1">
+        ) : (
           <ChatPane
-            draftKey={`run:${run.id}`}
-            live={runLive(run.state)}
             session={run.session_id}
             view={view}
-            placeholder={t('chat.run_placeholder')}
-            onSend={(text) => act('runs.reply', { run: run.id, text }).then((r) => (reload(), r))}
-            onStop={runLive(run.state) ? () => void doAct('runs.stop', t('chat.stopped')) : undefined}
-            top={<RunResult run={run} onReplied={() => { reload(); view.reload() }} />}
+            live={runLive(run.state)}
+            after={run.summary || run.draft_body || run.questions.length ? <RunResult run={run} onReplied={() => { reload(); view.reload() }} /> : undefined}
           />
-        </div>
-      )}
+        )}
+      </div>
       <AlertDialog
         open={discard}
         onOpenChange={setDiscard}
@@ -180,28 +197,14 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
   )
 }
 
-/** 결과 요약 · 초안 · 질문 (입력칸 위) */
+/** 결과 요약 · 초안 · 질문 (기록 끝) */
 function RunResult({ run, onReplied }: { run: Run; onReplied: () => void }) {
   const t = useT()
-  const [open, setOpen] = React.useState(true)
-  if (!run.summary && !run.draft_body && !run.questions.length) return null
-  if (!open)
-    return (
-      <button type="button" className="cursor-default px-1 text-meta text-ink2 hover:text-ink" onClick={() => setOpen(true)}>
-        {t('chat.show_result')}
-      </button>
-    )
   return (
-    <div className="flex max-h-scroll-sm min-h-0 flex-col gap-2 overflow-y-auto pb-1">
+    <div className="flex flex-col gap-2">
       {run.summary || run.draft_body ? (
         <div className="rounded-md border border-line bg-bg px-3 py-2">
-          <div className="flex items-center gap-2">
-            <span className="text-meta font-semibold text-ink2">{run.draft_title ?? t('chat.result')}</span>
-            <span className="flex-1" />
-            <button type="button" className="cursor-default text-meta text-ink2 hover:text-ink" onClick={() => setOpen(false)}>
-              {t('chat.hide_result')}
-            </button>
-          </div>
+          <div className="text-meta font-semibold text-ink2">{run.draft_title ?? t('chat.result')}</div>
           {run.summary ? <p className="mt-1 text-sub text-ink">{run.summary}</p> : null}
           {run.draft_body ? (
             <div className="mt-1.5 border-l-2 border-line pl-2.5">

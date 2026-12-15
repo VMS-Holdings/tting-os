@@ -420,6 +420,19 @@ async fn checklist_no_duplicate_run_request() {
 }
 
 #[tokio::test]
+async fn a_follow_up_to_a_run_carries_its_files() {
+    let Some(e) = env().await else { return };
+    let t = task(&e.ctx, "첨부").await;
+    let (a, _) = two_runs(&e, &t).await;
+    let say = json!({"run": a.id, "text": "이 표대로", "files": ["F1"]});
+    let rpc = tting_os_runs::rpc(e.ctx.clone());
+    rpc.call("runs.reply", say).await.unwrap();
+    let last = e.fake.sends.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(last, (a.session_id.unwrap(), "이 표대로".to_string()));
+    assert_eq!(*e.fake.files.lock().unwrap(), ["F1"]);
+}
+
+#[tokio::test]
 async fn nudges_then_waiting_and_unfinished_restores() {
     let Some(e) = env().await else { return };
     let t = task(&e.ctx, "넛지").await;

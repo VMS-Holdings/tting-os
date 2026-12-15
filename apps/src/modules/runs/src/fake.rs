@@ -12,13 +12,24 @@ use crate::Driver;
 #[derive(Default)]
 pub struct FakeDriver {
     pub sends: Mutex<Vec<(String, String)>>,
+    pub files: Mutex<Vec<String>>,
     pub restarts: Mutex<Vec<(String, Option<String>)>>,
     pub busy: AtomicBool,
 }
 
 #[async_trait]
 impl Driver for FakeDriver {
-    async fn send(&self, session: &str, text: &str, _meta: Value) -> AppResult<()> {
+    async fn send_with(
+        &self,
+        session: &str,
+        text: &str,
+        _meta: Value,
+        files: &[String],
+    ) -> AppResult<()> {
+        self.files
+            .lock()
+            .expect("files lock")
+            .extend_from_slice(files);
         self.sends
             .lock()
             .expect("sends lock")

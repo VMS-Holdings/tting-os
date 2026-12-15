@@ -233,13 +233,38 @@ test('Chats: an open chat is written to with the same input, and N writes a new 
   await expect(target(page)).toContainText('Billing SQL question')
 })
 
-test('an open run keeps its own input above the floating one', async ({ page }) => {
+test('an open Run is where the one input sends; its task chat can be picked instead', async ({ page }) => {
+  const rooms = page.locator('[data-screen="rooms"]')
   await page.goto(`${APP}/#/rooms?task=%23T1001&run=R4002`)
-  const run = page.getByPlaceholder(/Follow-up for this run/)
-  await expect(run).toBeVisible()
-  const top = (await box(page))[1]!
-  const r = (await run.boundingBox())!
-  expect(r.y + r.height).toBeLessThan(top)
+  await expect(target(page)).toHaveText('Run B')
+  await expect(rooms.locator('textarea')).toHaveCount(0)
+  await expect(float(page).getByRole('combobox', { name: 'Model' })).toHaveCount(0)
+  await float(page).locator('input[type="file"]').setInputFiles({ name: 'limits.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b') })
+  await input(page).fill('List all advertisers')
+  await input(page).press('Enter')
+  const said = rooms.getByText('List all advertisers')
+  await expect(said).toHaveCount(1)
+  await expect(rooms.getByRole('button', { name: /limits\.csv/ })).toBeVisible()
+  await expect(page).toHaveURL(/run=R4002/)
+
+  await target(page).click()
+  await page.getByTestId('float-targets').getByRole('menuitemradio', { name: /Automate ad billing report/ }).click()
+  await expect(target(page)).toContainText('Automate ad billing report')
+  await expect(page).toHaveURL(/run=R4002/)
+  await input(page).fill('How is Run B going?')
+  await rooms.getByRole('tab', { name: 'Run A' }).click()
+  await expect(target(page)).toHaveText('Run A')
+  await expect(input(page)).toHaveValue('')
+
+  // 미리 보기를 보는 중에도 그 Run 에 보낸다
+  await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
+  await expect(page.getByTestId('preview-frame')).toBeVisible()
+  await expect(target(page)).toHaveText('Run A')
+  await input(page).fill('Use the big number')
+  await input(page).press('Enter')
+  await expect(rooms.getByText('Use the big number')).toBeVisible()
+  await rooms.getByTestId('back-runs').click()
+  await expect(target(page)).toContainText('Campaign dashboard mockup')
 })
 
 test('what is being typed stays when you go to another tab, to Settings and back', async ({ page }) => {

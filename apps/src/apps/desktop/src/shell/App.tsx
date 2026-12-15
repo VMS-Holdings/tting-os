@@ -14,7 +14,7 @@ import { SettingsScreen } from '../screens/settings/SettingsScreen'
 import { SettingsProvider, useSettings } from '../screens/settings/useSettings'
 import { handleShellActions, runInPlace, shellAction } from './actions'
 import { useLatest, useServerEvent } from './data'
-import { FloatHost, startNewTask } from './float'
+import { startNewTask } from './float'
 import { FloatInput } from './FloatInput'
 import { Heading } from './Heading'
 import { LiveWork } from './LiveWork'
@@ -224,9 +224,7 @@ function Shell() {
               return (
                 <div key={key} data-screen={key} hidden={inSettings || key !== shown.screen} className="absolute inset-0 flex flex-col">
                   <Boundary name={key}>
-                    <FloatHost value>
-                      <Screen route={active ? route : r} active={active} />
-                    </FloatHost>
+                    <Screen route={active ? route : r} active={active} />
                   </Boundary>
                 </div>
               )

@@ -4,6 +4,7 @@ import type { Approval, Message } from '../../api-types'
 import { useChatEvents } from '../../parts/live-chat'
 import { useLatest } from '../../shell/data'
 import { debounce } from '../../shell/debounce'
+import { type RoomTarget, useRoomTarget } from '../../shell/float'
 
 /** 이벤트가 몰릴 때 메시지를 한 번만 다시 읽도록 기다리는 시간 */
 const RELOAD_DELAY_MS = 120
@@ -60,4 +61,20 @@ export function useSession(session: string | null | undefined, active: boolean):
 
   const own = room.data?.id === session ? room.data : undefined
   return { messages: q.data?.items ?? [], live, busy, running: !!own?.busy, approvals: own?.approvals ?? [], failure, setBusy, loading: q.loading && !q.data, error: q.error, reload: q.reload }
+}
+
+/** 이 대화를 떠 있는 입력의 「보낼 곳」으로 알린다. 방 안에서 열어 둔 Run(`run`)이 방보다 먼저다 */
+export function useChatTarget(
+  view: SessionView,
+  to: (Omit<RoomTarget, 'busy' | 'send'> & { send: (text: string, files: string[]) => Promise<unknown> }) | null,
+  slot: 'room' | 'run' = 'room',
+): void {
+  const send = async (text: string, files: string[]) => {
+    view.setBusy(true)
+    const r = await to?.send(text, files)
+    if (r === undefined) view.setBusy(false)
+    view.reload()
+    return r !== undefined
+  }
+  useRoomTarget(to && { ...to, busy: view.busy, send }, slot)
 }

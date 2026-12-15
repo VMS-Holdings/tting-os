@@ -1,5 +1,5 @@
 // 떠 있는 입력의 상태. 입력은 셸이 한 번만 그리고(FloatInput), 화면은 여기에 자기 사정만 알린다:
-// 방 화면은 「보낼 곳」(지금 방)을, Explorer 는 새 할 일이 들어갈 폴더를, 대화 화면은 고를 수 있는 방 목록을.
+// 방 화면은 「보낼 곳」(지금 방 · 열어 둔 Run)을, Explorer 는 새 할 일이 들어갈 폴더를, 대화 화면은 고를 수 있는 방 목록을.
 import * as React from 'react'
 import type { Item, Session } from '../api-types'
 import type { ComposerDraft } from '../screens/today/TaskComposer'
@@ -20,6 +20,8 @@ export interface RoomTarget {
   busy: boolean
   /** 모델 고르기 (방이 아직 없으면 null) */
   session: Session | null
+  /** 고를 수 없이 정해진 모델 (Run) */
+  model?: string | null
   models: string[] | undefined
   /** 보내지 못했으면 false: 쓰던 글을 되돌려 놓는다 */
   send: (text: string, files: string[]) => Promise<boolean>
@@ -44,6 +46,7 @@ export interface RoomChoice {
 
 interface State {
   room: RoomTarget | null
+  run: RoomTarget | null
   place: FloatPlace | null
   rooms: RoomChoice[]
   /** 새 할 일 입력을 불러냈다 (늘 떠 있지 않은 화면). 일반 대화가 열려 있으면 그 대화 대신 새 할 일을 받는다 */
@@ -52,7 +55,7 @@ interface State {
   focus: 'new' | null
 }
 
-let state: State = { room: null, place: null, rooms: [], summoned: false, focus: null }
+let state: State = { room: null, run: null, place: null, rooms: [], summoned: false, focus: null }
 const subs = new Set<() => void>()
 const set = (patch: Partial<State>) => {
   state = { ...state, ...patch }
@@ -79,8 +82,8 @@ export const closeFloat = (): void => {
 }
 export const focusDone = (): void => set({ focus: null })
 
-type Slot = 'room' | 'place'
-const owners: Record<Slot, object | null> = { room: null, place: null }
+type Slot = 'room' | 'run' | 'place'
+const owners: Record<Slot, object | null> = { room: null, run: null, place: null }
 
 /** `value` 는 보이는 것이 바뀔 때만 새 객체다. 여러 화면이 살아 있어도 보이는 화면 하나만 자리를 갖는다 */
 function useSlot<K extends Slot>(slot: K, value: State[K]): void {
@@ -99,10 +102,10 @@ function useSlot<K extends Slot>(slot: K, value: State[K]): void {
 }
 
 /** 이 화면의 방이 「보낼 곳」이다. `null` 이면 내린다 */
-export function useRoomTarget(room: RoomTarget | null): void {
+export function useRoomTarget(room: RoomTarget | null, slot: 'room' | 'run'): void {
   const live = React.useRef(room)
   live.current = room
-  const shown = room && JSON.stringify([room.key, room.label, room.placeholder, room.busy, room.session?.id, room.session?.model, room.session?.turns, room.models, !!room.stop])
+  const shown = room && JSON.stringify([room.key, room.label, room.placeholder, room.busy, room.session?.id, room.session?.model, room.session?.turns, room.model, room.models, !!room.stop])
   const stable = React.useMemo<RoomTarget | null>(
     () =>
       room && {
@@ -113,7 +116,7 @@ export function useRoomTarget(room: RoomTarget | null): void {
       },
     [shown],
   )
-  useSlot('room', stable)
+  useSlot(slot, stable)
 }
 
 /** 새 할 일이 이 화면의 지금 자리에 들어간다. `null` 이면 내린다 */
@@ -134,6 +137,3 @@ export function useRoomChoices(rooms: RoomChoice[] | null): void {
     return () => set({ rooms: [] })
   }, [key])
 }
-
-/** 셸 안: 방의 대화 입력을 떠 있는 입력이 맡는다 (빠른 대화 창처럼 셸이 없는 곳에서는 제자리에 그린다) */
-export const FloatHost = React.createContext(false)

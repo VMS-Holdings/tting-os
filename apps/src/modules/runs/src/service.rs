@@ -20,7 +20,17 @@ use tting_os_base::text::clip;
 /// Run 세션을 움직이는 쪽. 기본은 chat 엔진, 시험은 가짜.
 #[async_trait]
 pub trait Driver: Send + Sync {
-    async fn send(&self, session: &str, text: &str, meta: Value) -> AppResult<()>;
+    async fn send(&self, session: &str, text: &str, meta: Value) -> AppResult<()> {
+        self.send_with(session, text, meta, &[]).await
+    }
+    /// `files`: 함께 보내는 첨부 (`files.put` 이 돌려준 id)
+    async fn send_with(
+        &self,
+        session: &str,
+        text: &str,
+        meta: Value,
+        files: &[String],
+    ) -> AppResult<()>;
     fn stop(&self, session: &str) -> bool;
     fn is_busy(&self, session: &str) -> bool;
     /// 응답 중이면 cut → 끝나길 기다림 → 스킬 다시 읽기 → `message` 로 이어 가기. 유휴면 끊기만.
@@ -32,8 +42,14 @@ pub struct ChatDriver(pub Arc<ChatEngine>);
 
 #[async_trait]
 impl Driver for ChatDriver {
-    async fn send(&self, session: &str, text: &str, meta: Value) -> AppResult<()> {
-        self.0.send(session, text, meta).await
+    async fn send_with(
+        &self,
+        session: &str,
+        text: &str,
+        meta: Value,
+        files: &[String],
+    ) -> AppResult<()> {
+        self.0.send_with(session, text, meta, files).await
     }
     fn stop(&self, session: &str) -> bool {
         self.0.stop(session)
@@ -673,6 +689,10 @@ impl RunService {
 
     /// 사용자 답·후속 지시.
     pub async fn reply(&self, run_id: &str, text: &str) -> AppResult<Run> {
+        self.reply_with(run_id, text, &[]).await
+    }
+
+    pub async fn reply_with(&self, run_id: &str, text: &str, files: &[String]) -> AppResult<Run> {
         let pool = self.ctx.app_sqlite()?;
         let run = model::get(pool, run_id).await?;
         let sid = run
@@ -698,7 +718,9 @@ impl RunService {
             }
             model::set_state(pool, &run.id, "working", None).await?
         };
-        self.driver().send(&sid, text, json!({"run": r.id})).await?;
+        self.driver()
+            .send_with(&sid, text, json!({"run": r.id}), files)
+            .await?;
         self.emit(&r);
         Ok(r)
     }

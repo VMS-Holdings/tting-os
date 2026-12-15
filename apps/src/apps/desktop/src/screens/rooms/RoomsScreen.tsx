@@ -19,7 +19,7 @@ import { ChatPane } from './ChatPane'
 import { RoomHeadActions } from './RoomHead'
 import { TaskBench } from './TaskBench'
 import { byDay, type Room, roomList } from './room-list'
-import { useSession } from './useSession'
+import { useChatTarget, useSession } from './useSession'
 
 /** 「보낼 곳」 메뉴에 보일 방의 수 */
 const CHOICES = 8
@@ -243,6 +243,21 @@ function FreeRoom({
   }, [taskRef, active])
   const view = useSession(id, active)
   useChatEvents(id, (c) => TURN_EVENTS.has(c.type) && room.reload())
+  useChatTarget(
+    view,
+    active
+      ? {
+          key: `room:${id}`,
+          label: s?.title ?? t('chat.untitled'),
+          placeholder: t('chat.placeholder'),
+          session: s ?? null,
+          models,
+          send: (text, files) => act('chat.send', { session: id, text, ...(files.length ? { files } : {}) }),
+          stop: () => void act('chat.stop', { session: id }),
+          onModelChanged: room.reload,
+        }
+      : null,
+  )
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PaneHead
@@ -269,20 +284,7 @@ function FreeRoom({
         }
       />
       <div className="mx-auto min-h-0 w-full max-w-page flex-1">
-        <ChatPane
-          target={s?.title ?? t('chat.untitled')}
-          active={active}
-          draftKey={`room:${id}`}
-          session={id}
-          view={view}
-          meta={s ?? null}
-          models={models}
-          highlightSeq={seq}
-          placeholder={t('chat.placeholder')}
-          onSend={(text, files) => act('chat.send', { session: id, text, ...(files.length ? { files } : {}) })}
-          onStop={() => void act('chat.stop', { session: id })}
-          onModelChanged={room.reload}
-        />
+        <ChatPane session={id} view={view} highlightSeq={seq} />
       </div>
     </div>
   )

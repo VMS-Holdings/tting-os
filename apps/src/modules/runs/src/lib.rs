@@ -73,7 +73,10 @@ struct StartArgs {
 #[derive(Deserialize)]
 struct ReplyArgs {
     run: String,
+    #[serde(default)]
     text: String,
+    #[serde(default)]
+    files: Vec<String>,
 }
 #[derive(Deserialize)]
 struct CommentArgs {
@@ -164,7 +167,8 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         start_run(&c, a).await
     });
     r.handle(&ctx, "runs.reply", |c, a: ReplyArgs| async move {
-        Ok(service(&c).reply(&a.run, &a.text).await?.to_json())
+        let run = service(&c).reply_with(&a.run, &a.text, &a.files).await?;
+        Ok(run.to_json())
     });
     r.handle(&ctx, "runs.stop", |c, a: RunArgs| async move {
         Ok(service(&c).stop(&a.run).await?.to_json())
