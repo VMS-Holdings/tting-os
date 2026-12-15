@@ -189,5 +189,9 @@
   "error.project_url_empty": "Enter the git address.",
   "error.project_folder_missing": "There is no such folder: {path}",
   "error.project_folder_inside": "Choose a folder outside the tting-os setup folder: {path}",
-  "error.project_busy": "Project {project} is in use: a Run is going or its folder is being prepared. Try again when it is done."
+  "error.project_busy": "Project {project} is in use: a Run is going or its folder is being prepared. Try again when it is done.",
+  "error.workspace_exists": "A workspace named {name} already exists.",
+  "error.workspace_not_found": "There is no workspace named {name}.",
+  "error.workspace_busy": "Workspace {name} is in use: a Run is going or a project folder is being prepared. Try again when it is done.",
+  "error.workspace_not_empty": "Workspace {name} cannot be deleted: it still has tasks, chats or projects, or it is the last one."
 }

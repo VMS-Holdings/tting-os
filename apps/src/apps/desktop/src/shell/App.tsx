@@ -25,6 +25,7 @@ import { Tutorial } from './Tutorial'
 import { UsageRings } from './UsageRings'
 import { goView, remember, VIEWS } from './views'
 import { useTheme } from './theme'
+import { WorkspaceDialog } from './WorkspaceDialog'
 import { undoLast } from './undo'
 
 /** 화면 하나가 깨져도 셸은 산다 (data-render-error 로 E2E 가 잡는다) */
@@ -73,6 +74,7 @@ function Shell() {
   const [searchOpen, setSearchOpen] = React.useState(false)
   const [newOpen, setNewOpen] = React.useState(false)
   const [projectOpen, setProjectOpen] = React.useState(false)
+  const [workspaceOpen, setWorkspaceOpen] = React.useState(false)
   const memoCount = useLatest('app.memos', {}, { scopes: ['memos', 'tasks'] }).data?.inbox.length ?? 0
   const mailCount = useLatest('mail.list', {}, { scopes: ['outputs'] }).data?.waiting ?? 0
   // 셸이 서버보다 먼저 뜨면 첫 검사가 기억 서버를 놓친다. 실패가 남아 있는 동안 다시 본다
@@ -130,6 +132,7 @@ function Shell() {
       handleShellActions((a) => {
         if (a === 'search') setSearchOpen(true)
         else if (a === 'new_project') setProjectOpen(true)
+        else if (a === 'new_workspace') setWorkspaceOpen(true)
         else if (a === 'merge') {
           if (screen !== 'tasks') go({ screen: 'tasks' })
           queueCommand('merge')
@@ -237,6 +240,7 @@ function Shell() {
       <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
       <NewTaskDialog open={newOpen} onOpenChange={setNewOpen} />
       <NewProjectDialog open={projectOpen} onOpenChange={setProjectOpen} />
+      <WorkspaceDialog open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
     </>
   )
 }

@@ -7,7 +7,7 @@ const menu = (page: Page) => page.getByRole('navigation', { name: 'Settings' })
 
 test('Settings has no Plugins, Marketplace or Batch menu, and the two renamed menus say what they hold', async ({ page }) => {
   await page.goto(`${APP}/#/settings`)
-  await expect(menu(page).locator('[data-menu]')).toHaveText(['Account', 'Appearance', 'Notifications', 'General', 'API keys', 'Models', 'Roles & areas', 'Vaults', 'Connections', 'Command line', 'Diagnostics', 'Advanced'])
+  await expect(menu(page).locator('[data-menu]')).toHaveText(['Account', 'Appearance', 'Notifications', 'General', 'Workspace', 'API keys', 'Models', 'Roles & areas', 'Vaults', 'Connections', 'Command line', 'Diagnostics', 'Advanced'])
   await menu(page).locator('[data-menu="agents"]').click()
   await expect(page.getByRole('heading', { name: 'API keys', level: 1 })).toBeVisible()
   await expect(page.getByText('Keys for Anthropic, OpenAI and Google models.', { exact: false })).toBeVisible()

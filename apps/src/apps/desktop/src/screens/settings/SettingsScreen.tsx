@@ -2,7 +2,7 @@
 // 메뉴는 주소 #/settings?tab=<id> 로도 연다. Esc 로 열기 전 화면에 돌아간다.
 import * as React from 'react'
 import { ErrorLine, Input, ScrollArea, SidebarItem, SidebarSection, Tooltip } from '@tting-os/ui'
-import { Bell, Briefcase, Cable, Cpu, Database, KeyRound, Palette, Search, SlidersHorizontal, Stethoscope, Terminal, UserRound, Wrench } from 'lucide-react'
+import { Bell, Boxes, Briefcase, Cable, Cpu, Database, KeyRound, Palette, Search, SlidersHorizontal, Stethoscope, Terminal, UserRound, Wrench } from 'lucide-react'
 import { type MsgKey, useT } from '../../i18n'
 import { ScreenHeader } from '../../parts/screen-header'
 import { AdvancedPage } from './AdvancedPage'
@@ -19,6 +19,7 @@ import { AccountPage } from './TtingPages'
 import { VaultsPage } from './VaultsPage'
 import { useSettings } from './useSettings'
 import { WorkPage } from './WorkPage'
+import { WorkspacePage } from './WorkspacePage'
 
 
 interface Menu {
@@ -48,6 +49,7 @@ const MENUS: Menu[] = [
     keys: ['settings.notifications.quiet', 'settings.notifications.approval', 'settings.notifications.result', 'settings.notifications.mail'],
   },
   { id: 'general', group: 'work', icon: <SlidersHorizontal />, desc: 'settings.general.description', keys: ['settings.general.autostart', 'settings.general.data_folder'] },
+  { id: 'workspace', group: 'work', icon: <Boxes />, desc: 'settings.menu_desc.workspace', keys: ['settings.workspace.new', 'settings.workspace.hint'] },
   { id: 'agents', group: 'work', icon: <KeyRound />, desc: 'settings.agents.description', keys: ['settings.agents.api_key'] },
   { id: 'models', group: 'work', icon: <Cpu />, desc: 'settings.menu_desc.models', keys: ['settings.system_models', 'settings.chat_models'] },
   { id: 'work', group: 'work', icon: <Briefcase />, desc: 'settings.menu_desc.work', keys: ['work.roles', 'work.area_run'] },
@@ -134,6 +136,7 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
           {menu === 'appearance' ? <AppearancePage /> : null}
           {menu === 'notifications' ? <NotificationsPage /> : null}
           {menu === 'general' ? <GeneralPage /> : null}
+          {menu === 'workspace' ? <WorkspacePage /> : null}
           {menu === 'agents' ? <AgentsPage /> : null}
           {menu === 'advanced' ? <AdvancedPage /> : null}
           {menu === 'connections' ? <ConnectionsPage /> : null}

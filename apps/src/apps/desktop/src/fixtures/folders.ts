@@ -1,7 +1,7 @@
 // 고정 자료: Explorer 폴더. 서버 `folders.*` 의 규칙을 작게 옮겼다 (project 폴더는 맨 위 · 폴더 안 할 일은 그 project 를 따른다).
 import { emitLocal } from '../api'
 import type { FolderKind, FolderRow } from '../api-types'
-import { newId, NOW, TASKS } from './data'
+import { EMPTY, newId, NOW, TASKS } from './data'
 import { WORKSPACES } from './system'
 import { FixtureError, type Handlers } from './types'
 
@@ -36,11 +36,15 @@ const projectRow = (ws: string, name: string) => row(`FP-${ws}-${name}`, name, {
 
 const folders: Row[] = [
   ...WORKSPACES.flatMap((w) => w.projects.map((p) => projectRow(w.name, p.name))),
-  row('F-launch', 'Q1 launch', { kind: 'epic', project: 'acme/web', parent_id: 'FP-acme-web' }),
-  row('F-reading', 'Reading list', { emoji: '📚' }),
-  row('F-sprint41', 'Sprint 41', { kind: 'sprint', archived_at: NOW - 3 * DAY }),
+  ...(EMPTY
+    ? []
+    : [
+        row('F-launch', 'Q1 launch', { kind: 'epic', project: 'acme/web', parent_id: 'FP-acme-web' }),
+        row('F-reading', 'Reading list', { emoji: '📚' }),
+        row('F-sprint41', 'Sprint 41', { kind: 'sprint', archived_at: NOW - 3 * DAY }),
+      ]),
 ]
-const links = new Map<string, string>([['T1002', 'F-launch']])
+const links = new Map<string, string>(EMPTY ? [] : [['T1002', 'F-launch']])
 const cells: { workspace: string; container: string; entry: string; x: number; y: number }[] = []
 
 /** 설정의 project 마다 project 폴더 하나 (서버 `sync_projects` 와 같다) */

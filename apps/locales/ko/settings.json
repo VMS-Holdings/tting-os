@@ -250,5 +250,22 @@
   "notifications.quiet": "방해 금지",
   "notifications.quiet_hint": "이 시간에는 {os} 알림만 막아요. 알림 목록에는 그대로 남아요.",
   "notifications.quiet_from": "시작",
-  "notifications.quiet_to": "끝"
+  "notifications.quiet_to": "끝",
+  "menu.workspace": "workspace",
+  "menu_desc.workspace": "workspace 마다 할 일 · 대화 · 폴더 · 프로젝트가 따로 있어요.",
+  "workspace.hint": "이름은 workspace 폴더 아래의 폴더 이름이기도 해요. 쓸 workspace 는 side navigation 아래에서 골라요.",
+  "workspace.new": "새 workspace",
+  "workspace.name": "이름",
+  "workspace.new_hint": "글자 · 숫자 · 빈칸 · - _ . 을 쓸 수 있어요 (64자까지). 나중에 바꿀 수 있어요.",
+  "workspace.rename_title": "workspace 이름 바꾸기",
+  "workspace.rename_hint": "할 일 · 대화 · 폴더 · 프로젝트와 그 폴더가 새 이름을 따라가요.",
+  "workspace.current": "쓰는 중",
+  "workspace.use": "이 workspace 쓰기",
+  "workspace.running": "{n, plural, other {도는 Run #}}",
+  "workspace.counts": "할 일 {tasks} · 프로젝트 {projects} · 대화 {chats}",
+  "workspace.delete_rule": "workspace 는 할 일 · 대화 · 프로젝트가 없고 마지막 하나가 아닐 때만 지울 수 있어요. Run 이 도는 동안에는 이름을 바꿀 수 없어요.",
+  "workspace.delete_title": "{name} workspace 를 지울까요?",
+  "workspace.created": "{name} workspace 를 만들었어요",
+  "workspace.renamed": "workspace 이름을 바꿨어요: {name}",
+  "workspace.deleted": "{name} workspace 를 지웠어요"
 }

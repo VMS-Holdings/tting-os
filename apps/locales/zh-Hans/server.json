@@ -189,5 +189,9 @@
   "error.project_url_empty": "请输入 git 地址。",
   "error.project_folder_missing": "没有这个文件夹：{path}",
   "error.project_folder_inside": "请选择 tting-os 设置文件夹之外的文件夹：{path}",
-  "error.project_busy": "项目 {project} 正在使用中（有 Run 在运行或正在准备文件夹）。请在结束后重试。"
+  "error.project_busy": "项目 {project} 正在使用中（有 Run 在运行或正在准备文件夹）。请在结束后重试。",
+  "error.workspace_exists": "已有名为 {name} 的 workspace。",
+  "error.workspace_not_found": "没有名为 {name} 的 workspace。",
+  "error.workspace_busy": "workspace {name} 正在使用中（有 Run 在运行或正在准备项目文件夹）。请在结束后重试。",
+  "error.workspace_not_empty": "无法删除 workspace {name}：其中还有任务、对话或项目，或者它是最后一个。"
 }

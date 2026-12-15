@@ -10,6 +10,10 @@ type Ws = { workspace?: string }
 /** 메서드 이름 → [인자, 반환]. 서버 RPC 와 이름 · 모양이 같다 */
 interface Methods {
   'workspaces.list': [{}, { items: T.Workspace[] }]
+  'workspaces.info': [{}, { items: T.WorkspaceInfo[]; default: string }]
+  'workspaces.create': [{ name: string }, { name: string }]
+  'workspaces.rename': [{ name: string; to: string }, { name: string; tasks: number }]
+  'workspaces.delete': [{ name: string }, Ok]
   'projects.list': [{}, { items: { name: string; projects: T.ProjectInfo[] }[]; default: string }]
   'projects.create': [Ws & { name: string; source: 'git' | 'folder' | 'empty'; url?: string; branch?: string; path?: string }, { ref: string; name: string; workspace: string; state: T.ProjectInfo['state'] }]
   'projects.rename': [{ project: string; name: string }, { ref: string; name: string }]
