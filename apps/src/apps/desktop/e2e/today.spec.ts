@@ -129,7 +129,7 @@ test('empty Task and Chatting screens say what to do with one button', async ({ 
 })
 
 test('the tutorial points at the composer and then at My turn', async ({ page }) => {
-  await page.goto(`${APP}/?tour=2#/today`)
+  await page.goto(`${APP}/?tour=1#/today`)
   await expect(page.getByRole('dialog').getByText('Write a task at the top and press Enter')).toBeVisible()
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('dialog').getByText('Everything that waits for your answer is in this one list')).toBeVisible()

@@ -9,15 +9,16 @@ order: 1
 
 ![The window: side navigation, heading and title row](shots/layout.en.png)
 
-- **Side navigation** (left) stays on every screen, Settings included. Explorer lists Task, Note, Mail, People, Automations, Graph and Plugins. Help and Settings are at the bottom.
-- **Heading** (top) has back and forward, the four tabs, and what is happening across the app: work in progress, AI usage and notifications.
-- **Title row**: the right end of every screen has Search (`⌘K`), Combine tasks and New task (`N`).
+- **Side navigation** (left) stays on every screen, Settings included. Today is at the top. Explorer lists Task, Note, Mail, People, Automations and Graph, and Extensions lists Plugins and the menus of the plugins you turned on. Help and Settings are at the bottom.
+- **Heading** (top) has back and forward, the three tabs (Task, Chatting, Explorer), and what is happening across the app: work in progress, AI usage and notifications.
+- **Title row**: the right end of every screen has Search (`⌘K`), Combine tasks and New task (`N`). They work on the screen you are on.
 
-## Tabs
+## Today and the three tabs
 
-Switch tabs with the number keys.
+The app opens on **Today** (`1`), at the top of the side navigation: my turn, today's tasks, the schedule, what you're waiting on, and the scrum.
 
-- **Today** (`1`) — my turn, today's tasks, the schedule, what you're waiting on, and the scrum. New task puts the cursor in the composer at the top.
+The three tabs are three ways to look at your tasks. Switch with the number keys. A tab is picked only while you are on its screen.
+
 - **Task** (`2`) — every task in the workspace. The same screen opens from Task in the side navigation.
 - **Chatting** (`3`) — each task has one Task Chat for planning and any number of Runs that do the work. Free chats are here too.
 - **Explorer** (`4`) — projects, folders and tasks as folders and files.
@@ -42,6 +43,11 @@ Switch tabs with the number keys.
 - Drag a card to change its status. **+ Task** under a column adds one there.
 - A card shows when a Run is working, or when it waits for your approval, your answer or your review.
 - **Combine tasks** lets you pick two or more cards and choose the one to keep.
+
+## New task and Combine tasks
+
+- **New task** (`N`): on Today and in Explorer the cursor goes to the input on that screen. On any other screen the same input opens in a small window. Press `Enter` and you stay where you were; click the notice to open the task. `⌘Enter` creates it and opens its room.
+- **Combine tasks**: on Task and in Explorer you pick on that screen. On any other screen a window opens: find the tasks, pick two or more and choose the one to keep.
 
 ## The task room
 
