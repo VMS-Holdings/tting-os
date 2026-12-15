@@ -40,6 +40,8 @@ tting-os-base.workspace = true
 tokio.workspace = true
 axum.workspace = true
 anyhow.workspace = true
+chrono.workspace = true
 
 [dev-dependencies]
-chrono.workspace = true
+tting-os-testkit.workspace = true
+tting-os-db.workspace = true

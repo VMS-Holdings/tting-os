@@ -1,6 +1,7 @@
 // 할 일 카드 · ⋯ 메뉴 · 상태 색 (Today · Tasks · Members 공용)
 import {
   AlertDialog,
+  Badge,
   Checkbox,
   IconButton,
   KanbanCard,
@@ -19,7 +20,7 @@ import {
 } from '@tting-os/ui'
 import { MoreHorizontal } from 'lucide-react'
 import * as React from 'react'
-import { type Item, type Priority, TASK_STATUSES, type TaskStatus } from '../api-types'
+import { type Item, type LiveKind, type Priority, TASK_STATUSES, type TaskStatus } from '../api-types'
 import { localDay, shortDate, t } from '../i18n'
 import { act } from '../shell/data'
 import type { MergeCard } from './merge'
@@ -279,5 +280,17 @@ export function TaskCard({
     >
       {extra}
     </KanbanCard>
+  )
+}
+
+const LIVE_LABEL = { approval: 'tasks.live_approval', question: 'tasks.live_question', result: 'tasks.live_result', working: 'tasks.live_working' } as const
+
+/** 할 일에 붙는 표시: 내 답을 기다리면 강조, 도는 중이면 옅게 */
+export function LiveBadge({ kind, className }: { kind: LiveKind | undefined; className?: string }) {
+  if (!kind) return null
+  return (
+    <Badge data-live={kind} tone={kind === 'working' ? 'neutral' : 'accent'} className={className}>
+      {t(LIVE_LABEL[kind])}
+    </Badge>
   )
 }

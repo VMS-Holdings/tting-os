@@ -555,6 +555,84 @@ fn start_day(s: &str) -> Option<NaiveDate> {
         .or_else(|| NaiveDate::parse_from_str(s.get(..10)?, "%Y-%m-%d").ok())
 }
 
+/// 여러 날 이어지는 일정도 잡게 시작 시각을 이만큼 앞에서부터 본다.
+const EVENT_LOOKBACK_DAYS: i64 = 31;
+
+/// 수집한 캘린더 일정 하나 (오늘 화면의 「일정」).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct EventRow {
+    pub title: Option<String>,
+    pub start: DateTime<Utc>,
+    pub end: Option<DateTime<Utc>>,
+    pub all_day: bool,
+    pub location: Option<String>,
+    /// 소문자 이메일
+    pub attendees: Vec<String>,
+    pub calendar: Option<String>,
+    pub account: Option<String>,
+    pub url: Option<String>,
+}
+
+fn meta_time(it: &Item, key: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(it.meta_str(key)?)
+        .ok()
+        .map(|t| t.to_utc())
+}
+
+/// `[from, to)` 에 걸치는가. 끝이 없는 일정은 시작 시각만 본다.
+fn event_in(it: &Item, from: DateTime<Utc>, to: DateTime<Utc>) -> Option<EventRow> {
+    let start = meta_time(it, "start").or(it.created_at)?;
+    let end = meta_time(it, "end").filter(|e| *e > start);
+    let inside = match end {
+        Some(e) => start < to && e > from,
+        None => start >= from && start < to,
+    };
+    inside.then(|| EventRow {
+        title: it.title.clone(),
+        start,
+        end,
+        all_day: it.meta.get("all_day").and_then(Value::as_bool) == Some(true),
+        location: it.meta_str("location").map(str::to_string),
+        attendees: it.meta["attendees"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        calendar: it.meta_str("calendar").map(str::to_string),
+        account: it.account.clone(),
+        url: it.url.clone(),
+    })
+}
+
+/// `[from, to)` 에 걸치는 일정. 하루 종일 일정이 먼저, 그다음 시작 시각 순.
+pub async fn events_between(
+    store: &Store,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+    limit: i64,
+) -> AppResult<Vec<EventRow>> {
+    let since = from - chrono::Duration::days(EVENT_LOOKBACK_DAYS);
+    let rows = store
+        .read(move |c| {
+            items(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLS} FROM items WHERE kind = 'event' AND invalid_at IS NULL
+                       AND created_at >= ?1 AND created_at < ?2
+                     ORDER BY created_at LIMIT ?3"
+                ),
+                params![Ms(since), Ms(to), limit],
+            )
+        })
+        .await?;
+    let mut out: Vec<EventRow> = rows.iter().filter_map(|i| event_in(i, from, to)).collect();
+    out.sort_by(|a, b| (!a.all_day, a.start, &a.title).cmp(&(!b.all_day, b.start, &b.title)));
+    Ok(out)
+}
+
 /// 그 종류 중 meta 에 `key` 가 있는 항목 (넣은 순).
 pub async fn kind_with_meta(
     store: &Store,
@@ -609,6 +687,57 @@ mod tests {
             observed_at: None,
             invalid_at: None,
         }
+    }
+
+    #[test]
+    fn events_overlap_the_asked_range() {
+        let ev = |start: &str, end: Option<&str>, all_day: bool| {
+            item(
+                "e",
+                "event",
+                None,
+                start,
+                json!({"start": start, "end": end, "all_day": all_day, "attendees": ["a@x.io"], "location": "3F"}),
+            )
+        };
+        let (from, to): (DateTime<Utc>, DateTime<Utc>) = (
+            "2026-12-14T15:00:00Z".parse().unwrap(),
+            "2026-12-15T15:00:00Z".parse().unwrap(),
+        );
+        let hit = |i: &Item| event_in(i, from, to).is_some();
+        assert!(hit(&ev(
+            "2026-12-15T01:30:00Z",
+            Some("2026-12-15T02:00:00Z"),
+            false
+        )));
+        assert!(hit(&ev("2026-12-15T01:30:00Z", None, false)));
+        // 어제 시작해 오늘 끝나는 일정, 오늘 하루 종일
+        assert!(hit(&ev(
+            "2026-12-14T14:00:00Z",
+            Some("2026-12-14T16:00:00Z"),
+            false
+        )));
+        assert!(hit(&ev(
+            "2026-12-14T15:00:00Z",
+            Some("2026-12-15T15:00:00Z"),
+            true
+        )));
+        // 어제 하루 종일 · 어제 끝난 일정 · 내일 일정
+        assert!(!hit(&ev(
+            "2026-12-13T15:00:00Z",
+            Some("2026-12-14T15:00:00Z"),
+            true
+        )));
+        assert!(!hit(&ev(
+            "2026-12-14T13:00:00Z",
+            Some("2026-12-14T15:00:00Z"),
+            false
+        )));
+        assert!(!hit(&ev("2026-12-15T15:00:00Z", None, false)));
+        let row = event_in(&ev("2026-12-15T01:30:00Z", None, false), from, to).unwrap();
+        assert_eq!(row.attendees, ["a@x.io"]);
+        assert_eq!(row.location.as_deref(), Some("3F"));
+        assert!(row.end.is_none() && !row.all_day);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 // 코딩 에이전트 제공자: 보이는 이름(고유 명사) · 사용량이 있는 제공자
 import type { Provider } from '../api-types'
 
-const NAMES: Record<string, string> = { claude: 'Claude Code', agy: 'Antigravity', codex: 'ChatGPT · Codex', grok: 'Grok' }
+const NAMES: Record<string, string> = { claude: 'Claude Code', agy: 'Antigravity', antigravity: 'Antigravity', codex: 'ChatGPT · Codex', grok: 'Grok' }
 
 export const providerName = (id: string): string => NAMES[id] ?? id
 

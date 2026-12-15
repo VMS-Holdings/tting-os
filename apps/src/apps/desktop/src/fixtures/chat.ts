@@ -2,7 +2,7 @@
 import { emitLocal } from '../api'
 import type { AgentsOverview, Session } from '../api-types'
 import { APPROVALS, MESSAGES, push, simulateReply, toolMeta } from './chat-data'
-import { day, findTask, iso, newId, SESSIONS, workspaceOf } from './data'
+import { day, EMPTY, findTask, iso, newId, SESSIONS, workspaceOf } from './data'
 import { FixtureError, type Handlers } from './types'
 
 const session = (id: string): Session => {
@@ -164,7 +164,7 @@ export default {
       }
     return { kind: 'mcp', ...rest, server: 'tting-os', input: { ref: '#T1001' }, result: ['{"title":"Automate ad billing report","live_runs":2}'] }
   },
-  'agents.overview': () => AGENTS,
+  'agents.overview': () => (EMPTY ? { ...AGENTS, providers: AGENTS.providers.map((p) => ({ ...p, usage: null })) } : AGENTS),
   'agents.today': () => ({ date: day(0), providers: { claude: { cost_usd: 3.1, chats: 7, runs: 4 }, agy: { cost_usd: 1.1, chats: 2, runs: 1 } } }),
   'agents.set_system_model': ({ role, model }) => {
     AGENTS.system_models[role] = model

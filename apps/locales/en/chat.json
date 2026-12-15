@@ -2,6 +2,7 @@
   "title": "Chats",
   "new_chat": "New chat",
   "no_rooms": "No chats yet",
+  "no_rooms_desc": "Every task gets a room where you talk with AI.",
   "pick_room": "Pick a room",
   "pick_room_hint": "Open a task room for its TaskBench, or a free chat.",
   "yesterday": "Yesterday",

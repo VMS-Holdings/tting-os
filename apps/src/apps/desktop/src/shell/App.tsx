@@ -116,6 +116,12 @@ function Shell() {
 
   React.useEffect(watchFileDrag, [])
 
+  // 보기 칸에서 다른 화면을 열면 초점이 가려진 칸에 남아 Esc 같은 셸 단축키가 듣지 않는다
+  React.useEffect(() => {
+    const el = document.activeElement
+    if (el instanceof HTMLIFrameElement && el.closest('[data-screen][hidden]')) (el.blur(), window.focus())
+  }, [route])
+
   const screen = route.screen
   React.useEffect(
     () =>

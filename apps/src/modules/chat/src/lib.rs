@@ -24,7 +24,7 @@ use tting_os_mcp::ToolRegistry;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
-pub use agents::set_system_model;
+pub use agents::{set_system_model, signed_in};
 pub use authorize::{AuthOutcome, Authorizer};
 pub use cli_accounts::{Accounts, Home, Out, PollPlan, Runner, UsageCache, UsagePoller};
 pub use engine::{ChatEngine, ExtrasHook, SessionExtras, cli_bin, engine, engine_with};

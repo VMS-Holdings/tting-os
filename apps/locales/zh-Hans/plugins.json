@@ -114,6 +114,7 @@
   "perm.app": "应用数据",
   "scope.tasks_read": "读取任务",
   "scope.tasks_write": "修改任务",
+  "scope.today_read": "读取轮到我的事、今天的日程和开始使用步骤",
   "scope.runs_read": "读取 Run",
   "scope.chat_read": "读取聊天",
   "scope.notes_read": "读取笔记",

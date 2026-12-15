@@ -2,6 +2,7 @@
 import { emitLocal } from '../api'
 import type { MailAddr, MailRow, ReceivedMail } from '../api-types'
 import { mailSenders } from './accounts'
+import { EMPTY } from './data'
 import { FixtureError, type Handlers } from './types'
 
 const SEND_MS = 600
@@ -63,6 +64,11 @@ const STATE = {
   ],
 }
 
+if (EMPTY) STATE.rows.length = 0
+
+/** 사람이 봐야 하는 메일 (사이드바 배지 · 오늘 화면 「내 차례」가 같은 것을 센다) */
+export const waitingMails = (): MailRow[] => STATE.rows.filter((r) => r.state === 'held' || r.state === 'failed')
+
 const RECEIVED: ReceivedMail[] = [
   {
     id: 'rm-1',
@@ -95,7 +101,7 @@ const touch = (r: MailRow) => {
 
 export default {
   'mail.accounts': () => ({ items: mailSenders() }),
-  'mail.list': () => ({ items: STATE.rows, waiting: STATE.rows.filter((r) => r.state === 'held' || r.state === 'failed').length }),
+  'mail.list': () => ({ items: STATE.rows, waiting: waitingMails().length }),
   'mail.received': ({ q }) => ({ items: RECEIVED.filter((m) => !q || `${m.title} ${m.body} ${m.meta.from?.name}`.toLowerCase().includes(q.toLowerCase())) }),
   'mail.save': ({ id, reply_to, account, to, cc = [], bcc = [], subject, body }) => {
     const sender = mailSenders().find((a) => a.account === account)

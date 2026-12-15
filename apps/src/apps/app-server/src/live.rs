@@ -18,8 +18,8 @@ struct LiveArgs {
     workspace: Option<String>,
 }
 
-fn run_item(l: &Live) -> Value {
-    let working = l.kind == LiveKind::Working;
+/// 그 Run · 승인이 있는 방 (할 일 방, 할 일이 없으면 그 대화).
+pub(crate) fn room_of(l: &Live) -> Value {
     let mut route = json!({"screen": "rooms"});
     match (&l.task_ref, &l.session) {
         (Some(task), _) => route["task"] = json!(task),
@@ -29,6 +29,12 @@ fn run_item(l: &Live) -> Value {
     if let (Some(run), Some(_)) = (&l.run, &l.task_ref) {
         route["run"] = json!(run);
     }
+    route
+}
+
+fn run_item(l: &Live) -> Value {
+    let working = l.kind == LiveKind::Working;
+    let route = room_of(l);
     json!({
         "kind": "run",
         "state": l.kind,
@@ -61,7 +67,7 @@ fn newest_first(items: &mut [Value]) {
     items.sort_by(|a, b| b["at"].as_str().cmp(&a["at"].as_str()));
 }
 
-async fn live(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> {
+pub(crate) async fn live(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> {
     let mut items: Vec<Value> = tting_os_runs::live_entries(ctx, workspace)
         .await?
         .iter()

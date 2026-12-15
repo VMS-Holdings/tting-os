@@ -10,9 +10,9 @@ const SIZE = { width: 1280, height: 800 }
 const MAX_BYTES = 500_000
 
 const LABELS = {
-  en: { side: 'Side navigation', tabs: 'Tabs', status: 'Work · AI usage · notifications', actions: 'Search · Merge tasks · New task', filters: 'Count and filters', views: 'Views', add: 'Add a task here', badge: 'Waiting for you' },
-  ko: { side: 'side navigation', tabs: '탭', status: '작업 · AI 사용량 · 알림', actions: '검색 · 할 일 합치기 · 새 할 일', filters: '개수와 거르기', views: '보기 전환', add: '이 칸에 할 일 적기', badge: '내 답을 기다림' },
-  ja: { side: 'サイドナビゲーション', tabs: 'タブ', status: '作業 · AI 使用量 · 通知', actions: '検索 · タスクを統合 · 新しいタスク', filters: '件数とフィルター', views: 'ビュー切り替え', add: 'この列にタスクを追加', badge: '回答待ち' },
+  en: { side: 'Side navigation', tabs: 'Tabs', status: 'Work · AI usage · notifications', actions: 'Search · Merge tasks · New task', filters: 'Count and filters', views: 'Views', add: 'Add a task here', badge: 'Waiting for you', composer: 'Write a task', turn: 'My turn', todo: "Today's tasks", agenda: 'Schedule' },
+  ko: { side: 'side navigation', tabs: '탭', status: '작업 · AI 사용량 · 알림', actions: '검색 · 할 일 합치기 · 새 할 일', filters: '개수와 거르기', views: '보기 전환', add: '이 칸에 할 일 적기', badge: '내 답을 기다림', composer: '할 일 적기', turn: '내 차례', todo: '오늘 할 일', agenda: '일정' },
+  ja: { side: 'サイドナビゲーション', tabs: 'タブ', status: '作業 · AI 使用量 · 通知', actions: '検索 · タスクを統合 · 新しいタスク', filters: '件数とフィルター', views: 'ビュー切り替え', add: 'この列にタスクを追加', badge: '回答待ち', composer: 'タスクを書く', turn: '自分の番', todo: '今日のタスク', agenda: '予定' },
 } as const
 type Lang = keyof typeof LABELS
 type Label = keyof (typeof LABELS)['en']
@@ -31,12 +31,23 @@ const SHOTS: { name: string; hash: string; loaded: (page: Page) => Locator[]; ma
   {
     name: 'layout',
     hash: 'today',
-    loaded: (p) => [today(p).locator('[data-tour="board"]'), today(p).getByText('Waiting on partner billing data').first(), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
+    loaded: (p) => [today(p).locator('[data-turn]').first(), today(p).getByText('Waiting on partner billing data').first(), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
     marks: [
       { at: (p) => p.locator('[data-tour="side-nav"]'), kind: 'look', label: 'side' },
       { at: (p) => p.locator('[data-tour="views"]'), kind: 'look', label: 'tabs' },
       { at: (p) => p.locator('[data-tour="heading-status"]'), kind: 'look', label: 'status' },
       { at: (p) => today(p).locator('[data-shell-actions]'), kind: 'press', label: 'actions' },
+    ],
+  },
+  {
+    name: 'today',
+    hash: 'today',
+    loaded: (p) => [today(p).locator('[data-turn]').first(), today(p).getByTestId('today-todo').getByRole('button').first(), today(p).getByTestId('today-agenda').locator('time').first(), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
+    marks: [
+      { at: (p) => today(p).locator('[data-tour="today-composer"]'), kind: 'press', label: 'composer' },
+      { at: (p) => today(p).getByTestId('my-turn'), kind: 'look', label: 'turn' },
+      { at: (p) => today(p).getByTestId('today-todo'), kind: 'look', label: 'todo' },
+      { at: (p) => today(p).getByTestId('today-agenda'), kind: 'look', label: 'agenda' },
     ],
   },
   {
@@ -64,7 +75,8 @@ for (const lang of Object.keys(LABELS) as Lang[])
         const el = m.at(page)
         await expect(el, m.label).toBeVisible()
         const b = (await el.boundingBox())!
-        marks.push({ box: [b.x, b.y, b.width, b.height].map(Math.round), kind: m.kind, label: LABELS[lang][m.label] })
+        // 화면 아래로 넘치는 묶음은 보이는 데까지만 표시한다
+        marks.push({ box: [b.x, b.y, b.width, Math.min(b.height, SIZE.height - b.y)].map(Math.round), kind: m.kind, label: LABELS[lang][m.label] })
       }
       expect(marks.filter((m) => m.kind === 'press')).toHaveLength(1)
       if (!SHOOT) return

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 /// 범위 → 그 범위로 부를 수 있는 앱 RPC. 여기에 없는 RPC(설정 · 비밀 · 계정 · 플러그인)는 열지 않는다.
-const SCOPES: [(&str, &[&str]); 14] = [
+const SCOPES: [(&str, &[&str]); 15] = [
     (
         "tasks:read",
         &[
@@ -31,6 +31,7 @@ const SCOPES: [(&str, &[&str]); 14] = [
             "app.undo",
             "app.merge",
             "app.scrum_save",
+            "app.setup_close",
             "folders.create",
             "folders.update",
             "folders.move",
@@ -42,6 +43,7 @@ const SCOPES: [(&str, &[&str]); 14] = [
             "folders.kind_create",
         ],
     ),
+    ("today:read", &["app.my_turn", "app.agenda", "app.setup"]),
     ("runs:read", &["runs.list", "runs.live"]),
     ("chat:read", &["chat.rooms", "chat.room", "chat.messages"]),
     (
@@ -229,6 +231,7 @@ pub fn event_scope(kind: &str, changed_scope: Option<&str>) -> Option<&'static s
         ("changed", Some("tasks" | "projects" | "memos" | "scrum" | "folders")) => {
             Some("tasks:read")
         }
+        ("changed", Some("outputs" | "accounts" | "notices")) => Some("today:read"),
         ("changed", Some("runs")) | ("run", _) => Some("runs:read"),
         ("changed", Some("note" | "notes")) => Some("notes:read"),
         ("changed", Some("chat")) | ("chat", _) => Some("chat:read"),
@@ -303,7 +306,12 @@ mod tests {
             event_scope("changed", Some("watch")),
             Some("automations:read")
         );
-        assert_eq!(event_scope("changed", Some("accounts")), None);
+        assert_eq!(event_scope("changed", Some("accounts")), Some("today:read"));
+        assert_eq!(
+            event_scope("changed", Some("settings")),
+            Some("models:read")
+        );
+        assert_eq!(event_scope("changed", Some("vaults")), None);
         assert_eq!(event_scope("notice", None), None);
     }
 }

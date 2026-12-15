@@ -730,6 +730,17 @@ impl Accounts {
         Ok(())
     }
 
+    pub fn signed_in(&self) -> (Vec<&'static str>, Option<(&'static str, String)>) {
+        let installed: Vec<&'static str> = PROVIDERS
+            .into_iter()
+            .filter(|p| self.installed(p))
+            .collect();
+        let who = installed
+            .iter()
+            .find_map(|p| self.primary_of(p).map(|a| (*p, a)));
+        (installed, who)
+    }
+
     fn installed(&self, provider: &str) -> bool {
         self.runner.has(match provider {
             "antigravity" => "agy",

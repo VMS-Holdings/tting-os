@@ -1,6 +1,7 @@
 // 고정 자료: 계정 연결. 연결은 브라우저 대신 바로 하나 더한다.
 import { emitLocal } from '../api'
 import type { AccountConnection, Cap, ConnectedAccount, ConnectionProvider, ConnectionSetup, MailAccount, SetupStep } from '../api-types'
+import { EMPTY } from './data'
 import { FixtureError, type Handlers } from './types'
 
 const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'accounts' } }), 0)
@@ -129,6 +130,9 @@ const STATE = {
 }
 STATE.connections[1]!.accounts[1]!.write = true
 STATE.connections[1]!.accounts[2]!.write = true
+if (EMPTY) STATE.connections.length = 0
+
+export const connections = (): AccountConnection[] => STATE.connections
 
 /** 메일을 보낼 수 있는 계정 */
 export const mailSenders = (): MailAccount[] =>

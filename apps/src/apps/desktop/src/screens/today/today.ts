@@ -1,0 +1,47 @@
+// 오늘 화면의 계산: 「내 차례」 줄 수 · 확인할 지식 묶음 · 일정 시각 · 시작하기 단계.
+import type { AgendaItem, KnowledgeCandidate, KnowledgeConflict, KnowledgePending, StartState, StartStep, TurnItem } from '../../api-types'
+
+/** 「내 차례」에 처음 보이는 줄 수. 나머지는 더보기 */
+export const TURN_SHOWN = 5
+/** 「확인할 지식」에 처음 보이는 수와 더보기 한 번에 늘어나는 수 */
+export const CHECK_SHOWN = 5
+export const CHECK_MORE = 20
+/** 충돌은 하루 이만큼만 묻는다 */
+const MAX_CONFLICTS = 2
+
+export type CheckEntry = { kind: 'conflict'; item: KnowledgeConflict } | { kind: 'candidate'; item: KnowledgeCandidate }
+
+/** 확인할 지식: 충돌 먼저, 그다음 후보. 「내 차례」의 건수와 묶음이 같은 것을 센다 */
+export function toCheck(d: KnowledgePending | undefined): { entries: CheckEntry[]; conflicts: number; candidates: number } {
+  const conflicts = (d?.conflicts ?? []).slice(0, MAX_CONFLICTS)
+  const candidates = d?.candidates ?? []
+  return {
+    entries: [...conflicts.map((item) => ({ kind: 'conflict' as const, item })), ...candidates.map((item) => ({ kind: 'candidate' as const, item }))],
+    conflicts: conflicts.length,
+    candidates: candidates.length,
+  }
+}
+
+export function page<T>(list: T[], shown: number): { head: T[]; rest: number } {
+  return { head: list.slice(0, shown), rest: Math.max(0, list.length - shown) }
+}
+
+/** 이번에 닫은 「끝낼까요?」는 빼고 */
+export const openTurns = (items: TurnItem[] | undefined, dismissed: readonly string[]): TurnItem[] => (items ?? []).filter((i) => !dismissed.includes(i.subject))
+
+/** 일정이 지났는가 (끝이 없으면 시작 시각) */
+export const isPast = (e: AgendaItem, now = Date.now()): boolean => !e.all_day && new Date(e.end ?? e.start).getTime() <= now
+
+export function agendaDetail(e: AgendaItem): string {
+  const people = e.people.length ? `${e.people.join(', ')}${e.more_people > 0 ? ` +${e.more_people}` : ''}` : ''
+  return [people, e.location].filter(Boolean).join(' · ')
+}
+
+export const SETUP_STEPS: readonly StartStep[] = ['connect', 'model', 'task', 'folder']
+
+export function setupProgress(s: StartState): { done: number; next: StartStep | null } {
+  return { done: SETUP_STEPS.filter((k) => s.steps[k]).length, next: SETUP_STEPS.find((k) => !s.steps[k]) ?? null }
+}
+
+/** `workspace/project` → project */
+export const projectName = (project: string | null): string | null => (project ? (project.split('/').pop() ?? project) : null)

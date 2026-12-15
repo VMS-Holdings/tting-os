@@ -42,19 +42,14 @@ test('⌘K finds screens and settings menus by name', async ({ page }) => {
   await expect(page).toHaveURL(/#\/settings\?tab=models/)
 })
 
-test('Today numbers match what they open', async ({ page }) => {
+test('the Requests filter on the Task screen lists the requests Today shows in My turn', async ({ page }) => {
   await page.goto(`${APP}/#/today`)
   const today = page.frameLocator('[data-screen="today"] iframe')
-  const stat = (name: string) => today.getByRole('button', { name: new RegExp(`^${name}`) }).first()
-  const num = async (name: string) => Number((await stat(name).innerText()).match(/\d+/)![0])
-  await expect(stat('Requests')).toContainText(/\d/)
-  await expect(stat('Check')).toContainText(/\d/)
-  for (const name of ['Check', 'Waiting']) {
-    const head = today.getByRole('heading', { name }).first()
-    await expect(head.locator('xpath=..')).toContainText(String(await num(name)))
-  }
-  const n = await num('Requests')
-  await stat('Requests').click()
+  await today.getByTestId('my-turn-more').click()
+  const mine = today.locator('[data-turn="request"]')
+  await expect(mine).toHaveCount(1)
+  const n = await mine.count()
+  await page.goto(`${APP}/#/tasks?tab=requests`)
   const chip = page.locator('[data-screen="tasks"]').getByRole('button', { name: new RegExp(`Requests.*${n}`) })
   await expect(chip).toBeVisible()
   const rows = page.frameLocator('[data-screen="tasks"] iframe').locator('[draggable="true"]')

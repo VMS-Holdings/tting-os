@@ -114,6 +114,7 @@
   "perm.app": "App data",
   "scope.tasks_read": "Read tasks",
   "scope.tasks_write": "Change tasks",
+  "scope.today_read": "Read what's waiting for you, today's schedule and setup steps",
   "scope.runs_read": "Read runs",
   "scope.chat_read": "Read chats",
   "scope.notes_read": "Read notes",

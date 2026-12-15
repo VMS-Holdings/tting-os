@@ -25,6 +25,11 @@ pub fn overview(ctx: &Arc<Ctx>) -> Value {
     })
 }
 
+/// 설치된 Coding Agent CLI 와, 그 가운데 로그인된 첫 번째 `(제공자, 계정)`.
+pub fn signed_in(ctx: &Arc<Ctx>) -> (Vec<&'static str>, Option<(&'static str, String)>) {
+    engine(ctx).accounts().signed_in()
+}
+
 /// `agents.today` — 제공자마다 오늘 시작한 대화 · Run 의 쓴 금액 합과 개수.
 pub async fn today(ctx: &Arc<Ctx>) -> AppResult<Value> {
     let day = tting_os_base::time::today_kst();
