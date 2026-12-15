@@ -239,7 +239,8 @@ impl TickLog {
 
 const NO_LOOPS_ENV: &str = "TTING_OS_NO_LOOPS";
 
-fn loops_disabled() -> bool {
+/// 시험 · 점검은 `TTING_OS_NO_LOOPS` 로 주기 일을 끈다. [`every`] 를 쓰지 않는 루프도 이것을 본다.
+pub fn loops_disabled() -> bool {
     std::env::var_os(NO_LOOPS_ENV).is_some()
 }
 

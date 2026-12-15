@@ -28,6 +28,7 @@ export const AGENTS: AgentsOverview = {
         { label: 'Weekly', percent: 71, resets_at: iso(-60 * 24 * 3) },
         { label: 'Opus weekly', percent: 93, resets_at: iso(-60 * 24 * 3) },
       ],
+      usage_at: iso(30),
     },
     {
       id: 'agy',
@@ -38,6 +39,7 @@ export const AGENTS: AgentsOverview = {
         { label: 'Gemini 4 Pro', percent: 18, resets_at: iso(-300) },
         { label: 'Gemini 4 Flash', percent: 5, resets_at: iso(-300) },
       ],
+      usage_at: iso(1),
     },
     {
       id: 'codex',
@@ -45,6 +47,7 @@ export const AGENTS: AgentsOverview = {
       primary: 'main',
       accounts: [{ name: 'main', email: 'alex@acme.example', usage_cached_at: iso(1440) }],
       usage: [{ label: 'Weekly', percent: 12, resets_at: null }],
+      usage_at: iso(1),
     },
     { id: 'grok', installed: false, primary: null, accounts: [], usage: [] },
   ],
@@ -172,5 +175,11 @@ export default {
     if (!p || !p.accounts.some((a) => a.name === account)) throw new FixtureError('not_found', `${provider}/${account}`)
     p.primary = account
     return { ok: true }
+  },
+  'agents.refresh_usage': ({ provider }) => {
+    const read = AGENTS.providers.filter((p) => p.installed && p.usage?.length && (!provider || p.id === provider))
+    const at = new Date().toISOString()
+    for (const p of read) p.usage_at = at
+    return { refreshed: Object.fromEntries(read.map((p) => [p.id, { account: p.primary ?? 'current', usage: p.usage ?? [], usage_at: at }])), providers: AGENTS.providers }
   },
 } satisfies Handlers

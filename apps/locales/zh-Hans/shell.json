@@ -102,6 +102,7 @@
   "usage_account": "主账号 {name}",
   "usage_today": "今天 ${cost} · 聊天 {chats} · Run {runs}",
   "usage_models": "模型设置",
+  "usage_as_of": "用量截至 {when}",
   "notices": "通知",
   "notices_unread": "通知，{n} 条未读",
   "notices_empty": "没有通知。",

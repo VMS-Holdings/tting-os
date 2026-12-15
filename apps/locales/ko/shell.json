@@ -102,6 +102,7 @@
   "usage_account": "주 계정 {name}",
   "usage_today": "오늘 ${cost} · 대화 {chats} · Run {runs}",
   "usage_models": "모델 설정",
+  "usage_as_of": "사용량 {when} 기준",
   "notices": "알림",
   "notices_unread": "알림, 안 읽은 것 {n}개",
   "notices_empty": "알림이 없어요.",

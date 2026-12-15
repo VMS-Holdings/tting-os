@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Provider } from '../api-types'
-import { providerName, withUsage } from './providers'
+import { providerName, usageStale, withUsage } from './providers'
 
 const p = (id: string, over: Partial<Provider>): Provider => ({ id, accounts: [], primary: null, usage: null, installed: true, ...over })
 const limit = [{ label: '5-hour window', percent: 42 }]
@@ -16,6 +16,20 @@ describe('AI 사용량 고리에 보일 제공자', () => {
   })
   it('모르는 제공자는 id 를 이름으로 쓴다', () => {
     expect(providerName('claude')).toBe('Claude Code')
+    expect(providerName('agy')).toBe('Antigravity')
     expect(providerName('newone')).toBe('newone')
+  })
+})
+
+describe('사용량을 새로 읽을 때', () => {
+  const now = Date.parse('2026-03-07T02:00:00Z')
+  it('읽은 지 2분이 넘으면 오래된 것이다', () => {
+    expect(usageStale('2026-03-07T01:58:30Z', now)).toBe(false)
+    expect(usageStale('2026-03-07T01:58:00Z', now)).toBe(false)
+    expect(usageStale('2026-03-07T01:57:59Z', now)).toBe(true)
+  })
+  it('읽은 시각을 모르면 오래된 것으로 본다', () => {
+    expect(usageStale(null, now)).toBe(true)
+    expect(usageStale(undefined, now)).toBe(true)
   })
 })

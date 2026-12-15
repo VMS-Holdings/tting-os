@@ -10,3 +10,8 @@ export type UsedProvider = Provider & { usage: NonNullable<Provider['usage']> }
 /** 사용량 자료가 있는 제공자만 (설치 안 됨 · 못 읽음 · 빈 목록은 뺀다) */
 export const withUsage = (providers: Provider[] | undefined): UsedProvider[] =>
   (providers ?? []).filter((p): p is UsedProvider => p.installed !== false && !!p.usage?.length)
+
+export const USAGE_STALE_MS = 120_000
+
+/** 읽은 지 2분이 넘었는가 (읽은 시각을 모르면 오래된 것으로 본다) */
+export const usageStale = (at: string | null | undefined, now = Date.now()): boolean => !at || now - new Date(at).getTime() > USAGE_STALE_MS

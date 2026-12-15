@@ -7,8 +7,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
-use tting_os_chat::testing::{ClaudeWatch, Holder, UsageCache, providers_view, refresh_usage};
-use tting_os_chat::{Accounts, Home, Out, Runner};
+use tting_os_chat::testing::{ClaudeWatch, Holder, providers_view};
+use tting_os_chat::{Accounts, Home, Out, Runner, UsageCache, UsagePoller};
 
 #[derive(Default)]
 struct Fake {
@@ -86,11 +86,13 @@ impl Runner for Fake {
                     email.unwrap_or_else(|| "nobody".into())
                 )))
             }
-            ("agy", Some("usage")) => Ok(ok(
-                r#"{"groups":[{"name":"gemini-pro","percent":42.5},{"name":"flash","percent":3}]}"#,
-            )),
+            ("agy", Some("usage")) => Ok(ok(&json!({
+                "status": "SUCCESS",
+                "response": "Model Group A\tWeekly Limit Remaining\t58%\t2026-03-10T08:15:00Z\nModel Group A\tFive Hour Limit Remaining\t97%\t\n",
+            })
+            .to_string())),
             ("claude", Some("-p")) => Ok(ok(
-                "Current session: 12% used\n  Resets 5pm\nCurrent week (all models): 48% used\nCurrent week (Opus): 7%\n",
+                "Current session: 12% used\n  Resets 5pm\nCurrent week (all models): 48% used\nCurrent week (Quartz): 7%\n\nWhat's contributing to your usage?\n  91%  Start fresh when you switch tasks\n",
             )),
             ("codex", Some("app-server")) => Ok(ok(&format!(
                 "{}\n{}\n",
@@ -397,17 +399,22 @@ async fn usage_primary_only_and_cached_with_as_of() {
     let cache = UsageCache {
         path: t.path().join("apps/data/agent-usage.json"),
     };
-    let out = refresh_usage(&acc, &cache, &["claude", "antigravity", "codex"]).await;
+    let usage = UsagePoller::new(Arc::new(acc.clone()), cache);
+    let out = usage
+        .refresh(&["claude", "antigravity", "codex", "grok"])
+        .await;
     assert_eq!(out["claude"]["account"], "work");
-    let w = &out["claude"]["usage"]["windows"];
+    let w = out["claude"]["usage"].as_array().unwrap();
+    assert_eq!(w.len(), 3, "아래쪽 통계 줄은 한도가 아니다");
     assert_eq!(w[0]["percent"], 12.0);
     assert_eq!(w[0]["resets"], "5pm");
     assert_eq!(w[1]["percent"], 48.0);
     assert_eq!(
-        out["antigravity"]["usage"]["windows"][0]["label"],
-        "gemini-pro"
+        out["agy"]["usage"][0],
+        json!({"label": "Model Group A · Weekly Limit", "percent": 42.0, "resets_at": "2026-03-10T08:15:00Z"})
     );
-    assert_eq!(out["codex"]["usage"]["windows"][1]["label"], "7일");
+    assert_eq!(out["codex"]["usage"][1]["label"], "Weekly limit");
+    assert!(out["codex"]["usage_at"].is_string());
     // 조회는 provider 마다 한 번 (Primary 만)
     let calls = fake.calls.lock().unwrap().clone();
     assert_eq!(calls.iter().filter(|c| c.starts_with("claude ")).count(), 1);
@@ -415,7 +422,7 @@ async fn usage_primary_only_and_cached_with_as_of() {
     let h = FakeHolder::default();
     *h.marker.lock().unwrap() = Some(acc.home.marker());
     acc.switch("claude", "home", &h, "m").await.unwrap();
-    let view = providers_view(&acc, &cache);
+    let view = providers_view(&acc, usage.cache());
     let claude = view.iter().find(|p| p["id"] == "claude").unwrap();
     assert_eq!(claude["primary"], "home");
     let work = claude["accounts"]
@@ -424,9 +431,16 @@ async fn usage_primary_only_and_cached_with_as_of() {
         .iter()
         .find(|a| a["name"] == "work")
         .unwrap();
-    assert!(work["usage"]["as_of"].is_string());
+    assert!(work["usage_cached_at"].is_string());
     assert_eq!(work["primary"], false);
     assert!(claude["usage"].is_null(), "새 Primary 는 아직 조회 전");
+    assert!(claude["usage_at"].is_null());
+    // 화면이 읽는 모양: 제공자 id 는 `agy`, 한도는 목록, 읽은 시각은 따로
+    let agy = view.iter().find(|p| p["id"] == "agy").unwrap();
+    assert_eq!(agy["usage"].as_array().unwrap().len(), 2);
+    assert_eq!(agy["usage"][1]["percent"], 3.0);
+    assert!(agy["usage_at"].is_string());
+    assert!(view.iter().all(|p| p["id"] != "antigravity"));
 }
 
 #[tokio::test]

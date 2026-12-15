@@ -23,7 +23,7 @@ use tting_os_runtime::Ctx;
 use crate::acp::{self, AcpIn, AcpParser};
 use crate::authorize::{Authorizer, LocalAuthorizer};
 use crate::claude::{self, Parsed, StreamParser};
-use crate::cli_accounts::{Accounts, Holder};
+use crate::cli_accounts::{Accounts, Holder, UsageCache, UsagePoller};
 use crate::events::ChatEvent;
 use crate::loop_guard::{LoopGuard, Trip};
 use crate::store::{self, Session};
@@ -152,6 +152,7 @@ pub struct ChatEngine {
     hooks: RwLock<Vec<ExtrasHook>>,
     spawn_lock: tokio::sync::Mutex<()>,
     accounts: Arc<Accounts>,
+    usage: Arc<UsagePoller>,
     authorizer: Arc<dyn Authorizer>,
 }
 
@@ -161,7 +162,7 @@ static ENGINES: OnceLock<Mutex<Vec<(usize, Arc<ChatEngine>)>>> = OnceLock::new()
 pub fn engine(ctx: &Arc<Ctx>) -> Arc<ChatEngine> {
     engine_with(
         ctx,
-        Accounts::live(),
+        Accounts::live_in(ctx.paths.data_dir()),
         Arc::new(LocalAuthorizer(ctx.clone())),
     )
 }
@@ -180,13 +181,18 @@ pub fn engine_with(
     if let Some((_, e)) = all.iter().find(|(k, _)| *k == key) {
         return e.clone();
     }
+    let accounts = Arc::new(accounts);
+    let usage = UsageCache {
+        path: ctx.paths.data_dir().join("agent-usage.json"),
+    };
     let e = Arc::new(ChatEngine {
         ctx: ctx.clone(),
         running: Mutex::new(HashMap::new()),
         guards: Mutex::new(HashMap::new()),
         hooks: RwLock::new(Vec::new()),
         spawn_lock: tokio::sync::Mutex::new(()),
-        accounts: Arc::new(accounts),
+        usage: Arc::new(UsagePoller::new(accounts.clone(), usage)),
+        accounts,
         authorizer,
     });
     all.push((key, e.clone()));
@@ -227,6 +233,9 @@ impl ChatEngine {
 
     pub fn accounts(&self) -> Arc<Accounts> {
         self.accounts.clone()
+    }
+    pub fn usage(&self) -> Arc<UsagePoller> {
+        self.usage.clone()
     }
     pub fn authorizer(&self) -> Arc<dyn Authorizer> {
         self.authorizer.clone()

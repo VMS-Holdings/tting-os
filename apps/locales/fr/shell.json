@@ -102,6 +102,7 @@
   "usage_account": "Compte principal {name}",
   "usage_today": "Aujourd’hui {cost} $ · Discussions {chats} · Runs {runs}",
   "usage_models": "Réglages des modèles",
+  "usage_as_of": "Utilisation relevée : {when}",
   "notices": "Notifications",
   "notices_unread": "Notifications, {n} non lues",
   "notices_empty": "Aucune notification.",
