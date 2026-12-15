@@ -122,7 +122,7 @@
   "activity_update": "{fields} を編集",
   "activity_move": "{from} → {to}",
   "activity_decided_date": "{date} に延期",
-  "activity_undo": "元に戻した",
+  "activity_undo": "取り消し",
   "activity_finish": "完了",
   "activity_delete": "削除",
   "activity_by_app": "アプリ画面",
@@ -137,7 +137,7 @@
   "activity_field_due": "期限",
   "activity_field_tags": "タグ",
   "activity_report_progress": "進捗を報告",
-  "activity_report_blocked": "詰まりを報告",
+  "activity_report_blocked": "ブロッカーを報告",
   "activity_report_done": "完了を報告",
   "activity_memo": "メモを追加: {title}"
 }

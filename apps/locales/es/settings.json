@@ -74,7 +74,7 @@
   "switch_account": "Cambiar",
   "account_switched": "Cambiado a {name}",
   "usage": "Uso",
-  "usage_cached": "Uso a {when}",
+  "usage_cached": "Uso a fecha de {when}",
   "resets_at": "se restablece {when}",
   "cli_installed": "CLI instalada",
   "cli_missing": "Falta la CLI",
@@ -101,7 +101,7 @@
   "menu.diagnostics": "Diagnóstico",
   "menu_desc.models": "Modelos del sistema por rol y modelos que puedes elegir en los chats.",
   "menu_desc.work": "Modelo, esfuerzo y aprobación de herramientas de cada área, y tus roles.",
-  "menu_desc.batch": "Bucles del sistema, tareas programadas y ejecuciones sobre muchas tareas a la vez.",
+  "menu_desc.batch": "Bucles del sistema, trabajos programados y ejecuciones sobre muchas tareas a la vez.",
   "menu_desc.vaults": "Carpetas locales donde se guarda el conocimiento.",
   "menu_desc.tools": "Ejecuta la CLI de tting-os y conecta otros agentes.",
   "menu_desc.diagnostics": "Comprobaciones de estado y almacén del grafo de conocimiento.",
@@ -200,5 +200,5 @@
   "connections.my_app_note.google": "En Google Cloud, activa las API de Gmail y Calendar y sus servicios MCP, y crea un cliente OAuth de app de escritorio marcado para un agente de IA. Con un solo consentimiento se conectan Calendar y Gmail.",
   "connections.my_app_open": "Abrir la página de configuración",
   "connections.desc.microsoft": "Correo y calendario de Outlook",
-  "connections.my_app_note.microsoft": "En el centro de administración de Microsoft Entra, registra una app para cualquier organización y cuentas personales de Microsoft, agrega la URL de redirección de arriba en Aplicaciones móviles y de escritorio y activa Permitir flujos de clientes públicos. Deja el secreto vacío. Con un solo consentimiento se conectan el correo y el calendario."
+  "connections.my_app_note.microsoft": "En el centro de administración de Microsoft Entra, registra una app para cualquier organización y cuentas personales de Microsoft, añade la URL de redirección de arriba en Aplicaciones móviles y de escritorio y activa Permitir flujos de clientes públicos. Deja el secreto vacío. Con un solo consentimiento se conectan el correo y el calendario."
 }

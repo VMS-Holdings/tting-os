@@ -11,7 +11,7 @@
   "chat": "聊天",
   "chat_title": "聊天",
   "chat_desc": "不关联任务的自由聊天",
-  "chat_placeholder": "随便问点什么",
+  "chat_placeholder": "有什么问题都可以问",
   "chat_empty": "新建聊天",
   "chat_empty_desc": "选择模型并发送问题。发送第一条消息后，只能切换到同一引擎的模型。",
   "check_empty": "今天没有需要检查的知识",
@@ -37,6 +37,6 @@
   "dup_ambiguous": "存在相似任务",
   "dup_subtask": "可能是它的子任务",
   "dup_ignore": "忽略并继续",
-  "dup_judging": "判断模型正在比对…",
-  "dup_judged": "判断结果：{reason}"
+  "dup_judging": "评判模型正在比对…",
+  "dup_judged": "评判结果：{reason}"
 }

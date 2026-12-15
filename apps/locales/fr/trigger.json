@@ -1,6 +1,6 @@
 {
   "title": "Automatisations",
-  "desc": "Surveiller des sources et s’exécuter selon un planning",
+  "desc": "Surveiller des sources et exécuter selon un planning",
   "watches": "Veille",
   "scheduler": "Planificateur",
   "state_wait": "En attente",
@@ -62,7 +62,7 @@
   "recur_weekly": "Jours · heure",
   "recur_every": "Toutes les N min",
   "recur_cron": "cron",
-  "every_minutes": "Toutes les (min)",
+  "every_minutes": "Intervalle (min)",
   "every_hint": "De 5 min à 7 jours (10080 min)",
   "cron_expr": "expression cron",
   "cron_hint": "min heure jour mois jour-semaine · heure locale",
@@ -71,5 +71,5 @@
   "every_hours_label": "Toutes les {n} h",
   "cron_label": "cron {expr}",
   "weekdays_weekend": "Week-ends",
-  "next_at": "Prochain {when}"
+  "next_at": "Suivant : {when}"
 }

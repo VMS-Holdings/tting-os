@@ -118,7 +118,7 @@
   "error.note_move_into_self": "Não é possível mover uma página para dentro dela mesma: {path}",
   "error.note_bad_image": "Imagem não suportada: {type}. Use PNG, JPEG, GIF ou WebP.",
   "error.note_image_too_big": "As imagens podem ter até {mb} MB.",
-  "error.plugin_forbidden": "O plug-in {id} não tem permissão para isso ({reason}).",
+  "error.plugin_forbidden": "O plugin {id} não tem permissão para isso ({reason}).",
   "error.plugin_grant_invalid": "{scope} não pode ser definido assim.",
   "error.plugin_view_invalid": "Essa visualização não pode substituir {view}.",
   "error.plugin_no_files": "O plugin {id} não aceita arquivos (precisa da permissão filesystem data).",
@@ -134,7 +134,7 @@
   "error.calendar_event_changed": "O evento foi alterado na agenda nesse meio-tempo. Leia de novo e tente outra vez.",
   "error.calendar_no_account": "Nenhuma conta de agenda conectada: {account}",
   "error.calendar_pick_account": "Há várias contas de agenda conectadas. Escolha uma: {accounts}",
-  "error.calendar_write_off": "A escrita está desligada para {account}. Ative “Permitir gravação” em Ajustes → Conexões.",
+  "error.calendar_write_off": "A escrita está desligada para {account}. Ative “Permitir gravação” em Configurações → Conexões.",
   "provider.imap": "Outro servidor de e-mail IMAP",
   "provider.microsoft": "Microsoft"
 }
