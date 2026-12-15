@@ -31,7 +31,7 @@ Words contained in the title·body.
 Maximum count (default 30, max 100).
 
 ## today
-Summarizes the Today board: counts of requests · checks · waiting, up to 20 cards per column (Backlog/Todo/In progress/In review/Done), and deferred (Waiting) tasks.
+Summarizes today: counts of requests · checks · waiting, up to 20 tasks per status (Backlog/Todo/In progress/In review/Done), and deferred (Waiting) tasks.
 
 ## today.args.workspace
 workspace name. Empty means the first workspace.
