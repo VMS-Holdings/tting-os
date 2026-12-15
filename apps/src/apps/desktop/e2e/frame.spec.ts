@@ -1,9 +1,18 @@
-// 화면 틀: 제목 줄의 자리와 높이, 공통 단추의 자리, 본문이 시작하는 자리가 모든 화면에서 같다.
+// 화면 틀: 제목 줄의 자리와 높이, 본문이 시작하는 자리가 모든 화면에서 같고, 공통 단추의 자리는 같은 묶음의 화면끼리 같다.
 import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 const FRAMED = new Set(['today', 'note', 'people', 'trigger', 'graph'])
-const SCREENS = ['tasks', 'rooms', 'rooms?task=%23T1001', 'chats', 'chats?session=S3003', 'explorer', 'explorer?key=FP-acme-web', 'explorer?tab=archive', 'today', 'note', 'mail', 'people', 'trigger', 'trigger?tab=scheduler', 'graph', 'plugins', 'market', 'plugin?key=hello', 'help', 'help?tab=docs', 'settings', 'settings?tab=models']
+/** 제목 줄 오른쪽에 두는 공통 단추로 나눈 묶음 */
+const GROUPS = {
+  // 입력이 늘 떠 있다: 검색 · 할 일 합치기
+  float: ['tasks', 'rooms', 'rooms?task=%23T1001', 'explorer', 'explorer?key=FP-acme-web', 'explorer?tab=archive', 'today'],
+  // 검색 · 할 일 합치기 · 새 할 일
+  new: ['note', 'mail', 'people', 'trigger', 'trigger?tab=scheduler', 'graph', 'chats', 'chats?session=S3003'],
+  // 할 일과 상관없다: 검색
+  search: ['plugins', 'market', 'plugin?key=hello', 'help', 'help?tab=docs', 'settings', 'settings?tab=models'],
+}
+const BUTTONS = { float: ['Search', 'Combine tasks'], new: ['Search', 'Combine tasks', 'New task'], search: ['Search'] }
 
 async function measure(page: Page, hash: string) {
   const name = hash.split('?')[0]!
@@ -14,27 +23,108 @@ async function measure(page: Page, hash: string) {
   const h = (await head.boundingBox())!
   const a = (await scope.locator('[data-shell-actions]').first().boundingBox())!
   const search = (await scope.locator('[data-shell-actions] [data-tour="search"]').first().boundingBox())!
-  const merge = (await scope.locator('[data-shell-actions] [data-testid="merge-tasks"]').first().boundingBox())!
+  const merge = scope.locator('[data-shell-actions] [data-testid="merge-tasks"]').first()
+  const m = (await merge.count()) ? (await merge.boundingBox())! : null
   const body = (await scope.locator('[data-screen-body]').first().boundingBox())!
   // 줄 밖으로 넘치는 것도, 탭 · 거르기 자리 안에서 잘려 안 보이는 것도 없다
   const fits = await head.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && [el, ...el.querySelectorAll('[data-screen-lead]')].every((x) => x.scrollWidth <= x.clientWidth + 1))
-  return { head: [h.x, h.y, h.width, h.height], actions: [a.x + a.width, a.y, a.height], search: [search.x, search.y, search.width], merge: [merge.x, merge.y, merge.width], body: body.y, fits }
+  return { head: [h.x, h.y, h.width, h.height], actions: [a.x + a.width, a.y, a.height], search: [search.x, search.y, search.width], merge: m && [m.x, m.y, m.width], body: body.y, fits }
 }
 
 for (const theme of ['light', 'dark'])
   for (const width of [1024, 1280, 1440])
     test(`the title row sits at the same place with the same height on every screen (${theme}, ${width})`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
-      let first: Awaited<ReturnType<typeof measure>> | null = null
-      for (const hash of SCREENS) {
-        await page.goto(`${APP}/?theme=${theme}#/${hash}`)
-        const m = await measure(page, hash)
-        expect(m.fits, `${hash} overflows its title row`).toBe(true)
-        expect(m.head[3], hash).toBe(56)
-        if (!first) first = m
-        else expect({ ...m, fits: true }, hash).toEqual({ ...first, fits: true })
+      let frame: unknown = null
+      for (const screens of Object.values(GROUPS)) {
+        let first: Awaited<ReturnType<typeof measure>> | null = null
+        for (const hash of screens) {
+          await page.goto(`${APP}/?theme=${theme}#/${hash}`)
+          const m = await measure(page, hash)
+          expect(m.fits, `${hash} overflows its title row`).toBe(true)
+          expect(m.head[3], hash).toBe(56)
+          if (!first) first = m
+          else expect(m, hash).toEqual(first)
+          frame ??= [m.head, m.actions, m.body]
+          expect([m.head, m.actions, m.body], hash).toEqual(frame)
+        }
       }
     })
+
+test('each title row has only the common buttons that make sense there, and N still works on all of them', async ({ page }) => {
+  for (const [group, screens] of Object.entries(GROUPS) as [keyof typeof GROUPS, string[]][])
+    for (const hash of screens) {
+      await page.goto(`${APP}/#/${hash}`)
+      const name = hash.split('?')[0]!
+      const scope = FRAMED.has(name) ? page.frameLocator(`[data-screen="${name}"] iframe`) : page.locator(`[data-screen="${name}"]`)
+      const buttons = scope.locator('[data-shell-actions]').getByRole('button')
+      await expect(buttons, hash).toHaveCount(BUTTONS[group].length)
+      expect(await buttons.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label'))), hash).toEqual(BUTTONS[group])
+      await page.keyboard.press('n')
+      await expect(page.locator('[data-float-composer] textarea'), hash).toBeFocused()
+    }
+})
+
+test('views a plugin adds to a screen are switched inside its title row, at the same place as Board and List on Task', async ({ page }) => {
+  const right = async (hash: string) => {
+    const name = hash.split('?')[0]!
+    const scope = page.frameLocator(`[data-screen="${name}"] iframe`)
+    const b = (await scope.locator('[data-screen-head] [data-slot-views]').boundingBox())!
+    return b
+  }
+  const plain = async (hash: string) => (await page.goto(`${APP}/#/${hash}`), measure(page, hash))
+  for (const hash of ['today', 'note', 'people', 'graph', 'trigger']) {
+    const before = await plain(hash)
+    await page.goto(`${APP}/?seed=views#/${hash}`)
+    const scope = page.frameLocator(`[data-screen="${hash}"] iframe`)
+    const views = scope.locator('[data-screen-head] [data-slot-views]')
+    await expect(views.getByRole('radio'), hash).toHaveCount(2)
+    const { fits, ...m } = await measure(page, hash)
+    expect(fits, hash).toBe(true)
+    const { fits: _, ...same } = before
+    expect(m, `${hash}: the switch moves nothing`).toEqual(same)
+    const b = await right(hash)
+    expect(b.y).toBeGreaterThan(m.head[1]!)
+    expect(b.y + b.height).toBeLessThan(m.head[1]! + m.head[3]!)
+    // 본문 아래에 따로 줄을 두지 않는다
+    expect(await page.locator(`[data-screen="${hash}"]`).locator('[data-slot-views]').count()).toBe(0)
+
+    // 플러그인 보기를 고르면 셸이 같은 자리에 제목 줄을 그린다
+    await views.getByRole('radio', { name: 'Hello view' }).click()
+    const shell = page.locator(`[data-screen="${hash}"]`)
+    await expect(shell.locator('[data-screen-head] [data-slot-views]').getByRole('radio', { name: 'Hello view' })).toBeChecked()
+    const head = (await shell.locator('[data-screen-head]').boundingBox())!
+    expect([head.x, head.y, head.width, head.height], hash).toEqual(m.head)
+    await shell.locator('[data-slot-views]').getByRole('radio').first().click()
+    await expect(scope.locator('[data-screen-head]')).toBeVisible()
+  }
+  // 원래 보기를 바꾸려는 플러그인은 전환 옆 메뉴에서 고른다
+  await page.goto(`${APP}/?seed=views#/people`)
+  const people = page.frameLocator('[data-screen="people"] iframe')
+  await people.getByTestId('view-chooser').click()
+  await people.getByRole('menuitemradio', { name: /Hello people/ }).click()
+  await expect(page.locator('[data-screen="people"] [data-slot-views]').getByRole('radio', { name: 'Hello people' })).toBeVisible()
+})
+
+test('Explorer keeps its name in the title and the place in small letters beside it; a long path folds in the middle', async ({ page }) => {
+  await page.goto(`${APP}/#/explorer?key=F-launch`)
+  const head = page.locator('[data-screen="explorer"] [data-screen-head]')
+  await expect(head.locator('h1')).toHaveText('Explorer')
+  const path = head.getByRole('navigation', { name: 'Path' })
+  await expect(path.getByRole('button')).toHaveText(['acme', 'web', 'Q1 launch'])
+  const size = (l: ReturnType<Page['locator']>) => l.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  await page.goto(`${APP}/#/mail`)
+  const other = await size(page.locator('[data-screen="mail"] h1'))
+  await page.goto(`${APP}/#/explorer?key=F-launch`)
+  expect(await size(head.locator('h1'))).toBe(other)
+  expect(await size(path.getByRole('button').first())).toBeLessThan(other - 4)
+  await page.setViewportSize({ width: 700, height: 620 })
+  await expect(path.getByRole('button')).toHaveText(['acme', '…', 'Q1 launch'])
+  await expect(head.locator('h1')).toHaveText('Explorer')
+  await path.getByRole('button', { name: 'Folders in between' }).click()
+  await page.getByRole('menuitem', { name: 'web' }).click()
+  await expect(page).toHaveURL(/#\/explorer\?key=FP-acme-web$/)
+})
 
 test('going between Task, Chatting and Explorer does not move the title row or its buttons', async ({ page }) => {
   await page.goto(`${APP}/#/tasks`)

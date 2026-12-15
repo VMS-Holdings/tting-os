@@ -4,7 +4,6 @@ import { ChevronDown } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'
 import type { PluginView } from '../api-types'
-import type { slotTabs } from '../screens/plugins/model'
 
 type Candidate = Pick<PluginView, 'key' | 'label' | 'plugin' | 'builtin'>
 export interface SlotChoice {
@@ -15,7 +14,7 @@ export interface SlotChoice {
 }
 
 const plain = ({ key, label, plugin, builtin }: PluginView): Candidate => ({ key, label, plugin, builtin })
-export const slotChoices = (tabs: ReturnType<typeof slotTabs>): SlotChoice[] =>
+export const slotChoices = (tabs: { tab: PluginView; base: PluginView; candidates: PluginView[] }[]): SlotChoice[] =>
   tabs.filter((x) => x.candidates.length > 0).map((x) => ({ base: plain(x.base), used: x.tab.key, candidates: x.candidates.map(plain) }))
 
 /** 같은 자리를 노리는 보기가 있으면 고르는 메뉴. 고르기 전에는 원래 보기가 남는다 */

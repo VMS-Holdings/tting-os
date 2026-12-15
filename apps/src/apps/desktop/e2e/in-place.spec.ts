@@ -4,25 +4,29 @@ import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 
-/** `frame`: 제목 줄이 보기 칸 안에 있다. `merge`: 합치기를 그 화면이 스스로 한다 (나머지는 셸의 창). `room`: 대화 화면은 새 할 일을 보내면 그 방이 열린다 */
-const SCREENS: { hash: string; frame?: boolean; merge?: boolean; room?: boolean }[] = [
-  { hash: 'today', frame: true },
-  { hash: 'tasks', merge: true },
-  { hash: 'rooms', room: true },
-  { hash: 'rooms?task=%23T1001', room: true },
-  { hash: 'explorer?tab=archive' },
+/**
+ * `frame`: 제목 줄이 보기 칸 안에 있다. `buttons`: 제목 줄의 공통 단추 수(늘 떠 있는 화면에는 새 할 일 단추가 없고, 할 일과 상관없는 화면에는 검색만 있다).
+ * `merge`: 합치기를 그 화면이 스스로 한다 (나머지는 셸의 창). `room`: 대화 화면은 새 할 일을 보내면 그 방이 열린다
+ */
+const SCREENS: { hash: string; frame?: boolean; buttons?: number; merge?: boolean; room?: boolean }[] = [
+  { hash: 'today', frame: true, buttons: 2 },
+  { hash: 'tasks', merge: true, buttons: 2 },
+  { hash: 'rooms', room: true, buttons: 2 },
+  { hash: 'rooms?task=%23T1001', room: true, buttons: 2 },
+  { hash: 'explorer?tab=archive', buttons: 2 },
+  { hash: 'chats' },
   { hash: 'note', frame: true },
   { hash: 'mail' },
   { hash: 'people', frame: true },
   { hash: 'trigger', frame: true },
   { hash: 'graph', frame: true },
-  { hash: 'plugins' },
-  { hash: 'market' },
-  { hash: 'plugin?key=hello' },
-  { hash: 'help' },
-  { hash: 'help?tab=docs' },
-  { hash: 'settings' },
-  { hash: 'settings?tab=models' },
+  { hash: 'plugins', buttons: 1 },
+  { hash: 'market', buttons: 1 },
+  { hash: 'plugin?key=hello', buttons: 1 },
+  { hash: 'help', buttons: 1 },
+  { hash: 'help?tab=docs', buttons: 1 },
+  { hash: 'settings', buttons: 1 },
+  { hash: 'settings?tab=models', buttons: 1 },
 ]
 
 const here = (page: Page) => page.url().split('#')[1]
@@ -47,10 +51,11 @@ for (const s of SCREENS)
   test(`New task and Combine tasks happen on the screen you are on: ${s.hash}`, async ({ page }) => {
     await page.goto(`${APP}/#/${s.hash}`)
     const buttons = unit(page, s)
-    await expect(buttons.getByRole('button')).toHaveCount(3)
+    await expect(buttons.getByRole('button')).toHaveCount(s.buttons ?? 3)
     const at = here(page)
 
-    await buttons.getByTestId('new-task').click()
+    if (s.buttons) await page.keyboard.press('n')
+    else await buttons.getByTestId('new-task').click()
     const title = `Written on ${s.hash.split('?')[0]}`
     const text = page.locator('[data-float-composer] textarea')
     await expect(text).toBeFocused()
@@ -67,6 +72,7 @@ for (const s of SCREENS)
       expect(here(page), 'after New task').toBe(at)
     }
 
+    if (s.buttons === 1) return
     await buttons.getByTestId('merge-tasks').click()
     if (s.merge) {
       const board = page.frameLocator('[data-screen="tasks"] iframe')
@@ -82,7 +88,7 @@ test('the Explorer folder screen: the task goes into the open folder and files a
   await page.goto(`${APP}/#/explorer?key=FP-acme-web`)
   const screen = page.locator('[data-screen="explorer"]')
   await expect(screen.locator('[data-entry="folder:F-launch"]')).toBeVisible()
-  await screen.getByTestId('new-task').click()
+  await page.keyboard.press('n')
   const text = page.locator('[data-float-composer] textarea')
   await expect(text).toBeFocused()
   await text.fill('Written in the web folder')
@@ -127,8 +133,8 @@ test('the combine window finds tasks by name and keeps the one you choose', asyn
 })
 
 test('Escape closes the combine window or the floating input and leaves the screen as it was', async ({ page }) => {
-  await page.goto(`${APP}/#/plugins`)
-  const screen = page.locator('[data-screen="plugins"]')
+  await page.goto(`${APP}/#/mail`)
+  const screen = page.locator('[data-screen="mail"]')
   const text = page.locator('[data-float-composer] textarea')
   await screen.getByTestId('merge-tasks').click()
   await expect(page.getByTestId('merge-dialog')).toBeVisible()
@@ -139,21 +145,17 @@ test('Escape closes the combine window or the floating input and leaves the scre
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await expect(text).toHaveCount(0)
-  await expect(page).toHaveURL(/#\/plugins$/)
+  await expect(page).toHaveURL(/#\/mail$/)
 
   // 설정에서는 Esc 가 창만 닫고, 한 번 더 눌러야 설정에서 나간다
   await page.goto(`${APP}/#/settings?tab=models`)
-  await page.locator('[data-screen="settings"]').getByTestId('merge-tasks').click()
-  await expect(page.getByTestId('merge-dialog')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('merge-dialog')).toHaveCount(0)
   await page.keyboard.press('n')
   await expect(text).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(text).toHaveCount(0)
   await expect(page).toHaveURL(/#\/settings\?tab=models$/)
   await page.keyboard.press('Escape')
-  await expect(page).toHaveURL(/#\/plugins$/)
+  await expect(page).toHaveURL(/#\/mail$/)
 })
 
 test('⌘Enter in the floating input adds the task and opens its room', async ({ page }) => {

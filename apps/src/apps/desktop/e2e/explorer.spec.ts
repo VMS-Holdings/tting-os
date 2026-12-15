@@ -207,7 +207,8 @@ test('New task and Combine tasks in the title row always do something from this 
 
   await open(page, 'explorer?key=FP-acme-web')
   await expect(entry(page, 'folder:F-launch')).toBeVisible()
-  await screen(page).getByTestId('new-task').click()
+  await expect(screen(page).getByTestId('new-task')).toHaveCount(0)
+  await page.keyboard.press('n')
   await expect(page.locator('[data-float-composer] textarea')).toBeFocused()
 })
 

@@ -104,7 +104,10 @@ export function FloatInput({ route }: { route: Route }) {
     setDue(null)
     setProject(place?.project ?? null)
     dup.reset()
-    const made = ready && model ? await act('chat.create', { task: item.ref, model }) : undefined
+    // 모델 목록이 아직 오지 않았으면 기다렸다가 정한다
+    const known = agents.data ?? (await act('agents.overview', {}))
+    const to = picked ?? known?.system_models.conversation ?? null
+    const made = to && modelReady(known?.providers, to) ? await act('chat.create', { task: item.ref, model: to }) : undefined
     const said = made && (await act('chat.send', { session: made.id, text: body, ...(ids.length ? { files: ids } : {}) }))
     // 대화가 시작되지 않아도 첨부는 할 일에 남긴다
     if (!said && ids.length) await act('files.attach', { task: item.ref, files: ids })

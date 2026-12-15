@@ -116,9 +116,9 @@ export function ScreenFrame({
     <div data-screen-frame className={cn('flex h-full min-h-0 flex-1 flex-col', className)} {...p}>
       <header data-screen-head className="@container/head flex h-screen-head shrink-0 items-center gap-3 border-b border-line px-screen-x">
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <h1 className={hideTitle ? 'sr-only' : 'min-w-0 truncate text-title font-semibold tracking-tight text-ink'}>{title}</h1>
+          <h1 className={hideTitle ? 'sr-only' : 'min-w-0 shrink-[0.02] truncate text-title font-semibold tracking-tight text-ink'}>{title}</h1>
           {description ? <p className="hidden min-w-0 shrink-[1000] truncate text-meta text-ink2 @5xl/head:block">{description}</p> : null}
-          {lead ? <div data-screen-lead className="flex min-w-0 flex-auto shrink-[50] items-center gap-1.5 no-scrollbar overflow-x-auto overflow-y-hidden">{lead}</div> : null}
+          {lead ? <div data-screen-lead className="flex min-w-0 flex-auto items-center gap-1.5 no-scrollbar overflow-x-auto overflow-y-hidden">{lead}</div> : null}
         </div>
         {actions || common ? (
           <div className="flex shrink-0 items-center gap-1.5">
