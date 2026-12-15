@@ -755,6 +755,8 @@ export interface PluginCatalogItem {
   latest: string | null
   size: number | null
   available: boolean
+  unavailable?: 'app_version' | 'platform' | null
+  min_app_version?: string | null
   platforms: string[]
   installed: string | null
 }

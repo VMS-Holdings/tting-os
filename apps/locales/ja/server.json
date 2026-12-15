@@ -76,6 +76,7 @@
   "error.plugin_manifest_invalid": "プラグインの説明 (plugin.json) が無効です: {reason}",
   "error.plugin_not_in_registry": "{id} はプラグイン一覧にありません。",
   "error.plugin_no_asset": "{id} にはこのコンピュータ ({platform}) 用のバージョンがありません。",
+  "error.plugin_needs_app": "{id} には tting-os {version} 以降が必要です。先にアプリをアップデートしてください。",
   "error.plugin_delisted": "{id} は配布が終了しました。",
   "error.plugin_builtin": "{id} はアプリに内蔵されているため、インストールや削除はできません。",
   "error.plugin_dev": "{id} は開発フォルダから実行されているため、ここではインストールやアップデートはできません。",

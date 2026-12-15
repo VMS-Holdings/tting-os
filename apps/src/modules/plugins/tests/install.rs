@@ -790,3 +790,27 @@ async fn dropped_files_land_in_the_plugin_data_folder() {
     assert!(path.parent().unwrap().is_dir());
     f.svc.shutdown_all().await;
 }
+
+/// 앱이 낮아서 못 까는 판은 플랫폼이 없다고 하지 않고 필요한 앱 버전을 알린다. 개발 빌드는 최소 앱 버전을 보지 않는다.
+#[tokio::test]
+async fn too_old_app_names_the_needed_version() {
+    let f = Fixture::new().await;
+    f.publish(1, &[("0.1.0", bundle("0.1.0", &[]), None)], json!([]), None);
+    let old = PluginService::with_app_version(
+        f.ctx.clone(),
+        Remote::new(&format!("{}/api", f.base), &format!("{}/dl", f.base)),
+        vec![f.keys.pk.to_base64()],
+        Some("0.0.9".into()),
+    );
+    let c = old.catalog(true).await.unwrap();
+    let it = &c["items"][0];
+    assert_eq!(it["available"], false);
+    assert_eq!(it["unavailable"], "app_version");
+    assert_eq!(it["min_app_version"], "0.1.0");
+    let e = old.install(ID, None, None).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.plugin_needs_app"));
+
+    let c = f.svc.catalog(true).await.unwrap();
+    assert_eq!(c["items"][0]["available"], true);
+    assert_eq!(c["items"][0]["unavailable"], Value::Null);
+}

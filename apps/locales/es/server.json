@@ -76,6 +76,7 @@
   "error.plugin_manifest_invalid": "La descripción del complemento (plugin.json) no es válida: {reason}",
   "error.plugin_not_in_registry": "{id} no está en la lista de complementos.",
   "error.plugin_no_asset": "{id} no tiene una versión para este equipo ({platform}).",
+  "error.plugin_needs_app": "{id} requiere tting-os {version} o posterior. Actualiza primero la app.",
   "error.plugin_delisted": "{id} ya no se distribuye.",
   "error.plugin_builtin": "{id} está integrado en la aplicación y no se puede instalar ni quitar.",
   "error.plugin_dev": "{id} se ejecuta desde una carpeta de desarrollo, así que no se puede instalar ni actualizar aquí.",
