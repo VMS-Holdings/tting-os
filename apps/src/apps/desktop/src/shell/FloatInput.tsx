@@ -85,8 +85,11 @@ export function FloatInput({ route }: { route: Route }) {
     setDue(null)
     setProject(place?.project ?? null)
     dup.reset()
-    if (ready && model) {
-      const made = await act('chat.create', { task: item.ref, model })
+    // 모델 목록이 아직 오지 않았으면 기다렸다가 정한다
+    const known = agents.data ?? (await act('agents.overview', {}))
+    const to = picked ?? known?.system_models.conversation ?? null
+    if (to && modelReady(known?.providers, to)) {
+      const made = await act('chat.create', { task: item.ref, model: to })
       if (made) await act('chat.send', { session: made.id, text: body })
     }
     setBusy(false)
