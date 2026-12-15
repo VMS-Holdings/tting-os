@@ -6,11 +6,11 @@ import { useT } from '../i18n'
 import { shellAction } from '../shell/actions'
 import { ViewSwitch } from './slot-views'
 
-/** 제목 줄이 1024px 보다 좁으면 단추는 글자를 감추고 기호와 단축키만 남긴다. 모든 화면이 같은 폭에서 바뀌어 단추 자리가 같다 */
+/** 제목 줄이 944px 보다 좁으면 단추는 글자를 감추고 기호와 단축키만 남긴다. 모든 화면이 같은 폭에서 바뀌어 단추 자리가 같다 */
 export const HEAD_LABEL = 'hidden @5xl/head:inline'
 const HEAD_ICON = '@5xl/head:hidden'
-/** 탭과 단추가 한 줄에 많은 화면의 단추 글자는 더 넓어야(1280px) 보인다 */
-export const HEAD_LABEL_BUSY = 'hidden @7xl/head:inline'
+/** 탭과 단추가 한 줄에 많은 화면의 단추 글자는 더 넓어야(1168px) 보이고, 그래도 탭이 잘리면 감춘다 */
+export const HEAD_LABEL_BUSY = 'hidden @7xl/head:inline group-data-[tight]/head:hidden'
 const KEYS = { search: '⌘K', new_task: 'N' }
 
 /**

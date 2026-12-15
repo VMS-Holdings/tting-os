@@ -64,7 +64,7 @@ export default function MarketScreen({ route, active }: ScreenProps) {
         <>
           {signedIn ? (
             <>
-              <Badge tone="outline" className="hidden @7xl/head:inline-flex">
+              <Badge tone="outline" className="hidden @7xl/head:inline-flex group-data-[tight]/head:hidden">
                 {t('market.signed_in_as', { who: status.data?.identity ?? 'tting' })}
               </Badge>
               <Button variant="ghost" aria-label={t('market.sign_out')} onClick={() => void act('tting.sign_out', {})}>

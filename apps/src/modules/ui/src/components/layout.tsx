@@ -91,7 +91,7 @@ export function ResizeHandle({ className, label }: { className?: string; label: 
 /**
  * 화면 한 장의 틀: 제목 줄(고정 높이 `screen-head`) / 본문. 화면은 이 부품으로만 틀을 잡는다. 떠 있는 입력은 셸이 `FloatDock` 으로 한 번만 그린다.
  * 제목 줄 자리: 제목 · 한 줄 설명 · `lead`(탭 · 거르기 · 경로처럼 화면마다 다른 것) · `actions`(그 화면의 단추) · `common`(모든 화면 공통 단추).
- * 넘치면 설명 → `lead`(그 안에서 접거나 옆으로 넘긴다) → 제목 순으로 줄이고 높이는 바꾸지 않는다. 설명은 줄이 1024px 보다 좁으면 감춘다.
+ * 제목은 줄이지 않는다. 넘치면 설명 → 그 화면 단추의 글자(`group-data-[tight]/head:hidden`) → `lead`(그 안에서 접거나 옆으로 넘긴다) 순으로 줄이고 높이는 바꾸지 않는다. 설명은 줄이 944px 보다 좁으면 감춘다.
  */
 export function ScreenFrame({
   title,
@@ -112,16 +112,34 @@ export function ScreenFrame({
   actions?: React.ReactNode
   common?: React.ReactNode
 }) {
+  const head = React.useRef<HTMLElement>(null)
+  // `lead` 가 들어갈 자리가 모자라면 머리 줄에 `data-tight` 를 단다
+  React.useLayoutEffect(() => {
+    const el = head.current
+    const box = el?.querySelector('[data-screen-lead]')
+    if (!el || !box) return
+    const fit = () => {
+      delete el.dataset.tight
+      if (box.scrollWidth > box.clientWidth) el.dataset.tight = ''
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    for (const x of [el, box, ...box.children, ...el.querySelectorAll('[data-screen-actions]')]) ro.observe(x)
+    return () => {
+      ro.disconnect()
+      delete el.dataset.tight
+    }
+  }, [!lead])
   return (
     <div data-screen-frame className={cn('flex h-full min-h-0 flex-1 flex-col', className)} {...p}>
-      <header data-screen-head className="@container/head flex h-screen-head shrink-0 items-center gap-3 border-b border-line px-screen-x">
+      <header ref={head} data-screen-head className="group/head @container/head flex h-screen-head shrink-0 items-center gap-3 border-b border-line px-screen-x">
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <h1 className={hideTitle ? 'sr-only' : 'min-w-0 shrink-[0.02] truncate text-title font-semibold tracking-tight text-ink'}>{title}</h1>
-          {description ? <p className="hidden min-w-0 shrink-[1000] truncate text-meta text-ink2 @5xl/head:block">{description}</p> : null}
+          <h1 className={hideTitle ? 'sr-only' : 'max-w-full shrink-0 truncate text-title font-semibold tracking-tight text-ink'}>{title}</h1>
+          {description ? <p className="hidden min-w-0 shrink-[100000] truncate text-meta text-ink2 @5xl/head:block group-data-[tight]/head:hidden">{description}</p> : null}
           {lead ? <div data-screen-lead className="flex min-w-0 flex-auto items-center gap-1.5 no-scrollbar overflow-x-auto overflow-y-hidden">{lead}</div> : null}
         </div>
         {actions || common ? (
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div data-screen-actions className="flex shrink-0 items-center gap-1.5">
             {actions}
             {common}
           </div>

@@ -146,3 +146,44 @@ test('a long description or many filters are cut short, the row does not grow', 
     expect((await measure(page, hash)).head[3], hash).toBe(56)
   }
 })
+
+// 제목은 어느 화면 · 언어 · 폭에서도 잘리지 않는다: 설명과 단추의 글자를 먼저 줄인다. `views` 는 플러그인 보기 전환까지 있는 줄
+test.describe('titles in every language', () => {
+  test.describe.configure({ mode: 'parallel' })
+  for (const lang of ['en', 'ja', 'zh-Hans', 'ko', 'es', 'fr', 'pt-BR'])
+    test(`no screen title is cut at 960 and 1280 wide (${lang})`, async ({ page }) => {
+      test.slow()
+      for (const seed of ['', '&seed=views']) {
+        await page.goto(`${APP}/?lang=${lang}${seed}#/today`)
+        for (const hash of [...Object.values(GROUPS).flat(), 'trigger?tab=loops', 'mail?tab=received', 'plugins?key=hello']) {
+          const name = hash.split('?')[0]!
+          if (seed && !FRAMED.has(name)) continue
+          await page.evaluate((h) => void (location.hash = `#/${h}`), hash)
+          const scope = FRAMED.has(name) ? page.frameLocator(`[data-screen="${name}"] iframe`) : page.locator(`[data-screen="${name}"]`)
+          const head = scope.locator('[data-screen-head]')
+          await expect(head.locator('[data-shell-actions] button').first(), hash).toBeVisible()
+          for (const width of [960, 1280]) {
+            await page.setViewportSize({ width, height: 620 })
+            const cut = () => head.evaluate((el) => {
+              const h = el.querySelector('h1')!
+              return h.scrollWidth > h.clientWidth || el.scrollWidth > el.clientWidth ? `${h.textContent}: ${h.scrollWidth} > ${h.clientWidth}, row ${el.scrollWidth} / ${el.clientWidth}` : ''
+            })
+            await expect.poll(cut, `${hash} ${width}${seed}`).toBe('')
+          }
+        }
+      }
+    })
+})
+
+test('when the tabs do not fit, the labels of the screen’s own buttons go before the tabs do', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await page.goto(`${APP}/?lang=fr#/trigger?tab=scheduler`)
+  const head = page.frameLocator('[data-screen="trigger"] iframe').locator('[data-screen-head]')
+  const add = head.getByTestId('new-schedule')
+  await expect(add).toBeVisible()
+  await expect(add.locator('span')).toBeHidden()
+  await expect.poll(() => head.locator('[data-screen-lead]').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  // 자리가 넉넉하면 다시 글자가 보인다
+  await page.setViewportSize({ width: 1900, height: 800 })
+  await expect(add.locator('span')).toBeVisible()
+})
