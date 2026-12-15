@@ -389,7 +389,8 @@ async fn run_draft(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> 
     .await?;
     let run = model::set_state(pool, &run.id, "waiting", Some("draft")).await?;
     service(&c).emit(&run);
-    c.events.notice(
+    c.events.notice_about(
+        &format!("run:{}:waiting", run.id),
         NoticeLevel::Info,
         "server.notice.run_draft",
         json!({}),

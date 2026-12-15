@@ -169,5 +169,7 @@
   "error.feed_address_refused": "{host} is on this computer or a private network, or it moves to an unsafe address, so it was not opened.",
   "error.feed_gone": "The calendar address at {host} no longer works. Copy a new address and connect again.",
   "error.feed_not_calendar": "{host} did not return a calendar. Check that you copied the ICS address.",
-  "error.feed_too_big": "The calendar at {host} is larger than 10 MB."
+  "error.feed_too_big": "The calendar at {host} is larger than 10 MB.",
+  "notice.approval_needed": "{tool} is waiting for your approval",
+  "notice.run_result": "The result for “{title}” is ready to review"
 }

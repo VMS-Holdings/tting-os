@@ -22,10 +22,10 @@ chrono.workspace = true
 regex.workspace = true
 serde_yaml.workspace = true
 tracing.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 tting-os-outputs = { workspace = true, features = ["testing"] }
 tting-os-db.workspace = true
 tting-os-testkit.workspace = true
-tokio.workspace = true
 proptest.workspace = true

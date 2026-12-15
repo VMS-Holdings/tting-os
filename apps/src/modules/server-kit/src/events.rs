@@ -1,6 +1,7 @@
 //! 서버 → 데스크톱 이벤트 (`GET /agent/events`, SSE). 대화 스트림·Run 상태·알림·변경 통지.
 
 use std::convert::Infallible;
+use std::sync::{Arc, OnceLock};
 
 use axum::Router;
 use axum::extract::State;
@@ -18,9 +19,18 @@ pub struct ServerEvent {
     pub data: Value,
 }
 
+/// 알림을 남기고 거르는 쪽 (앱 서버의 알림 저장소). 없으면 알림은 그대로 나간다.
+pub trait NoticeSink: Send + Sync {
+    /// 알림 하나가 나가기 전. 종류 · id · 보낼 곳을 채워 돌려주고, 꺼 둔 알림이면 `None`.
+    fn notice(&self, data: Value) -> Option<Value>;
+    /// 답해야 하던 일이 풀렸다 (그 알림은 읽음이 된다).
+    fn resolved(&self, subject: &str);
+}
+
 #[derive(Clone)]
 pub struct EventBus {
     tx: broadcast::Sender<ServerEvent>,
+    sink: Arc<OnceLock<Arc<dyn NoticeSink>>>,
 }
 
 impl Default for EventBus {
@@ -32,7 +42,14 @@ impl Default for EventBus {
 impl EventBus {
     pub fn new() -> Self {
         let (tx, _) = broadcast::channel(1024);
-        Self { tx }
+        Self {
+            tx,
+            sink: Arc::default(),
+        }
+    }
+
+    pub fn set_notice_sink(&self, sink: Arc<dyn NoticeSink>) {
+        let _ = self.sink.set(sink);
     }
 
     pub fn emit(&self, kind: &str, data: impl Serialize) {
@@ -62,10 +79,49 @@ impl EventBus {
 
     /// 사용자 알림. 글은 받는 쪽이 `key` 를 화면 언어로 번역해 만든다.
     pub fn notice(&self, level: NoticeLevel, key: &str, vars: Value, route: Option<Value>) {
+        self.send_notice(None, level, key, vars, route);
+    }
+
+    /// 내가 답해야 하는 일의 알림. 그 일이 풀리면 `resolved(subject)` 를 불러 읽음으로 돌린다.
+    pub fn notice_about(
+        &self,
+        subject: &str,
+        level: NoticeLevel,
+        key: &str,
+        vars: Value,
+        route: Option<Value>,
+    ) {
+        self.send_notice(Some(subject), level, key, vars, route);
+    }
+
+    pub fn resolved(&self, subject: &str) {
+        if let Some(s) = self.sink.get() {
+            s.resolved(subject);
+        }
+    }
+
+    fn send_notice(
+        &self,
+        subject: Option<&str>,
+        level: NoticeLevel,
+        key: &str,
+        vars: Value,
+        route: Option<Value>,
+    ) {
         let mut data = json!({ "key": key, "vars": vars, "level": level });
         if let Some(r) = route {
             data["route"] = r;
         }
+        if let Some(s) = subject {
+            data["subject"] = json!(s);
+        }
+        let data = match self.sink.get() {
+            Some(sink) => match sink.notice(data) {
+                Some(d) => d,
+                None => return,
+            },
+            None => data,
+        };
         self.emit("notice", data);
     }
 }
@@ -152,5 +208,36 @@ mod tests {
         assert_eq!(c.data["level"], "error");
         assert_eq!(c.data["vars"]["id"], "hello");
         assert_eq!(c.data["route"]["screen"], "plugins");
+    }
+
+    struct Tagging(std::sync::Mutex<Vec<String>>);
+    impl NoticeSink for Tagging {
+        fn notice(&self, mut data: Value) -> Option<Value> {
+            if data["key"] == "muted" {
+                return None;
+            }
+            data["kind"] = json!("approval");
+            Some(data)
+        }
+        fn resolved(&self, subject: &str) {
+            self.0.lock().unwrap().push(subject.to_string());
+        }
+    }
+
+    #[test]
+    fn a_sink_tags_or_drops_notices_and_hears_what_is_resolved() {
+        let bus = EventBus::new();
+        let sink = Arc::new(Tagging(Default::default()));
+        bus.set_notice_sink(sink.clone());
+        let mut rx = bus.subscribe();
+        bus.notice(NoticeLevel::Info, "muted", json!({}), None);
+        bus.notice_about("run:R1:waiting", NoticeLevel::Info, "k", json!({}), None);
+        let ev = rx.try_recv().unwrap();
+        assert_eq!(ev.data["key"], "k");
+        assert_eq!(ev.data["kind"], "approval");
+        assert_eq!(ev.data["subject"], "run:R1:waiting");
+        assert!(rx.try_recv().is_err());
+        bus.resolved("run:R1:waiting");
+        assert_eq!(*sink.0.lock().unwrap(), ["run:R1:waiting"]);
     }
 }

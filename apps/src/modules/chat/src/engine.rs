@@ -141,6 +141,10 @@ pub struct ProcessInfo {
     pub approvals: Vec<PendingApproval>,
 }
 
+fn approval_subject(session_id: &str, request_id: &str) -> String {
+    format!("approval:{session_id}:{request_id}")
+}
+
 pub struct ChatEngine {
     pub ctx: Arc<Ctx>,
     running: Mutex<HashMap<String, Arc<Running>>>,
@@ -1002,6 +1006,8 @@ impl ChatEngine {
                 if claude::tool_matches(&r.deny, &tool) {
                     r.write(claude::permission_response(&request_id, false, &input));
                 } else if Self::needs_card(r, &tool, &input) {
+                    self.notify_approval(&r.session_id, &request_id, &tool)
+                        .await;
                     let pa = PendingApproval {
                         request_id: request_id.clone(),
                         tool: tool.clone(),
@@ -1132,6 +1138,7 @@ impl ChatEngine {
                         Value::String(s) => s.clone(),
                         v => v.to_string(),
                     };
+                    self.notify_approval(&r.session_id, &rid, &tool).await;
                     let pa = PendingApproval {
                         request_id: rid.clone(),
                         tool: tool.clone(),
@@ -1177,7 +1184,11 @@ impl ChatEngine {
         let (cut, continues, reconnect) = {
             let mut st = r.st.lock().expect("st lock");
             st.busy = false;
-            st.approvals.clear();
+            for id in st.approvals.drain().map(|(id, _)| id) {
+                self.ctx
+                    .events
+                    .resolved(&approval_subject(&r.session_id, &id));
+            }
             let cut = st.cut || st.tripped;
             // 배경 작업이 남아 있으면 그것이 끝난 뒤의 턴에서 다시 띄운다
             let reconnect = st.reconnect && !cut && st.background == 0;
@@ -1263,11 +1274,36 @@ impl ChatEngine {
                 acp::permission_result(acp::permission_option(&options, allow)),
             )),
         }
+        self.ctx
+            .events
+            .resolved(&approval_subject(session_id, request_id));
         self.emit(ChatEvent::ApprovalAnswered {
             session_id: session_id.into(),
             request_id: request_id.into(),
         });
         Ok(())
+    }
+
+    /// 승인을 기다리는 도구 호출을 알림으로 남긴다. 답하거나 그 턴이 끝나면 읽음이 된다.
+    async fn notify_approval(&self, session_id: &str, request_id: &str, tool: &str) {
+        let task = match self.ctx.app_sqlite() {
+            Ok(db) => store::get(db, session_id)
+                .await
+                .ok()
+                .and_then(|s| s.task_id),
+            Err(_) => None,
+        };
+        let route = match task {
+            Some(t) => json!({"screen": "rooms", "task": tting_os_base::refs::to_ref(&t)}),
+            None => json!({"screen": "rooms", "session": session_id}),
+        };
+        self.ctx.events.notice_about(
+            &approval_subject(session_id, request_id),
+            tting_os_server_kit::NoticeLevel::Info,
+            "server.notice.approval_needed",
+            json!({"tool": tool}),
+            Some(route),
+        );
     }
 
     /// 멈춤. 맵에서 즉시 떼고 끊는다 (`error`/`done` 은 내지 않는다).

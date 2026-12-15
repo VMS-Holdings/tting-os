@@ -17,6 +17,7 @@ import { Heading } from './Heading'
 import { LiveWork } from './LiveWork'
 import { back, forward, fromTarget, go, type Route, useRoute } from './nav'
 import { NewTaskDialog } from './NewTaskDialog'
+import { Notices, readNotice } from './Notices'
 import { isTyping } from './shortcuts'
 import { Sidebar } from './Sidebar'
 import { Tutorial } from './Tutorial'
@@ -89,9 +90,11 @@ function Shell() {
   }, [route])
 
   useServerEvent((e) => {
-    if (e.kind !== 'notice') return
-    const to = fromTarget(e.data.route)
-    toast(tKey(e.data.key, e.data.vars), { level: e.data.level, onClick: to ? () => go(to) : undefined })
+    // 앱 알림을 끈 종류는 토스트도 띄우지 않는다 (OS 알림은 데스크톱 메인이 따로 본다)
+    if (e.kind !== 'notice' || e.data.app === false) return
+    const { id, route } = e.data
+    const to = fromTarget(route)
+    toast(tKey(e.data.key, e.data.vars), { level: e.data.level, onClick: to ? () => (void readNotice(id), go(to)) : undefined })
   })
 
   React.useEffect(() => {
@@ -169,6 +172,7 @@ function Shell() {
           <Heading route={route}>
             <LiveWork />
             <UsageRings />
+            <Notices />
           </Heading>
           {settings?.dev_home ? (
             <Banner tone="warn" className="m-2">

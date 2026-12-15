@@ -101,5 +101,11 @@
   "usage_of": "{name} の使用量 {percent}%",
   "usage_account": "メインアカウント {name}",
   "usage_today": "今日 ${cost} · チャット {chats} · Run {runs}",
-  "usage_models": "モデル設定"
+  "usage_models": "モデル設定",
+  "notices": "通知",
+  "notices_unread": "通知、未読 {n} 件",
+  "notices_empty": "通知はありません。",
+  "notices_read_all": "すべて既読",
+  "notices_settings": "通知設定",
+  "notices_unread_one": "未読"
 }

@@ -169,5 +169,7 @@
   "error.feed_address_refused": "{host} はこの PC や社内ネットワークにあるか、安全でないアドレスに転送されるため開きませんでした。",
   "error.feed_gone": "{host} のカレンダーのアドレスは使えなくなっています。新しいアドレスをコピーして接続し直してください。",
   "error.feed_not_calendar": "{host} はカレンダーを返しませんでした。ICS のアドレスか確認してください。",
-  "error.feed_too_big": "{host} のカレンダーは 10 MB を超えています。"
+  "error.feed_too_big": "{host} のカレンダーは 10 MB を超えています。",
+  "notice.approval_needed": "{tool} の実行が承認を待っています",
+  "notice.run_result": "「{title}」の結果を確認してください"
 }

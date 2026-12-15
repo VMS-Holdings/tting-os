@@ -101,5 +101,11 @@
   "usage_of": "Uso de {name}: {percent}%",
   "usage_account": "Cuenta principal {name}",
   "usage_today": "Hoy ${cost} · Chats {chats} · Runs {runs}",
-  "usage_models": "Ajustes de modelos"
+  "usage_models": "Ajustes de modelos",
+  "notices": "Notificaciones",
+  "notices_unread": "Notificaciones, {n} sin leer",
+  "notices_empty": "No hay notificaciones.",
+  "notices_read_all": "Marcar todo como leído",
+  "notices_settings": "Ajustes de notificaciones",
+  "notices_unread_one": "Sin leer"
 }

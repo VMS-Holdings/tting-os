@@ -91,10 +91,16 @@ fn env(ctx: &Ctx) -> Env {
     }
 }
 
+/// 다시 로그인하라는 알림이 가리키는 일. 그 계정이 다시 연결되면 읽음이 된다.
+fn reauth_subject(account: &str) -> String {
+    format!("account:{account}:reauth")
+}
+
 fn notify_reauth(ctx: &Ctx) -> impl Fn(&str) + Send + Sync + '_ {
     move |account: &str| {
         ctx.events.changed("accounts");
-        ctx.events.notice(
+        ctx.events.notice_about(
+            &reauth_subject(account),
             NoticeLevel::Warn,
             "server.notice.account_needs_reauth",
             json!({"account": account}),
@@ -429,6 +435,9 @@ fn connected(ctx: &Arc<Ctx>, res: AppResult<Connected>) {
                 tracing::warn!(error = %e, "config reload after connect failed");
             }
             ctx.events.changed("accounts");
+            for a in &c.accounts {
+                ctx.events.resolved(&reauth_subject(a));
+            }
             ctx.events.notice(
                 NoticeLevel::Info,
                 "server.notice.account_connected",

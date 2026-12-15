@@ -354,16 +354,30 @@ impl RunService {
         if !task.is_open() {
             return Ok(run);
         }
+        let route = json!({"screen": "rooms", "task": to_ref(&task.id), "run": run.id});
         if model::other_live(pool, &run.task_id, &run.id).await? > 0 {
             model::patch(pool, &run.id, &json!({"pending_result": true})).await?;
+            self.result_ready(&format!("run:{}:result", run.id), &task, route);
         } else {
             model::clear_pending(pool, &run.task_id).await?;
             tting_os_app::finish::move_to(pool, &task.id, "in_review").await?;
             tasks::set_meta(pool, &task.id, "finish_ask", Some(json!({"run": run.id, "text": "이 할 일을 끝낼까요?", "at": chrono::Utc::now()})))
                 .await?;
+            self.result_ready(&format!("task:{}:finish", task.id), &task, route);
         }
         self.ctx.events.changed("tasks");
         self.emit_id(&run.id).await
+    }
+
+    /// 결과 확인을 기다린다는 알림. 받아들이거나 할 일을 끝내면 읽음이 된다 (app 의 notices 가 DB 로 맞춘다).
+    fn result_ready(&self, subject: &str, task: &tasks::Item, route: Value) {
+        self.ctx.events.notice_about(
+            subject,
+            NoticeLevel::Info,
+            "server.notice.run_result",
+            json!({"title": task.title}),
+            Some(route),
+        );
     }
 
     /// 실패·버림·미완: 다른 Run 이 없으면 할 일을 `prev_status` 로 되돌린다.
@@ -450,7 +464,8 @@ impl RunService {
         } else {
             let r = model::set_state(pool, &run.id, "waiting", Some("answer")).await?;
             self.emit(&r);
-            self.ctx.events.notice(
+            self.ctx.events.notice_about(
+                &format!("run:{}:waiting", r.id),
                 NoticeLevel::Info,
                 "server.notice.run_waiting",
                 json!({}),

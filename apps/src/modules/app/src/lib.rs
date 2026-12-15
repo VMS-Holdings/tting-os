@@ -10,6 +10,7 @@ pub mod links;
 mod memos;
 pub mod merges;
 pub mod notes;
+pub mod notices;
 mod people;
 mod scrum;
 mod search;

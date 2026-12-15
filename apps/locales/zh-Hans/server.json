@@ -169,5 +169,7 @@
   "error.feed_address_refused": "{host} 位于本机或内网，或会跳转到不安全的地址，因此未打开。",
   "error.feed_gone": "{host} 的日历地址已失效。请复制新地址后重新连接。",
   "error.feed_not_calendar": "{host} 返回的不是日历。请确认复制的是 ICS 地址。",
-  "error.feed_too_big": "{host} 的日历超过 10 MB。"
+  "error.feed_too_big": "{host} 的日历超过 10 MB。",
+  "notice.approval_needed": "{tool} 正在等待你的批准",
+  "notice.run_result": "“{title}”的结果可以查看了"
 }

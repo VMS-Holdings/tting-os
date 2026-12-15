@@ -169,5 +169,7 @@
   "error.feed_address_refused": "{host} 는 이 컴퓨터나 사설망에 있거나 안전하지 않은 주소로 넘겨서 열지 않았습니다.",
   "error.feed_gone": "{host} 의 캘린더 주소가 더는 열리지 않습니다. 새 주소를 복사해 다시 넣어 주세요.",
   "error.feed_not_calendar": "{host} 가 캘린더를 주지 않았습니다. ICS 주소를 복사했는지 확인해 주세요.",
-  "error.feed_too_big": "{host} 의 캘린더가 10 MB 를 넘습니다."
+  "error.feed_too_big": "{host} 의 캘린더가 10 MB 를 넘습니다.",
+  "notice.approval_needed": "{tool} 실행이 승인을 기다리고 있습니다",
+  "notice.run_result": "「{title}」 결과를 확인해 주세요"
 }
