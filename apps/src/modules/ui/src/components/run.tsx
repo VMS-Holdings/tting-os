@@ -43,8 +43,8 @@ export function RunCard({
         }
       }}
       className={cn(
-        'group flex cursor-default flex-col gap-1.5 rounded-lg border bg-panel px-3 py-2.5 outline-none transition-colors',
-        onClick && 'hover:border-ring focus-visible:border-ring',
+        'group flex cursor-default flex-col gap-1.5 rounded-lg border bg-panel px-3 py-2.5 transition-colors focus-visible:-outline-offset-2',
+        onClick && 'hover:border-ring',
         selected ? 'border-ink' : 'border-line',
       )}
     >
@@ -190,7 +190,7 @@ export function CommentItem({
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
-      className={cn('flex cursor-default gap-2.5 rounded-md px-2.5 py-2 outline-none', onClick && 'hover:bg-hover focus-visible:bg-hover', selected && 'bg-selected')}
+      className={cn('flex cursor-default gap-2.5 rounded-md px-2.5 py-2 focus-visible:-outline-offset-2', onClick && 'hover:bg-hover', selected && 'bg-selected')}
     >
       <span className="mt-0.5 font-mono text-meta font-semibold text-ink">c{n}</span>
       <div className="min-w-0 flex-1">

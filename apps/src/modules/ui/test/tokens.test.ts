@@ -51,6 +51,18 @@ describe('토큰', () => {
     expect(contrast(parseHex(dark.ink2!), parseHex(dark.bg!))).toBeCloseTo(7.66, 1)
   })
 
+  it('초점 고리(ring)는 어느 바탕에서나 3:1 이상, 어두운 테마의 선과 칸은 바탕과 갈린다', () => {
+    const on = (th: Record<string, string>, a: string, b: string) => contrast(parseHex(th[a]!), parseHex(th[b]!))
+    for (const [name, th] of [['light', light], ['dark', dark]] as const) {
+      for (const bg of ['bg', 'panel', 'tertiary']) expect(on(th, 'ring', bg), `${name} ring on ${bg}`).toBeGreaterThanOrEqual(3)
+    }
+    expect(on(dark, 'ring', 'panel')).toBeCloseTo(4.06, 1)
+    expect(on(dark, 'line', 'panel')).toBeGreaterThan(1.25)
+    expect(on(dark, 'line', 'bg')).toBeGreaterThan(1.4)
+    expect(on(dark, 'input', 'panel')).toBeGreaterThan(1.4)
+    expect(on(dark, 'tertiary', 'bg')).toBeGreaterThanOrEqual(1.2)
+  })
+
   it('정적 검사: 원시 색 · 기본 팔레트 · ink3 글자 금지', () => {
     const out = execFileSync('node', [join(import.meta.dirname, '../scripts/check-tokens.mjs')], { encoding: 'utf8' })
     expect(out).toContain('통과')

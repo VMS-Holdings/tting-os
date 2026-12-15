@@ -13,6 +13,7 @@
   --color-bg: var(--bg);
   --color-panel: var(--panel);
   --color-sidebar: var(--sidebar);
+  --color-tertiary: var(--tertiary);
   --color-ink: var(--ink);
   --color-ink2: var(--ink2);
   --color-ink3: var(--ink3);
@@ -126,6 +127,7 @@
   ::before,
   ::after {
     border-color: var(--line);
+    outline-color: var(--ring);
   }
   :focus-visible {
     outline: 2px solid var(--ring);

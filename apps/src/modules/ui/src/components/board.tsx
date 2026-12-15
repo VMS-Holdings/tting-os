@@ -45,7 +45,7 @@ export function KanbanColumn({
   return (
     <section
       className={cn(
-        'flex min-h-0 min-w-0 flex-col rounded-lg border bg-sidebar/40 transition-colors',
+        'flex min-h-0 min-w-0 flex-col rounded-lg border bg-tertiary transition-colors',
         over ? 'border-ring bg-selected' : 'border-transparent',
         className,
       )}
@@ -138,8 +138,8 @@ export function KanbanCard({
         onKeyDown?.(e)
       }}
       className={cn(
-        'group relative flex cursor-default gap-2 rounded-md border bg-panel px-2.5 py-2 shadow-card outline-none transition-colors',
-        'hover:border-ring focus-visible:border-ring',
+        'group relative flex cursor-default gap-2 rounded-lg border bg-panel px-3 py-2.5 transition-colors',
+        'hover:border-ring focus-visible:-outline-offset-2',
         selected ? 'border-ink' : 'border-line',
         (dragging || dimmed) && 'opacity-50',
         className,
