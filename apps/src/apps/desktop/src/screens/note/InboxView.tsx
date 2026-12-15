@@ -1,9 +1,10 @@
 // 받은 메모: 할 일에 붙지 않은 빠른 메모. 페이지나 할 일로 옮긴다
 import { Card, EmptyState, ErrorLine, IconButton, InlineEdit, Input, ListRow, ScrollArea, SkeletonList, toast } from '@tting-os/ui'
-import { FilePlus, Inbox, ListPlus, Pencil, StickyNote, Trash2 } from 'lucide-react'
+import { FilePlus, History, Inbox, ListPlus, Pencil, StickyNote, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import type { Item } from '../../api-types'
 import { ago, useT } from '../../i18n'
+import { ActivityList } from '../../parts/activity'
 import { act, useLatest } from '../../shell/data'
 import { go, taskRoute } from '../../shell/nav'
 import { pushUndoRef } from '../../shell/undo'
@@ -13,6 +14,7 @@ export function InboxView({ highlight, active, onOpen }: { highlight: string | u
   const memos = useLatest('app.memos', {}, { active, scopes: ['memos'] })
   const [text, setText] = React.useState('')
   const [editing, setEditing] = React.useState<string | null>(null)
+  const [logOf, setLogOf] = React.useState<string | null>(null)
   const inbox = memos.data?.inbox ?? []
 
   React.useEffect(() => {
@@ -63,7 +65,14 @@ export function InboxView({ highlight, active, onOpen }: { highlight: string | u
     toast(t('note.made_task'), { level: 'ok', onClick: () => go(taskRoute(task.ref)) })
   }
 
-  const row = (m: Item) =>
+  const row = (m: Item) => (
+    <React.Fragment key={m.ref}>
+      {line(m)}
+      {logOf === m.ref ? <MemoActivity memoRef={m.ref} /> : null}
+    </React.Fragment>
+  )
+
+  const line = (m: Item) =>
     editing === m.ref ? (
       <div key={m.ref} data-memo={m.ref} className="flex min-h-10 items-center gap-3 rounded-md bg-selected px-3 py-1.5">
         <StickyNote className="size-4 shrink-0 text-ink2" />
@@ -85,6 +94,9 @@ export function InboxView({ highlight, active, onOpen }: { highlight: string | u
               </IconButton>
               <IconButton size="sm" label={t('note.to_task')} onClick={() => void toTask(m)}>
                 <ListPlus />
+              </IconButton>
+              <IconButton size="sm" label={t('note.activity')} pressed={logOf === m.ref} onClick={() => setLogOf((v) => (v === m.ref ? null : m.ref))}>
+                <History />
               </IconButton>
               <IconButton size="sm" label={t('common.edit')} onClick={() => setEditing(m.ref)}>
                 <Pencil />
@@ -132,5 +144,27 @@ export function InboxView({ highlight, active, onOpen }: { highlight: string | u
         )}
       </div>
     </ScrollArea>
+  )
+}
+
+/** 이 메모를 누가 언제 바꿨나 (새것부터) */
+function MemoActivity({ memoRef }: { memoRef: string }) {
+  const t = useT()
+  const d = useLatest('app.item', { ref: memoRef }, { scopes: ['memos'] })
+  const items = d.data?.activity ?? []
+  return (
+    <section aria-label={t('note.activity')} data-memo-activity={memoRef} className="mb-1 ml-7 border-l border-line pl-2">
+      {d.error && !d.data ? (
+        <ErrorLine onRetry={d.reload} retryLabel={t('common.retry')}>
+          {t('common.load_failed')}: {d.error}
+        </ErrorLine>
+      ) : !d.data ? (
+        <SkeletonList rows={2} />
+      ) : items.length ? (
+        <ActivityList items={items} />
+      ) : (
+        <EmptyState compact icon={<History />} title={t('note.activity_empty')} />
+      )}
+    </section>
   )
 }

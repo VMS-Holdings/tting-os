@@ -55,6 +55,7 @@ fn service(ctx: &Arc<Ctx>) -> Arc<PluginService> {
         .map(|k| k.to_string())
         .collect();
     let s = PluginService::new(ctx.clone(), registry::Remote::github(), keys);
+    ctx.set_plugin_namer(display_name);
     all.push((key, s.clone()));
     s
 }
@@ -71,6 +72,18 @@ pub(crate) fn builtin_item(ctx: &Ctx, lang: &str) -> Value {
         "category": m["category"], "publisher": m["publisher"],
         "version": tting_os_base::VERSION, "screens": m["screens"],
     })
+}
+
+/// 활동 기록에 붙이는 플러그인 표시 이름 (`Ctx::actor_name`).
+pub fn display_name(ctx: &Ctx, id: &str) -> Option<String> {
+    let lang = ctx.lang();
+    if id == BUILTIN_ID {
+        return builtin_item(ctx, &lang)["name"]
+            .as_str()
+            .map(str::to_string);
+    }
+    let (dir, m, _) = state::current_dir(&ctx.paths, id)?;
+    Some(locale::Messages::load(&dir, &lang).text(&m.name))
 }
 
 /// 내장 `window` 매니페스트. 버전은 앱 버전을 따른다.

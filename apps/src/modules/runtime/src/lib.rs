@@ -1,7 +1,7 @@
 //! 서버 실행 맥락. 모든 도메인 크레이트는 `Arc<Ctx>` 를 받아
 //! `rpc(ctx) -> Rpc`, `tools(ctx, &mut ToolRegistry)`, `spawn_loops(ctx)` 를 내놓는다.
 
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
 use tting_os_base::{AppError, AppResult};
@@ -20,7 +20,11 @@ pub struct Ctx {
     pub stores: Stores,
     pub skills: SharedSkills,
     pub events: EventBus,
+    plugin_namer: OnceLock<PluginNamer>,
 }
+
+/// 플러그인 id → 지금 화면 언어의 표시 이름. plugins 크레이트가 단다.
+pub type PluginNamer = fn(&Ctx, &str) -> Option<String>;
 
 /// SQLite 원본. 쓰는 쪽(app-server 는 `app`, memory-server 는 `memory`)만 쓰기로 연다.
 #[derive(Clone, Default)]
@@ -85,6 +89,7 @@ impl Ctx {
             stores,
             skills,
             events: EventBus::new(),
+            plugin_namer: OnceLock::new(),
         })
     }
 
@@ -115,6 +120,16 @@ impl Ctx {
             .iter()
             .find(|(_, a)| a.source == source)
             .map(|(n, _)| n.clone())
+    }
+
+    pub fn set_plugin_namer(&self, f: PluginNamer) {
+        let _ = self.plugin_namer.set(f);
+    }
+
+    /// 활동 기록 `actor` 가 `plugin:<id>` 면 그 플러그인의 표시 이름.
+    pub fn actor_name(&self, actor: &str) -> Option<String> {
+        let id = actor.strip_prefix("plugin:")?;
+        self.plugin_namer.get().and_then(|f| f(self, id))
     }
 
     pub fn app_sqlite(&self) -> AppResult<&Store> {

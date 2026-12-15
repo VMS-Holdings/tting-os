@@ -52,7 +52,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(json!({"items": items}))
     });
     r.handle(&ctx, "app.item", |c, a: RefArgs| async move {
-        item::detail(c.app_sqlite()?, &parse_ref(&a.r)?).await
+        item::detail(&c, &parse_ref(&a.r)?).await
     });
     r.handle(&ctx, "app.capture", |c, mut a: CaptureArgs| async move {
         let source = a

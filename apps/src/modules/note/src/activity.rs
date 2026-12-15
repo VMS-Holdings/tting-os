@@ -19,6 +19,8 @@ const LIST_LIMIT: i64 = 200;
 pub struct Entry {
     pub action: String,
     pub actor: String,
+    /// 플러그인이면 그 표시 이름 (없으면 화면이 id 를 보인다).
+    pub actor_name: Option<String>,
     pub origin: Option<String>,
     pub detail: Value,
     pub at: chrono::DateTime<chrono::Utc>,
@@ -156,7 +158,11 @@ fn merge_fields(a: &Value, b: &Value) -> Value {
 /// 새것부터.
 pub async fn list(ctx: &Ctx, path: &str) -> AppResult<Vec<Entry>> {
     let path = path.to_string();
-    ctx.app_sqlite()?.read(move |c| list_in(c, &path)).await
+    let mut items = ctx.app_sqlite()?.read(move |c| list_in(c, &path)).await?;
+    for e in &mut items {
+        e.actor_name = ctx.actor_name(&e.actor);
+    }
+    Ok(items)
 }
 
 fn list_in(c: &Connection, path: &str) -> AppResult<Vec<Entry>> {
@@ -169,6 +175,7 @@ fn list_in(c: &Connection, path: &str) -> AppResult<Vec<Entry>> {
             Ok(Entry {
                 action: r.get("action")?,
                 actor: r.get("actor")?,
+                actor_name: None,
                 origin: r.get("origin")?,
                 detail: r.json("detail")?,
                 at: r.time("at")?,

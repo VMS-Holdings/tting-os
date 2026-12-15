@@ -67,7 +67,7 @@ export function noteActivityText(e: NoteActivity, t: ReturnType<typeof useT>): s
 /** `plugin:<id>` 이면 플러그인 id, 아니면 null */
 export const pluginOf = (actor: string): string | null => (actor.startsWith('plugin:') ? actor.slice('plugin:'.length) : null)
 
-/** `pluginName` 이 없으면(플러그인 목록을 못 읽는 칸 안) 플러그인 id 를 보인다 */
+/** 플러그인 이름: 서버가 붙인 `actor_name` → `pluginName` → id */
 export function ActivityList<E extends ActivityBy>({
   items,
   text = (e, t) => activityText(e as unknown as ItemActivity, t),
@@ -81,7 +81,7 @@ export function ActivityList<E extends ActivityBy>({
   const who = (e: E) => {
     const id = pluginOf(e.actor)
     if (!id) return t(e.actor === 'agent' ? 'chat.activity_by_agent' : 'chat.activity_by_app')
-    const name = pluginName(id)
+    const name = e.actor_name || pluginName(id)
     return t(e.origin === 'process' ? 'chat.activity_by_plugin_process' : 'chat.activity_by_plugin_screen', { name })
   }
   return (
