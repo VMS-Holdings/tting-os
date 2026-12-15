@@ -814,3 +814,12 @@ async fn too_old_app_names_the_needed_version() {
     assert_eq!(c["items"][0]["available"], true);
     assert_eq!(c["items"][0]["unavailable"], Value::Null);
 }
+
+#[tokio::test]
+async fn plugins_built_into_the_app_are_not_installed_or_enabled() {
+    let f = Fixture::new().await;
+    let e = f.svc.install("folders", None, None).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.plugin_superseded"));
+    let e = f.svc.update("folders", None).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.plugin_superseded"));
+}

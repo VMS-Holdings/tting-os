@@ -137,5 +137,8 @@
   "scope.note_empty_trash": "Esvaziar a lixeira de notas",
   "scope.automations_read": "Ver automações",
   "scope.automations_write": "Alterar automações",
-  "scope.schedules_save": "Salvar Runs agendadas"
+  "scope.schedules_save": "Salvar Runs agendadas",
+  "superseded": "Agora faz parte do app",
+  "superseded_note": "As pastas agora fazem parte do Explorer e suas pastas foram trazidas. Você pode remover este plugin.",
+  "superseded_open": "Abrir o Explorer"
 }

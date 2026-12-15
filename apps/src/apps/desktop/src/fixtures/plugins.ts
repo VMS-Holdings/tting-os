@@ -22,7 +22,7 @@ const WINDOW: PluginItem = {
   category: 'productivity',
   publisher: 'tting official',
   version: '0.1.0',
-  screens: ['today', 'tasks', 'rooms', 'note', 'graph', 'trigger', 'people'],
+  screens: WINDOW_MANIFEST.screens,
 }
 
 const WINDOW_SCOPES = WINDOW_MANIFEST.permissions.app
@@ -80,8 +80,11 @@ const folders = (): PluginItem => ({
   name: 'Folders',
   description: 'Keep tasks in folders on a desktop, with folder kinds, emoji and an archive.',
   category: 'productivity',
-  version: '0.1.0',
-  latest: '0.1.0',
+  version: '0.1.2',
+  latest: '0.1.2',
+  enabled: false,
+  active: false,
+  superseded: true,
   menu: null,
   ui: null,
   settings: [],
@@ -97,9 +100,8 @@ const installed = new Map<string, PluginItem>([
   ['folders', folders()],
 ])
 
-const VIEWS: PluginView[] = [
-  { key: 'folders.folder', plugin: 'folders', id: 'folder', builtin: false, label: 'Folders', icon: 'folder', order: 40, replaces: null },
-]
+/** 켜진 외부 플러그인의 보기. `folders` 는 Explorer 폴더 화면이 돼서 보기를 내지 않는다 */
+const VIEWS: PluginView[] = []
 const chosen: Record<string, string> = {}
 const grants = new Map<string, PluginGrantState>()
 const grantOf = (id: string, scope: string): PluginGrantState =>

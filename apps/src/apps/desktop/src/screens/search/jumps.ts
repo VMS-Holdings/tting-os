@@ -25,6 +25,7 @@ export const JUMPS: Jump[] = [
   view('today', { screen: 'today' }),
   view('tasks', { screen: 'tasks' }, ['tasks.board', 'tasks.list']),
   view('chatting', { screen: 'rooms' }, ['shell.nav_rooms']),
+  view('explorer', { screen: 'explorer' }, ['explorer.archive', 'explorer.kind_folder']),
   ...EXPLORER_SCREENS.map((s): Jump => ({ id: s, route: { screen: s }, label: `shell.nav_${s}`, group: 'screen' })),
   { id: 'market', route: { screen: 'market' }, label: 'shell.nav_market', group: 'screen' },
   { id: 'docs', route: { screen: 'help', tab: 'docs' }, label: 'shell.nav_docs', group: 'screen' },

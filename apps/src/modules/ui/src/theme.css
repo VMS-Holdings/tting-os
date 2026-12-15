@@ -28,6 +28,8 @@
   --color-warn: var(--warn);
   --color-ok: var(--ok);
   --color-task-done: var(--task-done);
+  --color-folder: var(--folder);
+  --color-folder-front: var(--folder-front);
   --color-up: var(--up);
   --color-down: var(--down);
   --color-on-accent: var(--on-accent);
@@ -88,6 +90,9 @@
   --spacing-field-sm: 220px;
   --spacing-field: 260px;
   --spacing-row-actions: 84px;
+  /* Explorer 아이콘 한 칸의 폭 · 높이 */
+  --spacing-icon-cell: 112px;
+  --spacing-icon-row: 124px;
 
   /* 손가락(pointer: coarse)으로 누르는 자리 최소 크기 (tap-target) */
   --spacing-touch: 44px;

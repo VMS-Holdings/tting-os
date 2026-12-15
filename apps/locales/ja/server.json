@@ -172,5 +172,15 @@
   "error.feed_too_big": "{host} のカレンダーは 10 MB を超えています。",
   "notice.approval_needed": "{tool} の実行が承認を待っています",
   "notice.run_result": "「{title}」の結果を確認してください",
-  "error.unknown_person": "「人物」に {name} はいません。"
+  "error.unknown_person": "「人物」に {name} はいません。",
+  "error.folder_name": "フォルダ名を120文字以内で入力してください。",
+  "error.folder_duplicate": "ここには同じ名前のフォルダがすでにあります。",
+  "error.folder_kind": "その種類のフォルダはここでは使えません。",
+  "error.folder_parent": "そのフォルダには入れられません。",
+  "error.folder_into_self": "フォルダを自分自身の中には入れられません。",
+  "error.folder_project_top": "プロジェクトのフォルダはいちばん上に置かれます。",
+  "error.folder_project_fixed": "これはプロジェクトのフォルダです。この方法では変更できません。",
+  "error.folder_not_found": "そのフォルダはもうありません。",
+  "error.folder_not_empty": "削除できるのは空のフォルダかアーカイブしたフォルダだけです。",
+  "error.plugin_superseded": "{id} はアプリに組み込まれたため、インストールや有効化はできません。"
 }

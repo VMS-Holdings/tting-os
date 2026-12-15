@@ -137,5 +137,8 @@
   "scope.note_empty_trash": "清空 Note 回收站",
   "scope.automations_read": "读取自动化",
   "scope.automations_write": "修改自动化",
-  "scope.schedules_save": "保存定时 Run"
+  "scope.schedules_save": "保存定时 Run",
+  "superseded": "已并入应用",
+  "superseded_note": "文件夹功能已并入 Explorer，原有的文件夹也已带过来。可以移除这个插件。",
+  "superseded_open": "打开 Explorer"
 }

@@ -137,5 +137,8 @@
   "scope.note_empty_trash": "Vaciar la papelera de notas",
   "scope.automations_read": "Ver automatizaciones",
   "scope.automations_write": "Cambiar automatizaciones",
-  "scope.schedules_save": "Guardar ejecuciones programadas"
+  "scope.schedules_save": "Guardar ejecuciones programadas",
+  "superseded": "Ahora es parte de la app",
+  "superseded_note": "Las carpetas ahora están integradas en Explorer y tus carpetas se trajeron. Puedes quitar este plugin.",
+  "superseded_open": "Abrir Explorer"
 }

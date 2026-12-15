@@ -1,0 +1,471 @@
+// Explorer 탭의 첫 화면: 프로젝트 · 폴더 · 할 일 · 보관함을 폴더와 파일 아이콘으로 본다.
+import { AlertDialog, Button, Crumbs, EmptyState, ErrorLine, MenuItem, MenuSeparator, PointMenu, Segmented, SkeletonList, toast, type Crumb } from '@tting-os/ui'
+import { FolderOpen, FolderPlus } from 'lucide-react'
+import * as React from 'react'
+import type { FolderRow, Item, TaskStatus } from '../../api-types'
+import { useT } from '../../i18n'
+import { ScreenHeader } from '../../parts/screen-header'
+import { statusLabel } from '../../parts/task'
+import { act, useLatest } from '../../shell/data'
+import { go, taskRoute, type Route, type ScreenProps } from '../../shell/nav'
+import { pushUndo } from '../../shell/undo'
+import { useWorkspace } from '../../shell/workspace'
+import { FolderDialogs, type FolderDialog, type FolderOps } from './dialogs'
+import { containerKey, isGrouped, isOpen, locOf, Model, type Dir, type Entry, type Loc, type Place } from './model'
+import { currentDrag, IconsView, ListView, onKeys, type Drag, type DropTarget, type SystemCounts } from './views'
+
+const TASKS_LIMIT = 2000
+const VIEW_KEY = 'tting-os.explorer.view'
+type ViewMode = 'icons' | 'list'
+
+function storedView(): ViewMode {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'icons'
+  } catch {
+    return 'icons'
+  }
+}
+
+const routeOf = (l: Loc): Route => ({ screen: 'explorer', ...(l.folder ? { key: l.folder } : {}), ...(l.view === 'folder' ? {} : { tab: l.view }) })
+const countPages = (nodes: { children: unknown[] }[]): number => nodes.reduce((n, x) => n + 1 + countPages(x.children as { children: unknown[] }[]), 0)
+
+type Confirm = { title: string; body?: string; label: string; run: () => void }
+type MenuAt = { x: number; y: number; entry: Entry | null }
+
+export default function ExplorerScreen({ route, active }: ScreenProps) {
+  const t = useT()
+  const workspace = useWorkspace()
+  const tree = useLatest('folders.tree', {}, { active, scopes: ['folders', 'projects'] })
+  const tasks = useLatest('app.tasks', { limit: TASKS_LIMIT }, { active, scopes: ['tasks'] })
+  const notes = useLatest('note.tree', {}, { active, scopes: ['note', 'notes'] })
+  const mail = useLatest('mail.list', {}, { active, scopes: ['outputs'] })
+  const people = useLatest('app.people', {}, { active, scopes: ['people'] })
+  const [mode, setMode] = React.useState<ViewMode>(storedView)
+  const [selected, setSelected] = React.useState<string | null>(null)
+  const [menu, setMenu] = React.useState<MenuAt | null>(null)
+  const [dialog, setDialog] = React.useState<FolderDialog | null>(null)
+  const [confirm, setConfirm] = React.useState<Confirm | null>(null)
+  const [over, setOver] = React.useState<string | null>(null)
+
+  const m = React.useMemo(
+    () => (tree.data && tasks.data ? new Model(tree.data, tasks.data.items.filter((i) => i.kind === 'task')) : null),
+    [tree.data, tasks.data],
+  )
+  const loc = React.useMemo(() => (m ? m.resolve(locOf(route)) : locOf(route)), [m, route])
+  const locKey = `${loc.view}:${loc.folder ?? ''}`
+  React.useEffect(() => setSelected(null), [locKey])
+  const mover = React.useRef<(dir: Dir) => string | null>(() => null)
+  const body = React.useRef<HTMLDivElement>(null)
+  const ready = !!m
+  // 폴더를 열고 닫은 뒤에도 키가 이 화면에 듣게 한다 (입력칸 · 창에 있는 초점은 건드리지 않는다)
+  React.useEffect(() => {
+    const el = body.current
+    const at = document.activeElement
+    if (active && el && (at === document.body || at === null || el.contains(at))) el.focus()
+  }, [locKey, active, ready])
+
+  const imported = tree.data?.imported
+  React.useEffect(() => {
+    if (imported) toast(t('explorer.imported', { n: imported }), { level: 'ok' })
+  }, [imported, t])
+
+  const pickMode = (v: ViewMode) => {
+    setMode(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      /* 이번 실행에만 쓴다 */
+    }
+  }
+
+  const reload = React.useCallback(() => {
+    tree.reload()
+    tasks.reload()
+  }, [tree.reload, tasks.reload])
+
+  /** 동작 하나: 성공하면 다시 읽고 되돌리기 토스트를 띄운다 */
+  const done = (ok: unknown, label: string, undo?: () => Promise<unknown>): unknown => {
+    reload()
+    if (ok === undefined) return undefined
+    if (undo) pushUndo(label, async () => (await undo(), reload(), true))
+    else toast(label, { level: 'ok' })
+    return ok
+  }
+
+  if (tree.error || tasks.error)
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <ScreenHeader title={workspace ?? t('shell.view_explorer')} />
+        <div className="px-6 py-4">
+          <ErrorLine onRetry={reload} retryLabel={t('common.retry')}>
+            {t('common.load_failed')}: {tree.error ?? tasks.error}
+          </ErrorLine>
+        </div>
+      </div>
+    )
+  if (!m)
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <ScreenHeader title={workspace ?? t('shell.view_explorer')} />
+        <SkeletonList className="px-6 py-4" rows={6} />
+      </div>
+    )
+
+  const entries = m.entries(loc)
+  const name = (f: FolderRow) => f.name
+  const titleOf = (task: Item) => task.title ?? t('explorer.untitled')
+  const setStatus = (task: Item, status: TaskStatus) => act('app.move', { ref: task.ref, status })
+
+  const moveFolder = async (f: FolderRow, to: Place) => {
+    if (f.parent_id === to) return
+    const prev = f.parent_id
+    const ok = await act('folders.move', { id: f.id, parent_id: to })
+    done(ok, to ? t('explorer.done_moved', { name: m.byId.get(to)?.name ?? '' }) : t('explorer.done_moved_top'), () => act('folders.move', { id: f.id, parent_id: prev }))
+  }
+  const placeTask = async (task: Item, to: Place) => {
+    if (m.placeOf(task) === to && (to === null || m.linkOf(task) === to)) return
+    const prev = m.linkOf(task)
+    const project = task.project
+    const ok = await act('folders.place', { ref: task.ref, folder_id: to })
+    done(ok, to ? t('explorer.done_moved', { name: m.byId.get(to)?.name ?? '' }) : t('explorer.done_moved_top'), async () => {
+      await act('folders.place', { ref: task.ref, folder_id: prev })
+      if (!prev && project) await act('app.update', { ref: task.ref, project })
+    })
+  }
+  const closeTask = async (task: Item, how: 'finish' | 'cancel') => {
+    const prev = task.status ?? 'todo'
+    const ok = how === 'finish' ? await act('app.finish', { ref: task.ref }) : await setStatus(task, 'canceled')
+    done(ok, how === 'finish' ? t('explorer.done_finished') : t('explorer.done_canceled'), () => setStatus(task, prev))
+  }
+  const startTask = async (task: Item) => {
+    if (isGrouped(task)) return
+    const prev = task.status ?? 'todo'
+    done(await setStatus(task, 'in_progress'), t('common.moved', { status: statusLabel('in_progress') }), () => setStatus(task, prev))
+  }
+  const restoreTask = async (task: Item) => {
+    const prev = task.status ?? 'done'
+    const ok = await setStatus(task, 'todo')
+    if (ok !== undefined) await act('folders.restore_task', { ref: task.ref })
+    done(ok, t('explorer.done_restored', { name: titleOf(task) }), () => setStatus(task, prev))
+  }
+  const archiveFolder = (f: FolderRow) => {
+    const open = m.tasksUnder(f.id).filter(isOpen)
+    const run = async () => {
+      for (const task of open) if ((await setStatus(task, 'canceled')) === undefined) return void reload()
+      const ok = await act('folders.archive', { id: f.id, archived: true })
+      done(ok, t('explorer.done_archived', { name: name(f) }), async () => {
+        await act('folders.archive', { id: f.id, archived: false })
+        for (const task of open) await setStatus(task, task.status ?? 'todo')
+      })
+    }
+    if (open.length) setConfirm({ title: t('explorer.confirm_archive_title'), body: t('explorer.confirm_archive_body', { n: open.length }), label: t('explorer.menu_archive'), run: () => void run() })
+    else void run()
+  }
+  const restoreFolder = async (f: FolderRow) => {
+    const ok = await act('folders.archive', { id: f.id, archived: false })
+    done(ok, t('explorer.done_restored', { name: name(f) }), () => act('folders.archive', { id: f.id, archived: true }))
+  }
+  const deleteFolder = (f: FolderRow) =>
+    setConfirm({
+      title: t('explorer.confirm_delete_folder'),
+      body: t('explorer.confirm_delete_folder_body'),
+      label: t('common.delete'),
+      run: () => void act('folders.delete', { id: f.id }).then(reload),
+    })
+  const deleteTask = (task: Item) => setConfirm({ title: t('tasks.delete_title'), label: t('common.delete'), run: () => void act('app.delete', { ref: task.ref }).then(reload) })
+
+  const kindFor = async (kind: string, fresh: string | null, emoji: string | null) =>
+    fresh ? (await act('folders.kind_create', { name: fresh, emoji: emoji ?? '📁' }))?.id : kind
+  const ops: FolderOps = {
+    create: async (parent, kind, folderName, emoji, fresh) => {
+      const k = await kindFor(kind, fresh, emoji)
+      if (!k) return undefined
+      const made = await act('folders.create', { parent_id: parent, kind: k, name: folderName, emoji: fresh ? null : emoji })
+      return done(made, t('explorer.done_created', { name: folderName }), made ? () => act('folders.delete', { id: made.id }) : undefined)
+    },
+    rename: async (f, next) => {
+      if (next === f.name) return true
+      const ok = await act('folders.update', { id: f.id, name: next })
+      return done(ok, t('explorer.done_renamed', { name: next }), () => act('folders.update', { id: f.id, name: f.name }))
+    },
+    setKind: async (f, kind, fresh) => {
+      const k = await kindFor(kind, fresh, null)
+      if (!k) return undefined
+      const ok = await act('folders.update', { id: f.id, kind: k })
+      return done(ok, t('explorer.done_changed', { name: name(f) }), () => act('folders.update', { id: f.id, kind: f.kind }))
+    },
+    setEmoji: async (f, emoji) => {
+      const ok = await act('folders.update', { id: f.id, emoji })
+      return done(ok, t('explorer.done_changed', { name: name(f) }), () => act('folders.update', { id: f.id, emoji: f.emoji }))
+    },
+  }
+
+  const open = (e: Entry) => {
+    if (e.type === 'task') go(taskRoute(e.task.ref))
+    else if (e.type === 'group') go(routeOf({ folder: loc.folder, view: 'active' }))
+    else if (e.type === 'system') go(e.id === 'archive' ? routeOf({ folder: null, view: 'archive' }) : { screen: e.id })
+    else if (!e.folder.archived_at) go(routeOf({ folder: e.folder.id, view: 'folder' }))
+  }
+  const up = () => {
+    if (loc.view !== 'folder') go(routeOf({ folder: loc.folder, view: 'folder' }))
+    else if (loc.folder) go(routeOf({ folder: m.byId.get(loc.folder)?.parent_id ?? null, view: 'folder' }))
+  }
+
+  const taskOf = (d: Drag) => (d.type === 'task' ? m.tasks.find((x) => x.id === d.id) : undefined)
+  const folderOf = (d: Drag) => (d.type === 'folder' ? m.byId.get(d.id) : undefined)
+  const intoPlace = (to: Place): DropTarget => ({
+    accepts: (d) => {
+      const f = folderOf(d)
+      return f ? f.kind !== 'project' && !(to !== null && m.subtree(f.id).has(to)) && f.parent_id !== to : !!taskOf(d)
+    },
+    drop: (d) => {
+      const f = folderOf(d)
+      const task = taskOf(d)
+      if (f) void moveFolder(f, to)
+      else if (task) void placeTask(task, to)
+    },
+  })
+  const targetOf = (e: Entry): DropTarget | null => {
+    if (e.type === 'folder') return e.folder.archived_at ? null : intoPlace(e.folder.id)
+    if (e.type === 'group')
+      return {
+        accepts: (d) => {
+          const task = taskOf(d)
+          return !!task && !isGrouped(task)
+        },
+        drop: (d) => {
+          const task = taskOf(d)
+          if (task) void startTask(task)
+        },
+      }
+    if (e.type === 'system' && e.id === 'archive')
+      return {
+        accepts: (d) => (d.type === 'task' ? !!taskOf(d) : folderOf(d)?.kind !== 'project' && !!folderOf(d)),
+        drop: (d) => {
+          const f = folderOf(d)
+          const task = taskOf(d)
+          if (f) archiveFolder(f)
+          else if (task) void closeTask(task, 'finish')
+        },
+      }
+    return null
+  }
+  const dropProps = (key: string, target: DropTarget | null) =>
+    target
+      ? {
+          onDragOver: (e: React.DragEvent) => {
+            const d = currentDrag()
+            if (!d || !target.accepts(d)) return
+            e.preventDefault()
+            e.stopPropagation()
+            e.dataTransfer.dropEffect = 'move'
+            if (over !== key) setOver(key)
+          },
+          onDragLeave: () => setOver((o) => (o === key ? null : o)),
+          onDrop: (e: React.DragEvent) => {
+            const d = currentDrag()
+            setOver(null)
+            if (!d || !target.accepts(d)) return
+            e.preventDefault()
+            e.stopPropagation()
+            target.drop(d)
+          },
+        }
+      : {}
+
+  const path = m.path(loc.folder)
+  const crumbs: Crumb[] = [
+    { key: 'top', label: tree.data?.workspace ?? workspace ?? '', onClick: () => go(routeOf({ folder: null, view: 'folder' })), place: null as Place },
+    ...path.map((f) => ({ key: f.id, label: f.name, onClick: () => go(routeOf({ folder: f.id, view: 'folder' })), place: f.id as Place })),
+  ].map(({ place, ...c }) => ({ ...c, drop: { ...dropProps(`crumb:${c.key}`, intoPlace(place)), over: over === `crumb:${c.key}` } }))
+  if (loc.view === 'active') crumbs.push({ key: 'active', label: t('explorer.active'), onClick: () => {} })
+  if (loc.view === 'archive') crumbs.push({ key: 'archive', label: t('explorer.archive'), onClick: () => {} })
+
+  const counts: SystemCounts = {
+    note: notes.data ? countPages(notes.data.items) : null,
+    mail: mail.data?.waiting ?? null,
+    people: people.data?.people.length ?? null,
+    archive: m.archive().tasks.length,
+  }
+  const canCreate = loc.view === 'folder'
+  const openMenu = (e: React.MouseEvent, entry: Entry | null) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (entry) setSelected(entry.key)
+    if (entry || canCreate) setMenu({ x: e.clientX, y: e.clientY, entry })
+  }
+  const setCell = (entry: string, x: number, y: number) => void act('folders.cell', { container: containerKey(loc), entry, x, y }).then(reload)
+
+  const shared = {
+    m,
+    loc,
+    entries,
+    counts,
+    selected,
+    over,
+    onSelect: setSelected,
+    onOpen: open,
+    onUp: up,
+    onMenu: openMenu,
+    onRename: (f: FolderRow) => f.kind !== 'project' && !f.archived_at && setDialog({ kind: 'rename', folder: f }),
+    onArchive: (e: Entry) => {
+      if (loc.view === 'archive') return
+      if (e.type === 'task') void closeTask(e.task, 'finish')
+      else if (e.type === 'folder' && e.folder.kind !== 'project') archiveFolder(e.folder)
+    },
+    targetOf,
+    dropProps,
+    mover,
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col" data-explorer={containerKey(loc)} data-explorer-view={loc.view}>
+      <ScreenHeader
+        title={<Crumbs aria-label={t('explorer.path')} items={crumbs} />}
+        actions={
+          <>
+            <Segmented<ViewMode>
+              aria-label={t('explorer.view')}
+              value={mode}
+              onChange={pickMode}
+              options={[
+                { value: 'icons', label: t('explorer.view_icons') },
+                { value: 'list', label: t('explorer.view_list') },
+              ]}
+            />
+            <Button disabled={!canCreate} onClick={() => setDialog({ kind: 'new', parent: loc.folder })} data-testid="new-folder">
+              <FolderPlus />
+              {t('explorer.new_folder')}
+            </Button>
+          </>
+        }
+      />
+      <div ref={body} tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none" data-tour="explorer" onContextMenu={(e) => openMenu(e, null)} onKeyDown={(e) => onKeys(e, shared)}>
+        {entries.length === 0 ? (
+          <EmptyState
+            icon={<FolderOpen />}
+            title={loc.view === 'archive' ? t('explorer.archive_empty') : loc.view === 'active' ? t('explorer.empty_active') : t('explorer.empty')}
+            description={loc.view === 'archive' ? t('explorer.archive_empty_desc') : loc.view === 'folder' ? t('explorer.empty_desc') : undefined}
+          />
+        ) : mode === 'list' ? (
+          <ListView {...shared} />
+        ) : (
+          <IconsView {...shared} saved={tree.data?.cells ?? []} onCell={setCell} />
+        )}
+      </div>
+      {menu ? (
+        <PointMenu at={menu} onClose={() => setMenu(null)} data-explorer-menu>
+          <EntryMenu
+            entry={menu.entry}
+            loc={loc}
+            m={m}
+            onOpen={open}
+            onNew={() => setDialog({ kind: 'new', parent: loc.folder })}
+            onDialog={setDialog}
+            onTop={(e) => (e.type === 'folder' ? void moveFolder(e.folder, null) : e.type === 'task' ? void placeTask(e.task, null) : undefined)}
+            onArchiveFolder={archiveFolder}
+            onClose={(task, how) => void closeTask(task, how)}
+            onRestore={(e) => (e.type === 'folder' ? void restoreFolder(e.folder) : e.type === 'task' ? void restoreTask(e.task) : undefined)}
+            onDelete={(e) => (e.type === 'folder' ? deleteFolder(e.folder) : e.type === 'task' ? deleteTask(e.task) : undefined)}
+          />
+        </PointMenu>
+      ) : null}
+      <FolderDialogs dialog={dialog} m={m} ops={ops} onClose={() => setDialog(null)} />
+      {confirm ? (
+        <AlertDialog
+          open
+          onOpenChange={(o) => !o && setConfirm(null)}
+          title={confirm.title}
+          description={confirm.body}
+          confirmLabel={confirm.label}
+          cancelLabel={t('common.cancel')}
+          danger
+          onConfirm={() => (confirm.run(), setConfirm(null))}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function EntryMenu({
+  entry,
+  loc,
+  m,
+  onOpen,
+  onNew,
+  onDialog,
+  onTop,
+  onArchiveFolder,
+  onClose,
+  onRestore,
+  onDelete,
+}: {
+  entry: Entry | null
+  loc: Loc
+  m: Model
+  onOpen: (e: Entry) => void
+  onNew: () => void
+  onDialog: (d: FolderDialog) => void
+  onTop: (e: Entry) => void
+  onArchiveFolder: (f: FolderRow) => void
+  onClose: (task: Item, how: 'finish' | 'cancel') => void
+  onRestore: (e: Entry) => void
+  onDelete: (e: Entry) => void
+}) {
+  const t = useT()
+  if (!entry)
+    return (
+      <MenuItem onSelect={onNew}>
+        <FolderPlus />
+        {t('explorer.new_folder')}
+      </MenuItem>
+    )
+  if (loc.view === 'archive')
+    return (
+      <>
+        {entry.type === 'task' ? <MenuItem onSelect={() => onOpen(entry)}>{t('explorer.menu_open')}</MenuItem> : null}
+        <MenuItem onSelect={() => onRestore(entry)}>{t('explorer.menu_restore')}</MenuItem>
+        <MenuSeparator />
+        <MenuItem danger onSelect={() => onDelete(entry)}>
+          {t('explorer.menu_delete')}
+        </MenuItem>
+      </>
+    )
+  if (entry.type === 'task') {
+    const task = entry.task
+    return (
+      <>
+        <MenuItem onSelect={() => onOpen(entry)}>{t('explorer.menu_open')}</MenuItem>
+        <MenuSeparator />
+        {m.placeOf(task) !== null ? <MenuItem onSelect={() => onTop(entry)}>{t('explorer.menu_to_top')}</MenuItem> : null}
+        <MenuItem onSelect={() => onClose(task, 'finish')}>{t('explorer.menu_finish')}</MenuItem>
+        <MenuItem danger onSelect={() => onClose(task, 'cancel')}>
+          {t('explorer.menu_cancel')}
+        </MenuItem>
+      </>
+    )
+  }
+  if (entry.type !== 'folder') return <MenuItem onSelect={() => onOpen(entry)}>{t('explorer.menu_open')}</MenuItem>
+  const f = entry.folder
+  const project = f.kind === 'project'
+  return (
+    <>
+      <MenuItem onSelect={() => onOpen(entry)}>{t('explorer.menu_open')}</MenuItem>
+      <MenuItem onSelect={() => onDialog({ kind: 'new', parent: f.id })}>{t('explorer.new_folder')}</MenuItem>
+      <MenuSeparator />
+      {project ? null : <MenuItem onSelect={() => onDialog({ kind: 'rename', folder: f })}>{t('explorer.menu_rename')}</MenuItem>}
+      <MenuItem onSelect={() => onDialog({ kind: 'emoji', folder: f })}>{t('explorer.menu_emoji')}</MenuItem>
+      {project ? null : <MenuItem onSelect={() => onDialog({ kind: 'kind', folder: f })}>{t('explorer.menu_kind')}</MenuItem>}
+      <MenuItem onSelect={() => onDialog({ kind: 'info', folder: f })}>{t('explorer.menu_info')}</MenuItem>
+      {project ? null : (
+        <>
+          <MenuSeparator />
+          {f.parent_id ? <MenuItem onSelect={() => onTop(entry)}>{t('explorer.menu_to_top')}</MenuItem> : null}
+          <MenuItem danger onSelect={() => onArchiveFolder(f)}>
+            {t('explorer.menu_archive')}
+          </MenuItem>
+        </>
+      )}
+    </>
+  )
+}

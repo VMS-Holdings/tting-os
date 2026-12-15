@@ -172,5 +172,15 @@
   "error.feed_too_big": "L’agenda de {host} dépasse 10 Mo.",
   "notice.approval_needed": "{tool} attend votre approbation",
   "notice.run_result": "Le résultat de « {title} » est prêt à vérifier",
-  "error.unknown_person": "Personne ne s’appelle {name} dans Personnes."
+  "error.unknown_person": "Personne ne s’appelle {name} dans Personnes.",
+  "error.folder_name": "Saisissez un nom de dossier de 120 caractères au plus.",
+  "error.folder_duplicate": "Un dossier porte déjà ce nom ici.",
+  "error.folder_kind": "Ce type de dossier ne peut pas être utilisé ici.",
+  "error.folder_parent": "Ce dossier ne peut pas contenir cet élément.",
+  "error.folder_into_self": "Un dossier ne peut pas être placé dans lui-même.",
+  "error.folder_project_top": "Les dossiers de projet restent tout en haut.",
+  "error.folder_project_fixed": "C'est un dossier de projet. Il ne peut pas être modifié ainsi.",
+  "error.folder_not_found": "Ce dossier n'existe plus.",
+  "error.folder_not_empty": "Seul un dossier vide ou archivé peut être supprimé.",
+  "error.plugin_superseded": "{id} fait désormais partie de l'application : il n'est plus installé ni activé."
 }

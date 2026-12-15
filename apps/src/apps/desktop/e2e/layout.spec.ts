@@ -6,7 +6,7 @@ const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Main navig
 const tab = (page: Page, name: string) => page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio', { name, exact: true })
 
 test('the side navigation and the heading stay on every screen, Settings included', async ({ page }) => {
-  for (const hash of ['today', 'tasks', 'rooms', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'help', 'settings']) {
+  for (const hash of ['today', 'tasks', 'rooms', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'help', 'settings']) {
     await open(page, hash)
     await expect(sidebar(page), hash).toBeVisible()
     await expect(tab(page, 'Today'), hash).toBeVisible()
@@ -15,7 +15,7 @@ test('the side navigation and the heading stay on every screen, Settings include
   const box = await sidebar(page).boundingBox()
   expect(box?.y).toBe(0)
   expect(box?.height).toBe(page.viewportSize()!.height)
-  await expect(sidebar(page).getByRole('button')).toHaveText([/^Task/, /^Note/, /^Mail/, /^People/, /^Automations/, /^Graph/, /^Plugins/, /^Hello/, /acme/, /^Help/, /^Settings/])
+  await expect(sidebar(page).getByRole('button')).toHaveText([/^Explorer/, /^Task/, /^Note/, /^Mail/, /^People/, /^Automations/, /^Graph/, /^Plugins/, /^Hello/, /acme/, /^Help/, /^Settings/])
 })
 
 test('Task is one screen: the tab and the sidebar item both light up, Explorer does not', async ({ page }) => {
@@ -32,17 +32,19 @@ test('Task is one screen: the tab and the sidebar item both light up, Explorer d
   await expect(board.getByText('Needs approval')).toBeVisible()
 
   await tab(page, 'Explorer').click()
-  await expect(page).toHaveURL(/#\/note$/)
+  await expect(page).toHaveURL(/#\/explorer$/)
   await expect(tab(page, 'Explorer')).toBeChecked()
   await sidebar(page).getByRole('button', { name: 'Mail' }).click()
+  await expect(page).toHaveURL(/#\/mail$/)
+  await expect(tab(page, 'Explorer')).toBeChecked()
   await tab(page, 'Today').click()
   await tab(page, 'Explorer').click()
-  await expect(page).toHaveURL(/#\/mail$/)
+  await expect(page).toHaveURL(/#\/explorer$/)
 })
 
 test('search, merge and new task sit at the right end of every title row', async ({ page }) => {
   const width = page.viewportSize()!.width
-  for (const hash of ['tasks', 'rooms', 'mail', 'plugins', 'market', 'help', 'settings']) {
+  for (const hash of ['tasks', 'rooms', 'explorer', 'mail', 'plugins', 'market', 'help', 'settings']) {
     await open(page, hash)
     const unit = page.locator(`[data-screen="${hash}"] [data-shell-actions]`)
     await expect(unit.getByRole('button')).toHaveCount(3)

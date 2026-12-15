@@ -137,5 +137,8 @@
   "scope.note_empty_trash": "Empty the note trash",
   "scope.automations_read": "Read automations",
   "scope.automations_write": "Change automations",
-  "scope.schedules_save": "Save scheduled runs"
+  "scope.schedules_save": "Save scheduled runs",
+  "superseded": "Now part of the app",
+  "superseded_note": "Folders are now built into Explorer, and your folders were brought over. You can remove this plugin.",
+  "superseded_open": "Open Explorer"
 }

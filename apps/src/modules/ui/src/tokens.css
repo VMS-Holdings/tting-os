@@ -21,6 +21,9 @@
   --warn: #906d00;
   --ok: #00c950;
   --task-done: #5e6ad2;
+  /* Explorer 폴더 그림: 뒤판 · 앞판 */
+  --folder: #8fb5ea;
+  --folder-front: #b3cff5;
   /* 시세 등락 (국내 관례: 상승 빨강 · 하락 파랑) — 숫자 글자로 쓰므로 AA */
   --up: #e7000b;
   --down: #155dfc;
@@ -57,6 +60,8 @@
   --warn: #e5c07b;
   --ok: #00c950;
   --task-done: #8b93e6;
+  --folder: #4f79b3;
+  --folder-front: #6b95cf;
   --up: #ff6b6b;
   --down: #6aa3ff;
   --on-accent: #151110;

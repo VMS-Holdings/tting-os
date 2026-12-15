@@ -137,5 +137,8 @@
   "scope.note_empty_trash": "ノートのゴミ箱を空にする",
   "scope.automations_read": "自動化の読み取り",
   "scope.automations_write": "自動化の変更",
-  "scope.schedules_save": "予約 Run の保存"
+  "scope.schedules_save": "予約 Run の保存",
+  "superseded": "アプリに組み込み済み",
+  "superseded_note": "フォルダは Explorer に組み込まれ、これまでのフォルダも引き継がれました。このプラグインは削除してかまいません。",
+  "superseded_open": "Explorer を開く"
 }

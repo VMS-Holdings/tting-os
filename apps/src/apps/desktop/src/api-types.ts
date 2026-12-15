@@ -15,6 +15,36 @@ export interface Workspace {
   projects: { name: string }[]
 }
 
+/** Explorer 폴더 종류. 프리셋은 `name` 이 없고 `explorer.kind_<id>` 로 번역한다 */
+export interface FolderKind {
+  id: string
+  name: string | null
+  emoji: string
+  preset: boolean
+}
+export interface FolderRow {
+  id: string
+  /** 가장 가까운 project 폴더의 'workspace/project' */
+  project: string | null
+  parent_id: string | null
+  kind: string
+  name: string
+  /** 없으면 종류의 이모지 */
+  emoji: string | null
+  archived_at: number | null
+  created_at: number
+  updated_at: number
+}
+export interface FolderTree {
+  workspace: string
+  kinds: FolderKind[]
+  folders: FolderRow[]
+  links: { task_id: string; folder_id: string }[]
+  cells: { container: string; entry: string; x: number; y: number }[]
+  /** `folders` 플러그인 자료를 이번에 옮겨 왔으면 그 폴더 수 */
+  imported?: number
+}
+
 export interface Item {
   id: string
   ref: string
@@ -893,6 +923,8 @@ export interface PluginItem {
   version?: string | null
   installed: boolean
   builtin?: boolean
+  /** 기능이 앱에 들어가 더는 띄우지 않는다 (지울 수만 있다) */
+  superseded?: boolean
   broken?: boolean
   dev?: boolean
   active?: boolean
@@ -926,7 +958,7 @@ export interface PluginCatalogItem {
   latest: string | null
   size: number | null
   available: boolean
-  unavailable?: 'app_version' | 'platform' | null
+  unavailable?: 'app_version' | 'platform' | 'builtin' | null
   min_app_version?: string | null
   platforms: string[]
   installed: string | null

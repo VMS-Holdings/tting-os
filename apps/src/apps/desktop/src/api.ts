@@ -10,6 +10,16 @@ type Ws = { workspace?: string }
 /** 메서드 이름 → [인자, 반환]. 서버 RPC 와 이름 · 모양이 같다 */
 interface Methods {
   'workspaces.list': [{}, { items: T.Workspace[] }]
+  'folders.tree': [Ws, T.FolderTree]
+  'folders.create': [Ws & { parent_id?: string | null; kind?: string; name: string; emoji?: string | null }, { id: string }]
+  'folders.update': [{ id: string; name?: string; emoji?: string | null; kind?: string }, Ok]
+  'folders.move': [{ id: string; parent_id?: string | null }, { ok: true; retagged: number }]
+  'folders.archive': [{ id: string; archived?: boolean }, Ok]
+  'folders.delete': [{ id: string }, Ok]
+  'folders.place': [{ ref: string; folder_id?: string | null }, { ok: true; project: string | null }]
+  'folders.restore_task': [{ ref: string }, Ok]
+  'folders.cell': [Ws & { container: string; entry: string; x: number; y: number }, Ok]
+  'folders.kind_create': [Ws & { name: string; emoji: string }, { id: string }]
   'app.today': [Ws, T.TodayResult]
   'app.tasks': [Ws & { status?: string; topic?: string; q?: string; limit?: number; requests?: boolean }, { items: T.Item[] }]
   'app.item': [{ ref: string }, T.ItemDetail]
@@ -308,6 +318,10 @@ export const WS_METHODS: ReadonlySet<string> = new Set([
   'chat.create',
   'runs.live',
   'runs.start_many',
+  'folders.tree',
+  'folders.create',
+  'folders.cell',
+  'folders.kind_create',
 ])
 let workspace: string | null = null
 export function setRequestWorkspace(w: string | null): void {

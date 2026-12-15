@@ -172,5 +172,15 @@
   "error.feed_too_big": "{host} 의 캘린더가 10 MB 를 넘습니다.",
   "notice.approval_needed": "{tool} 실행이 승인을 기다리고 있습니다",
   "notice.run_result": "「{title}」 결과를 확인해 주세요",
-  "error.unknown_person": "사람 화면에 없는 사람이에요: {name}"
+  "error.unknown_person": "사람 화면에 없는 사람이에요: {name}",
+  "error.folder_name": "폴더 이름을 120자 안으로 적어 주세요.",
+  "error.folder_duplicate": "여기에 같은 이름의 폴더가 이미 있어요.",
+  "error.folder_kind": "그 폴더 종류는 여기서 쓸 수 없어요.",
+  "error.folder_parent": "그 폴더에는 넣을 수 없어요.",
+  "error.folder_into_self": "폴더를 자기 안으로 옮길 수 없어요.",
+  "error.folder_project_top": "프로젝트 폴더는 맨 위에만 둘 수 있어요.",
+  "error.folder_project_fixed": "프로젝트 폴더는 이렇게 바꿀 수 없어요.",
+  "error.folder_not_found": "그 폴더는 이제 없어요.",
+  "error.folder_not_empty": "빈 폴더나 보관한 폴더만 지울 수 있어요.",
+  "error.plugin_superseded": "{id} 는 앱에 들어가서 더는 설치하거나 켜지 않아요."
 }

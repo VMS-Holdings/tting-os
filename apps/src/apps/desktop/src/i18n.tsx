@@ -6,6 +6,7 @@ import type en_batch from '../../../../locales/en/batch.json'
 import type en_chat from '../../../../locales/en/chat.json'
 import type en_common from '../../../../locales/en/common.json'
 import type en_docs from '../../../../locales/en/docs.json'
+import type en_explorer from '../../../../locales/en/explorer.json'
 import type en_graph from '../../../../locales/en/graph.json'
 import type en_help from '../../../../locales/en/help.json'
 import type en_mail from '../../../../locales/en/mail.json'
@@ -56,7 +57,7 @@ export function setFrameLang(l: string) {
   if (next !== current) apply(next)
 }
 
-type Catalog = { batch: typeof en_batch; chat: typeof en_chat; common: typeof en_common; docs: typeof en_docs; graph: typeof en_graph; help: typeof en_help; mail: typeof en_mail; market: typeof en_market; note: typeof en_note; notes: typeof en_notes; people: typeof en_people; plugins: typeof en_plugins; search: typeof en_search; server: typeof en_server; settings: typeof en_settings; shell: typeof en_shell; tasks: typeof en_tasks; today: typeof en_today; tools: typeof en_tools; trigger: typeof en_trigger; work: typeof en_work }
+type Catalog = { batch: typeof en_batch; chat: typeof en_chat; common: typeof en_common; docs: typeof en_docs; explorer: typeof en_explorer; graph: typeof en_graph; help: typeof en_help; mail: typeof en_mail; market: typeof en_market; note: typeof en_note; notes: typeof en_notes; people: typeof en_people; plugins: typeof en_plugins; search: typeof en_search; server: typeof en_server; settings: typeof en_settings; shell: typeof en_shell; tasks: typeof en_tasks; today: typeof en_today; tools: typeof en_tools; trigger: typeof en_trigger; work: typeof en_work }
 /** 문구 키 `<ns>.<key>`: en 파일에 있는 키만 (오타는 타입 오류) */
 export type MsgKey = { [N in keyof Catalog]: `${N}.${Extract<keyof Catalog[N], string>}` }[keyof Catalog]
 

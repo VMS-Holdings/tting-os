@@ -172,5 +172,15 @@
   "error.feed_too_big": "The calendar at {host} is larger than 10 MB.",
   "notice.approval_needed": "{tool} is waiting for your approval",
   "notice.run_result": "The result for “{title}” is ready to review",
-  "error.unknown_person": "No one named {name} in People."
+  "error.unknown_person": "No one named {name} in People.",
+  "error.folder_name": "Enter a folder name of up to 120 characters.",
+  "error.folder_duplicate": "A folder with this name is already here.",
+  "error.folder_kind": "That folder kind cannot be used here.",
+  "error.folder_parent": "That folder cannot hold this.",
+  "error.folder_into_self": "A folder cannot go into itself.",
+  "error.folder_project_top": "Project folders stay at the top.",
+  "error.folder_project_fixed": "This is a project folder. It cannot be changed this way.",
+  "error.folder_not_found": "That folder no longer exists.",
+  "error.folder_not_empty": "Only an empty or archived folder can be deleted.",
+  "error.plugin_superseded": "{id} is now part of the app, so it is no longer installed or turned on."
 }

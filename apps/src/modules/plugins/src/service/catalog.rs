@@ -199,8 +199,12 @@ impl PluginService {
                     None,
                 );
                 let needs_app = best.is_none().then(|| self.needs_app(p, None)).flatten();
+                let builtin = crate::superseded(&p.id);
+                let best = best.filter(|_| !builtin);
                 let unavailable = best.is_none().then(|| {
-                    if needs_app.is_some() {
+                    if builtin {
+                        "builtin"
+                    } else if needs_app.is_some() {
                         "app_version"
                     } else {
                         "platform"

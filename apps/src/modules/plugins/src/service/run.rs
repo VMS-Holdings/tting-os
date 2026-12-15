@@ -178,7 +178,7 @@ impl PluginService {
             }
         }
         for (id, st) in self.read_state() {
-            if dev_ids.contains(&id) || !st.enabled {
+            if dev_ids.contains(&id) || !st.enabled || crate::superseded(&id) {
                 continue;
             }
             let Some(ver) = st.version.clone() else {
