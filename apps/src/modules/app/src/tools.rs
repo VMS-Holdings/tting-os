@@ -50,7 +50,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         vec![req("ref", string())],
         |c, a, _| async move {
             let id = parse_ref(require_str(&a, "ref")?)?;
-            let d = item::detail(c.app_sqlite()?, &id).await?;
+            let d = item::detail(&c, &id).await?;
             let live = d["live_runs"].as_array().map(Vec::len).unwrap_or(0);
             let summary = format!(
                 "{} {} [{}] · 살아 있는 Run {live}개",

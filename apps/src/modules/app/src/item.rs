@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 use tting_os_base::AppResult;
 use tting_os_base::time::today_kst;
 use tting_os_db::rusqlite::{Connection, Row};
-use tting_os_db::{RowExt, Store, all, first};
+use tting_os_db::{RowExt, all, first};
+use tting_os_runtime::Ctx;
 
 use crate::decide;
 use crate::tasks::{self, ITEM_COLUMNS, Item};
@@ -191,9 +192,11 @@ fn watch_of(c: &Connection, task_id: &str) -> AppResult<Value> {
 }
 
 /// `{ item, refs, comments, live_runs, runs, watch, merged_from, decision, activity }`
-pub(crate) async fn detail(db: &Store, id: &str) -> AppResult<Value> {
+pub(crate) async fn detail(ctx: &Ctx, id: &str) -> AppResult<Value> {
     let id = id.to_owned();
-    db.read(move |c| detail_in(c, &id)).await
+    let mut d = ctx.app_sqlite()?.read(move |c| detail_in(c, &id)).await?;
+    crate::activity::name_actors(ctx, &mut d["activity"]);
+    Ok(d)
 }
 
 fn detail_in(c: &Connection, id: &str) -> AppResult<Value> {
