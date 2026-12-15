@@ -620,6 +620,7 @@ async fn device_flow_polls_until_granted() {
         identity_tools: &[("whoami", "{}")],
         workspace_tool: None,
         logins: &[],
+        opts: providers::STANDARD,
     };
     let t = Target {
         mcp_url: format!("{}/mcp", f.base()),
@@ -918,4 +919,126 @@ async fn sqlite_client_cache() {
     c.set_my_app("slack", "a").await.unwrap();
     c.set_my_app("slack", "b").await.unwrap();
     assert_eq!(c.my_app("slack").await.unwrap().as_deref(), Some("b"));
+}
+
+async fn begin_for(
+    r: &Rig,
+    p: &'static providers::Provider,
+    account: Option<&str>,
+) -> (Outcome, Option<tting_os_accounts::flow::DeviceWait>) {
+    let req = Request {
+        account: account.map(str::to_string),
+        ..Default::default()
+    };
+    r.flows
+        .begin(&r.env, Target::builtin(p), req)
+        .await
+        .unwrap()
+}
+
+async fn finish_code(r: &Rig, url: &str) -> tting_os_accounts::flow::Connected {
+    r.flows
+        .finish(
+            &r.env,
+            CallbackQuery {
+                state: query(url, "state"),
+                code: Some("c".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+}
+
+fn leak(s: String) -> &'static str {
+    Box::leak(s.into_boxed_str())
+}
+
+#[tokio::test]
+async fn one_consent_opens_sibling_mcp_accounts() {
+    let f = FakeAuth::new(Shape {
+        dcr: false,
+        resource: false,
+        ..Default::default()
+    })
+    .serve_with(axum::Router::new().route(
+        "/userinfo",
+        axum::routing::get(|| async {
+            axum::Json(json!({"sub": "g-1", "email": "Me@Example.com", "name": "Me"}))
+        }),
+    ))
+    .await;
+    let base = f.base();
+    let also: &'static [providers::McpEndpoint] = Box::leak(Box::new([providers::McpEndpoint {
+        source: "gmail",
+        mcp_url: leak(format!("{base}/mcp2")),
+    }]));
+    let google: &'static providers::Provider = Box::leak(Box::new(providers::Provider {
+        id: "google",
+        name_key: "server.provider.google",
+        mcp_url: leak(format!("{base}/mcp")),
+        source: Some("gcal"),
+        preregistered_client_id: None,
+        device_flow: None,
+        tting_shared: false,
+        read_scopes: &["openid", "cal.read", "mail.read"],
+        write_scopes: &["cal.write"],
+        identity_tools: &[],
+        workspace_tool: None,
+        logins: &[],
+        opts: providers::OAuthOpts {
+            also,
+            auth_params: &[("access_type", "offline"), ("prompt", "consent")],
+            resource: false,
+            userinfo: Some(leak(format!("{base}/userinfo"))),
+            ..providers::STANDARD
+        },
+    }));
+    let mut r = rig(CONFIG);
+    r.clients
+        .set_my_app("google", "my-google-app")
+        .await
+        .unwrap();
+    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+    let (o, _) = begin_for(&r, google, None).await;
+    let url = browser_url(&o);
+    assert_eq!(query(&url, "client_id").as_deref(), Some("my-google-app"));
+    assert_eq!(query(&url, "access_type").as_deref(), Some("offline"));
+    assert_eq!(query(&url, "prompt").as_deref(), Some("consent"));
+    assert_eq!(query(&url, "resource"), None);
+    assert_eq!(
+        query(&url, "scope").as_deref(),
+        Some("openid cal.read mail.read"),
+        "한 서버의 scopes_supported 로 거르지 않는다"
+    );
+    let c = finish_code(&r, &url).await;
+    assert_eq!(c.account, "work_gcal");
+    assert_eq!(c.identity.label, "me@example.com");
+    let cfg = tting_os_config::load(&r.env.paths).unwrap();
+    let gmail = &cfg.accounts["work_gmail"];
+    assert_eq!(gmail.source, "gmail");
+    assert_eq!(
+        store::extra(gmail, "mcp_url").as_deref(),
+        Some(format!("{base}/mcp2").as_str())
+    );
+    let mut group = store::login_group(&cfg, "work_gmail");
+    group.sort();
+    assert_eq!(group, vec!["work_gcal", "work_gmail"]);
+    for n in ["work_gcal", "work_gmail"] {
+        let b = store::load_bundle(r.store.as_ref(), n)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(b.method, "my_app");
+        assert!(b.resource.is_empty(), "토큰이 한 서버에 묶이지 않는다");
+    }
+
+    r.env.cfg = cfg;
+    let (o, _) = begin_for(&r, google, Some("work_gmail")).await;
+    let c = finish_code(&r, &browser_url(&o)).await;
+    assert_eq!(c.account, "work_gcal", "다시 연결해도 같은 묶음");
+    assert_eq!(
+        tting_os_config::load(&r.env.paths).unwrap().accounts.len(),
+        2
+    );
 }

@@ -24,6 +24,8 @@ url.workspace = true
 ulid.workspace = true
 
 [dev-dependencies]
+async-trait.workspace = true
+axum.workspace = true
 tokio.workspace = true
 tting-os-mcp = { workspace = true, features = ["fake"] }
 tting-os-testkit.workspace = true

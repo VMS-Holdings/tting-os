@@ -143,7 +143,7 @@
   "connections.mcp_url": "MCP サーバーのアドレス",
   "connections.options": "オプション",
   "connections.shared_oauth": "tting の共用接続を使う",
-  "connections.shared_oauth_hint": "Slack · Google ではログインが一度 tting を経由します。オフにすると自分のアプリだけを使います。",
+  "connections.shared_oauth_hint": "Slack ではログインが一度 tting を経由します。メールとカレンダーは使いません。オフにすると自分のアプリだけを使います。",
   "connections.redirect_uri": "リダイレクト URL",
   "connections.redirect_uri_hint": "自分の OAuth アプリを登録するときにこのアドレスを使います。",
   "connections.continue_in_browser": "ブラウザーでログインを完了してください。",
@@ -157,7 +157,7 @@
   "connections.desc.atlassian": "Jira と Confluence",
   "connections.desc.github": "プルリクエストとイシュー",
   "connections.desc.slack": "メッセージとスレッド",
-  "connections.desc.google": "カレンダー · Gmail · ドライブ",
+  "connections.desc.google": "カレンダー · Gmail",
   "menu.plugins": "プラグイン",
   "menu_desc.plugins": "リリースチャンネル、自動アップデート、インストール済みプラグインごとの設定。",
   "menu.account": "アカウント",
@@ -196,5 +196,7 @@
   "connections.server_required_hint": "サーバーアドレスを入力してください。",
   "connections.desc.imap": "任意の IMAP サーバーの受信トレイ",
   "connections.login_note.naver": "NAVER メールの環境設定で IMAP/SMTP を有効にし、2 段階認証で作ったアプリパスワードを入力してください。",
-  "connections.login_note.google": "Gmail の受信トレイだけを読みます。2 段階認証を有効にした Google アカウントで作ったアプリパスワードを入力してください。"
+  "connections.login_note.google": "Gmail の受信トレイだけを読みます。2 段階認証を有効にした Google アカウントで作ったアプリパスワードを入力してください。",
+  "connections.my_app_note.google": "Google Cloud で Gmail · Calendar API とその MCP サービスを有効にし、AI エージェント用として デスクトップ アプリの OAuth クライアントを作成してください。一度の同意でカレンダーと Gmail の両方がつながります。",
+  "connections.my_app_open": "設定ページを開く"
 }

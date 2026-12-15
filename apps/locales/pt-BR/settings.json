@@ -143,7 +143,7 @@
   "connections.mcp_url": "Endereço do servidor MCP",
   "connections.options": "Opções",
   "connections.shared_oauth": "Usar conexões compartilhadas do tting",
-  "connections.shared_oauth_hint": "No Slack e no Google o login passa uma vez pelo tting. Desative para usar só seu próprio app.",
+  "connections.shared_oauth_hint": "No Slack o login passa uma vez pelo tting. E-mail e agenda não usam isso. Desative para usar só seu próprio app.",
   "connections.redirect_uri": "URL de redirecionamento",
   "connections.redirect_uri_hint": "Use este endereço ao registrar seu próprio app OAuth.",
   "connections.continue_in_browser": "Conclua o login no navegador.",
@@ -157,7 +157,7 @@
   "connections.desc.atlassian": "Jira e Confluence",
   "connections.desc.github": "Pull requests e issues",
   "connections.desc.slack": "Mensagens e conversas",
-  "connections.desc.google": "Agenda, Gmail e Drive",
+  "connections.desc.google": "Agenda e Gmail",
   "menu.plugins": "Plugins",
   "menu_desc.plugins": "Canal de versões, atualizações automáticas e configurações de cada plugin instalado.",
   "menu.account": "Conta",
@@ -196,5 +196,7 @@
   "connections.server_required_hint": "Digite o endereço do servidor.",
   "connections.desc.imap": "Caixa de entrada em qualquer servidor IMAP",
   "connections.login_note.naver": "Ative IMAP/SMTP nas configurações do Naver Mail e digite uma senha de app criada na verificação em duas etapas.",
-  "connections.login_note.google": "Lê só a caixa de entrada do Gmail. Digite uma senha de app criada em uma conta Google com a verificação em duas etapas ativada."
+  "connections.login_note.google": "Lê só a caixa de entrada do Gmail. Digite uma senha de app criada em uma conta Google com a verificação em duas etapas ativada.",
+  "connections.my_app_note.google": "No Google Cloud, ative as APIs do Gmail e do Calendar e seus serviços MCP e crie um cliente OAuth de app para computador marcado para um agente de IA. Um único consentimento conecta a Agenda e o Gmail.",
+  "connections.my_app_open": "Abrir a página de configuração"
 }

@@ -160,6 +160,53 @@ const CALDAV_LOGINS: &[Login] = &[Login {
     note_key: None,
 }];
 
+/// 같은 동의로 함께 만드는 다른 MCP 서버 계정.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct McpEndpoint {
+    pub source: &'static str,
+    pub mcp_url: &'static str,
+}
+
+/// 표준 MCP OAuth(RFC 8707 `resource` · MCP 도구로 사람 확인)와 다른 점.
+#[derive(Debug, Clone, Copy)]
+pub struct OAuthOpts {
+    pub also: &'static [McpEndpoint],
+    /// 인가 요청에 더하는 값.
+    pub auth_params: &'static [(&'static str, &'static str)],
+    /// `resource` 를 보낸다.
+    pub resource: bool,
+    /// 사람 확인을 MCP 도구 대신 OpenID userinfo 로 한다.
+    pub userinfo: Option<&'static str>,
+    /// 내 앱 입력 창의 준비 안내 문구 키와 앱을 만드는 곳.
+    pub my_app_note_key: Option<&'static str>,
+    pub my_app_url: Option<&'static str>,
+}
+
+pub const STANDARD: OAuthOpts = OAuthOpts {
+    also: &[],
+    auth_params: &[],
+    resource: true,
+    userinfo: None,
+    my_app_note_key: None,
+    my_app_url: None,
+};
+
+/// Google 인가 서버는 DCR · CIMD 가 없어 내 앱으로 붙는다. 갱신 토큰은 `access_type=offline` 일 때만 준다.
+/// <https://developers.google.com/identity/protocols/oauth2/native-app>
+const GOOGLE_OAUTH: OAuthOpts = OAuthOpts {
+    also: &[McpEndpoint {
+        source: "gmail",
+        mcp_url: "https://gmailmcp.googleapis.com/mcp/v1",
+    }],
+    auth_params: &[("access_type", "offline"), ("prompt", "consent")],
+    resource: false,
+    userinfo: Some("https://openidconnect.googleapis.com/v1/userinfo"),
+    my_app_note_key: Some("settings.connections.my_app_note.google"),
+    my_app_url: Some(
+        "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp&clientType=desktop&isAgent=true",
+    ),
+};
+
 #[derive(Debug)]
 pub struct Provider {
     pub id: &'static str,
@@ -180,6 +227,7 @@ pub struct Provider {
     pub workspace_tool: Option<&'static str>,
     /// OAuth 와 따로 아이디 · 비밀번호나 API 키로 붙는 길.
     pub logins: &'static [Login],
+    pub opts: OAuthOpts,
 }
 
 impl Provider {
@@ -209,6 +257,7 @@ pub const PROVIDERS: [Provider; 9] = [
         identity_tools: &[("notion-get-self", "{}"), ("get-self", "{}")],
         workspace_tool: None,
         logins: NOTION_LOGINS,
+        opts: STANDARD,
     },
     Provider {
         id: "linear",
@@ -223,6 +272,7 @@ pub const PROVIDERS: [Provider; 9] = [
         identity_tools: &[("whoami", "{}"), ("get_user", r#"{"query":"me"}"#)],
         workspace_tool: Some("get_workspace"),
         logins: LINEAR_LOGINS,
+        opts: STANDARD,
     },
     Provider {
         id: "atlassian",
@@ -237,6 +287,7 @@ pub const PROVIDERS: [Provider; 9] = [
         identity_tools: &[("atlassianUserInfo", "{}")],
         workspace_tool: None,
         logins: &[],
+        opts: STANDARD,
     },
     Provider {
         id: "github",
@@ -255,6 +306,7 @@ pub const PROVIDERS: [Provider; 9] = [
         identity_tools: &[("get_me", "{}")],
         workspace_tool: None,
         logins: GITHUB_LOGINS,
+        opts: STANDARD,
     },
     Provider {
         id: "slack",
@@ -269,20 +321,27 @@ pub const PROVIDERS: [Provider; 9] = [
         identity_tools: &[("slack_read_user_profile", "{}")],
         workspace_tool: None,
         logins: SLACK_LOGINS,
+        opts: STANDARD,
     },
     Provider {
         id: "google",
         name_key: "server.provider.google",
-        mcp_url: "https://mcp.googleapis.com/mcp",
-        source: None,
+        mcp_url: "https://calendarmcp.googleapis.com/mcp/v1",
+        source: Some("gcal"),
         preregistered_client_id: None,
         device_flow: None,
-        tting_shared: true,
-        read_scopes: &[],
-        write_scopes: &[],
+        tting_shared: false,
+        read_scopes: &[
+            "openid",
+            "email",
+            "https://www.googleapis.com/auth/calendar.readonly",
+            "https://www.googleapis.com/auth/gmail.readonly",
+        ],
+        write_scopes: &["https://www.googleapis.com/auth/calendar.events"],
         identity_tools: &[],
         workspace_tool: None,
         logins: GOOGLE_LOGINS,
+        opts: GOOGLE_OAUTH,
     },
     Provider {
         id: "naver",
@@ -297,6 +356,7 @@ pub const PROVIDERS: [Provider; 9] = [
         identity_tools: &[],
         workspace_tool: None,
         logins: NAVER_LOGINS,
+        opts: STANDARD,
     },
     Provider {
         id: "caldav",
@@ -311,6 +371,7 @@ pub const PROVIDERS: [Provider; 9] = [
         identity_tools: &[],
         workspace_tool: None,
         logins: CALDAV_LOGINS,
+        opts: STANDARD,
     },
     Provider {
         id: "imap",
@@ -325,6 +386,7 @@ pub const PROVIDERS: [Provider; 9] = [
         identity_tools: &[],
         workspace_tool: None,
         logins: IMAP_LOGINS,
+        opts: STANDARD,
     },
 ];
 
@@ -342,6 +404,7 @@ pub const TTING: Provider = Provider {
     identity_tools: &[("whoami", "{}")],
     workspace_tool: None,
     logins: &[],
+    opts: STANDARD,
 };
 
 pub fn provider(id: &str) -> AppResult<&'static Provider> {

@@ -20,6 +20,8 @@ const provider = (id: string, mcp_url: string, source: string | null, tting_shar
   tting_shared: tting_shared && SHARED_AVAILABLE,
   oauth: mcp_url !== '',
   logins,
+  my_app_note_key: null,
+  my_app_url: null,
   my_app: null,
   accounts: [],
 })
@@ -47,7 +49,11 @@ const PROVIDERS: ConnectionProvider[] = [
   provider('atlassian', 'https://mcp.atlassian.com/v1/mcp', 'jira'),
   provider('github', 'https://api.githubcopilot.com/mcp/', 'github', false, apiKey('github')),
   provider('slack', 'https://mcp.slack.com/mcp', 'slack', true, apiKey('slack')),
-  provider('google', 'https://mcp.googleapis.com/mcp', null, true, password([['imap', 'imap.gmail.com:993']], 'settings.connections.login_note.google')),
+  {
+    ...provider('google', 'https://calendarmcp.googleapis.com/mcp/v1', 'gcal', false, password([['imap', 'imap.gmail.com:993']], 'settings.connections.login_note.google')),
+    my_app_note_key: 'settings.connections.my_app_note.google',
+    my_app_url: 'https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp&clientType=desktop&isAgent=true',
+  },
   provider(
     'naver',
     '',
@@ -90,7 +96,10 @@ export default {
     if ((id === 'slack' || id === 'google') && !p.my_app) return { kind: 'manual', provider: id, options: ['my_app', 'api_key'] }
     const existing = p.accounts[0]
     if (existing) existing.status = 'connected'
-    else p.accounts.push(account(p, `default_${p.source ?? p.id}`, 'alex@acme.test', { method: p.my_app ? 'my_app' : 'dcr' }))
+    else if (id === 'google') {
+      const extra = { method: 'my_app' as const, login: 'default_gcal' }
+      p.accounts.push(account(p, 'default_gcal', 'alex@acme.test', extra), { ...account(p, 'default_gmail', 'alex@acme.test', extra), source: 'gmail', mcp_url: 'https://gmailmcp.googleapis.com/mcp/v1' })
+    } else p.accounts.push(account(p, `default_${p.source ?? p.id}`, 'alex@acme.test', { method: p.my_app ? 'my_app' : 'dcr' }))
     changed()
     return { kind: 'browser', url: `${p.mcp_url.replace(/\/mcp\/?$/, '')}/authorize`, method: p.my_app ? 'my_app' : 'dcr' }
   },

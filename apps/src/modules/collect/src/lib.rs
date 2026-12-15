@@ -8,7 +8,9 @@ mod common;
 pub mod env;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
+mod gcal;
 mod github;
+mod gmail;
 pub mod handoff;
 mod imap;
 mod linear;
@@ -45,6 +47,8 @@ fn collector_for(source: &str) -> Option<Box<dyn Collector>> {
         "notion" => Box::new(notion::Notion),
         caldav::SOURCE => Box::new(caldav::CalDav),
         imap::SOURCE => Box::new(imap::Imap),
+        gcal::SOURCE => Box::new(gcal::GoogleCalendar),
+        gmail::SOURCE => Box::new(gmail::Gmail),
         _ => return None,
     })
 }

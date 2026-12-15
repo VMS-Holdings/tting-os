@@ -30,6 +30,8 @@ pub struct Shape {
     pub device: bool,
     pub refresh_error: Option<&'static str>,
     pub refresh_delay_ms: u64,
+    /// 코드 교환에 RFC 8707 `resource` 가 와야 하는가.
+    pub resource: bool,
 }
 
 impl Default for Shape {
@@ -47,6 +49,7 @@ impl Default for Shape {
             device: false,
             refresh_error: None,
             refresh_delay_ms: 0,
+            resource: true,
         }
     }
 }
@@ -252,7 +255,8 @@ async fn token(State(f): S, Form(form): Form<HashMap<String, String>>) -> Respon
     match form.get("grant_type").map(String::as_str) {
         Some("authorization_code") => {
             f.code_exchanges.fetch_add(1, Ordering::SeqCst);
-            assert!(form.contains_key("code_verifier") && form.contains_key("resource"));
+            assert!(form.contains_key("code_verifier"));
+            assert_eq!(form.contains_key("resource"), s.resource);
             Json(f.issue()).into_response()
         }
         Some("refresh_token") => {

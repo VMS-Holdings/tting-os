@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use chrono::{Duration, Utc};
 use serde_json::json;
 use tting_os_base::AppResult;
-use tting_os_calendar::dav::{Calendar, Dav, Resource};
+use tting_os_calendar::dav::Dav;
 use tting_os_calendar::ics::{self, Event};
 use tting_os_store::items::{self, NewItem};
 
@@ -37,7 +37,13 @@ impl Collector for CalDav {
             rep.bump("calendars");
             for res in dav.events(&cal, now - BACK, now + AHEAD).await? {
                 for e in ics::parse(&res.ics) {
-                    save_event(env, acc, &cal, &res, &e, rep).await?;
+                    let place = Place {
+                        source: SOURCE,
+                        calendar: cal.name.as_deref(),
+                        href: &res.href,
+                        etag: res.etag.as_deref(),
+                    };
+                    save_event(env, acc, &place, &e, rep).await?;
                 }
             }
         }
@@ -49,11 +55,18 @@ async fn person(env: &CollectEnv, email: &str) -> AppResult<Option<String>> {
     items::person_for(&env.store, "email", email).await
 }
 
-async fn save_event(
+/// 일정이 있는 곳: 수집 소스 · 캘린더 이름 · 쓰기 RPC 가 받는 `href` · 판.
+pub(crate) struct Place<'a> {
+    pub source: &'a str,
+    pub calendar: Option<&'a str>,
+    pub href: &'a str,
+    pub etag: Option<&'a str>,
+}
+
+pub(crate) async fn save_event(
     env: &CollectEnv,
     acc: &Account,
-    cal: &Calendar,
-    res: &Resource,
+    place: &Place<'_>,
     e: &Event,
     rep: &mut Report,
 ) -> AppResult<()> {
@@ -69,7 +82,7 @@ async fn save_event(
         kind: "event".into(),
         title: e.summary.clone(),
         body: e.description.clone(),
-        source: SOURCE.into(),
+        source: place.source.into(),
         source_id: e.source_id(),
         account: Some(acc.name.clone()),
         meta: json!({
@@ -79,9 +92,9 @@ async fn save_event(
             "location": e.location,
             "attendees": e.attendees,
             "organizer": e.organizer,
-            "calendar": cal.name,
-            "href": res.href,
-            "etag": res.etag,
+            "calendar": place.calendar,
+            "href": place.href,
+            "etag": place.etag,
             "account": acc.name,
             "thread_key": format!("calendar:{}", e.uid),
         }),

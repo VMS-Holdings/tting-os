@@ -628,6 +628,8 @@ export interface ConnectionProvider {
   tting_shared: boolean
   oauth: boolean
   logins: ProviderLogin[]
+  my_app_note_key: string | null
+  my_app_url: string | null
   my_app: { client_id: string; secret_set: boolean } | null
   accounts: ConnectedAccount[]
 }
