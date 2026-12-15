@@ -36,6 +36,7 @@ import { ago, type MsgKey, shortDate, useT } from '../../i18n'
 import { act } from '../../shell/data'
 import { go } from '../../shell/nav'
 import { pushUndoRef } from '../../shell/undo'
+import { ActivityList } from '../../parts/activity'
 import { moveTask, statusLabel, StatusIcon, StatusName } from '../../parts/task'
 
 const WATCH_STATES: Record<string, MsgKey> = { wait: 'trigger.state_wait', pause: 'trigger.state_pause', done: 'trigger.state_done' }
@@ -173,6 +174,9 @@ function Details({ detail }: { detail: ItemDetail }) {
             <TabsTrigger value="comments" count={detail.comments.length}>
               {t('chat.tab_comments')}
             </TabsTrigger>
+            <TabsTrigger value="activity" count={detail.activity.length}>
+              {t('chat.tab_activity')}
+            </TabsTrigger>
           </TabsList>
           <div className="max-h-scroll overflow-y-auto p-3">
             <TabsContent value="desc">
@@ -216,6 +220,7 @@ function Details({ detail }: { detail: ItemDetail }) {
                 <Empty />
               )}
             </TabsContent>
+            <TabsContent value="activity">{detail.activity.length ? <ActivityList items={detail.activity} /> : <Empty />}</TabsContent>
           </div>
         </Tabs>
       </PopoverContent>

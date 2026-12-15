@@ -1,0 +1,73 @@
+// 첫 실행 튜토리얼: 단계 목록과 상태(`<home>/tutorial.json`, b07 §4-3)
+import * as React from 'react'
+import { tutorialGet, tutorialSet, type TutorialState } from '../api'
+import type { MsgKey } from '../i18n'
+import { go } from './nav'
+import { goView, type ViewId } from './views'
+
+export interface TourStep {
+  id: string
+  /** 비출 `data-tour`. null 이면 가운데 칸 */
+  target: string | null
+  /** 이 단계에서 열어 둘 보기. 없으면 지금 화면 그대로 */
+  view?: ViewId
+  title: MsgKey
+  body: MsgKey
+}
+
+export const TOUR_STEPS: TourStep[] = [
+  { id: 'welcome', target: null, view: 'today', title: 'shell.tour_welcome_title', body: 'shell.tour_welcome_body' },
+  { id: 'views', target: 'views', view: 'today', title: 'shell.tour_views_title', body: 'shell.tour_views_body' },
+  { id: 'today', target: 'today-composer', view: 'today', title: 'shell.tour_today_title', body: 'shell.tour_today_body' },
+  { id: 'tasks', target: 'tasks-views', view: 'tasks', title: 'shell.tour_tasks_title', body: 'shell.tour_tasks_body' },
+  { id: 'chatting', target: 'rooms-list', view: 'chatting', title: 'shell.tour_chatting_title', body: 'shell.tour_chatting_body' },
+  { id: 'window', target: 'window-nav', view: 'window', title: 'shell.tour_window_title', body: 'shell.tour_window_body' },
+  { id: 'search', target: 'search', title: 'shell.tour_search_title', body: 'shell.tour_search_body' },
+  { id: 'settings', target: 'settings', title: 'shell.tour_settings_title', body: 'shell.tour_settings_body' },
+  { id: 'help', target: 'help', view: 'window', title: 'shell.tour_help_title', body: 'shell.tour_help_body' },
+]
+
+let state: TutorialState | null = null
+const subs = new Set<() => void>()
+
+function set(next: TutorialState | null, save = true) {
+  state = next
+  subs.forEach((f) => f())
+  if (save && next) void tutorialSet(next).catch((e: unknown) => console.warn('tutorial save', e))
+}
+
+export const clampStep = (n: number) => Math.min(Math.max(0, Math.floor(n) || 0), TOUR_STEPS.length - 1)
+
+/** 지금 보일 단계 번호. 보이지 않으면 null */
+export function useTourStep(): number | null {
+  const s = React.useSyncExternalStore(
+    (f) => {
+      subs.add(f)
+      return () => subs.delete(f)
+    },
+    () => state,
+  )
+  return s?.state === 'pending' ? clampStep(s.step) : null
+}
+
+export async function loadTutorial(): Promise<void> {
+  const s = await tutorialGet().catch(() => null)
+  if (s?.state === 'pending') showStep(s.step)
+  else set(s, false)
+}
+
+/** 단계로 가며 그 보기를 연다. 진행은 매번 저장한다 */
+export function showStep(n: number): void {
+  const step = clampStep(n)
+  const v = TOUR_STEPS[step]!.view
+  if (v === 'today' || v === 'tasks') go({ screen: v })
+  else if (v) goView(v)
+  set({ state: 'pending', step })
+}
+
+export const startTutorial = () => showStep(0)
+
+/** 건너뛰기와 끝내기 모두 done (다시 보기는 도움말 · Settings → 일반) */
+export function endTutorial(): void {
+  set({ state: 'done', step: state?.step ?? 0 })
+}

@@ -599,3 +599,106 @@ ports: {app: 9, memory: 9}
     assert_eq!(items[0]["handles"], json!(["mina"]));
     assert_eq!(items[0]["ref"], it["ref"]);
 }
+
+#[tokio::test]
+async fn activity_names_the_screen_agent_or_plugin() {
+    let (t, _pool) = db_ctx().await;
+    let c = t.ctx.clone();
+    let via = |origin: &str| json!({"plugin": "folders", "origin": origin});
+    let it = call(
+        &c,
+        "app.capture",
+        json!({"title": "활동 기록", "_via": via("screen")}),
+    )
+    .await;
+    assert_eq!(
+        it["source"], "manual",
+        "the source column is set by host.call, not _via"
+    );
+    let r = it["ref"].as_str().unwrap().to_string();
+    call(
+        &c,
+        "app.update",
+        json!({"ref": r, "title": "고침", "due": "2026-12-20"}),
+    )
+    .await;
+    call(
+        &c,
+        "app.move",
+        json!({"ref": r, "status": "in_progress", "_via": via("process")}),
+    )
+    .await;
+    call(
+        &c,
+        "app.decide",
+        json!({"ref": r, "action": "tomorrow", "_via": via("screen")}),
+    )
+    .await;
+    call(&c, "app.undo", json!({"ref": r})).await;
+    let reg = registry(&c);
+    reg.call(
+        "update_item",
+        json!({"ref": r, "body": "b", "status": "in_review"}),
+        ToolCtx::default(),
+    )
+    .await
+    .unwrap();
+
+    let d = call(&c, "app.item", json!({"ref": r})).await;
+    let got: Vec<(String, String, Value, Value)> = d["activity"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .map(|e| {
+            (
+                e["action"].as_str().unwrap().into(),
+                e["actor"].as_str().unwrap().into(),
+                e["origin"].clone(),
+                e["detail"].clone(),
+            )
+        })
+        .collect();
+    let row = |a: &str, who: &str, o: Value, d: Value| (a.to_string(), who.to_string(), o, d);
+    assert_eq!(
+        got,
+        vec![
+            row("create", "plugin:folders", json!("screen"), json!({})),
+            row(
+                "update",
+                "app",
+                Value::Null,
+                json!({"fields": ["title", "due"]})
+            ),
+            row(
+                "move",
+                "plugin:folders",
+                json!("process"),
+                json!({"from": "todo", "to": "in_progress"})
+            ),
+            row(
+                "decide",
+                "plugin:folders",
+                json!("screen"),
+                json!({"action": "tomorrow", "until": null})
+            ),
+            row("undo", "app", Value::Null, json!({})),
+            row("update", "agent", Value::Null, json!({"fields": ["body"]})),
+            row(
+                "move",
+                "agent",
+                Value::Null,
+                json!({"from": "in_progress", "to": "in_review"})
+            ),
+        ]
+    );
+
+    call(&c, "app.delete", json!({"ref": r, "_via": via("screen")})).await;
+    let left: i64 = c
+        .app_sqlite()
+        .unwrap()
+        .read(|c| tting_os_db::scalar(c, "SELECT count(*) FROM item_activity WHERE action = 'delete' AND actor = 'plugin:folders'", []))
+        .await
+        .unwrap();
+    assert_eq!(left, 1);
+}

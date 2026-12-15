@@ -129,12 +129,14 @@ export default function TasksScreen({ active }: ScreenProps) {
                 {t('tasks.merge_mode')}
               </Button>
             )}
-            <Segmented<string>
-              aria-label={t('tasks.view')}
-              value={view}
-              onChange={setView}
-              options={(tabs.length ? tabs.map((x) => x.tab) : FALLBACK_TABS(t)).map((v) => ({ value: v.key, label: v.label, icon: viewIcon(v) }))}
-            />
+            <span data-tour="tasks-views" className="inline-flex">
+              <Segmented<string>
+                aria-label={t('tasks.view')}
+                value={view}
+                onChange={setView}
+                options={(tabs.length ? tabs.map((x) => x.tab) : FALLBACK_TABS(t)).map((v) => ({ value: v.key, label: v.label, icon: viewIcon(v) }))}
+              />
+            </span>
             {swappable.length ? <ViewChooser rows={swappable} onDone={views.reload} /> : null}
           </>
         }

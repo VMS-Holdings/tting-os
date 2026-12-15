@@ -10,6 +10,7 @@ use tting_os_runtime::Ctx;
 
 use tting_os_config::Person;
 
+use crate::activity::{self, Who};
 use crate::tasks::{self, NewTask, Patch};
 use crate::{board, decide, finish, notes, scrum};
 
@@ -24,6 +25,8 @@ fn my_handle(ctx: &Ctx) -> String {
 pub(crate) struct RefArgs {
     #[serde(rename = "ref")]
     pub(crate) r: String,
+    #[serde(default, rename = "_via")]
+    pub(crate) via: crate::activity::Via,
 }
 
 #[derive(Deserialize, Default)]
@@ -42,6 +45,8 @@ pub(crate) struct CaptureArgs {
     /// 플러그인 `host.call` 이 넣는 `plugin:<id>`. 그 밖의 값은 버린다.
     #[serde(default)]
     pub(crate) source: Option<String>,
+    #[serde(default, rename = "_via")]
+    pub(crate) via: crate::activity::Via,
 }
 
 #[derive(Deserialize, Default)]
@@ -61,6 +66,8 @@ pub(crate) struct UpdateArgs {
     pub(crate) r: String,
     #[serde(flatten)]
     pub(crate) patch: Patch,
+    #[serde(default, rename = "_via")]
+    pub(crate) via: crate::activity::Via,
 }
 
 #[derive(Deserialize)]
@@ -68,6 +75,8 @@ pub(crate) struct MoveArgs {
     #[serde(rename = "ref")]
     pub(crate) r: String,
     pub(crate) status: String,
+    #[serde(default, rename = "_via")]
+    pub(crate) via: crate::activity::Via,
 }
 
 #[derive(Deserialize)]
@@ -77,6 +86,8 @@ pub(crate) struct DecideArgs {
     pub(crate) action: String,
     pub(crate) until: Option<String>,
     pub(crate) reason: Option<String>,
+    #[serde(default, rename = "_via")]
+    pub(crate) via: crate::activity::Via,
 }
 
 #[derive(Deserialize)]
@@ -92,6 +103,8 @@ pub(crate) struct FinishArgs {
     #[serde(rename = "ref")]
     pub(crate) r: String,
     pub(crate) note: Option<String>,
+    #[serde(default, rename = "_via")]
+    pub(crate) via: crate::activity::Via,
 }
 
 #[derive(Deserialize)]
@@ -148,6 +161,11 @@ pub(crate) fn date(s: Option<&str>) -> AppResult<NaiveDate> {
 
 /// 만들기 (RPC `app.capture` · MCP `capture` 공용).
 pub(crate) async fn capture(ctx: &Ctx, a: CaptureArgs, source: &str) -> AppResult<tasks::Item> {
+    let who = if source == "agent" {
+        Who::agent()
+    } else {
+        a.via.who()
+    };
     let kind = a.kind.unwrap_or_else(|| "task".into());
     if !matches!(kind.as_str(), "task" | "note") {
         return Err(AppError::invalid(format!("kind must be task|note: {kind}")));
@@ -186,11 +204,12 @@ pub(crate) async fn capture(ctx: &Ctx, a: CaptureArgs, source: &str) -> AppResul
         },
     )
     .await?;
+    activity::record(pool, &it.id, "create", &who, json!({})).await?;
     ctx.events.changed("tasks");
     Ok(it)
 }
 
-pub(crate) async fn decide_ref(ctx: &Ctx, a: DecideArgs) -> AppResult<Value> {
+pub(crate) async fn decide_ref(ctx: &Ctx, a: DecideArgs, who: &Who) -> AppResult<Value> {
     let pool = ctx.app_sqlite()?;
     let id = parse_ref(&a.r)?;
     let until = a
@@ -206,6 +225,14 @@ pub(crate) async fn decide_ref(ctx: &Ctx, a: DecideArgs) -> AppResult<Value> {
         until,
         a.reason.as_deref(),
         today_kst(),
+    )
+    .await?;
+    activity::record(
+        pool,
+        &id,
+        "decide",
+        who,
+        json!({"action": a.action, "until": a.until}),
     )
     .await?;
     ctx.events.changed("tasks");
@@ -238,13 +265,9 @@ pub(crate) async fn today(ctx: &Ctx, workspace: Option<String>) -> AppResult<boa
 
 pub(crate) async fn finish_ref(ctx: &Ctx, a: FinishArgs) -> AppResult<finish::Finished> {
     let dm = ctx.config().outputs.slack_dm_user.clone();
-    let f = finish::finish(
-        ctx.app_sqlite()?,
-        dm.as_deref(),
-        &parse_ref(&a.r)?,
-        a.note.as_deref(),
-    )
-    .await?;
+    let (pool, id) = (ctx.app_sqlite()?, parse_ref(&a.r)?);
+    let f = finish::finish(pool, dm.as_deref(), &id, a.note.as_deref()).await?;
+    activity::record(pool, &id, "finish", &a.via.who(), json!({})).await?;
     finished(ctx, &f);
     Ok(f)
 }

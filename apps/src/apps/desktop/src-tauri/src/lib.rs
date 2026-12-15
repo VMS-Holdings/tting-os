@@ -4,6 +4,7 @@ mod events;
 mod legacy;
 mod plugin_scheme;
 mod rpc;
+mod tutorial;
 mod updater;
 mod watchdog;
 
@@ -55,6 +56,17 @@ async fn watchdog_state(wd: State<'_, Watchdog>) -> Result<String, ()> {
 #[tauri::command]
 fn legacy_data_notice(n: State<'_, legacy::Notice>) -> Option<&'static str> {
     n.take()
+}
+
+#[tauri::command]
+fn tutorial_get() -> Option<tutorial::Tutorial> {
+    tutorial::read(&tting_os_config::Paths::from_env().home)
+}
+
+#[tauri::command]
+fn tutorial_set(state: String, step: u32) -> Result<(), String> {
+    let home = tting_os_config::Paths::from_env().home;
+    tutorial::write(&home, &tutorial::Tutorial { state, step }).map_err(|e| e.to_string())
 }
 
 /// 포트를 바꾼 뒤 "지금 다시 시작".
@@ -210,6 +222,7 @@ pub fn run() {
         Some(&tting_os_config::Paths::from_env().logs_dir()),
     );
 
+    tutorial::mark_first_run(&tting_os_config::Paths::from_env());
     let lang = current_language();
     let api = Api::new(lang.clone());
     let wd = Watchdog::new();
@@ -254,7 +267,9 @@ pub fn run() {
             reveal_path,
             set_theme,
             autostart_set,
-            set_language
+            set_language,
+            tutorial_get,
+            tutorial_set
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

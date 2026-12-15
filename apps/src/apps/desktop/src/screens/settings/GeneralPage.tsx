@@ -3,6 +3,7 @@ import { Button, Switch } from '@tting-os/ui'
 import { shell } from '../../api'
 import { useT } from '../../i18n'
 import { act } from '../../shell/data'
+import { startTutorial } from '../../shell/tour'
 import { SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { useSetter } from './useSettings'
 
@@ -25,6 +26,11 @@ export function GeneralPage() {
         <SettingsRow label={t('settings.general.data_folder')} hint={t('settings.general.data_folder_hint')}>
           <Button size="sm" variant="secondary" onClick={() => void act(shell('reveal_path', { path: data.paths.home }))}>
             {t('settings.general.reveal')}
+          </Button>
+        </SettingsRow>
+        <SettingsRow label={t('settings.general.tour')} hint={t('settings.general.tour_hint')}>
+          <Button size="sm" variant="secondary" onClick={startTutorial}>
+            {t('shell.tour_replay')}
           </Button>
         </SettingsRow>
       </SettingsSection>

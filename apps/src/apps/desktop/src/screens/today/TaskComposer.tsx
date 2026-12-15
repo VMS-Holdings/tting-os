@@ -119,7 +119,7 @@ export function TaskComposer() {
           </ul>
         </Banner>
       ) : null}
-      <div className="flex items-center gap-2">
+      <div data-tour="today-composer" className="flex items-center gap-2">
         <Input
           data-testid="composer-title"
           value={title}

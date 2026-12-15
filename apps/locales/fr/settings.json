@@ -176,5 +176,7 @@
   "account.mcp_url": "Adresse MCP de tting",
   "account.mcp_url_hint": "La connexion et les exécutions utilisent cette adresse. Reconnectez-vous après modification.",
   "marketplace.cloud_runs": "Exécuter dans tting",
-  "marketplace.cloud_runs_hint": "Les produits à l’exécution et prêts à l’emploi tournent dans tting et utilisent des points."
+  "marketplace.cloud_runs_hint": "Les produits à l’exécution et prêts à l’emploi tournent dans tting et utilisent des points.",
+  "general.tour": "Visite de démarrage",
+  "general.tour_hint": "Présente à nouveau les quatre vues, Window, la recherche et les réglages."
 }

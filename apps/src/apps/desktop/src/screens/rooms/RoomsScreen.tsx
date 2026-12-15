@@ -81,7 +81,7 @@ function RoomList({
   const isOn = (s: Session) => (s.task_ref ? route.task === s.task_ref : route.session === s.id)
 
   return (
-    <aside className="flex h-full w-pane-md shrink-0 flex-col border-r border-line bg-bg">
+    <aside data-tour="rooms-list" className="flex h-full w-pane-md shrink-0 flex-col border-r border-line bg-bg">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line pr-2 pl-4">
         <h1 className="min-w-0 flex-1 truncate text-body font-semibold text-ink">{t('chat.title')}</h1>
         <IconButton label={t('chat.new_chat')} onClick={onNew} data-testid="new-chat">

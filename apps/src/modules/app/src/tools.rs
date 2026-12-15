@@ -15,6 +15,7 @@ use crate::actions::{
     CaptureArgs, DecideArgs, ReportArgs, capture, decide_ref, report_ref, today,
     workspace_or_default,
 };
+use crate::activity::{self, Who};
 use crate::tasks::{self, ListFilter, Patch};
 use crate::{finish, item, search};
 
@@ -183,13 +184,21 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 ..Default::default()
             };
             let mut it = tasks::update(pool, &id, &p).await?;
+            let agent = Who::agent();
+            if !p.fields().is_empty() {
+                let fields = json!({"fields": p.fields()});
+                activity::record(pool, &id, "update", &agent, fields).await?;
+            }
             if let Some(st) = str_arg(&a, "status") {
                 if st == "done" {
                     return Err(AppError::invalid(
                         "finish with report(kind=done) or decide(action=done)",
                     ));
                 }
+                let from = tasks::status_of(&it).to_string();
                 it = finish::move_to(pool, &id, st).await?;
+                let detail = json!({"from": from, "to": st});
+                activity::record(pool, &id, "move", &agent, detail).await?;
             }
             c.events.changed("tasks");
             Ok(ToolOutput::new(
@@ -215,9 +224,10 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 action: require_str(&a, "action")?.to_string(),
                 until: str_arg(&a, "until").map(Into::into),
                 reason: str_arg(&a, "reason").map(Into::into),
+                via: Default::default(),
             };
             let action = d.action.clone();
-            let v = decide_ref(&c, d).await?;
+            let v = decide_ref(&c, d, &Who::agent()).await?;
             Ok(ToolOutput::new(
                 format!(
                     "{} → {action} (상태 {})",

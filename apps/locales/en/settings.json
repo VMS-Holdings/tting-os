@@ -176,5 +176,7 @@
   "account.mcp_url": "tting MCP address",
   "account.mcp_url_hint": "Sign-in and runs in tting use this address. Sign in again after changing it.",
   "marketplace.cloud_runs": "Run items in tting",
-  "marketplace.cloud_runs_hint": "Pay-per-run and ready-to-use items run in tting and use points."
+  "marketplace.cloud_runs_hint": "Pay-per-run and ready-to-use items run in tting and use points.",
+  "general.tour": "First-run tour",
+  "general.tour_hint": "Walks through the four views, Window, search and settings again."
 }

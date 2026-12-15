@@ -62,6 +62,13 @@
     "shell.nav_market",
     "server.provider.tting",
     "shell.view_window",
-    "people.more"
+    "people.more",
+    "shell.tour_progress",
+    "shell.tour_window_title",
+    "chat.activity_move",
+    "chat.activity_by_agent",
+    "chat.activity_field_body",
+    "chat.activity_field_project",
+    "chat.activity_field_tags"
   ]
 }

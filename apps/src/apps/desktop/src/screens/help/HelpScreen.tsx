@@ -1,8 +1,9 @@
 import { Button, Card, CardHeader, Kbd, PageHeader, ScrollArea } from '@tting-os/ui'
-import { BookOpen } from 'lucide-react'
+import { BookOpen, GraduationCap } from 'lucide-react'
 import { useT } from '../../i18n'
 import { go, type ScreenProps } from '../../shell/nav'
 import { SHORTCUT_GROUPS, SHORTCUTS } from '../../shell/shortcuts'
+import { startTutorial } from '../../shell/tour'
 
 // 단축키 가이드 (shell/shortcuts.ts 에서 만든다)
 export default function HelpScreen(_: ScreenProps) {
@@ -13,10 +14,16 @@ export default function HelpScreen(_: ScreenProps) {
         title={t('help.title')}
         description={t('help.description')}
         actions={
-          <Button size="sm" onClick={() => go({ screen: 'docs' })}>
+          <>
+            <Button size="sm" onClick={startTutorial}>
+              <GraduationCap />
+              {t('shell.tour_replay')}
+            </Button>
+            <Button size="sm" onClick={() => go({ screen: 'docs' })}>
               <BookOpen />
               {t('help.open_docs')}
             </Button>
+          </>
         }
       />
       <ScrollArea className="flex-1">

@@ -356,6 +356,24 @@ pub struct Patch {
     pub tags: Option<Vec<String>>,
 }
 
+impl Patch {
+    /// 바꾸라고 준 필드 이름 (활동 기록용).
+    pub fn fields(&self) -> Vec<&'static str> {
+        [
+            ("title", self.title.is_some()),
+            ("body", self.body.is_some()),
+            ("priority_level", self.priority_level.is_some()),
+            ("project", self.project.is_some()),
+            ("priority", self.priority.is_some()),
+            ("due", self.due.is_some()),
+            ("tags", self.tags.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(k, on)| on.then_some(k))
+        .collect()
+    }
+}
+
 pub async fn update(db: &Store, id: &str, p: &Patch) -> AppResult<Item> {
     let title = match &p.title {
         Some(t) if t.trim().is_empty() => return Err(empty_title()),

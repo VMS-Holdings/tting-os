@@ -176,5 +176,7 @@
   "account.mcp_url": "tting MCP 주소",
   "account.mcp_url_hint": "로그인과 tting 실행이 이 주소를 써요. 바꾸면 다시 로그인해 주세요.",
   "marketplace.cloud_runs": "tting 에서 실행하기",
-  "marketplace.cloud_runs_hint": "1회 사용 · 바로 사용 상품은 tting 에서 돌고 포인트를 써요."
+  "marketplace.cloud_runs_hint": "1회 사용 · 바로 사용 상품은 tting 에서 돌고 포인트를 써요.",
+  "general.tour": "첫 실행 튜토리얼",
+  "general.tour_hint": "네 보기 · Window · 검색 · 설정을 다시 안내해요."
 }
