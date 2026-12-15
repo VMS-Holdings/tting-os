@@ -107,5 +107,7 @@
   "notices_empty": "No hay notificaciones.",
   "notices_read_all": "Marcar todo como leído",
   "notices_settings": "Ajustes de notificaciones",
-  "notices_unread_one": "Sin leer"
+  "notices_unread_one": "Sin leer",
+  "tour_status_title": "Lo que está pasando",
+  "tour_status_body": "El trabajo en curso, el uso de IA y las notificaciones están aquí en todas las pantallas. Pulsa Trabajos o la campana para abrir la lista y pasa el cursor por un anillo para ver los límites."
 }

@@ -107,5 +107,7 @@
   "notices_empty": "No notifications.",
   "notices_read_all": "Mark all read",
   "notices_settings": "Notification settings",
-  "notices_unread_one": "Unread"
+  "notices_unread_one": "Unread",
+  "tour_status_title": "What is happening now",
+  "tour_status_body": "Work in progress, AI usage and notifications stay here on every screen. Click Work or the bell to open the list, and hover a ring to see the limits."
 }

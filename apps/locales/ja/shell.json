@@ -107,5 +107,7 @@
   "notices_empty": "通知はありません。",
   "notices_read_all": "すべて既読",
   "notices_settings": "通知設定",
-  "notices_unread_one": "未読"
+  "notices_unread_one": "未読",
+  "tour_status_title": "いま起きていること",
+  "tour_status_body": "進行中の作業・AI 使用量・通知はどの画面でもここにあります。作業とベルはクリックで一覧を開き、リングにカーソルを合わせると上限が表示されます。"
 }
