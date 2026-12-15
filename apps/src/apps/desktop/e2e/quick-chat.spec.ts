@@ -13,7 +13,8 @@ test('a quick chat stays in Chats and opens there', async ({ page }) => {
   await expect(input).toBeFocused()
   await expect(panel(page).getByText('Chats you start here stay in Chats.')).toBeVisible()
   await expect(panel(page).getByRole('button', { name: 'Open in app' })).toHaveCount(0)
-  await expect(panel(page).getByRole('button', { name: 'Close' })).toBeVisible()
+  await panel(page).getByRole('button', { name: 'Close' }).hover()
+  await expect(page.getByRole('tooltip')).toHaveText('CloseEsc')
 
   await input.fill('What is the UTC cutoff?')
   await input.press('Enter')
