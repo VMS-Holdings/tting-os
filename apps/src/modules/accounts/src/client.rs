@@ -47,7 +47,7 @@ pub trait Tokens: Send + Sync {
 
 pub fn not_connected(account: &str) -> AppError {
     AppError::not_found(format!(
-        "no token: OS keychain `accounts/{account}/oauth` or `accounts/{account}/token`"
+        "no token in the secret store: `accounts/{account}/oauth` or `accounts/{account}/token`"
     ))
     .keyed(NOT_CONNECTED, "account", account)
 }

@@ -8,7 +8,7 @@ It runs tasks, chats, delegated runs, memory and a knowledge graph on your own c
 - **OAuth-first connections** — third-party MCP servers are connected with OAuth 2.1 (CIMD / DCR / PKCE / resource indicators) wherever the provider allows it.
 - **7 UI languages** — English, 日本語, 简体中文, 한국어, Español, Français, Português (Brasil).
 
-> Status: early development. The foundation (settings, OS credential store, 7 languages, desktop shell, CI on three OSes,
+> Status: early development. The foundation (settings, secret store, 7 languages, desktop shell, CI on three OSes,
 > automatic releases) is in place; tasks, chats and runs come next. Builds are unsigned previews.
 
 ## Develop
@@ -37,7 +37,7 @@ The design documents are maintained in the VMS-Holdings internal workspace and a
 ## Secrets policy
 
 No credential of any kind belongs in this repository. Every setting is configured from the in-app **Settings** screen;
-secret values are stored only in the OS credential store (macOS Keychain, Windows Credential Manager, Linux Secret Service).
+secret values are stored only in the secret store (an encrypted file on macOS, Windows Credential Manager, Linux Secret Service).
 Every push is scanned with gitleaks (`.github/workflows/secret-scan.yml`). Please enable GitHub secret scanning push protection on forks as well.
 
 If you find a leaked secret, do not open a public issue — contact the maintainers privately.
