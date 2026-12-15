@@ -66,7 +66,7 @@
   "tour_turn_title": "轮到我",
   "tour_turn_body": "所有等你答复的事都在这一个列表里：批准、提问、确认结果、邮件草稿和收到的请求。打开一行即可答复。",
   "tour_chatting_title": "聊天",
-  "tour_chatting_body": "每个任务都有自己的聊天室，可以与 Agent 对话并跟踪 Run。自由聊天也在这里。",
+  "tour_chatting_body": "每个任务都有自己的聊天室，可以与 Agent 对话并跟踪 Run。不关联任务的聊天在侧边栏的“聊天”里。",
   "tour_search_title": "搜索",
   "tour_search_body": "查找知识、任务、Run、聊天和笔记，或直接跳到某个页面。在任意位置按 ⌘K 打开。旁边的两个按钮可在当前页面合并任务和新建任务（N）。",
   "tour_settings_title": "设置",
@@ -115,11 +115,12 @@
   "tour_status_title": "正在发生的事",
   "tour_status_body": "进行中的工作、AI 用量和通知在每个页面都在这里。点击“工作”或铃铛打开列表，把光标移到圆环上可查看限额。",
   "tour_side_title": "侧边导航",
-  "tour_side_body": "最上面是 Today。Explorer 下面是任务、笔记、邮件、人员、自动化和图谱，Extensions 下面是插件。侧边栏在每个页面都会显示。",
+  "tour_side_body": "最上面是 Today。Explorer 下面是任务、聊天、笔记、邮件、人员、自动化和图谱，Extensions 下面是插件。侧边栏在每个页面都会显示。",
   "sc_group_folders": "Explorer 文件夹",
   "sc_folder_move": "在图标间移动",
   "sc_folder_open": "打开文件夹或任务",
   "sc_folder_up": "返回上一级文件夹",
   "sc_folder_rename": "重命名文件夹",
-  "sc_folder_archive": "归档（任务标记为完成）"
+  "sc_folder_archive": "归档（任务标记为完成）",
+  "nav_chats": "聊天"
 }

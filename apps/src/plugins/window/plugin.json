@@ -7,7 +7,7 @@
   "description": "$t:plugins.builtin.window_description",
   "category": "productivity",
   "publisher": "tting official",
-  "screens": ["today", "tasks", "rooms", "explorer", "note", "graph", "trigger", "people"],
+  "screens": ["today", "tasks", "rooms", "chats", "explorer", "note", "graph", "trigger", "people"],
   "contributes": {
     "views": [
       { "slot": "tasks.view", "id": "board", "label": "$t:tasks.board", "icon": "board", "entry": "ui/index.html", "order": 10 },

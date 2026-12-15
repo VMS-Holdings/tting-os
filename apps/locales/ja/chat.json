@@ -1,10 +1,9 @@
 {
-  "title": "チャット",
   "new_chat": "新しいチャット",
   "no_rooms": "チャットがありません",
   "no_rooms_desc": "タスクごとに、AI と話すルームが 1 つできます。",
   "pick_room": "ルームを選んでください",
-  "pick_room_hint": "タスクのルームを開くとそのタスクの会話と Run、自由チャットを開くと会話が表示されます。",
+  "pick_room_hint": "タスクのルームを開くと、そのタスクの会話と Run が表示されます。",
   "yesterday": "昨日",
   "untitled": "無題のチャット",
   "terminal": "ターミナル",
@@ -163,5 +162,9 @@
   "approval_file": "ファイル",
   "approval_url": "アドレス",
   "approval_query": "検索語",
-  "approval_raw": "元のリクエストを表示"
+  "approval_raw": "元のリクエストを表示",
+  "chats_count": "チャット {n} 件",
+  "no_chats_desc": "タスクに紐づかない会話はここで行います。",
+  "pick_chat": "チャットを選んでください",
+  "pick_chat_hint": "左からチャットを選ぶか、新しいチャットを始めてください。"
 }

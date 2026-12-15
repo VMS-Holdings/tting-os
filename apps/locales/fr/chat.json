@@ -1,10 +1,9 @@
 {
-  "title": "Discussions",
   "new_chat": "Nouvelle discussion",
   "no_rooms": "Aucune discussion pour l’instant",
   "no_rooms_desc": "Chaque tâche a un salon où vous parlez avec l’IA.",
   "pick_room": "Choisissez un salon",
-  "pick_room_hint": "Ouvrez un salon de tâche pour voir sa discussion et ses Runs, ou une discussion libre.",
+  "pick_room_hint": "Ouvrez un salon de tâche pour voir sa discussion et ses Runs.",
   "yesterday": "Hier",
   "untitled": "Discussion sans titre",
   "terminal": "Terminal",
@@ -163,5 +162,9 @@
   "approval_file": "Fichier",
   "approval_url": "Adresse",
   "approval_query": "Recherche",
-  "approval_raw": "Voir la demande brute"
+  "approval_raw": "Voir la demande brute",
+  "chats_count": "{n, plural, one {# discussion} other {# discussions}}",
+  "no_chats_desc": "Les discussions sans lien avec une tâche se trouvent ici.",
+  "pick_chat": "Choisissez une discussion",
+  "pick_chat_hint": "Choisissez une discussion à gauche ou commencez-en une nouvelle."
 }

@@ -1304,7 +1304,7 @@ impl ChatEngine {
         };
         let route = match task {
             Some(t) => json!({"screen": "rooms", "task": tting_os_base::refs::to_ref(&t)}),
-            None => json!({"screen": "rooms", "session": session_id}),
+            None => json!({"screen": "chats", "session": session_id}),
         };
         // 화면에는 도구의 내부 이름(`mcp__<서버>__`) 대신 무엇을 묻는지 적는다
         let name = tool.rsplit("__").next().unwrap_or(tool);

@@ -331,6 +331,7 @@ export interface ConnectionsResult {
 /** 화면 이동 대상 (검색 결과 · 알림) */
 type RouteTarget =
   | { screen: 'rooms'; task?: string; run?: string; session?: string; seq?: number }
+  | { screen: 'chats'; session?: string; seq?: number }
   | { screen: 'note'; key?: string; ref?: string; date?: string }
   | { screen: 'graph'; key?: string }
   | { screen: string; [k: string]: unknown }
@@ -346,9 +347,11 @@ export interface SearchHit {
 const SEARCH_SECTIONS = ['knowledge', 'tasks', 'runs', 'chats', 'days', 'memos', 'pages'] as const
 export type SearchSection = (typeof SEARCH_SECTIONS)[number]
 
+export type RoomKind = 'task' | 'free' | 'app' | 'run' | 'all'
+
 export interface Session {
   id: string
-  kind: 'app' | 'run' | 'free' | string
+  kind: 'app' | 'run' | 'terminal' | string
   task_id: string | null
   task_ref: string | null
   date: string

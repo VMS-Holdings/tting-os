@@ -1,12 +1,12 @@
 // side navigation: 창 전체 높이. 맨 위 창 단추 자리(macOS) → 오늘 → Explorer 묶음 → Extensions 묶음 → 맨 아래 workspace · 도움말 · 설정.
 import { cn, ErrorLine, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, SidebarItem, SidebarSection } from '@tting-os/ui'
-import { ChevronsUpDown, CircleHelp, ListChecks, Mail, NotebookPen, Plus, Puzzle, Settings, Sun, Users, Waypoints, Zap } from 'lucide-react'
+import { ChevronsUpDown, CircleHelp, ListChecks, Mail, MessageSquare, NotebookPen, Plus, Puzzle, Settings, Sun, Users, Waypoints, Zap } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'
 import { shellAction } from './actions'
 import { useLatest } from './data'
 import { go, type Route, type ScreenId } from './nav'
-import { EXPLORER_HOME, SIDE_EXPLORER, SIDE_EXTENSIONS } from './views'
+import { EXPLORER_HOME, SIDE_EXPLORER, SIDE_EXTENSIONS, sideRoute } from './views'
 import { setWorkspace, setWorkspaces, useWorkspace, useWorkspaces } from './workspace'
 
 type Item = 'today' | (typeof SIDE_EXPLORER)[number] | (typeof SIDE_EXTENSIONS)[number]
@@ -14,6 +14,7 @@ type Item = 'today' | (typeof SIDE_EXPLORER)[number] | (typeof SIDE_EXTENSIONS)[
 const ICONS: Record<Item, React.ReactNode> = {
   today: <Sun />,
   tasks: <ListChecks />,
+  chats: <MessageSquare />,
   note: <NotebookPen />,
   mail: <Mail />,
   people: <Users />,
@@ -29,7 +30,7 @@ export function Sidebar({ route, counts, windowButtons }: { route: Route; counts
   const t = useT()
   const at = SAME_ITEM[route.screen] ?? route.screen
   const item = (s: Item) => (
-    <SidebarItem key={s} icon={ICONS[s]} active={at === s} count={counts[s]} onClick={() => go({ screen: s })} data-testid={`nav-${s}`}>
+    <SidebarItem key={s} icon={ICONS[s]} active={at === s} count={counts[s]} onClick={() => go(sideRoute(s))} data-testid={`nav-${s}`}>
       {t(`shell.nav_${s}`)}
     </SidebarItem>
   )

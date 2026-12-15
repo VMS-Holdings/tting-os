@@ -1,10 +1,9 @@
 {
-  "title": "Chats",
   "new_chat": "New chat",
   "no_rooms": "No chats yet",
   "no_rooms_desc": "Every task gets a room where you talk with AI.",
   "pick_room": "Pick a room",
-  "pick_room_hint": "Open a task room to see its chat and runs, or open a free chat.",
+  "pick_room_hint": "Open a task room to see its chat and runs.",
   "yesterday": "Yesterday",
   "untitled": "Untitled chat",
   "terminal": "Terminal",
@@ -163,5 +162,9 @@
   "approval_file": "File",
   "approval_url": "Address",
   "approval_query": "Search for",
-  "approval_raw": "Show the raw request"
+  "approval_raw": "Show the raw request",
+  "chats_count": "{n, plural, one {# chat} other {# chats}}",
+  "no_chats_desc": "Chats that aren’t tied to a task live here.",
+  "pick_chat": "Pick a chat",
+  "pick_chat_hint": "Pick a chat on the left, or start a new one."
 }
