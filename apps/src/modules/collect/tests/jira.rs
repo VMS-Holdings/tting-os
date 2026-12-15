@@ -1,0 +1,89 @@
+//! Jira 수집기 vs 녹화 MCP 응답: 사이트 → JQL 검색 → `issue` · 담당자 `assigned_to` · 보고자 `from`.
+
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use tting_os_collect::fake::{FakeHttp, FakeMailbox, FakeTokens};
+use tting_os_collect::{CollectEnv, collect_all};
+use tting_os_store::items;
+
+const CONFIG: &str = r#"
+people:
+  - {handle: me, name: 나, me: true, email: me@acme.com}
+  - {handle: bob, name: Bob, email: bob@acme.com}
+vaults:
+  work: {default: true}
+accounts:
+  work_jira: {source: jira, provider: atlassian, method: dcr, vault: work, mcp_url: "https://mcp.atlassian.com/v2/mcp", identity: {id: "acc-me", label: "me@acme.com"}}
+"#;
+
+fn tool(v: &Value) -> Value {
+    let rpc = json!({"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": v.to_string()}]}});
+    json!({"__status": 200, "__body": rpc})
+}
+
+#[tokio::test]
+async fn jira_issues_link_roster() {
+    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let fake = Arc::new(
+        FakeHttp::default()
+            .route(
+                "POST",
+                "\"method\":\"initialize\"",
+                json!({"__status": 200, "__body": {"jsonrpc": "2.0", "id": 0, "result": {}}}),
+            )
+            .route("POST", "notifications/initialized", json!({"__status": 202}))
+            .route(
+                "POST",
+                "\"name\":\"getAccessibleAtlassianResources\"",
+                tool(&json!([{"id": "cloud-1", "url": "https://acme.atlassian.net", "name": "acme", "scopes": ["read:jira-work"]}])),
+            )
+            .route(
+                "POST",
+                "\"name\":\"searchJiraIssuesUsingJql\"",
+                tool(&json!({"issues": [
+                    {"key": "OPS-7", "fields": {
+                        "summary": "배포 점검", "updated": "2026-12-14T10:00:00.000+0900", "created": "2026-12-01T10:00:00.000+0900",
+                        "status": {"name": "진행 중", "statusCategory": {"key": "indeterminate"}},
+                        "assignee": {"accountId": "acc-me", "displayName": "나"},
+                        "reporter": {"accountId": "acc-bob", "emailAddress": "Bob@Acme.com"},
+                        "project": {"name": "운영"}, "issuetype": {"name": "작업"}
+                    }}
+                ], "isLast": true})),
+            ),
+    );
+    let env = CollectEnv {
+        store: db.store.clone(),
+        config: serde_yaml::from_str(CONFIG).unwrap(),
+        http: fake.clone(),
+        tokens: Arc::new(FakeTokens::default().with("work_jira", "atl-token")),
+        mailbox: Arc::new(FakeMailbox::new("")),
+    };
+    let reps = collect_all(&env, Some("jira")).await.unwrap();
+    assert_eq!(reps[0].status, "ok", "{:?}", reps[0].note);
+    let i = items::find_by_source(&db.store, "jira", "cloud-1:OPS-7")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(i.kind, "issue");
+    assert_eq!(i.title.as_deref(), Some("OPS-7 배포 점검"));
+    assert_eq!(
+        i.url.as_deref(),
+        Some("https://acme.atlassian.net/browse/OPS-7")
+    );
+    assert_eq!(i.status.as_deref(), Some("in_progress"));
+    let links = items::links_of(&db.store, &i.id).await.unwrap();
+    assert_eq!(
+        links.iter().filter(|l| l.rel == "assigned_to").count(),
+        1,
+        "나"
+    );
+    assert_eq!(
+        links.iter().filter(|l| l.rel == "from").count(),
+        1,
+        "보고자 bob"
+    );
+    let calls = fake.calls.lock().unwrap().join("\n");
+    assert!(calls.contains("currentUser()"), "{calls}");
+    assert!(calls.contains("\"cloudId\":\"cloud-1\""));
+}

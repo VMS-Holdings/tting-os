@@ -13,6 +13,7 @@ mod github;
 mod gmail;
 pub mod handoff;
 mod imap;
+mod jira;
 mod linear;
 mod notion;
 mod outlook;
@@ -52,6 +53,7 @@ fn collector_for(source: &str) -> Option<Box<dyn Collector>> {
         gmail::SOURCE => Box::new(gmail::Gmail),
         outlook::CALENDAR => Box::new(outlook::OutlookCalendar),
         outlook::MAIL => Box::new(outlook::OutlookMail),
+        jira::SOURCE => Box::new(jira::Jira),
         _ => return None,
     })
 }
