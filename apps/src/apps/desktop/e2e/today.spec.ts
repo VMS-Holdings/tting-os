@@ -94,10 +94,6 @@ test('a first run shows four steps, follows what is really done, and closes for 
   // 칸에서 연 설정도 Esc 로 돌아온다 (초점이 가려진 칸에 남지 않는다)
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/today$/)
-  await start.locator('[data-step="folder"]').getByRole('button', { name: 'Pick a folder' }).click()
-  await expect(page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio', { name: 'Explorer' })).toBeChecked()
-  await page.getByTestId('nav-today').click()
-
   await start.locator('[data-step="task"]').getByRole('button', { name: 'Write' }).click()
   const title = today(page).getByTestId('composer-title')
   await expect(title).toBeFocused()
@@ -106,6 +102,18 @@ test('a first run shows four steps, follows what is really done, and closes for 
   await expect(start).toContainText('2 / 4')
   await expect(start.locator('[data-step="task"]')).toHaveAttribute('data-done', 'true')
   await expect(today(page).getByTestId('today-todo')).toContainText('Draft the launch plan')
+
+  // 작업 폴더 단계는 오늘 화면에 있는 채로 「새 프로젝트」 창을 열고, 만들면 끝난다
+  await start.locator('[data-step="folder"]').getByRole('button', { name: 'Pick a folder' }).click()
+  const project = page.getByTestId('new-project-dialog')
+  await expect(page).toHaveURL(/#\/today$/)
+  await project.getByRole('radio', { name: 'Empty project' }).click()
+  await project.getByLabel('Name').fill('launch')
+  await project.getByRole('button', { name: 'Create' }).click()
+  await expect(project).toHaveCount(0)
+  await expect(page).toHaveURL(/#\/today$/)
+  await expect(start).toContainText('3 / 4')
+  await expect(start.locator('[data-step="folder"]')).toHaveAttribute('data-done', 'true')
 
   await start.getByRole('button', { name: 'Close Get started' }).click()
   await expect(start).toHaveCount(0)
