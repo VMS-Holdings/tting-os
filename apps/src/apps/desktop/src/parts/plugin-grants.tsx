@@ -43,7 +43,7 @@ export function PluginAskDialog() {
   )
 }
 
-/** Settings → 플러그인: 범위 · 동작 · 네트워크마다 허용 / 거절 (사람이 누르는 동작은 화면에서만 / 거절) */
+/** 플러그인 화면의 플러그인 설정: 범위 · 동작 · 네트워크마다 허용 / 거절 (사람이 누르는 동작은 화면에서만 / 거절) */
 export function PluginGrants({ id }: { id: string }) {
   const t = useT()
   const list = useLatest('plugins.permissions', { id }, { scopes: ['plugins'] })

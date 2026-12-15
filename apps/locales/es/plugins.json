@@ -80,12 +80,8 @@
   "settings_auto_update": "Actualizar complementos automáticamente",
   "settings_auto_update_hint": "Se comprueba una vez al día. Las actualizaciones que piden más permisos esperan tu aprobación.",
   "settings_repo": "Repositorio de complementos",
-  "open_screen": "Abrir complementos",
-  "settings_none": "Aún no hay complementos instalados.",
   "auto_update": "Actualizar automáticamente",
   "version_line": "Versión {version}",
-  "mcp_command": "Añadir a Claude Code",
-  "mcp_command_hint": "Ejecútalo una vez en una terminal. Seguirá funcionando después de las actualizaciones.",
   "setting_default": "Predeterminado",
   "secret_set": "Guardado",
   "secret_unset": "Sin configurar",
@@ -103,7 +99,7 @@
   "view.from": "{name} ({plugin})",
   "ask.title": "{name} quiere usar: {scope}",
   "ask.reason": "Motivo indicado por el complemento: {reason}",
-  "ask.hint": "Si lo permites, puedes retirarlo cuando quieras en Ajustes → Complementos.",
+  "ask.hint": "Si lo permites, puedes retirarlo cuando quieras en los ajustes de ese complemento, en Complementos.",
   "grant.title": "Permisos",
   "grant.hint": "Permite o deniega cada cosa que pidió este complemento. Terminar, eliminar, iniciar ejecuciones y enviar resultados solo funcionan desde su pantalla.",
   "grant.allow": "Permitir",
@@ -141,5 +137,10 @@
   "scope.schedules_save": "Guardar ejecuciones programadas",
   "superseded": "Ahora es parte de la app",
   "superseded_note": "Las carpetas ahora están integradas en Explorer y tus carpetas se trajeron. Puedes quitar este plugin.",
-  "superseded_open": "Abrir Explorer"
+  "superseded_open": "Abrir Explorer",
+  "source_settings": "Canal y actualizaciones",
+  "scope.jobs_save": "Guardar prompts programados",
+  "scope.jobs_run_now": "Ejecutar ahora un prompt programado",
+  "scope.runs_start_many": "Iniciar runs para varias tareas",
+  "scope.settings_set_loop": "Cambiar la frecuencia de los ciclos del sistema"
 }

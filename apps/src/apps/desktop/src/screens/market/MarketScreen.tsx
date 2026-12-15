@@ -1,4 +1,4 @@
-// Marketplace: 홈 · 검색 · 상세 · 내 상품. 상품 이름 · 설명은 tting 이 준 언어 그대로, 고정 문구만 t().
+// Marketplace: 홈 · 검색 · 상세 · 내 상품. 상품 이름 · 설명은 tting 이 준 언어 그대로, 고정 문구만 t(). tting 에서 실행하기는 머리의 「실행 설정」에서 켜고 끈다.
 import {
   AlertDialog,
   Avatar,
@@ -11,16 +11,21 @@ import {
   EmptyState,
   ErrorLine,
   FilterChip,
+  IconButton,
   Input,
   ListRow,
   Markdown,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   ScrollArea,
   Section,
   Segmented,
   SkeletonList,
+  Switch,
   toast,
 } from '@tting-os/ui'
-import { ArrowLeft, PackageOpen, Search, Store } from 'lucide-react'
+import { ArrowLeft, PackageOpen, Search, SlidersHorizontal, Store } from 'lucide-react'
 import * as React from 'react'
 import { ScreenHeader } from '../../parts/screen-header'
 import { fixtureMode, openUrl, revealPath } from '../../api'
@@ -29,7 +34,8 @@ import { ago, getLang, tKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
 import { PluginSections } from '../plugins/sections'
-import { useSettings } from '../settings/useSettings'
+import { SettingsRow } from '../settings/parts'
+import { useSetter, useSettings } from '../settings/useSettings'
 
 type Tab = 'home' | 'search' | 'mine'
 const TABS: Tab[] = ['home', 'search', 'mine']
@@ -68,6 +74,7 @@ export default function MarketScreen({ route, active }: ScreenProps) {
                 {t('market.sign_in')}
               </Button>
             )}
+            <RunSettings />
             <PluginSections at="market" />
           </>
         }
@@ -100,6 +107,27 @@ export default function MarketScreen({ route, active }: ScreenProps) {
         )}
       </ScrollArea>
     </div>
+  )
+}
+
+/** tting 에서 실행하기를 켜고 끈다 (설정의 마켓플레이스 메뉴에 있던 것) */
+function RunSettings() {
+  const t = useT()
+  const { data, busy, set } = useSetter()
+  if (!data) return null
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <IconButton label={t('market.run_settings')} data-testid="market-run-settings">
+          <SlidersHorizontal />
+        </IconButton>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-popover p-0">
+        <SettingsRow htmlFor="cloud-runs" label={t('market.cloud_runs')} hint={t('market.cloud_runs_hint')}>
+          <Switch id="cloud-runs" checked={data.tting.cloud_runs} disabled={busy} onCheckedChange={(v) => void set('tting.cloud_runs', v)} />
+        </SettingsRow>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -270,7 +298,8 @@ function SearchTab({ active, initialCategory }: { active: boolean; initialCatego
 
 function Detail({ skuId, active, onSignIn }: { skuId: string; active: boolean; onSignIn: () => void }) {
   const t = useT()
-  const d = useLatest('market.detail', { sku_id: skuId }, { active, scopes: SCOPES })
+  const d = useLatest('market.detail', { sku_id: skuId }, { active, scopes: [...SCOPES, 'settings'] })
+  const turning = useSetter()
   const [confirm, setConfirm] = React.useState(false)
   const [choices, setChoices] = React.useState<{ workflow_id: string; name: string }[] | null>(null)
   const [busy, setBusy] = React.useState(false)
@@ -332,7 +361,14 @@ function Detail({ skuId, active, onSignIn }: { skuId: string; active: boolean; o
           {t('market.open_in_tting')}
         </Button>
       </div>
-      {x.signed_in && x.cloud_runnable && !x.cloud_runs ? <p className="text-meta text-ink2">{t('market.cloud_runs_off')}</p> : null}
+      {x.signed_in && x.cloud_runnable && !x.cloud_runs ? (
+        <p className="flex flex-wrap items-center gap-2 text-meta text-ink2">
+          {t('market.cloud_runs_off')}
+          <Button size="sm" disabled={turning.busy} onClick={() => void turning.set('tting.cloud_runs', true).then((r) => r && d.reload())} data-testid="cloud-runs-on">
+            {t('market.cloud_runs_turn_on')}
+          </Button>
+        </p>
+      ) : null}
       {s.description ? <Markdown onLink={(h) => void openUrl(h)}>{s.description}</Markdown> : <p className="text-sub text-ink2">{s.summary}</p>}
       <Section title={t('market.requirements')} count={x.requirements.length}>
         {x.requirements.map((r, i) => (

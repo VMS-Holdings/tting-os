@@ -115,7 +115,7 @@ function liveWork(workspace: string | undefined): LiveItem[] {
   }))
   if (!EMPTY) {
     items.push({ kind: 'collect', state: 'working', title: 'Notion', model: null, at: iso(3), run: null, route: { screen: 'graph' } })
-    items.push({ kind: 'job', state: 'working', title: 'Morning summary', model: 'claude-haiku-5-5', at: iso(1), run: null, route: { screen: 'settings', tab: 'batch' } })
+    items.push({ kind: 'job', state: 'working', title: 'Morning summary', model: 'claude-haiku-5-5', at: iso(1), run: null, route: { screen: 'trigger', tab: 'scheduler' } })
   }
   return items.sort((a, b) => b.at.localeCompare(a.at))
 }

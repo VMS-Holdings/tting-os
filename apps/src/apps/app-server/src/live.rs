@@ -86,7 +86,7 @@ pub(crate) async fn live(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult
             "job",
             &j["title"],
             &j,
-            json!({"screen": "settings", "tab": "batch"}),
+            json!({"screen": "trigger", "tab": "scheduler"}),
         ));
     }
     for m in tting_os_market::running(ctx).await? {

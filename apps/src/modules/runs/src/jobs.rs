@@ -434,7 +434,7 @@ async fn finish(
             level,
             key,
             vars,
-            Some(json!({"screen": "settings", "tab": "batch"})),
+            Some(json!({"screen": "trigger", "tab": "scheduler"})),
         );
     }
     Ok(())

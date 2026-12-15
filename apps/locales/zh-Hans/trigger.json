@@ -71,5 +71,6 @@
   "every_hours_label": "每 {n} 小时",
   "cron_label": "cron {expr}",
   "weekdays_weekend": "周末",
-  "next_at": "下次 {when}"
+  "next_at": "下次 {when}",
+  "batch_alias": "批处理"
 }

@@ -1,8 +1,8 @@
-// 설정 → 계정(tting 로그인 · API 주소) · Marketplace. 토큰은 화면에 오지 않는다.
+// 설정 → 계정(tting 로그인 · API 주소). 토큰은 화면에 오지 않는다.
 import * as React from 'react'
-import { Button, Dot, Input, Switch, toast } from '@tting-os/ui'
+import { Button, Dot, Input, toast } from '@tting-os/ui'
 import { fixtureMode, openUrl } from '../../api'
-import { type MsgKey, useT } from '../../i18n'
+import { useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { useSetter } from './useSettings'
@@ -61,26 +61,6 @@ export function AccountPage() {
             {t('common.save')}
           </Button>
         </SettingsRow>
-      </SettingsSection>
-    </SettingsPage>
-  )
-}
-
-export function MarketplacePage() {
-  const t = useT()
-  const { data, busy, set } = useSetter()
-  if (!data) return null
-  const rows: { path: string; id: string; on: boolean; label: MsgKey; hint: MsgKey }[] = [
-    { path: 'tting.cloud_runs', id: 'cloud-runs', on: data.tting.cloud_runs, label: 'settings.marketplace.cloud_runs', hint: 'settings.marketplace.cloud_runs_hint' },
-  ]
-  return (
-    <SettingsPage title={t('settings.menu.marketplace')} description={t('settings.menu_desc.marketplace')}>
-      <SettingsSection>
-        {rows.map((r) => (
-          <SettingsRow key={r.path} htmlFor={r.id} label={t(r.label)} hint={t(r.hint)}>
-            <Switch id={r.id} checked={r.on} disabled={busy} onCheckedChange={(v) => void set(r.path, v)} />
-          </SettingsRow>
-        ))}
       </SettingsSection>
     </SettingsPage>
   )

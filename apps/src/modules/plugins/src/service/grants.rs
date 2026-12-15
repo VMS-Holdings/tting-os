@@ -112,7 +112,7 @@ impl PluginService {
         );
     }
 
-    /// Settings 의 플러그인 권한 목록.
+    /// 플러그인 화면의 그 플러그인 권한 목록.
     pub async fn permissions(&self, id: &str) -> AppResult<Value> {
         let (dir, m, _) =
             state::current_dir(&self.ctx.paths, id).ok_or_else(|| not_installed(id))?;

@@ -100,7 +100,16 @@ const SCOPES: [(&str, &[&str]); 15] = [
     ),
     ("people:write", &["app.person_group", "app.person_id"]),
     ("models:read", &["agents.overview", "agents.work"]),
-    ("automations:read", &["schedules.list", "watch.list"]),
+    (
+        "automations:read",
+        &[
+            "schedules.list",
+            "watch.list",
+            "jobs.list",
+            "jobs.history",
+            "settings.loops",
+        ],
+    ),
     (
         "automations:write",
         &[
@@ -108,12 +117,13 @@ const SCOPES: [(&str, &[&str]); 15] = [
             "watch.add",
             "watch.set",
             "watch.check_now",
+            "jobs.delete",
         ],
     ),
 ];
 
 /// 사람이 눌러야 하는 동작. 화면(iframe)에서 시작된 요청만 통과한다 (b01 §1-2).
-pub const ACTIONS: [&str; 8] = [
+pub const ACTIONS: [&str; 12] = [
     "app.finish",
     "app.delete",
     "runs.start",
@@ -122,6 +132,10 @@ pub const ACTIONS: [&str; 8] = [
     "note.purge",
     "note.empty_trash",
     "schedules.save",
+    "jobs.save",
+    "jobs.run_now",
+    "runs.start_many",
+    "settings.set_loop",
 ];
 
 /// 설치만으로는 열리지 않고 처음 쓸 때 사용자가 승인하는 범위.
@@ -240,7 +254,7 @@ pub fn event_scope(kind: &str, changed_scope: Option<&str>) -> Option<&'static s
         ("changed", Some("people")) => Some("people:read"),
         ("changed", Some("knowledge")) => Some("memory:read"),
         ("changed", Some("agents" | "settings" | "skills")) => Some("models:read"),
-        ("changed", Some("schedules" | "watch")) => Some("automations:read"),
+        ("changed", Some("schedules" | "watch" | "jobs")) => Some("automations:read"),
         _ => None,
     }
 }
@@ -306,6 +320,10 @@ mod tests {
         assert_eq!(event_scope("changed", Some("note")), Some("notes:read"));
         assert_eq!(
             event_scope("changed", Some("watch")),
+            Some("automations:read")
+        );
+        assert_eq!(
+            event_scope("changed", Some("jobs")),
             Some("automations:read")
         );
         assert_eq!(event_scope("changed", Some("accounts")), Some("today:read"));

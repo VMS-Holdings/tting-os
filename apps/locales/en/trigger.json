@@ -71,5 +71,6 @@
   "every_hours_label": "Every {n} h",
   "cron_label": "cron {expr}",
   "weekdays_weekend": "Weekends",
-  "next_at": "Next {when}"
+  "next_at": "Next {when}",
+  "batch_alias": "Batch"
 }

@@ -28,6 +28,9 @@ export const JUMPS: Jump[] = [
   view('explorer', { screen: 'explorer' }, ['explorer.archive', 'explorer.kind_folder']),
   ...EXPLORER_SCREENS.map((s): Jump => ({ id: s, route: { screen: s }, label: `shell.nav_${s}`, group: 'screen' })),
   { id: 'market', route: { screen: 'market' }, label: 'shell.nav_market', group: 'screen' },
+  // 설정에서 옮겨 온 것: 예약(옛 「배치」) · 주기 작업
+  { id: 'schedules', route: { screen: 'trigger', tab: 'scheduler' }, label: 'trigger.scheduler', also: ['shell.nav_trigger', 'trigger.batch_alias', 'batch.schedules', 'batch.jobs'], group: 'screen' },
+  { id: 'loops', route: { screen: 'trigger', tab: 'loops' }, label: 'batch.loops', also: ['shell.nav_trigger'], group: 'screen' },
   { id: 'docs', route: { screen: 'help', tab: 'docs' }, label: 'shell.nav_docs', group: 'screen' },
   { id: 'help', route: { screen: 'help' }, label: 'shell.nav_help', key: '⌘/', group: 'screen' },
   { id: 'settings', route: { screen: 'settings' }, label: 'shell.nav_settings', key: '⌘,', group: 'screen' },

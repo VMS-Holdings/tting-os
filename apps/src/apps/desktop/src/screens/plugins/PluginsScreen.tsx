@@ -1,4 +1,4 @@
-// 플러그인 화면: 플러그인 · 스킬 전환, 묶음별 두 열 격자, 칸을 누르면 상세(route.key).
+// 플러그인 화면: 플러그인 · 스킬 전환, 묶음별 두 열 격자, 칸을 누르면 상세(route.key). 받는 곳 설정은 머리의 단추, 플러그인별 설정은 상세에 있다.
 import {
   AlertDialog,
   Badge,
@@ -30,6 +30,7 @@ import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
 import { PermissionList, usePluginActions } from './actions'
 import { type Entry, mergeEntries } from './model'
+import { PluginSettings, SourceSettings } from './PluginSettings'
 import { PluginSections } from './sections'
 
 const CATEGORIES = ['builtin', 'productivity', 'communication', 'developer', 'other'] as const
@@ -78,6 +79,7 @@ export default function PluginsScreen({ route, active }: ScreenProps) {
               <IconButton label={t('plugins.refresh')} onClick={() => void refresh()} disabled={refreshing}>
                 <RefreshCw className={cn(refreshing && 'animate-spin')} />
               </IconButton>
+              <SourceSettings />
               <PluginSections at="plugins" />
             </>
           )
@@ -94,7 +96,7 @@ export default function PluginsScreen({ route, active }: ScreenProps) {
         }
       />
       {selected && detail ? (
-        <PluginDetail entry={selected} actions={actions} repo={catalog.data?.registry.repo} />
+        <PluginDetail entry={selected} actions={actions} repo={catalog.data?.registry.repo} onSaved={list.reload} />
       ) : (
         <ScrollArea className="flex-1">
           <div className="mx-auto flex w-full max-w-page-wide flex-col gap-5 px-6 py-6">
@@ -212,7 +214,7 @@ function PluginCard({ entry, actions }: { entry: Entry; actions: ReturnType<type
   )
 }
 
-function PluginDetail({ entry, actions, repo }: { entry: Entry; actions: ReturnType<typeof usePluginActions>; repo?: string }) {
+function PluginDetail({ entry, actions, repo, onSaved }: { entry: Entry; actions: ReturnType<typeof usePluginActions>; repo?: string; onSaved: () => void }) {
   const t = useT()
   const p = entry.installed
   const [confirmRemove, setConfirmRemove] = React.useState(false)
@@ -245,9 +247,6 @@ function PluginDetail({ entry, actions, repo }: { entry: Entry; actions: ReturnT
                     {t('plugins.update_to', { version: latest ?? '' })}
                   </Button>
                 ) : null}
-                <Button size="sm" onClick={() => go({ screen: 'settings', tab: 'plugins' })}>
-                  {t('plugins.settings')}
-                </Button>
                 {p.superseded ? null : (
                   <Switch checked={!!p.enabled} disabled={busy || p.dev} onCheckedChange={(on) => void actions.toggle(entry.id, on)} aria-label={t('plugins.enabled')} />
                 )}
@@ -282,6 +281,14 @@ function PluginDetail({ entry, actions, repo }: { entry: Entry; actions: ReturnT
           </Banner>
         ) : null}
         {p?.error ? <ErrorLine>{p.error}</ErrorLine> : null}
+
+        {p && !p.builtin && !p.broken ? (
+          <Section title={t('plugins.settings')}>
+            <div data-testid="plugin-settings">
+              <PluginSettings p={p} onSaved={onSaved} />
+            </div>
+          </Section>
+        ) : null}
 
         <Section title={t('plugins.section_screens')} count={screens.length}>
           {screens.length ? (

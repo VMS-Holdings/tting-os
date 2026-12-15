@@ -100,7 +100,7 @@
   "error.market_run_pack_exhausted": "All runs you bought are used up. Buy the item again in tting.",
   "error.market_ai_consent_required": "Allow AI processing in tting settings, then run again.",
   "error.market_taken_down": "This item was taken down and can no longer run.",
-  "error.market_cloud_runs_off": "Running items in tting is off in Settings → Marketplace.",
+  "error.market_cloud_runs_off": "Running in tting is turned off. Turn it on under Run settings at the top of Marketplace.",
   "error.market_run_needs_confirm": "Running in tting uses points, so it needs your approval.",
   "error.market_not_runnable": "This item cannot run in tting from here. Open it in tting.",
   "notice.market_run_done": "{name} finished in tting. The result is saved.",

@@ -1,4 +1,4 @@
-// Trigger: Watch (WAIT · PAUSE · DONE) 와 Scheduler (예약 Run — 목록 · 편집 창은 schedules.tsx)
+// 자동화: 지켜보기 (WAIT · PAUSE · DONE) · 예약(예약 Run + 예약 프롬프트 작업, 여러 할 일에 한 번에 맡기기) · 주기 작업(시스템이 도는 간격)
 import {
   AlertDialog,
   Badge,
@@ -27,7 +27,7 @@ import {
   TabsTrigger,
   toast,
 } from '@tting-os/ui'
-import { Eye, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
+import { Eye, ListChecks, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
 import * as React from 'react'
 import { ScreenHeader } from '../../parts/screen-header'
 import type { Schedule, WatchWithTask } from '../../api-types'
@@ -35,6 +35,9 @@ import { ago, hhmm, useT } from '../../i18n'
 import { sourceName } from '../../parts/task'
 import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps, taskRoute } from '../../shell/nav'
+import { BulkDialog } from './bulk'
+import { JobsSection } from './jobs'
+import { LoopsSection } from './loops'
 import { ScheduleDialog, ScheduleList, useSchedules } from './schedules'
 
 const TASK_REF_EXAMPLE = '#T1003'
@@ -44,11 +47,12 @@ const STATES = ['wait', 'pause', 'done'] as const
 
 export default function TriggerScreen({ route, active }: ScreenProps) {
   const t = useT()
-  const tab = route.tab === 'scheduler' ? 'scheduler' : 'watch'
+  const tab = route.tab === 'scheduler' || route.tab === 'loops' ? route.tab : 'watch'
   const watches = useLatest('watch.list', {}, { active, scopes: ['watch'] })
   const schedules = useSchedules(active)
   const [adding, setAdding] = React.useState(false)
   const [editing, setEditing] = React.useState<Partial<Schedule> | null>(null)
+  const [bulk, setBulk] = React.useState(false)
   return (
     <Tabs value={tab} onValueChange={(v) => go({ screen: 'trigger', tab: v })} className="flex h-full min-h-0 flex-col">
       <ScreenHeader
@@ -60,12 +64,18 @@ export default function TriggerScreen({ route, active }: ScreenProps) {
               <Plus />
               {t('trigger.add_watch')}
             </Button>
-          ) : (
-            <Button onClick={() => setEditing({})} data-testid="new-schedule">
-              <Plus />
-              {t('trigger.new_schedule')}
-            </Button>
-          )
+          ) : tab === 'scheduler' ? (
+            <>
+              <Button variant="ghost" onClick={() => setBulk(true)} data-testid="bulk-open">
+                <ListChecks />
+                {t('batch.bulk')}
+              </Button>
+              <Button onClick={() => setEditing({})} data-testid="new-schedule">
+                <Plus />
+                {t('trigger.new_schedule')}
+              </Button>
+            </>
+          ) : undefined
         }
         tabs={
           <TabsList>
@@ -75,6 +85,7 @@ export default function TriggerScreen({ route, active }: ScreenProps) {
             <TabsTrigger value="scheduler" count={schedules.data?.items.length}>
               {t('trigger.scheduler')}
             </TabsTrigger>
+            <TabsTrigger value="loops">{t('batch.loops')}</TabsTrigger>
           </TabsList>
         }
       />
@@ -116,12 +127,19 @@ export default function TriggerScreen({ route, active }: ScreenProps) {
               </div>
             )}
           </TabsContent>
-          <TabsContent value="scheduler">
-            <ScheduleList q={schedules} active={active} onEdit={setEditing} />
+          <TabsContent value="scheduler" className="flex flex-col gap-6">
+            <Section title={t('batch.schedules')} actions={<span className="text-meta text-ink2">{t('batch.schedules_hint')}</span>}>
+              <ScheduleList q={schedules} active={active} onEdit={setEditing} />
+            </Section>
+            <JobsSection active={active && tab === 'scheduler'} />
+          </TabsContent>
+          <TabsContent value="loops">
+            <LoopsSection />
           </TabsContent>
         </div>
       </ScrollArea>
       {adding ? <AddWatchDialog onClose={() => setAdding(false)} onAdded={watches.reload} /> : null}
+      {bulk ? <BulkDialog onClose={() => setBulk(false)} /> : null}
       {editing ? <ScheduleDialog initial={editing} active={active} onClose={() => setEditing(null)} onSaved={schedules.reload} /> : null}
     </Tabs>
   )

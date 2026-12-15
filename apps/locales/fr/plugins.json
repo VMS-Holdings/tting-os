@@ -80,12 +80,8 @@
   "settings_auto_update": "Mettre à jour les extensions automatiquement",
   "settings_auto_update_hint": "Vérifié une fois par jour. Les mises à jour qui demandent davantage d’autorisations attendent votre accord.",
   "settings_repo": "Dépôt d’extensions",
-  "open_screen": "Ouvrir les extensions",
-  "settings_none": "Aucune extension installée pour l’instant.",
   "auto_update": "Mettre à jour automatiquement",
   "version_line": "Version {version}",
-  "mcp_command": "Ajouter à Claude Code",
-  "mcp_command_hint": "Exécutez cette commande une seule fois dans un terminal. Elle reste valable après les mises à jour.",
   "setting_default": "Par défaut",
   "secret_set": "Enregistré",
   "secret_unset": "Non défini",
@@ -103,7 +99,7 @@
   "view.from": "{name} ({plugin})",
   "ask.title": "{name} veut utiliser : {scope}",
   "ask.reason": "Raison donnée par le plugin : {reason}",
-  "ask.hint": "Si vous l’autorisez, vous pourrez le retirer à tout moment dans Réglages → Plugins.",
+  "ask.hint": "Si vous l’autorisez, vous pourrez le retirer à tout moment dans les réglages de ce plugin, dans Plugins.",
   "grant.title": "Autorisations",
   "grant.hint": "Autorisez ou refusez chaque élément demandé par ce plugin. Terminer, supprimer, lancer des Runs et envoyer des sorties ne fonctionnent que depuis l’écran du plugin.",
   "grant.allow": "Autoriser",
@@ -141,5 +137,10 @@
   "scope.schedules_save": "Enregistrer des Runs planifiés",
   "superseded": "Intégré à l'application",
   "superseded_note": "Les dossiers sont désormais intégrés à Explorer et vos dossiers ont été repris. Vous pouvez retirer ce plugin.",
-  "superseded_open": "Ouvrir Explorer"
+  "superseded_open": "Ouvrir Explorer",
+  "source_settings": "Canal et mises à jour",
+  "scope.jobs_save": "Enregistrer les prompts planifiés",
+  "scope.jobs_run_now": "Lancer maintenant un prompt planifié",
+  "scope.runs_start_many": "Lancer des runs pour plusieurs tâches",
+  "scope.settings_set_loop": "Changer la fréquence des cycles système"
 }
