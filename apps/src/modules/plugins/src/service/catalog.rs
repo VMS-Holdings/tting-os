@@ -149,12 +149,27 @@ impl PluginService {
         p: &'a RegPlugin,
         want: Option<&str>,
     ) -> AppResult<(&'a registry::RegVersion, &'a Asset)> {
-        registry::pick(p, &self.platform, &self.app_version, self.beta(), want).ok_or_else(|| {
-            AppError::not_found(format!("{} has no build for {}", p.id, self.platform)).with_key(
-                "server.error.plugin_no_asset",
-                vars(&[("id", &p.id), ("platform", &self.platform)]),
-            )
+        let app = self.app_version.as_deref();
+        registry::pick(p, &self.platform, app, self.beta(), want).ok_or_else(|| {
+            match self.needs_app(p, want) {
+                Some(min) => AppError::not_found(format!("{} needs app {min}", p.id)).with_key(
+                    "server.error.plugin_needs_app",
+                    vars(&[("id", &p.id), ("version", &min)]),
+                ),
+                None => AppError::not_found(format!("{} has no build for {}", p.id, self.platform))
+                    .with_key(
+                        "server.error.plugin_no_asset",
+                        vars(&[("id", &p.id), ("platform", &self.platform)]),
+                    ),
+            }
         })
+    }
+
+    /// 앱이 낮아서만 못 까는 판이면 그 판의 최소 앱 버전.
+    fn needs_app(&self, p: &RegPlugin, want: Option<&str>) -> Option<String> {
+        self.app_version.as_ref()?;
+        let (v, _) = registry::pick(p, &self.platform, None, self.beta(), want)?;
+        v.min_app_version.clone()
     }
 
     /// 레지스트리 카탈로그 + 설치 상태 (`plugins.catalog`).
@@ -176,7 +191,21 @@ impl PluginService {
             .iter()
             .filter(|p| p.channel != "beta" || self.beta())
             .map(|p| {
-                let best = registry::pick(p, &self.platform, &self.app_version, self.beta(), None);
+                let best = registry::pick(
+                    p,
+                    &self.platform,
+                    self.app_version.as_deref(),
+                    self.beta(),
+                    None,
+                );
+                let needs_app = best.is_none().then(|| self.needs_app(p, None)).flatten();
+                let unavailable = best.is_none().then(|| {
+                    if needs_app.is_some() {
+                        "app_version"
+                    } else {
+                        "platform"
+                    }
+                });
                 let platforms: Vec<&String> = p
                     .versions
                     .iter()
@@ -199,6 +228,8 @@ impl PluginService {
                     "latest": best.map(|(v, _)| v.version.clone()),
                     "size": best.map(|(_, a)| a.size),
                     "available": best.is_some(),
+                    "unavailable": unavailable,
+                    "min_app_version": needs_app,
                     "platforms": platforms,
                     "installed": st.get(&p.id).and_then(|s| s.version.clone()),
                 })

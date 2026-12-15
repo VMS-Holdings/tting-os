@@ -76,6 +76,7 @@
   "error.plugin_manifest_invalid": "플러그인 설명(plugin.json)이 올바르지 않아요: {reason}",
   "error.plugin_not_in_registry": "{id} 는 플러그인 목록에 없어요.",
   "error.plugin_no_asset": "{id} 는 이 컴퓨터({platform})용 버전이 없어요.",
+  "error.plugin_needs_app": "{id} 는 tting-os {version} 이상이 필요해요. 앱을 먼저 업데이트하세요.",
   "error.plugin_delisted": "{id} 는 더 이상 배포되지 않아요.",
   "error.plugin_builtin": "{id} 는 앱에 들어 있어 설치하거나 지울 수 없어요.",
   "error.plugin_dev": "{id} 는 개발 폴더에서 돌고 있어 여기서 설치 · 업데이트할 수 없어요.",

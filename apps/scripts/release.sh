@@ -3,8 +3,7 @@
 #   bash apps/scripts/release.sh            # 다음 번호로 빌드 · 태그 · 릴리스
 #   bash apps/scripts/release.sh --dry-run  # 빌드만 하고 올리지 않는다
 # 조건: origin/main 과 같은 깨끗한 main, 업데이터 서명 키 .keys/updater.key (git 무시, TTING_OS_UPDATER_KEY 로 바꿀 수 있다).
-# 서명: 키체인에 "tting-os local signing" 인증서가 있으면 그걸로(서명이 안 바뀌어 업데이트 뒤 키체인 허락 창이 안 뜬다), 없으면 ad-hoc(-).
-# Developer ID 가 생기면 APPLE_SIGNING_IDENTITY · APPLE_API_ISSUER · APPLE_API_KEY · APPLE_API_KEY_PATH 를 주면 Tauri 가 서명 · 공증한다.
+# 코드 서명은 ad-hoc(-) 하나다(Apple Silicon 실행 요건). 키체인을 건드리는 단계는 두지 않는다. 업데이터 서명은 파일 키(minisign)다.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 apps="$(cd "$here/.." && pwd)"
@@ -41,12 +40,8 @@ bash "$apps/scripts/lindera/fetch.sh"
 export TTING_OS_VERSION="$ver"
 export TAURI_SIGNING_PRIVATE_KEY="$(cat "$key")"
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
-local_id="tting-os local signing"
-if [ -z "${APPLE_SIGNING_IDENTITY:-}" ] && security find-identity -v -p codesigning | grep -q "\"$local_id\""; then
-  APPLE_SIGNING_IDENTITY="$local_id"
-fi
-export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
-echo "signing identity: $APPLE_SIGNING_IDENTITY"
+export APPLE_SIGNING_IDENTITY="-"
+unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
 (cd "$apps/src/apps/desktop" && pnpm tauri build --target aarch64-apple-darwin \
   --config src-tauri/tauri.bundle.conf.json --config "{\"version\":\"$ver\"}" --bundles app,dmg)
 
@@ -67,11 +62,9 @@ grep -q "mecab-ipadic" "$app/Contents/Resources/licenses/THIRD-PARTY-NOTICES.txt
   || { echo "bundle has no third-party notices" >&2; exit 1; }
 codesign --verify --deep --strict "$app" || { echo "codesign verification failed" >&2; exit 1; }
 codesign -dv "$app" 2>&1 | grep -E '^(Signature|Authority|TeamIdentifier)=' | head -3
-if [ "$APPLE_SIGNING_IDENTITY" != "-" ]; then
-  for f in "$app"/Contents/MacOS/*; do
-    codesign -dr - "$f" 2>&1 | grep -q "certificate leaf" || { echo "$f is not signed with $APPLE_SIGNING_IDENTITY" >&2; exit 1; }
-  done
-fi
+for f in "$app"/Contents/MacOS/*; do
+  codesign -dvv "$f" 2>&1 | grep -q '^Signature=adhoc' || { echo "$f is not ad-hoc signed" >&2; exit 1; }
+done
 langs="$(jq -r '.required | join(",")' "$apps/locales/languages.json")"
 got_langs="$(plutil -extract CFBundleLocalizations json -o - "$app/Contents/Info.plist" | jq -r 'join(",")')"
 [ "$got_langs" = "$langs" ] || { echo "CFBundleLocalizations $got_langs != $langs" >&2; exit 1; }
