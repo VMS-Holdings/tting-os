@@ -11,13 +11,19 @@
   "contributes": {
     "views": [
       { "slot": "tasks.view", "id": "list", "label": "$t:tasks.list", "icon": "list", "entry": "ui/index.html", "order": 10 },
-      { "slot": "tasks.view", "id": "board", "label": "$t:tasks.board", "icon": "board", "entry": "ui/index.html", "order": 20 }
+      { "slot": "tasks.view", "id": "board", "label": "$t:tasks.board", "icon": "board", "entry": "ui/index.html", "order": 20 },
+      { "slot": "today.view", "id": "today", "label": "$t:shell.nav_today", "icon": "today", "entry": "ui/index.html", "order": 10 },
+      { "slot": "people.view", "id": "people", "label": "$t:shell.nav_people", "icon": "people", "entry": "ui/index.html", "order": 10 }
     ]
   },
   "permissions": {
     "network": [],
     "filesystem": [],
     "run": [],
-    "app": ["tasks:read", "tasks:write", "app.finish", "app.delete"]
+    "app": [
+      "tasks:read", "tasks:write", "chat:read", "chat:write", "memory:read", "memory:write",
+      "people:read", "people:write", "models:read",
+      "app.finish", "app.delete", "chat.send"
+    ]
   }
 }

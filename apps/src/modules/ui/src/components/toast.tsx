@@ -52,9 +52,21 @@ export interface ToastOptions {
   duration?: number
 }
 
+type ToastSink = (text: string, level: ToastLevel) => void
+let sink: ToastSink | null = null
+
+/** 글자만 있는 토스트를 다른 곳(플러그인 칸 → 셸)으로 보낸다. 누를 수 있는 토스트는 여기서 그린다 */
+export function sendToastsTo(s: ToastSink | null): void {
+  sink = s
+}
+
 /** 토스트 띄우기. 되돌리기 토스트는 action 에 undo 를 준다. */
 export function toast(text: React.ReactNode, opts: ToastOptions = {}): string | number {
   const level = opts.level ?? 'info'
+  if (sink && typeof text === 'string' && !opts.onClick && !opts.action && !opts.description) {
+    sink(text, level)
+    return ''
+  }
   // 누르면 이동하는 알림은 글 자체를 버튼으로
   const body = opts.onClick ? (
     <button type="button" onClick={opts.onClick} className="cursor-default text-left text-ink underline-offset-4 hover:underline">

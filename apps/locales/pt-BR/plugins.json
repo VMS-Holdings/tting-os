@@ -124,5 +124,12 @@
   "scope.outputs_release": "Enviar saídas",
   "scope.network": "Rede",
   "files.drop_here": "Solte os arquivos em {name}",
-  "files.refused": "{name} não aceita arquivos"
+  "files.refused": "{name} não aceita arquivos",
+  "view.none": "Nenhuma visualização para mostrar",
+  "scope.chat_write": "Gerenciar conversas",
+  "scope.chat_send": "Enviar mensagens",
+  "scope.memory_write": "Revisar a memória",
+  "scope.people_read": "Ver pessoas",
+  "scope.people_write": "Alterar grupos de pessoas",
+  "scope.models_read": "Ver modelos e funções"
 }

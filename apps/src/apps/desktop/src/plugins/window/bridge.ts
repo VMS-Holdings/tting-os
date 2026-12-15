@@ -10,6 +10,8 @@ export interface FrameInit {
   lang: string
   theme: 'light' | 'dark'
   view: string | null
+  route: unknown
+  active?: boolean
   context: FrameContext | null
 }
 
@@ -41,13 +43,19 @@ export const toast = (text: string, level: 'info' | 'ok' | 'warn' | 'error' = 'i
 export const undoable = (label: string, ref: string) => post({ kind: 'undo', label, ref })
 export const dragStart = (label: string, ref?: string) => post({ kind: 'drag_start', label, ref })
 export const dragEnd = () => post({ kind: 'drag_end' })
+export const go = (route: unknown) => post({ kind: 'go', route })
+export const open = (url: string) => post({ kind: 'open', url })
+export const tourRect = (target: string, rect: { x: number; y: number; width: number; height: number } | null) => post({ kind: 'tour_rect', target, rect })
 
 export interface Handlers {
   init: (m: FrameInit) => void
   context: (c: FrameContext) => void
   theme: (t: 'light' | 'dark') => void
-  event: () => void
+  event: (e: unknown) => void
   tick: () => void
+  route?: (r: unknown) => void
+  active?: (a: boolean) => void
+  tour?: (target: string | null) => void
 }
 
 const typing = (el: Element | null) =>
@@ -79,7 +87,16 @@ export function connect(h: Handlers): void {
         if (m.theme === 'light' || m.theme === 'dark') h.theme(m.theme)
         break
       case 'event':
-        h.event()
+        h.event(m.event)
+        break
+      case 'route':
+        h.route?.(m.route)
+        break
+      case 'active':
+        h.active?.(!!m.active)
+        break
+      case 'tour':
+        h.tour?.(typeof m.target === 'string' ? m.target : null)
         break
       case 'tick':
         h.tick()

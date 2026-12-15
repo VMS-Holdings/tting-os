@@ -14,7 +14,7 @@ const SETTING_TYPES: [&str; 8] = [
 const KNOWN_SLOTS: [&str; 1] = ["today"];
 const CATEGORIES: [&str; 4] = ["productivity", "communication", "developer", "other"];
 const FILESYSTEM: [&str; 3] = ["data", "vault:read", "vault:write"];
-const VIEW_SLOTS: [&str; 1] = ["tasks.view"];
+const VIEW_SLOTS: [&str; 3] = ["tasks.view", "today.view", "people.view"];
 const DEFAULT_VIEW_ORDER: i64 = 100;
 
 static ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9_]{1,40}$").unwrap());

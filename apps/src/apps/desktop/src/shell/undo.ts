@@ -19,8 +19,16 @@ export function pushUndo(label: string, undo: UndoEntry['undo']): void {
   toast(label, { level: 'ok', action: { label: `${t('common.undo')} (z)`, onClick: () => void undoLast() } })
 }
 
+let refSink: ((label: string, ref: string) => void) | null = null
+
+/** 보기 칸 안: 되돌리기 토스트 · `z` 는 셸 것을 쓴다 (`undo` 메시지) */
+export function undoViaShell(sink: (label: string, ref: string) => void): void {
+  refSink = sink
+}
+
 /** 서버 app.undo 로 되돌리는 작업 (끝나면 after) */
 export function pushUndoRef(label: string, ref: string, after?: () => void): void {
+  if (refSink) return refSink(label, ref)
   pushUndo(label, async () => {
     const r = await act('app.undo', { ref })
     if (r !== undefined) after?.()

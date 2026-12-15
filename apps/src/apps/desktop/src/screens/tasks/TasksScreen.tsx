@@ -5,12 +5,6 @@ import {
   ErrorLine,
   FilterChip,
   Input,
-  Menu,
-  MenuContent,
-  MenuLabel,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuTrigger,
   PageHeader,
   Segmented,
   SkeletonList,
@@ -20,13 +14,14 @@ import {
   Toolbar,
   cn,
 } from '@tting-os/ui'
-import { ChevronDown, Folder, KanbanSquare, ListChecks, Puzzle, Search } from 'lucide-react'
+import { Folder, KanbanSquare, ListChecks, Puzzle, Search } from 'lucide-react'
 import * as React from 'react'
 import { fixtureMode } from '../../api'
 import { TASK_STATUSES, type PluginView, type TaskStatus } from '../../api-types'
 import { useT } from '../../i18n'
 import { usePluginDrag } from '../../parts/plugin-drag'
 import { PluginFrame } from '../../parts/plugin-frame'
+import { ViewChooser } from '../../parts/view-chooser'
 import { statusLabel } from '../../parts/task'
 import { act, useLatest } from '../../shell/data'
 import type { ScreenProps } from '../../shell/nav'
@@ -103,7 +98,7 @@ export default function TasksScreen({ active }: ScreenProps) {
             <span data-tour="tasks-views" className="inline-flex">
               <Segmented<string> aria-label={t('tasks.view')} value={view.key} onChange={setView} options={options.map((v) => ({ value: v.key, label: v.label, icon: viewIcon(v) }))} />
             </span>
-            {swappable.length ? <ViewChooser rows={swappable} onDone={views.reload} /> : null}
+            {swappable.length ? <ViewChooser slot={SLOT} rows={swappable} onDone={views.reload} /> : null}
           </>
         }
         tabs={
@@ -200,37 +195,6 @@ const FALLBACK_TABS = (t: ReturnType<typeof useT>): PluginView[] => [
   { key: LIST, plugin: 'window', id: 'list', builtin: true, label: t('tasks.list'), icon: 'list', order: 10, replaces: null },
   { key: BOARD, plugin: 'window', id: 'board', builtin: true, label: t('tasks.board'), icon: 'board', order: 20, replaces: null },
 ]
-
-/** 같은 자리를 노리는 보기가 있으면 고르는 메뉴. 고르기 전에는 원래 보기가 남는다 */
-function ViewChooser({ rows, onDone }: { rows: ReturnType<typeof slotTabs>; onDone: () => void }) {
-  const t = useT()
-  const choose = async (base: string, use: string) => {
-    if ((await act('plugins.choose_view', { slot: SLOT, view: base, use: use === base ? null : use })) !== undefined) onDone()
-  }
-  return (
-    <Menu>
-      <MenuTrigger asChild>
-        <Button size="sm" variant="ghost" aria-label={t('plugins.view.choose')} data-testid="view-chooser">
-          <ChevronDown />
-        </Button>
-      </MenuTrigger>
-      <MenuContent>
-        {rows.map((r) => (
-          <React.Fragment key={r.base.key}>
-            <MenuLabel>{t('plugins.view.choose_for', { name: r.base.label })}</MenuLabel>
-            <MenuRadioGroup value={r.tab.key} onValueChange={(v) => void choose(r.base.key, v)}>
-              {[r.base, ...r.candidates].map((c) => (
-                <MenuRadioItem key={c.key} value={c.key}>
-                  {c.builtin ? t('plugins.view.original', { name: c.label }) : t('plugins.view.from', { name: c.label, plugin: c.plugin })}
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
-          </React.Fragment>
-        ))}
-      </MenuContent>
-    </Menu>
-  )
-}
 
 /** 플러그인이 그리는 보기 칸 */
 function PluginViewFrame({ view, active, context }: { view: PluginView; active: boolean; context: Record<string, unknown> }) {

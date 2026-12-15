@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { eventScope, frameSrc, isShellKey, mergeEntries, slotTabs } from './model'
+import { existsSync, readFileSync } from 'node:fs'
+import WINDOW from '../../../../../plugins/window/plugin.json'
+import { ACTION_SCOPES, eventScope, frameSrc, isShellKey, mergeEntries, openMethods, SCOPE_METHODS, slotTabs } from './model'
 
 describe('plugins', () => {
   it('builds the per-plugin origin for each OS', () => {
@@ -36,7 +38,9 @@ describe('plugins', () => {
   it('passes only events a plugin may read', () => {
     expect(eventScope('changed', 'tasks')).toBe('tasks:read')
     expect(eventScope('run', undefined)).toBe('runs:read')
-    expect(eventScope('changed', 'settings')).toBeNull()
+    expect(eventScope('changed', 'settings')).toBe('models:read')
+    expect(eventScope('changed', 'people')).toBe('people:read')
+    expect(eventScope('changed', 'accounts')).toBeNull()
   })
 
   it('merges catalog and installed plugins, built-in first category', () => {
@@ -59,5 +63,41 @@ describe('plugins', () => {
       ['daily_article', 'productivity', false, true],
       ['window', 'builtin', true, false],
     ])
+  })
+
+  it('keeps the scope table in step with the server', () => {
+    const rust = readFileSync(new URL('../../../../../modules/plugins/src/access.rs', import.meta.url), 'utf8')
+    const table = rust.slice(rust.indexOf('const SCOPES'), rust.indexOf('/// 사람이 눌러야 하는 동작'))
+    const server: Record<string, string[]> = {}
+    for (const m of table.matchAll(/\(\s*"([a-z]+:[a-z]+)",\s*&\[([^\]]*)\]/g)) server[m[1]!] = [...m[2]!.matchAll(/"([a-z_.]+)"/g)].map((x) => x[1]!)
+    expect(server).toEqual(SCOPE_METHODS)
+    const actions = rust.slice(rust.indexOf('pub const ACTIONS'), rust.indexOf('/// 설치만으로는'))
+    expect([...actions.matchAll(/"([a-z_.]+)"/g)].map((x) => x[1])).toEqual(ACTION_SCOPES)
+    const en = JSON.parse(readFileSync(new URL('../../../../../../locales/en/plugins.json', import.meta.url), 'utf8')) as Record<string, string>
+    for (const scope of [...Object.keys(SCOPE_METHODS), ...ACTION_SCOPES]) expect(en[`scope.${scope.replace(/[:.]/g, '_')}`], scope).toBeTruthy()
+  })
+
+  it('opens every RPC the built-in window screens call', () => {
+    const src = (rel: string) => new URL(`../../${rel}`, import.meta.url)
+    const api = readFileSync(src('api.ts'), 'utf8')
+    const methods = new Set([...api.matchAll(/^\s+'([a-z_]+\.[a-z_]+)': \[/gm)].map((m) => m[1]!))
+    const seen = new Set<string>()
+    const used = new Set<string>()
+    const walk = (file: URL) => {
+      if (seen.has(file.href)) return
+      seen.add(file.href)
+      const text = readFileSync(file, 'utf8')
+      for (const m of text.matchAll(/'([a-z_]+\.[a-z_]+)'/g)) if (methods.has(m[1]!)) used.add(m[1]!)
+      for (const m of text.matchAll(/(?:from |import\()'(\.[^']+)'/g)) {
+        const next = [`${m[1]}.ts`, `${m[1]}.tsx`].map((x) => new URL(x, file)).find((u) => existsSync(u))
+        if (next && !/\/(api|i18n|api-types)\.ts$/.test(next.pathname)) walk(next)
+      }
+    }
+    walk(src('plugins/window/screens.ts'))
+    walk(src('plugins/window/WindowView.tsx'))
+    const open = openMethods(WINDOW.permissions.app)
+    expect([...used].filter((m) => !open.has(m))).toEqual([])
+    expect(used.has('app.today')).toBe(true)
+    expect(open.has('settings.get')).toBe(false)
   })
 })

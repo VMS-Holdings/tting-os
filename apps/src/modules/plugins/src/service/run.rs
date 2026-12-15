@@ -440,7 +440,7 @@ impl PluginService {
             "entry": entry, "version": inst.manifest.version, "dev": inst.dev,
             "lang": lang, "dir": "ltr",
             "locale_messages": if inst.builtin { json!({}) } else { msgs.raw().clone() },
-            "scopes": self.open_scopes(&inst.manifest),
+            "scopes": self.open_scopes(&inst.manifest, inst.builtin),
         }))
     }
 

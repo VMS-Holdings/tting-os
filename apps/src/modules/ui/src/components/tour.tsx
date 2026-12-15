@@ -15,6 +15,8 @@ export interface TourCardProps {
   onNext: () => void
   onBack?: () => void
   onSkip: () => void
+  /** 문서에 없는 대상(플러그인 칸 안)의 자리 */
+  locate?: (target: string) => DOMRect | null
 }
 
 const PAD = 6
@@ -30,7 +32,7 @@ function findTarget(name: string): HTMLElement | null {
   return null
 }
 
-function useTargetRect(target: string | null): DOMRect | null {
+function useTargetRect(target: string | null, locate?: (target: string) => DOMRect | null): DOMRect | null {
   const [rect, setRect] = React.useState<DOMRect | null>(null)
   React.useEffect(() => {
     if (!target) {
@@ -39,7 +41,7 @@ function useTargetRect(target: string | null): DOMRect | null {
     }
     let last = ''
     const measure = () => {
-      const r = findTarget(target)?.getBoundingClientRect() ?? null
+      const r = findTarget(target)?.getBoundingClientRect() ?? locate?.(target) ?? null
       const key = r ? `${r.x},${r.y},${r.width},${r.height}` : ''
       if (key !== last) {
         last = key
@@ -54,7 +56,7 @@ function useTargetRect(target: string | null): DOMRect | null {
       window.clearInterval(h)
       window.removeEventListener('resize', measure)
     }
-  }, [target])
+  }, [target, locate])
   return rect
 }
 
@@ -69,8 +71,8 @@ function cardPosition(rect: DOMRect | null): React.CSSProperties {
   return { left: side, top: Math.min(Math.max(GAP, rect.top), vh - 240) }
 }
 
-export function TourCard({ target, title, body, progress, nextLabel, backLabel, skipLabel, onNext, onBack, onSkip }: TourCardProps) {
-  const rect = useTargetRect(target)
+export function TourCard({ target, title, body, progress, nextLabel, backLabel, skipLabel, onNext, onBack, onSkip, locate }: TourCardProps) {
+  const rect = useTargetRect(target, locate)
   const next = React.useRef<HTMLButtonElement>(null)
   React.useEffect(() => next.current?.focus(), [title])
   return (

@@ -124,5 +124,12 @@
   "scope.outputs_release": "Enviar resultados",
   "scope.network": "Red",
   "files.drop_here": "Suelta los archivos en {name}",
-  "files.refused": "{name} no acepta archivos"
+  "files.refused": "{name} no acepta archivos",
+  "view.none": "No hay ninguna vista para mostrar",
+  "scope.chat_write": "Gestionar chats",
+  "scope.chat_send": "Enviar mensajes de chat",
+  "scope.memory_write": "Revisar la memoria",
+  "scope.people_read": "Ver personas",
+  "scope.people_write": "Cambiar grupos de personas",
+  "scope.models_read": "Ver modelos y roles"
 }

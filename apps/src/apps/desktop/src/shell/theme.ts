@@ -23,6 +23,13 @@ export function setTheme(p: ThemePref): void {
   void shell('set_theme', { theme: p })
 }
 
+/** 보기 칸: 셸이 보낸 테마를 그대로 쓴다 */
+export function pinTheme(t: 'light' | 'dark'): void {
+  pref = t
+  pinned = true
+  apply()
+}
+
 export function initTheme(): void {
   const q = new URLSearchParams(location.search).get('theme')
   if (q === 'light' || q === 'dark') {

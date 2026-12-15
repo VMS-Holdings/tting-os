@@ -30,7 +30,10 @@ impl PluginService {
     }
 
     /// 선언했고 꺼지지 않은 범위. 화면이 이벤트를 거르는 데 쓴다.
-    pub(super) fn open_scopes(&self, m: &Manifest) -> Vec<String> {
+    pub(super) fn open_scopes(&self, m: &Manifest, builtin: bool) -> Vec<String> {
+        if builtin {
+            return m.permissions.app.clone();
+        }
         let g = self.grants(&m.id);
         m.permissions
             .app
@@ -53,6 +56,8 @@ impl PluginService {
             let waiter = self.grants_changed.notified();
             match access::decide(&m.permissions.app, &self.grants(id), method, origin) {
                 Decision::Allow => break,
+                // 내장 window 는 앱 설치로 동의했다: 처음 쓸 때 묻는 범위도 열려 있다.
+                Decision::Ask(_) if inst.builtin => break,
                 Decision::Deny(why) => return Err(forbidden(id, &why)),
                 Decision::Ask(scope) => {
                     self.ask(&inst, scope);
@@ -178,7 +183,11 @@ impl PluginService {
         };
         let list: Vec<Arc<Instance>> = self.instances.read().await.values().cloned().collect();
         for i in list.into_iter().filter(|i| i.events) {
-            if !self.open_scopes(&i.manifest).iter().any(|s| s == scope) {
+            if !self
+                .open_scopes(&i.manifest, i.builtin)
+                .iter()
+                .any(|s| s == scope)
+            {
                 continue;
             }
             if let Some(p) = &i.proc {

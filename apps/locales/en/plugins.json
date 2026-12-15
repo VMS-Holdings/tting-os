@@ -124,5 +124,12 @@
   "scope.outputs_release": "Send outputs",
   "scope.network": "Network",
   "files.drop_here": "Drop files into {name}",
-  "files.refused": "{name} does not take files"
+  "files.refused": "{name} does not take files",
+  "view.none": "No view to show here",
+  "scope.chat_write": "Manage chats",
+  "scope.chat_send": "Send chat messages",
+  "scope.memory_write": "Review memory",
+  "scope.people_read": "Read people",
+  "scope.people_write": "Change people groups",
+  "scope.models_read": "Read models and roles"
 }

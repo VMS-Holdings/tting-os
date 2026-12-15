@@ -213,13 +213,15 @@ export function withTimeout<R>(p: Promise<R>, ms: number): Promise<R> {
   })
 }
 
-export const inTauri = '__TAURI_INTERNALS__' in globalThis
-export const liveBrowser = !inTauri && import.meta.env.DEV && import.meta.env.VITE_TTING_OS_LIVE === '1'
+/** 내장 window 보기 칸(`/plugin-ui/window/`) 안. 앱 자료는 셸 `host` 메시지로만 받는다 */
+export const inFrame = typeof location !== 'undefined' && location.pathname.startsWith('/plugin-ui/')
+export const inTauri = !inFrame && '__TAURI_INTERNALS__' in globalThis
+export const liveBrowser = !inFrame && !inTauri && import.meta.env.DEV && import.meta.env.VITE_TTING_OS_LIVE === '1'
 /** 고정 자료 모드: 브라우저(라이브 아님) 또는 VITE_TTING_OS_FIXTURE=1 */
-export const fixtureMode = (!inTauri && !liveBrowser) || import.meta.env.VITE_TTING_OS_FIXTURE === '1'
+export const fixtureMode = !inFrame && ((!inTauri && !liveBrowser) || import.meta.env.VITE_TTING_OS_FIXTURE === '1')
 
-type Envelope = { ok: true; value: unknown } | { ok: false; error: RpcError }
-type Transport = {
+export type Envelope = { ok: true; value: unknown } | { ok: false; error: RpcError }
+export type Transport = {
   call(method: string, args: unknown): Promise<Envelope>
   batch(calls: { method: string; args: unknown }[]): Promise<{ results: Envelope[] }>
 }
@@ -245,6 +247,14 @@ const liveTransport: Transport = {
 }
 
 let transport: Promise<Transport> | null = null
+let frameOpen: ((url: string) => void) | null = null
+
+/** 보기 칸이 RPC · 링크 열기를 셸 메시지로 바꾼다 (plugins/window/runtime.ts) */
+export function installFrame(t: Transport, open: (url: string) => void): void {
+  transport = Promise.resolve(t)
+  frameOpen = open
+}
+
 function getTransport(): Promise<Transport> {
   if (!transport) {
     transport = fixtureMode
@@ -299,7 +309,8 @@ export async function shell<R>(cmd: string, args: Record<string, unknown> = {}):
 
 export async function openUrl(url: string): Promise<void> {
   if (!/^https?:\/\//i.test(url)) return
-  if (inTauri) await shell('open_url', { url })
+  if (frameOpen) frameOpen(url)
+  else if (inTauri) await shell('open_url', { url })
   else window.open(url, '_blank', 'noopener')
 }
 
