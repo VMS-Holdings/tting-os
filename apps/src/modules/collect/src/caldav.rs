@@ -10,7 +10,7 @@ use tting_os_calendar::ics::{self, Event};
 use tting_os_store::items::{self, NewItem};
 
 use crate::Collector;
-use crate::common::save;
+use crate::common::{save, taken};
 use crate::env::{Account, CollectEnv, Report};
 
 pub(crate) const SOURCE: &str = "caldav";
@@ -26,7 +26,7 @@ impl Collector for CalDav {
     }
 
     async fn collect(&self, env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppResult<()> {
-        let password = env.tokens.password(&acc.name).await?;
+        let password = env.tokens.secret(&acc.name).await?;
         let (Some(user), Some(server)) = (acc.extra_str("username"), acc.extra_str("server"))
         else {
             return Err(tting_os_accounts::client::not_connected(&acc.name));
@@ -42,6 +42,7 @@ impl Collector for CalDav {
                         calendar: cal.name.as_deref(),
                         href: &res.href,
                         etag: res.etag.as_deref(),
+                        key: Some(e.key()),
                     };
                     save_event(env, acc, &place, &e, rep).await?;
                 }
@@ -61,6 +62,8 @@ pub(crate) struct Place<'a> {
     pub calendar: Option<&'a str>,
     pub href: &'a str,
     pub etag: Option<&'a str>,
+    /// 다른 길로 온 같은 일정을 알아보는 값
+    pub key: Option<String>,
 }
 
 pub(crate) async fn save_event(
@@ -71,6 +74,11 @@ pub(crate) async fn save_event(
     rep: &mut Report,
 ) -> AppResult<()> {
     if e.status.as_deref() == Some("CANCELLED") {
+        if let Some(old) = items::find_by_source(&env.store, place.source, &e.source_id()).await?
+            && old.invalid_at.is_none()
+        {
+            items::retire(&env.store, &old.id, "cancelled").await?;
+        }
         rep.bump("drop:cancelled");
         return Ok(());
     }
@@ -96,12 +104,19 @@ pub(crate) async fn save_event(
             "href": place.href,
             "etag": place.etag,
             "account": acc.name,
+            "ical_key": place.key,
             "thread_key": format!("calendar:{}", e.uid),
         }),
         created_at: Some(e.start),
         updated_at: e.updated.or(Some(e.start)),
         ..Default::default()
     };
+    if let Some(k) = &place.key
+        && taken(env, &item, "ical_key", "event", k).await?
+    {
+        rep.bump("drop:duplicate");
+        return Ok(());
+    }
     let at = e.updated.unwrap_or(e.start);
     let saved = save(
         &env.store,

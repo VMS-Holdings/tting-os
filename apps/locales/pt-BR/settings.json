@@ -225,5 +225,11 @@
   "connections.step.naver_app_password": "Ative a verificação em duas etapas, crie uma senha de aplicativo e digite-a abaixo.",
   "connections.cap.mail_send": "Enviar e-mail",
   "connections.send_server": "Servidor de saída",
-  "connections.send_server_hint": "Deixe vazio para apenas ler e-mails."
+  "connections.send_server_hint": "Deixe vazio para apenas ler e-mails.",
+  "connections.desc.ics": "Assine uma agenda pelo endereço",
+  "connections.setup_url": "Endereço da agenda",
+  "connections.url_hint": "Quem tiver este endereço pode ver a agenda. Ele fica criptografado neste computador e não é mostrado de novo.",
+  "connections.blocked.ics_read_only": "Um endereço de agenda é somente leitura. Não dá para criar nem alterar eventos.",
+  "connections.step.google_ics": "Nas configurações do Google Agenda, escolha a agenda e copie o “Endereço secreto no formato iCal”.",
+  "connections.step.microsoft_ics": "No Outlook, abra Calendários compartilhados, publique o calendário e copie o link ICS."
 }

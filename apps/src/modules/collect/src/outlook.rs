@@ -43,6 +43,7 @@ impl Collector for OutlookCalendar {
                     calendar: cal.name.as_deref(),
                     href: &e.uid,
                     etag: etag.as_deref(),
+                    key: None,
                 };
                 save_event(env, acc, &place, &e, rep).await?;
             }

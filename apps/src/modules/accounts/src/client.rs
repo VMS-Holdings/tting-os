@@ -40,8 +40,8 @@ pub fn is_account_key(key: &str) -> bool {
 pub trait Tokens: Send + Sync {
     /// `resource` 를 주면 그 MCP 주소용으로 받은 토큰만 내준다.
     async fn access_token(&self, account: &str, resource: Option<&str>) -> AppResult<String>;
-    /// 아이디 · 비밀번호로 붙은 계정의 비밀번호.
-    async fn password(&self, account: &str) -> AppResult<SecretString> {
+    /// 아이디 · 비밀번호로 붙은 계정의 비밀번호, 주소로 구독한 계정의 주소.
+    async fn secret(&self, account: &str) -> AppResult<SecretString> {
         Err(not_connected(account))
     }
 }
@@ -128,22 +128,22 @@ impl Tokens for AppServerTokens {
             .ok_or_else(|| AppError::internal("accounts.access_token: no access_token"))
     }
 
-    async fn password(&self, account: &str) -> AppResult<SecretString> {
+    async fn secret(&self, account: &str) -> AppResult<SecretString> {
         let args = json!({"account": account});
-        let Some(v) = self.app.call_if_up("accounts.password", args).await? else {
+        let Some(v) = self.app.call_if_up("accounts.secret", args).await? else {
             return match &self.fallback {
-                Some((s, cfg)) => store::load_password(s.as_ref(), &Owner::of(cfg, account))
+                Some((s, cfg)) => store::load_secret(s.as_ref(), &Owner::of(cfg, account))
                     .await?
                     .ok_or_else(|| not_connected(account)),
                 None => Err(AppError::unavailable(
-                    "app server is not running to hand out account passwords",
+                    "app server is not running to hand out account secrets",
                 )),
             };
         };
-        v["password"]
+        v["secret"]
             .as_str()
             .map(SecretString::new)
-            .ok_or_else(|| AppError::internal("accounts.password: no password"))
+            .ok_or_else(|| AppError::internal("accounts.secret: no secret"))
     }
 }
 

@@ -163,5 +163,11 @@
   "error.mail_not_editable": "このメールはすでに送信中か送信済みです。",
   "error.mail_file_missing": "添付ファイル {name} がないか、変更されています。もう一度添付してください。",
   "error.mail_file_refused": "添付できないファイルです: {path}",
-  "error.mail_has_secret": "メールにパスワードやキーが含まれるため、下書きを保存しませんでした。"
+  "error.mail_has_secret": "メールにパスワードやキーが含まれるため、下書きを保存しませんでした。",
+  "provider.ics": "カレンダーのアドレス (ICS)",
+  "error.feed_address_invalid": "https://、http://、webcal:// で始まるカレンダーのアドレスを入力してください。",
+  "error.feed_address_refused": "{host} はこの PC や社内ネットワークにあるか、安全でないアドレスに転送されるため開きませんでした。",
+  "error.feed_gone": "{host} のカレンダーのアドレスは使えなくなっています。新しいアドレスをコピーして接続し直してください。",
+  "error.feed_not_calendar": "{host} はカレンダーを返しませんでした。ICS のアドレスか確認してください。",
+  "error.feed_too_big": "{host} のカレンダーは 10 MB を超えています。"
 }

@@ -18,6 +18,7 @@ import {
   MenuSeparator,
   MenuTrigger,
   Switch,
+  cn,
   toast,
 } from '@tting-os/ui'
 import { Cable, MoreHorizontal, Plus } from 'lucide-react'
@@ -243,7 +244,7 @@ function AccountLine({ account: a, disabled, onWrite }: { account: ConnectedAcco
     <div className="flex min-h-6 items-center justify-between gap-4 text-meta text-ink2">
       <span className="truncate">
         {reads.map((c) => tKey(`settings.connections.cap.${c}`)).join(' · ')}
-        {a.server ? <span className="ml-2 font-mono text-ink2">{a.server}</span> : null}
+        {a.server ? <span className={cn('font-mono text-ink2', reads.length > 0 && 'ml-2')}>{a.server}</span> : null}
       </span>
       {write ? (
         <label className="flex shrink-0 items-center gap-2" htmlFor={`write-${a.name}`}>

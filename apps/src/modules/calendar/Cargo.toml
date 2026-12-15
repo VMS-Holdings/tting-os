@@ -8,6 +8,7 @@ publish.workspace = true
 tting-os-accounts.workspace = true
 tting-os-base.workspace = true
 tting-os-config.workspace = true
+tting-os-feed.workspace = true
 tting-os-mcp.workspace = true
 tting-os-runtime.workspace = true
 tting-os-scrub.workspace = true
@@ -19,6 +20,8 @@ serde_yaml.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 chrono.workspace = true
+chrono-tz.workspace = true
+rrule = "0.14"
 regex.workspace = true
 url.workspace = true
 ulid.workspace = true
@@ -29,4 +32,5 @@ axum.workspace = true
 tokio.workspace = true
 tting-os-mcp = { workspace = true, features = ["fake"] }
 tting-os-testkit.workspace = true
+tting-os-feed = { workspace = true, features = ["fake"] }
 tempfile.workspace = true

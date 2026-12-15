@@ -1,8 +1,9 @@
-//! OAuth 와 따로 붙는 길: 아이디 · 비밀번호, API 키. 저장 전에 그 값으로 끝점마다 접속해 사람을 확인한다.
+//! OAuth 와 따로 붙는 길: 아이디 · 비밀번호, API 키, 캘린더 주소. 저장 전에 그 값으로 끝점마다 접속해 사람을 확인한다.
 //! 비밀은 연결에 하나만 두고 그 연결의 계정(메일 · 캘린더)이 같이 쓴다.
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
+use tting_os_base::{AppError, AppResult, hash::sha256_hex};
+use tting_os_feed::Feeds;
 use tting_os_mcp::{Body, Http};
 use tting_os_secrets::SecretString;
 
@@ -77,6 +78,7 @@ fn slot(setup: &Setup) -> Option<(&'static str, Method)> {
     match setup.auth {
         Auth::ApiKey => Some((store::TOKEN, Method::ApiKey)),
         Auth::AppPassword => Some((store::PASSWORD, Method::AppPassword)),
+        Auth::SecretUrl => Some((store::URL, Method::SecretUrl)),
         Auth::OAuth(_) => None,
     }
 }
@@ -179,9 +181,13 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
             identity: &identity,
             vault: vault.as_deref(),
             name: name.as_deref(),
-            default_name: match &cred.server {
-                Some(s) => names::unused(&env.cfg, &host(s)),
-                None => env.default_name(p.name_key),
+            default_name: match (&cred.server, method) {
+                (Some(s), _) => names::unused(&env.cfg, &host(s)),
+                (None, Method::SecretUrl) => {
+                    let own = identity.name.as_deref().unwrap_or(&identity.label);
+                    names::unused(&env.cfg, own)
+                }
+                _ => env.default_name(p.name_key),
             },
             note: note.as_deref(),
             accounts: endpoints
@@ -266,11 +272,11 @@ fn check_server(s: &str) -> AppResult<String> {
 
 fn rejected(p: &Provider, e: AppError) -> AppError {
     match e {
-        AppError::Forbidden(_) => AppError::forbidden(format!("{}: sign-in rejected", p.id)).keyed(
-            "server.error.login_rejected",
-            "provider",
-            p.id,
-        ),
+        AppError::Forbidden(_) if e.key().is_none() => AppError::forbidden(format!(
+            "{}: sign-in rejected",
+            p.id
+        ))
+        .keyed("server.error.login_rejected", "provider", p.id),
         other => other,
     }
 }
@@ -387,11 +393,25 @@ async fn probe_imap(
     })
 }
 
+/// 주소를 한 번 받아 본다. 남는 것은 호스트와 주소의 지문뿐이다.
+async fn probe_ics(feeds: &dyn Feeds, c: &Credential) -> AppResult<Identity> {
+    let url = tting_os_feed::parse(c.secret.expose())?;
+    let text = feeds.fetch(&c.secret).await?;
+    let host = tting_os_feed::host(&url);
+    Ok(Identity {
+        id: format!("{host}:{}", &sha256_hex(url.as_str())[..16]),
+        label: host,
+        email: None,
+        name: tting_os_feed::name(&text),
+    })
+}
+
 async fn probe_one(env: &Env, p: &Provider, ep: &Endpoint, c: &Credential) -> AppResult<Identity> {
     let http = env.http.as_ref();
     let server = c.server(ep.transport);
     match ep.transport {
         Transport::CalDav { .. } => probe_caldav(http, server, c).await,
+        Transport::Ics => probe_ics(env.feeds.as_ref(), c).await,
         Transport::Imap { .. } => probe_imap(env.mailbox.as_ref(), server, c).await,
         Transport::Rest { .. } | Transport::Mcp { .. } | Transport::Smtp { .. } => {
             probe_api_key(http, p, ep.source.unwrap_or_default(), c).await

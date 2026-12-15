@@ -225,5 +225,11 @@
   "connections.step.naver_app_password": "Turn on 2-step verification, create an application password, and enter it below.",
   "connections.cap.mail_send": "Send mail",
   "connections.send_server": "Outgoing server",
-  "connections.send_server_hint": "Leave it empty to only read mail."
+  "connections.send_server_hint": "Leave it empty to only read mail.",
+  "connections.desc.ics": "Subscribe to any calendar by its address",
+  "connections.setup_url": "Calendar address",
+  "connections.url_hint": "Anyone with this address can see the calendar. It is encrypted on this computer and never shown again.",
+  "connections.blocked.ics_read_only": "A calendar address is read-only. Events cannot be added or changed here.",
+  "connections.step.google_ics": "In Google Calendar settings, choose the calendar and copy “Secret address in iCal format”.",
+  "connections.step.microsoft_ics": "In Outlook, open Shared calendars, publish the calendar, and copy the ICS link."
 }

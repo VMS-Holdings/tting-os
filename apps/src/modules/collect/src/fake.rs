@@ -50,7 +50,7 @@ impl Tokens for FakeTokens {
             .unwrap_or(raw))
     }
 
-    async fn password(&self, account: &str) -> AppResult<tting_os_secrets::SecretString> {
+    async fn secret(&self, account: &str) -> AppResult<tting_os_secrets::SecretString> {
         self.values
             .lock()
             .expect("tokens lock")

@@ -163,5 +163,11 @@
   "error.mail_not_editable": "Este correo ya se está enviando o ya se envió.",
   "error.mail_file_missing": "El adjunto {name} falta o cambió. Adjúntalo de nuevo.",
   "error.mail_file_refused": "No se puede adjuntar este archivo: {path}",
-  "error.mail_has_secret": "El correo contiene una contraseña o clave; no se guardó el borrador."
+  "error.mail_has_secret": "El correo contiene una contraseña o clave; no se guardó el borrador.",
+  "provider.ics": "Dirección de calendario (ICS)",
+  "error.feed_address_invalid": "Escribe una dirección que empiece por https://, http:// o webcal://.",
+  "error.feed_address_refused": "{host} está en este equipo o en una red privada, o redirige a una dirección no segura, así que no se abrió.",
+  "error.feed_gone": "La dirección del calendario en {host} ya no funciona. Copia una nueva y vuelve a conectar.",
+  "error.feed_not_calendar": "{host} no devolvió un calendario. Comprueba que copiaste la dirección ICS.",
+  "error.feed_too_big": "El calendario de {host} supera los 10 MB."
 }

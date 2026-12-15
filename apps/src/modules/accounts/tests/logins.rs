@@ -10,6 +10,7 @@ use tting_os_accounts::providers::{self, API_KEY, APP_PASSWORD};
 use tting_os_accounts::store;
 use tting_os_base::AppResult;
 use tting_os_config::Paths;
+use tting_os_feed::LiveFeeds;
 use tting_os_mail::fake::FakeMailbox;
 use tting_os_mcp::fake::FakeHttp;
 use tting_os_secrets::{MemoryStore, SecretKey, SecretStore};
@@ -46,6 +47,7 @@ impl Rig {
             secrets: self.secrets.clone(),
             clients: Arc::new(MemoryClientCache::default()),
             mailbox,
+            feeds: Arc::new(LiveFeeds::loopback()),
             redirect_uri: "http://127.0.0.1:7990/oauth/callback".into(),
             cimd_url: "http://127.0.0.1:9/oauth/client.json".into(),
             lang: "ko".into(),
@@ -426,4 +428,43 @@ async fn imap_logins_for_gmail_and_any_server() {
         .await
         .unwrap_err();
     assert_eq!(e.key(), Some("server.error.login_server_invalid"));
+}
+
+#[tokio::test]
+async fn calendar_address_stays_in_the_secret_store() {
+    const FEED: &str = "BEGIN:VCALENDAR\r\nX-WR-CALNAME:팀 일정\r\nEND:VCALENDAR\r\n";
+    let app = axum::Router::new().route(
+        "/private-7f3a/basic.ics",
+        axum::routing::get(|| async { FEED }),
+    );
+    let base = tting_os_testkit::serve(app).await;
+    let url = format!("{base}/private-7f3a/basic.ics");
+    let rig = Rig::new(CONFIG);
+    let env = || rig.env(FakeHttp::default());
+    let saved = save(&env(), args("ics", "secret_url", &url)).await.unwrap();
+    assert_eq!(saved.identity.label, "127.0.0.1");
+    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let c = &cfg.connections[&saved.connection];
+    assert_eq!(c.name, "팀 일정", "이름을 비우면 캘린더가 적은 이름");
+    let key = format!("connections/{}/url", saved.connection);
+    assert_eq!(rig.secret(&key).await.as_deref(), Some(url.as_str()));
+    let raw = std::fs::read_to_string(rig.paths.config_file()).unwrap();
+    assert!(!raw.contains("private-7f3a"), "{raw}");
+    let again = save(&env(), args("google", "secret_url", &url)).await;
+    assert!(again.is_ok(), "Google 카드에서도 같은 길로 붙는다");
+
+    for (bad, key) in [
+        (format!("{base}/private-gone"), "server.error.feed_gone"),
+        ("private-7f3a".into(), "server.error.feed_address_invalid"),
+        (
+            "http://10.0.0.1/private-7f3a".into(),
+            "server.error.feed_address_refused",
+        ),
+    ] {
+        let e = save(&env(), args("ics", "secret_url", &bad))
+            .await
+            .unwrap_err();
+        assert_eq!(e.key(), Some(key));
+        assert!(!format!("{e:?}").contains("private-"), "{e:?}");
+    }
 }

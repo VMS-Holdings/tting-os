@@ -103,7 +103,7 @@ export function ConnectDialog({
               />
             </div>
           ) : null}
-          <Blocked provider={p} setup={setup} />
+          <Blocked setup={setup} />
           {useApp || !oauth ? <Steps setup={setup} /> : null}
           {useApp ? (
             <>
@@ -142,10 +142,10 @@ export function ConnectDialog({
               <Input id="connect-username" autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value)} />
             </Field>
           ) : null}
-          {oauth ? null : (
+          {setup.auth === 'oauth' ? null : (
             <SecretField
-              label={setup.auth === 'app_password' ? t('settings.connections.password') : t('settings.connections.api_key')}
-              hint={connection ? t('settings.connections.secret_set') : t('settings.connections.login_hint')}
+              label={t(SECRET_LABEL[setup.auth])}
+              hint={connection ? t('settings.connections.secret_set') : t(setup.auth === 'secret_url' ? 'settings.connections.url_hint' : 'settings.connections.login_hint')}
               value={secret}
               onChange={setSecret}
             />
@@ -161,15 +161,21 @@ const SETUP_LABEL = {
   oauth: 'settings.connections.setup_oauth',
   api_key: 'settings.connections.api_key',
   app_password: 'settings.connections.login_password',
+  secret_url: 'settings.connections.setup_url',
+} as const
+
+const SECRET_LABEL = {
+  api_key: 'settings.connections.api_key',
+  app_password: 'settings.connections.password',
+  secret_url: 'settings.connections.setup_url',
 } as const
 
 /** 이 길로는 되지 않는 일과 이유 */
-function Blocked({ provider: p, setup }: { provider: ConnectionProvider; setup: ConnectionSetup }) {
-  const shown = p.blocked.filter((b) => !setup.caps.includes(b.cap) || p.setups.length === 1)
-  if (shown.length === 0) return null
+function Blocked({ setup }: { setup: ConnectionSetup }) {
+  if (setup.blocked.length === 0) return null
   return (
     <div className="flex flex-col gap-1">
-      {shown.map((b) => (
+      {setup.blocked.map((b) => (
         <p key={b.cap} className="text-sub text-ink2">
           {tKey(b.reason_key)}
         </p>

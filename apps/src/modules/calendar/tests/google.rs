@@ -107,6 +107,7 @@ async fn google_calendar_through_mcp_tools() {
                 secrets,
                 http: Arc::new(LiveHttp::default()),
                 tokens: Arc::new(Fixed(token(&base).await)),
+                feeds: Arc::new(tting_os_feed::LiveFeeds::default()),
             }
         }
     };

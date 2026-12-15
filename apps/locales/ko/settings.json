@@ -225,5 +225,11 @@
   "connections.step.naver_app_password": "2단계 인증을 켜고 애플리케이션 비밀번호를 만들어 아래에 넣으세요.",
   "connections.cap.mail_send": "메일 보내기",
   "connections.send_server": "보내는 서버 (SMTP)",
-  "connections.send_server_hint": "메일을 읽기만 하려면 비워 두세요."
+  "connections.send_server_hint": "메일을 읽기만 하려면 비워 두세요.",
+  "connections.desc.ics": "주소로 구독하는 읽기 전용 캘린더",
+  "connections.setup_url": "캘린더 주소",
+  "connections.url_hint": "이 주소를 아는 사람은 누구나 캘린더를 볼 수 있습니다. 이 컴퓨터에 암호화해 두고 다시 보여 주지 않습니다.",
+  "connections.blocked.ics_read_only": "캘린더 주소로는 읽기만 됩니다. 일정을 만들거나 고칠 수 없습니다.",
+  "connections.step.google_ics": "Google 캘린더 설정에서 캘린더를 고르고 「iCal 형식의 비공개 주소」를 복사하세요.",
+  "connections.step.microsoft_ics": "Outlook 의 공유 일정에서 일정을 게시하고 ICS 링크를 복사하세요."
 }

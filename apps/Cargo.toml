@@ -49,6 +49,7 @@ tting-os-connect = { path = "src/modules/connect" }
 tting-os-accounts = { path = "src/modules/accounts" }
 tting-os-calendar = { path = "src/modules/calendar" }
 tting-os-mail = { path = "src/modules/mail" }
+tting-os-feed = { path = "src/modules/feed" }
 tting-os-plugins = { path = "src/modules/plugins" }
 tting-os-tting = { path = "src/modules/tting" }
 tting-os-market = { path = "src/modules/market" }

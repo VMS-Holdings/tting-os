@@ -13,11 +13,12 @@ const SLUG_MAX: usize = 20;
 const CONNECTIONS: &str = "connections";
 const ACCOUNTS: &str = "accounts";
 
-/// 비밀 종류: OAuth 토큰 묶음 · API 키 · 비밀번호.
+/// 비밀 종류: OAuth 토큰 묶음 · API 키 · 비밀번호 · 캘린더 주소.
 pub(crate) const OAUTH: &str = "oauth";
 pub(crate) const TOKEN: &str = "token";
 pub(crate) const PASSWORD: &str = "password";
-pub(crate) const KINDS: [&str; 3] = [OAUTH, TOKEN, PASSWORD];
+pub(crate) const URL: &str = "url";
+pub(crate) const KINDS: [&str; 4] = [OAUTH, TOKEN, PASSWORD, URL];
 
 /// 비밀이 있는 자리 하나. 같은 연결의 계정들은 자리가 같다.
 #[derive(Debug, Clone)]
@@ -86,13 +87,17 @@ pub async fn load_token(s: &dyn SecretStore, o: &Owner) -> AppResult<Option<Secr
     load(s, o, TOKEN).await
 }
 
-pub async fn load_password(s: &dyn SecretStore, o: &Owner) -> AppResult<Option<SecretString>> {
-    load(s, o, PASSWORD).await
+/// 사용자가 넣은 비밀번호나 캘린더 주소. 한 연결에는 하나뿐이다.
+pub async fn load_secret(s: &dyn SecretStore, o: &Owner) -> AppResult<Option<SecretString>> {
+    match load(s, o, PASSWORD).await? {
+        Some(v) => Ok(Some(v)),
+        None => load(s, o, URL).await,
+    }
 }
 
-/// API 키나 비밀번호가 있는가.
+/// API 키 · 비밀번호 · 캘린더 주소 가운데 하나가 있는가.
 pub(crate) async fn has_login(s: &dyn SecretStore, o: &Owner) -> AppResult<bool> {
-    Ok(load_token(s, o).await?.is_some() || load_password(s, o).await?.is_some())
+    Ok(load_token(s, o).await?.is_some() || load_secret(s, o).await?.is_some())
 }
 
 pub async fn delete_secrets(s: &dyn SecretStore, o: &Owner) -> AppResult<()> {

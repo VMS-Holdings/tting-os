@@ -12,6 +12,7 @@ mod gcal;
 mod github;
 mod gmail;
 pub mod handoff;
+mod ics;
 mod imap;
 mod jira;
 mod linear;
@@ -20,7 +21,7 @@ mod outlook;
 pub mod read;
 mod slack;
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -29,6 +30,7 @@ use serde::Deserialize;
 use serde_json::json;
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::Config;
+use tting_os_feed::LiveFeeds;
 use tting_os_mail::{Addr, Mail};
 use tting_os_mcp::McpClient;
 use tting_os_runtime::Ctx;
@@ -52,6 +54,7 @@ fn collector_for(source: &str) -> Option<Box<dyn Collector>> {
         "notion" => Box::new(notion::Notion),
         caldav::SOURCE => Box::new(caldav::CalDav),
         imap::SOURCE => Box::new(imap::Imap),
+        ics::SOURCE => Box::new(ics::Ics),
         gcal::SOURCE => Box::new(gcal::GoogleCalendar),
         gmail::SOURCE => Box::new(gmail::Gmail),
         outlook::CALENDAR => Box::new(outlook::OutlookCalendar),
@@ -138,10 +141,14 @@ fn live_env(ctx: &Ctx) -> AppResult<CollectEnv> {
             &ctx.config().ports.app_url(),
         )),
         mailbox: Arc::new(tting_os_mail::LiveMailbox),
+        feeds: FEEDS.clone(),
     })
 }
 
 const APP_MCP_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// 바뀌지 않은 캘린더를 다시 받지 않게 프로세스에 하나 둔다.
+static FEEDS: LazyLock<Arc<LiveFeeds>> = LazyLock::new(Arc::default);
 
 /// 한 번에 한 회차만.
 static RUNNING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

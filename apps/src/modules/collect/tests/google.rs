@@ -80,6 +80,7 @@ async fn google_calendar_and_gmail() {
                 .with("work_gmail", "g-token"),
         ),
         mailbox: Arc::new(FakeMailbox::new("")),
+        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
     };
 
     let reps = collect_all(&env, Some("gcal")).await.unwrap();

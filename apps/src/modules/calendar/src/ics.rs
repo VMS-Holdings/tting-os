@@ -11,6 +11,9 @@ const PRODID: &str = "-//tting//tting-os//EN";
 pub struct Event {
     pub uid: String,
     pub recurrence_id: Option<String>,
+    /// 이 회차가 원래 시작하던 시각. 반복 일정만 있다.
+    #[serde(skip)]
+    pub occurrence: Option<DateTime<Utc>>,
     pub summary: Option<String>,
     pub description: Option<String>,
     pub location: Option<String>,
@@ -29,6 +32,14 @@ impl Event {
     pub fn source_id(&self) -> String {
         match &self.recurrence_id {
             Some(r) => format!("{}/{r}", self.uid),
+            None => self.uid.clone(),
+        }
+    }
+
+    /// 어느 길로 받든 같은 일정이면 같은 값(iCal UID 와 회차의 UTC 시각).
+    pub fn key(&self) -> String {
+        match self.occurrence {
+            Some(t) => format!("{}/{}", self.uid, stamp(t)),
             None => self.uid.clone(),
         }
     }
@@ -53,8 +64,11 @@ pub struct Fields {
     pub attendees: Option<Vec<String>>,
 }
 
+/// 속성 하나: (이름, 매개변수, 값).
+pub(crate) type Prop = (String, Vec<(String, String)>, String);
+
 /// 접힌 줄 펴기 (줄 머리 공백 · 탭은 앞 줄에 이어짐).
-fn unfold(text: &str) -> Vec<String> {
+pub(crate) fn unfold(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for raw in text.split('\n') {
         let line = raw.strip_suffix('\r').unwrap_or(raw);
@@ -67,7 +81,7 @@ fn unfold(text: &str) -> Vec<String> {
 }
 
 /// `NAME;P=V;...:VALUE` → (이름, 매개변수, 값). 따옴표 안 `:` 은 건너뛴다.
-fn split_prop(line: &str) -> Option<(String, Vec<(String, String)>, String)> {
+pub(crate) fn split_prop(line: &str) -> Option<Prop> {
     let mut quoted = false;
     let colon = line.char_indices().find(|&(_, c)| {
         if c == '"' {
@@ -85,7 +99,7 @@ fn split_prop(line: &str) -> Option<(String, Vec<(String, String)>, String)> {
     Some((name, params, value.to_string()))
 }
 
-fn param<'a>(params: &'a [(String, String)], k: &str) -> Option<&'a str> {
+pub(crate) fn param<'a>(params: &'a [(String, String)], k: &str) -> Option<&'a str> {
     params
         .iter()
         .find(|(pk, _)| pk == k)
@@ -118,7 +132,10 @@ fn escape(v: &str) -> String {
 }
 
 /// DTSTART · DTEND 값 → (UTC 시각, 하루 종일).
-fn parse_time(value: &str, params: &[(String, String)]) -> Option<(DateTime<Utc>, bool)> {
+pub(crate) fn parse_time(
+    value: &str,
+    params: &[(String, String)],
+) -> Option<(DateTime<Utc>, bool)> {
     let v = value.trim();
     if param(params, "VALUE") == Some("DATE") || v.len() == 8 {
         let d = NaiveDate::parse_from_str(v, "%Y%m%d").ok()?;
@@ -143,10 +160,18 @@ fn mail(v: &str) -> Option<String> {
 
 /// 일정 원문 하나(`VCALENDAR`)의 `VEVENT` 전부. 시작 시각이 없는 것은 버린다.
 pub fn parse(text: &str) -> Vec<Event> {
+    components(&unfold(text))
+        .iter()
+        .filter_map(|p| event(p))
+        .collect()
+}
+
+/// `VEVENT` 마다 속성. 알림 같은 안쪽 구성요소는 뺀다.
+pub(crate) fn components(lines: &[String]) -> Vec<Vec<Prop>> {
     let mut out = Vec::new();
-    let mut cur: Option<Vec<(String, Vec<(String, String)>, String)>> = None;
+    let mut cur: Option<Vec<Prop>> = None;
     let mut depth = 0usize;
-    for line in unfold(text) {
+    for line in lines {
         let upper = line.to_ascii_uppercase();
         if upper == "BEGIN:VEVENT" {
             cur = Some(Vec::new());
@@ -164,14 +189,14 @@ pub fn parse(text: &str) -> Vec<Event> {
                 continue;
             }
             if upper == "END:VEVENT"
-                && let Some(e) = cur.take().and_then(|p| event(&p))
+                && let Some(e) = cur.take()
             {
                 out.push(e);
             }
             continue;
         }
         if depth == 0
-            && let Some(p) = split_prop(&line)
+            && let Some(p) = split_prop(line)
         {
             props.push(p);
         }
@@ -179,7 +204,7 @@ pub fn parse(text: &str) -> Vec<Event> {
     out
 }
 
-fn event(props: &[(String, Vec<(String, String)>, String)]) -> Option<Event> {
+pub(crate) fn event(props: &[Prop]) -> Option<Event> {
     let get = |n: &str| props.iter().find(|(k, _, _)| k == n);
     let text = |n: &str| {
         get(n)
@@ -189,7 +214,8 @@ fn event(props: &[(String, Vec<(String, String)>, String)]) -> Option<Event> {
     let (start, all_day) = get("DTSTART").and_then(|(_, p, v)| parse_time(v, p))?;
     let end = get("DTEND")
         .and_then(|(_, p, v)| parse_time(v, p))
-        .map(|t| t.0);
+        .map(|t| t.0)
+        .or_else(|| get("DURATION").and_then(|(_, _, v)| Some(start + duration(v)?)));
     let updated = get("LAST-MODIFIED")
         .or_else(|| get("DTSTAMP"))
         .and_then(|(_, p, v)| parse_time(v, p))
@@ -204,6 +230,9 @@ fn event(props: &[(String, Vec<(String, String)>, String)]) -> Option<Event> {
     Some(Event {
         uid: text("UID")?,
         recurrence_id: get("RECURRENCE-ID").map(|(_, _, v)| v.trim().to_string()),
+        occurrence: get("RECURRENCE-ID")
+            .and_then(|(_, p, v)| parse_time(v, p))
+            .map(|t| t.0),
         summary: text("SUMMARY"),
         description: text("DESCRIPTION"),
         location: text("LOCATION"),
@@ -217,7 +246,32 @@ fn event(props: &[(String, Vec<(String, String)>, String)]) -> Option<Event> {
     })
 }
 
-fn stamp(t: DateTime<Utc>) -> String {
+/// `PT1H30M` · `P1D` · `P2W`.
+fn duration(v: &str) -> Option<chrono::Duration> {
+    let v = v.trim().trim_start_matches('+').strip_prefix('P')?;
+    let mut total = 0i64;
+    let mut n = 0i64;
+    for c in v.chars() {
+        let unit = match c {
+            'T' => continue,
+            '0'..='9' => {
+                n = n.checked_mul(10)?.checked_add(i64::from(c.to_digit(10)?))?;
+                continue;
+            }
+            'W' => 604_800,
+            'D' => 86_400,
+            'H' => 3_600,
+            'M' => 60,
+            'S' => 1,
+            _ => return None,
+        };
+        total = total.checked_add(n.checked_mul(unit)?)?;
+        n = 0;
+    }
+    chrono::Duration::try_seconds(total)
+}
+
+pub(crate) fn stamp(t: DateTime<Utc>) -> String {
     t.format("%Y%m%dT%H%M%SZ").to_string()
 }
 
