@@ -236,11 +236,30 @@ pub fn remove_accounts(paths: &Paths, cfg: &Config, names: &[String]) -> AppResu
     tting_os_config::edit_config_file(paths, None, &ops).map(|_| ())
 }
 
+/// 수집 소스 → 명부 칸. Jira 는 Atlassian 계정 id 로 잇는다.
+fn roster_field(source: &str) -> Option<&'static str> {
+    match source {
+        "linear" => Some("linear"),
+        "slack" => Some("slack"),
+        "github" => Some("github"),
+        "jira" => Some("atlassian"),
+        _ => None,
+    }
+}
+
+/// OAuth 로 연결한 본인의 명부 값: Atlassian 은 계정 id, 나머지는 이메일.
+pub fn oauth_roster_value<'a>(source: &str, id: &'a Identity) -> Option<&'a str> {
+    match roster_field(source)? {
+        "atlassian" => Some(id.id.as_str()),
+        _ => id.email.as_deref(),
+    }
+}
+
 /// 연결한 본인을 명부 `me` 에 잇는다. 명부가 비면 `me` 를 만들고, `me` 에 그 소스 값이 없으면 채운다.
 pub fn roster_ops(cfg: &Config, source: &str, value: &str, id: &Identity) -> Vec<EditOp> {
-    if value.is_empty() || !matches!(source, "linear" | "slack" | "github") {
+    let Some(field) = roster_field(source).filter(|_| !value.is_empty()) else {
         return vec![];
-    }
+    };
     let Some(me) = cfg.people.iter().position(|p| p.me) else {
         if !cfg.people.is_empty() {
             return vec![];
@@ -255,18 +274,20 @@ pub fn roster_ops(cfg: &Config, source: &str, value: &str, id: &Identity) -> Vec
         if let Some(e) = &id.email {
             m.insert("email".into(), e.as_str().into());
         }
-        m.insert(source.into(), value.into());
+        m.insert(field.into(), value.into());
         return vec![EditOp::set(
             &["people"],
             Yaml::Sequence(vec![Yaml::Mapping(m)]),
         )];
     };
     let p = &cfg.people[me];
-    let has = match source {
-        "linear" => p.linear.is_some(),
-        "github" => p.github.is_some(),
-        _ => p.slack.is_some(),
-    };
+    let has = match field {
+        "linear" => &p.linear,
+        "github" => &p.github,
+        "atlassian" => &p.atlassian,
+        _ => &p.slack,
+    }
+    .is_some();
     if has {
         return vec![];
     }
@@ -277,7 +298,7 @@ pub fn roster_ops(cfg: &Config, source: &str, value: &str, id: &Identity) -> Vec
         .map(|(i, p)| {
             let mut m = p.to_yaml();
             if i == me {
-                m.insert(source.into(), value.into());
+                m.insert(field.into(), value.into());
             }
             Yaml::Mapping(m)
         })
@@ -379,5 +400,26 @@ mod tests {
         assert!(roster_ops(&cfg("people:\n  - {handle: bob}\n"), "linear", "x", &id).is_empty());
         assert!(roster_ops(&c, "linear", "a@b.c", &id).is_empty());
         assert!(roster_ops(&c, "notion", "x", &id).is_empty());
+    }
+
+    #[test]
+    fn roster_me_atlassian_account_id() {
+        let id = Identity {
+            id: "5b10a2844c20165700ede21g".into(),
+            label: "a@b.c".into(),
+            email: Some("a@b.c".into()),
+            name: Some("Ada".into()),
+        };
+        assert_eq!(oauth_roster_value("jira", &id), Some(id.id.as_str()));
+        assert_eq!(oauth_roster_value("linear", &id), Some("a@b.c"));
+        assert_eq!(oauth_roster_value("gcal", &id), None);
+        let start =
+            "people:\n  - {handle: me, me: true, linear: a@b.c, group: VMS}\n  - {handle: bob}\n";
+        let c = apply(start, &roster_ops(&cfg(start), "jira", &id.id, &id));
+        assert_eq!(c.people[0].atlassian.as_deref(), Some(id.id.as_str()));
+        assert_eq!(c.people[0].linear.as_deref(), Some("a@b.c"));
+        assert_eq!(c.people[0].group.as_deref(), Some("VMS"));
+        assert_eq!(c.people[1].handle, "bob");
+        assert!(roster_ops(&c, "jira", "other", &id).is_empty());
     }
 }

@@ -1,5 +1,5 @@
 //! Jira(Atlassian 원격 MCP `mcp.atlassian.com/v2/mcp`, OAuth). 접근할 수 있는 사이트마다 내가 맡거나 올리거나 지켜보는
-//! 최근 이슈를 모은다. 담당자 · 보고자는 명부 사람(이메일, 또는 연결한 계정이면 나)으로 잇는다.
+//! 최근 이슈를 모은다. 담당자 · 보고자는 명부 사람(연결한 계정이면 나, 아니면 Atlassian 계정 id · 이메일)으로 잇는다.
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -95,10 +95,15 @@ impl Jira {
         let Some(u) = user.filter(|u| !u.is_null()) else {
             return Ok(None);
         };
-        if let (Some((my_account, my_person)), Some(id)) = (me, text(u, "/accountId"))
-            && *my_account == id
-        {
-            return Ok(Some(my_person.clone()));
+        if let Some(id) = text(u, "/accountId") {
+            if let Some((my_account, my_person)) = me
+                && *my_account == id
+            {
+                return Ok(Some(my_person.clone()));
+            }
+            if let Some(p) = items::person_for(&env.store, "atlassian", &id).await? {
+                return Ok(Some(p));
+            }
         }
         match text(u, "/emailAddress") {
             Some(e) => items::person_for(&env.store, "email", &e).await,

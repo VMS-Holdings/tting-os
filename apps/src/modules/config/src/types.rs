@@ -103,6 +103,8 @@ pub struct Person {
     pub github: Option<String>,
     pub linear: Option<String>,
     pub slack: Option<String>,
+    /// Atlassian 계정 id (Jira · Confluence 공통)
+    pub atlassian: Option<String>,
     pub group: Option<String>,
 }
 
@@ -117,6 +119,7 @@ impl Person {
             ("github", &self.github),
             ("linear", &self.linear),
             ("slack", &self.slack),
+            ("atlassian", &self.atlassian),
             ("group", &self.group),
         ] {
             if let Some(v) = v {
