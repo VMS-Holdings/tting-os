@@ -40,21 +40,18 @@ function linkedPage(base: string, href: string): string | null {
 }
 
 export function PageEditor({
-  vault,
   path,
   crumbs,
   onOpen,
   ref,
 }: {
-  vault: string | undefined
   path: string
   crumbs: { path: string; title: string }[]
   onOpen: (key: string) => void
   ref: React.Ref<EditorHandle>
 }) {
   const t = useT()
-  const v = vault ? { vault } : {}
-  const page = useLatest('note.get', { ...v, path })
+  const page = useLatest('note.get', { path })
   const [title, setTitle] = React.useState('')
   const [body, setBody] = React.useState('')
   const [mode, setMode] = React.useState<Mode>('write')
@@ -80,7 +77,6 @@ export function PageEditor({
 
   const save = React.useCallback(
     async (force = false) => {
-      const v = vault ? { vault } : {}
       if (timer.current) clearTimeout(timer.current)
       timer.current = null
       if (saving.current) await saving.current
@@ -90,7 +86,6 @@ export function PageEditor({
       dirty.current = { title: false, body: false }
       setState({ kind: 'saving' })
       const job = call('note.save', {
-        ...v,
         path,
         ...(d.title ? { title: sent.title } : {}),
         ...(d.body ? { body: sent.body } : {}),
@@ -112,7 +107,7 @@ export function PageEditor({
       await job
       saving.current = null
     },
-    [vault, path, t],
+    [path, t],
   )
 
   React.useImperativeHandle(ref, () => ({ flush: () => save() }), [save])
@@ -141,7 +136,7 @@ export function PageEditor({
     setUploading((n) => n + images.length)
     for (const f of images) {
       const data = await readBase64(f).catch(() => null)
-      const r = data ? await act('note.add_image', { ...v, path, mime: f.type, data }) : undefined
+      const r = data ? await act('note.add_image', { path, mime: f.type, data }) : undefined
       setUploading((n) => n - 1)
       if (!r) continue
       const el = area.current
@@ -288,7 +283,7 @@ export function PageEditor({
                   {images.length ? (
                     <div className="flex flex-wrap gap-2 border-t border-line pt-3">
                       {images.map((src) => (
-                        <NoteImage key={src} vault={vault} path={path} src={src} alt={src} thumb />
+                        <NoteImage key={src} path={path} src={src} alt={src} thumb />
                       ))}
                     </div>
                   ) : null}
@@ -296,7 +291,7 @@ export function PageEditor({
               ) : (
                 <Markdown
                   className="min-h-scroll"
-                  renderImage={(src, alt) => <NoteImage vault={vault} path={path} src={src} alt={alt} />}
+                  renderImage={(src, alt) => <NoteImage path={path} src={src} alt={alt} />}
                   onLink={(href) => {
                     const target = linkedPage(path, href)
                     if (target !== null) onOpen(target)
@@ -310,16 +305,16 @@ export function PageEditor({
           )}
         </div>
       </ScrollArea>
-      {showActivity ? <PageActivity vault={vault} path={path} /> : null}
+      {showActivity ? <PageActivity path={path} /> : null}
       </div>
     </div>
   )
 }
 
 /** 이 페이지를 누가 언제 바꿨나 (새것부터) */
-function PageActivity({ vault, path }: { vault: string | undefined; path: string }) {
+function PageActivity({ path }: { path: string }) {
   const t = useT()
-  const log = useLatest('note.activity', { ...(vault ? { vault } : {}), path }, { scopes: ['note'] })
+  const log = useLatest('note.activity', { path }, { scopes: ['note'] })
   const items = log.data?.items ?? []
   return (
     <aside aria-label={t('note.activity')} className="flex w-pane-sm shrink-0 flex-col border-l border-line">
@@ -343,10 +338,10 @@ function PageActivity({ vault, path }: { vault: string | undefined; path: string
   )
 }
 
-function NoteImage({ vault, path, src, alt, thumb }: { vault: string | undefined; path: string; src: string; alt: string; thumb?: boolean }) {
+function NoteImage({ path, src, alt, thumb }: { path: string; src: string; alt: string; thumb?: boolean }) {
   const t = useT()
   const remote = /^https?:/i.test(src)
-  const img = useLatest('note.image', { ...(vault ? { vault } : {}), path, src }, { skip: remote })
+  const img = useLatest('note.image', { path, src }, { skip: remote })
   if (remote)
     return (
       <a

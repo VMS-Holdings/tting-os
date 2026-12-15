@@ -1,4 +1,4 @@
-//! vault `note/` 페이지를 전문 검색 색인에 맞춘다. 파일에는 outbox 가 없어 페이지마다 지문을 비교한다.
+//! Note 페이지를 전문 검색 색인에 맞춘다. 파일에는 outbox 가 없어 페이지마다 지문을 비교한다.
 //! 지문 표는 색인 한 벌(`built_at`)에 묶여, 색인을 다시 만들어 바꿔 끼우면 처음부터 다시 맞춘다.
 
 use std::collections::HashMap;
@@ -6,8 +6,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use tting_os_base::{AppError, AppResult};
+use tting_os_note::{NoteDoc, note_doc, note_stamps};
 use tting_os_runtime::Ctx;
-use tting_os_vault::{NoteDoc, note_doc, note_stamps};
 
 use crate::rrf::Bucket;
 use crate::set::IndexSet;
@@ -15,16 +15,15 @@ use crate::text::Doc;
 
 /// 색인에서 Note 페이지의 `Doc.kind`.
 pub const NOTE_KIND: &str = "page";
-/// 색인 키 `note:<vault>/<페이지 경로>`.
+/// 색인 키 `note:<페이지 경로>`.
 pub const NOTE_KEY_PREFIX: &str = "note:";
 
-pub fn note_key(vault: &str, path: &str) -> String {
-    format!("{NOTE_KEY_PREFIX}{vault}/{path}")
+pub fn note_key(path: &str) -> String {
+    format!("{NOTE_KEY_PREFIX}{path}")
 }
 
-/// `note:<vault>/<경로>` → (vault, 경로).
-pub fn parse_note_key(key: &str) -> Option<(&str, &str)> {
-    key.strip_prefix(NOTE_KEY_PREFIX)?.split_once('/')
+pub fn parse_note_key(key: &str) -> Option<&str> {
+    key.strip_prefix(NOTE_KEY_PREFIX)
 }
 
 /// 조상 제목을 본문 앞에 붙여, 상위 페이지 이름으로도 하위 페이지가 걸리게 한다.
@@ -35,7 +34,7 @@ fn doc(n: &NoteDoc) -> Doc {
         .and_then(|u| chrono::DateTime::parse_from_rfc3339(u).ok())
         .map_or(0, |t| t.timestamp_millis());
     Doc {
-        id: note_key(&n.vault, &n.path),
+        id: note_key(&n.path),
         kind: NOTE_KIND.into(),
         bucket: Bucket::Episode,
         title: n.title.clone(),
@@ -47,14 +46,11 @@ fn doc(n: &NoteDoc) -> Doc {
 
 type Stamps = HashMap<String, String>;
 
-fn stamps(root: &Path, vaults: &[String]) -> Stamps {
-    let mut out = Stamps::new();
-    for v in vaults {
-        for (path, s) in note_stamps(&root.join(v)) {
-            out.insert(note_key(v, &path), s);
-        }
-    }
-    out
+fn stamps(root: &Path) -> Stamps {
+    note_stamps(root)
+        .into_iter()
+        .map(|(path, s)| (note_key(&path), s))
+        .collect()
 }
 
 pub(crate) struct NotePages {
@@ -77,8 +73,7 @@ impl NotePages {
             return Ok(0);
         };
         let built = idx.manifest().built_at;
-        let vaults: Vec<String> = self.ctx.config().vaults.keys().cloned().collect();
-        let root = self.ctx.paths.vault_root();
+        let ctx = self.ctx.clone();
         let prev = self
             .seen
             .lock()
@@ -87,7 +82,8 @@ impl NotePages {
             .filter(|(b, _)| *b == built)
             .map(|(_, s)| s);
         let (now, n) = tokio::task::spawn_blocking(move || -> AppResult<(Stamps, usize)> {
-            let now = stamps(&root, &vaults);
+            let root = tting_os_note::root(&ctx);
+            let now = stamps(&root);
             let gone: Vec<String> = match &prev {
                 Some(p) => p
                     .keys()
@@ -113,10 +109,10 @@ impl NotePages {
                 idx.text.delete(k);
             }
             for k in &changed {
-                let Some((vault, path)) = parse_note_key(k) else {
+                let Some(path) = parse_note_key(k) else {
                     continue;
                 };
-                match note_doc(&root.join(vault), vault, path)? {
+                match note_doc(&root, path)? {
                     Some(n) => idx.text.upsert(&doc(&n))?,
                     None => idx.text.delete(k),
                 }
@@ -141,23 +137,22 @@ mod tests {
 
     #[test]
     fn keys_roundtrip() {
-        let k = note_key("work", "회의/12월");
-        assert_eq!(k, "note:work/회의/12월");
-        assert_eq!(parse_note_key(&k), Some(("work", "회의/12월")));
+        let k = note_key("회의/12월");
+        assert_eq!(k, "note:회의/12월");
+        assert_eq!(parse_note_key(&k), Some("회의/12월"));
         assert_eq!(parse_note_key("app:items:1"), None);
     }
 
     #[test]
     fn trail_goes_into_body() {
         let d = doc(&NoteDoc {
-            vault: "work".into(),
             path: "a/b".into(),
             title: "B".into(),
             trail: vec!["A".into()],
             body: "본문".into(),
             updated: Some("2026-12-15T09:00:00+09:00".into()),
         });
-        assert_eq!(d.id, "note:work/a/b");
+        assert_eq!(d.id, "note:a/b");
         assert_eq!(d.body, "A\n본문");
         assert!(d.at > 0);
     }

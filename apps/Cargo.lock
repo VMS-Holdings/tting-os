@@ -6417,6 +6417,7 @@ dependencies = [
  "tting-os-db",
  "tting-os-index",
  "tting-os-mcp",
+ "tting-os-note",
  "tting-os-outputs",
  "tting-os-runtime",
  "tting-os-scrub",
@@ -6446,6 +6447,7 @@ dependencies = [
  "tting-os-knowledge",
  "tting-os-market",
  "tting-os-mcp",
+ "tting-os-note",
  "tting-os-outputs",
  "tting-os-platform",
  "tting-os-plugins",
@@ -6753,8 +6755,8 @@ dependencies = [
  "tting-os-config",
  "tting-os-db",
  "tting-os-index",
+ "tting-os-note",
  "tting-os-runtime",
- "tting-os-vault",
  "usearch",
 ]
 
@@ -6882,6 +6884,26 @@ dependencies = [
  "tting-os-config",
  "tting-os-platform",
  "tting-os-scrub",
+]
+
+[[package]]
+name = "tting-os-note"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-os-base",
+ "tting-os-db",
+ "tting-os-runtime",
+ "tting-os-server-kit",
+ "tting-os-testkit",
+ "tting-os-vault",
 ]
 
 [[package]]
@@ -7159,7 +7181,6 @@ dependencies = [
 name = "tting-os-vault"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
  "chrono",
  "proptest",
  "regex",
@@ -7171,7 +7192,6 @@ dependencies = [
  "tracing",
  "tting-os-base",
  "tting-os-config",
- "tting-os-db",
  "tting-os-runtime",
  "tting-os-server-kit",
  "tting-os-testkit",

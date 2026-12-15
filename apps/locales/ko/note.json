@@ -1,7 +1,6 @@
 {
   "title": "노트",
   "description": "페이지 안에 페이지를 두고 마크다운으로 적어요 · 받은 메모 {inbox}건",
-  "vault": "vault",
   "new_page": "새 페이지",
   "new_child": "하위 페이지 추가",
   "new_page_placeholder": "페이지 이름을 적고 Enter",

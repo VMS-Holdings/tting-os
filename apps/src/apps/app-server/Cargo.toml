@@ -21,6 +21,7 @@ tting-os-runs.workspace = true
 tting-os-knowledge.workspace = true
 tting-os-index.workspace = true
 tting-os-vault.workspace = true
+tting-os-note.workspace = true
 tting-os-outputs.workspace = true
 tting-os-watch.workspace = true
 tting-os-doctor.workspace = true

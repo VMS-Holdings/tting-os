@@ -7,7 +7,6 @@ publish.workspace = true
 [dependencies]
 tting-os-base.workspace = true
 tting-os-config.workspace = true
-tting-os-db.workspace = true
 tting-os-runtime.workspace = true
 tting-os-server-kit.workspace = true
 serde.workspace = true
@@ -18,7 +17,6 @@ tracing.workspace = true
 chrono.workspace = true
 regex.workspace = true
 walkdir.workspace = true
-base64 = "0.22"
 
 [dev-dependencies]
 tempfile.workspace = true

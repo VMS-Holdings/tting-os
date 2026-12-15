@@ -1,7 +1,6 @@
 {
   "title": "ノート",
   "description": "ページの中にページを置き、Markdown で書きます · 受信メモ {inbox}件",
-  "vault": "Vault",
   "new_page": "新しいページ",
   "new_child": "中にページを追加",
   "new_page_placeholder": "ページ名を入力して Enter",

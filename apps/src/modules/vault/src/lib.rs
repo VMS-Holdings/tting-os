@@ -1,10 +1,8 @@
-//! 로컬 vault(`~/.tting/vault/{name}`) · OKF v0.2 검사 · 목차 · Note 페이지. 원격 저장 · 보관 기간 정리는 없다.
+//! 로컬 vault(`~/.tting/vault/{name}`) · OKF v0.2 검사 · 목차. 원격 저장 · 보관 기간 정리는 없다.
 
-mod activity;
 pub mod export;
 pub mod fm;
 pub mod index_json;
-mod note;
 pub mod okf;
 pub mod write;
 
@@ -21,7 +19,6 @@ use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
 pub use export::{Export, ExportBundle, ExportEdge, ExportNode, export_vaults};
-pub use note::{NoteDoc, note_doc, note_stamps};
 
 /// 지금 (앱 시간대, ISO 8601+TZ).
 pub fn now_kst() -> String {
@@ -252,123 +249,6 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "vault.check", |c, a: TargetArgs| async move {
         check(&c, a)
-    });
-    r.handle(&ctx, "note.tree", |c, a: note::TreeArgs| async move {
-        note::tree(&c, a)
-    });
-    r.handle(&ctx, "note.get", |c, a: note::PathArgs| async move {
-        note::get(&c, a)
-    });
-    r.handle(&ctx, "note.create", |c, a: note::CreateArgs| async move {
-        let who = a.via.who();
-        let parent = a.parent.clone().filter(|p| !p.is_empty());
-        let p = note::create(&c, a)?;
-        let op = activity::add(&p.path, "create", json!({"parent": parent}));
-        activity::record(&c, &p.vault, &who, vec![op]).await;
-        Ok(p)
-    });
-    r.handle(&ctx, "note.save", |c, a: note::SaveArgs| async move {
-        let (who, path) = (a.via.who(), a.path.clone());
-        let vault = note::root(&c, a.vault.clone())?.0;
-        let fields: Vec<&str> = [
-            ("title", a.title.is_some()),
-            ("icon", a.icon.is_some()),
-            ("body", a.body.is_some()),
-        ]
-        .into_iter()
-        .filter_map(|(k, on)| on.then_some(k))
-        .collect();
-        let v = note::save(&c, a)?;
-        let op = activity::add(&path, "save", json!({"fields": fields}));
-        activity::record(&c, &vault, &who, vec![op]).await;
-        Ok(v)
-    });
-    r.handle(&ctx, "note.move", |c, a: note::MoveArgs| async move {
-        let (who, from) = (a.via.who(), a.path.clone());
-        let vault = note::root(&c, a.vault.clone())?.0;
-        let v = note::move_page(&c, a)?;
-        let to = v["path"].as_str().unwrap_or_default().to_string();
-        let ops = vec![
-            activity::rekey(&from, &to),
-            activity::add(&to, "move", json!({"from": from, "to": to})),
-        ];
-        activity::record(&c, &vault, &who, ops).await;
-        Ok(v)
-    });
-    r.handle(&ctx, "note.delete", |c, a: note::PathArgs| async move {
-        let (who, path) = (a.via.who(), a.path.clone());
-        let vault = note::root(&c, a.vault.clone())?.0;
-        let v = note::delete(&c, a)?;
-        if let Some(id) = v["id"].as_str() {
-            let to = activity::trash_path(id);
-            let ops = vec![
-                activity::rekey(&path, &to),
-                activity::add(&to, "delete", json!({"path": path})),
-            ];
-            activity::record(&c, &vault, &who, ops).await;
-        }
-        Ok(json!({"ok": true}))
-    });
-    r.handle(&ctx, "note.trash", |c, a: note::TreeArgs| async move {
-        note::trash(&c, a)
-    });
-    r.handle(&ctx, "note.restore", |c, a: note::TrashArgs| async move {
-        let (who, from) = (a.via.who(), activity::trash_path(&a.id));
-        let vault = note::root(&c, a.vault.clone())?.0;
-        let v = note::restore(&c, a)?;
-        let to = v["path"].as_str().unwrap_or_default().to_string();
-        let ops = vec![
-            activity::rekey(&from, &to),
-            activity::add(&to, "restore", json!({"to_top": v["to_top"]})),
-        ];
-        activity::record(&c, &vault, &who, ops).await;
-        Ok(v)
-    });
-    r.handle(&ctx, "note.purge", |c, a: note::TrashArgs| async move {
-        let (who, path) = (a.via.who(), activity::trash_path(&a.id));
-        let vault = note::root(&c, a.vault.clone())?.0;
-        let v = note::purge(&c, a)?;
-        let op = activity::add(&path, "purge", json!({}));
-        activity::record(&c, &vault, &who, vec![op]).await;
-        Ok(v)
-    });
-    r.handle(
-        &ctx,
-        "note.empty_trash",
-        |c, a: note::TreeArgs| async move {
-            let who = a.via.who();
-            let vault = note::root(&c, a.vault.clone())?.0;
-            let v = note::empty_trash(&c, a)?;
-            let ops = v["ids"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(|id| activity::add(&activity::trash_path(id), "purge", json!({})))
-                .collect();
-            activity::record(&c, &vault, &who, ops).await;
-            Ok(json!({"removed": v["removed"]}))
-        },
-    );
-    r.handle(
-        &ctx,
-        "note.add_image",
-        |c, a: note::AddImageArgs| async move {
-            let (who, path) = (a.via.who(), a.path.clone());
-            let vault = note::root(&c, a.vault.clone())?.0;
-            let v = note::add_image(&c, a)?;
-            let op = activity::add(&path, "save", json!({"fields": ["image"]}));
-            activity::record(&c, &vault, &who, vec![op]).await;
-            Ok(v)
-        },
-    );
-    r.handle(&ctx, "note.activity", |c, a: note::PathArgs| async move {
-        let vault = note::root(&c, a.vault)?.0;
-        let items = activity::list(&c, &vault, &a.path).await?;
-        Ok(json!({"vault": vault, "path": a.path, "items": items}))
-    });
-    r.handle(&ctx, "note.image", |c, a: note::ImageArgs| async move {
-        note::image(&c, a)
     });
     r
 }

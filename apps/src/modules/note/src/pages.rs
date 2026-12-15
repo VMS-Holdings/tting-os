@@ -1,4 +1,4 @@
-//! Note: vault `note/` 아래 페이지 트리. 페이지 하나 = 폴더 하나(`page.md` + 그 페이지 그림), 하위 페이지 = 하위 폴더.
+//! 페이지 하나 = 폴더 하나(`page.md` + 그 페이지 그림), 하위 페이지 = 하위 폴더.
 //! 폴더 이름은 만들 때 한 번 정하고 제목을 바꿔도 그대로 둔다(다른 페이지의 상대 링크가 깨지지 않게).
 
 use std::path::{Component, Path, PathBuf};
@@ -10,13 +10,12 @@ use serde_yaml::{Mapping, Value as Yaml};
 use tting_os_base::{AppError, AppResult};
 use tting_os_runtime::Ctx;
 
-use crate::{fm, index_json, now_kst, write::slugify};
+use tting_os_vault::{fm, now_kst, write::slugify};
 
-pub(crate) const NOTE_DIR: &str = "note";
 const PAGE_FILE: &str = "page.md";
 pub(crate) const TRASH_DIR: &str = ".trash";
 /// 휴지통에 옮긴 페이지 폴더 안에 두는 원래 위치 · 지운 시각.
-const DELETED_FILE: &str = ".deleted.json";
+pub(crate) const DELETED_FILE: &str = ".deleted.json";
 /// 휴지통 폴더 이름 앞의 지운 시각 (UTC).
 const TRASH_STAMP: &str = "%Y%m%d%H%M%S";
 const SEGMENT_MAX: usize = 64;
@@ -39,7 +38,6 @@ pub struct PageNode {
 
 #[derive(Debug, Serialize)]
 pub struct Page {
-    pub vault: String,
     pub path: String,
     pub title: String,
     pub icon: Option<String>,
@@ -51,14 +49,12 @@ pub struct Page {
 
 #[derive(Deserialize)]
 pub(crate) struct TreeArgs {
-    pub(crate) vault: Option<String>,
     #[serde(default, rename = "_via")]
     pub(crate) via: tting_os_base::via::Via,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct PathArgs {
-    pub(crate) vault: Option<String>,
     pub(crate) path: String,
     #[serde(default, rename = "_via")]
     pub(crate) via: tting_os_base::via::Via,
@@ -66,7 +62,6 @@ pub(crate) struct PathArgs {
 
 #[derive(Deserialize)]
 pub(crate) struct CreateArgs {
-    pub(crate) vault: Option<String>,
     pub(crate) parent: Option<String>,
     pub(crate) title: String,
     pub(crate) body: Option<String>,
@@ -76,7 +71,6 @@ pub(crate) struct CreateArgs {
 
 #[derive(Deserialize)]
 pub(crate) struct SaveArgs {
-    pub(crate) vault: Option<String>,
     pub(crate) path: String,
     pub(crate) title: Option<String>,
     pub(crate) icon: Option<String>,
@@ -88,7 +82,6 @@ pub(crate) struct SaveArgs {
 
 #[derive(Deserialize)]
 pub(crate) struct MoveArgs {
-    pub(crate) vault: Option<String>,
     pub(crate) path: String,
     pub(crate) parent: Option<String>,
     pub(crate) before: Option<String>,
@@ -98,7 +91,6 @@ pub(crate) struct MoveArgs {
 
 #[derive(Deserialize)]
 pub(crate) struct TrashArgs {
-    pub(crate) vault: Option<String>,
     pub(crate) id: String,
     #[serde(default, rename = "_via")]
     pub(crate) via: tting_os_base::via::Via,
@@ -117,15 +109,14 @@ pub struct TrashItem {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Deleted {
-    path: String,
-    deleted_at: String,
+pub(crate) struct Deleted {
+    pub(crate) path: String,
+    pub(crate) deleted_at: String,
 }
 
 /// 색인에 넣는 페이지 하나. `trail` 은 맨 위부터 부모까지의 제목.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NoteDoc {
-    pub vault: String,
     pub path: String,
     pub title: String,
     pub trail: Vec<String>,
@@ -135,34 +126,17 @@ pub struct NoteDoc {
 
 #[derive(Deserialize)]
 pub(crate) struct AddImageArgs {
-    pub(crate) vault: Option<String>,
     pub(crate) path: String,
-    pub(crate) mime: String,
-    pub(crate) data: String,
+    mime: String,
+    data: String,
     #[serde(default, rename = "_via")]
     pub(crate) via: tting_os_base::via::Via,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct ImageArgs {
-    vault: Option<String>,
     path: String,
     src: String,
-}
-
-/// 기본 vault 또는 고른 vault 와 그 `note/` 폴더.
-pub(crate) fn root(ctx: &Ctx, vault: Option<String>) -> AppResult<(String, PathBuf)> {
-    let cfg = ctx.config();
-    let name = match vault {
-        Some(v) => v,
-        None => cfg
-            .default_vault()
-            .map(str::to_string)
-            .ok_or_else(|| crate::not_found(""))?,
-    };
-    crate::known(&cfg, &name)?;
-    let dir = ctx.paths.vault_dir(&name).join(NOTE_DIR);
-    Ok((name, dir))
 }
 
 fn bad_path(path: &str) -> AppError {
@@ -181,7 +155,7 @@ fn page_not_found(path: &str) -> AppError {
     )
 }
 
-fn valid_segment(s: &str) -> bool {
+pub(crate) fn valid_segment(s: &str) -> bool {
     !s.is_empty()
         && s.chars().count() <= SEGMENT_MAX
         && !s.starts_with(['.', '-', '_'])
@@ -226,13 +200,13 @@ fn revision(text: &str) -> String {
     tting_os_base::hash::sha256_hex(text)[..16].to_string()
 }
 
-struct PageFile {
-    front: Mapping,
-    body: String,
+pub(crate) struct PageFile {
+    pub(crate) front: Mapping,
+    pub(crate) body: String,
     text: String,
 }
 
-fn read_page(dir: &Path) -> AppResult<PageFile> {
+pub(crate) fn read_page(dir: &Path) -> AppResult<PageFile> {
     let text = match std::fs::read_to_string(dir.join(PAGE_FILE)) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -247,7 +221,7 @@ fn read_page(dir: &Path) -> AppResult<PageFile> {
 }
 
 /// 같은 폴더에 임시 파일로 쓴 뒤 바꿔 넣는다 (쓰다 끊겨도 반쪽 파일이 남지 않게).
-fn write_page(dir: &Path, front: &Mapping, body: &str) -> AppResult<String> {
+pub(crate) fn write_page(dir: &Path, front: &Mapping, body: &str) -> AppResult<String> {
     let text = fm::render(front, body);
     let tmp = dir.join(format!(".{PAGE_FILE}.tmp"));
     std::fs::write(&tmp, &text).map_err(AppError::internal)?;
@@ -255,7 +229,7 @@ fn write_page(dir: &Path, front: &Mapping, body: &str) -> AppResult<String> {
     Ok(text)
 }
 
-fn set(front: &mut Mapping, key: &str, v: impl Into<Yaml>) {
+pub(crate) fn set(front: &mut Mapping, key: &str, v: impl Into<Yaml>) {
     front.insert(Yaml::String(key.into()), v.into());
 }
 
@@ -276,7 +250,7 @@ fn order_of(front: &Mapping) -> i64 {
 }
 
 /// 하위 페이지 폴더 (`.` 으로 시작하는 폴더 · 그림 파일은 뺀다), 순서대로.
-fn children(dir: &Path) -> AppResult<Vec<(String, Mapping, PathBuf)>> {
+pub(crate) fn children(dir: &Path) -> AppResult<Vec<(String, Mapping, PathBuf)>> {
     let rd = match std::fs::read_dir(dir) {
         Ok(rd) => rd,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -322,15 +296,13 @@ fn nodes(dir: &Path, prefix: &str) -> AppResult<Vec<PageNode>> {
         .collect()
 }
 
-pub(crate) fn tree(ctx: &Ctx, a: TreeArgs) -> AppResult<Value> {
-    let (vault, note) = root(ctx, a.vault)?;
-    Ok(json!({"vault": vault, "items": nodes(&note, "")?}))
+pub(crate) fn tree(ctx: &Ctx) -> AppResult<Value> {
+    Ok(json!({"items": nodes(&crate::root(ctx), "")?}))
 }
 
-fn page(vault: String, path: &str, dir: &Path) -> AppResult<Page> {
+fn page(path: &str, dir: &Path) -> AppResult<Page> {
     let f = read_page(dir)?;
     Ok(Page {
-        vault,
         path: path.to_string(),
         title: title_of(&f.front, dir),
         icon: fm::get_str(&f.front, "icon"),
@@ -342,12 +314,11 @@ fn page(vault: String, path: &str, dir: &Path) -> AppResult<Page> {
 }
 
 pub(crate) fn get(ctx: &Ctx, a: PathArgs) -> AppResult<Page> {
-    let (vault, note) = root(ctx, a.vault)?;
-    let dir = existing_page(&note, &a.path)?;
-    page(vault, &a.path, &dir)
+    let dir = existing_page(&crate::root(ctx), &a.path)?;
+    page(&a.path, &dir)
 }
 
-fn unique_child(parent: &Path, base: &str) -> String {
+pub(crate) fn unique_child(parent: &Path, base: &str) -> String {
     let base = if base.is_empty() { DEFAULT_SLUG } else { base };
     (1..)
         .map(|n| {
@@ -361,7 +332,7 @@ fn unique_child(parent: &Path, base: &str) -> String {
         .unwrap_or_else(|| base.to_string())
 }
 
-fn next_order(parent: &Path) -> AppResult<i64> {
+pub(crate) fn next_order(parent: &Path) -> AppResult<i64> {
     Ok(children(parent)?
         .iter()
         .map(|(_, f, _)| order_of(f))
@@ -370,24 +341,9 @@ fn next_order(parent: &Path) -> AppResult<i64> {
         .map_or(1, |m| m + 1))
 }
 
-/// `note/` 를 처음 만들면 vault `index.json` 의 분류에 넣는다.
-fn ensure_note_dir(ctx: &Ctx, vault: &str, note: &Path) -> AppResult<()> {
-    if note.is_dir() {
-        return Ok(());
-    }
-    std::fs::create_dir_all(note).map_err(AppError::internal)?;
-    let vdir = ctx.paths.vault_dir(vault);
-    index_json::write_json(
-        &vdir.join("index.json"),
-        &index_json::build_vault_index(&vdir, vault, None),
-    )
-    .map_err(AppError::internal)?;
-    Ok(())
-}
-
 pub(crate) fn create(ctx: &Ctx, a: CreateArgs) -> AppResult<Page> {
-    let (vault, note) = root(ctx, a.vault)?;
-    ensure_note_dir(ctx, &vault, &note)?;
+    let note = crate::root(ctx);
+    std::fs::create_dir_all(&note).map_err(AppError::internal)?;
     let parent = a.parent.unwrap_or_default();
     let parent_dir = if parent.is_empty() {
         note.clone()
@@ -415,12 +371,11 @@ pub(crate) fn create(ctx: &Ctx, a: CreateArgs) -> AppResult<Page> {
     set(&mut front, "order", order);
     write_page(&dir, &front, a.body.as_deref().unwrap_or_default())?;
     ctx.events.changed("note");
-    page(vault, &join(&parent, &name), &dir)
+    page(&join(&parent, &name), &dir)
 }
 
 pub(crate) fn save(ctx: &Ctx, a: SaveArgs) -> AppResult<Value> {
-    let (_, note) = root(ctx, a.vault)?;
-    let dir = existing_page(&note, &a.path)?;
+    let dir = existing_page(&crate::root(ctx), &a.path)?;
     let f = read_page(&dir)?;
     if let Some(r) = &a.revision
         && *r != revision(&f.text)
@@ -452,13 +407,13 @@ pub(crate) fn save(ctx: &Ctx, a: SaveArgs) -> AppResult<Value> {
     Ok(json!({"revision": revision(&text), "updated": updated}))
 }
 
-fn parent_of(path: &str) -> &str {
+pub(crate) fn parent_of(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(p, _)| p)
 }
 
 /// 다른 페이지 아래로 옮기거나 같은 부모 안에서 `before` 앞으로 순서를 바꾼다.
 pub(crate) fn move_page(ctx: &Ctx, a: MoveArgs) -> AppResult<Value> {
-    let (_, note) = root(ctx, a.vault)?;
+    let note = crate::root(ctx);
     let from = existing_page(&note, &a.path)?;
     let parent = a.parent.unwrap_or_default();
     if parent == a.path || parent.starts_with(&format!("{}/", a.path)) {
@@ -509,9 +464,9 @@ pub(crate) fn move_page(ctx: &Ctx, a: MoveArgs) -> AppResult<Value> {
     Ok(json!({"path": join(&parent, &name)}))
 }
 
-/// 지운 페이지는 `note/.trash/` 로 옮긴다 (하위 페이지 · 그림 포함). 되살릴 때 쓸 원래 경로를 폴더 안에 남긴다.
+/// 지운 페이지는 `.trash/` 로 옮긴다 (하위 페이지 · 그림 포함). 되살릴 때 쓸 원래 경로를 폴더 안에 남긴다.
 pub(crate) fn delete(ctx: &Ctx, a: PathArgs) -> AppResult<Value> {
-    let (_, note) = root(ctx, a.vault)?;
+    let note = crate::root(ctx);
     let dir = existing_page(&note, &a.path)?;
     let trash = note.join(TRASH_DIR);
     std::fs::create_dir_all(&trash).map_err(AppError::internal)?;
@@ -531,7 +486,7 @@ pub(crate) fn delete(ctx: &Ctx, a: PathArgs) -> AppResult<Value> {
 }
 
 /// 이 기능 전에 지운 폴더는 이름(`<UTC 시각>-<폴더>`)에서 지운 시각과 맨 위 경로를 읽는다.
-fn deleted_of(dir: &Path, id: &str) -> Option<Deleted> {
+pub(crate) fn deleted_of(dir: &Path, id: &str) -> Option<Deleted> {
     if let Ok(raw) = std::fs::read(dir.join(DELETED_FILE)) {
         match serde_json::from_slice(&raw) {
             Ok(d) => return Some(d),
@@ -542,11 +497,11 @@ fn deleted_of(dir: &Path, id: &str) -> Option<Deleted> {
     let at = chrono::NaiveDateTime::parse_from_str(stamp, TRASH_STAMP).ok()?;
     Some(Deleted {
         path: leaf.to_string(),
-        deleted_at: crate::kst_iso(at.and_utc()),
+        deleted_at: tting_os_vault::kst_iso(at.and_utc()),
     })
 }
 
-fn count_pages(dir: &Path) -> usize {
+pub(crate) fn count_pages(dir: &Path) -> usize {
     std::fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -556,8 +511,8 @@ fn count_pages(dir: &Path) -> usize {
         .sum()
 }
 
-pub(crate) fn trash(ctx: &Ctx, a: TreeArgs) -> AppResult<Value> {
-    let (vault, note) = root(ctx, a.vault)?;
+pub(crate) fn trash(ctx: &Ctx) -> AppResult<Value> {
+    let note = crate::root(ctx);
     let mut items = Vec::new();
     for e in std::fs::read_dir(note.join(TRASH_DIR))
         .into_iter()
@@ -585,7 +540,7 @@ pub(crate) fn trash(ctx: &Ctx, a: TreeArgs) -> AppResult<Value> {
             .cmp(&a.deleted_at)
             .then_with(|| a.id.cmp(&b.id))
     });
-    Ok(json!({"vault": vault, "items": items}))
+    Ok(json!({"items": items}))
 }
 
 fn trashed(note: &Path, id: &str) -> AppResult<PathBuf> {
@@ -599,7 +554,7 @@ fn trashed(note: &Path, id: &str) -> AppResult<PathBuf> {
 
 /// 원래 부모 아래 맨 끝으로 되살린다. 부모가 없어졌으면 맨 위로.
 pub(crate) fn restore(ctx: &Ctx, a: TrashArgs) -> AppResult<Value> {
-    let (vault, note) = root(ctx, a.vault)?;
+    let note = crate::root(ctx);
     let from = trashed(&note, &a.id)?;
     let orig = deleted_of(&from, &a.id).map(|d| d.path);
     let wanted = orig.as_deref().map(parent_of).unwrap_or_default();
@@ -609,7 +564,6 @@ pub(crate) fn restore(ctx: &Ctx, a: TrashArgs) -> AppResult<Value> {
         ""
     };
     let parent_dir = page_dir(&note, parent)?;
-    ensure_note_dir(ctx, &vault, &note)?;
     let leaf = orig
         .as_deref()
         .and_then(|p| p.rsplit('/').next())
@@ -636,16 +590,14 @@ pub(crate) fn restore(ctx: &Ctx, a: TrashArgs) -> AppResult<Value> {
 }
 
 pub(crate) fn purge(ctx: &Ctx, a: TrashArgs) -> AppResult<Value> {
-    let (_, note) = root(ctx, a.vault)?;
-    let dir = trashed(&note, &a.id)?;
+    let dir = trashed(&crate::root(ctx), &a.id)?;
     std::fs::remove_dir_all(dir).map_err(AppError::internal)?;
     ctx.events.changed("note");
     Ok(json!({"ok": true}))
 }
 
-pub(crate) fn empty_trash(ctx: &Ctx, a: TreeArgs) -> AppResult<Value> {
-    let (_, note) = root(ctx, a.vault)?;
-    let trash = note.join(TRASH_DIR);
+pub(crate) fn empty_trash(ctx: &Ctx) -> AppResult<Value> {
+    let trash = crate::root(ctx).join(TRASH_DIR);
     let mut ids = Vec::new();
     for e in std::fs::read_dir(&trash).into_iter().flatten().flatten() {
         let p = e.path();
@@ -695,18 +647,17 @@ fn walk_stamps(dir: &Path, prefix: &str, parent: &str, out: &mut Vec<(String, St
     }
 }
 
-/// vault 폴더의 `note/` 아래 모든 페이지(휴지통 빼고)의 (경로, 지문). 지문에 조상 `page.md` 의
+/// Note 뿌리 아래 모든 페이지(휴지통 빼고)의 (경로, 지문). 지문에 조상 `page.md` 의
 /// 크기 · 고친 시각을 넣어, 조상 제목이 바뀌면 하위 페이지도 다시 색인되게 한다.
-pub fn note_stamps(vault_dir: &Path) -> Vec<(String, String)> {
+pub fn note_stamps(note: &Path) -> Vec<(String, String)> {
     let mut out = Vec::new();
-    walk_stamps(&vault_dir.join(NOTE_DIR), "", "", &mut out);
+    walk_stamps(note, "", "", &mut out);
     out
 }
 
 /// 색인할 페이지 하나. 없거나 경로가 맞지 않으면 `None`.
-pub fn note_doc(vault_dir: &Path, vault: &str, path: &str) -> AppResult<Option<NoteDoc>> {
-    let note = vault_dir.join(NOTE_DIR);
-    let Ok(dir) = page_dir(&note, path) else {
+pub fn note_doc(note: &Path, path: &str) -> AppResult<Option<NoteDoc>> {
+    let Ok(dir) = page_dir(note, path) else {
         return Ok(None);
     };
     if path.is_empty() || !dir.is_dir() {
@@ -715,11 +666,10 @@ pub fn note_doc(vault_dir: &Path, vault: &str, path: &str) -> AppResult<Option<N
     let f = read_page(&dir)?;
     let mut trail = Vec::new();
     for up in ancestors(path) {
-        let d = page_dir(&note, up)?;
+        let d = page_dir(note, up)?;
         trail.push(title_of(&read_page(&d)?.front, &d));
     }
     Ok(Some(NoteDoc {
-        vault: vault.to_string(),
         path: path.to_string(),
         title: title_of(&f.front, &dir),
         trail,
@@ -759,8 +709,7 @@ fn bad_image(mime: &str) -> AppError {
 
 /// 붙여 넣은 그림을 페이지 폴더에 두고 본문에 넣을 상대 경로를 돌려준다.
 pub(crate) fn add_image(ctx: &Ctx, a: AddImageArgs) -> AppResult<Value> {
-    let (_, note) = root(ctx, a.vault)?;
-    let dir = existing_page(&note, &a.path)?;
+    let dir = existing_page(&crate::root(ctx), &a.path)?;
     let ext = ext_of(&a.mime).ok_or_else(|| bad_image(&a.mime))?;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(a.data.as_bytes())
@@ -782,9 +731,9 @@ pub(crate) fn add_image(ctx: &Ctx, a: AddImageArgs) -> AppResult<Value> {
     Ok(json!({"src": name}))
 }
 
-/// 본문의 상대 경로 그림 → `data:` 주소. `note/` 밖으로 나가는 경로는 막는다.
+/// 본문의 상대 경로 그림 → `data:` 주소. Note 뿌리 밖으로 나가는 경로는 막는다.
 pub(crate) fn image(ctx: &Ctx, a: ImageArgs) -> AppResult<Value> {
-    let (_, note) = root(ctx, a.vault)?;
+    let note = crate::root(ctx);
     let dir = existing_page(&note, &a.path)?;
     let mut target = dir;
     for c in Path::new(&a.src).components() {

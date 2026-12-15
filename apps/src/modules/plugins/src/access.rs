@@ -51,7 +51,6 @@ const SCOPES: [(&str, &[&str]); 14] = [
             "note.trash",
             "note.image",
             "note.activity",
-            "vault.list",
         ],
     ),
     (
@@ -219,7 +218,7 @@ pub fn event_scope(kind: &str, changed_scope: Option<&str>) -> Option<&'static s
     match (kind, changed_scope) {
         ("changed", Some("tasks" | "projects" | "memos" | "scrum")) => Some("tasks:read"),
         ("changed", Some("runs")) | ("run", _) => Some("runs:read"),
-        ("changed", Some("note" | "notes" | "vaults")) => Some("notes:read"),
+        ("changed", Some("note" | "notes")) => Some("notes:read"),
         ("changed", Some("chat")) | ("chat", _) => Some("chat:read"),
         ("changed", Some("people")) => Some("people:read"),
         ("changed", Some("knowledge")) => Some("memory:read"),

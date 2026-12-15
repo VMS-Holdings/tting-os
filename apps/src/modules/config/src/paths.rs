@@ -84,6 +84,11 @@ impl Paths {
         self.vault_root().join(name)
     }
 
+    /// Note 페이지 트리. vault 밖에 둔다.
+    pub fn note_root(&self) -> PathBuf {
+        self.home.join("note")
+    }
+
     pub fn workspaces_root(&self) -> PathBuf {
         self.home.join("workspace")
     }

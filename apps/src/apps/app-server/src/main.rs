@@ -70,6 +70,7 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
         .merge(tting_os_runs::rpc(ctx.clone()))
         .merge(tting_os_knowledge::rpc(ctx.clone()))
         .merge(tting_os_vault::rpc(ctx.clone()))
+        .merge(tting_os_note::rpc(ctx.clone()))
         .merge(tting_os_outputs::rpc(ctx.clone()))
         .merge(tting_os_watch::rpc(ctx.clone()))
         .merge(tting_os_doctor::rpc(ctx.clone()))

@@ -39,7 +39,6 @@ export interface TreeOps {
 }
 
 export function NoteTree({
-  vault,
   items,
   loading,
   selected,
@@ -49,7 +48,6 @@ export function NoteTree({
   reload,
   ops,
 }: {
-  vault: string | undefined
   items: NoteNode[]
   loading: boolean
   selected: string | undefined
@@ -66,7 +64,6 @@ export function NoteTree({
   const [deleting, setDeleting] = React.useState<NoteNode | null>(null)
   const dragging = React.useRef<string | null>(null)
   const [over, setOver] = React.useState<{ path: string; zone: Zone } | null>(null)
-  const v = vault ? { vault } : {}
 
   // 고른 페이지의 조상은 펼쳐 둔다
   React.useEffect(() => {
@@ -90,7 +87,7 @@ export function NoteTree({
   const create = async (parent: string, title: string) => {
     setCreating(null)
     if (!title.trim()) return
-    const page = await act('note.create', { ...v, ...(parent ? { parent } : {}), title })
+    const page = await act('note.create', { ...(parent ? { parent } : {}), title })
     if (!page) return
     reload()
     ops.open(page.path)
@@ -100,13 +97,13 @@ export function NoteTree({
     setRenaming(null)
     if (!title.trim()) return
     await ops.flush()
-    if (await act('note.save', { ...v, path, title })) reload()
+    if (await act('note.save', { path, title })) reload()
   }
 
   const move = async (path: string, at: DropAt) => {
     if (!canDrop(path, at)) return
     await ops.flush()
-    const r = await act('note.move', { ...v, path, ...(at.parent ? { parent: at.parent } : {}), ...(at.before ? { before: at.before } : {}) })
+    const r = await act('note.move', { path, ...(at.parent ? { parent: at.parent } : {}), ...(at.before ? { before: at.before } : {}) })
     if (!r) return
     if (at.parent) setOpen((s) => new Set([...s, at.parent]))
     ops.moved(path, r.path)
@@ -115,7 +112,7 @@ export function NoteTree({
 
   const remove = async (path: string) => {
     await ops.flush()
-    if ((await act('note.delete', { ...v, path })) !== undefined) {
+    if ((await act('note.delete', { path })) !== undefined) {
       ops.deleted(path)
       reload()
       toast(t('note.deleted'), { level: 'ok', onClick: () => ops.open(TRASH) })

@@ -1,7 +1,6 @@
 {
   "title": "笔记",
   "description": "页面里可以放页面，用 Markdown 书写 · 收到的备忘 {inbox} 条",
-  "vault": "Vault",
   "new_page": "新页面",
   "new_child": "在里面添加页面",
   "new_page_placeholder": "输入页面名称后按 Enter",

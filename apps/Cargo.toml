@@ -37,6 +37,7 @@ tting-os-knowledge = { path = "src/modules/knowledge" }
 tting-os-search = { path = "src/modules/search" }
 tting-os-index = { path = "src/modules/index" }
 tting-os-vault = { path = "src/modules/vault" }
+tting-os-note = { path = "src/modules/note" }
 tting-os-store = { path = "src/modules/store" }
 tting-os-collect = { path = "src/modules/collect" }
 tting-os-enrich = { path = "src/modules/enrich" }
