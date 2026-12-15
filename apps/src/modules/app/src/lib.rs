@@ -5,6 +5,7 @@ mod activity;
 mod board;
 mod decide;
 pub mod finish;
+pub mod folders;
 mod item;
 pub mod links;
 mod memos;
@@ -40,6 +41,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "workspaces.list", |c, _: NoArgs| async move {
         Ok(workspaces(&c))
     });
+    folders::rpc(&ctx, &mut r);
     r.handle(&ctx, "app.today", |c, a: WorkspaceArgs| async move {
         today(&c, a.workspace).await
     });

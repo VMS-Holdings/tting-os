@@ -4,6 +4,7 @@ import * as React from 'react'
 export type ScreenId =
   | 'today'
   | 'tasks'
+  | 'explorer'
   | 'note'
   | 'rooms'
   | 'graph'
@@ -26,6 +27,7 @@ export interface Route {
   /** note: 받은 메모에서 강조할 ref */
   ref?: string
   date?: string
+  /** tasks: 보기 · plugin: 플러그인 id · explorer: 폴더 id */
   key?: string
   doc?: string
   tab?: string
@@ -153,7 +155,7 @@ export function fromTarget(t: unknown): Route | null {
   return r
 }
 
-const SCREENS: ScreenId[] = ['today', 'tasks', 'note', 'rooms', 'graph', 'trigger', 'people', 'mail', 'help', 'plugins', 'plugin', 'market', 'settings']
+const SCREENS: ScreenId[] = ['today', 'tasks', 'explorer', 'note', 'rooms', 'graph', 'trigger', 'people', 'mail', 'help', 'plugins', 'plugin', 'market', 'settings']
 /** 이름이 바뀌거나 다른 화면 안으로 들어간 화면 (예전 알림 · 해시) */
 const MOVED: Record<string, Route> = {
   members: { screen: 'people' },

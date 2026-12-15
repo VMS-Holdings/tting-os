@@ -172,5 +172,15 @@
   "error.feed_too_big": "{host} 的日历超过 10 MB。",
   "notice.approval_needed": "{tool} 正在等待你的批准",
   "notice.run_result": "“{title}”的结果可以查看了",
-  "error.unknown_person": "“人员”里没有 {name}。"
+  "error.unknown_person": "“人员”里没有 {name}。",
+  "error.folder_name": "请输入不超过 120 个字符的文件夹名称。",
+  "error.folder_duplicate": "这里已有同名的文件夹。",
+  "error.folder_kind": "这里不能使用该文件夹类型。",
+  "error.folder_parent": "不能放进那个文件夹。",
+  "error.folder_into_self": "文件夹不能放进自己里面。",
+  "error.folder_project_top": "项目文件夹只能放在最上层。",
+  "error.folder_project_fixed": "这是项目文件夹，不能这样更改。",
+  "error.folder_not_found": "那个文件夹已不存在。",
+  "error.folder_not_empty": "只能删除空文件夹或已归档的文件夹。",
+  "error.plugin_superseded": "{id} 已并入应用，不能再安装或启用。"
 }

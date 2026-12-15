@@ -31,8 +31,14 @@ pub use service::PluginService;
 
 /// 앱에 들어 있는 내장 플러그인. 레지스트리 · 설치 · 지우기 대상이 아니다.
 pub const BUILTIN_ID: &str = "window";
+/// 기능이 앱에 들어가 더는 띄우지 않는 플러그인 (`folders` → Explorer 폴더 화면). 지울 수는 있다.
+pub const SUPERSEDED: [&str; 1] = ["folders"];
 const TICK_EVERY: Duration = Duration::from_secs(60);
 const BUILTIN_MANIFEST: &str = include_str!("../../../plugins/window/plugin.json");
+
+pub(crate) fn superseded(id: &str) -> bool {
+    SUPERSEDED.contains(&id)
+}
 
 static SERVICES: OnceLock<Mutex<Vec<(usize, Arc<PluginService>)>>> = OnceLock::new();
 

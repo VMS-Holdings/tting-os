@@ -18,6 +18,7 @@ const SCOPES: [(&str, &[&str]); 14] = [
             "app.scrum",
             "app.memos",
             "app.notes",
+            "folders.tree",
         ],
     ),
     (
@@ -30,6 +31,15 @@ const SCOPES: [(&str, &[&str]); 14] = [
             "app.undo",
             "app.merge",
             "app.scrum_save",
+            "folders.create",
+            "folders.update",
+            "folders.move",
+            "folders.archive",
+            "folders.delete",
+            "folders.place",
+            "folders.restore_task",
+            "folders.cell",
+            "folders.kind_create",
         ],
     ),
     ("runs:read", &["runs.list", "runs.live"]),
@@ -216,7 +226,9 @@ pub fn decide(
 /// 서버 이벤트를 받을 수 있는 범위. `None` 이면 플러그인에 보내지 않는다.
 pub fn event_scope(kind: &str, changed_scope: Option<&str>) -> Option<&'static str> {
     match (kind, changed_scope) {
-        ("changed", Some("tasks" | "projects" | "memos" | "scrum")) => Some("tasks:read"),
+        ("changed", Some("tasks" | "projects" | "memos" | "scrum" | "folders")) => {
+            Some("tasks:read")
+        }
         ("changed", Some("runs")) | ("run", _) => Some("runs:read"),
         ("changed", Some("note" | "notes")) => Some("notes:read"),
         ("changed", Some("chat")) | ("chat", _) => Some("chat:read"),

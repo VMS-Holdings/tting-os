@@ -172,5 +172,15 @@
   "error.feed_too_big": "A agenda de {host} passa de 10 MB.",
   "notice.approval_needed": "{tool} aguarda sua aprovação",
   "notice.run_result": "O resultado de “{title}” está pronto para revisão",
-  "error.unknown_person": "Não há ninguém chamado {name} em Pessoas."
+  "error.unknown_person": "Não há ninguém chamado {name} em Pessoas.",
+  "error.folder_name": "Digite um nome de pasta com até 120 caracteres.",
+  "error.folder_duplicate": "Já existe uma pasta com este nome aqui.",
+  "error.folder_kind": "Esse tipo de pasta não pode ser usado aqui.",
+  "error.folder_parent": "Essa pasta não pode conter isto.",
+  "error.folder_into_self": "Uma pasta não pode entrar nela mesma.",
+  "error.folder_project_top": "As pastas de projeto ficam no topo.",
+  "error.folder_project_fixed": "Esta é uma pasta de projeto. Não pode ser alterada assim.",
+  "error.folder_not_found": "Essa pasta não existe mais.",
+  "error.folder_not_empty": "Só é possível excluir uma pasta vazia ou arquivada.",
+  "error.plugin_superseded": "{id} agora faz parte do app, então não é mais instalado nem ativado."
 }

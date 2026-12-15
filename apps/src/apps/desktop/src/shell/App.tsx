@@ -15,7 +15,7 @@ import { handleShellActions, queueCommand, sendCommand, shellAction } from './ac
 import { useLatest, useServerEvent } from './data'
 import { Heading } from './Heading'
 import { LiveWork } from './LiveWork'
-import { back, forward, fromTarget, go, type Route, useRoute } from './nav'
+import { back, forward, fromTarget, go, peekRoute, type Route, useRoute } from './nav'
 import { NewTaskDialog } from './NewTaskDialog'
 import { Notices, readNotice } from './Notices'
 import { isTyping } from './shortcuts'
@@ -148,7 +148,7 @@ function Shell() {
         else forward()
       } else if (!mod && !e.altKey && !isTyping(e) && !document.querySelector('[role=dialog],[role=alertdialog]')) {
         const view = VIEWS.find((v) => v.key === e.key)
-        if (view) goView(view.id)
+        if (view) goView(view.id, peekRoute().screen)
         else if (e.key === 'z') void undoLast()
         else if (e.key === 'n' || e.key === 'N') {
           e.preventDefault()

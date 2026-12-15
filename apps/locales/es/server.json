@@ -172,5 +172,15 @@
   "error.feed_too_big": "El calendario de {host} supera los 10 MB.",
   "notice.approval_needed": "{tool} espera tu aprobación",
   "notice.run_result": "El resultado de «{title}» está listo para revisar",
-  "error.unknown_person": "No hay nadie llamado {name} en Personas."
+  "error.unknown_person": "No hay nadie llamado {name} en Personas.",
+  "error.folder_name": "Escribe un nombre de carpeta de hasta 120 caracteres.",
+  "error.folder_duplicate": "Ya hay una carpeta con este nombre aquí.",
+  "error.folder_kind": "Ese tipo de carpeta no se puede usar aquí.",
+  "error.folder_parent": "Esa carpeta no puede contener esto.",
+  "error.folder_into_self": "Una carpeta no puede entrar en sí misma.",
+  "error.folder_project_top": "Las carpetas de proyecto se quedan en el nivel superior.",
+  "error.folder_project_fixed": "Esta es una carpeta de proyecto. No se puede cambiar así.",
+  "error.folder_not_found": "Esa carpeta ya no existe.",
+  "error.folder_not_empty": "Solo se puede eliminar una carpeta vacía o archivada.",
+  "error.plugin_superseded": "{id} ahora forma parte de la app, así que ya no se instala ni se activa."
 }

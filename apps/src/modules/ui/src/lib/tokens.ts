@@ -17,6 +17,8 @@ export const COLOR_TOKENS = [
   { name: 'danger', use: '오류 · 삭제 · 지연 (점 + ink2 글자 권장)' },
   { name: 'warn', use: '경고 띠 · 상태 점' },
   { name: 'ok', use: '연결됨 점 · 성공 알림' },
+  { name: 'folder', use: 'Explorer 폴더 그림 뒤판' },
+  { name: 'folder-front', use: 'Explorer 폴더 그림 앞판' },
   { name: 'up', use: '시세 상승 (국내 관례 빨강)', text: true },
   { name: 'down', use: '시세 하락 (국내 관례 파랑)', text: true },
 ] as const

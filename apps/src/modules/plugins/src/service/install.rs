@@ -97,6 +97,15 @@ impl PluginService {
             .map(|s| s.dir.clone())
     }
 
+    /// 앱에 들어간 기능의 플러그인은 새로 깔거나 켜지 않는다 (지우기는 된다).
+    fn guard_live(&self, id: &str) -> AppResult<()> {
+        if crate::superseded(id) && state::dev_dir(id).is_none() {
+            return Err(AppError::forbidden(format!("{id} is part of the app"))
+                .with_key("server.error.plugin_superseded", vars(&[("id", id)])));
+        }
+        Ok(())
+    }
+
     pub(super) fn guard_installable(&self, id: &str) -> AppResult<()> {
         if id == crate::BUILTIN_ID {
             return Err(AppError::forbidden("built-in plugin")
@@ -119,6 +128,7 @@ impl PluginService {
         consent: Option<&str>,
     ) -> AppResult<Value> {
         self.guard_installable(id)?;
+        self.guard_live(id)?;
         let reg = self.registry(false).await?;
         let p = self.find(&reg, id)?;
         let (v, asset) = self.pick(p, version)?;
@@ -134,6 +144,7 @@ impl PluginService {
 
     pub async fn update(&self, id: &str, consent: Option<&str>) -> AppResult<Value> {
         self.guard_installable(id)?;
+        self.guard_live(id)?;
         let st = self
             .read_state()
             .get(id)
@@ -275,6 +286,7 @@ impl PluginService {
             .cloned()
             .ok_or_else(|| not_installed(id))?;
         if enabled {
+            self.guard_live(id)?;
             if st.delisted.as_deref() == Some("security") {
                 return Err(delisted(id));
             }
@@ -311,6 +323,7 @@ impl PluginService {
             if !st.auto_update
                 || !st.enabled
                 || st.delisted.is_some()
+                || crate::superseded(&id)
                 || state::dev_dir(&id).is_some()
                 || st
                     .checked_at

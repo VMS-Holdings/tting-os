@@ -137,5 +137,8 @@
   "scope.note_empty_trash": "Vider la corbeille des notes",
   "scope.automations_read": "Lire les automatisations",
   "scope.automations_write": "Modifier les automatisations",
-  "scope.schedules_save": "Enregistrer des Runs planifiés"
+  "scope.schedules_save": "Enregistrer des Runs planifiés",
+  "superseded": "Intégré à l'application",
+  "superseded_note": "Les dossiers sont désormais intégrés à Explorer et vos dossiers ont été repris. Vous pouvez retirer ce plugin.",
+  "superseded_open": "Ouvrir Explorer"
 }

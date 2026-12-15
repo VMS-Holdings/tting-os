@@ -59,8 +59,25 @@ export function slotTabs(v: PluginViews | undefined): { tab: PluginView; base: P
 
 /** 범위 → 열리는 앱 RPC (서버 access::SCOPES 와 같다, 시험이 맞춰 본다) */
 export const SCOPE_METHODS: Record<string, readonly string[]> = {
-  'tasks:read': ['workspaces.list', 'projects.list', 'app.tasks', 'app.item', 'app.today', 'app.search', 'app.scrum', 'app.memos', 'app.notes'],
-  'tasks:write': ['app.capture', 'app.update', 'app.move', 'app.decide', 'app.undo', 'app.merge', 'app.scrum_save'],
+  'tasks:read': ['workspaces.list', 'projects.list', 'app.tasks', 'app.item', 'app.today', 'app.search', 'app.scrum', 'app.memos', 'app.notes', 'folders.tree'],
+  'tasks:write': [
+    'app.capture',
+    'app.update',
+    'app.move',
+    'app.decide',
+    'app.undo',
+    'app.merge',
+    'app.scrum_save',
+    'folders.create',
+    'folders.update',
+    'folders.move',
+    'folders.archive',
+    'folders.delete',
+    'folders.place',
+    'folders.restore_task',
+    'folders.cell',
+    'folders.kind_create',
+  ],
   'runs:read': ['runs.list', 'runs.live'],
   'chat:read': ['chat.rooms', 'chat.room', 'chat.messages'],
   'chat:write': ['chat.create', 'chat.stop', 'chat.set_model', 'chat.set_done'],
@@ -93,6 +110,7 @@ export function eventScope(kind: string, scope: string | undefined): string | nu
     case 'projects':
     case 'memos':
     case 'scrum':
+    case 'folders':
       return 'tasks:read'
     case 'runs':
       return 'runs:read'

@@ -5,7 +5,7 @@ import * as React from 'react'
 import { useT } from '../i18n'
 import { useLatest } from './data'
 import { go, type Route, type ScreenId } from './nav'
-import { EXPLORER_SCREENS } from './views'
+import { EXPLORER_HOME, EXPLORER_SCREENS } from './views'
 import { setWorkspace, setWorkspaces, useWorkspace, useWorkspaces } from './workspace'
 
 /** Explorer 묶음: 맨 위 「할 일」은 heading 의 「할 일」 탭과 같은 화면이다 */
@@ -31,7 +31,19 @@ export function Sidebar({ route, counts, windowButtons }: { route: Route; counts
     <nav aria-label={t('shell.nav.label')} data-tour="side-nav" className="flex h-full w-nav shrink-0 flex-col border-r border-line bg-sidebar">
       <div data-window-buttons={windowButtons || undefined} className={cn('app-drag shrink-0', windowButtons ? 'h-heading' : 'h-2')} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
-        <SidebarSection title={t('shell.view_explorer')}>
+        <SidebarSection
+          title={
+            <button
+              type="button"
+              data-testid="nav-explorer"
+              aria-current={at === 'explorer' ? 'page' : undefined}
+              onClick={() => go(EXPLORER_HOME)}
+              className={cn('no-drag -mx-1 cursor-default rounded-sm px-1 hover:text-ink', at === 'explorer' && 'text-ink')}
+            >
+              {t('shell.view_explorer')}
+            </button>
+          }
+        >
           {ITEMS.map((s) => (
             <SidebarItem key={s} icon={ICONS[s]} active={at === s} count={counts[s]} onClick={() => go({ screen: s })}>
               {t(`shell.nav_${s}`)}

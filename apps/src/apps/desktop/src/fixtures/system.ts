@@ -6,8 +6,8 @@ import { FixtureError, type Handlers } from './types'
 
 const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
 
-const WORKSPACES: Workspace[] = [
-  { name: 'acme', projects: [{ name: 'web' }, { name: 'audience' }] },
+export const WORKSPACES: Workspace[] = [
+  { name: 'acme', projects: [{ name: 'ads-billing' }, { name: 'web' }, { name: 'audience' }] },
   { name: 'side', projects: [] },
 ]
 

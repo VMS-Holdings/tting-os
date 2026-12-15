@@ -137,5 +137,8 @@
   "scope.note_empty_trash": "노트 휴지통 비우기",
   "scope.automations_read": "자동화 읽기",
   "scope.automations_write": "자동화 쓰기",
-  "scope.schedules_save": "예약 Run 저장"
+  "scope.schedules_save": "예약 Run 저장",
+  "superseded": "앱에 들어감",
+  "superseded_note": "폴더 화면은 Explorer 에 들어갔고 쓰던 폴더도 가져왔어요. 이 플러그인은 지워도 돼요.",
+  "superseded_open": "Explorer 열기"
 }

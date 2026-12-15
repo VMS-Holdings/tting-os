@@ -193,6 +193,8 @@ function PluginCard({ entry, actions }: { entry: Entry; actions: ReturnType<type
       <div className="flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
         {p?.builtin ? (
           <Badge tone="neutral">{t('plugins.builtin')}</Badge>
+        ) : p?.superseded ? (
+          <Badge tone="neutral">{t('plugins.superseded')}</Badge>
         ) : p ? (
           <Switch
             checked={!!p.enabled}
@@ -217,7 +219,7 @@ function PluginDetail({ entry, actions, repo }: { entry: Entry; actions: ReturnT
   const latest = entry.catalog?.latest
   const canUpdate = !!(p?.installed && !p.builtin && !p.dev && latest && p.version && latest !== p.version)
   const busy = actions.busy === entry.id
-  const screens = p?.builtin ? (p.screens ?? []).map((s) => tKey(`shell.nav_${s}`)) : p?.menu ? [p.menu.label] : []
+  const screens = p?.builtin ? (p.screens ?? []).map((s) => (s === 'explorer' ? t('shell.view_explorer') : tKey(`shell.nav_${s}`))) : p?.menu ? [p.menu.label] : []
   return (
     <ScrollArea className="flex-1">
       <div className="mx-auto flex w-full max-w-page-wide flex-col gap-6 px-6 py-6">
@@ -246,7 +248,9 @@ function PluginDetail({ entry, actions, repo }: { entry: Entry; actions: ReturnT
                 <Button size="sm" onClick={() => go({ screen: 'settings', tab: 'plugins' })}>
                   {t('plugins.settings')}
                 </Button>
-                <Switch checked={!!p.enabled} disabled={busy || p.dev} onCheckedChange={(on) => void actions.toggle(entry.id, on)} aria-label={t('plugins.enabled')} />
+                {p.superseded ? null : (
+                  <Switch checked={!!p.enabled} disabled={busy || p.dev} onCheckedChange={(on) => void actions.toggle(entry.id, on)} aria-label={t('plugins.enabled')} />
+                )}
                 {!p.dev ? (
                   <Button size="sm" variant="danger" disabled={busy} onClick={() => setConfirmRemove(true)}>
                     {t('plugins.remove')}
@@ -261,6 +265,14 @@ function PluginDetail({ entry, actions, repo }: { entry: Entry; actions: ReturnT
           </div>
         </div>
         {p?.delisted ? <Banner tone="warn">{t(p.delisted === 'security' ? 'plugins.delisted_security' : 'plugins.delisted_note')}</Banner> : null}
+        {p?.superseded ? (
+          <Banner tone="info">
+            {t('plugins.superseded_note')}{' '}
+            <Button size="sm" variant="link" onClick={() => go({ screen: 'explorer' })}>
+              {t('plugins.superseded_open')}
+            </Button>
+          </Banner>
+        ) : null}
         {p?.needs_consent ? (
           <Banner tone="warn">
             {t('plugins.needs_consent', { version: p.needs_consent })}{' '}
@@ -378,5 +390,6 @@ function SkillList({ items }: { items: PluginItem[] }) {
 /** 못 까는 까닭: 앱이 낮으면 필요한 버전, 아니면 이 컴퓨터용 판 없음 */
 function unavailableText(entry: Entry, t: ReturnType<typeof useT>): string {
   const c = entry.catalog
+  if (c?.unavailable === 'builtin') return t('plugins.superseded')
   return c?.unavailable === 'app_version' && c.min_app_version ? t('plugins.needs_app', { version: c.min_app_version }) : t('plugins.unavailable')
 }

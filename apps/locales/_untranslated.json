@@ -71,6 +71,8 @@
     "shell.live_run",
     "shell.live_market",
     "shell.live_for_minutes",
-    "shell.live_for_hours"
+    "shell.live_for_hours",
+    "explorer.kind_sprint",
+    "explorer.field_emoji"
   ]
 }

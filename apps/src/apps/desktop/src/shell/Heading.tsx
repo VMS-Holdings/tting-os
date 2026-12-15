@@ -22,7 +22,7 @@ export function Heading({ route, children }: { route: Route; children?: React.Re
         <Segmented<ViewId | ''>
           aria-label={t('shell.view.label')}
           value={viewOf(route.screen) ?? ''}
-          onChange={(v) => v && goView(v)}
+          onChange={(v) => v && goView(v, route.screen)}
           options={VIEWS.map((v) => ({ value: v.id, label: t(v.label) }))}
         />
       </div>

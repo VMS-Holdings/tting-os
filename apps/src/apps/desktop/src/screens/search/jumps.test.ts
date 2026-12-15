@@ -23,6 +23,7 @@ describe('⌘K 바로 가기', () => {
     for (const q of ['chats', '대화', 'chatting']) expect(find(q)).toContain('chatting')
     for (const q of ['task', '할 일', 'board', '보드', 'list']) expect(find(q)).toContain('tasks')
     for (const q of ['docs', '문서']) expect(find(q)).toContain('docs')
+    for (const q of ['explorer', '보관함', '폴더', 'folder']) expect(find(q)).toContain('explorer')
   })
   it('이름이 아닌 말에는 나오지 않는다', () => {
     expect(find('billing')).toEqual([])
