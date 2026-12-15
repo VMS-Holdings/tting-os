@@ -34,13 +34,13 @@
     },
     {
       "box": [
-        918,
+        903,
         58,
-        341,
+        356,
         28
       ],
       "kind": "press",
-      "label": "Search · Merge tasks · New task"
+      "label": "Search · Combine tasks · New task"
     }
   ]
 }

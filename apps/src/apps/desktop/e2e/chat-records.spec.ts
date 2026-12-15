@@ -15,6 +15,7 @@ test('a pending approval says what is asked in plain words, keeps the raw reques
   await page.goto(`${APP}/#/rooms?task=%23T1001`)
   const card = page.locator('[data-approval]')
   await expect(card.getByText('Start a new Run?')).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Allow' })).toBeInViewport({ ratio: 1 })
   await expect(card.locator('dd', { hasText: 'Add weekly billing rollup view — Mon–Sun, migration + tests + PR' })).toBeVisible()
   await expect(card.locator('dd', { hasText: 'Developer' })).toBeVisible()
   await expect(card.locator('pre')).toBeHidden()
