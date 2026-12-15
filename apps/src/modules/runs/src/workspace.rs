@@ -40,8 +40,8 @@ fn keyed(e: AppError, key: &'static str, project: &str) -> AppError {
     e.keyed(key, "project", project)
 }
 
-/// project 의 기본 브랜치: 설정값 → `origin/HEAD` → `main`.
-async fn default_branch(main: &Path, p: &ProjectConfig) -> String {
+/// project 의 기본 브랜치: 설정값 → `origin/HEAD` → 지금 브랜치 → `main`.
+pub(crate) async fn default_branch(main: &Path, p: &ProjectConfig) -> String {
     if let Some(b) = p
         .git
         .as_ref()
@@ -57,7 +57,26 @@ async fn default_branch(main: &Path, p: &ProjectConfig) -> String {
     .await
     {
         Ok((true, out)) => out.trim_start_matches("origin/").to_string(),
-        _ => "main".into(),
+        _ => current_branch(main).await.unwrap_or_else(|| "main".into()),
+    }
+}
+
+/// 그 폴더가 체크아웃한 브랜치 (떨어진 HEAD 면 없음).
+pub(crate) async fn current_branch(dir: &Path) -> Option<String> {
+    match git(dir, &["symbolic-ref", "--short", "HEAD"]).await {
+        Ok((true, out)) if !out.is_empty() => Some(out),
+        _ => None,
+    }
+}
+
+/// Run 의 worktree 가 `branch` 를 쓰게 한다. 시작할 때 만든 임시 이름이면 바꾸고, 못 바꾸면 지금 이름을 그대로 돌려준다.
+pub(crate) async fn use_branch(worktree: &Path, branch: &str) -> String {
+    match current_branch(worktree).await {
+        Some(cur) if cur != branch => match git(worktree, &["branch", "-m", branch]).await {
+            Ok((true, _)) => branch.to_string(),
+            _ => cur,
+        },
+        _ => branch.to_string(),
     }
 }
 
@@ -78,20 +97,22 @@ pub(crate) async fn ensure_worktree(
             project,
         )
     })?;
-    if p.git.as_ref().is_none_or(|g| g.url.trim().is_empty()) {
-        return Err(keyed(
-            AppError::forbidden(format!("project has no git repository: {project}")),
-            "server.error.project_without_git",
-            project,
-        ));
-    }
     let main = paths.project_git_main(&w.name, &p.name);
     if !main.join(".git").exists() {
-        return Err(keyed(
-            AppError::unavailable(format!("project is not downloaded yet: {project}")),
-            "server.error.project_not_downloaded",
-            project,
-        ));
+        let has_url = p.git.as_ref().is_some_and(|g| !g.url.trim().is_empty());
+        return Err(if has_url {
+            keyed(
+                AppError::unavailable(format!("project is not downloaded yet: {project}")),
+                "server.error.project_not_downloaded",
+                project,
+            )
+        } else {
+            keyed(
+                AppError::forbidden(format!("project has no git repository: {project}")),
+                "server.error.project_without_git",
+                project,
+            )
+        });
     }
     let path = paths.project_run_dir(&w.name, &p.name, &short_id(run_id));
     if path.join(".git").exists() {
@@ -158,6 +179,35 @@ pub(crate) async fn remove_worktree(paths: &Paths, project: &str, run_id: &str) 
         let _ = git(&main, &["worktree", "prune"]).await;
     }
     Ok(true)
+}
+
+/// 끝난 뒤 치운 worktree 를 그 Run 이 다시 말할 때 같은 브랜치로 되살린다.
+pub(crate) async fn restore_worktree(ctx: &tting_os_runtime::Ctx, run: &crate::Run) {
+    let (Some(project), Some(branch), Some(path)) = (&run.project, &run.branch, &run.worktree)
+    else {
+        return;
+    };
+    if Path::new(path).join(".git").exists() {
+        return;
+    }
+    if let Err(e) = ensure_worktree(&ctx.paths, &ctx.config(), project, &run.id, branch).await {
+        tracing::warn!(run = %run.id, error = %e, "worktree restore failed");
+    }
+}
+
+/// 끝난 Run 의 worktree 에 커밋하지 않은 것이 없으면 뒤에서 지운다 (브랜치는 남는다). 있으면 그대로 둔다.
+pub(crate) fn cleanup_if_clean(ctx: &std::sync::Arc<tting_os_runtime::Ctx>, run: &crate::Run) {
+    let (Some(project), Some(path)) = (run.project.clone(), run.worktree.clone()) else {
+        return;
+    };
+    let paths = ctx.paths.clone();
+    let id = run.id.clone();
+    tokio::spawn(async move {
+        let clean = matches!(git(Path::new(&path), &["status", "--porcelain"]).await, Ok((true, out)) if out.is_empty());
+        if clean && let Err(e) = remove_worktree(&paths, &project, &id).await {
+            tracing::warn!(run = %id, error = %e, "worktree cleanup failed");
+        }
+    });
 }
 
 /// 결과가 나간 Run 의 worktree 를 뒤에서 지운다. 실패는 기록만 한다.

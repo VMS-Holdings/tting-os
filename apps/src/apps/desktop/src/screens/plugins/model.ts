@@ -81,7 +81,7 @@ export const SCOPE_METHODS: Record<string, readonly string[]> = {
     'folders.kind_create',
   ],
   'today:read': ['app.my_turn', 'app.agenda', 'app.setup'],
-  'runs:read': ['runs.list', 'runs.live'],
+  'runs:read': ['runs.list', 'runs.live', 'runs.place'],
   'chat:read': ['chat.rooms', 'chat.room', 'chat.messages'],
   'chat:write': ['chat.create', 'chat.stop', 'chat.set_model', 'chat.set_done'],
   'notes:read': ['note.tree', 'note.get', 'note.trash', 'note.image', 'note.activity'],

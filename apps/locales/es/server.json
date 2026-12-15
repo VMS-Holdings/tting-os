@@ -182,5 +182,12 @@
   "error.folder_project_fixed": "Esta es una carpeta de proyecto. No se puede cambiar así.",
   "error.folder_not_found": "Esa carpeta ya no existe.",
   "error.folder_not_empty": "Solo se puede eliminar una carpeta vacía o archivada.",
-  "error.plugin_superseded": "{id} ahora forma parte de la app, así que ya no se instala ni se activa."
+  "error.plugin_superseded": "{id} ahora forma parte de la app, así que ya no se instala ni se activa.",
+  "error.invalid_name": "Usa letras, dígitos, espacios, - _ . en el nombre, empezando por letra o dígito (hasta 64): {name}",
+  "error.project_exists": "Ya hay un proyecto llamado {name} en este workspace.",
+  "error.project_folder_exists": "Ya hay una carpeta ahí: {path}",
+  "error.project_url_empty": "Escribe la dirección de git.",
+  "error.project_folder_missing": "No existe esa carpeta: {path}",
+  "error.project_folder_inside": "Elige una carpeta fuera de la carpeta de configuración de tting-os: {path}",
+  "error.project_busy": "El proyecto {project} está en uso: hay un Run en curso o se está preparando su carpeta. Inténtalo cuando termine."
 }

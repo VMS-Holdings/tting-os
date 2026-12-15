@@ -15,6 +15,35 @@ export interface Workspace {
   projects: { name: string }[]
 }
 
+/** `projects.list` 의 project 한 줄 */
+export interface ProjectInfo {
+  name: string
+  /** 'workspace/project' */
+  ref: string
+  git: { url: string; branch?: string | null } | null
+  /** git: Run 마다 worktree · files: git 없이 `files/` 에서 */
+  kind: 'git' | 'files'
+  /** preparing: 받는 중 · failed: 못 받음 · missing: 아직 받지 않음 */
+  state: 'ready' | 'preparing' | 'failed' | 'missing'
+  error: string | null
+  /** project 폴더 (`~/.tting/workspace/{ws}/project/{p}`) */
+  path: string
+  /** Run 이 일하는 폴더: git 은 `…/git`, 그 밖은 `…/files` */
+  work_dir: string
+}
+
+/** Run 이 일할 곳 (`runs.place`) */
+export interface WorkPlace {
+  project: string | null
+  /** home: 프로젝트 없음 (workspace 뿌리) */
+  kind: 'git' | 'files' | 'home'
+  path: string
+  /** 시작 전: 새 브랜치가 갈라지는 브랜치 · 시작 뒤: 그 Run 의 브랜치 */
+  branch: string | null
+  state: ProjectInfo['state']
+  error: string | null
+}
+
 /** Explorer 폴더 종류. 프리셋은 `name` 이 없고 `explorer.kind_<id>` 로 번역한다 */
 export interface FolderKind {
   id: string
@@ -515,6 +544,8 @@ export interface Run {
   /** 'workspace/project' */
   project: string | null
   branch: string | null
+  /** git project 에서 이 Run 이 쓰는 worktree 폴더 */
+  worktree?: string | null
   pr_url: string | null
   draft_title: string | null
   draft_body: string | null

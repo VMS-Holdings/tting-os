@@ -182,5 +182,12 @@
   "error.folder_project_fixed": "프로젝트 폴더는 이렇게 바꿀 수 없어요.",
   "error.folder_not_found": "그 폴더는 이제 없어요.",
   "error.folder_not_empty": "빈 폴더나 보관한 폴더만 지울 수 있어요.",
-  "error.plugin_superseded": "{id} 는 앱에 들어가서 더는 설치하거나 켜지 않아요."
+  "error.plugin_superseded": "{id} 는 앱에 들어가서 더는 설치하거나 켜지 않아요.",
+  "error.invalid_name": "이름은 글자나 숫자로 시작하고 글자 · 숫자 · 빈칸 · - _ . 만 쓸 수 있어요 (64자까지): {name}",
+  "error.project_exists": "이 workspace 에 {name} 프로젝트가 이미 있어요.",
+  "error.project_folder_exists": "그 자리에 폴더가 이미 있어요: {path}",
+  "error.project_url_empty": "git 주소를 적어 주세요.",
+  "error.project_folder_missing": "그런 폴더가 없어요: {path}",
+  "error.project_folder_inside": "tting-os 셋업 폴더 밖의 폴더를 골라 주세요: {path}",
+  "error.project_busy": "{project} 프로젝트를 쓰는 중이에요(Run 이 돌고 있거나 폴더를 준비하고 있어요). 끝난 뒤 다시 해 주세요."
 }

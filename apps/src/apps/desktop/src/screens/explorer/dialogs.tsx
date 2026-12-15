@@ -1,7 +1,7 @@
 // Explorer 폴더 화면의 창: 새 폴더 · 이름 바꾸기 · 종류 · 이모지 · 정보.
 import { Button, Dialog, DialogContent, Field, Input, KeyValue, Select } from '@tting-os/ui'
 import * as React from 'react'
-import { TASK_STATUSES, type FolderRow, type TaskStatus } from '../../api-types'
+import { TASK_STATUSES, type FolderRow, type ProjectInfo, type TaskStatus } from '../../api-types'
 import { getLang, useT, type MsgKey } from '../../i18n'
 import { StatusName } from '../../parts/task'
 import { EMOJI, firstGlyph } from './emoji'
@@ -10,6 +10,7 @@ import type { Model, Place } from './model'
 export type FolderDialog =
   | { kind: 'new'; parent: Place }
   | { kind: 'rename'; folder: FolderRow }
+  | { kind: 'rename_project'; folder: FolderRow }
   | { kind: 'kind'; folder: FolderRow }
   | { kind: 'emoji'; folder: FolderRow }
   | { kind: 'info'; folder: FolderRow }
@@ -17,6 +18,7 @@ export type FolderDialog =
 export interface FolderOps {
   create: (parent: Place, kind: string, name: string, emoji: string | null, newKind: string | null) => Promise<unknown>
   rename: (f: FolderRow, name: string) => Promise<unknown>
+  renameProject: (f: FolderRow, name: string) => Promise<unknown>
   setKind: (f: FolderRow, kind: string, newKind: string | null) => Promise<unknown>
   setEmoji: (f: FolderRow, emoji: string | null) => Promise<unknown>
 }
@@ -31,7 +33,19 @@ export function kindLabel(m: Model, id: string, t: ReturnType<typeof useT>): str
   return (PRESET_KINDS as readonly string[]).includes(id) ? t(`explorer.kind_${id}` as MsgKey) : id
 }
 
-export function FolderDialogs({ dialog, m, ops, onClose }: { dialog: FolderDialog | null; m: Model; ops: FolderOps; onClose: () => void }) {
+export function FolderDialogs({
+  dialog,
+  m,
+  ops,
+  projects,
+  onClose,
+}: {
+  dialog: FolderDialog | null
+  m: Model
+  ops: FolderOps
+  projects: Map<string, ProjectInfo>
+  onClose: () => void
+}) {
   const t = useT()
   if (!dialog) return null
   const title =
@@ -39,7 +53,9 @@ export function FolderDialogs({ dialog, m, ops, onClose }: { dialog: FolderDialo
       ? t('explorer.new_folder')
       : dialog.kind === 'rename'
         ? t('explorer.dialog_rename')
-        : dialog.kind === 'kind'
+        : dialog.kind === 'rename_project'
+          ? t('explorer.dialog_rename_project')
+          : dialog.kind === 'kind'
           ? t('explorer.menu_kind')
           : dialog.kind === 'emoji'
             ? t('explorer.dialog_emoji')
@@ -48,7 +64,7 @@ export function FolderDialogs({ dialog, m, ops, onClose }: { dialog: FolderDialo
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={title} closeLabel={t('common.close')} width="sm" data-testid={`folder-dialog-${dialog.kind}`}>
         {dialog.kind === 'info' ? (
-          <Info f={dialog.folder} m={m} />
+          <Info f={dialog.folder} m={m} project={dialog.folder.project ? projects.get(dialog.folder.project) : undefined} />
         ) : dialog.kind === 'emoji' ? (
           <EmojiGrid
             onPick={(e) => void ops.setEmoji(dialog.folder, e).then(onClose)}
@@ -108,7 +124,7 @@ function FolderForm({ dialog, m, ops, onClose }: { dialog: Exclude<FolderDialog,
   const [picking, setPicking] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const showName = dialog.kind !== 'kind'
-  const showKind = dialog.kind !== 'rename'
+  const showKind = dialog.kind === 'new' || dialog.kind === 'kind'
   const fresh = kind === NEW_KIND ? newKind.trim() : null
   const ready = (!showName || !!name.trim()) && (kind !== NEW_KIND || !!newKind.trim()) && !busy
 
@@ -121,7 +137,9 @@ function FolderForm({ dialog, m, ops, onClose }: { dialog: Exclude<FolderDialog,
         ? await ops.create(dialog.parent, kind, name.trim(), emoji, fresh)
         : dialog.kind === 'rename'
           ? await ops.rename(dialog.folder, name.trim())
-          : await ops.setKind(dialog.folder, kind, fresh)
+          : dialog.kind === 'rename_project'
+            ? await ops.renameProject(dialog.folder, name.trim())
+            : await ops.setKind(dialog.folder, kind, fresh)
     setBusy(false)
     if (done !== undefined) onClose()
   }
@@ -171,7 +189,7 @@ function FolderForm({ dialog, m, ops, onClose }: { dialog: Exclude<FolderDialog,
   )
 }
 
-function Info({ f, m }: { f: FolderRow; m: Model }) {
+function Info({ f, m, project }: { f: FolderRow; m: Model; project?: ProjectInfo }) {
   const t = useT()
   const counts = m.counts(f.id)
   const total = TASK_STATUSES.reduce((n, s) => n + counts[s], 0)
@@ -182,6 +200,13 @@ function Info({ f, m }: { f: FolderRow; m: Model }) {
           { k: t('explorer.field_kind'), v: kindLabel(m, f.kind, t) },
           { k: t('explorer.kind_project'), v: f.project ?? t('explorer.info_none') },
           { k: t('explorer.info_created'), v: new Intl.DateTimeFormat(getLang(), { dateStyle: 'medium' }).format(f.created_at) },
+          ...(f.kind === 'project' && project
+            ? [
+                { k: t('explorer.info_work_dir'), v: <span className="font-mono text-meta">{project.work_dir}</span> },
+                ...(project.git?.url ? [{ k: t('explorer.project_url'), v: <span className="font-mono text-meta">{project.git.url}</span> }] : []),
+                ...(project.error ? [{ k: t('explorer.project_failed'), v: project.error }] : []),
+              ]
+            : []),
         ]}
       />
       <div className="text-meta text-ink2">{t('explorer.sub_tasks', { n: total })}</div>

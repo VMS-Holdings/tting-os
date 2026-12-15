@@ -41,6 +41,7 @@ import { assigneeOf } from '../../parts/people'
 import { moveTask, statusLabel, StatusIcon, StatusName, updateTask } from '../../parts/task'
 import { AssigneeField, DueField, type FieldPatch, ProjectField } from '../../parts/task-fields'
 import { isLocalSource, sourceName } from '../../parts/task-source'
+import { WorkPlaceLine } from '../../parts/work-place'
 
 const WATCH_STATES: Record<string, MsgKey> = { wait: 'trigger.state_wait', pause: 'trigger.state_pause', done: 'trigger.state_done' }
 
@@ -85,6 +86,7 @@ export function TaskHead({ detail, error, reload, compact }: { detail?: ItemDeta
               </button>
             ) : null}
           </div>
+          <WorkPlaceLine task={ref} className="mt-1" />
           {item.body && !compact ? <p className="mt-1.5 line-clamp-2 text-meta text-ink2">{item.body.replace(/[*`]/g, '').replace(/^\s*[#>-]+\s*/gm, '').replace(/\s+/g, ' ').trim()}</p> : null}
         </div>
       </div>

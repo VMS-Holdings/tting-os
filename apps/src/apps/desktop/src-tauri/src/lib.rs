@@ -105,6 +105,15 @@ async fn reveal_path(path: String) -> Result<(), String> {
     tting_os_platform::reveal_in_file_manager(&p).map_err(|e| e.to_string())
 }
 
+/// 가져올 폴더를 OS 창으로 고른다 (새 프로젝트). 닫으면 `None`.
+#[tauri::command]
+async fn pick_folder() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(tting_os_platform::pick_folder)
+        .await
+        .map(|p| p.map(|p| p.to_string_lossy().to_string()))
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn set_theme(app: AppHandle, theme: String) -> Result<(), String> {
     let t = match theme.as_str() {
@@ -266,6 +275,7 @@ pub fn run() {
             restart_servers,
             open_url,
             reveal_path,
+            pick_folder,
             set_theme,
             autostart_set,
             set_language,

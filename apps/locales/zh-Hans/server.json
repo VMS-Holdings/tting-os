@@ -182,5 +182,12 @@
   "error.folder_project_fixed": "这是项目文件夹，不能这样更改。",
   "error.folder_not_found": "那个文件夹已不存在。",
   "error.folder_not_empty": "只能删除空文件夹或已归档的文件夹。",
-  "error.plugin_superseded": "{id} 已并入应用，不能再安装或启用。"
+  "error.plugin_superseded": "{id} 已并入应用，不能再安装或启用。",
+  "error.invalid_name": "名称须以字母或数字开头，只能使用字母、数字、空格、- _ .（最多 64 个字符）：{name}",
+  "error.project_exists": "此 workspace 中已有名为 {name} 的项目。",
+  "error.project_folder_exists": "该位置已有文件夹：{path}",
+  "error.project_url_empty": "请输入 git 地址。",
+  "error.project_folder_missing": "没有这个文件夹：{path}",
+  "error.project_folder_inside": "请选择 tting-os 设置文件夹之外的文件夹：{path}",
+  "error.project_busy": "项目 {project} 正在使用中（有 Run 在运行或正在准备文件夹）。请在结束后重试。"
 }

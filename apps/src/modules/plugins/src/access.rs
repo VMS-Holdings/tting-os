@@ -46,7 +46,7 @@ const SCOPES: [(&str, &[&str]); 15] = [
         ],
     ),
     ("today:read", &["app.my_turn", "app.agenda", "app.setup"]),
-    ("runs:read", &["runs.list", "runs.live"]),
+    ("runs:read", &["runs.list", "runs.live", "runs.place"]),
     ("chat:read", &["chat.rooms", "chat.room", "chat.messages"]),
     (
         "chat:write",

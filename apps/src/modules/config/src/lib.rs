@@ -7,7 +7,10 @@ mod types;
 mod work;
 
 pub use edit::{EditOp, edit_config_file, replace_config_file, revision_of};
-pub use local::{DEFAULT_VAULT, DEFAULT_WORKSPACE, apply_local_vaults, split_project_ref};
+pub use local::{
+    DEFAULT_VAULT, DEFAULT_WORKSPACE, NAME_MAX_CHARS, apply_local_vaults, split_project_ref,
+    valid_name, workspaces_op,
+};
 pub use paths::Paths;
 pub use types::*;
 pub use work::*;

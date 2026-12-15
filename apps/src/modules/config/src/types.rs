@@ -449,7 +449,9 @@ pub struct WorkspaceConfig {
 #[serde(default)]
 pub struct ProjectConfig {
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub git: Option<GitSource>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tting: bool,
 }
 
@@ -457,6 +459,7 @@ pub struct ProjectConfig {
 #[serde(default)]
 pub struct GitSource {
     pub url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
 }
 

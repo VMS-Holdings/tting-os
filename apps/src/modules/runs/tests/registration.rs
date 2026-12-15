@@ -109,11 +109,13 @@ fn prompt_skills_render() {
             "delegated-runs/run-start-message",
             "message",
             &slots! {"run" => "R1", "ref" => "#T", "title" => "제목", "source_ref" => None::<String>, "url" => None::<String>,
-                     "from" => None::<String>, "where" => None::<String>, "detail" => None::<String>, "note" => "명세",
+                     "from" => None::<String>, "where" => None::<String>, "cwd" => "/w/files", "branch" => None::<String>,
+                     "detail" => None::<String>, "note" => "명세",
                      "rules" => None::<String>, "related" => None::<String>, "past" => None::<String>, "text" => None::<String>},
         )
         .unwrap();
     assert!(start.contains("명세") && !start.contains("Link:"));
+    assert!(start.contains("Working folder: /w/files") && !start.contains("Branch:"));
     assert!(
         s.render(
             "app-sessions/task-chat-room-rules",

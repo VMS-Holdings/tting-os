@@ -99,6 +99,7 @@ pub fn service_with(
             let Some(run) = model::by_session(c.app_sqlite()?, &sess.id).await? else {
                 return Ok(None);
             };
+            crate::workspace::restore_worktree(&c, &run).await;
             Ok(Some(SessionExtras {
                 rules: Some(run_rules(&c, &run)?),
                 headers: vec![("x-tting-os-run".into(), run.id.clone())],
@@ -259,24 +260,23 @@ impl RunService {
             .as_deref()
             .and_then(|n| n.lines().find(|l| !l.trim().is_empty()))
             .map(|l| clip(l.trim(), 60));
+        let (dir, place) = crate::projects::start_dir(&self.ctx, &task, run).await?;
         let s = tting_os_chat::store::create(
             &pool,
             tting_os_chat::NewSession {
                 kind: "run".into(),
                 task_id: Some(run.task_id.clone()),
                 title: title.or_else(|| task.title.clone()),
-                cwd: Some(
-                    self.ctx
-                        .paths
-                        .workspaces_root()
-                        .to_string_lossy()
-                        .to_string(),
-                ),
+                cwd: Some(dir.to_string_lossy().to_string()),
+                project: place["project"].as_str().map(String::from),
                 model: Some(model_id),
                 ..Default::default()
             },
         )
         .await?;
+        if place.as_object().is_some_and(|o| !o.is_empty()) {
+            model::patch(&pool, &run.id, &place).await?;
+        }
         let prev = run
             .prev_status
             .clone()
@@ -292,7 +292,7 @@ impl RunService {
             tting_os_app::finish::move_to(&pool, &task.id, "in_progress").await?;
         }
         tasks::set_meta(&pool, &task.id, "finish_ask", None).await?;
-        let msg = self.start_message(&run, &task).await?;
+        let msg = self.start_message(&run, &task, &dir).await?;
         self.emit(&run);
         self.driver()
             .send(&s.id, &msg, json!({"auto": "run_start", "run": run.id}))
@@ -300,7 +300,12 @@ impl RunService {
     }
 
     /// run-start-message 슬롯 채우기.
-    async fn start_message(&self, run: &Run, task: &Item) -> AppResult<String> {
+    async fn start_message(
+        &self,
+        run: &Run,
+        task: &Item,
+        dir: &std::path::Path,
+    ) -> AppResult<String> {
         let pool = self.ctx.app_sqlite()?;
         let title = task.title.clone().unwrap_or_default();
         let meta = &task.meta;
@@ -336,6 +341,8 @@ impl RunService {
                 "url" => task.url.clone(),
                 "from" => from,
                 "where" => s("channel").or_else(|| s("where")),
+                "cwd" => dir.to_string_lossy().to_string(),
+                "branch" => run.branch.clone(),
                 "detail" => task.body.as_deref().filter(|b| !b.trim().is_empty()).map(|b| clip(b, rules::START_NOTE_CHARS)),
                 "note" => run.note.as_deref().map(|n| clip(n, rules::START_NOTE_CHARS)),
                 "rules" => s("profile_rules").or(found.rules),
@@ -620,7 +627,9 @@ impl RunService {
             self.driver().stop(s);
         }
         model::set_state(pool, &run.id, "done", None).await?;
-        self.settle(&run.id).await
+        let r = self.settle(&run.id).await?;
+        crate::workspace::cleanup_if_clean(&self.ctx, &r);
+        Ok(r)
     }
 
     pub async fn discard(&self, run_id: &str) -> AppResult<Run> {

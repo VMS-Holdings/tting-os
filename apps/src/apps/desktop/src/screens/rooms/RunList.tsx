@@ -6,6 +6,7 @@ import type { Run } from '../../api-types'
 import { ago, useT } from '../../i18n'
 import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
 import { roleOptions, useRoles } from '../../parts/roles'
+import { WorkPlaceLine } from '../../parts/work-place'
 import { act, useLatest } from '../../shell/data'
 import { go, taskRoute } from '../../shell/nav'
 import { groupKey, type RunGroup, runGroup, runLetters, runLive, runStateLabel, runTitle, runTone } from './runs'
@@ -148,6 +149,7 @@ function NewRunForm({ taskRef, active, onClose, onStarted }: { taskRef: string; 
           }}
         />
       </Field>
+      <WorkPlaceLine task={taskRef} active={active} />
       <div className="flex justify-end gap-2">
         <Button size="sm" variant="ghost" onClick={onClose}>
           {t('common.cancel')}

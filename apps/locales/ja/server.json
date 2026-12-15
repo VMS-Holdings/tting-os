@@ -182,5 +182,12 @@
   "error.folder_project_fixed": "これはプロジェクトのフォルダです。この方法では変更できません。",
   "error.folder_not_found": "そのフォルダはもうありません。",
   "error.folder_not_empty": "削除できるのは空のフォルダかアーカイブしたフォルダだけです。",
-  "error.plugin_superseded": "{id} はアプリに組み込まれたため、インストールや有効化はできません。"
+  "error.plugin_superseded": "{id} はアプリに組み込まれたため、インストールや有効化はできません。",
+  "error.invalid_name": "名前は文字・数字で始め、文字・数字・空白・- _ . だけを使ってください（64文字まで）: {name}",
+  "error.project_exists": "この workspace には {name} というプロジェクトがすでにあります。",
+  "error.project_folder_exists": "すでにフォルダがあります: {path}",
+  "error.project_url_empty": "git アドレスを入力してください。",
+  "error.project_folder_missing": "そのフォルダはありません: {path}",
+  "error.project_folder_inside": "tting-os のセットアップフォルダの外にあるフォルダを選んでください: {path}",
+  "error.project_busy": "プロジェクト {project} は使用中です（Run が実行中、またはフォルダを準備中）。終わってからもう一度お試しください。"
 }

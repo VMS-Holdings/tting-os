@@ -10,6 +10,12 @@ type Ws = { workspace?: string }
 /** 메서드 이름 → [인자, 반환]. 서버 RPC 와 이름 · 모양이 같다 */
 interface Methods {
   'workspaces.list': [{}, { items: T.Workspace[] }]
+  'projects.list': [{}, { items: { name: string; projects: T.ProjectInfo[] }[]; default: string }]
+  'projects.create': [Ws & { name: string; source: 'git' | 'folder' | 'empty'; url?: string; branch?: string; path?: string }, { ref: string; name: string; workspace: string; state: T.ProjectInfo['state'] }]
+  'projects.rename': [{ project: string; name: string }, { ref: string; name: string }]
+  'projects.delete': [{ project: string }, { ok: true; tasks: number; trash: string | null }]
+  'projects.sync': [{ project?: string }, { items: { project: string; git: string; error?: string }[] }]
+  'runs.place': [{ task: string; run?: string }, T.WorkPlace]
   'folders.tree': [Ws, T.FolderTree]
   'folders.create': [Ws & { parent_id?: string | null; kind?: string; name: string; emoji?: string | null }, { id: string }]
   'folders.update': [{ id: string; name?: string; emoji?: string | null; kind?: string }, Ok]
@@ -327,6 +333,7 @@ export const WS_METHODS: ReadonlySet<string> = new Set([
   'chat.create',
   'runs.live',
   'runs.start_many',
+  'projects.create',
   'folders.tree',
   'folders.create',
   'folders.cell',
@@ -383,6 +390,11 @@ export async function legacyDataNotice(): Promise<'shell.legacy_data_found' | nu
 
 export async function watchdogRestart(): Promise<void> {
   await shell('restart_servers')
+}
+
+/** OS 창으로 폴더를 고른다. 닫았거나 Tauri 밖이면 null (경로를 직접 적는다) */
+export async function pickFolder(): Promise<string | null> {
+  return (await shell<string | null>('pick_folder')) ?? null
 }
 
 /** 경로를 파일 관리자로 (폴더는 열고, 파일은 골라 보여 준다). Tauri 밖에서는 false */

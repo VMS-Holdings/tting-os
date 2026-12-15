@@ -9,6 +9,7 @@ mod live;
 mod merge;
 pub mod model;
 mod preview;
+mod projects;
 mod recur;
 mod rules;
 mod schedules;
@@ -229,8 +230,29 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(projects_view(&c))
     });
     r.handle(&ctx, "projects.sync", |c, a: SyncArgs| async move {
+        if let Some(p) = a.project.as_deref() {
+            projects::forget_failure(&c.paths, p);
+        }
         let items = sync_projects(&c, a.project.as_deref()).await;
         Ok(json!({"items": items}))
+    });
+    r.handle(
+        &ctx,
+        "projects.create",
+        |c, a: projects::CreateArgs| async move { projects::create(&c, a).await },
+    );
+    r.handle(
+        &ctx,
+        "projects.rename",
+        |c, a: projects::RenameArgs| async move { projects::rename(&c, &a.project, &a.name).await },
+    );
+    r.handle(
+        &ctx,
+        "projects.delete",
+        |c, a: projects::ProjectArgs| async move { projects::delete(&c, &a.project).await },
+    );
+    r.handle(&ctx, "runs.place", |c, a: projects::PlaceArgs| async move {
+        projects::place_of_ref(&c, &a.task, a.run.as_deref()).await
     });
     work::rpc(&ctx, &mut r);
     r
@@ -254,14 +276,20 @@ fn projects_view(ctx: &Ctx) -> Value {
                 .iter()
                 .map(|p| {
                     let main = ctx.paths.project_git_main(&w.name, &p.name);
-                    json!({
+                    let mut v = json!({
                         "name": p.name,
                         "ref": format!("{}/{}", w.name, p.name),
                         "git": p.git,
                         "tting": p.tting,
                         "downloaded": main.join(".git").exists(),
                         "path": ctx.paths.project_dir(&w.name, &p.name),
-                    })
+                    });
+                    if let (Value::Object(v), Value::Object(st)) =
+                        (&mut v, projects::status(&ctx.paths, &w.name, p))
+                    {
+                        v.extend(st);
+                    }
+                    v
                 })
                 .collect();
             json!({"name": w.name, "projects": projects})

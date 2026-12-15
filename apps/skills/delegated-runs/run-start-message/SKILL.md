@@ -4,7 +4,7 @@ description: First message RunService sends when starting a queued Run. Lines wh
 ---
 # Run start message
 
-Slots: run · ref · title · source_ref · url · from · where · detail (4,000 chars) · note (4,000 chars) · rules · related · past · text (8,000 chars).
+Slots: run · ref · title · source_ref · url · from · where · cwd · branch · detail (4,000 chars) · note (4,000 chars) · rules · related · past · text (8,000 chars).
 
 ## message
 Run `{{run}}` started. Pass run="{{run}}" to every run_* tool.
@@ -13,6 +13,8 @@ Source ref: {{source_ref}}
 Link: {{url}}
 From: {{from}}
 Location: {{where}}
+Working folder: {{cwd}}
+Branch: {{branch}}
 
 [Task description]
 {{detail}}
