@@ -2,18 +2,13 @@
 import { Badge, Button, ErrorLine, ModelPicker, Progress, SkeletonList, Status, toast } from '@tting-os/ui'
 import * as React from 'react'
 import type { Provider, SystemModelRole } from '../../api-types'
-import { ago, hhmm, shortDate, useT } from '../../i18n'
+import { ago, dayTime, useT } from '../../i18n'
 import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
+import { providerName } from '../../parts/providers'
 import { act, useLatest } from '../../shell/data'
 import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 
 const ROLES: SystemModelRole[] = ['conversation', 'run', 'judge', 'batch']
-const NAMES: Record<string, string> = { claude: 'Claude Code', agy: 'Antigravity', codex: 'ChatGPT · Codex', grok: 'Grok' }
-
-const resetsAt = (iso: string) => {
-  const d = new Date(iso)
-  return d.toDateString() === new Date().toDateString() ? hhmm(iso) : `${shortDate(iso)} ${hhmm(iso)}`
-}
 
 export function ModelsPage() {
   const t = useT()
@@ -90,7 +85,7 @@ function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => voi
   }
   return (
     <SettingsSection
-      title={NAMES[p.id] ?? p.id}
+      title={providerName(p.id)}
       description={installed ? t('settings.accounts_n', { n: p.accounts.length }) : undefined}
       actions={<Status tone={installed ? 'ok' : 'idle'} label={installed ? t('settings.cli_installed') : t('settings.cli_missing')} />}
     >
@@ -128,7 +123,7 @@ function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => voi
                   key={u.label}
                   value={u.percent}
                   label={u.label}
-                  detail={`${Math.round(u.percent)}%${u.resets_at ? ` · ${t('settings.resets_at', { when: resetsAt(u.resets_at) })}` : ''}`}
+                  detail={`${Math.round(u.percent)}%${u.resets_at ? ` · ${t('settings.resets_at', { when: dayTime(u.resets_at) })}` : ''}`}
                 />
               ))}
             </div>

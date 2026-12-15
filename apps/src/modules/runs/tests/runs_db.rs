@@ -598,4 +598,10 @@ async fn live_lists_one_line_per_task_in_its_workspace() {
     assert_eq!(items[0]["run"], a.id);
 
     assert!(live("acme").await.is_empty());
+
+    // heading 목록은 Run 마다 한 줄이다
+    let ws = Some("default".to_string());
+    let each = tting_os_runs::live_entries(&e.ctx, ws).await.unwrap();
+    assert_eq!(each.len(), 2);
+    assert!(each.iter().all(|l| l.since.is_some()));
 }

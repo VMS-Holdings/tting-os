@@ -67,6 +67,10 @@
     "chat.activity_field_project",
     "chat.activity_field_tags",
     "shell.view_explorer",
-    "shell.tour_explorer_title"
+    "shell.tour_explorer_title",
+    "shell.live_run",
+    "shell.live_market",
+    "shell.live_for_minutes",
+    "shell.live_for_hours"
   ]
 }

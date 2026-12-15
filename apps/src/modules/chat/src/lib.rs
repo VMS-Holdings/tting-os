@@ -306,6 +306,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "agents.overview", |c, _: NoArgs| async move {
         Ok(agents::overview(&c))
     });
+    r.handle(&ctx, "agents.today", |c, _: NoArgs| async move {
+        agents::today(&c).await
+    });
     r.handle(
         &ctx,
         "agents.set_system_model",

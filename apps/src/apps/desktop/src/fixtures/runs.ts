@@ -1,6 +1,6 @@
 // runs.* · preview.* 고정 자료
 import { emitLocal } from '../api'
-import type { LiveKind, LiveTask, PreviewComment, Run } from '../api-types'
+import type { LiveItem, LiveKind, LiveTask, PreviewComment, Run } from '../api-types'
 import { APPROVALS, push, simulateReply } from './chat-data'
 import { day, findTask, iso, newId, RUNS, SESSIONS, workspaceOf } from './data'
 import { FixtureError, type Handlers } from './types'
@@ -68,33 +68,56 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px} td,th{p
 const LIVE_STATES: Run['state'][] = ['queued', 'planning', 'working', 'waiting']
 const URGENCY: LiveKind[] = ['working', 'result', 'question', 'approval']
 
-/** 서버 `runs.live` 와 같은 규칙: 할 일마다 가장 급한 것 하나, 최근 순 */
-function live(workspace: string | undefined): LiveTask[] {
-  const by = new Map<string, LiveTask>()
-  const put = (l: LiveTask) => {
-    if (workspace && workspaceOf(l.ref?.slice(1)) !== workspace) return
-    const cur = by.get(l.ref ?? l.session ?? '')
-    if (!cur) by.set(l.ref ?? l.session ?? '', l)
-    else if (URGENCY.indexOf(l.kind) > URGENCY.indexOf(cur.kind)) by.set(l.ref ?? l.session ?? '', { ...l, at: l.at > cur.at ? l.at : cur.at })
-    else if (l.at > cur.at) cur.at = l.at
-  }
+/** 살아 있는 Run 과 기다리는 승인 전부 (서버 live.rs 의 rows) */
+function liveRows(workspace: string | undefined): LiveTask[] {
+  const out: LiveTask[] = []
   for (const r of RUNS) {
     if (!r.pending_result && !LIVE_STATES.includes(r.state)) continue
     const kind: LiveKind = r.pending_result ? 'result' : r.state === 'waiting' ? 'question' : 'working'
-    put({ ref: `#${r.task_id}`, title: findTask(r.task_id)?.title ?? null, project: r.project, kind, at: r.updated_at, run: r.id, session: r.session_id, approval: null })
+    out.push({ ref: `#${r.task_id}`, title: findTask(r.task_id)?.title ?? null, project: r.project, kind, at: r.updated_at, since: r.started_at, model: r.model, run: r.id, session: r.session_id, approval: null })
   }
   for (const [sid, asks] of APPROVALS) {
     const s = SESSIONS.find((x) => x.id === sid)
     const a = asks[0]
     if (!s || !a) continue
     const title = s.task_id ? (findTask(s.task_id)?.title ?? s.title) : s.title
-    put({ ref: s.task_ref ?? null, title, project: null, kind: 'approval', at: new Date().toISOString(), run: null, session: sid, approval: { session: sid, ...a, description: a.description ?? null } })
+    out.push({ ref: s.task_ref ?? null, title, project: null, kind: 'approval', at: s.last_at, since: null, model: s.model, run: null, session: sid, approval: { session: sid, ...a, description: a.description ?? null } })
+  }
+  return out.filter((l) => !workspace || workspaceOf(l.ref?.slice(1)) === workspace)
+}
+
+/** 서버 `runs.live` 와 같은 규칙: 할 일마다 가장 급한 것 하나, 최근 순 */
+function live(workspace: string | undefined): LiveTask[] {
+  const by = new Map<string, LiveTask>()
+  for (const l of liveRows(workspace)) {
+    const key = l.ref ?? l.session ?? ''
+    const cur = by.get(key)
+    if (!cur) by.set(key, { ...l })
+    else if (URGENCY.indexOf(l.kind) > URGENCY.indexOf(cur.kind)) by.set(key, { ...l, at: l.at > cur.at ? l.at : cur.at })
+    else if (l.at > cur.at) cur.at = l.at
   }
   return [...by.values()].sort((a, b) => b.at.localeCompare(a.at))
 }
 
+/** 서버 `app.live`: Run · 승인마다 한 줄 + 앱 전체의 수집 · 예약 실행 */
+function liveWork(workspace: string | undefined): LiveItem[] {
+  const items: LiveItem[] = liveRows(workspace).map((l) => ({
+    kind: 'run',
+    state: l.kind,
+    title: l.title,
+    model: l.model,
+    at: l.kind === 'working' ? (l.since ?? l.at) : l.at,
+    run: l.run,
+    route: { screen: 'rooms', ...(l.ref ? { task: l.ref, ...(l.run ? { run: l.run } : {}) } : { session: l.session ?? undefined }) },
+  }))
+  items.push({ kind: 'collect', state: 'working', title: 'Notion', model: null, at: iso(3), run: null, route: { screen: 'graph' } })
+  items.push({ kind: 'job', state: 'working', title: 'Morning summary', model: 'claude-haiku-5-5', at: iso(1), run: null, route: { screen: 'settings', tab: 'batch' } })
+  return items.sort((a, b) => b.at.localeCompare(a.at))
+}
+
 export default {
   'runs.live': ({ workspace }) => ({ items: live(workspace) }),
+  'app.live': ({ workspace }) => ({ items: liveWork(workspace), next: { kind: 'schedule', title: 'Weekly billing summary', at: iso(-60 * 20) } }),
   'runs.list': ({ task, state, limit = 100 }) => {
     let items = RUNS
     if (task) items = items.filter((r) => `#${r.task_id}` === task || r.task_id === task)

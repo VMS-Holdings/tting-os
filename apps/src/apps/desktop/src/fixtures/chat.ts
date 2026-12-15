@@ -162,6 +162,7 @@ export default {
     return { kind: 'mcp', ...rest, server: 'tting-os', input: { ref: '#T1001' }, result: ['{"title":"Automate ad billing report","live_runs":2}'] }
   },
   'agents.overview': () => AGENTS,
+  'agents.today': () => ({ date: day(0), providers: { claude: { cost_usd: 3.1, chats: 7, runs: 4 }, agy: { cost_usd: 1.1, chats: 2, runs: 1 } } }),
   'agents.set_system_model': ({ role, model }) => {
     AGENTS.system_models[role] = model
     return { ok: true }

@@ -57,6 +57,9 @@ pub fn memory_rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "memory.status", |c, _: NoArgs| async move {
         ops::status_snapshot(c.memory_sqlite()?).await
     });
+    r.handle(&ctx, "memory.collecting", |c, _: NoArgs| async move {
+        Ok(json!({"items": ops::collecting(c.memory_sqlite()?).await?}))
+    });
     r.handle(&ctx, "memory.subscriptions", |c, a: SubsArgs| async move {
         let limit = a
             .limit

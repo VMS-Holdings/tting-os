@@ -14,11 +14,13 @@ import { SettingsProvider, useSettings } from '../screens/settings/useSettings'
 import { handleShellActions, queueCommand, sendCommand, shellAction } from './actions'
 import { useLatest, useServerEvent } from './data'
 import { Heading } from './Heading'
+import { LiveWork } from './LiveWork'
 import { back, forward, fromTarget, go, type Route, useRoute } from './nav'
 import { NewTaskDialog } from './NewTaskDialog'
 import { isTyping } from './shortcuts'
 import { Sidebar } from './Sidebar'
 import { Tutorial } from './Tutorial'
+import { UsageRings } from './UsageRings'
 import { goView, remember, VIEWS } from './views'
 import { useTheme } from './theme'
 import { undoLast } from './undo'
@@ -164,7 +166,10 @@ function Shell() {
       <div data-shell-main className="flex h-screen w-screen overflow-hidden bg-bg text-ink">
         <Sidebar route={route} counts={{ note: memoCount, mail: mailCount }} windowButtons={(settings?.platform ?? 'macos').startsWith('macos')} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <Heading route={route} />
+          <Heading route={route}>
+            <LiveWork />
+            <UsageRings />
+          </Heading>
           {settings?.dev_home ? (
             <Banner tone="warn" className="m-2">
               {t('common.dev_mode.banner', { path: settings.paths.home })}
