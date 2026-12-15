@@ -11,11 +11,31 @@ test('run steps show their name and what they did', async ({ page }) => {
   await expect(page.getByText('SELECT DISTINCT ON', { exact: false })).toBeVisible()
 })
 
-test('a pending approval is shown and goes away once answered', async ({ page }) => {
+test('a pending approval says what is asked in plain words, keeps the raw request folded, and goes away once answered', async ({ page }) => {
   await page.goto(`${APP}/#/rooms?task=%23T1001`)
-  await expect(page.getByText('Approval needed')).toBeVisible()
-  await page.getByRole('button', { name: 'Allow' }).click()
-  await expect(page.getByText('Approval needed')).toBeHidden()
+  const card = page.locator('[data-approval]')
+  await expect(card.getByText('Start a new Run?')).toBeVisible()
+  await expect(card.locator('dd', { hasText: 'Add weekly billing rollup view — Mon–Sun, migration + tests + PR' })).toBeVisible()
+  await expect(card.locator('dd', { hasText: 'Developer' })).toBeVisible()
+  await expect(card.locator('pre')).toBeHidden()
+  await card.getByText('Show the raw request').click()
+  await expect(card.locator('pre')).toContainText('"task": "#T1001"')
+  await expect(card.getByText('run_request', { exact: true })).toBeVisible()
+  await card.getByRole('button', { name: 'Allow' }).click()
+  await expect(card).toHaveCount(0)
+})
+
+test('ids nobody can read are not shown: the session id of a task chat and long task refs', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1001`)
+  await expect(page.getByText('Task chat')).toBeVisible()
+  await expect(page.getByText('S3001', { exact: true })).toHaveCount(0)
+  await expect(page.locator('[data-screen="rooms"]').getByText('#T1001').first()).toBeVisible()
+})
+
+test('an error without its own wording says what happened and what to do', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T9999`)
+  await expect(page.locator('[data-screen="rooms"]').getByText(/could not be found\. It may have been deleted or moved/)).toBeVisible()
+  await expect(page.getByText('not found: task', { exact: false })).toHaveCount(0)
 })
 
 test('the open task room is listed and selected before its first message', async ({ page }) => {

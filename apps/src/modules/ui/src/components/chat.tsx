@@ -114,35 +114,52 @@ export function StepRow({
   )
 }
 
-/** 승인 요청 카드 (대화 중 도구 허락) */
+/** 승인 요청 카드 (대화 중 도구 허락): 무엇을 하려는지 사람 말로, 도구가 받은 원문은 접어 둔다 */
 export function ApprovalCard({
-  tool,
+  title,
   description,
-  input,
+  rows = [],
+  raw,
   onAllow,
   onDeny,
   labels,
   answered,
 }: {
-  tool: string
+  title: string
+  /** 왜 하려는지 (에이전트가 적은 한 줄) */
   description?: React.ReactNode
-  input?: React.ReactNode
+  rows?: { label: string; value: React.ReactNode; code?: boolean }[]
+  /** 도구 이름과 받은 입력 원문 */
+  raw?: { tool: string; input: string }
   onAllow: () => void
   onDeny: () => void
-  labels: { title: string; allow: string; deny: string }
+  labels: { allow: string; deny: string; raw: string }
   answered?: React.ReactNode
 }) {
   return (
-    <div className={cn('rounded-lg border bg-panel', answered ? 'border-line' : 'border-accent')}>
+    <div data-approval className={cn('rounded-lg border bg-panel', answered ? 'border-line' : 'border-accent')}>
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <Dot tone="accent" pulse={!answered} />
-        <span className="text-sub font-medium text-ink">{labels.title}</span>
-        <span className="font-mono text-meta text-ink2">{tool}</span>
+        <span className="text-sub font-medium text-ink">{title}</span>
       </div>
       <div className="flex flex-col gap-2 px-3 py-2.5">
         {description ? <div className="text-sub text-ink">{description}</div> : null}
-        {input ? (
-          <pre className="max-h-40 overflow-auto rounded-md border border-line bg-hover px-2.5 py-2 font-mono text-meta text-ink">{input}</pre>
+        {rows.length ? (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sub">
+            {rows.map((r) => (
+              <React.Fragment key={r.label}>
+                <dt className="text-ink2">{r.label}</dt>
+                <dd className={cn('min-w-0 break-words text-ink', r.code && 'font-mono text-meta')}>{r.value}</dd>
+              </React.Fragment>
+            ))}
+          </dl>
+        ) : null}
+        {raw ? (
+          <details className="text-meta text-ink2">
+            <summary className="cursor-default select-none hover:text-ink">{labels.raw}</summary>
+            <div className="mt-1 font-mono">{raw.tool}</div>
+            <pre className="mt-1 max-h-40 overflow-auto rounded-md border border-line bg-hover px-2.5 py-2 font-mono text-ink">{raw.input}</pre>
+          </details>
         ) : null}
         {answered ? (
           <div className="text-meta text-ink2">{answered}</div>

@@ -6,7 +6,7 @@
   "waiting_empty": "没有在等的事",
   "finish_ask": "结束这个任务？",
   "conflict": "冲突——请选出正确的一项",
-  "candidate": "候选",
+  "candidate": "待确认",
   "confirm": "正确",
   "pin": "固定",
   "reject": "错误",

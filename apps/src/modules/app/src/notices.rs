@@ -32,7 +32,7 @@ const WORK_PREFIXES: [&str; 6] = [
 pub fn kind_of(key: &str) -> &'static str {
     let k = key.strip_prefix("server.notice.").unwrap_or(key);
     match k {
-        "approval_needed" => "approval",
+        "approval_needed" | "approval_run" => "approval",
         "run_waiting" => "question",
         "run_draft" | "run_result" => "result",
         _ if k.starts_with("mail_") => "mail",
@@ -364,6 +364,7 @@ mod tests {
     fn kinds_follow_the_message_key() {
         for (key, kind) in [
             ("server.notice.approval_needed", "approval"),
+            ("server.notice.approval_run", "approval"),
             ("server.notice.run_waiting", "question"),
             ("server.notice.run_draft", "result"),
             ("server.notice.run_result", "result"),

@@ -48,7 +48,6 @@ export function TaskBench({ taskRef, runId, seq, active }: { taskRef: string; ru
         <div className="flex h-full min-h-0 flex-col">
           <div className="flex h-9 shrink-0 items-center gap-2 border-y border-line bg-bg px-4">
             <span className="text-meta font-semibold text-ink2">{t('chat.task_chat')}</span>
-            {room ? <span className="font-mono text-min text-ink2">{room.id}</span> : null}
             <span className="flex-1" />
             {room ? <RoomHeadActions session={room} /> : null}
           </div>

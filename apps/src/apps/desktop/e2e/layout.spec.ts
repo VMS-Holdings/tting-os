@@ -82,12 +82,12 @@ test('N opens a new-task window away from Today and puts the cursor in the compo
   await expect(today.getByTestId('composer-title')).toHaveValue('n is just a letter here')
 })
 
-test('Merge tasks from another screen opens the Task screen in merge mode', async ({ page }) => {
+test('Combine tasks from another screen opens the Task screen in merge mode', async ({ page }) => {
   await open(page, 'mail')
   await page.locator('[data-screen="mail"]').getByTestId('merge-tasks').click()
   await expect(page).toHaveURL(/#\/tasks$/)
   const board = page.frameLocator('[data-screen="tasks"] iframe')
-  await expect(board.getByText('Pick two or more cards to merge')).toBeVisible()
+  await expect(board.getByText('Pick two or more cards to combine')).toBeVisible()
   await expect(board.getByRole('checkbox').first()).toBeVisible()
 })
 

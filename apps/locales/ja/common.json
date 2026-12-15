@@ -54,5 +54,11 @@
   "status_in_progress": "進行中",
   "status_in_review": "レビュー中",
   "priority_medium": "中",
-  "priority_none": "優先度なし"
+  "priority_none": "優先度なし",
+  "error_not_found": "見つかりません。削除または移動された可能性があります。更新してからもう一度お試しください。",
+  "error_unavailable": "アプリサーバーが応答しません。しばらくしてからもう一度お試しください。",
+  "error_internal": "アプリ内で問題が起きました。もう一度お試しのうえ、続く場合は 設定 → 診断 を確認してください。",
+  "error_forbidden": "ここでは実行できない操作です。",
+  "error_conflict": "ほかの場所で先に変更されました。更新してからもう一度お試しください。",
+  "error_invalid": "入力した内容を確認してください。"
 }

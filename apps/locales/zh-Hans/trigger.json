@@ -26,8 +26,6 @@
   "removed": "监视已删除",
   "add_watch": "添加监视",
   "add_watch_desc": "输入任务和要监视的来源 URL。",
-  "task_ref": "任务",
-  "task_ref_hint": "例如 #T1003",
   "url": "URL",
   "added": "监视已添加",
   "no_watches": "没有监视项",
@@ -35,7 +33,7 @@
   "new_schedule": "新建计划",
   "edit_schedule": "编辑计划",
   "schedule_title": "标题",
-  "note": "要委派的工作（自包含的规格）",
+  "note": "要委派的工作（写明目标、范围和完成标准）",
   "time": "时间",
   "weekdays": "星期",
   "role": "角色",
@@ -72,5 +70,7 @@
   "cron_label": "cron {expr}",
   "weekdays_weekend": "周末",
   "next_at": "下次 {when}",
-  "batch_alias": "批处理"
+  "batch_alias": "批处理",
+  "task_pick": "任务",
+  "task_pick_hint": "链接将挂在这个任务上进行关注。"
 }

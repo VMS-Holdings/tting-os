@@ -20,6 +20,7 @@ import {
   MenuTrigger,
   ScrollArea,
   Section,
+  Select,
   SkeletonList,
   Tabs,
   TabsContent,
@@ -40,7 +41,8 @@ import { JobsSection } from './jobs'
 import { LoopsSection } from './loops'
 import { ScheduleDialog, ScheduleList, useSchedules } from './schedules'
 
-const TASK_REF_EXAMPLE = '#T1003'
+/** 지켜보기를 붙일 할 일 고르기에 보이는 수 */
+const TASK_CHOICES = 200
 const URL_EXAMPLE = 'https://'
 
 const STATES = ['wait', 'pause', 'done'] as const
@@ -238,11 +240,12 @@ function WatchRow({ w, reload }: { w: WatchWithTask; reload: () => void }) {
 
 function AddWatchDialog({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
   const t = useT()
+  const open = useLatest('app.tasks', { status: 'open', limit: TASK_CHOICES })
   const [ref, setRef] = React.useState('')
   const [url, setUrl] = React.useState('')
-  const valid = /^#?[A-Za-z0-9]+$/.test(ref.trim()) && /^https?:\/\//.test(url.trim())
+  const valid = !!ref && /^https?:\/\//.test(url.trim())
   const add = async () => {
-    const r = await act('watch.add', { ref: ref.trim().startsWith('#') ? ref.trim() : `#${ref.trim()}`, url: url.trim() })
+    const r = await act('watch.add', { ref, url: url.trim() })
     if (r !== undefined) {
       toast(t('trigger.added'), { level: 'ok' })
       onAdded()
@@ -266,8 +269,14 @@ function AddWatchDialog({ onClose, onAdded }: { onClose: () => void; onAdded: ()
         }
       >
         <div className="flex flex-col gap-3">
-          <Field label={t('trigger.task_ref')} hint={t('trigger.task_ref_hint')} htmlFor="w-ref">
-            <Input id="w-ref" value={ref} onChange={(e) => setRef(e.target.value)} placeholder={TASK_REF_EXAMPLE} />
+          <Field label={t('trigger.task_pick')} hint={t('trigger.task_pick_hint')}>
+            <Select
+              aria-label={t('trigger.task_pick')}
+              value={ref || undefined}
+              onValueChange={setRef}
+              placeholder={t('trigger.task_pick')}
+              options={(open.data?.items ?? []).map((i) => ({ value: i.ref, label: i.title ?? i.ref }))}
+            />
           </Field>
           <Field label={t('trigger.url')} htmlFor="w-url">
             <Input id="w-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={URL_EXAMPLE} />

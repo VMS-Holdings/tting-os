@@ -54,5 +54,11 @@
   "status_in_progress": "En cours",
   "status_in_review": "En relecture",
   "priority_medium": "Normale",
-  "priority_none": "Sans priorité"
+  "priority_none": "Sans priorité",
+  "error_not_found": "Introuvable. L’élément a peut-être été supprimé ou déplacé. Actualisez puis réessayez.",
+  "error_unavailable": "Le serveur de l’app ne répond pas. Réessayez dans un instant.",
+  "error_internal": "Un problème est survenu dans l’app. Réessayez ; si cela continue, consultez Réglages → Diagnostic.",
+  "error_forbidden": "Cette action n’est pas autorisée ici.",
+  "error_conflict": "L’élément a d’abord été modifié ailleurs. Actualisez puis réessayez.",
+  "error_invalid": "Vérifiez ce que vous avez saisi."
 }

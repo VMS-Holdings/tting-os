@@ -26,8 +26,6 @@
   "removed": "Watch eliminado",
   "add_watch": "Añadir watch",
   "add_watch_desc": "Indica una tarea y la URL de la fuente que vigilar.",
-  "task_ref": "Tarea",
-  "task_ref_hint": "p. ej. #T1003",
   "url": "URL",
   "added": "Watch añadido",
   "no_watches": "No se vigila nada",
@@ -35,7 +33,7 @@
   "new_schedule": "Nueva programación",
   "edit_schedule": "Editar programación",
   "schedule_title": "Título",
-  "note": "Trabajo que delegar (especificación autocontenida)",
+  "note": "Trabajo que delegar (objetivo, alcance y resultado esperado)",
   "time": "Hora",
   "weekdays": "Días",
   "role": "Rol",
@@ -72,5 +70,7 @@
   "cron_label": "cron {expr}",
   "weekdays_weekend": "Fines de semana",
   "next_at": "Próxima {when}",
-  "batch_alias": "Lotes"
+  "batch_alias": "Lotes",
+  "task_pick": "Tarea",
+  "task_pick_hint": "El enlace se vigila para esta tarea."
 }

@@ -7,6 +7,7 @@ import { ago, t, useT } from '../../i18n'
 import { type MergeCard, MergeBar, useMerge } from '../../parts/merge'
 import { LiveBadge, StatusIcon, statusLabel, StatusName, TaskCard, TaskMenu, TaskMeta, type TaskOps } from '../../parts/task'
 import { dueFilterOf, inTab, matchTasks, tabOf, visibleTasks } from '../../screens/tasks/filter'
+import { refLabel } from '../../parts/task-source'
 import { shellAction, useCommand } from '../../shell/actions'
 import * as bridge from './bridge'
 
@@ -215,7 +216,7 @@ function TaskRow({ item, merge, live }: { item: Item; merge?: MergeCard; live?: 
         meta={
           <>
             <LiveBadge kind={live} />
-            <span className="font-mono text-min">{item.ref}</span>
+            {refLabel(item.ref) ? <span className="font-mono text-min">{item.ref}</span> : null}
             <span className="w-16 text-right">{ago(item.updated_at)}</span>
           </>
         }

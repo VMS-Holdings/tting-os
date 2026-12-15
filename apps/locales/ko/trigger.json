@@ -26,8 +26,6 @@
   "removed": "지켜보기를 지웠어요",
   "add_watch": "지켜보기 추가",
   "add_watch_desc": "할 일과 지켜볼 원문 주소를 적어 주세요.",
-  "task_ref": "할 일",
-  "task_ref_hint": "예: #T1003",
   "url": "주소",
   "added": "지켜보기를 추가했어요",
   "no_watches": "지켜보는 원문이 없어요",
@@ -35,7 +33,7 @@
   "new_schedule": "새 반복 실행",
   "edit_schedule": "반복 실행 편집",
   "schedule_title": "제목",
-  "note": "맡길 일 (스스로 완결된 명세)",
+  "note": "맡길 일 (목표 · 범위 · 끝난 모습까지)",
   "time": "시각",
   "weekdays": "요일",
   "role": "역할",
@@ -72,5 +70,7 @@
   "cron_label": "cron {expr}",
   "weekdays_weekend": "주말",
   "next_at": "다음 {when}",
-  "batch_alias": "배치"
+  "batch_alias": "배치",
+  "task_pick": "할 일",
+  "task_pick_hint": "이 할 일에 붙여 지켜봐요."
 }

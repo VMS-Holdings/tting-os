@@ -26,8 +26,6 @@
   "removed": "Watch を削除しました",
   "add_watch": "Watch を追加",
   "add_watch_desc": "タスクと監視する原文のURLを入力してください。",
-  "task_ref": "タスク",
-  "task_ref_hint": "例: #T1003",
   "url": "URL",
   "added": "Watch を追加しました",
   "no_watches": "監視中の原文はありません",
@@ -35,7 +33,7 @@
   "new_schedule": "新しい定期実行",
   "edit_schedule": "定期実行を編集",
   "schedule_title": "タイトル",
-  "note": "任せる作業 (自己完結した仕様)",
+  "note": "任せる作業 (目標・範囲・完成形まで)",
   "time": "時刻",
   "weekdays": "曜日",
   "role": "役割",
@@ -72,5 +70,7 @@
   "cron_label": "cron 式 {expr}",
   "weekdays_weekend": "週末",
   "next_at": "次回 {when}",
-  "batch_alias": "バッチ"
+  "batch_alias": "バッチ",
+  "task_pick": "タスク",
+  "task_pick_hint": "このタスクに付けて見守ります。"
 }

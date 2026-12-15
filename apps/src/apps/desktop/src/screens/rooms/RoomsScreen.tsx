@@ -5,6 +5,7 @@ import * as React from 'react'
 import type { Run, Session } from '../../api-types'
 import { hhmm, localDay, shortDate, useT } from '../../i18n'
 import { useChatEvents } from '../../parts/live-chat'
+import { refLabel } from '../../parts/task-source'
 import { modelLabel } from '../../parts/models'
 import { ScreenHeader } from '../../parts/screen-header'
 import { shellAction } from '../../shell/actions'
@@ -140,7 +141,7 @@ function RoomList({
                     </span>
                   }
                   title={s.title ?? s.task_ref ?? t('chat.untitled')}
-                  subtitle={[s.task_ref, s.kind === 'terminal' ? t('chat.terminal') : null, modelLabel(s.model)].filter(Boolean).join(' · ')}
+                  subtitle={[refLabel(s.task_ref), s.kind === 'terminal' ? t('chat.terminal') : null, modelLabel(s.model)].filter(Boolean).join(' · ')}
                   meta={
                     <>
                       {s.busy ? <Dot tone="accent" pulse /> : null}

@@ -30,7 +30,7 @@ async function one(method: string, args: unknown): Promise<Envelope> {
   const h = table[method]
   if (!h) {
     console.warn(`[fixture] unregistered RPC: ${method}`)
-    return { ok: false, error: { code: 'not_found', message: `RPC ${method}` } }
+    return { ok: false, error: { code: 'not_found', key: 'server.error.unknown_method', vars: { method }, message: `RPC ${method}` } }
   }
   try {
     // 화면이 자료를 고쳐도 고정 자료가 오염되지 않게 복사

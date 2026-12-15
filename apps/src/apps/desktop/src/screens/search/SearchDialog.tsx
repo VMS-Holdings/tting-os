@@ -23,6 +23,7 @@ import {
 import * as React from 'react'
 import type { KnowledgeHit, SearchHit, SearchSection } from '../../api-types'
 import { inAllLanguages, type MsgKey, useT } from '../../i18n'
+import { refLabel } from '../../parts/task-source'
 import { useLatest } from '../../shell/data'
 import { useDebounced } from '../../shell/debounce'
 import { fromTarget, go, type Route } from '../../shell/nav'
@@ -63,7 +64,7 @@ const ICONS: Record<string, React.ReactNode> = {
 const iconOf = (j: Jump) => (j.group === 'settings' ? <Settings /> : (ICONS[j.id] ?? <Puzzle />))
 
 function metaOf(section: SearchSection, h: SearchHit): React.ReactNode {
-  if (section === 'tasks' || section === 'memos') return <span className="font-mono">{h.ref}</span>
+  if (section === 'tasks' || section === 'memos') return refLabel(h.ref) ? <span className="font-mono">{h.ref}</span> : null
   return h.context ? <span className="truncate">{h.context}</span> : undefined
 }
 
