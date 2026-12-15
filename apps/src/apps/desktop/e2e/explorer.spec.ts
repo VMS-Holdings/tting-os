@@ -120,3 +120,21 @@ test('the Folders plugin is shown as part of the app and adds no view to the tas
   await open(page, 'plugins')
   await expect(page.locator('[data-screen="plugins"]').getByText('Now part of the app').first()).toBeVisible()
 })
+
+test('the tutorial shows the folder screen and then the side navigation, and Help has the folder keys and pictures', async ({ page }) => {
+  await page.goto(`${APP}/?tour=6#/today`)
+  await expect(page.getByRole('dialog').getByText('Projects, folders and tasks as folders and files.', { exact: false })).toBeVisible()
+  await expect(page).toHaveURL(/#\/explorer$/)
+  await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('dialog').getByText('It stays on every screen.', { exact: false })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await open(page, 'help')
+  const help = page.locator('[data-screen="help"]')
+  await expect(help.getByText('Explorer folders')).toBeVisible()
+  await expect(help.getByText('Go up one folder')).toBeVisible()
+  await open(page, 'help?tab=docs&doc=getting-started')
+  await expect(help.getByRole('img', { name: /^Explorer: path/ })).toBeVisible()
+  await expect(help.getByRole('img', { name: /^Works in/ })).toBeVisible()
+})

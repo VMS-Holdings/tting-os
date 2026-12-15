@@ -82,7 +82,7 @@
   "tour_tasks_title": "Tareas",
   "tour_tasks_body": "Todas las tareas del espacio de trabajo están aquí. Cambia entre el tablero, la lista y las vistas de complementos, y arrastra una tarjeta para cambiar su estado.",
   "tour_explorer_title": "Explorer",
-  "tour_explorer_body": "Tareas, Notas, Correo, Personas, las automatizaciones, el grafo y los complementos se abren desde esta barra lateral, visible en todas las pantallas.",
+  "tour_explorer_body": "Proyectos, carpetas y tareas como carpetas y archivos. Doble clic para abrir, arrastra para mover y clic derecho para más. Las tareas terminadas van al Archivo y cada proyecto guarda la carpeta donde trabaja la IA.",
   "live_title": "Trabajo en curso",
   "live_count": "Trabajos {n}",
   "live_empty": "No hay nada en curso.",
@@ -112,5 +112,13 @@
   "notices_settings": "Ajustes de notificaciones",
   "notices_unread_one": "Sin leer",
   "tour_status_title": "Lo que está pasando",
-  "tour_status_body": "El trabajo en curso, el uso de IA y las notificaciones están aquí en todas las pantallas. Pulsa Trabajos o la campana para abrir la lista y pasa el cursor por un anillo para ver los límites."
+  "tour_status_body": "El trabajo en curso, el uso de IA y las notificaciones están aquí en todas las pantallas. Pulsa Trabajos o la campana para abrir la lista y pasa el cursor por un anillo para ver los límites.",
+  "tour_side_title": "Navegación lateral",
+  "tour_side_body": "Tareas, Notas, Correo, Personas, las automatizaciones, el grafo y los complementos se abren desde esta barra lateral, visible en todas las pantallas.",
+  "sc_group_folders": "Carpetas de Explorer",
+  "sc_folder_move": "Moverse entre iconos",
+  "sc_folder_open": "Abrir la carpeta o la tarea",
+  "sc_folder_up": "Subir una carpeta",
+  "sc_folder_rename": "Cambiar el nombre de la carpeta",
+  "sc_folder_archive": "Archivar (la tarea se termina)"
 }

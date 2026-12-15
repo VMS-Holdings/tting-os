@@ -82,7 +82,7 @@
   "tour_tasks_title": "Tarefas",
   "tour_tasks_body": "Todas as tarefas do workspace ficam aqui. Alterne entre o quadro, a lista e as visualizações de plugins, e arraste um cartão para mudar o status.",
   "tour_explorer_title": "Explorer",
-  "tour_explorer_body": "Tarefas, Notas, E-mail, Pessoas, as automações, o grafo e os plugins abrem por esta barra lateral, que aparece em todas as telas.",
+  "tour_explorer_body": "Projetos, pastas e tarefas como pastas e arquivos. Clique duas vezes para abrir, arraste para mover e clique com o botão direito para mais. Tarefas concluídas vão para o Arquivo, e cada projeto guarda a pasta em que a IA trabalha.",
   "live_title": "Trabalho em andamento",
   "live_count": "Trabalhos {n}",
   "live_empty": "Nada em andamento.",
@@ -112,5 +112,13 @@
   "notices_settings": "Configurações de notificações",
   "notices_unread_one": "Não lida",
   "tour_status_title": "O que está acontecendo",
-  "tour_status_body": "O trabalho em andamento, o uso de IA e as notificações ficam aqui em todas as telas. Clique em Trabalhos ou no sino para abrir a lista e passe o cursor sobre um anel para ver os limites."
+  "tour_status_body": "O trabalho em andamento, o uso de IA e as notificações ficam aqui em todas as telas. Clique em Trabalhos ou no sino para abrir a lista e passe o cursor sobre um anel para ver os limites.",
+  "tour_side_title": "Navegação lateral",
+  "tour_side_body": "Tarefas, Notas, E-mail, Pessoas, as automações, o grafo e os plugins abrem por esta barra lateral, que aparece em todas as telas.",
+  "sc_group_folders": "Pastas do Explorer",
+  "sc_folder_move": "Mover entre ícones",
+  "sc_folder_open": "Abrir a pasta ou a tarefa",
+  "sc_folder_up": "Subir uma pasta",
+  "sc_folder_rename": "Renomear a pasta",
+  "sc_folder_archive": "Arquivar (a tarefa é concluída)"
 }

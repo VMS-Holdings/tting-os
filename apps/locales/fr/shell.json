@@ -82,7 +82,7 @@
   "tour_tasks_title": "Tâches",
   "tour_tasks_body": "Toutes les tâches de l’espace de travail sont ici. Passez du tableau à la liste ou aux vues de plugins, et faites glisser une carte pour changer son statut.",
   "tour_explorer_title": "Explorer",
-  "tour_explorer_body": "Tâches, Notes, Mail, Personnes, les automatisations, le graphe et les plugins s’ouvrent depuis cette barre latérale, présente sur tous les écrans.",
+  "tour_explorer_body": "Projets, dossiers et tâches sous forme de dossiers et de fichiers. Double-cliquez pour ouvrir, faites glisser pour déplacer, clic droit pour le reste. Les tâches terminées vont aux Archives et chaque projet garde le dossier où travaille l'IA.",
   "live_title": "Travaux en cours",
   "live_count": "Travaux {n}",
   "live_empty": "Rien n’est en cours.",
@@ -112,5 +112,13 @@
   "notices_settings": "Réglages des notifications",
   "notices_unread_one": "Non lu",
   "tour_status_title": "Ce qui se passe",
-  "tour_status_body": "Les travaux en cours, l’utilisation de l’IA et les notifications restent ici sur tous les écrans. Cliquez sur Travaux ou sur la cloche pour ouvrir la liste, et survolez un anneau pour voir les limites."
+  "tour_status_body": "Les travaux en cours, l’utilisation de l’IA et les notifications restent ici sur tous les écrans. Cliquez sur Travaux ou sur la cloche pour ouvrir la liste, et survolez un anneau pour voir les limites.",
+  "tour_side_title": "Navigation latérale",
+  "tour_side_body": "Tâches, Notes, Mail, Personnes, les automatisations, le graphe et les plugins s’ouvrent depuis cette barre latérale, présente sur tous les écrans.",
+  "sc_group_folders": "Dossiers d'Explorer",
+  "sc_folder_move": "Se déplacer entre les icônes",
+  "sc_folder_open": "Ouvrir le dossier ou la tâche",
+  "sc_folder_up": "Remonter d'un dossier",
+  "sc_folder_rename": "Renommer le dossier",
+  "sc_folder_archive": "Archiver (la tâche est terminée)"
 }

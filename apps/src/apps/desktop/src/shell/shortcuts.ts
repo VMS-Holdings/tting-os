@@ -1,7 +1,7 @@
 // 단축키 단일 소스. Help 화면과 키 처리 둘 다 여기서 읽는다.
 import type { MsgKey } from '../i18n'
 
-type ShortcutGroup = 'everywhere' | 'lists' | 'cards' | 'fields'
+type ShortcutGroup = 'everywhere' | 'lists' | 'cards' | 'folders' | 'fields'
 
 interface Shortcut {
   group: ShortcutGroup
@@ -14,6 +14,7 @@ export const SHORTCUT_GROUPS: { id: ShortcutGroup; label: MsgKey }[] = [
   { id: 'everywhere', label: 'shell.sc_group_everywhere' },
   { id: 'lists', label: 'shell.sc_group_lists' },
   { id: 'cards', label: 'shell.sc_group_cards' },
+  { id: 'folders', label: 'shell.sc_group_folders' },
   { id: 'fields', label: 'shell.sc_group_fields' },
 ]
 
@@ -32,6 +33,11 @@ export const SHORTCUTS: Shortcut[] = [
   { group: 'lists', keys: ['Enter'], label: 'shell.sc_list_open' },
   { group: 'cards', keys: ['⋯'], label: 'shell.sc_card_menu' },
   { group: 'cards', keys: ['Drag'], label: 'shell.sc_card_drag' },
+  { group: 'folders', keys: ['←', '→', '↑', '↓'], label: 'shell.sc_folder_move' },
+  { group: 'folders', keys: ['Enter'], label: 'shell.sc_folder_open' },
+  { group: 'folders', keys: ['⌘', '↑'], label: 'shell.sc_folder_up' },
+  { group: 'folders', keys: ['F2'], label: 'shell.sc_folder_rename' },
+  { group: 'folders', keys: ['⌘', '⌫'], label: 'shell.sc_folder_archive' },
   { group: 'fields', keys: ['Enter'], label: 'shell.sc_field_send' },
   { group: 'fields', keys: ['⇧', 'Enter'], label: 'shell.sc_field_newline' },
   { group: 'fields', keys: ['⌘', 'Enter'], label: 'shell.sc_field_draft' },

@@ -82,7 +82,7 @@
   "tour_tasks_title": "할 일",
   "tour_tasks_body": "workspace 의 모든 할 일이 여기 있어요. 보드 · 목록 · 플러그인 보기를 바꾸고, 카드를 끌어 상태를 바꿔요.",
   "tour_explorer_title": "Explorer",
-  "tour_explorer_body": "할 일 · 노트 · 메일 · 사람 · 자동화 · 그래프 · 플러그인 화면을 이 사이드바에서 열어요. 사이드바는 어느 화면에서나 보여요.",
+  "tour_explorer_body": "프로젝트 · 폴더 · 할 일을 폴더와 파일로 봐요. 두 번 눌러 열고, 끌어 옮기고, 우클릭해요. 끝난 할 일은 보관함으로 가고, 프로젝트에는 AI 가 일하는 폴더가 있어요.",
   "live_title": "진행 중인 작업",
   "live_count": "작업 {n}",
   "live_empty": "돌고 있는 작업이 없어요.",
@@ -112,5 +112,13 @@
   "notices_settings": "알림 설정",
   "notices_unread_one": "안 읽음",
   "tour_status_title": "지금 벌어지는 일",
-  "tour_status_body": "진행 중인 작업 · AI 사용량 · 알림은 어느 화면에서나 여기 있어요. 작업과 종은 눌러서 목록을 열고, 고리에 커서를 올리면 한도가 보여요."
+  "tour_status_body": "진행 중인 작업 · AI 사용량 · 알림은 어느 화면에서나 여기 있어요. 작업과 종은 눌러서 목록을 열고, 고리에 커서를 올리면 한도가 보여요.",
+  "tour_side_title": "side navigation",
+  "tour_side_body": "할 일 · 노트 · 메일 · 사람 · 자동화 · 그래프 · 플러그인 화면을 이 사이드바에서 열어요. 사이드바는 어느 화면에서나 보여요.",
+  "sc_group_folders": "Explorer 폴더 화면",
+  "sc_folder_move": "아이콘 사이를 옮겨 다니기",
+  "sc_folder_open": "폴더나 할 일 열기",
+  "sc_folder_up": "위 폴더로",
+  "sc_folder_rename": "폴더 이름 바꾸기",
+  "sc_folder_archive": "보관 (할 일은 완료)"
 }

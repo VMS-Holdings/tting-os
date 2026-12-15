@@ -1,0 +1,26 @@
+{
+  "width": 1280,
+  "height": 800,
+  "marks": [
+    {
+      "box": [
+        494,
+        197,
+        421,
+        17
+      ],
+      "kind": "look",
+      "label": "Where the work happens"
+    },
+    {
+      "box": [
+        1179,
+        120,
+        87,
+        25
+      ],
+      "kind": "press",
+      "label": "New run"
+    }
+  ]
+}
