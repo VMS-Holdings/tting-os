@@ -13,7 +13,7 @@ const DEFAULT = '__default'
 const EFFORTS: Exclude<Effort, ''>[] = ['low', 'medium', 'high', 'xhigh', 'max']
 const HISTORY_LIMIT = 30
 
-const STATE_TONE: Record<JobRunState, Tone> = { running: 'accent', done: 'ok', failed: 'danger', skipped: 'idle' }
+const STATE_TONE: Record<JobRunState, Tone> = { running: 'warn', done: 'done', failed: 'danger', skipped: 'idle' }
 
 const when = (iso: string) => `${shortDate(iso)} ${hhmm(iso)}`
 

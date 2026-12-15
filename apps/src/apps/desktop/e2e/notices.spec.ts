@@ -46,3 +46,37 @@ test('each kind has an app switch and an OS switch, and quiet hours unlock their
   await expect(from).toBeEnabled()
   await expect(page.getByLabel('Until')).toHaveValue('08:00')
 })
+
+test('a clicked macOS notification opens the same screen as its row in the bell', async ({ page }) => {
+  // 데스크톱 메인 대신: 이벤트 듣기와 RPC 만 흉내 낸다
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>
+    const heard: Record<string, number> = {}
+    const calls: { method: string; args: unknown }[] = []
+    const callbacks: Record<number, (e: unknown) => void> = {}
+    let next = 1
+    w.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { windowLabel: 'main', label: 'main' } },
+      transformCallback: (f: (e: unknown) => void) => ((callbacks[next] = f), next++),
+      unregisterCallback: () => {},
+      invoke: async (cmd: string, args: { event: string; handler: number; method: string; args: unknown }) => {
+        if (cmd === 'plugin:event|listen') return (heard[args.event] = args.handler)
+        if (cmd === 'watchdog_state') return 'healthy'
+        if (cmd !== 'tting_os_call') return null
+        calls.push({ method: args.method, args: args.args })
+        return { ok: false, error: { code: 'unavailable', message: 'offline' } }
+      },
+    }
+    w.clickNotification = (payload: unknown) => callbacks[heard['tting-os://route'] ?? -1]?.({ event: 'tting-os://route', id: 1, payload })
+    w.calls = calls
+    w.heard = heard
+  })
+  await page.goto(`${APP}/#/today`)
+  await page.waitForFunction(() => 'tting-os://route' in (window as unknown as { heard: object }).heard)
+  await page.evaluate(() =>
+    (window as unknown as { clickNotification: (p: unknown) => void }).clickNotification({ id: 'N2', route: { screen: 'rooms', task: '#T1001', run: 'R4002' } }),
+  )
+  await expect(page).toHaveURL(/#\/rooms\?task=%23T1001&run=R4002$/)
+  const read = await page.evaluate(() => (window as unknown as { calls: { method: string; args: unknown }[] }).calls.filter((c) => c.method === 'notices.read'))
+  expect(read).toEqual([{ method: 'notices.read', args: { id: 'N2' } }])
+})

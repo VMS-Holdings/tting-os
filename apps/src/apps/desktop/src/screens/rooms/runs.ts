@@ -5,7 +5,7 @@ import { t } from '../../i18n'
 import { runLive } from './run-state'
 
 export const runTone = (s: RunState): Tone =>
-  s === 'planning' || s === 'working' ? 'accent' : s === 'waiting' ? 'warn' : s === 'done' ? 'ok' : s === 'failed' ? 'danger' : 'idle'
+  s === 'planning' || s === 'working' ? 'warn' : s === 'waiting' ? 'accent' : s === 'done' ? 'done' : s === 'failed' ? 'danger' : 'idle'
 
 export { runLive }
 

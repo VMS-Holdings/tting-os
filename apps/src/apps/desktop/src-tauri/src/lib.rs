@@ -307,6 +307,7 @@ pub fn run() {
             // 옛 폴더 지우기는 수백 MB 일 수 있어 창을 막지 않게 따로 돈다.
             let h = handle.clone();
             std::thread::spawn(move || legacy::run(&h));
+            events::open_on_click(&handle);
             events::spawn(handle.clone());
             updater::spawn(handle.clone());
             exit_on_signal(handle.clone());

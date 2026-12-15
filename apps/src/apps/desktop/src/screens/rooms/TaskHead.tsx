@@ -74,7 +74,7 @@ export function TaskHead({ detail, error, reload, compact }: { detail?: ItemDeta
             <StatusName status={item.status} />
             <span data-task-fields className="-mx-1.5 flex flex-wrap items-center">
               <AssigneeField value={assigneeOf(item)} source={item.source} onChange={(assignee) => save({ assignee })} />
-              <DueField value={item.due} source={item.source} onChange={(due) => save({ due })} />
+              <DueField value={item.due} status={item.status} source={item.source} onChange={(due) => save({ due })} />
               <ProjectField value={item.project} workspace={item.workspace} source={item.source} onChange={(project) => save({ project })} />
             </span>
             {refLabel(ref) ? <span className="font-mono">{ref}</span> : null}
@@ -215,7 +215,7 @@ function Details({ detail }: { detail: ItemDetail }) {
             <TabsContent value="merged">
               {detail.merged_from.length ? (
                 detail.merged_from.map((m) => (
-                  <ListRow key={m.ref} title={m.title} subtitle={m.ref} meta={<Status tone={m.state === 'done' ? 'ok' : 'accent'} pulse={m.state !== 'done'} label={t(m.state === 'done' ? 'chat.merged_done' : 'chat.merged_summarizing')} />} interactive={false} />
+                  <ListRow key={m.ref} title={m.title} subtitle={m.ref} meta={<Status tone={m.state === 'done' ? 'done' : 'warn'} pulse={m.state !== 'done'} label={t(m.state === 'done' ? 'chat.merged_done' : 'chat.merged_summarizing')} />} interactive={false} />
                 ))
               ) : (
                 <Empty />
@@ -225,7 +225,7 @@ function Details({ detail }: { detail: ItemDetail }) {
               {detail.watch ? (
                 <KeyValue
                   rows={[
-                    { k: t('chat.watch_state'), v: <Status tone={detail.watch.state === 'wait' ? 'accent' : 'idle'} label={WATCH_STATES[detail.watch.state] ? t(WATCH_STATES[detail.watch.state]!) : detail.watch.state} /> },
+                    { k: t('chat.watch_state'), v: <Status tone={detail.watch.state === 'wait' ? 'ink' : 'idle'} label={WATCH_STATES[detail.watch.state] ? t(WATCH_STATES[detail.watch.state]!) : detail.watch.state} /> },
                     { k: t('chat.watch_schedule'), v: detail.watch.schedule },
                     { k: t('chat.watch_last'), v: ago(detail.watch.last_checked) || '—' },
                   ]}

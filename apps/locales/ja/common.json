@@ -37,6 +37,7 @@
   "move_to": "移動",
   "chat_about": "このタスクで会話",
   "due": "期限 {date}",
+  "due_today": "期限 今日",
   "overdue": "期限切れ",
   "undone": "元に戻しました",
   "moved": "{status}に移動しました",

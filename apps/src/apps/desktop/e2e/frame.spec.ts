@@ -52,8 +52,7 @@ test('a long description or many filters are cut short, the row does not grow', 
   await page.setViewportSize({ width: 1024, height: 800 })
   for (const hash of ['plugins', 'market', 'trigger', 'tasks']) {
     await page.goto(`${APP}/?lang=fr#/${hash}`)
-    const m = await measure(page, hash)
-    expect(m.head[3], hash).toBe(56)
-    expect(m.fits, hash).toBe(true)
+    await expect.poll(async () => (await measure(page, hash)).fits, hash).toBe(true)
+    expect((await measure(page, hash)).head[3], hash).toBe(56)
   }
 })

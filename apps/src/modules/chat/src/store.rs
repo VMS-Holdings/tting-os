@@ -15,6 +15,9 @@ pub struct Session {
     pub kind: String,
     pub claude_session_id: String,
     pub task_id: Option<String>,
+    /// 할 일 방의 이름 · 상태는 저장해 두지 않고 그 할 일에서 읽는다.
+    pub task_title: Option<String>,
+    pub task_status: Option<String>,
     pub date: NaiveDate,
     pub title: Option<String>,
     pub cwd: Option<String>,
@@ -34,7 +37,9 @@ pub struct Session {
     pub merged_sent: Vec<String>,
 }
 
-const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, cwd, project, workspace, model, transcript_path, started_at, last_at, turns, cost_usd, done_at, deleted_at, engine_started, carry_over, merged_sent";
+const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, cwd, project, workspace, model, transcript_path, started_at, last_at, turns, cost_usd, done_at, deleted_at, engine_started, carry_over, merged_sent,
+ (SELECT i.title FROM items i WHERE i.id = chat_sessions.task_id) AS task_title,
+ (SELECT i.status FROM items i WHERE i.id = chat_sessions.task_id) AS task_status";
 
 impl Session {
     fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
@@ -43,6 +48,8 @@ impl Session {
             kind: r.get("kind")?,
             claude_session_id: r.get("claude_session_id")?,
             task_id: r.get("task_id")?,
+            task_title: r.get("task_title")?,
+            task_status: r.get("task_status")?,
             date: r.get("date")?,
             title: r.get("title")?,
             cwd: r.get("cwd")?,

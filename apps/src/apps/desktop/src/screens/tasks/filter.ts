@@ -1,5 +1,6 @@
 // 할 일 화면 거르기: 셸(탭 수 · 주제)과 보기 칸(목록 · 보드)이 같은 규칙을 쓴다.
 import { TASK_STATUSES, type Item, type TaskStatus } from '../../api-types'
+import { isOverdue, localToday } from '../../parts/due'
 import { belongsTo } from '../../parts/people'
 import { projectName } from '../../parts/task-source'
 
@@ -41,14 +42,9 @@ export function weekEnd(today: string): string {
 export function dueMatches(i: Item, due: DueFilter, today: string): boolean {
   if (due === 'none') return !i.due
   if (!i.due) return false
-  if (due === 'overdue') return i.due < today && i.status !== 'done'
+  if (due === 'overdue') return isOverdue(i, today)
   if (due === 'today') return i.due === today
   return i.due >= today && i.due <= weekEnd(today)
-}
-
-const localToday = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 /** 상태를 뺀 거르기를 모두 지난 것. 탭 수는 이것으로 센다 */

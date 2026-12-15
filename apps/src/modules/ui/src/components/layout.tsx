@@ -491,8 +491,8 @@ export function ListRow({
         onKeyDown?.(e)
       }}
       className={cn(
-        'group flex min-h-10 cursor-default items-center gap-3 rounded-md px-3 py-2 outline-none',
-        interactive && 'hover:bg-hover focus-visible:bg-hover',
+        'group flex min-h-10 cursor-default items-center gap-3 rounded-md px-3 py-2 focus-visible:-outline-offset-2',
+        interactive && 'hover:bg-hover',
         selected && 'bg-selected',
         className,
       )}

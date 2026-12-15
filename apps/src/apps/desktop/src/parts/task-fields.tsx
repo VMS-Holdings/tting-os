@@ -1,10 +1,10 @@
 // 할 일의 담당자 · 기한 · 프로젝트를 그 자리에서 고르는 작은 단추와, ⋯ 메뉴에 넣는 하위 메뉴.
-import { Button, Dialog, DialogContent, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger, Popover, PopoverContent, PopoverTrigger } from '@tting-os/ui'
+import { Button, Dialog, DialogContent, Dot, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger, Popover, PopoverContent, PopoverTrigger } from '@tting-os/ui'
 import { CalendarDays, FolderClosed, UserRound } from 'lucide-react'
 import * as React from 'react'
-import type { Item, Workspace } from '../api-types'
+import type { Item, TaskStatus, Workspace } from '../api-types'
 import { localDay, shortDate, t, useT } from '../i18n'
-import { dueChoices } from './due'
+import { dueChoices, isOverdue, localToday } from './due'
 import { useLatest } from '../shell/data'
 import { assigneeOf, findPerson, usePeople, type Who } from './people'
 import { isLocalSource, projectName, sourceName } from './task-source'
@@ -15,6 +15,8 @@ export interface FieldPatch {
   due?: string
   project?: string
 }
+
+export const dueText = (due: string): string => (due === localToday() ? t('common.due_today') : t('common.due', { date: shortDate(due) }))
 
 const NONE = '\u0000none'
 
@@ -84,20 +86,21 @@ export function AssigneeField({ value, source, onChange }: { value: string | nul
   )
 }
 
-export function DueField({ value, source, onChange }: { value: string | null; source?: string; onChange: (date: string) => void }) {
+/** `status` 를 주면 지난 기한에 점을 단다 (아직 만들지 않은 할 일에는 주지 않는다) */
+export function DueField({ value, status, source, onChange }: { value: string | null; status?: TaskStatus | null; source?: string; onChange: (date: string) => void }) {
   const tr = useT()
   const [open, setOpen] = React.useState(false)
   const pick = (date: string) => {
     setOpen(false)
     if (date !== (value ?? '')) onChange(date)
   }
-  const overdue = !!value && value < localDay()
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button size="sm" variant="ghost" data-testid="task-due" data-overdue={overdue || undefined}>
+        <Button size="sm" variant="ghost" data-testid="task-due">
           <CalendarDays />
-          {value ? tr('common.due', { date: shortDate(value) }) : tr('tasks.due_none')}
+          {status !== undefined && isOverdue({ due: value, status }) ? <Dot tone="danger" label={tr('common.overdue')} /> : null}
+          {value ? dueText(value) : tr('tasks.due_none')}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="flex w-field-sm flex-col gap-2">

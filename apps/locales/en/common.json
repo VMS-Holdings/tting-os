@@ -37,6 +37,7 @@
   "move_to": "Move to",
   "chat_about": "Chat about this",
   "due": "Due {date}",
+  "due_today": "Due today",
   "overdue": "Overdue",
   "undone": "Undone",
   "moved": "Moved to {status}",

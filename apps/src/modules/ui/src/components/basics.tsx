@@ -79,13 +79,15 @@ export function CountBadge({ n, tone = 'neutral' }: { n: number; tone?: 'neutral
 }
 
 
-export type Tone = 'ok' | 'warn' | 'danger' | 'accent' | 'idle' | 'ink'
+/** 할 일 · Run · 대화에서: `warn` 진행 중(경고도), `accent` 내 답을 기다림, `done` 끝남, `danger` 실패 · 기한 지남. `ok` 는 검토 중 · 연결됨 */
+export type Tone = 'ok' | 'warn' | 'danger' | 'accent' | 'done' | 'idle' | 'ink'
 
 const dotTone: Record<Tone, string> = {
   ok: 'bg-ok',
   warn: 'bg-warn',
   danger: 'bg-danger',
   accent: 'bg-accent',
+  done: 'bg-task-done',
   idle: 'bg-ink3',
   ink: 'bg-ink2',
 }
