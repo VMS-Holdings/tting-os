@@ -139,5 +139,12 @@
   "activity_report_done": "报告了完成",
   "activity_memo": "添加了备忘：{title}",
   "activity_mail": "已发送邮件：{title}",
-  "rooms_count": "{n} 个房间"
+  "rooms_count": "{n} 个房间",
+  "activity_field_assignee": "负责人",
+  "activity_assignee": "负责人改为 {name}",
+  "activity_assignee_cleared": "清除了负责人",
+  "activity_due": "截止日期设为 {date}",
+  "activity_due_cleared": "清除了截止日期",
+  "activity_project": "移到项目 {name}",
+  "activity_project_cleared": "已移出项目"
 }

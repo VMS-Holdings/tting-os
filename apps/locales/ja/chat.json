@@ -139,5 +139,12 @@
   "activity_report_done": "完了を報告",
   "activity_memo": "メモを追加: {title}",
   "activity_mail": "メールを送信: {title}",
-  "rooms_count": "ルーム {n} 件"
+  "rooms_count": "ルーム {n} 件",
+  "activity_field_assignee": "担当者",
+  "activity_assignee": "担当者を {name} に変更",
+  "activity_assignee_cleared": "担当者を外した",
+  "activity_due": "期限を {date} に設定",
+  "activity_due_cleared": "期限を消した",
+  "activity_project": "プロジェクト {name} に移動",
+  "activity_project_cleared": "プロジェクトから外した"
 }

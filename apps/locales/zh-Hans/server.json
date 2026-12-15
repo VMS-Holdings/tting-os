@@ -171,5 +171,6 @@
   "error.feed_not_calendar": "{host} 返回的不是日历。请确认复制的是 ICS 地址。",
   "error.feed_too_big": "{host} 的日历超过 10 MB。",
   "notice.approval_needed": "{tool} 正在等待你的批准",
-  "notice.run_result": "“{title}”的结果可以查看了"
+  "notice.run_result": "“{title}”的结果可以查看了",
+  "error.unknown_person": "“人员”里没有 {name}。"
 }

@@ -171,5 +171,6 @@
   "error.feed_not_calendar": "{host} n’a pas renvoyé d’agenda. Vérifiez que vous avez copié l’adresse ICS.",
   "error.feed_too_big": "L’agenda de {host} dépasse 10 Mo.",
   "notice.approval_needed": "{tool} attend votre approbation",
-  "notice.run_result": "Le résultat de « {title} » est prêt à vérifier"
+  "notice.run_result": "Le résultat de « {title} » est prêt à vérifier",
+  "error.unknown_person": "Personne ne s’appelle {name} dans Personnes."
 }

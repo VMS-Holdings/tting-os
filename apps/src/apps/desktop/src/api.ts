@@ -23,10 +23,15 @@ interface Methods {
       due?: string
       context_ref?: string
       project?: string
+      /** People 의 handle */
+      assignee?: string
     },
     T.Item,
   ]
-  'app.update': [{ ref: string; title?: string; body?: string; priority_level?: T.Priority | ''; project?: string; due?: string | null; tags?: string[] }, T.Item]
+  'app.update': [
+    { ref: string; title?: string; body?: string; priority_level?: T.Priority | ''; project?: string; due?: string | null; tags?: string[]; assignee?: string },
+    T.Item,
+  ]
   'app.move': [{ ref: string; status: T.TaskStatus }, T.Item]
   'app.decide': [{ ref: string; action: 'tomorrow' | 'date' | 'today' | 'ignore'; until?: string }, Ok]
   'app.undo': [{ ref: string }, Ok]

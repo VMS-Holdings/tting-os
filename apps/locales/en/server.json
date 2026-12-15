@@ -171,5 +171,6 @@
   "error.feed_not_calendar": "{host} did not return a calendar. Check that you copied the ICS address.",
   "error.feed_too_big": "The calendar at {host} is larger than 10 MB.",
   "notice.approval_needed": "{tool} is waiting for your approval",
-  "notice.run_result": "The result for “{title}” is ready to review"
+  "notice.run_result": "The result for “{title}” is ready to review",
+  "error.unknown_person": "No one named {name} in People."
 }

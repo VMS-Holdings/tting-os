@@ -171,5 +171,6 @@
   "error.feed_not_calendar": "{host} não retornou uma agenda. Confira se você copiou o endereço ICS.",
   "error.feed_too_big": "A agenda de {host} passa de 10 MB.",
   "notice.approval_needed": "{tool} aguarda sua aprovação",
-  "notice.run_result": "O resultado de “{title}” está pronto para revisão"
+  "notice.run_result": "O resultado de “{title}” está pronto para revisão",
+  "error.unknown_person": "Não há ninguém chamado {name} em Pessoas."
 }

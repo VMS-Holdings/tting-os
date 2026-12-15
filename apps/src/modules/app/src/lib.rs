@@ -66,11 +66,25 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             .unwrap_or_else(|| "manual".into());
         Ok(capture(&c, a, &source).await?.to_json())
     });
-    r.handle(&ctx, "app.update", |c, a: UpdateArgs| async move {
+    r.handle(&ctx, "app.update", |c, mut a: UpdateArgs| async move {
         let (pool, id) = (c.app_sqlite()?, parse_ref(&a.r)?);
+        if let Some(h) = a.patch.assignee.take() {
+            a.patch.assignee = Some(assignee_handle(&c, &h)?);
+        }
+        let before = tasks::get(pool, &id).await?;
         let it = tasks::update(pool, &id, &a.patch).await?;
-        let fields = json!({"fields": a.patch.fields()});
-        activity::record(pool, &id, "update", &a.via.who(), fields).await?;
+        let fields = a.patch.fields();
+        let moved = changes(&before, &it);
+        let same = moved.as_object().is_none_or(|m| m.is_empty());
+        // 담당자 · 기한 · 프로젝트를 같은 값으로 다시 고른 것은 기록하지 않는다
+        let tracked = |f: &&str| matches!(*f, "assignee" | "due" | "project");
+        if !(same && fields.iter().all(tracked)) {
+            let mut detail = json!({"fields": fields});
+            if !same {
+                detail["changes"] = moved;
+            }
+            activity::record(pool, &id, "update", &a.via.who(), detail).await?;
+        }
         c.events.changed("tasks");
         Ok(it.to_json())
     });

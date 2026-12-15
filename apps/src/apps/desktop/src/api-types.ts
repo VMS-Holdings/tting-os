@@ -81,7 +81,18 @@ export interface ActivityBy {
 
 export interface ItemActivity extends ActivityBy {
   action: 'create' | 'update' | 'move' | 'decide' | 'undo' | 'finish' | 'delete' | 'report' | 'memo' | 'mail'
-  detail: { fields?: string[]; from?: TaskStatus; to?: TaskStatus; action?: string; until?: string | null; kind?: 'progress' | 'blocked' | 'done'; memo?: string; title?: string | null }
+  detail: {
+    fields?: string[]
+    /** 담당자 · 기한 · 프로젝트가 바뀌었으면 앞뒤 값 */
+    changes?: Partial<Record<'assignee' | 'due' | 'project', { from: string | null; to: string | null }>>
+    from?: TaskStatus
+    to?: TaskStatus
+    action?: string
+    until?: string | null
+    kind?: 'progress' | 'blocked' | 'done'
+    memo?: string
+    title?: string | null
+  }
 }
 
 export interface NoteActivity extends ActivityBy {

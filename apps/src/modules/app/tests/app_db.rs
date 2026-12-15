@@ -722,7 +722,7 @@ async fn activity_names_the_screen_agent_or_plugin() {
                 "update",
                 "app",
                 Value::Null,
-                json!({"fields": ["title", "due"]})
+                json!({"fields": ["title", "due"], "changes": {"due": {"from": null, "to": "2026-12-20"}}})
             ),
             row(
                 "move",
@@ -874,4 +874,73 @@ async fn today_requests_open_the_same_tasks() {
         assert_eq!(titles, want, "{ws}");
         assert_eq!(today["summary"]["requests"], json!(want.len()), "{ws}");
     }
+}
+
+#[tokio::test]
+async fn assignee_due_and_project_are_set_changed_and_logged() {
+    let (t, _pool) = db_ctx().await;
+    let c = t.ctx.clone();
+    let made = call(
+        &c,
+        "app.capture",
+        json!({"title": "견적 보내기", "assignee": "@mina", "due": "2026-12-18", "project": "web"}),
+    )
+    .await;
+    assert_eq!(made["meta"]["assignee"], "mina");
+    assert_eq!(made["due"], "2026-12-18");
+    assert_eq!(made["project"], "web");
+    let r = made["ref"].as_str().unwrap().to_string();
+    let people = call(&c, "app.people", json!({})).await;
+    assert_eq!(people["people"][0]["open"].as_array().unwrap().len(), 0);
+    assert_eq!(people["people"][1]["open"][0]["ref"], r);
+
+    let rpc = tting_os_app::rpc(c.clone());
+    let e = rpc
+        .call("app.update", json!({"ref": r, "assignee": "nobody"}))
+        .await
+        .unwrap_err();
+    assert_eq!(e.key(), Some("server.error.unknown_person"));
+    let e = rpc
+        .call("app.capture", json!({"title": "x", "assignee": "nobody"}))
+        .await
+        .unwrap_err();
+    assert_eq!(e.key(), Some("server.error.unknown_person"));
+
+    let it = call(
+        &c,
+        "app.update",
+        json!({"ref": r, "assignee": "alex", "due": "", "project": ""}),
+    )
+    .await;
+    assert_eq!(it["meta"]["assignee"], "alex");
+    assert_eq!(it["due"], Value::Null);
+    assert_eq!(it["project"], Value::Null);
+    let it = call(&c, "app.update", json!({"ref": r, "assignee": ""})).await;
+    assert!(it["meta"].get("assignee").is_none());
+    // 담당이 비면 내 것으로 본다
+    let people = call(&c, "app.people", json!({})).await;
+    assert_eq!(people["people"][0]["open"][0]["ref"], r);
+    // 같은 값으로 다시 고르면 활동 기록에 남지 않는다
+    call(&c, "app.update", json!({"ref": r, "assignee": ""})).await;
+
+    let d = call(&c, "app.item", json!({"ref": r})).await;
+    let details: Vec<Value> = d["activity"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .filter(|e| e["action"] == "update")
+        .map(|e| e["detail"].clone())
+        .collect();
+    assert_eq!(
+        details,
+        vec![
+            json!({"fields": ["project", "due", "assignee"], "changes": {
+                "assignee": {"from": "mina", "to": "alex"},
+                "due": {"from": "2026-12-18", "to": null},
+                "project": {"from": "web", "to": null},
+            }}),
+            json!({"fields": ["assignee"], "changes": {"assignee": {"from": "alex", "to": null}}}),
+        ]
+    );
 }

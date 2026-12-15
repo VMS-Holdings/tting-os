@@ -40,7 +40,7 @@ export function TaskBench({ taskRef, runId, seq, active }: { taskRef: string; ru
 
   const left = (
     <Split orientation="vertical" className="h-full" storageKey="taskbench-left">
-      <SplitPanel id="head" defaultSize={expanded ? 168 : 150} minSize={96} groupResizeBehavior="preserve-pixel-size">
+      <SplitPanel id="head" defaultSize={expanded ? 184 : 166} minSize={96} groupResizeBehavior="preserve-pixel-size">
         <TaskHead detail={detail.data} error={detail.error} reload={detail.reload} compact={expanded} />
       </SplitPanel>
       <ResizeHandle label={t('chat.resize')} />

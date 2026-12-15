@@ -49,7 +49,7 @@ function task(
     tags: [],
     source: 'app',
     url: null,
-    meta: { person, topic: topic ?? null },
+    meta: { person, ...(person === 'alex' ? {} : { assignee: person }), topic: topic ?? null },
     created_at: iso(min + 600),
     updated_at: iso(min),
     done_at: status === 'done' ? iso(min) : null,
