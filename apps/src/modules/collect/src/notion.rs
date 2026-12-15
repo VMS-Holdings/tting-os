@@ -1,11 +1,14 @@
 //! Notion: search 로 최근 고친 문서. `meeting_notes` DB 의 문서는 본문까지 받아 E3 대상(meta.meeting).
 //! 계정에 `mcp_url` 이 있으면 Notion MCP(계정 연결의 OAuth 로그인)로 **새로 만든 문서**를 모은다
-//! — 최근 고친 순 정렬은 Notion Business 요금제에서만 되고, 만든 날짜 필터는 모든 요금제에서 된다.
+//! — 최근 고친 순 정렬은 Notion Business 요금제에서만 되고, 만든 날짜 · 만든 사람 필터는 모든 요금제에서 된다.
+
+use std::collections::HashMap;
 
 use async_trait::async_trait;
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
+use tting_os_mcp::Session;
 use tting_os_store::items::NewItem;
 use tting_os_store::{items, ops};
 
@@ -241,6 +244,76 @@ pub(crate) fn fetched_text(v: &Value) -> String {
     }
 }
 
+fn search_args(start: &str, created_by: Option<&str>) -> Value {
+    let mut filters = json!({"created_date_range": {"start_date": start}});
+    if let Some(u) = created_by {
+        filters["created_by_user_ids"] = json!([u]);
+    }
+    json!({"query": "", "filters": filters, "page_size": MCP_PAGE, "max_highlight_length": 0})
+}
+
+fn hit_ids(v: &Value) -> impl Iterator<Item = &str> {
+    v.get("results")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|h| h.get("id").and_then(Value::as_str))
+}
+
+/// 명부의 Notion 사용자 id → 사람. 이 계정으로 연결한 사용자는 명부에 없어도 나다.
+async fn notion_people(env: &CollectEnv, acc: &Account) -> AppResult<Vec<(String, String)>> {
+    let mut out = Vec::new();
+    for p in &env.config.people {
+        if let Some(u) = p.id("notion").filter(|u| !u.is_empty())
+            && let Some(person) = items::person_for(&env.store, "notion", u).await?
+        {
+            out.push((u.to_string(), person));
+        }
+    }
+    let mine = acc
+        .extra
+        .get("identity")
+        .and_then(|i| i.get("id"))
+        .and_then(serde_yaml::Value::as_str)
+        .and_then(|i| i.rsplit(':').next())
+        .filter(|u| !u.is_empty() && !out.iter().any(|(x, _)| x == u));
+    if let Some(u) = mine
+        && let Some(me) = items::me_person(&env.store).await?
+    {
+        out.push((u.to_string(), me.id));
+    }
+    Ok(out)
+}
+
+/// 새 문서 id → 만든 사람. 검색 결과에 만든 사람이 없어 사람마다 `created_by_user_ids` 로 같은 범위를 다시 검색한다.
+async fn creators(
+    s: &mut Session<'_>,
+    search: &str,
+    start: &str,
+    people: &[(String, String)],
+    mut pending: Vec<String>,
+) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    for (user, person) in people {
+        if pending.is_empty() {
+            break;
+        }
+        let v = match s.call(search, search_args(start, Some(user))).await {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::debug!(error = %e, "notion creator search stopped");
+                break;
+            }
+        };
+        for id in hit_ids(&v) {
+            if let Some(i) = pending.iter().position(|p| p == id) {
+                out.insert(pending.swap_remove(i), person.clone());
+            }
+        }
+    }
+    out
+}
+
 async fn collect_mcp(env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppResult<()> {
     let store = &env.store;
     let meeting_ids: Vec<String> = acc
@@ -267,30 +340,29 @@ async fn collect_mcp(env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppRe
     let fetch = pick(&tools, &["notion-fetch", "fetch"]);
     // 날짜 단위 필터라 하루 앞부터 받는다 (이미 받은 것은 그대로 둔다).
     let start = (since - Duration::days(1)).format("%Y-%m-%d").to_string();
-    let v = s
-        .call(
-            search,
-            json!({
-                "query": "",
-                "filters": {"created_date_range": {"start_date": start}},
-                "page_size": MCP_PAGE,
-                "max_highlight_length": 0,
-            }),
-        )
-        .await?;
-    let mut latest = since;
-    for hit in v
+    let v = s.call(search, search_args(&start, None)).await?;
+    let pages: Vec<(String, Value)> = v
         .get("results")
         .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
-    {
-        if hit.get("type").and_then(Value::as_str) != Some("page") {
-            continue;
+        .into_iter()
+        .flatten()
+        .filter(|h| h.get("type").and_then(Value::as_str) == Some("page"))
+        .filter_map(|h| Some((h.get("id")?.as_str()?.to_string(), h.clone())))
+        .collect();
+    let mut fresh = Vec::new();
+    for (id, _) in &pages {
+        if items::find_by_source(store, "notion", id).await?.is_none() {
+            fresh.push(id.clone());
         }
-        let Some(id) = hit.get("id").and_then(Value::as_str).map(str::to_string) else {
-            continue;
-        };
+    }
+    let made_by = if fresh.is_empty() {
+        HashMap::new()
+    } else {
+        let people = notion_people(env, acc).await?;
+        creators(&mut s, search, &start, &people, fresh).await
+    };
+    let mut latest = since;
+    for (id, hit) in pages {
         let created = parse_time(hit.get("timestamp").and_then(Value::as_str)).unwrap_or(now);
         latest = latest.max(created);
         let meeting = is_meeting(&hit, &meeting_ids);
@@ -326,7 +398,7 @@ async fn collect_mcp(env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppRe
                 updated_at: Some(created),
                 ..Default::default()
             },
-            None,
+            made_by.get(&id).map(String::as_str),
             "create",
             created,
         )

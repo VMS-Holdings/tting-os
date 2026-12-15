@@ -33,7 +33,7 @@ accounts:
   work_linear: {source: linear, vault: work, collect_from: "2026-01-01", review_state_names: [In Review]}
   work_notion: {source: notion, vault: work, collect_from: "2026-01-01", meeting_notes: [MEET-DB-1]}
   me_linear: {source: linear, vault: work, collect_from: "2026-01-01", mcp_url: "https://mcp.linear.app/mcp"}
-  me_notion: {source: notion, vault: work, collect_from: "2026-01-01", mcp_url: "https://mcp.notion.com/mcp"}
+  me_notion: {source: notion, vault: work, collect_from: "2026-01-01", mcp_url: "https://mcp.notion.com/mcp", identity: {id: "w-1:n-me", label: "Acme"}}
 "#;
     serde_yaml::from_str(y).unwrap()
 }
@@ -85,6 +85,21 @@ fn http() -> FakeHttp {
             "POST",
             "tools/list",
             json!({"__status": 200, "__body": {"jsonrpc": "2.0", "id": 1, "result": {"tools": [{"name": "notion-search"}, {"name": "notion-fetch"}]}}}),
+        )
+        // 만든 사람은 사람마다 created_by_user_ids 로 다시 검색 (명부 bob → 연결한 나)
+        .route(
+            "POST",
+            "\"created_by_user_ids\":[\"n-bob\"]",
+            json!({"__status": 200, "__body": mcp_text(4, &json!({"type": "workspace_search", "results": [
+                {"id": "np-2", "title": "정책 문서", "type": "page", "timestamp": "2026-12-11T02:24:00.000Z"}
+            ]}))}),
+        )
+        .route(
+            "POST",
+            "\"created_by_user_ids\":[\"n-me\"]",
+            json!({"__status": 200, "__body": mcp_text(5, &json!({"type": "workspace_search", "results": [
+                {"id": "np-1", "title": "주간 회의", "type": "page", "timestamp": "2026-12-11T09:00:00.000Z"}
+            ]}))}),
         )
         .route(
             "POST",
@@ -352,7 +367,23 @@ async fn all_collectors_against_fixtures() {
     assert_eq!(meet.body.as_deref(), Some("결정: ENG-1 은 금요일까지"));
     assert_eq!(meet.url.as_deref(), Some("https://app.notion.com/p/np1"));
     assert!(meet.tags.contains(&"meeting".to_string()));
-    assert_eq!(by_source(&store, "notion", "np-2").await.body, None);
+    let np2 = by_source(&store, "notion", "np-2").await;
+    assert_eq!(np2.body, None);
+    let me = items::me_person(&store).await.unwrap().unwrap().id;
+    for (item, who) in [(&meet.id, &me), (&np2.id, &bob)] {
+        let links = items::links_of(&store, item).await.unwrap();
+        assert!(
+            links.iter().any(|l| l.rel == "from" && &l.other_id == who),
+            "{links:?}"
+        );
+    }
+    assert_eq!(
+        calls
+            .iter()
+            .filter(|c| c.contains("created_by_user_ids"))
+            .count(),
+        2
+    );
     assert!(
         items::find_by_source(&store, "notion", "db-1")
             .await
