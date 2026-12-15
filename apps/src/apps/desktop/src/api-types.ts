@@ -637,10 +637,29 @@ export type ServerEvent =
   | { kind: 'chat'; data: ChatEvent }
   | { kind: 'run'; data: { run: string; task: string; state: RunState } }
   | { kind: 'task'; data: { ref: string; status?: string } }
-  | { kind: 'notice'; data: { key: string; vars?: Record<string, string | number>; level: 'info' | 'warn' | 'error' | 'ok'; route?: RouteTarget | string | null } }
+  | { kind: 'notice'; data: { key: string; vars?: Record<string, string | number>; level: NoticeLevel; route?: RouteTarget | string | null; id?: string; kind?: NoticeKind; app?: boolean; os?: boolean } }
   | { kind: 'changed'; data: { scope: string } }
   | { kind: 'market_run'; data: { run: string; sku_id: string; state: MarketRun['state'] } }
   | { kind: 'plugin_ask'; data: PluginAsk }
+
+type NoticeLevel = 'info' | 'warn' | 'error' | 'ok'
+export const NOTICE_KINDS = ['approval', 'question', 'result', 'mail', 'account', 'work', 'system'] as const
+export type NoticeKind = (typeof NOTICE_KINDS)[number]
+
+/** 알림 목록의 한 줄 (`notices.list`) */
+export interface Notice {
+  id: string
+  kind: NoticeKind
+  key: string
+  vars: Record<string, string | number>
+  level: NoticeLevel
+  route: RouteTarget | null
+  at: string
+  read: boolean
+}
+
+/** 알림 설정: 종류마다 앱 알림 · OS 알림, 방해 금지 시간(OS 알림만 막는다) */
+export type NotificationSettings = Record<NoticeKind, { app: boolean; os: boolean }> & { quiet: { enabled: boolean; from: string; to: string } }
 
 export type WatchdogState = 'healthy' | 'recovering' | 'down'
 
@@ -1045,6 +1064,7 @@ export interface SettingsView {
   ports: { app: number; memory: number }
   providers: Record<string, { mode: string }>
   plugins?: { repo: string; channel: 'stable' | 'beta'; auto_update: boolean }
+  notifications: NotificationSettings
   secrets: { key: string; kind: string; set: boolean }[]
   keyring_available: boolean
   version: string

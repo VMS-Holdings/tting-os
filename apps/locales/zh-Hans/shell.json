@@ -101,5 +101,11 @@
   "usage_of": "{name} 用量 {percent}%",
   "usage_account": "主账号 {name}",
   "usage_today": "今天 ${cost} · 聊天 {chats} · Run {runs}",
-  "usage_models": "模型设置"
+  "usage_models": "模型设置",
+  "notices": "通知",
+  "notices_unread": "通知，{n} 条未读",
+  "notices_empty": "没有通知。",
+  "notices_read_all": "全部标为已读",
+  "notices_settings": "通知设置",
+  "notices_unread_one": "未读"
 }

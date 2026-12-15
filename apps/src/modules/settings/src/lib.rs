@@ -27,6 +27,23 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("ports.memory", Kind::Port, true),
     Editable::new("plugins.channel", Kind::OneOf(&["stable", "beta"]), false),
     Editable::new("plugins.auto_update", Kind::Bool, false),
+    Editable::new("notifications.approval.app", Kind::Bool, false),
+    Editable::new("notifications.approval.os", Kind::Bool, false),
+    Editable::new("notifications.question.app", Kind::Bool, false),
+    Editable::new("notifications.question.os", Kind::Bool, false),
+    Editable::new("notifications.result.app", Kind::Bool, false),
+    Editable::new("notifications.result.os", Kind::Bool, false),
+    Editable::new("notifications.mail.app", Kind::Bool, false),
+    Editable::new("notifications.mail.os", Kind::Bool, false),
+    Editable::new("notifications.account.app", Kind::Bool, false),
+    Editable::new("notifications.account.os", Kind::Bool, false),
+    Editable::new("notifications.work.app", Kind::Bool, false),
+    Editable::new("notifications.work.os", Kind::Bool, false),
+    Editable::new("notifications.system.app", Kind::Bool, false),
+    Editable::new("notifications.system.os", Kind::Bool, false),
+    Editable::new("notifications.quiet.enabled", Kind::Bool, false),
+    Editable::new("notifications.quiet.from", Kind::Time, false),
+    Editable::new("notifications.quiet.to", Kind::Time, false),
 ];
 
 /// 화면이 넣고 지울 수 있는 비밀 이름. 플러그인 · 계정 비밀은 그 모듈이 따로 다룬다.
@@ -43,6 +60,8 @@ pub enum Kind {
     Port,
     /// https, 또는 개발용 http 루프백
     Url,
+    /// `HH:MM`
+    Time,
     OneOf(&'static [&'static str]),
 }
 
@@ -226,6 +245,7 @@ async fn get(ctx: &Ctx) -> AppResult<Value> {
         "providers": providers,
         "plugins": { "repo": c.plugins.repo, "channel": c.plugins.channel, "auto_update": c.plugins.auto_update },
         "tting": { "api_url": c.tting.api_url, "mcp_url": c.tting.mcp_url, "cloud_runs": c.tting.cloud_runs },
+        "notifications": c.notifications,
         "secrets": secrets,
         "keyring_available": keyring_ok,
         "version": tting_os_base::VERSION,
@@ -283,6 +303,11 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
             ))
         }
         Kind::Bool => Ok(serde_yaml::Value::Bool(value.as_bool().ok_or_else(bad)?)),
+        Kind::Time => {
+            let s = value.as_str().map(str::trim).ok_or_else(bad)?;
+            tting_os_config::minute_of(s).ok_or_else(bad)?;
+            Ok(serde_yaml::Value::String(s.to_string()))
+        }
         Kind::Port => {
             let n = value
                 .as_u64()
@@ -446,6 +471,45 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(c.lang(), "fr");
+    }
+
+    #[tokio::test]
+    async fn notification_settings() {
+        let (_d, c) = ctx();
+        let r = rpc(c.clone());
+        let v = r.call("settings.get", json!({})).await.unwrap();
+        assert_eq!(
+            v["notifications"]["mail"],
+            json!({"app": true, "os": false})
+        );
+        assert_eq!(v["notifications"]["quiet"]["enabled"], false);
+        let set = |path: &'static str, value: Value| {
+            let r = &r;
+            async move {
+                r.call("settings.set", json!({"path": path, "value": value}))
+                    .await
+            }
+        };
+        set("notifications.mail.os", json!(true)).await.unwrap();
+        set("notifications.quiet.enabled", json!(true))
+            .await
+            .unwrap();
+        set("notifications.quiet.from", json!("22:30"))
+            .await
+            .unwrap();
+        assert!(set("notifications.quiet.to", json!("25:00")).await.is_err());
+        assert!(
+            set("notifications.approval.app", json!("yes"))
+                .await
+                .is_err()
+        );
+        let n = c.config().notifications;
+        assert!(n.mail.os && n.mail.app && n.quiet.enabled);
+        assert_eq!(
+            (n.quiet.from.as_str(), n.quiet.to.as_str()),
+            ("22:30", "08:00")
+        );
+        assert!(n.quiet.covers(23 * 60) && n.quiet.covers(7 * 60) && !n.quiet.covers(12 * 60));
     }
 
     #[tokio::test]

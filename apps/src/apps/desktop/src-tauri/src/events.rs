@@ -68,8 +68,11 @@ fn handle_block(app: &AppHandle, block: &str) {
     let _ = app.emit("tting-os://event", ev);
 }
 
-/// 창이 앞에 없을 때만 OS 알림.
+/// 창이 앞에 없을 때만 OS 알림. 설정에서 끈 종류와 방해 금지 시간에는 서버가 `os: false` 를 싣는다.
 fn notify(app: &AppHandle, data: &Value) {
+    if !wants_os(data) {
+        return;
+    }
     let Some(key) = data.get("key").and_then(Value::as_str) else {
         return;
     };
@@ -79,6 +82,10 @@ fn notify(app: &AppHandle, data: &Value) {
         .map(|m| m.clone().into_iter().collect())
         .unwrap_or_default();
     show(app, key, &vars);
+}
+
+fn wants_os(data: &Value) -> bool {
+    data.get("os").and_then(Value::as_bool) != Some(false)
 }
 
 /// 서버 없이 데스크톱이 내는 알림 (데이터 옮기기 결과).
@@ -101,4 +108,17 @@ fn show(app: &AppHandle, key: &str, vars: &tting_os_i18n::Vars) {
         .catalog
         .t(&lang, "common.app.name", &tting_os_i18n::Vars::new());
     let _ = app.notification().builder().title(title).body(body).show();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn os_notification_follows_the_flag_from_the_server() {
+        assert!(wants_os(&json!({"key": "k"})));
+        assert!(wants_os(&json!({"key": "k", "os": true})));
+        assert!(!wants_os(&json!({"key": "k", "os": false})));
+    }
 }

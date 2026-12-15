@@ -2,7 +2,7 @@
 // 메뉴는 주소 #/settings?tab=<id> 로도 연다. Esc 로 열기 전 화면에 돌아간다.
 import * as React from 'react'
 import { ErrorLine, Input, ScrollArea, SidebarItem, SidebarSection } from '@tting-os/ui'
-import { Bot, Briefcase, Cable, Cpu, Database, Layers, Palette, Puzzle, Search, SlidersHorizontal, Stethoscope, Store, Terminal, UserRound, Wrench } from 'lucide-react'
+import { Bell, Bot, Briefcase, Cable, Cpu, Database, Layers, Palette, Puzzle, Search, SlidersHorizontal, Stethoscope, Store, Terminal, UserRound, Wrench } from 'lucide-react'
 import { type MsgKey, useT } from '../../i18n'
 import { ScreenHeader } from '../../parts/screen-header'
 import { AdvancedPage } from './AdvancedPage'
@@ -14,6 +14,7 @@ import { DiagnosticsPage } from './DiagnosticsPage'
 import { GeneralPage } from './GeneralPage'
 import type { MenuId } from './menus'
 import { ModelsPage } from './ModelsPage'
+import { NotificationsPage } from './NotificationsPage'
 import { PluginsPage } from './PluginsPage'
 import { ToolsPage } from './ToolsPage'
 import { AccountPage, MarketplacePage } from './TtingPages'
@@ -38,6 +39,7 @@ const MENUS: Menu[] = [
     icon: <Palette />,
     keys: ['settings.appearance.theme', 'settings.appearance.language', 'settings.theme.dark', 'settings.theme.light'],
   },
+  { id: 'notifications', group: 'personal', icon: <Bell />, keys: ['settings.notifications.quiet', 'settings.notifications.approval', 'settings.notifications.result', 'settings.notifications.mail'] },
   { id: 'general', group: 'work', icon: <SlidersHorizontal />, keys: ['settings.general.autostart', 'settings.general.data_folder'] },
   { id: 'agents', group: 'work', icon: <Bot />, keys: ['settings.agents.api_key'] },
   { id: 'models', group: 'work', icon: <Cpu />, keys: ['settings.system_models', 'settings.chat_models'] },
@@ -122,6 +124,7 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
           ) : null}
           {menu === 'account' ? <AccountPage /> : null}
           {menu === 'appearance' ? <AppearancePage /> : null}
+          {menu === 'notifications' ? <NotificationsPage /> : null}
           {menu === 'general' ? <GeneralPage /> : null}
           {menu === 'agents' ? <AgentsPage /> : null}
           {menu === 'advanced' ? <AdvancedPage /> : null}

@@ -962,7 +962,8 @@ pub(crate) fn tools(ctx: &Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                     }
                 }
             }
-            c.events.notice(
+            c.events.notice_about(
+                &format!("mail:{}", row.id),
                 NoticeLevel::Info,
                 "server.notice.mail_draft_ready",
                 json!({"subject": row.draft.subject}),

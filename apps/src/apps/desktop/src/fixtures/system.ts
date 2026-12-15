@@ -1,6 +1,7 @@
 // 고정 자료: settings · workspace · vault · outputs · doctor
 import { emitLocal } from '../api'
-import type { DoctorCheck, SettingsView, Vault, Workspace } from '../api-types'
+import type { DoctorCheck, Notice, SettingsView, Vault, Workspace } from '../api-types'
+import { iso } from './data'
 import { FixtureError, type Handlers } from './types'
 
 const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
@@ -33,6 +34,16 @@ const SETTINGS: SettingsView = {
   ports: { app: 7990, memory: 7991 },
   providers: { anthropic: { mode: 'cli' } },
   plugins: { repo: 'VMS-Holdings/tting-os-plugin', channel: 'stable', auto_update: true },
+  notifications: {
+    approval: { app: true, os: true },
+    question: { app: true, os: true },
+    result: { app: true, os: true },
+    mail: { app: true, os: false },
+    account: { app: true, os: true },
+    work: { app: true, os: false },
+    system: { app: true, os: true },
+    quiet: { enabled: false, from: '21:00', to: '08:00' },
+  },
   secrets: [{ key: 'providers/anthropic/api_key', kind: 'api_key', set: true }],
   keyring_available: true,
   version: '0.1.0',
@@ -66,7 +77,21 @@ function doctor(): DoctorCheck[] {
   return checks
 }
 
+const NOTICES: Notice[] = [
+  { id: 'N1', kind: 'approval', key: 'server.notice.approval_needed', vars: { tool: 'run_request' }, level: 'info', route: { screen: 'rooms', task: '#T1001' }, at: iso(2), read: false },
+  { id: 'N2', kind: 'result', key: 'server.notice.run_result', vars: { title: 'Automate ad billing report' }, level: 'info', route: { screen: 'rooms', task: '#T1001', run: 'R4002' }, at: iso(25), read: false },
+  { id: 'N3', kind: 'mail', key: 'server.notice.mail_draft_ready', vars: { subject: 'Re: Quote for the Q1 rollout' }, level: 'info', route: { screen: 'mail' }, at: iso(60), read: false },
+  { id: 'N4', kind: 'work', key: 'server.notice.job_done', vars: { title: 'Morning summary' }, level: 'ok', route: { screen: 'settings', tab: 'batch' }, at: iso(180), read: true },
+]
+
 export default {
+  'notices.list': ({ limit = 30 }) => ({ items: NOTICES.slice(0, limit), unread: NOTICES.filter((n) => !n.read).length }),
+  'notices.read': ({ id }) => {
+    const hit = NOTICES.filter((n) => !n.read && (!id || n.id === id))
+    hit.forEach((n) => (n.read = true))
+    if (hit.length) changed('notices')
+    return { read: hit.length }
+  },
   'workspaces.list': () => ({ items: WORKSPACES }),
   'settings.get': () => {
     const q = new URLSearchParams(location.search).get('lang')
@@ -76,6 +101,8 @@ export default {
     if (revision !== SETTINGS.revision) throw new FixtureError('conflict', 'revision')
     const [head, key] = path.split('.')
     if (head === 'tting' && key) (SETTINGS.tting as Record<string, unknown>)[key] = value
+    const [, kind, field] = path.split('.')
+    if (head === 'notifications' && kind && field) (SETTINGS.notifications as unknown as Record<string, Record<string, unknown>>)[kind]![field] = value
     SETTINGS.revision = `r-${Date.now()}`
     changed('settings')
     return { revision: SETTINGS.revision }

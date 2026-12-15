@@ -138,6 +138,8 @@ interface Methods {
   'watch.add': [{ ref: string; url: string }, Ok]
   'watch.check_now': [{ id: string }, T.WatchCheck]
   'doctor.run': [{}, { checks: T.DoctorCheck[] }]
+  'notices.list': [{ limit?: number }, { items: T.Notice[]; unread: number }]
+  'notices.read': [{ id?: string }, { read: number }]
   'accounts.catalog': [{}, T.ConnectionCatalog]
   'accounts.list': [{}, { items: T.AccountConnection[] }]
   'accounts.connect': [T.ConnectArgs, T.ConnectOutcome]

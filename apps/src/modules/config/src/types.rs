@@ -34,6 +34,8 @@ pub struct Config {
     pub loops: BTreeMap<String, crate::LoopSetting>,
     pub knowledge: KnowledgeSettings,
     pub watch: WatchSettings,
+    /// 알림 종류마다 앱 알림 · OS 알림, 방해 금지 시간
+    pub notifications: NotificationSettings,
     pub runs: RunSettings,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
@@ -530,6 +532,119 @@ impl PortSettings {
 
 fn loopback_url(port: u16) -> String {
     format!("http://{}:{port}", tting_os_base::ports::HOST)
+}
+
+/// 알림 종류 하나: 앱 알림(종 목록 · 토스트)과 OS 알림.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NoticePref {
+    pub app: bool,
+    pub os: bool,
+}
+
+impl Default for NoticePref {
+    fn default() -> Self {
+        Self::BOTH
+    }
+}
+
+impl NoticePref {
+    pub const BOTH: Self = Self {
+        app: true,
+        os: true,
+    };
+    pub const APP_ONLY: Self = Self {
+        app: true,
+        os: false,
+    };
+}
+
+/// 방해 금지 시간 (`HH:MM`, 이 컴퓨터 시각). `from` 이 `to` 보다 늦으면 자정을 넘긴다. OS 알림만 막는다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct QuietHours {
+    pub enabled: bool,
+    pub from: String,
+    pub to: String,
+}
+
+impl Default for QuietHours {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            from: "21:00".into(),
+            to: "08:00".into(),
+        }
+    }
+}
+
+impl QuietHours {
+    /// `minute` = 자정부터 지난 분.
+    pub fn covers(&self, minute: u32) -> bool {
+        let (Some(from), Some(to)) = (minute_of(&self.from), minute_of(&self.to)) else {
+            return false;
+        };
+        self.enabled
+            && if from <= to {
+                (from..to).contains(&minute)
+            } else {
+                minute >= from || minute < to
+            }
+    }
+}
+
+/// `HH:MM` → 자정부터 지난 분.
+pub fn minute_of(hhmm: &str) -> Option<u32> {
+    let (h, m) = hhmm.split_once(':')?;
+    let (h, m): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
+    (h < 24 && m < 60 && hhmm.len() == 5).then_some(h * 60 + m)
+}
+
+pub const NOTICE_KINDS: [&str; 7] = [
+    "approval", "question", "result", "mail", "account", "work", "system",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NotificationSettings {
+    pub approval: NoticePref,
+    pub question: NoticePref,
+    pub result: NoticePref,
+    pub mail: NoticePref,
+    pub account: NoticePref,
+    pub work: NoticePref,
+    pub system: NoticePref,
+    pub quiet: QuietHours,
+}
+
+impl Default for NotificationSettings {
+    fn default() -> Self {
+        Self {
+            approval: NoticePref::BOTH,
+            question: NoticePref::BOTH,
+            result: NoticePref::BOTH,
+            mail: NoticePref::APP_ONLY,
+            account: NoticePref::BOTH,
+            work: NoticePref::APP_ONLY,
+            system: NoticePref::BOTH,
+            quiet: QuietHours::default(),
+        }
+    }
+}
+
+impl NotificationSettings {
+    /// 모르는 종류는 `system`.
+    pub fn of(&self, kind: &str) -> NoticePref {
+        match kind {
+            "approval" => self.approval,
+            "question" => self.question,
+            "result" => self.result,
+            "mail" => self.mail,
+            "account" => self.account,
+            "work" => self.work,
+            _ => self.system,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

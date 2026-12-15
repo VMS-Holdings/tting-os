@@ -101,5 +101,11 @@
   "usage_of": "{name} usage {percent}%",
   "usage_account": "Primary account {name}",
   "usage_today": "Today ${cost} · Chats {chats} · Runs {runs}",
-  "usage_models": "Model settings"
+  "usage_models": "Model settings",
+  "notices": "Notifications",
+  "notices_unread": "Notifications, {n} unread",
+  "notices_empty": "No notifications.",
+  "notices_read_all": "Mark all read",
+  "notices_settings": "Notification settings",
+  "notices_unread_one": "Unread"
 }

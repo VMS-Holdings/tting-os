@@ -169,5 +169,7 @@
   "error.feed_address_refused": "{host} está en este equipo o en una red privada, o redirige a una dirección no segura, así que no se abrió.",
   "error.feed_gone": "La dirección del calendario en {host} ya no funciona. Copia una nueva y vuelve a conectar.",
   "error.feed_not_calendar": "{host} no devolvió un calendario. Comprueba que copiaste la dirección ICS.",
-  "error.feed_too_big": "El calendario de {host} supera los 10 MB."
+  "error.feed_too_big": "El calendario de {host} supera los 10 MB.",
+  "notice.approval_needed": "{tool} espera tu aprobación",
+  "notice.run_result": "El resultado de «{title}» está listo para revisar"
 }

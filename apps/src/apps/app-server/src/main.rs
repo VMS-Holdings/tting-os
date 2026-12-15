@@ -36,6 +36,7 @@ async fn main() -> anyhow::Result<()> {
     })
     .await?;
 
+    tting_os_app::notices::install(&ctx);
     tting_os_accounts::boot(&ctx).await;
     tting_os_outputs::boot(&ctx).await;
     let rpc = Arc::new(build_rpc(&ctx));
@@ -72,6 +73,7 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
         .merge(tting_os_tting::rpc(ctx.clone()))
         .merge(tting_os_market::rpc(ctx.clone()))
         .merge(tting_os_app::rpc(ctx.clone()))
+        .merge(tting_os_app::notices::rpc(ctx.clone()))
         .merge(tting_os_chat::rpc(ctx.clone()))
         .merge(tting_os_runs::rpc(ctx.clone()))
         .merge(tting_os_knowledge::rpc(ctx.clone()))
