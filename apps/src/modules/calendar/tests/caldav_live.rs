@@ -35,6 +35,20 @@ async fn env(write: bool) -> Env {
         cfg,
         secrets,
         http: Arc::new(LiveHttp::default()),
+        tokens: Arc::new(NoTokens),
+    }
+}
+
+struct NoTokens;
+
+#[async_trait::async_trait]
+impl tting_os_accounts::client::Tokens for NoTokens {
+    async fn access_token(
+        &self,
+        account: &str,
+        _: Option<&str>,
+    ) -> tting_os_base::AppResult<String> {
+        Err(tting_os_accounts::client::not_connected(account))
     }
 }
 

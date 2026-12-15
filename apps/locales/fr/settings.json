@@ -143,7 +143,7 @@
   "connections.mcp_url": "Adresse du serveur MCP",
   "connections.options": "Options",
   "connections.shared_oauth": "Utiliser les connexions partagées de tting",
-  "connections.shared_oauth_hint": "Pour Slack et Google, la connexion passe une fois par tting. Désactivez pour n’utiliser que votre app.",
+  "connections.shared_oauth_hint": "Pour Slack, la connexion passe une fois par tting. Le mail et l’agenda ne l’utilisent pas. Désactivez pour n’utiliser que votre app.",
   "connections.redirect_uri": "URL de redirection",
   "connections.redirect_uri_hint": "Utilisez cette adresse pour enregistrer votre app OAuth.",
   "connections.continue_in_browser": "Terminez la connexion dans votre navigateur.",
@@ -157,7 +157,7 @@
   "connections.desc.atlassian": "Jira et Confluence",
   "connections.desc.github": "Pull requests et tickets",
   "connections.desc.slack": "Messages et fils",
-  "connections.desc.google": "Agenda, Gmail et Drive",
+  "connections.desc.google": "Agenda et Gmail",
   "menu.plugins": "Extensions",
   "menu_desc.plugins": "Canal de publication, mises à jour automatiques et réglages de chaque extension installée.",
   "menu.account": "Compte",
@@ -196,5 +196,7 @@
   "connections.server_required_hint": "Saisissez l’adresse du serveur.",
   "connections.desc.imap": "Boîte de réception sur un serveur IMAP",
   "connections.login_note.naver": "Activez IMAP/SMTP dans les réglages de Naver Mail, puis saisissez un mot de passe d’application créé avec la validation en deux étapes.",
-  "connections.login_note.google": "Lit uniquement la boîte de réception Gmail. Saisissez un mot de passe d’application créé dans un compte Google avec la validation en deux étapes activée."
+  "connections.login_note.google": "Lit uniquement la boîte de réception Gmail. Saisissez un mot de passe d’application créé dans un compte Google avec la validation en deux étapes activée.",
+  "connections.my_app_note.google": "Dans Google Cloud, activez les API Gmail et Calendar et leurs services MCP, puis créez un client OAuth d’application de bureau marqué pour un agent d’IA. Un seul consentement connecte Agenda et Gmail.",
+  "connections.my_app_open": "Ouvrir la page de configuration"
 }

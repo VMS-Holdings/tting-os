@@ -143,7 +143,7 @@
   "connections.mcp_url": "MCP server address",
   "connections.options": "Options",
   "connections.shared_oauth": "Use tting shared connections",
-  "connections.shared_oauth_hint": "For Slack and Google the sign-in passes once through tting. Turn off to use only your own app.",
+  "connections.shared_oauth_hint": "For Slack the sign-in passes once through tting. Mail and calendar never use it. Turn off to use only your own app.",
   "connections.redirect_uri": "Redirect URL",
   "connections.redirect_uri_hint": "Use this address when you register your own OAuth app.",
   "connections.continue_in_browser": "Finish signing in in your browser.",
@@ -157,7 +157,7 @@
   "connections.desc.atlassian": "Jira and Confluence",
   "connections.desc.github": "Pull requests and issues",
   "connections.desc.slack": "Messages and threads",
-  "connections.desc.google": "Calendar, Gmail and Drive",
+  "connections.desc.google": "Calendar and Gmail",
   "menu.plugins": "Plugins",
   "menu_desc.plugins": "Release channel, automatic updates and each installed plugin's settings.",
   "menu.account": "Account",
@@ -196,5 +196,7 @@
   "connections.server_required_hint": "Enter the server address.",
   "connections.desc.imap": "Mail inbox on any IMAP server",
   "connections.login_note.naver": "Turn on IMAP/SMTP in Naver Mail settings, then enter an app password made under two-step verification.",
-  "connections.login_note.google": "Reads the Gmail inbox only. Enter an app password made in a Google account with 2-Step Verification on."
+  "connections.login_note.google": "Reads the Gmail inbox only. Enter an app password made in a Google account with 2-Step Verification on.",
+  "connections.my_app_note.google": "In Google Cloud, turn on the Gmail and Calendar APIs and their MCP services, then create a Desktop app OAuth client marked for an AI-powered agent. One consent connects both Calendar and Gmail.",
+  "connections.my_app_open": "Open setup page"
 }

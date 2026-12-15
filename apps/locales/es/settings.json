@@ -143,7 +143,7 @@
   "connections.mcp_url": "Dirección del servidor MCP",
   "connections.options": "Opciones",
   "connections.shared_oauth": "Usar conexiones compartidas de tting",
-  "connections.shared_oauth_hint": "En Slack y Google el inicio de sesión pasa una vez por tting. Desactívalo para usar solo tu propia app.",
+  "connections.shared_oauth_hint": "En Slack el inicio de sesión pasa una vez por tting. El correo y el calendario no lo usan. Desactívalo para usar solo tu propia app.",
   "connections.redirect_uri": "URL de redirección",
   "connections.redirect_uri_hint": "Usa esta dirección al registrar tu propia app OAuth.",
   "connections.continue_in_browser": "Termina de iniciar sesión en el navegador.",
@@ -157,7 +157,7 @@
   "connections.desc.atlassian": "Jira y Confluence",
   "connections.desc.github": "Pull requests e incidencias",
   "connections.desc.slack": "Mensajes e hilos",
-  "connections.desc.google": "Calendar, Gmail y Drive",
+  "connections.desc.google": "Calendar y Gmail",
   "menu.plugins": "Complementos",
   "menu_desc.plugins": "Canal de versiones, actualizaciones automáticas y configuración de cada complemento instalado.",
   "menu.account": "Cuenta",
@@ -196,5 +196,7 @@
   "connections.server_required_hint": "Escribe la dirección del servidor.",
   "connections.desc.imap": "Bandeja de entrada en cualquier servidor IMAP",
   "connections.login_note.naver": "Activa IMAP/SMTP en la configuración de Naver Mail y escribe una contraseña de aplicación creada con la verificación en dos pasos.",
-  "connections.login_note.google": "Solo lee la bandeja de entrada de Gmail. Escribe una contraseña de aplicación creada en una cuenta de Google con la verificación en dos pasos activada."
+  "connections.login_note.google": "Solo lee la bandeja de entrada de Gmail. Escribe una contraseña de aplicación creada en una cuenta de Google con la verificación en dos pasos activada.",
+  "connections.my_app_note.google": "En Google Cloud, activa las API de Gmail y Calendar y sus servicios MCP, y crea un cliente OAuth de app de escritorio marcado para un agente de IA. Con un solo consentimiento se conectan Calendar y Gmail.",
+  "connections.my_app_open": "Abrir la página de configuración"
 }

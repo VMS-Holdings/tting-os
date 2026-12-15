@@ -244,7 +244,7 @@ fn fold(line: &str) -> String {
     out
 }
 
-fn check(f: &Fields, need_start: bool) -> AppResult<()> {
+pub(crate) fn check(f: &Fields, need_start: bool) -> AppResult<()> {
     let bad = |m: &str| {
         AppError::invalid(m.to_string())
             .with_key("server.error.calendar_event_invalid", Default::default())
@@ -266,7 +266,7 @@ fn check(f: &Fields, need_start: bool) -> AppResult<()> {
 }
 
 /// 하루 종일 일정의 DTEND 는 다음 날(배타)이다.
-fn end_for(start: When, end: Option<When>) -> When {
+pub(crate) fn end_for(start: When, end: Option<When>) -> When {
     match (start, end) {
         (When::Day(s), None) => When::Day(s.succ_opt().unwrap_or(s)),
         (When::Day(_), Some(When::Day(e))) => When::Day(e.succ_opt().unwrap_or(e)),

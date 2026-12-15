@@ -7,14 +7,16 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult, vars};
-use tting_os_config::{Config, Paths};
+use tting_os_config::{Config, EditOp, Paths};
 use tting_os_mcp::{Body, Http, Session};
 use tting_os_secrets::SecretStore;
 
 use crate::clients::ClientCache;
 use crate::discover::{self, AuthServer};
 use crate::oauth::{Grant, TokenBundle, canonical_resource, pkce_challenge, random_token};
-use crate::providers::{CUSTOM, CUSTOM_NAME_KEY, Method, PROVIDERS, Provider};
+use crate::providers::{
+    CUSTOM, CUSTOM_NAME_KEY, McpEndpoint, Method, OAuthOpts, PROVIDERS, Provider, STANDARD,
+};
 use crate::store::{self, Identity, NewAccount};
 
 pub const CALLBACK_PATH: &str = "/oauth/callback";
@@ -99,6 +101,10 @@ impl Target {
 
     pub fn source(&self) -> Option<&'static str> {
         self.def.and_then(|p| p.source)
+    }
+
+    pub fn opts(&self) -> OAuthOpts {
+        self.def.map_or(STANDARD, |p| p.opts)
     }
 
     pub fn name_key(&self) -> &'static str {
@@ -274,7 +280,8 @@ fn scope_for(t: &Target, auth: &AuthServer, write: bool) -> String {
             String::new()
         };
     }
-    if !auth.scopes.is_empty() && !auth.challenge_scope {
+    let one_server = t.def.is_none_or(|p| p.opts.also.is_empty());
+    if one_server && !auth.scopes.is_empty() && !auth.challenge_scope {
         wanted.retain(|s| auth.scopes.iter().any(|x| x == s));
     }
     wanted.join(" ")
@@ -397,8 +404,12 @@ impl Flows {
             ("state", state.clone()),
             ("code_challenge", pkce_challenge(&verifier)),
             ("code_challenge_method", "S256".into()),
-            ("resource", who.auth.resource.clone()),
         ];
+        let opts = who.target.opts();
+        if opts.resource {
+            params.push(("resource", who.auth.resource.clone()));
+        }
+        params.extend(opts.auth_params.iter().map(|(k, v)| (*k, v.to_string())));
         if !who.scope.is_empty() {
             params.push(("scope", who.scope.clone()));
         }
@@ -460,8 +471,10 @@ impl Flows {
             ("redirect_uri".into(), p.redirect_uri.clone()),
             ("client_id".into(), p.who.client_id.clone()),
             ("code_verifier".into(), p.verifier.clone()),
-            ("resource".into(), p.who.auth.resource.clone()),
         ];
+        if p.who.target.opts().resource {
+            form.push(("resource".into(), p.who.auth.resource.clone()));
+        }
         if p.who.method == Method::MyApp
             && let Some(s) = env
                 .secrets
@@ -590,20 +603,37 @@ pub async fn poll_device(env: &Env, mut w: DeviceWait) -> AppResult<Connected> {
 /// 토큰 → 사람 확인 → 키 저장소 · config.yml. 같은 사람이면 그 계정 토큰만 바꾼다.
 async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
     let t = &who.target;
-    let identity = identify(env.http.as_ref(), t, &g.access_token).await?;
-    let found = who
+    let opts = t.opts();
+    let identity = match opts.userinfo {
+        Some(url) => userinfo(env.http.as_ref(), t, url, &g.access_token).await?,
+        None => identify(env.http.as_ref(), t, &g.access_token).await?,
+    };
+    let group = who
         .account
-        .clone()
+        .as_deref()
+        .map(|a| store::login_group(&env.cfg, a))
+        .unwrap_or_default();
+    let in_group = |source: Option<&str>| {
+        group
+            .iter()
+            .find(|n| env.cfg.accounts.get(*n).map(|a| Some(a.source.as_str())) == Some(source))
+            .cloned()
+    };
+    let found = in_group(t.source())
+        .or_else(|| who.account.clone().filter(|_| opts.also.is_empty()))
         .or_else(|| store::existing_account(&env.cfg, &t.provider, &t.mcp_url, &identity.id));
-    let name = found.clone().unwrap_or_else(|| {
+    let name = found.unwrap_or_else(|| {
         store::new_account_name(&env.cfg, &t.stem(who.vault.as_deref()), &identity)
     });
-    let requested = who.scope.clone();
     let mut b = TokenBundle {
         token_endpoint: who.auth.token_endpoint.clone(),
         client_id: who.client_id.clone(),
-        resource: who.auth.resource.clone(),
-        scope: requested,
+        resource: if opts.resource {
+            who.auth.resource.clone()
+        } else {
+            String::new()
+        },
+        scope: who.scope.clone(),
         method: who.method.as_str().into(),
         provider: t.provider.clone(),
         revocation_endpoint: who.auth.revocation_endpoint.clone(),
@@ -614,26 +644,47 @@ async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
         b.write = who.write || old.write;
     }
     b.apply(g);
-    store::save_bundle(env.secrets.as_ref(), &name, &b).await?;
-    if !env.cfg.accounts.contains_key(&name) {
-        let n = NewAccount {
-            source: t.source(),
-            provider: &t.provider,
-            method: who.method.as_str(),
-            mcp_url: &t.mcp_url,
-            vault: who.vault.as_deref(),
-            identity: &identity,
-        };
-        let mut ops = store::add_account_ops(&env.cfg, &name, &n);
-        if let (Some(src), Some(email)) = (t.source(), identity.email.as_deref()) {
-            ops.extend(store::roster_ops(&env.cfg, src, email, &identity));
+    let mut members = vec![(name.clone(), t.source(), t.mcp_url.clone())];
+    for ep in opts.also {
+        let sibling = in_group(Some(ep.source))
+            .or_else(|| store::existing_account(&env.cfg, &t.provider, ep.mcp_url, &identity.id))
+            .unwrap_or_else(|| {
+                store::new_account_name(&env.cfg, &stem(ep, who.vault.as_deref()), &identity)
+            });
+        members.push((sibling, Some(ep.source), ep.mcp_url.to_string()));
+    }
+    let mut ops = Vec::new();
+    let mut known = env.cfg.accounts.keys().cloned().collect::<Vec<_>>();
+    for (n, source, url) in &members {
+        store::save_bundle(env.secrets.as_ref(), n, &b).await?;
+        if !known.contains(n) {
+            let new = NewAccount {
+                source: *source,
+                provider: &t.provider,
+                method: who.method.as_str(),
+                mcp_url: url,
+                vault: who.vault.as_deref(),
+                identity: &identity,
+            };
+            ops.extend(store::add_account_ops_after(&known, n, &new));
+            known.push(n.clone());
+            if let (Some(src), Some(email)) = (*source, identity.email.as_deref()) {
+                ops.extend(store::roster_ops(&env.cfg, src, email, &identity));
+            }
+        } else if store::identity_of(&env.cfg.accounts[n])
+            != (Some(identity.id.clone()), Some(identity.label.clone()))
+        {
+            ops.push(store::identity_op(n, &identity));
         }
+        if members.len() > 1 {
+            ops.push(EditOp::set(
+                &["accounts", n.as_str(), "login"],
+                name.as_str(),
+            ));
+        }
+    }
+    if !ops.is_empty() {
         tting_os_config::edit_config_file(&env.paths, None, &ops)?;
-    } else if store::identity_of(&env.cfg.accounts[&name])
-        != (Some(identity.id.clone()), Some(identity.label.clone()))
-    {
-        let op = store::identity_op(&name, &identity);
-        tting_os_config::edit_config_file(&env.paths, None, &[op])?;
     }
     Ok(Connected {
         account: name,
@@ -641,6 +692,44 @@ async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
         name_key: t.name_key(),
         source: t.source(),
         identity,
+    })
+}
+
+fn stem(ep: &McpEndpoint, vault: Option<&str>) -> String {
+    match vault {
+        Some(v) => format!("{v}_{}", ep.source),
+        None => ep.source.to_string(),
+    }
+}
+
+/// OpenID Connect userinfo (`sub` · `email` · `name`).
+async fn userinfo(http: &dyn Http, t: &Target, url: &str, token: &str) -> AppResult<Identity> {
+    let unreadable = || {
+        AppError::unavailable(format!("{}: unreadable identity", t.provider)).keyed(
+            "server.error.identity_unavailable",
+            "provider",
+            t.provider.clone(),
+        )
+    };
+    let v = http
+        .request(
+            "GET",
+            url,
+            &[("Authorization".into(), format!("Bearer {token}"))],
+            None,
+        )
+        .await?;
+    let id = text(&v, "/sub").ok_or_else(unreadable)?;
+    let email = text(&v, "/email").map(|e| e.to_ascii_lowercase());
+    let name = text(&v, "/name");
+    Ok(Identity {
+        label: email
+            .clone()
+            .or_else(|| name.clone())
+            .unwrap_or_else(|| id.clone()),
+        id,
+        email,
+        name,
     })
 }
 

@@ -1,7 +1,8 @@
-//! 캘린더 계정의 일정 읽기 · 쓰기. 앱 서버가 키 저장소의 비밀번호로 서버에 바로 쓰고, 쓴 뒤 memory 수집을 깨운다.
-//! 수집(memory `kind=event`)은 collect 의 `caldav` 수집기가 이 크레이트의 [`dav`] · [`ics`] 로 한다.
+//! 캘린더 계정의 일정 읽기 · 쓰기. 앱 서버가 키 저장소의 비밀번호(CalDAV)나 OAuth 토큰(Google 캘린더 MCP)으로
+//! 서버에 바로 쓰고, 쓴 뒤 memory 수집을 깨운다. 수집(memory `kind=event`)은 collect 의 `caldav` · `gcal` 수집기가 한다.
 
 pub mod dav;
+pub mod google;
 pub mod ics;
 mod tools;
 
@@ -10,6 +11,7 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tting_os_accounts::client::Tokens;
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::{AccountConfig, Config};
 use tting_os_mcp::Http;
@@ -20,10 +22,12 @@ use tting_os_server_kit::Rpc;
 pub use tools::tools;
 
 use crate::dav::{Calendar, Dav};
-use crate::ics::Fields;
+use crate::google::Google;
+use crate::ics::{Event, Fields};
 
 /// 일정을 읽고 쓰는 계정 소스.
-pub const SOURCES: [&str; 1] = ["caldav"];
+pub const SOURCES: [&str; 2] = ["caldav", google::SOURCE];
+const GOOGLE_PRIMARY: &str = "primary";
 const RANGE_MAX_DAYS: i64 = 93;
 const UID_HOST: &str = "tting-os";
 
@@ -32,14 +36,16 @@ pub struct Env {
     pub cfg: Config,
     pub secrets: Arc<dyn SecretStore>,
     pub http: Arc<dyn Http>,
+    pub tokens: Arc<dyn Tokens>,
 }
 
 impl Env {
-    pub fn of(ctx: &Ctx) -> Self {
+    pub fn of(ctx: &Arc<Ctx>) -> Self {
         Self {
             cfg: ctx.config(),
             secrets: ctx.secrets.clone(),
             http: tting_os_accounts::http(),
+            tokens: Arc::new(tting_os_accounts::CtxTokens(ctx.clone())),
         }
     }
 }
@@ -194,22 +200,48 @@ fn extra(a: &AccountConfig, k: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-fn writable(a: &AccountConfig) -> bool {
-    a.extra.get("write").and_then(serde_yaml::Value::as_bool) == Some(true)
+enum Backend<'e> {
+    Dav(Dav<'e>),
+    Google(Google<'e>),
 }
 
-async fn open<'e>(env: &'e Env, name: &str, a: &AccountConfig) -> AppResult<Dav<'e>> {
+async fn open<'e>(env: &'e Env, name: &str, a: &AccountConfig) -> AppResult<Backend<'e>> {
+    if a.source == google::SOURCE {
+        let url =
+            extra(a, "mcp_url").ok_or_else(|| tting_os_accounts::client::not_connected(name))?;
+        let token = env.tokens.access_token(name, Some(&url)).await?;
+        return Ok(Backend::Google(
+            Google::open(env.http.as_ref(), &url, &token).await?,
+        ));
+    }
     let password = tting_os_accounts::store::load_password(env.secrets.as_ref(), name)
         .await?
         .ok_or_else(|| tting_os_accounts::client::not_connected(name))?;
     let (Some(user), Some(server)) = (extra(a, "username"), extra(a, "server")) else {
         return Err(tting_os_accounts::client::not_connected(name));
     };
-    Dav::new(env.http.as_ref(), &server, &user, password.expose())
+    Ok(Backend::Dav(Dav::new(
+        env.http.as_ref(),
+        &server,
+        &user,
+        password.expose(),
+    )?))
 }
 
-fn check_write(name: &str, a: &AccountConfig) -> AppResult<()> {
-    if writable(a) {
+/// 아이디 · 비밀번호 계정은 설정 `write`, OAuth 계정은 쓰기 동의를 받은 토큰.
+async fn writable(env: &Env, name: &str, a: &AccountConfig) -> AppResult<bool> {
+    if a.extra.get("write").and_then(serde_yaml::Value::as_bool) == Some(true) {
+        return Ok(true);
+    }
+    Ok(
+        tting_os_accounts::store::load_bundle(env.secrets.as_ref(), name)
+            .await?
+            .is_some_and(|b| b.write),
+    )
+}
+
+async fn check_write(env: &Env, name: &str, a: &AccountConfig) -> AppResult<()> {
+    if writable(env, name, a).await? {
         return Ok(());
     }
     Err(
@@ -221,6 +253,65 @@ fn check_write(name: &str, a: &AccountConfig) -> AppResult<()> {
     )
 }
 
+fn changed(href: &str) -> AppError {
+    AppError::conflict(format!("{href}: changed on the server"))
+        .with_key("server.error.calendar_event_changed", Default::default())
+}
+
+/// Google 일정은 etag 대신 마지막 고친 시각을 판으로 쓴다.
+fn version(e: &Event) -> Option<String> {
+    e.updated.map(|t| t.to_rfc3339())
+}
+
+fn google_out(account: &str, calendar: &str, event: Event) -> EventOut {
+    EventOut {
+        account: account.into(),
+        href: google::href(calendar, &event.uid),
+        etag: version(&event),
+        event,
+    }
+}
+
+impl Backend<'_> {
+    async fn calendars(&mut self) -> AppResult<Vec<Calendar>> {
+        match self {
+            Backend::Dav(d) => d.calendars().await,
+            Backend::Google(g) => g.calendars().await,
+        }
+    }
+
+    async fn events(
+        &mut self,
+        account: &str,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+    ) -> AppResult<Vec<EventOut>> {
+        let mut out = Vec::new();
+        for cal in self.calendars().await? {
+            match self {
+                Backend::Dav(d) => {
+                    for res in d.events(&cal, from, to).await? {
+                        for event in ics::parse(&res.ics) {
+                            out.push(EventOut {
+                                account: account.into(),
+                                href: res.href.clone(),
+                                etag: res.etag.clone(),
+                                event,
+                            });
+                        }
+                    }
+                }
+                Backend::Google(g) => {
+                    for event in g.events(&cal.href, from, to).await? {
+                        out.push(google_out(account, &cal.href, event));
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+
 pub async fn list(env: &Env, account: Option<&str>) -> AppResult<Vec<CalendarAccount>> {
     let names: Vec<(&String, &AccountConfig)> = match account {
         Some(_) => vec![pick(&env.cfg, account)?],
@@ -228,12 +319,12 @@ pub async fn list(env: &Env, account: Option<&str>) -> AppResult<Vec<CalendarAcc
     };
     let mut out = Vec::new();
     for (name, a) in names {
-        let dav = open(env, name, a).await?;
+        let mut b = open(env, name, a).await?;
         out.push(CalendarAccount {
             account: name.clone(),
             identity: tting_os_accounts::store::identity_of(a).1,
-            write: writable(a),
-            calendars: dav.calendars().await?,
+            write: writable(env, name, a).await?,
+            calendars: b.calendars().await?,
         });
     }
     Ok(out)
@@ -251,19 +342,7 @@ pub async fn events(env: &Env, r: &RangeArgs) -> AppResult<Vec<EventOut>> {
     };
     let mut out = Vec::new();
     for (name, a) in names {
-        let dav = open(env, name, a).await?;
-        for cal in dav.calendars().await? {
-            for res in dav.events(&cal, r.from, r.to).await? {
-                for event in ics::parse(&res.ics) {
-                    out.push(EventOut {
-                        account: name.clone(),
-                        href: res.href.clone(),
-                        etag: res.etag.clone(),
-                        event,
-                    });
-                }
-            }
-        }
+        out.extend(open(env, name, a).await?.events(name, r.from, r.to).await?);
     }
     out.sort_by_key(|e| e.event.start);
     Ok(out)
@@ -284,59 +363,90 @@ fn event_of(account: &str, href: String, etag: Option<String>, text: &str) -> Ap
 
 pub async fn create(env: &Env, a: CreateArgs) -> AppResult<EventOut> {
     let (name, acc) = pick(&env.cfg, a.account.as_deref())?;
-    check_write(name, acc)?;
-    let dav = open(env, name, acc).await?;
-    let cal = match a.calendar.filter(|c| !c.is_empty()) {
-        Some(c) => c,
-        None => dav
-            .calendars()
-            .await?
-            .into_iter()
-            .next()
-            .map(|c| c.href)
-            .ok_or_else(|| {
-                AppError::not_found(format!("{name}: no calendar")).keyed(
-                    "server.error.calendar_no_account",
-                    "account",
-                    name.as_str(),
-                )
-            })?,
+    check_write(env, name, acc).await?;
+    let calendar = a.calendar.filter(|c| !c.is_empty());
+    let out = match open(env, name, acc).await? {
+        Backend::Google(mut g) => {
+            let cal = calendar.unwrap_or_else(|| GOOGLE_PRIMARY.into());
+            let e = g.create(&cal, &a.fields).await?;
+            google_out(name, &cal, e)
+        }
+        Backend::Dav(dav) => {
+            let cal = match calendar {
+                Some(c) => c,
+                None => dav
+                    .calendars()
+                    .await?
+                    .into_iter()
+                    .next()
+                    .map(|c| c.href)
+                    .ok_or_else(|| {
+                        AppError::not_found(format!("{name}: no calendar")).keyed(
+                            "server.error.calendar_no_account",
+                            "account",
+                            name.as_str(),
+                        )
+                    })?,
+            };
+            let id = tting_os_base::ids::new_id().to_lowercase();
+            let text = ics::build(&format!("{id}@{UID_HOST}"), &a.fields, Utc::now())?;
+            // 파일 이름에는 `@` 를 넣지 않는다(서버가 `%40` 으로 바꿔 돌려줘 href 가 달라진다).
+            let href = format!("{}/{id}.ics", cal.trim_end_matches('/'));
+            let etag = dav.put(&href, text.clone(), None).await?;
+            event_of(name, href, etag, &text)?
+        }
     };
-    let id = tting_os_base::ids::new_id().to_lowercase();
-    let text = ics::build(&format!("{id}@{UID_HOST}"), &a.fields, Utc::now())?;
-    // 파일 이름에는 `@` 를 넣지 않는다(서버가 `%40` 으로 바꿔 돌려줘 href 가 달라진다).
-    let href = format!("{}/{id}.ics", cal.trim_end_matches('/'));
-    let etag = dav.put(&href, text.clone(), None).await?;
     tracing::info!(account = %name, "calendar event created");
-    event_of(name, href, etag, &text)
+    Ok(out)
 }
 
 pub async fn update(env: &Env, a: UpdateArgs) -> AppResult<EventOut> {
     let (name, acc) = pick(&env.cfg, a.account.as_deref())?;
-    check_write(name, acc)?;
-    let dav = open(env, name, acc).await?;
-    let current = dav.get(&a.href).await?;
-    if let (Some(want), Some(have)) = (&a.etag, &current.etag)
-        && want != have
-    {
-        return Err(
-            AppError::conflict(format!("{}: changed on the server", a.href))
-                .with_key("server.error.calendar_event_changed", Default::default()),
-        );
-    }
-    let text = ics::patch(&current.ics, &a.fields, Utc::now())?;
-    let etag = dav
-        .put(&a.href, text.clone(), current.etag.as_deref().or(Some("*")))
-        .await?;
+    check_write(env, name, acc).await?;
+    let out = match open(env, name, acc).await? {
+        Backend::Google(mut g) => {
+            let (cal, id) = google::split_href(&a.href)?;
+            if let Some(want) = &a.etag
+                && version(&g.get(cal, id).await?).as_ref() != Some(want)
+            {
+                return Err(changed(&a.href));
+            }
+            let e = g.update(cal, id, &a.fields).await?;
+            google_out(name, cal, e)
+        }
+        Backend::Dav(dav) => {
+            let current = dav.get(&a.href).await?;
+            if let (Some(want), Some(have)) = (&a.etag, &current.etag)
+                && want != have
+            {
+                return Err(changed(&a.href));
+            }
+            let text = ics::patch(&current.ics, &a.fields, Utc::now())?;
+            let etag = dav
+                .put(&a.href, text.clone(), current.etag.as_deref().or(Some("*")))
+                .await?;
+            event_of(name, a.href, etag, &text)?
+        }
+    };
     tracing::info!(account = %name, "calendar event updated");
-    event_of(name, a.href, etag, &text)
+    Ok(out)
 }
 
 pub async fn delete(env: &Env, a: DeleteArgs) -> AppResult<()> {
     let (name, acc) = pick(&env.cfg, a.account.as_deref())?;
-    check_write(name, acc)?;
-    let dav = open(env, name, acc).await?;
-    dav.delete(&a.href, a.etag.as_deref()).await?;
+    check_write(env, name, acc).await?;
+    match open(env, name, acc).await? {
+        Backend::Google(mut g) => {
+            let (cal, id) = google::split_href(&a.href)?;
+            if let Some(want) = &a.etag
+                && version(&g.get(cal, id).await?).as_ref() != Some(want)
+            {
+                return Err(changed(&a.href));
+            }
+            g.delete(cal, id).await?;
+        }
+        Backend::Dav(dav) => dav.delete(&a.href, a.etag.as_deref()).await?,
+    }
     tracing::info!(account = %name, "calendar event deleted");
     Ok(())
 }

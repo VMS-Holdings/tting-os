@@ -873,7 +873,11 @@
       "note.activity_field_title",
       "note.activity_field_icon",
       "note.activity_field_body",
-      "note.activity_field_image"
+      "note.activity_field_image",
+      "settings.connections.desc.google",
+      "settings.connections.my_app_note.google",
+      "settings.connections.my_app_open",
+      "settings.connections.shared_oauth_hint"
     ],
     "es": [
       "batch.jobs",
@@ -1747,7 +1751,11 @@
       "note.activity_field_title",
       "note.activity_field_icon",
       "note.activity_field_body",
-      "note.activity_field_image"
+      "note.activity_field_image",
+      "settings.connections.desc.google",
+      "settings.connections.my_app_note.google",
+      "settings.connections.my_app_open",
+      "settings.connections.shared_oauth_hint"
     ],
     "fr": [
       "batch.jobs",
@@ -2621,7 +2629,11 @@
       "note.activity_field_title",
       "note.activity_field_icon",
       "note.activity_field_body",
-      "note.activity_field_image"
+      "note.activity_field_image",
+      "settings.connections.desc.google",
+      "settings.connections.my_app_note.google",
+      "settings.connections.my_app_open",
+      "settings.connections.shared_oauth_hint"
     ],
     "pt-BR": [
       "batch.jobs",
@@ -3495,7 +3507,11 @@
       "note.activity_field_title",
       "note.activity_field_icon",
       "note.activity_field_body",
-      "note.activity_field_image"
+      "note.activity_field_image",
+      "settings.connections.desc.google",
+      "settings.connections.my_app_note.google",
+      "settings.connections.my_app_open",
+      "settings.connections.shared_oauth_hint"
     ],
     "ja": [
       "people.title",
@@ -3677,7 +3693,11 @@
       "note.activity_field_title",
       "note.activity_field_icon",
       "note.activity_field_body",
-      "note.activity_field_image"
+      "note.activity_field_image",
+      "settings.connections.desc.google",
+      "settings.connections.my_app_note.google",
+      "settings.connections.my_app_open",
+      "settings.connections.shared_oauth_hint"
     ]
   }
 }

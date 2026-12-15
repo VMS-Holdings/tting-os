@@ -423,6 +423,8 @@ struct ProviderRow {
     tting_shared: bool,
     oauth: bool,
     logins: &'static [Login],
+    my_app_note_key: Option<&'static str>,
+    my_app_url: Option<&'static str>,
     my_app: Option<MyAppRow>,
     accounts: Vec<AccountRow>,
 }
@@ -497,6 +499,8 @@ async fn list(ctx: &Arc<Ctx>) -> AppResult<Value> {
             tting_shared: p.tting_shared && cfg.tting.shared_oauth && flow::TTING_SHARED_AVAILABLE,
             oauth: p.oauth(),
             logins: p.logins,
+            my_app_note_key: p.opts.my_app_note_key,
+            my_app_url: p.opts.my_app_url,
             my_app,
             accounts: mine,
         });

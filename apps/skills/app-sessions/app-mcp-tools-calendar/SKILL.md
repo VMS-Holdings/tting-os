@@ -1,10 +1,10 @@
 ---
 name: app-mcp-tools-calendar
-description: Calendar tool descriptions for the app MCP (list_calendars · list_calendar_events · create/update/delete_calendar_event) for accounts connected with a username and password (CalDAV, e.g. Naver Calendar).
+description: Calendar tool descriptions for the app MCP (list_calendars · list_calendar_events · create/update/delete_calendar_event) for CalDAV accounts (username and password, e.g. Naver Calendar) and Google Calendar accounts (OAuth).
 ---
 # Calendar tools
 
-Reads and writes events directly on the user's calendar server. Writing works only for accounts where the user turned on "Allow writing" in Settings → Connections; otherwise the tool fails and you should tell the user. Times are ISO 8601 with a time zone (`2026-12-17T10:00:00+09:00`); an all-day event uses a date (`2026-12-24`). Collected events also appear in memory search as `event` items whose `meta.href` · `meta.etag` · `meta.account` point back here.
+Reads and writes events directly on the user's calendar server. Writing works only for accounts where the user turned on "Allow writing" in Settings → Connections; otherwise the tool fails and you should tell the user. For Google Calendar accounts, `href` is `<calendar id>/<event id>`, `etag` is the event's last-modified time, and creating without `calendar` uses the primary calendar. Times are ISO 8601 with a time zone (`2026-12-17T10:00:00+09:00`); an all-day event uses a date (`2026-12-24`). Collected events also appear in memory search as `event` items whose `meta.href` · `meta.etag` · `meta.account` point back here.
 
 ## list_calendars
 Lists calendar accounts, whether writing is allowed, and each account's calendars (`href`, `name`).

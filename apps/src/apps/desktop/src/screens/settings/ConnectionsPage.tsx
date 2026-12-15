@@ -277,6 +277,12 @@ function MyAppDialog({ provider: p, redirectUri, onClose, onSaved }: { provider:
         }
       >
         <div className="flex flex-col gap-3">
+          {p.my_app_note_key ? <p className="text-sub text-ink2">{tKey(p.my_app_note_key)}</p> : null}
+          {p.my_app_url ? (
+            <div>
+              <Button onClick={() => void openUrl(p.my_app_url!)}>{t('settings.connections.my_app_open')}</Button>
+            </div>
+          ) : null}
           <Field label={t('settings.connections.client_id')} htmlFor="my-app-id">
             <Input id="my-app-id" autoComplete="off" value={clientId} onChange={(e) => setClientId(e.target.value)} />
           </Field>

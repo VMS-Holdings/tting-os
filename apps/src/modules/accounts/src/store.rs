@@ -191,7 +191,13 @@ fn account_entry(n: &NewAccount<'_>) -> Yaml {
 
 /// 새 계정을 쓰는 편집. `accounts: {}` 아래에는 자식을 붙일 수 없어 처음에는 통째로 쓴다.
 pub fn add_account_ops(cfg: &Config, name: &str, n: &NewAccount<'_>) -> Vec<EditOp> {
-    if cfg.accounts.is_empty() {
+    let known: Vec<String> = cfg.accounts.keys().cloned().collect();
+    add_account_ops_after(&known, name, n)
+}
+
+/// 같은 편집에서 앞서 더한 계정(`known`)이 있어도 맞는 연산. 계정이 하나도 없으면 `accounts` 를 통째로 쓴다.
+pub fn add_account_ops_after(known: &[String], name: &str, n: &NewAccount<'_>) -> Vec<EditOp> {
+    if known.is_empty() {
         let mut all = Mapping::new();
         all.insert(name.into(), account_entry(n));
         return vec![EditOp::set(&["accounts"], Yaml::Mapping(all))];

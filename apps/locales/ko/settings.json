@@ -143,7 +143,7 @@
   "connections.mcp_url": "MCP 서버 주소",
   "connections.options": "옵션",
   "connections.shared_oauth": "tting 공용 연결 쓰기",
-  "connections.shared_oauth_hint": "Slack · Google 로그인이 tting 을 한 번 거칩니다. 끄면 내 앱으로만 연결합니다.",
+  "connections.shared_oauth_hint": "Slack 로그인이 tting 을 한 번 거칩니다. 메일 · 캘린더는 거치지 않습니다. 끄면 내 앱으로만 연결합니다.",
   "connections.redirect_uri": "리디렉트 URL",
   "connections.redirect_uri_hint": "내 OAuth 앱을 등록할 때 이 주소를 넣으세요.",
   "connections.continue_in_browser": "브라우저에서 로그인을 마쳐 주세요.",
@@ -157,7 +157,7 @@
   "connections.desc.atlassian": "Jira 와 Confluence",
   "connections.desc.github": "PR 과 이슈",
   "connections.desc.slack": "메시지와 스레드",
-  "connections.desc.google": "캘린더 · Gmail · 드라이브",
+  "connections.desc.google": "캘린더 · Gmail",
   "menu.plugins": "플러그인",
   "menu_desc.plugins": "릴리스 채널 · 자동 업데이트 · 설치한 플러그인별 설정.",
   "menu.account": "계정",
@@ -196,5 +196,7 @@
   "connections.server_required_hint": "서버 주소를 넣어 주세요.",
   "connections.desc.imap": "주소를 넣어 붙는 IMAP 받은편지함",
   "connections.login_note.naver": "네이버 메일 환경설정에서 IMAP/SMTP 사용을 켜고, 2단계 인증에서 만든 애플리케이션 비밀번호를 넣어 주세요.",
-  "connections.login_note.google": "Gmail 받은편지함만 읽습니다. 2단계 인증을 켠 Google 계정에서 만든 앱 비밀번호를 넣어 주세요."
+  "connections.login_note.google": "Gmail 받은편지함만 읽습니다. 2단계 인증을 켠 Google 계정에서 만든 앱 비밀번호를 넣어 주세요.",
+  "connections.my_app_note.google": "Google Cloud 에서 Gmail · Calendar API 와 그 MCP 서비스를 켜고, AI 에이전트용으로 표시한 데스크톱 앱 OAuth 클라이언트를 만들어 주세요. 한 번 동의하면 캘린더와 Gmail 이 함께 연결됩니다.",
+  "connections.my_app_open": "만드는 곳 열기"
 }

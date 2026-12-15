@@ -49,19 +49,25 @@ impl Collector for Imap {
             .inbox(&srv, &user, password.expose(), after, since, PER_RUN)
             .await?;
         for m in &batch.mails {
-            save_mail(env, acc, &srv.host, batch.uid_validity, m, rep).await?;
+            let source_id = match &m.message_id {
+                Some(id) => id.clone(),
+                None => format!("{}/{}/{}/{}", srv.host, acc.name, batch.uid_validity, m.uid),
+            };
+            save_mail(env, acc, SOURCE, source_id, m, json!({"uid": m.uid}), rep).await?;
         }
         let next = format!("{}:{}", batch.uid_validity, batch.last_uid);
         ops::set_sync(&env.store, &sub.id, Some(&next), "ok", None).await
     }
 }
 
-async fn save_mail(
+/// 메일 하나 → `kind=mail`. `extra` 는 소스마다 다른 meta(UID · 스레드 등).
+pub(crate) async fn save_mail(
     env: &CollectEnv,
     acc: &Account,
-    host: &str,
-    validity: u32,
+    source: &str,
+    source_id: String,
     m: &Mail,
+    extra: serde_json::Value,
     rep: &mut Report,
 ) -> AppResult<()> {
     let from = match &m.from {
@@ -69,28 +75,27 @@ async fn save_mail(
         None => None,
     };
     let at = m.date.unwrap_or_else(chrono::Utc::now);
-    let source_id = match &m.message_id {
-        Some(id) => id.clone(),
-        None => format!("{host}/{}/{validity}/{}", acc.name, m.uid),
-    };
     let body = m.text.as_deref().map(tting_os_scrub::scrub);
+    let mut meta = json!({
+        "from": m.from,
+        "to": m.to,
+        "cc": m.cc,
+        "message_id": m.message_id,
+        "list_id": m.list_id,
+        "automated": m.automated,
+        "account": acc.name,
+    });
+    if let (Some(meta), serde_json::Value::Object(more)) = (meta.as_object_mut(), extra) {
+        meta.extend(more);
+    }
     let item = NewItem {
         kind: "mail".into(),
         title: m.subject.clone(),
         body,
-        source: SOURCE.into(),
+        source: source.into(),
         source_id,
         account: Some(acc.name.clone()),
-        meta: json!({
-            "from": m.from,
-            "to": m.to,
-            "cc": m.cc,
-            "message_id": m.message_id,
-            "list_id": m.list_id,
-            "automated": m.automated,
-            "uid": m.uid,
-            "account": acc.name,
-        }),
+        meta,
         created_at: Some(at),
         updated_at: Some(at),
         ..Default::default()
