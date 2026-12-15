@@ -5,13 +5,11 @@ import * as React from 'react'
 import type { Notice } from '../api-types'
 import { ago, tKey, useT } from '../i18n'
 import { act, useLatest } from './data'
-import { fromTarget, go } from './nav'
+import { go } from './nav'
+import { openNotice } from './open-notice'
 
 const LIMIT = 30
 const MANY = 99
-
-/** 알림 하나를 읽음으로. 실패해도 화면은 그대로 간다 */
-export const readNotice = (id: string | undefined) => (id ? act('notices.read', { id }) : Promise.resolve(undefined))
 
 export function Notices() {
   const t = useT()
@@ -20,10 +18,8 @@ export function Notices() {
   const unread = q.data?.unread ?? 0
   const items = q.data?.items ?? []
   const pick = (n: Notice) => {
-    const to = fromTarget(n.route)
     setOpen(false)
-    if (!n.read) void readNotice(n.id)
-    if (to) go(to)
+    openNotice(n)
   }
   return (
     <Popover open={open} onOpenChange={setOpen}>
