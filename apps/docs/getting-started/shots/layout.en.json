@@ -34,13 +34,23 @@
     },
     {
       "box": [
-        900,
+        1025,
         54,
-        356,
+        231,
         28
       ],
       "kind": "press",
-      "label": "Search · Combine tasks · New task"
+      "label": "Search · Combine tasks"
+    },
+    {
+      "box": [
+        388,
+        688,
+        720,
+        97
+      ],
+      "kind": "look",
+      "label": "Task and chat input"
     }
   ]
 }

@@ -1,6 +1,6 @@
 // 앱 안 문서의 그림. 평소에는 표시할 요소가 보이는지만 보고, `DOCS_SHOOT=1` 이면 고정 자료 화면을 찍어 그림과 표시 자리(JSON)를 덮어쓴다.
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const APP = 'http://127.0.0.1:4803'
@@ -10,9 +10,9 @@ const SIZE = { width: 1280, height: 800 }
 const MAX_BYTES = 500_000
 
 const LABELS = {
-  en: { side: 'Side navigation', tabs: 'Tabs', status: 'Work · AI usage · notifications', actions: 'Search · Combine tasks · New task', filters: 'Count and filters', views: 'Views', add: 'Add a task here', badge: 'Waiting for you', composer: 'Write a task', turn: 'My turn', todo: "Today's tasks", agenda: 'Schedule', path: 'Path', view: 'Icons or list', project: 'New project', folder: 'Project folder', archive: 'Archive', place: 'Where the work happens', run: 'New run', fields: 'Assignee · due date · project', approval: 'Approval card', toTask: 'Make a task', made: 'Tasks made from this page' },
-  ko: { side: 'side navigation', tabs: '탭', status: '작업 · AI 사용량 · 알림', actions: '검색 · 할 일 합치기 · 새 할 일', filters: '개수와 거르기', views: '보기 전환', add: '이 칸에 할 일 적기', badge: '내 답을 기다림', composer: '할 일 적기', turn: '내 차례', todo: '오늘 할 일', agenda: '일정', path: '경로', view: '아이콘 | 목록', project: '새 프로젝트', folder: '프로젝트 폴더', archive: '보관함', place: '일할 곳', run: '새 Run', fields: '담당자 · 기한 · 프로젝트', approval: '승인 카드', toTask: '할 일로', made: '이 페이지에서 만든 할 일' },
-  ja: { side: 'サイドナビゲーション', tabs: 'タブ', status: '作業 · AI 使用量 · 通知', actions: '検索 · タスクを統合 · 新しいタスク', filters: '件数とフィルター', views: 'ビュー切り替え', add: 'この列にタスクを追加', badge: '回答待ち', composer: 'タスクを書く', turn: '自分の番', todo: '今日のタスク', agenda: '予定', path: 'パス', view: 'アイコン | リスト', project: '新規プロジェクト', folder: 'プロジェクトのフォルダ', archive: 'アーカイブ', place: '作業場所', run: '新しい Run', fields: '担当者 · 期限 · プロジェクト', approval: '承認カード', toTask: 'タスクにする', made: 'このページから作ったタスク' },
+  en: { side: 'Side navigation', tabs: 'Tabs', status: 'Work · AI usage · notifications', actions: 'Search · Combine tasks', input: 'Task and chat input', attach: 'Attach files', model: 'Model', send: 'Send', filters: 'Count and filters', views: 'Views', add: 'Add a task here', badge: 'Waiting for you', composer: 'Write a task', turn: 'My turn', todo: "Today's tasks", agenda: 'Schedule', path: 'Path', view: 'Icons or list', project: 'New project', folder: 'Project folder', archive: 'Archive', place: 'Where the work happens', run: 'New run', fields: 'Assignee · due date · project', approval: 'Approval card', toTask: 'Make a task', made: 'Tasks made from this page' },
+  ko: { side: 'side navigation', tabs: '탭', status: '작업 · AI 사용량 · 알림', actions: '검색 · 할 일 합치기', input: '할 일 · 대화 입력', attach: '파일 붙이기', model: '모델', send: '보내기', filters: '개수와 거르기', views: '보기 전환', add: '이 칸에 할 일 적기', badge: '내 답을 기다림', composer: '할 일 적기', turn: '내 차례', todo: '오늘 할 일', agenda: '일정', path: '경로', view: '아이콘 | 목록', project: '새 프로젝트', folder: '프로젝트 폴더', archive: '보관함', place: '일할 곳', run: '새 Run', fields: '담당자 · 기한 · 프로젝트', approval: '승인 카드', toTask: '할 일로', made: '이 페이지에서 만든 할 일' },
+  ja: { side: 'サイドナビゲーション', tabs: 'タブ', status: '作業 · AI 使用量 · 通知', actions: '検索 · タスクを統合', input: 'タスクと会話の入力', attach: 'ファイルを添付', model: 'モデル', send: '送信', filters: '件数とフィルター', views: 'ビュー切り替え', add: 'この列にタスクを追加', badge: '回答待ち', composer: 'タスクを書く', turn: '自分の番', todo: '今日のタスク', agenda: '予定', path: 'パス', view: 'アイコン | リスト', project: '新規プロジェクト', folder: 'プロジェクトのフォルダ', archive: 'アーカイブ', place: '作業場所', run: '新しい Run', fields: '担当者 · 期限 · プロジェクト', approval: '承認カード', toTask: 'タスクにする', made: 'このページから作ったタスク' },
 } as const
 type Lang = keyof typeof LABELS
 type Label = keyof (typeof LABELS)['en']
@@ -27,10 +27,11 @@ const board = (page: Page) => page.frameLocator('[data-screen="tasks"] iframe')
 const today = (page: Page) => page.frameLocator('[data-screen="today"] iframe')
 const explorer = (page: Page) => page.locator('[data-screen="explorer"]')
 const room = (page: Page) => page.locator('[data-screen="rooms"]')
+const float = (page: Page) => page.locator('[data-float-composer]')
 const note = (page: Page) => page.frameLocator('[data-screen="note"] iframe')
 
 /** `loaded` 는 자료가 다 그려졌을 때 보이는 것 (자리표가 남은 채 찍지 않는다) */
-const SHOTS: { name: string; hash: string; loaded: (page: Page) => Locator[]; marks: Mark[] }[] = [
+const SHOTS: { name: string; hash: string; before?: (page: Page) => Promise<void>; loaded: (page: Page) => Locator[]; marks: Mark[] }[] = [
   {
     name: 'layout',
     hash: 'today',
@@ -40,6 +41,25 @@ const SHOTS: { name: string; hash: string; loaded: (page: Page) => Locator[]; ma
       { at: (p) => p.locator('[data-tour="views"]'), kind: 'look', label: 'tabs' },
       { at: (p) => p.locator('[data-tour="heading-status"]'), kind: 'look', label: 'status' },
       { at: (p) => today(p).locator('[data-shell-actions]'), kind: 'press', label: 'actions' },
+      { at: (p) => float(p), kind: 'look', label: 'input' },
+    ],
+  },
+  {
+    name: 'input',
+    hash: 'tasks',
+    before: async (p) => {
+      await float(p).locator('textarea').fill('Compare the Q1 rates from the two agencies')
+      await float(p).locator('input[type="file"]').setInputFiles([
+        { name: 'rate-card.png', mimeType: 'image/png', buffer: readFileSync(new URL('../src-tauri/icons/128x128.png', import.meta.url)) },
+        { name: 'q1-rates.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.alloc(88_064) },
+      ])
+    },
+    loaded: (p) => [float(p).locator('[data-file-chip] img'), float(p).getByText('q1-rates.xlsx'), board(p).getByText('Conversion pixel fires twice'), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
+    marks: [
+      { at: (p) => float(p).getByTestId('float-attach'), kind: 'look', label: 'attach' },
+      { at: (p) => float(p).getByRole('combobox').first(), kind: 'look', label: 'model' },
+      { at: (p) => float(p).locator('[data-task-fields]'), kind: 'look', label: 'fields' },
+      { at: (p) => float(p).locator('button').last(), kind: 'press', label: 'send' },
     ],
   },
   {
@@ -47,7 +67,7 @@ const SHOTS: { name: string; hash: string; loaded: (page: Page) => Locator[]; ma
     hash: 'today',
     loaded: (p) => [today(p).locator('[data-turn]').first(), today(p).getByTestId('today-todo').getByRole('button').first(), today(p).getByTestId('today-agenda').locator('time').first(), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
     marks: [
-      { at: (p) => p.locator('[data-float-composer]'), kind: 'press', label: 'composer' },
+      { at: (p) => float(p), kind: 'press', label: 'composer' },
       { at: (p) => today(p).getByTestId('my-turn'), kind: 'look', label: 'turn' },
       { at: (p) => today(p).getByTestId('today-todo'), kind: 'look', label: 'todo' },
       { at: (p) => today(p).getByTestId('today-agenda'), kind: 'look', label: 'agenda' },
@@ -111,6 +131,7 @@ for (const lang of Object.keys(LABELS) as Lang[])
       await page.setViewportSize(SIZE)
       await page.goto(`${APP}/?lang=${lang}&theme=light#/${shot.hash}`)
       await expect(page.locator('html')).toHaveAttribute('lang', lang)
+      await shot.before?.(page)
       for (const el of shot.loaded(page)) await expect(el).toBeVisible()
       const marks = []
       for (const m of shot.marks) {
