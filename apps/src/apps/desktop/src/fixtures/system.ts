@@ -24,6 +24,9 @@ workspaces:
       - name: web
 `
 
+/** Marketplace 상세가 읽는 「tting 에서 실행하기」 */
+export const cloudRuns = () => SETTINGS.tting.cloud_runs
+
 const SETTINGS: SettingsView = {
   raw: RAW,
   revision: 'r-0007',
@@ -85,7 +88,7 @@ const NOTICES: Notice[] = [
   { id: 'N1', kind: 'approval', key: 'server.notice.approval_needed', vars: { tool: 'run_request' }, level: 'info', route: { screen: 'rooms', task: '#T1001' }, at: iso(2), read: false },
   { id: 'N2', kind: 'result', key: 'server.notice.run_result', vars: { title: 'Automate ad billing report' }, level: 'info', route: { screen: 'rooms', task: '#T1001', run: 'R4002' }, at: iso(25), read: false },
   { id: 'N3', kind: 'mail', key: 'server.notice.mail_draft_ready', vars: { subject: 'Re: Quote for the Q1 rollout' }, level: 'info', route: { screen: 'mail' }, at: iso(60), read: false },
-  { id: 'N4', kind: 'work', key: 'server.notice.job_done', vars: { title: 'Morning summary' }, level: 'ok', route: { screen: 'settings', tab: 'batch' }, at: iso(180), read: true },
+  { id: 'N4', kind: 'work', key: 'server.notice.job_done', vars: { title: 'Morning summary' }, level: 'ok', route: { screen: 'trigger', tab: 'scheduler' }, at: iso(180), read: true },
 ]
 
 if (EMPTY) NOTICES.length = 0
@@ -107,6 +110,7 @@ export default {
     if (revision !== SETTINGS.revision) throw new FixtureError('conflict', 'revision')
     const [head, key] = path.split('.')
     if (head === 'tting' && key) (SETTINGS.tting as Record<string, unknown>)[key] = value
+    if (head === 'plugins' && key && SETTINGS.plugins) (SETTINGS.plugins as Record<string, unknown>)[key] = value
     const [, kind, field] = path.split('.')
     if (head === 'notifications' && kind && field) (SETTINGS.notifications as unknown as Record<string, Record<string, unknown>>)[kind]![field] = value
     SETTINGS.revision = `r-${Date.now()}`

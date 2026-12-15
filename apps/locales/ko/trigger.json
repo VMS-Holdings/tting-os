@@ -71,5 +71,6 @@
   "every_hours_label": "{n}시간마다",
   "cron_label": "cron {expr}",
   "weekdays_weekend": "주말",
-  "next_at": "다음 {when}"
+  "next_at": "다음 {when}",
+  "batch_alias": "배치"
 }

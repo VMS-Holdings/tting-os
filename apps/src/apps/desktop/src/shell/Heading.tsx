@@ -10,6 +10,13 @@ import { goView, type ViewId, VIEWS, viewOf } from './views'
 export function Heading({ route, children }: { route: Route; children?: React.ReactNode }) {
   const t = useT()
   const can = useCanMove()
+  const tabs = React.useRef<HTMLDivElement>(null)
+  const view = viewOf(route.screen)
+  // 누른 탭에 초점 테두리가 남아 다른 화면(설정 · 도움말 · 다른 탭)에서도 골라진 것처럼 보이지 않게 한다
+  React.useEffect(() => {
+    const el = document.activeElement
+    if (el instanceof HTMLElement && tabs.current?.contains(el) && el.getAttribute('aria-checked') !== 'true') el.blur()
+  }, [view, route.screen])
   return (
     <header className="app-drag flex h-heading shrink-0 items-center gap-1 border-b border-line bg-bg pr-3 pl-2">
       <IconButton label={t('common.action.back')} className="no-drag" disabled={!can.back} onClick={back} data-testid="nav-back">
@@ -18,10 +25,10 @@ export function Heading({ route, children }: { route: Route; children?: React.Re
       <IconButton label={t('shell.forward')} className="no-drag" disabled={!can.forward} onClick={forward} data-testid="nav-forward">
         <ChevronRight />
       </IconButton>
-      <div data-tour="views" className="no-drag ml-2 shrink-0">
+      <div ref={tabs} data-tour="views" className="no-drag ml-2 shrink-0">
         <Segmented<ViewId | ''>
           aria-label={t('shell.view.label')}
-          value={viewOf(route.screen) ?? ''}
+          value={view ?? ''}
           onChange={(v) => v && goView(v, route.screen)}
           options={VIEWS.map((v) => ({ value: v.id, label: t(v.label) }))}
         />

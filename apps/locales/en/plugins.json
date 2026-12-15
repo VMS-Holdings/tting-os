@@ -80,12 +80,8 @@
   "settings_auto_update": "Update plugins automatically",
   "settings_auto_update_hint": "Checked once a day. Updates that ask for more permissions wait for you.",
   "settings_repo": "Plugin repository",
-  "open_screen": "Open plugins",
-  "settings_none": "No plugins installed yet.",
   "auto_update": "Update automatically",
   "version_line": "Version {version}",
-  "mcp_command": "Add to Claude Code",
-  "mcp_command_hint": "Run this once in a terminal. It keeps working after updates.",
   "setting_default": "Default",
   "secret_set": "Saved",
   "secret_unset": "Not set",
@@ -103,7 +99,7 @@
   "view.from": "{name} ({plugin})",
   "ask.title": "{name} wants to use: {scope}",
   "ask.reason": "Reason given by the plugin: {reason}",
-  "ask.hint": "If you allow it, you can take it back any time in Settings → Plugins.",
+  "ask.hint": "If you allow it, you can take it back any time on that plugin’s page in Plugins.",
   "grant.title": "Permissions",
   "grant.hint": "Allow or deny each thing this plugin asked for. Finishing, deleting, starting runs and sending outputs only work from the plugin screen.",
   "grant.allow": "Allow",
@@ -141,5 +137,10 @@
   "scope.schedules_save": "Save scheduled runs",
   "superseded": "Now part of the app",
   "superseded_note": "Folders are now built into Explorer, and your folders were brought over. You can remove this plugin.",
-  "superseded_open": "Open Explorer"
+  "superseded_open": "Open Explorer",
+  "source_settings": "Channel and updates",
+  "scope.jobs_save": "Save scheduled prompts",
+  "scope.jobs_run_now": "Run a scheduled prompt now",
+  "scope.runs_start_many": "Start runs for many tasks",
+  "scope.settings_set_loop": "Change how often system loops run"
 }

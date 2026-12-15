@@ -27,7 +27,8 @@
       "tasks:read", "tasks:write", "today:read", "runs:read", "chat:read", "chat:write", "notes:read", "notes:write",
       "memory:read", "memory:write", "people:read", "people:write", "models:read",
       "automations:read", "automations:write",
-      "app.finish", "app.delete", "chat.send", "note.purge", "note.empty_trash", "schedules.save"
+      "app.finish", "app.delete", "chat.send", "note.purge", "note.empty_trash", "schedules.save",
+      "jobs.save", "jobs.run_now", "runs.start_many", "settings.set_loop"
     ]
   }
 }

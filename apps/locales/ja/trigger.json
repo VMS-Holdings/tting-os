@@ -71,5 +71,6 @@
   "every_hours_label": "{n} 時間ごと",
   "cron_label": "cron 式 {expr}",
   "weekdays_weekend": "週末",
-  "next_at": "次回 {when}"
+  "next_at": "次回 {when}",
+  "batch_alias": "バッチ"
 }

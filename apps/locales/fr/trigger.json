@@ -71,5 +71,6 @@
   "every_hours_label": "Toutes les {n} h",
   "cron_label": "cron {expr}",
   "weekdays_weekend": "Week-ends",
-  "next_at": "Suivant : {when}"
+  "next_at": "Suivant : {when}",
+  "batch_alias": "Lots"
 }

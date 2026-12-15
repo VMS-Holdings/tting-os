@@ -80,12 +80,8 @@
   "settings_auto_update": "Atualizar plugins automaticamente",
   "settings_auto_update_hint": "Verificado uma vez por dia. Atualizações que pedem mais permissões aguardam sua aprovação.",
   "settings_repo": "Repositório de plugins",
-  "open_screen": "Abrir plugins",
-  "settings_none": "Nenhum plugin instalado ainda.",
   "auto_update": "Atualizar automaticamente",
   "version_line": "Versão {version}",
-  "mcp_command": "Adicionar ao Claude Code",
-  "mcp_command_hint": "Execute uma vez em um terminal. Continua funcionando após as atualizações.",
   "setting_default": "Padrão",
   "secret_set": "Salvo",
   "secret_unset": "Não definido",
@@ -103,7 +99,7 @@
   "view.from": "{name} ({plugin})",
   "ask.title": "{name} quer usar: {scope}",
   "ask.reason": "Motivo informado pelo plugin: {reason}",
-  "ask.hint": "Se permitir, você pode revogar a qualquer momento em Configurações → Plugins.",
+  "ask.hint": "Se permitir, você pode revogar a qualquer momento nos ajustes desse plugin, em Plugins.",
   "grant.title": "Permissões",
   "grant.hint": "Permita ou negue cada item pedido por este plugin. Concluir, excluir, iniciar Runs e enviar saídas só funcionam a partir da tela do plugin.",
   "grant.allow": "Permitir",
@@ -141,5 +137,10 @@
   "scope.schedules_save": "Salvar Runs agendadas",
   "superseded": "Agora faz parte do app",
   "superseded_note": "As pastas agora fazem parte do Explorer e suas pastas foram trazidas. Você pode remover este plugin.",
-  "superseded_open": "Abrir o Explorer"
+  "superseded_open": "Abrir o Explorer",
+  "source_settings": "Canal e atualizações",
+  "scope.jobs_save": "Salvar prompts agendados",
+  "scope.jobs_run_now": "Executar agora um prompt agendado",
+  "scope.runs_start_many": "Iniciar runs para várias tarefas",
+  "scope.settings_set_loop": "Alterar a frequência dos ciclos do sistema"
 }

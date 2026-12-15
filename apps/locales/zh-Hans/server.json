@@ -100,7 +100,7 @@
   "error.market_run_pack_exhausted": "已用完购买的运行次数，请在 tting 中再次购买。",
   "error.market_ai_consent_required": "请在 tting 设置中允许 AI 处理后再运行。",
   "error.market_taken_down": "此项目已下架，无法再运行。",
-  "error.market_cloud_runs_off": "已在 设置 → 市场 中关闭在 tting 中运行。",
+  "error.market_cloud_runs_off": "“在 tting 中运行”已关闭。请在市场页面顶部的“运行设置”中开启。",
   "error.market_run_needs_confirm": "在 tting 中运行会消耗积分，需要你确认。",
   "error.market_not_runnable": "无法从这里在 tting 中运行此项目，请在 tting 中打开。",
   "notice.market_run_done": "{name} 已在 tting 中完成，结果已保存。",

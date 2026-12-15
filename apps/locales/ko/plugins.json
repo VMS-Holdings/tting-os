@@ -80,12 +80,8 @@
   "settings_auto_update": "플러그인 자동 업데이트",
   "settings_auto_update_hint": "하루에 한 번 확인합니다. 권한을 더 요청하는 업데이트는 확인을 기다립니다.",
   "settings_repo": "플러그인 저장소",
-  "open_screen": "플러그인 열기",
-  "settings_none": "아직 설치한 플러그인이 없어요.",
   "auto_update": "자동 업데이트",
   "version_line": "버전 {version}",
-  "mcp_command": "Claude Code 에 등록",
-  "mcp_command_hint": "터미널에서 한 번만 실행하세요. 업데이트 뒤에도 그대로 동작합니다.",
   "setting_default": "기본값",
   "secret_set": "저장됨",
   "secret_unset": "비어 있음",
@@ -103,7 +99,7 @@
   "view.from": "{name} ({plugin})",
   "ask.title": "{name} 플러그인이 「{scope}」을 쓰려고 해요",
   "ask.reason": "플러그인이 적은 이유: {reason}",
-  "ask.hint": "허용하면 Settings의 플러그인 권한에서 언제든 거둘 수 있어요.",
+  "ask.hint": "허용하면 플러그인 화면의 그 플러그인 설정에서 언제든 거둘 수 있어요.",
   "grant.title": "권한",
   "grant.hint": "이 플러그인이 달라고 한 것을 하나씩 허용하거나 거절해요. 끝내기 · 지우기 · Run 맡기기 · 밖으로 보내기는 화면에서 누른 것만 통과해요.",
   "grant.allow": "허용",
@@ -141,5 +137,10 @@
   "scope.schedules_save": "예약 Run 저장",
   "superseded": "앱에 들어감",
   "superseded_note": "폴더 화면은 Explorer 에 들어갔고 쓰던 폴더도 가져왔어요. 이 플러그인은 지워도 돼요.",
-  "superseded_open": "Explorer 열기"
+  "superseded_open": "Explorer 열기",
+  "source_settings": "받는 채널 · 업데이트",
+  "scope.jobs_save": "예약 프롬프트 작업 저장",
+  "scope.jobs_run_now": "예약 프롬프트 작업 지금 실행",
+  "scope.runs_start_many": "여러 할 일에 Run 맡기기",
+  "scope.settings_set_loop": "주기 작업 간격 바꾸기"
 }

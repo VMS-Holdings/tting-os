@@ -58,7 +58,8 @@ export function followRoute(next: Route): void {
   emit()
 }
 
-export function go(next: Route): void {
+export function go(to: Route): void {
+  const next = moved(to)
   if (goSink) return goSink(next)
   if (JSON.stringify(next) === JSON.stringify(route)) return
   history.push(route)
@@ -152,8 +153,17 @@ export function fromTarget(t: unknown): Route | null {
     if (typeof o[k] === 'string') r[k] = o[k] as string
   }
   if (typeof o.seq === 'number') r.seq = o.seq
-  return r
+  return moved(r)
 }
+
+/** 설정에서 뺀 메뉴가 옮겨 간 곳 (옛 주소 `#/settings?tab=<id>` · 옛 알림) */
+const MOVED_SETTINGS: Record<string, Route> = {
+  plugins: { screen: 'plugins' },
+  marketplace: { screen: 'market' },
+  batch: { screen: 'trigger', tab: 'scheduler' },
+}
+
+const moved = (r: Route): Route => (r.screen === 'settings' && r.tab && MOVED_SETTINGS[r.tab] ? { ...MOVED_SETTINGS[r.tab]! } : r)
 
 const SCREENS: ScreenId[] = ['today', 'tasks', 'explorer', 'note', 'rooms', 'graph', 'trigger', 'people', 'mail', 'help', 'plugins', 'plugin', 'market', 'settings']
 /** 이름이 바뀌거나 다른 화면 안으로 들어간 화면 (예전 알림 · 해시) */

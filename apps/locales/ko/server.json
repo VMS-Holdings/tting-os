@@ -100,7 +100,7 @@
   "error.market_run_pack_exhausted": "산 실행 횟수를 다 썼어요. tting 에서 다시 사 주세요.",
   "error.market_ai_consent_required": "tting 설정에서 AI 처리를 허용한 뒤 다시 실행해 주세요.",
   "error.market_taken_down": "내려간 상품이라 더는 실행할 수 없어요.",
-  "error.market_cloud_runs_off": "tting 에서 실행하기가 설정 → 마켓플레이스에서 꺼져 있어요.",
+  "error.market_cloud_runs_off": "tting 에서 실행하기가 꺼져 있어요. 마켓플레이스 화면 위의 「실행 설정」에서 켜세요.",
   "error.market_run_needs_confirm": "tting 실행은 포인트를 써서 승인이 필요해요.",
   "error.market_not_runnable": "이 상품은 여기서 tting 실행을 할 수 없어요. tting 에서 열어 주세요.",
   "notice.market_run_done": "{name} 이(가) tting 에서 끝났어요. 결과를 저장했어요.",

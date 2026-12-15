@@ -2,7 +2,6 @@
   "note": "en 과 글자가 같아도 되는 키 (브랜드 · 고유명사 · 단위). 06 §5-6",
   "keys": [
     "common.app.name",
-    "settings.menu.agents",
     "settings.menu.general",
     "settings.group.personal",
     "settings.group.system",

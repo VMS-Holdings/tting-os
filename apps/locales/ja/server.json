@@ -100,7 +100,7 @@
   "error.market_run_pack_exhausted": "購入した実行回数を使い切りました。tting でもう一度購入してください。",
   "error.market_ai_consent_required": "tting の設定で AI 処理を許可してから、もう一度実行してください。",
   "error.market_taken_down": "このアイテムは取り下げられたため実行できません。",
-  "error.market_cloud_runs_off": "tting での実行は 設定 → マーケットプレイス でオフになっています。",
+  "error.market_cloud_runs_off": "tting での実行がオフです。マーケットプレイス上部の「実行の設定」でオンにしてください。",
   "error.market_run_needs_confirm": "tting での実行はポイントを使うため、承認が必要です。",
   "error.market_not_runnable": "このアイテムはここから tting で実行できません。tting で開いてください。",
   "notice.market_run_done": "{name} が tting で完了しました。結果を保存しました。",

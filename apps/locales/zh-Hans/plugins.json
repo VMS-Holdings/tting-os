@@ -80,12 +80,8 @@
   "settings_auto_update": "自动更新插件",
   "settings_auto_update_hint": "每天检查一次。需要更多权限的更新会等待你确认。",
   "settings_repo": "插件仓库",
-  "open_screen": "打开插件",
-  "settings_none": "尚未安装插件。",
   "auto_update": "自动更新",
   "version_line": "版本 {version}",
-  "mcp_command": "添加到 Claude Code",
-  "mcp_command_hint": "在终端中运行一次即可。更新后仍然有效。",
   "setting_default": "默认",
   "secret_set": "已保存",
   "secret_unset": "未设置",
@@ -103,7 +99,7 @@
   "view.from": "{name}（{plugin}）",
   "ask.title": "{name} 想要使用：{scope}",
   "ask.reason": "插件给出的理由：{reason}",
-  "ask.hint": "允许后，可随时在“设置 → 插件”中撤回。",
+  "ask.hint": "允许后，可随时在“插件”页面该插件的设置中撤回。",
   "grant.title": "权限",
   "grant.hint": "逐项允许或拒绝此插件请求的权限。完成、删除、启动 Run 和发送输出只能从插件界面发起。",
   "grant.allow": "允许",
@@ -141,5 +137,10 @@
   "scope.schedules_save": "保存定时 Run",
   "superseded": "已并入应用",
   "superseded_note": "文件夹功能已并入 Explorer，原有的文件夹也已带过来。可以移除这个插件。",
-  "superseded_open": "打开 Explorer"
+  "superseded_open": "打开 Explorer",
+  "source_settings": "渠道与更新",
+  "scope.jobs_save": "保存定时提示任务",
+  "scope.jobs_run_now": "立即运行定时提示任务",
+  "scope.runs_start_many": "为多个任务启动 Run",
+  "scope.settings_set_loop": "更改定期处理的间隔"
 }

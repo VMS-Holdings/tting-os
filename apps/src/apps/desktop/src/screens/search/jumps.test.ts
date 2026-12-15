@@ -15,8 +15,8 @@ describe('⌘K 바로 가기', () => {
   })
   it('영어 · 한국어 이름으로 찾는다', () => {
     for (const q of ['mail', '메일']) expect(find(q)).toContain('mail')
-    for (const q of ['Marketplace', '마켓']) expect(find(q)).toEqual(expect.arrayContaining(['market', 'settings:marketplace']))
-    for (const q of ['plugin', '플러그인']) expect(find(q)).toEqual(expect.arrayContaining(['plugins', 'settings:plugins']))
+    for (const q of ['Marketplace', '마켓']) expect(find(q)).toContain('market')
+    for (const q of ['plugin', '플러그인']) expect(find(q)).toContain('plugins')
     for (const q of ['models', '모델', 'settings model', '설정 모델']) expect(find(q)).toContain('settings:models')
     for (const q of ['connections', '연결']) expect(find(q)).toContain('settings:connections')
     for (const q of ['설정', 'settings']) expect(find(q)[0]).toBe('settings')
@@ -24,6 +24,16 @@ describe('⌘K 바로 가기', () => {
     for (const q of ['task', '할 일', 'board', '보드', 'list']) expect(find(q)).toContain('tasks')
     for (const q of ['docs', '문서']) expect(find(q)).toContain('docs')
     for (const q of ['explorer', '보관함', '폴더', 'folder']) expect(find(q)).toContain('explorer')
+  })
+  it('설정에서 뺀 메뉴는 옮겨 간 화면이 나온다', () => {
+    const ids = JUMPS.map((j) => j.id)
+    for (const gone of ['settings:plugins', 'settings:marketplace', 'settings:batch']) expect(ids).not.toContain(gone)
+    for (const q of ['batch', '배치', '예약', 'scheduler']) expect(find(q)).toContain('schedules')
+    expect(JUMPS.find((j) => j.id === 'schedules')?.route).toEqual({ screen: 'trigger', tab: 'scheduler' })
+  })
+  it('새 메뉴 이름으로 찾는다', () => {
+    for (const q of ['api', 'API 키', 'keys']) expect(find(q)).toContain('settings:agents')
+    for (const q of ['command', '명령줄']) expect(find(q)).toContain('settings:tools')
   })
   it('이름이 아닌 말에는 나오지 않는다', () => {
     expect(find('billing')).toEqual([])

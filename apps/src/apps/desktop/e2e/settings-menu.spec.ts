@@ -1,0 +1,95 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const APP = 'http://127.0.0.1:4803'
+const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Main navigation' })
+const tabs = (page: Page) => page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio')
+const menu = (page: Page) => page.getByRole('navigation', { name: 'Settings' })
+
+test('Settings has no Plugins, Marketplace or Batch menu, and the two renamed menus say what they hold', async ({ page }) => {
+  await page.goto(`${APP}/#/settings`)
+  await expect(menu(page).locator('[data-menu]')).toHaveText(['Account', 'Appearance', 'Notifications', 'General', 'API keys', 'Models', 'Roles & areas', 'Vaults', 'Connections', 'Command line', 'Diagnostics', 'Advanced'])
+  await menu(page).locator('[data-menu="agents"]').click()
+  await expect(page.getByRole('heading', { name: 'API keys', level: 1 })).toBeVisible()
+  await expect(page.getByText('Keys for Anthropic, OpenAI and Google models.', { exact: false })).toBeVisible()
+  await menu(page).locator('[data-menu="tools"]').hover()
+  await expect(page.getByRole('tooltip')).toContainText('Run tting-os commands here')
+  await menu(page).locator('[data-menu="tools"]').click()
+  await expect(page.getByRole('heading', { name: 'Command line', level: 1 })).toBeVisible()
+})
+
+test('old settings addresses land where the settings moved', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=plugins`)
+  await expect(page).toHaveURL(/#\/plugins$/)
+  await page.goto(`${APP}/#/settings?tab=marketplace`)
+  await expect(page).toHaveURL(/#\/market$/)
+  await page.goto(`${APP}/#/settings?tab=batch`)
+  await expect(page).toHaveURL(/#\/trigger\?tab=scheduler$/)
+  await page.keyboard.press('Meta+k')
+  await page.keyboard.type('batch')
+  await page.getByRole('dialog').getByRole('option', { name: 'Scheduler' }).click()
+  await expect(page).toHaveURL(/#\/trigger\?tab=scheduler$/)
+})
+
+test('plugin settings live on the Plugins screen', async ({ page }) => {
+  await page.goto(`${APP}/#/plugins`)
+  await page.getByTestId('plugin-source-settings').click()
+  await page.getByRole('combobox', { name: 'Release channel' }).click()
+  await page.getByRole('option', { name: 'Beta' }).click()
+  await expect(page.getByRole('combobox', { name: 'Release channel' })).toHaveText(/Beta/)
+  await page.keyboard.press('Escape')
+
+  await page.locator('[data-plugin="hello"]').click()
+  const settings = page.getByTestId('plugin-settings')
+  await expect(settings.getByText('Greeting', { exact: true })).toBeVisible()
+  await settings.getByRole('switch', { name: 'Shout' }).click()
+  await expect(settings.getByRole('switch', { name: 'Shout' })).toBeChecked()
+})
+
+test('running in tting is switched on the Marketplace screen', async ({ page }) => {
+  await page.goto(`${APP}/#/market`)
+  await page.getByTestId('market-run-settings').click()
+  const toggle = page.getByRole('switch', { name: 'Run in tting' })
+  await expect(toggle).toBeChecked()
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await page.keyboard.press('Escape')
+  await page.getByText('Weekly Release Briefing').first().click()
+  await expect(page.getByText('Running in tting is turned off.')).toBeVisible()
+  await page.getByTestId('cloud-runs-on').click()
+  await expect(page.getByText('Running in tting is turned off.')).toHaveCount(0)
+})
+
+test('Automations holds what the Batch menu had: scheduled prompts, runs for many tasks and system loops', async ({ page }) => {
+  await page.goto(`${APP}/#/trigger?tab=scheduler`)
+  const frame = page.frameLocator('[data-screen="trigger"] iframe')
+  await expect(frame.getByRole('heading', { name: 'Scheduled runs' })).toBeVisible()
+  await expect(frame.getByRole('heading', { name: 'Scheduled prompts' })).toBeVisible()
+  await expect(frame.getByText('Morning briefing')).toBeVisible()
+  await frame.getByTestId('bulk-open').click()
+  await expect(frame.getByRole('dialog', { name: 'Start runs on many tasks' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await frame.getByRole('tab', { name: 'System loops' }).click()
+  await expect(page).toHaveURL(/#\/trigger\?tab=loops$/)
+  const loop = frame.locator('[data-loop="collect"]')
+  await expect(loop).toBeVisible()
+  await loop.getByRole('switch').first().click()
+  await expect(page.locator('[data-render-error]')).toHaveCount(0)
+})
+
+test('no heading tab is picked or left focused in Settings and Help', async ({ page }) => {
+  await page.goto(`${APP}/#/today`)
+  const task = tabs(page).filter({ hasText: 'Task' })
+  await task.focus()
+  await page.keyboard.press('Enter')
+  await expect(task).toBeChecked()
+  const focusInTabs = () => page.evaluate(() => !!document.activeElement?.closest('[role=radiogroup]'))
+  for (const [name, key] of [['Settings', 'Meta+,'], ['Help', 'Meta+/']] as const) {
+    await task.focus()
+    await page.keyboard.press(key)
+    await expect(sidebar(page).getByRole('button', { name })).toHaveAttribute('aria-current', 'page')
+    await expect(tabs(page).and(page.locator('[aria-checked=true]'))).toHaveCount(0)
+    expect(await focusInTabs(), name).toBe(false)
+  }
+  await task.click()
+  await expect(task).toBeChecked()
+})

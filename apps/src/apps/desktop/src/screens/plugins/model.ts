@@ -91,12 +91,25 @@ export const SCOPE_METHODS: Record<string, readonly string[]> = {
   'people:read': ['app.people', 'app.timeline', 'app.connections'],
   'people:write': ['app.person_group', 'app.person_id'],
   'models:read': ['agents.overview', 'agents.work'],
-  'automations:read': ['schedules.list', 'watch.list'],
-  'automations:write': ['schedules.delete', 'watch.add', 'watch.set', 'watch.check_now'],
+  'automations:read': ['schedules.list', 'watch.list', 'jobs.list', 'jobs.history', 'settings.loops'],
+  'automations:write': ['schedules.delete', 'watch.add', 'watch.set', 'watch.check_now', 'jobs.delete'],
 }
 
 /** 사람이 누르는 동작: 범위 이름이 곧 RPC (서버 access::ACTIONS) */
-export const ACTION_SCOPES: readonly string[] = ['app.finish', 'app.delete', 'runs.start', 'outputs.release', 'chat.send', 'note.purge', 'note.empty_trash', 'schedules.save']
+export const ACTION_SCOPES: readonly string[] = [
+  'app.finish',
+  'app.delete',
+  'runs.start',
+  'outputs.release',
+  'chat.send',
+  'note.purge',
+  'note.empty_trash',
+  'schedules.save',
+  'jobs.save',
+  'jobs.run_now',
+  'runs.start_many',
+  'settings.set_loop',
+]
 
 /** 선언한 범위로 부를 수 있는 RPC */
 export function openMethods(scopes: readonly string[]): Set<string> {
@@ -134,6 +147,7 @@ export function eventScope(kind: string, scope: string | undefined): string | nu
       return 'models:read'
     case 'schedules':
     case 'watch':
+    case 'jobs':
       return 'automations:read'
     default:
       return null

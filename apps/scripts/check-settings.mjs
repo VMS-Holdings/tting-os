@@ -1,4 +1,4 @@
-// 화면이 고칠 수 있는 설정 키(settings 크레이트 EDITABLE)가 모두 Settings 화면에 있는가.
+// 화면이 고칠 수 있는 설정 키(settings 크레이트 EDITABLE)가 모두 화면에 있는가 (Settings, 그리고 플러그인 · 마켓플레이스처럼 그 설정을 옮겨 둔 화면).
 //   node scripts/check-settings.mjs
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,7 +17,7 @@ function walk(d) {
     else if (/\.tsx?$/.test(n)) ui += readFileSync(p, 'utf8') + '\n'
   }
 }
-walk(join(apps, 'src/apps/desktop/src/screens/settings'))
+walk(join(apps, 'src/apps/desktop/src/screens'))
 
 const missing = []
 for (const path of editable) if (!ui.includes(`'${path}'`)) missing.push(`setting ${path}`)
@@ -28,7 +28,7 @@ for (const key of secrets) {
   if (!shown) missing.push(`secret ${key}`)
 }
 if (missing.length) {
-  for (const m of missing) console.error(`error Settings 화면에 없음: ${m}`)
+  for (const m of missing) console.error(`error 화면에 없음: ${m}`)
   process.exit(1)
 }
 console.log(`settings:check ok — ${editable.length} settings, ${secrets.length} secrets`)

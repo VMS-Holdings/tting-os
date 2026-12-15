@@ -2,6 +2,7 @@
 import { emitLocal } from '../api'
 import type { MarketRun, SkuCard, SkuKind } from '../api-types'
 import { FixtureError, type Handlers } from './types'
+import { cloudRuns } from './system'
 
 const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
 
@@ -120,7 +121,7 @@ export default {
       web_url: `https://app.tting.ai/market/${c.skuId}`,
       offline: false,
       signed_in: signedIn,
-      cloud_runs: true,
+      cloud_runs: cloudRuns(),
     }
   },
   'market.run': ({ sku_id, confirm }) => {

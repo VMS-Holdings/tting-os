@@ -100,7 +100,7 @@
   "error.market_run_pack_exhausted": "Usaste todas las ejecuciones compradas. Vuelve a comprarlo en tting.",
   "error.market_ai_consent_required": "Permite el procesamiento con IA en los ajustes de tting y vuelve a ejecutar.",
   "error.market_taken_down": "Este producto se retiró y ya no puede ejecutarse.",
-  "error.market_cloud_runs_off": "La ejecución en tting está desactivada en Ajustes → Marketplace.",
+  "error.market_cloud_runs_off": "La ejecución en tting está desactivada. Actívala en «Ajustes de ejecución», arriba en Marketplace.",
   "error.market_run_needs_confirm": "Ejecutar en tting usa puntos, así que requiere tu aprobación.",
   "error.market_not_runnable": "Este producto no se puede ejecutar en tting desde aquí. Ábrelo en tting.",
   "notice.market_run_done": "{name} terminó en tting. El resultado se guardó.",

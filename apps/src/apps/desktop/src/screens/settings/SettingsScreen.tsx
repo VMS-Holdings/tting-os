@@ -1,23 +1,21 @@
 // 설정: 맨 위 제목 줄, 그 아래 무리별 메뉴 칸 | 가운데 정렬 본문. 셸 틀(사이드바 · heading) 안에서 열린다.
 // 메뉴는 주소 #/settings?tab=<id> 로도 연다. Esc 로 열기 전 화면에 돌아간다.
 import * as React from 'react'
-import { ErrorLine, Input, ScrollArea, SidebarItem, SidebarSection } from '@tting-os/ui'
-import { Bell, Bot, Briefcase, Cable, Cpu, Database, Layers, Palette, Puzzle, Search, SlidersHorizontal, Stethoscope, Store, Terminal, UserRound, Wrench } from 'lucide-react'
+import { ErrorLine, Input, ScrollArea, SidebarItem, SidebarSection, Tooltip } from '@tting-os/ui'
+import { Bell, Briefcase, Cable, Cpu, Database, KeyRound, Palette, Search, SlidersHorizontal, Stethoscope, Terminal, UserRound, Wrench } from 'lucide-react'
 import { type MsgKey, useT } from '../../i18n'
 import { ScreenHeader } from '../../parts/screen-header'
 import { AdvancedPage } from './AdvancedPage'
 import { AgentsPage } from './AgentsPage'
 import { AppearancePage } from './AppearancePage'
-import { BatchPage } from './BatchPage'
 import { ConnectionsPage } from './ConnectionsPage'
 import { DiagnosticsPage } from './DiagnosticsPage'
 import { GeneralPage } from './GeneralPage'
 import type { MenuId } from './menus'
 import { ModelsPage } from './ModelsPage'
 import { NotificationsPage } from './NotificationsPage'
-import { PluginsPage } from './PluginsPage'
 import { ToolsPage } from './ToolsPage'
-import { AccountPage, MarketplacePage } from './TtingPages'
+import { AccountPage } from './TtingPages'
 import { VaultsPage } from './VaultsPage'
 import { useSettings } from './useSettings'
 import { WorkPage } from './WorkPage'
@@ -27,39 +25,47 @@ interface Menu {
   id: MenuId
   group: 'personal' | 'work' | 'connect' | 'system'
   icon: React.ReactNode
+  /** 메뉴에 커서를 올리면 보이는 한 줄 설명 (그 화면 머리의 설명과 같다) */
+  desc: MsgKey
   /** 검색에 쓰는 이 메뉴 안의 문구 키 */
   keys: MsgKey[]
 }
 
 const MENUS: Menu[] = [
-  { id: 'account', group: 'personal', icon: <UserRound />, keys: ['settings.account.tting', 'settings.account.api_url'] },
+  { id: 'account', group: 'personal', icon: <UserRound />, desc: 'settings.menu_desc.account', keys: ['settings.account.tting', 'settings.account.api_url'] },
   {
     id: 'appearance',
     group: 'personal',
     icon: <Palette />,
+    desc: 'settings.appearance.description',
     keys: ['settings.appearance.theme', 'settings.appearance.language', 'settings.theme.dark', 'settings.theme.light'],
   },
-  { id: 'notifications', group: 'personal', icon: <Bell />, keys: ['settings.notifications.quiet', 'settings.notifications.approval', 'settings.notifications.result', 'settings.notifications.mail'] },
-  { id: 'general', group: 'work', icon: <SlidersHorizontal />, keys: ['settings.general.autostart', 'settings.general.data_folder'] },
-  { id: 'agents', group: 'work', icon: <Bot />, keys: ['settings.agents.api_key'] },
-  { id: 'models', group: 'work', icon: <Cpu />, keys: ['settings.system_models', 'settings.chat_models'] },
-  { id: 'work', group: 'work', icon: <Briefcase />, keys: ['work.roles', 'work.area_run'] },
-  { id: 'batch', group: 'work', icon: <Layers />, keys: ['batch.loops', 'batch.bulk'] },
-  { id: 'vaults', group: 'work', icon: <Database />, keys: ['settings.vaults_hint', 'settings.vault_add'] },
+  {
+    id: 'notifications',
+    group: 'personal',
+    icon: <Bell />,
+    desc: 'settings.notifications.description',
+    keys: ['settings.notifications.quiet', 'settings.notifications.approval', 'settings.notifications.result', 'settings.notifications.mail'],
+  },
+  { id: 'general', group: 'work', icon: <SlidersHorizontal />, desc: 'settings.general.description', keys: ['settings.general.autostart', 'settings.general.data_folder'] },
+  { id: 'agents', group: 'work', icon: <KeyRound />, desc: 'settings.agents.description', keys: ['settings.agents.api_key'] },
+  { id: 'models', group: 'work', icon: <Cpu />, desc: 'settings.menu_desc.models', keys: ['settings.system_models', 'settings.chat_models'] },
+  { id: 'work', group: 'work', icon: <Briefcase />, desc: 'settings.menu_desc.work', keys: ['work.roles', 'work.area_run'] },
+  { id: 'vaults', group: 'work', icon: <Database />, desc: 'settings.menu_desc.vaults', keys: ['settings.vaults_hint', 'settings.vault_add'] },
   {
     id: 'connections',
     group: 'connect',
     icon: <Cable />,
+    desc: 'settings.menu_desc.connections',
     keys: ['settings.connections.services', 'settings.connections.custom', 'settings.connections.my_app', 'settings.connections.shared_oauth'],
   },
-  { id: 'plugins', group: 'connect', icon: <Puzzle />, keys: ['plugins.settings_channel', 'plugins.settings_auto_update'] },
-  { id: 'marketplace', group: 'connect', icon: <Store />, keys: ['settings.marketplace.cloud_runs'] },
-  { id: 'tools', group: 'system', icon: <Terminal />, keys: ['tools.run_title', 'tools.connect_title'] },
-  { id: 'diagnostics', group: 'system', icon: <Stethoscope />, keys: ['settings.doctor'] },
+  { id: 'tools', group: 'system', icon: <Terminal />, desc: 'settings.menu_desc.tools', keys: ['tools.run_title', 'tools.connect_title'] },
+  { id: 'diagnostics', group: 'system', icon: <Stethoscope />, desc: 'settings.menu_desc.diagnostics', keys: ['settings.doctor'] },
   {
     id: 'advanced',
     group: 'system',
     icon: <Wrench />,
+    desc: 'settings.advanced.description',
     keys: ['settings.advanced.ports', 'settings.advanced.raw', 'settings.advanced.app_port'],
   },
 ]
@@ -79,7 +85,7 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
 
   const needle = q.trim().toLowerCase()
   const visible = MENUS.filter(
-    (m) => !needle || [`settings.menu.${m.id}` as const, ...m.keys].some((k) => t(k).toLowerCase().includes(needle)),
+    (m) => !needle || [`settings.menu.${m.id}` as const, m.desc, ...m.keys].some((k) => t(k).toLowerCase().includes(needle)),
   )
 
   return (
@@ -104,9 +110,11 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
               return (
                 <SidebarSection key={g} title={t(`settings.group.${g}`)}>
                   {items.map((m) => (
-                    <SidebarItem key={m.id} icon={m.icon} active={menu === m.id} onClick={() => setMenu(m.id)}>
-                      {t(`settings.menu.${m.id}`)}
-                    </SidebarItem>
+                    <Tooltip key={m.id} side="right" content={t(m.desc)}>
+                      <SidebarItem icon={m.icon} active={menu === m.id} onClick={() => setMenu(m.id)} data-menu={m.id}>
+                        {t(`settings.menu.${m.id}`)}
+                      </SidebarItem>
+                    </Tooltip>
                   ))}
                 </SidebarSection>
               )
@@ -129,11 +137,8 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
           {menu === 'agents' ? <AgentsPage /> : null}
           {menu === 'advanced' ? <AdvancedPage /> : null}
           {menu === 'connections' ? <ConnectionsPage /> : null}
-          {menu === 'plugins' ? <PluginsPage /> : null}
-          {menu === 'marketplace' ? <MarketplacePage /> : null}
           {menu === 'models' ? <ModelsPage /> : null}
           {menu === 'work' ? <WorkPage /> : null}
-          {menu === 'batch' ? <BatchPage /> : null}
           {menu === 'vaults' ? <VaultsPage /> : null}
           {menu === 'tools' ? <ToolsPage /> : null}
           {menu === 'diagnostics' ? <DiagnosticsPage /> : null}
