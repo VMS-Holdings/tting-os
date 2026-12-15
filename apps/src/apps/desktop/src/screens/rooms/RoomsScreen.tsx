@@ -169,6 +169,7 @@ function FreeRoom({
       </header>
       <div className="mx-auto min-h-0 w-full max-w-page flex-1">
         <ChatPane
+          draftKey={`room:${id}`}
           session={id}
           view={view}
           meta={s ?? null}

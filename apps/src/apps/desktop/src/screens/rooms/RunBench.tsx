@@ -23,6 +23,7 @@ import type { Run } from '../../api-types'
 import { ago, useT } from '../../i18n'
 import { modelLabel } from '../../parts/models'
 import { roleLabel, useRoles } from '../../parts/roles'
+import { useDraft } from '../../parts/draft'
 import { act } from '../../shell/data'
 import { go, taskRoute } from '../../shell/nav'
 import { ChatPane } from './ChatPane'
@@ -146,6 +147,7 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
       ) : (
         <div className="min-h-0 flex-1">
           <ChatPane
+            draftKey={`run:${run.id}`}
             session={run.session_id}
             view={view}
             placeholder={t('chat.run_placeholder')}
@@ -210,7 +212,7 @@ function RunResult({ run, onReplied }: { run: Run; onReplied: () => void }) {
 
 function Answer({ run, n, onReplied }: { run: Run; n: number; onReplied: () => void }) {
   const t = useT()
-  const [text, setText] = React.useState('')
+  const [text, setText] = useDraft(`answer:${run.id}:${n}`)
   const send = async () => {
     if (!text.trim()) return
     if (await act('runs.reply', { run: run.id, text: `Q${n}: ${text.trim()}` })) {

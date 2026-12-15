@@ -155,8 +155,13 @@ function Shell() {
     </>
   )
 
-  if (route.screen === 'settings') {
-    return (
+  // 설정은 화면들을 내리지 않고 가리기만 한다 (쓰던 글이 남게)
+  const inSettings = route.screen === 'settings'
+  const shown = inSettings ? lastScreen : route
+
+  return (
+    <>
+    {inSettings ? (
       <div className="flex h-screen flex-col bg-bg text-ink">
         {/* 사이드바가 없는 화면이라 띠가 macOS 창 버튼과 겹치지 않게 비켜 둔다 */}
         <div className="ps-20">{strips}</div>
@@ -165,18 +170,14 @@ function Shell() {
           onMenu={(m) => go({ screen: 'settings', tab: m })}
           onBack={() => go(lastScreen)}
         />
-        <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
       </div>
-    )
-  }
-
-  return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-bg text-ink">
-      <TopBar route={route} onSearch={() => setSearchOpen(true)} />
+    ) : null}
+    <div data-shell-main hidden={inSettings} className="flex h-screen w-screen flex-col overflow-hidden bg-bg text-ink">
+      <TopBar route={shown} onSearch={() => setSearchOpen(true)} />
       <div className="flex min-h-0 flex-1">
-      {viewOf(route.screen) === 'window' ? <Sidebar route={route} counts={{ note: memoCount, mail: mailCount }} /> : null}
+      {viewOf(shown.screen) === 'window' ? <Sidebar route={shown} counts={{ note: memoCount, mail: mailCount }} /> : null}
       <main className="flex min-w-0 flex-1 flex-col">
-        {strips}
+        {inSettings ? null : strips}
         {failed.length ? (
           <TopStrip
             tone="warn"
@@ -194,7 +195,7 @@ function Shell() {
             const Screen = SCREENS[r.screen as FrameScreen]
             const active = key === route.screen
             return (
-              <div key={key} data-screen={key} hidden={!active} className="absolute inset-0 flex flex-col">
+              <div key={key} data-screen={key} hidden={key !== shown.screen} className="absolute inset-0 flex flex-col">
                 <Boundary name={key}>
                   <Screen route={active ? route : r} active={active} />
                 </Boundary>
@@ -204,7 +205,8 @@ function Shell() {
         </div>
       </main>
       </div>
-      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
     </div>
+    <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+    </>
   )
 }
