@@ -2,15 +2,14 @@
 import * as React from 'react'
 import { tutorialGet, tutorialSet, type TutorialState } from '../api'
 import type { MsgKey } from '../i18n'
-import { go } from './nav'
-import { goView, type ViewId } from './views'
+import { goPlace, type PlaceId } from './views'
 
 export interface TourStep {
   id: string
   /** 비출 `data-tour`. null 이면 가운데 칸 */
   target: string | null
-  /** 이 단계에서 열어 둘 보기. 없으면 지금 화면 그대로 */
-  view?: ViewId
+  /** 이 단계에서 열어 둘 자리. 없으면 지금 화면 그대로 */
+  view?: PlaceId
   title: MsgKey
   body: MsgKey
 }
@@ -63,8 +62,7 @@ export async function loadTutorial(): Promise<void> {
 export function showStep(n: number): void {
   const step = clampStep(n)
   const v = TOUR_STEPS[step]!.view
-  if (v === 'today' || v === 'tasks') go({ screen: v })
-  else if (v) goView(v)
+  if (v) goPlace(v)
   set({ state: 'pending', step })
 }
 

@@ -96,7 +96,7 @@ test('a first run shows four steps, follows what is really done, and closes for 
   await expect(page).toHaveURL(/#\/today$/)
   await start.locator('[data-step="folder"]').getByRole('button', { name: 'Pick a folder' }).click()
   await expect(page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio', { name: 'Explorer' })).toBeChecked()
-  await page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio', { name: 'Today' }).click()
+  await page.getByTestId('nav-today').click()
 
   await start.locator('[data-step="task"]').getByRole('button', { name: 'Write' }).click()
   const title = today(page).getByTestId('composer-title')

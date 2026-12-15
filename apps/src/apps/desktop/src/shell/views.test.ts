@@ -1,41 +1,56 @@
 import { describe, expect, it, vi } from 'vitest'
-import { peekRoute } from './nav'
-import { EXPLORER_SCREENS, goView, remember, viewOf, VIEWS } from './views'
+import { peekRoute, type ScreenId } from './nav'
+import { goPlace, goView, PLACES, remember, SIDE_EXPLORER, SIDE_EXTENSIONS, viewOf, VIEWS } from './views'
+
+const stubWindow = () => vi.stubGlobal('window', { location: { hash: '' }, history: { state: null, replaceState: () => {} } })
 
 describe('heading 탭', () => {
-  it('탭은 넷이고 숫자 키 1–4 를 쓴다', () => {
-    expect(VIEWS.map((v) => [v.id, v.key])).toEqual([
+  it('탭은 할 일 · 대화 · Explorer 셋이고 오늘은 탭이 아니다', () => {
+    expect(VIEWS.map((v) => v.id)).toEqual(['tasks', 'chatting', 'explorer'])
+  })
+  it('숫자 키 1–4 는 오늘 · 할 일 · 대화 · Explorer 그대로다', () => {
+    expect(PLACES.map((p) => [p.id, p.key])).toEqual([
       ['today', '1'],
       ['tasks', '2'],
       ['chatting', '3'],
       ['explorer', '4'],
     ])
   })
-  it('할 일 화면은 「할 일」 탭이고 Explorer 탭이 아니다', () => {
+  it('탭은 자기 화면에서만 골라진다', () => {
     expect(viewOf('tasks')).toBe('tasks')
-    expect(viewOf('today')).toBe('today')
     expect(viewOf('rooms')).toBe('chatting')
-  })
-  it('사이드바 Explorer 화면과 그 안의 화면은 Explorer 탭이다', () => {
-    for (const s of EXPLORER_SCREENS) expect(viewOf(s), s).toBe('explorer')
-    expect(viewOf('market')).toBe('explorer')
-    expect(viewOf('plugin')).toBe('explorer')
-  })
-  it('Explorer 탭은 폴더 화면을 연다: 다른 화면에서는 보던 폴더, 폴더 화면에서는 맨 위', () => {
-    vi.stubGlobal('window', { location: { hash: '' }, history: { state: null, replaceState: () => {} } })
     expect(viewOf('explorer')).toBe('explorer')
+  })
+  it('오늘 · 사이드바 화면 · 플러그인 화면 · 설정 · 도움말에서는 어느 탭도 골라지지 않는다', () => {
+    const none: ScreenId[] = ['today', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'plugin', 'settings', 'help']
+    for (const s of none) expect(viewOf(s), s).toBeNull()
+  })
+  it('사이드바 묶음: Explorer 는 할 일부터 그래프까지, Extensions 는 플러그인', () => {
+    expect(SIDE_EXPLORER).toEqual(['tasks', 'note', 'mail', 'people', 'trigger', 'graph'])
+    expect(SIDE_EXTENSIONS).toEqual(['plugins'])
+  })
+  it('Explorer 탭은 늘 폴더 화면을 연다: 다른 화면에서는 보던 폴더, 폴더 화면에서는 맨 위', () => {
+    stubWindow()
     goView('explorer', 'note')
     expect(peekRoute()).toEqual({ screen: 'explorer' })
     remember({ screen: 'explorer', key: 'F1' })
     remember({ screen: 'note' })
-    goView('explorer', 'note')
+    remember({ screen: 'mail' })
+    goView('explorer', 'mail')
     expect(peekRoute()).toEqual({ screen: 'explorer', key: 'F1' })
     goView('explorer', 'explorer')
     expect(peekRoute()).toEqual({ screen: 'explorer' })
     vi.unstubAllGlobals()
   })
-  it('도움말 · 설정에서는 탭이 골라지지 않는다', () => {
-    expect(viewOf('help')).toBeNull()
-    expect(viewOf('settings')).toBeNull()
+  it('숫자 키 자리로 가기: 오늘은 오늘 화면, 대화는 고른 방', () => {
+    stubWindow()
+    remember({ screen: 'rooms', task: '#T1' })
+    goPlace('chatting', 'today')
+    expect(peekRoute()).toEqual({ screen: 'rooms', task: '#T1' })
+    goPlace('today', 'rooms')
+    expect(peekRoute()).toEqual({ screen: 'today' })
+    goPlace('tasks', 'today')
+    expect(peekRoute()).toEqual({ screen: 'tasks' })
+    vi.unstubAllGlobals()
   })
 })

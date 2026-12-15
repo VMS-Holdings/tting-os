@@ -1,4 +1,4 @@
-// heading: 뒤로 · 앞으로, 탭 넷, 끌기 영역. 오른쪽은 앱 전체에 걸친 것(진행 중인 작업 · AI 사용량 · 알림) 자리다.
+// heading: 뒤로 · 앞으로, 탭 셋(할 일 · 대화 · Explorer), 끌기 영역. 오른쪽은 앱 전체에 걸친 것(진행 중인 작업 · AI 사용량 · 알림) 자리다.
 import { Badge, IconButton, Segmented } from '@tting-os/ui'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import * as React from 'react'
@@ -12,7 +12,7 @@ export function Heading({ route, children }: { route: Route; children?: React.Re
   const can = useCanMove()
   const tabs = React.useRef<HTMLDivElement>(null)
   const view = viewOf(route.screen)
-  // 누른 탭에 초점 테두리가 남아 다른 화면(설정 · 도움말 · 다른 탭)에서도 골라진 것처럼 보이지 않게 한다
+  // 누른 탭에 초점 테두리가 남아 탭에 속하지 않는 화면이나 다른 탭에서도 골라진 것처럼 보이지 않게 한다
   React.useEffect(() => {
     const el = document.activeElement
     if (el instanceof HTMLElement && tabs.current?.contains(el) && el.getAttribute('aria-checked') !== 'true') el.blur()

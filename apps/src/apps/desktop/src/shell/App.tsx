@@ -23,7 +23,7 @@ import { isTyping } from './shortcuts'
 import { Sidebar } from './Sidebar'
 import { Tutorial } from './Tutorial'
 import { UsageRings } from './UsageRings'
-import { goView, remember, VIEWS } from './views'
+import { goPlace, PLACES, remember } from './views'
 import { useTheme } from './theme'
 import { WorkspaceDialog } from './WorkspaceDialog'
 import { undoLast } from './undo'
@@ -159,8 +159,8 @@ function Shell() {
         if (e.key === '[') back()
         else forward()
       } else if (!mod && !e.altKey && !isTyping(e) && !document.querySelector('[role=dialog],[role=alertdialog]')) {
-        const view = VIEWS.find((v) => v.key === e.key)
-        if (view) goView(view.id, peekRoute().screen)
+        const place = PLACES.find((p) => p.key === e.key)
+        if (place) goPlace(place.id, peekRoute().screen)
         else if (e.key === 'z') void undoLast()
         else if (e.key === 'n' || e.key === 'N') {
           e.preventDefault()

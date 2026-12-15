@@ -1,18 +1,18 @@
-// side navigation: 창 전체 높이. 맨 위 창 단추 자리(macOS) → Explorer 묶음 → 맨 아래 workspace · 도움말 · 설정.
+// side navigation: 창 전체 높이. 맨 위 창 단추 자리(macOS) → 오늘 → Explorer 묶음 → Extensions 묶음 → 맨 아래 workspace · 도움말 · 설정.
 import { cn, ErrorLine, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, SidebarItem, SidebarSection } from '@tting-os/ui'
-import { ChevronsUpDown, CircleHelp, ListChecks, Mail, NotebookPen, Plus, Puzzle, Settings, Users, Waypoints, Zap } from 'lucide-react'
+import { ChevronsUpDown, CircleHelp, ListChecks, Mail, NotebookPen, Plus, Puzzle, Settings, Sun, Users, Waypoints, Zap } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'
 import { shellAction } from './actions'
 import { useLatest } from './data'
 import { go, type Route, type ScreenId } from './nav'
-import { EXPLORER_HOME, EXPLORER_SCREENS } from './views'
+import { EXPLORER_HOME, SIDE_EXPLORER, SIDE_EXTENSIONS } from './views'
 import { setWorkspace, setWorkspaces, useWorkspace, useWorkspaces } from './workspace'
 
-/** Explorer 묶음: 맨 위 「할 일」은 heading 의 「할 일」 탭과 같은 화면이다 */
-const ITEMS = ['tasks', ...EXPLORER_SCREENS] as const
+type Item = 'today' | (typeof SIDE_EXPLORER)[number] | (typeof SIDE_EXTENSIONS)[number]
 
-const ICONS: Record<(typeof ITEMS)[number], React.ReactNode> = {
+const ICONS: Record<Item, React.ReactNode> = {
+  today: <Sun />,
   tasks: <ListChecks />,
   note: <NotebookPen />,
   mail: <Mail />,
@@ -28,10 +28,16 @@ const SAME_ITEM: Partial<Record<ScreenId, ScreenId>> = { market: 'plugins' }
 export function Sidebar({ route, counts, windowButtons }: { route: Route; counts: Partial<Record<ScreenId, number>>; windowButtons: boolean }) {
   const t = useT()
   const at = SAME_ITEM[route.screen] ?? route.screen
+  const item = (s: Item) => (
+    <SidebarItem key={s} icon={ICONS[s]} active={at === s} count={counts[s]} onClick={() => go({ screen: s })} data-testid={`nav-${s}`}>
+      {t(`shell.nav_${s}`)}
+    </SidebarItem>
+  )
   return (
     <nav aria-label={t('shell.nav.label')} data-tour="side-nav" className="flex h-full w-nav shrink-0 flex-col border-r border-line bg-sidebar">
       <div data-window-buttons={windowButtons || undefined} className={cn('app-drag shrink-0', windowButtons ? 'h-heading' : 'h-2')} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
+        <SidebarSection>{item('today')}</SidebarSection>
         <SidebarSection
           title={
             <button
@@ -45,11 +51,10 @@ export function Sidebar({ route, counts, windowButtons }: { route: Route; counts
             </button>
           }
         >
-          {ITEMS.map((s) => (
-            <SidebarItem key={s} icon={ICONS[s]} active={at === s} count={counts[s]} onClick={() => go({ screen: s })}>
-              {t(`shell.nav_${s}`)}
-            </SidebarItem>
-          ))}
+          {SIDE_EXPLORER.map(item)}
+        </SidebarSection>
+        <SidebarSection title={<span data-testid="nav-extensions">{t('shell.nav_extensions')}</span>}>
+          {SIDE_EXTENSIONS.map(item)}
           <PluginMenus route={route} />
         </SidebarSection>
       </div>

@@ -43,6 +43,7 @@
     "plugins.version_line",
     "plugins.category.communication",
     "shell.nav_plugins",
+    "shell.nav_extensions",
     "settings.menu.plugins",
     "market.title",
     "market.signed_in_as",

@@ -164,7 +164,7 @@
   "account.mcp_url": "tting MCP 주소",
   "account.mcp_url_hint": "로그인과 tting 실행이 이 주소를 써요. 바꾸면 다시 로그인해 주세요.",
   "general.tour": "첫 실행 튜토리얼",
-  "general.tour_hint": "탭 넷 · Explorer · 검색 · 설정을 다시 안내해요.",
+  "general.tour_hint": "오늘 · 탭 · 사이드바 · 검색 · 설정을 다시 안내해요.",
   "connections.login_password": "아이디 · 비밀번호",
   "connections.api_key": "API 키",
   "connections.login_hint": "넣은 값으로 한 번 접속해 사람을 확인한 뒤 이 컴퓨터에만 암호화해 둡니다.",
