@@ -131,5 +131,7 @@
   "scope.memory_write": "Vérifier la mémoire",
   "scope.people_read": "Voir les personnes",
   "scope.people_write": "Modifier les groupes de personnes",
-  "scope.models_read": "Voir les modèles et rôles"
+  "scope.models_read": "Voir les modèles et rôles",
+  "scope.note_purge": "Supprimer définitivement des pages",
+  "scope.note_empty_trash": "Vider la corbeille des notes"
 }

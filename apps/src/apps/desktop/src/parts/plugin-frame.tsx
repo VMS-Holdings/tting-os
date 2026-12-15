@@ -35,7 +35,7 @@ const clip = (v: unknown, n = LABEL_MAX) => String(v ?? '').slice(0, n)
 const MAX_DROP_FILES = 20
 
 /** 셸이 확인한 뒤에만 보내는 지우기 동작 */
-const CONFIRM: Partial<Record<string, MsgKey>> = { 'app.delete': 'tasks.delete_title' }
+const CONFIRM: Partial<Record<string, MsgKey>> = { 'app.delete': 'tasks.delete_title', 'note.purge': 'note.purge_title', 'note.empty_trash': 'note.empty_trash_title' }
 
 function menuItems(v: unknown): MenuEntry[] {
   if (!Array.isArray(v)) return []

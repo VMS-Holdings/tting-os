@@ -5,7 +5,6 @@ import DocsScreen from './docs/DocsScreen'
 import GraphScreen from './graph/GraphScreen'
 import HelpScreen from './help/HelpScreen'
 import MarketScreen from './market/MarketScreen'
-import NoteScreen from './note/NoteScreen'
 import PluginScreen from './plugins/PluginScreen'
 import PluginsScreen from './plugins/PluginsScreen'
 import { slotScreen } from './plugins/ScreenSlot'
@@ -17,7 +16,7 @@ import TriggerScreen from './trigger/TriggerScreen'
 export const SCREENS: Record<Exclude<ScreenId, 'settings'>, React.ComponentType<ScreenProps>> = {
   today: slotScreen('today.view'),
   tasks: TasksScreen,
-  note: NoteScreen,
+  note: slotScreen('note.view'),
   rooms: RoomsScreen,
   graph: GraphScreen,
   trigger: TriggerScreen,

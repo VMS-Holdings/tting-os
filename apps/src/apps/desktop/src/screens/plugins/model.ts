@@ -59,13 +59,13 @@ export function slotTabs(v: PluginViews | undefined): { tab: PluginView; base: P
 
 /** 범위 → 열리는 앱 RPC (서버 access::SCOPES 와 같다, 시험이 맞춰 본다) */
 export const SCOPE_METHODS: Record<string, readonly string[]> = {
-  'tasks:read': ['workspaces.list', 'projects.list', 'app.tasks', 'app.item', 'app.today', 'app.search', 'app.scrum'],
+  'tasks:read': ['workspaces.list', 'projects.list', 'app.tasks', 'app.item', 'app.today', 'app.search', 'app.scrum', 'app.memos', 'app.notes'],
   'tasks:write': ['app.capture', 'app.update', 'app.move', 'app.decide', 'app.undo', 'app.merge', 'app.scrum_save'],
   'runs:read': ['runs.list'],
   'chat:read': ['chat.rooms', 'chat.room', 'chat.messages'],
   'chat:write': ['chat.create', 'chat.stop', 'chat.set_model', 'chat.set_done'],
-  'notes:read': ['note.tree', 'note.get'],
-  'notes:write': ['note.create', 'note.save'],
+  'notes:read': ['note.tree', 'note.get', 'note.trash', 'note.image', 'vault.list'],
+  'notes:write': ['note.create', 'note.save', 'note.move', 'note.delete', 'note.restore', 'note.add_image'],
   'memory:read': ['knowledge.search', 'knowledge.graph', 'knowledge.node', 'knowledge.health', 'knowledge.pending', 'knowledge.check_duplicate', 'knowledge.judge_duplicate'],
   'memory:write': ['knowledge.review', 'knowledge.resolve', 'knowledge.refresh'],
   'people:read': ['app.people', 'app.timeline', 'app.connections'],
@@ -74,7 +74,7 @@ export const SCOPE_METHODS: Record<string, readonly string[]> = {
 }
 
 /** 사람이 누르는 동작: 범위 이름이 곧 RPC (서버 access::ACTIONS) */
-export const ACTION_SCOPES: readonly string[] = ['app.finish', 'app.delete', 'runs.start', 'outputs.release', 'chat.send']
+export const ACTION_SCOPES: readonly string[] = ['app.finish', 'app.delete', 'runs.start', 'outputs.release', 'chat.send', 'note.purge', 'note.empty_trash']
 
 /** 선언한 범위로 부를 수 있는 RPC */
 export function openMethods(scopes: readonly string[]): Set<string> {
@@ -94,7 +94,9 @@ export function eventScope(kind: string, scope: string | undefined): string | nu
       return 'tasks:read'
     case 'runs':
       return 'runs:read'
+    case 'note':
     case 'notes':
+    case 'vaults':
       return 'notes:read'
     case 'people':
       return 'people:read'

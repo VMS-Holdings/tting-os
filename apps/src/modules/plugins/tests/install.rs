@@ -688,6 +688,7 @@ async fn builtin_window_draws_through_the_same_view_and_host_call_path() {
         "app.people",
         "knowledge.pending",
         "chat.send",
+        "note.purge",
     ] {
         rpc.on(
             m,
@@ -766,6 +767,8 @@ async fn builtin_window_draws_through_the_same_view_and_host_call_path() {
     );
     assert!(call("chat.send", Origin::Screen).await.is_ok());
     assert!(call("chat.send", Origin::Process).await.is_err());
+    assert!(call("note.purge", Origin::Screen).await.is_ok());
+    assert!(call("note.purge", Origin::Process).await.is_err());
     let frame = f.svc.frame("window", Some("today")).await.unwrap();
     assert!(
         frame["scopes"]
