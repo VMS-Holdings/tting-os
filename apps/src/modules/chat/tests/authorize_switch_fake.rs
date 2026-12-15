@@ -184,7 +184,7 @@ async fn authorize_reconnects(tmp: &Path) {
         .unwrap();
     assert_eq!(out.result["reconnect"], false);
     assert!(
-        reg.call("authorize", json!({"source": "jira"}), tc.clone())
+        reg.call("authorize", json!({"source": "dropbox"}), tc.clone())
             .await
             .is_err()
     );

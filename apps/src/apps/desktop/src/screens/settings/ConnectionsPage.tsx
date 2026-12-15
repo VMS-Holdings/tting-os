@@ -1,4 +1,4 @@
-// 설정 → 연결: 서드파티 MCP 계정. 토큰은 화면에 오지 않고, 내 앱 시크릿은 쓰기만 한다.
+// 설정 → 연결: 연결한 것(이름 · 계정 · 쓰기)과 붙을 수 있는 서비스. 토큰 · 비밀번호는 화면에 오지 않는다.
 import * as React from 'react'
 import {
   AlertDialog,
@@ -7,6 +7,7 @@ import {
   Dialog,
   DialogContent,
   Dot,
+  EmptyState,
   ErrorLine,
   Field,
   IconButton,
@@ -19,32 +20,37 @@ import {
   Switch,
   toast,
 } from '@tting-os/ui'
-import { MoreHorizontal, Plus } from 'lucide-react'
+import { Cable, MoreHorizontal, Plus } from 'lucide-react'
 import { fixtureMode, openUrl } from '../../api'
-import type { ConnectedAccount, ConnectionProvider, ConnectOutcome, LoginKind } from '../../api-types'
+import type { AccountConnection, Cap, ConnectedAccount, ConnectionProvider, ConnectOutcome } from '../../api-types'
 import { tKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
-import { SettingsPage, SettingsRow, SettingsSection } from './parts'
+import { ConnectDialog, type ConnectTarget, NameFields } from './ConnectDialog'
+import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { useSetter } from './useSettings'
 
 const MCP_URL_EXAMPLE = 'https://mcp.example.com/mcp'
-const SERVER_EXAMPLE = 'https://caldav.example.com'
+const WRITE_CAPS: readonly Cap[] = ['write', 'cal_write']
 
 type Device = Extract<ConnectOutcome, { kind: 'device' }>
-type LoginTarget = { provider: ConnectionProvider; kind: LoginKind; account?: ConnectedAccount }
-
-const isLogin = (a: ConnectedAccount) => a.method === 'password' || a.method === 'api_key'
 
 export function ConnectionsPage() {
   const t = useT()
+  const catalog = useLatest('accounts.catalog', {}, { scopes: ['accounts'] })
   const list = useLatest('accounts.list', {}, { scopes: ['accounts'] })
   const settings = useSetter()
-  const [myApp, setMyApp] = React.useState<ConnectionProvider | null>(null)
+  const [target, setTarget] = React.useState<ConnectTarget | null>(null)
   const [custom, setCustom] = React.useState(false)
   const [device, setDevice] = React.useState<Device | null>(null)
-  const [del, setDel] = React.useState<ConnectedAccount | null>(null)
-  const [login, setLogin] = React.useState<LoginTarget | null>(null)
-  const data = list.data
+  const [del, setDel] = React.useState<AccountConnection | null>(null)
+  const [rename, setRename] = React.useState<AccountConnection | null>(null)
+  const providers = catalog.data?.items ?? []
+  const items = list.data?.items ?? []
+  const error = catalog.error ?? list.error
+  const reload = () => {
+    catalog.reload()
+    list.reload()
+  }
 
   const handle = async (o: ConnectOutcome | undefined, p?: ConnectionProvider) => {
     if (!o) return
@@ -54,25 +60,19 @@ export function ConnectionsPage() {
     } else if (o.kind === 'device') {
       setDevice(o)
       if (!fixtureMode) await openUrl(o.verification_uri)
-    } else if (o.options[0] === 'my_app' && p) {
-      setMyApp(p)
-      toast(t('settings.connections.needs_my_app', { provider: tKey(p.name_key) }), { level: 'info' })
-    } else if (p?.logins.some((l) => l.kind === 'api_key')) {
-      setLogin({ provider: p, kind: 'api_key' })
-    } else {
-      toast(t('settings.connections.api_key_only', { provider: p ? tKey(p.name_key) : o.provider }), { level: 'warn' })
+    } else if (o.kind === 'manual') {
+      toast(t('settings.connections.needs_my_app', { provider: p ? tKey(p.name_key) : o.provider }), { level: 'warn' })
     }
-    list.reload()
+    reload()
   }
 
-  const connect = async (p: ConnectionProvider, account?: string) =>
-    handle(await act('accounts.connect', account ? { provider: p.id, account } : { provider: p.id }), p)
-
-  const reconnect = async (a: ConnectedAccount) => {
-    const p = data?.providers.find((x) => x.id === a.provider)
-    if (p && isLogin(a)) return setLogin({ provider: p, kind: a.method === 'password' ? 'password' : 'api_key', account: a })
-    if (p) return connect(p, a.name)
-    if (a.mcp_url) return handle(await act('accounts.add_custom_mcp', { url: a.mcp_url }))
+  const reconnect = async (c: AccountConnection) => {
+    const p = providers.find((x) => x.id === c.provider)
+    const oauth = p?.setups.find((s) => s.id === c.setup)?.auth === 'oauth'
+    if (p && (!oauth || c.method === 'my_app')) return setTarget({ provider: p, connection: c })
+    if (p) return handle(await act('accounts.connect', { provider: p.id, setup: 'oauth', connection: c.key }), p)
+    const url = c.accounts[0]?.mcp_url
+    if (url) return handle(await act('accounts.add_custom_mcp', { url, connection: c.key }))
   }
 
   const setWrite = async (a: ConnectedAccount, enabled: boolean) => {
@@ -82,72 +82,66 @@ export function ConnectionsPage() {
   }
 
   const setShared = async (on: boolean) => {
-    if (await settings.set('tting.shared_oauth', on)) list.reload()
+    if (await settings.set('tting.shared_oauth', on)) catalog.reload()
   }
-
-  const rows = (a: ConnectedAccount) => (
-    <AccountRow key={a.name} account={a} onReconnect={() => void reconnect(a)} onWrite={(v) => void setWrite(a, v)} onRemove={() => setDel(a)} />
-  )
 
   return (
     <SettingsPage title={t('settings.menu.connections')} description={t('settings.menu_desc.connections')}>
-      {list.error && !data ? (
-        <ErrorLine onRetry={list.reload} retryLabel={t('common.retry')}>
-          {list.error}
+      {error && !(catalog.data && list.data) ? (
+        <ErrorLine onRetry={reload} retryLabel={t('common.retry')}>
+          {error}
         </ErrorLine>
       ) : null}
-      <SettingsSection title={t('settings.connections.services')}>
-        {(data?.providers ?? []).map((p) => (
-          <React.Fragment key={p.id}>
-            <SettingsRow label={tKey(p.name_key)} hint={tKey(`settings.connections.desc.${p.id}`)}>
-              <ConnectedState accounts={p.accounts} />
-              {p.oauth || p.logins[0] ? (
-                <Button size="sm" variant="secondary" onClick={() => (p.oauth ? void connect(p) : setLogin({ provider: p, kind: p.logins[0]!.kind }))}>
-                  {p.accounts.length ? t('settings.connections.add_account') : t('settings.connections.connect')}
-                </Button>
-              ) : null}
-              <Menu>
-                <MenuTrigger asChild>
-                  <IconButton label={t('common.menu')} noTooltip>
-                    <MoreHorizontal />
-                  </IconButton>
-                </MenuTrigger>
-                <MenuContent>
-                  {p.oauth ? <MenuItem onSelect={() => setMyApp(p)}>{t('settings.connections.my_app')}</MenuItem> : null}
-                  {p.logins.map((l) => (
-                    <MenuItem key={l.kind} onSelect={() => setLogin({ provider: p, kind: l.kind })}>
-                      {l.kind === 'password' ? t('settings.connections.login_password') : t('settings.connections.api_key')}
-                    </MenuItem>
-                  ))}
-                </MenuContent>
-              </Menu>
-            </SettingsRow>
-            {p.accounts.map(rows)}
-          </React.Fragment>
+      <SettingsSection title={t('settings.connections.connected')} description={t('settings.connections.connected_hint')}>
+        {list.data && items.length === 0 ? (
+          <SettingsBlock>
+            <EmptyState icon={<Cable />} title={t('settings.connections.none')} />
+          </SettingsBlock>
+        ) : null}
+        {items.map((c) => (
+          <ConnectionRow
+            key={c.key}
+            connection={c}
+            provider={providers.find((p) => p.id === c.provider)}
+            onReconnect={() => void reconnect(c)}
+            onRename={() => setRename(c)}
+            onWrite={(a, on) => void setWrite(a, on)}
+            onRemove={() => setDel(c)}
+          />
         ))}
       </SettingsSection>
 
-      <SettingsSection title={t('settings.connections.custom')}>
-        <SettingsRow label={t('settings.connections.add_custom')} hint={t('settings.connections.custom_hint')}>
+      <SettingsSection title={t('settings.connections.services')}>
+        {providers.map((p) => (
+          <SettingsRow key={p.id} label={tKey(p.name_key)} hint={tKey(`settings.connections.desc.${p.id}`)}>
+            <Button size="sm" variant="secondary" onClick={() => setTarget({ provider: p })}>
+              {items.some((c) => c.provider === p.id) ? t('settings.connections.add_account') : t('settings.connections.connect')}
+            </Button>
+          </SettingsRow>
+        ))}
+        <SettingsRow label={t('settings.connections.custom')} hint={t('settings.connections.custom_hint')}>
           <Button size="sm" variant="secondary" onClick={() => setCustom(true)}>
             <Plus />
             {t('settings.connections.add_custom')}
           </Button>
         </SettingsRow>
-        {(data?.custom.accounts ?? []).map(rows)}
       </SettingsSection>
 
       <SettingsSection title={t('settings.connections.options')}>
         <SettingsRow htmlFor="shared-oauth" label={t('settings.connections.shared_oauth')} hint={t('settings.connections.shared_oauth_hint')}>
-          <Switch id="shared-oauth" checked={data?.shared_oauth ?? true} disabled={!settings.data} onCheckedChange={(v) => void setShared(v)} />
-        </SettingsRow>
-        <SettingsRow label={t('settings.connections.redirect_uri')} hint={t('settings.connections.redirect_uri_hint')}>
-          <span className="font-mono text-meta text-ink2">{data?.redirect_uri}</span>
+          <Switch id="shared-oauth" checked={catalog.data?.shared_oauth ?? true} disabled={!settings.data} onCheckedChange={(v) => void setShared(v)} />
         </SettingsRow>
       </SettingsSection>
 
-      {login ? <LoginDialog target={login} onClose={() => setLogin(null)} onSaved={list.reload} /> : null}
-      {myApp ? <MyAppDialog provider={myApp} redirectUri={data?.redirect_uri ?? ''} onClose={() => setMyApp(null)} onSaved={() => void connect(myApp)} /> : null}
+      {target ? (
+        <ConnectDialog
+          target={target}
+          redirectUri={catalog.data?.redirect_uri ?? ''}
+          onClose={() => setTarget(null)}
+          onOutcome={(o) => void handle(o, target.provider)}
+        />
+      ) : null}
+      {rename ? <RenameDialog connection={rename} onClose={() => setRename(null)} onSaved={list.reload} /> : null}
       {custom ? (
         <CustomDialog
           onClose={() => setCustom(false)}
@@ -161,16 +155,16 @@ export function ConnectionsPage() {
       <AlertDialog
         open={!!del}
         onOpenChange={(o) => !o && setDel(null)}
-        title={t('settings.connections.remove_title', { name: del?.identity ?? del?.name ?? '' })}
+        title={t('settings.connections.remove_title', { name: del?.name ?? '' })}
         description={t('settings.connections.remove_body')}
         confirmLabel={t('settings.connections.remove')}
         cancelLabel={t('common.cancel')}
         danger
         onConfirm={() =>
           del &&
-          void act('accounts.remove', { account: del.name }).then((r) => {
-            if (r) toast(t('settings.connections.removed', { name: del.identity ?? del.name }), { level: 'ok' })
-            list.reload()
+          void act('accounts.remove', { connection: del.key }).then((r) => {
+            if (r) toast(t('settings.connections.removed', { name: del.name }), { level: 'ok' })
+            reload()
           })
         }
       />
@@ -178,200 +172,115 @@ export function ConnectionsPage() {
   )
 }
 
-function ConnectedState({ accounts }: { accounts: ConnectedAccount[] }) {
-  const t = useT()
-  if (accounts.length === 0) {
-    return (
-      <span className="flex items-center gap-1.5 text-meta text-ink2">
-        <Dot tone="idle" />
-        {t('settings.connections.not_connected')}
-      </span>
-    )
-  }
-  const bad = accounts.some((a) => a.status !== 'connected')
-  return (
-    <span className="flex items-center gap-1.5 text-meta text-ink2">
-      <Dot tone={bad ? 'warn' : 'ok'} />
-      {t('settings.connections.connected_count', { count: accounts.length })}
-    </span>
-  )
-}
-
-function AccountRow({
-  account: a,
+function ConnectionRow({
+  connection: c,
+  provider: p,
   onReconnect,
+  onRename,
   onWrite,
   onRemove,
 }: {
-  account: ConnectedAccount
+  connection: AccountConnection
+  provider: ConnectionProvider | undefined
   onReconnect: () => void
-  onWrite: (on: boolean) => void
+  onRename: () => void
+  onWrite: (a: ConnectedAccount, on: boolean) => void
   onRemove: () => void
 }) {
   const t = useT()
-  const stale = a.status !== 'connected'
+  const provider = p ? tKey(p.name_key) : t('server.provider.custom')
+  const stale = c.status !== 'connected'
+  const login = !!p && p.setups.find((s) => s.id === c.setup)?.auth !== 'oauth'
+  const again = login ? t('settings.connections.change_login') : t('settings.connections.reconnect')
   return (
-    <div className="flex items-center justify-between gap-4 py-2.5 pr-4 pl-8">
-      <div className="flex min-w-0 items-center gap-2">
-        <Dot tone={stale ? 'warn' : 'ok'} />
-        <span className="truncate text-body text-ink">{a.identity ?? a.name}</span>
-        <span className="truncate font-mono text-meta text-ink2">{a.name}</span>
-        {a.method === 'password' ? <Badge tone="outline">{t('settings.connections.login_password')}</Badge> : null}
-        {a.method === 'api_key' ? <Badge tone="outline">{t('settings.connections.api_key')}</Badge> : null}
-        {stale ? <Badge tone="warn">{tKey(`settings.connections.status_${a.status}`)}</Badge> : null}
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {stale ? (
-          <Button size="sm" variant="accent" onClick={onReconnect}>
-            {isLogin(a) ? t('settings.connections.change_login') : t('settings.connections.reconnect')}
-          </Button>
-        ) : null}
-        <label className="flex items-center gap-2 text-meta text-ink2" htmlFor={`write-${a.name}`}>
-          {t('settings.connections.write')}
-          <Switch id={`write-${a.name}`} checked={a.write} disabled={stale} onCheckedChange={onWrite} />
+    <SettingsRow
+      leading={<Dot tone={stale ? 'warn' : 'ok'} />}
+      label={
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-medium">{c.name}</span>
+          {provider !== c.name ? <Badge tone="outline">{provider}</Badge> : null}
+          {stale ? <Badge tone="warn">{tKey(`settings.connections.status_${c.status}`)}</Badge> : null}
+        </span>
+      }
+      hint={[c.identity, c.note].filter(Boolean).join(' — ')}
+      below={
+        <div className="flex flex-col gap-1.5 pl-5">
+          {c.accounts.map((a) => (
+            <AccountLine key={a.name} account={a} disabled={stale} onWrite={(on) => onWrite(a, on)} />
+          ))}
+        </div>
+      }
+    >
+      {stale ? (
+        <Button size="sm" variant="accent" onClick={onReconnect}>
+          {again}
+        </Button>
+      ) : null}
+      <Menu>
+        <MenuTrigger asChild>
+          <IconButton label={t('common.menu')} noTooltip>
+            <MoreHorizontal />
+          </IconButton>
+        </MenuTrigger>
+        <MenuContent>
+          <MenuItem onSelect={onRename}>{t('settings.connections.rename')}</MenuItem>
+          <MenuItem onSelect={onReconnect}>{again}</MenuItem>
+          <MenuSeparator />
+          <MenuItem danger onSelect={onRemove}>
+            {t('settings.connections.remove')}
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+    </SettingsRow>
+  )
+}
+
+/** 이 연결로 할 수 있는 일 한 줄. 쓰기는 계정마다 켠다 */
+function AccountLine({ account: a, disabled, onWrite }: { account: ConnectedAccount; disabled: boolean; onWrite: (on: boolean) => void }) {
+  const write = a.caps.find((c) => WRITE_CAPS.includes(c))
+  const reads = a.caps.filter((c) => !WRITE_CAPS.includes(c))
+  return (
+    <div className="flex min-h-6 items-center justify-between gap-4 text-meta text-ink2">
+      <span className="truncate">
+        {reads.map((c) => tKey(`settings.connections.cap.${c}`)).join(' · ')}
+        {a.server ? <span className="ml-2 font-mono text-ink2">{a.server}</span> : null}
+      </span>
+      {write ? (
+        <label className="flex shrink-0 items-center gap-2" htmlFor={`write-${a.name}`}>
+          {tKey(`settings.connections.cap.${write}`)}
+          <Switch id={`write-${a.name}`} checked={a.write} disabled={disabled} onCheckedChange={onWrite} />
         </label>
-        <Menu>
-          <MenuTrigger asChild>
-            <IconButton label={t('common.menu')} noTooltip>
-              <MoreHorizontal />
-            </IconButton>
-          </MenuTrigger>
-          <MenuContent>
-            <MenuItem onSelect={onReconnect}>{isLogin(a) ? t('settings.connections.change_login') : t('settings.connections.reconnect')}</MenuItem>
-            <MenuSeparator />
-            <MenuItem danger onSelect={onRemove}>
-              {t('settings.connections.remove')}
-            </MenuItem>
-          </MenuContent>
-        </Menu>
-      </div>
+      ) : null}
     </div>
   )
 }
 
-function MyAppDialog({ provider: p, redirectUri, onClose, onSaved }: { provider: ConnectionProvider; redirectUri: string; onClose: () => void; onSaved: () => void }) {
+function RenameDialog({ connection: c, onClose, onSaved }: { connection: AccountConnection; onClose: () => void; onSaved: () => void }) {
   const t = useT()
-  const [clientId, setClientId] = React.useState(p.my_app?.client_id ?? '')
-  const [secret, setSecret] = React.useState('')
+  const [name, setName] = React.useState(c.name)
+  const [note, setNote] = React.useState(c.note ?? '')
   const save = async () => {
-    const r = await act('accounts.set_my_app', secret.trim() ? { provider: p.id, client_id: clientId.trim(), secret } : { provider: p.id, client_id: clientId.trim() })
-    if (!r) return
-    toast(t('settings.connections.my_app_saved', { provider: tKey(p.name_key) }), { level: 'ok' })
+    if (!(await act('accounts.rename', { connection: c.key, name: name.trim(), note }))) return
     onClose()
     onSaved()
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        title={t('settings.connections.my_app_title', { provider: tKey(p.name_key) })}
-        description={t('settings.connections.my_app_hint', { redirect: redirectUri })}
+        title={t('settings.connections.rename_title')}
         closeLabel={t('common.close')}
         width="sm"
         footer={
           <>
             <Button onClick={onClose}>{t('common.cancel')}</Button>
-            <Button variant="primary" disabled={!clientId.trim()} onClick={() => void save()}>
-              {t('settings.connections.save_and_connect')}
+            <Button variant="primary" disabled={!name.trim()} onClick={() => void save()}>
+              {t('common.save')}
             </Button>
           </>
         }
       >
-        <div className="flex flex-col gap-3">
-          {p.my_app_note_key ? <p className="text-sub text-ink2">{tKey(p.my_app_note_key)}</p> : null}
-          {p.my_app_url ? (
-            <div>
-              <Button onClick={() => void openUrl(p.my_app_url!)}>{t('settings.connections.my_app_open')}</Button>
-            </div>
-          ) : null}
-          <Field label={t('settings.connections.client_id')} htmlFor="my-app-id">
-            <Input id="my-app-id" autoComplete="off" value={clientId} onChange={(e) => setClientId(e.target.value)} />
-          </Field>
-          <Field
-            label={t('settings.connections.client_secret')}
-            htmlFor="my-app-secret"
-            hint={p.my_app?.secret_set ? t('settings.connections.secret_set') : t('settings.connections.client_secret_hint')}
-          >
-            <Input id="my-app-secret" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />
-          </Field>
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function LoginDialog({ target, onClose, onSaved }: { target: LoginTarget; onClose: () => void; onSaved: () => void }) {
-  const t = useT()
-  const { provider: p, kind, account } = target
-  const spec = p.logins.find((l) => l.kind === kind)
-  const [username, setUsername] = React.useState(account?.username ?? '')
-  const [secret, setSecret] = React.useState('')
-  const [server, setServer] = React.useState(account?.server ?? '')
-  const [busy, setBusy] = React.useState(false)
-  const password = kind === 'password'
-  const needsServer = !!spec?.custom_server && spec.endpoints.some((e) => !e.server) && !account?.server
-  const ready = !!secret.trim() && (!password || !!username.trim()) && (!needsServer || !!server.trim())
-  const name = tKey(p.name_key)
-  const save = async () => {
-    setBusy(true)
-    const r = await act('accounts.set_login', {
-      provider: p.id,
-      kind,
-      secret,
-      ...(password ? { username: username.trim() } : {}),
-      ...(spec?.custom_server && server.trim() ? { server: server.trim() } : {}),
-      ...(account ? { account: account.name } : {}),
-    })
-    setBusy(false)
-    if (!r) return
-    toast(t('settings.connections.login_saved', { provider: name, identity: r.identity }), { level: 'ok' })
-    onClose()
-    onSaved()
-  }
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        title={password ? t('settings.connections.login_title_password', { provider: name }) : t('settings.connections.login_title_api_key', { provider: name })}
-        description={t('settings.connections.login_hint')}
-        closeLabel={t('common.close')}
-        width="sm"
-        footer={
-          <>
-            <Button onClick={onClose}>{t('common.cancel')}</Button>
-            <Button variant="primary" disabled={busy || !ready} onClick={() => void save()}>
-              {t('settings.connections.login_save')}
-            </Button>
-          </>
-        }
-      >
-        <div className="flex flex-col gap-3">
-          {spec?.note_key ? <p className="text-sub text-ink2">{tKey(spec.note_key)}</p> : null}
-          {password ? (
-            <Field label={t('settings.connections.username')} htmlFor="login-username">
-              <Input id="login-username" autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value)} />
-            </Field>
-          ) : null}
-          <Field
-            label={password ? t('settings.connections.password') : t('settings.connections.api_key')}
-            htmlFor="login-secret"
-            hint={account ? t('settings.connections.secret_set') : undefined}
-          >
-            <Input id="login-secret" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />
-          </Field>
-          {spec?.custom_server ? (
-            <Field
-              label={t('settings.connections.server')}
-              htmlFor="login-server"
-              hint={needsServer ? t('settings.connections.server_required_hint') : t('settings.connections.server_hint')}
-            >
-              <Input
-                id="login-server"
-                autoComplete="off"
-                value={server}
-                onChange={(e) => setServer(e.target.value)}
-                placeholder={needsServer ? SERVER_EXAMPLE : spec.endpoints.map((e) => e.server).filter(Boolean).join(' · ')}
-              />
-            </Field>
-          ) : null}
+        <div className="flex flex-col gap-4">
+          <NameFields name={name} note={note} onName={setName} onNote={setNote} />
         </div>
       </DialogContent>
     </Dialog>
@@ -381,10 +290,12 @@ function LoginDialog({ target, onClose, onSaved }: { target: LoginTarget; onClos
 function CustomDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (o: ConnectOutcome) => void }) {
   const t = useT()
   const [url, setUrl] = React.useState('')
+  const [name, setName] = React.useState('')
+  const [note, setNote] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const add = async () => {
     setBusy(true)
-    const r = await act('accounts.add_custom_mcp', { url: url.trim() })
+    const r = await act('accounts.add_custom_mcp', { url: url.trim(), name: name.trim(), note: note.trim() })
     setBusy(false)
     if (r) onAdded(r)
   }
@@ -404,9 +315,12 @@ function CustomDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (o: 
           </>
         }
       >
-        <Field label={t('settings.connections.mcp_url')} htmlFor="custom-mcp-url">
-          <Input id="custom-mcp-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={MCP_URL_EXAMPLE} />
-        </Field>
+        <div className="flex flex-col gap-4">
+          <Field label={t('settings.connections.mcp_url')} htmlFor="custom-mcp-url">
+            <Input id="custom-mcp-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={MCP_URL_EXAMPLE} />
+          </Field>
+          <NameFields name={name} note={note} onName={setName} onNote={setNote} />
+        </div>
       </DialogContent>
     </Dialog>
   )

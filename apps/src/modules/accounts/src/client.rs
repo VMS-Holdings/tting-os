@@ -7,11 +7,12 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::json;
 use tting_os_base::{AppError, AppResult};
+use tting_os_config::Config;
 use tting_os_secrets::{SecretStore, SecretString};
 use tting_os_server_kit::{AgentClient, INTERNAL_PATH};
 
 use crate::oauth::check_resource;
-use crate::store;
+use crate::store::{self, Owner};
 
 pub const NOT_CONNECTED: &str = "server.error.account_not_connected";
 pub const NEEDS_REAUTH: &str = "server.error.account_needs_reauth";
@@ -46,10 +47,11 @@ pub trait Tokens: Send + Sync {
 }
 
 pub fn not_connected(account: &str) -> AppError {
-    AppError::not_found(format!(
-        "no token in the secret store: `accounts/{account}/oauth` or `accounts/{account}/token`"
-    ))
-    .keyed(NOT_CONNECTED, "account", account)
+    AppError::not_found(format!("{account}: not connected")).keyed(
+        NOT_CONNECTED,
+        "account",
+        account,
+    )
 }
 
 pub fn needs_reauth(account: &str) -> AppError {
@@ -63,10 +65,11 @@ pub fn needs_reauth(account: &str) -> AppError {
 /// 키 저장소를 읽기만 한다. 만료됐거나 다시 인가해야 하면 실패.
 pub async fn read_only(
     secrets: &dyn SecretStore,
-    account: &str,
+    owner: &Owner,
     resource: Option<&str>,
 ) -> AppResult<String> {
-    if let Some(b) = store::load_bundle(secrets, account).await? {
+    let account = owner.label.as_str();
+    if let Some(b) = store::load_bundle(secrets, owner).await? {
         check_resource(&b, resource)?;
         if b.needs_reauth {
             return Err(needs_reauth(account));
@@ -79,7 +82,7 @@ pub async fn read_only(
         }
         return Ok(b.access_token);
     }
-    match store::load_plain(secrets, account).await? {
+    match store::load_token(secrets, owner).await? {
         Some(t) => Ok(t.expose().to_string()),
         None => Err(not_connected(account)),
     }
@@ -87,7 +90,7 @@ pub async fn read_only(
 
 /// 앱 서버 `accounts.access_token` 을 부른다. `fallback` 을 준 쪽(CLI)만 앱 서버가 꺼져 있을 때 [`read_only`].
 pub struct AppServerTokens {
-    fallback: Option<Arc<dyn SecretStore>>,
+    fallback: Option<(Arc<dyn SecretStore>, Config)>,
     app: AgentClient,
 }
 
@@ -101,8 +104,8 @@ impl AppServerTokens {
         }
     }
 
-    pub fn fallback(mut self, secrets: Arc<dyn SecretStore>) -> Self {
-        self.fallback = Some(secrets);
+    pub fn fallback(mut self, secrets: Arc<dyn SecretStore>, cfg: Config) -> Self {
+        self.fallback = Some((secrets, cfg));
         self
     }
 }
@@ -113,7 +116,7 @@ impl Tokens for AppServerTokens {
         let args = json!({"account": account, "resource": resource});
         let Some(v) = self.app.call_if_up("accounts.access_token", args).await? else {
             return match &self.fallback {
-                Some(s) => read_only(s.as_ref(), account, resource).await,
+                Some((s, cfg)) => read_only(s.as_ref(), &Owner::of(cfg, account), resource).await,
                 None => Err(AppError::unavailable(
                     "app server is not running to hand out account tokens",
                 )),
@@ -129,7 +132,7 @@ impl Tokens for AppServerTokens {
         let args = json!({"account": account});
         let Some(v) = self.app.call_if_up("accounts.password", args).await? else {
             return match &self.fallback {
-                Some(s) => store::load_password(s.as_ref(), account)
+                Some((s, cfg)) => store::load_password(s.as_ref(), &Owner::of(cfg, account))
                     .await?
                     .ok_or_else(|| not_connected(account)),
                 None => Err(AppError::unavailable(
@@ -160,16 +163,23 @@ mod tests {
     async fn read_only_never_renews() {
         let s = MemoryStore::default();
         put(&s, "accounts/a_x/token", "plain-value").await;
-        assert_eq!(read_only(&s, "a_x", None).await.unwrap(), "plain-value");
+        assert_eq!(
+            read_only(&s, &Owner::account("a_x"), None).await.unwrap(),
+            "plain-value"
+        );
         put(
             &s,
             "accounts/a_y/oauth",
             r#"{"access_token":"old","refresh_token":"r","expires_at":"2020-01-01T00:00:00Z","token_endpoint":"http://127.0.0.1:9/token"}"#,
         )
         .await;
-        let e = read_only(&s, "a_y", None).await.unwrap_err();
+        let e = read_only(&s, &Owner::account("a_y"), None)
+            .await
+            .unwrap_err();
         assert_eq!(e.key(), Some(TOKEN_EXPIRED));
-        let e = read_only(&s, "nobody", None).await.unwrap_err();
+        let e = read_only(&s, &Owner::account("nobody"), None)
+            .await
+            .unwrap_err();
         assert_eq!(e.key(), Some(NOT_CONNECTED));
     }
 
@@ -182,7 +192,7 @@ mod tests {
             r#"{"access_token":"live","expires_at":"2099-01-01T00:00:00Z","resource":"https://mcp.example.com/mcp"}"#,
         )
         .await;
-        let t = AppServerTokens::new("http://127.0.0.1:9").fallback(s.clone());
+        let t = AppServerTokens::new("http://127.0.0.1:9").fallback(s.clone(), Config::default());
         assert_eq!(t.access_token("a_z", None).await.unwrap(), "live");
         let e = t
             .access_token("a_z", Some("https://other.example/mcp"))

@@ -57,6 +57,7 @@ pub struct ToolCtx {
 }
 
 pub type ToolFuture = Pin<Box<dyn Future<Output = AppResult<ToolOutput>> + Send>>;
+pub type ResultHook = Arc<dyn Fn(&mut Value) + Send + Sync>;
 pub type ToolHandler = Arc<dyn Fn(Value, ToolCtx) -> ToolFuture + Send + Sync>;
 
 #[derive(Clone)]
@@ -140,6 +141,7 @@ pub struct ToolRegistry {
     pub skill_ids: Vec<String>,
     read_only: bool,
     tools: Vec<Tool>,
+    finish: Option<ResultHook>,
 }
 
 impl ToolRegistry {
@@ -150,12 +152,19 @@ impl ToolRegistry {
             skill_ids: skill_ids.iter().map(|s| s.to_string()).collect(),
             read_only: false,
             tools: Vec::new(),
+            finish: None,
         }
     }
 
     /// 읽기 전용 서버: `get_` · `search_` · `list_` 로 시작하지 않는 도구는 등록 시점에 거부.
     pub fn read_only(mut self) -> Self {
         self.read_only = true;
+        self
+    }
+
+    /// 도구 결과를 내보내기 전에 한 번 손본다(내부 키 → 사용자가 정한 이름).
+    pub fn on_result(mut self, f: ResultHook) -> Self {
+        self.finish = Some(f);
         self
     }
 
@@ -269,7 +278,11 @@ impl ToolRegistry {
         let tool = self
             .find(name)
             .ok_or_else(|| AppError::not_found(format!("tool {name}")))?;
-        (tool.handler)(args, ctx).await
+        let mut out = (tool.handler)(args, ctx).await?;
+        if let Some(f) = &self.finish {
+            f(&mut out.result);
+        }
+        Ok(out)
     }
 
     /// JSON-RPC 메시지 하나(또는 배치)를 처리한다. 알림이면 `None`.

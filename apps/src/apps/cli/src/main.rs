@@ -149,7 +149,7 @@ async fn main() -> anyhow::Result<()> {
             use tting_os_accounts::client::{AppServerTokens, Tokens};
             let store = std::sync::Arc::new(tting_os_secrets::KeyringStore::new());
             let token = AppServerTokens::new(&app)
-                .fallback(store)
+                .fallback(store, tting_os_config::load(&paths).unwrap_or_default())
                 .access_token(&account, resource.as_deref())
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;

@@ -155,7 +155,11 @@ static ENGINES: OnceLock<Mutex<Vec<(usize, Arc<ChatEngine>)>>> = OnceLock::new()
 
 /// Ctx 하나에 엔진 하나.
 pub fn engine(ctx: &Arc<Ctx>) -> Arc<ChatEngine> {
-    engine_with(ctx, Accounts::live(), Arc::new(LocalAuthorizer))
+    engine_with(
+        ctx,
+        Accounts::live(),
+        Arc::new(LocalAuthorizer(ctx.clone())),
+    )
 }
 
 /// 계정 경계 · 인가를 정해 엔진을 만든다(시험은 임시 HOME · 가짜 인가). 이미 있으면 그것을 돌려준다.

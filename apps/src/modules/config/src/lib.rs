@@ -30,7 +30,10 @@ pub fn parse(text: &str) -> AppResult<Config> {
     if text.trim().is_empty() {
         return Ok(Config::default());
     }
-    serde_yaml::from_str(text).map_err(|e| AppError::invalid(format!("config.yml: {e}")))
+    let mut config: Config =
+        serde_yaml::from_str(text).map_err(|e| AppError::invalid(format!("config.yml: {e}")))?;
+    config.fill_accounts();
+    Ok(config)
 }
 
 pub fn read_raw(paths: &Paths) -> AppResult<(String, String)> {

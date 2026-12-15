@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex};
 use chrono::{TimeZone, Utc};
 use serde_json::{Value, json};
 use tting_os_accounts::client::Tokens;
-use tting_os_accounts::oauth::TokenBundle;
 use tting_os_base::AppResult;
 use tting_os_calendar::ics::{Fields, When};
 use tting_os_calendar::{CreateArgs, DeleteArgs, Env, RangeArgs, UpdateArgs};
@@ -100,17 +99,9 @@ async fn google_calendar_through_mcp_tools() {
         let secrets = secrets.clone();
         let base = base.clone();
         async move {
-            let b = TokenBundle {
-                access_token: "unused".into(),
-                write,
-                ..Default::default()
-            };
-            tting_os_accounts::store::save_bundle(secrets.as_ref(), "w_gcal", &b)
-                .await
-                .unwrap();
             Env {
-                cfg: serde_yaml::from_str(&format!(
-                    "accounts:\n  w_gcal: {{source: gcal, provider: google, method: my_app, mcp_url: '{base}/mcp'}}\n"
+                cfg: tting_os_config::parse(&format!(
+                    "connections:\n  g1: {{name: 회사, provider: google, setup: oauth, method: my_app}}\naccounts:\n  w_gcal: {{source: gcal, connection: g1, write: {write}, mcp_url: '{base}/mcp'}}\n"
                 ))
                 .unwrap(),
                 secrets,

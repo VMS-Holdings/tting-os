@@ -5,7 +5,6 @@ use std::sync::Arc;
 use chrono::{TimeZone, Utc};
 use serde_json::json;
 use tting_os_accounts::client::Tokens;
-use tting_os_accounts::oauth::TokenBundle;
 use tting_os_base::AppResult;
 use tting_os_calendar::ics::{Fields, When};
 use tting_os_calendar::{CreateArgs, DeleteArgs, Env, RangeArgs, UpdateArgs};
@@ -61,16 +60,11 @@ async fn graph_calendar() {
             ),
     );
     let secrets = Arc::new(MemoryStore::default());
-    let b = TokenBundle {
-        access_token: "unused".into(),
-        write: true,
-        ..Default::default()
-    };
-    tting_os_accounts::store::save_bundle(secrets.as_ref(), "w_cal", &b)
-        .await
-        .unwrap();
     let env = Env {
-        cfg: serde_yaml::from_str("accounts:\n  w_cal: {source: outlook_calendar, provider: microsoft, method: my_app, mcp_url: ''}\n").unwrap(),
+        cfg: tting_os_config::parse(
+            "accounts:\n  w_cal: {source: outlook_calendar, write: true}\n",
+        )
+        .unwrap(),
         secrets,
         http: fake.clone(),
         tokens: Arc::new(Fixed),

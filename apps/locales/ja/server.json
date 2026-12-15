@@ -132,9 +132,15 @@
   "error.calendar_event_invalid": "予定の値が正しくありません。タイトルと開始は必須で、終了を開始より前にすることはできません。",
   "error.calendar_event_not_found": "その予定はもうカレンダーにありません。",
   "error.calendar_event_changed": "その間にカレンダー側で予定が変更されました。もう一度読み込んでから再試行してください。",
-  "error.calendar_no_account": "接続されたカレンダーアカウントがありません: {account}",
+  "error.calendar_no_account": "接続されたカレンダーがありません。設定 → 接続で接続してください。",
   "error.calendar_pick_account": "複数のカレンダーアカウントが接続されています。いずれかを選択してください: {accounts}",
-  "error.calendar_write_off": "{account} は書き込みがオフです。設定 → 接続で「書き込みを許可」をオンにしてください。",
+  "error.calendar_write_off": "{account} は編集がオフです。設定 → 接続で「カレンダーの編集」をオンにしてください。",
   "provider.imap": "その他の IMAP メールサーバー",
-  "provider.microsoft": "Microsoft"
+  "provider.microsoft": "Microsoft",
+  "error.connection_name_invalid": "接続名は 1 行、1~{max} 文字にしてください。",
+  "error.connection_name_taken": "{name} という名前の接続がすでにあります。",
+  "error.connection_note_invalid": "メモは {max} 文字までです。",
+  "error.connection_not_found": "ここで使える {name} という接続はありません。選べる名前: {names}",
+  "error.write_not_granted": "ログインはできましたが、サービスがこの権限を許可しなかったためオフのままです。もう一度オンにし、同意画面で全項目を選んでください。",
+  "error.account_read_only": "このアカウントは読み取り専用です。"
 }

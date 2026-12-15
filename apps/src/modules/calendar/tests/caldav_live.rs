@@ -19,14 +19,14 @@ async fn env(write: bool) -> Env {
         var("TTING_OS_CALDAV_TEST_USER"),
         var("TTING_OS_CALDAV_TEST_PASSWORD"),
     );
-    let cfg: tting_os_config::Config = serde_yaml::from_str(&format!(
-        "accounts:\n  w_caldav: {{source: caldav, provider: caldav, method: password, username: {user}, server: '{url}', write: {write}}}\n"
+    let cfg: tting_os_config::Config = tting_os_config::parse(&format!(
+        "connections:\n  c1: {{name: 개인, provider: caldav, setup: app_password, username: {user}}}\naccounts:\n  w_caldav: {{source: caldav, connection: c1, server: '{url}', write: {write}}}\n"
     ))
     .unwrap();
     let secrets = Arc::new(MemoryStore::default());
     secrets
         .set(
-            &SecretKey::parse("accounts/w_caldav/password").unwrap(),
+            &SecretKey::parse("connections/c1/password").unwrap(),
             SecretString::new(pass),
         )
         .await
