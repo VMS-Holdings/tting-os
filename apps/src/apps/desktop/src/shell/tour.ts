@@ -19,7 +19,7 @@ export const TOUR_STEPS: TourStep[] = [
   { id: 'welcome', target: null, view: 'today', title: 'shell.tour_welcome_title', body: 'shell.tour_welcome_body' },
   { id: 'views', target: 'views', view: 'today', title: 'shell.tour_views_title', body: 'shell.tour_views_body' },
   { id: 'today', target: 'today-composer', view: 'today', title: 'shell.tour_today_title', body: 'shell.tour_today_body' },
-  { id: 'tasks', target: 'tasks-views', view: 'tasks', title: 'shell.tour_tasks_title', body: 'shell.tour_tasks_body' },
+  { id: 'board', target: 'board-view', view: 'board', title: 'shell.tour_board_title', body: 'shell.tour_board_body' },
   { id: 'chatting', target: 'rooms-list', view: 'chatting', title: 'shell.tour_chatting_title', body: 'shell.tour_chatting_body' },
   { id: 'window', target: 'window-nav', view: 'window', title: 'shell.tour_window_title', body: 'shell.tour_window_body' },
   { id: 'search', target: 'search', title: 'shell.tour_search_title', body: 'shell.tour_search_body' },
@@ -60,7 +60,7 @@ export async function loadTutorial(): Promise<void> {
 export function showStep(n: number): void {
   const step = clampStep(n)
   const v = TOUR_STEPS[step]!.view
-  if (v === 'today' || v === 'tasks') go({ screen: v })
+  if (v === 'today' || v === 'board') go({ screen: v })
   else if (v) goView(v)
   set({ state: 'pending', step })
 }

@@ -7,6 +7,7 @@ import {
   CircleHelp,
   FileText,
   KanbanSquare,
+  ListChecks,
   MessagesSquare,
   NotebookPen,
   Play,
@@ -40,7 +41,8 @@ const GROUPS: { id: SearchSection; label: MsgKey; icon: React.ReactNode }[] = [
 
 const JUMPS: { route: Route; label: MsgKey; icon: React.ReactNode; key?: string }[] = [
   { route: { screen: 'today' }, label: 'shell.nav_today', icon: <CalendarCheck />, key: '1' },
-  { route: { screen: 'tasks' }, label: 'shell.nav_tasks', icon: <KanbanSquare />, key: '2' },
+  { route: { screen: 'board' }, label: 'tasks.board', icon: <KanbanSquare />, key: '2' },
+  { route: { screen: 'tasks' }, label: 'shell.nav_tasks', icon: <ListChecks /> },
   { route: { screen: 'rooms' }, label: 'shell.view_chatting', icon: <MessagesSquare />, key: '3' },
   { route: { screen: 'note' }, label: 'shell.nav_note', icon: <NotebookPen /> },
   { route: { screen: 'people' }, label: 'shell.nav_people', icon: <Users /> },
