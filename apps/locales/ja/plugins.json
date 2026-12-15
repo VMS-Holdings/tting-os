@@ -122,5 +122,7 @@
   "scope.app_delete": "タスクを削除",
   "scope.runs_start": "Run を任せる",
   "scope.outputs_release": "外へ送る",
-  "scope.network": "ネットワーク"
+  "scope.network": "ネットワーク",
+  "files.drop_here": "{name} にファイルをドロップ",
+  "files.refused": "{name} はファイルを受け取りません"
 }

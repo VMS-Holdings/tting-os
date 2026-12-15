@@ -122,5 +122,7 @@
   "scope.app_delete": "Eliminar tareas",
   "scope.runs_start": "Iniciar ejecuciones",
   "scope.outputs_release": "Enviar resultados",
-  "scope.network": "Red"
+  "scope.network": "Red",
+  "files.drop_here": "Suelta los archivos en {name}",
+  "files.refused": "{name} no acepta archivos"
 }

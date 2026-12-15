@@ -49,15 +49,22 @@ export function useMerge(): MergeState {
   }
 }
 
-/** 병합 작업 띠 */
-export function MergeBar({ m, items, onDone }: { m: MergeState; items: Item[]; onDone: () => void }) {
+type MergeRun = (keep: string, merge: string[]) => Promise<{ merged: string[] } | undefined>
+
+const shellMerge: MergeRun = async (keep, merge) => {
+  const r = await act('app.merge', { keep, merge })
+  if (r) toast(t('tasks.merged', { n: r.merged.length }), { level: 'ok' })
+  return r
+}
+
+/** 병합 작업 띠. `merge` 를 주면 그것으로 합친다 (플러그인 칸은 셸 메시지로) */
+export function MergeBar({ m, items, onDone, merge = shellMerge }: { m: MergeState; items: Item[]; onDone: () => void; merge?: MergeRun }) {
   if (!m.on) return null
   const chosen = items.filter((i) => m.picked.includes(i.ref))
   const run = async () => {
     if (!m.keep || chosen.length < 2) return
-    const r = await act('app.merge', { keep: m.keep, merge: m.picked.filter((x) => x !== m.keep) })
+    const r = await merge(m.keep, m.picked.filter((x) => x !== m.keep))
     if (r) {
-      toast(t('tasks.merged', { n: r.merged.length }), { level: 'ok' })
       m.stop()
       onDone()
     }

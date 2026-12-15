@@ -94,8 +94,13 @@ export function KanbanCard({
   className,
   children,
   onKeyDown,
+  onDragStart,
+  onDragEnd,
   ...p
-}: Omit<React.ComponentProps<'div'>, 'title'> & {
+}: Omit<React.ComponentProps<'div'>, 'title' | 'onDragStart' | 'onDragEnd'> & {
+  /** 카드 끌기가 시작될 때 (끌기 자료는 이미 실렸다) */
+  onDragStart?: () => void
+  onDragEnd?: () => void
   dragRef?: string
   title: React.ReactNode
   /** 제목 아래 한 줄 (출처 · 기한 · 담당) */
@@ -119,8 +124,12 @@ export function KanbanCard({
         e.dataTransfer.setData(DRAG_MIME, dragRef)
         e.dataTransfer.effectAllowed = 'move'
         setDragging(true)
+        onDragStart?.()
       }}
-      onDragEnd={() => setDragging(false)}
+      onDragEnd={() => {
+        setDragging(false)
+        onDragEnd?.()
+      }}
       onKeyDown={(e) => {
         if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
           e.preventDefault()

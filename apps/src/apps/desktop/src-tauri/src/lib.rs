@@ -2,6 +2,7 @@
 
 mod events;
 mod legacy;
+mod plugin_drop;
 mod plugin_scheme;
 mod rpc;
 mod tutorial;
@@ -269,7 +270,8 @@ pub fn run() {
             autostart_set,
             set_language,
             tutorial_get,
-            tutorial_set
+            tutorial_set,
+            plugin_drop::plugin_drop_file
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

@@ -122,5 +122,7 @@
   "scope.app_delete": "할 일 지우기",
   "scope.runs_start": "Run 맡기기",
   "scope.outputs_release": "밖으로 보내기",
-  "scope.network": "네트워크"
+  "scope.network": "네트워크",
+  "files.drop_here": "{name} 에 파일 놓기",
+  "files.refused": "{name} 은 파일을 받지 않아요"
 }

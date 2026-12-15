@@ -25,6 +25,7 @@ const SCOPES: [(&str, &[&str]); 7] = [
             "app.move",
             "app.decide",
             "app.undo",
+            "app.merge",
         ],
     ),
     ("runs:read", &["runs.list"]),

@@ -1,5 +1,7 @@
 {
   "id": "window",
+  "version": "0.0.0",
+  "manifestVersion": 1,
   "builtin": true,
   "name": "$t:plugins.builtin.window_name",
   "description": "$t:plugins.builtin.window_description",
@@ -8,8 +10,14 @@
   "screens": ["today", "tasks", "rooms", "note", "graph", "trigger", "people"],
   "contributes": {
     "views": [
-      { "slot": "tasks.view", "id": "list", "label": "$t:tasks.list", "icon": "list", "order": 10 },
-      { "slot": "tasks.view", "id": "board", "label": "$t:tasks.board", "icon": "board", "order": 20 }
+      { "slot": "tasks.view", "id": "list", "label": "$t:tasks.list", "icon": "list", "entry": "ui/index.html", "order": 10 },
+      { "slot": "tasks.view", "id": "board", "label": "$t:tasks.board", "icon": "board", "entry": "ui/index.html", "order": 20 }
     ]
+  },
+  "permissions": {
+    "network": [],
+    "filesystem": [],
+    "run": [],
+    "app": ["tasks:read", "tasks:write", "app.finish", "app.delete"]
   }
 }

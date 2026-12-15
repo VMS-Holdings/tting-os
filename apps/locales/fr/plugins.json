@@ -122,5 +122,7 @@
   "scope.app_delete": "Supprimer des tâches",
   "scope.runs_start": "Lancer des runs",
   "scope.outputs_release": "Envoyer des sorties",
-  "scope.network": "Réseau"
+  "scope.network": "Réseau",
+  "files.drop_here": "Déposez les fichiers dans {name}",
+  "files.refused": "{name} n’accepte pas de fichiers"
 }

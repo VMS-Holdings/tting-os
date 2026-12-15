@@ -4,15 +4,15 @@ use super::*;
 
 impl PluginService {
     pub async fn views(&self, slot: &str) -> AppResult<Value> {
-        let lang = self.lang();
-        let mut items = crate::builtin_views(&self.ctx, &lang, slot);
-        let list: Vec<Arc<Instance>> = self.instances.read().await.values().cloned().collect();
+        let mut list: Vec<Arc<Instance>> = vec![self.builtin.clone()];
+        list.extend(self.instances.read().await.values().cloned());
+        let mut items = Vec::new();
         for i in list {
-            let msgs = Messages::load(&i.dir, &lang);
+            let msgs = self.messages(&i);
             for v in i.manifest.views.iter().filter(|v| v.slot == slot) {
                 items.push(json!({
                     "key": format!("{}.{}", i.manifest.id, v.id),
-                    "plugin": i.manifest.id, "id": v.id, "builtin": false,
+                    "plugin": i.manifest.id, "id": v.id, "builtin": i.builtin,
                     "label": msgs.text(&v.label), "icon": v.icon, "order": v.order,
                     "replaces": v.replaces,
                 }));

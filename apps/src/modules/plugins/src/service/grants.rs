@@ -70,7 +70,13 @@ impl PluginService {
         if args.is_null() {
             args = json!({});
         }
-        if let Value::Object(o) = &mut args {
+        if let Value::Object(o) = &mut args
+            && inst.builtin
+        {
+            // 내장 window 의 화면은 앱 자신이라 활동 기록 출처가 `app` 이다. 보낸 값은 버린다.
+            o.remove("_via");
+            o.remove("source");
+        } else if let Value::Object(o) = &mut args {
             let origin = match origin {
                 Origin::Screen => "screen",
                 Origin::Process => "process",
@@ -85,7 +91,7 @@ impl PluginService {
     }
 
     fn ask(&self, inst: &Instance, scope: &str) {
-        let msgs = Messages::load(&inst.dir, &self.lang());
+        let msgs = self.messages(inst);
         let reason = inst
             .manifest
             .permissions

@@ -87,6 +87,7 @@ impl PluginService {
                 tick: false,
                 page: false,
                 events: false,
+                builtin: false,
             }));
         };
         let spec = SpawnSpec {
@@ -141,6 +142,7 @@ impl PluginService {
             tick: r["tick"].as_bool().unwrap_or(false),
             page: r["page"].as_bool().unwrap_or(false),
             events: r["events"].as_bool().unwrap_or(false),
+            builtin: false,
         }))
     }
 
@@ -188,6 +190,9 @@ impl PluginService {
     }
 
     pub(super) async fn instance(&self, id: &str) -> Option<Arc<Instance>> {
+        if id == crate::BUILTIN_ID {
+            return Some(self.builtin.clone());
+        }
         self.instances.read().await.get(id).cloned()
     }
 
@@ -389,7 +394,11 @@ impl PluginService {
 
     /// 정적 UI 폴더: `ui` 의 부모, `ui` 가 없고 보기만 있으면 `ui/`.
     pub async fn ui_root(&self, id: &str) -> AppResult<Value> {
-        let inst = self.instance(id).await.ok_or_else(|| not_running(id))?;
+        let inst = self
+            .instance(id)
+            .await
+            .filter(|i| !i.builtin)
+            .ok_or_else(|| not_running(id))?;
         let (root, entry) = ui_parts(&inst.manifest).ok_or_else(|| no_ui(id))?;
         Ok(json!({
             "root": inst.dir.join(root),
@@ -418,11 +427,19 @@ impl PluginService {
             }
         };
         let lang = self.lang();
-        let msgs = Messages::load(&inst.dir, &lang);
+        let msgs = self.messages(&inst);
+        let files = inst
+            .manifest
+            .permissions
+            .filesystem
+            .iter()
+            .any(|f| f == "data");
         Ok(json!({
             "id": id, "name": msgs.text(&inst.manifest.name), "view": view,
+            "builtin": inst.builtin, "files": files,
             "entry": entry, "version": inst.manifest.version, "dev": inst.dev,
-            "lang": lang, "dir": "ltr", "locale_messages": msgs.raw(),
+            "lang": lang, "dir": "ltr",
+            "locale_messages": if inst.builtin { json!({}) } else { msgs.raw().clone() },
             "scopes": self.open_scopes(&inst.manifest),
         }))
     }

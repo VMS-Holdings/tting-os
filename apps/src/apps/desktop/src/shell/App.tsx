@@ -1,6 +1,7 @@
 // 앱 셸: 맨 위 네 보기 + (Window 모드면) 사이드바 + 살려 둔 화면(keep-alive) + 경고 띠 + 검색 · 알림 토스트. 설정은 전체 화면이다.
 import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } from '@tting-os/ui'
 import * as React from 'react'
+import { watchFileDrag } from '../parts/plugin-drag'
 import { errorText, legacyDataNotice, onShellEvent, watchdogRestart, watchdogState } from '../api'
 import type { WatchdogState } from '../api-types'
 import { tKey, useT, t as tt } from '../i18n'
@@ -97,6 +98,8 @@ function Shell() {
     }).then((f) => offs.push(f))
     return () => offs.forEach((f) => f())
   }, [])
+
+  React.useEffect(watchFileDrag, [])
 
   // 전역 단축키 (shortcuts.ts)
   React.useEffect(() => {

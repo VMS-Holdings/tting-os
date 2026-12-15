@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { eventScope, frameSrc, mergeEntries, slotTabs } from './model'
+import { eventScope, frameSrc, isShellKey, mergeEntries, slotTabs } from './model'
 
 describe('plugins', () => {
   it('builds the per-plugin origin for each OS', () => {
@@ -7,6 +7,7 @@ describe('plugins', () => {
     expect(frameSrc(f, 'macos-arm64')).toBe('tting-os-plugin://hello/index.html?v=0.1.1')
     expect(frameSrc(f, 'windows-x64')).toBe('http://tting-os-plugin.localhost/hello/index.html?v=0.1.1')
     expect(frameSrc({ ...f, entry: 'views/folder.html' }, 'macos-arm64', true)).toBe('/__plugin-ui/hello/views/folder.html?v=0.1.1')
+    expect(frameSrc({ ...f, id: 'window', builtin: true }, 'windows-x64')).toBe('/plugin-ui/window/index.html?v=0.1.1')
   })
 
   it('adds views and swaps a replaced view only when chosen', () => {
@@ -21,6 +22,15 @@ describe('plugins', () => {
       ['folders.folder', 0],
     ])
     expect(slotTabs({ items, chosen: { 'window.list': 'other.list' } })[0]?.tab.key).toBe('other.list')
+  })
+
+  it('passes only shell shortcuts up from a frame', () => {
+    expect(isShellKey({ key: 'k', metaKey: true })).toBe(true)
+    expect(isShellKey({ key: '2' })).toBe(true)
+    expect(isShellKey({ key: 'z' })).toBe(true)
+    expect(isShellKey({ key: 'c', metaKey: true })).toBe(false)
+    expect(isShellKey({ key: 'a' })).toBe(false)
+    expect(isShellKey({ key: '2', altKey: true })).toBe(false)
   })
 
   it('passes only events a plugin may read', () => {

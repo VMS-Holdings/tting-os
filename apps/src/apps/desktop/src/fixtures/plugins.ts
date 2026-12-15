@@ -1,6 +1,7 @@
 // 고정 자료: 플러그인 (레지스트리 registry-v5 모양 · hello 설치됨 · daily_article 미설치)
 import { emitLocal } from '../api'
 import type { PluginCatalog, PluginGrantState, PluginItem, PluginPermissions, PluginView } from '../api-types'
+import { getLang, t } from '../i18n'
 import { FixtureError, type Handlers } from './types'
 
 const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'plugins' } }), 0)
@@ -21,6 +22,9 @@ const WINDOW: PluginItem = {
   version: '0.1.0',
   screens: ['today', 'tasks', 'rooms', 'note', 'graph', 'trigger', 'people'],
 }
+
+const WINDOW_SCOPES = ['tasks:read', 'tasks:write', 'app.finish', 'app.delete']
+const WINDOW_METHODS = ['app.tasks', 'app.move', 'app.decide', 'app.undo', 'app.merge', 'app.delete', 'app.finish']
 
 const hello = (): PluginItem => ({
   id: 'hello',
@@ -180,11 +184,16 @@ export default {
   'plugins.mcp_command': ({ id, client }) => ({ command: installed.get(id)?.mcp?.commands[client] ?? '' }),
   'plugins.call': ({ method, args }) => (method === 'greet' ? { text: `Hello, ${(args as { name?: string })?.name ?? 'everyone'}!` } : null),
   'plugins.frame': ({ id, view }) => {
+    if (id === 'window')
+      return { id, name: WINDOW.name, view: view ?? null, scopes: WINDOW_SCOPES, entry: 'index.html', version: WINDOW.version ?? '', dev: false, lang: getLang(), dir: 'ltr', locale_messages: {}, builtin: true, files: false }
     const p = installed.get(id)
     if (!p) throw new FixtureError('not_found', `plugin ${id} is not running`)
     return { id, name: p.name, view: view ?? null, scopes: p.permissions?.app ?? [], entry: 'index.html', version: p.version ?? '', dev: false, lang: 'en', dir: 'ltr', locale_messages: {} }
   },
-  'plugins.views': ({ slot }) => ({ items: slot === 'tasks.view' ? VIEWS.filter((v) => v.builtin || installed.has(v.plugin)) : [], chosen: { ...chosen } }),
+  'plugins.views': ({ slot }) => ({
+    items: slot === 'tasks.view' ? VIEWS.filter((v) => v.builtin || installed.has(v.plugin)).map((v) => (v.builtin ? { ...v, label: t(v.id === 'board' ? 'tasks.board' : 'tasks.list') } : v)) : [],
+    chosen: { ...chosen },
+  }),
   'plugins.choose_view': ({ view, use }) => {
     if (use) chosen[view] = use
     else delete chosen[view]
@@ -210,7 +219,11 @@ export default {
     changed()
     return { ok: true }
   },
-  'plugins.host_call': ({ id, method }) => {
-    throw new FixtureError('forbidden', `plugin ${id}: ${method} is not available in fixture mode`)
+  'plugins.host_call': async ({ id, method, args }) => {
+    if (id !== 'window' || !WINDOW_METHODS.includes(method)) throw new FixtureError('forbidden', `plugin ${id}: ${method} is not available in fixture mode`)
+    const { fixtureTransport } = await import('./index')
+    const env = await fixtureTransport.call(method, args)
+    if (!env.ok) throw new FixtureError(env.error.code, env.error.message)
+    return env.value
   },
 } satisfies Handlers
