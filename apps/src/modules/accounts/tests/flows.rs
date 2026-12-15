@@ -217,6 +217,15 @@ async fn s2_cimd_skips_registration() {
     let doc: Value = serde_json::from_str(include_str!("../../../../oauth/client.json")).unwrap();
     assert_eq!(doc["client_id"], tting_os_accounts::flow::CIMD_URL);
     assert_eq!(doc["token_endpoint_auth_method"], "none");
+    let default_redirect = tting_os_accounts::flow::redirect_uri(tting_os_base::ports::APP_PORT);
+    assert!(
+        doc["redirect_uris"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|u| u == default_redirect.as_str()),
+        "{default_redirect}"
+    );
 }
 
 /// 실측(2026-12-14): 인가 서버가 CIMD 를 받아도 우리 문서가 없으면(404 · 연결 실패) DCR 로 간다.
