@@ -133,5 +133,6 @@
   "error.calendar_event_changed": "L’événement a été modifié dans le calendrier entre-temps. Relisez-le puis réessayez.",
   "error.calendar_no_account": "Aucun compte de calendrier connecté : {account}",
   "error.calendar_pick_account": "Plusieurs comptes de calendrier sont connectés. Choisissez-en un : {accounts}",
-  "error.calendar_write_off": "L’écriture est désactivée pour {account}. Activez « Autoriser l’écriture » dans Réglages → Connexions."
+  "error.calendar_write_off": "L’écriture est désactivée pour {account}. Activez « Autoriser l’écriture » dans Réglages → Connexions.",
+  "provider.imap": "Autre serveur mail IMAP"
 }

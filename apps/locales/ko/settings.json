@@ -191,7 +191,10 @@
   "connections.server": "서버 주소",
   "connections.server_hint": "비우면 기본 주소를 씁니다.",
   "connections.change_login": "바꾸기…",
-  "connections.desc.naver": "캘린더 (애플리케이션 비밀번호)",
+  "connections.desc.naver": "메일 · 캘린더 (애플리케이션 비밀번호)",
   "connections.desc.caldav": "주소를 넣어 붙는 CalDAV 캘린더",
-  "connections.server_required_hint": "서버 주소를 넣어 주세요."
+  "connections.server_required_hint": "서버 주소를 넣어 주세요.",
+  "connections.desc.imap": "주소를 넣어 붙는 IMAP 받은편지함",
+  "connections.login_note.naver": "네이버 메일 환경설정에서 IMAP/SMTP 사용을 켜고, 2단계 인증에서 만든 애플리케이션 비밀번호를 넣어 주세요.",
+  "connections.login_note.google": "Gmail 받은편지함만 읽습니다. 2단계 인증을 켠 Google 계정에서 만든 앱 비밀번호를 넣어 주세요."
 }

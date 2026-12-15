@@ -84,7 +84,8 @@ pub async fn save(env: &Env, a: LoginArgs) -> AppResult<Saved> {
             return Err(AppError::invalid(format!("{}: server is fixed: {s}", p.id)));
         }
         Some(s) => Some(check_server(&s)?),
-        None => first.and_then(|x| store::extra(x, "server")),
+        None if login.custom_server => first.and_then(|x| store::extra(x, "server")),
+        None => None,
     };
     if username.as_deref().is_some_and(|u| u.len() > FIELD_MAX) {
         return Err(invalid("server.error.login_username_required", p.id));
@@ -95,7 +96,7 @@ pub async fn save(env: &Env, a: LoginArgs) -> AppResult<Saved> {
         secret: SecretString::new(secret),
         server,
     };
-    let identity = probe(env.http.as_ref(), p, login, &cred).await?;
+    let identity = probe(env, p, login, &cred).await?;
     let vault = match field(a.vault.as_deref()) {
         Some(v) if !env.cfg.vaults.contains_key(&v) => {
             return Err(AppError::invalid(format!("vault {v}")).keyed(
@@ -316,16 +317,11 @@ fn text(v: &Value, ptr: &str) -> Option<String> {
 
 /// 그 값으로 서비스에 한 번 닿아 사람을 읽는다. 닿지 않으면 저장하지 않는다.
 /// 끝점마다 한 번씩 닿아 본다. 사람은 첫 끝점의 것.
-pub async fn probe(
-    http: &dyn Http,
-    p: &Provider,
-    login: &Login,
-    c: &Credential,
-) -> AppResult<Identity> {
+pub async fn probe(env: &Env, p: &Provider, login: &Login, c: &Credential) -> AppResult<Identity> {
     let mut first: Option<Identity> = None;
     for ep in login.endpoints {
         let server = c.server.as_deref().or(ep.server);
-        let id = probe_one(http, p, ep.source, server, c)
+        let id = probe_one(env, p, ep.source, server, c)
             .await
             .map_err(|e| rejected(p, e))?;
         first.get_or_insert(id);
@@ -397,15 +393,43 @@ async fn probe_caldav(
     }
 }
 
+async fn probe_imap(
+    mailbox: &dyn tting_os_mail::Mailbox,
+    server: Option<&str>,
+    c: &Credential,
+) -> AppResult<Identity> {
+    let username = c.username.as_deref().unwrap_or_default();
+    let srv = tting_os_mail::server(server.unwrap_or_default()).map_err(|_| {
+        AppError::invalid("IMAP server address is required").keyed(
+            "server.error.login_server_invalid",
+            "server",
+            server.unwrap_or_default(),
+        )
+    })?;
+    mailbox.check(&srv, username, c.secret.expose()).await?;
+    Ok(Identity {
+        id: format!("{}:{username}", srv.host),
+        label: format!("{username} · {}", srv.host),
+        email: username
+            .contains('@')
+            .then(|| username.to_ascii_lowercase()),
+        name: None,
+    })
+}
+
 async fn probe_one(
-    http: &dyn Http,
+    env: &Env,
     p: &Provider,
     source: &str,
     server: Option<&str>,
     c: &Credential,
 ) -> AppResult<Identity> {
+    let http = env.http.as_ref();
     if (c.kind, source) == (LoginKind::Password, "caldav") {
         return probe_caldav(http, server, c).await;
+    }
+    if (c.kind, source) == (LoginKind::Password, "imap") {
+        return probe_imap(env.mailbox.as_ref(), server, c).await;
     }
     let key = c.secret.expose();
     let bearer = || ("Authorization".to_string(), format!("Bearer {key}"));

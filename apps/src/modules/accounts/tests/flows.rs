@@ -40,6 +40,7 @@ fn rig_with(cfg_text: &str, store: Arc<MemoryStore>) -> Rig {
         http: Arc::new(LiveHttp::default()),
         secrets: store.clone(),
         clients: clients.clone(),
+        mailbox: Arc::new(tting_os_mail::LiveMailbox),
         redirect_uri: "http://127.0.0.1:7990/oauth/callback".into(),
         cimd_url: "http://127.0.0.1:9/oauth/client.json".into(),
     };

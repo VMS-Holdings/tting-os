@@ -9,6 +9,7 @@ use tting_os_accounts::login::{self, LoginArgs};
 use tting_os_accounts::providers::LoginKind;
 use tting_os_accounts::store;
 use tting_os_config::Paths;
+use tting_os_mail::fake::FakeMailbox;
 use tting_os_mcp::fake::FakeHttp;
 use tting_os_secrets::{MemoryStore, SecretKey, SecretStore};
 
@@ -33,12 +34,17 @@ impl Rig {
     }
 
     fn env(&self, http: FakeHttp) -> Env {
+        self.env_mail(http, Arc::new(FakeMailbox::new("")))
+    }
+
+    fn env_mail(&self, http: FakeHttp, mailbox: Arc<FakeMailbox>) -> Env {
         Env {
             cfg: tting_os_config::load(&self.paths).unwrap(),
             paths: self.paths.clone(),
             http: Arc::new(http),
             secrets: self.secrets.clone(),
             clients: Arc::new(MemoryClientCache::default()),
+            mailbox,
             redirect_uri: "http://127.0.0.1:7990/oauth/callback".into(),
             cimd_url: "http://127.0.0.1:9/oauth/client.json".into(),
         }
@@ -246,56 +252,49 @@ fn password(provider: &str, user: &str, secret: &str) -> LoginArgs {
     }
 }
 
+fn caldav_ok() -> FakeHttp {
+    FakeHttp::default().route(
+        "PROPFIND",
+        "current-user-principal",
+        json!({"__status": 207, "__body": "<d:multistatus xmlns:d=\"DAV:\"/>"}),
+    )
+}
+
 #[tokio::test]
 async fn caldav_password_logins() {
     let rig = Rig::new(CONFIG);
-    let ok = || {
-        FakeHttp::default().route(
-            "PROPFIND",
-            "current-user-principal",
-            json!({"__status": 207, "__body": "<d:multistatus xmlns:d=\"DAV:\"/>"}),
-        )
-    };
-    let http = ok();
-    let saved = login::save(&rig.env(http), password("naver", "jin", "app-pw"))
-        .await
-        .unwrap();
+    let mut other = password("caldav", "kim", "pw");
+    other.server = Some("https://dav.example.com/cal/".into());
+    let saved = login::save(&rig.env(caldav_ok()), other).await.unwrap();
     assert_eq!(saved.accounts, vec!["work_caldav".to_string()]);
-    assert_eq!(saved.identity.label, "jin · caldav.calendar.naver.com");
+    assert_eq!(saved.identity.label, "kim · dav.example.com");
     let cfg = tting_os_config::load(&rig.paths).unwrap();
     let a = &cfg.accounts["work_caldav"];
     assert_eq!(
         store::extra(a, "server").as_deref(),
-        Some("https://caldav.calendar.naver.com")
+        Some("https://dav.example.com/cal")
     );
-    assert_eq!(store::extra(a, "username").as_deref(), Some("jin"));
+    assert_eq!(store::extra(a, "username").as_deref(), Some("kim"));
     assert_eq!(store::extra(a, "method").as_deref(), Some("password"));
     assert_eq!(
         rig.secret("accounts/work_caldav/password").await.as_deref(),
-        Some("app-pw")
+        Some("pw")
     );
 
-    let mut other = password("caldav", "kim", "pw");
-    other.server = Some("https://dav.example.com/cal/".into());
-    let h = ok();
-    let saved = login::save(&rig.env(h), other).await.unwrap();
-    assert_eq!(saved.accounts, vec!["work_caldav_kim".to_string()]);
-    let cfg = tting_os_config::load(&rig.paths).unwrap();
-    assert_eq!(
-        store::extra(&cfg.accounts["work_caldav_kim"], "server").as_deref(),
-        Some("https://dav.example.com/cal")
-    );
-
-    let h = ok();
-    let e = login::save(&rig.env(h), args("caldav", LoginKind::Password, "pw"))
+    let e = login::save(
+        &rig.env(caldav_ok()),
+        args("caldav", LoginKind::Password, "pw"),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(e.key(), Some("server.error.login_username_required"));
+    let e = login::save(&rig.env(caldav_ok()), password("caldav", "kim", "pw"))
         .await
         .unwrap_err();
-    assert_eq!(e.key(), Some("server.error.login_username_required"));
-    let mut fixed = password("naver", "jin", "pw");
-    fixed.server = Some("https://evil.example.com".into());
-    assert!(
-        login::save(&rig.env(ok()), fixed).await.is_err(),
-        "네이버 주소는 고정"
+    assert_eq!(
+        e.key(),
+        Some("server.error.login_server_invalid"),
+        "다른 CalDAV 서버는 주소가 있어야 한다"
     );
 
     let denied = FakeHttp::default().route(
@@ -303,23 +302,129 @@ async fn caldav_password_logins() {
         "current-user-principal",
         json!({"__status": 401}),
     );
-    let e = login::save(&rig.env(denied), password("naver", "jin", "wrong"))
-        .await
-        .unwrap_err();
+    let mut wrong = password("caldav", "kim", "wrong");
+    wrong.server = Some("https://dav.example.com/cal/".into());
+    let e = login::save(&rig.env(denied), wrong).await.unwrap_err();
     assert_eq!(e.key(), Some("server.error.login_rejected"));
     assert_eq!(
         rig.secret("accounts/work_caldav/password").await.as_deref(),
-        Some("app-pw"),
+        Some("pw"),
         "거절되면 그대로"
+    );
+}
+
+#[tokio::test]
+async fn naver_opens_mail_and_calendar_with_one_password() {
+    let rig = Rig::new(CONFIG);
+    let mailbox = Arc::new(FakeMailbox::new("app-pw"));
+    let saved = login::save(
+        &rig.env_mail(caldav_ok(), mailbox.clone()),
+        password("naver", "jin", "app-pw"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(saved.accounts, vec!["work_imap", "work_caldav"]);
+    assert_eq!(saved.identity.label, "jin · imap.naver.com");
+    assert_eq!(
+        mailbox.logins.lock().unwrap().clone(),
+        vec![("imap.naver.com".to_string(), "jin".to_string())]
+    );
+    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let server = |n: &str| store::extra(&cfg.accounts[n], "server");
+    assert_eq!(server("work_imap").as_deref(), Some("imap.naver.com:993"));
+    assert_eq!(
+        server("work_caldav").as_deref(),
+        Some("https://caldav.calendar.naver.com")
+    );
+    let mut group = store::login_group(&cfg, "work_caldav");
+    group.sort();
+    assert_eq!(group, vec!["work_caldav", "work_imap"]);
+    for n in ["work_imap", "work_caldav"] {
+        assert_eq!(
+            rig.secret(&format!("accounts/{n}/password"))
+                .await
+                .as_deref(),
+            Some("app-pw")
+        );
+    }
+
+    let mut fixed = password("naver", "jin", "app-pw");
+    fixed.server = Some("https://evil.example.com".into());
+    assert!(
+        login::save(&rig.env_mail(caldav_ok(), mailbox.clone()), fixed)
+            .await
+            .is_err(),
+        "네이버 주소는 고정"
+    );
+    let e = login::save(
+        &rig.env_mail(caldav_ok(), mailbox.clone()),
+        password("naver", "jin", "wrong"),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        e.key(),
+        Some("server.error.login_rejected"),
+        "IMAP 을 켜지 않았거나 비밀번호가 틀리면 둘 다 저장하지 않는다"
     );
 
     let mut change = password("naver", "", "new-pw");
     change.username = None;
     change.account = Some("work_caldav".into());
-    let h = ok();
-    login::save(&rig.env(h), change).await.unwrap();
+    login::save(
+        &rig.env_mail(caldav_ok(), Arc::new(FakeMailbox::new("new-pw"))),
+        change,
+    )
+    .await
+    .unwrap();
+    for n in ["work_imap", "work_caldav"] {
+        assert_eq!(
+            rig.secret(&format!("accounts/{n}/password"))
+                .await
+                .as_deref(),
+            Some("new-pw")
+        );
+    }
+}
+
+#[tokio::test]
+async fn imap_logins_for_gmail_and_any_server() {
+    let rig = Rig::new(CONFIG);
+    let mailbox = Arc::new(FakeMailbox::new("pw"));
+    let saved = login::save(
+        &rig.env_mail(FakeHttp::default(), mailbox.clone()),
+        password("google", "Me@Gmail.com", "pw"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(saved.accounts, vec!["work_imap"]);
+    assert_eq!(saved.identity.email.as_deref(), Some("me@gmail.com"));
+
+    let mut other = password("imap", "me@acme.com", "pw");
+    other.server = Some("127.0.0.1:3143".into());
+    let saved = login::save(&rig.env_mail(FakeHttp::default(), mailbox.clone()), other)
+        .await
+        .unwrap();
+    assert_eq!(saved.accounts.len(), 1);
+    let cfg = tting_os_config::load(&rig.paths).unwrap();
     assert_eq!(
-        rig.secret("accounts/work_caldav/password").await.as_deref(),
-        Some("new-pw")
+        store::extra(&cfg.accounts[&saved.accounts[0]], "server").as_deref(),
+        Some("127.0.0.1:3143")
     );
+    assert_eq!(
+        mailbox
+            .logins
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(h, _)| h.as_str())
+            .collect::<Vec<_>>(),
+        ["imap.gmail.com", "127.0.0.1"]
+    );
+    let mut bad = password("imap", "me@acme.com", "pw");
+    bad.server = Some("mail.example.com/x".into());
+    let e = login::save(&rig.env_mail(FakeHttp::default(), mailbox), bad)
+        .await
+        .unwrap_err();
+    assert_eq!(e.key(), Some("server.error.login_server_invalid"));
 }

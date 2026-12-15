@@ -853,7 +853,11 @@
       "server.error.calendar_write_off",
       "settings.connections.desc.naver",
       "settings.connections.desc.caldav",
-      "settings.connections.server_required_hint"
+      "settings.connections.server_required_hint",
+      "server.provider.imap",
+      "settings.connections.desc.imap",
+      "settings.connections.login_note.naver",
+      "settings.connections.login_note.google"
     ],
     "es": [
       "batch.jobs",
@@ -1707,7 +1711,11 @@
       "server.error.calendar_write_off",
       "settings.connections.desc.naver",
       "settings.connections.desc.caldav",
-      "settings.connections.server_required_hint"
+      "settings.connections.server_required_hint",
+      "server.provider.imap",
+      "settings.connections.desc.imap",
+      "settings.connections.login_note.naver",
+      "settings.connections.login_note.google"
     ],
     "fr": [
       "batch.jobs",
@@ -2561,7 +2569,11 @@
       "server.error.calendar_write_off",
       "settings.connections.desc.naver",
       "settings.connections.desc.caldav",
-      "settings.connections.server_required_hint"
+      "settings.connections.server_required_hint",
+      "server.provider.imap",
+      "settings.connections.desc.imap",
+      "settings.connections.login_note.naver",
+      "settings.connections.login_note.google"
     ],
     "pt-BR": [
       "batch.jobs",
@@ -3415,7 +3427,11 @@
       "server.error.calendar_write_off",
       "settings.connections.desc.naver",
       "settings.connections.desc.caldav",
-      "settings.connections.server_required_hint"
+      "settings.connections.server_required_hint",
+      "server.provider.imap",
+      "settings.connections.desc.imap",
+      "settings.connections.login_note.naver",
+      "settings.connections.login_note.google"
     ],
     "ja": [
       "people.title",
@@ -3577,7 +3593,11 @@
       "server.error.calendar_write_off",
       "settings.connections.desc.naver",
       "settings.connections.desc.caldav",
-      "settings.connections.server_required_hint"
+      "settings.connections.server_required_hint",
+      "server.provider.imap",
+      "settings.connections.desc.imap",
+      "settings.connections.login_note.naver",
+      "settings.connections.login_note.google"
     ]
   }
 }

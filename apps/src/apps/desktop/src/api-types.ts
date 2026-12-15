@@ -609,6 +609,7 @@ export interface ProviderLogin {
   kind: LoginKind
   endpoints: { source: string; server: string | null }[]
   custom_server: boolean
+  note_key: string | null
 }
 
 export interface ConnectionProvider {

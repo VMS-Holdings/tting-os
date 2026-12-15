@@ -7,8 +7,10 @@ import { FixtureError, type Handlers } from './types'
 const SHARED_AVAILABLE = false
 const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'accounts' } }), 0)
 
-const apiKey = (source: string): ProviderLogin[] => [{ kind: 'api_key', endpoints: [{ source, server: null }], custom_server: false }]
-const password = (server: string | null): ProviderLogin[] => [{ kind: 'password', endpoints: [{ source: 'caldav', server }], custom_server: server === null }]
+const apiKey = (source: string): ProviderLogin[] => [{ kind: 'api_key', endpoints: [{ source, server: null }], custom_server: false, note_key: null }]
+const password = (endpoints: [string, string | null][], note_key: string | null = null): ProviderLogin[] => [
+  { kind: 'password', endpoints: endpoints.map(([source, server]) => ({ source, server })), custom_server: endpoints.every(([, s]) => s === null), note_key },
+]
 
 const provider = (id: string, mcp_url: string, source: string | null, tting_shared = false, logins: ProviderLogin[] = []): ConnectionProvider => ({
   id,
@@ -45,9 +47,22 @@ const PROVIDERS: ConnectionProvider[] = [
   provider('atlassian', 'https://mcp.atlassian.com/v1/mcp', 'jira'),
   provider('github', 'https://api.githubcopilot.com/mcp/', 'github', false, apiKey('github')),
   provider('slack', 'https://mcp.slack.com/mcp', 'slack', true, apiKey('slack')),
-  provider('google', 'https://mcp.googleapis.com/mcp', null, true),
-  provider('naver', '', 'caldav', false, password('https://caldav.calendar.naver.com')),
-  provider('caldav', '', 'caldav', false, password(null)),
+  provider('google', 'https://mcp.googleapis.com/mcp', null, true, password([['imap', 'imap.gmail.com:993']], 'settings.connections.login_note.google')),
+  provider(
+    'naver',
+    '',
+    'caldav',
+    false,
+    password(
+      [
+        ['imap', 'imap.naver.com:993'],
+        ['caldav', 'https://caldav.calendar.naver.com'],
+      ],
+      'settings.connections.login_note.naver',
+    ),
+  ),
+  provider('caldav', '', 'caldav', false, password([['caldav', null]])),
+  provider('imap', '', 'imap', false, password([['imap', null]])),
 ]
 PROVIDERS[0]!.accounts.push(account(PROVIDERS[0]!, 'default_notion', 'Acme · alex@acme.test'))
 PROVIDERS[1]!.accounts.push(account(PROVIDERS[1]!, 'default_linear', 'Acme · alex@acme.test', { status: 'needs_reauth', write: true }))

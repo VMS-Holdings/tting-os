@@ -85,6 +85,8 @@ pub struct Login {
     pub endpoints: &'static [LoginEndpoint],
     /// 사용자가 서버 주소를 넣거나 바꿀 수 있다.
     pub custom_server: bool,
+    /// 입력 창에 보일 제공자별 준비 안내 문구 키.
+    pub note_key: Option<&'static str>,
 }
 
 /// 소스 하나를 API 키 하나로 받는 길.
@@ -93,6 +95,7 @@ const fn api_key_login(endpoints: &'static [LoginEndpoint]) -> Login {
         kind: LoginKind::ApiKey,
         endpoints,
         custom_server: false,
+        note_key: None,
     }
 }
 
@@ -112,14 +115,40 @@ const SLACK_LOGINS: &[Login] = &[api_key_login(&[LoginEndpoint {
     source: "slack",
     server: None,
 }])];
-/// 네이버는 OAuth 로 캘린더를 열지 않아 2단계 인증의 애플리케이션 비밀번호로 CalDAV 에 붙는다.
+/// 네이버는 OAuth 로 메일 · 캘린더를 열지 않아 2단계 인증의 애플리케이션 비밀번호로 IMAP · CalDAV 에 붙는다.
 const NAVER_LOGINS: &[Login] = &[Login {
     kind: LoginKind::Password,
+    endpoints: &[
+        LoginEndpoint {
+            source: "imap",
+            server: Some("imap.naver.com:993"),
+        },
+        LoginEndpoint {
+            source: "caldav",
+            server: Some("https://caldav.calendar.naver.com"),
+        },
+    ],
+    custom_server: false,
+    note_key: Some("settings.connections.login_note.naver"),
+}];
+/// Gmail 은 2단계 인증의 앱 비밀번호로 IMAP 을 연다(캘린더는 OAuth 로만).
+const GOOGLE_LOGINS: &[Login] = &[Login {
+    kind: LoginKind::Password,
     endpoints: &[LoginEndpoint {
-        source: "caldav",
-        server: Some("https://caldav.calendar.naver.com"),
+        source: "imap",
+        server: Some("imap.gmail.com:993"),
     }],
     custom_server: false,
+    note_key: Some("settings.connections.login_note.google"),
+}];
+const IMAP_LOGINS: &[Login] = &[Login {
+    kind: LoginKind::Password,
+    endpoints: &[LoginEndpoint {
+        source: "imap",
+        server: None,
+    }],
+    custom_server: true,
+    note_key: None,
 }];
 const CALDAV_LOGINS: &[Login] = &[Login {
     kind: LoginKind::Password,
@@ -128,6 +157,7 @@ const CALDAV_LOGINS: &[Login] = &[Login {
         server: None,
     }],
     custom_server: true,
+    note_key: None,
 }];
 
 #[derive(Debug)]
@@ -165,7 +195,7 @@ impl Provider {
 pub const CUSTOM: &str = "custom";
 pub const CUSTOM_NAME_KEY: &str = "server.provider.custom";
 
-pub const PROVIDERS: [Provider; 8] = [
+pub const PROVIDERS: [Provider; 9] = [
     Provider {
         id: "notion",
         name_key: "server.provider.notion",
@@ -252,7 +282,7 @@ pub const PROVIDERS: [Provider; 8] = [
         write_scopes: &[],
         identity_tools: &[],
         workspace_tool: None,
-        logins: &[],
+        logins: GOOGLE_LOGINS,
     },
     Provider {
         id: "naver",
@@ -281,6 +311,20 @@ pub const PROVIDERS: [Provider; 8] = [
         identity_tools: &[],
         workspace_tool: None,
         logins: CALDAV_LOGINS,
+    },
+    Provider {
+        id: "imap",
+        name_key: "server.provider.imap",
+        mcp_url: "",
+        source: Some("imap"),
+        preregistered_client_id: None,
+        device_flow: None,
+        tting_shared: false,
+        read_scopes: &[],
+        write_scopes: &[],
+        identity_tools: &[],
+        workspace_tool: None,
+        logins: IMAP_LOGINS,
     },
 ];
 

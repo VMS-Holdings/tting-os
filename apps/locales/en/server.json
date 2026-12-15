@@ -133,5 +133,6 @@
   "error.calendar_event_changed": "The event was changed on the calendar in the meantime. Read it again and retry.",
   "error.calendar_no_account": "No connected calendar account: {account}",
   "error.calendar_pick_account": "Several calendar accounts are connected. Choose one: {accounts}",
-  "error.calendar_write_off": "Writing is off for {account}. Turn on “Allow writing” in Settings → Connections."
+  "error.calendar_write_off": "Writing is off for {account}. Turn on “Allow writing” in Settings → Connections.",
+  "provider.imap": "Other IMAP mail server"
 }

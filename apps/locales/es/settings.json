@@ -191,7 +191,10 @@
   "connections.server": "Dirección del servidor",
   "connections.server_hint": "Déjalo vacío para usar la dirección predeterminada.",
   "connections.change_login": "Cambiar…",
-  "connections.desc.naver": "Calendario (contraseña de aplicación)",
+  "connections.desc.naver": "Correo y calendario (contraseña de aplicación)",
   "connections.desc.caldav": "Calendario en cualquier servidor CalDAV",
-  "connections.server_required_hint": "Escribe la dirección del servidor."
+  "connections.server_required_hint": "Escribe la dirección del servidor.",
+  "connections.desc.imap": "Bandeja de entrada en cualquier servidor IMAP",
+  "connections.login_note.naver": "Activa IMAP/SMTP en la configuración de Naver Mail y escribe una contraseña de aplicación creada con la verificación en dos pasos.",
+  "connections.login_note.google": "Solo lee la bandeja de entrada de Gmail. Escribe una contraseña de aplicación creada en una cuenta de Google con la verificación en dos pasos activada."
 }

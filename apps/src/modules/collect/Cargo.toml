@@ -8,6 +8,7 @@ publish.workspace = true
 tting-os-mcp.workspace = true
 tting-os-accounts.workspace = true
 tting-os-calendar.workspace = true
+tting-os-mail.workspace = true
 tting-os-secrets.workspace = true
 tting-os-base.workspace = true
 tting-os-config.workspace = true
@@ -28,7 +29,7 @@ url.workspace = true
 
 [features]
 # 시험용 가짜 경계 `fake` (FakeTokens · FakeHttp).
-fake = ["tting-os-mcp/fake"]
+fake = ["tting-os-mcp/fake", "tting-os-mail/fake"]
 
 [dev-dependencies]
 tting-os-collect = { path = ".", features = ["fake"] }

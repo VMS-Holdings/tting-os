@@ -338,6 +338,7 @@ function LoginDialog({ target, onClose, onSaved }: { target: LoginTarget; onClos
         }
       >
         <div className="flex flex-col gap-3">
+          {spec?.note_key ? <p className="text-sub text-ink2">{tKey(spec.note_key)}</p> : null}
           {password ? (
             <Field label={t('settings.connections.username')} htmlFor="login-username">
               <Input id="login-username" autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value)} />
