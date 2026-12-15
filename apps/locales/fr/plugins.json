@@ -124,5 +124,12 @@
   "scope.outputs_release": "Envoyer des sorties",
   "scope.network": "Réseau",
   "files.drop_here": "Déposez les fichiers dans {name}",
-  "files.refused": "{name} n’accepte pas de fichiers"
+  "files.refused": "{name} n’accepte pas de fichiers",
+  "view.none": "Aucune vue à afficher",
+  "scope.chat_write": "Gérer les discussions",
+  "scope.chat_send": "Envoyer des messages",
+  "scope.memory_write": "Vérifier la mémoire",
+  "scope.people_read": "Voir les personnes",
+  "scope.people_write": "Modifier les groupes de personnes",
+  "scope.models_read": "Voir les modèles et rôles"
 }

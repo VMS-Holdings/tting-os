@@ -811,7 +811,14 @@
       "chat.activity_field_tags",
       "plugins.files.drop_here",
       "plugins.files.refused",
-      "server.error.plugin_no_files"
+      "server.error.plugin_no_files",
+      "plugins.view.none",
+      "plugins.scope.chat_write",
+      "plugins.scope.chat_send",
+      "plugins.scope.memory_write",
+      "plugins.scope.people_read",
+      "plugins.scope.people_write",
+      "plugins.scope.models_read"
     ],
     "es": [
       "batch.jobs",
@@ -1623,7 +1630,14 @@
       "chat.activity_field_tags",
       "plugins.files.drop_here",
       "plugins.files.refused",
-      "server.error.plugin_no_files"
+      "server.error.plugin_no_files",
+      "plugins.view.none",
+      "plugins.scope.chat_write",
+      "plugins.scope.chat_send",
+      "plugins.scope.memory_write",
+      "plugins.scope.people_read",
+      "plugins.scope.people_write",
+      "plugins.scope.models_read"
     ],
     "fr": [
       "batch.jobs",
@@ -2435,7 +2449,14 @@
       "chat.activity_field_tags",
       "plugins.files.drop_here",
       "plugins.files.refused",
-      "server.error.plugin_no_files"
+      "server.error.plugin_no_files",
+      "plugins.view.none",
+      "plugins.scope.chat_write",
+      "plugins.scope.chat_send",
+      "plugins.scope.memory_write",
+      "plugins.scope.people_read",
+      "plugins.scope.people_write",
+      "plugins.scope.models_read"
     ],
     "pt-BR": [
       "batch.jobs",
@@ -3247,7 +3268,14 @@
       "chat.activity_field_tags",
       "plugins.files.drop_here",
       "plugins.files.refused",
-      "server.error.plugin_no_files"
+      "server.error.plugin_no_files",
+      "plugins.view.none",
+      "plugins.scope.chat_write",
+      "plugins.scope.chat_send",
+      "plugins.scope.memory_write",
+      "plugins.scope.people_read",
+      "plugins.scope.people_write",
+      "plugins.scope.models_read"
     ],
     "ja": [
       "people.title",
@@ -3367,7 +3395,14 @@
       "chat.activity_field_tags",
       "plugins.files.drop_here",
       "plugins.files.refused",
-      "server.error.plugin_no_files"
+      "server.error.plugin_no_files",
+      "plugins.view.none",
+      "plugins.scope.chat_write",
+      "plugins.scope.chat_send",
+      "plugins.scope.memory_write",
+      "plugins.scope.people_read",
+      "plugins.scope.people_write",
+      "plugins.scope.models_read"
     ]
   }
 }

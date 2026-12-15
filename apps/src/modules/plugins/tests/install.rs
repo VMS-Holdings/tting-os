@@ -680,7 +680,15 @@ async fn builtin_window_draws_through_the_same_view_and_host_call_path() {
     use tting_os_plugins::access::Origin;
     let f = installed(&[]).await;
     let mut rpc = tting_os_server_kit::Rpc::new();
-    for m in ["app.tasks", "app.move", "app.delete", "settings.get"] {
+    for m in [
+        "app.tasks",
+        "app.move",
+        "app.delete",
+        "settings.get",
+        "app.people",
+        "knowledge.pending",
+        "chat.send",
+    ] {
         rpc.on(
             m,
             move |a| async move { Ok(json!({"called": m, "args": a})) },
@@ -739,6 +747,33 @@ async fn builtin_window_draws_through_the_same_view_and_host_call_path() {
     assert!(call("app.delete", Origin::Process).await.is_err());
     assert!(call("settings.get", Origin::Screen).await.is_err());
     assert!(f.svc.drop_target("window", "a.txt").await.is_err());
+
+    for (slot, key) in [
+        ("today.view", "window.today"),
+        ("people.view", "window.people"),
+    ] {
+        let v = f.svc.views(slot).await.unwrap();
+        assert_eq!(v["items"][0]["key"], key, "{slot}");
+    }
+    assert_eq!(
+        call("app.people", Origin::Screen).await.unwrap()["called"],
+        "app.people"
+    );
+    // 처음 쓸 때 묻는 범위도 내장 window 는 묻지 않는다
+    assert_eq!(
+        call("knowledge.pending", Origin::Screen).await.unwrap()["called"],
+        "knowledge.pending"
+    );
+    assert!(call("chat.send", Origin::Screen).await.is_ok());
+    assert!(call("chat.send", Origin::Process).await.is_err());
+    let frame = f.svc.frame("window", Some("today")).await.unwrap();
+    assert!(
+        frame["scopes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s == "memory:read")
+    );
     f.svc.shutdown_all().await;
 }
 

@@ -124,5 +124,12 @@
   "scope.outputs_release": "밖으로 보내기",
   "scope.network": "네트워크",
   "files.drop_here": "{name} 에 파일 놓기",
-  "files.refused": "{name} 은 파일을 받지 않아요"
+  "files.refused": "{name} 은 파일을 받지 않아요",
+  "view.none": "보일 보기가 없어요",
+  "scope.chat_write": "대화 쓰기",
+  "scope.chat_send": "대화 보내기",
+  "scope.memory_write": "기억 쓰기",
+  "scope.people_read": "사람 읽기",
+  "scope.people_write": "사람 쓰기",
+  "scope.models_read": "모델 · 역할 읽기"
 }

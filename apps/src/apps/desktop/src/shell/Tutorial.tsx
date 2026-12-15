@@ -2,7 +2,7 @@
 import { TourCard } from '@tting-os/ui'
 import * as React from 'react'
 import { useT } from '../i18n'
-import { endTutorial, loadTutorial, showStep, TOUR_STEPS, useTourStep } from './tour'
+import { endTutorial, loadTutorial, locateInFrames, showStep, TOUR_STEPS, useTourStep } from './tour'
 
 export function Tutorial() {
   const t = useT()
@@ -44,6 +44,7 @@ export function Tutorial() {
       onNext={() => (last ? endTutorial() : showStep(step + 1))}
       onBack={step > 0 ? () => showStep(step - 1) : undefined}
       onSkip={endTutorial}
+      locate={locateInFrames}
     />
   )
 }

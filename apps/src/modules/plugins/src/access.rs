@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 /// 범위 → 그 범위로 부를 수 있는 앱 RPC. 여기에 없는 RPC(설정 · 비밀 · 계정 · 플러그인)는 열지 않는다.
-const SCOPES: [(&str, &[&str]); 7] = [
+const SCOPES: [(&str, &[&str]); 12] = [
     (
         "tasks:read",
         &[
@@ -15,6 +15,7 @@ const SCOPES: [(&str, &[&str]); 7] = [
             "app.item",
             "app.today",
             "app.search",
+            "app.scrum",
         ],
     ),
     (
@@ -26,23 +27,57 @@ const SCOPES: [(&str, &[&str]); 7] = [
             "app.decide",
             "app.undo",
             "app.merge",
+            "app.scrum_save",
         ],
     ),
     ("runs:read", &["runs.list"]),
-    ("chat:read", &["chat.rooms", "chat.messages"]),
+    ("chat:read", &["chat.rooms", "chat.room", "chat.messages"]),
+    (
+        "chat:write",
+        &[
+            "chat.create",
+            "chat.stop",
+            "chat.set_model",
+            "chat.set_done",
+        ],
+    ),
     ("notes:read", &["note.tree", "note.get"]),
     ("notes:write", &["note.create", "note.save"]),
     (
         "memory:read",
-        &["knowledge.search", "knowledge.graph", "knowledge.node"],
+        &[
+            "knowledge.search",
+            "knowledge.graph",
+            "knowledge.node",
+            "knowledge.health",
+            "knowledge.pending",
+            "knowledge.check_duplicate",
+            "knowledge.judge_duplicate",
+        ],
     ),
+    (
+        "memory:write",
+        &["knowledge.review", "knowledge.resolve", "knowledge.refresh"],
+    ),
+    (
+        "people:read",
+        &["app.people", "app.timeline", "app.connections"],
+    ),
+    ("people:write", &["app.person_group"]),
+    ("models:read", &["agents.overview", "agents.work"]),
 ];
 
 /// 사람이 눌러야 하는 동작. 화면(iframe)에서 시작된 요청만 통과한다 (b01 §1-2).
-pub const ACTIONS: [&str; 4] = ["app.finish", "app.delete", "runs.start", "outputs.release"];
+pub const ACTIONS: [&str; 5] = [
+    "app.finish",
+    "app.delete",
+    "runs.start",
+    "outputs.release",
+    "chat.send",
+];
 
 /// 설치만으로는 열리지 않고 처음 쓸 때 사용자가 승인하는 범위.
-const ASK_FIRST: [&str; 1] = ["memory:read"];
+const ASK_FIRST: [&str; 2] = ["memory:read", "memory:write"];
 
 pub const NETWORK: &str = "network";
 
@@ -147,10 +182,13 @@ pub fn decide(
 /// 서버 이벤트를 받을 수 있는 범위. `None` 이면 플러그인에 보내지 않는다.
 pub fn event_scope(kind: &str, changed_scope: Option<&str>) -> Option<&'static str> {
     match (kind, changed_scope) {
-        ("changed", Some("tasks" | "projects")) => Some("tasks:read"),
+        ("changed", Some("tasks" | "projects" | "memos" | "scrum")) => Some("tasks:read"),
         ("changed", Some("runs")) | ("run", _) => Some("runs:read"),
         ("changed", Some("notes")) => Some("notes:read"),
-        ("chat", _) => Some("chat:read"),
+        ("changed", Some("chat")) | ("chat", _) => Some("chat:read"),
+        ("changed", Some("people")) => Some("people:read"),
+        ("changed", Some("knowledge")) => Some("memory:read"),
+        ("changed", Some("agents" | "settings" | "skills")) => Some("models:read"),
         _ => None,
     }
 }
@@ -212,7 +250,8 @@ mod tests {
     fn events_follow_scopes() {
         assert_eq!(event_scope("changed", Some("tasks")), Some("tasks:read"));
         assert_eq!(event_scope("run", None), Some("runs:read"));
-        assert_eq!(event_scope("changed", Some("settings")), None);
+        assert_eq!(event_scope("changed", Some("people")), Some("people:read"));
+        assert_eq!(event_scope("changed", Some("accounts")), None);
         assert_eq!(event_scope("notice", None), None);
     }
 }

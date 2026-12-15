@@ -44,7 +44,21 @@ const history: Route[] = []
 const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
 
+let goSink: ((r: Route) => void) | null = null
+
+/** 보기 칸 안: 이동은 셸이 하고(`go` 메시지), 칸은 셸이 보낸 경로만 따른다 */
+export function routeViaShell(sink: (r: Route) => void): void {
+  goSink = sink
+}
+
+export function followRoute(next: Route): void {
+  if (JSON.stringify(next) === JSON.stringify(route)) return
+  route = next
+  emit()
+}
+
 export function go(next: Route): void {
+  if (goSink) return goSink(next)
   if (JSON.stringify(next) === JSON.stringify(route)) return
   history.push(route)
   if (history.length > 50) history.shift()

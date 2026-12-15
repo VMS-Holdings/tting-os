@@ -124,5 +124,12 @@
   "scope.outputs_release": "外へ送る",
   "scope.network": "ネットワーク",
   "files.drop_here": "{name} にファイルをドロップ",
-  "files.refused": "{name} はファイルを受け取りません"
+  "files.refused": "{name} はファイルを受け取りません",
+  "view.none": "表示できるビューがありません",
+  "scope.chat_write": "チャットを管理",
+  "scope.chat_send": "チャットを送信",
+  "scope.memory_write": "記憶を確認・修正",
+  "scope.people_read": "人物を読む",
+  "scope.people_write": "人物のグループを変更",
+  "scope.models_read": "モデルとロールを読む"
 }

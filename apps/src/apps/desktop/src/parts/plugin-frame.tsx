@@ -2,7 +2,7 @@
 import { AlertDialog, cn, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, pluginTokensCss, toast } from '@tting-os/ui'
 import { FileUp } from 'lucide-react'
 import * as React from 'react'
-import { call, dropFile, errorText, liveBrowser, openUrl } from '../api'
+import { call, CallError, dropFile, errorText, liveBrowser, openUrl } from '../api'
 import type { DroppedFile, PluginFrameInfo } from '../api-types'
 import { useT } from '../i18n'
 import { pushUndo } from '../shell/undo'
@@ -12,6 +12,7 @@ import { useSettings } from '../screens/settings/useSettings'
 import { useServerEvent } from '../shell/data'
 import { fromTarget, go, taskRoute } from '../shell/nav'
 import { useTheme } from '../shell/theme'
+import { setFrameTourRect, tourTarget, useTourStep } from '../shell/tour'
 
 const LEVELS = ['info', 'ok', 'warn', 'error'] as const
 type Level = (typeof LEVELS)[number]
@@ -42,17 +43,25 @@ function menuItems(v: unknown): MenuEntry[] {
   })
 }
 
+const errorCode = (e: unknown) => (e instanceof CallError ? e.code : 'error')
+
 export function PluginFrame({
   info,
   active,
   route,
   context,
+  label,
+  ownDrops = false,
 }: {
   info: PluginFrameInfo
   active: boolean
   route: unknown
   /** 보기 자리에서 셸이 가진 거르기 · 검색 · workspace. 바뀌면 `context` 로 알린다 */
   context?: Record<string, unknown>
+  /** 칸 이름 (없으면 플러그인 이름) */
+  label?: string
+  /** 칸이 Finder 파일 끌기를 스스로 받는다 (내장 window 화면: Note 그림 놓기). 셸 놓을 곳을 띄우지 않는다 */
+  ownDrops?: boolean
 }) {
   const ref = React.useRef<HTMLIFrameElement>(null)
   const { theme } = useTheme()
@@ -64,6 +73,8 @@ export function PluginFrame({
   const src = frameSrc(info, settings?.platform, liveBrowser)
   const ctxRef = React.useRef(context)
   ctxRef.current = context
+  const activeRef = React.useRef(active)
+  activeRef.current = active
   const ready = React.useRef(false)
   const fileDrag = useFileDrag()
   const [fileOver, setFileOver] = React.useState(false)
@@ -77,6 +88,7 @@ export function PluginFrame({
         dir: info.dir,
         route,
         view: info.view ?? null,
+        active: activeRef.current,
         theme,
         tokens_css: pluginTokensCss,
         locale_messages: info.locale_messages,
@@ -89,7 +101,7 @@ export function PluginFrame({
     (seq: unknown, method: string, args: unknown) =>
       call('plugins.host_call', { id: info.id, method, args }).then(
         (value) => post({ kind: 'result', seq, ok: true, value }),
-        (e: unknown) => post({ kind: 'result', seq, ok: false, error: { code: 'error', message: errorText(e) } }),
+        (e: unknown) => post({ kind: 'result', seq, ok: false, error: { code: errorCode(e), message: errorText(e) } }),
       ),
     [info.id, post],
   )
@@ -138,6 +150,7 @@ export function PluginFrame({
         case 'ready':
           ready.current = true
           init()
+          if (targetRef.current) post({ kind: 'tour', target: targetRef.current })
           break
         case 'call':
           // 플러그인이 다른 id 를 넣어도 자기 id 로만 보낸다.
@@ -200,6 +213,13 @@ export function PluginFrame({
           )
           break
         }
+        case 'tour_rect': {
+          if (typeof m.target !== 'string' || !activeRef.current) break
+          const r = m.rect as { x: number; y: number; width: number; height: number } | null
+          const box = ref.current.getBoundingClientRect()
+          setFrameTourRect(m.target, r ? new DOMRect(box.left + r.x, box.top + r.y, r.width, r.height) : null)
+          break
+        }
         case 'open':
           if (typeof m.url === 'string' && /^https?:\/\//i.test(m.url)) void openUrl(m.url)
           break
@@ -249,8 +269,27 @@ export function PluginFrame({
   }, [context, post])
 
   React.useEffect(() => {
+    if (!ready.current) return
+    post({ kind: 'active', active })
     if (active) post({ kind: 'tick' })
   }, [active, post])
+
+  const routeKey = JSON.stringify(route ?? null)
+  React.useEffect(() => {
+    if (ready.current) post({ kind: 'route', route })
+  }, [routeKey])
+
+  // 튜토리얼이 비출 대상이 칸 안에 있을 수 있어 보이는 칸에 알린다
+  const step = useTourStep()
+  const target = active ? tourTarget(step) : null
+  const targetRef = React.useRef(target)
+  targetRef.current = target
+  React.useEffect(() => {
+    if (ready.current) post({ kind: 'tour', target })
+    return () => {
+      if (target) setFrameTourRect(target, null)
+    }
+  }, [target, post])
 
   useServerEvent((e) => {
     const scope = eventScope(e.kind, (e.data as { scope?: string } | undefined)?.scope)
@@ -280,14 +319,14 @@ export function PluginFrame({
     <div className="relative flex min-h-0 flex-1 flex-col">
       <iframe
         ref={ref}
-        title={info.name}
+        title={label ?? info.name}
         src={src}
         data-plugin-frame={info.id}
         sandbox="allow-scripts allow-same-origin allow-forms"
-        className={cn('h-full w-full flex-1 border-0 bg-bg', fileDrag && 'pointer-events-none')}
-        aria-label={t('plugins.frame_label', { name: info.name })}
+        className={cn('h-full w-full flex-1 border-0 bg-bg', fileDrag && !ownDrops && 'pointer-events-none')}
+        aria-label={label ?? t('plugins.frame_label', { name: info.name })}
       />
-      {fileDrag ? (
+      {fileDrag && !ownDrops ? (
         <div
           data-plugin-drop={info.id}
           className={cn(

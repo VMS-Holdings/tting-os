@@ -1,7 +1,9 @@
 // 고정 자료: 플러그인 (레지스트리 registry-v5 모양 · hello 설치됨 · daily_article 미설치)
 import { emitLocal } from '../api'
 import type { PluginCatalog, PluginGrantState, PluginItem, PluginPermissions, PluginView } from '../api-types'
-import { getLang, t } from '../i18n'
+import { getLang, t, type MsgKey } from '../i18n'
+import { ACTION_SCOPES, openMethods } from '../screens/plugins/model'
+import WINDOW_MANIFEST from '../../../../plugins/window/plugin.json'
 import { FixtureError, type Handlers } from './types'
 
 const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'plugins' } }), 0)
@@ -23,8 +25,12 @@ const WINDOW: PluginItem = {
   screens: ['today', 'tasks', 'rooms', 'note', 'graph', 'trigger', 'people'],
 }
 
-const WINDOW_SCOPES = ['tasks:read', 'tasks:write', 'app.finish', 'app.delete']
-const WINDOW_METHODS = ['app.tasks', 'app.move', 'app.decide', 'app.undo', 'app.merge', 'app.delete', 'app.finish']
+const WINDOW_SCOPES = WINDOW_MANIFEST.permissions.app
+const WINDOW_METHODS = openMethods(WINDOW_SCOPES)
+const WINDOW_VIEWS = (slot: string): PluginView[] =>
+  WINDOW_MANIFEST.contributes.views
+    .filter((v) => v.slot === slot)
+    .map((v) => ({ key: `window.${v.id}`, plugin: 'window', id: v.id, builtin: true, label: t(v.label.replace(/^\$t:/, '') as MsgKey), icon: v.icon, order: v.order, replaces: null }))
 
 const hello = (): PluginItem => ({
   id: 'hello',
@@ -92,15 +98,12 @@ const installed = new Map<string, PluginItem>([
 ])
 
 const VIEWS: PluginView[] = [
-  { key: 'window.list', plugin: 'window', id: 'list', builtin: true, label: 'List', icon: 'list', order: 10, replaces: null },
-  { key: 'window.board', plugin: 'window', id: 'board', builtin: true, label: 'Board', icon: 'board', order: 20, replaces: null },
   { key: 'folders.folder', plugin: 'folders', id: 'folder', builtin: false, label: 'Folders', icon: 'folder', order: 40, replaces: null },
 ]
 const chosen: Record<string, string> = {}
 const grants = new Map<string, PluginGrantState>()
-const ACTION_SCOPES = ['app.finish', 'app.delete', 'runs.start', 'outputs.release']
 const grantOf = (id: string, scope: string): PluginGrantState =>
-  grants.get(`${id}/${scope}`) ?? (ACTION_SCOPES.includes(scope) ? 'screen' : scope === 'memory:read' ? 'ask' : 'allow')
+  grants.get(`${id}/${scope}`) ?? (ACTION_SCOPES.includes(scope) ? 'screen' : scope.startsWith('memory:') ? 'ask' : 'allow')
 
 const CATALOG: PluginCatalog = {
   items: [
@@ -191,7 +194,7 @@ export default {
     return { id, name: p.name, view: view ?? null, scopes: p.permissions?.app ?? [], entry: 'index.html', version: p.version ?? '', dev: false, lang: 'en', dir: 'ltr', locale_messages: {} }
   },
   'plugins.views': ({ slot }) => ({
-    items: slot === 'tasks.view' ? VIEWS.filter((v) => v.builtin || installed.has(v.plugin)).map((v) => (v.builtin ? { ...v, label: t(v.id === 'board' ? 'tasks.board' : 'tasks.list') } : v)) : [],
+    items: [...WINDOW_VIEWS(slot), ...(slot === 'tasks.view' ? VIEWS.filter((v) => installed.has(v.plugin)) : [])],
     chosen: { ...chosen },
   }),
   'plugins.choose_view': ({ view, use }) => {
@@ -220,7 +223,7 @@ export default {
     return { ok: true }
   },
   'plugins.host_call': async ({ id, method, args }) => {
-    if (id !== 'window' || !WINDOW_METHODS.includes(method)) throw new FixtureError('forbidden', `plugin ${id}: ${method} is not available in fixture mode`)
+    if (id !== 'window' || !WINDOW_METHODS.has(method)) throw new FixtureError('forbidden', `plugin ${id}: ${method} is not available in fixture mode`)
     const { fixtureTransport } = await import('./index')
     const env = await fixtureTransport.call(method, args)
     if (!env.ok) throw new FixtureError(env.error.code, env.error.message)

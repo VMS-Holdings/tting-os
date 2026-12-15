@@ -124,5 +124,12 @@
   "scope.outputs_release": "发送输出",
   "scope.network": "网络",
   "files.drop_here": "将文件放到 {name}",
-  "files.refused": "{name} 不接收文件"
+  "files.refused": "{name} 不接收文件",
+  "view.none": "没有可显示的视图",
+  "scope.chat_write": "管理对话",
+  "scope.chat_send": "发送对话消息",
+  "scope.memory_write": "确认和修正记忆",
+  "scope.people_read": "查看人员",
+  "scope.people_write": "更改人员分组",
+  "scope.models_read": "查看模型和角色"
 }

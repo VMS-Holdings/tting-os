@@ -71,3 +71,15 @@ export const startTutorial = () => showStep(0)
 export function endTutorial(): void {
   set({ state: 'done', step: state?.step ?? 0 })
 }
+
+/** 플러그인 칸 안의 대상 자리 (칸이 `tour_rect` 로 알린 것, 셸 좌표) */
+const frameRects = new Map<string, DOMRect>()
+
+export function setFrameTourRect(target: string, rect: DOMRect | null): void {
+  if (rect) frameRects.set(target, rect)
+  else frameRects.delete(target)
+}
+
+export const locateInFrames = (target: string): DOMRect | null => frameRects.get(target) ?? null
+
+export const tourTarget = (step: number | null): string | null => (step === null ? null : (TOUR_STEPS[step]?.target ?? null))

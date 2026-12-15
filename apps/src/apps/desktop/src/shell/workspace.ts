@@ -28,6 +28,14 @@ export function setWorkspace(name: string): void {
   emit()
 }
 
+/** 보기 칸: 셸이 고른 workspace 를 따른다 (저장하지 않는다) */
+export function followWorkspace(name: string | null): void {
+  if (name === current) return
+  current = name
+  setRequestWorkspace(name)
+  emit()
+}
+
 /** workspaces.list 결과를 받는다. 지금 고른 것이 목록에 없으면 첫 것으로 */
 export function setWorkspaces(items: Workspace[]): void {
   list = items
