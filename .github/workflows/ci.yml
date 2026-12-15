@@ -103,7 +103,7 @@ jobs:
 
   # 정식 묶음(vite build)을 WebKit 으로 열어 셸 ↔ 보기 칸 postMessage 왕복을 본다 (TNG-5285).
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     timeout-minutes: 20
     defaults:
       run:
@@ -119,5 +119,5 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @tting-os/desktop exec playwright install --with-deps webkit
+      - run: pnpm --filter @tting-os/desktop exec playwright install webkit
       - run: pnpm --filter @tting-os/desktop e2e
