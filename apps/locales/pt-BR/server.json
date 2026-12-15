@@ -134,5 +134,6 @@
   "error.calendar_no_account": "Nenhuma conta de agenda conectada: {account}",
   "error.calendar_pick_account": "Há várias contas de agenda conectadas. Escolha uma: {accounts}",
   "error.calendar_write_off": "A escrita está desligada para {account}. Ative “Permitir gravação” em Ajustes → Conexões.",
-  "provider.imap": "Outro servidor de e-mail IMAP"
+  "provider.imap": "Outro servidor de e-mail IMAP",
+  "provider.microsoft": "Microsoft"
 }

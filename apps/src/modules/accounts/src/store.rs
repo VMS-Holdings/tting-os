@@ -126,11 +126,18 @@ fn slug(label: &str) -> String {
 }
 
 /// 이미 이 사람으로 연결한 계정.
-pub fn existing_account(cfg: &Config, provider: &str, mcp_url: &str, id: &str) -> Option<String> {
+pub fn existing_account(
+    cfg: &Config,
+    provider: &str,
+    source: Option<&str>,
+    mcp_url: &str,
+    id: &str,
+) -> Option<String> {
     cfg.accounts
         .iter()
         .find(|(_, a)| {
             extra(a, "provider").as_deref() == Some(provider)
+                && source.is_none_or(|s| a.source == s)
                 && extra(a, "mcp_url").as_deref() == Some(mcp_url)
                 && identity_of(a).0.as_deref() == Some(id)
         })
@@ -352,7 +359,7 @@ mod tests {
             (Some("w1:u1".into()), Some("Acme · a@b.c".into()))
         );
         assert_eq!(
-            existing_account(&c, "linear", "https://mcp.example.com/mcp", "w1:u1").as_deref(),
+            existing_account(&c, "linear", None, "https://mcp.example.com/mcp", "w1:u1").as_deref(),
             Some("work_linear")
         );
     }

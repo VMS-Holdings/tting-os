@@ -198,5 +198,7 @@
   "connections.login_note.naver": "NAVER メールの環境設定で IMAP/SMTP を有効にし、2 段階認証で作ったアプリパスワードを入力してください。",
   "connections.login_note.google": "Gmail の受信トレイだけを読みます。2 段階認証を有効にした Google アカウントで作ったアプリパスワードを入力してください。",
   "connections.my_app_note.google": "Google Cloud で Gmail · Calendar API とその MCP サービスを有効にし、AI エージェント用として デスクトップ アプリの OAuth クライアントを作成してください。一度の同意でカレンダーと Gmail の両方がつながります。",
-  "connections.my_app_open": "設定ページを開く"
+  "connections.my_app_open": "設定ページを開く",
+  "connections.desc.microsoft": "Outlook メール · カレンダー",
+  "connections.my_app_note.microsoft": "Microsoft Entra 管理センターで、すべての組織と個人の Microsoft アカウント向けにアプリを登録し、「モバイル アプリケーションとデスクトップ アプリケーション」に上のリダイレクト URL を追加して、「パブリック クライアント フローを許可する」を有効にしてください。シークレットは空のままにします。一度の同意でメールとカレンダーの両方がつながります。"
 }

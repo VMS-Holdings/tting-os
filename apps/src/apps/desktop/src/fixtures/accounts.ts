@@ -54,6 +54,12 @@ const PROVIDERS: ConnectionProvider[] = [
     my_app_note_key: 'settings.connections.my_app_note.google',
     my_app_url: 'https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp&clientType=desktop&isAgent=true',
   },
+  {
+    ...provider('microsoft', '', 'outlook_calendar'),
+    oauth: true,
+    my_app_note_key: 'settings.connections.my_app_note.microsoft',
+    my_app_url: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
+  },
   provider(
     'naver',
     '',
@@ -93,15 +99,17 @@ export default {
   'accounts.connect': ({ provider: id }) => {
     const p = STATE.providers.find((x) => x.id === id)
     if (!p) throw new FixtureError('invalid', `unknown provider: ${id}`)
-    if ((id === 'slack' || id === 'google') && !p.my_app) return { kind: 'manual', provider: id, options: ['my_app', 'api_key'] }
+    if ((id === 'slack' || id === 'google' || id === 'microsoft') && !p.my_app) return { kind: 'manual', provider: id, options: ['my_app', 'api_key'] }
     const existing = p.accounts[0]
     if (existing) existing.status = 'connected'
-    else if (id === 'google') {
-      const extra = { method: 'my_app' as const, login: 'default_gcal' }
-      p.accounts.push(account(p, 'default_gcal', 'alex@acme.test', extra), { ...account(p, 'default_gmail', 'alex@acme.test', extra), source: 'gmail', mcp_url: 'https://gmailmcp.googleapis.com/mcp/v1' })
+    else if (id === 'google' || id === 'microsoft') {
+      const [cal, mail, mailUrl] = id === 'google' ? ['gcal', 'gmail', 'https://gmailmcp.googleapis.com/mcp/v1'] : ['outlook_calendar', 'outlook', '']
+      const extra = { method: 'my_app' as const, login: `default_${cal}` }
+      p.accounts.push(account(p, `default_${cal}`, 'alex@acme.test', extra), { ...account(p, `default_${mail}`, 'alex@acme.test', extra), source: mail, mcp_url: mailUrl })
     } else p.accounts.push(account(p, `default_${p.source ?? p.id}`, 'alex@acme.test', { method: p.my_app ? 'my_app' : 'dcr' }))
     changed()
-    return { kind: 'browser', url: `${p.mcp_url.replace(/\/mcp\/?$/, '')}/authorize`, method: p.my_app ? 'my_app' : 'dcr' }
+    const authorize = p.mcp_url ? `${p.mcp_url.replace(/\/mcp\/?$/, '')}/authorize` : 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize'
+    return { kind: 'browser', url: authorize, method: p.my_app ? 'my_app' : 'dcr' }
   },
   'accounts.add_custom_mcp': ({ url }) => {
     if (!/^https:\/\//.test(url)) throw new FixtureError('invalid', `invalid MCP url: ${url}`)

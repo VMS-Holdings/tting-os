@@ -198,5 +198,7 @@
   "connections.login_note.naver": "请先在 Naver 邮箱设置中开启 IMAP/SMTP，再填写在两步验证中生成的应用专用密码。",
   "connections.login_note.google": "只读取 Gmail 收件箱。请填写在已开启两步验证的 Google 账号中生成的应用专用密码。",
   "connections.my_app_note.google": "请在 Google Cloud 中开启 Gmail 和 Calendar API 及其 MCP 服务，再创建一个标记为 AI 代理使用的桌面应用 OAuth 客户端。同意一次即可同时连接日历和 Gmail。",
-  "connections.my_app_open": "打开设置页面"
+  "connections.my_app_open": "打开设置页面",
+  "connections.desc.microsoft": "Outlook 邮件和日历",
+  "connections.my_app_note.microsoft": "请在 Microsoft Entra 管理中心为任意组织和个人 Microsoft 帐户注册应用，在“移动和桌面应用程序”中添加上面的重定向 URL，并开启“允许公共客户端流”。机密留空。同意一次即可同时连接邮件和日历。"
 }

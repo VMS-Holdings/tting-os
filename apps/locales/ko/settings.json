@@ -198,5 +198,7 @@
   "connections.login_note.naver": "네이버 메일 환경설정에서 IMAP/SMTP 사용을 켜고, 2단계 인증에서 만든 애플리케이션 비밀번호를 넣어 주세요.",
   "connections.login_note.google": "Gmail 받은편지함만 읽습니다. 2단계 인증을 켠 Google 계정에서 만든 앱 비밀번호를 넣어 주세요.",
   "connections.my_app_note.google": "Google Cloud 에서 Gmail · Calendar API 와 그 MCP 서비스를 켜고, AI 에이전트용으로 표시한 데스크톱 앱 OAuth 클라이언트를 만들어 주세요. 한 번 동의하면 캘린더와 Gmail 이 함께 연결됩니다.",
-  "connections.my_app_open": "만드는 곳 열기"
+  "connections.my_app_open": "만드는 곳 열기",
+  "connections.desc.microsoft": "Outlook 메일 · 캘린더",
+  "connections.my_app_note.microsoft": "Microsoft Entra 관리 센터에서 모든 조직 · 개인 Microsoft 계정용 앱을 등록하고, 「모바일 및 데스크톱 애플리케이션」 플랫폼에 위 리디렉트 URL 을 넣은 뒤 「퍼블릭 클라이언트 흐름 허용」을 켜 주세요. 시크릿은 비워 둡니다. 한 번 동의하면 메일과 캘린더가 함께 연결됩니다."
 }

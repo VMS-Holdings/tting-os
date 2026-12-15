@@ -86,10 +86,9 @@ impl Target {
         {
             return Err(bad());
         }
-        if let Some(p) = PROVIDERS
-            .iter()
-            .find(|p| p.oauth() && canonical_resource(p.mcp_url) == canonical_resource(url))
-        {
+        if let Some(p) = PROVIDERS.iter().find(|p| {
+            !p.mcp_url.is_empty() && canonical_resource(p.mcp_url) == canonical_resource(url)
+        }) {
             return Ok(Self::builtin(p));
         }
         Ok(Self {
@@ -317,7 +316,17 @@ impl Flows {
         if req.method == Some(Method::ApiKey) {
             return manual(vec![Method::ApiKey]);
         }
-        let auth = match discover::discover(env.http.as_ref(), &target.mcp_url).await {
+        let fixed = target.opts().auth_server;
+        let auth = match fixed {
+            Some(a) => Ok(AuthServer {
+                issuer: a.issuer.into(),
+                authorization_endpoint: a.authorization_endpoint.into(),
+                token_endpoint: a.token_endpoint.into(),
+                ..Default::default()
+            }),
+            None => discover::discover(env.http.as_ref(), &target.mcp_url).await,
+        };
+        let auth = match auth {
             Ok(a) => a,
             Err(e) if e.key() == Some("server.error.oauth_not_supported") => {
                 return match req.method {
@@ -621,7 +630,9 @@ async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
     };
     let found = in_group(t.source())
         .or_else(|| who.account.clone().filter(|_| opts.also.is_empty()))
-        .or_else(|| store::existing_account(&env.cfg, &t.provider, &t.mcp_url, &identity.id));
+        .or_else(|| {
+            store::existing_account(&env.cfg, &t.provider, t.source(), &t.mcp_url, &identity.id)
+        });
     let name = found.unwrap_or_else(|| {
         store::new_account_name(&env.cfg, &t.stem(who.vault.as_deref()), &identity)
     });
@@ -647,7 +658,15 @@ async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
     let mut members = vec![(name.clone(), t.source(), t.mcp_url.clone())];
     for ep in opts.also {
         let sibling = in_group(Some(ep.source))
-            .or_else(|| store::existing_account(&env.cfg, &t.provider, ep.mcp_url, &identity.id))
+            .or_else(|| {
+                store::existing_account(
+                    &env.cfg,
+                    &t.provider,
+                    Some(ep.source),
+                    ep.mcp_url,
+                    &identity.id,
+                )
+            })
             .unwrap_or_else(|| {
                 store::new_account_name(&env.cfg, &stem(ep, who.vault.as_deref()), &identity)
             });
