@@ -148,6 +148,30 @@ export interface ItemDetail {
   merged_from: { ref: string; title: string; state: 'summarizing' | 'done' }[]
   decision: ItemDecision | null
   activity: ItemActivity[]
+  /** 「할 일로」 만든 할 일의 원문 (없으면 null) */
+  origin?: TaskOrigin | null
+}
+
+/** 「할 일로」의 원문: 받은 메모 · 메일 · 노트 페이지 */
+export type TaskFrom = { kind: 'memo'; ref: string } | { kind: 'mail'; id: string } | { kind: 'note'; path: string }
+
+export interface TaskDraft {
+  title: string
+  body?: string
+  assignee?: string
+  due?: string
+  project?: string
+}
+
+export interface TaskOrigin {
+  kind: 'memo' | 'mail' | 'note'
+  /** 메일 id · 노트 페이지의 지금 경로 */
+  key?: string
+  title?: string | null
+  from?: string | null
+  url?: string | null
+  /** 노트 페이지가 지워졌다 */
+  gone?: boolean
 }
 
 /** 활동 기록 한 줄의 출처. actor = `app` · `agent` · `plugin:<id>` */
@@ -171,12 +195,14 @@ export interface ItemActivity extends ActivityBy {
     kind?: 'progress' | 'blocked' | 'done'
     memo?: string
     title?: string | null
+    /** 만듦: 어디에서 만들었나 */
+    origin?: { kind: TaskOrigin['kind']; title?: string | null }
   }
 }
 
 export interface NoteActivity extends ActivityBy {
-  action: 'create' | 'save' | 'move' | 'delete' | 'restore' | 'purge'
-  detail: { fields?: string[]; from?: string; to?: string; parent?: string | null; path?: string; to_top?: boolean }
+  action: 'create' | 'save' | 'move' | 'delete' | 'restore' | 'purge' | 'task'
+  detail: { fields?: string[]; from?: string; to?: string; parent?: string | null; path?: string; to_top?: boolean; ref?: string; title?: string }
 }
 
 export interface NotesResult {
@@ -844,6 +870,8 @@ export interface ReceivedMail {
   /** 받은 연결의 이름 */
   account: string | null
   created_at: string | null
+  /** 웹에서 여는 원문 주소 (있을 때만) */
+  url?: string | null
   meta: { from?: MailAddr | null; to?: MailAddr[]; cc?: MailAddr[] }
 }
 

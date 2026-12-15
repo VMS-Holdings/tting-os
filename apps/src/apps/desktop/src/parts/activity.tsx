@@ -69,6 +69,10 @@ export function activityText(e: ItemActivity, t: ReturnType<typeof useT>, people
       return t('chat.activity_memo', { title: e.detail.title ?? e.detail.memo ?? '' })
     case 'mail':
       return t('chat.activity_mail', { title: e.detail.title ?? '' })
+    case 'create': {
+      const o = e.detail.origin
+      return o ? t(`chat.activity_create_${o.kind}`, { title: o.title ?? '' }) : t('chat.activity_create')
+    }
     default:
       return t(`chat.activity_${e.action}`)
   }
@@ -80,6 +84,8 @@ export function noteActivityText(e: NoteActivity, t: ReturnType<typeof useT>): s
       return t('note.activity_save', { fields: (e.detail.fields ?? []).map((f) => (NOTE_FIELDS[f] ? t(NOTE_FIELDS[f]) : f)).join(' · ') })
     case 'move':
       return e.detail.from === e.detail.to ? t('note.activity_reorder') : t('note.activity_move', { from: e.detail.from ?? '' })
+    case 'task':
+      return t('note.activity_task', { title: e.detail.title ?? e.detail.ref ?? '' })
     default:
       return t(`note.activity_${e.action}`)
   }

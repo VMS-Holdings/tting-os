@@ -26,20 +26,34 @@ const DUP_TITLE: Record<Exclude<DuplicateVerdict, 'new'>, MsgKey> = {
   subtask: 'today.dup_subtask',
 }
 
+/** 입력칸에서 정한 것 */
+export interface ComposerDraft {
+  title: string
+  assignee?: string
+  due?: string
+  project?: string
+}
+
 export function TaskComposer({
   dialog = false,
   autoFocus = false,
+  initialTitle = '',
+  create,
   onCreated,
 }: {
   /** 「새 할 일」 창 안: 명령 `new_task` 는 오늘 화면의 입력칸만 받는다 */
   dialog?: boolean
   autoFocus?: boolean
+  /** 메일 · 노트의 「할 일로」가 채워 주는 제목 */
+  initialTitle?: string
+  /** 만드는 길을 바꾼다 (기본은 `app.capture`) */
+  create?: (draft: ComposerDraft) => Promise<Item | undefined>
   onCreated?: (item: Item, opened: boolean) => void
 }) {
   const t = useT()
   const input = React.useRef<HTMLInputElement>(null)
   useCommand('new_task', () => input.current?.focus(), !dialog)
-  const [title, setTitle] = React.useState('')
+  const [title, setTitle] = React.useState(initialTitle)
   const [dup, setDup] = React.useState<DuplicateCheck | null>(null)
   const [judged, setJudged] = React.useState<{ title: string; r: JudgedDuplicate } | null>(null)
   const [judging, setJudging] = React.useState(false)
@@ -85,7 +99,8 @@ export function TaskComposer({
     const q = title.trim()
     if (!q || busy) return
     setBusy(true)
-    const item = await act('app.capture', { kind: 'task', title: q, status: 'todo', ...(assignee ? { assignee } : {}), ...(due ? { due } : {}), ...(project ? { project } : {}) })
+    const draft: ComposerDraft = { title: q, ...(assignee ? { assignee } : {}), ...(due ? { due } : {}), ...(project ? { project } : {}) }
+    const item = await (create ? create(draft) : act('app.capture', { kind: 'task', status: 'todo', ...draft }))
     setBusy(false)
     if (!item) return
     setTitle('')

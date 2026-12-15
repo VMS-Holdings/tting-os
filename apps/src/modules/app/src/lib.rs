@@ -16,6 +16,7 @@ mod people;
 mod scrum;
 mod search;
 pub mod tasks;
+mod to_task;
 mod tools;
 
 use std::sync::Arc;
@@ -90,6 +91,16 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         c.events.changed("tasks");
         Ok(it.to_json())
     });
+    r.handle(
+        &ctx,
+        "app.to_task",
+        |c, a: to_task::ToTaskArgs| async move { to_task::to_task(&c, a).await },
+    );
+    r.handle(
+        &ctx,
+        "app.made_from",
+        |c, a: to_task::MadeFromArgs| async move { to_task::made_from(&c, a).await },
+    );
     r.handle(&ctx, "app.move", |c, a: MoveArgs| async move {
         let (pool, id) = (c.app_sqlite()?, parse_ref(&a.r)?);
         let from = tasks::status_of(&tasks::get(pool, &id).await?).to_string();

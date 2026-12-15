@@ -41,5 +41,6 @@
   "send_started": "Enviando o e-mail.",
   "saved": "Rascunho salvo.",
   "changed": "Os anexos mudaram. Confira antes de enviar.",
-  "unconnected": "Nenhuma conta de e-mail conectada"
+  "unconnected": "Nenhuma conta de e-mail conectada",
+  "sender": "De {name}"
 }

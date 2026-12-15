@@ -58,5 +58,12 @@
   "project_is": "プロジェクト: {name}",
   "local_only": "このアプリ内だけで変わります。{source} の元データはそのままです。",
   "mention_suggest": "担当者を {name} にする",
-  "filters": "絞り込み"
+  "filters": "絞り込み",
+  "to_task": "タスクにする",
+  "created_many": "タスクを {n} 件作成しました",
+  "made_here": "ここから作ったタスク",
+  "origin_mail": "元のメール: {title}",
+  "origin_note": "元のノート: {title}",
+  "origin_note_gone": "元のノートは削除されました: {title}",
+  "open_web": "ウェブで開く"
 }

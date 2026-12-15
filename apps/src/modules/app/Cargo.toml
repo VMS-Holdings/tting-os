@@ -28,4 +28,5 @@ tokio.workspace = true
 tting-os-outputs = { workspace = true, features = ["testing"] }
 tting-os-db.workspace = true
 tting-os-testkit.workspace = true
+axum.workspace = true
 proptest.workspace = true

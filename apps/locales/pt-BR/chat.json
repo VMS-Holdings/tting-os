@@ -147,5 +147,8 @@
   "activity_due": "Prazo definido para {date}",
   "activity_due_cleared": "Prazo removido",
   "activity_project": "Movida para o projeto {name}",
-  "activity_project_cleared": "Removida do projeto"
+  "activity_project_cleared": "Removida do projeto",
+  "activity_create_memo": "Criada a partir de um memo recebido",
+  "activity_create_mail": "Criada a partir de um e-mail: {title}",
+  "activity_create_note": "Criada a partir de uma nota: {title}"
 }

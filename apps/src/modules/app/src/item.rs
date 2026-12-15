@@ -191,11 +191,13 @@ fn watch_of(c: &Connection, task_id: &str) -> AppResult<Value> {
     Ok(json!(w))
 }
 
-/// `{ item, refs, comments, live_runs, runs, watch, merged_from, decision, activity }`
+/// `{ item, refs, comments, live_runs, runs, watch, merged_from, decision, activity, origin }`
 pub(crate) async fn detail(ctx: &Ctx, id: &str) -> AppResult<Value> {
     let id = id.to_owned();
     let mut d = ctx.app_sqlite()?.read(move |c| detail_in(c, &id)).await?;
     crate::activity::name_actors(ctx, &mut d["activity"]);
+    let item_ref = d["item"]["ref"].as_str().unwrap_or_default().to_string();
+    d["origin"] = crate::to_task::origin_of(ctx, &item_ref, &d["item"]["meta"]).await;
     Ok(d)
 }
 

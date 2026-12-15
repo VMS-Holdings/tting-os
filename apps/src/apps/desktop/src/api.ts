@@ -42,6 +42,8 @@ interface Methods {
     { ref: string; title?: string; body?: string; priority_level?: T.Priority | ''; project?: string; due?: string | null; tags?: string[]; assignee?: string },
     T.Item,
   ]
+  'app.to_task': [Ws & { from: T.TaskFrom; tasks?: T.TaskDraft[] }, { items: T.Item[] }]
+  'app.made_from': [{ kind: 'note' | 'mail'; key: string }, { items: T.Item[] }]
   'app.move': [{ ref: string; status: T.TaskStatus }, T.Item]
   'app.decide': [{ ref: string; action: 'tomorrow' | 'date' | 'today' | 'ignore'; until?: string }, Ok]
   'app.undo': [{ ref: string }, Ok]
@@ -170,6 +172,7 @@ interface Methods {
   'mail.accounts': [{}, { items: T.MailAccount[] }]
   'mail.list': [{}, { items: T.MailRow[]; waiting: number }]
   'mail.received': [{ q?: string; limit?: number }, { items: T.ReceivedMail[] }]
+  'mail.read': [{ id: string }, T.ReceivedMail]
   'mail.save': [{ id?: string; reply_to?: string; account?: string; to: string[]; cc?: string[]; bcc?: string[]; subject: string; body: string; task?: string }, T.MailRow]
   'mail.attach': [{ id: string; name: string; mime: string; data: string }, T.MailRow]
   'mail.detach': [{ id: string; file: string }, T.MailRow]
@@ -312,6 +315,7 @@ export const WS_METHODS: ReadonlySet<string> = new Set([
   'app.today',
   'app.tasks',
   'app.capture',
+  'app.to_task',
   'app.memos',
   'app.notes',
   'app.timeline',

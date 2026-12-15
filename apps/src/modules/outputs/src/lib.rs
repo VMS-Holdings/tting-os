@@ -33,6 +33,11 @@ use tting_os_server_kit::{NoticeLevel, Rpc, require_screen};
 
 use mail::ReleaseArgs;
 pub use mail::{WaitingMail, boot, waiting_mails};
+
+/// 받은 메일 하나 (「할 일로」가 원문을 확인한다).
+pub async fn received_mail(ctx: &Ctx, id: &str) -> AppResult<serde_json::Value> {
+    mail::received(ctx, id).await
+}
 use rate::RateLimiter;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

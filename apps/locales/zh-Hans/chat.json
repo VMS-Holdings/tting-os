@@ -147,5 +147,8 @@
   "activity_due": "截止日期设为 {date}",
   "activity_due_cleared": "清除了截止日期",
   "activity_project": "移到项目 {name}",
-  "activity_project_cleared": "已移出项目"
+  "activity_project_cleared": "已移出项目",
+  "activity_create_memo": "由收件备忘创建",
+  "activity_create_mail": "由邮件创建：{title}",
+  "activity_create_note": "由笔记创建：{title}"
 }

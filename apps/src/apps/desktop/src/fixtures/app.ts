@@ -1,9 +1,11 @@
 // 고정 자료: app.* (search/notes/timeline 제외) + knowledge 중복 검사 · 대기 지식
 import { emitLocal } from '../api'
-import type { AgendaItem, DuplicateCheck, Item, ItemActivity, JudgedDuplicate, KnowledgeCandidate, KnowledgeConflict, TaskStatus } from '../api-types'
+import type { AgendaItem, DuplicateCheck, Item, ItemActivity, JudgedDuplicate, KnowledgeCandidate, KnowledgeConflict, TaskDraft, TaskOrigin, TaskStatus } from '../api-types'
 import { connections } from './accounts'
 import { CONNECTIONS, day, EMPTY, findTask, iso, MANY, MEMOS, newId, PEOPLE, RUNS, TASKS, WAITING } from './data'
 import { hasProject } from './system'
+import { receivedMail } from './mail'
+import { noteMadeTask, notePageOfTask, noteTaskRefs, noteTitle } from './note'
 import { FixtureError, type Handlers } from './types'
 
 const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
@@ -185,6 +187,15 @@ const savedScrum = (handle: string, kind: 'morning' | 'evening') => SAVED_SCRUM.
 
 const inWorkspace = (t: Item, ws: string | undefined) => !ws || t.workspace === ws
 
+/** 노트는 지금 경로로 고치고, 페이지가 없어졌으면 gone (서버와 같다) */
+function originOf(item: Item): TaskOrigin | null {
+  const o = item.meta.origin as TaskOrigin | undefined
+  if (!o) return null
+  if (o.kind !== 'note') return o
+  const path = notePageOfTask(item.ref)
+  return path ? { ...o, key: path } : { ...o, gone: true }
+}
+
 /** 명부에 있는 사람만 담당으로 둔다 (서버와 같다) */
 function person(raw: string): string {
   const h = raw.trim().replace(/^@/, '')
@@ -270,7 +281,69 @@ const handlers = {
       merged_from: [],
       decision: d ? { ...d, effective: true } : null,
       activity: [...(activity.get(item.id) ?? []), ...seeded(item)],
+      origin: originOf(item),
     }
+  },
+
+  'app.to_task': (args) => {
+    const { from, tasks, workspace } = args
+    let origin: TaskOrigin
+    let body: string | null = null
+    let url: string | null = null
+    if (from.kind === 'memo') {
+      const memo = MEMOS.find((m) => m.ref === from.ref && !m.meta.task_id)
+      if (!memo) throw new FixtureError('invalid', `${from.ref} is not an inbox memo`)
+      origin = { kind: 'memo', title: memo.title }
+      body = memo.body
+    } else if (from.kind === 'mail') {
+      const m = receivedMail(from.id)
+      const sender = m.meta.from ? (m.meta.from.name ? `${m.meta.from.name} <${m.meta.from.email}>` : m.meta.from.email) : null
+      url = m.url ?? null
+      origin = { kind: 'mail', key: m.id, title: m.title, from: sender, url }
+      body = m.body
+    } else origin = { kind: 'note', key: from.path, title: noteTitle(from.path) }
+    const drafts = tasks?.length ? tasks : [{ title: origin.title ?? '' } as TaskDraft]
+    if (drafts.some((d) => !d.title.trim())) throw new FixtureError('invalid', 'title is empty')
+    const made = drafts.map((d): Item => {
+      const who = d.assignee ? person(d.assignee) : null
+      const id = newId('T')
+      const item: Item = {
+        id,
+        ref: `#${id}`,
+        kind: 'task',
+        title: d.title.trim(),
+        body: d.body ?? body,
+        status: 'todo',
+        priority: null,
+        priority_level: 'none',
+        workspace: workspace ?? 'acme',
+        project: d.project ?? null,
+        due: d.due ?? null,
+        tags: [],
+        source: 'app',
+        url,
+        meta: { person: who ?? 'alex', ...(who ? { assignee: who } : {}), origin },
+        created_at: iso(0),
+        updated_at: iso(0),
+        done_at: null,
+      }
+      log(item.ref, 'create', args, { origin: { kind: origin.kind, title: origin.title } })
+      return item
+    })
+    TASKS.unshift(...made)
+    if (from.kind === 'memo') MEMOS.splice(MEMOS.findIndex((m) => m.ref === from.ref), 1)
+    if (from.kind === 'note') for (const i of made) noteMadeTask(from.path, i.ref, i.title ?? '', args)
+    changed('tasks')
+    changed('memos')
+    return { items: made }
+  },
+
+  'app.made_from': ({ kind, key }) => {
+    if (kind === 'note') {
+      const refs = noteTaskRefs(key)
+      return { items: refs.flatMap((r) => TASKS.filter((t) => t.ref === r)) }
+    }
+    return { items: TASKS.filter((t) => { const o = t.meta.origin as TaskOrigin | undefined; return o?.kind === 'mail' && o.key === key }) }
   },
 
   'app.capture': (args) => {

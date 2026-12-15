@@ -58,5 +58,12 @@
   "project_is": "Project: {name}",
   "local_only": "This changes it here only. The original in {source} stays as it is.",
   "mention_suggest": "Assign to {name}",
-  "filters": "Filter"
+  "filters": "Filter",
+  "to_task": "Make a task",
+  "created_many": "{n} tasks created",
+  "made_here": "Tasks made from this",
+  "origin_mail": "Original mail: {title}",
+  "origin_note": "Original note: {title}",
+  "origin_note_gone": "The note it came from was deleted: {title}",
+  "open_web": "Open on the web"
 }

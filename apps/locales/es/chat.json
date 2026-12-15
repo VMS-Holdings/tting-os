@@ -147,5 +147,8 @@
   "activity_due": "Fecha límite: {date}",
   "activity_due_cleared": "Se quitó la fecha límite",
   "activity_project": "Movida al proyecto {name}",
-  "activity_project_cleared": "Se quitó del proyecto"
+  "activity_project_cleared": "Se quitó del proyecto",
+  "activity_create_memo": "Creada desde una nota recibida",
+  "activity_create_mail": "Creada desde un correo: {title}",
+  "activity_create_note": "Creada desde una nota: {title}"
 }

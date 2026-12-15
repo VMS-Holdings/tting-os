@@ -41,5 +41,6 @@
   "send_started": "Sending the mail.",
   "saved": "Draft saved.",
   "changed": "Attachments changed. Check them before you send.",
-  "unconnected": "No mail account connected"
+  "unconnected": "No mail account connected",
+  "sender": "From {name}"
 }

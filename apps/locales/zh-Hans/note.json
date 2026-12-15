@@ -83,5 +83,12 @@
   "activity_field_title": "标题",
   "activity_field_icon": "图标",
   "activity_field_body": "正文",
-  "activity_field_image": "图片"
+  "activity_field_image": "图片",
+  "activity_task": "已转为任务：{title}",
+  "to_task_from": "来自笔记“{title}”",
+  "to_task_make": "{n, plural, other {创建 # 个任务}}",
+  "to_task_how": "创建方式",
+  "to_task_each": "每行一个（{n} 个）",
+  "to_task_one": "合为一个",
+  "made_tasks": "{n, plural, other {已创建任务 #}}"
 }

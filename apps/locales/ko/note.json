@@ -83,5 +83,12 @@
   "activity_field_title": "제목",
   "activity_field_icon": "아이콘",
   "activity_field_body": "본문",
-  "activity_field_image": "그림"
+  "activity_field_image": "그림",
+  "activity_task": "할 일로 만듦: {title}",
+  "to_task_from": "노트 「{title}」에서",
+  "to_task_make": "{n, plural, other {할 일 #개 만들기}}",
+  "to_task_how": "만드는 방법",
+  "to_task_each": "줄마다 하나씩 ({n}개)",
+  "to_task_one": "하나로",
+  "made_tasks": "{n, plural, other {만든 할 일 #}}"
 }

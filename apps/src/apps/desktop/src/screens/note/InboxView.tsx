@@ -58,10 +58,10 @@ export function InboxView({ highlight, active, onOpen }: { highlight: string | u
   }
 
   const toTask = async (m: Item) => {
-    const task = await act('app.capture', { kind: 'task', title: m.title ?? '', body: m.body ?? undefined })
+    const made = await act('app.to_task', { from: { kind: 'memo', ref: m.ref } })
+    const task = made?.items[0]
     if (!task) return
     drop(m.ref)
-    await act('app.delete', { ref: m.ref })
     toast(t('note.made_task'), { level: 'ok', onClick: () => go(taskRoute(task.ref)) })
   }
 

@@ -183,6 +183,29 @@ fn list_in(c: &Connection, path: &str) -> AppResult<Vec<Entry>> {
     )
 }
 
+/// 이 페이지에서 만든 할 일의 ref (새것부터).
+pub(crate) fn task_refs_in(c: &Connection, path: &str) -> AppResult<Vec<String>> {
+    all(
+        c,
+        "SELECT detail ->> 'ref' FROM note_activity
+         WHERE path = ?1 AND action = 'task' AND detail ->> 'ref' IS NOT NULL
+         ORDER BY seq DESC LIMIT ?2",
+        params![path, LIST_LIMIT],
+        |r| r.get(0),
+    )
+}
+
+/// 그 할 일을 만든 페이지의 지금 경로 (페이지를 옮기면 기록도 따라간다).
+pub(crate) fn page_of_task_in(c: &Connection, task_ref: &str) -> AppResult<Option<String>> {
+    first(
+        c,
+        "SELECT path FROM note_activity WHERE action = 'task' AND detail ->> 'ref' = ?1
+         ORDER BY seq DESC LIMIT 1",
+        [task_ref],
+        |r| r.get(0),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
