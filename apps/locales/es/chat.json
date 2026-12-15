@@ -139,5 +139,12 @@
   "activity_report_done": "Informó que terminó",
   "activity_memo": "Añadió una nota: {title}",
   "activity_mail": "Envió un correo: {title}",
-  "rooms_count": "{n, plural, one {# sala} other {# salas}}"
+  "rooms_count": "{n, plural, one {# sala} other {# salas}}",
+  "activity_field_assignee": "responsable",
+  "activity_assignee": "Asignada a {name}",
+  "activity_assignee_cleared": "Se quitó el responsable",
+  "activity_due": "Fecha límite: {date}",
+  "activity_due_cleared": "Se quitó la fecha límite",
+  "activity_project": "Movida al proyecto {name}",
+  "activity_project_cleared": "Se quitó del proyecto"
 }

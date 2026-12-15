@@ -3,6 +3,7 @@ import { ListRow } from '@tting-os/ui'
 import { Bot, Monitor, Puzzle } from 'lucide-react'
 import type { ActivityBy, ItemActivity, NoteActivity } from '../api-types'
 import { ago, type MsgKey, shortDate, useT } from '../i18n'
+import { findPerson, usePeople, type Who } from './people'
 import { statusLabel } from './task'
 
 const FIELDS: Record<string, MsgKey> = {
@@ -13,6 +14,7 @@ const FIELDS: Record<string, MsgKey> = {
   priority: 'chat.activity_field_priority',
   due: 'chat.activity_field_due',
   tags: 'chat.activity_field_tags',
+  assignee: 'chat.activity_field_assignee',
 }
 
 const NOTE_FIELDS: Record<string, MsgKey> = {
@@ -34,10 +36,27 @@ const DECIDED: Record<string, MsgKey> = {
   ignore: 'tasks.decided_ignore',
 }
 
-export function activityText(e: ItemActivity, t: ReturnType<typeof useT>): string {
+/** 담당자 · 기한 · 프로젝트는 무엇으로 바뀌었는지까지 적는다 */
+function changeTexts(e: ItemActivity, t: ReturnType<typeof useT>, people: Who[]): string[] {
+  const c = e.detail.changes ?? {}
+  const out: string[] = []
+  if (c.assignee) {
+    const p = findPerson(people, c.assignee.to)
+    out.push(c.assignee.to ? t('chat.activity_assignee', { name: p ? (p.me ? t('tasks.assignee_me') : p.name) : c.assignee.to }) : t('chat.activity_assignee_cleared'))
+  }
+  if (c.due) out.push(c.due.to ? t('chat.activity_due', { date: shortDate(c.due.to) }) : t('chat.activity_due_cleared'))
+  if (c.project) out.push(c.project.to ? t('chat.activity_project', { name: c.project.to }) : t('chat.activity_project_cleared'))
+  return out
+}
+
+export function activityText(e: ItemActivity, t: ReturnType<typeof useT>, people: Who[] = []): string {
   switch (e.action) {
-    case 'update':
-      return t('chat.activity_update', { fields: (e.detail.fields ?? []).map((f) => (FIELDS[f] ? t(FIELDS[f]) : f)).join(' · ') })
+    case 'update': {
+      const changed = changeTexts(e, t, people)
+      const rest = (e.detail.fields ?? []).filter((f) => !(f in (e.detail.changes ?? {})))
+      if (!changed.length || rest.length) changed.push(t('chat.activity_update', { fields: rest.map((f) => (FIELDS[f] ? t(FIELDS[f]) : f)).join(' · ') }))
+      return changed.join(' · ')
+    }
     case 'move':
       return t('chat.activity_move', { from: statusLabel(e.detail.from), to: statusLabel(e.detail.to) })
     case 'decide': {
@@ -72,14 +91,15 @@ export const pluginOf = (actor: string): string | null => (actor.startsWith('plu
 /** 플러그인 이름: 서버가 붙인 `actor_name` → `pluginName` → id */
 export function ActivityList<E extends ActivityBy>({
   items,
-  text = (e, t) => activityText(e as unknown as ItemActivity, t),
+  text = (e, t, people) => activityText(e as unknown as ItemActivity, t, people),
   pluginName = (id) => id,
 }: {
   items: E[]
-  text?: (e: E, t: ReturnType<typeof useT>) => string
+  text?: (e: E, t: ReturnType<typeof useT>, people: Who[]) => string
   pluginName?: (id: string) => string
 }) {
   const t = useT()
+  const people = usePeople()
   const who = (e: E) => {
     const id = pluginOf(e.actor)
     if (!id) return t(e.actor === 'agent' ? 'chat.activity_by_agent' : 'chat.activity_by_app')
@@ -94,7 +114,7 @@ export function ActivityList<E extends ActivityBy>({
           <ListRow
             key={`${e.at}-${i}`}
             leading={<span className="text-ink2 [&_svg]:size-4">{icon}</span>}
-            title={text(e, t)}
+            title={text(e, t, people)}
             subtitle={`${who(e)} · ${ago(e.at)}`}
             interactive={false}
           />

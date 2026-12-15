@@ -171,5 +171,6 @@
   "error.feed_not_calendar": "{host} no devolvió un calendario. Comprueba que copiaste la dirección ICS.",
   "error.feed_too_big": "El calendario de {host} supera los 10 MB.",
   "notice.approval_needed": "{tool} espera tu aprobación",
-  "notice.run_result": "El resultado de «{title}» está listo para revisar"
+  "notice.run_result": "El resultado de «{title}» está listo para revisar",
+  "error.unknown_person": "No hay nadie llamado {name} en Personas."
 }

@@ -1,4 +1,4 @@
-// 할 일 입력칸(오늘 화면 아래 · 「새 할 일」 창): 제목을 멈추면 중복 검사 → 막지 않는 경고 배너.
+// 할 일 입력칸(오늘 화면 아래 · 「새 할 일」 창): 제목 아래에서 담당자 · 기한 · 프로젝트를 고르고, 제목을 멈추면 중복 검사 → 막지 않는 경고 배너.
 // 모호 구간이면 판정 모델 토너먼트(knowledge.judge_duplicate)를 따로 불러 배너를 고친다.
 import { Banner, Button, Input, Kbd, cn } from '@tting-os/ui'
 import { Plus } from 'lucide-react'
@@ -10,7 +10,10 @@ import { useCommand } from '../../shell/actions'
 import { act } from '../../shell/data'
 import { useDebounced } from '../../shell/debounce'
 import { go, taskRoute } from '../../shell/nav'
+import { useWorkspace } from '../../shell/workspace'
+import { mentioned, usePeople, withoutMention } from '../../parts/people'
 import { statusLabel } from '../../parts/task'
+import { AssigneeField, DueField, ProjectField } from '../../parts/task-fields'
 
 const CHECK_DELAY_MS = 400
 const CHECK_TIMEOUT_MS = 1500
@@ -42,6 +45,13 @@ export function TaskComposer({
   const [judging, setJudging] = React.useState(false)
   const [ignored, setIgnored] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
+  const [assignee, setAssignee] = React.useState<string | null>(null)
+  const [due, setDue] = React.useState<string | null>(null)
+  const [project, setProject] = React.useState<string | null>(null)
+  const workspace = useWorkspace()
+  const people = usePeople()
+  // 제목의 `@이름` 이 명부의 한 사람만 가리킬 때만 담당자로 권한다
+  const hint = assignee ? null : mentioned(title, people)
 
   const settled = useDebounced(title.trim(), CHECK_DELAY_MS)
   React.useEffect(() => {
@@ -75,10 +85,13 @@ export function TaskComposer({
     const q = title.trim()
     if (!q || busy) return
     setBusy(true)
-    const item = await act('app.capture', { kind: 'task', title: q, status: 'todo' })
+    const item = await act('app.capture', { kind: 'task', title: q, status: 'todo', ...(assignee ? { assignee } : {}), ...(due ? { due } : {}), ...(project ? { project } : {}) })
     setBusy(false)
     if (!item) return
     setTitle('')
+    setAssignee(null)
+    setDue(null)
+    setProject(null)
     setDup(null)
     setJudged(null)
     setIgnored(null)
@@ -155,7 +168,27 @@ export function TaskComposer({
           {t('today.composer_add')}
         </Button>
       </div>
-      <div className="mt-1.5 text-meta text-ink2">{t('today.composer_hint')}</div>
+      <div data-task-fields className="mt-1 -ml-1.5 flex flex-wrap items-center gap-y-1">
+        <AssigneeField value={assignee} onChange={setAssignee} />
+        <DueField value={due} onChange={(d) => setDue(d || null)} />
+        <ProjectField value={project} workspace={workspace} onChange={(p) => setProject(p || null)} />
+        {hint ? (
+          <Button
+            size="sm"
+            variant="accent"
+            className="ml-1.5"
+            data-testid="mention-suggest"
+            onClick={() => {
+              setAssignee(hint.who.handle)
+              setTitle(withoutMention(title, hint.token))
+              input.current?.focus()
+            }}
+          >
+            {t('tasks.mention_suggest', { name: hint.who.name })}
+          </Button>
+        ) : null}
+      </div>
+      <div className="mt-1 text-meta text-ink2">{t('today.composer_hint')}</div>
     </div>
   )
 }

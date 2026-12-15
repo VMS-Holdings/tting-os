@@ -1,4 +1,4 @@
-// 할 일 작업대 왼쪽 위: 제목 · 상태 · 옮기기 · 고치기 · 자세히 · 지우기 + 끝낼지 묻는 배너
+// 할 일 작업대 왼쪽 위: 제목 · 상태 · 담당자 · 기한 · 프로젝트 · 옮기기 · 고치기 · 자세히 · 지우기 + 끝낼지 묻는 배너
 import {
   AlertDialog,
   Banner,
@@ -32,12 +32,14 @@ import { ArrowRightLeft, ExternalLink, Info, Pencil, RefreshCw, Trash2 } from 'l
 import * as React from 'react'
 import { openUrl } from '../../api'
 import { TASK_STATUSES, type ItemDetail, type TaskStatus } from '../../api-types'
-import { ago, type MsgKey, shortDate, useT } from '../../i18n'
+import { ago, type MsgKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
 import { pushUndoRef } from '../../shell/undo'
 import { ActivityList } from '../../parts/activity'
-import { moveTask, statusLabel, StatusIcon, StatusName } from '../../parts/task'
+import { assigneeOf } from '../../parts/people'
+import { moveTask, statusLabel, StatusIcon, StatusName, updateTask } from '../../parts/task'
+import { AssigneeField, DueField, type FieldPatch, ProjectField } from '../../parts/task-fields'
 
 const WATCH_STATES: Record<string, MsgKey> = { wait: 'trigger.state_wait', pause: 'trigger.state_pause', done: 'trigger.state_done' }
 
@@ -58,6 +60,7 @@ export function TaskHead({ detail, error, reload, compact }: { detail?: ItemDeta
   const finishAsk = item.meta.finish_ask === true && item.status !== 'done'
 
   const move = (status: TaskStatus) => void moveTask(item, status).then(reload)
+  const save = (patch: FieldPatch) => void updateTask(item, patch).then(reload)
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto">
@@ -66,8 +69,12 @@ export function TaskHead({ detail, error, reload, compact }: { detail?: ItemDeta
           <h1 className={compact ? 'line-clamp-2 text-sub font-semibold text-ink' : 'text-body font-semibold text-ink'}>{item.title}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink2">
             <StatusName status={item.status} />
+            <span data-task-fields className="-mx-1.5 flex flex-wrap items-center">
+              <AssigneeField value={assigneeOf(item)} source={item.source} onChange={(assignee) => save({ assignee })} />
+              <DueField value={item.due} source={item.source} onChange={(due) => save({ due })} />
+              <ProjectField value={item.project} workspace={item.workspace} source={item.source} onChange={(project) => save({ project })} />
+            </span>
             <span className="font-mono">{ref}</span>
-            {item.due ? <span>{t('common.due', { date: shortDate(item.due) })}</span> : null}
             {detail.live_runs.length ? <span>{t('chat.live_runs', { n: detail.live_runs.length })}</span> : null}
             {item.url ? (
               <button type="button" className="inline-flex cursor-default items-center gap-1 hover:text-ink" onClick={() => void openUrl(item.url!)}>

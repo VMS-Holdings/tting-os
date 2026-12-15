@@ -6,7 +6,7 @@ import { BOARD_COLUMNS, TASK_STATUSES, type Item, type LiveKind, type LiveTask, 
 import { ago, t, useT } from '../../i18n'
 import { type MergeCard, MergeBar, useMerge } from '../../parts/merge'
 import { StatusIcon, statusLabel, StatusName, TaskCard, TaskMenu, TaskMeta, type TaskOps } from '../../parts/task'
-import { inTab, matchTasks, tabOf, visibleTasks } from '../../screens/tasks/filter'
+import { dueFilterOf, inTab, matchTasks, tabOf, visibleTasks } from '../../screens/tasks/filter'
 import { useCommand } from '../../shell/actions'
 import * as bridge from './bridge'
 
@@ -33,6 +33,9 @@ const ops: TaskOps = {
   decide: async (i, action) => {
     const label = action === 'tomorrow' ? 'tasks.decided_tomorrow' : action === 'ignore' ? 'tasks.decided_ignore' : 'tasks.decided_today'
     if ((await hostAct('app.decide', { ref: i.ref, action })) !== undefined) bridge.undoable(t(label), i.ref)
+  },
+  update: async (i, patch) => {
+    if ((await hostAct('app.update', { ref: i.ref, ...patch })) !== undefined) bridge.undoable(t('common.saved'), i.ref)
   },
 }
 
@@ -69,7 +72,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
 
   const all = React.useMemo(() => visibleTasks(items ?? []), [items])
   const tab = tabOf(context?.status)
-  const shown = inTab(matchTasks(all, context?.q ?? '', context?.topic ?? null), tab)
+  const shown = inTab(matchTasks(all, { q: context?.q, topic: context?.topic, assignee: context?.assignee, me: context?.me, due: dueFilterOf(context?.due), project: context?.project }), tab)
 
   const onDrop = (col: TaskStatus) => (ref: string) => {
     const it = all.find((i) => i.ref === ref)

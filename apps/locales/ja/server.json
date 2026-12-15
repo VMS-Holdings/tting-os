@@ -171,5 +171,6 @@
   "error.feed_not_calendar": "{host} はカレンダーを返しませんでした。ICS のアドレスか確認してください。",
   "error.feed_too_big": "{host} のカレンダーは 10 MB を超えています。",
   "notice.approval_needed": "{tool} の実行が承認を待っています",
-  "notice.run_result": "「{title}」の結果を確認してください"
+  "notice.run_result": "「{title}」の結果を確認してください",
+  "error.unknown_person": "「人物」に {name} はいません。"
 }

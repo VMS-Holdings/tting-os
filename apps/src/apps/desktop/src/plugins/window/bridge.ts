@@ -6,6 +6,11 @@ export interface FrameContext {
   status: string
   topic: string | null
   requests?: boolean
+  /** 담당자 handle 과, 담당이 빈 할 일의 주인(나) */
+  assignee?: string | null
+  me?: string | null
+  due?: string | null
+  project?: string | null
 }
 
 export interface FrameInit {

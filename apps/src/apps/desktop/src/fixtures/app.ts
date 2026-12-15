@@ -177,6 +177,13 @@ const savedScrum = (handle: string, kind: 'morning' | 'evening') => SAVED_SCRUM.
 
 const inWorkspace = (t: Item, ws: string | undefined) => !ws || t.workspace === ws
 
+/** 명부에 있는 사람만 담당으로 둔다 (서버와 같다) */
+function person(raw: string): string {
+  const h = raw.trim().replace(/^@/, '')
+  if (!PEOPLE.some((p) => p.handle === h)) throw new FixtureError('invalid', `unknown person: ${h}`)
+  return h
+}
+
 const isRequest = (t: Item) => (t.status === 'todo' || t.status === 'backlog') && t.source !== 'app' && !decisions.has(t.id)
 
 const handlers = {
@@ -226,7 +233,8 @@ const handlers = {
   },
 
   'app.capture': (args) => {
-    const { kind, title, body, status, priority_level, due, context_ref, workspace, project } = args
+    const { kind, title, body, status, priority_level, due, context_ref, workspace, project, assignee } = args
+    const who = assignee ? person(assignee) : null
     const id = newId(kind === 'task' ? 'T' : 'M')
     const item: Item = {
       id,
@@ -243,7 +251,7 @@ const handlers = {
       tags: [],
       source: 'app',
       url: null,
-      meta: { person: 'alex', ...(context_ref ? { task_id: context_ref.replace(/^#/, '') } : {}) },
+      meta: { person: who ?? 'alex', ...(who ? { assignee: who } : {}), ...(context_ref ? { task_id: context_ref.replace(/^#/, '') } : {}) },
       created_at: iso(0),
       updated_at: iso(0),
       done_at: null,
@@ -257,8 +265,8 @@ const handlers = {
 
   'app.update': (args) => {
     const { ref, ...patch } = args
+    const who = patch.assignee ? person(patch.assignee) : null
     snapshot(ref)
-    log(ref, 'update', args, { fields: Object.keys(patch).filter((k) => k !== '_via') })
     const { list, index, where } = locate(ref)
     const cur = list[index]!
     const next: Item = { ...cur, updated_at: iso(0) }
@@ -266,8 +274,15 @@ const handlers = {
     if (patch.body !== undefined) next.body = patch.body
     if (patch.priority_level !== undefined) next.priority_level = patch.priority_level || null
     if (patch.project !== undefined) next.project = patch.project || null
-    if (patch.due !== undefined) next.due = patch.due
+    if (patch.due !== undefined) next.due = patch.due || null
     if (patch.tags !== undefined) next.tags = patch.tags
+    if (patch.assignee !== undefined) {
+      const { assignee: _old, ...meta } = cur.meta
+      next.meta = { ...meta, person: who ?? 'alex', ...(who ? { assignee: who } : {}) }
+    }
+    const pairs = { assignee: [cur.meta.assignee ?? null, next.meta.assignee ?? null], due: [cur.due, next.due], project: [cur.project, next.project] } as Record<string, [string | null, string | null]>
+    const changes = Object.fromEntries(Object.entries(pairs).filter(([, [a, b]]) => a !== b).map(([k, [from, to]]) => [k, { from, to }]))
+    log(ref, 'update', args, { fields: Object.keys(patch).filter((k) => k !== '_via'), ...(Object.keys(changes).length ? { changes } : {}) })
     list[index] = next
     changed(where)
     return next

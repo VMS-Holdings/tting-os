@@ -24,7 +24,10 @@ import { localDay, shortDate, t } from '../i18n'
 import { act } from '../shell/data'
 import type { MergeCard } from './merge'
 import { go, taskRoute } from '../shell/nav'
-import { pushUndoRef } from '../shell/undo'
+import { pushUndo, pushUndoRef } from '../shell/undo'
+import { assigneeOf, findPerson, usePeople } from './people'
+import { DueDialog, type FieldPatch, FieldMenus } from './task-fields'
+import { sourceName } from './task-source'
 
 export const statusLabel = (s: TaskStatus | null | undefined) => t(`common.status_${s ?? 'todo'}`)
 const priorityLabel = (p: Priority | null | undefined) => t(`common.priority_${p ?? 'none'}`)
@@ -108,14 +111,16 @@ function PriorityIcon({ priority, className }: { priority: Priority | null | und
   )
 }
 
-const SOURCE_NAMES: Record<string, string> = { linear: 'Linear', github: 'GitHub', slack: 'Slack', notion: 'Notion', jira: 'Jira' }
+export { sourceName }
 
-export const sourceName = (s: string) => SOURCE_NAMES[s] ?? s
-
-/** 카드 아래 한 줄: 출처 · 기한 · 우선순위 · 주제 */
+/** 카드 아래 한 줄: 담당자(내가 아닐 때) · 출처 · 기한 · 우선순위 · 주제 */
 export function TaskMeta({ item, showStatus }: { item: Item; showStatus?: boolean }) {
   const overdue = item.due && item.status !== 'done' && item.due <= localDay()
   const topic = typeof item.meta.topic === 'string' ? item.meta.topic : null
+  const people = usePeople()
+  const handle = assigneeOf(item)
+  const who = handle ? findPerson(people, handle) : undefined
+  const other = handle && !who?.me ? (who?.name ?? handle) : null
   return (
     <>
       {showStatus ? (
@@ -130,6 +135,7 @@ export function TaskMeta({ item, showStatus }: { item: Item; showStatus?: boolea
           {priorityLabel(item.priority_level)}
         </span>
       ) : null}
+      {other ? <span data-assignee={handle}>{other}</span> : null}
       {item.due ? (
         <span className="inline-flex items-center gap-1">
           {overdue ? <Dot tone="danger" label={t('common.overdue')} /> : null}
@@ -154,6 +160,16 @@ async function decideTask(item: Item, action: 'tomorrow' | 'today' | 'ignore'): 
   if (r !== undefined) pushUndoRef(t(label), item.ref)
 }
 
+/** 담당자 · 기한 · 프로젝트를 고친다. 되돌리기는 앞의 값으로 다시 고친다 */
+export async function updateTask(item: Item, patch: FieldPatch): Promise<void> {
+  const prev: FieldPatch = {}
+  if (patch.assignee !== undefined) prev.assignee = assigneeOf(item) ?? ''
+  if (patch.due !== undefined) prev.due = item.due ?? ''
+  if (patch.project !== undefined) prev.project = item.project ?? ''
+  const r = await act('app.update', { ref: item.ref, ...patch })
+  if (r) pushUndo(t('common.saved'), () => act('app.update', { ref: item.ref, ...prev }))
+}
+
 async function deleteTask(item: Item): Promise<void> {
   const r = await act('app.delete', { ref: item.ref })
   if (r !== undefined) pushUndoRef(t('common.deleted'), item.ref)
@@ -164,15 +180,17 @@ export interface TaskOps {
   open: (item: Item) => void
   move: (item: Item, status: TaskStatus) => Promise<void>
   decide: (item: Item, action: 'tomorrow' | 'today' | 'ignore') => Promise<void>
+  update: (item: Item, patch: FieldPatch) => Promise<void>
   /** 주면 확인 창을 이 함수가 맡는다 (플러그인 칸은 셸이 띄운다) */
   remove?: (item: Item) => Promise<void>
 }
 
-export const shellTaskOps: TaskOps = { open: (i) => go(taskRoute(i.ref)), move: moveTask, decide: decideTask }
+export const shellTaskOps: TaskOps = { open: (i) => go(taskRoute(i.ref)), move: moveTask, decide: decideTask, update: updateTask }
 
 /** ⋯ 메뉴 */
 export function TaskMenu({ item, ops = shellTaskOps }: { item: Item; ops?: TaskOps }) {
   const [confirm, setConfirm] = React.useState(false)
+  const [picking, setPicking] = React.useState(false)
   return (
     <>
       <Menu>
@@ -199,6 +217,7 @@ export function TaskMenu({ item, ops = shellTaskOps }: { item: Item; ops?: TaskO
               </MenuRadioGroup>
             </MenuSubContent>
           </MenuSub>
+          <FieldMenus item={item} onChange={(p) => void ops.update(item, p)} onPickDate={() => setPicking(true)} />
           <MenuSeparator />
           <MenuItem onSelect={() => void ops.decide(item, 'today')}>{t('tasks.decide_today')}</MenuItem>
           <MenuItem onSelect={() => void ops.decide(item, 'tomorrow')}>{t('tasks.decide_tomorrow')}</MenuItem>
@@ -219,6 +238,7 @@ export function TaskMenu({ item, ops = shellTaskOps }: { item: Item; ops?: TaskO
         danger
         onConfirm={() => void deleteTask(item)}
       />
+      {picking ? <DueDialog value={item.due} onClose={() => setPicking(false)} onPick={(due) => void ops.update(item, { due })} /> : null}
     </>
   )
 }

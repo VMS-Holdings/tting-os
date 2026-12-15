@@ -42,6 +42,8 @@ pub(crate) struct CaptureArgs {
     pub(crate) workspace: Option<String>,
     pub(crate) project: Option<String>,
     pub(crate) priority_level: Option<String>,
+    /// People 의 handle. 비우면 담당 없이 만든다 (내 것으로 본다).
+    pub(crate) assignee: Option<String>,
     /// 플러그인 `host.call` 이 넣는 `plugin:<id>`. 그 밖의 값은 버린다.
     #[serde(default)]
     pub(crate) source: Option<String>,
@@ -169,6 +171,41 @@ pub(crate) fn date(s: Option<&str>) -> AppResult<NaiveDate> {
     }
 }
 
+/// People 에 있는 사람만 담당으로 둔다 (`@` 는 떼고 맞춘다). 빈 값은 담당을 지운다는 뜻의 빈 문자열.
+pub(crate) fn assignee_handle(ctx: &Ctx, raw: &str) -> AppResult<String> {
+    let want = raw.trim().trim_start_matches('@');
+    if want.is_empty() {
+        return Ok(String::new());
+    }
+    let cfg = ctx.config();
+    let found = cfg
+        .people
+        .iter()
+        .find(|p| p.handle.trim_start_matches('@') == want);
+    found.map(|p| p.handle.clone()).ok_or_else(|| {
+        AppError::invalid(format!("unknown person: {want}")).keyed(
+            "server.error.unknown_person",
+            "name",
+            want,
+        )
+    })
+}
+
+/// 담당자 · 기한 · 프로젝트 중 바뀐 것의 앞뒤 값 (활동 기록용).
+pub(crate) fn changes(before: &tasks::Item, after: &tasks::Item) -> Value {
+    let who = |i: &tasks::Item| i.meta.get("assignee").cloned().unwrap_or(Value::Null);
+    let pairs = [
+        ("assignee", who(before), who(after)),
+        ("due", json!(before.due), json!(after.due)),
+        ("project", json!(before.project), json!(after.project)),
+    ];
+    let changed = pairs
+        .into_iter()
+        .filter(|(_, from, to)| from != to)
+        .map(|(k, from, to)| (k.to_string(), json!({"from": from, "to": to})));
+    Value::Object(changed.collect())
+}
+
 /// 만들기 (RPC `app.capture` · MCP `capture` 공용).
 pub(crate) async fn capture(ctx: &Ctx, a: CaptureArgs, source: &str) -> AppResult<tasks::Item> {
     let who = if source == "agent" {
@@ -182,6 +219,12 @@ pub(crate) async fn capture(ctx: &Ctx, a: CaptureArgs, source: &str) -> AppResul
     }
     let pool = ctx.app_sqlite()?;
     let mut meta = json!({});
+    if let Some(h) = a.assignee.as_deref().filter(|_| kind == "task") {
+        let handle = assignee_handle(ctx, h)?;
+        if !handle.is_empty() {
+            meta["assignee"] = json!(handle);
+        }
+    }
     let mut workspace = a.workspace.filter(|w| !w.trim().is_empty());
     let mut context = None;
     if let Some(c) = a.context_ref.as_deref().filter(|s| !s.is_empty()) {

@@ -139,5 +139,12 @@
   "activity_report_done": "Reported done",
   "activity_memo": "Added a memo: {title}",
   "activity_mail": "Sent mail: {title}",
-  "rooms_count": "{n, plural, one {# room} other {# rooms}}"
+  "rooms_count": "{n, plural, one {# room} other {# rooms}}",
+  "activity_field_assignee": "assignee",
+  "activity_assignee": "Assigned to {name}",
+  "activity_assignee_cleared": "Cleared the assignee",
+  "activity_due": "Due date set to {date}",
+  "activity_due_cleared": "Cleared the due date",
+  "activity_project": "Moved to project {name}",
+  "activity_project_cleared": "Removed from its project"
 }

@@ -1,4 +1,4 @@
-// 할 일: 한 줄에 개수 · 거르기(상태 · 주제 · 검색) · 보기 전환과 공통 단추, 그 아래 보기 자리 `tasks.view`.
+// 할 일: 한 줄에 개수 · 거르기(상태 · 주제 · 담당자 · 기한 · 프로젝트 · 검색) · 보기 전환과 공통 단추, 그 아래 보기 자리 `tasks.view`.
 // 내장 보드 · 목록도 플러그인 보기 칸으로 그린다 (04 §5-2).
 import {
   Button,
@@ -10,16 +10,20 @@ import {
   MenuContent,
   MenuRadioGroup,
   MenuRadioItem,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
   MenuTrigger,
   Segmented,
   SkeletonList,
   cn,
 } from '@tting-os/ui'
-import { ChevronDown, Folder, KanbanSquare, ListChecks, Puzzle, Search } from 'lucide-react'
+import { ChevronDown, Folder, KanbanSquare, ListChecks, ListFilter, Puzzle, Search } from 'lucide-react'
 import * as React from 'react'
 import { fixtureMode } from '../../api'
 import { TASK_STATUSES, type PluginView, type TaskStatus } from '../../api-types'
-import { useT } from '../../i18n'
+import { localDay, useT } from '../../i18n'
+import { belongsTo, usePeople } from '../../parts/people'
 import { usePluginDrag } from '../../parts/plugin-drag'
 import { PluginFrame } from '../../parts/plugin-frame'
 import { ShellActions } from '../../parts/screen-header'
@@ -31,7 +35,7 @@ import { BOARD_VIEW, go, type ScreenProps } from '../../shell/nav'
 import { pushUndo } from '../../shell/undo'
 import { useWorkspace } from '../../shell/workspace'
 import { slotTabs } from '../plugins/model'
-import { matchTasks, REQUESTS, tabOf, topicOf, visibleTasks, type TaskTab } from './filter'
+import { DUE_FILTERS, dueFilterOf, dueMatches, type DueFilter, matchTasks, projectOf, REQUESTS, tabOf, topicOf, visibleTasks, type TaskTab } from './filter'
 
 const SLOT = 'tasks.view'
 const VIEW_KEY = 'tting-os.tasks.view'
@@ -65,8 +69,13 @@ export default function TasksScreen({ route, active }: ScreenProps) {
   const workspace = useWorkspace()
   const [tab, setTab] = React.useState<TaskTab>(ALL)
   const [topic, setTopic] = React.useState<string | null>(null)
+  const [assignee, setAssignee] = React.useState<string | null>(null)
+  const [due, setDue] = React.useState<DueFilter | null>(null)
+  const [project, setProject] = React.useState<string | null>(null)
   const [q, setQ] = React.useState('')
   const drag = usePluginDrag()
+  const people = usePeople()
+  const me = people.find((p) => p.me)?.handle ?? null
 
   React.useEffect(() => {
     try {
@@ -99,15 +108,47 @@ export default function TasksScreen({ route, active }: ScreenProps) {
     return [...m.entries()].sort((a, b) => b[1] - a[1])
   }, [all])
 
+  // 자료가 있는 거르기만 보인다: 담당자는 할 일을 가진 사람이 둘 이상일 때, 기한 · 프로젝트는 그 값이 있을 때
+  const owners = React.useMemo(() => people.map((p) => ({ ...p, n: all.filter((i) => belongsTo(i, p.handle, me)).length })).filter((p) => p.n > 0), [people, all, me])
+  const dues = React.useMemo(() => {
+    const today = localDay()
+    return DUE_FILTERS.map((d) => ({ id: d, n: all.filter((i) => dueMatches(i, d, today)).length }))
+  }, [all])
+  const projects = React.useMemo(() => {
+    const m = new Map<string, number>()
+    for (const i of all) {
+      const p = projectOf(i)
+      if (p) m.set(p, (m.get(p) ?? 0) + 1)
+    }
+    return [...m.entries()].sort((a, b) => b[1] - a[1])
+  }, [all])
+
+  const any = { value: ALL, label: t('tasks.all') }
+  const more: Filter[] = [
+    ...(owners.length > 1
+      ? [{ id: 'assignee', label: t('tasks.assignee'), value: assignee ?? ALL, onChange: (v: string) => setAssignee(v === ALL ? null : v), options: [any, ...owners.map((p) => ({ value: p.handle, label: p.me ? t('tasks.assignee_me') : p.name, count: p.n }))] }]
+      : []),
+    ...(dues.some((d) => d.id !== 'none' && d.n > 0)
+      ? [{ id: 'due', label: t('tasks.due'), value: due ?? ALL, onChange: (v: string) => setDue(dueFilterOf(v)), options: [any, ...dues.map((d) => ({ value: d.id as string, label: t(`tasks.due_filter_${d.id}`), count: d.n }))] }]
+      : []),
+    ...(projects.length
+      ? [{ id: 'project', label: t('tasks.project'), value: project ?? ALL, onChange: (v: string) => setProject(v === ALL ? null : v), options: [any, ...projects.map(([p, n]) => ({ value: p, label: p, count: n }))] }]
+      : []),
+  ]
+
   const needle = q.trim().toLowerCase()
-  const base = matchTasks(all, q, topic)
+  const base = matchTasks(all, { q, topic, assignee, me, due, project })
   const countOf = (s: TaskStatus) => base.filter((i) => i.status === s).length
   const shownCount = tab === ALL ? base.length : countOf(tab)
-  const filtered = !!topic || !!needle || requests || tab !== ALL
-  const context = React.useMemo(() => ({ workspace, q: needle, status: tab, topic, requests }), [workspace, needle, tab, topic, requests])
+  const filtered = !!topic || !!assignee || !!due || !!project || !!needle || requests || tab !== ALL
+  const context = React.useMemo(
+    () => ({ workspace, q: needle, status: tab, topic, requests, assignee, me, due, project }),
+    [workspace, needle, tab, topic, requests, assignee, me, due, project],
+  )
   const showAll = () => go({ screen: 'tasks' })
+  const clear = () => (setTab(ALL), setTopic(null), setAssignee(null), setDue(null), setProject(null), setQ(''))
   React.useEffect(() => {
-    if (requests) (setTab(ALL), setTopic(null), setQ(''))
+    if (requests) clear()
   }, [requests])
   const pickView = (key: string) => {
     setView(key)
@@ -128,7 +169,7 @@ export default function TasksScreen({ route, active }: ScreenProps) {
             ))}
           </div>
         ) : (
-          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
             <span data-testid="tasks-count" className="shrink-0 pr-1 text-meta tabular-nums text-ink2">
               {t('tasks.count', { n: shownCount })}
             </span>
@@ -149,7 +190,19 @@ export default function TasksScreen({ route, active }: ScreenProps) {
                 options={[{ value: ALL, label: t('tasks.all') }, ...topics.slice(0, TOPIC_MAX).map(([tp, n]) => ({ value: tp, label: tp, count: n }))]}
               />
             ) : null}
-            <div className="w-field-sm min-w-24 shrink">
+            {more.length ? (
+              <>
+                <span className="hidden shrink-0 items-center gap-1.5 @5xl/head:flex">
+                  {more.map((f) => (
+                    <FilterMenu key={f.id} label={f.label} value={f.value} onChange={f.onChange} options={f.options} />
+                  ))}
+                </span>
+                <span className="shrink-0 @5xl/head:hidden">
+                  <MoreFilters label={t('tasks.filters')} filters={more} />
+                </span>
+              </>
+            ) : null}
+            <div className="max-w-field-sm min-w-24 flex-1 basis-24">
               <Input
                 size="sm"
                 icon={<Search />}
@@ -166,7 +219,7 @@ export default function TasksScreen({ route, active }: ScreenProps) {
               </FilterChip>
             ) : null}
             {filtered ? (
-              <Button size="sm" variant="ghost" className="shrink-0" onClick={() => (setTab(ALL), setTopic(null), setQ(''), requests && showAll())}>
+              <Button size="sm" variant="ghost" className="shrink-0" onClick={() => (clear(), requests && showAll())}>
                 {t('tasks.clear_filters')}
               </Button>
             ) : null}
@@ -176,7 +229,7 @@ export default function TasksScreen({ route, active }: ScreenProps) {
           <Segmented<string> aria-label={t('tasks.view')} value={view.key} onChange={pickView} options={options.map((v) => ({ value: v.key, label: v.label, icon: viewIcon(v) }))} />
         </span>
         {swappable.length ? <ViewChooser slot={SLOT} rows={swappable} onDone={views.reload} /> : null}
-        <ShellActions />
+        <ShellActions crowded />
       </header>
       {tasks.error ? (
         <div className="px-6 pt-3">
@@ -198,26 +251,66 @@ interface FilterOption {
   count?: number
 }
 
+interface Filter {
+  id: string
+  label: string
+  value: string
+  onChange: (v: string) => void
+  options: FilterOption[]
+}
+
+function FilterItems({ value, onChange, options }: Pick<Filter, 'value' | 'onChange' | 'options'>) {
+  return (
+    <MenuRadioGroup value={value} onValueChange={onChange}>
+      {options.map((o) => (
+        <MenuRadioItem key={o.value} value={o.value}>
+          <span className="min-w-0 flex-1 truncate">{o.label}</span>
+          {o.count !== undefined ? <span className="pl-3 text-meta tabular-nums text-ink2">{o.count}</span> : null}
+        </MenuRadioItem>
+      ))}
+    </MenuRadioGroup>
+  )
+}
+
 /** 거르기 하나: 단추에 지금 고른 값, 누르면 고르는 메뉴 */
-function FilterMenu({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: FilterOption[] }) {
+function FilterMenu({ label, value, onChange, options }: Omit<Filter, 'id'>) {
   const on = options.find((o) => o.value === value && o.value !== ALL)
   return (
     <Menu>
       <MenuTrigger asChild>
-        <Button size="sm" variant="ghost" aria-label={label} className={cn('shrink-0', on && 'bg-selected text-ink')}>
+        <Button size="sm" variant="ghost" aria-label={label} data-filter-on={on ? on.value : undefined} className={cn('shrink-0', on && 'bg-selected text-ink')}>
           {on ? (on.text ?? on.label) : label}
           <ChevronDown />
         </Button>
       </MenuTrigger>
       <MenuContent align="start">
-        <MenuRadioGroup value={value} onValueChange={onChange}>
-          {options.map((o) => (
-            <MenuRadioItem key={o.value} value={o.value}>
-              <span className="min-w-0 flex-1 truncate">{o.label}</span>
-              {o.count !== undefined ? <span className="pl-3 text-meta tabular-nums text-ink2">{o.count}</span> : null}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
+        <FilterItems value={value} onChange={onChange} options={options} />
+      </MenuContent>
+    </Menu>
+  )
+}
+
+/** 줄이 좁을 때: 담당자 · 기한 · 프로젝트를 단추 하나에 모은다 */
+function MoreFilters({ label, filters }: { label: string; filters: Filter[] }) {
+  const on = filters.filter((f) => f.value !== ALL).length
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <Button size="sm" variant="ghost" aria-label={label} data-testid="more-filters" className={cn('shrink-0', on > 0 && 'bg-selected text-ink')}>
+          <ListFilter />
+          {label}
+          {on > 0 ? <span className="tabular-nums">{on}</span> : null}
+        </Button>
+      </MenuTrigger>
+      <MenuContent align="start">
+        {filters.map((f) => (
+          <MenuSub key={f.id}>
+            <MenuSubTrigger>{f.label}</MenuSubTrigger>
+            <MenuSubContent>
+              <FilterItems value={f.value} onChange={f.onChange} options={f.options} />
+            </MenuSubContent>
+          </MenuSub>
+        ))}
       </MenuContent>
     </Menu>
   )

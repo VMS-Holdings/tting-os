@@ -139,5 +139,12 @@
   "activity_report_done": "Fin signalée",
   "activity_memo": "Mémo ajouté : {title}",
   "activity_mail": "E-mail envoyé : {title}",
-  "rooms_count": "{n, plural, one {# salon} other {# salons}}"
+  "rooms_count": "{n, plural, one {# salon} other {# salons}}",
+  "activity_field_assignee": "responsable",
+  "activity_assignee": "Attribuée à {name}",
+  "activity_assignee_cleared": "Responsable retiré",
+  "activity_due": "Échéance fixée au {date}",
+  "activity_due_cleared": "Échéance retirée",
+  "activity_project": "Déplacée dans le projet {name}",
+  "activity_project_cleared": "Retirée de son projet"
 }

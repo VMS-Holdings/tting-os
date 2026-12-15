@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Item } from '../../api-types'
-import { inTab, matchTasks, tabOf, visibleTasks } from './filter'
+import { dueFilterOf, dueMatches, inTab, matchTasks, tabOf, visibleTasks, weekEnd } from './filter'
 
 const item = (ref: string, status: Item['status'], title: string, topic?: string): Item => ({
   id: ref,
@@ -29,8 +29,8 @@ describe('task filter shared by the shell and the window views', () => {
   it('drops canceled, matches topic and text, then the tab', () => {
     const v = visibleTasks(all)
     expect(v.map((i) => i.ref)).toEqual(['#1', '#2', '#4'])
-    expect(matchTasks(v, '  login ', null).map((i) => i.ref)).toEqual(['#1', '#4'])
-    expect(matchTasks(v, '', 'auth').map((i) => i.ref)).toEqual(['#1', '#4'])
+    expect(matchTasks(v, { q: '  login ' }).map((i) => i.ref)).toEqual(['#1', '#4'])
+    expect(matchTasks(v, { topic: 'auth' }).map((i) => i.ref)).toEqual(['#1', '#4'])
     expect(inTab(v, 'done').map((i) => i.ref)).toEqual(['#2'])
   })
 
@@ -38,5 +38,38 @@ describe('task filter shared by the shell and the window views', () => {
     expect(tabOf('in_review')).toBe('in_review')
     expect(tabOf('nope')).toBe('all')
     expect(tabOf(undefined)).toBe('all')
+  })
+
+  it('filters by assignee: an empty assignee is mine, a tag also names the person', () => {
+    const mine = item('#1', 'todo', 'mine')
+    const sarahs = { ...item('#2', 'todo', 'hers'), meta: { assignee: 'sarah' } }
+    const tagged = { ...item('#3', 'todo', 'tagged'), tags: ['@sarah'] }
+    const list = [mine, sarahs, tagged]
+    expect(matchTasks(list, { assignee: 'alex', me: 'alex' }).map((i) => i.ref)).toEqual(['#1', '#3'])
+    expect(matchTasks(list, { assignee: 'sarah', me: 'alex' }).map((i) => i.ref)).toEqual(['#2', '#3'])
+    expect(matchTasks(list, { assignee: 'sarah', me: null }).map((i) => i.ref)).toEqual(['#2', '#3'])
+  })
+
+  it('filters by due: overdue leaves finished tasks out, this week runs from today to Sunday', () => {
+    const today = '2026-12-15' // 화요일
+    expect(weekEnd(today)).toBe('2026-12-20')
+    expect(weekEnd('2026-12-20')).toBe('2026-12-20')
+    const due = (ref: string, d: string | null, status: Item['status'] = 'todo') => ({ ...item(ref, status, ref), due: d })
+    const list = [due('#late', '2026-12-14'), due('#late-done', '2026-12-10', 'done'), due('#today', today), due('#sun', '2026-12-20'), due('#next', '2026-12-21'), due('#none', null)]
+    const refs = (f: Parameters<typeof matchTasks>[1]) => matchTasks(list, f, today).map((i) => i.ref)
+    expect(refs({ due: 'overdue' })).toEqual(['#late'])
+    expect(refs({ due: 'today' })).toEqual(['#today'])
+    expect(refs({ due: 'week' })).toEqual(['#today', '#sun'])
+    expect(refs({ due: 'none' })).toEqual(['#none'])
+    expect(dueMatches(list[0]!, 'week', today)).toBe(false)
+    expect(dueFilterOf('week')).toBe('week')
+    expect(dueFilterOf('soon')).toBeNull()
+  })
+
+  it('filters by project name with or without the workspace in front', () => {
+    const a = { ...item('#1', 'todo', 'a'), project: 'web' }
+    const b = { ...item('#2', 'todo', 'b'), project: 'main/web' }
+    const c = { ...item('#3', 'todo', 'c'), project: 'api' }
+    expect(matchTasks([a, b, c], { project: 'web' }).map((i) => i.ref)).toEqual(['#1', '#2'])
   })
 })

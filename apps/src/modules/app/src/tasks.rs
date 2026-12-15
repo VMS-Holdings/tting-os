@@ -354,6 +354,8 @@ pub struct Patch {
     pub priority: Option<String>,
     pub due: Option<String>,
     pub tags: Option<Vec<String>>,
+    /// People 의 handle. 빈 문자열은 지운다 (담당이 비면 내 것으로 본다).
+    pub assignee: Option<String>,
 }
 
 impl Patch {
@@ -367,6 +369,7 @@ impl Patch {
             ("priority", self.priority.is_some()),
             ("due", self.due.is_some()),
             ("tags", self.tags.is_some()),
+            ("assignee", self.assignee.is_some()),
         ]
         .into_iter()
         .filter_map(|(k, on)| on.then_some(k))
@@ -404,6 +407,11 @@ pub async fn update(db: &Store, id: &str, p: &Patch) -> AppResult<Item> {
         Some("") => (true, None),
         Some(v) => (true, Some(tting_os_base::time::parse_day(v)?)),
     };
+    let (set_who, who) = match p.assignee.as_deref() {
+        None => (false, None),
+        Some("") => (true, None),
+        Some(v) => (true, Some(v.to_string())),
+    };
     let text_changed = p.body.is_some() || p.title.is_some();
     let tags = p.tags.clone().map(Json);
     let id = id.to_owned();
@@ -417,6 +425,9 @@ pub async fn update(db: &Store, id: &str, p: &Patch) -> AppResult<Item> {
                    tags = COALESCE(?8, tags),
                    priority_level = CASE WHEN ?9 THEN ?10 ELSE priority_level END,
                    project = CASE WHEN ?11 THEN ?12 ELSE project END,
+                   meta = CASE WHEN NOT ?14 THEN meta
+                               WHEN ?15 IS NULL THEN json_remove(meta, '$.assignee')
+                               ELSE json_set(meta, '$.assignee', ?15) END,
                    updated_at = ?13
                  WHERE id = ?1 RETURNING {ITEM_COLUMNS}"
             ),
@@ -433,7 +444,9 @@ pub async fn update(db: &Store, id: &str, p: &Patch) -> AppResult<Item> {
                 lvl,
                 set_proj,
                 proj,
-                Ms::now()
+                Ms::now(),
+                set_who,
+                who
             ],
             Item::from_row,
         )?

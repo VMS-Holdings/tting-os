@@ -130,7 +130,7 @@
   "activity_field_title": "제목",
   "activity_field_body": "설명",
   "activity_field_priority_level": "우선순위",
-  "activity_field_project": "project",
+  "activity_field_project": "프로젝트",
   "activity_field_priority": "우선순위 표시",
   "activity_field_due": "기한",
   "activity_field_tags": "태그",
@@ -139,5 +139,12 @@
   "activity_report_done": "끝남 보고",
   "activity_memo": "메모 남김: {title}",
   "activity_mail": "메일 보냄: {title}",
-  "rooms_count": "방 {n}개"
+  "rooms_count": "방 {n}개",
+  "activity_field_assignee": "담당자",
+  "activity_assignee": "담당자: {name}",
+  "activity_assignee_cleared": "담당자를 비움",
+  "activity_due": "기한: {date}",
+  "activity_due_cleared": "기한을 지움",
+  "activity_project": "프로젝트: {name}",
+  "activity_project_cleared": "프로젝트에서 뺌"
 }
