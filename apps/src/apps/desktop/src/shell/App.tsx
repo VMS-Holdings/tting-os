@@ -21,7 +21,8 @@ import { LiveWork } from './LiveWork'
 import { MergeDialog } from './MergeDialog'
 import { back, forward, fromTarget, go, peekRoute, type Route, useRoute } from './nav'
 import { NewProjectDialog } from './NewProjectDialog'
-import { Notices, readNotice } from './Notices'
+import { Notices } from './Notices'
+import { type NoticeTarget, openNotice } from './open-notice'
 import { isTyping } from './shortcuts'
 import { Sidebar } from './Sidebar'
 import { Tutorial } from './Tutorial'
@@ -103,8 +104,7 @@ function Shell() {
     // 앱 알림을 끈 종류는 토스트도 띄우지 않는다 (OS 알림은 데스크톱 메인이 따로 본다)
     if (e.kind !== 'notice' || e.data.app === false) return
     const { id, route } = e.data
-    const to = fromTarget(route)
-    toast(tKey(e.data.key, e.data.vars), { level: e.data.level, onClick: to ? () => (void readNotice(id), go(to)) : undefined })
+    toast(tKey(e.data.key, e.data.vars), { level: e.data.level, onClick: fromTarget(route) ? () => openNotice({ id, route }) : undefined })
   })
 
   React.useEffect(() => {
@@ -117,10 +117,7 @@ function Shell() {
     void watchdogState().then(onWd)
     const offs: (() => void)[] = []
     void onShellEvent<WatchdogState>('tting-os://watchdog', onWd).then((f) => offs.push(f))
-    void onShellEvent<unknown>('tting-os://route', (r) => {
-      const to = fromTarget(r)
-      if (to) go(to)
-    }).then((f) => offs.push(f))
+    void onShellEvent<NoticeTarget>('tting-os://route', openNotice).then((f) => offs.push(f))
     return () => offs.forEach((f) => f())
   }, [])
 

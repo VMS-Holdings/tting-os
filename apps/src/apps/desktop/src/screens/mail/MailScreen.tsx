@@ -184,7 +184,7 @@ function MailList({ rows, loading, empty, hint, onOpen }: { rows: MailRow[]; loa
           title={
             <span className="flex min-w-0 items-center gap-2">
               <span className="truncate">{r.subject || t('mail.no_subject')}</span>
-              {r.author !== 'app' && r.state !== 'sent' ? <Badge tone="accent">{t('mail.by_ai')}</Badge> : null}
+              {r.author !== 'app' && r.state !== 'sent' ? <Badge>{t('mail.by_ai')}</Badge> : null}
               {r.state === 'sending' ? <Badge>{t('mail.sending')}</Badge> : null}
               {r.uncertain && r.state === 'failed' ? <Badge tone="danger">{t('mail.uncertain')}</Badge> : null}
               {r.error && r.state === 'held' ? <Badge tone="warn">{t('mail.not_sent')}</Badge> : null}

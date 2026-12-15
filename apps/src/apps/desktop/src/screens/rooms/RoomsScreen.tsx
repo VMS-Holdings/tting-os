@@ -180,7 +180,7 @@ function RoomList({
                   subtitle={[refLabel(s.task_ref), s.kind === 'terminal' ? t('chat.terminal') : null, modelLabel(s.model)].filter(Boolean).join(' · ')}
                   meta={
                     <>
-                      {s.busy ? <Dot tone="accent" pulse /> : null}
+                      {s.busy ? <Dot tone="warn" pulse /> : null}
                       <span className="text-meta tabular-nums">{hhmm(s.last_at)}</span>
                     </>
                   }

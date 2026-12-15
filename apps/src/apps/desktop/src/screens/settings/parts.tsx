@@ -89,7 +89,7 @@ export function SettingsRow({
       {...rest}
       role="button"
       tabIndex={0}
-      className="cursor-default outline-none first:rounded-t-xl last:rounded-b-xl hover:bg-hover focus-visible:bg-hover"
+      className="cursor-default first:rounded-t-xl last:rounded-b-xl hover:bg-hover focus-visible:-outline-offset-2"
       onClick={onClick}
       onKeyDown={(e) => {
         if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {

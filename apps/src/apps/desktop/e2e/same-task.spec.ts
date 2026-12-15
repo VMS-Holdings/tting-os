@@ -1,5 +1,5 @@
-// 같은 할 일은 화면마다 같은 이름 · 같은 기한 표시로 보인다.
-import { expect, test, type Page } from '@playwright/test'
+// 같은 할 일은 화면마다 같은 이름 · 같은 기한 · 같은 색 · 같은 카드로 보인다.
+import { expect, type Locator, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 const open = (page: Page, hash: string) => page.goto(`${APP}/#/${hash}`)
@@ -57,3 +57,40 @@ test('due today is not overdue on any screen, and yesterday is overdue on all of
   }
   await expect(stat).toContainText('1')
 })
+
+const css = (l: Locator, names: string[]) => l.evaluate((e, ns) => ns.map((n) => getComputedStyle(e).getPropertyValue(n)), names)
+
+test('task cards and Run cards share one shape, and a state has one color on both', async ({ page }) => {
+  await open(page, 'tasks')
+  const card = frame(page, 'tasks').getByRole('button', { name: /^Automate ad billing report/ })
+  const inProgress = await frame(page, 'tasks').locator('[data-status="in_progress"] g').first().evaluate((e) => getComputedStyle(e).color)
+  const done = await frame(page, 'tasks').locator('[data-status="done"] g').first().evaluate((e) => getComputedStyle(e).color)
+  const shape = ['border-radius', 'padding', 'box-shadow', 'border-color', 'background-color']
+  const taskCard = await css(card, shape)
+  expect(taskCard[2]).toBe('none')
+
+  await open(page, 'rooms?task=%23T1001')
+  const run = (name: RegExp) => page.locator('[data-screen="rooms"]').getByRole('button', { name })
+  const dot = (l: Locator) => l.locator('.rounded-full').last().evaluate((e) => getComputedStyle(e).backgroundColor)
+  expect(await css(run(/^Run A/), shape)).toEqual(taskCard)
+  expect(await dot(run(/^Run A/))).toBe(inProgress)
+  expect(await dot(run(/^Run B/))).toBe(done)
+})
+
+for (const theme of ['light', 'dark']) {
+  test(`keyboard focus draws the same 2px ring on rows and cards (${theme})`, async ({ page }) => {
+    const ring = theme === 'light' ? 'rgb(135, 132, 130)' : 'rgb(128, 125, 123)'
+    const focused = async (l: Locator) => {
+      await l.focus()
+      await page.keyboard.press('Shift+Tab')
+      await l.focus()
+      await expect(l).toHaveCSS('outline-style', 'solid')
+      expect(await css(l, ['outline-width', 'outline-color', 'outline-offset'])).toEqual(['2px', ring, '-2px'])
+    }
+    await page.goto(`${APP}/?theme=${theme}#/tasks`)
+    await focused(frame(page, 'tasks').getByRole('button', { name: /^Draft onboarding checklist/ }))
+    await page.goto(`${APP}/?theme=${theme}#/rooms?task=%23T1001`)
+    await focused(list(page, 'rooms').getByRole('button').nth(1))
+    await focused(page.locator('[data-screen="rooms"]').getByRole('button', { name: /^Run A/ }))
+  })
+}
