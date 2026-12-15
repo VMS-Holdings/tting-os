@@ -68,7 +68,7 @@ test('new task: pick the fields, and @name offers a person from People', async (
   await page.goto(`${APP}/#/tasks`)
   const card = board(page).getByRole('button', { name: /Send the Q1 quote/ })
   await expect(card).toContainText('Mike Jensen')
-  await expect(card).toContainText(/Due \d/)
+  await expect(card).toContainText('Due today')
 })
 
 test('the task screen filters by assignee, due date and project in both views', async ({ page }) => {

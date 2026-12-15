@@ -73,10 +73,10 @@ export default {
       snippet: snip(r.note ?? r.summary, q),
       route: { screen: 'rooms', task: `#${r.task_id}`, run: r.id },
     }))
-    const chats: SearchHit[] = SESSIONS.filter((s) => s.kind !== 'run' && has(s.title, q)).map((s, i) => ({
+    const chats: SearchHit[] = SESSIONS.map((s) => ({ ...s, name: s.task_title ?? s.title })).filter((s) => s.kind !== 'run' && has(s.name, q)).map((s, i) => ({
       ref: s.id,
-      title: s.title!,
-      snippet: `${s.turns}-turn chat · ${snip(s.title, q)}`,
+      title: s.name!,
+      snippet: `${s.turns}-turn chat · ${snip(s.name, q)}`,
       route: s.task_ref ? { screen: 'rooms', task: s.task_ref, session: s.id, seq: 2 + i } : { screen: 'chats', session: s.id, seq: 2 + i },
     }))
     const days: SearchHit[] = []

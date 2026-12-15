@@ -37,6 +37,7 @@
   "move_to": "Mover a",
   "chat_about": "Chatear sobre esto",
   "due": "Vence {date}",
+  "due_today": "Vence hoy",
   "overdue": "Vencida",
   "undone": "Deshecho",
   "moved": "Movido a {status}",

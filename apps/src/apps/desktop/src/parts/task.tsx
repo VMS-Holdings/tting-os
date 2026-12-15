@@ -21,13 +21,14 @@ import {
 import { MoreHorizontal } from 'lucide-react'
 import * as React from 'react'
 import { type Item, type LiveKind, type Priority, TASK_STATUSES, type TaskStatus } from '../api-types'
-import { localDay, shortDate, t } from '../i18n'
+import { t } from '../i18n'
 import { act } from '../shell/data'
 import type { MergeCard } from './merge'
 import { go, taskRoute } from '../shell/nav'
 import { pushUndo, pushUndoRef } from '../shell/undo'
+import { isOverdue } from './due'
 import { assigneeOf, findPerson, usePeople } from './people'
-import { DueDialog, type FieldPatch, FieldMenus } from './task-fields'
+import { DueDialog, dueText, type FieldPatch, FieldMenus } from './task-fields'
 import { sourceName } from './task-source'
 
 export const statusLabel = (s: TaskStatus | null | undefined) => t(`common.status_${s ?? 'todo'}`)
@@ -116,7 +117,6 @@ export { sourceName }
 
 /** 카드 아래 한 줄: 담당자(내가 아닐 때) · 출처 · 기한 · 우선순위 · 주제 */
 export function TaskMeta({ item, showStatus }: { item: Item; showStatus?: boolean }) {
-  const overdue = item.due && item.status !== 'done' && item.due <= localDay()
   const topic = typeof item.meta.topic === 'string' ? item.meta.topic : null
   const people = usePeople()
   const handle = assigneeOf(item)
@@ -139,8 +139,8 @@ export function TaskMeta({ item, showStatus }: { item: Item; showStatus?: boolea
       {other ? <span data-assignee={handle}>{other}</span> : null}
       {item.due ? (
         <span className="inline-flex items-center gap-1">
-          {overdue ? <Dot tone="danger" label={t('common.overdue')} /> : null}
-          {t('common.due', { date: shortDate(item.due) })}
+          {isOverdue(item) ? <Dot tone="danger" label={t('common.overdue')} /> : null}
+          {dueText(item.due)}
         </span>
       ) : null}
       {item.source !== 'app' && item.source !== 'manual' ? <span>{sourceName(item.source)}</span> : null}

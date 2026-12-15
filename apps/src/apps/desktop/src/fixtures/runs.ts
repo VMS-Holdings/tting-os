@@ -4,7 +4,7 @@ import type { LiveItem, LiveKind, LiveTask, PreviewComment, Run, TurnItem, TurnK
 import { APPROVALS, push, simulateReply } from './chat-data'
 import { connections } from './accounts'
 import { requestsIn } from './app'
-import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, TASKS, workspaceOf } from './data'
+import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, taskOf, TASKS, workspaceOf } from './data'
 import { waitingMails } from './mail'
 import { FixtureError, type Handlers } from './types'
 
@@ -183,6 +183,7 @@ export default {
       kind: 'run',
       task_id: tid,
       task_ref: `#${tid}`,
+      ...taskOf(tid),
       date: day(0),
       title: note.slice(0, 30),
       model: m,

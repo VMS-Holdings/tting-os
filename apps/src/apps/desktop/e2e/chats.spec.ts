@@ -79,8 +79,8 @@ test('⌘K opens a chat with no task on Chats and a task chat in its room', asyn
   await expect(chats(page).getByRole('heading', { name: 'Billing SQL question' })).toBeVisible()
 
   await page.keyboard.press('Meta+k')
-  await page.keyboard.type('Duplicate pixel')
-  await dialog.getByRole('group', { name: /^Chats/ }).getByRole('option', { name: /Duplicate pixel fire/ }).click()
+  await page.keyboard.type('Conversion pixel')
+  await dialog.getByRole('group', { name: /^Chats/ }).getByRole('option', { name: /Conversion pixel fires twice/ }).click()
   await expect(page).toHaveURL(/#\/rooms\?task=%23T1006&session=S3004&seq=\d+$/)
 })
 

@@ -174,3 +174,70 @@ async fn rooms_split_into_task_rooms_and_free_chats() {
     };
     assert!(list(&db, &side).await.unwrap().is_empty());
 }
+
+/// 할 일 방은 그 할 일의 제목 · 상태를 따르고(고치면 바로), 자유 대화는 처음 보낸 글 그대로다.
+#[tokio::test]
+async fn task_rooms_take_the_title_and_status_of_the_task() {
+    use tting_os_chat::store::{RoomFilter, create, get, link_task, list, set_title_if_empty};
+    let t = TestCtx::sqlite("{}").await;
+    let db = t.ctx.app_sqlite().unwrap().clone();
+    let task = |sql: &'static str| {
+        let db = db.clone();
+        async move {
+            db.write(move |tx| tting_os_db::exec(tx, sql, []))
+                .await
+                .unwrap()
+        }
+    };
+    task("INSERT INTO items (id, kind, title, status, source, source_id, workspace) VALUES ('T1', 'task', '정산 자동화', 'todo', 'manual', 'T1', 'main')").await;
+    let new = |task: Option<&str>| tting_os_chat::NewSession {
+        kind: "app".into(),
+        task_id: task.map(String::from),
+        ..Default::default()
+    };
+    let room = create(&db, new(Some("T1"))).await.unwrap();
+    assert_eq!(room.task_title.as_deref(), Some("정산 자동화"));
+    let free = create(&db, new(None)).await.unwrap();
+    for id in [&room.id, &free.id] {
+        set_title_if_empty(&db, id, "어디까지 됐어?").await.unwrap();
+    }
+    let named = || {
+        let db = db.clone();
+        async move {
+            let mut v: Vec<_> = list(&db, &RoomFilter::default())
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|s| (s.task_id, s.title, s.task_title, s.task_status))
+                .collect();
+            v.sort();
+            v
+        }
+    };
+    let s = |v: &str| Some(v.to_string());
+    let first = s("어디까지 됐어?");
+    assert_eq!(
+        named().await,
+        [
+            (None, first.clone(), None, None),
+            (s("T1"), first.clone(), s("정산 자동화"), s("todo")),
+        ]
+    );
+    task("UPDATE items SET title = '광고비 정산 자동화', status = 'in_progress' WHERE id = 'T1'")
+        .await;
+    assert_eq!(
+        named().await[1],
+        (s("T1"), first, s("광고비 정산 자동화"), s("in_progress"))
+    );
+    assert_eq!(
+        get(&db, &room.id).await.unwrap().to_json()["task_title"],
+        "광고비 정산 자동화"
+    );
+
+    task("INSERT INTO items (id, kind, title, status, source, source_id, workspace) VALUES ('T2', 'task', '새 할 일', 'todo', 'manual', 'T2', 'main')").await;
+    assert!(link_task(&db, &free.id, "T2").await.unwrap());
+    assert_eq!(
+        get(&db, &free.id).await.unwrap().task_title.as_deref(),
+        Some("새 할 일")
+    );
+}

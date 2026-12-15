@@ -370,8 +370,8 @@ fn search_in(
                 task_id: r.get(4)?,
             })
         };
-        const CHAT_COLS: &str = "SELECT m.session_id, m.seq, s.title, m.text, s.task_id
-             FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id
+        const CHAT_COLS: &str = "SELECT m.session_id, m.seq, COALESCE(i.title, s.title), m.text, s.task_id
+             FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id LEFT JOIN items i ON i.id = s.task_id
              WHERE s.deleted_at IS NULL AND m.role IN ('user','assistant')";
         let rows = match keys("chats") {
             Some(k) => {

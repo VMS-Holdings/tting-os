@@ -37,6 +37,7 @@
   "move_to": "移动到",
   "chat_about": "就此聊聊",
   "due": "截止 {date}",
+  "due_today": "今天截止",
   "overdue": "已逾期",
   "undone": "已撤销",
   "moved": "已移至 {status}",

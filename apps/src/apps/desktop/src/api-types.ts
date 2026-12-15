@@ -354,6 +354,9 @@ export interface Session {
   kind: 'app' | 'run' | 'terminal' | string
   task_id: string | null
   task_ref: string | null
+  /** 할 일 방이면 그 할 일의 제목 · 상태 (방 이름은 이것을 쓴다) */
+  task_title: string | null
+  task_status: TaskStatus | null
   date: string
   title: string | null
   model: string | null

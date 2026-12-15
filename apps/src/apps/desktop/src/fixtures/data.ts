@@ -137,6 +137,12 @@ export const findTask = (ref: string): Item | undefined => {
   return [...TASKS, ...WAITING].find((t) => t.id === id)
 }
 
+/** 세션에 싣는 그 할 일의 제목 · 상태 */
+export const taskOf = (id: string | null): Pick<Session, 'task_title' | 'task_status'> => {
+  const i = id ? findTask(id) : undefined
+  return { task_title: i?.title ?? null, task_status: i?.status ?? null }
+}
+
 /** 할 일 방은 할 일의 workspace, 자유 대화는 기본 workspace */
 export const workspaceOf = (taskId: string | null | undefined): string => (taskId && findTask(taskId)?.workspace) || 'acme'
 
@@ -147,6 +153,7 @@ const session = (id: string, kind: string, task_id: string | null, title: string
   kind,
   task_id,
   task_ref: task_id ? `#${task_id}` : null,
+  ...taskOf(task_id),
   date: day(0),
   title,
   model,
@@ -161,10 +168,10 @@ const session = (id: string, kind: string, task_id: string | null, title: string
 })
 
 export const SESSIONS: Session[] = [
-  session('S3001', 'app', 'T1001', 'Automate ad billing report', 'claude-opus-5-5', 6, 12),
-  session('S3002', 'app', 'T1002', 'Campaign dashboard mockup', 'claude-sonnet-5-5', 3, 75),
+  session('S3001', 'app', 'T1001', 'Where are we on the billing report automation?', 'claude-opus-5-5', 6, 12),
+  session('S3002', 'app', 'T1002', 'Which direction is the conversion rate card mockup going?', 'claude-sonnet-5-5', 3, 75),
   session('S3003', 'app', null, 'Billing SQL question', 'agy:gemini-4-neon-high', 2, 180),
-  session('S3004', 'app', 'T1006', 'Duplicate pixel fire', 'claude-opus-5-5', 4, 40),
+  session('S3004', 'app', 'T1006', 'Figure out why the pixel fires twice', 'claude-opus-5-5', 4, 40),
   session('S3005', 'terminal', null, 'acme/web terminal session', 'claude-opus-5-5', 3, 300),
   { ...session('S3006', 'app', null, 'Neo4j index question', 'claude-sonnet-5-5', 2, 60 * 26), date: day(-1) },
   session('S3101', 'run', 'T1001', 'Run A — aggregation query', 'claude-opus-5-5', 9, 3),

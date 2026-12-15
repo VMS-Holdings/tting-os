@@ -73,7 +73,7 @@ export function TaskHead({ detail, error, reload, compact }: { detail?: ItemDeta
             <StatusName status={item.status} />
             <span data-task-fields className="-mx-1.5 flex flex-wrap items-center">
               <AssigneeField value={assigneeOf(item)} source={item.source} onChange={(assignee) => save({ assignee })} />
-              <DueField value={item.due} source={item.source} onChange={(due) => save({ due })} />
+              <DueField value={item.due} status={item.status} source={item.source} onChange={(due) => save({ due })} />
               <ProjectField value={item.project} workspace={item.workspace} source={item.source} onChange={(project) => save({ project })} />
             </span>
             {refLabel(ref) ? <span className="font-mono">{ref}</span> : null}
