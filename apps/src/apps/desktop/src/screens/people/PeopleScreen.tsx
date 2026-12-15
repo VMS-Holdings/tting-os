@@ -24,6 +24,7 @@ import { type LaneGroup, PeopleTimeline } from '../../parts/connections'
 import { lastContacts } from '../../parts/connections-data'
 import { ScrumEditor } from '../../parts/scrum'
 import { StatusIcon, TaskMenu, TaskMeta } from '../../parts/task'
+import { isOverdue } from '../../parts/due'
 import { TimelineEntries } from '../../parts/timeline'
 import { act, useLatest } from '../../shell/data'
 import { CONNECTIONS, go, type ScreenProps, taskRoute } from '../../shell/nav'
@@ -119,7 +120,7 @@ function PersonDetail({ p, groups, today, active }: { p: Person; groups: string[
 
   const doing = p.open.filter((i) => i.status === 'in_progress').length
   const review = p.open.filter((i) => i.status === 'in_review').length
-  const overdue = p.open.filter((i) => i.due && i.due <= today).length
+  const overdue = p.open.filter((i) => isOverdue(i, today)).length
 
   return (
     <div className="flex flex-col gap-5">

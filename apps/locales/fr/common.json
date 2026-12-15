@@ -37,6 +37,7 @@
   "move_to": "Déplacer vers",
   "chat_about": "En discuter",
   "due": "Échéance : {date}",
+  "due_today": "Échéance : aujourd’hui",
   "overdue": "En retard",
   "undone": "Annulé",
   "moved": "Déplacé vers {status}",

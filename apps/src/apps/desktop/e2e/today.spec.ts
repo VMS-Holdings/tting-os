@@ -63,7 +63,7 @@ test("today's tasks put what is due first and show what each one waits for", asy
   await open(page, 'today')
   const rows = today(page).getByTestId('today-todo').getByRole('button')
   await expect(rows.first()).toContainText('Scope down Slack alert bot permissions')
-  await expect(rows.first()).toContainText('Due Today')
+  await expect(rows.first()).toContainText('Due today')
   await expect(rows.nth(1)).toContainText('ads-billing')
   await expect(rows.nth(1).locator('[data-live="approval"]')).toBeVisible()
   await expect(today(page).locator('[data-tour="board"]')).toHaveCount(0)

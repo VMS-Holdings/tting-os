@@ -37,6 +37,7 @@
   "move_to": "옮기기",
   "chat_about": "이 일로 대화",
   "due": "기한 {date}",
+  "due_today": "기한 오늘",
   "overdue": "기한 지남",
   "undone": "되돌렸어요",
   "moved": "{status}(으)로 옮겼어요",
