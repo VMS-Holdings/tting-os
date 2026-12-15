@@ -141,7 +141,8 @@ export function PageEditor({
       if (!r) continue
       const el = area.current
       const alt = f.name.replace(/\.[^.]+$/, '').replace(/[[\]]/g, '')
-      const next = insertAt(latest.current.body, mode === 'write' && el ? el.selectionStart : null, `![${alt}](${r.src})`)
+      const caret = mode === 'write' && el && document.activeElement === el ? el.selectionStart : null
+      const next = insertAt(latest.current.body, caret, `![${alt}](${r.src})`)
       changed('body', next.text)
       requestAnimationFrame(() => el?.setSelectionRange(next.cursor, next.cursor))
     }
