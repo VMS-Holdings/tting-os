@@ -11,7 +11,7 @@ order: 1
 
 - **Side navigation** (left) stays on every screen, Settings included. Explorer lists Task, Note, Mail, People, Automations, Graph and Plugins. Help and Settings are at the bottom.
 - **Heading** (top) has back and forward, the four tabs, and what is happening across the app: work in progress, AI usage and notifications.
-- **Title row**: the right end of every screen has Search (`⌘K`), Merge tasks and New task (`N`).
+- **Title row**: the right end of every screen has Search (`⌘K`), Combine tasks and New task (`N`).
 
 ## Tabs
 
@@ -37,10 +37,27 @@ Switch tabs with the number keys.
 
 ![Task: filters, views and the board](shots/tasks.en.png)
 
-- One row has the count, the filters (status, topic, search) and the view switch: Board, List and plugin views.
+- One row has the count, the filters (status, topic, assignee, due date, project, search) and the view switch: Board, List and plugin views. In a narrow window, assignee, due date and project sit behind one **Filter** button.
+- Set the assignee, due date and project with the buttons under the new-task field or from a card's `⋯` menu. Type `@name` in the title and, if that person is in People, the app offers them as the assignee.
 - Drag a card to change its status. **+ Task** under a column adds one there.
 - A card shows when a Run is working, or when it waits for your approval, your answer or your review.
-- **Merge tasks** turns on merge mode: pick two or more cards and choose the one to keep.
+- **Combine tasks** lets you pick two or more cards and choose the one to keep.
+
+## The task room
+
+![The task room: assignee, due date, project and an approval card](shots/room.en.png)
+
+- Click a card to open its room in Chatting. Change the assignee, due date and project right in the head. A task with no assignee is yours.
+- A task that came from outside, such as Linear, changes here only. The original stays as it is.
+- Before the agent uses a tool it shows an **approval card** that says what it wants to do. **Show the raw request** opens what the tool received.
+
+## From mail and notes to tasks
+
+![Note: Make a task and the tasks made from the page](shots/note.en.png)
+
+- **Mail**: press **Make a task** on a received mail or in the open mail. The title is filled in; press `Enter` to create it. The head of the task room leads back to the mail.
+- **Note**: press **Make a task** in the page head. With text selected it uses the selected lines; otherwise it uses the checklist lines not yet checked. With several lines you choose one task per line or one task for all. The tasks you made are listed next to the button.
+- **Inbox memo**: press **Make it a task** on the row.
 
 ## Explorer
 
@@ -67,6 +84,12 @@ Switch tabs with the number keys.
 - **Work** lists what is running or waiting for you: Runs, approvals, questions, results to review, collection, scheduled jobs and Marketplace runs. It shows the latest five; open the rest with the button under them. A row opens its room or screen.
 - **AI usage** shows one ring per provider. Hover a ring to see each limit, when it resets and what you spent today. A provider with no usage data has no ring.
 - **Notifications** (the bell) keeps what used to pass by as a toast. A notice about something you must answer is marked read once you answer it. Choose which kinds notify you in Settings → Notifications.
+
+## Where the settings are
+
+- **Settings** (`⌘,`) has Account, Appearance, Notifications, General, Workspace, API keys, Models, Roles & areas, Vaults, Connections, Command line, Diagnostics and Advanced. Hover a menu to see what it holds.
+- The plugin channel and each plugin's settings are on the **Plugins** screen. **Run in tting** is under **Run settings** on the **Marketplace** screen.
+- Scheduled runs, scheduled prompts, starting runs on many tasks and system loops are on the **Automations** screen.
 
 ## Workspace
 

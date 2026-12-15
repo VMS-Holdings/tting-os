@@ -45,12 +45,31 @@ export function ChatPane({
   const t = useT()
   const [text, setText] = useDraft(draftKey)
   const vp = React.useRef<HTMLDivElement>(null)
+  const body = React.useRef<HTMLDivElement>(null)
+  /** 맨 아래를 보고 있다: 글이 늘면(승인 카드 · 일할 곳이 늦게 그려질 때도) 따라 내려간다 */
+  const pinned = React.useRef(true)
   const count = view.messages.length + view.live.length
   React.useEffect(() => {
     if (highlightSeq) return
     const el = vp.current
+    pinned.current = true
     if (el) el.scrollTop = el.scrollHeight
-  }, [count, highlightSeq])
+  }, [count, session, highlightSeq])
+  React.useEffect(() => {
+    const el = vp.current
+    const inner = body.current
+    if (highlightSeq || !el || !inner) return
+    const onScroll = () => (pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48)
+    const grow = new ResizeObserver(() => {
+      if (pinned.current) el.scrollTop = el.scrollHeight
+    })
+    grow.observe(inner)
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      grow.disconnect()
+      el.removeEventListener('scroll', onScroll)
+    }
+  }, [highlightSeq])
 
   const send = async () => {
     const q = text.trim()
@@ -65,7 +84,7 @@ export function ChatPane({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <ScrollArea className="flex-1" viewportRef={vp}>
-        <div className="px-4 py-4">
+        <div ref={body} className="px-4 py-4">
           {view.error ? <ErrorLine onRetry={view.reload} retryLabel={t('common.retry')}>{view.error}</ErrorLine> : null}
           {view.loading ? (
             <SkeletonList rows={3} />

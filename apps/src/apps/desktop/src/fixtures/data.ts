@@ -107,7 +107,10 @@ export const TASKS: Item[] = [
   task('T1011', 'Clean up Linear labels (ads-*, infra-*)', 'done', { source: 'linear', min: 90, auto_closed: true }),
   task('T1012', 'Add index for billing query (impressions.day)', 'done', { repo: 'acme/ads-billing', topic: 'Ad billing', min: 400 }),
   task('T1013', 'Verify October ad spend invoices', 'done', { person: 'sam', min: 1500 }),
-  task('T1014', 'Share agency API key rotation schedule', 'todo', { person: 'sam', topic: 'Security', min: 700 }),
+  task('T1014', 'Share agency API key rotation schedule', 'todo', {
+    min: 700,
+    meta: { person: 'sam', assignee: 'sam', topic: 'Security', origin: { kind: 'note', key: 'meetings/agency-call', title: 'Agency call' } },
+  }),
   task('T1015', 'Reproduce retargeting segment size miscount', 'in_progress', { person: 'minho', topic: 'Segments', repo: 'acme/audience', min: 60 }),
   task('T1016', 'Ad billing report — add weekly rollup', 'backlog', { topic: 'Ad billing', repo: 'acme/ads-billing', min: 5000 }),
 ]

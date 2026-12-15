@@ -45,7 +45,7 @@ const PAGES = new Map<string, Doc>([
       children: [],
     },
   ],
-  ['meetings/agency-call', { title: 'Agency call', icon: null, body: 'Rate negotiation, reporting cadence.\n', updated: at(4300), rev: 1, children: [] }],
+  ['meetings/agency-call', { title: 'Agency call', icon: null, body: 'Rate negotiation, reporting cadence.\n\n- [x] Share the API key rotation schedule\n- [ ] Ask for a sample of the monthly report\n', updated: at(4300), rev: 1, children: [] }],
   ['reading-list', { title: 'Reading list', icon: '📚', body: '- Shape Up\n- The Mom Test\n', updated: at(9000), rev: 1, children: [] }],
 ])
 const ROOTS = ['roadmap', 'meetings', 'reading-list']
@@ -135,6 +135,7 @@ const LOG = new Map<string, NoteActivity[]>([
       { action: 'create', actor: 'plugin:folders', actor_name: 'Folders', origin: 'screen', detail: { parent: null }, at: at(2000) },
     ],
   ],
+  ['meetings/agency-call', [{ action: 'task', actor: 'app', origin: null, detail: { ref: '#T1014', title: 'Share agency API key rotation schedule' }, at: at(700) }]],
 ])
 type Via = { _via?: { plugin?: string; origin?: 'screen' | 'process' } }
 const SAVE_MERGE_MS = 10 * 60_000

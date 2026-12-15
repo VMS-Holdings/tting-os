@@ -1,0 +1,26 @@
+{
+  "width": 1280,
+  "height": 800,
+  "marks": [
+    {
+      "box": [
+        970,
+        120,
+        107,
+        25
+      ],
+      "kind": "press",
+      "label": "Make a task"
+    },
+    {
+      "box": [
+        857,
+        120,
+        106,
+        25
+      ],
+      "kind": "look",
+      "label": "Tasks made from this page"
+    }
+  ]
+}
