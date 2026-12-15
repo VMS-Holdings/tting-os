@@ -88,7 +88,7 @@ Switch tabs with the number keys.
 ## Where the settings are
 
 - **Settings** (`⌘,`) has Account, Appearance, Notifications, General, Workspace, API keys, Models, Roles & areas, Vaults, Connections, Command line, Diagnostics and Advanced. Hover a menu to see what it holds.
-- The plugin channel and each plugin's settings are on the **Plugins** screen. **Run in tting** is under **Run settings** on the **Marketplace** screen.
+- The plugin channel and each plugin's settings are on the **Plugins** screen, under Extensions in the side navigation. **Run in tting** is under **Run settings** on the **Marketplace** screen.
 - Scheduled runs, scheduled prompts, starting runs on many tasks and system loops are on the **Automations** screen.
 
 ## Workspace
