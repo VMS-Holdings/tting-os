@@ -19,8 +19,6 @@
   "approval_title": "Approval needed",
   "allow": "Allow",
   "deny": "Deny",
-  "allowed": "Allowed",
-  "denied": "Denied",
   "bg_running": "Background",
   "bg_done": "Background done",
   "loop_break": "Stopped because the same action kept repeating. Try different instructions.",

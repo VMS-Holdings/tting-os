@@ -407,6 +407,16 @@ async fn checklist_no_duplicate_run_request() {
     .await
     .unwrap();
     assert_eq!(live.len(), 2);
+    let listed = tting_os_runs::rpc(e.ctx.clone())
+        .call("runs.list", json!({}))
+        .await
+        .unwrap();
+    for r in listed["items"].as_array().unwrap() {
+        assert!(
+            r["task_title"].as_str().is_some_and(|s| !s.is_empty()),
+            "{r}"
+        );
+    }
 }
 
 #[tokio::test]

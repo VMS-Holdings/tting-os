@@ -3,22 +3,20 @@ import { ApprovalCard, Badge, ChatMessage, CommandOutput, DiffView, ErrorLine, M
 import { Bot, FileCode, Search, Terminal, Wrench } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
-import type { Message } from '../../api-types'
+import type { Approval, Message } from '../../api-types'
 import { hhmm, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
+import { stepOf, traceView } from './steps'
 
 type Block = { kind: 'msg'; m: Message } | { kind: 'steps'; items: Message[] }
 
-const toolId = (m: Message) => (typeof m.meta.tool_id === 'string' ? m.meta.tool_id : null)
-const parentOf = (m: Message) => (typeof m.meta.parent === 'string' ? m.meta.parent : null)
-
 /** 부모 Agent 가 대화 안에 있는 단계는 메인 흐름에서 빼고 그 아래에 그린다 */
 function blocksOf(lines: Message[]): Block[] {
-  const ids = new Set(lines.filter((m) => m.role === 'tool').map(toolId))
+  const ids = new Set(lines.filter((m) => m.role === 'tool').map((m) => stepOf(m).id))
   const out: Block[] = []
   for (const m of lines) {
     if (m.role === 'tool') {
-      const p = parentOf(m)
+      const p = stepOf(m).parent
       if (p && ids.has(p)) continue
       const last = out[out.length - 1]
       if (last?.kind === 'steps') last.items.push(m)
@@ -32,7 +30,7 @@ function blocksOf(lines: Message[]): Block[] {
 function childrenOf(lines: Message[]): Map<string, Message[]> {
   const map = new Map<string, Message[]>()
   for (const m of lines) {
-    const p = m.role === 'tool' ? parentOf(m) : null
+    const p = m.role === 'tool' ? stepOf(m).parent : null
     if (!p) continue
     const list = map.get(p) ?? []
     list.push(m)
@@ -47,15 +45,8 @@ function TraceDetail({ session, id }: { session: string; id: string }) {
   const r = trace.data
   if (trace.error) return <ErrorLine>{trace.error}</ErrorLine>
   if (!r) return <Spinner label={t('common.loading')} />
-  if (r.kind === 'changes') return <DiffView file={String(r.file ?? '')} diff={String(r.diff ?? '')} />
-  if (r.kind === 'command')
-    return <CommandOutput command={String(r.command ?? '')} output={String(r.output ?? '')} exitCode={typeof r.exit_code === 'number' ? r.exit_code : null} />
-  return (
-    <CommandOutput
-      command={`${String(r.server ?? 'mcp')} · ${String(r.tool ?? '')} ${JSON.stringify(r.input ?? {})}`}
-      output={typeof r.output === 'string' ? r.output : JSON.stringify(r.output, null, 2)}
-    />
-  )
+  const v = traceView(r)
+  return v.kind === 'diff' ? <DiffView file={v.file} diff={v.diff} /> : <CommandOutput command={v.command} output={v.output} />
 }
 
 function stepIcon(name: string) {
@@ -66,34 +57,32 @@ function stepIcon(name: string) {
   return <Wrench />
 }
 
-function Step({ m, kids, session }: { m: Message; kids: Map<string, Message[]>; session: string }) {
-  const id = toolId(m) ?? String(m.seq)
+function StepLine({ m, kids, session, live }: { m: Message; kids: Map<string, Message[]>; session: string; live: boolean }) {
+  const { id, name, summary, done, error, background } = stepOf(m)
   const [open, setOpen] = React.useState(false)
-  const children = kids.get(id) ?? []
-  const done = m.meta.done !== false
-  const tone: Tone = !done ? 'accent' : m.meta.is_error ? 'danger' : 'ok'
-  const name = String(m.meta.name ?? 'tool')
-  const isAgent = name === 'Agent' || name === 'Task'
-  const bg = m.meta.background === true
+  const children = (id && kids.get(id)) || []
+  const running = background === true || (live && !done)
+  const tone: Tone = running ? 'accent' : error ? 'danger' : done ? 'ok' : 'idle'
+  const expandable = id !== null && name !== 'Agent' && name !== 'Task'
   const t = useT()
   return (
     <StepRow
       icon={stepIcon(name)}
       name={name}
-      summary={String(m.meta.summary ?? '')}
+      summary={summary}
       tone={tone}
-      running={!done}
-      onExpand={isAgent ? undefined : () => setOpen(true)}
-      detail={!isAgent && open ? <TraceDetail session={session} id={id} /> : undefined}
+      running={running}
+      onExpand={expandable ? () => setOpen(true) : undefined}
+      detail={expandable && open ? <TraceDetail session={session} id={id} /> : undefined}
       badge={
         <>
-          {bg ? <Badge tone={done ? 'neutral' : 'accent'}>{done ? t('chat.bg_done') : t('chat.bg_running')}</Badge> : null}
+          {background === null ? null : <Badge tone={background ? 'accent' : 'neutral'}>{background ? t('chat.bg_running') : t('chat.bg_done')}</Badge>}
           {children.length ? <span className="text-meta tabular-nums text-ink2">{children.length}</span> : null}
         </>
       }
     >
       {children.map((c) => (
-        <Step key={c.seq} m={c} kids={kids} session={session} />
+        <StepLine key={c.seq} m={c} kids={kids} session={session} live={live} />
       ))}
     </StepRow>
   )
@@ -104,10 +93,15 @@ export function Transcript({
   messages,
   live,
   busy,
+  running,
+  approvals,
   highlightSeq,
   onAnswered,
   failure,
 }: {
+  /** 이 세션의 엔진이 지금 돌고 있나 (결과가 없는 단계를 도는 중으로 보일지) */
+  running?: boolean
+  approvals?: Approval[]
   failure?: string | null
   session: string
   messages: Message[]
@@ -130,26 +124,11 @@ export function Transcript({
           return (
             <div key={`s${i}`} className="flex flex-col">
               {b.items.map((m) => (
-                <Step key={m.seq} m={m} kids={kids} session={session} />
+                <StepLine key={m.seq} m={m} kids={kids} session={session} live={!!running} />
               ))}
             </div>
           )
         const m = b.m
-        if (m.role === 'approval') {
-          const answered = m.meta.answered
-          return (
-            <ApprovalCard
-              key={m.seq}
-              tool={String(m.meta.tool ?? '')}
-              description={typeof m.meta.description === 'string' ? m.meta.description : undefined}
-              input={JSON.stringify(m.meta.input ?? {}, null, 2)}
-              labels={{ title: t('chat.approval_title'), allow: t('chat.allow'), deny: t('chat.deny') }}
-              answered={answered ? (answered === 'allow' ? t('chat.allowed') : t('chat.denied')) : undefined}
-              onAllow={() => void act('chat.approve', { session, request_id: String(m.meta.request_id), allow: true }).then(onAnswered)}
-              onDeny={() => void act('chat.approve', { session, request_id: String(m.meta.request_id), allow: false }).then(onAnswered)}
-            />
-          )
-        }
         if (m.meta.loop_break === true)
           return (
             <ChatMessage key={m.seq} role="system">
@@ -188,6 +167,17 @@ export function Transcript({
           </div>
         )
       })}
+      {approvals?.map((a) => (
+        <ApprovalCard
+          key={a.request_id}
+          tool={a.tool}
+          description={a.description ?? undefined}
+          input={JSON.stringify(a.input ?? {}, null, 2)}
+          labels={{ title: t('chat.approval_title'), allow: t('chat.allow'), deny: t('chat.deny') }}
+          onAllow={() => void act('chat.approve', { session, request_id: a.request_id, allow: true }).then(onAnswered)}
+          onDeny={() => void act('chat.approve', { session, request_id: a.request_id, allow: false }).then(onAnswered)}
+        />
+      ))}
       {failure ? <ErrorLine className="px-1">{failure}</ErrorLine> : null}
       {live ? (
         <ChatMessage role="assistant" author={t('common.app.name')}>

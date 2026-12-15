@@ -16,6 +16,7 @@ export function ChatPane({
   view,
   onSend,
   onStop,
+  live = false,
   models,
   meta,
   placeholder,
@@ -30,6 +31,8 @@ export function ChatPane({
   view: SessionView
   onSend: (text: string) => Promise<unknown>
   onStop?: () => void
+  /** Run 이 살아 있다 */
+  live?: boolean
   /** 모델 피커 (Run 은 없음) */
   models?: string[]
   meta?: Session | null
@@ -66,8 +69,8 @@ export function ChatPane({
           {view.error ? <ErrorLine onRetry={view.reload} retryLabel={t('common.retry')}>{view.error}</ErrorLine> : null}
           {view.loading ? (
             <SkeletonList rows={3} />
-          ) : session && (view.messages.length || view.live || view.busy) ? (
-            <Transcript session={session} messages={view.messages} live={view.live} busy={view.busy} failure={view.failure} highlightSeq={highlightSeq} onAnswered={view.reload} />
+          ) : session && (view.messages.length || view.live || view.busy || view.approvals.length) ? (
+            <Transcript session={session} messages={view.messages} live={view.live} busy={view.busy} running={view.busy || view.running || live} approvals={view.approvals} failure={view.failure} highlightSeq={highlightSeq} onAnswered={view.reload} />
           ) : (
             <EmptyState compact icon={<MessagesSquare />} title={emptyTitle ?? t('chat.empty_chat')} description={t('chat.empty_chat_hint')} />
           )}

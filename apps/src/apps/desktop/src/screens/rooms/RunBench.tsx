@@ -148,6 +148,7 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
         <div className="min-h-0 flex-1">
           <ChatPane
             draftKey={`run:${run.id}`}
+            live={runLive(run.state)}
             session={run.session_id}
             view={view}
             placeholder={t('chat.run_placeholder')}

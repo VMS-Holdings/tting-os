@@ -1,6 +1,7 @@
 // chat.* · agents.* 고정 자료
+import { emitLocal } from '../api'
 import type { AgentsOverview, Session } from '../api-types'
-import { MESSAGES, push, simulateReply } from './chat-data'
+import { APPROVALS, MESSAGES, push, simulateReply, toolMeta } from './chat-data'
 import { day, findTask, iso, newId, SESSIONS } from './data'
 import { FixtureError, type Handlers } from './types'
 
@@ -64,7 +65,7 @@ export default {
     if (date) items = items.filter((s) => s.date === date)
     return { items: [...items].sort((a, b) => b.last_at.localeCompare(a.last_at)) }
   },
-  'chat.room': ({ session: id }) => session(id),
+  'chat.room': ({ session: id }) => ({ ...session(id), approvals: APPROVALS.get(id) ?? [] }),
   'chat.create': ({ task, model, title }) => {
     const id = newId('S')
     const tid = task ? task.replace(/^#/, '') : null
@@ -100,9 +101,10 @@ export default {
   },
   'chat.stop': () => ({ ok: true }),
   'chat.approve': ({ session: id, request_id, allow }) => {
-    const m = MESSAGES[id]?.find((x) => x.meta.request_id === request_id)
-    if (!m) throw new FixtureError('not_found', `approval request ${request_id}`)
-    m.meta.answered = allow ? 'allow' : 'deny'
+    const left = APPROVALS.get(id) ?? []
+    if (!left.some((a) => a.request_id === request_id)) throw new FixtureError('not_found', `approval request ${request_id}`)
+    APPROVALS.set(id, left.filter((a) => a.request_id !== request_id))
+    emitLocal({ kind: 'chat', data: { type: 'approval_answered', sessionId: id, requestId: request_id } })
     if (allow) simulateReply(id, 'Thanks for approving. I started a new Run — you can follow its progress in the Run list on the right.')
     return { ok: true }
   },
@@ -126,12 +128,16 @@ export default {
   'chat.trace': ({ tool_id }) => {
     const m = Object.values(MESSAGES)
       .flat()
-      .find((x) => x.meta.tool_id === tool_id)
-    const name = String(m?.meta.name ?? '')
+      .find((x) => toolMeta(x).id === tool_id)
+    const name = String((m && toolMeta(m).name) ?? '')
+    const summary = (m?.text ?? '').slice(name.length + 2)
+    const rest = { tool: name, truncated: false, is_error: false }
     if (name === 'Edit' || name === 'Write')
       return {
         kind: 'changes',
-        file: String(m?.meta.summary ?? '').split(' ')[0],
+        ...rest,
+        secret_masked: false,
+        file: summary.split(' ')[0] ?? null,
         diff: [
           '@@ -12,7 +12,18 @@',
           ' WITH base AS (',
@@ -142,16 +148,17 @@ export default {
           '-  WHERE day = $1',
           '+  WHERE day = $1 -- midnight UTC cutoff',
           ' )',
-        ].join('\n'),
+        ],
       }
     if (name === 'Bash')
       return {
         kind: 'command',
-        command: String(m?.meta.summary ?? 'cargo test'),
-        output: 'running 12 tests\n............\ntest result: ok. 12 passed; 0 failed; 0 ignored\n',
-        exit_code: 0,
+        ...rest,
+        command: summary || 'cargo test',
+        description: null,
+        output: ['running 12 tests', '............', 'test result: ok. 12 passed; 0 failed; 0 ignored'],
       }
-    return { kind: 'mcp', server: 'tting-os', tool: name || 'get_item', input: { ref: '#T1001' }, output: '{"title":"Automate ad billing report","live_runs":2}' }
+    return { kind: 'mcp', ...rest, server: 'tting-os', input: { ref: '#T1001' }, result: ['{"title":"Automate ad billing report","live_runs":2}'] }
   },
   'agents.overview': () => AGENTS,
   'agents.set_system_model': ({ role, model }) => {

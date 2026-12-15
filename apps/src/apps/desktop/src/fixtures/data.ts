@@ -146,7 +146,7 @@ const session = (id: string, kind: string, task_id: string | null, title: string
   cost_usd: Math.round(turns * 0.137 * 100) / 100,
   done_at: null,
   claude_session_id: `0f3c${id.slice(1)}-7a1e-4c2b-9d55-${id.toLowerCase()}a1b2c3`,
-  cwd: kind === 'free' || kind === 'terminal' ? '/Users/alex/.tting' : '/Users/alex/.tting/workspace/acme/project/web/git/main',
+  cwd: kind === 'terminal' ? '/Users/alex/Projects/acme-web' : '/Users/alex/.tting/workspace',
 })
 
 export const SESSIONS: Session[] = [

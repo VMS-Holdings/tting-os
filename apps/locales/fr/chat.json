@@ -19,8 +19,6 @@
   "approval_title": "Approbation requise",
   "allow": "Autoriser",
   "deny": "Refuser",
-  "allowed": "Autorisé",
-  "denied": "Refusé",
   "bg_running": "En arrière-plan",
   "bg_done": "Arrière-plan terminé",
   "loop_break": "Arrêté car la même action se répétait. Essayez d’autres instructions.",

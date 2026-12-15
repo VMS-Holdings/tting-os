@@ -7,13 +7,7 @@ import { useT } from '../../i18n'
 import { act } from '../../shell/data'
 import { copyText } from '../../shell/clipboard'
 import { go } from '../../shell/nav'
-
-/** 같은 엔진 세션을 터미널에서 이어 가는 명령 */
-function continueCommand(s: Session): string | null {
-  if (!s.claude_session_id) return null
-  const cd = s.cwd ? `cd '${s.cwd.replace(/'/g, `'\\''`)}' && ` : ''
-  return s.engine === 'agy' ? `${cd}agy --resume ${s.claude_session_id}` : `${cd}claude --resume ${s.claude_session_id}`
-}
+import { continueCommand } from './room-list'
 
 export function RoomHeadActions({ session, deletable, onChanged }: { session: Session; deletable?: boolean; onChanged?: () => void }) {
   const t = useT()

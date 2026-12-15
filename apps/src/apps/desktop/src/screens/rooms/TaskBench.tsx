@@ -13,7 +13,7 @@ export function TaskBench({ taskRef, runId, seq, active }: { taskRef: string; ru
   const t = useT()
   const detail = useLatest('app.item', { ref: taskRef }, { active, scopes: ['tasks'] })
   const runs = useLatest('runs.list', { task: taskRef }, { active, scopes: ['runs'] })
-  const rooms = useLatest('chat.rooms', { task: taskRef }, { active, scopes: ['chats'] })
+  const rooms = useLatest('chat.rooms', { task: taskRef }, { active, scopes: ['chat'] })
   const agents = useLatest('agents.overview', {}, { active })
   const room = rooms.data?.items.find((s) => s.kind === 'app') ?? null
   const view = useSession(room?.id, active)

@@ -203,8 +203,17 @@ export interface Session {
   cost_usd: number
   done_at: string | null
   busy?: boolean
+  /** 답을 기다리는 도구 승인 */
+  approvals?: Approval[]
   claude_session_id?: string | null
   cwd?: string | null
+}
+
+export interface Approval {
+  request_id: string
+  tool: string
+  input: unknown
+  description: string | null
 }
 
 export interface Message {
@@ -212,7 +221,7 @@ export interface Message {
   seq: number
   role: 'user' | 'assistant' | 'tool' | 'system' | string
   text: string | null
-  /** tool: { tool_id, name, summary, parent, is_error, background, done } · approval: { request_id, tool, input, description, answered } */
+  /** role 이 tool 이면 `meta.tool: { id, name, parent, input, done?, isError?, background? }`, 글은 `<이름>: <요약>` 한 줄 */
   meta: Meta
   at: string
 }
@@ -228,10 +237,11 @@ export type ChatEvent =
   | { type: 'closed'; sessionId: string }
   | { type: 'turn'; sessionId: string }
 
-export interface TraceResult {
-  kind: 'changes' | 'command' | 'mcp'
-  [k: string]: unknown
-}
+export type TraceResult = { tool: string; truncated: boolean; is_error: boolean } & (
+  | { kind: 'changes'; file: string | null; diff: string[]; secret_masked: boolean }
+  | { kind: 'command'; command: string; description: string | null; output: string[] }
+  | { kind: 'mcp'; server: string; input: unknown; result: string[] }
+)
 
 export interface Provider {
   id: 'claude' | 'agy' | 'codex' | 'grok' | string

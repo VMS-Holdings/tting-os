@@ -19,8 +19,6 @@
   "approval_title": "승인이 필요해요",
   "allow": "허용",
   "deny": "거절",
-  "allowed": "허용함",
-  "denied": "거절함",
   "bg_running": "백그라운드",
   "bg_done": "백그라운드 끝남",
   "loop_break": "같은 동작이 반복돼서 멈췄어요. 지시를 바꿔 다시 말해 주세요.",

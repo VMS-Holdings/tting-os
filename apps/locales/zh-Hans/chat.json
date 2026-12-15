@@ -19,8 +19,6 @@
   "approval_title": "需要批准",
   "allow": "允许",
   "deny": "拒绝",
-  "allowed": "已允许",
-  "denied": "已拒绝",
   "bg_running": "后台运行",
   "bg_done": "后台已完成",
   "loop_break": "同一操作反复出现，已停止。请换一种指令再试。",
