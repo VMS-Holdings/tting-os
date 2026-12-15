@@ -1,14 +1,13 @@
 // 페이지 하나: 큰 제목 + 마크다운 쓰기 / 미리보기, 그림 붙여넣기 · 끌어 놓기, 자동 저장, 「할 일로」와 이 페이지에서 만든 할 일
-import { Banner, Button, EmptyState, ErrorLine, IconButton, ListRow, Markdown, Popover, PopoverContent, PopoverTrigger, ScrollArea, Segmented, SkeletonList, toast } from '@tting-os/ui'
+import { Banner, Button, EmptyState, ErrorLine, IconButton, Markdown, PaneHead, Popover, PopoverContent, PopoverTrigger, ScrollArea, Segmented, SkeletonList, toast } from '@tting-os/ui'
 import { ChevronRight, History, ImagePlus, ListChecks, ListPlus } from 'lucide-react'
 import * as React from 'react'
 import { call, CallError, errorText, openUrl } from '../../api'
 import { hhmm, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { ActivityList, noteActivityText } from '../../parts/activity'
-import { StatusIcon } from '../../parts/task'
+import { TaskRow } from '../../parts/task'
 import { toastMade } from '../../parts/to-task'
-import { go, taskRoute } from '../../shell/nav'
 import { NoteToTask } from './NoteToTask'
 import { taskLines } from './to-task'
 import { insertAt } from './tree'
@@ -217,67 +216,73 @@ export function PageEditor({
       }}
       onDrop={(e) => onFiles(e, e.dataTransfer.files)}
     >
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4">
-        <nav aria-label={t('note.pages')} className="flex min-w-0 flex-1 items-center gap-1 text-meta text-ink2">
-          {crumbs.map((c) => (
-            <React.Fragment key={c.path}>
-              <button type="button" onClick={() => onOpen(c.path)} className="max-w-40 cursor-default truncate hover:text-ink">
-                {c.title}
-              </button>
-              <ChevronRight className="size-3 shrink-0" />
-            </React.Fragment>
-          ))}
-          <span className="truncate text-ink">{title || page.data?.title}</span>
-        </nav>
-        <span className="shrink-0 text-meta text-ink2" aria-live="polite">
-          {uploading ? t('note.uploading') : state.kind === 'saving' ? t('note.saving') : state.kind === 'saved' ? t('note.saved_at', { time: hhmm(state.at) }) : null}
-        </span>
-        {made.length ? (
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button size="sm" variant="ghost" data-testid="note-made-tasks">
-                <ListChecks />
-                {t('note.made_tasks', { n: made.length })}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-inspector p-1">
-              {made.map((i) => (
-                <ListRow key={i.ref} leading={<StatusIcon status={i.status} />} title={i.title ?? i.ref} onClick={() => go(taskRoute(i.ref))} />
-              ))}
-            </PopoverContent>
-          </Popover>
-        ) : null}
-        <Button size="sm" disabled={path === null || !page.data} onMouseDown={(e) => e.preventDefault()} onClick={() => void openToTask()} data-testid="note-to-task-open">
-          <ListPlus />
-          {t('tasks.to_task')}
-        </Button>
-        <IconButton label={t('note.activity')} pressed={showActivity} onClick={() => setShowActivity((v) => !v)}>
-          <History />
-        </IconButton>
-        <IconButton label={t('note.add_image')} onClick={() => pick.current?.click()}>
-          <ImagePlus />
-        </IconButton>
-        <input
-          ref={pick}
-          type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp"
-          multiple
-          hidden
-          onChange={(e) => {
-            void addImages(Array.from(e.currentTarget.files ?? []))
-            e.currentTarget.value = ''
-          }}
-        />
-        <Segmented<Mode>
-          aria-label={t('note.write')}
-          value={mode}
-          onChange={setMode}
-          options={[
-            { value: 'write', label: t('note.write') },
-            { value: 'preview', label: t('note.preview') },
-          ]}
-        />
-      </div>
+      <PaneHead
+        leading={
+          <nav aria-label={t('note.pages')} className="flex min-w-0 flex-1 items-center gap-1 text-meta text-ink2">
+            {crumbs.map((c) => (
+              <React.Fragment key={c.path}>
+                <button type="button" onClick={() => onOpen(c.path)} className="max-w-40 cursor-default truncate hover:text-ink">
+                  {c.title}
+                </button>
+                <ChevronRight className="size-3 shrink-0" />
+              </React.Fragment>
+            ))}
+            <span className="truncate text-ink">{title || page.data?.title}</span>
+          </nav>
+        }
+        actions={
+          <>
+            <span className="shrink-0 text-meta text-ink2" aria-live="polite">
+              {uploading ? t('note.uploading') : state.kind === 'saving' ? t('note.saving') : state.kind === 'saved' ? t('note.saved_at', { time: hhmm(state.at) }) : null}
+            </span>
+            {made.length ? (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button size="sm" variant="ghost" data-testid="note-made-tasks">
+                    <ListChecks />
+                    {t('note.made_tasks', { n: made.length })}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-inspector p-1">
+                  {made.map((i) => (
+                    <TaskRow key={i.ref} size="sm" item={i} />
+                  ))}
+                </PopoverContent>
+              </Popover>
+            ) : null}
+            <Button size="sm" disabled={path === null || !page.data} onMouseDown={(e) => e.preventDefault()} onClick={() => void openToTask()} data-testid="note-to-task-open">
+              <ListPlus />
+              {t('tasks.to_task')}
+            </Button>
+            <IconButton label={t('note.activity')} pressed={showActivity} onClick={() => setShowActivity((v) => !v)}>
+              <History />
+            </IconButton>
+            <IconButton label={t('note.add_image')} onClick={() => pick.current?.click()}>
+              <ImagePlus />
+            </IconButton>
+            <input
+              ref={pick}
+              type="file"
+              accept="image/png,image/jpeg,image/gif,image/webp"
+              multiple
+              hidden
+              onChange={(e) => {
+                void addImages(Array.from(e.currentTarget.files ?? []))
+                e.currentTarget.value = ''
+              }}
+            />
+            <Segmented<Mode>
+              aria-label={t('note.write')}
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: 'write', label: t('note.write') },
+                { value: 'preview', label: t('note.preview') },
+              ]}
+            />
+          </>
+        }
+      />
       <div className="flex min-h-0 flex-1">
       <ScrollArea className="min-h-0 min-w-0 flex-1">
         <div className="mx-auto flex max-w-page-read flex-col gap-3 px-8 py-6">
@@ -384,9 +389,9 @@ function PageActivity({ path }: { path: string }) {
   const items = log.data?.items ?? []
   return (
     <aside aria-label={t('note.activity')} className="flex w-pane-sm shrink-0 flex-col border-l border-line">
-      <h2 className="px-4 pt-3 pb-1 text-meta font-semibold text-ink2">{t('note.activity')}</h2>
+      <PaneHead title={t('note.activity')} />
       <ScrollArea className="min-h-0 flex-1">
-        <div className="px-1 pb-3">
+        <div className="px-1 py-2">
           {log.error && !log.data ? (
             <ErrorLine onRetry={log.reload} retryLabel={t('common.retry')}>
               {t('common.load_failed')}: {log.error}

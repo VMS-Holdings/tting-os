@@ -88,6 +88,7 @@ fn live_turn(l: &Live) -> Option<Turn> {
             (TurnKind::Approval, format!("approval:{session}:{request}"))
         }
         LiveKind::Question => (TurnKind::Question, format!("run:{run}:waiting")),
+        LiveKind::Result if l.waiting => (TurnKind::Result, format!("run:{run}:waiting")),
         LiveKind::Result => (TurnKind::Result, format!("run:{run}:result")),
     };
     let detail = l.approval.as_ref().and_then(|a| {
@@ -379,6 +380,7 @@ mod tests {
             approval: (kind == LiveKind::Approval).then(|| {
                 json!({"session": "S1", "request_id": "q7", "tool": "Bash", "description": "git push", "input": {}})
             }),
+            waiting: false,
         }
     }
 
@@ -403,6 +405,11 @@ mod tests {
             (r.kind, r.subject.as_str()),
             (TurnKind::Result, "run:R3:result")
         );
+        let draft = Live {
+            waiting: true,
+            ..live(LiveKind::Result, "R4", 5)
+        };
+        assert_eq!(live_turn(&draft).unwrap().subject, "run:R4:waiting");
         assert_eq!(r.task.as_deref(), Some("#T1"));
     }
 

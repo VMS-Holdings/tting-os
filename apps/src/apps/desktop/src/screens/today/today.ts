@@ -54,6 +54,3 @@ const OPEN: Record<StartStep, () => void> = {
 }
 
 export const openSetupStep = (k: StartStep): void => OPEN[k]()
-
-/** `workspace/project` → project */
-export const projectName = (project: string | null): string | null => (project ? (project.split('/').pop() ?? project) : null)

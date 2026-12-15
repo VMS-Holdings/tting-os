@@ -13,7 +13,7 @@ test('work in progress lists the latest five, expands, and opens the room of a r
   await expect(list.getByText(/^Next · /)).toContainText('Weekly billing summary')
   await page.getByTestId('live-work-more').click()
   await expect(list.locator('[data-live]')).toHaveCount(6)
-  await expect(list.locator('[data-live="working"]').first()).toContainText(/Scheduled job|Collection|Run/)
+  await expect(list.getByRole('button').filter({ has: page.locator('[data-live="working"]') }).first()).toContainText(/Scheduled job|Collection|Run/)
   await list.locator('[data-live="approval"]').click()
   await expect(page).toHaveURL(/#\/rooms\?task=%23T1001/)
   await expect(list).toBeHidden()

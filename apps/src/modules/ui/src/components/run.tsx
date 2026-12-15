@@ -21,7 +21,8 @@ export function RunCard({
   /** 명세 첫 줄 */
   title: React.ReactNode
   tone: Tone
-  stateLabel: React.ReactNode
+  /** 없으면 상태 자리를 비운다 (기다리는 Run 은 `badges` 가 말한다) */
+  stateLabel?: React.ReactNode
   pulse?: boolean
   meta?: React.ReactNode
   badges?: React.ReactNode
@@ -50,10 +51,12 @@ export function RunCard({
     >
       <div className="flex items-center gap-2">
         <span className="text-meta font-semibold text-ink">{label}</span>
-        <span className="inline-flex items-center gap-1.5 text-meta text-ink2">
-          <Dot tone={tone} pulse={pulse} />
-          {stateLabel}
-        </span>
+        {stateLabel ? (
+          <span className="inline-flex items-center gap-1.5 text-meta text-ink2">
+            <Dot tone={tone} pulse={pulse} />
+            {stateLabel}
+          </span>
+        ) : null}
         <span className="flex-1" />
         {badges}
       </div>

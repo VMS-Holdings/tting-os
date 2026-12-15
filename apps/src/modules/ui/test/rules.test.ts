@@ -26,6 +26,13 @@ describe('화면 규칙', () => {
     expect(check('screens/x/XScreen.tsx', '<div className="sticky bottom-0 border-t border-line" />')).toContain('아래에 붙은 띠')
     expect(check('screens/x/XScreen.tsx', '<div className="absolute inset-x-0 bottom-2 flex" />')).toContain('아래에 붙은 띠')
   })
+  it('화면이 칸 머리나 할 일 줄을 손으로 그리면 실패한다', () => {
+    expect(check('screens/x/XScreen.tsx', '<div className="flex h-11 items-center border-b border-line px-4">')).toContain('PaneHead')
+    expect(check('screens/x/XScreen.tsx', "<div className={cn('border-y h-9', on)}>")).toContain('PaneHead')
+    expect(check('screens/x/XScreen.tsx', '<div className="min-h-10 border-b border-line">')).toBe('')
+    expect(check('screens/x/XScreen.tsx', '<ListRow leading={<StatusIcon status={i.status} />} />')).toContain('TaskRow')
+    expect(check('parts/task.tsx', '<ListRow leading={<StatusIcon status={i.status} />} />')).toBe('')
+  })
   it('셸의 떠 있는 입력과 화면 구석의 단추는 그대로 둔다', () => {
     expect(check('shell/FloatInput.tsx', "import { FloatComposer, FloatDock } from '@tting-os/ui'")).toBe('')
     expect(check('screens/x/XScreen.tsx', '<div className="absolute right-3 bottom-3 flex" />')).toBe('')

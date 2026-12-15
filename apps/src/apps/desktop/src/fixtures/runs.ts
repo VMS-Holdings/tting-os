@@ -71,12 +71,19 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px} td,th{p
 const LIVE_STATES: Run['state'][] = ['queued', 'planning', 'working', 'waiting']
 const URGENCY: LiveKind[] = ['working', 'result', 'question', 'approval']
 
+/** 서버 live.rs 의 `Kind::of_run` */
+function kindOf(r: Run, asking: boolean): LiveKind | null {
+  if (asking) return 'approval'
+  if (r.pending_result || (r.state === 'waiting' && r.waiting_for === 'draft')) return 'result'
+  return r.state === 'waiting' ? 'question' : LIVE_STATES.includes(r.state) ? 'working' : null
+}
+
 /** 살아 있는 Run 과 기다리는 승인 전부 (서버 live.rs 의 rows) */
 function liveRows(workspace: string | undefined): LiveTask[] {
   const out: LiveTask[] = []
   for (const r of RUNS) {
-    if (!r.pending_result && !LIVE_STATES.includes(r.state)) continue
-    const kind: LiveKind = r.pending_result ? 'result' : r.state === 'waiting' ? 'question' : 'working'
+    const kind = kindOf(r, false)
+    if (!kind) continue
     out.push({ ref: `#${r.task_id}`, title: findTask(r.task_id)?.title ?? null, project: r.project, kind, at: r.updated_at, since: r.started_at, model: r.model, run: r.id, session: r.session_id, approval: null })
   }
   for (const [sid, asks] of APPROVALS) {
@@ -89,10 +96,18 @@ function liveRows(workspace: string | undefined): LiveTask[] {
   return out.filter((l) => !workspace || workspaceOf(l.ref?.slice(1)) === workspace)
 }
 
+/** 지금 답하고 있는 방의 대화 (서버 live.rs 의 chatting) */
+const chatting = (workspace: string | undefined): LiveTask[] =>
+  [...ANSWERING].flatMap((sid) => {
+    const s = SESSIONS.find((x) => x.id === sid)
+    if (!s || s.kind === 'run' || APPROVALS.get(sid)?.length || (workspace && workspaceOf(s.task_id) !== workspace)) return []
+    return [{ ref: s.task_ref ?? null, title: (s.task_id && findTask(s.task_id)?.title) || s.title, project: null, kind: 'working' as const, at: s.last_at, since: s.last_at, model: s.model, run: null, session: sid, approval: null }]
+  })
+
 /** 서버 `runs.live` 와 같은 규칙: 할 일마다 가장 급한 것 하나, 최근 순 */
 function live(workspace: string | undefined): LiveTask[] {
   const by = new Map<string, LiveTask>()
-  for (const l of liveRows(workspace)) {
+  for (const l of [...liveRows(workspace), ...chatting(workspace)]) {
     const key = l.ref ?? l.session ?? ''
     const cur = by.get(key)
     if (!cur) by.set(key, { ...l })
@@ -116,11 +131,7 @@ function liveWork(workspace: string | undefined): LiveItem[] {
     run: l.run,
     route: roomOf(l),
   }))
-  for (const sid of ANSWERING) {
-    const s = SESSIONS.find((x) => x.id === sid)
-    if (!s || s.kind === 'run' || APPROVALS.get(sid)?.length) continue
-    items.push({ kind: 'chat', state: 'working', title: (s.task_id && findTask(s.task_id)?.title) || s.title, model: s.model, at: s.last_at, run: null, route: s.task_ref ? { screen: 'rooms', task: s.task_ref } : { screen: 'chats', session: sid } })
-  }
+  for (const l of chatting(workspace)) items.push({ kind: 'chat', state: 'working', title: l.title, model: l.model, at: l.at, run: null, route: roomOf(l) })
   if (!EMPTY) {
     items.push({ kind: 'collect', state: 'working', title: 'Notion', model: null, at: iso(3), run: null, route: { screen: 'graph' } })
     items.push({ kind: 'job', state: 'working', title: 'Morning summary', model: 'claude-haiku-5-5', at: iso(1), run: null, route: { screen: 'trigger', tab: 'scheduler' } })
@@ -174,7 +185,12 @@ export default {
     let items = RUNS
     if (task) items = items.filter((r) => `#${r.task_id}` === task || r.task_id === task)
     if (state) items = items.filter((r) => r.state === state)
-    return { items: [...items].sort((a, b) => a.started_at.localeCompare(b.started_at)).slice(0, limit) }
+    return {
+      items: [...items]
+        .sort((a, b) => a.started_at.localeCompare(b.started_at))
+        .slice(0, limit)
+        .map((r) => ({ ...r, task_status: findTask(r.task_id)?.status ?? null, live: kindOf(r, !!APPROVALS.get(r.session_id ?? '')?.length) })),
+    }
   },
   'runs.start': ({ task, note, role, model }) => {
     const tid = task.replace(/^#/, '')

@@ -112,12 +112,22 @@ async fn list_runs(ctx: &Arc<Ctx>, f: &model::ListFilter) -> AppResult<Value> {
     let pool = ctx.app_sqlite()?;
     let runs = model::list(pool, f).await?;
     let ids: Vec<String> = runs.iter().map(|r| r.task_id.clone()).collect();
-    let titles = tting_os_app::tasks::titles(pool, ids).await?;
+    let tasks = tting_os_app::tasks::briefs(pool, ids).await?;
+    let asking = live::asking(ctx);
     let items: Vec<Value> = runs
         .iter()
         .map(|r| {
             let mut v = r.to_json();
-            v["task_title"] = json!(titles.get(&r.task_id));
+            let (title, status) = tasks.get(&r.task_id).cloned().unzip();
+            v["task_title"] = json!(title);
+            v["task_status"] = json!(status);
+            let asks = r.session_id.as_ref().is_some_and(|s| asking.contains(s));
+            v["live"] = json!(LiveKind::of_run(
+                &r.state,
+                r.waiting_for.as_deref(),
+                r.pending_result,
+                asks
+            ));
             v
         })
         .collect();

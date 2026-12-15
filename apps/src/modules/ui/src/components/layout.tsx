@@ -152,6 +152,33 @@ export function ScreenFrame({
   )
 }
 
+/** 칸 머리: 화면 본문을 나눈 칸(Run 목록 · 대화 · 미리 보기)의 맨 위 한 줄. 높이는 `pane-head` 하나 */
+export function PaneHead({
+  title,
+  count,
+  leading,
+  actions,
+  className,
+  ...p
+}: Omit<React.ComponentProps<'div'>, 'title' | 'children'> & {
+  title?: React.ReactNode
+  count?: number
+  /** 제목 앞의 것, 또는 제목 대신 놓는 것 (돌아가기 · 탭 · 경로) */
+  leading?: React.ReactNode
+  actions?: React.ReactNode
+}) {
+  return (
+    <div data-pane-head className={cn('flex h-pane-head shrink-0 items-center gap-2 border-b border-line bg-bg px-4', className)} {...p}>
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        {leading}
+        {title ? <h2 className="min-w-0 truncate text-sub font-semibold text-ink">{title}</h2> : null}
+        {count !== undefined ? <span className="shrink-0 text-meta text-ink2 tabular-nums">{count}</span> : null}
+      </div>
+      {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
+    </div>
+  )
+}
+
 /**
  * 떠 있는 입력의 자리: 화면 본문 아래쪽 가운데. 자리를 차지하지 않고 본문이 그 뒤로 스크롤된다 (본문은 `pb-float-clear` 로 비운다).
  * 화면 자리(제목 줄 + 본문)를 감싼 `relative` 칸 안에 셸이 한 번만 놓는다. 아래 기준 자리는 그대로이고 위로만 커진다.
@@ -477,6 +504,7 @@ export function Progress({
 
 
 export function ListRow({
+  size = 'md',
   leading,
   title,
   subtitle,
@@ -488,6 +516,7 @@ export function ListRow({
   onKeyDown,
   ...p
 }: Omit<React.ComponentProps<'div'>, 'title'> & {
+  size?: 'md' | 'sm'
   leading?: React.ReactNode
   title: React.ReactNode
   subtitle?: React.ReactNode
@@ -509,7 +538,8 @@ export function ListRow({
         onKeyDown?.(e)
       }}
       className={cn(
-        'group flex min-h-10 cursor-default items-center gap-3 rounded-md px-3 py-2 focus-visible:-outline-offset-2',
+        'group flex cursor-default items-center gap-3 rounded-md focus-visible:-outline-offset-2',
+        size === 'sm' ? 'min-h-9 px-2 py-1.5' : 'min-h-10 px-3 py-2',
         interactive && 'hover:bg-hover',
         selected && 'bg-selected',
         className,

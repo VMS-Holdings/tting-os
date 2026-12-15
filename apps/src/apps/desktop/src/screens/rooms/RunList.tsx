@@ -1,15 +1,16 @@
 // TaskBench 오른쪽: + New run 폼 · 상태별 Run 카드
-import { Badge, Button, EmptyState, Field, ModelPicker, RunCard, ScrollArea, Section, Select, SkeletonList, Textarea } from '@tting-os/ui'
+import { Badge, Button, EmptyState, Field, ModelPicker, PaneHead, RunCard, ScrollArea, Section, Select, SkeletonList, Textarea } from '@tting-os/ui'
 import { Bot, Plus } from 'lucide-react'
 import * as React from 'react'
 import type { Run } from '../../api-types'
 import { ago, useT } from '../../i18n'
 import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
 import { roleOptions, useRoles } from '../../parts/roles'
+import { LiveBadge } from '../../parts/task'
 import { WorkPlaceLine } from '../../parts/work-place'
 import { act, useLatest } from '../../shell/data'
 import { go, taskRoute } from '../../shell/nav'
-import { groupKey, type RunGroup, runGroup, runLetters, runLive, runStateLabel, runTitle, runTone } from './runs'
+import { groupKey, type RunGroup, runGroup, runLetters, runLive, runStateLabel, runTitle, runTone, waitingKind } from './runs'
 
 const GROUPS: RunGroup[] = ['live', 'check', 'done', 'stopped']
 
@@ -33,15 +34,16 @@ export function RunList({
   const letters = React.useMemo(() => runLetters(runs ?? []), [runs])
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4">
-        <span className="text-sub font-semibold text-ink">{t('chat.runs')}</span>
-        <span className="text-meta tabular-nums text-ink2">{runs?.length ?? 0}</span>
-        <span className="flex-1" />
-        <Button size="sm" variant={adding ? 'ghost' : 'secondary'} onClick={() => setAdding((a) => !a)} data-testid="new-run">
-          <Plus />
-          {t('chat.new_run')}
-        </Button>
-      </div>
+      <PaneHead
+        title={t('chat.runs')}
+        count={runs?.length ?? 0}
+        actions={
+          <Button size="sm" variant={adding ? 'ghost' : 'secondary'} onClick={() => setAdding((a) => !a)} data-testid="new-run">
+            <Plus />
+            {t('chat.new_run')}
+          </Button>
+        }
+      />
       <ScrollArea className="flex-1">
         <div className="flex flex-col gap-4 px-3 pt-3 pb-float-clear">
           {adding ? <NewRunForm taskRef={taskRef} active={active} onClose={() => setAdding(false)} onStarted={onStarted} /> : null}
@@ -67,8 +69,8 @@ export function RunList({
                       onClick={() => go(taskRoute(taskRef, r.id))}
                       badges={
                         <>
-                          {r.pending_result ? <Badge tone="accent">{t('chat.result_ready')}</Badge> : null}
-                          {r.questions.length ? <Badge tone="warn">{t('chat.questions_n', { n: r.questions.length })}</Badge> : null}
+                          <LiveBadge kind={waitingKind(r)} n={waitingKind(r) === 'question' ? r.questions.length : 1} />
+                          {waitingKind(r) === 'result' && r.questions.length ? <LiveBadge kind="question" n={r.questions.length} /> : null}
                           {r.preview ? <Badge tone="outline">{t('chat.preview')}</Badge> : null}
                         </>
                       }

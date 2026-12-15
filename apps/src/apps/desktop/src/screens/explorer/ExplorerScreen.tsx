@@ -1,10 +1,11 @@
 // Explorer 탭의 화면: 프로젝트 · 폴더 · 할 일 · 보관함을 폴더와 파일 아이콘으로 본다. 아래에 떠 있는 입력으로 적은 할 일은 지금 보는 폴더에 들어가고, 할 일 합치기도 이 화면에서 한다.
 import { AlertDialog, Banner, Button, Crumbs, EmptyState, ErrorLine, MenuItem, MenuSeparator, PointMenu, Segmented, SkeletonList, toast, type Crumb } from '@tting-os/ui'
-import { FolderGit2, FolderOpen, FolderPlus, Merge, Plus } from 'lucide-react'
+import { FolderGit2, FolderOpen, FolderPlus, Plus, SquaresUnite } from 'lucide-react'
 import * as React from 'react'
 import { revealPath } from '../../api'
 import type { FolderRow, Item, ProjectInfo, TaskStatus } from '../../api-types'
 import { useT } from '../../i18n'
+import { useLiveKinds } from '../../parts/live'
 import { MergeBar, useMerge } from '../../parts/merge'
 import { HEAD_LABEL, Screen } from '../../parts/screen'
 import { statusLabel } from '../../parts/task'
@@ -51,6 +52,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   const [confirm, setConfirm] = React.useState<Confirm | null>(null)
   const [over, setOver] = React.useState<string | null>(null)
   const merge = useMerge()
+  const live = useLiveKinds(active)
 
   const m = React.useMemo(
     () => (tree.data && tasks.data ? new Model(tree.data, tasks.data.items.filter((i) => i.kind === 'task')) : null),
@@ -125,7 +127,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   if (tree.error || tasks.error)
     return (
       <Screen head="float" title={t('shell.view_explorer')}>
-        <div className="px-6 py-4">
+        <div className="px-screen-x py-4">
           <ErrorLine onRetry={reload} retryLabel={t('common.retry')}>
             {t('common.load_failed')}: {tree.error ?? tasks.error}
           </ErrorLine>
@@ -135,7 +137,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   if (!m)
     return (
       <Screen head="float" title={t('shell.view_explorer')}>
-        <SkeletonList className="px-6 py-4" rows={6} />
+        <SkeletonList className="px-screen-x py-4" rows={6} />
       </Screen>
     )
 
@@ -357,6 +359,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
     picking: merge.on ? { has: (ref: string) => merge.picked.includes(ref), toggle: merge.toggle } : null,
     onStopPicking: merge.stop,
     projects,
+    live,
     selected,
     over,
     onSelect: setSelected,
@@ -406,7 +409,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
       }
     >
       {atTop && projectList.data && projects.size === 0 ? (
-        <div className="px-6 pt-3">
+        <div className="px-screen-x pt-3">
           <Banner
             title={t('explorer.no_project_title')}
             actions={
@@ -420,7 +423,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
         </div>
       ) : null}
       {merge.on ? (
-        <div className="px-6 pt-3" data-testid="explorer-merge">
+        <div className="px-screen-x pt-3" data-testid="explorer-merge">
           <MergeBar m={merge} items={m.tasks.filter(isOpen)} onDone={reload} />
         </div>
       ) : null}
@@ -541,7 +544,7 @@ function EntryMenu({
         ) : null}
         <MenuSeparator />
         <MenuItem onSelect={onMerge}>
-          <Merge />
+          <SquaresUnite />
           {t('shell.merge_tasks')}
         </MenuItem>
       </>

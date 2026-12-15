@@ -193,13 +193,13 @@ function Home({ active }: { active: boolean }) {
   const home = useLatest('market.home', {}, { active, scopes: SCOPES })
   if (home.error)
     return (
-      <ErrorLine className="px-6 py-4" onRetry={home.reload} retryLabel={t('common.retry')}>
+      <ErrorLine className="px-screen-x py-4" onRetry={home.reload} retryLabel={t('common.retry')}>
         {home.error}
       </ErrorLine>
     )
-  if (!home.data) return <SkeletonList rows={6} className="px-6 py-4" />
+  if (!home.data) return <SkeletonList rows={6} className="px-screen-x py-4" />
   return (
-    <div className="flex flex-col gap-6 px-6 py-4">
+    <div className="flex flex-col gap-6 px-screen-x py-4">
       <Offline on={home.data.offline} />
       {home.data.categories.length ? (
         <div className="flex flex-wrap gap-1.5">
@@ -242,7 +242,7 @@ function SearchTab({ active, initialCategory }: { active: boolean; initialCatego
   }
 
   return (
-    <div className="flex flex-col gap-4 px-6 py-4">
+    <div className="flex flex-col gap-4 px-screen-x py-4">
       <form
         className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
@@ -321,21 +321,21 @@ function Detail({ skuId, active, onSignIn }: { skuId: string; active: boolean; o
 
   if (d.error)
     return (
-      <div className="px-6 py-4">
+      <div className="px-screen-x py-4">
         <BackLink />
         <ErrorLine onRetry={d.reload} retryLabel={t('common.retry')}>
           {d.error}
         </ErrorLine>
       </div>
     )
-  if (!d.data) return <SkeletonList rows={6} className="px-6 py-4" />
+  if (!d.data) return <SkeletonList rows={6} className="px-screen-x py-4" />
   const x: MarketDetail = d.data
   const s = x.sku
   const online = !x.offline
   const estimate = s.runEstimate?.blockingPoints ?? null
 
   return (
-    <div className="mx-auto flex w-full max-w-page-form flex-col gap-5 px-6 py-4">
+    <div className="mx-auto flex w-full max-w-page-form flex-col gap-5 px-screen-x py-4">
       <BackLink />
       <Offline on={x.offline} />
       <div className="flex items-start gap-3">
@@ -443,7 +443,7 @@ function Mine({ active }: { active: boolean }) {
   }
 
   return (
-    <div className="flex flex-col gap-6 px-6 py-4">
+    <div className="flex flex-col gap-6 px-screen-x py-4">
       <Section title={t('market.mine.runs')} count={runs.data?.items.length}>
         {runs.error ? <ErrorLine onRetry={runs.reload} retryLabel={t('common.retry')}>{runs.error}</ErrorLine> : null}
         {runs.data?.items.length === 0 ? <EmptyState compact icon={<PackageOpen />} title={t('market.mine.no_runs')} /> : null}

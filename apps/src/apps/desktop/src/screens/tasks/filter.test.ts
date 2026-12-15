@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Item } from '../../api-types'
+import { belongsIn } from '../../parts/task-source'
 import { dueFilterOf, dueMatches, inTab, matchTasks, tabOf, visibleTasks, weekEnd } from './filter'
 
 const item = (ref: string, status: Item['status'], title: string, topic?: string): Item => ({
@@ -32,6 +33,13 @@ describe('task filter shared by the shell and the window views', () => {
     expect(matchTasks(v, { q: '  login ' }).map((i) => i.ref)).toEqual(['#1', '#4'])
     expect(matchTasks(v, { topic: 'auth' }).map((i) => i.ref)).toEqual(['#1', '#4'])
     expect(inTab(v, 'done').map((i) => i.ref)).toEqual(['#2'])
+  })
+
+  it('belongs in its project, or in its topic when it has none', () => {
+    const t = item('#5', 'todo', 'x', 'auth')
+    expect(belongsIn(t)).toBe('auth')
+    expect(belongsIn({ ...t, project: 'main/web' })).toBe('web')
+    expect(belongsIn(item('#6', 'todo', 'x'))).toBeNull()
   })
 
   it('reads an unknown tab as all', () => {

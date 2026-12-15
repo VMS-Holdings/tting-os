@@ -1,11 +1,11 @@
 // Mail: 보낼 메일(초안) · 받은 메일 · 보낸 메일. AI 가 쓴 초안도 여기서 사람이 보고 눌러야 나간다. 받은 메일은 「할 일로」 만들 수 있다.
-import { Badge, Button, EmptyState, ErrorLine, Input, ListRow, ScrollArea, Sheet, SheetContent, SkeletonList, Tabs, TabsContent, TabsList, TabsTrigger } from '@tting-os/ui'
+import { Badge, Button, EmptyState, ErrorLine, Input, ListRow, ScrollArea, Section, Sheet, SheetContent, SkeletonList, Tabs, TabsContent, TabsList, TabsTrigger } from '@tting-os/ui'
 import { Inbox, ListPlus, Mail, PenLine, Reply, Search } from 'lucide-react'
 import * as React from 'react'
 import { Screen } from '../../parts/screen'
 import type { MailAccount, MailRow, ReceivedMail } from '../../api-types'
 import { ago, t as tt, useT } from '../../i18n'
-import { StatusIcon } from '../../parts/task'
+import { TaskRow } from '../../parts/task'
 import { ToTaskDialog } from '../../parts/to-task'
 import { useLatest } from '../../shell/data'
 import { CONNECTIONS, go, type ScreenProps, taskRoute } from '../../shell/nav'
@@ -255,12 +255,13 @@ function ReadSheet({
               ) : null}
             </dl>
             {made.length ? (
-              <section aria-label={t('tasks.made_here')} data-testid="made-tasks" className="rounded-lg border border-line p-1">
-                <h3 className="px-3 pt-1.5 text-meta font-semibold text-ink2">{t('tasks.made_here')}</h3>
-                {made.map((i) => (
-                  <ListRow key={i.ref} leading={<StatusIcon status={i.status} />} title={i.title ?? i.ref} onClick={() => onOpenTask(i.ref)} />
-                ))}
-              </section>
+              <div data-testid="made-tasks">
+                <Section title={t('tasks.made_here')} count={made.length} bodyClassName="rounded-lg border border-line p-1">
+                  {made.map((i) => (
+                    <TaskRow key={i.ref} size="sm" item={i} onClick={() => onOpenTask(i.ref)} />
+                  ))}
+                </Section>
+              </div>
             ) : null}
             <p className="text-sub break-words whitespace-pre-wrap text-ink select-text">{m.body}</p>
           </div>

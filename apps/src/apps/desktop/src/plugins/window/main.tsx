@@ -2,7 +2,9 @@
 import { Toaster, TooltipProvider } from '@tting-os/ui'
 import * as React from 'react'
 import { createRoot } from 'react-dom/client'
+import type { ServerEvent } from '../../api-types'
 import { setFrameLang } from '../../i18n'
+import { changesLive } from '../../parts/live'
 import { SlotViewsContext } from '../../parts/slot-views'
 import { isScreenCommand, queueCommand } from '../../shell/actions'
 import { followRoute, type Route } from '../../shell/nav'
@@ -83,8 +85,8 @@ bridge.connect({
   theme: pinTheme,
   event: (e) => {
     serverEvent(e)
-    // 화면 보기는 자기 훅이 이벤트를 듣는다. 목록 · 보드만 다시 부른다
-    if (state && !SCREEN_VIEWS[state.init.view ?? '']) render({ tick: state.tick + 1 })
+    // 화면 보기는 자기 훅이 이벤트를 듣는다. 목록 · 보드만 다시 부르고, 대화 글이 흐르는 동안은 부르지 않는다
+    if (state && !SCREEN_VIEWS[state.init.view ?? ''] && ((e as ServerEvent).kind !== 'chat' || changesLive(e as ServerEvent))) render({ tick: state.tick + 1 })
   },
   tick: () => render({ tick: (state?.tick ?? 0) + 1 }),
   route: (r) => {

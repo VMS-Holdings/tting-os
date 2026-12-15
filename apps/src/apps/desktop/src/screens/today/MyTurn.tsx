@@ -4,15 +4,15 @@ import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import * as React from 'react'
 import type { TurnItem, TurnKind } from '../../api-types'
 import { ago, type MsgKey, useT } from '../../i18n'
-import { sourceName } from '../../parts/task'
+import { LiveBadge, sourceName } from '../../parts/task'
 import { fromTarget, go } from '../../shell/nav'
 import { approvalTitle } from '../rooms/approval'
 import { page, TURN_SHOWN } from './today'
 
-const KIND: Record<TurnKind, MsgKey> = {
-  approval: 'today.turn_approval',
-  question: 'today.turn_question',
-  result: 'today.turn_result',
+/** 승인 · 질문 · 결과 확인은 다른 화면과 같은 표시(LiveBadge)를 붙이고, 나머지는 무엇인지 글로 적는다 */
+type Asked = Exclude<TurnKind, 'approval' | 'question' | 'result'>
+const isLive = (k: TurnKind): k is Exclude<TurnKind, Asked> => k === 'approval' || k === 'question' || k === 'result'
+const KIND: Record<Asked, MsgKey> = {
   finish: 'today.finish_ask',
   mail: 'today.turn_mail',
   reauth: 'today.turn_reauth',
@@ -54,7 +54,7 @@ export function MyTurnSection({
   }
   /** 무엇인지 · 덧붙는 한마디 · 얼마나 됐는지 */
   const about = (i: TurnItem): string => {
-    const parts: (string | null)[] = [t(KIND[i.kind])]
+    const parts: (string | null)[] = isLive(i.kind) ? [] : [t(KIND[i.kind])]
     // 설명이 없으면 도구 이름만 온다. 이름 그대로 보이지 않고 무엇을 묻는지로 바꾼다
     if (i.kind === 'approval' && i.detail) parts.push(/^[\w.-]+$/.test(i.detail) ? approvalTitle(i.detail, t) : i.detail)
     if (i.kind === 'request' && i.detail) parts.push(sourceName(i.detail.replace(/^plugin:/, '')))
@@ -77,9 +77,10 @@ export function MyTurnSection({
           <ListRow
             key={i.subject}
             data-turn={i.kind}
-            leading={<Dot tone={i.kind === 'reauth' ? 'warn' : 'accent'} label={t(KIND[i.kind])} />}
+            leading={<Dot tone="accent" />}
             title={i.title ?? t(UNTITLED[i.kind])}
             subtitle={about(i)}
+            meta={isLive(i.kind) ? <LiveBadge kind={i.kind} /> : undefined}
             actions={
               <>
                 {i.kind === 'finish' ? (
@@ -109,7 +110,7 @@ export function MyTurnSection({
         {knowledge ? (
           <ListRow
             data-turn="knowledge"
-            leading={<Dot tone="warn" label={t('today.check')} />}
+            leading={<Dot tone="accent" />}
             title={t('today.turn_check', { n: knowledge.total })}
             subtitle={t('today.turn_check_detail', { candidates: knowledge.candidates, conflicts: knowledge.conflicts })}
             actions={

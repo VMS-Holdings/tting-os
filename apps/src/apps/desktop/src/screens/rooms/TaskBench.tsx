@@ -1,6 +1,8 @@
 // 할 일 작업대: 왼쪽 머리 · 할 일 대화, 오른쪽 Run 목록. Run 을 고르면 오른쪽이 Run 작업대로 펼쳐진다
-import { ResizeHandle, Split, SplitPanel } from '@tting-os/ui'
+import { PaneHead, ResizeHandle, Split, SplitPanel } from '@tting-os/ui'
+import type { LiveKind } from '../../api-types'
 import { useT } from '../../i18n'
+import { changesLive } from '../../parts/live'
 import { act, useLatest, useServerEvent } from '../../shell/data'
 import { ChatPane } from './ChatPane'
 import { RunBench } from './RunBench'
@@ -9,7 +11,10 @@ import { RoomHeadActions } from './RoomHead'
 import { TaskHead } from './TaskHead'
 import { useSession } from './useSession'
 
-export function TaskBench({ taskRef, runId, seq, active }: { taskRef: string; runId?: string; seq?: number; active: boolean }) {
+const HEAD_HEIGHT = 184
+const HEAD_MIN = 112
+
+export function TaskBench({ taskRef, live, runId, seq, active }: { taskRef: string; live?: LiveKind; runId?: string; seq?: number; active: boolean }) {
   const t = useT()
   const detail = useLatest('app.item', { ref: taskRef }, { active, scopes: ['tasks'] })
   const runs = useLatest('runs.list', { task: taskRef }, { active, scopes: ['runs'] })
@@ -19,6 +24,8 @@ export function TaskBench({ taskRef, runId, seq, active }: { taskRef: string; ru
   const view = useSession(room?.id, active)
 
   useServerEvent((e) => {
+    // Run 의 도구 승인은 대화 이벤트로 온다
+    if (e.kind === 'chat' && changesLive(e) && runs.data?.items.some((r) => r.session_id === e.data.sessionId)) runs.reload()
     if (e.kind !== 'run' || e.data.task !== taskRef) return
     runs.reload()
     detail.reload()
@@ -43,17 +50,13 @@ export function TaskBench({ taskRef, runId, seq, active }: { taskRef: string; ru
 
   const left = (
     <Split orientation="vertical" className="h-full" storageKey="taskbench-left">
-      <SplitPanel id="head" defaultSize={expanded ? 184 : 166} minSize={96} groupResizeBehavior="preserve-pixel-size">
-        <TaskHead detail={detail.data} error={detail.error} reload={detail.reload} compact={expanded} />
+      <SplitPanel id="head" defaultSize={HEAD_HEIGHT} minSize={HEAD_MIN} groupResizeBehavior="preserve-pixel-size">
+        <TaskHead detail={detail.data} live={live} error={detail.error} reload={detail.reload} compact={expanded} />
       </SplitPanel>
       <ResizeHandle label={t('chat.resize')} />
       <SplitPanel id="chat" minSize={200}>
         <div className="flex h-full min-h-0 flex-col">
-          <div className="flex h-9 shrink-0 items-center gap-2 border-y border-line bg-bg px-4">
-            <span className="text-meta font-semibold text-ink2">{t('chat.task_chat')}</span>
-            <span className="flex-1" />
-            {room ? <RoomHeadActions session={room} /> : null}
-          </div>
+          <PaneHead title={t('chat.task_chat')} actions={room ? <RoomHeadActions session={room} /> : undefined} />
           <div className="min-h-0 flex-1">
             <ChatPane
               target={detail.data?.item.title ?? taskRef}

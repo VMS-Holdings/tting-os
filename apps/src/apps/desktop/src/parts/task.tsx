@@ -1,10 +1,11 @@
-// 할 일 카드 · ⋯ 메뉴 · 상태 색 (Today · Tasks · Members 공용)
+// 할 일을 그리는 부품: 한 줄(TaskRow) · 카드(TaskCard) · 붙은 정보 · 표시 · 번호 · ⋯ 메뉴. 할 일은 어느 화면에서든 이것으로만 그린다
 import {
   AlertDialog,
   Badge,
   Checkbox,
   IconButton,
   KanbanCard,
+  ListRow,
   Menu,
   MenuContent,
   MenuItem,
@@ -29,7 +30,7 @@ import { pushUndo, pushUndoRef } from '../shell/undo'
 import { isOverdue } from './due'
 import { assigneeOf, findPerson, usePeople } from './people'
 import { DueDialog, dueText, type FieldPatch, FieldMenus } from './task-fields'
-import { sourceName } from './task-source'
+import { belongsIn, refLabel, sourceName } from './task-source'
 
 export const statusLabel = (s: TaskStatus | null | undefined) => t(`common.status_${s ?? 'todo'}`)
 const priorityLabel = (p: Priority | null | undefined) => t(`common.priority_${p ?? 'none'}`)
@@ -115,37 +116,56 @@ function PriorityIcon({ priority, className }: { priority: Priority | null | und
 
 export { sourceName }
 
-/** 카드 아래 한 줄: 담당자(내가 아닐 때) · 출처 · 기한 · 우선순위 · 주제 */
-export function TaskMeta({ item, showStatus }: { item: Item; showStatus?: boolean }) {
-  const topic = typeof item.meta.topic === 'string' ? item.meta.topic : null
+export function PriorityName({ priority }: { priority: Priority | null | undefined }) {
+  if (priority !== 'urgent' && priority !== 'high') return null
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1">
+      <PriorityIcon priority={priority} />
+      {priorityLabel(priority)}
+    </span>
+  )
+}
+
+/** 할 일 번호 (읽을 수 없는 긴 id 는 적지 않는다) */
+export function TaskRef({ value }: { value: string | null | undefined }) {
+  const label = refLabel(value)
+  return label ? <span className="shrink-0 font-mono text-min text-ink2">{label}</span> : null
+}
+
+/** 할 일에 붙은 정보. 차례는 모든 화면이 같다: 우선순위 · 담당자(내가 아닐 때) · 기한 · 소속 · 출처 */
+export function TaskMeta({ item }: { item: Item }) {
   const people = usePeople()
   const handle = assigneeOf(item)
   const who = handle ? findPerson(people, handle) : undefined
   const other = handle && !who?.me ? (who?.name ?? handle) : null
+  const where = belongsIn(item)
   return (
     <>
-      {showStatus ? (
-        <span className="inline-flex items-center gap-1">
-          <StatusIcon status={item.status} />
-          {statusLabel(item.status)}
-        </span>
-      ) : null}
-      {item.priority_level === 'urgent' || item.priority_level === 'high' ? (
-        <span className="inline-flex items-center gap-1">
-          <PriorityIcon priority={item.priority_level} />
-          {priorityLabel(item.priority_level)}
-        </span>
-      ) : null}
+      <PriorityName priority={item.priority_level} />
       {other ? <span data-assignee={handle}>{other}</span> : null}
       {item.due ? (
-        <span className="inline-flex items-center gap-1">
+        <span className="inline-flex shrink-0 items-center gap-1">
           {isOverdue(item) ? <Dot tone="danger" label={t('common.overdue')} /> : null}
           {dueText(item.due)}
         </span>
       ) : null}
+      {where ? <span className="truncate">{where}</span> : null}
       {item.source !== 'app' && item.source !== 'manual' ? <span>{sourceName(item.source)}</span> : null}
-      {topic ? <span className="truncate">{topic}</span> : null}
     </>
+  )
+}
+
+const LIVE_LABEL = { approval: 'tasks.live_approval', question: 'tasks.live_question', result: 'tasks.live_result', working: 'tasks.live_working' } as const
+export const liveLabel = (kind: LiveKind) => t(LIVE_LABEL[kind])
+
+/** 할 일 · 대화 · Run 에 지금 붙는 표시. 내 답을 기다리면 강조, 도는 중이면 옅게. `n` 은 둘 이상일 때만 적는다 */
+export function LiveBadge({ kind, n = 1, className }: { kind: LiveKind | null | undefined; n?: number; className?: string }) {
+  if (!kind) return null
+  return (
+    <Badge data-live={kind} tone={kind === 'working' ? 'neutral' : 'accent'} className={cn('shrink-0', className)}>
+      {liveLabel(kind)}
+      {n > 1 ? <span className="tabular-nums">{n}</span> : null}
+    </Badge>
   )
 }
 
@@ -178,7 +198,7 @@ async function deleteTask(item: Item): Promise<void> {
 
 /** 할 일 동작. 플러그인 보기 칸은 셸 메시지(host · open_task)로 바꿔 끼운다 */
 export interface TaskOps {
-  open: (item: Item) => void
+  open: (item: Pick<Item, 'ref'>) => void
   move: (item: Item, status: TaskStatus) => Promise<void>
   decide: (item: Item, action: 'tomorrow' | 'today' | 'ignore') => Promise<void>
   update: (item: Item, patch: FieldPatch) => Promise<void>
@@ -244,20 +264,24 @@ export function TaskMenu({ item, ops = shellTaskOps }: { item: Item; ops?: TaskO
   )
 }
 
+const MergeCheck = ({ merge, item }: { merge: MergeCard; item: Pick<Item, 'ref' | 'title'> }) => (
+  <span className="inline-flex" onClick={(e) => e.stopPropagation()}>
+    <Checkbox checked={merge.checked} onCheckedChange={merge.onToggle} aria-label={item.title ?? item.ref} />
+  </span>
+)
+
 /** 보드 카드. merge 를 주면 왼쪽에 체크 */
 export function TaskCard({
   item,
+  live,
   merge,
-  showStatus,
-  extra,
   ops = shellTaskOps,
   onDragStart,
   onDragEnd,
 }: {
   item: Item
+  live?: LiveKind
   merge?: MergeCard
-  showStatus?: boolean
-  extra?: React.ReactNode
   ops?: TaskOps
   onDragStart?: () => void
   onDragEnd?: () => void
@@ -269,28 +293,69 @@ export function TaskCard({
       onDragEnd={onDragEnd}
       title={item.title ?? t('tasks.untitled')}
       selected={merge?.keep}
-      meta={<TaskMeta item={item} showStatus={showStatus} />}
+      meta={<TaskMeta item={item} />}
       menu={merge ? undefined : <TaskMenu item={item} ops={ops} />}
-      leading={
-        merge ? (
-          <Checkbox checked={merge.checked} onCheckedChange={merge.onToggle} aria-label={item.title ?? item.ref} />
-        ) : undefined
-      }
+      leading={merge ? <MergeCheck merge={merge} item={item} /> : undefined}
       onClick={() => (merge ? merge.onToggle() : ops.open(item))}
     >
-      {extra}
+      <LiveBadge kind={live} className="mt-1.5" />
     </KanbanCard>
   )
 }
 
-const LIVE_LABEL = { approval: 'tasks.live_approval', question: 'tasks.live_question', result: 'tasks.live_result', working: 'tasks.live_working' } as const
+type TaskRowProps = Omit<React.ComponentProps<typeof ListRow>, 'size' | 'leading' | 'title' | 'subtitle' | 'meta' | 'actions'> & {
+  live?: LiveKind
+  /** 줄 오른쪽 끝에 화면마다 다른 것 (번호 · 시각) */
+  trail?: React.ReactNode
+  merge?: MergeCard
+  ops?: TaskOps
+} & ({ size?: 'md'; item: Item; note?: undefined } | { size: 'sm'; item: Pick<Item, 'ref' | 'title' | 'status'>; note?: React.ReactNode })
 
-/** 할 일에 붙는 표시: 내 답을 기다리면 강조, 도는 중이면 옅게 */
-export function LiveBadge({ kind, className }: { kind: LiveKind | undefined; className?: string }) {
-  if (!kind) return null
+/**
+ * 할 일 한 줄. 차례: 상태 → 제목 → 붙은 정보 → 표시 · `trail` → ⋯.
+ * `sm` 은 좁은 칸에서 쓰고 둘째 줄에 표시 · 번호 · `note` 만 적는다.
+ */
+export function TaskRow(props: TaskRowProps) {
+  const full = props.size === 'sm' ? null : props.item
+  const { item, size, live, trail, merge, note, ops = shellTaskOps, ...p } = props
+  const brief = live || note || refLabel(item.ref)
   return (
-    <Badge data-live={kind} tone={kind === 'working' ? 'neutral' : 'accent'} className={className}>
-      {t(LIVE_LABEL[kind])}
-    </Badge>
+    <ListRow
+      size={size}
+      leading={
+        <span className="flex items-center gap-2.5">
+          {merge ? <MergeCheck merge={merge} item={item} /> : null}
+          <StatusIcon status={item.status} />
+        </span>
+      }
+      selected={merge?.keep}
+      title={item.title ?? t('tasks.untitled')}
+      subtitle={
+        full ? (
+          <span className="flex min-w-0 items-center gap-2">
+            <TaskMeta item={full} />
+          </span>
+        ) : brief ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <LiveBadge kind={live} />
+            <TaskRef value={item.ref} />
+            {note ? <span className="truncate">{note}</span> : null}
+          </span>
+        ) : undefined
+      }
+      meta={
+        full ? (
+          <>
+            <LiveBadge kind={live} />
+            {trail}
+          </>
+        ) : (
+          trail
+        )
+      }
+      actions={full && !merge ? <TaskMenu item={full} ops={ops} /> : undefined}
+      onClick={() => (merge ? merge.onToggle() : ops.open(item))}
+      {...p}
+    />
   )
 }

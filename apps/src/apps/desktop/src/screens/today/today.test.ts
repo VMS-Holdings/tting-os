@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AgendaItem, KnowledgeCandidate, KnowledgeConflict, StartState, TurnItem } from '../../api-types'
 import { handleShellActions } from '../../shell/actions'
 import { peekRoute } from '../../shell/nav'
-import { agendaDetail, CHECK_SHOWN, isPast, openSetupStep, openTurns, page, projectName, setupProgress, toCheck } from './today'
+import { agendaDetail, CHECK_SHOWN, isPast, openSetupStep, openTurns, page, setupProgress, toCheck } from './today'
 
 const candidate = (id: string) => ({ id, title: id }) as KnowledgeCandidate
 const conflict = (id: string) => ({ id, title: id }) as KnowledgeConflict
@@ -58,10 +58,5 @@ describe('today', () => {
     openSetupStep('connect')
     expect(peekRoute()).toEqual({ screen: 'settings', tab: 'connections' })
     vi.unstubAllGlobals()
-  })
-
-  it('shows only the project part of a project ref', () => {
-    expect(projectName('acme/ads-billing')).toBe('ads-billing')
-    expect(projectName(null)).toBeNull()
   })
 })

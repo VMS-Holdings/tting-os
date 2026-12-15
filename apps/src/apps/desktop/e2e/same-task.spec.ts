@@ -58,6 +58,69 @@ test('due today is not overdue on any screen, and yesterday is overdue on all of
   await expect(stat).toContainText('1')
 })
 
+/** 한 줄 · 카드 · 방 머리에 보이는 상태와 표시 */
+const marks = async (l: Locator) => ({
+  status: await l.locator('svg[data-status]').first().getAttribute('data-status'),
+  live: (await l.locator('[data-live]').count()) ? await l.locator('[data-live]').first().innerText() : null,
+})
+
+for (const [ref, title, want] of [
+  ['T1001', 'Automate ad billing report — clean up daily aggregation query', { status: 'in_progress', live: 'Needs approval' }],
+  ['T1002', 'Campaign dashboard mockup — conversion rate card layout', { status: 'in_progress', live: 'Question waiting' }],
+  ['T1006', 'Conversion pixel fires twice', { status: 'in_review', live: null }],
+] as const)
+  test(`${ref} shows one title, one status and one badge on every screen`, async ({ page }) => {
+    const row = (root: Locator) => root.locator('[role="button"]').filter({ hasText: title })
+    const check = async (l: Locator) => {
+      await expect(l).toBeVisible()
+      await expect.poll(() => marks(l)).toEqual(want)
+    }
+    await open(page, `rooms?task=%23${ref}`)
+    const head = page.locator('[data-screen="rooms"] [data-task-head]')
+    await expect(head.getByRole('heading', { name: title })).toBeVisible()
+    await check(head)
+    await check(row(list(page, 'rooms')))
+    await open(page, 'tasks?key=window.list')
+    await check(row(frame(page, 'tasks').locator('body')))
+    await page.getByRole('radio', { name: 'Board' }).click()
+    // 보드 카드의 상태는 칸이 말한다
+    const card = row(frame(page, 'tasks').locator('section').filter({ has: page.locator(`h3 [data-status="${want.status}"]`) }))
+    await expect(card).toBeVisible()
+    if (want.live) await expect(card.locator('[data-live]')).toHaveText(want.live)
+    else await expect(card.locator('[data-live]')).toHaveCount(0)
+    await open(page, 'people')
+    // 아래 기록에도 같은 제목이 나온다
+    await check(row(frame(page, 'people').locator('body')).filter({ has: page.locator('svg[data-status]') }))
+    if (!want.live) return
+    await open(page, 'today')
+    await check(row(frame(page, 'today').getByTestId('today-todo')))
+    await expect(row(frame(page, 'today').getByTestId('my-turn')).first().locator('[data-live]')).toHaveText(want.live)
+    await page.getByTestId('live-work').click()
+    await page.getByTestId('live-work-more').click()
+    await expect(row(page.getByTestId('live-work-list')).filter({ hasText: want.live })).toHaveCount(1)
+  })
+
+test('every pane head has one height, and the room actions stay in view next to an open Run', async ({ page }) => {
+  for (const hash of ['rooms?task=%23T1001', 'rooms?task=%23T1002&run=R4003', 'chats?session=S3003', 'note?key=meetings/agency-call']) {
+    await open(page, hash)
+    const root = hash.startsWith('note') ? frame(page, 'note') : page.locator(`[data-screen="${hash.split('?')[0]}"]`)
+    const heads = root.locator('[data-pane-head]')
+    await expect(heads.first()).toBeVisible()
+    await expect.poll(() => heads.evaluateAll((els) => [...new Set(els.map((e) => e.getBoundingClientRect().height))]), hash).toEqual([40])
+  }
+  await open(page, 'rooms?task=%23T1001&run=R4002')
+  const actions = page.locator('[data-screen="rooms"] [data-task-actions]')
+  const chat = page.locator('[data-screen="rooms"] [data-pane-head]').filter({ hasText: 'Task chat' })
+  await expect(actions.getByRole('button', { name: 'Details' })).toBeVisible()
+  const bottom = async (l: Locator) => ((b) => (b ? b.y + b.height : NaN))(await l.boundingBox())
+  await expect.poll(async () => (await bottom(actions)) <= (await bottom(chat)) - 40).toBe(true)
+})
+
+test('names sent by the server follow the app language, not the language of the machine', async ({ page }) => {
+  await page.goto(`${APP}/?lang=ko#/tasks`)
+  await expect(page.locator('[data-tasks-bar]').getByRole('radio')).toHaveText(['보드', '목록'])
+})
+
 const css = (l: Locator, names: string[]) => l.evaluate((e, ns) => ns.map((n) => getComputedStyle(e).getPropertyValue(n)), names)
 
 test('task cards and Run cards share one shape, and a state has one color on both', async ({ page }) => {

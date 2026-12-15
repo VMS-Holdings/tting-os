@@ -6,6 +6,8 @@
 // - 앱 화면(apps/desktop)은 임의 px 값 · style={{}} 금지 (theme.css 의 크기 이름을 쓴다)
 // - 앱 화면은 머리 줄을 따로 그리지 않는다. 화면 틀은 ScreenFrame(parts/screen.tsx 의 Screen) 하나로만 잡는다
 // - 할 일 · 대화 입력은 셸이 한 번만 띄운다(shell/FloatInput.tsx). 화면은 떠 있는 입력도, 아래쪽 입력 띠도 그리지 않는다
+// - 앱 화면은 칸 머리(높이 + 아래 테두리)도 따로 그리지 않는다. PaneHead 로만 그린다
+// - 할 일 줄은 parts/task.tsx 의 TaskRow 로만 그린다. 다른 곳에서 ListRow 에 상태 아이콘을 얹지 않는다
 // 쓰기: node check-tokens.mjs [dir ...]  (기본: src/modules/ui/src src/apps/desktop/src)
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -33,6 +35,8 @@ const rules = [
   { name: '떠 있는 입력은 셸만 그린다', re: /\bFloatDock\b|\bFloatComposer\b|(?<![\w-])(?:max-w-float|bottom-float-gap)(?![\w-])/g, appOnly: true, skipFile: (f) => f.endsWith('/shell/FloatInput.tsx') },
   { name: '대화 입력칸은 떠 있는 입력 하나로만 (Run 작업대 · 빠른 대화 창 예외)', re: /import \{[^}]*\bComposer\b[^}]*\} from '@tting-os\/ui'/g, appOnly: true, skipFile: (f) => /\/(?:screens\/rooms\/ChatPane|shell\/QuickPanel)\.tsx$/.test(f) },
   { name: '화면 아래에 붙은 띠', re: /(?<![\w-])(?:absolute|fixed|sticky)(?= )[^"'`]* (?:bottom-0|inset-x-\S+ bottom-\S+|bottom-\S+ inset-x-\S+)(?![\w-])/g, appOnly: true },
+  { name: '칸 머리는 PaneHead 부품으로만', re: /(["'`])(?=(?:(?!\1).)*(?<![\w-])h-(?:9|1[0-2])(?![\w-]))(?=(?:(?!\1).)*(?<![\w-])border-[by](?![\w-]))(?:(?!\1).)*\1/g, appOnly: true },
+  { name: '할 일 줄은 TaskRow 부품으로만', re: /leading=\{\s*<StatusIcon/g, appOnly: true, skipFile: (f) => f.endsWith('/parts/task.tsx') },
 ]
 const isApp = (f) => f.includes('/apps/desktop/src/')
 

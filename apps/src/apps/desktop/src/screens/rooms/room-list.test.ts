@@ -3,7 +3,7 @@ import { RUNS, SESSIONS } from '../../fixtures/data'
 import { byDay, continueCommand, roomList } from './room-list'
 
 const sessions = SESSIONS.filter((s) => s.kind !== 'run')
-const run = { ...RUNS[0]!, task_id: 'T9', task_ref: '#T9', task_title: 'New task', state: 'done' as const }
+const run = { ...RUNS[0]!, task_id: 'T9', task_ref: '#T9', task_title: 'New task', task_status: 'in_review' as const, state: 'done' as const }
 
 describe('대화 목록', () => {
   it('할 일 방은 할 일의 제목, 자유 대화는 처음 보낸 글이 이름이다', () => {
@@ -16,7 +16,7 @@ describe('대화 목록', () => {
   })
   it('대화 없이 Run 만 있는 할 일 방을 한 줄로 보인다', () => {
     const rows = roomList(sessions, [run, { ...run, id: 'R2', updated_at: '2020-01-01T00:00:00Z' }, ...RUNS], null)
-    expect(rows.filter((r) => r.task_ref === '#T9')).toMatchObject([{ title: 'New task', last_at: run.updated_at, busy: false }])
+    expect(rows.filter((r) => r.task_ref === '#T9')).toMatchObject([{ title: 'New task', last_at: run.updated_at, task_status: 'in_review' }])
     expect(rows).toHaveLength(sessions.length + 1)
   })
   it('지금 연 할 일 방은 대화도 Run 도 없어도 있다', () => {

@@ -23,8 +23,8 @@ interface MergeState {
   cardProps: (item: Item) => MergeCard | undefined
 }
 
-export function useMerge(): MergeState {
-  const [on, setOn] = React.useState(false)
+export function useMerge(started = false): MergeState {
+  const [on, setOn] = React.useState(started)
   const [picked, setPicked] = React.useState<string[]>([])
   const [keep, setKeepRef] = React.useState<string | null>(null)
   const toggle = (ref: string) =>

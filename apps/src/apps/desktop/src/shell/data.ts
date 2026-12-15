@@ -2,7 +2,7 @@
 import * as React from 'react'
 import { call, CallError, errorText, onServerEvent, WS_METHODS, type ArgsOf, type Method, type ResultOf } from '../api'
 import type { ServerEvent } from '../api-types'
-import { t } from '../i18n'
+import { t, useLang } from '../i18n'
 import { toast } from '@tting-os/ui'
 import { useWorkspace } from './workspace'
 
@@ -27,6 +27,8 @@ export function useLatest<M extends Method>(
   const [loading, setLoading] = React.useState(!skip)
   const [offline, setOffline] = React.useState(false)
   const workspace = useWorkspace()
+  // 서버는 이름 · 문구를 요청 언어로 적어 준다. 언어가 바뀌면 다시 부른다
+  const lang = useLang()
   // workspace 를 받는 RPC 는 workspace 가 바뀌면 다시 부른다
   const key = JSON.stringify(WS_METHODS.has(method) ? { workspace: workspace ?? undefined, ...args } : args)
   const stale = React.useRef(true)
@@ -52,11 +54,11 @@ export function useLatest<M extends Method>(
       .finally(() => {
         if (my === seq.current) setLoading(false)
       })
-  }, [method, key, skip])
+  }, [method, key, skip, lang])
 
   React.useEffect(() => {
     stale.current = true
-  }, [key])
+  }, [key, lang])
 
   React.useEffect(() => {
     if (active && stale.current) load()

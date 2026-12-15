@@ -80,9 +80,10 @@ export function tKey(key: string, vars?: Vars): string {
   return translate(messages, current, key, vars)
 }
 
-/** 언어가 바뀌면 다시 그린다 */
+export const useLang = (): Lang => React.useSyncExternalStore(subscribe, getLang)
+
 export function useT(): typeof t {
-  React.useSyncExternalStore(subscribe, getLang)
+  useLang()
   return t
 }
 
