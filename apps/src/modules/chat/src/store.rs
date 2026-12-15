@@ -260,6 +260,19 @@ pub fn list_in(c: &Connection, f: &RoomFilter) -> AppResult<Vec<Session>> {
     all(c, &sql, params_from_iter(args), Session::from_row)
 }
 
+/// 그날 시작한 대화의 `(모델, 종류, 쓴 금액)`.
+pub async fn spend_on(db: &Store, day: NaiveDate) -> AppResult<Vec<(Option<String>, String, f64)>> {
+    db.read(move |c| {
+        all(
+            c,
+            "SELECT model, kind, cost_usd FROM chat_sessions WHERE date = ?1 AND deleted_at IS NULL",
+            [day.to_string()],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+    })
+    .await
+}
+
 pub async fn list(db: &Store, f: &RoomFilter) -> AppResult<Vec<Session>> {
     let f = f.clone();
     db.read(move |c| list_in(c, &f)).await

@@ -1,0 +1,90 @@
+// heading 의 AI 사용량: 제공자마다 고리 하나. 커서를 올리거나 키보드 포커스를 주면 그 제공자의 펼침 칸이 열린다.
+import { Button, UsageBar, UsageRing, cn } from '@tting-os/ui'
+import * as React from 'react'
+import type { AgentsToday } from '../api-types'
+import { dayTime, useT } from '../i18n'
+import { providerName, type UsedProvider, withUsage } from '../parts/providers'
+import { useLatest, useServerEvent } from './data'
+import { go } from './nav'
+
+const REFRESH_MS = 60_000
+const CLOSE_MS = 120
+const RUN_ENDED: ReadonlySet<string> = new Set(['done', 'failed', 'stopped'])
+
+export function UsageRings() {
+  const agents = useLatest('agents.overview', {}, { scopes: ['agents'], pollMs: REFRESH_MS })
+  const today = useLatest('agents.today', {}, { pollMs: REFRESH_MS })
+  useServerEvent((e) => {
+    if (e.kind !== 'run' || !RUN_ENDED.has(e.data.state)) return
+    agents.reload()
+    today.reload()
+  })
+  const list = withUsage(agents.data?.providers)
+  if (!list.length) return null
+  return (
+    <div data-tour="usage" data-testid="usage-rings" className="flex shrink-0 items-center">
+      {list.map((p) => (
+        <Ring key={p.id} p={p} spend={today.data?.providers[p.id]} />
+      ))}
+    </div>
+  )
+}
+
+function Ring({ p, spend }: { p: UsedProvider; spend: AgentsToday['providers'][string] | undefined }) {
+  const t = useT()
+  const [open, setOpen] = React.useState(false)
+  const closing = React.useRef<ReturnType<typeof setTimeout>>(undefined)
+  const show = () => {
+    clearTimeout(closing.current)
+    setOpen(true)
+  }
+  // 고리에서 펼침 칸으로 넘어가는 사이에는 닫지 않는다
+  const hideSoon = () => {
+    clearTimeout(closing.current)
+    closing.current = setTimeout(() => setOpen(false), CLOSE_MS)
+  }
+  React.useEffect(() => () => clearTimeout(closing.current), [])
+  const name = providerName(p.id)
+  const top = Math.round(Math.max(...p.usage.map((u) => u.percent)))
+  return (
+    <div
+      className="no-drag relative flex h-heading items-center"
+      data-usage={p.id}
+      onPointerEnter={show}
+      onPointerLeave={hideSoon}
+      onFocus={show}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
+      onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+    >
+      <button
+        type="button"
+        aria-label={t('shell.usage_of', { name, percent: top })}
+        aria-expanded={open}
+        className={cn('flex h-8 cursor-default items-center rounded-md px-1 hover:bg-hover', open && 'bg-hover')}
+      >
+        <UsageRing provider={p.id} name={name} limits={p.usage.map((u) => u.percent)} />
+      </button>
+      {open ? (
+        <div role="group" aria-label={name} data-testid="usage-popover" className="absolute top-full right-0 z-50 w-scroll rounded-lg border border-line bg-panel text-ink shadow-pop">
+          <div className="flex items-baseline gap-2 px-3 pt-3 pb-1">
+            <span className="text-sub font-semibold">{name}</span>
+            {p.primary ? <span className="min-w-0 truncate text-meta text-ink2">{t('shell.usage_account', { name: p.primary })}</span> : null}
+          </div>
+          <div className="flex flex-col gap-2.5 px-3 pt-1 pb-3">
+            {p.usage.map((u) => (
+              <UsageBar key={u.label} label={u.label} percent={u.percent} detail={u.resets_at ? t('settings.resets_at', { when: dayTime(u.resets_at) }) : undefined} />
+            ))}
+          </div>
+          <div className="flex items-center justify-between gap-2 border-t border-line py-1.5 pr-1.5 pl-3">
+            <span className="min-w-0 truncate text-meta tabular-nums text-ink2">
+              {t('shell.usage_today', { cost: (spend?.cost_usd ?? 0).toFixed(2), chats: spend?.chats ?? 0, runs: spend?.runs ?? 0 })}
+            </span>
+            <Button size="sm" variant="ghost" onClick={() => (setOpen(false), go({ screen: 'settings', tab: 'models' }))}>
+              {t('shell.usage_models')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}

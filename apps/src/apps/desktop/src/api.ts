@@ -55,6 +55,7 @@ interface Methods {
   'chat.delete': [{ session: string }, Ok]
   'chat.trace': [{ session: string; tool_id: string }, T.TraceResult]
   'agents.overview': [{}, T.AgentsOverview]
+  'agents.today': [{}, T.AgentsToday]
   'agents.set_system_model': [{ role: T.SystemModelRole; model: string }, Ok]
   'agents.switch': [{ provider: string; account: string }, Ok]
   'agents.work': [{}, T.WorkDesign]
@@ -66,6 +67,7 @@ interface Methods {
   'skills.reset': [{ id: string }, T.SkillDoc]
   'runs.list': [{ task?: string; state?: string; limit?: number }, { items: T.Run[] }]
   'runs.live': [Ws, { items: T.LiveTask[] }]
+  'app.live': [Ws, T.LiveWork]
   'runs.start': [{ task: string; note: string; role?: string; model?: string }, T.Run]
   'runs.start_many': [
     Ws & { status?: string; topic?: string; q?: string; refs?: string[]; note: string; role?: string; model?: string; limit?: number },
@@ -293,6 +295,7 @@ export const WS_METHODS: ReadonlySet<string> = new Set([
   'app.timeline',
   'app.scrum',
   'app.search',
+  'app.live',
   'chat.rooms',
   'chat.create',
   'runs.live',

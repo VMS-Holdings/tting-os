@@ -248,6 +248,33 @@ pub struct CollectRun {
     pub error: Option<String>,
 }
 
+/// 서버가 죽어 `running` 으로 남은 줄은 이보다 오래되면 도는 것으로 치지 않는다.
+const COLLECTING_MAX_MINUTES: i64 = 30;
+
+/// 지금 도는 수집 (`memory.collecting`): 계정마다 `{ id, source, account, at }`, 최근 순.
+pub async fn collecting(store: &Store) -> AppResult<Vec<Value>> {
+    let since = Ms(Utc::now() - chrono::Duration::minutes(COLLECTING_MAX_MINUTES));
+    store
+        .read(move |c| {
+            all(
+                c,
+                "SELECT r.id, s.source, s.account, r.started_at FROM collect_runs r
+                 LEFT JOIN subscriptions s ON s.id = r.subscription_id
+                 WHERE r.status = 'running' AND r.started_at > ?1 ORDER BY r.started_at DESC",
+                [since],
+                |r| {
+                    Ok(json!({
+                        "id": r.get::<_, i64>(0)?,
+                        "source": r.get::<_, Option<String>>(1)?,
+                        "account": r.get::<_, Option<String>>(2)?,
+                        "at": at(r, 3)?,
+                    }))
+                },
+            )
+        })
+        .await
+}
+
 fn recent_collect_runs(c: &Connection, limit: i64) -> AppResult<Vec<CollectRun>> {
     all(
         c,

@@ -34,6 +34,12 @@ tting-os-platform.workspace = true
 tting-os-tting.workspace = true
 tting-os-market.workspace = true
 tracing.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tting-os-base.workspace = true
 tokio.workspace = true
 axum.workspace = true
 anyhow.workspace = true
+
+[dev-dependencies]
+chrono.workspace = true

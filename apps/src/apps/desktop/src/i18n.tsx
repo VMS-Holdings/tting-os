@@ -116,3 +116,8 @@ export function hhmm(iso: string | null | undefined): string {
   const d = new Date(iso)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
+
+/** 오늘이면 시각만, 아니면 날짜와 시각 (한도 초기화 시각) */
+export function dayTime(iso: string): string {
+  return new Date(iso).toDateString() === new Date().toDateString() ? hhmm(iso) : `${shortDate(iso)} ${hhmm(iso)}`
+}

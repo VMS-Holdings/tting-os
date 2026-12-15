@@ -26,6 +26,8 @@ const LIST_TTL: chrono::Duration = chrono::Duration::minutes(10);
 const DETAIL_TTL: chrono::Duration = chrono::Duration::hours(1);
 const POLL_EVERY: Duration = Duration::from_secs(15);
 
+const RUNNING_LIMIT: i64 = 20;
+
 #[derive(Clone)]
 pub struct Market {
     pub ctx: Arc<Ctx>,
@@ -137,6 +139,15 @@ struct RunArgs {
 #[derive(Debug, Deserialize)]
 struct RunsArgs {
     limit: Option<i64>,
+}
+
+/// 지금 도는 Marketplace 실행 (heading 「진행 중인 작업」): `{ id, sku_id, name, at }`.
+pub async fn running(ctx: &Arc<Ctx>) -> AppResult<Vec<Value>> {
+    let runs = db::runs(ctx.app_sqlite()?, true, RUNNING_LIMIT).await?;
+    Ok(runs
+        .iter()
+        .map(|r| json!({"id": r.id, "sku_id": r.sku_id, "name": r.name, "at": r.started_at.unwrap_or(r.created_at)}))
+        .collect())
 }
 
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {

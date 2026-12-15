@@ -31,6 +31,34 @@ pub fn overview(ctx: &Arc<Ctx>) -> Value {
     })
 }
 
+/// `agents.today` — 제공자마다 오늘 시작한 대화 · Run 의 쓴 금액 합과 개수.
+pub async fn today(ctx: &Arc<Ctx>) -> AppResult<Value> {
+    let day = tting_os_base::time::today_kst();
+    let rows = crate::store::spend_on(ctx.app_sqlite()?, day).await?;
+    Ok(json!({"date": day, "providers": sum_spend(&rows)}))
+}
+
+fn sum_spend(rows: &[(Option<String>, String, f64)]) -> Value {
+    let mut by: std::collections::BTreeMap<String, (f64, i64, i64)> = Default::default();
+    for (model, kind, cost) in rows {
+        let engine = tting_os_base::chat_models::engine_of_model(model.as_deref().unwrap_or(""));
+        let id = json!(engine).as_str().unwrap_or_default().to_string();
+        let e = by.entry(id).or_default();
+        e.0 += cost;
+        if kind == "run" {
+            e.2 += 1;
+        } else {
+            e.1 += 1;
+        }
+    }
+    by.into_iter()
+        .map(|(id, (cost, chats, runs))| {
+            (id, json!({"cost_usd": cost, "chats": chats, "runs": runs}))
+        })
+        .collect::<serde_json::Map<_, _>>()
+        .into()
+}
+
 /// `agents.set_system_model` — config.yml `models.<role>` 만 고친다.
 pub fn set_system_model(ctx: &Arc<Ctx>, role: &str, model: &str) -> AppResult<Value> {
     if !MODEL_ROLES.contains(&role) {
@@ -143,4 +171,34 @@ pub async fn watch_external(ctx: &Arc<Ctx>, w: &Mutex<ClaudeWatch>) -> AppResult
         None,
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spend_is_summed_per_provider_and_runs_are_counted_apart() {
+        let rows = vec![
+            (Some("claude-opus-5-5".to_string()), "app".to_string(), 1.25),
+            (
+                Some("claude-sonnet-5-5".to_string()),
+                "run".to_string(),
+                0.5,
+            ),
+            (
+                Some("agy:gemini-4-neon-high".to_string()),
+                "app".to_string(),
+                0.1,
+            ),
+            (None, "terminal".to_string(), 0.0),
+        ];
+        let v = sum_spend(&rows);
+        assert_eq!(
+            v["claude"],
+            json!({"cost_usd": 1.75, "chats": 2, "runs": 1})
+        );
+        assert_eq!(v["agy"], json!({"cost_usd": 0.1, "chats": 1, "runs": 0}));
+        assert_eq!(sum_spend(&[]), json!({}));
+    }
 }

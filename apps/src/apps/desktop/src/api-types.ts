@@ -410,9 +410,34 @@ export interface LiveTask {
   project: string | null
   kind: LiveKind
   at: string
+  since: string | null
+  model: string | null
   run: string | null
   session: string | null
   approval: { session: string; request_id: string; tool: string; description: string | null; input: unknown } | null
+}
+
+/** `app.live` 한 줄: 지금 돌고 있거나 내 답을 기다리는 것 */
+export interface LiveItem {
+  kind: 'run' | 'collect' | 'job' | 'market'
+  state: LiveKind
+  title: string | null
+  model: string | null
+  /** 도는 것은 시작한 때, 기다리는 것은 기다리기 시작한 때 */
+  at: string
+  run: string | null
+  route: RouteTarget
+}
+
+export interface LiveWork {
+  items: LiveItem[]
+  next: { kind: 'schedule' | 'job'; title: string; at: string } | null
+}
+
+/** `agents.today`: 제공자마다 오늘 시작한 대화 · Run 의 쓴 금액과 개수 */
+export interface AgentsToday {
+  date: string
+  providers: Record<string, { cost_usd: number; chats: number; runs: number }>
 }
 
 export interface PreviewComment {
