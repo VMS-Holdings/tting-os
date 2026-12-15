@@ -1,22 +1,24 @@
-// Explorer 탭의 첫 화면: 프로젝트 · 폴더 · 할 일 · 보관함을 폴더와 파일 아이콘으로 본다.
-import { AlertDialog, Banner, Button, Crumbs, EmptyState, ErrorLine, MenuItem, MenuSeparator, PointMenu, Segmented, SkeletonList, toast, type Crumb } from '@tting-os/ui'
-import { FolderGit2, FolderOpen, FolderPlus } from 'lucide-react'
+// Explorer 탭의 화면: 프로젝트 · 폴더 · 할 일 · 보관함을 폴더와 파일 아이콘으로 본다. 새 할 일과 할 일 합치기도 이 화면에서 한다.
+import { AlertDialog, Banner, Button, Crumbs, EmptyState, ErrorLine, IconButton, MenuItem, MenuSeparator, PointMenu, Segmented, SkeletonList, toast, type Crumb } from '@tting-os/ui'
+import { FolderGit2, FolderOpen, FolderPlus, Merge, Plus, X } from 'lucide-react'
 import * as React from 'react'
 import { revealPath } from '../../api'
 import type { FolderRow, Item, ProjectInfo, TaskStatus } from '../../api-types'
 import { useT } from '../../i18n'
+import { MergeBar, useMerge } from '../../parts/merge'
 import { ScreenHeader } from '../../parts/screen-header'
 import { statusLabel } from '../../parts/task'
 import { tildePath } from '../../parts/place'
-import { shellAction } from '../../shell/actions'
+import { onCommand, shellAction } from '../../shell/actions'
 import { act, useLatest } from '../../shell/data'
-import { go, taskRoute, type Route, type ScreenProps } from '../../shell/nav'
+import { go, peekRoute, taskRoute, type Route, type ScreenProps } from '../../shell/nav'
 import { pushUndo } from '../../shell/undo'
 import { useWorkspace } from '../../shell/workspace'
 import { useSettings } from '../settings/useSettings'
+import { type ComposerDraft, TaskComposer } from '../today/TaskComposer'
 import { FolderDialogs, type FolderDialog, type FolderOps } from './dialogs'
 import { containerKey, isGrouped, isOpen, locOf, Model, type Dir, type Entry, type Loc, type Place } from './model'
-import { currentDrag, IconsView, ListView, onKeys, type Drag, type DropTarget, type SystemCounts } from './views'
+import { currentDrag, IconsView, ListView, onKeys, type Drag, type DropTarget } from './views'
 
 const TASKS_LIMIT = 2000
 const VIEW_KEY = 'tting-os.explorer.view'
@@ -31,7 +33,6 @@ function storedView(): ViewMode {
 }
 
 const routeOf = (l: Loc): Route => ({ screen: 'explorer', ...(l.folder ? { key: l.folder } : {}), ...(l.view === 'folder' ? {} : { tab: l.view }) })
-const countPages = (nodes: { children: unknown[] }[]): number => nodes.reduce((n, x) => n + 1 + countPages(x.children as { children: unknown[] }[]), 0)
 
 type Confirm = { title: string; body?: string; label: string; run: () => void }
 type MenuAt = { x: number; y: number; entry: Entry | null }
@@ -41,9 +42,6 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   const workspace = useWorkspace()
   const tree = useLatest('folders.tree', {}, { active, scopes: ['folders', 'projects'] })
   const tasks = useLatest('app.tasks', { limit: TASKS_LIMIT }, { active, scopes: ['tasks'] })
-  const notes = useLatest('note.tree', {}, { active, scopes: ['note', 'notes'] })
-  const mail = useLatest('mail.list', {}, { active, scopes: ['outputs'] })
-  const people = useLatest('app.people', {}, { active, scopes: ['people'] })
   const projectList = useLatest('projects.list', {}, { active, scopes: ['projects'] })
   const paths = useSettings().data?.paths
   const [mode, setMode] = React.useState<ViewMode>(storedView)
@@ -52,6 +50,9 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   const [dialog, setDialog] = React.useState<FolderDialog | null>(null)
   const [confirm, setConfirm] = React.useState<Confirm | null>(null)
   const [over, setOver] = React.useState<string | null>(null)
+  const [composing, setComposing] = React.useState(false)
+  const composer = React.useRef<HTMLDivElement>(null)
+  const merge = useMerge()
 
   const m = React.useMemo(
     () => (tree.data && tasks.data ? new Model(tree.data, tasks.data.items.filter((i) => i.kind === 'task')) : null),
@@ -73,6 +74,26 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
     const at = document.activeElement
     if (active && el && (at === document.body || at === null || el.contains(at))) el.focus()
   }, [locKey, active, ready])
+
+  // 셸의 「새 할 일」 · 「할 일 합치기」를 이 화면이 보일 때 여기서 받는다 (보관함은 받지 않는다).
+  // 셸이 다른 화면으로 옮기면서 보낸 명령은 받지 않고 그 화면에 넘긴다.
+  const takes = active && ready && loc.view !== 'archive'
+  const startMerge = merge.start
+  React.useEffect(() => {
+    if (!takes) return
+    return onCommand((c) => {
+      if (peekRoute().screen !== 'explorer') return false
+      if (c === 'merge') startMerge()
+      else {
+        setComposing(true)
+        composer.current?.querySelector('input')?.focus()
+      }
+      return true
+    })
+  }, [takes])
+  React.useEffect(() => {
+    if (loc.view === 'archive') (setComposing(false), merge.stop())
+  }, [loc.view])
 
   const imported = tree.data?.imported
   React.useEffect(() => {
@@ -230,7 +251,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   const open = (e: Entry) => {
     if (e.type === 'task') go(taskRoute(e.task.ref))
     else if (e.type === 'group') go(routeOf({ folder: loc.folder, view: 'active' }))
-    else if (e.type === 'system') go(e.id === 'archive' ? routeOf({ folder: null, view: 'archive' }) : { screen: e.id })
+    else if (e.type === 'archive') go(routeOf({ folder: null, view: 'archive' }))
     else if (!e.folder.archived_at) go(routeOf({ folder: e.folder.id, view: 'folder' }))
   }
   const up = () => {
@@ -265,7 +286,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
           if (task) void startTask(task)
         },
       }
-    if (e.type === 'system' && e.id === 'archive')
+    if (e.type === 'archive')
       return {
         accepts: (d) => (d.type === 'task' ? !!taskOf(d) : folderOf(d)?.kind !== 'project' && !!folderOf(d)),
         drop: (d) => {
@@ -308,19 +329,27 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   if (loc.view === 'active') crumbs.push({ key: 'active', label: t('explorer.active'), onClick: () => {} })
   if (loc.view === 'archive') crumbs.push({ key: 'archive', label: t('explorer.archive'), onClick: () => {} })
 
-  const counts: SystemCounts = {
-    note: notes.data ? countPages(notes.data.items) : null,
-    mail: mail.data?.waiting ?? null,
-    people: people.data?.people.length ?? null,
-    archive: m.archive().tasks.length,
-  }
   const canCreate = loc.view === 'folder'
+  const canAdd = loc.view !== 'archive'
+  const hereName = (loc.folder ? m.byId.get(loc.folder)?.name : null) ?? tree.data?.workspace ?? workspace ?? ''
+  /** 이 자리에 할 일을 만든다: 보고 있는 폴더와 그 project 로 */
+  const createHere = async (draft: ComposerDraft) => {
+    const to = m.newTaskAt(loc, draft.project)
+    const { project: _picked, ...rest } = draft
+    const item = await act('app.capture', { kind: 'task', status: 'todo', ...rest, ...(to.project ? { project: to.project } : {}), workspace: tree.data?.workspace })
+    if (!item) return undefined
+    if (to.folder) await act('folders.place', { ref: item.ref, folder_id: to.folder })
+    reload()
+    if (to.here) setSelected(`task:${item.id}`)
+    else toast(t('tasks.created', { title: item.title ?? item.ref }), { level: 'ok', onClick: () => go(taskRoute(item.ref)) })
+    return item
+  }
   const atTop = canCreate && loc.folder === null
   const openMenu = (e: React.MouseEvent, entry: Entry | null) => {
     e.preventDefault()
     e.stopPropagation()
     if (entry) setSelected(entry.key)
-    if (entry || canCreate) setMenu({ x: e.clientX, y: e.clientY, entry })
+    if (entry || canAdd) setMenu({ x: e.clientX, y: e.clientY, entry })
   }
   const setCell = (entry: string, x: number, y: number) => void act('folders.cell', { container: containerKey(loc), entry, x, y }).then(reload)
 
@@ -328,7 +357,9 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
     m,
     loc,
     entries,
-    counts,
+    archived: m.archive().tasks.length,
+    picking: merge.on ? { has: (ref: string) => merge.picked.includes(ref), toggle: merge.toggle } : null,
+    onStopPicking: merge.stop,
     projects,
     selected,
     over,
@@ -389,7 +420,28 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
           </Banner>
         </div>
       ) : null}
-      <div ref={body} tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none" data-tour="explorer" onContextMenu={(e) => openMenu(e, null)} onKeyDown={(e) => onKeys(e, shared)}>
+      {composing && canAdd ? (
+        <div
+          ref={composer}
+          className="flex items-start gap-2 border-b border-line px-6 py-3"
+          data-testid="explorer-composer"
+          onKeyDown={(e) => e.key === 'Escape' && e.target instanceof HTMLInputElement && !e.target.value && (setComposing(false), body.current?.focus())}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="mb-1 text-meta text-ink2">{t('explorer.composer_in', { name: hereName })}</div>
+            <TaskComposer key={locKey} dialog autoFocus initialProject={m.newTaskAt(loc).project} create={createHere} />
+          </div>
+          <IconButton label={t('common.close')} onClick={() => setComposing(false)}>
+            <X />
+          </IconButton>
+        </div>
+      ) : null}
+      {merge.on ? (
+        <div className="px-6 pt-3" data-testid="explorer-merge">
+          <MergeBar m={merge} items={m.tasks.filter(isOpen)} onDone={reload} />
+        </div>
+      ) : null}
+      <div ref={body} tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none" data-tour="explorer" onContextMenu={(e) => (merge.on ? e.preventDefault() : openMenu(e, null))} onKeyDown={(e) => onKeys(e, shared)}>
         {entries.length === 0 ? (
           <EmptyState
             icon={<FolderOpen />}
@@ -409,7 +461,9 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
             loc={loc}
             m={m}
             onOpen={open}
-            onNew={() => setDialog({ kind: 'new', parent: loc.folder })}
+            onNew={canCreate ? () => setDialog({ kind: 'new', parent: loc.folder }) : undefined}
+            onNewTask={() => setComposing(true)}
+            onMerge={merge.start}
             onNewProject={atTop ? () => shellAction('new_project') : undefined}
             project={menu.entry?.type === 'folder' && menu.entry.folder.project ? projects.get(menu.entry.folder.project) : undefined}
             onReveal={(p) => void revealPath(p.work_dir)}
@@ -447,6 +501,8 @@ function EntryMenu({
   m,
   onOpen,
   onNew,
+  onNewTask,
+  onMerge,
   onNewProject,
   project,
   onReveal,
@@ -463,7 +519,9 @@ function EntryMenu({
   loc: Loc
   m: Model
   onOpen: (e: Entry) => void
-  onNew: () => void
+  onNew?: () => void
+  onNewTask: () => void
+  onMerge: () => void
   onNewProject?: () => void
   /** 고른 것이 project 폴더일 때 그 project */
   project?: ProjectInfo
@@ -481,16 +539,27 @@ function EntryMenu({
   if (!entry)
     return (
       <>
-        <MenuItem onSelect={onNew}>
-          <FolderPlus />
-          {t('explorer.new_folder')}
+        <MenuItem onSelect={onNewTask}>
+          <Plus />
+          {t('shell.new_task')}
         </MenuItem>
+        {onNew ? (
+          <MenuItem onSelect={onNew}>
+            <FolderPlus />
+            {t('explorer.new_folder')}
+          </MenuItem>
+        ) : null}
         {onNewProject ? (
           <MenuItem onSelect={onNewProject}>
             <FolderGit2 />
             {t('explorer.new_project')}
           </MenuItem>
         ) : null}
+        <MenuSeparator />
+        <MenuItem onSelect={onMerge}>
+          <Merge />
+          {t('shell.merge_tasks')}
+        </MenuItem>
       </>
     )
   if (loc.view === 'archive')

@@ -7,15 +7,12 @@
   "archive": "归档",
   "active": "进行中",
   "empty": "这里还没有内容",
-  "empty_desc": "新建文件夹，或把任务拖到这里。",
+  "empty_desc": "写一个新任务、新建文件夹，或把任务拖到这里。",
   "empty_active": "这里没有进行中的任务",
   "archive_empty": "归档是空的",
   "archive_empty_desc": "已完成的任务和已归档的文件夹会显示在这里。",
   "sub_tasks": "{n, plural, other {# 个任务}}",
   "sub_empty": "空",
-  "sub_pages": "{n, plural, other {# 页}}",
-  "sub_mail": "{n, plural, other {# 封待发送}}",
-  "sub_people": "{n, plural, other {# 人}}",
   "sub_archive": "{n, plural, other {# 个已完成任务}}",
   "untitled": "未命名任务",
   "kind_project": "项目",
@@ -26,7 +23,6 @@
   "kind_folder": "文件夹",
   "kind_task": "任务",
   "kind_group": "进行中的任务",
-  "kind_screen": "页面",
   "menu_open": "打开",
   "menu_rename": "重命名",
   "menu_emoji": "更换表情符号",
@@ -95,5 +91,6 @@
   "place": "工作位置",
   "place_none": "无项目",
   "place_new_branch": "从 {branch} 新建分支",
-  "place_branch": "分支 {branch}"
+  "place_branch": "分支 {branch}",
+  "composer_in": "创建到「{name}」"
 }

@@ -7,15 +7,12 @@
   "archive": "Archivo",
   "active": "En curso",
   "empty": "Aún no hay nada aquí",
-  "empty_desc": "Crea una carpeta o arrastra una tarea aquí.",
+  "empty_desc": "Escribe una tarea nueva, crea una carpeta o arrastra una tarea aquí.",
   "empty_active": "No hay tareas en curso aquí",
   "archive_empty": "El archivo está vacío",
   "archive_empty_desc": "Aquí aparecen las tareas terminadas y las carpetas archivadas.",
   "sub_tasks": "{n, plural, one {# tarea} other {# tareas}}",
   "sub_empty": "Vacía",
-  "sub_pages": "{n, plural, one {# página} other {# páginas}}",
-  "sub_mail": "{n, plural, one {# borrador por enviar} other {# borradores por enviar}}",
-  "sub_people": "{n, plural, one {# persona} other {# personas}}",
   "sub_archive": "{n, plural, one {# tarea terminada} other {# tareas terminadas}}",
   "untitled": "Tarea sin título",
   "kind_project": "Proyecto",
@@ -26,7 +23,6 @@
   "kind_folder": "Carpeta",
   "kind_task": "Tarea",
   "kind_group": "Tareas en curso",
-  "kind_screen": "Pantalla",
   "menu_open": "Abrir",
   "menu_rename": "Cambiar nombre",
   "menu_emoji": "Cambiar emoji",
@@ -95,5 +91,6 @@
   "place": "Trabaja en",
   "place_none": "Sin proyecto",
   "place_new_branch": "rama nueva desde {branch}",
-  "place_branch": "rama {branch}"
+  "place_branch": "rama {branch}",
+  "composer_in": "Se crea en {name}"
 }

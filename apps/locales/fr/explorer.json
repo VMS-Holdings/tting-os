@@ -7,15 +7,12 @@
   "archive": "Archives",
   "active": "En cours",
   "empty": "Rien ici pour l'instant",
-  "empty_desc": "Créez un dossier ou faites glisser une tâche ici.",
+  "empty_desc": "Écrivez une nouvelle tâche, créez un dossier ou faites glisser une tâche ici.",
   "empty_active": "Aucune tâche en cours ici",
   "archive_empty": "Les archives sont vides",
   "archive_empty_desc": "Les tâches terminées et les dossiers archivés apparaissent ici.",
   "sub_tasks": "{n, plural, one {# tâche} other {# tâches}}",
   "sub_empty": "Vide",
-  "sub_pages": "{n, plural, one {# page de notes} other {# pages de notes}}",
-  "sub_mail": "{n, plural, one {# brouillon à envoyer} other {# brouillons à envoyer}}",
-  "sub_people": "{n, plural, one {# personne} other {# personnes}}",
   "sub_archive": "{n, plural, one {# tâche terminée} other {# tâches terminées}}",
   "untitled": "Tâche sans titre",
   "kind_project": "Projet",
@@ -26,7 +23,6 @@
   "kind_folder": "Dossier",
   "kind_task": "Tâche",
   "kind_group": "Tâches en cours",
-  "kind_screen": "Écran",
   "menu_open": "Ouvrir",
   "menu_rename": "Renommer",
   "menu_emoji": "Changer l'emoji",
@@ -95,5 +91,6 @@
   "place": "Travaille dans",
   "place_none": "Sans projet",
   "place_new_branch": "nouvelle branche depuis {branch}",
-  "place_branch": "branche {branch}"
+  "place_branch": "branche {branch}",
+  "composer_in": "Créée dans {name}"
 }

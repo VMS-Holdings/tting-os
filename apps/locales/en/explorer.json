@@ -7,15 +7,12 @@
   "archive": "Archive",
   "active": "In progress",
   "empty": "Nothing here yet",
-  "empty_desc": "Make a folder, or drag a task here.",
+  "empty_desc": "Write a new task, make a folder, or drag a task here.",
   "empty_active": "No task is in progress here",
   "archive_empty": "The archive is empty",
   "archive_empty_desc": "Finished tasks and archived folders show up here.",
   "sub_tasks": "{n, plural, one {# task} other {# tasks}}",
   "sub_empty": "Empty",
-  "sub_pages": "{n, plural, one {# page} other {# pages}}",
-  "sub_mail": "{n, plural, one {# draft to send} other {# drafts to send}}",
-  "sub_people": "{n, plural, one {# person} other {# people}}",
   "sub_archive": "{n, plural, one {# finished task} other {# finished tasks}}",
   "untitled": "Untitled task",
   "kind_project": "Project",
@@ -26,7 +23,6 @@
   "kind_folder": "Folder",
   "kind_task": "Task",
   "kind_group": "Tasks in progress",
-  "kind_screen": "Screen",
   "menu_open": "Open",
   "menu_rename": "Rename",
   "menu_emoji": "Change emoji",
@@ -95,5 +91,6 @@
   "place": "Works in",
   "place_none": "No project",
   "place_new_branch": "new branch from {branch}",
-  "place_branch": "branch {branch}"
+  "place_branch": "branch {branch}",
+  "composer_in": "Goes into {name}"
 }

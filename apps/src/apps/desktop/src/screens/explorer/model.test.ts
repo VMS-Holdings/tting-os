@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FolderRow, FolderTree, Item, TaskStatus } from '../../api-types'
-import { containerKey, GROUP_KEY, layout, locOf, Model, step } from './model'
+import { ARCHIVE_KEY, containerKey, GROUP_KEY, layout, locOf, Model, step } from './model'
 
 const folder = (id: string, o: Partial<FolderRow> = {}): FolderRow => ({ id, project: null, parent_id: null, kind: 'folder', name: id, emoji: null, archived_at: null, created_at: 0, updated_at: 0, ...o })
 const task = (id: string, status: TaskStatus, project: string | null = null) => ({ id, ref: `#${id}`, kind: 'task', title: id, status, project }) as Item
@@ -37,8 +37,20 @@ describe('Explorer 폴더 화면의 자리', () => {
     expect(m.linkOf(tasks[1]!)).toBeNull()
   })
 
-  it('맨 위: project 폴더 → 내 폴더 → 노트 · 메일 · 사람 · 보관함 → 진행 중 묶음 → 그 밖의 할 일', () => {
-    expect(keys(null)).toEqual(['folder:web', 'folder:notes', 'sys:note', 'sys:mail', 'sys:people', 'sys:archive', GROUP_KEY, 'task:e'])
+  it('맨 위: project 폴더 → 내 폴더 → 보관함 → 진행 중 묶음 → 그 밖의 할 일. 노트 · 메일 · 사람은 없다', () => {
+    expect(keys(null)).toEqual(['folder:web', 'folder:notes', ARCHIVE_KEY, GROUP_KEY, 'task:e'])
+    expect(m.entries({ folder: null, view: 'folder' }).map((e) => e.type)).toEqual(['folder', 'folder', 'archive', 'group', 'task'])
+  })
+
+  it('새 할 일은 보고 있는 폴더와 그 project 로 간다', () => {
+    expect(m.newTaskAt({ folder: null, view: 'folder' })).toEqual({ project: null, folder: null, here: true })
+    expect(m.newTaskAt({ folder: 'web', view: 'folder' })).toEqual({ project: 'acme/web', folder: null, here: true })
+    expect(m.newTaskAt({ folder: 'login', view: 'folder' })).toEqual({ project: 'acme/web', folder: 'login', here: true })
+    expect(m.newTaskAt({ folder: 'web', view: 'active' }), '묶음 「진행 중」에서는 그 폴더로').toEqual({ project: 'acme/web', folder: null, here: true })
+    expect(m.newTaskAt({ folder: 'notes', view: 'folder' })).toEqual({ project: null, folder: 'notes', here: true })
+    expect(m.newTaskAt({ folder: 'login', view: 'folder' }, 'acme/web')).toEqual({ project: 'acme/web', folder: 'login', here: true })
+    expect(m.newTaskAt({ folder: 'login', view: 'folder' }, 'acme/api'), '다른 project 를 고르면 그 project 로만').toEqual({ project: 'acme/api', folder: null, here: false })
+    expect(m.newTaskAt({ folder: null, view: 'folder' }, 'acme/api')).toEqual({ project: 'acme/api', folder: null, here: false })
   })
 
   it('project 폴더 안: 하위 폴더, 진행 중 · 검토 중 묶음, 그 밖의 할 일은 파일', () => {
