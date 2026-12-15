@@ -194,8 +194,9 @@ export function FloatInput({ route }: { route: Route }) {
   ) : null
 
   return (
-    <FloatDock ref={dock} data-tour="float-composer" data-float={room ? 'room' : NEW}>
+    <FloatDock ref={dock} data-float={room ? 'room' : NEW}>
       <FloatComposer
+        data-tour="float-composer"
         ref={input}
         value={text}
         onChange={setText}

@@ -7,11 +7,12 @@ order: 1
 
 ## The window
 
-![The window: side navigation, heading and title row](shots/layout.en.png)
+![The window: side navigation, heading, title row and input](shots/layout.en.png)
 
 - **Side navigation** (left) stays on every screen, Settings included. Today is at the top. Explorer lists Task, Chats, Note, Mail, People, Automations and Graph, and Extensions lists Plugins and the menus of the plugins you turned on. Help and Settings are at the bottom.
 - **Heading** (top) has back and forward, the three tabs (Task, Chatting, Explorer), and what is happening across the app: work in progress, AI usage and notifications.
-- **Title row**: the right end of every screen has Search (`⌘K`), Combine tasks and New task (`N`). They work on the screen you are on.
+- **Title row**: the right end has Search (`⌘K`) and Combine tasks. Note, Mail, People, Automations and Graph also have New task (`N`); Settings, Help and Plugins have Search only. They work on the screen you are on.
+- **Task and chat input**: on Today and the three tabs an input floats at the bottom. Write new tasks here, and what you want to say in a room.
 
 ## Today and the three tabs
 
@@ -25,9 +26,9 @@ The three tabs are three ways to look at your tasks. Switch with the number keys
 
 ## Today
 
-![Today: the composer, My turn, today's tasks and the schedule](shots/today.en.png)
+![Today: the task input, My turn, today's tasks and the schedule](shots/today.en.png)
 
-- Type a title in the composer at the top and press `Enter` to create a task. `⌘Enter` creates it and opens its room.
+- Write a task in the input at the bottom and press `Enter`: it shows up in Today's tasks.
 - **My turn** holds everything that waits for your answer: approvals, questions, results to check, mail drafts, requests, tasks asking to be finished, and connections that need a new sign-in. Open a row to answer it. Tool approvals are answered in the room.
 - **Today's tasks** come in this order: due today or overdue, in progress, then by priority. The full list is in the Task tab.
 - **Knowledge to check** shows five at a time; the rest opens with the button below them.
@@ -39,21 +40,31 @@ The three tabs are three ways to look at your tasks. Switch with the number keys
 ![Task: filters, views and the board](shots/tasks.en.png)
 
 - One row has the count, the filters (status, topic, assignee, due date, project, search) and the view switch: Board, List and plugin views. In a narrow window, assignee, due date and project sit behind one **Filter** button.
-- Set the assignee, due date and project with the buttons under the new-task field or from a card's `⋯` menu. Type `@name` in the title and, if that person is in People, the app offers them as the assignee.
+- Set the assignee, due date and project with the buttons in the input or from a card's `⋯` menu. Type `@name` in the title and, if that person is in People, the app offers them as the assignee.
 - Drag a card to change its status. **+ Task** under a column adds one there.
 - A card shows when a Run is working, or when it waits for your approval, your answer or your review.
 - **Combine tasks** lets you pick two or more cards and choose the one to keep.
 
-## New task and Combine tasks
+## New task
 
-- **New task** (`N`): on Today and in Explorer the cursor goes to the input on that screen. On any other screen the same input opens in a small window. Press `Enter` and you stay where you were; click the notice to open the task. `⌘Enter` creates it and opens its room.
-- **Combine tasks**: on Task and in Explorer you pick on that screen. On any other screen a window opens: find the tasks, pick two or more and choose the one to keep.
+![The new task input: attach, model, assignee, due date and project](shots/input.en.png)
+
+- Write what needs doing, pick a model and press `Enter`. The first line becomes the title, and the whole text goes to that model as the first message of the task's chat. You stay where you were; click the notice to open the room.
+- `⌘Enter` creates the task and opens its room. `⇧Enter` adds a line.
+- On other screens, such as Note, Mail or Settings, press `N` and the same input comes up. `Esc` closes it.
+- **Attach files**: pick them with the clip button, drop them on the input, or paste a copied image. The AI sees pictures right away; for other files it gets the file location and opens them from there. The app keeps a copy and leaves your file as it is.
+- Without a signed-in model, only the task is created.
+
+## Combine tasks
+
+On Task and in Explorer you pick on that screen. On any other screen a window opens: find the tasks, pick two or more and choose the one to keep.
 
 ## The task room
 
 ![The task room: assignee, due date, project and an approval card](shots/room.en.png)
 
 - Click a card to open its room in Chatting. Change the assignee, due date and project right in the head. A task with no assignee is yours.
+- What you write in the input below goes to the AI in this room. Click **Send to** in the input to switch to another room or to a new task. Files attached to the task are under **Attachments** in the room head.
 - A task that came from outside, such as Linear, changes here only. The original stays as it is.
 - Before the agent uses a tool it shows an **approval card** that says what it wants to do. **Show the raw request** opens what the tool received.
 
@@ -70,7 +81,8 @@ The three tabs are three ways to look at your tasks. Switch with the number keys
 ![Explorer: path · icons or list · new project · project folders · archive](shots/explorer.en.png)
 
 - Explorer holds tasks only. The top level has the project folders, the folders you made and the Archive (finished tasks). Tasks without a project show here too.
-- **New task** (`N`) opens an input on this screen. Type a title and press `Enter`: the task goes into the folder you are looking at (and its project). **Combine tasks** works here too: pick two or more task files and choose the one to keep.
+- The small path next to the title (`› workspace › folder`) takes you to the folders above.
+- A task you write in the input below goes into the folder you are looking at (and its project). **Combine tasks** works here too: pick two or more task files and choose the one to keep.
 - Double-click a folder to go in. Tasks in progress or in review gather in the **In progress** group; the other tasks show as files. Double-click a task to open its room in Chatting.
 - Drag a task or a folder onto a folder to move it. Dropping a task on the **Archive** finishes it; right-click it in the Archive to restore it.
 - Right-click menu: new folder, rename, emoji, kind (epic, user story, sprint, milestone or your own), info, archive.
@@ -112,4 +124,4 @@ Make and rename workspaces in Settings → Workspace. Renaming carries everythin
 
 ## Shortcuts
 
-`⌘K` search · `N` new task · `⌘,` settings (`Esc` goes back) · `⌘/` help · `⌘[` back · `⌘]` forward · `z` undo the last action · `⌥Space` quick chat (from any app). In Explorer: arrow keys · `Enter` · `⌘↑` · `F2` (rename) · `⌘⌫` (archive).
+`⌘K` search · `N` new task · in the input: `Enter` send · `⌘Enter` create and open the room · `⇧Enter` new line · `⌘,` settings (`Esc` goes back) · `⌘/` help · `⌘[` back · `⌘]` forward · `z` undo the last action · `⌥Space` quick chat (from any app). In Explorer: arrow keys · `Enter` · `⌘↑` · `F2` (rename) · `⌘⌫` (archive).

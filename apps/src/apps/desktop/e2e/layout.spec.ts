@@ -93,23 +93,6 @@ test('Task is one screen: the tab and the sidebar item both light up, Explorer d
   await expect(side(page, 'mail')).toHaveAttribute('aria-current', 'page')
 })
 
-test('search, merge and new task sit at the right end of every title row', async ({ page }) => {
-  const width = page.viewportSize()!.width
-  for (const hash of ['tasks', 'rooms', 'chats', 'explorer', 'mail', 'plugins', 'market', 'help', 'settings']) {
-    await open(page, hash)
-    const unit = page.locator(`[data-screen="${hash}"] [data-shell-actions]`)
-    await expect(unit.getByRole('button')).toHaveCount(3)
-    const box = (await unit.boundingBox())!
-    expect(width - (box.x + box.width), hash).toBeLessThan(40)
-    expect(box.y, hash).toBeLessThan(120)
-  }
-  for (const hash of ['today', 'note', 'people', 'trigger', 'graph']) {
-    await open(page, hash)
-    const unit = page.frameLocator(`[data-screen="${hash}"] iframe`).locator('[data-shell-actions]')
-    await expect(unit.getByRole('button'), hash).toHaveCount(3)
-  }
-})
-
 test('N brings up the floating input away from the four screens and puts the cursor in it on Today', async ({ page }) => {
   await open(page, 'mail')
   await expect(page.locator('[data-screen="mail"] [data-shell-actions]')).toBeVisible()
@@ -126,7 +109,8 @@ test('N brings up the floating input away from the four screens and puts the cur
   await open(page, 'today')
   const today = page.frameLocator('[data-screen="today"] iframe')
   await expect(text).toBeVisible()
-  await today.getByTestId('new-task').click()
+  await expect(today.getByTestId('merge-tasks')).toBeVisible()
+  await page.keyboard.press('n')
   await expect(text).toBeFocused()
   await page.keyboard.type('n is just a letter here')
   await expect(text).toHaveValue('n is just a letter here')

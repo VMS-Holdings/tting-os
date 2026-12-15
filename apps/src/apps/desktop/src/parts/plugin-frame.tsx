@@ -7,6 +7,7 @@ import type { DroppedFile, PluginFrameInfo } from '../api-types'
 import { type MsgKey, useT } from '../i18n'
 import { pushUndo } from '../shell/undo'
 import { setPluginDrag, useFileDrag } from './plugin-drag'
+import type { SlotViewsApi } from './slot-views'
 import { FrameLink } from './post-message'
 import { eventScope, frameSrc, isShellKey } from '../screens/plugins/model'
 import { useSettings } from '../screens/settings/useSettings'
@@ -60,6 +61,7 @@ export function PluginFrame({
   context,
   label,
   ownDrops = false,
+  slotViews,
 }: {
   info: PluginFrameInfo
   active: boolean
@@ -70,6 +72,8 @@ export function PluginFrame({
   label?: string
   /** 칸이 Finder 파일 끌기를 스스로 받는다 (내장 window 화면: Note 그림 놓기). 셸 놓을 곳을 띄우지 않는다 */
   ownDrops?: boolean
+  /** 내장 화면의 제목 줄에 있는 보기 전환이 고른 것 (`context.views`) */
+  slotViews?: SlotViewsApi | null
 }) {
   const ref = React.useRef<HTMLIFrameElement>(null)
   const { theme } = useTheme()
@@ -83,6 +87,8 @@ export function PluginFrame({
   ctxRef.current = context
   const activeRef = React.useRef(active)
   activeRef.current = active
+  const slotRef = React.useRef(slotViews)
+  slotRef.current = slotViews
   const ready = React.useRef(false)
   const fileDrag = useFileDrag()
   const [fileOver, setFileOver] = React.useState(false)
@@ -164,6 +170,12 @@ export function PluginFrame({
           break
         case 'action':
           if (info.builtin && isShellAction(m.name)) shellAction(m.name)
+          break
+        case 'slot_view':
+          if (info.builtin) slotRef.current?.pick(String(m.key))
+          break
+        case 'slot_choose':
+          if (info.builtin) slotRef.current?.choose(String(m.view), String(m.use))
           break
         case 'call':
           // 플러그인이 다른 id 를 넣어도 자기 id 로만 보낸다.

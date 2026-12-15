@@ -1,7 +1,7 @@
 // 단축키 단일 소스. Help 화면과 키 처리 둘 다 여기서 읽는다.
 import type { MsgKey } from '../i18n'
 
-type ShortcutGroup = 'everywhere' | 'lists' | 'cards' | 'folders' | 'fields'
+type ShortcutGroup = 'everywhere' | 'lists' | 'cards' | 'folders' | 'float' | 'fields'
 
 interface Shortcut {
   group: ShortcutGroup
@@ -17,6 +17,7 @@ export const SHORTCUT_GROUPS: { id: ShortcutGroup; label: MsgKey }[] = [
   { id: 'lists', label: 'shell.sc_group_lists' },
   { id: 'cards', label: 'shell.sc_group_cards' },
   { id: 'folders', label: 'shell.sc_group_folders' },
+  { id: 'float', label: 'shell.sc_group_float' },
   { id: 'fields', label: 'shell.sc_group_fields' },
 ]
 
@@ -40,6 +41,10 @@ export const SHORTCUTS: Shortcut[] = [
   { group: 'folders', keys: ['⌘', '↑'], label: 'shell.sc_folder_up' },
   { group: 'folders', keys: ['F2'], label: 'shell.sc_folder_rename' },
   { group: 'folders', keys: ['⌘', '⌫'], label: 'shell.sc_folder_archive' },
+  { group: 'float', keys: ['Enter'], label: 'shell.sc_float_send' },
+  { group: 'float', keys: ['⌘', 'Enter'], label: 'shell.sc_float_open' },
+  { group: 'float', keys: ['⇧', 'Enter'], label: 'shell.sc_field_newline' },
+  { group: 'float', keys: ['Esc'], label: 'shell.sc_float_close' },
   { group: 'fields', keys: ['Enter'], label: 'shell.sc_field_send' },
   { group: 'fields', keys: ['⇧', 'Enter'], label: 'shell.sc_field_newline' },
   { group: 'fields', keys: ['⌘', 'Enter'], label: 'shell.sc_field_draft' },

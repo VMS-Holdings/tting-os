@@ -3,6 +3,7 @@ import { Toaster, TooltipProvider } from '@tting-os/ui'
 import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 import { setFrameLang } from '../../i18n'
+import { SlotViewsContext } from '../../parts/slot-views'
 import { isScreenCommand, queueCommand } from '../../shell/actions'
 import { followRoute, type Route } from '../../shell/nav'
 import { pinTheme, useTheme } from '../../shell/theme'
@@ -31,12 +32,16 @@ function Frame({ s }: { s: State }) {
     else root.removeProperty('--float-top')
   }, [lifted])
   const Screen = s.init.view ? SCREEN_VIEWS[s.init.view] : undefined
+  const views = s.context?.views
+  const slot = React.useMemo(() => (views ? { views, pick: bridge.pickView, choose: bridge.chooseView } : null), [views])
   return (
     <TooltipProvider>
       {Screen ? (
-        <React.Suspense fallback={null}>
-          <Screen route={s.route} active={s.active} />
-        </React.Suspense>
+        <SlotViewsContext value={slot}>
+          <React.Suspense fallback={null}>
+            <Screen route={s.route} active={s.active} />
+          </React.Suspense>
+        </SlotViewsContext>
       ) : (
         <WindowView view={s.init.view} context={s.context} tick={s.tick} />
       )}

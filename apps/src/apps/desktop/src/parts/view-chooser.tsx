@@ -3,15 +3,23 @@ import { Button, Menu, MenuContent, MenuLabel, MenuRadioGroup, MenuRadioItem, Me
 import { ChevronDown } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'
-import { slotTabs } from '../screens/plugins/model'
-import { act } from '../shell/data'
+import type { PluginView } from '../api-types'
+
+type Candidate = Pick<PluginView, 'key' | 'label' | 'plugin' | 'builtin'>
+export interface SlotChoice {
+  base: Candidate
+  /** 지금 쓰는 보기의 key */
+  used: string
+  candidates: Candidate[]
+}
+
+const plain = ({ key, label, plugin, builtin }: PluginView): Candidate => ({ key, label, plugin, builtin })
+export const slotChoices = (tabs: { tab: PluginView; base: PluginView; candidates: PluginView[] }[]): SlotChoice[] =>
+  tabs.filter((x) => x.candidates.length > 0).map((x) => ({ base: plain(x.base), used: x.tab.key, candidates: x.candidates.map(plain) }))
 
 /** 같은 자리를 노리는 보기가 있으면 고르는 메뉴. 고르기 전에는 원래 보기가 남는다 */
-export function ViewChooser({ slot, rows, onDone }: { slot: string; rows: ReturnType<typeof slotTabs>; onDone: () => void }) {
+export function ViewChooser({ rows, onChoose }: { rows: SlotChoice[]; onChoose: (base: string, use: string) => void }) {
   const t = useT()
-  const choose = async (base: string, use: string) => {
-    if ((await act('plugins.choose_view', { slot, view: base, use: use === base ? null : use })) !== undefined) onDone()
-  }
   return (
     <Menu>
       <MenuTrigger asChild>
@@ -23,7 +31,7 @@ export function ViewChooser({ slot, rows, onDone }: { slot: string; rows: Return
         {rows.map((r) => (
           <React.Fragment key={r.base.key}>
             <MenuLabel>{t('plugins.view.choose_for', { name: r.base.label })}</MenuLabel>
-            <MenuRadioGroup value={r.tab.key} onValueChange={(v) => void choose(r.base.key, v)}>
+            <MenuRadioGroup value={r.used} onValueChange={(v) => onChoose(r.base.key, v)}>
               {[r.base, ...r.candidates].map((c) => (
                 <MenuRadioItem key={c.key} value={c.key}>
                   {c.builtin ? t('plugins.view.original', { name: c.label }) : t('plugins.view.from', { name: c.label, plugin: c.plugin })}

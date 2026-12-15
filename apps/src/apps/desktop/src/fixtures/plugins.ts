@@ -4,6 +4,7 @@ import type { PluginCatalog, PluginGrantState, PluginItem, PluginPermissions, Pl
 import { getLang, t, type MsgKey } from '../i18n'
 import { ACTION_SCOPES, openMethods } from '../screens/plugins/model'
 import WINDOW_MANIFEST from '../../../../plugins/window/plugin.json'
+import { PLUGIN_VIEWS } from './data'
 import { FixtureError, type Handlers } from './types'
 
 const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'plugins' } }), 0)
@@ -102,6 +103,12 @@ const installed = new Map<string, PluginItem>([
 
 /** 켜진 외부 플러그인의 보기. `folders` 는 Explorer 폴더 화면이 돼서 보기를 내지 않는다 */
 const VIEWS: PluginView[] = []
+/** `?seed=views`: Hello 가 화면마다 보기를 하나 더하고, 사람 화면은 원래 보기도 바꾸려 한다 */
+const addedViews = (slot: string): PluginView[] => {
+  if (!PLUGIN_VIEWS) return []
+  const added = { key: `hello.${slot}`, plugin: 'hello', id: 'extra', builtin: false, label: 'Hello view', icon: null, order: 90, replaces: null }
+  return slot === 'people.view' ? [added, { ...added, key: 'hello.swap', id: 'swap', label: 'Hello people', replaces: 'window.people' }] : [added]
+}
 const chosen: Record<string, string> = {}
 const grants = new Map<string, PluginGrantState>()
 const grantOf = (id: string, scope: string): PluginGrantState =>
@@ -196,7 +203,7 @@ export default {
     return { id, name: p.name, view: view ?? null, scopes: p.permissions?.app ?? [], entry: 'index.html', version: p.version ?? '', dev: false, lang: 'en', dir: 'ltr', locale_messages: {} }
   },
   'plugins.views': ({ slot }) => ({
-    items: [...WINDOW_VIEWS(slot), ...(slot === 'tasks.view' ? VIEWS.filter((v) => installed.has(v.plugin)) : [])],
+    items: [...WINDOW_VIEWS(slot), ...(slot === 'tasks.view' ? VIEWS.filter((v) => installed.has(v.plugin)) : []), ...addedViews(slot)],
     chosen: { ...chosen },
   }),
   'plugins.choose_view': ({ view, use }) => {

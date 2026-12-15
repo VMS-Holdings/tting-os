@@ -52,6 +52,7 @@ export default function MailScreen({ route, active }: ScreenProps) {
   return (
     <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
       <Screen
+        head="new"
         title={t('mail.title')}
         actions={
           <Button disabled={!canSend} onClick={() => setCompose({})}>

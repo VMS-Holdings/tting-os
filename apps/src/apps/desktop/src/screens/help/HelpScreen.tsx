@@ -20,6 +20,7 @@ export default function HelpScreen({ route }: ScreenProps) {
   const tab = route.tab === DOCS ? DOCS : 'keys'
   return (
     <Screen
+      head="search"
       title={t('help.title')}
       description={version ? t('shell.app_version', { version }) : undefined}
       actions={

@@ -98,6 +98,7 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
 
   return (
     <Screen
+      head={free ? 'new' : 'float'}
       title={t(free ? 'shell.nav_chats' : 'shell.view_chatting')}
       description={rooms.data ? t(free ? 'chat.chats_count' : 'chat.rooms_count', { n: rooms.data.items.length }) : undefined}
       actions={free ? newChatButton('new-chat') : undefined}

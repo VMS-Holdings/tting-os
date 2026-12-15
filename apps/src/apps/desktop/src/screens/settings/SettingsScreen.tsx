@@ -92,7 +92,7 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
   )
 
   return (
-    <Screen title={t('settings.title')}>
+    <Screen head="search" title={t('settings.title')}>
       <div className="flex min-h-0 flex-1">
         <nav aria-label={t('settings.title')} className="flex w-pane-xs shrink-0 flex-col gap-2 border-r border-line px-2 pt-3 pb-2">
           <div className="px-1">

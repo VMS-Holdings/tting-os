@@ -70,6 +70,7 @@ export default function TodayScreen({ active }: ScreenProps) {
 
   return (
     <Screen
+      head="float"
       title={dateLabel}
       actions={
         <IconButton label={t('common.refresh')} onClick={reload}>

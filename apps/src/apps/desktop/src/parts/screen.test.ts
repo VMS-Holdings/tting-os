@@ -20,11 +20,12 @@ describe('화면 틀', () => {
       const code = read(f)
       expect(code, f).toMatch(/<Screen\b/)
       expect(code, f).not.toMatch(/<header\b/)
+      expect(code, f).not.toMatch(/\bFloat(?:Dock|Composer|Input)\b|\bTaskComposer\b/)
     }
   })
   it('제목 줄 높이와 떠 있는 입력의 크기는 디자인 시스템의 이름으로만 정한다', () => {
     const theme = read('../../../../modules/ui/src/theme.css')
-    for (const name of ['screen-head', 'screen-x', 'float', 'float-gap', 'float-text', 'float-clear']) expect(theme, name).toContain(`--spacing-${name}:`)
+    for (const name of ['screen-head', 'screen-x', 'float', 'float-gap', 'float-line', 'float-text', 'float-files', 'float-clear']) expect(theme, name).toContain(`--spacing-${name}:`)
     const frame = read('../../../../modules/ui/src/components/layout.tsx')
     expect(frame).toContain('h-screen-head')
     expect(frame).not.toMatch(/min-h-12 items-end/)
