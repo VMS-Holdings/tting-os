@@ -213,7 +213,7 @@ function Details({ detail }: { detail: ItemDetail }) {
             <TabsContent value="merged">
               {detail.merged_from.length ? (
                 detail.merged_from.map((m) => (
-                  <ListRow key={m.ref} title={m.title} subtitle={m.ref} meta={<Status tone={m.state === 'done' ? 'ok' : 'accent'} pulse={m.state !== 'done'} label={t(m.state === 'done' ? 'chat.merged_done' : 'chat.merged_summarizing')} />} interactive={false} />
+                  <ListRow key={m.ref} title={m.title} subtitle={m.ref} meta={<Status tone={m.state === 'done' ? 'done' : 'warn'} pulse={m.state !== 'done'} label={t(m.state === 'done' ? 'chat.merged_done' : 'chat.merged_summarizing')} />} interactive={false} />
                 ))
               ) : (
                 <Empty />
@@ -223,7 +223,7 @@ function Details({ detail }: { detail: ItemDetail }) {
               {detail.watch ? (
                 <KeyValue
                   rows={[
-                    { k: t('chat.watch_state'), v: <Status tone={detail.watch.state === 'wait' ? 'accent' : 'idle'} label={WATCH_STATES[detail.watch.state] ? t(WATCH_STATES[detail.watch.state]!) : detail.watch.state} /> },
+                    { k: t('chat.watch_state'), v: <Status tone={detail.watch.state === 'wait' ? 'ink' : 'idle'} label={WATCH_STATES[detail.watch.state] ? t(WATCH_STATES[detail.watch.state]!) : detail.watch.state} /> },
                     { k: t('chat.watch_schedule'), v: detail.watch.schedule },
                     { k: t('chat.watch_last'), v: ago(detail.watch.last_checked) || '—' },
                   ]}

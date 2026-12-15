@@ -6,6 +6,7 @@
   --bg: #fafaf8;
   --panel: #ffffff;
   --sidebar: #eceae8;
+  --tertiary: #f0efed;
   --ink: #2c2a28;
   --ink2: #625f5d;
   --ink3: color-mix(in oklab, var(--ink2) 65%, var(--bg));
@@ -29,8 +30,6 @@
   --down: #155dfc;
   /* 진한 배경(accent) 위 글자 */
   --on-accent: #ffffff;
-  /* 진한 위험 바탕(쓸어 연 삭제 · 탭바 숫자 배지) 위 글자 */
-  /* 모바일 위아래 막대 바탕 (뒤가 살짝 비친다) */
   --warn-soft: color-mix(in oklab, var(--warn) 12%, var(--bg));
   --danger-soft: color-mix(in oklab, var(--danger) 10%, var(--bg));
   --shadow-color: color-mix(in srgb, var(--ink) 14%, transparent);
@@ -44,13 +43,13 @@
   --bg: #151110;
   --panel: #201e1c;
   --sidebar: color-mix(in srgb, #2a2827 35%, #151110);
+  --tertiary: #262321;
   --ink: #eae8e6;
   --ink2: #a8a5a3;
   --ink3: color-mix(in oklab, var(--ink2) 65%, var(--bg));
-  --line: #2a2827;
-  /* 다크 입력/버튼 바탕은 input 30% mix */
-  --input: #2a2827;
-  --ring: #3a3837;
+  --line: #33302e;
+  --input: #3a3735;
+  --ring: #807d7b;
   --muted: #2a2827;
   --hover: color-mix(in oklab, var(--ink) 7%, transparent);
   --selected: color-mix(in oklab, var(--ink) 10%, transparent);

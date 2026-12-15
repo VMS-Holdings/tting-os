@@ -36,7 +36,7 @@ export function TabsTrigger({ className, count, children, ...p }: React.Componen
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        'tap-target inline-flex cursor-default items-center gap-1.5 font-medium whitespace-nowrap transition-colors outline-none disabled:opacity-50 [&_svg]:size-4',
+        'tap-target inline-flex cursor-default items-center gap-1.5 font-medium whitespace-nowrap transition-colors focus-visible:-outline-offset-2 disabled:opacity-50 [&_svg]:size-4',
         variant === 'underline'
           ? '-mb-px h-9 border-b-2 border-transparent text-sub text-ink2 hover:text-ink data-[state=active]:border-ink data-[state=active]:text-ink'
           : 'h-6 rounded-sm px-2.5 text-meta text-ink2 hover:text-ink data-[state=active]:bg-selected data-[state=active]:text-ink',
