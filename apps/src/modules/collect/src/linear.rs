@@ -185,6 +185,11 @@ async fn fetch_graphql(
     after: DateTime<Utc>,
 ) -> AppResult<Vec<Issue>> {
     let token = env.tokens.access_token(&acc.name, None).await?;
+    // Linear 개인 API 키는 `Bearer` 없이 보낸다. https://linear.app/developers/graphql#personal-api-keys
+    let auth = match acc.extra_str("method").as_deref() {
+        Some("api_key") => token,
+        _ => format!("Bearer {token}"),
+    };
     let mut out = Vec::new();
     let mut cursor: Option<String> = None;
     for _page in 0..20 {
@@ -195,7 +200,7 @@ async fn fetch_graphql(
             .request(
                 "POST",
                 GRAPHQL,
-                &[("Authorization".into(), format!("Bearer {token}"))],
+                &[("Authorization".into(), auth.clone())],
                 Some(Body::Json(body)),
             )
             .await?;

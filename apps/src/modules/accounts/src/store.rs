@@ -7,6 +7,7 @@ use tting_os_config::{AccountConfig, Config, EditOp, Paths};
 use tting_os_secrets::{SecretKey, SecretStore, SecretString};
 
 use crate::oauth::TokenBundle;
+use crate::providers::LoginKind;
 
 const SLUG_MAX: usize = 20;
 
@@ -38,8 +39,29 @@ pub async fn load_plain(s: &dyn SecretStore, account: &str) -> AppResult<Option<
         .filter(|v| !v.is_empty()))
 }
 
+/// 아이디 · 비밀번호 로그인의 비밀번호.
+pub async fn load_password(s: &dyn SecretStore, account: &str) -> AppResult<Option<SecretString>> {
+    Ok(s.get(&key(account, "password")?)
+        .await?
+        .filter(|v| !v.is_empty()))
+}
+
+/// 로그인 비밀을 그 종류의 자리에 둔다(API 키 = `token`, 비밀번호 = `password`).
+pub async fn save_login_secret(
+    s: &dyn SecretStore,
+    account: &str,
+    kind: LoginKind,
+    secret: &str,
+) -> AppResult<()> {
+    let slot = match kind {
+        LoginKind::ApiKey => "token",
+        LoginKind::Password => "password",
+    };
+    s.set(&key(account, slot)?, SecretString::new(secret)).await
+}
+
 pub async fn delete_account_secrets(s: &dyn SecretStore, account: &str) -> AppResult<()> {
-    for kind in ["oauth", "token"] {
+    for kind in ["oauth", "token", "password"] {
         s.delete(&key(account, kind)?).await?;
     }
     Ok(())
@@ -66,6 +88,26 @@ pub fn identity_of(a: &AccountConfig) -> (Option<String>, Option<String>) {
 
 pub fn extra(a: &AccountConfig, k: &str) -> Option<String> {
     a.extra.get(k).and_then(Yaml::as_str).map(str::to_string)
+}
+
+pub fn login_kind(a: &AccountConfig) -> Option<LoginKind> {
+    extra(a, "method").as_deref().and_then(LoginKind::parse)
+}
+
+/// 같은 로그인으로 만든 계정들(자기 포함). `login` 이 없으면 자기 하나.
+pub fn login_group(cfg: &Config, account: &str) -> Vec<String> {
+    let Some(a) = cfg.accounts.get(account) else {
+        return vec![];
+    };
+    match extra(a, "login") {
+        Some(g) => cfg
+            .accounts
+            .iter()
+            .filter(|(_, x)| extra(x, "login").as_deref() == Some(g.as_str()))
+            .map(|(n, _)| n.clone())
+            .collect(),
+        None => vec![account.to_string()],
+    }
 }
 
 fn slug(label: &str) -> String {
@@ -120,7 +162,7 @@ pub struct NewAccount<'a> {
     pub identity: &'a Identity,
 }
 
-fn identity_yaml(id: &Identity) -> Yaml {
+pub(crate) fn identity_yaml(id: &Identity) -> Yaml {
     let mut m = Mapping::new();
     m.insert("id".into(), id.id.as_str().into());
     m.insert("label".into(), id.label.as_str().into());
@@ -158,15 +200,27 @@ pub fn add_account_ops(cfg: &Config, name: &str, n: &NewAccount<'_>) -> Vec<Edit
 }
 
 pub fn remove_account(paths: &Paths, cfg: &Config, name: &str) -> AppResult<()> {
-    if !cfg.accounts.contains_key(name) {
+    remove_accounts(paths, cfg, &[name.to_string()])
+}
+
+/// 마지막 계정까지 지우면 `accounts: {}` 로 둔다(빈 키는 null 이 되어 설정을 못 읽는다).
+pub fn remove_accounts(paths: &Paths, cfg: &Config, names: &[String]) -> AppResult<()> {
+    let names: Vec<&String> = names
+        .iter()
+        .filter(|n| cfg.accounts.contains_key(n.as_str()))
+        .collect();
+    if names.is_empty() {
         return Ok(());
     }
-    let op = if cfg.accounts.len() == 1 {
-        EditOp::set(&["accounts"], Yaml::Mapping(Mapping::new()))
+    let ops = if names.len() == cfg.accounts.len() {
+        vec![EditOp::set(&["accounts"], Yaml::Mapping(Mapping::new()))]
     } else {
-        EditOp::delete(&["accounts", name])
+        names
+            .iter()
+            .map(|n| EditOp::delete(&["accounts", n.as_str()]))
+            .collect()
     };
-    tting_os_config::edit_config_file(paths, None, &[op]).map(|_| ())
+    tting_os_config::edit_config_file(paths, None, &ops).map(|_| ())
 }
 
 /// 연결한 본인을 명부 `me` 에 잇는다. 명부가 비면 `me` 를 만들고, `me` 에 그 소스 값이 없으면 채운다.

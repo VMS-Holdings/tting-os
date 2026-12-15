@@ -120,5 +120,10 @@
   "error.plugin_forbidden": "El complemento {id} no tiene permiso para eso ({reason}).",
   "error.plugin_grant_invalid": "{scope} no se puede configurar así.",
   "error.plugin_view_invalid": "Esa vista no puede ocupar el lugar de {view}.",
-  "error.plugin_no_files": "El complemento {id} no acepta archivos (necesita el permiso filesystem data)."
+  "error.plugin_no_files": "El complemento {id} no acepta archivos (necesita el permiso filesystem data).",
+  "error.login_not_supported": "{provider} no se puede conectar de esta forma.",
+  "error.login_secret_required": "Escribe la contraseña o la clave.",
+  "error.login_username_required": "Escribe el usuario.",
+  "error.login_server_invalid": "No se puede usar esta dirección de servidor: {server}",
+  "error.login_rejected": "{provider} no aceptó estos datos. Revisa el usuario, la contraseña o la clave."
 }

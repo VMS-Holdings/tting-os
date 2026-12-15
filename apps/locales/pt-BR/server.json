@@ -120,5 +120,10 @@
   "error.plugin_forbidden": "O plug-in {id} não tem permissão para isso ({reason}).",
   "error.plugin_grant_invalid": "{scope} não pode ser definido assim.",
   "error.plugin_view_invalid": "Essa visualização não pode substituir {view}.",
-  "error.plugin_no_files": "O plugin {id} não aceita arquivos (precisa da permissão filesystem data)."
+  "error.plugin_no_files": "O plugin {id} não aceita arquivos (precisa da permissão filesystem data).",
+  "error.login_not_supported": "Não é possível conectar {provider} dessa forma.",
+  "error.login_secret_required": "Digite a senha ou a chave.",
+  "error.login_username_required": "Digite o usuário.",
+  "error.login_server_invalid": "Não é possível usar este endereço de servidor: {server}",
+  "error.login_rejected": "{provider} não aceitou esses dados. Confira o usuário, a senha ou a chave."
 }

@@ -21,7 +21,7 @@ import {
 } from '@tting-os/ui'
 import { MoreHorizontal, Plus } from 'lucide-react'
 import { fixtureMode, openUrl } from '../../api'
-import type { ConnectedAccount, ConnectionProvider, ConnectOutcome } from '../../api-types'
+import type { ConnectedAccount, ConnectionProvider, ConnectOutcome, LoginKind } from '../../api-types'
 import { tKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { SettingsPage, SettingsRow, SettingsSection } from './parts'
@@ -30,6 +30,9 @@ import { useSetter } from './useSettings'
 const MCP_URL_EXAMPLE = 'https://mcp.example.com/mcp'
 
 type Device = Extract<ConnectOutcome, { kind: 'device' }>
+type LoginTarget = { provider: ConnectionProvider; kind: LoginKind; account?: ConnectedAccount }
+
+const isLogin = (a: ConnectedAccount) => a.method === 'password' || a.method === 'api_key'
 
 export function ConnectionsPage() {
   const t = useT()
@@ -39,6 +42,7 @@ export function ConnectionsPage() {
   const [custom, setCustom] = React.useState(false)
   const [device, setDevice] = React.useState<Device | null>(null)
   const [del, setDel] = React.useState<ConnectedAccount | null>(null)
+  const [login, setLogin] = React.useState<LoginTarget | null>(null)
   const data = list.data
 
   const handle = async (o: ConnectOutcome | undefined, p?: ConnectionProvider) => {
@@ -52,6 +56,8 @@ export function ConnectionsPage() {
     } else if (o.options[0] === 'my_app' && p) {
       setMyApp(p)
       toast(t('settings.connections.needs_my_app', { provider: tKey(p.name_key) }), { level: 'info' })
+    } else if (p?.logins.some((l) => l.kind === 'api_key')) {
+      setLogin({ provider: p, kind: 'api_key' })
     } else {
       toast(t('settings.connections.api_key_only', { provider: p ? tKey(p.name_key) : o.provider }), { level: 'warn' })
     }
@@ -63,6 +69,7 @@ export function ConnectionsPage() {
 
   const reconnect = async (a: ConnectedAccount) => {
     const p = data?.providers.find((x) => x.id === a.provider)
+    if (p && isLogin(a)) return setLogin({ provider: p, kind: a.method === 'password' ? 'password' : 'api_key', account: a })
     if (p) return connect(p, a.name)
     if (a.mcp_url) return handle(await act('accounts.add_custom_mcp', { url: a.mcp_url }))
   }
@@ -93,9 +100,11 @@ export function ConnectionsPage() {
           <React.Fragment key={p.id}>
             <SettingsRow label={tKey(p.name_key)} hint={tKey(`settings.connections.desc.${p.id}`)}>
               <ConnectedState accounts={p.accounts} />
-              <Button size="sm" variant="secondary" onClick={() => void connect(p)}>
-                {p.accounts.length ? t('settings.connections.add_account') : t('settings.connections.connect')}
-              </Button>
+              {p.oauth ? (
+                <Button size="sm" variant="secondary" onClick={() => void connect(p)}>
+                  {p.accounts.length ? t('settings.connections.add_account') : t('settings.connections.connect')}
+                </Button>
+              ) : null}
               <Menu>
                 <MenuTrigger asChild>
                   <IconButton label={t('common.menu')} noTooltip>
@@ -103,7 +112,12 @@ export function ConnectionsPage() {
                   </IconButton>
                 </MenuTrigger>
                 <MenuContent>
-                  <MenuItem onSelect={() => setMyApp(p)}>{t('settings.connections.my_app')}</MenuItem>
+                  {p.oauth ? <MenuItem onSelect={() => setMyApp(p)}>{t('settings.connections.my_app')}</MenuItem> : null}
+                  {p.logins.map((l) => (
+                    <MenuItem key={l.kind} onSelect={() => setLogin({ provider: p, kind: l.kind })}>
+                      {l.kind === 'password' ? t('settings.connections.login_password') : t('settings.connections.api_key')}
+                    </MenuItem>
+                  ))}
                 </MenuContent>
               </Menu>
             </SettingsRow>
@@ -131,6 +145,7 @@ export function ConnectionsPage() {
         </SettingsRow>
       </SettingsSection>
 
+      {login ? <LoginDialog target={login} onClose={() => setLogin(null)} onSaved={list.reload} /> : null}
       {myApp ? <MyAppDialog provider={myApp} redirectUri={data?.redirect_uri ?? ''} onClose={() => setMyApp(null)} onSaved={() => void connect(myApp)} /> : null}
       {custom ? (
         <CustomDialog
@@ -200,12 +215,14 @@ function AccountRow({
         <Dot tone={stale ? 'warn' : 'ok'} />
         <span className="truncate text-body text-ink">{a.identity ?? a.name}</span>
         <span className="truncate font-mono text-meta text-ink2">{a.name}</span>
+        {a.method === 'password' ? <Badge tone="outline">{t('settings.connections.login_password')}</Badge> : null}
+        {a.method === 'api_key' ? <Badge tone="outline">{t('settings.connections.api_key')}</Badge> : null}
         {stale ? <Badge tone="warn">{tKey(`settings.connections.status_${a.status}`)}</Badge> : null}
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {stale ? (
           <Button size="sm" variant="accent" onClick={onReconnect}>
-            {t('settings.connections.reconnect')}
+            {isLogin(a) ? t('settings.connections.change_login') : t('settings.connections.reconnect')}
           </Button>
         ) : null}
         <label className="flex items-center gap-2 text-meta text-ink2" htmlFor={`write-${a.name}`}>
@@ -219,7 +236,7 @@ function AccountRow({
             </IconButton>
           </MenuTrigger>
           <MenuContent>
-            <MenuItem onSelect={onReconnect}>{t('settings.connections.reconnect')}</MenuItem>
+            <MenuItem onSelect={onReconnect}>{isLogin(a) ? t('settings.connections.change_login') : t('settings.connections.reconnect')}</MenuItem>
             <MenuSeparator />
             <MenuItem danger onSelect={onRemove}>
               {t('settings.connections.remove')}
@@ -269,6 +286,79 @@ function MyAppDialog({ provider: p, redirectUri, onClose, onSaved }: { provider:
           >
             <Input id="my-app-secret" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />
           </Field>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function LoginDialog({ target, onClose, onSaved }: { target: LoginTarget; onClose: () => void; onSaved: () => void }) {
+  const t = useT()
+  const { provider: p, kind, account } = target
+  const spec = p.logins.find((l) => l.kind === kind)
+  const [username, setUsername] = React.useState(account?.username ?? '')
+  const [secret, setSecret] = React.useState('')
+  const [server, setServer] = React.useState(account?.server ?? '')
+  const [busy, setBusy] = React.useState(false)
+  const password = kind === 'password'
+  const ready = !!secret.trim() && (!password || !!username.trim())
+  const name = tKey(p.name_key)
+  const save = async () => {
+    setBusy(true)
+    const r = await act('accounts.set_login', {
+      provider: p.id,
+      kind,
+      secret,
+      ...(password ? { username: username.trim() } : {}),
+      ...(spec?.custom_server && server.trim() ? { server: server.trim() } : {}),
+      ...(account ? { account: account.name } : {}),
+    })
+    setBusy(false)
+    if (!r) return
+    toast(t('settings.connections.login_saved', { provider: name, identity: r.identity }), { level: 'ok' })
+    onClose()
+    onSaved()
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        title={password ? t('settings.connections.login_title_password', { provider: name }) : t('settings.connections.login_title_api_key', { provider: name })}
+        description={t('settings.connections.login_hint')}
+        closeLabel={t('common.close')}
+        width="sm"
+        footer={
+          <>
+            <Button onClick={onClose}>{t('common.cancel')}</Button>
+            <Button variant="primary" disabled={busy || !ready} onClick={() => void save()}>
+              {t('settings.connections.login_save')}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          {password ? (
+            <Field label={t('settings.connections.username')} htmlFor="login-username">
+              <Input id="login-username" autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value)} />
+            </Field>
+          ) : null}
+          <Field
+            label={password ? t('settings.connections.password') : t('settings.connections.api_key')}
+            htmlFor="login-secret"
+            hint={account ? t('settings.connections.secret_set') : undefined}
+          >
+            <Input id="login-secret" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />
+          </Field>
+          {spec?.custom_server ? (
+            <Field label={t('settings.connections.server')} htmlFor="login-server" hint={t('settings.connections.server_hint')}>
+              <Input
+                id="login-server"
+                autoComplete="off"
+                value={server}
+                onChange={(e) => setServer(e.target.value)}
+                placeholder={spec.endpoints.map((e) => e.server).filter(Boolean).join(' · ')}
+              />
+            </Field>
+          ) : null}
         </div>
       </DialogContent>
     </Dialog>

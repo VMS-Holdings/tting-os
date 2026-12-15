@@ -584,19 +584,31 @@ export type WatchdogState = 'healthy' | 'recovering' | 'down'
 
 // 계정 연결 (05). 토큰은 화면에 오지 않는다.
 export type ConnectMethod = 'preregistered' | 'cimd' | 'dcr' | 'tting_shared' | 'device' | 'my_app' | 'api_key'
+/** OAuth 와 따로 붙는 길 */
+export type LoginKind = 'password' | 'api_key'
 type AccountStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing'
 
 export interface ConnectedAccount {
   name: string
   provider: string
   source: string | null
-  method: ConnectMethod | null
+  method: ConnectMethod | LoginKind | null
   mcp_url: string | null
   vault: string | null
   identity: string | null
   status: AccountStatus
   write: boolean
   expires_at: string | null
+  username: string | null
+  server: string | null
+  /** 같은 로그인으로 만든 계정 묶음 */
+  login: string | null
+}
+
+export interface ProviderLogin {
+  kind: LoginKind
+  endpoints: { source: string; server: string | null }[]
+  custom_server: boolean
 }
 
 export interface ConnectionProvider {
@@ -605,6 +617,8 @@ export interface ConnectionProvider {
   mcp_url: string
   source: string | null
   tting_shared: boolean
+  oauth: boolean
+  logins: ProviderLogin[]
   my_app: { client_id: string; secret_set: boolean } | null
   accounts: ConnectedAccount[]
 }
