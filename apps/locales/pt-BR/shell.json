@@ -122,5 +122,6 @@
   "sc_folder_up": "Subir uma pasta",
   "sc_folder_rename": "Renomear a pasta",
   "sc_folder_archive": "Arquivar (a tarefa é concluída)",
-  "nav_chats": "Chats gerais"
+  "nav_chats": "Chats gerais",
+  "quick_kept": "As conversas iniciadas aqui ficam em {screen}."
 }

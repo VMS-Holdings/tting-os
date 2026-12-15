@@ -36,6 +36,7 @@ pub struct Config {
     pub watch: WatchSettings,
     /// 알림 종류마다 앱 알림 · OS 알림, 방해 금지 시간
     pub notifications: NotificationSettings,
+    pub shortcuts: ShortcutSettings,
     pub runs: RunSettings,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
@@ -56,6 +57,14 @@ impl Config {
 
     pub fn autostart(&self) -> bool {
         self.autostart.unwrap_or(true)
+    }
+
+    /// 빠른 대화를 여는 전역 단축키. 빈 글이면 끈 것이다.
+    pub fn quick_chat_shortcut(&self) -> &str {
+        self.shortcuts
+            .quick_chat
+            .as_deref()
+            .map_or(tting_os_platform::QUICK_CHAT_SHORTCUT, str::trim)
     }
 
     pub fn me(&self) -> Option<&Person> {
@@ -337,6 +346,12 @@ impl Default for CommunitySettings {
             min_size: 3,
         }
     }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShortcutSettings {
+    pub quick_chat: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

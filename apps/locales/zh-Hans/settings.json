@@ -17,7 +17,7 @@
   "theme.dark": "深色",
   "appearance.language": "语言",
   "appearance.language_hint": "立即生效，无需重启。",
-  "general.description": "启动方式和数据存放位置。",
+  "general.description": "启动方式、快速聊天快捷键和数据存放位置。",
   "general.autostart": "登录时打开",
   "general.autostart_hint": "登录后让 tting-os 在托盘中持续运行。",
   "general.data_folder": "数据文件夹",
@@ -267,5 +267,11 @@
   "workspace.delete_title": "删除 workspace {name}？",
   "workspace.created": "已创建 workspace {name}",
   "workspace.renamed": "workspace 已重命名为 {name}",
-  "workspace.deleted": "已删除 workspace {name}"
+  "workspace.deleted": "已删除 workspace {name}",
+  "general.quick_chat": "快速聊天快捷键",
+  "general.quick_chat_hint": "在任何应用中打开快速聊天。这些对话会保留在「{screen}」中。",
+  "general.quick_chat_failed": "无法设置 {keys}。可能有其他应用正在使用，请换一个快捷键。",
+  "general.quick_chat_change": "更改快速聊天快捷键",
+  "general.quick_chat_press": "请按下新的快捷键",
+  "general.quick_chat_shared": "在 macOS 上，如果其他应用使用相同的快捷键，两个都会打开。请在这里更改或关闭。"
 }

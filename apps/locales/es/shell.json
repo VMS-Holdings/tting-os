@@ -122,5 +122,6 @@
   "sc_folder_up": "Subir una carpeta",
   "sc_folder_rename": "Cambiar el nombre de la carpeta",
   "sc_folder_archive": "Archivar (la tarea se termina)",
-  "nav_chats": "Chats generales"
+  "nav_chats": "Chats generales",
+  "quick_kept": "Los chats que empieces aquí quedan en {screen}."
 }

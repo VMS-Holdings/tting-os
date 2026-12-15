@@ -122,5 +122,6 @@
   "sc_folder_up": "Remonter d'un dossier",
   "sc_folder_rename": "Renommer le dossier",
   "sc_folder_archive": "Archiver (la tâche est terminée)",
-  "nav_chats": "Discussions générales"
+  "nav_chats": "Discussions générales",
+  "quick_kept": "Les discussions commencées ici restent dans {screen}."
 }
