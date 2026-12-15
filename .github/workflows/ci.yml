@@ -103,8 +103,12 @@ jobs:
 
   # 정식 묶음(vite build)을 WebKit 으로 열어 셸 ↔ 보기 칸 postMessage 왕복을 본다 (TNG-5285).
   e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: apps
@@ -120,4 +124,4 @@ jobs:
           cache-dependency-path: apps/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @tting-os/desktop exec playwright install webkit
-      - run: pnpm --filter @tting-os/desktop e2e
+      - run: pnpm --filter @tting-os/desktop e2e --shard ${{ matrix.shard }}/2
