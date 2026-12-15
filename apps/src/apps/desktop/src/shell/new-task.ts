@@ -8,8 +8,9 @@ export const titleOf = (text: string): string => (text.split('\n').find((l) => l
 
 const engineOf = (model: string) => (model.startsWith('agy:') ? 'agy' : 'claude')
 
-/** 그 모델의 CLI 가 설치돼 있고 로그인한 주 계정이 있다 (「시작하기」의 모델 확인과 같은 기준) */
+/** 그 모델의 CLI 가 설치돼 있고 로그인했다. agy 는 계정 사본이 없으면 로그인했는지 알 수 없어 설치만 본다 */
 export function modelReady(providers: Provider[] | undefined, model: string | null): boolean {
-  const p = model ? providers?.find((x) => x.id === engineOf(model)) : undefined
-  return !!p && p.installed !== false && !!p.primary
+  const id = model ? engineOf(model) : null
+  const p = providers?.find((x) => x.id === id)
+  return !!p && p.installed !== false && (id === 'agy' || !!p.primary)
 }

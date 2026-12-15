@@ -26,6 +26,7 @@ export function KanbanColumn({
   children,
   footer,
   empty,
+  underFloat,
   className,
 }: {
   title: React.ReactNode
@@ -38,6 +39,8 @@ export function KanbanColumn({
   footer?: React.ReactNode
   /** 비었을 때 문구 */
   empty?: React.ReactNode
+  /** 칸 아래쪽 위에 떠 있는 입력이 있다: 카드가 그 뒤로 스크롤되고 마지막 카드는 위로 올라온다 */
+  underFloat?: boolean
   className?: string
 }) {
   const [over, setOver] = React.useState(false)
@@ -74,7 +77,7 @@ export function KanbanColumn({
         <div className="flex-1" />
         {actions}
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-1.5 pb-1.5">
+      <div className={cn('flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-1.5', underFloat ? 'pb-float-clear' : 'pb-1.5')}>
         {hasChildren ? children : empty ? <div className="px-1.5 py-3 text-meta text-ink2">{empty}</div> : null}
       </div>
       {footer ? <div className="shrink-0 px-1.5 pb-1.5">{footer}</div> : null}

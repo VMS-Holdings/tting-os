@@ -124,7 +124,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
     return (
       <div className="flex h-full min-h-0 flex-col">
         {bar}
-        <div className={cn('grid min-h-0 flex-1 gap-2 px-6 pt-4 pb-float-clear', tab === 'all' ? 'grid-cols-5' : 'max-w-page-read grid-cols-1')}>
+        <div className={cn('grid min-h-0 flex-1 gap-2 px-6 py-4', tab === 'all' ? 'grid-cols-5' : 'max-w-page-read grid-cols-1')}>
           {(tab === 'all' ? BOARD_COLUMNS : [tab]).map((col) => {
             const list = shown.filter((i) => i.status === col)
             return (
@@ -134,6 +134,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
                 count={list.length}
                 onDropRef={merge.on ? undefined : onDrop(col)}
                 empty={tr('tasks.column_empty')}
+                underFloat
                 className={tab === 'all' ? undefined : 'col-span-2'}
               >
                 {list.map((it) => (
