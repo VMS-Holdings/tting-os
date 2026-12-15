@@ -120,5 +120,10 @@
   "error.plugin_forbidden": "{id} プラグインにはその操作が許可されていません({reason})。",
   "error.plugin_grant_invalid": "{scope} はその値にできません。",
   "error.plugin_view_invalid": "その表示は {view} の代わりにできません。",
-  "error.plugin_no_files": "{id} プラグインはファイルを受け取りません(filesystem data 権限が必要です)。"
+  "error.plugin_no_files": "{id} プラグインはファイルを受け取りません(filesystem data 権限が必要です)。",
+  "error.login_not_supported": "{provider} はこの方法では接続できません。",
+  "error.login_secret_required": "パスワードまたはキーを入力してください。",
+  "error.login_username_required": "ID を入力してください。",
+  "error.login_server_invalid": "このサーバーアドレスは使えません: {server}",
+  "error.login_rejected": "{provider} がこの値を受け付けませんでした。ID・パスワードまたはキーを確認してください。"
 }

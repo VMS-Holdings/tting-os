@@ -120,5 +120,10 @@
   "error.plugin_forbidden": "The {id} plugin is not allowed to do that ({reason}).",
   "error.plugin_grant_invalid": "{scope} cannot be set that way.",
   "error.plugin_view_invalid": "That view cannot take the place of {view}.",
-  "error.plugin_no_files": "The {id} plugin does not take files (it needs filesystem data)."
+  "error.plugin_no_files": "The {id} plugin does not take files (it needs filesystem data).",
+  "error.login_not_supported": "{provider} cannot be connected this way.",
+  "error.login_secret_required": "Enter the password or key.",
+  "error.login_username_required": "Enter the username.",
+  "error.login_server_invalid": "This server address cannot be used: {server}",
+  "error.login_rejected": "{provider} did not accept these values. Check the username, password or key."
 }

@@ -618,6 +618,7 @@ async fn device_flow_polls_until_granted() {
         write_scopes: &[],
         identity_tools: &[("whoami", "{}")],
         workspace_tool: None,
+        logins: &[],
     };
     let t = Target {
         mcp_url: format!("{}/mcp", f.base()),

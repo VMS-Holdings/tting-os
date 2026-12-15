@@ -47,11 +47,77 @@ pub struct DeviceFlow {
     pub token_endpoint: &'static str,
 }
 
+/// OAuth 와 따로 붙는 길. 설정 `accounts.<계정>.method` 에 이 이름이 들어간다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LoginKind {
+    /// 아이디 + 비밀번호(앱 비밀번호 포함). 키 저장소 `accounts/<계정>/password`
+    Password,
+    /// 키 저장소 `accounts/<계정>/token`
+    ApiKey,
+}
+
+impl LoginKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LoginKind::Password => "password",
+            LoginKind::ApiKey => "api_key",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        [LoginKind::Password, LoginKind::ApiKey]
+            .into_iter()
+            .find(|k| k.as_str() == s)
+    }
+}
+
+/// 로그인 하나로 만드는 계정 하나: 수집 소스와 그 서버 기본 주소.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct LoginEndpoint {
+    pub source: &'static str,
+    pub server: Option<&'static str>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Login {
+    pub kind: LoginKind,
+    pub endpoints: &'static [LoginEndpoint],
+    /// 사용자가 서버 주소를 넣거나 바꿀 수 있다.
+    pub custom_server: bool,
+}
+
+/// 소스 하나를 API 키 하나로 받는 길.
+const fn api_key_login(endpoints: &'static [LoginEndpoint]) -> Login {
+    Login {
+        kind: LoginKind::ApiKey,
+        endpoints,
+        custom_server: false,
+    }
+}
+
+const NOTION_LOGINS: &[Login] = &[api_key_login(&[LoginEndpoint {
+    source: "notion",
+    server: None,
+}])];
+const LINEAR_LOGINS: &[Login] = &[api_key_login(&[LoginEndpoint {
+    source: "linear",
+    server: None,
+}])];
+const GITHUB_LOGINS: &[Login] = &[api_key_login(&[LoginEndpoint {
+    source: "github",
+    server: None,
+}])];
+const SLACK_LOGINS: &[Login] = &[api_key_login(&[LoginEndpoint {
+    source: "slack",
+    server: None,
+}])];
+
 #[derive(Debug)]
 pub struct Provider {
     pub id: &'static str,
     pub name_key: &'static str,
-    /// Streamable HTTP
+    /// Streamable HTTP. 비면 OAuth 연결이 없다.
     pub mcp_url: &'static str,
     /// 수집 소스 (없으면 도구 전용)
     pub source: Option<&'static str>,
@@ -65,6 +131,18 @@ pub struct Provider {
     pub identity_tools: &'static [(&'static str, &'static str)],
     /// 사용자 확인 결과에 워크스페이스가 없을 때 이름을 읽는 도구.
     pub workspace_tool: Option<&'static str>,
+    /// OAuth 와 따로 아이디 · 비밀번호나 API 키로 붙는 길.
+    pub logins: &'static [Login],
+}
+
+impl Provider {
+    pub fn login(&self, kind: LoginKind) -> Option<&'static Login> {
+        self.logins.iter().find(|l| l.kind == kind)
+    }
+
+    pub fn oauth(&self) -> bool {
+        !self.mcp_url.is_empty()
+    }
 }
 
 pub const CUSTOM: &str = "custom";
@@ -83,6 +161,7 @@ pub const PROVIDERS: [Provider; 6] = [
         write_scopes: &[],
         identity_tools: &[("notion-get-self", "{}"), ("get-self", "{}")],
         workspace_tool: None,
+        logins: NOTION_LOGINS,
     },
     Provider {
         id: "linear",
@@ -96,6 +175,7 @@ pub const PROVIDERS: [Provider; 6] = [
         write_scopes: &["write"],
         identity_tools: &[("whoami", "{}"), ("get_user", r#"{"query":"me"}"#)],
         workspace_tool: Some("get_workspace"),
+        logins: LINEAR_LOGINS,
     },
     Provider {
         id: "atlassian",
@@ -109,6 +189,7 @@ pub const PROVIDERS: [Provider; 6] = [
         write_scopes: &[],
         identity_tools: &[("atlassianUserInfo", "{}")],
         workspace_tool: None,
+        logins: &[],
     },
     Provider {
         id: "github",
@@ -126,6 +207,7 @@ pub const PROVIDERS: [Provider; 6] = [
         write_scopes: &[],
         identity_tools: &[("get_me", "{}")],
         workspace_tool: None,
+        logins: GITHUB_LOGINS,
     },
     Provider {
         id: "slack",
@@ -139,6 +221,7 @@ pub const PROVIDERS: [Provider; 6] = [
         write_scopes: &[],
         identity_tools: &[("slack_read_user_profile", "{}")],
         workspace_tool: None,
+        logins: SLACK_LOGINS,
     },
     Provider {
         id: "google",
@@ -152,6 +235,7 @@ pub const PROVIDERS: [Provider; 6] = [
         write_scopes: &[],
         identity_tools: &[],
         workspace_tool: None,
+        logins: &[],
     },
 ];
 
@@ -168,6 +252,7 @@ pub const TTING: Provider = Provider {
     write_scopes: &[],
     identity_tools: &[("whoami", "{}")],
     workspace_tool: None,
+    logins: &[],
 };
 
 pub fn provider(id: &str) -> AppResult<&'static Provider> {

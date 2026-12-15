@@ -136,8 +136,8 @@ interface Methods {
   'accounts.list': [{}, T.AccountsList]
   'accounts.connect': [{ provider: string; method?: T.ConnectMethod; vault?: string; account?: string }, T.ConnectOutcome]
   'accounts.add_custom_mcp': [{ url: string; method?: T.ConnectMethod; vault?: string }, T.ConnectOutcome]
-  'accounts.remove': [{ account: string }, { account: string; removed: boolean; revoked: boolean }]
-  'accounts.set_write': [{ account: string; enabled: boolean }, T.ConnectOutcome | { account: string; write: false }]
+  'accounts.remove': [{ account: string }, { account: string; removed: boolean; revoked: boolean; accounts: string[] }]
+  'accounts.set_write': [{ account: string; enabled: boolean }, T.ConnectOutcome | { account: string; write: boolean }]
   'tting.status': [{}, T.TtingStatus]
   'tting.sign_in': [{}, T.ConnectOutcome]
   'tting.sign_out': [{}, { signed_in: false }]
@@ -147,6 +147,10 @@ interface Methods {
   'market.run': [{ sku_id: string; workflow_id?: string; confirm: boolean }, T.MarketRunOutcome]
   'market.runs': [{ limit?: number }, { items: T.MarketRun[] }]
   'accounts.set_my_app': [{ provider: string; client_id: string; secret?: string }, { provider: string; client_id: string; secret_set: boolean }]
+  'accounts.set_login': [
+    { provider: string; kind: T.LoginKind; username?: string; secret: string; server?: string; vault?: string; account?: string },
+    { accounts: string[]; identity: string },
+  ]
   'plugins.list': [{}, { items: T.PluginItem[]; dev: boolean }]
   'plugins.catalog': [{ refresh?: boolean }, T.PluginCatalog]
   'plugins.install': [{ id: string; version?: string; consent?: string }, T.PluginInstallResult]

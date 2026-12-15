@@ -5,6 +5,7 @@ pub mod client;
 pub mod clients;
 pub mod discover;
 pub mod flow;
+pub mod login;
 pub mod oauth;
 pub mod providers;
 pub mod refresher;
@@ -21,6 +22,7 @@ use axum::routing::get;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
+use tting_os_config::EditOp;
 use tting_os_i18n::Vars;
 use tting_os_mcp::{Http, LiveHttp};
 use tting_os_runtime::Ctx;
@@ -29,7 +31,7 @@ use tting_os_server_kit::{AgentClient, NoArgs, NoticeLevel, Rpc};
 
 use crate::clients::{ClientCache, MemoryClientCache, SqliteClientCache};
 use crate::flow::{CallbackQuery, Connected, Env, Flows, Outcome, Request, Target};
-use crate::providers::{CUSTOM, CUSTOM_NAME_KEY, Method, PROVIDERS};
+use crate::providers::{CUSTOM, CUSTOM_NAME_KEY, Login, Method, PROVIDERS};
 use crate::refresher::{Deps, Issued, Refresher};
 
 const KICK_TIMEOUT: Duration = Duration::from_secs(5);
@@ -199,7 +201,24 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "accounts.set_my_app", |c, a: MyAppArgs| async move {
         set_my_app(&c, a).await
     });
+    r.handle(
+        &ctx,
+        "accounts.set_login",
+        |c, a: login::LoginArgs| async move { set_login(&c, a).await },
+    );
     r
+}
+
+async fn set_login(ctx: &Arc<Ctx>, a: login::LoginArgs) -> AppResult<Value> {
+    let provider = a.provider.clone();
+    let saved = login::save(&env(ctx), a).await?;
+    ctx.reload_config()?;
+    ctx.events.changed("accounts");
+    tracing::info!(provider = %provider, accounts = ?saved.accounts, "login saved");
+    for src in saved.sources {
+        tokio::spawn(collect_now(ctx.clone(), src));
+    }
+    Ok(json!({"accounts": saved.accounts, "identity": saved.identity.label}))
 }
 
 pub fn internal_rpc(ctx: Arc<Ctx>) -> Rpc {
@@ -361,6 +380,11 @@ struct AccountRow {
     status: &'static str,
     write: bool,
     expires_at: Option<String>,
+    /// 아이디 · 비밀번호 로그인의 아이디
+    username: Option<String>,
+    server: Option<String>,
+    /// 같은 로그인으로 만든 계정 묶음
+    login: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -370,6 +394,8 @@ struct ProviderRow {
     mcp_url: &'static str,
     source: Option<&'static str>,
     tting_shared: bool,
+    oauth: bool,
+    logins: &'static [Login],
     my_app: Option<MyAppRow>,
     accounts: Vec<AccountRow>,
 }
@@ -388,9 +414,13 @@ async fn list(ctx: &Arc<Ctx>) -> AppResult<Value> {
         let provider = store::extra(a, "provider").unwrap_or_else(|| a.source.clone());
         let bundle = store::load_bundle(ctx.secrets.as_ref(), name).await?;
         let plain = bundle.is_none()
-            && store::load_plain(ctx.secrets.as_ref(), name)
-                .await?
-                .is_some();
+            && match store::login_kind(a) {
+                Some(providers::LoginKind::Password) => {
+                    store::load_password(ctx.secrets.as_ref(), name).await?
+                }
+                _ => store::load_plain(ctx.secrets.as_ref(), name).await?,
+            }
+            .is_some();
         let status = match &bundle {
             Some(b) if b.needs_reauth => "needs_reauth",
             Some(b) if b.refresh_token.is_none() && b.expiring_within(chrono::Duration::zero()) => {
@@ -409,8 +439,12 @@ async fn list(ctx: &Arc<Ctx>) -> AppResult<Value> {
             vault: a.vault.clone(),
             identity: store::identity_of(a).1.filter(|l| !l.is_empty()),
             status,
-            write: bundle.as_ref().is_some_and(|b| b.write),
+            write: bundle.as_ref().is_some_and(|b| b.write)
+                || a.extra.get("write").and_then(serde_yaml::Value::as_bool) == Some(true),
             expires_at: bundle.and_then(|b| b.expires_at),
+            username: store::extra(a, "username"),
+            server: store::extra(a, "server"),
+            login: store::extra(a, "login"),
         });
     }
     let mut providers = Vec::new();
@@ -434,6 +468,8 @@ async fn list(ctx: &Arc<Ctx>) -> AppResult<Value> {
             mcp_url: p.mcp_url,
             source: p.source,
             tting_shared: p.tting_shared && cfg.tting.shared_oauth && flow::TTING_SHARED_AVAILABLE,
+            oauth: p.oauth(),
+            logins: p.logins,
             my_app,
             accounts: mine,
         });
@@ -460,11 +496,17 @@ pub async fn remove(ctx: &Arc<Ctx>, account: &str) -> AppResult<Value> {
             client_cache(ctx).delete_client(&b.client_id).await?;
         }
     }
-    store::delete_account_secrets(ctx.secrets.as_ref(), account).await?;
-    store::remove_account(&ctx.paths, &cfg, account)?;
+    let mut names = store::login_group(&cfg, account);
+    if names.is_empty() {
+        names.push(account.to_string());
+    }
+    for n in &names {
+        store::delete_account_secrets(ctx.secrets.as_ref(), n).await?;
+    }
+    store::remove_accounts(&ctx.paths, &cfg, &names)?;
     ctx.reload_config()?;
     ctx.events.changed("accounts");
-    Ok(json!({"account": account, "removed": true, "revoked": revoked}))
+    Ok(json!({"account": account, "removed": true, "revoked": revoked, "accounts": names}))
 }
 
 /// 다른 계정도 같은 DCR 클라이언트를 쓰는가.
@@ -483,6 +525,16 @@ async fn client_shared(ctx: &Ctx, account: &str, client_id: &str) -> bool {
 async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Value> {
     let cfg = ctx.config();
     let a = store::require_account(&cfg, account)?;
+    if store::login_kind(a).is_some() {
+        let ops: Vec<EditOp> = store::login_group(&cfg, account)
+            .iter()
+            .map(|n| EditOp::set(&["accounts", n.as_str(), "write"], enabled))
+            .collect();
+        tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
+        ctx.reload_config()?;
+        ctx.events.changed("accounts");
+        return Ok(json!({"account": account, "write": enabled}));
+    }
     if !enabled {
         if let Some(mut b) = store::load_bundle(ctx.secrets.as_ref(), account).await? {
             b.write = false;

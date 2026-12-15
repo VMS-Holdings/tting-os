@@ -1,18 +1,22 @@
 // 고정 자료: 계정 연결 (05). 연결은 브라우저 대신 바로 계정을 하나 더한다.
 import { emitLocal } from '../api'
-import type { AccountsList, ConnectedAccount, ConnectionProvider } from '../api-types'
+import type { AccountsList, ConnectedAccount, ConnectionProvider, ProviderLogin } from '../api-types'
 import { FixtureError, type Handlers } from './types'
 
 /** tting 공용 연결 서버는 아직 없다 (서버와 같음) */
 const SHARED_AVAILABLE = false
 const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'accounts' } }), 0)
 
-const provider = (id: string, mcp_url: string, source: string | null, tting_shared = false): ConnectionProvider => ({
+const apiKey = (source: string): ProviderLogin[] => [{ kind: 'api_key', endpoints: [{ source, server: null }], custom_server: false }]
+
+const provider = (id: string, mcp_url: string, source: string | null, tting_shared = false, logins: ProviderLogin[] = []): ConnectionProvider => ({
   id,
   name_key: `server.provider.${id}`,
   mcp_url,
   source,
   tting_shared: tting_shared && SHARED_AVAILABLE,
+  oauth: mcp_url !== '',
+  logins,
   my_app: null,
   accounts: [],
 })
@@ -28,19 +32,23 @@ const account = (p: ConnectionProvider, name: string, identity: string, extra: P
   status: 'connected',
   write: false,
   expires_at: '2099-01-01T00:00:00Z',
+  username: null,
+  server: null,
+  login: null,
   ...extra,
 })
 
 const PROVIDERS: ConnectionProvider[] = [
-  provider('notion', 'https://mcp.notion.com/mcp', 'notion'),
-  provider('linear', 'https://mcp.linear.app/mcp', 'linear'),
+  provider('notion', 'https://mcp.notion.com/mcp', 'notion', false, apiKey('notion')),
+  provider('linear', 'https://mcp.linear.app/mcp', 'linear', false, apiKey('linear')),
   provider('atlassian', 'https://mcp.atlassian.com/v1/mcp', 'jira'),
-  provider('github', 'https://api.githubcopilot.com/mcp/', 'github'),
-  provider('slack', 'https://mcp.slack.com/mcp', 'slack', true),
+  provider('github', 'https://api.githubcopilot.com/mcp/', 'github', false, apiKey('github')),
+  provider('slack', 'https://mcp.slack.com/mcp', 'slack', true, apiKey('slack')),
   provider('google', 'https://mcp.googleapis.com/mcp', null, true),
 ]
 PROVIDERS[0]!.accounts.push(account(PROVIDERS[0]!, 'default_notion', 'Acme · alex@acme.test'))
 PROVIDERS[1]!.accounts.push(account(PROVIDERS[1]!, 'default_linear', 'Acme · alex@acme.test', { status: 'needs_reauth', write: true }))
+PROVIDERS[3]!.accounts.push(account(PROVIDERS[3]!, 'default_github', 'alex', { method: 'api_key', mcp_url: null, expires_at: null }))
 
 const STATE: AccountsList = {
   providers: PROVIDERS,
@@ -76,17 +84,38 @@ export default {
     return { kind: 'browser', url: `https://${host}/authorize`, method: 'dcr' }
   },
   'accounts.remove': ({ account: name }) => {
-    find(name)
-    for (const p of STATE.providers) p.accounts = p.accounts.filter((a) => a.name !== name)
-    STATE.custom.accounts = STATE.custom.accounts.filter((a) => a.name !== name)
+    const a = find(name)
+    const names = a.login ? all().filter((x) => x.login === a.login).map((x) => x.name) : [name]
+    for (const p of STATE.providers) p.accounts = p.accounts.filter((x) => !names.includes(x.name))
+    STATE.custom.accounts = STATE.custom.accounts.filter((x) => !names.includes(x.name))
     changed()
-    return { account: name, removed: true, revoked: true }
+    return { account: name, removed: true, revoked: a.method !== 'api_key' && a.method !== 'password', accounts: names }
   },
   'accounts.set_write': ({ account: name, enabled }) => {
     const a = find(name)
     a.write = enabled
     changed()
-    return enabled ? { kind: 'browser', url: `${a.mcp_url ?? ''}/authorize`, method: a.method ?? 'dcr' } : { account: name, write: false }
+    if (a.method === 'api_key' || a.method === 'password' || !enabled) return { account: name, write: enabled }
+    return { kind: 'browser', url: `${a.mcp_url ?? ''}/authorize`, method: a.method ?? 'dcr' }
+  },
+  'accounts.set_login': ({ provider: id, kind, username, secret, server, account: existing }) => {
+    const p = STATE.providers.find((x) => x.id === id)
+    const login = p?.logins.find((l) => l.kind === kind)
+    if (!p || !login) throw new FixtureError('invalid', `${id}: ${kind} not supported`)
+    if (!secret.trim()) throw new FixtureError('invalid', 'secret required')
+    if (kind === 'password' && !username?.trim() && !existing) throw new FixtureError('invalid', 'username required')
+    const identity = username?.trim() || 'alex'
+    const names: string[] = []
+    for (const ep of login.endpoints) {
+      const name = existing ? (all().find((x) => x.name === existing && x.source === ep.source)?.name ?? existing) : `default_${ep.source}`
+      const found = p.accounts.find((x) => x.name === name)
+      const fields = { method: kind, mcp_url: null, expires_at: null, username: username?.trim() || null, server: server?.trim() || ep.server, status: 'connected' as const }
+      if (found) Object.assign(found, fields)
+      else p.accounts.push(account(p, name, identity, { ...fields, source: ep.source, login: login.endpoints.length > 1 ? `default_${login.endpoints[0]!.source}` : null }))
+      names.push(name)
+    }
+    changed()
+    return { accounts: names, identity }
   },
   'accounts.set_my_app': ({ provider: id, client_id, secret }) => {
     const p = STATE.providers.find((x) => x.id === id)
