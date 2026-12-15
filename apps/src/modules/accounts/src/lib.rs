@@ -138,6 +138,18 @@ impl client::Tokens for CtxTokens {
     async fn access_token(&self, account: &str, resource: Option<&str>) -> AppResult<String> {
         access_token(&self.0, account, resource).await
     }
+
+    async fn password(&self, account: &str) -> AppResult<SecretString> {
+        password(&self.0, account).await
+    }
+}
+
+/// 아이디 · 비밀번호 로그인 계정의 비밀번호. 키 저장소는 앱 서버만 연다.
+pub async fn password(ctx: &Ctx, account: &str) -> AppResult<SecretString> {
+    let account = account.trim().to_ascii_lowercase();
+    store::load_password(ctx.secrets.as_ref(), &account)
+        .await?
+        .ok_or_else(|| client::not_connected(&account))
 }
 
 #[derive(Debug, Deserialize)]
@@ -184,7 +196,17 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         list(&c).await
     });
     r.handle(&ctx, "accounts.connect", |c, a: ConnectArgs| async move {
-        let t = Target::builtin(providers::provider(&a.provider)?);
+        let p = providers::provider(&a.provider)?;
+        if !p.oauth() {
+            return Err(
+                AppError::invalid(format!("{}: no OAuth sign-in", p.id)).keyed(
+                    "server.error.login_not_supported",
+                    "provider",
+                    p.id,
+                ),
+            );
+        }
+        let t = Target::builtin(p);
         begin(&c, t, a.req).await
     });
     r.handle(
@@ -231,6 +253,10 @@ pub fn internal_rpc(ctx: Arc<Ctx>) -> Rpc {
             Ok(json!({"access_token": i.access_token, "expires_at": i.expires_at}))
         },
     );
+    r.handle(&ctx, "accounts.password", |c, a: AccountArgs| async move {
+        let p = password(&c, &a.account).await?;
+        Ok(json!({"password": p.expose()}))
+    });
     r
 }
 
@@ -329,7 +355,7 @@ fn settings_route() -> Value {
 }
 
 /// 새 계정을 바로 한 번 모으게 memory 서버를 깨운다. 꺼져 있으면 다음 회차에 모은다.
-async fn collect_now(ctx: Arc<Ctx>, source: &'static str) {
+pub async fn collect_now(ctx: Arc<Ctx>, source: &'static str) {
     let memory = AgentClient::new(&ctx.config().ports.memory_url(), KICK_TIMEOUT);
     if let Err(e) = memory
         .call(None, "memory.collect_now", json!({"source": source}))

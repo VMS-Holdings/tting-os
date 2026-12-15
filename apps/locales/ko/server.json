@@ -125,5 +125,13 @@
   "error.login_secret_required": "비밀번호나 키를 넣어 주세요.",
   "error.login_username_required": "아이디를 넣어 주세요.",
   "error.login_server_invalid": "이 서버 주소는 쓸 수 없습니다: {server}",
-  "error.login_rejected": "{provider} 가 이 값을 받지 않았습니다. 아이디 · 비밀번호나 키를 확인해 주세요."
+  "error.login_rejected": "{provider} 가 이 값을 받지 않았습니다. 아이디 · 비밀번호나 키를 확인해 주세요.",
+  "provider.naver": "네이버",
+  "provider.caldav": "다른 CalDAV 서버",
+  "error.calendar_event_invalid": "일정 값이 맞지 않습니다. 제목과 시작은 꼭 있어야 하고, 끝은 시작보다 앞일 수 없습니다.",
+  "error.calendar_event_not_found": "그 일정이 캘린더에 더는 없습니다.",
+  "error.calendar_event_changed": "그 사이 캘린더에서 일정이 바뀌었습니다. 다시 읽고 해 주세요.",
+  "error.calendar_no_account": "연결된 캘린더 계정이 없습니다: {account}",
+  "error.calendar_pick_account": "캘린더 계정이 여럿입니다. 하나를 골라 주세요: {accounts}",
+  "error.calendar_write_off": "{account} 는 쓰기가 꺼져 있습니다. 설정 → 연결에서 「쓰기 허용」을 켜 주세요."
 }

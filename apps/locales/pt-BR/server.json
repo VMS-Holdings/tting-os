@@ -125,5 +125,13 @@
   "error.login_secret_required": "Digite a senha ou a chave.",
   "error.login_username_required": "Digite o usuário.",
   "error.login_server_invalid": "Não é possível usar este endereço de servidor: {server}",
-  "error.login_rejected": "{provider} não aceitou esses dados. Confira o usuário, a senha ou a chave."
+  "error.login_rejected": "{provider} não aceitou esses dados. Confira o usuário, a senha ou a chave.",
+  "provider.naver": "Naver",
+  "provider.caldav": "Outro servidor CalDAV",
+  "error.calendar_event_invalid": "Os dados do evento não são válidos. Título e início são obrigatórios, e o fim não pode ser antes do início.",
+  "error.calendar_event_not_found": "O evento não está mais na agenda.",
+  "error.calendar_event_changed": "O evento foi alterado na agenda nesse meio-tempo. Leia de novo e tente outra vez.",
+  "error.calendar_no_account": "Nenhuma conta de agenda conectada: {account}",
+  "error.calendar_pick_account": "Há várias contas de agenda conectadas. Escolha uma: {accounts}",
+  "error.calendar_write_off": "A escrita está desligada para {account}. Ative “Permitir gravação” em Ajustes → Conexões."
 }

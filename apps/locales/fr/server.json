@@ -125,5 +125,13 @@
   "error.login_secret_required": "Saisissez le mot de passe ou la clé.",
   "error.login_username_required": "Saisissez l’identifiant.",
   "error.login_server_invalid": "Cette adresse de serveur ne peut pas être utilisée : {server}",
-  "error.login_rejected": "{provider} n’a pas accepté ces valeurs. Vérifiez l’identifiant, le mot de passe ou la clé."
+  "error.login_rejected": "{provider} n’a pas accepté ces valeurs. Vérifiez l’identifiant, le mot de passe ou la clé.",
+  "provider.naver": "Naver",
+  "provider.caldav": "Autre serveur CalDAV",
+  "error.calendar_event_invalid": "Les valeurs de l’événement ne sont pas valides. Le titre et le début sont obligatoires, et la fin ne peut pas précéder le début.",
+  "error.calendar_event_not_found": "L’événement n’est plus dans le calendrier.",
+  "error.calendar_event_changed": "L’événement a été modifié dans le calendrier entre-temps. Relisez-le puis réessayez.",
+  "error.calendar_no_account": "Aucun compte de calendrier connecté : {account}",
+  "error.calendar_pick_account": "Plusieurs comptes de calendrier sont connectés. Choisissez-en un : {accounts}",
+  "error.calendar_write_off": "L’écriture est désactivée pour {account}. Activez « Autoriser l’écriture » dans Réglages → Connexions."
 }

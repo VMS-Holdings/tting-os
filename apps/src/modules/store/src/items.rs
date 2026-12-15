@@ -662,6 +662,7 @@ pub async fn seed_roster(store: &Store, people: &[tting_os_config::Person]) -> A
                     ("github", &p.github),
                     ("linear", &p.linear),
                     ("slack", &p.slack),
+                    ("email", &p.email),
                 ];
                 for (source, v) in pairs {
                     if let Some(acc) = v.as_ref().filter(|s| !s.is_empty()) {

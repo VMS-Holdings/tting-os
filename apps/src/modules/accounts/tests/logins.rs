@@ -238,3 +238,88 @@ fn login_group_and_remove() {
             .is_empty()
     );
 }
+
+fn password(provider: &str, user: &str, secret: &str) -> LoginArgs {
+    LoginArgs {
+        username: Some(user.into()),
+        ..args(provider, LoginKind::Password, secret)
+    }
+}
+
+#[tokio::test]
+async fn caldav_password_logins() {
+    let rig = Rig::new(CONFIG);
+    let ok = || {
+        FakeHttp::default().route(
+            "PROPFIND",
+            "current-user-principal",
+            json!({"__status": 207, "__body": "<d:multistatus xmlns:d=\"DAV:\"/>"}),
+        )
+    };
+    let http = ok();
+    let saved = login::save(&rig.env(http), password("naver", "jin", "app-pw"))
+        .await
+        .unwrap();
+    assert_eq!(saved.accounts, vec!["work_caldav".to_string()]);
+    assert_eq!(saved.identity.label, "jin · caldav.calendar.naver.com");
+    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let a = &cfg.accounts["work_caldav"];
+    assert_eq!(
+        store::extra(a, "server").as_deref(),
+        Some("https://caldav.calendar.naver.com")
+    );
+    assert_eq!(store::extra(a, "username").as_deref(), Some("jin"));
+    assert_eq!(store::extra(a, "method").as_deref(), Some("password"));
+    assert_eq!(
+        rig.secret("accounts/work_caldav/password").await.as_deref(),
+        Some("app-pw")
+    );
+
+    let mut other = password("caldav", "kim", "pw");
+    other.server = Some("https://dav.example.com/cal/".into());
+    let h = ok();
+    let saved = login::save(&rig.env(h), other).await.unwrap();
+    assert_eq!(saved.accounts, vec!["work_caldav_kim".to_string()]);
+    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    assert_eq!(
+        store::extra(&cfg.accounts["work_caldav_kim"], "server").as_deref(),
+        Some("https://dav.example.com/cal")
+    );
+
+    let h = ok();
+    let e = login::save(&rig.env(h), args("caldav", LoginKind::Password, "pw"))
+        .await
+        .unwrap_err();
+    assert_eq!(e.key(), Some("server.error.login_username_required"));
+    let mut fixed = password("naver", "jin", "pw");
+    fixed.server = Some("https://evil.example.com".into());
+    assert!(
+        login::save(&rig.env(ok()), fixed).await.is_err(),
+        "네이버 주소는 고정"
+    );
+
+    let denied = FakeHttp::default().route(
+        "PROPFIND",
+        "current-user-principal",
+        json!({"__status": 401}),
+    );
+    let e = login::save(&rig.env(denied), password("naver", "jin", "wrong"))
+        .await
+        .unwrap_err();
+    assert_eq!(e.key(), Some("server.error.login_rejected"));
+    assert_eq!(
+        rig.secret("accounts/work_caldav/password").await.as_deref(),
+        Some("app-pw"),
+        "거절되면 그대로"
+    );
+
+    let mut change = password("naver", "", "new-pw");
+    change.username = None;
+    change.account = Some("work_caldav".into());
+    let h = ok();
+    login::save(&rig.env(h), change).await.unwrap();
+    assert_eq!(
+        rig.secret("accounts/work_caldav/password").await.as_deref(),
+        Some("new-pw")
+    );
+}

@@ -48,6 +48,15 @@ impl Tokens for FakeTokens {
             .and_then(|v| v["access_token"].as_str().map(str::to_string))
             .unwrap_or(raw))
     }
+
+    async fn password(&self, account: &str) -> AppResult<tting_os_secrets::SecretString> {
+        self.values
+            .lock()
+            .expect("tokens lock")
+            .get(account)
+            .map(tting_os_secrets::SecretString::new)
+            .ok_or_else(|| tting_os_accounts::client::not_connected(account))
+    }
 }
 
 /// `tests/fixtures/<name>.json` 읽기.

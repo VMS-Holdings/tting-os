@@ -8,6 +8,7 @@ const SHARED_AVAILABLE = false
 const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'accounts' } }), 0)
 
 const apiKey = (source: string): ProviderLogin[] => [{ kind: 'api_key', endpoints: [{ source, server: null }], custom_server: false }]
+const password = (server: string | null): ProviderLogin[] => [{ kind: 'password', endpoints: [{ source: 'caldav', server }], custom_server: server === null }]
 
 const provider = (id: string, mcp_url: string, source: string | null, tting_shared = false, logins: ProviderLogin[] = []): ConnectionProvider => ({
   id,
@@ -45,6 +46,8 @@ const PROVIDERS: ConnectionProvider[] = [
   provider('github', 'https://api.githubcopilot.com/mcp/', 'github', false, apiKey('github')),
   provider('slack', 'https://mcp.slack.com/mcp', 'slack', true, apiKey('slack')),
   provider('google', 'https://mcp.googleapis.com/mcp', null, true),
+  provider('naver', '', 'caldav', false, password('https://caldav.calendar.naver.com')),
+  provider('caldav', '', 'caldav', false, password(null)),
 ]
 PROVIDERS[0]!.accounts.push(account(PROVIDERS[0]!, 'default_notion', 'Acme · alex@acme.test'))
 PROVIDERS[1]!.accounts.push(account(PROVIDERS[1]!, 'default_linear', 'Acme · alex@acme.test', { status: 'needs_reauth', write: true }))

@@ -7,7 +7,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::json;
 use tting_os_base::{AppError, AppResult};
-use tting_os_secrets::SecretStore;
+use tting_os_secrets::{SecretStore, SecretString};
 use tting_os_server_kit::{AgentClient, INTERNAL_PATH};
 
 use crate::oauth::check_resource;
@@ -39,6 +39,10 @@ pub fn is_account_key(key: &str) -> bool {
 pub trait Tokens: Send + Sync {
     /// `resource` 를 주면 그 MCP 주소용으로 받은 토큰만 내준다.
     async fn access_token(&self, account: &str, resource: Option<&str>) -> AppResult<String>;
+    /// 아이디 · 비밀번호로 붙은 계정의 비밀번호.
+    async fn password(&self, account: &str) -> AppResult<SecretString> {
+        Err(not_connected(account))
+    }
 }
 
 pub fn not_connected(account: &str) -> AppError {
@@ -119,6 +123,24 @@ impl Tokens for AppServerTokens {
             .as_str()
             .map(str::to_string)
             .ok_or_else(|| AppError::internal("accounts.access_token: no access_token"))
+    }
+
+    async fn password(&self, account: &str) -> AppResult<SecretString> {
+        let args = json!({"account": account});
+        let Some(v) = self.app.call_if_up("accounts.password", args).await? else {
+            return match &self.fallback {
+                Some(s) => store::load_password(s.as_ref(), account)
+                    .await?
+                    .ok_or_else(|| not_connected(account)),
+                None => Err(AppError::unavailable(
+                    "app server is not running to hand out account passwords",
+                )),
+            };
+        };
+        v["password"]
+            .as_str()
+            .map(SecretString::new)
+            .ok_or_else(|| AppError::internal("accounts.password: no password"))
     }
 }
 

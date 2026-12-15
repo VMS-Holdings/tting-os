@@ -1,6 +1,6 @@
 //! 날짜 · 시각 계산은 모두 여기서 한다. 앱의 날짜(Vault `dt=` 파티션 · 할 일 due · 대화 date)는 [`TZ`] 기준이다.
 
-use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use chrono_tz::Tz;
 
 use crate::{AppError, AppResult};
@@ -36,6 +36,12 @@ pub fn day_range(day: NaiveDate) -> (DateTime<Utc>, DateTime<Utc>) {
     (start(day), start(next))
 }
 
+/// 시간대 이름(IANA) 의 그 지역 시각 → UTC. 이름이 없거나 모르면 [`TZ`].
+pub fn zoned_to_utc(t: NaiveDateTime, tzid: Option<&str>) -> Option<DateTime<Utc>> {
+    let tz: Tz = tzid.and_then(|n| n.parse().ok()).unwrap_or(TZ);
+    tz.from_local_datetime(&t).earliest().map(|x| x.to_utc())
+}
+
 pub fn parse_day(s: &str) -> AppResult<NaiveDate> {
     NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d")
         .map_err(|_| AppError::invalid(format!("date must be YYYY-MM-DD: {s}")))
@@ -52,6 +58,25 @@ mod tests {
         assert_eq!(a.to_rfc3339(), "2026-12-13T15:00:00+00:00");
         assert_eq!((b - a).num_hours(), 24);
         assert_eq!(kst_date(a), d);
+    }
+
+    #[test]
+    fn zoned() {
+        let t = NaiveDate::from_ymd_opt(2026, 12, 15)
+            .unwrap()
+            .and_hms_opt(9, 0, 0)
+            .unwrap();
+        assert_eq!(
+            zoned_to_utc(t, None).unwrap().to_rfc3339(),
+            "2026-12-15T00:00:00+00:00"
+        );
+        assert_eq!(
+            zoned_to_utc(t, Some("America/New_York"))
+                .unwrap()
+                .to_rfc3339(),
+            "2026-12-15T14:00:00+00:00"
+        );
+        assert_eq!(zoned_to_utc(t, Some("Nowhere/X")), zoned_to_utc(t, None));
     }
 
     #[test]

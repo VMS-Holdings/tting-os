@@ -28,6 +28,7 @@ import { SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { useSetter } from './useSettings'
 
 const MCP_URL_EXAMPLE = 'https://mcp.example.com/mcp'
+const SERVER_EXAMPLE = 'https://caldav.example.com'
 
 type Device = Extract<ConnectOutcome, { kind: 'device' }>
 type LoginTarget = { provider: ConnectionProvider; kind: LoginKind; account?: ConnectedAccount }
@@ -100,8 +101,8 @@ export function ConnectionsPage() {
           <React.Fragment key={p.id}>
             <SettingsRow label={tKey(p.name_key)} hint={tKey(`settings.connections.desc.${p.id}`)}>
               <ConnectedState accounts={p.accounts} />
-              {p.oauth ? (
-                <Button size="sm" variant="secondary" onClick={() => void connect(p)}>
+              {p.oauth || p.logins[0] ? (
+                <Button size="sm" variant="secondary" onClick={() => (p.oauth ? void connect(p) : setLogin({ provider: p, kind: p.logins[0]!.kind }))}>
                   {p.accounts.length ? t('settings.connections.add_account') : t('settings.connections.connect')}
                 </Button>
               ) : null}
@@ -301,7 +302,8 @@ function LoginDialog({ target, onClose, onSaved }: { target: LoginTarget; onClos
   const [server, setServer] = React.useState(account?.server ?? '')
   const [busy, setBusy] = React.useState(false)
   const password = kind === 'password'
-  const ready = !!secret.trim() && (!password || !!username.trim())
+  const needsServer = !!spec?.custom_server && spec.endpoints.some((e) => !e.server) && !account?.server
+  const ready = !!secret.trim() && (!password || !!username.trim()) && (!needsServer || !!server.trim())
   const name = tKey(p.name_key)
   const save = async () => {
     setBusy(true)
@@ -349,13 +351,17 @@ function LoginDialog({ target, onClose, onSaved }: { target: LoginTarget; onClos
             <Input id="login-secret" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />
           </Field>
           {spec?.custom_server ? (
-            <Field label={t('settings.connections.server')} htmlFor="login-server" hint={t('settings.connections.server_hint')}>
+            <Field
+              label={t('settings.connections.server')}
+              htmlFor="login-server"
+              hint={needsServer ? t('settings.connections.server_required_hint') : t('settings.connections.server_hint')}
+            >
               <Input
                 id="login-server"
                 autoComplete="off"
                 value={server}
                 onChange={(e) => setServer(e.target.value)}
-                placeholder={spec.endpoints.map((e) => e.server).filter(Boolean).join(' · ')}
+                placeholder={needsServer ? SERVER_EXAMPLE : spec.endpoints.map((e) => e.server).filter(Boolean).join(' · ')}
               />
             </Field>
           ) : null}

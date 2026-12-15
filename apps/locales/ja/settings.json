@@ -190,5 +190,8 @@
   "connections.password": "パスワード",
   "connections.server": "サーバーアドレス",
   "connections.server_hint": "空のままにすると既定のアドレスを使います。",
-  "connections.change_login": "変更…"
+  "connections.change_login": "変更…",
+  "connections.desc.naver": "カレンダー（アプリパスワード）",
+  "connections.desc.caldav": "任意の CalDAV サーバーのカレンダー",
+  "connections.server_required_hint": "サーバーアドレスを入力してください。"
 }

@@ -7,12 +7,13 @@ use tting_os_mcp::{ToolRegistry, mcp_router};
 use tting_os_runtime::{Ctx, Needs};
 use tting_os_server_kit::{Rpc, events_route, health_route, internal_route, local_only, rpc_route};
 
-const APP_TOOL_SKILLS: [&str; 5] = [
+const APP_TOOL_SKILLS: [&str; 6] = [
     "app-sessions/app-mcp-tools-tasks",
     "app-sessions/app-mcp-tools-runs",
     "app-sessions/app-mcp-tools-chat",
     "app-sessions/app-mcp-tools-knowledge",
     "app-sessions/app-mcp-tools-outputs",
+    "app-sessions/app-mcp-tools-calendar",
 ];
 const WORK_TOOL_SKILLS: [&str; 1] = ["app-sessions/work-mcp-tools"];
 const CONNECT_TOOL_SKILLS: [&str; 1] = ["app-sessions/connect-mcp-tools"];
@@ -61,6 +62,7 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
     let mut rpc = Rpc::new();
     rpc.merge(tting_os_settings::rpc(ctx.clone()))
         .merge(tting_os_accounts::rpc(ctx.clone()))
+        .merge(tting_os_calendar::rpc(ctx.clone()))
         .merge(tting_os_tting::rpc(ctx.clone()))
         .merge(tting_os_market::rpc(ctx.clone()))
         .merge(tting_os_app::rpc(ctx.clone()))
@@ -98,6 +100,7 @@ fn build_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<(ToolRegistry, 
     tting_os_runs::tools(ctx.clone(), &mut app)?;
     tting_os_knowledge::tools(ctx.clone(), &mut app)?;
     tting_os_outputs::tools(ctx.clone(), &mut app)?;
+    tting_os_calendar::tools(ctx.clone(), &mut app)?;
     app.extend_from(&work)?;
     tracing::info!(
         app = app.tools().len(),
