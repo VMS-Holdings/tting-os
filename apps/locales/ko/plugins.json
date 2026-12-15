@@ -27,6 +27,7 @@
   "install": "설치",
   "install_plus": "+ 플러그인 설치",
   "unavailable": "이 컴퓨터용 없음",
+  "needs_app": "앱 {version} 이상 필요",
   "update_to": "{version} 으로 업데이트",
   "settings": "설정",
   "remove": "지우기",

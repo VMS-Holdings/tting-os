@@ -27,6 +27,7 @@
   "install": "Instalar",
   "install_plus": "+ Instalar complemento",
   "unavailable": "No disponible para este equipo",
+  "needs_app": "Requiere la app {version} o posterior",
   "update_to": "Actualizar a {version}",
   "settings": "Configuración",
   "remove": "Quitar",

@@ -76,6 +76,7 @@
   "error.plugin_manifest_invalid": "La description de l’extension (plugin.json) n’est pas valide : {reason}",
   "error.plugin_not_in_registry": "{id} ne figure pas dans la liste des extensions.",
   "error.plugin_no_asset": "{id} n’a pas de version pour cet ordinateur ({platform}).",
+  "error.plugin_needs_app": "{id} nécessite tting-os {version} ou une version ultérieure. Mettez d’abord l’application à jour.",
   "error.plugin_delisted": "{id} n’est plus distribuée.",
   "error.plugin_builtin": "{id} est intégrée à l’application et ne peut être ni installée ni supprimée.",
   "error.plugin_dev": "{id} s’exécute depuis un dossier de développement, elle ne peut donc pas être installée ni mise à jour ici.",

@@ -27,6 +27,7 @@
   "install": "Install",
   "install_plus": "+ Install plugin",
   "unavailable": "Not for this computer",
+  "needs_app": "Needs app {version}+",
   "update_to": "Update to {version}",
   "settings": "Settings",
   "remove": "Remove",

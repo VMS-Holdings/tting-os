@@ -754,6 +754,9 @@ export interface PluginCatalogItem {
   latest: string | null
   size: number | null
   available: boolean
+  /** 못 까는 까닭: 앱이 낮다 · 이 컴퓨터용 판이 없다 */
+  unavailable?: 'app_version' | 'platform' | null
+  min_app_version?: string | null
   platforms: string[]
   installed: string | null
 }

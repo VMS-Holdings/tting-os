@@ -17,3 +17,6 @@ pub const VERSION: &str = match option_env!("TTING_OS_VERSION") {
     Some(v) => v,
     None => env!("CARGO_PKG_VERSION"),
 };
+
+/// `TTING_OS_VERSION` 으로 낸 릴리스 빌드인가. 개발 빌드의 `VERSION` 은 Cargo 버전(0.1.0)이라 릴리스 번호가 아니다.
+pub const RELEASE: bool = option_env!("TTING_OS_VERSION").is_some();

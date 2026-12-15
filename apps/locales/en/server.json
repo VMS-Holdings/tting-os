@@ -76,6 +76,7 @@
   "error.plugin_manifest_invalid": "The plugin description (plugin.json) is not valid: {reason}",
   "error.plugin_not_in_registry": "{id} is not in the plugin list.",
   "error.plugin_no_asset": "{id} has no version for this computer ({platform}).",
+  "error.plugin_needs_app": "{id} needs tting-os {version} or later. Update the app first.",
   "error.plugin_delisted": "{id} is no longer distributed.",
   "error.plugin_builtin": "{id} is built into the app and cannot be installed or removed.",
   "error.plugin_dev": "{id} runs from a development folder, so it cannot be installed or updated here.",

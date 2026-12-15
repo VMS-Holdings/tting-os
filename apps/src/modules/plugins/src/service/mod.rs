@@ -59,7 +59,8 @@ pub struct PluginService {
     remote: Remote,
     keys: Vec<String>,
     platform: String,
-    app_version: String,
+    /// 개발 빌드는 None: main 에서 나와 어느 릴리스보다 새것이라 최소 앱 버전을 보지 않는다.
+    app_version: Option<String>,
     instances: RwLock<HashMap<String, Arc<Instance>>>,
     ops: Mutex<()>,
     registry: RwLock<Option<CachedRegistry>>,
@@ -98,13 +99,24 @@ fn secret_key(id: &str, key: &str) -> AppResult<SecretKey> {
 
 impl PluginService {
     pub fn new(ctx: Arc<Ctx>, remote: Remote, keys: Vec<String>) -> Arc<Self> {
+        let app = tting_os_base::RELEASE.then(|| tting_os_base::VERSION.to_string());
+        Self::with_app_version(ctx, remote, keys, app)
+    }
+
+    /// `app_version` 이 None 이면 레지스트리의 최소 앱 버전을 보지 않는다 (개발 빌드).
+    pub fn with_app_version(
+        ctx: Arc<Ctx>,
+        remote: Remote,
+        keys: Vec<String>,
+        app_version: Option<String>,
+    ) -> Arc<Self> {
         let lang = ctx.lang();
         Arc::new_cyclic(|me| Self {
             ctx,
             remote,
             keys,
             platform: tting_os_platform::platform_name().to_string(),
-            app_version: tting_os_base::VERSION.to_string(),
+            app_version,
             instances: RwLock::default(),
             ops: Mutex::new(()),
             registry: RwLock::default(),

@@ -198,7 +198,7 @@ function PluginCard({ entry, actions }: { entry: Entry; actions: ReturnType<type
           />
         ) : (
           <Button size="sm" disabled={actions.busy === entry.id || !entry.catalog?.available} onClick={() => void actions.install(entry.id)}>
-            {entry.catalog?.available ? t('plugins.install') : t('plugins.unavailable')}
+            {entry.catalog?.available ? t('plugins.install') : unavailableText(entry, t)}
           </Button>
         )}
       </div>
@@ -251,7 +251,7 @@ function PluginDetail({ entry, actions, repo }: { entry: Entry; actions: ReturnT
               </>
             ) : (
               <Button variant="primary" disabled={busy || !entry.catalog?.available} onClick={() => void actions.install(entry.id)}>
-                {t('plugins.install_plus')}
+                {entry.catalog?.available ? t('plugins.install_plus') : unavailableText(entry, t)}
               </Button>
             )}
           </div>
@@ -369,4 +369,10 @@ function SkillList({ items }: { items: PluginItem[] }) {
       ))}
     </div>
   )
+}
+
+/** 못 까는 까닭: 앱이 낮으면 필요한 버전, 아니면 이 컴퓨터용 판 없음 */
+function unavailableText(entry: Entry, t: ReturnType<typeof useT>): string {
+  const c = entry.catalog
+  return c?.unavailable === 'app_version' && c.min_app_version ? t('plugins.needs_app', { version: c.min_app_version }) : t('plugins.unavailable')
 }

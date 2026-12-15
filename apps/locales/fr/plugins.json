@@ -27,6 +27,7 @@
   "install": "Installer",
   "install_plus": "+ Installer une extension",
   "unavailable": "Indisponible pour cet ordinateur",
+  "needs_app": "Nécessite l’app {version} ou ultérieure",
   "update_to": "Mettre à jour vers {version}",
   "settings": "Réglages",
   "remove": "Supprimer",

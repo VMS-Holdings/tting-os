@@ -76,6 +76,7 @@
   "error.plugin_manifest_invalid": "插件描述 (plugin.json) 无效：{reason}",
   "error.plugin_not_in_registry": "{id} 不在插件列表中。",
   "error.plugin_no_asset": "{id} 没有适用于此电脑 ({platform}) 的版本。",
+  "error.plugin_needs_app": "{id} 需要 tting-os {version} 或更高版本。请先更新应用。",
   "error.plugin_delisted": "{id} 已停止分发。",
   "error.plugin_builtin": "{id} 内置于应用中，无法安装或移除。",
   "error.plugin_dev": "{id} 从开发文件夹运行，无法在此安装或更新。",

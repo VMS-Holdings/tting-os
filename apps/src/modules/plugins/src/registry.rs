@@ -149,7 +149,7 @@ fn sig_error() -> AppError {
 pub fn pick<'a>(
     p: &'a RegPlugin,
     platform: &str,
-    app_version: &str,
+    app_version: Option<&str>,
     beta: bool,
     want: Option<&str>,
 ) -> Option<(&'a RegVersion, &'a Asset)> {
@@ -161,9 +161,8 @@ pub fn pick<'a>(
         .filter(|v| want.is_none_or(|w| w == v.version))
         .filter(|v| MANIFEST_VERSIONS.contains(&v.manifest_version))
         .filter(|v| {
-            v.min_app_version
-                .as_deref()
-                .is_none_or(|m| !newer(m, app_version))
+            let min = v.min_app_version.as_deref();
+            app_version.is_none_or(|app| min.is_none_or(|m| !newer(m, app)))
         })
         .filter_map(|v| {
             v.assets
@@ -353,7 +352,7 @@ mod tests {
     fn picks_newest_asset_for_platform() {
         let reg: Registry = serde_json::from_str(REAL).unwrap();
         let hello = reg.plugins.iter().find(|p| p.id == "hello").unwrap();
-        let (v, a) = pick(hello, "macos-arm64", "0.1.0", false, None).unwrap();
+        let (v, a) = pick(hello, "macos-arm64", Some("0.1.0"), false, None).unwrap();
         assert!(
             hello
                 .versions
@@ -361,9 +360,10 @@ mod tests {
                 .all(|x| !newer(&x.version, &v.version))
         );
         assert!(a.url.ends_with("-macos-arm64.tar.gz"));
-        assert!(pick(hello, "beos-x64", "0.1.0", false, None).is_none());
-        assert!(pick(hello, "macos-arm64", "0.0.1", false, None).is_none());
-        assert!(pick(hello, "macos-arm64", "9.0.0", false, Some("0.0.9")).is_none());
+        assert!(pick(hello, "beos-x64", Some("0.1.0"), false, None).is_none());
+        assert!(pick(hello, "macos-arm64", Some("0.0.1"), false, None).is_none());
+        assert!(pick(hello, "macos-arm64", None, false, None).is_some());
+        assert!(pick(hello, "macos-arm64", Some("9.0.0"), false, Some("0.0.9")).is_none());
     }
 
     #[test]
