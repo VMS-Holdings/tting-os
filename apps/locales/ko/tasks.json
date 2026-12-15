@@ -22,6 +22,7 @@
   "decided_ignore": "무시했어요",
   "delete_title": "이 할 일을 삭제할까요?",
   "merge_hint": "합칠 카드를 두 개 이상 고르세요",
+  "merge_dialog_hint": "합칠 할 일을 둘 이상 고르세요.",
   "merge_keep_hint": "남길 할 일을 고르고 합치세요. 나머지 Run · 설명 · 참고가 옮겨 갑니다.",
   "merge_keep": "남길 것",
   "merge_picked": "{n}개 고름",

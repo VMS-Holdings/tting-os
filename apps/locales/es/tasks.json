@@ -22,6 +22,7 @@
   "decided_ignore": "Ignorada",
   "delete_title": "¿Eliminar esta tarea?",
   "merge_hint": "Elige dos o más tarjetas para fusionar",
+  "merge_dialog_hint": "Elige dos o más tareas para fusionar.",
   "merge_keep_hint": "Elige la tarea que se conserva y fusiona. Las ejecuciones, descripciones y referencias se trasladan.",
   "merge_keep": "Conservar",
   "merge_picked": "{n} seleccionadas",

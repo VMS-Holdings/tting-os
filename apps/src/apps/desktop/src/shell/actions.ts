@@ -44,6 +44,22 @@ export function queueCommand(c: ScreenCommand): void {
   if (!sendCommand(c)) setWaiting({ command: c, at: Date.now() })
 }
 
+const OWN_WAIT_MS = 1500
+
+/** 지금 보이는 화면이 그 자리에서 한다. 받는 화면이 없으면 `orElse` 로 셸이 자기 창을 띄운다 (다른 화면으로 옮기지 않는다) */
+// `owns`: 그 화면이 이 명령을 스스로 받는다. 아직 준비되지 않았으면 잠깐 기다리고, 끝내 받지 않을 때만 `orElse`
+export function runInPlace(c: ScreenCommand, owns: boolean, orElse: () => void): void {
+  if (sendCommand(c)) return
+  if (!owns) return orElse()
+  const mine = { command: c, at: Date.now() }
+  setWaiting(mine)
+  setTimeout(() => {
+    if (waiting !== mine) return
+    setWaiting(null)
+    orElse()
+  }, OWN_WAIT_MS)
+}
+
 /** 기다리는 명령을 다시 보내 본다 (화면 · 칸이 준비됐을 때) */
 export function retryCommand(): void {
   const c = fresh()

@@ -1,4 +1,4 @@
-// 오늘 화면 밖에서 「새 할 일」을 누르면 뜨는 작은 창. 오늘 화면 입력칸과 같은 부품이다.
+// 「새 할 일」을 스스로 받지 않는 화면에서 뜨는 작은 창. 오늘 화면 입력칸과 같은 부품이고, 만든 뒤에도 보던 화면에 그대로 있다.
 import { Dialog, DialogContent, toast } from '@tting-os/ui'
 import { useT } from '../i18n'
 import { TaskComposer } from '../screens/today/TaskComposer'

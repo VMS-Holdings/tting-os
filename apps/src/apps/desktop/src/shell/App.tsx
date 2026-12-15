@@ -6,15 +6,17 @@ import { errorText, legacyDataNotice, onShellEvent, watchdogRestart, watchdogSta
 import type { WatchdogState } from '../api-types'
 import { tKey, useT, t as tt } from '../i18n'
 import { PluginAskDialog } from '../parts/plugin-grants'
+import { locOf } from '../screens/explorer/model'
 import { SCREENS } from '../screens/registry'
 import SearchDialog from '../screens/search/SearchDialog'
 import { isMenu } from '../screens/settings/menus'
 import { SettingsScreen } from '../screens/settings/SettingsScreen'
 import { SettingsProvider, useSettings } from '../screens/settings/useSettings'
-import { handleShellActions, queueCommand, sendCommand, shellAction } from './actions'
+import { handleShellActions, runInPlace, type ScreenCommand, shellAction } from './actions'
 import { useLatest, useServerEvent } from './data'
 import { Heading } from './Heading'
 import { LiveWork } from './LiveWork'
+import { MergeDialog } from './MergeDialog'
 import { back, forward, fromTarget, go, peekRoute, type Route, useRoute } from './nav'
 import { NewProjectDialog } from './NewProjectDialog'
 import { NewTaskDialog } from './NewTaskDialog'
@@ -66,6 +68,12 @@ export function App() {
 
 type FrameScreen = Exclude<Route['screen'], 'settings'>
 
+/** 명령을 스스로 받는 화면: 할 일 화면은 합치기를, Explorer 폴더 화면(보관함 빼고)은 둘 다. 오늘 화면은 입력칸이 보일 때만 받는다 */
+function ownsCommand(c: ScreenCommand, r: Route): boolean {
+  if (r.screen === 'explorer') return locOf(r).view !== 'archive'
+  return c === 'merge' && r.screen === 'tasks'
+}
+
 const DOCTOR_RETRY_MS = 10_000
 
 function Shell() {
@@ -73,6 +81,7 @@ function Shell() {
   const route = useRoute()
   const [searchOpen, setSearchOpen] = React.useState(false)
   const [newOpen, setNewOpen] = React.useState(false)
+  const [mergeOpen, setMergeOpen] = React.useState(false)
   const [projectOpen, setProjectOpen] = React.useState(false)
   const [workspaceOpen, setWorkspaceOpen] = React.useState(false)
   const memoCount = useLatest('app.memos', {}, { scopes: ['memos', 'tasks'] }).data?.inbox.length ?? 0
@@ -126,20 +135,18 @@ function Shell() {
     if (el instanceof HTMLIFrameElement && el.closest('[data-screen][hidden]')) (el.blur(), window.focus())
   }, [route])
 
-  const screen = route.screen
   React.useEffect(
     () =>
       handleShellActions((a) => {
         if (a === 'search') setSearchOpen(true)
         else if (a === 'new_project') setProjectOpen(true)
         else if (a === 'new_workspace') setWorkspaceOpen(true)
-        else if (a === 'merge') {
-          if (screen !== 'tasks') go({ screen: 'tasks' })
-          queueCommand('merge')
-        } else if (!(screen === 'today' && sendCommand('new_task'))) setNewOpen(true)
+        else runInPlace(a, ownsCommand(a, peekRoute()), () => (a === 'merge' ? setMergeOpen : setNewOpen)(true))
       }),
-    [screen],
+    [],
   )
+  // 창에서 다른 화면으로 가면(비슷한 할 일 열기 · 만들고 방 열기) 창을 닫는다
+  React.useEffect(() => (setNewOpen(false), setMergeOpen(false)), [route])
 
   // 전역 단축키 (shortcuts.ts)
   React.useEffect(() => {
@@ -239,6 +246,7 @@ function Shell() {
       </div>
       <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
       <NewTaskDialog open={newOpen} onOpenChange={setNewOpen} />
+      <MergeDialog open={mergeOpen} onOpenChange={setMergeOpen} />
       <NewProjectDialog open={projectOpen} onOpenChange={setProjectOpen} />
       <WorkspaceDialog open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
     </>

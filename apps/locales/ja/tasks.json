@@ -22,6 +22,7 @@
   "decided_ignore": "無視しました",
   "delete_title": "このタスクを削除しますか？",
   "merge_hint": "統合するカードを2つ以上選んでください",
+  "merge_dialog_hint": "統合するタスクを 2 つ以上選んでください。",
   "merge_keep_hint": "残すタスク(Keep)を選んで統合します。Run · 説明 · 参照が移ります。",
   "merge_keep": "残す",
   "merge_picked": "{n}個選択",

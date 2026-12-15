@@ -80,7 +80,8 @@ export function SettingsScreen({ menu, onMenu, onBack }: { menu: MenuId; onMenu:
   const [q, setQ] = React.useState('')
 
   React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]') && onBack()
+    // 떠 있던 창이 Esc 를 받아 닫혔으면(defaultPrevented) 설정은 그대로 둔다
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]') && onBack()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onBack])

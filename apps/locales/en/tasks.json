@@ -22,6 +22,7 @@
   "decided_ignore": "Ignored",
   "delete_title": "Delete this task?",
   "merge_hint": "Pick two or more cards to combine",
+  "merge_dialog_hint": "Pick two or more tasks to combine.",
   "merge_keep_hint": "Choose the task to keep, then combine. Runs, descriptions and references move over.",
   "merge_keep": "Keep",
   "merge_picked": "{n} picked",

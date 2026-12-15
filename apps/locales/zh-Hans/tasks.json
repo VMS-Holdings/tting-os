@@ -22,6 +22,7 @@
   "decided_ignore": "已忽略",
   "delete_title": "删除这个任务？",
   "merge_hint": "选择两张或更多卡片进行合并",
+  "merge_dialog_hint": "选择两个或更多要合并的任务。",
   "merge_keep_hint": "选择要保留的任务，然后合并。Run、描述和引用会移过去。",
   "merge_keep": "保留",
   "merge_picked": "已选 {n} 项",

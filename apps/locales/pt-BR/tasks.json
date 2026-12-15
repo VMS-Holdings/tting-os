@@ -22,6 +22,7 @@
   "decided_ignore": "Ignorada",
   "delete_title": "Excluir esta tarefa?",
   "merge_hint": "Escolha dois ou mais cartões para juntar",
+  "merge_dialog_hint": "Escolha duas ou mais tarefas para juntar.",
   "merge_keep_hint": "Escolha a tarefa a manter e depois junte. Runs, descrições e referências são transferidas.",
   "merge_keep": "Manter",
   "merge_picked": "{n} escolhidos",

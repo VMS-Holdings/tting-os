@@ -51,7 +51,7 @@ export function useMerge(): MergeState {
 
 type MergeRun = (keep: string, merge: string[]) => Promise<{ merged: string[] } | undefined>
 
-const shellMerge: MergeRun = async (keep, merge) => {
+export const shellMerge: MergeRun = async (keep, merge) => {
   const r = await act('app.merge', { keep, merge })
   if (r) toast(t('tasks.merged', { n: r.merged.length }), { level: 'ok' })
   return r

@@ -59,7 +59,13 @@ export function ChatPane({
     const el = vp.current
     const inner = body.current
     if (highlightSeq || !el || !inner) return
-    const onScroll = () => (pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48)
+    // 위로 올렸을 때만 푼다. 글이 늘어난 뒤에 늦게 오는 scroll 이벤트가 고정을 풀면 승인 카드가 화면 밖에 남는다
+    let last = el.scrollTop
+    const onScroll = () => {
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) pinned.current = true
+      else if (el.scrollTop < last) pinned.current = false
+      last = el.scrollTop
+    }
     const grow = new ResizeObserver(() => {
       if (pinned.current) el.scrollTop = el.scrollHeight
     })
