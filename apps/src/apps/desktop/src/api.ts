@@ -246,10 +246,30 @@ export function setErrorTranslator(f: (key: string, vars?: Record<string, string
   translator = f
 }
 
+/** 문구 키가 없는 오류에 쓰는 말: 서버 원문 대신 무슨 일이고 무엇을 하면 되는지 */
+const CODE_KEYS: Record<string, string> = {
+  not_found: 'common.error_not_found',
+  unavailable: 'common.error_unavailable',
+  timeout: 'common.state.timed_out',
+  internal: 'common.error_internal',
+  forbidden: 'common.error_forbidden',
+  conflict: 'common.error_conflict',
+  invalid: 'common.error_invalid',
+}
+
 export function errorText(e: unknown): string {
-  if (e instanceof CallError && e.error.key && translator) {
-    const s = translator(e.error.key, e.error.vars)
-    if (s !== e.error.key) return s
+  if (e instanceof CallError && translator) {
+    const { key, vars, code, message } = e.error
+    if (key) {
+      const s = translator(key, vars)
+      if (s !== key) return s
+    }
+    const k = CODE_KEYS[code]
+    if (k) {
+      console.warn(`[rpc] ${code}: ${message}`)
+      // 입력이 틀렸다는 오류는 무엇이 틀렸는지 서버가 적은 글을 뒤에 붙인다
+      return code === 'invalid' && message ? `${translator(k)} (${message})` : translator(k)
+    }
   }
   return e instanceof Error ? e.message : String(e)
 }

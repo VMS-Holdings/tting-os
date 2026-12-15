@@ -54,5 +54,11 @@
   "status_in_progress": "进行中",
   "status_in_review": "审查中",
   "priority_medium": "普通",
-  "priority_none": "无优先级"
+  "priority_none": "无优先级",
+  "error_not_found": "找不到。可能已被删除或移动。请刷新后重试。",
+  "error_unavailable": "应用服务器没有响应。请稍后重试。",
+  "error_internal": "应用内部出了问题。请重试；如果仍然出现，请查看“设置 → 诊断”。",
+  "error_forbidden": "此处不允许该操作。",
+  "error_conflict": "已在别处先被修改。请刷新后重试。",
+  "error_invalid": "请检查输入的内容。"
 }

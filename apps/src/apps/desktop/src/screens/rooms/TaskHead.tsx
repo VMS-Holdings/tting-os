@@ -40,7 +40,7 @@ import { ActivityList } from '../../parts/activity'
 import { assigneeOf } from '../../parts/people'
 import { moveTask, statusLabel, StatusIcon, StatusName, updateTask } from '../../parts/task'
 import { AssigneeField, DueField, type FieldPatch, ProjectField } from '../../parts/task-fields'
-import { isLocalSource, sourceName } from '../../parts/task-source'
+import { isLocalSource, refLabel, sourceName } from '../../parts/task-source'
 import { WorkPlaceLine } from '../../parts/work-place'
 
 const WATCH_STATES: Record<string, MsgKey> = { wait: 'trigger.state_wait', pause: 'trigger.state_pause', done: 'trigger.state_done' }
@@ -76,7 +76,7 @@ export function TaskHead({ detail, error, reload, compact }: { detail?: ItemDeta
               <DueField value={item.due} source={item.source} onChange={(due) => save({ due })} />
               <ProjectField value={item.project} workspace={item.workspace} source={item.source} onChange={(project) => save({ project })} />
             </span>
-            <span className="font-mono">{ref}</span>
+            {refLabel(ref) ? <span className="font-mono">{ref}</span> : null}
             {detail.live_runs.length ? <span>{t('chat.live_runs', { n: detail.live_runs.length })}</span> : null}
             {detail.origin ? <OriginLink origin={detail.origin} /> : null}
             {item.url ? (

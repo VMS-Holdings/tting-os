@@ -26,8 +26,6 @@
   "removed": "Watch excluído",
   "add_watch": "Adicionar Watch",
   "add_watch_desc": "Informe uma tarefa e a URL da fonte a monitorar.",
-  "task_ref": "Tarefa",
-  "task_ref_hint": "ex.: #T1003",
   "url": "URL",
   "added": "Watch adicionado",
   "no_watches": "Nada está sendo monitorado",
@@ -35,7 +33,7 @@
   "new_schedule": "Novo agendamento",
   "edit_schedule": "Editar agendamento",
   "schedule_title": "Título",
-  "note": "Trabalho a delegar (especificação autocontida)",
+  "note": "Trabalho a delegar (objetivo, escopo e critério de pronto)",
   "time": "Horário",
   "weekdays": "Dias",
   "role": "Papel",
@@ -72,5 +70,7 @@
   "cron_label": "cron {expr}",
   "weekdays_weekend": "Fins de semana",
   "next_at": "Próxima: {when}",
-  "batch_alias": "Lotes"
+  "batch_alias": "Lotes",
+  "task_pick": "Tarefa",
+  "task_pick_hint": "O link é acompanhado para esta tarefa."
 }

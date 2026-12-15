@@ -1306,11 +1306,17 @@ impl ChatEngine {
             Some(t) => json!({"screen": "rooms", "task": tting_os_base::refs::to_ref(&t)}),
             None => json!({"screen": "rooms", "session": session_id}),
         };
+        // 화면에는 도구의 내부 이름(`mcp__<서버>__`) 대신 무엇을 묻는지 적는다
+        let name = tool.rsplit("__").next().unwrap_or(tool);
+        let (key, vars) = match name {
+            "run_request" => ("server.notice.approval_run", json!({})),
+            _ => ("server.notice.approval_needed", json!({"tool": name})),
+        };
         self.ctx.events.notice_about(
             &approval_subject(session_id, request_id),
             tting_os_server_kit::NoticeLevel::Info,
-            "server.notice.approval_needed",
-            json!({"tool": tool}),
+            key,
+            vars,
             Some(route),
         );
     }

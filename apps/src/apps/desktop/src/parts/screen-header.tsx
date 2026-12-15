@@ -1,6 +1,6 @@
 // 화면 제목 줄. 오른쪽 끝에 모든 화면 공통인 세 단추(검색 · 할 일 합치기 · 새 할 일)를 둔다.
 import { Button, Kbd, PageHeader } from '@tting-os/ui'
-import { GitMerge, Plus, Search } from 'lucide-react'
+import { Plus, Search, SquaresUnite } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'
 import { shellAction } from '../shell/actions'
@@ -21,7 +21,7 @@ export function ShellActions({ crowded }: { crowded?: boolean }) {
         <Kbd>{KEYS.search}</Kbd>
       </Button>
       <Button aria-label={t('shell.merge_tasks')} onClick={() => shellAction('merge')} data-testid="merge-tasks">
-        <GitMerge className={ICONS[crowded ? 'crowded' : 'wide']} />
+        <SquaresUnite className={ICONS[crowded ? 'crowded' : 'wide']} />
         <span className={LABEL}>{t('shell.merge_tasks')}</span>
       </Button>
       <Button variant="primary" aria-label={t('shell.new_task')} onClick={() => shellAction('new_task')} data-testid="new-task">

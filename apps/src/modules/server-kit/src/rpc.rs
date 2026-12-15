@@ -98,10 +98,13 @@ impl Rpc {
     }
 
     pub async fn call(&self, method: &str, args: Value) -> AppResult<Value> {
-        let h = self
-            .methods
-            .get(method)
-            .ok_or_else(|| AppError::not_found(format!("RPC {method}")))?;
+        let h = self.methods.get(method).ok_or_else(|| {
+            AppError::not_found(format!("RPC {method}")).keyed(
+                "server.error.unknown_method",
+                "method",
+                method,
+            )
+        })?;
         h(args).await
     }
 

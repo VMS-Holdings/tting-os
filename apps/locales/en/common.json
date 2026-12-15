@@ -54,5 +54,11 @@
   "status_in_progress": "In Progress",
   "status_in_review": "In Review",
   "priority_medium": "Normal",
-  "priority_none": "No priority"
+  "priority_none": "No priority",
+  "error_not_found": "It could not be found. It may have been deleted or moved. Refresh and try again.",
+  "error_unavailable": "The app server is not answering. Try again in a moment.",
+  "error_internal": "Something went wrong inside the app. Try again; if it keeps happening, check Settings → Diagnostics.",
+  "error_forbidden": "That is not allowed here.",
+  "error_conflict": "It was changed somewhere else first. Refresh and try again.",
+  "error_invalid": "Check what you entered."
 }

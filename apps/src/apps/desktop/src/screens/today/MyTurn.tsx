@@ -6,6 +6,7 @@ import type { TurnItem, TurnKind } from '../../api-types'
 import { ago, type MsgKey, useT } from '../../i18n'
 import { sourceName } from '../../parts/task'
 import { fromTarget, go } from '../../shell/nav'
+import { approvalTitle } from '../rooms/approval'
 import { page, TURN_SHOWN } from './today'
 
 const KIND: Record<TurnKind, MsgKey> = {
@@ -54,7 +55,8 @@ export function MyTurnSection({
   /** 무엇인지 · 덧붙는 한마디 · 얼마나 됐는지 */
   const about = (i: TurnItem): string => {
     const parts: (string | null)[] = [t(KIND[i.kind])]
-    if (i.kind === 'approval') parts.push(i.detail)
+    // 설명이 없으면 도구 이름만 온다. 이름 그대로 보이지 않고 무엇을 묻는지로 바꾼다
+    if (i.kind === 'approval' && i.detail) parts.push(/^[\w.-]+$/.test(i.detail) ? approvalTitle(i.detail, t) : i.detail)
     if (i.kind === 'request' && i.detail) parts.push(sourceName(i.detail.replace(/^plugin:/, '')))
     if (i.kind === 'mail') {
       if (i.detail) parts.push(t('today.turn_to', { names: i.detail }))

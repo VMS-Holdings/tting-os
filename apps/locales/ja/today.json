@@ -6,7 +6,7 @@
   "waiting_empty": "待っているものはありません",
   "finish_ask": "このタスクを完了しますか？",
   "conflict": "矛盾 — 正しい方を選んでください",
-  "candidate": "候補の知識",
+  "candidate": "未確認の知識",
   "confirm": "正しい",
   "pin": "固定",
   "reject": "誤り",

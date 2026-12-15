@@ -10,7 +10,7 @@ test('the bell counts unread notices; opening one goes to its screen and reads i
   const list = page.getByTestId('notices-list')
   await expect(list.locator('[data-notice]')).toHaveCount(4)
   await expect(list.locator('[data-read="false"]')).toHaveCount(3)
-  await expect(list.locator('[data-notice="approval"]')).toContainText('run_request is waiting for your approval')
+  await expect(list.locator('[data-notice="approval"]')).toContainText('Asking to start a new Run')
   await list.locator('[data-notice="mail"]').click()
   await expect(page).toHaveURL(/#\/mail$/)
   await expect(list).toBeHidden()

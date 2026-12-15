@@ -7,7 +7,9 @@ import type { Approval, Message } from '../../api-types'
 import { runRequestTask } from '../../parts/place'
 import { WorkPlaceLine } from '../../parts/work-place'
 import { hhmm, useT } from '../../i18n'
+import { roleLabel } from '../../parts/roles'
 import { act, useLatest } from '../../shell/data'
+import { approvalView } from './approval'
 import { stepOf, traceView } from './steps'
 
 type Block = { kind: 'msg'; m: Message } | { kind: 'steps'; items: Message[] }
@@ -169,17 +171,21 @@ export function Transcript({
           </div>
         )
       })}
-      {approvals?.map((a) => (
-        <ApprovalCard
-          key={a.request_id}
-          tool={a.tool}
-          description={<ApprovalText approval={a} />}
-          input={JSON.stringify(a.input ?? {}, null, 2)}
-          labels={{ title: t('chat.approval_title'), allow: t('chat.allow'), deny: t('chat.deny') }}
-          onAllow={() => void act('chat.approve', { session, request_id: a.request_id, allow: true }).then(onAnswered)}
-          onDeny={() => void act('chat.approve', { session, request_id: a.request_id, allow: false }).then(onAnswered)}
-        />
-      ))}
+      {approvals?.map((a) => {
+        const v = approvalView(a)
+        return (
+          <ApprovalCard
+            key={a.request_id}
+            title={t(v.title, { tool: v.tool })}
+            description={a.description || runRequestTask(a.tool, a.input) ? <ApprovalText approval={a} /> : undefined}
+            rows={v.rows.map((r) => ({ label: r.label ? t(r.label) : r.name, value: r.label === 'chat.role' ? roleLabel(r.value) : r.value, code: r.code }))}
+            raw={{ tool: a.tool, input: JSON.stringify(a.input ?? {}, null, 2) }}
+            labels={{ allow: t('chat.allow'), deny: t('chat.deny'), raw: t('chat.approval_raw') }}
+            onAllow={() => void act('chat.approve', { session, request_id: a.request_id, allow: true }).then(onAnswered)}
+            onDeny={() => void act('chat.approve', { session, request_id: a.request_id, allow: false }).then(onAnswered)}
+          />
+        )
+      })}
       {failure ? <ErrorLine className="px-1">{failure}</ErrorLine> : null}
       {live ? (
         <ChatMessage role="assistant" author={t('common.app.name')}>

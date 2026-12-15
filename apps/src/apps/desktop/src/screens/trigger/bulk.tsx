@@ -5,7 +5,8 @@ import type { StartManyResult } from '../../api-types'
 import { useT } from '../../i18n'
 import { modelOptions, pickerLabels, withCurrent } from '../../parts/models'
 import { roleOptions, useRoles } from '../../parts/roles'
-import { statusLabel } from '../../parts/task'
+import { StatusIcon, statusLabel } from '../../parts/task'
+import { refLabel } from '../../parts/task-source'
 import { act, useLatest } from '../../shell/data'
 
 const BULK_STATUSES = ['open', 'backlog', 'todo', 'in_progress', 'in_review'] as const
@@ -64,7 +65,7 @@ export function BulkDialog({ onClose }: { onClose: () => void }) {
             <div className="text-meta font-semibold text-ink2">{t('batch.bulk_skipped')}</div>
             <div className="flex flex-col">
               {result.skipped.map((s) => (
-                <ListRow key={s.ref} interactive={false} className="px-0" title={<span className="font-mono">{s.ref}</span>} subtitle={s.reason} />
+                <ListRow key={s.ref} interactive={false} className="px-0" title={tasks.find((i) => i.ref === s.ref)?.title ?? s.ref} subtitle={s.reason} />
               ))}
             </div>
           </div>
@@ -106,7 +107,7 @@ export function BulkDialog({ onClose }: { onClose: () => void }) {
                       key={i.id}
                       interactive={false}
                       className="min-h-8 px-0 py-1"
-                      leading={<span className="w-16 font-mono text-meta text-ink2">{i.ref}</span>}
+                      leading={refLabel(i.ref) ? <span className="w-16 font-mono text-meta text-ink2">{i.ref}</span> : <StatusIcon status={i.status} />}
                       title={<span className="truncate">{i.title}</span>}
                       meta={<Badge tone="outline">{statusLabel(i.status)}</Badge>}
                     />

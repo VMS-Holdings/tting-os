@@ -26,8 +26,6 @@
   "removed": "Veille supprimée",
   "add_watch": "Ajouter une veille",
   "add_watch_desc": "Saisissez une tâche et l’URL de la source à surveiller.",
-  "task_ref": "Tâche",
-  "task_ref_hint": "p. ex. #T1003",
   "url": "URL",
   "added": "Veille ajoutée",
   "no_watches": "Rien n’est surveillé",
@@ -35,7 +33,7 @@
   "new_schedule": "Nouveau planning",
   "edit_schedule": "Modifier le planning",
   "schedule_title": "Titre",
-  "note": "Travail à déléguer (spécification autonome)",
+  "note": "Travail à déléguer (objectif, périmètre et résultat attendu)",
   "time": "Heure",
   "weekdays": "Jours",
   "role": "Rôle",
@@ -72,5 +70,7 @@
   "cron_label": "cron {expr}",
   "weekdays_weekend": "Week-ends",
   "next_at": "Suivant : {when}",
-  "batch_alias": "Lots"
+  "batch_alias": "Lots",
+  "task_pick": "Tâche",
+  "task_pick_hint": "Le lien est suivi pour cette tâche."
 }

@@ -69,7 +69,7 @@ test('the room head, the new-run card and the run show where the work happens', 
   await expect(places.first()).toContainText('ads-billing')
   await expect(places.first()).toContainText('new branch from main')
   await expect(places.first()).toHaveAttribute('title', '/Users/alex/.tting/workspace/acme/project/ads-billing/git')
-  await expect(room.getByText('run_request').locator('xpath=../..').getByTestId('work-place')).toContainText('ads-billing')
+  await expect(room.locator('[data-approval]').getByTestId('work-place')).toContainText('ads-billing')
 
   await room.getByTestId('new-run').click()
   await expect(room.locator('#run-spec').locator('xpath=../..').getByTestId('work-place')).toContainText('new branch from main')

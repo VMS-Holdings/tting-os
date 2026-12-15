@@ -54,5 +54,11 @@
   "status_in_progress": "진행 중",
   "status_in_review": "검토 중",
   "priority_medium": "보통",
-  "priority_none": "우선순위 없음"
+  "priority_none": "우선순위 없음",
+  "error_not_found": "찾을 수 없어요. 지워졌거나 옮겨졌을 수 있어요. 새로고침한 뒤 다시 해 보세요.",
+  "error_unavailable": "앱 서버가 응답하지 않아요. 잠시 뒤 다시 해 보세요.",
+  "error_internal": "앱 안에서 문제가 생겼어요. 다시 해 보고, 계속되면 설정 → 진단을 확인해 주세요.",
+  "error_forbidden": "여기서는 할 수 없는 동작이에요.",
+  "error_conflict": "다른 곳에서 먼저 바뀌었어요. 새로고침한 뒤 다시 해 보세요.",
+  "error_invalid": "입력한 값을 확인해 주세요."
 }

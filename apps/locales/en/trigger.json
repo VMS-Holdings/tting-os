@@ -26,8 +26,6 @@
   "removed": "Watch deleted",
   "add_watch": "Add watch",
   "add_watch_desc": "Enter a task and the source URL to watch.",
-  "task_ref": "Task",
-  "task_ref_hint": "e.g. #T1003",
   "url": "URL",
   "added": "Watch added",
   "no_watches": "Nothing is being watched",
@@ -35,7 +33,7 @@
   "new_schedule": "New schedule",
   "edit_schedule": "Edit schedule",
   "schedule_title": "Title",
-  "note": "Work to delegate (self-contained spec)",
+  "note": "What to do (goal, scope and what done looks like)",
   "time": "Time",
   "weekdays": "Days",
   "role": "Role",
@@ -72,5 +70,7 @@
   "cron_label": "cron {expr}",
   "weekdays_weekend": "Weekends",
   "next_at": "Next {when}",
-  "batch_alias": "Batch"
+  "batch_alias": "Batch",
+  "task_pick": "Task",
+  "task_pick_hint": "The link is watched for this task."
 }

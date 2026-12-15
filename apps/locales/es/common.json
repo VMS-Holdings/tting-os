@@ -54,5 +54,11 @@
   "status_in_progress": "En curso",
   "status_in_review": "En revisión",
   "priority_medium": "Normal",
-  "priority_none": "Sin prioridad"
+  "priority_none": "Sin prioridad",
+  "error_not_found": "No se encontró. Puede que se haya eliminado o movido. Actualiza e inténtalo de nuevo.",
+  "error_unavailable": "El servidor de la app no responde. Inténtalo de nuevo en un momento.",
+  "error_internal": "Algo falló dentro de la app. Inténtalo de nuevo; si sigue pasando, revisa Ajustes → Diagnóstico.",
+  "error_forbidden": "Eso no está permitido aquí.",
+  "error_conflict": "Se cambió antes en otro sitio. Actualiza e inténtalo de nuevo.",
+  "error_invalid": "Revisa lo que escribiste."
 }

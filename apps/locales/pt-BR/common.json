@@ -54,5 +54,11 @@
   "status_in_progress": "Em andamento",
   "status_in_review": "Em revisão",
   "priority_medium": "Normal",
-  "priority_none": "Sem prioridade"
+  "priority_none": "Sem prioridade",
+  "error_not_found": "Não foi encontrado. Pode ter sido excluído ou movido. Atualize e tente de novo.",
+  "error_unavailable": "O servidor do app não está respondendo. Tente de novo em instantes.",
+  "error_internal": "Algo deu errado dentro do app. Tente de novo; se continuar, veja Configurações → Diagnóstico.",
+  "error_forbidden": "Isso não é permitido aqui.",
+  "error_conflict": "Foi alterado antes em outro lugar. Atualize e tente de novo.",
+  "error_invalid": "Confira o que você digitou."
 }

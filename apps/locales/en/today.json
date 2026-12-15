@@ -6,7 +6,7 @@
   "waiting_empty": "Nothing you're waiting on",
   "finish_ask": "Finish this task?",
   "conflict": "Conflict — pick the right one",
-  "candidate": "Candidate",
+  "candidate": "Unconfirmed",
   "confirm": "Correct",
   "pin": "Pin",
   "reject": "Wrong",
