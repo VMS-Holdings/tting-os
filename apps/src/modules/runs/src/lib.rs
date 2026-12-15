@@ -102,10 +102,17 @@ async fn run_detail(ctx: &Arc<Ctx>, id: &str) -> AppResult<Value> {
 }
 
 async fn list_runs(ctx: &Arc<Ctx>, f: &model::ListFilter) -> AppResult<Value> {
-    let items: Vec<Value> = model::list(ctx.app_sqlite()?, f)
-        .await?
+    let pool = ctx.app_sqlite()?;
+    let runs = model::list(pool, f).await?;
+    let ids: Vec<String> = runs.iter().map(|r| r.task_id.clone()).collect();
+    let titles = tting_os_app::tasks::titles(pool, ids).await?;
+    let items: Vec<Value> = runs
         .iter()
-        .map(Run::to_json)
+        .map(|r| {
+            let mut v = r.to_json();
+            v["task_title"] = json!(titles.get(&r.task_id));
+            v
+        })
         .collect();
     Ok(json!({"items": items}))
 }

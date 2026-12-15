@@ -520,6 +520,25 @@ pub async fn list(db: &Store, f: &ListFilter) -> AppResult<Vec<Item>> {
     db.read(move |c| list_in(c, &f)).await
 }
 
+/// 할 일 id → 제목. 지운 할 일은 뺀다.
+pub async fn titles(
+    db: &Store,
+    ids: Vec<String>,
+) -> AppResult<std::collections::HashMap<String, String>> {
+    let rows: Vec<(String, String)> = db
+        .read(move |c| {
+            all(
+                c,
+                "SELECT id, COALESCE(title, '') FROM items
+                 WHERE invalid_at IS NULL AND id IN (SELECT value FROM json_each(?1))",
+                [Json(ids)],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+        })
+        .await?;
+    Ok(rows.into_iter().collect())
+}
+
 /// 원문이 있는 출처인가 (지우면 재수집을 막아야 한다).
 pub fn is_external(source: &str) -> bool {
     !matches!(source, "manual" | "agent" | "watch")

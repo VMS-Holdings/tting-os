@@ -2,11 +2,12 @@
 import type { Tone } from '@tting-os/ui'
 import type { Run, RunState } from '../../api-types'
 import { t } from '../../i18n'
+import { runLive } from './run-state'
 
 export const runTone = (s: RunState): Tone =>
   s === 'planning' || s === 'working' ? 'accent' : s === 'waiting' ? 'warn' : s === 'done' ? 'ok' : s === 'failed' ? 'danger' : 'idle'
 
-export const runLive = (s: RunState) => s === 'queued' || s === 'planning' || s === 'working'
+export { runLive }
 
 export const runStateLabel = (s: RunState) => t(`chat.run_${s}`)
 

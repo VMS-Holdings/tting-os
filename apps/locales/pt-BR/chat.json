@@ -19,8 +19,6 @@
   "approval_title": "Aprovação necessária",
   "allow": "Permitir",
   "deny": "Negar",
-  "allowed": "Permitido",
-  "denied": "Negado",
   "bg_running": "Em segundo plano",
   "bg_done": "Segundo plano concluído",
   "loop_break": "Interrompido porque a mesma ação se repetia. Tente instruções diferentes.",

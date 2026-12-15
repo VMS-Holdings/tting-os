@@ -1,6 +1,6 @@
 // 대화 하나의 메시지 + 실시간 흐름 (ChatEvent)
 import * as React from 'react'
-import type { Message } from '../../api-types'
+import type { Approval, Message } from '../../api-types'
 import { useChatEvents } from '../../parts/live-chat'
 import { useLatest } from '../../shell/data'
 import { debounce } from '../../shell/debounce'
@@ -15,6 +15,9 @@ export interface SessionView {
   busy: boolean
   /** 이번 턴 오류 (error 이벤트) */
   failure: string | null
+  /** 다시 열었을 때도 아는, 서버가 본 실행 중 */
+  running: boolean
+  approvals: Approval[]
   setBusy: (b: boolean) => void
   loading: boolean
   error: string | null
@@ -23,6 +26,7 @@ export interface SessionView {
 
 export function useSession(session: string | null | undefined, active: boolean): SessionView {
   const q = useLatest('chat.messages', { session: session ?? '' }, { active, skip: !session })
+  const room = useLatest('chat.room', { session: session ?? '' }, { active, skip: !session })
   const [live, setLive] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [failure, setFailure] = React.useState<string | null>(null)
@@ -38,6 +42,7 @@ export function useSession(session: string | null | undefined, active: boolean):
   }, [session, soon])
 
   useChatEvents(session, (c) => {
+    if (c.type === 'approval' || c.type === 'approval_answered' || c.type === 'done' || c.type === 'closed') room.reload()
     if (c.type === 'error') setFailure(c.message)
     if (c.type === 'turn' || c.type === 'tool') setFailure(null)
     if (c.type === 'text') {
@@ -53,5 +58,6 @@ export function useSession(session: string | null | undefined, active: boolean):
     }
   })
 
-  return { messages: q.data?.items ?? [], live, busy, failure, setBusy, loading: q.loading && !q.data, error: q.error, reload: q.reload }
+  const own = room.data?.id === session ? room.data : undefined
+  return { messages: q.data?.items ?? [], live, busy, running: !!own?.busy, approvals: own?.approvals ?? [], failure, setBusy, loading: q.loading && !q.data, error: q.error, reload: q.reload }
 }

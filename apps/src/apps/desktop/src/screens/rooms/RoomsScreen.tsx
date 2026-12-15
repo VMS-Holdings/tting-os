@@ -2,19 +2,29 @@
 import { Button, Dot, EmptyState, ErrorLine, IconButton, ListRow, ScrollArea, Section, SkeletonList } from '@tting-os/ui'
 import { Hash, MessageSquare, MessagesSquare, Plus, SquareTerminal } from 'lucide-react'
 import * as React from 'react'
-import type { Session } from '../../api-types'
+import type { Run, Session } from '../../api-types'
 import { hhmm, localDay, shortDate, useT } from '../../i18n'
+import { useChatEvents } from '../../parts/live-chat'
 import { modelLabel } from '../../parts/models'
-import { act, useLatest } from '../../shell/data'
+import { act, useLatest, useServerEvent } from '../../shell/data'
 import { go, type ScreenProps, taskRoute } from '../../shell/nav'
 import { ChatPane } from './ChatPane'
 import { RoomHeadActions } from './RoomHead'
 import { TaskBench } from './TaskBench'
+import { byDay, type Room, roomList } from './room-list'
 import { useSession } from './useSession'
+
+/** 실행 중 표시 · 턴 수가 바뀌는 이벤트 */
+const TURN_EVENTS: ReadonlySet<string> = new Set(['turn', 'done', 'error', 'closed'])
 
 export default function RoomsScreen({ route, active }: ScreenProps) {
   const t = useT()
-  const rooms = useLatest('chat.rooms', {}, { active, scopes: ['chats'] })
+  const rooms = useLatest('chat.rooms', {}, { active, scopes: ['chat'] })
+  const runs = useLatest('runs.list', { limit: 200 }, { active, scopes: ['tasks'] })
+  useServerEvent((e) => {
+    if (e.kind === 'run') runs.reload()
+    if (e.kind === 'chat' && TURN_EVENTS.has(e.data.type)) rooms.reload()
+  })
   const agents = useLatest('agents.overview', {}, { active })
 
   const newChat = async () => {
@@ -48,37 +58,38 @@ export default function RoomsScreen({ route, active }: ScreenProps) {
 
   return (
     <div className="flex h-full min-h-0">
-      <RoomList rooms={rooms.data?.items} error={rooms.error} reload={rooms.reload} route={route} onNew={() => void newChat()} />
+      <RoomList rooms={rooms.data?.items} runs={runs.data?.items} active={active} error={rooms.error} reload={rooms.reload} route={route} onNew={() => void newChat()} />
       <div className="min-w-0 flex-1">{main}</div>
     </div>
   )
 }
 
 function RoomList({
-  rooms,
+  rooms: sessions,
+  runs,
+  active,
   error,
   reload,
   route,
   onNew,
 }: {
   rooms: Session[] | undefined
+  runs: Run[] | undefined
+  active: boolean
   error: string | null
   reload: () => void
   route: ScreenProps['route']
   onNew: () => void
 }) {
   const t = useT()
-  const days = React.useMemo(() => {
-    const m = new Map<string, Session[]>()
-    for (const s of [...(rooms ?? [])].sort((a, b) => b.last_at.localeCompare(a.last_at))) {
-      const list = m.get(s.date) ?? []
-      list.push(s)
-      m.set(s.date, list)
-    }
-    return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0]))
-  }, [rooms])
+  const ref = route.task
+  const task = useLatest('app.item', { ref: ref ?? '' }, { active, skip: !ref, scopes: ['tasks'] }).data?.item
+  const openedAt = React.useMemo(() => new Date().toISOString(), [ref])
+  const title = task?.ref === ref ? (task?.title ?? null) : null
+  const rooms = React.useMemo(() => sessions && roomList(sessions, runs ?? [], ref ? { ref, title, at: openedAt } : null), [sessions, runs, ref, title, openedAt])
+  const days = React.useMemo(() => byDay(rooms ?? []), [rooms])
   const dayLabel = (d: string) => (d === localDay() ? t('common.today') : d === localDay(-1) ? t('chat.yesterday') : shortDate(d))
-  const isOn = (s: Session) => (s.task_ref ? route.task === s.task_ref : route.session === s.id)
+  const isOn = (s: Room) => (s.task_ref ? route.task === s.task_ref : route.session === s.id)
 
   return (
     <aside data-tour="rooms-list" className="flex h-full w-pane-md shrink-0 flex-col border-r border-line bg-bg">
@@ -141,9 +152,10 @@ function FreeRoom({
   onChanged: () => void
 }) {
   const t = useT()
-  const room = useLatest('chat.room', { session: id }, { active, scopes: ['chats'] })
+  const room = useLatest('chat.room', { session: id }, { active, scopes: ['chat'] })
   const s = room.data ?? meta
   const view = useSession(id, active)
+  useChatEvents(id, (c) => TURN_EVENTS.has(c.type) && room.reload())
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-5">

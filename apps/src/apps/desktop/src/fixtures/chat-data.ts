@@ -1,6 +1,6 @@
 // 대화 · Run 트랜스크립트 씨앗 (chat · runs 묶음 공용)
 import { emitLocal } from '../api'
-import type { ChatEvent, Message, Meta } from '../api-types'
+import type { Approval, ChatEvent, Message, Meta } from '../api-types'
 import { iso, SESSIONS } from './data'
 
 export const MESSAGES: Record<string, Message[]> = {}
@@ -24,8 +24,11 @@ export function push(session: string, role: string, text: string | null, meta: M
   return m
 }
 
-const tool = (session: string, id: string, name: string, summary: string, minAgo: number, extra: Meta = {}) =>
-  push(session, 'tool', null, { tool_id: id, name, summary, parent: null, is_error: false, done: true, ...extra }, minAgo)
+/** 서버가 저장하는 모양: 글은 `<이름>: <요약>`, 나머지는 `meta.tool` */
+const tool = (session: string, id: string, name: string, summary: string, minAgo?: number, extra: Meta = {}) =>
+  push(session, 'tool', `${name}: ${summary}`, { tool: { id, name, input: {}, parent: null, isError: false, done: true, ...extra } }, minAgo)
+
+export const toolMeta = (m: Message) => (m.meta.tool ?? {}) as Meta
 
 // 할 일 대화 (Task Chat = 조종석)
 
@@ -40,8 +43,8 @@ push(
 push('S3001', 'user', 'Can you also do the weekly rollup? Hand that off separately.', {}, 20)
 tool('S3001', 'tc1', 'get_item', '#T1001 · 2 live Runs', 19)
 tool('S3001', 'tc2', 'list_runs', 'task=#T1001 → R4001 working, R4002 done', 19)
-tool('S3001', 'tc3', 'Agent', 'Skim past billing PRs (background)', 19, { background: true })
-push('S3001', 'tool', null, { tool_id: 'tc3a', name: 'Grep', summary: '"rollup" in acme/ads-billing — 2 matches', parent: 'tc3', is_error: false, done: true }, 18)
+tool('S3001', 'tc3', 'Agent', 'Skim past billing PRs (background)', 19, { background: false })
+tool('S3001', 'tc3a', 'Grep', '"rollup" in acme/ads-billing — 2 matches', 18, { parent: 'tc3' })
 push(
   'S3001',
   'assistant',
@@ -49,19 +52,19 @@ push(
   {},
   18,
 )
-push(
-  'S3001',
-  'approval',
-  null,
-  {
-    request_id: 'ap-1',
-    tool: 'run_request',
-    input: { task: '#T1001', role: 'developer', note: 'Add weekly billing rollup view — Mon–Sun, migration + tests + PR' },
-    description: 'Start a new Run to handle the weekly rollup.',
-    answered: null,
-  },
-  18,
-)
+export const APPROVALS = new Map<string, Approval[]>([
+  [
+    'S3001',
+    [
+      {
+        request_id: 'ap-1',
+        tool: 'run_request',
+        input: { task: '#T1001', role: 'developer', note: 'Add weekly billing rollup view — Mon–Sun, migration + tests + PR' },
+        description: 'Start a new Run to handle the weekly rollup.',
+      },
+    ],
+  ],
+])
 
 push('S3002', 'user', 'Which direction is the conversion rate card mockup going?', {}, 90)
 push('S3002', 'assistant', 'The mockup Run made two card variants (big number · sparkline). Use **Open preview** in the workspace to take a look and leave comments.', {}, 88)
@@ -97,10 +100,10 @@ push('S3101', 'assistant', 'Plan: review existing query → impression dedupe CT
 tool('S3101', 'r1', 'Read', 'sql/daily_settlement.sql', 116)
 tool('S3101', 'r2', 'Grep', '"impressions" in jobs/ — 6 matches', 115)
 tool('S3101', 'r3', 'Agent', 'Investigate dedupe rules (subagent)', 114)
-push('S3101', 'tool', null, { tool_id: 'r3a', name: 'Read', summary: 'docs/dedupe-policy.md', parent: 'r3', is_error: false, done: true }, 113)
-push('S3101', 'tool', null, { tool_id: 'r3b', name: 'Bash', summary: 'psql -c "select count(*) …" (read-only)', parent: 'r3', is_error: false, done: true }, 112)
-push('S3101', 'tool', null, { tool_id: 'r3c', name: 'Agent', summary: 'Compare log samples (nested subagent)', parent: 'r3', is_error: false, done: true }, 111)
-push('S3101', 'tool', null, { tool_id: 'r3c1', name: 'Grep', summary: 'user_key duplicate pattern — 3,204 matches', parent: 'r3c', is_error: false, done: true }, 110)
+tool('S3101', 'r3a', 'Read', 'docs/dedupe-policy.md', 113, { parent: 'r3' })
+tool('S3101', 'r3b', 'Bash', 'psql -c "select count(*) …" (read-only)', 112, { parent: 'r3' })
+tool('S3101', 'r3c', 'Agent', 'Compare log samples (nested subagent)', 111, { parent: 'r3' })
+tool('S3101', 'r3c1', 'Grep', 'user_key duplicate pattern — 3,204 matches', 110, { parent: 'r3c' })
 push('S3101', 'assistant', 'Confirmed the dedupe key is `(advertiser, user_key, creative, minute)`. Adding the CTE.', {}, 100)
 tool('S3101', 'r4', 'Edit', 'sql/daily_settlement.sql (+18 −4)', 60)
 tool('S3101', 'r5', 'Bash', 'cargo test -p settlement — 12 passed', 30)
@@ -116,6 +119,11 @@ push('S3103', 'assistant', 'Mockup is up. Leave comments and I\'ll apply them.',
 
 // 흘려보내기 (고정 자료에서 대답 흉내)
 
+function finish(session: string, id: string) {
+  const m = MESSAGES[session]?.find((x) => toolMeta(x).id === id)
+  if (m) toolMeta(m).done = true
+}
+
 const later = (ms: number, f: () => void) => setTimeout(f, ms)
 
 function chat(e: ChatEvent) {
@@ -129,24 +137,22 @@ export function simulateReply(session: string, reply: string): void {
   const aid = `${tid}a`
   let at = 300
   later(at, () => {
-    push(sid, 'tool', null, { tool_id: tid, name: 'Read', summary: 'Check related files', parent: null, is_error: false, done: false })
+    tool(sid, tid, 'Read', 'Check related files', undefined, { done: false })
     chat({ type: 'tool', sessionId: sid, id: tid, name: 'Read', input: {}, parent: null })
   })
   later((at += 500), () => {
-    const m = MESSAGES[sid]?.find((x) => x.meta.tool_id === tid)
-    if (m) m.meta.done = true
+    finish(sid, tid)
     chat({ type: 'tool_result', sessionId: sid, id: tid, isError: false, parent: null })
-    push(sid, 'tool', null, { tool_id: aid, name: 'Agent', summary: 'Find supporting evidence (subagent)', parent: null, is_error: false, done: false })
+    tool(sid, aid, 'Agent', 'Find supporting evidence (subagent)', undefined, { done: false })
     chat({ type: 'tool', sessionId: sid, id: aid, name: 'Agent', input: {}, parent: null })
   })
   later((at += 500), () => {
-    push(sid, 'tool', null, { tool_id: `${aid}1`, name: 'Grep', summary: '"settlement" — 4 matches', parent: aid, is_error: false, done: true })
+    tool(sid, `${aid}1`, 'Grep', '"settlement" — 4 matches', undefined, { parent: aid })
     chat({ type: 'tool', sessionId: sid, id: `${aid}1`, name: 'Grep', input: {}, parent: aid })
     chat({ type: 'tool_result', sessionId: sid, id: `${aid}1`, isError: false, parent: aid })
   })
   later((at += 400), () => {
-    const m = MESSAGES[sid]?.find((x) => x.meta.tool_id === aid)
-    if (m) m.meta.done = true
+    finish(sid, aid)
     chat({ type: 'tool_result', sessionId: sid, id: aid, isError: false, parent: null })
   })
   const chunks = reply.match(/.{1,14}/gsu) ?? [reply]
@@ -154,6 +160,6 @@ export function simulateReply(session: string, reply: string): void {
   later((at += 200), () => {
     push(sid, 'assistant', reply)
     chat({ type: 'done', sessionId: sid, text: reply, costUsd: 0.04, isError: false, subtype: 'success', continues: false })
-    emitLocal({ kind: 'changed', data: { scope: 'chats' } })
+    emitLocal({ kind: 'changed', data: { scope: 'chat' } })
   })
 }
