@@ -70,6 +70,7 @@ interface Methods {
   'app.scrum_save': [{ handle?: string; kind: 'morning' | 'evening'; text: string }, { ok: true; saved: boolean; handle: string; kind: string }]
   'app.merge': [{ keep: string; merge: string[] }, { keep: string; merged: string[] }]
   'app.search': [Ws & { q: string; sections?: T.SearchSection[] }, { sections: Record<T.SearchSection, T.SearchHit[]>; preparing?: boolean }]
+  'app.find': [Ws & { q: string; limit?: number }, { sections: Record<T.FoundSection, T.FoundHit[]> }]
   'chat.rooms': [Ws & { date?: string; task?: string; kind?: T.RoomKind }, { items: T.Session[] }]
   'chat.room': [{ session: string }, T.Session]
   'chat.create': [Ws & { task?: string; model?: string; title?: string }, T.Session]
@@ -358,6 +359,7 @@ export const WS_METHODS: ReadonlySet<string> = new Set([
   'app.timeline',
   'app.scrum',
   'app.search',
+  'app.find',
   'app.live',
   'app.my_turn',
   'chat.rooms',
@@ -441,6 +443,28 @@ export async function openFile(id: string): Promise<boolean> {
   if (!env) return false
   if (!env.ok) throw new CallError(env.error)
   return true
+}
+
+/** 걸린 전역 단축키. `shortcut` 이 있는데 `registered` 가 거짓이면 OS 가 받아 주지 않은 것이다 */
+interface Hotkey {
+  shortcut: string
+  registered: boolean
+}
+
+/** 빠른 대화 단축키를 설정대로 걸고 걸렸는지 본다. 브라우저에서는 `?hotkey=<글>` 을 다른 앱이 쓰는 것으로 친다 */
+export async function quickShortcut(want: string): Promise<Hotkey> {
+  const got = await shell<Hotkey>('quick_shortcut')
+  return got ?? { shortcut: want, registered: want !== '' && want !== new URLSearchParams(location.search).get('hotkey') }
+}
+
+export const quickShortcutPause = (): Promise<void | undefined> => shell<void>('quick_shortcut_pause')
+
+export const quickHide = (): Promise<void | undefined> => shell<void>('quick_hide')
+
+/** 앱 창의 일반 대화 화면에서 그 대화를 연다. Tauri 밖에서는 false */
+export async function quickOpenApp(session: string): Promise<boolean> {
+  await shell('quick_open_app', { session })
+  return inTauri
 }
 
 type Listener = (e: T.ServerEvent) => void

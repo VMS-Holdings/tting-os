@@ -17,7 +17,7 @@
   "theme.dark": "어둡게",
   "appearance.language": "언어",
   "appearance.language_hint": "다시 시작하지 않고 바로 바뀝니다.",
-  "general.description": "시작 방식과 데이터를 두는 곳.",
+  "general.description": "시작 방식, 빠른 대화 단축키, 데이터를 두는 곳.",
   "general.autostart": "로그인할 때 열기",
   "general.autostart_hint": "로그인하면 tting-os 를 트레이에서 계속 실행합니다.",
   "general.data_folder": "데이터 폴더",
@@ -267,5 +267,11 @@
   "workspace.delete_title": "{name} workspace 를 지울까요?",
   "workspace.created": "{name} workspace 를 만들었어요",
   "workspace.renamed": "workspace 이름을 바꿨어요: {name}",
-  "workspace.deleted": "{name} workspace 를 지웠어요"
+  "workspace.deleted": "{name} workspace 를 지웠어요",
+  "general.quick_chat": "빠른 대화 단축키",
+  "general.quick_chat_hint": "어느 앱에서나 빠른 대화를 엽니다. 그 대화는 「{screen}」에 남습니다.",
+  "general.quick_chat_failed": "{keys} 를 걸지 못했습니다. 다른 앱이 쓰고 있을 수 있으니 다른 단축키로 바꿔 주세요.",
+  "general.quick_chat_change": "빠른 대화 단축키 바꾸기",
+  "general.quick_chat_press": "새 단축키를 누르세요",
+  "general.quick_chat_shared": "macOS 에서는 같은 단축키를 쓰는 앱이 있으면 둘 다 열립니다. 여기서 바꾸거나 끄세요."
 }

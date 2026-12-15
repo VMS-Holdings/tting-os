@@ -183,6 +183,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             &a.q,
             a.sections,
             a.limit.unwrap_or(search::PER_SECTION_DEFAULT),
+            a.workspace,
         )
         .await
     });

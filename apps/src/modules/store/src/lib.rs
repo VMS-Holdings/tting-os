@@ -51,6 +51,9 @@ struct EventsArgs {
 #[derive(Deserialize)]
 struct MailsArgs {
     q: Option<String>,
+    /// 제목 · 보낸 사람에서만 찾는다.
+    #[serde(default)]
+    heads: bool,
     limit: Option<i64>,
 }
 
@@ -87,7 +90,8 @@ pub fn memory_rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "memory.mails", |c, a: MailsArgs| async move {
         let limit = a.limit.unwrap_or(MAILS_DEFAULT).clamp(1, MAILS_MAX);
-        let items = query::received_mails(c.memory_sqlite()?, a.q.as_deref(), limit).await?;
+        let items =
+            query::received_mails(c.memory_sqlite()?, a.q.as_deref(), a.heads, limit).await?;
         Ok(json!({"items": items}))
     });
     r.handle(&ctx, "memory.mail", |c, a: MailArgs| async move {

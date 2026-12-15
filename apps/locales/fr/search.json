@@ -1,6 +1,6 @@
 {
   "label": "Recherche",
-  "placeholder": "Rechercher tâches · connaissances · Runs · discussions · jours · mémos · pages",
+  "placeholder": "Rechercher tâches · e-mails · personnes · dossiers · automatisations · discussions · notes",
   "empty": "Aucun résultat pour « {q} »",
   "preparing": "Recherche en préparation : seuls les titres correspondants sont affichés pour l’instant",
   "searching": "Recherche…",

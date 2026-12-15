@@ -17,7 +17,7 @@
   "theme.dark": "Oscuro",
   "appearance.language": "Idioma",
   "appearance.language_hint": "Se aplica al instante, sin reiniciar.",
-  "general.description": "Inicio y dónde se guardan tus datos.",
+  "general.description": "Inicio, atajo del chat rápido y dónde se guardan tus datos.",
   "general.autostart": "Abrir al iniciar sesión",
   "general.autostart_hint": "Mantiene tting-os en la bandeja tras iniciar sesión.",
   "general.data_folder": "Carpeta de datos",
@@ -267,5 +267,11 @@
   "workspace.delete_title": "¿Eliminar el workspace {name}?",
   "workspace.created": "Workspace {name} creado",
   "workspace.renamed": "El workspace ahora se llama {name}",
-  "workspace.deleted": "Workspace {name} eliminado"
+  "workspace.deleted": "Workspace {name} eliminado",
+  "general.quick_chat": "Atajo del chat rápido",
+  "general.quick_chat_hint": "Abre el chat rápido desde cualquier app. Esos chats quedan en {screen}.",
+  "general.quick_chat_failed": "No se pudo asignar {keys}. Puede que otra app lo esté usando; elige otro atajo.",
+  "general.quick_chat_change": "Cambiar el atajo del chat rápido",
+  "general.quick_chat_press": "Pulsa el nuevo atajo",
+  "general.quick_chat_shared": "En macOS, si otra app usa el mismo atajo, se abren las dos. Cámbialo aquí o desactívalo."
 }

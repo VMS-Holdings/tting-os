@@ -508,3 +508,43 @@ async fn events_rpc_returns_the_events_of_the_range() {
     assert_eq!(v["items"][1]["attendees"], json!(["sam@acme.example"]));
     assert_eq!(v["items"][1]["account"], "work_cal");
 }
+
+/// `heads` 는 제목 · 보낸 사람에서만 찾는다 (⌘K). 비우면 본문까지 (메일 화면).
+#[tokio::test]
+async fn mails_rpc_searches_heads_or_everything() {
+    let (t, store) = memory().await;
+    for (sid, title, body, name) in [
+        ("m1", "견적서", "수량은 40", "Mina Park"),
+        ("m2", "주말 사진", "견적 얘기는 다음에", "Jo"),
+    ] {
+        items::upsert_item(
+            &store,
+            NewItem {
+                kind: "mail".into(),
+                title: Some(title.into()),
+                body: Some(body.into()),
+                source: "imap".into(),
+                source_id: sid.into(),
+                account: Some("work_mail".into()),
+                meta: json!({"from": {"name": name, "email": format!("{sid}@acme.example")}}),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let rpc = tting_os_store::memory_rpc(t.ctx.clone());
+    let found = async |args: Value| {
+        let v = rpc.call("memory.mails", args).await.unwrap();
+        let items = v["items"].as_array().unwrap().clone();
+        let mut ids: Vec<String> = items
+            .iter()
+            .map(|i| i["source_id"].as_str().unwrap().to_string())
+            .collect();
+        ids.sort();
+        ids
+    };
+    assert_eq!(found(json!({"q": "견적"})).await, ["m1", "m2"]);
+    assert_eq!(found(json!({"q": "견적", "heads": true})).await, ["m1"]);
+    assert_eq!(found(json!({"q": "mina", "heads": true})).await, ["m1"]);
+}

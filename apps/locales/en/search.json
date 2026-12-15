@@ -1,6 +1,6 @@
 {
   "label": "Search",
-  "placeholder": "Search tasks · knowledge · runs · chats · days · memos · pages",
+  "placeholder": "Search tasks · mail · people · folders · automations · chats · notes",
   "empty": "No results for \"{q}\"",
   "preparing": "Search is getting ready — showing title matches for now",
   "searching": "Searching…",

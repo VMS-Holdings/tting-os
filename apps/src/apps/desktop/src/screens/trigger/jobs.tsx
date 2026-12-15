@@ -5,6 +5,7 @@ import * as React from 'react'
 import type { BatchJob, BatchJobRun, Effort, JobRunState } from '../../api-types'
 import { ago, hhmm, shortDate, t, useT } from '../../i18n'
 import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
+import { useTargetRow } from '../../parts/target-row'
 import { act, useLatest } from '../../shell/data'
 import { SettingsBlock, SettingsRow, SettingsSection } from '../settings/parts'
 import { draftOf, nextLabel, RecurField, recurLabel, recurOf } from './recur'
@@ -22,9 +23,10 @@ function lastLine(r: BatchJobRun | null): string {
   return `${t(`batch.state_${r.state}`)} ${ago(r.finished_at ?? r.started_at)}`
 }
 
-export function JobsSection({ active }: { active: boolean }) {
+export function JobsSection({ active, picked }: { active: boolean; picked?: string }) {
   const t = useT()
   const q = useLatest('jobs.list', {}, { active, scopes: ['jobs'] })
+  useTargetRow(picked, !!q.data)
   const [editing, setEditing] = React.useState<Partial<BatchJob> | null>(null)
   const [history, setHistory] = React.useState<BatchJob | null>(null)
   return (
@@ -51,7 +53,7 @@ export function JobsSection({ active }: { active: boolean }) {
       ) : !q.data.items.length ? (
         <EmptyState icon={<Clock />} title={t('batch.job_empty')} compact />
       ) : (
-        q.data.items.map((j) => <JobRow key={j.id} j={j} reload={q.reload} onEdit={() => setEditing(j)} onHistory={() => setHistory(j)} />)
+        q.data.items.map((j) => <JobRow key={j.id} j={j} picked={j.id === picked} reload={q.reload} onEdit={() => setEditing(j)} onHistory={() => setHistory(j)} />)
       )}
       {editing ? <JobDialog initial={editing} onClose={() => setEditing(null)} onSaved={q.reload} /> : null}
       {history ? <HistoryDialog job={history} onClose={() => setHistory(null)} /> : null}
@@ -59,7 +61,7 @@ export function JobsSection({ active }: { active: boolean }) {
   )
 }
 
-function JobRow({ j, reload, onEdit, onHistory }: { j: BatchJob; reload: () => void; onEdit: () => void; onHistory: () => void }) {
+function JobRow({ j, picked, reload, onEdit, onHistory }: { j: BatchJob; picked: boolean; reload: () => void; onEdit: () => void; onHistory: () => void }) {
   const t = useT()
   const [del, setDel] = React.useState(false)
   const save = (enabled: boolean) =>
@@ -84,6 +86,8 @@ function JobRow({ j, reload, onEdit, onHistory }: { j: BatchJob; reload: () => v
   return (
     <>
       <SettingsRow
+        data-row={j.id}
+        selected={picked}
         onClick={onHistory}
         leading={<Dot tone={j.last ? STATE_TONE[j.last.state] : 'idle'} pulse={j.last?.state === 'running'} />}
         label={<span className="font-medium">{j.title}</span>}

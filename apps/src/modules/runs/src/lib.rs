@@ -408,4 +408,6 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
     });
 }
 
+pub use jobs::list as prompt_jobs;
+pub use schedules::{Schedule, list as schedules};
 pub use work::work_tools;

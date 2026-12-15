@@ -1,5 +1,11 @@
 {
   "new_chat": "Nuevo chat",
+  "new_task_hint": "Escribe abajo y envía: se abre la sala y empieza el chat.",
+  "files": "Adjuntos",
+  "file_path": "enviado como ruta",
+  "file_app_only": "Los adjuntos se abren en la app de escritorio.",
+  "file_delete_title": "¿Eliminar este adjunto?",
+  "file_delete_body": "Se elimina la copia de «{name}» guardada en la app. Tu archivo original se conserva.",
   "no_rooms": "Aún no hay chats",
   "no_rooms_desc": "Cada tarea tiene una sala donde hablas con la IA.",
   "yesterday": "Ayer",
@@ -161,14 +167,8 @@
   "approval_url": "Dirección",
   "approval_query": "Búsqueda",
   "approval_raw": "Ver la solicitud original",
-  "new_task_hint": "Escribe abajo y envía: se abre la sala y empieza el chat.",
   "chats_count": "{n, plural, one {# chat} other {# chats}}",
   "no_chats_desc": "Aquí van los chats que no están vinculados a una tarea.",
   "pick_chat": "Elige un chat",
-  "pick_chat_hint": "Elige un chat a la izquierda o empieza uno nuevo.",
-  "files": "Adjuntos",
-  "file_path": "enviado como ruta",
-  "file_app_only": "Los adjuntos se abren en la app de escritorio.",
-  "file_delete_title": "¿Eliminar este adjunto?",
-  "file_delete_body": "Se elimina la copia de «{name}» guardada en la app. Tu archivo original se conserva."
+  "pick_chat_hint": "Elige un chat a la izquierda o empieza uno nuevo."
 }
