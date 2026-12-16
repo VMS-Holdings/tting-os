@@ -9,6 +9,7 @@ use tting_os_base::{AppError, AppResult};
 use tting_os_chat::testing::read_catalog;
 use tting_os_chat::{Accounts, Home, Out, Runner};
 use tting_os_model::catalog::Catalog;
+use tting_os_secrets::MemoryStore;
 
 const CLAUDE: &str = "{\"type\":\"system\"}\n{\"type\":\"control_response\",\"response\":{\"response\":{\"models\":[{\"value\":\"default\",\"resolvedModel\":\"claude-opus-5-5\"},{\"value\":\"opus\",\"resolvedModel\":\"claude-opus-5-5\"},{\"value\":\"haiku\",\"resolvedModel\":\"claude-haiku-5-5\"}]}}}\n";
 
@@ -59,10 +60,11 @@ impl Runner for Cli {
 async fn the_list_follows_what_the_installed_clis_say() {
     let tmp = tempfile::tempdir().unwrap();
     let cli = Arc::new(Cli::default());
-    let acc = Accounts {
-        home: Home::new(tmp.path().join("home")),
-        runner: cli.clone(),
-    };
+    let acc = Accounts::new(
+        Home::new(tmp.path().join("home")),
+        cli.clone(),
+        Arc::new(MemoryStore::default()),
+    );
     cli.set("claude", CLAUDE);
     cli.set("agy", "gemini-4-neon-high\tGemini 4 Neon (High)\n");
     let (first, errors) = read_catalog(&acc, &Catalog::default(), None).await;

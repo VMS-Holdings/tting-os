@@ -116,9 +116,8 @@ struct SwitchArgs {
     account: String,
 }
 #[derive(Deserialize)]
-struct AccountArgs {
+struct ProviderArgs {
     provider: String,
-    name: String,
 }
 #[derive(Deserialize)]
 struct UsageArgs {
@@ -347,13 +346,18 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "agents.switch", |c, a: SwitchArgs| async move {
         agents::switch(&c, &a.provider, &a.account).await
     });
-    r.handle(&ctx, "agents.add_account", |c, a: AccountArgs| async move {
-        agents::add_account(&c, &a.provider, &a.name).await
+    r.handle(&ctx, "agents.login", |c, a: ProviderArgs| async move {
+        agents::login(&c, &a.provider)
     });
     r.handle(
         &ctx,
+        "agents.cancel_login",
+        |c, a: ProviderArgs| async move { agents::cancel_login(&c, &a.provider) },
+    );
+    r.handle(
+        &ctx,
         "agents.remove_account",
-        |c, a: AccountArgs| async move { agents::remove_account(&c, &a.provider, &a.name).await },
+        |c, a: SwitchArgs| async move { agents::remove_account(&c, &a.provider, &a.account).await },
     );
     r.handle(&ctx, "agents.refresh_usage", |c, a: UsageArgs| async move {
         let provider = a.provider.as_deref().filter(|p| !p.is_empty());

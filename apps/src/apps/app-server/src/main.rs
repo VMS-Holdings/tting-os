@@ -146,4 +146,10 @@ fn spawn_loops(ctx: &Arc<Ctx>) {
     tting_os_outputs::spawn_loops(ctx.clone());
     tting_os_watch::spawn_loops(ctx.clone());
     tting_os_plugins::spawn_loops(ctx.clone());
+    let c = ctx.clone();
+    tokio::spawn(async move {
+        if let Err(e) = tting_os_settings::drop_provider_keys(&c).await {
+            tracing::warn!(error = %e, "unused provider keys not removed");
+        }
+    });
 }

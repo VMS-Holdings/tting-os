@@ -1,7 +1,7 @@
 //! Coding Agent 설정: 시스템 모델 4분리 · 멀티 계정 전환 · 사용량.
 //!
-//! 계정 사본은 config.yml 에 두지 않는다 (각 CLI 의 키체인·파일 위치는 [`crate::cli_accounts`]).
-//! 사용량은 Primary 만 조회하고 `<data>/agent-usage.json` 에 캐시한다.
+//! 로그인 보관과 전환은 [`crate::cli_accounts`].
+//! 사용량은 지금 쓰는 계정만 조회하고 `<data>/agent-usage.json` 에 캐시한다.
 //! 모델 목록은 CLI 에서 읽어 [`tting_os_model::catalog`] 에 둔다.
 
 use std::sync::{Arc, Mutex};
@@ -210,11 +210,20 @@ fn provider_key(id: &str) -> AppResult<&'static str> {
         .ok_or_else(|| AppError::invalid(format!("unknown provider: {id}")))
 }
 
+/// 알림에 적는 이름.
+fn label(provider: &str) -> &str {
+    match provider {
+        "claude" => "Claude Code",
+        "antigravity" => "Antigravity",
+        "codex" => "Codex",
+        other => other,
+    }
+}
+
 /// 한 번에 전환 하나.
 static SWITCHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// `agents.switch` — Claude: hold → 표식 → 교체(실패 시 되돌림) → `--resume` + 이어 가기 메시지.
-/// Antigravity: 백업 → 주입 → `agy login --status` 검증. Codex: file 모드에서만 auth.json 교체.
+/// `agents.switch` — 지금 로그인을 보관하고 고른 계정으로 바꾼다. Claude 는 실행 중 세션을 끊고 새 계정으로 이어 간다.
 pub async fn switch(ctx: &Arc<Ctx>, provider: &str, account: &str) -> AppResult<Value> {
     let provider = provider_key(provider)?;
     let _g = SWITCHING.lock().await;
@@ -228,26 +237,67 @@ pub async fn switch(ctx: &Arc<Ctx>, provider: &str, account: &str) -> AppResult<
     ctx.events.notice(
         NoticeLevel::Info,
         "server.notice.agent_account_switched",
-        json!({"provider": provider, "account": account}),
+        json!({"provider": label(provider), "account": out["name"]}),
         None,
     );
     refresh_soon(ctx, provider);
     Ok(out)
 }
 
-pub async fn add_account(ctx: &Arc<Ctx>, provider: &str, name: &str) -> AppResult<Value> {
+/// `agents.login` — 브라우저 로그인을 띄우고 바로 돌아온다. 끝나면 알림과 `changed { scope: 'agents' }`.
+pub fn login(ctx: &Arc<Ctx>, provider: &str) -> AppResult<Value> {
     let provider = provider_key(provider)?;
-    engine(ctx).accounts().add_account(provider, name).await?;
+    engine(ctx).accounts().begin_login(provider)?;
     ctx.events.changed("agents");
-    Ok(overview(ctx))
+    let ctx = ctx.clone();
+    tokio::spawn(async move {
+        let (level, key, vars) = match finish_login(&ctx, provider).await {
+            Ok(None) => return ctx.events.changed("agents"),
+            Ok(Some(name)) => (
+                NoticeLevel::Info,
+                "server.notice.agent_account_added",
+                json!({"provider": label(provider), "account": name}),
+            ),
+            Err(e) => {
+                let reason = e.key().map_or_else(
+                    || e.text().to_string(),
+                    |k| {
+                        ctx.i18n
+                            .t(&ctx.lang(), k, &e.vars().clone().into_iter().collect())
+                    },
+                );
+                let vars = json!({"provider": label(provider), "reason": reason});
+                (NoticeLevel::Error, "server.notice.agent_account_login_failed", vars)
+            }
+        };
+        ctx.events.changed("agents");
+        ctx.events.notice(level, key, vars, None);
+    });
+    Ok(json!({"ok": true}))
 }
 
-pub async fn remove_account(ctx: &Arc<Ctx>, provider: &str, name: &str) -> AppResult<Value> {
+async fn finish_login(ctx: &Arc<Ctx>, provider: &'static str) -> AppResult<Option<String>> {
+    let acc = engine(ctx).accounts();
+    let Some(kept) = acc.sign_in(provider).await? else {
+        return Ok(None);
+    };
+    let _g = SWITCHING.lock().await;
+    let first = acc.current(provider).is_none();
+    acc.finish_login(provider, &kept).await?;
+    if first {
+        refresh_soon(ctx, provider);
+    }
+    Ok(Some(kept.who.name()))
+}
+
+pub fn cancel_login(ctx: &Arc<Ctx>, provider: &str) -> AppResult<Value> {
+    engine(ctx).accounts().cancel_login(provider_key(provider)?);
+    Ok(json!({"ok": true}))
+}
+
+pub async fn remove_account(ctx: &Arc<Ctx>, provider: &str, id: &str) -> AppResult<Value> {
     let provider = provider_key(provider)?;
-    engine(ctx)
-        .accounts()
-        .remove_account(provider, name)
-        .await?;
+    engine(ctx).accounts().remove_account(provider, id).await?;
     ctx.events.changed("agents");
     Ok(overview(ctx))
 }
@@ -280,7 +330,15 @@ const RUN_ENDED: [&str; 3] = ["done", "failed", "stopped"];
 pub fn spawn_usage(ctx: &Arc<Ctx>, plan: PollPlan) {
     let usage = engine(ctx).usage();
     let (u, c) = (usage.clone(), ctx.clone());
-    tokio::spawn(async move { u.run(plan, || c.events.changed("agents")).await });
+    tokio::spawn(async move {
+        let acc = engine(&c).accounts();
+        if let Err(e) = acc.load().await {
+            tracing::warn!(error = %e, "saved logins not loaded");
+        }
+        acc.refresh_who("antigravity").await;
+        c.events.changed("agents");
+        u.run(plan, || c.events.changed("agents")).await
+    });
     let mut rx = ctx.events.subscribe();
     tokio::spawn(async move {
         use tokio::sync::broadcast::error::RecvError;

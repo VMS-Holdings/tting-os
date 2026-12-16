@@ -27,10 +27,11 @@ export const AGENTS: AgentsOverview = {
     {
       id: 'claude',
       installed: true,
-      primary: 'work',
+      primary: 'alex@acme.example',
+      switchable: true,
       accounts: [
-        { name: 'work', email: 'alex@acme.example', usage_cached_at: null },
-        { name: 'personal', email: 'alex@example.org', usage_cached_at: iso(180) },
+        { id: 'c-work', name: 'alex@acme.example', org: 'Acme', primary: true, usage_cached_at: null },
+        { id: 'c-home', name: 'alex@example.org', org: null, primary: false, usage_cached_at: iso(180) },
       ],
       usage: [
         { label: '5-hour window', percent: 42, resets_at: iso(-130) },
@@ -44,8 +45,9 @@ export const AGENTS: AgentsOverview = {
     {
       id: 'agy',
       installed: true,
-      primary: 'acme',
-      accounts: [{ name: 'acme', email: 'alex@acme.example', usage_cached_at: null }],
+      primary: 'alex@acme.example',
+      switchable: true,
+      accounts: [{ id: 'a-work', name: 'alex@acme.example', primary: true, usage_cached_at: null }],
       usage: [
         { label: 'Gemini 4 Pro', percent: 18, resets_at: iso(-300) },
         { label: 'Gemini 4 Flash', percent: 5, resets_at: iso(-300) },
@@ -57,12 +59,14 @@ export const AGENTS: AgentsOverview = {
     {
       id: 'codex',
       installed: true,
-      primary: 'main',
-      accounts: [{ name: 'main', email: 'alex@acme.example', usage_cached_at: iso(1440) }],
+      primary: 'alex@acme.example',
+      switchable: false,
+      keyring: true,
+      accounts: [{ id: 'x-work', name: 'alex@acme.example', primary: true, usage_cached_at: iso(1440) }],
       usage: [{ label: 'Weekly', percent: 12, resets_at: null }],
       usage_at: iso(1),
     },
-    { id: 'grok', installed: false, primary: null, accounts: [], usage: [] },
+    { id: 'grok', installed: false, primary: null, switchable: false, accounts: [], usage: [] },
   ],
   system_models: { conversation: 'claude-opus-5-5', run: 'claude-opus-5-5', judge: 'claude-sonnet-5-5', batch: 'agy:gemini-4-flash' },
   chat_models: [...CLAUDE_MODELS, ...AGY_MODELS],
@@ -190,9 +194,26 @@ export default {
   },
   'agents.switch': ({ provider, account }) => {
     const p = AGENTS.providers.find((x) => x.id === provider)
-    if (!p || !p.accounts.some((a) => a.name === account)) throw new FixtureError('not_found', `${provider}/${account}`)
-    p.primary = account
+    const to = p?.accounts.find((a) => a.id === account)
+    if (!p || !to) throw new FixtureError('not_found', `${provider}/${account}`)
+    p.accounts = p.accounts.map((a) => ({ ...a, primary: a.id === account }))
+    p.primary = to.name
     return { ok: true }
+  },
+  'agents.login': ({ provider }) => {
+    const p = AGENTS.providers.find((x) => x.id === provider)
+    if (p) p.login_since = new Date().toISOString()
+    return { ok: true }
+  },
+  'agents.cancel_login': ({ provider }) => {
+    const p = AGENTS.providers.find((x) => x.id === provider)
+    if (p) p.login_since = null
+    return { ok: true }
+  },
+  'agents.remove_account': ({ provider, account }) => {
+    const p = AGENTS.providers.find((x) => x.id === provider)
+    if (p) p.accounts = p.accounts.filter((a) => a.id !== account)
+    return AGENTS
   },
   'agents.refresh_usage': ({ provider }) => {
     const read = AGENTS.providers.filter((p) => p.installed && p.usage?.length && (!provider || p.id === provider))

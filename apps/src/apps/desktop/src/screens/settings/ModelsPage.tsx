@@ -1,7 +1,8 @@
 // 설정 → Coding Agent: 제공자별 계정 · 사용량 · 모델 목록 · 역할별 시스템 모델
-import { Badge, Button, ErrorLine, ModelPicker, Progress, SkeletonList, Status, toast } from '@tting-os/ui'
+import { AlertDialog, Badge, Button, ErrorLine, IconButton, ModelPicker, Progress, SkeletonList, Status, toast } from '@tting-os/ui'
+import { Trash2 } from 'lucide-react'
 import * as React from 'react'
-import type { Provider, SystemModelRole } from '../../api-types'
+import type { AgentAccount, Provider, SystemModelRole } from '../../api-types'
 import { ago, dayTime, useT } from '../../i18n'
 import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
 import { providerName } from '../../parts/providers'
@@ -61,7 +62,6 @@ export function ModelsPage() {
 
 function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => void }) {
   const t = useT()
-  const [busy, setBusy] = React.useState<string | null>(null)
   const [reading, setReading] = React.useState(false)
   const [listing, setListing] = React.useState(false)
   const installed = p.installed !== false
@@ -81,45 +81,13 @@ function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => voi
     if (r?.errors[p.id]) toast(t('settings.models_read_failed', { name: providerName(p.id) }), { level: 'error' })
     if (r !== undefined) onSwitched()
   }
-  const switchTo = async (account: string) => {
-    setBusy(account)
-    const r = await act('agents.switch', { provider: p.id, account })
-    setBusy(null)
-    if (r !== undefined) {
-      toast(t('settings.account_switched', { name: account }), { level: 'ok' })
-      onSwitched()
-    }
-  }
   return (
     <SettingsSection
       title={providerName(p.id)}
       description={installed ? t('settings.accounts_n', { n: p.accounts.length }) : undefined}
       actions={<Status tone={installed ? 'ok' : 'idle'} label={installed ? t('settings.cli_installed') : t('settings.cli_missing')} />}
     >
-      {installed
-        ? p.accounts.map((a) => {
-            const primary = a.name === p.primary
-            return (
-              <SettingsRow
-                key={a.name}
-                data-provider={p.id}
-                label={
-                  <span className="flex items-center gap-2">
-                    <span className="font-medium">{a.name}</span>
-                    {primary ? <Badge tone="accent">{t('settings.primary')}</Badge> : null}
-                  </span>
-                }
-                hint={[a.email, !primary && a.usage_cached_at ? t('settings.usage_cached', { when: ago(a.usage_cached_at) }) : null].filter(Boolean).join(' · ') || undefined}
-              >
-                {primary || p.id === 'grok' ? null : (
-                  <Button size="sm" disabled={!!busy} onClick={() => void switchTo(a.name)}>
-                    {t('settings.switch_account')}
-                  </Button>
-                )}
-              </SettingsRow>
-            )
-          })
-        : null}
+      {installed ? <Accounts p={p} onChanged={onSwitched} /> : null}
       {readsUsage ? (
         <SettingsRow
           data-usage-row={p.id}
@@ -165,5 +133,73 @@ function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => voi
       ) : null}
       {!installed || (!readsUsage && !p.accounts.length) ? <SettingsRow hint={installed ? '—' : t('settings.not_installed_cli')} /> : null}
     </SettingsSection>
+  )
+}
+
+/** 앱이 로그인을 보관한 계정: 더하기 · 전환 · 지우기 */
+function Accounts({ p, onChanged }: { p: Provider; onChanged: () => void }) {
+  const t = useT()
+  const [busy, setBusy] = React.useState(false)
+  const [removing, setRemoving] = React.useState<AgentAccount | null>(null)
+  const name = providerName(p.id)
+  const run = async (job: Promise<unknown>, done?: string) => {
+    setBusy(true)
+    const r = await job
+    setBusy(false)
+    if (r === undefined) return
+    if (done) toast(done, { level: 'ok' })
+    onChanged()
+  }
+  return (
+    <>
+      {p.accounts.map((a) => (
+        <SettingsRow
+          key={a.id}
+          data-account={a.name}
+          label={
+            <span className="flex items-center gap-2">
+              <span className="font-medium">{a.name}</span>
+              {a.primary ? <Badge tone="accent">{t('settings.primary')}</Badge> : null}
+            </span>
+          }
+          hint={[a.org, !a.primary && a.usage_cached_at ? t('settings.usage_cached', { when: ago(a.usage_cached_at) }) : null].filter(Boolean).join(' · ') || undefined}
+        >
+          {a.primary ? null : (
+            <>
+              <Button size="sm" disabled={busy || !!p.login_since} onClick={() => void run(act('agents.switch', { provider: p.id, account: a.id }), t('settings.account_switched', { name: a.name }))}>
+                {t('settings.switch_account')}
+              </Button>
+              <IconButton label={t('settings.account_remove')} disabled={busy} onClick={() => setRemoving(a)}>
+                <Trash2 />
+              </IconButton>
+            </>
+          )}
+        </SettingsRow>
+      ))}
+      {p.keyring ? <SettingsRow hint={t('settings.account_keyring')} /> : null}
+      {!p.switchable ? null : p.login_since ? (
+        <SettingsRow data-account-login={p.id} label={t('settings.account_login_waiting')} hint={t('settings.account_login_hint')}>
+          <Button size="sm" onClick={() => void run(act('agents.cancel_login', { provider: p.id }))}>
+            {t('common.cancel')}
+          </Button>
+        </SettingsRow>
+      ) : (
+        <SettingsRow data-account-login={p.id} hint={t('settings.account_add_hint', { name })}>
+          <Button size="sm" disabled={busy} onClick={() => void run(act('agents.login', { provider: p.id }))}>
+            {t('settings.account_add')}
+          </Button>
+        </SettingsRow>
+      )}
+      <AlertDialog
+        open={!!removing}
+        onOpenChange={(o) => !o && setRemoving(null)}
+        title={t('settings.account_remove_title', { name: removing?.name ?? '' })}
+        description={t('settings.account_remove_hint')}
+        confirmLabel={t('settings.account_remove')}
+        cancelLabel={t('common.cancel')}
+        danger
+        onConfirm={() => removing && void run(act('agents.remove_account', { provider: p.id, account: removing.id }))}
+      />
+    </>
   )
 }

@@ -171,7 +171,7 @@ static ENGINES: OnceLock<Mutex<Vec<(usize, Arc<ChatEngine>)>>> = OnceLock::new()
 pub fn engine(ctx: &Arc<Ctx>) -> Arc<ChatEngine> {
     engine_with(
         ctx,
-        Accounts::live_in(ctx.paths.data_dir()),
+        Accounts::live_in(ctx.paths.data_dir(), ctx.secrets.clone()),
         Arc::new(LocalAuthorizer(ctx.clone())),
     )
 }

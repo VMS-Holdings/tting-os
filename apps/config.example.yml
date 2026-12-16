@@ -41,10 +41,6 @@ models:
   conversation: claude-opus-5-5
   judge: claude-sonnet-5-5
   batch: claude-haiku-5-5
-providers:
-  anthropic: { mode: api_key }  # api_key | cli_login | tting_gateway | off
-  google: { mode: off }
-  openai: { mode: off }
 
 ports: { app: 7990, memory: 7991 }
 autostart: true

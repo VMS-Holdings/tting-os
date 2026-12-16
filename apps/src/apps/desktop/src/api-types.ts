@@ -436,10 +436,25 @@ export interface UsageLimit {
   resets_at?: string | null
   resets?: string | null
 }
+export interface AgentAccount {
+  id: string
+  name: string
+  org?: string | null
+  primary: boolean
+  usage_cached_at?: string | null
+}
 export interface Provider {
   id: 'claude' | 'agy' | 'codex' | 'grok' | string
-  accounts: { name: string; email?: string | null; usage_cached_at?: string | null }[]
+  /** 앱이 로그인을 보관한 계정과 지금 쓰는 계정 */
+  accounts: AgentAccount[]
+  /** 지금 쓰는 계정의 이름 */
   primary: string | null
+  /** 로그인을 보관했다가 바꿔 끼울 수 있다 */
+  switchable: boolean
+  /** Codex 가 로그인을 OS 키 저장소에 둬서 바꿀 수 없다 */
+  keyring?: boolean
+  /** 브라우저 로그인을 기다리기 시작한 시각 */
+  login_since?: string | null
   /** 주 계정 사용량. 아직 못 읽었으면 null */
   usage: UsageLimit[] | null
   /** 주 계정 사용량을 읽은 시각 */
@@ -1276,14 +1291,11 @@ export interface SettingsView {
   tting: { api_url: string; mcp_url: string; cloud_runs: boolean }
   autostart: boolean
   ports: { app: number; memory: number }
-  providers: Record<string, { mode: string }>
   plugins?: { repo: string; channel: 'stable' | 'beta'; auto_update: boolean }
   notifications: NotificationSettings
   /** 전역 단축키 (`Alt+Space`). 빈 글이면 끔 */
   shortcuts: { quick_chat: string; quick_chat_default: string }
   knowledge: { skip_issues: string[] }
-  secrets: { key: string; kind: string; set: boolean }[]
-  keyring_available: boolean
   version: string
   platform: string
 }

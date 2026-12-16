@@ -5,12 +5,9 @@ const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Main navig
 const tabs = (page: Page) => page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio')
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Settings' })
 
-test('Settings has no Plugins, Marketplace or Batch menu, and the two renamed menus say what they hold', async ({ page }) => {
+test('Settings has no Plugins, Marketplace, Batch or API keys menu, and the renamed menu says what it holds', async ({ page }) => {
   await page.goto(`${APP}/#/settings`)
-  await expect(menu(page).locator('[data-menu]')).toHaveText(['Account', 'Appearance', 'Notifications', 'General', 'Workspace', 'API keys', 'Models', 'Roles & areas', 'Vaults', 'Connections', 'Command line', 'Diagnostics', 'Advanced'])
-  await menu(page).locator('[data-menu="agents"]').click()
-  await expect(page.getByRole('heading', { name: 'API keys', level: 1 })).toBeVisible()
-  await expect(page.getByText('Keys for Anthropic, OpenAI and Google models.', { exact: false })).toBeVisible()
+  await expect(menu(page).locator('[data-menu]')).toHaveText(['Account', 'Appearance', 'Notifications', 'General', 'Workspace', 'Models', 'Roles & areas', 'Vaults', 'Connections', 'Command line', 'Diagnostics', 'Advanced'])
   await menu(page).locator('[data-menu="tools"]').hover()
   await expect(page.getByRole('tooltip')).toContainText('Run tting-os commands here')
   await menu(page).locator('[data-menu="tools"]').click()
@@ -22,12 +19,32 @@ test('old settings addresses land where the settings moved', async ({ page }) =>
   await expect(page).toHaveURL(/#\/plugins$/)
   await page.goto(`${APP}/#/settings?tab=marketplace`)
   await expect(page).toHaveURL(/#\/market$/)
+  await page.goto(`${APP}/#/settings?tab=agents`)
+  await expect(page).toHaveURL(/#\/settings\?tab=models$/)
   await page.goto(`${APP}/#/settings?tab=batch`)
   await expect(page).toHaveURL(/#\/trigger\?tab=scheduler$/)
   await page.keyboard.press('Meta+k')
   await page.keyboard.type('batch')
   await page.getByRole('dialog').getByRole('option', { name: 'Scheduler' }).click()
   await expect(page).toHaveURL(/#\/trigger\?tab=scheduler$/)
+})
+
+test('an AI account is added in the browser, switched to and removed on Models', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=models`)
+  const row = (name: string) => page.locator(`[data-account="${name}"]`).first()
+  const add = page.locator('[data-account-login="claude"]')
+  await expect(row('alex@acme.example')).toContainText('Primary')
+  await add.getByRole('button', { name: 'Add account' }).click()
+  await expect(add).toContainText('Sign in with your browser')
+  await expect(row('alex@example.org').getByRole('button', { name: 'Switch' })).toBeDisabled()
+  await add.getByRole('button', { name: 'Cancel' }).click()
+  await row('alex@example.org').getByRole('button', { name: 'Switch' }).click()
+  await expect(row('alex@example.org')).toContainText('Primary')
+  await row('alex@acme.example').getByRole('button', { name: 'Remove account' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove account' }).click()
+  await expect(page.locator('[data-account-login="claude"]')).toBeVisible()
+  await expect(page.getByText('1 account', { exact: true })).toHaveCount(3)
+  await expect(page.locator('[data-account-login="codex"]')).toHaveCount(0)
 })
 
 test('plugin settings live on the Plugins screen', async ({ page }) => {

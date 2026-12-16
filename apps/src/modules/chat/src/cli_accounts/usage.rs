@@ -453,17 +453,20 @@ impl UsagePoller {
     }
 
     async fn read_one(&self, provider: &str) -> Value {
-        let who = self
-            .acc
-            .primary_of(provider)
-            .unwrap_or_else(|| "current".into());
+        self.acc.refresh_who(provider).await;
+        let now = self.acc.current(provider);
+        let id = now.as_ref().map_or("current", |w| &w.id);
+        let who = now.as_ref().map(|w| w.name());
         let read = match self.acc.fetch_usage(provider).await {
             Ok(limits) => self
                 .cache
-                .put(provider, &who, limits)
+                .put(provider, id, limits)
                 .map_err(ReadError::Failed),
             Err(e) => Err(e),
         };
+        if read.is_ok() {
+            self.acc.keep_fresh(provider).await;
+        }
         let mut errors = self.last_error.lock().expect("last_error lock");
         match read {
             Ok(entry) => {
@@ -513,30 +516,28 @@ impl UsagePoller {
     }
 }
 
-/// `agents.overview` 의 providers: 주 계정의 한도 목록 `usage` · 읽은 시각 `usage_at`, 계정마다 `usage_cached_at`.
+/// `agents.overview` 의 providers: 지금 쓰는 계정의 한도 목록 `usage` · 읽은 시각 `usage_at`, 계정마다 `usage_cached_at`.
 pub fn providers_view(acc: &Accounts, cache: &UsageCache) -> Vec<Value> {
     let all = cache.load();
     PROVIDERS
         .iter()
         .map(|p| {
-            let primary = acc.primary_of(p);
-            let usage_of = |name: &str| all.get(*p).and_then(|m| m.get(name));
+            let now = acc.current(p);
+            let usage_of = |id: &str| all.get(*p).and_then(|m| m.get(id));
             let accounts: Vec<Value> = acc
                 .accounts_of(p)
                 .into_iter()
                 .map(|a| {
-                    let mut v = serde_json::to_value(&a).unwrap_or(Value::Null);
-                    v["usage_cached_at"] =
-                        usage_of(&a.name).map_or(Value::Null, |u| u["as_of"].clone());
-                    v
+                    json!({
+                        "id": a.id, "name": a.name(), "org": a.org,
+                        "primary": now.as_ref().is_some_and(|w| w.id == a.id),
+                        "usage_cached_at": usage_of(&a.id).map(|u| u["as_of"].clone()),
+                    })
                 })
                 .collect();
-            let note = (*p == "codex" && acc.codex_store().as_deref() != Some("file")).then_some(
-                "keyring 모드: 계정 전환 불가 (cli_auth_credentials_store = \"file\" 필요)",
-            );
-            let entry = primary
-                .as_deref()
-                .and_then(usage_of)
+            let entry = now
+                .as_ref()
+                .and_then(|w| usage_of(&w.id))
                 .or_else(|| usage_of("current"));
             let limits = entry
                 .and_then(|u| u["windows"].as_array())
@@ -544,12 +545,13 @@ pub fn providers_view(acc: &Accounts, cache: &UsageCache) -> Vec<Value> {
             json!({
                 "id": view_id(p),
                 "installed": acc.installed(p),
-                "switchable": *p != "grok",
+                "switchable": acc.switchable(p),
                 "accounts": accounts,
-                "primary": primary,
+                "primary": now.map(|w| w.name()),
                 "usage": limits,
                 "usage_at": entry.filter(|_| limits.is_some()).map(|u| u["as_of"].clone()),
-                "note": note,
+                "keyring": *p == "codex" && acc.codex_keyring(),
+                "login_since": acc.waiting_since(p),
             })
         })
         .collect()

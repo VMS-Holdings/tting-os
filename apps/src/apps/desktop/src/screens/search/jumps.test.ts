@@ -35,12 +35,11 @@ describe('⌘K 바로 가기', () => {
   })
   it('설정에서 뺀 메뉴는 옮겨 간 화면이 나온다', () => {
     const ids = JUMPS.map((j) => j.id)
-    for (const gone of ['settings:plugins', 'settings:marketplace', 'settings:batch']) expect(ids).not.toContain(gone)
+    for (const gone of ['settings:plugins', 'settings:marketplace', 'settings:batch', 'settings:agents']) expect(ids).not.toContain(gone)
     for (const q of ['batch', '배치', '예약', 'scheduler']) expect(find(q)).toContain('schedules')
     expect(JUMPS.find((j) => j.id === 'schedules')?.route).toEqual({ screen: 'trigger', tab: 'scheduler' })
   })
   it('새 메뉴 이름으로 찾는다', () => {
-    for (const q of ['api', 'API 키', 'keys']) expect(find(q)).toContain('settings:agents')
     for (const q of ['command', '명령줄']) expect(find(q)).toContain('settings:tools')
   })
   it('사이드바의 일반 대화는 설정 → 역할 · 영역의 「일반 대화」와 일곱 언어 모두 같은 낱말이다', () => {

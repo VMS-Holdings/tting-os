@@ -43,7 +43,7 @@ test('a usage ring opens on hover, stays while the pointer is on the card, and c
   await claude.getByRole('button').first().hover()
   await expect(card).toBeVisible()
   await expect(card).toContainText('Claude Code')
-  await expect(card).toContainText('Primary account work')
+  await expect(card).toContainText('Primary account alex@acme.example')
   await expect(card.getByRole('progressbar')).toHaveCount(3)
   await expect(card.locator('[data-level="warn"]')).toHaveCount(1)
   await expect(card).toContainText('Today $3.10 · Chats 7 · Runs 4')

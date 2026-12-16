@@ -7,11 +7,10 @@ mod prompts;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult, vars};
 use tting_os_config::{EditOp, Paths};
 use tting_os_runtime::Ctx;
-use tting_os_secrets::{SecretKey, SecretString};
 use tting_os_server_kit::{NoArgs, Rpc};
 
 /// 화면이 `settings.set` 으로 고칠 수 있는 경로. 새 설정 키는 여기 · 화면 · 7개 언어 문구 · 시험을 같은 변경에서 더한다.
@@ -46,13 +45,6 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("notifications.quiet.to", Kind::Time, false),
     Editable::new("shortcuts.quick_chat", Kind::Shortcut, false),
     Editable::new("knowledge.skip_issues", Kind::Words, false),
-];
-
-/// 화면이 넣고 지울 수 있는 비밀 이름. 플러그인 · 계정 비밀은 그 모듈이 따로 다룬다.
-pub const SETTABLE_SECRETS: &[&str] = &[
-    "providers/anthropic/api_key",
-    "providers/openai/api_key",
-    "providers/google/api_key",
 ];
 
 #[derive(Debug, Clone, Copy)]
@@ -97,13 +89,6 @@ struct PathsView {
     logs: String,
 }
 
-#[derive(Debug, Serialize)]
-struct SecretView {
-    key: String,
-    kind: String,
-    set: bool,
-}
-
 #[derive(Debug, Deserialize)]
 struct SetArgs {
     path: String,
@@ -122,10 +107,12 @@ struct RawArgs {
     revision: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
-struct SecretArgs {
-    key: String,
-    value: Option<String>,
+/// 쓰지 않게 된 모델 제공자 API 키(0.1.39 까지의 「API 키」 메뉴)를 비밀 저장소에서 지운다.
+pub async fn drop_provider_keys(ctx: &Ctx) -> AppResult<()> {
+    for k in ctx.secrets.list("providers/").await? {
+        ctx.secrets.delete(&k).await?;
+    }
+    Ok(())
 }
 
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
@@ -149,28 +136,6 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         c.events.changed("settings");
         Ok(json!({ "revision": rev, "restart_required": true }))
     });
-    r.handle(&ctx, "settings.set_secret", |c, a: SecretArgs| async move {
-        let key = settable_key(&a.key)?;
-        let value = a
-            .value
-            .filter(|v| !v.trim().is_empty())
-            .ok_or_else(|| AppError::invalid("empty secret"))?;
-        c.secrets.set(&key, SecretString::new(value.trim())).await?;
-        c.events
-            .changed_with("secrets", json!({ "key": key.as_str() }));
-        Ok(json!({ "key": key.as_str(), "set": true }))
-    });
-    r.handle(
-        &ctx,
-        "settings.delete_secret",
-        |c, a: SecretArgs| async move {
-            let key = settable_key(&a.key)?;
-            c.secrets.delete(&key).await?;
-            c.events
-                .changed_with("secrets", json!({ "key": key.as_str() }));
-            Ok(json!({ "key": key.as_str(), "set": false }))
-        },
-    );
     r.handle(&ctx, "settings.loops", |c, _: NoArgs| async move {
         Ok(loops::view(&c))
     });
@@ -193,50 +158,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r
 }
 
-fn settable_key(k: &str) -> AppResult<SecretKey> {
-    let invalid = || {
-        AppError::invalid(format!("invalid secret key: {k}"))
-            .with_key("server.error.invalid_secret_key", vars(&[("key", k)]))
-    };
-    if !SETTABLE_SECRETS.contains(&k) {
-        return Err(invalid());
-    }
-    SecretKey::parse(k).map_err(|_| invalid())
-}
-
 async fn get(ctx: &Ctx) -> AppResult<Value> {
     let (raw, revision) = tting_os_config::read_raw(&ctx.paths)?;
     let c = ctx.config();
-    let listed = ctx.secrets.list("").await;
-    let keyring_ok = listed.is_ok();
-    let set_keys: Vec<String> = listed
-        .map(|v| v.into_iter().map(|k| k.as_str().to_string()).collect())
-        .unwrap_or_default();
-    let secrets: Vec<SecretView> = SETTABLE_SECRETS
-        .iter()
-        .map(|k| SecretView {
-            key: (*k).to_string(),
-            kind: k.split('/').next().unwrap_or("").to_string(),
-            set: set_keys.iter().any(|s| s == k),
-        })
-        .collect();
-    let providers: Map<String, Value> = ["anthropic", "openai", "google"]
-        .iter()
-        .map(|id| {
-            let mode = c
-                .providers
-                .get(*id)
-                .map(|p| p.mode.clone())
-                .unwrap_or_else(|| {
-                    if *id == "anthropic" {
-                        "api_key".into()
-                    } else {
-                        "off".into()
-                    }
-                });
-            ((*id).to_string(), json!({ "mode": mode }))
-        })
-        .collect();
     Ok(json!({
         "raw": raw,
         "revision": revision,
@@ -248,7 +172,6 @@ async fn get(ctx: &Ctx) -> AppResult<Value> {
         "theme": c.theme,
         "autostart": c.autostart(),
         "ports": c.ports,
-        "providers": providers,
         "plugins": { "repo": c.plugins.repo, "channel": c.plugins.channel, "auto_update": c.plugins.auto_update },
         "tting": { "api_url": c.tting.api_url, "mcp_url": c.tting.mcp_url, "cloud_runs": c.tting.cloud_runs },
         "notifications": c.notifications,
@@ -257,8 +180,6 @@ async fn get(ctx: &Ctx) -> AppResult<Value> {
             "quick_chat_default": tting_os_platform::QUICK_CHAT_SHORTCUT,
         },
         "knowledge": { "skip_issues": c.knowledge.skip_issues },
-        "secrets": secrets,
-        "keyring_available": keyring_ok,
         "version": tting_os_base::VERSION,
         "platform": tting_os_platform::platform_name(),
     }))
@@ -359,6 +280,7 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tting_os_secrets::{SecretKey, SecretString};
     use tting_os_testkit::TestCtx;
 
     fn ctx() -> (TestCtx, Arc<Ctx>) {
@@ -444,45 +366,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn secrets_are_write_only() {
+    async fn unused_provider_keys_are_removed() {
         let (_d, c) = ctx();
-        let r = rpc(c.clone());
-        r.call(
-            "settings.set_secret",
-            json!({ "key": "providers/anthropic/api_key", "value": "value-123" }),
-        )
-        .await
-        .unwrap();
-        let g = r.call("settings.get", json!({})).await.unwrap();
-        let text = g.to_string();
-        assert!(!text.contains("value-123"));
-        let s = g["secrets"].as_array().unwrap();
-        assert!(
-            s.iter()
-                .any(|x| x["key"] == "providers/anthropic/api_key" && x["set"] == true)
-        );
-        assert!(
-            r.call(
-                "settings.set_secret",
-                json!({ "key": "tting/session", "value": "x" })
-            )
-            .await
-            .is_err()
-        );
-        r.call(
-            "settings.delete_secret",
-            json!({ "key": "providers/anthropic/api_key" }),
-        )
-        .await
-        .unwrap();
-        let g = r.call("settings.get", json!({})).await.unwrap();
-        assert!(
-            g["secrets"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .all(|x| x["set"] == false)
-        );
+        for k in ["providers/openai/api_key", "plugins/x/token"] {
+            let k = SecretKey::parse(k).unwrap();
+            c.secrets.set(&k, SecretString::new("v")).await.unwrap();
+        }
+        drop_provider_keys(&c).await.unwrap();
+        let left = c.secrets.list("").await.unwrap();
+        assert_eq!(left, [SecretKey::parse("plugins/x/token").unwrap()]);
     }
 
     #[tokio::test]

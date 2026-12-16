@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Provider } from '../api-types'
 import { providerName, usageStale, withUsage } from './providers'
 
-const p = (id: string, over: Partial<Provider>): Provider => ({ id, accounts: [], primary: null, usage: null, installed: true, ...over })
+const p = (id: string, over: Partial<Provider>): Provider => ({ id, accounts: [], primary: null, usage: null, installed: true, switchable: true, ...over })
 const limit = [{ label: '5-hour window', percent: 42 }]
 
 describe('AI 사용량 고리에 보일 제공자', () => {

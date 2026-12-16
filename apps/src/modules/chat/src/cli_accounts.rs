@@ -1,34 +1,36 @@
-//! Coding Agent 멀티 계정: 계정 사본 · 전환 · 사용량.
+//! Coding Agent 여러 계정: 로그인 보관 · 더하기 · 전환 · 사용량.
 //!
-//! - 파일 위치는 전부 [`Home`] 아래, `security`·`agy`·`claude`·`codex` 호출은 전부 [`Runner`] 뒤에 둔다.
-//!   시험은 임시 HOME + 가짜 Runner 를 쓴다 (실제 키체인·홈은 건드리지 않는다).
+//! - 보관한 로그인은 앱의 비밀 저장소 `agents/<제공자>/<계정 id>` 에만 둔다. 다른 도구가 남긴 파일은 읽지 않는다.
+//! - 바깥 CLI 호출은 전부 [`Runner`] 뒤에 둔다. 시험은 임시 HOME + 가짜 Runner 를 쓴다 (실제 키체인·홈은 건드리지 않는다).
 //! - `agy logout` 은 절대 부르지 않는다 (서버 쪽 토큰이 무효가 된다).
-//! - 사용량은 Primary 계정만 조회하고, 비활성 계정은 마지막 캐시를 "기준 시각" 과 함께 보여 준다.
+//! - 사용량은 지금 쓰는 계정만 조회한다. 보관한 로그인으로 부르면 갱신 토큰이 바뀌어 보관본이 깨진다.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
+use tokio::sync::Notify;
+use tting_os_base::hash::sha256_hex;
 use tting_os_base::{AppError, AppResult};
+use tting_os_secrets::{SecretKey, SecretStore, SecretString};
 
+mod live;
+mod login;
 mod usage;
 
 pub use usage::{PollPlan, READABLE, UsageCache, UsagePoller, providers_view, view_id};
 
-/// Claude Code 의 실제 로그인 키체인 항목. 사본은 `<이것>@<이름>`.
-const CLAUDE_SERVICE: &str = "Claude Code-credentials";
-/// Antigravity(agy) 실제 로그인 키체인 항목. 사본은 `gemini@<이름>`.
-const AGY_SERVICE: &str = "gemini";
-/// 우리가 전환 중임을 알리는 표식 (`~/.claude-auth/tting-os-switch.json`).
-const SWITCH_MARKER: &str = "tting-os-switch.json";
-
 pub const PROVIDERS: [&str; 4] = ["claude", "antigravity", "codex", "grok"];
+/// 로그인을 보관했다가 바꿔 끼울 수 있는 제공자.
+const KEEPABLE: [&str; 3] = ["claude", "antigravity", "codex"];
 
 /// 사용자 홈. 시험·점검은 `TTING_OS_AGENT_HOME` 으로 다른 곳을 가리킨다.
 #[derive(Debug, Clone)]
@@ -53,20 +55,8 @@ impl Home {
     pub fn claude_json(&self) -> PathBuf {
         self.root.join(".claude.json")
     }
-    pub fn claude_auth(&self) -> PathBuf {
-        self.root.join(".claude-auth")
-    }
-    pub fn marker(&self) -> PathBuf {
-        self.claude_auth().join(SWITCH_MARKER)
-    }
-    pub fn agy_auth(&self) -> PathBuf {
-        self.root.join(".agy-auth")
-    }
     pub fn codex_dir(&self) -> PathBuf {
         self.root.join(".codex")
-    }
-    pub fn codex_auth(&self) -> PathBuf {
-        self.root.join(".codex-auth")
     }
 }
 
@@ -77,7 +67,7 @@ pub struct Out {
     pub stderr: String,
 }
 
-/// 바깥 CLI 경계 (`security` · `claude` · `agy` · `codex` · `claude-switch`).
+/// 바깥 CLI 경계 (`security` · `claude` · `agy` · `codex`).
 #[async_trait]
 pub trait Runner: Send + Sync {
     async fn run(
@@ -87,7 +77,20 @@ pub trait Runner: Send + Sync {
         stdin: Option<&str>,
         timeout: Duration,
     ) -> AppResult<Out>;
+    /// 환경 변수를 더해 실행한다. 따로 로그인할 때 설정 폴더를 바꿔 준다.
+    async fn run_env(
+        &self,
+        bin: &str,
+        args: &[String],
+        _env: &[(&str, String)],
+        timeout: Duration,
+    ) -> AppResult<Out> {
+        self.run(bin, args, None, timeout).await
+    }
     fn has(&self, bin: &str) -> bool;
+    fn has_keychain(&self) -> bool {
+        true
+    }
 }
 
 /// 실제 실행. `TTING_OS_AGENT_HOME` 이 있으면 자식의 HOME 도 그곳으로.
@@ -97,24 +100,20 @@ struct LiveRunner {
     cwd: Option<PathBuf>,
 }
 
-#[async_trait]
-impl Runner for LiveRunner {
-    async fn run(
+impl LiveRunner {
+    async fn spawn(
         &self,
         bin: &str,
         args: &[String],
+        env: &[(&str, String)],
         stdin: Option<&str>,
         timeout: Duration,
     ) -> AppResult<Out> {
-        if bin == "security" && !tting_os_platform::has_security_cli() {
-            return Err(AppError::unavailable(
-                "coding agent account copies are only supported on macOS for now",
-            ));
-        }
         let path = tting_os_platform::resolve_bin(bin);
         let mut cmd = tokio::process::Command::new(&path);
         tting_os_platform::prepare_tokio_command(&mut cmd);
         cmd.args(args)
+            .envs(env.iter().map(|(k, v)| (k, v)))
             .env(
                 "PATH",
                 tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
@@ -151,123 +150,38 @@ impl Runner for LiveRunner {
             stderr: String::from_utf8_lossy(&out.stderr).to_string(),
         })
     }
+}
+
+#[async_trait]
+impl Runner for LiveRunner {
+    async fn run(
+        &self,
+        bin: &str,
+        args: &[String],
+        stdin: Option<&str>,
+        timeout: Duration,
+    ) -> AppResult<Out> {
+        self.spawn(bin, args, &[], stdin, timeout).await
+    }
+    async fn run_env(
+        &self,
+        bin: &str,
+        args: &[String],
+        env: &[(&str, String)],
+        timeout: Duration,
+    ) -> AppResult<Out> {
+        self.spawn(bin, args, env, None, timeout).await
+    }
     fn has(&self, bin: &str) -> bool {
         tting_os_platform::resolve_bin(bin).is_absolute()
     }
+    fn has_keychain(&self) -> bool {
+        tting_os_platform::has_security_cli()
+    }
 }
-
-const SEC_TIMEOUT: Duration = Duration::from_secs(15);
 
 fn argv(v: &[&str]) -> Vec<String> {
     v.iter().map(|x| x.to_string()).collect()
-}
-
-/// `security` CLI 로 다루는 macOS 키체인.
-struct Keychain<'a> {
-    r: &'a dyn Runner,
-}
-
-static ACCT_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#""acct"<blob>="([^"]*)""#).expect("re"));
-
-impl Keychain<'_> {
-    async fn read(&self, service: &str) -> AppResult<Option<String>> {
-        let o = self
-            .r
-            .run(
-                "security",
-                &argv(&["find-generic-password", "-s", service, "-w"]),
-                None,
-                SEC_TIMEOUT,
-            )
-            .await?;
-        Ok(o.ok.then(|| o.stdout.trim_end_matches('\n').to_string()))
-    }
-
-    /// 기존 항목의 계정(-a) 이름. 없으면 None.
-    async fn account_of(&self, service: &str) -> AppResult<Option<String>> {
-        let o = self
-            .r
-            .run(
-                "security",
-                &argv(&["find-generic-password", "-s", service]),
-                None,
-                SEC_TIMEOUT,
-            )
-            .await?;
-        if !o.ok {
-            return Ok(None);
-        }
-        let all = format!("{}\n{}", o.stdout, o.stderr);
-        Ok(ACCT_RE.captures(&all).map(|c| c[1].to_string()))
-    }
-
-    /// 덮어쓰기 (`-U`). 기존 항목의 계정 이름을 그대로 쓴다 (다르면 항목이 둘이 된다).
-    async fn write(&self, service: &str, secret: &str) -> AppResult<()> {
-        // 새 사본은 원래 항목(`@` 앞)의 계정 이름을 따른다
-        let base = service.split('@').next().unwrap_or(service);
-        let acct = match self.account_of(service).await? {
-            Some(a) => a,
-            None => match self.account_of(base).await? {
-                Some(a) => a,
-                None => std::env::var("USER").unwrap_or_else(|_| "tting-os".into()),
-            },
-        };
-        let o = self
-            .r
-            .run(
-                "security",
-                &argv(&[
-                    "add-generic-password",
-                    "-U",
-                    "-a",
-                    &acct,
-                    "-s",
-                    service,
-                    "-w",
-                    secret,
-                ]),
-                None,
-                SEC_TIMEOUT,
-            )
-            .await?;
-        if !o.ok {
-            return Err(AppError::unavailable(format!(
-                "keychain write failed ({service}): {}",
-                tting_os_scrub::scrubbed_line(&o.stderr, 200)
-            )));
-        }
-        Ok(())
-    }
-
-    async fn delete(&self, service: &str) -> AppResult<()> {
-        let _ = self
-            .r
-            .run(
-                "security",
-                &argv(&["delete-generic-password", "-s", service]),
-                None,
-                SEC_TIMEOUT,
-            )
-            .await?;
-        Ok(())
-    }
-}
-
-/// 계정 이름: 영숫자 · `-_.@` 만.
-fn check_name(name: &str) -> AppResult<()> {
-    if name.is_empty()
-        || name.len() > 64
-        || name.starts_with('.')
-        || name == "current"
-        || name.trim_end_matches(".json") == SWITCH_MARKER.trim_end_matches(".json")
-        || !name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '@'))
-    {
-        return Err(AppError::invalid(format!("invalid account name: {name}")));
-    }
-    Ok(())
 }
 
 fn read_json(p: &Path) -> Option<Value> {
@@ -285,36 +199,11 @@ fn write_private(p: &Path, text: &str) -> AppResult<()> {
     std::fs::rename(&tmp, p).map_err(AppError::internal)
 }
 
-fn restore_file(p: &Path, before: &Option<String>) {
-    match before {
-        Some(t) => {
-            let _ = write_private(p, t);
-        }
-        None => {
-            let _ = std::fs::remove_file(p);
-        }
-    }
-}
-
 static EMAIL_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}").expect("re"));
 
 fn find_email(text: &str) -> Option<String> {
     EMAIL_RE.find(text).map(|m| m.as_str().to_lowercase())
-}
-
-#[derive(Debug, Clone, serde::Serialize)]
-struct AccountInfo {
-    name: String,
-    email: Option<String>,
-    primary: bool,
-}
-
-/// 계정 사본·전환·사용량의 바깥 경계 묶음.
-#[derive(Clone)]
-pub struct Accounts {
-    pub home: Home,
-    pub runner: Arc<dyn Runner>,
 }
 
 /// 전환 중 끊고 이어 갈 세션 (실제는 ChatEngine).
@@ -326,408 +215,179 @@ pub trait Holder: Send + Sync {
     async fn resume(&self, ids: &[String], message: &str) -> Vec<String>;
 }
 
-impl Accounts {
-    pub fn live() -> Self {
-        Self::live_with(None)
-    }
+/// 로그인한 사람. `id` 는 제공자가 주는 계정 식별값에서 만든다 (조직마다 다르다).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Who {
+    pub id: String,
+    pub email: Option<String>,
+    pub org: Option<String>,
+}
 
-    pub fn live_in(cwd: impl Into<PathBuf>) -> Self {
-        Self::live_with(Some(cwd.into()))
-    }
-
-    fn live_with(cwd: Option<PathBuf>) -> Self {
+impl Who {
+    fn new(identity: &str, email: Option<String>, org: Option<String>) -> Self {
         Self {
-            home: Home::real(),
-            runner: Arc::new(LiveRunner {
-                home: Home::is_override().then(|| Home::real().root),
-                cwd,
-            }),
+            id: sha256_hex(identity)[..16].to_string(),
+            email,
+            org,
+        }
+    }
+    pub fn name(&self) -> String {
+        self.email.clone().unwrap_or_else(|| self.id.clone())
+    }
+}
+
+/// 비밀 저장소에 두는 한 계정.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Kept {
+    pub who: Who,
+    login: String,
+    /// 키체인 항목의 계정 이름. CLI 가 이 이름으로 찾는다.
+    #[serde(default)]
+    acct: Option<String>,
+    /// Claude: `~/.claude.json` 의 `oauthAccount`.
+    #[serde(default)]
+    profile: Value,
+}
+
+/// 브라우저에서 끝나기를 기다리는 로그인.
+struct Waiting {
+    since: DateTime<Utc>,
+    cancel: Arc<Notify>,
+}
+
+#[derive(Default)]
+struct State {
+    loaded: bool,
+    kept: BTreeMap<&'static str, Vec<Who>>,
+    /// agy 는 파일로 알 수 없어 `agy login --status` 로 읽어 둔 것.
+    agy: Option<Who>,
+    waiting: BTreeMap<&'static str, Waiting>,
+    /// 앱이 마지막으로 바꿔 끼운 Claude 계정 ([`ClaudeWatch`] 가 바깥 전환과 가른다).
+    switched_to: Option<String>,
+}
+
+/// 계정 보관 · 전환 · 사용량의 바깥 경계 묶음.
+#[derive(Clone)]
+pub struct Accounts {
+    pub home: Home,
+    pub runner: Arc<dyn Runner>,
+    secrets: Arc<dyn SecretStore>,
+    state: Arc<Mutex<State>>,
+}
+
+fn key_of(provider: &str, id: &str) -> AppResult<SecretKey> {
+    SecretKey::parse(&format!("agents/{}/{id}", view_id(provider)))
+}
+
+fn no_account(id: &str) -> AppError {
+    AppError::not_found(format!("no saved login for account {id}"))
+        .with_key("server.error.agent_account_missing", Default::default())
+}
+
+impl Accounts {
+    pub fn new(home: Home, runner: Arc<dyn Runner>, secrets: Arc<dyn SecretStore>) -> Self {
+        Self {
+            home,
+            runner,
+            secrets,
+            state: Arc::default(),
         }
     }
 
-    fn kc(&self) -> Keychain<'_> {
-        Keychain {
-            r: self.runner.as_ref(),
+    pub fn live_in(cwd: impl Into<PathBuf>, secrets: Arc<dyn SecretStore>) -> Self {
+        let runner = LiveRunner {
+            home: Home::is_override().then(|| Home::real().root),
+            cwd: Some(cwd.into()),
+        };
+        Self::new(Home::real(), Arc::new(runner), secrets)
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().expect("accounts state")
+    }
+
+    /// 비밀 저장소에서 보관한 계정을 한 번 읽어 둔다.
+    pub async fn load(&self) -> AppResult<()> {
+        if self.state().loaded {
+            return Ok(());
         }
-    }
-
-    /// `~/.claude.json` 의 `oauthAccount`.
-    fn claude_current(&self) -> Option<Value> {
-        read_json(&self.home.claude_json())?
-            .get("oauthAccount")
-            .cloned()
-            .filter(|v| v.is_object())
-    }
-
-    fn claude_uuid(&self) -> Option<String> {
-        self.claude_current()?
-            .get("accountUuid")
-            .and_then(Value::as_str)
-            .map(String::from)
-    }
-
-    /// 사본 `~/.claude-auth/<이름>.json` 의 oauthAccount (`{oauthAccount:{..}}` 또는 그 자체).
-    pub fn claude_profile(&self, name: &str) -> Option<Value> {
-        let v = read_json(&self.home.claude_auth().join(format!("{name}.json")))?;
-        Some(v.get("oauthAccount").cloned().unwrap_or(v)).filter(|v| v.is_object())
-    }
-
-    fn claude_profiles(&self) -> Vec<String> {
-        let mut v: Vec<String> = std::fs::read_dir(self.home.claude_auth())
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|e| {
-                let n = e.file_name().to_string_lossy().to_string();
-                let stem = n.strip_suffix(".json")?;
-                (check_name(stem).is_ok() && e.path().is_file()).then(|| stem.to_string())
-            })
-            .collect();
-        v.sort();
-        v
-    }
-
-    /// 지금 로그인된 계정의 사본 이름.
-    pub fn claude_primary(&self) -> Option<String> {
-        let uuid = self.claude_uuid()?;
-        self.claude_profiles().into_iter().find(|n| {
-            self.claude_profile(n)
-                .and_then(|p| {
-                    p.get("accountUuid")
-                        .and_then(Value::as_str)
-                        .map(String::from)
-                })
-                .as_deref()
-                == Some(uuid.as_str())
-        })
-    }
-
-    fn claude_accounts(&self) -> Vec<AccountInfo> {
-        let primary = self.claude_primary();
-        self.claude_profiles()
-            .into_iter()
-            .map(|n| AccountInfo {
-                email: self.claude_profile(&n).and_then(|p| {
-                    p.get("emailAddress")
-                        .and_then(Value::as_str)
-                        .map(String::from)
-                }),
-                primary: primary.as_deref() == Some(n.as_str()),
-                name: n,
-            })
-            .collect()
-    }
-
-    /// 인증 정보 교체만 (hold/resume 은 [`switch_claude`] 가). 실패하면 원래대로 되돌린다.
-    async fn claude_swap(&self, name: &str) -> AppResult<()> {
-        let kc = self.kc();
-        let live_before = kc.read(CLAUDE_SERVICE).await?;
-        let cj_path = self.home.claude_json();
-        let cj_before = std::fs::read_to_string(&cj_path).ok();
-        let res = self.claude_swap_inner(name, live_before.as_deref()).await;
-        if let Err(e) = &res {
-            tracing::warn!(account = name, error = %e, "claude account switch failed; rolling back");
-            match &live_before {
-                Some(c) => {
-                    let _ = kc.write(CLAUDE_SERVICE, c).await;
-                }
-                None => {
-                    let _ = kc.delete(CLAUDE_SERVICE).await;
-                }
-            }
-            restore_file(&cj_path, &cj_before);
-        }
-        res
-    }
-
-    async fn claude_swap_inner(&self, name: &str, live_before: Option<&str>) -> AppResult<()> {
-        let kc = self.kc();
-        let profile = self.claude_profile(name);
-        let want = profile
-            .as_ref()
-            .and_then(|p| p.get("accountUuid").and_then(Value::as_str))
-            .map(String::from);
-        if self.runner.has("claude-switch") {
-            let o = self
-                .runner
-                .run(
-                    "claude-switch",
-                    &argv(&["use", name]),
-                    None,
-                    Duration::from_secs(60),
-                )
-                .await?;
-            if !o.ok {
-                return Err(AppError::unavailable(format!(
-                    "claude-switch failed: {}",
-                    tting_os_scrub::scrubbed_line(&o.stderr, 300)
-                )));
-            }
-        } else {
-            let profile = profile
-                .ok_or_else(|| AppError::not_found(format!("Claude account copy {name}")))?;
-            let target = kc
-                .read(&format!("{CLAUDE_SERVICE}@{name}"))
+        self.recover_agy().await?;
+        let mut kept: BTreeMap<&'static str, Vec<Who>> = BTreeMap::new();
+        for p in KEEPABLE {
+            for k in self
+                .secrets
+                .list(&format!("agents/{}/", view_id(p)))
                 .await?
-                .ok_or_else(|| AppError::not_found(format!("keychain {CLAUDE_SERVICE}@{name}")))?;
-            // 갱신 토큰 보존: 지금 계정의 최신 토큰을 그 사본에 먼저 돌려 둔다
-            if let (Some(cur), Some(live)) = (self.claude_primary(), live_before)
-                && cur != name
             {
-                kc.write(&format!("{CLAUDE_SERVICE}@{cur}"), live).await?;
+                if let Some(v) = self.read_kept(&k).await? {
+                    kept.entry(p).or_default().push(v.who);
+                }
             }
-            kc.write(CLAUDE_SERVICE, &target).await?;
-            let mut cj = read_json(&self.home.claude_json()).unwrap_or_else(|| json!({}));
-            cj["oauthAccount"] = profile;
-            write_private(
-                &self.home.claude_json(),
-                &serde_json::to_string_pretty(&cj).map_err(AppError::internal)?,
-            )?;
         }
-        if let Some(w) = want
-            && self.claude_uuid().as_deref() != Some(w.as_str())
+        let mut s = self.state();
+        s.kept = kept;
+        s.loaded = true;
+        Ok(())
+    }
+
+    async fn read_kept(&self, k: &SecretKey) -> AppResult<Option<Kept>> {
+        let v = self.secrets.get(k).await?;
+        Ok(v.and_then(|v| serde_json::from_str(v.expose()).ok()))
+    }
+
+    async fn keep(&self, provider: &'static str, v: &Kept) -> AppResult<()> {
+        let k = key_of(provider, &v.who.id)?;
+        let text = serde_json::to_string(v).map_err(AppError::internal)?;
+        let same = self.secrets.get(&k).await?;
+        if same.is_none_or(|s| s.expose() != text) {
+            self.secrets.set(&k, SecretString::new(text)).await?;
+        }
+        let mut s = self.state();
+        let list = s.kept.entry(provider).or_default();
+        list.retain(|w| w.id != v.who.id);
+        list.push(v.who.clone());
+        Ok(())
+    }
+
+    /// 지금 쓰는 로그인을 보관한다. CLI 가 갱신한 토큰도 이것으로 보관본에 옮긴다.
+    async fn keep_current(&self, provider: &'static str) -> AppResult<()> {
+        let live = self.live(provider).await?;
+        if let (Some(who), Some(login)) = (self.current(provider), live::login_of(provider, &live))
         {
-            return Err(AppError::conflict(format!(
-                "after switching the account is not {name}"
-            )));
+            let kept = Kept {
+                who,
+                login,
+                acct: live.acct,
+                profile: live.profile,
+            };
+            self.keep(provider, &kept).await?;
         }
         Ok(())
     }
 
-    /// 지금 로그인을 `name` 사본으로 저장한다 (먼저 `claude /login` 으로 로그인).
-    async fn claude_add(&self, name: &str) -> AppResult<()> {
-        let cur = self
-            .claude_current()
-            .ok_or_else(|| AppError::unavailable("Claude Code is not logged in"))?;
-        if let Some(p) = self.claude_primary()
-            && p != name
-        {
-            return Err(AppError::conflict(format!(
-                "the current login is already saved as {p}"
-            )));
+    /// 보관한 계정이 하나라도 있을 때만 보관본을 새 토큰으로 맞춘다.
+    async fn keep_fresh(&self, provider: &str) {
+        let Some(p) = KEEPABLE.into_iter().find(|p| *p == provider) else {
+            return;
+        };
+        if self.state().kept.get(p).is_none_or(Vec::is_empty) {
+            return;
         }
-        let creds = self
-            .kc()
-            .read(CLAUDE_SERVICE)
-            .await?
-            .ok_or_else(|| AppError::unavailable("Claude Code keychain item not found"))?;
-        self.kc()
-            .write(&format!("{CLAUDE_SERVICE}@{name}"), &creds)
-            .await?;
-        write_private(
-            &self.home.claude_auth().join(format!("{name}.json")),
-            &json!({"oauthAccount": cur}).to_string(),
-        )
+        if let Err(e) = self.keep_current(p).await {
+            tracing::warn!(provider = p, error = %e, "saved login not refreshed");
+        }
     }
 
-    fn agy_profiles(&self) -> Vec<String> {
-        let mut v: Vec<String> = std::fs::read_dir(self.home.agy_auth().join("profiles"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|e| e.path().join("account.json").is_file())
-            .map(|e| e.file_name().to_string_lossy().to_string())
-            .filter(|n| check_name(n).is_ok())
-            .collect();
-        v.sort();
+    /// 보관한 계정과 지금 쓰는 계정.
+    fn accounts_of(&self, provider: &str) -> Vec<Who> {
+        let mut v = self.state().kept.get(provider).cloned().unwrap_or_default();
+        if let Some(now) = self.current(provider)
+            && !v.iter().any(|w| w.id == now.id)
+        {
+            v.push(now);
+        }
+        v.sort_by_key(|w| (w.name(), w.org.clone()));
         v
-    }
-
-    pub fn agy_current(&self) -> Option<String> {
-        std::fs::read_to_string(self.home.agy_auth().join("current"))
-            .ok()
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-    }
-
-    fn agy_email(&self, name: &str) -> Option<String> {
-        read_json(
-            &self
-                .home
-                .agy_auth()
-                .join("profiles")
-                .join(name)
-                .join("account.json"),
-        )?
-        .get("email")
-        .and_then(Value::as_str)
-        .map(str::to_lowercase)
-    }
-
-    async fn agy_status_email(&self) -> AppResult<Option<String>> {
-        let o = self
-            .runner
-            .run(
-                "agy",
-                &argv(&["login", "--status"]),
-                None,
-                Duration::from_secs(30),
-            )
-            .await?;
-        Ok(find_email(&format!("{}\n{}", o.stdout, o.stderr)))
-    }
-
-    /// 백업 → 주입 → `agy login --status` 이메일 검증 (불일치면 되돌림). logout 은 쓰지 않는다.
-    async fn agy_swap(&self, name: &str) -> AppResult<()> {
-        let kc = self.kc();
-        let want = self
-            .agy_email(name)
-            .ok_or_else(|| AppError::not_found(format!("Antigravity account copy {name}")))?;
-        let target = kc
-            .read(&format!("{AGY_SERVICE}@{name}"))
-            .await?
-            .ok_or_else(|| AppError::not_found(format!("keychain {AGY_SERVICE}@{name}")))?;
-        let live = kc.read(AGY_SERVICE).await?;
-        let cur = self.agy_current();
-        if let (Some(c), Some(l)) = (&cur, &live)
-            && c != name
-        {
-            kc.write(&format!("{AGY_SERVICE}@{c}"), l).await?;
-        }
-        kc.write(AGY_SERVICE, &target).await?;
-        let got = self.agy_status_email().await.unwrap_or(None);
-        if got.as_deref() != Some(want.as_str()) {
-            match &live {
-                Some(l) => kc.write(AGY_SERVICE, l).await?,
-                None => kc.delete(AGY_SERVICE).await?,
-            }
-            return Err(AppError::conflict(format!(
-                "agy login check failed: {} (expected {want}); restored the previous account",
-                got.unwrap_or_else(|| "이메일 없음".into())
-            )));
-        }
-        write_private(&self.home.agy_auth().join("current"), name)
-    }
-
-    async fn agy_add(&self, name: &str) -> AppResult<()> {
-        let live = self
-            .kc()
-            .read(AGY_SERVICE)
-            .await?
-            .ok_or_else(|| AppError::unavailable("agy is not logged in"))?;
-        let email = self
-            .agy_status_email()
-            .await?
-            .ok_or_else(|| AppError::unavailable("agy login --status shows no email"))?;
-        self.kc()
-            .write(&format!("{AGY_SERVICE}@{name}"), &live)
-            .await?;
-        write_private(
-            &self
-                .home
-                .agy_auth()
-                .join("profiles")
-                .join(name)
-                .join("account.json"),
-            &json!({"email": email, "saved_at": Utc::now()}).to_string(),
-        )?;
-        if self.agy_current().is_none() {
-            write_private(&self.home.agy_auth().join("current"), name)?;
-        }
-        Ok(())
-    }
-
-    /// `cli_auth_credentials_store` 값 (없으면 None = 기본 keyring/auto).
-    pub(crate) fn codex_store(&self) -> Option<String> {
-        let t = std::fs::read_to_string(self.home.codex_dir().join("config.toml")).ok()?;
-        t.lines().find_map(|l| {
-            let l = l.split('#').next()?.trim();
-            let (k, v) = l.split_once('=')?;
-            (k.trim() == "cli_auth_credentials_store")
-                .then(|| v.trim().trim_matches(['"', '\'']).to_string())
-        })
-    }
-
-    fn codex_guard(&self) -> AppResult<()> {
-        if self.codex_store().as_deref() != Some("file") {
-            return Err(AppError::invalid(
-                "Codex credentials are in the keyring and cannot be switched. Set \
-                 cli_auth_credentials_store = \"file\" in ~/.codex/config.toml, run `codex login` again, then add the account",
-            ));
-        }
-        Ok(())
-    }
-
-    fn codex_profile_path(&self, name: &str) -> PathBuf {
-        self.home
-            .codex_auth()
-            .join("profiles")
-            .join(name)
-            .join("auth.json")
-    }
-
-    fn codex_profiles(&self) -> Vec<String> {
-        let mut v: Vec<String> = std::fs::read_dir(self.home.codex_auth().join("profiles"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|e| e.path().join("auth.json").is_file())
-            .map(|e| e.file_name().to_string_lossy().to_string())
-            .filter(|n| check_name(n).is_ok())
-            .collect();
-        v.sort();
-        v
-    }
-
-    fn codex_account_id(v: &Value) -> Option<String> {
-        v.pointer("/tokens/account_id")
-            .and_then(Value::as_str)
-            .map(String::from)
-    }
-
-    pub fn codex_primary(&self) -> Option<String> {
-        if let Some(c) = std::fs::read_to_string(self.home.codex_auth().join("current"))
-            .ok()
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-        {
-            return Some(c);
-        }
-        let live = read_json(&self.home.codex_dir().join("auth.json"))?;
-        let id = Self::codex_account_id(&live)?;
-        self.codex_profiles().into_iter().find(|n| {
-            read_json(&self.codex_profile_path(n))
-                .and_then(|v| Self::codex_account_id(&v))
-                .as_deref()
-                == Some(id.as_str())
-        })
-    }
-
-    fn codex_swap(&self, name: &str) -> AppResult<()> {
-        self.codex_guard()?;
-        let target = std::fs::read_to_string(self.codex_profile_path(name))
-            .map_err(|_| AppError::not_found(format!("Codex account copy {name}")))?;
-        let live_path = self.home.codex_dir().join("auth.json");
-        let live = std::fs::read_to_string(&live_path).ok();
-        let cur_path = self.home.codex_auth().join("current");
-        let cur_before = std::fs::read_to_string(&cur_path).ok();
-        if let (Some(c), Some(l)) = (self.codex_primary(), &live)
-            && c != name
-        {
-            write_private(&self.codex_profile_path(&c), l)?;
-        }
-        let res = write_private(&live_path, &target).and_then(|_| {
-            if std::fs::read_to_string(&live_path).ok().as_deref() != Some(target.as_str()) {
-                return Err(AppError::internal("could not verify auth.json"));
-            }
-            write_private(&cur_path, name)
-        });
-        if res.is_err() {
-            restore_file(&live_path, &live);
-            restore_file(&cur_path, &cur_before);
-        }
-        res
-    }
-
-    fn codex_add(&self, name: &str) -> AppResult<()> {
-        self.codex_guard()?;
-        let live = std::fs::read_to_string(self.home.codex_dir().join("auth.json"))
-            .map_err(|_| AppError::unavailable("~/.codex/auth.json not found (codex login)"))?;
-        write_private(&self.codex_profile_path(name), &live)?;
-        if !self.home.codex_auth().join("current").exists() {
-            write_private(&self.home.codex_auth().join("current"), name)?;
-        }
-        Ok(())
     }
 
     pub fn signed_in(&self) -> (Vec<&'static str>, Option<(&'static str, String)>) {
@@ -737,7 +397,7 @@ impl Accounts {
             .collect();
         let who = installed
             .iter()
-            .find_map(|p| self.primary_of(p).map(|a| (*p, a)));
+            .find_map(|p| self.current(p).map(|a| (*p, a.name())));
         (installed, who)
     }
 
@@ -748,149 +408,75 @@ impl Accounts {
         })
     }
 
-    fn accounts_of(&self, provider: &str) -> Vec<AccountInfo> {
-        match provider {
-            "claude" => self.claude_accounts(),
-            "antigravity" => {
-                let cur = self.agy_current();
-                self.agy_profiles()
-                    .into_iter()
-                    .map(|n| AccountInfo {
-                        email: self.agy_email(&n),
-                        primary: cur.as_deref() == Some(n.as_str()),
-                        name: n,
-                    })
-                    .collect()
-            }
-            "codex" => {
-                let cur = self.codex_primary();
-                self.codex_profiles()
-                    .into_iter()
-                    .map(|n| AccountInfo {
-                        email: None,
-                        primary: cur.as_deref() == Some(n.as_str()),
-                        name: n,
-                    })
-                    .collect()
-            }
-            _ => Vec::new(),
+    /// 보관한 로그인만 지운다. 지금 쓰는 계정은 지우지 않는다.
+    pub async fn remove_account(&self, provider: &'static str, id: &str) -> AppResult<()> {
+        self.load().await?;
+        if self.current(provider).is_some_and(|w| w.id == id) {
+            return Err(AppError::conflict("cannot remove the account in use")
+                .with_key("server.error.agent_account_in_use", Default::default()));
         }
-    }
-
-    fn primary_of(&self, provider: &str) -> Option<String> {
-        match provider {
-            "claude" => self.claude_primary().or_else(|| {
-                self.claude_current()?
-                    .get("emailAddress")
-                    .and_then(Value::as_str)
-                    .map(String::from)
-            }),
-            "antigravity" => self.agy_current(),
-            "codex" => self.codex_primary(),
-            _ => None,
-        }
-    }
-
-    pub async fn add_account(&self, provider: &str, name: &str) -> AppResult<()> {
-        check_name(name)?;
-        match provider {
-            "claude" => self.claude_add(name).await,
-            "antigravity" => self.agy_add(name).await,
-            "codex" => self.codex_add(name),
-            _ => Err(AppError::unavailable(format!(
-                "{provider} does not support saved accounts"
-            ))),
-        }
-    }
-
-    /// 사본만 지운다. 지금 쓰는 계정은 지우지 않는다.
-    pub async fn remove_account(&self, provider: &str, name: &str) -> AppResult<()> {
-        check_name(name)?;
-        if self.primary_of(provider).as_deref() == Some(name) {
-            return Err(AppError::conflict(
-                "cannot remove the account in use; switch to another account first",
-            ));
-        }
-        match provider {
-            "claude" => {
-                self.kc()
-                    .delete(&format!("{CLAUDE_SERVICE}@{name}"))
-                    .await?;
-                let _ = std::fs::remove_file(self.home.claude_auth().join(format!("{name}.json")));
-            }
-            "antigravity" => {
-                self.kc().delete(&format!("{AGY_SERVICE}@{name}")).await?;
-                let _ = std::fs::remove_dir_all(self.home.agy_auth().join("profiles").join(name));
-            }
-            "codex" => {
-                let _ = std::fs::remove_dir_all(self.home.codex_auth().join("profiles").join(name));
-            }
-            _ => return Err(AppError::invalid(format!("unknown provider: {provider}"))),
+        self.secrets.delete(&key_of(provider, id)?).await?;
+        if let Some(v) = self.state().kept.get_mut(provider) {
+            v.retain(|w| w.id != id);
         }
         Ok(())
     }
 
-    /// 전환. Claude 만 실행 중 세션을 끊고(hold) 새 계정으로 이어 간다.
+    /// 고른 계정으로 바꾼다. Claude 는 실행 중 세션을 끊었다가(hold) 실패해도 이어 간다.
     pub async fn switch(
         &self,
-        provider: &str,
-        name: &str,
+        provider: &'static str,
+        id: &str,
         holder: &dyn Holder,
         resume_message: &str,
     ) -> AppResult<Value> {
-        check_name(name)?;
-        match provider {
-            "claude" => self.switch_claude(name, holder, resume_message).await,
-            "antigravity" => {
-                self.agy_swap(name).await?;
-                Ok(json!({"provider": provider, "account": name, "resumed": []}))
-            }
-            "codex" => {
-                self.codex_swap(name)?;
-                Ok(json!({"provider": provider, "account": name, "resumed": []}))
-            }
-            _ => Err(AppError::unavailable(format!(
-                "{provider} does not support account switching"
-            ))),
-        }
+        self.load().await?;
+        self.not_waiting(provider)?;
+        let target = self
+            .read_kept(&key_of(provider, id)?)
+            .await?
+            .ok_or_else(|| no_account(id))?;
+        let from = self.current(provider).map(|w| w.id);
+        let claude = provider == "claude";
+        let held = if claude { holder.hold().await } else { vec![] };
+        let res = self.swap(provider, &target).await;
+        let resumed = if claude {
+            holder.resume(&held, resume_message).await
+        } else {
+            vec![]
+        };
+        res?;
+        Ok(json!({
+            "provider": provider, "account": id, "name": target.who.name(),
+            "from": from, "held": held, "resumed": resumed,
+        }))
     }
 
-    /// hold → 표식 → 교체(실패 시 되돌림) → 표식 지움 → 끊은 세션을 이어 간다 (실패해도 이어 간다).
-    async fn switch_claude(
-        &self,
-        name: &str,
-        holder: &dyn Holder,
-        resume_message: &str,
-    ) -> AppResult<Value> {
-        if !self.runner.has("claude-switch")
-            && (self.claude_profile(name).is_none()
-                || self
-                    .kc()
-                    .read(&format!("{CLAUDE_SERVICE}@{name}"))
-                    .await?
-                    .is_none())
-        {
-            return Err(AppError::not_found(format!("Claude account copy {name}")));
+    /// 지금 로그인을 보관하고 `target` 을 끼운다. 끼운 뒤 CLI 가 말하는 계정이 다르면 되돌린다.
+    async fn swap(&self, provider: &'static str, target: &Kept) -> AppResult<()> {
+        let before = self.live(provider).await?;
+        let from = self.current(provider);
+        self.keep_current(provider).await?;
+        let put = async {
+            self.state().switched_to = Some(target.who.id.clone());
+            self.put_live(provider, &live::with_login(provider, &before, target)?)
+                .await?;
+            self.check(provider, &target.who).await
+        };
+        if let Err(e) = put.await {
+            tracing::warn!(provider, error = %e, "account switch failed; rolling back");
+            self.state().switched_to = from.map(|w| w.id);
+            self.put_live(provider, &before).await?;
+            return Err(e);
         }
-        let from = self.claude_primary();
-        let held = holder.hold().await;
-        let marker = self.home.marker();
-        let _ = write_private(
-            &marker,
-            &json!({"from": from, "to": name, "at": Utc::now(), "pid": std::process::id()})
-                .to_string(),
-        );
-        let res = self.claude_swap(name).await;
-        let _ = std::fs::remove_file(&marker);
-        let resumed = holder.resume(&held, resume_message).await;
-        res?;
-        Ok(
-            json!({"provider": "claude", "account": name, "from": from, "held": held, "resumed": resumed}),
-        )
+        if provider == "antigravity" {
+            self.state().agy = Some(target.who.clone());
+        }
+        Ok(())
     }
 }
 
-/// 앱 밖(터미널) 전환 감지: `~/.claude.json` accountUuid 를 비교한다. 우리 표식이 있으면 무시.
+/// 앱 밖(터미널) 전환 감지: 지금 로그인한 Claude 계정이 바뀌었고 앱이 바꾼 것이 아니다.
 #[derive(Debug, Default)]
 pub struct ClaudeWatch {
     pub last: Option<String>,
@@ -900,17 +486,10 @@ pub struct ClaudeWatch {
 impl ClaudeWatch {
     /// 바뀌었으면 `(이전, 지금)`. 첫 호출은 기준만 잡는다.
     pub fn poll(&mut self, acc: &Accounts) -> Option<(Option<String>, Option<String>)> {
-        let now = acc.claude_uuid();
-        if !self.started {
-            self.started = true;
-            self.last = now;
-            return None;
-        }
-        if now == self.last {
-            return None;
-        }
+        let now = acc.current("claude").map(|w| w.id);
+        let first = !std::mem::replace(&mut self.started, true);
         let prev = std::mem::replace(&mut self.last, now.clone());
-        if acc.home.marker().exists() {
+        if first || now == prev || (now.is_some() && now == acc.state().switched_to) {
             return None;
         }
         Some((prev, now))
