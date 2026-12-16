@@ -34,6 +34,9 @@ async fn releases(
     Path((_o, _r)): Path<(String, String)>,
 ) -> impl IntoResponse {
     let files = f.lock().unwrap();
+    if files.contains_key("__limited") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     let mut tags: Vec<&str> = files
         .keys()
         .filter_map(|k| k.split('/').nth(4))
@@ -53,10 +56,17 @@ async fn releases(
             json!({"tag_name": t, "assets": assets})
         })
         .collect();
-    axum::Json(list)
+    axum::Json(list).into_response()
 }
 
 async fn download(State(f): State<Files>, Path(rest): Path<String>) -> impl IntoResponse {
+    if rest.ends_with("/releases/latest")
+        && let Some(tag) = f.lock().unwrap().get("__latest")
+    {
+        let tag = String::from_utf8_lossy(tag);
+        return axum::response::Redirect::to(&format!("/dl/{REPO}/releases/tag/{tag}"))
+            .into_response();
+    }
     match f.lock().unwrap().get(&rest) {
         Some(b) => (StatusCode::OK, b.clone()).into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
@@ -477,6 +487,20 @@ async fn cached_serial_survives_restart() {
     f.publish(6, &[("0.0.9", bundle("0.0.9", &[]), None)], json!([]), None);
     assert_eq!(again.registry(true).await.unwrap().serial, 7);
     assert!(again.registry_error().unwrap().contains("older"));
+}
+
+/// GitHub API 한도에 걸려도 맨 앞 릴리스가 레지스트리면 받는다.
+#[tokio::test]
+async fn registry_does_not_need_the_github_api() {
+    let f = Fixture::new().await;
+    f.publish(3, &[("0.1.0", bundle("0.1.0", &[]), None)], json!([]), None);
+    f.put("__limited", vec![]);
+    f.put("__latest", b"registry-v0003".to_vec());
+    assert_eq!(f.svc.registry(true).await.unwrap().serial, 3);
+    assert_eq!(f.svc.registry_error(), None);
+    f.put("__latest", b"hello-v0.1.0".to_vec());
+    assert_eq!(f.svc.registry(true).await.unwrap().serial, 3);
+    assert!(f.svc.registry_error().unwrap().contains("403"));
 }
 
 async fn installed(network: &[&str]) -> Fixture {
