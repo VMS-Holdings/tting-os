@@ -952,6 +952,8 @@ export interface ReceivedItem {
   source: string
   title: string
   text: string | null
+  /** 받은 내 계정 (워크스페이스와 사람) */
+  owner: string | null
   from: string | null
   url: string | null
   origin: TaskOrigin | null

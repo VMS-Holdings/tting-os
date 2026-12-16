@@ -60,7 +60,7 @@ export function ReceivedDialog({ id, onClose, onDecided }: { id: string; onClose
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         title={r?.title ?? t('today.turn_intake')}
-        description={r ? [sourceName(r.source), r.from, ago(r.at)].filter(Boolean).join(' · ') : undefined}
+        description={r ? [sourceName(r.source), r.owner, r.from, ago(r.at)].filter(Boolean).join(' · ') : undefined}
         closeLabel={t('common.close')}
         footer={
           r ? (

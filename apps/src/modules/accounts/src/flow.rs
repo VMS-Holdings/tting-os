@@ -55,9 +55,9 @@ pub struct Env {
 
 impl Env {
     /// 이름을 안 정한 연결의 이름.
-    pub(crate) fn default_name(&self, name_key: &str) -> String {
+    pub(crate) fn default_name(&self, name_key: &str, identity: &Identity) -> String {
         let base = tting_os_i18n::Catalog::embedded().t(&self.lang, name_key, &Default::default());
-        names::unused(&self.cfg, &base)
+        names::for_account(&self.cfg, &base, &identity.label)
     }
 }
 
@@ -737,7 +737,7 @@ async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
             name: name.as_deref(),
             default_name: match custom_url {
                 Some(url) => names::unused(&env.cfg, &host_of(url)),
-                None => env.default_name(t.name_key),
+                None => env.default_name(t.name_key, &identity),
             },
             note: who.note.as_deref(),
             accounts: t

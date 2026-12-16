@@ -79,6 +79,16 @@ pub fn unused(cfg: &Config, base: &str) -> String {
         .expect("endless candidates")
 }
 
+/// 서비스 이름. 그 서비스의 계정이 이미 있으면 워크스페이스나 사람을 덧붙인다 (`Linear` → `Linear Acme`).
+pub fn for_account(cfg: &Config, service: &str, identity: &str) -> String {
+    if !taken(cfg, service, None) {
+        return unused(cfg, service);
+    }
+    let whose = identity.split(" · ").next().unwrap_or_default();
+    let whose = whose.split('@').next().unwrap_or_default().trim();
+    unused(cfg, &format!("{service} {whose}"))
+}
+
 /// 계정이 화면 · 도구에 보이는 이름.
 pub fn of_account(cfg: &Config, account: &str) -> String {
     cfg.connection_of(account)
@@ -194,6 +204,20 @@ mod tests {
         assert_eq!(unused(&c, "Notion"), "Notion");
         assert_eq!(unused(&c, "개인"), "개인 2");
         assert_eq!(unused(&c, &"x".repeat(40)).chars().count(), NAME_MAX);
+    }
+
+    #[test]
+    fn a_second_account_is_named_after_its_workspace() {
+        let c: Config =
+            tting_os_config::parse("connections: {a: {name: Linear, provider: linear}}").unwrap();
+        assert_eq!(for_account(&c, "Notion", "Acme · a@x.io"), "Notion");
+        assert_eq!(for_account(&c, "Linear", "Acme · a@x.io"), "Linear Acme");
+        assert_eq!(for_account(&c, "Linear", "alex@x.io"), "Linear alex");
+        assert_eq!(
+            for_account(&c, "Linear", "Very Long Workspace Name · a@x.io"),
+            "Linear Very Long Wor"
+        );
+        assert_eq!(for_account(&c, "Linear", ""), "Linear 2");
     }
 
     #[test]

@@ -121,12 +121,17 @@ const connection = (id: string, auth: ConnectionSetup['auth'], name: string, ide
   }
 }
 
+/** 같은 서비스의 두 번째 계정 */
+const second = (c: AccountConnection): AccountConnection => ({ ...c, key: `${c.key}_2`, accounts: c.accounts.map((a) => ({ ...a, name: `${a.name}_2` })) })
+
 const STATE = {
   connections: [
     connection('linear', 'oauth', 'Linear', 'Acme · alex@acme.test', { status: 'needs_reauth' }),
     connection('naver', 'app_password', 'Personal', 'alex · imap.naver.com', { username: 'alex', note: 'Family and private plans' }),
     connection('notion', 'oauth', 'Notion', 'Acme · alex@acme.test'),
     connection('ics', 'secret_url', 'Team schedule', 'calendar.acme.test'),
+    second(connection('linear', 'oauth', 'Linear Beta Labs', 'Beta Labs · alex@beta.test')),
+    second(connection('notion', 'oauth', 'Family wiki', 'Alex Home · alex@home.test')),
   ],
   redirect_uri: 'http://127.0.0.1:7990/oauth/callback',
 }
@@ -160,6 +165,7 @@ const got = (id: string, from: string, title: string, text: string, mins: number
   source: 'imap',
   title,
   text,
+  owner: 'alex · imap.naver.com',
   from,
   url: null,
   origin: null,

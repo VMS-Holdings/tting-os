@@ -10,7 +10,7 @@ test('a connection is turned on as a Task MCP after picking what to read', async
   await expect(toggle(page, 'default_linear')).toBeDisabled()
 
   await toggle(page, 'default_notion').click()
-  const dialog = page.getByRole('dialog', { name: 'Use Notion as a Task MCP' })
+  const dialog = page.getByRole('dialog', { name: 'Task MCP settings' })
   await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
   await dialog.getByLabel('Database links').fill('https://example.com/tasks')
   await dialog.getByRole('button', { name: 'Save' }).click()
@@ -28,16 +28,31 @@ test('a connection is turned on as a Task MCP after picking what to read', async
   await expect(toggle(page, 'default_notion')).not.toBeChecked()
 })
 
+test('every account is listed by who it belongs to, and each is picked on its own', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=connections`)
+  await expect(page.locator('[data-task-mcp]')).toHaveCount(5)
+  await expect(line(page, 'default_linear')).toContainText('LinearAcme · alex@acme.test')
+  await expect(line(page, 'default_linear_2')).toContainText('LinearBeta Labs · alex@beta.test')
+  await expect(line(page, 'default_notion_2')).toContainText('Alex Home · alex@home.testFamily wiki')
+
+  await toggle(page, 'default_linear_2').click()
+  await expect(toggle(page, 'default_linear_2')).toBeChecked()
+  await expect(toggle(page, 'default_linear')).not.toBeChecked()
+  const used = page.locator('[data-connection]', { hasText: 'Task MCP' })
+  await expect(used).toHaveCount(2)
+  await expect(used.first()).toContainText('Beta Labs · alex@beta.test')
+})
+
 test('a service that is not supported points to a GitHub issue', async ({ page }) => {
   await page.goto(`${APP}/#/settings?tab=connections`)
-  await expect(page.getByText('Notion · Slack · Mail · GitHub · Figma · Linear · Jira · Trello')).toBeVisible()
+  await expect(page.getByText('Supported: Notion · Slack · Mail · GitHub · Figma · Linear · Jira · Trello')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Open a GitHub issue' })).toHaveCount(1)
   await page.getByRole('button', { name: 'Add MCP server' }).click()
   const dialog = page.getByRole('dialog', { name: 'Add MCP server' })
   await dialog.getByLabel('MCP server address').fill('https://mcp.acme.test/mcp')
   await dialog.getByRole('button', { name: 'Connect' }).click()
   await expect(page.getByText('This server cannot be used as a Task MCP yet.')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Open a GitHub issue' })).toHaveCount(2)
+  await expect(page.getByRole('switch', { name: /mcp\.acme\.test/ })).toBeDisabled()
 })
 
 test('what AI found unclear is settled from My turn', async ({ page }) => {
@@ -60,7 +75,7 @@ test('what AI found unclear is settled from My turn', async ({ page }) => {
 test('the received list shows why, takes a change, and keeps the criteria', async ({ page }) => {
   await page.goto(`${APP}/#/settings?tab=connections`)
   await line(page, 'default_imap').getByRole('button', { name: '1 to check' }).click()
-  const list = page.getByRole('dialog', { name: 'Received from Personal' })
+  const list = page.getByRole('dialog', { name: 'Received' })
   const quote = list.locator('[data-received]', { hasText: 'Review the revised quote' })
   await expect(quote).toContainText('Task · Asks for a review by Friday')
   await quote.getByRole('button', { name: 'Not a task' }).click()
@@ -70,7 +85,7 @@ test('the received list shows why, takes a change, and keeps the criteria', asyn
   await expect(line(page, 'default_imap').getByRole('button', { name: 'Received' })).toBeVisible()
 
   await line(page, 'default_imap').getByRole('button', { name: 'Task MCP settings' }).click()
-  const edit = page.getByRole('dialog', { name: 'Task MCP' })
+  const edit = page.getByRole('dialog', { name: 'Task MCP settings' })
   await edit.getByLabel('What counts as a task').fill('Release notices are not tasks')
   await edit.getByRole('button', { name: 'Save' }).click()
   await line(page, 'default_imap').getByRole('button', { name: 'Task MCP settings' }).click()
