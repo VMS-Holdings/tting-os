@@ -273,5 +273,10 @@
   "general.quick_chat_failed": "{keys} を設定できませんでした。ほかのアプリが使っている可能性があります。別のショートカットを選んでください。",
   "general.quick_chat_change": "クイックチャットのショートカットを変更",
   "general.quick_chat_press": "新しいショートカットを押してください",
-  "general.quick_chat_shared": "macOS では、ほかのアプリが同じショートカットを使っていると両方が開きます。ここで変更するかオフにしてください。"
+  "general.quick_chat_shared": "macOS では、ほかのアプリが同じショートカットを使っていると両方が開きます。ここで変更するかオフにしてください。",
+  "general.quick_chat_change_button": "変更",
+  "skip_issues": "知識を取り出さない課題",
+  "skip_issues_hint": "タイトル、プロジェクト名、リポジトリ名にこの語を含む課題からは知識を取り出しません。議事録とほかの課題からは引き続き取り出します。",
+  "skip_issues_placeholder": "プロジェクト名または語",
+  "skip_issues_remove": "{word} の除外をやめる"
 }

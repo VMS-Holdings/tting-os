@@ -320,11 +320,36 @@ pub fn knowledge_schema() -> Value {
     )
 }
 
+/// 설정에서 지식을 뽑지 않기로 한 이슈인가 (제목 · 프로젝트 · 저장소 이름).
+async fn skipped_issue(env: &EnrichEnv, it: &Item) -> AppResult<bool> {
+    let cfg = &env.config.knowledge;
+    if it.kind != "issue" || cfg.skip_issues.is_empty() {
+        return Ok(false);
+    }
+    let links = items::links_of(&env.store, &it.id).await?;
+    let projects = links
+        .iter()
+        .filter(|l| l.dir == "out" && l.other_kind == "project")
+        .filter_map(|l| l.other_title.as_deref());
+    let own = [
+        it.title.as_deref(),
+        it.meta_str("project"),
+        it.meta_str("repo"),
+    ];
+    Ok(cfg.skips_issue(own.into_iter().flatten().chain(projects)))
+}
+
 pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
-    let pending = items::pending_flag(&env.store, SOURCE_KINDS, "summary", "e4_at", limit).await?;
+    let mut pending = Vec::new();
     let mut inputs = Vec::new();
-    for it in &pending {
-        inputs.push(item_input(env, it).await?);
+    for it in items::pending_flag(&env.store, SOURCE_KINDS, "summary", "e4_at", limit).await? {
+        if skipped_issue(env, &it).await? {
+            items::merge_meta(&env.store, &it.id, &json!({"e4_at": Utc::now()})).await?;
+            rep.bump("skipped", 1);
+            continue;
+        }
+        inputs.push(item_input(env, &it).await?);
+        pending.push(it);
     }
     let res = batched(
         env,

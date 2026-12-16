@@ -81,20 +81,24 @@ test('New chat clears the quick chat panel', async ({ page }) => {
 
 test('Settings changes the quick chat shortcut by pressing it', async ({ page }) => {
   await open(page, 'settings?tab=general')
+  const keys = row(page).getByTestId('quick-chat-keys')
   const change = row(page).getByRole('button', { name: 'Change the quick chat shortcut' })
-  await expect(change).toHaveText('⌥Space')
+  await expect(keys).toHaveText('⌥Space')
+  await expect(change).toHaveText('Change')
   await expect(row(page)).toContainText('On macOS another app can use the same shortcut, and then both open.')
   await change.click()
-  await expect(change).toHaveText('Press the new shortcut')
+  await expect(keys).toHaveText('Press the new shortcut')
   await page.keyboard.press('k')
-  await expect(change).toHaveText('Press the new shortcut')
+  await expect(keys).toHaveText('Press the new shortcut')
   await page.keyboard.press('Escape')
-  await expect(change).toHaveText('⌥Space')
-  await expect(row(page)).toBeVisible()
+  await expect(keys).toHaveText('⌥Space')
+  await change.click()
+  await row(page).getByRole('button', { name: 'Cancel' }).click()
+  await expect(keys).toHaveText('⌥Space')
 
   await change.click()
   await page.keyboard.press('Control+Alt+Space')
-  await expect(change).toHaveText('⌃⌥Space')
+  await expect(keys).toHaveText('⌃⌥Space')
 })
 
 test('Help lists the shortcut from settings, and drops it when it is off', async ({ page }) => {
@@ -117,6 +121,6 @@ test('a shortcut another app holds is reported until a free one is picked', asyn
   await expect(row(page).getByRole('alert')).toHaveText('⌥ Space could not be set. Another app may be using it — pick a different shortcut.')
   await row(page).getByRole('button', { name: 'Change the quick chat shortcut' }).click()
   await page.keyboard.press('Control+Alt+k')
-  await expect(row(page).getByRole('button', { name: 'Change the quick chat shortcut' })).toHaveText('⌃⌥K')
+  await expect(row(page).getByTestId('quick-chat-keys')).toHaveText('⌃⌥K')
   await expect(row(page).getByRole('alert')).toHaveCount(0)
 })

@@ -273,5 +273,10 @@
   "general.quick_chat_failed": "No se pudo asignar {keys}. Puede que otra app lo esté usando; elige otro atajo.",
   "general.quick_chat_change": "Cambiar el atajo del chat rápido",
   "general.quick_chat_press": "Pulsa el nuevo atajo",
-  "general.quick_chat_shared": "En macOS, si otra app usa el mismo atajo, se abren las dos. Cámbialo aquí o desactívalo."
+  "general.quick_chat_shared": "En macOS, si otra app usa el mismo atajo, se abren las dos. Cámbialo aquí o desactívalo.",
+  "general.quick_chat_change_button": "Cambiar",
+  "skip_issues": "Incidencias que se omiten",
+  "skip_issues_hint": "No se extrae conocimiento de las incidencias cuyo título, proyecto o repositorio contenga una de estas palabras. Las actas y las demás incidencias se siguen leyendo.",
+  "skip_issues_placeholder": "Nombre de proyecto o palabra",
+  "skip_issues_remove": "Dejar de omitir {word}"
 }

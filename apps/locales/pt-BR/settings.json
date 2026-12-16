@@ -273,5 +273,10 @@
   "general.quick_chat_failed": "Não foi possível definir {keys}. Outro app pode estar usando; escolha outro atalho.",
   "general.quick_chat_change": "Alterar o atalho do chat rápido",
   "general.quick_chat_press": "Pressione o novo atalho",
-  "general.quick_chat_shared": "No macOS, se outro app usar o mesmo atalho, os dois abrem. Altere-o aqui ou desative-o."
+  "general.quick_chat_shared": "No macOS, se outro app usar o mesmo atalho, os dois abrem. Altere-o aqui ou desative-o.",
+  "general.quick_chat_change_button": "Alterar",
+  "skip_issues": "Issues ignoradas",
+  "skip_issues_hint": "Nenhum conhecimento é extraído de issues cujo título, projeto ou repositório contenha uma destas palavras. Atas e outras issues continuam sendo lidas.",
+  "skip_issues_placeholder": "Nome do projeto ou palavra",
+  "skip_issues_remove": "Parar de ignorar {word}"
 }

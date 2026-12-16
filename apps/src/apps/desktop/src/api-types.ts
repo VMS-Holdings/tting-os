@@ -1277,6 +1277,7 @@ export interface SettingsView {
   notifications: NotificationSettings
   /** 전역 단축키 (`Alt+Space`). 빈 글이면 끔 */
   shortcuts: { quick_chat: string; quick_chat_default: string }
+  knowledge: { skip_issues: string[] }
   secrets: { key: string; kind: string; set: boolean }[]
   keyring_available: boolean
   version: string
