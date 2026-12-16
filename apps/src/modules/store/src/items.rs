@@ -113,6 +113,8 @@ pub(crate) fn json_path(key: &str) -> String {
 
 #[derive(Debug, Clone, Default)]
 pub struct NewItem {
+    /// 새로 넣을 때 쓸 id. 비우면 새로 만든다.
+    pub id: Option<String>,
     pub kind: String,
     pub title: Option<String>,
     pub body: Option<String>,
@@ -192,7 +194,7 @@ pub(crate) fn upsert_in(tx: &Transaction<'_>, n: &NewItem) -> AppResult<Upserted
                  VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18) RETURNING {ITEM_COLS}"
             ),
             params![
-                new_id(), n.kind, title, body, n.source, n.source_id, n.account, n.url, n.status,
+                n.id.clone().unwrap_or_else(new_id), n.kind, title, body, n.source, n.source_id, n.account, n.url, n.status,
                 n.priority, n.due, Json(&n.tags), Json(&meta), hash, n.created_at.map(Ms),
                 n.updated_at.or(n.created_at).map(Ms), n.done_at.map(Ms), now,
             ],
@@ -510,7 +512,7 @@ pub async fn add_link(
         .await
 }
 
-fn add_link_in(
+pub(crate) fn add_link_in(
     tx: &Transaction<'_>,
     src: &str,
     dst: &str,
@@ -654,7 +656,7 @@ pub async fn upsert_identity(store: &Store, n: NewIdentity) -> AppResult<()> {
     store.write(move |tx| upsert_identity_in(tx, &n)).await
 }
 
-fn upsert_identity_in(tx: &Transaction<'_>, n: &NewIdentity) -> AppResult<()> {
+pub(crate) fn upsert_identity_in(tx: &Transaction<'_>, n: &NewIdentity) -> AppResult<()> {
     tx.execute(
         "INSERT INTO identities (person_id, source, account, account_id, handle, display_name, email, origin, confirmed)
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
@@ -691,27 +693,28 @@ pub async fn person_for(store: &Store, source: &str, key: &str) -> AppResult<Opt
 pub async fn identities_of(store: &Store, person_id: &str) -> AppResult<Vec<Identity>> {
     let person_id = person_id.to_string();
     store
-        .read(move |c| {
-            all(
-                c,
-                "SELECT person_id, source, account, account_id, handle, display_name, email, origin, confirmed FROM identities WHERE person_id = ?1 ORDER BY source",
-                [&person_id],
-                |r| {
-                    Ok(Identity {
-                        person_id: r.get(0)?,
-                        source: r.get(1)?,
-                        account: r.get(2)?,
-                        account_id: r.get(3)?,
-                        handle: r.get(4)?,
-                        display_name: r.get(5)?,
-                        email: r.get(6)?,
-                        origin: r.get(7)?,
-                        confirmed: r.get(8)?,
-                    })
-                },
-            )
-        })
+        .read(move |c| identities_in(c, &person_id).map_err(db_err))
         .await
+}
+
+pub(crate) fn identities_in(c: &Connection, person_id: &str) -> rusqlite::Result<Vec<Identity>> {
+    let mut st = c.prepare_cached(
+        "SELECT person_id, source, account, account_id, handle, display_name, email, origin, confirmed FROM identities WHERE person_id = ?1 ORDER BY source",
+    )?;
+    let rows = st.query_map([person_id], |r| {
+        Ok(Identity {
+            person_id: r.get(0)?,
+            source: r.get(1)?,
+            account: r.get(2)?,
+            account_id: r.get(3)?,
+            handle: r.get(4)?,
+            display_name: r.get(5)?,
+            email: r.get(6)?,
+            origin: r.get(7)?,
+            confirmed: r.get(8)?,
+        })
+    })?;
+    rows.collect()
 }
 
 /// config.yml `people` 명부를 사람 노드 + 확정 매핑으로 넣는다. 명부에서 지우거나 바꾼 id 의 매핑은 뺀다.

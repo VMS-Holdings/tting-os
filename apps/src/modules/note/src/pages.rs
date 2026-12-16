@@ -12,7 +12,7 @@ use tting_os_runtime::Ctx;
 
 use tting_os_vault::{fm, now_kst, write::slugify};
 
-const PAGE_FILE: &str = "page.md";
+pub(crate) const PAGE_FILE: &str = "page.md";
 pub(crate) const TRASH_DIR: &str = ".trash";
 /// 휴지통에 옮긴 페이지 폴더 안에 두는 원래 위치 · 지운 시각.
 pub(crate) const DELETED_FILE: &str = ".deleted.json";
@@ -699,6 +699,22 @@ fn mime_of(path: &Path) -> Option<&'static str> {
     IMAGE_TYPES.iter().find(|(e, _)| *e == ext).map(|(_, m)| *m)
 }
 
+/// 페이지 폴더에 바로 둘 수 있는 그림 파일 이름인가.
+pub(crate) fn is_image(name: &str) -> bool {
+    !name.starts_with('.') && !name.contains(['/', '\\', ':']) && mime_of(Path::new(name)).is_some()
+}
+
+pub(crate) fn images(dir: &Path) -> AppResult<Vec<PathBuf>> {
+    let mut out: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map_err(AppError::internal)?
+        .flatten()
+        .filter(|e| e.path().is_file() && is_image(&e.file_name().to_string_lossy()))
+        .map(|e| e.path())
+        .collect();
+    out.sort();
+    Ok(out)
+}
+
 fn bad_image(mime: &str) -> AppError {
     AppError::invalid(format!("unsupported image: {mime}")).keyed(
         "server.error.note_bad_image",
@@ -806,5 +822,6 @@ mod tests {
         assert_eq!(ext_of("image/svg+xml"), None);
         assert_eq!(mime_of(Path::new("a/IMG.JPEG")), Some("image/jpeg"));
         assert_eq!(mime_of(Path::new("a/page.md")), None);
+        assert!(is_image("img-1.png") && !is_image("../img-1.png") && !is_image("page.md"));
     }
 }

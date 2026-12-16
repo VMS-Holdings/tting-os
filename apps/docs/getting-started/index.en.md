@@ -116,6 +116,16 @@ On Task and in Explorer you pick on that screen. On any other screen a window op
 - The plugin channel and each plugin's settings are on the **Plugins** screen, under Extensions in the side navigation. **Run in tting** is under **Run settings** on the **Marketplace** screen.
 - Scheduled runs, scheduled prompts, starting runs on many tasks and system loops are on the **Automations** screen.
 
+## Moving your data
+
+Tasks, chats, Runs, notes, knowledge, collected memory, the graph and vaults can go into one file, and data from another computer or another program can come in. Ask for it in a chat.
+
+- "Export all my data": a file is made and you are told where it is.
+- "Import the data in this file": you first see how much would come in, and it goes in when you approve. Importing the same file twice makes no copies.
+- Passwords, sign-ins, settings and plugins are left out. On a new computer, connect your services again.
+
+Other agents such as Claude Code can do the same once you connect them with the command in **Settings → Command line**.
+
 ## Workspace
 
 Tasks, chats, folders and projects belong to a workspace. When there are two or more, pick one at the bottom of the side navigation. Today, Task, Chatting and Explorer follow it.

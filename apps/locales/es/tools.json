@@ -19,7 +19,7 @@
   "fixture_note": "Modo de datos de ejemplo: ejecuta una CLI simulada",
   "failed": "No se pudo ejecutar: {message}",
   "connect_title": "Conectar agentes externos (MCP)",
-  "connect_hint": "Permite que clientes MCP como Claude Code o Claude Desktop trabajen con tareas, chats y ejecuciones. La app debe estar en ejecución.",
+  "connect_hint": "Permite que clientes MCP como Claude Code o Claude Desktop trabajen con tareas, chats y ejecuciones, y exporten o importen todos tus datos. La app debe estar en ejecución.",
   "connect_http": "Conectar por HTTP (recomendado para Claude Code)",
   "connect_stdio": "Para clientes solo stdio: la CLI de tting-os hace de relé"
 }

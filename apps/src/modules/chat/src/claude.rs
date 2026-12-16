@@ -16,12 +16,13 @@ use serde_json::{Value, json};
 use crate::files::Image;
 
 /// 승인 카드 후보.
-pub(crate) const ASK_TOOLS: [&str; 5] = [
+pub(crate) const ASK_TOOLS: [&str; 6] = [
     "queue_output",
     "review_knowledge",
     "resolve_conflict",
     "report",
     "decide",
+    "import_data",
 ];
 pub(crate) const APP_SERVER: &str = "tting-os";
 pub(crate) const MEMORY_SERVER: &str = "tting-os-memory";
@@ -41,6 +42,7 @@ pub(crate) fn asks_user(tool: &str, input: &Value) -> bool {
     match name {
         "report" => input.get("kind").and_then(Value::as_str) == Some("done"),
         "decide" => input.get("action").and_then(Value::as_str) == Some("done"),
+        "import_data" => input.get("dry_run") != Some(&Value::Bool(true)),
         n => ASK_TOOLS.contains(&n),
     }
 }
@@ -623,6 +625,14 @@ mod tests {
         assert!(!asks_user(
             "mcp__tting-os__decide",
             &json!({"action": "tomorrow"})
+        ));
+        assert!(asks_user(
+            "mcp__tting-os__import_data",
+            &json!({"path": "/a"})
+        ));
+        assert!(!asks_user(
+            "mcp__tting-os__import_data",
+            &json!({"path": "/a", "dry_run": true})
         ));
         assert!(!asks_user("Bash", &json!({})));
         let r: Value =

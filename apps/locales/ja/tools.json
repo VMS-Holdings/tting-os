@@ -19,7 +19,7 @@
   "fixture_note": "サンプルデータモード — 偽の CLI で実行します",
   "failed": "実行できませんでした: {message}",
   "connect_title": "外部エージェント接続 (MCP)",
-  "connect_hint": "Claude Code・Claude Desktop などの MCP クライアントからタスク・会話・Run を扱えます。アプリが起動している必要があります。",
+  "connect_hint": "Claude Code・Claude Desktop などの MCP クライアントからタスク・会話・Run を扱い、すべてのデータを書き出したり取り込んだりできます。アプリが起動している必要があります。",
   "connect_http": "HTTP で接続 (Claude Code におすすめ)",
   "connect_stdio": "stdio のみのクライアント — tting-os CLI が中継します"
 }

@@ -122,7 +122,7 @@ pub struct NewSession {
 }
 
 /// UUID v4 (claude `--session-id`). ULID 난수 128비트에 버전·변형 비트만 세운다.
-fn new_uuid() -> String {
+pub(crate) fn new_uuid() -> String {
     let mut b = ulid::Ulid::new().0.to_be_bytes();
     // 앞 48비트는 시간이라 섞는다
     let r = ulid::Ulid::new().0.to_be_bytes();
@@ -372,6 +372,30 @@ pub async fn messages(
         .await?;
     rows.reverse();
     Ok(rows)
+}
+
+/// `after` 뒤의 메시지를 순번대로.
+pub(crate) fn messages_after(
+    c: &Connection,
+    session_id: &str,
+    after: i64,
+    limit: i64,
+) -> AppResult<Vec<Message>> {
+    all(
+        c,
+        "SELECT session_id, seq, role, text, meta, at FROM chat_messages WHERE session_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3",
+        (session_id, after, limit),
+        Message::from_row,
+    )
+}
+
+pub(crate) fn message(c: &Connection, session_id: &str, seq: i64) -> AppResult<Option<Message>> {
+    first(
+        c,
+        "SELECT session_id, seq, role, text, meta, at FROM chat_messages WHERE session_id = ?1 AND seq = ?2",
+        (session_id, seq),
+        Message::from_row,
+    )
 }
 
 /// 턴 하나가 끝났다 (`turns + 1`, 비용 누적).

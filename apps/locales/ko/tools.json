@@ -19,7 +19,7 @@
   "fixture_note": "예시 자료 모드 — 가짜 CLI 로 실행해요",
   "failed": "실행하지 못했어요: {message}",
   "connect_title": "바깥 에이전트 연결 (MCP)",
-  "connect_hint": "Claude Code · Claude Desktop 같은 MCP 클라이언트가 할 일 · 대화 · Run 을 다루게 해요. 앱이 켜져 있어야 해요.",
+  "connect_hint": "Claude Code · Claude Desktop 같은 MCP 클라이언트가 할 일 · 대화 · Run 을 다루고, 모든 데이터를 내보내거나 가져오게 해요. 앱이 켜져 있어야 해요.",
   "connect_http": "HTTP 로 연결 (Claude Code 권장)",
   "connect_stdio": "stdio 만 되는 클라이언트 — tting-os CLI 가 중계해요"
 }

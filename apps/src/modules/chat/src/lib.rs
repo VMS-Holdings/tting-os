@@ -12,6 +12,7 @@ pub mod files;
 mod loop_guard;
 pub mod store;
 mod trace;
+pub mod transfer;
 
 use std::sync::Arc;
 use std::time::Duration;

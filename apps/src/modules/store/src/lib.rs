@@ -8,6 +8,7 @@ pub mod ops;
 pub mod query;
 mod rel;
 mod tools;
+mod transfer;
 
 use std::sync::Arc;
 
@@ -101,6 +102,16 @@ pub fn memory_rpc(ctx: Arc<Ctx>) -> Rpc {
         }
         Ok(item)
     });
+    r.handle(
+        &ctx,
+        "memory.export_page",
+        |c, a: transfer::PageArgs| async move { transfer::page(&c, a).await },
+    );
+    r.handle(
+        &ctx,
+        "memory.import",
+        |c, a: transfer::ImportArgs| async move { transfer::import(&c, a).await },
+    );
     r
 }
 

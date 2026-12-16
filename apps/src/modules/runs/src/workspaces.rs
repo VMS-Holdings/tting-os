@@ -67,6 +67,24 @@ fn save(ctx: &Ctx, list: &[WorkspaceConfig]) -> AppResult<()> {
     Ok(())
 }
 
+/// 설정에 없는 workspace 를 더한다. 목록에 없으면 그 안의 할 일이 화면에 나오지 않는다.
+pub fn ensure_workspaces(ctx: &Ctx, names: &[String]) -> AppResult<()> {
+    let mut list = listed(&ctx.config());
+    let before = list.len();
+    for n in names {
+        if valid_name(n) && !list.iter().any(|w| w.name == *n) {
+            list.push(WorkspaceConfig {
+                name: n.clone(),
+                projects: vec![],
+            });
+        }
+    }
+    if list.len() == before {
+        return Ok(());
+    }
+    save(ctx, &list)
+}
+
 struct Counts {
     tasks: i64,
     chats: i64,

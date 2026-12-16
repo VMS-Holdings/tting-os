@@ -16,6 +16,7 @@ mod schedules;
 mod schema;
 pub mod service;
 mod tools;
+pub mod transfer;
 mod triggers;
 mod work;
 mod workspace;
@@ -56,6 +57,7 @@ pub use live::{
 };
 pub use model::{NewRun, Run};
 pub use service::{Driver, TICKET_WAIT, service, service_with};
+pub use workspaces::ensure_workspaces;
 
 /// 앱이 켜질 때 한 번, 그 뒤 1시간마다.
 const PROJECT_SYNC_EVERY: Duration = Duration::from_secs(3600);

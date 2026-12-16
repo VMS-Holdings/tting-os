@@ -1,0 +1,1512 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/VMS-Holdings/tting-os/blob/main/apps/src/modules/transfer/schema/v1.json",
+  "title": "tting-os data, version 1",
+  "description": "One JSON object per line. `record` names the kind of object.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/task"
+    },
+    {
+      "$ref": "#/$defs/chat"
+    },
+    {
+      "$ref": "#/$defs/run"
+    },
+    {
+      "$ref": "#/$defs/file"
+    },
+    {
+      "$ref": "#/$defs/memory"
+    },
+    {
+      "$ref": "#/$defs/memory_link"
+    },
+    {
+      "$ref": "#/$defs/memory_activity"
+    },
+    {
+      "$ref": "#/$defs/vault_doc"
+    },
+    {
+      "$ref": "#/$defs/knowledge"
+    },
+    {
+      "$ref": "#/$defs/knowledge_judgment"
+    },
+    {
+      "$ref": "#/$defs/knowledge_conflict"
+    },
+    {
+      "$ref": "#/$defs/graph_node"
+    },
+    {
+      "$ref": "#/$defs/graph_edge"
+    },
+    {
+      "$ref": "#/$defs/note"
+    }
+  ],
+  "$defs": {
+    "task": {
+      "description": "A task, a memo (`kind: note`) or a comment on a task (`kind: comment`).",
+      "x-section": "tasks",
+      "type": "object",
+      "required": [
+        "record",
+        "id",
+        "title"
+      ],
+      "properties": {
+        "record": {
+          "const": "task"
+        },
+        "id": {
+          "type": "string",
+          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-os exports use their own ids."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "task",
+            "note",
+            "comment"
+          ],
+          "description": "Default `task`."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title."
+        },
+        "body": {
+          "type": "string",
+          "description": "Details, Markdown."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "backlog",
+            "todo",
+            "in_progress",
+            "in_review",
+            "done",
+            "canceled"
+          ],
+          "description": "Default `todo`. Memos and comments have none."
+        },
+        "priority_level": {
+          "type": "string",
+          "enum": [
+            "urgent",
+            "high",
+            "medium",
+            "low",
+            "none"
+          ],
+          "description": "Priority."
+        },
+        "priority": {
+          "type": "string",
+          "description": "Priority as the original system writes it, for example P1."
+        },
+        "due": {
+          "type": "string",
+          "format": "date",
+          "description": "Due date, YYYY-MM-DD."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Tags."
+        },
+        "assignee": {
+          "type": "string",
+          "description": "People handle of whoever the task is assigned to, for example kim."
+        },
+        "workspace": {
+          "type": "string",
+          "description": "Workspace name. Default `default`."
+        },
+        "project": {
+          "type": "string",
+          "description": "Project name."
+        },
+        "source": {
+          "type": "string",
+          "description": "System the task lives in, for example linear, github, jira. Default `import`."
+        },
+        "source_id": {
+          "type": "string",
+          "description": "Id in that system, for example ENG-12. `source` and `source_id` together decide whether two tasks are the same one. Default `id`."
+        },
+        "url": {
+          "type": "string",
+          "description": "Link to the original."
+        },
+        "parent": {
+          "type": "string",
+          "description": "Id of the task a comment or memo belongs to."
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "rel": {
+                "type": "string",
+                "description": "Relation, for example ticket, pr, link."
+              },
+              "ref": {
+                "type": "string",
+                "description": "Reference text."
+              },
+              "url": {
+                "type": "string",
+                "description": "Link."
+              },
+              "title": {
+                "type": "string",
+                "description": "Title."
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When it was linked (RFC 3339, for example 2026-12-16T09:00:00Z)."
+              }
+            },
+            "required": [
+              "rel",
+              "ref"
+            ]
+          },
+          "description": "Linked tickets, pull requests and pages."
+        },
+        "decision": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "tomorrow",
+                "date",
+                "today",
+                "ignore",
+                "done"
+              ],
+              "description": "What was decided."
+            },
+            "until": {
+              "type": "string",
+              "description": "Date for `date`, YYYY-MM-DD."
+            },
+            "reason": {
+              "type": "string",
+              "description": "Reason."
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time",
+              "description": "When (RFC 3339, for example 2026-12-16T09:00:00Z)."
+            }
+          },
+          "required": [
+            "action"
+          ]
+        },
+        "activity": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "create",
+                  "update",
+                  "move",
+                  "decide",
+                  "undo",
+                  "finish",
+                  "delete",
+                  "report",
+                  "memo",
+                  "mail"
+                ],
+                "description": "What happened."
+              },
+              "actor": {
+                "type": "string",
+                "description": "Who did it."
+              },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "screen",
+                  "process"
+                ],
+                "description": "Where."
+              },
+              "detail": {
+                "type": "object",
+                "description": "What changed."
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When (RFC 3339, for example 2026-12-16T09:00:00Z)."
+              }
+            },
+            "required": [
+              "action",
+              "at"
+            ]
+          },
+          "description": "Change history."
+        },
+        "meta": {
+          "type": "object",
+          "description": "Other values tting-os keeps on the task."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Created (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last changed. The newer of two copies wins (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "done_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Finished (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        }
+      },
+      "examples": [
+        {
+          "record": "task",
+          "id": "jira:OPS-12",
+          "title": "Renew the certificate",
+          "status": "todo",
+          "priority_level": "high",
+          "due": "2026-12-20",
+          "source": "jira",
+          "source_id": "OPS-12",
+          "url": "https://jira.example.com/browse/OPS-12",
+          "updated_at": "2026-12-16T09:00:00Z",
+          "assignee": "kim"
+        }
+      ]
+    },
+    "chat": {
+      "description": "A chat and its messages. A long chat may come as several records with the same `id`; then give every message its `seq`.",
+      "x-section": "chats",
+      "type": "object",
+      "required": [
+        "record",
+        "id"
+      ],
+      "properties": {
+        "record": {
+          "const": "chat"
+        },
+        "id": {
+          "type": "string",
+          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-os exports use their own ids."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title."
+        },
+        "task": {
+          "type": "string",
+          "description": "Id of the task the chat belongs to."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "app",
+            "run",
+            "terminal"
+          ],
+          "description": "`app`: opened by a person (default). `run`: the session of a Run. `terminal`: a terminal session."
+        },
+        "workspace": {
+          "type": "string",
+          "description": "Workspace name."
+        },
+        "project": {
+          "type": "string",
+          "description": "Project name."
+        },
+        "model": {
+          "type": "string",
+          "description": "Model id."
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Position in the chat, from 1. Default: the place in this list."
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "assistant",
+                  "tool",
+                  "system"
+                ],
+                "description": "Who wrote it."
+              },
+              "text": {
+                "type": "string",
+                "description": "Text, Markdown."
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When (RFC 3339, for example 2026-12-16T09:00:00Z)."
+              },
+              "meta": {
+                "type": "object",
+                "description": "Other values, such as the tool call."
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "description": "Messages in order."
+        },
+        "turns": {
+          "type": "integer",
+          "description": "Number of answers."
+        },
+        "cost_usd": {
+          "type": "number",
+          "description": "Model cost so far."
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Started (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "last_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last message (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "done_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marked done (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        }
+      },
+      "examples": [
+        {
+          "record": "chat",
+          "id": "chatgpt:8f1c",
+          "title": "Certificate renewal",
+          "started_at": "2026-12-16T09:00:00Z",
+          "messages": [
+            {
+              "role": "user",
+              "text": "How do I renew it?"
+            },
+            {
+              "role": "assistant",
+              "text": "Run certbot renew."
+            }
+          ]
+        }
+      ]
+    },
+    "run": {
+      "description": "A Run: work an agent did on a task. A Run that was still going is stored as `stopped`; importing never starts one.",
+      "x-section": "runs",
+      "type": "object",
+      "required": [
+        "record",
+        "id",
+        "task",
+        "state"
+      ],
+      "properties": {
+        "record": {
+          "const": "run"
+        },
+        "id": {
+          "type": "string",
+          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-os exports use their own ids."
+        },
+        "task": {
+          "type": "string",
+          "description": "Id of the task."
+        },
+        "chat": {
+          "type": "string",
+          "description": "Id of the chat that holds its session."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "planning",
+            "working",
+            "waiting",
+            "done",
+            "failed",
+            "stopped"
+          ],
+          "description": "State."
+        },
+        "origin": {
+          "type": "string",
+          "description": "Where it was started from."
+        },
+        "note": {
+          "type": "string",
+          "description": "Work spec."
+        },
+        "plan": {
+          "type": "string",
+          "description": "Plan."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Result."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "doc",
+            "code",
+            "reply",
+            "other"
+          ],
+          "description": "Kind of result."
+        },
+        "role": {
+          "type": "string",
+          "description": "Role."
+        },
+        "model": {
+          "type": "string",
+          "description": "Model id."
+        },
+        "project": {
+          "type": "string",
+          "description": "Project name."
+        },
+        "branch": {
+          "type": "string",
+          "description": "Git branch."
+        },
+        "pr_url": {
+          "type": "string",
+          "description": "Pull request."
+        },
+        "ticket_ref": {
+          "type": "string",
+          "description": "Ticket."
+        },
+        "ticket_url": {
+          "type": "string",
+          "description": "Ticket link."
+        },
+        "draft_title": {
+          "type": "string",
+          "description": "Draft title."
+        },
+        "draft_body": {
+          "type": "string",
+          "description": "Draft text."
+        },
+        "questions": {
+          "type": "array",
+          "items": {},
+          "description": "Questions asked."
+        },
+        "estimate_minutes": {
+          "type": "integer",
+          "description": "Estimated minutes."
+        },
+        "merged_from": {
+          "type": "string",
+          "description": "Title of the task it was merged from."
+        },
+        "last_error": {
+          "type": "string",
+          "description": "Last error."
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Started (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last changed. The newer of two copies wins (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "finished_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Finished (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        }
+      },
+      "examples": [
+        {
+          "record": "run",
+          "id": "agent:42",
+          "task": "jira:OPS-12",
+          "state": "done",
+          "note": "Renew the certificate",
+          "summary": "Renewed until March.",
+          "started_at": "2026-12-16T09:05:00Z",
+          "finished_at": "2026-12-16T09:20:00Z"
+        }
+      ]
+    },
+    "file": {
+      "description": "A file attached to a task or a chat. Give its content with `path` or `base64`.",
+      "x-section": "files",
+      "type": "object",
+      "required": [
+        "record",
+        "id",
+        "name"
+      ],
+      "properties": {
+        "record": {
+          "const": "file"
+        },
+        "id": {
+          "type": "string",
+          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-os exports use their own ids."
+        },
+        "name": {
+          "type": "string",
+          "description": "File name."
+        },
+        "mime": {
+          "type": "string",
+          "description": "Media type."
+        },
+        "task": {
+          "type": "string",
+          "description": "Id of the task."
+        },
+        "chat": {
+          "type": "string",
+          "description": "Id of the chat."
+        },
+        "size": {
+          "type": "integer",
+          "description": "Bytes."
+        },
+        "path": {
+          "type": "string",
+          "description": "Path inside the bundle (`files/…`), or an absolute path on this computer."
+        },
+        "base64": {
+          "type": "string",
+          "description": "Content, base64."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Attached (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        }
+      },
+      "examples": [
+        {
+          "record": "file",
+          "id": "jira:att-7",
+          "name": "notes.txt",
+          "mime": "text/plain",
+          "task": "jira:OPS-12",
+          "base64": "aGVsbG8="
+        }
+      ]
+    },
+    "memory": {
+      "description": "Something collected from another system: a message, a document, an issue, an event, a mail, a person. Imported memory is searchable at once and is not sent to a model.",
+      "x-section": "memory",
+      "type": "object",
+      "required": [
+        "record",
+        "kind",
+        "source",
+        "source_id"
+      ],
+      "properties": {
+        "record": {
+          "const": "memory"
+        },
+        "id": {
+          "type": "string",
+          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-os exports use their own ids. Default `<source>:<source_id>`."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "issue",
+            "commit",
+            "message",
+            "doc",
+            "event",
+            "mail",
+            "project",
+            "person",
+            "topic",
+            "task"
+          ],
+          "description": "Kind."
+        },
+        "source": {
+          "type": "string",
+          "description": "System it comes from, for example slack, notion."
+        },
+        "source_id": {
+          "type": "string",
+          "description": "Id in that system. `source` and `source_id` together decide whether two records are the same one."
+        },
+        "account": {
+          "type": "string",
+          "description": "Connection it was collected with."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title."
+        },
+        "body": {
+          "type": "string",
+          "description": "Text."
+        },
+        "url": {
+          "type": "string",
+          "description": "Link."
+        },
+        "status": {
+          "type": "string",
+          "description": "State in that system."
+        },
+        "priority": {
+          "type": "string",
+          "description": "Priority."
+        },
+        "due": {
+          "type": "string",
+          "format": "date",
+          "description": "Due date, YYYY-MM-DD."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Tags."
+        },
+        "meta": {
+          "type": "object",
+          "description": "Other values. `summary` is the one-line summary shown in lists."
+        },
+        "identities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "description": "System."
+              },
+              "account_id": {
+                "type": "string",
+                "description": "Account id in that system."
+              },
+              "handle": {
+                "type": "string",
+                "description": "Handle."
+              },
+              "display_name": {
+                "type": "string",
+                "description": "Name."
+              },
+              "email": {
+                "type": "string",
+                "description": "Email."
+              },
+              "account": {
+                "type": "string",
+                "description": "Connection."
+              },
+              "origin": {
+                "type": "string",
+                "description": "How it was matched."
+              },
+              "confirmed": {
+                "type": "boolean",
+                "description": "Confirmed by a person."
+              }
+            },
+            "required": [
+              "source",
+              "account_id"
+            ]
+          },
+          "description": "For a person: their accounts."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Created (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last changed. The newer of two copies wins (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "done_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Finished (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        }
+      },
+      "examples": [
+        {
+          "record": "memory",
+          "kind": "message",
+          "source": "slack",
+          "source_id": "C01/1797386926.70",
+          "title": "#ops",
+          "body": "The certificate expires on Friday.",
+          "created_at": "2026-12-15T02:00:00Z"
+        }
+      ]
+    },
+    "memory_link": {
+      "description": "A link between two memory records.",
+      "x-section": "memory",
+      "type": "object",
+      "required": [
+        "record",
+        "from",
+        "to",
+        "rel"
+      ],
+      "properties": {
+        "record": {
+          "const": "memory_link"
+        },
+        "from": {
+          "type": "string",
+          "description": "`id` or `<source>:<source_id>` of a memory record."
+        },
+        "to": {
+          "type": "string",
+          "description": "`id` or `<source>:<source_id>` of a memory record."
+        },
+        "rel": {
+          "type": "string",
+          "enum": [
+            "part_of",
+            "from",
+            "assigned_to",
+            "review_requested",
+            "implements",
+            "mentions",
+            "attendee",
+            "follow_up",
+            "discussed_in",
+            "about",
+            "supersedes",
+            "duplicate_of",
+            "resolves",
+            "sent_as",
+            "derived_from",
+            "related"
+          ],
+          "description": "Relation."
+        },
+        "origin": {
+          "type": "string",
+          "description": "What made the link."
+        },
+        "evidence": {
+          "type": "string",
+          "description": "Reason."
+        }
+      },
+      "examples": [
+        {
+          "record": "memory_link",
+          "from": "slack:C01/1797386926.70",
+          "to": "roster:kim",
+          "rel": "from"
+        }
+      ]
+    },
+    "memory_activity": {
+      "description": "Something a person did in another system.",
+      "x-section": "memory",
+      "type": "object",
+      "required": [
+        "record",
+        "source",
+        "source_event_id",
+        "verb",
+        "occurred_at"
+      ],
+      "properties": {
+        "record": {
+          "const": "memory_activity"
+        },
+        "source": {
+          "type": "string",
+          "description": "System."
+        },
+        "source_event_id": {
+          "type": "string",
+          "description": "Event id in that system. The same event is stored once."
+        },
+        "verb": {
+          "type": "string",
+          "description": "What was done, for example created, commented."
+        },
+        "actor": {
+          "type": "string",
+          "description": "Memory id of the person."
+        },
+        "object": {
+          "type": "string",
+          "description": "Memory id it was done to."
+        },
+        "target": {
+          "type": "string",
+          "description": "Memory id of where it was done."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Other values."
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        }
+      },
+      "examples": [
+        {
+          "record": "memory_activity",
+          "source": "slack",
+          "source_event_id": "C01/1797386926.70",
+          "verb": "posted",
+          "actor": "roster:kim",
+          "object": "slack:C01/1797386926.70",
+          "occurred_at": "2026-12-15T02:00:00Z"
+        }
+      ]
+    },
+    "vault_doc": {
+      "description": "A Markdown file of a vault, front matter included. Give the front matter a `type` (a class of the ontology, such as guide, spec, analysis, decision, system) and a `title`: without `type` the file is kept but is not a full node of the graph. `index.md` files are made by tting-os and are left out.",
+      "x-section": "vault",
+      "type": "object",
+      "required": [
+        "record",
+        "vault",
+        "path",
+        "text"
+      ],
+      "properties": {
+        "record": {
+          "const": "vault_doc"
+        },
+        "vault": {
+          "type": "string",
+          "description": "Vault name. A new name makes a new vault."
+        },
+        "path": {
+          "type": "string",
+          "description": "Path inside the vault, ending in .md."
+        },
+        "text": {
+          "type": "string",
+          "description": "Whole file."
+        }
+      },
+      "examples": [
+        {
+          "record": "vault_doc",
+          "vault": "default",
+          "path": "knowledge/ops/certificate.md",
+          "text": "---\ntype: guide\ntitle: Certificate renewal\n---\n\nRun certbot renew.\n"
+        }
+      ]
+    },
+    "knowledge": {
+      "description": "One piece of knowledge and its review state. `candidate` waits for a person to confirm it. `confirmed` is also written to the vault, unless `doc` already names its file.",
+      "x-section": "knowledge",
+      "type": "object",
+      "required": [
+        "record",
+        "id",
+        "title"
+      ],
+      "properties": {
+        "record": {
+          "const": "knowledge"
+        },
+        "id": {
+          "type": "string",
+          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-os exports use their own ids."
+        },
+        "title": {
+          "type": "string",
+          "description": "One-line statement."
+        },
+        "body": {
+          "type": "string",
+          "description": "Details."
+        },
+        "type": {
+          "type": "string",
+          "description": "Class of the ontology: claim (default), decision, rule, policy, fact, promise, preference, feedback and others."
+        },
+        "vault": {
+          "type": "string",
+          "description": "Vault name. Default: the default vault."
+        },
+        "bundle": {
+          "type": "string",
+          "enum": [
+            "knowledge",
+            "user"
+          ],
+          "description": "`knowledge` (default) or `user` for facts about a person."
+        },
+        "topic": {
+          "type": "string",
+          "description": "Topic, used as the folder."
+        },
+        "person": {
+          "type": "string",
+          "description": "Person handle for `user`."
+        },
+        "fact_key": {
+          "type": "string",
+          "description": "Key of a fact, `<domain>:<subject>.<attribute>`."
+        },
+        "value": {
+          "type": "string",
+          "description": "Value of the fact."
+        },
+        "qualifiers": {
+          "type": "object",
+          "description": "Scope in which it holds."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "resource": {
+                "type": "string",
+                "description": "Link."
+              },
+              "quote": {
+                "type": "string",
+                "description": "Quoted text."
+              },
+              "ref": {
+                "type": "string",
+                "description": "Reference."
+              }
+            }
+          },
+          "description": "Where it was found."
+        },
+        "relations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "rel": {
+                "type": "string",
+                "description": "Relation."
+              },
+              "to": {
+                "type": "string",
+                "description": "URN or relative path of the other document."
+              }
+            },
+            "required": [
+              "rel",
+              "to"
+            ]
+          },
+          "description": "Relations to other knowledge."
+        },
+        "quote": {
+          "type": "string",
+          "description": "Quoted text."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "candidate",
+            "confirmed",
+            "disputed",
+            "deprecated",
+            "rejected"
+          ],
+          "description": "Default `candidate`."
+        },
+        "tier": {
+          "type": "string",
+          "enum": [
+            "short",
+            "long",
+            "pinned"
+          ],
+          "description": "How long it is kept."
+        },
+        "origin": {
+          "type": "string",
+          "description": "What made it. Default `import`."
+        },
+        "origin_ref": {
+          "type": "string",
+          "description": "Reference of what made it."
+        },
+        "doc": {
+          "type": "string",
+          "description": "Path of its file inside the vault."
+        },
+        "urn_id": {
+          "type": "string",
+          "description": "URN of its file."
+        },
+        "supersedes": {
+          "type": "string",
+          "description": "Graph id it replaces."
+        },
+        "links": {
+          "type": "integer",
+          "description": "Times it was seen again."
+        },
+        "phenomenon_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When it became true (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Found (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When an unconfirmed candidate is dropped (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "decided_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Reviewed (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "decided_by": {
+          "type": "string",
+          "description": "Who reviewed it."
+        }
+      },
+      "examples": [
+        {
+          "record": "knowledge",
+          "id": "wiki:77",
+          "title": "The certificate is renewed every three months",
+          "type": "rule",
+          "topic": "ops",
+          "sources": [
+            {
+              "resource": "https://wiki.example.com/77"
+            }
+          ]
+        }
+      ]
+    },
+    "knowledge_judgment": {
+      "description": "One entry of the review history.",
+      "x-section": "knowledge",
+      "type": "object",
+      "required": [
+        "record",
+        "subject",
+        "verdict",
+        "decided_by",
+        "at"
+      ],
+      "properties": {
+        "record": {
+          "const": "knowledge_judgment"
+        },
+        "subject": {
+          "type": "string",
+          "description": "`cand:<knowledge id>` or a graph id."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "confirmed",
+            "candidate",
+            "disputed",
+            "deprecated",
+            "superseded",
+            "scoped_coexist",
+            "rejected"
+          ],
+          "description": "Verdict."
+        },
+        "decided_by": {
+          "type": "string",
+          "description": "Who."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Reason."
+        },
+        "other": {
+          "type": "string",
+          "description": "The other piece of knowledge."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        }
+      },
+      "examples": [
+        {
+          "record": "knowledge_judgment",
+          "subject": "cand:wiki:77",
+          "verdict": "confirmed",
+          "decided_by": "human",
+          "at": "2026-12-16T09:00:00Z"
+        }
+      ]
+    },
+    "knowledge_conflict": {
+      "description": "Two pieces of knowledge that were compared.",
+      "x-section": "knowledge",
+      "type": "object",
+      "required": [
+        "record",
+        "a",
+        "b",
+        "verdict",
+        "stage"
+      ],
+      "properties": {
+        "record": {
+          "const": "knowledge_conflict"
+        },
+        "a": {
+          "type": "string",
+          "description": "`cand:<knowledge id>` or a graph id."
+        },
+        "b": {
+          "type": "string",
+          "description": "`cand:<knowledge id>` or a graph id."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "contradict",
+            "supersede",
+            "scoped_coexist",
+            "unrelated",
+            "pending"
+          ],
+          "description": "Result."
+        },
+        "stage": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3,
+          "description": "1: by rule, 2: waiting for a model, 3: waiting for a person."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "open",
+            "resolved"
+          ],
+          "description": "Default `open`."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Reason."
+        },
+        "resolution": {
+          "type": "string",
+          "description": "What was decided."
+        },
+        "confidence": {
+          "type": "number",
+          "description": "0 to 1."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Compared (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "resolved_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Decided (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        }
+      },
+      "examples": [
+        {
+          "record": "knowledge_conflict",
+          "a": "cand:wiki:77",
+          "b": "default/knowledge:ops/certificate.md",
+          "verdict": "contradict",
+          "stage": 3,
+          "state": "open"
+        }
+      ]
+    },
+    "graph_node": {
+      "description": "A node of the knowledge graph. The graph is built from the vault, so an imported node becomes a vault document. A node whose document is already there, a tag, a link and a placeholder change nothing.",
+      "x-section": "graph",
+      "type": "object",
+      "required": [
+        "record",
+        "id",
+        "title"
+      ],
+      "properties": {
+        "record": {
+          "const": "graph_node"
+        },
+        "id": {
+          "type": "string",
+          "description": "Graph id. Any text for new nodes; edges use the same id."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "concept",
+            "tag",
+            "url",
+            "placeholder"
+          ],
+          "description": "Default `concept`."
+        },
+        "type": {
+          "type": "string",
+          "description": "Class of the ontology: entity (default), person, system, project, decision, fact and others."
+        },
+        "title": {
+          "type": "string",
+          "description": "Name."
+        },
+        "description": {
+          "type": "string",
+          "description": "One-line description."
+        },
+        "body": {
+          "type": "string",
+          "description": "Document text, Markdown. Only read on import."
+        },
+        "vault": {
+          "type": "string",
+          "description": "Vault name. Default: the default vault."
+        },
+        "path": {
+          "type": "string",
+          "description": "Document of the node, `<vault>/<path>`."
+        },
+        "topic": {
+          "type": "string",
+          "description": "Folder for a new document. Default `imported`."
+        },
+        "urn_id": {
+          "type": "string",
+          "description": "URN."
+        },
+        "fact_key": {
+          "type": "string",
+          "description": "Key of a fact."
+        },
+        "status": {
+          "type": "string",
+          "description": "stable, draft, deprecated."
+        },
+        "rank": {
+          "type": "string",
+          "description": "preferred, normal, deprecated."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Tags."
+        },
+        "properties": {
+          "type": "object",
+          "description": "Front matter of the document. Written as it is for a new document."
+        }
+      },
+      "examples": [
+        {
+          "record": "graph_node",
+          "id": "crm:acme",
+          "type": "entity",
+          "title": "Acme",
+          "description": "Customer since 2024",
+          "tags": [
+            "customer"
+          ]
+        }
+      ]
+    },
+    "graph_edge": {
+      "description": "An edge of the knowledge graph. An imported `rel` edge is written to the `relations` in the front matter of the document it starts from, so both documents need front matter. Edges that come from links, tags and sources, and inferred edges, are made again by tting-os and change nothing.",
+      "x-section": "graph",
+      "type": "object",
+      "required": [
+        "record",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "record": {
+          "const": "graph_edge"
+        },
+        "from": {
+          "type": "string",
+          "description": "Id, URN or `<vault>/<path>` of a node."
+        },
+        "to": {
+          "type": "string",
+          "description": "Id, URN or `<vault>/<path>` of a node."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "rel",
+            "ref",
+            "source",
+            "tag"
+          ],
+          "description": "Default `rel`."
+        },
+        "rel": {
+          "type": "string",
+          "description": "Relation: related (default), same_work_as, supersedes, duplicate_of, applies_to, derived_from, produced_by, caused_by, occurred_in, subtask_of, blocks, follow_up_of, about, mentions."
+        },
+        "inferred": {
+          "type": "boolean",
+          "description": "Made by inference."
+        }
+      },
+      "examples": [
+        {
+          "record": "graph_edge",
+          "from": "crm:acme",
+          "to": "crm:billing",
+          "rel": "related"
+        }
+      ]
+    },
+    "note": {
+      "description": "A page of Note.",
+      "x-section": "notes",
+      "type": "object",
+      "required": [
+        "record",
+        "path",
+        "title"
+      ],
+      "properties": {
+        "record": {
+          "const": "note"
+        },
+        "path": {
+          "type": "string",
+          "description": "Folder path of the page, for example ops/certificate. Letters, digits, - and _ only."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title."
+        },
+        "icon": {
+          "type": "string",
+          "description": "Emoji."
+        },
+        "order": {
+          "type": "integer",
+          "description": "Place among the pages beside it."
+        },
+        "body": {
+          "type": "string",
+          "description": "Text, Markdown."
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "File name used in the text."
+              },
+              "path": {
+                "type": "string",
+                "description": "Path inside the bundle, or an absolute path on this computer."
+              },
+              "base64": {
+                "type": "string",
+                "description": "Content, base64."
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "description": "Images the text shows."
+        },
+        "created": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Created (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        },
+        "updated": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last changed. The newer of two copies wins (RFC 3339, for example 2026-12-16T09:00:00Z)."
+        }
+      },
+      "examples": [
+        {
+          "record": "note",
+          "path": "ops/certificate",
+          "title": "Certificate",
+          "body": "Run certbot renew.",
+          "updated": "2026-12-16T09:00:00Z"
+        }
+      ]
+    }
+  }
+}

@@ -19,7 +19,7 @@
   "fixture_note": "Sample data mode — runs a fake CLI",
   "failed": "Could not run: {message}",
   "connect_title": "Connect outside agents (MCP)",
-  "connect_hint": "Lets MCP clients such as Claude Code or Claude Desktop work with tasks, chats and runs. The app must be running.",
+  "connect_hint": "Lets MCP clients such as Claude Code or Claude Desktop work with tasks, chats and runs, and export or import all your data. The app must be running.",
   "connect_http": "Connect over HTTP (recommended for Claude Code)",
   "connect_stdio": "For stdio-only clients — the tting-os CLI relays"
 }
