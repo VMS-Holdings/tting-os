@@ -1,0 +1,554 @@
+//! 내 일 읽기(Task MCP) 시험 — 서비스마다 열린 일 · 닫힌 일 · 빠진 일 · 새 댓글.
+
+use chrono::{DateTime, Duration, Utc};
+use serde_json::{Value, json};
+use tting_os_base::AppResult;
+use tting_os_collect::Account;
+use tting_os_collect::fake::{FakeHttp, FakeTokens};
+use tting_os_collect::work::{Known, Work, inbox, read};
+use tting_os_config::Config;
+use tting_os_db::DbFile;
+use tting_os_store::items::{self, NewAsk, NewItem};
+
+fn at(s: &str) -> DateTime<Utc> {
+    s.parse().unwrap()
+}
+
+fn known(id: &str) -> Known {
+    Known {
+        id: id.into(),
+        url: Some(format!("https://example.com/{id}")),
+        review: false,
+        judge: false,
+        updated_at: Some(at("2026-12-10T00:00:00Z")),
+        seen_at: at("2026-12-10T00:00:00Z"),
+    }
+}
+
+/// 원격 MCP 세션: 도구 이름(또는 본문 조각)마다 답.
+fn mcp(tools: &[&str]) -> FakeHttp {
+    let defs: Vec<Value> = tools.iter().map(|t| json!({"name": t})).collect();
+    let rpc = |result: Value| json!({"__status": 200, "__body": {"jsonrpc": "2.0", "id": 1, "result": result}});
+    FakeHttp::default()
+        .route("POST", "\"method\":\"initialize\"", rpc(json!({})))
+        .route(
+            "POST",
+            "notifications/initialized",
+            json!({"__status": 202}),
+        )
+        .route("POST", "tools/list", rpc(json!({"tools": defs})))
+}
+
+fn tool(v: Value) -> Value {
+    let text = json!({"content": [{"type": "text", "text": v.to_string()}]});
+    json!({"__status": 200, "__body": {"jsonrpc": "2.0", "id": 1, "result": text}})
+}
+
+fn tool_error(text: &str) -> Value {
+    let e = json!({"isError": true, "content": [{"type": "text", "text": text}]});
+    json!({"__status": 200, "__body": {"jsonrpc": "2.0", "id": 1, "result": e}})
+}
+
+/// 오늘에서 `days` 일 전 (나를 부른 글은 최근 것만 읽는다).
+fn ago(days: i64) -> String {
+    (Utc::now() - Duration::days(days)).to_rfc3339()
+}
+
+async fn run(http: &FakeHttp, yml: &str, known: &[Known]) -> AppResult<Vec<Work>> {
+    run_since(http, yml, known, None).await
+}
+
+async fn run_since(
+    http: &FakeHttp,
+    yml: &str,
+    known: &[Known],
+    last_read: Option<DateTime<Utc>>,
+) -> AppResult<Vec<Work>> {
+    let cfg: Config = tting_os_config::parse(yml).unwrap();
+    let (name, a) = cfg.accounts.iter().next().unwrap();
+    let tokens = FakeTokens::default().with(name, "tok");
+    let acc = Account::from_config(name, a);
+    read(http, &tokens, &cfg, &acc, known, last_read).await
+}
+
+fn brief(found: &[Work]) -> Vec<(&str, &str)> {
+    let mut v: Vec<(&str, &str)> = found
+        .iter()
+        .map(|w| (w.id.as_str(), w.status.as_str()))
+        .collect();
+    v.sort();
+    v
+}
+
+const LINEAR: &str =
+    "connections: {l: {name: L, provider: linear, identity: {id: 'w1:me-1', label: me}}}
+accounts: {a: {source: linear, connection: l, mcp_url: 'https://mcp.linear.app/mcp'}}";
+
+#[tokio::test]
+async fn linear_reads_open_issues_and_what_became_of_the_rest() {
+    let issue = |id: &str, kind: &str, name: &str| {
+        json!({"id": id, "title": format!("{id} 제목"), "url": format!("https://linear.app/x/issue/{id}"),
+            "status": name, "statusType": kind, "dueDate": "2026-12-20", "priority": {"value": 2, "name": "High"},
+            "updatedAt": "2026-12-15T00:00:00Z", "assigneeId": "me-1"})
+    };
+    let page = |v: Vec<Value>| tool(json!({"issues": v, "hasNextPage": false}));
+    let mut lost = issue("T-4", "started", "In Progress");
+    lost["assigneeId"] = json!("someone-else");
+    let http = mcp(&[])
+        .route("POST", "\"state\":\"triage\"", page(vec![]))
+        .route("POST", "\"state\":\"backlog\"", page(vec![issue("T-1", "backlog", "Backlog")]))
+        .route("POST", "\"state\":\"unstarted\"", page(vec![]))
+        .route("POST", "\"state\":\"started\"", page(vec![issue("T-2", "started", "In Review")]))
+        .route("POST", "\"id\":\"T-3\"", tool(issue("T-3", "completed", "Done")))
+        .route("POST", "\"id\":\"T-4\"", tool(lost))
+        .route("POST", "\"id\":\"T-5\"", tool_error("Entity not found: Issue"))
+        .route("POST", "\"issueId\":\"T-2\"", tool(json!({"comments": [
+            {"id": "c1", "body": "옛 댓글", "createdAt": "2026-12-09T00:00:00Z", "author": {"name": "Bob"}},
+            {"id": "c2", "body": "확인 부탁", "createdAt": "2026-12-14T00:00:00Z", "author": {"name": "Bob"}}
+        ]})))
+        .route("POST", "\"issueId\":\"T-3\"", tool(json!({"comments": []})))
+        .route("POST", "get_notifications", tool_error("Tool get_notifications not found"));
+    let before: Vec<Known> = ["T-2", "T-3", "T-4", "T-5"].map(known).into();
+    let found = run(&http, LINEAR, &before).await.unwrap();
+    assert_eq!(
+        brief(&found),
+        [("T-1", "backlog"), ("T-2", "in_review"), ("T-3", "done")],
+        "다른 사람에게 넘어간 것과 지워진 것은 빠진다"
+    );
+    let w = found.iter().find(|w| w.id == "T-2").unwrap();
+    assert_eq!(w.priority.as_deref(), Some("high"));
+    assert_eq!(w.due.unwrap().to_string(), "2026-12-20");
+    assert_eq!(w.comments.len(), 1, "지난번에 읽은 뒤의 댓글만");
+    assert_eq!(w.comments[0].author.as_deref(), Some("Bob"));
+
+    let http = mcp(&[]).route("POST", "list_issues", tool_error("timeout"));
+    assert!(
+        run(&http, LINEAR, &before).await.is_err(),
+        "다 읽지 못하면 오류다"
+    );
+}
+
+#[tokio::test]
+async fn linear_reads_comments_that_call_me() {
+    let notice = |id: &str, issue: &str, category: &str, days: i64| {
+        json!({"id": format!("n-{id}"), "category": category, "title": format!("{issue} 제목"), "subtitle": "Bob commented: 확인 부탁해요",
+            "url": format!("https://linear.app/x/issue/{issue}/slug#comment-{id}"), "createdAt": ago(days)})
+    };
+    let issue = |id: &str, kind: &str| json!({"id": id, "title": id, "status": kind, "statusType": kind, "assigneeId": "bob"});
+    let mine = json!({"id": "T-1", "title": "내 이슈", "status": "Todo", "statusType": "unstarted", "assigneeId": "me-1"});
+    let http = mcp(&[])
+        .route(
+            "POST",
+            "\"state\":\"unstarted\"",
+            tool(json!({"issues": [mine]})),
+        )
+        .route("POST", "\"state\":", tool(json!({"issues": []})))
+        .route(
+            "POST",
+            "get_notifications",
+            tool(json!({"notifications": [
+                notice("a", "T-9", "mentions", 1),
+                notice("b", "T-1", "mentions", 1),
+                notice("c", "T-9", "statusChanges", 1),
+                notice("d", "T-9", "commentsAndReplies", 30),
+                notice("e", "T-7", "mentions", 1),
+            ]})),
+        )
+        .route("POST", "\"id\":\"T-7\"", tool(issue("T-7", "started")))
+        .route("POST", "\"id\":\"T-8\"", tool(issue("T-8", "completed")));
+    let called = |id: &str| Known {
+        judge: true,
+        ..known(id)
+    };
+    let before = [called("T-7#comment-e"), called("T-8#comment-z")];
+    let found = run(&http, LINEAR, &before).await.unwrap();
+    assert_eq!(
+        brief(&found),
+        [
+            ("T-1", "todo"),
+            ("T-7#comment-e", "todo"),
+            ("T-8#comment-z", "done"),
+            ("T-9#comment-a", "todo"),
+        ],
+        "내게 배정된 이슈의 댓글과 상태 변경, 오래된 알림은 빠진다"
+    );
+    let of = |id: &str| found.iter().find(|w| w.id == id).unwrap();
+    let new = of("T-9#comment-a");
+    assert!(new.judge && !new.status_only && !of("T-1").judge);
+    assert_eq!(new.body.as_deref(), Some("Bob commented: 확인 부탁해요"));
+    assert!(
+        of("T-7#comment-e").status_only,
+        "이미 할 일이면 이슈의 상태만 본다"
+    );
+}
+
+#[tokio::test]
+async fn github_tells_review_requests_from_my_work() {
+    let item = |n: i64, pr: bool| {
+        let mut v = json!({"repository_url": "https://api.github.com/repos/acme/app", "number": n, "title": format!("#{n}"),
+            "state": "open", "html_url": format!("https://github.com/acme/app/issues/{n}"), "updated_at": "2026-12-15T00:00:00Z"});
+        if pr {
+            v["pull_request"] = json!({"merged_at": null});
+        }
+        v
+    };
+    let mut merged = item(4, true);
+    merged["state"] = json!("closed");
+    merged["pull_request"]["merged_at"] = json!("2026-12-15T00:00:00Z");
+    let mut dropped = item(5, false);
+    dropped["state"] = json!("closed");
+    dropped["state_reason"] = json!("not_planned");
+    let mut late = item(7, false);
+    late["assignees"] = json!([{"login": "me"}]);
+    let list = |v: Vec<Value>| json!({"items": v});
+    let http = FakeHttp::default()
+        .route("GET", "mentions", list(vec![item(3, true)]))
+        .route("GET", "is%3Aissue", list(vec![item(1, false)]))
+        .route("GET", "review-requested", list(vec![item(3, true)]))
+        .route("GET", "is%3Apr", list(vec![item(2, true)]))
+        .route("GET", "requested_reviewers", json!({"users": []}))
+        .route("GET", "issues/4?", json!([]))
+        .route("GET", "/comments", json!([]))
+        .route("GET", "issues/4", merged)
+        .route("GET", "issues/5", dropped)
+        .route("GET", "issues/6", item(6, true))
+        .route("GET", "issues/7", late)
+        .route("GET", "issues/8", item(8, false))
+        .route("GET", "/user", json!({"login": "me"}));
+    let mut before: Vec<Known> = [4, 5, 6, 7, 8]
+        .map(|n| known(&format!("acme/app#{n}")))
+        .into();
+    before[2].review = true;
+    let found = run(&http, "accounts: {g: {source: github}}", &before)
+        .await
+        .unwrap();
+    assert_eq!(
+        brief(&found),
+        [
+            ("acme/app#1", "todo"),
+            ("acme/app#2", "in_review"),
+            ("acme/app#3", "todo"),
+            ("acme/app#4", "done"),
+            ("acme/app#5", "canceled"),
+            ("acme/app#6", "done"),
+            ("acme/app#7", "todo"),
+        ],
+        "리뷰를 마친 요청은 끝난 일이고, 담당이 풀린 이슈는 빠진다"
+    );
+    let of = |id: &str| found.iter().find(|w| w.id == id).unwrap();
+    assert!(of("acme/app#3").review && !of("acme/app#2").review);
+    assert!(
+        found.iter().all(|w| !w.judge),
+        "이미 내 일이면 나를 부른 글로 세지 않는다"
+    );
+}
+
+#[tokio::test]
+async fn github_reads_what_called_me() {
+    let item = |n: i64, body: &str, created: i64, updated: i64| {
+        json!({"repository_url": "https://api.github.com/repos/acme/app", "number": n, "title": format!("#{n}"), "body": body,
+            "state": "open", "html_url": format!("https://github.com/acme/app/issues/{n}"), "user": {"login": "bob"},
+            "created_at": ago(created), "updated_at": ago(updated)})
+    };
+    let comment = |id: i64, who: &str, text: &str| json!({"id": id, "user": {"login": who}, "body": text, "html_url": "https://github.com/c", "created_at": ago(1)});
+    let list = |v: Vec<Value>| json!({"items": v});
+    let called = list(vec![
+        item(1, "본문", 2, 1),
+        item(2, "@Me 봐 주세요", 2, 1),
+        item(4, "@me 옛날 글", 90, 1),
+        item(5, "@me 그대로인 글", 5, 5),
+    ]);
+    let closed = json!({"repository_url": "https://api.github.com/repos/acme/app", "number": 6, "title": "#6", "state": "closed"});
+    let http = FakeHttp::default()
+        .route("GET", "mentions", called)
+        .route("GET", "search/issues", list(vec![]))
+        .route(
+            "GET",
+            "issues/1/comments",
+            json!([
+                comment(11, "eve", "@me 확인 부탁"),
+                comment(12, "me", "@me 메모"),
+                comment(13, "bob", "네"),
+                comment(14, "eve", "@me 이미 할 일")
+            ]),
+        )
+        .route("GET", "/comments", json!([]))
+        .route("GET", "issues/1", item(1, "본문", 2, 1))
+        .route("GET", "issues/6", closed)
+        .route("GET", "/user", json!({"login": "me"}));
+    let before = ["acme/app#1#issuecomment-14", "acme/app#6#body"].map(|id| Known {
+        judge: true,
+        ..known(id)
+    });
+    let last = Some(Utc::now() - Duration::days(3));
+    let found = run_since(&http, "accounts: {g: {source: github}}", &before, last)
+        .await
+        .unwrap();
+    assert_eq!(
+        brief(&found),
+        [
+            ("acme/app#1#issuecomment-11", "todo"),
+            ("acme/app#1#issuecomment-14", "todo"),
+            ("acme/app#2#body", "todo"),
+            ("acme/app#6#body", "done"),
+        ],
+        "내 메모와 오래전에 부른 글은 받지 않는다"
+    );
+    let first = found.iter().find(|w| w.id.ends_with("-11")).unwrap();
+    assert!(first.judge && !first.status_only);
+    assert_eq!(first.body.as_deref(), Some("@me 확인 부탁"));
+    assert_eq!(first.from.as_deref(), Some("eve"));
+    assert_eq!(first.thread.as_deref(), Some("acme/app#1"));
+    let calls = http.calls.lock().unwrap().join("\n");
+    assert!(
+        !calls.contains("issues/5/comments"),
+        "지난번에 읽은 뒤로 그대로인 글은 다시 읽지 않는다: {calls}"
+    );
+}
+
+#[tokio::test]
+async fn jira_reads_every_site() {
+    let issue = |key: &str, category: &str| {
+        json!({"key": key, "fields": {"summary": "배포 점검", "status": {"name": "진행 중", "statusCategory": {"key": category}},
+            "priority": {"name": "Highest"}, "duedate": "2026-12-19", "updated": "2026-12-15T09:00:00.000+0900",
+            "assignee": {"accountId": "712020:me"}}})
+    };
+    let http = mcp(&["getJiraIssue"])
+        .route(
+            "POST",
+            "getAccessibleAtlassianResources",
+            tool(json!([{"id": "c1", "url": "https://acme.atlassian.net"}])),
+        )
+        .route(
+            "POST",
+            "searchJiraIssuesUsingJql",
+            tool(json!({"issues": [issue("OPS-1", "indeterminate")], "isLast": true})),
+        )
+        .route("POST", "OPS-2", tool(issue("OPS-2", "done")));
+    let yml =
+        "connections: {j: {name: J, provider: atlassian, identity: {id: '712020:me', label: me}}}
+accounts: {a: {source: jira, connection: j, mcp_url: 'https://mcp.atlassian.com/v2/mcp'}}";
+    let mut k = known("c1:OPS-2");
+    k.updated_at = Some(at("2026-12-15T00:00:00Z"));
+    let found = run(&http, yml, &[k]).await.unwrap();
+    assert_eq!(
+        brief(&found),
+        [("c1:OPS-1", "in_progress"), ("c1:OPS-2", "done")]
+    );
+    assert_eq!(found[0].title, "OPS-1 배포 점검");
+    assert_eq!(found[0].priority.as_deref(), Some("urgent"));
+    assert_eq!(
+        found[0].url.as_deref(),
+        Some("https://acme.atlassian.net/browse/OPS-1")
+    );
+}
+
+const FIGMA: &str = "connections: {f: {name: F, provider: figma, identity: {id: '77', label: Jin}}}
+accounts: {a: {source: figma, connection: f, task_links: ['https://www.figma.com/design/AbCdEfGhIjKlMnOpQrStUv/Home']}}";
+
+#[tokio::test]
+async fn figma_turns_mentions_into_work() {
+    let c = |id: &str, parent: &str, user: &str, text: &str, resolved: Option<&str>, day: &str| {
+        json!({"id": id, "parent_id": parent, "user": {"id": user, "handle": user}, "message": text,
+            "resolved_at": resolved, "created_at": format!("2026-12-{day}T00:00:00Z")})
+    };
+    let http = FakeHttp::default().route(
+        "GET",
+        "files/AbCdEfGhIjKlMnOpQrStUv/comments",
+        json!({"comments": [
+            c("1", "", "bob", "@Jin 여백 확인 부탁", None, "09"),
+            c("2", "1", "bob", "급합니다", None, "14"),
+            c("3", "", "77", "@Jin 혼잣말", None, "14"),
+            c("4", "", "bob", "그냥 댓글", None, "14"),
+            c("5", "", "bob", "@Jin 끝난 일", Some("2026-12-14T00:00:00Z"), "09"),
+            c("6", "", "bob", "@Jin 옛날 일", Some("2026-12-01T00:00:00Z"), "01"),
+            {"id": "7", "parent_id": "", "user": {"id": "bob", "handle": "bob"}, "message": "@Jin 색 확인", "created_at": ago(1)},
+            {"id": "8", "parent_id": "", "user": {"id": "bob", "handle": "bob"}, "message": "@Jin 묵은 글", "created_at": ago(60)}
+        ]}),
+    );
+    let file = "AbCdEfGhIjKlMnOpQrStUv";
+    let before = [known(&format!("{file}:1")), known(&format!("{file}:5"))];
+    let found = run(&http, FIGMA, &before).await.unwrap();
+    assert_eq!(
+        brief(&found),
+        [
+            (format!("{file}:1").as_str(), "todo"),
+            (format!("{file}:5").as_str(), "done"),
+            (format!("{file}:7").as_str(), "todo")
+        ],
+        "새로 받는 것은 최근 글만"
+    );
+    assert!(found[0].judge && found[0].from.as_deref() == Some("bob"));
+    assert_eq!(found[0].comments.len(), 1);
+    assert_eq!(found[0].comments[0].body, "급합니다");
+}
+
+#[tokio::test]
+async fn trello_reads_my_cards() {
+    let card = |id: &str, list: &str, done: bool| {
+        json!({"id": format!("ari:cloud:trello::card/workspace/w1/{id}"), "name": format!("카드 {id}"), "url": format!("https://trello.com/c/{id}"),
+            "list": {"name": list}, "due": {"date": "2026-12-20T03:00:00.000Z", "complete": done}})
+    };
+    let yml = "accounts: {t: {source: trello, mcp_url: 'https://mcp.trello.com/v1'}}";
+    let http = mcp(&[])
+        .route("POST", "get_me", tool(json!({"id": "ari:cloud:trello::user/u1", "username": "jin"})))
+        .route("POST", "member:jin", tool(json!({"cards": [card("c1", "진행 중", false), card("c2", "Done", true), card("c3", "To do", true)]})))
+        .route("POST", "\"action\":\"get\"", tool(json!({"card": card("c4", "To do", true)})));
+    let found = run(&http, yml, &[known("c3"), known("c4")]).await.unwrap();
+    assert_eq!(
+        brief(&found),
+        [("c1", "in_progress"), ("c3", "done"), ("c4", "done")]
+    );
+    assert_eq!(found[0].due.unwrap().to_string(), "2026-12-20");
+
+    let http = mcp(&[])
+        .route("POST", "get_me", tool(json!({"username": "jin"})))
+        .route(
+            "POST",
+            "member:jin",
+            tool(json!({"cards": [{"cardRef": "c1"}]})),
+        );
+    assert!(
+        run(&http, yml, &[]).await.is_err(),
+        "모르는 모양이면 빈 목록이 아니라 오류다"
+    );
+}
+
+const SCHEMA: &str = r#"<data-source url="collection://d1"><data-source-state>
+{"name":"할 일","schema":{"Name":{"type":"title"},"담당자":{"type":"person"},"Status":{"type":"status","groups":{"to_do":[{"name":"Not started"}],"in_progress":[{"name":"In progress"}],"complete":[{"name":"Done"}]}},"기한":{"type":"date"}},"url":"collection://d1"}
+</data-source-state></data-source>"#;
+
+#[tokio::test]
+async fn notion_reads_rows_assigned_to_me() {
+    let page = |status: &str, who: &str| {
+        let props =
+            json!({"Name": "끝낸 일", "Status": status, "담당자": [format!("user://{who}")]});
+        json!({"text": format!("<parent-data-source url=\"collection://d1\"/><properties>\n{props}\n</properties>")})
+    };
+    let http = mcp(&["notion-fetch", "notion-query-data-sources"])
+        .route("POST", "3809afa079ae80e18231f255763d2742", tool(json!({"text": SCHEMA})))
+        .route("POST", "notion-query-data-sources", tool(json!({"results": [
+            {"Name": "시안 확인", "Status": "In progress", "담당자": "[\"user://me\"]", "date:기한:start": "2026-12-20",
+             "url": "https://app.notion.com/p/41a9afa079ae80f0aea0d75e9d78c0d0"}
+        ], "has_more": false})))
+        .route("POST", "00000000-0000-0000-0000-000000000001", tool(page("Done", "me")))
+        .route("POST", "00000000-0000-0000-0000-000000000002", tool(page("In progress", "other")));
+    let yml = "connections: {n: {name: N, provider: notion, identity: {id: 'w1:me', label: me}}}
+accounts: {a: {source: notion, connection: n, mcp_url: 'https://mcp.notion.com/mcp', task_links: ['https://app.notion.com/p/3809afa079ae80e18231f255763d2742?v=1']}}";
+    let before = [
+        known("00000000-0000-0000-0000-000000000001"),
+        known("00000000-0000-0000-0000-000000000002"),
+    ];
+    let found = run(&http, yml, &before).await.unwrap();
+    assert_eq!(
+        brief(&found),
+        [
+            ("00000000-0000-0000-0000-000000000001", "done"),
+            ("41a9afa0-79ae-80f0-aea0-d75e9d78c0d0", "in_progress"),
+        ],
+        "담당이 바뀐 항목은 빠진다"
+    );
+    let calls = http.calls.lock().unwrap().join("\n");
+    assert!(calls.contains("\"property\":\"담당자\""), "{calls}");
+}
+
+#[tokio::test]
+async fn notion_without_a_status_is_an_error() {
+    let plain = SCHEMA.replace("\"type\":\"status\"", "\"type\":\"text\"");
+    let http = mcp(&["notion-fetch", "notion-query-data-sources"]).route(
+        "POST",
+        "notion-fetch",
+        tool(json!({"text": plain})),
+    );
+    let yml = "accounts: {a: {source: notion, mcp_url: 'https://mcp.notion.com/mcp', task_links: ['https://notion.so/3809afa079ae80e18231f255763d2742']}}";
+    let e = run(&http, yml, &[]).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.task_notion_no_status"));
+}
+
+#[tokio::test]
+async fn what_came_to_me_is_read_from_the_store() {
+    let t = tting_os_testkit::sqlite(DbFile::Memory).await;
+    let cfg: Config = tting_os_config::parse(
+        "people: [{handle: me, name: Me, me: true, slack: U1}, {handle: bob, name: Bob, slack: U2}]",
+    )
+    .unwrap();
+    items::seed_roster(&t, &cfg.people).await.unwrap();
+    let me = items::me_person(&t).await.unwrap().unwrap().id;
+    let bob = items::person_by_handle(&t, "bob").await.unwrap().unwrap();
+    let put = |id: &str, kind: &str, days: i64, from: &str, to_me: bool, meta: Value| {
+        let (t, me, from) = (t.clone(), me.clone(), from.to_string());
+        let item = NewItem {
+            kind: kind.into(),
+            title: (kind == "mail").then(|| "견적서".into()),
+            body: Some(format!("{id} 검토 부탁드려요\n둘째 줄")),
+            source: if kind == "mail" { "imap" } else { "slack" }.into(),
+            source_id: id.into(),
+            account: Some("w_slack".into()),
+            url: Some("https://acme.slack.com/archives/C1/p1".into()),
+            meta,
+            created_at: Some(at(&ago(days))),
+            ..Default::default()
+        };
+        async move {
+            let id = items::upsert_item(&t, item).await.unwrap().item.id;
+            items::add_link(&t, &id, &from, "from", "collect", None)
+                .await
+                .unwrap();
+            if to_me {
+                items::add_link(&t, &id, &me, "mentions", "collect", None)
+                    .await
+                    .unwrap();
+            }
+            id
+        }
+    };
+    let thread = |t: &str| json!({"thread_key": t});
+    put("call", "message", 1, &bob, true, thread("t1")).await;
+    put("talk", "message", 1, &bob, false, thread("t3")).await;
+    put("mine", "message", 1, &me, true, thread("t4")).await;
+    put("old", "message", 30, &bob, true, thread("t5")).await;
+    put("mail", "mail", 1, &bob, false, json!({})).await;
+    put("bulk", "mail", 1, &bob, false, json!({"automated": true})).await;
+    put("sent", "mail", 1, &bob, false, json!({"sent": true})).await;
+    let mut asks = Vec::new();
+    for (id, thread_key) in [("closed", "t6"), ("kept", "t7")] {
+        let ask = NewAsk {
+            origin_item_id: put(id, "message", 20, &bob, true, thread(thread_key)).await,
+            thread_key: thread_key.into(),
+            title: format!("{id} 정리한 제목"),
+            assignee: Some(me.clone()),
+            account: Some("w_slack".into()),
+            ..Default::default()
+        };
+        asks.push(items::save_ask(&t, ask).await.unwrap().0.id);
+    }
+    items::close_ask(&t, &asks[0], "answered", true)
+        .await
+        .unwrap();
+    put("reply", "message", 0, &bob, false, thread("t7")).await;
+
+    let found = inbox::mine(&t, "w_slack", &[known("closed"), known("kept")])
+        .await
+        .unwrap();
+    assert_eq!(
+        brief(&found),
+        [
+            ("call", "todo"),
+            ("closed", "done"),
+            ("kept", "todo"),
+            ("mail", "todo"),
+        ],
+        "내가 쓴 것 · 남의 대화 · 자동 메일 · 보낸 메일 · 오래된 것은 빠진다"
+    );
+    let of = |id: &str| found.iter().find(|w| w.id == id).unwrap();
+    assert!(of("call").judge);
+    assert_eq!(of("call").title, "call 검토 부탁드려요");
+    assert_eq!(of("call").from.as_deref(), Some("Bob"));
+    assert_eq!(of("call").thread.as_deref(), Some("t1"));
+    assert_eq!(of("mail").origin.as_ref().unwrap()["kind"], "mail");
+    assert_eq!(of("kept").title, "kept 정리한 제목");
+    assert_eq!(of("kept").comments[0].id, "reply");
+    let found = inbox::mine(&t, "w_slack", &[]).await.unwrap();
+    assert!(found.iter().all(|w| w.id != "closed" && w.id != "old"));
+    assert!(inbox::mine(&t, "other", &[]).await.unwrap().is_empty());
+}

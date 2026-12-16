@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import * as React from 'react'
 import type { TurnItem, TurnKind } from '../../api-types'
 import { ago, type MsgKey, useT } from '../../i18n'
+import { DecideButtons, ReceivedDialog } from '../../parts/received'
 import { LiveBadge, sourceName } from '../../parts/task'
 import { fromTarget, go } from '../../shell/nav'
 import { approvalTitle } from '../rooms/approval'
@@ -17,6 +18,7 @@ const KIND: Record<Asked, MsgKey> = {
   mail: 'today.turn_mail',
   reauth: 'today.turn_reauth',
   request: 'today.turn_request',
+  intake: 'today.turn_intake',
 }
 const UNTITLED: Record<TurnKind, MsgKey> = {
   approval: 'chat.untitled',
@@ -26,7 +28,11 @@ const UNTITLED: Record<TurnKind, MsgKey> = {
   mail: 'today.turn_mail',
   reauth: 'today.turn_reauth',
   request: 'tasks.untitled',
+  intake: 'tasks.untitled',
 }
+
+const INTAKE = 'intake:'
+
 
 export interface KnowledgeCount {
   total: number
@@ -40,15 +46,19 @@ export function MyTurnSection({
   knowledge,
   onFinish,
   onDismiss,
+  onDecided,
 }: {
   items: TurnItem[] | undefined
   knowledge: KnowledgeCount | null
   onFinish: (i: TurnItem) => void
   onDismiss: (i: TurnItem) => void
+  onDecided: () => void
 }) {
   const t = useT()
   const [all, setAll] = React.useState(false)
+  const [asked, setAsked] = React.useState<string | null>(null)
   const open = (i: TurnItem) => {
+    if (i.kind === 'intake') return setAsked(i.subject.slice(INTAKE.length))
     const to = fromTarget(i.route)
     if (to) go(to)
   }
@@ -58,6 +68,7 @@ export function MyTurnSection({
     // 설명이 없으면 도구 이름만 온다. 이름 그대로 보이지 않고 무엇을 묻는지로 바꾼다
     if (i.kind === 'approval' && i.detail) parts.push(/^[\w.-]+$/.test(i.detail) ? approvalTitle(i.detail, t) : i.detail)
     if (i.kind === 'request' && i.detail) parts.push(sourceName(i.detail.replace(/^plugin:/, '')))
+    if (i.kind === 'intake') parts.push(i.detail ? sourceName(i.detail) : null, i.from ?? null)
     if (i.kind === 'mail') {
       if (i.detail) parts.push(t('today.turn_to', { names: i.detail }))
       if (i.author && i.author !== 'app') parts.push(t('today.turn_by_ai'))
@@ -88,9 +99,13 @@ export function MyTurnSection({
                     {t('common.done')}
                   </Button>
                 ) : null}
-                <Button size="sm" onClick={() => open(i)}>
-                  {t('common.open')}
-                </Button>
+                {i.kind === 'intake' ? (
+                  <DecideButtons id={i.subject.slice(INTAKE.length)} verdict="unsure" onDecided={onDecided} />
+                ) : (
+                  <Button size="sm" onClick={() => open(i)}>
+                    {t('common.open')}
+                  </Button>
+                )}
                 {i.kind === 'finish' ? (
                   <IconButton size="sm" label={t('common.close')} onClick={() => onDismiss(i)}>
                     <X />
@@ -122,6 +137,16 @@ export function MyTurnSection({
           />
         ) : null}
       </Card>
+      {asked ? (
+        <ReceivedDialog
+          id={asked}
+          onClose={() => setAsked(null)}
+          onDecided={() => {
+            setAsked(null)
+            onDecided()
+          }}
+        />
+      ) : null}
     </Section>
   )
 }

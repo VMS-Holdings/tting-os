@@ -265,8 +265,10 @@ pub(crate) fn arrange(
 }
 
 /// 밖에서 들어와 아직 아무것도 정하지 않은 할 일 (Today 의 요청 수와 요청 목록이 같이 쓴다).
+/// Task MCP 에서 온 것은 할 일인지 이미 정해졌으므로 뺀다.
 fn is_request(item: &Item, d: Option<&Decision>) -> bool {
     crate::tasks::is_external(&item.source)
+        && item.meta.get("task_mcp").is_none()
         && matches!(status_of(item), "backlog" | "todo")
         && d.is_none()
 }
@@ -484,6 +486,14 @@ pub(crate) mod tests {
         let (b, _, _, s) = arrange(&items, &ds, today() + Days::new(2));
         assert_eq!(b.todo.len(), 2);
         assert_eq!(s.requests, 1);
+    }
+
+    #[test]
+    fn task_mcp_work_is_not_a_request() {
+        let mut mine = item(1, "todo", "linear", None);
+        assert!(is_request(&mine, None));
+        mine.meta = json!({"task_mcp": {}});
+        assert!(!is_request(&mine, None));
     }
 
     #[test]

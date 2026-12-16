@@ -43,6 +43,7 @@ tting-os-collect = { path = "src/modules/collect" }
 tting-os-enrich = { path = "src/modules/enrich" }
 tting-os-outputs = { path = "src/modules/outputs" }
 tting-os-watch = { path = "src/modules/watch" }
+tting-os-task-mcp = { path = "src/modules/task-mcp" }
 tting-os-doctor = { path = "src/modules/doctor" }
 tting-os-eval = { path = "src/modules/eval" }
 tting-os-connect = { path = "src/modules/connect" }

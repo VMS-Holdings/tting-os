@@ -6550,6 +6550,7 @@ dependencies = [
  "tting-os-server-kit",
  "tting-os-settings",
  "tting-os-skillhub",
+ "tting-os-task-mcp",
  "tting-os-testkit",
  "tting-os-tting",
  "tting-os-vault",
@@ -7350,6 +7351,31 @@ dependencies = [
  "tting-os-server-kit",
  "tting-os-testkit",
  "tting-os-transfer",
+]
+
+[[package]]
+name = "tting-os-task-mcp"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "chrono",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tting-os-accounts",
+ "tting-os-app",
+ "tting-os-base",
+ "tting-os-collect",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-model",
+ "tting-os-runtime",
+ "tting-os-scrub",
+ "tting-os-server-kit",
+ "tting-os-skills",
+ "tting-os-testkit",
 ]
 
 [[package]]

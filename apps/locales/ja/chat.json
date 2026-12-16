@@ -163,5 +163,6 @@
   "chats_count": "チャット {n} 件",
   "no_chats_desc": "タスクに紐づかない会話はここで行います。",
   "pick_chat": "チャットを選んでください",
-  "pick_chat_hint": "左からチャットを選ぶか、新しいチャットを始めてください。"
+  "pick_chat_hint": "左からチャットを選ぶか、新しいチャットを始めてください。",
+  "activity_by_connection": "{name} の元データ"
 }

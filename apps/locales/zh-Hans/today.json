@@ -70,5 +70,6 @@
   "setup_task_go": "去写",
   "setup_folder": "选择工作文件夹",
   "setup_folder_desc": "AI 处理文件或代码时使用的文件夹。会创建一个项目。",
-  "setup_folder_go": "选择文件夹"
+  "setup_folder_go": "选择文件夹",
+  "turn_intake": "确认是否为任务"
 }

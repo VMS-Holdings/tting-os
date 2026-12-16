@@ -9,7 +9,7 @@ pub mod env;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 mod gcal;
-mod github;
+pub mod github;
 mod gmail;
 pub mod handoff;
 mod ics;
@@ -20,6 +20,7 @@ mod notion;
 mod outlook;
 pub mod read;
 mod slack;
+pub mod work;
 
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -110,12 +111,15 @@ fn is_auth_missing(e: &AppError) -> bool {
             .is_some_and(tting_os_accounts::client::is_account_key)
 }
 
+/// 원문을 모으지 않는 소스: 보내기만 하는 계정과 할 일로만 읽는 계정([`work`]).
+const NOT_COLLECTED: [&str; 3] = [tting_os_accounts::providers::SMTP, "figma", "trello"];
+
 /// 설정의 모든 계정 (소스 필터).
 pub async fn collect_all(env: &CollectEnv, source: Option<&str>) -> AppResult<Vec<Report>> {
     tting_os_store::items::seed_roster(&env.store, &env.config.people).await?;
     let mut out = Vec::new();
     for (name, a) in &env.config.accounts {
-        if a.source == tting_os_accounts::providers::SMTP {
+        if NOT_COLLECTED.contains(&a.source.as_str()) {
             continue;
         }
         let acc = Account::from_config(name, a);
@@ -188,6 +192,13 @@ struct CollectNowArgs {
     source: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct CallsArgs {
+    account: String,
+    #[serde(default)]
+    known: Vec<work::Known>,
+}
+
 /// 앱이 보낸 메일 한 통.
 #[derive(Deserialize)]
 struct SentArgs {
@@ -248,6 +259,10 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             Ok(json!({"items": reps}))
         },
     );
+    r.handle(&ctx, "memory.calls", |c, a: CallsArgs| async move {
+        let found = work::inbox::mine(c.memory_sqlite()?, &a.account, &a.known).await?;
+        Ok(json!({"items": found}))
+    });
     r.handle(&ctx, "memory.record_sent", |c, a: SentArgs| async move {
         record_sent(&c, a).await?;
         Ok(json!({"ok": true}))

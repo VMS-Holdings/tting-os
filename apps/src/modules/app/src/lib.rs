@@ -1,7 +1,7 @@
 //! app DB `items` 위의 할 일·결정·보드·메모·노트·사람·병합·검색.
 
 mod actions;
-mod activity;
+pub mod activity;
 mod board;
 mod decide;
 pub mod finish;

@@ -70,5 +70,6 @@
   "setup_task_go": "Escrever",
   "setup_folder": "Escolha uma pasta de trabalho",
   "setup_folder_desc": "A pasta que a IA usa quando trabalha com arquivos ou código. Ela vira um projeto.",
-  "setup_folder_go": "Escolher pasta"
+  "setup_folder_go": "Escolher pasta",
+  "turn_intake": "É uma tarefa?"
 }

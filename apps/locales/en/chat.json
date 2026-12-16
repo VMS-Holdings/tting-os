@@ -163,5 +163,6 @@
   "chats_count": "{n, plural, one {# chat} other {# chats}}",
   "no_chats_desc": "Chats that aren’t tied to a task live here.",
   "pick_chat": "Pick a chat",
-  "pick_chat_hint": "Pick a chat on the left, or start a new one."
+  "pick_chat_hint": "Pick a chat on the left, or start a new one.",
+  "activity_by_connection": "{name} (original)"
 }

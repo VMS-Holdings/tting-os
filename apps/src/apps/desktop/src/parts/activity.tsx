@@ -1,6 +1,6 @@
-// 할 일 · Note 페이지 활동 기록: 무엇을 바꿨고 누가(앱 화면 · 에이전트 · 플러그인 화면 · 플러그인 백그라운드) 바꿨나
+// 할 일 · Note 페이지 활동 기록: 무엇을 바꿨고 누가(앱 화면 · 에이전트 · 플러그인 화면 · 플러그인 백그라운드 · Task MCP 원본) 바꿨나
 import { ListRow } from '@tting-os/ui'
-import { Bot, Monitor, Puzzle } from 'lucide-react'
+import { Bot, Cable, Monitor, Puzzle } from 'lucide-react'
 import type { ActivityBy, ItemActivity, NoteActivity } from '../api-types'
 import { ago, type MsgKey, shortDate, useT } from '../i18n'
 import { findPerson, usePeople, type Who } from './people'
@@ -94,6 +94,8 @@ export function noteActivityText(e: NoteActivity, t: ReturnType<typeof useT>): s
 /** `plugin:<id>` 이면 플러그인 id, 아니면 null */
 export const pluginOf = (actor: string): string | null => (actor.startsWith('plugin:') ? actor.slice('plugin:'.length) : null)
 
+const fromConnection = (actor: string) => actor.startsWith('connection:')
+
 /** 플러그인 이름: 서버가 붙인 `actor_name` → `pluginName` → id */
 export function ActivityList<E extends ActivityBy>({
   items,
@@ -107,6 +109,7 @@ export function ActivityList<E extends ActivityBy>({
   const t = useT()
   const people = usePeople()
   const who = (e: E) => {
+    if (fromConnection(e.actor)) return t('chat.activity_by_connection', { name: e.actor_name || e.actor.slice('connection:'.length) })
     const id = pluginOf(e.actor)
     if (!id) return t(e.actor === 'agent' ? 'chat.activity_by_agent' : 'chat.activity_by_app')
     const name = e.actor_name || pluginName(id)
@@ -115,7 +118,7 @@ export function ActivityList<E extends ActivityBy>({
   return (
     <>
       {items.map((e, i) => {
-        const icon = pluginOf(e.actor) ? <Puzzle /> : e.actor === 'agent' ? <Bot /> : <Monitor />
+        const icon = pluginOf(e.actor) ? <Puzzle /> : fromConnection(e.actor) ? <Cable /> : e.actor === 'agent' ? <Bot /> : <Monitor />
         return (
           <ListRow
             key={`${e.at}-${i}`}

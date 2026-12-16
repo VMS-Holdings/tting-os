@@ -1,10 +1,10 @@
-//! 할 일 활동 기록 (`item_activity`): 무엇을 · 누가(앱 화면 · 에이전트 · 플러그인) · 어느 경로로 바꿨나.
+//! 할 일 활동 기록 (`item_activity`): 무엇을 · 누가(앱 화면 · 에이전트 · 플러그인 · 연결) · 어느 경로로 바꿨나.
 
 use serde::Serialize;
 use serde_json::Value;
 use tting_os_base::AppResult;
 pub(crate) use tting_os_base::via::{Via, Who};
-use tting_os_db::rusqlite::{Connection, params};
+use tting_os_db::rusqlite::{Connection, Transaction, params};
 use tting_os_db::{Json, Ms, RowExt, Store, all, exec};
 use tting_os_runtime::Ctx;
 
@@ -26,15 +26,30 @@ pub(crate) async fn record(
     detail: Value,
 ) -> AppResult<()> {
     let (id, who) = (item_id.to_owned(), who.clone());
-    db.write(move |tx| {
-        exec(
-            tx,
-            "INSERT INTO item_activity (item_id, action, actor, origin, detail, at) VALUES (?1,?2,?3,?4,?5,?6)",
-            params![id, action, who.actor, who.origin, Json(detail), Ms::now()],
-        )?;
-        Ok(())
-    })
-    .await
+    db.write(move |tx| record_in(tx, &id, action, &who, detail))
+        .await
+}
+
+pub fn record_in(
+    tx: &Transaction<'_>,
+    item_id: &str,
+    action: &'static str,
+    who: &Who,
+    detail: Value,
+) -> AppResult<()> {
+    exec(
+        tx,
+        "INSERT INTO item_activity (item_id, action, actor, origin, detail, at) VALUES (?1,?2,?3,?4,?5,?6)",
+        params![
+            item_id,
+            action,
+            who.actor,
+            who.origin,
+            Json(detail),
+            Ms::now()
+        ],
+    )?;
+    Ok(())
 }
 
 /// 새것부터.

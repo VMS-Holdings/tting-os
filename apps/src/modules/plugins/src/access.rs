@@ -43,6 +43,7 @@ const SCOPES: [(&str, &[&str]); 15] = [
             "folders.restore_task",
             "folders.cell",
             "folders.kind_create",
+            "task_mcp.decide",
         ],
     ),
     ("today:read", &["app.my_turn", "app.agenda", "app.setup"]),
@@ -88,6 +89,7 @@ const SCOPES: [(&str, &[&str]); 15] = [
             "knowledge.pending",
             "knowledge.check_duplicate",
             "knowledge.judge_duplicate",
+            "task_mcp.received",
         ],
     ),
     (

@@ -898,6 +898,39 @@ pub async fn open_asks(store: &Store, person_id: Option<&str>, limit: i64) -> Ap
         .await
 }
 
+/// `account` 로 `me` 에게 온 글: 나를 부른 메시지 · 사람이 보낸 메일. 최근 것부터.
+/// `keep` 에 든 `source_id` 는 오래됐어도 낸다.
+pub async fn calls_to(
+    store: &Store,
+    account: &str,
+    me: &str,
+    since: DateTime<Utc>,
+    keep: Vec<String>,
+    limit: i64,
+) -> AppResult<Vec<Item>> {
+    let (account, me) = (account.to_string(), me.to_string());
+    let keep = serde_json::to_string(&keep)?;
+    store
+        .read(move |c| {
+            items(
+                c,
+                &format!(
+                    "SELECT {ITEM_COLS} FROM items
+                     WHERE account = ?1 AND invalid_at IS NULL AND kind IN ('message', 'mail')
+                       AND COALESCE(json_extract(meta, '$.automated'), 0) = 0
+                       AND json_extract(meta, '$.sent') IS NULL
+                       AND NOT EXISTS (SELECT 1 FROM links WHERE src = items.id AND rel = 'from' AND dst = ?2)
+                       AND (kind = 'mail' OR EXISTS (SELECT 1 FROM links WHERE src = items.id AND rel = 'mentions' AND dst = ?2))
+                       AND (COALESCE(created_at, inserted_at) > ?3
+                            OR source_id IN (SELECT value FROM json_each(?4)))
+                     ORDER BY source_id IN (SELECT value FROM json_each(?4)) DESC, created_at DESC NULLS LAST LIMIT ?5"
+                ),
+                params![account, me, Ms(since), keep, limit],
+            )
+        })
+        .await
+}
+
 /// 자동 닫기 (스레드 재판정). Today Done 에서 다시 열 수 있게 meta.auto_closed 를 남긴다.
 pub async fn close_ask(store: &Store, id: &str, reason: &str, auto: bool) -> AppResult<()> {
     let id = id.to_string();

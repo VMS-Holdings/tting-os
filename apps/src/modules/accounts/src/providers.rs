@@ -411,6 +411,10 @@ static ATLASSIAN: OAuth = OAuth {
     whoami: whoami(&[("atlassianUserInfo", "{}")]),
     ..STANDARD
 };
+static TRELLO: OAuth = OAuth {
+    whoami: whoami(&[("trelloReadMember", r#"{"action":"get_me"}"#)]),
+    ..STANDARD
+};
 /// GitHub OAuth App 을 등록하면 그 공개 클라이언트 ID 를 넣는다. 그 전에는 device flow 도 꺼진다.
 static GITHUB: OAuth = OAuth {
     device_flow: Some(DeviceFlow {
@@ -450,7 +454,7 @@ static MICROSOFT: OAuth = OAuth {
 
 pub const GRAPH_URL: &str = "https://graph.microsoft.com/v1.0";
 
-pub static PROVIDERS: [Provider; 11] = [
+pub static PROVIDERS: [Provider; 13] = [
     Provider {
         id: "notion",
         name_key: "server.provider.notion",
@@ -611,6 +615,52 @@ pub static PROVIDERS: [Provider; 11] = [
                 )],
             ),
         ],
+    },
+    Provider {
+        id: "trello",
+        name_key: "server.provider.trello",
+        setups: &[oauth(
+            &TRELLO,
+            &[Endpoint {
+                source: Some("trello"),
+                transport: Transport::Mcp {
+                    url: "https://mcp.trello.com/v1",
+                },
+                caps: &[
+                    (
+                        Cap::Read,
+                        &[
+                            "read:me",
+                            "read:account",
+                            "offline_access",
+                            "read:board:trello",
+                            "read:organization:trello",
+                            "read:member:trello",
+                        ],
+                    ),
+                    (Cap::Write, &["write:board:trello"]),
+                ],
+            }],
+            &[],
+        )],
+    },
+    // Figma 의 원격 MCP 는 허용 목록에 든 앱만 등록을 받는다. 개인 토큰으로 REST 를 쓴다.
+    Provider {
+        id: "figma",
+        name_key: "server.provider.figma",
+        setups: &[api_key(
+            &[Endpoint {
+                source: Some("figma"),
+                transport: Transport::Rest {
+                    url: "https://api.figma.com/v1",
+                },
+                caps: &[(Cap::Read, &[])],
+            }],
+            &[step(
+                "settings.connections.step.figma_key",
+                Some("https://www.figma.com/settings"),
+            )],
+        )],
     },
     Provider {
         id: "google",

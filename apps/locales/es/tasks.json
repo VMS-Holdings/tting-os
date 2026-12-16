@@ -66,5 +66,13 @@
   "origin_mail": "Correo original: {title}",
   "origin_note": "Nota original: {title}",
   "origin_note_gone": "La nota original se eliminó: {title}",
-  "open_web": "Abrir en la web"
+  "open_web": "Abrir en la web",
+  "received_pending": "Sin decidir todavía",
+  "received_task": "Tarea",
+  "received_not_task": "No es una tarea",
+  "received_unsure": "Decide tú",
+  "received_by_me": "Elección tuya",
+  "received_by_thread": "Añadido como comentario a la tarea de la misma conversación",
+  "received_make_task": "Convertir en tarea",
+  "received_original": "Abrir el original"
 }

@@ -70,5 +70,6 @@
   "setup_task_go": "Escribir",
   "setup_folder": "Elige una carpeta de trabajo",
   "setup_folder_desc": "La carpeta que usa la IA cuando trabaja con archivos o código. Se convierte en un proyecto.",
-  "setup_folder_go": "Elegir carpeta"
+  "setup_folder_go": "Elegir carpeta",
+  "turn_intake": "¿Es una tarea?"
 }

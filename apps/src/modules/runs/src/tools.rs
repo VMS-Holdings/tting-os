@@ -65,9 +65,13 @@ async fn adopt_ticket(ctx: &Arc<Ctx>, run: &Run) -> AppResult<Run> {
         .get("ticket_ref")
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty());
-    match tref {
+    // Linear 이슈에서 온 할 일은 그 이슈가 티켓이다 (댓글에서 온 것은 `T-1#comment-…`)
+    let own = (task.source == "linear" && !task.source_id.contains('#'))
+        .then_some(task.source_id.as_str());
+    match tref.or(own) {
         Some(t) => {
             let url = task.meta.get("ticket_url").and_then(Value::as_str);
+            let url = url.or(task.url.as_deref().filter(|_| tref.is_none()));
             model::patch(
                 ctx.app_sqlite()?,
                 &run.id,

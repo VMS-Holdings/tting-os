@@ -128,6 +128,9 @@ impl Ctx {
 
     /// 활동 기록 `actor` 가 `plugin:<id>` 면 그 플러그인의 표시 이름.
     pub fn actor_name(&self, actor: &str) -> Option<String> {
+        if let Some(key) = actor.strip_prefix("connection:") {
+            return self.config().connections.get(key).map(|c| c.name.clone());
+        }
         let id = actor.strip_prefix("plugin:")?;
         self.plugin_namer.get().and_then(|f| f(self, id))
     }

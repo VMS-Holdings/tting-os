@@ -70,5 +70,6 @@
   "setup_task_go": "Write",
   "setup_folder": "Pick a work folder",
   "setup_folder_desc": "The folder AI uses when it works with files or code. It becomes one project.",
-  "setup_folder_go": "Pick a folder"
+  "setup_folder_go": "Pick a folder",
+  "turn_intake": "Is this a task?"
 }

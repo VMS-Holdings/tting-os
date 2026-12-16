@@ -29,7 +29,7 @@ The three tabs are three ways to look at your tasks. They appear in the heading 
 ![Today: the task input, My turn, today's tasks and the schedule](shots/today.en.png)
 
 - Write a task in the input at the bottom and press `Enter`: it shows up in Today's tasks.
-- **My turn** holds everything that waits for your answer: approvals, questions, results to check, mail drafts, requests, tasks asking to be finished, and connections that need a new sign-in. Open a row to answer it. Tool approvals are answered in the room.
+- **My turn** holds everything that waits for your answer: approvals, questions, results to check, mail drafts, requests, tasks asking to be finished, messages to mark as a task or not, and connections that need a new sign-in. Open a row to answer it. Tool approvals are answered in the room.
 - **Today's tasks** come in this order: due today or overdue, in progress, then by priority. The full list is in the Task tab.
 - **Knowledge to check** shows five at a time; the rest opens with the button below them.
 - **Schedule** shows today's events from the calendars you connected. Without a calendar it offers to connect one.
@@ -75,6 +75,16 @@ On Task and in Explorer you pick on that screen. On any other screen a window op
 - **Mail**: press **Make a task** on a received mail or in the open mail. The title is filled in; press `Enter` to create it. The head of the task room leads back to the mail.
 - **Note**: press **Make a task** in the page head. With text selected it uses the selected lines; otherwise it uses the checklist lines not yet checked. With several lines you choose one task per line or one task for all. The tasks you made are listed next to the button.
 - **Inbox memo**: press **Make it a task** on the row.
+
+## From connections to tasks (Task MCP)
+
+Turn on **Task MCP** for a connection in **Settings → Connections** and your work in that service comes in as tasks. It works with Notion, Slack, mail, GitHub, Figma, Linear, Jira and Trello. If you need another service, use **Open a GitHub issue** on that screen.
+
+- **Work assigned to you** becomes a task at once: issues, cards, review requests and Notion items.
+- For **messages and comments that call you, and mail you receive**, AI decides whether each one is a task. When it is unclear, choose **Make it a task** or **Not a task** in My turn on Today.
+- **Received** shows why AI decided so, and you can change it. AI follows your choice next time.
+- In **Task MCP settings**, write what counts as a task and pick the workspace for the tasks. For Notion and Figma, add links to the databases or files to read.
+- When the status, title, due date or comments change in the original, the task changes too. Nothing is written to the original.
 
 ## Explorer
 

@@ -163,5 +163,6 @@
   "chats_count": "{n} 个聊天",
   "no_chats_desc": "不关联任务的聊天在这里进行。",
   "pick_chat": "选择聊天",
-  "pick_chat_hint": "在左侧选择聊天，或新建一个聊天。"
+  "pick_chat_hint": "在左侧选择聊天，或新建一个聊天。",
+  "activity_by_connection": "{name} 原内容"
 }

@@ -163,5 +163,6 @@
   "chats_count": "대화 {n}개",
   "no_chats_desc": "할 일에 묶이지 않은 대화를 여기서 해요.",
   "pick_chat": "대화를 고르세요",
-  "pick_chat_hint": "왼쪽에서 대화를 고르거나 새 대화를 시작하세요."
+  "pick_chat_hint": "왼쪽에서 대화를 고르거나 새 대화를 시작하세요.",
+  "activity_by_connection": "{name} 원본"
 }

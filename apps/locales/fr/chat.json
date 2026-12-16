@@ -163,5 +163,6 @@
   "chats_count": "{n, plural, one {# discussion} other {# discussions}}",
   "no_chats_desc": "Les discussions sans lien avec une tâche se trouvent ici.",
   "pick_chat": "Choisissez une discussion",
-  "pick_chat_hint": "Choisissez une discussion à gauche ou commencez-en une nouvelle."
+  "pick_chat_hint": "Choisissez une discussion à gauche ou commencez-en une nouvelle.",
+  "activity_by_connection": "{name} (original)"
 }

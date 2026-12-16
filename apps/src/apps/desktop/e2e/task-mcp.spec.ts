@@ -1,0 +1,78 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const APP = 'http://127.0.0.1:4803'
+const line = (page: Page, account: string) => page.locator(`[data-task-mcp="${account}"]`)
+const toggle = (page: Page, account: string) => line(page, account).getByRole('switch')
+
+test('a connection is turned on as a Task MCP after picking what to read', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=connections`)
+  await expect(line(page, 'default_imap')).toContainText('2 open tasks')
+  await expect(toggle(page, 'default_linear')).toBeDisabled()
+
+  await toggle(page, 'default_notion').click()
+  const dialog = page.getByRole('dialog', { name: 'Use Notion as a Task MCP' })
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await dialog.getByLabel('Database links').fill('https://example.com/tasks')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('unreadable link')).toBeVisible()
+  await dialog.getByLabel('Database links').fill('https://app.notion.com/p/3809afa079ae80e18231f255763d2742')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(toggle(page, 'default_notion')).toBeChecked()
+  await expect(line(page, 'default_notion')).toContainText('3 open tasks')
+
+  await line(page, 'default_notion').getByRole('button', { name: 'Task MCP settings' }).click()
+  await expect(dialog.getByLabel('Database links')).toHaveValue(/3809afa079ae80e18231f255763d2742/)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await toggle(page, 'default_notion').click()
+  await expect(toggle(page, 'default_notion')).not.toBeChecked()
+})
+
+test('a service that is not supported points to a GitHub issue', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=connections`)
+  await expect(page.getByText('Notion · Slack · Mail · GitHub · Figma · Linear · Jira · Trello')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Open a GitHub issue' })).toHaveCount(1)
+  await page.getByRole('button', { name: 'Add MCP server' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add MCP server' })
+  await dialog.getByLabel('MCP server address').fill('https://mcp.acme.test/mcp')
+  await dialog.getByRole('button', { name: 'Connect' }).click()
+  await expect(page.getByText('This server cannot be used as a Task MCP yet.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Open a GitHub issue' })).toHaveCount(2)
+})
+
+test('what AI found unclear is settled from My turn', async ({ page }) => {
+  await page.goto(`${APP}/#/today`)
+  const today = page.frameLocator('[data-screen="today"] iframe')
+  const turn = today.getByTestId('my-turn')
+  await turn.getByTestId('my-turn-more').click()
+  const row = turn.locator('[data-turn="intake"]')
+  await expect(row).toContainText('Choose a date for the billing walkthrough')
+  await expect(row).toContainText('Is this a task?')
+  await row.click()
+  const dialog = today.getByRole('dialog', { name: 'Choose a date for the billing walkthrough' })
+  await expect(dialog).toContainText('Tuesday or Thursday both work on our side.')
+  await expect(dialog).toContainText('It offers dates but does not ask for an answer')
+  await dialog.getByRole('button', { name: 'Make it a task' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(row).toHaveCount(0)
+})
+
+test('the received list shows why, takes a change, and keeps the criteria', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=connections`)
+  await line(page, 'default_imap').getByRole('button', { name: '1 to check' }).click()
+  const list = page.getByRole('dialog', { name: 'Received from Personal' })
+  const quote = list.locator('[data-received]', { hasText: 'Review the revised quote' })
+  await expect(quote).toContainText('Task · Asks for a review by Friday')
+  await quote.getByRole('button', { name: 'Not a task' }).click()
+  await expect(quote).toContainText('Not a task · Your choice')
+  await list.locator('[data-received="unsure"]').getByRole('button', { name: 'Not a task' }).click()
+  await page.keyboard.press('Escape')
+  await expect(line(page, 'default_imap').getByRole('button', { name: 'Received' })).toBeVisible()
+
+  await line(page, 'default_imap').getByRole('button', { name: 'Task MCP settings' }).click()
+  const edit = page.getByRole('dialog', { name: 'Task MCP' })
+  await edit.getByLabel('What counts as a task').fill('Release notices are not tasks')
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await line(page, 'default_imap').getByRole('button', { name: 'Task MCP settings' }).click()
+  await expect(edit.getByLabel('What counts as a task')).toHaveValue('Release notices are not tasks')
+})

@@ -23,11 +23,12 @@ import {
 } from '@tting-os/ui'
 import { Cable, MoreHorizontal, Plus } from 'lucide-react'
 import { fixtureMode, openUrl } from '../../api'
-import type { AccountConnection, Cap, ConnectedAccount, ConnectionProvider, ConnectOutcome } from '../../api-types'
+import type { AccountConnection, Cap, ConnectedAccount, ConnectionProvider, ConnectOutcome, TaskMcp } from '../../api-types'
 import { tKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { ConnectDialog, type ConnectTarget, NameFields } from './ConnectDialog'
 import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
+import { TaskMcpLine, TaskMcpSection, TaskMcpUnsupported } from './TaskMcp'
 import { useSetter } from './useSettings'
 
 const MCP_URL_EXAMPLE = 'https://mcp.example.com/mcp'
@@ -39,6 +40,7 @@ export function ConnectionsPage() {
   const t = useT()
   const catalog = useLatest('accounts.catalog', {}, { scopes: ['accounts'] })
   const list = useLatest('accounts.list', {}, { scopes: ['accounts'] })
+  const tasks = useLatest('task_mcp.list', {}, { scopes: ['accounts', 'tasks'] })
   const settings = useSetter()
   const [target, setTarget] = React.useState<ConnectTarget | null>(null)
   const [custom, setCustom] = React.useState(false)
@@ -47,10 +49,11 @@ export function ConnectionsPage() {
   const [rename, setRename] = React.useState<AccountConnection | null>(null)
   const providers = catalog.data?.items ?? []
   const items = list.data?.items ?? []
-  const error = catalog.error ?? list.error
+  const error = catalog.error ?? list.error ?? tasks.error
   const reload = () => {
     catalog.reload()
     list.reload()
+    tasks.reload()
   }
 
   const handle = async (o: ConnectOutcome | undefined, p?: ConnectionProvider) => {
@@ -106,11 +109,15 @@ export function ConnectionsPage() {
             provider={providers.find((p) => p.id === c.provider)}
             onReconnect={() => void reconnect(c)}
             onRename={() => setRename(c)}
+            tasks={tasks.data?.items ?? []}
             onWrite={(a, on) => void setWrite(a, on)}
+            onTasks={tasks.reload}
             onRemove={() => setDel(c)}
           />
         ))}
       </SettingsSection>
+
+      <TaskMcpSection />
 
       <SettingsSection title={t('settings.connections.services')}>
         {providers.map((p) => (
@@ -176,16 +183,20 @@ export function ConnectionsPage() {
 function ConnectionRow({
   connection: c,
   provider: p,
+  tasks,
   onReconnect,
   onRename,
   onWrite,
+  onTasks,
   onRemove,
 }: {
   connection: AccountConnection
   provider: ConnectionProvider | undefined
+  tasks: TaskMcp[]
   onReconnect: () => void
   onRename: () => void
   onWrite: (a: ConnectedAccount, on: boolean) => void
+  onTasks: () => void
   onRemove: () => void
 }) {
   const t = useT()
@@ -209,6 +220,11 @@ function ConnectionRow({
           {c.accounts.map((a) => (
             <AccountLine key={a.name} account={a} disabled={stale} onWrite={(on) => onWrite(a, on)} />
           ))}
+          {c.accounts.map((a) => {
+            const row = tasks.find((x) => x.account === a.name)
+            return row && a.source ? <TaskMcpLine key={a.name} row={row} source={a.source} name={c.name} disabled={stale && !row.enabled} onChanged={onTasks} /> : null
+          })}
+          {c.provider === 'custom' ? <TaskMcpUnsupported /> : null}
         </div>
       }
     >

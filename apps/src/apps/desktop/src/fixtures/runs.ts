@@ -2,7 +2,7 @@
 import { emitLocal } from '../api'
 import type { LiveItem, LiveKind, LiveTask, PreviewComment, Run, TurnItem, TurnKind } from '../api-types'
 import { ANSWERING, APPROVALS, push, simulateReply } from './chat-data'
-import { connections } from './accounts'
+import { connections, toConfirm } from './accounts'
 import { requestsIn } from './app'
 import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, taskOf, TASKS, workspaceOf } from './data'
 import { sendFiles } from './files'
@@ -140,7 +140,7 @@ function liveWork(workspace: string | undefined): LiveItem[] {
   return items.sort((a, b) => b.at.localeCompare(a.at))
 }
 
-const TURN_ORDER: TurnKind[] = ['approval', 'question', 'result', 'finish', 'mail', 'reauth', 'request']
+const TURN_ORDER: TurnKind[] = ['approval', 'question', 'result', 'finish', 'mail', 'reauth', 'request', 'intake']
 
 /** 서버 `app.my_turn`: heading 과 같은 줄(liveRows)의 기다리는 것 + 끝낼지 묻는 할 일 · 메일 초안 · 다시 로그인 · 받은 요청 */
 function myTurn(workspace: string | undefined): TurnItem[] {
@@ -175,6 +175,8 @@ function myTurn(workspace: string | undefined): TurnItem[] {
     items.push({ kind: 'reauth', subject: `account:${c.key}:reauth`, title: c.name, task: null, detail: c.provider, at: null, route: { screen: 'settings', tab: 'connections' } })
   for (const t of requestsIn(workspace))
     items.push({ kind: 'request', subject: `request:${t.id}`, title: t.title, task: t.ref, detail: t.source, at: t.created_at, route: room(t.ref) })
+  for (const r of toConfirm())
+    items.push({ kind: 'intake', subject: `intake:${r.id}`, title: r.title, task: null, detail: r.source, from: r.from ?? undefined, at: r.at, route: { screen: 'settings', tab: 'connections' } })
   return items.sort((a, b) => TURN_ORDER.indexOf(a.kind) - TURN_ORDER.indexOf(b.kind) || (b.at ?? '').localeCompare(a.at ?? ''))
 }
 

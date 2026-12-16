@@ -163,5 +163,6 @@
   "chats_count": "{n, plural, one {# chat} other {# chats}}",
   "no_chats_desc": "Os chats sem vínculo com tarefa ficam aqui.",
   "pick_chat": "Escolha um chat",
-  "pick_chat_hint": "Escolha um chat à esquerda ou comece um novo."
+  "pick_chat_hint": "Escolha um chat à esquerda ou comece um novo.",
+  "activity_by_connection": "{name} (original)"
 }

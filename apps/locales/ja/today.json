@@ -70,5 +70,6 @@
   "setup_task_go": "書く",
   "setup_folder": "作業フォルダーを選ぶ",
   "setup_folder_desc": "AI がファイルやコードで作業するときに使うフォルダーです。プロジェクトが 1 つ作られます。",
-  "setup_folder_go": "フォルダーを選ぶ"
+  "setup_folder_go": "フォルダーを選ぶ",
+  "turn_intake": "タスクか確認"
 }

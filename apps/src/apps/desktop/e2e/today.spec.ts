@@ -17,7 +17,7 @@ test('My turn lists the same waiting work the heading does, plus mail, sign-in a
 
   // 다섯 줄 뒤는 더보기로 (heading 의 작업 목록과 같다)
   await expect(turn.locator('[data-turn]:not([data-turn="knowledge"])')).toHaveCount(5)
-  await expect(today(page).getByTestId('my-turn-more')).toHaveText('3 more')
+  await expect(today(page).getByTestId('my-turn-more')).toHaveText('4 more')
   await today(page).getByTestId('my-turn-more').click()
   await expect(turn.locator('[data-turn="reauth"]')).toContainText('Linear')
   await expect(turn.locator('[data-turn="request"]')).toContainText('Request · Slack')
