@@ -76,22 +76,16 @@ test('Automations holds what the Batch menu had: scheduled prompts, runs for man
   await expect(page.locator('[data-render-error]')).toHaveCount(0)
 })
 
-test('no heading tab is picked or left focused in Settings and Help', async ({ page }) => {
-  await page.goto(`${APP}/#/today`)
-  const task = tabs(page).filter({ hasText: 'Task' })
-  await task.focus()
-  await page.keyboard.press('Enter')
-  await expect(task).toBeChecked()
-  const focusInTabs = () => page.evaluate(() => !!document.activeElement?.closest('[role=radiogroup]'))
+test('Settings and Help have no heading tabs, and the tabs come back with the Task screen', async ({ page }) => {
+  await page.goto(`${APP}/#/tasks`)
   for (const [name, key] of [['Settings', 'Meta+,'], ['Help', 'Meta+/']] as const) {
-    await task.focus()
+    await expect(tabs(page)).toHaveCount(3)
     await page.keyboard.press(key)
     await expect(sidebar(page).getByRole('button', { name })).toHaveAttribute('aria-current', 'page')
-    await expect(tabs(page).and(page.locator('[aria-checked=true]'))).toHaveCount(0)
-    expect(await focusInTabs(), name).toBe(false)
+    await expect(tabs(page)).toHaveCount(0)
+    await page.getByTestId('nav-back').click()
   }
-  await task.click()
-  await expect(task).toBeChecked()
+  await expect(tabs(page).filter({ hasText: 'Task' })).toBeChecked()
 })
 
 test('Vaults says which issues give no knowledge, one word at a time', async ({ page }) => {

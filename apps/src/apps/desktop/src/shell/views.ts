@@ -1,17 +1,22 @@
-// heading 의 탭 셋(할 일을 보는 세 가지 보기)과 숫자 키로 가는 자리 넷. 오늘과 일반 대화는 탭이 아니라 사이드바 항목이다.
+// heading 의 탭(할 일을 보는 세 가지 보기)과 숫자 키로 가는 자리 넷. 탭마다 보일 화면을 `on` 에 적는다: 다른 메뉴에서는 나오지 않는다.
 import type { MsgKey } from '../i18n'
 import { go, type Route, type ScreenId } from './nav'
 
 export type ViewId = 'tasks' | 'chatting' | 'explorer'
 export type PlaceId = 'today' | ViewId
 
-export const VIEWS: { id: ViewId; label: MsgKey }[] = [
-  { id: 'tasks', label: 'shell.nav_tasks' },
-  { id: 'chatting', label: 'shell.view_chatting' },
-  { id: 'explorer', label: 'shell.view_explorer' },
+const TASK_SCREENS: readonly ScreenId[] = ['tasks', 'rooms', 'explorer']
+
+export const VIEWS: { id: ViewId; label: MsgKey; on: readonly ScreenId[] }[] = [
+  { id: 'tasks', label: 'shell.nav_tasks', on: TASK_SCREENS },
+  { id: 'chatting', label: 'shell.view_chatting', on: TASK_SCREENS },
+  { id: 'explorer', label: 'shell.view_explorer', on: TASK_SCREENS },
 ]
 
-export const PLACES: { id: PlaceId; label: MsgKey; key: string }[] = [{ id: 'today' as const, label: 'shell.nav_today' as const }, ...VIEWS].map((p, i) => ({ ...p, key: String(i + 1) }))
+/** 이 화면의 heading 에 보일 탭 */
+export const viewsOn = (screen: ScreenId) => VIEWS.filter((v) => v.on.includes(screen))
+
+export const PLACES: { id: PlaceId; label: MsgKey; key: string }[] = [{ id: 'today' as const, label: 'shell.nav_today' as const }, ...VIEWS].map(({ id, label }, i) => ({ id, label, key: String(i + 1) }))
 
 /** Explorer 탭을 누르면 여는 폴더 화면 */
 export const EXPLORER_HOME: Route = { screen: 'explorer' }

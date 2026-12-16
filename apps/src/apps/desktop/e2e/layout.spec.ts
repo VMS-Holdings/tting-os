@@ -12,7 +12,6 @@ test('the side navigation and the heading stay on every screen, Settings include
   for (const hash of ['today', 'tasks', 'rooms', 'chats', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'help', 'settings']) {
     await open(page, hash)
     await expect(sidebar(page), hash).toBeVisible()
-    await expect(tabs(page), hash).toHaveText(['Task', 'Chatting', 'Explorer'])
     await expect(page.locator('[data-render-error]')).toHaveCount(0)
   }
   const box = await sidebar(page).boundingBox()
@@ -25,7 +24,7 @@ test('Today is the first sidebar item, above Explorer, and the app opens on it',
   await page.goto(`${APP}/`)
   await expect(page.locator('[data-screen="today"]')).toBeVisible()
   await expect(side(page, 'today')).toHaveAttribute('aria-current', 'page')
-  await expect(tabs(page).and(page.locator('[aria-checked=true]'))).toHaveCount(0)
+  await expect(tabs(page)).toHaveCount(0)
   const y = async (testid: string) => (await page.getByTestId(testid).boundingBox())!.y
   expect(await y('nav-today')).toBeLessThan(await y('nav-explorer'))
   expect(await y('nav-graph')).toBeLessThan(await y('nav-extensions'))
@@ -38,13 +37,18 @@ test('Today is the first sidebar item, above Explorer, and the app opens on it',
   await expect(page).toHaveURL(/#\/today$/)
 })
 
-test('a tab is picked only on its own screen', async ({ page }) => {
+test('the three tabs show only on the Task screens, where the Task item stays lit', async ({ page }) => {
   const picked = { tasks: 'Task', rooms: 'Chatting', explorer: 'Explorer' } as Record<string, string>
   for (const hash of ['today', 'tasks', 'rooms', 'chats', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'plugin?key=hello', 'help', 'settings']) {
     await open(page, hash)
-    const on = tabs(page).and(page.locator('[aria-checked=true]'))
-    if (picked[hash]) await expect(on, hash).toHaveText([picked[hash]])
-    else await expect(on, hash).toHaveCount(0)
+    await expect(page.getByTestId('nav-back')).toBeVisible()
+    if (!picked[hash]) {
+      await expect(tabs(page), hash).toHaveCount(0)
+      continue
+    }
+    await expect(tabs(page), hash).toHaveText(['Task', 'Chatting', 'Explorer'])
+    await expect(tabs(page).and(page.locator('[aria-checked=true]')), hash).toHaveText([picked[hash]])
+    await expect(side(page, 'tasks'), hash).toHaveAttribute('aria-current', 'page')
   }
 })
 
@@ -52,11 +56,13 @@ test('the Explorer tab always opens the folder screen, not the last sidebar scre
   await open(page, 'explorer?key=FP-acme-web')
   await side(page, 'mail').click()
   await expect(page).toHaveURL(/#\/mail$/)
+  await side(page, 'tasks').click()
   await tab(page, 'Explorer').click()
   await expect(page).toHaveURL(/#\/explorer\?key=FP-acme-web$/)
   await tab(page, 'Explorer').click()
   await expect(page).toHaveURL(/#\/explorer$/)
   await side(page, 'plugins').click()
+  await side(page, 'tasks').click()
   await tab(page, 'Explorer').click()
   await expect(page).toHaveURL(/#\/explorer$/)
 })
@@ -71,7 +77,7 @@ test('1 to 4 go to Today, Task, Chatting and Explorer', async ({ page }) => {
   await expect(side(page, 'today')).toHaveAttribute('aria-current', 'page')
 })
 
-test('Task is one screen: the tab and the sidebar item both light up, Explorer does not', async ({ page }) => {
+test('Task is one menu: the sidebar item stays lit while the tabs switch between its three views', async ({ page }) => {
   await open(page, 'today')
   await sidebar(page).getByRole('button', { name: 'Task' }).click()
   await expect(page).toHaveURL(/#\/tasks$/)
@@ -87,9 +93,10 @@ test('Task is one screen: the tab and the sidebar item both light up, Explorer d
   await tab(page, 'Explorer').click()
   await expect(page).toHaveURL(/#\/explorer$/)
   await expect(tab(page, 'Explorer')).toBeChecked()
+  await expect(side(page, 'tasks')).toHaveAttribute('aria-current', 'page')
   await side(page, 'mail').click()
   await expect(page).toHaveURL(/#\/mail$/)
-  await expect(tab(page, 'Explorer')).not.toBeChecked()
+  await expect(tabs(page)).toHaveCount(0)
   await expect(side(page, 'mail')).toHaveAttribute('aria-current', 'page')
 })
 
@@ -146,7 +153,7 @@ test('Settings opens inside the frame and Escape goes back', async ({ page }) =>
   await page.keyboard.press('Meta+,')
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
   await expect(sidebar(page).getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
-  await expect(tab(page, 'Task')).not.toBeChecked()
+  await expect(tabs(page)).toHaveCount(0)
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Models' }).click()
   await expect(page).toHaveURL(/#\/settings\?tab=models/)
   await page.keyboard.press('Escape')
@@ -156,7 +163,7 @@ test('Settings opens inside the frame and Escape goes back', async ({ page }) =>
 test('back and forward walk the history from the heading and the keyboard', async ({ page }) => {
   await open(page, 'today')
   await expect(page.getByTestId('nav-back')).toBeDisabled()
-  await tab(page, 'Task').click()
+  await side(page, 'tasks').click()
   await tab(page, 'Chatting').click()
   await page.getByTestId('nav-back').click()
   await expect(page).toHaveURL(/#\/tasks$/)
@@ -193,6 +200,7 @@ test('switching the workspace changes tasks, chats and today together', async ({
   await expect(page.frameLocator('[data-screen="today"] iframe').getByTestId('today-todo')).toContainText('No tasks for today')
   await page.getByTestId('workspace-picker').click()
   await page.getByRole('menuitemradio', { name: 'acme' }).click()
+  await side(page, 'tasks').click()
   await tab(page, 'Chatting').click()
   await expect(page.getByText('3 rooms')).toBeVisible()
   await side(page, 'chats').click()

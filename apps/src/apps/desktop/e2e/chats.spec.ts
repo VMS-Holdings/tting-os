@@ -17,7 +17,7 @@ test('Free chats sits right under Task in the sidebar and belongs to no tab', as
   await side(page, 'chats').click()
   await expect(page).toHaveURL(/#\/chats$/)
   await expect(side(page, 'chats')).toHaveAttribute('aria-current', 'page')
-  await expect(tabs(page).and(page.locator('[aria-checked=true]'))).toHaveCount(0)
+  await expect(tabs(page)).toHaveCount(0)
   await expect(chats(page).locator('[data-screen-head]')).toContainText('Free chats')
   await expect(chats(page).locator('[data-screen-head]')).toContainText('3 chats')
 })
@@ -52,7 +52,8 @@ test('New chat starts a chat on the Free chats screen and it stays in that list'
   await box.fill('What is the UTC cutoff?')
   await box.press('Enter')
   await expect(list(page, 'chats').locator('.bg-selected')).toHaveText(/What is the UTC cutoff\?/)
-  await page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio', { name: 'Chatting', exact: true }).click()
+  await side(page, 'tasks').click()
+  await tabs(page).filter({ hasText: 'Chatting' }).click()
   await expect(list(page, 'rooms').getByText('What is the UTC cutoff?')).toHaveCount(0)
 })
 

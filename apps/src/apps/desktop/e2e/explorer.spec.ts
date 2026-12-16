@@ -8,7 +8,7 @@ const crumbs = (page: Page) => screen(page).getByRole('navigation', { name: 'Pat
 const tab = (page: Page, name: string) => page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio', { name, exact: true })
 
 test('Explorer holds tasks only: project folders, my folders, the archive and task files', async ({ page }) => {
-  await open(page, 'today')
+  await open(page, 'tasks')
   await tab(page, 'Explorer').click()
   await expect(page).toHaveURL(/#\/explorer$/)
   await expect(crumbs(page).getByRole('button')).toHaveText(['acme'])
