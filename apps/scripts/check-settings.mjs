@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url'
 const apps = fileURLToPath(new URL('..', import.meta.url))
 const rust = readFileSync(join(apps, 'src/modules/settings/src/lib.rs'), 'utf8')
 const editable = [...rust.matchAll(/Editable::new\(\s*"([^"]+)"/g)].map((m) => m[1])
-const secrets = [...(rust.match(/SETTABLE_SECRETS[^=]*=\s*&\[([\s\S]*?)\];/)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1])
 
 let ui = ''
 function walk(d) {
@@ -21,14 +20,8 @@ walk(join(apps, 'src/apps/desktop/src/screens'))
 
 const missing = []
 for (const path of editable) if (!ui.includes(`'${path}'`)) missing.push(`setting ${path}`)
-for (const key of secrets) {
-  const [kind, id] = key.split('/')
-  // providers/<id>/api_key 는 AgentsPage 의 PROVIDERS 목록으로 그린다
-  const shown = ui.includes(`'${key}'`) || (kind === 'providers' && ui.includes(`id: '${id}'`))
-  if (!shown) missing.push(`secret ${key}`)
-}
 if (missing.length) {
   for (const m of missing) console.error(`error 화면에 없음: ${m}`)
   process.exit(1)
 }
-console.log(`settings:check ok — ${editable.length} settings, ${secrets.length} secrets`)
+console.log(`settings:check ok — ${editable.length} settings`)

@@ -15,6 +15,7 @@ use tting_os_chat::{Accounts, Home, Out, Runner};
 use tting_os_chat::{AuthOutcome, Authorizer, engine_with, store};
 use tting_os_config::Config;
 use tting_os_mcp::{ToolCtx, ToolRegistry};
+use tting_os_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
 use tting_os_server_kit::ServerEvent;
 use tting_os_testkit::{TestCtx, repo_root};
 
@@ -75,6 +76,7 @@ impl Authorizer for FakeAuth {
     }
 }
 
+/// 메모리 키체인. 값은 `security -i` 의 표준 입력(16진수)으로 온다.
 #[derive(Default)]
 struct Kc(Mutex<BTreeMap<String, String>>);
 
@@ -84,25 +86,27 @@ impl Runner for Kc {
         &self,
         bin: &str,
         args: &[String],
-        _s: Option<&str>,
+        stdin: Option<&str>,
         _t: Duration,
     ) -> AppResult<Out> {
-        assert_eq!(bin, "security", "전환은 security 만 부른다");
-        let svc = flag(args, "-s").unwrap();
         let mut m = self.0.lock().unwrap();
         let ok = |s: String| Out {
             ok: true,
             stdout: s,
             stderr: String::new(),
         };
-        Ok(match args[0].as_str() {
-            "find-generic-password" => match m.get(&svc) {
+        Ok(match (bin, args[0].as_str()) {
+            ("security", "find-generic-password") => match m.get(&flag(args, "-s").unwrap()) {
                 Some(v) if args.iter().any(|a| a == "-w") => ok(format!("{v}\n")),
                 Some(_) => ok("\"acct\"<blob>=\"t\"".into()),
                 None => Out::default(),
             },
-            "add-generic-password" => {
-                m.insert(svc, flag(args, "-w").unwrap());
+            ("security", "-i") => {
+                let parts: Vec<&str> = stdin.unwrap().split('"').collect();
+                let hex = parts[5].as_bytes().chunks(2);
+                let bytes = hex.map(|c| u8::from_str_radix(std::str::from_utf8(c).unwrap(), 16));
+                let text = String::from_utf8(bytes.map(Result::unwrap).collect()).unwrap();
+                m.insert(parts[3].into(), text);
                 ok(String::new())
             }
             _ => ok(String::new()),
@@ -136,7 +140,11 @@ async fn authorize_reconnects(tmp: &Path) {
     let ctx = t.ctx.clone();
     let pool = ctx.app_sqlite().unwrap();
     let auth = fake_auth();
-    let eng = engine_with(&ctx, Accounts::live(), auth.clone());
+    let eng = engine_with(
+        &ctx,
+        Accounts::live_in(tmp, ctx.secrets.clone()),
+        auth.clone(),
+    );
     set_env(
         "TTING_OS_CLAUDE_BIN",
         repo_root()
@@ -242,34 +250,33 @@ async fn account_switch_resumes(tmp: &Path) {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, v.to_string()).unwrap();
     };
+    let login = |token: &str| json!({"claudeAiOauth": {"accessToken": token}}).to_string();
     w(
         home.claude_json(),
-        json!({"oauthAccount": {"accountUuid": "ua"}}),
-    );
-    w(
-        home.claude_auth().join("a.json"),
-        json!({"oauthAccount": {"accountUuid": "ua"}}),
-    );
-    w(
-        home.claude_auth().join("b.json"),
-        json!({"oauthAccount": {"accountUuid": "ub"}}),
+        json!({"oauthAccount": {"accountUuid": "ua", "emailAddress": "a@x.com"}}),
     );
     let kc = Arc::new(Kc::default());
-    {
-        let mut m = kc.0.lock().unwrap();
-        m.insert("Claude Code-credentials".into(), "ta".into());
-        m.insert("Claude Code-credentials@a".into(), "ta".into());
-        m.insert("Claude Code-credentials@b".into(), "tb".into());
-    }
+    kc.0.lock()
+        .unwrap()
+        .insert("Claude Code-credentials".into(), login("ta"));
+    let secrets = Arc::new(MemoryStore::default());
+    let kept = json!({
+        "who": {"id": "b", "email": "b@x.com", "org": null}, "login": login("tb"),
+        "profile": {"accountUuid": "ub", "emailAddress": "b@x.com"},
+    });
+    secrets
+        .set(
+            &SecretKey::parse("agents/claude/b").unwrap(),
+            SecretString::new(kept.to_string()),
+        )
+        .await
+        .unwrap();
     let t = TestCtx::sqlite("{}").await;
     let ctx = t.ctx.clone();
     let pool = ctx.app_sqlite().unwrap();
     let eng = engine_with(
         &ctx,
-        Accounts {
-            home: home.clone(),
-            runner: kc.clone(),
-        },
+        Accounts::new(home.clone(), kc.clone(), secrets),
         fake_auth(),
     );
     let _ = std::fs::remove_file(&go); // 첫 프로세스는 result 앞에서 멈춘다
@@ -294,7 +301,7 @@ async fn account_switch_resumes(tmp: &Path) {
         .unwrap();
     assert_eq!(out["held"], json!([s2.id.clone()]));
     assert_eq!(out["resumed"], json!([s2.id.clone()]));
-    assert_eq!(kc.0.lock().unwrap()["Claude Code-credentials"], "tb");
+    assert_eq!(kc.0.lock().unwrap()["Claude Code-credentials"], login("tb"));
     next_chat(&mut rx, &s2.id, "done", 15)
         .await
         .expect("이어 간 턴");
@@ -303,6 +310,5 @@ async fn account_switch_resumes(tmp: &Path) {
     let msgs = store::messages(pool, &s2.id, None, 50).await.unwrap();
     assert!(msgs.iter().any(|m| m.meta["auto"] == "account_switch"
         && m.text.as_deref().unwrap_or("").contains("Account switch")));
-    assert!(!home.marker().exists());
     eng.stop(&s2.id);
 }

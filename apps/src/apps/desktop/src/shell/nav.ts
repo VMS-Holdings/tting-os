@@ -175,6 +175,7 @@ const MOVED_SETTINGS: Record<string, Route> = {
   plugins: { screen: 'plugins' },
   marketplace: { screen: 'market' },
   batch: { screen: 'trigger', tab: 'scheduler' },
+  agents: { screen: 'settings', tab: 'models' },
 }
 
 /** 대화 탭에는 할 일 방만 있다: 할 일 없이 대화만 가리키는 옛 주소 · 옛 알림(`#/rooms?session=`)은 일반 대화 화면으로 */

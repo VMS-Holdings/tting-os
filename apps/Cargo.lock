@@ -6627,6 +6627,7 @@ dependencies = [
  "tting-os-platform",
  "tting-os-runtime",
  "tting-os-scrub",
+ "tting-os-secrets",
  "tting-os-server-kit",
  "tting-os-skills",
  "tting-os-testkit",

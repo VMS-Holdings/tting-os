@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Provider } from '../api-types'
 import { modelReady, titleOf } from './new-task'
 
-const provider = (id: string, over: Partial<Provider> = {}): Provider => ({ id, accounts: [], primary: null, usage: null, installed: true, ...over })
+const provider = (id: string, over: Partial<Provider> = {}): Provider => ({ id, accounts: [], primary: null, usage: null, installed: true, switchable: true, ...over })
 
 describe('떠 있는 새 할 일 입력', () => {
   it('제목은 첫 줄이다 (빈 줄은 건너뛴다)', () => {

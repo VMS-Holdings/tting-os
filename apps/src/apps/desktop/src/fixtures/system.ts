@@ -40,7 +40,6 @@ const SETTINGS: SettingsView = {
   tting: { api_url: 'https://api.tting.ai', mcp_url: 'https://mcp.tting.ai/mcp', cloud_runs: true },
   autostart: true,
   ports: { app: 7990, memory: 7991 },
-  providers: { anthropic: { mode: 'cli' } },
   plugins: { repo: 'VMS-Holdings/tting-os-plugin', channel: 'stable', auto_update: true },
   notifications: {
     approval: { app: true, os: true },
@@ -54,8 +53,6 @@ const SETTINGS: SettingsView = {
   },
   shortcuts: { quick_chat: 'Alt+Space', quick_chat_default: 'Alt+Space' },
   knowledge: { skip_issues: ['atlas'] },
-  secrets: [{ key: 'providers/anthropic/api_key', kind: 'api_key', set: true }],
-  keyring_available: true,
   version: '0.1.0',
   platform: 'macos-arm64',
 }

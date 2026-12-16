@@ -13,7 +13,6 @@ pub struct Config {
     pub tting: TtingSettings,
     pub workspaces: Vec<WorkspaceConfig>,
     pub plugins: PluginSettings,
-    pub providers: BTreeMap<String, ProviderConfig>,
     pub ports: PortSettings,
     pub autostart: Option<bool>,
     pub telemetry: TelemetrySettings,
@@ -518,20 +517,6 @@ impl Default for PluginSettings {
             github_token_secret_ref: None,
             sections: BTreeMap::new(),
         }
-    }
-}
-
-/// 모델 제공자. API 키는 키 저장소 `providers/<id>/api_key`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ProviderConfig {
-    /// `api_key` | `cli_login` | `tting_gateway` | `off`
-    pub mode: String,
-}
-
-impl Default for ProviderConfig {
-    fn default() -> Self {
-        Self { mode: "off".into() }
     }
 }
 

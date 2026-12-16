@@ -13,6 +13,7 @@ use tting_os_chat::testing::{providers_view, spawn_usage};
 use tting_os_chat::{Accounts, AuthOutcome, Authorizer, Home, Out, PollPlan, Runner};
 use tting_os_chat::{UsageCache, UsagePoller, engine_with};
 use tting_os_config::Config;
+use tting_os_secrets::MemoryStore;
 use tting_os_testkit::TestCtx;
 
 const CLAUDE_OUT: &str = "\
@@ -89,6 +90,9 @@ impl Runner for Cli {
         _stdin: Option<&str>,
         _t: Duration,
     ) -> AppResult<Out> {
+        if args.first().is_some_and(|a| a == "login") {
+            return Ok(Out::default());
+        }
         let line = format!("{bin} {}", args.join(" "));
         self.calls.lock().unwrap().push(line.clone());
         let now = self.active.fetch_add(1, Ordering::SeqCst) + 1;
@@ -120,10 +124,11 @@ struct Kit {
 fn kit(bins: &[&'static str]) -> Kit {
     let tmp = tempfile::tempdir().unwrap();
     let cli = Cli::new(bins);
-    let acc = Accounts {
-        home: Home::new(tmp.path().join("home")),
-        runner: cli.clone(),
-    };
+    let acc = Accounts::new(
+        Home::new(tmp.path().join("home")),
+        cli.clone(),
+        Arc::new(MemoryStore::default()),
+    );
     let cache_file = tmp.path().join("data/agent-usage.json");
     let cache = UsageCache {
         path: cache_file.clone(),
@@ -315,10 +320,11 @@ async fn turn_and_run_endings_on_the_event_bus_ask_for_a_read() {
     let ctx = t.ctx.clone();
     let tmp = tempfile::tempdir().unwrap();
     let cli = Cli::taking(&["claude"], Duration::ZERO);
-    let acc = Accounts {
-        home: Home::new(tmp.path().join("home")),
-        runner: cli.clone(),
-    };
+    let acc = Accounts::new(
+        Home::new(tmp.path().join("home")),
+        cli.clone(),
+        Arc::new(MemoryStore::default()),
+    );
     engine_with(&ctx, acc, Arc::new(NoAuth));
     let mut rx = ctx.events.subscribe();
     let plan = PollPlan {
