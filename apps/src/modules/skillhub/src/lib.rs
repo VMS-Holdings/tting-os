@@ -1,0 +1,711 @@
+//! 「스킬」 화면: 코딩 에이전트(Claude · Antigravity · Codex · Grok)의 스킬 · MCP 서버 · 사용 기록과 보관함.
+//!
+//! 에이전트 폴더에 쓰는 일(저장 · 넣기 · 빼기 · 지우기)과 모델 평가는 화면에서 사람이 누를 때만 한다.
+
+mod folder;
+mod inventory;
+mod library;
+mod lint;
+mod providers;
+mod review;
+mod schema;
+mod usage;
+mod view;
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use futures::FutureExt;
+use futures::future::{BoxFuture, Shared};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tting_os_base::text::clip;
+use tting_os_base::time::today_kst;
+use tting_os_base::{AppError, AppResult};
+use tting_os_model::{JsonModel, LiveModel, ModelCall};
+use tting_os_runtime::Ctx;
+use tting_os_server_kit::{NoArgs, Rpc, require_screen};
+
+pub use providers::{AGENT_HOME_ENV, Homes, Provider};
+
+use folder::Info;
+use providers::{McpEntry, PROVIDERS};
+use usage::{Kind, Total};
+use view::{
+    LIBRARY_KEY, LibraryOut, LibraryRow, McpDetail, McpOut, Overview, ProviderOut, Saved, ScanOut,
+    SkillDetail, SkillOut, SkillRow,
+};
+
+const SCOPE: &str = "skillhub";
+const RESCAN_AFTER: chrono::Duration = chrono::Duration::minutes(10);
+const REVIEW_TIMEOUT: Duration = Duration::from_secs(180);
+const DETAIL_TEXT_CHARS: usize = 40_000;
+const DETAIL_FILES: usize = 200;
+const USAGE_LOGS: &str = "logs";
+const USAGE_NONE: &str = "none";
+
+#[derive(Clone, Copy, Default)]
+struct ScanState {
+    running: bool,
+    finished: Option<DateTime<Utc>>,
+    /// 마지막으로 읽을 때 있던 기록 파일 수.
+    files: Option<usize>,
+}
+
+/// 바깥에 닿는 것. 시험은 임시 폴더 · 가짜 모델 · 열지 않는 폴더 열기를 넣는다.
+pub struct Outside {
+    pub homes: Homes,
+    pub model: Arc<dyn JsonModel>,
+    pub reveal: Arc<dyn Fn(&Path) -> AppResult<()> + Send + Sync>,
+}
+
+/// 여러 요청이 함께 기다리는 평가 한 번. 오류는 기다리는 쪽마다 다시 만들어 준다.
+type ReviewJob = Shared<BoxFuture<'static, Result<review::Review, Arc<AppError>>>>;
+
+pub struct Hub {
+    ctx: Arc<Ctx>,
+    out: Outside,
+    cache: Arc<folder::Cache>,
+    scan: Mutex<ScanState>,
+    reviews: Mutex<HashMap<String, ReviewJob>>,
+}
+
+static HUBS: OnceLock<Mutex<Vec<(usize, Arc<Hub>)>>> = OnceLock::new();
+
+pub fn hub(ctx: &Arc<Ctx>) -> Arc<Hub> {
+    let live = Outside {
+        homes: Homes::from_env(),
+        model: Arc::new(LiveModel),
+        reveal: Arc::new(tting_os_platform::reveal_in_file_manager),
+    };
+    hub_with(ctx, live)
+}
+
+/// 바깥에 닿는 것을 정해 만든다. 이미 있으면 그것을 돌려준다.
+pub fn hub_with(ctx: &Arc<Ctx>, out: Outside) -> Arc<Hub> {
+    let key = Arc::as_ptr(ctx) as usize;
+    let mut all = HUBS
+        .get_or_init(Default::default)
+        .lock()
+        .expect("skillhub lock");
+    if let Some((_, h)) = all.iter().find(|(k, _)| *k == key) {
+        return h.clone();
+    }
+    let h = Arc::new(Hub {
+        ctx: ctx.clone(),
+        out,
+        cache: Arc::default(),
+        scan: Mutex::default(),
+        reviews: Mutex::default(),
+    });
+    all.push((key, h.clone()));
+    h
+}
+
+/// 스킬 키가 가리키는 폴더. 경로는 지금 읽은 목록에서만 나온다.
+struct Located {
+    folder: String,
+    dir: PathBuf,
+    info: Arc<Info>,
+}
+
+/// 끝난 평가를 진행 표에서 뺀다. 평가가 도중에 죽어도 빠진다.
+struct ReviewSlot {
+    hub: Arc<Hub>,
+    key: String,
+}
+
+impl Drop for ReviewSlot {
+    fn drop(&mut self) {
+        let mut running = self.hub.reviews.lock().expect("skillhub reviews lock");
+        running.remove(&self.key);
+    }
+}
+
+fn same_error(e: &AppError) -> AppError {
+    let text = e.text().to_string();
+    let copy = match e {
+        AppError::Invalid(_) => AppError::invalid(text),
+        AppError::NotFound(_) => AppError::not_found(text),
+        AppError::Conflict(_) => AppError::conflict(text),
+        AppError::Forbidden(_) => AppError::forbidden(text),
+        AppError::Unavailable(_) => AppError::unavailable(text),
+        AppError::Internal(_) => AppError::internal(text),
+    };
+    match e.key() {
+        Some(key) => copy.with_key(key, e.vars().clone()),
+        None => copy,
+    }
+}
+
+/// 폴더와 설정 파일에서 읽은 것 한 벌.
+struct Snapshot {
+    providers: Vec<ProviderOut>,
+    skills: Vec<SkillRow>,
+    mcp: Vec<McpEntry>,
+    lifetime: BTreeMap<String, (i64, Option<DateTime<Utc>>)>,
+    library: Vec<LibraryRow>,
+}
+
+impl Snapshot {
+    fn take(homes: &Homes, cache: &folder::Cache, library_dir: &std::path::Path) -> Self {
+        let providers = PROVIDERS
+            .into_iter()
+            .map(|p| {
+                let agent = p.agent();
+                let installed = agent.installed(homes);
+                let write_root = agent.user_roots(homes).into_iter().next();
+                ProviderOut {
+                    id: p,
+                    installed,
+                    skills_dir: write_root
+                        .filter(|_| installed)
+                        .map(|r| homes.display(&r.dir)),
+                    usage: if agent.logs().is_some() {
+                        USAGE_LOGS
+                    } else {
+                        USAGE_NONE
+                    },
+                    token_usage: agent.token_usage(),
+                }
+            })
+            .collect::<Vec<_>>();
+        let library: Vec<LibraryRow> = library::list(library_dir)
+            .into_iter()
+            .map(|entry| {
+                let info = cache.info(&entry.dir);
+                let installs = providers
+                    .iter()
+                    .map(|p| {
+                        let roots = p.id.agent().user_roots(homes);
+                        let state = if p.installed {
+                            library::state(info.hash(), &roots, &entry.name, |dir| {
+                                cache.info(dir).hash().map(str::to_string)
+                            })
+                        } else {
+                            library::InstallState::Unavailable
+                        };
+                        (p.id, state)
+                    })
+                    .collect();
+                LibraryRow {
+                    entry,
+                    info,
+                    installs,
+                }
+            })
+            .collect();
+        let skills = inventory::skills(homes)
+            .into_iter()
+            .map(|found| {
+                let info = cache.info(&found.dir);
+                let folder = found.dir.file_name().map(|n| n.to_string_lossy());
+                let kept = library
+                    .iter()
+                    .find(|l| Some(l.entry.name.as_str()) == folder.as_deref());
+                let saved = kept.map(|l| match (info.hash(), l.info.hash()) {
+                    (Some(a), Some(b)) if a == b => Saved::Same,
+                    _ => Saved::Differs,
+                });
+                SkillRow { found, info, saved }
+            })
+            .collect();
+        let claude = Provider::Claude.agent().installed(homes);
+        Self {
+            providers,
+            skills,
+            mcp: inventory::mcp(homes),
+            lifetime: if claude {
+                providers::lifetime_counters(homes)
+            } else {
+                BTreeMap::new()
+            },
+            library,
+        }
+    }
+
+    fn installed(&self, p: Provider) -> bool {
+        self.providers.iter().any(|x| x.id == p && x.installed)
+    }
+}
+
+struct Rows {
+    snapshot: Snapshot,
+    skills: Vec<SkillOut>,
+    mcp: Vec<McpOut>,
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> AppResult<T> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(AppError::internal)
+}
+
+fn parse_key(key: &str) -> AppResult<(Provider, &str)> {
+    key.split_once(':')
+        .and_then(|(p, id)| Some((Provider::parse(p)?, id)))
+        .filter(|(_, id)| !id.is_empty())
+        .ok_or_else(|| AppError::invalid(format!("bad skillhub key: {key}")))
+}
+
+impl Hub {
+    fn library_dir(&self) -> PathBuf {
+        self.ctx.paths.skill_library_dir()
+    }
+
+    async fn snapshot(&self) -> AppResult<Snapshot> {
+        let (homes, cache, dir) = (
+            self.out.homes.clone(),
+            self.cache.clone(),
+            self.library_dir(),
+        );
+        blocking(move || Snapshot::take(&homes, &cache, &dir)).await
+    }
+
+    async fn rows(&self) -> AppResult<Rows> {
+        let snapshot = self.snapshot().await?;
+        let from = view::recent_from(today_kst());
+        let (totals, shown) = self
+            .ctx
+            .app_sqlite()?
+            .read(move |c| Ok((usage::totals(c, from)?, usage::shown_names(c)?)))
+            .await?;
+        let totals: Vec<Total> = totals
+            .into_iter()
+            .filter(|t| snapshot.installed(t.provider))
+            .collect();
+        let skills = view::skills(
+            &self.out.homes,
+            &snapshot.skills,
+            &totals,
+            &snapshot.lifetime,
+        );
+        let mcp = view::mcp(&snapshot.mcp, &totals, &shown);
+        Ok(Rows {
+            snapshot,
+            skills,
+            mcp,
+        })
+    }
+
+    /// 한 번에 하나만 돈다. `force` 가 아니면 마지막으로 읽은 지 오래됐을 때만 시작한다.
+    /// 돌려주는 값은 시작을 정한 그 순간의 상태다: 방금 시작했으면 `running` 이다.
+    fn start_scan(self: &Arc<Self>, force: bool) -> ScanState {
+        let state = {
+            let mut s = self.scan.lock().expect("skillhub scan lock");
+            let stale = s.finished.is_none_or(|t| Utc::now() - t > RESCAN_AFTER);
+            if s.running || !(force || stale) {
+                return *s;
+            }
+            s.running = true;
+            *s
+        };
+        let hub = self.clone();
+        tokio::spawn(async move {
+            let started = std::time::Instant::now();
+            let done = match hub.ctx.app_sqlite() {
+                Ok(db) => usage::scan(db, &hub.out.homes).await,
+                Err(e) => Err(e),
+            };
+            let ms = started.elapsed().as_millis() as u64;
+            match &done {
+                Ok(n) => {
+                    tracing::debug!(files = n.files, bytes = n.bytes, ms, "usage scan finished")
+                }
+                Err(e) => tracing::warn!(error = %e, "usage scan failed"),
+            }
+            {
+                let mut s = hub.scan.lock().expect("skillhub scan lock");
+                s.running = false;
+                s.finished = Some(Utc::now());
+                s.files = done.ok().map(|n| n.files).or(s.files);
+            }
+            hub.ctx.events.changed(SCOPE);
+        });
+        state
+    }
+
+    /// 이 프로세스가 아직 읽지 않았으면 지난번까지 읽어 둔 파일 수를 보인다.
+    async fn scan_out(&self, s: ScanState) -> AppResult<ScanOut> {
+        let known = self.ctx.app_sqlite()?.read(usage::file_count).await?;
+        Ok(ScanOut {
+            running: s.running,
+            scanned_at: s.finished,
+            files: s.files.map_or(known, |n| n as i64),
+        })
+    }
+
+    pub async fn overview(self: &Arc<Self>) -> AppResult<Overview> {
+        let rows = self.rows().await?;
+        let scan = self.start_scan(false);
+        Ok(Overview {
+            providers: rows.snapshot.providers,
+            skills: rows.skills,
+            mcp: rows.mcp,
+            library: rows
+                .snapshot
+                .library
+                .iter()
+                .map(view::library_out)
+                .collect(),
+            scan: self.scan_out(scan).await?,
+        })
+    }
+
+    pub async fn rescan(self: &Arc<Self>) -> AppResult<ScanOut> {
+        let scan = self.start_scan(true);
+        self.scan_out(scan).await
+    }
+
+    async fn days(
+        &self,
+        provider: Provider,
+        kind: Kind,
+        names: Vec<String>,
+    ) -> AppResult<Vec<view::DayOut>> {
+        let today = today_kst();
+        let from = view::recent_from(today);
+        let seen = self
+            .ctx
+            .app_sqlite()?
+            .read(move |c| usage::days(c, provider, kind, &names, from))
+            .await?;
+        Ok(view::days(today, &seen))
+    }
+
+    pub async fn skill(&self, key: &str) -> AppResult<SkillDetail> {
+        let rows = self.rows().await?;
+        let missing = || AppError::not_found(format!("skill {key}"));
+        let (skill, info) = match key
+            .strip_prefix(LIBRARY_KEY)
+            .and_then(|k| k.strip_prefix(':'))
+        {
+            Some(name) => {
+                library::check_name(name)?;
+                let lib = &rows.snapshot.library;
+                let row = lib
+                    .iter()
+                    .find(|l| l.entry.name == name)
+                    .ok_or_else(missing)?;
+                (
+                    view::library_skill(&self.out.homes, row),
+                    Some(row.info.clone()),
+                )
+            }
+            None => {
+                parse_key(key)?;
+                let skill = rows
+                    .skills
+                    .into_iter()
+                    .find(|s| s.key == key)
+                    .ok_or_else(missing)?;
+                let found = rows.snapshot.skills.iter();
+                let info = found
+                    .filter(|r| r.found.provider == skill.provider && r.found.id == skill.id)
+                    .map(|r| r.info.clone())
+                    .next();
+                (skill, info)
+            }
+        };
+        let read = info.clone();
+        let (text, mark) = blocking(move || {
+            let text = read.as_ref().and_then(|i| i.text());
+            let mark = read
+                .zip(text.as_ref())
+                .map(|(i, t)| review::fingerprint(&i, t));
+            (text, mark)
+        })
+        .await?;
+        let days = self
+            .days(skill.provider, Kind::Skill, skill.usage_names.clone())
+            .await?;
+        let review = review::get(self.ctx.app_sqlite()?, key, mark).await?;
+        let files = info.iter().flat_map(|i| &i.listing.files);
+        Ok(SkillDetail {
+            checks: info.as_ref().map(|i| i.checks.clone()).unwrap_or_default(),
+            file_list: files
+                .take(DETAIL_FILES)
+                .map(|f| view::FileOut {
+                    path: f.rel.clone(),
+                    bytes: f.bytes,
+                })
+                .collect(),
+            text: text.map(|t| clip(&tting_os_scrub::scrub(&t), DETAIL_TEXT_CHARS)),
+            days,
+            tokens: skill.split,
+            review,
+            skill,
+        })
+    }
+
+    pub async fn mcp(&self, key: &str) -> AppResult<McpDetail> {
+        parse_key(key)?;
+        let rows = self.rows().await?;
+        let mcp = rows
+            .mcp
+            .into_iter()
+            .find(|m| m.key == key)
+            .ok_or_else(|| AppError::not_found(format!("MCP server {key}")))?;
+        Ok(McpDetail {
+            tools: mcp.all_tools.clone(),
+            days: self
+                .days(mcp.provider, Kind::Mcp, vec![mcp.name.clone()])
+                .await?,
+            tokens: mcp.split,
+            mcp,
+        })
+    }
+
+    async fn library_row(&self, name: &str) -> AppResult<LibraryOut> {
+        self.ctx.events.changed(SCOPE);
+        let snapshot = self.snapshot().await?;
+        let row = snapshot.library.iter().find(|l| l.entry.name == name);
+        row.map(view::library_out)
+            .ok_or_else(|| AppError::not_found(format!("library skill {name}")))
+    }
+
+    pub async fn save(&self, key: &str, replace: bool) -> AppResult<LibraryOut> {
+        let (provider, id) = parse_key(key)?;
+        let snapshot = self.snapshot().await?;
+        let row = snapshot.skills.iter();
+        let found = row
+            .map(|r| &r.found)
+            .find(|f| f.provider == provider && f.id == id)
+            .ok_or_else(|| AppError::not_found(format!("skill {key} has no folder")))?;
+        let name = inventory::leaf(&found.id).to_string();
+        library::check_name(&name)?;
+        let origin = library::Origin {
+            provider,
+            id: id.to_string(),
+        };
+        let (dir, source, saved) = (self.library_dir(), found.dir.clone(), name.clone());
+        blocking(move || library::save(&dir, &saved, &source, origin, replace)).await??;
+        self.library_row(&name).await
+    }
+
+    async fn roots(&self, provider: Provider) -> AppResult<Vec<providers::UserRoot>> {
+        let homes = self.out.homes.clone();
+        let (installed, roots) = blocking(move || {
+            let agent = provider.agent();
+            (agent.installed(&homes), agent.user_roots(&homes))
+        })
+        .await?;
+        if !installed || roots.is_empty() {
+            return Err(AppError::unavailable(format!(
+                "{} is not installed on this computer",
+                provider.id()
+            )));
+        }
+        Ok(roots)
+    }
+
+    pub async fn install(
+        &self,
+        name: &str,
+        provider: Provider,
+        replace: bool,
+    ) -> AppResult<LibraryOut> {
+        library::check_name(name)?;
+        let roots = self.roots(provider).await?;
+        let (dir, n) = (self.library_dir(), name.to_string());
+        blocking(move || library::install(&dir, &n, provider, &roots, replace)).await??;
+        self.library_row(name).await
+    }
+
+    pub async fn uninstall(&self, name: &str, provider: Provider) -> AppResult<LibraryOut> {
+        library::check_name(name)?;
+        let roots = self.roots(provider).await?;
+        let (dir, n) = (self.library_dir(), name.to_string());
+        blocking(move || library::uninstall(&dir, &n, provider, &roots)).await??;
+        self.library_row(name).await
+    }
+
+    pub async fn delete(&self, name: &str) -> AppResult<Value> {
+        let (dir, n) = (self.library_dir(), name.to_string());
+        blocking(move || library::delete(&dir, &n)).await??;
+        self.ctx.events.changed(SCOPE);
+        Ok(json!({}))
+    }
+
+    async fn located(&self, key: &str) -> AppResult<Located> {
+        let snapshot = self.snapshot().await?;
+        let missing = || AppError::not_found(format!("skill {key} has no folder"));
+        match key
+            .strip_prefix(LIBRARY_KEY)
+            .and_then(|k| k.strip_prefix(':'))
+        {
+            Some(name) => {
+                library::check_name(name)?;
+                let row = snapshot.library.into_iter().find(|l| l.entry.name == name);
+                row.map(|l| Located {
+                    folder: l.entry.name,
+                    dir: l.entry.dir,
+                    info: l.info,
+                })
+                .ok_or_else(missing)
+            }
+            None => {
+                let (provider, id) = parse_key(key)?;
+                let mut rows = snapshot.skills.into_iter();
+                let row = rows.find(|r| r.found.provider == provider && r.found.id == id);
+                row.map(|r| Located {
+                    folder: inventory::leaf(&r.found.id).to_string(),
+                    dir: r.found.dir,
+                    info: r.info,
+                })
+                .ok_or_else(missing)
+            }
+        }
+    }
+
+    pub async fn reveal(&self, key: &str) -> AppResult<Value> {
+        let at = self.located(key).await?;
+        let open = self.out.reveal.clone();
+        blocking(move || open(&at.dir)).await??;
+        Ok(json!({}))
+    }
+
+    /// 평가는 요청과 떨어진 작업으로 돌아, 화면이 기다리다 끊겨도 끝까지 가서 저장된다.
+    /// 같은 스킬을 평가하는 중에 또 부르면 모델을 다시 부르지 않고 그 결과를 함께 기다린다.
+    pub async fn review(self: &Arc<Self>, key: String) -> AppResult<review::Review> {
+        let job = {
+            let mut running = self.reviews.lock().expect("skillhub reviews lock");
+            match running.get(&key) {
+                Some(job) => job.clone(),
+                None => {
+                    let slot = ReviewSlot {
+                        hub: self.clone(),
+                        key: key.clone(),
+                    };
+                    let task = tokio::spawn(async move {
+                        let done = slot.hub.judge(&slot.key).await;
+                        done.map_err(Arc::new)
+                    });
+                    let job = async move {
+                        task.await
+                            .unwrap_or_else(|e| Err(Arc::new(AppError::internal(e))))
+                    }
+                    .boxed()
+                    .shared();
+                    running.insert(key, job.clone());
+                    job
+                }
+            }
+        };
+        job.await.map_err(|e| same_error(&e))
+    }
+
+    async fn judge(&self, key: &str) -> AppResult<review::Review> {
+        let Located { folder, info, .. } = self.located(key).await?;
+        let read = info.clone();
+        let (text, mark) = blocking(move || {
+            let text = read.text();
+            let mark = text.as_ref().map(|t| review::fingerprint(&read, t));
+            (text, mark)
+        })
+        .await?;
+        let (Some(text), Some(mark)) = (text, mark) else {
+            return Err(review::missing_file(key));
+        };
+        let system = self
+            .ctx
+            .skills
+            .get()
+            .require_section(review::SKILL, "system")?
+            .to_string();
+        let model = self.ctx.config().models.judge;
+        let lang = self.ctx.lang();
+        let call = ModelCall {
+            model: &model,
+            system: &system,
+            input: &review::input(&folder, &info, &text),
+            schema: &schema::REVIEW,
+            timeout: REVIEW_TIMEOUT,
+            language: &lang,
+        };
+        let verdict = review::verdict(&self.out.model.run(call).await?.value)?;
+        let saved = review::put(self.ctx.app_sqlite()?, key, &mark, &model, verdict).await?;
+        self.ctx.events.changed(SCOPE);
+        Ok(saved)
+    }
+}
+
+#[derive(Deserialize)]
+struct KeyArgs {
+    key: String,
+}
+
+#[derive(Deserialize)]
+struct SaveArgs {
+    key: String,
+    #[serde(default)]
+    replace: bool,
+}
+
+#[derive(Deserialize)]
+struct InstallArgs {
+    name: String,
+    provider: Provider,
+    #[serde(default)]
+    replace: bool,
+}
+
+#[derive(Deserialize)]
+struct UninstallArgs {
+    name: String,
+    provider: Provider,
+}
+
+#[derive(Deserialize)]
+struct NameArgs {
+    name: String,
+}
+
+/// 데스크톱이 부르는 `/agent/call` RPC.
+pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
+    let mut r = Rpc::new();
+    r.handle(&ctx, "skillhub.overview", |c, _: NoArgs| async move {
+        hub(&c).overview().await
+    });
+    r.handle(&ctx, "skillhub.skill", |c, a: KeyArgs| async move {
+        hub(&c).skill(&a.key).await
+    });
+    r.handle(&ctx, "skillhub.mcp", |c, a: KeyArgs| async move {
+        hub(&c).mcp(&a.key).await
+    });
+    r.handle(&ctx, "skillhub.rescan", |c, _: NoArgs| async move {
+        hub(&c).rescan().await
+    });
+    r.handle(&ctx, "skillhub.save", |c, a: SaveArgs| async move {
+        require_screen()?;
+        hub(&c).save(&a.key, a.replace).await
+    });
+    r.handle(&ctx, "skillhub.install", |c, a: InstallArgs| async move {
+        require_screen()?;
+        hub(&c).install(&a.name, a.provider, a.replace).await
+    });
+    r.handle(
+        &ctx,
+        "skillhub.uninstall",
+        |c, a: UninstallArgs| async move {
+            require_screen()?;
+            hub(&c).uninstall(&a.name, a.provider).await
+        },
+    );
+    r.handle(&ctx, "skillhub.delete", |c, a: NameArgs| async move {
+        require_screen()?;
+        hub(&c).delete(&a.name).await
+    });
+    r.handle(&ctx, "skillhub.review", |c, a: KeyArgs| async move {
+        require_screen()?;
+        hub(&c).review(a.key).await
+    });
+    r.handle(&ctx, "skillhub.reveal", |c, a: KeyArgs| async move {
+        require_screen()?;
+        hub(&c).reveal(&a.key).await
+    });
+    r
+}

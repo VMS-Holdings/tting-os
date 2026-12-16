@@ -314,6 +314,28 @@ mod tests {
         }
     }
 
+    /// 에이전트 폴더에 쓰는 「스킬」 화면 RPC 는 어느 범위로도 열지 않는다
+    #[test]
+    fn skillhub_is_never_open_to_plugins() {
+        for m in [
+            "skillhub.overview",
+            "skillhub.skill",
+            "skillhub.mcp",
+            "skillhub.rescan",
+            "skillhub.save",
+            "skillhub.install",
+            "skillhub.uninstall",
+            "skillhub.delete",
+            "skillhub.review",
+            "skillhub.reveal",
+        ] {
+            assert_eq!(scope_of(m), None, "{m}");
+            let d = decide(&declared(), &BTreeMap::new(), m, Origin::Screen);
+            assert!(matches!(d, Decision::Deny(_)), "{m}");
+        }
+        assert_eq!(event_scope("changed", Some("skillhub")), None);
+    }
+
     #[test]
     fn user_choices_win() {
         let mut g = BTreeMap::new();

@@ -55,6 +55,7 @@ tting-os-tting = { path = "src/modules/tting" }
 tting-os-market = { path = "src/modules/market" }
 tting-os-transfer = { path = "src/modules/transfer" }
 tting-os-exchange = { path = "src/modules/exchange" }
+tting-os-skillhub = { path = "src/modules/skillhub" }
 
 # 외부
 anyhow = "1"
@@ -99,6 +100,8 @@ tokio-util = { version = "0.7", features = ["io"] }
 tar = { version = "0.4", default-features = false }
 minisign-verify = "0.3"
 minisign = "0.11"
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+memchr = "2"
 
 [profile.dev]
 debug = 1

@@ -197,5 +197,6 @@
   "error.workspace_exists": "Un workspace nommé {name} existe déjà.",
   "error.workspace_not_found": "Il n'y a pas de workspace nommé {name}.",
   "error.workspace_busy": "Le workspace {name} est en cours d'utilisation : un Run tourne ou un dossier de projet est en préparation. Réessayez ensuite.",
-  "error.workspace_not_empty": "Le workspace {name} ne peut pas être supprimé : il contient encore des tâches, conversations ou projets, ou c'est le dernier."
+  "error.workspace_not_empty": "Le workspace {name} ne peut pas être supprimé : il contient encore des tâches, conversations ou projets, ou c'est le dernier.",
+  "error.skillhub_exists": "Une compétence nommée {name} existe déjà avec un contenu différent."
 }

@@ -197,5 +197,6 @@
   "error.workspace_exists": "Já existe um workspace chamado {name}.",
   "error.workspace_not_found": "Não há workspace chamado {name}.",
   "error.workspace_busy": "O workspace {name} está em uso: há um Run rodando ou a pasta de um projeto está sendo preparada. Tente de novo depois.",
-  "error.workspace_not_empty": "Não dá para excluir o workspace {name}: ele ainda tem tarefas, conversas ou projetos, ou é o último."
+  "error.workspace_not_empty": "Não dá para excluir o workspace {name}: ele ainda tem tarefas, conversas ou projetos, ou é o último.",
+  "error.skillhub_exists": "Já existe uma skill chamada {name} com conteúdo diferente."
 }
