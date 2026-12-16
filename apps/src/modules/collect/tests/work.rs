@@ -107,7 +107,7 @@ async fn linear_reads_open_issues_and_what_became_of_the_rest() {
             {"id": "c2", "body": "확인 부탁", "createdAt": "2026-12-14T00:00:00Z", "author": {"name": "Bob"}}
         ]})))
         .route("POST", "\"issueId\":\"T-3\"", tool(json!({"comments": []})))
-        .route("POST", "get_notifications", tool_error("Tool get_notifications not found"));
+        .route("POST", "get_notifications", tool_error("Forbidden: missing scope"));
     let before: Vec<Known> = ["T-2", "T-3", "T-4", "T-5"].map(known).into();
     let found = run(&http, LINEAR, &before).await.unwrap();
     assert_eq!(
@@ -180,6 +180,48 @@ async fn linear_reads_comments_that_call_me() {
         of("T-7#comment-e").status_only,
         "이미 할 일이면 이슈의 상태만 본다"
     );
+}
+
+#[tokio::test]
+async fn linear_reads_the_same_with_an_api_key() {
+    let issue = |id: &str, who: &str, kind: &str| {
+        json!({"id": id, "identifier": id, "title": id, "url": format!("https://linear.app/x/issue/{id}/slug"), "priority": 2,
+            "state": {"name": kind, "type": kind}, "assignee": {"id": who}, "updatedAt": ago(1)})
+    };
+    let notice = json!({"id": "n1", "category": "mentions", "createdAt": ago(1), "actor": {"name": "Bob"},
+        "issue": {"title": "남의 이슈", "url": "https://linear.app/x/issue/T-9/slug"},
+        "comment": {"body": "@me 확인 부탁", "url": "https://linear.app/x/issue/T-9/slug#comment-a"}});
+    let mine = json!({"data": {"viewer": {"id": "me-1", "assignedIssues": {"nodes": [issue("T-1", "me-1", "started")], "pageInfo": {"hasNextPage": false}}}}});
+    let http = FakeHttp::default()
+        .route("POST", "assignedIssues", mine)
+        .route(
+            "POST",
+            "notifications(first",
+            json!({"data": {"notifications": {"nodes": [notice, {}]}}}),
+        )
+        .route(
+            "POST",
+            "\"id\":\"T-8\"",
+            json!({"data": {"issue": issue("T-8", "bob", "completed")}}),
+        );
+    let before = [Known {
+        judge: true,
+        ..known("T-8#comment-z")
+    }];
+    let found = run(&http, "accounts: {a: {source: linear}}", &before)
+        .await
+        .unwrap();
+    assert_eq!(
+        brief(&found),
+        [
+            ("T-1", "in_progress"),
+            ("T-8#comment-z", "done"),
+            ("T-9#comment-a", "todo"),
+        ]
+    );
+    let called = found.iter().find(|w| w.judge && !w.status_only).unwrap();
+    assert_eq!(called.from.as_deref(), Some("Bob"));
+    assert_eq!(called.body.as_deref(), Some("@me 확인 부탁"));
 }
 
 #[tokio::test]

@@ -74,6 +74,19 @@ fn call(v: &Value, mine: &[Work], r: &Reader<'_>) -> Option<Work> {
     })
 }
 
+/// 알림을 읽을 권한이 없는 로그인도 있다. 그래도 배정된 이슈는 들어와야 한다.
+fn calls(notices: AppResult<Value>, at: &str, mine: &[Work], r: &Reader<'_>) -> Vec<Work> {
+    let v = notices.unwrap_or_else(|e| {
+        tracing::warn!(account = %r.acc.name, error = %e, "linear notifications not read");
+        Value::Null
+    });
+    let list = v.pointer(at).and_then(Value::as_array);
+    list.into_iter()
+        .flatten()
+        .filter_map(|v| call(v, mine, r))
+        .collect()
+}
+
 fn key(k: &Known) -> &str {
     if k.judge { issue_of(&k.id) } else { &k.id }
 }
@@ -110,11 +123,9 @@ async fn read_mcp(r: &Reader<'_>) -> AppResult<Vec<Work>> {
         }
     }
     let args = json!({"limit": NOTICES});
-    let notices = gone(s.call("get_notifications", args).await)?;
-    let notices = notices.as_ref().and_then(|v| v.get("notifications"));
-    let calls = notices.and_then(Value::as_array).into_iter().flatten();
-    let calls: Vec<Work> = calls.filter_map(|v| call(v, &out, r)).collect();
-    out.extend(calls);
+    let notices = s.call("get_notifications", args).await;
+    let found = calls(notices, "/notifications", &out, r);
+    out.extend(found);
     let me = r.my_id();
     for k in r.missing(&out) {
         let Some(v) = gone(s.call("get_issue", json!({"id": key(k)})).await)? else {
@@ -202,11 +213,9 @@ async fn read_graphql(r: &Reader<'_>) -> AppResult<Vec<Work>> {
         }
     }
     let q = format!("query {{ notifications(first: {NOTICES}) {{ nodes {{ {NOTICE} }} }} }}");
-    let v = ask(q, json!({})).await?;
-    let calls = v.pointer("/data/notifications/nodes");
-    let calls = calls.and_then(Value::as_array).into_iter().flatten();
-    let calls: Vec<Work> = calls.filter_map(|v| call(v, &out, r)).collect();
-    out.extend(calls);
+    let notices = ask(q, json!({})).await;
+    let found = calls(notices, "/data/notifications/nodes", &out, r);
+    out.extend(found);
     for k in r.missing(&out) {
         let q = format!("query($id: String!) {{ issue(id: $id) {{ {ISSUE} }} }}");
         let found = gone(ask(q, json!({"id": key(k)})).await)?;
