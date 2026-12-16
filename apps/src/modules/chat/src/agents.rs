@@ -2,12 +2,16 @@
 //!
 //! 계정 사본은 config.yml 에 두지 않는다 (각 CLI 의 키체인·파일 위치는 [`crate::cli_accounts`]).
 //! 사용량은 Primary 만 조회하고 `<data>/agent-usage.json` 에 캐시한다.
+//! 모델 목록은 CLI 에서 읽어 [`tting_os_model::catalog`] 에 둔다.
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::{Value, json};
+use tting_os_base::chat_models::{Engine, engine_model_id};
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::{EditOp, MODEL_ROLES};
+use tting_os_model::catalog::{self, Catalog, EngineModels};
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::NoticeLevel;
 
@@ -16,13 +20,129 @@ use crate::engine::{EngineHolder, engine};
 
 pub fn overview(ctx: &Arc<Ctx>) -> Value {
     let eng = engine(ctx);
-    let providers = cli_accounts::providers_view(&eng.accounts(), eng.usage().cache());
+    let mut providers = cli_accounts::providers_view(&eng.accounts(), eng.usage().cache());
+    let list = catalog::current();
+    for (id, e) in LISTED {
+        if let Some(p) = providers.iter_mut().find(|p| p["id"] == id)
+            && let Some(m) = list.engine(e)
+        {
+            p["models"] = json!(m.models);
+            p["models_at"] = json!(m.read_at);
+        }
+    }
     let m = ctx.config().models;
     json!({
         "providers": providers,
-        "system_models": m.system(),
-        "chat_models": m.chat,
+        "system_models": catalog::system(&m),
+        "chat_models": catalog::choices(&m),
     })
+}
+
+/// 모델 목록을 주는 CLI (화면이 쓰는 제공자 id).
+const LISTED: [(&str, Engine); 2] = [("claude", Engine::Claude), ("agy", Engine::Agy)];
+const MODELS_TIMEOUT: Duration = Duration::from_secs(40);
+/// 모델을 부르지 않고 초기화 응답만 받는다.
+const CLAUDE_INIT: &str = "{\"type\":\"control_request\",\"request_id\":\"models\",\"request\":{\"subtype\":\"initialize\"}}\n";
+
+async fn read_models(acc: &cli_accounts::Accounts, e: Engine) -> AppResult<EngineModels> {
+    let (bin, args, stdin): (_, &[&str], _) = match e {
+        Engine::Claude => (
+            "claude",
+            &[
+                "-p",
+                "--input-format",
+                "stream-json",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                "--strict-mcp-config",
+                "--tools",
+                "",
+                "--settings",
+                r#"{"disableAllHooks":true}"#,
+            ],
+            Some(CLAUDE_INIT),
+        ),
+        Engine::Agy => ("agy", &["models"], None),
+    };
+    let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    let out = acc.runner.run(bin, &args, stdin, MODELS_TIMEOUT).await?;
+    match e {
+        Engine::Claude => catalog::parse_claude(&out.stdout),
+        Engine::Agy => catalog::parse_agy(&out.stdout),
+    }
+    .map_err(|e| {
+        let why = tting_os_scrub::scrubbed_line(&out.stderr, 200);
+        AppError::unavailable(format!("{bin}: {e} {why}"))
+    })
+}
+
+/// 설치된 CLI 마다 목록을 새로 읽는다. 읽지 못한 쪽은 전에 읽은 것을 그대로 두고, 지운 CLI 는 목록에서 뺀다.
+pub async fn read_catalog(
+    acc: &cli_accounts::Accounts,
+    before: &Catalog,
+    only: Option<&str>,
+) -> (Catalog, serde_json::Map<String, Value>) {
+    let (mut next, mut errors) = (before.clone(), serde_json::Map::new());
+    for (id, e) in LISTED {
+        if only.is_some_and(|o| o != id) {
+            continue;
+        }
+        let slot = match e {
+            Engine::Claude => &mut next.claude,
+            Engine::Agy => &mut next.agy,
+        };
+        if !acc.installed(if id == "agy" { "antigravity" } else { id }) {
+            *slot = None;
+            continue;
+        }
+        match read_models(acc, e).await {
+            Ok(m) => *slot = Some(m),
+            Err(e) => {
+                tracing::warn!(provider = id, error = %e, "model list not read");
+                errors.insert(id.into(), json!(e.to_string()));
+            }
+        }
+    }
+    (next, errors)
+}
+
+/// `agents.refresh_models` — 목록을 새로 읽고, 설정에 고른 모델이 사라졌으면 무엇으로 대신하는지 알린다.
+pub async fn refresh_models(ctx: &Arc<Ctx>, only: Option<&str>) -> AppResult<Value> {
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _g = TURN.lock().await;
+    let before = catalog::current();
+    let (next, errors) = read_catalog(&engine(ctx).accounts(), &before, only).await;
+    catalog::save(&next)?;
+    for (saved, used) in replaced(&ctx.config(), &before, &next) {
+        ctx.events.notice(
+            NoticeLevel::Info,
+            "server.notice.agent_model_replaced",
+            json!({"model": engine_model_id(&saved), "used": engine_model_id(&used)}),
+            None,
+        );
+    }
+    ctx.events.changed("agents");
+    Ok(json!({"errors": errors, "overview": overview(ctx)}))
+}
+
+/// 설정에 고른 모델 가운데 이번에 사라진 것과 대신 쓸 것.
+fn replaced(
+    cfg: &tting_os_config::Config,
+    before: &Catalog,
+    next: &Catalog,
+) -> std::collections::BTreeMap<String, String> {
+    let s = cfg.models.system();
+    let areas = tting_os_config::WorkArea::ALL.map(|a| cfg.area_model(a));
+    let roles = cfg.roles.values().map(|r| r.model.trim().to_string());
+    [s.judge, s.batch]
+        .into_iter()
+        .chain(areas)
+        .chain(roles)
+        .filter(|m| !m.is_empty())
+        .map(|m| (m.clone(), next.resolve(&m)))
+        .filter(|(saved, used)| saved != used && before.resolve(saved) != *used)
+        .collect()
 }
 
 /// 설치된 Coding Agent CLI 와, 그 가운데 로그인된 첫 번째 `(제공자, 계정)`.
@@ -111,7 +231,7 @@ pub async fn switch(ctx: &Arc<Ctx>, provider: &str, account: &str) -> AppResult<
         json!({"provider": provider, "account": account}),
         None,
     );
-    refresh_usage_soon(ctx, provider);
+    refresh_soon(ctx, provider);
     Ok(out)
 }
 
@@ -145,11 +265,12 @@ pub async fn refresh_usage(ctx: &Arc<Ctx>, provider: Option<&str>) -> AppResult<
     Ok(json!({"refreshed": out, "providers": overview(ctx)["providers"].clone()}))
 }
 
-/// 주 계정이 바뀐 뒤: 새 계정의 사용량을 바로 읽어 둔다.
-fn refresh_usage_soon(ctx: &Arc<Ctx>, provider: &'static str) {
+/// 주 계정이 바뀐 뒤: 새 계정의 사용량과 모델 목록(요금제마다 다르다)을 바로 읽어 둔다.
+fn refresh_soon(ctx: &Arc<Ctx>, provider: &'static str) {
     let ctx = ctx.clone();
     tokio::spawn(async move {
         let _ = refresh_usage(&ctx, Some(provider)).await;
+        let _ = refresh_models(&ctx, Some(cli_accounts::view_id(provider))).await;
     });
 }
 
@@ -205,13 +326,43 @@ pub async fn watch_external(ctx: &Arc<Ctx>, w: &Mutex<ClaudeWatch>) -> AppResult
         json!({}),
         None,
     );
-    refresh_usage_soon(ctx, "claude");
+    refresh_soon(ctx, "claude");
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_saved_model_that_went_away_is_told_once() {
+        let cfg: tting_os_config::Config = serde_yaml::from_str(
+            "models: {conversation: claude-opus-5-5, judge: claude-opus-5-5, batch: 'agy:gemini-4-neon-low'}\nroles: {dev: {model: claude-opus-5}}",
+        )
+        .unwrap();
+        let list = |claude: &str, agy: &str| Catalog {
+            claude: catalog::parse_claude(&format!(
+                r#"{{"response":{{"response":{{"models":[{{"value":"{claude}"}}]}}}}}}"#
+            ))
+            .ok(),
+            agy: catalog::parse_agy(&format!("{agy}\tx")).ok(),
+        };
+        let (old, new) = (
+            list("claude-opus-5-5", "gemini-4-neon-low"),
+            list("claude-opus-6", "gemini-5-neon-low"),
+        );
+        let told = replaced(&cfg, &old, &new);
+        let told: Vec<_> = told.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        assert_eq!(
+            told,
+            [
+                ("agy:gemini-4-neon-low", "agy:gemini-5-neon-low"),
+                ("claude-opus-5", "claude-opus-6"),
+                ("claude-opus-5-5", "claude-opus-6")
+            ]
+        );
+        assert!(replaced(&cfg, &new, &new).is_empty());
+    }
 
     #[test]
     fn spend_is_summed_per_provider_and_runs_are_counted_apart() {

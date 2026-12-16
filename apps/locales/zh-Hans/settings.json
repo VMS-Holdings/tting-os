@@ -57,7 +57,7 @@
   "vault_name_hint": "小写字母、数字、- _",
   "vault_title": "显示名称",
   "system_models": "系统模型",
-  "system_models_hint": "应用自行使用的四个模型。Claude 和 Antigravity（agy:）均可。",
+  "system_models_hint": "应用自行调用的四个模型。列表来自 Claude Code 和 Antigravity。所选模型下架后，会改用同一 CLI 的最新模型。",
   "system_model_saved": "{role} → {model}",
   "role_conversation": "对话",
   "role_run": "Run",
@@ -67,8 +67,6 @@
   "role_hint_run": "Run 的默认模型（未设置时沿用对话模型）",
   "role_hint_judge": "知识提取 · 冲突 · 监视 · 通知 · 摘要",
   "role_hint_batch": "每小时补充记忆 · 摘要",
-  "chat_models": "聊天模型",
-  "chat_models_hint": "显示在模型选择器中（config.yml models.chat）",
   "accounts_n": "{n, plural, other {# 个账号}}",
   "primary": "主账号",
   "switch_account": "切换",
@@ -278,5 +276,8 @@
   "skip_issues": "不提取知识的事项",
   "skip_issues_hint": "标题、项目名或仓库名包含这些词的事项不会被提取知识。会议记录和其他事项仍会提取。",
   "skip_issues_placeholder": "项目名或词语",
-  "skip_issues_remove": "不再跳过 {word}"
+  "skip_issues_remove": "不再跳过 {word}",
+  "models_read": "{n} 个 · {when}",
+  "models_unread": "尚未读取。",
+  "models_read_failed": "无法读取 {name} 的模型列表。请确认已登录。"
 }

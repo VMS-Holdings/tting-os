@@ -34,7 +34,7 @@ pub use store::{NewSession, Session};
 /// 통합 시험이 가짜 키체인 · 임시 홈으로 바로 부르는 것.
 #[cfg(feature = "testing")]
 pub mod testing {
-    pub use crate::agents::spawn_usage;
+    pub use crate::agents::{read_catalog, spawn_usage};
     pub use crate::cli_accounts::{ClaudeWatch, Holder, providers_view};
 }
 
@@ -144,6 +144,7 @@ pub async fn create_room(
         .filter(|m| !m.is_empty())
         .map(String::from)
         .unwrap_or_else(|| ctx.config().area_model(area));
+    let model = tting_os_model::catalog::resolve(&model);
     if !tting_os_base::chat_models::is_valid_model_setting(&model) {
         return Err(AppError::invalid(format!("invalid model: {model}")));
     }
@@ -357,6 +358,14 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         let provider = a.provider.as_deref().filter(|p| !p.is_empty());
         agents::refresh_usage(&c, provider).await
     });
+    r.handle(
+        &ctx,
+        "agents.refresh_models",
+        |c, a: UsageArgs| async move {
+            let provider = a.provider.as_deref().filter(|p| !p.is_empty());
+            agents::refresh_models(&c, provider).await
+        },
+    );
     r
 }
 
@@ -416,6 +425,11 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
         let c = c.clone();
         let w = w.clone();
         async move { agents::watch_external(&c, &w).await }
+    });
+    let m = ctx.clone();
+    tting_os_runtime::every("chat.models", Duration::from_secs(60 * 60), move || {
+        let m = m.clone();
+        async move { agents::refresh_models(&m, None).await.map(drop) }
     });
     let f = ctx.clone();
     tting_os_runtime::every("chat.files", Duration::from_secs(60 * 60), move || {

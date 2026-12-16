@@ -57,7 +57,7 @@
   "vault_name_hint": "영문 소문자 · 숫자 · - _",
   "vault_title": "보이는 이름",
   "system_models": "시스템 모델",
-  "system_models_hint": "앱이 스스로 부르는 모델 네 가지. Claude 와 Antigravity(agy:) 모두 고를 수 있어요.",
+  "system_models_hint": "앱이 스스로 부르는 모델 네 가지. 목록은 Claude Code 와 Antigravity 에서 읽어요. 고른 모델이 없어지면 같은 CLI 의 최신 모델로 대신해요.",
   "system_model_saved": "{role} → {model}",
   "role_conversation": "대화",
   "role_run": "Run",
@@ -67,8 +67,6 @@
   "role_hint_run": "맡긴 일 기본 (비우면 대화 모델)",
   "role_hint_judge": "지식 추출 · 충돌 · Watch · 알림 · 요약",
   "role_hint_batch": "매시 메모리 보강 · 요약",
-  "chat_models": "대화 모델",
-  "chat_models_hint": "모델 피커에 보이는 목록 (config.yml models.chat)",
   "accounts_n": "계정 {n}개",
   "primary": "기본",
   "switch_account": "전환",
@@ -278,5 +276,8 @@
   "skip_issues": "지식을 뽑지 않을 이슈",
   "skip_issues_hint": "제목이나 프로젝트 · 저장소 이름에 이 말이 든 이슈에서는 지식을 뽑지 않습니다. 회의록과 다른 이슈에서는 계속 뽑습니다.",
   "skip_issues_placeholder": "프로젝트 이름이나 낱말",
-  "skip_issues_remove": "{word} 빼기 취소"
+  "skip_issues_remove": "{word} 빼기 취소",
+  "models_read": "{n}개 · {when}",
+  "models_unread": "아직 읽지 않았어요.",
+  "models_read_failed": "{name} 의 모델 목록을 읽지 못했어요. 로그인되어 있는지 확인해 주세요."
 }

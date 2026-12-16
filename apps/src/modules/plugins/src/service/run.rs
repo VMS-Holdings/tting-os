@@ -1,6 +1,7 @@
 //! 활성 인스턴스: 띄우기 · 역호출(`host.*`) · 호출 · 페이지 · tick.
 
 use super::*;
+use tting_os_model::catalog;
 
 impl PluginService {
     pub fn values(&self, m: &Manifest) -> Map<String, Value> {
@@ -62,7 +63,7 @@ impl PluginService {
             "config": values,
             "vaults": self.vaults(m),
             "vault_access": m.vault_access(),
-            "models": cfg.models.system(),
+            "models": catalog::system(&cfg.models),
             "lang": self.lang(),
             "platform": self.platform,
             "paths_sep": tting_os_platform::PATH_SEPARATOR,
@@ -227,7 +228,7 @@ impl PluginService {
         let forbidden = |what: String| Err((USER_ERROR, format!("forbidden: {what}")));
         match method {
             "host.config" => Ok(Value::Object(self.values(m))),
-            "host.models" => Ok(json!(self.ctx.config().models.system())),
+            "host.models" => Ok(json!(catalog::system(&self.ctx.config().models))),
             "host.model_json" => {
                 let cfg = self.ctx.config();
                 let model = match (p["model"].as_str(), p["role"].as_str()) {

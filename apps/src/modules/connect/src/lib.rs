@@ -11,6 +11,7 @@ use tting_os_mcp::{
     Arg, ToolOutput, ToolRegistry, arg, array_of, boolean, enumeration, integer, limit_arg,
     list_limit, req, require_str, str_arg, string,
 };
+use tting_os_model::catalog;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::Rpc;
 
@@ -269,14 +270,17 @@ pub fn tools(ctx: Arc<Ctx>, rpc: Arc<Rpc>, reg: &mut ToolRegistry) -> AppResult<
     )?;
     reg.define_with(&c, &skills, "list_models", vec![], |c, _, _| async move {
         let m = c.ctx.config().models;
+        let (chat, system) = (catalog::choices(&m), catalog::system(&m));
+        let line = format!(
+            "{} chat models · default {}",
+            chat.len(),
+            system.conversation
+        );
         let v = json!({
-            "chat_models": m.chat,
-            "system_models": m.system(),
+            "chat_models": chat,
+            "system_models": system,
         });
-        Ok(ToolOutput::new(
-            format!("{} chat models · default {}", m.chat.len(), m.conversation),
-            v,
-        ))
+        Ok(ToolOutput::new(line, v))
     })?;
     reg.define_with(
         &c,

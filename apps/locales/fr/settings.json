@@ -57,7 +57,7 @@
   "vault_name_hint": "Lettres minuscules, chiffres, - _",
   "vault_title": "Nom affiché",
   "system_models": "Modèles système",
-  "system_models_hint": "Les quatre modèles que l’application utilise d’elle-même. Claude et Antigravity (agy:) fonctionnent tous deux.",
+  "system_models_hint": "Les quatre modèles que l’app appelle elle-même. La liste vient de Claude Code et d’Antigravity. Si un modèle choisi disparaît, le plus récent de la même CLI le remplace.",
   "system_model_saved": "{role} → {model}",
   "role_conversation": "Conversation",
   "role_run": "Run",
@@ -67,8 +67,6 @@
   "role_hint_run": "Par défaut pour les Runs (sinon, celui de Conversation)",
   "role_hint_judge": "Extraction de connaissances · conflits · veille · notifications · résumés",
   "role_hint_batch": "Enrichissement horaire de la mémoire · résumés",
-  "chat_models": "Modèles de discussion",
-  "chat_models_hint": "Listés dans les sélecteurs de modèle (config.yml models.chat)",
   "accounts_n": "{n, plural, one {# compte} other {# comptes}}",
   "primary": "Principal",
   "switch_account": "Changer",
@@ -278,5 +276,8 @@
   "skip_issues": "Tickets à ignorer",
   "skip_issues_hint": "Aucune connaissance n’est tirée d’un ticket dont le titre, le projet ou le dépôt contient l’un de ces mots. Les comptes rendus et les autres tickets restent lus.",
   "skip_issues_placeholder": "Nom de projet ou mot",
-  "skip_issues_remove": "Ne plus ignorer {word}"
+  "skip_issues_remove": "Ne plus ignorer {word}",
+  "models_read": "{n} modèles · {when}",
+  "models_unread": "Pas encore lu.",
+  "models_read_failed": "Impossible de lire les modèles de {name}. Vérifiez que vous êtes connecté."
 }

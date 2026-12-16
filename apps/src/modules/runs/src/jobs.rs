@@ -12,6 +12,7 @@ use tting_os_base::chat_models::{Engine, engine_of_model};
 use tting_os_base::{AppError, AppResult, ids::new_id, text::clip};
 use tting_os_db::rusqlite::{Row, params};
 use tting_os_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
+use tting_os_model::catalog;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::NoticeLevel;
 
@@ -133,6 +134,7 @@ impl JobRun {
 /// 화면 모양: 작업 + 다음 회차 + 마지막 회차
 fn view(job: &Job, last: Option<&JobRun>) -> Value {
     let mut v = json!(job);
+    v["model"] = json!(job.model.as_deref().map(catalog::resolve));
     v["next_at"] = json!(
         job.enabled
             .then(|| job.recur.next_after(job.baseline()))
@@ -522,6 +524,7 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
         .model
         .clone()
         .unwrap_or_else(|| cfg.models.batch.clone());
+    let model = catalog::resolve(&model);
     let system = rules(ctx, job)?;
     if engine_of_model(&model) == Engine::Agy {
         // agy 는 도구를 끄고 글 하나만 받는다

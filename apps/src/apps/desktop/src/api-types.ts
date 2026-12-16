@@ -445,11 +445,19 @@ export interface Provider {
   /** 주 계정 사용량을 읽은 시각 */
   usage_at?: string | null
   installed?: boolean
+  /** CLI 에서 읽은 모델 id (Claude Code · Antigravity 만) */
+  models?: string[]
+  models_at?: string
 }
 /** `agents.refresh_usage`: 새로 읽은 제공자마다 결과. 형식을 읽지 못했으면 `unreadable`, 실행이 실패했으면 `failed` */
 export interface UsageRefresh {
   refreshed: Record<string, { account: string; usage?: UsageLimit[]; usage_at?: string; error?: 'unreadable' | 'failed'; message?: string }>
   providers: Provider[]
+}
+/** `agents.refresh_models`: 읽지 못한 제공자는 `errors` 에 */
+export interface ModelsRefresh {
+  errors: Record<string, string>
+  overview: AgentsOverview
 }
 export interface AgentsOverview {
   providers: Provider[]

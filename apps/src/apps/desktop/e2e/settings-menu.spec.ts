@@ -99,3 +99,20 @@ test('Vaults says which issues give no knowledge, one word at a time', async ({ 
   await row.getByRole('button', { name: 'Stop skipping atlas' }).click()
   await expect(row.getByRole('listitem')).toHaveText(['billing'])
 })
+
+test('models come from each CLI: Antigravity can be picked, earlier Claude versions come last', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=models`)
+  const listed = page.locator('[data-models-row="agy"]')
+  await expect(listed).toContainText('4 models')
+  await expect(listed).toContainText('Gemini 4 Neon (High)')
+  await listed.getByRole('button', { name: 'Refresh' }).click()
+  await expect(listed).toContainText('4 models · Just now')
+
+  const role = page.getByRole('combobox', { name: 'Conversation' })
+  await role.click()
+  const options = page.getByRole('option')
+  await expect(options).toHaveText(['Claude Opus 5.5', 'Claude Sonnet 5.5', 'Claude Haiku 5.5', 'Gemini 4 Neon (High)', 'Gemini 4 Neon (Low)', 'Gemini 4 Flash', 'Claude Opus 5.5 (High)', 'Claude Opus 5'])
+  await expect(page.getByRole('group', { name: 'Antigravity' }).getByRole('option')).toHaveCount(4)
+  await options.filter({ hasText: 'Gemini 4 Neon (High)' }).click()
+  await expect(role).toHaveText('Gemini 4 Neon (High)')
+})

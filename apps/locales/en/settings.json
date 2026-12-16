@@ -57,7 +57,7 @@
   "vault_name_hint": "Lowercase letters, digits, - _",
   "vault_title": "Display name",
   "system_models": "System models",
-  "system_models_hint": "The four models the app uses on its own. Claude and Antigravity (agy:) both work.",
+  "system_models_hint": "The four models the app calls on its own. The list comes from Claude Code and Antigravity. If a model you picked goes away, the newest one from the same CLI takes its place.",
   "system_model_saved": "{role} → {model}",
   "role_conversation": "Conversation",
   "role_run": "Run",
@@ -67,8 +67,6 @@
   "role_hint_run": "Default for runs (falls back to conversation)",
   "role_hint_judge": "Knowledge extraction · conflicts · Watch · notices · summaries",
   "role_hint_batch": "Hourly memory enrichment · summaries",
-  "chat_models": "Chat models",
-  "chat_models_hint": "Listed in model pickers (config.yml models.chat)",
   "accounts_n": "{n, plural, one {# account} other {# accounts}}",
   "primary": "Primary",
   "switch_account": "Switch",
@@ -278,5 +276,8 @@
   "skip_issues": "Issues to skip",
   "skip_issues_hint": "No knowledge is taken from an issue whose title, project or repository name contains one of these words. Meeting notes and other issues are still read.",
   "skip_issues_placeholder": "Project name or word",
-  "skip_issues_remove": "Stop skipping {word}"
+  "skip_issues_remove": "Stop skipping {word}",
+  "models_read": "{n} models · {when}",
+  "models_unread": "Not read yet.",
+  "models_read_failed": "Could not read the models from {name}. Check that you are signed in."
 }

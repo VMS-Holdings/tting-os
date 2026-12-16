@@ -14,6 +14,7 @@
   "notice.output_failed": "Não foi possível enviar para um serviço externo: {error}",
   "notice.output_canceled": "Envio pendente cancelado ({kind}): {reason}",
   "notice.agent_account_switched": "Agora usando {account} para {provider}",
+  "notice.agent_model_replaced": "{model} não está mais disponível; {used} é usado no lugar. Altere em Configurações → Modelos.",
   "notice.agent_account_switched_outside": "A conta do Claude foi alterada fora do tting-os",
   "notice.watch_ref_disabled": "Parou de monitorar um link após {failures} falhas seguidas: {url}",
   "notice.watch_changed": "{title} — {summary}",

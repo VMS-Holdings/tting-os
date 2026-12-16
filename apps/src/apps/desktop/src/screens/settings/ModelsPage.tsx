@@ -1,4 +1,4 @@
-// 설정 → Coding Agent: 제공자별 계정 · 사용량 · 대화 모델 · 역할별 시스템 모델
+// 설정 → Coding Agent: 제공자별 계정 · 사용량 · 모델 목록 · 역할별 시스템 모델
 import { Badge, Button, ErrorLine, ModelPicker, Progress, SkeletonList, Status, toast } from '@tting-os/ui'
 import * as React from 'react'
 import type { Provider, SystemModelRole } from '../../api-types'
@@ -6,7 +6,7 @@ import { ago, dayTime, useT } from '../../i18n'
 import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
 import { providerName } from '../../parts/providers'
 import { act, useLatest } from '../../shell/data'
-import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
+import { SettingsPage, SettingsRow, SettingsSection } from './parts'
 
 const ROLES: SystemModelRole[] = ['conversation', 'run', 'judge', 'batch']
 
@@ -55,17 +55,6 @@ export function ModelsPage() {
       {d.providers.map((p) => (
         <ProviderSection key={p.id} p={p} onSwitched={q.reload} />
       ))}
-
-      <SettingsSection title={t('settings.chat_models')} description={t('settings.chat_models_hint')}>
-        <SettingsBlock className="flex flex-wrap gap-1.5">
-          {d.chat_models.map((m) => (
-            <Badge key={m} tone="outline" size="md">
-              {modelLabel(m)}
-              <span className="font-mono text-min text-ink2">{m.startsWith('agy:') ? 'agy' : 'claude'}</span>
-            </Badge>
-          ))}
-        </SettingsBlock>
-      </SettingsSection>
     </SettingsPage>
   )
 }
@@ -74,6 +63,7 @@ function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => voi
   const t = useT()
   const [busy, setBusy] = React.useState<string | null>(null)
   const [reading, setReading] = React.useState(false)
+  const [listing, setListing] = React.useState(false)
   const installed = p.installed !== false
   const readsUsage = installed && p.id !== 'grok'
   const readUsage = async () => {
@@ -83,6 +73,13 @@ function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => voi
     const failed = r?.refreshed[p.id]?.error
     if (failed) toast(t(failed === 'unreadable' ? 'settings.usage_unreadable' : 'settings.usage_read_failed'), { level: 'error' })
     else if (r !== undefined) onSwitched()
+  }
+  const readModels = async () => {
+    setListing(true)
+    const r = await act('agents.refresh_models', { provider: p.id })
+    setListing(false)
+    if (r?.errors[p.id]) toast(t('settings.models_read_failed', { name: providerName(p.id) }), { level: 'error' })
+    if (r !== undefined) onSwitched()
   }
   const switchTo = async (account: string) => {
     setBusy(account)
@@ -140,6 +137,28 @@ function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => voi
           }
         >
           <Button size="sm" disabled={reading} onClick={() => void readUsage()}>
+            {t('settings.usage_refresh')}
+          </Button>
+        </SettingsRow>
+      ) : null}
+      {installed && (p.id === 'claude' || p.id === 'agy') ? (
+        <SettingsRow
+          data-models-row={p.id}
+          label={t('settings.menu.models')}
+          hint={p.models_at ? t('settings.models_read', { n: p.models?.length ?? 0, when: ago(p.models_at) }) : t('settings.models_unread')}
+          below={
+            p.models?.length ? (
+              <div className="flex flex-wrap gap-1.5">
+                {p.models.map((m) => (
+                  <Badge key={m} tone="outline" size="md">
+                    {modelLabel(m)}
+                  </Badge>
+                ))}
+              </div>
+            ) : undefined
+          }
+        >
+          <Button size="sm" disabled={listing} onClick={() => void readModels()}>
             {t('settings.usage_refresh')}
           </Button>
         </SettingsRow>

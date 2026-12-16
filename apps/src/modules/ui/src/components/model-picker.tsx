@@ -9,6 +9,8 @@ const engineModelId = (id: string): string => (id.startsWith('agy:') ? id.slice(
 export interface ModelOption {
   id: string
   label?: string
+  /** 더 새 버전이 있는 모델. 다른 묶음 뒤에 따로 보인다 */
+  older?: boolean
 }
 
 export function ModelPicker({
@@ -32,19 +34,19 @@ export function ModelPicker({
   turns?: number
   size?: 'sm' | 'md'
   className?: string
-  labels: { claude: string; agy: string; locked: string; placeholder: string }
+  labels: { claude: string; agy: string; older: string; locked: string; placeholder: string }
   'aria-label': string
 }) {
   const current = value ? engineOfModel(value) : null
   const locked = turns > 0 && current !== null && !(value && special?.some((m) => m.id === value))
   const specialIds = new Set((special ?? []).map((m) => m.id))
-  const engineGroups: SelectGroup[] = (['claude', 'agy'] as const)
-    .map((engine) => ({
-      label: engine === 'claude' ? labels.claude : labels.agy,
+  const engineGroups: SelectGroup[] = (['claude', 'agy', 'older'] as const)
+    .map((group) => ({
+      label: labels[group],
       options: models
-        .filter((m) => engineOfModel(m.id) === engine && !specialIds.has(m.id))
+        .filter((m) => (m.older ? 'older' : engineOfModel(m.id)) === group && !specialIds.has(m.id))
         .map((m) => {
-          const off = locked && engine !== current
+          const off = locked && engineOfModel(m.id) !== current
           return {
             value: m.id,
             label: m.label ?? engineModelId(m.id),

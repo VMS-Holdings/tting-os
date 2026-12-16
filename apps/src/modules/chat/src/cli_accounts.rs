@@ -19,7 +19,7 @@ use tting_os_base::{AppError, AppResult};
 
 mod usage;
 
-pub use usage::{PollPlan, READABLE, UsageCache, UsagePoller, providers_view};
+pub use usage::{PollPlan, READABLE, UsageCache, UsagePoller, providers_view, view_id};
 
 /// Claude Code 의 실제 로그인 키체인 항목. 사본은 `<이것>@<이름>`.
 const CLAUDE_SERVICE: &str = "Claude Code-credentials";
@@ -741,7 +741,7 @@ impl Accounts {
         (installed, who)
     }
 
-    fn installed(&self, provider: &str) -> bool {
+    pub(crate) fn installed(&self, provider: &str) -> bool {
         self.runner.has(match provider {
             "antigravity" => "agy",
             other => other,

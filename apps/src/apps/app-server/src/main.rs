@@ -37,6 +37,7 @@ async fn main() -> anyhow::Result<()> {
         keyring: true,
     })
     .await?;
+    tting_os_model::catalog::init(&ctx.paths.data_dir());
 
     tting_os_app::notices::install(&ctx);
     tting_os_accounts::boot(&ctx).await;

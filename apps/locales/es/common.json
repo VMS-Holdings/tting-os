@@ -27,6 +27,7 @@
   "none": "Ninguno",
   "menu": "Menú",
   "model": "Modelo",
+  "models_older": "Versiones anteriores de Claude",
   "status_backlog": "Pendientes",
   "status_todo": "Por hacer",
   "status_done": "Hecho",

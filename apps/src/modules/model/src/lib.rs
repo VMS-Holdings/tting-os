@@ -1,6 +1,7 @@
 //! 일괄 모델 러너 — 도구 없이 JSON 스키마만 돌려받는다 (claude · agy 의 `structured_output`).
 //! 빈 임시 폴더에서 돌려 저장소 파일을 못 보게 한다.
 
+pub mod catalog;
 mod split;
 
 use std::time::Duration;
@@ -64,7 +65,8 @@ impl JsonModel for LiveModel {
 pub async fn run_json(call: ModelCall<'_>) -> AppResult<ModelOutput> {
     let schema = serde_json::to_string(call.schema)?;
     let dir = tempfile::tempdir().map_err(AppError::internal)?;
-    let engine = engine_of_model(call.model);
+    let model = catalog::resolve(call.model);
+    let engine = engine_of_model(&model);
     let mut cmd = match engine {
         Engine::Claude => {
             let mut c = Command::new(tting_os_platform::resolve_bin("claude"));
@@ -76,7 +78,7 @@ pub async fn run_json(call: ModelCall<'_>) -> AppResult<ModelOutput> {
                 "",
                 "--strict-mcp-config",
             ])
-            .args(["--model", call.model])
+            .args(["--model", &model])
             .args(["--system-prompt", &system_prompt(&call)])
             .args(["--json-schema", &schema])
             .stdin(std::process::Stdio::piped());
@@ -91,7 +93,7 @@ pub async fn run_json(call: ModelCall<'_>) -> AppResult<ModelOutput> {
             );
             c.arg(format!("--print={prompt}"))
                 .args(["--output-format", "json", "--disable-slash-commands"])
-                .args(["--model", engine_model_id(call.model)])
+                .args(["--model", engine_model_id(&model)])
                 .args(["--json-schema", &schema])
                 .arg(format!("--print-timeout={}s", call.timeout.as_secs()))
                 .stdin(std::process::Stdio::null());

@@ -14,6 +14,7 @@
   "notice.output_failed": "无法发送到外部服务：{error}",
   "notice.output_canceled": "已取消待发送的 {kind}：{reason}",
   "notice.agent_account_switched": "已将 {provider} 账号切换为 {account}",
+  "notice.agent_model_replaced": "{model} 已下架，改用 {used}。可在 设置 → 模型 中更改。",
   "notice.agent_account_switched_outside": "Claude 账号已在 tting-os 之外更改",
   "notice.watch_ref_disabled": "连续失败 {failures} 次，已停止监视该链接：{url}",
   "notice.watch_changed": "{title} — {summary}",

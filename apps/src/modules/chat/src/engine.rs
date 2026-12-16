@@ -558,7 +558,11 @@ impl ChatEngine {
         let pool = self.ctx.app_sqlite()?.clone();
         let s = store::get(&pool, session_id).await?;
         let x = self.extras(&s).await?;
-        let model = x.model.clone().unwrap_or_else(|| self.default_model(&s));
+        let wanted = x.model.clone().unwrap_or_else(|| self.default_model(&s));
+        let model = tting_os_model::catalog::resolve(&wanted);
+        if s.model.as_ref() == Some(&wanted) && model != wanted {
+            store::set_model(&pool, &s.id, &model).await?;
+        }
         let cfg = self.ctx.config();
         let area = area_of(&s);
         let policy = cfg.work.area(area).clone();

@@ -27,6 +27,7 @@
   "none": "없음",
   "menu": "메뉴",
   "model": "모델",
+  "models_older": "Claude 이전 버전",
   "status_backlog": "백로그",
   "status_todo": "예정",
   "status_done": "완료",
