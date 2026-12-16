@@ -119,7 +119,7 @@ export interface TodayResult {
   scrum: { morning: string | null; evening: string | null }
 }
 
-export type TurnKind = 'approval' | 'question' | 'result' | 'finish' | 'mail' | 'reauth' | 'request'
+export type TurnKind = 'approval' | 'question' | 'result' | 'finish' | 'mail' | 'reauth' | 'request' | 'intake'
 
 /** `app.my_turn` 한 줄: 내가 답해야 하는 것 */
 export interface TurnItem {
@@ -132,6 +132,8 @@ export interface TurnItem {
   detail: string | null
   /** 메일을 쓴 쪽: `app`(사람) · `agent` · `plugin:<id>` */
   author?: string
+  /** 할 일인지 정할 글을 보낸 사람 */
+  from?: string
   uncertain?: boolean
   at: string | null
   route: RouteTarget
@@ -216,7 +218,7 @@ export interface TaskOrigin {
   gone?: boolean
 }
 
-/** 활동 기록 한 줄의 출처. actor = `app` · `agent` · `plugin:<id>` */
+/** 활동 기록 한 줄의 출처. actor = `app` · `agent` · `plugin:<id>` · `connection:<key>` */
 export interface ActivityBy {
   actor: string
   actor_name?: string | null
@@ -922,6 +924,43 @@ export interface AccountConnection {
   status: ConnectionStatus
   expires_at: string | null
   accounts: ConnectedAccount[]
+}
+
+/** Task MCP 로 쓸 수 있는 계정 하나 */
+export interface TaskMcp {
+  account: string
+  enabled: boolean
+  /** 볼 데이터베이스 · 파일을 링크로 골라야 한다 */
+  needs_links: boolean
+  links: string[]
+  workspace: string | null
+  /** 할 일인지 판정하는 것이 온다 */
+  judges: boolean
+  /** 사용자가 적은 판정 기준 */
+  criteria: string | null
+  /** 이 연결에서 온 열린 할 일 수 */
+  open: number
+  /** 내가 정해야 하는 것의 수 */
+  unsure: number
+  last: { at: string; error: string | null } | null
+}
+
+/** Task MCP 로 받은 것 하나와 할 일인지에 대한 판정 */
+export interface ReceivedItem {
+  id: string
+  account: string
+  source: string
+  title: string
+  text: string | null
+  from: string | null
+  url: string | null
+  origin: TaskOrigin | null
+  verdict: 'pending' | 'task' | 'not_task' | 'unsure'
+  /** `thread` = 같은 대화의 할 일에 댓글로 붙음 */
+  by: 'ai' | 'me' | 'thread' | null
+  reason: string | null
+  at: string
+  task: string | null
 }
 
 export interface MailAddr {

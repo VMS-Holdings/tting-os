@@ -1,6 +1,6 @@
 // 고정 자료: 계정 연결. 연결은 브라우저 대신 바로 하나 더한다.
 import { emitLocal } from '../api'
-import type { AccountConnection, Cap, ConnectedAccount, ConnectionProvider, ConnectionSetup, MailAccount, SetupStep } from '../api-types'
+import type { AccountConnection, Cap, ConnectedAccount, ConnectionProvider, ConnectionSetup, MailAccount, ReceivedItem, SetupStep, TaskMcp } from '../api-types'
 import { EMPTY } from './data'
 import { FixtureError, type Handlers } from './types'
 
@@ -41,6 +41,8 @@ const PROVIDERS = [
   simple('atlassian', 'https://mcp.atlassian.com/v2/mcp', null),
   simple('github', 'https://api.githubcopilot.com/mcp/', step('github_key', 'https://github.com/settings/personal-access-tokens'), [step('github_app', 'https://github.com/settings/developers')]),
   simple('slack', 'https://mcp.slack.com/mcp', step('slack_key', 'https://api.slack.com/apps'), [step('slack_app', 'https://api.slack.com/apps')]),
+  simple('trello', 'https://mcp.trello.com/v1', null),
+  provider('figma', [setup('api_key', [['figma', 'rest', ['read'], null]], [step('figma_key', 'https://www.figma.com/settings')])]),
   provider(
     'google',
     [
@@ -132,6 +134,52 @@ STATE.connections[1]!.accounts[1]!.write = true
 STATE.connections[1]!.accounts[2]!.write = true
 if (EMPTY) STATE.connections.length = 0
 
+const TASK_SOURCES = ['linear', 'jira', 'github', 'trello', 'notion', 'figma', 'slack', 'imap', 'gmail', 'outlook']
+const TASKS = new Map<string, Partial<TaskMcp>>([['default_imap', { enabled: true, open: 2, last: { at: new Date(Date.now() - 4 * 60_000).toISOString(), error: null } }]])
+const taskRows = (): TaskMcp[] =>
+  STATE.connections
+    .flatMap((c) => c.accounts)
+    .filter((a) => a.source && TASK_SOURCES.includes(a.source))
+    .map((a) => ({
+      account: a.name,
+      enabled: false,
+      needs_links: a.source === 'notion' || a.source === 'figma',
+      links: [],
+      workspace: null,
+      judges: !['jira', 'trello', 'notion'].includes(a.source ?? ''),
+      criteria: null,
+      open: 0,
+      last: null,
+      ...TASKS.get(a.name),
+      unsure: TASKS.get(a.name)?.enabled ? RECEIVED.filter((r) => r.account === a.name && r.verdict === 'unsure').length : 0,
+    }))
+
+const got = (id: string, from: string, title: string, text: string, mins: number, more: Partial<ReceivedItem>): ReceivedItem => ({
+  id,
+  account: 'default_imap',
+  source: 'imap',
+  title,
+  text,
+  from,
+  url: null,
+  origin: null,
+  verdict: 'not_task',
+  by: 'ai',
+  reason: null,
+  at: new Date(Date.now() - mins * 60_000).toISOString(),
+  task: null,
+  ...more,
+})
+const RECEIVED: ReceivedItem[] = EMPTY
+  ? []
+  : [
+      got('IN1', 'Mina Park', 'Choose a date for the billing walkthrough', 'Hi,\n\nWe could do the billing walkthrough next week. Tuesday or Thursday both work on our side.\n\nMina', 50, { verdict: 'unsure', reason: 'It offers dates but does not ask for an answer' }),
+      got('IN2', 'Leo Kim', 'Review the revised quote', 'Could you review the revised quote by Friday? I need your approval before I send it.', 180, { verdict: 'task', reason: 'Asks for a review by Friday' }),
+      got('IN3', 'Dana Lee', 'Release 2.4 is out', 'Release 2.4 went out this morning. Nothing to do on your side.', 300, { reason: 'Says there is nothing to do' }),
+    ]
+/** 오늘의 「내 차례」에 올릴, 내가 정해야 하는 것 */
+export const toConfirm = (): ReceivedItem[] => RECEIVED.filter((r) => r.verdict === 'unsure')
+
 export const connections = (): AccountConnection[] => STATE.connections
 
 /** 메일을 보낼 수 있는 계정 */
@@ -216,5 +264,29 @@ export default {
     p.my_app = { client_id, secret_set }
     changed()
     return { provider: id, client_id, secret_set }
+  },
+  'task_mcp.list': () => ({ items: taskRows() }),
+  'task_mcp.set': ({ account, ...patch }) => {
+    const row = taskRows().find((r) => r.account === account)
+    if (!row) throw new FixtureError('invalid', `${account}: not a task source`)
+    const bad = patch.links?.find((l) => !/^https:\/\/[^/]*(notion|figma)\./.test(l))
+    if (bad) throw new FixtureError('invalid', `unreadable link: ${bad}`)
+    const next = { ...row, ...patch, criteria: patch.criteria ?? row.criteria }
+    TASKS.set(account, { ...next, open: next.enabled ? 3 : 0, last: next.enabled ? { at: new Date().toISOString(), error: null } : null })
+    changed()
+    return { ok: true }
+  },
+  'task_mcp.sync': ({ account }) => {
+    TASKS.set(account, { ...TASKS.get(account), last: { at: new Date().toISOString(), error: null } })
+    changed()
+    return { created: 0, changed: 0, comments: 0, unsure: 0 }
+  },
+  'task_mcp.received': (a) => ({ items: RECEIVED.filter((r) => ('id' in a ? r.id === a.id : r.account === a.account)) }),
+  'task_mcp.decide': ({ id, task }) => {
+    const r = RECEIVED.find((x) => x.id === id)
+    if (!r) throw new FixtureError('not_found', `received item ${id}`)
+    Object.assign(r, { verdict: task ? 'task' : 'not_task', by: 'me', reason: null })
+    changed()
+    return r
   },
 } satisfies Handlers

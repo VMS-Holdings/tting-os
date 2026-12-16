@@ -638,3 +638,25 @@ async fn live_lists_one_line_per_task_in_its_workspace() {
     assert_eq!(marks().await.0["live"], "working");
     assert_eq!(live("default").await[0]["kind"], "working");
 }
+
+#[tokio::test]
+async fn a_task_from_linear_already_has_its_ticket() {
+    let Some(e) = env().await else { return };
+    let url = "https://linear.app/acme/issue/OPS-7";
+    let new = tting_os_app::tasks::NewTask {
+        title: "배포 점검".into(),
+        source: Some("linear".into()),
+        source_id: Some("OPS-7".into()),
+        url: Some(url.into()),
+        ..Default::default()
+    };
+    let db = e.ctx.app_sqlite().unwrap();
+    let t = tting_os_app::tasks::create(db, new).await.unwrap().id;
+    let (a, _) = two_runs(&e, &t).await;
+    let session = a.session_id.clone().unwrap();
+    let args = json!({"run": a.id, "title": "새 티켓", "description": "x"});
+    let out = call(&e, "run_ticket", args, Some(&session)).await.unwrap();
+    assert_eq!(out["created"], false);
+    assert_eq!(out["ticket_ref"], "OPS-7");
+    assert_eq!(out["ticket_url"], url);
+}

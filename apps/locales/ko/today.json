@@ -70,5 +70,6 @@
   "setup_task_go": "적기",
   "setup_folder": "작업 폴더 고르기",
   "setup_folder_desc": "AI 가 파일이나 코드로 일할 때 쓰는 폴더입니다. 프로젝트 하나가 만들어집니다.",
-  "setup_folder_go": "폴더 고르기"
+  "setup_folder_go": "폴더 고르기",
+  "turn_intake": "할 일인지 확인"
 }

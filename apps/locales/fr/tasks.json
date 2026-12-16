@@ -66,5 +66,13 @@
   "origin_mail": "E-mail d’origine : {title}",
   "origin_note": "Note d’origine : {title}",
   "origin_note_gone": "La note d’origine a été supprimée : {title}",
-  "open_web": "Ouvrir sur le web"
+  "open_web": "Ouvrir sur le web",
+  "received_pending": "Pas encore évalué",
+  "received_task": "Tâche",
+  "received_not_task": "Pas une tâche",
+  "received_unsure": "À vous de choisir",
+  "received_by_me": "Votre choix",
+  "received_by_thread": "Ajouté en commentaire à la tâche de la même conversation",
+  "received_make_task": "En faire une tâche",
+  "received_original": "Ouvrir l’original"
 }

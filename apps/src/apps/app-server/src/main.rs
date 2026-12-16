@@ -88,6 +88,7 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
         .merge(tting_os_note::rpc(ctx.clone()))
         .merge(tting_os_outputs::rpc(ctx.clone()))
         .merge(tting_os_watch::rpc(ctx.clone()))
+        .merge(tting_os_task_mcp::rpc(ctx.clone()))
         .merge(tting_os_doctor::rpc(ctx.clone()))
         .merge(tting_os_eval::rpc(ctx.clone()))
         .merge(tting_os_plugins::rpc(ctx.clone()))
@@ -145,6 +146,7 @@ fn spawn_loops(ctx: &Arc<Ctx>) {
     );
     tting_os_outputs::spawn_loops(ctx.clone());
     tting_os_watch::spawn_loops(ctx.clone());
+    tting_os_task_mcp::spawn_loops(ctx.clone());
     tting_os_plugins::spawn_loops(ctx.clone());
     let c = ctx.clone();
     tokio::spawn(async move {

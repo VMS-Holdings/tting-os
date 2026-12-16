@@ -204,5 +204,15 @@
   "error.workspace_not_found": "Não há workspace chamado {name}.",
   "error.workspace_busy": "O workspace {name} está em uso: há um Run rodando ou a pasta de um projeto está sendo preparada. Tente de novo depois.",
   "error.workspace_not_empty": "Não dá para excluir o workspace {name}: ele ainda tem tarefas, conversas ou projetos, ou é o último.",
-  "error.skillhub_exists": "Já existe uma skill chamada {name} com conteúdo diferente."
+  "error.skillhub_exists": "Já existe uma skill chamada {name} com conteúdo diferente.",
+  "provider.figma": "Figma",
+  "provider.trello": "Trello",
+  "error.task_mcp_unsupported": "Esta conexão não pode ser usada como Task MCP. Abra uma issue no GitHub se precisar.",
+  "error.task_link_invalid": "Não é possível ler este link: {url}",
+  "error.task_links_too_many": "Até {max} links.",
+  "error.task_links_required": "Adicione pelo menos um link para ler.",
+  "error.task_notion_no_status": "O banco de dados “{name}” do Notion não tem propriedade de status nem caixa de seleção.",
+  "error.task_notion_no_me": "Falta o seu ID de usuário do Notion. Preencha nos seus dados em Pessoas.",
+  "error.task_not_judged": "Não foi possível decidir o que é tarefa: {reason}",
+  "error.task_criteria_too_long": "O texto pode ter até {max} caracteres."
 }

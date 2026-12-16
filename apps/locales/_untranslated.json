@@ -76,6 +76,9 @@
     "explorer.field_emoji",
     "settings.menu.workspace",
     "skillhub.tab_mcp",
-    "skillhub.chart_tip"
+    "skillhub.chart_tip",
+    "server.provider.figma",
+    "server.provider.trello",
+    "settings.task_mcp.title"
   ]
 }

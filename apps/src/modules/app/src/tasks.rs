@@ -470,6 +470,53 @@ pub async fn update(db: &Store, id: &str, p: &Patch) -> AppResult<Item> {
     .await
 }
 
+/// 원본에서 바뀐 칸 (Task MCP). 바깥 `None` 은 그대로 둔다.
+#[derive(Debug, Clone, Default)]
+pub struct Follow {
+    pub title: Option<String>,
+    pub body: Option<Option<String>>,
+    pub due: Option<Option<NaiveDate>>,
+    pub priority_level: Option<Option<String>>,
+}
+
+impl Follow {
+    pub fn fields(&self) -> Vec<&'static str> {
+        [
+            ("title", self.title.is_some()),
+            ("body", self.body.is_some()),
+            ("due", self.due.is_some()),
+            ("priority_level", self.priority_level.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(k, on)| on.then_some(k))
+        .collect()
+    }
+}
+
+pub fn follow_in(tx: &Transaction<'_>, id: &str, f: &Follow) -> AppResult<()> {
+    exec(
+        tx,
+        "UPDATE items SET title = COALESCE(?2, title),
+           body = CASE WHEN ?3 THEN ?4 ELSE body END,
+           due = CASE WHEN ?5 THEN ?6 ELSE due END,
+           priority_level = CASE WHEN ?7 THEN ?8 ELSE priority_level END,
+           updated_at = ?9
+         WHERE id = ?1",
+        params![
+            id,
+            f.title,
+            f.body.is_some(),
+            f.body.clone().flatten(),
+            f.due.is_some(),
+            f.due.flatten(),
+            f.priority_level.is_some(),
+            f.priority_level.clone().flatten(),
+            Ms::now()
+        ],
+    )?;
+    touched(tx, id)
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct ListFilter {
     /// 기본 `task`.
@@ -567,37 +614,55 @@ pub fn is_external(source: &str) -> bool {
 /// 지우기. 원문이 있으면 `task_tombstones` 를 남긴다. Run·인계가 걸려 있으면 지우지 않고 숨긴다.
 pub async fn delete(db: &Store, id: &str) -> AppResult<&'static str> {
     let id = id.to_owned();
-    db.write(move |tx| {
-        let item = get_in(tx, &id)?;
-        if is_external(&item.source) {
-            exec(
-                tx,
-                "INSERT INTO task_tombstones (source, source_id, reason) VALUES (?1,?2,'deleted') ON CONFLICT DO NOTHING",
-                [&item.source, &item.source_id],
-            )?;
-        }
-        let held: bool = scalar(
+    db.write(move |tx| delete_in(tx, &id)).await
+}
+
+pub fn delete_in(tx: &Transaction<'_>, id: &str) -> AppResult<&'static str> {
+    let item = get_in(tx, id)?;
+    if is_external(&item.source) {
+        exec(
             tx,
-            "SELECT EXISTS (SELECT 1 FROM runs WHERE task_id = ?1)
-                 OR EXISTS (SELECT 1 FROM slack_handoffs WHERE task_id = ?1)
-                 OR EXISTS (SELECT 1 FROM run_triggers WHERE task_id = ?1)",
-            [&id],
+            "INSERT INTO task_tombstones (source, source_id, reason) VALUES (?1,?2,'deleted') ON CONFLICT DO NOTHING",
+            [&item.source, &item.source_id],
         )?;
-        if held {
-            exec(
-                tx,
-                "UPDATE items SET invalid_at = ?2, updated_at = ?2, meta = json_set(meta, '$.deleted', json('true')) WHERE id = ?1",
-                params![id, Ms::now()],
-            )?;
-            touched(tx, &id)?;
-            Ok("hidden")
-        } else {
-            exec(tx, "DELETE FROM items WHERE id = ?1", [&id])?;
-            removed(tx, &id)?;
-            Ok("deleted")
-        }
-    })
-    .await
+    }
+    let held: bool = scalar(
+        tx,
+        "SELECT EXISTS (SELECT 1 FROM runs WHERE task_id = ?1)
+             OR EXISTS (SELECT 1 FROM slack_handoffs WHERE task_id = ?1)
+             OR EXISTS (SELECT 1 FROM run_triggers WHERE task_id = ?1)",
+        [id],
+    )?;
+    if held {
+        exec(
+            tx,
+            "UPDATE items SET invalid_at = ?2, updated_at = ?2, meta = json_set(meta, '$.deleted', json('true')) WHERE id = ?1",
+            params![id, Ms::now()],
+        )?;
+        touched(tx, id)?;
+        Ok("hidden")
+    } else {
+        exec(tx, "DELETE FROM items WHERE id = ?1", [id])?;
+        removed(tx, id)?;
+        Ok("deleted")
+    }
+}
+
+/// 지운 것을 없던 일로 한다. 숨긴 할 일이 있으면 다시 보인다.
+pub fn undelete_in(tx: &Transaction<'_>, source: &str, source_id: &str) -> AppResult<()> {
+    exec(
+        tx,
+        "DELETE FROM task_tombstones WHERE source = ?1 AND source_id = ?2",
+        [source, source_id],
+    )?;
+    let hidden: Option<String> = first(
+        tx,
+        "UPDATE items SET invalid_at = NULL, updated_at = ?3, meta = json_remove(meta, '$.deleted')
+         WHERE source = ?1 AND source_id = ?2 AND kind = 'task' AND meta ->> '$.deleted' = 1 RETURNING id",
+        params![source, source_id, Ms::now()],
+        |r| r.get(0),
+    )?;
+    hidden.map_or(Ok(()), |id| touched(tx, &id))
 }
 
 /// 상태 문자열 (없으면 할 일은 todo).

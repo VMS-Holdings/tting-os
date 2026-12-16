@@ -267,7 +267,11 @@ pub fn login(ctx: &Arc<Ctx>, provider: &str) -> AppResult<Value> {
                     },
                 );
                 let vars = json!({"provider": label(provider), "reason": reason});
-                (NoticeLevel::Error, "server.notice.agent_account_login_failed", vars)
+                (
+                    NoticeLevel::Error,
+                    "server.notice.agent_account_login_failed",
+                    vars,
+                )
             }
         };
         ctx.events.changed("agents");

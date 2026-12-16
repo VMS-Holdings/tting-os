@@ -16,6 +16,7 @@ const GITHUB_USER: &str = "https://api.github.com/user";
 const LINEAR_GRAPHQL: &str = "https://api.linear.app/graphql";
 const NOTION_ME: &str = "https://api.notion.com/v1/users/me";
 const NOTION_VERSION: &str = "2022-06-28";
+const FIGMA_ME: &str = "https://api.figma.com/v1/me";
 const SLACK_AUTH_TEST: &str = "https://slack.com/api/auth.test";
 const CALDAV_PRINCIPAL: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>"#;
 const LINEAR_VIEWER: &str = "{ viewer { id name email } organization { id name } }";
@@ -520,6 +521,20 @@ async fn probe_api_key(
                     email: None,
                     name: text(&v, "/user"),
                 })
+            }),
+        "figma" => http
+            .request(
+                "GET",
+                FIGMA_ME,
+                &[("X-Figma-Token".into(), key.into())],
+                None,
+            )
+            .await
+            .map(|v| Identity {
+                id: text(&v, "/id").unwrap_or_default(),
+                label: text(&v, "/handle").unwrap_or_default(),
+                email: text(&v, "/email"),
+                name: text(&v, "/handle"),
             }),
         source => Err(AppError::invalid(format!(
             "{}: no sign-in check for {source}",

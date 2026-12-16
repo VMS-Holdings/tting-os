@@ -36,11 +36,11 @@ const COMMENT_FAILS_MAX: u32 = 3;
 const COMMENTS_PAGE: u32 = 50;
 const READ_COMMENTS: usize = 20;
 const LIST_COMMENTS: &str = "listJiraIssueComments";
-const GET_ISSUE: &str = "getJiraIssue";
+pub(crate) const GET_ISSUE: &str = "getJiraIssue";
 
 pub struct Jira;
 
-fn text(v: &Value, ptr: &str) -> Option<String> {
+pub(crate) fn text(v: &Value, ptr: &str) -> Option<String> {
     v.pointer(ptr)
         .and_then(Value::as_str)
         .map(str::trim)
@@ -48,7 +48,7 @@ fn text(v: &Value, ptr: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-fn id_of(v: &Value) -> Option<String> {
+pub(crate) fn id_of(v: &Value) -> Option<String> {
     match v.get("id")? {
         Value::Number(n) => Some(n.to_string()),
         _ => text(v, "/id"),
@@ -56,7 +56,7 @@ fn id_of(v: &Value) -> Option<String> {
 }
 
 /// Jira 시각은 `2026-12-12T18:16:43.892+0900` 처럼 오프셋에 `:` 가 없다.
-fn time(s: Option<String>) -> Option<DateTime<Utc>> {
+pub(crate) fn time(s: Option<String>) -> Option<DateTime<Utc>> {
     let s = s?;
     DateTime::parse_from_rfc3339(&s)
         .or_else(|_| DateTime::parse_from_str(&s, "%Y-%m-%dT%H:%M:%S%.f%z"))
@@ -64,7 +64,7 @@ fn time(s: Option<String>) -> Option<DateTime<Utc>> {
         .map(|t| t.to_utc())
 }
 
-fn status(category: Option<&str>) -> &'static str {
+pub(crate) fn status(category: Option<&str>) -> &'static str {
     match category {
         Some("done") => "done",
         Some("indeterminate") => "in_progress",
@@ -73,7 +73,7 @@ fn status(category: Option<&str>) -> &'static str {
 }
 
 /// 도구 결과에서 배열 하나: 그대로 배열이거나 `key` 아래.
-fn list<'a>(v: &'a Value, key: &str) -> Vec<&'a Value> {
+pub(crate) fn list<'a>(v: &'a Value, key: &str) -> Vec<&'a Value> {
     v.as_array()
         .or_else(|| v.get(key).and_then(Value::as_array))
         .map(|a| a.iter().collect())
@@ -81,7 +81,7 @@ fn list<'a>(v: &'a Value, key: &str) -> Vec<&'a Value> {
 }
 
 pub(crate) struct Site {
-    cloud_id: String,
+    pub(crate) cloud_id: String,
     pub(crate) url: String,
 }
 
@@ -106,7 +106,7 @@ pub(crate) fn sites(v: &Value) -> Vec<Site> {
 
 /// 도구 인자. 입력 스키마를 알면 그 속성 이름을 따른다: `need` 는 후보 중 스키마에 있는 이름(모르면 첫 이름),
 /// `opt` 는 스키마에 있을 때만.
-fn tool_args(
+pub(crate) fn tool_args(
     defs: &[Value],
     tool: &str,
     need: &[(&[&str], Value)],
@@ -134,7 +134,7 @@ fn tool_args(
     Value::Object(out)
 }
 
-fn issue_ref(cloud: &str, key: &str) -> [(&'static [&'static str], Value); 2] {
+pub(crate) fn issue_ref(cloud: &str, key: &str) -> [(&'static [&'static str], Value); 2] {
     [
         (&["cloudId"], json!(cloud)),
         (&["issueIdOrKey", "issueKey", "issueId"], json!(key)),
@@ -142,7 +142,7 @@ fn issue_ref(cloud: &str, key: &str) -> [(&'static [&'static str], Value); 2] {
 }
 
 /// 이슈 댓글 한 쪽: `listJiraIssueComments`(최근 것부터), 없으면 `getJiraIssue` 의 `comment` 필드.
-async fn comments(
+pub(crate) async fn comments(
     s: &mut Session<'_>,
     defs: &[Value],
     cloud: &str,
@@ -168,7 +168,7 @@ async fn comments(
 }
 
 /// 본문: 글이면 그대로, ADF(Atlassian Document Format)면 글 마디를 잇는다.
-fn body_text(v: Option<&Value>) -> String {
+pub(crate) fn body_text(v: Option<&Value>) -> String {
     fn walk(v: &Value, out: &mut String) {
         let kind = v.get("type").and_then(Value::as_str).unwrap_or("");
         let attr = |p: &str| text(v, p).unwrap_or_default();

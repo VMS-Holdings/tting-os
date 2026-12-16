@@ -204,5 +204,15 @@
   "error.workspace_not_found": "There is no workspace named {name}.",
   "error.workspace_busy": "Workspace {name} is in use: a Run is going or a project folder is being prepared. Try again when it is done.",
   "error.workspace_not_empty": "Workspace {name} cannot be deleted: it still has tasks, chats or projects, or it is the last one.",
-  "error.skillhub_exists": "A skill named {name} is already there with different content."
+  "error.skillhub_exists": "A skill named {name} is already there with different content.",
+  "provider.figma": "Figma",
+  "provider.trello": "Trello",
+  "error.task_mcp_unsupported": "This connection cannot be used as a Task MCP. Leave a GitHub issue if you need it.",
+  "error.task_link_invalid": "This link cannot be read: {url}",
+  "error.task_links_too_many": "Up to {max} links.",
+  "error.task_links_required": "Add at least one link to read.",
+  "error.task_notion_no_status": "The Notion database “{name}” has no status or checkbox property.",
+  "error.task_notion_no_me": "Your Notion user ID is not set. Enter it for yourself in People.",
+  "error.task_not_judged": "Could not decide what is a task: {reason}",
+  "error.task_criteria_too_long": "The text can be up to {max} characters."
 }

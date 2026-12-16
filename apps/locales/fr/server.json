@@ -204,5 +204,15 @@
   "error.workspace_not_found": "Il n'y a pas de workspace nommé {name}.",
   "error.workspace_busy": "Le workspace {name} est en cours d'utilisation : un Run tourne ou un dossier de projet est en préparation. Réessayez ensuite.",
   "error.workspace_not_empty": "Le workspace {name} ne peut pas être supprimé : il contient encore des tâches, conversations ou projets, ou c'est le dernier.",
-  "error.skillhub_exists": "Une compétence nommée {name} existe déjà avec un contenu différent."
+  "error.skillhub_exists": "Une compétence nommée {name} existe déjà avec un contenu différent.",
+  "provider.figma": "Figma",
+  "provider.trello": "Trello",
+  "error.task_mcp_unsupported": "Cette connexion ne peut pas servir de Task MCP. Ouvrez une issue GitHub si vous en avez besoin.",
+  "error.task_link_invalid": "Ce lien est illisible : {url}",
+  "error.task_links_too_many": "{max} liens au maximum.",
+  "error.task_links_required": "Ajoutez au moins un lien à lire.",
+  "error.task_notion_no_status": "La base Notion « {name} » n’a ni propriété de statut ni case à cocher.",
+  "error.task_notion_no_me": "Votre identifiant Notion manque. Saisissez-le dans vos informations, sous Personnes.",
+  "error.task_not_judged": "Impossible de déterminer ce qui est une tâche : {reason}",
+  "error.task_criteria_too_long": "Le texte peut contenir jusqu’à {max} caractères."
 }

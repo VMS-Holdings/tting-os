@@ -204,5 +204,15 @@
   "error.workspace_not_found": "{name} という workspace はありません。",
   "error.workspace_busy": "workspace {name} は使用中です（Run が実行中、またはプロジェクトのフォルダを準備中）。終わってからもう一度お試しください。",
   "error.workspace_not_empty": "workspace {name} は削除できません。タスク・チャット・プロジェクトが残っているか、最後の 1 つです。",
-  "error.skillhub_exists": "同じ名前のスキル（{name}）がすでにあり、内容が異なります。"
+  "error.skillhub_exists": "同じ名前のスキル（{name}）がすでにあり、内容が異なります。",
+  "provider.figma": "Figma",
+  "provider.trello": "Trello",
+  "error.task_mcp_unsupported": "この接続は Task MCP として使えません。必要な場合は GitHub issue に書いてください。",
+  "error.task_link_invalid": "読み込めないリンクです: {url}",
+  "error.task_links_too_many": "リンクは {max} 件までです。",
+  "error.task_links_required": "読み込むリンクを 1 つ以上入れてください。",
+  "error.task_notion_no_status": "Notion データベース「{name}」にステータスかチェックボックスのプロパティがありません。",
+  "error.task_notion_no_me": "自分の Notion ユーザー ID がありません。「人」の自分の情報に入れてください。",
+  "error.task_not_judged": "タスクかどうかを判定できませんでした: {reason}",
+  "error.task_criteria_too_long": "基準は {max} 文字まで入力できます。"
 }

@@ -91,6 +91,7 @@ export default function TodayScreen({ active }: ScreenProps) {
                   }
                   onFinish={(i) => void finish(i)}
                   onDismiss={(i) => setDismissed((x) => [...x, i.subject])}
+                  onDecided={reload}
                 />
                 <TodoSection items={d?.todo.items ?? (today.error ? [] : undefined)} total={d?.todo.total ?? 0} live={live} />
                 {check.entries.length ? (

@@ -25,6 +25,7 @@ tting-os-vault.workspace = true
 tting-os-note.workspace = true
 tting-os-outputs.workspace = true
 tting-os-watch.workspace = true
+tting-os-task-mcp.workspace = true
 tting-os-doctor.workspace = true
 tting-os-eval.workspace = true
 tting-os-connect.workspace = true

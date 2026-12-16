@@ -892,7 +892,8 @@ pub fn parse_identity(v: &Value) -> Option<Identity> {
     let email = text(u, "/email");
     let name = text(u, "/name")
         .or_else(|| text(u, "/login"))
-        .or_else(|| text(u, "/userName"));
+        .or_else(|| text(u, "/userName"))
+        .or_else(|| text(u, "/fullName"));
     let who = email
         .clone()
         .or_else(|| name.clone())

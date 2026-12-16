@@ -33,6 +33,24 @@ pub fn normalize_state(state_type: &str, name: &str, review_names: &[String]) ->
     }
 }
 
+/// 설정 `review_state_names`. 비우면 `In Review`.
+pub(crate) fn review_names(acc: &Account) -> Vec<String> {
+    let l = acc.extra_list("review_state_names");
+    if l.is_empty() {
+        vec!["In Review".to_string()]
+    } else {
+        l
+    }
+}
+
+/// Linear 개인 API 키는 `Bearer` 없이 보낸다. https://linear.app/developers/graphql#personal-api-keys
+pub(crate) fn authorization(acc: &Account, token: String) -> String {
+    match acc.extra_str("method").as_deref() {
+        Some("api_key") => token,
+        _ => format!("Bearer {token}"),
+    }
+}
+
 /// 두 경로(GraphQL · MCP)가 같이 쓰는 이슈 모양.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Issue {
@@ -46,6 +64,8 @@ pub struct Issue {
     pub completed: Option<DateTime<Utc>>,
     pub canceled: Option<DateTime<Utc>>,
     pub due: Option<NaiveDate>,
+    /// 1 긴급 · 2 높음 · 3 보통 · 4 낮음
+    pub priority: Option<i64>,
     pub state_type: String,
     pub state_name: String,
     /// 명부와 맞출 값 (이메일, 없으면 Linear 사용자 id).
@@ -81,6 +101,7 @@ pub fn from_graphql(n: &Value) -> Issue {
         completed: parse_time(n.get("completedAt").and_then(Value::as_str)),
         canceled: parse_time(n.get("canceledAt").and_then(Value::as_str)),
         due: date(n, "dueDate"),
+        priority: n.get("priority").and_then(Value::as_f64).map(|p| p as i64),
         state_type: ptr_str(n, "/state/type").unwrap_or("").to_string(),
         state_name: ptr_str(n, "/state/name").unwrap_or("").to_string(),
         assignee: ptr_str(n, "/assignee/email").map(str::to_string),
@@ -110,6 +131,7 @@ pub fn from_mcp(n: &Value, emails: &HashMap<String, String>) -> Issue {
         completed: parse_time(n.get("completedAt").and_then(Value::as_str)),
         canceled: parse_time(n.get("canceledAt").and_then(Value::as_str)),
         due: date(n, "dueDate"),
+        priority: n.pointer("/priority/value").and_then(Value::as_i64),
         state_type: s(n, "statusType").unwrap_or_default(),
         state_name: s(n, "status").unwrap_or_default(),
         assignee: person("assigneeId"),
@@ -119,7 +141,7 @@ pub fn from_mcp(n: &Value, emails: &HashMap<String, String>) -> Issue {
     }
 }
 
-const MCP_FIELDS: [&str; 17] = [
+pub(crate) const MCP_FIELDS: [&str; 18] = [
     "id",
     "uuid",
     "title",
@@ -137,6 +159,7 @@ const MCP_FIELDS: [&str; 17] = [
     "project",
     "projectId",
     "team",
+    "priority",
 ];
 
 #[async_trait]
@@ -147,14 +170,7 @@ impl Collector for Linear {
 
     async fn collect(&self, env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppResult<()> {
         let store = &env.store;
-        let review_names = {
-            let l = acc.extra_list("review_state_names");
-            if l.is_empty() {
-                vec!["In Review".to_string()]
-            } else {
-                l
-            }
-        };
+        let review_names = review_names(acc);
         let sub = ops::ensure_subscription(store, &acc.name, "linear", "account", &acc.name, None)
             .await?;
         let now = Utc::now();
@@ -185,11 +201,7 @@ async fn fetch_graphql(
     after: DateTime<Utc>,
 ) -> AppResult<Vec<Issue>> {
     let token = env.tokens.access_token(&acc.name, None).await?;
-    // Linear 개인 API 키는 `Bearer` 없이 보낸다. https://linear.app/developers/graphql#personal-api-keys
-    let auth = match acc.extra_str("method").as_deref() {
-        Some("api_key") => token,
-        _ => format!("Bearer {token}"),
-    };
+    let auth = authorization(acc, token);
     let mut out = Vec::new();
     let mut cursor: Option<String> = None;
     for _page in 0..20 {

@@ -1,6 +1,7 @@
 //! 오늘 화면이 읽는 것: `app.my_turn`(내가 답해야 하는 것) · `app.agenda`(오늘 일정) · `app.setup`(처음 켰을 때의 「시작하기」).
 //! 「내 차례」의 승인 · 질문 · 결과는 heading 「진행 중인 작업」(`app.live`)과 같은 줄에서,
 //! 끝낼지 묻는 할 일 · 메일 초안 · 다시 로그인은 알림 저장소가 풀렸는지 보는 것과 같은 상태에서 만든다.
+//! 할 일인지 정할 것은 Task MCP 가 받아 둔 것 가운데 AI 가 애매하다고 한 것이다.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -42,6 +43,7 @@ enum TurnKind {
     Mail,
     Reauth,
     Request,
+    Intake,
 }
 
 #[derive(Debug, Serialize)]
@@ -56,6 +58,9 @@ struct Turn {
     /// 메일을 쓴 쪽: `app`(사람) · `agent` · `plugin:<id>`
     #[serde(skip_serializing_if = "Option::is_none")]
     author: Option<String>,
+    /// 할 일인지 정할 글을 보낸 사람
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     uncertain: bool,
     at: Option<DateTime<Utc>>,
@@ -71,6 +76,7 @@ impl Turn {
             task: None,
             detail: None,
             author: None,
+            from: None,
             uncertain: false,
             at: None,
             route,
@@ -152,6 +158,20 @@ fn mail_turn(m: WaitingMail) -> Turn {
     }
 }
 
+fn intake_turn(r: tting_os_task_mcp::Shown) -> Turn {
+    Turn {
+        detail: Some(r.source),
+        from: r.from,
+        at: Some(r.at),
+        ..Turn::new(
+            TurnKind::Intake,
+            format!("intake:{}", r.id),
+            Some(r.title),
+            json!({"screen": "settings", "tab": "connections"}),
+        )
+    }
+}
+
 fn sort_turns(items: &mut [Turn]) {
     items.sort_by(|a, b| (a.kind, b.at).cmp(&(b.kind, a.at)));
 }
@@ -185,6 +205,8 @@ async fn my_turn(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> 
             });
         }
     }
+    let unsure = tting_os_task_mcp::unsure(ctx).await?;
+    items.extend(unsure.into_iter().map(intake_turn));
     sort_turns(&mut items);
     Ok(json!({"items": items}))
 }
