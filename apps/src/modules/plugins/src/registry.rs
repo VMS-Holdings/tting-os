@@ -220,8 +220,33 @@ impl Remote {
         }
     }
 
-    /// 가장 큰 `registry-v<n>` 의 `registry.json` · `.minisig`.
+    /// 맨 앞 릴리스의 `registry.json` · `.minisig`. GitHub API 는 로그인 없이 IP 마다 시간당 60번이라
+    /// 한도가 없는 릴리스 주소를 먼저 쓰고, 맨 앞이 레지스트리가 아닐 때만 API 로 찾는다.
     pub async fn fetch(&self, repo: &str, token: Option<&str>) -> AppResult<Signed> {
+        if let Some(tag) = self.latest_tag(repo).await {
+            let base = format!("{}/{repo}/releases/download/{tag}", self.download);
+            return self
+                .signed(
+                    &format!("{base}/registry.json"),
+                    &format!("{base}/registry.json.minisig"),
+                )
+                .await;
+        }
+        self.fetch_listed(repo, token).await
+    }
+
+    /// `releases/latest` 가 넘겨 주는 주소 끝의 `registry-v<n>`.
+    async fn latest_tag(&self, repo: &str) -> Option<String> {
+        let url = format!("{}/{repo}/releases/latest", self.download);
+        let res = self.http.head(url).send().await.ok()?;
+        let tag = res.url().path_segments()?.next_back()?;
+        let serial = tag.strip_prefix("registry-v")?;
+        serial.parse::<u64>().ok()?;
+        Some(tag.to_string())
+    }
+
+    /// 릴리스 목록에서 가장 큰 `registry-v<n>`.
+    async fn fetch_listed(&self, repo: &str, token: Option<&str>) -> AppResult<Signed> {
         let url = format!("{}/repos/{repo}/releases?per_page=100", self.api);
         let mut req = self
             .http
@@ -272,9 +297,13 @@ impl Remote {
         let (json_url, sig_url) = (asset("registry.json")?, asset("registry.json.minisig")?);
         self.check_url(repo, &json_url)?;
         self.check_url(repo, &sig_url)?;
+        self.signed(&json_url, &sig_url).await
+    }
+
+    async fn signed(&self, json_url: &str, sig_url: &str) -> AppResult<Signed> {
         Ok(Signed {
-            text: self.text(&json_url).await?,
-            signature: self.text(&sig_url).await?,
+            text: self.text(json_url).await?,
+            signature: self.text(sig_url).await?,
         })
     }
 
