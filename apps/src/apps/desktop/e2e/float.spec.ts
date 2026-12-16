@@ -205,7 +205,7 @@ test('Chatting: in a room the same input talks to that room; N, + and the target
   await expect(input(page)).toBeFocused()
 })
 
-test('Chats: an open chat is written to with the same input, and N writes a new task over it without closing the chat', async ({ page }) => {
+test('Free chats: an open chat is written to with the same input, and N writes a new task over it without closing the chat', async ({ page }) => {
   await page.goto(`${APP}/#/chats?session=S3003`)
   const chats = page.locator('[data-screen="chats"]')
   await expect(target(page)).toContainText('Billing SQL question')
