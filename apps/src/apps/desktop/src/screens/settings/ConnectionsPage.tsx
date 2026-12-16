@@ -23,12 +23,12 @@ import {
 } from '@tting-os/ui'
 import { Cable, MoreHorizontal, Plus } from 'lucide-react'
 import { fixtureMode, openUrl } from '../../api'
-import type { AccountConnection, Cap, ConnectedAccount, ConnectionProvider, ConnectOutcome, TaskMcp } from '../../api-types'
+import type { AccountConnection, Cap, ConnectedAccount, ConnectionProvider, ConnectOutcome } from '../../api-types'
 import { tKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { ConnectDialog, type ConnectTarget, NameFields } from './ConnectDialog'
 import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
-import { TaskMcpLine, TaskMcpSection, TaskMcpUnsupported } from './TaskMcp'
+import { AccountLabel, TaskMcpSection } from './TaskMcp'
 import { useSetter } from './useSettings'
 
 const MCP_URL_EXAMPLE = 'https://mcp.example.com/mcp'
@@ -48,7 +48,14 @@ export function ConnectionsPage() {
   const [del, setDel] = React.useState<AccountConnection | null>(null)
   const [rename, setRename] = React.useState<AccountConnection | null>(null)
   const providers = catalog.data?.items ?? []
-  const items = list.data?.items ?? []
+  const providerOf = (c: AccountConnection) => providers.find((p) => p.id === c.provider)
+  const service = (c: AccountConnection) => {
+    const p = providerOf(c)
+    return p ? tKey(p.name_key) : t('server.provider.custom')
+  }
+  // 같은 서비스의 계정끼리 붙여 놓는다
+  const order = (c: AccountConnection) => providers.findIndex((p) => p.id === c.provider) >>> 0
+  const items = [...(list.data?.items ?? [])].sort((a, b) => order(a) - order(b))
   const error = catalog.error ?? list.error ?? tasks.error
   const reload = () => {
     catalog.reload()
@@ -106,18 +113,18 @@ export function ConnectionsPage() {
           <ConnectionRow
             key={c.key}
             connection={c}
-            provider={providers.find((p) => p.id === c.provider)}
+            provider={providerOf(c)}
+            service={service(c)}
             onReconnect={() => void reconnect(c)}
             onRename={() => setRename(c)}
-            tasks={tasks.data?.items ?? []}
+            isTask={c.accounts.some((a) => tasks.data?.items.some((r) => r.account === a.name && r.enabled))}
             onWrite={(a, on) => void setWrite(a, on)}
-            onTasks={tasks.reload}
             onRemove={() => setDel(c)}
           />
         ))}
       </SettingsSection>
 
-      <TaskMcpSection />
+      <TaskMcpSection connections={list.data && items} rows={tasks.data?.items ?? []} service={service} onChanged={tasks.reload} />
 
       <SettingsSection title={t('settings.connections.services')}>
         {providers.map((p) => (
@@ -183,48 +190,42 @@ export function ConnectionsPage() {
 function ConnectionRow({
   connection: c,
   provider: p,
-  tasks,
+  service,
+  isTask,
   onReconnect,
   onRename,
   onWrite,
-  onTasks,
   onRemove,
 }: {
   connection: AccountConnection
   provider: ConnectionProvider | undefined
-  tasks: TaskMcp[]
+  service: string
+  isTask: boolean
   onReconnect: () => void
   onRename: () => void
   onWrite: (a: ConnectedAccount, on: boolean) => void
-  onTasks: () => void
   onRemove: () => void
 }) {
   const t = useT()
-  const provider = p ? tKey(p.name_key) : t('server.provider.custom')
   const stale = c.status !== 'connected'
   const login = !!p && p.setups.find((s) => s.id === c.setup)?.auth !== 'oauth'
   const again = login ? t('settings.connections.change_login') : t('settings.connections.reconnect')
   return (
     <SettingsRow
+      data-connection={c.key}
       leading={<Dot tone={stale ? 'warn' : 'ok'} />}
       label={
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-medium">{c.name}</span>
-          {provider !== c.name ? <Badge tone="outline">{provider}</Badge> : null}
+        <AccountLabel connection={c} service={service}>
+          {isTask ? <Badge tone="accent">{t('settings.task_mcp.title')}</Badge> : null}
           {stale ? <Badge tone="warn">{tKey(`settings.connections.status_${c.status}`)}</Badge> : null}
-        </span>
+        </AccountLabel>
       }
-      hint={[c.identity, c.note].filter(Boolean).join(' — ')}
+      hint={c.note}
       below={
         <div className="flex flex-col gap-1.5 pl-5">
           {c.accounts.map((a) => (
             <AccountLine key={a.name} account={a} disabled={stale} onWrite={(on) => onWrite(a, on)} />
           ))}
-          {c.accounts.map((a) => {
-            const row = tasks.find((x) => x.account === a.name)
-            return row && a.source ? <TaskMcpLine key={a.name} row={row} source={a.source} name={c.name} disabled={stale && !row.enabled} onChanged={onTasks} /> : null
-          })}
-          {c.provider === 'custom' ? <TaskMcpUnsupported /> : null}
         </div>
       }
     >

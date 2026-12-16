@@ -13,7 +13,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_accounts::{CtxTokens, names};
+use tting_os_accounts::{CtxTokens, names, store::identity_of};
 use tting_os_base::{AppError, AppResult, via::Who};
 use tting_os_collect::github::github_repo;
 use tting_os_collect::work::{self, LINKS, Work};
@@ -113,7 +113,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             (None, Some(account)) => intake::list(db, &account),
             (None, None) => Err(AppError::invalid("account or id is required")),
         });
-        Ok(json!({"items": rows.await?}))
+        let cfg = c.config();
+        let rows: Vec<Shown> = rows.await?.into_iter().map(|r| owned(&cfg, r)).collect();
+        Ok(json!({"items": rows}))
     });
     r.handle(&ctx, "task_mcp.decide", |c, a: DecideArgs| async move {
         Ok(json!(decide(&c, a).await?))
@@ -193,6 +195,12 @@ pub async fn unsure(ctx: &Ctx) -> AppResult<Vec<Shown>> {
     Ok(rows)
 }
 
+fn owned(cfg: &Config, mut r: Shown) -> Shown {
+    let connection = cfg.connection_of(&r.account);
+    r.owner = connection.and_then(|(_, c)| identity_of(c.identity.as_ref()).1);
+    r
+}
+
 async fn decide(ctx: &Arc<Ctx>, a: DecideArgs) -> AppResult<Shown> {
     let db = ctx.app_sqlite()?;
     let id = a.id.clone();
@@ -205,7 +213,7 @@ async fn decide(ctx: &Arc<Ctx>, a: DecideArgs) -> AppResult<Shown> {
         .await?;
     ctx.events.changed("accounts");
     ctx.events.changed("tasks");
-    Ok(shown)
+    Ok(owned(&cfg, shown))
 }
 
 async fn set(ctx: &Arc<Ctx>, a: SetArgs) -> AppResult<Value> {

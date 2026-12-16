@@ -188,7 +188,7 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
                     let own = identity.name.as_deref().unwrap_or(&identity.label);
                     names::unused(&env.cfg, own)
                 }
-                _ => env.default_name(p.name_key),
+                _ => env.default_name(p.name_key, &identity),
             },
             note: note.as_deref(),
             accounts: endpoints

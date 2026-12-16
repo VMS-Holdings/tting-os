@@ -1,10 +1,10 @@
-// 연결을 Task MCP 로 켜기: 연결 행의 스위치 · 받은 것 · 볼 곳(링크) · 할 일 기준 · workspace 를 고르는 창 · 지원하는 서비스 안내.
-import { Button, Dialog, DialogContent, EmptyState, ErrorLine, Field, IconButton, ListRow, Select, SkeletonList, Switch, Textarea } from '@tting-os/ui'
+// 설정 → 연결의 Task MCP: 할 일로 쓸 계정 고르기 · 받은 것 · 볼 곳(링크) · 할 일 기준 · workspace 를 고르는 창 · 지원하는 서비스 안내.
+import { Badge, Button, Dialog, DialogContent, EmptyState, ErrorLine, Field, IconButton, ListRow, Select, SkeletonList, Switch, Textarea } from '@tting-os/ui'
 import { ExternalLink, RefreshCw, Settings2 } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
-import type { TaskMcp } from '../../api-types'
-import { ago, type MsgKey, useT } from '../../i18n'
+import type { AccountConnection, TaskMcp } from '../../api-types'
+import { ago, type MsgKey, tKey, useT } from '../../i18n'
 import { DecideButtons, useVerdict } from '../../parts/received'
 import { act, useLatest } from '../../shell/data'
 import { SettingsRow, SettingsSection } from './parts'
@@ -27,46 +27,70 @@ const RULES: Record<string, MsgKey> = {
   outlook: MAIL,
 }
 
-function IssueButton() {
-  const t = useT()
+/** 연결한 계정 하나를 부르는 말: 서비스 · 워크스페이스와 사람 · 사용자가 지은 이름 */
+export function AccountLabel({ connection: c, service, children }: { connection: AccountConnection; service: string; children?: React.ReactNode }) {
+  // 앱이 지은 이름(「Linear」 · 「Linear Acme」)은 앞의 둘과 같은 말이라 적지 않는다
+  const own = !(c.identity ?? c.name).includes(c.name.replace(service, '').trim())
   return (
-    <Button size="sm" variant="secondary" onClick={() => void openUrl(ISSUE_URL)}>
-      <ExternalLink />
-      {t('settings.task_mcp.open_issue')}
-    </Button>
+    <span className="flex min-w-0 items-center gap-2">
+      <Badge tone="outline">{service}</Badge>
+      <span className="truncate font-medium">{c.identity ?? c.name}</span>
+      {own ? <span className="shrink-0 text-meta text-ink2">{c.name}</span> : null}
+      {children}
+    </span>
   )
 }
 
-export function TaskMcpSection() {
+/** 할 일로 쓸 계정을 고르는 곳. 같은 서비스의 계정이 여럿이면 계정마다 켠다 */
+export function TaskMcpSection({
+  connections,
+  rows,
+  service,
+  onChanged,
+}: {
+  connections: AccountConnection[] | undefined
+  rows: TaskMcp[]
+  service: (c: AccountConnection) => string
+  onChanged: () => void
+}) {
   const t = useT()
+  const usable = (connections ?? []).flatMap((c) =>
+    c.accounts.flatMap((a) => {
+      const row = rows.find((r) => r.account === a.name)
+      return row && a.source ? [{ connection: c, source: a.source, row }] : []
+    }),
+  )
+  const custom = (connections ?? []).filter((c) => c.provider === 'custom')
   return (
     <SettingsSection title={t('settings.task_mcp.title')} description={t('settings.task_mcp.hint')}>
-      <SettingsRow label={t('settings.task_mcp.supported')} hint={SUPPORTED} />
-      <SettingsRow label={t('settings.task_mcp.more')} hint={t('settings.task_mcp.more_hint')}>
-        <IssueButton />
+      {connections && usable.length === 0 ? <SettingsRow hint={t('settings.task_mcp.none')} /> : null}
+      {usable.map(({ connection, source, row }) => (
+        <TaskMcpRow key={row.account} row={row} source={source} connection={connection} service={service(connection)} onChanged={onChanged} />
+      ))}
+      {custom.map((c) => (
+        <SettingsRow key={c.key} htmlFor={`task-mcp-${c.key}`} label={<AccountLabel connection={c} service={service(c)} />} hint={t('settings.task_mcp.unsupported')}>
+          <Switch id={`task-mcp-${c.key}`} checked={false} disabled />
+        </SettingsRow>
+      ))}
+      <SettingsRow label={t('settings.task_mcp.more')} hint={t('settings.task_mcp.more_hint', { services: SUPPORTED })}>
+        <Button size="sm" variant="secondary" onClick={() => void openUrl(ISSUE_URL)}>
+          <ExternalLink />
+          {t('settings.task_mcp.open_issue')}
+        </Button>
       </SettingsRow>
     </SettingsSection>
   )
 }
 
-/** 사용자 지정 MCP 는 무엇이 일인지 몰라 할 일로 만들지 못한다 */
-export function TaskMcpUnsupported() {
-  const t = useT()
-  return (
-    <div className="flex min-h-6 items-center justify-between gap-4 text-meta text-ink2">
-      <span>{t('settings.task_mcp.unsupported')}</span>
-      <IssueButton />
-    </div>
-  )
-}
-
-export function TaskMcpLine({ row, source, name, disabled, onChanged }: { row: TaskMcp; source: string; name: string; disabled: boolean; onChanged: () => void }) {
+function TaskMcpRow({ row, source, connection: c, service, onChanged }: { row: TaskMcp; source: string; connection: AccountConnection; service: string; onChanged: () => void }) {
   const t = useT()
   const workspaces = useLatest('workspaces.list', {}, { scopes: ['settings', 'projects'] }).data?.items ?? []
   const [editing, setEditing] = React.useState(false)
   const [listing, setListing] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
+  const stale = c.status !== 'connected'
   const rule = RULES[source]
+  const who = [service, c.identity ?? c.name].join(' · ')
   const toggle = async (enabled: boolean) => {
     if (enabled && row.needs_links && row.links.length === 0) return setEditing(true)
     if (await act('task_mcp.set', { account: row.account, enabled })) onChanged()
@@ -79,39 +103,42 @@ export function TaskMcpLine({ row, source, name, disabled, onChanged }: { row: T
   }
   const id = `task-mcp-${row.account}`
   return (
-    <div className="flex flex-col gap-1" data-task-mcp={row.account}>
-      <div className="flex min-h-6 items-center justify-between gap-4 text-meta text-ink2">
-        <label htmlFor={id} className="min-w-0 flex-1">
-          <span className="font-medium text-ink">{t('settings.task_mcp.title')}</span>
-          {rule ? <span className="ml-2">{t(rule)}</span> : null}
-        </label>
-        {row.enabled ? (
-          <span className="flex shrink-0 items-center gap-1">
-            {row.judges ? (
-              <Button size="sm" variant="ghost" onClick={() => setListing(true)}>
-                {row.unsure ? t('settings.task_mcp.to_check', { count: row.unsure }) : t('settings.task_mcp.received')}
-              </Button>
-            ) : null}
-            <span>{row.last ? t('settings.task_mcp.status', { count: row.open, when: ago(row.last.at) }) : t('settings.task_mcp.reading')}</span>
-            <IconButton size="sm" label={t('settings.task_mcp.read_now')} disabled={busy || disabled} onClick={() => void read()}>
-              <RefreshCw />
+    <SettingsRow
+      data-task-mcp={row.account}
+      htmlFor={id}
+      label={<AccountLabel connection={c} service={service}>{stale ? <Badge tone="warn">{tKey(`settings.connections.status_${c.status}`)}</Badge> : null}</AccountLabel>}
+      hint={
+        <span className="flex flex-col gap-0.5">
+          {rule ? <span>{t(rule)}</span> : null}
+          {row.enabled ? <span>{row.last ? t('settings.task_mcp.status', { count: row.open, when: ago(row.last.at) }) : t('settings.task_mcp.reading')}</span> : null}
+          {row.enabled && row.last?.error ? <ErrorLine>{row.last.error}</ErrorLine> : null}
+        </span>
+      }
+    >
+      {row.enabled ? (
+        <>
+          {row.judges ? (
+            <Button size="sm" variant={row.unsure ? 'secondary' : 'ghost'} onClick={() => setListing(true)}>
+              {row.unsure ? t('settings.task_mcp.to_check', { count: row.unsure }) : t('settings.task_mcp.received')}
+            </Button>
+          ) : null}
+          <IconButton size="sm" label={t('settings.task_mcp.read_now')} disabled={busy || stale} onClick={() => void read()}>
+            <RefreshCw />
+          </IconButton>
+          {row.needs_links || row.judges || workspaces.length > 1 ? (
+            <IconButton size="sm" label={t('settings.task_mcp.edit')} onClick={() => setEditing(true)}>
+              <Settings2 />
             </IconButton>
-            {row.needs_links || row.judges || workspaces.length > 1 ? (
-              <IconButton size="sm" label={t('settings.task_mcp.edit')} onClick={() => setEditing(true)}>
-                <Settings2 />
-              </IconButton>
-            ) : null}
-          </span>
-        ) : null}
-        <Switch id={id} checked={row.enabled} disabled={disabled} onCheckedChange={(on) => void toggle(on)} />
-      </div>
-      {row.enabled && row.last?.error ? <ErrorLine>{row.last.error}</ErrorLine> : null}
-      {listing ? <ReceivedListDialog account={row.account} name={name} onClose={() => setListing(false)} onChanged={onChanged} /> : null}
+          ) : null}
+        </>
+      ) : null}
+      <Switch id={id} checked={row.enabled} disabled={stale && !row.enabled} onCheckedChange={(on) => void toggle(on)} />
+      {listing ? <ReceivedListDialog account={row.account} who={who} onClose={() => setListing(false)} onChanged={onChanged} /> : null}
       {editing ? (
         <TaskMcpDialog
           row={row}
           source={source}
-          name={name}
+          who={who}
           workspaces={workspaces.map((w) => w.name)}
           onClose={() => setEditing(false)}
           onSaved={() => {
@@ -120,21 +147,22 @@ export function TaskMcpLine({ row, source, name, disabled, onChanged }: { row: T
           }}
         />
       ) : null}
-    </div>
+    </SettingsRow>
   )
 }
 
-/** 이 연결에서 받은 것 전부: AI 가 왜 그렇게 정했는지 보고 바꾼다 */
-function ReceivedListDialog({ account, name, onClose, onChanged }: { account: string; name: string; onClose: () => void; onChanged: () => void }) {
+/** 이 계정에서 받은 것 전부: AI 가 왜 그렇게 정했는지 보고 바꾼다 */
+function ReceivedListDialog({ account, who, onClose, onChanged }: { account: string; who: string; onClose: () => void; onChanged: () => void }) {
   const t = useT()
   const verdict = useVerdict()
   const q = useLatest('task_mcp.received', { account }, { scopes: ['accounts'] })
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent width="lg" title={t('settings.task_mcp.received_title', { name })} description={t('settings.task_mcp.received_hint')} closeLabel={t('common.close')}>
+      <DialogContent width="lg" title={t('settings.task_mcp.received')} description={who} closeLabel={t('common.close')}>
         {q.error ? <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>{t('common.load_failed')}</ErrorLine> : null}
         {!q.data && !q.error ? <SkeletonList rows={4} /> : null}
         {q.data?.items.length === 0 ? <EmptyState compact title={t('settings.task_mcp.received_empty')} /> : null}
+        {q.data?.items.length ? <p className="pb-2 text-meta text-ink2">{t('settings.task_mcp.received_hint')}</p> : null}
         <div className="flex flex-col">
           {q.data?.items.map((r) => (
             <ListRow
@@ -164,14 +192,14 @@ function ReceivedListDialog({ account, name, onClose, onChanged }: { account: st
 function TaskMcpDialog({
   row,
   source,
-  name,
+  who,
   workspaces,
   onClose,
   onSaved,
 }: {
   row: TaskMcp
   source: string
-  name: string
+  who: string
   workspaces: string[]
   onClose: () => void
   onSaved: () => void
@@ -195,7 +223,8 @@ function TaskMcpDialog({
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        title={t('settings.task_mcp.dialog_title', { name })}
+        title={t('settings.task_mcp.edit')}
+        description={who}
         closeLabel={t('common.close')}
         footer={
           <>

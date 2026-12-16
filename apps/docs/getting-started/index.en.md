@@ -78,7 +78,7 @@ On Task and in Explorer you pick on that screen. On any other screen a window op
 
 ## From connections to tasks (Task MCP)
 
-Turn on **Task MCP** for a connection in **Settings → Connections** and your work in that service comes in as tasks. It works with Notion, Slack, mail, GitHub, Figma, Linear, Jira and Trello. If you need another service, use **Open a GitHub issue** on that screen.
+In **Settings → Connections → Task MCP**, turn on the accounts to use for tasks, and your work in those accounts comes in as tasks. If you have several accounts for one service, turn each one on separately. It works with Notion, Slack, mail, GitHub, Figma, Linear, Jira and Trello. If you need another service, use **Open a GitHub issue** on that screen.
 
 - **Work assigned to you** becomes a task at once: issues, cards, review requests and Notion items.
 - For **messages and comments that call you, and mail you receive**, AI decides whether each one is a task. When it is unclear, choose **Make it a task** or **Not a task** in My turn on Today.

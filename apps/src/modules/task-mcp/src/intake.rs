@@ -76,6 +76,8 @@ pub struct Shown {
     pub source: String,
     pub title: String,
     pub text: Option<String>,
+    /// 받은 내 계정 (워크스페이스와 사람)
+    pub owner: Option<String>,
     pub from: Option<String>,
     pub url: Option<String>,
     pub origin: Option<Value>,
@@ -95,6 +97,7 @@ impl Entry {
             source: self.source,
             title: self.work.title,
             text: self.work.body,
+            owner: None,
             from: self.work.from,
             url: self.work.url,
             origin: self.work.origin,
