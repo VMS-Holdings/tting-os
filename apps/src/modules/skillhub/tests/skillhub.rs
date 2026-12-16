@@ -178,6 +178,13 @@ impl Home {
             "the project copy loses to the user one",
         );
         write(
+            &web.join(".mcp.json"),
+            r#"{"mcpServers": {
+                "web-docs": {"type": "http", "url": "https://docs.example.org/SECRET-MCPJSON-PATH", "headers": {"X": "SECRET-MCPJSON-HEADER"}},
+                "web-db": {"command": "other-bin"}
+            }}"#,
+        );
+        write(
             &self.path().join(".claude.json"),
             &json!({
                 "oauthAccount": {"emailAddress": "SECRET-ACCOUNT"},
@@ -272,16 +279,13 @@ impl Home {
         ]});
         let logs = gemini.join("antigravity-cli/brain/conv-1/.system_generated/logs");
         write(
-            &logs.join("transcript.jsonl"),
+            &logs.join("transcript_full.jsonl"),
             &format!(
                 "{}\n{turn}\n",
                 json!({"type": "USER_INPUT", "created_at": stamp(31), "text": "SECRET-AGY-PROMPT"})
             ),
         );
-        write(
-            &logs.join("transcript_full.jsonl"),
-            &format!("{turn}\n{turn}\n"),
-        );
+        write(&logs.join("transcript.jsonl"), &format!("{turn}\n{turn}\n"));
         self
     }
 
@@ -701,7 +705,8 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
             "claude:claude_ai_Linear",
             "claude:local-tools",
             "claude:remote_api",
-            "claude:web-db"
+            "claude:web-db",
+            "claude:web-docs"
         ]
     );
     let local = row(mcp, "claude:local-tools");
@@ -740,6 +745,12 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
         (&db["scope"], &db["origin"], &db["target"]),
         (&json!("project"), &json!("web"), &json!("npx"))
     );
+    let docs = row(mcp, "claude:web-docs");
+    assert_eq!(
+        (&docs["scope"], &docs["origin"], &docs["target"]),
+        (&json!("project"), &json!("web"), &json!("docs.example.org")),
+        "the project's .mcp.json is read, and ~/.claude.json wins for a name in both"
+    );
     let linear = row(mcp, "claude:claude_ai_Linear");
     assert_eq!(
         (
@@ -773,7 +784,7 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
             &files["usage"]["calls"]
         ),
         (&json!("stdio"), &json!("node"), &json!(1)),
-        "transcript_full.jsonl is not read"
+        "only transcript_full.jsonl is read when both exist"
     );
     let cloud = row(mcp, "agy:cloud");
     assert_eq!(

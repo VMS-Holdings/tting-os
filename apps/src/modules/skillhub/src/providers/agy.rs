@@ -13,7 +13,9 @@ use crate::usage::{self, LogSource};
 const BUILTIN_ROOTS: [&str; 2] = ["builtin/skills", "builtin/contrib/skills"];
 /// 대화마다 기록이 쌓이는 곳. 앱과 CLI 가 폴더만 다르고 모양은 같다.
 const BRAIN_ROOTS: [&str; 2] = ["antigravity-cli/brain", "antigravity/brain"];
-const TRANSCRIPT: &str = ".system_generated/logs/transcript.jsonl";
+const LOGS: &str = ".system_generated/logs";
+/// `transcript.jsonl` 은 긴 값을 자르고 문자열 값을 따옴표째 담는다. 온전한 쪽이 있으면 그것만 읽는다.
+const TRANSCRIPTS: [&str; 2] = ["transcript_full.jsonl", "transcript.jsonl"];
 
 pub(super) struct Antigravity;
 
@@ -64,8 +66,13 @@ fn log_files(h: &Homes) -> Vec<PathBuf> {
     BRAIN_ROOTS
         .iter()
         .flat_map(|root| child_dirs(&h.gemini.join(root)))
-        .map(|(_, conversation)| conversation.join(TRANSCRIPT))
-        .filter(|p| p.is_file())
+        .filter_map(|(_, conversation)| {
+            let logs = conversation.join(LOGS);
+            TRANSCRIPTS
+                .iter()
+                .map(|n| logs.join(n))
+                .find(|p| p.is_file())
+        })
         .collect()
 }
 
