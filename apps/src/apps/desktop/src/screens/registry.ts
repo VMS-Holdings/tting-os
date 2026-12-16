@@ -9,6 +9,7 @@ import PluginScreen from './plugins/PluginScreen'
 import PluginsScreen from './plugins/PluginsScreen'
 import { slotScreen } from './plugins/ScreenSlot'
 import RoomsScreen, { ChatsScreen } from './rooms/RoomsScreen'
+import SkillsScreen from './skills/SkillsScreen'
 import TasksScreen from './tasks/TasksScreen'
 
 /** 설정은 셸이 화면 자리에 따로 그린다 (다른 화면을 내리지 않게) */
@@ -25,6 +26,7 @@ export const SCREENS: Record<Exclude<ScreenId, 'settings'>, React.ComponentType<
   help: HelpScreen,
   plugins: PluginsScreen,
   plugin: PluginScreen,
+  skills: SkillsScreen,
   market: MarketScreen,
   mail: MailScreen,
 }

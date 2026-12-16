@@ -66,6 +66,7 @@
   "render_error": "显示此页面时出错",
   "app_version": "tting-os {version}",
   "nav_plugins": "插件",
+  "nav_skills": "技能",
   "nav_extensions": "Extensions",
   "nav_market": "市场",
   "tray.restart_update": "重新启动以更新 ({version})",

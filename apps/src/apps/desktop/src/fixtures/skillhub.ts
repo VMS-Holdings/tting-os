@@ -1,0 +1,352 @@
+// 고정 자료: 스킬 화면 (에이전트 넷 · 디렉토리 여덟 · MCP 서버 일곱 · 보관함 셋). 저장 · 넣기 · 빼기 · 지우기 · 평가 · 다시 읽기가 자료를 바꾼다.
+import { emitLocal } from '../api'
+import type { AgentProvider, HubCheck, HubCheckId, HubDay, HubLibrarySkill, HubMcp, HubMcpDetail, HubReview, HubScan, HubSkill, HubSkillDetail, HubUsage, InstallState, SkillHubProvider, SkillSource } from '../api-types'
+import { getLang } from '../i18n'
+import { AGENTS } from '../parts/agents'
+import { folderName, libraryName } from '../screens/skills/model'
+import { ALL_AGENTS, day, EMPTY, iso, MANY } from './data'
+import { FixtureError, type Handlers } from './types'
+
+const DAY_MIN = 1440
+const ago = (days: number) => iso(days * DAY_MIN + 37)
+const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'skillhub' } }), 0)
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+const CHECK_IDS: HubCheckId[] = ['frontmatter', 'name_matches', 'description_length', 'description_when', 'body_present', 'body_size', 'links_resolve']
+
+const DIRS = {
+  claude: '~/.claude/skills',
+  design: '~/.claude/plugins/cache/acme-marketplace/design/1.4.0/skills',
+  engineering: '~/.claude/plugins/synced/acct-7f3a21/engineering/skills',
+  project: '~/Workspace/acme-web/.claude/skills',
+  shared: '~/.agents/skills',
+  agyBuiltin: '~/.gemini/antigravity-cli/builtin/skills',
+  agy: '~/.gemini/config/skills',
+  codexBuiltin: '~/.codex/skills/.system',
+  grok: '~/.grok/skills',
+} as const
+
+const PROVIDERS: SkillHubProvider[] = [
+  { id: 'claude', installed: true, skills_dir: DIRS.claude, usage: 'logs', token_usage: true },
+  { id: 'agy', installed: true, skills_dir: DIRS.agy, usage: 'logs', token_usage: false },
+  { id: 'codex', installed: ALL_AGENTS, skills_dir: ALL_AGENTS ? DIRS.shared : null, usage: 'logs', token_usage: false },
+  { id: 'grok', installed: ALL_AGENTS, skills_dir: ALL_AGENTS ? DIRS.grok : null, usage: 'logs', token_usage: false },
+]
+const installed = (a: AgentProvider) => PROVIDERS.some((p) => p.id === a && p.installed)
+const counts = (a: AgentProvider) => PROVIDERS.some((p) => p.id === a && p.token_usage)
+
+/** [최근 30일, 누적, 마지막으로 쓴 지 며칠] */
+type Calls = [d30: number, total: number, last: number | null]
+const NEVER: Calls = [0, 0, null]
+
+function usage(provider: AgentProvider, [d30, total, last]: Calls, tokens = 0): HubUsage {
+  const spent = counts(provider) ? tokens : 0
+  return { calls: total, calls_30d: d30, lifetime_calls: provider === 'claude' ? total + (total > 20 ? 3 : 0) : null, last_used: last === null ? null : ago(last), tokens: spent, cache_read: spent * 4 }
+}
+
+const FAILS = new Map<string, HubCheckId[]>()
+const scoreOf = (fails: HubCheckId[]) => Math.round((100 * (CHECK_IDS.length - fails.length)) / CHECK_IDS.length)
+
+interface Seed {
+  description: string
+  source?: SkillSource
+  origin?: string | null
+  calls?: Calls
+  tokens?: number
+  fails?: HubCheckId[]
+  enabled?: boolean
+  saved?: HubSkill['saved']
+  removable?: boolean
+  files?: number
+  lines?: number
+}
+
+function skill(provider: AgentProvider, id: string, dir: string | null, o: Seed): HubSkill {
+  const name = id.split(':').pop() ?? id
+  const path = dir ? `${dir}/${name}` : null
+  const fails = o.fails ?? []
+  if (path) FAILS.set(path, fails)
+  const lines = o.lines ?? 60 + name.length * 7
+  return {
+    key: `${provider}:${id}`,
+    provider,
+    id,
+    name,
+    description: o.description,
+    source: o.source ?? 'user',
+    origin: o.origin ?? null,
+    path,
+    dir,
+    enabled: o.enabled ?? true,
+    files: path ? (o.files ?? 3) : 0,
+    lines: path ? lines : 0,
+    load_tokens: path ? { description: Math.round(o.description.length / 4), body: lines * 11 } : { description: 0, body: 0 },
+    usage: usage(provider, o.calls ?? NEVER, o.tokens),
+    score: path ? scoreOf(fails) : null,
+    saved: o.saved ?? null,
+    removable: o.removable ?? (o.source ?? 'user') === 'user',
+  }
+}
+
+const design = { source: 'plugin', origin: 'design' } as const
+const engineering = { source: 'synced', origin: 'engineering' } as const
+const shared = { origin: '.agents' } as const
+const builtin = { source: 'builtin' } as const
+
+const SHARED: [id: string, description: string][] = [
+  ['api-contract-check', 'Compare an API change against the published contract and list breaking fields. Use when a pull request touches request or response types.'],
+  ['commit-message', 'Write a commit message from the staged diff.'],
+]
+const SHARED_CALLS: Record<AgentProvider, Calls[]> = { claude: [], agy: [[6, 15, 2], NEVER], codex: [[3, 5, 4], [11, 26, 0]], grok: [NEVER, NEVER] }
+
+const CLAUDE_USER: [id: string, seed: Seed][] = [
+  ['release-notes', { description: 'Draft release notes from merged pull requests, grouped by area. Use when a release branch is cut or someone asks what changed.', calls: [42, 180, 0], tokens: 1_240_000, saved: 'same', files: 5, lines: 148 }],
+  ['pr-review', { description: 'Review a pull request for correctness, naming and missing tests.', calls: [17, 64, 1], tokens: 612_000, saved: 'differs', fails: ['description_when'], files: 4, lines: 212 }],
+  ['db-migration', { description: 'Plan a database migration with a rollback step. Use when a schema change is requested.', calls: [0, 9, 47], tokens: 88_000, fails: ['name_matches', 'links_resolve'] }],
+  ['spreadsheet-cleanup', { description: 'Clean up sheets.', fails: ['description_length', 'description_when', 'body_size', 'links_resolve'], lines: 812, files: 9 }],
+  ['changelog-draft', { description: 'Turn commit messages into a changelog entry.', fails: ['description_when', 'body_present', 'name_matches'], lines: 12, files: 1 }],
+]
+
+const SKILLS: HubSkill[] = EMPTY
+  ? []
+  : [
+      ...CLAUDE_USER.map(([id, seed]) => skill('claude', id, DIRS.claude, seed)),
+      skill('claude', 'design:research-synthesis', DIRS.design, { ...design, description: 'Synthesize interview notes into themes, insights and next steps. Use when you have transcripts, survey answers or support tickets to distill.', calls: [8, 31, 3], tokens: 240_000, files: 6 }),
+      skill('claude', 'design:ux-copy', DIRS.design, { ...design, description: 'Write or review interface text such as labels, empty states and error messages.', calls: [1, 4, 20], tokens: 21_000, fails: ['description_when'] }),
+      skill('claude', 'design:design-handoff', DIRS.design, { ...design, description: 'Write developer handoff notes from a design. Use when a design is ready to build.' }),
+      skill('claude', 'engineering:code-review', DIRS.engineering, { ...engineering, description: 'Review code changes for security, performance and correctness. Use when a diff or a pull request needs a second look.', calls: [23, 77, 0], tokens: 930_000, files: 4 }),
+      skill('claude', 'engineering:incident-response', DIRS.engineering, { ...engineering, description: 'Run an incident: triage, status updates and a timeline.', calls: [0, 2, 95], tokens: 14_000, enabled: false, fails: ['description_when'] }),
+      skill('claude', 'engineering:tech-debt', DIRS.engineering, { ...engineering, description: 'List and rank technical debt in a codebase. Use when planning a cleanup sprint.' }),
+      skill('claude', 'deploy-checklist', DIRS.project, { source: 'project', origin: 'acme-web', description: 'Walk through the acme-web deploy checklist before a production release. Use when someone asks to ship.', calls: [5, 12, 6], tokens: 54_000, fails: ['body_size', 'links_resolve'], lines: 640 }),
+      skill('claude', 'legacy-report', null, { source: 'unknown', description: '', calls: [0, 6, 120], tokens: 33_000 }),
+      ...AGENTS.filter((a) => a !== 'claude' && installed(a)).flatMap((a) => SHARED.map(([id, description], i) => skill(a, id, DIRS.shared, { ...shared, description, calls: SHARED_CALLS[a][i], fails: i ? ['description_when', 'description_length'] : [] }))),
+      skill('agy', 'code-search', DIRS.agyBuiltin, { ...builtin, description: 'Search the codebase by meaning and by symbol. Use when you need to find where something is implemented.', calls: [31, 120, 0] }),
+      skill('agy', 'browser-agent', DIRS.agyBuiltin, { ...builtin, description: 'Drive a browser to check a page or fill a form. Use when a change has to be verified in the running app.', calls: [0, 3, 60] }),
+      skill('agy', 'image-gen', DIRS.agyBuiltin, { ...builtin, description: 'Generate or edit an image from a prompt. Use when a mockup or an asset is needed.' }),
+      skill('agy', 'release-notes', DIRS.agy, { description: 'Draft release notes from merged pull requests, grouped by area. Use when a release branch is cut or someone asks what changed.', calls: [2, 2, 9], saved: 'same', files: 5, lines: 148 }),
+      ...(ALL_AGENTS
+        ? [
+            ...CLAUDE_USER.map(([id, seed]) => skill('grok', id, DIRS.claude, { ...seed, origin: '.claude', removable: false, calls: id === 'pr-review' ? [4, 4, 8] : NEVER, tokens: 0 })),
+            skill('codex', 'skill-creator', DIRS.codexBuiltin, { ...builtin, description: 'Create a new skill from a description. Use when you want to package a repeated task.' }),
+            skill('grok', 'web-digest', DIRS.grok, { description: 'Summarize what changed on a set of pages since the last visit. Use when asked for news on a topic.', calls: [0, 7, 33] }),
+          ]
+        : []),
+      ...(MANY ? Array.from({ length: 330 }, (_, i) => skill('claude', `bulk:task-${String(i + 1).padStart(3, '0')}`, `~/.claude/plugins/cache/acme-marketplace/bulk-${(i % 6) + 1}/2.0.0/skills`, { source: 'plugin', origin: `bulk-${(i % 6) + 1}`, description: `Sample skill ${i + 1} for a long list.`, calls: i % 3 ? [i % 9, 9 + (i % 40), i % 25] : NEVER, tokens: i % 3 ? (i % 9) * 12_000 : 0 })) : []),
+    ]
+
+function server(provider: AgentProvider, name: string, o: Partial<HubMcp> & { calls?: Calls; tokens?: number }): HubMcp {
+  const { calls = NEVER, tokens, ...rest } = o
+  const tools = rest.tools ?? []
+  return { key: `${provider}:${name}`, provider, name, display: null, transport: 'stdio', target: null, scope: 'user', origin: null, enabled: true, result_tokens: tools.reduce((n, t) => n + t.calls * 1150, 0), ...rest, tools: tools.slice(0, 5), usage: usage(provider, calls, tokens) }
+}
+const tools = (...list: [name: string, calls: number][]) => list.map(([name, calls]) => ({ name, calls }))
+
+const MCP_TOOLS: Record<string, { name: string; calls: number }[]> = {
+  'claude:claude_ai_Linear': tools(['list_issues', 148], ['get_issue', 121], ['save_issue', 64], ['list_comments', 41], ['save_comment', 22], ['list_projects', 9], ['get_team', 7]),
+  'claude:github': tools(['search_code', 70], ['get_pull_request', 44], ['list_commits', 21], ['create_issue', 15]),
+  'claude:db-readonly': tools(['query', 6], ['list_tables', 2]),
+  'claude:sentry': tools(['search_issues', 13], ['get_issue_details', 6]),
+  'agy:playwright': tools(['browser_navigate', 14], ['browser_snapshot', 11], ['browser_click', 5]),
+}
+
+const MCP: HubMcp[] = EMPTY
+  ? []
+  : [
+      server('claude', 'claude_ai_Linear', { display: 'claude.ai Linear', transport: 'http', target: 'mcp.linear.app', scope: 'connector', calls: [96, 412, 0], tokens: 2_100_000, tools: MCP_TOOLS['claude:claude_ai_Linear'] }),
+      server('claude', 'github', { target: 'github-mcp-server', calls: [34, 150, 0], tokens: 700_000, tools: MCP_TOOLS['claude:github'] }),
+      server('claude', 'db-readonly', { target: 'npx', scope: 'project', origin: 'acme-web', enabled: false, calls: [0, 8, 41], tokens: 61_000, tools: MCP_TOOLS['claude:db-readonly'] }),
+      server('claude', 'plugin_design_figma', { display: 'Figma', transport: 'http', target: 'mcp.figma.com', scope: 'plugin', origin: 'design' }),
+      server('claude', 'sentry', { transport: 'unknown', scope: 'unknown', calls: [2, 19, 12], tokens: 95_000, tools: MCP_TOOLS['claude:sentry'] }),
+      server('agy', 'playwright', { target: 'npx', calls: [12, 30, 1], tools: MCP_TOOLS['agy:playwright'] }),
+      server('agy', 'notion', { transport: 'http', target: 'mcp.notion.com' }),
+    ]
+
+const absent = (a: AgentProvider): InstallState => (installed(a) ? 'absent' : 'unavailable')
+const installs = (o: Partial<Record<AgentProvider, InstallState>>) => Object.fromEntries(AGENTS.map((a) => [a, installed(a) ? (o[a] ?? 'absent') : 'unavailable'])) as Record<AgentProvider, InstallState>
+
+const LIBRARY: HubLibrarySkill[] = EMPTY
+  ? []
+  : [
+      { name: 'release-notes', description: 'Draft release notes from merged pull requests, grouped by area. Use when a release branch is cut or someone asks what changed.', saved_at: ago(12), origin: { provider: 'claude', id: 'release-notes' }, files: 5, load_tokens: { description: 31, body: 1628 }, score: 100, installs: installs({ claude: 'installed', agy: 'installed' }) },
+      { name: 'pr-review', description: 'Review a pull request for correctness, naming and missing tests.', saved_at: ago(30), origin: { provider: 'claude', id: 'pr-review' }, files: 4, load_tokens: { description: 16, body: 2100 }, score: 86, installs: installs({ claude: 'differs' }) },
+      { name: 'weekly-report', description: 'Write a weekly status report from finished tasks and open risks. Use on Fridays or when a status update is asked for.', saved_at: ago(75), origin: null, files: 2, load_tokens: { description: 29, body: 940 }, score: 100, installs: installs({}) },
+    ]
+
+const scan: HubScan = { running: EMPTY, scanned_at: EMPTY ? null : iso(6), files: EMPTY ? 0 : 1284 }
+
+const REVIEW_TEXT: Record<'en' | 'ko', Pick<HubReview, 'summary' | 'strengths' | 'improvements'>> = {
+  en: {
+    summary: 'Clear steps and a concrete output format. The description should say when to use it, and one linked file is missing.',
+    strengths: ['Each step names the command to run and what to check afterwards.', 'The output format is shown with a short example.', 'Long reference material is kept in separate files.'],
+    improvements: ['Start the description with when to use the skill.', 'The body points to references/template.md, which is not in the folder.', 'Say what to do when there are no merged pull requests.'],
+  },
+  ko: {
+    summary: '단계가 분명하고 결과 형식이 구체적이에요. 설명에 언제 쓰는지를 적고, 빠진 연결 파일 하나를 넣으면 좋아요.',
+    strengths: ['단계마다 실행할 명령과 그 뒤에 확인할 것을 적었어요.', '결과 형식을 짧은 예시로 보여 줘요.', '긴 참고 자료는 딸린 파일로 나눠 두었어요.'],
+    improvements: ['설명을 언제 쓰는 스킬인지로 시작해 주세요.', '본문이 가리키는 references/template.md 가 폴더에 없어요.', '머지된 PR 이 없을 때 무엇을 할지 적어 주세요.'],
+  },
+}
+const reviewText = () => REVIEW_TEXT[getLang() === 'ko' ? 'ko' : 'en']
+const JUDGE = 'claude-sonnet-5-5'
+
+/** 글은 읽을 때의 화면 언어로 붙인다 */
+const REVIEWS = new Map<string, Omit<HubReview, keyof typeof REVIEW_TEXT.en>>(
+  EMPTY
+    ? []
+    : [
+        ['claude:release-notes', { at: ago(5), model: JUDGE, current: true, score: 91 }],
+        ['claude:pr-review', { at: ago(21), model: JUDGE, current: false, score: 68 }],
+      ],
+)
+const reviewOf = (key: string): HubReview | null => {
+  const r = REVIEWS.get(key)
+  return r ? { ...r, ...reviewText() } : null
+}
+
+const find = (key: string): HubSkill => {
+  const s = SKILLS.find((x) => x.key === key)
+  if (!s) throw new FixtureError('not_found', `skill ${key}`)
+  return s
+}
+const saved = (name: string): HubLibrarySkill => {
+  const l = LIBRARY.find((x) => x.name === name)
+  if (!l) throw new FixtureError('not_found', `library skill ${name}`)
+  return l
+}
+const inAgent = (name: string, agent: AgentProvider) => SKILLS.find((s) => s.provider === agent && s.removable && s.path && folderName(s.path) === name)
+
+function hash(text: string): number {
+  let h = 7
+  for (const c of text) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return h
+}
+
+/** 최근 30일에 나눠 놓는다: 마지막으로 쓴 날에 한 번, 나머지는 그 앞 날들에 */
+function days(key: string, u: HubUsage): HubDay[] {
+  const out = Array.from({ length: 30 }, (_, i) => ({ day: day(i - 29), calls: 0, tokens: 0 }))
+  if (!u.calls_30d || !u.last_used) return out
+  const last = 29 - Math.min(29, Math.floor((Date.now() - new Date(u.last_used).getTime()) / (DAY_MIN * 60_000)))
+  const each = u.calls ? Math.round(u.tokens / u.calls) : 0
+  let h = hash(key)
+  for (let i = 0; i < u.calls_30d; i++) {
+    h = (h * 1664525 + 1013904223) >>> 0
+    const d = out[i === 0 ? last : (h >>> 8) % (last + 1)]!
+    d.calls += 1
+    d.tokens += each
+  }
+  return out
+}
+
+const split = (u: HubUsage) => ({ input: Math.round(u.tokens * 0.18), output: Math.round(u.tokens * 0.12), cache_write: Math.round(u.tokens * 0.7), cache_read: u.cache_read })
+
+const CHECK_DETAIL: Record<HubCheckId, (s: HubSkill, ok: boolean) => string | null> = {
+  frontmatter: () => null,
+  name_matches: (s, ok) => (ok ? s.name : s.name.replace(/-/g, '_')),
+  description_length: (s) => String(s.description.length),
+  description_when: () => null,
+  body_present: (s) => String(s.lines * 38),
+  body_size: (s) => String(s.lines),
+  links_resolve: (_, ok) => (ok ? null : 'references/template.md'),
+}
+
+function checks(s: HubSkill): HubCheck[] {
+  if (!s.path) return []
+  const fails = FAILS.get(s.path) ?? []
+  return CHECK_IDS.map((id) => ({ id, ok: !fails.includes(id), detail: CHECK_DETAIL[id](s, !fails.includes(id)) }))
+}
+
+const FILES = ['SKILL.md', 'references/format.md', 'references/examples.md', 'scripts/collect.py', 'scripts/render.py', 'assets/template.md', 'references/glossary.md', 'scripts/check.sh', 'assets/sample.csv']
+const fileList = (s: HubSkill) => FILES.slice(0, s.files).map((path, i) => ({ path, bytes: i ? 480 + ((hash(s.key + path) % 90) * 97) : s.lines * 46 }))
+
+const text = (s: HubSkill) =>
+  `---\nname: ${s.name}\ndescription: ${s.description}\n---\n\n# ${s.name}\n\n## Steps\n\n1. Read the request and find the range to work on.\n2. Collect what changed with \`scripts/collect.py\`.\n3. Group the result by area and drop anything internal.\n4. Write the output in the format of \`references/format.md\`.\n\n## Output\n\nA short title, then one bullet per change. Link every bullet to its source.\n\n## Notes\n\n- Ask before guessing when the range is unclear.\n- Keep the wording plain; no marketing language.\n`
+
+function detail(s: HubSkill, reviewKey: string): HubSkillDetail {
+  return { skill: s, checks: checks(s), file_list: fileList(s), text: s.path ? text(s) : null, days: days(s.key, s.usage), tokens: split(s.usage), review: reviewOf(reviewKey) }
+}
+
+/** 보관한 스킬을 `skillhub.skill` 이 주는 모양으로 */
+function libraryDetail(l: HubLibrarySkill): HubSkillDetail {
+  const from = l.origin && SKILLS.find((s) => s.key === `${l.origin!.provider}:${l.origin!.id}`)
+  const s = skill(l.origin?.provider ?? 'claude', l.name, '~/.tting/skill-library', { description: l.description, files: l.files, lines: Math.round(l.load_tokens.body / 11), fails: from?.path ? FAILS.get(from.path) : [], saved: 'same', removable: false })
+  return detail({ ...s, key: `library:${l.name}`, score: l.score }, `library:${l.name}`)
+}
+
+/** 보관함의 내용이 바뀌면 그 이름의 에이전트 스킬은 모두 「다름」이 된다 (방금 저장한 것만 같다) */
+function resync(name: string, same?: HubSkill) {
+  const l = LIBRARY.find((x) => x.name === name)
+  for (const s of SKILLS) {
+    if (!s.path || folderName(s.path) !== name) continue
+    s.saved = !l ? null : s.path === same?.path || (!same && s.saved === 'same') ? 'same' : 'differs'
+    if (l && s.removable && installed(s.provider)) l.installs[s.provider] = s.saved === 'same' ? 'installed' : 'differs'
+  }
+}
+
+export default {
+  'skillhub.overview': () => ({ providers: PROVIDERS, skills: SKILLS, mcp: MCP, library: LIBRARY, scan }),
+  'skillhub.skill': ({ key }) => {
+    const name = libraryName(key)
+    return name === null ? detail(find(key), key) : libraryDetail(saved(name))
+  },
+  'skillhub.mcp': ({ key }): HubMcpDetail => {
+    const m = MCP.find((x) => x.key === key)
+    if (!m) throw new FixtureError('not_found', `mcp ${key}`)
+    const all = MCP_TOOLS[key] ?? m.tools
+    return { mcp: m, tools: all.map((t, i) => ({ ...t, last_used: m.usage.last_used ? ago(i * 2 + Math.round((Date.now() - new Date(m.usage.last_used).getTime()) / (DAY_MIN * 60_000))) : null })), days: days(key, m.usage), tokens: split(m.usage) }
+  },
+  'skillhub.rescan': () => {
+    scan.running = true
+    setTimeout(() => {
+      Object.assign(scan, { running: false, scanned_at: new Date().toISOString(), files: scan.files + 3 })
+      changed()
+    }, 1500)
+    return scan
+  },
+  'skillhub.save': ({ key, replace }) => {
+    const s = find(key)
+    if (!s.path) throw new FixtureError('invalid', `${key} has no folder`)
+    const name = folderName(s.path)
+    const had = LIBRARY.find((x) => x.name === name)
+    if (had && s.saved !== 'same' && !replace) throw new FixtureError('conflict', `${name} is already in the library`)
+    const next: HubLibrarySkill = { name, description: s.description, saved_at: new Date().toISOString(), origin: { provider: s.provider, id: s.id }, files: s.files, load_tokens: s.load_tokens, score: s.score, installs: had?.installs ?? installs({}) }
+    if (had) Object.assign(had, next)
+    else LIBRARY.push(next)
+    resync(name, s)
+    changed()
+    return had ?? next
+  },
+  'skillhub.install': ({ name, provider, replace }) => {
+    const l = saved(name)
+    const dir = PROVIDERS.find((p) => p.id === provider && p.installed)?.skills_dir
+    if (!dir) throw new FixtureError('unavailable', `${provider} is not installed`)
+    const there = inAgent(name, provider)
+    if (there && there.saved !== 'same' && !replace) throw new FixtureError('conflict', `${provider} has a different ${name}`)
+    if (there) there.saved = 'same'
+    else SKILLS.push(skill(provider, name, dir, { description: l.description, files: l.files, saved: 'same', origin: dir === DIRS.shared ? '.agents' : null }))
+    l.installs[provider] = 'installed'
+    changed()
+    return l
+  },
+  'skillhub.uninstall': ({ name, provider }) => {
+    const l = saved(name)
+    const there = inAgent(name, provider)
+    if (there) SKILLS.splice(SKILLS.indexOf(there), 1)
+    l.installs[provider] = absent(provider)
+    changed()
+    return l
+  },
+  'skillhub.delete': ({ name }) => {
+    LIBRARY.splice(LIBRARY.indexOf(saved(name)), 1)
+    resync(name)
+    changed()
+    return {}
+  },
+  'skillhub.reveal': () => ({}),
+  'skillhub.review': async ({ key }) => {
+    if (libraryName(key) === null) find(key)
+    await wait(1400)
+    REVIEWS.set(key, { at: new Date().toISOString(), model: JUDGE, current: true, score: 78 + (hash(key) % 17) })
+    changed()
+    return reviewOf(key)!
+  },
+} satisfies Handlers

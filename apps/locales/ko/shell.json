@@ -66,6 +66,7 @@
   "render_error": "화면을 그리다 오류가 났어요",
   "app_version": "tting-os {version}",
   "nav_plugins": "플러그인",
+  "nav_skills": "스킬",
   "nav_extensions": "Extensions",
   "nav_market": "마켓플레이스",
   "tray.restart_update": "다시 시작해 업데이트 ({version})",

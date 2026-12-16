@@ -9,9 +9,9 @@ order: 1
 
 ![The window: side navigation, heading, title row and input](shots/layout.en.png)
 
-- **Side navigation** (left) stays on every screen, Settings included. Today is at the top. Explorer lists Task, Free chats, Note, Mail, People, Automations and Graph, and Extensions lists Plugins and the menus of the plugins you turned on. Help and Settings are at the bottom.
+- **Side navigation** (left) stays on every screen, Settings included. Today is at the top. Explorer lists Task, Free chats, Note, Mail, People, Automations and Graph, and Extensions lists Plugins, Skills and the menus of the plugins you turned on. Help and Settings are at the bottom.
 - **Heading** (top) has back and forward, and what is happening across the app: work in progress, AI usage and notifications. When you open Task, its three tabs (Task, Chatting, Explorer) appear here too.
-- **Title row**: the right end has Search (`⌘K`) and Combine tasks. Note, Mail, People, Automations and Graph also have New task (`N`); Settings, Help and Plugins have Search only. They work on the screen you are on.
+- **Title row**: the right end has Search (`⌘K`) and Combine tasks. Note, Mail, People, Automations and Graph also have New task (`N`); Settings, Help, Plugins and Skills have Search only. They work on the screen you are on.
 - **Task and chat input**: on Today and the three tabs an input floats at the bottom. Write new tasks here, and what you want to say in a room.
 
 ## Today and the three tabs
@@ -109,6 +109,14 @@ On Task and in Explorer you pick on that screen. On any other screen a window op
 - **Free chats** sits under Task in the side navigation. It lists chats that aren’t tied to a task and terminal sessions, by day. **New chat** starts one.
 - **Quick chat** is a small window you open from any app with `⌥Space`, or with Quick chat in the tray menu. Press it again, `Esc`, or the X at the top right to close it and go back to the app you were in. Those chats stay in Free chats, and **Open in app** continues one there.
 - Change or turn off the shortcut in Settings → General. On macOS, if another app uses the same shortcut, both open.
+
+## Skills
+
+**Skills**, under Plugins in the side navigation, shows the skills and MCP servers of your coding agents (Claude, Antigravity, Codex, Grok) and how often each is used.
+
+- **Skills** are grouped by the folder they are in, least used first, so the ones nobody calls are at the top. A folder that several agents read carries the mark of each agent. Open a skill to see its use by day, its tokens, a quality check and, when you press **Review**, a model's review.
+- **MCP** lists the servers, least used first, with their most used tools.
+- **Library** keeps the skills you chose with **Save to library**. Turn a switch on to add a skill to an agent and off to take it out. A folder that is taken out is not deleted: it is moved to `~/.tting/skill-library/.removed`.
 
 ## Where the settings are
 

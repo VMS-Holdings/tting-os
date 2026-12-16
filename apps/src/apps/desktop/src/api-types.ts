@@ -1291,3 +1291,151 @@ export interface SettingsView {
   version: string
   platform: string
 }
+
+export type AgentProvider = 'claude' | 'agy' | 'codex' | 'grok'
+
+export interface SkillHubProvider {
+  id: AgentProvider
+  installed: boolean
+  /** 「넣기」가 쓰는 폴더 (`~` 로 적힌다). null 이면 넣을 수 없다 */
+  skills_dir: string | null
+  usage: 'logs' | 'none'
+  /** false 면 기록에 스킬 · 서버 몫의 토큰이 없다 (0 대신 — 로 보인다) */
+  token_usage: boolean
+}
+
+export interface HubUsage {
+  calls: number
+  calls_30d: number
+  /** 에이전트가 스스로 센 누적 수. 없으면 null */
+  lifetime_calls: number | null
+  last_used: string | null
+  /** 입력 + 출력 + 캐시 쓰기 */
+  tokens: number
+  cache_read: number
+}
+
+export type SkillSource = 'user' | 'plugin' | 'builtin' | 'synced' | 'project' | 'unknown'
+
+export interface HubSkill {
+  /** `${provider}:${id}` */
+  key: string
+  provider: AgentProvider
+  id: string
+  name: string
+  description: string
+  /** unknown 은 사용 기록에만 있고 폴더가 없다 */
+  source: SkillSource
+  origin: string | null
+  path: string | null
+  /** 스킬 폴더가 들어 있는 디렉토리 (`~` 로 적힌다). 같은 `path` 는 여러 에이전트가 읽는 같은 폴더다 */
+  dir: string | null
+  enabled: boolean
+  files: number
+  lines: number
+  load_tokens: { description: number; body: number }
+  usage: HubUsage
+  /** SKILL.md 가 없으면 null */
+  score: number | null
+  saved: 'same' | 'differs' | null
+  removable: boolean
+}
+
+export type McpTransport = 'stdio' | 'http' | 'unknown'
+export type McpScope = 'user' | 'project' | 'plugin' | 'connector' | 'unknown'
+
+export interface HubMcp {
+  /** `${provider}:${name}` */
+  key: string
+  provider: AgentProvider
+  name: string
+  display: string | null
+  transport: McpTransport
+  /** 실행 파일 이름이나 주소의 호스트 */
+  target: string | null
+  scope: McpScope
+  origin: string | null
+  enabled: boolean
+  usage: HubUsage
+  result_tokens: number
+  tools: { name: string; calls: number }[]
+}
+
+export type InstallState = 'installed' | 'differs' | 'absent' | 'unavailable'
+
+export interface HubLibrarySkill {
+  name: string
+  description: string
+  saved_at: string
+  origin: { provider: AgentProvider; id: string } | null
+  files: number
+  load_tokens: { description: number; body: number }
+  score: number | null
+  installs: Record<AgentProvider, InstallState>
+}
+
+export interface HubScan {
+  running: boolean
+  scanned_at: string | null
+  files: number
+}
+
+export interface HubOverview {
+  /** 늘 넷: claude · agy · codex · grok 순서 */
+  providers: SkillHubProvider[]
+  skills: HubSkill[]
+  mcp: HubMcp[]
+  library: HubLibrarySkill[]
+  scan: HubScan
+}
+
+export type HubCheckId = 'frontmatter' | 'name_matches' | 'description_length' | 'description_when' | 'body_present' | 'body_size' | 'links_resolve'
+
+export interface HubCheck {
+  id: HubCheckId
+  ok: boolean
+  /** 단위 없는 값: 머리말의 name · 글자 수 · 줄 수 · 처음 빠진 경로 */
+  detail: string | null
+}
+
+export interface HubReview {
+  at: string
+  model: string
+  /** false 면 평가한 뒤에 스킬이 바뀌었다 */
+  current: boolean
+  score: number
+  summary: string
+  strengths: string[]
+  improvements: string[]
+}
+
+export interface HubDay {
+  day: string
+  calls: number
+  tokens: number
+}
+
+export interface HubTokens {
+  input: number
+  output: number
+  cache_write: number
+  cache_read: number
+}
+
+export interface HubSkillDetail {
+  skill: HubSkill
+  checks: HubCheck[]
+  file_list: { path: string; bytes: number }[]
+  text: string | null
+  /** 최근 30일, 오래된 날부터 */
+  days: HubDay[]
+  tokens: HubTokens
+  review: HubReview | null
+}
+
+export interface HubMcpDetail {
+  mcp: HubMcp
+  tools: { name: string; calls: number; last_used: string | null }[]
+  days: HubDay[]
+  tokens: HubTokens
+}

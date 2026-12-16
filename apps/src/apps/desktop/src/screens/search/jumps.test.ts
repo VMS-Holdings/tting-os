@@ -10,7 +10,7 @@ const find = (q: string) => matchJumps(JUMPS, q, allNames).map((j) => j.id)
 describe('⌘K 바로 가기', () => {
   it('모든 화면과 설정 메뉴가 있다', () => {
     const ids = JUMPS.map((j) => j.id)
-    for (const id of ['today', 'chatting', 'chats', 'note', 'tasks', 'mail', 'people', 'graph', 'trigger', 'market', 'plugins', 'docs', 'help', 'settings']) expect(ids).toContain(id)
+    for (const id of ['today', 'chatting', 'chats', 'note', 'tasks', 'mail', 'people', 'graph', 'trigger', 'market', 'plugins', 'skills', 'docs', 'help', 'settings']) expect(ids).toContain(id)
     expect(ids.filter((i) => i.startsWith('settings:'))).toEqual(MENU_IDS.map((m) => `settings:${m}`))
   })
   it('오늘과 탭 셋에는 숫자 키가 적힌다', () => {
@@ -22,6 +22,7 @@ describe('⌘K 바로 가기', () => {
     for (const q of ['mail', '메일']) expect(find(q)).toContain('mail')
     for (const q of ['Marketplace', '마켓']) expect(find(q)).toContain('market')
     for (const q of ['plugin', '플러그인', 'extensions']) expect(find(q)).toContain('plugins')
+    for (const q of ['skills', '스킬', 'extensions']) expect(find(q)).toContain('skills')
     for (const q of ['models', '모델', 'settings model', '설정 모델']) expect(find(q)).toContain('settings:models')
     for (const q of ['connections', '연결']) expect(find(q)).toContain('settings:connections')
     for (const q of ['설정', 'settings']) expect(find(q)[0]).toBe('settings')
