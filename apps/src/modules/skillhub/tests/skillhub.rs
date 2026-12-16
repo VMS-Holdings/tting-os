@@ -5,18 +5,26 @@ use std::sync::{Arc, Mutex};
 
 use chrono::{Duration, SecondsFormat, Utc};
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 use tokio::sync::broadcast::Receiver;
 use tting_os_base::AppResult;
 use tting_os_base::chat_models::Engine;
 use tting_os_model::{JsonModel, ModelCall, ModelOutput};
 use tting_os_server_kit::{Rpc, ServerEvent, as_screen};
-use tting_os_skillhub::{Homes, hub_with};
+use tting_os_skillhub::{Homes, Outside, hub_with};
 use tting_os_testkit::TestCtx;
 
-/// 가짜 판정 모델. 부른 (system, input, language) 을 남긴다.
+/// 가짜 판정 모델. 부른 (system, input, language) 을 남기고, `gate` 가 있으면 풀어 줄 때까지 답하지 않는다.
 #[derive(Default)]
 struct FakeModel {
     calls: Arc<Mutex<Vec<(String, String, String)>>>,
+    gate: Option<Gate>,
+}
+
+#[derive(Clone, Default)]
+struct Gate {
+    entered: Arc<Notify>,
+    release: Arc<Notify>,
 }
 
 #[async_trait::async_trait]
@@ -28,6 +36,10 @@ impl JsonModel for FakeModel {
             c.input.to_string(),
             c.language.to_string(),
         ));
+        if let Some(gate) = &self.gate {
+            gate.entered.notify_one();
+            gate.release.notified().await;
+        }
         Ok(ModelOutput {
             value: json!({
                 "score": 82, "summary": "쓸 만하다",
@@ -342,20 +354,36 @@ struct Rig {
     rpc: Rpc,
     events: Receiver<ServerEvent>,
     model: Arc<Mutex<Vec<(String, String, String)>>>,
+    /// 폴더 열기가 받은 경로. 시험에서는 창을 띄우지 않는다.
+    opened: Arc<Mutex<Vec<PathBuf>>>,
 }
 
 impl Rig {
     async fn new(home: Home) -> Self {
+        Self::with_model(home, FakeModel::default()).await
+    }
+
+    async fn with_model(home: Home, model: FakeModel) -> Self {
         let t = TestCtx::sqlite("language: ko\n").await;
-        let model = FakeModel::default();
         let calls = model.calls.clone();
-        hub_with(&t.ctx, Homes::at(home.path()), Arc::new(model));
+        let opened: Arc<Mutex<Vec<PathBuf>>> = Arc::default();
+        let seen = opened.clone();
+        let out = Outside {
+            homes: Homes::at(home.path()),
+            model: Arc::new(model),
+            reveal: Arc::new(move |p: &Path| {
+                seen.lock().unwrap().push(p.to_path_buf());
+                Ok(())
+            }),
+        };
+        hub_with(&t.ctx, out);
         Self {
             rpc: tting_os_skillhub::rpc(t.ctx.clone()),
             events: t.ctx.events.subscribe(),
             home,
             t,
             model: calls,
+            opened,
         }
     }
 
@@ -873,6 +901,7 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
         ("uninstall", json!({"name": "notes", "provider": "codex"})),
         ("delete", json!({"name": "notes"})),
         ("review", json!({"key": "claude:notes"})),
+        ("reveal", json!({"key": "claude:notes"})),
     ] {
         let e = rig
             .rpc
@@ -886,6 +915,7 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
         );
     }
     assert!(!rig.library().join("notes").exists());
+    assert!(rig.opened.lock().unwrap().is_empty());
 
     let saved = rig.ok("save", json!({"key": "claude:notes"})).await;
     assert_eq!(
@@ -926,6 +956,33 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
             .ends_with("/skill-library")
     );
     assert_eq!(kept["checks"].as_array().unwrap().len(), 7);
+
+    for key in ["claude:notes", "codex:shared-one", "library:notes"] {
+        assert_eq!(rig.ok("reveal", json!({"key": key})).await, json!({}));
+    }
+    assert_eq!(
+        *rig.opened.lock().unwrap(),
+        [
+            rig.home.claude().join("skills/notes"),
+            rig.home.path().join(".agents/skills/shared-one"),
+            rig.library().join("notes"),
+        ]
+    );
+    for (key, code) in [
+        ("claude:update-config", "not_found"),
+        ("claude:../../etc", "not_found"),
+        ("library:nope", "not_found"),
+        ("library:../notes", "invalid"),
+        ("/etc", "invalid"),
+    ] {
+        let e = rig.call("reveal", json!({"key": key})).await.unwrap_err();
+        assert_eq!(e.code(), code, "{key}");
+    }
+    assert_eq!(
+        rig.opened.lock().unwrap().len(),
+        3,
+        "only folders from the inventory are opened"
+    );
     for (key, code) in [
         ("claude:update-config", "not_found"),
         ("claude:nope", "not_found"),
@@ -1259,5 +1316,82 @@ async fn grok_reads_its_own_shared_and_claude_folders() {
     assert_eq!(
         keys(&o["skills"], "grok"),
         ["grok:demo-grok", "grok:demo-shared", "grok:shared-one"]
+    );
+}
+
+async fn changed(events: &mut Receiver<ServerEvent>) {
+    loop {
+        let ev = events.recv().await.unwrap();
+        if ev.kind == "changed" && ev.data["scope"] == "skillhub" {
+            return;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_review_outlives_its_caller_and_runs_once_per_skill() {
+    let home = Home {
+        dir: tempfile::tempdir().unwrap(),
+    }
+    .with_claude();
+    let gate = Gate::default();
+    let model = FakeModel {
+        gate: Some(gate.clone()),
+        ..FakeModel::default()
+    };
+    let mut rig = Rig::with_model(home, model).await;
+    rig.overview().await;
+    let key = json!({"key": "claude:notes"});
+
+    {
+        let leaving = rig.call("review", key.clone());
+        tokio::pin!(leaving);
+        tokio::select! {
+            _ = &mut leaving => panic!("the model has not answered yet"),
+            _ = gate.entered.notified() => {}
+        }
+    }
+    let before = rig.ok("skill", key.clone()).await;
+    assert_eq!(before["review"], Value::Null);
+    while rig.events.try_recv().is_ok() {}
+    gate.release.notify_one();
+    changed(&mut rig.events).await;
+    let stored = rig.ok("skill", key.clone()).await;
+    assert_eq!(
+        (&stored["review"]["score"], &stored["review"]["current"]),
+        (&json!(82), &json!(true)),
+        "the caller left, the review was still stored"
+    );
+    assert_eq!(rig.model.lock().unwrap().len(), 1);
+
+    let (first, second, ()) = tokio::join!(
+        rig.call("review", key.clone()),
+        rig.call("review", key.clone()),
+        async {
+            gate.entered.notified().await;
+            gate.release.notify_one();
+        }
+    );
+    assert_eq!(first.unwrap(), second.unwrap());
+    assert_eq!(
+        rig.model.lock().unwrap().len(),
+        2,
+        "two callers at once share one model call"
+    );
+
+    let (missing, also_missing) = tokio::join!(
+        rig.call("review", json!({"key": "claude:nope"})),
+        rig.call("review", json!({"key": "claude:nope"})),
+    );
+    for e in [missing.unwrap_err(), also_missing.unwrap_err()] {
+        assert_eq!(e.code(), "not_found");
+    }
+    gate.release.notify_one();
+    let again = rig.ok("review", key).await;
+    assert_eq!(again["score"], 82);
+    assert_eq!(
+        rig.model.lock().unwrap().len(),
+        3,
+        "a finished review can be run again"
     );
 }

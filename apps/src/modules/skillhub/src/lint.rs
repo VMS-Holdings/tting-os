@@ -96,40 +96,24 @@ pub(crate) fn inside(dir: &Path, rel: &str) -> bool {
 pub(crate) fn check(folder: &str, doc: &Doc, exists: impl Fn(&str) -> bool) -> Vec<Check> {
     let name = doc.name.as_deref().unwrap_or_default();
     let description = doc.description.as_deref().unwrap_or_default();
-    let missing: Vec<&str> = [("name", name), ("description", description)]
-        .iter()
-        .filter(|(_, v)| v.is_empty())
-        .map(|(k, _)| *k)
-        .collect();
+    let complete = !name.is_empty() && !description.is_empty();
     let name_ok = name == folder && NAME.is_match(name);
     let described = description.chars().count();
     let lowered = description.to_lowercase();
     let body_chars = doc.body.chars().filter(|c| !c.is_whitespace()).count();
     let lines = doc.body.lines().count();
     let broken = referenced(&doc.body).into_iter().find(|p| !exists(p));
+    // `detail` 은 값만 싣는다. 단위와 문장은 화면이 앱 언어로 붙인다.
     let results = [
-        (
-            missing.is_empty(),
-            (!missing.is_empty()).then(|| format!("missing: {}", missing.join(", "))),
-        ),
-        (
-            name_ok,
-            match name {
-                _ if name_ok || name.is_empty() => None,
-                _ if name == folder => Some(format!("name: {name}")),
-                _ => Some(format!("name: {name}, folder: {folder}")),
-            },
-        ),
+        (complete, None),
+        (name_ok, doc.name.clone()),
         (
             DESCRIPTION_CHARS.contains(&described),
-            Some(format!("{described} chars")),
+            Some(described.to_string()),
         ),
         (WHEN_WORDS.iter().any(|w| lowered.contains(w)), None),
-        (
-            body_chars >= BODY_MIN_CHARS,
-            Some(format!("{body_chars} chars")),
-        ),
-        (lines <= BODY_MAX_LINES, Some(format!("{lines} lines"))),
+        (body_chars >= BODY_MIN_CHARS, Some(body_chars.to_string())),
+        (lines <= BODY_MAX_LINES, Some(lines.to_string())),
         (broken.is_none(), broken),
     ];
     CHECK_IDS
@@ -177,28 +161,19 @@ mod tests {
     #[test]
     fn frontmatter_and_name() {
         let none = check("x", &doc("", "", ""), |_| true);
-        assert_eq!(
-            result(&none, "frontmatter"),
-            (false, Some("missing: name, description".into()))
-        );
+        assert_eq!(result(&none, "frontmatter"), (false, None));
         assert_eq!(result(&none, "name_matches"), (false, None));
         let one = check("x", &doc("x", "", ""), |_| true);
-        assert_eq!(
-            result(&one, "frontmatter"),
-            (false, Some("missing: description".into()))
-        );
-        assert_eq!(result(&one, "name_matches"), (true, None));
+        assert_eq!(result(&one, "frontmatter"), (false, None));
+        assert_eq!(result(&one, "name_matches"), (true, Some("x".into())));
         let other = check("folder", &doc("other", GOOD, ""), |_| true);
         assert_eq!(
             result(&other, "name_matches"),
-            (false, Some("name: other, folder: folder".into()))
+            (false, Some("other".into()))
         );
         for bad in ["Pdf", "pdf_fill", "-pdf", "pdf fill"] {
             let c = check(bad, &doc(bad, GOOD, ""), |_| true);
-            assert_eq!(
-                result(&c, "name_matches"),
-                (false, Some(format!("name: {bad}")))
-            );
+            assert_eq!(result(&c, "name_matches"), (false, Some(bad.to_string())));
         }
     }
 
@@ -210,8 +185,8 @@ mod tests {
                 "description_length",
             )
         };
-        assert_eq!(at(39), (false, Some("39 chars".into())));
-        assert_eq!(at(40), (true, Some("40 chars".into())));
+        assert_eq!(at(39), (false, Some("39".into())));
+        assert_eq!(at(40), (true, Some("40".into())));
         assert!(at(1024).0);
         assert!(!at(1025).0);
         let when = |d: &str| result(&check("x", &doc("x", d, ""), |_| true), "description_when").0;
@@ -227,16 +202,16 @@ mod tests {
         let body = |b: &str| check("x", &doc("x", GOOD, b), |_| true);
         assert_eq!(
             result(&body(&" a\n".repeat(199)), "body_present"),
-            (false, Some("199 chars".into()))
+            (false, Some("199".into()))
         );
         assert!(result(&body(&"a ".repeat(200)), "body_present").0);
         assert_eq!(
             result(&body(&"l\n".repeat(500)), "body_size"),
-            (true, Some("500 lines".into()))
+            (true, Some("500".into()))
         );
         assert_eq!(
             result(&body(&"l\n".repeat(501)), "body_size"),
-            (false, Some("501 lines".into()))
+            (false, Some("501".into()))
         );
     }
 

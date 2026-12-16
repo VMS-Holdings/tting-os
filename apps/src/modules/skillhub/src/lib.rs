@@ -12,12 +12,14 @@ mod schema;
 mod usage;
 mod view;
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
+use futures::FutureExt;
+use futures::future::{BoxFuture, Shared};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tting_os_base::text::clip;
@@ -53,22 +55,37 @@ struct ScanState {
     files: Option<usize>,
 }
 
+/// 바깥에 닿는 것. 시험은 임시 폴더 · 가짜 모델 · 열지 않는 폴더 열기를 넣는다.
+pub struct Outside {
+    pub homes: Homes,
+    pub model: Arc<dyn JsonModel>,
+    pub reveal: Arc<dyn Fn(&Path) -> AppResult<()> + Send + Sync>,
+}
+
+/// 여러 요청이 함께 기다리는 평가 한 번. 오류는 기다리는 쪽마다 다시 만들어 준다.
+type ReviewJob = Shared<BoxFuture<'static, Result<review::Review, Arc<AppError>>>>;
+
 pub struct Hub {
     ctx: Arc<Ctx>,
-    homes: Homes,
-    model: Arc<dyn JsonModel>,
+    out: Outside,
     cache: Arc<folder::Cache>,
     scan: Mutex<ScanState>,
+    reviews: Mutex<HashMap<String, ReviewJob>>,
 }
 
 static HUBS: OnceLock<Mutex<Vec<(usize, Arc<Hub>)>>> = OnceLock::new();
 
 pub fn hub(ctx: &Arc<Ctx>) -> Arc<Hub> {
-    hub_with(ctx, Homes::from_env(), Arc::new(LiveModel))
+    let live = Outside {
+        homes: Homes::from_env(),
+        model: Arc::new(LiveModel),
+        reveal: Arc::new(tting_os_platform::reveal_in_file_manager),
+    };
+    hub_with(ctx, live)
 }
 
-/// 에이전트 폴더와 평가 모델을 정해 만든다(시험은 임시 폴더와 가짜 모델). 이미 있으면 그것을 돌려준다.
-pub fn hub_with(ctx: &Arc<Ctx>, homes: Homes, model: Arc<dyn JsonModel>) -> Arc<Hub> {
+/// 바깥에 닿는 것을 정해 만든다. 이미 있으면 그것을 돌려준다.
+pub fn hub_with(ctx: &Arc<Ctx>, out: Outside) -> Arc<Hub> {
     let key = Arc::as_ptr(ctx) as usize;
     let mut all = HUBS
         .get_or_init(Default::default)
@@ -79,13 +96,49 @@ pub fn hub_with(ctx: &Arc<Ctx>, homes: Homes, model: Arc<dyn JsonModel>) -> Arc<
     }
     let h = Arc::new(Hub {
         ctx: ctx.clone(),
-        homes,
-        model,
+        out,
         cache: Arc::default(),
         scan: Mutex::default(),
+        reviews: Mutex::default(),
     });
     all.push((key, h.clone()));
     h
+}
+
+/// 스킬 키가 가리키는 폴더. 경로는 지금 읽은 목록에서만 나온다.
+struct Located {
+    folder: String,
+    dir: PathBuf,
+    info: Arc<Info>,
+}
+
+/// 끝난 평가를 진행 표에서 뺀다. 평가가 도중에 죽어도 빠진다.
+struct ReviewSlot {
+    hub: Arc<Hub>,
+    key: String,
+}
+
+impl Drop for ReviewSlot {
+    fn drop(&mut self) {
+        let mut running = self.hub.reviews.lock().expect("skillhub reviews lock");
+        running.remove(&self.key);
+    }
+}
+
+fn same_error(e: &AppError) -> AppError {
+    let text = e.text().to_string();
+    let copy = match e {
+        AppError::Invalid(_) => AppError::invalid(text),
+        AppError::NotFound(_) => AppError::not_found(text),
+        AppError::Conflict(_) => AppError::conflict(text),
+        AppError::Forbidden(_) => AppError::forbidden(text),
+        AppError::Unavailable(_) => AppError::unavailable(text),
+        AppError::Internal(_) => AppError::internal(text),
+    };
+    match e.key() {
+        Some(key) => copy.with_key(key, e.vars().clone()),
+        None => copy,
+    }
 }
 
 /// 폴더와 설정 파일에서 읽은 것 한 벌.
@@ -204,7 +257,11 @@ impl Hub {
     }
 
     async fn snapshot(&self) -> AppResult<Snapshot> {
-        let (homes, cache, dir) = (self.homes.clone(), self.cache.clone(), self.library_dir());
+        let (homes, cache, dir) = (
+            self.out.homes.clone(),
+            self.cache.clone(),
+            self.library_dir(),
+        );
         blocking(move || Snapshot::take(&homes, &cache, &dir)).await
     }
 
@@ -220,7 +277,12 @@ impl Hub {
             .into_iter()
             .filter(|t| snapshot.installed(t.provider))
             .collect();
-        let skills = view::skills(&self.homes, &snapshot.skills, &totals, &snapshot.lifetime);
+        let skills = view::skills(
+            &self.out.homes,
+            &snapshot.skills,
+            &totals,
+            &snapshot.lifetime,
+        );
         let mcp = view::mcp(&snapshot.mcp, &totals, &shown);
         Ok(Rows {
             snapshot,
@@ -245,7 +307,7 @@ impl Hub {
         tokio::spawn(async move {
             let started = std::time::Instant::now();
             let done = match hub.ctx.app_sqlite() {
-                Ok(db) => usage::scan(db, &hub.homes).await,
+                Ok(db) => usage::scan(db, &hub.out.homes).await,
                 Err(e) => Err(e),
             };
             let ms = started.elapsed().as_millis() as u64;
@@ -329,7 +391,7 @@ impl Hub {
                     .find(|l| l.entry.name == name)
                     .ok_or_else(missing)?;
                 (
-                    view::library_skill(&self.homes, row),
+                    view::library_skill(&self.out.homes, row),
                     Some(row.info.clone()),
                 )
             }
@@ -425,7 +487,7 @@ impl Hub {
     }
 
     async fn roots(&self, provider: Provider) -> AppResult<Vec<providers::UserRoot>> {
-        let homes = self.homes.clone();
+        let homes = self.out.homes.clone();
         let (installed, roots) = blocking(move || {
             let agent = provider.agent();
             (agent.installed(&homes), agent.user_roots(&homes))
@@ -468,36 +530,77 @@ impl Hub {
         Ok(json!({}))
     }
 
-    /// 평가는 화면이 기다리다 끊겨도 끝까지 가서 저장된다.
-    pub async fn review(self: &Arc<Self>, key: String) -> AppResult<review::Review> {
-        let hub = self.clone();
-        tokio::spawn(async move { hub.judge(&key).await })
-            .await
-            .map_err(AppError::internal)?
-    }
-
-    async fn judge(&self, key: &str) -> AppResult<review::Review> {
+    async fn located(&self, key: &str) -> AppResult<Located> {
         let snapshot = self.snapshot().await?;
-        let missing = || AppError::not_found(format!("skill {key}"));
-        let (folder, info) = match key
+        let missing = || AppError::not_found(format!("skill {key} has no folder"));
+        match key
             .strip_prefix(LIBRARY_KEY)
             .and_then(|k| k.strip_prefix(':'))
         {
             Some(name) => {
-                let row = snapshot.library.iter().find(|l| l.entry.name == name);
-                row.map(|l| (l.entry.name.clone(), l.info.clone()))
-                    .ok_or_else(missing)?
+                library::check_name(name)?;
+                let row = snapshot.library.into_iter().find(|l| l.entry.name == name);
+                row.map(|l| Located {
+                    folder: l.entry.name,
+                    dir: l.entry.dir,
+                    info: l.info,
+                })
+                .ok_or_else(missing)
             }
             None => {
                 let (provider, id) = parse_key(key)?;
-                let mut rows = snapshot.skills.iter().map(|r| (&r.found, &r.info));
-                let (found, info) = rows
-                    .find(|(f, _)| f.provider == provider && f.id == id)
-                    .ok_or_else(missing)?;
-                (inventory::leaf(&found.id).to_string(), info.clone())
+                let mut rows = snapshot.skills.into_iter();
+                let row = rows.find(|r| r.found.provider == provider && r.found.id == id);
+                row.map(|r| Located {
+                    folder: inventory::leaf(&r.found.id).to_string(),
+                    dir: r.found.dir,
+                    info: r.info,
+                })
+                .ok_or_else(missing)
+            }
+        }
+    }
+
+    pub async fn reveal(&self, key: &str) -> AppResult<Value> {
+        let at = self.located(key).await?;
+        let open = self.out.reveal.clone();
+        blocking(move || open(&at.dir)).await??;
+        Ok(json!({}))
+    }
+
+    /// 평가는 요청과 떨어진 작업으로 돌아, 화면이 기다리다 끊겨도 끝까지 가서 저장된다.
+    /// 같은 스킬을 평가하는 중에 또 부르면 모델을 다시 부르지 않고 그 결과를 함께 기다린다.
+    pub async fn review(self: &Arc<Self>, key: String) -> AppResult<review::Review> {
+        let job = {
+            let mut running = self.reviews.lock().expect("skillhub reviews lock");
+            match running.get(&key) {
+                Some(job) => job.clone(),
+                None => {
+                    let slot = ReviewSlot {
+                        hub: self.clone(),
+                        key: key.clone(),
+                    };
+                    let task = tokio::spawn(async move {
+                        let done = slot.hub.judge(&slot.key).await;
+                        done.map_err(Arc::new)
+                    });
+                    let job = async move {
+                        task.await
+                            .unwrap_or_else(|e| Err(Arc::new(AppError::internal(e))))
+                    }
+                    .boxed()
+                    .shared();
+                    running.insert(key, job.clone());
+                    job
+                }
             }
         };
-        let read: Arc<Info> = info.clone();
+        job.await.map_err(|e| same_error(&e))
+    }
+
+    async fn judge(&self, key: &str) -> AppResult<review::Review> {
+        let Located { folder, info, .. } = self.located(key).await?;
+        let read = info.clone();
         let (text, mark) = blocking(move || {
             let text = read.text();
             let mark = text.as_ref().map(|t| review::fingerprint(&read, t));
@@ -523,7 +626,7 @@ impl Hub {
             timeout: REVIEW_TIMEOUT,
             language: &lang,
         };
-        let verdict = review::verdict(&self.model.run(call).await?.value)?;
+        let verdict = review::verdict(&self.out.model.run(call).await?.value)?;
         let saved = review::put(self.ctx.app_sqlite()?, key, &mark, &model, verdict).await?;
         self.ctx.events.changed(SCOPE);
         Ok(saved)
@@ -599,6 +702,10 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "skillhub.review", |c, a: KeyArgs| async move {
         require_screen()?;
         hub(&c).review(a.key).await
+    });
+    r.handle(&ctx, "skillhub.reveal", |c, a: KeyArgs| async move {
+        require_screen()?;
+        hub(&c).reveal(&a.key).await
     });
     r
 }

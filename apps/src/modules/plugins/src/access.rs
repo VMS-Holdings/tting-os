@@ -327,6 +327,7 @@ mod tests {
             "skillhub.uninstall",
             "skillhub.delete",
             "skillhub.review",
+            "skillhub.reveal",
         ] {
             assert_eq!(scope_of(m), None, "{m}");
             let d = decide(&declared(), &BTreeMap::new(), m, Origin::Screen);
