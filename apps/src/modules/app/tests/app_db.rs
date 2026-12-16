@@ -425,7 +425,7 @@ async fn memos_notes_people_search_and_tools() {
         .unwrap();
     assert!(l.result["items"].as_array().unwrap().len() <= 5);
     let td = reg.call("today", json!({}), tc.clone()).await.unwrap();
-    assert!(td.summary.contains("요청"));
+    assert!(td.summary.starts_with("Requests "));
     let de = reg
         .call(
             "decide",

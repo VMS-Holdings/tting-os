@@ -62,12 +62,12 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let args: RememberArgs = serde_json::from_value(a)?;
             let r = service::remember(&c, &args).await?;
             let summary = match r.status.as_str() {
-                "merged" => "이미 있는 기억에 출처를 합쳤습니다".to_string(),
+                "merged" => "Merged the source into an existing memory".to_string(),
                 "disputed" => format!(
-                    "후보로 넣었지만 기존 지식과 충돌합니다 ({})",
+                    "Saved as a candidate, but it conflicts with existing knowledge ({})",
                     r.stage1.join(", ")
                 ),
-                _ => "후보 기억으로 넣었습니다 (Today 의 Check 에서 확정)".to_string(),
+                _ => "Saved as a candidate memory (a person confirms it under Check on the Today screen)".to_string(),
             };
             Ok(ToolOutput::new(summary, r))
         },
@@ -85,8 +85,8 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let r =
                 service::review(&c, require_str(&a, "id")?, require_str(&a, "verdict")?).await?;
             let s = match &r.file_path {
-                Some(p) => format!("확정했습니다: {p}"),
-                None => format!("처리했습니다: {}", r.status),
+                Some(p) => format!("Confirmed: {p}"),
+                None => format!("Reviewed: {}", r.status),
             };
             Ok(ToolOutput::new(s, r))
         },
@@ -108,7 +108,7 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 .await?;
             Ok(ToolOutput::new(
                 format!(
-                    "충돌을 정리했습니다 ({})",
+                    "Resolved the conflict ({})",
                     r["verdict"].as_str().unwrap_or("")
                 ),
                 r,
@@ -135,7 +135,7 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                     "{:?}: {} ({}, {:.2})",
                     r.verdict, m.title, m.reference, m.score
                 ),
-                None => "겹치는 일이 없습니다 (new)".to_string(),
+                None => "No overlapping work (new)".to_string(),
             };
             Ok(ToolOutput::new(s, r))
         },
@@ -162,7 +162,7 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let n = |k: &str| r[k].as_array().map(|x| x.len()).unwrap_or(0);
             Ok(ToolOutput::new(
                 format!(
-                    "확정 {} · 후보 {} · 충돌 {}",
+                    "{} confirmed · {} candidates · {} disputed",
                     n("confirmed"),
                     n("candidates"),
                     n("disputed")
@@ -187,7 +187,7 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             args.limit = Some(tting_os_mcp::list_limit(&a));
             let r = service::trace(&c, &args, "team").await?;
             let n = r["timeline"].as_array().map(|x| x.len()).unwrap_or(0);
-            Ok(ToolOutput::new(format!("계보 {n}건"), r))
+            Ok(ToolOutput::new(format!("{n} history entries"), r))
         },
     )?;
 
@@ -199,7 +199,7 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         |c, _a, _| async move {
             let r = service::health(&c).await?;
             let s = format!(
-                "개념 {} · 검증 오류 {} · 열린 충돌 {} · 임베딩 {:.0}%",
+                "{} concepts · {} validation errors · {} open conflicts · embeddings {:.0}%",
                 r["completeness"]["total_concepts"],
                 r["accuracy"]["validation_errors"],
                 r["accuracy"]["open_conflicts"],
@@ -247,9 +247,9 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let items: Vec<Value> = out.items.iter().map(service::search_item).collect();
             Ok(ToolOutput::new(
                 format!(
-                    "{}건 (시맨틱 {})",
+                    "{} results (semantic search {})",
                     items.len(),
-                    if out.semantic { "켜짐" } else { "꺼짐" }
+                    if out.semantic { "on" } else { "off" }
                 ),
                 json!({"items": items, "semantic": out.semantic, "preparing": out.preparing}),
             ))

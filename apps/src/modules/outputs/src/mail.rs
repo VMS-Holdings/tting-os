@@ -1031,7 +1031,7 @@ pub(crate) fn tools(ctx: &Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let to: Vec<&str> = row.draft.to.iter().map(|x| x.email.as_str()).collect();
             Ok(ToolOutput::new(
                 format!(
-                    "draft saved ({}), not sent: to {} from {}. A person has to review and send it on the Mail screen.",
+                    "Draft saved ({}), not sent: to {} from {}. A person has to review and send it on the Mail screen.",
                     row.id,
                     to.join(", "),
                     row.connection

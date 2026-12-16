@@ -6,6 +6,7 @@
 mod fetch;
 mod model;
 mod normalize;
+mod schema;
 mod state;
 
 use std::collections::HashSet;
@@ -230,13 +231,8 @@ impl Watcher {
         Ok(self.model.run(call).await?.value)
     }
 
-    fn prompt(&self, key: &str, slots: &tting_os_skills::Slots) -> AppResult<(String, Value)> {
-        let skills = self.ctx.skills.get();
-        let system = skills.render(SKILL, key, slots)?;
-        let schema: Value =
-            serde_json::from_str(skills.require_section(SKILL, &format!("{key}.schema"))?)
-                .map_err(|e| AppError::internal(format!("{SKILL} {key}.schema: {e}")))?;
-        Ok((system, schema))
+    fn prompt(&self, key: &str, slots: &tting_os_skills::Slots) -> AppResult<String> {
+        self.ctx.skills.get().render(SKILL, key, slots)
     }
 
     /// 1분 루프 한 번.
@@ -340,14 +336,14 @@ impl Watcher {
             }
             let diff =
                 normalize::line_diff(r.content.as_deref().unwrap_or(""), &norm, MODEL_INPUT_CHARS);
-            let (system, schema) = self.prompt(
+            let system = self.prompt(
                 "diff",
                 &tting_os_skills::slots! {"title" => title.as_str(), "url" => r.url.as_str(), "kind" => r.kind.as_str()},
             )?;
             used += 1;
             rep.model_calls += 1;
             model_used = true;
-            let v = self.judge(&system, &diff, &schema).await?;
+            let v = self.judge(&system, &diff, &schema::DIFF).await?;
             let summary = v["summary"].as_str().unwrap_or("").trim().to_string();
             if v["material"] == false || summary.is_empty() {
                 continue;
@@ -424,11 +420,11 @@ impl Watcher {
             Read::Skip(why) => return Err(AppError::unavailable(why)),
         };
         let input = clip(&text, MODEL_INPUT_CHARS);
-        let (system, schema) = self.prompt(
+        let system = self.prompt(
             "link",
             &tting_os_skills::slots! {"title" => title, "url" => link},
         )?;
-        let v = self.judge(&system, &input, &schema).await?;
+        let v = self.judge(&system, &input, &schema::LINK).await?;
         Ok(v["summary"].as_str().unwrap_or("").trim().to_string())
     }
 

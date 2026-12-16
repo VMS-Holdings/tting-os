@@ -22,6 +22,7 @@ mod ontology;
 mod qualifiers;
 mod rerank;
 mod rollup;
+mod schema;
 mod service;
 mod tools;
 

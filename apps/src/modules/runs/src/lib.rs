@@ -13,6 +13,7 @@ mod projects;
 mod recur;
 mod rules;
 mod schedules;
+mod schema;
 pub mod service;
 mod tools;
 mod triggers;

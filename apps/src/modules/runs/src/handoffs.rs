@@ -267,7 +267,7 @@ async fn slack_handoff(c: Arc<Ctx>, a: Value) -> AppResult<ToolOutput> {
         ""
     };
     Ok(ToolOutput::new(
-        format!("handoff {}{dup}", v["outcome"].as_str().unwrap_or("")),
+        format!("Handoff {}{dup}", v["outcome"].as_str().unwrap_or("")),
         v,
     ))
 }

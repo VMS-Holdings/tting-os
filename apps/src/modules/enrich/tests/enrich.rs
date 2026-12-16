@@ -368,7 +368,7 @@ async fn live_haiku_e1_once() {
         model: "claude-haiku-5-5",
         system: &system,
         input: &input,
-        schema: &tting_os_enrich::stages::summary_schema(),
+        schema: &tting_os_enrich::schema::SUMMARY,
         timeout: std::time::Duration::from_secs(180),
         language: "ko",
     })

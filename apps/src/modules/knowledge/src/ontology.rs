@@ -8,6 +8,7 @@ use regex::Regex;
 use serde::Serialize;
 use serde_yaml::Value;
 use tting_os_base::{AppError, AppResult};
+use tting_os_skills::{Skills, slots};
 
 /// `same_work_as` 연결 요소 폐포 상한.
 const CLOSURE_MAX_NODES: usize = 20;
@@ -372,53 +373,51 @@ impl TBox {
         out.into_iter().collect()
     }
 
-    /// 추출 LLM 에 넣는 TypeScript 스키마 + 제외 규칙.
-    pub fn schema_prompt(&self) -> String {
-        let types: Vec<String> = self
+    /// 추출 LLM 에 넣는 TypeScript 스키마 + 제외 규칙. 글은 `skill` 의 `## schema` · `## schema.precedence` 에 있다.
+    pub fn schema_prompt(&self, skills: &Skills, skill: &str) -> AppResult<String> {
+        let union = |names: &[String]| {
+            let quoted: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
+            quoted.join(" | ")
+        };
+        let bullets = |rules: &[String]| {
+            let lines: Vec<String> = rules.iter().map(|r| format!("- {r}")).collect();
+            lines.join("\n")
+        };
+        let classes: Vec<String> = self
             .class_order
             .iter()
-            .map(|c| format!("\"{c}\""))
+            .map(|c| {
+                let d = &self.classes[c];
+                let parent = d
+                    .parent
+                    .as_deref()
+                    .map(|p| format!(" (⊂ {p})"))
+                    .unwrap_or_default();
+                format!("// {c}{parent}: {}", d.description)
+            })
             .collect();
-        let rels: Vec<String> = self.rel_order.iter().map(|c| format!("\"{c}\"")).collect();
-        let mut s = String::new();
-        s.push_str(&format!("// tting-os memory TBox v{}\n", self.version));
-        s.push_str(&format!("type StatementType = {};\n", types.join(" | ")));
-        s.push_str(&format!("type Relation = {};\n", rels.join(" | ")));
-        s.push_str("interface ExtractedStatement {\n");
-        s.push_str("  quote: string;          // 1) verbatim quote from the source (first)\n");
-        s.push_str("  reasoning: string;      // 2) why this type and value\n");
-        s.push_str("  type: StatementType;    // 3) structured fields\n");
-        s.push_str("  title: string;          // one sentence\n");
-        s.push_str("  body?: string;\n");
-        s.push_str(&format!(
-            "  fact_key?: string;      // required for fact. /{}/\n",
-            self.fact_key_re.as_str()
-        ));
-        s.push_str("  value?: string;         // required for fact\n");
-        s.push_str("  qualifiers?: { scope?: string; env?: string; repo?: string; applies_to?: string[] };\n");
-        s.push_str("  phenomenon_at?: string; // when it actually happened, ISO 8601 with TZ\n");
-        s.push_str("  relations?: { rel: Relation; to: string }[];\n");
-        s.push_str("}\n\n");
-        for c in &self.class_order {
-            let d = &self.classes[c];
-            let parent = d
-                .parent
-                .as_deref()
-                .map(|p| format!(" (⊂ {p})"))
-                .unwrap_or_default();
-            s.push_str(&format!("// {c}{parent}: {}\n", d.description));
-        }
-        s.push_str("\n[EXCLUSION RULES] Do not extract the following (NOT_AN_ENTITY):\n");
-        for r in &self.exclusion_rules {
-            s.push_str(&format!("- {r}\n"));
-        }
-        if !self.precedence.is_empty() {
-            s.push_str("\n[PRECEDENCE]\n");
-            for r in &self.precedence {
-                s.push_str(&format!("- {r}\n"));
-            }
-        }
-        s
+        let precedence = if self.precedence.is_empty() {
+            None
+        } else {
+            Some(skills.render(
+                skill,
+                "schema.precedence",
+                &slots! {"rules" => bullets(&self.precedence)},
+            )?)
+        };
+        skills.render(
+            skill,
+            "schema",
+            &slots! {
+                "version" => self.version.as_str(),
+                "types" => union(&self.class_order),
+                "relations" => union(&self.rel_order),
+                "fact_key_pattern" => self.fact_key_re.as_str(),
+                "classes" => classes.join("\n"),
+                "exclusion_rules" => bullets(&self.exclusion_rules),
+                "precedence" => precedence,
+            },
+        )
     }
 }
 
@@ -550,13 +549,29 @@ mod tests {
             t.relations["supersedes"].inverse.as_deref(),
             Some("superseded_by")
         );
-        let p = t.schema_prompt();
-        assert!(
-            p.contains("interface ExtractedStatement")
-                && p.contains("[EXCLUSION RULES]")
-                && p.contains("\"work_item\"")
+    }
+
+    #[test]
+    fn schema_prompt_is_filled_from_the_bundled_skill() {
+        let mut t = repo_tbox();
+        let skills = Skills::load(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills"),
+            Path::new("/nonexistent"),
         );
+        let id = "knowledge/knowledge-extract";
+        let p = t.schema_prompt(&skills, id).unwrap();
+        assert!(p.starts_with("// tting-os memory TBox v1.0\ntype StatementType = \"claim\" | "));
+        assert!(p.contains("\"work_item\"") && p.contains("type Relation = \""));
+        assert!(p.contains("  fact_key?: string;      // required for fact. /^[a-z0-9]"));
+        assert!(p.contains("\n// decision (⊂ claim): A decision made by the team\n"));
+        assert!(p.contains("(NOT_AN_ENTITY):\n- Progress notices"));
+        assert!(p.contains("\n\n[PRECEDENCE]\n- If the same source"));
         assert!(p.find("quote").unwrap() < p.find("reasoning").unwrap());
+        assert!(!p.contains("{{"));
+
+        t.precedence.clear();
+        let p = t.schema_prompt(&skills, id).unwrap();
+        assert!(!p.contains("[PRECEDENCE]") && p.ends_with("secrets · tokens"));
     }
 
     #[test]

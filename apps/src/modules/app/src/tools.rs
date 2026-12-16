@@ -53,7 +53,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let d = item::detail(&c, &id).await?;
             let live = d["live_runs"].as_array().map(Vec::len).unwrap_or(0);
             let summary = format!(
-                "{} {} [{}] · 살아 있는 Run {live}개",
+                "{} {} [{}] · {live} live runs",
                 d["item"]["ref"].as_str().unwrap_or_default(),
                 d["item"]["title"].as_str().unwrap_or_default(),
                 d["item"]["status"].as_str().unwrap_or("-"),
@@ -91,7 +91,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 .map(|i| brief(&i.to_json()))
                 .collect();
             Ok(ToolOutput::new(
-                format!("할 일 {}건", items.len()),
+                format!("{} tasks", items.len()),
                 json!({"items": items}),
             ))
         },
@@ -101,7 +101,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let t = today(&c, str_arg(&a, "workspace").map(Into::into)).await?;
             let col = |v: &Vec<Value>| v.iter().map(brief).collect::<Vec<_>>();
             let summary = format!(
-                "요청 {} · 확인 {} · 기다림 {} · Todo {} · In progress {} · In review {}",
+                "Requests {} · Check {} · Waiting {} · Todo {} · In progress {} · In review {}",
                 t.summary.requests,
                 t.summary.check,
                 t.summary.waiting,
@@ -149,7 +149,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let it = capture(&c, args, "agent").await?;
             Ok(ToolOutput::new(
                 format!(
-                    "{} 만듦: {}",
+                    "Created {}: {}",
                     it.r#ref(),
                     it.title.as_deref().unwrap_or_default()
                 ),
@@ -203,7 +203,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             }
             c.events.changed("tasks");
             Ok(ToolOutput::new(
-                format!("{} 고침", it.r#ref()),
+                format!("Updated {}", it.r#ref()),
                 it.to_json(),
             ))
         },
@@ -231,7 +231,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let v = decide_ref(&c, d, &Who::agent()).await?;
             Ok(ToolOutput::new(
                 format!(
-                    "{} → {action} (상태 {})",
+                    "{} → {action} (status {})",
                     v["item"]["ref"].as_str().unwrap_or_default(),
                     v["item"]["status"].as_str().unwrap_or("-")
                 ),
@@ -261,7 +261,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let n = f.outputs.len();
             Ok(ToolOutput::new(
                 format!(
-                    "{} {kind} 보고 · 외부 출력 {n}건 적재",
+                    "{} {kind} report · {n} outputs queued",
                     f.item["ref"].as_str().unwrap_or_default()
                 ),
                 f,
@@ -295,7 +295,10 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                         .collect()
                 })
                 .unwrap_or_default();
-            Ok(ToolOutput::new(format!("검색: {}", counts.join(" · ")), v))
+            Ok(ToolOutput::new(
+                format!("Search: {}", counts.join(" · ")),
+                v,
+            ))
         },
     )?;
     Ok(())

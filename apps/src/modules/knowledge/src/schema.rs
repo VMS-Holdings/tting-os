@@ -1,0 +1,98 @@
+//! 판정 모델이 돌려줄 JSON 형식. 지침(`skills/knowledge/*`)과 달리 사용자가 고치지 않는 상수다.
+
+use std::sync::LazyLock;
+
+use serde_json::{Value, json};
+
+use crate::ontology::TBox;
+
+pub(crate) const MAX_FACTS: usize = 20;
+pub(crate) const DUPLICATE_RELATIONS: [&str; 4] = ["duplicate", "follow_up", "subtask", "new"];
+
+/// 사실 추출. `type` 에 넣을 수 있는 값만 TBox 클래스에서 온다.
+pub(crate) fn extract(tbox: &TBox) -> Value {
+    let types: Vec<&String> = tbox.class_order.iter().collect();
+    json!({
+        "type": "object",
+        "properties": {
+            "statements": {
+                "type": "array",
+                "maxItems": MAX_FACTS,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "quote": {"type": "string"},
+                        "reasoning": {"type": "string"},
+                        "type": {"type": "string", "enum": types},
+                        "title": {"type": "string"},
+                        "body": {"type": "string"},
+                        "fact_key": {"type": "string"},
+                        "value": {"type": "string"},
+                        "topic": {"type": "string"},
+                        "subject": {"type": "string"},
+                        "qualifiers": {"type": "object"},
+                        "phenomenon_at": {"type": "string"}
+                    },
+                    "required": ["quote", "reasoning", "type", "title"]
+                }
+            }
+        },
+        "required": ["statements"]
+    })
+}
+
+/// 충돌 게이트 3단 판정.
+pub(crate) static CONFLICT: LazyLock<Value> = LazyLock::new(|| {
+    json!({
+        "type": "object",
+        "properties": {
+            "verdict": {"type": "string", "enum": ["contradict", "supersede", "scoped_coexist", "unrelated"]},
+            "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+            "reason": {"type": "string"}
+        },
+        "required": ["verdict", "confidence", "reason"]
+    })
+});
+
+/// 겹치는 일 판정 (챔피언 겨루기).
+pub(crate) static DUPLICATE: LazyLock<Value> = LazyLock::new(|| {
+    json!({
+        "type": "object",
+        "properties": {
+            "rounds": {"type": "array", "items": {"type": "object", "properties": {
+                "champion": {"type": "integer"}, "challenger": {"type": "integer"}, "winner": {"type": "integer"}, "why": {"type": "string"}
+            }, "required": ["champion", "challenger", "winner"]}},
+            "champion": {"type": "integer", "description": "final champion candidate i, or -1 if none"},
+            "relation": {"type": "string", "enum": DUPLICATE_RELATIONS},
+            "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+            "reason": {"type": "string"}
+        },
+        "required": ["champion", "relation", "confidence", "reason"]
+    })
+});
+
+/// 검색 상위 후보 재정렬.
+pub(crate) static RERANK: LazyLock<Value> = LazyLock::new(|| {
+    json!({
+        "type": "object",
+        "properties": {"order": {"type": "array", "items": {"type": "integer"}}},
+        "required": ["order"]
+    })
+});
+
+/// 커뮤니티 이름 · 요약.
+pub(crate) static COMMUNITY: LazyLock<Value> = LazyLock::new(|| {
+    json!({
+        "type": "object",
+        "properties": {
+            "label": {"type": "string", "description": "short community name"},
+            "summary": {"type": "string", "description": "2-3 sentence summary"}
+        },
+        "required": ["label", "summary"]
+    })
+});
+
+/// 기간 일화 요약.
+pub(crate) static ROLLUP: LazyLock<Value> = LazyLock::new(
+    || json!({"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"]}),
+);
