@@ -12,20 +12,6 @@ const NONE: PluginPermissions = { network: [], filesystem: ['data'], run: [] }
 const DAILY: PluginPermissions = { network: ['*'], filesystem: ['data', 'vault:write'], run: ['edge-tts', 'ffmpeg'] }
 const PLATFORMS = ['linux-arm64', 'linux-x64', 'macos-arm64', 'macos-x64', 'windows-x64']
 
-const WINDOW: PluginItem = {
-  id: 'window',
-  builtin: true,
-  installed: true,
-  enabled: true,
-  active: true,
-  name: 'Explorer',
-  description: 'Today, tasks, notes, chats, graph, triggers and members.',
-  category: 'productivity',
-  publisher: 'tting official',
-  version: '0.1.0',
-  screens: WINDOW_MANIFEST.screens,
-}
-
 const WINDOW_SCOPES = WINDOW_MANIFEST.permissions.app
 const WINDOW_METHODS = openMethods(WINDOW_SCOPES)
 const WINDOW_VIEWS = (slot: string): PluginView[] =>
@@ -74,35 +60,8 @@ const hello = (): PluginItem => ({
   platforms: PLATFORMS,
 })
 
-const FOLDERS_PERMS: PluginPermissions = { network: [], filesystem: ['data'], run: [], app: ['tasks:read', 'tasks:write', 'app.finish', 'app.delete'] }
-const folders = (): PluginItem => ({
-  ...hello(),
-  id: 'folders',
-  name: 'Folders',
-  description: 'Keep tasks in folders on a desktop, with folder kinds, emoji and an archive.',
-  category: 'productivity',
-  version: '0.1.2',
-  latest: '0.1.2',
-  enabled: false,
-  active: false,
-  superseded: true,
-  menu: null,
-  ui: null,
-  settings: [],
-  values: {},
-  methods: ['tree'],
-  skills: [],
-  mcp: null,
-  permissions: FOLDERS_PERMS,
-})
+const installed = new Map<string, PluginItem>([['hello', hello()]])
 
-const installed = new Map<string, PluginItem>([
-  ['hello', hello()],
-  ['folders', folders()],
-])
-
-/** 켜진 외부 플러그인의 보기. `folders` 는 Explorer 폴더 화면이 돼서 보기를 내지 않는다 */
-const VIEWS: PluginView[] = []
 /** `?seed=views`: Hello 가 화면마다 보기를 하나 더하고, 사람 화면은 원래 보기도 바꾸려 한다 */
 const addedViews = (slot: string): PluginView[] => {
   if (!PLUGIN_VIEWS) return []
@@ -150,7 +109,7 @@ const CATALOG: PluginCatalog = {
 const consentOf = (id: string) => `consent-${id}`
 
 export default {
-  'plugins.list': () => ({ items: [WINDOW, ...installed.values()], dev: false }),
+  'plugins.list': () => ({ items: [...installed.values()], dev: false }),
   'plugins.catalog': () => ({
     ...CATALOG,
     items: CATALOG.items.map((i) => ({ ...i, installed: installed.get(i.id)?.version ?? null })),
@@ -197,13 +156,13 @@ export default {
   'plugins.call': ({ method, args }) => (method === 'greet' ? { text: `Hello, ${(args as { name?: string })?.name ?? 'everyone'}!` } : null),
   'plugins.frame': ({ id, view }) => {
     if (id === 'window')
-      return { id, name: WINDOW.name, view: view ?? null, scopes: WINDOW_SCOPES, entry: 'index.html', version: WINDOW.version ?? '', dev: false, lang: new URLSearchParams(location.search).get('lang') ?? getLang(), dir: 'ltr', locale_messages: {}, builtin: true, files: false }
+      return { id, name: 'Explorer', view: view ?? null, scopes: WINDOW_SCOPES, entry: 'index.html', version: '0.1.0', dev: false, lang: new URLSearchParams(location.search).get('lang') ?? getLang(), dir: 'ltr', locale_messages: {}, builtin: true, files: false }
     const p = installed.get(id)
     if (!p) throw new FixtureError('not_found', `plugin ${id} is not running`)
     return { id, name: p.name, view: view ?? null, scopes: p.permissions?.app ?? [], entry: 'index.html', version: p.version ?? '', dev: false, lang: 'en', dir: 'ltr', locale_messages: {} }
   },
   'plugins.views': ({ slot }) => ({
-    items: [...WINDOW_VIEWS(slot), ...(slot === 'tasks.view' ? VIEWS.filter((v) => installed.has(v.plugin)) : []), ...addedViews(slot)],
+    items: [...WINDOW_VIEWS(slot), ...addedViews(slot)],
     chosen: { ...chosen },
   }),
   'plugins.choose_view': ({ view, use }) => {

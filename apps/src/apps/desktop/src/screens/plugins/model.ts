@@ -35,7 +35,7 @@ export function mergeEntries(list: PluginItem[], catalog: PluginCatalog | undefi
       id: p.id,
       name: p.name || prev?.name || p.id,
       description: p.description ?? prev?.description ?? '',
-      category: p.builtin ? 'builtin' : (p.category ?? prev?.category ?? 'other'),
+      category: p.category ?? prev?.category ?? 'other',
       catalog: prev?.catalog,
       installed: p,
     })

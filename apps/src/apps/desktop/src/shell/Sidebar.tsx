@@ -80,7 +80,7 @@ export function Sidebar({ route, counts, windowButtons }: { route: Route; counts
 function PluginMenus({ route }: { route: Route }) {
   const list = useLatest('plugins.list', {}, { scopes: ['plugins'] }).data?.items ?? []
   return list
-    .filter((p) => !p.builtin && p.enabled && p.ui && p.menu)
+    .filter((p) => p.enabled && p.ui && p.menu)
     .map((p) => (
       <SidebarItem key={p.id} icon={<Puzzle />} active={route.screen === 'plugin' && route.key === p.id} onClick={() => go({ screen: 'plugin', key: p.id })}>
         {p.menu?.label ?? p.name}

@@ -23,8 +23,11 @@ impl PluginService {
             .into_iter()
             .map(|k| k.as_str().to_string())
             .collect();
-        let mut items = vec![crate::builtin_item(&self.ctx, &lang)];
+        let mut items = Vec::new();
         for id in ids {
+            if crate::superseded(&id) && state::dev_dir(&id).is_none() {
+                continue;
+            }
             let s = st.get(&id).cloned().unwrap_or_default();
             let inst = self.instance(&id).await;
             let found = match &inst {
@@ -66,8 +69,7 @@ impl PluginService {
                 "installed": true,
                 "dev": dev,
                 "active": inst.as_ref().is_some_and(|i| i.proc.as_ref().is_none_or(|p| p.is_alive())),
-                "enabled": dev || (s.enabled && !crate::superseded(&id)),
-                "superseded": !dev && crate::superseded(&id),
+                "enabled": dev || s.enabled,
                 "auto_update": s.auto_update,
                 "latest": s.latest,
                 "error": s.error,

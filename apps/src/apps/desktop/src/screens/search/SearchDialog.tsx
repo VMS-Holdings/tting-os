@@ -128,7 +128,7 @@ export default function SearchDialog({ open, onOpenChange }: { open: boolean; on
 
   const jumps = React.useMemo(() => {
     const own = (plugins ?? [])
-      .filter((p) => !p.builtin && p.enabled && p.ui && p.menu)
+      .filter((p) => p.enabled && p.ui && p.menu)
       .map((p): Jump => ({ id: `plugin:${p.id}`, route: { screen: 'plugin', key: p.id }, text: p.menu?.label ?? p.name, group: 'screen' }))
     return matchJumps([...JUMPS, ...own], q, inAllLanguages)
   }, [plugins, q])

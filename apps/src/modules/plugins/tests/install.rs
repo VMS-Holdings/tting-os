@@ -204,7 +204,8 @@ impl Fixture {
         }
         let reg = json!({"schema": 1, "serial": serial, "generated_at": "2026-12-14T00:00:00Z", "repo": REPO,
             "plugins": [{"id": ID, "channel": "stable", "category": "developer", "publisher": "tting official",
-                "name": {"en": "Fixture", "ko": "픽스처"}, "description": {"en": "Test"}, "versions": vs}],
+                "name": {"en": "Fixture", "ko": "픽스처"}, "description": {"en": "Test"}, "versions": vs},
+                {"id": "folders", "channel": "stable", "name": {"en": "Folders"}, "description": {"en": "Old"}, "versions": []}],
             "delisted": delisted}).to_string();
         let kp = sign_with.unwrap_or(&self.keys);
         let sig = minisign::sign(
@@ -348,7 +349,7 @@ async fn install_run_configure_and_remove() {
             .unwrap()
             .ends_with("tting-os plugin-mcp fixture")
     );
-    assert_eq!(list["items"][0]["id"], "window");
+    assert_eq!(list["items"].as_array().unwrap().len(), 1);
 
     f.svc.remove(ID).await.unwrap();
     assert!(!f.paths.plugins_dir().join(ID).exists());
@@ -868,4 +869,37 @@ async fn plugins_built_into_the_app_are_not_installed_or_enabled() {
     assert_eq!(e.key(), Some("server.error.plugin_superseded"));
     let e = f.svc.update("folders", None).await.unwrap_err();
     assert_eq!(e.key(), Some("server.error.plugin_superseded"));
+}
+
+/// 앱의 기본 기능은 플러그인 목록에 없다. 전에 깐 `folders` 는 기동 때 지우고 그 자료는 둔다.
+#[tokio::test]
+async fn basic_features_are_not_listed_and_an_old_folders_install_is_removed() {
+    use tting_os_plugins::state;
+    let f = installed(&[]).await;
+    let dir = f.paths.plugins_dir().join("folders");
+    std::fs::create_dir_all(dir.join("0.1.2")).unwrap();
+    let data = f.paths.plugin_db_file("folders");
+    std::fs::create_dir_all(data.parent().unwrap()).unwrap();
+    std::fs::write(&data, b"kept").unwrap();
+    let mut st = state::read(&f.paths);
+    st.insert("folders".into(), st[ID].clone());
+    state::write(&f.paths, &st).unwrap();
+
+    for v in [f.svc.list().await, f.svc.catalog(true).await] {
+        let v = v.unwrap();
+        let ids: Vec<_> = v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| &i["id"])
+            .collect();
+        assert_eq!(ids, [ID]);
+    }
+
+    f.svc.load_all().await;
+    assert!(!dir.exists());
+    assert!(!state::read(&f.paths).contains_key("folders"));
+    assert!(state::read(&f.paths).contains_key(ID));
+    assert_eq!(std::fs::read(&data).unwrap(), b"kept");
+    f.svc.shutdown_all().await;
 }

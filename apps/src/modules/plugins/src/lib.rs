@@ -29,9 +29,9 @@ use tting_os_server_kit::{NoArgs, Rpc};
 
 pub use service::PluginService;
 
-/// 앱에 들어 있는 내장 플러그인. 레지스트리 · 설치 · 지우기 대상이 아니다.
+/// 앱 기본 화면이 보기 자리에 쓰는 id. 플러그인이 아니라 목록 · 레지스트리 · 설치 · 지우기에 나오지 않는다.
 pub const BUILTIN_ID: &str = "window";
-/// 기능이 앱에 들어가 더는 띄우지 않는 플러그인 (`folders` → Explorer 폴더 화면). 지울 수는 있다.
+/// 앱의 기본 기능이 된 옛 플러그인 (`folders` → Explorer 폴더 화면). 목록에 내지 않고 설치본은 기동 때 지운다.
 pub const SUPERSEDED: [&str; 1] = ["folders"];
 const TICK_EVERY: Duration = Duration::from_secs(60);
 const BUILTIN_MANIFEST: &str = include_str!("../../../plugins/window/plugin.json");
@@ -66,28 +66,9 @@ fn service(ctx: &Arc<Ctx>) -> Arc<PluginService> {
     s
 }
 
-pub(crate) fn builtin_item(ctx: &Ctx, lang: &str) -> Value {
-    let m: Value = serde_json::from_str(BUILTIN_MANIFEST).unwrap_or_default();
-    let t = |v: &Value| {
-        let key = locale::strip_t(v.as_str().unwrap_or_default());
-        ctx.i18n.t(lang, key, &Default::default())
-    };
-    json!({
-        "id": BUILTIN_ID, "builtin": true, "installed": true, "enabled": true, "active": true,
-        "name": t(&m["name"]), "description": t(&m["description"]),
-        "category": m["category"], "publisher": m["publisher"],
-        "version": tting_os_base::VERSION, "screens": m["screens"],
-    })
-}
-
 /// 활동 기록에 붙이는 플러그인 표시 이름 (`Ctx::actor_name`).
 pub fn display_name(ctx: &Ctx, id: &str) -> Option<String> {
     let lang = ctx.lang();
-    if id == BUILTIN_ID {
-        return builtin_item(ctx, &lang)["name"]
-            .as_str()
-            .map(str::to_string);
-    }
     let (dir, m, _) = state::current_dir(&ctx.paths, id)?;
     Some(locale::Messages::load(&dir, &lang).text(&m.name))
 }

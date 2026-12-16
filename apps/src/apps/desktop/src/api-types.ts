@@ -1083,9 +1083,6 @@ export interface PluginItem {
   publisher?: string | null
   version?: string | null
   installed: boolean
-  builtin?: boolean
-  /** 기능이 앱에 들어가 더는 띄우지 않는다 (지울 수만 있다) */
-  superseded?: boolean
   broken?: boolean
   dev?: boolean
   active?: boolean
@@ -1107,7 +1104,6 @@ export interface PluginItem {
   permissions?: PluginPermissions
   requires?: PluginRequires
   platforms?: string[]
-  screens?: string[]
 }
 export interface PluginCatalogItem {
   id: string
@@ -1119,7 +1115,7 @@ export interface PluginCatalogItem {
   latest: string | null
   size: number | null
   available: boolean
-  unavailable?: 'app_version' | 'platform' | 'builtin' | null
+  unavailable?: 'app_version' | 'platform' | null
   min_app_version?: string | null
   platforms: string[]
   installed: string | null

@@ -97,7 +97,7 @@ impl PluginService {
             .map(|s| s.dir.clone())
     }
 
-    /// 앱에 들어간 기능의 플러그인은 새로 깔거나 켜지 않는다 (지우기는 된다).
+    /// 앱의 기본 기능이 된 플러그인은 새로 깔거나 켜지 않는다.
     fn guard_live(&self, id: &str) -> AppResult<()> {
         if crate::superseded(id) && state::dev_dir(id).is_none() {
             return Err(AppError::forbidden(format!("{id} is part of the app"))
