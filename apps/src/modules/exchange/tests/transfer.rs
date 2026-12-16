@@ -10,6 +10,7 @@ use tting_os_testkit::TestCtx;
 struct Home {
     t: TestCtx,
     reg: ToolRegistry,
+    index: Arc<tting_os_index::IndexJob>,
 }
 
 impl Home {
@@ -23,15 +24,11 @@ impl Home {
         std::fs::write(t.paths().config_file(), yml).unwrap();
         let router = rpc_route(Arc::new(tting_os_store::memory_rpc(t.ctx.clone())));
         tokio::spawn(async move { axum::serve(l, router).await.unwrap() });
-        tting_os_index::open(&t.ctx, None)
-            .await
-            .unwrap()
-            .rebuild()
-            .await
-            .unwrap();
+        let index = tting_os_index::open(&t.ctx, None).await.unwrap();
+        index.rebuild().await.unwrap();
         let mut reg = ToolRegistry::new("t", &["app-sessions/data-mcp-tools"]);
         tting_os_exchange::tools(t.ctx.clone(), &mut reg).unwrap();
-        Self { t, reg }
+        Self { t, reg, index }
     }
 
     async fn call(&self, tool: &str, args: Value) -> Value {
@@ -94,7 +91,7 @@ fn foreign() -> Value {
     json!([
         {"record": "run", "id": "agent:1", "task": "jira:OPS-12", "chat": "gpt:1", "state": "working", "note": "Renew", "started_at": "2026-12-15T02:00:00Z"},
         {"record": "task", "id": "jira:OPS-12", "title": "Renew the certificate", "body": format!("token {}", secret()), "status": "in_progress",
-         "priority_level": "high", "due": "2026-12-20", "tags": ["ops"], "workspace": "acme", "source": "jira", "source_id": "OPS-12",
+         "priority_level": "high", "due": "2026-12-20", "tags": ["ops"], "assignee": "@kim", "workspace": "acme", "source": "jira", "source_id": "OPS-12",
          "refs": [{"rel": "pr", "ref": "acme/web#3", "url": "https://github.com/acme/web/pull/3", "at": "2026-12-15T00:00:00Z"}],
          "activity": [{"action": "create", "actor": "kim", "at": "2026-12-14T00:00:00Z"}],
          "decision": {"action": "date", "until": "2026-12-18", "at": "2026-12-15T00:00:00Z"},
@@ -152,6 +149,7 @@ async fn foreign_data_moves_to_another_home_and_back_without_copies() {
     let task = a.one("tasks", "task", "Renew the certificate").await;
     assert_eq!(task["body"], "token [REDACTED]");
     assert_eq!(task["decision"]["until"], "2026-12-18");
+    assert_eq!(task["assignee"], "kim");
     let run = &a.all(&["runs"]).await[0];
     assert_eq!(
         (&run["state"], &run["task"]),
@@ -208,6 +206,19 @@ async fn foreign_data_moves_to_another_home_and_back_without_copies() {
         .filter(|r| r["kind"] == "rel")
         .collect();
     assert!(edges.iter().any(|e| e["rel"] == "applies_to" && e["to"].as_str().unwrap().ends_with("ops/cert.md")), "{edges:#?}");
+
+    // 색인이 한 번 돌면 찾을 수 있다
+    a.index.run_once().await.unwrap();
+    let rpc = tting_os_app::rpc(a.t.ctx.clone());
+    for (q, section) in [
+        ("certificate", "tasks"),
+        ("399", "chats"),
+        ("certificate", "pages"),
+    ] {
+        let found = rpc.call("app.search", json!({"q": q})).await.unwrap();
+        let hits = found["sections"][section].as_array().map_or(0, Vec::len);
+        assert!(hits > 0, "{q} {section}: {found}");
+    }
 
     // 다른 컴퓨터로
     let file = a.call("export_data", json!({})).await;
@@ -386,13 +397,22 @@ async fn bad_records_and_bundles_are_refused_one_by_one() {
             {"record": "vault_doc", "vault": "default", "path": "../../config.yml.md", "text": "x"},
             {"record": "note", "path": "../up", "title": "x"},
             {"record": "graph_edge", "from": "n:1", "to": "n:2"},
+            {"record": "vault_doc", "vault": "default", "path": "knowledge/plain.md", "text": "no front matter"},
+            {"record": "graph_node", "id": "n:3", "title": "Node"},
+            {"record": "graph_edge", "from": "n:3", "to": "default/knowledge/plain.md"},
             {"record": "memory_link", "from": "slack:1", "to": "slack:2", "rel": "related"},
         ]))
         .await;
     assert_eq!(counts(&t, "task"), [1, 0, 0, 0, 0]);
     assert_eq!(t["invalid"], 2);
-    for k in ["run", "vault_doc", "note", "graph_edge", "memory_link"] {
-        assert_eq!(counts(&t, k)[4], 1, "{k}: {t}");
+    for (k, n) in [
+        ("run", 1),
+        ("vault_doc", 1),
+        ("note", 1),
+        ("graph_edge", 2),
+        ("memory_link", 1),
+    ] {
+        assert_eq!(counts(&t, k)[4], n, "{k}: {t}");
     }
     let why = t["problems"].to_string();
     assert!(

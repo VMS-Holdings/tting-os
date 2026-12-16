@@ -25,7 +25,7 @@ Only these sections (empty means all): tasks, chats, runs, files (attachments), 
 With `to: inline`, the `next_cursor` of the page before. Keep `sections` the same.
 
 ## import_data
-Imports records into tting-os: a bundle made by `export_data`, a `.jsonl` file you wrote, or records given here. To bring data from another system, read `get_data_schema`, turn the data into records and give every record a stable `id` that starts with the name of that system (`jira:OPS-12`). Run it with `dry_run: true` first and show the user the counts. Nothing is deleted, no Run is started and no model is called. Returns the counts per kind of record and the first 50 problems.
+Imports records into tting-os: a bundle made by `export_data`, a `.jsonl` file you wrote, or records given here. To bring data from another system, read `get_data_schema`, turn the data into records and give every record a stable `id` that starts with the name of that system (`jira:OPS-12`). Run it with `dry_run: true` first and show the user the counts. Nothing is deleted, no Run is started and importing calls no model. New records show up in search a few seconds later. Returns the counts per kind of record and the first 50 problems.
 
 ## import_data.args.path
 Absolute path of a `.tar.gz` bundle, a `.jsonl` file (one record per line, any order) or an unpacked bundle folder on this computer.

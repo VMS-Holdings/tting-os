@@ -3,6 +3,7 @@
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
 
 use flate2::Compression;
 use flate2::read::GzDecoder;
@@ -14,13 +15,22 @@ use tting_os_transfer::{Batch, FORMAT, Tally, VERSION};
 pub(crate) const EXT: &str = "tar.gz";
 const MANIFEST: &str = "manifest.json";
 const RECORDS: &str = "records";
+const STALE: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// 임시 폴더. 값이 사라질 때 지운다.
 pub(crate) struct Scratch(PathBuf);
 
 impl Scratch {
+    /// 쓰다가 꺼져 남은 지난 폴더도 함께 치운다.
     pub(crate) fn new(data_dir: &Path) -> AppResult<Self> {
-        let dir = data_dir.join("transfer").join(tting_os_base::ids::new_id());
+        let root = data_dir.join("transfer");
+        for e in std::fs::read_dir(&root).into_iter().flatten().flatten() {
+            let age = e.metadata().and_then(|m| m.modified()).map(|t| t.elapsed());
+            if matches!(age, Ok(Ok(d)) if d > STALE) {
+                drop(Self(e.path()));
+            }
+        }
+        let dir = root.join(tting_os_base::ids::new_id());
         std::fs::create_dir_all(&dir).map_err(AppError::internal)?;
         Ok(Self(dir))
     }

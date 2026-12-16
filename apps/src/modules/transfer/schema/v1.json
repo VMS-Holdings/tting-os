@@ -121,6 +121,10 @@
           },
           "description": "Tags."
         },
+        "assignee": {
+          "type": "string",
+          "description": "People handle of whoever the task is assigned to, for example kim."
+        },
         "workspace": {
           "type": "string",
           "description": "Workspace name. Default `default`."
@@ -292,7 +296,8 @@
           "source": "jira",
           "source_id": "OPS-12",
           "url": "https://jira.example.com/browse/OPS-12",
-          "updated_at": "2026-12-16T09:00:00Z"
+          "updated_at": "2026-12-16T09:00:00Z",
+          "assignee": "kim"
         }
       ]
     },
@@ -912,7 +917,7 @@
       ]
     },
     "vault_doc": {
-      "description": "A Markdown file of a vault, front matter included. `index.md` files are made by tting-os and are left out.",
+      "description": "A Markdown file of a vault, front matter included. Give the front matter a `type` (a class of the ontology, such as guide, spec, analysis, decision, system) and a `title`: without `type` the file is kept but is not a full node of the graph. `index.md` files are made by tting-os and are left out.",
       "x-section": "vault",
       "type": "object",
       "required": [
@@ -1377,7 +1382,7 @@
       ]
     },
     "graph_edge": {
-      "description": "An edge of the knowledge graph. An imported `rel` edge is written to the `relations` of the document it starts from. Edges that come from links, tags and sources, and inferred edges, are made again by tting-os and change nothing.",
+      "description": "An edge of the knowledge graph. An imported `rel` edge is written to the `relations` in the front matter of the document it starts from, so both documents need front matter. Edges that come from links, tags and sources, and inferred edges, are made again by tting-os and change nothing.",
       "x-section": "graph",
       "type": "object",
       "required": [

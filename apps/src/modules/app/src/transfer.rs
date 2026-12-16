@@ -39,7 +39,8 @@ pub fn page(c: &Connection, after: Option<&str>, budget: usize) -> AppResult<Pag
 
 fn record(c: &Connection, t: Item) -> AppResult<Value> {
     let mut meta = t.meta.clone();
-    let parent = meta.as_object_mut().and_then(|m| m.shift_remove("task_id"));
+    let mut lift = |k: &str| meta.as_object_mut().and_then(|m| m.shift_remove(k));
+    let (parent, assignee) = (lift("task_id"), lift("assignee"));
     let refs = all(
         c,
         "SELECT rel, ref, url, title, created_at FROM external_ref WHERE item_id = ?1 ORDER BY created_at",
@@ -82,6 +83,7 @@ fn record(c: &Connection, t: Item) -> AppResult<Value> {
         m.extend(Map::from_iter([
             ("meta".to_string(), meta),
             ("parent".to_string(), parent.unwrap_or_default()),
+            ("assignee".to_string(), assignee.unwrap_or_default()),
             ("refs".to_string(), json!(refs)),
             ("decision".to_string(), json!(decision)),
             ("activity".to_string(), json!(activity)),
@@ -110,6 +112,7 @@ struct In {
     #[serde(default)]
     meta: Value,
     parent: Option<String>,
+    assignee: Option<String>,
     #[serde(default)]
     refs: Vec<Ref>,
     decision: Option<Decision>,
@@ -189,6 +192,9 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode, workspace: &str) -> A
     };
     if let Some(p) = &t.parent {
         meta.insert("task_id".into(), json!(resolve(tx, Kind::Task, p)?));
+    }
+    if let Some(a) = &t.assignee {
+        meta.insert("assignee".into(), json!(a.trim_start_matches('@')));
     }
     let status = t.status.or_else(|| (kind == "task").then(|| "todo".into()));
     let now = Utc::now();

@@ -372,6 +372,8 @@ struct Place {
     /// `<vault>/<경로>`
     path: String,
     urn: Option<String>,
+    /// 관계와 URN 을 적을 머리말이 있다.
+    front: bool,
 }
 
 struct Docs(HashMap<String, Place>);
@@ -386,6 +388,7 @@ impl Docs {
             let p = Place {
                 path: path.clone(),
                 urn: n.urn_id.clone(),
+                front: n.frontmatter.as_object().is_some_and(|m| !m.is_empty()),
             };
             for k in [Some(n.key), n.urn_id, n.doc_id, Some(path)]
                 .into_iter()
@@ -407,6 +410,7 @@ impl Docs {
             let p = Place {
                 path: path.clone(),
                 urn: get("urn_id"),
+                front: front.map().is_some(),
             };
             let key = s("path")
                 .split_once('/')
@@ -553,6 +557,7 @@ fn node(ctx: &Ctx, docs: &mut Docs, v: &Value, dry_run: bool) -> AppResult<Outco
     let p = Place {
         path: format!("{vault}/{rel}"),
         urn: Some(urn.clone()),
+        front: true,
     };
     for k in [id, urn.as_str(), doc_id.as_str(), p.path.as_str()] {
         docs.0.insert(k.to_string(), p.clone());
@@ -604,6 +609,12 @@ fn edge(
     let (from, to) = (end(from)?, end(to)?);
     if from.path == to.path {
         return Err(AppError::invalid("`from` and `to` are the same document"));
+    }
+    if let Some(p) = [from, to].into_iter().find(|p| !p.front) {
+        return Err(AppError::invalid(format!(
+            "{} has no front matter to write the relation in",
+            p.path
+        )));
     }
     let queued = adds.entry(from.path.clone()).or_default();
     // 시험 삼아 돌릴 때는 새 노드의 파일이 없다
