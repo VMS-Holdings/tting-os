@@ -177,16 +177,18 @@ function TaskMcpDialog({
   onSaved: () => void
 }) {
   const t = useT()
-  const [links, setLinks] = React.useState(row.links.join('\n'))
-  const [workspace, setWorkspace] = React.useState(row.workspace ?? workspaces[0] ?? '')
-  const [criteria, setCriteria] = React.useState(row.criteria ?? '')
+  // 고친 칸만 보낸다. 고치지 않은 칸은 늘 서버 값을 보인다
+  const [edited, setEdited] = React.useState<{ links?: string; criteria?: string; workspace?: string }>({})
+  const links = edited.links ?? row.links.join('\n')
+  const criteria = edited.criteria ?? row.criteria ?? ''
+  const workspace = edited.workspace ?? row.workspace ?? workspaces[0] ?? ''
   const [busy, setBusy] = React.useState(false)
   const list = links.split('\n').flatMap((l) => l.trim() || [])
   const figma = source === 'figma'
   const save = async () => {
     setBusy(true)
-    const picked = workspaces.length > 1 ? { workspace } : {}
-    const r = await act('task_mcp.set', { account: row.account, enabled: true, ...(row.needs_links ? { links: list } : {}), ...(row.judges ? { criteria } : {}), ...picked })
+    const { links: _, ...rest } = edited
+    const r = await act('task_mcp.set', { account: row.account, enabled: true, ...rest, ...(edited.links === undefined ? {} : { links: list }) })
     setBusy(false)
     if (r) onSaved()
   }
@@ -211,17 +213,17 @@ function TaskMcpDialog({
               hint={t(figma ? 'settings.task_mcp.links_figma_hint' : 'settings.task_mcp.links_notion_hint')}
               htmlFor="task-mcp-links"
             >
-              <Textarea id="task-mcp-links" rows={4} value={links} onChange={(e) => setLinks(e.target.value)} />
+              <Textarea id="task-mcp-links" rows={4} value={links} onChange={(e) => setEdited({ ...edited, links: e.target.value })} />
             </Field>
           ) : null}
           {row.judges ? (
             <Field label={t('settings.task_mcp.criteria')} hint={t('settings.task_mcp.criteria_hint')} htmlFor="task-mcp-criteria">
-              <Textarea id="task-mcp-criteria" rows={4} value={criteria} placeholder={t('settings.task_mcp.criteria_example')} onChange={(e) => setCriteria(e.target.value)} />
+              <Textarea id="task-mcp-criteria" rows={4} value={criteria} placeholder={t('settings.task_mcp.criteria_example')} onChange={(e) => setEdited({ ...edited, criteria: e.target.value })} />
             </Field>
           ) : null}
           {workspaces.length > 1 ? (
             <Field label={t('settings.task_mcp.workspace')} htmlFor="task-mcp-workspace">
-              <Select id="task-mcp-workspace" value={workspace} onValueChange={setWorkspace} options={workspaces.map((w) => ({ value: w, label: w }))} />
+              <Select id="task-mcp-workspace" value={workspace} onValueChange={(w) => setEdited({ ...edited, workspace: w })} options={workspaces.map((w) => ({ value: w, label: w }))} />
             </Field>
           ) : null}
         </div>
