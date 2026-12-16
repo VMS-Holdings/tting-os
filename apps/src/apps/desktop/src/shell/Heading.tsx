@@ -1,18 +1,19 @@
-// heading: 뒤로 · 앞으로, 탭 셋(할 일 · 대화 · Explorer), 끌기 영역. 오른쪽은 앱 전체에 걸친 것(진행 중인 작업 · AI 사용량 · 알림) 자리다.
+// heading: 뒤로 · 앞으로, 그 화면의 탭(할 일에서만 할 일 · 대화 · Explorer), 끌기 영역. 오른쪽은 앱 전체에 걸친 것(진행 중인 작업 · AI 사용량 · 알림) 자리다.
 import { Badge, IconButton, Segmented } from '@tting-os/ui'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import * as React from 'react'
 import { fixtureMode } from '../api'
 import { useT } from '../i18n'
 import { back, forward, type Route, useCanMove } from './nav'
-import { goView, type ViewId, VIEWS, viewOf } from './views'
+import { goView, type ViewId, viewOf, viewsOn } from './views'
 
 export function Heading({ route, children }: { route: Route; children?: React.ReactNode }) {
   const t = useT()
   const can = useCanMove()
   const tabs = React.useRef<HTMLDivElement>(null)
   const view = viewOf(route.screen)
-  // 누른 탭에 초점 테두리가 남아 탭에 속하지 않는 화면이나 다른 탭에서도 골라진 것처럼 보이지 않게 한다
+  const views = viewsOn(route.screen)
+  // 누른 탭에 초점 테두리가 남아 다른 탭에서도 골라진 것처럼 보이지 않게 한다
   React.useEffect(() => {
     const el = document.activeElement
     if (el instanceof HTMLElement && tabs.current?.contains(el) && el.getAttribute('aria-checked') !== 'true') el.blur()
@@ -25,14 +26,16 @@ export function Heading({ route, children }: { route: Route; children?: React.Re
       <IconButton label={t('shell.forward')} className="no-drag" disabled={!can.forward} onClick={forward} data-testid="nav-forward">
         <ChevronRight />
       </IconButton>
-      <div ref={tabs} data-tour="views" className="no-drag ml-2 shrink-0">
-        <Segmented<ViewId | ''>
-          aria-label={t('shell.view.label')}
-          value={view ?? ''}
-          onChange={(v) => v && goView(v, route.screen)}
-          options={VIEWS.map((v) => ({ value: v.id, label: t(v.label) }))}
-        />
-      </div>
+      {views.length ? (
+        <div ref={tabs} data-tour="views" className="no-drag ml-2 shrink-0">
+          <Segmented<ViewId | ''>
+            aria-label={t('shell.view.label')}
+            value={view ?? ''}
+            onChange={(v) => v && goView(v, route.screen)}
+            options={views.map((v) => ({ value: v.id, label: t(v.label) }))}
+          />
+        </div>
+      ) : null}
       {fixtureMode ? (
         <Badge tone="outline" className="no-drag ml-2">
           {t('common.fixture_mode')}

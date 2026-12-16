@@ -10,7 +10,7 @@ order: 1
 ![The window: side navigation, heading, title row and input](shots/layout.en.png)
 
 - **Side navigation** (left) stays on every screen, Settings included. Today is at the top. Explorer lists Task, Free chats, Note, Mail, People, Automations and Graph, and Extensions lists Plugins and the menus of the plugins you turned on. Help and Settings are at the bottom.
-- **Heading** (top) has back and forward, the three tabs (Task, Chatting, Explorer), and what is happening across the app: work in progress, AI usage and notifications.
+- **Heading** (top) has back and forward, and what is happening across the app: work in progress, AI usage and notifications. When you open Task, its three tabs (Task, Chatting, Explorer) appear here too.
 - **Title row**: the right end has Search (`⌘K`) and Combine tasks. Note, Mail, People, Automations and Graph also have New task (`N`); Settings, Help and Plugins have Search only. They work on the screen you are on.
 - **Task and chat input**: on Today and the three tabs an input floats at the bottom. Write new tasks here, and what you want to say in a room.
 
@@ -18,7 +18,7 @@ order: 1
 
 The app opens on **Today** (`1`), at the top of the side navigation: my turn, today's tasks, the schedule, what you're waiting on, and the scrum.
 
-The three tabs are three ways to look at your tasks. Switch with the number keys. A tab is picked only while you are on its screen.
+The three tabs are three ways to look at your tasks. They appear in the heading only while Task is open. The number keys take you there from any screen.
 
 - **Task** (`2`) — every task in the workspace. The same screen opens from Task in the side navigation.
 - **Chatting** (`3`) — each task has one Task Chat for planning and any number of Runs that do the work. Chats that aren’t tied to a task are under Free chats in the side navigation.

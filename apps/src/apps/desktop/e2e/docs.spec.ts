@@ -34,13 +34,13 @@ const note = (page: Page) => page.frameLocator('[data-screen="note"] iframe')
 const SHOTS: { name: string; hash: string; before?: (page: Page) => Promise<void>; loaded: (page: Page) => Locator[]; marks: Mark[] }[] = [
   {
     name: 'layout',
-    hash: 'today',
-    loaded: (p) => [today(p).locator('[data-turn]').first(), today(p).getByText('Waiting on partner billing data').first(), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
+    hash: 'tasks',
+    loaded: (p) => [board(p).getByText('Conversion pixel fires twice'), board(p).getByText('Mike Jensen').first(), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
     marks: [
       { at: (p) => p.locator('[data-tour="side-nav"]'), kind: 'look', label: 'side' },
       { at: (p) => p.locator('[data-tour="views"]'), kind: 'look', label: 'tabs' },
       { at: (p) => p.locator('[data-tour="heading-status"]'), kind: 'look', label: 'status' },
-      { at: (p) => today(p).locator('[data-shell-actions]'), kind: 'press', label: 'actions' },
+      { at: (p) => p.locator('[data-screen="tasks"] [data-shell-actions]'), kind: 'press', label: 'actions' },
       { at: (p) => float(p), kind: 'look', label: 'input' },
     ],
   },
@@ -76,7 +76,7 @@ const SHOTS: { name: string; hash: string; before?: (page: Page) => Promise<void
   {
     name: 'tasks',
     hash: 'tasks',
-    loaded: (p) => [board(p).getByText('Conversion pixel fires twice'), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
+    loaded: (p) => [board(p).getByText('Conversion pixel fires twice'), board(p).getByText('Mike Jensen').first(), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
     marks: [
       { at: (p) => p.locator('[data-tasks-bar] [data-screen-head] > div').first(), kind: 'look', label: 'filters' },
       { at: (p) => p.locator('[data-tour="tasks-views"]'), kind: 'look', label: 'views' },

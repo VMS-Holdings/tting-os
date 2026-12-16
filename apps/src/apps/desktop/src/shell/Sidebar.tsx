@@ -23,8 +23,8 @@ const ICONS: Record<Item, React.ReactNode> = {
   plugins: <Puzzle />,
 }
 
-/** 플러그인 항목은 플러그인 목록과 Marketplace 둘 다에서 켜진다 */
-const SAME_ITEM: Partial<Record<ScreenId, ScreenId>> = { market: 'plugins' }
+/** 할 일 항목은 세 보기에서, 플러그인 항목은 플러그인 목록과 Marketplace 에서 켜진다 */
+const SAME_ITEM: Partial<Record<ScreenId, ScreenId>> = { rooms: 'tasks', explorer: 'tasks', market: 'plugins' }
 
 export function Sidebar({ route, counts, windowButtons }: { route: Route; counts: Partial<Record<ScreenId, number>>; windowButtons: boolean }) {
   const t = useT()
@@ -44,9 +44,8 @@ export function Sidebar({ route, counts, windowButtons }: { route: Route; counts
             <button
               type="button"
               data-testid="nav-explorer"
-              aria-current={at === 'explorer' ? 'page' : undefined}
               onClick={() => go(EXPLORER_HOME)}
-              className={cn('no-drag -mx-1 cursor-default rounded-sm px-1 hover:text-ink', at === 'explorer' && 'text-ink')}
+              className="no-drag -mx-1 cursor-default rounded-sm px-1 hover:text-ink"
             >
               {t('shell.view_explorer')}
             </button>
