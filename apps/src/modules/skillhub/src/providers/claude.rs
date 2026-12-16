@@ -11,6 +11,8 @@ use super::{
 };
 use crate::usage::{self, LogSource};
 
+/// 프로젝트 폴더에 같이 두는 MCP 설정. `~/.claude.json` 의 프로젝트 칸과 모양이 같다.
+const PROJECT_MCP_FILE: &str = ".mcp.json";
 const SYNCED_DIR: &str = "synced";
 const SYNCED_SKILL_PREFIX: &str = "anthropic-skills";
 const IN_USE_MARK: &str = ".in_use";
@@ -241,7 +243,8 @@ impl Agent for Claude {
             .map(|(k, c)| c.entry(Provider::Claude, k, Scope::User, None))
             .collect();
         for (path, project) in &json.projects {
-            for (k, c) in &project.mcp_servers {
+            let shared: Project = read_json(&Path::new(path).join(PROJECT_MCP_FILE));
+            for (k, c) in project.mcp_servers.iter().chain(&shared.mcp_servers) {
                 out.push(c.entry(Provider::Claude, k, Scope::Project, folder_name(path)));
             }
         }
