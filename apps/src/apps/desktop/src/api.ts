@@ -226,6 +226,16 @@ interface Methods {
   'plugins.grant': [{ id: string; scope: string; state: T.PluginGrantState | null }, Ok]
   'plugins.host_call': [{ id: string; method: string; args?: unknown }, unknown]
   'plugins.drop_target': [{ id: string; name: string }, { path: string }]
+  'skillhub.overview': [{}, T.HubOverview]
+  /** key 는 `HubSkill.key`, 보관한 스킬은 `library:<name>` */
+  'skillhub.skill': [{ key: string }, T.HubSkillDetail]
+  'skillhub.mcp': [{ key: string }, T.HubMcpDetail]
+  'skillhub.rescan': [{}, T.HubScan]
+  'skillhub.save': [{ key: string; replace?: boolean }, T.HubLibrarySkill]
+  'skillhub.install': [{ name: string; provider: T.AgentProvider; replace?: boolean }, T.HubLibrarySkill]
+  'skillhub.uninstall': [{ name: string; provider: T.AgentProvider }, T.HubLibrarySkill]
+  'skillhub.delete': [{ name: string }, Record<string, never>]
+  'skillhub.review': [{ key: string }, T.HubReview]
 }
 
 export type Method = keyof Methods

@@ -66,6 +66,7 @@
   "render_error": "Un problème est survenu à l’affichage de cet écran",
   "app_version": "tting-os {version}",
   "nav_plugins": "Plugins",
+  "nav_skills": "Compétences",
   "nav_extensions": "Extensions",
   "nav_market": "Marketplace",
   "tray.restart_update": "Redémarrer pour mettre à jour ({version})",

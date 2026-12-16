@@ -1,0 +1,290 @@
+import { describe, expect, it } from 'vitest'
+import type { AgentProvider, HubLibrarySkill, HubMcp, HubSkill, HubUsage, SkillHubProvider } from '../../api-types'
+import {
+  agentCounts,
+  barLevel,
+  chartSummary,
+  filterLibrary,
+  filterLines,
+  filterMcp,
+  folderName,
+  groupSkills,
+  hasUsage,
+  hubRoute,
+  isFiltered,
+  leastUsed,
+  libraryKey,
+  libraryName,
+  lineWith,
+  mergeSkills,
+  NO_FILTER,
+  pageGroups,
+  providerMap,
+  revealable,
+  scopeLabel,
+  scoreTone,
+  sortLines,
+  sourceLabel,
+  splitDir,
+  tabOf,
+  usageState,
+  type Use,
+} from './model'
+
+const PROVIDERS: SkillHubProvider[] = [
+  { id: 'claude', installed: true, skills_dir: '~/.claude/skills', usage: 'logs', token_usage: true },
+  { id: 'agy', installed: true, skills_dir: '~/.gemini/config/skills', usage: 'logs', token_usage: false },
+  { id: 'codex', installed: true, skills_dir: '~/.agents/skills', usage: 'logs', token_usage: false },
+  { id: 'grok', installed: true, skills_dir: '~/.grok/skills', usage: 'none', token_usage: false },
+]
+const providers = providerMap(PROVIDERS)
+
+const usage = (calls_30d = 0, calls = calls_30d, last_used: string | null = null, o: Partial<HubUsage> = {}): HubUsage => ({ calls, calls_30d, lifetime_calls: null, last_used, tokens: 0, cache_read: 0, ...o })
+
+function skill(provider: AgentProvider, name: string, dir: string | null, o: Partial<HubSkill> = {}): HubSkill {
+  return {
+    key: `${provider}:${name}`,
+    provider,
+    id: name,
+    name,
+    description: '',
+    source: dir ? 'user' : 'unknown',
+    origin: null,
+    path: dir ? `${dir}/${name}` : null,
+    dir,
+    enabled: true,
+    files: 1,
+    lines: 10,
+    load_tokens: { description: 10, body: 100 },
+    usage: usage(),
+    score: 100,
+    saved: null,
+    removable: true,
+    ...o,
+  }
+}
+
+const use = (calls_30d: number, total: number, last_used: string | null = null): Use => ({ calls_30d, total, last_used })
+const names = (lines: { skill: HubSkill }[]) => lines.map((l) => l.skill.name)
+
+describe('안 쓴 순', () => {
+  it('최근 30일 호출이 적은 것 → 누적이 적은 것 → 마지막 사용이 오래된 것', () => {
+    const list = [use(3, 9, '2026-12-10T00:00:00Z'), use(0, 5, '2026-10-01T00:00:00Z'), use(0, 0), use(0, 5, '2026-08-01T00:00:00Z'), use(0, 2, '2026-11-30T00:00:00Z'), use(3, 4, '2026-12-15T00:00:00Z')]
+    expect([...list].sort(leastUsed)).toEqual([list[2], list[4], list[3], list[1], list[5], list[0]])
+  })
+  it('쓴 적 없는 것이 마지막 사용이 있는 것보다 먼저다', () => {
+    expect(leastUsed(use(0, 0), use(0, 0, '2020-01-01T00:00:00Z'))).toBeLessThan(0)
+  })
+  it('마지막 사용은 시간대가 달라도 때의 순서로 가른다', () => {
+    expect(leastUsed(use(0, 1, '2026-12-10T23:00:00-05:00'), use(0, 1, '2026-12-11T01:00:00Z'))).toBeGreaterThan(0)
+  })
+  it('상태: 기록을 읽지 않음 · 쓴 적 없음 · 30일 동안 안 씀 · 쓰는 중', () => {
+    expect([usageState(use(0, 0), false), usageState(use(0, 0), true), usageState(use(0, 4), true), usageState(use(1, 4), true)]).toEqual(['unread', 'never', 'stale', 'active'])
+  })
+})
+
+describe('같은 폴더 합치기', () => {
+  const shared = '~/.agents/skills'
+  const rows = [
+    skill('grok', 'lint', shared, { usage: usage(0, 0), enabled: false }),
+    skill('codex', 'lint', shared, { usage: usage(2, 7, '2026-12-01T00:00:00Z', { tokens: 999 }) }),
+    skill('agy', 'lint', shared, { usage: usage(1, 3, '2026-12-09T00:00:00Z'), enabled: false }),
+    skill('claude', 'notes', '~/.claude/skills', { usage: usage(4, 10, '2026-12-12T00:00:00Z', { lifetime_calls: 25, tokens: 5000 }), saved: 'same' }),
+    skill('grok', 'notes', '~/.claude/skills', { origin: '.claude', removable: false, usage: usage(1, 1, '2026-12-14T00:00:00Z') }),
+    skill('claude', 'old', null, { usage: usage(0, 6) }),
+    skill('agy', 'old', null),
+  ]
+  const lines = mergeSkills(rows, providers)
+  const line = (name: string, agent?: AgentProvider) => lines.find((l) => l.skill.name === name && (!agent || l.skill.provider === agent))!
+
+  it('같은 path 는 한 줄이고, 폴더가 없는 것은 합치지 않는다', () => {
+    expect(lines.map((l) => [l.skill.name, l.agents])).toEqual([
+      ['lint', ['agy', 'codex', 'grok']],
+      ['notes', ['claude', 'grok']],
+      ['old', ['claude']],
+      ['old', ['agy']],
+    ])
+  })
+  it('사용 빈도는 더하고 마지막 사용은 가장 늦은 것이다', () => {
+    expect(line('lint').use).toEqual({ calls_30d: 3, total: 10, last_used: '2026-12-09T00:00:00Z' })
+    expect(line('notes').use).toEqual({ calls_30d: 5, total: 26, last_used: '2026-12-14T00:00:00Z' })
+  })
+  it('쓴 토큰은 토큰을 세는 에이전트의 것만 더하고, 하나도 없으면 null 이다', () => {
+    expect(line('notes').tokens).toBe(5000)
+    expect(line('lint').tokens).toBeNull()
+  })
+  it('하나라도 켜져 있으면 켜진 것이고, 기록을 읽는 에이전트가 하나라도 있으면 읽는 것이다', () => {
+    expect(line('lint').enabled).toBe(true)
+    expect(line('lint').reads).toBe(true)
+    expect(mergeSkills([skill('grok', 'solo', '~/.grok/skills')], providers)[0]).toMatchObject({ enabled: true, reads: false })
+    expect(mergeSkills([skill('agy', 'off', shared, { enabled: false })], providers)[0]!.enabled).toBe(false)
+  })
+  it('상세는 그 폴더의 주인 에이전트로 열고, 주인이 없는 공용 폴더는 첫 에이전트로 연다', () => {
+    expect(line('notes').key).toBe('claude:notes')
+    expect(line('notes').skill.saved).toBe('same')
+    expect(line('lint').key).toBe('agy:lint')
+    expect(line('lint').rows.map((r) => r.provider)).toEqual(['agy', 'codex', 'grok'])
+  })
+  it('합친 줄은 어느 에이전트의 key 로도 찾는다', () => {
+    expect(lineWith(lines, 'grok:notes')).toBe(line('notes'))
+    expect(lineWith(lines, 'codex:lint')).toBe(line('lint'))
+    expect(lineWith(lines, 'claude:none')).toBeUndefined()
+  })
+})
+
+describe('디렉토리 묶음', () => {
+  const A = '~/.claude/skills'
+  const B = '~/.claude/plugins/cache/acme/design/1.0.0/skills'
+  const C = '~/.agents/skills'
+  const rows = [
+    skill('claude', 'busy', A, { usage: usage(40, 90, '2026-12-16T00:00:00Z', { tokens: 9000 }), score: 86 }),
+    skill('claude', 'stale', A, { usage: usage(0, 5, '2026-09-01T00:00:00Z', { tokens: 100 }), score: 43 }),
+    skill('claude', 'never', A, { score: 71 }),
+    skill('claude', 'design:b', B, { name: 'b', source: 'plugin', origin: 'design', usage: usage(2, 2, '2026-12-02T00:00:00Z', { tokens: 50_000 }) }),
+    skill('claude', 'design:a', B, { name: 'a', source: 'plugin', origin: 'design' }),
+    skill('agy', 'idle', C, { origin: '.agents' }),
+    skill('codex', 'idle', C, { origin: '.agents' }),
+    skill('claude', 'gone', null, { usage: usage(0, 3, '2026-06-01T00:00:00Z') }),
+  ]
+  const lines = mergeSkills(rows, providers)
+  const dirs = (sort: Parameters<typeof groupSkills>[1]) => groupSkills(lines, sort).map((g) => g.dir)
+
+  it('한 번도 안 쓴 묶음이 맨 위, 기록에만 있는 묶음은 늘 맨 끝이다', () => {
+    expect(dirs('least')).toEqual([C, B, A, null])
+    expect(dirs('most')).toEqual([A, B, C, null])
+  })
+  it('묶음 안도 안 쓴 순이고, 같으면 이름순이다', () => {
+    const [, design, user] = groupSkills(lines, 'least')
+    expect(names(user!.lines)).toEqual(['never', 'stale', 'busy'])
+    expect(names(design!.lines)).toEqual(['a', 'b'])
+  })
+  it('다른 정렬에서도 묶음은 남고, 묶음끼리 같은 기준으로 선다', () => {
+    expect(dirs('tokens')).toEqual([B, A, C, null])
+    expect(dirs('score')).toEqual([A, C, B, null])
+    expect(dirs('name')).toEqual([C, B, A, null])
+    expect(names(groupSkills(lines, 'score')[0]!.lines)).toEqual(['stale', 'never', 'busy'])
+    expect(names(groupSkills(lines, 'tokens')[1]!.lines)).toEqual(['busy', 'stale', 'never'])
+  })
+  it('묶음 머리: 읽는 에이전트 · 출처 · 안 쓴 것 수', () => {
+    const [sharedGroup, design, user, records] = groupSkills(lines, 'least')
+    expect(sharedGroup).toMatchObject({ agents: ['agy', 'codex'], label: { key: 'skillhub.source_shared' }, unused: 1 })
+    expect(design).toMatchObject({ agents: ['claude'], label: { key: 'skillhub.source_plugin_named', name: 'design' }, unused: 1 })
+    expect(user).toMatchObject({ label: { key: 'skillhub.source_user' }, unused: 1, use: { calls_30d: 40, total: 95 } })
+    expect(records).toMatchObject({ dir: null, label: null, unused: 0 })
+  })
+  it('거른 뒤 빈 묶음은 없어진다', () => {
+    const only = (f: Partial<typeof NO_FILTER>) => groupSkills(filterLines(lines, { ...NO_FILTER, ...f }), 'least')
+    expect(only({ provider: 'codex' }).map((g) => g.dir)).toEqual([C])
+    expect(only({ unused: true }).map((g) => [g.dir, names(g.lines)])).toEqual([[C, ['idle']], [B, ['a']], [A, ['never']]])
+    expect(only({ q: 'DESIGN' }).map((g) => g.dir)).toEqual([B])
+    expect(only({ q: 'plugins/cache' }).map((g) => g.dir)).toEqual([B])
+  })
+  it('쓴 적 없는 것만: 기록을 읽지 않는 에이전트뿐인 줄은 빼고 본다', () => {
+    const grokOnly = mergeSkills([skill('grok', 'x', '~/.grok/skills')], providers)
+    expect(filterLines(grokOnly, { ...NO_FILTER, unused: true })).toEqual([])
+  })
+  it('줄 정렬은 원래 배열을 바꾸지 않는다', () => {
+    const before = names(lines)
+    sortLines(lines, 'name')
+    expect(names(lines)).toEqual(before)
+  })
+  it('100줄씩: 접은 묶음은 줄을 쓰지 않고, 넘친 묶음은 잘라 남은 수를 센다', () => {
+    const groups = groupSkills(lines, 'least')
+    const page = (limit: number, collapsed: string[] = []) => {
+      const p = pageGroups(groups, new Set(collapsed), limit)
+      return [p.shown.map((s) => s.lines.length), p.left]
+    }
+    expect(page(100)).toEqual([[1, 2, 3, 1], 0])
+    expect(page(4)).toEqual([[1, 2, 1], 3])
+    expect(page(4, [B])).toEqual([[1, 0, 3], 1])
+    expect(page(100, [''])).toEqual([[1, 2, 3, 0], 0])
+  })
+  it('긴 경로는 끝의 두 마디를 남기고 앞부분을 줄인다', () => {
+    expect(splitDir(A)).toEqual(['', A])
+    expect(splitDir(B)).toEqual(['~/.claude/plugins/cache/acme/design/', '1.0.0/skills'])
+    expect(splitDir(B).join('')).toBe(B)
+  })
+})
+
+describe('MCP · 보관함 · 그 밖', () => {
+  const mcp = (provider: AgentProvider, name: string, u: HubUsage, o: Partial<HubMcp> = {}): HubMcp => ({ key: `${provider}:${name}`, provider, name, display: null, transport: 'stdio', target: null, scope: 'user', origin: null, enabled: true, usage: u, result_tokens: 0, tools: [], ...o })
+  const servers = [
+    mcp('claude', 'linear', usage(90, 400, '2026-12-16T00:00:00Z'), { display: 'claude.ai Linear', tools: [{ name: 'get_issue', calls: 9 }] }),
+    mcp('agy', 'notion', usage()),
+    mcp('claude', 'db', usage(0, 8, '2026-11-01T00:00:00Z'), { target: 'npx' }),
+    mcp('claude', 'figma', usage(), { display: 'Figma' }),
+  ]
+  it('MCP 는 묶지 않고 안 쓴 순이다', () => {
+    expect(filterMcp(servers, NO_FILTER).map((m) => m.name)).toEqual(['figma', 'notion', 'db', 'linear'])
+    expect(filterMcp(servers, { ...NO_FILTER, provider: 'agy' }).map((m) => m.name)).toEqual(['notion'])
+    expect(filterMcp(servers, { ...NO_FILTER, q: 'get_iss' }).map((m) => m.name)).toEqual(['linear'])
+    expect(filterMcp(servers, { ...NO_FILTER, q: 'NPX' }).map((m) => m.name)).toEqual(['db'])
+  })
+  const lib = (name: string, saved_at: string, installs: Partial<HubLibrarySkill['installs']>): HubLibrarySkill => ({ name, description: '', saved_at, origin: null, files: 1, load_tokens: { description: 1, body: 1 }, score: null, installs: { claude: 'absent', agy: 'absent', codex: 'unavailable', grok: 'unavailable', ...installs } })
+  const library = [lib('a', '2026-10-01T00:00:00Z', { claude: 'installed' }), lib('b', '2026-12-01T00:00:00Z', { claude: 'differs', agy: 'installed' }), lib('c', '2026-11-01T00:00:00Z', {})]
+  it('보관함은 새로 저장한 것부터, 에이전트로 거르면 거기 넣은 것만(다른 것도 넣은 것이다)', () => {
+    expect(filterLibrary(library, NO_FILTER).map((l) => l.name)).toEqual(['b', 'c', 'a'])
+    expect(filterLibrary(library, { ...NO_FILTER, provider: 'claude' }).map((l) => l.name)).toEqual(['b', 'a'])
+    expect(filterLibrary(library, { ...NO_FILTER, provider: 'codex' })).toEqual([])
+  })
+  it('거르개 칩의 숫자는 탭마다 센다', () => {
+    const lines = mergeSkills([skill('agy', 's', '~/.agents/skills'), skill('codex', 's', '~/.agents/skills'), skill('claude', 't', '~/.claude/skills')], providers)
+    expect(agentCounts('skills', lines, { mcp: servers, library })).toEqual({ claude: 1, agy: 1, codex: 1, grok: 0 })
+    expect(agentCounts('mcp', lines, { mcp: servers, library })).toEqual({ claude: 3, agy: 1, codex: 0, grok: 0 })
+    expect(agentCounts('library', lines, { mcp: servers, library })).toEqual({ claude: 2, agy: 1, codex: 0, grok: 0 })
+  })
+  it('사용 기록이 하나도 없으면 처음 읽는 것이다', () => {
+    expect(hasUsage({ skills: [skill('claude', 'a', '~/.claude/skills')], mcp: [servers[1]!] })).toBe(false)
+    expect(hasUsage({ skills: [], mcp: servers })).toBe(true)
+    expect(hasUsage({ skills: [skill('claude', 'a', '~/.claude/skills', { usage: usage(0, 0, null, { lifetime_calls: 2 }) })], mcp: [] })).toBe(true)
+  })
+  it('만듦새 등급: 80 이상 좋음 · 50~79 보통 · 그 아래 낮음', () => {
+    expect([100, 80, 79, 50, 49, 0].map(scoreTone)).toEqual(['good', 'good', 'warn', 'warn', 'bad', 'bad'])
+  })
+  it('출처 이름', () => {
+    expect(sourceLabel('user', null)).toEqual({ key: 'skillhub.source_user' })
+    expect(sourceLabel('user', '.agents')).toEqual({ key: 'skillhub.source_shared' })
+    expect(sourceLabel('user', '.claude')).toEqual({ key: 'skillhub.source_claude_compat' })
+    expect(sourceLabel('plugin', 'design')).toEqual({ key: 'skillhub.source_plugin_named', name: 'design' })
+    expect(sourceLabel('synced', 'engineering')).toEqual({ key: 'skillhub.source_synced_named', name: 'engineering' })
+    expect(sourceLabel('synced', null)).toEqual({ key: 'skillhub.source_synced' })
+    expect(sourceLabel('builtin', null)).toEqual({ key: 'skillhub.source_builtin' })
+    expect(sourceLabel('unknown', null)).toEqual({ key: 'skillhub.source_unknown' })
+    expect(scopeLabel('connector', null)).toEqual({ key: 'skillhub.scope_connector' })
+    expect(scopeLabel('project', 'acme-web')).toEqual({ key: 'skillhub.source_project_named', name: 'acme-web' })
+    expect(scopeLabel('unknown', null)).toEqual({ key: 'skillhub.source_unknown' })
+  })
+  it('탭과 연 것은 주소에 담는다', () => {
+    expect([tabOf(undefined), tabOf('mcp'), tabOf('library'), tabOf('nope')]).toEqual(['skills', 'mcp', 'library', 'skills'])
+    expect(hubRoute('skills')).toEqual({ screen: 'skills' })
+    expect(hubRoute('mcp', 'claude:github')).toEqual({ screen: 'skills', tab: 'mcp', key: 'claude:github' })
+    expect(libraryName(libraryKey('pr-review'))).toBe('pr-review')
+    expect(libraryName('claude:pr-review')).toBeNull()
+    expect(folderName('~/.claude/skills/pr-review/')).toBe('pr-review')
+  })
+  it('파일 관리자로는 tting 홈 아래만 연다', () => {
+    const home = '/Users/sam/.tting'
+    expect(revealable('~/.tting/skill-library/pr-review', home)).toBe('/Users/sam/.tting/skill-library/pr-review')
+    expect(revealable('/Users/sam/.tting/skill-library/pr-review', home)).toBe('/Users/sam/.tting/skill-library/pr-review')
+    expect(revealable('~/.claude/skills/pr-review', home)).toBeNull()
+    expect(revealable('~/.tting/skill-library/pr-review', '/tmp/dev-home')).toBeNull()
+    expect(revealable('/tmp/dev-home/skill-library/pr-review', '/tmp/dev-home')).toBe('/tmp/dev-home/skill-library/pr-review')
+    expect(revealable('~/.tting/skill-library/pr-review', undefined)).toBeNull()
+  })
+  it('서버가 빠뜨린 에이전트는 없는 것으로 본다', () => {
+    const map = providerMap([PROVIDERS[0]!])
+    expect(map.claude.installed).toBe(true)
+    expect(map.grok).toEqual({ id: 'grok', installed: false, skills_dir: null, usage: 'none', token_usage: false })
+  })
+  it('거르는 중인가', () => {
+    expect(isFiltered(NO_FILTER)).toBe(false)
+    expect(isFiltered({ ...NO_FILTER, sort: 'name' })).toBe(false)
+    expect([isFiltered({ ...NO_FILTER, q: ' a ' }), isFiltered({ ...NO_FILTER, provider: 'agy' }), isFiltered({ ...NO_FILTER, unused: true })]).toEqual([true, true, true])
+  })
+  it('막대 높이: 쓴 날은 한 단계 이상, 가장 많은 날이 끝까지', () => {
+    expect([barLevel(0, 40), barLevel(1, 400), barLevel(20, 40), barLevel(40, 40), barLevel(3, 0)]).toEqual([0, 1, 6, 12, 0])
+    const days = [{ day: '2026-12-14', calls: 2, tokens: 0 }, { day: '2026-12-15', calls: 7, tokens: 0 }, { day: '2026-12-16', calls: 0, tokens: 0 }]
+    expect(chartSummary(days)).toEqual({ total: 9, peak: days[1] })
+    expect(chartSummary([days[2]!])).toEqual({ total: 0, peak: null })
+  })
+})

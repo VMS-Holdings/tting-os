@@ -74,6 +74,8 @@
     "shell.live_for_hours",
     "explorer.kind_sprint",
     "explorer.field_emoji",
-    "settings.menu.workspace"
+    "settings.menu.workspace",
+    "skillhub.tab_mcp",
+    "skillhub.chart_tip"
   ]
 }

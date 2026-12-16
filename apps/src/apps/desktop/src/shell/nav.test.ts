@@ -9,6 +9,7 @@ describe('해시 라우팅', () => {
     expect(parseHash('#/rooms?task=%23T1001&run=R4001')).toEqual({ screen: 'rooms', task: '#T1001', run: 'R4001' })
     expect(parseHash('#/chats?session=S1&seq=12')).toEqual({ screen: 'chats', session: 'S1', seq: 12 })
     expect(parseHash('#/settings?tab=tools')).toEqual({ screen: 'settings', tab: 'tools' })
+    expect(parseHash('#/skills?key=claude%3Arelease-notes&tab=mcp')).toEqual({ screen: 'skills', key: 'claude:release-notes', tab: 'mcp' })
     expect(parseHash('#/quick')).toBe('quick')
     expect(parseHash('#/nope')).toBeNull()
     expect(parseHash('')).toBeNull()

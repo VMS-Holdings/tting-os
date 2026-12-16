@@ -9,7 +9,7 @@ const tab = (page: Page, name: string) => page.getByRole('radiogroup', { name: '
 const side = (page: Page, screen: string) => sidebar(page).getByTestId(`nav-${screen}`)
 
 test('the side navigation and the heading stay on every screen, Settings included', async ({ page }) => {
-  for (const hash of ['today', 'tasks', 'rooms', 'chats', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'help', 'settings']) {
+  for (const hash of ['today', 'tasks', 'rooms', 'chats', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'skills', 'market', 'help', 'settings']) {
     await open(page, hash)
     await expect(sidebar(page), hash).toBeVisible()
     await expect(page.locator('[data-render-error]')).toHaveCount(0)
@@ -17,7 +17,7 @@ test('the side navigation and the heading stay on every screen, Settings include
   const box = await sidebar(page).boundingBox()
   expect(box?.y).toBe(0)
   expect(box?.height).toBe(page.viewportSize()!.height)
-  await expect(sidebar(page).getByRole('button')).toHaveText([/^Today/, /^Explorer/, /^Task/, /^Free chats/, /^Note/, /^Mail/, /^People/, /^Automations/, /^Graph/, /^Plugins/, /^Hello/, /acme/, /^Help/, /^Settings/])
+  await expect(sidebar(page).getByRole('button')).toHaveText([/^Today/, /^Explorer/, /^Task/, /^Free chats/, /^Note/, /^Mail/, /^People/, /^Automations/, /^Graph/, /^Plugins/, /^Skills/, /^Hello/, /acme/, /^Help/, /^Settings/])
 })
 
 test('Today is the first sidebar item, above Explorer, and the app opens on it', async ({ page }) => {
@@ -29,9 +29,10 @@ test('Today is the first sidebar item, above Explorer, and the app opens on it',
   expect(await y('nav-today')).toBeLessThan(await y('nav-explorer'))
   expect(await y('nav-graph')).toBeLessThan(await y('nav-extensions'))
   expect(await y('nav-extensions')).toBeLessThan(await y('nav-plugins'))
+  expect(await y('nav-plugins')).toBeLessThan(await y('nav-skills'))
   // 켜진 플러그인의 메뉴는 Extensions 묶음 안, 플러그인 항목 아래다
   const hello = (await sidebar(page).getByRole('button', { name: 'Hello' }).boundingBox())!.y
-  expect(await y('nav-plugins')).toBeLessThan(hello)
+  expect(await y('nav-skills')).toBeLessThan(hello)
   await side(page, 'mail').click()
   await side(page, 'today').click()
   await expect(page).toHaveURL(/#\/today$/)
@@ -39,7 +40,7 @@ test('Today is the first sidebar item, above Explorer, and the app opens on it',
 
 test('the three tabs show only on the Task screens, where the Task item stays lit', async ({ page }) => {
   const picked = { tasks: 'Task', rooms: 'Chatting', explorer: 'Explorer' } as Record<string, string>
-  for (const hash of ['today', 'tasks', 'rooms', 'chats', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'plugin?key=hello', 'help', 'settings']) {
+  for (const hash of ['today', 'tasks', 'rooms', 'chats', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'skills', 'market', 'plugin?key=hello', 'help', 'settings']) {
     await open(page, hash)
     await expect(page.getByTestId('nav-back')).toBeVisible()
     if (!picked[hash]) {

@@ -15,6 +15,7 @@ export type ScreenId =
   | 'help'
   | 'plugins'
   | 'plugin'
+  | 'skills'
   | 'market'
   | 'settings'
 
@@ -28,7 +29,7 @@ export interface Route {
   /** note: 받은 메모에서 강조할 ref */
   ref?: string
   date?: string
-  /** tasks: 보기 · plugin: 플러그인 id · explorer: 폴더 id */
+  /** tasks: 보기 · plugin: 플러그인 id · explorer: 폴더 id · skills: 스킬 · MCP 서버 key */
   key?: string
   doc?: string
   tab?: string
@@ -181,7 +182,7 @@ const movedChat = (r: Route): Route => (r.screen === 'rooms' && r.session && !r.
 
 const moved = (r: Route): Route => (r.screen === 'settings' && r.tab && MOVED_SETTINGS[r.tab] ? { ...MOVED_SETTINGS[r.tab]! } : movedChat(r))
 
-const SCREENS: ScreenId[] = ['today', 'tasks', 'explorer', 'note', 'rooms', 'chats', 'graph', 'trigger', 'people', 'mail', 'help', 'plugins', 'plugin', 'market', 'settings']
+const SCREENS: ScreenId[] = ['today', 'tasks', 'explorer', 'note', 'rooms', 'chats', 'graph', 'trigger', 'people', 'mail', 'help', 'plugins', 'plugin', 'skills', 'market', 'settings']
 /** 이름이 바뀌거나 다른 화면 안으로 들어간 화면 (예전 알림 · 해시) */
 const MOVED: Record<string, Route> = {
   members: { screen: 'people' },
