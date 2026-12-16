@@ -18,6 +18,7 @@ mod search;
 pub mod tasks;
 mod to_task;
 mod tools;
+pub mod transfer;
 
 use std::sync::Arc;
 

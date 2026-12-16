@@ -19,7 +19,7 @@
   "fixture_note": "示例数据模式——运行的是模拟 CLI",
   "failed": "无法运行：{message}",
   "connect_title": "连接外部 Agent（MCP）",
-  "connect_hint": "让 Claude Code、Claude Desktop 等 MCP 客户端可以操作任务、聊天和 Run。应用必须保持运行。",
+  "connect_hint": "让 Claude Code、Claude Desktop 等 MCP 客户端可以操作任务、聊天和 Run，并导出或导入全部数据。应用必须保持运行。",
   "connect_http": "通过 HTTP 连接（推荐用于 Claude Code）",
   "connect_stdio": "适用于仅支持 stdio 的客户端——由 tting-os CLI 中转"
 }

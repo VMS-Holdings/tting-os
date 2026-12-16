@@ -25,7 +25,7 @@ use crate::nodes::{self, KgNode};
 use crate::ontology::TBox;
 use crate::qualifiers::{QualCompat, judge_qualifier_compatibility};
 
-const SHORT_DAYS: i64 = 14;
+pub(crate) const SHORT_DAYS: i64 = 14;
 const LINK_DAYS: i64 = 7;
 const MAX_SHORT_DAYS: i64 = 28;
 const PIN_MAX: usize = 20;

@@ -12,6 +12,7 @@ tting-os-platform.workspace = true
 tting-os-config.workspace = true
 tting-os-db.workspace = true
 tting-os-runtime.workspace = true
+tting-os-transfer.workspace = true
 tting-os-skills.workspace = true
 serde_yaml.workspace = true
 tting-os-mcp.workspace = true

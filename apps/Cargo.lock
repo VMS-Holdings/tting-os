@@ -6509,6 +6509,7 @@ dependencies = [
  "tting-os-scrub",
  "tting-os-server-kit",
  "tting-os-testkit",
+ "tting-os-transfer",
  "tting-os-vault",
 ]
 
@@ -6533,6 +6534,7 @@ dependencies = [
  "tting-os-db",
  "tting-os-doctor",
  "tting-os-eval",
+ "tting-os-exchange",
  "tting-os-i18n",
  "tting-os-index",
  "tting-os-knowledge",
@@ -6627,6 +6629,7 @@ dependencies = [
  "tting-os-server-kit",
  "tting-os-skills",
  "tting-os-testkit",
+ "tting-os-transfer",
  "ulid",
  "walkdir",
 ]
@@ -6831,6 +6834,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "tting-os-exchange"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "flate2",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-os-app",
+ "tting-os-base",
+ "tting-os-chat",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-index",
+ "tting-os-knowledge",
+ "tting-os-mcp",
+ "tting-os-note",
+ "tting-os-runs",
+ "tting-os-runtime",
+ "tting-os-server-kit",
+ "tting-os-store",
+ "tting-os-testkit",
+ "tting-os-transfer",
+ "tting-os-vault",
+]
+
+[[package]]
 name = "tting-os-feed"
 version = "0.1.0"
 dependencies = [
@@ -6908,6 +6942,7 @@ dependencies = [
  "tting-os-server-kit",
  "tting-os-skills",
  "tting-os-testkit",
+ "tting-os-transfer",
  "tting-os-vault",
  "walkdir",
 ]
@@ -7024,8 +7059,10 @@ dependencies = [
  "tting-os-base",
  "tting-os-db",
  "tting-os-runtime",
+ "tting-os-scrub",
  "tting-os-server-kit",
  "tting-os-testkit",
+ "tting-os-transfer",
  "tting-os-vault",
 ]
 
@@ -7142,6 +7179,7 @@ dependencies = [
  "tting-os-server-kit",
  "tting-os-skills",
  "tting-os-testkit",
+ "tting-os-transfer",
 ]
 
 [[package]]
@@ -7277,6 +7315,7 @@ dependencies = [
  "tting-os-scrub",
  "tting-os-server-kit",
  "tting-os-testkit",
+ "tting-os-transfer",
 ]
 
 [[package]]
@@ -7290,6 +7329,20 @@ dependencies = [
  "tting-os-config",
  "tting-os-db",
  "tting-os-runtime",
+]
+
+[[package]]
+name = "tting-os-transfer"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tting-os-base",
+ "tting-os-db",
+ "tting-os-scrub",
 ]
 
 [[package]]
@@ -7324,8 +7377,10 @@ dependencies = [
  "tting-os-base",
  "tting-os-config",
  "tting-os-runtime",
+ "tting-os-scrub",
  "tting-os-server-kit",
  "tting-os-testkit",
+ "tting-os-transfer",
  "walkdir",
 ]
 

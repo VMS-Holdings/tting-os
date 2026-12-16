@@ -28,6 +28,7 @@ tting-os-watch.workspace = true
 tting-os-doctor.workspace = true
 tting-os-eval.workspace = true
 tting-os-connect.workspace = true
+tting-os-exchange.workspace = true
 tting-os-accounts.workspace = true
 tting-os-calendar.workspace = true
 tting-os-plugins.workspace = true

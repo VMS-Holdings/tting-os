@@ -112,19 +112,29 @@ impl Store {
             if dest.exists() {
                 return Ok(None);
             }
-            let conn = Connection::open_with_flags(&inner.path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-                .map_err(db_err)?;
-            conn.busy_timeout(BUSY_TIMEOUT).map_err(db_err)?;
-            ops::vacuum_into(&conn, &dest)?;
+            inner.snapshot(&dest)?;
             ops::prune(&backup_root, super::BACKUP_KEEP)?;
             tracing::info!(db = inner.file.name(), path = %dest.display(), "sqlite backup");
             Ok(Some(dest))
         })
         .await
     }
+
+    /// `dest` 에 지금 상태의 사본을 만든다.
+    pub async fn backup_to(&self, dest: PathBuf) -> AppResult<()> {
+        let inner = self.0.clone();
+        blocking(move || inner.snapshot(&dest)).await
+    }
 }
 
 impl Inner {
+    fn snapshot(&self, dest: &Path) -> AppResult<()> {
+        let conn = Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(db_err)?;
+        conn.busy_timeout(BUSY_TIMEOUT).map_err(db_err)?;
+        ops::vacuum_into(&conn, dest)
+    }
+
     fn read<T>(&self, f: impl FnOnce(&Connection) -> AppResult<T>) -> AppResult<T> {
         let idle = self.readers.lock().expect("sqlite readers lock").pop();
         let conn = match idle {

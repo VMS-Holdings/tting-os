@@ -1,0 +1,158 @@
+//! Run 내보내기와 가져오기. 가져온 Run 은 시작하지 않는다.
+
+use chrono::{DateTime, Utc};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tting_os_base::{AppError, AppResult};
+use tting_os_db::rusqlite::{Connection, Transaction, params};
+use tting_os_db::{Json, Ms, all, exec, scalar};
+use tting_os_transfer::{Kind, Mode, Outcome, Page, PageBuilder, newer, resolve};
+
+use crate::model::{self, COLS, Run};
+use crate::rules::LIVE;
+
+const ROWS: i64 = 100;
+
+pub fn page(c: &Connection, after: Option<&str>, budget: usize) -> AppResult<Page> {
+    let mut row: i64 = after.and_then(|a| a.parse().ok()).unwrap_or(0);
+    let mut out = PageBuilder::new(Kind::Run, budget);
+    loop {
+        let rows = all(
+            c,
+            &format!("SELECT rowid, {COLS} FROM runs WHERE rowid > ?1 ORDER BY rowid LIMIT ?2"),
+            (row, ROWS),
+            |r| Ok((r.get::<_, i64>("rowid")?, Run::from_row(r)?)),
+        )?;
+        if rows.is_empty() {
+            return Ok(out.finish(None));
+        }
+        for (n, r) in rows {
+            row = n;
+            if !out.push(record(r)) {
+                return Ok(out.finish(Some(row.to_string())));
+            }
+        }
+    }
+}
+
+/// 작업 폴더 · 예약 · 되살리기 횟수는 이 컴퓨터에서만 뜻이 있어 내지 않는다.
+fn record(r: Run) -> Value {
+    json!({
+        "id": r.id, "task": r.task_id, "chat": r.session_id, "state": r.state, "origin": r.origin,
+        "note": r.note, "plan": r.plan, "summary": r.summary, "kind": r.kind, "role": r.role,
+        "model": r.model, "project": r.project, "branch": r.branch, "pr_url": r.pr_url,
+        "ticket_ref": r.ticket_ref, "ticket_url": r.ticket_url, "draft_title": r.draft_title,
+        "draft_body": r.draft_body, "questions": r.questions, "estimate_minutes": r.estimate_minutes,
+        "merged_from": r.merged_from, "last_error": r.last_error, "started_at": r.started_at,
+        "updated_at": r.updated_at, "finished_at": r.finished_at,
+    })
+}
+
+#[derive(Deserialize)]
+struct In {
+    id: String,
+    task: String,
+    chat: Option<String>,
+    state: String,
+    origin: Option<String>,
+    note: Option<String>,
+    plan: Option<String>,
+    summary: Option<String>,
+    kind: Option<String>,
+    role: Option<String>,
+    model: Option<String>,
+    project: Option<String>,
+    branch: Option<String>,
+    pr_url: Option<String>,
+    ticket_ref: Option<String>,
+    ticket_url: Option<String>,
+    draft_title: Option<String>,
+    draft_body: Option<String>,
+    #[serde(default)]
+    questions: Value,
+    estimate_minutes: Option<i64>,
+    merged_from: Option<String>,
+    last_error: Option<String>,
+    started_at: Option<DateTime<Utc>>,
+    updated_at: Option<DateTime<Utc>>,
+    finished_at: Option<DateTime<Utc>>,
+}
+
+pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome> {
+    let r: In = serde_json::from_value(tting_os_scrub::scrub_value(v))?;
+    let id = resolve(tx, Kind::Run, &r.id)?;
+    let task = resolve(tx, Kind::Task, &r.task)?;
+    let here = |table: &str, id: &str| -> AppResult<bool> {
+        scalar(
+            tx,
+            &format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE id = ?1)"),
+            [id],
+        )
+    };
+    if !here("items", &task)? {
+        return Err(AppError::invalid(format!("task {} is not here", r.task)));
+    }
+    let chat = r
+        .chat
+        .as_deref()
+        .map(|c| resolve(tx, Kind::Chat, c))
+        .transpose()?;
+    let chat = match chat {
+        Some(c) if here("chat_sessions", &c)? => Some(c),
+        _ => None,
+    };
+    let live = LIVE.contains(&r.state.as_str());
+    let state = if live { "stopped" } else { r.state.as_str() };
+    let last_error = r
+        .last_error
+        .or_else(|| live.then(|| format!("It was {} when the data was exported.", r.state)));
+    let at = r
+        .updated_at
+        .or(r.finished_at)
+        .or(r.started_at)
+        .unwrap_or_else(Utc::now);
+    let ours = match model::get_in(tx, &id) {
+        Ok(o) => Some(o),
+        Err(AppError::NotFound(_)) => None,
+        Err(e) => return Err(e),
+    };
+    if let Some(o) = &ours {
+        // 여기서 돌고 있는 Run 은 들어온 것으로 바꾸지 않는다
+        if o.is_live() {
+            return Ok(if live {
+                Outcome::Unchanged
+            } else {
+                Outcome::Conflict("this Run is working here".into())
+            });
+        }
+        let same = o.updated_at.timestamp_millis() == at.timestamp_millis() && o.state == state;
+        if same {
+            return Ok(Outcome::Unchanged);
+        }
+        if let Some(keep) = newer(mode, r.updated_at, Some(o.updated_at)) {
+            return Ok(keep);
+        }
+    }
+    exec(
+        tx,
+        "INSERT INTO runs (id, task_id, session_id, state, origin, note, model, role, kind, estimate_minutes, plan, project, branch,
+           ticket_ref, ticket_url, pr_url, draft_title, draft_body, summary, questions, merged_from, last_error, started_at, updated_at, finished_at, seen_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?24)
+         ON CONFLICT (id) DO UPDATE SET state = excluded.state, note = excluded.note, model = excluded.model, role = excluded.role,
+           kind = excluded.kind, plan = excluded.plan, branch = excluded.branch, ticket_ref = excluded.ticket_ref, ticket_url = excluded.ticket_url,
+           pr_url = excluded.pr_url, draft_title = excluded.draft_title, draft_body = excluded.draft_body, summary = excluded.summary,
+           questions = excluded.questions, last_error = excluded.last_error, updated_at = excluded.updated_at, finished_at = excluded.finished_at",
+        params![
+            id, task, chat, state, r.origin.as_deref().unwrap_or("import"), r.note, r.model, r.role, r.kind,
+            r.estimate_minutes, r.plan, r.project, r.branch, r.ticket_ref, r.ticket_url, r.pr_url, r.draft_title,
+            r.draft_body, r.summary, Json(if r.questions.is_array() { r.questions } else { json!([]) }), r.merged_from,
+            last_error, Ms(r.started_at.unwrap_or(at)), Ms(at), Ms(r.finished_at.unwrap_or(at)),
+        ],
+    )?;
+    model::touched(tx, &id)?;
+    Ok(if ours.is_some() {
+        Outcome::Updated
+    } else {
+        Outcome::Created
+    })
+}

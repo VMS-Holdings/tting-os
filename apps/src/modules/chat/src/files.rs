@@ -16,7 +16,7 @@ use tting_os_db::{Ms, Store, all, exec, first};
 use tting_os_runtime::Ctx;
 
 const NAME_MAX: usize = 200;
-const DEFAULT_MIME: &str = "application/octet-stream";
+pub(crate) const DEFAULT_MIME: &str = "application/octet-stream";
 /// 모델에게 그림 그대로 보내는 크기. base64 로 5MB 를 넘으면 API 가 거절한다.
 const INLINE_MAX: i64 = 3_750_000;
 /// 이보다 긴 변이 있는 그림도 거절한다.
@@ -38,10 +38,10 @@ pub struct File {
     pub session_id: Option<String>,
 }
 
-const COLS: &str = "id, name, mime, size, task_id, session_id";
+pub(crate) const COLS: &str = "id, name, mime, size, task_id, session_id";
 
 impl File {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    pub(crate) fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             name: r.get("name")?,
@@ -66,7 +66,7 @@ fn missing(id: &str) -> AppError {
 }
 
 /// 파일 이름 한 칸만 남긴다. 경로 구분자 · 제어 문자 · 앞뒤 점은 쓰지 않는다.
-fn safe_name(name: &str) -> String {
+pub(crate) fn safe_name(name: &str) -> String {
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
     let clean: String = last
         .chars()

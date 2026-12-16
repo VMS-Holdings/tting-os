@@ -25,6 +25,7 @@ mod rollup;
 mod schema;
 mod service;
 mod tools;
+pub mod transfer;
 
 use std::sync::Arc;
 use std::time::Duration;

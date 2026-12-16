@@ -4,6 +4,7 @@
 mod activity;
 mod from_vault;
 mod pages;
+pub mod transfer;
 
 use std::path::PathBuf;
 use std::sync::Arc;

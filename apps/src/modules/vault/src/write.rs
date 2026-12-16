@@ -134,6 +134,21 @@ pub fn update_frontmatter(
     path_in_root: &str,
     f: impl FnOnce(&mut Mapping),
 ) -> AppResult<()> {
+    edit_frontmatter(vault_root, path_in_root, f)?;
+    // 목차 재생성 (status 가 목차 줄에 나온다)
+    let mut parts = path_in_root.splitn(3, '/');
+    if let (Some(v), Some(b)) = (parts.next(), parts.next()) {
+        okf::write_indexes(&vault_root.join(v), b).map_err(AppError::internal)?;
+    }
+    Ok(())
+}
+
+/// [`update_frontmatter`] 에서 목차를 뺀 것. 여러 문서를 고치는 쪽이 끝에 한 번 다시 만든다.
+pub fn edit_frontmatter(
+    vault_root: &Path,
+    path_in_root: &str,
+    f: impl FnOnce(&mut Mapping),
+) -> AppResult<()> {
     let p = vault_root.join(path_in_root);
     let text = std::fs::read_to_string(&p)
         .map_err(|e| AppError::not_found(format!("{path_in_root}: {e}")))?;
@@ -143,13 +158,7 @@ pub fn update_frontmatter(
         .cloned()
         .ok_or_else(|| AppError::invalid(format!("{path_in_root}: no front matter")))?;
     f(&mut m);
-    std::fs::write(&p, fm::render(&m, body)).map_err(AppError::internal)?;
-    // 목차 재생성 (status 가 목차 줄에 나온다)
-    let mut parts = path_in_root.splitn(3, '/');
-    if let (Some(v), Some(b)) = (parts.next(), parts.next()) {
-        okf::write_indexes(&vault_root.join(v), b).map_err(AppError::internal)?;
-    }
-    Ok(())
+    std::fs::write(&p, fm::render(&m, body)).map_err(AppError::internal)
 }
 
 #[cfg(test)]
