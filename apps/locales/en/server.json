@@ -14,6 +14,7 @@
   "notice.output_failed": "Could not send to an outside service: {error}",
   "notice.output_canceled": "Canceled the pending {kind}: {reason}",
   "notice.agent_account_switched": "Now using {account} for {provider}",
+  "notice.agent_model_replaced": "{model} is no longer available, so {used} is used instead. Change it in Settings → Models.",
   "notice.agent_account_switched_outside": "The Claude account was changed outside tting-os",
   "notice.watch_ref_disabled": "Stopped watching a link after {failures} failures in a row: {url}",
   "notice.watch_changed": "{title} — {summary}",

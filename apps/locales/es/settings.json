@@ -57,7 +57,7 @@
   "vault_name_hint": "Minúsculas, dígitos, - _",
   "vault_title": "Nombre visible",
   "system_models": "Modelos del sistema",
-  "system_models_hint": "Los cuatro modelos que la app usa por sí sola. Funcionan tanto Claude como Antigravity (agy:).",
+  "system_models_hint": "Los cuatro modelos que la app usa por su cuenta. La lista viene de Claude Code y Antigravity. Si un modelo elegido desaparece, se usa el más reciente de la misma CLI.",
   "system_model_saved": "{role} → {model}",
   "role_conversation": "Conversación",
   "role_run": "Run",
@@ -67,8 +67,6 @@
   "role_hint_run": "Predeterminado para ejecuciones (si no, usa conversación)",
   "role_hint_judge": "Extracción de conocimiento · conflictos · Watch · avisos · resúmenes",
   "role_hint_batch": "Enriquecimiento de memoria cada hora · resúmenes",
-  "chat_models": "Modelos de chat",
-  "chat_models_hint": "Aparecen en los selectores de modelo (config.yml models.chat)",
   "accounts_n": "{n, plural, one {# cuenta} other {# cuentas}}",
   "primary": "Principal",
   "switch_account": "Cambiar",
@@ -278,5 +276,8 @@
   "skip_issues": "Incidencias que se omiten",
   "skip_issues_hint": "No se extrae conocimiento de las incidencias cuyo título, proyecto o repositorio contenga una de estas palabras. Las actas y las demás incidencias se siguen leyendo.",
   "skip_issues_placeholder": "Nombre de proyecto o palabra",
-  "skip_issues_remove": "Dejar de omitir {word}"
+  "skip_issues_remove": "Dejar de omitir {word}",
+  "models_read": "{n} modelos · {when}",
+  "models_unread": "Aún no se ha leído.",
+  "models_read_failed": "No se pudo leer la lista de modelos de {name}. Comprueba que has iniciado sesión."
 }

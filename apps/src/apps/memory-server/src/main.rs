@@ -23,6 +23,7 @@ async fn main() -> anyhow::Result<()> {
         keyring: false,
     })
     .await?;
+    tting_os_model::catalog::init(&ctx.paths.data_dir());
 
     let mut tools = ToolRegistry::new("tting-os-memory", &MEMORY_TOOL_SKILLS)
         .read_only()

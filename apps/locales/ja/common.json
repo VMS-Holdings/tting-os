@@ -27,6 +27,7 @@
   "none": "なし",
   "menu": "メニュー",
   "model": "モデル",
+  "models_older": "Claude の以前のバージョン",
   "status_backlog": "バックログ",
   "status_todo": "未着手",
   "status_done": "完了",

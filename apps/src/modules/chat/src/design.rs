@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use serde_yaml::Value as Yaml;
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::{BUILTIN_ROLES, EFFORTS, EditOp, ROLE_SLOTS, WorkArea};
+use tting_os_model::catalog;
 use tting_os_runtime::Ctx;
 
 /// 승인 · 막기 칩으로 고르는 도구 (Claude Code 도구 이름, `mcp__<서버>` 는 그 서버 도구 전부)
@@ -77,7 +78,7 @@ pub(crate) fn view(ctx: &Arc<Ctx>) -> Value {
         .map(|a| {
             let s = cfg.work.area(a);
             let mut v = json!({
-                "model": cfg.area_model(a),
+                "model": catalog::resolve(&cfg.area_model(a)),
                 "effort": s.effort,
                 "ask": s.ask,
                 "deny": s.deny,
@@ -95,7 +96,7 @@ pub(crate) fn view(ctx: &Arc<Ctx>) -> Value {
             "name": name,
             "title": if builtin { String::new() } else { r.title },
             "builtin": builtin,
-            "model": r.model,
+            "model": if r.model.is_empty() { r.model } else { catalog::resolve(&r.model) },
             "effort": r.effort,
             "skill": role_skill(name),
         })
@@ -112,7 +113,7 @@ pub(crate) fn view(ctx: &Arc<Ctx>) -> Value {
         "roles": roles,
         "efforts": EFFORTS,
         "tools": TOOLS,
-        "chat_models": cfg.models.chat,
+        "chat_models": catalog::choices(&cfg.models),
     })
 }
 

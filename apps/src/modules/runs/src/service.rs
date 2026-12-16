@@ -271,6 +271,7 @@ impl RunService {
                     .map(String::from)
             })
             .unwrap_or_else(|| cfg.models.run_model().to_string());
+        let model_id = tting_os_model::catalog::resolve(&model_id);
         let title = run
             .note
             .as_deref()

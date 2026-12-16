@@ -51,7 +51,7 @@ const MENUS: Menu[] = [
   { id: 'general', group: 'work', icon: <SlidersHorizontal />, desc: 'settings.general.description', keys: ['settings.general.autostart', 'settings.general.data_folder'] },
   { id: 'workspace', group: 'work', icon: <Boxes />, desc: 'settings.menu_desc.workspace', keys: ['settings.workspace.new', 'settings.workspace.hint'] },
   { id: 'agents', group: 'work', icon: <KeyRound />, desc: 'settings.agents.description', keys: ['settings.agents.api_key'] },
-  { id: 'models', group: 'work', icon: <Cpu />, desc: 'settings.menu_desc.models', keys: ['settings.system_models', 'settings.chat_models'] },
+  { id: 'models', group: 'work', icon: <Cpu />, desc: 'settings.menu_desc.models', keys: ['settings.system_models'] },
   { id: 'work', group: 'work', icon: <Briefcase />, desc: 'settings.menu_desc.work', keys: ['work.roles', 'work.area_run'] },
   { id: 'vaults', group: 'work', icon: <Database />, desc: 'settings.menu_desc.vaults', keys: ['settings.vaults_hint', 'settings.vault_add'] },
   {

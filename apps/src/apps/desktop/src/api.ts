@@ -94,6 +94,7 @@ interface Methods {
   'agents.set_system_model': [{ role: T.SystemModelRole; model: string }, Ok]
   'agents.switch': [{ provider: string; account: string }, Ok]
   'agents.refresh_usage': [{ provider?: string }, T.UsageRefresh]
+  'agents.refresh_models': [{ provider?: string }, T.ModelsRefresh]
   'agents.work': [{}, T.WorkDesign]
   'agents.set_area': [{ area: T.WorkArea; model?: string; effort?: T.Effort; ask?: string[]; deny?: string[] }, T.WorkDesign]
   'agents.save_role': [{ name: string; title?: string; model?: string; effort?: T.Effort; rules?: string }, T.WorkDesign]

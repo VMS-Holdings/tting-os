@@ -19,7 +19,8 @@ const inKind = (s: Session, kind: RoomKind = 'app'): boolean => {
   return s.kind === kind
 }
 
-const CHAT_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'agy:gemini-4-neon-high', 'agy:gemini-4-flash']
+const CLAUDE_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5']
+const AGY_MODELS = ['agy:gemini-4-neon-high', 'agy:gemini-4-neon-low', 'agy:gemini-4-flash', 'agy:claude-opus-5-5-high']
 
 export const AGENTS: AgentsOverview = {
   providers: [
@@ -37,6 +38,8 @@ export const AGENTS: AgentsOverview = {
         { label: 'Opus weekly', percent: 93, resets_at: iso(-60 * 24 * 3) },
       ],
       usage_at: iso(30),
+      models: CLAUDE_MODELS,
+      models_at: iso(12),
     },
     {
       id: 'agy',
@@ -48,6 +51,8 @@ export const AGENTS: AgentsOverview = {
         { label: 'Gemini 4 Flash', percent: 5, resets_at: iso(-300) },
       ],
       usage_at: iso(1),
+      models: AGY_MODELS,
+      models_at: iso(12),
     },
     {
       id: 'codex',
@@ -60,7 +65,7 @@ export const AGENTS: AgentsOverview = {
     { id: 'grok', installed: false, primary: null, accounts: [], usage: [] },
   ],
   system_models: { conversation: 'claude-opus-5-5', run: 'claude-opus-5-5', judge: 'claude-sonnet-5-5', batch: 'agy:gemini-4-flash' },
-  chat_models: CHAT_MODELS,
+  chat_models: [...CLAUDE_MODELS, ...AGY_MODELS],
 }
 
 const REPLIES = [
@@ -194,5 +199,9 @@ export default {
     const at = new Date().toISOString()
     for (const p of read) p.usage_at = at
     return { refreshed: Object.fromEntries(read.map((p) => [p.id, { account: p.primary ?? 'current', usage: p.usage ?? [], usage_at: at }])), providers: AGENTS.providers }
+  },
+  'agents.refresh_models': ({ provider }) => {
+    for (const p of AGENTS.providers) if (p.models && (!provider || p.id === provider)) p.models_at = new Date().toISOString()
+    return { errors: {}, overview: AGENTS }
   },
 } satisfies Handlers

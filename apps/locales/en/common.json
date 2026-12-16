@@ -27,6 +27,7 @@
   "none": "None",
   "menu": "Menu",
   "model": "Model",
+  "models_older": "Earlier Claude versions",
   "status_backlog": "Backlog",
   "status_todo": "Todo",
   "status_done": "Done",

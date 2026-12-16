@@ -237,6 +237,7 @@ pub struct Models {
     pub run: Option<String>,
     pub judge: String,
     pub batch: String,
+    /// CLI 에서 모델 목록을 아직 읽지 못했을 때만 쓰는 목록.
     pub chat: Vec<String>,
 }
 

@@ -57,7 +57,7 @@
   "vault_name_hint": "英小文字 · 数字 · - _",
   "vault_title": "表示名",
   "system_models": "システムモデル",
-  "system_models_hint": "アプリが自分で使う4つのモデル。Claude と Antigravity(agy:) を選べます。",
+  "system_models_hint": "アプリが自分で呼び出す 4 つのモデル。一覧は Claude Code と Antigravity から読み込みます。選んだモデルがなくなると、同じ CLI の最新モデルを代わりに使います。",
   "system_model_saved": "{role} → {model}",
   "role_conversation": "会話",
   "role_run": "Run",
@@ -67,8 +67,6 @@
   "role_hint_run": "Run の既定 (空なら conversation)",
   "role_hint_judge": "知識抽出 · 衝突 · Watch · 通知 · 要約",
   "role_hint_batch": "毎時のメモリ補強 · 要約",
-  "chat_models": "チャットモデル",
-  "chat_models_hint": "モデルピッカーの一覧 (config.yml models.chat)",
   "accounts_n": "アカウント {n}件",
   "primary": "メイン",
   "switch_account": "切り替え",
@@ -278,5 +276,8 @@
   "skip_issues": "知識を取り出さない課題",
   "skip_issues_hint": "タイトル、プロジェクト名、リポジトリ名にこの語を含む課題からは知識を取り出しません。議事録とほかの課題からは引き続き取り出します。",
   "skip_issues_placeholder": "プロジェクト名または語",
-  "skip_issues_remove": "{word} の除外をやめる"
+  "skip_issues_remove": "{word} の除外をやめる",
+  "models_read": "{n} 個 · {when}",
+  "models_unread": "まだ読み込んでいません。",
+  "models_read_failed": "{name} のモデル一覧を読み込めませんでした。ログインしているか確認してください。"
 }

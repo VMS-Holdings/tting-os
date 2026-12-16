@@ -7,7 +7,7 @@ pub enum Engine {
     Agy,
 }
 
-const AGY_PREFIX: &str = "agy:";
+pub const AGY_PREFIX: &str = "agy:";
 
 pub fn engine_of_model(model: &str) -> Engine {
     if model.starts_with(AGY_PREFIX) {
