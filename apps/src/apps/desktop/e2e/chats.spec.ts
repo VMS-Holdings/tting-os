@@ -9,7 +9,7 @@ const chats = (page: Page) => page.locator('[data-screen="chats"]')
 const rooms = (page: Page) => page.locator('[data-screen="rooms"]')
 const list = (page: Page, screen: 'chats' | 'rooms') => page.locator(`[data-screen="${screen}"] [data-tour="rooms-list"]`)
 
-test('Chats sits right under Task in the sidebar and belongs to no tab', async ({ page }) => {
+test('Free chats sits right under Task in the sidebar and belongs to no tab', async ({ page }) => {
   await open(page, 'today')
   const y = async (screen: string) => (await side(page, screen).boundingBox())!.y
   expect(await y('tasks')).toBeLessThan(await y('chats'))
@@ -18,11 +18,11 @@ test('Chats sits right under Task in the sidebar and belongs to no tab', async (
   await expect(page).toHaveURL(/#\/chats$/)
   await expect(side(page, 'chats')).toHaveAttribute('aria-current', 'page')
   await expect(tabs(page).and(page.locator('[aria-checked=true]'))).toHaveCount(0)
-  await expect(chats(page).locator('[data-screen-head]')).toContainText('Chats')
+  await expect(chats(page).locator('[data-screen-head]')).toContainText('Free chats')
   await expect(chats(page).locator('[data-screen-head]')).toContainText('3 chats')
 })
 
-test('Chats lists free chats and terminal sessions by day, Chatting lists task rooms only', async ({ page }) => {
+test('Free chats lists chats with no task and terminal sessions by day, Chatting lists task rooms only', async ({ page }) => {
   await open(page, 'chats')
   await expect(list(page, 'chats').getByRole('button')).toHaveText([/Billing SQL question/, /acme\/web terminal session.*Terminal/, /Neo4j index question/])
   await expect(list(page, 'chats').getByText('Today')).toBeVisible()
@@ -42,7 +42,7 @@ test('Chats lists free chats and terminal sessions by day, Chatting lists task r
   await expect(rooms(page).getByRole('button', { name: 'New chat' })).toHaveCount(0)
 })
 
-test('New chat starts a chat on the Chats screen and it stays in that list', async ({ page }) => {
+test('New chat starts a chat on the Free chats screen and it stays in that list', async ({ page }) => {
   await open(page, 'chats')
   await chats(page).getByTestId('new-chat').click()
   await expect(page).toHaveURL(/#\/chats\?session=S/)
@@ -56,7 +56,7 @@ test('New chat starts a chat on the Chats screen and it stays in that list', asy
   await expect(list(page, 'rooms').getByText('What is the UTC cutoff?')).toHaveCount(0)
 })
 
-test('an old address of a chat with no task opens on Chats, and a task room chat goes to Chatting', async ({ page }) => {
+test('an old address of a chat with no task opens on Free chats, and a task room chat goes to Chatting', async ({ page }) => {
   await open(page, 'rooms?session=S3005')
   await expect(page).toHaveURL(/#\/chats\?session=S3005$/)
   await expect(chats(page).getByRole('heading', { name: 'acme/web terminal session' })).toBeVisible()
@@ -69,7 +69,7 @@ test('an old address of a chat with no task opens on Chats, and a task room chat
   await expect(page).toHaveURL(/#\/chats$/)
 })
 
-test('⌘K opens a chat with no task on Chats and a task chat in its room', async ({ page }) => {
+test('⌘K opens a chat with no task on Free chats and a task chat in its room', async ({ page }) => {
   await open(page, 'today')
   await page.keyboard.press('Meta+k')
   const dialog = page.getByRole('dialog')
@@ -98,7 +98,7 @@ test('the sidebar item reopens the picked chat, and deleting it returns to the l
   await expect(chats(page).locator('[data-screen-head]')).toContainText('2 chats')
 })
 
-test('an empty Chats screen offers a new chat', async ({ page }) => {
+test('an empty Free chats screen offers a new chat', async ({ page }) => {
   await open(page, 'chats', '?seed=empty')
   const none = chats(page).getByTestId('rooms-none')
   await expect(none).toContainText('Chats that aren’t tied to a task live here.')

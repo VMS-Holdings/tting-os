@@ -6,12 +6,12 @@ const open = (page: Page, hash: string, query = '') => page.goto(`${APP}/${query
 const panel = (page: Page) => page.getByTestId('quick-panel')
 const row = (page: Page) => page.getByTestId('quick-chat')
 
-test('a quick chat stays in Chats and opens there', async ({ page }) => {
+test('a quick chat stays in Free chats and opens there', async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 560 })
   await open(page, 'quick')
   const input = panel(page).getByPlaceholder('Ask anything')
   await expect(input).toBeFocused()
-  await expect(panel(page).getByText('Chats you start here stay in Chats.')).toBeVisible()
+  await expect(panel(page).getByText('Chats you start here stay in Free chats.')).toBeVisible()
   await expect(panel(page).getByRole('button', { name: 'Open in app' })).toHaveCount(0)
   await panel(page).getByRole('button', { name: 'Close' }).hover()
   await expect(page.getByRole('tooltip')).toHaveText('CloseEsc')
