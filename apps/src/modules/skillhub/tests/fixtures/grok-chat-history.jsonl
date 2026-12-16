@@ -1,0 +1,4 @@
+{"type":"system","content":"(system prompt omitted)"}
+{"type":"user","content":[{"type":"text","text":"<system-reminder>\nThe following skills are available for use…\n</system-reminder>"}],"synthetic_reason":"system_reminder"}
+{"type":"user","content":[{"type":"text","text":"<user_query>\n/demo-grok please\n</user_query>\n<skill_information>\n<skills_referenced>\n<skill name=\"demo-grok\" path=\"/home/user/.grok/skills/demo-grok/SKILL.md\"/>\n</skills_referenced>\n<skill name=\"demo-grok\" args=\"please\">\n# Demo\nSay the word pineapple.\n\n\n**ARGUMENTS:** please\n</skill>\n</skill_information>"}],"prompt_index":0}
+{"type":"assistant","content":"done","model_id":"grok-mock"}

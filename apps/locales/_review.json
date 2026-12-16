@@ -1,4 +1,20 @@
 {
   "note": "모델이 초벌 번역한 키. 언어 담당자가 확인하면 지운다 (설계서 06 §6).",
-  "machine_translated": {}
+  "machine_translated": {
+    "ja": [
+      "server.error.skillhub_exists"
+    ],
+    "zh-Hans": [
+      "server.error.skillhub_exists"
+    ],
+    "es": [
+      "server.error.skillhub_exists"
+    ],
+    "fr": [
+      "server.error.skillhub_exists"
+    ],
+    "pt-BR": [
+      "server.error.skillhub_exists"
+    ]
+  }
 }

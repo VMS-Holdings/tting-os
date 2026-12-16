@@ -1,0 +1,1263 @@
+//! 「스킬」 화면 RPC 통합 시험 — 임시 홈에 네 에이전트의 폴더 · 설정 · 기록을 만들어 놓고 본다.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use chrono::{Duration, SecondsFormat, Utc};
+use serde_json::{Value, json};
+use tokio::sync::broadcast::Receiver;
+use tting_os_base::AppResult;
+use tting_os_base::chat_models::Engine;
+use tting_os_model::{JsonModel, ModelCall, ModelOutput};
+use tting_os_server_kit::{Rpc, ServerEvent, as_screen};
+use tting_os_skillhub::{Homes, hub_with};
+use tting_os_testkit::TestCtx;
+
+/// 가짜 판정 모델. 부른 (system, input, language) 을 남긴다.
+#[derive(Default)]
+struct FakeModel {
+    calls: Arc<Mutex<Vec<(String, String, String)>>>,
+}
+
+#[async_trait::async_trait]
+impl JsonModel for FakeModel {
+    async fn run(&self, c: ModelCall<'_>) -> AppResult<ModelOutput> {
+        assert_eq!(c.schema["required"][0], "score");
+        self.calls.lock().unwrap().push((
+            c.system.to_string(),
+            c.input.to_string(),
+            c.language.to_string(),
+        ));
+        Ok(ModelOutput {
+            value: json!({
+                "score": 82, "summary": "쓸 만하다",
+                "strengths": ["언제 쓰는지 분명하다"], "improvements": ["예시를 더한다"]
+            }),
+            cost_usd: 0.0,
+            engine: Engine::Claude,
+        })
+    }
+}
+
+fn write(path: &Path, body: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, body).unwrap();
+}
+
+fn skill(root: &Path, name: &str, description: &str) -> PathBuf {
+    let dir = root.join(name);
+    write(
+        &dir.join("SKILL.md"),
+        &format!(
+            "---\nname: {name}\ndescription: {description}\n---\n# {name}\n\n{}\nRun `scripts/run.sh` first.\n",
+            "Follow these steps in order. ".repeat(12)
+        ),
+    );
+    write(&dir.join("scripts/run.sh"), "echo run");
+    dir
+}
+
+const WHEN: &str = "Keeps meeting notes in one format. Use when the user asks to tidy notes.";
+
+fn stamp(minutes_ago: i64) -> String {
+    (Utc::now() - Duration::minutes(minutes_ago)).to_rfc3339_opts(SecondsFormat::Millis, true)
+}
+
+fn assistant(id: &str, attribution: &str, block: Value, usage: Value) -> String {
+    let mut line = json!({
+        "type": "assistant", "timestamp": stamp(60), "uuid": "u",
+        "message": {"id": id, "role": "assistant", "content": [block], "usage": usage}
+    });
+    if let Some((k, v)) = attribution.split_once('=') {
+        line[k] = json!(v);
+    }
+    line.to_string()
+}
+
+fn tool_use(id: &str, name: &str, input: Value) -> Value {
+    json!({"type": "tool_use", "id": id, "name": name, "input": input})
+}
+
+struct Home {
+    dir: tempfile::TempDir,
+}
+
+impl Home {
+    fn path(&self) -> &Path {
+        self.dir.path()
+    }
+
+    fn claude(&self) -> PathBuf {
+        self.path().join(".claude")
+    }
+
+    /// Claude: 사용자 스킬 · 플러그인 모양 폴더 · 설치한 플러그인 · 동기화 세대 · 프로젝트 스킬 · 설정 · 기록.
+    fn with_claude(self) -> Self {
+        let claude = self.claude();
+        let skills = claude.join("skills");
+        let notes = skill(&skills, "notes", WHEN);
+        write(&notes.join(".DS_Store"), "junk");
+        write(&notes.join("references/keys.md"), "SECRET-IN-BUNDLED-FILE");
+        let text = std::fs::read_to_string(notes.join("SKILL.md")).unwrap();
+        write(
+            &notes.join("SKILL.md"),
+            &format!("{text}Log in with password: SECRET-IN-SKILL-TEXT\n"),
+        );
+        skill(&skills.join(".trash"), "old", WHEN);
+        write(&skills.join("toolbox/plugin.json"), r#"{"name":"toolbox"}"#);
+        skill(&skills.join("toolbox/skills"), "lint", WHEN);
+        skill(&skills.join("synced/acct-1"), "pdf", WHEN);
+
+        let plugins = claude.join("plugins");
+        let design = plugins.join("cache/market/design/1.0.0");
+        skill(&design.join("skills"), "research-synthesis", WHEN);
+        let off = plugins.join("cache/market/off/0.1.0");
+        skill(&off.join("skills"), "thing", WHEN);
+        write(
+            &plugins.join("installed_plugins.json"),
+            &json!({"version": 2, "plugins": {
+                "design@market": [{"scope": "user", "installPath": design}],
+                "off@market": {"scope": "user", "installPath": off}
+            }})
+            .to_string(),
+        );
+        write(
+            &claude.join("settings.json"),
+            r#"{"enabledPlugins": {"design@market": true, "off@market": false}, "env": {"X": "SECRET-SETTINGS"}}"#,
+        );
+        let synced = plugins.join("synced/acct-1");
+        for (dir, description, in_use) in [
+            (
+                "engineering",
+                "generation one. Use when debugging a failing build or test.",
+                false,
+            ),
+            (
+                "engineering~g2",
+                "generation two. Use when debugging a failing build or test.",
+                true,
+            ),
+            (
+                "engineering~g5",
+                "generation five. Use when debugging a failing build or test.",
+                false,
+            ),
+        ] {
+            write(
+                &synced.join(dir).join(".claude-plugin/plugin.json"),
+                r#"{"name":"engineering"}"#,
+            );
+            skill(&synced.join(dir).join("skills"), "debug", description);
+            if in_use {
+                write(&synced.join(dir).join(".in_use"), "");
+            }
+        }
+        write(
+            &synced.join("7f3c2a10-uuid/.claude-plugin/plugin.json"),
+            r#"{"name":"data"}"#,
+        );
+        skill(&synced.join("7f3c2a10-uuid/skills"), "analyze", WHEN);
+
+        let web = self.path().join("projects/web");
+        skill(&web.join(".claude/skills"), "deploy", WHEN);
+        skill(
+            &web.join(".claude/skills"),
+            "notes",
+            "the project copy loses to the user one",
+        );
+        write(
+            &self.path().join(".claude.json"),
+            &json!({
+                "oauthAccount": {"emailAddress": "SECRET-ACCOUNT"},
+                "mcpServers": {
+                    "local-tools": {"command": "/opt/tools/bin/server-bin", "args": ["--api-key", "SECRET-ARG"], "env": {"TOKEN": "SECRET-ENV"}},
+                    "remote api": {"type": "http", "url": "https://SECRET-USER:pw@mcp.example.com/v1/SECRET-PATH?key=SECRET-QUERY", "headers": {"Authorization": "Bearer SECRET-HEADER"}}
+                },
+                "projects": {
+                    web.to_string_lossy(): {"mcpServers": {"web-db": {"command": "npx", "args": ["SECRET-PROJECT-ARG"]}}, "history": ["SECRET-HISTORY"]},
+                    self.path().join("gone").to_string_lossy(): {}
+                },
+                "skillUsage": {
+                    "notes": {"usageCount": 12, "lastUsedAt": Utc::now().timestamp_millis()},
+                    "update-config": {"usageCount": 3, "lastUsedAt": 1_700_000_000_000_i64}
+                }
+            })
+            .to_string(),
+        );
+
+        let usage = json!({"input_tokens": 100, "output_tokens": 20, "cache_creation_input_tokens": 30, "cache_read_input_tokens": 4000});
+        let small = json!({"input_tokens": 7, "output_tokens": 1, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 50});
+        let lines = [
+            assistant("m1", "attributionSkill=notes", json!({"type": "text", "text": "SECRET-TRANSCRIPT-TEXT"}), usage.clone()),
+            assistant("m1", "attributionSkill=notes", tool_use("t1", "Skill", json!({"skill": "notes", "args": "SECRET-SKILL-ARGS"})), usage.clone()),
+            assistant("m2", "attributionMcpServer=claude.ai Linear", tool_use("t2", "mcp__claude_ai_Linear__list_issues", json!({"query": "SECRET-MCP-INPUT"})), small.clone()),
+            assistant("m3", "attributionMcpServer=local-tools", tool_use("t3", "mcp__local-tools__run", json!({})), small.clone()),
+            json!({"type": "user", "timestamp": stamp(59), "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "t2", "content": "0123456789"}
+            ]}, "toolUseResult": "SECRET-RESULT"})
+            .to_string(),
+            assistant("m4", "attributionSkill=update-config", tool_use("t4", "Skill", json!({"skill": "update-config"})), small.clone()),
+            json!({"type": "user", "timestamp": stamp(58), "message": {"role": "user", "content": "SECRET-PROMPT"}}).to_string(),
+        ];
+        let project = claude.join("projects/-tmp-web");
+        write(&project.join("s1.jsonl"), &(lines.join("\n") + "\n"));
+        write(
+            &project.join("s1/tool-results/out.jsonl"),
+            &(lines[1].clone() + "\n"),
+        );
+        write(
+            &project.join("s1/subagents/workflows/run-1/agent-1.jsonl"),
+            &(assistant(
+                "m9",
+                "",
+                tool_use("t9", "Skill", json!({"skill": "design:research-synthesis"})),
+                small,
+            ) + "\n"),
+        );
+        self
+    }
+
+    fn with_shared(self) -> Self {
+        let shared = self.path().join(".agents/skills");
+        skill(&shared, "shared-one", WHEN);
+        skill(&shared, "demo-shared", WHEN);
+        self
+    }
+
+    fn with_antigravity(self) -> Self {
+        let gemini = self.path().join(".gemini");
+        let config = gemini.join("config");
+        skill(&config.join("skills"), "agy-own", WHEN);
+        skill(&config.join("skills"), "agy-off", WHEN);
+        write(&config.join("skills.json"), r#"{"exclude": ["agy-off"]}"#);
+        write(
+            &config.join("config.json"),
+            r#"{"plugins": ["kit"], "theme": "dark"}"#,
+        );
+        skill(&config.join("plugins/kit/skills"), "build", WHEN);
+        skill(&config.join("plugins/idle/skills"), "rest", WHEN);
+        skill(
+            &gemini.join("antigravity-cli/builtin/skills"),
+            "planner",
+            WHEN,
+        );
+        skill(
+            &gemini.join("antigravity-cli/builtin/contrib/skills"),
+            "extra",
+            WHEN,
+        );
+        write(
+            &config.join("mcp_config.json"),
+            r#"{"mcpServers": {
+                "files": {"command": "node", "args": ["SECRET-AGY-ARG"], "env": {"K": "SECRET-AGY-ENV"}},
+                "cloud": {"serverUrl": "https://agy.example.net/SECRET-AGY-PATH", "disabled": true}
+            }}"#,
+        );
+        let shared = self.path().join(".agents/skills/shared-one/SKILL.md");
+        let turn = json!({"type": "PLANNER_RESPONSE", "created_at": stamp(30), "tool_calls": [
+            {"name": "read_file", "args": {"Path": shared}},
+            {"name": "call_mcp_tool", "args": {"ServerName": "files", "ToolName": "list", "Arguments": {"q": "SECRET-AGY-INPUT"}}}
+        ]});
+        let logs = gemini.join("antigravity-cli/brain/conv-1/.system_generated/logs");
+        write(
+            &logs.join("transcript.jsonl"),
+            &format!(
+                "{}\n{turn}\n",
+                json!({"type": "USER_INPUT", "created_at": stamp(31), "text": "SECRET-AGY-PROMPT"})
+            ),
+        );
+        write(
+            &logs.join("transcript_full.jsonl"),
+            &format!("{turn}\n{turn}\n"),
+        );
+        self
+    }
+
+    fn with_codex(self) -> Self {
+        let codex = self.path().join(".codex");
+        write(
+            &codex.join("config.toml"),
+            r#"model = "gpt-5"
+
+[mcp_servers.demo]
+command = "/usr/local/bin/demo-server"
+args = ["--token", "SECRET-CODEX-ARG"]
+
+[mcp_servers.demo.env]
+API_KEY = "SECRET-CODEX-ENV"
+
+[mcp_servers.remote]
+url = "https://codex.example.org/mcp/SECRET-CODEX-PATH"
+enabled = false
+
+[[skills.config]]
+name = "codex-off"
+enabled = false
+"#,
+        );
+        skill(&codex.join("skills"), "codex-own", WHEN);
+        skill(&codex.join("skills"), "codex-off", WHEN);
+        skill(&codex.join("skills/.system"), "sys-skill", WHEN);
+        write(
+            &codex.join("sessions/2026/12/16/rollout-2026-12-16T15-22-57-01a27d84.jsonl"),
+            include_str!("fixtures/codex-rollout.jsonl"),
+        );
+        write(
+            &codex.join("sessions/2026/12/16/rollout-old.jsonl.zst"),
+            "not read",
+        );
+        self
+    }
+
+    fn with_grok(self) -> Self {
+        let grok = self.path().join(".grok");
+        write(
+            &grok.join("config.toml"),
+            r#"[skills]
+disabled = ["shared-one"]
+
+[mcp_servers.demo]
+command = "demo-server"
+args = ["SECRET-GROK-ARG"]
+"#,
+        );
+        skill(&grok.join("skills"), "demo-grok", WHEN);
+        let session = grok.join("sessions/%2Ftmp%2Fweb/01a27d87");
+        write(
+            &session.join("updates.jsonl"),
+            include_str!("fixtures/grok-updates.jsonl"),
+        );
+        write(
+            &session.join("chat_history.jsonl"),
+            include_str!("fixtures/grok-chat-history.jsonl"),
+        );
+        write(&session.join("prompt_history.jsonl"), "{}\n");
+        self
+    }
+}
+
+struct Rig {
+    home: Home,
+    t: TestCtx,
+    rpc: Rpc,
+    events: Receiver<ServerEvent>,
+    model: Arc<Mutex<Vec<(String, String, String)>>>,
+}
+
+impl Rig {
+    async fn new(home: Home) -> Self {
+        let t = TestCtx::sqlite("language: ko\n").await;
+        let model = FakeModel::default();
+        let calls = model.calls.clone();
+        hub_with(&t.ctx, Homes::at(home.path()), Arc::new(model));
+        Self {
+            rpc: tting_os_skillhub::rpc(t.ctx.clone()),
+            events: t.ctx.events.subscribe(),
+            home,
+            t,
+            model: calls,
+        }
+    }
+
+    async fn call(&self, method: &str, args: Value) -> AppResult<Value> {
+        as_screen(self.rpc.call(&format!("skillhub.{method}"), args)).await
+    }
+
+    async fn ok(&self, method: &str, args: Value) -> Value {
+        self.call(method, args).await.unwrap()
+    }
+
+    /// 돌고 있는 기록 읽기가 끝난 뒤의 overview.
+    async fn settled(&mut self) -> Value {
+        loop {
+            let ev = self.events.recv().await.unwrap();
+            if ev.kind == "changed" && ev.data["scope"] == "skillhub" {
+                let o = self.ok("overview", json!({})).await;
+                if o["scan"]["running"] == false {
+                    return o;
+                }
+            }
+        }
+    }
+
+    /// 지금 기록을 끝까지 다시 읽힌 뒤의 overview.
+    async fn overview(&mut self) -> Value {
+        while self.events.try_recv().is_ok() {}
+        let scan = self.ok("rescan", json!({})).await;
+        assert_eq!(scan["running"], true);
+        self.settled().await
+    }
+
+    fn library(&self) -> PathBuf {
+        self.t.paths().skill_library_dir()
+    }
+
+    fn removed(&self, bucket: &str) -> usize {
+        std::fs::read_dir(self.library().join(".removed").join(bucket))
+            .map(|rd| rd.count())
+            .unwrap_or(0)
+    }
+}
+
+fn row<'a>(rows: &'a Value, key: &str) -> &'a Value {
+    rows.as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["key"] == key || r["name"] == key)
+        .unwrap_or_else(|| panic!("{key} missing in {rows}"))
+}
+
+fn keys(rows: &Value, provider: &str) -> Vec<String> {
+    rows.as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["provider"] == provider)
+        .map(|r| r["key"].as_str().unwrap().to_string())
+        .collect()
+}
+
+fn no_secrets(what: &str, v: &Value) {
+    let text = v.to_string();
+    assert!(!text.contains("SECRET"), "{what} leaks: {text}");
+}
+
+#[tokio::test]
+async fn reads_every_agent_and_moves_skills_through_the_library() {
+    let home = Home {
+        dir: tempfile::tempdir().unwrap(),
+    }
+    .with_claude()
+    .with_shared()
+    .with_antigravity()
+    .with_codex();
+    write(&home.path().join(".grok/hooks.json"), "{}");
+    write(
+        &home.path().join(".grok/config.toml"),
+        "[mcp_servers.x]\ncommand = \"x\"\n",
+    );
+    let mut rig = Rig::new(home).await;
+
+    let first = rig.ok("overview", json!({})).await;
+    assert_eq!(
+        first["scan"]["running"], true,
+        "the first overview starts a scan"
+    );
+    assert_eq!(first["scan"]["scanned_at"], Value::Null);
+    let o = rig.settled().await;
+    assert!(o["scan"]["scanned_at"].is_string());
+    no_secrets("overview", &o);
+
+    let providers = &o["providers"];
+    assert_eq!(
+        providers
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["claude", "agy", "codex", "grok"]
+    );
+    assert_eq!(
+        providers[0],
+        json!({"id": "claude", "installed": true, "skills_dir": "~/.claude/skills", "usage": "logs", "token_usage": true})
+    );
+    assert_eq!(
+        providers[1],
+        json!({"id": "agy", "installed": true, "skills_dir": "~/.gemini/config/skills", "usage": "logs", "token_usage": false})
+    );
+    assert_eq!(
+        providers[2],
+        json!({"id": "codex", "installed": true, "skills_dir": "~/.agents/skills", "usage": "logs", "token_usage": false})
+    );
+    assert_eq!(
+        providers[3],
+        json!({"id": "grok", "installed": false, "skills_dir": null, "usage": "logs", "token_usage": false})
+    );
+    assert_eq!(
+        o["scan"]["files"], 4,
+        "two Claude files, one Antigravity, one Codex"
+    );
+
+    let skills = &o["skills"];
+    assert_eq!(
+        keys(skills, "claude"),
+        [
+            "claude:anthropic-skills:pdf",
+            "claude:data:analyze",
+            "claude:deploy",
+            "claude:design:research-synthesis",
+            "claude:engineering:debug",
+            "claude:notes",
+            "claude:off:thing",
+            "claude:toolbox:lint",
+            "claude:update-config",
+        ]
+    );
+    let notes = row(skills, "claude:notes");
+    assert_eq!(
+        (
+            &notes["source"],
+            &notes["origin"],
+            &notes["removable"],
+            &notes["enabled"]
+        ),
+        (&json!("user"), &Value::Null, &json!(true), &json!(true))
+    );
+    assert_eq!(
+        (&notes["path"], &notes["dir"]),
+        (&json!("~/.claude/skills/notes"), &json!("~/.claude/skills"))
+    );
+    assert_eq!(
+        (&notes["name"], &notes["description"]),
+        (&json!("notes"), &json!(WHEN))
+    );
+    assert_eq!(
+        (&notes["files"], &notes["score"], &notes["saved"]),
+        (&json!(3), &json!(100), &Value::Null)
+    );
+    assert!(notes["lines"].as_i64().unwrap() >= 4);
+    assert_eq!(
+        notes["load_tokens"]["description"],
+        (WHEN.chars().count() as u64).div_ceil(4)
+    );
+    let usage = &notes["usage"];
+    assert_eq!(
+        (
+            &usage["calls"],
+            &usage["calls_30d"],
+            &usage["lifetime_calls"]
+        ),
+        (&json!(1), &json!(1), &json!(12))
+    );
+    assert_eq!(
+        (&usage["tokens"], &usage["cache_read"]),
+        (&json!(150), &json!(4000)),
+        "three lines of one message"
+    );
+    assert!(
+        usage["last_used"].as_str().unwrap() > stamp(5).as_str(),
+        "the agent's own counter is newer"
+    );
+
+    let lint = row(skills, "claude:toolbox:lint");
+    assert_eq!(
+        (&lint["source"], &lint["origin"], &lint["removable"]),
+        (&json!("user"), &json!("toolbox"), &json!(false))
+    );
+    assert_eq!(lint["dir"], "~/.claude/skills/toolbox/skills");
+    assert_eq!(
+        row(skills, "claude:anthropic-skills:pdf")["source"],
+        "synced"
+    );
+    let design = row(skills, "claude:design:research-synthesis");
+    assert_eq!(
+        (&design["source"], &design["origin"], &design["enabled"]),
+        (&json!("plugin"), &json!("design"), &json!(true))
+    );
+    assert_eq!(design["usage"]["calls"], 1, "calls inside subagents count");
+    assert_eq!(row(skills, "claude:off:thing")["enabled"], false);
+    let debug = row(skills, "claude:engineering:debug");
+    assert_eq!(debug["source"], "synced");
+    assert!(
+        debug["description"]
+            .as_str()
+            .unwrap()
+            .starts_with("generation two"),
+        "the generation in use"
+    );
+    assert!(
+        debug["dir"]
+            .as_str()
+            .unwrap()
+            .ends_with("/engineering~g2/skills")
+    );
+    assert_eq!(row(skills, "claude:data:analyze")["origin"], "data");
+    let deploy = row(skills, "claude:deploy");
+    assert_eq!(
+        (&deploy["source"], &deploy["origin"]),
+        (&json!("project"), &json!("web"))
+    );
+    let bundled = row(skills, "claude:update-config");
+    assert_eq!(
+        (
+            &bundled["source"],
+            &bundled["path"],
+            &bundled["dir"],
+            &bundled["score"]
+        ),
+        (&json!("unknown"), &Value::Null, &Value::Null, &Value::Null)
+    );
+    assert_eq!(
+        (
+            &bundled["usage"]["calls"],
+            &bundled["usage"]["lifetime_calls"],
+            &bundled["usage"]["tokens"]
+        ),
+        (&json!(1), &json!(3), &json!(8))
+    );
+
+    assert_eq!(
+        keys(skills, "agy"),
+        [
+            "agy:agy-off",
+            "agy:agy-own",
+            "agy:demo-shared",
+            "agy:extra",
+            "agy:idle:rest",
+            "agy:kit:build",
+            "agy:planner",
+            "agy:shared-one"
+        ]
+    );
+    assert_eq!(row(skills, "agy:agy-off")["enabled"], false);
+    assert_eq!(
+        (
+            &row(skills, "agy:planner")["source"],
+            &row(skills, "agy:extra")["source"]
+        ),
+        (&json!("builtin"), &json!("builtin"))
+    );
+    assert_eq!(
+        (
+            &row(skills, "agy:kit:build")["enabled"],
+            &row(skills, "agy:idle:rest")["enabled"]
+        ),
+        (&json!(true), &json!(false))
+    );
+    let shared = row(skills, "agy:shared-one");
+    assert_eq!(
+        (&shared["source"], &shared["origin"], &shared["removable"]),
+        (&json!("user"), &json!(".agents"), &json!(true))
+    );
+    assert_eq!(
+        (&shared["usage"]["calls"], &shared["usage"]["tokens"]),
+        (&json!(1), &json!(0))
+    );
+
+    assert_eq!(
+        keys(skills, "codex"),
+        [
+            "codex:codex-off",
+            "codex:codex-own",
+            "codex:demo-shared",
+            "codex:shared-one",
+            "codex:sys-skill"
+        ]
+    );
+    assert_eq!(row(skills, "codex:codex-off")["enabled"], false);
+    let system = row(skills, "codex:sys-skill");
+    assert_eq!(
+        (&system["source"], &system["dir"], &system["removable"]),
+        (
+            &json!("builtin"),
+            &json!("~/.codex/skills/.system"),
+            &json!(false)
+        )
+    );
+    let ours = row(skills, "codex:shared-one");
+    assert_eq!(
+        (&ours["path"], &ours["dir"]),
+        (&shared["path"], &shared["dir"]),
+        "one folder, same strings under every agent"
+    );
+    assert_eq!(ours["dir"], "~/.agents/skills");
+    assert_eq!(ours["usage"]["calls"], 0);
+    assert_eq!(row(skills, "codex:demo-shared")["usage"]["calls"], 1);
+    assert_eq!(row(skills, "agy:demo-shared")["usage"]["calls"], 0);
+    assert!(keys(skills, "grok").is_empty());
+
+    let mcp = &o["mcp"];
+    assert_eq!(
+        keys(mcp, "claude"),
+        [
+            "claude:claude_ai_Linear",
+            "claude:local-tools",
+            "claude:remote_api",
+            "claude:web-db"
+        ]
+    );
+    let local = row(mcp, "claude:local-tools");
+    assert_eq!(
+        (
+            &local["transport"],
+            &local["target"],
+            &local["scope"],
+            &local["display"],
+            &local["enabled"]
+        ),
+        (
+            &json!("stdio"),
+            &json!("server-bin"),
+            &json!("user"),
+            &Value::Null,
+            &json!(true)
+        )
+    );
+    assert_eq!(
+        (&local["usage"]["calls"], &local["usage"]["tokens"]),
+        (&json!(1), &json!(8))
+    );
+    assert_eq!(local["tools"], json!([{"name": "run", "calls": 1}]));
+    let remote = row(mcp, "claude:remote_api");
+    assert_eq!(
+        (&remote["display"], &remote["transport"], &remote["target"]),
+        (
+            &json!("remote api"),
+            &json!("http"),
+            &json!("mcp.example.com")
+        )
+    );
+    let db = row(mcp, "claude:web-db");
+    assert_eq!(
+        (&db["scope"], &db["origin"], &db["target"]),
+        (&json!("project"), &json!("web"), &json!("npx"))
+    );
+    let linear = row(mcp, "claude:claude_ai_Linear");
+    assert_eq!(
+        (
+            &linear["scope"],
+            &linear["display"],
+            &linear["transport"],
+            &linear["target"]
+        ),
+        (
+            &json!("connector"),
+            &json!("claude.ai Linear"),
+            &json!("unknown"),
+            &Value::Null
+        )
+    );
+    assert_eq!(
+        (
+            &linear["usage"]["calls"],
+            &linear["usage"]["tokens"],
+            &linear["usage"]["cache_read"],
+            &linear["result_tokens"]
+        ),
+        (&json!(1), &json!(8), &json!(50), &json!(3))
+    );
+    assert_eq!(keys(mcp, "agy"), ["agy:cloud", "agy:files"]);
+    let files = row(mcp, "agy:files");
+    assert_eq!(
+        (
+            &files["transport"],
+            &files["target"],
+            &files["usage"]["calls"]
+        ),
+        (&json!("stdio"), &json!("node"), &json!(1)),
+        "transcript_full.jsonl is not read"
+    );
+    let cloud = row(mcp, "agy:cloud");
+    assert_eq!(
+        (&cloud["transport"], &cloud["target"], &cloud["enabled"]),
+        (&json!("http"), &json!("agy.example.net"), &json!(false))
+    );
+    assert_eq!(keys(mcp, "codex"), ["codex:demo", "codex:remote"]);
+    let demo = row(mcp, "codex:demo");
+    assert_eq!(
+        (&demo["target"], &demo["usage"]["calls"], &demo["tools"]),
+        (
+            &json!("demo-server"),
+            &json!(2),
+            &json!([{"name": "echo", "calls": 2}])
+        )
+    );
+    assert!(demo["result_tokens"].as_i64().unwrap() > 0);
+    assert_eq!(
+        (
+            &row(mcp, "codex:remote")["enabled"],
+            &row(mcp, "codex:remote")["target"]
+        ),
+        (&json!(false), &json!("codex.example.org"))
+    );
+    assert!(
+        keys(mcp, "grok").is_empty(),
+        "a folder with only config and hooks is not an install"
+    );
+
+    let again = rig.overview().await;
+    assert_eq!(
+        (&again["skills"], &again["mcp"]),
+        (&o["skills"], &o["mcp"]),
+        "a second scan adds nothing"
+    );
+
+    let detail = rig.ok("skill", json!({"key": "claude:notes"})).await;
+    no_secrets("skill detail", &detail);
+    assert_eq!(detail["skill"], *notes);
+    assert_eq!(detail["checks"].as_array().unwrap().len(), 7);
+    assert_eq!(
+        detail["checks"][6],
+        json!({"id": "links_resolve", "ok": true, "detail": null})
+    );
+    assert_eq!(
+        detail["file_list"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["path"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["SKILL.md", "references/keys.md", "scripts/run.sh"]
+    );
+    let text = detail["text"].as_str().unwrap();
+    assert!(text.contains("Follow these steps") && text.contains("password: [REDACTED]"));
+    let days = detail["days"].as_array().unwrap();
+    assert_eq!(days.len(), 30);
+    assert_eq!(
+        days.iter()
+            .map(|d| d["calls"].as_i64().unwrap())
+            .sum::<i64>(),
+        1
+    );
+    assert_eq!(
+        days.iter()
+            .map(|d| d["tokens"].as_i64().unwrap())
+            .sum::<i64>(),
+        150
+    );
+    assert_eq!(
+        detail["tokens"],
+        json!({"input": 100, "output": 20, "cache_write": 30, "cache_read": 4000})
+    );
+    assert_eq!(detail["review"], Value::Null);
+    let unknown = rig
+        .ok("skill", json!({"key": "claude:update-config"}))
+        .await;
+    assert_eq!(
+        (
+            &unknown["text"],
+            unknown["checks"].as_array().unwrap().len(),
+            unknown["file_list"].as_array().unwrap().len()
+        ),
+        (&Value::Null, 0, 0)
+    );
+    let server = rig
+        .ok("mcp", json!({"key": "claude:claude_ai_Linear"}))
+        .await;
+    no_secrets("mcp detail", &server);
+    assert_eq!(server["mcp"], *linear);
+    assert_eq!(server["tools"][0]["name"], "list_issues");
+    assert!(server["tools"][0]["last_used"].is_string());
+    assert_eq!(
+        server["days"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["calls"].as_i64().unwrap())
+            .sum::<i64>(),
+        1
+    );
+    assert_eq!(server["tokens"]["cache_read"], 50);
+    for (method, key, code) in [
+        ("skill", "claude:nope", "not_found"),
+        ("skill", "nope", "invalid"),
+        ("skill", "gemini:x", "invalid"),
+        ("skill", "library:../x", "invalid"),
+        ("skill", "library:nope", "not_found"),
+        ("mcp", "claude:nope", "not_found"),
+        ("mcp", "x", "invalid"),
+    ] {
+        assert_eq!(
+            rig.call(method, json!({"key": key}))
+                .await
+                .unwrap_err()
+                .code(),
+            code,
+            "{method} {key}"
+        );
+    }
+
+    for (method, args) in [
+        ("save", json!({"key": "claude:notes"})),
+        ("install", json!({"name": "notes", "provider": "codex"})),
+        ("uninstall", json!({"name": "notes", "provider": "codex"})),
+        ("delete", json!({"name": "notes"})),
+        ("review", json!({"key": "claude:notes"})),
+    ] {
+        let e = rig
+            .rpc
+            .call(&format!("skillhub.{method}"), args)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            (e.code(), e.key()),
+            ("forbidden", Some("server.error.screen_only")),
+            "{method}"
+        );
+    }
+    assert!(!rig.library().join("notes").exists());
+
+    let saved = rig.ok("save", json!({"key": "claude:notes"})).await;
+    assert_eq!(
+        (
+            &saved["name"],
+            &saved["description"],
+            &saved["files"],
+            &saved["score"]
+        ),
+        (&json!("notes"), &json!(WHEN), &json!(3), &json!(100))
+    );
+    assert_eq!(
+        saved["origin"],
+        json!({"provider": "claude", "id": "notes"})
+    );
+    assert_eq!(
+        saved["installs"],
+        json!({"claude": "installed", "agy": "absent", "codex": "absent", "grok": "unavailable"})
+    );
+    assert!(rig.library().join("notes/.tting-skill.json").is_file());
+    assert!(!rig.library().join("notes/.DS_Store").exists());
+    let o = rig.ok("overview", json!({})).await;
+    assert_eq!(row(&o["skills"], "claude:notes")["saved"], "same");
+    assert_eq!(o["library"], json!([saved]));
+    let kept = rig.ok("skill", json!({"key": "library:notes"})).await;
+    assert_eq!(
+        (
+            &kept["skill"]["key"],
+            &kept["skill"]["provider"],
+            &kept["skill"]["saved"]
+        ),
+        (&json!("library:notes"), &json!("claude"), &json!("same"))
+    );
+    assert!(
+        kept["skill"]["dir"]
+            .as_str()
+            .unwrap()
+            .ends_with("/skill-library")
+    );
+    assert_eq!(kept["checks"].as_array().unwrap().len(), 7);
+    for (key, code) in [
+        ("claude:update-config", "not_found"),
+        ("claude:nope", "not_found"),
+        ("library:notes", "invalid"),
+    ] {
+        assert_eq!(
+            rig.call("save", json!({"key": key}))
+                .await
+                .unwrap_err()
+                .code(),
+            code,
+            "{key}"
+        );
+    }
+
+    let placed = rig
+        .ok("install", json!({"name": "notes", "provider": "codex"}))
+        .await;
+    assert_eq!(
+        placed["installs"],
+        json!({"claude": "installed", "agy": "installed", "codex": "installed", "grok": "unavailable"}),
+        "the shared folder is read by Antigravity too"
+    );
+    let target = rig.home.path().join(".agents/skills/notes");
+    assert!(target.join("scripts/run.sh").is_file() && !target.join(".tting-skill.json").exists());
+    let o = rig.ok("overview", json!({})).await;
+    assert_eq!(
+        (
+            &row(&o["skills"], "codex:notes")["saved"],
+            &row(&o["skills"], "codex:notes")["origin"]
+        ),
+        (&json!("same"), &json!(".agents"))
+    );
+    assert_eq!(
+        rig.call("install", json!({"name": "notes", "provider": "grok"}))
+            .await
+            .unwrap_err()
+            .code(),
+        "unavailable"
+    );
+    assert_eq!(
+        rig.call("install", json!({"name": "nope", "provider": "codex"}))
+            .await
+            .unwrap_err()
+            .code(),
+        "not_found"
+    );
+    assert_eq!(
+        rig.call("install", json!({"name": "../x", "provider": "codex"}))
+            .await
+            .unwrap_err()
+            .code(),
+        "invalid"
+    );
+    assert_eq!(
+        rig.call("install", json!({"name": "notes", "provider": "gemini"}))
+            .await
+            .unwrap_err()
+            .code(),
+        "invalid"
+    );
+
+    let source = rig.home.claude().join("skills/notes/SKILL.md");
+    let edited = std::fs::read_to_string(&source).unwrap() + "\nOne more rule.\n";
+    std::fs::write(&source, edited).unwrap();
+    let o = rig.ok("overview", json!({})).await;
+    assert_eq!(row(&o["skills"], "claude:notes")["saved"], "differs");
+    assert_eq!(o["library"][0]["installs"]["claude"], "differs");
+    let e = rig
+        .call("save", json!({"key": "claude:notes"}))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        (e.code(), e.key(), e.vars()["name"].as_str()),
+        (
+            "conflict",
+            Some("server.error.skillhub_exists"),
+            Some("notes")
+        )
+    );
+    let replaced = rig
+        .ok("save", json!({"key": "claude:notes", "replace": true}))
+        .await;
+    assert_eq!(
+        (
+            &replaced["installs"]["claude"],
+            &replaced["installs"]["codex"]
+        ),
+        (&json!("installed"), &json!("differs"))
+    );
+    assert_eq!(rig.removed("library"), 1);
+    let e = rig
+        .call("install", json!({"name": "notes", "provider": "codex"}))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        (e.code(), e.key()),
+        ("conflict", Some("server.error.skillhub_exists"))
+    );
+    let placed = rig
+        .ok(
+            "install",
+            json!({"name": "notes", "provider": "codex", "replace": true}),
+        )
+        .await;
+    assert_eq!(placed["installs"]["codex"], "installed");
+    assert_eq!(rig.removed("codex"), 1);
+    assert!(
+        std::fs::read_to_string(target.join("SKILL.md"))
+            .unwrap()
+            .contains("One more rule.")
+    );
+
+    let gone = rig
+        .ok("uninstall", json!({"name": "notes", "provider": "codex"}))
+        .await;
+    assert_eq!(
+        (&gone["installs"]["codex"], &gone["installs"]["agy"]),
+        (&json!("absent"), &json!("absent"))
+    );
+    assert!(!target.exists());
+    assert_eq!(rig.removed("codex"), 2);
+    assert_eq!(
+        rig.call("uninstall", json!({"name": "notes", "provider": "codex"}))
+            .await
+            .unwrap_err()
+            .code(),
+        "not_found"
+    );
+    assert_eq!(
+        rig.call(
+            "uninstall",
+            json!({"name": "codex-own", "provider": "codex"})
+        )
+        .await
+        .unwrap_err()
+        .code(),
+        "invalid"
+    );
+    assert!(
+        rig.home
+            .path()
+            .join(".codex/skills/codex-own/SKILL.md")
+            .is_file()
+    );
+    assert_eq!(
+        rig.call("uninstall", json!({"name": "notes", "provider": "grok"}))
+            .await
+            .unwrap_err()
+            .code(),
+        "unavailable"
+    );
+
+    let review = rig.ok("review", json!({"key": "claude:notes"})).await;
+    assert_eq!(
+        (&review["score"], &review["summary"], &review["current"]),
+        (&json!(82), &json!("쓸 만하다"), &json!(true))
+    );
+    assert_eq!(
+        (&review["strengths"], &review["improvements"]),
+        (&json!(["언제 쓰는지 분명하다"]), &json!(["예시를 더한다"]))
+    );
+    assert!(review["model"].as_str().is_some_and(|m| !m.is_empty()) && review["at"].is_string());
+    {
+        let calls = rig.model.lock().unwrap();
+        let (system, input, language) = &calls[0];
+        assert!(system.starts_with("You review an agent skill"));
+        assert!(input.contains("Folder name: notes") && input.contains("One more rule."));
+        assert!(input.contains("[REDACTED]") && !input.contains("SECRET"));
+        assert!(input.contains("references/keys.md (") && input.contains("scripts/run.sh ("));
+        assert_eq!(language, "ko");
+    }
+    let detail = rig.ok("skill", json!({"key": "claude:notes"})).await;
+    assert_eq!(detail["review"], review);
+    std::fs::write(
+        &source,
+        std::fs::read_to_string(&source).unwrap() + "\nAnd another.\n",
+    )
+    .unwrap();
+    let detail = rig.ok("skill", json!({"key": "claude:notes"})).await;
+    assert_eq!(
+        (&detail["review"]["current"], &detail["review"]["score"]),
+        (&json!(false), &json!(82))
+    );
+    let kept = rig.ok("review", json!({"key": "library:notes"})).await;
+    assert_eq!(kept["current"], true);
+    assert_eq!(
+        rig.ok("skill", json!({"key": "library:notes"})).await["review"],
+        kept
+    );
+    assert_eq!(
+        rig.call("review", json!({"key": "claude:update-config"}))
+            .await
+            .unwrap_err()
+            .code(),
+        "not_found"
+    );
+    assert_eq!(rig.model.lock().unwrap().len(), 2);
+
+    assert_eq!(rig.ok("delete", json!({"name": "notes"})).await, json!({}));
+    assert_eq!(rig.removed("library"), 2);
+    assert_eq!(
+        rig.call("delete", json!({"name": "notes"}))
+            .await
+            .unwrap_err()
+            .code(),
+        "not_found"
+    );
+    let o = rig.ok("overview", json!({})).await;
+    assert_eq!(
+        (&o["library"], &row(&o["skills"], "claude:notes")["saved"]),
+        (&json!([]), &Value::Null)
+    );
+    assert!(rig.home.claude().join("skills/notes/SKILL.md").is_file());
+}
+
+#[tokio::test]
+async fn grok_reads_its_own_shared_and_claude_folders() {
+    let home = Home {
+        dir: tempfile::tempdir().unwrap(),
+    }
+    .with_claude()
+    .with_shared()
+    .with_grok();
+    write(&home.path().join(".codex/hooks.json"), "{}");
+    let mut rig = Rig::new(home).await;
+    let o = rig.overview().await;
+    no_secrets("overview", &o);
+    assert_eq!(
+        o["providers"][2],
+        json!({"id": "codex", "installed": false, "skills_dir": null, "usage": "logs", "token_usage": false})
+    );
+    assert_eq!(
+        o["providers"][3],
+        json!({"id": "grok", "installed": true, "skills_dir": "~/.grok/skills", "usage": "logs", "token_usage": false})
+    );
+    assert!(keys(&o["skills"], "codex").is_empty() && keys(&o["skills"], "agy").is_empty());
+
+    let skills = &o["skills"];
+    assert_eq!(
+        keys(skills, "grok"),
+        [
+            "grok:demo-grok",
+            "grok:demo-shared",
+            "grok:notes",
+            "grok:shared-one"
+        ]
+    );
+    let own = row(skills, "grok:demo-grok");
+    assert_eq!(
+        (&own["origin"], &own["removable"], &own["usage"]["calls"]),
+        (&Value::Null, &json!(true), &json!(1))
+    );
+    assert!(
+        own["usage"]["last_used"].is_string(),
+        "a use without a time takes the file's"
+    );
+    assert_eq!(
+        (
+            &row(skills, "grok:shared-one")["enabled"],
+            &row(skills, "grok:shared-one")["origin"]
+        ),
+        (&json!(false), &json!(".agents"))
+    );
+    let compat = row(skills, "grok:notes");
+    let claude = row(skills, "claude:notes");
+    assert_eq!(
+        (&compat["source"], &compat["origin"], &compat["removable"]),
+        (&json!("user"), &json!(".claude"), &json!(false))
+    );
+    assert_eq!(
+        (&compat["path"], &compat["dir"]),
+        (&claude["path"], &claude["dir"])
+    );
+    let demo = row(&o["mcp"], "grok:demo");
+    assert_eq!(
+        (&demo["target"], &demo["usage"]["calls"], &demo["tools"]),
+        (
+            &json!("demo-server"),
+            &json!(1),
+            &json!([{"name": "echo", "calls": 1}])
+        )
+    );
+    assert_eq!(
+        keys(&o["mcp"], "grok"),
+        ["grok:demo"],
+        "Claude's servers are not listed again"
+    );
+    assert_eq!(o["scan"]["files"], 4);
+
+    // Claude 폴더의 스킬은 Grok 의 넣기 · 빼기 대상이 아니다.
+    let saved = rig.ok("save", json!({"key": "grok:notes"})).await;
+    assert_eq!(
+        (
+            &saved["installs"]["grok"],
+            &saved["installs"]["claude"],
+            &saved["origin"]["provider"]
+        ),
+        (&json!("absent"), &json!("installed"), &json!("grok"))
+    );
+    assert_eq!(
+        rig.call("uninstall", json!({"name": "notes", "provider": "grok"}))
+            .await
+            .unwrap_err()
+            .code(),
+        "not_found"
+    );
+    let placed = rig
+        .ok("install", json!({"name": "notes", "provider": "grok"}))
+        .await;
+    assert_eq!(placed["installs"]["grok"], "installed");
+    assert!(
+        rig.home
+            .path()
+            .join(".grok/skills/notes/SKILL.md")
+            .is_file()
+    );
+    let o = rig.ok("overview", json!({})).await;
+    let mine = row(&o["skills"], "grok:notes");
+    assert_eq!(
+        (&mine["origin"], &mine["removable"], &mine["dir"]),
+        (&Value::Null, &json!(true), &json!("~/.grok/skills"))
+    );
+
+    let config = rig.home.path().join(".grok/config.toml");
+    let off = std::fs::read_to_string(&config).unwrap() + "\n[compat.claude]\nskills = false\n";
+    std::fs::write(&config, off).unwrap();
+    rig.ok("uninstall", json!({"name": "notes", "provider": "grok"}))
+        .await;
+    let o = rig.ok("overview", json!({})).await;
+    assert_eq!(
+        keys(&o["skills"], "grok"),
+        ["grok:demo-grok", "grok:demo-shared", "grok:shared-one"]
+    );
+}

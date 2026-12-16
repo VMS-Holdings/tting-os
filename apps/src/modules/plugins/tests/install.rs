@@ -618,6 +618,7 @@ async fn host_call_follows_scopes_origin_and_approval() {
         "settings.get",
         "knowledge.search",
         "app.update",
+        "skillhub.install",
     ] {
         rpc.on(
             m,
@@ -634,7 +635,12 @@ async fn host_call_follows_scopes_origin_and_approval() {
         r["result"]["args"]["_via"],
         json!({"plugin": ID, "origin": "process"})
     );
-    for m in ["app.finish", "settings.get", "app.update"] {
+    for m in [
+        "app.finish",
+        "settings.get",
+        "app.update",
+        "skillhub.install",
+    ] {
         let r = f.svc.call(ID, "host", via(m)).await.unwrap();
         assert!(
             r["error"].is_object(),
@@ -656,6 +662,22 @@ async fn host_call_follows_scopes_origin_and_approval() {
         screen["args"]["_via"],
         json!({"plugin": ID, "origin": "screen"}),
         "a plugin cannot claim another source"
+    );
+
+    let e = f
+        .svc
+        .host_call(
+            ID,
+            "skillhub.install",
+            json!({"name": "notes", "provider": "codex"}),
+            Origin::Screen,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        e.key(),
+        Some("server.error.plugin_forbidden"),
+        "writing into agent folders is never open to plugins, even from their screen"
     );
 
     let mut events = f.ctx.events.subscribe();

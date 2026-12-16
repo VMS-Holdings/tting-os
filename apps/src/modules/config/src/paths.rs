@@ -34,6 +34,10 @@ impl Paths {
     pub fn plugins_dir(&self) -> PathBuf {
         self.home.join("plugins")
     }
+    /// 「스킬」 화면의 보관함. 에이전트 스킬 폴더의 사본을 `{이름}/` 으로 둔다.
+    pub fn skill_library_dir(&self) -> PathBuf {
+        self.home.join("skill-library")
+    }
     pub fn data_dir(&self) -> PathBuf {
         self.home.join("data")
     }
@@ -127,6 +131,7 @@ impl Paths {
             self.home.clone(),
             self.user_skills_dir(),
             self.plugins_dir(),
+            self.skill_library_dir(),
             self.vault_root(),
             self.workspaces_root(),
             self.runtime_dir(),
@@ -199,6 +204,10 @@ mod tests {
             PathBuf::from("/u/.tting/data/memory.sqlite")
         );
         assert_eq!(p.backup_dir(), PathBuf::from("/u/.tting/data/backup"));
+        assert_eq!(
+            p.skill_library_dir(),
+            PathBuf::from("/u/.tting/skill-library")
+        );
     }
 
     #[test]

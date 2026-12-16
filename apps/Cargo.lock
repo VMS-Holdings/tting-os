@@ -6549,6 +6549,7 @@ dependencies = [
  "tting-os-runtime",
  "tting-os-server-kit",
  "tting-os-settings",
+ "tting-os-skillhub",
  "tting-os-testkit",
  "tting-os-tting",
  "tting-os-vault",
@@ -7283,6 +7284,37 @@ dependencies = [
  "tting-os-skills",
  "tting-os-testkit",
  "url",
+]
+
+[[package]]
+name = "tting-os-skillhub"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "dirs 6.0.0",
+ "hex",
+ "memchr",
+ "proptest",
+ "regex",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "toml",
+ "tracing",
+ "tting-os-base",
+ "tting-os-db",
+ "tting-os-model",
+ "tting-os-platform",
+ "tting-os-runtime",
+ "tting-os-scrub",
+ "tting-os-server-kit",
+ "tting-os-testkit",
+ "url",
+ "walkdir",
 ]
 
 [[package]]
