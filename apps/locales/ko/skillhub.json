@@ -27,7 +27,7 @@
   "group_count": "스킬 {n}개",
   "group_unused": "안 쓴 것 {n}개",
   "last_30d": "30일",
-  "calls": "{n}회",
+  "calls": "{n, plural, other {#회}}",
   "last_short": "마지막",
   "never_used": "쓴 적 없음",
   "stale_30d": "30일 동안 안 씀",
@@ -74,7 +74,7 @@
   "detail_id": "부르는 이름",
   "detail_path": "위치",
   "detail_contents": "구성",
-  "files_lines": "파일 {files}개 · {lines}줄",
+  "files_lines": "파일 {files}개 · {lines, plural, other {#줄}}",
   "no_folder": "폴더가 없어요. 사용 기록에만 남아 있어요.",
   "copy_path": "경로 복사",
   "to_library": "보관함에 저장",
@@ -163,5 +163,10 @@
   "mcp_target": "실행 파일 · 주소",
   "mcp_tools": "도구",
   "mcp_calls": "호출 수",
-  "mcp_tools_empty": "기록에 도구 호출이 없어요."
+  "mcp_tools_empty": "기록에 도구 호출이 없어요.",
+  "summary_never": "쓴 적 없음 {n}개",
+  "summary_stale": "30일 동안 안 씀 {n}개",
+  "unit_chars": "{n, plural, other {#자}}",
+  "unit_lines": "{n, plural, other {#줄}}",
+  "open_folder": "폴더 열기"
 }

@@ -2,19 +2,17 @@
 import { Badge, Banner, Button, ErrorLine, IconButton, KeyValue, Section, SkeletonList } from '@tting-os/ui'
 import { Bookmark, ChevronDown, ChevronRight, Copy, FolderOpen } from 'lucide-react'
 import * as React from 'react'
-import { inTauri, revealPath } from '../../api'
 import type { HubLibrarySkill, HubSkill, HubSkillDetail } from '../../api-types'
 import { useT } from '../../i18n'
 import { AgentMark, AgentMarks } from '../../parts/agent-mark'
 import { AGENT_NAMES, AGENTS } from '../../parts/agents'
 import { copyText } from '../../shell/clipboard'
 import { act, useLatest } from '../../shell/data'
-import { useSettings } from '../settings/useSettings'
 import { go } from '../../shell/nav'
 import type { HubActions, HubReviews } from './actions'
 import { approxTokens, formatBytes, formatTokens } from './format'
 import { InstallCell } from './LibraryRows'
-import { folderName, type HubTab, hubRoute, libraryName, type ProviderMap, revealable, type SkillLine, sourceLabel, useOf } from './model'
+import { folderName, type HubTab, hubRoute, libraryName, type ProviderMap, type SkillLine, sourceLabel, useOf } from './model'
 import { DASH, day, DayBars, DetailFrame, HubRow, HubRowControls, ListBox, Pair, PlaceBadge, SavedBadge, spentText, StatTile, StatTiles, TokenSplit, UsageCell } from './parts'
 import { QualitySection, ReviewSection } from './Review'
 
@@ -134,7 +132,7 @@ function Loaded({ d, inLibrary, skillKey, tab, line, saved, providers, actions, 
       <KeyValue
         rows={[
           ...(inLibrary ? [] : [{ k: t('skillhub.detail_id'), v: <span className="font-mono text-meta">{s.id}</span> }]),
-          { k: t('skillhub.detail_path'), v: s.path ? <PathLine path={s.path} /> : t('skillhub.no_folder') },
+          { k: t('skillhub.detail_path'), v: s.path ? <PathLine path={s.path} skillKey={skillKey} /> : t('skillhub.no_folder') },
           ...(s.path ? [{ k: t('skillhub.detail_contents'), v: t('skillhub.files_lines', { files: s.files, lines: s.lines }) }] : []),
           ...(plain && load > 0 ? [{ k: t('skillhub.stat_load'), v: `${approxTokens(load)} (${loadParts})` }] : []),
           ...(never ? [{ k: t('skillhub.col_usage'), v: <Badge data-use="never">{t('skillhub.never_used')}</Badge> }] : []),
@@ -204,10 +202,8 @@ function Loaded({ d, inLibrary, skillKey, tab, line, saved, providers, actions, 
   )
 }
 
-function PathLine({ path }: { path: string }) {
+function PathLine({ path, skillKey }: { path: string; skillKey: string }) {
   const t = useT()
-  const home = useSettings().data?.paths.home
-  const target = inTauri ? revealable(path, home) : null
   return (
     <span className="flex min-w-0 items-center gap-1">
       <span className="min-w-0 truncate font-mono text-meta" title={path}>
@@ -216,11 +212,9 @@ function PathLine({ path }: { path: string }) {
       <IconButton size="sm" label={t('skillhub.copy_path')} onClick={() => void copyText(path)}>
         <Copy />
       </IconButton>
-      {target ? (
-        <IconButton size="sm" label={t('settings.general.reveal')} onClick={() => void act(revealPath(target))}>
-          <FolderOpen />
-        </IconButton>
-      ) : null}
+      <IconButton size="sm" label={t('skillhub.open_folder')} onClick={() => void act('skillhub.reveal', { key: skillKey })} data-testid="skill-open-folder">
+        <FolderOpen />
+      </IconButton>
     </span>
   )
 }

@@ -163,5 +163,10 @@
   "mcp_target": "Comando ou host",
   "mcp_tools": "Ferramentas",
   "mcp_calls": "Chamadas",
-  "mcp_tools_empty": "Não há chamadas de ferramentas nos registros."
+  "mcp_tools_empty": "Não há chamadas de ferramentas nos registros.",
+  "summary_never": "Nunca em uso: {n}",
+  "summary_stale": "Sem uso há 30 dias: {n}",
+  "unit_chars": "{n, plural, one {# caractere} other {# caracteres}}",
+  "unit_lines": "{n, plural, one {# linha} other {# linhas}}",
+  "open_folder": "Abrir pasta"
 }

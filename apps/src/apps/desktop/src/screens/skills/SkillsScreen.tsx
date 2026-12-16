@@ -12,7 +12,7 @@ import { useCollapsed } from './collapsed'
 import { LibraryColumns, LibraryRows } from './LibraryRows'
 import { McpDetail } from './McpDetail'
 import { McpColumns, McpRows } from './McpRows'
-import { agentCounts, filterLibrary, filterLines, filterMcp, groupSkills, hasUsage, type HubFilter, type HubTab, hubRoute, isFiltered, libraryName, lineWith, mergeSkills, NO_FILTER, PAGE, pageGroups, providerMap, TABS, tabOf } from './model'
+import { agentCounts, filterLibrary, filterLines, filterMcp, groupSkills, hasUsage, type HubFilter, type HubTab, hubRoute, isFiltered, libraryName, lineWith, mergeSkills, NO_FILTER, PAGE, pageGroups, providerMap, reviewCounts, TABS, tabOf, useOf } from './model'
 import { MoreButton } from './parts'
 import { SkillDetail } from './SkillDetail'
 import { SkillColumns, SkillGroups } from './SkillRows'
@@ -44,13 +44,15 @@ export default function SkillsScreen({ route, active }: ScreenProps) {
 
   const providers = React.useMemo(() => providerMap(data?.providers), [data?.providers])
   const lines = React.useMemo(() => mergeSkills(data?.skills ?? [], providers), [data?.skills, providers])
-  const groups = React.useMemo(() => groupSkills(filterLines(lines, filter), filter.sort), [lines, filter])
+  const kept = React.useMemo(() => filterLines(lines, filter), [lines, filter])
+  const groups = React.useMemo(() => groupSkills(kept, filter.sort), [kept, filter.sort])
   const servers = React.useMemo(() => filterMcp(data?.mcp ?? [], filter), [data?.mcp, filter])
   const library = React.useMemo(() => filterLibrary(data?.library ?? [], filter), [data?.library, filter])
   const totals: Record<HubTab, number> = { skills: lines.length, mcp: data?.mcp.length ?? 0, library: data?.library.length ?? 0 }
   const found = { skills: groups.length, mcp: servers.length, library: library.length }[tab]
   const page = pageGroups(groups, collapsed, limit)
   const firstScan = tab !== 'library' && !!data?.scan.running && !hasUsage(data)
+  const toReview = tab === 'skills' ? reviewCounts(kept) : tab === 'mcp' ? reviewCounts(servers.map((m) => ({ use: useOf(m.usage), reads: providers[m.provider].usage !== 'none' }))) : null
 
   const change = (f: HubFilter) => {
     setFilter(f)
@@ -84,6 +86,11 @@ export default function SkillsScreen({ route, active }: ScreenProps) {
         <div hidden={!!opened} className="flex min-h-0 flex-1 flex-col">
           <div className={cn(FRAME, 'shrink-0 gap-3 pt-3 pb-1.5')}>
             <FilterBar tab={tab} filter={filter} onChange={change} providers={providers} counts={agentCounts(tab, lines, data ?? { mcp: [], library: [] })} total={totals[tab]} />
+            {found && toReview ? (
+              <p data-testid="skills-review" className="text-meta text-ink2 tabular-nums">
+                {`${t('skillhub.summary_never', { n: toReview.never })} · ${t('skillhub.summary_stale', { n: toReview.stale })}`}
+              </p>
+            ) : null}
             {!found ? null : tab === 'skills' ? <SkillColumns /> : tab === 'mcp' ? <McpColumns /> : <LibraryColumns providers={providers} />}
           </div>
           <ScrollArea className="flex-1">

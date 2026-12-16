@@ -163,5 +163,10 @@
   "mcp_target": "Command or host",
   "mcp_tools": "Tools",
   "mcp_calls": "Calls",
-  "mcp_tools_empty": "No tool calls in the records."
+  "mcp_tools_empty": "No tool calls in the records.",
+  "summary_never": "{n} never used",
+  "summary_stale": "{n} not used for 30 days",
+  "unit_chars": "{n, plural, one {# character} other {# characters}}",
+  "unit_lines": "{n, plural, one {# line} other {# lines}}",
+  "open_folder": "Open folder"
 }

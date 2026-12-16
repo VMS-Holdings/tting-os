@@ -241,11 +241,11 @@ const split = (u: HubUsage) => ({ input: Math.round(u.tokens * 0.18), output: Ma
 
 const CHECK_DETAIL: Record<HubCheckId, (s: HubSkill, ok: boolean) => string | null> = {
   frontmatter: () => null,
-  name_matches: (s, ok) => (ok ? s.name : `name: ${s.name.replace(/-/g, '_')}`),
-  description_length: (s) => `${s.description.length} chars`,
+  name_matches: (s, ok) => (ok ? s.name : s.name.replace(/-/g, '_')),
+  description_length: (s) => String(s.description.length),
   description_when: () => null,
-  body_present: (s) => `${s.lines} lines`,
-  body_size: (s) => `${s.lines} lines`,
+  body_present: (s) => String(s.lines * 38),
+  body_size: (s) => String(s.lines),
   links_resolve: (_, ok) => (ok ? null : 'references/template.md'),
 }
 
@@ -341,6 +341,7 @@ export default {
     changed()
     return {}
   },
+  'skillhub.reveal': () => ({}),
   'skillhub.review': async ({ key }) => {
     if (libraryName(key) === null) find(key)
     await wait(1400)

@@ -1394,6 +1394,7 @@ export type HubCheckId = 'frontmatter' | 'name_matches' | 'description_length' |
 export interface HubCheck {
   id: HubCheckId
   ok: boolean
+  /** 단위 없는 값: 머리말의 name · 글자 수 · 줄 수 · 처음 빠진 경로 */
   detail: string | null
 }
 

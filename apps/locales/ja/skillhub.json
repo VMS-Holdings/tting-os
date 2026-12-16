@@ -27,7 +27,7 @@
   "group_count": "スキル {n} 件",
   "group_unused": "未使用 {n} 件",
   "last_30d": "30日",
-  "calls": "{n}回",
+  "calls": "{n, plural, other {#回}}",
   "last_short": "最後",
   "never_used": "未使用",
   "stale_30d": "30日間使っていません",
@@ -74,7 +74,7 @@
   "detail_id": "呼び出し名",
   "detail_path": "場所",
   "detail_contents": "構成",
-  "files_lines": "ファイル {files} 件 · {lines} 行",
+  "files_lines": "ファイル {files} 件 · {lines, plural, other {# 行}}",
   "no_folder": "フォルダーがありません。使用記録にだけ残っています。",
   "copy_path": "パスをコピー",
   "to_library": "保管庫に保存",
@@ -163,5 +163,10 @@
   "mcp_target": "実行ファイル・アドレス",
   "mcp_tools": "ツール",
   "mcp_calls": "呼び出し数",
-  "mcp_tools_empty": "記録にツール呼び出しがありません。"
+  "mcp_tools_empty": "記録にツール呼び出しがありません。",
+  "summary_never": "未使用 {n} 件",
+  "summary_stale": "30日間未使用 {n} 件",
+  "unit_chars": "{n, plural, other {#文字}}",
+  "unit_lines": "{n, plural, other {#行}}",
+  "open_folder": "フォルダーを開く"
 }

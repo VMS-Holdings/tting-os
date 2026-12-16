@@ -168,7 +168,12 @@
       "skillhub.mcp_target",
       "skillhub.mcp_tools",
       "skillhub.mcp_calls",
-      "skillhub.mcp_tools_empty"
+      "skillhub.mcp_tools_empty",
+      "skillhub.summary_never",
+      "skillhub.summary_stale",
+      "skillhub.unit_chars",
+      "skillhub.unit_lines",
+      "skillhub.open_folder"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -337,7 +342,12 @@
       "skillhub.mcp_target",
       "skillhub.mcp_tools",
       "skillhub.mcp_calls",
-      "skillhub.mcp_tools_empty"
+      "skillhub.mcp_tools_empty",
+      "skillhub.summary_never",
+      "skillhub.summary_stale",
+      "skillhub.unit_chars",
+      "skillhub.unit_lines",
+      "skillhub.open_folder"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -506,7 +516,12 @@
       "skillhub.mcp_target",
       "skillhub.mcp_tools",
       "skillhub.mcp_calls",
-      "skillhub.mcp_tools_empty"
+      "skillhub.mcp_tools_empty",
+      "skillhub.summary_never",
+      "skillhub.summary_stale",
+      "skillhub.unit_chars",
+      "skillhub.unit_lines",
+      "skillhub.open_folder"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -675,7 +690,12 @@
       "skillhub.mcp_target",
       "skillhub.mcp_tools",
       "skillhub.mcp_calls",
-      "skillhub.mcp_tools_empty"
+      "skillhub.mcp_tools_empty",
+      "skillhub.summary_never",
+      "skillhub.summary_stale",
+      "skillhub.unit_chars",
+      "skillhub.unit_lines",
+      "skillhub.open_folder"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -844,7 +864,12 @@
       "skillhub.mcp_target",
       "skillhub.mcp_tools",
       "skillhub.mcp_calls",
-      "skillhub.mcp_tools_empty"
+      "skillhub.mcp_tools_empty",
+      "skillhub.summary_never",
+      "skillhub.summary_stale",
+      "skillhub.unit_chars",
+      "skillhub.unit_lines",
+      "skillhub.open_folder"
     ]
   }
 }

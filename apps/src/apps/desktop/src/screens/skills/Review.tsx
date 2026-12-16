@@ -6,6 +6,7 @@ import type { HubCheck, HubReview } from '../../api-types'
 import { useT } from '../../i18n'
 import { modelLabel } from '../../parts/models'
 import type { HubReviews } from './actions'
+import { checkDetail } from './model'
 import { day, ScorePill } from './parts'
 
 export function QualitySection({ score, checks }: { score: number | null; checks: HubCheck[] }) {
@@ -24,7 +25,7 @@ export function QualitySection({ score, checks }: { score: number | null; checks
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     <span className="text-sub text-ink">{t(`skillhub.check_${c.id}`)}</span>
-                    {c.detail ? <span className="font-mono text-min text-ink2">{c.detail}</span> : null}
+                    <CheckDetail check={c} />
                   </div>
                   {c.ok ? null : <p className="mt-0.5 text-meta text-ink2">{t(`skillhub.check_${c.id}_hint`)}</p>}
                 </div>
@@ -37,6 +38,14 @@ export function QualitySection({ score, checks }: { score: number | null; checks
       )}
     </Section>
   )
+}
+
+function CheckDetail({ check }: { check: HubCheck }) {
+  const t = useT()
+  const d = checkDetail(check)
+  if (!d) return null
+  if ('text' in d) return <span className="font-mono text-min text-ink2">{d.text}</span>
+  return <span className="text-meta text-ink2 tabular-nums">{t(d.unit === 'chars' ? 'skillhub.unit_chars' : 'skillhub.unit_lines', { n: d.n })}</span>
 }
 
 export function ReviewSection({ skillKey, name, review, readable, reviews }: { skillKey: string; name: string; review: HubReview | null; readable: boolean; reviews: HubReviews }) {

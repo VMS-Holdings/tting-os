@@ -163,5 +163,10 @@
   "mcp_target": "Commande ou hôte",
   "mcp_tools": "Outils",
   "mcp_calls": "Appels",
-  "mcp_tools_empty": "Aucun appel d’outil dans les journaux."
+  "mcp_tools_empty": "Aucun appel d’outil dans les journaux.",
+  "summary_never": "Jamais en usage : {n}",
+  "summary_stale": "Sans usage depuis 30 jours : {n}",
+  "unit_chars": "{n, plural, one {# caractère} other {# caractères}}",
+  "unit_lines": "{n, plural, one {# ligne} other {# lignes}}",
+  "open_folder": "Ouvrir le dossier"
 }

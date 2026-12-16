@@ -1,5 +1,5 @@
 // 스킬 화면의 순수 계산: 같은 폴더 합치기 · 디렉토리 묶음 · 안 쓴 순 · 거르기 · 만듦새 등급 · 막대 높이 (화면 · 시험이 같이 쓴다)
-import type { AgentProvider, HubDay, HubLibrarySkill, HubMcp, HubOverview, HubSkill, HubUsage, InstallState, McpScope, SkillHubProvider, SkillSource } from '../../api-types'
+import type { AgentProvider, HubCheck, HubCheckId, HubDay, HubLibrarySkill, HubMcp, HubOverview, HubSkill, HubUsage, InstallState, McpScope, SkillHubProvider, SkillSource } from '../../api-types'
 import type { MsgKey } from '../../i18n'
 import { AGENTS, inAgentOrder, ownsPath } from '../../parts/agents'
 import type { Route } from '../../shell/nav'
@@ -17,14 +17,6 @@ export const libraryName = (key: string): string | null => (key.startsWith(LIBRA
 
 /** 스킬 폴더의 이름. 보관함은 이 이름으로 스킬을 가린다 */
 export const folderName = (path: string): string => path.replace(/\/+$/, '').split('/').pop() ?? path
-
-/** 데스크톱은 tting 홈(`settings.paths.home`) 아래만 파일 관리자로 연다. 열 수 있으면 그 절대 경로 */
-export function revealable(path: string, home: string | undefined): string | null {
-  if (!home) return null
-  if (path.startsWith(`${home}/`)) return path
-  const shown = '~/.tting'
-  return home.endsWith('/.tting') && path.startsWith(`${shown}/`) ? `${home}${path.slice(shown.length)}` : null
-}
 
 export type ProviderMap = Record<AgentProvider, SkillHubProvider>
 
@@ -101,6 +93,22 @@ export const lineWith = (lines: SkillLine[], key: string): SkillLine | undefined
 
 export const isUnusedLine = (l: Pick<SkillLine, 'use' | 'reads'>): boolean => usageState(l.use, l.reads) === 'never'
 
+/** 살펴볼 것의 수: 쓴 적 없는 것 · 30일 동안 안 쓴 것 */
+export function reviewCounts(items: { use: Use; reads: boolean }[]): { never: number; stale: number } {
+  const count = (state: UseState) => items.filter((i) => usageState(i.use, i.reads) === state).length
+  return { never: count('never'), stale: count('stale') }
+}
+
+const CHECK_UNITS: Partial<Record<HubCheckId, 'chars' | 'lines'>> = { description_length: 'chars', body_present: 'chars', body_size: 'lines' }
+
+/** 서버는 단위 없는 값만 준다: 글자 수 · 줄 수는 화면이 그 언어의 단위를 붙이고, 이름 · 경로는 그대로 적는다 */
+export function checkDetail(c: Pick<HubCheck, 'id' | 'detail'>): { unit: 'chars' | 'lines'; n: number } | { text: string } | null {
+  if (c.detail === null || c.detail === '') return null
+  const unit = CHECK_UNITS[c.id]
+  const n = Number(c.detail)
+  return unit && Number.isFinite(n) ? { unit, n } : { text: c.detail }
+}
+
 export type ScoreTone = 'good' | 'warn' | 'bad'
 export const scoreTone = (score: number): ScoreTone => (score >= 80 ? 'good' : score >= 50 ? 'warn' : 'bad')
 
@@ -123,21 +131,22 @@ const has = (q: string, ...texts: (string | null | undefined)[]): boolean => {
 const byName = (a: string, b: string): number => a.localeCompare(b, undefined, { sensitivity: 'base' })
 const NO_SCORE = 101
 
-/** 줄과 묶음을 같은 기준으로 세운다 */
-export interface Ranked {
+/** 줄을 세우는 값. 묶음은 그 정렬에서 맨 앞에 오는 줄의 값으로 선다 */
+interface Ranked {
   use: Use
   tokens: number | null
   score: number | null
+  name: string
 }
 const RANK: Record<SkillSort, (a: Ranked, b: Ranked) => number> = {
   least: (a, b) => leastUsed(a.use, b.use),
   most: (a, b) => leastUsed(b.use, a.use),
   tokens: (a, b) => (b.tokens ?? -1) - (a.tokens ?? -1),
   score: (a, b) => (a.score ?? NO_SCORE) - (b.score ?? NO_SCORE),
-  name: () => 0,
+  name: (a, b) => byName(a.name, b.name),
 }
 
-const rankOfLine = (l: SkillLine): Ranked => ({ use: l.use, tokens: l.tokens, score: l.skill.score })
+const rankOfLine = (l: SkillLine): Ranked => ({ use: l.use, tokens: l.tokens, score: l.skill.score, name: l.skill.name })
 
 export function sortLines(lines: SkillLine[], sort: SkillSort): SkillLine[] {
   return [...lines].sort((a, b) => RANK[sort](rankOfLine(a), rankOfLine(b)) || byName(a.skill.name, b.skill.name) || byName(a.key, b.key))
@@ -150,7 +159,7 @@ export function filterLines(lines: SkillLine[], f: HubFilter): SkillLine[] {
 }
 
 /** 디렉토리 하나의 스킬들. 기록에만 있는 것(`dir` 없음)은 마지막 묶음이다 */
-export interface SkillGroup extends Ranked {
+export interface SkillGroup {
   dir: string | null
   lines: SkillLine[]
   agents: AgentProvider[]
@@ -160,8 +169,6 @@ export interface SkillGroup extends Ranked {
 
 function groupOf(dir: string | null, lines: SkillLine[], sort: SkillSort): SkillGroup {
   const sorted = sortLines(lines, sort)
-  const tokens = sorted.map((l) => l.tokens).filter((n) => n !== null)
-  const scores = sorted.map((l) => l.skill.score).filter((n) => n !== null)
   const first = sorted[0]?.skill
   return {
     dir,
@@ -169,19 +176,17 @@ function groupOf(dir: string | null, lines: SkillLine[], sort: SkillSort): Skill
     agents: inAgentOrder(sorted.flatMap((l) => l.agents)),
     label: dir && first ? sourceLabel(first.source, first.origin) : null,
     unused: sorted.filter(isUnusedLine).length,
-    use: sumUse(sorted.map((l) => l.use)),
-    tokens: tokens.length ? tokens.reduce((a, b) => a + b, 0) : null,
-    score: scores.length ? Math.min(...scores) : null,
   }
 }
 
-/** 디렉토리별 묶음. 묶음 안과 묶음끼리 같은 기준으로 세우고, 같으면 경로 순서다 */
+/** 묶음끼리는 맨 앞 줄로 견준다(그래서 탭의 첫 줄이 늘 그 정렬의 첫 줄이다). 같으면 쓴 적 없는 줄이 많은 묶음, 그다음 경로 순서 */
 export function groupSkills(lines: SkillLine[], sort: SkillSort): SkillGroup[] {
   const byDir = new Map<string | null, SkillLine[]>()
   for (const l of lines) byDir.set(l.skill.dir, [...(byDir.get(l.skill.dir) ?? []), l])
+  const head = (g: SkillGroup) => rankOfLine(g.lines[0]!)
   return [...byDir.entries()]
     .map(([dir, list]) => groupOf(dir, list, sort))
-    .sort((a, b) => Number(a.dir === null) - Number(b.dir === null) || RANK[sort](a, b) || byName(a.dir ?? '', b.dir ?? ''))
+    .sort((a, b) => Number(a.dir === null) - Number(b.dir === null) || RANK[sort](head(a), head(b)) || b.unused - a.unused || byName(a.dir ?? '', b.dir ?? ''))
 }
 
 export function splitDir(dir: string): [head: string, tail: string] {

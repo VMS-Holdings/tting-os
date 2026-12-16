@@ -27,7 +27,7 @@
   "group_count": "{n} 个技能",
   "group_unused": "{n} 个没用过",
   "last_30d": "30 天",
-  "calls": "{n} 次",
+  "calls": "{n, plural, other {# 次}}",
   "last_short": "最近",
   "never_used": "从未使用",
   "stale_30d": "30 天未使用",
@@ -74,7 +74,7 @@
   "detail_id": "调用名",
   "detail_path": "位置",
   "detail_contents": "内容",
-  "files_lines": "{files} 个文件 · {lines} 行",
+  "files_lines": "{files} 个文件 · {lines, plural, other {# 行}}",
   "no_folder": "没有文件夹，只留在使用记录里。",
   "copy_path": "复制路径",
   "to_library": "保存到收藏库",
@@ -163,5 +163,10 @@
   "mcp_target": "可执行文件 · 地址",
   "mcp_tools": "工具",
   "mcp_calls": "调用次数",
-  "mcp_tools_empty": "记录里没有工具调用。"
+  "mcp_tools_empty": "记录里没有工具调用。",
+  "summary_never": "从未使用 {n} 个",
+  "summary_stale": "30 天未使用 {n} 个",
+  "unit_chars": "{n, plural, other {# 个字符}}",
+  "unit_lines": "{n, plural, other {# 行}}",
+  "open_folder": "打开文件夹"
 }

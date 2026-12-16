@@ -29,7 +29,10 @@ test('the sidebar opens Skills under Plugins, grouped by folder with the least u
   await expect(page.locator('[data-render-error]')).toHaveCount(0)
 
   const dirs = await screen(page).locator('[data-group]').evaluateAll((els) => els.map((e) => e.getAttribute('data-group')))
-  expect(dirs).toEqual(['~/.gemini/config/skills', '~/Workspace/acme-web/.claude/skills', SHARED, DESIGN, '~/.claude/plugins/synced/acct-7f3a21/engineering/skills', '~/.gemini/antigravity-cli/builtin/skills', CLAUDE, ''])
+  // 묶음은 맨 앞 줄로 선다: 쓴 적 없는 스킬이 든 묶음이 먼저(많은 묶음부터), 두 번 쓴 스킬 하나뿐인 묶음은 그 뒤
+  expect(dirs).toEqual([CLAUDE, SHARED, DESIGN, '~/.claude/plugins/synced/acct-7f3a21/engineering/skills', '~/.gemini/antigravity-cli/builtin/skills', '~/.gemini/config/skills', '~/Workspace/acme-web/.claude/skills', ''])
+  await expect(screen(page).locator('[data-skill]').first()).toHaveAttribute('data-skill', 'claude:changelog-draft')
+  await expect(page.getByTestId('skills-review')).toHaveText('6 never used · 4 not used for 30 days')
   expect(await names(group(page, CLAUDE).locator('[data-skill]'))).toEqual(['claude:changelog-draft', 'claude:spreadsheet-cleanup', 'claude:db-migration', 'claude:pr-review', 'claude:release-notes'])
 
   const head = group(page, DESIGN).getByRole('button').first()
@@ -96,9 +99,11 @@ test('search, the agent chips, the never-used toggle and the sort narrow and reo
 
   await bar.locator('[data-agent-filter="agy"]').click()
   await expect(rows).toHaveCount(6)
+  await expect(page.getByTestId('skills-review')).toHaveText('2 never used · 1 not used for 30 days')
   await page.getByTestId('skills-unused').click()
   await expect(rows).toHaveCount(2)
   expect(await names(rows)).toEqual(['agy:commit-message', 'agy:image-gen'])
+  await expect(page.getByTestId('skills-review')).toHaveText('2 never used · 0 not used for 30 days')
   await bar.getByRole('button', { name: /^All/ }).click()
   await expect(rows).toHaveCount(6)
   await page.getByTestId('skills-unused').click()
@@ -125,6 +130,7 @@ test('the MCP tab is one list with the least used server first, and a server ope
   await expect(linear.locator('[data-tool]')).toHaveCount(3)
   expect(await marks(linear)).toEqual(['claude'])
   await expect(screen(page).locator('[data-mcp="claude:sentry"]')).toContainText('In records only')
+  await expect(page.getByTestId('skills-review')).toHaveText('2 never used · 1 not used for 30 days')
 
   await linear.click()
   await expect(page).toHaveURL(/#\/skills\?key=claude%3Aclaude_ai_Linear&tab=mcp$/)
@@ -147,7 +153,14 @@ test('a skill opens in place with its checks, and going back keeps the filter', 
   const checks = page.getByTestId('skill-checks').locator('li')
   await expect(checks).toHaveCount(7)
   await expect(page.getByTestId('skill-checks').locator('[data-ok="false"]')).toHaveCount(4)
-  await expect(page.getByTestId('skill-checks').locator('[data-check="body_size"]')).toContainText('Move long parts into separate files')
+  const check = (id: string) => page.getByTestId('skill-checks').locator(`[data-check="${id}"]`)
+  await expect(check('body_size')).toContainText('Move long parts into separate files')
+  await expect(check('body_size')).toContainText('812 lines')
+  await expect(check('description_length')).toContainText('16 characters')
+  await expect(check('links_resolve')).toContainText('references/template.md')
+  await expect(check('name_matches')).toContainText('spreadsheet-cleanup')
+  await page.getByTestId('skill-open-folder').click()
+  await expect(page.getByText(/^Error/)).toHaveCount(0)
   await expect(page.getByTestId('skill-files').locator('li')).toHaveCount(9)
   await expect(page.getByTestId('skill-text')).toHaveCount(0)
   await page.getByTestId('skill-text-toggle').click()
@@ -157,6 +170,21 @@ test('a skill opens in place with its checks, and going back keeps the filter', 
   await expect(page).toHaveURL(/#\/skills$/)
   await expect(page.getByTestId('skills-toolbar').getByRole('textbox')).toHaveValue('spreadsheet')
   await expect(screen(page).locator('[data-skill]')).toHaveCount(1)
+})
+
+test('rule-check values carry the units of the language, and a skill with no folder has no folder button', async ({ page }) => {
+  await open(page, 'skills?key=claude%3Aspreadsheet-cleanup', '?lang=ko')
+  const check = (id: string) => page.getByTestId('skill-checks').locator(`[data-check="${id}"]`)
+  await expect(check('body_size')).toContainText('812줄')
+  await expect(check('description_length')).toContainText('16자')
+  await expect(page.getByTestId('skill-checks')).not.toContainText(/chars|lines/)
+  await expect(page.getByTestId('skill-open-folder')).toHaveAccessibleName('폴더 열기')
+
+  await open(page, 'skills?key=claude%3Alegacy-report')
+  await expect(detail(page).getByRole('heading', { name: 'legacy-report' })).toBeVisible()
+  await expect(page.getByTestId('skill-open-folder')).toHaveCount(0)
+  await open(page, 'skills?tab=library&key=library%3Apr-review')
+  await expect(page.getByTestId('skill-open-folder')).toBeVisible()
 })
 
 test('a used skill shows its numbers, the 30 days and the token split', async ({ page }) => {

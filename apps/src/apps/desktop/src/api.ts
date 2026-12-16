@@ -236,6 +236,8 @@ interface Methods {
   'skillhub.uninstall': [{ name: string; provider: T.AgentProvider }, T.HubLibrarySkill]
   'skillhub.delete': [{ name: string }, Record<string, never>]
   'skillhub.review': [{ key: string }, T.HubReview]
+  /** 스킬 폴더를 OS 의 파일 관리자로 연다 */
+  'skillhub.reveal': [{ key: string }, Record<string, never>]
 }
 
 export type Method = keyof Methods
