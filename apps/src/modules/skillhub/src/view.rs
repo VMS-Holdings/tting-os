@@ -336,6 +336,18 @@ fn skill_index(rows: &[SkillOut], provider: Provider, name: &str) -> Option<usiz
     {
         return Some(*i);
     }
+    // Claude 는 이름이 겹치면 `apps/web:deploy` 처럼 스킬 폴더가 있는 경로를 앞에 붙여 부른다.
+    // 경로는 그 세션의 작업 폴더 기준이라 끝이 맞는 폴더로 찾고, 둘 이상이면 붙이지 않는다.
+    if let Some((scope, folder)) = name.rsplit_once(':') {
+        let dir = format!("/{scope}/.claude/skills");
+        let in_scope = |r: &&(usize, &SkillOut)| {
+            leaf(&r.1.id) == folder && r.1.dir.as_deref().is_some_and(|d| d.ends_with(&dir))
+        };
+        let found: Vec<&(usize, &SkillOut)> = indexed.iter().filter(own).filter(in_scope).collect();
+        if let [one] = found.as_slice() {
+            return Some(one.0);
+        }
+    }
     let by_folder: Vec<&(usize, &SkillOut)> = indexed
         .iter()
         .filter(own)
@@ -558,6 +570,22 @@ mod tests {
             "the user folder before the plugin"
         );
         assert_eq!(at(Provider::Grok, "notes"), None);
+    }
+
+    #[test]
+    fn a_path_before_the_name_picks_that_project() {
+        let project = |dir: &str| SkillOut {
+            source: Source::Project,
+            dir: Some(format!("~/{dir}/.claude/skills")),
+            ..unknown_skill(Provider::Claude, "db-access")
+        };
+        let rows = [project("work/api"), project("work/web"), project("web")];
+        let at = |name: &str| skill_index(&rows, Provider::Claude, name);
+        assert_eq!(at("work/web:db-access"), Some(1));
+        assert_eq!(at("api:db-access"), Some(0), "the only folder that ends so");
+        assert_eq!(at("web:db-access"), None, "two folders end so: not guessed");
+        assert_eq!(at("work/gone:db-access"), None, "a removed project");
+        assert_eq!(at("work/web:other"), None);
     }
 
     #[test]

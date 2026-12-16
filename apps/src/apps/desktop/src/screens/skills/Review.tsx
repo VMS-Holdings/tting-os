@@ -7,7 +7,7 @@ import { useT } from '../../i18n'
 import { modelLabel } from '../../parts/models'
 import type { HubReviews } from './actions'
 import { checkDetail } from './model'
-import { day, ScorePill } from './parts'
+import { codeText, day, ScorePill } from './parts'
 
 export function QualitySection({ score, checks }: { score: number | null; checks: HubCheck[] }) {
   const t = useT()
@@ -93,7 +93,7 @@ export function ReviewSection({ skillKey, name, review, readable, reviews }: { s
             <ScorePill score={review.score} size="md" />
             <span className="text-meta text-ink2">{`${modelLabel(review.model)} · ${day(review.at)}`}</span>
           </div>
-          <p className="text-sub text-ink">{review.summary}</p>
+          <p className="text-sub text-ink">{codeText(review.summary)}</p>
           <div className="grid grid-cols-2 gap-6">
             <ReviewList title={t('skillhub.review_strengths')} lines={review.strengths} />
             <ReviewList title={t('skillhub.review_improvements')} lines={review.improvements} />
@@ -109,7 +109,7 @@ function ReviewList({ title, lines }: { title: string; lines: string[] }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <h3 className="text-meta font-medium text-ink2">{title}</h3>
-      <BulletList lines={lines} />
+      <BulletList lines={lines.map(codeText)} />
     </div>
   )
 }

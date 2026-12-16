@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useT } from '../../i18n'
 import { AgentMarks } from '../../parts/agent-mark'
 import { approxTokens } from './format'
-import { groupId, type SkillGroup, type SkillLine, splitDir } from './model'
+import { groupId, shortDir, type SkillGroup, type SkillLine, splitDir } from './model'
 import { ColumnHead, DASH, HubRow, Pair, PlaceBadge, SavedBadge, ScorePill, spentText, UsageCell } from './parts'
 
 const COLS = { usage: 'w-36 shrink-0', tokens: 'w-36 shrink-0', score: 'w-16 shrink-0' }
@@ -76,7 +76,7 @@ function Group({ group, lines, collapsed, onToggle, onOpen }: { group: SkillGrou
 
 /** 긴 경로는 앞부분이 줄어들고 끝의 두 마디는 남는다 */
 function DirPath({ dir }: { dir: string }) {
-  const [head, tail] = splitDir(dir)
+  const [head, tail] = splitDir(shortDir(dir))
   return (
     <span data-dir title={dir} className="flex min-w-0 font-mono text-meta font-medium text-ink">
       {head ? <span className="truncate">{head}</span> : null}

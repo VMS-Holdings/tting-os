@@ -189,6 +189,11 @@ export function groupSkills(lines: SkillLine[], sort: SkillSort): SkillGroup[] {
     .sort((a, b) => Number(a.dir === null) - Number(b.dir === null) || RANK[sort](head(a), head(b)) || b.unused - a.unused || byName(a.dir ?? '', b.dir ?? ''))
 }
 
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
+
+/** 계정 동기화 폴더의 UUID 마디는 앞 여덟 글자만 보인다. 온전한 경로는 title 과 상세에 있다 */
+export const shortDir = (dir: string): string => dir.replace(UUID, (id) => `${id.slice(0, 8)}…`)
+
 export function splitDir(dir: string): [head: string, tail: string] {
   const parts = dir.split('/')
   if (parts.length <= 3) return ['', dir]
