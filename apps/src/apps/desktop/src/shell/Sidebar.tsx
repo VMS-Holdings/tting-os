@@ -27,7 +27,25 @@ const ICONS: Record<Item, React.ReactNode> = {
 /** 할 일 항목은 세 보기에서, 플러그인 항목은 플러그인 목록과 Marketplace 에서 켜진다 */
 const SAME_ITEM: Partial<Record<ScreenId, ScreenId>> = { rooms: 'tasks', explorer: 'tasks', market: 'plugins' }
 
-export function Sidebar({ route, counts, windowButtons }: { route: Route; counts: Partial<Record<ScreenId, number>>; windowButtons: boolean }) {
+/** side navigation 의 틀. 앱 메뉴와, 설정이 열려 있는 동안 그 자리를 대신하는 설정 메뉴가 같이 쓴다 */
+export function NavFrame({ label, windowButtons, children, ...p }: React.ComponentProps<'nav'> & { label: string; windowButtons: boolean }) {
+  return (
+    <nav aria-label={label} className="flex h-full w-nav shrink-0 flex-col border-r border-line bg-sidebar" {...p}>
+      <div data-window-buttons={windowButtons || undefined} className={cn('app-drag shrink-0', windowButtons ? 'h-heading' : 'h-2')} />
+      {children}
+    </nav>
+  )
+}
+
+interface SidebarProps {
+  route: Route
+  counts: Partial<Record<ScreenId, number>>
+  windowButtons: boolean
+  /** 설정이 열려 있다. 내리지 않고 가려 workspace 목록 · 플러그인 메뉴 · 스크롤이 남는다 */
+  hidden: boolean
+}
+
+export function Sidebar({ route, counts, windowButtons, hidden }: SidebarProps) {
   const t = useT()
   const at = SAME_ITEM[route.screen] ?? route.screen
   const item = (s: Item) => (
@@ -36,8 +54,7 @@ export function Sidebar({ route, counts, windowButtons }: { route: Route; counts
     </SidebarItem>
   )
   return (
-    <nav aria-label={t('shell.nav.label')} data-tour="side-nav" className="flex h-full w-nav shrink-0 flex-col border-r border-line bg-sidebar">
-      <div data-window-buttons={windowButtons || undefined} className={cn('app-drag shrink-0', windowButtons ? 'h-heading' : 'h-2')} />
+    <NavFrame label={t('shell.nav.label')} windowButtons={windowButtons} hidden={hidden} data-tour="side-nav">
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2">
         <SidebarSection>{item('today')}</SidebarSection>
         <SidebarSection
@@ -67,12 +84,12 @@ export function Sidebar({ route, counts, windowButtons }: { route: Route; counts
           </SidebarItem>
         </div>
         <div data-tour="settings">
-          <SidebarItem icon={<Settings />} active={at === 'settings'} shortcut="⌘," onClick={() => go({ screen: 'settings' })}>
+          <SidebarItem icon={<Settings />} shortcut="⌘," onClick={() => go({ screen: 'settings' })}>
             {t('shell.nav_settings')}
           </SidebarItem>
         </div>
       </div>
-    </nav>
+    </NavFrame>
   )
 }
 

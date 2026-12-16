@@ -8,8 +8,8 @@ export interface TourStep {
   id: string
   /** 비출 `data-tour`. null 이면 가운데 칸 */
   target: string | null
-  /** 이 단계에서 열어 둘 자리. 없으면 지금 화면 그대로 */
-  view?: PlaceId
+  /** 이 단계에서 열어 둘 자리. 설정을 연 채로 시작해도 대상이 보이게 모든 단계가 정한다 */
+  view: PlaceId
   title: MsgKey
   body: MsgKey
 }
@@ -23,11 +23,11 @@ export const TOUR_STEPS: TourStep[] = [
   { id: 'tasks', target: 'tasks-views', view: 'tasks', title: 'shell.tour_tasks_title', body: 'shell.tour_tasks_body' },
   { id: 'chatting', target: 'rooms-list', view: 'chatting', title: 'shell.tour_chatting_title', body: 'shell.tour_chatting_body' },
   { id: 'explorer', target: 'explorer', view: 'explorer', title: 'shell.tour_explorer_title', body: 'shell.tour_explorer_body' },
-  { id: 'side', target: 'side-nav', title: 'shell.tour_side_title', body: 'shell.tour_side_body' },
-  { id: 'status', target: 'heading-status', title: 'shell.tour_status_title', body: 'shell.tour_status_body' },
-  { id: 'search', target: 'search', title: 'shell.tour_search_title', body: 'shell.tour_search_body' },
-  { id: 'settings', target: 'settings', title: 'shell.tour_settings_title', body: 'shell.tour_settings_body' },
-  { id: 'help', target: 'help', title: 'shell.tour_help_title', body: 'shell.tour_help_body' },
+  { id: 'side', target: 'side-nav', view: 'explorer', title: 'shell.tour_side_title', body: 'shell.tour_side_body' },
+  { id: 'status', target: 'heading-status', view: 'explorer', title: 'shell.tour_status_title', body: 'shell.tour_status_body' },
+  { id: 'search', target: 'search', view: 'explorer', title: 'shell.tour_search_title', body: 'shell.tour_search_body' },
+  { id: 'settings', target: 'settings', view: 'explorer', title: 'shell.tour_settings_title', body: 'shell.tour_settings_body' },
+  { id: 'help', target: 'help', view: 'explorer', title: 'shell.tour_help_title', body: 'shell.tour_help_body' },
 ]
 
 let state: TutorialState | null = null
@@ -62,8 +62,7 @@ export async function loadTutorial(): Promise<void> {
 /** 단계로 가며 그 보기를 연다. 진행은 매번 저장한다 */
 export function showStep(n: number): void {
   const step = clampStep(n)
-  const v = TOUR_STEPS[step]!.view
-  if (v) goPlace(v)
+  goPlace(TOUR_STEPS[step]!.view)
   set({ state: 'pending', step })
 }
 

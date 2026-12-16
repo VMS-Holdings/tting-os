@@ -2,6 +2,7 @@
   "title": "設定",
   "search_placeholder": "設定を検索…",
   "no_results": "「{query}」に一致する設定はありません",
+  "back_to_app": "アプリに戻る",
   "group.personal": "個人",
   "group.work": "作業",
   "group.system": "システム",

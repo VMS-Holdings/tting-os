@@ -135,7 +135,7 @@
   "tour_status_title": "Ce qui se passe",
   "tour_status_body": "Les travaux en cours, l’utilisation de l’IA et les notifications restent ici sur tous les écrans. Cliquez sur Travaux ou sur la cloche pour ouvrir la liste, et survolez un anneau pour voir les limites.",
   "tour_side_title": "Navigation latérale",
-  "tour_side_body": "Aujourd’hui est tout en haut. Sous Explorer se trouvent Tâches, Discussions générales, Notes, E-mails, Personnes, les automatisations et le graphe, et sous Extensions vos plugins. La barre latérale est présente sur tous les écrans.",
+  "tour_side_body": "Aujourd’hui est tout en haut. Sous Explorer se trouvent Tâches, Discussions générales, Notes, E-mails, Personnes, les automatisations et le graphe, et sous Extensions vos plugins. Quand les Réglages sont ouverts, leur menu s’affiche ici.",
   "sc_group_folders": "Dossiers d'Explorer",
   "sc_folder_move": "Se déplacer entre les icônes",
   "sc_folder_open": "Ouvrir le dossier ou la tâche",

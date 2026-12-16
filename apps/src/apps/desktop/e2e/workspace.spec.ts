@@ -18,8 +18,10 @@ test('Settings lists the workspaces; a new one is made and becomes the one in us
   await expect(dialog.getByTestId('workspace-where')).toHaveText('Kept in ~/.tting/workspace/개인')
   await dialog.getByRole('button', { name: 'Create' }).click()
   await expect(row(page, '개인')).toContainText('In use')
-  await expect(picker(page)).toContainText('개인')
   await expect(row(page, 'acme')).not.toContainText('In use')
+  await page.getByTestId('settings-back').click()
+  await expect(picker(page)).toBeVisible()
+  await expect(picker(page)).toContainText('개인')
 })
 
 test('renaming carries the tasks along, and only an empty workspace can be deleted', async ({ page }) => {
@@ -33,7 +35,6 @@ test('renaming carries the tasks along, and only an empty workspace can be delet
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(row(page, '우리 팀')).toContainText('In use')
   await expect(row(page, 'acme')).toHaveCount(0)
-  await expect(picker(page)).toContainText('우리 팀')
 
   await page.getByTestId('workspace-menu-side').click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()

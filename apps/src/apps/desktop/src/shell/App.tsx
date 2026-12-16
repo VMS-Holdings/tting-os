@@ -1,4 +1,4 @@
-// 앱 셸: 창 전체 높이 사이드바 | heading + 경고 띠 + 살려 둔 화면(keep-alive). 설정도 같은 틀의 화면 자리에 연다.
+// 앱 셸: 창 전체 높이 사이드바 | heading + 경고 띠 + 살려 둔 화면(keep-alive). 설정은 사이드바 자리에 메뉴를, 화면 자리에 내용을 연다.
 import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } from '@tting-os/ui'
 import * as React from 'react'
 import { watchFileDrag } from '../parts/plugin-drag'
@@ -10,6 +10,7 @@ import { locOf } from '../screens/explorer/model'
 import { SCREENS } from '../screens/registry'
 import SearchDialog from '../screens/search/SearchDialog'
 import { isMenu } from '../screens/settings/menus'
+import { SettingsNav } from '../screens/settings/SettingsNav'
 import { SettingsScreen } from '../screens/settings/SettingsScreen'
 import { SettingsProvider, useSettings } from '../screens/settings/useSettings'
 import { handleShellActions, runInPlace, shellAction } from './actions'
@@ -177,11 +178,15 @@ function Shell() {
   // 설정은 화면들을 내리지 않고 가리기만 한다 (쓰던 글이 남게)
   const inSettings = route.screen === 'settings'
   const shown = inSettings ? lastScreen : route
+  const menu = isMenu(route.tab) ? route.tab : 'appearance'
+  const leaveSettings = () => go(lastScreen)
+  const windowButtons = (settings?.platform ?? 'macos').startsWith('macos')
 
   return (
     <>
       <div data-shell-main className="flex h-screen w-screen overflow-hidden bg-bg text-ink">
-        <Sidebar route={route} counts={{ note: memoCount, mail: mailCount }} windowButtons={(settings?.platform ?? 'macos').startsWith('macos')} />
+        <Sidebar route={route} counts={{ note: memoCount, mail: mailCount }} windowButtons={windowButtons} hidden={inSettings} />
+        {inSettings ? <SettingsNav menu={menu} onBack={leaveSettings} windowButtons={windowButtons} /> : null}
         <div className="flex min-w-0 flex-1 flex-col">
           <Heading route={route}>
             <LiveWork />
@@ -232,7 +237,7 @@ function Shell() {
             {inSettings ? (
               <div data-screen="settings" className="absolute inset-0 flex flex-col">
                 <Boundary name="settings">
-                  <SettingsScreen menu={isMenu(route.tab) ? route.tab : 'appearance'} onMenu={(m) => go({ screen: 'settings', tab: m })} onBack={() => go(lastScreen)} />
+                  <SettingsScreen menu={menu} onBack={leaveSettings} />
                 </Boundary>
               </div>
             ) : null}

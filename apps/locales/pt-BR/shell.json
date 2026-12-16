@@ -135,7 +135,7 @@
   "tour_status_title": "O que está acontecendo",
   "tour_status_body": "O trabalho em andamento, o uso de IA e as notificações ficam aqui em todas as telas. Clique em Trabalhos ou no sino para abrir a lista e passe o cursor sobre um anel para ver os limites.",
   "tour_side_title": "Navegação lateral",
-  "tour_side_body": "Hoje fica no topo. Em Explorer estão Tarefas, Chats gerais, Notas, E-mail, Pessoas, as automações e o grafo, e em Extensions os plugins. A barra lateral aparece em todas as telas.",
+  "tour_side_body": "Hoje fica no topo. Em Explorer estão Tarefas, Chats gerais, Notas, E-mail, Pessoas, as automações e o grafo, e em Extensions os plugins. Enquanto as Configurações estão abertas, o menu delas aparece aqui.",
   "sc_group_folders": "Pastas do Explorer",
   "sc_folder_move": "Mover entre ícones",
   "sc_folder_open": "Abrir a pasta ou a tarefa",

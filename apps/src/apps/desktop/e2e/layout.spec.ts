@@ -8,16 +8,21 @@ const tab = (page: Page, name: string) => page.getByRole('radiogroup', { name: '
 /** 사이드바 항목 (화면 id). 숫자가 붙는 항목이 있어 이름으로 찾지 않는다 */
 const side = (page: Page, screen: string) => sidebar(page).getByTestId(`nav-${screen}`)
 
-test('the side navigation and the heading stay on every screen, Settings included', async ({ page }) => {
-  for (const hash of ['today', 'tasks', 'rooms', 'chats', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'skills', 'market', 'help', 'settings']) {
+test('the side navigation and the heading stay on every screen but Settings, which has its own menu there', async ({ page }) => {
+  for (const hash of ['today', 'tasks', 'rooms', 'chats', 'explorer', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'skills', 'market', 'help']) {
     await open(page, hash)
     await expect(sidebar(page), hash).toBeVisible()
+    await expect(page.getByTestId('nav-back'), hash).toBeVisible()
     await expect(page.locator('[data-render-error]')).toHaveCount(0)
   }
   const box = await sidebar(page).boundingBox()
   expect(box?.y).toBe(0)
   expect(box?.height).toBe(page.viewportSize()!.height)
   await expect(sidebar(page).getByRole('button')).toHaveText([/^Today/, /^Explorer/, /^Task/, /^Free chats/, /^Note/, /^Mail/, /^People/, /^Automations/, /^Graph/, /^Plugins/, /^Skills/, /^Hello/, /acme/, /^Help/, /^Settings/])
+  await open(page, 'settings')
+  await expect(page.getByRole('navigation', { name: 'Settings' })).toBeVisible()
+  await expect(page.getByTestId('nav-back')).toBeVisible()
+  await expect(sidebar(page)).toHaveCount(0)
 })
 
 test('Today is the first sidebar item, above Explorer, and the app opens on it', async ({ page }) => {
@@ -147,18 +152,6 @@ test('a board column adds a task in place', async ({ page }) => {
   await todo.getByRole('textbox').fill('Call the agency')
   await page.keyboard.press('Enter')
   await expect(todo.getByText('Call the agency')).toBeVisible()
-})
-
-test('Settings opens inside the frame and Escape goes back', async ({ page }) => {
-  await open(page, 'tasks')
-  await page.keyboard.press('Meta+,')
-  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
-  await expect(sidebar(page).getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
-  await expect(tabs(page)).toHaveCount(0)
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Models' }).click()
-  await expect(page).toHaveURL(/#\/settings\?tab=models/)
-  await page.keyboard.press('Escape')
-  await expect(page).toHaveURL(/#\/tasks$/)
 })
 
 test('back and forward walk the history from the heading and the keyboard', async ({ page }) => {

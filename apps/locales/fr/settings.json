@@ -1,7 +1,8 @@
 {
   "title": "Réglages",
-  "search_placeholder": "Rechercher dans les réglages…",
+  "search_placeholder": "Rechercher un réglage…",
   "no_results": "Aucun réglage ne correspond à « {query} »",
+  "back_to_app": "Retour à l’application",
   "group.personal": "Personnel",
   "group.work": "Travail",
   "group.system": "Système",

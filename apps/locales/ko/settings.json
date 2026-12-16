@@ -2,6 +2,7 @@
   "title": "설정",
   "search_placeholder": "설정 검색…",
   "no_results": "“{query}”에 맞는 설정이 없습니다",
+  "back_to_app": "앱으로 돌아가기",
   "group.personal": "개인",
   "group.work": "작업",
   "group.system": "시스템",

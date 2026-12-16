@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
-const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Main navigation' })
 const tabs = (page: Page) => page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio')
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Settings' })
 
@@ -95,10 +94,10 @@ test('Automations holds what the Batch menu had: scheduled prompts, runs for man
 
 test('Settings and Help have no heading tabs, and the tabs come back with the Task screen', async ({ page }) => {
   await page.goto(`${APP}/#/tasks`)
-  for (const [name, key] of [['Settings', 'Meta+,'], ['Help', 'Meta+/']] as const) {
+  for (const [screen, key] of [['settings', 'Meta+,'], ['help', 'Meta+/']] as const) {
     await expect(tabs(page)).toHaveCount(3)
     await page.keyboard.press(key)
-    await expect(sidebar(page).getByRole('button', { name })).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator(`[data-screen="${screen}"]`)).toBeVisible()
     await expect(tabs(page)).toHaveCount(0)
     await page.getByTestId('nav-back').click()
   }

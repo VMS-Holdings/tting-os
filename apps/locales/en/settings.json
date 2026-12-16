@@ -2,6 +2,7 @@
   "title": "Settings",
   "search_placeholder": "Search settings…",
   "no_results": "No settings match “{query}”",
+  "back_to_app": "Back to app",
   "group.personal": "Personal",
   "group.work": "Work",
   "group.system": "System",
