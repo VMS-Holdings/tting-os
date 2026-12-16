@@ -135,7 +135,7 @@
   "tour_status_title": "What is happening now",
   "tour_status_body": "Work in progress, AI usage and notifications stay here on every screen. Click Work or the bell to open the list, and hover a ring to see the limits.",
   "tour_side_title": "Side navigation",
-  "tour_side_body": "Today is at the top. Under Explorer are Task, Free chats, Note, Mail, People, automations and the graph, and under Extensions are your plugins. It stays on every screen.",
+  "tour_side_body": "Today is at the top. Under Explorer are Task, Free chats, Note, Mail, People, automations and the graph, and under Extensions are your plugins. While Settings is open, its menu takes this place.",
   "sc_group_folders": "Explorer folders",
   "sc_folder_move": "Move between icons",
   "sc_folder_open": "Open the folder or task",

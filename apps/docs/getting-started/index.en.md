@@ -9,7 +9,7 @@ order: 1
 
 ![The window: side navigation, heading, title row and input](shots/layout.en.png)
 
-- **Side navigation** (left) stays on every screen, Settings included. Today is at the top. Explorer lists Task, Free chats, Note, Mail, People, Automations and Graph, and Extensions lists Plugins, Skills and the menus of the plugins you turned on. Help and Settings are at the bottom.
+- **Side navigation** (left) stays on every screen except Settings. Today is at the top. Explorer lists Task, Free chats, Note, Mail, People, Automations and Graph, and Extensions lists Plugins, Skills and the menus of the plugins you turned on. Help and Settings are at the bottom.
 - **Heading** (top) has back and forward, and what is happening across the app: work in progress, AI usage and notifications. When you open Task, its three tabs (Task, Chatting, Explorer) appear here too.
 - **Title row**: the right end has Search (`⌘K`) and Combine tasks. Note, Mail, People, Automations and Graph also have New task (`N`); Settings, Help, Plugins and Skills have Search only. They work on the screen you are on.
 - **Task and chat input**: on Today and the three tabs an input floats at the bottom. Write new tasks here, and what you want to say in a room.
@@ -120,7 +120,7 @@ On Task and in Explorer you pick on that screen. On any other screen a window op
 
 ## Where the settings are
 
-- **Settings** (`⌘,`) has Account, Appearance, Notifications, General, Workspace, Models, Roles & areas, Vaults, Connections, Command line, Diagnostics and Advanced. Hover a menu to see what it holds.
+- **Settings** (`⌘,`) has Account, Appearance, Notifications, General, Workspace, Models, Roles & areas, Vaults, Connections, Command line, Diagnostics and Advanced. While it is open, its menu takes the place of the side navigation: **Back to app** at the top, then the settings search and the menus. Back to app or `Esc` returns you to the screen you were on. Hover a menu to see what it holds.
   In Models, **Add account** signs in to another Claude Code, Antigravity or Codex account in your browser, and **Switch** changes the account used by tting-os and your terminal.
 - The plugin channel and each plugin's settings are on the **Plugins** screen, under Extensions in the side navigation. **Run in tting** is under **Run settings** on the **Marketplace** screen.
 - Scheduled runs, scheduled prompts, starting runs on many tasks and system loops are on the **Automations** screen.

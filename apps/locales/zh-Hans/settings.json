@@ -2,6 +2,7 @@
   "title": "设置",
   "search_placeholder": "搜索设置…",
   "no_results": "没有与“{query}”匹配的设置",
+  "back_to_app": "返回应用",
   "group.personal": "个人",
   "group.work": "工作",
   "group.system": "系统",

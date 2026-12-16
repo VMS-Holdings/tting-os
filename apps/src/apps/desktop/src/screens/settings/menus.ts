@@ -1,4 +1,58 @@
-// 설정 메뉴 목록. 설정 화면과 ⌘K 바로 가기가 같이 쓴다. 플러그인 · 마켓플레이스 · 배치는 그 화면으로 옮겼다 (옛 주소는 shell/nav.ts 가 잇는다).
-export const MENU_IDS = ['account', 'appearance', 'notifications', 'general', 'workspace', 'models', 'work', 'vaults', 'connections', 'tools', 'diagnostics', 'advanced'] as const
-export type MenuId = (typeof MENU_IDS)[number]
-export const isMenu = (s: string | undefined): s is MenuId => (MENU_IDS as readonly string[]).includes(s ?? '')
+// 설정 메뉴 목록. 설정 메뉴 · 설정 화면 · ⌘K 바로 가기가 같이 쓴다. 플러그인 · 마켓플레이스 · 배치는 그 화면으로 옮겼다 (옛 주소는 shell/nav.ts 가 잇는다).
+import { Bell, Boxes, Briefcase, Cable, Cpu, Database, type LucideIcon, Palette, SlidersHorizontal, Stethoscope, Terminal, UserRound, Wrench } from 'lucide-react'
+import type { MsgKey } from '../../i18n'
+
+export const MENU_GROUPS = ['personal', 'work', 'connect', 'system'] as const
+
+interface Menu {
+  id: string
+  group: (typeof MENU_GROUPS)[number]
+  icon: LucideIcon
+  /** 메뉴에 커서를 올리면 보이는 한 줄 설명 (그 화면 머리의 설명과 같다) */
+  desc: MsgKey
+  /** 검색에 쓰는 이 메뉴 안의 문구 키 */
+  keys: readonly MsgKey[]
+}
+
+export const MENUS = [
+  { id: 'account', group: 'personal', icon: UserRound, desc: 'settings.menu_desc.account', keys: ['settings.account.tting', 'settings.account.api_url'] },
+  {
+    id: 'appearance',
+    group: 'personal',
+    icon: Palette,
+    desc: 'settings.appearance.description',
+    keys: ['settings.appearance.theme', 'settings.appearance.language', 'settings.theme.dark', 'settings.theme.light'],
+  },
+  {
+    id: 'notifications',
+    group: 'personal',
+    icon: Bell,
+    desc: 'settings.notifications.description',
+    keys: ['settings.notifications.quiet', 'settings.notifications.approval', 'settings.notifications.result', 'settings.notifications.mail'],
+  },
+  { id: 'general', group: 'work', icon: SlidersHorizontal, desc: 'settings.general.description', keys: ['settings.general.autostart', 'settings.general.data_folder'] },
+  { id: 'workspace', group: 'work', icon: Boxes, desc: 'settings.menu_desc.workspace', keys: ['settings.workspace.new', 'settings.workspace.hint'] },
+  { id: 'models', group: 'work', icon: Cpu, desc: 'settings.menu_desc.models', keys: ['settings.system_models'] },
+  { id: 'work', group: 'work', icon: Briefcase, desc: 'settings.menu_desc.work', keys: ['work.roles', 'work.area_run'] },
+  { id: 'vaults', group: 'work', icon: Database, desc: 'settings.menu_desc.vaults', keys: ['settings.vaults_hint', 'settings.vault_add'] },
+  {
+    id: 'connections',
+    group: 'connect',
+    icon: Cable,
+    desc: 'settings.menu_desc.connections',
+    keys: ['settings.connections.services', 'settings.connections.custom', 'settings.connections.my_app', 'settings.connections.shared_oauth'],
+  },
+  { id: 'tools', group: 'system', icon: Terminal, desc: 'settings.menu_desc.tools', keys: ['tools.run_title', 'tools.connect_title'] },
+  { id: 'diagnostics', group: 'system', icon: Stethoscope, desc: 'settings.menu_desc.diagnostics', keys: ['settings.doctor'] },
+  {
+    id: 'advanced',
+    group: 'system',
+    icon: Wrench,
+    desc: 'settings.advanced.description',
+    keys: ['settings.advanced.ports', 'settings.advanced.raw', 'settings.advanced.app_port'],
+  },
+] as const satisfies readonly Menu[]
+
+export type MenuId = (typeof MENUS)[number]['id']
+export const MENU_IDS = MENUS.map((m) => m.id)
+export const isMenu = (s: string | undefined): s is MenuId => MENU_IDS.some((id) => id === s)

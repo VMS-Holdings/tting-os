@@ -38,7 +38,7 @@ describe('첫 실행 튜토리얼', () => {
       ['explorer', 'explorer'],
     ])
     expect(TOUR_STEPS.slice(8).map((s) => s.id)).toEqual(['side', 'status', 'search', 'settings', 'help'])
-    expect(TOUR_STEPS.slice(8).every((s) => !s.view)).toBe(true)
+    expect(TOUR_STEPS.slice(8).every((s) => s.view === 'explorer')).toBe(true)
   })
   it('저장된 단계는 범위 안으로 맞춘다', () => {
     expect(clampStep(-3)).toBe(0)

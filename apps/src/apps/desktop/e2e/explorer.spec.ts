@@ -133,7 +133,7 @@ test('the tutorial shows the folder screen and then the side navigation, and Hel
   await expect(page).toHaveURL(/#\/explorer$/)
   await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
   await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('dialog').getByText('It stays on every screen.', { exact: false })).toBeVisible()
+  await expect(page.getByRole('dialog').getByText('While Settings is open, its menu takes this place.', { exact: false })).toBeVisible()
   await page.keyboard.press('Escape')
 
   await open(page, 'help')

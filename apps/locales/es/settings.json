@@ -2,6 +2,7 @@
   "title": "Ajustes",
   "search_placeholder": "Buscar ajustes…",
   "no_results": "Ningún ajuste coincide con «{query}»",
+  "back_to_app": "Volver a la app",
   "group.personal": "Personal",
   "group.work": "Trabajo",
   "group.system": "Sistema",

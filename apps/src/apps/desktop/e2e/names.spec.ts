@@ -21,8 +21,8 @@ test('in French the Extensions group holds an item named Plugins', async ({ page
   await expect(page.getByTestId('nav-extensions')).toHaveText('Extensions')
   await expect(page.getByTestId('nav-plugins')).toHaveText('Plugins')
   await expect(title(page, 'plugins')).toHaveText('Plugins')
-  await open(page, 'fr', 'settings')
   await expect(page.locator('[data-tour="settings"]')).toContainText('Réglages')
+  await open(page, 'fr', 'settings')
   await expect(title(page, 'settings')).toHaveText('Réglages')
 })
 
