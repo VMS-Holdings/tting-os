@@ -542,3 +542,80 @@ async fn layers_write_okf_valid_vault_files() {
     let again = run_stage(&env, "layers").await.unwrap();
     assert!(again.counts.is_empty(), "{:?}", again.counts);
 }
+
+#[tokio::test]
+async fn issues_the_user_skips_give_no_knowledge() {
+    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let store = db.store.clone();
+    let ws = tempfile::tempdir().unwrap();
+    let model = Arc::new(FakeModel::default());
+    let app = Arc::new(FakeApp::default());
+    let mut env = env_for(&store, ws.path(), model, app.clone());
+    env.config.knowledge.skip_issues = vec![" ".into(), "Atlas".into()];
+    let save = |kind: &str, id: &str, title: &str, meta: Value| {
+        items::upsert_item(
+            &store,
+            NewItem {
+                kind: kind.into(),
+                title: Some(title.into()),
+                body: Some("배포는 목요일".into()),
+                source: "linear".into(),
+                source_id: id.into(),
+                url: Some(format!("https://example.com/{id}")),
+                meta,
+                ..Default::default()
+            },
+        )
+    };
+    let seen = || json!({"summary": "요약"});
+    save("issue", "title", "atlas 창을 고친다", seen())
+        .await
+        .unwrap();
+    save(
+        "issue",
+        "repo",
+        "창을 고친다",
+        json!({"summary": "요약", "repo": "acme/atlas-app"}),
+    )
+    .await
+    .unwrap();
+    let linked = save("issue", "project", "창을 고친다", seen())
+        .await
+        .unwrap();
+    let project = save("project", "p1", "Atlas 출시", json!({}))
+        .await
+        .unwrap();
+    items::add_link(
+        &store,
+        &linked.item.id,
+        &project.item.id,
+        "part_of",
+        "collect",
+        None,
+    )
+    .await
+    .unwrap();
+    save("issue", "other", "알림을 보낸다", seen())
+        .await
+        .unwrap();
+    save("doc", "meeting", "Atlas 회의록", seen())
+        .await
+        .unwrap();
+
+    let r = run_stage(&env, "knowledge").await.unwrap();
+    assert_eq!((r.counts["skipped"], r.counts["checked"]), (3, 2));
+    let mut from: Vec<String> = app
+        .sent
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|s| s["source_url"].as_str().unwrap().to_string())
+        .collect();
+    from.sort();
+    assert_eq!(
+        from,
+        ["https://example.com/meeting", "https://example.com/other"]
+    );
+    let again = run_stage(&env, "knowledge").await.unwrap();
+    assert_eq!((again.calls, again.counts.get("skipped")), (0, None));
+}

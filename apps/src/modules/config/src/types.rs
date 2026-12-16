@@ -286,7 +286,7 @@ impl Models {
     }
 }
 
-/// `knowledge:` 섹션: 검색 재정렬 · 벡터 · 기간 요약 · 커뮤니티.
+/// `knowledge:` 섹션: 검색 재정렬 · 벡터 · 기간 요약 · 커뮤니티 · 지식을 뽑지 않을 이슈.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct KnowledgeSettings {
@@ -294,6 +294,24 @@ pub struct KnowledgeSettings {
     pub vector: VectorSettings,
     pub rollup: RollupSettings,
     pub community: CommunitySettings,
+    /// 제목 · 프로젝트 · 저장소 이름에 이 말이 든 이슈에서는 지식을 뽑지 않는다
+    pub skip_issues: Vec<String>,
+}
+
+impl KnowledgeSettings {
+    /// `names` 가운데 하나라도 빼기로 한 말을 담고 있는가. 대소문자는 가리지 않는다.
+    pub fn skips_issue<'a>(&self, names: impl IntoIterator<Item = &'a str>) -> bool {
+        let words: Vec<String> = self
+            .skip_issues
+            .iter()
+            .map(|w| w.trim().to_lowercase())
+            .filter(|w| !w.is_empty())
+            .collect();
+        names.into_iter().any(|n| {
+            let n = n.to_lowercase();
+            words.iter().any(|w| n.contains(w))
+        })
+    }
 }
 
 /// 판정 모델 listwise 재정렬.

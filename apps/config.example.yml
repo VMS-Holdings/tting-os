@@ -62,4 +62,6 @@ notifications:                  # 종류마다 앱 알림(종 목록 · 토스�
 
 shortcuts: {}                   # { quick_chat: Alt+Space } 빠른 대화를 여는 전역 단축키. "" 이면 끔. Settings → 일반
 
+knowledge: {}                   # { skip_issues: [atlas] } 제목 · 프로젝트 · 저장소 이름에 이 말이 든 이슈에서는 지식을 뽑지 않는다. Settings → Vault
+
 outputs: { enabled: false }

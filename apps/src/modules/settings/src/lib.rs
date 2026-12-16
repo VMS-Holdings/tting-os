@@ -45,6 +45,7 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("notifications.quiet.from", Kind::Time, false),
     Editable::new("notifications.quiet.to", Kind::Time, false),
     Editable::new("shortcuts.quick_chat", Kind::Shortcut, false),
+    Editable::new("knowledge.skip_issues", Kind::Words, false),
 ];
 
 /// 화면이 넣고 지울 수 있는 비밀 이름. 플러그인 · 계정 비밀은 그 모듈이 따로 다룬다.
@@ -65,6 +66,8 @@ pub enum Kind {
     Time,
     /// `Alt+Space`. 빈 글은 끔
     Shortcut,
+    /// 말 목록. 앞뒤 빈칸과 겹친 말은 뺀다
+    Words,
     OneOf(&'static [&'static str]),
 }
 
@@ -253,6 +256,7 @@ async fn get(ctx: &Ctx) -> AppResult<Value> {
             "quick_chat": c.quick_chat_shortcut(),
             "quick_chat_default": tting_os_platform::QUICK_CHAT_SHORTCUT,
         },
+        "knowledge": { "skip_issues": c.knowledge.skip_issues },
         "secrets": secrets,
         "keyring_available": keyring_ok,
         "version": tting_os_base::VERSION,
@@ -323,6 +327,17 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
                 tting_os_config::normalize_shortcut(s).ok_or_else(bad)?
             };
             Ok(serde_yaml::Value::String(keys))
+        }
+        Kind::Words => {
+            let mut words: Vec<String> = Vec::new();
+            for v in value.as_array().ok_or_else(bad)? {
+                let w = v.as_str().map(str::trim).ok_or_else(bad)?;
+                let dup = words.iter().any(|x| x.to_lowercase() == w.to_lowercase());
+                if !w.is_empty() && !dup {
+                    words.push(w.to_string());
+                }
+            }
+            Ok(words.into())
         }
         Kind::Port => {
             let n = value
@@ -556,6 +571,26 @@ mod tests {
         }
         let v = r.call("settings.get", json!({})).await.unwrap();
         assert_eq!(v["shortcuts"]["quick_chat"], "");
+    }
+
+    #[tokio::test]
+    async fn issues_to_skip() {
+        let (_d, c) = ctx();
+        let r = rpc(c.clone());
+        let set = |v: Value| json!({ "path": "knowledge.skip_issues", "value": v });
+        r.call(
+            "settings.set",
+            set(json!([" Atlas ", "atlas", "", "봄 행사"])),
+        )
+        .await
+        .unwrap();
+        let v = r.call("settings.get", json!({})).await.unwrap();
+        assert_eq!(v["knowledge"]["skip_issues"], json!(["Atlas", "봄 행사"]));
+        for bad in [json!("atlas"), json!([1])] {
+            assert!(r.call("settings.set", set(bad)).await.is_err());
+        }
+        r.call("settings.set", set(json!([]))).await.unwrap();
+        assert!(c.config().knowledge.skip_issues.is_empty());
     }
 
     #[tokio::test]

@@ -273,5 +273,10 @@
   "general.quick_chat_failed": "Impossible d’attribuer {keys}. Une autre application l’utilise peut-être ; choisissez un autre raccourci.",
   "general.quick_chat_change": "Changer le raccourci de la discussion rapide",
   "general.quick_chat_press": "Appuyez sur le nouveau raccourci",
-  "general.quick_chat_shared": "Sur macOS, si une autre application utilise le même raccourci, les deux s’ouvrent. Changez-le ici ou désactivez-le."
+  "general.quick_chat_shared": "Sur macOS, si une autre application utilise le même raccourci, les deux s’ouvrent. Changez-le ici ou désactivez-le.",
+  "general.quick_chat_change_button": "Modifier",
+  "skip_issues": "Tickets à ignorer",
+  "skip_issues_hint": "Aucune connaissance n’est tirée d’un ticket dont le titre, le projet ou le dépôt contient l’un de ces mots. Les comptes rendus et les autres tickets restent lus.",
+  "skip_issues_placeholder": "Nom de projet ou mot",
+  "skip_issues_remove": "Ne plus ignorer {word}"
 }

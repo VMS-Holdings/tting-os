@@ -273,5 +273,10 @@
   "general.quick_chat_failed": "{keys} 를 걸지 못했습니다. 다른 앱이 쓰고 있을 수 있으니 다른 단축키로 바꿔 주세요.",
   "general.quick_chat_change": "빠른 대화 단축키 바꾸기",
   "general.quick_chat_press": "새 단축키를 누르세요",
-  "general.quick_chat_shared": "macOS 에서는 같은 단축키를 쓰는 앱이 있으면 둘 다 열립니다. 여기서 바꾸거나 끄세요."
+  "general.quick_chat_shared": "macOS 에서는 같은 단축키를 쓰는 앱이 있으면 둘 다 열립니다. 여기서 바꾸거나 끄세요.",
+  "general.quick_chat_change_button": "바꾸기",
+  "skip_issues": "지식을 뽑지 않을 이슈",
+  "skip_issues_hint": "제목이나 프로젝트 · 저장소 이름에 이 말이 든 이슈에서는 지식을 뽑지 않습니다. 회의록과 다른 이슈에서는 계속 뽑습니다.",
+  "skip_issues_placeholder": "프로젝트 이름이나 낱말",
+  "skip_issues_remove": "{word} 빼기 취소"
 }

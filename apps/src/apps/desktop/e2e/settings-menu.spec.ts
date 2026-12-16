@@ -93,3 +93,15 @@ test('no heading tab is picked or left focused in Settings and Help', async ({ p
   await task.click()
   await expect(task).toBeChecked()
 })
+
+test('Vaults says which issues give no knowledge, one word at a time', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=vaults`)
+  const row = page.getByTestId('skip-issues')
+  await expect(row.getByRole('listitem')).toHaveText(['atlas'])
+  await row.getByRole('textbox', { name: 'Issues to skip' }).fill('billing')
+  await page.keyboard.press('Enter')
+  await expect(row.getByRole('listitem')).toHaveText(['atlas', 'billing'])
+  await expect(row.getByRole('textbox')).toHaveValue('')
+  await row.getByRole('button', { name: 'Stop skipping atlas' }).click()
+  await expect(row.getByRole('listitem')).toHaveText(['billing'])
+})

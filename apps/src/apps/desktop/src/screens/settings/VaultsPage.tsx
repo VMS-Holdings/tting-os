@@ -18,13 +18,14 @@ import {
   SkeletonList,
   toast,
 } from '@tting-os/ui'
-import { Archive, FolderOpen, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
+import { Archive, FolderOpen, MoreHorizontal, Plus, RefreshCw, X } from 'lucide-react'
 import * as React from 'react'
 import { revealPath } from '../../api'
 import type { Vault } from '../../api-types'
 import { useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
+import { useSetter } from './useSettings'
 
 const NAME_EXAMPLE = 'work'
 
@@ -108,6 +109,9 @@ export function VaultsPage() {
           ))
         )}
       </SettingsSection>
+      <SettingsSection>
+        <SkipIssuesRow />
+      </SettingsSection>
       {edit ? <VaultDialog initial={edit} onClose={() => setEdit(null)} onSaved={vaults.reload} /> : null}
       <AlertDialog
         open={!!del}
@@ -120,6 +124,49 @@ export function VaultsPage() {
         onConfirm={() => del && void act('vault.delete', { name: del.name }).then(vaults.reload)}
       />
     </SettingsPage>
+  )
+}
+
+/** 지식을 뽑지 않을 이슈: 제목 · 프로젝트 · 저장소 이름에 든 말로 고른다 */
+function SkipIssuesRow() {
+  const t = useT()
+  const { data, busy, set } = useSetter()
+  const [word, setWord] = React.useState('')
+  const words = data?.knowledge.skip_issues ?? []
+  const save = (next: string[]) => set('knowledge.skip_issues', next)
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (word.trim() && (await save([...words, word]))) setWord('')
+  }
+  return (
+    <SettingsRow
+      data-testid="skip-issues"
+      htmlFor="skip-issue"
+      label={t('settings.skip_issues')}
+      hint={t('settings.skip_issues_hint')}
+      below={
+        <div className="flex flex-col gap-2">
+          {words.length ? (
+            <ul className="flex flex-wrap gap-1.5">
+              {words.map((w) => (
+                <li key={w} className="flex h-7 min-w-0 items-center gap-0.5 rounded-sm border border-line pl-2.5 text-meta text-ink">
+                  <span className="truncate">{w}</span>
+                  <IconButton size="sm" disabled={busy} label={t('settings.skip_issues_remove', { word: w })} onClick={() => void save(words.filter((x) => x !== w))}>
+                    <X />
+                  </IconButton>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <form onSubmit={(e) => void add(e)} className="flex items-center gap-2">
+            <Input id="skip-issue" value={word} onChange={(e) => setWord(e.target.value)} placeholder={t('settings.skip_issues_placeholder')} />
+            <Button type="submit" disabled={busy || !word.trim()}>
+              {t('common.add')}
+            </Button>
+          </form>
+        </div>
+      }
+    />
   )
 }
 

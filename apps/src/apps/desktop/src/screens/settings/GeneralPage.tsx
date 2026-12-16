@@ -91,9 +91,14 @@ function QuickChatRow({ data, busy, set }: { data: SettingsView; busy: boolean; 
       below={failed && !listening ? <ErrorLine>{t('settings.general.quick_chat_failed', { keys: keys.join(' ') })}</ErrorLine> : undefined}
     >
       {value ? (
-        <Button size="sm" variant="secondary" disabled={busy} aria-label={t('settings.general.quick_chat_change')} onClick={() => setListening((l) => !l)}>
-          {listening ? t('settings.general.quick_chat_press') : keys.map((k) => <Kbd key={k}>{k}</Kbd>)}
-        </Button>
+        <>
+          <span data-testid="quick-chat-keys" className="flex items-center gap-1 text-meta text-ink">
+            {listening ? t('settings.general.quick_chat_press') : keys.map((k) => <Kbd key={k}>{k}</Kbd>)}
+          </span>
+          <Button size="sm" variant="secondary" disabled={busy} aria-label={listening ? undefined : t('settings.general.quick_chat_change')} onClick={() => setListening((l) => !l)}>
+            {t(listening ? 'common.cancel' : 'settings.general.quick_chat_change_button')}
+          </Button>
+        </>
       ) : null}
       <Switch id="quick-chat" checked={!!value} disabled={busy} onCheckedChange={(v) => void set(QUICK_CHAT, v ? preset : '')} />
     </SettingsRow>

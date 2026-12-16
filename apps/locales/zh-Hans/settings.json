@@ -273,5 +273,10 @@
   "general.quick_chat_failed": "无法设置 {keys}。可能有其他应用正在使用，请换一个快捷键。",
   "general.quick_chat_change": "更改快速聊天快捷键",
   "general.quick_chat_press": "请按下新的快捷键",
-  "general.quick_chat_shared": "在 macOS 上，如果其他应用使用相同的快捷键，两个都会打开。请在这里更改或关闭。"
+  "general.quick_chat_shared": "在 macOS 上，如果其他应用使用相同的快捷键，两个都会打开。请在这里更改或关闭。",
+  "general.quick_chat_change_button": "更改",
+  "skip_issues": "不提取知识的事项",
+  "skip_issues_hint": "标题、项目名或仓库名包含这些词的事项不会被提取知识。会议记录和其他事项仍会提取。",
+  "skip_issues_placeholder": "项目名或词语",
+  "skip_issues_remove": "不再跳过 {word}"
 }
