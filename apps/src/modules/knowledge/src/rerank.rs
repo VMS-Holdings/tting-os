@@ -11,14 +11,6 @@ use crate::memory::Judge;
 
 pub const SKILL: &str = "knowledge/knowledge-rerank";
 
-pub fn schema() -> Value {
-    json!({
-        "type": "object",
-        "properties": {"order": {"type": "array", "items": {"type": "integer"}}},
-        "required": ["order"]
-    })
-}
-
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct RerankInfo {
     pub applied: bool,
@@ -57,7 +49,8 @@ pub async fn rerank(
         return (items, RerankInfo::default());
     }
     let inp = input(q, &items, top_k);
-    let res = tokio::time::timeout(timeout, judge.judge(system, &inp, &schema())).await;
+    let res =
+        tokio::time::timeout(timeout, judge.judge(system, &inp, &crate::schema::RERANK)).await;
     let ms = start.elapsed().as_millis();
     let order: Result<Vec<usize>, String> = match res {
         Err(_) => Err("timeout".into()),

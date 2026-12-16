@@ -51,11 +51,11 @@ pub(crate) async fn get(c: &Connect, a: &Value) -> AppResult<ToolOutput> {
         .then(|| items.first().map(|m| m["seq"].clone()))
         .flatten();
     let summary = format!(
-        "{} · 메시지 {}개{}",
+        "{} · {} messages{}",
         room["title"].as_str().unwrap_or(session),
         items.len(),
         if room["busy"] == true {
-            " · 응답 중"
+            " · replying"
         } else {
             ""
         }
@@ -85,7 +85,7 @@ pub(crate) async fn send(c: &Connect, a: &Value) -> AppResult<ToolOutput> {
         .await?;
     if !wait {
         return Ok(ToolOutput::new(
-            "보냈습니다 (기다리지 않음)",
+            "Sent (not waiting for the reply)",
             json!({"session": session, "state": "sent"}),
         ));
     }
@@ -109,14 +109,15 @@ pub(crate) async fn send(c: &Connect, a: &Value) -> AppResult<ToolOutput> {
             reply
         }
         Turn::Approval => {
-            "승인을 기다립니다. list_approvals 로 보고 answer_approval 로 답하세요".into()
+            "Waiting for an approval. Read it with list_approvals and answer with answer_approval"
+                .into()
         }
         Turn::Failed(m) => {
             out["error"] = json!(m);
-            format!("대화가 멈췄습니다: {m}")
+            format!("The chat stopped: {m}")
         }
         Turn::TimedOut => {
-            format!("{secs}초 안에 답이 끝나지 않았습니다. 나중에 get_chat 으로 읽으세요")
+            format!("The reply did not finish within {secs}s. Read it later with get_chat")
         }
     };
     Ok(ToolOutput::new(summary, out))
@@ -129,7 +130,7 @@ async fn wait_turn(rx: &mut Receiver<ServerEvent>, session: &str, limit: Duratio
         let ev = match tokio::time::timeout_at(deadline, rx.recv()).await {
             Err(_) => return Turn::TimedOut,
             Ok(Err(RecvError::Lagged(_))) => continue,
-            Ok(Err(RecvError::Closed)) => return Turn::Failed("이벤트가 끊겼습니다".into()),
+            Ok(Err(RecvError::Closed)) => return Turn::Failed("the event stream closed".into()),
             Ok(Ok(ev)) => ev,
         };
         let d = &ev.data;
@@ -147,7 +148,7 @@ async fn wait_turn(rx: &mut Receiver<ServerEvent>, session: &str, limit: Duratio
             "error" => {
                 return Turn::Failed(d["message"].as_str().unwrap_or_default().to_string());
             }
-            "closed" => return Turn::Failed("엔진 프로세스가 끝났습니다".into()),
+            "closed" => return Turn::Failed("the engine process exited".into()),
             _ => {}
         }
     }
@@ -201,7 +202,7 @@ pub(crate) async fn approvals(c: &Connect, session: Option<&str>) -> AppResult<T
         }
     };
     Ok(ToolOutput::new(
-        format!("승인 요청 {}건", items.len()),
+        format!("{} approval requests", items.len()),
         json!({"items": items}),
     ))
 }

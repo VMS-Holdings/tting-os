@@ -25,17 +25,6 @@ fn detect(nodes: &[String], edges: &[Edge], min_size: usize) -> Vec<Community> {
     GraphView::new(nodes.to_vec(), edges.to_vec()).communities(min_size)
 }
 
-pub fn schema() -> Value {
-    json!({
-        "type": "object",
-        "properties": {
-            "label": {"type": "string", "description": "short community name"},
-            "summary": {"type": "string", "description": "2-3 sentence summary"}
-        },
-        "required": ["label", "summary"]
-    })
-}
-
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct CommunityReport {
     pub communities: usize,
@@ -137,7 +126,7 @@ pub async fn run(
                 &tting_os_scrub::scrub(
                     &json!({"members": input, "size": members.len()}).to_string(),
                 ),
-                &schema(),
+                &crate::schema::COMMUNITY,
             )
             .await
         {

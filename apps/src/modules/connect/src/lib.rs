@@ -66,16 +66,16 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
                 arg("q", string()),
                 limit_arg(),
             ],
-            |v| format!("할 일 {}건", count(v)),
+            |v| format!("{} tasks", count(v)),
         ),
         ("get_task", "app.item", vec![task()], |v| {
             let live = v["live_runs"].as_array().map_or(0, Vec::len);
-            format!("{} · 살아 있는 Run {live}개", item_line(&v["item"]))
+            format!("{} · {live} live runs", item_line(&v["item"]))
         }),
         ("get_today", "app.today", vec![], |v| {
             let s = &v["summary"];
             format!(
-                "요청 {} · 확인 {} · 기다림 {}",
+                "Requests {} · Check {} · Waiting {}",
                 s["requests"], s["check"], s["waiting"]
             )
         }),
@@ -90,7 +90,7 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
                 arg("due", string()),
                 arg("tags", array_of(string())),
             ],
-            |v| format!("만듦: {}", item_line(v)),
+            |v| format!("Created: {}", item_line(v)),
         ),
         (
             "update_task",
@@ -103,13 +103,13 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
                 arg("due", string()),
                 arg("tags", array_of(string())),
             ],
-            |v| format!("고침: {}", item_line(v)),
+            |v| format!("Updated: {}", item_line(v)),
         ),
         (
             "move_task",
             "app.move",
             vec![task(), req("status", statuses())],
-            |v| format!("옮김: {}", item_line(v)),
+            |v| format!("Moved: {}", item_line(v)),
         ),
         (
             "decide_task",
@@ -120,7 +120,7 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
                 arg("until", string()),
                 arg("reason", string()),
             ],
-            |v| format!("결정: {}", item_line(&v["item"])),
+            |v| format!("Decided: {}", item_line(&v["item"])),
         ),
         (
             "report_task",
@@ -132,7 +132,7 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
             ],
             |v| {
                 let n = v["outputs"].as_array().map_or(0, Vec::len);
-                format!("보고: {} · 외부 출력 {n}건", item_line(&v["item"]))
+                format!("Reported: {} · {n} outputs queued", item_line(&v["item"]))
             },
         ),
         (
@@ -152,7 +152,7 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
                             .collect()
                     })
                     .unwrap_or_default();
-                format!("검색: {}", counts.join(" · "))
+                format!("Search: {}", counts.join(" · "))
             },
         ),
         (
@@ -164,7 +164,7 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
                 arg("kind", enumeration(&ROOM_KINDS)),
                 limit_arg(),
             ],
-            |v| format!("대화방 {}개", count(v)),
+            |v| format!("{} chats", count(v)),
         ),
         (
             "create_chat",
@@ -176,7 +176,7 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
             ],
             |v| {
                 format!(
-                    "대화방 {} (모델 {})",
+                    "Chat {} (model {})",
                     v["id"].as_str().unwrap_or_default(),
                     v["model"].as_str().unwrap_or("-")
                 )
@@ -184,9 +184,9 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
         ),
         ("stop_chat", "chat.stop", vec![session()], |v| {
             if v["stopped"] == true {
-                "응답을 멈췄습니다".into()
+                "Stopped the reply".into()
             } else {
-                "돌고 있는 응답이 없습니다".into()
+                "No reply is running".into()
             }
         }),
         (
@@ -197,13 +197,13 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
                 req("request_id", string()),
                 req("allow", boolean()),
             ],
-            |_| "승인 요청에 답했습니다".into(),
+            |_| "Answered the approval request".into(),
         ),
         (
             "list_runs",
             "runs.list",
             vec![arg("task", string()), arg("state", string()), limit_arg()],
-            |v| format!("Run {}개", count(v)),
+            |v| format!("{} runs", count(v)),
         ),
         (
             "start_run",
@@ -274,7 +274,7 @@ pub fn tools(ctx: Arc<Ctx>, rpc: Arc<Rpc>, reg: &mut ToolRegistry) -> AppResult<
             "system_models": m.system(),
         });
         Ok(ToolOutput::new(
-            format!("대화 모델 {}개 · 기본 {}", m.chat.len(), m.conversation),
+            format!("{} chat models · default {}", m.chat.len(), m.conversation),
             v,
         ))
     })?;

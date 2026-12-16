@@ -63,7 +63,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let a: CreateArgs = args(a)?;
             let out = crate::create(&Env::of(&c), a).await?;
             after_write(&c);
-            Ok(ToolOutput::new(format!("created {}", out.href), out))
+            Ok(ToolOutput::new(format!("Created {}", out.href), out))
         },
     )?;
     let mut update = vec![
@@ -81,7 +81,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let a: UpdateArgs = args(a)?;
             let out = crate::update(&Env::of(&c), a).await?;
             after_write(&c);
-            Ok(ToolOutput::new(format!("updated {}", out.href), out))
+            Ok(ToolOutput::new(format!("Updated {}", out.href), out))
         },
     )?;
     reg.define_with(
@@ -99,7 +99,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             crate::delete(&Env::of(&c), a).await?;
             after_write(&c);
             Ok(ToolOutput::new(
-                format!("deleted {href}"),
+                format!("Deleted {href}"),
                 json!({"ok": true, "href": href}),
             ))
         },

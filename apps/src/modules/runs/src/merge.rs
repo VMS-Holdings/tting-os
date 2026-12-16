@@ -81,14 +81,13 @@ async fn summarise(ctx: Arc<Ctx>, merged_id: String, title: String, text: String
             return;
         }
     };
-    let schema = json!({"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"]});
     let model = ctx.config().models.judge.clone();
     let lang = ctx.lang();
     let r = tting_os_model::run_json(tting_os_model::ModelCall {
         model: &model,
         system: &system,
         input: &tting_os_scrub::scrub(&text),
-        schema: &schema,
+        schema: &crate::schema::MERGE_SUMMARY,
         timeout: Duration::from_secs(180),
         language: &lang,
     })

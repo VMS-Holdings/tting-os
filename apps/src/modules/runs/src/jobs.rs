@@ -525,12 +525,11 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
     let system = rules(ctx, job)?;
     if engine_of_model(&model) == Engine::Agy {
         // agy 는 도구를 끄고 글 하나만 받는다
-        let schema = json!({"type": "object", "properties": {"result": {"type": "string"}}, "required": ["result"]});
         let out = tting_os_model::run_json(tting_os_model::ModelCall {
             model: &model,
             system: &system,
             input: &job.prompt,
-            schema: &schema,
+            schema: &crate::schema::JOB_RESULT,
             timeout: RUN_TIMEOUT,
             language: "",
         })

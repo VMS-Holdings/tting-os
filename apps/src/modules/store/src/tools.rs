@@ -49,7 +49,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             )
             .await?;
             Ok(ToolOutput::new(
-                format!("`{q}` 원문 {}건", rows.len()),
+                format!("{} source items for `{q}`", rows.len()),
                 json!({"items": query::briefs(&rows)}),
             ))
         },
@@ -75,7 +75,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let thread = items::thread_messages(store, &tk, 30).await?;
             let refs = ops::link_refs_of(store, &it.id).await?;
             let sum = format!(
-                "{} [{}] 링크 {} · 스레드 {}",
+                "{} [{}] · {} links · {} thread messages",
                 title(&it),
                 it.kind,
                 links.len(),
@@ -130,7 +130,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 .await?;
                 let next = rows.last().map(|r| r.seq).unwrap_or(after);
                 return Ok(ToolOutput::new(
-                    format!("활동 {}건 (다음 커서 {next})", rows.len()),
+                    format!("{} activities (next cursor {next})", rows.len()),
                     json!({"items": rows, "next": next}),
                 ));
             }
@@ -155,7 +155,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             )
             .await?;
             Ok(ToolOutput::new(
-                format!("활동 {}건", rows.len()),
+                format!("{} activities", rows.len()),
                 json!({"items": rows}),
             ))
         },
@@ -180,7 +180,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let rows = items::open_asks(store, person.as_deref(), list_limit(&a)).await?;
             let out: Vec<Value> = rows.iter().map(|i| json!({"ask": i.brief(), "thread_key": i.meta.get("thread_key"), "requester": i.meta.get("requester"), "assignee": i.meta.get("assignee"), "origin": i.meta.get("origin"), "due": i.due})).collect();
             Ok(ToolOutput::new(
-                format!("열린 요청 {}건", rows.len()),
+                format!("{} open asks", rows.len()),
                 json!({"items": out}),
             ))
         },
@@ -206,7 +206,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 .into_iter()
                 .find(|w| tk == format!("slack:{}:{}", w.channel_id, w.thread_ts));
             Ok(ToolOutput::new(
-                format!("스레드 {tk} 글 {}건", msgs.len()),
+                format!("Thread {tk}: {} messages", msgs.len()),
                 json!({"thread_key": tk, "messages": query::briefs(&msgs), "open_ask": ask.map(|i| i.brief()), "watch": watched}),
             ))
         },
@@ -226,7 +226,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 out.push(json!({"id": p.id, "name": p.title, "handle": p.meta.get("handle"), "me": p.meta.get("me"), "identities": ids}));
             }
             Ok(ToolOutput::new(
-                format!("사람 {}명", out.len()),
+                format!("{} people", out.len()),
                 json!({"items": out}),
             ))
         },
@@ -254,7 +254,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 .collect();
             Ok(ToolOutput::new(
                 format!(
-                    "{} — 원문 {} · 활동 {} · 열린 요청 {}",
+                    "{} — {} source items · {} activities · {} open asks",
                     title(&p),
                     related.len(),
                     acts.len(),
@@ -274,7 +274,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let rows =
                 query::list_with_children(c.memory_sqlite()?, "topic", list_limit(&a)).await?;
             Ok(ToolOutput::new(
-                format!("주제 {}개", rows.len()),
+                format!("{} topics", rows.len()),
                 json!({"items": rows}),
             ))
         },
@@ -296,7 +296,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             };
             let members = items::topic_items(store, &t.id, list_limit(&a)).await?;
             Ok(ToolOutput::new(
-                format!("{} — 원문 {}건", title(&t), members.len()),
+                format!("{} — {} source items", title(&t), members.len()),
                 json!({"topic": t.brief(), "summary": t.meta.get("summary"), "claims": t.meta.get("claims"), "grounded_at": t.meta.get("grounded_at"), "items": query::briefs(&members)}),
             ))
         },
@@ -311,7 +311,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let rows =
                 query::list_with_children(c.memory_sqlite()?, "project", list_limit(&a)).await?;
             Ok(ToolOutput::new(
-                format!("프로젝트 {}개", rows.len()),
+                format!("{} projects", rows.len()),
                 json!({"items": rows}),
             ))
         },
@@ -334,7 +334,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             )
             .await?;
             Ok(ToolOutput::new(
-                format!("{ch} 글 {}건", rows.len()),
+                format!("{ch}: {} messages", rows.len()),
                 json!({"items": query::briefs(&rows)}),
             ))
         },
@@ -364,7 +364,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             )
             .await?;
             Ok(ToolOutput::new(
-                format!("최근 {hours}시간 바뀐 원문 {}건", rows.len()),
+                format!("{} source items changed in the last {hours}h", rows.len()),
                 json!({"since": since, "items": query::briefs(&rows)}),
             ))
         },
@@ -395,7 +395,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 .collect();
             Ok(ToolOutput::new(
                 format!(
-                    "{day} — 원문 {}건 · 요약 파일 {}개",
+                    "{day} — {} source items · {} summary files",
                     rows.len(),
                     files.len()
                 ),
@@ -416,7 +416,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 .unwrap_or(true);
             let rows = ops::watched_threads(c.memory_sqlite()?, active, list_limit(&a)).await?;
             Ok(ToolOutput::new(
-                format!("감시 스레드 {}개", rows.len()),
+                format!("{} watched threads", rows.len()),
                 json!({"items": rows}),
             ))
         },
@@ -431,7 +431,10 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             let snap = ops::status_snapshot(c.memory_sqlite()?).await?;
             let n = snap["subscriptions"].as_array().map(Vec::len).unwrap_or(0);
             Ok(ToolOutput::new(
-                format!("구독 {n}개 · 보강 대기 {}", snap["enrich_pending"]),
+                format!(
+                    "{n} subscriptions · {} waiting for enrichment",
+                    snap["enrich_pending"]
+                ),
                 snap,
             ))
         },
@@ -447,7 +450,7 @@ pub fn memory_tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 ops::list_subscriptions(c.memory_sqlite()?, str_arg(&a, "source"), list_limit(&a))
                     .await?;
             Ok(ToolOutput::new(
-                format!("구독 {}개", rows.len()),
+                format!("{} subscriptions", rows.len()),
                 json!({"items": rows}),
             ))
         },

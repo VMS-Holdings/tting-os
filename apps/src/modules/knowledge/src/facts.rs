@@ -12,40 +12,9 @@ use tting_os_index::Indexes;
 
 use crate::memory::{Judge, RememberArgs, remember};
 use crate::ontology::TBox;
+use crate::schema::{self, MAX_FACTS};
 
-const MAX_FACTS: usize = 20;
 const MAX_INPUT_CHARS: usize = 8000;
-
-fn extract_schema(tbox: &TBox) -> Value {
-    let types: Vec<&String> = tbox.class_order.iter().collect();
-    json!({
-        "type": "object",
-        "properties": {
-            "statements": {
-                "type": "array",
-                "maxItems": MAX_FACTS,
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "quote": {"type": "string"},
-                        "reasoning": {"type": "string"},
-                        "type": {"type": "string", "enum": types},
-                        "title": {"type": "string"},
-                        "body": {"type": "string"},
-                        "fact_key": {"type": "string"},
-                        "value": {"type": "string"},
-                        "topic": {"type": "string"},
-                        "subject": {"type": "string"},
-                        "qualifiers": {"type": "object"},
-                        "phenomenon_at": {"type": "string"}
-                    },
-                    "required": ["quote", "reasoning", "type", "title"]
-                }
-            }
-        },
-        "required": ["statements"]
-    })
-}
 
 /// 모델 출력 → remember 인자 (≤ 20, 잘못된 fact_key 는 버린다).
 fn to_remember(
@@ -143,7 +112,7 @@ pub async fn extract_output_facts(
             rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
         })
         .await?;
-    let schema = extract_schema(tbox);
+    let schema = schema::extract(tbox);
     let mut n = 0;
     for (id, target, kind, payload, account, result) in rows {
         let vault = account
@@ -213,7 +182,7 @@ mod tests {
         assert_eq!(v[0].fact_key.as_deref(), Some("ai-tting:search.mode"));
         assert!(v[1].fact_key.is_none() && v[1].value.is_none());
         assert_eq!(
-            extract_schema(&tb)["properties"]["statements"]["maxItems"],
+            schema::extract(&tb)["properties"]["statements"]["maxItems"],
             20
         );
     }

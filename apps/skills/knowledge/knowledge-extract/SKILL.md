@@ -1,6 +1,6 @@
 ---
 name: knowledge-extract
-description: Judge model prompt that extracts confirmed knowledge candidates from sent outputs (Linear·Slack) and finished Runs (SPIRES/CodeKGC schema).
+description: Judge model prompt that extracts confirmed knowledge candidates from sent outputs (Linear·Slack) and finished Runs. `## schema` is the SPIRES/CodeKGC schema text filled from ontology/memory-schema.yaml.
 ---
 # Knowledge extraction
 
@@ -18,3 +18,31 @@ Schema:
 ```ts
 {{schema}}
 ```
+
+## schema
+// tting-os memory TBox v{{version}}
+type StatementType = {{types}};
+type Relation = {{relations}};
+interface ExtractedStatement {
+  quote: string;          // 1) verbatim quote from the source (first)
+  reasoning: string;      // 2) why this type and value
+  type: StatementType;    // 3) structured fields
+  title: string;          // one sentence
+  body?: string;
+  fact_key?: string;      // required for fact. /{{fact_key_pattern}}/
+  value?: string;         // required for fact
+  qualifiers?: { scope?: string; env?: string; repo?: string; applies_to?: string[] };
+  phenomenon_at?: string; // when it actually happened, ISO 8601 with TZ
+  relations?: { rel: Relation; to: string }[];
+}
+
+{{classes}}
+
+[EXCLUSION RULES] Do not extract the following (NOT_AN_ENTITY):
+{{exclusion_rules}}
+
+{{precedence}}
+
+## schema.precedence
+[PRECEDENCE]
+{{rules}}

@@ -2,8 +2,8 @@
 //!
 //! - 사용자 사본(`~/.tting/skills/...`)을 먼저 읽고, 파일·`## 키` 섹션이 없거나 슬롯이 깨졌으면
 //!   번들 원본으로 폴백한다.
-//! - MCP 도구 설명·인자 설명·응답 요약도 코드가 아니라 여기 `## <도구>` · `## <도구>.args.<인자>` ·
-//!   `## <도구>.answer` 섹션에 둔다.
+//! - MCP 도구 설명 · 인자 설명도 코드가 아니라 여기 `## <도구>` · `## <도구>.args.<인자>` 섹션에 둔다.
+//! - 모델이 돌려줄 JSON 형식은 여기 두지 않는다. 각 크레이트의 `schema.rs` 상수다.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -259,6 +259,17 @@ mod tests {
         let s = slots! { "ref" => "#A", "url" => None::<String> };
         assert_eq!(render_template(tpl, &s).unwrap(), "할 일 #A\n끝");
         assert!(render_template("{{nope}}", &s).is_err());
+    }
+
+    #[test]
+    fn bundled_skills_hold_no_answer_format() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let s = Skills::load(&dir, Path::new("/nonexistent"));
+        assert!(s.ids().count() > 40);
+        for (id, skill) in &s.code {
+            let bad = skill.sections.keys().find(|k| k.ends_with(".schema"));
+            assert_eq!(bad, None, "{id}");
+        }
     }
 
     #[test]

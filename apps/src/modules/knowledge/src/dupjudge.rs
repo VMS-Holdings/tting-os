@@ -11,26 +11,10 @@ use serde_json::{Value, json};
 
 use crate::cq1::{DupResult, Match, Verdict, WorkDraft};
 use crate::memory::Judge;
+use crate::schema::{DUPLICATE, DUPLICATE_RELATIONS};
 
 pub const SKILL: &str = "knowledge/knowledge-duplicate-judge";
 const MAX_CANDIDATES: usize = 4;
-const RELATIONS: [&str; 4] = ["duplicate", "follow_up", "subtask", "new"];
-
-pub fn schema() -> Value {
-    json!({
-        "type": "object",
-        "properties": {
-            "rounds": {"type": "array", "items": {"type": "object", "properties": {
-                "champion": {"type": "integer"}, "challenger": {"type": "integer"}, "winner": {"type": "integer"}, "why": {"type": "string"}
-            }, "required": ["champion", "challenger", "winner"]}},
-            "champion": {"type": "integer", "description": "final champion candidate i, or -1 if none"},
-            "relation": {"type": "string", "enum": RELATIONS},
-            "confidence": {"type": "number", "minimum": 0, "maximum": 1},
-            "reason": {"type": "string"}
-        },
-        "required": ["champion", "relation", "confidence", "reason"]
-    })
-}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct JudgedDup {
@@ -97,7 +81,7 @@ pub async fn tournament(
     }
     let cands: Vec<Match> = base.matches.iter().take(MAX_CANDIDATES).cloned().collect();
     let res =
-        tokio::time::timeout(timeout, judge.judge(system, &input(d, &cands), &schema())).await;
+        tokio::time::timeout(timeout, judge.judge(system, &input(d, &cands), &DUPLICATE)).await;
     let v = match res {
         Err(_) => {
             out.error = Some("timeout".into());
@@ -112,7 +96,7 @@ pub async fn tournament(
     let rel = v
         .get("relation")
         .and_then(Value::as_str)
-        .filter(|r| RELATIONS.contains(r))
+        .filter(|r| DUPLICATE_RELATIONS.contains(r))
         .unwrap_or("new")
         .to_string();
     let champ = v

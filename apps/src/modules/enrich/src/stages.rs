@@ -15,6 +15,7 @@ use tting_os_store::items::{self, Item, NewAsk};
 use tting_os_store::{ops, query};
 
 use crate::env::EnrichEnv;
+use crate::schema;
 
 /// 의미 1줄(`meta.summary`) 대상 = 저장되는 원문 전부 (원문 + 프로젝트). 마지막 `project` 만 원문이 아니다.
 pub const MEANING_KINDS: [&str; 7] = [
@@ -40,22 +41,6 @@ impl StageReport {
     pub(crate) fn bump(&mut self, k: &str, n: i64) {
         *self.counts.entry(k.into()).or_default() += n;
     }
-}
-
-fn obj(props: Value, required: &[&str]) -> Value {
-    json!({"type": "object", "properties": props, "required": required, "additionalProperties": false})
-}
-
-/// `{items:[{i, ...}]}` 스키마.
-fn items_schema(item_props: Value, required: &[&str]) -> Value {
-    let mut props = item_props;
-    props["i"] = json!({"type": "integer"});
-    let mut req = vec!["i"];
-    req.extend_from_slice(required);
-    obj(
-        json!({"items": {"type": "array", "items": obj(props, &req)}}),
-        &["items"],
-    )
 }
 
 /// 모델 한 번. 호출 수 · 비용은 `rep` 에 더한다.
@@ -161,18 +146,6 @@ fn parse_due(v: &Value) -> Option<NaiveDate> {
     str_arg(v, "due").and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
 }
 
-/// E1/E2 요약 + 요청 감지 스키마.
-pub fn summary_schema() -> Value {
-    items_schema(
-        json!({
-            "quote": {"type": "string"}, "reasoning": {"type": "string"}, "summary": {"type": "string"},
-            "is_ask": {"type": "boolean"}, "ask_title": {"type": "string"},
-            "assignee": {"type": ["string", "null"]}, "due": {"type": ["string", "null"]},
-        }),
-        &["quote", "reasoning", "summary", "is_ask"],
-    )
-}
-
 pub async fn e1_summary(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
     let pending = items::pending_enrich(&env.store, &MEANING_KINDS, limit).await?;
     let mut inputs = Vec::new();
@@ -187,7 +160,7 @@ pub async fn e1_summary(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> A
         "summary-ask",
         roster_ctx(env),
         inputs,
-        &summary_schema(),
+        &schema::SUMMARY,
     )
     .await?;
     for (gi, r) in res {
@@ -252,18 +225,6 @@ async fn save_ask_from(
     Ok(created)
 }
 
-/// E3 회의록 요지 스키마.
-pub fn digest_schema() -> Value {
-    items_schema(
-        json!({
-            "quote": {"type": "string"}, "reasoning": {"type": "string"}, "summary": {"type": "string"},
-            "decisions": {"type": "array", "items": {"type": "string"}},
-            "action_items": {"type": "array", "items": obj(json!({"owner": {"type": ["string","null"]}, "text": {"type": "string"}, "due": {"type": ["string","null"]}}), &["text"])},
-        }),
-        &["quote", "reasoning", "summary", "decisions", "action_items"],
-    )
-}
-
 pub async fn e3_digest(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
     let docs: Vec<Item> = items::pending_flag(&env.store, &["doc"], "meeting", "digest", limit)
         .await?
@@ -285,7 +246,7 @@ pub async fn e3_digest(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> Ap
         "meeting-digest",
         roster_ctx(env),
         inputs,
-        &digest_schema(),
+        &schema::DIGEST,
     )
     .await?;
     for (gi, r) in res {
@@ -302,22 +263,6 @@ pub async fn e3_digest(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> Ap
         rep.bump("digests", 1);
     }
     Ok(())
-}
-
-/// E4 결정·약속·사람 정보 → 앱 remember 스키마.
-pub fn knowledge_schema() -> Value {
-    let fact = obj(
-        json!({
-            "quote": {"type": "string"}, "reasoning": {"type": "string"},
-            "kind": {"type": "string", "enum": ["decision", "promise", "fact", "preference", "rule"]},
-            "text": {"type": "string"}, "subject": {"type": ["string", "null"]},
-        }),
-        &["quote", "reasoning", "kind", "text"],
-    );
-    items_schema(
-        json!({"facts": {"type": "array", "items": fact}}),
-        &["facts"],
-    )
 }
 
 /// 설정에서 지식을 뽑지 않기로 한 이슈인가 (제목 · 프로젝트 · 저장소 이름).
@@ -359,7 +304,7 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
         "knowledge-extract",
         roster_ctx(env),
         inputs,
-        &knowledge_schema(),
+        &schema::KNOWLEDGE,
     )
     .await?;
     let vault_of = |acc: Option<&str>| {
@@ -411,14 +356,6 @@ pub async fn e4_knowledge(env: &EnrichEnv, rep: &mut StageReport, limit: i64) ->
     Ok(())
 }
 
-/// 늦게 붙은 멘션 재추출 스키마.
-pub fn addressed_schema() -> Value {
-    items_schema(
-        json!({"quote": {"type": "string"}, "reasoning": {"type": "string"}, "is_ask": {"type": "boolean"}, "title": {"type": "string"}, "due": {"type": ["string","null"]}}),
-        &["quote", "reasoning", "is_ask"],
-    )
-}
-
 pub async fn late_mentions(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
     let list = items::with_meta_key(&env.store, "late_addressed", limit).await?;
     let mut inputs = Vec::new();
@@ -446,7 +383,7 @@ pub async fn late_mentions(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -
         "addressed-request",
         roster_ctx(env),
         inputs,
-        &addressed_schema(),
+        &schema::ADDRESSED,
     )
     .await?;
     for (gi, r) in &res {
@@ -461,14 +398,6 @@ pub async fn late_mentions(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -
     }
     rep.bump("rechecked", list.len() as i64);
     Ok(())
-}
-
-/// 열린 요청 스레드 재판정 (자동 닫기) 스키마.
-pub fn threads_schema() -> Value {
-    items_schema(
-        json!({"quote": {"type": "string"}, "reasoning": {"type": "string"}, "answered": {"type": "boolean"}}),
-        &["quote", "reasoning", "answered"],
-    )
 }
 
 pub async fn rejudge_threads(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
@@ -510,7 +439,7 @@ pub async fn rejudge_threads(env: &EnrichEnv, rep: &mut StageReport, limit: i64)
         "thread-rejudge",
         roster_ctx(env),
         inputs,
-        &threads_schema(),
+        &schema::THREADS,
     )
     .await?;
     let mut judged = vec![false; targets.len()];
@@ -536,18 +465,6 @@ pub async fn rejudge_threads(env: &EnrichEnv, rep: &mut StageReport, limit: i64)
     }
     rep.bump("judged", judged.iter().filter(|x| **x).count() as i64);
     Ok(())
-}
-
-/// E5/E6 하루 · 채널 요약 → Vault 스키마.
-pub fn day_schema() -> Value {
-    let line = obj(
-        json!({"quote": {"type": "string"}, "reasoning": {"type": "string"}, "text": {"type": "string"}, "refs": {"type": "array", "items": {"type": "integer"}}}),
-        &["quote", "reasoning", "text", "refs"],
-    );
-    obj(
-        json!({"lines": {"type": "array", "items": line}}),
-        &["lines"],
-    )
 }
 
 fn day_dir(env: &EnrichEnv, day: NaiveDate) -> Option<std::path::PathBuf> {
@@ -619,7 +536,7 @@ async fn write_digest(
             &env.config.models.batch,
             &system,
             &input,
-            &day_schema(),
+            &schema::DAY,
         )
         .await?;
         for l in v
@@ -716,25 +633,6 @@ pub async fn day_digest(env: &EnrichEnv, rep: &mut StageReport, day: NaiveDate) 
     Ok(())
 }
 
-/// E8 주제 요약 + 근거 검증 스키마.
-pub fn topic_schema() -> Value {
-    let claim = obj(
-        json!({"quote": {"type": "string"}, "text": {"type": "string"}, "ref": {"type": "integer"}}),
-        &["quote", "text", "ref"],
-    );
-    obj(
-        json!({"quote": {"type": "string"}, "reasoning": {"type": "string"}, "summary": {"type": "string"}, "claims": {"type": "array", "items": claim}}),
-        &["quote", "reasoning", "summary", "claims"],
-    )
-}
-
-pub fn grounding_schema() -> Value {
-    items_schema(
-        json!({"quote": {"type": "string"}, "reasoning": {"type": "string"}, "grounded": {"type": "boolean"}}),
-        &["quote", "reasoning", "grounded"],
-    )
-}
-
 pub async fn topics(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppResult<()> {
     for t in items::list_topics(&env.store, limit).await? {
         let members = items::topic_items(&env.store, &t.id, 40).await?;
@@ -763,7 +661,7 @@ pub async fn topics(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppRe
             &env.config.models.batch,
             &env.system("topic-summary")?,
             &input,
-            &topic_schema(),
+            &schema::TOPIC,
         )
         .await?;
         let claims: Vec<Value> = v
@@ -787,7 +685,7 @@ pub async fn topics(env: &EnrichEnv, rep: &mut StageReport, limit: i64) -> AppRe
             "grounding",
             json!({"topic": t.title}),
             g_inputs,
-            &grounding_schema(),
+            &schema::GROUNDING,
         )
         .await?;
         let mut kept = Vec::new();

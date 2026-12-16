@@ -523,18 +523,6 @@ struct NewCandidate {
     supersedes: Option<String>,
 }
 
-fn conflict_schema() -> Value {
-    json!({
-        "type": "object",
-        "properties": {
-            "verdict": {"type": "string", "enum": ["contradict", "supersede", "scoped_coexist", "unrelated"]},
-            "confidence": {"type": "number", "minimum": 0, "maximum": 1},
-            "reason": {"type": "string"}
-        },
-        "required": ["verdict", "confidence", "reason"]
-    })
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub struct Candidate {
     pub id: String,
@@ -753,7 +741,7 @@ pub async fn judge_pending(
             .judge(
                 system,
                 &tting_os_scrub::scrub(&input.to_string()),
-                &conflict_schema(),
+                &crate::schema::CONFLICT,
             )
             .await?;
         let verdict = out

@@ -214,10 +214,13 @@ pub async fn run_vault(
         } else if let Some((j, sys)) = judge {
             let input = json!({"period": key, "from": from.to_string(), "to": to.to_string(),
                 "items": members.iter().take(60).map(|m| json!({"type": m.typ, "title": m.title, "description": m.description})).collect::<Vec<_>>()});
-            let schema = json!({"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"]});
             rep.llm_calls += 1;
             match j
-                .judge(sys, &tting_os_scrub::scrub(&input.to_string()), &schema)
+                .judge(
+                    sys,
+                    &tting_os_scrub::scrub(&input.to_string()),
+                    &crate::schema::ROLLUP,
+                )
                 .await
             {
                 Ok(v) => {

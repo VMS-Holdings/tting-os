@@ -50,10 +50,12 @@ fn skill_system(ctx: &Ctx, id: &str) -> AppResult<String> {
 }
 
 pub(crate) fn extract_system(ctx: &Ctx, tb: &TBox) -> AppResult<String> {
-    ctx.skills.get().render(
+    let skills = ctx.skills.get();
+    let schema = tb.schema_prompt(&skills, EXTRACT_SKILL)?;
+    skills.render(
         EXTRACT_SKILL,
         "system",
-        &tting_os_skills::slots! {"schema" => tb.schema_prompt()},
+        &tting_os_skills::slots! {"schema" => schema},
     )
 }
 

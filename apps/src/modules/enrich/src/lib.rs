@@ -5,6 +5,7 @@
 
 mod env;
 mod layers;
+pub mod schema;
 pub mod stages;
 
 use std::sync::Arc;
