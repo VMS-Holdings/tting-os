@@ -44,10 +44,9 @@ describe('plugins', () => {
     expect(eventScope('changed', 'vaults')).toBeNull()
   })
 
-  it('merges catalog and installed plugins, built-in first category', () => {
+  it('merges catalog and installed plugins', () => {
     const entries = mergeEntries(
       [
-        { id: 'window', name: 'Explorer', builtin: true, installed: true },
         { id: 'hello', name: 'Hello', installed: true, category: 'developer', version: '0.1.0' },
       ],
       {
@@ -62,7 +61,6 @@ describe('plugins', () => {
     expect(entries.map((e) => [e.id, e.category, !!e.installed, !!e.catalog])).toEqual([
       ['hello', 'developer', true, true],
       ['daily_article', 'productivity', false, true],
-      ['window', 'builtin', true, false],
     ])
   })
 

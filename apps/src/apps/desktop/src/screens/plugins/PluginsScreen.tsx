@@ -33,7 +33,7 @@ import { type Entry, matchEntry, mergeEntries } from './model'
 import { PluginSettings, SourceSettings } from './PluginSettings'
 import { PluginSections } from './sections'
 
-const CATEGORIES = ['builtin', 'productivity', 'communication', 'developer', 'other'] as const
+const CATEGORIES = ['productivity', 'communication', 'developer', 'other'] as const
 const CLIENTS: McpClient[] = ['claude', 'codex', 'gemini', 'generic']
 
 function usePluginData(active: boolean) {
@@ -154,7 +154,7 @@ function KindBadges({ p }: { p?: PluginItem }) {
     <>
       {p.mcp ? <Badge tone="outline">{t('plugins.kind_mcp')}</Badge> : null}
       {p.skills?.length ? <Badge tone="outline">{t('plugins.kind_skill')}</Badge> : null}
-      {p.ui || p.builtin ? <Badge tone="outline">{t('plugins.kind_screen')}</Badge> : null}
+      {p.ui ? <Badge tone="outline">{t('plugins.kind_screen')}</Badge> : null}
     </>
   )
 }
@@ -190,11 +190,7 @@ function PluginCard({ entry, actions }: { entry: Entry; actions: ReturnType<type
         <p className="truncate text-meta text-ink2">{entry.description}</p>
       </div>
       <div className="flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
-        {p?.builtin ? (
-          <Badge tone="neutral">{t('plugins.builtin')}</Badge>
-        ) : p?.superseded ? (
-          <Badge tone="neutral">{t('plugins.superseded')}</Badge>
-        ) : p ? (
+        {p ? (
           <Switch
             checked={!!p.enabled}
             disabled={actions.busy === entry.id || p.dev}
@@ -216,9 +212,9 @@ function PluginDetail({ entry, actions, repo, onSaved }: { entry: Entry; actions
   const p = entry.installed
   const [confirmRemove, setConfirmRemove] = React.useState(false)
   const latest = entry.catalog?.latest
-  const canUpdate = !!(p?.installed && !p.builtin && !p.dev && latest && p.version && latest !== p.version)
+  const canUpdate = !!(p?.installed && !p.dev && latest && p.version && latest !== p.version)
   const busy = actions.busy === entry.id
-  const screens = p?.builtin ? (p.screens ?? []).map((s) => (s === 'explorer' ? t('shell.view_explorer') : tKey(`shell.nav_${s}`))) : p?.menu ? [p.menu.label] : []
+  const screens = p?.menu ? [p.menu.label] : []
   return (
     <ScrollArea className="flex-1">
       <div className="mx-auto flex w-full max-w-page-wide flex-col gap-6 px-screen-x py-6">
@@ -235,18 +231,14 @@ function PluginDetail({ entry, actions, repo, onSaved }: { entry: Entry; actions
             <p className="mt-0.5 text-sub text-ink2">{entry.description}</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {p?.builtin ? (
-              <Badge tone="neutral">{t('plugins.builtin')}</Badge>
-            ) : p ? (
+            {p ? (
               <>
                 {canUpdate ? (
                   <Button size="sm" disabled={busy} onClick={() => void actions.update(entry.id)}>
                     {t('plugins.update_to', { version: latest ?? '' })}
                   </Button>
                 ) : null}
-                {p.superseded ? null : (
-                  <Switch checked={!!p.enabled} disabled={busy || p.dev} onCheckedChange={(on) => void actions.toggle(entry.id, on)} aria-label={t('plugins.enabled')} />
-                )}
+                <Switch checked={!!p.enabled} disabled={busy || p.dev} onCheckedChange={(on) => void actions.toggle(entry.id, on)} aria-label={t('plugins.enabled')} />
                 {!p.dev ? (
                   <Button size="sm" variant="danger" disabled={busy} onClick={() => setConfirmRemove(true)}>
                     {t('plugins.remove')}
@@ -261,14 +253,6 @@ function PluginDetail({ entry, actions, repo, onSaved }: { entry: Entry; actions
           </div>
         </div>
         {p?.delisted ? <Banner tone="warn">{t(p.delisted === 'security' ? 'plugins.delisted_security' : 'plugins.delisted_note')}</Banner> : null}
-        {p?.superseded ? (
-          <Banner tone="info">
-            {t('plugins.superseded_note')}{' '}
-            <Button size="sm" variant="link" onClick={() => go({ screen: 'explorer' })}>
-              {t('plugins.superseded_open')}
-            </Button>
-          </Banner>
-        ) : null}
         {p?.needs_consent ? (
           <Banner tone="warn">
             {t('plugins.needs_consent', { version: p.needs_consent })}{' '}
@@ -279,7 +263,7 @@ function PluginDetail({ entry, actions, repo, onSaved }: { entry: Entry; actions
         ) : null}
         {p?.error ? <ErrorLine>{p.error}</ErrorLine> : null}
 
-        {p && !p.builtin && !p.broken ? (
+        {p && !p.broken ? (
           <Section title={t('plugins.settings')}>
             <div data-testid="plugin-settings">
               <PluginSettings p={p} onSaved={onSaved} />
@@ -290,12 +274,8 @@ function PluginDetail({ entry, actions, repo, onSaved }: { entry: Entry; actions
         <Section title={t('plugins.section_screens')} count={screens.length}>
           {screens.length ? (
             <div className="divide-y divide-line rounded-lg border border-line">
-              {screens.map((s, i) => (
-                <ListRow
-                  key={s}
-                  title={s}
-                  onClick={() => (p?.builtin ? go({ screen: (p.screens?.[i] ?? 'today') as 'today' }) : p?.enabled && p.ui ? go({ screen: 'plugin', key: entry.id }) : undefined)}
-                />
+              {screens.map((s) => (
+                <ListRow key={s} title={s} onClick={() => (p?.enabled && p.ui ? go({ screen: 'plugin', key: entry.id }) : undefined)} />
               ))}
             </div>
           ) : (
@@ -394,6 +374,5 @@ function SkillList({ items }: { items: PluginItem[] }) {
 /** 못 까는 까닭: 앱이 낮으면 필요한 버전, 아니면 이 컴퓨터용 판 없음 */
 function unavailableText(entry: Entry, t: ReturnType<typeof useT>): string {
   const c = entry.catalog
-  if (c?.unavailable === 'builtin') return t('plugins.superseded')
   return c?.unavailable === 'app_version' && c.min_app_version ? t('plugins.needs_app', { version: c.min_app_version }) : t('plugins.unavailable')
 }

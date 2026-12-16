@@ -119,11 +119,12 @@ test('arrow keys move between icons, Enter opens, and the list shows the same th
   await expect(screen(page).locator('[data-list-view]')).toBeVisible()
 })
 
-test('the Folders plugin is shown as part of the app and adds no view to the task screen', async ({ page }) => {
+test('Explorer and folders are basic features: the Plugins screen does not list them', async ({ page }) => {
   await open(page, 'tasks')
   await expect(page.locator('[data-tasks-bar]').getByRole('radio')).toHaveText(['Board', 'List'])
   await open(page, 'plugins')
-  await expect(page.locator('[data-screen="plugins"]').getByText('Now part of the app').first()).toBeVisible()
+  await expect(page.locator('[data-screen="plugins"] [data-plugin="hello"]')).toBeVisible()
+  await expect(page.locator('[data-screen="plugins"] [data-plugin]')).toHaveCount(2)
 })
 
 test('the tutorial shows the folder screen and then the side navigation, and Help has the folder keys and pictures', async ({ page }) => {

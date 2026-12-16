@@ -179,7 +179,16 @@ impl PluginService {
             }
         }
         for (id, st) in self.read_state() {
-            if dev_ids.contains(&id) || !st.enabled || crate::superseded(&id) {
+            if dev_ids.contains(&id) {
+                continue;
+            }
+            if crate::superseded(&id) {
+                if let Err(e) = self.remove(&id).await {
+                    tracing::warn!(plugin = %id, error = %e, "removing a plugin that is now part of the app failed");
+                }
+                continue;
+            }
+            if !st.enabled {
                 continue;
             }
             let Some(ver) = st.version.clone() else {
