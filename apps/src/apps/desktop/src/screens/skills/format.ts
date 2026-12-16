@@ -42,3 +42,6 @@ export function dayLabel(iso: string, lang: string, now = new Date()): string {
   const thisYear = d.getFullYear() === now.getFullYear()
   return d.toLocaleDateString(lang, thisYear ? { month: 'numeric', day: 'numeric' } : { year: 'numeric', month: 'numeric', day: 'numeric' })
 }
+
+/** 백틱으로 싼 말을 가른다. 홀수 번째가 코드다 */
+export const splitCode = (text: string): string[] => text.split(/`([^`\n]+)`/)

@@ -60,6 +60,7 @@ test('a long folder path is cut in the middle and never pushes the agent marks o
   expect(fits).toBe(true)
   await expect(head.locator('[data-dir]')).toHaveAttribute('title', DESIGN)
   await expect(head.locator('[data-dir] span').last()).toHaveText('1.4.0/skills')
+  expect(await head.locator('[data-place]').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   expect(await screen(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
@@ -196,6 +197,7 @@ test('a used skill shows its numbers, the 30 days and the token split', async ({
   await expect(detail(page).locator('[data-tokens="cache_write"]')).toContainText('868k')
   await expect(page.getByTestId('review-result')).toContainText('91')
   await expect(page.getByTestId('review-result')).toContainText('Claude Sonnet 5.5')
+  await expect(page.getByTestId('review-result').locator('code')).toHaveText('references/template.md')
   await expect(page.getByTestId('skill-save')).toHaveCount(0)
 })
 
@@ -357,6 +359,12 @@ test('a long list is drawn a hundred lines at a time', async ({ page }) => {
   await page.getByTestId('skills-back').click()
   await expect(screen(page).locator('[data-skill]')).toHaveCount(200)
   expect(await list.evaluate((el) => el.scrollTop)).toBe(1200)
+
+  // 탭을 바꾸면 맨 위부터 본다
+  await page.setViewportSize({ width: 1280, height: 420 })
+  await tab(page, 'mcp').click()
+  await expect(page.getByTestId('mcp-list')).toBeVisible()
+  expect(await list.evaluate((el) => [el.scrollTop, el.scrollHeight > el.clientHeight])).toEqual([0, true])
 })
 
 test('nothing runs off the screen in a long language, dark or light', async ({ page }) => {

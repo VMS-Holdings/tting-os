@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { approxTokens, dayLabel, formatBytes, formatCount, formatTokens } from './format'
+import { approxTokens, dayLabel, formatBytes, formatCount, formatTokens, splitCode } from './format'
 
 describe('스킬 화면의 숫자 · 날짜 표기', () => {
   it('토큰 수는 812 · 1.2k · 340k · 1.2M 으로 적는다', () => {
@@ -26,5 +26,10 @@ describe('스킬 화면의 숫자 · 날짜 표기', () => {
     expect(dayLabel('2026-12-14T08:30:00', 'ko', now)).toBe('12. 14.')
     expect(dayLabel('2025-03-02', 'en', now)).toBe('3/2/2025')
     expect(dayLabel('not a date', 'en', now)).toBe('')
+  })
+  it('백틱으로 싼 말만 코드로 가른다', () => {
+    expect(splitCode('Rename `name` to match `old-helper`.')).toEqual(['Rename ', 'name', ' to match ', 'old-helper', '.'])
+    expect(splitCode('a lone ` stays')).toEqual(['a lone ` stays'])
+    expect(splitCode('plain')).toEqual(['plain'])
   })
 })

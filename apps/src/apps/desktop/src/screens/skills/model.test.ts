@@ -26,6 +26,7 @@ import {
   scoreTone,
   sortLines,
   sourceLabel,
+  shortDir,
   splitDir,
   tabOf,
   usageState,
@@ -222,6 +223,11 @@ describe('디렉토리 묶음', () => {
     expect(splitDir(A)).toEqual(['', A])
     expect(splitDir(B)).toEqual(['~/.claude/plugins/cache/acme/design/', '1.0.0/skills'])
     expect(splitDir(B).join('')).toBe(B)
+  })
+  it('경로의 UUID 마디는 앞 여덟 글자만 남긴다', () => {
+    const id = 'e1e824fd-7559-4f76-a2a7-7a6049d9c59f'
+    expect(shortDir(`~/.claude/plugins/synced/${id}_${id}/${id}/skills`)).toBe('~/.claude/plugins/synced/e1e824fd…_e1e824fd…/e1e824fd…/skills')
+    expect(shortDir(A)).toBe(A)
   })
 })
 

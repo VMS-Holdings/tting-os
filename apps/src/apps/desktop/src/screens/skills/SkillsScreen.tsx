@@ -93,7 +93,7 @@ export default function SkillsScreen({ route, active }: ScreenProps) {
             ) : null}
             {!found ? null : tab === 'skills' ? <SkillColumns /> : tab === 'mcp' ? <McpColumns /> : <LibraryColumns providers={providers} />}
           </div>
-          <ScrollArea className="flex-1">
+          <ScrollArea key={tab} className="flex-1">
             <div className={cn(FRAME, 'gap-3 pb-6')}>
               {overview.error ? (
                 <ErrorLine onRetry={overview.reload} retryLabel={t('common.retry')}>

@@ -178,12 +178,12 @@ const REVIEW_TEXT: Record<'en' | 'ko', Pick<HubReview, 'summary' | 'strengths' |
   en: {
     summary: 'Clear steps and a concrete output format. The description should say when to use it, and one linked file is missing.',
     strengths: ['Each step names the command to run and what to check afterwards.', 'The output format is shown with a short example.', 'Long reference material is kept in separate files.'],
-    improvements: ['Start the description with when to use the skill.', 'The body points to references/template.md, which is not in the folder.', 'Say what to do when there are no merged pull requests.'],
+    improvements: ['Start the description with when to use the skill.', 'The body points to `references/template.md`, which is not in the folder.', 'Say what to do when there are no merged pull requests.'],
   },
   ko: {
     summary: '단계가 분명하고 결과 형식이 구체적이에요. 설명에 언제 쓰는지를 적고, 빠진 연결 파일 하나를 넣으면 좋아요.',
     strengths: ['단계마다 실행할 명령과 그 뒤에 확인할 것을 적었어요.', '결과 형식을 짧은 예시로 보여 줘요.', '긴 참고 자료는 딸린 파일로 나눠 두었어요.'],
-    improvements: ['설명을 언제 쓰는 스킬인지로 시작해 주세요.', '본문이 가리키는 references/template.md 가 폴더에 없어요.', '머지된 PR 이 없을 때 무엇을 할지 적어 주세요.'],
+    improvements: ['설명을 언제 쓰는 스킬인지로 시작해 주세요.', '본문이 가리키는 `references/template.md` 가 폴더에 없어요.', '머지된 PR 이 없을 때 무엇을 할지 적어 주세요.'],
   },
 }
 const reviewText = () => REVIEW_TEXT[getLang() === 'ko' ? 'ko' : 'en']

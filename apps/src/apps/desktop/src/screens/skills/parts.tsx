@@ -5,21 +5,33 @@ import type * as React from 'react'
 import type { HubDay, HubSkill, HubTokens } from '../../api-types'
 import { getLang, useT } from '../../i18n'
 import { go } from '../../shell/nav'
-import { dayLabel, formatCount, formatTokens } from './format'
+import { dayLabel, formatCount, formatTokens, splitCode } from './format'
 import { barLevel, chartSummary, type HubTab, hubRoute, type PlaceLabel, type ScoreTone, scoreTone, type Use, usageState } from './model'
 
 export const DASH = '—'
 export const day = (iso: string): string => dayLabel(iso, getLang())
 export const count = (n: number): string => formatCount(n, getLang())
 
-/** 출처 · 설정한 곳. 플러그인 · 프로젝트 이름이 길면 줄인다 */
+/** 출처 · 설정한 곳. 옆의 경로가 먼저 줄어들고, 이름표는 아주 길 때만 줄인다 */
 export function PlaceBadge({ label }: { label: PlaceLabel }) {
   const t = useT()
   const text = t(label.key, { name: label.name })
   return (
-    <Badge tone="neutral" className="min-w-0" title={text}>
-      <span className="max-w-40 truncate">{text}</span>
+    <Badge tone="neutral" className="shrink-0" title={text}>
+      <span data-place className="max-w-64 truncate">{text}</span>
     </Badge>
+  )
+}
+
+export function codeText(text: string): React.ReactNode {
+  return splitCode(text).map((part, i) =>
+    i % 2 ? (
+      <code key={i} className="font-mono text-meta">
+        {part}
+      </code>
+    ) : (
+      part
+    ),
   )
 }
 
