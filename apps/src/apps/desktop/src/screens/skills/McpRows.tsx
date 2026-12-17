@@ -1,10 +1,10 @@
-// MCP 탭의 목록(안 쓴 순): 서버 · 에이전트 · 종류 · 설정한 곳 · 사용 빈도 · 토큰 · 많이 쓴 도구.
+// CLI 의 MCP 서버 목록(안 쓴 순): 서버 · 에이전트 · 종류 · 설정한 곳 · 사용 빈도 · 토큰 · 많이 쓴 도구.
 import { Badge } from '@tting-os/ui'
 import type { HubMcp, McpTransport } from '../../api-types'
 import { useT } from '../../i18n'
 import { AgentMark } from '../../parts/agent-mark'
 import { approxTokens } from './format'
-import { mcpTitle, type ProviderMap, readsOf, scopeLabel, useOf } from './model'
+import { mcpTitle, type ProviderMap, readsOf, scopeLabel, serverKey, useOf } from './model'
 import { ColumnHead, count, HubRow, ListBox, Pair, PlaceBadge, spentText, UsageCell } from './parts'
 
 const TOOLS_SHOWN = 3
@@ -45,7 +45,7 @@ function McpRow({ m, providers, onOpen }: { m: HubMcp; providers: ProviderMap; o
   const agent = providers[m.provider]
   const more = m.tools.length - TOOLS_SHOWN
   return (
-    <HubRow data-mcp={m.key} dim={!m.enabled} onOpen={() => onOpen(m.key)}>
+    <HubRow data-mcp={m.key} dim={!m.enabled} onOpen={() => onOpen(serverKey(m.key))}>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-sub font-medium text-ink">{mcpTitle(m)}</span>

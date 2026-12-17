@@ -1,6 +1,6 @@
 ---
 name: day-digest
-description: E5/E6 day · channel digest
+description: Summary of one day of a channel
 ---
 # E5/E6 day · channel digest
 

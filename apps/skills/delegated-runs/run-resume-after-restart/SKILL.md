@@ -1,6 +1,6 @@
 ---
 name: run-resume-after-restart
-description: Message sent when automatically resuming planning·working Runs after the app server restarts (recoverRuns, D83).
+description: Message sent when automatically resuming planning·working Runs after the app server restarts.
 ---
 # Resume after server restart
 

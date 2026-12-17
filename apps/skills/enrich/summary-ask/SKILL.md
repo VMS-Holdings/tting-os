@@ -1,6 +1,6 @@
 ---
 name: summary-ask
-description: E1/E2 one-line source summary + request (ask) detection
+description: One-line summary of a source, and whether it asks for something
 ---
 # E1/E2 one-line source summary + request (ask) detection
 

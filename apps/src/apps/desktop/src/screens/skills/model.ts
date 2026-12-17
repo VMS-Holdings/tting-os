@@ -1,21 +1,32 @@
 // 스킬 화면의 순수 계산: 같은 폴더 합치기 · 디렉토리 묶음 · 안 쓴 순 · 거르기 · 만듦새 등급 · 막대 높이 · 날짜 × 시간 표 (화면 · 시험이 같이 쓴다)
-import type { AgentProvider, HubCheck, HubCheckId, HubDay, HubEventFilter, HubKind, HubLibrarySkill, HubMcp, HubOverview, HubSkill, HubUsage, HubUsageDay, HubUsageGrid, InstallState, McpScope, SkillHubProvider, SkillSource } from '../../api-types'
+import type { AgentProvider, HubCheck, HubCheckId, HubDay, HubEventFilter, HubKind, HubLibrarySkill, HubMcp, HubSkill, HubUsage, HubUsageDay, HubUsageGrid, InstallState, McpScope, OwnSkill, SkillHubProvider, SkillSource } from '../../api-types'
 import type { MsgKey } from '../../i18n'
 import { AGENTS, inAgentOrder, isAgent, ownsPath } from '../../parts/agents'
 import type { Route } from '../../shell/nav'
 
-export type HubTab = 'skills' | 'mcp' | 'usage' | 'library'
-/** 스킬 · 서버의 목록이 있는 탭 */
-export type ListTab = Exclude<HubTab, 'usage'>
-export const TABS: readonly HubTab[] = ['skills', 'mcp', 'usage', 'library']
-export const tabOf = (s: string | undefined): HubTab => TABS.find((t) => t === s) ?? 'skills'
+export type HubTab = 'skills' | 'usage'
+export const TABS: readonly HubTab[] = ['skills', 'usage']
+/** 탭은 `route.doc`, 연 스킬 · 서버는 `route.key` */
+export const tabOf = (r: Pick<Route, 'doc'>): HubTab => (r.doc === 'usage' ? 'usage' : 'skills')
+export const hubRoute = (tab: HubTab, key?: string): Route => ({ screen: 'settings', tab: 'skills', ...(tab === 'usage' ? { doc: tab } : {}), ...(key ? { key } : {}) })
 
-/** 탭은 `route.tab`, 연 스킬 · 서버는 `route.key` */
-export const hubRoute = (tab: HubTab, key?: string): Route => ({ screen: 'skills', ...(tab === 'skills' ? {} : { tab }), ...(key ? { key } : {}) })
+const prefixed = (prefix: string) => ({
+  key: (id: string): string => `${prefix}${id}`,
+  of: (key: string): string | null => (key.startsWith(prefix) ? key.slice(prefix.length) : null),
+})
+const LIBRARY = prefixed('library:')
+export const libraryKey = LIBRARY.key
+export const libraryName = LIBRARY.of
+/** 이름이 같은 스킬과 서버를 주소에서 가린다 */
+const SERVER = prefixed('mcp:')
+export const serverKey = SERVER.key
+export const serverOf = SERVER.of
+/** CLI 의 폴더가 아니라 보관함 · 내 디렉토리에 있는 스킬 */
+export const isKept = (key: string): boolean => /^(library|dir):/.test(key)
 
-const LIBRARY_PREFIX = 'library:'
-export const libraryKey = (name: string): string => `${LIBRARY_PREFIX}${name}`
-export const libraryName = (key: string): string | null => (key.startsWith(LIBRARY_PREFIX) ? key.slice(LIBRARY_PREFIX.length) : null)
+/** CLI 에서 가져온 것의 두 목록 */
+export type CliList = 'skills' | 'mcp'
+export const CLI_LISTS: readonly CliList[] = ['skills', 'mcp']
 
 /** 스킬 폴더의 이름. 보관함은 이 이름으로 스킬을 가린다 */
 export const folderName = (path: string): string => path.replace(/\/+$/, '').split('/').pop() ?? path
@@ -250,24 +261,29 @@ export function filterMcp(mcp: HubMcp[], f: HubFilter): HubMcp[] {
 /** 그 에이전트의 스킬 폴더에 들어 있는가 (내용이 달라도 들어 있는 것이다) */
 export const isInstalled = (s: InstallState): boolean => s === 'installed' || s === 'differs'
 
-/** 보관함: 에이전트로 거르면 그 에이전트에 넣은 것만, 새로 저장한 것부터 */
-export function filterLibrary(library: HubLibrarySkill[], f: HubFilter): HubLibrarySkill[] {
-  return library
-    .filter((l) => (!f.provider || isInstalled(l.installs[f.provider])) && has(f.q, l.name, l.description, l.origin?.id))
-    .sort((a, b) => at(b.saved_at) - at(a.saved_at) || byName(a.name, b.name))
+/** 보관함 · 내 디렉토리: 새로 저장한 것부터 */
+export function filterKept(skills: HubLibrarySkill[], q: string): HubLibrarySkill[] {
+  return skills.filter((l) => has(q, l.name, l.description, l.origin?.id)).sort((a, b) => at(b.saved_at) - at(a.saved_at) || byName(a.name, b.name))
 }
 
-export function agentCounts(tab: ListTab, lines: SkillLine[], o: Pick<HubOverview, 'mcp' | 'library'>): Record<AgentProvider, number> {
-  const hit: Record<ListTab, (a: AgentProvider) => number> = {
-    skills: (a) => lines.filter((l) => l.agents.includes(a)).length,
-    mcp: (a) => o.mcp.filter((m) => m.provider === a).length,
-    library: (a) => o.library.filter((l) => isInstalled(l.installs[a])).length,
-  }
-  return Object.fromEntries(AGENTS.map((a) => [a, hit[tab](a)])) as Record<AgentProvider, number>
+/** tting-os 스킬의 묶음 순서. 모르는 묶음은 뒤에 온다 */
+export const OWN_GROUPS = ['roles', 'app-sessions', 'delegated-runs', 'batch', 'enrich', 'knowledge', 'skillhub', 'agents'] as const
+export type OwnGroup = (typeof OWN_GROUPS)[number]
+export const isOwnGroup = (s: string): s is OwnGroup => OWN_GROUPS.some((g) => g === s)
+
+export function groupOwn(items: OwnSkill[], q: string): { group: string; items: OwnSkill[] }[] {
+  const kept = items.filter((s) => has(q, s.name, s.description, s.group))
+  const names = [...new Set([...OWN_GROUPS, ...kept.map((s) => s.group)])]
+  return names.map((group) => ({ group, items: kept.filter((s) => s.group === group) })).filter((g) => g.items.length > 0)
+}
+
+export function agentCounts(list: CliList, lines: SkillLine[], mcp: HubMcp[]): Record<AgentProvider, number> {
+  const hit = (a: AgentProvider) => (list === 'skills' ? lines.filter((l) => l.agents.includes(a)).length : mcp.filter((m) => m.provider === a).length)
+  return Object.fromEntries(AGENTS.map((a) => [a, hit(a)])) as Record<AgentProvider, number>
 }
 
 /** 사용 기록이 하나라도 있는가 (없고 읽는 중이면 처음 읽는 것이다) */
-export const hasUsage = (o: Pick<HubOverview, 'skills' | 'mcp'>): boolean => [...o.skills, ...o.mcp].some((r) => totalCalls(r.usage) > 0)
+export const hasUsage = (o: { skills: HubSkill[]; mcp: HubMcp[] }): boolean => [...o.skills, ...o.mcp].some((r) => totalCalls(r.usage) > 0)
 
 export type PlaceLabel = { key: MsgKey; name?: string }
 

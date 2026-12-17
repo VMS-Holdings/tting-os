@@ -102,6 +102,12 @@ const SKILLS: Record<string, SkillState> = {
     custom: true,
     sections: [{ key: 'rules', original: null, text: '[role: reviewer] Read the PR and point out only bugs, regression risks, and missing tests. No style nitpicks.' }],
   },
+  'batch/prompt-job': { title: 'Scheduled prompt', description: 'Runs the instruction you wrote once per cycle and keeps only the result text.', custom: false, sections: [sec('prompt', 'Do what the instruction says and answer with the result only.\n\n{{instruction}}')] },
+  'batch/task-intake': { title: 'Task intake', description: 'Decides whether things received through a Task MCP are tasks.', custom: false, sections: [sec('prompt', 'Decide for each item whether it is something the user has to do.\n\n{{items}}')] },
+  'enrich/day-digest': { title: 'Day digest', description: 'Summarizes one day of a channel.', custom: false, sections: [sec('prompt', 'Summarize the day in three lines.\n\n{{messages}}')] },
+  'knowledge/knowledge-extract': { title: 'Knowledge extract', description: 'Extracts confirmed knowledge from sent outputs and finished Runs.', custom: false, sections: [sec('prompt', 'List what was decided, with its source.\n\n{{text}}')] },
+  'skillhub/skill-review': { title: 'Skill review', description: 'Reviews how well a skill folder is made.', custom: false, sections: [sec('prompt', 'Score the skill from 0 to 100.\n\n{{skill}}')] },
+  'agents/tting-os': { title: 'tting-os', description: 'Shows and records which skills and MCP servers were used, and works with tting-os tasks.', custom: false, sections: [sec('tting-os', 'Use the tools of tting-os-connect.')] },
 }
 
 const slotsOf = (s: string | null) => [...new Set([...(s ?? '').matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]!))]
@@ -190,6 +196,17 @@ export default {
     changed('settings')
     return design()
   },
+  'skills.list': () => ({
+    items: Object.entries(SKILLS).map(([id, s]) => ({
+      id,
+      group: id.split('/')[0]!,
+      name: id.split('/')[1]!,
+      description: s.description,
+      edited: !s.custom && s.sections.some((x) => x.text !== x.original),
+      custom: s.custom,
+      tokens: Math.ceil(s.sections.reduce((n, x) => n + x.text.length, 0) / 4),
+    })),
+  }),
   'skills.get': ({ id }) => skillDoc(id),
   'skills.save': ({ id, sections }) => {
     const s = SKILLS[id]

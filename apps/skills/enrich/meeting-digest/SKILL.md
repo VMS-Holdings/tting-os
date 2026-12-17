@@ -1,6 +1,6 @@
 ---
 name: meeting-digest
-description: E3 meeting notes gist
+description: Summary of meeting notes
 ---
 # E3 meeting notes gist
 

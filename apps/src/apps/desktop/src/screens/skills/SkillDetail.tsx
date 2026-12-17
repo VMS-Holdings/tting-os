@@ -1,4 +1,4 @@
-// 스킬 상세: 머리 · 숫자 칸 · 에이전트별 사용 · 30일 막대 · 시간별 표 · 토큰 내역 · 만듦새 · 모델 평가 · 구성 파일 · SKILL.md. 보관한 스킬(`library:<name>`)은 사용 기록 대신 에이전트별 스위치를 보인다.
+// 스킬 상세: 머리 · 숫자 칸 · 에이전트별 사용 · 30일 막대 · 시간별 표 · 토큰 내역 · 만듦새 · 모델 평가 · 구성 파일 · SKILL.md. 보관함 · 내 디렉토리의 스킬은 사용 기록 대신 에이전트별 스위치를 보인다.
 import { Badge, Button, ErrorLine, IconButton, KeyValue, Section, SkeletonList } from '@tting-os/ui'
 import { Bookmark, ChevronDown, ChevronRight, Copy, FolderOpen } from 'lucide-react'
 import * as React from 'react'
@@ -11,7 +11,7 @@ import { go } from '../../shell/nav'
 import type { HubActions, HubReviews } from './actions'
 import { approxTokens, formatBytes, formatTokens } from './format'
 import { InstallCell } from './LibraryRows'
-import { folderName, type HubTab, hubRoute, libraryName, type ProviderMap, readsOf, shownAgents, type SkillLine, sourceLabel, useOf } from './model'
+import { folderName, type HubTab, hubRoute, isKept, libraryKey, libraryName, type ProviderMap, readsOf, shownAgents, type SkillLine, sourceLabel, useOf } from './model'
 import { DASH, day, DayBars, DetailFrame, HubRow, HubRowControls, ListBox, Pair, PlaceBadge, SavedBadge, spentText, StatTile, StatTiles, TokenSplit, UnreadBanner, UsageCell } from './parts'
 import { QualitySection, ReviewSection } from './Review'
 import { HourSection } from './UsageGrid'
@@ -40,7 +40,7 @@ export function SkillDetail(p: Props) {
           {q.error}
         </ErrorLine>
       ) : q.data ? (
-        <Loaded {...p} d={q.data} inLibrary={libraryName(p.skillKey) !== null} />
+        <Loaded {...p} d={q.data} inLibrary={isKept(p.skillKey)} />
       ) : (
         <SkeletonList rows={6} />
       )}
@@ -51,6 +51,8 @@ export function SkillDetail(p: Props) {
 /** 빼도 되는 줄: 사용자 폴더에 있고 보관함에 같은 내용이 있다 */
 const canTakeOut = (r: HubSkill): r is HubSkill & { path: string } => r.removable && r.saved === 'same' && !!r.path
 
+const inLibraryAs = (r: { path: string }) => ({ key: libraryKey(folderName(r.path)), name: folderName(r.path) })
+
 function Loaded({ d, inLibrary, skillKey, tab, line, saved, providers, active, actions, reviews }: Props & { d: HubSkillDetail; inLibrary: boolean }) {
   const t = useT()
   const s = d.skill
@@ -60,7 +62,7 @@ function Loaded({ d, inLibrary, skillKey, tab, line, saved, providers, active, a
   const use = line?.use ?? useOf(s.usage)
   const reads = line?.reads ?? readsOf(s, providers)
   const load = s.load_tokens.description + s.load_tokens.body
-  const takeOut = (r: HubSkill & { path: string }) => actions.uninstall(folderName(r.path), r.provider, () => go(hubRoute(tab)))
+  const takeOut = (r: HubSkill & { path: string }) => actions.uninstall(inLibraryAs(r), r.provider, () => go(hubRoute(tab)))
   const loadParts = t('skillhub.stat_load_parts', { description: formatTokens(s.load_tokens.description), body: formatTokens(s.load_tokens.body) })
   const never = !inLibrary && reads && use.total === 0
   const plain = inLibrary || !reads || never
@@ -100,7 +102,7 @@ function Loaded({ d, inLibrary, skillKey, tab, line, saved, providers, active, a
           <div className="flex flex-wrap items-center gap-1.5">
             <h2 className="mr-1 text-title font-semibold text-ink">{s.name}</h2>
             {inLibrary ? (
-              <Badge>{t('skillhub.tab_library')}</Badge>
+              <Badge>{t(libraryName(skillKey) === null ? 'skillhub.layer_mine' : 'skillhub.tab_library')}</Badge>
             ) : (
               <>
                 <AgentMarks agents={rows.map((r) => r.provider)} />
@@ -115,7 +117,7 @@ function Loaded({ d, inLibrary, skillKey, tab, line, saved, providers, active, a
         {inLibrary ? null : (
           <div className="flex shrink-0 items-center gap-2">
             {rows.length === 1 && canTakeOut(s) ? (
-              <Button disabled={actions.busy === `${s.provider}:${folderName(s.path)}`} onClick={() => takeOut(s)} data-testid="skill-take-out">
+              <Button disabled={actions.busyWith(inLibraryAs(s), s.provider)} onClick={() => takeOut(s)} data-testid="skill-take-out">
                 {t('skillhub.take_out')}
               </Button>
             ) : null}
@@ -145,7 +147,7 @@ function Loaded({ d, inLibrary, skillKey, tab, line, saved, providers, active, a
             {shownAgents(providers).map((a) => (
               <div key={a} className="flex flex-col items-center gap-1.5">
                 <AgentMark agent={a} size="plain" className="text-meta text-ink2" />
-                <InstallCell name={saved.name} agent={a} state={saved.installs[a]} here={providers[a].installed} actions={actions} />
+                <InstallCell skill={saved} agent={a} here={providers[a].installed} actions={actions} />
               </div>
             ))}
           </div>

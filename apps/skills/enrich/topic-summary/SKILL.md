@@ -1,6 +1,6 @@
 ---
 name: topic-summary
-description: E8 topic summary
+description: Summary of one topic
 ---
 # E8 topic summary
 

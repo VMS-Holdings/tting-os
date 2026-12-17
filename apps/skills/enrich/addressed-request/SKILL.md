@@ -1,6 +1,6 @@
 ---
 name: addressed-request
-description: Re-extract requests for a late mention (D107)
+description: Re-extract requests for a late mention
 ---
 # Re-extract requests for a late mention (D107)
 

@@ -6,15 +6,15 @@ import { AgentMark } from '../../parts/agent-mark'
 import { useLatest } from '../../shell/data'
 import { approxTokens, formatTokens } from './format'
 import { TransportBadge } from './McpRows'
-import { mcpTitle, type ProviderMap, readsOf, scopeLabel, totalCalls } from './model'
+import { type HubTab, mcpTitle, type ProviderMap, readsOf, scopeLabel, totalCalls } from './model'
 import { count, DASH, day, DayBars, DetailFrame, PlaceBadge, StatTile, StatTiles, TokenSplit, UnreadBanner } from './parts'
 import { HourSection } from './UsageGrid'
 
-export function McpDetail({ mcpKey, providers, active }: { mcpKey: string; providers: ProviderMap; active: boolean }) {
+export function McpDetail({ mcpKey, tab, providers, active }: { mcpKey: string; tab: HubTab; providers: ProviderMap; active: boolean }) {
   const t = useT()
   const q = useLatest('skillhub.mcp', { key: mcpKey }, { active, scopes: ['skillhub'] })
   return (
-    <DetailFrame tab="mcp">
+    <DetailFrame tab={tab}>
       {q.error && !q.data ? (
         <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>
           {q.error}

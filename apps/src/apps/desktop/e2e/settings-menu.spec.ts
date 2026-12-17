@@ -6,7 +6,7 @@ const menu = (page: Page) => page.getByRole('navigation', { name: 'Settings' })
 
 test('Settings has no Plugins, Marketplace, Batch or API keys menu, and the renamed menu says what it holds', async ({ page }) => {
   await page.goto(`${APP}/#/settings`)
-  await expect(menu(page).locator('[data-menu]')).toHaveText(['Account', 'Appearance', 'Notifications', 'General', 'Workspace', 'Models', 'Roles & areas', 'Experiments & Test', 'Connections', 'Command line', 'Diagnostics', 'Advanced'])
+  await expect(menu(page).locator('[data-menu]')).toHaveText(['Account', 'Appearance', 'Notifications', 'General', 'Workspace', 'Models', 'Roles & areas', 'Skills', 'Experiments & Test', 'Connections', 'Command line', 'Diagnostics', 'Advanced'])
   await menu(page).locator('[data-menu="tools"]').hover()
   await expect(page.getByRole('tooltip')).toContainText('Run tting-os commands here')
   await menu(page).locator('[data-menu="tools"]').click()

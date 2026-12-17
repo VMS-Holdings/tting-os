@@ -1,6 +1,6 @@
 ---
 name: knowledge-duplicate-judge
-description: Prompt that judges, in the CQ-1 ambiguous band (0.55-0.82), a new task draft against existing work candidates as a 4-way tournament.
+description: Judges whether a new task draft is the same work as an existing task.
 ---
 # Duplicate work tournament (CQ-1)
 

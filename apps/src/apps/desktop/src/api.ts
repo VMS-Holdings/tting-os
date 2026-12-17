@@ -102,6 +102,7 @@ interface Methods {
   'agents.set_area': [{ area: T.WorkArea; model?: string; effort?: T.Effort; ask?: string[]; deny?: string[] }, T.WorkDesign]
   'agents.save_role': [{ name: string; title?: string; model?: string; effort?: T.Effort; rules?: string }, T.WorkDesign]
   'agents.delete_role': [{ name: string }, T.WorkDesign]
+  'skills.list': [{}, { items: T.OwnSkill[] }]
   'skills.get': [{ id: string }, T.SkillDoc]
   'skills.save': [{ id: string; sections: Record<string, string> }, T.SkillDoc]
   'skills.reset': [{ id: string }, T.SkillDoc]
@@ -238,8 +239,8 @@ interface Methods {
   'skillhub.setup': [{}, T.HubSetup]
   'skillhub.setup_set': [{ agent: T.AgentProvider; part: T.HubSetupPart; on: boolean }, T.HubSetup]
   'skillhub.save': [{ key: string; replace?: boolean }, T.HubLibrarySkill]
-  'skillhub.install': [{ name: string; provider: T.AgentProvider; replace?: boolean }, T.HubLibrarySkill]
-  'skillhub.uninstall': [{ name: string; provider: T.AgentProvider }, T.HubLibrarySkill]
+  'skillhub.install': [{ key: string; provider: T.AgentProvider; replace?: boolean }, T.HubLibrarySkill]
+  'skillhub.uninstall': [{ key: string; provider: T.AgentProvider }, T.HubLibrarySkill]
   'skillhub.delete': [{ name: string }, Record<string, never>]
   'skillhub.review': [{ key: string }, T.HubReview]
   /** 스킬 폴더를 OS 의 파일 관리자로 연다 */

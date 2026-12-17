@@ -66,7 +66,6 @@
   "render_error": "Algo salió mal al mostrar esta pantalla",
   "app_version": "tting-os {version}",
   "nav_plugins": "Complementos",
-  "nav_skills": "Habilidades",
   "nav_extensions": "Extensions",
   "nav_market": "Marketplace",
   "tray.restart_update": "Reiniciar para actualizar ({version})",
