@@ -122,7 +122,7 @@ In **Settings → Connections → Task MCP**, turn on the accounts to use for ta
 
 - **Work** lists what is running or waiting for you: Runs, approvals, questions, results to review, collection, scheduled jobs and Marketplace runs. It shows the latest five; open the rest with the button under them. A row opens its room or screen.
 - **AI usage** shows one ring per provider. Hover a ring to see each limit, when it resets and what you spent today. A provider with no usage data has no ring.
-- **Notifications** (the bell) keeps what used to pass by as a toast. A notice about something you must answer is marked read once you answer it. Choose which kinds notify you in Settings → Notifications.
+- **Notifications** (the bell) keeps what used to pass by as a toast. A notice about something you must answer is marked read once you answer it. Choose which kinds notify you in Settings → Notifications. After you sign in to tting, new tting notifications show here too, and the kinds you turn on go to your tting inbox.
 
 ## Free chats and quick chat
 

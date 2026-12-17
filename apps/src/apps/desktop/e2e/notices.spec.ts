@@ -5,16 +5,33 @@ const APP = 'http://127.0.0.1:4803'
 test('the bell counts unread notices; opening one goes to its screen and reads it', async ({ page }) => {
   await page.goto(`${APP}/#/today`)
   const bell = page.getByTestId('notices')
-  await expect(page.getByTestId('notices-unread')).toHaveText('3')
+  await expect(page.getByTestId('notices-unread')).toHaveText('4')
   await bell.click()
   const list = page.getByTestId('notices-list')
-  await expect(list.locator('[data-notice]')).toHaveCount(4)
-  await expect(list.locator('[data-read="false"]')).toHaveCount(3)
+  await expect(list.locator('[data-notice]')).toHaveCount(5)
+  await expect(list.locator('[data-read="false"]')).toHaveCount(4)
   await expect(list.locator('[data-notice="approval"]')).toContainText('Asking to start a new Run')
   await list.locator('[data-notice="mail"]').click()
   await expect(page).toHaveURL(/#\/mail$/)
   await expect(list).toBeHidden()
-  await expect(page.getByTestId('notices-unread')).toHaveText('2')
+  await expect(page.getByTestId('notices-unread')).toHaveText('3')
+})
+
+test('a notification from tting opens in the browser and is read, and the screen stays', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { opened: string[]; open: (url: string) => null }
+    w.opened = []
+    w.open = (url) => (w.opened.push(url), null)
+  })
+  await page.goto(`${APP}/#/today`)
+  await page.getByTestId('notices').click()
+  const row = page.getByTestId('notices-list').locator('[data-notice="tting"]')
+  await expect(row).toContainText('Weekly Release Briefing — The workflow finished.')
+  await expect(row).toContainText('From tting')
+  await row.click()
+  expect(await page.evaluate(() => (window as unknown as { opened: string[] }).opened)).toEqual(['https://app.tting.ai/notifications'])
+  await expect(page).toHaveURL(/#\/today$/)
+  await expect(page.getByTestId('notices-unread')).toHaveText('3')
 })
 
 test('mark all read clears the count, and the settings link opens Notifications', async ({ page }) => {
@@ -29,17 +46,29 @@ test('mark all read clears the count, and the settings link opens Notifications'
   await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible()
 })
 
-test('each kind has an app switch and an OS switch, and quiet hours unlock their times', async ({ page }) => {
+test('each kind has an app, an OS and a tting switch, and quiet hours unlock their times', async ({ page }) => {
   await page.goto(`${APP}/#/settings?tab=notifications`)
   const rows = page.locator('[data-notice-kind]')
-  await expect(rows).toHaveCount(7)
+  await expect(rows).toHaveCount(8)
   const mailOs = page.getByRole('switch', { name: 'Mail drafts · macOS notification' })
   await expect(mailOs).not.toBeChecked()
   await expect(page.getByRole('switch', { name: 'Mail drafts · In the app' })).toBeChecked()
   await mailOs.click()
   await expect(mailOs).toBeChecked()
 
-  const from = page.getByLabel('From')
+  const toTting = page.getByRole('switch', { name: /· tting notification$/ })
+  await expect(toTting).toHaveCount(7)
+  await expect(page.getByRole('switch', { name: 'Results to review · tting notification' })).toBeChecked()
+  const ask = page.getByRole('switch', { name: 'Questions · tting notification' })
+  await expect(ask).not.toBeChecked()
+  await ask.click()
+  await expect(ask).toBeChecked()
+  const words = page.getByRole('switch', { name: 'Send the wording to tting' })
+  await expect(words).not.toBeChecked()
+  await words.click()
+  await expect(words).toBeChecked()
+
+  const from = page.getByLabel('From', { exact: true })
   await expect(from).toBeDisabled()
   await expect(from).toHaveValue('21:00')
   await page.locator('#quiet-hours').click()

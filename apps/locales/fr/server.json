@@ -181,6 +181,8 @@
   "notice.approval_needed": "Demande à utiliser l’outil {tool}",
   "notice.approval_run": "Demande à lancer un nouveau Run",
   "notice.run_result": "Le résultat de « {title} » est prêt à vérifier",
+  "notice.tting_title": "{title}",
+  "notice.tting_message": "{title} — {body}",
   "error.unknown_person": "Personne ne s’appelle {name} dans Personnes.",
   "error.folder_name": "Saisissez un nom de dossier de 120 caractères au plus.",
   "error.folder_duplicate": "Un dossier porte déjà ce nom ici.",

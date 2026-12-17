@@ -151,6 +151,7 @@ fn build_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<(ToolRegistry, 
 fn spawn_loops(ctx: &Arc<Ctx>) {
     tting_os_runtime::spawn_store_loops(ctx);
     tting_os_accounts::spawn_loops(ctx.clone());
+    tting_os_tting::spawn_loops(ctx.clone());
     tting_os_market::spawn_loops(ctx.clone());
     tting_os_chat::spawn_loops(ctx.clone());
     tting_os_runs::spawn_loops(ctx.clone());

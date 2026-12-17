@@ -551,7 +551,13 @@
       "chat.tool_pin",
       "chat.tool_rect",
       "chat.tool_text",
-      "chat.comments_sent"
+      "chat.comments_sent",
+      "settings.notifications.tting",
+      "settings.notifications.tting_hint",
+      "settings.notifications.to_tting",
+      "settings.notifications.to_tting_hint",
+      "settings.notifications.tting_text",
+      "settings.notifications.tting_text_hint"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1103,7 +1109,13 @@
       "chat.tool_pin",
       "chat.tool_rect",
       "chat.tool_text",
-      "chat.comments_sent"
+      "chat.comments_sent",
+      "settings.notifications.tting",
+      "settings.notifications.tting_hint",
+      "settings.notifications.to_tting",
+      "settings.notifications.to_tting_hint",
+      "settings.notifications.tting_text",
+      "settings.notifications.tting_text_hint"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -1646,7 +1658,13 @@
       "chat.tool_pin",
       "chat.tool_rect",
       "chat.tool_text",
-      "chat.comments_sent"
+      "chat.comments_sent",
+      "settings.notifications.tting",
+      "settings.notifications.tting_hint",
+      "settings.notifications.to_tting",
+      "settings.notifications.to_tting_hint",
+      "settings.notifications.tting_text",
+      "settings.notifications.tting_text_hint"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -2190,7 +2208,13 @@
       "chat.tool_pin",
       "chat.tool_rect",
       "chat.tool_text",
-      "chat.comments_sent"
+      "chat.comments_sent",
+      "settings.notifications.tting",
+      "settings.notifications.tting_hint",
+      "settings.notifications.to_tting",
+      "settings.notifications.to_tting_hint",
+      "settings.notifications.tting_text",
+      "settings.notifications.tting_text_hint"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -2734,7 +2758,13 @@
       "chat.tool_pin",
       "chat.tool_rect",
       "chat.tool_text",
-      "chat.comments_sent"
+      "chat.comments_sent",
+      "settings.notifications.tting",
+      "settings.notifications.tting_hint",
+      "settings.notifications.to_tting",
+      "settings.notifications.to_tting_hint",
+      "settings.notifications.tting_text",
+      "settings.notifications.tting_text_hint"
     ]
   }
 }

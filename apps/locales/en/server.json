@@ -181,6 +181,8 @@
   "notice.approval_needed": "Asking to use the {tool} tool",
   "notice.approval_run": "Asking to start a new Run",
   "notice.run_result": "The result for “{title}” is ready to review",
+  "notice.tting_title": "{title}",
+  "notice.tting_message": "{title} — {body}",
   "error.unknown_person": "No one named {name} in People.",
   "error.folder_name": "Enter a folder name of up to 120 characters.",
   "error.folder_duplicate": "A folder with this name is already here.",

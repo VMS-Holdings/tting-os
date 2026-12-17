@@ -181,6 +181,8 @@
   "notice.approval_needed": "Pide permiso para usar la herramienta {tool}",
   "notice.approval_run": "Pide permiso para iniciar un Run nuevo",
   "notice.run_result": "El resultado de «{title}» está listo para revisar",
+  "notice.tting_title": "{title}",
+  "notice.tting_message": "{title} — {body}",
   "error.unknown_person": "No hay nadie llamado {name} en Personas.",
   "error.folder_name": "Escribe un nombre de carpeta de hasta 120 caracteres.",
   "error.folder_duplicate": "Ya hay una carpeta con este nombre aquí.",

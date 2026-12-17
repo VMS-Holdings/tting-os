@@ -181,6 +181,8 @@
   "notice.approval_needed": "「{tool}」 도구를 써도 될지 묻고 있어요",
   "notice.approval_run": "새 Run 을 시작해도 될지 묻고 있어요",
   "notice.run_result": "「{title}」 결과를 확인해 주세요",
+  "notice.tting_title": "{title}",
+  "notice.tting_message": "{title} — {body}",
   "error.unknown_person": "사람 화면에 없는 사람이에요: {name}",
   "error.folder_name": "폴더 이름을 120자 안으로 적어 주세요.",
   "error.folder_duplicate": "여기에 같은 이름의 폴더가 이미 있어요.",

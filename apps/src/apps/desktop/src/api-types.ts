@@ -338,6 +338,11 @@ type RouteTarget =
   | { screen: 'graph'; key?: string }
   | { screen: string; [k: string]: unknown }
 
+/** 기본 브라우저로 여는 주소 (tting 에서 온 알림) */
+interface WebTarget {
+  url: string
+}
+
 export interface SearchHit {
   ref: string
   title: string
@@ -1018,13 +1023,13 @@ export type ServerEvent =
   | { kind: 'chat'; data: ChatEvent }
   | { kind: 'run'; data: { run: string; task: string; state: RunState } }
   | { kind: 'task'; data: { ref: string; status?: string } }
-  | { kind: 'notice'; data: { key: string; vars?: Record<string, string | number>; level: NoticeLevel; route?: RouteTarget | string | null; id?: string; kind?: NoticeKind; app?: boolean; os?: boolean } }
+  | { kind: 'notice'; data: { key: string; vars?: Record<string, string | number>; level: NoticeLevel; route?: RouteTarget | WebTarget | string | null; id?: string; kind?: NoticeKind; app?: boolean; os?: boolean; quiet?: boolean } }
   | { kind: 'changed'; data: { scope: string } }
   | { kind: 'market_run'; data: { run: string; sku_id: string; state: MarketRun['state'] } }
   | { kind: 'plugin_ask'; data: PluginAsk }
 
 type NoticeLevel = 'info' | 'warn' | 'error' | 'ok'
-export const NOTICE_KINDS = ['approval', 'question', 'result', 'mail', 'account', 'work', 'system'] as const
+export const NOTICE_KINDS = ['approval', 'question', 'result', 'mail', 'account', 'work', 'tting', 'system'] as const
 export type NoticeKind = (typeof NOTICE_KINDS)[number]
 
 /** 알림 목록의 한 줄 (`notices.list`) */
@@ -1034,13 +1039,16 @@ export interface Notice {
   key: string
   vars: Record<string, string | number>
   level: NoticeLevel
-  route: RouteTarget | null
+  route: RouteTarget | WebTarget | null
   at: string
   read: boolean
 }
 
-/** 알림 설정: 종류마다 앱 알림 · OS 알림, 방해 금지 시간(OS 알림만 막는다) */
-export type NotificationSettings = Record<NoticeKind, { app: boolean; os: boolean }> & { quiet: { enabled: boolean; from: string; to: string } }
+/** 알림 설정: 종류마다 앱 알림 · OS 알림 · tting 알림, 방해 금지 시간(OS 알림만 막는다), tting 에 알림 문장도 보낼지 */
+export type NotificationSettings = Record<NoticeKind, { app: boolean; os: boolean; tting: boolean }> & {
+  quiet: { enabled: boolean; from: string; to: string }
+  tting_text: boolean
+}
 
 export type WatchdogState = 'healthy' | 'recovering' | 'down'
 

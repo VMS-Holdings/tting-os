@@ -7528,14 +7528,21 @@ name = "tting-os-tting"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
  "tting-os-accounts",
+ "tting-os-app",
  "tting-os-base",
+ "tting-os-config",
  "tting-os-mcp",
  "tting-os-runtime",
+ "tting-os-scrub",
  "tting-os-server-kit",
+ "tting-os-testkit",
+ "tting-os-tting",
  "url",
 ]
 
