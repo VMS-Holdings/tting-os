@@ -24,15 +24,19 @@ pub fn signed_out() -> AppError {
         .with_key("server.error.tting_signed_out", Default::default())
 }
 
-/// 설정의 주소로 만든 실제 어댑터.
-pub fn live(ctx: &Arc<Ctx>) -> Arc<dyn TtingMarket> {
+fn adapter(ctx: &Arc<Ctx>) -> LiveTting {
     let c = ctx.config();
-    Arc::new(LiveTting {
+    LiveTting {
         api_url: c.tting.api_url,
         mcp_url: c.tting.mcp_url,
         http: tting_os_accounts::http(),
         tokens: Arc::new(tting_os_accounts::CtxTokens(ctx.clone())),
-    })
+    }
+}
+
+/// 설정의 주소로 만든 실제 어댑터.
+pub fn live(ctx: &Arc<Ctx>) -> Arc<dyn TtingMarket> {
+    Arc::new(adapter(ctx))
 }
 
 pub async fn signed_in(ctx: &Ctx) -> bool {
@@ -43,6 +47,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "tting.status", |c, _: NoArgs| async move {
         status(&c).await
+    });
+    r.handle(&ctx, "tting.check", |c, _: NoArgs| async move {
+        Ok(json!({ "items": adapter(&c).check().await }))
     });
     r.handle(&ctx, "tting.sign_in", |c, _: NoArgs| async move {
         let target = Target::tting(&c.config().tting.mcp_url);

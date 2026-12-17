@@ -1,5 +1,5 @@
 // 설정 메뉴 목록. 설정 메뉴 · 설정 화면 · ⌘K 바로 가기가 같이 쓴다. 플러그인 · 마켓플레이스 · 배치는 그 화면으로 옮겼다 (옛 주소는 shell/nav.ts 가 잇는다).
-import { Bell, Boxes, Briefcase, Cable, Cpu, Database, type LucideIcon, Palette, SlidersHorizontal, Stethoscope, Terminal, UserRound, Wrench } from 'lucide-react'
+import { Bell, Boxes, Briefcase, Cable, Cpu, FlaskConical, type LucideIcon, Palette, SlidersHorizontal, Stethoscope, Terminal, UserRound, Wrench } from 'lucide-react'
 import type { MsgKey } from '../../i18n'
 
 export const MENU_GROUPS = ['personal', 'work', 'connect', 'system'] as const
@@ -15,7 +15,7 @@ interface Menu {
 }
 
 export const MENUS = [
-  { id: 'account', group: 'personal', icon: UserRound, desc: 'settings.menu_desc.account', keys: ['settings.account.tting', 'settings.account.api_url'] },
+  { id: 'account', group: 'personal', icon: UserRound, desc: 'settings.menu_desc.account', keys: ['settings.account.tting'] },
   {
     id: 'appearance',
     group: 'personal',
@@ -30,17 +30,17 @@ export const MENUS = [
     desc: 'settings.notifications.description',
     keys: ['settings.notifications.quiet', 'settings.notifications.approval', 'settings.notifications.result', 'settings.notifications.mail'],
   },
-  { id: 'general', group: 'work', icon: SlidersHorizontal, desc: 'settings.general.description', keys: ['settings.general.autostart', 'settings.general.data_folder'] },
+  { id: 'general', group: 'work', icon: SlidersHorizontal, desc: 'settings.general.description', keys: ['settings.general.autostart', 'settings.general.data_folder', 'settings.skip_issues'] },
   { id: 'workspace', group: 'work', icon: Boxes, desc: 'settings.menu_desc.workspace', keys: ['settings.workspace.new', 'settings.workspace.hint'] },
   { id: 'models', group: 'work', icon: Cpu, desc: 'settings.menu_desc.models', keys: ['settings.system_models'] },
   { id: 'work', group: 'work', icon: Briefcase, desc: 'settings.menu_desc.work', keys: ['work.roles', 'work.area_run'] },
-  { id: 'vaults', group: 'work', icon: Database, desc: 'settings.menu_desc.vaults', keys: ['settings.vaults_hint', 'settings.vault_add'] },
+  { id: 'lab', group: 'work', icon: FlaskConical, desc: 'settings.menu_desc.lab', keys: ['settings.lab.status', 'settings.account.api_url', 'settings.account.mcp_url'] },
   {
     id: 'connections',
     group: 'connect',
     icon: Cable,
     desc: 'settings.menu_desc.connections',
-    keys: ['settings.connections.services', 'settings.task_mcp.title', 'settings.connections.custom', 'settings.connections.mail'],
+    keys: ['settings.connections.services', 'settings.task_mcp.title', 'settings.connections.custom', 'settings.connections.mail', 'settings.connections.calendar'],
   },
   { id: 'tools', group: 'system', icon: Terminal, desc: 'settings.menu_desc.tools', keys: ['tools.run_title', 'tools.connect_title'] },
   { id: 'diagnostics', group: 'system', icon: Stethoscope, desc: 'settings.menu_desc.diagnostics', keys: ['settings.doctor'] },

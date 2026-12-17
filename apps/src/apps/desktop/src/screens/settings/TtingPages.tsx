@@ -1,24 +1,13 @@
-// 설정 → 계정(tting 로그인 · API 주소). 토큰은 화면에 오지 않는다.
-import * as React from 'react'
-import { Button, Dot, Input, toast } from '@tting-os/ui'
+// 설정 → 계정(tting 로그인). 토큰은 화면에 오지 않는다.
+import { Button, Dot, toast } from '@tting-os/ui'
 import { fixtureMode, openUrl } from '../../api'
 import { useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { SettingsPage, SettingsRow, SettingsSection } from './parts'
-import { useSetter } from './useSettings'
 
 export function AccountPage() {
   const t = useT()
   const status = useLatest('tting.status', {}, { scopes: ['tting', 'accounts'] })
-  const { data, busy, set } = useSetter()
-  const [api, setApi] = React.useState('')
-  const [mcp, setMcp] = React.useState('')
-  React.useEffect(() => {
-    if (data) {
-      setApi(data.tting.api_url)
-      setMcp(data.tting.mcp_url)
-    }
-  }, [data])
   const s = status.data
 
   const signIn = async () => {
@@ -46,20 +35,6 @@ export function AccountPage() {
               {t('market.sign_in')}
             </Button>
           )}
-        </SettingsRow>
-      </SettingsSection>
-      <SettingsSection title={t('settings.account.advanced')}>
-        <SettingsRow htmlFor="tting-api" label={t('settings.account.api_url')} hint={t('settings.account.api_url_hint')}>
-          <Input id="tting-api" size="sm" value={api} onChange={(e) => setApi(e.target.value)} />
-          <Button size="sm" variant="secondary" disabled={busy || !data || api === data.tting.api_url} onClick={() => void set('tting.api_url', api.trim())}>
-            {t('common.save')}
-          </Button>
-        </SettingsRow>
-        <SettingsRow htmlFor="tting-mcp" label={t('settings.account.mcp_url')} hint={t('settings.account.mcp_url_hint')}>
-          <Input id="tting-mcp" size="sm" value={mcp} onChange={(e) => setMcp(e.target.value)} />
-          <Button size="sm" variant="secondary" disabled={busy || !data || mcp === data.tting.mcp_url} onClick={() => void set('tting.mcp_url', mcp.trim())}>
-            {t('common.save')}
-          </Button>
         </SettingsRow>
       </SettingsSection>
     </SettingsPage>

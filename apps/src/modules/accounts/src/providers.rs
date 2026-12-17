@@ -313,6 +313,8 @@ pub const OAUTH: &str = "oauth";
 /// 앞선 버전에서 붙여 넣은 키로 만든 연결의 길.
 pub const API_KEY: &str = "api_key";
 pub const APP_PASSWORD: &str = "app_password";
+/// 메일과 비밀번호를 따로 받는 캘린더의 길.
+pub const CALENDAR: &str = "calendar";
 pub const SECRET_URL: &str = "secret_url";
 
 /// 보내기만 하는 계정의 소스. 수집하지 않는다.
@@ -442,6 +444,8 @@ macro_rules! mail {
         }
     };
 }
+
+const NAVER_SECURITY: &str = "https://nid.naver.com/user2/help/myInfoV2?m=viewSecurity";
 
 pub const GRAPH_URL: &str = "https://graph.microsoft.com/v1.0";
 
@@ -648,6 +652,35 @@ pub static PROVIDERS: &[Provider] = &[
         ],
     },
     // 서버 · 준비 단계는 서비스의 공식 안내에서, 서버 응답은 2026-12-17 에 직접 확인했다.
+    Provider {
+        id: "naver",
+        name_key: "server.provider.naver",
+        setups: &[
+            password(
+                Kind::Mail,
+                &[
+                    imap(Some("imap.naver.com:993")),
+                    smtp(Some("smtp.naver.com:465")),
+                ],
+                &[
+                    imap_on("https://mail.naver.com/"),
+                    TWO_STEP,
+                    new_app_password(NAVER_SECURITY),
+                ],
+            )
+            .named("server.provider.naver_email")
+            .domains(&["naver.com"]),
+            Setup {
+                id: CALENDAR,
+                ..password(
+                    Kind::Calendar,
+                    &[caldav(Some("https://caldav.calendar.naver.com"))],
+                    &[TWO_STEP, new_app_password(NAVER_SECURITY)],
+                )
+            }
+            .named("server.provider.naver_calendar"),
+        ],
+    },
     mail!(
         "icloud",
         &["icloud.com", "me.com", "mac.com"],
@@ -673,24 +706,6 @@ pub static PROVIDERS: &[Provider] = &[
         "smtp.mail.yahoo.com:465",
         &[new_app_password("https://login.yahoo.com/account/security")]
     ),
-    Provider {
-        id: "naver",
-        name_key: "server.provider.naver",
-        setups: &[password(
-            Kind::Mail,
-            &[
-                imap(Some("imap.naver.com:993")),
-                smtp(Some("smtp.naver.com:465")),
-                caldav(Some("https://caldav.calendar.naver.com")),
-            ],
-            &[
-                imap_on("https://mail.naver.com/"),
-                TWO_STEP,
-                new_app_password("https://nid.naver.com/user2/help/myInfoV2?m=viewSecurity"),
-            ],
-        )
-        .domains(&["naver.com"])],
-    },
     mail!(
         "daum",
         &["daum.net", "hanmail.net"],

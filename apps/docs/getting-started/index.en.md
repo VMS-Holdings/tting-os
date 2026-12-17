@@ -78,14 +78,13 @@ On Task and in Explorer you pick on that screen. On any other screen a window op
 
 ## Connections
 
-In **Settings → Connections → Services**, press **Connect**.
+In **Settings → Connections**, press **Add account** next to a service. Each service takes as many accounts as you need.
 
 - **Notion, Linear, Atlassian, Trello**: sign in with your browser. There is nothing to paste.
 - **GitHub**: sign in with your browser too. The app shows a code to enter on the GitHub page. This uses GitHub's own tool `gh`; if it is not installed, the window shows where to get it.
-- **Mail**: enter your email address and the servers are filled in for Gmail, iCloud, Yahoo, Naver, Daum, Kakao and other known services. Most of them need an app password; the window shows where to make it. Outlook.com and Microsoft 365 do not accept a password for mail.
-- **Calendars**: connect Google Calendar, Outlook or iCloud with the calendar's own address (read only), or any CalDAV server. A Naver mail connection includes its calendar.
+- **Email**: each service has its own row, such as Google Gmail, Naver Email and iCloud Mail. If yours is not listed, use **Other email** and enter your address; the servers are filled in for known services. Most of them need an app password; the window shows where to make it. Outlook.com and Microsoft 365 do not accept a password for mail.
+- **Calendars**: connect Google Calendar, Outlook or iCloud with the calendar's own address (read only), or any CalDAV server. Naver Calendar is connected separately from Naver Email.
 - **Slack, Figma and Microsoft** do not accept a browser sign-in from this app yet.
-- Press **Add account** to connect another account of the same service.
 
 ## From connections to tasks (Task MCP)
 
@@ -143,7 +142,7 @@ In **Settings → Connections → Task MCP**, turn on the accounts to use for ta
 
 ## Where the settings are
 
-- **Settings** (`⌘,`) has Account, Appearance, Notifications, General, Workspace, Models, Roles & areas, Vaults, Connections, Command line, Diagnostics and Advanced. While it is open, its menu takes the place of the side navigation: **Back to app** at the top, then the settings search and the menus. Back to app or `Esc` returns you to the screen you were on. Hover a menu to see what it holds.
+- **Settings** (`⌘,`) has Account, Appearance, Notifications, General, Workspace, Models, Roles & areas, Experiments & Test, Connections, Command line, Diagnostics and Advanced. While it is open, its menu takes the place of the side navigation: **Back to app** at the top, then the settings search and the menus. Back to app or `Esc` returns you to the screen you were on. Hover a menu to see what it holds.
   In Models, **Add account** signs in to another Claude Code, Antigravity or Codex account in your browser, and **Switch** changes the account used by tting-os and your terminal.
 - The plugin channel and each plugin's settings are on the **Plugins** screen, under Extensions in the side navigation. **Run in tting** is under **Run settings** on the **Marketplace** screen.
 - Scheduled runs, scheduled prompts, starting runs on many tasks and system loops are on the **Automations** screen.

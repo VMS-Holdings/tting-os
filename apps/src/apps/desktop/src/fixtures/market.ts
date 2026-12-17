@@ -65,6 +65,12 @@ export default {
     mcp_url: 'https://mcp.tting.ai/mcp',
     web_url: 'https://app.tting.ai',
   }),
+  'tting.check': () => ({
+    items: [
+      { id: 'api', url: 'https://api.tting.ai', ok: true, status: 200, ms: 184 },
+      { id: 'mcp', url: 'https://mcp.tting.ai/mcp', ok: false, status: 502, ms: 97 },
+    ],
+  }),
   'tting.sign_in': () => {
     signedIn = true
     changed('tting')

@@ -9,12 +9,12 @@ import { AppearancePage } from './AppearancePage'
 import { ConnectionsPage } from './ConnectionsPage'
 import { DiagnosticsPage } from './DiagnosticsPage'
 import { GeneralPage } from './GeneralPage'
+import { LabPage } from './LabPage'
 import type { MenuId } from './menus'
 import { ModelsPage } from './ModelsPage'
 import { NotificationsPage } from './NotificationsPage'
 import { ToolsPage } from './ToolsPage'
 import { AccountPage } from './TtingPages'
-import { VaultsPage } from './VaultsPage'
 import { useSettings } from './useSettings'
 import { WorkPage } from './WorkPage'
 import { WorkspacePage } from './WorkspacePage'
@@ -27,7 +27,7 @@ const PAGES: Record<MenuId, React.ComponentType> = {
   workspace: WorkspacePage,
   models: ModelsPage,
   work: WorkPage,
-  vaults: VaultsPage,
+  lab: LabPage,
   connections: ConnectionsPage,
   tools: ToolsPage,
   diagnostics: DiagnosticsPage,

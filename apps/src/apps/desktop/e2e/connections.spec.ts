@@ -36,15 +36,34 @@ test('services that do not take a browser sign-in yet have nothing to press', as
   }
 })
 
+test('mail and calendar are listed by service and product, and each one takes more accounts', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=connections`)
+  await expect(service(page, 'google.mail')).toContainText('Google Gmail')
+  await expect(service(page, 'google.calendar')).toContainText('Google Calendar')
+  await expect(service(page, 'naver.calendar')).toContainText('Naver Calendar')
+  const naver = service(page, 'naver.mail')
+  await expect(naver).toContainText('Naver Email2alex · imap.naver.com, shop · imap.naver.com')
+
+  await naver.getByRole('button', { name: 'Add account' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Connect Naver Email' })
+  await dialog.getByLabel('Email address').fill('team@naver.com')
+  await dialog.getByLabel('Password').fill('not-a-real-password')
+  await dialog.getByRole('button', { name: 'Check & save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(naver).toContainText('Naver Email3')
+  await expect(page.locator('[data-connection]', { hasText: 'Naver Email' })).toHaveCount(3)
+  await expect(naver.getByRole('button', { name: 'Add account' })).toBeEnabled()
+})
+
 test('mail fills in the servers from the address', async ({ page }) => {
-  const dialog = await open(page, 'mail', 'Connect Mail')
+  const dialog = await open(page, 'mail', 'Connect Email')
   const incoming = dialog.getByLabel('Incoming server (IMAP)')
   const outgoing = dialog.getByLabel('Outgoing server (SMTP)')
   const address = dialog.getByLabel('Email address')
-  await expect(incoming).toHaveValue('imap.gmail.com:993')
+  await expect(incoming).toHaveValue('')
 
   await address.fill('alex@naver.com')
-  await expect(dialog.getByRole('combobox', { name: 'Mail service' })).toHaveText('Naver')
+  await expect(dialog.getByRole('combobox', { name: 'Mail service' })).toHaveText('Naver Email')
   await expect(incoming).toHaveValue('imap.naver.com:993')
   await expect(outgoing).toHaveValue('smtp.naver.com:465')
 
@@ -68,7 +87,7 @@ test('changing a mail password keeps the address and servers', async ({ page }) 
   await page.goto(`${APP}/#/settings?tab=connections`)
   await page.locator('[data-connection="naver_app_password"]').getByRole('button', { name: 'Menu' }).click()
   await page.getByRole('menuitem', { name: 'Change…' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Connect Naver' })
+  const dialog = page.getByRole('dialog', { name: 'Connect Naver Email' })
   await expect(dialog.getByLabel('Email address')).toHaveValue('alex')
   await expect(dialog.getByLabel('Incoming server (IMAP)')).toHaveValue('imap.naver.com:993')
   await expect(dialog.getByRole('combobox')).toHaveCount(0)

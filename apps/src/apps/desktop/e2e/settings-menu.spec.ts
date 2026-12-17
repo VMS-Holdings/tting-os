@@ -6,7 +6,7 @@ const menu = (page: Page) => page.getByRole('navigation', { name: 'Settings' })
 
 test('Settings has no Plugins, Marketplace, Batch or API keys menu, and the renamed menu says what it holds', async ({ page }) => {
   await page.goto(`${APP}/#/settings`)
-  await expect(menu(page).locator('[data-menu]')).toHaveText(['Account', 'Appearance', 'Notifications', 'General', 'Workspace', 'Models', 'Roles & areas', 'Vaults', 'Connections', 'Command line', 'Diagnostics', 'Advanced'])
+  await expect(menu(page).locator('[data-menu]')).toHaveText(['Account', 'Appearance', 'Notifications', 'General', 'Workspace', 'Models', 'Roles & areas', 'Experiments & Test', 'Connections', 'Command line', 'Diagnostics', 'Advanced'])
   await menu(page).locator('[data-menu="tools"]').hover()
   await expect(page.getByRole('tooltip')).toContainText('Run tting-os commands here')
   await menu(page).locator('[data-menu="tools"]').click()
@@ -104,8 +104,8 @@ test('Settings and Help have no heading tabs, and the tabs come back with the Ta
   await expect(tabs(page).filter({ hasText: 'Task' })).toBeChecked()
 })
 
-test('Vaults says which issues give no knowledge, one word at a time', async ({ page }) => {
-  await page.goto(`${APP}/#/settings?tab=vaults`)
+test('General says which issues give no knowledge, one word at a time', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=general`)
   const row = page.getByTestId('skip-issues')
   await expect(row.getByRole('listitem')).toHaveText(['atlas'])
   await row.getByRole('textbox', { name: 'Issues to skip' }).fill('billing')
@@ -114,6 +114,24 @@ test('Vaults says which issues give no knowledge, one word at a time', async ({ 
   await expect(row.getByRole('textbox')).toHaveValue('')
   await row.getByRole('button', { name: 'Stop skipping atlas' }).click()
   await expect(row.getByRole('listitem')).toHaveText(['billing'])
+})
+
+test('Experiments & Test shows whether the tting services are up and lets the address change', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=account`)
+  await expect(page.getByText('tting API address')).toHaveCount(0)
+  await page.goto(`${APP}/#/settings?tab=lab`)
+  const api = page.locator('[data-health="api"]')
+  await expect(api.getByRole('status')).toHaveText('Up · 184 ms')
+  await expect(page.locator('[data-health="mcp"]').getByRole('status')).toHaveText('Down · HTTP 502')
+
+  await api.getByRole('button', { name: 'Change address' }).click()
+  const address = api.getByRole('textbox', { name: 'tting API address' })
+  await expect(address).toHaveValue('https://api.tting.ai')
+  await expect(api.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await address.fill('https://api.staging.test')
+  await api.getByRole('button', { name: 'Save' }).click()
+  await expect(address).toHaveCount(0)
+  await expect(api).toContainText('https://api.staging.test')
 })
 
 test('models come from each CLI: Antigravity can be picked, earlier Claude versions come last', async ({ page }) => {
