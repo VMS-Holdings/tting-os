@@ -1,6 +1,6 @@
 // side navigation: 창 전체 높이. 맨 위 창 단추 자리(macOS) → 오늘 → Explorer 묶음 → Extensions 묶음 → 맨 아래 workspace · 도움말 · 설정.
 import { cn, ErrorLine, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, SidebarItem, SidebarSection } from '@tting-os/ui'
-import { ChevronsUpDown, CircleHelp, ListChecks, Mail, MessageSquare, NotebookPen, Plus, Puzzle, Settings, Sun, Users, WandSparkles, Waypoints, Zap } from 'lucide-react'
+import { ChevronsUpDown, CircleHelp, ListChecks, Mail, MessageSquare, NotebookPen, Plus, Puzzle, Settings, Sun, Users, Waypoints, Zap } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'
 import { shellAction } from './actions'
@@ -21,7 +21,6 @@ const ICONS: Record<Item, React.ReactNode> = {
   trigger: <Zap />,
   graph: <Waypoints />,
   plugins: <Puzzle />,
-  skills: <WandSparkles />,
 }
 
 /** 할 일 항목은 세 보기에서, 플러그인 항목은 플러그인 목록과 Marketplace 에서 켜진다 */

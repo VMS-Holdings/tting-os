@@ -1,34 +1,38 @@
-// 목록 위의 거르기 줄: 검색 · 에이전트 칩 · (스킬 탭) 안 쓴 것만 · 정렬.
-import { FilterChip, Input, Select } from '@tting-os/ui'
-import { Search } from 'lucide-react'
+// CLI 목록 위의 거르기 줄: 스킬 · MCP 고르기 · 에이전트 칩 · (스킬) 안 쓴 것만 · 정렬.
+import { FilterChip, Segmented, Select } from '@tting-os/ui'
 import type { AgentProvider } from '../../api-types'
 import { useT } from '../../i18n'
 import { AgentMark } from '../../parts/agent-mark'
-import { type HubFilter, type ListTab, type ProviderMap, shownAgents, SKILL_SORTS, type SkillSort } from './model'
+import { CLI_LISTS, type CliList, type HubFilter, type ProviderMap, shownAgents, SKILL_SORTS, type SkillSort } from './model'
 
 export function FilterBar({
-  tab,
+  list,
+  onList,
+  totals,
   filter,
   onChange,
   providers,
   counts,
-  total,
 }: {
-  tab: ListTab
+  list: CliList
+  onList: (l: CliList) => void
+  totals: Record<CliList, number>
   filter: HubFilter
   onChange: (f: HubFilter) => void
   providers: ProviderMap
   counts: Record<AgentProvider, number>
-  total: number
 }) {
   const t = useT()
   return (
     <div data-testid="skills-toolbar" className="flex flex-wrap items-center gap-2">
-      <div className="max-w-60 min-w-40 flex-1">
-        <Input icon={<Search />} value={filter.q} onChange={(e) => onChange({ ...filter, q: e.target.value })} placeholder={t('skillhub.search')} aria-label={t('skillhub.search')} />
-      </div>
+      <Segmented
+        value={list}
+        onChange={onList}
+        options={CLI_LISTS.map((l) => ({ value: l, label: `${t(l === 'skills' ? 'skillhub.tab_skills' : 'skillhub.tab_mcp')} ${totals[l]}` }))}
+        aria-label={t('skillhub.usage_kind')}
+      />
       <div role="group" aria-label={t('skillhub.filter_agent')} className="flex flex-wrap items-center gap-1.5">
-        <FilterChip active={filter.provider === null} count={total} onClick={() => onChange({ ...filter, provider: null })}>
+        <FilterChip active={filter.provider === null} count={totals[list]} onClick={() => onChange({ ...filter, provider: null })}>
           {t('skillhub.all')}
         </FilterChip>
         {shownAgents(providers).map((a) => {
@@ -49,7 +53,7 @@ export function FilterBar({
           )
         })}
       </div>
-      {tab === 'skills' ? (
+      {list === 'skills' ? (
         <div className="ml-auto flex items-center gap-1.5">
           <FilterChip active={filter.unused} onClick={() => onChange({ ...filter, unused: !filter.unused })} data-testid="skills-unused">
             {t('skillhub.unused_only')}

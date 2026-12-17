@@ -204,6 +204,7 @@
   "error.workspace_busy": "El workspace {name} está en uso: hay un Run en curso o se está preparando la carpeta de un proyecto. Inténtalo cuando termine.",
   "error.workspace_not_empty": "No se puede eliminar el workspace {name}: aún tiene tareas, conversaciones o proyectos, o es el último.",
   "error.skillhub_exists": "Ya hay una habilidad llamada {name} con un contenido distinto.",
+  "error.skillhub_source": "{name} se guarda en esta carpeta, así que no se puede quitar aquí.",
   "error.skillhub_setup_failed": "No se pudo cambiar la configuración del agente: {reason}",
   "provider.figma": "Figma",
   "provider.trello": "Trello",

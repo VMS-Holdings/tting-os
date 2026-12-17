@@ -15,7 +15,9 @@ use crate::providers::{Found, Homes, McpEntry, Provider, Recording, Scope, Sourc
 use crate::review::Review;
 use crate::usage::{Kind, Tokens, Total};
 
-pub(crate) const LIBRARY_KEY: &str = "library";
+pub(crate) const LIBRARY_KEY: &str = "library:";
+/// 사용자가 정한 폴더의 스킬: 뒤에 그 스킬 폴더의 경로가 온다.
+pub(crate) const DIR_KEY: &str = "dir:";
 /// 사용 빈도 · 날짜별 표가 보는 기간(오늘 포함).
 pub(crate) const RECENT_DAYS: i64 = 30;
 const TOP_TOOLS: usize = 5;
@@ -146,6 +148,7 @@ pub struct McpOut {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LibraryOut {
+    pub key: String,
     pub name: String,
     pub description: String,
     pub saved_at: DateTime<Utc>,
@@ -154,6 +157,16 @@ pub struct LibraryOut {
     pub load_tokens: LoadTokens,
     pub score: Option<u8>,
     pub installs: BTreeMap<Provider, InstallState>,
+}
+
+/// 사용자가 정한 폴더 하나.
+#[derive(Debug, Clone, Serialize)]
+pub struct DirOut {
+    /// 설정에 적힌 경로.
+    pub path: String,
+    pub shown: String,
+    pub found: bool,
+    pub skills: Vec<LibraryOut>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -169,6 +182,7 @@ pub struct Overview {
     pub skills: Vec<SkillOut>,
     pub mcp: Vec<McpOut>,
     pub library: Vec<LibraryOut>,
+    pub dirs: Vec<DirOut>,
     pub scan: ScanOut,
 }
 
@@ -211,9 +225,25 @@ pub(crate) struct SkillRow {
 }
 
 pub(crate) struct LibraryRow {
+    pub key: String,
     pub entry: Entry,
     pub info: Arc<Info>,
     pub installs: BTreeMap<Provider, InstallState>,
+}
+
+pub(crate) struct DirRows {
+    pub path: String,
+    pub found: bool,
+    pub skills: Vec<LibraryRow>,
+}
+
+pub(crate) fn dir_out(homes: &Homes, d: &DirRows) -> DirOut {
+    DirOut {
+        shown: homes.display(Path::new(&d.path)),
+        path: d.path.clone(),
+        found: d.found,
+        skills: d.skills.iter().map(library_out).collect(),
+    }
 }
 
 pub(crate) fn recent_from(today: NaiveDate) -> NaiveDate {
@@ -297,7 +327,7 @@ pub(crate) fn library_skill(homes: &Homes, row: &LibraryRow) -> SkillOut {
         .as_ref()
         .map_or(Provider::Claude, |o| o.provider);
     SkillOut {
-        key: format!("{LIBRARY_KEY}:{}", row.entry.name),
+        key: row.key.clone(),
         name: row.info.name.clone(),
         description: row.info.description.clone(),
         source: Source::User,
@@ -314,6 +344,7 @@ pub(crate) fn library_skill(homes: &Homes, row: &LibraryRow) -> SkillOut {
 
 pub(crate) fn library_out(row: &LibraryRow) -> LibraryOut {
     LibraryOut {
+        key: row.key.clone(),
         name: row.entry.name.clone(),
         description: row.info.description.clone(),
         saved_at: row.entry.saved_at,

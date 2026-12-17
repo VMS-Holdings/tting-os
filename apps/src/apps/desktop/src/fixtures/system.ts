@@ -28,7 +28,7 @@ workspaces:
 /** Marketplace 상세가 읽는 「tting 에서 실행하기」 */
 export const cloudRuns = () => SETTINGS.tting.cloud_runs
 
-const SETTINGS: SettingsView = {
+export const SETTINGS: SettingsView = {
   raw: RAW,
   revision: 'r-0007',
   paths: { home: '/Users/alex/.tting', config: '/Users/alex/.tting/config.yml', vault: '/Users/alex/.tting/vault', workspace: '/Users/alex/.tting/workspace', logs: '/Users/alex/.tting/logs' },
@@ -53,6 +53,7 @@ const SETTINGS: SettingsView = {
   },
   shortcuts: { quick_chat: 'Alt+Space', quick_chat_default: 'Alt+Space' },
   knowledge: { skip_issues: ['atlas'] },
+  skills: { dirs: EMPTY ? [] : ['/Users/sample/Workspace/team-skills', '/Users/sample/Workspace/old-skills'] },
   version: '0.1.0',
   platform: 'macos-arm64',
 }
@@ -150,6 +151,7 @@ export default {
     if (head === 'tting' && key) (SETTINGS.tting as Record<string, unknown>)[key] = value
     if (head === 'plugins' && key && SETTINGS.plugins) (SETTINGS.plugins as Record<string, unknown>)[key] = value
     if (path === 'shortcuts.quick_chat') SETTINGS.shortcuts.quick_chat = String(value)
+    if (path === 'skills.dirs') SETTINGS.skills.dirs = value as string[]
     if (path === 'knowledge.skip_issues') SETTINGS.knowledge.skip_issues = value as string[]
     const [, kind, field] = path.split('.')
     if (head === 'notifications' && kind && field) (SETTINGS.notifications as unknown as Record<string, Record<string, unknown>>)[kind]![field] = value

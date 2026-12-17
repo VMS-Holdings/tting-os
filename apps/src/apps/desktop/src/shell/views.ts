@@ -23,7 +23,7 @@ export const EXPLORER_HOME: Route = { screen: 'explorer' }
 
 /** 사이드바 묶음 순서. 「할 일」은 heading 의 「할 일」 탭과 같은 화면이다 */
 export const SIDE_EXPLORER = ['tasks', 'chats', 'note', 'mail', 'people', 'trigger', 'graph'] as const satisfies readonly ScreenId[]
-export const SIDE_EXTENSIONS = ['plugins', 'skills'] as const satisfies readonly ScreenId[]
+export const SIDE_EXTENSIONS = ['plugins'] as const satisfies readonly ScreenId[]
 
 const SCREEN_OF: Record<ViewId, ScreenId> = { tasks: 'tasks', chatting: 'rooms', explorer: 'explorer' }
 

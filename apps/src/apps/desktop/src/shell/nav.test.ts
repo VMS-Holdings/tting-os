@@ -9,7 +9,7 @@ describe('해시 라우팅', () => {
     expect(parseHash('#/rooms?task=%23T1001&run=R4001')).toEqual({ screen: 'rooms', task: '#T1001', run: 'R4001' })
     expect(parseHash('#/chats?session=S1&seq=12')).toEqual({ screen: 'chats', session: 'S1', seq: 12 })
     expect(parseHash('#/settings?tab=tools')).toEqual({ screen: 'settings', tab: 'tools' })
-    expect(parseHash('#/skills?key=claude%3Arelease-notes&tab=mcp')).toEqual({ screen: 'skills', key: 'claude:release-notes', tab: 'mcp' })
+    expect(parseHash('#/settings?tab=skills&doc=usage&key=claude%3Arelease-notes')).toEqual({ screen: 'settings', tab: 'skills', doc: 'usage', key: 'claude:release-notes' })
     expect(parseHash('#/quick')).toBe('quick')
     expect(parseHash('#/nope')).toBeNull()
     expect(parseHash('')).toBeNull()
@@ -36,6 +36,7 @@ describe('해시 라우팅', () => {
     expect(fromTarget({ screen: 'board' })).toEqual({ screen: 'tasks', key: 'window.board' })
     expect(parseHash('#/docs?doc=getting-started')).toEqual({ screen: 'help', tab: 'docs', doc: 'getting-started' })
     expect(fromTarget('#/docs')).toEqual({ screen: 'help', tab: 'docs' })
+    expect(parseHash('#/skills?tab=library&key=library%3Apr-review')).toEqual({ screen: 'settings', tab: 'skills', key: 'library:pr-review' })
     expect(parseHash('#/tasks?tab=requests')).toEqual({ screen: 'tasks', tab: 'requests' })
   })
   it('할 일 없이 대화만 가리키는 옛 주소 · 알림 · 검색 결과는 일반 대화로, 할 일 방은 대화 탭으로 간다', () => {

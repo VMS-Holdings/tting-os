@@ -22,7 +22,6 @@ import {
   StickyNote,
   Store,
   Users,
-  WandSparkles,
   Waypoints,
   Zap,
 } from 'lucide-react'
@@ -74,7 +73,6 @@ const ICONS: Record<string, React.ReactNode> = {
   loops: <Repeat />,
   market: <Store />,
   plugins: <Puzzle />,
-  skills: <WandSparkles />,
   docs: <BookOpen />,
   help: <CircleHelp />,
   settings: <Settings />,

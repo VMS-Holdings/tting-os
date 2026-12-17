@@ -15,7 +15,6 @@ export type ScreenId =
   | 'help'
   | 'plugins'
   | 'plugin'
-  | 'skills'
   | 'market'
   | 'settings'
 
@@ -29,9 +28,9 @@ export interface Route {
   /** note: 받은 메모에서 강조할 ref */
   ref?: string
   date?: string
-  /** tasks: 보기 · plugin: 플러그인 id · explorer: 폴더 id · skills: 스킬 · MCP 서버 key */
+  /** tasks: 보기 · plugin: 플러그인 id · explorer: 폴더 id · 설정의 스킬: 연 스킬 · MCP 서버 */
   key?: string
-  /** help: 문서 id · skills: `setup` 이면 「CLI 에 설치」 창 */
+  /** help: 문서 id · 설정의 스킬: `usage` 면 사용 기록, `setup` 이면 「CLI 에 설치」 창 */
   doc?: string
   tab?: string
 }
@@ -140,8 +139,8 @@ export const BOARD_VIEW = 'window.board'
 /** 도구를 연결하는 설정 화면 */
 export const CONNECTIONS: Route = { screen: 'settings', tab: 'connections' }
 
-/** 스킬 화면의 「CLI 에 설치」 창 */
-export const CLI_SETUP: Route = { screen: 'skills', tab: 'usage', doc: 'setup' }
+/** 설정 → 스킬의 「CLI 에 설치」 창 */
+export const CLI_SETUP: Route = { screen: 'settings', tab: 'skills', doc: 'setup' }
 
 /** 할 일로 가는 길은 이것 하나 */
 export const taskRoute = (ref: string, run?: string): Route => ({ screen: 'rooms', task: ref, ...(run ? { run } : {}) })
@@ -168,7 +167,8 @@ export function fromTarget(t: unknown): Route | null {
   const r = baseOf(typeof o.screen === 'string' ? o.screen : '')
   if (!r) return null
   for (const k of ['task', 'run', 'session', 'ref', 'date', 'key', 'doc', 'tab'] as const) {
-    if (typeof o[k] === 'string') r[k] = o[k] as string
+    // 다른 화면 안으로 들어간 화면은 그 자리의 tab 이 이긴다
+    if (typeof o[k] === 'string' && !(k === 'tab' && r.tab)) r[k] = o[k] as string
   }
   if (typeof o.seq === 'number') r.seq = o.seq
   return moved(r)
@@ -187,12 +187,13 @@ const movedChat = (r: Route): Route => (r.screen === 'rooms' && r.session && !r.
 
 const moved = (r: Route): Route => (r.screen === 'settings' && r.tab && MOVED_SETTINGS[r.tab] ? { ...MOVED_SETTINGS[r.tab]! } : movedChat(r))
 
-const SCREENS: ScreenId[] = ['today', 'tasks', 'explorer', 'note', 'rooms', 'chats', 'graph', 'trigger', 'people', 'mail', 'help', 'plugins', 'plugin', 'skills', 'market', 'settings']
+const SCREENS: ScreenId[] = ['today', 'tasks', 'explorer', 'note', 'rooms', 'chats', 'graph', 'trigger', 'people', 'mail', 'help', 'plugins', 'plugin', 'market', 'settings']
 /** 이름이 바뀌거나 다른 화면 안으로 들어간 화면 (예전 알림 · 해시) */
 const MOVED: Record<string, Route> = {
   members: { screen: 'people' },
   board: { screen: 'tasks', key: BOARD_VIEW },
   docs: { screen: 'help', tab: 'docs' },
+  skills: { screen: 'settings', tab: 'skills' },
 }
 const isScreen = (s: string): s is ScreenId => (SCREENS as string[]).includes(s)
 const baseOf = (s: string): Route | null => (MOVED[s] ? { ...MOVED[s] } : isScreen(s) ? { screen: s } : null)

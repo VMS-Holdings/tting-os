@@ -526,6 +526,17 @@ interface SkillSection {
   /** 원본이 쓰는 {{슬롯}} — 고친 글도 이 안에서만 쓸 수 있다 */
   slots: string[]
 }
+/** tting-os 가 쓰는 스킬 하나 (`skills.list`) */
+export interface OwnSkill {
+  id: string
+  group: string
+  name: string
+  description: string
+  edited: boolean
+  custom: boolean
+  tokens: number
+}
+
 export interface SkillDoc {
   id: string
   title: string
@@ -1348,6 +1359,8 @@ export interface SettingsView {
   /** 전역 단축키 (`Alt+Space`). 빈 글이면 끔 */
   shortcuts: { quick_chat: string; quick_chat_default: string }
   knowledge: { skip_issues: string[] }
+  /** 내 스킬을 모아 둔 디렉토리의 절대 경로 */
+  skills: { dirs: string[] }
   version: string
   platform: string
 }
@@ -1425,6 +1438,8 @@ export interface HubMcp {
 export type InstallState = 'installed' | 'differs' | 'absent' | 'unavailable'
 
 export interface HubLibrarySkill {
+  /** `library:<이름>` · `dir:<폴더 경로>` */
+  key: string
   name: string
   description: string
   saved_at: string
@@ -1441,12 +1456,22 @@ export interface HubScan {
   files: number
 }
 
+/** 사용자가 정한 폴더 하나 (설정 `skills.dirs`) */
+export interface HubDir {
+  path: string
+  /** 화면에 적는 경로 (`~/…`) */
+  shown: string
+  found: boolean
+  skills: HubLibrarySkill[]
+}
+
 export interface HubOverview {
   /** 늘 여섯: claude · agy · codex · grok · gemini · cursor 순서 */
   providers: SkillHubProvider[]
   skills: HubSkill[]
   mcp: HubMcp[]
   library: HubLibrarySkill[]
+  dirs: HubDir[]
   scan: HubScan
 }
 

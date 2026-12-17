@@ -1,4 +1,4 @@
-//! 지침 고치기 (`skills.get` · `skills.save` · `skills.reset`): 번들 스킬 섹션을 `~/.tting/skills` 사본으로 고쳐 쓴다.
+//! 지침 보기 · 고치기 (`skills.list` · `skills.get` · `skills.save` · `skills.reset`): 번들 스킬 섹션을 `~/.tting/skills` 사본으로 고쳐 쓴다.
 
 use std::collections::BTreeMap;
 
@@ -50,6 +50,36 @@ fn allowed_slots(id: &str, original: Option<&str>) -> Vec<String> {
             .collect(),
         None => Vec::new(),
     }
+}
+
+const CHARS_PER_TOKEN: usize = 4;
+
+/// tting-os 가 쓰는 스킬 모두. 고친 사본이 있으면 그 글로 센다.
+pub(crate) fn list(ctx: &Ctx) -> Value {
+    let ids = ctx.skills.get().all_ids();
+    let items: Vec<Value> = ids
+        .iter()
+        .filter_map(|id| {
+            let d = docs(ctx, id).ok()?;
+            let text = |key: &str, original: &str| -> usize {
+                let mine = d.user.as_ref().and_then(|u| u.section(key));
+                mine.unwrap_or(original).chars().count()
+            };
+            let base = d.code.as_ref().or(d.user.as_ref())?;
+            let chars: usize = base.sections.iter().map(|(k, t)| text(k, t)).sum();
+            let (group, name) = id.split_once('/')?;
+            Some(json!({
+                "id": id,
+                "group": group,
+                "name": name,
+                "description": base.description,
+                "edited": d.code.is_some() && d.user.is_some(),
+                "custom": d.code.is_none(),
+                "tokens": chars.div_ceil(CHARS_PER_TOKEN),
+            }))
+        })
+        .collect();
+    json!({ "items": items })
 }
 
 pub(crate) fn get(ctx: &Ctx, id: &str) -> AppResult<Value> {

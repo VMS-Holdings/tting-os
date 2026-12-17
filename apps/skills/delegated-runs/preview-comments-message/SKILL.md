@@ -1,6 +1,6 @@
 ---
 name: preview-comments-message
-description: Format for sending design preview comments to a Run (D151). `c{n}` is the comment number within the task.
+description: Format for sending design preview comments to a Run. `c{n}` is the comment number within the task.
 ---
 # Preview comments
 

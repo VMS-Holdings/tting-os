@@ -172,6 +172,25 @@ pub(crate) fn list(library: &Path) -> Vec<Entry> {
         .collect()
 }
 
+/// 프로젝트 폴더를 골라도 그 안의 스킬 폴더를 찾는다. 파일 고르기 창에는 `.` 으로 시작하는 폴더가 안 보인다.
+const NESTED_ROOTS: [&str; 3] = ["skills", ".claude/skills", ".agents/skills"];
+
+/// 사용자가 정한 폴더의 스킬들. 바로 아래에 없으면 안쪽의 스킬 폴더를 본다.
+pub(crate) fn list_dir(dir: &Path) -> Vec<Entry> {
+    let own = list(dir);
+    if !own.is_empty() {
+        return own;
+    }
+    NESTED_ROOTS
+        .iter()
+        .flat_map(|r| list(&dir.join(r)))
+        .collect()
+}
+
+fn same_place(a: &Path, b: &Path) -> bool {
+    matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
 pub(crate) fn get(library: &Path, name: &str) -> AppResult<Entry> {
     check_name(name)?;
     list(library)
@@ -230,18 +249,6 @@ pub(crate) fn state(
     }
 }
 
-/// 보관한 스킬을 에이전트의 사용자 스킬 폴더(첫째)에 복사한다.
-pub(crate) fn install(
-    library: &Path,
-    name: &str,
-    provider: Provider,
-    roots: &[UserRoot],
-    replace: bool,
-) -> AppResult<()> {
-    let entry = get(library, name)?;
-    put(library, &entry.dir, name, provider, roots, replace)
-}
-
 /// `source` 를 에이전트의 사용자 스킬 폴더(첫째)에 `name` 으로 복사한다. 밀려난 것은 보관함의 `.removed` 로 간다.
 pub(crate) fn put(
     library: &Path,
@@ -268,19 +275,22 @@ pub(crate) fn put(
     place(source, &dest, &hash)
 }
 
-/// 에이전트 폴더의 스킬을 `.removed` 로 옮긴다. 보관함에 같은 이름이 있어야 한다.
+/// 에이전트 폴더의 `name` 을 `.removed` 로 옮긴다. 그 폴더가 `source` 자신이면(에이전트의 폴더를 사용자 폴더로 골랐을 때) 옮기지 않는다.
 pub(crate) fn uninstall(
     library: &Path,
+    source: &Path,
     name: &str,
     provider: Provider,
     roots: &[UserRoot],
 ) -> AppResult<()> {
-    check_name(name)?;
-    if !list(library).iter().any(|e| e.name == name) {
-        return Err(AppError::invalid(format!(
-            "{name} is not in the library; save it before removing it from {}",
-            provider.id()
-        )));
+    if installed_at(roots, name)?.is_some_and(|at| same_place(&at, source)) {
+        return Err(
+            AppError::invalid(format!("{} is where {name} is kept", source.display())).keyed(
+                "server.error.skillhub_source",
+                "name",
+                name,
+            ),
+        );
     }
     take_out(library, name, provider, roots)
 }
@@ -375,8 +385,8 @@ mod tests {
             assert_eq!(check_name(bad).unwrap_err().code(), "invalid", "{bad:?}");
             assert!(child(&lib, bad).is_err(), "{bad:?}");
             assert!(save(&lib, bad, &src, origin(), true).is_err(), "{bad:?}");
-            assert!(install(&lib, bad, Provider::Codex, &roots(&[&agent]), true).is_err());
-            assert!(uninstall(&lib, bad, Provider::Codex, &roots(&[tmp.path()])).is_err());
+            assert!(put(&lib, &src, bad, Provider::Codex, &roots(&[&agent]), true).is_err());
+            assert!(uninstall(&lib, &src, bad, Provider::Codex, &roots(&[tmp.path()])).is_err());
             assert!(delete(&lib, bad).is_err(), "{bad:?}");
             assert_eq!(
                 state_of(None, &roots(&[tmp.path()]), bad),
@@ -417,17 +427,33 @@ mod tests {
         let own = tmp.path().join("codex");
         let r = roots(&[&shared, &own]);
         assert_eq!(state_of(Some(&hash), &r, "notes"), InstallState::Absent);
-        install(&lib, "notes", Provider::Codex, &r, false).unwrap();
+        put(
+            &lib,
+            &lib.join("notes"),
+            "notes",
+            Provider::Codex,
+            &r,
+            false,
+        )
+        .unwrap();
         assert!(shared.join("notes/scripts/run.sh").is_file());
         assert!(!shared.join("notes").join(META_FILE).exists());
         assert_eq!(state_of(Some(&hash), &r, "notes"), InstallState::Installed);
-        install(&lib, "notes", Provider::Codex, &r, false).unwrap();
+        put(
+            &lib,
+            &lib.join("notes"),
+            "notes",
+            Provider::Codex,
+            &r,
+            false,
+        )
+        .unwrap();
 
-        uninstall(&lib, "notes", Provider::Codex, &r).unwrap();
+        uninstall(&lib, &lib.join("notes"), "notes", Provider::Codex, &r).unwrap();
         assert!(!shared.join("notes").exists());
         assert_eq!(backups(&lib, "codex").len(), 1);
         assert_eq!(
-            uninstall(&lib, "notes", Provider::Codex, &r)
+            uninstall(&lib, &lib.join("notes"), "notes", Provider::Codex, &r)
                 .unwrap_err()
                 .code(),
             "not_found"
@@ -437,12 +463,6 @@ mod tests {
         assert!(list(&lib).is_empty());
         assert_eq!(backups(&lib, LIBRARY_BACKUPS).len(), 1);
         assert_eq!(get(&lib, "notes").unwrap_err().code(), "not_found");
-        assert_eq!(
-            install(&lib, "notes", Provider::Codex, &r, false)
-                .unwrap_err()
-                .code(),
-            "not_found"
-        );
     }
 
     #[test]
@@ -464,10 +484,18 @@ mod tests {
         let theirs = skill(&second, "notes", "theirs");
         let r = roots(&[&first, &second]);
         assert_eq!(state_of(Some(&hash), &r, "notes"), InstallState::Differs);
-        let e = install(&lib, "notes", Provider::Codex, &r, false).unwrap_err();
+        let e = put(
+            &lib,
+            &lib.join("notes"),
+            "notes",
+            Provider::Codex,
+            &r,
+            false,
+        )
+        .unwrap_err();
         assert_eq!((e.code(), e.key()), ("conflict", Some(EXISTS_KEY)));
         assert!(theirs.is_dir());
-        install(&lib, "notes", Provider::Codex, &r, true).unwrap();
+        put(&lib, &lib.join("notes"), "notes", Provider::Codex, &r, true).unwrap();
         assert!(!theirs.exists() && first.join("notes/SKILL.md").is_file());
         assert_eq!(state_of(Some(&hash), &r, "notes"), InstallState::Installed);
         let kept = backups(&lib, "codex");
@@ -483,15 +511,36 @@ mod tests {
     }
 
     #[test]
-    fn uninstall_needs_a_saved_copy() {
+    fn the_folder_a_skill_is_kept_in_is_not_taken_out() {
         let tmp = tempfile::tempdir().unwrap();
         let lib = tmp.path().join("lib");
         let agent = tmp.path().join("claude");
         let src = skill(&agent, "notes", "v1");
-        let r = roots(&[&agent]);
-        let e = uninstall(&lib, "notes", Provider::Claude, &r).unwrap_err();
-        assert_eq!(e.code(), "invalid");
+        let e = uninstall(&lib, &src, "notes", Provider::Claude, &roots(&[&agent])).unwrap_err();
+        assert_eq!(
+            (e.code(), e.key()),
+            ("invalid", Some("server.error.skillhub_source"))
+        );
         assert!(src.is_dir());
+    }
+
+    #[test]
+    fn a_project_folder_gives_the_skills_inside_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let names = |dir: &Path| -> Vec<String> {
+            let found = list_dir(dir).into_iter();
+            found.map(|e| e.name).collect()
+        };
+        skill(&tmp.path().join("app/.claude/skills"), "deploy", "x");
+        skill(&tmp.path().join("app/skills"), "review", "x");
+        assert_eq!(names(&tmp.path().join("app")), ["review", "deploy"]);
+        skill(&tmp.path().join("app"), "top", "x");
+        assert_eq!(
+            names(&tmp.path().join("app")),
+            ["top"],
+            "바로 아래에 있으면 그것만"
+        );
+        assert!(names(&tmp.path().join("gone")).is_empty());
     }
 
     #[cfg(unix)] // cfg-allow: 링크는 unix 에서만 만들어 시험한다
@@ -515,7 +564,7 @@ mod tests {
         let hash = content_hash(&lib.join("notes")).unwrap();
         assert_eq!(state_of(Some(&hash), &r, "notes"), InstallState::Installed);
 
-        uninstall(&lib, "notes", Provider::Claude, &r).unwrap();
+        uninstall(&lib, &lib.join("notes"), "notes", Provider::Claude, &r).unwrap();
         assert!(!present(&agent.join("notes")));
         assert!(
             real.join("SKILL.md").is_file(),

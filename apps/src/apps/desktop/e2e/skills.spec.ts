@@ -1,17 +1,32 @@
-// 스킬 화면: 디렉토리별 묶음과 안 쓴 순 · 탭 · 거르기 · 상세 · 보관함에 저장 · 넣기와 빼기 · 모델 평가 · 다시 읽기 · 사용 기록의 날짜 × 시간 표 · CLI 에 설치.
+// 설정 → 스킬: 세 층(tting-os 스킬 · 내 디렉토리 · CLI 에서 가져온 것) · 안 쓴 순 · 거르기 · 상세 · 보관함에 저장 · 넣기와 빼기 · 모델 평가 · 다시 읽기 · 사용 기록의 날짜 × 시간 표 · CLI 에 설치.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
-const screen = (page: Page) => page.locator('[data-screen="skills"]')
-const open = async (page: Page, hash = 'skills', query = '') => {
-  await page.goto(`${APP}/${query}#/${hash}`)
+const screen = (page: Page) => page.locator('[data-screen="settings"]')
+/** `at` 은 `key=…` · `doc=…` */
+const open = async (page: Page, at = '', query = '') => {
+  await page.goto(`${APP}/${query}#/settings?tab=skills${at ? `&${at}` : ''}`)
   await expect(screen(page).locator('[data-screen-head]')).toBeVisible()
 }
-const tab = (page: Page, id: 'skills' | 'mcp' | 'usage' | 'library') => page.getByTestId(`skills-tab-${id}`)
+const layer = (page: Page, id: 'own' | 'mine' | 'cli') => screen(page).locator(`[data-layer="${id}"]`)
+const fold = (page: Page, id: 'own' | 'mine' | 'cli') => layer(page, id).getByRole('button').first()
+const counts = (page: Page, id: 'own' | 'mine' | 'cli') => layer(page, id).locator('[data-layer-counts]')
+/** 접힌 층은 같은 탭에서 다시 열어도 편 채로 남는다 */
+const unfoldCli = async (page: Page) => {
+  if (await layer(page, 'cli').getAttribute('data-collapsed')) await fold(page, 'cli').click()
+}
+const openCli = async (page: Page, query = '', list: 'Skills' | 'MCP' = 'Skills') => {
+  await open(page, '', query)
+  await unfoldCli(page)
+  if (list === 'MCP') await layer(page, 'cli').getByRole('radio', { name: 'MCP' }).click()
+}
+const search = (page: Page) => page.getByTestId('skills-search')
+const kept = (page: Page, key: string) => screen(page).locator(`[data-kept="${key}"]`)
+const tab = (page: Page, id: 'skills' | 'usage') => page.getByTestId(`skills-tab-${id}`)
 const group = (page: Page, dir: string) => screen(page).locator(`[data-group="${dir}"]`)
 const row = (page: Page, key: string) => screen(page).locator(`[data-skill="${key}"]`)
 const detail = (page: Page) => page.getByTestId('skills-detail')
-const names = (rows: Locator) => rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-skill') ?? e.getAttribute('data-mcp') ?? e.getAttribute('data-library')))
+const names = (rows: Locator) => rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-skill') ?? e.getAttribute('data-mcp') ?? e.getAttribute('data-kept')))
 const marks = (scope: Locator) => scope.locator('[data-agent]').evaluateAll((els) => els.map((e) => e.getAttribute('data-agent')))
 
 /** 보이는 표 · 목록만: 상세를 여는 동안 사용 기록 탭은 숨은 채 남아 있다 */
@@ -31,14 +46,96 @@ const CLAUDE = '~/.claude/skills'
 const SHARED = '~/.agents/skills'
 const DESIGN = '~/.claude/plugins/cache/acme-marketplace/design/1.4.0/skills'
 
-test('the sidebar opens Skills under Plugins, grouped by folder with the least used first', async ({ page }) => {
+test('Skills is a Settings menu with three layers: tting-os first, then my directories, and the CLIs folded away', async ({ page }) => {
   await page.goto(`${APP}/#/today`)
-  await page.getByTestId('nav-skills').click()
-  await expect(page).toHaveURL(/#\/skills$/)
-  await expect(page.getByTestId('nav-skills')).toHaveAttribute('aria-current', 'page')
-  await expect(screen(page).locator('[data-screen-head] h1')).toHaveText('Skills')
+  await expect(page.getByTestId('nav-plugins')).toBeVisible()
+  await expect(page.getByTestId('nav-skills')).toHaveCount(0)
+  await page.keyboard.press('Meta+,')
+  await page.locator('[data-menu="skills"]').click()
+  await expect(page).toHaveURL(/#\/settings\?tab=skills$/)
   await expect(page.getByTestId('skills-scan')).toHaveText(/^Records read · /)
-  await expect(tab(page, 'skills')).toHaveText('Skills19')
+  expect(await screen(page).locator('[data-layer]').evaluateAll((els) => els.map((e) => e.getAttribute('data-layer')))).toEqual(['own', 'mine', 'cli'])
+  await expect(counts(page, 'own')).toHaveText('14 skills')
+  await expect(counts(page, 'mine')).toHaveText('5 skills')
+  await expect(counts(page, 'cli')).toHaveText('19 skills · 7 MCP servers')
+  await expect(fold(page, 'cli')).toHaveAttribute('aria-expanded', 'false')
+  await expect(screen(page).locator('[data-skill], [data-mcp]')).toHaveCount(0)
+  await expect(page.locator('[data-render-error]')).toHaveCount(0)
+
+  // 옛 주소
+  await page.goto(`${APP}/#/help`)
+  await page.goto(`${APP}/#/skills?tab=library`)
+  await expect(page).toHaveURL(/#\/settings\?tab=skills$/)
+})
+
+test('the tting-os layer groups the skills by use, and a click edits one in place', async ({ page }) => {
+  await open(page)
+  const groups = layer(page, 'own').locator('[data-own-group]')
+  await expect(groups).toHaveCount(8)
+  expect(await groups.evaluateAll((els) => els.map((e) => e.getAttribute('data-own-group')))).toEqual(['roles', 'app-sessions', 'delegated-runs', 'batch', 'enrich', 'knowledge', 'skillhub', 'agents'])
+  const group = (id: string) => layer(page, 'own').locator(`[data-own-group="${id}"]`)
+  await expect(group('roles').locator('[data-own]')).toHaveCount(4)
+  await expect(group('app-sessions').locator('[data-own]')).toHaveCount(0)
+  const role = screen(page).locator('[data-own="roles/role-pm"]')
+  await expect(role).not.toContainText('Edited')
+  await role.click()
+  const box = page.getByRole('dialog')
+  await box.getByRole('textbox').fill('[role: pm] Write the plan on one page.')
+  await box.getByRole('button', { name: 'Save' }).click()
+  await page.keyboard.press('Escape')
+  await expect(role).toContainText('Edited')
+  await expect(group('roles').locator('[data-group-counts]')).toHaveText('4 skills · 1 edited')
+
+  await group('agents').getByRole('button').first().click()
+  await screen(page).locator('[data-own="agents/tting-os"]').click()
+  await expect(page.getByTestId('setup-dialog')).toBeVisible()
+})
+
+test('a directory is added by its path and taken off the list, and its skills go into a CLI', async ({ page }) => {
+  await open(page)
+  const dirs = layer(page, 'mine').locator('[data-mine]')
+  await expect(dirs).toHaveCount(3)
+  expect(await names(layer(page, 'mine').locator('[data-mine="library"] [data-kept]'))).toEqual(['library:release-notes', 'library:pr-review', 'library:weekly-report'])
+  await expect(dirs.nth(2)).toContainText('Not found')
+
+  await page.getByTestId('skills-add-dir').click()
+  await layer(page, 'mine').getByRole('textbox').fill('/Users/sample/Workspace/more-skills')
+  await layer(page, 'mine').getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(dirs).toHaveCount(4)
+  await expect(dirs.nth(3)).toContainText('No skills found')
+  await dirs.nth(3).getByRole('button', { name: 'Remove from this list' }).click()
+  await expect(dirs).toHaveCount(3)
+
+  const skill = kept(page, 'dir:/Users/sample/Workspace/team-skills/incident-summary')
+  await expect(skill.getByTestId('library-delete')).toHaveCount(0)
+  await skill.locator('[data-install="claude"]').getByRole('switch').click()
+  await expect(page.getByText('Added to Claude: incident-summary')).toBeVisible()
+  await expect(skill.locator('[data-install="claude"]').getByRole('switch')).toBeChecked()
+  await expect(counts(page, 'cli')).toHaveText('20 skills · 7 MCP servers')
+  await skill.click()
+  await expect(detail(page).getByRole('heading', { name: 'incident-summary' })).toBeVisible()
+  await expect(detail(page)).toContainText('My directories')
+  await expect(page.getByTestId('library-installs').getByRole('switch')).toHaveCount(2)
+  await page.keyboard.press('Escape')
+  await expect(skill).toBeVisible()
+})
+
+test('one search looks through all three layers, folded ones too', async ({ page }) => {
+  await open(page)
+  await search(page).fill('release')
+  await expect(counts(page, 'own')).toHaveText('0 skills')
+  await expect(counts(page, 'cli')).toHaveText('3 skills · 0 MCP servers')
+  expect(await names(layer(page, 'mine').locator('[data-kept]'))).toEqual(['library:release-notes'])
+  await expect(screen(page).locator('[data-skill]')).toHaveCount(3)
+  await search(page).fill('digest')
+  await expect(screen(page).locator('[data-own="enrich/day-digest"]')).toBeVisible()
+  await search(page).fill('')
+  await expect(screen(page).locator('[data-skill]')).toHaveCount(0)
+  await expect(screen(page).locator('[data-own="enrich/day-digest"]')).toHaveCount(0)
+})
+
+test('what came from the CLIs is grouped by folder with the least used first', async ({ page }) => {
+  await openCli(page)
   await expect(page.locator('[data-render-error]')).toHaveCount(0)
 
   const dirs = await screen(page).locator('[data-group]').evaluateAll((els) => els.map((e) => e.getAttribute('data-group')))
@@ -64,7 +161,7 @@ test('the sidebar opens Skills under Plugins, grouped by folder with the least u
 
 test('a long folder path is cut in the middle and never pushes the agent marks out', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 700 })
-  await open(page)
+  await openCli(page)
   const head = group(page, DESIGN).getByRole('button').first()
   const fits = await head.evaluate((el) => {
     const box = el.getBoundingClientRect()
@@ -78,7 +175,7 @@ test('a long folder path is cut in the middle and never pushes the agent marks o
 })
 
 test('a folder folds, and stays folded after leaving the screen and reloading', async ({ page }) => {
-  await open(page)
+  await openCli(page)
   const head = group(page, CLAUDE).getByRole('button').first()
   await expect(group(page, CLAUDE).locator('[data-skill]')).toHaveCount(5)
   await expect(head).toHaveAttribute('aria-expanded', 'true')
@@ -86,8 +183,8 @@ test('a folder folds, and stays folded after leaving the screen and reloading', 
   await expect(head).toHaveAttribute('aria-expanded', 'false')
   await expect(group(page, CLAUDE).locator('[data-skill]')).toHaveCount(0)
   await expect(head.locator('[data-group-counts]')).toHaveText('5 skills · 2 never used')
-  await page.getByTestId('nav-plugins').click()
-  await page.getByTestId('nav-skills').click()
+  await page.locator('[data-menu="models"]').click()
+  await page.locator('[data-menu="skills"]').click()
   await expect(head).toHaveAttribute('aria-expanded', 'false')
   await page.reload()
   await expect(group(page, CLAUDE).getByRole('button').first()).toHaveAttribute('aria-expanded', 'false')
@@ -96,23 +193,28 @@ test('a folder folds, and stays folded after leaving the screen and reloading', 
 })
 
 test('search, the agent chips, the never-used toggle and the sort narrow and reorder the folders', async ({ page }) => {
-  await open(page)
+  await openCli(page)
   const bar = page.getByTestId('skills-toolbar')
   const rows = screen(page).locator('[data-skill]')
   await expect(rows).toHaveCount(19)
   await expect(bar.locator('[data-agent-filter="codex"]')).toBeDisabled()
   await expect(bar.locator('[data-agent-filter="codex"]')).toContainText('not installed')
 
-  await bar.getByRole('textbox').fill('code-')
+  await search(page).fill('code-')
   await expect(rows).toHaveCount(2)
   expect(await names(rows)).toEqual(['claude:engineering:code-review', 'agy:code-search'])
-  await bar.getByRole('textbox').fill('nothing like this')
+  await search(page).fill('nothing like this')
   await expect(screen(page).getByText('Nothing matches')).toBeVisible()
-  await screen(page).getByRole('button', { name: 'Clear filters' }).click()
+  await search(page).fill('')
   await expect(rows).toHaveCount(19)
 
   await bar.locator('[data-agent-filter="agy"]').click()
   await expect(rows).toHaveCount(6)
+  await search(page).fill('pr-')
+  await screen(page).getByRole('button', { name: 'Clear filters' }).click()
+  await expect(rows).toHaveCount(1)
+  await search(page).fill('')
+  await bar.locator('[data-agent-filter="agy"]').click()
   await expect(page.getByTestId('skills-review')).toHaveText('2 never used · 1 not used for 30 days')
   await page.getByTestId('skills-unused').click()
   await expect(rows).toHaveCount(2)
@@ -131,10 +233,8 @@ test('search, the agent chips, the never-used toggle and the sort narrow and reo
   await expect(rows.first()).toHaveAttribute('data-skill', 'claude:spreadsheet-cleanup')
 })
 
-test('the MCP tab is one list with the least used server first, and a server opens its tools', async ({ page }) => {
-  await open(page)
-  await tab(page, 'mcp').click()
-  await expect(page).toHaveURL(/#\/skills\?tab=mcp$/)
+test('the MCP servers are one list with the least used first, and a server opens its tools', async ({ page }) => {
+  await openCli(page, '', 'MCP')
   const rows = screen(page).locator('[data-mcp]')
   await expect(rows).toHaveCount(7)
   expect(await names(rows)).toEqual(['claude:plugin_design_figma', 'agy:notion', 'claude:db-readonly', 'claude:sentry', 'agy:playwright', 'claude:github', 'claude:claude_ai_Linear'])
@@ -147,21 +247,20 @@ test('the MCP tab is one list with the least used server first, and a server ope
   await expect(page.getByTestId('skills-review')).toHaveText('2 never used · 1 not used for 30 days')
 
   await linear.click()
-  await expect(page).toHaveURL(/#\/skills\?key=claude%3Aclaude_ai_Linear&tab=mcp$/)
+  await expect(page).toHaveURL(/#\/settings\?key=mcp%3Aclaude%3Aclaude_ai_Linear&tab=skills$/)
   await expect(detail(page).getByRole('heading', { name: 'claude.ai Linear' })).toBeVisible()
   await expect(page.getByTestId('mcp-tools').locator('tbody tr')).toHaveCount(7)
   await expect(page.getByTestId('day-bars').locator('[data-day]')).toHaveCount(30)
   await page.getByTestId('skills-back').click()
-  await expect(page).toHaveURL(/#\/skills\?tab=mcp$/)
+  await expect(page).toHaveURL(/#\/settings\?tab=skills$/)
   await expect(rows).toHaveCount(7)
 })
 
 test('a skill opens in place with its checks, and going back keeps the filter', async ({ page }) => {
   await open(page)
-  await expect(row(page, 'claude:spreadsheet-cleanup')).toBeVisible()
-  await page.getByTestId('skills-toolbar').getByRole('textbox').fill('spreadsheet')
+  await search(page).fill('spreadsheet')
   await row(page, 'claude:spreadsheet-cleanup').click()
-  await expect(page).toHaveURL(/#\/skills\?key=claude%3Aspreadsheet-cleanup$/)
+  await expect(page).toHaveURL(/#\/settings\?key=claude%3Aspreadsheet-cleanup&tab=skills$/)
   await expect(detail(page).getByRole('heading', { name: 'spreadsheet-cleanup' })).toBeVisible()
   await expect(detail(page).locator('[data-use="never"]')).toHaveText('Never used')
   const checks = page.getByTestId('skill-checks').locator('li')
@@ -181,28 +280,28 @@ test('a skill opens in place with its checks, and going back keeps the filter', 
   await expect(page.getByTestId('skill-text')).toContainText('name: spreadsheet-cleanup')
 
   await page.getByTestId('skills-back').click()
-  await expect(page).toHaveURL(/#\/skills$/)
-  await expect(page.getByTestId('skills-toolbar').getByRole('textbox')).toHaveValue('spreadsheet')
+  await expect(page).toHaveURL(/#\/settings\?tab=skills$/)
+  await expect(search(page)).toHaveValue('spreadsheet')
   await expect(screen(page).locator('[data-skill]')).toHaveCount(1)
 })
 
 test('rule-check values carry the units of the language, and a skill with no folder has no folder button', async ({ page }) => {
-  await open(page, 'skills?key=claude%3Aspreadsheet-cleanup', '?lang=ko')
+  await open(page, 'key=claude%3Aspreadsheet-cleanup', '?lang=ko')
   const check = (id: string) => page.getByTestId('skill-checks').locator(`[data-check="${id}"]`)
   await expect(check('body_size')).toContainText('812줄')
   await expect(check('description_length')).toContainText('16자')
   await expect(page.getByTestId('skill-checks')).not.toContainText(/chars|lines/)
   await expect(page.getByTestId('skill-open-folder')).toHaveAccessibleName('폴더 열기')
 
-  await open(page, 'skills?key=claude%3Alegacy-report')
+  await open(page, 'key=claude%3Alegacy-report')
   await expect(detail(page).getByRole('heading', { name: 'legacy-report' })).toBeVisible()
   await expect(page.getByTestId('skill-open-folder')).toHaveCount(0)
-  await open(page, 'skills?tab=library&key=library%3Apr-review')
+  await open(page, 'key=library%3Apr-review')
   await expect(page.getByTestId('skill-open-folder')).toBeVisible()
 })
 
 test('a used skill shows its numbers, the 30 days and the token split', async ({ page }) => {
-  await open(page, 'skills?key=claude%3Arelease-notes')
+  await open(page, 'key=claude%3Arelease-notes')
   await expect(detail(page)).toContainText('42 calls')
   await expect(page.getByTestId('day-bars')).toHaveAttribute('aria-label', /42 calls in total/)
   await expect(page.getByTestId('day-bars').locator('[data-day]')).toHaveCount(30)
@@ -215,18 +314,17 @@ test('a used skill shows its numbers, the 30 days and the token split', async ({
 })
 
 test('Save to library keeps a skill, and asks before replacing a different one', async ({ page }) => {
-  await open(page, 'skills?key=claude%3Adb-migration')
+  await open(page, 'key=claude%3Adb-migration')
   await page.getByTestId('skill-save').click()
   await expect(page.getByText('Saved to the library: db-migration')).toBeVisible()
   await expect(detail(page)).toContainText('In library')
   await expect(page.getByTestId('skill-save')).toHaveCount(0)
   await expect(page.getByTestId('skill-take-out')).toBeVisible()
   await page.getByTestId('skills-back').click()
-  await expect(tab(page, 'library')).toHaveText('Library4')
-  await tab(page, 'library').click()
-  await expect(screen(page).locator('[data-library="db-migration"] [data-install="claude"]')).toHaveAttribute('data-state', 'installed')
+  await expect(counts(page, 'mine')).toHaveText('6 skills')
+  await expect(kept(page, 'library:db-migration').locator('[data-install="claude"]')).toHaveAttribute('data-state', 'installed')
 
-  await open(page, 'skills?key=claude%3Apr-review')
+  await open(page, 'key=claude%3Apr-review')
   await expect(detail(page)).toContainText('Differs from library')
   await page.getByTestId('skill-save').click()
   const ask = page.getByRole('alertdialog')
@@ -237,18 +335,17 @@ test('Save to library keeps a skill, and asks before replacing a different one',
 })
 
 test('a library switch adds a skill to an agent and takes it out after asking', async ({ page }) => {
-  await open(page, 'skills?tab=library')
-  const rows = screen(page).locator('[data-library]')
+  await open(page)
+  const rows = layer(page, 'mine').locator('[data-mine="library"] [data-kept]')
   await expect(rows).toHaveCount(3)
-  expect(await names(rows)).toEqual(['release-notes', 'pr-review', 'weekly-report'])
-  const cell = (name: string, agent: string) => screen(page).locator(`[data-library="${name}"] [data-install="${agent}"]`)
+  const cell = (name: string, agent: string) => kept(page, `library:${name}`).locator(`[data-install="${agent}"]`)
   await expect(cell('weekly-report', 'codex')).toHaveAttribute('data-state', 'unavailable')
   await expect(cell('weekly-report', 'codex')).toHaveText('not installed')
 
   await cell('weekly-report', 'agy').getByRole('switch').click()
   await expect(page.getByText('Added to Antigravity: weekly-report')).toBeVisible()
   await expect(cell('weekly-report', 'agy').getByRole('switch')).toBeChecked()
-  await expect(tab(page, 'skills')).toHaveText('Skills20')
+  await expect(counts(page, 'cli')).toHaveText('20 skills · 7 MCP servers')
 
   await cell('weekly-report', 'agy').getByRole('switch').click()
   const ask = page.getByRole('alertdialog')
@@ -260,47 +357,47 @@ test('a library switch adds a skill to an agent and takes it out after asking', 
   await cell('weekly-report', 'agy').getByRole('switch').click()
   await ask.getByRole('button', { name: 'Take out' }).click()
   await expect(cell('weekly-report', 'agy').getByRole('switch')).not.toBeChecked()
-  await expect(tab(page, 'skills')).toHaveText('Skills19')
+  await expect(counts(page, 'cli')).toHaveText('19 skills · 7 MCP servers')
 
   await expect(cell('pr-review', 'claude')).toContainText('Differs')
   await cell('pr-review', 'claude').getByRole('button', { name: 'Add again' }).click()
-  await expect(ask).toContainText('Replace pr-review in Claude with the saved one?')
+  await expect(ask).toContainText('Replace pr-review in Claude with this one?')
   await ask.getByRole('button', { name: 'Add again' }).click()
   await expect(cell('pr-review', 'claude')).toHaveAttribute('data-state', 'installed')
 
-  await screen(page).locator('[data-library="weekly-report"]').getByTestId('library-delete').click()
+  await kept(page, 'library:weekly-report').getByTestId('library-delete').click()
   await expect(ask).toContainText('Remove weekly-report from the library?')
   await ask.getByRole('button', { name: 'Remove from library' }).click()
   await expect(rows).toHaveCount(2)
 })
 
 test('a saved skill opens the same detail with one switch per agent', async ({ page }) => {
-  await open(page, 'skills?tab=library')
-  await screen(page).locator('[data-library="pr-review"]').click()
-  await expect(page).toHaveURL(/#\/skills\?key=library%3Apr-review&tab=library$/)
+  await open(page)
+  await kept(page, 'library:pr-review').click()
+  await expect(page).toHaveURL(/#\/settings\?key=library%3Apr-review&tab=skills$/)
   await expect(detail(page).getByRole('heading', { name: 'pr-review' })).toBeVisible()
   await expect(page.getByTestId('library-installs').getByRole('switch')).toHaveCount(2)
   await expect(page.getByTestId('skill-checks').locator('li')).toHaveCount(7)
   await expect(page.getByTestId('day-bars')).toHaveCount(0)
   await page.getByTestId('skills-back').click()
-  await expect(page).toHaveURL(/#\/skills\?tab=library$/)
+  await expect(page).toHaveURL(/#\/settings\?tab=skills$/)
 })
 
 test('a skill that is in the library can be taken out of its agent from the detail', async ({ page }) => {
-  await open(page, 'skills?key=agy%3Arelease-notes')
+  await open(page, 'key=agy%3Arelease-notes')
   await page.getByTestId('skill-take-out').click()
   const ask = page.getByRole('alertdialog')
   await expect(ask).toContainText('Take release-notes out of Antigravity?')
   await ask.getByRole('button', { name: 'Take out' }).click()
-  await expect(page).toHaveURL(/#\/skills$/)
-  await expect(row(page, 'agy:release-notes')).toHaveCount(0)
+  await expect(page).toHaveURL(/#\/settings\?tab=skills$/)
+  await unfoldCli(page)
   await expect(row(page, 'claude:release-notes')).toBeVisible()
-  await tab(page, 'library').click()
-  await expect(screen(page).locator('[data-library="release-notes"] [data-install="agy"]')).toHaveAttribute('data-state', 'absent')
+  await expect(row(page, 'agy:release-notes')).toHaveCount(0)
+  await expect(kept(page, 'library:release-notes').locator('[data-install="agy"]')).toHaveAttribute('data-state', 'absent')
 })
 
 test('Review runs the judge model: the button waits, the rest stays usable, then the result shows', async ({ page }) => {
-  await open(page, 'skills?key=claude%3Aspreadsheet-cleanup')
+  await open(page, 'key=claude%3Aspreadsheet-cleanup')
   await expect(page.getByTestId('review-empty')).toContainText('Not reviewed yet')
   await page.getByTestId('review-run').click()
   await expect(page.getByTestId('review-run')).toBeDisabled()
@@ -311,7 +408,7 @@ test('Review runs the judge model: the button waits, the rest stays usable, then
   await expect(page.getByText(/^Review done: spreadsheet-cleanup scored \d+$/)).toBeVisible()
   await expect(page.getByTestId('review-run')).toHaveText('Review again')
 
-  await open(page, 'skills?key=claude%3Apr-review')
+  await open(page, 'key=claude%3Apr-review')
   await expect(detail(page)).toContainText('The skill changed after this review.')
   await page.getByTestId('review-run').click()
   await expect(detail(page).getByText('The skill changed after this review.')).toHaveCount(0)
@@ -327,15 +424,14 @@ test('Read again reads the records and shows when it was done', async ({ page })
 })
 
 test('the first read says so, and an empty library says how to fill it', async ({ page }) => {
-  await open(page, 'skills', '?seed=empty')
+  await openCli(page, '?seed=empty')
   await expect(screen(page).getByText('Reading the records for the first time')).toBeVisible()
   await expect(page.getByTestId('skills-scan')).toHaveText('Reading records…')
-  await tab(page, 'library').click()
-  await expect(screen(page).getByText('Press “Save to library” on a skill in the Skills tab and it is kept here.')).toBeVisible()
+  await expect(screen(page).getByText('Press “Save to library” on a skill from your CLIs and it is kept here.')).toBeVisible()
 })
 
 test('one folder read by several agents is one line with every agent, split by agent in the detail', async ({ page }) => {
-  await open(page, 'skills', '?seed=agents')
+  await openCli(page, '?seed=agents')
   await expect(group(page, SHARED).locator('[data-skill]')).toHaveCount(2)
   expect(await marks(group(page, SHARED).getByRole('button').first())).toEqual(['agy', 'codex', 'grok', 'gemini', 'cursor'])
   await expect(row(page, 'agy:api-contract-check')).toContainText('9 calls')
@@ -353,13 +449,13 @@ test('one folder read by several agents is one line with every agent, split by a
   await expect(page).toHaveURL(/key=codex%3Aapi-contract-check/)
   await expect(page.getByTestId('skill-agents').locator('[data-agent-row="codex"]')).toHaveAttribute('aria-current', 'true')
 
-  await open(page, 'skills?key=claude%3Apr-review', '?seed=agents')
+  await open(page, 'key=claude%3Apr-review', '?seed=agents')
   await expect(page.getByTestId('skill-agents').locator('[data-agent-row="grok"]')).toContainText('Claude compatibility')
 })
 
 test('a long list is drawn a hundred lines at a time', async ({ page }) => {
-  await open(page, 'skills', '?seed=many')
-  await expect(tab(page, 'skills')).toHaveText('Skills349')
+  await openCli(page, '?seed=many')
+  await expect(counts(page, 'cli')).toHaveText('349 skills · 7 MCP servers')
   await expect(screen(page).locator('[data-skill]')).toHaveCount(100)
   await page.getByTestId('skills-more').click()
   await expect(screen(page).locator('[data-skill]')).toHaveCount(200)
@@ -367,26 +463,23 @@ test('a long list is drawn a hundred lines at a time', async ({ page }) => {
 
   // 상세를 보고 돌아와도 보던 자리가 남는다
   const list = screen(page).locator('[data-radix-scroll-area-viewport]').first()
-  await list.evaluate((el) => void (el.scrollTop = 1200))
+  await screen(page).locator('[data-skill]').nth(30).scrollIntoViewIfNeeded()
+  const at = await list.evaluate((el) => el.scrollTop)
+  expect(at).toBeGreaterThan(0)
   await screen(page).locator('[data-skill]').nth(30).click()
   await expect(detail(page).locator('h2').first()).toBeVisible()
   await page.getByTestId('skills-back').click()
   await expect(screen(page).locator('[data-skill]')).toHaveCount(200)
-  expect(await list.evaluate((el) => el.scrollTop)).toBe(1200)
-
-  // 탭을 바꾸면 맨 위부터 본다
-  await page.setViewportSize({ width: 1280, height: 420 })
-  await tab(page, 'mcp').click()
-  await expect(page.getByTestId('mcp-list')).toBeVisible()
-  expect(await list.evaluate((el) => [el.scrollTop, el.scrollHeight > el.clientHeight])).toEqual([0, true])
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(at)
 })
 
 test('nothing runs off the screen in a long language, dark or light', async ({ page }) => {
   for (const [lang, theme, width] of [['fr', 'dark', 1024], ['pt-BR', 'light', 1100], ['ja', 'dark', 1280], ['ko', 'light', 1440]] as const) {
     await page.setViewportSize({ width, height: 800 })
-    for (const hash of ['skills', 'skills?tab=mcp', 'skills?tab=usage', 'skills?tab=library', 'skills?key=claude%3Apr-review', 'skills?tab=mcp&key=claude%3Agithub']) {
+    for (const hash of ['', 'doc=usage', 'key=claude%3Apr-review', 'key=mcp%3Aclaude%3Agithub', 'key=library%3Apr-review']) {
       await open(page, hash, `?lang=${lang}&theme=${theme}`)
-      await expect(screen(page).locator(hash.includes('key=') ? '[data-testid="skills-detail"] h2' : '[data-skill], [data-mcp], [data-library], [data-slot]').filter({ visible: true }).first()).toBeVisible()
+      if (!hash) await unfoldCli(page)
+      await expect(screen(page).locator(hash.includes('key=') ? '[data-testid="skills-detail"] h2' : '[data-own], [data-slot]').filter({ visible: true }).first()).toBeVisible()
       const over = await screen(page).evaluate((el) =>
         [...el.querySelectorAll('*')].filter((x) => !x.closest('[hidden]') && x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().right > window.innerWidth + 1).length,
       )
@@ -397,9 +490,8 @@ test('nothing runs off the screen in a long language, dark or light', async ({ p
 
 test('the Usage records tab shows days by hours, with the newest day picked and its records below', async ({ page }) => {
   await open(page)
-  await expect(page.getByTestId('skills-setup')).toHaveCount(0)
   await tab(page, 'usage').click()
-  await expect(page).toHaveURL(/#\/skills\?tab=usage$/)
+  await expect(page).toHaveURL(/#\/settings\?doc=usage&tab=skills$/)
   await expect(tab(page, 'usage')).toHaveText('Usage records')
   const rows = grid(page).locator('[data-day]')
   await expect(rows).toHaveCount(7)
@@ -432,7 +524,7 @@ test('the Usage records tab shows days by hours, with the newest day picked and 
 })
 
 test('arrow keys move across the grid: one tab stop, the day label left of midnight, and the list follows', async ({ page }) => {
-  await open(page, 'skills?tab=usage')
+  await open(page, 'doc=usage')
   const rows = grid(page).locator('[data-day]')
   const [today, yesterday] = await Promise.all([rows.nth(0).getAttribute('data-day'), rows.nth(1).getAttribute('data-day')])
   await expect(grid(page).locator('[tabindex="0"]')).toHaveCount(1)
@@ -458,7 +550,7 @@ test('arrow keys move across the grid: one tab stop, the day label left of midni
 })
 
 test('kind, agent and search narrow the records, and an AI the app does not know is shown by name', async ({ page }) => {
-  await open(page, 'skills?tab=usage')
+  await open(page, 'doc=usage')
   const bar = page.getByTestId('usage-toolbar')
   const all = await total(page)
   const chip = (agent: string) => bar.locator(`[data-agent-filter="${agent}"]`)
@@ -488,7 +580,7 @@ test('kind, agent and search narrow the records, and an AI the app does not know
 })
 
 test('a record opens the skill or the server, and going back keeps the filter and the picked hour', async ({ page }) => {
-  await open(page, 'skills?tab=usage')
+  await open(page, 'doc=usage')
   await page.getByTestId('usage-toolbar').getByRole('radio', { name: 'MCP' }).click()
   await expect(page.getByTestId('usage-summary')).toContainText('calls · Skills 0')
   await page.getByTestId('usage-toolbar').locator('[data-agent-filter="claude"]').click()
@@ -498,16 +590,16 @@ test('a record opens the skill or the server, and going back keeps the filter an
   await slot(page, cell.id).click()
   await expect(events(page)).toHaveCount(cell.calls)
   await events(page).first().click()
-  await expect(page).toHaveURL(/#\/skills\?key=claude%3A\w+&tab=mcp$/)
+  await expect(page).toHaveURL(/#\/settings\?key=mcp%3Aclaude%3A\w+&doc=usage&tab=skills$/)
   await expect(detail(page).locator('h2').first()).toBeVisible()
   await page.keyboard.press('Meta+[')
-  await expect(page).toHaveURL(/#\/skills\?tab=usage$/)
+  await expect(page).toHaveURL(/#\/settings\?doc=usage&tab=skills$/)
   await expect(picked(page)).toHaveAttribute('data-slot', cell.id)
   await expect(page.getByTestId('usage-toolbar').locator('[data-agent-filter="claude"]')).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('new records show up by themselves and the picked hour stays', async ({ page }) => {
-  await open(page, 'skills?tab=usage')
+  await open(page, 'doc=usage')
   const before = await total(page)
   const cell = await busiest(page)
   await slot(page, cell.id).click()
@@ -518,7 +610,7 @@ test('new records show up by themselves and the picked hour stays', async ({ pag
 })
 
 test('a busy hour is listed a hundred records at a time', async ({ page }) => {
-  await open(page, 'skills?tab=usage', '?seed=many')
+  await open(page, 'doc=usage', '?seed=many')
   const cell = await busiest(page)
   expect(cell.calls).toBeGreaterThan(200)
   await slot(page, cell.id).click()
@@ -531,13 +623,13 @@ test('a busy hour is listed a hundred records at a time', async ({ page }) => {
 })
 
 test('with no records yet the tab says what will be collected', async ({ page }) => {
-  await open(page, 'skills?tab=usage', '?seed=empty')
+  await open(page, 'doc=usage', '?seed=empty')
   await expect(screen(page).getByText('Reading the records for the first time')).toBeVisible()
   await expect(grid(page)).toHaveCount(0)
 })
 
 test('the detail shows the last 7 days by hour, for every agent that reads the folder', async ({ page }) => {
-  await open(page, 'skills?key=agy%3Acommit-message', '?seed=agents')
+  await open(page, 'key=agy%3Acommit-message', '?seed=agents')
   await expect(grid(page).locator('[data-day]')).toHaveCount(7)
   await expect(picked(page)).toHaveCount(0)
   await expect(events(page)).toHaveCount(0)
@@ -547,13 +639,13 @@ test('the detail shows the last 7 days by hour, for every agent that reads the f
   await expect(events(page)).toHaveCount(yesterday.calls)
   expect(new Set(await marks(events(page)))).toEqual(new Set(['codex', 'gemini']))
 
-  await open(page, 'skills?tab=mcp&key=agy%3Anotion')
+  await open(page, 'key=mcp%3Aagy%3Anotion')
   await expect(detail(page)).toContainText('Not used in the last 7 days.')
   await expect(grid(page)).toHaveCount(0)
 })
 
 test('Install in CLIs turns the tting-os MCP and skill on and off per agent', async ({ page }) => {
-  await open(page, 'skills?tab=mcp', '?seed=agents')
+  await open(page, '', '?seed=agents')
   await page.getByTestId('skills-setup').click()
   const box = page.getByTestId('setup-dialog')
   await expect(box.getByRole('heading', { name: 'tting-os MCP and skill' })).toBeVisible()
@@ -593,7 +685,9 @@ test('Install in CLIs turns the tting-os MCP and skill on and off per agent', as
   await expect(box.getByText('http://127.0.0.1:7990/mcp/connect')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(box).toHaveCount(0)
-  await expect(page).toHaveURL(/#\/skills\?tab=mcp$/)
+  await expect(page).toHaveURL(/#\/settings\?tab=skills$/)
+  await unfoldCli(page)
+  await layer(page, 'cli').getByRole('radio', { name: 'MCP' }).click()
   await expect(screen(page).locator('[data-mcp="cursor:storybook"]')).toContainText('Never used')
 })
 
@@ -601,41 +695,41 @@ test('Settings and an agent that is not recorded yet both lead to Install in CLI
   const box = page.getByTestId('setup-dialog')
   await page.goto(`${APP}/#/settings?tab=tools`)
   await page.getByTestId('tools-setup').click()
-  await expect(page).toHaveURL(/#\/skills\?doc=setup&tab=usage$/)
+  await expect(page).toHaveURL(/#\/settings\?doc=setup&tab=skills$/)
   await expect(box).toBeVisible()
   await expect(box.locator('[data-setup]')).toHaveCount(2)
   await expect(page.getByTestId('setup-absent')).toHaveText('Not on this computer: Codex · Grok · Gemini CLI · Cursor')
   await box.getByRole('button', { name: 'Close' }).click()
   await expect(box).toHaveCount(0)
-  await expect(page).toHaveURL(/#\/skills\?tab=usage$/)
+  await expect(page).toHaveURL(/#\/settings\?tab=skills$/)
 
-  await open(page, 'skills?key=cursor%3Acomponent-scaffold', '?seed=agents')
+  await open(page, 'key=cursor%3Acomponent-scaffold', '?seed=agents')
   await expect(detail(page)).toContainText('Usage of Cursor is recorded only after you turn it on')
   await detail(page).getByRole('button', { name: 'Install in CLIs' }).click()
   await expect(box.locator('[data-setup="cursor"]')).toBeVisible()
 })
 
 test('Gemini CLI and Cursor appear only on a computer that has them', async ({ page }) => {
-  await open(page)
+  await openCli(page)
   const chips = page.getByTestId('skills-toolbar').locator('[data-agent-filter]')
   await expect(chips).toHaveCount(4)
-  await tab(page, 'library').click()
-  await expect(screen(page).locator('[data-library="pr-review"] [data-install]')).toHaveCount(4)
-  await open(page, 'skills?tab=library', '?seed=agents')
+  await expect(kept(page, 'library:pr-review').locator('[data-install]')).toHaveCount(4)
+  await open(page, '', '?seed=agents')
   await expect(chips).toHaveCount(6)
-  await expect(screen(page).locator('[data-library="pr-review"] [data-install]')).toHaveCount(6)
+  await expect(kept(page, 'library:pr-review').locator('[data-install]')).toHaveCount(6)
 })
 
 test('six agents, the grid and the install window fit the narrowest window', async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 700 })
   for (const lang of ['fr', 'pt-BR', 'ko'] as const) {
-    for (const hash of ['skills', 'skills?tab=usage', 'skills?tab=library', 'skills?tab=usage&doc=setup']) {
+    for (const hash of ['', 'doc=usage', 'doc=setup']) {
       await open(page, hash, `?lang=${lang}&seed=agents`)
-      await expect(screen(page).locator('[data-skill], [data-library], [data-slot]').filter({ visible: true }).first()).toBeVisible()
+      if (!hash) await unfoldCli(page)
+      await expect(screen(page).locator('[data-own], [data-slot]').filter({ visible: true }).first()).toBeVisible()
       if (hash.includes('setup')) await expect(page.locator('[data-setup="cursor"]')).toBeVisible()
-      const over = await page.evaluate(() => [...document.querySelectorAll('[data-screen="skills"] *, [role="dialog"] *')].filter((x) => !x.closest('[hidden], [data-screen-lead]') && x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().right > window.innerWidth + 1).length)
+      const over = await page.evaluate(() => [...document.querySelectorAll('[data-screen="settings"] *, [role="dialog"] *')].filter((x) => !x.closest('[hidden], [data-screen-lead]') && x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().right > window.innerWidth + 1).length)
       expect(over, `${lang} ${hash}`).toBe(0)
-      const names = screen(page).locator('[data-library] .truncate:first-child, [data-group] [data-dir]').filter({ visible: true })
+      const names = screen(page).locator('[data-kept] .truncate:first-child, [data-group] [data-dir], [data-mine] [data-dir]').filter({ visible: true })
       for (const w of await names.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width))) expect(w, `${lang} ${hash}`).toBeGreaterThan(40)
       const inside = await page.locator('[data-setup], [data-group] button, [data-day]').filter({ visible: true }).evaluateAll((els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1))
       expect(inside, `${lang} ${hash}`).toBe(true)

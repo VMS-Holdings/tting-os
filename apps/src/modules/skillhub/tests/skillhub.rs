@@ -894,7 +894,8 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
         ("skill", "claude:nope", "not_found"),
         ("skill", "nope", "invalid"),
         ("skill", "other:x", "invalid"),
-        ("skill", "library:../x", "invalid"),
+        ("skill", "library:../x", "not_found"),
+        ("skill", "dir:/etc/passwd", "not_found"),
         ("skill", "library:nope", "not_found"),
         ("mcp", "claude:nope", "not_found"),
         ("mcp", "x", "invalid"),
@@ -911,8 +912,14 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
 
     for (method, args) in [
         ("save", json!({"key": "claude:notes"})),
-        ("install", json!({"name": "notes", "provider": "codex"})),
-        ("uninstall", json!({"name": "notes", "provider": "codex"})),
+        (
+            "install",
+            json!({"key": "library:notes", "provider": "codex"}),
+        ),
+        (
+            "uninstall",
+            json!({"key": "library:notes", "provider": "codex"}),
+        ),
         ("delete", json!({"name": "notes"})),
         ("review", json!({"key": "claude:notes"})),
         ("reveal", json!({"key": "claude:notes"})),
@@ -986,7 +993,8 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
         ("claude:update-config", "not_found"),
         ("claude:../../etc", "not_found"),
         ("library:nope", "not_found"),
-        ("library:../notes", "invalid"),
+        ("library:../notes", "not_found"),
+        ("dir:/etc", "not_found"),
         ("/etc", "invalid"),
     ] {
         let e = rig.call("reveal", json!({"key": key})).await.unwrap_err();
@@ -1013,7 +1021,10 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
     }
 
     let placed = rig
-        .ok("install", json!({"name": "notes", "provider": "codex"}))
+        .ok(
+            "install",
+            json!({"key": "library:notes", "provider": "codex"}),
+        )
         .await;
     assert_eq!(
         placed["installs"],
@@ -1031,31 +1042,43 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
         (&json!("same"), &json!(".agents"))
     );
     assert_eq!(
-        rig.call("install", json!({"name": "notes", "provider": "grok"}))
-            .await
-            .unwrap_err()
-            .code(),
+        rig.call(
+            "install",
+            json!({"key": "library:notes", "provider": "grok"})
+        )
+        .await
+        .unwrap_err()
+        .code(),
         "unavailable"
     );
     assert_eq!(
-        rig.call("install", json!({"name": "nope", "provider": "codex"}))
-            .await
-            .unwrap_err()
-            .code(),
+        rig.call(
+            "install",
+            json!({"key": "library:nope", "provider": "codex"})
+        )
+        .await
+        .unwrap_err()
+        .code(),
         "not_found"
     );
     assert_eq!(
-        rig.call("install", json!({"name": "../x", "provider": "codex"}))
-            .await
-            .unwrap_err()
-            .code(),
-        "invalid"
+        rig.call(
+            "install",
+            json!({"key": "library:../x", "provider": "codex"})
+        )
+        .await
+        .unwrap_err()
+        .code(),
+        "not_found"
     );
     assert_eq!(
-        rig.call("install", json!({"name": "notes", "provider": "other"}))
-            .await
-            .unwrap_err()
-            .code(),
+        rig.call(
+            "install",
+            json!({"key": "library:notes", "provider": "other"})
+        )
+        .await
+        .unwrap_err()
+        .code(),
         "invalid"
     );
 
@@ -1089,7 +1112,10 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
     );
     assert_eq!(rig.removed("library"), 1);
     let e = rig
-        .call("install", json!({"name": "notes", "provider": "codex"}))
+        .call(
+            "install",
+            json!({"key": "library:notes", "provider": "codex"}),
+        )
         .await
         .unwrap_err();
     assert_eq!(
@@ -1099,7 +1125,7 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
     let placed = rig
         .ok(
             "install",
-            json!({"name": "notes", "provider": "codex", "replace": true}),
+            json!({"key": "library:notes", "provider": "codex", "replace": true}),
         )
         .await;
     assert_eq!(placed["installs"]["codex"], "installed");
@@ -1111,7 +1137,10 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
     );
 
     let gone = rig
-        .ok("uninstall", json!({"name": "notes", "provider": "codex"}))
+        .ok(
+            "uninstall",
+            json!({"key": "library:notes", "provider": "codex"}),
+        )
         .await;
     assert_eq!(
         (&gone["installs"]["codex"], &gone["installs"]["agy"]),
@@ -1120,21 +1149,24 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
     assert!(!target.exists());
     assert_eq!(rig.removed("codex"), 2);
     assert_eq!(
-        rig.call("uninstall", json!({"name": "notes", "provider": "codex"}))
-            .await
-            .unwrap_err()
-            .code(),
+        rig.call(
+            "uninstall",
+            json!({"key": "library:notes", "provider": "codex"})
+        )
+        .await
+        .unwrap_err()
+        .code(),
         "not_found"
     );
     assert_eq!(
         rig.call(
             "uninstall",
-            json!({"name": "codex-own", "provider": "codex"})
+            json!({"key": "library:codex-own", "provider": "codex"})
         )
         .await
         .unwrap_err()
         .code(),
-        "invalid"
+        "not_found"
     );
     assert!(
         rig.home
@@ -1143,10 +1175,13 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
             .is_file()
     );
     assert_eq!(
-        rig.call("uninstall", json!({"name": "notes", "provider": "grok"}))
-            .await
-            .unwrap_err()
-            .code(),
+        rig.call(
+            "uninstall",
+            json!({"key": "library:notes", "provider": "grok"})
+        )
+        .await
+        .unwrap_err()
+        .code(),
         "unavailable"
     );
 
@@ -1298,14 +1333,20 @@ async fn grok_reads_its_own_shared_and_claude_folders() {
         (&json!("absent"), &json!("installed"), &json!("grok"))
     );
     assert_eq!(
-        rig.call("uninstall", json!({"name": "notes", "provider": "grok"}))
-            .await
-            .unwrap_err()
-            .code(),
+        rig.call(
+            "uninstall",
+            json!({"key": "library:notes", "provider": "grok"})
+        )
+        .await
+        .unwrap_err()
+        .code(),
         "not_found"
     );
     let placed = rig
-        .ok("install", json!({"name": "notes", "provider": "grok"}))
+        .ok(
+            "install",
+            json!({"key": "library:notes", "provider": "grok"}),
+        )
         .await;
     assert_eq!(placed["installs"]["grok"], "installed");
     assert!(
@@ -1324,8 +1365,11 @@ async fn grok_reads_its_own_shared_and_claude_folders() {
     let config = rig.home.path().join(".grok/config.toml");
     let off = std::fs::read_to_string(&config).unwrap() + "\n[compat.claude]\nskills = false\n";
     std::fs::write(&config, off).unwrap();
-    rig.ok("uninstall", json!({"name": "notes", "provider": "grok"}))
-        .await;
+    rig.ok(
+        "uninstall",
+        json!({"key": "library:notes", "provider": "grok"}),
+    )
+    .await;
     let o = rig.ok("overview", json!({})).await;
     assert_eq!(
         keys(&o["skills"], "grok"),
@@ -1792,4 +1836,58 @@ async fn a_review_outlives_its_caller_and_runs_once_per_skill() {
         3,
         "a finished review can be run again"
     );
+}
+
+#[tokio::test]
+async fn folders_the_user_picked_are_listed_and_go_into_agents() {
+    let home = Home {
+        dir: tempfile::tempdir().unwrap(),
+    };
+    let rig = Rig::new(home.with_claude()).await;
+    let work = rig.home.path().join("work");
+    skill(&work.join("app/.claude/skills"), "deploy", WHEN);
+    skill(&work.join("more"), "review", WHEN);
+    let dirs = ["app", "more", "gone"].map(|d| work.join(d).display().to_string());
+    let config = format!(
+        "skills: {}
+",
+        json!({ "dirs": dirs })
+    );
+    std::fs::write(rig.t.paths().config_file(), config).unwrap();
+    rig.t.ctx.reload_config().unwrap();
+
+    let o = rig.ok("overview", json!({})).await;
+    let shown: Vec<_> = o["dirs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| (d["shown"].as_str().unwrap(), d["found"] == true))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("~/work/app", true),
+            ("~/work/more", true),
+            ("~/work/gone", false)
+        ]
+    );
+    let deploy = &o["dirs"][0]["skills"][0];
+    let source = work.join("app/.claude/skills/deploy");
+    let key = format!("dir:{}", source.display());
+    assert_eq!(
+        (&deploy["key"], &deploy["name"]),
+        (&json!(key), &json!("deploy"))
+    );
+    assert_eq!(deploy["installs"]["claude"], "absent");
+    let detail = rig.ok("skill", json!({"key": key})).await;
+    assert_eq!(detail["skill"]["name"], "deploy");
+
+    let args = json!({"key": key, "provider": "claude"});
+    let placed = rig.ok("install", args.clone()).await;
+    assert_eq!(placed["installs"]["claude"], "installed");
+    let target = rig.home.path().join(".claude/skills/deploy");
+    assert!(target.join("SKILL.md").is_file());
+    let taken = rig.ok("uninstall", args).await;
+    assert_eq!(taken["installs"]["claude"], "absent");
+    assert!(!target.exists() && source.join("SKILL.md").is_file());
 }

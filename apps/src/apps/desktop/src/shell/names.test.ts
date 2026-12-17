@@ -14,7 +14,7 @@ const text = (lang: string, key: string) => {
 const SAME: Record<string, string[]> = {
   tasks: ['shell.nav_tasks', 'tasks.title'],
   plugins: ['shell.nav_plugins', 'plugins.title', 'plugins.tab_plugins'],
-  skills: ['shell.nav_skills', 'skillhub.title', 'skillhub.tab_skills'],
+  skills: ['settings.menu.skills', 'skillhub.tab_skills'],
   market: ['shell.nav_market', 'market.title'],
   help: ['shell.nav_help', 'help.title'],
   settings: ['shell.nav_settings', 'settings.title'],
@@ -25,7 +25,7 @@ const SAME: Record<string, string[]> = {
 describe('화면 이름', () => {
   it('탭 · 사이드바 항목 · 화면 제목이 일곱 언어에서 같은 말이다', () => {
     expect(VIEWS.map((v) => v.label)).toEqual(['shell.nav_tasks', 'shell.view_chatting', 'shell.view_explorer'])
-    expect(SIDE_EXTENSIONS).toEqual(['plugins', 'skills'])
+    expect(SIDE_EXTENSIONS).toEqual(['plugins'])
     for (const lang of LANGS)
       for (const [screen, keys] of Object.entries(SAME)) expect(new Set(keys.map((k) => text(lang, k))).size, `${lang} ${screen}: ${keys.map((k) => text(lang, k)).join(' / ')}`).toBe(1)
   })

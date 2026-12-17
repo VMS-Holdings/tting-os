@@ -1,12 +1,12 @@
-// 보관함 탭: 보관한 스킬마다 에이전트별 스위치(켜면 넣기, 끄면 빼기). 다르면 「다시 넣기」, 에이전트가 없으면 흐리게.
+// 보관함 · 내 디렉토리의 스킬: 줄마다 에이전트별 스위치(켜면 넣기, 끄면 빼기). 다르면 「다시 넣기」, 에이전트가 없으면 흐리게.
 import { Badge, Button, IconButton, Switch, cn } from '@tting-os/ui'
 import { Trash2 } from 'lucide-react'
-import type { AgentProvider, HubLibrarySkill, InstallState } from '../../api-types'
+import type { AgentProvider, HubLibrarySkill } from '../../api-types'
 import { useT } from '../../i18n'
 import { AgentMark } from '../../parts/agent-mark'
 import { AGENT_NAMES } from '../../parts/agents'
 import type { HubActions } from './actions'
-import { isInstalled, libraryKey, type ProviderMap, shownAgents } from './model'
+import { isInstalled, libraryName, type ProviderMap, shownAgents } from './model'
 import { ColumnHead, DASH, day, HubRow, HubRowControls, ListBox, ScorePill } from './parts'
 
 const CELL = 'flex w-24 shrink-0 flex-col items-center gap-1 text-center'
@@ -20,7 +20,7 @@ export function LibraryColumns({ providers }: { providers: ProviderMap }) {
   const narrow = agents.length > WIDE_CELLS
   return (
     <ColumnHead>
-      <span className="min-w-0 flex-1">{t('skillhub.col_library_skill')}</span>
+      <span className="min-w-0 flex-1">{t('skillhub.tab_skills')}</span>
       <span className="w-16 shrink-0 text-right whitespace-nowrap">{t('skillhub.col_score')}</span>
       <div className={cn('flex shrink-0', !narrow && 'gap-4')}>
         {agents.map((a) => (
@@ -34,33 +34,37 @@ export function LibraryColumns({ providers }: { providers: ProviderMap }) {
   )
 }
 
-export function LibraryRows({ library, providers, actions, onOpen }: { library: HubLibrarySkill[]; providers: ProviderMap; actions: HubActions; onOpen: (key: string) => void }) {
+export function LibraryRows({ skills, providers, actions, onOpen }: { skills: HubLibrarySkill[]; providers: ProviderMap; actions: HubActions; onOpen: (key: string) => void }) {
   const t = useT()
   const agents = shownAgents(providers)
   const narrow = agents.length > WIDE_CELLS
   return (
-    <ListBox data-testid="library-list">
-      {library.map((l) => (
-        <HubRow key={l.name} data-library={l.name} onOpen={() => onOpen(libraryKey(l.name))}>
+    <ListBox>
+      {skills.map((l) => (
+        <HubRow key={l.key} data-kept={l.key} onOpen={() => onOpen(l.key)}>
           <div className="min-w-0 flex-1">
             <div className="truncate text-sub font-medium text-ink">{l.name}</div>
             <p className="mt-0.5 truncate text-meta text-ink2">{l.description || t('skillhub.no_description')}</p>
-            <p className="mt-0.5 truncate text-min text-ink2">
-              {[t('skillhub.saved_on', { date: day(l.saved_at) }), l.origin ? t('skillhub.origin_from', { provider: AGENT_NAMES[l.origin.provider], id: l.origin.id }) : ''].filter(Boolean).join(' · ')}
-            </p>
+            {libraryName(l.key) === null ? null : (
+              <p className="mt-0.5 truncate text-min text-ink2">
+                {[t('skillhub.saved_on', { date: day(l.saved_at) }), l.origin ? t('skillhub.origin_from', { provider: AGENT_NAMES[l.origin.provider], id: l.origin.id }) : ''].filter(Boolean).join(' · ')}
+              </p>
+            )}
           </div>
           <div className="flex w-16 shrink-0 justify-end">
             <ScorePill score={l.score} />
           </div>
           <div className={cn('flex shrink-0 items-center', !narrow && 'gap-4')}>
             {agents.map((a) => (
-              <InstallCell key={a} name={l.name} agent={a} state={l.installs[a]} here={providers[a].installed} actions={actions} className={narrow ? NARROW : undefined} />
+              <InstallCell key={a} skill={l} agent={a} here={providers[a].installed} actions={actions} className={narrow ? NARROW : undefined} />
             ))}
           </div>
           <HubRowControls className="flex w-7 shrink-0 justify-end">
-            <IconButton label={t('skillhub.library_remove')} onClick={() => actions.remove(l.name)} data-testid="library-delete">
-              <Trash2 />
-            </IconButton>
+            {libraryName(l.key) === null ? null : (
+              <IconButton label={t('skillhub.library_remove')} onClick={() => actions.remove(l.name)} data-testid="library-delete">
+                <Trash2 />
+              </IconButton>
+            )}
           </HubRowControls>
         </HubRow>
       ))}
@@ -69,8 +73,9 @@ export function LibraryRows({ library, providers, actions, onOpen }: { library: 
 }
 
 /** 스위치 하나: 켜짐 = 그 에이전트의 스킬 폴더에 들어 있음 */
-export function InstallCell({ name, agent, state, here, actions, className }: { name: string; agent: AgentProvider; state: InstallState; here: boolean; actions: HubActions; className?: string }) {
+export function InstallCell({ skill, agent, here, actions, className }: { skill: HubLibrarySkill; agent: AgentProvider; here: boolean; actions: HubActions; className?: string }) {
   const t = useT()
+  const state = skill.installs[agent]
   if (state === 'unavailable')
     return (
       <div data-install={agent} data-state={state} className={cn(CELL, 'text-meta text-ink2 opacity-60', className)}>
@@ -81,14 +86,14 @@ export function InstallCell({ name, agent, state, here, actions, className }: { 
     <HubRowControls data-install={agent} data-state={state} className={cn(CELL, className)}>
       <Switch
         checked={isInstalled(state)}
-        disabled={actions.busy === `${agent}:${name}`}
-        onCheckedChange={(on) => (on ? void actions.install(name, agent) : actions.uninstall(name, agent))}
-        aria-label={t('skillhub.install_in', { provider: AGENT_NAMES[agent], name })}
+        disabled={actions.busyWith(skill, agent)}
+        onCheckedChange={(on) => (on ? void actions.install(skill, agent) : actions.uninstall(skill, agent))}
+        aria-label={t('skillhub.install_in', { provider: AGENT_NAMES[agent], name: skill.name })}
       />
       {state === 'differs' ? (
         <>
           <Badge tone="warn">{t('skillhub.differs')}</Badge>
-          <Button variant="link" size="sm" onClick={() => actions.reinstall(name, agent)}>
+          <Button variant="link" size="sm" onClick={() => actions.reinstall(skill, agent)}>
             {t('skillhub.reinstall')}
           </Button>
         </>

@@ -1,6 +1,6 @@
 ---
 name: grounding
-description: E8 grounding check (judge)
+description: Checks a summary against its sources (judge model)
 ---
 # E8 grounding check (judge)
 

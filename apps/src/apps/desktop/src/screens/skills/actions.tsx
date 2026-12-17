@@ -1,4 +1,4 @@
-// 보관함 동작: 저장 · 넣기 · 빼기 · 지우기와 그 확인 창, 그리고 모델 평가의 진행 상태.
+// 보관함 · 내 디렉토리 동작: 저장 · 넣기 · 빼기 · 지우기와 그 확인 창, 그리고 모델 평가의 진행 상태.
 import { AlertDialog, toast } from '@tting-os/ui'
 import * as React from 'react'
 import { call, CallError, errorText } from '../../api'
@@ -8,12 +8,16 @@ import { AGENT_NAMES } from '../../parts/agents'
 
 type Ask =
   | { kind: 'save'; key: string; name: string }
-  | { kind: 'install' | 'reinstall'; name: string; provider: AgentProvider }
-  | { kind: 'uninstall'; name: string; provider: AgentProvider; then?: () => void }
+  | { kind: 'install' | 'reinstall'; key: string; name: string; provider: AgentProvider }
+  | { kind: 'uninstall'; key: string; name: string; provider: AgentProvider; then?: () => void }
   | { kind: 'delete'; name: string }
 
 const failed = (e: unknown) => toast(tt('common.error', { message: errorText(e) }), { level: 'error' })
 const isConflict = (e: unknown): boolean => e instanceof CallError && e.code === 'conflict'
+
+/** 넣고 빼는 스킬: 보관함 · 내 디렉토리의 key 와 이름 */
+type Kept = { key: string; name: string }
+const busyId = (key: string, provider: AgentProvider): string => `${provider}:${key}`
 
 export type HubActions = ReturnType<typeof useHubActions>
 
@@ -42,27 +46,28 @@ export function useHubActions(onDone: () => void) {
   const installedText = (name: string, provider: AgentProvider) => t('skillhub.installed_toast', { name, provider: AGENT_NAMES[provider] })
 
   const save = (key: string, name: string) => run(`save:${key}`, () => call('skillhub.save', { key }), savedText(name), { kind: 'save', key, name })
-  const install = (name: string, provider: AgentProvider) =>
-    run(`${provider}:${name}`, () => call('skillhub.install', { name, provider }), installedText(name, provider), { kind: 'install', name, provider })
+  const install = ({ key, name }: Kept, provider: AgentProvider) =>
+    run(busyId(key, provider), () => call('skillhub.install', { key, provider }), installedText(name, provider), { kind: 'install', key, name, provider })
 
   const confirmed = (a: Ask) => {
     if (a.kind === 'save') return run(`save:${a.key}`, () => call('skillhub.save', { key: a.key, replace: true }), savedText(a.name))
     if (a.kind === 'delete') return run(`delete:${a.name}`, () => call('skillhub.delete', { name: a.name }), t('skillhub.deleted_toast', { name: a.name }))
-    const { name, provider } = a
+    const { key, name, provider } = a
     if (a.kind === 'uninstall')
-      return run(`${provider}:${name}`, () => call('skillhub.uninstall', { name, provider }), t('skillhub.uninstalled_toast', { name, provider: AGENT_NAMES[provider] }), undefined, a.then)
-    return run(`${provider}:${name}`, () => call('skillhub.install', { name, provider, replace: true }), installedText(name, provider))
+      return run(busyId(key, provider), () => call('skillhub.uninstall', { key, provider }), t('skillhub.uninstalled_toast', { name, provider: AGENT_NAMES[provider] }), undefined, a.then)
+    return run(busyId(key, provider), () => call('skillhub.install', { key, provider, replace: true }), installedText(name, provider))
   }
 
   const dialog = ask ? <AskDialog ask={ask} onClose={() => setAsk(null)} onConfirm={() => void confirmed(ask)} /> : null
 
   return {
     busy,
+    busyWith: ({ key }: Pick<Kept, 'key'>, provider: AgentProvider) => busy === busyId(key, provider),
     save,
     install,
-    reinstall: (name: string, provider: AgentProvider) => setAsk({ kind: 'reinstall', name, provider }),
+    reinstall: ({ key, name }: Kept, provider: AgentProvider) => setAsk({ kind: 'reinstall', key, name, provider }),
     /** `then` 은 뺀 뒤에 할 일 (상세에서 뺐으면 목록으로 돌아간다) */
-    uninstall: (name: string, provider: AgentProvider, then?: () => void) => setAsk({ kind: 'uninstall', name, provider, then }),
+    uninstall: ({ key, name }: Kept, provider: AgentProvider, then?: () => void) => setAsk({ kind: 'uninstall', key, name, provider, then }),
     remove: (name: string) => setAsk({ kind: 'delete', name }),
     dialog,
   }

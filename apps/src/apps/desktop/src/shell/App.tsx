@@ -237,7 +237,7 @@ function Shell() {
             {inSettings ? (
               <div data-screen="settings" className="absolute inset-0 flex flex-col">
                 <Boundary name="settings">
-                  <SettingsScreen menu={menu} onBack={leaveSettings} />
+                  <SettingsScreen menu={menu} route={route} onBack={leaveSettings} />
                 </Boundary>
               </div>
             ) : null}

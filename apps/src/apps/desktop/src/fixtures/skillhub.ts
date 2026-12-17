@@ -1,10 +1,11 @@
-// 고정 자료: 스킬 화면 (에이전트 여섯 · 디렉토리 여덟 · MCP 서버 일곱 · 보관함 셋 · 사용 기록 30일 · 설치 상태). 저장 · 넣기 · 빼기 · 지우기 · 평가 · 다시 읽기 · 설치가 자료를 바꾼다.
+// 고정 자료: 설정의 스킬 (에이전트 여섯 · 디렉토리 여덟 · MCP 서버 일곱 · 보관함 셋 · 내 디렉토리 둘 · 사용 기록 30일 · 설치 상태). 저장 · 넣기 · 빼기 · 지우기 · 평가 · 다시 읽기 · 설치가 자료를 바꾼다.
 import { emitLocal } from '../api'
-import type { AgentProvider, HubCheck, HubCheckId, HubDay, HubEvent, HubEventFilter, HubLibrarySkill, HubMcp, HubMcpDetail, HubReview, HubScan, HubSetup, HubSetupAgent, HubSkill, HubSkillDetail, HubUsage, HubUsageGrid, InstallState, SkillHubProvider, SkillSource } from '../api-types'
+import type { AgentProvider, HubCheck, HubCheckId, HubDay, HubDir, HubEvent, HubEventFilter, HubLibrarySkill, HubMcp, HubMcpDetail, HubReview, HubScan, HubSetup, HubSetupAgent, HubSkill, HubSkillDetail, HubUsage, HubUsageGrid, InstallState, SkillHubProvider, SkillSource } from '../api-types'
 import { getLang, hhmm } from '../i18n'
 import { AGENTS } from '../parts/agents'
-import { folderName, libraryName, mcpTitle } from '../screens/skills/model'
+import { folderName, isKept, libraryKey, mcpTitle } from '../screens/skills/model'
 import { ALL_AGENTS, day, EMPTY, iso, MANY, NOW } from './data'
+import { SETTINGS } from './system'
 import { FixtureError, type Handlers } from './types'
 
 const DAY_MIN = 1440
@@ -174,10 +175,22 @@ const installs = (o: Partial<Record<AgentProvider, InstallState>>) => Object.fro
 const LIBRARY: HubLibrarySkill[] = EMPTY
   ? []
   : [
-      { name: 'release-notes', description: 'Draft release notes from merged pull requests, grouped by area. Use when a release branch is cut or someone asks what changed.', saved_at: ago(12), origin: { provider: 'claude', id: 'release-notes' }, files: 5, load_tokens: { description: 31, body: 1628 }, score: 100, installs: installs({ claude: 'installed', agy: 'installed' }) },
-      { name: 'pr-review', description: 'Review a pull request for correctness, naming and missing tests.', saved_at: ago(30), origin: { provider: 'claude', id: 'pr-review' }, files: 4, load_tokens: { description: 16, body: 2100 }, score: 86, installs: installs({ claude: 'differs' }) },
-      { name: 'weekly-report', description: 'Write a weekly status report from finished tasks and open risks. Use on Fridays or when a status update is asked for.', saved_at: ago(75), origin: null, files: 2, load_tokens: { description: 29, body: 940 }, score: 100, installs: installs({}) },
+      { key: 'library:release-notes', name: 'release-notes', description: 'Draft release notes from merged pull requests, grouped by area. Use when a release branch is cut or someone asks what changed.', saved_at: ago(12), origin: { provider: 'claude', id: 'release-notes' }, files: 5, load_tokens: { description: 31, body: 1628 }, score: 100, installs: installs({ claude: 'installed', agy: 'installed' }) },
+      { key: 'library:pr-review', name: 'pr-review', description: 'Review a pull request for correctness, naming and missing tests.', saved_at: ago(30), origin: { provider: 'claude', id: 'pr-review' }, files: 4, load_tokens: { description: 16, body: 2100 }, score: 86, installs: installs({ claude: 'differs' }) },
+      { key: 'library:weekly-report', name: 'weekly-report', description: 'Write a weekly status report from finished tasks and open risks. Use on Fridays or when a status update is asked for.', saved_at: ago(75), origin: null, files: 2, load_tokens: { description: 29, body: 940 }, score: 100, installs: installs({}) },
     ]
+
+/** 사용자가 더한 디렉토리의 스킬. 여기에 없는 경로는 컴퓨터에 없는 디렉토리로 본다 */
+const DIR_SKILLS: Record<string, HubLibrarySkill[]> = Object.fromEntries(
+  [
+    ['/Users/sample/Workspace/team-skills', ['incident-summary', 'Summarize an incident from the timeline and chat. Use after an incident is closed.'], ['api-docs', 'Write API reference pages from route handlers. Use when an endpoint is added or changed.']],
+    ['/Users/sample/Workspace/more-skills'],
+  ].map(([dir, ...skills]) => [
+    dir as string,
+    (skills as string[][]).map(([name, description]): HubLibrarySkill => ({ key: `dir:${dir as string}/${name!}`, name: name!, description: description!, saved_at: ago(4), origin: null, files: 2, load_tokens: { description: 22, body: 880 }, score: 100, installs: installs(name === 'api-docs' ? { claude: 'installed' } : {}) })),
+  ]),
+)
+const dirs = (): HubDir[] => SETTINGS.skills.dirs.map((path) => ({ path, shown: path.replace('/Users/sample', '~'), found: path in DIR_SKILLS, skills: DIR_SKILLS[path] ?? [] }))
 
 const scan: HubScan = { running: EMPTY, scanned_at: EMPTY ? null : iso(6), files: EMPTY ? 0 : 1284 }
 
@@ -215,9 +228,9 @@ const find = (key: string): HubSkill => {
   if (!s) throw new FixtureError('not_found', `skill ${key}`)
   return s
 }
-const saved = (name: string): HubLibrarySkill => {
-  const l = LIBRARY.find((x) => x.name === name)
-  if (!l) throw new FixtureError('not_found', `library skill ${name}`)
+const saved = (key: string): HubLibrarySkill => {
+  const l = [...LIBRARY, ...dirs().flatMap((d) => d.skills)].find((x) => x.key === key)
+  if (!l) throw new FixtureError('not_found', key)
   return l
 }
 const inAgent = (name: string, agent: AgentProvider) => SKILLS.find((s) => s.provider === agent && s.removable && s.path && folderName(s.path) === name)
@@ -339,11 +352,11 @@ function detail(s: HubSkill, reviewKey: string): HubSkillDetail {
   return { skill: s, checks: checks(s), file_list: fileList(s), text: s.path ? text(s) : null, days: days(s.key, s.usage), tokens: split(s.usage), review: reviewOf(reviewKey) }
 }
 
-/** 보관한 스킬을 `skillhub.skill` 이 주는 모양으로 */
+/** 보관함 · 내 디렉토리의 스킬을 `skillhub.skill` 이 주는 모양으로 */
 function libraryDetail(l: HubLibrarySkill): HubSkillDetail {
   const from = l.origin && SKILLS.find((s) => s.key === `${l.origin!.provider}:${l.origin!.id}`)
-  const s = skill(l.origin?.provider ?? 'claude', l.name, '~/.tting/skill-library', { description: l.description, files: l.files, lines: Math.round(l.load_tokens.body / 11), fails: from?.path ? FAILS.get(from.path) : [], saved: 'same', removable: false })
-  return detail({ ...s, key: `library:${l.name}`, score: l.score }, `library:${l.name}`)
+  const s = skill(l.origin?.provider ?? 'claude', l.name, l.key.startsWith('dir:') ? l.key.slice('dir:'.length, -l.name.length - 1) : '~/.tting/skill-library', { description: l.description, files: l.files, lines: Math.round(l.load_tokens.body / 11), fails: from?.path ? FAILS.get(from.path) : [], saved: 'same', removable: false })
+  return detail({ ...s, key: l.key, score: l.score }, l.key)
 }
 
 /** 보관함의 내용이 바뀌면 그 이름의 에이전트 스킬은 모두 「다름」이 된다 (방금 저장한 것만 같다) */
@@ -357,11 +370,8 @@ function resync(name: string, same?: HubSkill) {
 }
 
 export default {
-  'skillhub.overview': () => ({ providers: PROVIDERS, skills: SKILLS, mcp: MCP, library: LIBRARY, scan }),
-  'skillhub.skill': ({ key }) => {
-    const name = libraryName(key)
-    return name === null ? detail(find(key), key) : libraryDetail(saved(name))
-  },
+  'skillhub.overview': () => ({ providers: PROVIDERS, skills: SKILLS, mcp: MCP, library: LIBRARY, dirs: dirs(), scan }),
+  'skillhub.skill': ({ key }) => (isKept(key) ? libraryDetail(saved(key)) : detail(find(key), key)),
   'skillhub.mcp': ({ key }): HubMcpDetail => {
     const m = MCP.find((x) => x.key === key)
     if (!m) throw new FixtureError('not_found', `mcp ${key}`)
@@ -403,15 +413,16 @@ export default {
     const name = folderName(s.path)
     const had = LIBRARY.find((x) => x.name === name)
     if (had && s.saved !== 'same' && !replace) throw new FixtureError('conflict', `${name} is already in the library`)
-    const next: HubLibrarySkill = { name, description: s.description, saved_at: new Date().toISOString(), origin: { provider: s.provider, id: s.id }, files: s.files, load_tokens: s.load_tokens, score: s.score, installs: had?.installs ?? installs({}) }
+    const next: HubLibrarySkill = { key: libraryKey(name), name, description: s.description, saved_at: new Date().toISOString(), origin: { provider: s.provider, id: s.id }, files: s.files, load_tokens: s.load_tokens, score: s.score, installs: had?.installs ?? installs({}) }
     if (had) Object.assign(had, next)
     else LIBRARY.push(next)
     resync(name, s)
     changed()
     return had ?? next
   },
-  'skillhub.install': ({ name, provider, replace }) => {
-    const l = saved(name)
+  'skillhub.install': ({ key, provider, replace }) => {
+    const l = saved(key)
+    const { name } = l
     const dir = PROVIDERS.find((p) => p.id === provider && p.installed)?.skills_dir
     if (!dir) throw new FixtureError('unavailable', `${provider} is not installed`)
     const there = inAgent(name, provider)
@@ -422,23 +433,23 @@ export default {
     changed()
     return l
   },
-  'skillhub.uninstall': ({ name, provider }) => {
-    const l = saved(name)
-    const there = inAgent(name, provider)
+  'skillhub.uninstall': ({ key, provider }) => {
+    const l = saved(key)
+    const there = inAgent(l.name, provider)
     if (there) SKILLS.splice(SKILLS.indexOf(there), 1)
     l.installs[provider] = absent(provider)
     changed()
     return l
   },
   'skillhub.delete': ({ name }) => {
-    LIBRARY.splice(LIBRARY.indexOf(saved(name)), 1)
+    LIBRARY.splice(LIBRARY.indexOf(saved(libraryKey(name))), 1)
     resync(name)
     changed()
     return {}
   },
   'skillhub.reveal': () => ({}),
   'skillhub.review': async ({ key }) => {
-    if (libraryName(key) === null) find(key)
+    if (!isKept(key)) find(key)
     await wait(1400)
     REVIEWS.set(key, { at: new Date().toISOString(), model: JUDGE, current: true, score: 78 + (hash(key) % 17) })
     changed()

@@ -8,17 +8,19 @@ import {
   chartSummary,
   checkDetail,
   eventFilter,
-  filterLibrary,
+  filterKept,
   filterLines,
   filterMcp,
   firstSlot,
   folderName,
+  groupOwn,
   groupSkills,
   hasUsage,
   heatLevel,
   heatPeak,
   hubRoute,
   isFiltered,
+  isKept,
   isUsageFiltered,
   keptSlot,
   leastUsed,
@@ -34,6 +36,8 @@ import {
   reviewCounts,
   scopeLabel,
   scoreTone,
+  serverKey,
+  serverOf,
   shownAgents,
   slotCalls,
   slotId,
@@ -260,18 +264,23 @@ describe('MCP · 보관함 · 그 밖', () => {
     expect(filterMcp(servers, { ...NO_FILTER, q: 'get_iss' }).map((m) => m.name)).toEqual(['linear'])
     expect(filterMcp(servers, { ...NO_FILTER, q: 'NPX' }).map((m) => m.name)).toEqual(['db'])
   })
-  const lib = (name: string, saved_at: string, installs: Partial<HubLibrarySkill['installs']>): HubLibrarySkill => ({ name, description: '', saved_at, origin: null, files: 1, load_tokens: { description: 1, body: 1 }, score: null, installs: { claude: 'absent', agy: 'absent', codex: 'unavailable', grok: 'unavailable', gemini: 'unavailable', cursor: 'unavailable', ...installs } })
+  const lib = (name: string, saved_at: string, installs: Partial<HubLibrarySkill['installs']>): HubLibrarySkill => ({ key: `library:${name}`, name, description: '', saved_at, origin: null, files: 1, load_tokens: { description: 1, body: 1 }, score: null, installs: { claude: 'absent', agy: 'absent', codex: 'unavailable', grok: 'unavailable', gemini: 'unavailable', cursor: 'unavailable', ...installs } })
   const library = [lib('a', '2026-10-01T00:00:00Z', { claude: 'installed' }), lib('b', '2026-12-01T00:00:00Z', { claude: 'differs', agy: 'installed' }), lib('c', '2026-11-01T00:00:00Z', {})]
-  it('보관함은 새로 저장한 것부터, 에이전트로 거르면 거기 넣은 것만(다른 것도 넣은 것이다)', () => {
-    expect(filterLibrary(library, NO_FILTER).map((l) => l.name)).toEqual(['b', 'c', 'a'])
-    expect(filterLibrary(library, { ...NO_FILTER, provider: 'claude' }).map((l) => l.name)).toEqual(['b', 'a'])
-    expect(filterLibrary(library, { ...NO_FILTER, provider: 'codex' })).toEqual([])
+  it('보관함 · 내 디렉토리는 새로 저장한 것부터, 찾으면 맞는 것만', () => {
+    expect(filterKept(library, '').map((l) => l.name)).toEqual(['b', 'c', 'a'])
+    expect(filterKept(library, ' C ').map((l) => l.name)).toEqual(['c'])
+    expect(library.map((l) => isKept(l.key)).concat(isKept('dir:/srv/skills/x'), isKept('claude:library'))).toEqual([true, true, true, true, false])
   })
-  it('거르개 칩의 숫자는 탭마다 센다', () => {
+  it('tting-os 스킬은 정한 순서로 묶고, 모르는 묶음은 뒤에, 맞는 것이 없는 묶음은 뺀다', () => {
+    const own = (id: string, description = '') => ({ id, group: id.split('/')[0]!, name: id.split('/')[1]!, description, edited: false, custom: false, tokens: 1 })
+    const items = [own('new-group/x'), own('batch/prompt-job'), own('app-sessions/rules', 'Chat rules'), own('roles/role-pm'), own('roles/role-design')]
+    expect(groupOwn(items, '').map((g) => [g.group, g.items.length])).toEqual([['roles', 2], ['app-sessions', 1], ['batch', 1], ['new-group', 1]])
+    expect(groupOwn(items, 'chat').map((g) => g.group)).toEqual(['app-sessions'])
+  })
+  it('거르개 칩의 숫자는 목록마다 센다', () => {
     const lines = mergeSkills([skill('agy', 's', '~/.agents/skills'), skill('codex', 's', '~/.agents/skills'), skill('claude', 't', '~/.claude/skills')], providers)
-    expect(agentCounts('skills', lines, { mcp: servers, library })).toEqual({ claude: 1, agy: 1, codex: 1, grok: 0, gemini: 0, cursor: 0 })
-    expect(agentCounts('mcp', lines, { mcp: servers, library })).toEqual({ claude: 3, agy: 1, codex: 0, grok: 0, gemini: 0, cursor: 0 })
-    expect(agentCounts('library', lines, { mcp: servers, library })).toEqual({ claude: 2, agy: 1, codex: 0, grok: 0, gemini: 0, cursor: 0 })
+    expect(agentCounts('skills', lines, servers)).toEqual({ claude: 1, agy: 1, codex: 1, grok: 0, gemini: 0, cursor: 0 })
+    expect(agentCounts('mcp', lines, servers)).toEqual({ claude: 3, agy: 1, codex: 0, grok: 0, gemini: 0, cursor: 0 })
   })
   it('사용 기록이 하나도 없으면 처음 읽는 것이다', () => {
     expect(hasUsage({ skills: [skill('claude', 'a', '~/.claude/skills')], mcp: [servers[1]!] })).toBe(false)
@@ -309,9 +318,10 @@ describe('MCP · 보관함 · 그 밖', () => {
     expect(scopeLabel('unknown', null)).toEqual({ key: 'skillhub.source_unknown' })
   })
   it('탭과 연 것은 주소에 담는다', () => {
-    expect([tabOf(undefined), tabOf('mcp'), tabOf('usage'), tabOf('library'), tabOf('nope')]).toEqual(['skills', 'mcp', 'usage', 'library', 'skills'])
-    expect(hubRoute('skills')).toEqual({ screen: 'skills' })
-    expect(hubRoute('mcp', 'claude:github')).toEqual({ screen: 'skills', tab: 'mcp', key: 'claude:github' })
+    expect([undefined, 'usage', 'setup', 'nope'].map((doc) => tabOf({ doc }))).toEqual(['skills', 'usage', 'skills', 'skills'])
+    expect(hubRoute('skills')).toEqual({ screen: 'settings', tab: 'skills' })
+    expect(hubRoute('usage', serverKey('claude:github'))).toEqual({ screen: 'settings', tab: 'skills', doc: 'usage', key: 'mcp:claude:github' })
+    expect([serverOf('mcp:claude:github'), serverOf('claude:github')]).toEqual(['claude:github', null])
     expect(libraryName(libraryKey('pr-review'))).toBe('pr-review')
     expect(libraryName('claude:pr-review')).toBeNull()
     expect(folderName('~/.claude/skills/pr-review/')).toBe('pr-review')

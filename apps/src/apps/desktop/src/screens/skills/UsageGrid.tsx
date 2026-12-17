@@ -7,7 +7,7 @@ import { AgentLabel } from '../../parts/agent-mark'
 import { useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
 import { dayParts } from './format'
-import { firstSlot, heatLevel, heatPeak, hubRoute, keptSlot, PAGE, type Slot, slotCalls, slotId, stepSlot } from './model'
+import { firstSlot, heatLevel, heatPeak, hubRoute, keptSlot, PAGE, serverKey, type Slot, slotCalls, slotId, stepSlot } from './model'
 import { HubRow, ListBox, MoreButton } from './parts'
 
 const DETAIL_DAYS = 7
@@ -191,7 +191,7 @@ function EventRow({ e, link }: { e: HubEvent; link?: boolean }) {
       </div>
     )
   return (
-    <HubRow data-event={e.id} onOpen={() => go(hubRoute(e.kind === 'skill' ? 'skills' : 'mcp', key))} className={line}>
+    <HubRow data-event={e.id} onOpen={() => go(hubRoute('usage', e.kind === 'skill' ? key : serverKey(key)))} className={line}>
       {body}
     </HubRow>
   )

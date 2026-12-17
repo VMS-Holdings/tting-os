@@ -9,7 +9,7 @@ order: 1
 
 ![The window: side navigation, heading, title row and input](shots/layout.en.png)
 
-- **Side navigation** (left) stays on every screen except Settings. Today is at the top. Explorer lists Task, Free chats, Note, Mail, People, Automations and Graph, and Extensions lists Plugins, Skills and the menus of the plugins you turned on. Help and Settings are at the bottom.
+- **Side navigation** (left) stays on every screen except Settings. Today is at the top. Explorer lists Task, Free chats, Note, Mail, People, Automations and Graph, and Extensions lists Plugins and the menus of the plugins you turned on. Help and Settings are at the bottom.
 - **Heading** (top) has back and forward, and what is happening across the app: work in progress, AI usage and notifications. When you open Task, its three tabs (Task, Chatting, Explorer) appear here too.
 - **Title row**: it holds the buttons of that screen. Today and the three tabs (Task, Chatting, Explorer) also have Search and Combine tasks at the right end. The shortcuts for Search (`⌘K`) and New task (`N`) work on every screen.
 - **Task and chat input**: on Today and the three tabs an input floats at the bottom. Write new tasks here, and what you want to say in a room.
@@ -132,17 +132,17 @@ In **Settings → Connections → Task MCP**, turn on the accounts to use for ta
 
 ## Skills
 
-**Skills**, under Plugins in the side navigation, shows the skills and MCP servers of your coding agents (Claude, Antigravity, Codex, Grok, Gemini CLI, Cursor) and how often each is used.
+Settings → **Skills** shows the skills on this computer in three layers.
 
-- **Skills** are grouped by the folder they are in, least used first, so the ones nobody calls are at the top. A folder that several agents read carries the mark of each agent. Open a skill to see its use by day, its tokens, a quality check and, when you press **Review**, a model's review.
-- **MCP** lists the servers, least used first, with their most used tools.
+- **tting-os skills** are the instructions tting-os uses in chats, Runs and automations, grouped by where they are used. Click one to edit it in place or to go back to the original.
+- **My directories** holds your library and the directories you added with **Add directory**. Turn a switch on to add a skill to that CLI and off to take it out. A folder that is taken out is not deleted: it is moved to `~/.tting/skill-library/.removed`.
+- **From your CLIs** lists the skills and MCP servers of Claude, Antigravity, Codex, Grok, Gemini CLI and Cursor. It is folded at first; opened, it shows the least used first. Open a skill to see its use by day, its tokens, a quality check and, when you press **Review**, a model's review. **Save to library** keeps it in your library.
 - **Usage records** gains one line every time a skill or an MCP server is used, in any CLI. There is nothing to turn on, and uses from before you installed the app are filled in where the agent still has them. In the table of days and hours, press a cell to see what was used in that hour, or a date to see the whole day. Only names and times are kept, never the conversation.
 - **Install in CLIs** turns the tting-os MCP and skill on or off for each agent. With them on, you can ask that CLI "which skills did I use yesterday?" or work with your tting-os tasks. An AI that is not in the list records its own usage once you add the address in this window as an MCP server.
-- **Library** keeps the skills you chose with **Save to library**. Turn a switch on to add a skill to an agent and off to take it out. A folder that is taken out is not deleted: it is moved to `~/.tting/skill-library/.removed`.
 
 ## Where the settings are
 
-- **Settings** (`⌘,`) has Account, Appearance, Notifications, General, Workspace, Models, Roles & areas, Experiments & Test, Connections, Command line, Diagnostics and Advanced. While it is open, its menu takes the place of the side navigation: **Back to app** at the top, then the settings search and the menus. Back to app or `Esc` returns you to the screen you were on. Hover a menu to see what it holds.
+- **Settings** (`⌘,`) has Account, Appearance, Notifications, General, Workspace, Models, Roles & areas, Skills, Experiments & Test, Connections, Command line, Diagnostics and Advanced. While it is open, its menu takes the place of the side navigation: **Back to app** at the top, then the settings search and the menus. Back to app or `Esc` returns you to the screen you were on. Hover a menu to see what it holds.
   In Models, **Add account** signs in to another Claude Code, Antigravity or Codex account in your browser, and **Switch** changes the account used by tting-os and your terminal.
 - The plugin channel and each plugin's settings are on the **Plugins** screen, under Extensions in the side navigation. **Run in tting** is under **Run settings** on the **Marketplace** screen.
 - Scheduled runs, scheduled prompts, starting runs on many tasks and system loops are on the **Automations** screen.

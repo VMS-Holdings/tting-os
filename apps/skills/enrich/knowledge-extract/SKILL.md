@@ -1,6 +1,6 @@
 ---
 name: knowledge-extract
-description: E4 extract decisions·promises·people info
+description: Extracts decisions · promises · people info
 ---
 # E4 extract decisions·promises·people info
 

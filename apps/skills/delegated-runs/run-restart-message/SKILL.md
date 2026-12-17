@@ -1,6 +1,6 @@
 ---
 name: run-restart-message
-description: Message sent to the same session when the user restarts a finished or stopped Run (D174).
+description: Message sent to the same session when the user restarts a finished or stopped Run.
 ---
 # Restart
 

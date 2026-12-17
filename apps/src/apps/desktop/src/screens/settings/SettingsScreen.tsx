@@ -4,6 +4,9 @@ import * as React from 'react'
 import { ErrorLine, ScrollArea } from '@tting-os/ui'
 import { useT } from '../../i18n'
 import { Screen } from '../../parts/screen'
+import { go, type Route } from '../../shell/nav'
+import { hubRoute, tabOf } from '../skills/model'
+import { SkillsPage } from '../skills/SkillsPage'
 import { AdvancedPage } from './AdvancedPage'
 import { AppearancePage } from './AppearancePage'
 import { ConnectionsPage } from './ConnectionsPage'
@@ -19,7 +22,8 @@ import { useSettings } from './useSettings'
 import { WorkPage } from './WorkPage'
 import { WorkspacePage } from './WorkspacePage'
 
-const PAGES: Record<MenuId, React.ComponentType> = {
+/** 스킬은 탭 · 상세가 있어 스스로 화면을 채운다 */
+const PAGES: Record<Exclude<MenuId, 'skills'>, React.ComponentType> = {
   account: AccountPage,
   appearance: AppearancePage,
   notifications: NotificationsPage,
@@ -34,30 +38,37 @@ const PAGES: Record<MenuId, React.ComponentType> = {
   advanced: AdvancedPage,
 }
 
-export function SettingsScreen({ menu, onBack }: { menu: MenuId; onBack: () => void }) {
+export function SettingsScreen({ menu, route, onBack }: { menu: MenuId; route: Route; onBack: () => void }) {
   const t = useT()
   const settings = useSettings()
-  const Page = PAGES[menu]
+  const Page = menu === 'skills' ? null : PAGES[menu]
 
+  const leave = React.useRef(onBack)
+  // 스킬의 상세에서는 Esc 가 목록으로 돌아간다
+  leave.current = menu === 'skills' && route.key ? () => go(hubRoute(tabOf(route))) : onBack
   React.useEffect(() => {
     // 떠 있던 창이 Esc 를 받아 닫혔으면(defaultPrevented) 설정은 그대로 둔다
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]') && onBack()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]') && leave.current()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onBack])
+  }, [])
 
   return (
     <Screen title={t('settings.title')}>
-      <ScrollArea key={menu} className="flex-1">
-        {settings.error && !settings.data ? (
-          <div className="mx-auto w-full max-w-page-form px-screen-x py-8">
-            <ErrorLine onRetry={settings.reload} retryLabel={t('common.retry')}>
-              {settings.error}
-            </ErrorLine>
-          </div>
-        ) : null}
-        <Page />
-      </ScrollArea>
+      {Page ? (
+        <ScrollArea key={menu} className="flex-1">
+          {settings.error && !settings.data ? (
+            <div className="mx-auto w-full max-w-page-form px-screen-x py-8">
+              <ErrorLine onRetry={settings.reload} retryLabel={t('common.retry')}>
+                {settings.error}
+              </ErrorLine>
+            </div>
+          ) : null}
+          <Page />
+        </ScrollArea>
+      ) : (
+        <SkillsPage route={route} />
+      )}
     </Screen>
   )
 }

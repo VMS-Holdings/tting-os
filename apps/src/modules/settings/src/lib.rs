@@ -44,6 +44,7 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("notifications.quiet.to", Kind::Time, false),
     Editable::new("shortcuts.quick_chat", Kind::Shortcut, false),
     Editable::new("knowledge.skip_issues", Kind::Words, false),
+    Editable::new("skills.dirs", Kind::Folders, false),
 ];
 
 #[derive(Debug, Clone, Copy)]
@@ -59,6 +60,8 @@ pub enum Kind {
     Shortcut,
     /// 말 목록. 앞뒤 빈칸과 겹친 말은 뺀다
     Words,
+    /// 폴더의 절대 경로 목록. 겹친 것은 뺀다
+    Folders,
     OneOf(&'static [&'static str]),
 }
 
@@ -143,6 +146,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         "settings.set_loop",
         |c, a: loops::LoopArgs| async move { loops::set(&c, a) },
     );
+    r.handle(&ctx, "skills.list", |c, _: NoArgs| async move {
+        Ok(prompts::list(&c))
+    });
     r.handle(&ctx, "skills.get", |c, a: prompts::SkillArgs| async move {
         prompts::get(&c, &a.id)
     });
@@ -179,6 +185,7 @@ async fn get(ctx: &Ctx) -> AppResult<Value> {
             "quick_chat_default": tting_os_platform::QUICK_CHAT_SHORTCUT,
         },
         "knowledge": { "skip_issues": c.knowledge.skip_issues },
+        "skills": { "dirs": c.skills.dirs },
         "version": tting_os_base::VERSION,
         "platform": tting_os_platform::platform_name(),
     }))
@@ -258,6 +265,20 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
                 }
             }
             Ok(words.into())
+        }
+        Kind::Folders => {
+            let mut dirs: Vec<String> = Vec::new();
+            for v in value.as_array().ok_or_else(bad)? {
+                let dir = v.as_str().map(str::trim).ok_or_else(bad)?;
+                if !std::path::Path::new(dir).is_absolute() {
+                    return Err(bad());
+                }
+                let dir = dir.trim_end_matches(['/', '\\']).to_string();
+                if !dirs.contains(&dir) {
+                    dirs.push(dir);
+                }
+            }
+            Ok(dirs.into())
         }
         Kind::Port => {
             let n = value
@@ -462,6 +483,24 @@ mod tests {
         }
         let v = r.call("settings.get", json!({})).await.unwrap();
         assert_eq!(v["shortcuts"]["quick_chat"], "");
+    }
+
+    #[tokio::test]
+    async fn skill_folders() {
+        let (_d, c) = ctx();
+        let r = rpc(c.clone());
+        let set = |v: Value| json!({ "path": "skills.dirs", "value": v });
+        r.call(
+            "settings.set",
+            set(json!([" /srv/skills/ ", "/srv/skills", "/srv/more"])),
+        )
+        .await
+        .unwrap();
+        let v = r.call("settings.get", json!({})).await.unwrap();
+        assert_eq!(v["skills"]["dirs"], json!(["/srv/skills", "/srv/more"]));
+        for bad in [json!(["skills"]), json!("/srv/skills"), json!([1])] {
+            assert!(r.call("settings.set", set(bad)).await.is_err());
+        }
     }
 
     #[tokio::test]

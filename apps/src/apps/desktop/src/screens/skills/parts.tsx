@@ -1,6 +1,6 @@
 // 스킬 화면이 같이 쓰는 작은 부품: 에이전트 · 출처 · 만듦새 배지, 값 한 쌍, 숫자 칸, 30일 막대, 토큰 내역, 목록 틀.
 import { Badge, Banner, Button, Dot, ScrollArea, Tooltip, cn, type Tone } from '@tting-os/ui'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight } from 'lucide-react'
 import type * as React from 'react'
 import type { AgentProvider, HubDay, HubSkill, HubTokens } from '../../api-types'
 import { getLang, useT } from '../../i18n'
@@ -182,6 +182,24 @@ export function ColumnHead({ children }: { children: React.ReactNode }) {
 
 export function ListBox(p: React.ComponentProps<'div'>) {
   return <div className="divide-y divide-line rounded-lg border border-line bg-panel" {...p} />
+}
+
+/** 접을 수 있는 묶음의 머리. 오른쪽 끝에 수(`counts`)가 온다 */
+export function GroupHead({ open, onToggle, counts, children }: { open: boolean; onToggle: () => void; counts: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className="flex w-full min-w-0 cursor-default items-center gap-2 rounded-md px-1 py-1 text-left hover:bg-hover focus-visible:-outline-offset-2 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-ink2"
+    >
+      {open ? <ChevronDown /> : <ChevronRight />}
+      {children}
+      <span data-group-counts className="ml-auto shrink-0 pl-2 text-meta whitespace-nowrap text-ink2 tabular-nums">
+        {counts}
+      </span>
+    </button>
+  )
 }
 
 /** 누르면 상세가 열리는 줄. 줄 안의 스위치 · 단추는 `HubRowControls` 로 감싼다 */

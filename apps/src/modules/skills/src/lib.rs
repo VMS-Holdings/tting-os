@@ -38,6 +38,14 @@ impl Skills {
         self.code.keys().map(String::as_str)
     }
 
+    /// 번들 스킬과 사용자가 만든 것까지.
+    pub fn all_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self.code.keys().chain(self.user.keys()).cloned().collect();
+        ids.sort();
+        ids.dedup();
+        ids
+    }
+
     pub fn dir(&self, id: &str) -> Option<&Path> {
         self.user
             .get(id)

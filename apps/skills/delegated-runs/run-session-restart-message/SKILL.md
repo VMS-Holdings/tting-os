@@ -1,6 +1,6 @@
 ---
 name: run-session-restart-message
-description: Message sent after relaunching a responding Run session with the latest skills·MCP·settings (Restart session, D229).
+description: Message sent after relaunching a responding Run session with the latest skills·MCP·settings (Restart session).
 ---
 # Restart session
 

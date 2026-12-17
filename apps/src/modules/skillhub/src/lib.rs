@@ -41,8 +41,8 @@ use providers::{McpEntry, PROVIDERS};
 use setup::Part;
 use usage::{Event, Kind, Total};
 use view::{
-    LIBRARY_KEY, LibraryOut, LibraryRow, McpDetail, McpOut, Overview, ProviderOut, Saved, ScanOut,
-    SkillDetail, SkillOut, SkillRow,
+    DIR_KEY, DirRows, LIBRARY_KEY, LibraryOut, LibraryRow, McpDetail, McpOut, Overview,
+    ProviderOut, Saved, ScanOut, SkillDetail, SkillOut, SkillRow,
 };
 
 const SCOPE: &str = "skillhub";
@@ -170,10 +170,16 @@ struct Snapshot {
     mcp: Vec<McpEntry>,
     lifetime: BTreeMap<String, (i64, Option<DateTime<Utc>>)>,
     library: Vec<LibraryRow>,
+    dirs: Vec<DirRows>,
 }
 
 impl Snapshot {
-    fn take(homes: &Homes, cache: &folder::Cache, library_dir: &std::path::Path) -> Self {
+    fn take(
+        homes: &Homes,
+        cache: &folder::Cache,
+        library_dir: &std::path::Path,
+        dirs: Vec<String>,
+    ) -> Self {
         let providers = PROVIDERS
             .into_iter()
             .map(|p| {
@@ -191,28 +197,39 @@ impl Snapshot {
                 }
             })
             .collect::<Vec<_>>();
+        let row = |key: String, entry: library::Entry| {
+            let info = cache.info(&entry.dir);
+            let state = |p: &ProviderOut| {
+                if !p.installed {
+                    return library::InstallState::Unavailable;
+                }
+                let roots = p.id.agent().user_roots(homes);
+                library::state(info.hash(), &roots, &entry.name, |dir| {
+                    cache.info(dir).hash().map(str::to_string)
+                })
+            };
+            LibraryRow {
+                installs: providers.iter().map(|p| (p.id, state(p))).collect(),
+                key,
+                entry,
+                info,
+            }
+        };
         let library: Vec<LibraryRow> = library::list(library_dir)
             .into_iter()
-            .map(|entry| {
-                let info = cache.info(&entry.dir);
-                let installs = providers
-                    .iter()
-                    .map(|p| {
-                        let roots = p.id.agent().user_roots(homes);
-                        let state = if p.installed {
-                            library::state(info.hash(), &roots, &entry.name, |dir| {
-                                cache.info(dir).hash().map(str::to_string)
-                            })
-                        } else {
-                            library::InstallState::Unavailable
-                        };
-                        (p.id, state)
-                    })
-                    .collect();
-                LibraryRow {
-                    entry,
-                    info,
-                    installs,
+            .map(|e| row(format!("{LIBRARY_KEY}{}", e.name), e))
+            .collect();
+        let dirs = dirs
+            .into_iter()
+            .map(|path| {
+                let dir = std::path::Path::new(&path);
+                let skills = library::list_dir(dir).into_iter();
+                DirRows {
+                    found: dir.is_dir(),
+                    skills: skills
+                        .map(|e| row(format!("{DIR_KEY}{}", e.dir.display()), e))
+                        .collect(),
+                    path,
                 }
             })
             .collect();
@@ -242,7 +259,21 @@ impl Snapshot {
                 BTreeMap::new()
             },
             library,
+            dirs,
         }
+    }
+
+    /// 보관함이나 사용자가 정한 폴더의 스킬. 에이전트의 스킬이면 `None`.
+    fn kept(&self, key: &str) -> Option<AppResult<&LibraryRow>> {
+        if !key.starts_with(LIBRARY_KEY) && !key.starts_with(DIR_KEY) {
+            return None;
+        }
+        let mut rows = self
+            .library
+            .iter()
+            .chain(self.dirs.iter().flat_map(|d| &d.skills));
+        let row = rows.find(|l| l.key == key);
+        Some(row.ok_or_else(|| AppError::not_found(format!("skill {key}"))))
     }
 
     fn installed(&self, p: Provider) -> bool {
@@ -264,6 +295,12 @@ pub(crate) async fn blocking<T: Send + 'static>(
         .map_err(AppError::internal)
 }
 
+fn kept<'a>(snapshot: &'a Snapshot, key: &str) -> AppResult<&'a LibraryRow> {
+    snapshot
+        .kept(key)
+        .unwrap_or_else(|| Err(AppError::invalid(format!("not a kept skill: {key}"))))
+}
+
 fn parse_key(key: &str) -> AppResult<(Provider, &str)> {
     key.split_once(':')
         .and_then(|(p, id)| Some((Provider::parse(p)?, id)))
@@ -282,7 +319,8 @@ impl Hub {
             self.cache.clone(),
             self.library_dir(),
         );
-        blocking(move || Snapshot::take(&homes, &cache, &dir)).await
+        let dirs = self.ctx.config().skills.dirs;
+        blocking(move || Snapshot::take(&homes, &cache, &dir, dirs)).await
     }
 
     async fn rows(&self) -> AppResult<Rows> {
@@ -545,6 +583,12 @@ impl Hub {
                 .iter()
                 .map(view::library_out)
                 .collect(),
+            dirs: rows
+                .snapshot
+                .dirs
+                .iter()
+                .map(|d| view::dir_out(&self.out.homes, d))
+                .collect(),
             scan: self.scan_out(scan).await?,
         })
     }
@@ -573,17 +617,9 @@ impl Hub {
     pub async fn skill(&self, key: &str) -> AppResult<SkillDetail> {
         let rows = self.rows().await?;
         let missing = || AppError::not_found(format!("skill {key}"));
-        let (skill, info) = match key
-            .strip_prefix(LIBRARY_KEY)
-            .and_then(|k| k.strip_prefix(':'))
-        {
-            Some(name) => {
-                library::check_name(name)?;
-                let lib = &rows.snapshot.library;
-                let row = lib
-                    .iter()
-                    .find(|l| l.entry.name == name)
-                    .ok_or_else(missing)?;
+        let (skill, info) = match rows.snapshot.kept(key) {
+            Some(row) => {
+                let row = row?;
                 (
                     view::library_skill(&self.out.homes, row),
                     Some(row.info.clone()),
@@ -653,12 +689,10 @@ impl Hub {
         })
     }
 
-    async fn library_row(&self, name: &str) -> AppResult<LibraryOut> {
+    async fn kept_row(&self, key: &str) -> AppResult<LibraryOut> {
         self.ctx.events.changed(SCOPE);
         let snapshot = self.snapshot().await?;
-        let row = snapshot.library.iter().find(|l| l.entry.name == name);
-        row.map(view::library_out)
-            .ok_or_else(|| AppError::not_found(format!("library skill {name}")))
+        kept(&snapshot, key).map(view::library_out)
     }
 
     pub async fn save(&self, key: &str, replace: bool) -> AppResult<LibraryOut> {
@@ -677,7 +711,7 @@ impl Hub {
         };
         let (dir, source, saved) = (self.library_dir(), found.dir.clone(), name.clone());
         blocking(move || library::save(&dir, &saved, &source, origin, replace)).await??;
-        self.library_row(&name).await
+        self.kept_row(&format!("{LIBRARY_KEY}{name}")).await
     }
 
     async fn roots(&self, provider: Provider) -> AppResult<Vec<providers::UserRoot>> {
@@ -696,25 +730,30 @@ impl Hub {
         Ok(roots)
     }
 
+    /// 보관함이나 사용자가 정한 폴더의 스킬을 에이전트에 넣는다.
     pub async fn install(
         &self,
-        name: &str,
+        key: &str,
         provider: Provider,
         replace: bool,
     ) -> AppResult<LibraryOut> {
-        library::check_name(name)?;
         let roots = self.roots(provider).await?;
-        let (dir, n) = (self.library_dir(), name.to_string());
-        blocking(move || library::install(&dir, &n, provider, &roots, replace)).await??;
-        self.library_row(name).await
+        let entry = kept(&self.snapshot().await?, key)?.entry.clone();
+        let library = self.library_dir();
+        blocking(move || {
+            library::put(&library, &entry.dir, &entry.name, provider, &roots, replace)
+        })
+        .await??;
+        self.kept_row(key).await
     }
 
-    pub async fn uninstall(&self, name: &str, provider: Provider) -> AppResult<LibraryOut> {
-        library::check_name(name)?;
+    pub async fn uninstall(&self, key: &str, provider: Provider) -> AppResult<LibraryOut> {
         let roots = self.roots(provider).await?;
-        let (dir, n) = (self.library_dir(), name.to_string());
-        blocking(move || library::uninstall(&dir, &n, provider, &roots)).await??;
-        self.library_row(name).await
+        let entry = kept(&self.snapshot().await?, key)?.entry.clone();
+        let library = self.library_dir();
+        blocking(move || library::uninstall(&library, &entry.dir, &entry.name, provider, &roots))
+            .await??;
+        self.kept_row(key).await
     }
 
     pub async fn delete(&self, name: &str) -> AppResult<Value> {
@@ -727,20 +766,12 @@ impl Hub {
     async fn located(&self, key: &str) -> AppResult<Located> {
         let snapshot = self.snapshot().await?;
         let missing = || AppError::not_found(format!("skill {key} has no folder"));
-        match key
-            .strip_prefix(LIBRARY_KEY)
-            .and_then(|k| k.strip_prefix(':'))
-        {
-            Some(name) => {
-                library::check_name(name)?;
-                let row = snapshot.library.into_iter().find(|l| l.entry.name == name);
-                row.map(|l| Located {
-                    folder: l.entry.name,
-                    dir: l.entry.dir,
-                    info: l.info,
-                })
-                .ok_or_else(missing)
-            }
+        match snapshot.kept(key) {
+            Some(row) => row.map(|l| Located {
+                folder: l.entry.name.clone(),
+                dir: l.entry.dir.clone(),
+                info: l.info.clone(),
+            }),
             None => {
                 let (provider, id) = parse_key(key)?;
                 let mut rows = snapshot.skills.into_iter();
@@ -864,7 +895,7 @@ struct SaveArgs {
 
 #[derive(Deserialize)]
 struct InstallArgs {
-    name: String,
+    key: String,
     provider: Provider,
     #[serde(default)]
     replace: bool,
@@ -872,7 +903,7 @@ struct InstallArgs {
 
 #[derive(Deserialize)]
 struct UninstallArgs {
-    name: String,
+    key: String,
     provider: Provider,
 }
 
@@ -927,14 +958,14 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "skillhub.install", |c, a: InstallArgs| async move {
         require_screen()?;
-        hub(&c).install(&a.name, a.provider, a.replace).await
+        hub(&c).install(&a.key, a.provider, a.replace).await
     });
     r.handle(
         &ctx,
         "skillhub.uninstall",
         |c, a: UninstallArgs| async move {
             require_screen()?;
-            hub(&c).uninstall(&a.name, a.provider).await
+            hub(&c).uninstall(&a.key, a.provider).await
         },
     );
     r.handle(&ctx, "skillhub.delete", |c, a: NameArgs| async move {

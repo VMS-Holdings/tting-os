@@ -1,6 +1,6 @@
 ---
 name: session-carry-over
-description: Carry-over record of the previous conversation, prepended to the first message when an engine session was lost (agy session loss) or handed to another engine (work_handoff) (PR #319).
+description: Carry-over record of the previous conversation, prepended to the first message when an engine session was lost (agy session loss) or handed to another engine (work_handoff).
 ---
 # Carry-over record
 

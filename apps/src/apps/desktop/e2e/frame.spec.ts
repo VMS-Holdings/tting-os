@@ -9,7 +9,7 @@ const GROUPS = {
   // 그 화면의 단추만 있다
   other: [
     'note', 'mail', 'people', 'trigger', 'trigger?tab=scheduler', 'graph', 'chats', 'chats?session=S3003',
-    'plugins', 'market', 'plugin?key=hello', 'skills', 'skills?tab=library', 'help', 'help?tab=docs', 'settings', 'settings?tab=models',
+    'plugins', 'market', 'plugin?key=hello', 'help', 'help?tab=docs', 'settings', 'settings?tab=models', 'settings?tab=skills', 'settings?tab=skills&doc=usage',
   ],
 }
 const COMMON = ['Search', 'Combine tasks']
@@ -142,7 +142,7 @@ test('going between Task, Chatting and Explorer does not move the title row or i
 
 test('a long description or many filters are cut short, the row does not grow', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 800 })
-  for (const hash of ['plugins', 'market', 'skills', 'trigger', 'tasks']) {
+  for (const hash of ['plugins', 'market', 'trigger', 'tasks']) {
     await page.goto(`${APP}/?lang=fr#/${hash}`)
     await expect.poll(async () => (await measure(page, hash)).fits, hash).toBe(true)
     expect((await measure(page, hash)).head[3], hash).toBe(56)
