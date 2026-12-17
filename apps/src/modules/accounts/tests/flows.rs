@@ -1,5 +1,7 @@
 //! 연결 시나리오 1~7 + "토큰은 키 저장소 밖 어디에도 없다". 가짜 인가 서버 · MCP 서버를 로컬 HTTP 로 띄운다.
 
+use std::collections::HashMap;
+use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
@@ -14,7 +16,8 @@ use tting_os_accounts::refresher::{Deps, Refresher};
 use tting_os_accounts::store::{self, Owner};
 use tting_os_base::AppResult;
 use tting_os_config::{Config, Paths};
-use tting_os_mcp::LiveHttp;
+use tting_os_mcp::fake::FakeHttp;
+use tting_os_mcp::{Http, LiveHttp};
 use tting_os_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
 use tting_os_testkit::oauth::{FakeAuth, Shape, start};
 use tting_os_testkit::{serve, walk};
@@ -339,6 +342,124 @@ async fn tting_identity_from_whoami() {
     );
 }
 
+fn device_fields(form: &HashMap<String, String>) -> Vec<&str> {
+    form.keys()
+        .map(String::as_str)
+        .filter(|k| k.starts_with("device_") || *k == "app_version")
+        .collect()
+}
+
+/// 만료된 것으로 바꿔 갱신하게 한다.
+async fn refresh_now(r: &Rig, owner: &Owner) {
+    let mut b = store::load_bundle(r.store.as_ref(), owner)
+        .await
+        .unwrap()
+        .unwrap();
+    b.expires_at = Some("2020-01-01T00:00:00Z".into());
+    store::save_bundle(r.store.as_ref(), owner, &b)
+        .await
+        .unwrap();
+    let none = |_: &str| {};
+    let d = Deps {
+        home: &r.env.paths.home,
+        ..deps(&r.store, r.env.http.as_ref(), &none)
+    };
+    Refresher::default()
+        .access_token(&d, owner, None)
+        .await
+        .unwrap();
+}
+
+/// 로그인과 갱신에 이 컴퓨터의 정보를 싣는다. 다른 제공자에는 싣지 않고, 기기 고유값 원본은 어디에도 없다.
+#[tokio::test]
+async fn only_tting_learns_which_computer_signed_in() {
+    let f = start(Shape::default()).await;
+    let r = rig(CONFIG);
+    tting_sign_in(&r, &f).await;
+    refresh_now(&r, &Owner::account("tting")).await;
+    let forms = f.token_forms.lock().unwrap().clone();
+    let kinds: Vec<&str> = forms.iter().map(|f| f["grant_type"].as_str()).collect();
+    assert_eq!(kinds, ["authorization_code", "refresh_token"]);
+    let unique = tting_os_platform::device_id();
+    for form in &forms {
+        assert!(form["device_id"].len() >= 36, "{}", form["device_id"]);
+        assert!(["MACOS", "WINDOWS", "LINUX"].contains(&form["device_platform"].as_str()));
+        assert_eq!(form["app_version"], tting_os_base::VERSION);
+        assert!(form.values().all(|v| v.chars().count() <= 200));
+        if let Some(u) = &unique {
+            assert!(form.values().all(|v| !v.contains(u.as_str())));
+        }
+    }
+    assert_eq!(forms[0]["device_id"], forms[1]["device_id"]);
+
+    let other = start(Shape::default()).await;
+    let done = connect(&r, &other).await;
+    refresh_now(&r, &Owner::connection(&done.connection)).await;
+    let forms = other.token_forms.lock().unwrap().clone();
+    assert_eq!(forms.len(), 2);
+    for form in &forms {
+        assert_eq!(device_fields(form), Vec::<&str>::new());
+    }
+}
+
+/// 공개 서버에서는 앱 등록(DCR)으로 넘어가지 않는다. DCR 로 해 둔 로그인은 갱신하지 않고 다시 로그인하게 한다.
+#[tokio::test]
+async fn tting_signs_in_with_the_client_document_only() {
+    const DOC: &str = "https://os.tting.test/oauth/client.json";
+    const TOKEN: &str = "https://api.tting.test/oauth/token";
+    for cimd in [true, false] {
+        let http = Arc::new(
+            FakeHttp::default()
+                .route("GET", "oauth-protected-resource", json!({"resource": "https://mcp.tting.test/mcp", "authorization_servers": ["https://api.tting.test"]}))
+                .route("GET", "oauth-authorization-server", json!({
+                    "issuer": "https://api.tting.test",
+                    "authorization_endpoint": "https://api.tting.test/oauth/authorize",
+                    "token_endpoint": TOKEN,
+                    "registration_endpoint": "https://api.tting.test/oauth/register",
+                    "code_challenge_methods_supported": ["S256"],
+                    "client_id_metadata_document_supported": cimd,
+                }))
+                .route("POST", "https://mcp.tting.test/mcp", json!({"__status": 401, "__body": ""}))
+                .route("GET", DOC, json!({"client_id": DOC})),
+        );
+        let mut r = rig(CONFIG);
+        r.env.http = http.clone();
+        r.env.cimd_url = DOC.into();
+        let target = Target::tting("https://mcp.tting.test/mcp");
+        match r.flows.begin(&r.env, target, Request::default()).await {
+            Ok((o, _)) => {
+                assert!(cimd);
+                assert_eq!(query(&browser_url(&o), "client_id").as_deref(), Some(DOC));
+            }
+            Err(e) => {
+                assert!(!cimd, "{e}");
+                assert_eq!(e.key(), Some("server.error.tting_unavailable"));
+            }
+        }
+        let calls = http.calls.lock().unwrap().clone();
+        assert!(!calls.iter().any(|c| c.contains("/register")), "{calls:?}");
+    }
+
+    let s = MemoryStore::default();
+    let owner = Owner::account("tting");
+    let old = TokenBundle {
+        provider: "tting".into(),
+        ..bundle("", TOKEN, "2020-01-01T00:00:00Z")
+    };
+    store::save_bundle(&s, &owner, &old).await.unwrap();
+    let seen = Mutex::new(Vec::<String>::new());
+    let on = |a: &str| seen.lock().unwrap().push(a.to_string());
+    let http = FakeHttp::default();
+    let e = Refresher::default()
+        .access_token(&deps(&s, &http, &on), &owner, None)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(e.key(), Some("server.error.account_needs_reauth"));
+    assert!(http.calls.lock().unwrap().is_empty());
+    assert_eq!(*seen.lock().unwrap(), ["tting"]);
+}
+
 /// 시나리오 3: DCR 응답의 client_secret 은 버린다 (다시 한 번 등록해 보고, 어디에도 저장하지 않는다).
 #[tokio::test]
 async fn s3_dcr_secret_is_discarded() {
@@ -426,12 +547,13 @@ fn bundle(resource: &str, token_endpoint: &str, expires_at: &str) -> TokenBundle
 
 fn deps<'a>(
     s: &'a MemoryStore,
-    http: &'a LiveHttp,
+    http: &'a dyn Http,
     seen: &'a (dyn Fn(&str) + Send + Sync),
 ) -> Deps<'a> {
     Deps {
         secrets: s,
         http,
+        home: Path::new("/nowhere/.tting"),
         on_reauth: seen,
     }
 }
@@ -487,7 +609,7 @@ async fn s6_concurrent_requests_refresh_once() {
         let (s, r, h) = (s.clone(), refresher.clone(), http.clone());
         tokio::spawn(async move {
             let none = |_: &str| {};
-            r.access_token(&deps(&s, &h, &none), &Owner::account("w_x"), None)
+            r.access_token(&deps(&s, h.as_ref(), &none), &Owner::account("w_x"), None)
                 .await
                 .unwrap()
                 .access_token
@@ -521,11 +643,7 @@ async fn invalid_grant_marks_needs_reauth_and_others_back_off() {
     let seen = Mutex::new(Vec::<String>::new());
     let on = |a: &str| seen.lock().unwrap().push(a.to_string());
     let (http, refresher) = (LiveHttp::default(), Refresher::default());
-    let d = Deps {
-        secrets: &s,
-        http: &http,
-        on_reauth: &on,
-    };
+    let d = deps(&s, &http, &on);
     let e = refresher
         .access_token(&d, &Owner::account("w_x"), None)
         .await

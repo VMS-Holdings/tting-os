@@ -12,6 +12,7 @@ use tting_os_mcp::{Body, Http, Session};
 use tting_os_secrets::SecretStore;
 
 use crate::clients::ClientCache;
+use crate::device;
 use crate::discover::{self, AuthServer};
 use crate::gh::{self, GhWait};
 use crate::names;
@@ -128,8 +129,7 @@ impl Target {
             )
         };
         let u = url::Url::parse(url.trim()).map_err(|_| bad())?;
-        let loopback = matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
-        if !(u.scheme() == "https" || (u.scheme() == "http" && loopback))
+        if !(u.scheme() == "https" || (u.scheme() == "http" && providers::loopback(&u)))
             || !u.username().is_empty()
         {
             return Err(bad());
@@ -343,6 +343,9 @@ impl Flows {
         (who.method, who.client_id) =
             if who.auth.cimd_supported && cimd_hosted(env.http.as_ref(), &env.cimd_url).await {
                 (Method::Cimd, env.cimd_url.clone())
+            } else if !providers::dcr_allowed(&who.target.provider, who.target.mcp_url()) {
+                return Err(AppError::unavailable("tting: client metadata not accepted")
+                    .with_key("server.error.tting_unavailable", Default::default()));
             } else if let Some(ep) = who.auth.registration_endpoint.clone() {
                 (Method::Dcr, self.dcr_client(env, &who, &ep).await?)
             } else {
@@ -436,7 +439,7 @@ impl Flows {
             AppError::invalid("no authorization code")
                 .with_key("server.error.oauth_state_invalid", Default::default())
         })?;
-        let form = vec![
+        let mut form = vec![
             ("grant_type".to_string(), "authorization_code".to_string()),
             ("code".into(), code),
             ("redirect_uri".into(), p.redirect_uri.clone()),
@@ -444,6 +447,9 @@ impl Flows {
             ("code_verifier".into(), p.verifier.clone()),
             ("resource".into(), p.who.auth.resource.clone()),
         ];
+        if p.who.target.provider == TTING {
+            form.extend(device::fields(&env.paths.home).await);
+        }
         let r = env
             .http
             .exchange(

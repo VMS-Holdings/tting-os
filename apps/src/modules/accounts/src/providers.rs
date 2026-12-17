@@ -309,6 +309,15 @@ pub fn no_browser_login(service: &str) -> AppError {
     )
 }
 
+pub(crate) fn loopback(u: &url::Url) -> bool {
+    matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+}
+
+/// tting 은 CIMD 의 `client_id` 로 tting-os 의 로그인임을 알아본다. 이 컴퓨터에서 띄운 개발용 서버만 DCR 로도 로그인한다.
+pub(crate) fn dcr_allowed(provider: &str, url: &str) -> bool {
+    provider != TTING || url::Url::parse(url).is_ok_and(|u| loopback(&u))
+}
+
 pub const OAUTH: &str = "oauth";
 /// 앞선 버전에서 붙여 넣은 키로 만든 연결의 길.
 pub const API_KEY: &str = "api_key";

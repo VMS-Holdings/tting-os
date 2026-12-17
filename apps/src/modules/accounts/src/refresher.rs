@@ -2,6 +2,7 @@
 //! refresh token 이 회전하는 서버는 동시에 두 번 갱신하면 둘째가 무효가 되므로 연결마다 한 줄로 세운다.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -10,8 +11,9 @@ use tting_os_base::{AppError, AppResult};
 use tting_os_secrets::SecretStore;
 
 use crate::client::{REFRESH_FAILED, needs_reauth, not_connected};
+use crate::device;
 use crate::oauth::{Grant, TokenBundle, check_resource};
-use crate::providers::Method;
+use crate::providers::{Method, TTING, dcr_allowed};
 use crate::store::{self, Owner};
 use tting_os_mcp::{Body, Http};
 
@@ -23,6 +25,8 @@ const BACKOFF_MAX: Duration = Duration::from_secs(30 * 60);
 pub struct Deps<'a> {
     pub secrets: &'a dyn SecretStore,
     pub http: &'a dyn Http,
+    /// 셋업 폴더. tting 에 보내는 기기 식별값이 이 경로를 쓴다.
+    pub home: &'a Path,
     /// 다시 인가해야 하는 계정이 생겼을 때 (알림).
     pub on_reauth: &'a (dyn Fn(&str) + Send + Sync),
 }
@@ -81,7 +85,7 @@ impl Refresher {
         let account = owner.label.as_str();
         let lock = self.lock_for(owner);
         let _g = lock.lock().await;
-        let Some(mut b) = store::load_bundle(d.secrets, owner).await? else {
+        let Some(b) = store::load_bundle(d.secrets, owner).await? else {
             return match store::load_token(d.secrets, owner).await? {
                 Some(t) => Ok(Issued {
                     access_token: t.expose().to_string(),
@@ -98,6 +102,46 @@ impl Refresher {
             return Ok(issued(&b));
         }
         let expired = b.expiring_within(chrono::Duration::zero());
+        self.renew_locked(d, owner, b, expired).await
+    }
+
+    /// 서버가 만료 전의 `refused` 토큰을 받지 않았다(401). 다른 요청이 이미 바꾼 것이 아니면 한 번 갱신한다.
+    pub async fn renew(&self, d: &Deps<'_>, owner: &Owner, refused: &str) -> AppResult<Issued> {
+        let lock = self.lock_for(owner);
+        let _g = lock.lock().await;
+        match store::load_bundle(d.secrets, owner).await? {
+            None => Err(not_connected(&owner.label)),
+            Some(b) if b.needs_reauth => Err(needs_reauth(&owner.label)),
+            Some(b) if b.access_token != refused => Ok(issued(&b)),
+            Some(b) => self.renew_locked(d, owner, b, true).await,
+        }
+    }
+
+    /// 갱신한 `refused` 토큰도 받지 않았다. 다시 로그인하게 한다.
+    pub async fn expire(&self, d: &Deps<'_>, owner: &Owner, refused: &str) -> AppResult<()> {
+        let lock = self.lock_for(owner);
+        let _g = lock.lock().await;
+        if let Some(mut b) = store::load_bundle(d.secrets, owner).await?
+            && b.access_token == refused
+            && !b.needs_reauth
+        {
+            self.mark_reauth(d, owner, &mut b).await?;
+        }
+        Ok(())
+    }
+
+    /// `expired` 가 아니면 갱신하지 못해도 지금 토큰을 그대로 내준다. 그 계정의 잠금을 쥐고 부른다.
+    async fn renew_locked(
+        &self,
+        d: &Deps<'_>,
+        owner: &Owner,
+        mut b: TokenBundle,
+        expired: bool,
+    ) -> AppResult<Issued> {
+        let account = owner.label.as_str();
+        if b.method == Method::Dcr.as_str() && !dcr_allowed(&b.provider, &b.token_endpoint) {
+            return self.reject(d, owner, &mut b).await;
+        }
         if b.refresh_token.is_none() || b.token_endpoint.is_empty() {
             if !expired {
                 return Ok(issued(&b));
@@ -131,10 +175,15 @@ impl Refresher {
     }
 
     async fn reject(&self, d: &Deps<'_>, owner: &Owner, b: &mut TokenBundle) -> AppResult<Issued> {
+        self.mark_reauth(d, owner, b).await?;
+        Err(needs_reauth(&owner.label))
+    }
+
+    async fn mark_reauth(&self, d: &Deps<'_>, owner: &Owner, b: &mut TokenBundle) -> AppResult<()> {
         b.needs_reauth = true;
         store::save_bundle(d.secrets, owner, b).await?;
         (d.on_reauth)(&owner.label);
-        Err(needs_reauth(&owner.label))
+        Ok(())
     }
 
     /// 주기 루프: 만료가 가까운 계정을 미리 갱신한다.
@@ -185,6 +234,9 @@ async fn refresh(d: &Deps<'_>, b: &TokenBundle) -> AppResult<Outcome> {
             .await?
     {
         form.push(("client_secret".into(), s.expose().to_string()));
+    }
+    if b.provider == TTING {
+        form.extend(device::fields(d.home).await);
     }
     let r = match d
         .http
