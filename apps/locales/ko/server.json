@@ -204,6 +204,7 @@
   "error.workspace_busy": "{name} workspace 를 쓰는 중이에요(Run 이 돌고 있거나 프로젝트 폴더를 준비하고 있어요). 끝난 뒤 다시 해 주세요.",
   "error.workspace_not_empty": "{name} workspace 는 지울 수 없어요. 할 일 · 대화 · 프로젝트가 남아 있거나 마지막 하나예요.",
   "error.skillhub_exists": "같은 이름의 스킬({name})이 이미 있고 내용이 달라요.",
+  "error.skillhub_source": "{name} 의 원본이 있는 폴더라서 여기서는 뺄 수 없어요.",
   "error.skillhub_setup_failed": "에이전트 설정을 바꾸지 못했어요: {reason}",
   "provider.figma": "Figma",
   "provider.trello": "Trello",

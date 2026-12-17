@@ -32,6 +32,7 @@ pub struct Config {
     /// 시스템 배치 주기 (`collect` · `enrich` · `knowledge` · `knowledge_layers` · `watch`)
     pub loops: BTreeMap<String, crate::LoopSetting>,
     pub knowledge: KnowledgeSettings,
+    pub skills: SkillSettings,
     pub watch: WatchSettings,
     /// 알림 종류마다 앱 알림 · OS 알림, 방해 금지 시간
     pub notifications: NotificationSettings,
@@ -284,6 +285,14 @@ impl Models {
             batch: self.batch.clone(),
         }
     }
+}
+
+/// `skills:` 섹션.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SkillSettings {
+    /// 사용자가 스킬을 모아 둔 폴더들 (폴더마다 `<이름>/SKILL.md`)
+    pub dirs: Vec<String>,
 }
 
 /// `knowledge:` 섹션: 검색 재정렬 · 벡터 · 기간 요약 · 커뮤니티 · 지식을 뽑지 않을 이슈.
