@@ -1,17 +1,13 @@
-// Settings → Tools: tting-os CLI 실행. Tauri 안에서는 cli_run (셸 없이, 줄마다 tting-os://cli 이벤트),
-// 밖(예시 자료 · 브라우저)에서는 fixtures/cli 의 가짜 CLI. 위험 명령 목록은 src-tauri/src/cli.rs 와 같다.
-import { inTauri } from '../api'
+// 함께 묶인 tting-os CLI 실행. Tauri 안에서는 cli_run (셸 없이, 줄마다 tting-os://cli 이벤트),
+// 밖(예시 자료 · 브라우저)에서는 fixtures/cli 의 가짜 CLI.
+import { CallError, inTauri, type RpcError } from '../api'
+import DANGER from './cli-danger.json'
 
-const DANGEROUS: string[][] = [
-  ['vault', 'upload'],
-  ['vault', 'sync'],
-  ['vault', 'import-git'],
-  ['kg', 'rebuild'],
-  ['plugins', 'remove'],
-  ['db', 'restore'],
-]
+const PROGRAM = 'tting-os'
+/** 값을 따로 받는 옵션. 명령 낱말로 세지 않는다 */
+const VALUE_OPTIONS = ['--lang', '--path', '--resource']
 
-/** 따옴표 · 역슬래시를 아는 낱말 나누기 (cli.rs split_line 과 같음). 틀리면 null */
+/** 따옴표 · 역슬래시를 아는 낱말 나누기. 닫히지 않았으면 null */
 export function splitLine(line: string): string[] | null {
   const out: string[] = []
   let cur = ''
@@ -50,15 +46,40 @@ export function splitLine(line: string): string[] | null {
 export function parseCommand(line: string): string[] | null {
   const a = splitLine(line)
   if (!a) return null
-  if (a[0] === 'tting-os') a.shift()
+  if (a[0] === PROGRAM) a.shift()
   return a.length ? a : null
 }
 
+export const isCli = (line: string): boolean => line.trimStart().startsWith(`${PROGRAM} `)
+
+/** 명령에서 채울 자리 `<id>` 의 범위 */
+export function blankIn(line: string): [number, number] | null {
+  const m = /<[a-z_]+>/.exec(line)
+  return m ? [m.index, m.index + m[0].length] : null
+}
+
+/** 위험 목록과 견줄 낱말: 옵션은 빼고, RPC 이름은 나누고, JSON 인자는 `action` 만 남긴다 */
+function words(args: string[]): string[] {
+  const out: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!
+    if (VALUE_OPTIONS.includes(a)) i++
+    else if (a.startsWith('{')) {
+      try {
+        const { action } = JSON.parse(a) as { action?: unknown }
+        if (typeof action === 'string') out.push(action)
+      } catch {
+        /* 틀린 JSON 은 CLI 가 거절한다 */
+      }
+    } else if (!a.startsWith('-')) out.push(...a.split('.').map((w) => w.replaceAll('-', '_')))
+  }
+  return out
+}
+
+/** 되돌리기 어려운 명령인가. 같은 목록으로 데스크톱 메인도 확인 없는 실행을 거절한다 */
 export function isDangerous(line: string): boolean {
-  const args = parseCommand(line)
-  if (!args) return false
-  const words = args.filter((a) => !a.startsWith('-'))
-  return DANGEROUS.some((d) => d.every((w, i) => words[i] === w))
+  const w = words(parseCommand(line) ?? [])
+  return DANGER.some((d) => w.length >= d.length && d.every((x, i) => x === '*' || w[i] === x || w[i]!.startsWith(`${x}_`)))
 }
 
 export type CliEvent =
@@ -90,7 +111,7 @@ export async function runCli(
     await invoke('cli_run', { id, line: opts.line, stdin: opts.stdin || null, confirmed: !!opts.confirmed })
   } catch (e) {
     off()
-    throw new Error(String(e))
+    throw new CallError(e as RpcError)
   }
   return { id, cancel: () => void invoke('cli_cancel', { id }) }
 }

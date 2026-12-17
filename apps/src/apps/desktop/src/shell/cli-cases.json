@@ -1,0 +1,51 @@
+{
+  "split": [
+    ["tting-os --version", ["--version"]],
+    ["health", ["health"]],
+    ["tting-os call app.today '{\"a\": 1}'", ["call", "app.today", "{\"a\": 1}"]],
+    ["a \"b c\" d\\ e ''", ["a", "b c", "d e", ""]],
+    ["\"x\\\"y\"", ["x\"y"]],
+    ["a; rm -rf | b", ["a;", "rm", "-rf", "|", "b"]],
+    ["a 'b", null],
+    ["a \\", null],
+    ["tting-os", null],
+    ["  ", null]
+  ],
+  "danger": [
+    "kg rebuild",
+    "tting-os kg rebuild",
+    "tting-os --lang ko kg rebuild",
+    "tting-os kg --lang=ko rebuild",
+    "tting-os kg --lang ko rebuild",
+    "eval baseline",
+    "work run-control '{\"run\":\"R1\",\"action\":\"discard\"}'",
+    "work run_control '{\"action\":\"accept\",\"run\":\"R1\"}'",
+    "call work.run_control '{\"action\":\"discard\"}'",
+    "call note.purge '{\"id\":\"N1\"}'",
+    "call note.empty_trash",
+    "call plugins.delete_secret '{}'",
+    "call accounts.remove '{}'",
+    "call settings.save_raw '{}'",
+    "call outputs.release '{\"id\":\"O1\"}'",
+    "call kg.rebuild",
+    "call tting.sign_out"
+  ],
+  "safe": [
+    "health",
+    "kg",
+    "doctor",
+    "backup",
+    "sync remove",
+    "eval run",
+    "eval compare",
+    "work overview",
+    "work run-control '{\"action\":\"list\"}'",
+    "work inspect '{\"target\":\"discard\"}'",
+    "call app.today '{}'",
+    "call note.save '{\"action\":\"delete\"}'",
+    "call runs.restart '{}'",
+    "account-token delete",
+    "--version",
+    "tting-os"
+  ]
+}

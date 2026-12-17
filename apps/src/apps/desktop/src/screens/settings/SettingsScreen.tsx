@@ -16,6 +16,7 @@ import { LabPage } from './LabPage'
 import type { MenuId } from './menus'
 import { ModelsPage } from './ModelsPage'
 import { NotificationsPage } from './NotificationsPage'
+import { ToolsDock } from './ToolsDock'
 import { ToolsPage } from './ToolsPage'
 import { AccountPage } from './TtingPages'
 import { useSettings } from './useSettings'
@@ -53,22 +54,23 @@ export function SettingsScreen({ menu, route, onBack }: { menu: MenuId; route: R
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const page = Page ? (
+    <ScrollArea key={menu} className="h-full flex-1">
+      {settings.error && !settings.data ? (
+        <div className="mx-auto w-full max-w-page-form px-screen-x py-8">
+          <ErrorLine onRetry={settings.reload} retryLabel={t('common.retry')}>
+            {settings.error}
+          </ErrorLine>
+        </div>
+      ) : null}
+      <Page />
+    </ScrollArea>
+  ) : (
+    <SkillsPage route={route} />
+  )
   return (
     <Screen title={t('settings.title')}>
-      {Page ? (
-        <ScrollArea key={menu} className="flex-1">
-          {settings.error && !settings.data ? (
-            <div className="mx-auto w-full max-w-page-form px-screen-x py-8">
-              <ErrorLine onRetry={settings.reload} retryLabel={t('common.retry')}>
-                {settings.error}
-              </ErrorLine>
-            </div>
-          ) : null}
-          <Page />
-        </ScrollArea>
-      ) : (
-        <SkillsPage route={route} />
-      )}
+      {menu === 'tools' ? <ToolsDock>{page}</ToolsDock> : page}
     </Screen>
   )
 }

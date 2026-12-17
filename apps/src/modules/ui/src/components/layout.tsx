@@ -2,7 +2,7 @@
 import * as ScrollPrimitive from '@radix-ui/react-scroll-area'
 import { AlertTriangle, Info, X } from 'lucide-react'
 import * as React from 'react'
-import { Group, Panel, Separator as PanelSeparator, type GroupProps, type PanelProps } from 'react-resizable-panels'
+import { Group, Panel, Separator as PanelSeparator, type GroupProps, type PanelImperativeHandle, type PanelProps } from 'react-resizable-panels'
 import { cn } from '../lib/cn'
 import { Dot, type Tone } from './basics'
 
@@ -67,6 +67,9 @@ export function Split({
     />
   )
 }
+
+/** `panelRef` 로 접고 펴는 손잡이 */
+export type SplitPanelHandle = PanelImperativeHandle
 
 export function SplitPanel({ className, ...p }: PanelProps) {
   return <Panel className={cn('min-h-0 min-w-0', className)} {...p} />

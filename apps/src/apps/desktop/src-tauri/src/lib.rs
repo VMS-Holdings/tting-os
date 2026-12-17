@@ -1,11 +1,14 @@
 //! tting-os 데스크톱 메인 (Tauri v2). 렌더러는 `tting_os_call` · `tting_os_batch` 로만 서버를 부른다.
 
+mod cli;
 mod events;
+mod guard;
 mod legacy;
 mod plugin_drop;
 mod plugin_scheme;
 mod quick;
 mod rpc;
+mod term;
 mod tutorial;
 mod updater;
 mod watchdog;
@@ -278,6 +281,8 @@ pub fn run() {
         .manage(shell)
         .manage(updater::Pending::default())
         .manage(quick::Quick::default())
+        .manage(cli::Runs::default())
+        .manage(term::Term::default())
         .register_asynchronous_uri_scheme_protocol(plugin_scheme::SCHEME, plugin_scheme::handle)
         .on_window_event(|w, ev| {
             // 창을 닫아도 트레이에 남아 서버가 돈다.
@@ -292,7 +297,7 @@ pub fn run() {
                 api.prevent_close();
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(guard::main_only(tauri::generate_handler![
             app_version,
             tting_os_call,
             tting_os_batch,
@@ -312,8 +317,16 @@ pub fn run() {
             quick::quick_shortcut,
             quick::quick_shortcut_pause,
             quick::quick_hide,
-            quick::quick_open_app
-        ])
+            quick::quick_open_app,
+            cli::cli_run,
+            cli::cli_cancel,
+            term::term_open,
+            term::term_write,
+            term::term_ack,
+            term::term_resize,
+            term::term_run,
+            term::term_close
+        ]))
         .setup(move |app| {
             let handle = app.handle().clone();
             handle.state::<Watchdog>().spawn(handle.clone());
@@ -340,6 +353,8 @@ pub fn run() {
 
     app.run(|handle, ev| match ev {
         RunEvent::Exit => {
+            handle.state::<term::Term>().shutdown();
+            handle.state::<cli::Runs>().shutdown();
             handle.state::<Watchdog>().shutdown();
         }
         // macOS 독 아이콘을 누르면 창을 다시 연다.

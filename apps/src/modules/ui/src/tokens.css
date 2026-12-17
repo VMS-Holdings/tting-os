@@ -36,6 +36,13 @@
   --scrim: color-mix(in srgb, var(--ink) 28%, transparent);
   /* 둘러보기에서 비추는 곳 바깥 (밝은 바탕이라 모달 덮개보다 진하게) */
   --spotlight: color-mix(in srgb, #000000 55%, transparent);
+  /* 터미널의 글자 색 */
+  --ansi-red: #c5221f;
+  --ansi-green: #1e7b34;
+  --ansi-yellow: #8a6500;
+  --ansi-blue: #155dfc;
+  --ansi-magenta: #8e3fb8;
+  --ansi-cyan: #0e7490;
 }
 
 [data-theme="dark"] {
@@ -69,6 +76,12 @@
   --shadow-color: color-mix(in srgb, #000000 55%, transparent);
   --scrim: color-mix(in srgb, #000000 55%, transparent);
   --spotlight: color-mix(in srgb, #000000 70%, transparent);
+  --ansi-red: #ff6b6b;
+  --ansi-green: #7ccf8a;
+  --ansi-yellow: #e5c07b;
+  --ansi-blue: #6aa3ff;
+  --ansi-magenta: #c99bf0;
+  --ansi-cyan: #6fc7d4;
 }
 
 /* Graph 화면 전용 팔레트 (두 테마 공통) */
