@@ -72,6 +72,7 @@
   "scope_connector": "Conector de claude.ai",
   "transport_unknown": "tipo desconocido",
   "off": "Desactivada",
+  "needs_login": "Requiere iniciar sesión",
   "saved_same": "En la biblioteca",
   "saved_differs": "Distinta de la guardada",
   "no_description": "Sin descripción",

@@ -5,7 +5,7 @@ import { useT } from '../../i18n'
 import { AgentMark } from '../../parts/agent-mark'
 import { useLatest } from '../../shell/data'
 import { approxTokens, formatTokens } from './format'
-import { TransportBadge } from './McpRows'
+import { LoginBadge, TransportBadge } from './McpRows'
 import { type HubTab, mcpTitle, type ProviderMap, readsOf, scopeLabel, totalCalls } from './model'
 import { count, DASH, day, DayBars, DetailFrame, PlaceBadge, StatTile, StatTiles, TokenSplit, UnreadBanner } from './parts'
 import { HourSection } from './UsageGrid'
@@ -42,6 +42,7 @@ function Loaded({ d, providers, active }: { d: HubMcpDetail; providers: Provider
           <TransportBadge transport={m.transport} />
           <PlaceBadge label={scopeLabel(m.scope, m.origin)} />
           {m.enabled ? null : <Badge>{t('skillhub.off')}</Badge>}
+          <LoginBadge m={m} />
         </div>
       </div>
 

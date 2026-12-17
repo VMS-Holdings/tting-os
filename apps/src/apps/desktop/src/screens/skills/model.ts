@@ -252,6 +252,18 @@ export const groupId = (g: Pick<SkillGroup, 'dir'>): string => g.dir ?? ''
 
 export const mcpTitle = (m: Pick<HubMcp, 'display' | 'name'>): string => m.display || m.name
 
+/** 그 에이전트에 지금 연결된 서버. 플러그인이 서버를 둘 넘게 넣으면 플러그인별로 묶는다. 기록에만 남은 서버는 뺀다 */
+export function attachedMcp(mcp: HubMcp[], agent: AgentProvider): { own: HubMcp[]; plugins: { name: string; items: HubMcp[] }[]; total: number } {
+  const all = mcp
+    .filter((m) => m.provider === agent && m.scope !== 'unknown')
+    .sort((a, b) => Number(b.enabled) - Number(a.enabled) || Number(a.needs_login) - Number(b.needs_login) || byName(mcpTitle(a), mcpTitle(b)))
+  const byPlugin = new Map<string, HubMcp[]>()
+  for (const m of all) if (m.scope === 'plugin' && m.origin) byPlugin.set(m.origin, [...(byPlugin.get(m.origin) ?? []), m])
+  const plugins = [...byPlugin].filter(([, items]) => items.length > 1).map(([name, items]) => ({ name, items }))
+  const grouped = new Set(plugins.flatMap((p) => p.items))
+  return { own: all.filter((m) => !grouped.has(m)), plugins: plugins.sort((a, b) => byName(a.name, b.name)), total: all.length }
+}
+
 export function filterMcp(mcp: HubMcp[], f: HubFilter): HubMcp[] {
   return mcp
     .filter((m) => (!f.provider || m.provider === f.provider) && has(f.q, m.display, m.name, m.target, m.origin, ...m.tools.map((t) => t.name)))

@@ -57,7 +57,7 @@ test('Skills is a Settings menu with three layers: tting-os first, then my direc
   expect(await screen(page).locator('[data-layer]').evaluateAll((els) => els.map((e) => e.getAttribute('data-layer')))).toEqual(['own', 'mine', 'cli'])
   await expect(counts(page, 'own')).toHaveText('14 skills')
   await expect(counts(page, 'mine')).toHaveText('5 skills')
-  await expect(counts(page, 'cli')).toHaveText('19 skills · 7 MCP servers')
+  await expect(counts(page, 'cli')).toHaveText('19 skills · 8 MCP servers')
   await expect(fold(page, 'cli')).toHaveAttribute('aria-expanded', 'false')
   await expect(screen(page).locator('[data-skill], [data-mcp]')).toHaveCount(0)
   await expect(page.locator('[data-render-error]')).toHaveCount(0)
@@ -111,7 +111,7 @@ test('a directory is added by its path and taken off the list, and its skills go
   await skill.locator('[data-install="claude"]').getByRole('switch').click()
   await expect(page.getByText('Added to Claude: incident-summary')).toBeVisible()
   await expect(skill.locator('[data-install="claude"]').getByRole('switch')).toBeChecked()
-  await expect(counts(page, 'cli')).toHaveText('20 skills · 7 MCP servers')
+  await expect(counts(page, 'cli')).toHaveText('20 skills · 8 MCP servers')
   await skill.click()
   await expect(detail(page).getByRole('heading', { name: 'incident-summary' })).toBeVisible()
   await expect(detail(page)).toContainText('My directories')
@@ -236,15 +236,16 @@ test('search, the agent chips, the never-used toggle and the sort narrow and reo
 test('the MCP servers are one list with the least used first, and a server opens its tools', async ({ page }) => {
   await openCli(page, '', 'MCP')
   const rows = screen(page).locator('[data-mcp]')
-  await expect(rows).toHaveCount(7)
-  expect(await names(rows)).toEqual(['claude:plugin_design_figma', 'agy:notion', 'claude:db-readonly', 'claude:sentry', 'agy:playwright', 'claude:github', 'claude:claude_ai_Linear'])
+  await expect(rows).toHaveCount(8)
+  expect(await names(rows)).toEqual(['claude:plugin_design_figma', 'agy:notion', 'claude:plugin_design_slack', 'claude:db-readonly', 'claude:sentry', 'agy:playwright', 'claude:github', 'claude:claude_ai_Linear'])
   const linear = screen(page).locator('[data-mcp="claude:claude_ai_Linear"]')
   await expect(linear).toContainText('claude.ai Linear')
   await expect(linear).toContainText('mcp.linear.app')
   await expect(linear.locator('[data-tool]')).toHaveCount(3)
   expect(await marks(linear)).toEqual(['claude'])
   await expect(screen(page).locator('[data-mcp="claude:sentry"]')).toContainText('In records only')
-  await expect(page.getByTestId('skills-review')).toHaveText('2 never used · 1 not used for 30 days')
+  await expect(screen(page).locator('[data-mcp="claude:plugin_design_slack"]')).toContainText('Sign-in needed')
+  await expect(page.getByTestId('skills-review')).toHaveText('3 never used · 1 not used for 30 days')
 
   await linear.click()
   await expect(page).toHaveURL(/#\/settings\?key=mcp%3Aclaude%3Aclaude_ai_Linear&tab=skills$/)
@@ -253,7 +254,7 @@ test('the MCP servers are one list with the least used first, and a server opens
   await expect(page.getByTestId('day-bars').locator('[data-day]')).toHaveCount(30)
   await page.getByTestId('skills-back').click()
   await expect(page).toHaveURL(/#\/settings\?tab=skills$/)
-  await expect(rows).toHaveCount(7)
+  await expect(rows).toHaveCount(8)
 })
 
 test('a skill opens in place with its checks, and going back keeps the filter', async ({ page }) => {
@@ -345,7 +346,7 @@ test('a library switch adds a skill to an agent and takes it out after asking', 
   await cell('weekly-report', 'agy').getByRole('switch').click()
   await expect(page.getByText('Added to Antigravity: weekly-report')).toBeVisible()
   await expect(cell('weekly-report', 'agy').getByRole('switch')).toBeChecked()
-  await expect(counts(page, 'cli')).toHaveText('20 skills · 7 MCP servers')
+  await expect(counts(page, 'cli')).toHaveText('20 skills · 8 MCP servers')
 
   await cell('weekly-report', 'agy').getByRole('switch').click()
   const ask = page.getByRole('alertdialog')
@@ -357,7 +358,7 @@ test('a library switch adds a skill to an agent and takes it out after asking', 
   await cell('weekly-report', 'agy').getByRole('switch').click()
   await ask.getByRole('button', { name: 'Take out' }).click()
   await expect(cell('weekly-report', 'agy').getByRole('switch')).not.toBeChecked()
-  await expect(counts(page, 'cli')).toHaveText('19 skills · 7 MCP servers')
+  await expect(counts(page, 'cli')).toHaveText('19 skills · 8 MCP servers')
 
   await expect(cell('pr-review', 'claude')).toContainText('Differs')
   await cell('pr-review', 'claude').getByRole('button', { name: 'Add again' }).click()
@@ -455,7 +456,7 @@ test('one folder read by several agents is one line with every agent, split by a
 
 test('a long list is drawn a hundred lines at a time', async ({ page }) => {
   await openCli(page, '?seed=many')
-  await expect(counts(page, 'cli')).toHaveText('349 skills · 7 MCP servers')
+  await expect(counts(page, 'cli')).toHaveText('349 skills · 8 MCP servers')
   await expect(screen(page).locator('[data-skill]')).toHaveCount(100)
   await page.getByTestId('skills-more').click()
   await expect(screen(page).locator('[data-skill]')).toHaveCount(200)

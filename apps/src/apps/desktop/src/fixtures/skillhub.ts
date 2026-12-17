@@ -144,7 +144,7 @@ const SKILLS: HubSkill[] = EMPTY
 function server(provider: AgentProvider, name: string, o: Partial<HubMcp> & { calls?: Calls; tokens?: number }): HubMcp {
   const { calls = NEVER, tokens, ...rest } = o
   const tools = rest.tools ?? []
-  return { key: `${provider}:${name}`, provider, name, display: null, transport: 'stdio', target: null, scope: 'user', origin: null, enabled: true, result_tokens: tools.reduce((n, t) => n + t.calls * 1150, 0), ...rest, tools: tools.slice(0, 5), usage: usage(provider, calls, tokens) }
+  return { key: `${provider}:${name}`, provider, name, display: null, transport: 'stdio', target: null, scope: 'user', origin: null, enabled: true, needs_login: false, result_tokens: tools.reduce((n, t) => n + t.calls * 1150, 0), ...rest, tools: tools.slice(0, 5), usage: usage(provider, calls, tokens) }
 }
 const tools = (...list: [name: string, calls: number][]) => list.map(([name, calls]) => ({ name, calls }))
 
@@ -163,6 +163,7 @@ const MCP: HubMcp[] = EMPTY
       server('claude', 'github', { target: 'github-mcp-server', calls: [34, 150, 0], tokens: 700_000, tools: MCP_TOOLS['claude:github'] }),
       server('claude', 'db-readonly', { target: 'npx', scope: 'project', origin: 'acme-web', enabled: false, calls: [0, 8, 41], tokens: 61_000, tools: MCP_TOOLS['claude:db-readonly'] }),
       server('claude', 'plugin_design_figma', { display: 'Figma', transport: 'http', target: 'mcp.figma.com', scope: 'plugin', origin: 'design' }),
+      server('claude', 'plugin_design_slack', { display: 'Slack', transport: 'http', target: 'mcp.slack.com', scope: 'plugin', origin: 'design', needs_login: true }),
       server('claude', 'sentry', { transport: 'unknown', scope: 'unknown', calls: [2, 19, 12], tokens: 95_000, tools: MCP_TOOLS['claude:sentry'] }),
       server('agy', 'playwright', { target: 'npx', calls: [12, 30, 1], tools: MCP_TOOLS['agy:playwright'] }),
       server('agy', 'notion', { transport: 'http', target: 'mcp.notion.com' }),

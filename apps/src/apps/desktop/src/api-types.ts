@@ -1489,6 +1489,7 @@ export interface HubMcp {
   scope: McpScope
   origin: string | null
   enabled: boolean
+  needs_login: boolean
   usage: HubUsage
   result_tokens: number
   tools: { name: string; calls: number }[]

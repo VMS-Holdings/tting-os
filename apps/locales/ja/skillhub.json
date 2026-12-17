@@ -72,6 +72,7 @@
   "scope_connector": "claude.ai コネクター",
   "transport_unknown": "種類不明",
   "off": "オフ",
+  "needs_login": "ログインが必要",
   "saved_same": "保管済み",
   "saved_differs": "保管したものと違います",
   "no_description": "説明なし",

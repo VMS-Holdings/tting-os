@@ -19,6 +19,12 @@ export function TransportBadge({ transport }: { transport: McpTransport }) {
   )
 }
 
+/** 로그인을 해야 쓸 수 있는 서버. 로그인은 그 CLI 에서 한다 */
+export function LoginBadge({ m }: { m: Pick<HubMcp, 'needs_login'> }) {
+  const t = useT()
+  return m.needs_login ? <Badge tone="warn">{t('skillhub.needs_login')}</Badge> : null
+}
+
 export function McpColumns() {
   const t = useT()
   return (
@@ -53,6 +59,7 @@ function McpRow({ m, providers, onOpen }: { m: HubMcp; providers: ProviderMap; o
           <TransportBadge transport={m.transport} />
           {m.target ? <span className="min-w-0 truncate font-mono text-min text-ink2">{m.target}</span> : null}
           {m.enabled ? null : <Badge>{t('skillhub.off')}</Badge>}
+          <LoginBadge m={m} />
         </div>
         <div className="mt-1 flex min-w-0 items-center gap-1.5 overflow-hidden text-meta text-ink2">
           <PlaceBadge label={scopeLabel(m.scope, m.origin)} />

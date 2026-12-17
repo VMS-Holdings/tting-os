@@ -171,6 +171,31 @@ impl Home {
             r#"{"name":"data"}"#,
         );
         skill(&synced.join("7f3c2a10-uuid/skills"), "analyze", WHEN);
+        write(
+            &design.join(".mcp.json"),
+            r#"{"figma": {"type": "http", "url": "https://mcp.figma.example/SECRET-PLUGIN-PATH", "headers": {"X": "SECRET-PLUGIN-HEADER"}},
+                "google calendar": {"url": "https://cal.example.com/mcp"}, "note": {"about": "not a server"}}"#,
+        );
+        write(
+            &off.join(".mcp.json"),
+            r#"{"mcpServers": {"idle": {"command": "npx", "args": ["SECRET-PLUGIN-ARG"]}}}"#,
+        );
+        write(
+            &synced.join("engineering~g2/.claude-plugin/plugin.json"),
+            r#"{"name":"engineering", "mcpServers": "./servers.json"}"#,
+        );
+        write(
+            &synced.join("engineering~g2/servers.json"),
+            r#"{"mcpServers": {"pager": {"command": "pager-mcp"}}}"#,
+        );
+        write(
+            &synced.join("engineering~g5/.mcp.json"),
+            r#"{"mcpServers": {"old-generation": {"command": "x"}}}"#,
+        );
+        write(
+            &claude.join("mcp-needs-auth-cache.json"),
+            r#"{"plugin:design:google calendar": {"timestamp": 1}, "claude.ai Notion": {"timestamp": 1}}"#,
+        );
 
         let web = self.path().join("projects/web");
         skill(&web.join(".claude/skills"), "deploy", WHEN);
@@ -190,6 +215,7 @@ impl Home {
             &self.path().join(".claude.json"),
             &json!({
                 "oauthAccount": {"emailAddress": "SECRET-ACCOUNT"},
+                "claudeAiMcpEverConnected": ["claude.ai Linear", "claude.ai Notion"],
                 "mcpServers": {
                     "local-tools": {"command": "/opt/tools/bin/server-bin", "args": ["--api-key", "SECRET-ARG"], "env": {"TOKEN": "SECRET-ENV"}},
                     "remote api": {"type": "http", "url": "https://SECRET-USER:pw@mcp.example.com/v1/SECRET-PATH?key=SECRET-QUERY", "headers": {"Authorization": "Bearer SECRET-HEADER"}}
@@ -706,7 +732,12 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
         keys(mcp, "claude"),
         [
             "claude:claude_ai_Linear",
+            "claude:claude_ai_Notion",
             "claude:local-tools",
+            "claude:plugin_design_figma",
+            "claude:plugin_design_google_calendar",
+            "claude:plugin_engineering_pager",
+            "claude:plugin_off_idle",
             "claude:remote_api",
             "claude:web-db",
             "claude:web-docs"
@@ -753,6 +784,50 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
         (&docs["scope"], &docs["origin"], &docs["target"]),
         (&json!("project"), &json!("web"), &json!("docs.example.org")),
         "the project's .mcp.json is read, and ~/.claude.json wins for a name in both"
+    );
+    let plugin = |key: &str| {
+        let m = row(mcp, key);
+        json!([
+            m["display"],
+            m["scope"],
+            m["origin"],
+            m["target"],
+            m["enabled"],
+            m["needs_login"]
+        ])
+    };
+    assert_eq!(
+        plugin("claude:plugin_design_figma"),
+        json!([
+            "figma",
+            "plugin",
+            "design",
+            "mcp.figma.example",
+            true,
+            false
+        ])
+    );
+    assert_eq!(
+        plugin("claude:plugin_design_google_calendar"),
+        json!([
+            "google calendar",
+            "plugin",
+            "design",
+            "cal.example.com",
+            true,
+            true
+        ])
+    );
+    assert_eq!(
+        plugin("claude:plugin_engineering_pager"),
+        json!(["pager", "plugin", "engineering", "pager-mcp", true, false]),
+        "the file named in plugin.json, of the generation in use"
+    );
+    assert_eq!(plugin("claude:plugin_off_idle")[4], false);
+    assert_eq!(
+        plugin("claude:claude_ai_Notion"),
+        json!(["claude.ai Notion", "connector", null, null, true, true]),
+        "a connector that was never used"
     );
     let linear = row(mcp, "claude:claude_ai_Linear");
     assert_eq!(
