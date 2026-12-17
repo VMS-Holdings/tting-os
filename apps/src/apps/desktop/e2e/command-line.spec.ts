@@ -142,7 +142,7 @@ test('the terminal takes typing, Korean, copy and paste, and app shortcuts stay 
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.keyboard.press('Control+c')
 
-  // 한글 입력기: 조합이 끝난 글자만 한 번 들어간다
+  // 조합 이벤트를 내는 입력기: 조합이 끝난 글자만 한 번 들어간다
   await page.keyboard.type('echo ')
   const input = page.getByTestId('terminal').locator('textarea')
   for (const [part, whole] of [['ㅎ', '하', '한'], ['ㄱ', '그', '글']].map((s) => [s, s.at(-1)!] as const)) {
@@ -196,6 +196,51 @@ test('the terminal takes typing, Korean, copy and paste, and app shortcuts stay 
   })
   await page.keyboard.press('Enter')
   await expect(rows(page).locator('> div', { hasText: /^pasted\s*$/ })).toHaveCount(1)
+})
+
+test('Korean typed with the macOS input method reaches the shell whole', async ({ page }) => {
+  await open(page)
+  await openTerminal(page)
+  const input = page.getByTestId('terminal').locator('textarea')
+  /** WKWebView 에서 두벌식이 내는 순서: 글자를 먼저 고치고 keydown(229) 이 뒤따른다 */
+  const ime = (edits: string[][]) =>
+    input.evaluate(async (el: HTMLTextAreaElement, edits) => {
+      for (const [type, data, last] of edits) {
+        el.value = (type === 'insertText' ? el.value : el.value.slice(0, -1)) + data
+        el.dispatchEvent(new InputEvent('input', { inputType: type, data, bubbles: true, composed: true }))
+        if (!last) el.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 229, key: data, bubbles: true, cancelable: true }))
+        await new Promise((r) => setTimeout(r, 5))
+      }
+    }, edits)
+  const put = (s: string) => ['insertText', s]
+  const fix = (s: string) => ['insertReplacementText', s]
+  const end = (s: string) => ['insertReplacementText', s, 'last']
+  const typed = page.getByTestId('terminal').locator('.composition-view')
+
+  await page.keyboard.type('echo ')
+  await ime([put('ㅇ'), fix('아'), fix('안'), end('안'), put('ㄴ'), fix('녀'), fix('녕')])
+  await expect(rows(page)).toContainText('echo 안')
+  await expect(typed).toBeVisible()
+  await expect(typed).toHaveText('녕')
+  const cursor = rows(page).locator('.xterm-cursor')
+  await expect.poll(async () => Math.abs((await typed.boundingBox())!.x - (await cursor.boundingBox())!.x)).toBeLessThan(1)
+  await page.keyboard.press('Enter')
+  await expect(rows(page).locator('> div', { hasText: /^안녕\s*$/ })).toHaveCount(1)
+  await expect(typed).toBeHidden()
+
+  await page.keyboard.type('echo ')
+  await ime([put('ㅎ'), fix('하'), fix('핫'), end('하'), put('세'), fix('셍'), end('세'), put('요'), put('.')])
+  await page.keyboard.press('Enter')
+  await expect(rows(page).locator('> div', { hasText: /^하세요\.\s*$/ })).toHaveCount(1)
+
+  // 다른 곳을 눌러도 마지막 음절이 남는다
+  await page.keyboard.type('echo ')
+  await ime([put('ㄲ'), fix('끄'), fix('끝')])
+  await page.getByText('Health of both servers').click()
+  await expect(rows(page)).toContainText('echo 끝')
+  await page.getByTestId('terminal').click()
+  await page.keyboard.press('Enter')
+  await expect(rows(page).locator('> div', { hasText: /^끝\s*$/ })).toHaveCount(1)
 })
 
 test('the shell lives on across tabs and screens, and opens again after it ends', async ({ page }) => {
