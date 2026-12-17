@@ -40,7 +40,7 @@ export function ConnectDialog({
   onOutcome: (o: ConnectOutcome) => void
 }) {
   const t = useT()
-  const [picked, setPicked] = React.useState(ways[0]!.provider)
+  const [picked, setPicked] = React.useState((ways.length > 1 && ways.find((w) => w.provider === OTHER_MAIL)?.provider) || ways[0]!.provider)
   const way = ways.find((w) => w.provider === picked) ?? ways[0]!
   const { provider, setup } = way
   const service = tKey(setup.name_key)

@@ -33,7 +33,8 @@ import { AccountLabel, TaskMcpSection } from './TaskMcp'
 
 const MCP_URL_EXAMPLE = 'https://mcp.example.com/mcp'
 const WRITE_CAPS: readonly Cap[] = ['write', 'mail_send', 'cal_write']
-const MAIL_SHOWN = 5
+/** 따로 한 줄로 보이는 메일 서비스 수. 나머지는 「다른 메일」에서 고른다 */
+const MAIL_ROWS = 5
 
 type Device = Extract<ConnectOutcome, { kind: 'device' }>
 /** 연결 창이 열린 길. connection 이 있으면 그 연결을 다시 잇는다 */
@@ -109,13 +110,28 @@ export function ConnectionsPage() {
     else list.reload()
   }
 
-  const opened = target && (target.kind ? mails : ways.filter((w) => w.provider === target.provider && w.setup.id === target.setup))
+  const usedBy = (w: Way) => items.filter((c) => c.provider === w.provider && (w.setup.kind === 'tool' || c.setup === w.setup.id))
+  const shown = mails.filter((w, i) => i < MAIL_ROWS || usedBy(w).length > 0)
+  const rest = mails.filter((w) => !shown.includes(w))
+  const opened = target && (target.kind ? [...rest, ...shown] : ways.filter((w) => w.provider === target.provider && w.setup.id === target.setup))
   const row = (w: Way) => {
-    const used = items.some((c) => c.provider === w.provider && (w.setup.kind === 'tool' || c.setup === w.setup.id))
+    const used = usedBy(w)
+    const can = w.setup.kind === 'mail' ? w.setup.caps.map((c) => tKey(`settings.connections.cap.${c}`)).join(' · ') : tKey(`settings.connections.desc.${w.provider}`)
     return (
-      <SettingsRow key={`${w.provider}.${w.setup.id}`} data-service={w.provider} label={tKey(w.setup.name_key)} hint={tKey(`settings.connections.desc.${w.provider}`)}>
+      <SettingsRow
+        key={`${w.provider}.${w.setup.id}`}
+        data-service={w.setup.kind === 'tool' ? w.provider : `${w.provider}.${w.setup.kind}`}
+        label={
+          <span className="flex items-center gap-2">
+            {tKey(w.setup.name_key)}
+            {used.length > 0 ? <Badge tone="outline">{used.length}</Badge> : null}
+          </span>
+        }
+        hint={used.length > 0 ? used.map((c) => c.identity ?? c.name).join(', ') : can}
+      >
         <Button size="sm" variant="secondary" onClick={() => setTarget({ provider: w.provider, setup: w.setup.id })}>
-          {used ? t('settings.connections.add_account') : t('settings.connections.connect')}
+          <Plus />
+          {t('settings.connections.add_account')}
         </Button>
       </SettingsRow>
     )
@@ -151,26 +167,8 @@ export function ConnectionsPage() {
 
       <TaskMcpSection connections={list.data && items} rows={tasks.data?.items ?? []} service={service} onChanged={tasks.reload} />
 
-      <SettingsSection title={t('settings.connections.services')}>
+      <SettingsSection title={t('settings.connections.services')} description={t('settings.connections.services_hint')}>
         {tools.map(row)}
-        {mails.length > 0 ? (
-          <SettingsRow
-            data-service="mail"
-            label={t('settings.connections.mail')}
-            hint={t('settings.connections.mail_hint', {
-              services: mails
-                .filter((w) => w.setup.domains.length > 0)
-                .slice(0, MAIL_SHOWN)
-                .map((w) => tKey(w.setup.name_key))
-                .join(' · '),
-            })}
-          >
-            <Button size="sm" variant="secondary" onClick={() => setTarget({ kind: 'mail' })}>
-              {items.some((c) => wayOf(c)?.setup.kind === 'mail') ? t('settings.connections.add_account') : t('settings.connections.connect')}
-            </Button>
-          </SettingsRow>
-        ) : null}
-        {calendars.map(row)}
         <SettingsRow label={t('settings.connections.custom')} hint={t('settings.connections.custom_hint')}>
           <Button size="sm" variant="secondary" onClick={() => setCustom(true)}>
             <Plus />
@@ -183,6 +181,31 @@ export function ConnectionsPage() {
           </SettingsRow>
         ))}
       </SettingsSection>
+
+      {mails.length > 0 ? (
+        <SettingsSection title={t('settings.connections.mail')}>
+          {shown.map(row)}
+          {rest.length > 0 ? (
+            <SettingsRow
+              data-service="mail"
+              label={t('settings.connections.other_mail')}
+              hint={t('settings.connections.mail_hint', {
+                services: rest
+                  .filter((w) => w.setup.domains.length > 0)
+                  .slice(0, MAIL_ROWS)
+                  .map((w) => tKey(w.setup.name_key))
+                  .join(' · '),
+              })}
+            >
+              <Button size="sm" variant="secondary" onClick={() => setTarget({ kind: 'mail' })}>
+                <Plus />
+                {t('settings.connections.add_account')}
+              </Button>
+            </SettingsRow>
+          ) : null}
+        </SettingsSection>
+      ) : null}
+      {calendars.length > 0 ? <SettingsSection title={t('settings.connections.calendar')}>{calendars.map(row)}</SettingsSection> : null}
 
       {opened?.length ? (
         <ConnectDialog ways={opened} connection={target?.connection} onRecheck={catalog.reload} onClose={() => setTarget(null)} onOutcome={(o) => void handle(o)} />

@@ -1231,6 +1231,15 @@ export interface TtingStatus {
   web_url: string
 }
 
+/** 주소 하나가 살아 있는가. 대답이 없으면 `status` 가 null */
+export interface TtingHealth {
+  id: 'api' | 'mcp'
+  url: string
+  ok: boolean
+  status: number | null
+  ms: number
+}
+
 export type SkuKind = 'AGENT' | 'SKILL' | 'WORKFLOW'
 
 export interface SkuCard {

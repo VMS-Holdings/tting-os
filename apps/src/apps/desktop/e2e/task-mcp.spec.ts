@@ -30,7 +30,7 @@ test('a connection is turned on as a Task MCP after picking what to read', async
 
 test('every account is listed by who it belongs to, and each is picked on its own', async ({ page }) => {
   await page.goto(`${APP}/#/settings?tab=connections`)
-  await expect(page.locator('[data-task-mcp]')).toHaveCount(5)
+  await expect(page.locator('[data-task-mcp]')).toHaveCount(6)
   await expect(line(page, 'default_linear')).toContainText('LinearAcme · alex@acme.test')
   await expect(line(page, 'default_linear_2')).toContainText('LinearBeta Labs · alex@beta.test')
   await expect(line(page, 'default_notion_2')).toContainText('Alex Home · alex@home.testFamily wiki')

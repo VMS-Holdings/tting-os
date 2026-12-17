@@ -71,6 +71,21 @@ fn rest() -> FakeHttp {
 }
 
 #[tokio::test]
+async fn check_tells_which_address_is_up() {
+    let refused = |status: u16| json!({"__status": status, "__body": ""});
+    let up = rest().route("GET", "https://mcp.test/mcp", refused(401));
+    let [api, mcp] = adapter(up).0.check().await;
+    assert_eq!((api.ok, api.status), (true, Some(200)));
+    assert_eq!(api.url, "https://api.test");
+    assert_eq!((mcp.ok, mcp.status), (true, Some(401)));
+
+    let down = FakeHttp::default().route("GET", "/v1/marketplace/categories", refused(502));
+    let [api, mcp] = adapter(down).0.check().await;
+    assert_eq!((api.ok, api.status), (false, Some(502)));
+    assert!(!mcp.ok);
+}
+
+#[tokio::test]
 async fn home_search_detail() {
     let (t, http) = adapter(rest());
     let home = t.home("ja").await.unwrap();

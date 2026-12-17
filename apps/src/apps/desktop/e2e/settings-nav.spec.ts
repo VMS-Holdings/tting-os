@@ -6,7 +6,7 @@ const open = (page: Page, hash: string, query = '') => page.goto(`${APP}/${query
 const appNav = (page: Page) => page.getByRole('navigation', { name: 'Main navigation' })
 const settingsNav = (page: Page) => page.getByRole('navigation', { name: 'Settings' })
 const item = (page: Page, id: string) => settingsNav(page).locator(`[data-menu="${id}"]`)
-const MENUS = ['Account', 'Appearance', 'Notifications', 'General', 'Workspace', 'Models', 'Roles & areas', 'Vaults', 'Connections', 'Command line', 'Diagnostics', 'Advanced']
+const MENUS = ['Account', 'Appearance', 'Notifications', 'General', 'Workspace', 'Models', 'Roles & areas', 'Experiments & Test', 'Connections', 'Command line', 'Diagnostics', 'Advanced']
 
 test('opening Settings replaces the app menu with the settings menu in the same frame', async ({ page }) => {
   await open(page, 'mail')
@@ -31,8 +31,8 @@ test('Back to app and Escape return to the screen that was open, with the app me
     await expect(appNav(page).getByRole('button', { name: 'Hello' })).toBeVisible()
     await page.keyboard.press('Meta+,')
     await item(page, 'models').click()
-    await item(page, 'vaults').click()
-    await expect(page).toHaveURL(/#\/settings\?tab=vaults$/)
+    await item(page, 'lab').click()
+    await expect(page).toHaveURL(/#\/settings\?tab=lab$/)
     await leave()
     await expect(page).toHaveURL(/#\/explorer\?key=FP-acme-web$/)
     await expect(settingsNav(page)).toHaveCount(0)

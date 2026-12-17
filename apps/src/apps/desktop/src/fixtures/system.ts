@@ -158,25 +158,5 @@ export default {
     return { revision: SETTINGS.revision }
   },
   'vault.list': () => ({ items: VAULTS }),
-  'vault.save': ({ name, title }) => {
-    const v = VAULTS.find((x) => x.name === name)
-    if (v) v.title = title ?? v.title
-    else VAULTS.push({ name, title: title ?? name, default: false, path: `${VAULT_ROOT}/${name}` })
-    changed('vaults')
-    return null
-  },
-  'vault.delete': ({ name }) => {
-    const i = VAULTS.findIndex((v) => v.name === name)
-    if (i >= 0 && VAULTS[i]!.default) throw new FixtureError('invalid', 'The default vault can\'t be deleted')
-    if (i >= 0) VAULTS.splice(i, 1)
-    changed('vaults')
-    return null
-  },
-  'vault.set_default': ({ name }) => {
-    VAULTS.forEach((v) => (v.default = v.name === name))
-    changed('vaults')
-    return null
-  },
-  'vault.check': () => null,
   'doctor.run': () => ({ checks: doctor() }),
 } satisfies Handlers

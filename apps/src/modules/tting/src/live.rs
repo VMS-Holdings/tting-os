@@ -1,6 +1,7 @@
 //! `api.tting.ai` 공개 마켓 표면(로그인 없음) + 공개 MCP(OAuth) 로 [`TtingMarket`] 을 만든다.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
@@ -17,6 +18,18 @@ use crate::port::{
 use crate::{ACCOUNT, signed_out};
 
 const HOME_SECTION_SIZE: u32 = 12;
+const CHECK_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// 주소 하나가 살아 있는가.
+#[derive(Debug, serde::Serialize)]
+pub struct Health {
+    pub id: &'static str,
+    pub url: String,
+    pub ok: bool,
+    /// 대답의 HTTP 상태. 대답이 없으면 `None`.
+    pub status: Option<u16>,
+    pub ms: u64,
+}
 
 pub struct LiveTting {
     pub api_url: String,
@@ -78,6 +91,41 @@ fn tool_error(e: AppError) -> AppError {
 }
 
 impl LiveTting {
+    /// 로그인 없이 두 주소를 불러 본다. MCP 는 로그인을 요구하는 대답(401 · 405)도 살아 있는 것이다.
+    pub async fn check(&self) -> [Health; 2] {
+        let api = format!(
+            "{}{}",
+            self.api_url.trim_end_matches('/'),
+            paths::CATEGORIES
+        );
+        let up = |s: u16| (200..300).contains(&s);
+        let (api, mcp) = tokio::join!(
+            self.knock("api", &self.api_url, &api, up),
+            self.knock("mcp", &self.mcp_url, &self.mcp_url, |s| up(s)
+                || matches!(s, 401 | 405)),
+        );
+        [api, mcp]
+    }
+
+    async fn knock(
+        &self,
+        id: &'static str,
+        shown: &str,
+        url: &str,
+        up: impl Fn(u16) -> bool,
+    ) -> Health {
+        let start = Instant::now();
+        let answer = tokio::time::timeout(CHECK_TIMEOUT, self.http.exchange("GET", url, &[], None));
+        let status = answer.await.ok().and_then(Result::ok).map(|r| r.status);
+        Health {
+            id,
+            url: shown.into(),
+            ok: status.is_some_and(up),
+            status,
+            ms: start.elapsed().as_millis() as u64,
+        }
+    }
+
     async fn get<T: DeserializeOwned>(
         &self,
         path: &str,

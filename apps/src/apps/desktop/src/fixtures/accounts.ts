@@ -36,11 +36,12 @@ const setup = (kind: ConnectionSetup['kind'], auth: ConnectionSetup['auth'], nam
 })
 const provider = (id: string, setups: Setup[]) => ({ id, name_key: `server.provider.${id}`, setups })
 
+const NAVER_SECURITY = 'https://nid.naver.com/user2/help/myInfoV2?m=viewSecurity'
 const RW: Cap[] = ['read', 'write']
 const CAL: Cap[] = ['cal_read', 'cal_write']
 const tool = (id: string, url: string, auth: 'browser' | 'gh' = 'browser') => provider(id, [setup('tool', auth, id, [[id === 'atlassian' ? 'jira' : id, 'mcp', RW, url]])])
-const mail = (name: string, domains: string[], imap: string | null, smtp: string | null, steps: SetupStep[] = [], more: Endpoint[] = []) =>
-  setup('mail', 'app_password', name, [['imap', 'imap', ['mail_read'], imap], ['smtp', 'smtp', ['mail_send'], smtp], ...more], { domains, steps })
+const mail = (name: string, domains: string[], imap: string | null, smtp: string | null, steps: SetupStep[] = []) =>
+  setup('mail', 'app_password', name, [['imap', 'imap', ['mail_read'], imap], ['smtp', 'smtp', ['mail_send'], smtp]], { domains, steps })
 const address = (name: string, steps: SetupStep[]) =>
   setup('calendar', 'secret_url', name, [['ics', 'ics', ['cal_read'], null]], { steps, blocked: [{ cap: 'cal_write', reason_key: 'settings.connections.blocked.ics_read_only' }] })
 
@@ -58,16 +59,16 @@ const PROVIDERS = [
     address('google_calendar', [step('google_ics', 'https://calendar.google.com/calendar/u/0/r/settings')]),
   ]),
   provider('naver', [
-    mail(
-      'naver',
-      ['naver.com'],
-      'imap.naver.com:993',
-      'smtp.naver.com:465',
-      [step('imap_on', 'https://mail.naver.com/'), step('app_password', 'https://nid.naver.com/user2/help/myInfoV2?m=viewSecurity')],
-      [['caldav', 'cal_dav', CAL, 'https://caldav.calendar.naver.com']],
-    ),
+    mail('naver_email', ['naver.com'], 'imap.naver.com:993', 'smtp.naver.com:465', [step('imap_on', 'https://mail.naver.com/'), step('app_password', NAVER_SECURITY)]),
+    setup('calendar', 'app_password', 'naver_calendar', [['caldav', 'cal_dav', CAL, 'https://caldav.calendar.naver.com']], { id: 'calendar', steps: [step('app_password', NAVER_SECURITY)] }),
   ]),
   provider('icloud', [mail('icloud', ['icloud.com', 'me.com'], 'imap.mail.me.com:993', 'smtp.mail.me.com:587', [step('app_password', 'https://account.apple.com')])]),
+  ...[
+    ['yahoo', 'yahoo.com', 'imap.mail.yahoo.com:993', 'smtp.mail.yahoo.com:465'],
+    ['daum', 'daum.net', 'imap.daum.net:993', 'smtp.daum.net:465'],
+    ['kakao', 'kakao.com', 'imap.kakao.com:993', 'smtp.kakao.com:465'],
+    ['fastmail', 'fastmail.com', 'imap.fastmail.com:993', 'smtp.fastmail.com:465'],
+  ].map(([id, domain, imap, smtp]) => provider(id!, [mail(id!, [domain!], imap!, smtp!)])),
   provider('imap', [mail('imap', [], null, null)]),
   provider('caldav', [setup('calendar', 'app_password', 'caldav', [['caldav', 'cal_dav', CAL, null]])]),
   provider('ics', [address('ics', [step('microsoft_ics', 'https://outlook.live.com/calendar/0/options/calendar/SharedCalendars')])]),
@@ -110,6 +111,7 @@ const STATE = {
   connections: [
     connection('linear', 'browser', 'Linear', 'Acme · alex@acme.test', { status: 'needs_reauth' }),
     connection('naver', 'app_password', 'Personal', 'alex · imap.naver.com', { username: 'alex', note: 'Family and private plans' }),
+    second(connection('naver', 'app_password', 'Shop', 'shop · imap.naver.com', { username: 'shop' })),
     connection('notion', 'browser', 'Notion', 'Acme · alex@acme.test'),
     connection('ics', 'secret_url', 'Team schedule', 'calendar.acme.test'),
     second(connection('linear', 'browser', 'Linear Beta Labs', 'Beta Labs · alex@beta.test')),
@@ -117,7 +119,6 @@ const STATE = {
   ],
 }
 STATE.connections[1]!.accounts[1]!.write = true
-STATE.connections[1]!.accounts[2]!.write = true
 if (EMPTY) STATE.connections.length = 0
 
 const TASK_SOURCES = ['linear', 'jira', 'github', 'trello', 'notion', 'figma', 'slack', 'imap', 'gmail', 'outlook']
@@ -208,6 +209,7 @@ export default {
     else {
       const c = connection(id, s.auth, name ? freeName(name) : unused(tKey(s.name_key)), identity, { username: username ?? null, note: note || null })
       c.key = `${c.key}_${STATE.connections.length}`
+      c.setup = s.id
       c.accounts = accounts(s, server).map((a) => ({ ...a, name: `${a.name}_${STATE.connections.length}` }))
       STATE.connections.push(c)
     }

@@ -7,7 +7,7 @@ use serde_json::json;
 use tting_os_accounts::clients::MemoryClientCache;
 use tting_os_accounts::flow::Env;
 use tting_os_accounts::login::{self, LoginArgs, Saved};
-use tting_os_accounts::providers::{self, API_KEY, APP_PASSWORD};
+use tting_os_accounts::providers::{self, API_KEY, APP_PASSWORD, CALENDAR};
 use tting_os_accounts::store;
 use tting_os_base::AppResult;
 use tting_os_config::Paths;
@@ -172,60 +172,53 @@ async fn caldav_password_logins() {
 }
 
 #[tokio::test]
-async fn naver_opens_mail_and_calendar_with_one_password() {
+async fn naver_email_and_calendar_are_separate_and_take_many_accounts() {
     let rig = Rig::new(CONFIG);
     let mailbox = Arc::new(FakeMailbox::new("app-pw"));
-    let saved = save(
-        &rig.env_mail(caldav_ok(), mailbox.clone()),
-        password("naver", "jin", "app-pw"),
-    )
-    .await
-    .unwrap();
-    assert_eq!(
-        saved.accounts,
-        vec!["work_imap", "work_smtp", "work_caldav"]
-    );
-    assert_eq!(saved.identity.label, "jin · imap.naver.com");
-    assert_eq!(
-        mailbox.logins.lock().unwrap().clone(),
-        vec![("imap.naver.com".to_string(), "jin".to_string())]
-    );
+    for id in ["jin", "shop"] {
+        save(
+            &rig.env_mail(caldav_ok(), mailbox.clone()),
+            password("naver", id, "app-pw"),
+        )
+        .await
+        .unwrap();
+    }
+    let mut events = password("naver", "jin", "app-pw");
+    events.1 = CALENDAR;
+    let calendar = save(&rig.env_mail(caldav_ok(), mailbox.clone()), events)
+        .await
+        .unwrap();
     let cfg = tting_os_config::load(&rig.paths).unwrap();
-    let server = |n: &str| store::extra(&cfg.accounts[n], "server");
-    assert_eq!(server("work_imap").as_deref(), Some("imap.naver.com:993"));
-    assert_eq!(
-        server("work_caldav").as_deref(),
-        Some("https://caldav.calendar.naver.com")
-    );
-    assert_eq!(cfg.connections[&saved.connection].name, "네이버");
-    assert_eq!(
-        cfg.accounts_of(&saved.connection),
-        ["work_caldav", "work_imap", "work_smtp"]
-    );
-    assert_eq!(
-        rig.secret("connections/naver/password").await.as_deref(),
-        Some("app-pw")
-    );
-    assert_eq!(
-        rig.secrets.list("").await.unwrap().len(),
-        1,
-        "메일 · 캘린더가 비밀 하나를 같이 쓴다"
-    );
+    let names: Vec<_> = cfg.connections.values().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["네이버 메일", "네이버 캘린더", "네이버 메일 shop"]);
+    assert_eq!(calendar.sources, ["caldav"]);
+    let sources = |key: &str| -> Vec<&str> {
+        let names = cfg.accounts_of(key);
+        names
+            .iter()
+            .map(|n| cfg.accounts[*n].source.as_str())
+            .collect()
+    };
+    assert_eq!(sources("naver"), ["imap", "smtp"]);
+    assert_eq!(sources("naver_shop"), ["imap", "smtp"]);
+    assert_eq!(rig.secrets.list("").await.unwrap().len(), 3);
 
-    let e = save(
-        &rig.env_mail(caldav_ok(), mailbox.clone()),
-        password("naver", "jin", "wrong"),
-    )
-    .await
-    .unwrap_err();
-    assert_eq!(
-        e.key(),
-        Some("server.error.login_rejected"),
-        "IMAP 을 켜지 않았거나 비밀번호가 틀리면 둘 다 저장하지 않는다"
-    );
+    let again = password("naver", "shop", "app-pw");
+    save(&rig.env_mail(caldav_ok(), mailbox), again)
+        .await
+        .unwrap();
+    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    assert_eq!(cfg.connections.len(), 3, "같은 계정은 다시 만들지 않는다");
+}
 
+/// 메일과 캘린더를 한 로그인으로 열던 때의 연결.
+#[tokio::test]
+async fn naver_login_shared_with_a_calendar_keeps_both() {
+    let rig = Rig::new(
+        "vaults:\n  work: {default: true}\nconnections:\n  naver: {name: 네이버, provider: naver, setup: app_password, method: app_password, username: jin}\naccounts:\n  work_imap: {source: imap, connection: naver, vault: work, server: 'imap.naver.com:993'}\n  work_caldav: {source: caldav, connection: naver, vault: work, server: 'https://caldav.calendar.naver.com'}\n",
+    );
     let mut change = args("naver", APP_PASSWORD, "new-pw");
-    change.2.connection = Some(saved.connection.clone());
+    change.2.connection = Some("naver".into());
     save(
         &rig.env_mail(caldav_ok(), Arc::new(FakeMailbox::new("new-pw"))),
         change,
@@ -237,7 +230,10 @@ async fn naver_opens_mail_and_calendar_with_one_password() {
         Some("new-pw")
     );
     let cfg = tting_os_config::load(&rig.paths).unwrap();
-    assert_eq!((cfg.connections.len(), cfg.accounts.len()), (1, 3));
+    assert_eq!(
+        cfg.accounts_of("naver"),
+        ["work_caldav", "work_imap", "work_smtp"]
+    );
 }
 
 #[tokio::test]
@@ -253,7 +249,7 @@ async fn imap_logins_for_gmail_and_any_server() {
     assert_eq!(saved.accounts, vec!["work_imap", "work_smtp"]);
     assert_eq!(saved.identity.email.as_deref(), Some("me@gmail.com"));
     let cfg = tting_os_config::load(&rig.paths).unwrap();
-    assert_eq!(cfg.connections[&saved.connection].name, "Gmail");
+    assert_eq!(cfg.connections[&saved.connection].name, "Google Gmail");
 
     let mut other = password("imap", "me@acme.com", "pw");
     other.2.server = Some("127.0.0.1:3143".into());
@@ -387,10 +383,6 @@ async fn known_server_can_be_changed_and_is_kept() {
     let server = |n: &str| store::extra(&cfg.accounts[n], "server");
     assert_eq!(server("work_imap").as_deref(), Some("imap2.naver.com:993"));
     assert_eq!(server("work_smtp").as_deref(), Some("smtp.naver.com:465"));
-    assert_eq!(
-        server("work_caldav").as_deref(),
-        Some("https://caldav.calendar.naver.com")
-    );
 }
 
 #[tokio::test]
