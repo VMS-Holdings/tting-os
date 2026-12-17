@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use super::toml_config::{self, CompatView, McpView, SkillsView};
 use super::{
-    Agent, Found, Homes, McpEntry, Provider, Scope, Source, UserRoot, child_dirs, skill_dirs,
-    user_skills,
+    Agent, Found, Homes, McpCli, McpEntry, Provider, Scope, Source, UserRoot, child_dirs,
+    skill_dirs, user_skills,
 };
 use crate::usage::grok::{CHAT_FILE, UPDATES_FILE};
 use crate::usage::{self, LogSource};
@@ -76,10 +76,27 @@ impl Agent for Grok {
             .collect()
     }
 
-    fn logs(&self) -> Option<LogSource> {
-        Some(LogSource {
+    fn logs(&self) -> LogSource {
+        LogSource {
             files: log_files,
             parser: usage::grok::parser,
+        }
+    }
+
+    fn mcp_cli(&self) -> Option<McpCli> {
+        Some(McpCli {
+            bin: BIN,
+            add: &[
+                "mcp",
+                "add",
+                "--scope",
+                "user",
+                "--transport",
+                "http",
+                "{name}",
+                "{url}",
+            ],
+            remove: &["mcp", "remove", "--scope", "user", "{name}"],
         })
     }
 }

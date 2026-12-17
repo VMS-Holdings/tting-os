@@ -3,6 +3,8 @@
 mod agy;
 mod claude;
 mod codex;
+mod cursor;
+mod gemini;
 mod grok;
 mod toml_config;
 
@@ -13,9 +15,16 @@ use serde::{Deserialize, Serialize};
 use crate::usage::LogSource;
 
 pub(crate) use claude::lifetime_counters;
+pub(crate) use cursor::{HOOKS_FILE, MCP_FILE};
 
-/// 테스트 · 수동 확인이 실제 홈 대신 쓰는 폴더. 정해지면 PATH 의 실행 파일도 보지 않는다.
+/// 테스트 · 수동 확인이 실제 홈 대신 쓰는 폴더. 정해지면 실행 파일도 PATH 가 아니라 그 홈의 `.local/bin` 에서만 찾는다.
 pub const AGENT_HOME_ENV: &str = "TTING_OS_AGENT_HOME";
+const HOME_OVERRIDES: [&str; 4] = [
+    "CLAUDE_CONFIG_DIR",
+    "CODEX_HOME",
+    "GROK_HOME",
+    "GEMINI_CLI_HOME",
+];
 const SHARED_ORIGIN: &str = ".agents";
 const TARGET_CHARS: usize = 64;
 
@@ -26,13 +35,17 @@ pub enum Provider {
     Agy,
     Codex,
     Grok,
+    Gemini,
+    Cursor,
 }
 
-pub const PROVIDERS: [Provider; 4] = [
+pub const PROVIDERS: [Provider; 6] = [
     Provider::Claude,
     Provider::Agy,
     Provider::Codex,
     Provider::Grok,
+    Provider::Gemini,
+    Provider::Cursor,
 ];
 
 impl Provider {
@@ -42,6 +55,8 @@ impl Provider {
             Provider::Agy => "agy",
             Provider::Codex => "codex",
             Provider::Grok => "grok",
+            Provider::Gemini => "gemini",
+            Provider::Cursor => "cursor",
         }
     }
 
@@ -55,9 +70,28 @@ impl Provider {
             Provider::Agy => &agy::Antigravity,
             Provider::Codex => &codex::Codex,
             Provider::Grok => &grok::Grok,
+            Provider::Gemini => &gemini::Gemini,
+            Provider::Cursor => &cursor::Cursor,
         }
     }
+
+    /// MCP 로 붙을 때 밝히는 이름(`clientInfo.name`)에서. Claude 데스크톱(`claude-ai`)은 기록 파일이 없어 여기 들지 않는다.
+    pub(crate) fn of_client(name: &str) -> Option<Self> {
+        CLIENTS
+            .into_iter()
+            .find(|(prefix, _)| name.to_lowercase().starts_with(prefix))
+            .map(|(_, p)| p)
+    }
 }
+
+const CLIENTS: [(&str, Provider); 6] = [
+    ("claude-code", Provider::Claude),
+    ("antigravity", Provider::Agy),
+    ("codex", Provider::Codex),
+    ("grok", Provider::Grok),
+    ("gemini-cli", Provider::Gemini),
+    ("cursor", Provider::Cursor),
+];
 
 /// 에이전트 폴더의 위치. 모든 OS 에서 사용자 홈 아래 점 폴더다.
 #[derive(Debug, Clone)]
@@ -68,6 +102,9 @@ pub struct Homes {
     pub gemini: PathBuf,
     pub codex: PathBuf,
     pub grok: PathBuf,
+    pub cursor: PathBuf,
+    /// hook 이 사용을 적어 두는 폴더 (`~/.tting/usage`).
+    pub inbox: PathBuf,
     look_on_path: bool,
 }
 
@@ -96,18 +133,41 @@ impl Homes {
             gemini: home.join(".gemini"),
             codex: home.join(".codex"),
             grok: home.join(".grok"),
+            cursor: home.join(".cursor"),
+            inbox: home.join(".tting").join("usage"),
             home,
             look_on_path: false,
         }
     }
 
-    /// Antigravity · Codex · Grok 이 함께 읽는 폴더.
+    pub fn with_inbox(self, inbox: PathBuf) -> Self {
+        Self { inbox, ..self }
+    }
+
+    /// Claude 를 뺀 에이전트가 함께 읽는 폴더.
     pub(crate) fn shared_skills(&self) -> PathBuf {
         self.home.join(".agents").join("skills")
     }
 
+    pub(crate) fn bin(&self, name: &str) -> Option<PathBuf> {
+        if self.look_on_path {
+            return Some(tting_os_platform::resolve_bin(name)).filter(|p| p.is_absolute());
+        }
+        Some(self.home.join(".local").join("bin").join(name)).filter(|p| p.is_file())
+    }
+
     pub(crate) fn has_bin(&self, name: &str) -> bool {
-        self.look_on_path && tting_os_platform::resolve_bin(name).is_absolute()
+        self.bin(name).is_some()
+    }
+
+    /// 실제 홈이 아니면 에이전트의 실행 파일도 이 홈만 보게 한다.
+    pub(crate) fn confine(&self, cmd: &mut tokio::process::Command) {
+        if !self.look_on_path {
+            for key in HOME_OVERRIDES {
+                cmd.env_remove(key);
+            }
+            cmd.env("HOME", &self.home).env("USERPROFILE", &self.home);
+        }
     }
 
     /// 화면에 보일 경로: 홈 아래면 `~` 로 줄이고, 어느 OS 에서나 `/` 로 잇는다.
@@ -188,7 +248,7 @@ pub(crate) struct ServerCfg {
     kind: Option<String>,
     command: Option<String>,
     url: Option<String>,
-    #[serde(rename = "serverUrl")]
+    #[serde(rename = "serverUrl", alias = "httpUrl")]
     server_url: Option<String>,
     disabled: Option<bool>,
     enabled: Option<bool>,
@@ -277,6 +337,22 @@ impl UserRoot {
     }
 }
 
+/// 쓴 것을 어떻게 남기는가.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Recording {
+    Logs,
+    Hook,
+    None,
+}
+
+/// 에이전트의 명령으로 MCP 서버를 사용자 설정에 넣고 빼는 인자. `{name}` · `{url}` 을 바꿔 넣는다.
+pub(crate) struct McpCli {
+    pub bin: &'static str,
+    pub add: &'static [&'static str],
+    pub remove: &'static [&'static str],
+}
+
 pub(crate) trait Agent: Sync {
     fn installed(&self, h: &Homes) -> bool;
     /// 「넣기 · 빼기」가 보는 사용자 스킬 폴더. 앞에서부터 찾고, 첫째에 쓴다.
@@ -284,7 +360,16 @@ pub(crate) trait Agent: Sync {
     /// 읽는 스킬 모두. 같은 id 가 여럿이면 앞의 것이 남는다.
     fn skills(&self, h: &Homes) -> Vec<Found>;
     fn mcp(&self, h: &Homes) -> Vec<McpEntry>;
-    fn logs(&self) -> Option<LogSource>;
+    fn logs(&self) -> LogSource;
+    /// MCP 를 넣는 명령. 없으면 설정 파일에 직접 적는다.
+    fn mcp_cli(&self) -> Option<McpCli>;
+    fn recording(&self, _: &Homes) -> Recording {
+        Recording::Logs
+    }
+    /// hook 이 있어야 기록이 남는가.
+    fn needs_hook(&self) -> bool {
+        false
+    }
     /// 기록이 스킬 · 서버 몫의 토큰을 알려 주는가.
     fn token_usage(&self) -> bool {
         false
@@ -413,7 +498,19 @@ mod tests {
             assert_eq!(Provider::parse(p.id()), Some(p));
             assert_eq!(serde_json::to_value(p).unwrap(), p.id());
         }
-        assert_eq!(Provider::parse("gemini"), None);
+        assert_eq!(Provider::parse("other"), None);
+        for (client, agent) in [
+            ("claude-code", Some(Provider::Claude)),
+            ("antigravity-client", Some(Provider::Agy)),
+            ("codex-mcp-client", Some(Provider::Codex)),
+            ("grok-shell-tting-os-connect", Some(Provider::Grok)),
+            ("gemini-cli-mcp-client", Some(Provider::Gemini)),
+            ("Cursor", Some(Provider::Cursor)),
+            ("claude-ai", None),
+            ("goose", None),
+        ] {
+            assert_eq!(Provider::of_client(client), agent, "{client}");
+        }
         assert_eq!(segment("claude.ai Linear"), "claude_ai_Linear");
         assert_eq!(segment("plugin:tting:tting"), "plugin_tting_tting");
     }

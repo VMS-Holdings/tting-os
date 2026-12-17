@@ -1,6 +1,7 @@
 //! `tting-os` 명령줄 도구. 앱 서버 RPC 를 부른다 (서버가 꺼져 있으면 알려 준다).
 
 mod mcp;
+mod usage_hook;
 
 use std::time::Duration;
 
@@ -64,6 +65,8 @@ enum Cmd {
     },
     /// 플러그인의 독립 stdio MCP 를 띄운다 (앱 서버가 꺼져 있어도 된다): `tting-os plugin-mcp hello`
     PluginMcp { id: String },
+    /// 에이전트의 hook 이 부른다: 표준 입력의 사건에서 쓴 스킬 · MCP 의 이름만 남긴다
+    UsageHook { agent: String },
     /// stdio MCP ↔ 앱 서버 HTTP MCP 중계 (기본 `/mcp/connect`)
     Mcp {
         #[arg(long, default_value = mcp::DEFAULT_PATH)]
@@ -76,6 +79,10 @@ async fn main() -> anyhow::Result<()> {
     tting_os_platform::sandbox::run_launcher_if_requested();
     let cli = Cli::parse();
     let paths = tting_os_config::Paths::from_env();
+    if let Cmd::UsageHook { agent } = &cli.cmd {
+        usage_hook::run(&paths, agent);
+        return Ok(());
+    }
     let config = tting_os_config::load(&paths).unwrap_or_default();
     let sys = tting_os_platform::system_locale();
     let lang =
@@ -136,6 +143,7 @@ async fn main() -> anyhow::Result<()> {
             }
         }
         Cmd::Kg { action } => print(&server.call(&format!("kg.{action}"), json!({})).await?),
+        Cmd::UsageHook { .. } => {}
         Cmd::Mcp { path } => {
             let url = format!("{app}{path}");
             mcp::bridge(

@@ -202,6 +202,7 @@
   "error.workspace_busy": "workspace {name} は使用中です（Run が実行中、またはプロジェクトのフォルダを準備中）。終わってからもう一度お試しください。",
   "error.workspace_not_empty": "workspace {name} は削除できません。タスク・チャット・プロジェクトが残っているか、最後の 1 つです。",
   "error.skillhub_exists": "同じ名前のスキル（{name}）がすでにあり、内容が異なります。",
+  "error.skillhub_setup_failed": "エージェントの設定を変更できませんでした: {reason}",
   "provider.figma": "Figma",
   "provider.trello": "Trello",
   "error.task_mcp_unsupported": "この接続は Task MCP として使えません。必要な場合は GitHub issue に書いてください。",

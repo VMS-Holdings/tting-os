@@ -1,10 +1,10 @@
-// 고정 자료: 스킬 화면 (에이전트 넷 · 디렉토리 여덟 · MCP 서버 일곱 · 보관함 셋). 저장 · 넣기 · 빼기 · 지우기 · 평가 · 다시 읽기가 자료를 바꾼다.
+// 고정 자료: 스킬 화면 (에이전트 여섯 · 디렉토리 여덟 · MCP 서버 일곱 · 보관함 셋 · 사용 기록 30일 · 설치 상태). 저장 · 넣기 · 빼기 · 지우기 · 평가 · 다시 읽기 · 설치가 자료를 바꾼다.
 import { emitLocal } from '../api'
-import type { AgentProvider, HubCheck, HubCheckId, HubDay, HubLibrarySkill, HubMcp, HubMcpDetail, HubReview, HubScan, HubSkill, HubSkillDetail, HubUsage, InstallState, SkillHubProvider, SkillSource } from '../api-types'
-import { getLang } from '../i18n'
+import type { AgentProvider, HubCheck, HubCheckId, HubDay, HubEvent, HubEventFilter, HubLibrarySkill, HubMcp, HubMcpDetail, HubReview, HubScan, HubSetup, HubSetupAgent, HubSkill, HubSkillDetail, HubUsage, HubUsageGrid, InstallState, SkillHubProvider, SkillSource } from '../api-types'
+import { getLang, hhmm } from '../i18n'
 import { AGENTS } from '../parts/agents'
-import { folderName, libraryName } from '../screens/skills/model'
-import { ALL_AGENTS, day, EMPTY, iso, MANY } from './data'
+import { folderName, libraryName, mcpTitle } from '../screens/skills/model'
+import { ALL_AGENTS, day, EMPTY, iso, MANY, NOW } from './data'
 import { FixtureError, type Handlers } from './types'
 
 const DAY_MIN = 1440
@@ -24,6 +24,8 @@ const DIRS = {
   agy: '~/.gemini/config/skills',
   codexBuiltin: '~/.codex/skills/.system',
   grok: '~/.grok/skills',
+  gemini: '~/.gemini/skills',
+  cursor: '~/.cursor/skills',
 } as const
 
 const PROVIDERS: SkillHubProvider[] = [
@@ -31,6 +33,8 @@ const PROVIDERS: SkillHubProvider[] = [
   { id: 'agy', installed: true, skills_dir: DIRS.agy, usage: 'logs', token_usage: false },
   { id: 'codex', installed: ALL_AGENTS, skills_dir: ALL_AGENTS ? DIRS.shared : null, usage: 'logs', token_usage: false },
   { id: 'grok', installed: ALL_AGENTS, skills_dir: ALL_AGENTS ? DIRS.grok : null, usage: 'logs', token_usage: false },
+  { id: 'gemini', installed: ALL_AGENTS, skills_dir: ALL_AGENTS ? DIRS.gemini : null, usage: 'logs', token_usage: false },
+  { id: 'cursor', installed: ALL_AGENTS, skills_dir: ALL_AGENTS ? DIRS.cursor : null, usage: 'none', token_usage: false },
 ]
 const installed = (a: AgentProvider) => PROVIDERS.some((p) => p.id === a && p.installed)
 const counts = (a: AgentProvider) => PROVIDERS.some((p) => p.id === a && p.token_usage)
@@ -97,7 +101,7 @@ const SHARED: [id: string, description: string][] = [
   ['api-contract-check', 'Compare an API change against the published contract and list breaking fields. Use when a pull request touches request or response types.'],
   ['commit-message', 'Write a commit message from the staged diff.'],
 ]
-const SHARED_CALLS: Record<AgentProvider, Calls[]> = { claude: [], agy: [[6, 15, 2], NEVER], codex: [[3, 5, 4], [11, 26, 0]], grok: [NEVER, NEVER] }
+const SHARED_CALLS: Record<AgentProvider, Calls[]> = { claude: [], agy: [[6, 15, 2], NEVER], codex: [[3, 5, 4], [11, 26, 0]], grok: [NEVER, NEVER], gemini: [NEVER, [2, 2, 1]], cursor: [NEVER, NEVER] }
 
 const CLAUDE_USER: [id: string, seed: Seed][] = [
   ['release-notes', { description: 'Draft release notes from merged pull requests, grouped by area. Use when a release branch is cut or someone asks what changed.', calls: [42, 180, 0], tokens: 1_240_000, saved: 'same', files: 5, lines: 148 }],
@@ -129,6 +133,8 @@ const SKILLS: HubSkill[] = EMPTY
             ...CLAUDE_USER.map(([id, seed]) => skill('grok', id, DIRS.claude, { ...seed, origin: '.claude', removable: false, calls: id === 'pr-review' ? [4, 4, 8] : NEVER, tokens: 0 })),
             skill('codex', 'skill-creator', DIRS.codexBuiltin, { ...builtin, description: 'Create a new skill from a description. Use when you want to package a repeated task.' }),
             skill('grok', 'web-digest', DIRS.grok, { description: 'Summarize what changed on a set of pages since the last visit. Use when asked for news on a topic.', calls: [0, 7, 33] }),
+            skill('gemini', 'sql-explain', DIRS.gemini, { description: 'Explain a slow SQL query and suggest an index. Use when a query plan needs a second look.', calls: [4, 4, 1] }),
+            skill('cursor', 'component-scaffold', DIRS.cursor, { description: 'Create a component with its test and story. Use when a new screen part is needed.' }),
           ]
         : []),
       ...(MANY ? Array.from({ length: 330 }, (_, i) => skill('claude', `bulk:task-${String(i + 1).padStart(3, '0')}`, `~/.claude/plugins/cache/acme-marketplace/bulk-${(i % 6) + 1}/2.0.0/skills`, { source: 'plugin', origin: `bulk-${(i % 6) + 1}`, description: `Sample skill ${i + 1} for a long list.`, calls: i % 3 ? [i % 9, 9 + (i % 40), i % 25] : NEVER, tokens: i % 3 ? (i % 9) * 12_000 : 0 })) : []),
@@ -159,6 +165,7 @@ const MCP: HubMcp[] = EMPTY
       server('claude', 'sentry', { transport: 'unknown', scope: 'unknown', calls: [2, 19, 12], tokens: 95_000, tools: MCP_TOOLS['claude:sentry'] }),
       server('agy', 'playwright', { target: 'npx', calls: [12, 30, 1], tools: MCP_TOOLS['agy:playwright'] }),
       server('agy', 'notion', { transport: 'http', target: 'mcp.notion.com' }),
+      ...(ALL_AGENTS ? [server('cursor', 'storybook', { transport: 'http', target: 'localhost:6006' })] : []),
     ]
 
 const absent = (a: AgentProvider): InstallState => (installed(a) ? 'absent' : 'unavailable')
@@ -237,6 +244,73 @@ function days(key: string, u: HubUsage): HubDay[] {
   return out
 }
 
+/** 이웃한 씨앗이 같은 시각 · 같은 도구로 뭉치지 않게 섞는다 */
+const stir = (h: number) => Math.imul(h ^ (h >>> 15), 2654435761) >>> 4
+const WORK_HOURS = [9, 10, 10, 11, 11, 13, 14, 14, 15, 15, 15, 16, 16, 17, 18, 20, 21, 22]
+const dayOf = (at: string) => day(Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(NOW).setHours(0, 0, 0, 0)) / (DAY_MIN * 60_000)))
+
+/** 그날의 일하는 시간 어디쯤. 오늘이면 아직 오지 않은 때가 나오지 않게 지금까지로 줄인다 */
+function moment(onDay: string, seed: number): string {
+  const midnight = new Date(`${onDay}T00:00:00`).getTime()
+  const at = midnight + (WORK_HOURS[seed % WORK_HOURS.length]! * 60 + ((seed >>> 8) % 60)) * 60_000
+  return new Date(at <= NOW ? at : midnight + ((at - midnight) * (NOW - midnight)) / (DAY_MIN * 60_000)).toISOString()
+}
+
+type Used = Omit<HubEvent, 'id' | 'time'>
+/** 30일 막대와 수가 맞게, 날마다의 호출을 하나씩 적는다 */
+const usesOf = (key: string, u: HubUsage, one: (seed: number) => Omit<Used, 'at'>): Used[] =>
+  days(key, u).flatMap((d) => Array.from({ length: d.calls }, (_, i) => stir(hash(`${key}${d.day}${i}`))).map((seed) => ({ ...one(seed), at: moment(d.day, seed) })))
+
+function toolFor(list: { name: string; calls: number }[], seed: number): string | null {
+  let left = seed % Math.max(1, list.reduce((n, t) => n + t.calls, 0))
+  return (list.find((t) => (left -= t.calls) < 0) ?? list[0])?.name ?? null
+}
+
+/** 앱이 기록을 읽지 못해 스스로 알려 온 AI */
+const OTHER_AI: Used[] = [1, 1, 2].map((d, i) => ({ agent: 'acme-bot', kind: 'mcp', name: 'linear', tool: i ? 'get_issue' : 'list_issues', key: null, at: moment(day(-d), hash(`acme${i}`)) }))
+const BURST: Used[] = MANY ? Array.from({ length: 230 }, (_, i) => ({ agent: 'claude', kind: 'mcp', name: 'github', tool: 'search_code', key: 'claude:github', at: new Date(new Date(`${day(-1)}T14:00:00`).getTime() + i * 15_000).toISOString() })) : []
+
+const EVENTS: HubEvent[] = EMPTY
+  ? []
+  : [
+      ...SKILLS.flatMap((s) => usesOf(s.key, s.usage, () => ({ agent: s.provider, kind: 'skill', name: s.name, tool: null, key: s.key }))),
+      ...MCP.flatMap((m) => usesOf(m.key, m.usage, (seed) => ({ agent: m.provider, kind: 'mcp', name: mcpTitle(m), tool: toolFor(MCP_TOOLS[m.key] ?? m.tools, seed), key: m.key }))),
+      ...OTHER_AI,
+      ...BURST,
+    ]
+      .sort((a, b) => a.at.localeCompare(b.at))
+      .map((e, i) => ({ ...e, id: i + 1, time: hhmm(e.at) }))
+
+function eventsFor({ agent, kind, q, keys }: HubEventFilter): HubEvent[] {
+  const needle = q?.toLowerCase()
+  return EVENTS.filter((e) => (!agent || e.agent === agent) && (!kind || e.kind === kind) && (!keys || (e.key !== null && keys.includes(e.key))) && (!needle || `${e.name} ${e.tool ?? ''}`.toLowerCase().includes(needle)))
+}
+
+function usageGrid({ days: span, agent, ...f }: HubEventFilter & { days: number }): HubUsageGrid {
+  const grid = Array.from({ length: span }, (_, i) => ({ day: day(-i), calls: 0, hours: Array.from({ length: 24 }, () => 0) }))
+  const inSpan = eventsFor(f).filter((e) => grid.some((d) => d.day === dayOf(e.at)))
+  const shown = inSpan.filter((e) => !agent || e.agent === agent)
+  for (const e of shown) {
+    const d = grid.find((x) => x.day === dayOf(e.at))!
+    d.calls += 1
+    d.hours[new Date(e.at).getHours()]! += 1
+  }
+  const skills = shown.filter((e) => e.kind === 'skill').length
+  const agents = [...new Set(inSpan.map((e) => e.agent))].map((a) => ({ agent: a, calls: inSpan.filter((e) => e.agent === a).length })).sort((a, b) => b.calls - a.calls)
+  return { days: grid, calls: shown.length, skills, mcp: shown.length - skills, agents, first_day: EVENTS[0] ? dayOf(EVENTS[0].at) : null }
+}
+
+const setupOf = (agent: AgentProvider, o: Partial<HubSetupAgent> = {}): HubSetupAgent => {
+  const p = PROVIDERS.find((x) => x.id === agent)!
+  return { agent, installed: p.installed, usage: p.usage, needs_hook: agent === 'cursor', mcp: 'absent', skill: p.installed ? 'absent' : 'unavailable', ...o }
+}
+const SETUP: HubSetup = {
+  mcp_name: 'tting-os-connect',
+  mcp_url: 'http://127.0.0.1:7990/mcp/connect',
+  skill_name: 'tting-os',
+  agents: [setupOf('claude'), setupOf('agy', { mcp: 'installed', skill: 'differs' }), setupOf('codex'), setupOf('grok'), setupOf('gemini', { mcp: 'unavailable' }), setupOf('cursor')],
+}
+
 const split = (u: HubUsage) => ({ input: Math.round(u.tokens * 0.18), output: Math.round(u.tokens * 0.12), cache_write: Math.round(u.tokens * 0.7), cache_read: u.cache_read })
 
 const CHECK_DETAIL: Record<HubCheckId, (s: HubSkill, ok: boolean) => string | null> = {
@@ -297,10 +371,31 @@ export default {
   'skillhub.rescan': () => {
     scan.running = true
     setTimeout(() => {
-      Object.assign(scan, { running: false, scanned_at: new Date().toISOString(), files: scan.files + 3 })
+      const at = new Date().toISOString()
+      Object.assign(scan, { running: false, scanned_at: at, files: scan.files + 3 })
+      if (!EMPTY) EVENTS.push({ id: EVENTS.length + 1, at, time: hhmm(at), agent: 'claude', kind: 'mcp', name: 'github', tool: 'search_code', key: 'claude:github' })
       changed()
     }, 1500)
     return scan
+  },
+  'skillhub.usage': usageGrid,
+  'skillhub.events': ({ day: onDay, hour, limit = 100, ...f }) => {
+    const all = eventsFor(f)
+      .filter((e) => dayOf(e.at) === onDay && (hour === undefined || new Date(e.at).getHours() === hour))
+      .reverse()
+    return { items: all.slice(0, limit), more: all.length > limit }
+  },
+  'skillhub.setup': () => SETUP,
+  'skillhub.setup_set': async ({ agent, part, on }) => {
+    await wait(300)
+    const a = SETUP.agents.find((x) => x.agent === agent)!
+    // 실패했을 때의 화면을 볼 수 있게 Grok 의 MCP 는 늘 실패한다
+    if (part === 'mcp' && agent === 'grok') throw new FixtureError('invalid', 'grok: config.toml is read-only')
+    if (part === 'mcp') a.mcp = on ? 'installed' : 'absent'
+    if (part === 'skill') a.skill = on ? 'installed' : 'absent'
+    if (part === 'hook') a.usage = PROVIDERS.find((p) => p.id === agent)!.usage = on ? 'hook' : 'none'
+    changed()
+    return SETUP
   },
   'skillhub.save': ({ key, replace }) => {
     const s = find(key)

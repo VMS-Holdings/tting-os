@@ -15,12 +15,21 @@ static SKILL_PATH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[/\\]skills[/\\]([^/\\]+)[/\\]SKILL\.md$").unwrap());
 
 const MCP_CALL: &str = "call_mcp_tool";
-const ARG_DEPTH: usize = 3;
+pub(super) const ARG_DEPTH: usize = 3;
 
-struct AgyLog;
+struct AgyLog {
+    conversation: String,
+}
 
-pub(crate) fn parser(_: &LogFile<'_>) -> Box<dyn LogParser> {
-    Box::new(AgyLog)
+/// `<대화>/.system_generated/logs/<파일>`
+const LOG_DEPTH: usize = 3;
+
+pub(crate) fn parser(file: &LogFile<'_>) -> Box<dyn LogParser> {
+    let dir = file.path.ancestors().nth(LOG_DEPTH);
+    let name = dir.and_then(|d| d.file_name());
+    Box::new(AgyLog {
+        conversation: name.map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+    })
 }
 
 /// `transcript.jsonl` 의 문자열 값은 JSON 으로 한 번 더 싸여 따옴표가 붙어 있다.
@@ -29,7 +38,7 @@ fn plain(s: &str) -> &str {
 }
 
 /// 스킬에는 호출 도구가 없다. 에이전트가 그 스킬의 `SKILL.md` 를 읽은 도구 호출을 사용으로 센다.
-fn skills_read(args: &Value, depth: usize, out: &mut Vec<String>) {
+pub(super) fn skills_read(args: &Value, depth: usize, out: &mut Vec<String>) {
     match args {
         Value::String(s) => {
             if let Some(c) = SKILL_PATH.captures(plain(s))
@@ -49,7 +58,7 @@ fn skills_read(args: &Value, depth: usize, out: &mut Vec<String>) {
 }
 
 impl LogParser for AgyLog {
-    fn line(&mut self, line: &[u8], out: &mut Delta) {
+    fn line(&mut self, line: &[u8], _: u64, out: &mut Delta) {
         if PLANNER.find(line).is_none()
             || (SKILL_FILE.find(line).is_none() && MCP_TOOL.find(line).is_none())
         {
@@ -67,21 +76,23 @@ impl LogParser for AgyLog {
         if v["type"] != "PLANNER_RESPONSE" {
             return;
         }
-        for call in calls {
+        for (i, call) in calls.iter().enumerate() {
             let args = &call["args"];
+            // 온전한 기록과 줄인 기록 어느 쪽에서 읽어도 같은 id 가 된다.
+            let id = format!("{}:{}:{i}", self.conversation, at.timestamp_micros());
             if call["name"] == MCP_CALL {
                 if let (Some(server), Some(tool)) =
                     (args["ServerName"].as_str(), args["ToolName"].as_str())
                 {
                     let server = out.server(plain(server));
-                    out.call(Kind::Mcp, &server, plain(tool), at);
+                    out.call(id, Kind::Mcp, &server, plain(tool), at);
                 }
                 continue;
             }
             let mut skills = Vec::new();
             skills_read(args, ARG_DEPTH, &mut skills);
             for skill in skills {
-                out.call(Kind::Skill, &skill, "", at);
+                out.call(format!("{id}:{skill}"), Kind::Skill, &skill, "", at);
             }
         }
     }
@@ -90,6 +101,12 @@ impl LogParser for AgyLog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn log() -> AgyLog {
+        AgyLog {
+            conversation: "c".into(),
+        }
+    }
 
     #[test]
     fn counts_skill_reads_and_mcp_calls() {
@@ -103,10 +120,10 @@ mod tests {
             ]}"#,
             r#"{"type": "PLANNER_RESPONSE", "tool_calls": [{"name": "read_file", "args": {"Path": "/u/skills/deploy/SKILL.md"}}]}"#,
         ];
-        let mut p = AgyLog;
+        let mut p = log();
         let mut d = Delta::default();
         for l in lines {
-            p.line(l.replace('\n', " ").as_bytes(), &mut d);
+            p.line(l.replace('\n', " ").as_bytes(), 0, &mut d);
         }
         assert_eq!(d.calls_of(Kind::Skill, "deploy", ""), 1);
         assert_eq!(
@@ -123,7 +140,7 @@ mod tests {
     fn reads_values_wrapped_in_quotes() {
         let line = r#"{"type": "PLANNER_RESPONSE", "created_at": "2026-12-10T01:00:01Z", "tool_calls": [{"name": "read_file", "args": {"Path": "\"/u/.gemini/config/skills/deploy/SKILL.md\""}}, {"name": "call_mcp_tool", "args": {"ServerName": "\"files\"", "ToolName": "\"list\""}}]}"#;
         let mut d = Delta::default();
-        AgyLog.line(line.as_bytes(), &mut d);
+        log().line(line.as_bytes(), 0, &mut d);
         assert_eq!(d.calls_of(Kind::Skill, "deploy", ""), 1);
         assert_eq!(d.calls_of(Kind::Mcp, "files", "list"), 1);
     }

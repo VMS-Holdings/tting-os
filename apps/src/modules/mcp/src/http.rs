@@ -11,7 +11,7 @@ use axum::routing::post;
 use axum::{Json, Router};
 use serde_json::Value;
 
-use crate::{ToolCtx, ToolRegistry};
+use crate::{SESSION_HEADER, ToolCtx, ToolRegistry, new_session};
 
 #[derive(Clone)]
 struct McpState {
@@ -50,14 +50,18 @@ async fn handle(State(st): State<McpState>, headers: HeaderMap, body: Bytes) -> 
     let mut ctx = ToolCtx::default();
     for (k, v) in &headers {
         if let Ok(v) = v.to_str()
-            && (k.as_str().starts_with("x-tting-os-") || k.as_str() == "mcp-session-id")
+            && (k.as_str().starts_with("x-tting-os-") || k.as_str() == SESSION_HEADER)
         {
             ctx.headers.insert(k.as_str().to_string(), v.to_string());
         }
     }
     ctx.session_id = ctx.headers.get("x-tting-os-session").cloned();
+    let session = new_session(&msg);
     match st.registry.handle(msg, ctx).await {
-        Some(resp) => Json(resp).into_response(),
+        Some(resp) => match session {
+            Some(id) => ([(SESSION_HEADER, id)], Json(resp)).into_response(),
+            None => Json(resp).into_response(),
+        },
         None => StatusCode::ACCEPTED.into_response(),
     }
 }

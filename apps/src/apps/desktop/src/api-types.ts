@@ -1343,14 +1343,15 @@ export interface SettingsView {
   platform: string
 }
 
-export type AgentProvider = 'claude' | 'agy' | 'codex' | 'grok'
+export type AgentProvider = 'claude' | 'agy' | 'codex' | 'grok' | 'gemini' | 'cursor'
 
 export interface SkillHubProvider {
   id: AgentProvider
   installed: boolean
   /** 「넣기」가 쓰는 폴더 (`~` 로 적힌다). null 이면 넣을 수 없다 */
   skills_dir: string | null
-  usage: 'logs' | 'none'
+  /** logs: 기록 파일을 읽는다 · hook: 에이전트가 쓸 때마다 알려 준다 · none: 남기지 않는다 */
+  usage: 'logs' | 'hook' | 'none'
   /** false 면 기록에 스킬 · 서버 몫의 토큰이 없다 (0 대신 — 로 보인다) */
   token_usage: boolean
 }
@@ -1432,7 +1433,7 @@ export interface HubScan {
 }
 
 export interface HubOverview {
-  /** 늘 넷: claude · agy · codex · grok 순서 */
+  /** 늘 여섯: claude · agy · codex · grok · gemini · cursor 순서 */
   providers: SkillHubProvider[]
   skills: HubSkill[]
   mcp: HubMcp[]
@@ -1489,4 +1490,75 @@ export interface HubMcpDetail {
   tools: { name: string; calls: number; last_used: string | null }[]
   days: HubDay[]
   tokens: HubTokens
+}
+
+export type HubKind = 'skill' | 'mcp'
+
+/** 사용 한 번 */
+export interface HubEvent {
+  id: number
+  at: string
+  /** 표의 칸과 같은 시간대의 시각 (`15:42`) */
+  time: string
+  /** AgentProvider 이거나, 전용 MCP 로 알려 온 다른 AI 의 이름 */
+  agent: string
+  kind: HubKind
+  name: string
+  /** MCP 도구 이름. 스킬은 null */
+  tool: string | null
+  /** 상세를 여는 key. 목록에 없으면 null */
+  key: string | null
+}
+
+/** 사용 기록 거르개. `keys` 는 스킬 · 서버의 key 들 (상세 화면) */
+export interface HubEventFilter {
+  agent?: string
+  kind?: HubKind
+  q?: string
+  keys?: string[]
+}
+
+export interface HubUsageDay {
+  day: string
+  calls: number
+  /** 0시부터 23시까지 24칸 */
+  hours: number[]
+}
+
+export interface HubUsageGrid {
+  /** 새 날부터. 기록이 없는 날도 0 으로 들어 있다 */
+  days: HubUsageDay[]
+  calls: number
+  skills: number
+  mcp: number
+  /** `agent` 거르개를 빼고 센 에이전트별 호출 수. 많은 것부터 */
+  agents: { agent: string; calls: number }[]
+  /** 가장 오래된 기록의 날. 기록이 하나도 없으면 null */
+  first_day: string | null
+}
+
+export interface HubEventPage {
+  /** 새것부터 */
+  items: HubEvent[]
+  more: boolean
+}
+
+export type HubSetupPart = 'mcp' | 'skill' | 'hook'
+
+export interface HubSetupAgent {
+  agent: AgentProvider
+  installed: boolean
+  usage: SkillHubProvider['usage']
+  /** 기록을 남기려면 hook 이 있어야 하는 에이전트인가 (Cursor) */
+  needs_hook: boolean
+  mcp: Exclude<InstallState, 'differs'>
+  skill: InstallState
+}
+
+/** tting-os 전용 MCP · 스킬을 에이전트마다 넣은 상태 */
+export interface HubSetup {
+  mcp_name: string
+  mcp_url: string
+  skill_name: string
+  agents: HubSetupAgent[]
 }

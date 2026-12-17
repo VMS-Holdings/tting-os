@@ -4,8 +4,10 @@ import { CornerDownLeft, Play, Search, Square, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import { errorText, fixtureMode, inTauri } from '../../api'
 import { hhmm, useT } from '../../i18n'
+import { CodeLine, CopyButton } from '../../parts/code-line'
 import { type CliRun, isDangerous, runCli } from '../../shell/cli'
-import { CodeLine, CopyButton, SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
+import { CLI_SETUP, go } from '../../shell/nav'
+import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 
 const COMMAND_EXAMPLE = 'tting-os health'
 
@@ -195,7 +197,15 @@ export function ToolsPage() {
         </>
       ) : null}
 
-      <SettingsSection title={t('tools.connect_title')} description={t('tools.connect_hint')}>
+      <SettingsSection
+        title={t('tools.connect_title')}
+        description={t('tools.connect_hint')}
+        actions={
+          <Button size="sm" onClick={() => go(CLI_SETUP)} data-testid="tools-setup">
+            {t('skillhub.setup_open')}
+          </Button>
+        }
+      >
         {CONNECT.map((c) => (
           <SettingsRow key={c.id} hint={t(`tools.connect_${c.id}`)} below={<CodeLine text={c.cmd} />} />
         ))}

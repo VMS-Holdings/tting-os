@@ -1,13 +1,16 @@
 // 스킬 화면이 같이 쓰는 작은 부품: 에이전트 · 출처 · 만듦새 배지, 값 한 쌍, 숫자 칸, 30일 막대, 토큰 내역, 목록 틀.
-import { Badge, Button, Dot, ScrollArea, Tooltip, cn, type Tone } from '@tting-os/ui'
+import { Badge, Banner, Button, Dot, ScrollArea, Tooltip, cn, type Tone } from '@tting-os/ui'
 import { ArrowLeft } from 'lucide-react'
 import type * as React from 'react'
-import type { HubDay, HubSkill, HubTokens } from '../../api-types'
+import type { AgentProvider, HubDay, HubSkill, HubTokens } from '../../api-types'
 import { getLang, useT } from '../../i18n'
-import { go } from '../../shell/nav'
+import { AGENT_NAMES } from '../../parts/agents'
+import { CLI_SETUP, go } from '../../shell/nav'
 import { dayLabel, formatCount, formatTokens, splitCode } from './format'
-import { barLevel, chartSummary, type HubTab, hubRoute, type PlaceLabel, type ScoreTone, scoreTone, type Use, usageState } from './model'
+import { asksToRecord, barLevel, chartSummary, type HubTab, hubRoute, type PlaceLabel, type ScoreTone, scoreTone, type Use, usageState } from './model'
 
+/** 탭의 본문 폭 */
+export const FRAME = 'mx-auto flex w-full max-w-page-full flex-col px-screen-x'
 export const DASH = '—'
 export const day = (iso: string): string => dayLabel(iso, getLang())
 export const count = (n: number): string => formatCount(n, getLang())
@@ -70,17 +73,36 @@ export function Pair({ label, children }: { label: React.ReactNode; children: Re
   )
 }
 
-/** 목록 줄의 사용 빈도 칸: 쓴 적 없음 · 30일 동안 안 씀 · 쓰는 중. `reads` 가 거짓이면 그 에이전트의 기록을 읽지 않는다 */
-export function UsageCell({ use, reads }: { use: Use; reads: boolean }) {
+/** 목록 줄의 사용 빈도 칸: 쓴 적 없음 · 30일 동안 안 씀 · 쓰는 중. `reads` 가 거짓이면 그 에이전트의 기록이 없다 */
+export function UsageCell({ use, reads, agents }: { use: Use; reads: boolean; agents: AgentProvider[] }) {
   const t = useT()
   const state = usageState(use, reads)
-  if (state === 'unread') return <p className="text-meta text-ink2">{t('skillhub.usage_unread')}</p>
+  if (state === 'unread') return <p className="text-meta text-ink2">{t(asksToRecord(agents) ? 'skillhub.setup_not_recording' : 'skillhub.usage_unread')}</p>
   if (state === 'never') return <Badge data-use={state}>{t('skillhub.never_used')}</Badge>
   return (
     <div data-use={state} className="flex flex-col gap-0.5">
       {state === 'stale' ? <p className="text-meta text-ink2">{t('skillhub.stale_30d')}</p> : <Pair label={t('skillhub.last_30d')}>{t('skillhub.calls', { n: use.calls_30d })}</Pair>}
       <Pair label={t('skillhub.last_short')}>{use.last_used ? day(use.last_used) : DASH}</Pair>
     </div>
+  )
+}
+
+/** 상세에서 사용 기록이 없는 까닭. 켜면 남는 에이전트는 켜는 곳을 연다 */
+export function UnreadBanner({ agent }: { agent: AgentProvider }) {
+  const t = useT()
+  const provider = AGENT_NAMES[agent]
+  if (!asksToRecord([agent])) return <Banner tone="info">{t('skillhub.usage_unread_hint', { provider })}</Banner>
+  return (
+    <Banner
+      tone="info"
+      actions={
+        <Button size="sm" onClick={() => go(CLI_SETUP)}>
+          {t('skillhub.setup_open')}
+        </Button>
+      }
+    >
+      {t('skillhub.usage_off_hint', { provider })}
+    </Banner>
   )
 }
 

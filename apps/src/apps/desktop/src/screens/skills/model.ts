@@ -1,11 +1,13 @@
-// 스킬 화면의 순수 계산: 같은 폴더 합치기 · 디렉토리 묶음 · 안 쓴 순 · 거르기 · 만듦새 등급 · 막대 높이 (화면 · 시험이 같이 쓴다)
-import type { AgentProvider, HubCheck, HubCheckId, HubDay, HubLibrarySkill, HubMcp, HubOverview, HubSkill, HubUsage, InstallState, McpScope, SkillHubProvider, SkillSource } from '../../api-types'
+// 스킬 화면의 순수 계산: 같은 폴더 합치기 · 디렉토리 묶음 · 안 쓴 순 · 거르기 · 만듦새 등급 · 막대 높이 · 날짜 × 시간 표 (화면 · 시험이 같이 쓴다)
+import type { AgentProvider, HubCheck, HubCheckId, HubDay, HubEventFilter, HubKind, HubLibrarySkill, HubMcp, HubOverview, HubSkill, HubUsage, HubUsageDay, HubUsageGrid, InstallState, McpScope, SkillHubProvider, SkillSource } from '../../api-types'
 import type { MsgKey } from '../../i18n'
-import { AGENTS, inAgentOrder, ownsPath } from '../../parts/agents'
+import { AGENTS, inAgentOrder, isAgent, ownsPath } from '../../parts/agents'
 import type { Route } from '../../shell/nav'
 
-export type HubTab = 'skills' | 'mcp' | 'library'
-export const TABS: readonly HubTab[] = ['skills', 'mcp', 'library']
+export type HubTab = 'skills' | 'mcp' | 'usage' | 'library'
+/** 스킬 · 서버의 목록이 있는 탭 */
+export type ListTab = Exclude<HubTab, 'usage'>
+export const TABS: readonly HubTab[] = ['skills', 'mcp', 'usage', 'library']
 export const tabOf = (s: string | undefined): HubTab => TABS.find((t) => t === s) ?? 'skills'
 
 /** 탭은 `route.tab`, 연 스킬 · 서버는 `route.key` */
@@ -28,8 +30,19 @@ export function providerMap(list: SkillHubProvider[] | undefined): ProviderMap {
   return out
 }
 
+const ONLY_WHEN_HERE: ReadonlySet<AgentProvider> = new Set(['gemini', 'cursor'])
+/** 거르개 칩 · 보관함 칸에 놓는 에이전트: Gemini CLI · Cursor 는 이 컴퓨터에 있을 때만 */
+export const shownAgents = (providers: ProviderMap): AgentProvider[] => AGENTS.filter((a) => providers[a].installed || !ONLY_WHEN_HERE.has(a))
+
+/** 사람이 켜야 사용 기록을 남기는 에이전트 */
+const ASKS_TO_RECORD: ReadonlySet<AgentProvider> = new Set(['cursor'])
+export const asksToRecord = (agents: AgentProvider[]): boolean => agents.some((a) => ASKS_TO_RECORD.has(a))
+
 /** 누적 호출: 에이전트가 스스로 센 수와 기록에서 센 수 중 큰 쪽 */
 export const totalCalls = (u: HubUsage): number => Math.max(u.calls, u.lifetime_calls ?? 0)
+
+/** 사용 빈도를 말할 수 있는가: 기록을 남기는 중이거나, 껐어도 전에 남긴 것이 있다 */
+export const readsOf = (row: { provider: AgentProvider; usage: HubUsage }, providers: ProviderMap): boolean => providers[row.provider].usage !== 'none' || totalCalls(row.usage) > 0
 
 export interface Use {
   calls_30d: number
@@ -74,7 +87,7 @@ function lineOf(rows: HubSkill[], providers: ProviderMap): SkillLine {
     agents: inAgentOrder(sorted.map((r) => r.provider)),
     use: sumUse(sorted.map((r) => useOf(r.usage))),
     tokens: counted.length ? counted.reduce((n, r) => n + r.usage.tokens, 0) : null,
-    reads: sorted.some((r) => providers[r.provider].usage !== 'none'),
+    reads: sorted.some((r) => readsOf(r, providers)),
     enabled: sorted.some((r) => r.enabled),
   }
 }
@@ -244,8 +257,8 @@ export function filterLibrary(library: HubLibrarySkill[], f: HubFilter): HubLibr
     .sort((a, b) => at(b.saved_at) - at(a.saved_at) || byName(a.name, b.name))
 }
 
-export function agentCounts(tab: HubTab, lines: SkillLine[], o: Pick<HubOverview, 'mcp' | 'library'>): Record<AgentProvider, number> {
-  const hit: Record<HubTab, (a: AgentProvider) => number> = {
+export function agentCounts(tab: ListTab, lines: SkillLine[], o: Pick<HubOverview, 'mcp' | 'library'>): Record<AgentProvider, number> {
+  const hit: Record<ListTab, (a: AgentProvider) => number> = {
     skills: (a) => lines.filter((l) => l.agents.includes(a)).length,
     mcp: (a) => o.mcp.filter((m) => m.provider === a).length,
     library: (a) => o.library.filter((l) => isInstalled(l.installs[a])).length,
@@ -258,7 +271,7 @@ export const hasUsage = (o: Pick<HubOverview, 'skills' | 'mcp'>): boolean => [..
 
 export type PlaceLabel = { key: MsgKey; name?: string }
 
-/** 직접 넣은 스킬의 `origin`: `.agents` 는 Antigravity · Codex · Grok 이 함께 읽는 폴더, `.claude` 는 Grok 이 읽는 Claude 의 스킬 */
+/** 직접 넣은 스킬의 `origin`: `.agents` 는 Claude 를 뺀 에이전트가 함께 읽는 폴더, `.claude` 는 Grok 이 읽는 Claude 의 스킬 */
 const USER_ORIGINS: Record<string, MsgKey> = { '.agents': 'skillhub.source_shared', '.claude': 'skillhub.source_claude_compat' }
 
 export function sourceLabel(source: SkillSource, origin: string | null): PlaceLabel {
@@ -284,4 +297,78 @@ export function chartSummary(days: HubDay[]): { total: number; peak: HubDay | nu
     if (d.calls > (peak?.calls ?? 0)) peak = d
   }
   return { total, peak }
+}
+
+export const USAGE_PERIODS = [7, 30] as const
+export type UsagePeriod = (typeof USAGE_PERIODS)[number]
+
+export interface UsageFilter {
+  q: string
+  /** 앱이 모르는 AI 의 이름일 수도 있다 */
+  agent: string | null
+  kind: HubKind | null
+  days: UsagePeriod
+}
+export const NO_USAGE_FILTER: UsageFilter = { q: '', agent: null, kind: null, days: 7 }
+export const isUsageFiltered = (f: UsageFilter): boolean => !!f.q.trim() || f.agent !== null || f.kind !== null
+
+export const eventFilter = (f: UsageFilter): HubEventFilter => ({ ...(f.q.trim() ? { q: f.q.trim() } : {}), ...(f.agent === null ? {} : { agent: f.agent }), ...(f.kind === null ? {} : { kind: f.kind }) })
+
+/** 표에서 고른 때. `hour` 가 null 이면 그날 전체 */
+export interface Slot {
+  day: string
+  hour: number | null
+}
+export const slotId = (s: Slot): string => (s.hour === null ? s.day : `${s.day}T${s.hour}`)
+
+export function slotCalls(days: HubUsageDay[], s: Slot): number {
+  const d = days.find((x) => x.day === s.day)
+  return !d ? 0 : s.hour === null ? d.calls : (d.hours[s.hour] ?? 0)
+}
+
+/** 처음 고른 때: 기록이 있는 가장 새 날, 하나도 없으면 오늘 */
+export function firstSlot(days: HubUsageDay[]): Slot | null {
+  const d = days.find((x) => x.calls > 0) ?? days[0]
+  return d ? { day: d.day, hour: null } : null
+}
+
+/** 고른 날이 표에 남아 있으면 그대로 (기간을 줄이면 빠질 수 있다) */
+export const keptSlot = (days: HubUsageDay[], s: Slot | null): Slot | null => (s && days.some((d) => d.day === s.day) ? s : null)
+
+const LAST_HOUR = 23
+
+/** 표에서 키로 옮겨 갈 때. 날짜 칸은 0시의 왼쪽이다 */
+export function stepSlot(days: HubUsageDay[], from: Slot, key: string): Slot | null {
+  const row = days.findIndex((d) => d.day === from.day)
+  const at = (r: number, hour: number | null): Slot | null => (days[r] ? { day: days[r].day, hour } : null)
+  switch (key) {
+    case 'ArrowUp':
+      return at(row - 1, from.hour)
+    case 'ArrowDown':
+      return at(row + 1, from.hour)
+    case 'ArrowLeft':
+      return from.hour === null ? null : at(row, from.hour === 0 ? null : from.hour - 1)
+    case 'ArrowRight':
+      return from.hour === LAST_HOUR ? null : at(row, from.hour === null ? 0 : from.hour + 1)
+    case 'Home':
+      return at(row, null)
+    case 'End':
+      return at(row, LAST_HOUR)
+    default:
+      return null
+  }
+}
+
+const HEAT_STEPS = 4
+/** 적게 쓴 표에서 한 번 쓴 칸이 끝 단계로 보이지 않게, 가장 많은 시간을 적어도 이만큼으로 본다 */
+const HEAT_PEAK_MIN = 16
+/** 칸의 진하기 (0 = 없음). 한 시간에 몰린 날이 있어도 나머지가 한 단계로 뭉치지 않게 제곱근으로 나눈다 */
+export const heatLevel = (calls: number, peak: number): number => (calls <= 0 ? 0 : Math.min(HEAT_STEPS, Math.ceil(Math.sqrt(calls / Math.max(peak, HEAT_PEAK_MIN)) * HEAT_STEPS)))
+export const heatPeak = (days: HubUsageDay[]): number => Math.max(0, ...days.flatMap((d) => d.hours))
+
+/** 사용 기록의 에이전트 칩: 아는 에이전트는 늘 같은 자리에, 다른 AI 는 그 뒤에. 고른 에이전트는 0 이 되어도 남는다 */
+export function usageAgents(counted: HubUsageGrid['agents'], picked: string | null): HubUsageGrid['agents'] {
+  const list = picked !== null && !counted.some((c) => c.agent === picked) ? [...counted, { agent: picked, calls: 0 }] : counted
+  const known = AGENTS.flatMap((a) => list.filter((c) => c.agent === a))
+  return [...known, ...list.filter((c) => !isAgent(c.agent))]
 }

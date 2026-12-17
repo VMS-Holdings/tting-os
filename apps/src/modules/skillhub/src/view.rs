@@ -11,7 +11,7 @@ use crate::folder::Info;
 use crate::inventory::leaf;
 use crate::library::{Entry, InstallState, Origin};
 use crate::lint::Check;
-use crate::providers::{Found, Homes, McpEntry, Provider, Scope, Source, Transport};
+use crate::providers::{Found, Homes, McpEntry, Provider, Recording, Scope, Source, Transport};
 use crate::review::Review;
 use crate::usage::{Kind, Tokens, Total};
 
@@ -29,7 +29,7 @@ pub struct ProviderOut {
     pub id: Provider,
     pub installed: bool,
     pub skills_dir: Option<String>,
-    pub usage: &'static str,
+    pub usage: Recording,
     pub token_usage: bool,
 }
 
@@ -375,7 +375,9 @@ pub(crate) fn skills(
         });
         rows[i].usage.add(t);
         rows[i].split.add(&t.tokens);
-        rows[i].usage_names.push(t.name.clone());
+        if !rows[i].usage_names.contains(&t.name) {
+            rows[i].usage_names.push(t.name.clone());
+        }
     }
     for (id, (count, last)) in lifetime {
         let i = skill_index(&rows, Provider::Claude, id).unwrap_or_else(|| {

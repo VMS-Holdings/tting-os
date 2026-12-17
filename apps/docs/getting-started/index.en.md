@@ -133,10 +133,12 @@ In **Settings → Connections → Task MCP**, turn on the accounts to use for ta
 
 ## Skills
 
-**Skills**, under Plugins in the side navigation, shows the skills and MCP servers of your coding agents (Claude, Antigravity, Codex, Grok) and how often each is used.
+**Skills**, under Plugins in the side navigation, shows the skills and MCP servers of your coding agents (Claude, Antigravity, Codex, Grok, Gemini CLI, Cursor) and how often each is used.
 
 - **Skills** are grouped by the folder they are in, least used first, so the ones nobody calls are at the top. A folder that several agents read carries the mark of each agent. Open a skill to see its use by day, its tokens, a quality check and, when you press **Review**, a model's review.
 - **MCP** lists the servers, least used first, with their most used tools.
+- **Usage records** gains one line every time a skill or an MCP server is used, in any CLI. There is nothing to turn on, and uses from before you installed the app are filled in where the agent still has them. In the table of days and hours, press a cell to see what was used in that hour, or a date to see the whole day. Only names and times are kept, never the conversation.
+- **Install in CLIs** turns the tting-os MCP and skill on or off for each agent. With them on, you can ask that CLI "which skills did I use yesterday?" or work with your tting-os tasks. An AI that is not in the list records its own usage once you add the address in this window as an MCP server.
 - **Library** keeps the skills you chose with **Save to library**. Turn a switch on to add a skill to an agent and off to take it out. A folder that is taken out is not deleted: it is moved to `~/.tting/skill-library/.removed`.
 
 ## Where the settings are

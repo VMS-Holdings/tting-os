@@ -43,5 +43,14 @@ export function dayLabel(iso: string, lang: string, now = new Date()): string {
   return d.toLocaleDateString(lang, thisYear ? { month: 'numeric', day: 'numeric' } : { year: 'numeric', month: 'numeric', day: 'numeric' })
 }
 
+const two = (n: number): string => String(n).padStart(2, '0')
+
+/** 표와 제목이 쓰는 날짜 조각: 두 자리 월 · 일, 짧은 요일, 긴 날짜(`12월 17일`, 다른 해면 연도까지) */
+export function dayParts(iso: string, lang: string, now = new Date()): { month: string; day: string; weekday: string; date: string } {
+  const d = toDate(iso)
+  const year = d.getFullYear() === now.getFullYear() ? undefined : 'numeric'
+  return { month: two(d.getMonth() + 1), day: two(d.getDate()), weekday: d.toLocaleDateString(lang, { weekday: 'short' }), date: d.toLocaleDateString(lang, { year, month: 'long', day: 'numeric' }) }
+}
+
 /** 백틱으로 싼 말을 가른다. 홀수 번째가 코드다 */
 export const splitCode = (text: string): string[] => text.split(/`([^`\n]+)`/)

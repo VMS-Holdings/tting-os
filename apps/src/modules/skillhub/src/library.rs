@@ -239,7 +239,19 @@ pub(crate) fn install(
     replace: bool,
 ) -> AppResult<()> {
     let entry = get(library, name)?;
-    let hash = content_hash(&entry.dir)?;
+    put(library, &entry.dir, name, provider, roots, replace)
+}
+
+/// `source` 를 에이전트의 사용자 스킬 폴더(첫째)에 `name` 으로 복사한다. 밀려난 것은 보관함의 `.removed` 로 간다.
+pub(crate) fn put(
+    library: &Path,
+    source: &Path,
+    name: &str,
+    provider: Provider,
+    roots: &[UserRoot],
+    replace: bool,
+) -> AppResult<()> {
+    let hash = content_hash(source)?;
     let write_root = roots
         .first()
         .ok_or_else(|| AppError::unavailable(format!("{} has no skills folder", provider.id())))?;
@@ -253,7 +265,7 @@ pub(crate) fn install(
         retire(library, provider.id(), name, &existing)?;
     }
     let dest = child(&write_root.dir, name)?;
-    place(&entry.dir, &dest, &hash)
+    place(source, &dest, &hash)
 }
 
 /// 에이전트 폴더의 스킬을 `.removed` 로 옮긴다. 보관함에 같은 이름이 있어야 한다.
@@ -270,6 +282,15 @@ pub(crate) fn uninstall(
             provider.id()
         )));
     }
+    take_out(library, name, provider, roots)
+}
+
+pub(crate) fn take_out(
+    library: &Path,
+    name: &str,
+    provider: Provider,
+    roots: &[UserRoot],
+) -> AppResult<()> {
     let root = roots
         .iter()
         .find(|r| present(&r.dir.join(name)))

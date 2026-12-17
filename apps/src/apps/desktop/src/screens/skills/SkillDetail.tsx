@@ -1,20 +1,20 @@
-// 스킬 상세: 머리 · 숫자 칸 · 에이전트별 사용 · 30일 막대 · 토큰 내역 · 만듦새 · 모델 평가 · 구성 파일 · SKILL.md. 보관한 스킬(`library:<name>`)은 사용 기록 대신 에이전트별 스위치를 보인다.
-import { Badge, Banner, Button, ErrorLine, IconButton, KeyValue, Section, SkeletonList } from '@tting-os/ui'
+// 스킬 상세: 머리 · 숫자 칸 · 에이전트별 사용 · 30일 막대 · 시간별 표 · 토큰 내역 · 만듦새 · 모델 평가 · 구성 파일 · SKILL.md. 보관한 스킬(`library:<name>`)은 사용 기록 대신 에이전트별 스위치를 보인다.
+import { Badge, Button, ErrorLine, IconButton, KeyValue, Section, SkeletonList } from '@tting-os/ui'
 import { Bookmark, ChevronDown, ChevronRight, Copy, FolderOpen } from 'lucide-react'
 import * as React from 'react'
 import type { HubLibrarySkill, HubSkill, HubSkillDetail } from '../../api-types'
 import { useT } from '../../i18n'
 import { AgentMark, AgentMarks } from '../../parts/agent-mark'
-import { AGENT_NAMES, AGENTS } from '../../parts/agents'
 import { copyText } from '../../shell/clipboard'
 import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
 import type { HubActions, HubReviews } from './actions'
 import { approxTokens, formatBytes, formatTokens } from './format'
 import { InstallCell } from './LibraryRows'
-import { folderName, type HubTab, hubRoute, libraryName, type ProviderMap, type SkillLine, sourceLabel, useOf } from './model'
-import { DASH, day, DayBars, DetailFrame, HubRow, HubRowControls, ListBox, Pair, PlaceBadge, SavedBadge, spentText, StatTile, StatTiles, TokenSplit, UsageCell } from './parts'
+import { folderName, type HubTab, hubRoute, libraryName, type ProviderMap, readsOf, shownAgents, type SkillLine, sourceLabel, useOf } from './model'
+import { DASH, day, DayBars, DetailFrame, HubRow, HubRowControls, ListBox, Pair, PlaceBadge, SavedBadge, spentText, StatTile, StatTiles, TokenSplit, UnreadBanner, UsageCell } from './parts'
 import { QualitySection, ReviewSection } from './Review'
+import { HourSection } from './UsageGrid'
 
 const SKILL_FILE = 'SKILL.md'
 
@@ -51,14 +51,14 @@ export function SkillDetail(p: Props) {
 /** 빼도 되는 줄: 사용자 폴더에 있고 보관함에 같은 내용이 있다 */
 const canTakeOut = (r: HubSkill): r is HubSkill & { path: string } => r.removable && r.saved === 'same' && !!r.path
 
-function Loaded({ d, inLibrary, skillKey, tab, line, saved, providers, actions, reviews }: Props & { d: HubSkillDetail; inLibrary: boolean }) {
+function Loaded({ d, inLibrary, skillKey, tab, line, saved, providers, active, actions, reviews }: Props & { d: HubSkillDetail; inLibrary: boolean }) {
   const t = useT()
   const s = d.skill
   const agent = providers[s.provider]
   const rows = line?.rows ?? [s]
   const counted = rows.filter((r) => providers[r.provider].token_usage)
   const use = line?.use ?? useOf(s.usage)
-  const reads = line?.reads ?? agent.usage !== 'none'
+  const reads = line?.reads ?? readsOf(s, providers)
   const load = s.load_tokens.description + s.load_tokens.body
   const takeOut = (r: HubSkill & { path: string }) => actions.uninstall(folderName(r.path), r.provider, () => go(hubRoute(tab)))
   const loadParts = t('skillhub.stat_load_parts', { description: formatTokens(s.load_tokens.description), body: formatTokens(s.load_tokens.body) })
@@ -75,7 +75,7 @@ function Loaded({ d, inLibrary, skillKey, tab, line, saved, providers, actions, 
               {r.enabled ? null : <Badge>{t('skillhub.off')}</Badge>}
             </div>
             <div className="w-36 shrink-0">
-              <UsageCell use={useOf(r.usage)} reads={providers[r.provider].usage !== 'none'} />
+              <UsageCell use={useOf(r.usage)} reads={readsOf(r, providers)} agents={[r.provider]} />
             </div>
             <div className="w-36 shrink-0">
               <Pair label={t('skillhub.spent_short')}>{spentText(providers[r.provider].token_usage ? r.usage.tokens : null)}</Pair>
@@ -142,7 +142,7 @@ function Loaded({ d, inLibrary, skillKey, tab, line, saved, providers, actions, 
       {inLibrary && saved ? (
         <Section title={t('skillhub.installs_title')}>
           <div data-testid="library-installs" className="flex flex-wrap gap-x-2 gap-y-3 rounded-lg border border-line bg-panel px-2 py-3">
-            {AGENTS.map((a) => (
+            {shownAgents(providers).map((a) => (
               <div key={a} className="flex flex-col items-center gap-1.5">
                 <AgentMark agent={a} size="plain" className="text-meta text-ink2" />
                 <InstallCell name={saved.name} agent={a} state={saved.installs[a]} here={providers[a].installed} actions={actions} />
@@ -152,7 +152,7 @@ function Loaded({ d, inLibrary, skillKey, tab, line, saved, providers, actions, 
           <p className="mt-2 text-meta text-ink2">{t('skillhub.installs_hint')}</p>
         </Section>
       ) : null}
-      {inLibrary || reads ? null : <Banner tone="info">{t('skillhub.usage_unread_hint', { provider: AGENT_NAMES[s.provider] })}</Banner>}
+      {inLibrary || reads ? null : <UnreadBanner agent={s.provider} />}
       {plain ? null : (
         <StatTiles>
           <StatTile label={t('skillhub.stat_30d')} value={t('skillhub.calls', { n: use.calls_30d })} />
@@ -172,6 +172,7 @@ function Loaded({ d, inLibrary, skillKey, tab, line, saved, providers, actions, 
           <Section title={t('skillhub.chart_title')} actions={rows.length > 1 ? <AgentMark agent={s.provider} /> : null}>
             <DayBars days={d.days} tokens={agent.token_usage} />
           </Section>
+          <HourSection keys={rows.map((r) => r.key)} active={active} />
           {agent.token_usage ? (
             <Section title={t('skillhub.tokens_title')} actions={rows.length > 1 ? <AgentMark agent={s.provider} /> : null}>
               <TokenSplit tokens={d.tokens} />

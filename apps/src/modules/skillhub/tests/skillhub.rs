@@ -9,6 +9,8 @@ use tokio::sync::Notify;
 use tokio::sync::broadcast::Receiver;
 use tting_os_base::AppResult;
 use tting_os_base::chat_models::Engine;
+use tting_os_base::time::local;
+use tting_os_mcp::{ToolCtx, ToolRegistry};
 use tting_os_model::{JsonModel, ModelCall, ModelOutput};
 use tting_os_server_kit::{Rpc, ServerEvent, as_screen};
 use tting_os_skillhub::{Homes, Outside, hub_with};
@@ -379,6 +381,7 @@ impl Rig {
                 seen.lock().unwrap().push(p.to_path_buf());
                 Ok(())
             }),
+            cli: home.path().join("app/tting-os"),
         };
         hub_with(&t.ctx, out);
         Self {
@@ -487,7 +490,7 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
             .iter()
             .map(|p| p["id"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["claude", "agy", "codex", "grok"]
+        ["claude", "agy", "codex", "grok", "gemini", "cursor"]
     );
     assert_eq!(
         providers[0],
@@ -890,7 +893,7 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
     for (method, key, code) in [
         ("skill", "claude:nope", "not_found"),
         ("skill", "nope", "invalid"),
-        ("skill", "gemini:x", "invalid"),
+        ("skill", "other:x", "invalid"),
         ("skill", "library:../x", "invalid"),
         ("skill", "library:nope", "not_found"),
         ("mcp", "claude:nope", "not_found"),
@@ -944,7 +947,7 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
     );
     assert_eq!(
         saved["installs"],
-        json!({"claude": "installed", "agy": "absent", "codex": "absent", "grok": "unavailable"})
+        json!({"claude": "installed", "agy": "absent", "codex": "absent", "grok": "unavailable", "gemini": "unavailable", "cursor": "unavailable"})
     );
     assert!(rig.library().join("notes/.tting-skill.json").is_file());
     assert!(!rig.library().join("notes/.DS_Store").exists());
@@ -1014,7 +1017,7 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
         .await;
     assert_eq!(
         placed["installs"],
-        json!({"claude": "installed", "agy": "installed", "codex": "installed", "grok": "unavailable"}),
+        json!({"claude": "installed", "agy": "installed", "codex": "installed", "grok": "unavailable", "gemini": "unavailable", "cursor": "unavailable"}),
         "the shared folder is read by Antigravity too"
     );
     let target = rig.home.path().join(".agents/skills/notes");
@@ -1049,7 +1052,7 @@ async fn reads_every_agent_and_moves_skills_through_the_library() {
         "invalid"
     );
     assert_eq!(
-        rig.call("install", json!({"name": "notes", "provider": "gemini"}))
+        rig.call("install", json!({"name": "notes", "provider": "other"}))
             .await
             .unwrap_err()
             .code(),
@@ -1327,6 +1330,390 @@ async fn grok_reads_its_own_shared_and_claude_folders() {
     assert_eq!(
         keys(&o["skills"], "grok"),
         ["grok:demo-grok", "grok:demo-shared", "grok:shared-one"]
+    );
+}
+
+fn today() -> String {
+    local(Utc::now()).format("%Y-%m-%d").to_string()
+}
+
+#[tokio::test]
+async fn usage_is_kept_one_by_one_and_filtered() {
+    let home = Home {
+        dir: tempfile::tempdir().unwrap(),
+    }
+    .with_claude()
+    .with_shared()
+    .with_antigravity();
+    let chats = home.path().join(".gemini/tmp/web/chats");
+    write(
+        &chats.join("session-1.jsonl"),
+        include_str!("fixtures/gemini-session.jsonl"),
+    );
+    let mut rig = Rig::new(home).await;
+    rig.overview().await;
+
+    // 2026-12-17 은 Gemini 표본의 날이라 시험을 돌리는 날에 따라 범위 밖일 수 있다.
+    let mine = json!({"days": 7, "agent": "claude"});
+    let grid = rig.ok("usage", mine).await;
+    no_secrets("usage", &grid);
+    assert_eq!(grid["days"].as_array().unwrap().len(), 7);
+    assert_eq!(
+        (&grid["calls"], &grid["skills"], &grid["mcp"]),
+        (&json!(5), &json!(3), &json!(2))
+    );
+    let sum = |v: &Value| -> i64 { v.as_array().unwrap().iter().filter_map(Value::as_i64).sum() };
+    for d in grid["days"].as_array().unwrap() {
+        assert_eq!(d["hours"].as_array().unwrap().len(), 24);
+        assert_eq!(sum(&d["hours"]), d["calls"].as_i64().unwrap());
+    }
+    let agents: Vec<&str> = grid["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["agent"].as_str().unwrap())
+        .collect();
+    assert!(agents.contains(&"claude") && agents.contains(&"agy"));
+    assert!(grid["first_day"].is_string());
+
+    let at = local(Utc::now() - Duration::minutes(60));
+    let day = at.format("%Y-%m-%d").to_string();
+    let page = rig
+        .ok(
+            "events",
+            json!({"day": day, "agent": "claude", "kind": "mcp"}),
+        )
+        .await;
+    no_secrets("events", &page);
+    assert_eq!(page["more"], false);
+    let items = page["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    let linear = items.iter().find(|i| i["tool"] == "list_issues").unwrap();
+    assert_eq!(
+        (&linear["name"], &linear["key"], &linear["kind"]),
+        (
+            &json!("claude.ai Linear"),
+            &json!("claude:claude_ai_Linear"),
+            &json!("mcp")
+        )
+    );
+    let hour = at.format("%H").to_string().parse::<u32>().unwrap();
+    let here = json!({"day": day, "hour": hour, "agent": "claude", "limit": 2});
+    let page = rig.ok("events", here).await;
+    assert_eq!(
+        (page["items"].as_array().unwrap().len(), &page["more"]),
+        (2, &json!(true))
+    );
+    let other = json!({"day": day, "hour": (hour + 12) % 24, "agent": "claude"});
+    assert_eq!(rig.ok("events", other).await["items"], json!([]));
+    let found = json!({"day": day, "q": "AI LINEAR"});
+    assert_eq!(
+        rig.ok("events", found).await["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1,
+        "the shown name is searched too"
+    );
+    let one = json!({"days": 7, "keys": ["claude:notes", "claude:local-tools"]});
+    assert_eq!(rig.ok("usage", one).await["calls"], 2);
+    let none = json!({"days": 7, "keys": ["claude:deploy"]});
+    assert_eq!(rig.ok("usage", none).await["calls"], 0);
+    let bad = json!({"day": day, "hour": 24});
+    assert_eq!(rig.call("events", bad).await.unwrap_err().code(), "invalid");
+
+    let o = rig.overview().await;
+    let probe = row(&o["mcp"], "gemini:my_probe_two");
+    assert_eq!(
+        (&probe["display"], &probe["usage"]["calls"]),
+        (&json!("my_probe two"), &json!(2))
+    );
+    assert_eq!(row(&o["skills"], "gemini:demo-notes")["usage"]["calls"], 1);
+}
+
+mod setup {
+    use super::*;
+
+    /// 진짜 CLI 처럼 홈의 설정 파일을 고치는 가짜. 부른 인자를 `calls.log` 에 남긴다.
+    fn fake_cli(home: &Path, name: &str, body: &str) {
+        let path = home.join(".local/bin").join(name);
+        write(
+            &path,
+            &format!("#!/bin/sh\necho \"{name} $*\" >> \"$HOME/calls.log\"\n{body}\n"),
+        );
+        tting_os_platform::set_executable(&path).unwrap();
+    }
+
+    fn agent<'a>(v: &'a Value, id: &str) -> &'a Value {
+        v["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["agent"] == id)
+            .unwrap()
+    }
+
+    fn read(path: &Path) -> Value {
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn puts_the_mcp_and_the_skill_into_each_agent() {
+        if !tting_os_platform::runs_shebang_scripts() {
+            return;
+        }
+        let home = Home {
+            dir: tempfile::tempdir().unwrap(),
+        }
+        .with_claude()
+        .with_codex();
+        let at = home.path().to_path_buf();
+        fake_cli(
+            &at,
+            "codex",
+            r#"if [ "$2" = add ]; then printf '[mcp_servers.%s]\nurl = "%s"\n' "$3" "$5" > "$HOME/.codex/config.toml"; else : > "$HOME/.codex/config.toml"; fi"#,
+        );
+        fake_cli(
+            &at,
+            "claude",
+            "echo 'Error: password: SECRET-CLI' >&2; exit 1",
+        );
+        let rig = Rig::new(home).await;
+
+        let s = rig.ok("setup", json!({})).await;
+        assert_eq!(
+            (&s["mcp_name"], &s["skill_name"]),
+            (&json!("tting-os-connect"), &json!("tting-os"))
+        );
+        assert!(s["mcp_url"].as_str().unwrap().ends_with("/mcp/connect"));
+        assert_eq!(
+            *agent(&s, "codex"),
+            json!({"agent": "codex", "installed": true, "usage": "logs", "needs_hook": false, "mcp": "absent", "skill": "absent"})
+        );
+        assert_eq!(
+            *agent(&s, "cursor"),
+            json!({"agent": "cursor", "installed": false, "usage": "none", "needs_hook": true, "mcp": "unavailable", "skill": "unavailable"})
+        );
+
+        let set =
+            |agent: &str, part: &str, on: bool| json!({"agent": agent, "part": part, "on": on});
+        let s = rig.ok("setup_set", set("codex", "mcp", true)).await;
+        assert_eq!(agent(&s, "codex")["mcp"], "installed");
+        rig.ok("setup_set", set("codex", "mcp", true)).await;
+        let s = rig.ok("setup_set", set("codex", "mcp", false)).await;
+        assert_eq!(agent(&s, "codex")["mcp"], "absent");
+        let calls = std::fs::read_to_string(at.join("calls.log")).unwrap();
+        let calls: Vec<&str> = calls.lines().collect();
+        assert_eq!(calls.len(), 2, "already on is left alone: {calls:?}");
+        assert!(calls[0].starts_with("codex mcp add tting-os-connect --url http://127.0.0.1:"));
+        assert_eq!(calls[1], "codex mcp remove tting-os-connect");
+
+        let e = rig
+            .call("setup_set", set("claude", "mcp", true))
+            .await
+            .unwrap_err();
+        assert_eq!(e.key(), Some("server.error.skillhub_setup_failed"));
+        assert!(!e.vars()["reason"].as_str().unwrap().contains("SECRET"));
+
+        let s = rig.ok("setup_set", set("claude", "skill", true)).await;
+        assert_eq!(agent(&s, "claude")["skill"], "installed");
+        let file = at.join(".claude/skills/tting-os/SKILL.md");
+        assert!(
+            std::fs::read_to_string(&file)
+                .unwrap()
+                .contains("get_usage")
+        );
+        std::fs::write(&file, "---\nname: tting-os\n---\nold").unwrap();
+        let s = rig.ok("setup", json!({})).await;
+        assert_eq!(agent(&s, "claude")["skill"], "differs");
+        let s = rig.ok("setup_set", set("claude", "skill", true)).await;
+        assert_eq!(agent(&s, "claude")["skill"], "installed");
+        assert_eq!(rig.removed("claude"), 1, "the old copy is kept aside");
+        let s = rig.ok("setup_set", set("codex", "skill", true)).await;
+        assert!(at.join(".codex/skills/tting-os/SKILL.md").is_file());
+        assert!(!at.join(".agents/skills/tting-os").exists());
+        let on = |id: &str| agent(&s, id)["skill"].clone();
+        assert_eq!(
+            (on("claude"), on("codex")),
+            (json!("installed"), json!("installed"))
+        );
+        for _ in 0..2 {
+            let s = rig.ok("setup_set", set("claude", "skill", false)).await;
+            assert_eq!(agent(&s, "claude")["skill"], "absent");
+            assert_eq!(agent(&s, "codex")["skill"], "installed");
+        }
+
+        for (args, code) in [
+            (set("codex", "hook", true), "invalid"),
+            (set("cursor", "skill", true), "unavailable"),
+        ] {
+            assert_eq!(rig.call("setup_set", args).await.unwrap_err().code(), code);
+        }
+        let from_outside = rig
+            .rpc
+            .call("skillhub.setup_set", set("codex", "mcp", true))
+            .await;
+        assert_eq!(from_outside.unwrap_err().code(), "forbidden");
+    }
+
+    #[tokio::test]
+    async fn cursor_gets_its_hook_by_itself_and_keeps_other_hooks() {
+        if !tting_os_platform::runs_shebang_scripts() {
+            return;
+        }
+        let home = Home {
+            dir: tempfile::tempdir().unwrap(),
+        };
+        let at = home.path().to_path_buf();
+        let hooks = at.join(".cursor/hooks.json");
+        let theirs = json!({"command": "/opt/other.sh"});
+        write(
+            &hooks,
+            &json!({"version": 1, "hooks": {"stop": [theirs], "postToolUse": [theirs]}})
+                .to_string(),
+        );
+        write(
+            &at.join(".cursor/mcp.json"),
+            r#"{"mcpServers": {"z": {"url": "https://z.example.com"}, "a": {"command": "a"}}}"#,
+        );
+        write(&at.join("app/tting-os"), "");
+        let before = std::fs::read_to_string(&hooks).unwrap();
+        let at_home = |dir: &Path| Outside {
+            homes: Homes::at(dir),
+            model: Arc::new(FakeModel::default()),
+            reveal: Arc::new(|_: &Path| Ok(())),
+            cli: dir.join("app/tting-os"),
+        };
+        let without = TestCtx::sqlite("language: ko\n").await;
+        hub_with(&without.ctx, at_home(&at));
+        tting_os_skillhub::spawn_loops(without.ctx.clone());
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert_eq!(
+            std::fs::read_to_string(&hooks).unwrap(),
+            before,
+            "only other apps' settings are there, Cursor itself is not"
+        );
+
+        std::fs::create_dir_all(at.join(".cursor/extensions")).unwrap();
+        let mut rig = Rig::new(home).await;
+        tting_os_skillhub::spawn_loops(rig.t.ctx.clone());
+        changed(&mut rig.events).await;
+        let set = |part: &str, on: bool| json!({"agent": "cursor", "part": part, "on": on});
+        let s = rig.ok("setup", json!({})).await;
+        assert_eq!(agent(&s, "cursor")["usage"], "hook", "without being asked");
+        let v = read(&hooks);
+        assert_eq!(v["hooks"]["stop"], json!([theirs]));
+        assert_eq!(v["hooks"]["postToolUse"][0], theirs);
+        let ours = &v["hooks"]["postToolUse"][1];
+        assert_eq!(ours["matcher"], "^Read$");
+        let command = ours["command"].as_str().unwrap();
+        assert!(command.ends_with("/app/tting-os' usage-hook cursor"));
+        assert_eq!(v["hooks"]["afterMCPExecution"].as_array().unwrap().len(), 1);
+
+        let s = rig.ok("setup_set", set("hook", false)).await;
+        assert_eq!(agent(&s, "cursor")["usage"], "none");
+        assert_eq!(
+            read(&hooks),
+            serde_json::from_str::<Value>(&before).unwrap()
+        );
+
+        rig.ok("setup_set", set("mcp", true)).await;
+        let servers = read(&at.join(".cursor/mcp.json"))["mcpServers"].clone();
+        let names: Vec<&String> = servers.as_object().unwrap().keys().collect();
+        assert_eq!(names, ["z", "a", "tting-os-connect"]);
+        let s = rig.ok("setup_set", set("mcp", false)).await;
+        assert_eq!(agent(&s, "cursor")["mcp"], "absent");
+
+        std::fs::write(&hooks, "{ // mine\n").unwrap();
+        let e = rig.call("setup_set", set("hook", true)).await.unwrap_err();
+        assert_eq!(e.key(), Some("server.error.skillhub_setup_failed"));
+        assert_eq!(std::fs::read_to_string(&hooks).unwrap(), "{ // mine\n");
+    }
+}
+
+#[tokio::test]
+async fn other_agents_record_and_see_usage_through_the_mcp() {
+    let home = Home {
+        dir: tempfile::tempdir().unwrap(),
+    }
+    .with_claude();
+    let mut rig = Rig::new(home).await;
+    rig.overview().await;
+    let ctx = rig.t.ctx.clone();
+    let mut reg = ToolRegistry::new(
+        tting_os_skillhub::MCP_NAME,
+        &["app-sessions/usage-mcp-tools"],
+    )
+    .on_call(tting_os_skillhub::on_call(ctx.clone()));
+    tting_os_skillhub::tools(ctx.clone(), &mut reg).unwrap();
+    tting_os_skillhub::record_tool(ctx, &mut reg).unwrap();
+    let from = |client: &str| ToolCtx {
+        headers: [("mcp-session-id".to_string(), format!("{client}.01X"))].into(),
+        ..ToolCtx::default()
+    };
+    let call = |name: &str, args: Value| json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}});
+
+    let used = json!({"kind": "mcp", "name": "github", "tool": "search_code", "agent": "claude"});
+    let r = reg
+        .handle(call("record_usage", used.clone()), from("goose"))
+        .await
+        .unwrap();
+    assert!(r["result"].get("isError").is_none(), "{r}");
+    reg.handle(call("record_usage", used.clone()), from("claude-code"))
+        .await
+        .unwrap();
+    let bad = json!({"kind": "mcp", "name": "a\nb"});
+    let r = reg
+        .handle(call("record_usage", bad), from("goose"))
+        .await
+        .unwrap();
+    assert_eq!(r["result"]["isError"], true);
+
+    while rig.events.try_recv().is_ok() {}
+    let r = reg
+        .handle(call("get_usage", json!({"days": 1})), from("goose"))
+        .await
+        .unwrap();
+    assert!(r["result"].get("isError").is_none(), "{r}");
+    changed(&mut rig.events).await;
+    let day = today();
+    let page = rig
+        .ok("events", json!({"day": day, "agent": "goose"}))
+        .await;
+    let seen: Vec<(&str, &str)> = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| (i["name"].as_str().unwrap(), i["tool"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        seen,
+        [("tting-os-connect", "get_usage"), ("github", "search_code")],
+        "what the app reads by itself is not recorded twice"
+    );
+    assert_eq!(page["items"][0]["key"], Value::Null);
+
+    let args = json!({"agent": "goose", "q": "GITHUB"});
+    let out = reg
+        .call("list_usage", args, ToolCtx::default())
+        .await
+        .unwrap();
+    assert_eq!(out.result["items"].as_array().unwrap().len(), 1);
+    let out = reg
+        .call("get_usage", json!({"agent": "goose"}), ToolCtx::default())
+        .await
+        .unwrap();
+    assert_eq!(out.summary, "2 uses · 0 skills · 2 MCP");
+    assert_eq!(out.result["names"][0]["agents"], json!(["goose"]));
+    assert_eq!(out.result["days"].as_array().unwrap().len(), 1);
+    let o = rig.ok("overview", json!({})).await;
+    assert!(
+        o["mcp"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|m| m["name"] != "github"),
+        "the lists only show agents the app knows"
     );
 }
 

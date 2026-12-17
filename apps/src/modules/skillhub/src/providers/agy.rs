@@ -5,8 +5,8 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::{
-    Agent, Found, Homes, McpEntry, Provider, Scope, ServerCfg, Source, UserRoot, child_dirs,
-    read_json, skill_dirs, user_skills,
+    Agent, Found, Homes, McpCli, McpEntry, Provider, Scope, ServerCfg, Source, UserRoot,
+    child_dirs, read_json, skill_dirs, user_skills,
 };
 use crate::usage::{self, LogSource};
 
@@ -134,10 +134,18 @@ impl Agent for Antigravity {
             .collect()
     }
 
-    fn logs(&self) -> Option<LogSource> {
-        Some(LogSource {
+    fn logs(&self) -> LogSource {
+        LogSource {
             files: log_files,
             parser: usage::agy::parser,
+        }
+    }
+
+    fn mcp_cli(&self) -> Option<McpCli> {
+        Some(McpCli {
+            bin: "agy",
+            add: &["mcp", "add", "--type", "http", "{name}", "{url}"],
+            remove: &["mcp", "remove", "{name}"],
         })
     }
 }

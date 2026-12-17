@@ -1,0 +1,116 @@
+{
+  "sessionId": "ba1b010f-828a-49e0-a3cb-ed1a44c3e6e7",
+  "projectHash": "2009f015abea4d999a3cb9d560eee931de69f487ae26a828a8afddc175d5a513",
+  "startTime": "2026-12-17T08:45:37.722Z",
+  "lastUpdated": "2026-12-17T08:45:37.747Z",
+  "messages": [
+    {
+      "id": "8e464392-7563-4eb2-a97c-188ea7357da8",
+      "timestamp": "2026-12-17T08:45:37.722Z",
+      "type": "user",
+      "content": "hi"
+    },
+    {
+      "id": "6fc92f98-62c4-4c97-834b-ba60d3002733",
+      "timestamp": "2026-12-17T08:45:37.741Z",
+      "type": "gemini",
+      "content": "",
+      "toolCalls": [
+        {
+          "id": "activate_skill-1797497137727-e7cea6c2a1c1b8",
+          "name": "activate_skill",
+          "args": {
+            "name": "demo-notes"
+          },
+          "result": [
+            {
+              "functionResponse": {
+                "id": "activate_skill-1797497137727-e7cea6c2a1c1b8",
+                "name": "activate_skill",
+                "response": {
+                  "output": "(omitted)"
+                }
+              }
+            }
+          ],
+          "status": "success",
+          "timestamp": "2026-12-17T08:45:37.741Z",
+          "resultDisplay": "(omitted)",
+          "displayName": "Activate Skill",
+          "description": "(omitted)",
+          "renderOutputAsMarkdown": true
+        },
+        {
+          "id": "get_x-1797497137742-2ddb8a93bfcd2",
+          "name": "get_x",
+          "args": {},
+          "result": [
+            {
+              "functionResponse": {
+                "id": "get_x-1797497137742-2ddb8a93bfcd2",
+                "name": "get_x",
+                "response": {
+                  "output": "x is 1"
+                }
+              }
+            }
+          ],
+          "status": "success",
+          "timestamp": "2026-12-17T08:45:37.745Z",
+          "resultDisplay": "x is 1",
+          "displayName": "get_x (my_probe two MCP Server)",
+          "description": "Return x",
+          "renderOutputAsMarkdown": true
+        },
+        {
+          "id": "get_x-1797497137743-f484aa7d23c658",
+          "name": "get_x",
+          "args": {},
+          "result": [
+            {
+              "functionResponse": {
+                "id": "get_x-1797497137743-f484aa7d23c658",
+                "name": "get_x",
+                "response": {
+                  "output": "x is 1"
+                }
+              }
+            }
+          ],
+          "status": "success",
+          "timestamp": "2026-12-17T08:45:37.745Z",
+          "resultDisplay": "x is 1",
+          "displayName": "get_x (my_probe two MCP Server)",
+          "description": "Return x",
+          "renderOutputAsMarkdown": true
+        }
+      ],
+      "thoughts": [],
+      "model": "gemini-2.5-flash",
+      "tokens": {
+        "input": 10,
+        "output": 3,
+        "cached": 0,
+        "thoughts": 0,
+        "tool": 0,
+        "total": 13
+      }
+    },
+    {
+      "id": "82f0e657-64b3-4045-abdd-9c2df6444053",
+      "timestamp": "2026-12-17T08:45:37.747Z",
+      "type": "gemini",
+      "content": "done",
+      "thoughts": [],
+      "tokens": {
+        "input": 10,
+        "output": 3,
+        "cached": 0,
+        "thoughts": 0,
+        "tool": 0,
+        "total": 13
+      },
+      "model": "gemini-2.5-flash"
+    }
+  ]
+}

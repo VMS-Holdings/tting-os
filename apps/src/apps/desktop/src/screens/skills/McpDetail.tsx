@@ -1,14 +1,14 @@
-// MCP 서버 상세: 머리 · 숫자 칸 · 30일 막대 · 토큰 내역 · 도구별 호출 수.
-import { Badge, Banner, ErrorLine, KeyValue, Section, SkeletonList } from '@tting-os/ui'
+// MCP 서버 상세: 머리 · 숫자 칸 · 30일 막대 · 시간별 표 · 토큰 내역 · 도구별 호출 수.
+import { Badge, ErrorLine, KeyValue, Section, SkeletonList } from '@tting-os/ui'
 import type { HubMcpDetail } from '../../api-types'
 import { useT } from '../../i18n'
 import { AgentMark } from '../../parts/agent-mark'
-import { AGENT_NAMES } from '../../parts/agents'
 import { useLatest } from '../../shell/data'
 import { approxTokens, formatTokens } from './format'
 import { TransportBadge } from './McpRows'
-import { mcpTitle, type ProviderMap, scopeLabel, totalCalls } from './model'
-import { count, DASH, day, DayBars, DetailFrame, PlaceBadge, StatTile, StatTiles, TokenSplit } from './parts'
+import { mcpTitle, type ProviderMap, readsOf, scopeLabel, totalCalls } from './model'
+import { count, DASH, day, DayBars, DetailFrame, PlaceBadge, StatTile, StatTiles, TokenSplit, UnreadBanner } from './parts'
+import { HourSection } from './UsageGrid'
 
 export function McpDetail({ mcpKey, providers, active }: { mcpKey: string; providers: ProviderMap; active: boolean }) {
   const t = useT()
@@ -20,7 +20,7 @@ export function McpDetail({ mcpKey, providers, active }: { mcpKey: string; provi
           {q.error}
         </ErrorLine>
       ) : q.data ? (
-        <Loaded d={q.data} providers={providers} />
+        <Loaded d={q.data} providers={providers} active={active} />
       ) : (
         <SkeletonList rows={6} />
       )}
@@ -28,7 +28,7 @@ export function McpDetail({ mcpKey, providers, active }: { mcpKey: string; provi
   )
 }
 
-function Loaded({ d, providers }: { d: HubMcpDetail; providers: ProviderMap }) {
+function Loaded({ d, providers, active }: { d: HubMcpDetail; providers: ProviderMap; active: boolean }) {
   const t = useT()
   const m = d.mcp
   const agent = providers[m.provider]
@@ -52,8 +52,8 @@ function Loaded({ d, providers }: { d: HubMcpDetail; providers: ProviderMap }) {
         ]}
       />
 
-      {agent.usage === 'none' ? (
-        <Banner tone="info">{t('skillhub.usage_unread_hint', { provider: AGENT_NAMES[m.provider] })}</Banner>
+      {!readsOf(m, providers) ? (
+        <UnreadBanner agent={m.provider} />
       ) : (
         <>
           <StatTiles>
@@ -70,6 +70,7 @@ function Loaded({ d, providers }: { d: HubMcpDetail; providers: ProviderMap }) {
           <Section title={t('skillhub.chart_title')}>
             <DayBars days={d.days} tokens={agent.token_usage} />
           </Section>
+          <HourSection keys={[m.key]} active={active} />
           {agent.token_usage ? (
             <Section title={t('skillhub.tokens_title')}>
               <TokenSplit tokens={d.tokens} />

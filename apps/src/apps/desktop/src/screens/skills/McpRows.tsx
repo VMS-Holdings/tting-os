@@ -4,7 +4,7 @@ import type { HubMcp, McpTransport } from '../../api-types'
 import { useT } from '../../i18n'
 import { AgentMark } from '../../parts/agent-mark'
 import { approxTokens } from './format'
-import { mcpTitle, type ProviderMap, scopeLabel, useOf } from './model'
+import { mcpTitle, type ProviderMap, readsOf, scopeLabel, useOf } from './model'
 import { ColumnHead, count, HubRow, ListBox, Pair, PlaceBadge, spentText, UsageCell } from './parts'
 
 const TOOLS_SHOWN = 3
@@ -66,7 +66,7 @@ function McpRow({ m, providers, onOpen }: { m: HubMcp; providers: ProviderMap; o
         </div>
       </div>
       <div className={COLS.usage}>
-        <UsageCell use={useOf(m.usage)} reads={agent.usage !== 'none'} />
+        <UsageCell use={useOf(m.usage)} reads={readsOf(m, providers)} agents={[m.provider]} />
       </div>
       <div className={`${COLS.tokens} flex flex-col gap-0.5`}>
         <Pair label={t('skillhub.spent_short')}>{spentText(agent.token_usage ? m.usage.tokens : null)}</Pair>

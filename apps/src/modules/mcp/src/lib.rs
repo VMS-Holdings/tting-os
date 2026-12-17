@@ -56,6 +56,35 @@ pub struct ToolCtx {
     pub headers: BTreeMap<String, String>,
 }
 
+/// 세션 id 는 `<클라이언트 이름>.<ulid>` 다. 앱을 다시 켜도 누가 부르는지 알 수 있게 이름을 id 에 담는다.
+pub(crate) const SESSION_HEADER: &str = "mcp-session-id";
+const CLIENT_CHARS: usize = 40;
+
+/// `initialize` 요청이면 이 클라이언트에 줄 세션 id.
+pub(crate) fn new_session(msg: &Value) -> Option<String> {
+    if msg["method"] != "initialize" {
+        return None;
+    }
+    let name = msg["params"]["clientInfo"]["name"].as_str()?;
+    let slug: String = name
+        .trim()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .take(CLIENT_CHARS)
+        .collect();
+    (!slug.is_empty()).then(|| format!("{slug}.{}", tting_os_base::ids::new_id()))
+}
+
+impl ToolCtx {
+    /// 부른 클라이언트가 `initialize` 때 밝힌 이름.
+    pub fn client(&self) -> Option<&str> {
+        let id = self.headers.get(SESSION_HEADER)?;
+        id.rsplit_once('.').map(|(name, _)| name)
+    }
+}
+
+/// 도구를 부를 때마다 불린다.
+pub type CallHook = Arc<dyn Fn(&str, &ToolCtx) + Send + Sync>;
 pub type ToolFuture = Pin<Box<dyn Future<Output = AppResult<ToolOutput>> + Send>>;
 pub type ResultHook = Arc<dyn Fn(&mut Value) + Send + Sync>;
 pub type ToolHandler = Arc<dyn Fn(Value, ToolCtx) -> ToolFuture + Send + Sync>;
@@ -142,6 +171,7 @@ pub struct ToolRegistry {
     read_only: bool,
     tools: Vec<Tool>,
     finish: Option<ResultHook>,
+    called: Option<CallHook>,
 }
 
 impl ToolRegistry {
@@ -153,6 +183,7 @@ impl ToolRegistry {
             read_only: false,
             tools: Vec::new(),
             finish: None,
+            called: None,
         }
     }
 
@@ -165,6 +196,12 @@ impl ToolRegistry {
     /// 도구 결과를 내보내기 전에 한 번 손본다(내부 키 → 사용자가 정한 이름).
     pub fn on_result(mut self, f: ResultHook) -> Self {
         self.finish = Some(f);
+        self
+    }
+
+    /// 클라이언트가 도구를 부를 때마다 할 일.
+    pub fn on_call(mut self, f: CallHook) -> Self {
+        self.called = Some(f);
         self
     }
 
@@ -368,6 +405,9 @@ impl ToolRegistry {
             .get("arguments")
             .cloned()
             .unwrap_or_else(|| json!({}));
+        if let (Some(f), Some(_)) = (&self.called, self.find(name)) {
+            f(name, &ctx);
+        }
         match self.call(name, args, ctx).await {
             Ok(out) => json!({
                 "content": [
@@ -434,6 +474,37 @@ mod tests {
             .await
             .is_none()
         );
+    }
+
+    #[tokio::test]
+    async fn a_client_keeps_its_name_in_the_session_id() {
+        let hello =
+            |name: Value| json!({"method": "initialize", "params": {"clientInfo": {"name": name}}});
+        let id = new_session(&hello(json!("claude.ai \u{1F600} app"))).unwrap();
+        let ctx = ToolCtx {
+            headers: [(SESSION_HEADER.to_string(), id)].into(),
+            ..ToolCtx::default()
+        };
+        assert_eq!(ctx.client(), Some("claude-ai---app"));
+        assert_eq!(new_session(&hello(Value::Null)), None);
+        assert_eq!(new_session(&json!({"method": "tools/list"})), None);
+        assert_eq!(ToolCtx::default().client(), None);
+
+        let (_d, s) = skills();
+        let seen: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
+        let log = seen.clone();
+        let mut r = ToolRegistry::new("t", &["s/t"]).on_call(Arc::new(move |tool, _| {
+            log.lock().unwrap().push(tool.into())
+        }));
+        r.define(&s, "get_x", vec![], |_, _| async {
+            Ok(ToolOutput::new("", json!({})))
+        })
+        .unwrap();
+        for name in ["get_x", "nope"] {
+            let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name}});
+            r.handle(call, ToolCtx::default()).await.unwrap();
+        }
+        assert_eq!(*seen.lock().unwrap(), ["get_x"]);
     }
 
     #[tokio::test]
