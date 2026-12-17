@@ -207,7 +207,6 @@ interface Methods {
   'market.detail': [{ sku_id: string }, T.MarketDetail]
   'market.run': [{ sku_id: string; workflow_id?: string; confirm: boolean }, T.MarketRunOutcome]
   'market.runs': [{ limit?: number }, { items: T.MarketRun[] }]
-  'accounts.set_my_app': [{ provider: string; client_id: string; secret?: string }, { provider: string; client_id: string; secret_set: boolean }]
   'task_mcp.list': [{}, { items: T.TaskMcp[] }]
   'task_mcp.set': [{ account: string; enabled?: boolean; links?: string[]; workspace?: string; criteria?: string }, { ok: true }]
   'task_mcp.sync': [{ account: string }, { created: number; changed: number; comments: number; unsure: number }]

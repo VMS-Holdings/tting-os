@@ -10,7 +10,7 @@ use base64::engine::general_purpose::STANDARD;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_accounts::providers::Cap;
+use tting_os_accounts::providers::{self, Cap};
 use tting_os_accounts::{client, names, store};
 use tting_os_base::{AppError, AppResult, hash::sha256_hex, ids::new_id};
 use tting_os_config::{AccountConfig, Config};
@@ -101,16 +101,16 @@ fn sendable(cfg: &Config, account: &str) -> bool {
     tting_os_accounts::caps_of(cfg, account).contains(&Cap::MailSend)
 }
 
-/// 이 계정으로 보낼 때의 보내는 사람. 아이디만 있는 네이버는 주소로 바꾼다.
+/// 이 계정으로 보낼 때의 보내는 사람. 아이디만 있으면 그 메일 서비스의 주소로 바꾼다.
 fn sender(cfg: &Config, account: &str) -> AppResult<Addr> {
     let (_, c) = cfg
         .connection_of(account)
         .ok_or_else(|| client::not_connected(account))?;
     let user = c.username.as_deref().unwrap_or_default();
     let label = store::identity_of(c.identity.as_ref()).1;
-    let email = match (user, c.provider.as_str()) {
+    let email = match (user, providers::mail_domains(&c.provider).first()) {
         (u, _) if u.contains('@') => Some(u.to_string()),
-        (u, "naver") if !u.is_empty() => Some(format!("{u}@naver.com")),
+        (u, Some(domain)) if !u.is_empty() => Some(format!("{u}@{domain}")),
         _ => label.filter(|l| l.contains('@')),
     };
     let email = email.and_then(|e| compose::address(&e).ok());

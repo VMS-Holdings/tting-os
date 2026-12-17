@@ -1,5 +1,5 @@
 //! 가짜 OAuth 인가 서버 + MCP 서버. 계정 연결 · tting 로그인 시험이 같이 쓴다.
-//! 끝점: `/mcp` · well-known 둘 · `/register` · `/oauth/client.json` · `/token` · `/device` · `/revoke`.
+//! 끝점: `/mcp` · well-known 둘 · `/register` · `/oauth/client.json` · `/token` · `/revoke`.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -27,11 +27,10 @@ pub struct Shape {
     pub whoami: Option<&'static str>,
     pub dcr: bool,
     pub dcr_secret: bool,
-    pub device: bool,
+    /// 등록 주소를 알리지만 403 으로 거절한다.
+    pub dcr_refused: bool,
     pub refresh_error: Option<&'static str>,
     pub refresh_delay_ms: u64,
-    /// 코드 교환에 RFC 8707 `resource` 가 와야 하는가.
-    pub resource: bool,
 }
 
 impl Default for Shape {
@@ -46,10 +45,9 @@ impl Default for Shape {
             whoami: None,
             dcr: true,
             dcr_secret: false,
-            device: false,
+            dcr_refused: false,
             refresh_error: None,
             refresh_delay_ms: 0,
-            resource: true,
         }
     }
 }
@@ -65,7 +63,6 @@ pub struct FakeAuth {
     pub refreshes: AtomicUsize,
     pub registrations: AtomicUsize,
     pub cimd_gets: AtomicUsize,
-    pub device_polls: AtomicUsize,
     pub token_forms: Mutex<Vec<HashMap<String, String>>>,
     pub revoked: Mutex<Vec<String>>,
 }
@@ -86,7 +83,6 @@ impl FakeAuth {
             refreshes: AtomicUsize::new(0),
             registrations: AtomicUsize::new(0),
             cimd_gets: AtomicUsize::new(0),
-            device_polls: AtomicUsize::new(0),
             token_forms: Mutex::default(),
             revoked: Mutex::default(),
         }
@@ -113,7 +109,6 @@ impl FakeAuth {
             .route("/register", post(register))
             .route("/oauth/client.json", get(cimd_doc))
             .route("/token", post(token))
-            .route("/device", post(device))
             .route("/revoke", post(revoke))
             .with_state(f.clone())
             .merge(extra);
@@ -127,6 +122,11 @@ impl FakeAuth {
 
     pub fn set_shape(&self, shape: Shape) {
         *self.shape.lock().unwrap() = shape;
+    }
+
+    /// 이 서버가 내주지 않은 토큰도 받게 한다.
+    pub fn accept(&self, token: &str) {
+        self.issued.lock().unwrap().push(token.into());
     }
 
     /// 지금까지 내준 access · refresh 토큰.
@@ -225,9 +225,6 @@ async fn asm(State(f): S) -> Response {
     if s.dcr {
         m["registration_endpoint"] = json!(format!("{b}/register"));
     }
-    if s.device {
-        m["device_authorization_endpoint"] = json!(format!("{b}/device"));
-    }
     Json(m).into_response()
 }
 
@@ -241,6 +238,9 @@ async fn cimd_doc(State(f): S) -> Response {
 
 async fn register(State(f): S, Json(body): Json<Value>) -> Response {
     assert_eq!(body["token_endpoint_auth_method"], "none");
+    if f.shape().dcr_refused {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     let n = f.registrations.fetch_add(1, Ordering::SeqCst) + 1;
     let mut v = json!({"client_id": format!("dyn-{n}")});
     if f.shape().dcr_secret {
@@ -256,7 +256,7 @@ async fn token(State(f): S, Form(form): Form<HashMap<String, String>>) -> Respon
         Some("authorization_code") => {
             f.code_exchanges.fetch_add(1, Ordering::SeqCst);
             assert!(form.contains_key("code_verifier"));
-            assert_eq!(form.contains_key("resource"), s.resource);
+            assert!(form.contains_key("resource"));
             Json(f.issue()).into_response()
         }
         Some("refresh_token") => {
@@ -267,25 +267,8 @@ async fn token(State(f): S, Form(form): Form<HashMap<String, String>>) -> Respon
                 None => Json(f.issue()).into_response(),
             }
         }
-        Some("urn:ietf:params:oauth:grant-type:device_code") => {
-            if f.device_polls.fetch_add(1, Ordering::SeqCst) == 0 {
-                (
-                    StatusCode::BAD_REQUEST,
-                    Json(json!({"error": "authorization_pending"})),
-                )
-                    .into_response()
-            } else {
-                Json(f.issue()).into_response()
-            }
-        }
         _ => StatusCode::BAD_REQUEST.into_response(),
     }
-}
-
-async fn device(State(f): S) -> Json<Value> {
-    Json(
-        json!({"device_code": "dc-1", "user_code": "WDJB-MJHT", "verification_uri": format!("{}/activate", f.base()), "interval": 0, "expires_in": 60}),
-    )
 }
 
 async fn revoke(State(f): S, Form(form): Form<HashMap<String, String>>) -> StatusCode {

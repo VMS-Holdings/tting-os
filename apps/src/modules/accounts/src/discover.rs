@@ -4,6 +4,8 @@ use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
 use tting_os_mcp::{Body, Http, initialize, mcp_headers};
 
+use crate::providers::no_browser_login;
+
 /// MCP 서버의 OAuth 서버.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AuthServer {
@@ -14,7 +16,6 @@ pub struct AuthServer {
     pub token_endpoint: String,
     pub registration_endpoint: Option<String>,
     pub revocation_endpoint: Option<String>,
-    pub device_authorization_endpoint: Option<String>,
     pub cimd_supported: bool,
     /// 401 `scope=` 또는 `scopes_supported`.
     pub scopes: Vec<String>,
@@ -104,13 +105,7 @@ pub async fn discover(http: &dyn Http, mcp_url: &str) -> AppResult<AuthServer> {
             break;
         }
     }
-    let not_supported = || {
-        AppError::unavailable(format!("{mcp_url}: no OAuth sign-in")).keyed(
-            "server.error.oauth_not_supported",
-            "url",
-            mcp_url,
-        )
-    };
+    let not_supported = || no_browser_login(mcp_url);
     let meta = meta.ok_or_else(not_supported)?;
     let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
     let list = |v: &Value, k: &str| -> Vec<String> {
@@ -140,7 +135,6 @@ pub async fn discover(http: &dyn Http, mcp_url: &str) -> AppResult<AuthServer> {
         token_endpoint: s(&meta, "token_endpoint").ok_or_else(not_supported)?,
         registration_endpoint: s(&meta, "registration_endpoint"),
         revocation_endpoint: s(&meta, "revocation_endpoint"),
-        device_authorization_endpoint: s(&meta, "device_authorization_endpoint"),
         cimd_supported: meta
             .get("client_id_metadata_document_supported")
             .and_then(Value::as_bool)
@@ -152,17 +146,25 @@ pub async fn discover(http: &dyn Http, mcp_url: &str) -> AppResult<AuthServer> {
 
 /// 동적 등록 (RFC 7591). 공개 클라이언트로만 쓴다: 응답에 `client_secret` 이 오면 한 번 다시 등록해 보고,
 /// 그래도 오면 그 `client_id` 를 쓰되 시크릿은 버린다.
-pub async fn register(http: &dyn Http, endpoint: &str, redirect_uri: &str) -> AppResult<String> {
-    let (id, confidential) = register_once(http, endpoint, redirect_uri).await?;
+pub async fn register(
+    http: &dyn Http,
+    mcp_url: &str,
+    endpoint: &str,
+    redirect_uri: &str,
+) -> AppResult<String> {
+    let (id, confidential) = register_once(http, mcp_url, endpoint, redirect_uri).await?;
     if !confidential {
         return Ok(id);
     }
-    Ok(register_once(http, endpoint, redirect_uri).await?.0)
+    Ok(register_once(http, mcp_url, endpoint, redirect_uri)
+        .await?
+        .0)
 }
 
 /// `(client_id, 시크릿이 왔는가)`.
 async fn register_once(
     http: &dyn Http,
+    mcp_url: &str,
     endpoint: &str,
     redirect_uri: &str,
 ) -> AppResult<(String, bool)> {
@@ -186,6 +188,10 @@ async fn register_once(
         .and_then(Value::as_str)
         .filter(|_| r.ok())
     else {
+        // 등록 주소만 알리고 받아 주지 않는 서버가 있다(Figma).
+        if (400..500).contains(&r.status) {
+            return Err(no_browser_login(mcp_url));
+        }
         return Err(AppError::unavailable(format!(
             "client registration failed {}: {}",
             r.status,
@@ -263,6 +269,7 @@ mod tests {
         assert_eq!(a.scopes, vec!["read"]);
         let c = register(
             &http,
+            "https://mcp.example.com/mcp",
             a.registration_endpoint.as_deref().unwrap(),
             "http://127.0.0.1:7990/oauth/callback",
         )

@@ -150,7 +150,7 @@ async fn move_group(
     for m in members {
         let a = &cfg.accounts[m];
         // 쓰기는 이 계정의 일에 필요한 스코프를 실제로 받아 둔 때만 이어 간다.
-        let scopes = providers::endpoint(&provider, setup, &a.source).map(|e| {
+        let scopes = providers::endpoint(&provider, &a.source).map(|e| {
             (
                 e.caps.iter().any(|(c, _)| c.writes()),
                 providers::scopes(e.caps, true),

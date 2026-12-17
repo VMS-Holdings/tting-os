@@ -45,7 +45,7 @@ test('every account is listed by who it belongs to, and each is picked on its ow
 
 test('a service that is not supported points to a GitHub issue', async ({ page }) => {
   await page.goto(`${APP}/#/settings?tab=connections`)
-  await expect(page.getByText('Supported: Notion · Slack · Mail · GitHub · Figma · Linear · Jira · Trello')).toBeVisible()
+  await expect(page.getByText('Supported: Notion · Mail · GitHub · Linear · Jira · Trello')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Open a GitHub issue' })).toHaveCount(1)
   await page.getByRole('button', { name: 'Add MCP server' }).click()
   const dialog = page.getByRole('dialog', { name: 'Add MCP server' })

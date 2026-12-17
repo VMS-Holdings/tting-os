@@ -1,7 +1,8 @@
-//! 아이디 · 비밀번호 / API 키 로그인: 사람 확인 → 계정 · 비밀 저장, 바꾸기, 묶음 지우기.
+//! 아이디 · 비밀번호 / 캘린더 주소 로그인: 사람 확인 → 계정 · 비밀 저장, 바꾸기, 묶음 지우기.
 
 use std::sync::Arc;
 
+use base64::Engine;
 use serde_json::json;
 use tting_os_accounts::clients::MemoryClientCache;
 use tting_os_accounts::flow::Env;
@@ -11,9 +12,9 @@ use tting_os_accounts::store;
 use tting_os_base::AppResult;
 use tting_os_config::Paths;
 use tting_os_feed::LiveFeeds;
-use tting_os_mail::fake::FakeMailbox;
+use tting_os_mail::fake::{FakeMailbox, FakeSmtp, SmtpMode};
 use tting_os_mcp::fake::FakeHttp;
-use tting_os_secrets::{MemoryStore, SecretKey, SecretStore};
+use tting_os_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
 
 const CONFIG: &str = "vaults:\n  work: {default: true}\naccounts: {}\n";
 
@@ -48,6 +49,7 @@ impl Rig {
             clients: Arc::new(MemoryClientCache::default()),
             mailbox,
             feeds: Arc::new(LiveFeeds::loopback()),
+            gh: None,
             redirect_uri: "http://127.0.0.1:7990/oauth/callback".into(),
             cimd_url: "http://127.0.0.1:9/oauth/client.json".into(),
             lang: "ko".into(),
@@ -79,147 +81,26 @@ async fn save(env: &Env, (provider, setup, a): Login) -> AppResult<Saved> {
     login::save(env, p, p.setup(Some(setup))?, a).await
 }
 
-fn github() -> FakeHttp {
-    FakeHttp::default().route(
-        "GET",
-        "api.github.com/user",
-        json!({"id": 42, "login": "jin", "name": "Jin", "email": "jin@example.com"}),
-    )
-}
-
-#[tokio::test]
-async fn api_key_saves_account_and_token() {
-    let rig = Rig::new(CONFIG);
-    let saved = save(&rig.env(github()), args("github", API_KEY, " key-1 "))
-        .await
-        .unwrap();
-    assert_eq!(saved.accounts, vec!["work_github".to_string()]);
-    assert_eq!(saved.identity.label, "jin");
-    assert_eq!(saved.sources, vec!["github"]);
-    let cfg = tting_os_config::load(&rig.paths).unwrap();
-    let a = &cfg.accounts["work_github"];
-    assert_eq!(a.source, "github");
-    assert_eq!(store::extra(a, "method").as_deref(), Some("api_key"));
-    assert_eq!(store::extra(a, "provider").as_deref(), Some("github"));
-    assert_eq!(
-        rig.secret("connections/github/token").await.as_deref(),
-        Some("key-1")
-    );
-    let text = std::fs::read_to_string(rig.paths.config_file()).unwrap();
-    assert!(!text.contains("key-1"), "비밀은 설정 파일에 없다");
-    assert_eq!(cfg.people[0].github.as_deref(), Some("jin"));
-
-    let again = save(&rig.env(github()), args("github", API_KEY, "key-2"))
-        .await
-        .unwrap();
-    assert_eq!(
-        again.accounts,
-        vec!["work_github".to_string()],
-        "같은 사람이면 같은 계정"
-    );
-    assert_eq!(
-        rig.secret("connections/github/token").await.as_deref(),
-        Some("key-2")
-    );
-
-    let mut change = args("github", API_KEY, "key-3");
-    change.2.connection = Some(again.connection.clone());
-    save(&rig.env(github()), change).await.unwrap();
-    assert_eq!(
-        rig.secret("connections/github/token").await.as_deref(),
-        Some("key-3")
-    );
-}
-
-#[tokio::test]
-async fn rejected_key_is_not_saved() {
-    let rig = Rig::new(CONFIG);
-    let http = FakeHttp::default().route(
-        "POST",
-        "slack.com/api/auth.test",
-        json!({"ok": false, "error": "invalid_auth"}),
-    );
-    let e = save(&rig.env(http), args("slack", API_KEY, "bad"))
-        .await
-        .unwrap_err();
-    assert_eq!(e.key(), Some("server.error.login_rejected"));
-    assert!(
-        tting_os_config::load(&rig.paths)
-            .unwrap()
-            .accounts
-            .is_empty()
-    );
-    assert!(rig.secret("connections/slack/token").await.is_none());
-}
-
-#[tokio::test]
-async fn identities_per_service() {
-    let rig = Rig::new(CONFIG);
-    let http = FakeHttp::default()
-        .route(
-            "POST",
-            "api.linear.app/graphql",
-            json!({"data": {"viewer": {"id": "u1", "name": "Jin", "email": "jin@example.com"}, "organization": {"id": "o1", "name": "Acme"}}}),
-        )
-        .route(
-            "GET",
-            "api.notion.com/v1/users/me",
-            json!({"id": "b1", "name": "bot", "bot": {"workspace_name": "Acme Wiki"}}),
-        )
-        .route(
-            "POST",
-            "slack.com/api/auth.test",
-            json!({"ok": true, "team": "Acme", "team_id": "T1", "user": "jin", "user_id": "U1"}),
-        );
-    let env = rig.env(http);
-    let l = save(&env, args("linear", API_KEY, "k")).await.unwrap();
-    assert_eq!(
-        (l.identity.id.as_str(), l.identity.label.as_str()),
-        ("o1:u1", "Acme · jin@example.com")
-    );
-    let env = rig.env(FakeHttp::default().route(
-        "GET",
-        "api.notion.com/v1/users/me",
-        json!({"id": "b1", "name": "bot", "bot": {"workspace_name": "Acme Wiki"}}),
-    ));
-    let n = save(&env, args("notion", API_KEY, "k")).await.unwrap();
-    assert_eq!(n.identity.label, "Acme Wiki");
-    let me = &tting_os_config::load(&rig.paths).unwrap().people[0];
-    assert_eq!(
-        (me.linear.as_deref(), me.notion.as_deref()),
-        (Some("jin@example.com"), None),
-        "API 키의 봇 id 는 명부에 쓰지 않는다"
-    );
-    let env = rig.env(FakeHttp::default().route(
-        "POST",
-        "slack.com/api/auth.test",
-        json!({"ok": true, "team": "Acme", "team_id": "T1", "user": "jin", "user_id": "U1"}),
-    ));
-    let s = save(&env, args("slack", API_KEY, "k")).await.unwrap();
-    assert_eq!(s.identity.id, "T1:U1");
-}
-
 #[tokio::test]
 async fn unsupported_and_empty() {
     let rig = Rig::new(CONFIG);
-    let e = save(&rig.env(github()), args("atlassian", API_KEY, "k"))
-        .await
-        .unwrap_err();
-    assert_eq!(e.key(), Some("server.error.login_not_supported"));
-    let e = save(&rig.env(github()), args("github", APP_PASSWORD, "k"))
-        .await
-        .unwrap_err();
-    assert_eq!(e.key(), Some("server.error.login_not_supported"));
-    let e = save(&rig.env(github()), args("github", API_KEY, "  "))
+    let env = || rig.env(FakeHttp::default());
+    for (provider, setup) in [
+        ("linear", API_KEY),
+        ("github", API_KEY),
+        ("github", APP_PASSWORD),
+    ] {
+        let e = save(&env(), args(provider, setup, "k")).await.unwrap_err();
+        assert_eq!(e.key(), Some("server.error.login_not_supported"));
+    }
+    let e = save(&env(), args("naver", APP_PASSWORD, "  "))
         .await
         .unwrap_err();
     assert_eq!(e.key(), Some("server.error.login_secret_required"));
-    let mut a = args("github", API_KEY, "k");
+    let mut a = args("ics", "secret_url", "https://cal.example.com/a.ics");
     a.2.server = Some("https://example.com".into());
-    assert!(
-        save(&rig.env(github()), a).await.is_err(),
-        "고정 서버는 바꿀 수 없다"
-    );
+    let e = save(&env(), a).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.login_server_invalid"));
 }
 
 fn password(provider: &'static str, user: &str, secret: &str) -> Login {
@@ -331,14 +212,6 @@ async fn naver_opens_mail_and_calendar_with_one_password() {
         "메일 · 캘린더가 비밀 하나를 같이 쓴다"
     );
 
-    let mut fixed = password("naver", "jin", "app-pw");
-    fixed.2.server = Some("https://evil.example.com".into());
-    assert!(
-        save(&rig.env_mail(caldav_ok(), mailbox.clone()), fixed)
-            .await
-            .is_err(),
-        "네이버 주소는 고정"
-    );
     let e = save(
         &rig.env_mail(caldav_ok(), mailbox.clone()),
         password("naver", "jin", "wrong"),
@@ -379,6 +252,8 @@ async fn imap_logins_for_gmail_and_any_server() {
     .unwrap();
     assert_eq!(saved.accounts, vec!["work_imap", "work_smtp"]);
     assert_eq!(saved.identity.email.as_deref(), Some("me@gmail.com"));
+    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    assert_eq!(cfg.connections[&saved.connection].name, "Gmail");
 
     let mut other = password("imap", "me@acme.com", "pw");
     other.2.server = Some("127.0.0.1:3143".into());
@@ -428,6 +303,94 @@ async fn imap_logins_for_gmail_and_any_server() {
         .await
         .unwrap_err();
     assert_eq!(e.key(), Some("server.error.login_server_invalid"));
+}
+
+/// iCloud 처럼 IMAP 이 주소 앞부분만 받아도 사용자는 주소 하나만 넣는다.
+#[tokio::test]
+async fn login_id_is_found_for_each_server() {
+    let rig = Rig::new(CONFIG);
+    let mailbox = Arc::new(FakeMailbox::new("pw").only("jin"));
+    let env = || rig.env_mail(FakeHttp::default(), mailbox.clone());
+    let saved = save(&env(), password("icloud", "jin@icloud.com", "pw"))
+        .await
+        .unwrap();
+    assert_eq!(saved.identity.email.as_deref(), Some("jin@icloud.com"));
+    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    assert_eq!(
+        cfg.connections["icloud"].username.as_deref(),
+        Some("jin@icloud.com")
+    );
+    let user = |n: &str| store::extra(&cfg.accounts[n], "username");
+    assert_eq!(user("work_imap").as_deref(), Some("jin"));
+    assert_eq!(user("work_smtp").as_deref(), Some("jin@icloud.com"));
+
+    let e = save(&env(), password("icloud", "jin@icloud.com", "wrong"))
+        .await
+        .unwrap_err();
+    assert_eq!(e.key(), Some("server.error.login_rejected"));
+
+    let plain = Arc::new(FakeMailbox::new("new"));
+    let mut change = args("icloud", APP_PASSWORD, "new");
+    change.2.connection = Some("icloud".into());
+    save(&rig.env_mail(FakeHttp::default(), plain), change)
+        .await
+        .unwrap();
+    let raw = std::fs::read_to_string(rig.paths.config_file()).unwrap();
+    assert_eq!(raw.matches("username:").count(), 1, "{raw}");
+}
+
+/// 보내는 서버가 다른 모양의 아이디를 받으면 그 계정에만 적어 둔다.
+#[tokio::test]
+async fn smtp_login_id_is_found_when_sending_is_turned_on() {
+    let refused = base64::engine::general_purpose::STANDARD.encode("\0jin\0pw");
+    let smtp = FakeSmtp::start(SmtpMode::Reject(Box::leak(refused.into_boxed_str()))).await;
+    let rig = Rig::new(&format!(
+        "vaults:\n  work: {{default: true}}\nconnections:\n  naver: {{name: 네이버, provider: naver, setup: app_password, method: app_password, username: jin}}\naccounts:\n  work_smtp: {{source: smtp, connection: naver, vault: work, server: \"{}\"}}\n",
+        smtp.address()
+    ));
+    let key = SecretKey::parse("connections/naver/password").unwrap();
+    rig.secrets
+        .set(&key, SecretString::new("pw"))
+        .await
+        .unwrap();
+    let ctx = tting_os_runtime::Ctx::build(
+        rig.paths.clone(),
+        tting_os_config::load(&rig.paths).unwrap(),
+        rig.secrets.clone(),
+        Default::default(),
+    );
+    let rpc = tting_os_accounts::rpc(ctx.clone());
+    let on = json!({"account": "work_smtp", "enabled": true});
+    rpc.call("accounts.set_write", on).await.unwrap();
+    let cfg = ctx.config();
+    let a = &cfg.accounts["work_smtp"];
+    assert!(store::writable(a));
+    assert_eq!(
+        store::extra(a, "username").as_deref(),
+        Some("jin@naver.com")
+    );
+}
+
+/// 알려진 서비스도 주소를 고칠 수 있다(지역 · 요금제마다 다른 서버). 비밀번호만 바꿀 때는 고친 주소가 남는다.
+#[tokio::test]
+async fn known_server_can_be_changed_and_is_kept() {
+    let rig = Rig::new(CONFIG);
+    let mailbox = Arc::new(FakeMailbox::new("pw"));
+    let mut moved = password("naver", "jin@naver.com", "pw");
+    moved.2.server = Some("imap2.naver.com:993".into());
+    let env = || rig.env_mail(caldav_ok(), mailbox.clone());
+    let saved = save(&env(), moved).await.unwrap();
+    let mut change = args("naver", APP_PASSWORD, "pw");
+    change.2.connection = Some(saved.connection.clone());
+    save(&env(), change).await.unwrap();
+    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let server = |n: &str| store::extra(&cfg.accounts[n], "server");
+    assert_eq!(server("work_imap").as_deref(), Some("imap2.naver.com:993"));
+    assert_eq!(server("work_smtp").as_deref(), Some("smtp.naver.com:465"));
+    assert_eq!(
+        server("work_caldav").as_deref(),
+        Some("https://caldav.calendar.naver.com")
+    );
 }
 
 #[tokio::test]

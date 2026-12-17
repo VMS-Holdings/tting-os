@@ -1,0 +1,75 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const APP = 'http://127.0.0.1:4803'
+const service = (page: Page, id: string) => page.locator(`[data-service="${id}"]`)
+const open = async (page: Page, id: string, name: string) => {
+  await page.goto(`${APP}/#/settings?tab=connections`)
+  await service(page, id).getByRole('button').click()
+  return page.getByRole('dialog', { name })
+}
+
+test('a service is connected by signing in with the browser, with no keys to paste', async ({ page }) => {
+  const dialog = await open(page, 'notion', 'Connect Notion')
+  await expect(dialog.getByRole('textbox')).toHaveCount(2)
+  await expect(dialog).not.toContainText(/client|api key|token/i)
+  await dialog.getByLabel('Connection name').fill('Design wiki')
+  await dialog.getByRole('button', { name: 'Sign in with browser' }).click()
+  await expect(page.getByText('Finish signing in in your browser.')).toBeVisible()
+  await expect(page.locator('[data-connection]', { hasText: 'Design wiki' })).toBeVisible()
+})
+
+test('GitHub shows a code to enter in the browser and closes it when the sign-in is done', async ({ page }) => {
+  const dialog = await open(page, 'github', 'Connect GitHub')
+  await dialog.getByRole('button', { name: 'Sign in with browser' }).click()
+  const code = page.getByRole('dialog', { name: 'Enter this code' })
+  await expect(code).toContainText('WDJB-MJH7')
+  await expect(code.getByRole('button', { name: 'Open page' })).toBeVisible()
+  await expect(code).toHaveCount(0)
+  await expect(page.locator('[data-connection]', { hasText: 'GitHub' })).toBeVisible()
+})
+
+test('services that do not take a browser sign-in yet have nothing to press', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=connections`)
+  for (const id of ['slack', 'figma', 'microsoft']) {
+    await expect(service(page, id)).toContainText('Browser sign-in is not supported yet')
+    await expect(service(page, id).getByRole('button')).toHaveCount(0)
+  }
+})
+
+test('mail fills in the servers from the address', async ({ page }) => {
+  const dialog = await open(page, 'mail', 'Connect Mail')
+  const incoming = dialog.getByLabel('Incoming server (IMAP)')
+  const outgoing = dialog.getByLabel('Outgoing server (SMTP)')
+  const address = dialog.getByLabel('Email address')
+  await expect(incoming).toHaveValue('imap.gmail.com:993')
+
+  await address.fill('alex@naver.com')
+  await expect(dialog.getByRole('combobox', { name: 'Mail service' })).toHaveText('Naver')
+  await expect(incoming).toHaveValue('imap.naver.com:993')
+  await expect(outgoing).toHaveValue('smtp.naver.com:465')
+
+  await address.fill('alex@acme.test')
+  await address.blur()
+  await expect(dialog.getByRole('combobox', { name: 'Mail service' })).toHaveText('Other mail server')
+  await expect(incoming).toHaveValue('')
+
+  await dialog.getByRole('combobox', { name: 'Mail service' }).click()
+  await page.getByRole('option', { name: 'iCloud Mail' }).click()
+  await expect(outgoing).toHaveValue('smtp.mail.me.com:587')
+  await expect(dialog).toContainText('Create an app password')
+  await expect(dialog.getByRole('button', { name: 'Check & save' })).toBeDisabled()
+  await dialog.getByLabel('Password').fill('not-a-real-password')
+  await dialog.getByRole('button', { name: 'Check & save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('[data-connection]', { hasText: 'iCloud Mail' })).toContainText('imap.mail.me.com:993')
+})
+
+test('changing a mail password keeps the address and servers', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=connections`)
+  await page.locator('[data-connection="naver_app_password"]').getByRole('button', { name: 'Menu' }).click()
+  await page.getByRole('menuitem', { name: 'Change…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Connect Naver' })
+  await expect(dialog.getByLabel('Email address')).toHaveValue('alex')
+  await expect(dialog.getByLabel('Incoming server (IMAP)')).toHaveValue('imap.naver.com:993')
+  await expect(dialog.getByRole('combobox')).toHaveCount(0)
+})

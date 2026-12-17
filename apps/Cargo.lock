@@ -6477,6 +6477,7 @@ dependencies = [
  "tting-os-i18n",
  "tting-os-mail",
  "tting-os-mcp",
+ "tting-os-platform",
  "tting-os-runtime",
  "tting-os-scrub",
  "tting-os-secrets",

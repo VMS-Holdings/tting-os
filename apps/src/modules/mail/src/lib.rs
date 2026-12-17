@@ -25,6 +25,9 @@ pub mod smtp;
 const IMAPS_PORT: u16 = 993;
 const TIMEOUT: Duration = Duration::from_secs(30);
 const INBOX: &str = "INBOX";
+/// 로그인 뒤 IMAP ID(RFC 2971)를 보내지 않으면 받은편지함을 열지 못하게 막는 서버.
+/// <https://help.mail.163.com/faqDetail.do?code=d7a5dc8471cd0c0e8b4b8f4f8e49998b374173cfe9171305fa1ce630d7f67ac2eda07326646e6eb0>
+const NEEDS_ID: [&str; 3] = ["imap.163.com", "imap.126.com", "imap.yeah.net"];
 /// 이보다 큰 메일은 머리만 남긴다(첨부가 큰 메일을 통째로 받지 않는다).
 const BODY_MAX_BYTES: u32 = 512 * 1024;
 const TEXT_MAX_CHARS: usize = 4000;
@@ -190,7 +193,14 @@ async fn login(
         .map_err(|e| unavailable("greeting", e))?;
     match tokio::time::timeout(TIMEOUT, client.login(user, password)).await {
         Err(_) => Err(unavailable("login", "timed out")),
-        Ok(Ok(s)) => Ok(s),
+        Ok(Ok(mut s)) => {
+            if NEEDS_ID.contains(&srv.host.as_str()) {
+                s.id([("name", Some("tting-os"))])
+                    .await
+                    .map_err(|e| unavailable("id", e))?;
+            }
+            Ok(s)
+        }
         Ok(Err((async_imap::error::Error::No(m), _))) => {
             Err(AppError::forbidden(format!("IMAP login rejected: {m}")))
         }

@@ -76,14 +76,25 @@ On Task and in Explorer you pick on that screen. On any other screen a window op
 - **Note**: press **Make a task** in the page head. With text selected it uses the selected lines; otherwise it uses the checklist lines not yet checked. With several lines you choose one task per line or one task for all. The tasks you made are listed next to the button.
 - **Inbox memo**: press **Make it a task** on the row.
 
+## Connections
+
+In **Settings → Connections → Services**, press **Connect**.
+
+- **Notion, Linear, Atlassian, Trello**: sign in with your browser. There is nothing to paste.
+- **GitHub**: sign in with your browser too. The app shows a code to enter on the GitHub page. This uses GitHub's own tool `gh`; if it is not installed, the window shows where to get it.
+- **Mail**: enter your email address and the servers are filled in for Gmail, iCloud, Yahoo, Naver, Daum, Kakao and other known services. Most of them need an app password; the window shows where to make it. Outlook.com and Microsoft 365 do not accept a password for mail.
+- **Calendars**: connect Google Calendar, Outlook or iCloud with the calendar's own address (read only), or any CalDAV server. A Naver mail connection includes its calendar.
+- **Slack, Figma and Microsoft** do not accept a browser sign-in from this app yet.
+- Press **Add account** to connect another account of the same service.
+
 ## From connections to tasks (Task MCP)
 
-In **Settings → Connections → Task MCP**, turn on the accounts to use for tasks, and your work in those accounts comes in as tasks. If you have several accounts for one service, turn each one on separately. It works with Notion, Slack, mail, GitHub, Figma, Linear, Jira and Trello. If you need another service, use **Open a GitHub issue** on that screen.
+In **Settings → Connections → Task MCP**, turn on the accounts to use for tasks, and your work in those accounts comes in as tasks. If you have several accounts for one service, turn each one on separately. It works with Notion, mail, GitHub, Linear, Jira and Trello. If you need another service, use **Open a GitHub issue** on that screen.
 
 - **Work assigned to you** becomes a task at once: issues, cards, review requests and Notion items.
 - For **messages and comments that call you, and mail you receive**, AI decides whether each one is a task. When it is unclear, choose **Make it a task** or **Not a task** in My turn on Today.
 - **Received** shows why AI decided so, and you can change it. AI follows your choice next time.
-- In **Task MCP settings**, write what counts as a task and pick the workspace for the tasks. For Notion and Figma, add links to the databases or files to read.
+- In **Task MCP settings**, write what counts as a task and pick the workspace for the tasks. For Notion, add links to the databases to read.
 - When the status, title, due date or comments change in the original, the task changes too. Nothing is written to the original.
 
 ## Explorer

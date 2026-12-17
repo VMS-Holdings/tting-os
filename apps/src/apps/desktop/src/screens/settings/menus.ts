@@ -40,7 +40,7 @@ export const MENUS = [
     group: 'connect',
     icon: Cable,
     desc: 'settings.menu_desc.connections',
-    keys: ['settings.connections.services', 'settings.task_mcp.title', 'settings.connections.custom', 'settings.connections.my_app', 'settings.connections.shared_oauth'],
+    keys: ['settings.connections.services', 'settings.task_mcp.title', 'settings.connections.custom', 'settings.connections.mail'],
   },
   { id: 'tools', group: 'system', icon: Terminal, desc: 'settings.menu_desc.tools', keys: ['tools.run_title', 'tools.connect_title'] },
   { id: 'diagnostics', group: 'system', icon: Stethoscope, desc: 'settings.menu_desc.diagnostics', keys: ['settings.doctor'] },
