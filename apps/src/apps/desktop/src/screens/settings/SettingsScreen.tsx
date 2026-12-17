@@ -5,6 +5,7 @@ import { ErrorLine, ScrollArea } from '@tting-os/ui'
 import { useT } from '../../i18n'
 import { Screen } from '../../parts/screen'
 import { go, type Route } from '../../shell/nav'
+import { labRoute, LabPage } from '../lab/LabPage'
 import { hubRoute, tabOf } from '../skills/model'
 import { SkillsPage } from '../skills/SkillsPage'
 import { AdvancedPage } from './AdvancedPage'
@@ -12,10 +13,10 @@ import { AppearancePage } from './AppearancePage'
 import { ConnectionsPage } from './ConnectionsPage'
 import { DiagnosticsPage } from './DiagnosticsPage'
 import { GeneralPage } from './GeneralPage'
-import { LabPage } from './LabPage'
 import type { MenuId } from './menus'
 import { ModelsPage } from './ModelsPage'
 import { NotificationsPage } from './NotificationsPage'
+import { StatusPage } from './StatusPage'
 import { ToolsDock } from './ToolsDock'
 import { ToolsPage } from './ToolsPage'
 import { AccountPage } from './TtingPages'
@@ -23,8 +24,8 @@ import { useSettings } from './useSettings'
 import { WorkPage } from './WorkPage'
 import { WorkspacePage } from './WorkspacePage'
 
-/** 스킬은 탭 · 상세가 있어 스스로 화면을 채운다 */
-const PAGES: Record<Exclude<MenuId, 'skills'>, React.ComponentType> = {
+/** 스킬 · 프롬프트/스킬 테스트는 상세가 있어 스스로 화면을 채운다 */
+const PAGES: Record<Exclude<MenuId, 'skills' | 'lab'>, React.ComponentType> = {
   account: AccountPage,
   appearance: AppearancePage,
   notifications: NotificationsPage,
@@ -32,7 +33,7 @@ const PAGES: Record<Exclude<MenuId, 'skills'>, React.ComponentType> = {
   workspace: WorkspacePage,
   models: ModelsPage,
   work: WorkPage,
-  lab: LabPage,
+  status: StatusPage,
   connections: ConnectionsPage,
   tools: ToolsPage,
   diagnostics: DiagnosticsPage,
@@ -42,11 +43,11 @@ const PAGES: Record<Exclude<MenuId, 'skills'>, React.ComponentType> = {
 export function SettingsScreen({ menu, route, onBack }: { menu: MenuId; route: Route; onBack: () => void }) {
   const t = useT()
   const settings = useSettings()
-  const Page = menu === 'skills' ? null : PAGES[menu]
+  const Page = menu === 'skills' || menu === 'lab' ? null : PAGES[menu]
 
   const leave = React.useRef(onBack)
-  // 스킬의 상세에서는 Esc 가 목록으로 돌아간다
-  leave.current = menu === 'skills' && route.key ? () => go(hubRoute(tabOf(route))) : onBack
+  // 스킬 · 테스트의 상세에서는 Esc 가 목록으로 돌아간다
+  leave.current = !route.key ? onBack : menu === 'skills' ? () => go(hubRoute(tabOf(route))) : menu === 'lab' ? () => go(labRoute()) : onBack
   React.useEffect(() => {
     // 떠 있던 창이 Esc 를 받아 닫혔으면(defaultPrevented) 설정은 그대로 둔다
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]') && leave.current()
@@ -65,6 +66,8 @@ export function SettingsScreen({ menu, route, onBack }: { menu: MenuId; route: R
       ) : null}
       <Page />
     </ScrollArea>
+  ) : menu === 'lab' ? (
+    <LabPage route={route} />
   ) : (
     <SkillsPage route={route} />
   )

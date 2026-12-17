@@ -9,3 +9,10 @@
 
 /* 터미널에서 조합 중인 글자. 터미널 스타일은 나중에 실리므로 더 좁게 고른다 */
 .xterm .xterm-helpers .composition-view { background: var(--bg); color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+
+/* 낮은 창에서는 설정 메뉴의 줄 간격을 좁혀 모두 보이게 한다 */
+@media (max-height: 700px) {
+  [data-settings-menus] { padding-block: 0; }
+  [data-settings-menus] > div { padding-block: calc(var(--spacing) * 0.5); }
+  [data-settings-menus] button { height: calc(var(--spacing) * 7); }
+}

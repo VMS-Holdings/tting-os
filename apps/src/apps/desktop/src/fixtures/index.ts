@@ -10,6 +10,7 @@ import find from './find'
 import folders from './folders'
 import jobs from './jobs'
 import knowledge from './knowledge'
+import lab from './lab'
 import mail from './mail'
 import plugins from './plugins'
 import projects from './projects'
@@ -23,7 +24,7 @@ import trigger from './trigger'
 import work from './work'
 import { FixtureError, type Handlers } from './types'
 
-const handlers: Handlers = { ...app, ...files, ...find, ...folders, ...projects, ...chat, ...runs, ...knowledge, ...note, ...notes, ...trigger, ...system, ...work, ...jobs, ...accounts, ...mail, ...plugins, ...market, ...skillhub }
+const handlers: Handlers = { ...app, ...files, ...find, ...folders, ...projects, ...chat, ...runs, ...knowledge, ...note, ...notes, ...trigger, ...system, ...work, ...jobs, ...accounts, ...mail, ...plugins, ...market, ...skillhub, ...lab }
 const table = handlers as Record<string, ((a: unknown) => unknown) | undefined>
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))

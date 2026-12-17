@@ -18,6 +18,7 @@
   "own_enrich": "已收集记录的摘要",
   "own_knowledge": "知识",
   "own_skillhub": "技能评估",
+  "own_lab": "提示词/技能测试",
   "own_agents": "安装到 CLI 的技能",
   "dir_add": "添加目录",
   "dir_path": "目录的完整路径",

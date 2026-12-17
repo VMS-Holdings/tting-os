@@ -23,7 +23,7 @@ export function SettingsNav({ menu, onBack, windowButtons }: { menu: MenuId; onB
         </SidebarSection>
         <Input size="sm" icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('settings.search_placeholder')} aria-label={t('settings.search_placeholder')} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1.5">
+      <div data-settings-menus className="min-h-0 flex-1 overflow-y-auto px-2 py-1.5">
         {MENU_GROUPS.map((g) => {
           const items = visible.filter((m) => m.group === g)
           if (items.length === 0) return null

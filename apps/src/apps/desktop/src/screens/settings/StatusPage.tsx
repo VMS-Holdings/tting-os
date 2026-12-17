@@ -1,4 +1,4 @@
-// 설정 → 실험 & 테스트: tting 서버 주소가 살아 있는지 본다. 주소도 여기서 바꾼다.
+// 설정 → 서비스 상태: tting 서버 주소가 살아 있는지 본다. 주소도 여기서 바꾼다.
 import { Button, Input, Status } from '@tting-os/ui'
 import { RefreshCw } from 'lucide-react'
 import * as React from 'react'
@@ -13,14 +13,13 @@ const SERVICES = [
   { id: 'mcp', setting: 'tting.mcp_url' },
 ] as const
 
-export function LabPage() {
+export function StatusPage() {
   const t = useT()
   const check = useLatest('tting.check', {}, { scopes: ['settings'] })
   const { data, busy, set } = useSetter()
   return (
-    <SettingsPage title={t('settings.menu.lab')} description={t('settings.menu_desc.lab')}>
+    <SettingsPage title={t('settings.menu.status')} description={t('settings.menu_desc.status')}>
       <SettingsSection
-        title={t('settings.lab.status')}
         actions={
           <Button size="sm" variant="ghost" disabled={check.loading} onClick={check.reload}>
             <RefreshCw className={check.loading ? 'animate-spin' : undefined} />

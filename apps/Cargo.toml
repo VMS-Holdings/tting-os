@@ -57,6 +57,7 @@ tting-os-market = { path = "src/modules/market" }
 tting-os-transfer = { path = "src/modules/transfer" }
 tting-os-exchange = { path = "src/modules/exchange" }
 tting-os-skillhub = { path = "src/modules/skillhub" }
+tting-os-lab = { path = "src/modules/lab" }
 
 # 외부
 anyhow = "1"

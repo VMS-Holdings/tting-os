@@ -142,7 +142,7 @@ Settings → **Skills** shows the skills on this computer in three layers.
 
 ## Where the settings are
 
-- **Settings** (`⌘,`) has Account, Appearance, Notifications, General, Workspace, Models, Roles & areas, Skills, Experiments & Test, Connections, Command line, Diagnostics and Advanced. While it is open, its menu takes the place of the side navigation: **Back to app** at the top, then the settings search and the menus. Back to app or `Esc` returns you to the screen you were on. Hover a menu to see what it holds.
+- **Settings** (`⌘,`) has Account, Appearance, Notifications, General, Workspace, Models, Roles & areas, Skills, Prompt/Skill test, Service status, Connections, Command line, Diagnostics and Advanced. While it is open, its menu takes the place of the side navigation: **Back to app** at the top, then the settings search and the menus. Back to app or `Esc` returns you to the screen you were on. Hover a menu to see what it holds.
   In Models, **Add account** signs in to another Claude Code, Antigravity or Codex account in your browser, and **Switch** changes the account used by tting-os and your terminal.
 - The plugin channel and each plugin's settings are on the **Plugins** screen, under Extensions in the side navigation. **Run in tting** is under **Run settings** on the **Marketplace** screen.
 - Scheduled runs, scheduled prompts, starting runs on many tasks and system loops are on the **Automations** screen.

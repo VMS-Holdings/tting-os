@@ -134,6 +134,16 @@ struct Located {
     info: Arc<Info>,
 }
 
+/// 보관함 · 내 디렉토리의 스킬과 `SKILL.md` 본문(머리말을 뺀 글).
+#[derive(Debug, Clone)]
+pub struct KeptText {
+    pub key: String,
+    pub name: String,
+    /// 화면에 적는 폴더 (`~/…`). 보관함은 없다.
+    pub dir: Option<String>,
+    pub text: String,
+}
+
 /// 끝난 평가를 진행 표에서 뺀다. 평가가 도중에 죽어도 빠진다.
 struct ReviewSlot {
     hub: Arc<Hub>,
@@ -761,6 +771,40 @@ impl Hub {
         blocking(move || library::delete(&dir, &n)).await??;
         self.ctx.events.changed(SCOPE);
         Ok(json!({}))
+    }
+
+    pub async fn kept_texts(&self) -> AppResult<Vec<KeptText>> {
+        let snapshot = self.snapshot().await?;
+        let homes = self.out.homes.clone();
+        blocking(move || {
+            let of = |l: &LibraryRow, dir: Option<String>| {
+                Some(KeptText {
+                    key: l.key.clone(),
+                    name: l.entry.name.clone(),
+                    dir,
+                    text: folder::parse(&l.info.text()?).body.trim().to_string(),
+                })
+            };
+            let library = snapshot.library.iter().filter_map(|l| of(l, None));
+            let dirs = snapshot.dirs.iter().flat_map(|d| {
+                let shown = homes.display(Path::new(&d.path));
+                d.skills
+                    .iter()
+                    .filter_map(move |l| of(l, Some(shown.clone())))
+            });
+            library.chain(dirs).collect()
+        })
+        .await
+    }
+
+    /// 본문을 바꾸고 머리말은 그대로 둔다. 그 사이 파일이 `was` 와 달라졌으면 쓰지 않는다.
+    pub async fn rewrite(&self, key: &str, was: &str, text: &str) -> AppResult<()> {
+        let snapshot = self.snapshot().await?;
+        let dir = kept(&snapshot, key)?.entry.dir.clone();
+        let (was, text) = (was.trim().to_string(), text.trim().to_string());
+        blocking(move || folder::rewrite(&dir, &was, &text)).await??;
+        self.ctx.events.changed(SCOPE);
+        Ok(())
     }
 
     async fn located(&self, key: &str) -> AppResult<Located> {

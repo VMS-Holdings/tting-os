@@ -91,6 +91,7 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
         .merge(tting_os_tting::rpc(ctx.clone()))
         .merge(tting_os_market::rpc(ctx.clone()))
         .merge(tting_os_skillhub::rpc(ctx.clone()))
+        .merge(tting_os_lab::rpc(ctx.clone()))
         .merge(tting_os_app::rpc(ctx.clone()))
         .merge(tting_os_app::notices::rpc(ctx.clone()))
         .merge(tting_os_chat::rpc(ctx.clone()))
