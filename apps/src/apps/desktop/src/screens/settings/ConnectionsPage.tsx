@@ -27,6 +27,7 @@ import type { AccountConnection, Cap, ConnectedAccount, ConnectOutcome } from '.
 import { tKey, useT } from '../../i18n'
 import { CopyButton } from '../../parts/code-line'
 import { act, useLatest } from '../../shell/data'
+import { CliMcpSection } from './CliMcp'
 import { ConnectDialog, NameFields, type Way, waysOf } from './ConnectDialog'
 import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { AccountLabel, TaskMcpSection } from './TaskMcp'
@@ -166,6 +167,8 @@ export function ConnectionsPage() {
       </SettingsSection>
 
       <TaskMcpSection connections={list.data && items} rows={tasks.data?.items ?? []} service={service} onChanged={tasks.reload} />
+
+      <CliMcpSection />
 
       <SettingsSection title={t('settings.connections.services')} description={t('settings.connections.services_hint')}>
         {tools.map(row)}

@@ -42,7 +42,7 @@ export const MENUS = [
     group: 'connect',
     icon: Cable,
     desc: 'settings.menu_desc.connections',
-    keys: ['settings.connections.services', 'settings.task_mcp.title', 'settings.connections.custom', 'settings.connections.mail', 'settings.connections.calendar'],
+    keys: ['settings.connections.services', 'settings.task_mcp.title', 'settings.connections.cli', 'settings.connections.custom', 'settings.connections.mail', 'settings.connections.calendar'],
   },
   { id: 'tools', group: 'system', icon: Terminal, desc: 'settings.menu_desc.tools', keys: ['tools.run_title', 'tools.connect_title'] },
   { id: 'diagnostics', group: 'system', icon: Stethoscope, desc: 'settings.menu_desc.diagnostics', keys: ['settings.doctor'] },

@@ -11,22 +11,22 @@ export interface Folding {
   toggle: (id: string) => void
 }
 
-function read(): Set<string> {
+function read(key: string, atFirst: readonly string[]): Set<string> {
   try {
-    return new Set(JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as string[] | null ?? AT_FIRST)
+    return new Set(JSON.parse(sessionStorage.getItem(key) ?? 'null') as string[] | null ?? atFirst)
   } catch {
-    return new Set(AT_FIRST)
+    return new Set(atFirst)
   }
 }
 
-export function useFolding(): Folding {
-  const [closed, setClosed] = React.useState(read)
+export function useFolding(key = KEY, atFirst: readonly string[] = AT_FIRST): Folding {
+  const [closed, setClosed] = React.useState(() => read(key, atFirst))
   const toggle = (id: string) => {
     const next = new Set(closed)
     if (!next.delete(id)) next.add(id)
     setClosed(next)
     try {
-      sessionStorage.setItem(KEY, JSON.stringify([...next]))
+      sessionStorage.setItem(key, JSON.stringify([...next]))
     } catch {
       // 저장소를 못 쓰면 이번 화면에서만 접힌다
     }
