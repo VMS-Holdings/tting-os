@@ -526,6 +526,65 @@ interface SkillSection {
   /** 원본이 쓰는 {{슬롯}} — 고친 글도 이 안에서만 쓸 수 있다 */
   slots: string[]
 }
+// 프롬프트/스킬 테스트 (`lab.*`)
+export interface LabSubject {
+  /** `area:chat` · `role:pm` · `skill:<묶음/이름>` · `mine:<보관함 · 디렉토리 키>` */
+  id: string
+  kind: 'area' | 'role' | 'skill' | 'mine'
+  name: string
+  /** tting-os 스킬의 id 나 내 디렉토리. 보관함이면 null */
+  path: string | null
+  target: number
+  /** 지금 쓰는 글을 지금 쓰는 모델로 돌린 평균 */
+  current: number | null
+  best: { candidate: string; name: string; model: string; score: number } | null
+  run_at: string | null
+}
+export interface LabCase {
+  id: string
+  title: string
+  input: string
+  expect: string
+}
+export interface LabCandidate {
+  id: string
+  /** 저장한 적 없는, 지금 쓰는 글이면 비어 있다 */
+  name: string
+  text: string
+  current: boolean
+}
+export interface LabRun {
+  case: string
+  turn: number
+  /** 답이나 채점이 실패했으면 null */
+  score: number | null
+}
+export interface LabCell {
+  candidate: string
+  model: string
+  /** 모든 문제를 네 번씩 채점했을 때의 평균 */
+  score: number | null
+  runs: LabRun[]
+}
+export interface LabBench extends LabSubject {
+  judge: string
+  models: string[]
+  candidates: LabCandidate[]
+  cases: LabCase[]
+  cells: LabCell[]
+  /** 받을 답의 수와, 그 가운데 아직 점수가 없는 것 */
+  total: number
+  missing: number
+  running: { done: number; total: number } | null
+  error: string | null
+}
+export interface LabAnswer {
+  score: number | null
+  reason: string
+  output: string
+  error: string | null
+}
+
 /** tting-os 가 쓰는 스킬 하나 (`skills.list`) */
 export interface OwnSkill {
   id: string

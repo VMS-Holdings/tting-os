@@ -6622,6 +6622,7 @@ dependencies = [
  "tting-os-i18n",
  "tting-os-index",
  "tting-os-knowledge",
+ "tting-os-lab",
  "tting-os-market",
  "tting-os-mcp",
  "tting-os-model",
@@ -7035,6 +7036,29 @@ dependencies = [
  "tting-os-transfer",
  "tting-os-vault",
  "walkdir",
+]
+
+[[package]]
+name = "tting-os-lab"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "futures",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-os-base",
+ "tting-os-config",
+ "tting-os-db",
+ "tting-os-model",
+ "tting-os-runtime",
+ "tting-os-server-kit",
+ "tting-os-skillhub",
+ "tting-os-skills",
+ "tting-os-testkit",
 ]
 
 [[package]]

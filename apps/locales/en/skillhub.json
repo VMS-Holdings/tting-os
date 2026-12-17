@@ -18,6 +18,7 @@
   "own_enrich": "Summaries of collected records",
   "own_knowledge": "Knowledge",
   "own_skillhub": "Skill review",
+  "own_lab": "Prompt/Skill test",
   "own_agents": "Installed in CLIs",
   "dir_add": "Add directory",
   "dir_path": "Full path of the directory",

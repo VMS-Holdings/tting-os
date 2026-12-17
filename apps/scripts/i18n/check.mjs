@@ -106,6 +106,7 @@ function walk(dir) {
         const code = text.split('#[cfg(test)]')[0]
         for (const m of code.matchAll(/"(server\.[a-z0-9_]+\.[a-z0-9_.]+)"/g)) used.add(m[1])
         for (const m of code.matchAll(/"(plugins\.notice[a-z0-9_]*)"/g)) used.add(m[1])
+        for (const m of code.matchAll(/format!\("((?:[a-z0-9_]+\.)+)\{/g)) dynamic.push(m[1])
         for (const m of code.matchAll(/\b(?:keyed|notice)\(\s*(?:[A-Za-z_:]+\s*,\s*)?"([a-z0-9_]+\.[a-z0-9_.]+)"/g)) used.add(m[1])
       }
       for (const m of text.matchAll(literal)) mentioned.add(m[1])

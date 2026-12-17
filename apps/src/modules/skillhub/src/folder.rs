@@ -156,6 +156,24 @@ pub(crate) fn parse(text: &str) -> Doc {
     }
 }
 
+/// `SKILL.md` 의 본문만 바꾼다. 링크면 가리키는 파일을 바꾼다.
+pub(crate) fn rewrite(dir: &Path, was: &str, text: &str) -> AppResult<()> {
+    let file = std::fs::canonicalize(dir.join(SKILL_FILE)).map_err(AppError::internal)?;
+    let old = std::fs::read_to_string(&file).map_err(AppError::internal)?;
+    let body = parse(&old).body;
+    if body.trim() != was {
+        return Err(AppError::conflict(format!(
+            "{} changed in the meantime; open it again",
+            file.display()
+        )));
+    }
+    let head = &old[..old.len() - body.len()];
+    let gap = if head.is_empty() { "" } else { "\n" };
+    let tmp = file.with_extension("md.tmp");
+    std::fs::write(&tmp, format!("{head}{gap}{text}\n")).map_err(AppError::internal)?;
+    std::fs::rename(&tmp, &file).map_err(AppError::internal)
+}
+
 fn tokens(text: &str) -> u64 {
     text.chars().count().div_ceil(CHARS_PER_TOKEN) as u64
 }

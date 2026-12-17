@@ -6,7 +6,7 @@ const menu = (page: Page) => page.getByRole('navigation', { name: 'Settings' })
 
 test('Settings has no Plugins, Marketplace, Batch or API keys menu, and the renamed menu says what it holds', async ({ page }) => {
   await page.goto(`${APP}/#/settings`)
-  await expect(menu(page).locator('[data-menu]')).toHaveText(['Account', 'Appearance', 'Notifications', 'General', 'Workspace', 'Models', 'Roles & areas', 'Skills', 'Experiments & Test', 'Connections', 'Command line', 'Diagnostics', 'Advanced'])
+  await expect(menu(page).locator('[data-menu]')).toHaveText(['Account', 'Appearance', 'Notifications', 'General', 'Workspace', 'Models', 'Roles & areas', 'Skills', 'Prompt/Skill test', 'Service status', 'Connections', 'Command line', 'Diagnostics', 'Advanced'])
   await menu(page).locator('[data-menu="tools"]').hover()
   await expect(page.getByRole('tooltip')).toContainText('Run tting-os commands and open a terminal here')
   await menu(page).locator('[data-menu="tools"]').click()
@@ -116,10 +116,10 @@ test('General says which issues give no knowledge, one word at a time', async ({
   await expect(row.getByRole('listitem')).toHaveText(['billing'])
 })
 
-test('Experiments & Test shows whether the tting services are up and lets the address change', async ({ page }) => {
+test('Service status shows whether the tting services are up and lets the address change', async ({ page }) => {
   await page.goto(`${APP}/#/settings?tab=account`)
   await expect(page.getByText('tting API address')).toHaveCount(0)
-  await page.goto(`${APP}/#/settings?tab=lab`)
+  await page.goto(`${APP}/#/settings?tab=status`)
   const api = page.locator('[data-health="api"]')
   await expect(api.getByRole('status')).toHaveText('Up · 184 ms')
   await expect(page.locator('[data-health="mcp"]').getByRole('status')).toHaveText('Down · HTTP 502')

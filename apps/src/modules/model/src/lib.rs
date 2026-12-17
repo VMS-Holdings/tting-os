@@ -1,4 +1,4 @@
-//! 일괄 모델 러너 — 도구 없이 JSON 스키마만 돌려받는다 (claude · agy 의 `structured_output`).
+//! 일괄 모델 러너 — 도구 없이 JSON 스키마(claude · agy 의 `structured_output`)나 글 하나를 돌려받는다.
 //! 빈 임시 폴더에서 돌려 저장소 파일을 못 보게 한다.
 
 pub mod catalog;
@@ -53,7 +53,41 @@ pub trait JsonModel: Send + Sync {
     async fn run(&self, call: ModelCall<'_>) -> AppResult<ModelOutput>;
 }
 
+/// 지침과 말 하나를 주고 답 글만 받는다. 입력은 자료가 아니라 사용자의 말이다.
+#[derive(Debug, Clone)]
+pub struct TextCall<'a> {
+    pub model: &'a str,
+    pub system: &'a str,
+    pub input: &'a str,
+    /// claude `--effort`. 비우면 엔진 기본.
+    pub effort: &'a str,
+    pub timeout: Duration,
+}
+
+#[async_trait::async_trait]
+pub trait TextModel: Send + Sync {
+    async fn answer(&self, call: TextCall<'_>) -> AppResult<String>;
+}
+
 pub struct LiveModel;
+
+/// 사용자의 CLAUDE.md · 훅 · 플러그인을 빼고 부른다. 프롬프트끼리 견주는 자리에서 쓴다.
+/// agy 에는 그런 플래그가 없어 [`LiveModel`] 과 같다.
+pub struct CleanModel;
+
+#[async_trait::async_trait]
+impl JsonModel for CleanModel {
+    async fn run(&self, call: ModelCall<'_>) -> AppResult<ModelOutput> {
+        json_with(call, CLEAN).await
+    }
+}
+
+#[async_trait::async_trait]
+impl TextModel for CleanModel {
+    async fn answer(&self, call: TextCall<'_>) -> AppResult<String> {
+        run_text(call).await
+    }
+}
 
 #[async_trait::async_trait]
 impl JsonModel for LiveModel {
@@ -62,78 +96,130 @@ impl JsonModel for LiveModel {
     }
 }
 
+fn command(bin: &str) -> Command {
+    Command::new(tting_os_platform::resolve_bin(bin))
+}
+
+const CLEAN: &[&str] = &["--safe-mode", "--no-session-persistence"];
+const NO_TOOLS: [&str; 6] = [
+    "-p",
+    "--output-format",
+    "json",
+    "--tools",
+    "",
+    "--strict-mcp-config",
+];
+
 pub async fn run_json(call: ModelCall<'_>) -> AppResult<ModelOutput> {
+    json_with(call, &[]).await
+}
+
+/// `flags` 는 claude 에만 더한다.
+async fn json_with(call: ModelCall<'_>, flags: &[&str]) -> AppResult<ModelOutput> {
     let schema = serde_json::to_string(call.schema)?;
-    let dir = tempfile::tempdir().map_err(AppError::internal)?;
     let model = catalog::resolve(call.model);
     let engine = engine_of_model(&model);
-    let mut cmd = match engine {
+    let system = system_prompt(&call);
+    let cmd = match engine {
         Engine::Claude => {
-            let mut c = Command::new(tting_os_platform::resolve_bin("claude"));
-            c.args([
-                "-p",
-                "--output-format",
-                "json",
-                "--tools",
-                "",
-                "--strict-mcp-config",
-            ])
-            .args(["--model", &model])
-            .args(["--system-prompt", &system_prompt(&call)])
-            .args(["--json-schema", &schema])
-            .stdin(std::process::Stdio::piped());
+            let mut c = command("claude");
+            c.args(NO_TOOLS)
+                .args(flags)
+                .args(["--model", &model])
+                .args(["--system-prompt", &system])
+                .args(["--json-schema", &schema]);
             c
         }
         Engine::Agy => {
-            let mut c = Command::new(tting_os_platform::resolve_bin("agy"));
-            let prompt = format!(
-                "{}\n\n<input>\n{}\n</input>",
-                system_prompt(&call),
+            let mut c = command("agy");
+            c.arg(format!(
+                "--print={system}\n\n<input>\n{}\n</input>",
                 call.input
-            );
-            c.arg(format!("--print={prompt}"))
-                .args(["--output-format", "json", "--disable-slash-commands"])
-                .args(["--model", engine_model_id(&model)])
-                .args(["--json-schema", &schema])
-                .arg(format!("--print-timeout={}s", call.timeout.as_secs()))
-                .stdin(std::process::Stdio::null());
+            ))
+            .args(["--output-format", "json", "--disable-slash-commands"])
+            .args(["--model", engine_model_id(&model)])
+            .args(["--json-schema", &schema])
+            .arg(format!("--print-timeout={}s", call.timeout.as_secs()));
             c
         }
     };
+    let stdout = collect(cmd, stdin_for(engine, call.input), call.timeout).await?;
+    parse_output(&stdout, engine)
+}
+
+async fn run_text(call: TextCall<'_>) -> AppResult<String> {
+    let model = catalog::resolve(call.model);
+    let engine = engine_of_model(&model);
+    let cmd = match engine {
+        Engine::Claude => {
+            let mut c = command("claude");
+            c.args(NO_TOOLS)
+                .args(CLEAN)
+                .args(["--model", &model])
+                .args(["--system-prompt", call.system]);
+            if !call.effort.is_empty() {
+                c.args(["--effort", call.effort]);
+            }
+            c
+        }
+        Engine::Agy => {
+            let mut c = command("agy");
+            c.arg(format!("--print={}\n\n---\n\n{}", call.system, call.input))
+                .args(["--output-format", "json", "--disable-slash-commands"])
+                .args(["--model", engine_model_id(&model)])
+                .arg(format!("--print-timeout={}s", call.timeout.as_secs()));
+            c
+        }
+    };
+    let stdout = collect(cmd, stdin_for(engine, call.input), call.timeout).await?;
+    let text = result_text(&parse_result(&stdout)?).trim().to_string();
+    if text.is_empty() {
+        return Err(AppError::unavailable("the model returned an empty answer"));
+    }
+    Ok(text)
+}
+
+/// agy 는 입력을 인자로 받는다.
+fn stdin_for(engine: Engine, input: &str) -> Option<&str> {
+    (engine == Engine::Claude).then_some(input)
+}
+
+/// 빈 임시 폴더에서 돌려 표준 출력을 받는다.
+async fn collect(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> AppResult<String> {
+    let dir = tempfile::tempdir().map_err(AppError::internal)?;
     cmd.current_dir(dir.path())
         .env(
             "PATH",
             tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
         )
+        .stdin(match stdin {
+            Some(_) => std::process::Stdio::piped(),
+            None => std::process::Stdio::null(),
+        })
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
     let mut child = cmd
         .spawn()
         .map_err(|e| AppError::unavailable(format!("model CLI failed to start: {e}")))?;
-    if engine == Engine::Claude
-        && let Some(mut stdin) = child.stdin.take()
-    {
-        stdin
-            .write_all(call.input.as_bytes())
+    if let (Some(text), Some(mut to)) = (stdin, child.stdin.take()) {
+        to.write_all(text.as_bytes())
             .await
             .map_err(AppError::internal)?;
     }
-    let out = tokio::time::timeout(call.timeout, child.wait_with_output())
+    let out = tokio::time::timeout(timeout, child.wait_with_output())
         .await
-        .map_err(|_| {
-            AppError::unavailable(format!("model timed out ({}s)", call.timeout.as_secs()))
-        })?
+        .map_err(|_| AppError::unavailable(format!("model timed out ({}s)", timeout.as_secs())))?
         .map_err(AppError::internal)?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     if !out.status.success() && stdout.trim().is_empty() {
         let err = tting_os_scrub::scrubbed_line(&String::from_utf8_lossy(&out.stderr), 400);
         return Err(AppError::unavailable(format!("model CLI failed: {err}")));
     }
-    parse_output(&stdout, engine)
+    Ok(stdout.into_owned())
 }
 
-fn parse_output(stdout: &str, engine: Engine) -> AppResult<ModelOutput> {
+fn parse_result(stdout: &str) -> AppResult<Value> {
     let line = stdout
         .lines()
         .rev()
@@ -147,17 +233,23 @@ fn parse_output(stdout: &str, engine: Engine) -> AppResult<ModelOutput> {
             v.get("result").and_then(Value::as_str).unwrap_or("?")
         )));
     }
+    Ok(v)
+}
+
+/// claude 는 `result`, agy 는 `response`.
+fn result_text(v: &Value) -> &str {
+    v.get("result")
+        .or_else(|| v.get("response"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+}
+
+fn parse_output(stdout: &str, engine: Engine) -> AppResult<ModelOutput> {
+    let v = parse_result(stdout)?;
     let value = match v.get("structured_output") {
         Some(s) if !s.is_null() => s.clone(),
-        _ => {
-            let text = v
-                .get("result")
-                .or_else(|| v.get("response"))
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            serde_json::from_str(text.trim())
-                .map_err(|_| AppError::internal("model returned no structured output"))?
-        }
+        _ => serde_json::from_str(result_text(&v).trim())
+            .map_err(|_| AppError::internal("model returned no structured output"))?,
     };
     let cost_usd = v
         .get("total_cost_usd")
@@ -204,5 +296,19 @@ mod tests {
             3
         );
         assert!(parse_output(r#"{"is_error":true,"result":"boom"}"#, Engine::Claude).is_err());
+    }
+
+    #[test]
+    fn reads_the_answer_text_of_each_cli() {
+        let text = |out: &str| parse_result(out).map(|v| result_text(&v).to_string());
+        assert_eq!(
+            text(r#"{"is_error":false,"result":"안녕"}"#).unwrap(),
+            "안녕"
+        );
+        assert_eq!(
+            text("Loading…\n{\"status\":\"SUCCESS\",\"response\":\"hi\\n\"}").unwrap(),
+            "hi\n"
+        );
+        assert!(text("plain").is_err());
     }
 }

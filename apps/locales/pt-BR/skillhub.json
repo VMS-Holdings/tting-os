@@ -18,6 +18,7 @@
   "own_enrich": "Resumos do que foi coletado",
   "own_knowledge": "Conhecimento",
   "own_skillhub": "Avaliação de habilidades",
+  "own_lab": "Teste de prompts/habilidades",
   "own_agents": "Para instalar nas CLIs",
   "dir_add": "Adicionar diretório",
   "dir_path": "Caminho completo do diretório",
