@@ -1,27 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { isDangerous, parseCommand, splitLine } from './cli'
+import CASES from './cli-cases.json'
+import { blankIn, isCli, isDangerous, parseCommand } from './cli'
 
-// src-tauri/src/cli.rs 의 시험과 같은 경우
+// src-tauri/src/cli.rs 의 시험도 cli-cases.json 을 읽는다
 describe('CLI 명령 줄', () => {
-  it('따옴표 · 역슬래시', () => {
-    expect(splitLine('tting-os --version')).toEqual(['tting-os', '--version'])
-    expect(splitLine(`tting-os api app.today '{"a": 1}'`)).toEqual(['tting-os', 'api', 'app.today', '{"a": 1}'])
-    expect(splitLine(`a "b c" d\\ e ''`)).toEqual(['a', 'b c', 'd e', ''])
-    expect(splitLine(`"x\\"y"`)).toEqual(['x"y'])
-    expect(splitLine("a 'b")).toBeNull()
-    expect(splitLine('a \\')).toBeNull()
-    expect(splitLine('a; rm -rf | b')).toEqual(['a;', 'rm', '-rf', '|', 'b'])
+  it('낱말로 나누고 앞의 tting-os 를 뗀다', () => {
+    for (const [line, want] of CASES.split) expect(parseCommand(line as string), line as string).toEqual(want)
   })
-  it('앞 tting-os 떼기', () => {
-    expect(parseCommand('tting-os kg health')).toEqual(['kg', 'health'])
-    expect(parseCommand('kg health')).toEqual(['kg', 'health'])
-    expect(parseCommand('tting-os')).toBeNull()
-    expect(parseCommand('  ')).toBeNull()
+  it('되돌리기 어려운 명령을 알아본다', () => {
+    for (const d of CASES.danger) expect(isDangerous(d), d).toBe(true)
+    for (const s of CASES.safe) expect(isDangerous(s), s).toBe(false)
   })
-  it('위험 명령', () => {
-    for (const d of ['vault upload', 'tting-os vault sync work', 'kg rebuild', '--json kg rebuild', 'plugins remove hello', 'db restore x.dump'])
-      expect(isDangerous(d), d).toBe(true)
-    for (const s of ['kg health', 'vault list', 'plugins list', '--version', 'vault status', 'db', 'tting-os'])
-      expect(isDangerous(s), s).toBe(false)
+  it('tting-os 명령만 콘솔에서 돌린다', () => {
+    expect(isCli('tting-os health')).toBe(true)
+    expect(isCli('claude mcp add x -- tting-os mcp')).toBe(false)
+    expect(isCli('tting-os-app-server')).toBe(false)
+  })
+  it('채울 자리를 찾는다', () => {
+    const line = `tting-os work inspect '{"target":"<id>"}'`
+    expect(line.slice(...blankIn(line)!)).toBe('<id>')
+    expect(blankIn('tting-os health')).toBeNull()
   })
 })

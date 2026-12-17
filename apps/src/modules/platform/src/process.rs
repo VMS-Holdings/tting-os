@@ -72,6 +72,63 @@ pub fn kill_tree(pid: u32, grace: Duration) -> AppResult<()> {
     }
 }
 
+/// 터미널 세션에 든 프로세스를 모두 끝낸다. 셸은 작업마다 프로세스 그룹을 따로 만들어 [`kill_tree`] 로는 남는다.
+/// SIGHUP → `grace` 뒤 SIGKILL. 스스로 세션을 떠난 데몬은 건드리지 않는다.
+#[cfg(feature = "pty")]
+pub(crate) fn kill_session(leader: u32, grace: Duration) {
+    #[cfg(unix)]
+    {
+        let signal = |sig: i32| {
+            for pid in session_members(leader) {
+                // SAFETY: kill(2) 는 신호만 보낸다.
+                unsafe { libc::kill(pid, sig) };
+            }
+        };
+        signal(libc::SIGHUP);
+        // 멈춰 둔 작업(Ctrl+Z)은 깨어나야 SIGHUP 을 받는다.
+        signal(libc::SIGCONT);
+        let started = std::time::Instant::now();
+        while !session_members(leader).is_empty() && started.elapsed() < grace * 2 {
+            if started.elapsed() >= grace {
+                signal(libc::SIGKILL);
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    #[cfg(windows)]
+    {
+        let _ = kill_tree(leader, grace);
+    }
+}
+
+#[cfg(all(unix, feature = "pty"))]
+fn session_members(leader: u32) -> Vec<i32> {
+    let leader = leader as i32;
+    let mut pids = all_pids();
+    // SAFETY: getsid(2) 는 읽기만 한다. 없는 프로세스면 -1 이다.
+    pids.retain(|p| *p > 1 && unsafe { libc::getsid(*p) } == leader);
+    pids
+}
+
+#[cfg(all(target_os = "macos", feature = "pty"))]
+fn all_pids() -> Vec<i32> {
+    let mut pids = vec![0i32; 16 * 1024];
+    let bytes = std::mem::size_of_val(pids.as_slice()) as i32;
+    // SAFETY: 버퍼의 실제 크기를 함께 넘긴다.
+    let n = unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), bytes) };
+    pids.truncate(n.max(0) as usize);
+    pids
+}
+
+#[cfg(all(unix, not(target_os = "macos"), feature = "pty"))]
+fn all_pids() -> Vec<i32> {
+    std::fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok())
+        .collect()
+}
+
 pub async fn shutdown_signal() {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;

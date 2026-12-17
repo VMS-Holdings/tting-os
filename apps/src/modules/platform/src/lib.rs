@@ -7,6 +7,8 @@ use tting_os_base::{AppError, AppResult};
 
 mod focus;
 mod process;
+#[cfg(feature = "pty")]
+pub mod pty;
 pub mod sandbox;
 
 #[cfg(target_os = "macos")]
@@ -53,9 +55,12 @@ pub fn home_dir() -> PathBuf {
     if let Some(h) = std::env::var_os(HOME_ENV).filter(|v| !v.is_empty()) {
         return PathBuf::from(h);
     }
-    dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".tting")
+    user_home().join(".tting")
+}
+
+/// 사용자의 홈 폴더.
+pub fn user_home() -> PathBuf {
+    dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
 }
 
 pub fn is_dev_home() -> bool {

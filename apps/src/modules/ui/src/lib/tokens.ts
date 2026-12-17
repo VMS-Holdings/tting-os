@@ -30,6 +30,8 @@ export type GraphKind = (typeof GRAPH_TOKENS)[number]
 export const GRAPH_EDGE_TOKENS = ['source', 'contains', 'ref', 'rel'] as const
 export type GraphEdgeKind = (typeof GRAPH_EDGE_TOKENS)[number]
 
+export const ANSI_TOKENS = ['red', 'green', 'yellow', 'blue', 'magenta', 'cyan'] as const
+
 /** 색 토큰을 계산된 색으로 읽는다 (캔버스처럼 클래스를 못 쓰는 곳용, color-mix 도 풀린다). theme 을 주면 그 테마로 */
 export function readTokenColors<N extends string>(names: readonly N[], theme?: 'light' | 'dark'): Record<N, string> {
   const probe = document.createElement('span')

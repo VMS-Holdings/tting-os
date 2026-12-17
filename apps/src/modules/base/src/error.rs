@@ -142,6 +142,12 @@ impl AppError {
     }
 }
 
+impl Serialize for AppError {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        self.body().serialize(s)
+    }
+}
+
 /// RPC 오류 응답 `{ code, key, vars, message }`. `message` 는 요청 언어로 번역된 글 (없으면 원문).
 #[derive(Debug, Serialize)]
 pub struct ErrorBody {

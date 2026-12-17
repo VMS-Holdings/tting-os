@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { contrast, parseHex } from '../src/lib/contrast'
-import { COLOR_TOKENS } from '../src/lib/tokens'
+import { ANSI_TOKENS, COLOR_TOKENS } from '../src/lib/tokens'
 
 const css = readFileSync(join(import.meta.dirname, '../src/tokens.css'), 'utf8')
 
@@ -35,9 +35,9 @@ describe('토큰', () => {
     }
   })
 
-  it('글자 토큰(ink/ink2/up/down)은 bg·panel 위에서 AA 4.5:1 이상', () => {
+  it('글자 토큰(ink/ink2/up/down · 터미널 색)은 bg·panel 위에서 AA 4.5:1 이상', () => {
     for (const th of [light, dark]) {
-      for (const fg of ['ink', 'ink2', 'up', 'down']) {
+      for (const fg of ['ink', 'ink2', 'up', 'down', ...ANSI_TOKENS.map((c) => `ansi-${c}`)]) {
         for (const bg of ['bg', 'panel']) {
           const c = contrast(parseHex(th[fg]!), parseHex(th[bg]!))
           expect(c, `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5)

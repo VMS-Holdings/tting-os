@@ -18,7 +18,7 @@ serde_json = { workspace = true }
 
 [dependencies]
 tting-os-base.workspace = true
-tting-os-platform.workspace = true
+tting-os-platform = { workspace = true, features = ["pty"] }
 tting-os-config.workspace = true
 tting-os-i18n.workspace = true
 tting-os-server-kit.workspace = true
@@ -38,4 +38,5 @@ tracing = { workspace = true }
 url = { workspace = true }
 
 [dev-dependencies]
+tauri = { version = "2", features = ["test"] }
 tempfile.workspace = true

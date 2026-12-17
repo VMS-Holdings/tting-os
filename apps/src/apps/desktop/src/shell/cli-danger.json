@@ -1,0 +1,22 @@
+[
+  ["eval", "baseline"],
+  ["kg", "rebuild"],
+  ["work", "run_control", "accept"],
+  ["work", "run_control", "discard"],
+  ["call", "work", "run_control", "accept"],
+  ["call", "work", "run_control", "discard"],
+  ["call", "*", "accept"],
+  ["call", "*", "baseline"],
+  ["call", "*", "delete"],
+  ["call", "*", "discard"],
+  ["call", "*", "empty"],
+  ["call", "*", "import"],
+  ["call", "*", "purge"],
+  ["call", "*", "rebuild"],
+  ["call", "*", "release"],
+  ["call", "*", "remove"],
+  ["call", "*", "reset"],
+  ["call", "*", "save_raw"],
+  ["call", "*", "sign_out"],
+  ["call", "*", "uninstall"]
+]

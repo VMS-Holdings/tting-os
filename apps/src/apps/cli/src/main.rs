@@ -238,3 +238,53 @@ fn localized(e: &tting_os_base::AppError, lang: &str, plain: String) -> String {
 fn print(v: &Value) {
     println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parses(args: &[&str]) {
+        if let Err(e) = Cli::try_parse_from(["tting-os"].iter().chain(args)) {
+            panic!("{args:?}: {e}");
+        }
+    }
+
+    /// 데스크톱의 「명령줄」 화면이 누르면 바로 돌리는 명령.
+    #[test]
+    fn every_command_on_the_screen_exists() {
+        let screen = include_str!("../../desktop/src/screens/settings/commands.ts");
+        let mut seen = 0;
+        for line in screen.lines().filter_map(|l| l.split_once("cmd: ")) {
+            let quoted = line.1;
+            let quote = quoted.chars().next().unwrap_or_default();
+            let end = quoted.rfind(quote).unwrap_or_default();
+            let Some(cmd) = quoted.get(1..end).and_then(|c| c.strip_prefix("tting-os ")) else {
+                continue;
+            };
+            let (words, json) = cmd
+                .split_once(" '")
+                .map_or((cmd, None), |(w, j)| (w, Some(j.trim_end_matches('\''))));
+            let args: Vec<&str> = words.split(' ').chain(json).collect();
+            if let Some(j) = json {
+                assert!(serde_json::from_str::<Value>(j).is_ok(), "{cmd}");
+            }
+            parses(&args);
+            seen += 1;
+        }
+        assert!(seen >= 10, "{seen}");
+    }
+
+    #[test]
+    fn every_command_that_needs_a_yes_exists() {
+        let danger: Vec<Vec<String>> =
+            serde_json::from_str(include_str!("../../desktop/src/shell/cli-danger.json")).unwrap();
+        for row in danger {
+            // `call` 과 `work` 는 이름을 서버가 본다
+            let second = match row[0].as_str() {
+                "call" | "work" => "x",
+                _ => row[1].as_str(),
+            };
+            parses(&[&row[0], second]);
+        }
+    }
+}

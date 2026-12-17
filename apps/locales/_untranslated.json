@@ -19,7 +19,6 @@
     "notes.kind_run",
     "chat.runs",
     "chat.run_label",
-    "settings.cli_group_vault",
     "settings.menu.vaults",
     "settings.role_run",
     "server.provider.notion",

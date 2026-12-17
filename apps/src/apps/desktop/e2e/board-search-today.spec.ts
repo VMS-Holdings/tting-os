@@ -31,6 +31,7 @@ test('dragging a row out of the list offers the statuses and moves it there', as
 
 test('⌘K finds screens and settings menus by name', async ({ page }) => {
   await page.goto(`${APP}/#/today`)
+  await expect(page.getByTestId('nav-back')).toBeVisible()
   await page.keyboard.press('Meta+k')
   const dialog = page.getByRole('dialog')
   for (const name of ['Mail', 'Marketplace', 'Plugins', 'Models', 'Connections']) await expect(dialog.getByRole('option', { name }).first()).toBeAttached()
