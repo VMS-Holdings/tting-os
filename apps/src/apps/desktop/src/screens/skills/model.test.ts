@@ -1,34 +1,49 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentProvider, HubLibrarySkill, HubMcp, HubSkill, HubUsage, SkillHubProvider } from '../../api-types'
+import type { AgentProvider, HubLibrarySkill, HubMcp, HubSkill, HubUsage, HubUsageDay, SkillHubProvider } from '../../api-types'
+import { ownsPath } from '../../parts/agents'
 import {
   agentCounts,
+  asksToRecord,
   barLevel,
   chartSummary,
   checkDetail,
+  eventFilter,
   filterLibrary,
   filterLines,
   filterMcp,
+  firstSlot,
   folderName,
   groupSkills,
   hasUsage,
+  heatLevel,
+  heatPeak,
   hubRoute,
   isFiltered,
+  isUsageFiltered,
+  keptSlot,
   leastUsed,
   libraryKey,
   libraryName,
   lineWith,
   mergeSkills,
   NO_FILTER,
+  NO_USAGE_FILTER,
   pageGroups,
   providerMap,
+  readsOf,
   reviewCounts,
   scopeLabel,
   scoreTone,
+  shownAgents,
+  slotCalls,
+  slotId,
   sortLines,
   sourceLabel,
   shortDir,
   splitDir,
+  stepSlot,
   tabOf,
+  usageAgents,
   usageState,
   type Use,
 } from './model'
@@ -245,7 +260,7 @@ describe('MCP · 보관함 · 그 밖', () => {
     expect(filterMcp(servers, { ...NO_FILTER, q: 'get_iss' }).map((m) => m.name)).toEqual(['linear'])
     expect(filterMcp(servers, { ...NO_FILTER, q: 'NPX' }).map((m) => m.name)).toEqual(['db'])
   })
-  const lib = (name: string, saved_at: string, installs: Partial<HubLibrarySkill['installs']>): HubLibrarySkill => ({ name, description: '', saved_at, origin: null, files: 1, load_tokens: { description: 1, body: 1 }, score: null, installs: { claude: 'absent', agy: 'absent', codex: 'unavailable', grok: 'unavailable', ...installs } })
+  const lib = (name: string, saved_at: string, installs: Partial<HubLibrarySkill['installs']>): HubLibrarySkill => ({ name, description: '', saved_at, origin: null, files: 1, load_tokens: { description: 1, body: 1 }, score: null, installs: { claude: 'absent', agy: 'absent', codex: 'unavailable', grok: 'unavailable', gemini: 'unavailable', cursor: 'unavailable', ...installs } })
   const library = [lib('a', '2026-10-01T00:00:00Z', { claude: 'installed' }), lib('b', '2026-12-01T00:00:00Z', { claude: 'differs', agy: 'installed' }), lib('c', '2026-11-01T00:00:00Z', {})]
   it('보관함은 새로 저장한 것부터, 에이전트로 거르면 거기 넣은 것만(다른 것도 넣은 것이다)', () => {
     expect(filterLibrary(library, NO_FILTER).map((l) => l.name)).toEqual(['b', 'c', 'a'])
@@ -254,9 +269,9 @@ describe('MCP · 보관함 · 그 밖', () => {
   })
   it('거르개 칩의 숫자는 탭마다 센다', () => {
     const lines = mergeSkills([skill('agy', 's', '~/.agents/skills'), skill('codex', 's', '~/.agents/skills'), skill('claude', 't', '~/.claude/skills')], providers)
-    expect(agentCounts('skills', lines, { mcp: servers, library })).toEqual({ claude: 1, agy: 1, codex: 1, grok: 0 })
-    expect(agentCounts('mcp', lines, { mcp: servers, library })).toEqual({ claude: 3, agy: 1, codex: 0, grok: 0 })
-    expect(agentCounts('library', lines, { mcp: servers, library })).toEqual({ claude: 2, agy: 1, codex: 0, grok: 0 })
+    expect(agentCounts('skills', lines, { mcp: servers, library })).toEqual({ claude: 1, agy: 1, codex: 1, grok: 0, gemini: 0, cursor: 0 })
+    expect(agentCounts('mcp', lines, { mcp: servers, library })).toEqual({ claude: 3, agy: 1, codex: 0, grok: 0, gemini: 0, cursor: 0 })
+    expect(agentCounts('library', lines, { mcp: servers, library })).toEqual({ claude: 2, agy: 1, codex: 0, grok: 0, gemini: 0, cursor: 0 })
   })
   it('사용 기록이 하나도 없으면 처음 읽는 것이다', () => {
     expect(hasUsage({ skills: [skill('claude', 'a', '~/.claude/skills')], mcp: [servers[1]!] })).toBe(false)
@@ -294,7 +309,7 @@ describe('MCP · 보관함 · 그 밖', () => {
     expect(scopeLabel('unknown', null)).toEqual({ key: 'skillhub.source_unknown' })
   })
   it('탭과 연 것은 주소에 담는다', () => {
-    expect([tabOf(undefined), tabOf('mcp'), tabOf('library'), tabOf('nope')]).toEqual(['skills', 'mcp', 'library', 'skills'])
+    expect([tabOf(undefined), tabOf('mcp'), tabOf('usage'), tabOf('library'), tabOf('nope')]).toEqual(['skills', 'mcp', 'usage', 'library', 'skills'])
     expect(hubRoute('skills')).toEqual({ screen: 'skills' })
     expect(hubRoute('mcp', 'claude:github')).toEqual({ screen: 'skills', tab: 'mcp', key: 'claude:github' })
     expect(libraryName(libraryKey('pr-review'))).toBe('pr-review')
@@ -316,5 +331,87 @@ describe('MCP · 보관함 · 그 밖', () => {
     const days = [{ day: '2026-12-14', calls: 2, tokens: 0 }, { day: '2026-12-15', calls: 7, tokens: 0 }, { day: '2026-12-16', calls: 0, tokens: 0 }]
     expect(chartSummary(days)).toEqual({ total: 9, peak: days[1] })
     expect(chartSummary([days[2]!])).toEqual({ total: 0, peak: null })
+  })
+})
+
+describe('에이전트 여섯', () => {
+  it('Gemini CLI · Cursor 는 이 컴퓨터에 있을 때만 보이고, 나머지 넷은 늘 보인다', () => {
+    expect(shownAgents(providerMap([]))).toEqual(['claude', 'agy', 'codex', 'grok'])
+    expect(shownAgents(providerMap([{ id: 'cursor', installed: true, skills_dir: null, usage: 'none', token_usage: false }]))).toEqual(['claude', 'agy', 'codex', 'grok', 'cursor'])
+  })
+  it('`~/.gemini/skills` 는 Gemini CLI 의 폴더고, `~/.gemini` 의 나머지는 Antigravity 의 폴더다', () => {
+    const owners = (path: string) => (['claude', 'agy', 'codex', 'grok', 'gemini', 'cursor'] as const).filter((a) => ownsPath(a, path))
+    expect(owners('~/.gemini/skills/sql-explain')).toEqual(['gemini'])
+    expect(owners('~/.gemini/config/skills/release-notes')).toEqual(['agy'])
+    expect(owners('~/.cursor/skills/scaffold')).toEqual(['cursor'])
+    expect(owners('~/.agents/skills/lint')).toEqual([])
+  })
+  it('두 에이전트가 읽는 `~/.gemini/skills` 의 줄은 Gemini CLI 로 열고, Gemini CLI 가 없으면 Antigravity 로 연다', () => {
+    const dir = '~/.gemini/skills'
+    expect(mergeSkills([skill('agy', 'x', dir), skill('gemini', 'x', dir)], providers)[0]!.key).toBe('gemini:x')
+    expect(mergeSkills([skill('agy', 'x', dir)], providers)[0]!.key).toBe('agy:x')
+  })
+  it('기록을 껐어도 전에 남긴 것이 있으면 사용 빈도를 보인다', () => {
+    const off = providerMap([{ id: 'cursor', installed: true, skills_dir: '~/.cursor/skills', usage: 'none', token_usage: false }])
+    expect(readsOf({ provider: 'cursor', usage: usage() }, off)).toBe(false)
+    expect(readsOf({ provider: 'cursor', usage: usage(0, 3) }, off)).toBe(true)
+    expect(readsOf({ provider: 'cursor', usage: usage() }, providerMap([{ ...off.cursor, usage: 'hook' }]))).toBe(true)
+  })
+  it('켜야 기록이 남는 에이전트는 Cursor 다', () => {
+    expect([asksToRecord(['cursor']), asksToRecord(['claude', 'grok'])]).toEqual([true, false])
+  })
+})
+
+describe('날짜 × 시간 표', () => {
+  const row = (day: string, at: Record<number, number> = {}): HubUsageDay => {
+    const hours = Array.from({ length: 24 }, (_, h) => at[h] ?? 0)
+    return { day, calls: hours.reduce((a, b) => a + b, 0), hours }
+  }
+  const days = [row('2026-12-17'), row('2026-12-16', { 9: 4, 15: 18 }), row('2026-12-15', { 0: 1 })]
+  const slot = (day: string, hour: number | null = null) => ({ day, hour })
+
+  it('처음에는 기록이 있는 가장 새 날이, 하나도 없으면 오늘이 골라진다', () => {
+    expect(firstSlot([row('2026-12-18', { 3: 1 }), ...days])).toEqual(slot('2026-12-18'))
+    expect(firstSlot(days)).toEqual(slot('2026-12-16'))
+    expect(firstSlot([days[0]!])).toEqual(slot('2026-12-17'))
+    expect(firstSlot([])).toBeNull()
+  })
+  it('고른 때는 표에 그 날이 있는 동안 그대로다', () => {
+    expect(keptSlot(days, slot('2026-12-15', 3))).toEqual(slot('2026-12-15', 3))
+    expect(keptSlot(days.slice(0, 2), slot('2026-12-15', 3))).toBeNull()
+    expect(keptSlot(days, null)).toBeNull()
+  })
+  it('고른 때의 호출 수: 한 시간이거나 그날 전체', () => {
+    expect([slotCalls(days, slot('2026-12-16', 15)), slotCalls(days, slot('2026-12-16')), slotCalls(days, slot('2026-12-01'))]).toEqual([18, 22, 0])
+  })
+  it('화살표로 옮긴다: 날짜 칸은 0시의 왼쪽이고, 끝에서는 멈춘다', () => {
+    expect(stepSlot(days, slot('2026-12-16', 15), 'ArrowUp')).toEqual(slot('2026-12-17', 15))
+    expect(stepSlot(days, slot('2026-12-16', 15), 'ArrowDown')).toEqual(slot('2026-12-15', 15))
+    expect(stepSlot(days, slot('2026-12-16'), 'ArrowDown')).toEqual(slot('2026-12-15'))
+    expect(stepSlot(days, slot('2026-12-16', 0), 'ArrowLeft')).toEqual(slot('2026-12-16'))
+    expect(stepSlot(days, slot('2026-12-16'), 'ArrowRight')).toEqual(slot('2026-12-16', 0))
+    expect(stepSlot(days, slot('2026-12-16', 7), 'Home')).toEqual(slot('2026-12-16'))
+    expect(stepSlot(days, slot('2026-12-16', 7), 'End')).toEqual(slot('2026-12-16', 23))
+    for (const [from, key] of [[slot('2026-12-17', 4), 'ArrowUp'], [slot('2026-12-15', 4), 'ArrowDown'], [slot('2026-12-16'), 'ArrowLeft'], [slot('2026-12-16', 23), 'ArrowRight'], [slot('2026-12-16', 4), 'a']] as const) expect(stepSlot(days, from, key), key).toBeNull()
+  })
+  it('진하기: 한 번이라도 쓰면 한 단계 이상, 가장 많은 시간이 끝 단계. 적게 쓴 표의 한 번은 첫 단계다', () => {
+    expect(heatPeak(days)).toBe(18)
+    expect(heatPeak([])).toBe(0)
+    expect([0, 1, 4, 25, 60, 100].map((n) => heatLevel(n, 100))).toEqual([0, 1, 1, 2, 4, 4])
+    expect([1, 2, 4, 5, 6].map((n) => heatLevel(n, 6))).toEqual([1, 2, 2, 3, 3])
+  })
+  it('칸의 이름은 시험과 화면이 같이 쓴다', () => {
+    expect([slotId(slot('2026-12-16')), slotId(slot('2026-12-16', 9))]).toEqual(['2026-12-16', '2026-12-16T9'])
+  })
+  it('거르개는 고른 것만 서버로 보내고, 기간은 거르기로 치지 않는다', () => {
+    expect(eventFilter(NO_USAGE_FILTER)).toEqual({})
+    expect(eventFilter({ q: ' lin ', agent: 'acme-bot', kind: 'mcp', days: 30 })).toEqual({ q: 'lin', agent: 'acme-bot', kind: 'mcp' })
+    expect([isUsageFiltered(NO_USAGE_FILTER), isUsageFiltered({ ...NO_USAGE_FILTER, days: 30 }), isUsageFiltered({ ...NO_USAGE_FILTER, kind: 'skill' })]).toEqual([false, false, true])
+  })
+  it('에이전트 칩은 늘 같은 순서고, 모르는 AI 는 뒤에, 고른 에이전트는 0 이어도 남는다', () => {
+    const counted = [{ agent: 'acme-bot', calls: 9 }, { agent: 'agy', calls: 7 }, { agent: 'claude', calls: 2 }]
+    expect(usageAgents(counted, null).map((a) => a.agent)).toEqual(['claude', 'agy', 'acme-bot'])
+    expect(usageAgents(counted, 'grok')).toContainEqual({ agent: 'grok', calls: 0 })
+    expect(usageAgents([], 'acme-bot')).toEqual([{ agent: 'acme-bot', calls: 0 }])
   })
 })

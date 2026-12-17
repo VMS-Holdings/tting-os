@@ -4,8 +4,7 @@ import { Search } from 'lucide-react'
 import type { AgentProvider } from '../../api-types'
 import { useT } from '../../i18n'
 import { AgentMark } from '../../parts/agent-mark'
-import { AGENTS } from '../../parts/agents'
-import { type HubFilter, type HubTab, type ProviderMap, SKILL_SORTS, type SkillSort } from './model'
+import { type HubFilter, type ListTab, type ProviderMap, shownAgents, SKILL_SORTS, type SkillSort } from './model'
 
 export function FilterBar({
   tab,
@@ -15,7 +14,7 @@ export function FilterBar({
   counts,
   total,
 }: {
-  tab: HubTab
+  tab: ListTab
   filter: HubFilter
   onChange: (f: HubFilter) => void
   providers: ProviderMap
@@ -32,7 +31,7 @@ export function FilterBar({
         <FilterChip active={filter.provider === null} count={total} onClick={() => onChange({ ...filter, provider: null })}>
           {t('skillhub.all')}
         </FilterChip>
-        {AGENTS.map((a) => {
+        {shownAgents(providers).map((a) => {
           const here = providers[a].installed
           return (
             <FilterChip

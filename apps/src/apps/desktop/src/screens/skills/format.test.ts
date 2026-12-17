@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { approxTokens, dayLabel, formatBytes, formatCount, formatTokens, splitCode } from './format'
+import { approxTokens, dayLabel, dayParts, formatBytes, formatCount, formatTokens, splitCode } from './format'
 
 describe('스킬 화면의 숫자 · 날짜 표기', () => {
   it('토큰 수는 812 · 1.2k · 340k · 1.2M 으로 적는다', () => {
@@ -26,6 +26,12 @@ describe('스킬 화면의 숫자 · 날짜 표기', () => {
     expect(dayLabel('2026-12-14T08:30:00', 'ko', now)).toBe('12. 14.')
     expect(dayLabel('2025-03-02', 'en', now)).toBe('3/2/2025')
     expect(dayLabel('not a date', 'en', now)).toBe('')
+  })
+  it('표와 제목의 날짜 조각: 두 자리 월 · 일과 그 언어의 요일, 다른 해면 연도까지', () => {
+    const now = new Date('2026-12-17T09:00:00')
+    expect(dayParts('2026-12-07', 'ko', now)).toEqual({ month: '12', day: '07', weekday: '월', date: '12월 7일' })
+    expect(dayParts('2026-12-17', 'en', now)).toEqual({ month: '12', day: '17', weekday: 'Thu', date: 'December 17' })
+    expect(dayParts('2025-12-30', 'ko', now).date).toBe('2025년 12월 30일')
   })
   it('백틱으로 싼 말만 코드로 가른다', () => {
     expect(splitCode('Rename `name` to match `old-helper`.')).toEqual(['Rename ', 'name', ' to match ', 'old-helper', '.'])

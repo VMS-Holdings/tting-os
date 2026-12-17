@@ -31,6 +31,7 @@ export interface Route {
   date?: string
   /** tasks: 보기 · plugin: 플러그인 id · explorer: 폴더 id · skills: 스킬 · MCP 서버 key */
   key?: string
+  /** help: 문서 id · skills: `setup` 이면 「CLI 에 설치」 창 */
   doc?: string
   tab?: string
 }
@@ -138,6 +139,9 @@ export const BOARD_VIEW = 'window.board'
 
 /** 도구를 연결하는 설정 화면 */
 export const CONNECTIONS: Route = { screen: 'settings', tab: 'connections' }
+
+/** 스킬 화면의 「CLI 에 설치」 창 */
+export const CLI_SETUP: Route = { screen: 'skills', tab: 'usage', doc: 'setup' }
 
 /** 할 일로 가는 길은 이것 하나 */
 export const taskRoute = (ref: string, run?: string): Route => ({ screen: 'rooms', task: ref, ...(run ? { run } : {}) })

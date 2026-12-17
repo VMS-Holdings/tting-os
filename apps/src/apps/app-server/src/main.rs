@@ -11,7 +11,7 @@ use tting_os_mcp::{ToolRegistry, mcp_router};
 use tting_os_runtime::{Ctx, Needs};
 use tting_os_server_kit::{Rpc, events_route, health_route, internal_route, local_only, rpc_route};
 
-const APP_TOOL_SKILLS: [&str; 8] = [
+const APP_TOOL_SKILLS: [&str; 9] = [
     "app-sessions/app-mcp-tools-accounts",
     "app-sessions/app-mcp-tools-tasks",
     "app-sessions/app-mcp-tools-runs",
@@ -20,9 +20,15 @@ const APP_TOOL_SKILLS: [&str; 8] = [
     "app-sessions/app-mcp-tools-outputs",
     "app-sessions/app-mcp-tools-calendar",
     DATA_TOOL_SKILL,
+    USAGE_TOOL_SKILL,
 ];
 const WORK_TOOL_SKILLS: [&str; 1] = ["app-sessions/work-mcp-tools"];
-const CONNECT_TOOL_SKILLS: [&str; 2] = ["app-sessions/connect-mcp-tools", DATA_TOOL_SKILL];
+const CONNECT_TOOL_SKILLS: [&str; 3] = [
+    "app-sessions/connect-mcp-tools",
+    DATA_TOOL_SKILL,
+    USAGE_TOOL_SKILL,
+];
+const USAGE_TOOL_SKILL: &str = "app-sessions/usage-mcp-tools";
 const DATA_TOOL_SKILL: &str = "app-sessions/data-mcp-tools";
 
 #[tokio::main]
@@ -47,14 +53,20 @@ async fn main() -> anyhow::Result<()> {
     let rpc = Arc::new(build_rpc(&ctx));
     tting_os_plugins::bind_app_rpc(&ctx, &rpc);
     let (app_tools, work_tools) = build_tools(&ctx, &rpc)?;
-    let mut connect_tools = ToolRegistry::new("tting-os-connect", &CONNECT_TOOL_SKILLS);
+    let mut connect_tools = ToolRegistry::new(tting_os_skillhub::MCP_NAME, &CONNECT_TOOL_SKILLS)
+        .on_call(tting_os_skillhub::on_call(ctx.clone()));
     tting_os_connect::tools(ctx.clone(), rpc.clone(), &mut connect_tools)?;
     tting_os_exchange::tools(ctx.clone(), &mut connect_tools)?;
+    tting_os_skillhub::tools(ctx.clone(), &mut connect_tools)?;
+    tting_os_skillhub::record_tool(ctx.clone(), &mut connect_tools)?;
     spawn_loops(&ctx);
 
     let guarded = Router::new()
         .nest("/mcp/work", mcp_router(Arc::new(work_tools)))
-        .nest("/mcp/connect", mcp_router(Arc::new(connect_tools)))
+        .nest(
+            tting_os_skillhub::MCP_PATH,
+            mcp_router(Arc::new(connect_tools)),
+        )
         .nest("/mcp", mcp_router(Arc::new(app_tools)))
         .merge(rpc_route(rpc))
         .merge(events_route(ctx.events.clone()))
@@ -124,6 +136,7 @@ fn build_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<(ToolRegistry, 
     tting_os_outputs::tools(ctx.clone(), &mut app)?;
     tting_os_calendar::tools(ctx.clone(), &mut app)?;
     tting_os_exchange::tools(ctx.clone(), &mut app)?;
+    tting_os_skillhub::tools(ctx.clone(), &mut app)?;
     app.extend_from(&work)?;
     tracing::info!(
         app = app.tools().len(),
@@ -147,6 +160,7 @@ fn spawn_loops(ctx: &Arc<Ctx>) {
     tting_os_outputs::spawn_loops(ctx.clone());
     tting_os_watch::spawn_loops(ctx.clone());
     tting_os_task_mcp::spawn_loops(ctx.clone());
+    tting_os_skillhub::spawn_loops(ctx.clone());
     tting_os_plugins::spawn_loops(ctx.clone());
     let c = ctx.clone();
     tokio::spawn(async move {

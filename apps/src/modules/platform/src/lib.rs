@@ -258,6 +258,16 @@ pub fn resolve_bin(name: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
+/// 다른 앱의 설정에 적어 두는 명령 한 줄. 앱을 지운 뒤에는 조용히 아무 일도 하지 않는다.
+pub fn shell_command(bin: &Path, args: &str) -> String {
+    let bin = bin.to_string_lossy();
+    if cfg!(windows) {
+        return format!("\"{bin}\" {args}");
+    }
+    let quoted = format!("'{}'", bin.replace('\'', r"'\''"));
+    format!("[ ! -x {quoted} ] || {quoted} {args}")
+}
+
 pub fn same_path(a: &Path, b: &Path) -> bool {
     if cfg!(any(target_os = "macos", target_os = "windows")) {
         a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()

@@ -38,6 +38,10 @@ impl Paths {
     pub fn skill_library_dir(&self) -> PathBuf {
         self.home.join("skill-library")
     }
+    /// 에이전트의 hook 이 스킬 · MCP 사용을 한 줄씩 적는 곳. 앱이 꺼져 있어도 쌓인다.
+    pub fn usage_dir(&self) -> PathBuf {
+        self.home.join("usage")
+    }
     pub fn data_dir(&self) -> PathBuf {
         self.home.join("data")
     }

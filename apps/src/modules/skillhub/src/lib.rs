@@ -2,6 +2,7 @@
 //!
 //! 에이전트 폴더에 쓰는 일(저장 · 넣기 · 빼기 · 지우기)과 모델 평가는 화면에서 사람이 누를 때만 한다.
 
+mod events;
 mod folder;
 mod inventory;
 mod library;
@@ -9,6 +10,8 @@ mod lint;
 mod providers;
 mod review;
 mod schema;
+mod setup;
+mod tools;
 mod usage;
 mod view;
 
@@ -17,23 +20,26 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Timelike, Utc};
 use futures::FutureExt;
 use futures::future::{BoxFuture, Shared};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tting_os_base::text::clip;
-use tting_os_base::time::today_kst;
+use tting_os_base::time::{day_range, local, today_kst};
 use tting_os_base::{AppError, AppResult};
 use tting_os_model::{JsonModel, LiveModel, ModelCall};
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc, require_screen};
 
 pub use providers::{AGENT_HOME_ENV, Homes, Provider};
+pub use setup::{HOOK_COMMAND, MCP_NAME, MCP_PATH};
+pub use tools::{on_call, record_tool, tools};
 
 use folder::Info;
 use providers::{McpEntry, PROVIDERS};
-use usage::{Kind, Total};
+use setup::Part;
+use usage::{Event, Kind, Total};
 use view::{
     LIBRARY_KEY, LibraryOut, LibraryRow, McpDetail, McpOut, Overview, ProviderOut, Saved, ScanOut,
     SkillDetail, SkillOut, SkillRow,
@@ -44,12 +50,14 @@ const RESCAN_AFTER: chrono::Duration = chrono::Duration::minutes(10);
 const REVIEW_TIMEOUT: Duration = Duration::from_secs(180);
 const DETAIL_TEXT_CHARS: usize = 40_000;
 const DETAIL_FILES: usize = 200;
-const USAGE_LOGS: &str = "logs";
-const USAGE_NONE: &str = "none";
+/// 기록 파일을 다시 보는 간격. 바뀐 파일의 새 줄만 읽는다.
+const WATCH_EVERY: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Copy, Default)]
 struct ScanState {
     running: bool,
+    /// 끝나면 바뀐 것이 없어도 화면에 알린다.
+    asked: bool,
     finished: Option<DateTime<Utc>>,
     /// 마지막으로 읽을 때 있던 기록 파일 수.
     files: Option<usize>,
@@ -60,6 +68,8 @@ pub struct Outside {
     pub homes: Homes,
     pub model: Arc<dyn JsonModel>,
     pub reveal: Arc<dyn Fn(&Path) -> AppResult<()> + Send + Sync>,
+    /// hook 이 부를 `tting-os` 명령줄 도구.
+    pub cli: PathBuf,
 }
 
 /// 여러 요청이 함께 기다리는 평가 한 번. 오류는 기다리는 쪽마다 다시 만들어 준다.
@@ -70,16 +80,27 @@ pub struct Hub {
     out: Outside,
     cache: Arc<folder::Cache>,
     scan: Mutex<ScanState>,
+    /// 에이전트 설정 파일은 한 번에 하나만 고친다.
+    setup: tokio::sync::Mutex<()>,
     reviews: Mutex<HashMap<String, ReviewJob>>,
 }
 
 static HUBS: OnceLock<Mutex<Vec<(usize, Arc<Hub>)>>> = OnceLock::new();
 
+const CLI_BIN: &str = "tting-os";
+
+/// 앱 서버와 같은 폴더에 놓이는 실행 파일.
+fn beside_me(name: &str) -> PathBuf {
+    let me = std::env::current_exe().unwrap_or_default();
+    me.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX))
+}
+
 pub fn hub(ctx: &Arc<Ctx>) -> Arc<Hub> {
     let live = Outside {
-        homes: Homes::from_env(),
+        homes: Homes::from_env().with_inbox(ctx.paths.usage_dir()),
         model: Arc::new(LiveModel),
         reveal: Arc::new(tting_os_platform::reveal_in_file_manager),
+        cli: beside_me(CLI_BIN),
     };
     hub_with(ctx, live)
 }
@@ -99,6 +120,7 @@ pub fn hub_with(ctx: &Arc<Ctx>, out: Outside) -> Arc<Hub> {
         out,
         cache: Arc::default(),
         scan: Mutex::default(),
+        setup: tokio::sync::Mutex::default(),
         reviews: Mutex::default(),
     });
     all.push((key, h.clone()));
@@ -164,11 +186,7 @@ impl Snapshot {
                     skills_dir: write_root
                         .filter(|_| installed)
                         .map(|r| homes.display(&r.dir)),
-                    usage: if agent.logs().is_some() {
-                        USAGE_LOGS
-                    } else {
-                        USAGE_NONE
-                    },
+                    usage: agent.recording(homes),
                     token_usage: agent.token_usage(),
                 }
             })
@@ -238,7 +256,9 @@ struct Rows {
     mcp: Vec<McpOut>,
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> AppResult<T> {
+pub(crate) async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> T + Send + 'static,
+) -> AppResult<T> {
     tokio::task::spawn_blocking(f)
         .await
         .map_err(AppError::internal)
@@ -297,35 +317,209 @@ impl Hub {
         let state = {
             let mut s = self.scan.lock().expect("skillhub scan lock");
             let stale = s.finished.is_none_or(|t| Utc::now() - t > RESCAN_AFTER);
-            if s.running || !(force || stale) {
+            s.asked |= force || (stale && !s.running);
+            if s.running || !s.asked {
                 return *s;
             }
             s.running = true;
             *s
         };
         let hub = self.clone();
-        tokio::spawn(async move {
-            let started = std::time::Instant::now();
-            let done = match hub.ctx.app_sqlite() {
-                Ok(db) => usage::scan(db, &hub.out.homes).await,
-                Err(e) => Err(e),
-            };
-            let ms = started.elapsed().as_millis() as u64;
-            match &done {
-                Ok(n) => {
-                    tracing::debug!(files = n.files, bytes = n.bytes, ms, "usage scan finished")
-                }
-                Err(e) => tracing::warn!(error = %e, "usage scan failed"),
-            }
-            {
-                let mut s = hub.scan.lock().expect("skillhub scan lock");
-                s.running = false;
-                s.finished = Some(Utc::now());
-                s.files = done.ok().map(|n| n.files).or(s.files);
-            }
-            hub.ctx.events.changed(SCOPE);
-        });
+        tokio::spawn(async move { hub.read_logs().await });
         state
+    }
+
+    async fn read_logs(&self) {
+        let started = std::time::Instant::now();
+        let done = match self.ctx.app_sqlite() {
+            Ok(db) => usage::scan(db, &self.out.homes).await,
+            Err(e) => Err(e),
+        };
+        let ms = started.elapsed().as_millis() as u64;
+        match &done {
+            Ok(n) => {
+                tracing::debug!(
+                    files = n.files,
+                    bytes = n.bytes,
+                    added = n.added,
+                    ms,
+                    "usage scan finished"
+                )
+            }
+            Err(e) => tracing::warn!(error = %e, "usage scan failed"),
+        }
+        let added = done.as_ref().is_ok_and(|n| n.added > 0);
+        let asked = {
+            let mut s = self.scan.lock().expect("skillhub scan lock");
+            s.running = false;
+            s.finished = Some(Utc::now());
+            s.files = done.ok().map(|n| n.files).or(s.files);
+            std::mem::take(&mut s.asked)
+        };
+        if added || asked {
+            self.ctx.events.changed(SCOPE);
+        }
+    }
+
+    /// 화면이 열려 있지 않아도 쓴 것이 곧바로 쌓이게, 앱이 떠 있는 동안 계속 본다.
+    async fn watch(self: Arc<Self>) {
+        loop {
+            self.keep_hooks().await;
+            let idle = {
+                let mut s = self.scan.lock().expect("skillhub scan lock");
+                !std::mem::replace(&mut s.running, true)
+            };
+            if idle {
+                self.read_logs().await;
+            }
+            tokio::time::sleep(WATCH_EVERY).await;
+        }
+    }
+
+    async fn keep_hooks(&self) {
+        for p in PROVIDERS.into_iter().filter(|p| p.agent().needs_hook()) {
+            if let Err(e) = self.keep_hook(p).await {
+                tracing::debug!(agent = p.id(), error = %e, "usage hook not kept");
+            }
+        }
+    }
+
+    async fn keep_hook(&self, p: Provider) -> AppResult<()> {
+        let wanted = self.ctx.app_sqlite()?;
+        if !self.out.cli.is_file() || !wanted.read(move |c| setup::hook_wanted(c, p)).await? {
+            return Ok(());
+        }
+        let _one = self.setup.lock().await;
+        let (homes, command) = (self.out.homes.clone(), self.hook_command(p));
+        if blocking(move || setup::keep_hook(&homes, p, &command)).await?? {
+            self.ctx.events.changed(SCOPE);
+        }
+        Ok(())
+    }
+
+    fn hook_command(&self, p: Provider) -> String {
+        tting_os_platform::shell_command(&self.out.cli, &format!("{HOOK_COMMAND} {}", p.id()))
+    }
+
+    pub async fn setup(&self) -> AppResult<setup::Setup> {
+        let homes = self.out.homes.clone();
+        let source = setup::skill_source(&self.ctx.paths.code_skills_dir());
+        let url = self.mcp_url();
+        blocking(move || setup::view(&homes, &source, url)).await
+    }
+
+    fn mcp_url(&self) -> String {
+        format!("{}{MCP_PATH}", self.ctx.config().ports.app_url())
+    }
+
+    pub async fn set_setup(&self, p: Provider, part: Part, on: bool) -> AppResult<setup::Setup> {
+        {
+            let _one = self.setup.lock().await;
+            match part {
+                Part::Mcp => setup::set_mcp(&self.out.homes, p, on, &self.mcp_url()).await?,
+                Part::Skill => self.set_skill(p, on).await?,
+                Part::Hook => self.set_hook(p, on).await?,
+            }
+        }
+        self.ctx.events.changed(SCOPE);
+        self.setup().await
+    }
+
+    async fn set_skill(&self, p: Provider, on: bool) -> AppResult<()> {
+        let homes = self.out.homes.clone();
+        let source = setup::skill_source(&self.ctx.paths.code_skills_dir());
+        let library = self.library_dir();
+        blocking(move || setup::set_skill(&homes, p, on, &source, &library)).await?
+    }
+
+    async fn set_hook(&self, p: Provider, on: bool) -> AppResult<()> {
+        if !p.agent().needs_hook() {
+            return Err(AppError::invalid(format!("{} needs no hook", p.id())));
+        }
+        let db = self.ctx.app_sqlite()?;
+        db.write(move |tx| setup::want_hook(tx, p, on)).await?;
+        let (homes, command) = (self.out.homes.clone(), self.hook_command(p));
+        blocking(move || setup::set_hook(&homes, on.then_some(command.as_str()))).await?
+    }
+
+    async fn index(&self) -> AppResult<events::Index> {
+        let rows = self.rows().await?;
+        Ok(events::Index::new(&rows.skills, &rows.mcp))
+    }
+
+    /// `[from, to]` 날의 사용. `keys` 로 거르려면 목록을 읽어야 해서, 필요할 때만 `index` 를 만든다.
+    async fn used(
+        &self,
+        from: NaiveDate,
+        to: NaiveDate,
+        f: events::FilterArgs,
+        index: Option<&events::Index>,
+    ) -> AppResult<Vec<usage::Row>> {
+        let names = match (&f.keys, index) {
+            (None, _) => None,
+            (Some(keys), Some(index)) => Some(index.names_of(keys)),
+            (Some(keys), None) => Some(self.index().await?.names_of(keys)),
+        };
+        let filter = usage::Filter {
+            agent: f.agent,
+            kind: f.kind,
+            q: f.q,
+            names,
+        };
+        let (start, end) = (day_range(from).0, day_range(to).1);
+        let db = self.ctx.app_sqlite()?;
+        db.read(move |c| usage::rows(c, start, end, &filter)).await
+    }
+
+    pub async fn usage(&self, days: i64, f: events::FilterArgs) -> AppResult<events::Grid> {
+        let today = today_kst();
+        let days = days.clamp(1, events::MAX_DAYS);
+        let from = today - chrono::Duration::days(days - 1);
+        let agent = f.agent.clone();
+        let all = events::FilterArgs { agent: None, ..f };
+        let rows = self.used(from, today, all, None).await?;
+        let first = self.ctx.app_sqlite()?.read(usage::first_at).await?;
+        Ok(events::grid(&rows, agent.as_deref(), today, days, first))
+    }
+
+    pub(crate) async fn names(
+        &self,
+        days: i64,
+        f: events::FilterArgs,
+        limit: usize,
+    ) -> AppResult<Vec<events::NameCalls>> {
+        let today = today_kst();
+        let from = today - chrono::Duration::days(days.clamp(1, events::MAX_DAYS) - 1);
+        let index = self.index().await?;
+        let rows = self.used(from, today, f, Some(&index)).await?;
+        let rows = rows.into_iter().map(|r| index.event(r)).collect();
+        Ok(events::names(rows, limit))
+    }
+
+    pub async fn events(&self, a: EventArgs) -> AppResult<events::EventPage> {
+        if a.hour.is_some_and(|h| h > 23) {
+            return Err(AppError::invalid("hour must be 0 to 23"));
+        }
+        let limit = a.limit.unwrap_or(events::PAGE).clamp(1, events::MAX_ROWS);
+        let index = self.index().await?;
+        let mut rows = self.used(a.day, a.day, a.filter, Some(&index)).await?;
+        rows.retain(|r| a.hour.is_none_or(|h| local(r.at).hour() == h));
+        let more = rows.len() > limit;
+        rows.truncate(limit);
+        Ok(events::EventPage {
+            items: rows.into_iter().map(|r| index.event(r)).collect(),
+            more,
+        })
+    }
+
+    /// 기록 파일을 읽지 못하는 AI 가 전용 MCP 로 알려 온 사용.
+    async fn record(&self, agent: String, e: Event) -> AppResult<()> {
+        let db = self.ctx.app_sqlite()?;
+        let id = tting_os_base::ids::new_id();
+        db.write(move |tx| usage::add_event(tx, &agent, &id, &e))
+            .await?;
+        self.ctx.events.changed(SCOPE);
+        Ok(())
     }
 
     /// 이 프로세스가 아직 읽지 않았으면 지난번까지 읽어 둔 파일 수를 보인다.
@@ -634,6 +828,29 @@ impl Hub {
 }
 
 #[derive(Deserialize)]
+struct UsageArgs {
+    days: i64,
+    #[serde(flatten)]
+    filter: events::FilterArgs,
+}
+
+#[derive(Deserialize)]
+pub struct EventArgs {
+    pub day: NaiveDate,
+    pub hour: Option<u32>,
+    pub limit: Option<usize>,
+    #[serde(flatten)]
+    pub filter: events::FilterArgs,
+}
+
+#[derive(Deserialize)]
+struct SetupArgs {
+    agent: Provider,
+    part: Part,
+    on: bool,
+}
+
+#[derive(Deserialize)]
 struct KeyArgs {
     key: String,
 }
@@ -664,6 +881,18 @@ struct NameArgs {
     name: String,
 }
 
+pub fn spawn_loops(ctx: Arc<Ctx>) {
+    tokio::spawn(hub(&ctx).watch());
+}
+
+/// hook 이 준 입력에서 남길 줄들. 어느 에이전트의 hook 인지 모르면 없다.
+pub fn hook_lines(agent: &str, input: &[u8]) -> Vec<String> {
+    match (Provider::parse(agent), serde_json::from_slice(input)) {
+        (Some(Provider::Cursor), Ok(input)) => usage::cursor::lines(&input, Utc::now()),
+        _ => Vec::new(),
+    }
+}
+
 /// 데스크톱이 부르는 `/agent/call` RPC.
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
@@ -678,6 +907,19 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "skillhub.rescan", |c, _: NoArgs| async move {
         hub(&c).rescan().await
+    });
+    r.handle(&ctx, "skillhub.usage", |c, a: UsageArgs| async move {
+        hub(&c).usage(a.days, a.filter).await
+    });
+    r.handle(&ctx, "skillhub.events", |c, a: EventArgs| async move {
+        hub(&c).events(a).await
+    });
+    r.handle(&ctx, "skillhub.setup", |c, _: NoArgs| async move {
+        hub(&c).setup().await
+    });
+    r.handle(&ctx, "skillhub.setup_set", |c, a: SetupArgs| async move {
+        require_screen()?;
+        hub(&c).set_setup(a.agent, a.part, a.on).await
     });
     r.handle(&ctx, "skillhub.save", |c, a: SaveArgs| async move {
         require_screen()?;

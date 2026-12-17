@@ -1,24 +1,28 @@
 //! Claude 기록(`projects/**.jsonl`) 한 줄씩. 메시지 하나가 내용 블록마다 줄로 나뉘어 같은 `usage` 를 되풀이한다.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::sync::LazyLock;
 
 use chrono::{DateTime, Utc};
 use memchr::memmem::Finder;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use serde_json::value::RawValue;
 
-use super::{Delta, Kind, LogFile, LogParser, Tokens, parse_time};
+use super::{Delta, Kind, LogFile, LogParser, Tokens, parse_time, text_chars};
 
 static ASSISTANT: LazyLock<Finder<'static>> =
     LazyLock::new(|| Finder::new(br#""type":"assistant""#));
 static TOOL_RESULT: LazyLock<Finder<'static>> = LazyLock::new(|| Finder::new(b"tool_result"));
+static COMMAND: LazyLock<Finder<'static>> = LazyLock::new(|| Finder::new(COMMAND_NAME.as_bytes()));
 
 const SKILL_TOOL: &str = "Skill";
 const MCP_PREFIX: &str = "mcp__";
 /// 서브에이전트 줄이 끼어들어도 같은 메시지를 알아보게, 최근 메시지 몇 개를 기억한다.
 const RECENT_MESSAGES: usize = 16;
-const PENDING_RESULTS: usize = 256;
+const OPEN_CALLS: usize = 256;
+const COMMAND_OPEN: &str = "<command-";
+const COMMAND_NAME: &str = "<command-name>";
 
 #[derive(Deserialize)]
 struct Line<'a> {
@@ -100,90 +104,66 @@ impl<'de: 'a, 'a> Deserialize<'de> for Blocks<'a> {
     }
 }
 
-struct Seen {
-    id: String,
-    skill: bool,
-    mcp: bool,
+/// 파일을 이어 읽을 때 넘기는 값.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Carry {
+    /// 토큰을 센 응답 id. 한 응답이 여러 줄로 적히고 줄마다 같은 토큰이 붙는다.
+    counted: VecDeque<(String, Kind)>,
+    /// 결과를 기다리는 MCP 호출 id.
+    open: VecDeque<String>,
+    typed: Option<Typed>,
 }
 
-struct Call {
-    server: String,
-    tool: String,
+/// 사람이 친 `/이름`. 바로 이어서 그 지침이 실리면 스킬이고, 아니면 앱 명령이다.
+#[derive(Clone, Serialize, Deserialize)]
+struct Typed {
+    uuid: String,
+    name: String,
     at: DateTime<Utc>,
 }
 
 pub(crate) struct ClaudeLog {
-    recent: VecDeque<Seen>,
-    tool_ids: VecDeque<String>,
-    pending: HashMap<String, Call>,
+    carry: Carry,
 }
 
 pub(crate) fn parser(file: &LogFile<'_>) -> Box<dyn LogParser> {
-    let recent = file
-        .carry
-        .unwrap_or_default()
-        .split(',')
-        .filter(|id| !id.is_empty())
-        .map(|id| Seen {
-            id: id.to_string(),
-            skill: true,
-            mcp: true,
-        })
-        .collect();
     Box::new(ClaudeLog {
-        recent,
-        tool_ids: VecDeque::new(),
-        pending: HashMap::new(),
+        carry: file.carried(),
     })
 }
 
-/// `Skill` 도구에는 `/이름` 으로도 넘어온다.
+/// 사람이 슬래시로 부르면 이름 앞에 `/` 가 붙는다.
 fn skill_id(raw: &str) -> &str {
     raw.trim().trim_start_matches('/')
 }
 
-/// 문자열이면 글자 수, 블록 배열이면 `text` 블록의 글자 수 합. 그림은 세지 않는다.
 fn result_chars(content: &RawValue) -> usize {
-    match serde_json::from_str::<serde_json::Value>(content.get()) {
-        Ok(serde_json::Value::String(s)) => s.chars().count(),
-        Ok(serde_json::Value::Array(parts)) => parts
-            .iter()
-            .filter_map(|p| p["text"].as_str())
-            .map(|t| t.chars().count())
-            .sum(),
-        _ => 0,
+    serde_json::from_str(content.get()).map_or(0, |v| text_chars(&v))
+}
+
+fn remember<T>(list: &mut VecDeque<T>, item: T, limit: usize) {
+    if list.len() >= limit {
+        list.pop_front();
     }
+    list.push_back(item);
 }
 
 impl ClaudeLog {
-    fn seen(&mut self, id: &str) -> &mut Seen {
-        if let Some(i) = self.recent.iter().position(|s| s.id == id) {
-            return &mut self.recent[i];
-        }
-        if self.recent.len() >= RECENT_MESSAGES {
-            self.recent.pop_front();
-        }
-        self.recent.push_back(Seen {
-            id: id.to_string(),
-            skill: false,
-            mcp: false,
-        });
-        self.recent.back_mut().expect("just pushed")
-    }
-
-    fn first_time(&mut self, tool_id: Option<&str>) -> bool {
-        let Some(id) = tool_id else { return true };
-        if self.tool_ids.iter().any(|t| t == id) {
+    fn first_time(&mut self, message: &str, kind: Kind) -> bool {
+        let seen = |(id, k): &(String, Kind)| id == message && *k == kind;
+        if self.carry.counted.iter().any(seen) {
             return false;
         }
-        if self.tool_ids.len() >= RECENT_MESSAGES * 4 {
-            self.tool_ids.pop_front();
-        }
-        self.tool_ids.push_back(id.to_string());
+        remember(
+            &mut self.carry.counted,
+            (message.to_string(), kind),
+            RECENT_MESSAGES,
+        );
         true
     }
 
-    fn assistant(&mut self, line: Line<'_>, out: &mut Delta) {
+    fn assistant(&mut self, line: Line<'_>, pos: u64, out: &mut Delta) {
         let (Some(msg), Some(at)) = (line.message, line.timestamp.as_deref().and_then(parse_time))
         else {
             return;
@@ -197,28 +177,22 @@ impl ClaudeLog {
             let Some(name) = b.name.as_deref() else {
                 continue;
             };
-            if !self.first_time(b.id.as_deref()) {
-                continue;
-            }
+            let call_id = b.id.clone().unwrap_or_else(|| format!("{at}:{pos}"));
             if name == SKILL_TOOL {
                 let input = b
                     .input
                     .and_then(|raw| serde_json::from_str::<SkillInput>(raw.get()).ok());
                 if let Some(i) = input {
-                    out.call(Kind::Skill, skill_id(&i.skill), "", at);
+                    out.call(call_id, Kind::Skill, skill_id(&i.skill), "", at);
                 }
             } else if let Some((server, tool)) = name
                 .strip_prefix(MCP_PREFIX)
                 .and_then(|rest| rest.split_once("__"))
             {
-                out.call(Kind::Mcp, server, tool, at);
-                if let Some(id) = &b.id {
-                    if self.pending.len() >= PENDING_RESULTS {
-                        self.pending.clear();
-                    }
-                    let (server, tool) = (server.to_string(), tool.to_string());
-                    self.pending.insert(id.clone(), Call { server, tool, at });
+                if !self.carry.open.contains(&call_id) {
+                    remember(&mut self.carry.open, call_id.clone(), OPEN_CALLS);
                 }
+                out.call(call_id, Kind::Mcp, server, tool, at);
             }
         }
         let (Some(id), Some(u)) = (msg.id, msg.usage) else {
@@ -230,12 +204,10 @@ impl ClaudeLog {
             cache_write: u.cache_creation_input_tokens.unwrap_or(0),
             cache_read: u.cache_read_input_tokens.unwrap_or(0),
         };
-        if let Some(skill) = line.skill.filter(|_| !self.seen(&id).skill) {
-            self.seen(&id).skill = true;
+        if let Some(skill) = line.skill.filter(|_| self.first_time(&id, Kind::Skill)) {
             out.tokens(Kind::Skill, skill_id(&skill), at, tokens);
         }
-        if let Some(shown) = line.mcp_server.filter(|_| !self.seen(&id).mcp) {
-            self.seen(&id).mcp = true;
+        if let Some(shown) = line.mcp_server.filter(|_| self.first_time(&id, Kind::Mcp)) {
             let server = out.server(&shown);
             out.tokens(Kind::Mcp, &server, at, tokens);
         }
@@ -249,27 +221,79 @@ impl ClaudeLog {
             .iter()
             .filter(|b| b.kind.as_deref() == Some("tool_result"))
         {
-            let call = b
-                .tool_use_id
-                .as_deref()
-                .and_then(|id| self.pending.remove(id));
-            if let (Some(call), Some(content)) = (call, b.content) {
-                out.result(&call.server, &call.tool, call.at, result_chars(content));
+            let Some(id) = b.tool_use_id.as_deref() else {
+                continue;
+            };
+            let Some(i) = self.carry.open.iter().position(|o| o == id) else {
+                continue;
+            };
+            self.carry.open.remove(i);
+            if let Some(content) = b.content {
+                out.result(id, result_chars(content));
             }
+        }
+    }
+
+    fn typed_command(&mut self, line: &[u8]) {
+        let Ok(v) = serde_json::from_slice::<Value>(line) else {
+            return;
+        };
+        let text = v["message"]["content"].as_str().unwrap_or_default();
+        if v["type"] != "user" || !text.starts_with(COMMAND_OPEN) {
+            return;
+        }
+        let name = text
+            .split_once(COMMAND_NAME)
+            .and_then(|(_, rest)| rest.split_once("</"))
+            .map(|(name, _)| skill_id(name).to_string());
+        self.carry.typed = match (
+            v["uuid"].as_str(),
+            name,
+            v["timestamp"].as_str().and_then(parse_time),
+        ) {
+            (Some(uuid), Some(name), Some(at)) => Some(Typed {
+                uuid: uuid.to_string(),
+                name,
+                at,
+            }),
+            _ => None,
+        };
+    }
+
+    /// 친 명령에 이어진 줄이면 그 명령이 스킬이었는지 여기서 정해진다.
+    fn after_typed(&mut self, typed: &Typed, line: &[u8], out: &mut Delta) {
+        let Ok(v) = serde_json::from_slice::<Value>(line) else {
+            return;
+        };
+        if v["parentUuid"] != typed.uuid.as_str() {
+            return;
+        }
+        self.carry.typed = None;
+        if v["type"] == "user" && v["isMeta"] == true && v["message"]["content"].is_array() {
+            let id = format!("typed:{}", typed.uuid);
+            out.call(id, Kind::Skill, &typed.name, "", typed.at);
         }
     }
 }
 
 impl LogParser for ClaudeLog {
-    fn line(&mut self, line: &[u8], out: &mut Delta) {
+    fn line(&mut self, line: &[u8], pos: u64, out: &mut Delta) {
+        if let Some(typed) = self.carry.typed.clone()
+            && memchr::memmem::find(line, typed.uuid.as_bytes()).is_some()
+        {
+            self.after_typed(&typed, line, out);
+        }
         let assistant = ASSISTANT.find(line).is_some();
-        // 도구 결과 줄은 크다. 기다리는 MCP 호출의 id 가 든 줄만 푼다.
+        if !assistant && COMMAND.find(line).is_some() {
+            self.typed_command(line);
+        }
         let awaited = !assistant
-            && !self.pending.is_empty()
+            && !self.carry.open.is_empty()
             && TOOL_RESULT.find(line).is_some()
             && self
-                .pending
-                .keys()
+                .carry
+                .open
+                .iter()
                 .any(|id| memchr::memmem::find(line, id.as_bytes()).is_some());
         if !assistant && !awaited {
             return;
@@ -278,15 +302,14 @@ impl LogParser for ClaudeLog {
             return;
         };
         match parsed.kind.as_deref() {
-            Some("assistant") => self.assistant(parsed, out),
+            Some("assistant") => self.assistant(parsed, pos, out),
             Some("user") => self.results(parsed, out),
             _ => {}
         }
     }
 
     fn carry(&self) -> Option<String> {
-        let ids: Vec<&str> = self.recent.iter().map(|s| s.id.as_str()).collect();
-        (!ids.is_empty()).then(|| ids.join(","))
+        serde_json::to_string(&self.carry).ok()
     }
 }
 
@@ -296,8 +319,8 @@ mod tests {
 
     fn feed(p: &mut dyn LogParser, lines: &[&str]) -> Delta {
         let mut out = Delta::default();
-        for l in lines {
-            p.line(l.as_bytes(), &mut out);
+        for (i, l) in lines.iter().enumerate() {
+            p.line(l.as_bytes(), i as u64, &mut out);
         }
         out
     }
@@ -355,11 +378,57 @@ mod tests {
         assert_eq!(t.spent(), 21);
         assert_eq!(d.shown_name("claude_ai_Linear"), Some("claude.ai Linear"));
         assert_eq!(d.result_chars_of("claude_ai_Linear", "list_issues"), 5);
+        let carry: Carry = serde_json::from_str(&p.carry().unwrap()).unwrap();
+        assert!(carry.open.is_empty() && carry.typed.is_none());
         assert_eq!(
-            p.carry().as_deref(),
-            Some("m1"),
+            carry.counted,
+            [
+                ("m1".to_string(), Kind::Skill),
+                ("m1".to_string(), Kind::Mcp)
+            ],
             "only attributed messages are remembered"
         );
+    }
+
+    #[test]
+    fn a_typed_skill_counts_and_an_app_command_does_not() {
+        let typed = |uuid: &str, name: &str| {
+            format!(
+                r#"{{"type":"user","uuid":"{uuid}","timestamp":"2026-12-10T01:00:00Z","message":{{"role":"user","content":"<command-message>{name}</command-message>\n<command-name>/{name}</command-name>\n<command-args>x</command-args>"}}}}"#
+            )
+        };
+        let next = |parent: &str, meta: bool, content: &str| {
+            format!(
+                r#"{{"type":"user","uuid":"n-{parent}","parentUuid":"{parent}","isMeta":{meta},"message":{{"role":"user","content":{content}}}}}"#
+            )
+        };
+        let body = r#"[{"type":"text","text":"Base directory for this skill: /u/s"}]"#;
+        let quoted = r#"{"type":"user","uuid":"q","message":{"role":"user","content":"what does <command-name>/x</command-name> mean"}}"#;
+        let mut first = parser(&file());
+        let a = feed(
+            first.as_mut(),
+            &[
+                &typed("u1", "model"),
+                &next(
+                    "u1",
+                    false,
+                    r#""<local-command-stdout>ok</local-command-stdout>""#,
+                ),
+                quoted,
+                &next("q", true, body),
+                &typed("u2", "design:research"),
+            ],
+        );
+        for name in ["model", "x", "design:research"] {
+            assert_eq!(a.calls_of(Kind::Skill, name, ""), 0, "{name}");
+        }
+        let carry = first.carry();
+        let mut second = parser(&LogFile {
+            carry: carry.as_deref(),
+            ..file()
+        });
+        let b = feed(second.as_mut(), &[&next("u2", true, body)]);
+        assert_eq!(b.calls_of(Kind::Skill, "design:research", ""), 1);
     }
 
     #[test]

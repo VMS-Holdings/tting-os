@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use super::toml_config::{self, McpView, SkillRule, SkillsView};
 use super::{
-    Agent, Found, Homes, McpEntry, Provider, Scope, Source, UserRoot, skill_dirs, user_skills,
+    Agent, Found, Homes, McpCli, McpEntry, Provider, Scope, Source, UserRoot, skill_dirs,
+    user_skills,
 };
 use crate::usage::{self, LogSource};
 
@@ -78,10 +79,18 @@ impl Agent for Codex {
             .collect()
     }
 
-    fn logs(&self) -> Option<LogSource> {
-        Some(LogSource {
+    fn logs(&self) -> LogSource {
+        LogSource {
             files: log_files,
             parser: usage::codex::parser,
+        }
+    }
+
+    fn mcp_cli(&self) -> Option<McpCli> {
+        Some(McpCli {
+            bin: BIN,
+            add: &["mcp", "add", "{name}", "--url", "{url}"],
+            remove: &["mcp", "remove", "{name}"],
         })
     }
 }

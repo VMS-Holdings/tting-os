@@ -33,6 +33,8 @@ const MARKS: Record<string, React.ReactNode> = {
   ),
   agy: <path className="text-task-done" {...line} strokeWidth={2.4} d="M11.6 20.2 16 11.4l4.4 8.8" />,
   codex: <path className="text-ink" {...line} strokeWidth={1.9} d="m11.8 12.6 3.6 3.4-3.6 3.4M16.8 19.6h3.6" />,
+  gemini: <path className="text-ink" {...line} strokeWidth={1.7} d="M16 10.6c.6 3.4 2 4.8 5.4 5.4-3.4.6-4.8 2-5.4 5.4-.6-3.4-2-4.8-5.4-5.4 3.4-.6 4.8-2 5.4-5.4Z" />,
+  cursor: <path className="text-ink" {...line} strokeWidth={1.7} d="m11.6 11.6 8.8 3.4-3.8 1.6-1.6 3.8Z" />,
   grok: <path className="text-ink" {...line} strokeWidth={1.9} d="m11.8 11.8 8.4 8.4M20.2 11.8l-3 3M14.8 17.2l-3 3" />,
 }
 

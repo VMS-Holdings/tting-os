@@ -202,6 +202,7 @@
   "error.workspace_busy": "Le workspace {name} est en cours d'utilisation : un Run tourne ou un dossier de projet est en préparation. Réessayez ensuite.",
   "error.workspace_not_empty": "Le workspace {name} ne peut pas être supprimé : il contient encore des tâches, conversations ou projets, ou c'est le dernier.",
   "error.skillhub_exists": "Une compétence nommée {name} existe déjà avec un contenu différent.",
+  "error.skillhub_setup_failed": "Impossible de modifier la configuration de l’agent : {reason}",
   "provider.figma": "Figma",
   "provider.trello": "Trello",
   "error.task_mcp_unsupported": "Cette connexion ne peut pas servir de Task MCP. Ouvrez une issue GitHub si vous en avez besoin.",

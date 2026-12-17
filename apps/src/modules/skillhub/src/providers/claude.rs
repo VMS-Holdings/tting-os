@@ -6,8 +6,8 @@ use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
 use super::{
-    Agent, Found, Homes, McpEntry, Provider, Scope, ServerCfg, Source, UserRoot, child_dirs,
-    read_json, skill_dirs,
+    Agent, Found, Homes, McpCli, McpEntry, Provider, Scope, ServerCfg, Source, UserRoot,
+    child_dirs, read_json, skill_dirs,
 };
 use crate::usage::{self, LogSource};
 
@@ -251,10 +251,27 @@ impl Agent for Claude {
         out
     }
 
-    fn logs(&self) -> Option<LogSource> {
-        Some(LogSource {
+    fn logs(&self) -> LogSource {
+        LogSource {
             files: log_files,
             parser: usage::claude::parser,
+        }
+    }
+
+    fn mcp_cli(&self) -> Option<McpCli> {
+        Some(McpCli {
+            bin: "claude",
+            add: &[
+                "mcp",
+                "add",
+                "--scope",
+                "user",
+                "--transport",
+                "http",
+                "{name}",
+                "{url}",
+            ],
+            remove: &["mcp", "remove", "--scope", "user", "{name}"],
         })
     }
 

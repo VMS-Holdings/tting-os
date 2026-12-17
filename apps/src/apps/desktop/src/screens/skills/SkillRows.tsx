@@ -101,7 +101,7 @@ function SkillRow({ line, marks, onOpen }: { line: SkillLine; marks: boolean; on
         <p className="mt-0.5 truncate text-meta text-ink2">{s.description || t('skillhub.no_description')}</p>
       </div>
       <div className={COLS.usage}>
-        <UsageCell use={line.use} reads={line.reads} />
+        <UsageCell use={line.use} reads={line.reads} agents={line.agents} />
       </div>
       <div className={cn(COLS.tokens, 'flex flex-col gap-0.5')}>
         <Pair label={t('skillhub.load_short')}>{load > 0 ? approxTokens(load) : DASH}</Pair>

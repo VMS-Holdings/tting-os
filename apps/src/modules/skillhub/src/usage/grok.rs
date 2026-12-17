@@ -1,7 +1,6 @@
 //! Grok 세션 폴더(`sessions/<작업 폴더>/<세션>/`). Grok 1.0.112 가 쓴 파일로 확인한 모양이다.
 //! MCP 호출은 `updates.jsonl`, 스킬 사용은 `chat_history.jsonl` 에 있다.
 
-use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use chrono::{DateTime, Utc};
@@ -26,26 +25,28 @@ static SKILL_NAME: LazyLock<Regex> =
 
 const TOOL_UPDATE_KIND: &str = "tool_call_update";
 
-#[derive(Default)]
-struct Updates {
-    calls: HashSet<String>,
-}
+struct Updates;
 
 /// 스킬을 쓴 줄에는 시각이 없다. 읽을 때 그 파일이 마지막으로 바뀐 시각을 쓴다.
 struct Chat {
+    session: String,
     at: DateTime<Utc>,
 }
 
 pub(crate) fn parser(file: &LogFile<'_>) -> Box<dyn LogParser> {
     if file.path.file_name().is_some_and(|n| n == CHAT_FILE) {
-        Box::new(Chat { at: file.modified })
+        let session = file.path.parent().and_then(|d| d.file_name());
+        Box::new(Chat {
+            session: session.map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+            at: file.modified,
+        })
     } else {
-        Box::<Updates>::default()
+        Box::new(Updates)
     }
 }
 
 impl LogParser for Updates {
-    fn line(&mut self, line: &[u8], out: &mut Delta) {
+    fn line(&mut self, line: &[u8], pos: u64, out: &mut Delta) {
         if TOOL_UPDATE.find(line).is_none() || MCP_OUTPUT.find(line).is_none() {
             return;
         }
@@ -68,23 +69,21 @@ impl LogParser for Updates {
         ) else {
             return;
         };
-        let id = update["toolCallId"].as_str().unwrap_or_default();
-        if !id.is_empty() && !self.calls.insert(id.to_string()) {
-            return;
-        }
+        let call = match update["toolCallId"].as_str() {
+            Some(id) if !id.is_empty() => id.to_string(),
+            _ => pos.to_string(),
+        };
+        // 호출 id 는 세션 안에서만 겹치지 않는다.
+        let session = v["params"]["sessionId"].as_str().unwrap_or_default();
+        let id = format!("{session}:{call}");
         let server = out.server(server);
-        out.call(Kind::Mcp, &server, tool, at);
-        out.result(
-            &server,
-            tool,
-            at,
-            output["output"].to_string().chars().count(),
-        );
+        out.call(id.clone(), Kind::Mcp, &server, tool, at);
+        out.result(id, output["output"].to_string().chars().count());
     }
 }
 
 impl LogParser for Chat {
-    fn line(&mut self, line: &[u8], out: &mut Delta) {
+    fn line(&mut self, line: &[u8], pos: u64, out: &mut Delta) {
         if REFERENCED.find(line).is_none() {
             return;
         }
@@ -98,7 +97,8 @@ impl LogParser for Chat {
         for text in parts.filter_map(|p| p["text"].as_str()) {
             for block in REFERENCED_BLOCK.captures_iter(text) {
                 for skill in SKILL_NAME.captures_iter(&block[1]) {
-                    out.call(Kind::Skill, &skill[1], "", self.at);
+                    let id = format!("{}:{pos}:{}", self.session, &skill[1]);
+                    out.call(id, Kind::Skill, &skill[1], "", self.at);
                 }
             }
         }
@@ -118,8 +118,10 @@ mod tests {
             carry: None,
         });
         let mut d = Delta::default();
+        let mut pos = 0;
         for l in sample.lines().chain(sample.lines()) {
-            p.line(l.as_bytes(), &mut d);
+            p.line(l.as_bytes(), pos, &mut d);
+            pos += l.len() as u64 + 1;
         }
         d
     }

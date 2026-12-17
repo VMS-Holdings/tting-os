@@ -4,8 +4,9 @@ import { RefreshCw } from 'lucide-react'
 import * as React from 'react'
 import type { DoctorCheck } from '../../api-types'
 import { useT } from '../../i18n'
+import { CodeLine } from '../../parts/code-line'
 import { useLatest } from '../../shell/data'
-import { CodeLine, SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
+import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 
 export function DiagnosticsPage() {
   const t = useT()
