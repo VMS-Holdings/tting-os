@@ -5,6 +5,7 @@ pub mod client;
 pub mod clients;
 pub mod discover;
 pub mod flow;
+pub mod gh;
 pub mod login;
 pub mod migrate;
 pub mod names;
@@ -31,7 +32,7 @@ use tting_os_i18n::Vars;
 use tting_os_mail::smtp::Smtp;
 use tting_os_mcp::{Http, LiveHttp};
 use tting_os_runtime::Ctx;
-use tting_os_secrets::{SecretKey, SecretString};
+use tting_os_secrets::SecretString;
 use tting_os_server_kit::{AgentClient, NoArgs, NoticeLevel, Rpc};
 
 pub use tools::tools;
@@ -39,7 +40,7 @@ pub use tools::tools;
 use crate::clients::{ClientCache, MemoryClientCache, SqliteClientCache};
 use crate::flow::{CallbackQuery, Connected, Env, Flows, Outcome, Request, Target};
 use crate::providers::{
-    Auth, Blocked, CUSTOM, CUSTOM_NAME_KEY, Cap, Method, PROVIDERS, Step, Transport,
+    Auth, Blocked, CUSTOM, CUSTOM_NAME_KEY, Cap, Kind, Method, PROVIDERS, Step, Transport,
 };
 use crate::refresher::{Deps, Issued, Refresher};
 use crate::store::Owner;
@@ -86,6 +87,7 @@ fn env(ctx: &Ctx) -> Env {
         clients: client_cache(ctx),
         mailbox: Arc::new(tting_os_mail::LiveMailbox),
         feeds: feeds(),
+        gh: gh::installed(),
         cimd_url: flow::CIMD_URL.into(),
         lang: ctx.lang(),
     }
@@ -182,7 +184,7 @@ struct ConnectArgs {
     /// 카탈로그의 붙는 길. 비우면 첫 번째.
     setup: Option<String>,
     username: Option<String>,
-    /// 비밀번호나 키
+    /// 비밀번호나 캘린더 주소
     secret: Option<String>,
     server: Option<String>,
     send_server: Option<String>,
@@ -221,13 +223,6 @@ struct WriteArgs {
 }
 
 #[derive(Debug, Deserialize)]
-struct MyAppArgs {
-    provider: String,
-    client_id: String,
-    secret: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
 struct TokenArgs {
     account: String,
     resource: Option<String>,
@@ -235,8 +230,8 @@ struct TokenArgs {
 
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
-    r.handle(&ctx, "accounts.catalog", |c, _: NoArgs| async move {
-        catalog(&c).await
+    r.handle(&ctx, "accounts.catalog", |_, _: NoArgs| async move {
+        Ok(catalog())
     });
     r.handle(&ctx, "accounts.list", |c, _: NoArgs| async move {
         Ok(json!({"items": list(&c).await?}))
@@ -257,9 +252,6 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "accounts.set_write", |c, a: WriteArgs| async move {
         set_write(&c, &a.account, a.enabled).await
-    });
-    r.handle(&ctx, "accounts.set_my_app", |c, a: MyAppArgs| async move {
-        set_my_app(&c, a).await
     });
     r
 }
@@ -389,11 +381,11 @@ fn owners(cfg: &Config) -> Vec<Owner> {
 
 pub async fn begin(ctx: &Arc<Ctx>, target: Target, req: Request) -> AppResult<Outcome> {
     let e = env(ctx);
-    let (out, device) = ACCOUNTS.flows.begin(&e, target, req).await?;
-    if let Some(w) = device {
+    let (out, gh) = ACCOUNTS.flows.begin(&e, target, req).await?;
+    if let Some(w) = gh {
         let ctx = ctx.clone();
         tokio::spawn(async move {
-            let res = flow::poll_device(&e, w).await;
+            let res = gh::finish(&e, w).await;
             connected(&ctx, res);
         });
     }
@@ -536,63 +528,52 @@ pub struct ConnectionRow {
 #[derive(Debug, Serialize)]
 struct SetupRow {
     id: &'static str,
-    /// `oauth` · `api_key` · `app_password` · `secret_url`
+    kind: Kind,
+    name_key: &'static str,
+    /// `browser` · `gh` · `app_password` · `secret_url`
     auth: &'static str,
+    /// 먼저 설치해야 하는 프로그램
+    missing: Option<&'static str>,
+    /// 미리 채워 둘 받는 서버 · 보내는 서버
+    server: Option<&'static str>,
+    send_server: Option<&'static str>,
     asks_server: bool,
     asks_send_server: bool,
-    /// 사용자의 OAuth 앱이 있어야 붙는다(자동 등록이 없는 제공자).
-    needs_my_app: bool,
-    tting_shared: bool,
+    domains: &'static [&'static str],
     caps: Vec<Cap>,
     steps: &'static [Step],
     blocked: &'static [Blocked],
 }
 
+/// `setups` 가 비면 아직 붙을 수 없는 서비스다.
 #[derive(Debug, Serialize)]
 struct ProviderRow {
     id: &'static str,
     name_key: &'static str,
     setups: Vec<SetupRow>,
-    my_app: Option<MyAppRow>,
-}
-
-#[derive(Debug, Serialize)]
-struct MyAppRow {
-    client_id: String,
-    secret_set: bool,
 }
 
 /// 붙을 수 있는 제공자와 붙는 길. 화면이 이것으로 연결 카드를 그린다.
-async fn catalog(ctx: &Arc<Ctx>) -> AppResult<Value> {
-    let cfg = ctx.config();
-    let cache = client_cache(ctx);
-    let mut items = Vec::new();
-    for p in &PROVIDERS {
-        let my_app = match cache.my_app(p.id).await? {
-            Some(client_id) => Some(MyAppRow {
-                client_id,
-                secret_set: ctx
-                    .secrets
-                    .get(&store::client_secret_key(p.id)?)
-                    .await?
-                    .is_some(),
-            }),
-            None => None,
-        };
-        let setups = p.setups.iter().map(|s| SetupRow {
+fn catalog() -> Value {
+    let gh = gh::installed();
+    let row = |p: &'static providers::Provider, s: &'static providers::Setup| {
+        let (server, send_server) = s.mail_servers();
+        SetupRow {
             id: s.id,
+            kind: s.kind,
+            name_key: p.name_key(s),
             auth: match s.auth {
-                Auth::OAuth(_) => "oauth",
-                Auth::ApiKey => "api_key",
+                Auth::Browser(_) => "browser",
+                Auth::Gh(_) => "gh",
                 Auth::AppPassword => "app_password",
                 Auth::SecretUrl => "secret_url",
             },
+            missing: (matches!(s.auth, Auth::Gh(_)) && gh.is_none()).then_some(gh::BIN),
+            server,
+            send_server,
             asks_server: s.asks_server(),
             asks_send_server: s.asks_send_server(),
-            needs_my_app: s.oauth().is_some() && !s.steps.is_empty(),
-            tting_shared: s.oauth().is_some_and(|o| o.tting_shared)
-                && cfg.tting.shared_oauth
-                && flow::TTING_SHARED_AVAILABLE,
+            domains: s.domains,
             caps: s
                 .endpoints
                 .iter()
@@ -600,20 +581,22 @@ async fn catalog(ctx: &Arc<Ctx>) -> AppResult<Value> {
                 .collect(),
             steps: s.steps,
             blocked: s.blocked,
-        });
-        items.push(ProviderRow {
-            id: p.id,
-            name_key: p.name_key,
-            setups: setups.collect(),
-            my_app,
-        });
-    }
-    Ok(json!({
-        "items": items,
+        }
+    };
+    let items = PROVIDERS.iter().map(|p| ProviderRow {
+        id: p.id,
+        name_key: p.name_key,
+        setups: p
+            .setups
+            .iter()
+            .filter(|s| s.open)
+            .map(|s| row(p, s))
+            .collect(),
+    });
+    json!({
+        "items": items.collect::<Vec<_>>(),
         "custom_name_key": CUSTOM_NAME_KEY,
-        "shared_oauth": cfg.tting.shared_oauth,
-        "redirect_uri": flow::redirect_uri(cfg.ports.app_port()),
-    }))
+    })
 }
 
 /// 연결한 것. tting 로그인은 넣지 않는다.
@@ -667,11 +650,7 @@ pub async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<ConnectionRow>> {
 
 fn endpoint_of(cfg: &Config, account: &str) -> Option<&'static providers::Endpoint> {
     let (_, c) = cfg.connection_of(account)?;
-    providers::endpoint(
-        &c.provider,
-        c.setup.as_deref()?,
-        &cfg.accounts.get(account)?.source,
-    )
+    providers::endpoint(&c.provider, &cfg.accounts.get(account)?.source)
 }
 
 /// 이 계정으로 할 수 있는 일(쓰기를 켰는지와 상관없이).
@@ -734,7 +713,7 @@ async fn client_shared(ctx: &Ctx, owner: &Owner, client_id: &str) -> bool {
     false
 }
 
-/// 계정마다 따로 켠다. OAuth 는 그 일의 쓰기 스코프가 아직 없을 때만 추가 동의를 받는다.
+/// 계정마다 따로 켠다. 브라우저 로그인은 그 일의 쓰기 스코프가 아직 없을 때만 추가 동의를 받는다.
 async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Value> {
     let cfg = ctx.config();
     let a = store::require_account(&cfg, account)?;
@@ -743,8 +722,12 @@ async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Va
         return Err(AppError::invalid(format!("{account}: read only"))
             .with_key("server.error.account_read_only", Default::default()));
     }
+    let mut ops = Vec::new();
     if enabled && a.source == providers::SMTP {
-        check_smtp(ctx, &cfg, account).await?;
+        let id = check_smtp(ctx, &cfg, account).await?;
+        if store::extra(a, "username").as_ref() != Some(&id) {
+            ops.push(EditOp::set(&["accounts", account, "username"], id));
+        }
     }
     let bundle = store::load_bundle(ctx.secrets.as_ref(), &Owner::of(&cfg, account)).await?;
     let need = providers::scopes(caps, true);
@@ -752,12 +735,8 @@ async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Va
         && bundle.is_some_and(|b| !flow::granted(&b.scope, &need))
         && let Some((key, c)) = cfg.connection_of(account)
     {
-        let target = oauth_target(c, a)?;
+        let target = login_target(c, a)?;
         let req = Request {
-            method: c
-                .method
-                .as_ref()
-                .and_then(|m| serde_json::from_value(json!(m)).ok()),
             vault: a.vault.clone(),
             connection: Some(key.clone()),
             write: Some(account.to_string()),
@@ -766,12 +745,12 @@ async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Va
         return Ok(serde_json::to_value(begin(ctx, target, req).await?)?);
     }
     let path = ["accounts", account, "write"];
-    let op = if enabled {
+    ops.push(if enabled {
         EditOp::set(&path, true)
     } else {
         EditOp::delete(&path)
-    };
-    tting_os_config::edit_config_file(&ctx.paths, None, &[op])?;
+    });
+    tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
     ctx.reload_config()?;
     ctx.events.changed("accounts");
     Ok(json!({"account": account, "write": enabled}))
@@ -795,41 +774,51 @@ pub async fn smtp_login(
     ))
 }
 
-async fn check_smtp(ctx: &Ctx, cfg: &Config, account: &str) -> AppResult<()> {
+/// 보내는 서버가 받는 아이디. 거절되면 아이디를 바꿔 한 번 더 해 본다.
+async fn check_smtp(ctx: &Ctx, cfg: &Config, account: &str) -> AppResult<String> {
     let (server, user, password) = smtp_login(ctx, account).await?;
-    tting_os_mail::smtp::LiveSmtp
-        .check(&server, &user, password.expose())
-        .await
-        .map_err(|e| match e {
-            AppError::Forbidden(_) => AppError::forbidden(format!("{account}: {}", e.text()))
-                .keyed(
-                    "server.error.smtp_rejected",
-                    "account",
-                    names::of_account(cfg, account),
-                ),
-            e => e,
-        })
+    let provider = cfg.connection_of(account).map(|(_, c)| c.provider.as_str());
+    let mut refused: Option<AppError> = None;
+    for id in providers::login_ids(provider.unwrap_or_default(), &user) {
+        let tried = tting_os_mail::smtp::LiveSmtp
+            .check(&server, &id, password.expose())
+            .await;
+        match tried {
+            Ok(()) => return Ok(id),
+            Err(e @ AppError::Forbidden(_)) => refused = refused.or(Some(e)),
+            Err(e) => return Err(e),
+        }
+    }
+    let why = refused.map(|e| e.text().to_string()).unwrap_or_default();
+    Err(AppError::forbidden(format!("{account}: {why}")).keyed(
+        "server.error.smtp_rejected",
+        "account",
+        names::of_account(cfg, account),
+    ))
 }
 
-/// 이 계정의 연결을 다시 인가한다. 비밀번호 · 키로 붙은 연결은 사용자가 설정에서 새 값을 넣어야 한다.
+/// 이 계정의 연결을 다시 인가한다. 비밀번호 · 주소로 붙은 연결은 사용자가 설정에서 새 값을 넣어야 한다.
 pub async fn reconnect(ctx: &Arc<Ctx>, account: &str) -> AppResult<Outcome> {
     let cfg = ctx.config();
     let a = store::require_account(&cfg, account)?;
     let Some((key, c)) = cfg.connection_of(account) else {
         return Err(client::not_connected(account));
     };
-    if c.setup.as_deref() != Some(providers::OAUTH) {
+    if !matches!(
+        c.setup.as_deref(),
+        Some(providers::OAUTH | providers::API_KEY)
+    ) {
         return Err(client::needs_reauth(&c.name));
     }
     let req = Request {
         connection: Some(key.clone()),
         ..Default::default()
     };
-    begin(ctx, oauth_target(c, a)?, req).await
+    begin(ctx, login_target(c, a)?, req).await
 }
 
-/// 이미 붙은 연결의 OAuth 대상.
-fn oauth_target(
+/// 이미 붙은 연결의 브라우저 로그인 대상.
+fn login_target(
     c: &tting_os_config::ConnectionConfig,
     a: &tting_os_config::AccountConfig,
 ) -> AppResult<Target> {
@@ -837,23 +826,4 @@ fn oauth_target(
         Some(url) if c.provider == CUSTOM => Target::custom(&url),
         _ => Target::builtin(providers::provider(&c.provider)?),
     }
-}
-
-async fn set_my_app(ctx: &Arc<Ctx>, a: MyAppArgs) -> AppResult<Value> {
-    let p = providers::provider(&a.provider)?;
-    let client_id = a.client_id.trim();
-    if client_id.is_empty() || client_id.len() > 300 || tting_os_scrub::has_secret(client_id) {
-        return Err(AppError::invalid("invalid client id")
-            .with_key("server.error.invalid_client_id", Default::default()));
-    }
-    client_cache(ctx).set_my_app(p.id, client_id).await?;
-    let key: SecretKey = store::client_secret_key(p.id)?;
-    match a.secret.as_deref().map(str::trim) {
-        Some("") => ctx.secrets.delete(&key).await?,
-        Some(s) => ctx.secrets.set(&key, SecretString::new(s)).await?,
-        None => {}
-    }
-    let secret_set = ctx.secrets.get(&key).await?.is_some();
-    ctx.events.changed("accounts");
-    Ok(json!({"provider": p.id, "client_id": client_id, "secret_set": secret_set}))
 }

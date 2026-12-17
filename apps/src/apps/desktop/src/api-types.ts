@@ -895,7 +895,8 @@ export type NotificationSettings = Record<NoticeKind, { app: boolean; os: boolea
 export type WatchdogState = 'healthy' | 'recovering' | 'down'
 
 // 계정 연결 (05). 토큰은 화면에 오지 않는다.
-export type ConnectMethod = 'preregistered' | 'cimd' | 'dcr' | 'tting_shared' | 'device' | 'my_app' | 'api_key' | 'app_password' | 'secret_url'
+/** my_app · api_key 는 앞선 버전에서 만든 연결에만 있다 */
+export type ConnectMethod = 'cimd' | 'dcr' | 'gh' | 'app_password' | 'secret_url' | 'my_app' | 'api_key'
 type ConnectionStatus = 'connected' | 'needs_reauth' | 'expired' | 'missing'
 /** 할 수 있는 일. 쓰기 쪽은 계정마다 켠다 */
 export type Cap = 'read' | 'write' | 'mail_read' | 'mail_send' | 'cal_read' | 'cal_write'
@@ -1023,37 +1024,39 @@ export interface SetupStep {
 /** 제공자에 붙는 길 하나 */
 export interface ConnectionSetup {
   id: string
-  auth: 'oauth' | 'api_key' | 'app_password' | 'secret_url'
+  kind: 'tool' | 'mail' | 'calendar'
+  name_key: string
+  auth: 'browser' | 'gh' | 'app_password' | 'secret_url'
+  /** 먼저 설치해야 하는 프로그램 */
+  missing: 'gh' | null
+  server: string | null
+  send_server: string | null
   asks_server: boolean
   /** 보내는 서버를 따로 묻는다 (비워도 된다) */
   asks_send_server: boolean
-  needs_my_app: boolean
-  tting_shared: boolean
+  domains: string[]
   caps: Cap[]
   steps: SetupStep[]
   /** 이 길로 되지 않는 일과 이유 */
   blocked: { cap: Cap; reason_key: string }[]
 }
 
+/** setups 가 비면 아직 붙을 수 없는 서비스 */
 export interface ConnectionProvider {
   id: string
   name_key: string
   setups: ConnectionSetup[]
-  my_app: { client_id: string; secret_set: boolean } | null
 }
 
 export interface ConnectionCatalog {
   items: ConnectionProvider[]
   custom_name_key: string
-  shared_oauth: boolean
-  redirect_uri: string
 }
 
 /** 붙는 길에 넣는 값 */
 export interface ConnectArgs {
   provider: string
   setup: string
-  method?: ConnectMethod
   username?: string
   secret?: string
   server?: string
@@ -1065,9 +1068,8 @@ export interface ConnectArgs {
 
 export type ConnectOutcome =
   | { kind: 'browser'; url: string; method: ConnectMethod }
-  | { kind: 'device'; user_code: string; verification_uri: string; expires_in: number; method: ConnectMethod }
+  | { kind: 'device'; user_code: string; verification_uri: string; method: ConnectMethod }
   | { kind: 'saved'; connection: string; accounts: string[]; identity: string }
-  | { kind: 'manual'; provider: string; options: ConnectMethod[] }
 
 // 플러그인
 type PluginSettingType = 'select' | 'toggle' | 'text' | 'time' | 'number' | 'vault' | 'model' | 'secret'

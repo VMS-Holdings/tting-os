@@ -13,6 +13,7 @@ use crate::{Batch, Mail, Mailbox, Server, parse};
 #[derive(Debug)]
 pub struct FakeMailbox {
     password: String,
+    user: Option<String>,
     pub uid_validity: u32,
     mails: Mutex<Vec<Mail>>,
     /// 로그인한 `(호스트, 아이디)`.
@@ -23,9 +24,17 @@ impl FakeMailbox {
     pub fn new(password: &str) -> Self {
         Self {
             password: password.into(),
+            user: None,
             uid_validity: 1,
             mails: Mutex::default(),
             logins: Mutex::default(),
+        }
+    }
+
+    pub fn only(self, user: &str) -> Self {
+        Self {
+            user: Some(user.into()),
+            ..self
         }
     }
 
@@ -41,7 +50,7 @@ impl FakeMailbox {
             .lock()
             .unwrap()
             .push((srv.host.clone(), user.into()));
-        if password != self.password {
+        if password != self.password || self.user.as_deref().is_some_and(|u| u != user) {
             return Err(AppError::forbidden("IMAP login rejected: fake"));
         }
         Ok(())

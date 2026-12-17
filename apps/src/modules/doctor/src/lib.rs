@@ -46,11 +46,12 @@ fn check(
 }
 
 /// (이름, 필수, 설치 안내). git 은 사용자 설치본을 쓴다.
-const CLIS: [(&str, bool, &str); 4] = [
+const CLIS: [(&str, bool, &str); 5] = [
     ("claude", true, "npm i -g @anthropic-ai/claude-code"),
     ("git", true, "https://git-scm.com/downloads"),
     ("agy", false, "Antigravity CLI (optional)"),
     ("codex", false, "npm i -g @openai/codex (optional)"),
+    ("gh", false, "https://cli.github.com (GitHub connection)"),
 ];
 
 fn setup_checks(paths: &Paths, out: &mut Vec<Check>) {

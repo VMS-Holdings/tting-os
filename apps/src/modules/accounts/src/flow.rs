@@ -1,4 +1,4 @@
-//! 연결 흐름: 서버 찾기 → 클라이언트 고르기 → 인가 주소 · device 코드 → 콜백 · 토큰 교환 → 사람 확인 → 저장.
+//! 브라우저 로그인: 서버 찾기 → 앱 등록(CIMD · DCR) → 인가 주소 → 콜백 · 토큰 교환 → 사람 확인 → 저장. GitHub 만 [`crate::gh`] 를 거친다.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -6,18 +6,19 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult, vars};
+use tting_os_base::{AppError, AppResult};
 use tting_os_config::{Config, EditOp, Paths};
 use tting_os_mcp::{Body, Http, Session};
 use tting_os_secrets::SecretStore;
 
 use crate::clients::ClientCache;
 use crate::discover::{self, AuthServer};
+use crate::gh::{self, GhWait};
 use crate::names;
 use crate::oauth::{Grant, TokenBundle, canonical_resource, pkce_challenge, random_token};
 use crate::providers::{
-    self, CUSTOM, CUSTOM_CAPS, CUSTOM_NAME_KEY, CUSTOM_OAUTH, CapScopes, Method, OAuth, PROVIDERS,
-    Provider, TTING, TTING_NAME_KEY, TTING_OAUTH, Whoami,
+    self, Auth, CUSTOM, CUSTOM_CAPS, CUSTOM_NAME_KEY, CUSTOM_OAUTH, CapScopes, Method, OAuth,
+    PROVIDERS, Provider, TTING, TTING_NAME_KEY, TTING_OAUTH,
 };
 use crate::store::{self, AccountEntry, Identity, Owner, Save};
 
@@ -28,10 +29,6 @@ const PENDING_TTL: Duration = Duration::from_secs(15 * 60);
 const CIMD_RETRY: Duration = Duration::from_secs(60);
 static CIMD_HOSTED: LazyLock<Mutex<HashMap<String, (bool, Instant)>>> =
     LazyLock::new(Default::default);
-/// tting 공용 OAuth 연결은 tting 서버 쪽이 아직 없다. 열리면 서버가 알려 준 값으로 켠다.
-pub const TTING_SHARED_AVAILABLE: bool = false;
-const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
-
 /// RFC 8252 §7.3: `localhost` 이름이 아닌 루프백 IP 리터럴.
 pub fn redirect_uri(app_port: u16) -> String {
     format!("http://127.0.0.1:{app_port}{CALLBACK_PATH}")
@@ -46,6 +43,8 @@ pub struct Env {
     pub clients: Arc<dyn ClientCache>,
     pub feeds: Arc<dyn tting_os_feed::Feeds>,
     pub mailbox: Arc<dyn tting_os_mail::Mailbox>,
+    /// GitHub CLI. 설치돼 있지 않으면 없다.
+    pub gh: Option<std::path::PathBuf>,
     pub redirect_uri: String,
     /// 보통 [`CIMD_URL`]. 시험은 로컬 주소를 넣는다.
     pub cimd_url: String,
@@ -70,29 +69,26 @@ pub struct TargetEndpoint {
     pub caps: &'static [CapScopes],
 }
 
-/// OAuth 로 연결할 곳: 카탈로그의 붙는 길 또는 사용자 지정 MCP 주소.
+/// 브라우저로 로그인할 곳: 카탈로그의 서비스 또는 사용자 지정 MCP 주소.
 #[derive(Debug, Clone)]
 pub struct Target {
     pub provider: String,
     pub name_key: &'static str,
     pub oauth: &'static OAuth,
+    pub gh: bool,
     pub endpoints: Vec<TargetEndpoint>,
 }
 
 impl Target {
     pub fn builtin(p: &'static Provider) -> AppResult<Self> {
-        let not_oauth = || {
-            AppError::invalid(format!("{}: no OAuth sign-in", p.id)).keyed(
-                "server.error.login_not_supported",
-                "provider",
-                p.id,
-            )
-        };
         let setup = p.setup(Some(providers::OAUTH))?;
         Ok(Self {
             provider: p.id.into(),
             name_key: p.name_key,
-            oauth: setup.oauth().ok_or_else(not_oauth)?,
+            oauth: setup
+                .oauth()
+                .ok_or_else(|| providers::no_browser_login(p.id))?,
+            gh: matches!(setup.auth, Auth::Gh(_)),
             endpoints: setup
                 .endpoints
                 .iter()
@@ -110,6 +106,7 @@ impl Target {
             provider: provider.into(),
             name_key,
             oauth,
+            gh: false,
             endpoints: vec![TargetEndpoint {
                 source: None,
                 mcp_url: Some(url.trim().to_string()),
@@ -149,7 +146,7 @@ impl Target {
     }
 
     /// 인가 서버 · 사람 확인을 묻는 주소.
-    fn mcp_url(&self) -> &str {
+    pub(crate) fn mcp_url(&self) -> &str {
         self.endpoints
             .iter()
             .find_map(|e| e.mcp_url.as_deref())
@@ -159,7 +156,6 @@ impl Target {
 
 #[derive(Debug, Default, Clone, Deserialize)]
 pub struct Request {
-    pub method: Option<Method>,
     pub vault: Option<String>,
     /// 다시 연결할 연결의 키.
     pub connection: Option<String>,
@@ -175,23 +171,17 @@ pub struct Request {
 pub enum Outcome {
     /// 기본 브라우저로 열 인가 주소.
     Browser { url: String, method: Method },
-    /// RFC 8628: 사용자가 `verification_uri` 에서 `user_code` 를 넣는다. 끝나면 `changed {scope:'accounts'}`.
+    /// 사용자가 `verification_uri` 에서 `user_code` 를 넣는다. 끝나면 `changed {scope:'accounts'}`.
     Device {
         user_code: String,
         verification_uri: String,
-        expires_in: u64,
         method: Method,
     },
-    /// 비밀번호 · 키를 확인하고 저장했다.
+    /// 비밀번호 · 주소를 확인하고 저장했다.
     Saved {
         connection: String,
         accounts: Vec<String>,
         identity: String,
-    },
-    /// 자동으로 되는 방식이 없다. 화면이 `options` 첫 번째(내 앱 등록 · API 키) 화면으로 간다.
-    Manual {
-        provider: String,
-        options: Vec<Method>,
     },
 }
 
@@ -205,12 +195,12 @@ pub struct CallbackQuery {
 
 /// 토큰을 받은 뒤 계정을 만들 때 필요한 것.
 #[derive(Clone)]
-struct Grantee {
-    target: Target,
+pub(crate) struct Grantee {
+    pub(crate) target: Target,
     method: Method,
     client_id: String,
     auth: AuthServer,
-    scope: String,
+    pub(crate) scope: String,
     vault: Option<String>,
     connection: Option<String>,
     name: Option<String>,
@@ -223,14 +213,6 @@ struct Pending {
     verifier: String,
     redirect_uri: String,
     created: Instant,
-}
-
-/// device flow 를 기다리는 일. [`poll_device`] 로 넘긴다.
-pub struct DeviceWait {
-    who: Grantee,
-    device_code: String,
-    interval: Duration,
-    deadline: Instant,
 }
 
 #[derive(Debug, Clone)]
@@ -247,26 +229,6 @@ pub struct Connected {
 #[derive(Default)]
 pub struct Flows {
     pending: Mutex<HashMap<String, Pending>>,
-}
-
-fn method_unavailable(t: &Target, m: Method) -> AppError {
-    AppError::invalid(format!(
-        "{} is not available for {}",
-        m.as_str(),
-        t.provider
-    ))
-    .with_key(
-        "server.error.oauth_method_unavailable",
-        vars(&[("method", m.as_str()), ("provider", &t.provider)]),
-    )
-}
-
-/// 공용 연결은 tting 서버가 시크릿을 들고 대신 교환한다. 서버 쪽이 열리기 전에는 늘 없음.
-fn tting_shared_client(oauth: &OAuth, cfg: &Config) -> Option<String> {
-    if !TTING_SHARED_AVAILABLE || !cfg.tting.shared_oauth || !oauth.tting_shared {
-        return None;
-    }
-    None
 }
 
 /// 인가 서버가 CIMD 를 받아도 문서를 실제로 내지 못하면 인가가 실패한다. 성공은 프로세스 동안, 실패는 잠깐 기억한다.
@@ -336,7 +298,7 @@ impl Flows {
         env: &Env,
         target: Target,
         req: Request,
-    ) -> AppResult<(Outcome, Option<DeviceWait>)> {
+    ) -> AppResult<(Outcome, Option<GhWait>)> {
         if let Some(key) = &req.connection {
             store::require_connection(&env.cfg, key)?;
         }
@@ -356,40 +318,6 @@ impl Flows {
             Some(v) => Some(v.clone()),
             None => env.cfg.default_vault().map(str::to_string),
         };
-        let manual = |options: Vec<Method>| {
-            Ok((
-                Outcome::Manual {
-                    provider: target.provider.clone(),
-                    options,
-                },
-                None,
-            ))
-        };
-        if req.method == Some(Method::ApiKey) {
-            return manual(vec![Method::ApiKey]);
-        }
-        let auth = match target.oauth.server {
-            Some(a) => Ok(AuthServer {
-                issuer: a.issuer.into(),
-                authorization_endpoint: a.authorization_endpoint.into(),
-                token_endpoint: a.token_endpoint.into(),
-                ..Default::default()
-            }),
-            None => discover::discover(env.http.as_ref(), target.mcp_url()).await,
-        };
-        let auth = match auth {
-            Ok(a) => a,
-            Err(e) if e.key() == Some("server.error.oauth_not_supported") => {
-                return match req.method {
-                    None | Some(Method::MyApp) => manual(vec![Method::MyApp, Method::ApiKey]),
-                    Some(m) => Err(method_unavailable(&target, m)),
-                };
-            }
-            Err(e) => return Err(e),
-        };
-        let my_app = env.clients.my_app(&target.provider).await?;
-        let oauth = target.oauth;
-        let prereg = oauth.preregistered_client_id;
         let writes = |source: Option<&str>| {
             let mine = req.connection.iter().flat_map(|k| env.cfg.accounts_of(k));
             mine.into_iter().any(|n| {
@@ -398,10 +326,18 @@ impl Flows {
                     && (store::writable(a) || req.write.as_ref() == Some(n))
             })
         };
+        let auth = if target.gh {
+            AuthServer {
+                resource: canonical_resource(target.mcp_url()),
+                ..Default::default()
+            }
+        } else {
+            discover::discover(env.http.as_ref(), target.mcp_url()).await?
+        };
         let mut who = Grantee {
             scope: scope_for(&target, &auth, &writes),
-            target: target.clone(),
-            method: Method::ApiKey,
+            target,
+            method: Method::Gh,
             client_id: String::new(),
             auth,
             vault,
@@ -410,47 +346,19 @@ impl Flows {
             note,
             write: req.write.clone(),
         };
-        for m in Method::ORDER {
-            if req.method.is_some_and(|x| x != m) {
-                continue;
-            }
-            let client = match m {
-                Method::Preregistered => prereg.map(str::to_string),
-                Method::Cimd => (who.auth.cimd_supported
-                    && cimd_hosted(env.http.as_ref(), &env.cimd_url).await)
-                    .then(|| env.cimd_url.clone()),
-                Method::Dcr => match who.auth.registration_endpoint.clone() {
-                    Some(ep) => Some(self.dcr_client(env, &who, &ep).await?),
-                    None => None,
-                },
-                Method::TtingShared => tting_shared_client(oauth, &env.cfg),
-                Method::Device => {
-                    let endpoint = who.auth.device_authorization_endpoint.clone().or_else(|| {
-                        oauth
-                            .device_flow
-                            .map(|d| d.device_authorization_endpoint.to_string())
-                    });
-                    if let (Some(id), Some(ep)) = (prereg, endpoint) {
-                        who.method = m;
-                        who.client_id = id.to_string();
-                        let (o, w) = start_device(env, who, &ep).await?;
-                        return Ok((o, Some(w)));
-                    }
-                    None
-                }
-                Method::MyApp => my_app.clone(),
-                Method::ApiKey | Method::AppPassword | Method::SecretUrl => None,
+        if who.target.gh {
+            let (o, w) = gh::start(env, who).await?;
+            return Ok((o, Some(w)));
+        }
+        (who.method, who.client_id) =
+            if who.auth.cimd_supported && cimd_hosted(env.http.as_ref(), &env.cimd_url).await {
+                (Method::Cimd, env.cimd_url.clone())
+            } else if let Some(ep) = who.auth.registration_endpoint.clone() {
+                (Method::Dcr, self.dcr_client(env, &who, &ep).await?)
+            } else {
+                return Err(providers::no_browser_login(who.target.mcp_url()));
             };
-            if let Some(id) = client {
-                who.method = m;
-                who.client_id = id;
-                return Ok((self.browser(env, who)?, None));
-            }
-        }
-        match req.method {
-            Some(m) if m != Method::MyApp => Err(method_unavailable(&target, m)),
-            _ => manual(vec![Method::MyApp, Method::ApiKey]),
-        }
+        Ok((self.browser(env, who)?, None))
     }
 
     async fn dcr_client(&self, env: &Env, who: &Grantee, endpoint: &str) -> AppResult<String> {
@@ -458,7 +366,13 @@ impl Flows {
         if let Some(id) = env.clients.dcr(issuer, &env.redirect_uri).await? {
             return Ok(id);
         }
-        let id = discover::register(env.http.as_ref(), endpoint, &env.redirect_uri).await?;
+        let id = discover::register(
+            env.http.as_ref(),
+            who.target.mcp_url(),
+            endpoint,
+            &env.redirect_uri,
+        )
+        .await?;
         env.clients
             .put_dcr(&who.target.provider, issuer, &env.redirect_uri, &id)
             .await?;
@@ -475,12 +389,8 @@ impl Flows {
             ("state", state.clone()),
             ("code_challenge", pkce_challenge(&verifier)),
             ("code_challenge_method", "S256".into()),
+            ("resource", who.auth.resource.clone()),
         ];
-        let oauth = who.target.oauth;
-        if oauth.resource {
-            params.push(("resource", who.auth.resource.clone()));
-        }
-        params.extend(oauth.params.iter().map(|(k, v)| (*k, v.to_string())));
         if !who.scope.is_empty() {
             params.push(("scope", who.scope.clone()));
         }
@@ -536,24 +446,14 @@ impl Flows {
             AppError::invalid("no authorization code")
                 .with_key("server.error.oauth_state_invalid", Default::default())
         })?;
-        let mut form = vec![
+        let form = vec![
             ("grant_type".to_string(), "authorization_code".to_string()),
             ("code".into(), code),
             ("redirect_uri".into(), p.redirect_uri.clone()),
             ("client_id".into(), p.who.client_id.clone()),
             ("code_verifier".into(), p.verifier.clone()),
+            ("resource".into(), p.who.auth.resource.clone()),
         ];
-        if p.who.target.oauth.resource {
-            form.push(("resource".into(), p.who.auth.resource.clone()));
-        }
-        if p.who.method == Method::MyApp
-            && let Some(s) = env
-                .secrets
-                .get(&store::client_secret_key(&p.who.target.provider)?)
-                .await?
-        {
-            form.push(("client_secret".into(), s.expose().to_string()));
-        }
         let r = env
             .http
             .exchange(
@@ -587,107 +487,14 @@ fn token_failed(t: &Target, status: u16, v: &Value) -> AppError {
     )
 }
 
-async fn start_device(env: &Env, who: Grantee, endpoint: &str) -> AppResult<(Outcome, DeviceWait)> {
-    let mut form = vec![("client_id".to_string(), who.client_id.clone())];
-    if !who.scope.is_empty() {
-        form.push(("scope".into(), who.scope.clone()));
-    }
-    form.push(("resource".into(), who.auth.resource.clone()));
-    let r = env
-        .http
-        .exchange(
-            "POST",
-            endpoint,
-            &[("Accept".into(), "application/json".into())],
-            Some(Body::Form(form)),
-        )
-        .await?;
-    let v = r.json();
-    let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
-    let (Some(device_code), Some(user_code)) = (s("device_code"), s("user_code")) else {
-        return Err(token_failed(&who.target, r.status, &v));
-    };
-    let verification_uri = s("verification_uri_complete")
-        .or_else(|| s("verification_uri"))
-        .unwrap_or_default();
-    let expires_in = v.get("expires_in").and_then(Value::as_u64).unwrap_or(900);
-    let interval = v.get("interval").and_then(Value::as_u64).unwrap_or(5);
-    Ok((
-        Outcome::Device {
-            user_code,
-            verification_uri,
-            expires_in,
-            method: Method::Device,
-        },
-        DeviceWait {
-            who,
-            device_code,
-            interval: Duration::from_secs(interval),
-            deadline: Instant::now() + Duration::from_secs(expires_in),
-        },
-    ))
-}
-
-/// device flow 토큰을 기다린다 (`authorization_pending` · `slow_down`).
-pub async fn poll_device(env: &Env, mut w: DeviceWait) -> AppResult<Connected> {
-    let token_endpoint = if w.who.auth.token_endpoint.is_empty() {
-        w.who
-            .target
-            .oauth
-            .device_flow
-            .map(|d| d.token_endpoint.to_string())
-            .unwrap_or_default()
-    } else {
-        w.who.auth.token_endpoint.clone()
-    };
-    while Instant::now() < w.deadline {
-        tokio::time::sleep(w.interval).await;
-        let form = vec![
-            ("grant_type".to_string(), DEVICE_GRANT.to_string()),
-            ("device_code".into(), w.device_code.clone()),
-            ("client_id".into(), w.who.client_id.clone()),
-            ("resource".into(), w.who.auth.resource.clone()),
-        ];
-        let r = env
-            .http
-            .exchange(
-                "POST",
-                &token_endpoint,
-                &[("Accept".into(), "application/json".into())],
-                Some(Body::Form(form)),
-            )
-            .await?;
-        let v = r.json();
-        if let Some(g) = Grant::from_response(&v).filter(|_| r.ok()) {
-            return complete(env, &w.who, g).await;
-        }
-        match v.get("error").and_then(Value::as_str) {
-            Some("authorization_pending") => {}
-            Some("slow_down") => w.interval += Duration::from_secs(5),
-            _ => return Err(token_failed(&w.who.target, r.status, &v)),
-        }
-    }
-    Err(AppError::invalid("device code expired")
-        .with_key("server.error.oauth_state_invalid", Default::default()))
-}
-
 /// 토큰 → 사람 확인 → 키 저장소 · config.yml. 같은 사람이면 그 연결의 토큰만 바꾼다.
-async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
+pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
     let t = &who.target;
-    let identity = match t.oauth.whoami {
-        Whoami::UserInfo(url) => userinfo(env.http.as_ref(), t, url, &g.access_token).await?,
-        Whoami::Tools { tools, workspace } => {
-            identify(env.http.as_ref(), t, tools, workspace, &g.access_token).await?
-        }
-    };
+    let identity = identify(env.http.as_ref(), t, &g.access_token).await?;
     let mut b = TokenBundle {
         token_endpoint: who.auth.token_endpoint.clone(),
         client_id: who.client_id.clone(),
-        resource: if t.oauth.resource {
-            who.auth.resource.clone()
-        } else {
-            String::new()
-        },
+        resource: who.auth.resource.clone(),
         scope: who.scope.clone(),
         method: who.method.as_str().into(),
         provider: t.provider.clone(),
@@ -747,6 +554,7 @@ async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
                     source: e.source,
                     mcp_url: e.mcp_url.as_deref(),
                     server: None,
+                    username: None,
                 })
                 .collect(),
         },
@@ -770,7 +578,9 @@ async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Connected> {
         }
         !ok
     });
-    store::save_bundle(env.secrets.as_ref(), &Owner::connection(&key), &b).await?;
+    let owner = Owner::connection(&key);
+    store::save_bundle(env.secrets.as_ref(), &owner, &b).await?;
+    env.secrets.delete(&owner.key(store::TOKEN)?).await?;
     tting_os_config::edit_config_file(&env.paths, None, &ops)?;
     if refused {
         return Err(
@@ -788,47 +598,12 @@ fn host_of(url: &str) -> String {
         .unwrap_or_else(|| url.to_string())
 }
 
-/// OpenID Connect userinfo (`sub` · `email` · `name`).
-async fn userinfo(http: &dyn Http, t: &Target, url: &str, token: &str) -> AppResult<Identity> {
-    let unreadable = || {
-        AppError::unavailable(format!("{}: unreadable identity", t.provider)).keyed(
-            "server.error.identity_unavailable",
-            "provider",
-            t.provider.clone(),
-        )
-    };
-    let v = http
-        .request(
-            "GET",
-            url,
-            &[("Authorization".into(), format!("Bearer {token}"))],
-            None,
-        )
-        .await?;
-    let id = text(&v, "/sub").ok_or_else(unreadable)?;
-    let email = text(&v, "/email").map(|e| e.to_ascii_lowercase());
-    let name = text(&v, "/name");
-    Ok(Identity {
-        label: email
-            .clone()
-            .or_else(|| name.clone())
-            .unwrap_or_else(|| id.clone()),
-        id,
-        email,
-        name,
-    })
-}
-
-async fn identify(
-    http: &dyn Http,
-    t: &Target,
-    candidates: &[(&str, &str)],
-    workspace_tool: Option<&str>,
-    token: &str,
-) -> AppResult<Identity> {
+async fn identify(http: &dyn Http, t: &Target, token: &str) -> AppResult<Identity> {
     let mut s = Session::open(http, t.mcp_url(), token).await?;
     let tools = s.tools().await?;
-    let Some((tool, args)) = candidates
+    let Some((tool, args)) = t
+        .oauth
+        .whoami
         .iter()
         .find(|(n, _)| tools.iter().any(|x| x == n))
     else {
@@ -863,7 +638,7 @@ async fn identify(
         );
     };
     if v.get("workspace").is_none()
-        && let Some(ws_tool) = workspace_tool.filter(|w| tools.iter().any(|x| x == w))
+        && let Some(ws_tool) = t.oauth.workspace.filter(|w| tools.iter().any(|x| x == w))
         && let Ok(ws) = s.call(ws_tool, json!({})).await
         && let Some(name) = text(ws.get("workspace").unwrap_or(&ws), "/name")
     {
@@ -874,11 +649,15 @@ async fn identify(
     Ok(id)
 }
 
+/// 글자나 숫자. GitHub 의 사용자 id 는 숫자다.
 fn text(v: &Value, ptr: &str) -> Option<String> {
     v.pointer(ptr)
-        .and_then(Value::as_str)
+        .and_then(|x| match x {
+            Value::String(s) => Some(s.clone()),
+            Value::Number(n) => Some(n.to_string()),
+            _ => None,
+        })
         .filter(|s| !s.is_empty())
-        .map(str::to_string)
 }
 
 /// `{user:{id,email,name}, workspace:{id,name}}` · 사용자 한 명 · tting `whoami`(`{userId, workspaceId, email?, workspaceName?}`)
@@ -944,8 +723,8 @@ mod tests {
             .unwrap();
         assert_eq!(l.id, "w1:u1");
         assert_eq!(l.label, "Acme · ada@acme.test");
-        let g = parse_identity(&json!({"id": "7", "login": "octo"})).unwrap();
-        assert_eq!(g.label, "octo");
+        let g = parse_identity(&json!({"id": 7, "login": "octo"})).unwrap();
+        assert_eq!((g.id.as_str(), g.label.as_str()), ("7", "octo"));
         assert!(parse_identity(&json!({"user": {"email": "a@b.c"}})).is_none());
         assert!(parse_identity(&json!({"id": "7"})).is_none());
         let t = parse_identity(&json!({"userId": "u-1", "workspaceId": "w-1"})).unwrap();
@@ -961,11 +740,17 @@ mod tests {
     fn targets() {
         let t = Target::custom("https://mcp.linear.app/mcp/").unwrap();
         assert_eq!(t.provider, "linear");
+        assert!(
+            Target::custom("https://api.githubcopilot.com/mcp")
+                .unwrap()
+                .gh
+        );
         assert_eq!(
-            Target::custom("https://gmailmcp.googleapis.com/mcp/v1")
+            Target::custom("https://mcp.slack.com/mcp")
                 .unwrap()
                 .provider,
-            "google"
+            CUSTOM,
+            "닫힌 서비스의 주소는 서버가 로그인을 받는지 그대로 물어본다"
         );
         let c = Target::custom("https://mcp.example.org/mcp").unwrap();
         assert_eq!(c.provider, CUSTOM);
@@ -989,13 +774,6 @@ mod tests {
         assert_eq!(scope_for(&t, &auth, &|_| false), "read");
         assert_eq!(scope_for(&t, &auth, &|_| true), "read write");
         assert_eq!(scope_for(&builtin("notion"), &auth, &|_| false), "");
-        let ms = scope_for(&builtin("microsoft"), &auth, &|s| {
-            s == Some("outlook_calendar")
-        });
-        assert_eq!(
-            ms,
-            "openid email profile offline_access User.Read Calendars.Read Calendars.ReadWrite Mail.Read"
-        );
         assert!(granted(
             "openid https://graph.microsoft.com/Mail.Read",
             &["Mail.Read"]

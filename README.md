@@ -5,7 +5,7 @@ It runs tasks, chats, delegated runs, memory and a knowledge graph on your own c
 
 - **Marketplace** — agents, skills and workflows served by the tting service (`api.tting.ai`), installed locally or run in tting.
 - **Plugins** — tting-os-only plugins, installed **only** from signed GitHub releases of [`VMS-Holdings/tting-os-plugin`](https://github.com/VMS-Holdings/tting-os-plugin).
-- **OAuth-first connections** — third-party MCP servers are connected with OAuth 2.1 (CIMD / DCR / PKCE / resource indicators) wherever the provider allows it.
+- **Browser sign-in for connections** — third-party MCP servers are connected by signing in with your browser (OAuth 2.1 with CIMD / DCR / PKCE / resource indicators; GitHub through `gh`). There are no API keys to paste and no OAuth apps to register.
 - **7 UI languages** — English, 日本語, 简体中文, 한국어, Español, Français, Português (Brasil).
 
 > Status: early development. The foundation (settings, secret store, 7 languages, desktop shell, CI on three OSes,

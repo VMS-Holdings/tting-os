@@ -10,7 +10,7 @@ import { act, useLatest } from '../../shell/data'
 import { SettingsRow, SettingsSection } from './parts'
 
 const ISSUE_URL = 'https://github.com/VMS-Holdings/tting-os/issues/new?title=Task%20MCP%3A%20'
-const SUPPORTED = 'Notion · Slack · Mail · GitHub · Figma · Linear · Jira · Trello'
+const SUPPORTED = 'Notion · Mail · GitHub · Linear · Jira · Trello'
 
 const MAIL: MsgKey = 'settings.task_mcp.rule_mail'
 /** 소스마다 할 일로 들어오는 것 */

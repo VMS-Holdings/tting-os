@@ -18,7 +18,6 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("language", Kind::Language, false),
     Editable::new("theme", Kind::OneOf(&["system", "light", "dark"]), false),
     Editable::new("autostart", Kind::Bool, false),
-    Editable::new("tting.shared_oauth", Kind::Bool, false),
     Editable::new("tting.cloud_runs", Kind::Bool, false),
     Editable::new("tting.api_url", Kind::Url, false),
     Editable::new("tting.mcp_url", Kind::Url, false),
@@ -327,14 +326,14 @@ mod tests {
         r.call("settings.set", json!({ "path": "theme", "value": "dark" }))
             .await
             .unwrap();
-        assert!(c.config().tting.shared_oauth);
+        assert!(c.config().tting.cloud_runs);
         r.call(
             "settings.set",
-            json!({ "path": "tting.shared_oauth", "value": false }),
+            json!({ "path": "tting.cloud_runs", "value": false }),
         )
         .await
         .unwrap();
-        assert!(!c.config().tting.shared_oauth);
+        assert!(!c.config().tting.cloud_runs);
         r.call(
             "settings.set",
             json!({ "path": "plugins.channel", "value": "beta" }),

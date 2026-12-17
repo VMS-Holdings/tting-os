@@ -80,7 +80,7 @@ impl Authorizer for LocalAuthorizer {
                 verification_uri,
                 Some(format!("Enter the code {user_code}")),
             ),
-            Outcome::Manual { .. } | Outcome::Saved { .. } => {
+            Outcome::Saved { .. } => {
                 return Err(tting_os_accounts::client::needs_reauth(&account));
             }
         };

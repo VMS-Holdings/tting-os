@@ -23,35 +23,46 @@ import {
 } from '@tting-os/ui'
 import { Cable, MoreHorizontal, Plus } from 'lucide-react'
 import { fixtureMode, openUrl } from '../../api'
-import type { AccountConnection, Cap, ConnectedAccount, ConnectionProvider, ConnectOutcome } from '../../api-types'
+import type { AccountConnection, Cap, ConnectedAccount, ConnectOutcome } from '../../api-types'
 import { tKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
-import { ConnectDialog, type ConnectTarget, NameFields } from './ConnectDialog'
-import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
+import { ConnectDialog, NameFields, type Way, waysOf } from './ConnectDialog'
+import { CopyButton, SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { AccountLabel, TaskMcpSection } from './TaskMcp'
-import { useSetter } from './useSettings'
 
 const MCP_URL_EXAMPLE = 'https://mcp.example.com/mcp'
 const WRITE_CAPS: readonly Cap[] = ['write', 'mail_send', 'cal_write']
+const MAIL_SHOWN = 5
 
 type Device = Extract<ConnectOutcome, { kind: 'device' }>
+/** 연결 창이 열린 길. connection 이 있으면 그 연결을 다시 잇는다 */
+interface Target {
+  kind?: 'mail'
+  provider?: string
+  setup?: string
+  connection?: AccountConnection
+}
 
 export function ConnectionsPage() {
   const t = useT()
   const catalog = useLatest('accounts.catalog', {}, { scopes: ['accounts'] })
   const list = useLatest('accounts.list', {}, { scopes: ['accounts'] })
   const tasks = useLatest('task_mcp.list', {}, { scopes: ['accounts', 'tasks'] })
-  const settings = useSetter()
-  const [target, setTarget] = React.useState<ConnectTarget | null>(null)
+  const [target, setTarget] = React.useState<Target | null>(null)
   const [custom, setCustom] = React.useState(false)
   const [device, setDevice] = React.useState<Device | null>(null)
   const [del, setDel] = React.useState<AccountConnection | null>(null)
   const [rename, setRename] = React.useState<AccountConnection | null>(null)
   const providers = catalog.data?.items ?? []
-  const providerOf = (c: AccountConnection) => providers.find((p) => p.id === c.provider)
+  const ways = waysOf(providers)
+  const mails = ways.filter((w) => w.setup.kind === 'mail')
+  const tools = ways.filter((w) => w.setup.kind === 'tool')
+  const calendars = ways.filter((w) => w.setup.kind === 'calendar')
+  const closed = providers.filter((p) => p.setups.length === 0)
+  const wayOf = (c: AccountConnection) => ways.find((w) => w.provider === c.provider && w.setup.id === c.setup)
   const service = (c: AccountConnection) => {
-    const p = providerOf(c)
-    return p ? tKey(p.name_key) : t('server.provider.custom')
+    const key = wayOf(c)?.setup.name_key ?? providers.find((p) => p.id === c.provider)?.name_key
+    return key ? tKey(key) : t('server.provider.custom')
   }
   // 같은 서비스의 계정끼리 붙여 놓는다
   const order = (c: AccountConnection) => providers.findIndex((p) => p.id === c.provider) >>> 0
@@ -63,27 +74,32 @@ export function ConnectionsPage() {
     tasks.reload()
   }
 
-  const handle = async (o: ConnectOutcome | undefined, p?: ConnectionProvider) => {
+  // 로그인이 끝나면 목록이 바뀐다. 그때 코드 창을 닫는다
+  React.useEffect(() => setDevice(null), [list.data])
+
+  const handle = async (o: ConnectOutcome | undefined) => {
     if (!o) return
+    if (o.kind === 'device') {
+      setDevice(o)
+      if (!fixtureMode) await openUrl(o.verification_uri)
+      return
+    }
     if (o.kind === 'browser') {
       if (!fixtureMode) await openUrl(o.url)
       toast(t('settings.connections.continue_in_browser'), { level: 'info' })
-    } else if (o.kind === 'device') {
-      setDevice(o)
-      if (!fixtureMode) await openUrl(o.verification_uri)
-    } else if (o.kind === 'manual') {
-      toast(t('settings.connections.needs_my_app', { provider: p ? tKey(p.name_key) : o.provider }), { level: 'warn' })
     }
     reload()
   }
 
-  const reconnect = async (c: AccountConnection) => {
-    const p = providers.find((x) => x.id === c.provider)
-    const oauth = p?.setups.find((s) => s.id === c.setup)?.auth === 'oauth'
-    if (p && (!oauth || c.method === 'my_app')) return setTarget({ provider: p, connection: c })
-    if (p) return handle(await act('accounts.connect', { provider: p.id, setup: 'oauth', connection: c.key }), p)
+  /** 이 연결을 다시 잇는 법. 앞선 버전에서 키로 만든 연결도 브라우저로 잇는다. 길이 닫힌 서비스면 없다 */
+  const again = (c: AccountConnection): (() => Promise<unknown> | void) | undefined => {
     const url = c.accounts[0]?.mcp_url
-    if (url) return handle(await act('accounts.add_custom_mcp', { url, connection: c.key }))
+    if (c.provider === 'custom') return url ? async () => handle(await act('accounts.add_custom_mcp', { url, connection: c.key })) : undefined
+    const login = ways.find((w) => w.provider === c.provider && w.setup.id === (c.setup === 'api_key' ? 'oauth' : c.setup))
+    if (!login) return undefined
+    const browser = login.setup.auth === 'browser' || login.setup.auth === 'gh'
+    if (!browser || login.setup.missing) return () => setTarget({ provider: login.provider, setup: login.setup.id, connection: c })
+    return async () => handle(await act('accounts.connect', { provider: login.provider, setup: login.setup.id, connection: c.key }))
   }
 
   const setWrite = async (a: ConnectedAccount, enabled: boolean) => {
@@ -92,8 +108,16 @@ export function ConnectionsPage() {
     else list.reload()
   }
 
-  const setShared = async (on: boolean) => {
-    if (await settings.set('tting.shared_oauth', on)) catalog.reload()
+  const opened = target && (target.kind ? mails : ways.filter((w) => w.provider === target.provider && w.setup.id === target.setup))
+  const row = (w: Way) => {
+    const used = items.some((c) => c.provider === w.provider && (w.setup.kind === 'tool' || c.setup === w.setup.id))
+    return (
+      <SettingsRow key={`${w.provider}.${w.setup.id}`} data-service={w.provider} label={tKey(w.setup.name_key)} hint={tKey(`settings.connections.desc.${w.provider}`)}>
+        <Button size="sm" variant="secondary" onClick={() => setTarget({ provider: w.provider, setup: w.setup.id })}>
+          {used ? t('settings.connections.add_account') : t('settings.connections.connect')}
+        </Button>
+      </SettingsRow>
+    )
   }
 
   return (
@@ -113,9 +137,9 @@ export function ConnectionsPage() {
           <ConnectionRow
             key={c.key}
             connection={c}
-            provider={providerOf(c)}
             service={service(c)}
-            onReconnect={() => void reconnect(c)}
+            password={wayOf(c)?.setup.auth === 'app_password' || wayOf(c)?.setup.auth === 'secret_url'}
+            onReconnect={again(c)}
             onRename={() => setRename(c)}
             isTask={c.accounts.some((a) => tasks.data?.items.some((r) => r.account === a.name && r.enabled))}
             onWrite={(a, on) => void setWrite(a, on)}
@@ -127,34 +151,40 @@ export function ConnectionsPage() {
       <TaskMcpSection connections={list.data && items} rows={tasks.data?.items ?? []} service={service} onChanged={tasks.reload} />
 
       <SettingsSection title={t('settings.connections.services')}>
-        {providers.map((p) => (
-          <SettingsRow key={p.id} label={tKey(p.name_key)} hint={tKey(`settings.connections.desc.${p.id}`)}>
-            <Button size="sm" variant="secondary" onClick={() => setTarget({ provider: p })}>
-              {items.some((c) => c.provider === p.id) ? t('settings.connections.add_account') : t('settings.connections.connect')}
+        {tools.map(row)}
+        {mails.length > 0 ? (
+          <SettingsRow
+            data-service="mail"
+            label={t('settings.connections.mail')}
+            hint={t('settings.connections.mail_hint', {
+              services: mails
+                .filter((w) => w.setup.domains.length > 0)
+                .slice(0, MAIL_SHOWN)
+                .map((w) => tKey(w.setup.name_key))
+                .join(' · '),
+            })}
+          >
+            <Button size="sm" variant="secondary" onClick={() => setTarget({ kind: 'mail' })}>
+              {items.some((c) => wayOf(c)?.setup.kind === 'mail') ? t('settings.connections.add_account') : t('settings.connections.connect')}
             </Button>
           </SettingsRow>
-        ))}
+        ) : null}
+        {calendars.map(row)}
         <SettingsRow label={t('settings.connections.custom')} hint={t('settings.connections.custom_hint')}>
           <Button size="sm" variant="secondary" onClick={() => setCustom(true)}>
             <Plus />
             {t('settings.connections.add_custom')}
           </Button>
         </SettingsRow>
+        {closed.map((p) => (
+          <SettingsRow key={p.id} data-service={p.id} label={<span className="text-ink2">{tKey(p.name_key)}</span>}>
+            <span className="text-meta text-ink2">{t('settings.connections.no_browser_login')}</span>
+          </SettingsRow>
+        ))}
       </SettingsSection>
 
-      <SettingsSection title={t('settings.connections.options')}>
-        <SettingsRow htmlFor="shared-oauth" label={t('settings.connections.shared_oauth')} hint={t('settings.connections.shared_oauth_hint')}>
-          <Switch id="shared-oauth" checked={catalog.data?.shared_oauth ?? true} disabled={!settings.data} onCheckedChange={(v) => void setShared(v)} />
-        </SettingsRow>
-      </SettingsSection>
-
-      {target ? (
-        <ConnectDialog
-          target={target}
-          redirectUri={catalog.data?.redirect_uri ?? ''}
-          onClose={() => setTarget(null)}
-          onOutcome={(o) => void handle(o, target.provider)}
-        />
+      {opened?.length ? (
+        <ConnectDialog ways={opened} connection={target?.connection} onRecheck={catalog.reload} onClose={() => setTarget(null)} onOutcome={(o) => void handle(o)} />
       ) : null}
       {rename ? <RenameDialog connection={rename} onClose={() => setRename(null)} onSaved={list.reload} /> : null}
       {custom ? (
@@ -189,8 +219,8 @@ export function ConnectionsPage() {
 
 function ConnectionRow({
   connection: c,
-  provider: p,
   service,
+  password,
   isTask,
   onReconnect,
   onRename,
@@ -198,18 +228,18 @@ function ConnectionRow({
   onRemove,
 }: {
   connection: AccountConnection
-  provider: ConnectionProvider | undefined
   service: string
+  /** 다시 이을 때 비밀번호 · 주소를 새로 넣는다 */
+  password: boolean
   isTask: boolean
-  onReconnect: () => void
+  onReconnect: (() => unknown) | undefined
   onRename: () => void
   onWrite: (a: ConnectedAccount, on: boolean) => void
   onRemove: () => void
 }) {
   const t = useT()
   const stale = c.status !== 'connected'
-  const login = !!p && p.setups.find((s) => s.id === c.setup)?.auth !== 'oauth'
-  const again = login ? t('settings.connections.change_login') : t('settings.connections.reconnect')
+  const again = password ? t('settings.connections.change_login') : t('settings.connections.reconnect')
   return (
     <SettingsRow
       data-connection={c.key}
@@ -220,7 +250,7 @@ function ConnectionRow({
           {stale ? <Badge tone="warn">{tKey(`settings.connections.status_${c.status}`)}</Badge> : null}
         </AccountLabel>
       }
-      hint={c.note}
+      hint={c.note ?? (stale && !onReconnect ? t('settings.connections.no_browser_login') : null)}
       below={
         <div className="flex flex-col gap-1.5 pl-5">
           {c.accounts.map((a) => (
@@ -229,8 +259,8 @@ function ConnectionRow({
         </div>
       }
     >
-      {stale ? (
-        <Button size="sm" variant="accent" onClick={onReconnect}>
+      {stale && onReconnect ? (
+        <Button size="sm" variant="accent" onClick={() => void onReconnect()}>
           {again}
         </Button>
       ) : null}
@@ -242,7 +272,7 @@ function ConnectionRow({
         </MenuTrigger>
         <MenuContent>
           <MenuItem onSelect={onRename}>{t('settings.connections.rename')}</MenuItem>
-          <MenuItem onSelect={onReconnect}>{again}</MenuItem>
+          {onReconnect ? <MenuItem onSelect={() => void onReconnect()}>{again}</MenuItem> : null}
           <MenuSeparator />
           <MenuItem danger onSelect={onRemove}>
             {t('settings.connections.remove')}
@@ -357,12 +387,15 @@ function DeviceDialog({ device, onClose }: { device: Device; onClose: () => void
           <>
             <Button onClick={onClose}>{t('common.close')}</Button>
             <Button variant="primary" onClick={() => void openUrl(device.verification_uri)}>
-              {t('settings.connections.device_open')}
+              {t('settings.connections.open_page')}
             </Button>
           </>
         }
       >
-        <p className="text-center font-mono text-title font-semibold tracking-widest text-ink">{device.user_code}</p>
+        <div className="flex items-center justify-center gap-2">
+          <p className="font-mono text-title font-semibold tracking-widest text-ink">{device.user_code}</p>
+          <CopyButton text={device.user_code} />
+        </div>
       </DialogContent>
     </Dialog>
   )

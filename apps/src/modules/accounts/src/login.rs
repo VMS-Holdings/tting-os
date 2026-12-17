@@ -1,7 +1,6 @@
-//! OAuth 와 따로 붙는 길: 아이디 · 비밀번호, API 키, 캘린더 주소. 저장 전에 그 값으로 끝점마다 접속해 사람을 확인한다.
+//! 브라우저 로그인과 따로 붙는 길: 아이디 · 비밀번호, 캘린더 주소. 저장 전에 그 값으로 끝점마다 접속해 사람을 확인한다.
 //! 비밀은 연결에 하나만 두고 그 연결의 계정(메일 · 캘린더)이 같이 쓴다.
 
-use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult, hash::sha256_hex};
 use tting_os_feed::Feeds;
 use tting_os_mcp::{Body, Http};
@@ -9,17 +8,10 @@ use tting_os_secrets::SecretString;
 
 use crate::flow::Env;
 use crate::names;
-use crate::providers::{Auth, Endpoint, Method, Provider, SMTP, Setup, Transport};
+use crate::providers::{self, Auth, Endpoint, Method, Provider, Setup, Transport};
 use crate::store::{self, AccountEntry, Identity, Owner, Save};
 
-const GITHUB_USER: &str = "https://api.github.com/user";
-const LINEAR_GRAPHQL: &str = "https://api.linear.app/graphql";
-const NOTION_ME: &str = "https://api.notion.com/v1/users/me";
-const NOTION_VERSION: &str = "2022-06-28";
-const FIGMA_ME: &str = "https://api.figma.com/v1/me";
-const SLACK_AUTH_TEST: &str = "https://slack.com/api/auth.test";
 const CALDAV_PRINCIPAL: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>"#;
-const LINEAR_VIEWER: &str = "{ viewer { id name email } organization { id name } }";
 const SECRET_MAX: usize = 4096;
 const FIELD_MAX: usize = 300;
 
@@ -37,23 +29,19 @@ pub struct LoginArgs {
     pub note: Option<String>,
 }
 
-/// 확인에 쓰는 값. 비밀번호 · 키는 `SecretString` 으로만 들고 다닌다.
-struct Credential {
-    username: Option<String>,
-    secret: SecretString,
-    server: Option<String>,
-    send_server: Option<String>,
+/// 확인에 쓰는 값. 비밀번호는 `SecretString` 으로만 들고 다닌다.
+struct Credential<'a> {
+    /// 사용자가 넣은 아이디. 사람은 이것으로 부른다.
+    typed: &'a str,
+    username: &'a str,
+    secret: &'a SecretString,
 }
 
-impl Credential {
-    /// 이 끝점의 주소. 정해진 것이 먼저다.
-    fn server(&self, t: Transport) -> Option<&str> {
-        let typed = match t {
-            Transport::Smtp { .. } => &self.send_server,
-            _ => &self.server,
-        };
-        t.server().or(typed.as_deref())
-    }
+struct Ready {
+    endpoint: &'static Endpoint,
+    server: Option<String>,
+    /// 이 끝점이 받은 아이디. 보내기는 쓰기를 켤 때 확인한다.
+    username: Option<String>,
 }
 
 #[derive(Debug)]
@@ -74,13 +62,12 @@ fn field(v: Option<&str>) -> Option<String> {
         .map(str::to_string)
 }
 
-/// 비밀이 들어갈 자리와 설정에 남길 방식. OAuth 로 붙는 길이면 없다.
+/// 비밀이 들어갈 자리와 설정에 남길 방식. 브라우저 로그인이면 없다.
 fn slot(setup: &Setup) -> Option<(&'static str, Method)> {
     match setup.auth {
-        Auth::ApiKey => Some((store::TOKEN, Method::ApiKey)),
         Auth::AppPassword => Some((store::PASSWORD, Method::AppPassword)),
         Auth::SecretUrl => Some((store::URL, Method::SecretUrl)),
-        Auth::OAuth(_) => None,
+        Auth::Browser(_) | Auth::Gh(_) => None,
     }
 }
 
@@ -104,37 +91,20 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
         }
         None => None,
     };
-    let old_server = |sends: bool| {
-        let (key, _) = old?;
-        env.cfg
-            .accounts_of(key)
-            .iter()
-            .map(|n| &env.cfg.accounts[*n])
-            .filter(|a| (a.source == SMTP) == sends)
-            .find_map(|a| store::extra(a, "server"))
-    };
     let username =
         field(a.username.as_deref()).or_else(|| old.and_then(|(_, c)| c.username.clone()));
     let password = method == Method::AppPassword;
     if password && username.as_deref().is_none_or(|u| u.len() > FIELD_MAX) {
         return Err(invalid("server.error.login_username_required", p.id));
     }
-    let server = match field(a.server.as_deref()) {
-        Some(s) if !setup.asks_server() => {
-            return Err(AppError::invalid(format!("{}: server is fixed: {s}", p.id)));
-        }
-        Some(s) => Some(check_server(&s)?),
-        None if setup.asks_server() => old_server(false),
-        None => None,
-    };
-    let send_server = match field(a.send_server.as_deref()).filter(|_| setup.asks_send_server()) {
-        Some(s) => {
-            tting_os_mail::smtp::server(&s).map_err(|_| bad_server(&s))?;
-            Some(s)
-        }
-        None if setup.asks_send_server() => old_server(true),
-        None => None,
-    };
+    let (server, send_server) = (field(a.server.as_deref()), field(a.send_server.as_deref()));
+    if !password && let Some(s) = server.as_ref().or(send_server.as_ref()) {
+        return Err(bad_server(s));
+    }
+    let server = server.as_deref().map(check_server).transpose()?;
+    if let Some(s) = &send_server {
+        tting_os_mail::smtp::server(s).map_err(|_| bad_server(s))?;
+    }
     let except = a.connection.as_deref();
     let name = match field(a.name.as_deref()) {
         Some(n) => Some(names::check(&env.cfg, &n, except)?),
@@ -152,63 +122,84 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
         Some(v) => Some(v),
         None => env.cfg.default_vault().map(str::to_string),
     };
-    let cred = Credential {
-        username: username.filter(|_| password),
-        secret: SecretString::new(secret),
-        server,
-        send_server,
+    let username = username.filter(|_| password);
+    let secret = SecretString::new(secret);
+    let old_server = |e: &Endpoint| {
+        let (key, _) = old?;
+        let names = env.cfg.accounts_of(key);
+        let mut accounts = names.iter().map(|n| &env.cfg.accounts[*n]);
+        accounts
+            .find(|a| Some(a.source.as_str()) == e.source)
+            .and_then(|a| store::extra(a, "server"))
     };
-    let endpoints: Vec<&Endpoint> = setup
+    // 넣은 것 → 쓰던 것 → 알려진 것
+    let server_of = |e: &Endpoint| {
+        let typed = match e.transport {
+            Transport::Smtp { .. } => send_server.clone(),
+            Transport::CalDav { server: Some(_) } => None,
+            _ => server.clone(),
+        };
+        typed
+            .or_else(|| old_server(e))
+            .or_else(|| e.transport.server().map(str::to_string))
+    };
+    let mut endpoints: Vec<Ready> = setup
         .endpoints
         .iter()
-        .filter(|e| {
-            !matches!(e.transport, Transport::Smtp { .. }) || cred.server(e.transport).is_some()
+        .map(|e| Ready {
+            endpoint: e,
+            server: server_of(e),
+            username: None,
         })
+        .filter(|r| !matches!(r.endpoint.transport, Transport::Smtp { .. }) || r.server.is_some())
         .collect();
-    let identity = probe(env, p, &endpoints, &cred).await?;
+    let ids = match &username {
+        Some(u) => providers::login_ids(p.id, u),
+        None => vec![String::new()],
+    };
+    let identity = probe(env, p, &mut endpoints, &ids, &secret).await?;
     let key = a
         .connection
         .clone()
         .or_else(|| store::existing_connection(&env.cfg, p.id, setup.id, None, &identity.id))
         .unwrap_or_else(|| store::new_connection_key(&env.cfg, p.id, &identity));
-    let (mut ops, accounts) = store::save_ops(
+    let (ops, accounts) = store::save_ops(
         &env.cfg,
         &key,
         &Save {
             provider: p.id,
             setup: setup.id,
             method: method.as_str(),
-            username: cred.username.as_deref(),
+            username: username.as_deref(),
             identity: &identity,
             vault: vault.as_deref(),
             name: name.as_deref(),
-            default_name: match (&cred.server, method) {
-                (Some(s), _) => names::unused(&env.cfg, &host(s)),
-                (None, Method::SecretUrl) => {
+            default_name: match &server {
+                Some(s) if setup.asks_server() => names::unused(&env.cfg, &host(s)),
+                _ if !password => {
                     let own = identity.name.as_deref().unwrap_or(&identity.label);
                     names::unused(&env.cfg, own)
                 }
-                _ => env.default_name(p.name_key, &identity),
+                _ => env.default_name(p.name_key(setup), &identity),
             },
             note: note.as_deref(),
             accounts: endpoints
                 .iter()
-                .map(|e| AccountEntry {
-                    source: e.source,
+                .map(|r| AccountEntry {
+                    source: r.endpoint.source,
                     mcp_url: None,
-                    server: cred.server(e.transport),
+                    server: r.server.as_deref(),
+                    username: r
+                        .username
+                        .as_deref()
+                        .filter(|u| Some(*u) != username.as_deref()),
                 })
                 .collect(),
         },
     );
-    let sources: Vec<&'static str> = endpoints.iter().filter_map(|e| e.source).collect();
-    for src in &sources {
-        if let Some(v) = roster_value(src, &identity) {
-            ops.extend(store::roster_ops(&env.cfg, src, &v, &identity));
-        }
-    }
+    let sources: Vec<&'static str> = endpoints.iter().filter_map(|r| r.endpoint.source).collect();
     env.secrets
-        .set(&Owner::connection(&key).key(kind)?, cred.secret.clone())
+        .set(&Owner::connection(&key).key(kind)?, secret)
         .await?;
     tting_os_config::edit_config_file(&env.paths, None, &ops)?;
     Ok(Saved {
@@ -217,16 +208,6 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
         identity,
         sources,
     })
-}
-
-/// 명부 칸 값: linear 이메일 · slack 사용자 id · github 로그인.
-fn roster_value(source: &str, id: &Identity) -> Option<String> {
-    match source {
-        "linear" => id.email.clone(),
-        "github" => Some(id.label.clone()),
-        "slack" => id.id.split_once(':').map(|(_, u)| u.to_string()),
-        _ => None,
-    }
 }
 
 /// `host[:port]` 또는 주소에서 호스트 이름.
@@ -282,29 +263,45 @@ fn rejected(p: &Provider, e: AppError) -> AppError {
     }
 }
 
-fn text(v: &Value, ptr: &str) -> Option<String> {
-    v.pointer(ptr)
-        .and_then(|x| match x {
-            Value::String(s) => Some(s.clone()),
-            Value::Number(n) => Some(n.to_string()),
-            _ => None,
-        })
-        .filter(|s| !s.is_empty())
-}
-
-/// 끝점마다 한 번씩 닿아 본다. 하나라도 안 되면 저장하지 않는다. 사람은 첫 끝점의 것.
-/// 보내기는 쓰기를 켤 때 확인한다.
+/// 끝점마다 닿아 본다. 하나라도 안 되면 저장하지 않는다. 사람은 첫 끝점의 것.
+/// 거절되면 아이디를 바꿔 한 번 더 해 보고, 오류는 사용자가 넣은 아이디의 것을 보인다.
 async fn probe(
     env: &Env,
     p: &Provider,
-    endpoints: &[&Endpoint],
-    c: &Credential,
+    endpoints: &mut [Ready],
+    ids: &[String],
+    secret: &SecretString,
 ) -> AppResult<Identity> {
     let mut first: Option<Identity> = None;
-    let reads = |e: &&&Endpoint| !matches!(e.transport, Transport::Smtp { .. });
-    for ep in endpoints.iter().filter(reads) {
-        let id = probe_one(env, p, ep, c).await.map_err(|e| rejected(p, e))?;
-        first.get_or_insert(id);
+    for r in endpoints {
+        let mut refused: Option<AppError> = None;
+        for username in ids {
+            let c = Credential {
+                typed: &ids[0],
+                username,
+                secret,
+            };
+            let server = r.server.as_deref();
+            let id = match r.endpoint.transport {
+                Transport::CalDav { .. } => probe_caldav(env.http.as_ref(), server, &c).await,
+                Transport::Ics => probe_ics(env.feeds.as_ref(), &c).await,
+                Transport::Imap { .. } => probe_imap(env.mailbox.as_ref(), server, &c).await,
+                Transport::Smtp { .. } | Transport::Rest { .. } | Transport::Mcp { .. } => break,
+            };
+            match id {
+                Ok(id) => {
+                    r.username = Some(username.clone()).filter(|u| !u.is_empty());
+                    first.get_or_insert(id);
+                    refused = None;
+                    break;
+                }
+                Err(e @ AppError::Forbidden(_)) => refused = refused.or(Some(e)),
+                Err(e) => return Err(e),
+            }
+        }
+        if let Some(e) = refused {
+            return Err(rejected(p, e));
+        }
     }
     let id = first.unwrap_or_default();
     if id.id.is_empty() {
@@ -320,9 +317,9 @@ async fn probe(
 async fn probe_caldav(
     http: &dyn Http,
     server: Option<&str>,
-    c: &Credential,
+    c: &Credential<'_>,
 ) -> AppResult<Identity> {
-    let username = c.username.as_deref().unwrap_or_default();
+    let (typed, username) = (c.typed, c.username);
     let server = server.ok_or_else(|| {
         AppError::invalid("CalDAV server address is required").keyed(
             "server.error.login_server_invalid",
@@ -358,11 +355,9 @@ async fn probe_caldav(
         .await?;
     match r.status {
         200..=299 => Ok(Identity {
-            id: format!("{host}:{username}"),
-            label: format!("{username} · {host}"),
-            email: username
-                .contains('@')
-                .then(|| username.to_ascii_lowercase()),
+            id: format!("{host}:{typed}"),
+            label: format!("{typed} · {host}"),
+            email: typed.contains('@').then(|| typed.to_ascii_lowercase()),
             name: None,
         }),
         401 | 403 => Err(AppError::forbidden(format!("CalDAV {}", r.status))),
@@ -373,9 +368,9 @@ async fn probe_caldav(
 async fn probe_imap(
     mailbox: &dyn tting_os_mail::Mailbox,
     server: Option<&str>,
-    c: &Credential,
+    c: &Credential<'_>,
 ) -> AppResult<Identity> {
-    let username = c.username.as_deref().unwrap_or_default();
+    let (typed, username) = (c.typed, c.username);
     let srv = tting_os_mail::server(server.unwrap_or_default()).map_err(|_| {
         AppError::invalid("IMAP server address is required").keyed(
             "server.error.login_server_invalid",
@@ -385,19 +380,17 @@ async fn probe_imap(
     })?;
     mailbox.check(&srv, username, c.secret.expose()).await?;
     Ok(Identity {
-        id: format!("{}:{username}", srv.host),
-        label: format!("{username} · {}", srv.host),
-        email: username
-            .contains('@')
-            .then(|| username.to_ascii_lowercase()),
+        id: format!("{}:{typed}", srv.host),
+        label: format!("{typed} · {}", srv.host),
+        email: typed.contains('@').then(|| typed.to_ascii_lowercase()),
         name: None,
     })
 }
 
 /// 주소를 한 번 받아 본다. 남는 것은 호스트와 주소의 지문뿐이다.
-async fn probe_ics(feeds: &dyn Feeds, c: &Credential) -> AppResult<Identity> {
+async fn probe_ics(feeds: &dyn Feeds, c: &Credential<'_>) -> AppResult<Identity> {
     let url = tting_os_feed::parse(c.secret.expose())?;
-    let text = feeds.fetch(&c.secret).await?;
+    let text = feeds.fetch(c.secret).await?;
     let host = tting_os_feed::host(&url);
     Ok(Identity {
         id: format!("{host}:{}", &sha256_hex(url.as_str())[..16]),
@@ -405,142 +398,6 @@ async fn probe_ics(feeds: &dyn Feeds, c: &Credential) -> AppResult<Identity> {
         email: None,
         name: tting_os_feed::name(&text),
     })
-}
-
-async fn probe_one(env: &Env, p: &Provider, ep: &Endpoint, c: &Credential) -> AppResult<Identity> {
-    let http = env.http.as_ref();
-    let server = c.server(ep.transport);
-    match ep.transport {
-        Transport::CalDav { .. } => probe_caldav(http, server, c).await,
-        Transport::Ics => probe_ics(env.feeds.as_ref(), c).await,
-        Transport::Imap { .. } => probe_imap(env.mailbox.as_ref(), server, c).await,
-        Transport::Rest { .. } | Transport::Mcp { .. } | Transport::Smtp { .. } => {
-            probe_api_key(http, p, ep.source.unwrap_or_default(), c).await
-        }
-    }
-}
-
-async fn probe_api_key(
-    http: &dyn Http,
-    p: &Provider,
-    source: &str,
-    c: &Credential,
-) -> AppResult<Identity> {
-    let key = c.secret.expose();
-    let bearer = || ("Authorization".to_string(), format!("Bearer {key}"));
-    match source {
-        "github" => http
-            .request(
-                "GET",
-                GITHUB_USER,
-                &[
-                    bearer(),
-                    ("Accept".into(), "application/vnd.github+json".into()),
-                    ("User-Agent".into(), "tting-os".into()),
-                ],
-                None,
-            )
-            .await
-            .map(|v| Identity {
-                id: text(&v, "/id").unwrap_or_default(),
-                label: text(&v, "/login").unwrap_or_default(),
-                email: text(&v, "/email"),
-                name: text(&v, "/name"),
-            }),
-        "linear" => http
-            .request(
-                "POST",
-                LINEAR_GRAPHQL,
-                &[("Authorization".into(), key.to_string())],
-                Some(Body::Json(json!({"query": LINEAR_VIEWER}))),
-            )
-            .await
-            .and_then(|v| {
-                if v.get("errors").is_some() {
-                    return Err(AppError::forbidden("linear: api key rejected"));
-                }
-                let user = text(&v, "/data/viewer/id").unwrap_or_default();
-                let who = text(&v, "/data/viewer/email").or_else(|| text(&v, "/data/viewer/name"));
-                Ok(
-                    match (
-                        text(&v, "/data/organization/id"),
-                        text(&v, "/data/organization/name"),
-                    ) {
-                        (Some(org), Some(n)) => Identity {
-                            id: format!("{org}:{user}"),
-                            label: format!("{n} · {}", who.unwrap_or_default()),
-                            email: text(&v, "/data/viewer/email"),
-                            name: text(&v, "/data/viewer/name"),
-                        },
-                        _ => Identity {
-                            id: user,
-                            label: who.unwrap_or_default(),
-                            email: text(&v, "/data/viewer/email"),
-                            name: text(&v, "/data/viewer/name"),
-                        },
-                    },
-                )
-            }),
-        "notion" => http
-            .request(
-                "GET",
-                NOTION_ME,
-                &[bearer(), ("Notion-Version".into(), NOTION_VERSION.into())],
-                None,
-            )
-            .await
-            .map(|v| Identity {
-                id: text(&v, "/id").unwrap_or_default(),
-                label: text(&v, "/bot/workspace_name")
-                    .or_else(|| text(&v, "/name"))
-                    .unwrap_or_default(),
-                email: text(&v, "/bot/owner/user/person/email"),
-                name: text(&v, "/bot/owner/user/name"),
-            }),
-        "slack" => http
-            .request("POST", SLACK_AUTH_TEST, &[bearer()], None)
-            .await
-            .and_then(|v| {
-                if v.get("ok").and_then(Value::as_bool) != Some(true) {
-                    return Err(AppError::forbidden(format!(
-                        "slack: {}",
-                        text(&v, "/error").unwrap_or_default()
-                    )));
-                }
-                Ok(Identity {
-                    id: format!(
-                        "{}:{}",
-                        text(&v, "/team_id").unwrap_or_default(),
-                        text(&v, "/user_id").unwrap_or_default()
-                    ),
-                    label: format!(
-                        "{} · {}",
-                        text(&v, "/team").unwrap_or_default(),
-                        text(&v, "/user").unwrap_or_default()
-                    ),
-                    email: None,
-                    name: text(&v, "/user"),
-                })
-            }),
-        "figma" => http
-            .request(
-                "GET",
-                FIGMA_ME,
-                &[("X-Figma-Token".into(), key.into())],
-                None,
-            )
-            .await
-            .map(|v| Identity {
-                id: text(&v, "/id").unwrap_or_default(),
-                label: text(&v, "/handle").unwrap_or_default(),
-                email: text(&v, "/email"),
-                name: text(&v, "/handle"),
-            }),
-        source => Err(AppError::invalid(format!(
-            "{}: no sign-in check for {source}",
-            p.id
-        ))),
-    }
 }
 
 #[cfg(test)]

@@ -1,94 +1,76 @@
 // 고정 자료: 계정 연결. 연결은 브라우저 대신 바로 하나 더한다.
 import { emitLocal } from '../api'
-import type { AccountConnection, Cap, ConnectedAccount, ConnectionProvider, ConnectionSetup, MailAccount, ReceivedItem, SetupStep, TaskMcp } from '../api-types'
+import type { AccountConnection, Cap, ConnectedAccount, ConnectionSetup, MailAccount, ReceivedItem, SetupStep, TaskMcp } from '../api-types'
+import { tKey } from '../i18n'
 import { EMPTY } from './data'
 import { FixtureError, type Handlers } from './types'
 
+/** 브라우저에서 코드를 넣고 돌아오기까지 */
+const GH_LOGIN_MS = 1500
 const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'accounts' } }), 0)
 
 /** 끝점 하나: [소스, 전송, 할 일, 서버나 MCP 주소] */
-type Endpoint = [source: string, transport: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'ics' | 'rest', caps: Cap[], address: string | null]
+type Endpoint = [source: string, transport: 'mcp' | 'imap' | 'smtp' | 'cal_dav' | 'ics', caps: Cap[], address: string | null]
 interface Setup extends ConnectionSetup {
   endpoints: Endpoint[]
 }
 
 const step = (key: string, url: string | null = null): SetupStep => ({ text_key: `settings.connections.step.${key}`, url })
-const setup = (auth: ConnectionSetup['auth'], endpoints: Endpoint[], steps: SetupStep[] = [], blocked: ConnectionSetup['blocked'] = []): Setup => ({
-  id: auth,
+const serverOf = (endpoints: Endpoint[], transport: Endpoint[1]) => endpoints.find((e) => e[1] === transport)?.[3] ?? null
+const setup = (kind: ConnectionSetup['kind'], auth: ConnectionSetup['auth'], name: string, endpoints: Endpoint[], more: Partial<Setup> = {}): Setup => ({
+  id: auth === 'browser' || auth === 'gh' ? 'oauth' : auth,
+  kind,
+  name_key: `server.provider.${name}`,
   auth,
+  missing: null,
+  server: serverOf(endpoints, 'imap'),
+  send_server: serverOf(endpoints, 'smtp'),
   asks_server: endpoints.some((e) => ['imap', 'cal_dav'].includes(e[1]) && e[3] === null),
   asks_send_server: endpoints.some((e) => e[1] === 'smtp' && e[3] === null),
-  needs_my_app: auth === 'oauth' && steps.length > 0,
-  tting_shared: false,
+  domains: [],
   caps: endpoints.flatMap((e) => e[2]),
-  steps,
+  steps: [],
+  blocked: [],
   endpoints,
-  blocked,
+  ...more,
 })
-const provider = (id: string, setups: Setup[]) => ({ id, name_key: `server.provider.${id}`, setups, my_app: null as ConnectionProvider['my_app'] })
+const provider = (id: string, setups: Setup[]) => ({ id, name_key: `server.provider.${id}`, setups })
 
 const RW: Cap[] = ['read', 'write']
 const CAL: Cap[] = ['cal_read', 'cal_write']
-const icsUrl = (steps: SetupStep[] = []) =>
-  setup('secret_url', [['ics', 'ics', ['cal_read'], null]], steps, [{ cap: 'cal_write', reason_key: 'settings.connections.blocked.ics_read_only' }])
-const GRAPH = 'https://graph.microsoft.com/v1.0'
-const simple = (id: string, url: string, apiKey: SetupStep | null, app: SetupStep[] = []) =>
-  provider(id, [setup('oauth', [[id === 'atlassian' ? 'jira' : id, 'mcp', RW, url]], app), ...(apiKey ? [setup('api_key', [[id, 'rest', RW, null]], [apiKey])] : [])])
+const tool = (id: string, url: string, auth: 'browser' | 'gh' = 'browser') => provider(id, [setup('tool', auth, id, [[id === 'atlassian' ? 'jira' : id, 'mcp', RW, url]])])
+const mail = (name: string, domains: string[], imap: string | null, smtp: string | null, steps: SetupStep[] = [], more: Endpoint[] = []) =>
+  setup('mail', 'app_password', name, [['imap', 'imap', ['mail_read'], imap], ['smtp', 'smtp', ['mail_send'], smtp], ...more], { domains, steps })
+const address = (name: string, steps: SetupStep[]) =>
+  setup('calendar', 'secret_url', name, [['ics', 'ics', ['cal_read'], null]], { steps, blocked: [{ cap: 'cal_write', reason_key: 'settings.connections.blocked.ics_read_only' }] })
 
 const PROVIDERS = [
-  simple('notion', 'https://mcp.notion.com/mcp', step('notion_key', 'https://www.notion.so/profile/integrations')),
-  simple('linear', 'https://mcp.linear.app/mcp', step('linear_key', 'https://linear.app/settings/account/security')),
-  simple('atlassian', 'https://mcp.atlassian.com/v2/mcp', null),
-  simple('github', 'https://api.githubcopilot.com/mcp/', step('github_key', 'https://github.com/settings/personal-access-tokens'), [step('github_app', 'https://github.com/settings/developers')]),
-  simple('slack', 'https://mcp.slack.com/mcp', step('slack_key', 'https://api.slack.com/apps'), [step('slack_app', 'https://api.slack.com/apps')]),
-  simple('trello', 'https://mcp.trello.com/v1', null),
-  provider('figma', [setup('api_key', [['figma', 'rest', ['read'], null]], [step('figma_key', 'https://www.figma.com/settings')])]),
-  provider(
-    'google',
-    [
-      setup(
-        'oauth',
-        [
-          ['gcal', 'mcp', CAL, 'https://calendarmcp.googleapis.com/mcp/v1'],
-          ['gmail', 'mcp', ['mail_read', 'mail_send'], 'https://gmailmcp.googleapis.com/mcp/v1'],
-        ],
-        [step('google_apis', 'https://console.cloud.google.com/auth/overview/personal'), step('google_client')],
-      ),
-      setup('app_password', [['imap', 'imap', ['mail_read'], 'imap.gmail.com:993'], ['smtp', 'smtp', ['mail_send'], 'smtp.gmail.com:465']], [step('google_2sv'), step('google_app_password', 'https://myaccount.google.com/apppasswords')], [
-        { cap: 'cal_read', reason_key: 'settings.connections.blocked.google_calendar' },
-      ]),
-      icsUrl([step('google_ics', 'https://calendar.google.com/calendar/u/0/r/settings')]),
-    ],
-  ),
-  provider(
-    'microsoft',
-    [
-      setup(
-        'oauth',
-        [
-          ['outlook_calendar', 'rest', CAL, GRAPH],
-          ['outlook', 'rest', ['mail_read', 'mail_send'], GRAPH],
-        ],
-        [step('microsoft_app', 'https://entra.microsoft.com'), step('microsoft_redirect'), step('microsoft_public')],
-        [{ cap: 'mail_read', reason_key: 'settings.connections.blocked.microsoft_mail' }],
-      ),
-      icsUrl([step('microsoft_ics', 'https://outlook.live.com/calendar/0/options/calendar/SharedCalendars')]),
-    ],
-  ),
+  tool('notion', 'https://mcp.notion.com/mcp'),
+  tool('linear', 'https://mcp.linear.app/mcp'),
+  tool('atlassian', 'https://mcp.atlassian.com/v2/mcp'),
+  tool('trello', 'https://mcp.trello.com/v1'),
+  tool('github', 'https://api.githubcopilot.com/mcp/', 'gh'),
+  provider('slack', []),
+  provider('figma', []),
+  provider('microsoft', []),
+  provider('google', [
+    mail('gmail', ['gmail.com'], 'imap.gmail.com:993', 'smtp.gmail.com:465', [step('two_step', 'https://myaccount.google.com/signinoptions/two-step-verification'), step('app_password', 'https://myaccount.google.com/apppasswords')]),
+    address('google_calendar', [step('google_ics', 'https://calendar.google.com/calendar/u/0/r/settings')]),
+  ]),
   provider('naver', [
-    setup(
-      'app_password',
-      [
-        ['imap', 'imap', ['mail_read'], 'imap.naver.com:993'],
-        ['smtp', 'smtp', ['mail_send'], 'smtp.naver.com:465'],
-        ['caldav', 'cal_dav', CAL, 'https://caldav.calendar.naver.com'],
-      ],
-      [step('naver_imap', 'https://mail.naver.com/'), step('naver_app_password', 'https://nid.naver.com/user2/help/myInfoV2?m=viewSecurity')],
+    mail(
+      'naver',
+      ['naver.com'],
+      'imap.naver.com:993',
+      'smtp.naver.com:465',
+      [step('imap_on', 'https://mail.naver.com/'), step('app_password', 'https://nid.naver.com/user2/help/myInfoV2?m=viewSecurity')],
+      [['caldav', 'cal_dav', CAL, 'https://caldav.calendar.naver.com']],
     ),
   ]),
-  provider('caldav', [setup('app_password', [['caldav', 'cal_dav', CAL, null]])]),
-  provider('ics', [icsUrl()]),
-  provider('imap', [setup('app_password', [['imap', 'imap', ['mail_read'], null], ['smtp', 'smtp', ['mail_send'], null]])]),
+  provider('icloud', [mail('icloud', ['icloud.com', 'me.com'], 'imap.mail.me.com:993', 'smtp.mail.me.com:587', [step('app_password', 'https://account.apple.com')])]),
+  provider('imap', [mail('imap', [], null, null)]),
+  provider('caldav', [setup('calendar', 'app_password', 'caldav', [['caldav', 'cal_dav', CAL, null]])]),
+  provider('ics', [address('ics', [step('microsoft_ics', 'https://outlook.live.com/calendar/0/options/calendar/SharedCalendars')])]),
 ]
 
 const accounts = (s: Setup, server: string | null = null): ConnectedAccount[] =>
@@ -97,7 +79,7 @@ const accounts = (s: Setup, server: string | null = null): ConnectedAccount[] =>
     source,
     transport: { kind: transport },
     vault: 'default',
-    server: transport === 'mcp' || transport === 'rest' ? null : (address ?? server),
+    server: transport === 'mcp' ? null : (address ?? server),
     mcp_url: transport === 'mcp' ? address : null,
     caps,
     write: false,
@@ -111,11 +93,11 @@ const connection = (id: string, auth: ConnectionSetup['auth'], name: string, ide
     note: null,
     provider: id,
     setup: s.id,
-    method: auth === 'oauth' ? (s.needs_my_app ? 'my_app' : 'cimd') : auth,
+    method: auth === 'browser' ? 'cimd' : auth,
     username: null,
     identity,
     status: 'connected',
-    expires_at: auth === 'oauth' ? '2099-01-01T00:00:00Z' : null,
+    expires_at: auth === 'browser' ? '2099-01-01T00:00:00Z' : null,
     accounts: accounts(s),
     ...extra,
   }
@@ -126,14 +108,13 @@ const second = (c: AccountConnection): AccountConnection => ({ ...c, key: `${c.k
 
 const STATE = {
   connections: [
-    connection('linear', 'oauth', 'Linear', 'Acme · alex@acme.test', { status: 'needs_reauth' }),
+    connection('linear', 'browser', 'Linear', 'Acme · alex@acme.test', { status: 'needs_reauth' }),
     connection('naver', 'app_password', 'Personal', 'alex · imap.naver.com', { username: 'alex', note: 'Family and private plans' }),
-    connection('notion', 'oauth', 'Notion', 'Acme · alex@acme.test'),
+    connection('notion', 'browser', 'Notion', 'Acme · alex@acme.test'),
     connection('ics', 'secret_url', 'Team schedule', 'calendar.acme.test'),
-    second(connection('linear', 'oauth', 'Linear Beta Labs', 'Beta Labs · alex@beta.test')),
-    second(connection('notion', 'oauth', 'Family wiki', 'Alex Home · alex@home.test')),
+    second(connection('linear', 'browser', 'Linear Beta Labs', 'Beta Labs · alex@beta.test')),
+    second(connection('notion', 'browser', 'Family wiki', 'Alex Home · alex@home.test')),
   ],
-  redirect_uri: 'http://127.0.0.1:7990/oauth/callback',
 }
 STATE.connections[1]!.accounts[1]!.write = true
 STATE.connections[1]!.accounts[2]!.write = true
@@ -214,30 +195,34 @@ const unused = (base: string) => {
 }
 
 export default {
-  'accounts.catalog': () => ({ items: PROVIDERS, custom_name_key: 'server.provider.custom', shared_oauth: true, redirect_uri: STATE.redirect_uri }),
+  'accounts.catalog': () => ({ items: PROVIDERS, custom_name_key: 'server.provider.custom' }),
   'accounts.list': () => ({ items: STATE.connections }),
   'accounts.connect': ({ provider: id, setup: setupId, username, secret, server, connection: key, name, note }) => {
     const p = PROVIDERS.find((x) => x.id === id)
     const s = p?.setups.find((x) => x.id === setupId)
     if (!p || !s) throw new FixtureError('invalid', `unknown provider: ${id} ${setupId}`)
-    if (s.needs_my_app && !p.my_app) return { kind: 'manual', provider: id, options: ['my_app', 'api_key'] }
-    if (s.auth !== 'oauth' && !secret?.trim()) throw new FixtureError('invalid', 'secret required')
+    const browser = s.auth === 'browser' || s.auth === 'gh'
+    if (!browser && !secret?.trim()) throw new FixtureError('invalid', 'secret required')
     const identity = username?.trim() || 'alex@acme.test'
     if (key) Object.assign(find(key), { status: 'connected' })
     else {
-      const c = connection(id, s.auth, name ? freeName(name) : unused(id[0]!.toUpperCase() + id.slice(1)), identity, { username: username ?? null, note: note || null })
+      const c = connection(id, s.auth, name ? freeName(name) : unused(tKey(s.name_key)), identity, { username: username ?? null, note: note || null })
       c.key = `${c.key}_${STATE.connections.length}`
       c.accounts = accounts(s, server).map((a) => ({ ...a, name: `${a.name}_${STATE.connections.length}` }))
       STATE.connections.push(c)
     }
+    if (s.auth === 'gh') {
+      setTimeout(changed, GH_LOGIN_MS)
+      return { kind: 'device', user_code: 'WDJB-MJH7', verification_uri: 'https://github.com/login/device', method: 'gh' }
+    }
     changed()
-    if (s.auth === 'oauth') return { kind: 'browser', url: 'https://example.com/authorize', method: p.my_app ? 'my_app' : 'cimd' }
+    if (browser) return { kind: 'browser', url: 'https://example.com/authorize', method: 'cimd' }
     return { kind: 'saved', connection: key ?? STATE.connections.at(-1)!.key, accounts: [], identity }
   },
   'accounts.add_custom_mcp': ({ url, name, note }) => {
     if (!/^https:\/\//.test(url)) throw new FixtureError('invalid', `invalid MCP url: ${url}`)
     const host = new URL(url).hostname
-    const base = connection('notion', 'oauth', name ? freeName(name) : unused(host), host, { key: `custom_${STATE.connections.length}`, provider: 'custom', note: note || null })
+    const base = connection('notion', 'browser', name ? freeName(name) : unused(host), host, { key: `custom_${STATE.connections.length}`, provider: 'custom', note: note || null })
     base.accounts = [{ ...base.accounts[0]!, name: `mcp_${host.split('.')[0]}`, source: null, mcp_url: url }]
     STATE.connections.push(base)
     changed()
@@ -262,14 +247,6 @@ export default {
     a.write = enabled
     changed()
     return { account: name, write: enabled }
-  },
-  'accounts.set_my_app': ({ provider: id, client_id, secret }) => {
-    const p = PROVIDERS.find((x) => x.id === id)
-    if (!p) throw new FixtureError('invalid', `unknown provider: ${id}`)
-    const secret_set = secret === undefined ? (p.my_app?.secret_set ?? false) : secret.trim() !== ''
-    p.my_app = { client_id, secret_set }
-    changed()
-    return { provider: id, client_id, secret_set }
   },
   'task_mcp.list': () => ({ items: taskRows() }),
   'task_mcp.set': ({ account, ...patch }) => {

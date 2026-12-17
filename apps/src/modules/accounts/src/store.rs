@@ -8,12 +8,13 @@ use tting_os_secrets::{SecretKey, SecretStore, SecretString};
 
 use crate::names;
 use crate::oauth::TokenBundle;
+use crate::providers;
 
 const SLUG_MAX: usize = 20;
 const CONNECTIONS: &str = "connections";
 const ACCOUNTS: &str = "accounts";
 
-/// 비밀 종류: OAuth 토큰 묶음 · API 키 · 비밀번호 · 캘린더 주소.
+/// 비밀 종류: 브라우저 로그인 토큰 묶음 · 앞선 버전의 API 키 · 비밀번호 · 캘린더 주소.
 pub(crate) const OAUTH: &str = "oauth";
 pub(crate) const TOKEN: &str = "token";
 pub(crate) const PASSWORD: &str = "password";
@@ -82,7 +83,7 @@ async fn load(s: &dyn SecretStore, o: &Owner, kind: &str) -> AppResult<Option<Se
     Ok(s.get(&o.key(kind)?).await?.filter(|v| !v.is_empty()))
 }
 
-/// 붙여 넣은 API 키.
+/// 앞선 버전에서 붙여 넣은 API 키.
 pub async fn load_token(s: &dyn SecretStore, o: &Owner) -> AppResult<Option<SecretString>> {
     load(s, o, TOKEN).await
 }
@@ -178,6 +179,8 @@ pub(crate) struct AccountEntry<'a> {
     pub source: Option<&'a str>,
     pub mcp_url: Option<&'a str>,
     pub server: Option<&'a str>,
+    /// 연결의 아이디와 다른 것만.
+    pub username: Option<&'a str>,
 }
 
 /// 연결 하나를 저장할 때 쓰는 값.
@@ -195,7 +198,7 @@ pub(crate) struct Save<'a> {
     pub accounts: Vec<AccountEntry<'a>>,
 }
 
-/// 이미 이 사람으로 연결한 것. 사용자 지정 MCP 는 주소까지 같아야 한다.
+/// 이미 이 사람으로 연결한 것. API 키로 만든 연결은 브라우저 로그인이 이어받는다. 사용자 지정 MCP 는 주소까지 같아야 한다.
 pub(crate) fn existing_connection(
     cfg: &Config,
     provider: &str,
@@ -203,11 +206,14 @@ pub(crate) fn existing_connection(
     mcp_url: Option<&str>,
     id: &str,
 ) -> Option<String> {
+    let same_setup = |s: Option<&str>| {
+        s == Some(setup) || (setup == providers::OAUTH && s == Some(providers::API_KEY))
+    };
     cfg.connections
         .iter()
         .find(|(k, c)| {
             c.provider == provider
-                && c.setup.as_deref() == Some(setup)
+                && same_setup(c.setup.as_deref())
                 && identity_of(c.identity.as_ref()).0.as_deref() == Some(id)
                 && mcp_url.is_none_or(|u| {
                     cfg.accounts_of(k)
@@ -233,6 +239,7 @@ pub(crate) fn save_ops(cfg: &Config, key: &str, s: &Save<'_>) -> (Vec<EditOp>, V
     let mut ops = Vec::new();
     if cfg.connections.contains_key(key) {
         let mut fields = vec![
+            ("setup", Yaml::from(s.setup)),
             ("method", Yaml::from(s.method)),
             ("identity", identity_yaml(s.identity)),
         ];
@@ -262,8 +269,15 @@ pub(crate) fn save_ops(cfg: &Config, key: &str, s: &Save<'_>) -> (Vec<EditOp>, V
             e.source.is_none() || cfg.accounts[**n].source == e.source.unwrap_or_default()
         };
         if let Some(n) = mine.iter().find(same) {
-            if let Some(server) = e.server {
-                ops.push(EditOp::set(&[ACCOUNTS, n.as_str(), "server"], server));
+            for (k, v) in [("server", e.server), ("mcp_url", e.mcp_url)] {
+                ops.extend(v.map(|v| EditOp::set(&[ACCOUNTS, n.as_str(), k], v)));
+            }
+            let path = [ACCOUNTS, n.as_str(), "username"];
+            let had = extra(&cfg.accounts[*n], "username") != cfg.connections[key].username;
+            match e.username {
+                Some(u) => ops.push(EditOp::set(&path, u)),
+                None if had => ops.push(EditOp::delete(&path)),
+                None => {}
             }
             accounts.push((*n).clone());
             continue;
@@ -282,6 +296,7 @@ pub(crate) fn save_ops(cfg: &Config, key: &str, s: &Save<'_>) -> (Vec<EditOp>, V
         put(&mut m, "vault", s.vault);
         put(&mut m, "mcp_url", e.mcp_url);
         put(&mut m, "server", e.server);
+        put(&mut m, "username", e.username);
         ops.push(EditOp::set(&[ACCOUNTS, name.as_str()], Yaml::Mapping(m)));
         accounts.push(name);
     }
@@ -294,7 +309,7 @@ pub(crate) fn missing_accounts(cfg: &Config) -> Vec<EditOp> {
     let mut named: Vec<String> = Vec::new();
     for (key, c) in &cfg.connections {
         let mine = cfg.accounts_of(key);
-        let setup = crate::providers::provider(&c.provider)
+        let setup = providers::provider(&c.provider)
             .and_then(|p| p.setup(c.setup.as_deref()))
             .ok()
             .filter(|_| !mine.is_empty());
@@ -411,11 +426,12 @@ fn roster_field(source: &str) -> Option<&'static str> {
     }
 }
 
-/// OAuth 로 연결한 본인의 명부 값: Atlassian 은 계정 id, Notion 은 사용자 id(`워크스페이스:사용자` 의 뒤), 나머지는 이메일.
+/// 브라우저로 로그인한 본인의 명부 값: Atlassian 은 계정 id, Notion 은 사용자 id(`워크스페이스:사용자` 의 뒤), GitHub 는 로그인 이름, 나머지는 이메일.
 pub fn oauth_roster_value<'a>(source: &str, id: &'a Identity) -> Option<&'a str> {
     match roster_field(source)? {
         "atlassian" => Some(id.id.as_str()),
         "notion" => id.id.rsplit(':').next(),
+        "github" => Some(id.label.as_str()),
         _ => id.email.as_deref(),
     }
 }
@@ -530,6 +546,7 @@ mod tests {
             source: Some(source),
             mcp_url: None,
             server: Some(server),
+            username: None,
         };
         Save {
             provider: "naver",
