@@ -1,34 +1,35 @@
-// 화면 틀: 제목 줄의 자리와 높이, 본문이 시작하는 자리가 모든 화면에서 같고, 공통 단추의 자리는 같은 묶음의 화면끼리 같다.
+// 화면 틀: 제목 줄의 자리와 높이, 본문이 시작하는 자리가 모든 화면에서 같고, 공통 단추는 할 일을 보는 화면에만 같은 자리에 있다.
 import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 const FRAMED = new Set(['today', 'note', 'people', 'trigger', 'graph'])
-/** 제목 줄 오른쪽에 두는 공통 단추로 나눈 묶음 */
 const GROUPS = {
-  // 입력이 늘 떠 있다: 검색 · 할 일 합치기
-  float: ['tasks', 'rooms', 'rooms?task=%23T1001', 'explorer', 'explorer?key=FP-acme-web', 'explorer?tab=archive', 'today'],
-  // 검색 · 할 일 합치기 · 새 할 일
-  new: ['note', 'mail', 'people', 'trigger', 'trigger?tab=scheduler', 'graph', 'chats', 'chats?session=S3003'],
-  // 할 일과 상관없다: 검색
-  search: ['plugins', 'market', 'plugin?key=hello', 'skills', 'skills?tab=library', 'help', 'help?tab=docs', 'settings', 'settings?tab=models'],
+  // 할 일을 보는 화면. 공통 단추(검색 · 할 일 합치기)가 있고 입력이 늘 떠 있다
+  task: ['tasks', 'rooms', 'rooms?task=%23T1001', 'explorer', 'explorer?key=FP-acme-web', 'explorer?tab=archive', 'today'],
+  // 그 화면의 단추만 있다
+  other: [
+    'note', 'mail', 'people', 'trigger', 'trigger?tab=scheduler', 'graph', 'chats', 'chats?session=S3003',
+    'plugins', 'market', 'plugin?key=hello', 'skills', 'skills?tab=library', 'help', 'help?tab=docs', 'settings', 'settings?tab=models',
+  ],
 }
-const BUTTONS = { float: ['Search', 'Combine tasks'], new: ['Search', 'Combine tasks', 'New task'], search: ['Search'] }
+const COMMON = ['Search', 'Combine tasks']
 
 async function measure(page: Page, hash: string) {
   const name = hash.split('?')[0]!
   const scope = FRAMED.has(name) ? page.frameLocator(`[data-screen="${name}"] iframe`) : page.locator(`[data-screen="${name}"]`)
   const head = scope.locator('[data-screen-head]').first()
   await expect(head, hash).toBeVisible()
-  await expect(scope.locator('[data-shell-actions]').first().getByRole('button').first(), hash).toBeVisible()
   const h = (await head.boundingBox())!
-  const a = (await scope.locator('[data-shell-actions]').first().boundingBox())!
-  const search = (await scope.locator('[data-shell-actions] [data-tour="search"]').first().boundingBox())!
-  const merge = scope.locator('[data-shell-actions] [data-testid="merge-tasks"]').first()
-  const m = (await merge.count()) ? (await merge.boundingBox())! : null
+  const common = []
+  if (GROUPS.task.includes(hash))
+    for (const at of ['[data-tour="search"]', '[data-testid="merge-tasks"]']) {
+      const b = (await scope.locator(`[data-shell-actions] ${at}`).first().boundingBox())!
+      common.push([b.x, b.y, b.width, b.height])
+    }
   const body = (await scope.locator('[data-screen-body]').first().boundingBox())!
   // 줄 밖으로 넘치는 것도, 탭 · 거르기 자리 안에서 잘려 안 보이는 것도 없다
   const fits = await head.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && [el, ...el.querySelectorAll('[data-screen-lead]')].every((x) => x.scrollWidth <= x.clientWidth + 1))
-  return { head: [h.x, h.y, h.width, h.height], actions: [a.x + a.width, a.y, a.height], search: [search.x, search.y, search.width], merge: m && [m.x, m.y, m.width], body: body.y, fits }
+  return { head: [h.x, h.y, h.width, h.height], common, body: body.y, fits }
 }
 
 for (const theme of ['light', 'dark'])
@@ -45,21 +46,22 @@ for (const theme of ['light', 'dark'])
           expect(m.head[3], hash).toBe(56)
           if (!first) first = m
           else expect(m, hash).toEqual(first)
-          frame ??= [m.head, m.actions, m.body]
-          expect([m.head, m.actions, m.body], hash).toEqual(frame)
+          frame ??= [m.head, m.body]
+          expect([m.head, m.body], hash).toEqual(frame)
         }
       }
     })
 
-test('each title row has only the common buttons that make sense there, and N still works on all of them', async ({ page }) => {
-  for (const [group, screens] of Object.entries(GROUPS) as [keyof typeof GROUPS, string[]][])
+test('the common buttons are only on the screens that show tasks, and N works on all of them', async ({ page }) => {
+  for (const [group, screens] of Object.entries(GROUPS))
     for (const hash of screens) {
       await page.goto(`${APP}/#/${hash}`)
       const name = hash.split('?')[0]!
       const scope = FRAMED.has(name) ? page.frameLocator(`[data-screen="${name}"] iframe`) : page.locator(`[data-screen="${name}"]`)
       const buttons = scope.locator('[data-shell-actions]').getByRole('button')
-      await expect(buttons, hash).toHaveCount(BUTTONS[group].length)
-      expect(await buttons.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label'))), hash).toEqual(BUTTONS[group])
+      await expect(scope.locator('[data-screen-head]').first(), hash).toBeVisible()
+      await expect(buttons, hash).toHaveCount(group === 'task' ? COMMON.length : 0)
+      expect(await buttons.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label'))), hash).toEqual(group === 'task' ? COMMON : [])
       await page.keyboard.press('n')
       await expect(page.locator('[data-float-composer] textarea'), hash).toBeFocused()
     }
@@ -161,7 +163,7 @@ test.describe('titles in every language', () => {
           await page.evaluate((h) => void (location.hash = `#/${h}`), hash)
           const scope = FRAMED.has(name) ? page.frameLocator(`[data-screen="${name}"] iframe`) : page.locator(`[data-screen="${name}"]`)
           const head = scope.locator('[data-screen-head]')
-          await expect(head.locator('[data-shell-actions] button').first(), hash).toBeVisible()
+          await expect(head, hash).toBeVisible()
           for (const width of [960, 1280]) {
             await page.setViewportSize({ width, height: 620 })
             const cut = () => head.evaluate((el) => {
@@ -176,7 +178,7 @@ test.describe('titles in every language', () => {
 })
 
 test('when the tabs do not fit, the labels of the screen’s own buttons go before the tabs do', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 800 })
+  await page.setViewportSize({ width: 1200, height: 800 })
   await page.goto(`${APP}/?lang=fr#/trigger?tab=scheduler`)
   const head = page.frameLocator('[data-screen="trigger"] iframe').locator('[data-screen-head]')
   const add = head.getByTestId('new-schedule')

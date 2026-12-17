@@ -7,7 +7,7 @@ import { openUrl } from '../../api'
 import type { Agenda, AgendaItem, Item, TurnItem } from '../../api-types'
 import { getLang, hhmm, t as tt, useT } from '../../i18n'
 import { changesLive, type LiveKinds, useLiveKinds } from '../../parts/live'
-import { Screen } from '../../parts/screen'
+import { TaskScreen } from '../../parts/screen'
 import { ScrumEditor } from '../../parts/scrum'
 import { sourceName, TaskRow } from '../../parts/task'
 import { shellAction } from '../../shell/actions'
@@ -66,8 +66,7 @@ export default function TodayScreen({ active }: ScreenProps) {
   const dateLabel = new Date().toLocaleDateString(getLang(), { month: 'long', day: 'numeric', weekday: 'long' })
 
   return (
-    <Screen
-      head="float"
+    <TaskScreen
       title={dateLabel}
       actions={
         <IconButton label={t('common.refresh')} onClick={reload}>
@@ -109,7 +108,7 @@ export default function TodayScreen({ active }: ScreenProps) {
           )}
         </div>
       </ScrollArea>
-    </Screen>
+    </TaskScreen>
   )
 }
 

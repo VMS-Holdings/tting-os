@@ -28,7 +28,7 @@ export default function PluginScreen({ route, active }: ScreenProps) {
     <PluginFrame info={frame.data} active={active} route={frameRoute} />
   )
   return (
-    <Screen head="search" title={frame.data?.name ?? t('shell.nav_plugins')}>
+    <Screen title={frame.data?.name ?? t('shell.nav_plugins')}>
       {body}
     </Screen>
   )

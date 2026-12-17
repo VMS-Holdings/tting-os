@@ -75,7 +75,7 @@ test('the Explorer tab always opens the folder screen, not the last sidebar scre
 
 test('1 to 4 go to Today, Task, Chatting and Explorer', async ({ page }) => {
   await open(page, 'mail')
-  await expect(page.locator('[data-screen="mail"] [data-shell-actions]')).toBeVisible()
+  await expect(page.locator('[data-screen="mail"] [data-screen-head]')).toBeVisible()
   for (const [key, url] of [['2', /#\/tasks$/], ['3', /#\/rooms$/], ['4', /#\/explorer$/], ['1', /#\/today$/]] as const) {
     await page.keyboard.press(key)
     await expect(page, key).toHaveURL(url)
@@ -108,7 +108,7 @@ test('Task is one menu: the sidebar item stays lit while the tabs switch between
 
 test('N brings up the floating input away from the four screens and puts the cursor in it on Today', async ({ page }) => {
   await open(page, 'mail')
-  await expect(page.locator('[data-screen="mail"] [data-shell-actions]')).toBeVisible()
+  await expect(page.locator('[data-screen="mail"] [data-screen-head]')).toBeVisible()
   const text = page.locator('[data-float-composer] textarea')
   await expect(text).toHaveCount(0)
   await page.keyboard.press('n')
@@ -129,11 +129,11 @@ test('N brings up the floating input away from the four screens and puts the cur
   await expect(text).toHaveValue('n is just a letter here')
 })
 
-test('Combine tasks from another screen opens a window there, and the Task screen combines in place', async ({ page }) => {
-  await open(page, 'mail')
-  await page.locator('[data-screen="mail"]').getByTestId('merge-tasks').click()
+test('Combine tasks on Chatting opens a window there, and the Task screen combines in place', async ({ page }) => {
+  await open(page, 'rooms')
+  await page.locator('[data-screen="rooms"]').getByTestId('merge-tasks').click()
   await expect(page.getByTestId('merge-dialog')).toBeVisible()
-  await expect(page).toHaveURL(/#\/mail$/)
+  await expect(page).toHaveURL(/#\/rooms$/)
   await page.keyboard.press('Escape')
 
   await open(page, 'tasks')

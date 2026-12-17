@@ -57,7 +57,6 @@ export default function MarketScreen({ route, active }: ScreenProps) {
 
   return (
     <Screen
-      head="search"
       title={t('market.title')}
       description={t('market.description')}
       actions={

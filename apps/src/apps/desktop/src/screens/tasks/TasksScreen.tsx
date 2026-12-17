@@ -26,7 +26,7 @@ import { localDay, useT } from '../../i18n'
 import { belongsTo, usePeople } from '../../parts/people'
 import { usePluginDrag } from '../../parts/plugin-drag'
 import { PluginFrame } from '../../parts/plugin-frame'
-import { Screen } from '../../parts/screen'
+import { TaskScreen } from '../../parts/screen'
 import { StatusName, statusLabel } from '../../parts/task'
 import { projectOf, topicOf } from '../../parts/task-source'
 import { slotChoices, ViewChooser } from '../../parts/view-chooser'
@@ -162,10 +162,9 @@ export default function TasksScreen({ route, active }: ScreenProps) {
   const dropping = !!drag?.ref && view.key !== BOARD
 
   return (
-    <Screen
+    <TaskScreen
       data-tasks-bar
       title={t('tasks.title')}
-      head="float"
       description={tasks.data ? <span data-testid="tasks-count">{t('tasks.count', { n: shownCount })}</span> : undefined}
       lead={
         dropping ? (
@@ -246,7 +245,7 @@ export default function TasksScreen({ route, active }: ScreenProps) {
         </div>
       ) : null}
       <PluginViewFrame view={view} active={active} context={context} />
-    </Screen>
+    </TaskScreen>
   )
 }
 

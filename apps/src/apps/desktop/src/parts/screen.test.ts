@@ -13,12 +13,12 @@ function screenFiles(): string[] {
 }
 
 describe('화면 틀', () => {
-  it('모든 화면이 Screen 부품으로 틀을 잡고 머리 줄을 따로 그리지 않는다', () => {
+  it('모든 화면이 Screen · TaskScreen 부품으로 틀을 잡고 머리 줄을 따로 그리지 않는다', () => {
     const files = screenFiles()
     expect(files.length).toBeGreaterThanOrEqual(14)
     for (const f of files) {
       const code = read(f)
-      expect(code, f).toMatch(/<Screen\b/)
+      expect(code, f).toMatch(/<(?:Task)?Screen\b|\? Screen : TaskScreen\b/)
       expect(code, f).not.toMatch(/<header\b/)
       expect(code, f).not.toMatch(/\bFloat(?:Dock|Composer|Input)\b|\bTaskComposer\b/)
     }

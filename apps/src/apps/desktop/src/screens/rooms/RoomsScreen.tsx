@@ -8,7 +8,7 @@ import { type LiveKinds, useLiveKinds } from '../../parts/live'
 import { useChatEvents } from '../../parts/live-chat'
 import { FilesButton } from '../../parts/files'
 import { modelLabel } from '../../parts/models'
-import { Screen } from '../../parts/screen'
+import { Screen, TaskScreen } from '../../parts/screen'
 import { LiveBadge, TaskRow } from '../../parts/task'
 import { shellAction } from '../../shell/actions'
 import { act, useLatest, useServerEvent } from '../../shell/data'
@@ -98,9 +98,9 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
       />
     )
 
+  const Frame = free ? Screen : TaskScreen
   return (
-    <Screen
-      head={free ? 'new' : 'float'}
+    <Frame
       title={t(free ? 'shell.nav_chats' : 'shell.view_chatting')}
       description={rooms.data ? t(free ? 'chat.chats_count' : 'chat.rooms_count', { n: rooms.data.items.length }) : undefined}
       actions={free ? newChatButton('new-chat') : undefined}
@@ -109,7 +109,7 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
         <RoomList free={free} rooms={rooms.data?.items} runs={runs.data?.items} live={live} active={active} error={rooms.error} reload={rooms.reload} route={route} />
         <div className="min-w-0 flex-1">{main}</div>
       </div>
-    </Screen>
+    </Frame>
   )
 }
 

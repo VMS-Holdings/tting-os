@@ -6,7 +6,7 @@ import { fixtureMode } from '../../api'
 import type { PluginView } from '../../api-types'
 import { useT } from '../../i18n'
 import { PluginFrame } from '../../parts/plugin-frame'
-import { Screen } from '../../parts/screen'
+import { Screen, TaskScreen } from '../../parts/screen'
 import { type SlotViews, type SlotViewsApi, SlotViewsContext } from '../../parts/slot-views'
 import { slotChoices } from '../../parts/view-chooser'
 import { act, useLatest } from '../../shell/data'
@@ -64,6 +64,7 @@ export function ScreenSlot({ slot, route, active }: ScreenProps & { slot: string
   if (!views.data) return <SkeletonList className="px-screen-x py-4" rows={6} />
   if (!view) return <EmptyState icon={<Puzzle />} title={t('plugins.view.none')} />
   const frame = <SlotFrame view={view} route={route} active={active} context={context} slotViews={api} />
+  const Frame = route.screen === 'today' ? TaskScreen : Screen
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-slot={slot}>
@@ -72,9 +73,7 @@ export function ScreenSlot({ slot, route, active }: ScreenProps & { slot: string
       ) : (
         // 플러그인 보기에는 제목 줄이 없다: 셸이 그 화면의 제목 줄을 그린다
         <SlotViewsContext value={api}>
-          <Screen title={tabs[0]!.base.label} head={route.screen === 'today' ? 'float' : 'new'}>
-            {frame}
-          </Screen>
+          <Frame title={tabs[0]!.base.label}>{frame}</Frame>
         </SlotViewsContext>
       )}
     </div>
