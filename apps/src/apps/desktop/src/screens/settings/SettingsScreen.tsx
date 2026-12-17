@@ -47,7 +47,7 @@ export function SettingsScreen({ menu, onBack }: { menu: MenuId; onBack: () => v
   }, [onBack])
 
   return (
-    <Screen head="search" title={t('settings.title')}>
+    <Screen title={t('settings.title')}>
       <ScrollArea key={menu} className="flex-1">
         {settings.error && !settings.data ? (
           <div className="mx-auto w-full max-w-page-form px-screen-x py-8">

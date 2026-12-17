@@ -11,7 +11,7 @@ order: 1
 
 - **Side navigation** (left) stays on every screen except Settings. Today is at the top. Explorer lists Task, Free chats, Note, Mail, People, Automations and Graph, and Extensions lists Plugins, Skills and the menus of the plugins you turned on. Help and Settings are at the bottom.
 - **Heading** (top) has back and forward, and what is happening across the app: work in progress, AI usage and notifications. When you open Task, its three tabs (Task, Chatting, Explorer) appear here too.
-- **Title row**: the right end has Search (`⌘K`) and Combine tasks. Note, Mail, People, Automations and Graph also have New task (`N`); Settings, Help, Plugins and Skills have Search only. They work on the screen you are on.
+- **Title row**: it holds the buttons of that screen. Today and the three tabs (Task, Chatting, Explorer) also have Search and Combine tasks at the right end. The shortcuts for Search (`⌘K`) and New task (`N`) work on every screen.
 - **Task and chat input**: on Today and the three tabs an input floats at the bottom. Write new tasks here, and what you want to say in a room.
 
 ## Today and the three tabs

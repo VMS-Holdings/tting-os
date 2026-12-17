@@ -85,7 +85,6 @@ export default function SkillsScreen({ route, active }: ScreenProps) {
   return (
     <Tabs value={tab} onValueChange={toTab} className="flex min-h-0 flex-1 flex-col">
       <Screen
-        head="search"
         title={t('skillhub.title')}
         description={opened ? undefined : t('skillhub.description')}
         lead={

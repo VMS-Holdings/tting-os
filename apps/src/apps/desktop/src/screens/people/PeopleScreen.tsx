@@ -72,7 +72,7 @@ export default function PeopleScreen({ route, active }: ScreenProps) {
   }, [q.data, people, items, today, t])
 
   return (
-    <Screen head="new" title={t('people.title')} description={t('people.description', { n: people.length })}>
+    <Screen title={t('people.title')} description={t('people.description', { n: people.length })}>
       {q.error ? (
         <div className="px-screen-x py-4">
           <ErrorLine onRetry={q.reload} retryLabel={t('common.retry')}>

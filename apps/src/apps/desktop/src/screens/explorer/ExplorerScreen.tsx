@@ -7,7 +7,7 @@ import type { FolderRow, Item, ProjectInfo, TaskStatus } from '../../api-types'
 import { useT } from '../../i18n'
 import { useLiveKinds } from '../../parts/live'
 import { MergeBar, useMerge } from '../../parts/merge'
-import { HEAD_LABEL, Screen } from '../../parts/screen'
+import { HEAD_LABEL, TaskScreen } from '../../parts/screen'
 import { statusLabel } from '../../parts/task'
 import { tildePath } from '../../parts/place'
 import { onCommand, shellAction } from '../../shell/actions'
@@ -126,19 +126,19 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
 
   if (tree.error || tasks.error)
     return (
-      <Screen head="float" title={t('shell.view_explorer')}>
+      <TaskScreen title={t('shell.view_explorer')}>
         <div className="px-screen-x py-4">
           <ErrorLine onRetry={reload} retryLabel={t('common.retry')}>
             {t('common.load_failed')}: {tree.error ?? tasks.error}
           </ErrorLine>
         </div>
-      </Screen>
+      </TaskScreen>
     )
   if (!m)
     return (
-      <Screen head="float" title={t('shell.view_explorer')}>
+      <TaskScreen title={t('shell.view_explorer')}>
         <SkeletonList className="px-screen-x py-4" rows={6} />
-      </Screen>
+      </TaskScreen>
     )
 
   const entries = m.entries(loc)
@@ -378,10 +378,9 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   }
 
   return (
-    <Screen
+    <TaskScreen
       data-explorer={containerKey(loc)}
       data-explorer-view={loc.view}
-      head="float"
       title={t('shell.view_explorer')}
       lead={<Crumbs aria-label={t('explorer.path')} moreLabel={t('explorer.path_more')} items={crumbs} />}
       actions={
@@ -478,7 +477,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
           onConfirm={() => (confirm.run(), setConfirm(null))}
         />
       ) : null}
-    </Screen>
+    </TaskScreen>
   )
 }
 

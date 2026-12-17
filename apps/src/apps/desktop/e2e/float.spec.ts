@@ -225,7 +225,8 @@ test('Free chats: an open chat is written to with the same input, and N writes a
   await expect(target(page)).toContainText('Billing SQL question')
   await expect(input(page)).toHaveValue('half written for this chat')
 
-  await chats.locator('[data-screen-head]').getByTestId('new-task').click()
+  await target(page).click()
+  await page.getByTestId('float-targets').getByRole('menuitemradio', { name: 'New task' }).click()
   await input(page).fill('Add an index for the per-creative query')
   await input(page).press('Enter')
   await expect(page.getByText('Task created: Add an index for the per-creative query')).toBeVisible()
@@ -317,10 +318,10 @@ test('with no model signed in the input says so, links to the model settings and
   await expect(page).toHaveURL(/#\/settings\?tab=models$/)
 })
 
-test('other screens: N or New task brings the same input up, Escape puts it away, sending keeps you there', async ({ page }) => {
+test('other screens: N brings the same input up, Escape puts it away, sending keeps you there', async ({ page }) => {
   await page.goto(`${APP}/#/mail`)
   await expect(float(page)).toHaveCount(0)
-  await page.locator('[data-screen="mail"]').getByTestId('new-task').click()
+  await page.keyboard.press('n')
   await expect(input(page)).toBeFocused()
   await expect(float(page).locator('[data-task-fields]').getByRole('button')).toHaveCount(3)
   await input(page).fill('Written on mail')
@@ -346,7 +347,7 @@ test('other screens: N or New task brings the same input up, Escape puts it away
   await expect(page).toHaveURL(/#\/plugins$/)
 
   await page.goto(`${APP}/#/graph`)
-  await page.frameLocator('[data-screen="graph"] iframe').getByTestId('new-task').click()
+  await page.keyboard.press('n')
   await input(page).fill('Open this one from the graph')
   await input(page).press('Meta+Enter')
   await expect(page).toHaveURL(/#\/rooms\?task=/)

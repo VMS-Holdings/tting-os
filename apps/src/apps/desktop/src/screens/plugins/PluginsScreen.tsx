@@ -70,7 +70,6 @@ export default function PluginsScreen({ route, active }: ScreenProps) {
   const reg = catalog.data?.registry
   return (
     <Screen
-      head="search"
       title={t(detail || tab === 'plugins' ? 'plugins.title' : 'plugins.skills_title')}
       description={detail ? undefined : t(tab === 'plugins' ? 'plugins.description' : 'plugins.skills_description')}
       actions={

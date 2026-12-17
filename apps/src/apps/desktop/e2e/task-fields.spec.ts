@@ -49,7 +49,7 @@ test('a task that came from outside says the original stays as it is', async ({ 
 
 test('new task: pick the fields, and @name offers a person from People', async ({ page }) => {
   await page.goto(`${APP}/#/mail`)
-  await expect(page.locator('[data-screen="mail"] [data-shell-actions]')).toBeVisible()
+  await expect(page.locator('[data-screen="mail"] [data-screen-head]')).toBeVisible()
   await page.keyboard.press('n')
   const dialog = page.locator('[data-float-composer]')
   const title = dialog.locator('textarea')
