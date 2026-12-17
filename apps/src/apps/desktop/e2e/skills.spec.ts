@@ -490,6 +490,7 @@ test('kind, agent and search narrow the records, and an AI the app does not know
 test('a record opens the skill or the server, and going back keeps the filter and the picked hour', async ({ page }) => {
   await open(page, 'skills?tab=usage')
   await page.getByTestId('usage-toolbar').getByRole('radio', { name: 'MCP' }).click()
+  await expect(page.getByTestId('usage-summary')).toContainText('calls · Skills 0')
   await page.getByTestId('usage-toolbar').locator('[data-agent-filter="claude"]').click()
   const claude = (await page.getByTestId('usage-toolbar').locator('[data-agent-filter="claude"]').innerText()).replace(/\D/g, '')
   await expect(page.getByTestId('usage-summary')).toContainText(`${claude} calls · Skills 0`)
