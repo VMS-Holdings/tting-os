@@ -72,6 +72,7 @@
   "scope_connector": "claude.ai 커넥터",
   "transport_unknown": "종류 모름",
   "off": "꺼짐",
+  "needs_login": "로그인 필요",
   "saved_same": "보관됨",
   "saved_differs": "보관한 것과 다름",
   "no_description": "설명 없음",

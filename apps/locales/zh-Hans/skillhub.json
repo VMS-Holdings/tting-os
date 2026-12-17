@@ -72,6 +72,7 @@
   "scope_connector": "claude.ai 连接器",
   "transport_unknown": "类型未知",
   "off": "已关闭",
+  "needs_login": "需要登录",
   "saved_same": "已收藏",
   "saved_differs": "与收藏的不同",
   "no_description": "没有说明",

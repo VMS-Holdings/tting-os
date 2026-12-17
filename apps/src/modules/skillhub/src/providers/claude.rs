@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 
 use super::{
     Agent, Found, Homes, McpCli, McpEntry, Provider, Scope, ServerCfg, Source, UserRoot,
@@ -13,6 +14,9 @@ use crate::usage::{self, LogSource};
 
 /// 프로젝트 폴더에 같이 두는 MCP 설정. `~/.claude.json` 의 프로젝트 칸과 모양이 같다.
 const PROJECT_MCP_FILE: &str = ".mcp.json";
+const PLUGIN_FILE: &str = ".claude-plugin/plugin.json";
+/// 로그인을 받아야 붙는 서버의 이름. Claude 가 붙어 보고 적는다.
+const NEEDS_LOGIN_FILE: &str = "mcp-needs-auth-cache.json";
 const SYNCED_DIR: &str = "synced";
 const SYNCED_SKILL_PREFIX: &str = "anthropic-skills";
 const IN_USE_MARK: &str = ".in_use";
@@ -20,6 +24,8 @@ const LOG_SUFFIX: &str = ".jsonl";
 const SUBAGENT_DEPTH: usize = 4;
 
 pub(super) struct Claude;
+
+type NeedsLogin = BTreeMap<String, IgnoredAny>;
 
 #[derive(Default, Deserialize)]
 struct ClaudeJson {
@@ -29,6 +35,9 @@ struct ClaudeJson {
     projects: BTreeMap<String, Project>,
     #[serde(default, rename = "skillUsage")]
     skill_usage: BTreeMap<String, Counter>,
+    /// claude.ai 에서 연결한 커넥터의 이름(`claude.ai Linear`).
+    #[serde(default, rename = "claudeAiMcpEverConnected")]
+    connectors: Vec<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -74,6 +83,16 @@ struct Settings {
 #[derive(Default, Deserialize)]
 struct PluginJson {
     name: Option<String>,
+    #[serde(rename = "mcpServers")]
+    mcp_servers: Option<PluginMcp>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum PluginMcp {
+    File(String),
+    Inline(BTreeMap<String, ServerCfg>),
+    Other(IgnoredAny),
 }
 
 /// Claude 가 스스로 센 스킬별 누적 호출 수와 마지막 사용 시각 (`skillUsage`).
@@ -138,38 +157,49 @@ fn project_skills(json: &ClaudeJson, out: &mut Vec<Found>) {
     }
 }
 
-fn installed_plugin_skills(h: &Homes, out: &mut Vec<Found>) {
-    let plugins = h.claude.join("plugins");
-    let installed: InstalledPlugins = read_json(&plugins.join("installed_plugins.json"));
+struct Plugin {
+    name: String,
+    dir: PathBuf,
+    source: Source,
+    enabled: bool,
+}
+
+fn plugins(h: &Homes) -> Vec<Plugin> {
+    let mut out = installed_plugins(h);
+    out.extend(synced_plugins(h));
+    out
+}
+
+fn installed_plugins(h: &Homes) -> Vec<Plugin> {
+    let file = h.claude.join("plugins").join("installed_plugins.json");
+    let installed: InstalledPlugins = read_json(&file);
     let settings: Settings = read_json(&h.claude.join("settings.json"));
+    let mut out = Vec::new();
     for (key, installs) in installed.plugins {
-        let plugin = key.split('@').next().unwrap_or(&key).to_string();
+        let name = key.split('@').next().unwrap_or(&key);
         let enabled = settings.enabled_plugins.get(&key) == Some(&serde_json::Value::Bool(true));
         let installs = match installs {
             Installs::Many(all) => all,
             Installs::One(one) => vec![one],
         };
-        for path in installs.iter().filter_map(|i| i.install_path.as_deref()) {
-            for (skill, dir) in skill_dirs(&Path::new(path).join("skills")) {
-                let mut f = found(
-                    format!("{plugin}:{skill}"),
-                    Source::Plugin,
-                    Some(plugin.clone()),
-                    dir,
-                );
-                f.enabled = enabled;
-                out.push(f);
-            }
+        for path in installs.into_iter().filter_map(|i| i.install_path) {
+            out.push(Plugin {
+                name: name.to_string(),
+                dir: PathBuf::from(path),
+                source: Source::Plugin,
+                enabled,
+            });
         }
     }
+    out
 }
 
 /// 계정 동기화 플러그인은 한 플러그인의 세대가 여러 폴더로 남는다. 쓰는 중 표식이 있는 것, 없으면 가장 새것 하나만 고른다.
-fn synced_plugin_skills(h: &Homes, out: &mut Vec<Found>) {
+fn synced_plugins(h: &Homes) -> Vec<Plugin> {
     let mut chosen: BTreeMap<String, (bool, SystemTime, PathBuf)> = BTreeMap::new();
     for (_, account) in child_dirs(&h.claude.join("plugins").join(SYNCED_DIR)) {
         for (dir_name, dir) in child_dirs(&account) {
-            let manifest: PluginJson = read_json(&dir.join(".claude-plugin").join("plugin.json"));
+            let manifest: PluginJson = read_json(&dir.join(PLUGIN_FILE));
             let plugin = manifest
                 .name
                 .unwrap_or_else(|| dir_name.split('~').next().unwrap_or(&dir_name).to_string());
@@ -185,14 +215,73 @@ fn synced_plugin_skills(h: &Homes, out: &mut Vec<Found>) {
             }
         }
     }
-    for (plugin, (_, _, dir)) in chosen {
-        for (skill, dir) in skill_dirs(&dir.join("skills")) {
-            out.push(found(
-                format!("{plugin}:{skill}"),
-                Source::Synced,
-                Some(plugin.clone()),
-                dir,
-            ));
+    let plugin = |(name, (_, _, dir))| Plugin {
+        name,
+        dir,
+        source: Source::Synced,
+        enabled: true,
+    };
+    chosen.into_iter().map(plugin).collect()
+}
+
+fn plugin_skills(h: &Homes, out: &mut Vec<Found>) {
+    for p in plugins(h) {
+        for (skill, dir) in skill_dirs(&p.dir.join("skills")) {
+            let id = format!("{}:{skill}", p.name);
+            let mut f = found(id, p.source, Some(p.name.clone()), dir);
+            f.enabled = p.enabled;
+            out.push(f);
+        }
+    }
+}
+
+/// `.mcp.json` 은 서버를 `mcpServers` 안에 두기도, 바로 두기도 한다.
+fn servers_in(file: &Path) -> BTreeMap<String, ServerCfg> {
+    let wrapped = read_json::<Project>(file).mcp_servers;
+    if !wrapped.is_empty() {
+        return wrapped;
+    }
+    let mut bare: BTreeMap<String, ServerCfg> = read_json(file);
+    bare.retain(|_, c| c.is_server());
+    bare
+}
+
+fn plugin_servers(dir: &Path) -> BTreeMap<String, ServerCfg> {
+    let mut out = servers_in(&dir.join(PROJECT_MCP_FILE));
+    match read_json::<PluginJson>(&dir.join(PLUGIN_FILE)).mcp_servers {
+        Some(PluginMcp::Inline(servers)) => out.extend(servers),
+        Some(PluginMcp::File(path)) => {
+            let path = Path::new(&path);
+            let inside = |c| matches!(c, Component::Normal(_) | Component::CurDir);
+            if path.components().all(inside) {
+                out.extend(servers_in(&dir.join(path)));
+            }
+        }
+        Some(PluginMcp::Other(_)) | None => {}
+    }
+    out
+}
+
+/// Claude 는 플러그인의 서버를 `plugin:<플러그인>:<서버>` 로 부른다.
+fn plugin_mcp(h: &Homes, needs_login: &NeedsLogin, out: &mut Vec<McpEntry>) {
+    let own = child_dirs(&h.claude.join("skills"))
+        .into_iter()
+        .filter(|(_, dir)| dir.join(PLUGIN_FILE).is_file())
+        .map(|(name, dir)| Plugin {
+            name,
+            dir,
+            source: Source::User,
+            enabled: true,
+        });
+    for p in plugins(h).into_iter().chain(own) {
+        for (server, cfg) in plugin_servers(&p.dir) {
+            let full = format!("plugin:{}:{server}", p.name);
+            let origin = Some(p.name.clone());
+            let mut e = cfg.entry(Provider::Claude, &full, Scope::Plugin, origin);
+            e.display = Some(server);
+            e.enabled &= p.enabled;
+            e.needs_login = needs_login.contains_key(&full);
+            out.push(e);
         }
     }
 }
@@ -230,24 +319,33 @@ impl Agent for Claude {
         let mut out = Vec::new();
         own_skills(h, &mut out);
         project_skills(&json, &mut out);
-        installed_plugin_skills(h, &mut out);
-        synced_plugin_skills(h, &mut out);
+        plugin_skills(h, &mut out);
         out
     }
 
     fn mcp(&self, h: &Homes) -> Vec<McpEntry> {
         let json: ClaudeJson = read_json(&h.claude_json);
+        let needs_login: NeedsLogin = read_json(&h.claude.join(NEEDS_LOGIN_FILE));
+        let entry = |key: &str, cfg: &ServerCfg, scope, origin| {
+            let mut e = cfg.entry(Provider::Claude, key, scope, origin);
+            e.needs_login = needs_login.contains_key(key);
+            e
+        };
         let mut out: Vec<McpEntry> = json
             .mcp_servers
             .iter()
-            .map(|(k, c)| c.entry(Provider::Claude, k, Scope::User, None))
+            .map(|(k, c)| entry(k, c, Scope::User, None))
             .collect();
         for (path, project) in &json.projects {
             let shared: Project = read_json(&Path::new(path).join(PROJECT_MCP_FILE));
             for (k, c) in project.mcp_servers.iter().chain(&shared.mcp_servers) {
-                out.push(c.entry(Provider::Claude, k, Scope::Project, folder_name(path)));
+                out.push(entry(k, c, Scope::Project, folder_name(path)));
             }
         }
+        for name in &json.connectors {
+            out.push(entry(name, &ServerCfg::default(), Scope::Connector, None));
+        }
+        plugin_mcp(h, &needs_login, &mut out);
         out
     }
 

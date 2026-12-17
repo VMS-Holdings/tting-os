@@ -23,7 +23,6 @@ pub(crate) const RECENT_DAYS: i64 = 30;
 const TOP_TOOLS: usize = 5;
 const CONNECTOR_SHOWN: &str = "claude.ai ";
 const CONNECTOR_SEGMENT: &str = "claude_ai_";
-const PLUGIN_SEGMENT: &str = "plugin_";
 const CHARS_PER_TOKEN: i64 = 4;
 
 #[derive(Debug, Clone, Serialize)]
@@ -135,6 +134,7 @@ pub struct McpOut {
     pub scope: Scope,
     pub origin: Option<String>,
     pub enabled: bool,
+    pub needs_login: bool,
     pub usage: UsageOut,
     pub result_tokens: i64,
     pub tools: Vec<ToolCalls>,
@@ -433,6 +433,7 @@ fn mcp_out(e: &McpEntry) -> McpOut {
         scope: e.scope,
         origin: e.origin.clone(),
         enabled: e.enabled,
+        needs_login: e.needs_login,
         usage: UsageOut::default(),
         result_tokens: 0,
         tools: Vec::new(),
@@ -442,14 +443,12 @@ fn mcp_out(e: &McpEntry) -> McpOut {
     }
 }
 
-/// 설정에는 없고 기록에만 나온 서버: claude.ai 커넥터 · 플러그인이 띄운 서버.
+/// 설정에는 없고 기록에만 나온 서버: 뺀 서버, 지운 플러그인의 서버, 설정 파일에 적히지 않은 claude.ai 커넥터.
 fn seen_only(provider: Provider, name: &str, shown: Option<&String>) -> McpEntry {
     let connector = shown.is_some_and(|s| s.starts_with(CONNECTOR_SHOWN))
         || name.starts_with(CONNECTOR_SEGMENT);
     let scope = if connector {
         Scope::Connector
-    } else if name.starts_with(PLUGIN_SEGMENT) {
-        Scope::Plugin
     } else {
         Scope::Unknown
     };
@@ -462,6 +461,7 @@ fn seen_only(provider: Provider, name: &str, shown: Option<&String>) -> McpEntry
         scope,
         origin: None,
         enabled: true,
+        needs_login: false,
     }
 }
 
@@ -692,7 +692,8 @@ mod tests {
         assert_eq!(rows[1].usage.calls, 0);
         assert_eq!(
             (rows[2].scope, rows[3].scope),
-            (Scope::Unknown, Scope::Plugin)
+            (Scope::Unknown, Scope::Unknown),
+            "a server of a plugin that is not installed any more"
         );
         let json = serde_json::to_value(linear).unwrap();
         assert!(json["tools"][0].get("last_used").is_none());

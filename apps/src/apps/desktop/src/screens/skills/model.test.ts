@@ -4,6 +4,7 @@ import { ownsPath } from '../../parts/agents'
 import {
   agentCounts,
   asksToRecord,
+  attachedMcp,
   barLevel,
   chartSummary,
   checkDetail,
@@ -251,7 +252,7 @@ describe('디렉토리 묶음', () => {
 })
 
 describe('MCP · 보관함 · 그 밖', () => {
-  const mcp = (provider: AgentProvider, name: string, u: HubUsage, o: Partial<HubMcp> = {}): HubMcp => ({ key: `${provider}:${name}`, provider, name, display: null, transport: 'stdio', target: null, scope: 'user', origin: null, enabled: true, usage: u, result_tokens: 0, tools: [], ...o })
+  const mcp = (provider: AgentProvider, name: string, u: HubUsage, o: Partial<HubMcp> = {}): HubMcp => ({ key: `${provider}:${name}`, provider, name, display: null, transport: 'stdio', target: null, scope: 'user', origin: null, enabled: true, needs_login: false, usage: u, result_tokens: 0, tools: [], ...o })
   const servers = [
     mcp('claude', 'linear', usage(90, 400, '2026-12-16T00:00:00Z'), { display: 'claude.ai Linear', tools: [{ name: 'get_issue', calls: 9 }] }),
     mcp('agy', 'notion', usage()),
@@ -263,6 +264,13 @@ describe('MCP · 보관함 · 그 밖', () => {
     expect(filterMcp(servers, { ...NO_FILTER, provider: 'agy' }).map((m) => m.name)).toEqual(['notion'])
     expect(filterMcp(servers, { ...NO_FILTER, q: 'get_iss' }).map((m) => m.name)).toEqual(['linear'])
     expect(filterMcp(servers, { ...NO_FILTER, q: 'NPX' }).map((m) => m.name)).toEqual(['db'])
+  })
+  it('연결된 서버: 기록에만 있는 것을 빼고, 서버가 둘 넘는 플러그인만 묶는다', () => {
+    const plugin = (origin: string, name: string, o: Partial<HubMcp> = {}) => mcp('claude', name, usage(), { scope: 'plugin', origin, ...o })
+    const out = attachedMcp([...servers, mcp('claude', 'gone', usage(), { scope: 'unknown' }), plugin('sales', 'crm', { needs_login: true }), plugin('sales', 'mail'), plugin('tting', 'tting'), mcp('claude', 'a-off', usage(), { enabled: false })], 'claude')
+    expect(out.own.map((m) => m.name)).toEqual(['linear', 'db', 'figma', 'tting', 'a-off'])
+    expect(out.plugins.map((p) => [p.name, p.items.map((m) => m.name)])).toEqual([['sales', ['mail', 'crm']]])
+    expect(out.total).toBe(7)
   })
   const lib = (name: string, saved_at: string, installs: Partial<HubLibrarySkill['installs']>): HubLibrarySkill => ({ key: `library:${name}`, name, description: '', saved_at, origin: null, files: 1, load_tokens: { description: 1, body: 1 }, score: null, installs: { claude: 'absent', agy: 'absent', codex: 'unavailable', grok: 'unavailable', gemini: 'unavailable', cursor: 'unavailable', ...installs } })
   const library = [lib('a', '2026-10-01T00:00:00Z', { claude: 'installed' }), lib('b', '2026-12-01T00:00:00Z', { claude: 'differs', agy: 'installed' }), lib('c', '2026-11-01T00:00:00Z', {})]

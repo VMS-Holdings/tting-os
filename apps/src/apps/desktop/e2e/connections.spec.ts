@@ -102,7 +102,12 @@ test('the MCP servers of each CLI are listed, folded at first, and open in detai
   const head = cli('claude').getByRole('button', { name: /^Claude/ })
   await head.click()
   // 기록에만 남은 sentry 는 연결된 것이 아니고, 꺼 둔 것은 맨 뒤에 온다
-  await expect(cli('claude').locator('[data-mcp]')).toHaveText([/^claude\.ai Linear.*mcp\.linear\.app/, /^Figma/, /^github/, /^db-readonly.*Off/])
+  await expect(cli('claude').locator('[data-mcp]')).toHaveText([/^claude\.ai Linear.*mcp\.linear\.app/, /^github/, /^db-readonly.*Off/])
+  // 플러그인이 넣은 서버는 플러그인별로 접혀 있다
+  const design = cli('claude').locator('[data-cli-plugin="design"]')
+  await expect(design).toContainText('2 · Sign-in needed 1')
+  await design.getByRole('button', { name: /^Plugin design/ }).click()
+  await expect(design.locator('[data-mcp]')).toHaveText([/^Figma(?!.*Sign-in)/, /^Slack.*Sign-in needed/])
   await cli('claude').locator('[data-mcp="claude:claude_ai_Linear"]').click()
   await expect(page.getByTestId('skills-detail')).toContainText('claude.ai Linear')
   await page.getByTestId('nav-back').click()

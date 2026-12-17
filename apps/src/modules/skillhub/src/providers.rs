@@ -239,6 +239,7 @@ pub(crate) struct McpEntry {
     pub scope: Scope,
     pub origin: Option<String>,
     pub enabled: bool,
+    pub needs_login: bool,
 }
 
 /// 설정 파일의 MCP 서버 한 줄에서 읽는 칸. 인자 · 환경 변수 · 헤더는 이 구조체에 없어 메모리에도 올라오지 않는다.
@@ -255,6 +256,10 @@ pub(crate) struct ServerCfg {
 }
 
 impl ServerCfg {
+    fn is_server(&self) -> bool {
+        self.command.is_some() || self.url.is_some() || self.server_url.is_some()
+    }
+
     pub(crate) fn entry(
         &self,
         provider: Provider,
@@ -285,6 +290,7 @@ impl ServerCfg {
             scope,
             origin,
             enabled: self.disabled != Some(true) && self.enabled != Some(false),
+            needs_login: false,
         }
     }
 }
