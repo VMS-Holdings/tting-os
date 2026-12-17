@@ -6,6 +6,7 @@ import * as React from 'react'
 import { CallError, errorText, inTauri, openUrl, type RpcError } from '../api'
 import { t } from '../i18n'
 import { copyText } from './clipboard'
+import { attachHangul } from './hangul'
 
 export interface TermSize {
   cols: number
@@ -145,6 +146,7 @@ async function create(host: HTMLElement) {
   term.open(host)
   term.attachCustomKeyEventHandler((e) => onKey(term, e))
   term.textarea?.setAttribute('aria-label', t('tools.terminal_input'))
+  attachHangul(term, host)
   term.onData((d) => void send(d))
   term.onResize((s) => {
     if (state.phase === 'running') void port?.resize({ cols: s.cols, rows: s.rows })
@@ -224,6 +226,7 @@ export function mountTerminal(el: HTMLElement): () => void {
   return () => {
     gone = true
     resize.disconnect()
+    view?.term.blur()
     view?.host.remove()
   }
 }
