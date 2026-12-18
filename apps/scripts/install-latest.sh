@@ -7,13 +7,23 @@ set -euo pipefail
 repo="VMS-Holdings/tting-os"
 dest="/Applications/ttingOS.app"
 stage="/Applications/.ttingOS.app.new"
+lock="/Applications/.ttingOS.install.lock"
 old_apps=("/Applications/tting-os.app" "$HOME/Applications/tting-os.app" "$HOME/Applications/ttingOS.app")
 old_login="$HOME/Library/LaunchAgents/tting-os.plist"
 
 [ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || { echo "macOS (Apple Silicon) only" >&2; exit 1; }
 
+# 두 곳에서 같이 돌리면 같은 $stage 를 쓰고 끝날 때 서로의 것을 지운다. 앞 설치가 끝날 때까지 기다린다
+waited=0
+until shlock -f "$lock" -p $$; do
+  [ "$waited" = 0 ] && echo "== waiting for another install to finish"
+  waited=$((waited + 1))
+  [ "$waited" -lt 600 ] || { echo "another install is still running ($lock)" >&2; exit 1; }
+  sleep 1
+done
+
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp" "$stage"' EXIT
+trap 'rm -rf "$tmp" "$stage"; rm -f "$lock"' EXIT
 
 latest="https://github.com/$repo/releases/latest/download/latest.json"
 curl -fsSL "$latest" -o "$tmp/latest.json"
@@ -37,7 +47,8 @@ rm -rf "$stage"
 mv "$new" "$stage"
 
 # 돌고 있으면 끈다 (창을 닫아도 트레이에 남아 있다)
-running() { pgrep -f '\.app/Contents/MacOS/tting-os-desktop' >/dev/null; }
+# 경로로 시작하는 것만 본다: 명령줄에 이 경로 글자가 들어 있을 뿐인 셸까지 앱으로 보지 않게
+running() { pgrep -f "^(/Applications|$HOME/Applications)/(ttingOS|tting-os)\.app/Contents/MacOS/tting-os-desktop" >/dev/null; }
 was_running=0
 if running; then
   was_running=1
