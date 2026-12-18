@@ -28,6 +28,7 @@ import { back, forward, fromTarget, go, peekRoute, type Route, useRoute } from '
 import { NewProjectDialog } from './NewProjectDialog'
 import { Notices } from './Notices'
 import { canOpen, type NoticeTarget, openNotice } from './open-notice'
+import { handleZoomKey } from './zoom-app'
 import { isTyping } from './shortcuts'
 import { Sidebar } from './Sidebar'
 import { Tutorial } from './Tutorial'
@@ -165,6 +166,7 @@ function Shell() {
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey
+      if (handleZoomKey(e) !== null) return
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setSearchOpen((o) => !o)

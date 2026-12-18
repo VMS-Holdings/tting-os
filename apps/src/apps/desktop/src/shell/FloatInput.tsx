@@ -245,7 +245,7 @@ export function FloatInput({ route }: { route: Route }) {
           <>
             {picker}
             {room ? null : (
-              <span data-task-fields className="flex shrink-0 items-center">
+              <span data-task-fields className="no-scrollbar flex min-w-0 items-center overflow-x-auto">
                 <AssigneeField value={assignee} onChange={setAssignee} />
                 <DueField value={due} onChange={(d) => setDue(d || null)} />
                 <ProjectField value={project} workspace={workspace} onChange={(p) => setProject(p || null)} />

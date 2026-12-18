@@ -160,6 +160,6 @@ export function eventScope(kind: string, scope: string | undefined): string | nu
 /** 칸에 초점이 있을 때 부모 창에 다시 낼 셸 단축키 (shell/App.tsx 의 전역 단축키) */
 export function isShellKey(m: Record<string, unknown>): boolean {
   const key = String(m.key ?? '')
-  if (m.metaKey || m.ctrlKey) return ['k', 'K', ',', '/', '[', ']'].includes(key)
+  if (m.metaKey || m.ctrlKey) return ['k', 'K', ',', '/', '[', ']', '=', '+', '-', '_', '0'].includes(key)
   return !m.altKey && (/^[1-9]$/.test(key) || key === 'z' || key === 'n')
 }

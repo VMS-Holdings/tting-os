@@ -31,6 +31,8 @@ describe('plugins', () => {
     expect(isShellKey({ key: '2' })).toBe(true)
     expect(isShellKey({ key: 'z' })).toBe(true)
     expect(isShellKey({ key: 'c', metaKey: true })).toBe(false)
+    for (const key of ['=', '+', '-', '0']) expect(isShellKey({ key, metaKey: true })).toBe(true)
+    expect(isShellKey({ key: '-' })).toBe(false)
     expect(isShellKey({ key: 'a' })).toBe(false)
     expect(isShellKey({ key: '2', altKey: true })).toBe(false)
   })

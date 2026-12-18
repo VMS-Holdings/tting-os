@@ -13,6 +13,8 @@
   "appearance.description": "テーマと言語。",
   "appearance.theme": "テーマ",
   "appearance.theme_hint": "システムに合わせるか、選択します。",
+  "appearance.zoom": "拡大・縮小",
+  "appearance.zoom_hint": "アプリ全体を大きく、または小さく表示します。⌘+ / ⌘- / ⌘0 でも変更できます。",
   "theme.system": "システム",
   "theme.light": "ライト",
   "theme.dark": "ダーク",
