@@ -11,6 +11,7 @@ import { act, useLatest } from './data'
 import { chatRoute, toHash } from './nav'
 import { useTheme } from './theme'
 import { followStoredWorkspace, setWorkspaces } from './workspace'
+import { handleZoomKey } from './zoom-app'
 
 /** 빠른 대화 창 (창 `quick`, 주소 #/quick). 여기서 한 대화는 일반 대화 화면에 남는다 */
 export function QuickPanel() {
@@ -47,6 +48,7 @@ function Panel() {
       input.current?.focus()
     }
     const onKey = (e: KeyboardEvent) => {
+      if (handleZoomKey(e) !== null) return
       if (e.key === 'Escape' && !e.isComposing) void quickHide()
     }
     onFocus()

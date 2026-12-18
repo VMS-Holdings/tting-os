@@ -13,6 +13,8 @@
   "appearance.description": "主题和语言。",
   "appearance.theme": "主题",
   "appearance.theme_hint": "跟随系统或自行选择。",
+  "appearance.zoom": "缩放",
+  "appearance.zoom_hint": "放大或缩小整个应用。也可以使用 ⌘+ / ⌘- / ⌘0。",
   "theme.system": "跟随系统",
   "theme.light": "浅色",
   "theme.dark": "深色",

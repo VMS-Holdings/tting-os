@@ -27,7 +27,7 @@ export function Heading({ route, children }: { route: Route; children?: React.Re
         <ChevronRight />
       </IconButton>
       {views.length ? (
-        <div ref={tabs} data-tour="views" className="no-drag ml-2 shrink-0">
+        <div ref={tabs} data-tour="views" className="no-drag no-scrollbar ml-2 min-w-0 overflow-x-auto">
           <Segmented<ViewId | ''>
             aria-label={t('shell.view.label')}
             value={view ?? ''}
@@ -37,7 +37,7 @@ export function Heading({ route, children }: { route: Route; children?: React.Re
         </div>
       ) : null}
       {fixtureMode ? (
-        <Badge tone="outline" className="no-drag ml-2">
+        <Badge tone="outline" className="no-drag ml-2 shrink-0 max-narrow:hidden">
           {t('common.fixture_mode')}
         </Badge>
       ) : null}

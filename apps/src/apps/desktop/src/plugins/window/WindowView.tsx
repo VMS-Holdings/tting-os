@@ -124,7 +124,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
     return (
       <div className="flex h-full min-h-0 flex-col">
         {bar}
-        <div className={cn('grid min-h-0 flex-1 gap-2 px-screen-x py-4', tab === 'all' ? 'grid-cols-5' : 'max-w-page-read grid-cols-1')}>
+        <div className={cn('grid min-h-0 flex-1 gap-2 px-screen-x py-4', tab === 'all' ? 'grid-cols-[repeat(5,minmax(var(--spacing-board-col),1fr))] overflow-x-auto' : 'max-w-page-read grid-cols-1')}>
           {(tab === 'all' ? BOARD_COLUMNS : [tab]).map((col) => {
             const list = shown.filter((i) => i.status === col)
             return (

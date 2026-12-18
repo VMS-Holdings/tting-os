@@ -13,6 +13,8 @@
   "appearance.description": "Theme and language.",
   "appearance.theme": "Theme",
   "appearance.theme_hint": "Follow the system or pick one.",
+  "appearance.zoom": "Zoom",
+  "appearance.zoom_hint": "Make the whole app bigger or smaller. ⌘+ / ⌘- / ⌘0 also work.",
   "theme.system": "System",
   "theme.light": "Light",
   "theme.dark": "Dark",

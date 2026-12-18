@@ -13,6 +13,8 @@
   "appearance.description": "테마와 언어.",
   "appearance.theme": "테마",
   "appearance.theme_hint": "시스템을 따르거나 직접 고릅니다.",
+  "appearance.zoom": "확대 · 축소",
+  "appearance.zoom_hint": "앱 전체를 크게 또는 작게 봅니다. ⌘+ / ⌘- / ⌘0 으로도 바꿀 수 있습니다.",
   "theme.system": "시스템",
   "theme.light": "밝게",
   "theme.dark": "어둡게",

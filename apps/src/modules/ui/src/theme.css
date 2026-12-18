@@ -87,6 +87,10 @@
   --spacing-float-text: 200px;
   --spacing-float-files: 160px;
   --spacing-float-clear: 152px;
+  /* 좁은 창 (960px 창을 ⌘+ 로 150% 이상 키운 CSS 폭). max-narrow: 로 쓴다. styles.css 의 @media (max-width: 720px) 와 같은 값 */
+  --breakpoint-narrow: 720px;
+  /* 칸반 칸 한 줄의 최소 폭 (좁아지면 보드가 가로로 넘긴다) */
+  --spacing-board-col: 136px;
   --spacing-pane-xs: 232px;
   --spacing-pane-sm: 248px;
   --spacing-pane-md: 264px;
