@@ -338,7 +338,7 @@ pub const CUSTOM_NAME_KEY: &str = "server.provider.custom";
 pub const TTING: &str = "tting";
 pub const TTING_NAME_KEY: &str = "server.provider.tting";
 pub static TTING_OAUTH: OAuth = OAuth {
-    base_scopes: &["mcp:read", "mcp:run"],
+    base_scopes: &["mcp:read", "mcp:write", "mcp:run"],
     ..whoami(&[("whoami", "{}")])
 };
 

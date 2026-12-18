@@ -14,6 +14,7 @@ tting-os-mcp.workspace = true
 tting-os-scrub.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+chrono.workspace = true
 tokio.workspace = true
 async-trait.workspace = true
 url.workspace = true

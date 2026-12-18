@@ -1,4 +1,4 @@
-//! 가짜 tting 과 알림 주고받기: 처음 로그인 · 이어 읽기 · 로그아웃 · 다른 사람 · 끊긴 로그인 · 보내기 · 읽음.
+//! 가짜 tting 과 알림 주고받기: 처음 로그인 · 이어 읽기 · 같은 밀리초 · 로그아웃 · 다른 사람 · 끊긴 로그인 · 보내기 · 읽음.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -9,6 +9,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use chrono::{DateTime, SecondsFormat};
 use serde_json::{Value, json};
 use tting_os_accounts::oauth::TokenBundle;
 use tting_os_accounts::store::{Owner, save_bundle};
@@ -17,11 +18,20 @@ use tting_os_server_kit::{NoticeLevel, Rpc};
 use tting_os_testkit::{TestCtx, serve};
 use tting_os_tting::testing::{NextPoll, tick};
 
+/// 2026-12-18T01:02:03.000Z
+const EPOCH_MS: i64 = 1_797_555_723_000;
+
 #[derive(Default)]
 struct Server {
-    /// 오래된 것부터. 커서는 읽은 수다.
+    /// 생긴 차례대로. 목록은 새것부터 주고, 커서는 앞에서부터 센 수다.
     items: Mutex<Vec<Value>>,
+    /// 마지막 알림이 생긴 시각 (`EPOCH_MS` 부터 밀리초)
+    clock: Mutex<i64>,
     status: Mutex<Option<u16>>,
+    /// 둘째 쪽부터만 이 상태로 답한다.
+    later_pages: Mutex<Option<u16>>,
+    /// 보내기 · 읽음에 `mcp:write` 가 없는 로그인이라고 답한다.
+    no_write_scope: Mutex<bool>,
     /// 받지 않는 토큰
     refused: Mutex<Vec<&'static str>>,
     refreshes: Mutex<usize>,
@@ -43,29 +53,52 @@ fn refused(s: &Server, h: &HeaderMap) -> Option<Response> {
     Some(StatusCode::from_u16(status).unwrap().into_response())
 }
 
+fn writes_refused(s: &Server, h: &HeaderMap) -> Option<Response> {
+    if *s.no_write_scope.lock().unwrap() {
+        let body = json!({"code": "OAUTH_SCOPE_FORBIDDEN", "message": "mcp:write scope required"});
+        return Some((StatusCode::FORBIDDEN, Json(body)).into_response());
+    }
+    refused(s, h)
+}
+
 async fn list(State(s): S, h: HeaderMap, Query(q): Query<HashMap<String, String>>) -> Response {
     s.reads.lock().unwrap().push(q.clone());
+    let known = q.keys().all(|k| ["limit", "cursor"].contains(&k.as_str()));
+    assert!(known, "{q:?}");
     if let Some(r) = refused(&s, &h) {
         return r;
     }
-    let all = s.items.lock().unwrap();
+    if q.contains_key("cursor")
+        && let Some(status) = *s.later_pages.lock().unwrap()
+    {
+        return StatusCode::from_u16(status).unwrap().into_response();
+    }
+    let mut all = s.items.lock().unwrap().clone();
+    let key = |n: &Value| {
+        (
+            n["createdAt"].as_str().unwrap().to_string(),
+            n["id"].as_str().unwrap().to_string(),
+        )
+    };
+    all.sort_by_key(|n| std::cmp::Reverse(key(n)));
     let limit: usize = q["limit"].parse().unwrap();
-    let from = q.get("after").map_or(all.len(), |a| a.parse().unwrap());
+    assert_eq!(limit, 50);
+    let from = q.get("cursor").map_or(0, |c| c.parse().unwrap());
     let to = (from + limit).min(all.len());
     let next = (to < all.len()).then(|| to.to_string());
-    Json(json!({"items": all[from..to], "nextCursor": next, "latestCursor": all.len().to_string()}))
-        .into_response()
+    let cutoff = "2026-12-18T00:00:00.000Z";
+    Json(json!({"items": all[from..to], "nextCursor": next, "readCutoff": cutoff})).into_response()
 }
 
 async fn send(State(s): S, h: HeaderMap, Json(b): Json<Value>) -> Response {
     s.sent.lock().unwrap().push(b);
-    refused(&s, &h).unwrap_or_else(|| Json(json!({"notificationId": null})).into_response())
+    writes_refused(&s, &h).unwrap_or_else(|| Json(json!({"notificationId": null})).into_response())
 }
 
 async fn read(State(s): S, h: HeaderMap, Path(id): Path<String>) -> Response {
     s.read.lock().unwrap().push(id.clone());
-    refused(&s, &h)
-        .unwrap_or_else(|| Json(json!({"notificationId": id, "count": 0})).into_response())
+    writes_refused(&s, &h)
+        .unwrap_or_else(|| Json(json!({"notificationId": id, "count": 1})).into_response())
 }
 
 async fn token(State(s): S) -> Json<Value> {
@@ -78,8 +111,8 @@ impl Server {
         let s = Arc::new(Self::default());
         let base = serve(
             Router::new()
-                .route("/v1/os/notifications", get(list).post(send))
-                .route("/v1/os/notifications/{id}/read", post(read))
+                .route("/v1/notifications", get(list).post(send))
+                .route("/v1/notifications/{id}/read", post(read))
                 .route("/token", post(token))
                 .with_state(s.clone()),
         )
@@ -87,22 +120,43 @@ impl Server {
         (s, base)
     }
 
-    fn add(&self, n: usize, quiet: bool) {
+    /// 1초 간격으로 `n` 개.
+    fn add(&self, n: usize) {
+        self.add_with(n, 1000, json!({}));
+    }
+
+    /// 앞의 알림에서 `step` 밀리초씩 띄워 `n` 개. `extra` 의 칸으로 덮어쓴다.
+    fn add_with(&self, n: usize, step: i64, extra: Value) {
         let mut items = self.items.lock().unwrap();
+        let mut clock = self.clock.lock().unwrap();
         for _ in 0..n {
+            *clock += step;
+            let at = DateTime::from_timestamp_millis(EPOCH_MS + *clock).unwrap();
             let i = items.len() + 1;
-            items.push(json!({
+            let mut item = json!({
                 "id": format!("0190a000-0000-7000-8000-{i:012}"), "type": "WORKFLOW_COMPLETED",
-                "title": format!("알림 {i}"), "body": "끝났어요", "quiet": quiet,
-                "createdAt": "2026-12-18T01:02:03.000Z",
-            }));
+                "title": format!("알림 {i}"), "body": "끝났어요", "referenceType": "WORKFLOW_RUN",
+                "referenceId": format!("r-{i}"), "workspaceId": "w-1", "workflowId": "wf-1",
+                "agentId": null, "bundleId": null, "target": null, "readAt": null,
+                "pushSuppressed": false,
+                "createdAt": at.to_rfc3339_opts(SecondsFormat::Millis, true),
+            });
+            for (k, v) in extra.as_object().unwrap() {
+                item[k] = v.clone();
+            }
+            items.push(item);
         }
     }
 
-    fn afters(&self) -> Vec<Option<String>> {
+    /// 읽을 때마다 넘긴 `cursor`.
+    fn cursors(&self) -> Vec<Option<String>> {
         let reads = self.reads.lock().unwrap();
-        reads.iter().map(|q| q.get("after").cloned()).collect()
+        reads.iter().map(|q| q.get("cursor").cloned()).collect()
     }
+}
+
+fn id(i: usize) -> String {
+    format!("tting:0190a000-0000-7000-8000-{i:012}")
 }
 
 fn config(base: &str, user: &str, extra: &str) -> String {
@@ -154,65 +208,228 @@ async fn poll(t: &TestCtx) {
     tick(&t.ctx, &NextPoll::default()).await.unwrap();
 }
 
+/// 버스에 나간 알림 (알림 종의 id, OS 알림으로 띄웠나).
+fn drain(
+    bus: &mut tokio::sync::broadcast::Receiver<tting_os_server_kit::ServerEvent>,
+) -> Vec<(String, bool)> {
+    let mut out = Vec::new();
+    while let Ok(e) = bus.try_recv() {
+        if e.kind == "notice" {
+            out.push((
+                e.data["id"].as_str().unwrap().to_string(),
+                e.data["os"] == true,
+            ));
+        }
+    }
+    out
+}
+
+fn marker(t: &TestCtx) -> Value {
+    let file = t.paths().data_dir().join("tting-notices.json");
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    v["marker"].clone()
+}
+
 #[tokio::test]
 async fn reads_on_from_where_it_stopped() {
     let (s, base) = Server::start().await;
     let (t, rpc) = rig(&base, "").await;
-    let file = t.paths().data_dir().join("tting-notices.json");
-    s.add(3, false);
-    poll(&t).await;
-    assert_eq!(s.afters(), [None], "처음에는 지금 자리만 받는다");
-    assert!(file.exists());
-
     let mut bus = t.ctx.events.subscribe();
-    s.add(60, false);
+    s.add(3);
+    poll(&t).await;
+    assert_eq!(
+        s.cursors(),
+        [None],
+        "처음에는 한 쪽만 읽어 지금 자리를 적는다"
+    );
+    assert!(
+        drain(&mut bus).is_empty(),
+        "처음 로그인한 컴퓨터에는 아무것도 띄우지 않는다"
+    );
+    assert_eq!(
+        marker(&t),
+        json!({"at": "2026-12-18T01:02:06Z", "ids": ["0190a000-0000-7000-8000-000000000003"]})
+    );
+
+    s.add(60);
     poll(&t).await;
     let v = bell(&rpc, 60).await;
-    let after = |n: usize| Some(n.to_string());
-    assert_eq!(s.afters()[1..], [after(3), after(53)]);
-    let first = &v["items"][59];
-    assert_eq!(first["id"], "tting:0190a000-0000-7000-8000-000000000004");
     assert_eq!(
-        (&first["kind"], &first["read"]),
+        s.cursors()[1..],
+        [None, Some("50".into())],
+        "적은 자리에 닿으면 더 읽지 않는다"
+    );
+    let shown = drain(&mut bus);
+    let order: Vec<_> = shown.iter().map(|(id, _)| id.clone()).collect();
+    assert_eq!(order, (4..=63).map(id).collect::<Vec<_>>(), "오래된 것부터");
+    let popped: Vec<_> = shown
+        .iter()
+        .filter(|(_, os)| *os)
+        .map(|(id, _)| id.clone())
+        .collect();
+    assert_eq!(
+        popped,
+        (59..=63).map(id).collect::<Vec<_>>(),
+        "밀린 알림은 마지막 몇 개만 OS 알림으로 띄운다"
+    );
+    let oldest = &v["items"][59];
+    assert_eq!(oldest["id"], id(4));
+    assert_eq!(
+        (&oldest["kind"], &oldest["read"]),
         (&json!("tting"), &json!(false))
     );
-    assert_eq!(first["key"], "server.notice.tting_message");
+    assert_eq!(oldest["key"], "server.notice.tting_message");
     assert_eq!(
-        first["vars"],
+        oldest["vars"],
         json!({"title": "알림 4", "body": "끝났어요"})
     );
     assert_eq!(
-        first["route"],
+        oldest["route"],
         json!({"url": "https://app.tting.ai/notifications"})
     );
-    assert_eq!(first["at"], "2026-12-18T01:02:03Z");
-    let mut shown = 0;
-    while let Ok(e) = bus.try_recv() {
-        shown += usize::from(e.kind == "notice" && e.data["os"] == true);
-    }
-    assert_eq!(shown, 5, "밀린 알림은 마지막 몇 개만 OS 알림으로 띄운다");
-
-    s.add(1, true);
-    poll(&t).await;
-    bell(&rpc, 61).await;
-    let quiet = until("a quiet notice", async || {
-        bus.try_recv().ok().filter(|e| e.kind == "notice")
-    })
-    .await;
+    assert_eq!(oldest["at"], "2026-12-18T01:02:07Z");
     assert_eq!(
-        (&quiet.data["app"], &quiet.data["os"]),
-        (&json!(true), &json!(false))
+        marker(&t)["ids"],
+        json!(["0190a000-0000-7000-8000-000000000063"])
+    );
+
+    s.add_with(1, 1000, json!({"pushSuppressed": true}));
+    s.add_with(1, 1000, json!({"readAt": "2026-12-18T02:00:00.000Z"}));
+    poll(&t).await;
+    bell(&rpc, 62).await;
+    assert_eq!(
+        drain(&mut bus),
+        [(id(64), false), (id(65), false)],
+        "막힌 푸시 · 이미 읽은 것은 알림 종에만"
     );
 
     let next = NextPoll::default();
     tick(&t.ctx, &next).await.unwrap();
-    let reads = s.afters().len();
+    let reads = s.cursors().len();
     tick(&t.ctx, &next).await.unwrap();
     assert_eq!(
-        s.afters().len(),
+        s.cursors().len(),
         reads,
         "5분이 지나기 전에는 다시 읽지 않는다"
     );
+}
+
+#[tokio::test]
+async fn notices_of_one_millisecond_are_neither_lost_nor_repeated() {
+    let (s, base) = Server::start().await;
+    let (t, rpc) = rig(&base, "").await;
+    let file = t.paths().data_dir().join("tting-notices.json");
+    s.add(1);
+    s.add_with(1, 0, json!({}));
+    poll(&t).await;
+    assert_eq!(
+        marker(&t)["ids"],
+        json!([
+            "0190a000-0000-7000-8000-000000000002",
+            "0190a000-0000-7000-8000-000000000001"
+        ])
+    );
+
+    s.add_with(2, 0, json!({}));
+    poll(&t).await;
+    let v = bell(&rpc, 2).await;
+    let got: Vec<_> = v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["id"].clone())
+        .collect();
+    assert_eq!(got, [json!(id(4)), json!(id(3))]);
+    assert_eq!(
+        marker(&t)["ids"].as_array().unwrap().len(),
+        4,
+        "같은 밀리초의 본 것을 모두 적는다"
+    );
+
+    let before = std::fs::metadata(&file).unwrap().modified().unwrap();
+    let reads = s.cursors().len();
+    poll(&t).await;
+    assert_eq!(s.cursors().len(), reads + 1);
+    bell(&rpc, 2).await;
+    assert_eq!(
+        std::fs::metadata(&file).unwrap().modified().unwrap(),
+        before,
+        "새것이 없으면 파일을 다시 쓰지 않는다"
+    );
+
+    s.add_with(1, 1, json!({}));
+    s.add(60);
+    let reads = s.cursors().len();
+    poll(&t).await;
+    bell(&rpc, 63).await;
+    s.add(1);
+    poll(&t).await;
+    bell(&rpc, 64).await;
+    assert_eq!(
+        s.cursors()[reads..],
+        [None, Some("50".into()), None],
+        "자리가 첫 쪽에 있으면 다음 쪽을 읽지 않는다"
+    );
+}
+
+#[tokio::test]
+async fn an_empty_first_page_makes_everything_after_it_new() {
+    let (s, base) = Server::start().await;
+    let (t, rpc) = rig(&base, "").await;
+    let mut bus = t.ctx.events.subscribe();
+    poll(&t).await;
+    assert_eq!(marker(&t), Value::Null);
+    s.add(7);
+    poll(&t).await;
+    bell(&rpc, 7).await;
+    let shown = drain(&mut bus);
+    assert_eq!(shown.len(), 7);
+    assert_eq!(shown.iter().filter(|(_, os)| *os).count(), 5);
+    assert_eq!(
+        marker(&t)["ids"],
+        json!(["0190a000-0000-7000-8000-000000000007"])
+    );
+}
+
+#[tokio::test]
+async fn an_old_cursor_file_counts_as_none() {
+    let (s, base) = Server::start().await;
+    let (t, rpc) = rig(&base, "").await;
+    let file = t.paths().data_dir().join("tting-notices.json");
+    std::fs::create_dir_all(t.paths().data_dir()).unwrap();
+    let old = json!({"api_url": base, "account": "w-1:u-1", "after": "0"});
+    std::fs::write(&file, old.to_string()).unwrap();
+    s.add(3);
+    poll(&t).await;
+    assert_eq!(s.cursors(), [None]);
+    assert_eq!(
+        marker(&t)["ids"],
+        json!(["0190a000-0000-7000-8000-000000000003"])
+    );
+    s.add(1);
+    poll(&t).await;
+    let v = bell(&rpc, 1).await;
+    assert_eq!(v["items"][0]["id"], id(4));
+}
+
+#[tokio::test]
+async fn a_failed_page_keeps_what_came_before_it() {
+    let (s, base) = Server::start().await;
+    let (t, rpc) = rig(&base, "").await;
+    poll(&t).await;
+    s.add(60);
+    *s.later_pages.lock().unwrap() = Some(503);
+    assert!(tick(&t.ctx, &NextPoll::default()).await.is_err());
+    bell(&rpc, 50).await;
+    assert_eq!(
+        marker(&t)["ids"],
+        json!(["0190a000-0000-7000-8000-000000000060"])
+    );
+    *s.later_pages.lock().unwrap() = None;
+    poll(&t).await;
+    s.add(1);
+    poll(&t).await;
+    bell(&rpc, 51).await;
 }
 
 #[tokio::test]
@@ -221,12 +438,12 @@ async fn another_person_starts_over_and_signing_out_forgets() {
     let (t, rpc) = rig(&base, "").await;
     let file = t.paths().data_dir().join("tting-notices.json");
     poll(&t).await;
-    s.add(2, false);
+    s.add(2);
     std::fs::write(t.paths().config_file(), config(&base, "u-2", "")).unwrap();
     t.ctx.reload_config().unwrap();
     poll(&t).await;
-    assert_eq!(s.afters(), [None, None]);
-    s.add(1, false);
+    assert_eq!(s.cursors(), [None, None]);
+    s.add(1);
     poll(&t).await;
     bell(&rpc, 1).await;
 
@@ -235,17 +452,24 @@ async fn another_person_starts_over_and_signing_out_forgets() {
         .await
         .unwrap();
     assert!(!file.exists());
-    let reads = s.afters().len();
+    let reads = s.cursors().len();
     poll(&t).await;
-    assert_eq!(s.afters().len(), reads, "로그인하지 않았으면 묻지 않는다");
+    assert_eq!(s.cursors().len(), reads, "로그인하지 않았으면 묻지 않는다");
 }
 
 #[tokio::test]
 async fn an_unavailable_server_is_not_a_lost_sign_in_and_keeps_the_place() {
     let (s, base) = Server::start().await;
     let (t, rpc) = rig(&base, "").await;
+    let file = t.paths().data_dir().join("tting-notices.json");
+    for status in [404, 403, 429] {
+        *s.status.lock().unwrap() = Some(status);
+        poll(&t).await;
+    }
+    assert!(!file.exists(), "답하지 않은 서버로 첫 자리를 적지 않는다");
+    *s.status.lock().unwrap() = None;
     poll(&t).await;
-    s.add(1, false);
+    s.add(1);
     for status in [404, 403, 429] {
         *s.status.lock().unwrap() = Some(status);
         poll(&t).await;
@@ -265,7 +489,7 @@ async fn a_refused_token_is_renewed_once_before_asking_to_sign_in_again() {
     let tting = tting_os_tting::rpc(t.ctx.clone());
     let state = async || tting.call("tting.status", json!({})).await.unwrap()["state"].clone();
     poll(&t).await;
-    s.add(1, false);
+    s.add(1);
     s.refused.lock().unwrap().push("at-1");
     poll(&t).await;
     bell(&rpc, 1).await;
@@ -290,13 +514,45 @@ async fn a_refused_token_is_renewed_once_before_asking_to_sign_in_again() {
         asked.unwrap()["route"],
         json!({"screen": "settings", "tab": "account"})
     );
-    let reads = s.afters().len();
+    let reads = s.cursors().len();
     poll(&t).await;
-    assert_eq!(s.afters().len(), reads);
+    assert_eq!(s.cursors().len(), reads);
     assert!(
         t.paths().data_dir().join("tting-notices.json").exists(),
         "다시 로그인하면 이어 읽는다"
     );
+}
+
+#[tokio::test]
+async fn a_login_without_the_write_scope_is_asked_to_sign_in_again() {
+    let (s, base) = Server::start().await;
+    let (t, rpc) = rig(&base, "").await;
+    let tting = tting_os_tting::rpc(t.ctx.clone());
+    tting_os_tting::spawn_loops(t.ctx.clone());
+    *s.no_write_scope.lock().unwrap() = true;
+    let vars = json!({"title": "광고비 정산"});
+    t.ctx
+        .events
+        .notice(NoticeLevel::Ok, "server.notice.run_result", vars, None);
+    let state = until("asked to sign in again", async || {
+        let v = tting.call("tting.status", json!({})).await.unwrap();
+        (v["state"] == "needs_reauth").then_some(v)
+    })
+    .await;
+    assert_eq!(state["signed_in"], false);
+    assert_eq!(s.sent.lock().unwrap().len(), 1, "다시 보내지 않는다");
+    assert_eq!(
+        *s.refreshes.lock().unwrap(),
+        0,
+        "갱신해도 스코프는 늘지 않는다"
+    );
+    let v = bell(&rpc, 2).await;
+    let asked = v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|n| n["kind"] == "account");
+    assert!(asked, "{v}");
 }
 
 #[tokio::test]
@@ -352,7 +608,7 @@ async fn opening_a_notice_reads_it_in_tting() {
     let (t, rpc) = rig(&base, "").await;
     poll(&t).await;
     tting_os_tting::spawn_loops(t.ctx.clone());
-    s.add(2, false);
+    s.add(2);
     poll(&t).await;
     let v = bell(&rpc, 2).await;
     t.ctx
