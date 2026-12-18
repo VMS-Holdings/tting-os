@@ -40,6 +40,18 @@ describe('첫 실행 튜토리얼', () => {
     expect(TOUR_STEPS.slice(8).map((s) => s.id)).toEqual(['side', 'status', 'search', 'settings', 'help'])
     expect(TOUR_STEPS.slice(8).every((s) => s.view === 'explorer')).toBe(true)
   })
+  it('단계 제목은 언어마다 옮겨져 있다 (영어 제목을 대소문자만 바꿔 두지 않는다)', () => {
+    const locales = new URL('../../../../../locales/', import.meta.url)
+    const { base, required } = JSON.parse(readFileSync(new URL('languages.json', locales), 'utf8')) as { base: string; required: string[] }
+    const same = new Set((JSON.parse(readFileSync(new URL('_untranslated.json', locales), 'utf8')) as { keys: string[] }).keys)
+    for (const lang of required.filter((l) => l !== base)) {
+      const dict = JSON.parse(readFileSync(new URL(`${lang}/shell.json`, locales), 'utf8')) as Record<string, string>
+      for (const s of TOUR_STEPS.filter((x) => !same.has(x.title))) {
+        const key = s.title.replace('shell.', '')
+        expect(dict[key]!.toLowerCase(), `${lang} ${s.title}`).not.toBe(shell[key]!.toLowerCase())
+      }
+    }
+  })
   it('저장된 단계는 범위 안으로 맞춘다', () => {
     expect(clampStep(-3)).toBe(0)
     expect(clampStep(2.7)).toBe(2)
