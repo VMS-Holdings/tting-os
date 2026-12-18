@@ -74,6 +74,8 @@ const PROVIDERS = [
   provider('ics', [address('ics', [step('microsoft_ics', 'https://outlook.live.com/calendar/0/options/calendar/SharedCalendars')])]),
 ]
 
+const WRITES: readonly Cap[] = ['write', 'mail_send', 'cal_write']
+
 const accounts = (s: Setup, server: string | null = null): ConnectedAccount[] =>
   s.endpoints.map(([source, transport, caps, address]) => ({
     name: `default_${source}`,
@@ -210,7 +212,8 @@ export default {
       const c = connection(id, s.auth, name ? freeName(name) : unused(tKey(s.name_key)), identity, { username: username ?? null, note: note || null })
       c.key = `${c.key}_${STATE.connections.length}`
       c.setup = s.id
-      c.accounts = accounts(s, server).map((a) => ({ ...a, name: `${a.name}_${STATE.connections.length}` }))
+      // MCP 로그인은 읽기 · 쓰기 권한을 함께 받아 쓰기가 켜진 채로 시작한다
+      c.accounts = accounts(s, server).map((a) => ({ ...a, name: `${a.name}_${STATE.connections.length}`, write: browser && a.caps.some((x) => WRITES.includes(x)) }))
       STATE.connections.push(c)
     }
     if (s.auth === 'gh') {
@@ -225,7 +228,7 @@ export default {
     if (!/^https:\/\//.test(url)) throw new FixtureError('invalid', `invalid MCP url: ${url}`)
     const host = new URL(url).hostname
     const base = connection('notion', 'browser', name ? freeName(name) : unused(host), host, { key: `custom_${STATE.connections.length}`, provider: 'custom', note: note || null })
-    base.accounts = [{ ...base.accounts[0]!, name: `mcp_${host.split('.')[0]}`, source: null, mcp_url: url }]
+    base.accounts = [{ ...base.accounts[0]!, name: `mcp_${host.split('.')[0]}`, source: null, mcp_url: url, write: true }]
     STATE.connections.push(base)
     changed()
     return { kind: 'browser', url: `https://${host}/authorize`, method: 'dcr' }

@@ -15,7 +15,10 @@ test('a service is connected by signing in with the browser, with no keys to pas
   await dialog.getByLabel('Connection name').fill('Design wiki')
   await dialog.getByRole('button', { name: 'Sign in with browser' }).click()
   await expect(page.getByText('Finish signing in in your browser.')).toBeVisible()
-  await expect(page.locator('[data-connection]', { hasText: 'Design wiki' })).toBeVisible()
+  const wiki = page.locator('[data-connection]', { hasText: 'Design wiki' })
+  await expect(wiki).toBeVisible()
+  // 읽기 · 쓰기 권한을 함께 받아 쓰기가 켜진 채로 시작한다
+  await expect(wiki.getByRole('switch')).toBeChecked()
 })
 
 test('GitHub shows a code to enter in the browser and closes it when the sign-in is done', async ({ page }) => {
