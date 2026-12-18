@@ -71,3 +71,46 @@ test('a usage ring opens on keyboard focus and Model settings is reachable with 
   await expect(page).toHaveURL(/#\/settings\?tab=models/)
   await expect(card).toHaveCount(0)
 })
+
+test('an update waiting for a restart sits right of the bell and restarts into the new version', async ({ page }) => {
+  await page.goto(`${APP}/?update=ready#/tasks`)
+  const pill = page.getByTestId('update')
+  await expect(pill).toHaveText('Update')
+  await expect(pill).toHaveAttribute('data-update', 'ready')
+  const bell = (await page.getByTestId('notices').boundingBox())!
+  const box = (await pill.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(bell.x + bell.width)
+  await pill.click()
+  const card = page.getByTestId('update-card')
+  await expect(card).toContainText('tting-os 0.1.50 is installed. Restart to start using it.')
+  await expect(card).toContainText('Current version 0.1.49')
+  await expect(card.getByTestId('update-interrupts')).toHaveText(/^\d+ tasks? in progress will be interrupted\.$/)
+  await card.getByTestId('update-restart').click()
+  await expect(pill).toHaveCount(0)
+})
+
+test('a download shows its percent, and a failed one is retried from the card', async ({ page }) => {
+  await page.goto(`${APP}/?update=downloading#/today`)
+  const pill = page.getByTestId('update')
+  await expect(pill).toHaveText('Update 42%')
+  await pill.click()
+  const card = page.getByTestId('update-card')
+  await expect(card).toContainText('Downloading tting-os 0.1.50…')
+  await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42')
+  await expect(card.getByTestId('update-restart')).toHaveCount(0)
+
+  await page.goto(`${APP}/?update=failed#/today`)
+  await expect(pill).toHaveAttribute('data-update', 'failed')
+  await pill.click()
+  await expect(card).toContainText("Couldn't download tting-os 0.1.50.")
+  await expect(card).toContainText('connection reset')
+  await card.getByTestId('update-retry').click()
+  await expect(pill).toHaveAttribute('data-update', 'ready')
+  await expect(card.getByTestId('update-restart')).toBeVisible()
+})
+
+test('there is no update button while the app is up to date', async ({ page }) => {
+  await page.goto(`${APP}/#/tasks`)
+  await expect(page.getByTestId('notices')).toBeVisible()
+  await expect(page.getByTestId('update')).toHaveCount(0)
+})

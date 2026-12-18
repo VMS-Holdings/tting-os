@@ -27,6 +27,7 @@ import { type NoticeTarget, openNotice } from './open-notice'
 import { isTyping } from './shortcuts'
 import { Sidebar } from './Sidebar'
 import { Tutorial } from './Tutorial'
+import { UpdateBadge } from './UpdateBadge'
 import { UsageRings } from './UsageRings'
 import { goPlace, PLACES, remember } from './views'
 import { useTheme } from './theme'
@@ -192,6 +193,7 @@ function Shell() {
             <LiveWork />
             <UsageRings />
             <Notices />
+            <UpdateBadge />
           </Heading>
           {settings?.dev_home ? (
             <Banner tone="warn" className="m-2">

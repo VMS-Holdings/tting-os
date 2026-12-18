@@ -471,7 +471,16 @@
       "server.error.skillhub_setup_failed",
       "today.stale",
       "today.stale_archive",
-      "today.stale_archived"
+      "today.stale_archived",
+      "shell.update",
+      "shell.update_percent",
+      "shell.update_downloading",
+      "shell.update_failed",
+      "shell.update_current",
+      "shell.update_changes",
+      "shell.update_restart",
+      "shell.update_restarting",
+      "shell.update_interrupts"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -943,7 +952,16 @@
       "server.error.skillhub_setup_failed",
       "today.stale",
       "today.stale_archive",
-      "today.stale_archived"
+      "today.stale_archived",
+      "shell.update",
+      "shell.update_percent",
+      "shell.update_downloading",
+      "shell.update_failed",
+      "shell.update_current",
+      "shell.update_changes",
+      "shell.update_restart",
+      "shell.update_restarting",
+      "shell.update_interrupts"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -1406,7 +1424,16 @@
       "server.error.skillhub_setup_failed",
       "today.stale",
       "today.stale_archive",
-      "today.stale_archived"
+      "today.stale_archived",
+      "shell.update",
+      "shell.update_percent",
+      "shell.update_downloading",
+      "shell.update_failed",
+      "shell.update_current",
+      "shell.update_changes",
+      "shell.update_restart",
+      "shell.update_restarting",
+      "shell.update_interrupts"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -1870,7 +1897,16 @@
       "server.error.skillhub_setup_failed",
       "today.stale",
       "today.stale_archive",
-      "today.stale_archived"
+      "today.stale_archived",
+      "shell.update",
+      "shell.update_percent",
+      "shell.update_downloading",
+      "shell.update_failed",
+      "shell.update_current",
+      "shell.update_changes",
+      "shell.update_restart",
+      "shell.update_restarting",
+      "shell.update_interrupts"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -2334,7 +2370,16 @@
       "server.error.skillhub_setup_failed",
       "today.stale",
       "today.stale_archive",
-      "today.stale_archived"
+      "today.stale_archived",
+      "shell.update",
+      "shell.update_percent",
+      "shell.update_downloading",
+      "shell.update_failed",
+      "shell.update_current",
+      "shell.update_changes",
+      "shell.update_restart",
+      "shell.update_restarting",
+      "shell.update_interrupts"
     ]
   }
 }
