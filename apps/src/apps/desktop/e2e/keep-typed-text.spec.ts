@@ -41,9 +41,9 @@ test('a message and a run answer being typed survive a trip to Settings', async 
 
 async function newPage(page: Page, name: string) {
   const note = page.frameLocator('[data-screen="note"] iframe')
-  const body = note.locator('main textarea')
-  await expect(body).not.toHaveValue('')
-  const before = await body.inputValue()
+  const body = note.locator('main [data-rich-input]')
+  await expect(body).not.toHaveText('')
+  const before = (await body.textContent()) ?? ''
   const old = await note.getByRole('tree').locator('[aria-current="page"]').getAttribute('data-note-page')
   await note.getByRole('button', { name: 'New page' }).first().click()
   await note.getByRole('tree').locator('xpath=..').getByRole('textbox').fill(name)
@@ -55,13 +55,13 @@ test('typing on after Enter lands in the new page body', async ({ page }) => {
   const { note, body, before, old } = await newPage(page, 'Standup')
   await page.keyboard.press('Enter')
   await page.keyboard.type('first line right away')
-  await expect(body).toHaveValue('first line right away')
+  await expect(body).toHaveText('first line right away')
   await expect(note.locator('[data-note-page="standup"][aria-current="page"]')).toBeVisible()
   await expect(note.getByText(/^Saved/)).toBeVisible()
   await note.locator(`[data-note-page="${old}"]`).click()
-  await expect(body).toHaveValue(before)
+  await expect(body).toHaveText(before)
   await note.locator('[data-note-page="standup"]').click()
-  await expect(body).toHaveValue('first line right away')
+  await expect(body).toHaveText('first line right away')
 })
 
 test('clicking the old body instead of Enter never writes into the old page', async ({ page }) => {
@@ -69,11 +69,11 @@ test('clicking the old body instead of Enter never writes into the old page', as
   const { note, body, before, old } = await newPage(page, 'Retro')
   await body.click()
   await page.keyboard.type('belongs to retro')
-  await expect(body).toHaveValue('belongs to retro')
+  await expect(body).toHaveText('belongs to retro')
   await note.locator(`[data-note-page="${old}"]`).click()
-  await expect(body).toHaveValue(before)
+  await expect(body).toHaveText(before)
   await note.locator('[data-note-page="retro"]').click()
-  await expect(body).toHaveValue('belongs to retro')
+  await expect(body).toHaveText('belongs to retro')
 })
 
 test('leaving before the page exists still saves what was typed into it', async ({ page }) => {
@@ -82,7 +82,7 @@ test('leaving before the page exists still saves what was typed into it', async 
   await page.keyboard.press('Enter')
   await page.keyboard.insertText('typed while creating')
   await note.locator(`[data-note-page="${old}"]`).click()
-  await expect(body).toHaveValue(before)
+  await expect(body).toHaveText(before)
   await note.locator('[data-note-page="quick"]').click()
-  await expect(body).toHaveValue('typed while creating')
+  await expect(body).toHaveText('typed while creating')
 })

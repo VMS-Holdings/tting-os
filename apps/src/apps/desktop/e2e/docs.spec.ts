@@ -117,7 +117,7 @@ const SHOTS: { name: string; hash: string; before?: (page: Page) => Promise<void
   {
     name: 'note',
     hash: 'note?key=meetings%2Fagency-call',
-    loaded: (p) => [note(p).locator('textarea').first(), note(p).getByTestId('note-made-tasks'), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
+    loaded: (p) => [note(p).locator('[data-rich-input]').first(), note(p).getByTestId('note-made-tasks'), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
     marks: [
       { at: (p) => note(p).getByTestId('note-to-task-open'), kind: 'press', label: 'toTask' },
       { at: (p) => note(p).getByTestId('note-made-tasks'), kind: 'look', label: 'made' },
