@@ -63,7 +63,7 @@ test('each kind has an app, an OS and a tting switch, and quiet hours unlock the
   await expect(ask).not.toBeChecked()
   await ask.click()
   await expect(ask).toBeChecked()
-  const words = page.getByRole('switch', { name: 'Send the wording to tting' })
+  const words = page.getByRole('switch', { name: 'Also send notification text to tting' })
   await expect(words).not.toBeChecked()
   await words.click()
   await expect(words).toBeChecked()

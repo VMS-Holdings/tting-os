@@ -1044,7 +1044,7 @@ export interface Notice {
   read: boolean
 }
 
-/** 알림 설정: 종류마다 앱 알림 · OS 알림 · tting 알림, 방해 금지 시간(OS 알림만 막는다), tting 에 알림 문장도 보낼지 */
+/** 알림 설정: 종류마다 앱 알림 · OS 알림 · tting 알림, 방해 금지 시간(OS 알림만 막는다), tting 에 알림 내용도 보낼지 */
 export type NotificationSettings = Record<NoticeKind, { app: boolean; os: boolean; tting: boolean }> & {
   quiet: { enabled: boolean; from: string; to: string }
   tting_text: boolean

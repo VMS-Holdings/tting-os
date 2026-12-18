@@ -671,7 +671,7 @@ pub struct NotificationSettings {
     pub tting: NoticePref,
     pub system: NoticePref,
     pub quiet: QuietHours,
-    /// 켜면 tting 으로 보낼 때 알림 문장도 싣는다. 끄면 종류만 보낸다.
+    /// 켜면 tting 으로 보낼 때 알림 내용도 싣는다. 끄면 종류만 보낸다.
     pub tting_text: bool,
 }
 
