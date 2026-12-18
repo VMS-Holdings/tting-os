@@ -587,6 +587,8 @@ impl Hub {
     }
 
     pub async fn overview(self: &Arc<Self>) -> AppResult<Overview> {
+        // 확인 상태를 목록보다 먼저 읽는다: 「끝남」으로 보이면 목록에 그 결과가 들어 있다
+        let mcp_checks = self.auth.checks(&self.out.homes);
         let rows = self.rows().await?;
         let scan = self.start_scan(false);
         Ok(Overview {
@@ -606,7 +608,7 @@ impl Hub {
                 .map(|d| view::dir_out(&self.out.homes, d))
                 .collect(),
             scan: self.scan_out(scan).await?,
-            mcp_checks: self.auth.checks(&self.out.homes),
+            mcp_checks,
         })
     }
 

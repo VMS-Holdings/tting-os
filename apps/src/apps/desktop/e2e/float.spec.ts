@@ -1,6 +1,7 @@
 // 떠 있는 입력: 오늘 · 할 일 · 대화 · Explorer 에 같은 부품이 같은 자리에 늘 떠 있고, 그 밖의 화면에서는 N · 「새 할 일」로 같은 자리에 불러낸다.
 // 대화 탭에서 할 일 방을 열면 숨는다: 할 일 대화와 Run 은 칸 아래 입력을 쓴다 (chatting-panes.spec.ts).
 import { expect, test, type Page } from '@playwright/test'
+import { refill } from './rich'
 
 const APP = 'http://127.0.0.1:4803'
 const float = (page: Page) => page.locator('[data-float] [data-float-composer]')
@@ -117,12 +118,12 @@ test('the text area grows upward with what is written and scrolls past its limit
   const five = await box(page)
   expect(five[1]! + five[3]!).toBe(empty[1]! + empty[3]!)
   expect(five[3]!).toBeGreaterThan(empty[3]!)
-  await input(page).fill(Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n'))
+  await refill(input(page), Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n'))
   const many = await box(page)
   expect(many[1]! + many[3]!).toBe(empty[1]! + empty[3]!)
   expect((await input(page).boundingBox())!.height).toBe(200)
   expect(await input(page).evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
-  await input(page).fill('')
+  await refill(input(page), '')
   expect(await box(page)).toEqual(empty)
 })
 
@@ -246,12 +247,7 @@ test('what is being typed stays when you go to another tab, to Settings and back
   await expect(float(page).getByTestId('task-due')).toHaveText('Due today')
   // 방의 글은 방마다 따로 남는다
   await page.goto(`${APP}/#/tasks`)
-  // 남아 있던 글을 먼저 지운다: 편집기가 선택을 늦게 읽으면 fill 이 앞에 덧붙인다
-  await input(page).click()
-  await page.keyboard.press('Meta+a')
-  await page.keyboard.press('Backspace')
-  await expect(input(page)).toHaveText('')
-  await input(page).fill('for the new task')
+  await refill(input(page), 'for the new task')
   await page.getByTestId('nav-back').waitFor()
   await page.evaluate(() => (location.hash = '#/rooms?task=%23T1001'))
   const room = page.getByTestId('task-composer').locator('[data-rich-input]')
