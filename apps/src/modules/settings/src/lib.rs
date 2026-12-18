@@ -47,6 +47,7 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("skills.dirs", Kind::Folders, false),
     Editable::new("assistant.name", Kind::Text(NAME_CHARS), false),
     Editable::new("assistant.persona", Kind::Text(PERSONA_CHARS), false),
+    Editable::new("assistant.look", Kind::Text(PERSONA_CHARS), false),
     Editable::new("assistant.hold.show_ms", Kind::Millis(1000, 9000), false),
 ];
 
@@ -517,13 +518,14 @@ mod tests {
         let v = r.call("settings.get", json!({})).await.unwrap();
         assert_eq!(
             v["assistant"],
-            json!({ "name": null, "persona": null, "hold": { "show_ms": 3000 } })
+            json!({ "name": null, "persona": null, "look": null, "hold": { "show_ms": 3000 } })
         );
         let set = |path: &str, value: Value| json!({ "path": path, "value": value });
         for (path, value, ok) in [
             ("assistant.name", json!("  띵이 "), true),
             ("assistant.name", json!("가".repeat(NAME_CHARS + 1)), false),
             ("assistant.persona", json!("짧게 말한다.\n존댓말."), true),
+            ("assistant.look", json!("둥근 로봇"), true),
             ("assistant.hold.show_ms", json!(2000), true),
             ("assistant.hold.show_ms", json!(500), false),
             ("assistant.hold.show_ms", json!("2000"), false),

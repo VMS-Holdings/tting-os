@@ -389,6 +389,8 @@ pub struct AssistantSettings {
     pub name: Option<String>,
     /// 성격과 말투. 비서 대화의 규칙에 그대로 들어간다.
     pub persona: Option<String>,
+    /// 생김새. 캐릭터를 만들 때 본다.
+    pub look: Option<String>,
     pub hold: HoldSettings,
 }
 

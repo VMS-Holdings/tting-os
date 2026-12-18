@@ -7,7 +7,7 @@ import { useSettings } from '../screens/settings/useSettings'
 import { shellAction } from './actions'
 import { assistantName } from './Assistant'
 import { getShowMs, useAssistantMode, useHeldMs } from './assistant-state'
-import { AssistantFace } from './AssistantFace'
+import { AssistantLook } from './AssistantLook'
 import { useLatest } from './data'
 import { phaseAt, ringAt } from './hold'
 import { go, type Route, type ScreenId } from './nav'
@@ -114,7 +114,9 @@ function AssistantItem() {
   return (
     <button type="button" data-testid="nav-assistant" data-warm={warm || undefined} aria-label={t('assistant.row', { name })} className={ME_ROW} onClick={() => go({ screen: 'settings', tab: 'assistant' })}>
       <span className="relative inline-flex size-5 shrink-0 items-center justify-center">
-        <AssistantFace className={cn('size-5', warm && 'animate-shake motion-reduce:animate-none')} />
+        <span className={cn('inline-flex size-5', warm && 'animate-shake motion-reduce:animate-none')}>
+          <AssistantLook round className="size-5" />
+        </span>
         {warm ? (
           <svg viewBox="0 0 28 28" aria-hidden data-testid="nav-assistant-ring" className="absolute -inset-1 size-7 -rotate-90">
             <circle cx="14" cy="14" r="12" className="fill-none stroke-input" strokeWidth="2.5" />

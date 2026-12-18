@@ -101,6 +101,11 @@ impl Paths {
         self.home.join("note")
     }
 
+    /// AI 비서: persona 에 넣은 이미지 · 동영상과 만든 캐릭터.
+    pub fn assistant_dir(&self) -> PathBuf {
+        self.home.join("assistant")
+    }
+
     pub fn workspaces_root(&self) -> PathBuf {
         self.home.join("workspace")
     }
