@@ -24,6 +24,7 @@
   "enabled": "オンにする",
   "install": "インストール",
   "install_plus": "+ プラグインをインストール",
+  "installing": "インストール中…",
   "unavailable": "このコンピュータ用はありません",
   "needs_app": "アプリ {version} 以降が必要",
   "update_to": "{version} にアップデート",

@@ -4,6 +4,7 @@ import {
   Badge,
   Banner,
   Button,
+  type ButtonProps,
   CopyBlock,
   EmptyState,
   ErrorLine,
@@ -28,8 +29,8 @@ import { tKey, useT } from '../../i18n'
 import { copyText } from '../../shell/clipboard'
 import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
-import { PermissionList, usePluginActions } from './actions'
-import { type Entry, matchEntry, mergeEntries } from './model'
+import { Installing, PermissionList, usePluginActions } from './actions'
+import { type Entry, installState, matchEntry, mergeEntries } from './model'
 import { PluginSettings, SourceSettings } from './PluginSettings'
 import { PluginSections } from './sections'
 
@@ -166,6 +167,17 @@ function PluginIcon() {
   )
 }
 
+/** 설치 단추. 누르면 권한 창이 뜨기까지(꾸러미 정보를 받는 동안) 진행 중으로 보인다 */
+function InstallButton({ entry, actions, label, size, variant }: { entry: Entry; actions: ReturnType<typeof usePluginActions>; label: string } & Pick<ButtonProps, 'size' | 'variant'>) {
+  const t = useT()
+  const state = installState(entry, actions.busy)
+  return (
+    <Button size={size} variant={variant} disabled={state !== 'ready'} aria-busy={state === 'installing' || undefined} onClick={() => void actions.install(entry.id)} data-testid="plugin-install">
+      {state === 'installing' ? <Installing /> : state === 'ready' ? label : unavailableText(entry, t)}
+    </Button>
+  )
+}
+
 function PluginCard({ entry, actions }: { entry: Entry; actions: ReturnType<typeof usePluginActions> }) {
   const t = useT()
   const p = entry.installed
@@ -197,9 +209,7 @@ function PluginCard({ entry, actions }: { entry: Entry; actions: ReturnType<type
             aria-label={t('plugins.enabled')}
           />
         ) : (
-          <Button size="sm" disabled={actions.busy === entry.id || !entry.catalog?.available} onClick={() => void actions.install(entry.id)}>
-            {entry.catalog?.available ? t('plugins.install') : unavailableText(entry, t)}
-          </Button>
+          <InstallButton size="sm" entry={entry} actions={actions} label={t('plugins.install')} />
         )}
       </div>
     </div>
@@ -245,9 +255,7 @@ function PluginDetail({ entry, actions, repo, onSaved }: { entry: Entry; actions
                 ) : null}
               </>
             ) : (
-              <Button variant="primary" disabled={busy || !entry.catalog?.available} onClick={() => void actions.install(entry.id)}>
-                {entry.catalog?.available ? t('plugins.install_plus') : unavailableText(entry, t)}
-              </Button>
+              <InstallButton variant="primary" entry={entry} actions={actions} label={t('plugins.install_plus')} />
             )}
           </div>
         </div>
