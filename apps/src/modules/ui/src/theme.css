@@ -213,6 +213,7 @@
 @utility no-drag {
   -webkit-app-region: no-drag;
 }
+/* macOS(WKWebView)는 이 속성을 따르지 않는다. 끌 자리에는 data-tauri-drag-region 도 같이 단다(누른 요소 자신에 있어야 끌린다) */
 @utility app-drag {
   -webkit-app-region: drag;
 }

@@ -35,7 +35,7 @@ const SAME_ITEM: Partial<Record<ScreenId, ScreenId>> = { rooms: 'tasks', explore
 export function NavFrame({ label, windowButtons, children, ...p }: React.ComponentProps<'nav'> & { label: string; windowButtons: boolean }) {
   return (
     <nav aria-label={label} className="flex h-full w-nav shrink-0 flex-col border-r border-line bg-sidebar" {...p}>
-      <div data-window-buttons={windowButtons || undefined} className={cn('app-drag shrink-0', windowButtons ? 'h-heading' : 'h-2')} />
+      <div data-tauri-drag-region data-window-buttons={windowButtons || undefined} className={cn('app-drag shrink-0', windowButtons ? 'h-heading' : 'h-2')} />
       {children}
     </nav>
   )
