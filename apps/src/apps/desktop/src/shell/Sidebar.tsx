@@ -6,7 +6,7 @@ import { useT } from '../i18n'
 import { useSettings } from '../screens/settings/useSettings'
 import { shellAction } from './actions'
 import { assistantName } from './Assistant'
-import { getShowMs, useAssistantMode, useHeldMs } from './assistant-state'
+import { getHoldTimes, useAssistantMode, useHeldMs } from './assistant-state'
 import { AssistantLook } from './AssistantLook'
 import { useLatest } from './data'
 import { phaseAt, ringAt } from './hold'
@@ -109,7 +109,7 @@ function AssistantItem() {
   const t = useT()
   const { data } = useSettings()
   const heldMs = useHeldMs()
-  const warm = useAssistantMode() === 'idle' && phaseAt(heldMs, getShowMs()) === 'warm'
+  const warm = useAssistantMode() === 'idle' && phaseAt(heldMs, getHoldTimes()) === 'warm'
   const name = assistantName(data)
   return (
     <button type="button" data-testid="nav-assistant" data-warm={warm || undefined} aria-label={t('assistant.row', { name })} className={ME_ROW} onClick={() => go({ screen: 'settings', tab: 'assistant' })}>
@@ -120,7 +120,7 @@ function AssistantItem() {
         {warm ? (
           <svg viewBox="0 0 28 28" aria-hidden data-testid="nav-assistant-ring" className="absolute -inset-1 size-7 -rotate-90">
             <circle cx="14" cy="14" r="12" className="fill-none stroke-input" strokeWidth="2.5" />
-            <circle cx="14" cy="14" r="12" className="fill-none stroke-accent" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={RING} strokeDashoffset={RING * (1 - ringAt(heldMs, getShowMs()))} />
+            <circle cx="14" cy="14" r="12" className="fill-none stroke-accent" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={RING} strokeDashoffset={RING * (1 - ringAt(heldMs, getHoldTimes().showMs))} />
           </svg>
         ) : null}
       </span>

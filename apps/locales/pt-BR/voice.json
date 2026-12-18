@@ -1,0 +1,18 @@
+{
+  "mic_usage": "O ttingOS ouve o microfone apenas enquanto o modo de voz está ativado e transforma o que ouve em texto neste computador.",
+  "model_needed": "O modo de voz precisa de um modelo de reconhecimento de voz ({size}). Ele é baixado uma única vez e fica neste computador.",
+  "model_download": "Baixar o modelo de reconhecimento de voz",
+  "model_downloading": "Baixando o modelo de reconhecimento de voz… {percent}%",
+  "model_private": "Sua voz é transformada em texto neste computador e não é enviada a lugar nenhum.",
+  "error.model_missing": "Para usar o modo de voz, baixe primeiro o modelo de reconhecimento de voz.",
+  "error.no_mic": "Nenhum microfone foi encontrado.",
+  "error.mic_denied": "O microfone não está permitido. Permita que este app use o microfone nas configurações de privacidade do sistema.",
+  "error.mic_failed": "Não foi possível abrir o microfone.",
+  "error.mic_lost": "O microfone foi desconectado e o modo de voz foi desativado.",
+  "error.model_failed": "Não foi possível carregar o modelo de reconhecimento de voz. Reinicie o app e tente de novo.",
+  "error.download_failed": "Não foi possível baixar o modelo de reconhecimento de voz. Verifique sua conexão com a internet e tente de novo.",
+  "error.model_corrupt": "O arquivo do modelo de reconhecimento de voz está danificado. Baixe-o de novo.",
+  "error.model_unwritable": "Não foi possível salvar o modelo de reconhecimento de voz. Verifique o espaço livre no disco.",
+  "error.transcribe_failed": "Não foi possível transformar em texto o que você disse. Diga de novo.",
+  "error.unknown": "Algo deu errado com o modo de voz."
+}

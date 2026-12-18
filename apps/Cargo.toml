@@ -59,6 +59,7 @@ tting-os-exchange = { path = "src/modules/exchange" }
 tting-os-skillhub = { path = "src/modules/skillhub" }
 tting-os-lab = { path = "src/modules/lab" }
 tting-os-assistant = { path = "src/modules/assistant" }
+tting-os-voice = { path = "src/modules/voice" }
 
 # 외부
 anyhow = "1"

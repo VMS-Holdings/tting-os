@@ -1,5 +1,5 @@
 // AI 비서: ⌘ 를 누르고 있으면 1초에 side navigation 의 아이콘이 떨리며 고리가 차고, 3초에 비서가 content 왼쪽 아래에 나온다.
-// 손을 떼면 글로 시키고, 나눈 말은 일반 대화에 남는다.
+// 손을 떼면 글로 시키고, 3초 더 누르고 있으면 보이스 모드다. 나눈 말은 일반 대화에 남는다.
 import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
@@ -8,6 +8,9 @@ const row = (page: Page) => page.getByTestId('nav-assistant')
 const assistant = (page: Page) => page.getByTestId('assistant')
 const float = (page: Page) => page.locator('[data-float] [data-float-composer]')
 const today = (page: Page) => page.frameLocator('[data-screen="today"] iframe')
+const voice = (page: Page) => page.getByTestId('assistant-voice')
+/** 브라우저에는 마이크가 없어 들은 것을 넣어 준다 */
+const hear = (page: Page, detail: Record<string, unknown>) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('tting-os-voice', { detail: d })), detail)
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 840 })
@@ -152,4 +155,110 @@ test('my own images go into the persona, and the character is made from it', asy
   await open(page, 'settings?tab=assistant')
   await persona.getByRole('button', { name: 'Remove me.png' }).click()
   await expect(persona.getByTestId('assistant-source')).toHaveCount(0)
+})
+
+test('holding three more seconds turns voice mode on, and the bars move only with my voice', async ({ page }) => {
+  await open(page, 'today')
+  await expect(float(page)).toBeVisible()
+  await page.keyboard.down('Meta')
+  await expect(assistant(page)).toHaveAttribute('data-mode', 'called', { timeout: 4500 })
+  await expect(assistant(page).getByText('Hold 3 more sec for voice mode. Let go to tell me in writing.')).toBeVisible()
+  await expect(page.getByTestId('assistant-voice-ring')).toBeVisible()
+  await expect(assistant(page)).toHaveAttribute('data-mode', 'voice', { timeout: 4500 })
+  await page.keyboard.up('Meta')
+  await expect(voice(page)).toHaveAttribute('data-phase', 'listening')
+  await expect(voice(page).getByRole('heading', { name: 'Listening' })).toBeVisible()
+  await expect(float(page)).toBeHidden()
+
+  await today(page).getByRole('heading', { name: 'My turn' }).click()
+  await expect(voice(page)).toHaveAttribute('data-phase', 'listening')
+
+  const bars = page.getByTestId('assistant-voice-bars')
+  const heights = () => bars.locator('rect').evaluateAll((all) => all.map((r) => r.getAttribute('height')))
+  const still = await heights()
+  expect(still).toHaveLength(16)
+  await page.waitForTimeout(700)
+  expect(await heights()).toEqual(still)
+
+  await hear(page, { kind: 'speech', on: true })
+  await hear(page, { kind: 'level', value: 0.8 })
+  await expect(bars).toHaveAttribute('data-level', '0.80')
+  expect(await heights()).not.toEqual(still)
+  for (let i = 0; i < 16; i++) await hear(page, { kind: 'level', value: 0 })
+  await expect(bars).toHaveAttribute('data-level', '0.00')
+  expect(await heights()).toEqual(still)
+
+  await hear(page, { kind: 'speech', on: false })
+  await expect(voice(page).getByRole('heading', { name: 'Writing it down' })).toBeVisible()
+  await hear(page, { kind: 'final', text: '' })
+  await expect(voice(page).getByRole('heading', { name: 'Listening' })).toBeVisible()
+  await expect(assistant(page).getByRole('button', { name: 'Stop' })).toHaveCount(0)
+  await hear(page, { kind: 'final', text: 'Open the settings' })
+  await expect(voice(page).getByText('Open the settings')).toHaveCount(1)
+  await expect(page.getByTestId('assistant-voice-said')).toHaveText('What you say shows up here as text')
+
+  await voice(page).getByRole('button', { name: 'Type instead' }).click()
+  await expect(assistant(page)).toHaveAttribute('data-mode', 'form')
+  await expect(assistant(page).getByText('Open the settings')).toBeVisible()
+  await assistant(page).getByRole('button', { name: 'Voice mode' }).click()
+  await expect(voice(page)).toHaveAttribute('data-phase', 'listening')
+  await voice(page).getByRole('button', { name: 'End' }).click()
+  await expect(assistant(page)).toHaveCount(0)
+  await expect(float(page)).toBeVisible()
+
+  await page.getByTestId('nav-assistant').click()
+  await page.getByTestId('assistant-try').click()
+  await assistant(page).getByRole('button', { name: 'Voice mode' }).click()
+  await expect(voice(page)).toHaveAttribute('data-phase', 'listening')
+  await hear(page, { kind: 'state', listening: false })
+  await expect(assistant(page)).toHaveCount(0)
+})
+
+test('voice mode asks for the speech model once, and a broken microphone falls back to typing', async ({ page }) => {
+  await page.goto(`${APP}/?voice=missing#/settings?tab=assistant`)
+  const settings = page.locator('[data-screen="settings"]')
+  await expect(settings.getByTestId('assistant-model-download')).toBeVisible()
+  await settings.getByTestId('assistant-try').click()
+  await expect(assistant(page)).toHaveAttribute('data-mode', 'form', { timeout: 3000 })
+  await assistant(page).getByRole('button', { name: 'Voice mode' }).click()
+  await expect(voice(page)).toHaveAttribute('data-phase', 'model')
+  await expect(voice(page).getByText('Voice mode needs a speech recognition model (548.3 MB).')).toBeVisible()
+  await expect(page.getByTestId('assistant-voice-bars')).toHaveCount(0)
+  await voice(page).getByRole('button', { name: 'Download speech recognition model' }).click()
+  await expect(voice(page).getByText(/Downloading the speech recognition model… \d+%/)).toBeVisible()
+  await expect(voice(page)).toHaveAttribute('data-phase', 'listening', { timeout: 4000 })
+  await expect(settings.getByTestId('assistant-model')).toHaveText('Downloaded')
+
+  await hear(page, { kind: 'error', key: 'voice.error.mic_lost' })
+  await expect(voice(page)).toHaveAttribute('data-phase', 'failed')
+  const lost = voice(page).getByText('The microphone was disconnected, so voice mode was turned off.')
+  await expect(lost).toBeVisible()
+  await voice(page).getByRole('button', { name: 'Retry' }).click()
+  await expect(voice(page)).toHaveAttribute('data-phase', 'listening')
+  await expect(lost).toHaveCount(0)
+  await voice(page).getByRole('button', { name: 'Type instead' }).click()
+  await expect(assistant(page).locator('[data-rich-input]')).toBeFocused()
+})
+
+test('with voice mode off in Settings, holding longer still only takes writing', async ({ page }) => {
+  await open(page, 'settings?tab=assistant')
+  const settings = page.locator('[data-screen="settings"]')
+  const more = settings.getByRole('combobox', { name: 'Until voice mode' })
+  await more.click()
+  await page.getByRole('option', { name: '1 sec' }).click()
+  await expect(more).toHaveText('1 sec')
+  await settings.getByRole('switch', { name: 'Voice mode' }).click()
+  await expect(more).toHaveCount(0)
+  await expect(settings.getByText('Speech recognition model')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Back to app' }).click()
+
+  await page.keyboard.down('Meta')
+  await expect(assistant(page)).toHaveAttribute('data-mode', 'called', { timeout: 4500 })
+  await expect(assistant(page).getByText('Let go to tell me in writing.', { exact: true })).toBeVisible()
+  await expect(page.getByTestId('assistant-voice-ring')).toHaveCount(0)
+  await page.waitForTimeout(1800)
+  await expect(assistant(page)).toHaveAttribute('data-mode', 'called')
+  await page.keyboard.up('Meta')
+  await expect(assistant(page)).toHaveAttribute('data-mode', 'form')
+  await expect(assistant(page).getByRole('button', { name: 'Voice mode' })).toHaveCount(0)
 })

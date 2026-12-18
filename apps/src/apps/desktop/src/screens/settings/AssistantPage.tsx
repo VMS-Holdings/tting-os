@@ -1,5 +1,5 @@
 // 설정 → AI 비서: persona(이름 · 성격과 말투 · 생김새 · 직접 가진 이미지와 동영상)를 정하고 그걸로 캐릭터를 만든다. 캐릭터 묶음은 만든 결과만 보인다.
-import { Button, cn, ErrorLine, FileChip, Input, Select, Textarea } from '@tting-os/ui'
+import { Button, cn, ErrorLine, FileChip, Input, Select, Switch, Textarea } from '@tting-os/ui'
 import { Upload } from 'lucide-react'
 import * as React from 'react'
 import type { AssistantLibrary, AssistantMoodId, AssistantSource } from '../../api-types'
@@ -9,6 +9,7 @@ import { useMedia } from '../../shell/assistant-media'
 import { summon } from '../../shell/assistant-state'
 import { AssistantLook } from '../../shell/AssistantLook'
 import { act, useLatest } from '../../shell/data'
+import { isDownloadError, onVoice, percentOf, voiceDownload, voiceError, voiceStatus, type VoiceStatus } from '../../shell/voice'
 import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { useSetter } from './useSettings'
 
@@ -86,6 +87,23 @@ export function AssistantPage() {
             options={SECONDS.map((n) => ({ value: String(n * 1000), label: t('assistant.seconds', { n }) }))}
           />
         </SettingsRow>
+        <SettingsRow htmlFor="assistant-voice" label={t('assistant.voice')} hint={t('assistant.voice_enabled_hint', { key })}>
+          <Switch id="assistant-voice" checked={a.voice.enabled} disabled={busy} onCheckedChange={(v) => void set('assistant.voice.enabled', v)} />
+        </SettingsRow>
+        {a.voice.enabled ? (
+          <>
+            <SettingsRow label={t('assistant.voice_after')} hint={t('assistant.voice_after_hint', { key })}>
+              <Select
+                className="w-24"
+                aria-label={t('assistant.voice_after')}
+                value={String(a.hold.voice_ms)}
+                onValueChange={(v) => void set('assistant.hold.voice_ms', Number(v))}
+                options={SECONDS.map((n) => ({ value: String(n * 1000), label: t('assistant.seconds', { n }) }))}
+              />
+            </SettingsRow>
+            <VoiceModel />
+          </>
+        ) : null}
         <SettingsRow label={t('assistant.try')} hint={t('assistant.try_hint')}>
           <Button size="sm" variant="secondary" data-testid="assistant-try" onClick={summon}>
             {t('assistant.try_button')}
@@ -93,6 +111,55 @@ export function AssistantPage() {
         </SettingsRow>
       </SettingsSection>
     </SettingsPage>
+  )
+}
+
+/** 보이스 모드가 쓰는 음성 인식 모델: 받았는지 보여 주고, 없으면 여기서 받는다 */
+function VoiceModel() {
+  const t = useT()
+  const [model, setModel] = React.useState<VoiceStatus['model'] | null>(null)
+  const [error, setError] = React.useState<MsgKey | null>(null)
+  React.useEffect(() => {
+    let live = true
+    const load = () => void voiceStatus().then((s) => live && setModel(s.model))
+    load()
+    const off = onVoice((e) => {
+      if (e.kind === 'model') {
+        if (e.done < e.total) setModel((m) => m && { ...m, downloading: { done: e.done, total: e.total } })
+        else load()
+      } else if (e.kind === 'error' && isDownloadError(voiceError(e.key))) (setError(voiceError(e.key)), load())
+    })
+    return () => {
+      live = false
+      off()
+    }
+  }, [])
+  if (!model) return null
+  const download = () => {
+    setError(null)
+    setModel({ ...model, downloading: { done: 0, total: model.bytes } })
+    void voiceDownload()
+  }
+  return (
+    <SettingsRow
+      label={t('assistant.voice_model')}
+      hint={model.present ? t('assistant.voice_model_hint') : t('assistant.voice_model_needed', { size: fileSize(model.bytes) })}
+      below={error ? <ErrorLine>{t(error)}</ErrorLine> : undefined}
+    >
+      {model.present ? (
+        <span data-testid="assistant-model" className="text-sub text-ink2">
+          {t('assistant.voice_model_ready')}
+        </span>
+      ) : model.downloading ? (
+        <span role="status" data-testid="assistant-model" className="text-sub text-ink2">
+          {t('assistant.voice_model_downloading', { percent: percentOf(model.downloading) })}
+        </span>
+      ) : (
+        <Button size="sm" variant="secondary" data-testid="assistant-model-download" onClick={download}>
+          {t('voice.model_download')}
+        </Button>
+      )}
+    </SettingsRow>
   )
 }
 

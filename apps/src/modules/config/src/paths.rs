@@ -73,6 +73,10 @@ impl Paths {
     pub fn logs_dir(&self) -> PathBuf {
         self.home.join("logs")
     }
+    /// 보이스 모드의 받아쓰기 모델. 처음 쓸 때 받는다.
+    pub fn voice_models_dir(&self) -> PathBuf {
+        self.home.join("models").join("whisper")
+    }
 
     pub fn code_skills_dir(&self) -> PathBuf {
         self.apps_home.join("skills")

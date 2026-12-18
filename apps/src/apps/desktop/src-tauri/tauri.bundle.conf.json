@@ -25,6 +25,7 @@
       "signingIdentity": "-",
       "minimumSystemVersion": "13.0",
       "infoPlist": "../../../../.cache/macos-bundle/Info.plist",
+      "entitlements": "Entitlements.plist",
       "files": {
         "Resources/en.lproj/InfoPlist.strings": "../../../../.cache/macos-bundle/en.lproj/InfoPlist.strings",
         "Resources/ja.lproj/InfoPlist.strings": "../../../../.cache/macos-bundle/ja.lproj/InfoPlist.strings",

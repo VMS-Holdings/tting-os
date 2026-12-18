@@ -1,9 +1,9 @@
 // AI 비서의 지금 모습. 셸이 한 번만 그리고(Assistant), side navigation 의 AI 비서 줄이 누른 시간을 같이 읽는다.
 import * as React from 'react'
-import { phaseAt } from './hold'
+import { type HoldTimes, phaseAt } from './hold'
 
-/** idle: 나와 있지 않다 · called: 막 나와 부른 것을 알린다 · form: 글로 시킬 말을 받는다 */
-export type AssistantMode = 'idle' | 'called' | 'form'
+/** idle: 나와 있지 않다 · called: 막 나와 부른 것을 알린다 · form: 글로 시킬 말을 받는다 · voice: 말로 시킬 말을 듣는다 */
+export type AssistantMode = 'idle' | 'called' | 'form' | 'voice'
 
 interface State {
   mode: AssistantMode
@@ -16,7 +16,7 @@ interface State {
 const PREVIEW_MS = 1400
 
 let state: State = { mode: 'idle', heldMs: 0, session: null }
-let showMs = 3000
+let times: HoldTimes = { showMs: 3000, voiceMs: 3000 }
 let preview = 0
 const subs = new Set<() => void>()
 const set = (patch: Partial<State>) => {
@@ -34,18 +34,20 @@ const subscribe = (f: () => void) => {
 export const useAssistantMode = (): AssistantMode => React.useSyncExternalStore(subscribe, () => state.mode)
 export const useAssistantSession = (): string | null => React.useSyncExternalStore(subscribe, () => state.session)
 export const useHeldMs = (): number => React.useSyncExternalStore(subscribe, () => state.heldMs)
+export const peekMode = (): AssistantMode => state.mode
 
-export function setShowMs(ms: number): void {
-  showMs = ms
+export function setHoldTimes(t: HoldTimes): void {
+  times = t
 }
-export const getShowMs = (): number => showMs
+export const getHoldTimes = (): HoldTimes => times
 
 export function held(ms: number): void {
-  if (state.mode !== 'idle') return
-  const phase = phaseAt(ms, showMs)
+  if (state.mode !== 'idle' && state.mode !== 'called') return
+  const phase = phaseAt(ms, times)
   // 떨리기 전에는 아무것도 바꾸지 않는다: ⌘K 같은 평소 단축키에 화면이 다시 그려지지 않게
   if (phase === 'none') return
-  set(phase === 'called' ? { mode: 'called', heldMs: 0 } : { heldMs: ms })
+  if (phase === 'voice') set({ mode: 'voice', heldMs: 0 })
+  else set({ mode: phase === 'called' ? 'called' : state.mode, heldMs: ms })
 }
 
 export function released(): void {
@@ -65,6 +67,10 @@ export function summon(): void {
   clearTimeout(preview)
   set({ mode: 'called', heldMs: 0, session: null })
   preview = window.setTimeout(() => state.mode === 'called' && set({ mode: 'form' }), PREVIEW_MS)
+}
+
+export function setMode(mode: 'form' | 'voice'): void {
+  set({ mode, heldMs: 0 })
 }
 
 export function talkIn(session: string): void {

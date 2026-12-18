@@ -1,0 +1,18 @@
+{
+  "mic_usage": "ttingOS 只在语音模式开启时听取麦克风，并在这台电脑上把听到的话转成文字。",
+  "model_needed": "语音模式需要语音识别模型（{size}）。只需下载一次，并保存在这台电脑上。",
+  "model_download": "下载语音识别模型",
+  "model_downloading": "正在下载语音识别模型… {percent}%",
+  "model_private": "你的声音在这台电脑上转成文字，不会发送到任何地方。",
+  "error.model_missing": "要使用语音模式，请先下载语音识别模型。",
+  "error.no_mic": "未找到麦克风。",
+  "error.mic_denied": "未获得麦克风权限。请在系统的隐私设置中允许此应用使用麦克风。",
+  "error.mic_failed": "无法打开麦克风。",
+  "error.mic_lost": "麦克风已断开，语音模式已关闭。",
+  "error.model_failed": "无法加载语音识别模型。请重新启动应用后再试。",
+  "error.download_failed": "无法下载语音识别模型。请检查网络连接后重试。",
+  "error.model_corrupt": "语音识别模型文件已损坏。请重新下载。",
+  "error.model_unwritable": "无法保存语音识别模型。请检查磁盘的可用空间。",
+  "error.transcribe_failed": "无法把刚才说的话转成文字。请再说一遍。",
+  "error.unknown": "语音模式出了问题。"
+}

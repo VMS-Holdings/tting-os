@@ -13,7 +13,8 @@ It runs tasks, chats, delegated runs, memory and a knowledge graph on your own c
 
 ## Develop
 
-Requirements: Rust (stable), Node.js 22, pnpm 10. On Linux, the Tauri system packages listed in `.github/workflows/ci.yml`.
+Requirements: Rust (stable), Node.js 22, pnpm 10, and CMake (`brew install cmake` on macOS) — CMake builds whisper.cpp,
+which voice mode uses to turn speech into text on your computer. On Linux, the Tauri system packages listed in `.github/workflows/ci.yml`.
 
 ```bash
 cd apps

@@ -15,7 +15,7 @@ import { SettingsScreen } from '../screens/settings/SettingsScreen'
 import { SettingsProvider, useSettings } from '../screens/settings/useSettings'
 import { handleShellActions, runInPlace, shellAction } from './actions'
 import { Assistant } from './Assistant'
-import { held, interrupted, released, setShowMs, useAssistantMode } from './assistant-state'
+import { held, interrupted, released, setHoldTimes, useAssistantMode } from './assistant-state'
 import { useLatest, useServerEvent } from './data'
 import { useDoctorFailures } from './use-doctor'
 import { startNewTask } from './float'
@@ -133,10 +133,11 @@ function Shell() {
   React.useEffect(() => void call('assistant.screen', { screen: route }).catch((e: unknown) => console.debug('[assistant.screen]', e)), [route])
 
   const mac = (settings?.platform ?? 'macos').startsWith('macos')
-  const showMs = settings?.assistant.hold.show_ms
+  const hold = settings?.assistant.hold
+  const voiceOn = settings?.assistant.voice.enabled
   React.useEffect(() => {
-    if (showMs) setShowMs(showMs)
-  }, [showMs])
+    if (hold) setHoldTimes({ showMs: hold.show_ms, voiceMs: voiceOn ? hold.voice_ms : null })
+  }, [hold, voiceOn])
   React.useEffect(() => watchHold({ mac: () => mac, tick: held, release: released, cancel: interrupted }), [mac])
   const assistantOut = useAssistantMode() !== 'idle'
 
