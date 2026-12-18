@@ -266,7 +266,7 @@ function pasted(d: DataTransfer): File[] {
 }
 
 /**
- * 떠 있는 입력. 새 할 일과 방의 대화가 같은 이 부품을 쓴다 (`FloatDock` 안에 놓는다).
+ * 떠 있는 입력. 새 할 일과 방의 대화가 같은 이 부품을 쓴다 (`FloatDock` 안에 놓거나, `inline` 이면 칸 아래에 붙인다).
  * 글 칸은 내용만큼 위로 늘고 `float-text` 에서 스크롤한다. 아래 줄: 보낼 곳 · 도구(모델 · 담당자 …) · 단축키 안내 · 보내기.
  * Enter 보내기 · Shift+Enter 줄바꿈 · ⌘Enter 는 `onSubmit(true)`. 한글 조합 중 Enter 와 빈 글은 보내지 않는다.
  */
@@ -288,6 +288,8 @@ export function FloatComposer({
   onFiles,
   labels,
   disabled,
+  inline,
+  className,
   ref,
   ...p
 }: Omit<React.ComponentProps<'div'>, 'onChange' | 'onSubmit' | 'ref'> & {
@@ -318,6 +320,8 @@ export function FloatComposer({
   onFiles?: (got: IncomingFiles, from: FilesFrom) => void
   labels: { send: string; stop: string; drop?: string }
   disabled?: boolean
+  /** 칸 아래에 붙여 놓는다 (떠 있지 않다) */
+  inline?: boolean
   ref?: React.Ref<RichInputHandle>
 }) {
   const [over, setOver] = React.useState(false)
@@ -326,7 +330,7 @@ export function FloatComposer({
     <div
       data-float-composer
       data-drop={over || undefined}
-      className="@container/float relative rounded-xl border border-input bg-panel shadow-pop focus-within:border-ring"
+      className={cn('@container/float relative rounded-xl border border-input bg-panel focus-within:border-ring', !inline && 'shadow-pop', className)}
       onDragEnter={(e) => onFiles && hasFiles(e.dataTransfer) && (e.preventDefault(), setOver(true))}
       onDragOver={(e) => {
         if (!onFiles || !hasFiles(e.dataTransfer)) return

@@ -27,7 +27,7 @@ const board = (page: Page) => page.frameLocator('[data-screen="tasks"] iframe')
 const today = (page: Page) => page.frameLocator('[data-screen="today"] iframe')
 const explorer = (page: Page) => page.locator('[data-screen="explorer"]')
 const room = (page: Page) => page.locator('[data-screen="rooms"]')
-const float = (page: Page) => page.locator('[data-float-composer]')
+const float = (page: Page) => page.locator('[data-float] [data-float-composer]')
 const note = (page: Page) => page.frameLocator('[data-screen="note"] iframe')
 
 /** `loaded` 는 자료가 다 그려졌을 때 보이는 것 (자리표가 남은 채 찍지 않는다) */

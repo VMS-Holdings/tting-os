@@ -63,7 +63,7 @@ test('the common buttons are only on the screens that show tasks, and N works on
       await expect(buttons, hash).toHaveCount(group === 'task' ? COMMON.length : 0)
       expect(await buttons.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label'))), hash).toEqual(group === 'task' ? COMMON : [])
       await page.keyboard.press('n')
-      await expect(page.locator('[data-float-composer] [data-rich-input]'), hash).toBeFocused()
+      await expect(page.locator('[data-float] [data-float-composer] [data-rich-input]'), hash).toBeFocused()
     }
 })
 

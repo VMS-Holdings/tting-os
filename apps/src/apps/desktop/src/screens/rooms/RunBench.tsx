@@ -1,4 +1,4 @@
-// 펼친 Run 작업대: Run 고르기 · 다시 시작 · 미리 보기 · 받아들이기 · 기록 · 질문 (Run 이 바뀌면 새로 그린다). 후속 지시는 떠 있는 입력이 보낸다
+// 펼친 Run 작업대: Run 고르기 · 다시 시작 · 미리 보기 · 받아들이기 · 기록 · 질문 (Run 이 바뀌면 새로 그린다). 후속 지시 · 모델 바꾸기는 칸 아래 입력에서 한다
 import {
   AlertDialog,
   Banner,
@@ -15,7 +15,6 @@ import {
   TabsTrigger,
   Tabs,
   toast,
-  cn,
 } from '@tting-os/ui'
 import { ArrowLeft, Check, Eye, MessageSquareText, RotateCcw, RotateCw, Square } from 'lucide-react'
 import * as React from 'react'
@@ -32,7 +31,8 @@ import { go, taskRoute } from '../../shell/nav'
 import { ChatPane } from './ChatPane'
 import { PreviewPane } from './PreviewPane'
 import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone, waitingKind } from './runs'
-import { useChatTarget, useSession } from './useSession'
+import { RoomComposer } from './RoomComposer'
+import { useSession } from './useSession'
 
 export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: string; runs: Run[]; run: Run; active: boolean; reload: () => void }) {
   const t = useT()
@@ -55,27 +55,18 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
   }
   const state = runStateLabel(run.state)
   const previewing = mode === 'preview' && !!run.preview
-  useChatTarget(
-    view,
-    active
-      ? {
-          key: `run:${run.id}`,
-          label: t('chat.run_label', { n: letters.get(run.id) ?? '' }),
-          placeholder: t('chat.run_placeholder'),
-          session: null,
-          model: run.model,
-          models: undefined,
-          send: async (text, files) => {
-            const r = await act('runs.reply', { run: run.id, text, ...(files.length ? { files } : {}) })
-            if (r) setMode('chat')
-            reload()
-            return r
-          },
-          stop: runLive(run.state) ? () => void doAct('runs.stop', t('chat.stopped')) : undefined,
-        }
-      : null,
-    'run',
-  )
+  const reply = async (text: string, files: string[]) => {
+    const r = await act('runs.reply', { run: run.id, text, ...(files.length ? { files } : {}) })
+    if (r) setMode('chat')
+    reload()
+    return r
+  }
+  const setModel = async (model: string) => {
+    if (await act('runs.set_model', { run: run.id, model })) {
+      toast(t('chat.run_model_changed', { model: modelLabel(model) }), { level: 'ok' })
+      reload()
+    }
+  }
   const sorted = [...runs].sort((a, b) => a.started_at.localeCompare(b.started_at))
 
   return (
@@ -171,7 +162,7 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
         {run.last_error ? <Banner tone="danger" title={t('chat.run_stopped_title')}>{run.last_error}</Banner> : null}
       </div>
 
-      <div className={cn('min-h-0 flex-1', previewing && 'pb-float-clear')}>
+      <div className="min-h-0 flex-1">
         {previewing ? (
           <PreviewPane run={run} active={active} onSent={() => { reload(); view.reload(); setMode('chat') }} />
         ) : (
@@ -180,9 +171,20 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
             view={view}
             live={runLive(run.state)}
             after={run.summary || run.draft_body || run.questions.length ? <RunResult run={run} onReplied={() => { reload(); view.reload() }} /> : undefined}
+            docked
           />
         )}
       </div>
+      <RoomComposer
+        data-testid="run-composer"
+        draft={`run:${run.id}`}
+        view={view}
+        active={active}
+        placeholder={t('chat.run_placeholder')}
+        send={reply}
+        stop={runLive(run.state) ? () => void doAct('runs.stop', t('chat.stopped')) : undefined}
+        model={{ value: run.model ?? view.session?.model ?? null, onChange: (m) => void setModel(m) }}
+      />
       <AlertDialog
         open={discard}
         onOpenChange={setDiscard}

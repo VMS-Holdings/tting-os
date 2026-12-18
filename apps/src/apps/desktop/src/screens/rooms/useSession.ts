@@ -1,6 +1,6 @@
 // 대화 하나의 메시지 + 실시간 흐름 (ChatEvent)
 import * as React from 'react'
-import type { Approval, Message } from '../../api-types'
+import type { Approval, Message, Session } from '../../api-types'
 import { useChatEvents } from '../../parts/live-chat'
 import { useLatest } from '../../shell/data'
 import { debounce } from '../../shell/debounce'
@@ -19,6 +19,8 @@ export interface SessionView {
   /** 다시 열었을 때도 아는, 서버가 본 실행 중 */
   running: boolean
   approvals: Approval[]
+  /** 대화의 모델 · 턴 수 */
+  session: Session | undefined
   setBusy: (b: boolean) => void
   loading: boolean
   error: string | null
@@ -60,14 +62,13 @@ export function useSession(session: string | null | undefined, active: boolean):
   })
 
   const own = room.data?.id === session ? room.data : undefined
-  return { messages: q.data?.items ?? [], live, busy, running: !!own?.busy, approvals: own?.approvals ?? [], failure, setBusy, loading: q.loading && !q.data, error: q.error, reload: q.reload }
+  return { messages: q.data?.items ?? [], live, busy, running: !!own?.busy, approvals: own?.approvals ?? [], session: own, failure, setBusy, loading: q.loading && !q.data, error: q.error, reload: q.reload }
 }
 
-/** 이 대화를 떠 있는 입력의 「보낼 곳」으로 알린다. 방 안에서 열어 둔 Run(`run`)이 방보다 먼저다 */
+/** 이 대화를 떠 있는 입력의 「보낼 곳」으로 알린다 (일반 대화). 대화 탭 작업대는 칸 아래 입력(RoomComposer)을 쓴다 */
 export function useChatTarget(
   view: SessionView,
   to: (Omit<RoomTarget, 'busy' | 'send'> & { send: (text: string, files: string[]) => Promise<unknown> }) | null,
-  slot: 'room' | 'run' = 'room',
 ): void {
   const send = async (text: string, files: string[]) => {
     view.setBusy(true)
@@ -76,5 +77,5 @@ export function useChatTarget(
     view.reload()
     return r !== undefined
   }
-  useRoomTarget(to && { ...to, busy: view.busy, send }, slot)
+  useRoomTarget(to && { ...to, busy: view.busy, send })
 }

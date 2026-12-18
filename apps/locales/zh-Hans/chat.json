@@ -94,6 +94,7 @@
   "branch": "分支",
   "updated": "更新于",
   "run_placeholder": "对这个 Run 的后续说明（Enter 发送）",
+  "run_model_changed": "Run 的模型已改为 {model}",
   "result": "结果",
   "q_why": "提问原因",
   "q_assumed": "暂定假设",

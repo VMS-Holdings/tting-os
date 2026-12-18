@@ -433,6 +433,64 @@ async fn a_follow_up_to_a_run_carries_its_files() {
 }
 
 #[tokio::test]
+async fn a_run_model_changes_and_work_carries_over() {
+    let Some(e) = env().await else { return };
+    let t = task(&e.ctx, "모델").await;
+    let (a, _) = two_runs(&e, &t).await;
+    let sid = a.session_id.clone().unwrap();
+    let pool = e.ctx.app_sqlite().unwrap();
+    let rpc = tting_os_runs::rpc(e.ctx.clone());
+    let to = |m: &str| json!({"run": a.id, "model": m});
+    let sent = || e.fake.sends.lock().unwrap().len();
+
+    // 쉬는 중 · 같은 엔진: 세션 모델만 바뀌고 이월 · 메시지 없음
+    let before = sent();
+    let r = rpc
+        .call("runs.set_model", to("claude-haiku-5-5"))
+        .await
+        .unwrap();
+    assert_eq!(r["model"], "claude-haiku-5-5");
+    let s = tting_os_chat::store::get(pool, &sid).await.unwrap();
+    assert_eq!(s.model.as_deref(), Some("claude-haiku-5-5"));
+    assert!(e.fake.handoffs.lock().unwrap().is_empty());
+    assert_eq!(sent(), before);
+
+    // 일하는 중: 지난 대화를 넘기고 이어서 하라고 보낸다
+    e.fake.busy.store(true, std::sync::atomic::Ordering::SeqCst);
+    rpc.call("runs.set_model", to("agy:gemini-4-neon-high"))
+        .await
+        .unwrap();
+    e.fake
+        .busy
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        *e.fake.handoffs.lock().unwrap(),
+        [(sid.clone(), "agy:gemini-4-neon-high".to_string())]
+    );
+    let last = e.fake.sends.lock().unwrap().last().cloned().unwrap();
+    assert!(last.1.contains("agy:gemini-4-neon-high"), "{last:?}");
+    assert_eq!(
+        run(&e, &a.id).await.model.as_deref(),
+        Some("agy:gemini-4-neon-high")
+    );
+
+    // 같은 모델은 아무것도 하지 않고, 잘못된 이름 · 끝난 할 일은 막는다
+    rpc.call("runs.set_model", to("agy:gemini-4-neon-high"))
+        .await
+        .unwrap();
+    assert_eq!(e.fake.handoffs.lock().unwrap().len(), 1);
+    assert!(rpc.call("runs.set_model", to("bad model")).await.is_err());
+    tting_os_app::finish::move_to(pool, &t, "done")
+        .await
+        .unwrap();
+    assert!(
+        rpc.call("runs.set_model", to("claude-opus-5-5"))
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
 async fn nudges_then_waiting_and_unfinished_restores() {
     let Some(e) = env().await else { return };
     let t = task(&e.ctx, "넛지").await;

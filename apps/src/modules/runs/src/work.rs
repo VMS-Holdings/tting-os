@@ -158,6 +158,7 @@ async fn handoff(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
     )?;
     match run {
         Some(r) => {
+            model::patch(pool, &r.id, &json!({"model": model})).await?;
             if !r.is_live() || r.state == "waiting" {
                 svc.reply(&r.id, &msg).await?;
             } else {

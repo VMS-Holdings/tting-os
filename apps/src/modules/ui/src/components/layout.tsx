@@ -38,6 +38,9 @@ function ScrollBar({ horizontal }: { horizontal?: boolean }) {
 }
 
 
+/** 손잡이를 잡는 폭 (px). 선이 1px 이라 마우스로도 넉넉히 잡게 한다 */
+const GRAB = { fine: 12, coarse: 24 }
+
 /** 크기 조절 묶음. 숫자 크기는 px. `storageKey` 를 주면 폭을 localStorage 에 둔다. */
 export function Split({
   storageKey,
@@ -58,6 +61,7 @@ export function Split({
   return (
     <Group
       className={cn('min-h-0 min-w-0', className)}
+      resizeTargetMinimumSize={GRAB}
       {...p}
       defaultLayout={saved ?? defaultLayout}
       onLayoutChanged={(layout, meta) => {
@@ -75,15 +79,18 @@ export function SplitPanel({ className, ...p }: PanelProps) {
   return <Panel className={cn('min-h-0 min-w-0', className)} {...p} />
 }
 
-/** 칸 사이 손잡이. 방향은 묶음을 따른다. */
+/** 칸 사이 손잡이. 방향은 묶음을 따른다. 선은 1px 이고, 잡는 곳은 `Split` 의 `resizeTargetMinimumSize` 만큼 넓다. 올리면 굵게 보인다 */
 export function ResizeHandle({ className, label }: { className?: string; label: string }) {
   return (
     <PanelSeparator
       aria-label={label}
       className={cn(
-        'group relative shrink-0 bg-line outline-none transition-colors',
+        'group relative z-10 shrink-0 bg-line outline-none transition-colors',
         'aria-[orientation=vertical]:w-px aria-[orientation=horizontal]:h-px',
-        'hover:bg-ring data-[separator=active]:bg-ring focus-visible:bg-ring',
+        'after:pointer-events-none after:absolute after:rounded-full after:transition-colors',
+        'aria-[orientation=vertical]:after:inset-y-0 aria-[orientation=vertical]:after:-left-px aria-[orientation=vertical]:after:w-[3px]',
+        'aria-[orientation=horizontal]:after:inset-x-0 aria-[orientation=horizontal]:after:-top-px aria-[orientation=horizontal]:after:h-[3px]',
+        'hover:after:bg-ring data-[separator=active]:after:bg-ring focus-visible:after:bg-ring',
         className,
       )}
     />

@@ -257,6 +257,13 @@ export default {
     simulateReply(r.session_id, 'On it. I\'ll post the result again once the changes are done.')
     return { ok: true }
   },
+  'runs.set_model': ({ run, model }) => {
+    const r = get(run)
+    r.model = model
+    r.updated_at = new Date().toISOString()
+    emitLocal({ kind: 'changed', data: { scope: 'runs' } })
+    return r
+  },
   'runs.stop': ({ run }) => (setState(get(run), 'stopped'), { ok: true }),
   'runs.restart': ({ run }) => {
     const r = get(run)

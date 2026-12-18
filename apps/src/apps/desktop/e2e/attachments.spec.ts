@@ -2,7 +2,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
-const float = (page: Page) => page.locator('[data-float-composer]')
+const float = (page: Page) => page.locator('[data-float] [data-float-composer]')
 const input = (page: Page) => float(page).locator('[data-rich-input]')
 const chips = (page: Page) => float(page).locator('[data-file-chip]')
 const box = async (page: Page) => (await float(page).boundingBox())!
@@ -91,13 +91,14 @@ test('a new task with files: the first message carries them and the task lists t
 test('a message in an open room carries files, even with no text', async ({ page }) => {
   await page.goto(`${APP}/#/rooms?task=%23T1001`)
   const room = page.locator('[data-screen="rooms"]')
-  const send = float(page).getByRole('button', { name: 'Send', exact: true })
+  const composer = page.getByTestId('task-composer')
+  const send = composer.getByRole('button', { name: 'Send', exact: true })
   await expect(send).toBeDisabled()
-  await pick(page, [sheet])
+  await composer.locator('input[type="file"]').setInputFiles([sheet])
   await expect(send).toBeEnabled()
-  await input(page).press('Enter')
+  await composer.locator('[data-rich-input]').press('Enter')
   await expect(room.getByTestId('sent-files')).toContainText('q1-rates.xlsx')
-  await expect(chips(page)).toHaveCount(0)
+  await expect(composer.locator('[data-file-chip]')).toHaveCount(0)
 })
 
 test('files only, with no text, make a task named after the file', async ({ page }) => {

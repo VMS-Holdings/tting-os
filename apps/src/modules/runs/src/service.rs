@@ -6,6 +6,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use tting_os_app::tasks::{self, Item};
+use tting_os_base::chat_models::can_switch_model;
 use tting_os_base::{AppError, AppResult, refs::to_ref};
 use tting_os_chat::{ChatEngine, SessionExtras, engine};
 use tting_os_mcp::str_arg;
@@ -684,6 +685,50 @@ impl RunService {
                 self.settle(&last.id).await?;
             }
         }
+        self.emit(&r);
+        Ok(r)
+    }
+
+    /// Run 의 모델 바꾸기. 시작 전이면 기록만 바꾼다. 일하는 중이거나 엔진이 다르면 지난 대화를 넘겨 새 모델로 옮기고,
+    /// 일하던 중이었으면 이어서 하게 한다. 같은 엔진이고 쉬는 중이면 다음 발화부터 새 모델이 이어 받는다.
+    pub async fn set_model(&self, run_id: &str, to: &str) -> AppResult<Run> {
+        if !tting_os_base::chat_models::is_valid_model_setting(to) {
+            return Err(AppError::invalid(format!("invalid model: {to}")));
+        }
+        let pool = self.ctx.app_sqlite()?;
+        let run = model::get(pool, run_id).await?;
+        if run.model.as_deref() == Some(to) {
+            return Ok(run);
+        }
+        if !tasks::get(pool, &run.task_id).await?.is_open() {
+            return Err(AppError::forbidden("runs of a finished task are read-only"));
+        }
+        if let Some(sid) = &run.session_id {
+            let s = tting_os_chat::store::get(pool, sid).await?;
+            let from = s
+                .model
+                .clone()
+                .or_else(|| run.model.clone())
+                .unwrap_or_default();
+            let busy = self.driver.is_busy(sid);
+            if !busy && can_switch_model(s.turns, &from, to) {
+                self.driver.stop(sid);
+                tting_os_chat::store::set_model(pool, sid, to).await?;
+            } else {
+                self.driver.handoff(sid, to).await?;
+            }
+            if busy {
+                let msg = self.ctx.skills.get().render(
+                    "delegated-runs/run-handoff-message",
+                    "message",
+                    &slots! {"model" => to},
+                )?;
+                self.driver
+                    .send(sid, &msg, json!({"auto": "handoff", "run": run.id}))
+                    .await?;
+            }
+        }
+        let r = model::patch(pool, &run.id, &json!({"model": to})).await?;
         self.emit(&r);
         Ok(r)
     }

@@ -108,7 +108,7 @@ test('Task is one menu: the sidebar item stays lit while the tabs switch between
 test('N brings up the floating input away from the four screens and puts the cursor in it on Today', async ({ page }) => {
   await open(page, 'mail')
   await expect(page.locator('[data-screen="mail"] [data-screen-head]')).toBeVisible()
-  const text = page.locator('[data-float-composer] [data-rich-input]')
+  const text = page.locator('[data-float] [data-float-composer] [data-rich-input]')
   await expect(text).toHaveCount(0)
   await page.keyboard.press('n')
   await expect(text).toBeFocused()
