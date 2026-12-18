@@ -3,6 +3,7 @@ export { cn } from './lib/cn'
 export * from './lib/tokens'
 export * from './lib/contrast'
 export * from './lib/highlight'
+export * from './lib/file-links'
 export * from './plugin-css'
 
 export * from './components/button'

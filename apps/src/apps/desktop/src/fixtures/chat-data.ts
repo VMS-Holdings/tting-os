@@ -87,6 +87,13 @@ push(
 )
 push('S3003', 'user', 'How do I exclude duplicate impressions?', {}, 182)
 push('S3003', 'assistant', 'Apply `DISTINCT ON` over `(advertiser_id, user_key, creative_id, minute)`, then sum. This is separate from the conversion pixel duplicates.', {}, 180)
+push(
+  'S3003',
+  'assistant',
+  'Saved the filled form to `/Users/alex/.tting/workspace/out/자금조달계획서_조용진.pdf`.\n\nThe query is at /Users/alex/.tting/workspace/out/billing.sql:12에 있어요. Rates are in [the Q1 sheet](<file:///Users/alex/My%20Files/rates%20Q1.xlsx>) and the spec is on [the docs site](https://example.com/spec.pdf).',
+  {},
+  179,
+)
 
 push('S3005', 'user', 'Can you look into why pnpm test is slow?', {}, 330)
 tool('S3005', 'tm1', 'Bash', 'pnpm vitest --reporter=verbose (38s)', 328)

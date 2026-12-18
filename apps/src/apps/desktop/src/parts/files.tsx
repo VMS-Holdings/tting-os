@@ -2,7 +2,7 @@
 import { AlertDialog, Button, FileChip, type FileKind, IconButton, type IncomingFiles, Popover, PopoverContent, PopoverTrigger, toast } from '@tting-os/ui'
 import { Paperclip, Trash2 } from 'lucide-react'
 import * as React from 'react'
-import { call, errorText, openFile } from '../api'
+import { call, CallError, errorText, openFile, openLocalPath } from '../api'
 import type { AttachedFile, SentFile } from '../api-types'
 import { t, useT } from '../i18n'
 import { act, useLatest } from '../shell/data'
@@ -284,4 +284,15 @@ export function FilesButton({ task, session, active = true }: { task?: string; s
       />
     </>
   )
+}
+
+/** 대화 속 파일 경로 링크를 누르면: 앱에서는 열고(실행되는 것은 폴더에서), 없으면 짧게 알린다 */
+export async function openChatPath(path: string): Promise<void> {
+  try {
+    const r = await openLocalPath(path)
+    if (r === null) toast(t('chat.path_app_only'), { level: 'info', description: path })
+    else if (r === 'revealed') toast(t('chat.path_revealed'), { level: 'info', description: path })
+  } catch (e) {
+    toast(e instanceof CallError && e.code === 'not_found' ? t('chat.path_missing', { path }) : errorText(e), { level: 'error' })
+  }
 }
