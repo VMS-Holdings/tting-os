@@ -29,14 +29,19 @@ fn macos_localizations() {
         .collect();
 
     let bundle: Value = read_json(&manifest.join("tauri.bundle.conf.json"));
+    println!(
+        "cargo:rerun-if-changed={}",
+        manifest.join("tauri.conf.json").display()
+    );
+    // Finder · Dock 이름은 묶음 파일 이름(`ttingOS.app`)과 같게 둔다. 화면 문구의 앱 이름(`common.app.name`)과는 따로다
+    let conf: Value = read_json(&manifest.join("tauri.conf.json"));
+    let name = conf["productName"].as_str().expect("productName");
     let files = &bundle["bundle"]["macOS"]["files"];
     let mut plist = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleDevelopmentRegion</key>\n  <string>en</string>\n  <key>CFBundleLocalizations</key>\n  <array>\n",
     );
     for lang in &langs {
         plist.push_str(&format!("    <string>{lang}</string>\n"));
-        let common: Value = read_json(&locales.join(lang).join("common.json"));
-        let name = common["app.name"].as_str().expect("common.app.name");
         let strings = format!(
             "CFBundleDisplayName = \"{n}\";\nCFBundleName = \"{n}\";\n",
             n = escape(name)

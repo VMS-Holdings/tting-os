@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "tting-os",
+  "productName": "ttingOS",
   "version": "0.1.0",
   "identifier": "ai.tting.os",
   "build": {

@@ -155,6 +155,15 @@ fn autostart_set(app: AppHandle, on: bool) -> Result<(), String> {
     r.map_err(|e| e.to_string())
 }
 
+/// 켜 두었으면 지금 앱의 이름과 위치로 다시 건다. 앱 이름(`ttingOS.app`)이 바뀌거나 앱을 옮겨도 따라간다.
+fn sync_autostart(app: &AppHandle) {
+    let paths = tting_os_config::Paths::from_env();
+    let on = tting_os_config::load(&paths).is_ok_and(|c| c.autostart == Some(true));
+    if on && let Err(e) = app.autolaunch().enable() {
+        tracing::warn!(error = %e, "login item not refreshed");
+    }
+}
+
 /// 화면 언어를 바꿨다 (재시작 없이 트레이 · 알림 · 요청 헤더를 바꾼다).
 #[tauri::command]
 fn set_language(app: AppHandle, language: String) {
@@ -333,6 +342,7 @@ pub fn run() {
             // 옛 폴더 지우기는 수백 MB 일 수 있어 창을 막지 않게 따로 돈다.
             let h = handle.clone();
             std::thread::spawn(move || legacy::run(&h));
+            sync_autostart(&handle);
             events::open_on_click(&handle);
             quick::sync(&handle);
             events::spawn(handle.clone());

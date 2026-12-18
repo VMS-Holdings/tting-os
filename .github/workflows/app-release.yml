@@ -124,12 +124,12 @@ jobs:
           ver="$TTING_OS_VERSION"
           find "$b" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.sig' \) -exec cp {} "$out/" \;
           # macOS 업데이터 묶음은 아키텍처마다 이름이 같아 바꾼다
-          if [ -f "$b/macos/tting-os.app.tar.gz" ]; then
+          if [ -f "$b/macos/ttingOS.app.tar.gz" ]; then
             arch=x64; [[ "${{ matrix.target }}" == aarch64* ]] && arch=aarch64
-            cp "$b/macos/tting-os.app.tar.gz" "$out/tting-os_${ver}_${arch}.app.tar.gz"
-            cp "$b/macos/tting-os.app.tar.gz.sig" "$out/tting-os_${ver}_${arch}.app.tar.gz.sig"
+            cp "$b/macos/ttingOS.app.tar.gz" "$out/ttingOS_${ver}_${arch}.app.tar.gz"
+            cp "$b/macos/ttingOS.app.tar.gz.sig" "$out/ttingOS_${ver}_${arch}.app.tar.gz.sig"
           fi
-          rm -f "$out/tting-os.app.tar.gz.sig"
+          rm -f "$out/ttingOS.app.tar.gz.sig"
           ls "$out"
           if [ "${{ github.event_name }}" = pull_request ]; then ls "$out"; exit 0; fi
           ls "$out"/*.sig >/dev/null 2>&1 || { echo "업데이터 서명(.sig)이 없습니다" >&2; exit 1; }
