@@ -15,6 +15,7 @@ import { SettingsScreen } from '../screens/settings/SettingsScreen'
 import { SettingsProvider, useSettings } from '../screens/settings/useSettings'
 import { handleShellActions, runInPlace, shellAction } from './actions'
 import { useLatest, useServerEvent } from './data'
+import { useDoctorFailures } from './use-doctor'
 import { startNewTask } from './float'
 import { FloatInput } from './FloatInput'
 import { Heading } from './Heading'
@@ -75,8 +76,6 @@ type FrameScreen = Exclude<Route['screen'], 'settings'>
 /** 합치기를 스스로 받는 화면: 할 일 화면과 Explorer 폴더 화면(보관함 빼고). 새 할 일은 어느 화면에서나 셸의 떠 있는 입력이 받는다 */
 const ownsMerge = (r: Route): boolean => r.screen === 'tasks' || (r.screen === 'explorer' && locOf(r).view !== 'archive')
 
-const DOCTOR_RETRY_MS = 10_000
-
 function Shell() {
   const t = useT()
   const route = useRoute()
@@ -86,10 +85,7 @@ function Shell() {
   const [workspaceOpen, setWorkspaceOpen] = React.useState(false)
   const memoCount = useLatest('app.memos', {}, { scopes: ['memos', 'tasks'] }).data?.inbox.length ?? 0
   const mailCount = useLatest('mail.list', {}, { scopes: ['outputs'] }).data?.waiting ?? 0
-  // 셸이 서버보다 먼저 뜨면 첫 검사가 기억 서버를 놓친다. 실패가 남아 있는 동안 다시 본다
-  const [doctorRetry, setDoctorRetry] = React.useState(false)
-  const failed = useLatest('doctor.run', {}, { pollMs: doctorRetry ? DOCTOR_RETRY_MS : undefined }).data?.checks.filter((c) => !c.ok) ?? []
-  React.useEffect(() => setDoctorRetry(failed.length > 0), [failed.length])
+  const failed = useDoctorFailures()
   const { data: settings } = useSettings()
   const [wd, setWd] = React.useState<WatchdogState>('healthy')
   const [lastScreen, setLastScreen] = React.useState<Route>({ screen: 'today' })
