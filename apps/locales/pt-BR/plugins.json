@@ -24,6 +24,7 @@
   "enabled": "Ativar",
   "install": "Instalar",
   "install_plus": "+ Instalar plugin",
+  "installing": "Instalando…",
   "unavailable": "Indisponível para este computador",
   "needs_app": "Requer o app {version} ou posterior",
   "update_to": "Atualizar para {version}",

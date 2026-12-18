@@ -24,6 +24,7 @@
   "enabled": "Turn on",
   "install": "Install",
   "install_plus": "+ Install plugin",
+  "installing": "Installing…",
   "unavailable": "Not for this computer",
   "needs_app": "Needs app {version}+",
   "update_to": "Update to {version}",

@@ -43,6 +43,12 @@ export function mergeEntries(list: PluginItem[], catalog: PluginCatalog | undefi
   return [...out.values()]
 }
 
+/** 설치 단추의 상태. 그 플러그인의 설치 요청에 답이 오기까지는 진행 중(installing), 이 컴퓨터에 깔 수 없으면 unavailable */
+export function installState(entry: Entry, busy: string | null): 'ready' | 'installing' | 'unavailable' {
+  if (!entry.catalog?.available) return 'unavailable'
+  return busy === entry.id ? 'installing' : 'ready'
+}
+
 /** 플러그인 화면의 검색 칸과 ⌘K 가 같은 글로 찾는다 */
 export const matchEntry = (e: Entry, q: string): boolean => `${e.name} ${e.description} ${e.id}`.toLowerCase().includes(q.trim().toLowerCase())
 
