@@ -114,3 +114,13 @@ test('there is no update button while the app is up to date', async ({ page }) =
   await expect(page.getByTestId('notices')).toBeVisible()
   await expect(page.getByTestId('update')).toHaveCount(0)
 })
+
+test('a failed check is reported under the heading only after it fails again', async ({ page }) => {
+  await page.goto(`${APP}/?doctor=fail#/today`)
+  const strip = page.getByText('1 check failed — Slack auth')
+  await expect(page.getByTestId('notices')).toBeVisible()
+  await expect(strip).toHaveCount(0)
+  await expect(strip).toBeVisible()
+  await page.getByRole('button', { name: 'Details' }).click()
+  await expect(page).toHaveURL(/#\/settings\?tab=diagnostics/)
+})
