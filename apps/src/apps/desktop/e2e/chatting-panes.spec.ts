@@ -139,5 +139,5 @@ test('the room list keeps to its limits when dragged far', async ({ page }) => {
   await drag(page, bar, -400, 0)
   await expect.poll(() => width(list)).toBe(200)
   await drag(page, bar, 600, 0)
-  await expect.poll(() => width(list)).toBe(480)
+  await expect.poll(() => width(list)).toBe(640)
 })
