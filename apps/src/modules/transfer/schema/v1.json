@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/VMS-Holdings/tting-os/blob/main/apps/src/modules/transfer/schema/v1.json",
-  "title": "tting-os data, version 1",
-  "description": "One JSON object per line. `record` names the kind of object.",
+  "title": "tting-os data records",
+  "description": "One JSON object per line in records/<YYYY-MM-DD>/<record>.jsonl (format version 2; see README.md). `record` names the kind of object.",
   "oneOf": [
     {
       "$ref": "#/$defs/task"
@@ -941,6 +941,16 @@
         "text": {
           "type": "string",
           "description": "Whole file."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the file was made. tting-os writes it on export to pick the day folder; it is not kept on import."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the file last changed. Written on export; not kept on import."
         }
       },
       "examples": [

@@ -57,7 +57,7 @@ pub fn page(c: &Connection, after: Option<&str>, budget: usize) -> AppResult<Pag
     }
 }
 
-/// `after` 뒤 메시지를 `room` 만큼. 남은 것이 있으면 마지막 순번도.
+/// `after` 뒤 메시지를 `room` 만큼, 첫 메시지와 같은 날 것만. 남은 것이 있으면 마지막 순번도.
 fn messages(
     c: &Connection,
     id: &str,
@@ -67,15 +67,19 @@ fn messages(
     let mut used = 0;
     let mut out = Vec::new();
     let mut last = after;
+    let mut first = None;
     loop {
         let rows = store::messages_after(c, id, last, MESSAGES)?;
         if rows.is_empty() {
             return Ok((out, None));
         }
         for m in rows {
-            if used >= room && !out.is_empty() {
+            let day = kst_date(m.at);
+            let next_day = first.is_some_and(|d| d != day);
+            if !out.is_empty() && (used >= room || next_day) {
                 return Ok((out, Some(last)));
             }
+            first.get_or_insert(day);
             last = m.seq;
             let v =
                 json!({"seq": m.seq, "role": m.role, "text": m.text, "at": m.at, "meta": m.meta});

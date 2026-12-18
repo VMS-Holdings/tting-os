@@ -1,5 +1,5 @@
 // 설정 메뉴 목록. 설정 메뉴 · 설정 화면 · ⌘K 바로 가기가 같이 쓴다. 플러그인 · 마켓플레이스 · 배치는 그 화면으로 옮겼다 (옛 주소는 shell/nav.ts 가 잇는다).
-import { Activity, Bell, Boxes, Briefcase, Cable, Cpu, FlaskConical, type LucideIcon, Palette, SlidersHorizontal, Stethoscope, Terminal, UserRound, WandSparkles, Wrench } from 'lucide-react'
+import { Activity, ArrowDownUp, Bell, Boxes, Briefcase, Cable, Cpu, FlaskConical, type LucideIcon, Palette, SlidersHorizontal, Stethoscope, Terminal, UserRound, WandSparkles, Wrench } from 'lucide-react'
 import type { MsgKey } from '../../i18n'
 
 export const MENU_GROUPS = ['personal', 'work', 'lab', 'connect', 'system'] as const
@@ -44,6 +44,7 @@ export const MENUS = [
     desc: 'settings.menu_desc.connections',
     keys: ['settings.connections.services', 'settings.task_mcp.title', 'settings.connections.cli', 'settings.connections.custom', 'settings.connections.mail', 'settings.connections.calendar'],
   },
+  { id: 'data', group: 'system', icon: ArrowDownUp, desc: 'settings.menu_desc.data', keys: ['settings.data.export_title', 'settings.data.import_title', 'settings.data.ai_title'] },
   { id: 'tools', group: 'system', icon: Terminal, desc: 'settings.menu_desc.tools', keys: ['tools.run_title', 'tools.connect_title'] },
   { id: 'diagnostics', group: 'system', icon: Stethoscope, desc: 'settings.menu_desc.diagnostics', keys: ['settings.doctor'] },
   {

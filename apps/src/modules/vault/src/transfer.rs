@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::json;
 use tting_os_base::{AppError, AppResult};
 use tting_os_runtime::Ctx;
@@ -36,14 +37,38 @@ pub fn page(ctx: &Ctx, after: Option<&str>, budget: usize) -> AppResult<Page> {
         if after.is_some_and(|a| (vault.as_str(), path.as_str()) <= a) {
             continue;
         }
-        let text = std::fs::read_to_string(ctx.paths.vault_dir(&vault).join(&path))
-            .map_err(AppError::internal)?;
+        let file = ctx.paths.vault_dir(&vault).join(&path);
+        let text = std::fs::read_to_string(&file).map_err(AppError::internal)?;
+        let (created, updated) = times(&file, &text);
         let next = format!("{vault}/{path}");
-        if !out.push(json!({"vault": vault, "path": path, "text": text})) {
+        let doc = json!({"vault": vault, "path": path, "text": text, "created_at": created, "updated_at": updated});
+        if !out.push(doc) {
             return Ok(out.finish(Some(next)));
         }
     }
     Ok(out.finish(None))
+}
+
+/// 머리말에 적힌 만든 때, 없으면 파일이 생긴 때. 가져온 문서도 머리말의 날짜를 지닌다.
+const MADE_KEYS: [&str; 5] = ["created", "created_at", "time", "generated_at", "date"];
+
+fn times(file: &Path, text: &str) -> (Option<DateTime<Utc>>, Option<DateTime<Utc>>) {
+    let meta = std::fs::metadata(file).ok();
+    let at = |t: std::io::Result<std::time::SystemTime>| t.ok().map(DateTime::<Utc>::from);
+    let updated = meta.as_ref().and_then(|m| at(m.modified()));
+    let (front, _) = fm::split(text);
+    let written = front.map().and_then(|m| {
+        MADE_KEYS.iter().find_map(|k| {
+            let v = fm::get_str(m, k)?;
+            let from_day = |d: NaiveDate| tting_os_base::time::day_range(d).0;
+            DateTime::parse_from_rfc3339(&v)
+                .map(|t| t.to_utc())
+                .ok()
+                .or_else(|| v.parse().ok().map(from_day))
+        })
+    });
+    let made = written.or_else(|| meta.as_ref().and_then(|m| at(m.created())));
+    (made.or(updated), updated)
 }
 
 /// 묶음의 문서를 쓰고, 바뀐 vault 의 목차를 다시 만든다. 덮어쓰는 문서의 앞 내용은 `backup` 폴더에 남긴다.

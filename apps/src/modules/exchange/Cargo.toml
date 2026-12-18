@@ -19,6 +19,7 @@ tting-os-knowledge.workspace = true
 tting-os-vault.workspace = true
 tting-os-note.workspace = true
 serde.workspace = true
+dirs.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tracing.workspace = true
