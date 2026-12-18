@@ -1,11 +1,15 @@
 // 마크다운 입력칸 (TipTap): `# ` 제목 · `- ` 목록 · `**굵게**` 가 쓰는 자리에서 바로 서식으로 보이고, 값은 마크다운 글이다.
-import { Extension } from '@tiptap/core'
+import { type AnyExtension, Extension } from '@tiptap/core'
+import Image from '@tiptap/extension-image'
+import { TaskItem, TaskList } from '@tiptap/extension-list'
+import { TableKit } from '@tiptap/extension-table'
 import { Placeholder } from '@tiptap/extensions'
 import { Markdown } from '@tiptap/markdown'
 import { Slice } from '@tiptap/pm/model'
 import { Plugin } from '@tiptap/pm/state'
-import { EditorContent, useEditor } from '@tiptap/react'
+import { EditorContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
+import { Image as ImageIcon } from 'lucide-react'
 import { Marked, type marked } from 'marked'
 import * as React from 'react'
 import { cn } from '../lib/cn'
@@ -13,7 +17,38 @@ import { cn } from '../lib/cn'
 export interface RichInputHandle {
   focus: () => void
   blur: () => void
+  /** 커서 자리에 (초점이 없으면 맨 끝에) 마크다운을 넣는다 */
+  insert: (markdown: string) => void
+  /** 고른 부분의 마크다운 */
+  selected: () => string
 }
+
+export type ImageRender = (src: string, alt: string) => React.ReactNode
+const ImageRenderer = React.createContext<ImageRender | null>(null)
+
+function ImageView({ node, selected }: ReactNodeViewProps) {
+  const render = React.useContext(ImageRenderer)
+  const src = String(node.attrs.src ?? '')
+  const alt = String(node.attrs.alt ?? '')
+  return (
+    <NodeViewWrapper data-drag-handle className={cn('w-fit max-w-full rounded-lg', selected && 'ring-2 ring-accent')}>
+      {render ? (
+        render(src, alt)
+      ) : (
+        <span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-hover px-2 py-1 text-meta text-ink2">
+          <ImageIcon className="size-3.5 shrink-0" />
+          <span className="truncate">{alt || src}</span>
+        </span>
+      )}
+    </NodeViewWrapper>
+  )
+}
+
+const ImageWithView = Image.extend({
+  addNodeView() {
+    return ReactNodeViewRenderer(ImageView)
+  },
+})
 
 interface Handlers {
   onEnter?: (mod: boolean) => void
@@ -95,24 +130,33 @@ const ComposerKeys = Extension.create<{ handlers: () => Handlers }>({
   },
 })
 
-export const markdownExtensions = () => [
+export const markdownExtensions = (image: AnyExtension = Image) => [
   StarterKit.configure({ underline: false, link: { openOnClick: false, autolink: false, linkOnPaste: false } }),
+  image,
+  TaskList,
+  TaskItem.configure({ nested: true, a11y: { checkboxLabel: (node) => node.textContent || '…' } }),
+  TableKit.configure({ table: { resizable: false } }),
   LiteralMarkdown.configure({ marked: literalMarked() as unknown as typeof marked }),
 ]
 
-const markdownOf = (md: string) => md.replace(/\s+$/, '')
+export const markdownOf = (md: string) => md.replace(/^\n+/, '').replace(/\s+$/, '')
 
 const LOOK = [
   'block outline-none whitespace-pre-wrap [overflow-wrap:anywhere]',
   '[&_.is-editor-empty:first-child]:before:pointer-events-none [&_.is-editor-empty:first-child]:before:float-left [&_.is-editor-empty:first-child]:before:h-0 [&_.is-editor-empty:first-child]:before:text-ink2 [&_.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]',
-  '[&>*+*]:mt-1 [&>p+p]:mt-0',
-  '[&_h1]:text-title [&_h1]:font-semibold [&_h2]:text-heading [&_h2]:font-semibold [&_h3]:text-body [&_h3]:font-semibold [&_h4]:font-semibold [&_h5]:font-semibold [&_h6]:font-semibold',
+  '[&>*+*]:mt-1 [&>p+p]:mt-0 [&>*+h1]:mt-4 [&>*+h2]:mt-3 [&>*+h3]:mt-2',
+  '[&_h1]:text-[1.5em] [&_h1]:leading-[1.3] [&_h2]:text-[1.25em] [&_h2]:leading-[1.35] [&_h3]:text-[1.1em] [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_h4]:font-semibold [&_h5]:font-semibold [&_h6]:font-semibold',
   '[&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:marker:text-ink2',
   '[&_strong]:font-semibold [&_a]:underline [&_a]:decoration-accent [&_a]:underline-offset-4',
   '[&_blockquote]:border-l-2 [&_blockquote]:border-accent [&_blockquote]:pl-3 [&_blockquote]:text-ink2',
   '[&_code]:rounded-[4px] [&_code]:bg-hover [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em]',
   '[&_pre]:rounded-md [&_pre]:border [&_pre]:border-line [&_pre]:bg-hover [&_pre]:px-3 [&_pre]:py-2 [&_pre]:font-mono [&_pre]:text-meta [&_pre_code]:bg-transparent [&_pre_code]:p-0',
   '[&_hr]:my-2 [&_hr]:border-line',
+  '[&_ul[data-type=taskList]]:list-none [&_ul[data-type=taskList]]:pl-0.5 [&_ul[data-type=taskList]>li]:flex [&_ul[data-type=taskList]>li]:items-start [&_ul[data-type=taskList]>li]:gap-2',
+  '[&_ul[data-type=taskList]>li>label]:relative [&_ul[data-type=taskList]>li>label]:mt-[0.15em] [&_ul[data-type=taskList]>li>label>input]:size-3.5 [&_ul[data-type=taskList]>li>label>input]:accent-accent [&_ul[data-type=taskList]>li>div]:min-w-0 [&_ul[data-type=taskList]>li>div]:flex-1',
+  '[&_li[data-checked=true]>div]:text-ink2 [&_li[data-checked=true]>div]:line-through',
+  '[&_.tableWrapper]:my-2 [&_.tableWrapper]:overflow-x-auto [&_table]:w-full [&_table]:border-collapse [&_.selectedCell]:bg-accent-soft',
+  '[&_th]:border-b [&_th]:border-line [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-semibold [&_th]:text-ink2 [&_td]:border-b [&_td]:border-line [&_td]:px-2 [&_td]:py-1.5 [&_td]:align-top',
 ].join(' ')
 
 /** Shift+Enter 는 줄바꿈 (목록 안에서는 다음 항목). 한글 조합 중의 Enter 는 ProseMirror 가 걸러 준다 */
@@ -126,6 +170,7 @@ export function RichInput({
   placeholder,
   label,
   disabled,
+  renderImage,
   className,
   ref,
   ...p
@@ -142,6 +187,8 @@ export function RichInput({
   label?: string
   className?: string
   disabled?: boolean
+  /** 본문 속 그림. 없으면 이름만 보인다 (먼 주소를 불러오지 않는다) */
+  renderImage?: ImageRender
   ref?: React.Ref<RichInputHandle>
 }) {
   const handlers = React.useRef<Handlers>({ onEnter, enterBreaks, onEscape, onPaste })
@@ -162,7 +209,7 @@ export function RichInput({
     contentType: 'markdown',
     editable: !disabled,
     extensions: [
-      ...markdownExtensions(),
+      ...markdownExtensions(ImageWithView),
       Placeholder.configure({ placeholder: () => hint.current }),
       ComposerKeys.configure({ handlers: () => handlers.current }),
     ],
@@ -199,11 +246,25 @@ export function RichInput({
     () => ({
       focus: () => void editor.commands.focus(editor.isFocused ? null : 'end'),
       blur: () => void editor.commands.blur(),
+      insert: (md) => {
+        const { doc, selection } = editor.state
+        const tail = doc.lastChild
+        const end = tail?.type.name === 'paragraph' && !tail.content.size ? { from: doc.content.size - tail.nodeSize, to: doc.content.size } : doc.content.size
+        editor.chain().insertContentAt(editor.isFocused ? selection.to : end, md, { contentType: 'markdown' }).run()
+      },
+      selected: () => {
+        const { selection } = editor.state
+        return selection.empty ? '' : editor.markdown!.serialize({ type: 'doc', content: selection.content().content.toJSON() })
+      },
     }),
     [editor],
   )
 
-  return <EditorContent editor={editor} {...p} />
+  return (
+    <ImageRenderer.Provider value={renderImage ?? null}>
+      <EditorContent editor={editor} {...p} />
+    </ImageRenderer.Provider>
+  )
 }
 
 /** 폼 안의 마크다운 글 칸 (`Textarea` 자리). Enter 는 줄바꿈, ⌘Enter 는 `onSubmit` */

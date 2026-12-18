@@ -1,5 +1,5 @@
 // 페이지 하나: 큰 제목 + 마크다운 쓰기 / 미리보기, 그림 붙여넣기 · 끌어 놓기, 자동 저장, 「할 일로」와 이 페이지에서 만든 할 일
-import { Banner, Button, EmptyState, ErrorLine, IconButton, Markdown, PaneHead, Popover, PopoverContent, PopoverTrigger, ScrollArea, Segmented, SkeletonList, toast } from '@tting-os/ui'
+import { Banner, Button, EmptyState, ErrorLine, IconButton, Markdown, PaneHead, Popover, PopoverContent, PopoverTrigger, RichInput, type RichInputHandle, ScrollArea, Segmented, SkeletonList, toast } from '@tting-os/ui'
 import { ChevronRight, History, ImagePlus, ListChecks, ListPlus } from 'lucide-react'
 import * as React from 'react'
 import { call, CallError, errorText, openUrl } from '../../api'
@@ -13,7 +13,6 @@ import { taskLines } from './to-task'
 import { insertAt } from './tree'
 
 const SAVE_AFTER_MS = 700
-const IMAGE_REF = /!\[[^\]]*\]\(([^)\s]+)\)/g
 
 export interface EditorHandle {
   flush: () => Promise<void>
@@ -82,7 +81,7 @@ export function PageEditor({
   latest.current = { title, body }
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const saving = React.useRef<Promise<void> | null>(null)
-  const area = React.useRef<HTMLTextAreaElement>(null)
+  const area = React.useRef<RichInputHandle>(null)
 
   React.useEffect(() => {
     const p = page.data
@@ -152,14 +151,6 @@ export function PageEditor({
     timer.current = setTimeout(() => void save(), SAVE_AFTER_MS)
   }
 
-  // 글이 길어지면 입력칸도 같이 길어진다 (바깥 칸이 스크롤)
-  React.useLayoutEffect(() => {
-    const el = area.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight}px`
-  }, [body, mode])
-
   const addImages = async (files: File[]) => {
     const images = files.filter((f) => f.type.startsWith('image/'))
     if (!images.length) return
@@ -171,33 +162,29 @@ export function PageEditor({
       const r = data ? await act('note.add_image', { path: to, mime: f.type, data }) : undefined
       setUploading((n) => n - 1)
       if (!r) continue
-      const el = area.current
       const alt = f.name.replace(/\.[^.]+$/, '').replace(/[[\]]/g, '')
-      const caret = mode === 'write' && el && document.activeElement === el ? el.selectionStart : null
-      const next = insertAt(latest.current.body, caret, `![${alt}](${r.src})`)
-      changed('body', next.text)
-      requestAnimationFrame(() => el?.setSelectionRange(next.cursor, next.cursor))
+      const md = `![${alt}](${r.src})`
+      if (mode === 'write' && area.current) area.current.insert(md)
+      else changed('body', insertAt(latest.current.body, null, md).text)
     }
   }
 
-  const onFiles = (e: React.ClipboardEvent | React.DragEvent, files: FileList | undefined) => {
+  const takeImages = (files: FileList | undefined) => {
     const list = Array.from(files ?? [])
-    if (!list.some((f) => f.type.startsWith('image/'))) return
-    e.preventDefault()
+    if (!list.some((f) => f.type.startsWith('image/'))) return false
     void addImages(list)
+    return true
   }
 
   // 단추를 누르기 직전에 고른 글을 읽는다 (쓰기는 입력칸의 선택, 미리보기는 화면의 선택)
   const openToTask = async () => {
-    const el = area.current
-    const picked = mode === 'write' && el ? el.value.slice(el.selectionStart, el.selectionEnd) : (window.getSelection()?.toString() ?? '')
+    const picked = mode === 'write' && area.current ? area.current.selected() : (window.getSelection()?.toString() ?? '')
     await save()
     const sel = picked.trim() ? picked : null
     setToTask({ lines: taskLines(latest.current.body, sel), picked: !!sel })
   }
 
   const pick = React.useRef<HTMLInputElement>(null)
-  const images = React.useMemo(() => [...body.matchAll(IMAGE_REF)].map((m) => m[1]!).filter((s) => !/^https?:/i.test(s)), [body])
 
   if (page.error && !page.data)
     return (
@@ -214,7 +201,7 @@ export function PageEditor({
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) e.preventDefault()
       }}
-      onDrop={(e) => onFiles(e, e.dataTransfer.files)}
+      onDrop={(e) => takeImages(e.dataTransfer.files) && e.preventDefault()}
     >
       <PaneHead
         leading={
@@ -331,31 +318,22 @@ export function PageEditor({
                 className="w-full bg-transparent text-title font-semibold tracking-tight text-ink outline-none placeholder:text-ink2"
               />
               {mode === 'write' ? (
-                <>
-                  <textarea
-                    ref={area}
-                    value={body}
-                    onChange={(e) => changed('body', e.target.value)}
-                    onBlur={() => void save()}
-                    onPaste={(e) => onFiles(e, e.clipboardData.files)}
-                    onKeyDown={(e) => {
-                      if ((e.metaKey || e.ctrlKey) && e.key === 's') {
-                        e.preventDefault()
-                        void save()
-                      }
-                    }}
-                    placeholder={t('note.body_placeholder')}
-                    aria-label={t('note.body_placeholder')}
-                    className="min-h-scroll w-full resize-none overflow-hidden bg-transparent text-body leading-relaxed text-ink outline-none placeholder:text-ink2"
-                  />
-                  {images.length ? (
-                    <div className="flex flex-wrap gap-2 border-t border-line pt-3">
-                      {images.map((src) => (
-                        <NoteImage key={src} path={path ?? ''} src={src} alt={src} thumb />
-                      ))}
-                    </div>
-                  ) : null}
-                </>
+                <RichInput
+                  ref={area}
+                  value={body}
+                  onChange={(v) => changed('body', v)}
+                  onBlur={() => void save()}
+                  onPaste={(data) => takeImages(data.files)}
+                  onKeyDown={(e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+                      e.preventDefault()
+                      void save()
+                    }
+                  }}
+                  placeholder={t('note.body_placeholder')}
+                  renderImage={(src, alt) => <NoteImage path={path ?? ''} src={src} alt={alt} />}
+                  className="min-h-scroll w-full text-body leading-relaxed text-ink"
+                />
               ) : (
                 <Markdown
                   className="min-h-scroll"
@@ -409,7 +387,7 @@ function PageActivity({ path }: { path: string }) {
   )
 }
 
-function NoteImage({ path, src, alt, thumb }: { path: string; src: string; alt: string; thumb?: boolean }) {
+function NoteImage({ path, src, alt }: { path: string; src: string; alt: string }) {
   const t = useT()
   const remote = /^https?:/i.test(src)
   const img = useLatest('note.image', { path, src }, { skip: remote })
@@ -427,10 +405,6 @@ function NoteImage({ path, src, alt, thumb }: { path: string; src: string; alt: 
       </a>
     )
   if (img.error) return <div className="text-meta text-danger">{t('note.image_missing', { src })}</div>
-  if (!img.data) return <div className={thumb ? 'size-20 animate-pulse rounded-md bg-hover' : 'h-24 animate-pulse rounded-lg bg-hover'} />
-  return thumb ? (
-    <img src={img.data.url} alt={alt} className="h-20 max-w-40 rounded-md border border-line bg-panel object-contain" />
-  ) : (
-    <img src={img.data.url} alt={alt} className="my-2 max-w-full rounded-lg border border-line" />
-  )
+  if (!img.data) return <div className="h-24 w-48 max-w-full animate-pulse rounded-lg bg-hover" />
+  return <img src={img.data.url} alt={alt} className="my-2 max-w-full rounded-lg border border-line" />
 }

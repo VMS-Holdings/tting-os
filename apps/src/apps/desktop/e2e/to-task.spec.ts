@@ -69,11 +69,9 @@ test('a note page: unchecked lines become one task each, and the page lists them
 test('a note page: selected lines can go into one task, and a page with no checklist becomes one task', async ({ page }) => {
   await page.goto(`${APP}/#/note?key=roadmap%2Fpricing-ideas`)
   const area = note(page).getByRole('textbox', { name: /Write in Markdown/ })
-  await expect(area).toHaveValue(/Annual plan/)
-  await area.evaluate((el: HTMLTextAreaElement) => {
-    el.focus()
-    el.setSelectionRange(0, el.value.length)
-  })
+  await expect(area).toContainText('Annual plan')
+  await area.click()
+  await area.press('Meta+a')
   await note(page).getByTestId('note-to-task-open').click()
   const dialog = note(page).getByTestId('note-to-task')
   await dialog.getByRole('radio', { name: 'As one task' }).click()
@@ -85,7 +83,7 @@ test('a note page: selected lines can go into one task, and a page with no check
   await expect(page.getByRole('tabpanel')).toContainText('Team seats from 3')
 
   await page.goto(`${APP}/#/note?key=reading-list`)
-  await expect(note(page).getByRole('textbox', { name: /Write in Markdown/ })).toHaveValue(/Shape Up/)
+  await expect(note(page).getByRole('textbox', { name: /Write in Markdown/ })).toContainText('Shape Up')
   await note(page).getByTestId('note-to-task-open').click()
   await expect(dialog.getByRole('radiogroup')).toHaveCount(0)
   await expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue('Reading list')

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { Editor } from '@tiptap/core'
 import { afterEach, describe, expect, it } from 'vitest'
-import { markdownExtensions } from '../src/components/rich-input'
+import { markdownExtensions, markdownOf } from '../src/components/rich-input'
 
 const made: Editor[] = []
 const editor = (content = '') => {
@@ -9,7 +9,7 @@ const editor = (content = '') => {
   made.push(e)
   return e
 }
-const out = (e: Editor) => e.getMarkdown().replace(/\s+$/, '')
+const out = (e: Editor) => markdownOf(e.getMarkdown())
 afterEach(() => made.splice(0).forEach((e) => e.destroy()))
 
 describe('마크다운 입력칸', () => {
@@ -27,6 +27,18 @@ describe('마크다운 입력칸', () => {
     const e = editor(md)
     expect(e.getJSON().content?.map((n) => n.type)).toEqual(['heading', 'heading', 'bulletList', 'orderedList', 'paragraph', 'blockquote', 'codeBlock'])
     expect(out(e)).toBe(md)
+  })
+  it('노트의 체크 목록 · 그림 · 표 · 겹친 목록 · 페이지 링크가 빠지지 않는다', () => {
+    const md = [
+      '**To do**\n\n- [ ] Send the Q1 quote\n- [x] Book the room\n  - [ ] child',
+      '## Signups\n\n![Signups per month](img-signups.png)\n\n> from the dashboard',
+      'text ![inline](a.png) more',
+      '- a\n  - nested\n    - deeper\n- b',
+      '- [Q1 plan](./q1-plan/page.md)',
+    ]
+    for (const m of md) expect(out(editor(m))).toBe(m)
+    const table = out(editor('| Region | Rate |\n| --- | --- |\n| KR | 3% |'))
+    expect(table.split('\n').map((l) => l.replace(/ +/g, ' '))).toEqual(['| Region | Rate |', '| ------ | ---- |', '| KR | 3% |'])
   })
   it('한 문단 안의 줄바꿈은 줄바꿈으로 남는다 (예전에 쓴 글)', () => {
     expect(out(editor('첫 줄\n둘째 줄'))).toBe('첫 줄\n둘째 줄')
