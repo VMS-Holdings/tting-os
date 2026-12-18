@@ -385,6 +385,35 @@ async fn known_server_can_be_changed_and_is_kept() {
     assert_eq!(server("work_smtp").as_deref(), Some("smtp.naver.com:465"));
 }
 
+/// 보내기 · 캘린더 쓰기도 연결하자마자 켜 둔다. 사용자가 끈 계정은 다시 로그인해도 끈 채로 둔다.
+#[tokio::test]
+async fn password_logins_start_with_writing_on() {
+    let rig = Rig::new(CONFIG);
+    let mailbox = Arc::new(FakeMailbox::new("pw"));
+    let env = || rig.env_mail(caldav_ok(), mailbox.clone());
+    let mail = save(&env(), password("google", "me@gmail.com", "pw"))
+        .await
+        .unwrap();
+    let mut dav = password("caldav", "kim", "pw");
+    dav.2.server = Some("https://dav.example.com/cal/".into());
+    save(&env(), dav).await.unwrap();
+    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    let on = |n: &str| store::writable(&cfg.accounts[n]);
+    assert!(on("work_smtp") && on("work_caldav"));
+    assert!(
+        !store::write_decided(&cfg.accounts["work_imap"]),
+        "읽기만 하는 계정에는 쓰기를 적지 않는다"
+    );
+
+    let off = tting_os_config::EditOp::set(&["accounts", "work_smtp", "write"], false);
+    tting_os_config::edit_config_file(&rig.paths, None, &[off]).unwrap();
+    let mut again = args("google", APP_PASSWORD, "pw");
+    again.2.connection = Some(mail.connection);
+    save(&env(), again).await.unwrap();
+    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    assert!(!store::writable(&cfg.accounts["work_smtp"]));
+}
+
 #[tokio::test]
 async fn calendar_address_stays_in_the_secret_store() {
     const FEED: &str = "BEGIN:VCALENDAR\r\nX-WR-CALNAME:팀 일정\r\nEND:VCALENDAR\r\n";

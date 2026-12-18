@@ -163,7 +163,7 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
         .clone()
         .or_else(|| store::existing_connection(&env.cfg, p.id, setup.id, None, &identity.id))
         .unwrap_or_else(|| store::new_connection_key(&env.cfg, p.id, &identity));
-    let (ops, accounts) = store::save_ops(
+    let (mut ops, accounts) = store::save_ops(
         &env.cfg,
         &key,
         &Save {
@@ -197,6 +197,9 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
                 .collect(),
         },
     );
+    for (r, n) in endpoints.iter().zip(&accounts) {
+        ops.extend(store::write_on(&env.cfg, n, r.endpoint.caps));
+    }
     let sources: Vec<&'static str> = endpoints.iter().filter_map(|r| r.endpoint.source).collect();
     env.secrets
         .set(&Owner::connection(&key).key(kind)?, secret)

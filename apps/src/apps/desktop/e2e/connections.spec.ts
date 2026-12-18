@@ -83,7 +83,9 @@ test('mail fills in the servers from the address', async ({ page }) => {
   await dialog.getByLabel('Password').fill('not-a-real-password')
   await dialog.getByRole('button', { name: 'Check & save' }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(page.locator('[data-connection]', { hasText: 'iCloud Mail' })).toContainText('imap.mail.me.com:993')
+  const icloud = page.locator('[data-connection]', { hasText: 'iCloud Mail' })
+  await expect(icloud).toContainText('imap.mail.me.com:993')
+  await expect(icloud.getByRole('switch', { name: 'Send mail' })).toBeChecked()
 })
 
 test('changing a mail password keeps the address and servers', async ({ page }) => {

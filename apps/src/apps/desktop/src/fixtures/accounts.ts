@@ -212,8 +212,7 @@ export default {
       const c = connection(id, s.auth, name ? freeName(name) : unused(tKey(s.name_key)), identity, { username: username ?? null, note: note || null })
       c.key = `${c.key}_${STATE.connections.length}`
       c.setup = s.id
-      // MCP 로그인은 읽기 · 쓰기 권한을 함께 받아 쓰기가 켜진 채로 시작한다
-      c.accounts = accounts(s, server).map((a) => ({ ...a, name: `${a.name}_${STATE.connections.length}`, write: browser && a.caps.some((x) => WRITES.includes(x)) }))
+      c.accounts = accounts(s, server).map((a) => ({ ...a, name: `${a.name}_${STATE.connections.length}`, write: a.caps.some((x) => WRITES.includes(x)) }))
       STATE.connections.push(c)
     }
     if (s.auth === 'gh') {
