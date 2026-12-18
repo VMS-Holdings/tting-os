@@ -19,7 +19,7 @@ export function Heading({ route, children }: { route: Route; children?: React.Re
     if (el instanceof HTMLElement && tabs.current?.contains(el) && el.getAttribute('aria-checked') !== 'true') el.blur()
   }, [view, route.screen])
   return (
-    <header className="app-drag flex h-heading shrink-0 items-center gap-1 border-b border-line bg-bg pr-3 pl-2">
+    <header data-tauri-drag-region className="app-drag flex h-heading shrink-0 items-center gap-1 border-b border-line bg-bg pr-3 pl-2">
       <IconButton label={t('common.action.back')} className="no-drag" disabled={!can.back} onClick={back} data-testid="nav-back">
         <ChevronLeft />
       </IconButton>
@@ -41,7 +41,7 @@ export function Heading({ route, children }: { route: Route; children?: React.Re
           {t('common.fixture_mode')}
         </Badge>
       ) : null}
-      <div className="flex-1" />
+      <div data-tauri-drag-region className="flex-1" />
       <div data-tour="heading-status" className="flex shrink-0 items-center gap-1">
         {children}
       </div>

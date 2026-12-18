@@ -95,8 +95,8 @@ function Panel() {
 
   return (
     <div data-testid="quick-panel" className="flex h-screen flex-col bg-bg text-ink">
-      <div className="app-drag flex h-heading shrink-0 items-center gap-1 border-b border-line pr-2 pl-4">
-        <h1 className="min-w-0 flex-1 truncate text-sub font-semibold text-ink">{t('shell.quick_title')}</h1>
+      <div data-tauri-drag-region className="app-drag flex h-heading shrink-0 items-center gap-1 border-b border-line pr-2 pl-4">
+        <h1 data-tauri-drag-region className="min-w-0 flex-1 truncate text-sub font-semibold text-ink">{t('shell.quick_title')}</h1>
         {session ? (
           <>
             <IconButton label={t('chat.new_chat')} className="no-drag" onClick={reset}>
