@@ -896,6 +896,12 @@ export interface KnowledgeConflict {
 export interface KnowledgePending {
   candidates: KnowledgeCandidate[]
   conflicts: KnowledgeConflict[]
+  /** 7일 넘게 기다린 후보 — `candidates` 에는 없다. 오래된 것부터 100개, `count` 는 전체 수 */
+  stale?: KnowledgeStale
+}
+export interface KnowledgeStale {
+  count: number
+  candidates: KnowledgeCandidate[]
 }
 
 /** `~/.tting/vault/{name}` 로컬 폴더 */

@@ -1,5 +1,5 @@
 // 오늘 화면의 계산: 「내 차례」 줄 수 · 확인할 지식 묶음 · 일정 시각 · 시작하기 단계.
-import type { AgendaItem, KnowledgeCandidate, KnowledgeConflict, KnowledgePending, StartState, StartStep, TurnItem } from '../../api-types'
+import type { AgendaItem, KnowledgeCandidate, KnowledgeConflict, KnowledgePending, KnowledgeStale, StartState, StartStep, TurnItem } from '../../api-types'
 import { shellAction } from '../../shell/actions'
 import { CONNECTIONS, go } from '../../shell/nav'
 
@@ -13,14 +13,15 @@ const MAX_CONFLICTS = 2
 
 export type CheckEntry = { kind: 'conflict'; item: KnowledgeConflict } | { kind: 'candidate'; item: KnowledgeCandidate }
 
-/** 확인할 지식: 충돌 먼저, 그다음 후보. 「내 차례」의 건수와 묶음이 같은 것을 센다 */
-export function toCheck(d: KnowledgePending | undefined): { entries: CheckEntry[]; conflicts: number; candidates: number } {
+/** 확인할 지식: 충돌 먼저, 그다음 후보. 「내 차례」의 건수와 묶음이 같은 것을 센다. 7일 넘게 기다린 후보(stale)는 따로 둔다 */
+export function toCheck(d: KnowledgePending | undefined): { entries: CheckEntry[]; conflicts: number; candidates: number; stale: KnowledgeStale } {
   const conflicts = (d?.conflicts ?? []).slice(0, MAX_CONFLICTS)
   const candidates = d?.candidates ?? []
   return {
     entries: [...conflicts.map((item) => ({ kind: 'conflict' as const, item })), ...candidates.map((item) => ({ kind: 'candidate' as const, item }))],
     conflicts: conflicts.length,
     candidates: candidates.length,
+    stale: d?.stale ?? { count: 0, candidates: [] },
   }
 }
 

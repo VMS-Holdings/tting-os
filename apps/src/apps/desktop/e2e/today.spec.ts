@@ -59,6 +59,19 @@ test('a hundred pieces of knowledge stay one line in My turn and five in their o
   await expect(row).toContainText('101 pieces of knowledge to check')
 })
 
+test('knowledge waiting over a week sits in its own list, outside My turn, and is archived at once', async ({ page }) => {
+  await open(page, 'today', 'many')
+  const stale = today(page).getByTestId('today-check-stale')
+  await expect(stale).toContainText('3 unconfirmed for over 7 days')
+  await expect(stale.locator('[data-check="stale"]').first()).toContainText('Fact 1 still unconfirmed after a week')
+  await expect(stale.locator('[data-check="stale"]')).toHaveCount(3)
+  await expect(today(page).locator('[data-turn="knowledge"]')).toContainText('102 pieces of knowledge to check')
+  await today(page).getByTestId('today-check-archive').click()
+  await expect(page.getByText('Archived 3')).toBeVisible()
+  await expect(stale).toHaveCount(0)
+  await expect(today(page).getByTestId('today-check').locator('[data-check]')).toHaveCount(5)
+})
+
 test("today's tasks put what is due first and show what each one waits for", async ({ page }) => {
   await open(page, 'today')
   const rows = today(page).getByTestId('today-todo').locator('[role="button"]')

@@ -164,6 +164,7 @@ interface Methods {
   'knowledge.pending': [{}, T.KnowledgePending]
   'knowledge.review': [{ id: string; verdict: 'confirm' | 'reject' | 'pin' }, Ok]
   'knowledge.resolve': [{ id: string; resolution: string }, Ok]
+  'knowledge.archive_stale': [{}, { archived: number }]
   'vault.list': [{}, { items: T.Vault[] }]
   'note.tree': [{}, { items: T.NoteNode[] }]
   'note.get': [{ path: string }, T.NotePage]

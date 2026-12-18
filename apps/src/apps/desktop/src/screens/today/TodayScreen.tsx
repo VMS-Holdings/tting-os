@@ -93,9 +93,9 @@ export default function TodayScreen({ active }: ScreenProps) {
                   onDecided={reload}
                 />
                 <TodoSection items={d?.todo.items ?? (today.error ? [] : undefined)} total={d?.todo.total ?? 0} live={live} />
-                {check.entries.length ? (
+                {check.entries.length || check.stale.count ? (
                   <div ref={checkRef} className="min-w-0 scroll-mt-4">
-                    <CheckSection entries={check.entries} reload={pending.reload} />
+                    <CheckSection entries={check.entries} stale={check.stale} reload={pending.reload} />
                   </div>
                 ) : null}
               </div>

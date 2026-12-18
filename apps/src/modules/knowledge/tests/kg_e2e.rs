@@ -650,6 +650,7 @@ async fn fixture_vault_end_to_end() {
         "knowledge.pending",
         "knowledge.review",
         "knowledge.resolve",
+        "knowledge.archive_stale",
         "kg.rebuild",
     ] {
         assert!(rpc.names().contains(&m), "RPC {m}");

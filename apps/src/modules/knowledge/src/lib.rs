@@ -155,6 +155,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "knowledge.resolve", |c, a: ResolveArgs| async move {
         service::resolve(&c, &a.id, &a.resolution).await
     });
+    r.handle(&ctx, "knowledge.archive_stale", |c, _: NoArgs| async move {
+        service::archive_stale(&c).await
+    });
 
     r.handle(&ctx, "kg.rebuild", |c, _: NoArgs| async move {
         service::rebuild(&c).await
