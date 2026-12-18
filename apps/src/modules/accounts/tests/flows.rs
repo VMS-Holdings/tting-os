@@ -601,6 +601,7 @@ async fn only_a_pending_login_reaches_the_app_notices() {
         let (status, page) = l.hit(q).await;
         assert_eq!(status, 400, "{q}");
         assert!(page.contains("만료됐거나 이미 쓰였습니다"), "{page}");
+        assert!(!page.contains("설정 →"), "어느 로그인인지 모른다: {page}");
     }
     assert_eq!(notices(&mut bus), Vec::<Value>::new());
 
@@ -614,6 +615,72 @@ async fn only_a_pending_login_reaches_the_app_notices() {
     assert_eq!(l.hit(&format!("state={state}&code=c")).await.0, 400);
     assert_eq!(notices(&mut bus), Vec::<Value>::new());
     assert_eq!(f.code_exchanges.load(Ordering::SeqCst), 0);
+}
+
+/// 동의 화면에서 거절하면 오류 코드 대신 취소했다고 알리고, 로그인을 다시 시작할 화면을 맞게 가리킨다.
+#[tokio::test]
+async fn declined_consent_reads_as_a_cancel_and_points_to_the_right_screen() {
+    let f = start(Shape::default()).await;
+    let l = live().await;
+    let mcp = format!("{}/mcp", f.base());
+    let mut bus = l.ctx.events.subscribe();
+
+    let cases = [
+        (Target::tting(&mcp), "계정", "account"),
+        (Target::custom(&mcp).unwrap(), "연결", "connections"),
+    ];
+    for (target, screen, tab) in cases {
+        let state = l.begin(target).await;
+        let (status, page) = l
+            .hit(&format!(
+                "state={state}&error=access_denied&error_description=The+user+denied+access"
+            ))
+            .await;
+        assert_eq!(status, 400);
+        assert!(page.contains("로그인을 취소했습니다."), "{page}");
+        assert!(
+            page.contains(&format!("tting-os 설정 → {screen}에서 다시 시도해 주세요.")),
+            "{page}"
+        );
+        assert!(!page.contains("access_denied") && !page.contains("denied access"));
+        let sent = notices(&mut bus);
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0]["key"], "server.notice.account_connect_canceled");
+        assert_eq!(sent[0]["level"], "info");
+        assert_eq!(sent[0]["route"], json!({"screen": "settings", "tab": tab}));
+    }
+    assert_eq!(f.code_exchanges.load(Ordering::SeqCst), 0);
+}
+
+/// 거절이 아닌 실패는 이유를 보인다. 서버가 설명 없이 코드만 주면 코드라고 밝혀 문장에 싣는다.
+#[tokio::test]
+async fn other_authorization_errors_keep_their_reason() {
+    let f = start(Shape::default()).await;
+    let l = live().await;
+    let mcp = format!("{}/mcp", f.base());
+    let mut bus = l.ctx.events.subscribe();
+
+    let cases = [
+        (
+            "error=server_error",
+            "로그인을 마치지 못했습니다. (오류 코드: server_error)",
+        ),
+        (
+            "error=invalid_scope&error_description=Unknown+scope",
+            "로그인이 거부됐습니다: Unknown scope",
+        ),
+    ];
+    for (query, reason) in cases {
+        let state = l.begin(Target::custom(&mcp).unwrap()).await;
+        let (status, page) = l.hit(&format!("state={state}&{query}")).await;
+        assert_eq!(status, 400);
+        assert!(page.contains(reason), "{page}");
+        let sent = notices(&mut bus);
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0]["key"], "server.notice.account_connect_failed");
+        assert_eq!(sent[0]["level"], "error");
+        assert_eq!(sent[0]["vars"]["reason"], reason);
+    }
 }
 
 fn bundle(resource: &str, token_endpoint: &str, expires_at: &str) -> TokenBundle {
