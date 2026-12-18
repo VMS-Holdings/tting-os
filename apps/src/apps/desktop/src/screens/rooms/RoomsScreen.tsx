@@ -1,6 +1,6 @@
 // 대화 탭(할 일 방)과 일반 대화(할 일 없는 대화 · 터미널 세션)가 같이 쓰는 화면: 맨 위 제목 줄, 왼쪽 날짜별 목록, 오른쪽 할 일 작업대 또는 대화
 import { Button, cn, EmptyState, ErrorLine, ListRow, PaneHead, ResizeHandle, ScrollArea, Section, SkeletonList, Split, SplitPanel } from '@tting-os/ui'
-import { MessageSquare, MessagesSquare, Plus, SquareTerminal } from 'lucide-react'
+import { MessageSquare, MessagesSquare, Plus, SquareCheck, SquareTerminal } from 'lucide-react'
 import * as React from 'react'
 import type { LiveKind, Run, Session } from '../../api-types'
 import { dayTime, hhmm, localDay, shortDate, useT } from '../../i18n'
@@ -151,7 +151,7 @@ function RoomList({
   const openedAt = React.useMemo(() => new Date().toISOString(), [ref])
   const mine = task?.ref === ref ? task : undefined
   const [title, status] = [mine?.title ?? null, mine?.status ?? null]
-  const rooms = React.useMemo(() => sessions && roomList(sessions, runs ?? [], ref ? { ref, title, status, at: openedAt } : null), [sessions, runs, ref, title, status, openedAt])
+  const rooms = React.useMemo(() => sessions && roomList(sessions, runs ?? [], ref ? { ref, title, status, at: openedAt } : null, free), [sessions, runs, ref, title, status, openedAt, free])
   // 일반 대화는 날짜별, 할 일 방은 상태 · 날짜 · 주 묶음(b01 §4-1-1)
   const groups = React.useMemo<RoomGroup[]>(
     () => (!rooms ? [] : free ? byDay(rooms).map(([day, list]) => ({ kind: 'day', key: `day:${day}`, day, rooms: list })) : roomGroups(rooms)),
@@ -215,7 +215,7 @@ function RoomList({
                 const row = {
                   selected: isOn(s),
                   trail: <span className="tabular-nums">{g.kind === 'day' ? hhmm(s.last_at) : dayTime(s.last_at)}</span>,
-                  note: [s.kind === 'terminal' ? t('chat.terminal') : null, modelLabel(s.model)].filter(Boolean).join(' · '),
+                  note: [s.kind === 'terminal' ? t('chat.terminal') : null, free && s.from_free ? s.task_ref : null, modelLabel(s.model)].filter(Boolean).join(' · '),
                   onClick: () => go(routeOf(s)),
                 }
                 return !free && s.task_ref ? (
@@ -273,8 +273,10 @@ function FreeRoom({
   const t = useT()
   const room = useLatest('chat.room', { session: id }, { active, scopes: ['chat'] })
   const s = room.data ?? meta
-  // 할 일 방의 대화를 이 주소로 열었으면(옛 주소 · 대화에서 할 일이 생겼을 때) 대화 탭의 그 방으로 옮긴다
-  const taskRef = s?.id === id && s.kind === 'app' ? s.task_ref : null
+  // 할 일 방의 대화를 이 주소로 열었으면(옛 주소) 대화 탭의 그 방으로 옮긴다.
+  // 일반 대화로 시작해 할 일이 생긴 대화는 여기 그대로 두고, 그 할 일로 가는 단추를 보인다.
+  const linked = s?.id === id && s.kind === 'app' && s.from_free ? s.task_ref : null
+  const taskRef = s?.id === id && s.kind === 'app' && !s.from_free ? s.task_ref : null
   React.useEffect(() => {
     if (!taskRef || !active) return
     forgetChat()
@@ -305,6 +307,12 @@ function FreeRoom({
           s ? (
             <>
               <LiveBadge kind={live} />
+              {linked ? (
+                <Button size="sm" variant="ghost" data-testid="chat-task-link" onClick={() => go(taskRoute(linked))}>
+                  <SquareCheck />
+                  {linked}
+                </Button>
+              ) : null}
               <span className="text-meta text-ink2">
                 {s.kind === 'terminal' ? `${t('chat.terminal')} · ` : ''}
                 {t('chat.turns', { n: s.turns })} · ${s.cost_usd.toFixed(2)}
