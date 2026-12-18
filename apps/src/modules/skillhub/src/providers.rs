@@ -254,6 +254,8 @@ pub(crate) struct McpEntry {
     pub needs_login: bool,
     /// 그 CLI 의 명령에 넘기는 서버 이름(`plugin:design:figma` · `claude.ai Linear`).
     pub cli_name: Option<String>,
+    /// 그 폴더에서 돌려야 CLI 가 아는 서버(프로젝트 설정).
+    pub cwd: Option<PathBuf>,
 }
 
 /// 설정 파일의 MCP 서버 한 줄에서 읽는 칸. 인자 · 환경 변수 · 헤더는 이 구조체에 없어 메모리에도 올라오지 않는다.
@@ -306,6 +308,7 @@ impl ServerCfg {
             enabled: self.disabled != Some(true) && self.enabled != Some(false),
             needs_login: false,
             cli_name: Some(key.to_string()),
+            cwd: None,
         }
     }
 }
@@ -404,7 +407,8 @@ pub(crate) struct McpAuthCli {
     /// 브라우저를 열고 돌아오기를 기다린다. 터미널이 아니면 거절하는 CLI 가 있어 PTY 에서 돌린다.
     pub login: &'static [&'static str],
     pub parse_list: fn(&str) -> Vec<(String, Checked)>,
-    pub parse_get: fn(&str) -> Option<Checked>,
+    /// (출력, 서버 이름). 서버 하나만 묻는 명령이 없는 CLI 는 `get` 도 목록을 받는다.
+    pub parse_get: fn(&str, &str) -> Option<Checked>,
 }
 
 pub(crate) trait Agent: Sync {
