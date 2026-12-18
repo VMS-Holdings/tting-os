@@ -161,3 +161,39 @@ test('the tutorial points at today’s tasks, at My turn and then at the floatin
   await expect(page.getByRole('dialog').getByText('pick a model and press Enter', { exact: false })).toBeVisible()
   await expect(page.locator('[data-tour-overlay] .outline-accent')).toHaveCount(1)
 })
+
+test('on a first run the tutorial highlights nothing where a card is missing, and puts the highlight straight on the floating input', async ({ page }) => {
+  await page.goto(`${APP}/?seed=empty&tour=1#/today`)
+  const card = page.getByRole('dialog')
+  const spot = page.locator('[data-tour-overlay] .outline-accent')
+  await expect(today(page).getByTestId('getting-started')).toBeVisible()
+  // 처음 켠 오늘에는 「오늘 할 일」 · 「내 차례」 카드가 없다
+  await expect(card.getByText('2 / 13')).toBeVisible()
+  await expect(spot).toHaveCount(0)
+  await page.keyboard.press('ArrowRight')
+  await expect(card.getByText('3 / 13')).toBeVisible()
+  await expect(spot).toHaveCount(0)
+
+  // 다음 단계로 넘긴 뒤 비추는 칸이 처음 그려진 프레임부터 입력 자리에 있다 (전체 덮개에서 옮겨 오면 창 왼쪽 위에서 시작한다)
+  const first = await page.evaluate(
+    () =>
+      new Promise<number[]>((resolve) => {
+        const read = () => {
+          const el = document.querySelector('[data-tour-overlay] .outline-accent')
+          const at = document.querySelector('[data-tour="float-composer"]')
+          if (!el || !at) return void requestAnimationFrame(read)
+          const [r, t] = [el.getBoundingClientRect(), at.getBoundingClientRect()]
+          resolve([r.x - t.x, r.y - t.y, r.width - t.width, r.height - t.height].map(Math.round))
+        }
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }))
+        requestAnimationFrame(read)
+      }),
+  )
+  expect(first).toEqual([-6, -6, 12, 12])
+  await expect(card.getByText('4 / 13')).toBeVisible()
+
+  // 카드가 없는 단계로 돌아가면 입력을 계속 비추지 않는다
+  await page.keyboard.press('ArrowLeft')
+  await expect(card.getByText('3 / 13')).toBeVisible()
+  await expect(spot).toHaveCount(0)
+})

@@ -32,20 +32,19 @@ function findTarget(name: string): HTMLElement | null {
   return null
 }
 
+/** 지금 단계의 대상 자리. 대상이 화면에 없으면 null 이다 (앞 단계에서 잰 자리를 이어 쓰지 않는다) */
 function useTargetRect(target: string | null, locate?: (target: string) => DOMRect | null): DOMRect | null {
-  const [rect, setRect] = React.useState<DOMRect | null>(null)
-  React.useEffect(() => {
-    if (!target) {
-      setRect(null)
-      return
-    }
+  const [found, setFound] = React.useState<{ target: string; rect: DOMRect } | null>(null)
+  // 이미 그려진 대상은 화면에 그리기 전에 잰다 (가운데 칸이 잠깐 보였다가 옮겨 가지 않게)
+  React.useLayoutEffect(() => {
+    if (!target) return
     let last = ''
     const measure = () => {
       const r = findTarget(target)?.getBoundingClientRect() ?? locate?.(target) ?? null
       const key = r ? `${r.x},${r.y},${r.width},${r.height}` : ''
       if (key !== last) {
         last = key
-        setRect(r)
+        setFound(r && { target, rect: r })
       }
     }
     measure()
@@ -55,9 +54,11 @@ function useTargetRect(target: string | null, locate?: (target: string) => DOMRe
     return () => {
       window.clearInterval(h)
       window.removeEventListener('resize', measure)
+      // 이 단계에 다시 왔을 때 예전에 잰 자리에서 시작하지 않게 지운다
+      setFound(null)
     }
   }, [target, locate])
-  return rect
+  return found?.target === target ? found.rect : null
 }
 
 function cardPosition(rect: DOMRect | null): React.CSSProperties {
@@ -77,8 +78,10 @@ export function TourCard({ target, title, body, progress, nextLabel, backLabel, 
   React.useEffect(() => next.current?.focus(), [title])
   return (
     <div className="fixed inset-0 z-50" data-tour-overlay="">
+      {/* 비추는 칸과 전체 덮개는 서로 다른 요소이고, 비추는 칸은 대상마다 새로 놓는다: 덮개나 앞 단계의 자리에서 transition 으로 옮겨 오면 그 사이(또는 창이 가려져 transition 이 멈춘 동안) 엉뚱한 자리가 비친다 */}
       {rect ? (
         <div
+          key={`at:${target}`}
           aria-hidden
           className="pointer-events-none fixed rounded-md outline-2 outline-accent transition-all duration-200"
           style={{
@@ -90,7 +93,7 @@ export function TourCard({ target, title, body, progress, nextLabel, backLabel, 
           }}
         />
       ) : (
-        <div aria-hidden className="fixed inset-0 bg-spotlight" />
+        <div key="dim" aria-hidden className="fixed inset-0 bg-spotlight" />
       )}
       <section
         role="dialog"
