@@ -183,6 +183,8 @@
   "connections.blocked.ics_read_only": "A calendar address is read-only. Events cannot be added or changed here.",
   "connections.step.google_ics": "In Google Calendar settings, choose the calendar and copy “Secret address in iCal format”.",
   "connections.step.microsoft_ics": "In Outlook, open Shared calendars, publish the calendar, and copy the ICS link.",
+  "menu.assistant": "AI assistant",
+  "menu_desc.assistant": "The assistant that comes out when you hold ⌘ or Ctrl",
   "menu.notifications": "Notifications",
   "notifications.description": "Choose which notifications show in the app and on this computer.",
   "notifications.kinds": "By kind",

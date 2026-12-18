@@ -18,7 +18,7 @@ test('the side navigation and the heading stay on every screen but Settings, whi
   const box = await sidebar(page).boundingBox()
   expect(box?.y).toBe(0)
   expect(box?.height).toBe(page.viewportSize()!.height)
-  await expect(sidebar(page).getByRole('button')).toHaveText([/^Today/, /^Explorer/, /^Task/, /^Free chats/, /^Note/, /^Mail/, /^People/, /^Automations/, /^Graph/, /^Plugins/, /^Hello/, /acme/, /^Help/, /^Settings/])
+  await expect(sidebar(page).getByRole('button')).toHaveText([/^Today/, /^Explorer/, /^Task/, /^Free chats/, /^Note/, /^Mail/, /^People/, /^Automations/, /^Graph/, /^Plugins/, /^Hello/, /acme/, /^Help/, /^Settings/, /^Tting/, /Alex Morgan$/])
   await open(page, 'settings')
   await expect(page.getByRole('navigation', { name: 'Settings' })).toBeVisible()
   await expect(page.getByTestId('nav-back')).toBeVisible()

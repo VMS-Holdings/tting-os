@@ -14,5 +14,5 @@
 @media (max-height: 700px) {
   [data-settings-menus] { padding-block: 0; }
   [data-settings-menus] > div { padding-block: calc(var(--spacing) * 0.5); }
-  [data-settings-menus] button { height: calc(var(--spacing) * 6.5); }
+  [data-settings-menus] button { height: calc(var(--spacing) * 6); }
 }

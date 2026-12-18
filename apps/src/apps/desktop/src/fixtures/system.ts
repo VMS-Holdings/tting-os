@@ -52,6 +52,7 @@ export const SETTINGS: SettingsView = {
     quiet: { enabled: false, from: '21:00', to: '08:00' },
   },
   shortcuts: { quick_chat: 'Alt+Space', quick_chat_default: 'Alt+Space' },
+  assistant: { name: null, persona: null, hold: { show_ms: 3000 } },
   knowledge: { skip_issues: ['atlas'] },
   skills: { dirs: EMPTY ? [] : ['/Users/sample/Workspace/team-skills', '/Users/sample/Workspace/old-skills'] },
   version: '0.1.0',
@@ -152,6 +153,9 @@ export default {
     if (head === 'plugins' && key && SETTINGS.plugins) (SETTINGS.plugins as Record<string, unknown>)[key] = value
     if (path === 'shortcuts.quick_chat') SETTINGS.shortcuts.quick_chat = String(value)
     if (path === 'skills.dirs') SETTINGS.skills.dirs = value as string[]
+    if (path === 'assistant.name') SETTINGS.assistant.name = String(value).trim() || null
+    if (path === 'assistant.persona') SETTINGS.assistant.persona = String(value).trim() || null
+    if (path === 'assistant.hold.show_ms') SETTINGS.assistant.hold.show_ms = Number(value)
     if (path === 'knowledge.skip_issues') SETTINGS.knowledge.skip_issues = value as string[]
     const [, kind, field] = path.split('.')
     if (head === 'notifications' && kind && field) (SETTINGS.notifications as unknown as Record<string, Record<string, unknown>>)[kind]![field] = value

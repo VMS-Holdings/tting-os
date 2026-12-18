@@ -1,10 +1,15 @@
-// side navigation: 창 전체 높이. 맨 위 창 단추 자리(macOS) → 오늘 → Explorer 묶음 → Extensions 묶음 → 맨 아래 workspace · 도움말 · 설정.
+// side navigation: 창 전체 높이. 맨 위 창 단추 자리(macOS) → 오늘 → Explorer 묶음 → Extensions 묶음 → workspace · 도움말 · 설정 → 맨 아래 AI 비서 · 내 프로필.
 import { cn, ErrorLine, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, SidebarItem, SidebarSection } from '@tting-os/ui'
 import { ChevronsUpDown, CircleHelp, ListChecks, Mail, MessageSquare, NotebookPen, Plus, Puzzle, Settings, Sun, Users, Waypoints, Zap } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'
+import { useSettings } from '../screens/settings/useSettings'
 import { shellAction } from './actions'
+import { assistantName } from './Assistant'
+import { getShowMs, useAssistantMode, useHeldMs } from './assistant-state'
+import { AssistantFace } from './AssistantFace'
 import { useLatest } from './data'
+import { phaseAt, ringAt } from './hold'
 import { go, type Route, type ScreenId } from './nav'
 import { EXPLORER_HOME, SIDE_EXPLORER, SIDE_EXTENSIONS, sideRoute } from './views'
 import { setWorkspace, setWorkspaces, useWorkspace, useWorkspaces } from './workspace'
@@ -88,7 +93,53 @@ export function Sidebar({ route, counts, windowButtons, hidden }: SidebarProps) 
           </SidebarItem>
         </div>
       </div>
+      <div className="shrink-0 border-t border-line px-2 py-1.5">
+        <AssistantItem />
+        <ProfileItem />
+      </div>
     </NavFrame>
+  )
+}
+
+const ME_ROW = 'no-drag flex h-8 w-full cursor-default items-center gap-2.5 rounded-md px-2.5 text-left text-sub font-medium text-ink hover:bg-hover'
+const RING = 2 * Math.PI * 12
+
+/** AI 비서. ⌘ · Ctrl 을 누르고 있으면 아이콘이 떨리고 고리가 찬다. 다 차면 비서가 content 쪽으로 나온다 */
+function AssistantItem() {
+  const t = useT()
+  const { data } = useSettings()
+  const heldMs = useHeldMs()
+  const warm = useAssistantMode() === 'idle' && phaseAt(heldMs, getShowMs()) === 'warm'
+  const name = assistantName(data)
+  return (
+    <button type="button" data-testid="nav-assistant" data-warm={warm || undefined} aria-label={t('assistant.row', { name })} className={ME_ROW} onClick={() => go({ screen: 'settings', tab: 'assistant' })}>
+      <span className="relative inline-flex size-5 shrink-0 items-center justify-center">
+        <AssistantFace className={cn('size-5', warm && 'animate-shake motion-reduce:animate-none')} />
+        {warm ? (
+          <svg viewBox="0 0 28 28" aria-hidden data-testid="nav-assistant-ring" className="absolute -inset-1 size-7 -rotate-90">
+            <circle cx="14" cy="14" r="12" className="fill-none stroke-input" strokeWidth="2.5" />
+            <circle cx="14" cy="14" r="12" className="fill-none stroke-accent" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={RING} strokeDashoffset={RING * (1 - ringAt(heldMs, getShowMs()))} />
+          </svg>
+        ) : null}
+      </span>
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      <span className="text-min font-normal text-ink2">{t('assistant.label')}</span>
+    </button>
+  )
+}
+
+function ProfileItem() {
+  const t = useT()
+  const me = useLatest('app.people', {}, { scopes: ['people', 'settings'] }).data?.people.find((p) => p.me)
+  const tting = useLatest('tting.status', {}, { scopes: ['tting', 'accounts'] }).data
+  const name = me?.name || tting?.identity || t('assistant.profile')
+  return (
+    <button type="button" data-testid="nav-profile" aria-label={t('assistant.profile_open', { name })} className={ME_ROW} onClick={() => go({ screen: 'settings', tab: 'account' })}>
+      <span aria-hidden className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-ink text-min font-semibold text-bg">
+        {name.slice(0, 1).toUpperCase()}
+      </span>
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+    </button>
   )
 }
 

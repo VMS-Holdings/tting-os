@@ -4,6 +4,7 @@ import type { RpcError } from '../api'
 type Envelope = { ok: true; value: unknown } | { ok: false; error: RpcError }
 import accounts from './accounts'
 import app from './app'
+import assistant from './assistant'
 import chat from './chat'
 import files from './files'
 import find from './find'
@@ -26,7 +27,7 @@ import trigger from './trigger'
 import work from './work'
 import { FixtureError, type Handlers } from './types'
 
-const handlers: Handlers = { ...app, ...files, ...find, ...folders, ...projects, ...chat, ...runs, ...previews, ...knowledge, ...note, ...notes, ...trigger, ...system, ...work, ...jobs, ...accounts, ...mail, ...plugins, ...market, ...skillhub, ...lab, ...dataIo }
+const handlers: Handlers = { ...app, ...assistant, ...files, ...find, ...folders, ...projects, ...chat, ...runs, ...previews, ...knowledge, ...note, ...notes, ...trigger, ...system, ...work, ...jobs, ...accounts, ...mail, ...plugins, ...market, ...skillhub, ...lab, ...dataIo }
 const table = handlers as Record<string, ((a: unknown) => unknown) | undefined>
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))

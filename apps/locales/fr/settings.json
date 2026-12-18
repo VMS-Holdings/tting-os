@@ -183,6 +183,8 @@
   "connections.blocked.ics_read_only": "Une adresse d’agenda est en lecture seule. Impossible d’ajouter ou de modifier des événements.",
   "connections.step.google_ics": "Dans les paramètres de Google Agenda, choisissez l’agenda et copiez l’« Adresse secrète au format iCal ».",
   "connections.step.microsoft_ics": "Dans Outlook, ouvrez Calendriers partagés, publiez le calendrier et copiez le lien ICS.",
+  "menu.assistant": "Assistant IA",
+  "menu_desc.assistant": "L'assistant qui apparaît quand vous maintenez ⌘ ou Ctrl",
   "menu.notifications": "Notifications",
   "notifications.description": "Choisissez les notifications affichées dans l’app et sur cet ordinateur.",
   "notifications.kinds": "Par type",

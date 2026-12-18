@@ -2,6 +2,7 @@
 import * as React from 'react'
 import { fromFiles, LANGS, resolveLanguage, translate, type Lang, type Vars } from '@tting-os/i18n'
 import { setErrorTranslator, setRequestLanguage, shell } from './api'
+import type en_assistant from '../../../../locales/en/assistant.json'
 import type en_batch from '../../../../locales/en/batch.json'
 import type en_chat from '../../../../locales/en/chat.json'
 import type en_common from '../../../../locales/en/common.json'
@@ -59,7 +60,7 @@ export function setFrameLang(l: string) {
   if (next !== current) apply(next)
 }
 
-type Catalog = { batch: typeof en_batch; chat: typeof en_chat; common: typeof en_common; docs: typeof en_docs; explorer: typeof en_explorer; graph: typeof en_graph; help: typeof en_help; lab: typeof en_lab; mail: typeof en_mail; market: typeof en_market; note: typeof en_note; notes: typeof en_notes; people: typeof en_people; plugins: typeof en_plugins; search: typeof en_search; server: typeof en_server; settings: typeof en_settings; shell: typeof en_shell; skillhub: typeof en_skillhub; tasks: typeof en_tasks; today: typeof en_today; tools: typeof en_tools; trigger: typeof en_trigger; work: typeof en_work }
+type Catalog = { assistant: typeof en_assistant; batch: typeof en_batch; chat: typeof en_chat; common: typeof en_common; docs: typeof en_docs; explorer: typeof en_explorer; graph: typeof en_graph; help: typeof en_help; lab: typeof en_lab; mail: typeof en_mail; market: typeof en_market; note: typeof en_note; notes: typeof en_notes; people: typeof en_people; plugins: typeof en_plugins; search: typeof en_search; server: typeof en_server; settings: typeof en_settings; shell: typeof en_shell; skillhub: typeof en_skillhub; tasks: typeof en_tasks; today: typeof en_today; tools: typeof en_tools; trigger: typeof en_trigger; work: typeof en_work }
 /** 문구 키 `<ns>.<key>`: en 파일에 있는 키만 (오타는 타입 오류) */
 export type MsgKey = { [N in keyof Catalog]: `${N}.${Extract<keyof Catalog[N], string>}` }[keyof Catalog]
 

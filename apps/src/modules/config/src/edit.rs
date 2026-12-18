@@ -202,6 +202,12 @@ fn find(lines: &[String], path: &[String]) -> Vec<usize> {
 }
 
 fn render_scalar(v: &Value) -> AppResult<String> {
+    // 여러 줄 글은 블록 스칼라로 풀려 `key: value` 한 줄이 깨진다. 큰따옴표 안의 `\n` 으로 한 줄에 쓴다
+    if let Value::String(text) = v
+        && text.contains('\n')
+    {
+        return serde_json::to_string(text).map_err(AppError::internal);
+    }
     let s = serde_yaml::to_string(v).map_err(AppError::internal)?;
     Ok(s.trim_start_matches("---\n").trim_end().to_string())
 }

@@ -111,6 +111,46 @@
   /* 손가락(pointer: coarse)으로 누르는 자리 최소 크기 (tap-target) */
   --spacing-touch: 44px;
 
+  /* AI 비서: 캐릭터 한 변 · 말풍선 폭 */
+  --spacing-assistant: 104px;
+  --spacing-balloon: 392px;
+
+  /* AI 비서를 부를 때: 누르는 동안 아이콘이 떨리고, 비서가 side navigation 쪽에서 커지며 나오고, 말풍선이 뒤따른다 */
+  --animate-shake: shake 0.26s linear infinite;
+  --animate-summon: summon 0.46s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+  --animate-balloon: balloon 0.22s ease-out 0.34s both;
+
+  @keyframes shake {
+    0%,
+    100% {
+      transform: translate(0, 0) rotate(0);
+    }
+    20% {
+      transform: translate(-1px, 0.5px) rotate(-8deg);
+    }
+    40% {
+      transform: translate(1px, -0.5px) rotate(7deg);
+    }
+    60% {
+      transform: translate(-1px, 0) rotate(-6deg);
+    }
+    80% {
+      transform: translate(1px, 0.5px) rotate(8deg);
+    }
+  }
+  @keyframes summon {
+    from {
+      transform: translate(-200px, 24px) scale(0.16);
+      opacity: 0.3;
+    }
+  }
+  @keyframes balloon {
+    from {
+      transform: translateX(-8px) scale(0.96);
+      opacity: 0;
+    }
+  }
+
 }
 
 @layer base {
