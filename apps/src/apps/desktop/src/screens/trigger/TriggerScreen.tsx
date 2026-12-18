@@ -41,6 +41,7 @@ import { BulkDialog } from './bulk'
 import { JobsSection } from './jobs'
 import { LoopsSection } from './loops'
 import { ScheduleDialog, ScheduleList, useSchedules } from './schedules'
+import { isHttpUrl, urlAfterPick } from './watch-url'
 
 /** 지켜보기를 붙일 할 일 고르기에 보이는 수 */
 const TASK_CHOICES = 200
@@ -248,7 +249,16 @@ function AddWatchDialog({ onClose, onAdded }: { onClose: () => void; onAdded: ()
   const open = useLatest('app.tasks', { status: 'open', limit: TASK_CHOICES })
   const [ref, setRef] = React.useState('')
   const [url, setUrl] = React.useState('')
-  const valid = !!ref && /^https?:\/\//.test(url.trim())
+  // 앞서 자동으로 채운 주소. 사람이 고쳐 적었는지 가린다
+  const filled = React.useRef('')
+  const valid = !!ref && isHttpUrl(url)
+  const pick = (next: string) => {
+    setRef(next)
+    const source = open.data?.items.find((i) => i.ref === next)?.url
+    const after = urlAfterPick(url, filled.current, source)
+    filled.current = after.filled
+    setUrl(after.url)
+  }
   const add = async () => {
     const r = await act('watch.add', { ref, url: url.trim() })
     if (r !== undefined) {
@@ -278,7 +288,7 @@ function AddWatchDialog({ onClose, onAdded }: { onClose: () => void; onAdded: ()
             <Select
               aria-label={t('trigger.task_pick')}
               value={ref || undefined}
-              onValueChange={setRef}
+              onValueChange={pick}
               placeholder={t('trigger.task_pick')}
               options={(open.data?.items ?? []).map((i) => ({ value: i.ref, label: i.title ?? i.ref }))}
             />
