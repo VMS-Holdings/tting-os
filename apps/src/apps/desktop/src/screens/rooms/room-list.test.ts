@@ -25,6 +25,16 @@ describe('대화 목록', () => {
     expect(roomList(sessions, [], { ...open, ref: '#T1001' })).toHaveLength(sessions.length)
     expect(byDay(roomList(sessions, [], open))[0]![1][0]!.task_ref).toBe('#T9')
   })
+  it('일반 대화 목록에서는 할 일에 붙은 대화도 처음 보낸 글이 이름이고, 대화 탭에서는 할 일 제목이다', () => {
+    const linked = { ...sessions.find((s) => s.id === 'S3001')!, id: 'S9', title: 'Fill in the loan plan PDF', from_free: true }
+    expect(roomList([linked], [], null, true)[0]!.title).toBe('Fill in the loan plan PDF')
+    expect(roomList([linked], [], null)[0]!.title).toBe(linked.task_title)
+    expect(roomList([{ ...linked, title: null }], [], null, true)[0]!.title).toBe(linked.task_title)
+    // 왕복: 이름 말고는 그대로다
+    const { title: _a, ...rest } = roomList([linked], [], null, true)[0]!
+    const { title: _b, ...orig } = linked
+    expect(rest).toEqual(orig)
+  })
   it('지운 할 일의 Run 은 넣지 않는다', () => {
     expect(roomList([], [{ ...run, task_title: null }], null)).toEqual([])
   })
