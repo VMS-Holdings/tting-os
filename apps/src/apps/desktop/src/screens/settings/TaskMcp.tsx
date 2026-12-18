@@ -1,11 +1,12 @@
 // 설정 → 연결의 Task MCP: 할 일로 쓸 계정 고르기 · 받은 것 · 볼 곳(링크) · 할 일 기준 · workspace 를 고르는 창 · 지원하는 서비스 안내.
-import { Badge, Button, Dialog, DialogContent, EmptyState, ErrorLine, Field, IconButton, ListRow, Select, SkeletonList, Switch, Textarea } from '@tting-os/ui'
+import { Badge, Button, Dialog, DialogContent, EmptyState, ErrorLine, Field, IconButton, ListRow, Section, Select, SkeletonList, Switch, Textarea } from '@tting-os/ui'
 import { ExternalLink, RefreshCw, Settings2 } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
 import type { AccountConnection, TaskMcp } from '../../api-types'
 import { ago, type MsgKey, tKey, useT } from '../../i18n'
 import { DecideButtons, useVerdict } from '../../parts/received'
+import { type ReceivedGroup, receivedGroups } from '../../parts/received-data'
 import { act, useLatest } from '../../shell/data'
 import { SettingsRow, SettingsSection } from './parts'
 
@@ -151,6 +152,13 @@ function TaskMcpRow({ row, source, connection: c, service, onChanged }: { row: T
   )
 }
 
+/** 받은 것 묶음의 이름. 「확인할 것」의 수는 연결 줄의 「확인할 것 N개」와 같다 */
+const GROUPS: Record<ReceivedGroup, MsgKey> = {
+  unsure: 'settings.task_mcp.list_to_check',
+  pending: 'tasks.received_pending',
+  settled: 'settings.task_mcp.list_settled',
+}
+
 /** 이 계정에서 받은 것 전부: AI 가 왜 그렇게 정했는지 보고 바꾼다 */
 function ReceivedListDialog({ account, who, onClose, onChanged }: { account: string; who: string; onClose: () => void; onChanged: () => void }) {
   const t = useT()
@@ -163,25 +171,29 @@ function ReceivedListDialog({ account, who, onClose, onChanged }: { account: str
         {!q.data && !q.error ? <SkeletonList rows={4} /> : null}
         {q.data?.items.length === 0 ? <EmptyState compact title={t('settings.task_mcp.received_empty')} /> : null}
         {q.data?.items.length ? <p className="pb-2 text-meta text-ink2">{t('settings.task_mcp.received_hint')}</p> : null}
-        <div className="flex flex-col">
-          {q.data?.items.map((r) => (
-            <ListRow
-              key={r.id}
-              data-received={r.verdict}
-              interactive={false}
-              title={<span title={r.text ?? undefined}>{r.title}</span>}
-              subtitle={[r.from, ago(r.at), verdict(r)].filter(Boolean).join(' · ')}
-              actions={
-                <DecideButtons
-                  id={r.id}
-                  verdict={r.verdict}
-                  onDecided={() => {
-                    q.reload()
-                    onChanged()
-                  }}
+        <div className="flex flex-col gap-2">
+          {receivedGroups(q.data?.items ?? []).map((g) => (
+            <Section key={g.key} title={t(GROUPS[g.key])} count={g.items.length}>
+              {g.items.map((r) => (
+                <ListRow
+                  key={r.id}
+                  data-received={r.verdict}
+                  interactive={false}
+                  title={<span title={r.text ?? undefined}>{r.title}</span>}
+                  subtitle={[r.from, ago(r.at), verdict(r)].filter(Boolean).join(' · ')}
+                  actions={
+                    <DecideButtons
+                      id={r.id}
+                      verdict={r.verdict}
+                      onDecided={() => {
+                        q.reload()
+                        onChanged()
+                      }}
+                    />
+                  }
                 />
-              }
-            />
+              ))}
+            </Section>
           ))}
         </div>
       </DialogContent>

@@ -275,6 +275,8 @@
   "task_mcp.to_check": "{count, plural, one {# à vérifier} other {# à vérifier}}",
   "task_mcp.received_hint": "L’IA a décidé s’il s’agit de tâches. Si vous en modifiez une, elle en tiendra compte la prochaine fois.",
   "task_mcp.received_empty": "Rien reçu pour l’instant",
+  "task_mcp.list_to_check": "À vérifier",
+  "task_mcp.list_settled": "Déjà décidé",
   "task_mcp.criteria": "Ce qui compte comme une tâche",
   "task_mcp.criteria_hint": "L’IA s’y conforme pour décider. Laissez vide pour utiliser les critères par défaut.",
   "task_mcp.criteria_example": "ex. : les annonces de version ne sont pas des tâches. Toute question d’un client est une tâche.",

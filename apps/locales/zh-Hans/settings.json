@@ -275,6 +275,8 @@
   "task_mcp.to_check": "{count, plural, other {# 项待确认}}",
   "task_mcp.received_hint": "这是 AI 对是否为任务的判断。你更改后，AI 下次会参考。",
   "task_mcp.received_empty": "还没有收到内容",
+  "task_mcp.list_to_check": "待确认",
+  "task_mcp.list_settled": "已决定",
   "task_mcp.criteria": "任务的判断标准",
   "task_mcp.criteria_hint": "AI 判断时会遵循。留空则使用默认标准。",
   "task_mcp.criteria_example": "例如：发布通知不是任务。所有客户咨询都是任务。",

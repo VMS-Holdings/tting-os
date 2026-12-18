@@ -68,7 +68,7 @@
   "origin_note_gone": "The note it came from was deleted: {title}",
   "open_web": "Open on the web",
   "received_pending": "Not judged yet",
-  "received_task": "Task",
+  "received_task": "Added as a task",
   "received_not_task": "Not a task",
   "received_unsure": "Needs your choice",
   "received_by_me": "Your choice",

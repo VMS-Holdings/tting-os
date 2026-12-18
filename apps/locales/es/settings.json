@@ -275,6 +275,8 @@
   "task_mcp.to_check": "{count, plural, one {# por confirmar} other {# por confirmar}}",
   "task_mcp.received_hint": "La IA decidió si cada uno es una tarea. Si cambias uno, lo tendrá en cuenta la próxima vez.",
   "task_mcp.received_empty": "Aún no se ha recibido nada",
+  "task_mcp.list_to_check": "Por confirmar",
+  "task_mcp.list_settled": "Ya decidido",
   "task_mcp.criteria": "Qué cuenta como tarea",
   "task_mcp.criteria_hint": "La IA lo sigue al decidir. Déjalo vacío para usar el criterio predeterminado.",
   "task_mcp.criteria_example": "p. ej.: los avisos de versiones no son tareas. Toda pregunta de un cliente es una tarea.",
