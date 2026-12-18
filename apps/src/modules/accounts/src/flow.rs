@@ -427,7 +427,25 @@ impl Flows {
     }
 
     pub async fn finish(&self, env: &Env, q: CallbackQuery) -> AppResult<Connected> {
-        let p = self.take(q.state.as_deref())?;
+        self.settle(env, q).await.1
+    }
+
+    /// 콜백 하나를 마친다. 앞의 값은 `state` 가 가리킨 진행 중이던 로그인의 제공자. 모르는 · 지난 `state` 면 없다.
+    pub async fn settle(
+        &self,
+        env: &Env,
+        q: CallbackQuery,
+    ) -> (Option<String>, AppResult<Connected>) {
+        match self.take(q.state.as_deref()) {
+            Ok(p) => (
+                Some(p.who.target.provider.clone()),
+                self.exchange(env, p, q).await,
+            ),
+            Err(e) => (None, Err(e)),
+        }
+    }
+
+    async fn exchange(&self, env: &Env, p: Pending, q: CallbackQuery) -> AppResult<Connected> {
         if let Some(e) = q.error {
             let why = tting_os_scrub::scrubbed_line(&q.error_description.unwrap_or(e), 200);
             return Err(

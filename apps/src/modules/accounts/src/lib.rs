@@ -433,7 +433,7 @@ pub async fn begin(ctx: &Arc<Ctx>, target: Target, req: Request) -> AppResult<Ou
 }
 
 async fn callback(State(ctx): State<Arc<Ctx>>, Query(q): Query<CallbackQuery>) -> Response {
-    let res = ACCOUNTS.flows.finish(&env(&ctx), q).await;
+    let (login, res) = ACCOUNTS.flows.settle(&env(&ctx), q).await;
     let (status, ok, detail) = match &res {
         Ok(c) => (StatusCode::OK, true, who(&ctx, c)),
         Err(e @ (AppError::Invalid(_) | AppError::Forbidden(_))) => {
@@ -441,7 +441,10 @@ async fn callback(State(ctx): State<Arc<Ctx>>, Query(q): Query<CallbackQuery>) -
         }
         Err(e) => (StatusCode::BAD_GATEWAY, false, message(&ctx, e)),
     };
-    connected(&ctx, res);
+    // 이 주소는 어느 웹 페이지든 부를 수 있다. 진행 중인 로그인의 콜백이 아니면 브라우저에만 답한다.
+    if login.is_some() {
+        connected(&ctx, res);
+    }
     (status, page(&ctx, ok, &detail)).into_response()
 }
 

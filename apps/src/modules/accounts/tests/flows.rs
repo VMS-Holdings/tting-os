@@ -19,6 +19,7 @@ use tting_os_config::{Config, Paths};
 use tting_os_mcp::fake::FakeHttp;
 use tting_os_mcp::{Http, LiveHttp};
 use tting_os_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
+use tting_os_server_kit::ServerEvent;
 use tting_os_testkit::oauth::{FakeAuth, Shape, start};
 use tting_os_testkit::{serve, walk};
 
@@ -534,6 +535,85 @@ async fn s4_state_reuse_and_unknown_are_rejected() {
     assert_eq!(f.code_exchanges.load(Ordering::SeqCst), 1);
     let list = rpc.call("accounts.list", json!({})).await.unwrap();
     assert_eq!(list["items"][0]["status"], "connected");
+}
+
+/// 앱 라우터로 띄운 콜백 주소.
+struct Live {
+    _tmp: tempfile::TempDir,
+    ctx: Arc<tting_os_runtime::Ctx>,
+    app: String,
+}
+
+async fn live() -> Live {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = Paths::at(tmp.path(), tmp.path());
+    std::fs::write(paths.config_file(), format!("language: ko\n{CONFIG}")).unwrap();
+    let ctx = tting_os_runtime::Ctx::for_test(
+        paths.clone(),
+        tting_os_config::load(&paths).unwrap(),
+        Default::default(),
+    );
+    let app = serve(tting_os_accounts::router(ctx.clone())).await;
+    Live {
+        _tmp: tmp,
+        ctx,
+        app,
+    }
+}
+
+impl Live {
+    /// 로그인을 시작하고 그 `state` 를 돌려준다.
+    async fn begin(&self, target: Target) -> String {
+        let o = tting_os_accounts::begin(&self.ctx, target, Request::default())
+            .await
+            .unwrap();
+        query(&browser_url(&o), "state").unwrap()
+    }
+
+    /// 콜백을 부르고 상태와 브라우저에 보이는 페이지를 돌려준다.
+    async fn hit(&self, query: &str) -> (u16, String) {
+        let r = reqwest::get(format!("{}/oauth/callback?{query}", self.app))
+            .await
+            .unwrap();
+        (r.status().as_u16(), r.text().await.unwrap())
+    }
+}
+
+/// 지금까지 나간 앱 알림.
+fn notices(bus: &mut tokio::sync::broadcast::Receiver<ServerEvent>) -> Vec<Value> {
+    std::iter::from_fn(|| bus.try_recv().ok())
+        .filter(|e| e.kind == "notice")
+        .map(|e| e.data)
+        .collect()
+}
+
+/// 진행 중인 로그인과 맞지 않는 콜백은 브라우저에만 답한다. 진행 중이던 로그인이 실패하면 앱에도 알린다.
+#[tokio::test]
+async fn only_a_pending_login_reaches_the_app_notices() {
+    let f = start(Shape::default()).await;
+    let l = live().await;
+    let state = l
+        .begin(Target::custom(&format!("{}/mcp", f.base())).unwrap())
+        .await;
+    let mut bus = l.ctx.events.subscribe();
+
+    for q in ["code=x&state=nope", "code=x", "error=access_denied"] {
+        let (status, page) = l.hit(q).await;
+        assert_eq!(status, 400, "{q}");
+        assert!(page.contains("만료됐거나 이미 쓰였습니다"), "{page}");
+    }
+    assert_eq!(notices(&mut bus), Vec::<Value>::new());
+
+    let (status, _) = l.hit(&format!("state={state}&error=server_error")).await;
+    assert_eq!(status, 400);
+    let sent = notices(&mut bus);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0]["key"], "server.notice.account_connect_failed");
+
+    // 끝난 로그인의 state 를 다시 불러도 조용하다
+    assert_eq!(l.hit(&format!("state={state}&code=c")).await.0, 400);
+    assert_eq!(notices(&mut bus), Vec::<Value>::new());
+    assert_eq!(f.code_exchanges.load(Ordering::SeqCst), 0);
 }
 
 fn bundle(resource: &str, token_endpoint: &str, expires_at: &str) -> TokenBundle {
