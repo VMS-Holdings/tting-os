@@ -17,7 +17,7 @@ pub mod sandbox;
 #[cfg(target_os = "macos")]
 pub use focus::hide_window_buttons;
 pub use focus::{FRAME_WITHOUT_BUTTONS, activate_app, front_app};
-pub use machine::{Machine, device_id, machine};
+pub use machine::{Machine, computer_name, device_id, machine};
 #[cfg(feature = "mic")]
 pub use mic::mic_allowed;
 pub use process::{kill_tree, pid_alive, prepare_command, prepare_tokio_command, shutdown_signal};

@@ -163,6 +163,7 @@
   "pick_chat": "选择聊天",
   "pick_chat_hint": "在左侧选择聊天，或新建一个聊天。",
   "activity_by_connection": "{name} 原内容",
+  "activity_by_remote": "Remote",
   "comment_chip": "{n} 条未发送评论 · 附上",
   "comment_chip_on": "已附上 {n} 条评论",
   "comment_chip_off": "取消附上",

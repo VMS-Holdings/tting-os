@@ -61,6 +61,11 @@ export const SETTINGS: SettingsView = {
   platform: 'macos-arm64',
 }
 
+/** 리모트를 켠 시각. 꺼져 있으면 null. 켜면 이만큼 연결하는 중이다가 붙는다 */
+let remoteSince: number | null = null
+export const REMOTE_CONNECT_MS = 400
+export const remoteSwitchedOn = () => remoteSince
+
 const VAULT_ROOT = '/Users/alex/.tting/vault'
 const VAULTS: Vault[] = [
   { name: 'work', title: 'Work knowledge', default: true, path: `${VAULT_ROOT}/work` },
@@ -164,6 +169,10 @@ export default {
     if (path === 'assistant.voice.enabled') SETTINGS.assistant.voice.enabled = value === true
     if (path === 'knowledge.skip_issues') SETTINGS.knowledge.skip_issues = value as string[]
     if (path === 'notifications.tting_text') SETTINGS.notifications.tting_text = Boolean(value)
+    if (path === 'remote.enabled') {
+      remoteSince = value ? Date.now() : null
+      if (value) setTimeout(() => changed('remote'), REMOTE_CONNECT_MS)
+    }
     const [, kind, field] = path.split('.')
     if (head === 'notifications' && kind && field) (SETTINGS.notifications as unknown as Record<string, Record<string, unknown>>)[kind]![field] = value
     SETTINGS.revision = `r-${Date.now()}`

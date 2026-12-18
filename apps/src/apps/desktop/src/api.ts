@@ -226,6 +226,7 @@ interface Methods {
   'tting.check': [{}, { items: T.TtingHealth[] }]
   'tting.sign_in': [{}, T.ConnectOutcome]
   'tting.sign_out': [{}, { signed_in: false }]
+  'remote.status': [{}, T.RemoteStatus]
   'market.home': [{}, T.MarketHome]
   'market.search': [T.MarketQuery, T.MarketSearch]
   'market.detail': [{ sku_id: string }, T.MarketDetail]

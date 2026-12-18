@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tting_os_accounts::client::Tokens;
 use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{Http, Session};
+use tting_os_mcp::{Body, Exchange, Http, Session};
 
 use crate::paths;
 use crate::port::{
@@ -19,6 +19,8 @@ use crate::{ACCOUNT, signed_out};
 
 const HOME_SECTION_SIZE: u32 = 12;
 const CHECK_TIMEOUT: Duration = Duration::from_secs(8);
+/// 이 일에 필요한 스코프(`mcp:write`)가 없는 옛 로그인에 서버가 403 과 함께 주는 코드.
+const SCOPE_FORBIDDEN: &str = "OAUTH_SCOPE_FORBIDDEN";
 
 /// 주소 하나가 살아 있는가.
 #[derive(Debug, serde::Serialize)]
@@ -71,7 +73,7 @@ fn query(q: &SearchQuery) -> Vec<(&'static str, String)> {
 }
 
 /// 로그인하지 않았거나 다시 로그인해야 하면 [`signed_out`].
-pub(crate) fn account_error(e: AppError) -> AppError {
+fn account_error(e: AppError) -> AppError {
     match e.key() {
         Some(k) if tting_os_accounts::client::is_account_key(k) => signed_out(),
         _ => e,
@@ -174,6 +176,40 @@ impl LiveTting {
         token.await.map_err(account_error)
     }
 
+    /// 로그인의 MCP 토큰을 받는 REST 경로를 부른다. 401 이면 토큰을 한 번 갱신해 다시 부르고, 그래도 401 이거나
+    /// 로그인에 이 일의 스코프가 없으면(403 `OAUTH_SCOPE_FORBIDDEN`) 다시 로그인하게 한다.
+    pub async fn call(
+        &self,
+        method: &str,
+        path: &str,
+        params: &[(&str, String)],
+        body: Option<Body>,
+    ) -> AppResult<Exchange> {
+        let url = self.url(path, params)?;
+        let call = async |token: &str| {
+            let headers = [
+                ("Accept".to_string(), "application/json".to_string()),
+                ("Authorization".to_string(), format!("Bearer {token}")),
+            ];
+            self.http
+                .exchange(method, url.as_str(), &headers, body.clone())
+                .await
+                .map_err(unavailable)
+        };
+        let mut token = self.token().await?;
+        let mut r = call(&token).await?;
+        if r.status == 401 {
+            let renewed = self.tokens.renew(ACCOUNT, &token).await;
+            token = renewed.map_err(account_error)?;
+            r = call(&token).await?;
+        }
+        if r.status == 401 || scope_missing(&r) {
+            self.tokens.expire(ACCOUNT, &token).await?;
+            return Err(signed_out());
+        }
+        Ok(r)
+    }
+
     async fn session(&self) -> AppResult<Session<'_>> {
         let token = self.token().await?;
         Session::open(self.http.as_ref(), &self.mcp_url, &token)
@@ -189,6 +225,10 @@ impl LiveTting {
     ) -> AppResult<Vec<SkuCard>> {
         Ok(self.get::<Page>(path, params, lang).await?.items)
     }
+}
+
+fn scope_missing(r: &Exchange) -> bool {
+    r.status == 403 && r.json()["code"] == SCOPE_FORBIDDEN
 }
 
 #[derive(serde::Deserialize)]

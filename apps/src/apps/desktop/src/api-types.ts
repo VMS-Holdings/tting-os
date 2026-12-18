@@ -218,7 +218,7 @@ export interface TaskOrigin {
   gone?: boolean
 }
 
-/** 활동 기록 한 줄의 출처. actor = `app` · `agent` · `plugin:<id>` · `connection:<key>` */
+/** 활동 기록 한 줄의 출처. actor = `app` · `agent` · `remote` · `plugin:<id>` · `connection:<key>` */
 export interface ActivityBy {
   actor: string
   actor_name?: string | null
@@ -1398,6 +1398,13 @@ export interface TtingStatus {
   api_url: string
   mcp_url: string
   web_url: string
+}
+
+/** 리모트: 폰 · 웹의 tting 에서 이 컴퓨터를 보고 시키기. `name` 은 tting 에 보이는 이 컴퓨터의 이름 */
+export interface RemoteStatus {
+  enabled: boolean
+  state: 'off' | 'login_required' | 'connecting' | 'online' | 'unavailable'
+  name: string | null
 }
 
 /** 주소 하나가 살아 있는가. 대답이 없으면 `status` 가 null */

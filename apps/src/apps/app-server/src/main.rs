@@ -60,7 +60,7 @@ async fn main() -> anyhow::Result<()> {
     tting_os_exchange::tools(ctx.clone(), &mut connect_tools)?;
     tting_os_skillhub::tools(ctx.clone(), &mut connect_tools)?;
     tting_os_skillhub::record_tool(ctx.clone(), &mut connect_tools)?;
-    spawn_loops(&ctx);
+    spawn_loops(&ctx, &rpc);
 
     let guarded = Router::new()
         .nest("/mcp/work", mcp_router(Arc::new(work_tools)))
@@ -94,6 +94,7 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
         .merge(tting_os_skillhub::rpc(ctx.clone()))
         .merge(tting_os_lab::rpc(ctx.clone()))
         .merge(tting_os_assistant::rpc(ctx.clone()))
+        .merge(tting_os_remote::rpc(ctx.clone()))
         .merge(tting_os_exchange::rpc(ctx.clone()))
         .merge(tting_os_app::rpc(ctx.clone()))
         .merge(tting_os_app::notices::rpc(ctx.clone()))
@@ -151,10 +152,11 @@ fn build_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<(ToolRegistry, 
     Ok((app, work))
 }
 
-fn spawn_loops(ctx: &Arc<Ctx>) {
+fn spawn_loops(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) {
     tting_os_runtime::spawn_store_loops(ctx);
     tting_os_accounts::spawn_loops(ctx.clone());
     tting_os_tting::spawn_loops(ctx.clone());
+    tting_os_remote::spawn_loops(ctx.clone(), rpc.clone());
     tting_os_market::spawn_loops(ctx.clone());
     tting_os_chat::spawn_loops(ctx.clone());
     tting_os_runs::spawn_loops(ctx.clone());

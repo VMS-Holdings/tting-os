@@ -38,6 +38,7 @@ pub struct Config {
     pub notifications: NotificationSettings,
     pub shortcuts: ShortcutSettings,
     pub assistant: AssistantSettings,
+    pub remote: RemoteSettings,
     pub runs: RunSettings,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
@@ -380,6 +381,14 @@ impl Default for CommunitySettings {
 #[serde(default)]
 pub struct ShortcutSettings {
     pub quick_chat: Option<String>,
+}
+
+/// 리모트: 폰 · 웹의 tting 에서 이 컴퓨터를 보고 시킨다.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RemoteSettings {
+    /// 꺼져 있으면 tting 으로 연결을 열지 않는다.
+    pub enabled: bool,
 }
 
 /// AI 비서: ⌘ · Ctrl 을 누르고 있으면 나오는 비서.

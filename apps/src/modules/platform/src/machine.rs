@@ -31,19 +31,27 @@ pub fn device_id() -> Option<String> {
     }
 }
 
+/// 사용자가 붙인 이 컴퓨터의 이름. macOS 는 프로세스를 띄워 읽는다.
+pub fn computer_name() -> Option<String> {
+    if cfg!(target_os = "macos") {
+        output("/usr/sbin/scutil", &["--get", "ComputerName"])
+    } else if cfg!(windows) {
+        std::env::var("COMPUTERNAME").ok().and_then(filled)
+    } else {
+        file("/etc/machine-info")
+            .and_then(|t| shell_var(&t, "PRETTY_HOSTNAME"))
+            .or_else(|| file("/proc/sys/kernel/hostname"))
+    }
+}
+
 /// 프로세스를 띄워 읽는다(모델은 처음 한 번만). 비동기 코드에서는 `spawn_blocking` 안에서 부른다.
 pub fn machine() -> Machine {
     static MODEL: OnceLock<Option<String>> = OnceLock::new();
-    let (platform, name, os_version) = if cfg!(target_os = "macos") {
-        (
-            "MACOS",
-            output("/usr/sbin/scutil", &["--get", "ComputerName"]),
-            output("/usr/bin/sw_vers", &["-productVersion"]),
-        )
+    let (platform, os_version) = if cfg!(target_os = "macos") {
+        ("MACOS", output("/usr/bin/sw_vers", &["-productVersion"]))
     } else if cfg!(windows) {
         (
             "WINDOWS",
-            std::env::var("COMPUTERNAME").ok().and_then(filled),
             windows_version(
                 reg_value(CURRENT_VERSION, "DisplayVersion"),
                 reg_value(CURRENT_VERSION, "CurrentBuild"),
@@ -52,15 +60,12 @@ pub fn machine() -> Machine {
     } else {
         (
             "LINUX",
-            file("/etc/machine-info")
-                .and_then(|t| shell_var(&t, "PRETTY_HOSTNAME"))
-                .or_else(|| file("/proc/sys/kernel/hostname")),
             file("/etc/os-release").and_then(|t| shell_var(&t, "PRETTY_NAME")),
         )
     };
     Machine {
         platform,
-        name,
+        name: computer_name(),
         model: MODEL.get_or_init(model).clone(),
         os_version,
         arch: match std::env::consts::ARCH {

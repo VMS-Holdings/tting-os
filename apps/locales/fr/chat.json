@@ -163,6 +163,7 @@
   "pick_chat": "Choisissez une discussion",
   "pick_chat_hint": "Choisissez une discussion à gauche ou commencez-en une nouvelle.",
   "activity_by_connection": "{name} (original)",
+  "activity_by_remote": "Remote",
   "comment_chip": "{n, plural, one {# commentaire non envoyé} other {# commentaires non envoyés}} · joindre",
   "comment_chip_on": "{n, plural, one {# commentaire joint} other {# commentaires joints}}",
   "comment_chip_off": "Retirer",

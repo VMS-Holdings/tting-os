@@ -1,6 +1,6 @@
 // 할 일 · Note 페이지 활동 기록: 무엇을 바꿨고 누가(앱 화면 · 에이전트 · 플러그인 화면 · 플러그인 백그라운드 · Task MCP 원본) 바꿨나
 import { ListRow } from '@tting-os/ui'
-import { Bot, Cable, Monitor, Puzzle } from 'lucide-react'
+import { Bot, Cable, Monitor, MonitorSmartphone, Puzzle } from 'lucide-react'
 import type { ActivityBy, ItemActivity, NoteActivity } from '../api-types'
 import { ago, type MsgKey, shortDate, useT } from '../i18n'
 import { findPerson, usePeople, type Who } from './people'
@@ -96,6 +96,9 @@ export const pluginOf = (actor: string): string | null => (actor.startsWith('plu
 
 const fromConnection = (actor: string) => actor.startsWith('connection:')
 
+/** 폰 · 웹의 tting 에서 리모트로 한 일 */
+const REMOTE = 'remote'
+
 /** 플러그인 이름: 서버가 붙인 `actor_name` → `pluginName` → id */
 export function ActivityList<E extends ActivityBy>({
   items,
@@ -111,6 +114,7 @@ export function ActivityList<E extends ActivityBy>({
   const who = (e: E) => {
     if (fromConnection(e.actor)) return t('chat.activity_by_connection', { name: e.actor_name || e.actor.slice('connection:'.length) })
     const id = pluginOf(e.actor)
+    if (e.actor === REMOTE) return t('chat.activity_by_remote')
     if (!id) return t(e.actor === 'agent' ? 'chat.activity_by_agent' : 'chat.activity_by_app')
     const name = e.actor_name || pluginName(id)
     return t(e.origin === 'process' ? 'chat.activity_by_plugin_process' : 'chat.activity_by_plugin_screen', { name })
@@ -118,7 +122,7 @@ export function ActivityList<E extends ActivityBy>({
   return (
     <>
       {items.map((e, i) => {
-        const icon = pluginOf(e.actor) ? <Puzzle /> : fromConnection(e.actor) ? <Cable /> : e.actor === 'agent' ? <Bot /> : <Monitor />
+        const icon = pluginOf(e.actor) ? <Puzzle /> : fromConnection(e.actor) ? <Cable /> : e.actor === 'agent' ? <Bot /> : e.actor === REMOTE ? <MonitorSmartphone /> : <Monitor />
         return (
           <ListRow
             key={`${e.at}-${i}`}
