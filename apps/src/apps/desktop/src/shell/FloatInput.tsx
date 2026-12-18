@@ -1,5 +1,6 @@
 // 떠 있는 입력. 셸이 화면 자리 위에 한 번만 그린다: 오늘 · 할 일 · 대화 · Explorer 에는 늘 떠 있고, 그 밖의 화면에서는 N · 「새 할 일」로 불러낸다.
-// 새 할 일: 보내면 할 일이 생기고 적은 글이 그 할 일 대화의 첫 메시지로 고른 모델에게 간다. 방이 열려 있으면 그 방에, 그 안에서 Run 을 열어 두었으면 그 Run 에 보낸다.
+// 새 할 일: 보내면 할 일이 생기고 적은 글이 그 할 일 대화의 첫 메시지로 고른 모델에게 간다. 일반 대화가 열려 있으면 그 대화에 보낸다.
+// 대화 탭에서 할 일 방을 열면 숨는다: 할 일 대화와 Run 은 저마다 칸 아래 입력이 있다 (RoomComposer).
 import { Button, FloatComposer, FloatDock, FloatTarget, Kbd, Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, ModelPicker, type RichInputHandle, toast } from '@tting-os/ui'
 import { ChevronDown, Plus } from 'lucide-react'
 import * as React from 'react'
@@ -22,14 +23,10 @@ const DRAFT = 'new-task'
 export function FloatInput({ route }: { route: Route }) {
   const t = useT()
   const f = useFloat()
-  /** 할 일 대화에 보내려고 제쳐 둔 Run. 다른 Run 을 열거나 Run 을 닫으면 잊는다 (설정에 다녀오는 동안은 둘 다 없다) */
-  const [aside, setAside] = React.useState<string | null>(null)
-  React.useEffect(() => {
-    if (f.run ? f.run.key !== aside : f.room) setAside(null)
-  }, [f.run?.key, f.room?.key])
-  const room = f.summoned ? null : f.run && f.run.key !== aside ? f.run : f.room
+  const room = f.summoned ? null : f.room
   const always = FLOAT_SCREENS.includes(route.screen)
-  const shown = !!room || always || f.summoned
+  const inBench = route.screen === 'rooms' && !!route.task
+  const shown = !inBench && (!!room || always || f.summoned)
   const input = React.useRef<RichInputHandle>(null)
   const draftKey = room ? room.key : DRAFT
   const [text, setText] = useDraft(draftKey)
@@ -50,7 +47,7 @@ export function FloatInput({ route }: { route: Route }) {
   const people = usePeople()
   const agents = useLatest('agents.overview', {}, { scopes: ['agents', 'settings'] })
   const standard = agents.data?.system_models.conversation ?? null
-  const model = room ? (room.model ?? room.session?.model ?? standard) : (picked ?? standard)
+  const model = room ? (room.session?.model ?? standard) : (picked ?? standard)
   // 준비되지 않았으면 할 일만 만든다
   const ready = modelReady(agents.data?.providers, model)
   const title = room ? '' : titleOf(text)
@@ -143,7 +140,6 @@ export function FloatInput({ route }: { route: Route }) {
   const label = room ? room.label : t('shell.new_task')
   const aim = (v: string) => {
     if (v === NEW) return startNewTask()
-    if (f.run && (v === f.run.key || v === f.room?.key)) return setAside(v === f.run.key ? null : f.run.key)
     closeFloat()
     go(choices.find((c) => c.key === v)?.route ?? peekRoute())
   }
@@ -161,7 +157,6 @@ export function FloatInput({ route }: { route: Route }) {
           <MenuRadioGroup value={current} onValueChange={aim}>
             <MenuRadioItem value={NEW}>{t('shell.new_task')}</MenuRadioItem>
             {room || choices.length ? <MenuSeparator /> : null}
-            {f.run ? <MenuRadioItem value={f.run.key}>{f.run.label}</MenuRadioItem> : null}
             {f.room && !choices.some((c) => c.key === f.room?.key) ? <MenuRadioItem value={f.room.key}>{f.room.label}</MenuRadioItem> : null}
             {choices.map((c) => (
               <MenuRadioItem key={c.key} value={c.key}>

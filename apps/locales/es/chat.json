@@ -94,6 +94,7 @@
   "branch": "Rama",
   "updated": "Actualizado",
   "run_placeholder": "Seguimiento de esta ejecución (Intro para enviar)",
+  "run_model_changed": "Modelo del run cambiado a {model}",
   "result": "Resultado",
   "q_why": "Por qué lo pregunta",
   "q_assumed": "Supuesto por ahora",

@@ -51,18 +51,21 @@ test('new task: pick the fields, and @name offers a person from People', async (
   await page.goto(`${APP}/#/mail`)
   await expect(page.locator('[data-screen="mail"] [data-screen-head]')).toBeVisible()
   await page.keyboard.press('n')
-  const dialog = page.locator('[data-float-composer]')
+  const dialog = page.locator('[data-float] [data-float-composer]')
   const title = dialog.locator('[data-rich-input]')
   await title.fill('@Zed nobody by that name')
   await expect(dialog.getByTestId('task-assignee')).toHaveText('Me')
   await expect(dialog.getByTestId('mention-suggest')).toHaveCount(0)
 
   await title.fill('@Mike Send the Q1 quote')
+  // 편집기가 친 글을 다 받은 뒤에 고른다
+  await expect(title).toHaveText('@Mike Send the Q1 quote')
+  await expect(dialog.getByTestId('mention-suggest')).toBeVisible()
   await dialog.getByTestId('mention-suggest').click()
   await expect(title).toHaveText('Send the Q1 quote')
   await expect(dialog.getByTestId('task-assignee')).toHaveText('Mike Jensen')
   await dialog.getByTestId('task-due').click()
-  await page.getByRole('button', { name: 'Today' }).last().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Today', exact: true }).click()
   await title.press('Enter')
   await expect(dialog).toBeHidden()
 

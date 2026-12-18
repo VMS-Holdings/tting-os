@@ -312,8 +312,9 @@ pub async fn set_state(
         .await
 }
 
-const PATCHABLE: [&str; 22] = [
+const PATCHABLE: [&str; 23] = [
     "session_id",
+    "model",
     "kind",
     "estimate_minutes",
     "plan",

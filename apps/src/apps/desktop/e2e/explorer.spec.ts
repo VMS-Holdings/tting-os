@@ -149,7 +149,7 @@ test('a new task is written in the floating input and lands in the folder that i
   await open(page, 'explorer?key=FP-acme-web')
   await screen(page).locator('[data-tour="explorer"]').click({ button: 'right', position: { x: 700, y: 420 } })
   await page.getByRole('menuitem', { name: 'New task' }).click()
-  const composer = page.locator('[data-float-composer]')
+  const composer = page.locator('[data-float] [data-float-composer]')
   const text = composer.locator('[data-rich-input]')
   await expect(text).toBeFocused()
   await expect(text).toHaveAttribute('aria-placeholder', /“web”/)
@@ -210,7 +210,7 @@ test('New task and Combine tasks in the title row always do something from this 
   await expect(entry(page, 'folder:F-launch')).toBeVisible()
   await expect(screen(page).getByTestId('new-task')).toHaveCount(0)
   await page.keyboard.press('n')
-  await expect(page.locator('[data-float-composer] [data-rich-input]')).toBeFocused()
+  await expect(page.locator('[data-float] [data-float-composer] [data-rich-input]')).toBeFocused()
 })
 
 test('in a narrow window the title-row buttons shrink to icons so the whole path shows', async ({ page }) => {

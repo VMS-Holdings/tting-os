@@ -1,0 +1,117 @@
+// 대화 탭 작업대의 칸 아래 입력: 할 일 대화와 Run 이 저마다 하나씩 갖는다. 떠 있는 입력과 같은 부품으로 파일 고르기 · 끌어 놓기 · 그림 붙여넣기 · 모델 고르기를 한다.
+import { Button, FloatComposer, ModelPicker, type RichInputHandle } from '@tting-os/ui'
+import * as React from 'react'
+import { useT } from '../../i18n'
+import { useDraft } from '../../parts/draft'
+import { addFiles, AttachButton, DraftFiles, takeFiles, uploadFiles, useDraftFiles } from '../../parts/files'
+import { modelOptions, pickerLabels, withCurrent } from '../../parts/models'
+import { useLatest } from '../../shell/data'
+import { go } from '../../shell/nav'
+import { modelReady } from '../../shell/new-task'
+import type { SessionView } from './useSession'
+
+export interface ComposerModel {
+  value: string | null
+  /** 시작한 대화는 같은 엔진의 모델로만 바꾼다. Run 은 지난 대화를 넘기므로 0 */
+  turns?: number
+  onChange: (model: string) => void
+}
+
+export function RoomComposer({
+  draft,
+  view,
+  placeholder,
+  model,
+  send,
+  stop,
+  active,
+  'data-testid': testid,
+}: {
+  /** 보내지 않은 글 · 첨부를 남겨 둘 자리 */
+  draft: string
+  view: SessionView
+  placeholder: string
+  model: ComposerModel
+  /** 보내지 못했으면 undefined */
+  send: (text: string, files: string[]) => Promise<unknown>
+  stop?: () => void
+  active: boolean
+  'data-testid'?: string
+}) {
+  const t = useT()
+  const input = React.useRef<RichInputHandle>(null)
+  const [text, setText] = useDraft(draft)
+  const files = useDraftFiles(draft)
+  /** 첨부를 올리는 동안 0–1 */
+  const [sent, setSent] = React.useState<number | null>(null)
+  const agents = useLatest('agents.overview', {}, { active, scopes: ['agents', 'settings'] })
+  const value = model.value ?? agents.data?.system_models.conversation ?? null
+  const ready = modelReady(agents.data?.providers, value)
+
+  const submit = async () => {
+    const q = text.trim()
+    if (sent !== null || (!q && !files.length)) return
+    let ids: string[] = []
+    if (files.length) {
+      setSent(0)
+      const got = await uploadFiles(files, setSent)
+      setSent(null)
+      if (!got) return
+      ids = got
+    }
+    setText('')
+    const held = takeFiles(draft)
+    view.setBusy(true)
+    const r = await send(q, ids)
+    if (r === undefined) (view.setBusy(false), setText(q), held.back())
+    else held.sent()
+    view.reload()
+  }
+
+  const pick = (list: File[]) => void addFiles(draft, { files: list, folders: [] }, 'pick').then(() => input.current?.focus())
+  return (
+    <div className="shrink-0 px-3 pt-1 pb-3">
+      <FloatComposer
+        inline
+        data-testid={testid}
+        ref={input}
+        value={text}
+        onChange={setText}
+        onSubmit={() => void submit()}
+        onStop={stop}
+        busy={view.busy}
+        disabled={sent !== null}
+        placeholder={placeholder}
+        labels={{ send: t('chat.send'), stop: t('chat.stop'), drop: t('shell.float_drop') }}
+        attach={<AttachButton disabled={sent !== null} onPick={pick} />}
+        files={files.length ? <DraftFiles draft={draft} files={files} disabled={sent !== null} /> : undefined}
+        filled={!!files.length}
+        onFiles={(got, from) => void addFiles(draft, got, from).then(() => input.current?.focus())}
+        top={
+          agents.data && !ready ? (
+            <div data-testid="room-no-model" className="flex min-h-7 items-center gap-2 px-1.5 text-meta text-ink2">
+              <span className="min-w-0 flex-1 truncate">{t('shell.float_room_no_model')}</span>
+              <Button size="sm" variant="ghost" className="shrink-0" onClick={() => go({ screen: 'settings', tab: 'models' })}>
+                {t('shell.usage_models')}
+              </Button>
+            </div>
+          ) : undefined
+        }
+        hint={sent !== null ? <span data-testid="room-progress">{t('shell.float_sending', { n: Math.round(sent * 100) })}</span> : undefined}
+        tools={
+          value ? (
+            <ModelPicker
+              className="w-auto min-w-0 shrink-0"
+              value={value}
+              models={modelOptions(withCurrent(agents.data?.chat_models ?? [], value))}
+              turns={model.turns}
+              labels={pickerLabels(t('common.model'), t('chat.engine_locked'))}
+              aria-label={t('common.model')}
+              onChange={model.onChange}
+            />
+          ) : null
+        }
+      />
+    </div>
+  )
+}

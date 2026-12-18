@@ -2,9 +2,8 @@
 import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
-const float = (page: Page) => page.locator('[data-float-composer]')
+const float = (page: Page) => page.locator('[data-float] [data-float-composer]')
 const input = (page: Page) => float(page).locator('[data-rich-input]')
-const target = (page: Page) => float(page).getByTestId('float-target')
 const room = (page: Page) => page.locator('[data-screen="rooms"]')
 
 const paste = (page: Page, text: string) =>
@@ -29,7 +28,7 @@ test('# makes a heading, - a list and ** bold as you type; the task title drops 
   await page.keyboard.press('Meta+Enter')
 
   await expect(page).toHaveURL(/#\/rooms\?task=/)
-  await expect(target(page)).toHaveText(/^Spring campaign/)
+  await expect(page.locator('[data-tour="rooms-list"]').getByText(/^Spring campaign/)).toBeVisible()
   await expect(room(page).getByRole('heading', { name: 'Spring campaign' }).first()).toBeVisible()
   await expect(room(page).locator('[data-tour="rooms-list"]').getByText(/#\s*Spring campaign/)).toHaveCount(0)
   await expect(room(page).locator('h1', { hasText: 'Spring campaign' }).last()).toBeVisible()
@@ -38,12 +37,12 @@ test('# makes a heading, - a list and ** bold as you type; the task title drops 
 
 test('what is typed is sent as typed: tags, & and snake_case stay letters', async ({ page }) => {
   await page.goto(`${APP}/#/rooms?task=%23T1001`)
-  await expect(target(page)).toContainText('Automate ad billing report')
-  await input(page).click()
+  const chat = page.getByTestId('task-composer').locator('[data-rich-input]')
+  await chat.click()
   await page.keyboard.type('rename <Button> & fix snake_case in a*b')
   await page.keyboard.press('Enter')
   await expect(room(page).getByText('rename <Button> & fix snake_case in a*b')).toBeVisible()
-  await expect(input(page)).toHaveText('')
+  await expect(chat).toHaveText('')
 })
 
 test('pasted markdown turns into formatting, pasted text inside a code block stays as it is', async ({ page }) => {

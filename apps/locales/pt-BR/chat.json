@@ -94,6 +94,7 @@
   "branch": "Branch",
   "updated": "Atualizado",
   "run_placeholder": "Mensagem de acompanhamento para esta Run (Enter para enviar)",
+  "run_model_changed": "Modelo do run alterado para {model}",
   "result": "Resultado",
   "q_why": "Por que está perguntando",
   "q_assumed": "Assumido por enquanto",

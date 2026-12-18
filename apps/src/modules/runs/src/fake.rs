@@ -14,6 +14,7 @@ pub struct FakeDriver {
     pub sends: Mutex<Vec<(String, String)>>,
     pub files: Mutex<Vec<String>>,
     pub restarts: Mutex<Vec<(String, Option<String>)>>,
+    pub handoffs: Mutex<Vec<(String, String)>>,
     pub busy: AtomicBool,
 }
 
@@ -49,7 +50,11 @@ impl Driver for FakeDriver {
             .push((session.into(), message.map(String::from)));
         Ok(self.is_busy(session))
     }
-    async fn handoff(&self, _session: &str, _model: &str) -> AppResult<()> {
+    async fn handoff(&self, session: &str, model: &str) -> AppResult<()> {
+        self.handoffs
+            .lock()
+            .expect("handoffs lock")
+            .push((session.into(), model.into()));
         Ok(())
     }
 }

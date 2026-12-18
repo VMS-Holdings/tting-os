@@ -94,6 +94,7 @@
   "branch": "Branch",
   "updated": "Updated",
   "run_placeholder": "Follow-up for this run (Enter to send)",
+  "run_model_changed": "Run model changed to {model}",
   "result": "Result",
   "q_why": "Why it asks",
   "q_assumed": "Assumed for now",

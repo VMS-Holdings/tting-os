@@ -94,6 +94,7 @@
   "branch": "Branche",
   "updated": "Mis à jour",
   "run_placeholder": "Suite pour ce Run (Entrée pour envoyer)",
+  "run_model_changed": "Modèle du run changé en {model}",
   "result": "Résultat",
   "q_why": "Pourquoi cette question",
   "q_assumed": "Hypothèse retenue pour l’instant",

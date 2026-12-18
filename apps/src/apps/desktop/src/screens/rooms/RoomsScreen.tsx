@@ -1,5 +1,5 @@
 // 대화 탭(할 일 방)과 일반 대화(할 일 없는 대화 · 터미널 세션)가 같이 쓰는 화면: 맨 위 제목 줄, 왼쪽 날짜별 목록, 오른쪽 할 일 작업대 또는 대화
-import { Button, EmptyState, ErrorLine, ListRow, PaneHead, ScrollArea, Section, SkeletonList } from '@tting-os/ui'
+import { Button, cn, EmptyState, ErrorLine, ListRow, PaneHead, ResizeHandle, ScrollArea, Section, SkeletonList, Split, SplitPanel } from '@tting-os/ui'
 import { MessageSquare, MessagesSquare, Plus, SquareTerminal } from 'lucide-react'
 import * as React from 'react'
 import type { LiveKind, Run, Session } from '../../api-types'
@@ -23,6 +23,10 @@ import { useChatTarget, useSession } from './useSession'
 
 /** 「보낼 곳」 메뉴에 보일 방의 수 */
 const CHOICES = 8
+/** 왼쪽 방 목록 폭 (px): 처음 · 가장 좁게 · 가장 넓게 */
+const LIST_WIDTH = 264
+const LIST_MIN = 200
+const LIST_MAX = 480
 
 /** 실행 중 표시 · 턴 수가 바뀌는 이벤트 */
 const TURN_EVENTS: ReadonlySet<string> = new Set(['turn', 'done', 'error', 'closed'])
@@ -105,10 +109,15 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
       description={rooms.data ? t(free ? 'chat.chats_count' : 'chat.rooms_count', { n: rooms.data.items.length }) : undefined}
       actions={free ? newChatButton('new-chat') : undefined}
     >
-      <div className="flex min-h-0 flex-1">
-        <RoomList free={free} rooms={rooms.data?.items} runs={runs.data?.items} live={live} active={active} error={rooms.error} reload={rooms.reload} route={route} />
-        <div className="min-w-0 flex-1">{main}</div>
-      </div>
+      <Split orientation="horizontal" className="flex-1" storageKey={free ? 'chats-list' : 'rooms-list'}>
+        <SplitPanel id="list" defaultSize={LIST_WIDTH} minSize={LIST_MIN} maxSize={LIST_MAX} groupResizeBehavior="preserve-pixel-size">
+          <RoomList free={free} rooms={rooms.data?.items} runs={runs.data?.items} live={live} active={active} error={rooms.error} reload={rooms.reload} route={route} />
+        </SplitPanel>
+        <ResizeHandle label={t('chat.resize')} />
+        <SplitPanel id="main" minSize={360}>
+          {main}
+        </SplitPanel>
+      </Split>
     </Frame>
   )
 }
@@ -154,9 +163,9 @@ function RoomList({
   )
 
   return (
-    <aside data-tour="rooms-list" className="flex h-full w-pane-md shrink-0 flex-col border-r border-line bg-bg">
+    <aside data-tour="rooms-list" className="flex h-full flex-col bg-bg">
       <ScrollArea className="flex-1">
-        <div className="flex flex-col gap-2 px-2 pt-2 pb-float-clear">
+        <div className={cn('flex flex-col gap-2 px-2 pt-2', free || !route.task ? 'pb-float-clear' : 'pb-3')}>
           {free ? null : (
             <ListRow
               data-testid="room-new-task"

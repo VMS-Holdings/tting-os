@@ -1,5 +1,5 @@
-// 대화칸: 기록만 그린다. 할 일 대화 · 자유 대화 · Run 작업대가 같이 쓴다. 입력은 셸의 떠 있는 입력이 맡는다 (useChatTarget)
-import { EmptyState, ErrorLine, ScrollArea, SkeletonList } from '@tting-os/ui'
+// 대화칸: 기록만 그린다. 할 일 대화 · 자유 대화 · Run 작업대가 같이 쓴다. 입력은 작업대 칸 아래 입력(RoomComposer)이나 셸의 떠 있는 입력(일반 대화)이 맡는다
+import { cn, EmptyState, ErrorLine, ScrollArea, SkeletonList } from '@tting-os/ui'
 import { MessagesSquare } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../../i18n'
@@ -13,6 +13,7 @@ export function ChatPane({
   highlightSeq,
   emptyTitle,
   after,
+  docked,
 }: {
   session: string | null
   view: SessionView
@@ -22,6 +23,8 @@ export function ChatPane({
   emptyTitle?: string
   /** 기록 끝에 잇는 것 (Run 의 결과 · 질문) */
   after?: React.ReactNode
+  /** 입력이 칸 아래에 붙어 있다: 떠 있는 입력만큼 비워 두지 않는다 */
+  docked?: boolean
 }) {
   const t = useT()
   const vp = React.useRef<HTMLDivElement>(null)
@@ -59,7 +62,7 @@ export function ChatPane({
 
   return (
     <ScrollArea className="h-full" viewportRef={vp}>
-      <div ref={body} className="flex flex-col gap-3 px-4 pt-4 pb-float-clear">
+      <div ref={body} className={cn('flex flex-col gap-3 px-4 pt-4', docked ? 'pb-4' : 'pb-float-clear')}>
         {view.error ? <ErrorLine onRetry={view.reload} retryLabel={t('common.retry')}>{view.error}</ErrorLine> : null}
         {view.loading ? (
           <SkeletonList rows={3} />
