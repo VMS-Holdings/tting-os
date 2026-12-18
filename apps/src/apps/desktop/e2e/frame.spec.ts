@@ -189,3 +189,39 @@ test('when the tabs do not fit, the labels of the screen’s own buttons go befo
   await page.setViewportSize({ width: 1900, height: 800 })
   await expect(add.locator('span')).toBeVisible()
 })
+
+test('a screen opened for the first time shows the title row place and a loading placeholder until it is drawn, never an empty screen', async ({ page }) => {
+  await page.goto(`${APP}/#/today`)
+  await expect(page.frameLocator('[data-screen="today"] iframe').locator('[data-screen-head] h1')).not.toHaveClass(/sr-only/)
+  for (const name of ['note', 'people', 'trigger', 'graph']) {
+    // 프레임마다 화면 자리에 보이는 것을 적는다: 셸이 그린 불러오는 틀 · 칸 위 덮개 · 칸 안 불러오는 틀(loading), 다 그린 화면(screen), 아무것도 없음(empty)
+    const seen = await page.evaluate(
+      (name) =>
+        new Promise<string[]>((resolve) => {
+          const seen: string[] = []
+          const started = performance.now()
+          location.hash = `#/${name}`
+          const look = () => {
+            const host = document.querySelector(`[data-screen="${name}"]`)
+            const inside = host?.querySelector('iframe')?.contentDocument
+            const what = !host
+              ? 'before'
+              : host.querySelector('[data-screen-loading]') || inside?.querySelector('[data-screen-loading]')
+                ? 'loading'
+                : inside?.querySelector('[data-screen-head]')
+                  ? 'screen'
+                  : 'empty'
+            if (seen.at(-1) !== what) seen.push(what)
+            if (what === 'screen' || performance.now() - started > 10_000) resolve(seen)
+            else requestAnimationFrame(look)
+          }
+          look()
+        }),
+      name,
+    )
+    expect(seen.filter((s) => s !== 'before'), name).toEqual(['loading', 'screen'])
+  }
+  // 다 그린 화면에는 불러오는 틀이 남지 않는다
+  await expect(page.locator('[data-screen-loading]')).toHaveCount(0)
+  await expect(page.frameLocator('[data-screen="graph"] iframe').locator('[data-screen-head] h1')).toHaveText('Graph')
+})

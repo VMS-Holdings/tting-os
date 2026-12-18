@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import type { ServerEvent } from '../../api-types'
 import { setFrameLang } from '../../i18n'
 import { changesLive } from '../../parts/live'
+import { ScreenLoading } from '../../parts/screen'
 import { SlotViewsContext } from '../../parts/slot-views'
 import { isScreenCommand, queueCommand } from '../../shell/actions'
 import { followRoute, type Route } from '../../shell/nav'
@@ -40,7 +41,7 @@ function Frame({ s }: { s: State }) {
     <TooltipProvider>
       {Screen ? (
         <SlotViewsContext value={slot}>
-          <React.Suspense fallback={null}>
+          <React.Suspense fallback={<ScreenLoading />}>
             <Screen route={s.route} active={s.active} />
           </React.Suspense>
         </SlotViewsContext>
