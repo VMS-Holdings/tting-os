@@ -38,6 +38,7 @@ tting-os-tting.workspace = true
 tting-os-market.workspace = true
 tting-os-skillhub.workspace = true
 tting-os-lab.workspace = true
+tting-os-assistant.workspace = true
 tracing.workspace = true
 serde.workspace = true
 serde_json.workspace = true

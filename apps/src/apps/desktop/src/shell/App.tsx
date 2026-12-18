@@ -2,7 +2,7 @@
 import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } from '@tting-os/ui'
 import * as React from 'react'
 import { watchFileDrag } from '../parts/plugin-drag'
-import { errorText, legacyDataNotice, onShellEvent, watchdogRestart, watchdogState } from '../api'
+import { call, errorText, legacyDataNotice, onShellEvent, watchdogRestart, watchdogState } from '../api'
 import type { WatchdogState } from '../api-types'
 import { tKey, useT, t as tt } from '../i18n'
 import { PluginAskDialog } from '../parts/plugin-grants'
@@ -14,11 +14,14 @@ import { SettingsNav } from '../screens/settings/SettingsNav'
 import { SettingsScreen } from '../screens/settings/SettingsScreen'
 import { SettingsProvider, useSettings } from '../screens/settings/useSettings'
 import { handleShellActions, runInPlace, shellAction } from './actions'
+import { Assistant } from './Assistant'
+import { held, interrupted, released, setShowMs, useAssistantMode } from './assistant-state'
 import { useLatest, useServerEvent } from './data'
 import { useDoctorFailures } from './use-doctor'
 import { startNewTask } from './float'
 import { FloatInput } from './FloatInput'
 import { Heading } from './Heading'
+import { watchHold } from './hold'
 import { LiveWork } from './LiveWork'
 import { MergeDialog } from './MergeDialog'
 import { back, forward, fromTarget, go, peekRoute, type Route, useRoute } from './nav'
@@ -99,6 +102,11 @@ function Shell() {
   }, [route])
 
   useServerEvent((e) => {
+    if (e.kind === 'open_screen') {
+      const to = fromTarget(e.data.route)
+      if (to) go(to)
+      return
+    }
     // 앱 알림을 끈 종류는 토스트도 띄우지 않는다 (OS 알림은 데스크톱 메인이 따로 본다)
     if (e.kind !== 'notice' || e.data.app === false) return
     const { id, route } = e.data
@@ -120,6 +128,17 @@ function Shell() {
   }, [])
 
   React.useEffect(watchFileDrag, [])
+
+  // 대화가 `current_screen` 으로 지금 화면을 물을 수 있게 알려 둔다
+  React.useEffect(() => void call('assistant.screen', { screen: route }).catch((e: unknown) => console.debug('[assistant.screen]', e)), [route])
+
+  const mac = (settings?.platform ?? 'macos').startsWith('macos')
+  const showMs = settings?.assistant.hold.show_ms
+  React.useEffect(() => {
+    if (showMs) setShowMs(showMs)
+  }, [showMs])
+  React.useEffect(() => watchHold({ mac: () => mac, tick: held, release: released, cancel: interrupted }), [mac])
+  const assistantOut = useAssistantMode() !== 'idle'
 
   // 보기 칸에서 다른 화면을 열면 초점이 가려진 칸에 남아 Esc 같은 셸 단축키가 듣지 않는다
   React.useEffect(() => {
@@ -177,7 +196,7 @@ function Shell() {
   const shown = inSettings ? lastScreen : route
   const menu = isMenu(route.tab) ? route.tab : 'appearance'
   const leaveSettings = () => go(lastScreen)
-  const windowButtons = (settings?.platform ?? 'macos').startsWith('macos')
+  const windowButtons = mac
 
   return (
     <>
@@ -239,8 +258,13 @@ function Shell() {
                 </Boundary>
               </div>
             ) : null}
-            <Boundary name="float">
-              <FloatInput route={route} />
+            <div hidden={assistantOut}>
+              <Boundary name="float">
+                <FloatInput route={route} />
+              </Boundary>
+            </div>
+            <Boundary name="assistant">
+              <Assistant />
             </Boundary>
           </main>
         </div>

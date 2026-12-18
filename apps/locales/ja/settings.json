@@ -183,6 +183,8 @@
   "connections.blocked.ics_read_only": "カレンダーのアドレスは読み取り専用です。予定の追加や変更はできません。",
   "connections.step.google_ics": "Google カレンダーの設定でカレンダーを選び、「iCal 形式の限定公開 URL」をコピーします。",
   "connections.step.microsoft_ics": "Outlook の「共有予定表」で予定表を公開し、ICS リンクをコピーします。",
+  "menu.assistant": "AI アシスタント",
+  "menu_desc.assistant": "⌘ か Ctrl を押し続けると出てくるアシスタント",
   "menu.notifications": "通知",
   "notifications.description": "アプリとこのコンピューターで受け取る通知を選びます。",
   "notifications.kinds": "種類別",

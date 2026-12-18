@@ -1022,6 +1022,8 @@ export type ServerEvent =
   | { kind: 'changed'; data: { scope: string } }
   | { kind: 'market_run'; data: { run: string; sku_id: string; state: MarketRun['state'] } }
   | { kind: 'plugin_ask'; data: PluginAsk }
+  /** 대화가 `open_screen` 도구로 화면을 열었다 */
+  | { kind: 'open_screen'; data: { route: RouteTarget } }
 
 type NoticeLevel = 'info' | 'warn' | 'error' | 'ok'
 export const NOTICE_KINDS = ['approval', 'question', 'result', 'mail', 'account', 'work', 'system'] as const
@@ -1507,6 +1509,8 @@ export interface SettingsView {
   /** 전역 단축키 (`Alt+Space`). 빈 글이면 끔 */
   shortcuts: { quick_chat: string; quick_chat_default: string }
   knowledge: { skip_issues: string[] }
+  /** AI 비서. 이름 · persona 를 비워 두면 null. `hold.show_ms`: ⌘ · Ctrl 을 누르기 시작해 비서가 나오기까지 */
+  assistant: { name: string | null; persona: string | null; hold: { show_ms: number } }
   /** 내 스킬을 모아 둔 디렉토리의 절대 경로 */
   skills: { dirs: string[] }
   version: string

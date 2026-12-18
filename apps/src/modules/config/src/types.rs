@@ -37,6 +37,7 @@ pub struct Config {
     /// 알림 종류마다 앱 알림 · OS 알림, 방해 금지 시간
     pub notifications: NotificationSettings,
     pub shortcuts: ShortcutSettings,
+    pub assistant: AssistantSettings,
     pub runs: RunSettings,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
@@ -379,6 +380,29 @@ impl Default for CommunitySettings {
 #[serde(default)]
 pub struct ShortcutSettings {
     pub quick_chat: Option<String>,
+}
+
+/// AI 비서: ⌘ · Ctrl 을 누르고 있으면 나오는 비서.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AssistantSettings {
+    pub name: Option<String>,
+    /// 성격과 말투. 비서 대화의 규칙에 그대로 들어간다.
+    pub persona: Option<String>,
+    pub hold: HoldSettings,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HoldSettings {
+    /// 누르기 시작해 비서가 나오기까지
+    pub show_ms: u64,
+}
+
+impl Default for HoldSettings {
+    fn default() -> Self {
+        Self { show_ms: 3000 }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

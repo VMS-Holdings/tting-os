@@ -102,6 +102,8 @@ interface Methods {
   'agents.set_area': [{ area: T.WorkArea; model?: string; effort?: T.Effort; ask?: string[]; deny?: string[] }, T.WorkDesign]
   'agents.save_role': [{ name: string; title?: string; model?: string; effort?: T.Effort; rules?: string }, T.WorkDesign]
   'agents.delete_role': [{ name: string }, T.WorkDesign]
+  'assistant.send': [{ session?: string; text: string; workspace?: string }, { session: string }]
+  'assistant.screen': [{ screen: { screen: string } }, Ok]
   'lab.list': [{}, { items: T.LabSubject[] }]
   'lab.get': [{ id: string }, T.LabBench]
   'lab.save': [{ id: string; target?: number; models?: string[]; candidates?: T.LabCandidate[]; cases?: T.LabCase[] }, T.LabBench]

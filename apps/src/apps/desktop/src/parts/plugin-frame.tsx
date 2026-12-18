@@ -6,6 +6,7 @@ import { call, CallError, dropFile, errorText, liveBrowser, openUrl } from '../a
 import type { DroppedFile, PluginFrameInfo } from '../api-types'
 import { type MsgKey, useT } from '../i18n'
 import { pushUndo } from '../shell/undo'
+import { holdFromFrame } from '../shell/hold'
 import { setPluginDrag, useFileDrag } from './plugin-drag'
 import type { SlotViewsApi } from './slot-views'
 import { FrameLink } from './post-message'
@@ -231,6 +232,9 @@ export function PluginFrame({
             window.dispatchEvent(
               new KeyboardEvent('keydown', { key: String(m.key), code: String(m.code ?? ''), metaKey: !!m.metaKey, ctrlKey: !!m.ctrlKey, shiftKey: !!m.shiftKey, altKey: !!m.altKey }),
             )
+          break
+        case 'hold':
+          holdFromFrame(m.on, m.key)
           break
         case 'import_files': {
           const list = Array.isArray(m.files) ? m.files.filter((f): f is File => f instanceof File) : []

@@ -520,7 +520,7 @@ impl ChatEngine {
     }
 
     /// 앱 대화 규칙: app-mcp-instructions (+ Task Chat 이면 task-chat-room-rules).
-    fn app_rules(&self, s: &Session) -> AppResult<String> {
+    pub fn app_rules(&self, s: &Session) -> AppResult<String> {
         let skills = self.ctx.skills.get();
         let cfg = self.ctx.config();
         let me = cfg.me().map(|p| p.handle.clone());

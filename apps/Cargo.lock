@@ -6610,6 +6610,7 @@ dependencies = [
  "tracing",
  "tting-os-accounts",
  "tting-os-app",
+ "tting-os-assistant",
  "tting-os-base",
  "tting-os-calendar",
  "tting-os-chat",
@@ -6640,6 +6641,23 @@ dependencies = [
  "tting-os-tting",
  "tting-os-vault",
  "tting-os-watch",
+]
+
+[[package]]
+name = "tting-os-assistant"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tokio",
+ "tting-os-base",
+ "tting-os-chat",
+ "tting-os-db",
+ "tting-os-mcp",
+ "tting-os-runtime",
+ "tting-os-server-kit",
+ "tting-os-skills",
+ "tting-os-testkit",
 ]
 
 [[package]]

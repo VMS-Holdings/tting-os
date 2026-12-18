@@ -183,6 +183,8 @@
   "connections.blocked.ics_read_only": "日历地址仅可读取，无法新增或修改日程。",
   "connections.step.google_ics": "在 Google 日历设置中选择日历，复制“iCal 格式的私密地址”。",
   "connections.step.microsoft_ics": "在 Outlook 的“共享日历”中发布日历，然后复制 ICS 链接。",
+  "menu.assistant": "AI 助理",
+  "menu_desc.assistant": "按住 ⌘ 或 Ctrl 时出来的助理",
   "menu.notifications": "通知",
   "notifications.description": "选择哪些通知在应用内和这台电脑上显示。",
   "notifications.kinds": "按类型",

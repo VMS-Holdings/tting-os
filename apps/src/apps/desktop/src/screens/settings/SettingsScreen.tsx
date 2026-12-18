@@ -10,6 +10,7 @@ import { hubRoute, tabOf } from '../skills/model'
 import { SkillsPage } from '../skills/SkillsPage'
 import { AdvancedPage } from './AdvancedPage'
 import { AppearancePage } from './AppearancePage'
+import { AssistantPage } from './AssistantPage'
 import { ConnectionsPage } from './ConnectionsPage'
 import { DataPage } from './DataPage'
 import { DiagnosticsPage } from './DiagnosticsPage'
@@ -30,6 +31,7 @@ const PAGES: Record<Exclude<MenuId, 'skills' | 'lab'>, React.ComponentType> = {
   account: AccountPage,
   appearance: AppearancePage,
   notifications: NotificationsPage,
+  assistant: AssistantPage,
   general: GeneralPage,
   workspace: WorkspacePage,
   models: ModelsPage,

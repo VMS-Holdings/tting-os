@@ -45,7 +45,13 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("shortcuts.quick_chat", Kind::Shortcut, false),
     Editable::new("knowledge.skip_issues", Kind::Words, false),
     Editable::new("skills.dirs", Kind::Folders, false),
+    Editable::new("assistant.name", Kind::Text(NAME_CHARS), false),
+    Editable::new("assistant.persona", Kind::Text(PERSONA_CHARS), false),
+    Editable::new("assistant.hold.show_ms", Kind::Millis(1000, 9000), false),
 ];
+
+const NAME_CHARS: usize = 40;
+const PERSONA_CHARS: usize = 4000;
 
 #[derive(Debug, Clone, Copy)]
 pub enum Kind {
@@ -62,6 +68,10 @@ pub enum Kind {
     Words,
     /// 폴더의 절대 경로 목록. 겹친 것은 뺀다
     Folders,
+    /// 글. 앞뒤 빈칸은 떼고, 이 글자 수를 넘으면 받지 않는다
+    Text(usize),
+    /// 밀리초. 두 값 사이만 받는다
+    Millis(u64, u64),
     OneOf(&'static [&'static str]),
 }
 
@@ -185,6 +195,7 @@ async fn get(ctx: &Ctx) -> AppResult<Value> {
             "quick_chat_default": tting_os_platform::QUICK_CHAT_SHORTCUT,
         },
         "knowledge": { "skip_issues": c.knowledge.skip_issues },
+        "assistant": c.assistant,
         "skills": { "dirs": c.skills.dirs },
         "version": tting_os_base::VERSION,
         "platform": tting_os_platform::platform_name(),
@@ -279,6 +290,20 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
                 }
             }
             Ok(dirs.into())
+        }
+        Kind::Text(max) => {
+            let s = value.as_str().map(str::trim).ok_or_else(bad)?;
+            if s.chars().count() > max {
+                return Err(bad());
+            }
+            Ok(serde_yaml::Value::String(s.to_string()))
+        }
+        Kind::Millis(min, max) => {
+            let n = value
+                .as_u64()
+                .filter(|n| (min..=max).contains(n))
+                .ok_or_else(bad)?;
+            Ok(serde_yaml::Value::Number(n.into()))
         }
         Kind::Port => {
             let n = value
@@ -483,6 +508,33 @@ mod tests {
         }
         let v = r.call("settings.get", json!({})).await.unwrap();
         assert_eq!(v["shortcuts"]["quick_chat"], "");
+    }
+
+    #[tokio::test]
+    async fn assistant_name_persona_and_hold_time() {
+        let (_d, c) = ctx();
+        let r = rpc(c.clone());
+        let v = r.call("settings.get", json!({})).await.unwrap();
+        assert_eq!(
+            v["assistant"],
+            json!({ "name": null, "persona": null, "hold": { "show_ms": 3000 } })
+        );
+        let set = |path: &str, value: Value| json!({ "path": path, "value": value });
+        for (path, value, ok) in [
+            ("assistant.name", json!("  띵이 "), true),
+            ("assistant.name", json!("가".repeat(NAME_CHARS + 1)), false),
+            ("assistant.persona", json!("짧게 말한다.\n존댓말."), true),
+            ("assistant.hold.show_ms", json!(2000), true),
+            ("assistant.hold.show_ms", json!(500), false),
+            ("assistant.hold.show_ms", json!("2000"), false),
+        ] {
+            let got = r.call("settings.set", set(path, value.clone())).await;
+            assert_eq!(got.is_ok(), ok, "{path} {value}");
+        }
+        let a = c.config().assistant;
+        assert_eq!(a.name.as_deref(), Some("띵이"));
+        assert_eq!(a.persona.as_deref(), Some("짧게 말한다.\n존댓말."));
+        assert_eq!(a.hold.show_ms, 2000);
     }
 
     #[tokio::test]
