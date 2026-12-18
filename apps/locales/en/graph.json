@@ -18,6 +18,8 @@
   "hubs": "Hubs",
   "results": "Results",
   "no_results": "No matching concepts",
+  "empty": "No concepts yet",
+  "empty_hint": "AI picks knowledge out of your chats and what it has collected, and lists it on Today under “Knowledge to check”. What you mark correct there builds up here as concepts.",
   "refresh": "Refresh relations",
   "refreshed": "Relations refreshed",
   "semantic_lines": "Semantic lines",
