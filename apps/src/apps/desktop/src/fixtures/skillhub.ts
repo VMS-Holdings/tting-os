@@ -1,6 +1,6 @@
 // 고정 자료: 설정의 스킬 (에이전트 여섯 · 디렉토리 여덟 · MCP 서버 일곱 · 보관함 셋 · 내 디렉토리 둘 · 사용 기록 30일 · 설치 상태). 저장 · 넣기 · 빼기 · 지우기 · 평가 · 다시 읽기 · 설치가 자료를 바꾼다.
 import { emitLocal } from '../api'
-import type { AgentProvider, HubCheck, HubCheckId, HubDay, HubDir, HubEvent, HubEventFilter, HubLibrarySkill, HubMcp, HubMcpDetail, HubReview, HubScan, HubSetup, HubSetupAgent, HubSkill, HubSkillDetail, HubUsage, HubUsageGrid, InstallState, SkillHubProvider, SkillSource } from '../api-types'
+import type { AgentProvider, HubCheck, HubCheckId, HubDay, HubDir, HubEvent, HubEventFilter, HubLibrarySkill, HubMcp, HubMcpCheck, HubMcpDetail, HubReview, HubScan, HubSetup, HubSetupAgent, HubSkill, HubSkillDetail, HubUsage, HubUsageGrid, InstallState, SkillHubProvider, SkillSource } from '../api-types'
 import { getLang, hhmm } from '../i18n'
 import { AGENTS } from '../parts/agents'
 import { folderName, isKept, libraryKey, mcpTitle } from '../screens/skills/model'
@@ -144,7 +144,7 @@ const SKILLS: HubSkill[] = EMPTY
 function server(provider: AgentProvider, name: string, o: Partial<HubMcp> & { calls?: Calls; tokens?: number }): HubMcp {
   const { calls = NEVER, tokens, ...rest } = o
   const tools = rest.tools ?? []
-  return { key: `${provider}:${name}`, provider, name, display: null, transport: 'stdio', target: null, scope: 'user', origin: null, enabled: true, needs_login: false, result_tokens: tools.reduce((n, t) => n + t.calls * 1150, 0), ...rest, tools: tools.slice(0, 5), usage: usage(provider, calls, tokens) }
+  return { key: `${provider}:${name}`, provider, name, display: null, transport: 'stdio', target: null, scope: 'user', origin: null, enabled: true, needs_login: false, status: null, issue: null, can_login: false, checking: false, login: null, result_tokens: tools.reduce((n, t) => n + t.calls * 1150, 0), ...rest, tools: tools.slice(0, 5), usage: usage(provider, calls, tokens) }
 }
 const tools = (...list: [name: string, calls: number][]) => list.map(([name, calls]) => ({ name, calls }))
 
@@ -159,11 +159,11 @@ const MCP_TOOLS: Record<string, { name: string; calls: number }[]> = {
 const MCP: HubMcp[] = EMPTY
   ? []
   : [
-      server('claude', 'claude_ai_Linear', { display: 'claude.ai Linear', transport: 'http', target: 'mcp.linear.app', scope: 'connector', calls: [96, 412, 0], tokens: 2_100_000, tools: MCP_TOOLS['claude:claude_ai_Linear'] }),
-      server('claude', 'github', { target: 'github-mcp-server', calls: [34, 150, 0], tokens: 700_000, tools: MCP_TOOLS['claude:github'] }),
+      server('claude', 'claude_ai_Linear', { display: 'claude.ai Linear', transport: 'http', target: 'mcp.linear.app', scope: 'connector', status: 'connected', can_login: true, calls: [96, 412, 0], tokens: 2_100_000, tools: MCP_TOOLS['claude:claude_ai_Linear'] }),
+      server('claude', 'github', { target: 'github-mcp-server', status: 'failed', issue: 'Connection closed: github-mcp-server exited with code 1', calls: [34, 150, 0], tokens: 700_000, tools: MCP_TOOLS['claude:github'] }),
       server('claude', 'db-readonly', { target: 'npx', scope: 'project', origin: 'acme-web', enabled: false, calls: [0, 8, 41], tokens: 61_000, tools: MCP_TOOLS['claude:db-readonly'] }),
-      server('claude', 'plugin_design_figma', { display: 'Figma', transport: 'http', target: 'mcp.figma.com', scope: 'plugin', origin: 'design' }),
-      server('claude', 'plugin_design_slack', { display: 'Slack', transport: 'http', target: 'mcp.slack.com', scope: 'plugin', origin: 'design', needs_login: true }),
+      server('claude', 'plugin_design_figma', { display: 'Figma', transport: 'http', target: 'mcp.figma.com', scope: 'plugin', origin: 'design', status: 'unused' }),
+      server('claude', 'plugin_design_slack', { display: 'Slack', transport: 'http', target: 'mcp.slack.com', scope: 'plugin', origin: 'design', needs_login: true, status: 'needs_login', can_login: true }),
       server('claude', 'sentry', { transport: 'unknown', scope: 'unknown', calls: [2, 19, 12], tokens: 95_000, tools: MCP_TOOLS['claude:sentry'] }),
       server('agy', 'playwright', { target: 'npx', calls: [12, 30, 1], tools: MCP_TOOLS['agy:playwright'] }),
       server('agy', 'notion', { transport: 'http', target: 'mcp.notion.com' }),
@@ -194,6 +194,15 @@ const DIR_SKILLS: Record<string, HubLibrarySkill[]> = Object.fromEntries(
 const dirs = (): HubDir[] => SETTINGS.skills.dirs.map((path) => ({ path, shown: path.replace('/Users/sample', '~'), found: path in DIR_SKILLS, skills: DIR_SKILLS[path] ?? [] }))
 
 const scan: HubScan = { running: EMPTY, scanned_at: EMPTY ? null : iso(6), files: EMPTY ? 0 : 1284 }
+
+/** 명령으로 서버 상태를 볼 수 있는 CLI 는 Claude 뿐이다 */
+const MCP_CHECKS: HubMcpCheck[] = [{ provider: 'claude', running: false, checked_at: EMPTY ? null : iso(3), error: null }]
+const mcpRow = (key: string) => {
+  const m = MCP.find((x) => x.key === key)
+  if (!m) throw new FixtureError('not_found', `mcp ${key}`)
+  return m
+}
+const settle = (m: HubMcp, status: HubMcp['status']) => Object.assign(m, { status, needs_login: status === 'needs_login', issue: null, checking: false, login: null })
 
 const REVIEW_TEXT: Record<'en' | 'ko', Pick<HubReview, 'summary' | 'strengths' | 'improvements'>> = {
   en: {
@@ -371,7 +380,7 @@ function resync(name: string, same?: HubSkill) {
 }
 
 export default {
-  'skillhub.overview': () => ({ providers: PROVIDERS, skills: SKILLS, mcp: MCP, library: LIBRARY, dirs: dirs(), scan }),
+  'skillhub.overview': () => ({ providers: PROVIDERS, skills: SKILLS, mcp: MCP, library: LIBRARY, dirs: dirs(), scan, mcp_checks: MCP_CHECKS }),
   'skillhub.skill': ({ key }) => (isKept(key) ? libraryDetail(saved(key)) : detail(find(key), key)),
   'skillhub.mcp': ({ key }): HubMcpDetail => {
     const m = MCP.find((x) => x.key === key)
@@ -449,6 +458,50 @@ export default {
     return {}
   },
   'skillhub.reveal': () => ({}),
+  // 다시 붙어 보면 서버는 붙고, 로그인은 2초 뒤에 끝난다
+  'skillhub.mcp_check': ({ provider, key, force = true }) => {
+    const check = MCP_CHECKS.find((c) => c.provider === provider)
+    if (!check) throw new FixtureError('invalid', `${provider} has no command to check MCP servers`)
+    const fresh = check.checked_at && Date.now() - new Date(check.checked_at).getTime() < 10 * 60_000
+    if (key) {
+      const m = mcpRow(key)
+      m.checking = true
+      setTimeout(() => {
+        settle(m, m.needs_login ? 'needs_login' : 'connected')
+        changed()
+      }, 800)
+    } else if (!check.running && (force || !fresh)) {
+      check.running = true
+      for (const m of MCP.filter((x) => x.provider === provider)) m.checking = true
+      setTimeout(() => {
+        Object.assign(check, { running: false, checked_at: new Date().toISOString() })
+        for (const m of MCP.filter((x) => x.provider === provider)) m.checking = false
+        changed()
+      }, 1200)
+    }
+    changed()
+    return check
+  },
+  'skillhub.mcp_login': ({ key }) => {
+    const m = mcpRow(key)
+    if (!m.can_login) throw new FixtureError('invalid', `${key} does not take a sign-in`)
+    m.login = { url: null }
+    setTimeout(() => {
+      if (m.login) m.login = { url: 'https://auth.example.com/authorize' }
+      changed()
+    }, 400)
+    setTimeout(() => {
+      if (m.login) settle(m, 'connected')
+      changed()
+    }, 2000)
+    changed()
+    return {}
+  },
+  'skillhub.mcp_login_cancel': ({ key }) => {
+    mcpRow(key).login = null
+    changed()
+    return {}
+  },
   'skillhub.review': async ({ key }) => {
     if (!isKept(key)) find(key)
     await wait(1400)

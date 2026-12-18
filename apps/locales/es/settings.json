@@ -157,7 +157,7 @@
   "connections.connected_hint": "Una fila por cuenta. La IA elige por el nombre y la nota.",
   "connections.none": "Aún no hay conexiones",
   "connections.cli": "MCP conectados a tus CLI",
-  "connections.cli_hint": "Se leen de la configuración de cada CLI. Aquí solo se ven; haz clic en uno para ver sus herramientas y su uso.",
+  "connections.cli_hint": "Se leen de la configuración de cada CLI. Aquí puedes iniciar sesión o volver a conectar los servidores que lo necesitan; haz clic en uno para ver sus herramientas y su uso.",
   "connections.cli_none": "No hay MCP conectados a tus CLI",
   "connections.connect_title": "Conectar {provider}",
   "connections.sign_in_browser": "Iniciar sesión en el navegador",

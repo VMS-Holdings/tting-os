@@ -257,6 +257,11 @@ interface Methods {
   'skillhub.review': [{ key: string }, T.HubReview]
   /** 스킬 폴더를 OS 의 파일 관리자로 연다 */
   'skillhub.reveal': [{ key: string }, Record<string, never>]
+  /** key 가 있으면 그 서버만, 없으면 그 CLI 의 모든 서버에 다시 붙어 본다. force 가 false 면 오래됐을 때만 */
+  'skillhub.mcp_check': [{ provider: T.AgentProvider; key?: string; force?: boolean }, T.HubMcpCheck]
+  /** 그 CLI 의 로그인 명령을 돌린다. CLI 가 브라우저를 연다 */
+  'skillhub.mcp_login': [{ key: string }, Record<string, never>]
+  'skillhub.mcp_login_cancel': [{ key: string }, Record<string, never>]
 }
 
 export type Method = keyof Methods

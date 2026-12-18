@@ -5,7 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-# 터미널. 앱 창만 쓰고 서버 · CLI 에는 넣지 않는다.
+# 터미널. 앱 창의 셸과, 터미널에서만 도는 에이전트 CLI 명령(MCP 로그인)에 쓴다.
 pty = ["dep:portable-pty"]
 
 [dependencies]

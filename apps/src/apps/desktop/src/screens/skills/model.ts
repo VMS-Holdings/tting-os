@@ -251,12 +251,14 @@ export function pageGroups(groups: SkillGroup[], collapsed: ReadonlySet<string>,
 export const groupId = (g: Pick<SkillGroup, 'dir'>): string => g.dir ?? ''
 
 export const mcpTitle = (m: Pick<HubMcp, 'display' | 'name'>): string => m.display || m.name
+/** 켜 두었고 CLI 가 불러오는 서버 */
+export const loaded = (m: Pick<HubMcp, 'enabled' | 'status'>): boolean => m.enabled && m.status !== 'unused'
 
 /** 그 에이전트에 지금 연결된 서버. 플러그인이 서버를 둘 넘게 넣으면 플러그인별로 묶는다. 기록에만 남은 서버는 뺀다 */
 export function attachedMcp(mcp: HubMcp[], agent: AgentProvider): { own: HubMcp[]; plugins: { name: string; items: HubMcp[] }[]; total: number } {
   const all = mcp
     .filter((m) => m.provider === agent && m.scope !== 'unknown')
-    .sort((a, b) => Number(b.enabled) - Number(a.enabled) || Number(a.needs_login) - Number(b.needs_login) || byName(mcpTitle(a), mcpTitle(b)))
+    .sort((a, b) => Number(loaded(b)) - Number(loaded(a)) || Number(a.needs_login) - Number(b.needs_login) || byName(mcpTitle(a), mcpTitle(b)))
   const byPlugin = new Map<string, HubMcp[]>()
   for (const m of all) if (m.scope === 'plugin' && m.origin) byPlugin.set(m.origin, [...(byPlugin.get(m.origin) ?? []), m])
   const plugins = [...byPlugin].filter(([, items]) => items.length > 1).map(([name, items]) => ({ name, items }))

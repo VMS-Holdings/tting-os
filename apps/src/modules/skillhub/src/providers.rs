@@ -170,6 +170,18 @@ impl Homes {
         }
     }
 
+    /// `confine` 과 같은 것을 PTY 처럼 환경 변수로만 넘길 수 있는 곳에. PATH 는 사용자 셸의 것으로 채운다.
+    pub(crate) fn child_env(&self) -> Vec<(&'static str, std::ffi::OsString)> {
+        let path = std::env::var_os("PATH");
+        let mut env = vec![("PATH", tting_os_platform::user_path(path.as_deref()))];
+        if !self.look_on_path {
+            env.extend(HOME_OVERRIDES.map(|k| (k, std::ffi::OsString::new())));
+            env.push(("HOME", self.home.clone().into()));
+            env.push(("USERPROFILE", self.home.clone().into()));
+        }
+        env
+    }
+
     /// 화면에 보일 경로: 홈 아래면 `~` 로 줄이고, 어느 OS 에서나 `/` 로 잇는다.
     pub(crate) fn display(&self, p: &Path) -> String {
         let slashed = |p: &Path| p.to_string_lossy().replace('\\', "/");
@@ -240,6 +252,8 @@ pub(crate) struct McpEntry {
     pub origin: Option<String>,
     pub enabled: bool,
     pub needs_login: bool,
+    /// 그 CLI 의 명령에 넘기는 서버 이름(`plugin:design:figma` · `claude.ai Linear`).
+    pub cli_name: Option<String>,
 }
 
 /// 설정 파일의 MCP 서버 한 줄에서 읽는 칸. 인자 · 환경 변수 · 헤더는 이 구조체에 없어 메모리에도 올라오지 않는다.
@@ -291,18 +305,19 @@ impl ServerCfg {
             origin,
             enabled: self.disabled != Some(true) && self.enabled != Some(false),
             needs_login: false,
+            cli_name: Some(key.to_string()),
         }
     }
 }
 
 /// 실행 파일 이름만. `command` 에 인자까지 적은 설정이 있어 첫 낱말에서 자른다.
-fn command_name(command: &str) -> Option<String> {
+pub(crate) fn command_name(command: &str) -> Option<String> {
     let first = command.split_whitespace().next()?;
     let name = Path::new(first).file_name()?.to_string_lossy();
     Some(tting_os_base::text::clip(&name, TARGET_CHARS))
 }
 
-fn url_host(raw: &str) -> Option<String> {
+pub(crate) fn url_host(raw: &str) -> Option<String> {
     url::Url::parse(raw)
         .ok()?
         .host_str()
@@ -359,6 +374,39 @@ pub(crate) struct McpCli {
     pub remove: &'static [&'static str],
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum McpStatus {
+    Connected,
+    NeedsLogin,
+    Failed,
+    NotConfigured,
+    Pending,
+    Unchecked,
+    /// 설정에는 있지만 CLI 가 불러오지 않는다(같은 주소의 서버가 이미 있을 때 등).
+    Unused,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Checked {
+    pub status: McpStatus,
+    /// 붙지 못한 까닭. CLI 가 적은 한 줄이다.
+    pub issue: Option<String>,
+    pub transport: Transport,
+    pub target: Option<String>,
+}
+
+/// 에이전트의 명령으로 MCP 서버의 상태를 보고 로그인하는 인자. `{name}` 을 서버 이름으로 바꾼다.
+pub(crate) struct McpAuthCli {
+    pub bin: &'static str,
+    pub list: &'static [&'static str],
+    pub get: &'static [&'static str],
+    /// 브라우저를 열고 돌아오기를 기다린다. 터미널이 아니면 거절하는 CLI 가 있어 PTY 에서 돌린다.
+    pub login: &'static [&'static str],
+    pub parse_list: fn(&str) -> Vec<(String, Checked)>,
+    pub parse_get: fn(&str) -> Option<Checked>,
+}
+
 pub(crate) trait Agent: Sync {
     fn installed(&self, h: &Homes) -> bool;
     /// 「넣기 · 빼기」가 보는 사용자 스킬 폴더. 앞에서부터 찾고, 첫째에 쓴다.
@@ -369,6 +417,10 @@ pub(crate) trait Agent: Sync {
     fn logs(&self) -> LogSource;
     /// MCP 를 넣는 명령. 없으면 설정 파일에 직접 적는다.
     fn mcp_cli(&self) -> Option<McpCli>;
+    /// MCP 서버의 상태를 보고 로그인하는 명령. 없으면 설정 파일에서 읽은 것만 보인다.
+    fn mcp_auth(&self) -> Option<McpAuthCli> {
+        None
+    }
     fn recording(&self, _: &Homes) -> Recording {
         Recording::Logs
     }
