@@ -116,6 +116,7 @@ export const TASKS: Item[] = [
   }),
   task('T1015', 'Reproduce retargeting segment size miscount', 'in_progress', { person: 'minho', topic: 'Segments', repo: 'acme/audience', min: 60 }),
   task('T1016', 'Ad billing report — add weekly rollup', 'backlog', { topic: 'Ad billing', repo: 'acme/ads-billing', min: 5000 }),
+  ...(MANY ? [task('T1030', 'Old agency invoice format', 'canceled', { min: 60 * 24 * 2 })] : []),
 ]
 
 export const WAITING: Item[] = [
@@ -180,6 +181,18 @@ export const SESSIONS: Session[] = [
   session('S3101', 'run', 'T1001', 'Run A — aggregation query', 'claude-opus-5-5', 9, 3),
   session('S3102', 'run', 'T1001', 'Run B — Slack report', 'claude-sonnet-5-5', 5, 30),
   session('S3103', 'run', 'T1002', 'Run — dashboard mockup', 'claude-opus-5-5', 7, 70),
+  // seed=many: 대화 탭 묶음(상태 · 날짜 · 주)을 보는 방
+  ...(MANY
+    ? [
+        session('S3201', 'app', 'T1012', 'Is the impressions.day index in?', 'claude-sonnet-5-5', 2, 60 * 30),
+        session('S3202', 'app', 'T1003', 'Which scopes does the bot need?', 'claude-sonnet-5-5', 2, 60 * 50),
+        session('S3203', 'app', 'T1008', 'How long does the rebuild take?', 'claude-sonnet-5-5', 1, 60 * 24 * 3),
+        session('S3204', 'app', 'T1030', 'Old invoice format', 'claude-sonnet-5-5', 1, 60 * 24 * 2),
+        session('S3205', 'app', 'T1011', 'Which labels go?', 'claude-sonnet-5-5', 3, 60 * 24 * 10),
+        session('S3206', 'app', 'T1015', 'Segment size is off by one day', 'claude-opus-5-5', 5, 60 * 24 * 12),
+        session('S3207', 'app', 'T1016', 'Weekly rollup columns', 'claude-sonnet-5-5', 2, 60 * 24 * 30),
+      ]
+    : []),
 ]
 
 const run = (id: string, task_id: string, session_id: string, state: Run['state'], o: Partial<Run> = {}): Run => ({

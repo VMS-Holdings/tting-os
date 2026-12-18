@@ -3,13 +3,13 @@ import { Button, cn, EmptyState, ErrorLine, ListRow, PaneHead, ResizeHandle, Scr
 import { MessageSquare, MessagesSquare, Plus, SquareTerminal } from 'lucide-react'
 import * as React from 'react'
 import type { LiveKind, Run, Session } from '../../api-types'
-import { hhmm, localDay, shortDate, useT } from '../../i18n'
+import { dayTime, hhmm, localDay, shortDate, useT } from '../../i18n'
 import { type LiveKinds, useLiveKinds } from '../../parts/live'
 import { useChatEvents } from '../../parts/live-chat'
 import { FilesButton } from '../../parts/files'
 import { modelLabel } from '../../parts/models'
 import { Screen, TaskScreen } from '../../parts/screen'
-import { LiveBadge, TaskRow } from '../../parts/task'
+import { LiveBadge, statusLabel, TaskRow } from '../../parts/task'
 import { shellAction } from '../../shell/actions'
 import { act, useLatest, useServerEvent } from '../../shell/data'
 import { useRoomChoices } from '../../shell/float'
@@ -19,7 +19,7 @@ import { ChatPane } from './ChatPane'
 import { RoomHeadActions } from './RoomHead'
 import { TaskBench } from './TaskBench'
 import { useWide } from '../../parts/preview/wide'
-import { byDay, type Room, roomList } from './room-list'
+import { byDay, type Room, type RoomGroup, roomGroups, roomList } from './room-list'
 import { useChatTarget, useSession } from './useSession'
 
 /** 「보낼 곳」 메뉴에 보일 방의 수 */
@@ -152,15 +152,33 @@ function RoomList({
   const mine = task?.ref === ref ? task : undefined
   const [title, status] = [mine?.title ?? null, mine?.status ?? null]
   const rooms = React.useMemo(() => sessions && roomList(sessions, runs ?? [], ref ? { ref, title, status, at: openedAt } : null), [sessions, runs, ref, title, status, openedAt])
-  const days = React.useMemo(() => byDay(rooms ?? []), [rooms])
+  // 일반 대화는 날짜별, 할 일 방은 상태 · 날짜 · 주 묶음(b01 §4-1-1)
+  const groups = React.useMemo<RoomGroup[]>(
+    () => (!rooms ? [] : free ? byDay(rooms).map(([day, list]) => ({ kind: 'day', key: `day:${day}`, day, rooms: list })) : roomGroups(rooms)),
+    [rooms, free],
+  )
   const dayLabel = (d: string) => (d === localDay() ? t('common.today') : d === localDay(-1) ? t('chat.yesterday') : shortDate(d))
+  const groupTitle = (g: RoomGroup) =>
+    g.kind === 'status' ? statusLabel(g.status) : g.kind === 'day' ? dayLabel(g.day) : g.from === g.to ? shortDate(g.from) : `${shortDate(g.from)} – ${shortDate(g.to)}`
   const isOn = (s: Room) => (free ? route.session === s.id : route.task === s.task_ref)
   const routeOf = (s: Room) => (!free && s.task_ref ? taskRoute(s.task_ref) : chatRoute(s.id))
+  // 주 묶음은 접혀 있다가, 고른 방이 든 주는 펼친다
+  const [openWeeks, setOpenWeeks] = React.useState<ReadonlySet<string>>(() => new Set())
+  const picked = groups.find((g) => g.kind === 'week' && g.rooms.some(isOn))?.key
+  React.useEffect(() => {
+    if (picked) setOpenWeeks((s) => (s.has(picked) ? s : new Set([...s, picked])))
+  }, [picked])
+  const toggleWeek = (key: string) =>
+    setOpenWeeks((s) => {
+      const next = new Set(s)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
   // 아래 입력의 「보낼 곳」에서 고를 수 있는 방: 요즘 것부터
   useRoomChoices(
     active && rooms
-      ? days
-          .flatMap(([, list]) => list)
+      ? [...rooms]
+          .sort((a, b) => b.last_at.localeCompare(a.last_at))
           .slice(0, CHOICES)
           .map((s) => ({ key: !free && s.task_ref ? `task:${s.task_ref}` : `room:${s.id}`, label: s.title ?? s.task_ref ?? t('chat.untitled'), route: routeOf(s) }))
       : null,
@@ -183,12 +201,20 @@ function RoomList({
           {error ? <ErrorLine className="px-2" onRetry={reload} retryLabel={t('common.retry')}>{error}</ErrorLine> : null}
           {!rooms && !error ? <SkeletonList rows={6} className="px-1" /> : null}
           {rooms && !rooms.length ? <EmptyState compact title={t('chat.no_rooms')} /> : null}
-          {days.map(([day, list]) => (
-            <Section key={day} title={dayLabel(day)} count={list.length} className="[&>div:first-child]:px-2" bodyClassName="flex flex-col gap-px">
-              {list.map((s) => {
+          {groups.map((g) => (
+            <Section
+              key={g.key}
+              title={groupTitle(g)}
+              count={g.rooms.length}
+              open={g.kind !== 'week' || openWeeks.has(g.key)}
+              onToggle={g.kind === 'week' ? () => toggleWeek(g.key) : undefined}
+              className="[&>div:first-child]:px-2"
+              bodyClassName="flex flex-col gap-px"
+            >
+              {g.rooms.map((s) => {
                 const row = {
                   selected: isOn(s),
-                  trail: <span className="tabular-nums">{hhmm(s.last_at)}</span>,
+                  trail: <span className="tabular-nums">{g.kind === 'day' ? hhmm(s.last_at) : dayTime(s.last_at)}</span>,
                   note: [s.kind === 'terminal' ? t('chat.terminal') : null, modelLabel(s.model)].filter(Boolean).join(' · '),
                   onClick: () => go(routeOf(s)),
                 }

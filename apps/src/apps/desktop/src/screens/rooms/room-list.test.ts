@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { RUNS, SESSIONS } from '../../fixtures/data'
-import { byDay, continueCommand, roomList } from './room-list'
+import { byDay, continueCommand, type Room, roomGroups, roomList } from './room-list'
 
 const sessions = SESSIONS.filter((s) => s.kind !== 'run')
 const run = { ...RUNS[0]!, task_id: 'T9', task_ref: '#T9', task_title: 'New task', task_status: 'in_review' as const, state: 'done' as const }
@@ -27,6 +27,41 @@ describe('대화 목록', () => {
   })
   it('지운 할 일의 Run 은 넣지 않는다', () => {
     expect(roomList([], [{ ...run, task_title: null }], null)).toEqual([])
+  })
+})
+
+describe('할 일 방 묶음', () => {
+  // 2026-12-18 금요일 15:00 (지역 시각)
+  const now = new Date(2026, 11, 18, 15, 0)
+  const at = (days: number, hour = 10) => new Date(2026, 11, 18 + days, hour).toISOString()
+  const room = (id: string, status: Room['task_status'], days: number, hour = 10): Room => ({ id, kind: 'app', task_ref: `#${id}`, task_title: id, task_status: status, date: '', title: id, model: null, last_at: at(days, hour) })
+  const shape = (rooms: Room[]) => roomGroups(rooms, now).map((g) => [g.key, g.rooms.map((r) => r.id)])
+
+  it('최근 7일은 In Review · In Progress · Todo · Done 순서이고 Todo 에 Backlog 와 상태 모르는 방이 든다', () => {
+    const rooms = [room('done', 'done', 0, 14), room('todo', 'todo', -1), room('back', 'backlog', -6), room('wip', 'in_progress', -2), room('rev', 'in_review', -3), room('new', null, 0, 9)]
+    expect(shape(rooms)).toEqual([
+      ['status:in_review', ['rev']],
+      ['status:in_progress', ['wip']],
+      ['status:todo', ['new', 'todo', 'back']],
+      ['status:done', ['done']],
+    ])
+  })
+  it('최근 7일의 취소된 방은 상태 묶음 아래 날짜별로 간다', () => {
+    expect(shape([room('a', 'canceled', 0), room('b', 'canceled', -1), room('c', 'done', -1), room('d', 'canceled', 0, 12)])).toEqual([
+      ['status:done', ['c']],
+      ['day:2026-12-18', ['d', 'a']],
+      ['day:2026-12-17', ['b']],
+    ])
+  })
+  it('7일보다 오래된 방은 상태와 상관없이 월~일 주로 묶고, 최근 7일에 걸친 주는 그 전날까지로 적는다', () => {
+    const groups = roomGroups([room('w1', 'in_review', -7), room('w2', 'done', -11), room('w3', 'in_progress', -12), room('w4', 'todo', -40)], now)
+    expect(groups.map((g) => [g.key, g.rooms.map((r) => r.id)])).toEqual([
+      ['week:2026-12-07', ['w1', 'w2']],
+      ['week:2026-11-30', ['w3']],
+      ['week:2026-11-02', ['w4']],
+    ])
+    expect(groups[0]).toMatchObject({ kind: 'week', from: '2026-12-07', to: '2026-12-11' })
+    expect(groups[1]).toMatchObject({ from: '2026-11-30', to: '2026-12-06' })
   })
 })
 

@@ -4,10 +4,9 @@ import type { Run, Session, TaskStatus } from '../../api-types'
 /** `title`: 할 일 방이면 그 할 일의 제목, 자유 대화면 처음 보낸 글 */
 export type Room = Pick<Session, 'id' | 'kind' | 'task_ref' | 'task_title' | 'task_status' | 'date' | 'title' | 'model' | 'last_at'>
 
-const day = (iso: string) => {
-  const d = new Date(iso)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const day = (iso: string) => ymd(new Date(iso))
+const shift = (d: Date, days: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + days)
 
 const taskRoom = (ref: string, title: string | null, status: TaskStatus | null, at: string, model: string | null): Room => ({
   id: `task:${ref}`,
@@ -38,6 +37,50 @@ export function byDay(rooms: Room[]): [string, Room[]][] {
   const m = new Map<string, Room[]>()
   for (const r of [...rooms].sort((a, b) => b.last_at.localeCompare(a.last_at))) m.set(r.date, [...(m.get(r.date) ?? []), r])
   return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0]))
+}
+
+export type GroupStatus = 'in_review' | 'in_progress' | 'todo' | 'done'
+export type RoomGroup = { key: string; rooms: Room[] } & (
+  | { kind: 'status'; status: GroupStatus }
+  | { kind: 'day'; day: string }
+  /** `to` 는 그 주 일요일이거나, 최근 7일에 걸치면 그 전날 */
+  | { kind: 'week'; from: string; to: string }
+)
+
+/** 상태를 아직 못 읽은 방(막 연 방)은 Todo 에 둔다 */
+const STATUS_GROUPS: [GroupStatus, (TaskStatus | null)[]][] = [
+  ['in_review', ['in_review']],
+  ['in_progress', ['in_progress']],
+  ['todo', ['todo', 'backlog', null]],
+  ['done', ['done']],
+]
+export const RECENT_DAYS = 7
+
+/** 할 일 방 묶음: 최근 7일(오늘 포함)은 상태별, 그 밖의 최근 방은 날짜별, 더 오래된 방은 주(월~일)별. 모두 새것부터 */
+export function roomGroups(rooms: Room[], now = new Date()): RoomGroup[] {
+  const since = ymd(shift(now, 1 - RECENT_DAYS))
+  const sorted = [...rooms].sort((a, b) => b.last_at.localeCompare(a.last_at))
+  const recent = sorted.filter((r) => day(r.last_at) >= since)
+  const out: RoomGroup[] = []
+  for (const [status, has] of STATUS_GROUPS) {
+    const list = recent.filter((r) => has.includes(r.task_status ?? null))
+    if (list.length) out.push({ kind: 'status', key: `status:${status}`, status, rooms: list })
+  }
+  const grouped = new Set(out.flatMap((g) => g.rooms))
+  const push = (g: RoomGroup, r: Room) => {
+    const at = out.find((o) => o.key === g.key)
+    if (at) at.rooms.push(r)
+    else out.push(g)
+  }
+  for (const r of recent) if (!grouped.has(r)) push({ kind: 'day', key: `day:${day(r.last_at)}`, day: day(r.last_at), rooms: [r] }, r)
+  const until = ymd(shift(now, -RECENT_DAYS))
+  for (const r of sorted.filter((x) => day(x.last_at) < since)) {
+    const d = new Date(r.last_at)
+    const monday = shift(d, -((d.getDay() + 6) % 7))
+    const sunday = ymd(shift(monday, 6))
+    push({ kind: 'week', key: `week:${ymd(monday)}`, from: ymd(monday), to: sunday < until ? sunday : until, rooms: [r] }, r)
+  }
+  return out
 }
 
 /** 같은 엔진 세션을 터미널에서 이어 가는 명령. 엔진은 세션을 시작한 폴더에서만 이어 준다 */
