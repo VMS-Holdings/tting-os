@@ -1074,7 +1074,10 @@ async fn one_consent_opens_sibling_accounts_with_one_token() {
         scope.starts_with("read ") && scope.contains("read:board:trello"),
         "한 서버의 scopes_supported 로 거르지 않는다: {scope}"
     );
-    assert!(!scope.contains("write"), "쓰기는 켤 때만 청한다");
+    assert!(
+        scope.contains(" write") && scope.contains("write:board:trello"),
+        "쓰기도 처음부터 청한다: {scope}"
+    );
     let c = finish_code(&r, &url).await.unwrap();
     assert_eq!(c.accounts, ["work_linear", "work_trello"]);
     r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
@@ -1084,16 +1087,21 @@ async fn one_consent_opens_sibling_accounts_with_one_token() {
         store::extra(&cfg.accounts["work_trello"], "mcp_url"),
         Some(format!("{base}/mcp2"))
     );
+    assert!(
+        store::writable(&cfg.accounts["work_linear"])
+            && store::writable(&cfg.accounts["work_trello"]),
+        "쓰기 권한을 받은 계정은 쓰기가 켜진 채로 시작한다"
+    );
     let keys = r.store.list("connections/").await.unwrap();
     assert_eq!(keys.len(), 1, "비밀은 연결에 하나: {keys:?}");
 
-    let req = Request {
-        connection: Some(c.connection.clone()),
-        write: Some("work_trello".into()),
-        ..Default::default()
-    };
-    let (o, _) = r.flows.begin(&r.env, t.clone(), req).await.unwrap();
-    let url = browser_url(&o);
+    let off = [tting_os_config::EditOp::set(
+        &["accounts", "work_linear", "write"],
+        false,
+    )];
+    tting_os_config::edit_config_file(&r.env.paths, None, &off).unwrap();
+    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+    let url = begin_for(&r, &t, Some(&c.connection)).await;
     assert!(query(&url, "scope").unwrap().contains("write:board:trello"));
     let again = finish_code(&r, &url).await.unwrap();
     assert_eq!(again.connection, c.connection);
@@ -1102,12 +1110,7 @@ async fn one_consent_opens_sibling_accounts_with_one_token() {
     assert!(store::writable(&r.env.cfg.accounts["work_trello"]));
     assert!(
         !store::writable(&r.env.cfg.accounts["work_linear"]),
-        "켠 계정만"
-    );
-    let url = begin_for(&r, &t, Some(&c.connection)).await;
-    assert!(
-        query(&url, "scope").unwrap().contains("write:board:trello"),
-        "다시 연결해도 켜 둔 쓰기를 잃지 않는다"
+        "끈 계정은 다시 연결해도 끈 채로"
     );
 }
 

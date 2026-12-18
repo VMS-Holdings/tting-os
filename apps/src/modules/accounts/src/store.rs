@@ -136,6 +136,11 @@ pub fn writable(a: &AccountConfig) -> bool {
     a.extra.get("write").and_then(Yaml::as_bool) == Some(true)
 }
 
+/// 사용자가 쓰기를 켜거나 끈 적이 있다. 끈 계정은 다시 연결해도 끈 채로 둔다.
+pub fn write_decided(a: &AccountConfig) -> bool {
+    a.extra.contains_key("write")
+}
+
 fn slug(label: &str) -> String {
     let head = label.split(" · ").next().unwrap_or(label);
     let head = head.split('@').next().unwrap_or(head);

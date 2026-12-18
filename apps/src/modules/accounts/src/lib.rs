@@ -745,11 +745,7 @@ async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Va
         return Ok(serde_json::to_value(begin(ctx, target, req).await?)?);
     }
     let path = ["accounts", account, "write"];
-    ops.push(if enabled {
-        EditOp::set(&path, true)
-    } else {
-        EditOp::delete(&path)
-    });
+    ops.push(EditOp::set(&path, enabled));
     tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
     ctx.reload_config()?;
     ctx.events.changed("accounts");

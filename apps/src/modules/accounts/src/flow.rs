@@ -261,14 +261,12 @@ pub async fn cimd_hosted(http: &dyn Http, url: &str) -> bool {
     ok
 }
 
-/// 늘 청하는 것 + 끝점마다 읽기 + 쓰기가 켜졌거나 이번에 켜는 끝점의 쓰기.
-fn scope_for(t: &Target, auth: &AuthServer, writes: &dyn Fn(Option<&str>) -> bool) -> String {
+/// 늘 청하는 것 + 끝점마다 읽기와 쓰기. 쓰기를 쓸지는 계정마다 앱에서 끈다(TNG-5495).
+fn scope_for(t: &Target, auth: &AuthServer) -> String {
     let mut wanted = t.oauth.base_scopes.to_vec();
     for e in &t.endpoints {
         wanted.extend(providers::scopes(e.caps, false));
-        if writes(e.source) {
-            wanted.extend(providers::scopes(e.caps, true));
-        }
+        wanted.extend(providers::scopes(e.caps, true));
     }
     if wanted.is_empty() {
         return if auth.challenge_scope {
@@ -318,14 +316,6 @@ impl Flows {
             Some(v) => Some(v.clone()),
             None => env.cfg.default_vault().map(str::to_string),
         };
-        let writes = |source: Option<&str>| {
-            let mine = req.connection.iter().flat_map(|k| env.cfg.accounts_of(k));
-            mine.into_iter().any(|n| {
-                let a = &env.cfg.accounts[n];
-                source.is_none_or(|s| s == a.source)
-                    && (store::writable(a) || req.write.as_ref() == Some(n))
-            })
-        };
         let auth = if target.gh {
             AuthServer {
                 resource: canonical_resource(target.mcp_url()),
@@ -335,7 +325,7 @@ impl Flows {
             discover::discover(env.http.as_ref(), target.mcp_url()).await?
         };
         let mut who = Grantee {
-            scope: scope_for(&target, &auth, &writes),
+            scope: scope_for(&target, &auth),
             target,
             method: Method::Gh,
             client_id: String::new(),
@@ -566,6 +556,13 @@ pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Co
             ops.extend(store::roster_ops(&env.cfg, src, v, &identity));
         }
     }
+    for (e, n) in t.endpoints.iter().zip(&accounts) {
+        let can = e.caps.iter().any(|(c, _)| c.writes());
+        let off = env.cfg.accounts.get(n).is_some_and(store::write_decided);
+        if can && !off && granted(&b.scope, &providers::scopes(e.caps, true)) {
+            ops.push(EditOp::set(&["accounts", n.as_str(), "write"], true));
+        }
+    }
     let refused = who.write.as_ref().is_some_and(|w| {
         let source = env.cfg.accounts.get(w).map(|a| a.source.as_str());
         let caps = t
@@ -771,9 +768,8 @@ mod tests {
             scopes: vec!["read".into(), "write".into(), "admin".into()],
             ..Default::default()
         };
-        assert_eq!(scope_for(&t, &auth, &|_| false), "read");
-        assert_eq!(scope_for(&t, &auth, &|_| true), "read write");
-        assert_eq!(scope_for(&builtin("notion"), &auth, &|_| false), "");
+        assert_eq!(scope_for(&t, &auth), "read write");
+        assert_eq!(scope_for(&builtin("notion"), &auth), "");
         assert!(granted(
             "openid https://graph.microsoft.com/Mail.Read",
             &["Mail.Read"]
