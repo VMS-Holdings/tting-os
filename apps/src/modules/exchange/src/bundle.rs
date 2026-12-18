@@ -1,19 +1,17 @@
-//! 묶음 파일 `.tar.gz`: `manifest.json` · `records/<종류>.jsonl` · `files/`.
+//! 데이터 폴더(`manifest.json` · `records/<날짜>/<종류>.jsonl` · `files/`)와 그것을 묶은 `.tar.gz`. 버전 1 의 `records/<종류>.jsonl` 도 읽는다.
 
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
-use flate2::Compression;
 use flate2::read::GzDecoder;
-use flate2::write::GzEncoder;
 use serde_json::Value;
 use tting_os_base::{AppError, AppResult};
+use tting_os_transfer::dated::{Folder, MANIFEST_FILE};
 use tting_os_transfer::{Batch, FORMAT, Tally, VERSION};
 
-pub(crate) const EXT: &str = "tar.gz";
-const MANIFEST: &str = "manifest.json";
+const MANIFEST: &str = MANIFEST_FILE;
 const RECORDS: &str = "records";
 const STALE: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -48,26 +46,6 @@ impl Drop for Scratch {
     }
 }
 
-pub(crate) fn pack(dir: &Path, manifest: &Value, dest: &Path) -> AppResult<u64> {
-    std::fs::write(dir.join(MANIFEST), format!("{manifest:#}\n")).map_err(AppError::internal)?;
-    if let Some(d) = dest.parent() {
-        std::fs::create_dir_all(d).map_err(AppError::internal)?;
-    }
-    let part = dest.with_extension("part");
-    let gz = GzEncoder::new(
-        File::create(&part).map_err(AppError::internal)?,
-        Compression::default(),
-    );
-    let mut tar = tar::Builder::new(gz);
-    tar.append_dir_all(".", dir).map_err(AppError::internal)?;
-    tar.into_inner()
-        .and_then(GzEncoder::finish)
-        .and_then(|f| f.sync_all())
-        .map_err(AppError::internal)?;
-    std::fs::rename(&part, dest).map_err(AppError::internal)?;
-    Ok(std::fs::metadata(dest).map_err(AppError::internal)?.len())
-}
-
 /// 파일 · 폴더를 읽어 `out` 에 담는다. 첨부 파일을 찾을 폴더를 돌려준다.
 pub(crate) fn read(path: &Path, out: &mut Batch, tally: &mut Tally) -> AppResult<PathBuf> {
     let gone = |e: std::io::Error| AppError::invalid(format!("{}: {e}", path.display()));
@@ -83,7 +61,7 @@ pub(crate) fn read(path: &Path, out: &mut Batch, tally: &mut Tally) -> AppResult
     }
     if !name.ends_with(".tar.gz") && !name.ends_with(".tgz") {
         return Err(AppError::invalid(
-            "`path` must be a .tar.gz bundle, a .jsonl file or an unpacked bundle folder",
+            "`path` must be a data folder, a .jsonl file or a .tar.gz of a data folder",
         ));
     }
     let dir = out.dir().join("in");
@@ -130,17 +108,48 @@ fn read_dir(dir: &Path, out: &mut Batch, tally: &mut Tally) -> AppResult<()> {
             "bundle version {version} is not supported; this tting-os reads up to {VERSION}. Update the app."
         )));
     }
-    let mut files: Vec<PathBuf> = std::fs::read_dir(dir.join(RECORDS))
-        .map_err(|e| AppError::invalid(format!("{RECORDS}/: {e}")))?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "jsonl"))
-        .collect();
-    files.sort();
-    for p in files {
-        let name = p.file_name().unwrap_or_default().to_string_lossy();
+    let records = dir.join(RECORDS);
+    if !records.is_dir() {
+        return Err(AppError::invalid(format!("{RECORDS}/ is missing")));
+    }
+    for (folder, p) in record_files(&records)? {
+        let name = p
+            .strip_prefix(dir)
+            .unwrap_or(&p)
+            .to_string_lossy()
+            .into_owned();
         let f = File::open(&p).map_err(AppError::internal)?;
-        out.take_lines(&name, BufReader::new(f), tally)?;
+        out.take_lines_in(folder, &name, BufReader::new(f), tally)?;
     }
     Ok(())
+}
+
+/// `records/` 바로 아래 파일과 그 아래 폴더 한 층의 `.jsonl`. 날짜도 `undated` 도 아닌 폴더 이름은 날짜를 따지지 않는다.
+fn record_files(records: &Path) -> AppResult<Vec<(Folder, PathBuf)>> {
+    let list = |d: &Path| -> AppResult<Vec<PathBuf>> {
+        let mut v: Vec<PathBuf> = std::fs::read_dir(d)
+            .map_err(|e| AppError::invalid(format!("{}: {e}", d.display())))?
+            .flatten()
+            .map(|e| e.path())
+            .collect();
+        v.sort();
+        Ok(v)
+    };
+    let jsonl = |p: &Path| p.is_file() && p.extension().is_some_and(|e| e == "jsonl");
+    let mut out = Vec::new();
+    for p in list(records)? {
+        if jsonl(&p) {
+            out.push((Folder::Any, p));
+        } else if p.is_dir() {
+            let name = p.file_name().unwrap_or_default().to_string_lossy();
+            let folder = Folder::parse(&name).unwrap_or(Folder::Any);
+            out.extend(
+                list(&p)?
+                    .into_iter()
+                    .filter(|f| jsonl(f))
+                    .map(|f| (folder, f)),
+            );
+        }
+    }
+    Ok(out)
 }

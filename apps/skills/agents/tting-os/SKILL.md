@@ -1,6 +1,6 @@
 ---
 name: tting-os
-description: Shows and records which skills and MCP servers were used, by day and by hour, and works with tting-os tasks, chats and Runs. Use when the user asks what skills or MCP servers they used, when or how often, when they mention tting-os, or right after you used a skill or an MCP server in an app that tting-os does not record by itself.
+description: Shows and records which skills and MCP servers were used, by day and by hour, works with tting-os tasks, chats and Runs, and moves data in and out of tting-os. Use when the user asks what skills or MCP servers they used, when or how often, when they mention tting-os, when they want to import data from another tool into tting-os or read a tting-os export, or right after you used a skill or an MCP server in an app that tting-os does not record by itself.
 ---
 # tting-os
 
@@ -30,3 +30,11 @@ Record after the real work, never instead of it, and do not mention it in your a
 - `list_tasks`, `get_task`, `get_today` show the user's tasks. `create_task`, `update_task`, `move_task`, `report_task` change them.
 - `start_run` hands a task to an agent inside tting-os, `get_run` and `reply_run` follow it. Look at `live_runs` of the task first so the same work is not started twice.
 - Change or finish a task only when the user asked for it.
+
+## Move data in and out
+
+tting-os data moves as a folder of records split by day. [DATA.md](DATA.md) is the full guide: the layout, which day each record goes in, every rule, and how to convert data from another system.
+
+- To bring data from another tool: call `prepare_data_folder`, write a conversion script in that folder on this computer as DATA.md says, run it, check with `import_data` and `dry_run: true`, fix every problem and warning, then show the user the counts. Import for real only when the user says so.
+- To read the user's data: `export_data` makes a folder with the same layout; its `README.md` is DATA.md.
+- `get_data_schema` gives the fields of each kind of record.

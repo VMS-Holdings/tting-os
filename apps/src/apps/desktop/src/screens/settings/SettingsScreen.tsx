@@ -11,6 +11,7 @@ import { SkillsPage } from '../skills/SkillsPage'
 import { AdvancedPage } from './AdvancedPage'
 import { AppearancePage } from './AppearancePage'
 import { ConnectionsPage } from './ConnectionsPage'
+import { DataPage } from './DataPage'
 import { DiagnosticsPage } from './DiagnosticsPage'
 import { GeneralPage } from './GeneralPage'
 import type { MenuId } from './menus'
@@ -35,6 +36,7 @@ const PAGES: Record<Exclude<MenuId, 'skills' | 'lab'>, React.ComponentType> = {
   work: WorkPage,
   status: StatusPage,
   connections: ConnectionsPage,
+  data: DataPage,
   tools: ToolsPage,
   diagnostics: DiagnosticsPage,
   advanced: AdvancedPage,

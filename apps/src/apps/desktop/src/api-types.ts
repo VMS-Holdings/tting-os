@@ -1656,3 +1656,50 @@ export interface HubSetup {
   skill_name: string
   agents: HubSetupAgent[]
 }
+
+/** 설정 → 가져오기 · 내보내기 (`data.*`). 형식은 `skills/agents/tting-os/DATA.md` */
+export type DataSection = 'tasks' | 'chats' | 'runs' | 'files' | 'memory' | 'knowledge' | 'graph' | 'vault' | 'notes'
+export type DataKind = 'task' | 'chat' | 'run' | 'file' | 'memory' | 'memory_link' | 'memory_activity' | 'vault_doc' | 'graph_node' | 'graph_edge' | 'knowledge' | 'knowledge_judgment' | 'knowledge_conflict' | 'note'
+export type DataMode = 'merge' | 'add_only' | 'overwrite'
+
+export interface DataInfo {
+  /** 내보낼 곳의 처음 값 (내려받기 폴더) */
+  default_dir: string
+  sections: DataSection[]
+  modes: DataMode[]
+}
+
+export interface DataExport {
+  path: string
+  exported_at: string
+  records: number
+  days: number
+  counts: Partial<Record<DataKind, number>>
+  missing_files: string[]
+}
+
+export interface DataCounts {
+  created: number
+  updated: number
+  unchanged: number
+  conflicts: number
+  failed: number
+}
+
+export interface DataProblem {
+  record: string
+  /** 레코드 id, 또는 `파일:줄` */
+  id: string
+  reason: string
+}
+
+export interface DataTally {
+  counts: Partial<Record<DataKind, DataCounts>>
+  /** 형식이 틀려 읽지 않은 줄 */
+  invalid: number
+  problems: DataProblem[]
+  /** 넣었지만 다른 날짜 폴더에 있던 줄 */
+  warned: number
+  warnings: DataProblem[]
+  dry_run: boolean
+}

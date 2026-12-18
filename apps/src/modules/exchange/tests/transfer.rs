@@ -86,7 +86,7 @@ fn secret() -> String {
 /// 다른 시스템에서 온 것처럼 만든 자료 한 벌.
 fn foreign() -> Value {
     let long: Vec<Value> = (1..=400)
-        .map(|i| json!({"role": if i % 2 == 1 { "user" } else { "assistant" }, "text": format!("{i} {}", "가".repeat(120)), "at": "2026-12-15T01:00:00Z"}))
+        .map(|i| json!({"role": if i % 2 == 1 { "user" } else { "assistant" }, "text": format!("{i} {}", "가".repeat(120)), "at": if i <= 300 { "2026-12-15T01:00:00Z" } else { "2026-12-16T01:00:00Z" }}))
         .collect();
     json!([
         {"record": "run", "id": "agent:1", "task": "jira:OPS-12", "chat": "gpt:1", "state": "working", "note": "Renew", "started_at": "2026-12-15T02:00:00Z"},
@@ -221,8 +221,68 @@ async fn foreign_data_moves_to_another_home_and_back_without_copies() {
     }
 
     // 다른 컴퓨터로
-    let file = a.call("export_data", json!({})).await;
+    let out = tempfile::tempdir().unwrap();
+    let file = a.call("export_data", json!({"dir": out.path()})).await;
     assert_eq!(file["missing_files"], json!([]));
+    let folder = std::path::PathBuf::from(file["path"].as_str().unwrap());
+    let name = folder.file_name().unwrap().to_string_lossy().into_owned();
+    assert!(
+        name.starts_with("tting-os-") && !name.ends_with(".part"),
+        "{name}"
+    );
+    let read = |rel: &str| std::fs::read_to_string(folder.join(rel)).unwrap_or_default();
+    assert!(read("README.md").starts_with("# tting-os data folder"));
+    let schema: Value = serde_json::from_str(&read("schema.json")).unwrap();
+    assert_eq!(schema["$defs"].as_object().unwrap().len(), 14);
+    let m: Value = serde_json::from_str(&read("manifest.json")).unwrap();
+    assert_eq!(
+        (
+            &m["format"],
+            &m["version"],
+            &m["timezone"],
+            &m["counts"]["task"]
+        ),
+        (
+            &json!("tting-os-data"),
+            &json!(2),
+            &json!("Asia/Seoul"),
+            &json!(2)
+        )
+    );
+    assert!(m["exported_at"].as_str().unwrap().starts_with("20"), "{m}");
+    // 만든 날 폴더에 들어간다. 대화는 날마다 나뉜다
+    let lines = |rel: &str| -> Vec<Value> {
+        read(rel)
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    };
+    let titles =
+        |rel: &str| -> Vec<Value> { lines(rel).iter().map(|r| r["title"].clone()).collect() };
+    assert_eq!(
+        titles("records/2026-12-14/task.jsonl"),
+        [json!("Renew the certificate")]
+    );
+    assert_eq!(titles("records/2026-12-15/task.jsonl"), [json!("Started")]);
+    let msgs = |rel: &str| -> usize {
+        lines(rel)
+            .iter()
+            .map(|c| c["messages"].as_array().unwrap().len())
+            .sum()
+    };
+    assert_eq!(
+        (
+            msgs("records/2026-12-15/chat.jsonl"),
+            msgs("records/2026-12-16/chat.jsonl")
+        ),
+        (300, 100)
+    );
+    for kind in ["memory_link", "graph_node", "graph_edge"] {
+        assert!(
+            !lines(&format!("records/undated/{kind}.jsonl")).is_empty(),
+            "{kind}"
+        );
+    }
     let b = Home::new().await;
     let t = b.call("import_data", json!({"path": file["path"]})).await;
     assert_eq!(t["problems"], json!([]), "{t}");
@@ -244,6 +304,11 @@ async fn foreign_data_moves_to_another_home_and_back_without_copies() {
                     let m = r.as_object_mut().unwrap();
                     if s == "files" {
                         m.remove("path");
+                    }
+                    // 문서 파일이 그 컴퓨터에 생긴 때
+                    if s == "vault" {
+                        m.remove("created_at");
+                        m.remove("updated_at");
                     }
                     for i in m
                         .get_mut("images")
@@ -439,14 +504,14 @@ async fn bad_records_and_bundles_are_refused_one_by_one() {
     std::fs::create_dir_all(folder.join("records")).unwrap();
     std::fs::write(
         folder.join("manifest.json"),
-        r#"{"format":"tting-os-data","version":2}"#,
+        r#"{"format":"tting-os-data","version":3}"#,
     )
     .unwrap();
     let e = a
         .try_call("import_data", json!({"path": folder}))
         .await
         .unwrap_err();
-    assert!(e.contains("version 2 is not supported"), "{e}");
+    assert!(e.contains("version 3 is not supported"), "{e}");
     for bad in [
         json!({}),
         json!({"path": "/nope.jsonl"}),
@@ -465,4 +530,135 @@ async fn bad_records_and_bundles_are_refused_one_by_one() {
     assert_eq!(s["records"].as_array().unwrap().len(), 14);
     let s = a.call("get_data_schema", json!({"record": "chat"})).await;
     assert_eq!(s["required"], json!(["record", "id"]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn days_can_be_picked_and_a_folder_made_by_a_script_is_checked() {
+    let a = Home::new().await;
+    let task =
+        |id: &str, made: &str| json!({"record": "task", "id": id, "title": id, "created_at": made});
+    a.put(json!([
+        task("x:1", "2026-12-09T23:00:00Z"),
+        task("x:2", "2026-12-11T00:00:00Z"),
+        task("x:3", "2026-12-13T00:00:00Z"),
+        {"record": "memory", "kind": "message", "source": "s", "source_id": "1", "title": "a"},
+        {"record": "memory", "kind": "message", "source": "s", "source_id": "2", "title": "b"},
+        {"record": "memory_link", "from": "s:1", "to": "s:2", "rel": "related"},
+    ]))
+    .await;
+    let out = tempfile::tempdir().unwrap();
+    let v = a
+        .call(
+            "export_data",
+            json!({"dir": out.path(), "sections": ["tasks", "memory"], "from": "2026-12-10", "until": "2026-12-12"}),
+        )
+        .await;
+    let dir = std::path::PathBuf::from(v["path"].as_str().unwrap());
+    let mut days: Vec<String> = std::fs::read_dir(dir.join("records"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    days.sort();
+    assert_eq!(
+        days,
+        ["2026-12-10", "2026-12-11"],
+        "x:1 is 12-10 in Seoul; undated is left out"
+    );
+    let m: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("manifest.json")).unwrap()).unwrap();
+    assert_eq!(
+        m["range"],
+        json!({"from": "2026-12-10", "until": "2026-12-12"})
+    );
+    assert_eq!(m["days"], json!({"2026-12-10": 1, "2026-12-11": 1}));
+    for bad in [
+        json!({"dir": "relative/path"}),
+        json!({"from": "2026-12-12", "until": "2026-12-10"}),
+        json!({"from": "12/10"}),
+    ] {
+        assert!(a.try_call("export_data", bad).await.is_err());
+    }
+
+    // AI 가 만든 폴더: 설명서와 스키마를 받고, 스크립트가 날짜 폴더를 채운다
+    let work = out.path().join("from-tracker");
+    let p = a.call("prepare_data_folder", json!({"dir": work})).await;
+    assert_eq!(
+        p["files"],
+        json!(["README.md", "schema.json", "manifest.json", "records/"])
+    );
+    for f in ["README.md", "schema.json", "manifest.json"] {
+        assert!(work.join(f).is_file(), "{f}");
+    }
+    let day = work.join("records/2026-12-10");
+    std::fs::create_dir_all(&day).unwrap();
+    let lines = [
+        task("tracker:1", "2026-12-10T09:00:00+09:00"),
+        task("tracker:2", "2026-12-11T09:00:00+09:00"),
+    ];
+    let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    std::fs::write(day.join("task.jsonl"), text).unwrap();
+    let t = a
+        .call("import_data", json!({"path": work, "dry_run": true}))
+        .await;
+    assert_eq!(counts(&t, "task"), [2, 0, 0, 0, 0], "{t}");
+    assert_eq!(t["warned"], 1, "{t}");
+    let w = &t["warnings"][0];
+    assert_eq!(w["id"], "records/2026-12-10/task.jsonl:2");
+    assert!(
+        w["reason"]
+            .as_str()
+            .unwrap()
+            .contains("records/2026-12-11/"),
+        "{w}"
+    );
+    // 이미 있는 manifest 는 두고 설명서만 새로 쓴다
+    std::fs::write(
+        work.join("manifest.json"),
+        r#"{"format":"tting-os-data","version":2,"made_by":"convert.py"}"#,
+    )
+    .unwrap();
+    a.call("prepare_data_folder", json!({"dir": work})).await;
+    assert!(
+        std::fs::read_to_string(work.join("manifest.json"))
+            .unwrap()
+            .contains("convert.py")
+    );
+    assert!(
+        a.try_call("prepare_data_folder", json!({"dir": "rel"}))
+            .await
+            .is_err()
+    );
+
+    // 버전 1 폴더도 읽는다
+    let old = out.path().join("v1");
+    std::fs::create_dir_all(old.join("records")).unwrap();
+    std::fs::write(
+        old.join("manifest.json"),
+        r#"{"format":"tting-os-data","version":1}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        old.join("records/task.jsonl"),
+        format!("{}\n", task("old:1", "2026-01-01T00:00:00Z")),
+    )
+    .unwrap();
+    let t = a.call("import_data", json!({"path": old})).await;
+    assert_eq!(counts(&t, "task"), [1, 0, 0, 0, 0], "{t}");
+
+    // 설정 화면 RPC: 바꾸는 일은 화면에서 누른 것만 받는다
+    let rpc = tting_os_exchange::rpc(a.t.ctx.clone());
+    let info = rpc.call("data.info", json!({})).await.unwrap();
+    assert!(info["default_dir"].as_str().is_some_and(|d| !d.is_empty()));
+    let dry = rpc
+        .call("data.import", json!({"path": work, "dry_run": true}))
+        .await
+        .unwrap();
+    assert_eq!(dry["dry_run"], true);
+    for (m, args) in [
+        ("data.import", json!({"path": work})),
+        ("data.export", json!({"dir": out.path()})),
+        ("data.prepare", json!({"dir": work})),
+    ] {
+        assert!(rpc.call(m, args).await.is_err(), "{m}");
+    }
 }

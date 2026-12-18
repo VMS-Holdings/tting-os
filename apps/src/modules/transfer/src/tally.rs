@@ -46,6 +46,11 @@ pub struct Tally {
     /// 형식에 맞지 않아 읽지 않은 줄.
     pub invalid: usize,
     pub problems: Vec<Problem>,
+    /// 넣기는 하지만 고쳐야 할 줄(다른 날짜 폴더에 든 레코드).
+    #[serde(default)]
+    pub warned: usize,
+    #[serde(default)]
+    pub warnings: Vec<Problem>,
 }
 
 impl Tally {
@@ -74,6 +79,18 @@ impl Tally {
         self.note(record, at, reason);
     }
 
+    pub fn warn(&mut self, record: &str, at: &str, reason: String) {
+        self.warned += 1;
+        if self.warnings.len() < PROBLEMS_MAX {
+            let p = Problem {
+                record: record.into(),
+                id: at.into(),
+                reason,
+            };
+            self.warnings.push(p);
+        }
+    }
+
     fn note(&mut self, record: &str, id: &str, reason: String) {
         if self.problems.len() < PROBLEMS_MAX {
             self.problems.push(Problem {
@@ -96,6 +113,9 @@ impl Tally {
         self.invalid += other.invalid;
         let room = PROBLEMS_MAX.saturating_sub(self.problems.len());
         self.problems.extend(other.problems.into_iter().take(room));
+        self.warned += other.warned;
+        let room = PROBLEMS_MAX.saturating_sub(self.warnings.len());
+        self.warnings.extend(other.warnings.into_iter().take(room));
     }
 
     pub fn total(&self, f: fn(&Counts) -> usize) -> usize {

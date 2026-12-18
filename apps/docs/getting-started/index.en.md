@@ -149,13 +149,14 @@ Settings → **Skills** shows the skills on this computer in three layers.
 
 ## Moving your data
 
-Tasks, chats, Runs, notes, knowledge, collected memory, the graph and vaults can go into one file, and data from another computer or another program can come in. Ask for it in a chat.
+Move tasks, chats, Runs, attachments, memory, knowledge, the graph, vaults and notes in **Settings → Import & export**.
 
-- "Export all my data": a file is made and you are told where it is.
-- "Import the data in this file": you first see how much would come in, and it goes in when you approve. Importing the same file twice makes no copies.
-- Passwords, sign-ins, settings and plugins are left out. On a new computer, connect your services again.
+- **Export** makes a new folder `tting-os-<date>-<time>`. Records are split into folders by the day they were made (`records/2026-12-18/task.jsonl`), next to the guide `README.md`, `schema.json` and a `manifest.json` with the time of the export. You can also pick days and export only what was made then.
+- **Import** takes a folder that tting-os exported or that follows the same rules. It first shows how many records per kind would be new, changed, unchanged, different or failed, and nothing changes until you press Import. Importing the same folder twice makes no copies, and nothing is deleted.
+- **Data from another tool**: make a folder with "Make a folder for the AI" and paste the text shown there into an agent such as Claude Code. The agent reads the guide in the tting-os skill you put into the CLI, writes a script on this computer that converts your data, and fills the folder. Then import that folder.
+- Passwords, sign-ins, settings and plugins are never included. On a new computer, connect your services again.
 
-Other agents such as Claude Code can do the same once you connect them with the command in **Settings → Command line**.
+You can also ask in a chat ("export all my data"), and other agents connected in **Settings → Command line** can do the same.
 
 ## Workspace
 

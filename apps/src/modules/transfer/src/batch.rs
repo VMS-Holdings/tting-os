@@ -10,6 +10,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::Value;
 use tting_os_base::{AppError, AppResult};
 
+use crate::dated::Folder;
 use crate::{Kind, Tally, schema};
 
 pub const RECORDS: &str = "records";
@@ -64,14 +65,31 @@ impl Batch {
 
     /// JSONL 을 읽어 스키마에 맞는 줄만 종류별 파일로 옮긴다. `name` 은 문제를 적을 때 쓰는 이름.
     pub fn take_lines(&mut self, name: &str, r: impl BufRead, tally: &mut Tally) -> AppResult<()> {
+        self.take_lines_in(Folder::Any, name, r, tally)
+    }
+
+    /// 날짜 폴더의 파일. 그 날 만든 것이 아닌 레코드는 넣되 경고를 남긴다.
+    pub fn take_lines_in(
+        &mut self,
+        folder: Folder,
+        name: &str,
+        r: impl BufRead,
+        tally: &mut Tally,
+    ) -> AppResult<()> {
         for (n, line) in r.lines().enumerate() {
             let line = line.map_err(AppError::internal)?;
             if line.trim().is_empty() {
                 continue;
             }
             let at = format!("{name}:{}", n + 1);
-            match serde_json::from_str(&line) {
-                Ok(v) => self.take(&at, v, tally)?,
+            match serde_json::from_str::<Value>(&line) {
+                Ok(v) => {
+                    let kind = Kind::parse(v["record"].as_str().unwrap_or_default());
+                    if let Some(why) = kind.and_then(|k| folder.misfit(k, &v)) {
+                        tally.warn(v["record"].as_str().unwrap_or_default(), &at, why);
+                    }
+                    self.take(&at, v, tally)?
+                }
                 Err(e) => tally.reject("unknown", &at, format!("not JSON: {e}")),
             }
         }
