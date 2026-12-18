@@ -334,13 +334,22 @@ async fn turn_and_run_endings_on_the_event_bus_ask_for_a_read() {
     };
     spawn_usage(&ctx, plan);
     until("첫 읽기", || cli.count("claude") == 1).await;
-    let ev = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await;
-    let ev = ev.expect("읽은 뒤 알림").unwrap();
+    // 시작할 때도 한 번 알리므로, 캐시를 쓴 뒤에 온 알림을 기다린다.
+    let cache = ctx.paths.data_dir().join("agent-usage.json");
+    let after_read = async {
+        loop {
+            let ev = rx.recv().await.unwrap();
+            if cache.is_file() {
+                break ev;
+            }
+        }
+    };
+    let ev = tokio::time::timeout(Duration::from_secs(5), after_read).await;
+    let ev = ev.expect("읽은 뒤 알림");
     assert_eq!(
         (ev.kind.as_str(), &ev.data["scope"]),
         ("changed", &json!("agents"))
     );
-    assert!(ctx.paths.data_dir().join("agent-usage.json").is_file());
 
     ctx.events.emit(
         "chat",

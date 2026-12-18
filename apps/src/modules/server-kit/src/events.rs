@@ -27,6 +27,20 @@ pub trait NoticeSink: Send + Sync {
     fn resolved(&self, subject: &str);
 }
 
+/// 바깥에서 받은 알림.
+#[derive(Debug, Serialize)]
+pub struct ReceivedNotice<'a> {
+    /// 같은 `id` 는 한 번만 남는다.
+    pub id: &'a str,
+    pub key: &'a str,
+    pub vars: Value,
+    pub route: Value,
+    /// 생긴 시각 (RFC3339)
+    pub at: &'a str,
+    /// 알림 종에만 남기고 OS 알림 · 토스트는 띄우지 않는다.
+    pub quiet: bool,
+}
+
 #[derive(Clone)]
 pub struct EventBus {
     tx: broadcast::Sender<ServerEvent>,
@@ -82,6 +96,12 @@ impl EventBus {
         self.send_notice(None, level, key, vars, route);
     }
 
+    pub fn notice_received(&self, n: &ReceivedNotice<'_>) {
+        let mut data = serde_json::to_value(n).unwrap_or(Value::Null);
+        data["level"] = json!(NoticeLevel::Info);
+        self.emit_notice(data);
+    }
+
     /// 내가 답해야 하는 일의 알림. 그 일이 풀리면 `resolved(subject)` 를 불러 읽음으로 돌린다.
     pub fn notice_about(
         &self,
@@ -115,6 +135,10 @@ impl EventBus {
         if let Some(s) = subject {
             data["subject"] = json!(s);
         }
+        self.emit_notice(data);
+    }
+
+    fn emit_notice(&self, data: Value) {
         let data = match self.sink.get() {
             Some(sink) => match sink.notice(data) {
                 Some(d) => d,

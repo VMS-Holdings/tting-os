@@ -19,6 +19,9 @@ const LIST_DEFAULT: i64 = 30;
 const LIST_MAX: i64 = 200;
 const SCOPE: &str = "notices";
 
+/// tting 에서 받은 알림의 종류. tting 으로 되보내지 않는다.
+const TTING_KIND: &str = "tting";
+
 const WORK_PREFIXES: [&str; 6] = [
     "job_",
     "trigger_",
@@ -37,6 +40,7 @@ pub fn kind_of(key: &str) -> &'static str {
         "run_draft" | "run_result" => "result",
         _ if k.starts_with("mail_") => "mail",
         _ if k.starts_with("account_") || k.starts_with("agent_account_") => "account",
+        _ if k.starts_with("tting_") => TTING_KIND,
         _ if WORK_PREFIXES.iter().any(|p| k.starts_with(p)) => "work",
         _ => "system",
     }
@@ -74,7 +78,7 @@ impl Notice {
 fn insert(c: &Connection, n: &Notice) -> AppResult<usize> {
     exec(
         c,
-        "INSERT INTO notices (id, kind, key, vars, level, route, subject, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+        "INSERT OR IGNORE INTO notices (id, kind, key, vars, level, route, subject, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
         params![
             n.id,
             n.kind,
@@ -105,13 +109,14 @@ pub async fn list(db: &Store, limit: Option<i64>) -> AppResult<Value> {
     .await
 }
 
-/// 읽음으로 돌린 줄 수. `id` 가 없으면 안 읽은 것 모두.
-pub async fn read(db: &Store, id: Option<String>) -> AppResult<usize> {
+/// 읽음으로 돌린 알림의 id. `id` 가 없으면 안 읽은 것 모두.
+pub async fn read(db: &Store, id: Option<String>) -> AppResult<Vec<String>> {
     db.write(move |tx| {
-        exec(
+        all(
             tx,
-            "UPDATE notices SET read_at = ?1 WHERE read_at IS NULL AND (?2 IS NULL OR id = ?2)",
+            "UPDATE notices SET read_at = ?1 WHERE read_at IS NULL AND (?2 IS NULL OR id = ?2) RETURNING id",
             params![Ms::now(), id],
+            |r| r.get(0),
         )
     })
     .await
@@ -205,20 +210,30 @@ impl NoticeSink for Sink {
         let kind = kind_of(&key);
         let cfg = ctx.config().notifications;
         let pref = cfg.of(kind);
-        if !pref.app && !pref.os {
+        let to_tting = pref.tting && kind != TTING_KIND;
+        if !pref.app && !pref.os && !to_tting {
             return None;
         }
         let now = Local::now();
-        let id = tting_os_base::ids::new_id();
+        let id = match data["id"].as_str() {
+            Some(id) => id.to_string(),
+            None => tting_os_base::ids::new_id(),
+        };
         data["id"] = json!(id);
         data["kind"] = json!(kind);
         data["app"] = json!(pref.app);
-        data["os"] = json!(pref.os && !cfg.quiet.covers(now.hour() * 60 + now.minute()));
+        let quiet = data["quiet"] == true || cfg.quiet.covers(now.hour() * 60 + now.minute());
+        data["os"] = json!(pref.os && !quiet);
         let subject = data["subject"].as_str().map(String::from);
         let fresh = match &subject {
-            Some(s) => self.open.lock().expect("open lock").insert(s.clone()),
-            None => true,
+            Some(s) if pref.app => self.open.lock().expect("open lock").insert(s.clone()),
+            _ => true,
         };
+        data["tting"] = json!(to_tting && fresh);
+        let at = data["at"]
+            .as_str()
+            .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
+            .map_or_else(Utc::now, |t| t.with_timezone(&Utc));
         if pref.app && fresh {
             let _ = self.tx.send(Job::Insert(Box::new(Notice {
                 id,
@@ -228,7 +243,7 @@ impl NoticeSink for Sink {
                 level: data["level"].as_str().unwrap_or("info").into(),
                 route: data.get("route").cloned(),
                 subject,
-                at: Utc::now(),
+                at,
                 read: false,
             })));
         }
@@ -315,7 +330,7 @@ async fn write(db: Store, events: EventBus, sink: Arc<Sink>, mut rx: mpsc::Unbou
     }
 }
 
-/// 이벤트 버스에 알림 저장소를 단다. 이 뒤로 나가는 `notice` 는 설정을 거쳐 `id` · `kind` · `app` · `os` 를 싣는다.
+/// 이벤트 버스에 알림 저장소를 단다. 이 뒤로 나가는 `notice` 는 설정을 거쳐 `id` · `kind` · `app` · `os` · `tting` 을 싣는다.
 pub fn install(ctx: &Arc<Ctx>) {
     let Ok(db) = ctx.app_sqlite().cloned() else {
         return;
@@ -347,9 +362,14 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         list(c.app_sqlite()?, a.limit).await
     });
     r.handle(&ctx, "notices.read", |c, a: ReadArgs| async move {
-        let n = read(c.app_sqlite()?, a.id).await?;
-        if n > 0 {
-            c.events.changed(SCOPE);
+        let mut ids = read(c.app_sqlite()?, a.id.clone()).await?;
+        let n = ids.len();
+        // 앱 알림을 꺼 남기지 않은 알림도 OS 알림을 누르면 읽은 것이다
+        if n == 0 {
+            ids.extend(a.id);
+        }
+        if !ids.is_empty() {
+            c.events.changed_with(SCOPE, json!({"read": ids}));
         }
         Ok(json!({"read": n}))
     });
@@ -373,6 +393,7 @@ mod tests {
             ("server.notice.agent_account_switched", "account"),
             ("server.notice.job_failed", "work"),
             ("server.notice.market_run_done", "work"),
+            ("server.notice.tting_message", "tting"),
             ("server.notice.storage_full", "system"),
             ("plugins.notice_security_off", "system"),
         ] {

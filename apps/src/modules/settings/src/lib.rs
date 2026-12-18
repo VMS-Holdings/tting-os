@@ -27,18 +27,28 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("plugins.auto_update", Kind::Bool, false),
     Editable::new("notifications.approval.app", Kind::Bool, false),
     Editable::new("notifications.approval.os", Kind::Bool, false),
+    Editable::new("notifications.approval.tting", Kind::Bool, false),
     Editable::new("notifications.question.app", Kind::Bool, false),
     Editable::new("notifications.question.os", Kind::Bool, false),
+    Editable::new("notifications.question.tting", Kind::Bool, false),
     Editable::new("notifications.result.app", Kind::Bool, false),
     Editable::new("notifications.result.os", Kind::Bool, false),
+    Editable::new("notifications.result.tting", Kind::Bool, false),
     Editable::new("notifications.mail.app", Kind::Bool, false),
     Editable::new("notifications.mail.os", Kind::Bool, false),
+    Editable::new("notifications.mail.tting", Kind::Bool, false),
     Editable::new("notifications.account.app", Kind::Bool, false),
     Editable::new("notifications.account.os", Kind::Bool, false),
+    Editable::new("notifications.account.tting", Kind::Bool, false),
     Editable::new("notifications.work.app", Kind::Bool, false),
     Editable::new("notifications.work.os", Kind::Bool, false),
+    Editable::new("notifications.work.tting", Kind::Bool, false),
+    Editable::new("notifications.tting.app", Kind::Bool, false),
+    Editable::new("notifications.tting.os", Kind::Bool, false),
     Editable::new("notifications.system.app", Kind::Bool, false),
     Editable::new("notifications.system.os", Kind::Bool, false),
+    Editable::new("notifications.system.tting", Kind::Bool, false),
+    Editable::new("notifications.tting_text", Kind::Bool, false),
     Editable::new("notifications.quiet.enabled", Kind::Bool, false),
     Editable::new("notifications.quiet.from", Kind::Time, false),
     Editable::new("notifications.quiet.to", Kind::Time, false),
@@ -448,8 +458,10 @@ mod tests {
         let v = r.call("settings.get", json!({})).await.unwrap();
         assert_eq!(
             v["notifications"]["mail"],
-            json!({"app": true, "os": false})
+            json!({"app": true, "os": false, "tting": false})
         );
+        assert_eq!(v["notifications"]["result"]["tting"], true);
+        assert_eq!(v["notifications"]["tting_text"], false);
         assert_eq!(v["notifications"]["quiet"]["enabled"], false);
         let set = |path: &'static str, value: Value| {
             let r = &r;
@@ -465,6 +477,18 @@ mod tests {
         set("notifications.quiet.from", json!("22:30"))
             .await
             .unwrap();
+        set("notifications.result.tting", json!(false))
+            .await
+            .unwrap();
+        set("notifications.question.tting", json!(true))
+            .await
+            .unwrap();
+        set("notifications.tting_text", json!(true)).await.unwrap();
+        set("notifications.tting.os", json!(false)).await.unwrap();
+        assert!(
+            set("notifications.tting.tting", json!(true)).await.is_err(),
+            "받은 알림은 되보내지 않는다"
+        );
         assert!(set("notifications.quiet.to", json!("25:00")).await.is_err());
         assert!(
             set("notifications.approval.app", json!("yes"))
@@ -473,6 +497,8 @@ mod tests {
         );
         let n = c.config().notifications;
         assert!(n.mail.os && n.mail.app && n.quiet.enabled);
+        assert!(n.result.os && !n.result.tting && n.question.tting);
+        assert!(n.tting_text && n.tting.app && !n.tting.os);
         assert_eq!(
             (n.quiet.from.as_str(), n.quiet.to.as_str()),
             ("22:30", "08:00")

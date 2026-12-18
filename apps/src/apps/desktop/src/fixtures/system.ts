@@ -42,14 +42,16 @@ export const SETTINGS: SettingsView = {
   ports: { app: 7990, memory: 7991 },
   plugins: { repo: 'VMS-Holdings/tting-os-plugin', channel: 'stable', auto_update: true },
   notifications: {
-    approval: { app: true, os: true },
-    question: { app: true, os: true },
-    result: { app: true, os: true },
-    mail: { app: true, os: false },
-    account: { app: true, os: true },
-    work: { app: true, os: false },
-    system: { app: true, os: true },
+    approval: { app: true, os: true, tting: false },
+    question: { app: true, os: true, tting: false },
+    result: { app: true, os: true, tting: true },
+    mail: { app: true, os: false, tting: false },
+    account: { app: true, os: true, tting: false },
+    work: { app: true, os: false, tting: false },
+    tting: { app: true, os: true, tting: false },
+    system: { app: true, os: true, tting: false },
     quiet: { enabled: false, from: '21:00', to: '08:00' },
+    tting_text: false,
   },
   shortcuts: { quick_chat: 'Alt+Space', quick_chat_default: 'Alt+Space' },
   assistant: { name: null, persona: null, hold: { show_ms: 3000 } },
@@ -90,6 +92,7 @@ const NOTICES: Notice[] = [
   { id: 'N1', kind: 'approval', key: 'server.notice.approval_run', vars: {}, level: 'info', route: { screen: 'rooms', task: '#T1001' }, at: iso(2), read: false },
   { id: 'N2', kind: 'result', key: 'server.notice.run_result', vars: { title: 'Automate ad billing report' }, level: 'info', route: { screen: 'rooms', task: '#T1001', run: 'R4002' }, at: iso(25), read: false },
   { id: 'N3', kind: 'mail', key: 'server.notice.mail_draft_ready', vars: { subject: 'Re: Quote for the Q1 rollout' }, level: 'info', route: { screen: 'mail' }, at: iso(60), read: false },
+  { id: 'tting:n1', kind: 'tting', key: 'server.notice.tting_message', vars: { title: 'Weekly Release Briefing', body: 'The workflow finished.' }, level: 'info', route: { url: 'https://app.tting.ai/notifications' }, at: iso(90), read: false },
   { id: 'N4', kind: 'work', key: 'server.notice.job_done', vars: { title: 'Morning summary' }, level: 'ok', route: { screen: 'trigger', tab: 'scheduler' }, at: iso(180), read: true },
 ]
 
@@ -157,6 +160,7 @@ export default {
     if (path === 'assistant.persona') SETTINGS.assistant.persona = String(value).trim() || null
     if (path === 'assistant.hold.show_ms') SETTINGS.assistant.hold.show_ms = Number(value)
     if (path === 'knowledge.skip_issues') SETTINGS.knowledge.skip_issues = value as string[]
+    if (path === 'notifications.tting_text') SETTINGS.notifications.tting_text = Boolean(value)
     const [, kind, field] = path.split('.')
     if (head === 'notifications' && kind && field) (SETTINGS.notifications as unknown as Record<string, Record<string, unknown>>)[kind]![field] = value
     SETTINGS.revision = `r-${Date.now()}`

@@ -15,7 +15,7 @@ use axum::routing::get;
 use serde_json::json;
 
 pub use client::{AgentClient, CALL_PATH, DEFAULT_TIMEOUT, error_from, open_envelope, send_error};
-pub use events::{EventBus, NoticeLevel, NoticeSink, ServerEvent, events_route};
+pub use events::{EventBus, NoticeLevel, NoticeSink, ReceivedNotice, ServerEvent, events_route};
 pub use guard::local_only;
 pub use http::{http_client, loopback_client};
 pub use log::init_tracing;

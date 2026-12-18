@@ -40,6 +40,13 @@ pub fn is_account_key(key: &str) -> bool {
 pub trait Tokens: Send + Sync {
     /// `resource` 를 주면 그 MCP 주소용으로 받은 토큰만 내준다.
     async fn access_token(&self, account: &str, resource: Option<&str>) -> AppResult<String>;
+    /// 서버가 받지 않은(401) `refused` 대신 갱신한 토큰. 갱신하지 못하는 쪽은 다시 로그인해야 한다고 답한다.
+    async fn renew(&self, account: &str, _refused: &str) -> AppResult<String> {
+        Err(needs_reauth(account))
+    }
+    async fn expire(&self, _account: &str, _refused: &str) -> AppResult<()> {
+        Ok(())
+    }
     /// 아이디 · 비밀번호로 붙은 계정의 비밀번호, 주소로 구독한 계정의 주소.
     async fn secret(&self, account: &str) -> AppResult<SecretString> {
         Err(not_connected(account))

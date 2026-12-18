@@ -6,15 +6,28 @@ publish.workspace = true
 
 [dependencies]
 tting-os-base.workspace = true
+tting-os-config.workspace = true
 tting-os-runtime.workspace = true
 tting-os-server-kit.workspace = true
 tting-os-accounts.workspace = true
 tting-os-mcp.workspace = true
+tting-os-scrub.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+chrono.workspace = true
 tokio.workspace = true
 async-trait.workspace = true
 url.workspace = true
+tracing.workspace = true
+
+[features]
+# 통합 시험이 내부 함수를 부를 때만 (`testing` 모듈).
+testing = []
 
 [dev-dependencies]
+tting-os-tting = { path = ".", features = ["testing"] }
 tting-os-mcp = { workspace = true, features = ["fake"] }
+tting-os-app.workspace = true
+tting-os-testkit.workspace = true
+axum.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

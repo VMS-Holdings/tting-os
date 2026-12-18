@@ -27,6 +27,8 @@ axum.workspace = true
 reqwest = { workspace = true, features = ["json", "rustls-tls"] }
 chrono.workspace = true
 sha2.workspace = true
+ring.workspace = true
+hex.workspace = true
 getrandom.workspace = true
 url.workspace = true
 base64 = "0.22"

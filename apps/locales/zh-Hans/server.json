@@ -181,6 +181,8 @@
   "notice.approval_needed": "正在询问是否可以使用“{tool}”工具",
   "notice.approval_run": "正在询问是否可以启动新的 Run",
   "notice.run_result": "“{title}”的结果可以查看了",
+  "notice.tting_title": "{title}",
+  "notice.tting_message": "{title} — {body}",
   "error.unknown_person": "“人员”里没有 {name}。",
   "error.folder_name": "请输入不超过 120 个字符的文件夹名称。",
   "error.folder_duplicate": "这里已有同名的文件夹。",

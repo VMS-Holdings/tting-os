@@ -1,9 +1,16 @@
-//! tting 서비스 어댑터: 로그인 · 마켓 · 클라우드 실행. 로그인 토큰은 accounts 의 계정 `tting` 으로 둔다
+//! tting 서비스 어댑터: 로그인 · 마켓 · 클라우드 실행 · 알림. 로그인 토큰은 accounts 의 계정 `tting` 으로 둔다
 //! (키 저장소 `accounts/tting/oauth`, 갱신은 accounts 단일 갱신자).
 
 pub mod live;
+mod notices;
 pub mod paths;
 pub mod port;
+
+/// 통합 시험이 알림 읽기 한 회차를 바로 부르는 것.
+#[cfg(feature = "testing")]
+pub mod testing {
+    pub use crate::notices::{NextPoll, tick};
+}
 
 use std::sync::Arc;
 
@@ -11,10 +18,12 @@ use serde_json::{Value, json};
 use tting_os_accounts::flow::{Request, Target};
 use tting_os_accounts::store::{self, Owner};
 use tting_os_base::{AppError, AppResult};
+use tting_os_config::Config;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
 pub use live::LiveTting;
+pub use notices::spawn_loops;
 pub use port::TtingMarket;
 
 pub const ACCOUNT: &str = tting_os_accounts::providers::TTING;
@@ -43,6 +52,15 @@ pub async fn signed_in(ctx: &Ctx) -> bool {
     matches!(store::load_bundle(ctx.secrets.as_ref(), &Owner::account(ACCOUNT)).await, Ok(Some(b)) if !b.needs_reauth)
 }
 
+/// 로그인한 사람의 (id, 표시 이름).
+fn identity(c: &Config) -> (Option<String>, Option<String>) {
+    store::identity_of(
+        c.accounts
+            .get(ACCOUNT)
+            .and_then(|a| a.extra.get("identity")),
+    )
+}
+
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "tting.status", |c, _: NoArgs| async move {
@@ -63,6 +81,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         if known {
             tting_os_accounts::remove(&c, ACCOUNT).await?;
         }
+        notices::forget(&c);
         c.events.changed("tting");
         Ok(json!({"signed_in": false}))
     });
@@ -77,11 +96,7 @@ async fn status(ctx: &Ctx) -> AppResult<Value> {
         Some(b) if b.needs_reauth => "needs_reauth",
         Some(_) => "signed_in",
     };
-    let identity = c
-        .accounts
-        .get(ACCOUNT)
-        .and_then(|a| store::identity_of(a.extra.get("identity")).1)
-        .filter(|l| !l.is_empty());
+    let identity = identity(&c).1.filter(|l| !l.is_empty());
     Ok(json!({
         "signed_in": state == "signed_in",
         "state": state,

@@ -35,3 +35,29 @@ fn knowledge_and_watch_sections() {
     assert_eq!(d.knowledge.community.min_size, 3);
     assert!(c.section("knowledge").is_none());
 }
+
+/// `tting` 칸이 없던 설정도 종류마다의 기본값으로 읽는다.
+#[test]
+fn notices_written_before_tting_keep_the_defaults() {
+    use tting_os_config::NOTICE_KINDS;
+    let sends = |yml: &str| {
+        let n = tting_os_config::parse(yml).unwrap().notifications;
+        assert!(!n.tting_text);
+        NOTICE_KINDS.map(|k| n.of(k).tting)
+    };
+    let only_result = NOTICE_KINDS.map(|k| k == "result");
+    assert_eq!(sends("{}"), only_result);
+    assert_eq!(
+        sends(
+            "notifications:\n  approval: { app: true, os: true }\n  result: { app: true, os: false }\n  mail: { app: true, os: false }\n"
+        ),
+        only_result
+    );
+    let n = tting_os_config::parse("notifications:\n  result: { os: false }\n")
+        .unwrap()
+        .notifications;
+    assert_eq!((n.result.app, n.result.os), (true, false));
+    assert!(n.tting.app && n.tting.os);
+    let off = "notifications:\n  result: { app: true, os: true, tting: false }\n";
+    assert_eq!(sends(off), NOTICE_KINDS.map(|_| false));
+}

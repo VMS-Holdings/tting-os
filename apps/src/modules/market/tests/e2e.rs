@@ -195,7 +195,7 @@ async fn sign_in_browse_run_and_sign_out() {
     assert_eq!(out["method"], "dcr");
     let url = url::Url::parse(out["url"].as_str().unwrap()).unwrap();
     let q: HashMap<_, _> = url.query_pairs().into_owned().collect();
-    assert_eq!(q["scope"], "mcp:read mcp:run");
+    assert_eq!(q["scope"], "mcp:read mcp:write mcp:run");
     assert_eq!(
         q["redirect_uri"],
         format!("http://127.0.0.1:{app_port}/oauth/callback")

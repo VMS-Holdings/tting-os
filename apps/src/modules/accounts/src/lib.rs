@@ -3,6 +3,7 @@
 
 pub mod client;
 pub mod clients;
+mod device;
 pub mod discover;
 pub mod flow;
 pub mod gh;
@@ -101,12 +102,17 @@ fn reauth_subject(account: &str) -> String {
 fn notify_reauth(ctx: &Ctx) -> impl Fn(&str) + Send + Sync + '_ {
     move |account: &str| {
         ctx.events.changed("accounts");
+        let route = if account == providers::TTING {
+            json!({"screen": "settings", "tab": "account"})
+        } else {
+            settings_route()
+        };
         ctx.events.notice_about(
             &reauth_subject(account),
             NoticeLevel::Warn,
             "server.notice.account_needs_reauth",
             json!({"account": account}),
-            Some(settings_route()),
+            Some(route),
         );
     }
 }
@@ -115,6 +121,7 @@ fn deps<'a>(ctx: &'a Ctx, on_reauth: &'a (dyn Fn(&str) + Send + Sync)) -> Deps<'
     Deps {
         secrets: ctx.secrets.as_ref(),
         http: ACCOUNTS.http.as_ref(),
+        home: &ctx.paths.home,
         on_reauth,
     }
 }
@@ -163,6 +170,21 @@ pub struct CtxTokens(pub Arc<Ctx>);
 impl client::Tokens for CtxTokens {
     async fn access_token(&self, account: &str, resource: Option<&str>) -> AppResult<String> {
         access_token(&self.0, account, resource).await
+    }
+
+    async fn renew(&self, account: &str, refused: &str) -> AppResult<String> {
+        let on_reauth = notify_reauth(&self.0);
+        let d = deps(&self.0, &on_reauth);
+        let owner = Owner::of(&self.0.config(), account);
+        let i = ACCOUNTS.refresher.renew(&d, &owner, refused).await?;
+        Ok(i.access_token)
+    }
+
+    async fn expire(&self, account: &str, refused: &str) -> AppResult<()> {
+        let on_reauth = notify_reauth(&self.0);
+        let d = deps(&self.0, &on_reauth);
+        let owner = Owner::of(&self.0.config(), account);
+        ACCOUNTS.refresher.expire(&d, &owner, refused).await
     }
 
     async fn secret(&self, account: &str) -> AppResult<SecretString> {

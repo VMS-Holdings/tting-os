@@ -38,12 +38,12 @@ pub struct LiveTting {
     pub tokens: Arc<dyn Tokens>,
 }
 
-fn unavailable(why: impl std::fmt::Display) -> AppError {
+pub(crate) fn unavailable(why: impl std::fmt::Display) -> AppError {
     AppError::unavailable(format!("tting: {why}"))
         .with_key("server.error.tting_unavailable", Default::default())
 }
 
-fn contract(path: &str, e: impl std::fmt::Display) -> AppError {
+pub(crate) fn contract(path: &str, e: impl std::fmt::Display) -> AppError {
     AppError::internal(format!("tting response {path}: {e}")).keyed(
         "server.error.tting_contract",
         "path",
@@ -68,6 +68,14 @@ fn query(q: &SearchQuery) -> Vec<(&'static str, String)> {
         v.push(("limit", l.to_string()));
     }
     v
+}
+
+/// 로그인하지 않았거나 다시 로그인해야 하면 [`signed_out`].
+pub(crate) fn account_error(e: AppError) -> AppError {
+    match e.key() {
+        Some(k) if tting_os_accounts::client::is_account_key(k) => signed_out(),
+        _ => e,
+    }
 }
 
 /// MCP 도구가 업무 거절(`isError`)로 돌려준 코드를 화면 문구로.
@@ -126,17 +134,22 @@ impl LiveTting {
         }
     }
 
+    pub(crate) fn url(&self, path: &str, params: &[(&str, String)]) -> AppResult<url::Url> {
+        let mut url = url::Url::parse(&format!("{}{path}", self.api_url.trim_end_matches('/')))
+            .map_err(|e| AppError::invalid(format!("tting api_url: {e}")))?;
+        if !params.is_empty() {
+            url.query_pairs_mut().extend_pairs(params);
+        }
+        Ok(url)
+    }
+
     async fn get<T: DeserializeOwned>(
         &self,
         path: &str,
         params: &[(&str, String)],
         lang: &str,
     ) -> AppResult<T> {
-        let mut url = url::Url::parse(&format!("{}{path}", self.api_url.trim_end_matches('/')))
-            .map_err(|e| AppError::invalid(format!("tting api_url: {e}")))?;
-        if !params.is_empty() {
-            url.query_pairs_mut().extend_pairs(params);
-        }
+        let url = self.url(path, params)?;
         let headers = [
             ("Accept".to_string(), "application/json".to_string()),
             ("Accept-Language".to_string(), lang.to_string()),
@@ -156,15 +169,13 @@ impl LiveTting {
         serde_json::from_str(&r.body).map_err(|e| contract(path, e))
     }
 
+    pub(crate) async fn token(&self) -> AppResult<String> {
+        let token = self.tokens.access_token(ACCOUNT, Some(&self.mcp_url));
+        token.await.map_err(account_error)
+    }
+
     async fn session(&self) -> AppResult<Session<'_>> {
-        let token = self
-            .tokens
-            .access_token(ACCOUNT, Some(&self.mcp_url))
-            .await
-            .map_err(|e| match e.key() {
-                Some(k) if tting_os_accounts::client::is_account_key(k) => signed_out(),
-                _ => e,
-            })?;
+        let token = self.token().await?;
         Session::open(self.http.as_ref(), &self.mcp_url, &token)
             .await
             .map_err(tool_error)

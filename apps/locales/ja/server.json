@@ -181,6 +181,8 @@
   "notice.approval_needed": "「{tool}」ツールを使ってよいか確認を待っています",
   "notice.approval_run": "新しい Run を始めてよいか確認を待っています",
   "notice.run_result": "「{title}」の結果を確認してください",
+  "notice.tting_title": "{title}",
+  "notice.tting_message": "{title} — {body}",
   "error.unknown_person": "「人物」に {name} はいません。",
   "error.folder_name": "フォルダ名を120文字以内で入力してください。",
   "error.folder_duplicate": "ここには同じ名前のフォルダがすでにあります。",

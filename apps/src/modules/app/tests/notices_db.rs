@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tting_os_app::notices;
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoticeLevel, Rpc};
+use tting_os_server_kit::{NoticeLevel, ReceivedNotice, Rpc};
 use tting_os_testkit::TestCtx;
 
 async fn env(cfg: &str) -> (Arc<Ctx>, Rpc, TestCtx) {
@@ -70,6 +70,16 @@ async fn notices_are_kept_with_their_kind_and_read_one_by_one_or_all() {
         .await
         .unwrap();
     assert_eq!(one["read"], 1);
+    let told = loop {
+        let e = bus.recv().await.unwrap();
+        if !e.data["read"].is_null() {
+            break e;
+        }
+    };
+    assert_eq!(
+        told.data,
+        json!({"scope": "notices", "read": [first["id"]]})
+    );
     until(&rpc, 2, 1).await;
     rpc.call("notices.read", json!({})).await.unwrap();
     until(&rpc, 2, 0).await;
@@ -111,6 +121,58 @@ async fn a_kind_turned_off_is_dropped_and_app_only_kinds_skip_the_os() {
     );
     let v = until(&rpc, 1, 1).await;
     assert_eq!(v["items"][0]["kind"], "mail");
+}
+
+#[tokio::test]
+async fn a_notice_says_whether_it_goes_to_tting() {
+    let cfg = "notifications:\n  work: { app: false, os: false, tting: true }\n  quiet: { enabled: true, from: \"00:00\", to: \"23:59\" }\n";
+    let (ctx, rpc, _t) = env(cfg).await;
+    let mut bus = ctx.events.subscribe();
+    let send = |key: &str| ctx.events.notice(NoticeLevel::Ok, key, json!({}), None);
+    send("server.notice.run_result");
+    send("server.notice.storage_full");
+    send("server.notice.job_done");
+    let mut flags = Vec::new();
+    for _ in 0..3 {
+        let d = bus.recv().await.unwrap().data;
+        flags.push([&d["app"], &d["os"], &d["tting"]].map(|v| v == true));
+    }
+    assert_eq!(
+        flags,
+        [
+            [true, false, true],
+            [true, false, false],
+            [false, false, true]
+        ]
+    );
+    until(&rpc, 2, 2).await;
+}
+
+#[tokio::test]
+async fn a_received_notice_is_kept_once_and_never_goes_back_to_tting() {
+    let cfg = "notifications:\n  tting: { app: true, os: true, tting: true }\n";
+    let (ctx, rpc, _t) = env(cfg).await;
+    let mut bus = ctx.events.subscribe();
+    let route = json!({"url": "https://app.tting.ai/notifications"});
+    for quiet in [false, true] {
+        ctx.events.notice_received(&ReceivedNotice {
+            id: "tting:n1",
+            key: "server.notice.tting_message",
+            vars: json!({"title": "t", "body": "b"}),
+            route: route.clone(),
+            at: "2026-12-18T01:02:03Z",
+            quiet,
+        });
+        let d = bus.recv().await.unwrap().data;
+        assert_eq!(
+            (&d["kind"], &d["os"], &d["tting"]),
+            (&json!("tting"), &json!(!quiet), &json!(false))
+        );
+    }
+    let v = until(&rpc, 1, 1).await;
+    let n = &v["items"][0];
+    assert_eq!((&n["id"], &n["route"]), (&json!("tting:n1"), &route));
+    assert_eq!(n["at"], "2026-12-18T01:02:03Z");
 }
 
 #[tokio::test]

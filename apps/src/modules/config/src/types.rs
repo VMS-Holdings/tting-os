@@ -586,12 +586,13 @@ fn loopback_url(port: u16) -> String {
     format!("http://{}:{port}", tting_os_base::ports::HOST)
 }
 
-/// 알림 종류 하나: 앱 알림(종 목록 · 토스트)과 OS 알림.
+/// 알림 종류 하나: 앱 알림(종 목록 · 토스트)과 OS 알림, tting 알림함으로 보내기.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NoticePref {
     pub app: bool,
     pub os: bool,
+    pub tting: bool,
 }
 
 impl Default for NoticePref {
@@ -604,11 +605,35 @@ impl NoticePref {
     pub const BOTH: Self = Self {
         app: true,
         os: true,
+        tting: false,
     };
     pub const APP_ONLY: Self = Self {
         app: true,
         os: false,
+        tting: false,
     };
+    pub const EVERYWHERE: Self = Self {
+        app: true,
+        os: true,
+        tting: true,
+    };
+}
+
+/// `result` 만 `tting` 의 기본값이 켬이다. 그 칸이 없던 설정도 켠 것으로 읽는다.
+fn result_pref<'de, D: serde::Deserializer<'de>>(d: D) -> Result<NoticePref, D::Error> {
+    #[derive(Deserialize)]
+    struct Written {
+        app: Option<bool>,
+        os: Option<bool>,
+        tting: Option<bool>,
+    }
+    let w = Written::deserialize(d)?;
+    let preset = NoticePref::EVERYWHERE;
+    Ok(NoticePref {
+        app: w.app.unwrap_or(preset.app),
+        os: w.os.unwrap_or(preset.os),
+        tting: w.tting.unwrap_or(preset.tting),
+    })
 }
 
 /// 방해 금지 시간 (`HH:MM`, 이 컴퓨터 시각). `from` 이 `to` 보다 늦으면 자정을 넘긴다. OS 알림만 막는다.
@@ -652,8 +677,8 @@ pub fn minute_of(hhmm: &str) -> Option<u32> {
     (h < 24 && m < 60 && hhmm.len() == 5).then_some(h * 60 + m)
 }
 
-pub const NOTICE_KINDS: [&str; 7] = [
-    "approval", "question", "result", "mail", "account", "work", "system",
+pub const NOTICE_KINDS: [&str; 8] = [
+    "approval", "question", "result", "mail", "account", "work", "tting", "system",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -661,12 +686,17 @@ pub const NOTICE_KINDS: [&str; 7] = [
 pub struct NotificationSettings {
     pub approval: NoticePref,
     pub question: NoticePref,
+    #[serde(deserialize_with = "result_pref")]
     pub result: NoticePref,
     pub mail: NoticePref,
     pub account: NoticePref,
     pub work: NoticePref,
+    /// tting 에서 받은 알림
+    pub tting: NoticePref,
     pub system: NoticePref,
     pub quiet: QuietHours,
+    /// 켜면 tting 으로 보낼 때 알림 내용도 싣는다. 끄면 종류만 보낸다.
+    pub tting_text: bool,
 }
 
 impl Default for NotificationSettings {
@@ -674,12 +704,14 @@ impl Default for NotificationSettings {
         Self {
             approval: NoticePref::BOTH,
             question: NoticePref::BOTH,
-            result: NoticePref::BOTH,
+            result: NoticePref::EVERYWHERE,
             mail: NoticePref::APP_ONLY,
             account: NoticePref::BOTH,
             work: NoticePref::APP_ONLY,
+            tting: NoticePref::BOTH,
             system: NoticePref::BOTH,
             quiet: QuietHours::default(),
+            tting_text: false,
         }
     }
 }
@@ -694,6 +726,7 @@ impl NotificationSettings {
             "mail" => self.mail,
             "account" => self.account,
             "work" => self.work,
+            "tting" => self.tting,
             _ => self.system,
         }
     }

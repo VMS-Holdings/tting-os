@@ -181,6 +181,8 @@
   "notice.approval_needed": "Pedindo para usar a ferramenta {tool}",
   "notice.approval_run": "Pedindo para iniciar uma nova Run",
   "notice.run_result": "O resultado de “{title}” está pronto para revisão",
+  "notice.tting_title": "{title}",
+  "notice.tting_message": "{title} — {body}",
   "error.unknown_person": "Não há ninguém chamado {name} em Pessoas.",
   "error.folder_name": "Digite um nome de pasta com até 120 caracteres.",
   "error.folder_duplicate": "Já existe uma pasta com este nome aqui.",

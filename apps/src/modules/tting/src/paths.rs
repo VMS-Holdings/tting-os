@@ -10,14 +10,23 @@ pub fn listing(sku_id: &str) -> String {
     format!("{LISTINGS}/{sku_id}")
 }
 
+/// 알림 읽기 · 보내기 · 읽음. tting 앱과 같은 알림 API 이고, 보호된 REST 가운데 이 경로만 로그인의 MCP 토큰을 받는다
+/// (읽기는 `mcp:read`, 보내기 · 읽음은 `mcp:write`). 서버가 tting-os 토큰을 알아보고 읽음으로 바꾸지 않는다.
+pub const NOTIFICATIONS: &str = "/v1/notifications";
+
+pub fn notification_read(id: &str) -> String {
+    format!("{NOTIFICATIONS}/{id}/read")
+}
+
 /// 구매 · 받기는 tting 웹에서 한다.
 pub const WEB_URL: &str = "https://app.tting.ai";
+pub const WEB_NOTIFICATIONS: &str = "https://app.tting.ai/notifications";
 
 pub fn web_listing(sku_id: &str) -> String {
     format!("{WEB_URL}/market/{sku_id}")
 }
 
-/// 공개 MCP 도구. OAuth 토큰은 MCP 표면에만 통한다 (REST 보호 경로는 앱 세션 토큰만 받는다).
+/// 공개 MCP 도구. OAuth 토큰은 MCP 표면과 [`NOTIFICATIONS`] 에만 통한다 (다른 REST 보호 경로는 앱 세션 토큰만 받는다).
 pub const TOOL_LIST_WORKFLOWS: &str = "list_workflows";
 pub const TOOL_RUN_WORKFLOW: &str = "run_workflow";
 pub const TOOL_GET_WORKFLOW_RUN: &str = "get_workflow_run";

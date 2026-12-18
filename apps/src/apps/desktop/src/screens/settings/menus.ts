@@ -28,7 +28,7 @@ export const MENUS = [
     group: 'personal',
     icon: Bell,
     desc: 'settings.notifications.description',
-    keys: ['settings.notifications.quiet', 'settings.notifications.approval', 'settings.notifications.result', 'settings.notifications.mail'],
+    keys: ['settings.notifications.quiet', 'settings.notifications.approval', 'settings.notifications.result', 'settings.notifications.mail', 'settings.notifications.to_tting'],
   },
   { id: 'assistant', group: 'personal', icon: Bot, desc: 'settings.menu_desc.assistant', keys: ['assistant.persona', 'assistant.name', 'assistant.tone', 'assistant.calling', 'assistant.show_after'] },
   { id: 'general', group: 'work', icon: SlidersHorizontal, desc: 'settings.general.description', keys: ['settings.general.autostart', 'settings.general.data_folder', 'settings.skip_issues'] },

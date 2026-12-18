@@ -24,10 +24,10 @@ import { Heading } from './Heading'
 import { watchHold } from './hold'
 import { LiveWork } from './LiveWork'
 import { MergeDialog } from './MergeDialog'
-import { back, forward, fromTarget, go, peekRoute, type Route, useRoute } from './nav'
+import { back, forward, go, peekRoute, type Route, useRoute } from './nav'
 import { NewProjectDialog } from './NewProjectDialog'
 import { Notices } from './Notices'
-import { type NoticeTarget, openNotice } from './open-notice'
+import { canOpen, type NoticeTarget, openNotice } from './open-notice'
 import { isTyping } from './shortcuts'
 import { Sidebar } from './Sidebar'
 import { Tutorial } from './Tutorial'
@@ -108,9 +108,9 @@ function Shell() {
       return
     }
     // 앱 알림을 끈 종류는 토스트도 띄우지 않는다 (OS 알림은 데스크톱 메인이 따로 본다)
-    if (e.kind !== 'notice' || e.data.app === false) return
+    if (e.kind !== 'notice' || e.data.app === false || e.data.quiet) return
     const { id, route } = e.data
-    toast(tKey(e.data.key, e.data.vars), { level: e.data.level, onClick: fromTarget(route) ? () => openNotice({ id, route }) : undefined })
+    toast(tKey(e.data.key, e.data.vars), { level: e.data.level, onClick: canOpen(route) ? () => openNotice({ id, route }) : undefined })
   })
 
   React.useEffect(() => {

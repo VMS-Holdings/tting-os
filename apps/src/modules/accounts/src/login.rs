@@ -248,7 +248,7 @@ fn check_server(s: &str) -> AppResult<String> {
         };
     }
     let u = url::Url::parse(s).map_err(|_| bad())?;
-    let loopback = matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+    let loopback = providers::loopback(&u);
     if !(u.scheme() == "https" || (u.scheme() == "http" && loopback)) || !u.username().is_empty() {
         return Err(bad());
     }

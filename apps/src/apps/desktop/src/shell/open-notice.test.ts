@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const act = vi.hoisted(() => vi.fn(async () => ({ read: 1 })))
 vi.mock('./data', () => ({ act }))
+const openUrl = vi.hoisted(() => vi.fn())
+vi.mock('../api', () => ({ openUrl }))
 
 import { go, peekRoute } from './nav'
-import { openNotice } from './open-notice'
+import { canOpen, openNotice } from './open-notice'
 
 beforeEach(() => {
   vi.stubGlobal('window', { location: { hash: '' }, history: { state: null, replaceState: () => {} } })
@@ -23,6 +25,14 @@ describe('알림 열기 (종의 줄 · 토스트 · OS 알림)', () => {
     openNotice({ id: 'N4', route: { screen: 'settings', tab: 'batch' }, read: true })
     expect(peekRoute()).toEqual({ screen: 'trigger', tab: 'scheduler' })
     expect(act).not.toHaveBeenCalled()
+  })
+  it('tting 에서 온 알림은 기본 브라우저로 열고 보던 화면에 남는다', () => {
+    const route = { url: 'https://app.tting.ai/notifications' }
+    openNotice({ id: 'tting:n1', route })
+    expect(openUrl).toHaveBeenCalledWith(route.url)
+    expect(peekRoute()).toEqual({ screen: 'today' })
+    expect(act).toHaveBeenCalledWith('notices.read', { id: 'tting:n1' })
+    expect([canOpen(route), canOpen('#/mail'), canOpen(null)]).toEqual([true, true, false])
   })
   it('갈 곳이 없으면 보던 화면에 남는다', () => {
     openNotice({ id: 'N9', route: null })

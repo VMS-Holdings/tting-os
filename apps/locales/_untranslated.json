@@ -81,6 +81,8 @@
     "settings.task_mcp.title",
     "skillhub.usage_at_day",
     "chat.output_kind_html",
-    "chat.output_kind_pdf"
+    "chat.output_kind_pdf",
+    "server.notice.tting_title",
+    "server.notice.tting_message"
   ]
 }

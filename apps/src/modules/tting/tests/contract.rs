@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 use tting_os_accounts::client::Tokens;
 use tting_os_base::AppResult;
 use tting_os_mcp::fake::FakeHttp;
-use tting_os_tting::LiveTting;
 use tting_os_tting::port::{CloudRunRequest, RunStart, RunState, SearchQuery, TtingMarket};
+use tting_os_tting::{LiveTting, paths};
 
 const LISTINGS: &str = include_str!("fixtures/listings.json");
 const FEATURED: &str = include_str!("fixtures/featured.json");
@@ -197,4 +197,14 @@ async fn cloud_run_through_mcp() {
     assert!(matches!(t.run(&req).await.unwrap(), RunStart::Choose(c) if c.len() == 2));
     let (t, _) = adapter(mcp(json!([])));
     assert!(matches!(t.run(&req).await.unwrap(), RunStart::NotOwned));
+}
+
+/// tting 앱과 같은 알림 API 를 쓴다 (tting-os 전용 경로 없음).
+#[test]
+fn notifications_use_the_app_api() {
+    assert_eq!(paths::NOTIFICATIONS, "/v1/notifications");
+    assert_eq!(
+        paths::notification_read("0190a000-0000-7000-8000-000000000001"),
+        "/v1/notifications/0190a000-0000-7000-8000-000000000001/read"
+    );
 }
