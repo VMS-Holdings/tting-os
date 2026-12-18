@@ -275,6 +275,8 @@
   "task_mcp.to_check": "{count, plural, other {確認待ち #件}}",
   "task_mcp.received_hint": "AI がタスクかどうかを決めた結果です。変更すると、次から AI が参考にします。",
   "task_mcp.received_empty": "まだ受け取ったものはありません",
+  "task_mcp.list_to_check": "確認待ち",
+  "task_mcp.list_settled": "決定済み",
   "task_mcp.criteria": "タスクとみなす基準",
   "task_mcp.criteria_hint": "AI が判断するときに従います。空のままなら既定の基準を使います。",
   "task_mcp.criteria_example": "例: リリース通知はタスクではない。お客様からの質問はすべてタスク。",

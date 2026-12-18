@@ -68,7 +68,7 @@
   "origin_note_gone": "原笔记已删除：{title}",
   "open_web": "在网页中打开",
   "received_pending": "尚未判定",
-  "received_task": "任务",
+  "received_task": "已设为任务",
   "received_not_task": "不是任务",
   "received_unsure": "请你决定",
   "received_by_me": "由你决定",

@@ -275,6 +275,8 @@
   "task_mcp.to_check": "{count, plural, one {# to check} other {# to check}}",
   "task_mcp.received_hint": "AI decided whether each one is a task. When you change one, AI follows your choice next time.",
   "task_mcp.received_empty": "Nothing received yet",
+  "task_mcp.list_to_check": "To check",
+  "task_mcp.list_settled": "Decided",
   "task_mcp.criteria": "What counts as a task",
   "task_mcp.criteria_hint": "AI follows this when it decides. Leave it empty to use the default.",
   "task_mcp.criteria_example": "e.g. Release notices are not tasks. Every customer question is a task.",

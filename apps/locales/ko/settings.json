@@ -275,6 +275,8 @@
   "task_mcp.to_check": "{count, plural, other {확인할 것 #개}}",
   "task_mcp.received_hint": "AI 가 할 일인지 정한 결과입니다. 바꾸면 AI 가 다음부터 참고합니다.",
   "task_mcp.received_empty": "아직 받은 것이 없습니다",
+  "task_mcp.list_to_check": "확인할 것",
+  "task_mcp.list_settled": "정해진 것",
   "task_mcp.criteria": "할 일 기준",
   "task_mcp.criteria_hint": "AI 가 할 일인지 정할 때 따릅니다. 비워 두면 기본 기준을 씁니다.",
   "task_mcp.criteria_example": "예: 배포 알림은 할 일이 아님. 고객 문의는 모두 할 일.",
