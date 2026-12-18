@@ -24,6 +24,8 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
@@ -102,17 +104,12 @@ fn reauth_subject(account: &str) -> String {
 fn notify_reauth(ctx: &Ctx) -> impl Fn(&str) + Send + Sync + '_ {
     move |account: &str| {
         ctx.events.changed("accounts");
-        let route = if account == providers::TTING {
-            json!({"screen": "settings", "tab": "account"})
-        } else {
-            settings_route()
-        };
         ctx.events.notice_about(
             &reauth_subject(account),
             NoticeLevel::Warn,
             "server.notice.account_needs_reauth",
             json!({"account": account}),
-            Some(route),
+            Some(settings_route(account)),
         );
     }
 }
@@ -421,28 +418,33 @@ fn owners(cfg: &Config) -> Vec<Owner> {
 
 pub async fn begin(ctx: &Arc<Ctx>, target: Target, req: Request) -> AppResult<Outcome> {
     let e = env(ctx);
+    let provider = target.provider.clone();
     let (out, gh) = ACCOUNTS.flows.begin(&e, target, req).await?;
     if let Some(w) = gh {
         let ctx = ctx.clone();
         tokio::spawn(async move {
             let res = gh::finish(&e, w).await;
-            connected(&ctx, res);
+            connected(&ctx, &provider, res);
         });
     }
     Ok(out)
 }
 
 async fn callback(State(ctx): State<Arc<Ctx>>, Query(q): Query<CallbackQuery>) -> Response {
-    let res = ACCOUNTS.flows.finish(&env(&ctx), q).await;
-    let (status, ok, detail) = match &res {
-        Ok(c) => (StatusCode::OK, true, who(&ctx, c)),
+    let (login, res) = ACCOUNTS.flows.settle(&env(&ctx), q).await;
+    let (status, detail) = match &res {
+        Ok(c) => (StatusCode::OK, who(&ctx, c)),
         Err(e @ (AppError::Invalid(_) | AppError::Forbidden(_))) => {
-            (StatusCode::BAD_REQUEST, false, message(&ctx, e))
+            (StatusCode::BAD_REQUEST, message(&ctx, e))
         }
-        Err(e) => (StatusCode::BAD_GATEWAY, false, message(&ctx, e)),
+        Err(e) => (StatusCode::BAD_GATEWAY, message(&ctx, e)),
     };
-    connected(&ctx, res);
-    (status, page(&ctx, ok, &detail)).into_response()
+    let page = page(&ctx, res.is_ok(), &detail, login.as_deref());
+    // 이 주소는 어느 웹 페이지든 부를 수 있다. 진행 중인 로그인의 콜백이 아니면 브라우저에만 답한다.
+    if let Some(provider) = &login {
+        connected(&ctx, provider, res);
+    }
+    (status, page).into_response()
 }
 
 fn message(ctx: &Ctx, e: &AppError) -> String {
@@ -460,7 +462,7 @@ fn who(ctx: &Ctx, c: &Connected) -> String {
     }
 }
 
-fn connected(ctx: &Arc<Ctx>, res: AppResult<Connected>) {
+fn connected(ctx: &Arc<Ctx>, provider: &str, res: AppResult<Connected>) {
     match res {
         Ok(c) => {
             if let Err(e) = ctx.reload_config() {
@@ -478,7 +480,7 @@ fn connected(ctx: &Arc<Ctx>, res: AppResult<Connected>) {
                 NoticeLevel::Info,
                 key,
                 json!({"provider": ctx.t(c.name_key, &Vars::new()), "identity": who(ctx, &c)}),
-                Some(settings_route()),
+                Some(settings_route(provider)),
             );
             tracing::info!(provider = %c.provider, connection = %c.connection, "account connected");
             for src in c.sources {
@@ -487,18 +489,31 @@ fn connected(ctx: &Arc<Ctx>, res: AppResult<Connected>) {
         }
         Err(e) => {
             tracing::warn!(error = %tting_os_scrub::scrubbed_line(&e.to_string(), 300), "account connect failed");
-            ctx.events.notice(
-                NoticeLevel::Error,
-                "server.notice.account_connect_failed",
-                json!({"reason": message(ctx, &e)}),
-                Some(settings_route()),
-            );
+            let (level, key, vars) = match e.key() {
+                Some(flow::CANCELED) => (
+                    NoticeLevel::Info,
+                    "server.notice.account_connect_canceled",
+                    json!({}),
+                ),
+                _ => (
+                    NoticeLevel::Error,
+                    "server.notice.account_connect_failed",
+                    json!({"reason": message(ctx, &e)}),
+                ),
+            };
+            ctx.events
+                .notice(level, key, vars, Some(settings_route(provider)));
         }
     }
 }
 
-fn settings_route() -> Value {
-    json!({"screen": "settings", "tab": "connections"})
+/// 로그인을 시작하는 설정 화면. tting 로그인은 「계정」, 그 밖의 서비스는 「연결」에 있다.
+fn settings_route(provider: &str) -> Value {
+    let tab = match provider {
+        providers::TTING => "account",
+        _ => "connections",
+    };
+    json!({"screen": "settings", "tab": tab})
 }
 
 /// 새 계정을 바로 한 번 모으게 memory 서버를 깨운다. 꺼져 있으면 다음 회차에 모은다.
@@ -512,24 +527,59 @@ pub async fn collect_now(ctx: Arc<Ctx>, source: &'static str) {
     }
 }
 
-fn page(ctx: &Ctx, ok: bool, detail: &str) -> Html<String> {
+/// 로그인을 마친 브라우저에 보이는 페이지. 스크립트 없이 앱의 색 · 모서리 · 글꼴(`ui/src/tokens.css` · `theme.css`)로 그린다.
+/// `login` 은 이 콜백이 가리킨 로그인의 제공자. 어느 로그인인지 모르면 다시 시도할 곳을 안내하지 않는다.
+fn page(ctx: &Ctx, ok: bool, detail: &str, login: Option<&str>) -> Html<String> {
+    const ICON: &[u8] = include_bytes!("../../../apps/desktop/src-tauri/icons/128x128.png");
+    const TAB_ICON: &[u8] = include_bytes!("../../../apps/desktop/src-tauri/icons/32x32.png");
+    const LUCIDE_CHECK: &str = "M20 6 9 17l-5-5";
+    const LUCIDE_X: &str = "M18 6 6 18M6 6l12 12";
+    const CSS: &str = "\
+:root{color-scheme:light dark;--bg:#fafaf8;--panel:#fff;--ink:#2c2a28;--ink2:#625f5d;--line:#e2e0de;--ok:#00c950;--danger:#e7000b;--on:#fff;--shadow:rgb(44 42 40/.14)}\
+@media(prefers-color-scheme:dark){:root{--bg:#151110;--panel:#201e1c;--ink:#eae8e6;--ink2:#a8a5a3;--line:#33302e;--danger:#c44;--on:#151110;--shadow:rgb(0 0 0/.55)}}\
+*{box-sizing:border-box}\
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 24px 12vh;background:var(--bg);color:var(--ink);\
+font:14px/1.5 -apple-system,BlinkMacSystemFont,\"Apple SD Gothic Neo\",\"Pretendard\",sans-serif;word-break:keep-all;overflow-wrap:break-word;-webkit-font-smoothing:antialiased}\
+main{width:100%;max-width:400px;padding:32px 28px 28px;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;\
+box-shadow:0 1px 2px var(--shadow),0 8px 24px var(--shadow)}\
+.app{position:relative;width:56px;height:56px;margin:0 auto 20px}\
+.app img{display:block;width:56px;height:56px;border-radius:14px;box-shadow:0 0 0 1px var(--line)}\
+.mark{position:absolute;right:-6px;bottom:-6px;display:grid;place-items:center;width:24px;height:24px;border:2px solid var(--panel);border-radius:9999px;background:var(--ok);color:var(--on)}\
+.failed .mark{background:var(--danger)}\
+.mark svg{width:12px;height:12px}\
+h1{margin:0 0 6px;font-size:20px;line-height:1.3;font-weight:600}\
+p{margin:0}\
+.hint{margin-top:20px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--ink2)}";
     let no = Vars::new();
-    let (title, hint) = if ok {
-        ("server.oauth.done_title", "server.oauth.done_hint")
-    } else {
-        ("server.oauth.failed_title", "server.oauth.failed_hint")
+    let title = match ok {
+        true => "server.oauth.done_title",
+        false => "server.oauth.failed_title",
     };
-    let (title, hint) = (ctx.t(title, &no), ctx.t(hint, &no));
+    let hint = match (ok, login) {
+        (true, _) => Some("server.oauth.done_hint"),
+        (false, Some(providers::TTING)) => Some("server.oauth.failed_hint_account"),
+        (false, Some(_)) => Some("server.oauth.failed_hint"),
+        (false, None) => None,
+    };
+    let hint = hint
+        .map(|k| format!("<p class=\"hint\">{}</p>", escape(&ctx.t(k, &no))))
+        .unwrap_or_default();
+    let (state, mark) = match ok {
+        true => ("ok", LUCIDE_CHECK),
+        false => ("failed", LUCIDE_X),
+    };
     Html(format!(
-        "<!doctype html><html lang=\"{}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>tting-os · {}</title>\
-<style>body{{font:16px -apple-system,system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem;color:#1d1d1f;background:#fff}}\
-@media(prefers-color-scheme:dark){{body{{color:#f5f5f7;background:#1d1d1f}}}}p{{opacity:.8}}</style></head>\
-<body><h1>{}</h1><p>{}</p><p>{}</p></body></html>",
-        escape(&ctx.lang()),
-        escape(&title),
-        escape(&title),
-        escape(detail),
-        escape(&hint)
+        "<!doctype html><html lang=\"{lang}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\">\
+<title>tting-os · {title}</title><link rel=\"icon\" href=\"data:image/png;base64,{tab_icon}\"><style>{CSS}</style></head>\
+<body><main class=\"{state}\"><div class=\"app\"><img src=\"data:image/png;base64,{icon}\" alt=\"\">\
+<span class=\"mark\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"{mark}\"/></svg></span></div>\
+<h1>{title}</h1><p>{detail}</p>{hint}</main></body></html>",
+        lang = escape(&ctx.lang()),
+        title = escape(&ctx.t(title, &no)),
+        tab_icon = STANDARD.encode(TAB_ICON),
+        icon = STANDARD.encode(ICON),
+        detail = escape(detail),
     ))
 }
 

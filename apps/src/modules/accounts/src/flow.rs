@@ -26,6 +26,7 @@ use crate::store::{self, AccountEntry, Identity, Owner, Save};
 pub const CALLBACK_PATH: &str = "/oauth/callback";
 /// tting 이 정적 호스팅하는 CIMD 문서 (원본 `apps/oauth/client.json`).
 pub const CIMD_URL: &str = "https://os.tting.ai/oauth/client.json";
+pub const CANCELED: &str = "server.error.oauth_canceled";
 const PENDING_TTL: Duration = Duration::from_secs(15 * 60);
 const CIMD_RETRY: Duration = Duration::from_secs(60);
 static CIMD_HOSTED: LazyLock<Mutex<HashMap<String, (bool, Instant)>>> =
@@ -427,16 +428,27 @@ impl Flows {
     }
 
     pub async fn finish(&self, env: &Env, q: CallbackQuery) -> AppResult<Connected> {
-        let p = self.take(q.state.as_deref())?;
-        if let Some(e) = q.error {
-            let why = tting_os_scrub::scrubbed_line(&q.error_description.unwrap_or(e), 200);
-            return Err(
-                AppError::forbidden(format!("authorization denied: {why}")).keyed(
-                    "server.error.oauth_denied",
-                    "reason",
-                    why,
-                ),
-            );
+        self.settle(env, q).await.1
+    }
+
+    /// 콜백 하나를 마친다. 앞의 값은 `state` 가 가리킨 진행 중이던 로그인의 제공자. 모르는 · 지난 `state` 면 없다.
+    pub async fn settle(
+        &self,
+        env: &Env,
+        q: CallbackQuery,
+    ) -> (Option<String>, AppResult<Connected>) {
+        match self.take(q.state.as_deref()) {
+            Ok(p) => (
+                Some(p.who.target.provider.clone()),
+                self.exchange(env, p, q).await,
+            ),
+            Err(e) => (None, Err(e)),
+        }
+    }
+
+    async fn exchange(&self, env: &Env, p: Pending, q: CallbackQuery) -> AppResult<Connected> {
+        if let Some(code) = q.error {
+            return Err(denied(&code, q.error_description.as_deref()));
         }
         let code = q.code.filter(|c| !c.is_empty()).ok_or_else(|| {
             AppError::invalid("no authorization code")
@@ -470,6 +482,18 @@ impl Flows {
             return Err(token_failed(&p.who.target, r.status, &v));
         };
         complete(env, &p.who, grant).await
+    }
+}
+
+/// 인가 서버가 콜백에 실어 보낸 실패. 동의 화면에서 거절한 것(`access_denied`)은 사용자가 취소한 것으로 알린다.
+fn denied(code: &str, description: Option<&str>) -> AppError {
+    let description = description.map(str::trim).filter(|d| !d.is_empty());
+    let why = tting_os_scrub::scrubbed_line(description.unwrap_or(code), 200);
+    let e = AppError::forbidden(format!("authorization denied: {why}"));
+    match (code, description) {
+        ("access_denied", _) => e.with_key(CANCELED, Default::default()),
+        (_, Some(_)) => e.keyed("server.error.oauth_denied", "reason", why),
+        (_, None) => e.keyed("server.error.oauth_failed_code", "code", why),
     }
 }
 

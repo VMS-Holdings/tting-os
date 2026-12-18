@@ -649,7 +649,11 @@
       "assistant.try_hint",
       "assistant.try_button",
       "assistant.sc_hold",
-      "assistant.sc_hold_voice"
+      "assistant.sc_hold_voice",
+      "server.error.oauth_canceled",
+      "server.error.oauth_failed_code",
+      "server.notice.account_connect_canceled",
+      "server.oauth.failed_hint_account"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1299,7 +1303,11 @@
       "assistant.try_hint",
       "assistant.try_button",
       "assistant.sc_hold",
-      "assistant.sc_hold_voice"
+      "assistant.sc_hold_voice",
+      "server.error.oauth_canceled",
+      "server.error.oauth_failed_code",
+      "server.notice.account_connect_canceled",
+      "server.oauth.failed_hint_account"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -1940,7 +1948,11 @@
       "assistant.try_hint",
       "assistant.try_button",
       "assistant.sc_hold",
-      "assistant.sc_hold_voice"
+      "assistant.sc_hold_voice",
+      "server.error.oauth_canceled",
+      "server.error.oauth_failed_code",
+      "server.notice.account_connect_canceled",
+      "server.oauth.failed_hint_account"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -2582,7 +2594,11 @@
       "assistant.try_hint",
       "assistant.try_button",
       "assistant.sc_hold",
-      "assistant.sc_hold_voice"
+      "assistant.sc_hold_voice",
+      "server.error.oauth_canceled",
+      "server.error.oauth_failed_code",
+      "server.notice.account_connect_canceled",
+      "server.oauth.failed_hint_account"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -3224,7 +3240,11 @@
       "assistant.try_hint",
       "assistant.try_button",
       "assistant.sc_hold",
-      "assistant.sc_hold_voice"
+      "assistant.sc_hold_voice",
+      "server.error.oauth_canceled",
+      "server.error.oauth_failed_code",
+      "server.notice.account_connect_canceled",
+      "server.oauth.failed_hint_account"
     ]
   }
 }

@@ -19,6 +19,7 @@ use tting_os_config::{Config, Paths};
 use tting_os_mcp::fake::FakeHttp;
 use tting_os_mcp::{Http, LiveHttp};
 use tting_os_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
+use tting_os_server_kit::ServerEvent;
 use tting_os_testkit::oauth::{FakeAuth, Shape, start};
 use tting_os_testkit::{serve, walk};
 
@@ -534,6 +535,195 @@ async fn s4_state_reuse_and_unknown_are_rejected() {
     assert_eq!(f.code_exchanges.load(Ordering::SeqCst), 1);
     let list = rpc.call("accounts.list", json!({})).await.unwrap();
     assert_eq!(list["items"][0]["status"], "connected");
+}
+
+/// 앱 라우터로 띄운 콜백 주소.
+struct Live {
+    _tmp: tempfile::TempDir,
+    ctx: Arc<tting_os_runtime::Ctx>,
+    app: String,
+}
+
+async fn live() -> Live {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = Paths::at(tmp.path(), tmp.path());
+    std::fs::write(paths.config_file(), format!("language: ko\n{CONFIG}")).unwrap();
+    let ctx = tting_os_runtime::Ctx::for_test(
+        paths.clone(),
+        tting_os_config::load(&paths).unwrap(),
+        Default::default(),
+    );
+    let app = serve(tting_os_accounts::router(ctx.clone())).await;
+    Live {
+        _tmp: tmp,
+        ctx,
+        app,
+    }
+}
+
+impl Live {
+    /// 로그인을 시작하고 그 `state` 를 돌려준다.
+    async fn begin(&self, target: Target) -> String {
+        let o = tting_os_accounts::begin(&self.ctx, target, Request::default())
+            .await
+            .unwrap();
+        query(&browser_url(&o), "state").unwrap()
+    }
+
+    /// 콜백을 부르고 상태와 브라우저에 보이는 페이지를 돌려준다.
+    async fn hit(&self, query: &str) -> (u16, String) {
+        let r = reqwest::get(format!("{}/oauth/callback?{query}", self.app))
+            .await
+            .unwrap();
+        (r.status().as_u16(), r.text().await.unwrap())
+    }
+}
+
+/// 지금까지 나간 앱 알림.
+fn notices(bus: &mut tokio::sync::broadcast::Receiver<ServerEvent>) -> Vec<Value> {
+    std::iter::from_fn(|| bus.try_recv().ok())
+        .filter(|e| e.kind == "notice")
+        .map(|e| e.data)
+        .collect()
+}
+
+/// 진행 중인 로그인과 맞지 않는 콜백은 브라우저에만 답한다. 진행 중이던 로그인이 실패하면 앱에도 알린다.
+#[tokio::test]
+async fn only_a_pending_login_reaches_the_app_notices() {
+    let f = start(Shape::default()).await;
+    let l = live().await;
+    let state = l
+        .begin(Target::custom(&format!("{}/mcp", f.base())).unwrap())
+        .await;
+    let mut bus = l.ctx.events.subscribe();
+
+    for q in ["code=x&state=nope", "code=x", "error=access_denied"] {
+        let (status, page) = l.hit(q).await;
+        assert_eq!(status, 400, "{q}");
+        assert!(page.contains("만료됐거나 이미 쓰였습니다"), "{page}");
+        assert!(!page.contains("설정 →"), "어느 로그인인지 모른다: {page}");
+    }
+    assert_eq!(notices(&mut bus), Vec::<Value>::new());
+
+    let (status, _) = l.hit(&format!("state={state}&error=server_error")).await;
+    assert_eq!(status, 400);
+    let sent = notices(&mut bus);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0]["key"], "server.notice.account_connect_failed");
+
+    // 끝난 로그인의 state 를 다시 불러도 조용하다
+    assert_eq!(l.hit(&format!("state={state}&code=c")).await.0, 400);
+    assert_eq!(notices(&mut bus), Vec::<Value>::new());
+    assert_eq!(f.code_exchanges.load(Ordering::SeqCst), 0);
+}
+
+/// 동의 화면에서 거절하면 오류 코드 대신 취소했다고 알리고, 로그인을 다시 시작할 화면을 맞게 가리킨다.
+#[tokio::test]
+async fn declined_consent_reads_as_a_cancel_and_points_to_the_right_screen() {
+    let f = start(Shape::default()).await;
+    let l = live().await;
+    let mcp = format!("{}/mcp", f.base());
+    let mut bus = l.ctx.events.subscribe();
+
+    let cases = [
+        (Target::tting(&mcp), "계정", "account"),
+        (Target::custom(&mcp).unwrap(), "연결", "connections"),
+    ];
+    for (target, screen, tab) in cases {
+        let state = l.begin(target).await;
+        let (status, page) = l
+            .hit(&format!(
+                "state={state}&error=access_denied&error_description=The+user+denied+access"
+            ))
+            .await;
+        assert_eq!(status, 400);
+        assert!(page.contains("로그인을 취소했습니다."), "{page}");
+        assert!(
+            page.contains(&format!("tting-os 설정 → {screen}에서 다시 시도해 주세요.")),
+            "{page}"
+        );
+        assert!(!page.contains("access_denied") && !page.contains("denied access"));
+        let sent = notices(&mut bus);
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0]["key"], "server.notice.account_connect_canceled");
+        assert_eq!(sent[0]["level"], "info");
+        assert_eq!(sent[0]["route"], json!({"screen": "settings", "tab": tab}));
+    }
+    assert_eq!(f.code_exchanges.load(Ordering::SeqCst), 0);
+}
+
+/// 거절이 아닌 실패는 이유를 보인다. 서버가 설명 없이 코드만 주면 코드라고 밝혀 문장에 싣는다.
+#[tokio::test]
+async fn other_authorization_errors_keep_their_reason() {
+    let f = start(Shape::default()).await;
+    let l = live().await;
+    let mcp = format!("{}/mcp", f.base());
+    let mut bus = l.ctx.events.subscribe();
+
+    let cases = [
+        (
+            "error=server_error",
+            "로그인을 마치지 못했습니다. (오류 코드: server_error)",
+        ),
+        (
+            "error=invalid_scope&error_description=Unknown+scope",
+            "로그인이 거부됐습니다: Unknown scope",
+        ),
+    ];
+    for (query, reason) in cases {
+        let state = l.begin(Target::custom(&mcp).unwrap()).await;
+        let (status, page) = l.hit(&format!("state={state}&{query}")).await;
+        assert_eq!(status, 400);
+        assert!(page.contains(reason), "{page}");
+        let sent = notices(&mut bus);
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0]["key"], "server.notice.account_connect_failed");
+        assert_eq!(sent[0]["level"], "error");
+        assert_eq!(sent[0]["vars"]["reason"], reason);
+    }
+}
+
+/// 로그인 뒤 브라우저에 보이는 페이지: 스크립트 · 바깥 주소 없이 그리고, 바깥에서 온 글자는 글자로만 보인다.
+#[tokio::test]
+async fn callback_page_is_self_contained_and_escapes_what_it_shows() {
+    let f = start(Shape {
+        whoami: Some(
+            r#"{"user": {"id": "u1", "email": "ada@acme.test\"><script>alert(1)</script>"}, "workspace": {"id": "w1", "name": "Acme & <b>Co</b>"}}"#,
+        ),
+        ..Default::default()
+    })
+    .await;
+    let l = live().await;
+    let mcp = format!("{}/mcp", f.base());
+
+    let state = l.begin(Target::custom(&mcp).unwrap()).await;
+    let (status, done) = l.hit(&format!("state={state}&code=c")).await;
+    assert_eq!(status, 200);
+    assert!(done.contains("<h1>연결했습니다</h1>"));
+    assert!(
+        done.contains("Acme &amp; &lt;b&gt;Co&lt;/b&gt; · ada@acme.test&quot;&gt;&lt;script&gt;")
+    );
+    assert!(done.contains("<main class=\"ok\">"));
+
+    let state = l.begin(Target::custom(&mcp).unwrap()).await;
+    let (status, failed) = l
+        .hit(&format!(
+            "state={state}&error=nope&error_description=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E"
+        ))
+        .await;
+    assert_eq!(status, 400);
+    assert!(failed.contains("<h1>연결하지 못했습니다</h1>"));
+    assert!(failed.contains("&lt;img src=x onerror=alert(1)&gt;"));
+    assert!(failed.contains("<main class=\"failed\">"));
+
+    for page in [&done, &failed] {
+        for raw in ["<script", "<img src=x", "<b>", "http://", "https://"] {
+            assert!(!page.contains(raw), "{raw}");
+        }
+        assert_eq!(page.matches("<img ").count(), 1, "앱 아이콘 하나");
+        assert!(page.contains("<img src=\"data:image/png;base64,"));
+        assert!(page.contains("@media(prefers-color-scheme:dark)"));
+    }
 }
 
 fn bundle(resource: &str, token_endpoint: &str, expires_at: &str) -> TokenBundle {
