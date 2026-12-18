@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { fromFiles, translate, type Vars } from '@tting-os/i18n'
+import { describe, expect, it, vi } from 'vitest'
 import type { Provider } from '../api-types'
-import { providerName, usageStale, withUsage } from './providers'
+import { providerName, usageLabel, usageStale, withUsage } from './providers'
+
+const messages = fromFiles(import.meta.glob<Record<string, string>>('../../../../../locales/*/*.json', { eager: true, import: 'default' }))
+vi.mock('../i18n', () => ({ t: (key: string, vars?: Vars) => translate(messages, 'ko', key, vars) }))
 
 const p = (id: string, over: Partial<Provider>): Provider => ({ id, accounts: [], primary: null, usage: null, installed: true, switchable: true, ...over })
 const limit = [{ label: '5-hour window', percent: 42 }]
@@ -31,5 +35,21 @@ describe('사용량을 새로 읽을 때', () => {
   it('읽은 시각을 모르면 오래된 것으로 본다', () => {
     expect(usageStale(null, now)).toBe(true)
     expect(usageStale(undefined, now)).toBe(true)
+  })
+})
+
+describe('사용량 이름', () => {
+  it('아는 이름은 화면 언어로 옮긴다', () => {
+    expect(usageLabel('Current session')).toBe('현재 세션')
+    expect(usageLabel('Current week (all models)')).toBe('이번 주 (모든 모델)')
+    expect(usageLabel('Current week (Fable)')).toBe('이번 주 (Fable)')
+    expect(usageLabel('Current week (Sonnet only)')).toBe('이번 주 (Sonnet)')
+    expect(usageLabel('Weekly limit')).toBe('주간 한도')
+    expect(usageLabel('5-hour limit')).toBe('5시간 한도')
+    expect(usageLabel('2-day limit')).toBe('2일 한도')
+    expect(usageLabel('30-minute limit')).toBe('30분 한도')
+  })
+  it('모르는 이름은 CLI 가 준 글자 그대로 보인다', () => {
+    for (const raw of ['Extra window', 'Model Group A · Weekly Limit', 'Current week', 'Opus weekly', 'primary']) expect(usageLabel(raw)).toBe(raw)
   })
 })

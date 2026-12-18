@@ -4,7 +4,7 @@ import * as React from 'react'
 import { call } from '../api'
 import type { AgentsToday } from '../api-types'
 import { dayTime, useT } from '../i18n'
-import { providerName, USAGE_STALE_MS, type UsedProvider, usageStale, withUsage } from '../parts/providers'
+import { providerName, USAGE_STALE_MS, type UsedProvider, usageLabel, usageStale, withUsage } from '../parts/providers'
 import { useLatest, useServerEvent } from './data'
 import { go } from './nav'
 
@@ -79,7 +79,7 @@ function Ring({ p, spend, onRead }: { p: UsedProvider; spend: AgentsToday['provi
           <div className="flex flex-col gap-2.5 px-3 pt-1 pb-3">
             {p.usage.map((u) => {
               const when = u.resets_at ? dayTime(u.resets_at) : u.resets
-              return <UsageBar key={u.label} label={u.label} percent={u.percent} detail={when ? t('settings.resets_at', { when }) : undefined} />
+              return <UsageBar key={u.label} label={usageLabel(u.label)} percent={u.percent} detail={when ? t('settings.resets_at', { when }) : undefined} />
             })}
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-line py-1.5 pr-1.5 pl-3">
