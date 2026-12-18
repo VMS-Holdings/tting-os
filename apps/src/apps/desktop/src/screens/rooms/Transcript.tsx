@@ -3,33 +3,17 @@ import { ApprovalCard, Badge, ChatMessage, CommandOutput, DiffView, ErrorLine, M
 import { Bot, FileCode, Search, Terminal, Wrench } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
-import type { Approval, Message, SentFile } from '../../api-types'
+import type { Approval, Message, Preview, SentComment, SentFile } from '../../api-types'
 import { SentFiles } from '../../parts/files'
+import { SentComments } from '../../parts/preview/cards'
 import { runRequestTask } from '../../parts/place'
 import { WorkPlaceLine } from '../../parts/work-place'
 import { hhmm, useT } from '../../i18n'
 import { roleLabel } from '../../parts/roles'
 import { act, useLatest } from '../../shell/data'
 import { approvalView } from './approval'
+import { blocksOf, cardSlots } from './blocks'
 import { stepOf, traceView } from './steps'
-
-type Block = { kind: 'msg'; m: Message } | { kind: 'steps'; items: Message[] }
-
-/** 부모 Agent 가 대화 안에 있는 단계는 메인 흐름에서 빼고 그 아래에 그린다 */
-function blocksOf(lines: Message[]): Block[] {
-  const ids = new Set(lines.filter((m) => m.role === 'tool').map((m) => stepOf(m).id))
-  const out: Block[] = []
-  for (const m of lines) {
-    if (m.role === 'tool') {
-      const p = stepOf(m).parent
-      if (p && ids.has(p)) continue
-      const last = out[out.length - 1]
-      if (last?.kind === 'steps') last.items.push(m)
-      else out.push({ kind: 'steps', items: [m] })
-    } else out.push({ kind: 'msg', m })
-  }
-  return out
-}
 
 /** 부모 단계 id → 자식 단계 */
 function childrenOf(lines: Message[]): Map<string, Message[]> {
@@ -45,6 +29,8 @@ function childrenOf(lines: Message[]): Map<string, Message[]> {
 }
 
 const filesOf = (m: Message): SentFile[] => (Array.isArray(m.meta.files) ? (m.meta.files as SentFile[]) : [])
+const commentsOf = (m: Message): SentComment[] | null => (Array.isArray(m.meta.comments) ? (m.meta.comments as SentComment[]) : null)
+
 
 function TraceDetail({ session, id }: { session: string; id: string }) {
   const t = useT()
@@ -105,6 +91,8 @@ export function Transcript({
   highlightSeq,
   onAnswered,
   failure,
+  outputs,
+  renderOutput,
 }: {
   /** 이 세션의 엔진이 지금 돌고 있나 (결과가 없는 단계를 도는 중으로 보일지) */
   running?: boolean
@@ -116,10 +104,22 @@ export function Transcript({
   busy?: boolean
   highlightSeq?: number
   onAnswered?: () => void
+  outputs?: Preview[]
+  renderOutput?: (p: Preview) => React.ReactNode
 }) {
   const t = useT()
   const blocks = React.useMemo(() => blocksOf(messages), [messages])
   const kids = React.useMemo(() => childrenOf(messages), [messages])
+  const slots = React.useMemo(() => (outputs?.length && renderOutput ? cardSlots(blocks, outputs) : new Map<number, Preview[]>()), [blocks, outputs, renderOutput])
+  const withCards = (i: number, el: React.ReactNode) =>
+    slots.has(i) ? (
+      <React.Fragment key={`c${i}`}>
+        {el}
+        <div className="flex flex-col pl-1">{slots.get(i)!.map((p) => <React.Fragment key={p.id}>{renderOutput!(p)}</React.Fragment>)}</div>
+      </React.Fragment>
+    ) : (
+      el
+    )
   // 지운 첨부는 지웠다고 보인다
   const withFiles = messages.some((m) => filesOf(m).length)
   const kept = useLatest('files.list', { session }, { skip: !withFiles, scopes: ['files', 'chat'] }).data
@@ -130,7 +130,7 @@ export function Transcript({
   }, [highlightSeq, messages.length])
   return (
     <div className="flex flex-col gap-3">
-      {blocks.map((b, i) => {
+      {blocks.map((b, i) => withCards(i, (() => {
         if (b.kind === 'steps')
           return (
             <div key={`s${i}`} className="flex flex-col">
@@ -169,7 +169,16 @@ export function Transcript({
             >
               {m.role === 'user' ? (
                 <div className="flex flex-col gap-2">
-                  {m.text ? (
+                  {commentsOf(m) ? (
+                    <>
+                      {typeof m.meta.said === 'string' && m.meta.said.trim() ? (
+                        <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)}>
+                          {m.meta.said}
+                        </Markdown>
+                      ) : null}
+                      <SentComments items={commentsOf(m)!} />
+                    </>
+                  ) : m.text ? (
                     <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)}>
                       {m.text}
                     </Markdown>
@@ -184,7 +193,7 @@ export function Transcript({
             </ChatMessage>
           </div>
         )
-      })}
+      })()))}
       {approvals?.map((a) => {
         const v = approvalView(a)
         return (

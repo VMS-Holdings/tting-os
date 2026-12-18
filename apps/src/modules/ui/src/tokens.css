@@ -36,6 +36,7 @@
   --scrim: color-mix(in srgb, var(--ink) 28%, transparent);
   /* 둘러보기에서 비추는 곳 바깥 (밝은 바탕이라 모달 덮개보다 진하게) */
   --spotlight: color-mix(in srgb, #000000 55%, transparent);
+  --paper: #ffffff;
   /* 터미널의 글자 색 */
   --ansi-red: #c5221f;
   --ansi-green: #1e7b34;
@@ -76,6 +77,7 @@
   --shadow-color: color-mix(in srgb, #000000 55%, transparent);
   --scrim: color-mix(in srgb, #000000 55%, transparent);
   --spotlight: color-mix(in srgb, #000000 70%, transparent);
+  --paper: #ffffff;
   --ansi-red: #ff6b6b;
   --ansi-green: #7ccf8a;
   --ansi-yellow: #e5c07b;

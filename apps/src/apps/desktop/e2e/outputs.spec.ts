@@ -1,0 +1,124 @@
+// 결과물 미리 보기: Run 작업대의 「Outputs」, 할 일의 결과물 칸, 종류별 코멘트(HTML 요소 · 문서 줄 · PDF 영역 · 그림 글 넣기), 모아 보내기와 입력칸 칩 (TNG-5484)
+import { expect, test, type Page } from '@playwright/test'
+
+const APP = 'http://127.0.0.1:4803'
+const rooms = (page: Page) => page.locator('[data-screen="rooms"]')
+const comments = (page: Page) => page.getByTestId('output-comments')
+const item = (page: Page, n: number) => comments(page).locator(`[data-comment="${n}"]`)
+
+// 결과물 칸이 쓸 만한 창 크기 (좁은 창은 「크게」로 넓힌다)
+test.use({ viewport: { width: 1600, height: 1000 } })
+
+async function drag(page: Page, x0: number, y0: number, x1: number, y1: number) {
+  await page.mouse.move(x0, y0)
+  await page.mouse.down()
+  await page.mouse.move(x1, y1, { steps: 6 })
+  await page.mouse.up()
+}
+
+test('a Run with outputs opens on them; clicking an HTML element adds a comment, and sending marks it sent to that Run', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
+  await expect(rooms(page).getByRole('radio', { name: 'Outputs 3' })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('output-tab')).toHaveCount(3)
+  await expect(item(page, 1)).toContainText('Addressed')
+  await expect(item(page, 1)).toContainText('Set the number to 40px')
+  // iframe 위에 판이 얹혀 있다: 요소의 자리를 마우스로 누른다
+  const big = (await page.frameLocator('[data-testid="preview-frame"]').locator('[data-anchor="cpa-card"] .big').boundingBox())!
+  await page.mouse.click(big.x + big.width / 2, big.y + big.height / 2)
+  await page.getByTestId('comment-body').fill('Same size as the conversion card')
+  await page.getByTestId('add-comment').click()
+  await expect(item(page, 3)).toContainText('#cpa-card')
+  await expect(item(page, 3)).toContainText('Draft')
+  await page.getByTestId('send-comments').click()
+  await expect(page.getByText('Sent 2 comments')).toBeVisible()
+  await expect(item(page, 3)).toContainText('Sent · Run A')
+  await expect(item(page, 3)).toContainText('Addressed', { timeout: 10_000 })
+  await rooms(page).getByRole('radio', { name: 'Transcript' }).click()
+  await expect(rooms(page).getByTestId('sent-comments').last()).toContainText('Same size as the conversion card')
+})
+
+test('dragging over text in an HTML output picks a quote; the wheel scrolls the page under the glass', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
+  const frame = page.frameLocator('[data-testid="preview-frame"]')
+  const h = (await frame.locator('h1').first().boundingBox())!
+  await drag(page, h.x + 1, h.y + h.height / 2, h.x + h.width - 1, h.y + h.height / 2)
+  await expect(comments(page)).toContainText('“Campaign performance”')
+  await page.getByTestId('comment-body').fill('Shorter title')
+  await page.getByTestId('add-comment').click()
+  await expect(item(page, 3)).toContainText('Campaign performance')
+  await page.mouse.move(h.x + 10, h.y + 10)
+  await page.mouse.wheel(0, 200)
+  await expect.poll(() => page.evaluate(() => document.querySelector<HTMLIFrameElement>('[data-testid="preview-frame"]')!.contentWindow!.scrollY)).toBeGreaterThan(0)
+})
+
+test('a picture takes a region and text typed right on it; each becomes a comment', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
+  await page.getByTestId('output-tab').filter({ hasText: 'daily-conversions' }).click()
+  const img = page.getByTestId('output-image').locator('img')
+  await expect(img).toBeVisible()
+  const b = (await img.boundingBox())!
+  await drag(page, b.x + b.width * 0.03, b.y + b.height * 0.2, b.x + b.width * 0.12, b.y + b.height * 0.8)
+  await page.getByTestId('comment-body').fill('Add a y-axis title')
+  await page.getByTestId('add-comment').click()
+  await expect(item(page, 3)).toContainText('Region')
+  await page.getByRole('radio', { name: 'Add text' }).click()
+  await page.mouse.click(b.x + b.width * 0.4, b.y + b.height * 0.3)
+  await page.getByRole('textbox', { name: 'Text to put on the picture' }).fill('Draw the weekend average')
+  await page.keyboard.press('Enter')
+  await expect(item(page, 4)).toContainText('Text on picture')
+  await expect(page.getByTestId('output-image').locator('[data-mark="c4"]')).toContainText('Draw the weekend average')
+})
+
+test('a PDF draws its pages; the Region tool comments on a box of a page', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1002&run=R4003`)
+  await page.getByTestId('output-tab').filter({ hasText: 'pdf' }).click()
+  const first = page.getByTestId('output-pdf').locator('[data-page="1"]')
+  await expect(first.locator('canvas')).toBeVisible()
+  await expect(page.getByTestId('output-pdf').locator('[data-page="2"]')).toBeAttached()
+  await page.getByRole('radio', { name: 'Region' }).click()
+  const b = (await first.boundingBox())!
+  await drag(page, b.x + b.width * 0.1, b.y + b.height * 0.3, b.x + b.width * 0.9, b.y + b.height * 0.45)
+  await page.getByTestId('comment-body').fill('Name the tokens in this table')
+  await page.getByTestId('add-comment').click()
+  await expect(item(page, 3)).toContainText('p1 Region')
+})
+
+test('the task’s Outputs button opens every output; a document line takes a comment; Larger folds the side panes', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1002`)
+  await rooms(page).getByTestId('task-outputs').click()
+  await expect(page.getByTestId('outputs-pane')).toBeVisible()
+  await expect(page.getByTestId('output-tab')).toHaveCount(4)
+  await page.getByTestId('output-tab').filter({ hasText: 'cvr-card-notes.md' }).click()
+  await page.getByTestId('output-doc').getByText('Option A for the top row of the dashboard').click()
+  await page.getByTestId('comment-body').fill('Mark B as a candidate')
+  await page.getByTestId('add-comment').click()
+  await expect(item(page, 3)).toContainText(/L\d+/)
+  const list = rooms(page).locator('[data-testid="list"]')
+  await expect(list).toBeVisible()
+  await page.getByTestId('output-wide').click()
+  await expect(list).toBeHidden()
+  await expect(rooms(page).locator('[data-task-head]')).toBeHidden()
+  await expect(page.getByTestId('output-doc')).toContainText('decision notes')
+  await page.getByTestId('output-wide').click()
+  await expect(list).toBeVisible()
+})
+
+test('the task chat shows a card for the document it wrote, and its input attaches unsent comments', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1002`)
+  const card = rooms(page).getByTestId('output-card')
+  await expect(card).toContainText('cvr-card-notes.md')
+  const input = page.getByTestId('task-composer')
+  const chip = input.getByTestId('comment-chip')
+  await expect(chip).toContainText('1 unsent comment · attach')
+  await chip.getByRole('button', { pressed: false }).click()
+  await expect(chip).toContainText('1 comment attached')
+  await input.locator('[data-rich-input]').fill('Fix these please')
+  await input.locator('[data-rich-input]').press('Enter')
+  const sent = rooms(page).getByTestId('sent-comments')
+  await expect(sent).toContainText('c2')
+  await expect(rooms(page).getByText('Fix these please')).toBeVisible()
+  await expect(input.getByTestId('comment-chip')).toHaveCount(0)
+  await card.getByRole('button', { name: 'Preview' }).click()
+  await expect(page.getByTestId('outputs-pane')).toBeVisible()
+  await expect(page.getByTestId('output-doc')).toContainText('decision notes')
+})

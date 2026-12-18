@@ -1,6 +1,6 @@
 ---
 name: app-mcp-tools-runs
-description: Run tool descriptions for the app MCP — run_request · list_runs for Task Chat, and run_plan · run_ticket · run_workspace · run_draft · run_pr · run_done for Run sessions.
+description: Run tool descriptions for the app MCP — run_request · list_runs for Task Chat, run_plan · run_ticket · run_workspace · run_draft · run_pr · run_done for Run sessions, and preview_add · comments_answer for outputs and their comments.
 ---
 # Run tools
 
@@ -91,6 +91,9 @@ Draft body (Markdown).
 ## run_draft.args.preview
 Absolute path of the design preview HTML (`.html`, an actual file). Design Runs only.
 
+## run_draft.args.outputs
+Absolute paths of the files a person should look at (document `.md`/`.txt`, `.html`, `.pdf`, image, office file), each an actual file. They appear in the app's output preview, where the user leaves comments.
+
 ## run_draft.args.questions
 Only questions a person must decide, `[{question, why, assumed}]`. `why` at least 40 characters (otherwise rejected); `assumed` is the value assumed if there is no answer.
 
@@ -124,8 +127,29 @@ If true, it could not be finished: the task returns to its original state and no
 ## run_done.args.cancel_task
 If true, the conclusion is that the task itself is unnecessary: the task is canceled. Write the rationale in summary.
 
+## run_done.args.outputs
+Absolute paths of the files a person should look at (document, HTML, PDF, image, office file), each an actual file. They appear in the app's output preview.
+
 ## run_done.args.questions
 Questions a person must decide `[{question, why (at least 40 characters), assumed}]`.
+
+## preview_add
+Adds a file you made to the task's outputs so the user can preview it and leave comments (document `.md`/`.txt`, `.html`, `.pdf`, image, office file). Call it once per file right after writing it. Calling again with the same path only refreshes it.
+
+## preview_add.args.path
+Absolute path of an existing file.
+
+## preview_add.args.ref
+Task reference (`#<id>`). Empty means the task of this session.
+
+## comments_answer
+Answers the output comments you received (`c{n}` in a [Comments] message). Call it once with every comment number after revising: `addressed` when you changed the output for it, `declined` when you did not, with the reason or the question for the user in `note`.
+
+## comments_answer.args.items
+`[{n, state, note}]`: `n` is the comment number without `c`, `state` is `addressed` or `declined`, `note` is one line on what you changed or why not.
+
+## comments_answer.args.ref
+Task reference (`#<id>`). Empty means the task of this session.
 
 ## slack_handoff
 For the memory collector only: hands off a Slack post I reacted to with 🤖 (:robot_face:) as a task + Run. Processed only once per `<channel>/<ts>` — calling again returns the first result (`queued` · `baseline` · `direct`). If that post's task has a live Run, it does not launch a new one and passes it to that Run (`direct`).

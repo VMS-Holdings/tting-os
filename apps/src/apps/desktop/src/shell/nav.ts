@@ -33,6 +33,8 @@ export interface Route {
   /** help: 문서 id · 설정의 스킬: `usage` 면 사용 기록, `setup` 이면 「CLI 에 설치」 창 */
   doc?: string
   tab?: string
+  /** rooms: 오른쪽 칸에 연 결과물 id (`preview.list` 의 id) */
+  out?: string
 }
 
 export interface ScreenProps {
@@ -106,7 +108,7 @@ export function useCanMove(): { back: boolean; forward: boolean } {
   return { back: history.length > 0, forward: future.length > 0 }
 }
 
-const ROUTE_KEYS = ['task', 'run', 'session', 'seq', 'ref', 'date', 'key', 'doc', 'tab'] as const
+const ROUTE_KEYS = ['task', 'run', 'session', 'seq', 'ref', 'date', 'key', 'doc', 'tab', 'out'] as const
 
 export function toHash(r: Route): string {
   const q = new URLSearchParams()
@@ -145,6 +147,9 @@ export const CLI_SETUP: Route = { screen: 'settings', tab: 'skills', doc: 'setup
 /** 할 일로 가는 길은 이것 하나 */
 export const taskRoute = (ref: string, run?: string): Route => ({ screen: 'rooms', task: ref, ...(run ? { run } : {}) })
 
+/** 할 일 방 오른쪽 칸에 결과물 열기 */
+export const outputRoute = (ref: string, out: string): Route => ({ screen: 'rooms', task: ref, out })
+
 export const chatRoute = (session: string, seq?: number): Route => ({ screen: 'chats', session, ...(seq === undefined ? {} : { seq }) })
 
 export const peekRoute = (): Route => route
@@ -166,7 +171,7 @@ export function fromTarget(t: unknown): Route | null {
   const o = t as Record<string, unknown>
   const r = baseOf(typeof o.screen === 'string' ? o.screen : '')
   if (!r) return null
-  for (const k of ['task', 'run', 'session', 'ref', 'date', 'key', 'doc', 'tab'] as const) {
+  for (const k of ['task', 'run', 'session', 'ref', 'date', 'key', 'doc', 'tab', 'out'] as const) {
     // 다른 화면 안으로 들어간 화면은 그 자리의 tab 이 이긴다
     if (typeof o[k] === 'string' && !(k === 'tab' && r.tab)) r[k] = o[k] as string
   }

@@ -1,0 +1,522 @@
+// 결과물 종류마다의 보기: 문서(마크다운) · HTML(스크립트 끈 iframe) · PDF(쪽 + 글자 층) · 그림(점 · 영역 · 글 넣기)
+import {
+  Button,
+  EmptyState,
+  ErrorLine,
+  Markdown,
+  MarkSurface,
+  type MarkTone,
+  MarkLayer,
+  paintQuotes,
+  PdfPages,
+  QUOTE_CSS,
+  type QuoteTone,
+  Segmented,
+  SkeletonList,
+  type SurfaceMark,
+  tokensCssRaw,
+} from '@tting-os/ui'
+import { FileQuestion, MapPin, SquareDashed, Type } from 'lucide-react'
+import * as React from 'react'
+import { openPreview } from '../../api'
+import type { Preview, PreviewComment } from '../../api-types'
+import { useT } from '../../i18n'
+import { useLatest } from '../../shell/data'
+import { anchorSelector, bytesOf, type CommentState, cssPath, type Pick, plainOf, stateOf, textOfHtml } from './outputs'
+
+export interface ViewerProps {
+  preview: Preview
+  comments: PreviewComment[]
+  pick: Pick | null
+  onPick: (p: Pick) => void
+  /** 그림에 바로 넣은 글 */
+  onAddText: (at: [number, number], body: string) => Promise<boolean>
+  /** 반짝일 코멘트 (코멘트 칸에서 눌렀을 때) */
+  focus: { n: number; at: number } | null
+  /** 인용이 아직 있는지 볼 글 (문서 · HTML) */
+  onText: (text: string | null) => void
+  active: boolean
+}
+
+const toneOf = (s: CommentState): MarkTone => s
+
+function quoteGroups(comments: PreviewComment[], addressed: ReadonlySet<number>, pick: Pick | null): { tone: QuoteTone; quotes: string[] }[] {
+  const done = (c: PreviewComment) => ['addressed', 'declined'].includes(stateOf(c, addressed))
+  const q = (list: PreviewComment[]) => list.filter((c) => c.quote).map((c) => c.quote!)
+  return [
+    { tone: 'preview-quote', quotes: q(comments.filter((c) => !done(c))) },
+    { tone: 'preview-done', quotes: q(comments.filter(done)) },
+    { tone: 'preview-draft', quotes: pick?.quote ? [pick.quote] : [] },
+  ]
+}
+
+/** root 안 글이 바뀔 때마다(쪽 · 글자 층이 늦게 그려질 때도) 인용을 다시 칠한다 */
+function useQuotePaint(win: Window | null | undefined, root: Node | null | undefined, groups: { tone: QuoteTone; quotes: string[] }[]) {
+  const key = JSON.stringify(groups)
+  React.useEffect(() => {
+    if (!win || !root) return
+    let undo = paintQuotes(win, root, groups)
+    let timer = 0
+    // 타이머는 셸 창 것: 스크립트 꺼진 iframe 창의 타이머는 WebKit 이 돌리지 않는다
+    const mo = new MutationObserver(() => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        undo()
+        undo = paintQuotes(win, root, groups)
+      }, 80)
+    })
+    mo.observe(root, { childList: true, subtree: true, characterData: true })
+    return () => {
+      mo.disconnect()
+      window.clearTimeout(timer)
+      undo()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [win, root, key])
+}
+
+/** 고른 글 (2자 넘게, root 안에서) */
+function selectedQuote(win: Window, root: Node): { quote: string; node: Element | null } | null {
+  const s = win.getSelection()
+  const q = s?.toString().replace(/\s+/g, ' ').trim()
+  if (!s || !q || q.length < 2 || !root.contains(s.anchorNode)) return null
+  const n = s.anchorNode
+  const node = n?.nodeType === Node.ELEMENT_NODE ? (n as Element) : (n?.parentElement ?? null)
+  s.removeAllRanges()
+  return { quote: q.slice(0, 200), node }
+}
+
+function flashEl(el: Element | null | undefined) {
+  if (!el) return
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  el.setAttribute('data-flash', '')
+  window.setTimeout(() => el.removeAttribute('data-flash'), 1200)
+}
+
+export function Viewer(p: ViewerProps) {
+  const t = useT()
+  if (!p.preview.exists)
+    return <EmptyState className="h-full" icon={<FileQuestion />} title={t('chat.output_missing')} description={p.preview.path} />
+  switch (p.preview.kind) {
+    case 'doc':
+      return <DocViewer {...p} />
+    case 'html':
+      return <HtmlViewer {...p} />
+    case 'pdf':
+      return <PdfViewer {...p} />
+    case 'image':
+      return <ImageViewer {...p} />
+    default:
+      return (
+        <EmptyState
+          className="h-full"
+          icon={<FileQuestion />}
+          title={p.preview.name}
+          description={t('chat.output_other')}
+          action={<Button onClick={() => void openPreview(p.preview.id)}>{t('chat.output_open')}</Button>}
+        />
+      )
+  }
+}
+
+function useContent(id: string, active: boolean) {
+  return useLatest('preview.get', { id }, { active, scopes: ['previews'] })
+}
+
+function Loading({ error, reload }: { error: string | null; reload: () => void }) {
+  const t = useT()
+  return error ? (
+    <ErrorLine className="p-4" onRetry={reload} retryLabel={t('common.retry')}>
+      {error}
+    </ErrorLine>
+  ) : (
+    <SkeletonList className="p-4" rows={6} />
+  )
+}
+
+function DocViewer({ preview, comments, pick, onPick, focus, onText, active }: ViewerProps) {
+  const got = useContent(preview.id, active)
+  const box = React.useRef<HTMLDivElement>(null)
+  const [root, setRoot] = React.useState<HTMLDivElement | null>(null)
+  const text = got.data?.text ?? null
+  React.useEffect(() => onText(text === null ? null : plainOf(text)), [text, onText])
+  useQuotePaint(window, root, quoteGroups(comments, new Set(), pick))
+  // 줄을 단 코멘트 · 고른 줄 표시
+  React.useEffect(() => {
+    const r = box.current
+    if (!r) return
+    r.querySelectorAll('[data-cm],[data-pick]').forEach((e) => (e.removeAttribute('data-cm'), e.removeAttribute('data-pick')))
+    for (const c of comments) if (c.anchor && !c.quote) r.querySelector(`[data-lines="${CSS.escape(c.anchor)}"]`)?.setAttribute('data-cm', `c${c.n}`)
+    if (pick?.anchor && !pick.quote) r.querySelector(`[data-lines="${CSS.escape(pick.anchor)}"]`)?.setAttribute('data-pick', '')
+  }, [comments, pick, text])
+  React.useEffect(() => {
+    if (!focus || !box.current) return
+    const c = comments.find((x) => x.n === focus.n)
+    const r = box.current
+    flashEl(c?.anchor ? r.querySelector(`[data-lines="${CSS.escape(c.anchor)}"]`) : r.querySelector('[data-cm]'))
+  }, [focus, comments])
+  if (text === null) return <Loading error={got.error} reload={got.reload} />
+  const up = (e: React.MouseEvent) => {
+    const r = box.current
+    if (!r) return
+    const q = selectedQuote(window, r)
+    const block = (q?.node ?? (e.target as Element)).closest?.('[data-lines]')
+    const lines = block?.getAttribute('data-lines') ?? undefined
+    if (q) onPick({ quote: q.quote, anchor: lines })
+    else if (lines) onPick({ anchor: lines })
+  }
+  return (
+    <div className="h-full overflow-auto bg-muted p-3">
+      <div
+        ref={(el) => {
+          box.current = el
+          setRoot(el)
+        }}
+        data-testid="output-doc"
+        onMouseUp={up}
+        className="mx-auto max-w-page rounded-lg border border-line bg-panel px-8 py-6 [&_[data-cm]]:rounded-sm [&_[data-cm]]:bg-accent-soft [&_[data-flash]]:outline-2 [&_[data-flash]]:outline-accent [&_[data-lines]]:cursor-pointer [&_[data-lines]:hover]:bg-hover [&_[data-pick]]:rounded-sm [&_[data-pick]]:bg-warn-soft"
+      >
+        <Markdown lines className="[&_h1]:text-title [&_h2]:text-heading [&_h3]:text-body">
+          {text}
+        </Markdown>
+      </div>
+    </div>
+  )
+}
+
+/** iframe 안에 넣는 표시 규칙 (색은 토큰 변수) */
+const FRAME_CSS = `${tokensCssRaw}
+${QUOTE_CSS}
+[data-tting-os-hover]{outline:2px solid var(--accent);outline-offset:2px}
+[data-tting-os-pick]{outline:2px solid var(--warn)!important;outline-offset:2px}
+[data-tting-os-cm]{outline:2px solid var(--accent);outline-offset:2px;position:relative}
+[data-tting-os-cm]::after{content:attr(data-tting-os-cm);position:absolute;top:-10px;right:-10px;min-width:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--on-accent);font:600 11px/18px ui-monospace,monospace;text-align:center;z-index:2}
+[data-tting-os-done]{outline-color:var(--ok)}
+[data-tting-os-done]::after{background:var(--ok)}
+[data-addressed]{outline:2px dashed var(--ok);outline-offset:3px}
+[data-flash]{outline:3px solid var(--accent)!important;outline-offset:3px}`
+
+/** 표시 규칙을 넣은 iframe 문서 */
+const wired = new WeakSet<Document>()
+
+/** 그 점의 글자 자리 (WebKit · Chromium 은 caretRangeFromPoint, 그 밖은 caretPositionFromPoint) */
+function caretAt(d: Document, x: number, y: number): Range | null {
+  if (d.caretRangeFromPoint) return d.caretRangeFromPoint(x, y)
+  const p = d.caretPositionFromPoint?.(x, y)
+  if (!p) return null
+  const r = d.createRange()
+  r.setStart(p.offsetNode, p.offset)
+  return r
+}
+
+function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: ViewerProps) {
+  const t = useT()
+  const got = useContent(preview.id, active)
+  const frame = React.useRef<HTMLIFrameElement>(null)
+  const [doc, setDoc] = React.useState<Document | null>(null)
+  const html = got.data?.html ?? null
+  const addressed = React.useMemo(() => new Set((got.data?.addressed ?? []).map((c) => Number(c.slice(1)))), [got.data])
+  React.useEffect(() => onText(html === null ? null : textOfHtml(html)), [html, onText])
+
+  const wire = React.useCallback(() => {
+    const d = frame.current?.contentDocument
+    if (!d?.body || wired.has(d)) return
+    wired.add(d)
+    const style = d.createElement('style')
+    style.textContent = FRAME_CSS
+    d.head.appendChild(style)
+    setDoc(d)
+  }, [])
+
+  // WebKit 은 srcDoc 의 load 가 React 가 듣기 전에 끝나기도 한다: 이미 읽혔으면 바로 단다
+  React.useEffect(() => {
+    if (html === null) return
+    const timer = window.setInterval(() => {
+      const d = frame.current?.contentDocument
+      if (d?.readyState === 'complete' && d.URL === 'about:srcdoc') {
+        window.clearInterval(timer)
+        wire()
+      }
+    }, 50)
+    return () => window.clearInterval(timer)
+  }, [html, wire])
+  useQuotePaint(doc?.defaultView, doc?.body, quoteGroups(comments, addressed, pick))
+  React.useEffect(() => {
+    if (!doc) return
+    doc.querySelectorAll('[data-tting-os-cm],[data-tting-os-pick]').forEach((e) => {
+      e.removeAttribute('data-tting-os-cm')
+      e.removeAttribute('data-tting-os-done')
+      e.removeAttribute('data-tting-os-pick')
+    })
+    for (const c of comments) {
+      if (!c.anchor || c.quote) continue
+      const el = doc.querySelector(anchorSelector(c.anchor))
+      if (!el) continue
+      el.setAttribute('data-tting-os-cm', `c${c.n}`)
+      if (['addressed', 'declined'].includes(stateOf(c, addressed))) el.setAttribute('data-tting-os-done', '')
+    }
+    if (pick?.anchor && !pick.quote) doc.querySelector(anchorSelector(pick.anchor))?.setAttribute('data-tting-os-pick', '')
+  }, [doc, comments, pick, addressed])
+  React.useEffect(() => {
+    if (!focus || !doc) return
+    const c = comments.find((x) => x.n === focus.n)
+    flashEl(c?.anchor && !c.quote ? doc.querySelector(anchorSelector(c.anchor)) : null)
+  }, [focus, doc, comments])
+
+  // 스크립트를 끈 iframe 안의 이벤트는 WebKit 이 셸에 넘기지 않는다: 위에 얹은 판이 받아 좌표로 요소 · 글자를 찾는다
+  const press = React.useRef<{ x: number; y: number; from: Range | null; moved: boolean } | null>(null)
+  const hover = React.useRef<Element | null>(null)
+  const at = (e: { clientX: number; clientY: number }): [number, number] => {
+    const f = frame.current!
+    const r = f.getBoundingClientRect()
+    return [e.clientX - r.left - f.clientLeft, e.clientY - r.top - f.clientTop]
+  }
+  const elAt = (d: Document, [x, y]: [number, number]) => {
+    const el = d.elementFromPoint(x, y)
+    return !el || el === d.body || el === d.documentElement ? null : el
+  }
+  const setHover = (el: Element | null) => {
+    if (hover.current === el) return
+    hover.current?.removeAttribute('data-tting-os-hover')
+    el?.setAttribute('data-tting-os-hover', '')
+    hover.current = el
+  }
+  // 누른 때의 문서를 바로 읽는다: 읽힌 뒤 상태가 오기 전에 눌러도 놓치지 않는다
+  const live = () => {
+    const d = frame.current?.contentDocument
+    if (!d?.body || d.URL !== 'about:srcdoc') return null
+    wire()
+    return d
+  }
+  const down = (e: React.PointerEvent) => {
+    const doc = live()
+    if (!doc || e.button !== 0) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    doc.defaultView?.getSelection()?.removeAllRanges()
+    press.current = { x: e.clientX, y: e.clientY, from: caretAt(doc, ...at(e)), moved: false }
+  }
+  const move = (e: React.PointerEvent) => {
+    const doc = live()
+    if (!doc) return
+    const p = press.current
+    if (!p) return setHover(elAt(doc, at(e)))
+    if (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 4) return
+    p.moved = true
+    setHover(null)
+    const to = caretAt(doc, ...at(e))
+    if (!p.from || !to) return
+    const [a, b] = p.from.compareBoundaryPoints(Range.START_TO_START, to) <= 0 ? [p.from, to] : [to, p.from]
+    const r = doc.createRange()
+    r.setStart(a.startContainer, a.startOffset)
+    r.setEnd(b.startContainer, b.startOffset)
+    const sel = doc.defaultView?.getSelection()
+    sel?.removeAllRanges()
+    sel?.addRange(r)
+  }
+  const up = (e: React.PointerEvent) => {
+    const p = press.current
+    press.current = null
+    const doc = live()
+    const w = doc?.defaultView
+    if (!doc || !w || !p) return
+    if (p.moved) {
+      const q = selectedQuote(w, doc.body)
+      if (q) onPick({ quote: q.quote })
+      return
+    }
+    const el = elAt(doc, at(e))
+    if (!el) return
+    const a = el.closest('[data-anchor]')
+    onPick({ anchor: a ? (a.getAttribute('data-anchor') ?? '') : `css:${cssPath(el)}` })
+  }
+
+  if (html === null) return <Loading error={got.error} reload={got.reload} />
+  return (
+    <div className="flex h-full flex-col bg-muted p-3">
+      <div className="relative min-h-0 flex-1">
+        <iframe
+          ref={frame}
+          key={html}
+          title={t('chat.preview')}
+          sandbox="allow-same-origin"
+          srcDoc={html}
+          onLoad={wire}
+          tabIndex={-1}
+          className="absolute inset-0 size-full rounded-lg border border-line bg-panel"
+          data-testid="preview-frame"
+        />
+        <div
+          className="absolute inset-0 cursor-pointer touch-none"
+          data-testid="preview-glass"
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={() => (press.current = null)}
+          onPointerLeave={() => setHover(null)}
+          onWheel={(e) => live()?.defaultView?.scrollBy(e.deltaX, e.deltaY)}
+        />
+      </div>
+    </div>
+  )
+}
+
+function useFile(id: string, active: boolean) {
+  const got = useLatest('preview.file', { id }, { active, scopes: ['previews'] })
+  const [bytes, setBytes] = React.useState<Uint8Array | null>(null)
+  const url = got.data?.url
+  React.useEffect(() => {
+    if (!url) return
+    let gone = false
+    void bytesOf(url).then((b) => !gone && setBytes(b))
+    return () => {
+      gone = true
+    }
+  }, [url])
+  return { url, bytes, error: got.error, reload: got.reload }
+}
+
+function marksOf(list: PreviewComment[], addressed: ReadonlySet<number>, pick: Pick | null, label: (n: number) => string, page?: number): SurfaceMark[] {
+  const out: SurfaceMark[] = list
+    .filter((c) => c.rect && (page === undefined || c.page === page))
+    .map((c) => ({
+      key: `c${c.n}`,
+      label: label(c.n),
+      kind: c.mark === 'pin' ? 'pin' : c.mark === 'text' ? 'text' : 'rect',
+      rect: c.rect!,
+      tone: toneOf(stateOf(c, addressed)),
+      text: c.body,
+      title: c.body,
+    }))
+  if (pick?.rect && (page === undefined || pick.page === page)) out.push({ key: 'pick', label: '+', kind: pick.mark === 'pin' ? 'pin' : 'rect', rect: pick.rect, tone: 'new' })
+  return out
+}
+
+function PdfViewer({ preview, comments, pick, onPick, focus, active }: ViewerProps) {
+  const t = useT()
+  const file = useFile(preview.id, active)
+  const [tool, setTool] = React.useState<'text' | 'rect'>('text')
+  const [failed, setFailed] = React.useState<string | null>(null)
+  const [root, setRoot] = React.useState<HTMLDivElement | null>(null)
+  const none = React.useMemo(() => new Set<number>(), [])
+  useQuotePaint(window, root, quoteGroups(comments, none, pick))
+  React.useEffect(() => {
+    if (!focus || !root) return
+    const c = comments.find((x) => x.n === focus.n)
+    if (c?.page) flashEl(root.querySelector(`[data-page="${c.page}"] [data-mark="c${c.n}"]`) ?? root.querySelector(`[data-page="${c.page}"]`))
+  }, [focus, root, comments])
+  if (file.error || failed) return <ErrorLine className="p-4" onRetry={file.reload} retryLabel={t('common.retry')}>{file.error ?? failed}</ErrorLine>
+  const label = (n: number) => `c${n}`
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 items-center gap-2 border-b border-line bg-bg px-3 py-1.5">
+        <span className="min-w-0 flex-1 truncate text-meta text-ink2">{t(tool === 'rect' ? 'chat.comment_hint_pdf_rect' : 'chat.comment_hint_pdf')}</span>
+        <Segmented
+          aria-label={t('chat.comment_tool')}
+          value={tool}
+          onChange={setTool}
+          options={[
+            { value: 'text', label: t('chat.tool_text'), icon: <Type /> },
+            { value: 'rect', label: t('chat.tool_rect'), icon: <SquareDashed /> },
+          ]}
+        />
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto bg-muted p-4" data-testid="output-pdf">
+        {file.bytes ? (
+          <div ref={setRoot}>
+            <PdfPages
+              data={file.bytes}
+              onError={setFailed}
+              onText={tool === 'text' ? (quote, page) => onPick({ quote, page }) : undefined}
+              overlay={(page) =>
+                tool === 'rect' ? (
+                  <MarkSurface
+                    className="absolute inset-0 z-20"
+                    mode="rect"
+                    marks={marksOf(comments, none, pick, label, page)}
+                    onRect={(rect) => onPick({ page, rect, mark: 'rect' })}
+                  >
+                    <span />
+                  </MarkSurface>
+                ) : (
+                  <MarkLayer marks={marksOf(comments, none, pick, label, page)} />
+                )
+              }
+            />
+          </div>
+        ) : (
+          <SkeletonList rows={6} />
+        )}
+      </div>
+    </div>
+  )
+}
+
+function ImageViewer({ preview, comments, pick, onPick, onAddText, focus, active }: ViewerProps) {
+  const t = useT()
+  const file = useFile(preview.id, active)
+  const [tool, setTool] = React.useState<'pin' | 'rect' | 'text'>('rect')
+  const [textAt, setTextAt] = React.useState<[number, number] | null>(null)
+  const [draft, setDraft] = React.useState('')
+  const box = React.useRef<HTMLDivElement>(null)
+  const none = React.useMemo(() => new Set<number>(), [])
+  React.useEffect(() => {
+    if (focus) flashEl(box.current?.querySelector(`[data-mark="c${focus.n}"]`))
+  }, [focus])
+  if (file.error) return <ErrorLine className="p-4" onRetry={file.reload} retryLabel={t('common.retry')}>{file.error}</ErrorLine>
+  const submit = async () => {
+    if (!textAt || !draft.trim()) return
+    if (await onAddText(textAt, draft.trim())) {
+      setTextAt(null)
+      setDraft('')
+    }
+  }
+  const hint = tool === 'text' ? 'chat.comment_hint_image_text' : tool === 'pin' ? 'chat.comment_hint_image_pin' : 'chat.comment_hint_image_rect'
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 items-center gap-2 border-b border-line bg-bg px-3 py-1.5">
+        <span className="min-w-0 flex-1 truncate text-meta text-ink2">{t(hint)}</span>
+        <Segmented
+          aria-label={t('chat.comment_tool')}
+          value={tool}
+          onChange={(v) => {
+            setTool(v)
+            setTextAt(null)
+          }}
+          options={[
+            { value: 'pin', label: t('chat.tool_pin'), icon: <MapPin /> },
+            { value: 'rect', label: t('chat.tool_rect'), icon: <SquareDashed /> },
+            { value: 'text', label: t('chat.tool_note'), icon: <Type /> },
+          ]}
+        />
+      </div>
+      <div ref={box} className="flex min-h-0 flex-1 items-start justify-center overflow-auto bg-muted p-6" data-testid="output-image">
+        {file.url ? (
+          <MarkSurface
+            className="inline-block rounded-sm border border-line bg-paper"
+            mode={tool}
+            marks={marksOf(comments, none, pick, (n) => `c${n}`)}
+            onRect={(rect) => onPick({ rect, mark: 'rect' })}
+            onPoint={(pt) => (tool === 'pin' ? onPick({ rect: [pt[0], pt[1], 0, 0], mark: 'pin' }) : (setTextAt(pt), setDraft('')))}
+            textInput={
+              textAt
+                ? {
+                    at: textAt,
+                    value: draft,
+                    onChange: setDraft,
+                    onSubmit: () => void submit(),
+                    onCancel: () => setTextAt(null),
+                    label: t('chat.mark_text_label'),
+                    placeholder: t('chat.mark_text_placeholder'),
+                  }
+                : null
+            }
+          >
+            <img src={file.url} alt={preview.name} draggable={false} className="block max-w-full select-none" />
+          </MarkSurface>
+        ) : (
+          <SkeletonList rows={4} className="w-full" />
+        )}
+      </div>
+    </div>
+  )
+}

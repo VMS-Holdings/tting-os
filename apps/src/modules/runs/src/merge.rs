@@ -25,6 +25,11 @@ fn move_rows(tx: &Transaction<'_>, keep: &str, merged: &str, title: &str) -> App
         crate::model::touched(tx, id)?;
     }
     let stmts = [
+        // 같은 파일이 두 할 일에 다 있으면 keep 의 결과물 하나로 모은다
+        "UPDATE preview_comments SET preview_id = (SELECT k.id FROM previews k JOIN previews m ON m.path = k.path WHERE k.task_id = ?1 AND m.id = preview_comments.preview_id)
+           WHERE preview_id IN (SELECT m.id FROM previews m WHERE m.task_id = ?2 AND EXISTS (SELECT 1 FROM previews k WHERE k.task_id = ?1 AND k.path = m.path))",
+        "DELETE FROM previews WHERE task_id = ?2 AND path IN (SELECT path FROM previews WHERE task_id = ?1)",
+        "UPDATE previews SET task_id = ?1 WHERE task_id = ?2",
         "UPDATE preview_comments SET task_id = ?1,
            n = n + (SELECT COALESCE(max(n),0) FROM preview_comments WHERE task_id = ?1) WHERE task_id = ?2",
         "UPDATE slack_handoffs SET task_id = ?1 WHERE task_id = ?2",

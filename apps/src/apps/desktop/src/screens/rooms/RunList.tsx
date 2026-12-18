@@ -2,7 +2,7 @@
 import { Badge, Button, EmptyState, Field, MarkdownArea, ModelPicker, PaneHead, RunCard, ScrollArea, Section, Select, SkeletonList } from '@tting-os/ui'
 import { Bot, Plus } from 'lucide-react'
 import * as React from 'react'
-import type { Run } from '../../api-types'
+import type { Preview, Run } from '../../api-types'
 import { ago, useT } from '../../i18n'
 import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
 import { roleOptions, useRoles } from '../../parts/roles'
@@ -21,8 +21,11 @@ export function RunList({
   selected,
   onStarted,
   active,
+  outputs,
 }: {
   taskRef: string
+  /** 이 할 일의 결과물 (Run 카드에 수) */
+  outputs?: Preview[]
   runs: Run[] | undefined
   loading: boolean
   selected?: string
@@ -71,7 +74,9 @@ export function RunList({
                         <>
                           <LiveBadge kind={waitingKind(r)} n={waitingKind(r) === 'question' ? r.questions.length : 1} />
                           {waitingKind(r) === 'result' && r.questions.length ? <LiveBadge kind="question" n={r.questions.length} /> : null}
-                          {r.preview ? <Badge tone="outline">{t('chat.preview')}</Badge> : null}
+                          {outputs?.some((p) => p.run_id === r.id) ? (
+                            <Badge tone="outline">{t('chat.outputs_n', { n: outputs.filter((p) => p.run_id === r.id).length })}</Badge>
+                          ) : null}
                         </>
                       }
                       meta={

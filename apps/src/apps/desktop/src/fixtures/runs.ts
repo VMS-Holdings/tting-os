@@ -1,6 +1,6 @@
-// runs.* · preview.* 고정 자료
+// runs.* 고정 자료 (preview.* 는 previews.ts)
 import { emitLocal } from '../api'
-import type { LiveItem, LiveKind, LiveTask, PreviewComment, Run, TurnItem, TurnKind } from '../api-types'
+import type { LiveItem, LiveKind, LiveTask, Run, TurnItem, TurnKind } from '../api-types'
 import { ANSWERING, APPROVALS, push, simulateReply } from './chat-data'
 import { connections, toConfirm } from './accounts'
 import { requestsIn } from './app'
@@ -23,51 +23,7 @@ function setState(r: Run, state: Run['state']) {
   emitLocal({ kind: 'changed', data: { scope: 'runs' } })
 }
 
-const COMMENTS: PreviewComment[] = [
-  {
-    id: 'pc1',
-    n: 1,
-    run_id: 'R4003',
-    anchor: 'cvr-card',
-    quote: null,
-    body: 'Make the conversion rate number bigger and the delta smaller.',
-    sent_at: iso(90),
-    addressed: true,
-    created_at: iso(95),
-  },
-  {
-    id: 'pc2',
-    n: 2,
-    run_id: 'R4003',
-    anchor: null,
-    quote: 'vs. last week',
-    body: 'Change this to "WoW" so it matches the wording on the other screens.',
-    sent_at: null,
-    created_at: iso(30),
-  },
-]
 
-// 디자인 시안 (스크립트 없음, data-anchor · data-addressed). 색은 시안 문서 자체의 값이다.
-const PREVIEW_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
-body{font-family:-apple-system,"Apple SD Gothic Neo",sans-serif;margin:0;padding:24px;background:#f6f7f9;color:#1d2330;word-break:keep-all}/* tokens-ok: 시안 문서 자체 색 */
-h1{font-size:18px;margin:0 0 4px} .sub{color:#5b6372;font-size:13px;margin-bottom:20px}/* tokens-ok: 시안 문서 자체 색 */
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px} .card{background:#fff;border:1px solid #e3e6eb;border-radius:12px;padding:16px}/* tokens-ok: 시안 문서 자체 색 */
-.label{font-size:12px;color:#5b6372} .big{font-size:32px;font-weight:700;margin:6px 0} .delta{font-size:12px;color:#137a3f}/* tokens-ok: 시안 문서 자체 색 */
-.bar{height:120px;display:flex;align-items:flex-end;gap:6px;margin-top:12px} .bar i{flex:1;background:#c9d4ff;border-radius:4px 4px 0 0}/* tokens-ok: 시안 문서 자체 색 */
-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px} td,th{padding:8px;border-bottom:1px solid #eef0f3;text-align:left}/* tokens-ok: 시안 문서 자체 색 */
-[data-addressed]{outline:2px dashed #2f9e62;outline-offset:3px}/* tokens-ok: 시안 문서 자체 색 */
-</style></head><body>
-<header data-anchor="header"><h1>Campaign performance</h1><div class="sub">December 2026 · All advertisers · compared <span>vs. last week</span></div></header>
-<section class="grid" data-anchor="kpi-row">
- <div class="card" data-anchor="cvr-card" data-addressed="c1"><div class="label">Conversion rate</div><div class="big">3.42%</div><div class="delta">▲ 0.31pp vs. last week</div></div>
- <div class="card" data-anchor="cpa-card"><div class="label">Cost per conversion</div><div class="big">$12.48</div><div class="delta">▼ $0.82</div></div>
- <div class="card" data-anchor="spend-card"><div class="label">Ad spend</div><div class="big">$48.1K</div><div class="delta">▲ 4.2%</div></div>
-</section>
-<section class="card" style="margin-top:12px" data-anchor="trend-chart"><div class="label">Daily conversions</div>
- <div class="bar"><i style="height:40%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:70%"></i><i style="height:62%"></i><i style="height:84%"></i><i style="height:76%"></i></div></section>
-<section class="card" style="margin-top:12px" data-anchor="top-campaigns"><div class="label">Top campaigns</div>
- <table><tr><th>Campaign</th><th>Conversions</th><th>CVR</th></tr><tr><td>Winter sale retargeting</td><td>1,204</td><td>4.8%</td></tr><tr><td>New sign-up push</td><td>882</td><td>3.1%</td></tr><tr><td>App install campaign</td><td>640</td><td>2.2%</td></tr></table></section>
-</body></html>`
 
 const LIVE_STATES: Run['state'][] = ['queued', 'planning', 'working', 'waiting']
 const URGENCY: LiveKind[] = ['working', 'result', 'question', 'approval']
@@ -293,30 +249,5 @@ export default {
   'runs.seen': ({ run }) => {
     get(run).seen_at = new Date().toISOString()
     return { ok: true }
-  },
-  'preview.comments': ({ run }) => ({ items: COMMENTS.filter((c) => c.run_id === run) }),
-  'preview.add': ({ run, anchor, quote, body }) => {
-    const r = get(run)
-    const n = Math.max(0, ...COMMENTS.filter((c) => RUNS.find((x) => x.id === c.run_id)?.task_id === r.task_id).map((c) => c.n)) + 1
-    const c: PreviewComment = { id: newId('PC'), n, run_id: run, anchor: anchor ?? null, quote: quote ?? null, body, sent_at: null, created_at: new Date().toISOString() }
-    COMMENTS.push(c)
-    return c
-  },
-  'preview.send': ({ run }) => {
-    const r = get(run)
-    const unsent = COMMENTS.filter((c) => c.run_id === run && !c.sent_at)
-    if (!unsent.length) throw new FixtureError('invalid', 'No comments to send')
-    for (const c of unsent) c.sent_at = new Date().toISOString()
-    if (r.session_id) {
-      push(r.session_id, 'user', unsent.map((c) => `c${c.n} ${c.anchor ? `[${c.anchor}]` : `"${c.quote}"`}: ${c.body}`).join('\n'))
-      setState(r, 'working')
-      simulateReply(r.session_id, `Got ${unsent.length} comment(s). I'll apply them and post the mockup again.`)
-    }
-    return { ok: true }
-  },
-  'preview.html': ({ run }) => {
-    const r = get(run)
-    if (!r.preview) throw new FixtureError('not_found', 'Run has no mockup')
-    return { html: PREVIEW_HTML }
   },
 } satisfies Handlers

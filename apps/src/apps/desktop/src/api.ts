@@ -137,9 +137,15 @@ interface Methods {
   'runs.accept': [{ run: string }, Ok]
   'runs.discard': [{ run: string }, Ok]
   'runs.seen': [{ run: string }, Ok]
-  'preview.comments': [{ run: string }, { items: T.PreviewComment[] }]
-  'preview.add': [{ run: string; anchor?: string; quote?: string; body: string }, T.PreviewComment]
-  'preview.send': [{ run: string }, Ok]
+  'preview.list': [{ task: string }, { items: T.Preview[] }]
+  'preview.get': [{ id: string }, T.PreviewContent]
+  'preview.file': [{ id: string }, { url: string }]
+  'preview.path': [{ id: string }, { path: string }]
+  'preview.comments': [{ task: string } | { preview: string } | { run: string }, { items: T.PreviewComment[] }]
+  'preview.add': [T.NewPreviewComment, T.PreviewComment]
+  'preview.edit': [{ id: string; body: string }, T.PreviewComment]
+  'preview.remove': [{ id: string }, Ok]
+  'preview.send': [T.SendComments, { sent: number; to: string[] }]
   'preview.html': [{ run: string }, { html: string }]
   'schedules.list': [{}, { items: T.Schedule[] }]
   'schedules.save': [
@@ -511,6 +517,14 @@ export async function pickFolder(): Promise<string | null> {
 export async function revealPath(path: string): Promise<boolean> {
   if (!inTauri) return false
   await shell('reveal_path', { path })
+  return true
+}
+
+/** 결과물을 OS 의 기본 앱으로 연다. Tauri 밖에서는 열지 못한다(false) */
+export async function openPreview(id: string): Promise<boolean> {
+  const env = await shell<Envelope>('open_preview', { id })
+  if (!env) return false
+  if (!env.ok) throw new CallError(env.error)
   return true
 }
 

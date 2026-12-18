@@ -1,4 +1,4 @@
-//! 앱 MCP 의 Run 도구: `run_request` · `list_runs` + Run 세션 6종.
+//! 앱 MCP 의 Run 도구: `run_request` · `list_runs` + Run 세션 6종 + 결과물 `preview_add` · `comments_answer`.
 //! 설명은 `skills/app-sessions/app-mcp-tools-runs/SKILL.md`.
 
 use std::sync::Arc;
@@ -17,6 +17,7 @@ use tting_os_server_kit::NoticeLevel;
 use tting_os_skills::slots;
 
 use crate::model::{self, NewRun, Run};
+use crate::preview;
 use crate::rules;
 use crate::service::service;
 
@@ -148,6 +149,7 @@ pub(crate) fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             req("title", string()),
             req("body", string()),
             arg("preview", string()),
+            arg("outputs", array_of(string())),
             arg("questions", questions_schema()),
         ],
         run_draft,
@@ -173,11 +175,134 @@ pub(crate) fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             req("summary", string()),
             arg("unfinished", boolean()),
             arg("cancel_task", boolean()),
+            arg("outputs", array_of(string())),
             arg("questions", questions_schema()),
         ],
         run_done,
     )?;
+    reg.define_with(
+        &ctx,
+        &skills,
+        "preview_add",
+        vec![req("path", string()), arg("ref", string())],
+        preview_add,
+    )?;
+    reg.define_with(
+        &ctx,
+        &skills,
+        "comments_answer",
+        vec![
+            req(
+                "items",
+                array_of(json!({
+                    "type": "object",
+                    "properties": {
+                        "n": {"type": "integer"},
+                        "state": {"type": "string", "enum": ["addressed", "declined"]},
+                        "note": {"type": "string"},
+                    },
+                    "required": ["n", "state", "note"],
+                })),
+            ),
+            arg("ref", string()),
+        ],
+        comments_answer,
+    )?;
     Ok(())
+}
+
+/// `outputs` 인자의 경로들. 하나라도 틀리면 아무것도 넣지 않고 거절한다.
+fn outputs_of(a: &Value) -> AppResult<Vec<String>> {
+    let list: Vec<String> = a
+        .get("outputs")
+        .and_then(Value::as_array)
+        .map(|v| {
+            v.iter()
+                .filter_map(Value::as_str)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    for p in &list {
+        preview::check_output(p)?;
+    }
+    Ok(list)
+}
+
+async fn hand_outputs(c: &Arc<Ctx>, run: &Run, paths: &[String], tc: &ToolCtx) -> AppResult<()> {
+    let seq = preview::last_seq(c, tc.session_id.as_deref()).await?;
+    for p in paths {
+        preview::hand(
+            c,
+            preview::Source {
+                task_id: &run.task_id,
+                run_id: Some(&run.id),
+                session_id: None,
+                seq,
+            },
+            p,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// 도구를 부른 세션의 할 일 (`ref` 가 있으면 그것).
+async fn task_for(c: &Arc<Ctx>, a: &Value, tc: &ToolCtx) -> AppResult<String> {
+    if let Some(r) = optional_text(a, "ref") {
+        return tting_os_base::refs::parse_ref(&r);
+    }
+    let Some(s) = tc.session_id.as_deref() else {
+        return Err(AppError::invalid("ref is required outside a task session"));
+    };
+    preview::task_of_session(c, s)
+        .await?
+        .ok_or_else(|| AppError::invalid("this session has no task; pass ref"))
+}
+
+async fn preview_add(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
+    let task_id = task_for(&c, &a, &tc).await?;
+    let path = require_str(&a, "path")?;
+    let run_id = match tc.session_id.as_deref() {
+        Some(s) => preview::run_of_session(&c, s).await?,
+        None => None,
+    };
+    let seq = preview::last_seq(&c, tc.session_id.as_deref()).await?;
+    let p = preview::hand(
+        &c,
+        preview::Source {
+            task_id: &task_id,
+            run_id: run_id.as_deref(),
+            session_id: if run_id.is_some() {
+                None
+            } else {
+                tc.session_id.as_deref()
+            },
+            seq,
+        },
+        path,
+    )
+    .await?;
+    Ok(ToolOutput::new(
+        format!("Output added to {}: {}", to_ref(&task_id), p.path),
+        json!({"preview": p.id, "kind": p.kind, "task": to_ref(&task_id)}),
+    ))
+}
+
+async fn comments_answer(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
+    let task_id = task_for(&c, &a, &tc).await?;
+    let items: Vec<preview::Answer> =
+        serde_json::from_value(a.get("items").cloned().unwrap_or(Value::Null))
+            .map_err(|e| AppError::invalid(format!("items: {e}")))?;
+    let v = preview::answer(&c, &task_id, items).await?;
+    let missing = v["missing"].as_array().map(Vec::len).unwrap_or(0);
+    let summary = if missing > 0 {
+        format!("Answers saved; unknown comment numbers: {}", v["missing"])
+    } else {
+        "Answers saved".to_string()
+    };
+    Ok(ToolOutput::new(summary, v))
 }
 
 async fn run_request(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
@@ -385,6 +510,10 @@ async fn run_draft(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> 
     if let Some(p) = &preview {
         rules::check_preview(p)?;
     }
+    let mut outputs = outputs_of(&a)?;
+    if let Some(p) = &preview {
+        outputs.insert(0, p.clone());
+    }
     let pool = c.app_sqlite()?;
     model::patch(
         pool,
@@ -392,6 +521,7 @@ async fn run_draft(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> 
         &json!({"draft_title": require_str(&a, "title")?, "draft_body": require_str(&a, "body")?, "preview": preview, "questions": qs}),
     )
     .await?;
+    hand_outputs(&c, &run, &outputs, &tc).await?;
     let run = model::set_state(pool, &run.id, "waiting", Some("draft")).await?;
     service(&c).emit(&run);
     c.events.notice_about(
@@ -428,6 +558,8 @@ async fn run_pr(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
 async fn run_done(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
     let run = run_of(&c, &a, &tc).await?;
     let qs = rules::check_questions(a.get("questions"))?;
+    let outputs = outputs_of(&a)?;
+    hand_outputs(&c, &run, &outputs, &tc).await?;
     let flag = |k: &str| a.get(k).and_then(Value::as_bool).unwrap_or(false);
     let pool = c.app_sqlite()?;
     model::patch(

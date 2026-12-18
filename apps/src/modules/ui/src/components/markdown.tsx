@@ -16,11 +16,21 @@ export interface MarkdownProps {
   compact?: boolean
   /** `<태그>` 를 버리지 않고 글자로 보인다 (사람이 쓴 말) */
   htmlAsText?: boolean
+  /** 문단 · 제목 · 목록 줄 · 표 · 코드에 원문 줄 `data-lines="L3-5"` 를 단다 (결과물 코멘트) */
+  lines?: boolean
+}
+
+type Positioned = { position?: { start: { line: number }; end: { line: number } } } | undefined
+const linesOf = (node: Positioned): { 'data-lines'?: string } => {
+  const p = node?.position
+  if (!p) return {}
+  return { 'data-lines': p.start.line === p.end.line ? `L${p.start.line}` : `L${p.start.line}-${p.end.line}` }
 }
 
 const safeHref = (href: string | undefined) => (href && /^(https?:|mailto:|#|\.{0,2}\/|[\w-]+\/)/.test(href) ? href : undefined)
 
-export function Markdown({ children, className, onLink, resolveImage, renderImage, compact, htmlAsText }: MarkdownProps) {
+export function Markdown({ children, className, onLink, resolveImage, renderImage, compact, htmlAsText, lines }: MarkdownProps) {
+  const at = (node: Positioned) => (lines ? linesOf(node) : {})
   const components: Components = React.useMemo(
     () => ({
       a: ({ href, children: c }) => {
@@ -54,26 +64,38 @@ export function Markdown({ children, className, onLink, resolveImage, renderImag
           <code className="rounded-[4px] bg-hover px-1 py-0.5 font-mono text-[0.9em]">{c}</code>
         )
       },
-      pre: ({ children: c }) => (
-        <pre className="my-2 overflow-x-auto rounded-md border border-line bg-hover px-3 py-2 font-mono text-meta leading-relaxed">{c}</pre>
+      pre: ({ node, children: c }) => (
+        <pre {...at(node)} className="my-2 overflow-x-auto rounded-md border border-line bg-hover px-3 py-2 font-mono text-meta leading-relaxed">{c}</pre>
       ),
-      table: ({ children: c }) => (
-        <div className="my-2 overflow-x-auto">
+      table: ({ node, children: c }) => (
+        <div {...at(node)} className="my-2 overflow-x-auto">
           <table className="w-full border-collapse text-sub">{c}</table>
         </div>
       ),
       th: ({ children: c }) => <th className="border-b border-line px-2 py-1.5 text-left text-meta font-semibold text-ink2">{c}</th>,
       td: ({ children: c }) => <td className="border-b border-line px-2 py-1.5 align-top">{c}</td>,
-      blockquote: ({ children: c }) => <blockquote className="my-2 border-l-2 border-accent pl-3 text-ink2">{c}</blockquote>,
+      blockquote: ({ node, children: c }) => <blockquote {...at(node)} className="my-2 border-l-2 border-accent pl-3 text-ink2">{c}</blockquote>,
       hr: () => <hr className="my-4 border-line" />,
       // 그림만 있는 문단은 div 로 (figure 가 p 안에 들어가지 않게)
       p: ({ node, children: c }) => {
         const kids = node?.children ?? []
         const onlyImg = kids.length > 0 && kids.every((k) => (k.type === 'element' && k.tagName === 'img') || (k.type === 'text' && !k.value.trim()))
-        return onlyImg ? <div>{c}</div> : <p>{c}</p>
+        return onlyImg ? <div {...at(node)}>{c}</div> : <p {...at(node)}>{c}</p>
       },
+      ...(lines
+        ? {
+            h1: ({ node, children: c }) => <h1 {...at(node)}>{c}</h1>,
+            h2: ({ node, children: c }) => <h2 {...at(node)}>{c}</h2>,
+            h3: ({ node, children: c }) => <h3 {...at(node)}>{c}</h3>,
+            h4: ({ node, children: c }) => <h4 {...at(node)}>{c}</h4>,
+            h5: ({ node, children: c }) => <h5 {...at(node)}>{c}</h5>,
+            h6: ({ node, children: c }) => <h6 {...at(node)}>{c}</h6>,
+            li: ({ node, children: c }) => <li {...at(node)}>{c}</li>,
+          }
+        : {}),
     }),
-    [onLink, resolveImage, renderImage],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [onLink, resolveImage, renderImage, lines],
   )
   return (
     <div

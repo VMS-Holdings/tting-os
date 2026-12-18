@@ -68,7 +68,9 @@ export const APPROVALS = new Map<string, Approval[]>([
 if (EMPTY) APPROVALS.clear()
 
 push('S3002', 'user', 'Which direction is the conversion rate card mockup going?', {}, 90)
-push('S3002', 'assistant', 'The mockup Run made two card variants (big number · sparkline). Use **Open preview** in the workspace to take a look and leave comments.', {}, 88)
+push('S3002', 'assistant', 'The mockup Run made two card variants (big number · sparkline). Open **Results** in the Run to take a look and leave comments.', {}, 88)
+tool('S3002', 'w1', 'Write', '/Users/alex/.tting/workspace/acme/cvr-card-notes.md', 87)
+push('S3002', 'assistant', 'I wrote the decision notes to a document. Leave comments on it and I will apply them.', {}, 86)
 
 push('S3004', 'user', 'Figure out why the pixel fires twice', {}, 60)
 push('S3004', 'assistant', 'I started a Run, but it stopped on a worktree conflict. Use `Restart session` to start over on a fresh branch.', {}, 49)
