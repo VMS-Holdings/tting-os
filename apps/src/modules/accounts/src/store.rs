@@ -141,6 +141,17 @@ pub fn write_decided(a: &AccountConfig) -> bool {
     a.extra.contains_key("write")
 }
 
+/// 쓸 수 있는 계정은 쓰기를 켠 채로 시작한다. 사용자가 정한 계정은 그대로 둔다.
+pub(crate) fn write_on(
+    cfg: &Config,
+    account: &str,
+    caps: &[providers::CapScopes],
+) -> Option<EditOp> {
+    let can = caps.iter().any(|(c, _)| c.writes());
+    let decided = cfg.accounts.get(account).is_some_and(write_decided);
+    (can && !decided).then(|| EditOp::set(&[ACCOUNTS, account, "write"], true))
+}
+
 fn slug(label: &str) -> String {
     let head = label.split(" · ").next().unwrap_or(label);
     let head = head.split('@').next().unwrap_or(head);
@@ -343,6 +354,7 @@ pub(crate) fn missing_accounts(cfg: &Config) -> Vec<EditOp> {
             put(&mut m, "vault", vault);
             put(&mut m, "server", Some(server));
             ops.push(EditOp::set(&[ACCOUNTS, name.as_str()], Yaml::Mapping(m)));
+            ops.extend(write_on(cfg, &name, e.caps));
             named.push(name);
         }
     }

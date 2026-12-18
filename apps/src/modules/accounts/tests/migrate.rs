@@ -308,6 +308,9 @@ async fn older_mail_connections_gain_a_sending_account() {
             store::extra(smtp, "server").as_deref(),
             Some("smtp.naver.com:465")
         );
-        assert!(!store::writable(smtp), "보내기는 사용자가 켜야 한다");
+        assert!(
+            store::writable(smtp),
+            "새로 생긴 보내기 계정도 켠 채로 시작한다"
+        );
     }
 }

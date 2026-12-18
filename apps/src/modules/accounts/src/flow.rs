@@ -557,10 +557,8 @@ pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Co
         }
     }
     for (e, n) in t.endpoints.iter().zip(&accounts) {
-        let can = e.caps.iter().any(|(c, _)| c.writes());
-        let off = env.cfg.accounts.get(n).is_some_and(store::write_decided);
-        if can && !off && granted(&b.scope, &providers::scopes(e.caps, true)) {
-            ops.push(EditOp::set(&["accounts", n.as_str(), "write"], true));
+        if granted(&b.scope, &providers::scopes(e.caps, true)) {
+            ops.extend(store::write_on(&env.cfg, n, e.caps));
         }
     }
     let refused = who.write.as_ref().is_some_and(|w| {
