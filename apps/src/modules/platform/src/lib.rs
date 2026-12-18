@@ -176,7 +176,7 @@ pub fn user_path(existing: Option<&OsStr>) -> OsString {
         Some(p) => std::env::split_paths(p).collect(),
         None => default_system_path(),
     };
-    for d in extra_bin_dirs() {
+    for d in extra_bin_dirs(dirs::home_dir().as_deref()) {
         if !parts.iter().any(|x| same_path(x, &d)) {
             parts.push(d);
         }
@@ -195,8 +195,7 @@ fn default_system_path() -> Vec<PathBuf> {
     }
 }
 
-fn extra_bin_dirs() -> Vec<PathBuf> {
-    let home = dirs::home_dir();
+fn extra_bin_dirs(home: Option<&Path>) -> Vec<PathBuf> {
     let mut v = Vec::new();
     #[cfg(target_os = "windows")]
     {
@@ -208,13 +207,13 @@ fn extra_bin_dirs() -> Vec<PathBuf> {
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(r"C:\Program Files"));
         v.push(pf.join("Git").join("cmd"));
-        if let Some(h) = &home {
+        if let Some(h) = home {
             v.push(h.join(".local").join("bin"));
         }
     }
     #[cfg(target_os = "macos")]
     {
-        if let Some(h) = &home {
+        if let Some(h) = home {
             v.push(h.join(".local").join("bin"));
         }
         v.push(PathBuf::from("/opt/homebrew/bin"));
@@ -222,24 +221,33 @@ fn extra_bin_dirs() -> Vec<PathBuf> {
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        if let Some(h) = &home {
+        if let Some(h) = home {
             v.push(h.join(".local").join("bin"));
         }
         v.push(PathBuf::from("/usr/local/bin"));
         v.push(PathBuf::from("/snap/bin"));
+    }
+    // mise · asdf 는 셸 설정에서만 PATH 에 든다. 같은 이름의 shim 이 다른 설치를 가리지 않게 맨 뒤에 둔다.
+    #[cfg(unix)]
+    if let Some(h) = home {
+        v.push(h.join(".local/share/mise/shims"));
+        v.push(h.join(".asdf/shims"));
     }
     v
 }
 
 /// PATH 에서 실행 파일을 찾는다 (Windows 는 `.exe` · `.cmd` 도 본다). 못 찾으면 이름 그대로.
 pub fn resolve_bin(name: &str) -> PathBuf {
-    let path = user_path(std::env::var_os("PATH").as_deref());
+    find_bin(name, &user_path(std::env::var_os("PATH").as_deref()))
+}
+
+fn find_bin(name: &str, path: &OsStr) -> PathBuf {
     let exts: &[&str] = if cfg!(windows) {
         &["", ".exe", ".cmd"]
     } else {
         &[""]
     };
-    for dir in std::env::split_paths(&path) {
+    for dir in std::env::split_paths(path) {
         for ext in exts {
             let p = dir.join(format!("{name}{ext}"));
             if p.is_file() {
@@ -310,6 +318,31 @@ mod tests {
         assert_eq!(&parts[..first.len()], &first[..]);
         let again = user_path(Some(&out));
         assert_eq!(out, again);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tools_installed_with_mise_or_asdf_are_found_after_other_installs() {
+        let home = tempfile::tempdir().unwrap();
+        let fake = |dir: &str, name: &str| {
+            let d = home.path().join(dir);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join(name), "#!/bin/sh\n").unwrap();
+            set_executable(&d.join(name)).unwrap();
+            d.join(name)
+        };
+        let mise_gh = fake(".local/share/mise/shims", "shimmed-gh");
+        let asdf_codex = fake(".asdf/shims", "shimmed-codex");
+        let path = std::env::join_paths(extra_bin_dirs(Some(home.path()))).unwrap();
+        assert_eq!(find_bin("shimmed-gh", &path), mise_gh);
+        assert_eq!(find_bin("shimmed-codex", &path), asdf_codex);
+        assert_eq!(
+            find_bin("shimmed-none", &path),
+            PathBuf::from("shimmed-none")
+        );
+
+        let own_gh = fake(".local/bin", "shimmed-gh");
+        assert_eq!(find_bin("shimmed-gh", &path), own_gh);
     }
 
     #[test]
