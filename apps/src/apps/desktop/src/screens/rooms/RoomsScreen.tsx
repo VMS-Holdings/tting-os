@@ -27,7 +27,7 @@ const CHOICES = 8
 /** 왼쪽 방 목록 폭 (px): 처음 · 가장 좁게 · 가장 넓게 */
 const LIST_WIDTH = 264
 const LIST_MIN = 200
-const LIST_MAX = 480
+const LIST_MAX = 640
 
 /** 실행 중 표시 · 턴 수가 바뀌는 이벤트 */
 const TURN_EVENTS: ReadonlySet<string> = new Set(['turn', 'done', 'error', 'closed'])
