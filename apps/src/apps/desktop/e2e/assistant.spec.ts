@@ -117,3 +117,39 @@ test('the name and the time to hold come from Settings', async ({ page }) => {
   await expect(assistant(page)).toHaveAttribute('data-mode', 'called', { timeout: 2500 })
   await page.keyboard.up('Meta')
 })
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+
+test('my own images go into the persona, and the character is made from it', async ({ page }) => {
+  await open(page, 'settings?tab=assistant')
+  const settings = page.locator('[data-screen="settings"]')
+  const persona = settings.locator('section', { has: page.getByRole('heading', { name: 'persona', exact: true }) })
+  const character = settings.locator('section', { has: page.getByRole('heading', { name: 'Character', exact: true }) })
+  const tiles = character.locator('[data-mood-tile]')
+
+  await expect(persona.getByTestId('assistant-drop')).toBeVisible()
+  await expect(character.locator('input')).toHaveCount(0)
+  await expect(tiles).toHaveText([/At rest\s*Default$/, /Called\s*Default$/, /Listening\s*Default$/, /Thinking\s*Default$/, /Speaking\s*Default$/])
+
+  await persona.getByLabel('Images · videos').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: PNG })
+  await expect(persona.getByTestId('assistant-source')).toContainText('me.png')
+  await persona.getByRole('textbox', { name: 'Look' }).fill('A small blue dog with a red collar')
+  await persona.getByRole('button', { name: 'Make the character' }).click()
+  await expect(persona.getByRole('button', { name: 'Make again' })).toBeVisible()
+  await expect(tiles.locator('[data-made]')).toHaveCount(5)
+  await expect(tiles.first()).toContainText('Made from the persona')
+  await tiles.nth(4).click()
+  await expect(tiles.nth(4)).toHaveAttribute('aria-pressed', 'true')
+
+  await settings.getByTestId('assistant-try').click()
+  await expect(assistant(page).getByTestId('assistant-look').locator('[data-made]')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(assistant(page)).toHaveCount(0)
+  await expect(settings).toBeVisible()
+  await page.getByRole('button', { name: 'Back to app' }).click()
+  await expect(row(page).locator('[data-made]')).toBeVisible()
+
+  await open(page, 'settings?tab=assistant')
+  await persona.getByRole('button', { name: 'Remove me.png' }).click()
+  await expect(persona.getByTestId('assistant-source')).toHaveCount(0)
+})

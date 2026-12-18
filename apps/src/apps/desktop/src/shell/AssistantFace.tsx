@@ -1,10 +1,8 @@
 // AI 비서의 기본 캐릭터. 색은 테마 토큰을 따른다.
 import { cn } from '@tting-os/ui'
+import type { AssistantMoodId } from '../api-types'
 
-/** idle: 평소 · called: 부를 때 · think: 생각 · speak: 말하기 */
-export type AssistantMood = 'idle' | 'called' | 'think' | 'speak'
-
-export function AssistantFace({ mood = 'idle', className }: { mood?: AssistantMood; className?: string }) {
+export function AssistantFace({ mood = 'idle', className }: { mood?: AssistantMoodId; className?: string }) {
   return (
     <svg viewBox="0 0 96 96" aria-hidden data-mood={mood} className={cn('overflow-visible transition-transform', mood === 'called' && '-rotate-6', className)}>
       <path d="M48 22V11" className="fill-none stroke-accent" strokeWidth="3" strokeLinecap="round" />
@@ -20,6 +18,7 @@ export function AssistantFace({ mood = 'idle', className }: { mood?: AssistantMo
       ) : (
         <path d="M43 58q5 4 10 0" className="fill-none stroke-ink" strokeWidth="2.4" strokeLinecap="round" />
       )}
+      {mood === 'listen' ? <path d="M7 40q-6 12 0 24M89 40q6 12 0 24" className="fill-none stroke-accent" strokeWidth="2.6" strokeLinecap="round" /> : null}
       {mood === 'called' ? (
         <text x="80" y="20" className="fill-ink text-title font-semibold">
           ?

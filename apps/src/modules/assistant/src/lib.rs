@@ -2,10 +2,16 @@
 //!
 //! 비서가 연 대화도 일반 대화다. 다른 것은 이름과 persona 를 담은 규칙이 더 붙는 것뿐이고,
 //! 지금 보는 화면을 알려 주는 도구와 화면을 여는 도구는 모든 앱 대화가 같이 쓴다.
+//! 캐릭터는 persona 와 거기 넣은 이미지 · 동영상으로 만든다.
 
+mod character;
+mod library;
+mod schema;
 mod store;
 mod tools;
 
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::Deserialize;
@@ -13,22 +19,42 @@ use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
 use tting_os_chat::{SessionExtras, create_room, engine};
 use tting_os_mcp::ToolRegistry;
+use tting_os_model::{JsonModel, SeeingModel};
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
+use tting_os_server_kit::{NoArgs, Rpc, require_screen};
 use tting_os_skills::slots;
 
 const RULES: &str = "app-sessions/assistant-rules";
 const DEFAULT_NAME: &str = "Tting";
 const DEFAULT_PERSONA: &str = "Friendly, brief and to the point.";
+const SCOPE: &str = "assistant";
 
 pub(crate) struct Assistant {
     screen: Mutex<Value>,
+    dir: PathBuf,
+    /// 캐릭터를 그리는 모델. 시험은 가짜를 끼운다
+    painter: Arc<dyn JsonModel>,
+    /// 파일 목록을 고치는 일은 하나씩 한다
+    library: tokio::sync::Mutex<()>,
+    making: AtomicBool,
+    /// 마지막 캐릭터 만들기가 실패한 까닭
+    failed: Mutex<Option<String>>,
 }
 
 static SERVICES: OnceLock<Mutex<Vec<(usize, Arc<Assistant>)>>> = OnceLock::new();
 
 /// Ctx 하나에 하나. 처음 만들 때 chat 엔진에 비서 대화의 규칙 훅을 단다.
 pub(crate) fn service(ctx: &Arc<Ctx>) -> Arc<Assistant> {
+    let dir = ctx.paths.assistant_dir();
+    service_with(ctx, Arc::new(SeeingModel { dir }))
+}
+
+/// 캐릭터를 그리는 모델을 정한다(시험은 가짜 모델). `rpc` 보다 먼저 부른다.
+pub fn with_painter(ctx: &Arc<Ctx>, painter: Arc<dyn JsonModel>) {
+    service_with(ctx, painter);
+}
+
+fn service_with(ctx: &Arc<Ctx>, painter: Arc<dyn JsonModel>) -> Arc<Assistant> {
     let key = Arc::as_ptr(ctx) as usize;
     let mut all = SERVICES
         .get_or_init(Default::default)
@@ -52,6 +78,11 @@ pub(crate) fn service(ctx: &Arc<Ctx>) -> Arc<Assistant> {
     }));
     let s = Arc::new(Assistant {
         screen: Mutex::new(Value::Null),
+        dir: ctx.paths.assistant_dir(),
+        painter,
+        library: tokio::sync::Mutex::new(()),
+        making: AtomicBool::new(false),
+        failed: Mutex::new(None),
     });
     all.push((key, s.clone()));
     s
@@ -80,6 +111,11 @@ struct SendArgs {
 }
 
 #[derive(Deserialize)]
+struct IdArgs {
+    id: String,
+}
+
+#[derive(Deserialize)]
 struct ScreenArgs {
     screen: Value,
 }
@@ -105,6 +141,39 @@ async fn send(ctx: &Arc<Ctx>, a: SendArgs) -> AppResult<Value> {
     Ok(json!({"session": id}))
 }
 
+async fn get(ctx: &Arc<Ctx>) -> AppResult<Value> {
+    let svc = service(ctx);
+    let m = library::load(&svc.dir).await?;
+    Ok(json!({
+        "sources": m.sources,
+        "character": m.character,
+        "making": svc.making.load(Ordering::SeqCst),
+        "error": *svc.failed.lock().expect("failed lock"),
+    }))
+}
+
+/// 캐릭터를 만들기 시작한다. 끝나면 `changed` 로 알린다 (모델이 그리는 데 몇 분이 걸릴 수 있다).
+fn make_character(ctx: &Arc<Ctx>) -> AppResult<Value> {
+    require_screen()?;
+    let svc = service(ctx);
+    if svc.making.swap(true, Ordering::SeqCst) {
+        return Err(AppError::conflict("the character is already being made"));
+    }
+    *svc.failed.lock().expect("failed lock") = None;
+    ctx.events.changed(SCOPE);
+    let c = ctx.clone();
+    tokio::spawn(async move {
+        let done = character::make(&c, svc.painter.as_ref(), &svc.dir).await;
+        if let Err(e) = &done {
+            tracing::warn!(error = %e, "assistant character was not made");
+        }
+        *svc.failed.lock().expect("failed lock") = done.err().map(|e| e.to_string());
+        svc.making.store(false, Ordering::SeqCst);
+        c.events.changed(SCOPE);
+    });
+    Ok(json!({"ok": true}))
+}
+
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     service(&ctx);
     let mut r = Rpc::new();
@@ -115,6 +184,39 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         *service(&c).screen.lock().expect("screen lock") = a.screen;
         Ok(json!({"ok": true}))
     });
+    r.handle(&ctx, "assistant.get", |c, _: NoArgs| async move {
+        get(&c).await
+    });
+    r.handle(
+        &ctx,
+        "assistant.source_put",
+        |c, a: library::PutArgs| async move {
+            let svc = service(&c);
+            let _g = svc.library.lock().await;
+            let s = library::put(&svc.dir, a).await?;
+            c.events.changed(SCOPE);
+            Ok(json!(s))
+        },
+    );
+    r.handle(&ctx, "assistant.source_delete", |c, a: IdArgs| async move {
+        let svc = service(&c);
+        let _g = svc.library.lock().await;
+        library::delete(&svc.dir, &a.id).await?;
+        c.events.changed(SCOPE);
+        Ok(json!({"ok": true}))
+    });
+    r.handle(
+        &ctx,
+        "assistant.media_read",
+        |c, a: library::ReadArgs| async move {
+            Ok(json!(library::read(&service(&c).dir, a).await?))
+        },
+    );
+    r.handle(
+        &ctx,
+        "assistant.make_character",
+        |c, _: NoArgs| async move { make_character(&c) },
+    );
     r
 }
 

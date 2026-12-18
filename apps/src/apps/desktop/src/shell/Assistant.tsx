@@ -3,13 +3,13 @@
 import { Button, FloatComposer, IconButton, type RichInputHandle, ScrollArea } from '@tting-os/ui'
 import { X } from 'lucide-react'
 import * as React from 'react'
-import type { SettingsView } from '../api-types'
+import type { AssistantMoodId, SettingsView } from '../api-types'
 import { t as tt, useT } from '../i18n'
 import { Transcript } from '../screens/rooms/Transcript'
 import { useSession } from '../screens/rooms/useSession'
 import { useSettings } from '../screens/settings/useSettings'
 import { dismiss, talkIn, useAssistantMode, useAssistantSession } from './assistant-state'
-import { AssistantFace, type AssistantMood } from './AssistantFace'
+import { AssistantLook } from './AssistantLook'
 import { act } from './data'
 import { chatRoute, go } from './nav'
 import { useWorkspace } from './workspace'
@@ -23,17 +23,24 @@ const TAIL = 'absolute bottom-5 -left-1.5 size-3 rotate-45 border-b border-l bor
 export function Assistant() {
   const mode = useAssistantMode()
   const session = useAssistantSession()
-  const [mood, setMood] = React.useState<AssistantMood>('idle')
+  const [mood, setMood] = React.useState<AssistantMoodId>('idle')
   React.useEffect(() => {
     if (mode === 'idle') return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.isComposing && dismiss()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // 비서가 나와 있으면 Esc 는 비서만 닫는다 (설정에서 나가기 같은 화면의 Esc 까지 가지 않게 먼저 받는다)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing) return
+      e.stopPropagation()
+      dismiss()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [mode])
   if (mode === 'idle') return null
   return (
     <div data-testid="assistant" data-mode={mode} className="pointer-events-none absolute bottom-4 left-4 z-20 flex items-end gap-3.5">
-      <AssistantFace mood={mode === 'called' ? 'called' : mood} className="size-assistant shrink-0 animate-summon motion-reduce:animate-none" />
+      <div data-testid="assistant-look" className="size-assistant shrink-0 animate-summon motion-reduce:animate-none">
+        <AssistantLook mood={mode === 'called' ? 'called' : mood} className="size-full" />
+      </div>
       {mode === 'called' ? <Called /> : <Form session={session} onMood={setMood} />}
     </div>
   )
@@ -55,7 +62,7 @@ function Called() {
   )
 }
 
-function Form({ session, onMood }: { session: string | null; onMood: (m: AssistantMood) => void }) {
+function Form({ session, onMood }: { session: string | null; onMood: (m: AssistantMoodId) => void }) {
   const t = useT()
   const { data: settings } = useSettings()
   const workspace = useWorkspace()

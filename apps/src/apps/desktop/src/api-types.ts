@@ -1518,11 +1518,32 @@ export interface SettingsView {
   shortcuts: { quick_chat: string; quick_chat_default: string }
   knowledge: { skip_issues: string[] }
   /** AI 비서. 이름 · persona 를 비워 두면 null. `hold.show_ms`: ⌘ · Ctrl 을 누르기 시작해 비서가 나오기까지 */
-  assistant: { name: string | null; persona: string | null; hold: { show_ms: number } }
+  assistant: { name: string | null; persona: string | null; look: string | null; hold: { show_ms: number } }
   /** 내 스킬을 모아 둔 디렉토리의 절대 경로 */
   skills: { dirs: string[] }
   version: string
   platform: string
+}
+
+/** AI 비서의 모습: 평소 · 부를 때 · 듣기 · 생각 · 말하기 */
+export type AssistantMoodId = 'idle' | 'called' | 'listen' | 'think' | 'speak'
+
+/** persona 에 넣은 이미지 · 동영상. `poster` 는 동영상에서 뽑아 둔 한 장면의 크기 (없으면 0) */
+export interface AssistantSource {
+  id: string
+  name: string
+  mime: string
+  size: number
+  poster: number
+}
+
+/** `assistant.get`. 모습은 그린 그림(`svg`)이나 넣은 파일 그대로(`source`). 만든 캐릭터에 없는 모습은 「평소」를 쓴다 */
+export interface AssistantLibrary {
+  sources: AssistantSource[]
+  character: { made_at: string; moods: Partial<Record<AssistantMoodId, { kind: 'svg' } | { kind: 'source'; source: string }>> } | null
+  making: boolean
+  /** 마지막 캐릭터 만들기가 실패한 까닭 */
+  error: string | null
 }
 
 export type AgentProvider = 'claude' | 'agy' | 'codex' | 'grok' | 'gemini' | 'cursor'

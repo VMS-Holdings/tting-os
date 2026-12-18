@@ -6649,13 +6649,20 @@ dependencies = [
 name = "tting-os-assistant"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "chrono",
+ "regex",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
+ "tracing",
  "tting-os-base",
  "tting-os-chat",
  "tting-os-db",
  "tting-os-mcp",
+ "tting-os-model",
  "tting-os-runtime",
  "tting-os-server-kit",
  "tting-os-skills",
