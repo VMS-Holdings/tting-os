@@ -42,6 +42,8 @@ test('a usage ring opens on hover, stays while the pointer is on the card, and c
   await expect(card).toHaveCount(0)
   await claude.getByRole('button').first().hover()
   await expect(card).toBeVisible()
+  // 다른 아이콘 단추처럼 이름표(툴팁)도 뜬다
+  await expect(page.getByRole('tooltip')).toHaveText('Claude Code usage 93%')
   await expect(card).toContainText('Claude Code')
   await expect(card).toContainText('Primary account alex@acme.example')
   await expect(card.getByRole('progressbar')).toHaveCount(3)
@@ -54,6 +56,8 @@ test('a usage ring opens on hover, stays while the pointer is on the card, and c
   await card.getByText('Opus weekly').hover()
   await page.waitForTimeout(300)
   await expect(card).toBeVisible()
+  // 고리를 벗어나면 이름표는 바로 닫힌다 (옆 단추를 가리지 않는다)
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
   await page.mouse.move(300, 500)
   await expect(card).toHaveCount(0)
 })

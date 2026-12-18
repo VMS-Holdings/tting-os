@@ -22,14 +22,17 @@ export function TooltipProvider({ children }: { children: React.ReactNode }) {
 export function Tooltip({
   content,
   side = 'bottom',
+  disableHoverableContent,
   children,
 }: {
   content: React.ReactNode
   side?: 'top' | 'bottom' | 'left' | 'right'
+  /** 커서가 대상을 벗어나면 바로 닫는다. 이름표가 옆 단추 위에 뜰 때 그 단추를 가리지 않게 한다 */
+  disableHoverableContent?: boolean
   children: React.ReactElement
 }) {
   return (
-    <TooltipPrimitive.Root>
+    <TooltipPrimitive.Root disableHoverableContent={disableHoverableContent}>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content
