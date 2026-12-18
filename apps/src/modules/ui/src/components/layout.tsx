@@ -480,16 +480,19 @@ export function Progress({
   value,
   label,
   detail,
+  steady,
   className,
 }: {
   /** 0~100 */
   value: number
   label?: React.ReactNode
   detail?: React.ReactNode
+  /** 한도가 아니라 끝을 향해 가는 진행률: 높아져도 경고 색으로 바꾸지 않는다 */
+  steady?: boolean
   className?: string
 }) {
   const v = Math.max(0, Math.min(100, value))
-  const tone = v >= 90 ? 'bg-danger' : v >= 70 ? 'bg-warn' : 'bg-ink2'
+  const tone = steady ? 'bg-ink2' : v >= 90 ? 'bg-danger' : v >= 70 ? 'bg-warn' : 'bg-ink2'
   return (
     <div className={cn('flex flex-col gap-1', className)}>
       {label || detail ? (

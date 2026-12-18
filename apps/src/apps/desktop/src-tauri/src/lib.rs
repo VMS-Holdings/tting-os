@@ -202,7 +202,7 @@ fn tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", t("shell.tray.quit"), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quick, &sep, &quit])?;
-    if let Some(ver) = app.state::<updater::Pending>().version() {
+    if let Some(ver) = app.state::<updater::Updates>().ready_version() {
         let mut vars = tting_os_i18n::Vars::new();
         vars.insert("version".into(), ver.into());
         let label = shell.catalog.t(lang, "shell.tray.restart_update", &vars);
@@ -288,7 +288,7 @@ pub fn run() {
         .manage(wd)
         .manage(legacy::Notice::default())
         .manage(shell)
-        .manage(updater::Pending::default())
+        .manage(updater::Updates::default())
         .manage(quick::Quick::default())
         .manage(cli::Runs::default())
         .manage(term::Term::default())
@@ -322,6 +322,9 @@ pub fn run() {
             set_language,
             tutorial_get,
             tutorial_set,
+            updater::update_state,
+            updater::update_check,
+            updater::update_restart,
             plugin_drop::plugin_drop_file,
             quick::quick_shortcut,
             quick::quick_shortcut_pause,

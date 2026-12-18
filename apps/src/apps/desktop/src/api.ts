@@ -457,6 +457,45 @@ export async function watchdogRestart(): Promise<void> {
   await shell('restart_servers')
 }
 
+function localUpdateOf(phase: string | null): T.UpdateStatus | null {
+  if (phase !== 'downloading' && phase !== 'ready' && phase !== 'failed') return null
+  return { phase, current: '0.1.49', version: '0.1.50', percent: phase === 'downloading' ? 42 : null, error: phase === 'failed' ? 'connection reset' : null }
+}
+
+/** 고정 자료 · 브라우저에서는 `?update=<downloading|ready|failed>` 로 연 상태 */
+let localUpdate = inTauri || typeof location === 'undefined' ? null : localUpdateOf(new URLSearchParams(location.search).get('update'))
+const updateSubs = new Set<(s: T.UpdateStatus) => void>()
+
+function setLocalUpdate(s: T.UpdateStatus): void {
+  localUpdate = s
+  for (const f of updateSubs) f(s)
+}
+
+export async function updateStatus(): Promise<T.UpdateStatus | null> {
+  if (!inTauri) return localUpdate
+  return (await shell<T.UpdateStatus>('update_state')) ?? null
+}
+
+export async function onUpdate(cb: (s: T.UpdateStatus) => void): Promise<() => void> {
+  if (inTauri) return onShellEvent<T.UpdateStatus>('tting-os://update', cb)
+  updateSubs.add(cb)
+  return () => updateSubs.delete(cb)
+}
+
+/** 받지 못한 업데이트를 지금 다시 받는다. 브라우저에서는 받아 둔 것으로 친다 */
+export async function updateRetry(): Promise<void> {
+  if (inTauri) await shell('update_check')
+  else if (localUpdate) setLocalUpdate({ ...localUpdate, phase: 'ready', error: null })
+}
+
+/** 받아 둔 새 버전으로 다시 켠다. 받아 둔 것이 없으면 false. 브라우저에서는 새 버전이 된 것으로 친다 */
+export async function updateRestart(): Promise<boolean> {
+  if (inTauri) return (await shell<boolean>('update_restart')) ?? false
+  if (localUpdate?.phase !== 'ready' || !localUpdate.version) return false
+  setLocalUpdate({ phase: 'idle', current: localUpdate.version, version: null, percent: null, error: null })
+  return true
+}
+
 /** OS 창으로 폴더를 고른다. 닫았거나 Tauri 밖이면 null (경로를 직접 적는다) */
 export async function pickFolder(): Promise<string | null> {
   return (await shell<string | null>('pick_folder')) ?? null
@@ -525,7 +564,7 @@ export function onServerEvent(l: Listener): () => void {
   return () => listeners.delete(l)
 }
 
-export async function onShellEvent<P>(name: 'tting-os://watchdog' | 'tting-os://theme' | 'tting-os://route', cb: (p: P) => void): Promise<() => void> {
+export async function onShellEvent<P>(name: 'tting-os://watchdog' | 'tting-os://theme' | 'tting-os://route' | 'tting-os://update', cb: (p: P) => void): Promise<() => void> {
   if (!inTauri) return () => {}
   const { listen } = await import('@tauri-apps/api/event')
   return listen<P>(name, (ev) => cb(ev.payload))

@@ -970,6 +970,15 @@ export type NotificationSettings = Record<NoticeKind, { app: boolean; os: boolea
 
 export type WatchdogState = 'healthy' | 'recovering' | 'down'
 
+/** 앱 업데이트 (데스크톱 메인의 `updater::Status`). `ready` 는 받아 두어 다시 시작하면 적용된다 */
+export interface UpdateStatus {
+  phase: 'idle' | 'downloading' | 'ready' | 'failed'
+  current: string
+  version: string | null
+  percent: number | null
+  error: string | null
+}
+
 // 계정 연결 (05). 토큰은 화면에 오지 않는다.
 /** my_app · api_key 는 앞선 버전에서 만든 연결에만 있다 */
 export type ConnectMethod = 'cimd' | 'dcr' | 'gh' | 'app_password' | 'secret_url' | 'my_app' | 'api_key'
