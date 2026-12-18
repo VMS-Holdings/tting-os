@@ -1,0 +1,19 @@
+{
+  "mic_usage": "ttingOS listens to the microphone only while voice mode is on, and turns what it hears into text on this computer.",
+  "model_needed": "Voice mode needs a speech recognition model ({size}). It is downloaded once and kept on this computer.",
+  "model_download": "Download speech recognition model",
+  "model_downloading": "Downloading the speech recognition model… {percent}%",
+  "model_ready": "The speech recognition model is ready.",
+  "model_private": "Your voice is turned into text on this computer and is not sent anywhere.",
+  "error.model_missing": "Download the speech recognition model first to use voice mode.",
+  "error.no_mic": "No microphone was found.",
+  "error.mic_denied": "The microphone is not allowed. Allow this app to use the microphone in your system's privacy settings.",
+  "error.mic_failed": "The microphone could not be opened.",
+  "error.mic_lost": "The microphone was disconnected, so voice mode was turned off.",
+  "error.model_failed": "The speech recognition model could not be loaded. Restart the app and try again.",
+  "error.download_failed": "The speech recognition model could not be downloaded. Check your internet connection and try again.",
+  "error.model_corrupt": "The speech recognition model file was damaged. Download it again.",
+  "error.model_unwritable": "The speech recognition model could not be saved. Check the free space on your disk.",
+  "error.transcribe_failed": "Could not turn what you said into text. Say it again.",
+  "error.unknown": "Something went wrong with voice mode."
+}

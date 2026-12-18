@@ -1,0 +1,19 @@
+{
+  "mic_usage": "ttingOS 는 보이스 모드를 켠 동안에만 마이크를 듣고, 들은 말은 이 컴퓨터 안에서 글로 바꿉니다.",
+  "model_needed": "보이스 모드에는 음성 인식 모델({size})이 필요해요. 한 번만 받아 이 컴퓨터에 둬요.",
+  "model_download": "음성 인식 모델 받기",
+  "model_downloading": "음성 인식 모델을 받는 중이에요… {percent}%",
+  "model_ready": "음성 인식 모델을 받았어요.",
+  "model_private": "말소리는 이 컴퓨터 안에서 글로 바뀌고 어디에도 보내지 않아요.",
+  "error.model_missing": "보이스 모드를 쓰려면 먼저 음성 인식 모델을 받아 주세요.",
+  "error.no_mic": "마이크를 찾지 못했어요.",
+  "error.mic_denied": "마이크를 쓸 수 없게 되어 있어요. 시스템 설정의 개인정보 보호에서 이 앱에 마이크를 허용해 주세요.",
+  "error.mic_failed": "마이크를 열지 못했어요.",
+  "error.mic_lost": "마이크 연결이 끊겨 보이스 모드를 껐어요.",
+  "error.model_failed": "음성 인식 모델을 불러오지 못했어요. 앱을 다시 시작한 뒤 해 보세요.",
+  "error.download_failed": "음성 인식 모델을 받지 못했어요. 인터넷 연결을 확인하고 다시 해 보세요.",
+  "error.model_corrupt": "음성 인식 모델 파일이 손상됐어요. 다시 받아 주세요.",
+  "error.model_unwritable": "음성 인식 모델을 저장하지 못했어요. 디스크에 남은 공간을 확인해 주세요.",
+  "error.transcribe_failed": "방금 한 말을 글로 바꾸지 못했어요. 다시 말해 주세요.",
+  "error.unknown": "보이스 모드에 문제가 생겼어요."
+}

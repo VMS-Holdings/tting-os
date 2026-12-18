@@ -12,6 +12,8 @@ dry=0
 [ "${1:-}" = "--dry-run" ] && dry=1
 
 [ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || { echo "release runs on macOS arm64 only" >&2; exit 1; }
+# 보이스 모드의 받아쓰기(whisper.cpp)를 빌드한다
+command -v cmake >/dev/null || { echo "cmake not found (brew install cmake)" >&2; exit 1; }
 key="${TTING_OS_UPDATER_KEY:-$repo/.keys/updater.key}"
 [ -f "$key" ] || { echo "updater signing key not found: $key" >&2; exit 1; }
 
@@ -71,7 +73,14 @@ got_langs="$(plutil -extract CFBundleLocalizations json -o - "$app/Contents/Info
 [ "$got_langs" = "$langs" ] || { echo "CFBundleLocalizations $got_langs != $langs" >&2; exit 1; }
 for l in $(echo "$langs" | tr , ' '); do
   [ -f "$app/Contents/Resources/$l.lproj/InfoPlist.strings" ] || { echo "missing $l.lproj/InfoPlist.strings" >&2; exit 1; }
+  grep -q '^NSMicrophoneUsageDescription = ' "$app/Contents/Resources/$l.lproj/InfoPlist.strings" \
+    || { echo "$l.lproj/InfoPlist.strings has no microphone usage text" >&2; exit 1; }
 done
+# 이 둘이 없으면 macOS 가 마이크를 묻지도 않고 막는다 (보이스 모드)
+plutil -extract NSMicrophoneUsageDescription raw "$app/Contents/Info.plist" >/dev/null \
+  || { echo "Info.plist has no NSMicrophoneUsageDescription" >&2; exit 1; }
+codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q "com.apple.security.device.audio-input" \
+  || { echo "bundle has no microphone entitlement" >&2; exit 1; }
 
 base="https://github.com/VMS-Holdings/tting-os/releases/download/$tag"
 upd="ttingOS_${ver}_aarch64.app.tar.gz"

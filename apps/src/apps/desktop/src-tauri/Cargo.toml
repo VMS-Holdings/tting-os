@@ -22,6 +22,7 @@ tting-os-platform = { workspace = true, features = ["pty"] }
 tting-os-config.workspace = true
 tting-os-i18n.workspace = true
 tting-os-server-kit.workspace = true
+tting-os-voice.workspace = true
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"

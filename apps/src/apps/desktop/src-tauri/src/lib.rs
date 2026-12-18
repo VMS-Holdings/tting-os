@@ -11,6 +11,7 @@ mod rpc;
 mod term;
 mod tutorial;
 mod updater;
+mod voice;
 mod watchdog;
 
 use std::path::PathBuf;
@@ -309,6 +310,7 @@ pub fn run() {
         .manage(quick::Quick::default())
         .manage(cli::Runs::default())
         .manage(term::Term::default())
+        .manage(voice::engine())
         .register_asynchronous_uri_scheme_protocol(plugin_scheme::SCHEME, plugin_scheme::handle)
         .on_window_event(|w, ev| {
             // 창을 닫아도 트레이에 남아 서버가 돈다.
@@ -316,6 +318,8 @@ pub fn run() {
                 match w.label() {
                     "main" => {
                         let _ = w.hide();
+                        // 창이 보이지 않는데 마이크가 열려 있지 않게 한다.
+                        w.state::<tting_os_voice::Voice>().stop();
                     }
                     quick::LABEL => quick::hide(w.app_handle()),
                     _ => return,
@@ -355,7 +359,11 @@ pub fn run() {
             term::term_ack,
             term::term_resize,
             term::term_run,
-            term::term_close
+            term::term_close,
+            voice::voice_status,
+            voice::voice_model_download,
+            voice::voice_start,
+            voice::voice_stop
         ]))
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -384,6 +392,7 @@ pub fn run() {
 
     app.run(|handle, ev| match ev {
         RunEvent::Exit => {
+            handle.state::<tting_os_voice::Voice>().stop();
             handle.state::<term::Term>().shutdown();
             handle.state::<cli::Runs>().shutdown();
             handle.state::<Watchdog>().shutdown();

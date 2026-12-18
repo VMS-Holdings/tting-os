@@ -1,4 +1,4 @@
-//! 명령을 돌리거나 셸을 여는 Tauri 명령은 앱 창의 화면만 부를 수 있다.
+//! 명령을 돌리거나 셸 · 마이크를 여는 Tauri 명령은 앱 창의 화면만 부를 수 있다.
 //! Tauri 는 등록한 scheme(`tting-os-plugin:`)의 칸도 앱과 같은 출처로 치므로 부른 곳을 여기서 다시 본다.
 
 use tauri::Runtime;
@@ -6,7 +6,7 @@ use tauri::ipc::{Invoke, InvokeMessage};
 use tting_os_base::AppError;
 
 const MAIN: &str = "main";
-const MAIN_ONLY: [&str; 8] = [
+const MAIN_ONLY: [&str; 12] = [
     "cli_run",
     "cli_cancel",
     "term_open",
@@ -15,6 +15,10 @@ const MAIN_ONLY: [&str; 8] = [
     "term_resize",
     "term_run",
     "term_close",
+    "voice_status",
+    "voice_model_download",
+    "voice_start",
+    "voice_stop",
 ];
 
 pub(crate) fn main_only<R: Runtime>(
@@ -200,8 +204,13 @@ mod tests {
     }
 
     #[test]
-    fn every_command_of_the_console_and_the_terminal_is_listed() {
-        let listed: Vec<&str> = [include_str!("cli.rs"), include_str!("term.rs")]
+    fn every_command_of_the_console_the_terminal_and_the_microphone_is_listed() {
+        let sources = [
+            include_str!("cli.rs"),
+            include_str!("term.rs"),
+            include_str!("voice.rs"),
+        ];
+        let listed: Vec<&str> = sources
             .iter()
             .flat_map(|src| src.split("#[tauri::command]").skip(1))
             .filter_map(|s| s.split("fn ").nth(1)?.split(['<', '(']).next())
