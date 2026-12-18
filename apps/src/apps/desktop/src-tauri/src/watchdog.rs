@@ -20,6 +20,8 @@ const FAIL_LIMIT: u32 = 2;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum State {
     Healthy,
+    /// 앱을 켜고 처음 띄우는 중. 죽은 서버를 다시 띄우는 `Recovering` 과 달리 화면에 띠를 띄우지 않는다.
+    Starting,
     Recovering,
     Down,
 }
@@ -28,6 +30,7 @@ impl State {
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             State::Healthy => "healthy",
+            State::Starting => "starting",
             State::Recovering => "recovering",
             State::Down => "down",
         }
@@ -52,6 +55,22 @@ impl Server {
             state: State::Healthy,
         }
     }
+
+    fn begin_start(&mut self) {
+        self.state = match self.last_restart {
+            None => State::Starting,
+            Some(_) => State::Recovering,
+        };
+        self.last_restart = Some(Instant::now());
+    }
+}
+
+fn overall(servers: &[Server]) -> State {
+    let any = |state| servers.iter().any(|s| s.state == state);
+    [State::Recovering, State::Down, State::Starting]
+        .into_iter()
+        .find(|s| any(*s))
+        .unwrap_or(State::Healthy)
 }
 
 #[derive(Clone)]
@@ -196,8 +215,7 @@ impl Watchdog {
                 return;
             }
             let s = &mut s[i];
-            s.state = State::Recovering;
-            s.last_restart = Some(Instant::now());
+            s.begin_start();
             if let Some(mut c) = s.child.take() {
                 let _ = tting_os_platform::kill_tree(c.id(), Duration::from_secs(3));
                 let _ = c.wait();
@@ -264,16 +282,7 @@ impl Watchdog {
     }
 
     fn publish(&self, app: &AppHandle) {
-        let next = {
-            let s = self.servers.lock().expect("servers");
-            if s.iter().any(|x| x.state == State::Recovering) {
-                State::Recovering
-            } else if s.iter().any(|x| x.state == State::Down) {
-                State::Down
-            } else {
-                State::Healthy
-            }
-        };
+        let next = overall(&self.servers.lock().expect("servers"));
         let mut cur = self.state.lock().expect("state");
         if *cur != next {
             *cur = next;
@@ -307,4 +316,36 @@ pub(crate) fn find_binary(name: &str) -> Option<PathBuf> {
     dirs.into_iter()
         .map(|d| d.join(&file))
         .find(|p| p.is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_start_is_not_reported_as_a_recovery() {
+        let mut servers = vec![Server::new("app"), Server::new("memory")];
+        assert_eq!(overall(&servers), State::Healthy);
+
+        servers[0].begin_start();
+        assert_eq!(overall(&servers), State::Starting);
+        assert_eq!(overall(&servers).as_str(), "starting");
+        servers[0].state = State::Healthy;
+        assert_eq!(overall(&servers), State::Healthy);
+
+        servers[0].begin_start();
+        servers[1].begin_start();
+        assert_eq!(
+            (servers[0].state, servers[1].state),
+            (State::Recovering, State::Starting)
+        );
+        assert_eq!(overall(&servers), State::Recovering);
+
+        servers[0].state = State::Down;
+        assert_eq!(
+            overall(&servers),
+            State::Down,
+            "처음 띄우다 못 띄운 것은 알린다"
+        );
+    }
 }
