@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 const float = (page: Page) => page.locator('[data-float-composer]')
-const input = (page: Page) => float(page).locator('textarea')
+const input = (page: Page) => float(page).locator('[data-rich-input]')
 const chips = (page: Page) => float(page).locator('[data-file-chip]')
 const box = async (page: Page) => (await float(page).boundingBox())!
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
@@ -115,8 +115,9 @@ test('a screenshot pasted from the clipboard is attached with a name; copied tex
   await expect(chips(page)).toContainText('Clipboard · 70 B')
   await expect(chips(page).locator('img')).toBeVisible()
   // 표를 복사하면 글과 그림이 함께 온다: 글로 붙는다
-  expect(await transfer(page, 'paste', [{ name: 'image.png', mime: 'image/png' }], 'Region\tRate')).toBe(false)
+  await transfer(page, 'paste', [{ name: 'image.png', mime: 'image/png' }], 'Region\tRate')
   await expect(chips(page)).toHaveCount(1)
+  await expect(input(page)).toHaveText('Region\tRate')
   // Finder 에서 복사한 파일은 이름이 글로도 온다
   expect(await transfer(page, 'paste', [{ name: 'brief.pdf', mime: 'application/pdf' }], 'brief.pdf')).toBe(true)
   await expect(chips(page)).toHaveCount(2)

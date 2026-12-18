@@ -9,7 +9,7 @@ const row = (page: Page) => page.getByTestId('quick-chat')
 test('a quick chat stays in Free chats and opens there', async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 560 })
   await open(page, 'quick')
-  const input = panel(page).getByPlaceholder('Ask anything')
+  const input = panel(page).getByRole('textbox', { name: 'Ask anything' })
   await expect(input).toBeFocused()
   await expect(panel(page).getByText('Chats you start here stay in Free chats.')).toBeVisible()
   await expect(panel(page).getByRole('button', { name: 'Open in app' })).toHaveCount(0)
@@ -20,7 +20,7 @@ test('a quick chat stays in Free chats and opens there', async ({ page }) => {
   await input.press('Enter')
   await expect(panel(page).getByText('What is the UTC cutoff?')).toBeVisible()
   await expect(panel(page).getByRole('button', { name: 'Send' })).toBeVisible()
-  await expect(input).toHaveValue('')
+  await expect(input).toHaveText('')
   await expect(panel(page).getByRole('button', { name: 'Close' })).toBeVisible()
 
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -61,7 +61,7 @@ test('Close and Esc hide the window, and Open in app hands the chat over', async
   await page.keyboard.press('Escape')
   await expect.poll(() => shellCalls(page, 'quick_hide')).toHaveLength(2)
 
-  await panel(page).getByPlaceholder('Ask anything').fill('Hello')
+  await panel(page).getByRole('textbox', { name: 'Ask anything' }).fill('Hello')
   await page.keyboard.press('Enter')
   await panel(page).getByRole('button', { name: 'Open in app' }).click()
   await expect.poll(() => shellCalls(page, 'quick_open_app')).toEqual([{ session: 'S1' }])
@@ -71,12 +71,12 @@ test('Close and Esc hide the window, and Open in app hands the chat over', async
 
 test('New chat clears the quick chat panel', async ({ page }) => {
   await open(page, 'quick')
-  await panel(page).getByPlaceholder('Ask anything').fill('First')
+  await panel(page).getByRole('textbox', { name: 'Ask anything' }).fill('First')
   await page.keyboard.press('Enter')
   await expect(panel(page).getByText('First', { exact: true })).toBeVisible()
   await panel(page).getByRole('button', { name: 'New chat' }).click()
   await expect(panel(page).getByText('First', { exact: true })).toHaveCount(0)
-  await expect(panel(page).getByPlaceholder('Ask anything')).toBeFocused()
+  await expect(panel(page).getByRole('textbox', { name: 'Ask anything' })).toBeFocused()
 })
 
 test('Settings changes the quick chat shortcut by pressing it', async ({ page }) => {

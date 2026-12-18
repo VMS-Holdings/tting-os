@@ -45,7 +45,7 @@ for (const s of SCREENS)
 
     await page.keyboard.press('n')
     const title = `Written on ${s.hash.split('?')[0]}`
-    const text = page.locator('[data-float-composer] textarea')
+    const text = page.locator('[data-float-composer] [data-rich-input]')
     await expect(text).toBeFocused()
     await expect(page.locator('[data-float-composer] [data-task-fields]').getByRole('button')).toHaveCount(3)
     await text.fill(title)
@@ -77,7 +77,7 @@ test('the Explorer folder screen: the task goes into the open folder and files a
   const screen = page.locator('[data-screen="explorer"]')
   await expect(screen.locator('[data-entry="folder:F-launch"]')).toBeVisible()
   await page.keyboard.press('n')
-  const text = page.locator('[data-float-composer] textarea')
+  const text = page.locator('[data-float-composer] [data-rich-input]')
   await expect(text).toBeFocused()
   await text.fill('Written in the web folder')
   await page.keyboard.press('Enter')
@@ -121,7 +121,7 @@ test('the combine window finds tasks by name and keeps the one you choose', asyn
 })
 
 test('Escape closes the combine window or the floating input and leaves the screen as it was', async ({ page }) => {
-  const text = page.locator('[data-float-composer] textarea')
+  const text = page.locator('[data-float-composer] [data-rich-input]')
   await page.goto(`${APP}/#/rooms`)
   await page.locator('[data-screen="rooms"]').getByTestId('merge-tasks').click()
   await expect(page.getByTestId('merge-dialog')).toBeVisible()
@@ -152,7 +152,7 @@ test('⌘Enter in the floating input adds the task and opens its room', async ({
   await page.goto(`${APP}/#/graph`)
   await expect(page.frameLocator('[data-screen="graph"] iframe').locator('[data-screen-head]')).toBeVisible()
   await page.keyboard.press('n')
-  const text = page.locator('[data-float-composer] textarea')
+  const text = page.locator('[data-float-composer] [data-rich-input]')
   await text.fill('Open this one right away')
   await page.keyboard.press('Meta+Enter')
   await expect(page).toHaveURL(/#\/rooms\?task=/)

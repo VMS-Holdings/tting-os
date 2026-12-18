@@ -150,9 +150,9 @@ test('a new task is written in the floating input and lands in the folder that i
   await screen(page).locator('[data-tour="explorer"]').click({ button: 'right', position: { x: 700, y: 420 } })
   await page.getByRole('menuitem', { name: 'New task' }).click()
   const composer = page.locator('[data-float-composer]')
-  const text = composer.locator('textarea')
+  const text = composer.locator('[data-rich-input]')
   await expect(text).toBeFocused()
-  await expect(text).toHaveAttribute('placeholder', /“web”/)
+  await expect(text).toHaveAttribute('aria-placeholder', /“web”/)
   await expect(composer.locator('[data-task-fields]')).toContainText('web')
   await text.fill('Tidy the sign-in copy')
   await page.keyboard.press('Enter')
@@ -160,10 +160,10 @@ test('a new task is written in the floating input and lands in the folder that i
   await expect(made).toBeVisible()
   await expect(made).toHaveAttribute('aria-pressed', 'true')
   await expect(page).toHaveURL(/#\/explorer\?key=FP-acme-web$/)
-  await expect(text).toHaveValue('')
+  await expect(text).toHaveText('')
 
   await entry(page, 'folder:F-launch').dblclick()
-  await expect(text).toHaveAttribute('placeholder', /“Q1 launch”/)
+  await expect(text).toHaveAttribute('aria-placeholder', /“Q1 launch”/)
   await text.fill('Write the launch checklist')
   await text.press('Enter')
   await expect(screen(page).locator('[data-entry-type="task"]', { hasText: 'Write the launch checklist' })).toBeVisible()
@@ -210,7 +210,7 @@ test('New task and Combine tasks in the title row always do something from this 
   await expect(entry(page, 'folder:F-launch')).toBeVisible()
   await expect(screen(page).getByTestId('new-task')).toHaveCount(0)
   await page.keyboard.press('n')
-  await expect(page.locator('[data-float-composer] textarea')).toBeFocused()
+  await expect(page.locator('[data-float-composer] [data-rich-input]')).toBeFocused()
 })
 
 test('in a narrow window the title-row buttons shrink to icons so the whole path shows', async ({ page }) => {

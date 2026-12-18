@@ -158,7 +158,7 @@ export function onKeys(e: React.KeyboardEvent, p: Keys) {
   const mod = e.metaKey || e.ctrlKey
   const cur = p.entries.find((x) => x.key === p.selected)
   const dir = ARROWS[e.key]
-  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLElement && e.target.isContentEditable)) return
   if (p.picking && cur?.type === 'task' && (e.key === 'Enter' || e.key === ' ')) p.picking.toggle(cur.task.ref)
   else if (p.picking && e.key === 'Escape') p.onStopPicking()
   else if (p.picking && (e.key === 'F2' || (e.key === 'Backspace' && mod))) return

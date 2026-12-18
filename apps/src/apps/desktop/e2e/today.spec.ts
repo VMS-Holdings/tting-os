@@ -95,7 +95,7 @@ test('a first run shows four steps, follows what is really done, and closes for 
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/today$/)
   await start.locator('[data-step="task"]').getByRole('button', { name: 'Write' }).click()
-  const title = page.locator('[data-float-composer] textarea')
+  const title = page.locator('[data-float-composer] [data-rich-input]')
   await expect(title).toBeFocused()
   await title.fill('Draft the launch plan')
   await page.keyboard.press('Enter')
@@ -127,14 +127,14 @@ test('empty Task and Chatting screens say what to do with one button', async ({ 
   await expect(none).toContainText('Write a task and it shows up here by status.')
   await expect(none.getByRole('button')).toHaveText(['Write your first task'])
   await none.getByRole('button').click()
-  await expect(page.locator('[data-float-composer] textarea')).toBeFocused()
+  await expect(page.locator('[data-float-composer] [data-rich-input]')).toBeFocused()
 
   await open(page, 'rooms', 'empty')
   const rooms = page.getByTestId('rooms-none')
   await expect(rooms).toContainText('Every task gets a room where you talk with AI.')
   await expect(rooms.getByRole('button')).toHaveText(['Write your first task'])
   await rooms.getByRole('button').click()
-  await expect(page.locator('[data-float-composer] textarea')).toBeFocused()
+  await expect(page.locator('[data-float-composer] [data-rich-input]')).toBeFocused()
 })
 
 test('the tutorial points at today’s tasks, at My turn and then at the floating input', async ({ page }) => {

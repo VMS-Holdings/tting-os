@@ -108,7 +108,7 @@ test('Task is one menu: the sidebar item stays lit while the tabs switch between
 test('N brings up the floating input away from the four screens and puts the cursor in it on Today', async ({ page }) => {
   await open(page, 'mail')
   await expect(page.locator('[data-screen="mail"] [data-screen-head]')).toBeVisible()
-  const text = page.locator('[data-float-composer] textarea')
+  const text = page.locator('[data-float-composer] [data-rich-input]')
   await expect(text).toHaveCount(0)
   await page.keyboard.press('n')
   await expect(text).toBeFocused()
@@ -125,7 +125,7 @@ test('N brings up the floating input away from the four screens and puts the cur
   await page.keyboard.press('n')
   await expect(text).toBeFocused()
   await page.keyboard.type('n is just a letter here')
-  await expect(text).toHaveValue('n is just a letter here')
+  await expect(text).toHaveText('n is just a letter here')
 })
 
 test('Combine tasks on Chatting opens a window there, and the Task screen combines in place', async ({ page }) => {

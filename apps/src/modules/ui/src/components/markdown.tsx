@@ -1,4 +1,4 @@
-// 안전한 마크다운: 원시 HTML 은 버리고 링크는 셸이 연다.
+// 안전한 마크다운: 원시 HTML 은 버리거나 글자로 보이고, 링크는 셸이 연다.
 import * as React from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -14,11 +14,13 @@ export interface MarkdownProps {
   /** 이미지 대신 그릴 부품 (Docs 의 마크 오버레이) */
   renderImage?: (src: string, alt: string) => React.ReactNode
   compact?: boolean
+  /** `<태그>` 를 버리지 않고 글자로 보인다 (사람이 쓴 말) */
+  htmlAsText?: boolean
 }
 
 const safeHref = (href: string | undefined) => (href && /^(https?:|mailto:|#|\.{0,2}\/|[\w-]+\/)/.test(href) ? href : undefined)
 
-export function Markdown({ children, className, onLink, resolveImage, renderImage, compact }: MarkdownProps) {
+export function Markdown({ children, className, onLink, resolveImage, renderImage, compact, htmlAsText }: MarkdownProps) {
   const components: Components = React.useMemo(
     () => ({
       a: ({ href, children: c }) => {
@@ -84,7 +86,7 @@ export function Markdown({ children, className, onLink, resolveImage, renderImag
         className,
       )}
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml={!htmlAsText} components={components}>
         {children}
       </ReactMarkdown>
     </div>

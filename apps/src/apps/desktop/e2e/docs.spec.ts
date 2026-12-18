@@ -48,7 +48,7 @@ const SHOTS: { name: string; hash: string; before?: (page: Page) => Promise<void
     name: 'input',
     hash: 'tasks',
     before: async (p) => {
-      await float(p).locator('textarea').fill('Compare the Q1 rates from the two agencies')
+      await float(p).locator('[data-rich-input]').fill('Compare the Q1 rates from the two agencies')
       await float(p).locator('input[type="file"]').setInputFiles([
         { name: 'rate-card.png', mimeType: 'image/png', buffer: readFileSync(new URL('../src-tauri/icons/128x128.png', import.meta.url)) },
         { name: 'q1-rates.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.alloc(88_064) },
