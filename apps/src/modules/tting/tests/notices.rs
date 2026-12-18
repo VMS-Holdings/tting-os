@@ -29,7 +29,6 @@ struct Server {
     clock: Mutex<i64>,
     status: Mutex<Option<u16>>,
     /// 둘째 쪽부터만 이 상태로 답한다.
-    later_pages: Mutex<Option<u16>>,
     /// 보내기 · 읽음에 `mcp:write` 가 없는 로그인이라고 답한다.
     no_write_scope: Mutex<bool>,
     /// 받지 않는 토큰
@@ -68,11 +67,6 @@ async fn list(State(s): S, h: HeaderMap, Query(q): Query<HashMap<String, String>
     if let Some(r) = refused(&s, &h) {
         return r;
     }
-    if q.contains_key("cursor")
-        && let Some(status) = *s.later_pages.lock().unwrap()
-    {
-        return StatusCode::from_u16(status).unwrap().into_response();
-    }
     let mut all = s.items.lock().unwrap().clone();
     let key = |n: &Value| {
         (
@@ -82,7 +76,7 @@ async fn list(State(s): S, h: HeaderMap, Query(q): Query<HashMap<String, String>
     };
     all.sort_by_key(|n| std::cmp::Reverse(key(n)));
     let limit: usize = q["limit"].parse().unwrap();
-    assert_eq!(limit, 50);
+    assert_eq!(limit, 100);
     let from = q.get("cursor").map_or(0, |c| c.parse().unwrap());
     let to = (from + limit).min(all.len());
     let next = (to < all.len()).then(|| to.to_string());
@@ -254,11 +248,7 @@ async fn reads_on_from_where_it_stopped() {
     s.add(60);
     poll(&t).await;
     let v = bell(&rpc, 60).await;
-    assert_eq!(
-        s.cursors()[1..],
-        [None, Some("50".into())],
-        "적은 자리에 닿으면 더 읽지 않는다"
-    );
+    assert_eq!(s.cursors()[1..], [None], "다음 쪽을 커서로 읽지 않는다");
     let shown = drain(&mut bus);
     let order: Vec<_> = shown.iter().map(|(id, _)| id.clone()).collect();
     assert_eq!(order, (4..=63).map(id).collect::<Vec<_>>(), "오래된 것부터");
@@ -365,11 +355,7 @@ async fn notices_of_one_millisecond_are_neither_lost_nor_repeated() {
     s.add(1);
     poll(&t).await;
     bell(&rpc, 64).await;
-    assert_eq!(
-        s.cursors()[reads..],
-        [None, Some("50".into()), None],
-        "자리가 첫 쪽에 있으면 다음 쪽을 읽지 않는다"
-    );
+    assert_eq!(s.cursors()[reads..], [None, None]);
 }
 
 #[tokio::test]
@@ -413,23 +399,21 @@ async fn an_old_cursor_file_counts_as_none() {
 }
 
 #[tokio::test]
-async fn a_failed_page_shows_nothing_and_reads_again_from_the_same_place() {
+async fn more_than_a_page_shows_the_newest_page_and_moves_on() {
     let (s, base) = Server::start().await;
     let (t, rpc) = rig(&base, "").await;
+    let mut bus = t.ctx.events.subscribe();
     poll(&t).await;
-    s.add(60);
-    for status in [503, 429] {
-        *s.later_pages.lock().unwrap() = Some(status);
-        let _ = tick(&t.ctx, &NextPoll::default()).await;
-        bell(&rpc, 0).await;
-        assert_eq!(marker(&t), json!(null), "{status}");
-    }
-    *s.later_pages.lock().unwrap() = None;
+    s.add(150);
     poll(&t).await;
-    bell(&rpc, 60).await;
+    bell(&rpc, 100).await;
+    let shown = drain(&mut bus);
+    assert_eq!(shown.first().map(|(id, _)| id.clone()), Some(id(51)));
+    assert_eq!(shown.iter().filter(|(_, os)| *os).count(), 5);
+    assert_eq!(s.cursors(), [None, None]);
     assert_eq!(
         marker(&t)["ids"],
-        json!(["0190a000-0000-7000-8000-000000000060"])
+        json!(["0190a000-0000-7000-8000-000000000150"])
     );
 }
 

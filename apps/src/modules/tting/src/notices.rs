@@ -23,8 +23,9 @@ use crate::{ACCOUNT, adapter, paths, signed_out};
 const TICK: Duration = Duration::from_secs(30);
 const POLL_EVERY: Duration = Duration::from_secs(5 * 60);
 const POLL_RETRY: Duration = Duration::from_secs(60);
-const PAGE: usize = 50;
-const MAX_PAGES: usize = 10;
+/// 한 번에 읽는 수(서버 상한). 커서로 다음 쪽을 읽지 않는다 — 앱 목록의 커서는 밀리초로 잘려 쪽 경계에 걸린 같은 밀리초의
+/// 알림을 빠뜨릴 수 있다(tting-cloud `notification-cursor.ts`). 5분 사이에 이보다 많이 쌓이면 새것만 받고 나머지는 tting 웹 알림함에 남는다.
+const PAGE: usize = 100;
 /// 오래 꺼 둔 앱을 켤 때 밀린 알림을 쏟지 않는다. 나머지는 알림 종에만 남는다.
 const SHOWN_AT_ONCE: usize = 5;
 const TITLE_MAX: usize = 120;
@@ -43,7 +44,6 @@ const SCOPE_FORBIDDEN: &str = "OAUTH_SCOPE_FORBIDDEN";
 #[serde(rename_all = "camelCase")]
 struct Page {
     items: Vec<Received>,
-    next_cursor: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -110,11 +110,8 @@ fn moved(old: Option<Marker>, fresh: &[Received]) -> Option<Marker> {
 struct Walk {
     /// 표시보다 새것. 새것부터.
     fresh: Vec<Received>,
-    /// 서버가 한 쪽이라도 답했나.
+    /// 서버가 답했나.
     answered: bool,
-    /// 표시에 닿았거나 더 읽을 쪽이 없거나 쪽 수 한도까지 읽었다. 거짓이면 도중에 멈춰 표시와 `fresh` 사이가 비어 있다.
-    complete: bool,
-    /// 도중에 난 오류.
     res: AppResult<()>,
 }
 
@@ -188,12 +185,8 @@ async fn poll(ctx: &Arc<Ctx>, account: &str) -> AppResult<()> {
         .filter(|c| c.account == account && c.api_url == t.api_url)
         .map(|c| c.marker);
     let mark = saved.clone().flatten();
-    let pages = if saved.is_some() { MAX_PAGES } else { 1 };
-    let w = t.walk(mark.as_ref(), pages).await;
-    // 도중에 멈췄으면 띄우지도 표시를 옮기지도 않는다. 옮기면 못 읽은 쪽의 알림을 잃는다. 다음 차례에 같은 자리부터 다시 읽는다.
-    if saved.is_some() && !w.complete {
-        return w.res;
-    }
+    // 답이 없으면 `fresh` 가 비어 표시도 그대로다. 다음 차례에 같은 자리부터 다시 읽는다.
+    let w = t.walk(mark.as_ref()).await;
     if saved.is_some() {
         let backlog = w.fresh.len().saturating_sub(SHOWN_AT_ONCE);
         for (i, n) in w.fresh.iter().rev().enumerate() {
@@ -347,46 +340,35 @@ impl LiveTting {
     }
 
     /// 표시보다 새것을 새것부터 `pages` 쪽까지 모은다. 표시에 닿거나 더 오래된 쪽이 없으면 멈춘다.
-    async fn walk(&self, mark: Option<&Marker>, pages: usize) -> Walk {
-        let mut w = Walk {
-            fresh: Vec::new(),
-            answered: false,
-            complete: false,
-            res: Ok(()),
-        };
-        let mut cursor = None;
-        for turn in 1..=pages {
-            let page = match self.notifications(cursor.as_deref()).await {
-                Ok(Some(p)) => p,
-                Ok(None) => break,
-                Err(e) => {
-                    w.res = Err(e);
-                    break;
-                }
-            };
-            w.answered = true;
-            let (total, before) = (page.items.len(), w.fresh.len());
-            let fresh = page.items.into_iter().take_while(|n| newer(mark, n));
-            w.fresh.extend(fresh);
-            let reached = w.fresh.len() - before < total;
-            match page.next_cursor {
-                // 한도까지 읽었으면 그보다 오래된 것은 웹 알림함에만 남긴다.
-                Some(_) if !reached && turn == pages => w.complete = true,
-                Some(c) if !reached => cursor = Some(c),
-                _ => {
-                    w.complete = true;
-                    break;
-                }
-            }
+    /// 첫 쪽을 새것부터 보다가 표시에 닿으면 멈춘다.
+    async fn walk(&self, mark: Option<&Marker>) -> Walk {
+        match self.notifications().await {
+            Ok(Some(page)) => Walk {
+                fresh: page
+                    .items
+                    .into_iter()
+                    .take_while(|n| newer(mark, n))
+                    .collect(),
+                answered: true,
+                res: Ok(()),
+            },
+            Ok(None) => Walk {
+                fresh: Vec::new(),
+                answered: false,
+                res: Ok(()),
+            },
+            Err(e) => Walk {
+                fresh: Vec::new(),
+                answered: false,
+                res: Err(e),
+            },
         }
-        w
     }
 
     /// 다음 차례까지 기다릴 답이면 `None`: 끊긴 로그인, 정지된 계정(403), 이 경로를 모르는 옛 서버(404), 너무 잦은 호출(429).
-    async fn notifications(&self, cursor: Option<&str>) -> AppResult<Option<Page>> {
+    async fn notifications(&self) -> AppResult<Option<Page>> {
         let path = paths::NOTIFICATIONS;
-        let mut params = vec![("limit", PAGE.to_string())];
-        params.extend(cursor.map(|c| ("cursor", c.to_string())));
+        let params = [("limit", PAGE.to_string())];
         let r = match self.notice_call("GET", path, &params, None).await {
             Err(AppError::Forbidden(_)) => return Ok(None),
             r => r?,
