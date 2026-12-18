@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { refill } from './rich'
 
 const APP = 'http://127.0.0.1:4803'
 const bar = (page: Page) => page.locator('[data-tasks-bar] [data-screen-head]')
@@ -57,7 +58,7 @@ test('new task: pick the fields, and @name offers a person from People', async (
   await expect(dialog.getByTestId('task-assignee')).toHaveText('Me')
   await expect(dialog.getByTestId('mention-suggest')).toHaveCount(0)
 
-  await title.fill('@Mike Send the Q1 quote')
+  await refill(title, '@Mike Send the Q1 quote')
   // 편집기가 친 글을 다 받은 뒤에 고른다
   await expect(title).toHaveText('@Mike Send the Q1 quote')
   await expect(dialog.getByTestId('mention-suggest')).toBeVisible()

@@ -165,7 +165,10 @@ impl Auth {
             row.login = logins.get(&server).map(|l| LoginOut { url: l.url.clone() });
             row.can_login = has_cli[&row.provider]
                 && row.transport != Transport::Stdio
-                && !matches!(row.status, Some(McpStatus::NotConfigured | McpStatus::Unused));
+                && !matches!(
+                    row.status,
+                    Some(McpStatus::NotConfigured | McpStatus::Unused)
+                );
         }
     }
 
