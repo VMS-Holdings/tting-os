@@ -148,6 +148,7 @@
   "connections.login_hint": "会先用这些值登录一次确认身份，然后只加密保存在这台电脑上。",
   "connections.login_save": "验证并保存",
   "connections.login_saved": "已保存 {provider}：{identity}",
+  "connections.login_renewed": "{provider} 已连接，只更新了登录：{identity}",
   "connections.username": "用户名",
   "connections.password": "密码",
   "connections.server": "服务器地址",

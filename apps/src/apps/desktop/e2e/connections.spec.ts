@@ -56,6 +56,14 @@ test('mail and calendar are listed by service and product, and each one takes mo
   await expect(naver).toContainText('Naver Email3')
   await expect(page.locator('[data-connection]', { hasText: 'Naver Email' })).toHaveCount(3)
   await expect(naver.getByRole('button', { name: 'Add account' })).toBeEnabled()
+
+  // 이미 있는 계정은 줄을 더하지 않고 그 연결의 로그인만 새로 한다
+  await naver.getByRole('button', { name: 'Add account' }).click()
+  await dialog.getByLabel('Email address').fill('team@naver.com')
+  await dialog.getByLabel('Password').fill('not-a-real-password')
+  await dialog.getByRole('button', { name: 'Check & save' }).click()
+  await expect(page.getByText('Naver Email was already connected, so only the sign-in was renewed: team@naver.com')).toBeVisible()
+  await expect(page.locator('[data-connection]', { hasText: 'Naver Email' })).toHaveCount(3)
 })
 
 test('mail fills in the servers from the address', async ({ page }) => {

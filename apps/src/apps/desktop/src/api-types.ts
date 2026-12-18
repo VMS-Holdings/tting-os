@@ -1238,7 +1238,7 @@ export interface ConnectArgs {
 export type ConnectOutcome =
   | { kind: 'browser'; url: string; method: ConnectMethod }
   | { kind: 'device'; user_code: string; verification_uri: string; method: ConnectMethod }
-  | { kind: 'saved'; connection: string; accounts: string[]; identity: string }
+  | { kind: 'saved'; connection: string; accounts: string[]; identity: string; renewed: boolean }
 
 // 플러그인
 type PluginSettingType = 'select' | 'toggle' | 'text' | 'time' | 'number' | 'vault' | 'model' | 'secret'

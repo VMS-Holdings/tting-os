@@ -305,6 +305,7 @@ async fn connect(ctx: &Arc<Ctx>, a: ConnectArgs) -> AppResult<Outcome> {
         connection: saved.connection,
         accounts: saved.accounts,
         identity: saved.identity.label,
+        renewed: saved.renewed,
     })
 }
 
@@ -350,6 +351,23 @@ pub async fn boot(ctx: &Arc<Ctx>) {
     if let Err(e) = moved {
         tracing::warn!(error = %e, "moving accounts to connections failed; keeping the old layout");
     }
+    if let Err(e) = merge_duplicates(ctx).await {
+        tracing::warn!(error = %e, "merging connections of the same account failed");
+    }
+}
+
+async fn merge_duplicates(ctx: &Arc<Ctx>) -> AppResult<()> {
+    let (ops, gone) = store::merge_duplicates(&ctx.config());
+    if gone.is_empty() {
+        return Ok(());
+    }
+    tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
+    ctx.reload_config()?;
+    for key in &gone {
+        store::delete_secrets(ctx.secrets.as_ref(), &Owner::connection(key)).await?;
+    }
+    tracing::info!(connections = ?gone, "connections of the same account merged");
+    Ok(())
 }
 
 pub fn internal_rpc(ctx: Arc<Ctx>) -> Rpc {
@@ -452,9 +470,13 @@ fn connected(ctx: &Arc<Ctx>, res: AppResult<Connected>) {
             for a in &c.accounts {
                 ctx.events.resolved(&reauth_subject(a));
             }
+            let key = match c.renewed {
+                true => "server.notice.account_renewed",
+                false => "server.notice.account_connected",
+            };
             ctx.events.notice(
                 NoticeLevel::Info,
-                "server.notice.account_connected",
+                key,
                 json!({"provider": ctx.t(c.name_key, &Vars::new()), "identity": who(ctx, &c)}),
                 Some(settings_route()),
             );

@@ -50,6 +50,7 @@ pub struct Saved {
     pub accounts: Vec<String>,
     pub identity: Identity,
     pub sources: Vec<&'static str>,
+    pub renewed: bool,
 }
 
 fn invalid(key: &'static str, provider: &str) -> AppError {
@@ -158,11 +159,15 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
         None => vec![String::new()],
     };
     let identity = probe(env, p, &mut endpoints, &ids, &secret).await?;
-    let key = a
-        .connection
-        .clone()
-        .or_else(|| store::existing_connection(&env.cfg, p.id, setup.id, None, &identity.id))
-        .unwrap_or_else(|| store::new_connection_key(&env.cfg, p.id, &identity));
+    let (key, renewed) = store::connection_for(
+        &env.cfg,
+        p.id,
+        setup.id,
+        None,
+        &identity,
+        a.connection.as_deref(),
+    )?;
+    let (name, note) = if renewed { (None, None) } else { (name, note) };
     let (mut ops, accounts) = store::save_ops(
         &env.cfg,
         &key,
@@ -210,6 +215,7 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
         accounts,
         identity,
         sources,
+        renewed,
     })
 }
 

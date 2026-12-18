@@ -135,6 +135,7 @@ async fn dcr_connect_saves_contract_only_and_reconnect_swaps_token() {
         .unwrap();
     assert_eq!(done.accounts, ["mcp_127"]);
     assert_eq!(done.identity.label, "Acme · ada@acme.test");
+    assert!(!done.renewed);
 
     let cfg = tting_os_config::load(&r.env.paths).unwrap();
     let c = &cfg.connections[&done.connection];
@@ -162,6 +163,10 @@ async fn dcr_connect_saves_contract_only_and_reconnect_swaps_token() {
     r.env.cfg = cfg;
     let again = connect(&r, &f).await;
     assert_eq!(again.connection, done.connection);
+    assert!(
+        again.renewed,
+        "같은 계정을 더하면 줄을 늘리지 않고 로그인만 새로 한다"
+    );
     let b2 = store::load_bundle(r.store.as_ref(), &Owner::connection(&done.connection))
         .await
         .unwrap()
@@ -1300,4 +1305,48 @@ async fn name_note_and_rename() {
         "키는 바뀌지 않는다"
     );
     assert_eq!(list["items"][0]["status"], "connected");
+}
+
+/// 「다시 연결」에서 이미 다른 연결에 있는 계정으로 로그인하면 두 줄이 되므로 저장하지 않는다.
+#[tokio::test]
+async fn reconnecting_as_an_account_of_another_connection_is_refused() {
+    let f = start(Shape::default()).await;
+    let r = rig(CONFIG);
+    let first = connect(&r, &f).await;
+    let url = format!("{}/mcp", f.base());
+    let other = format!(
+        "connections:\n  old: {{name: Old, provider: custom, setup: oauth, method: dcr, identity: {{id: other, label: Bob}}}}\naccounts:\n  mcp_old: {{source: '', connection: old, mcp_url: '{url}'}}\n"
+    );
+    let r = {
+        let mut cfg = tting_os_config::load(&r.env.paths).unwrap();
+        let more: Config = serde_yaml::from_str(&other).unwrap();
+        cfg.connections.extend(more.connections);
+        cfg.accounts.extend(more.accounts);
+        std::fs::write(
+            r.env.paths.config_file(),
+            serde_yaml::to_string(&cfg).unwrap(),
+        )
+        .unwrap();
+        let mut r = r;
+        r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+        r
+    };
+    let t = Target::custom(&url).unwrap();
+    let e = finish_code(&r, &begin_for(&r, &t, Some("old")).await)
+        .await
+        .unwrap_err();
+    assert_eq!(e.key(), Some("server.error.account_already_connected"));
+    assert_eq!(e.vars()["name"], "127.0.0.1");
+    let cfg = tting_os_config::load(&r.env.paths).unwrap();
+    assert_eq!(cfg.connections.len(), 2);
+    assert_eq!(
+        cfg.connections["old"]
+            .identity
+            .as_ref()
+            .and_then(|i| i.get("id"))
+            .and_then(|v| v.as_str()),
+        Some("other"),
+        "누른 연결은 그대로"
+    );
+    assert_ne!(first.connection, "old");
 }

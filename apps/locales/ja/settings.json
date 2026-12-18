@@ -148,6 +148,7 @@
   "connections.login_hint": "入力した値で一度ログインして本人確認を行い、値はこのコンピューターにのみ暗号化して保存します。",
   "connections.login_save": "確認して保存",
   "connections.login_saved": "{provider} を保存しました: {identity}",
+  "connections.login_renewed": "{provider} は接続済みのため、ログインだけ更新しました: {identity}",
   "connections.username": "ユーザー名",
   "connections.password": "パスワード",
   "connections.server": "サーバーアドレス",

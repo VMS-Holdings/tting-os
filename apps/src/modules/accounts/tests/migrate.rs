@@ -314,3 +314,32 @@ async fn older_mail_connections_gain_a_sending_account() {
         );
     }
 }
+
+/// 같은 계정이 두 연결에 들어가 있으면 켤 때 하나로 합친다. Task MCP 를 켠 쪽이 남는다.
+#[tokio::test]
+async fn connections_of_the_same_account_are_merged_at_boot() {
+    let old = Old::new(
+        "connections:\n  notion: {name: 업무, provider: notion, setup: oauth, method: cimd, identity: {id: 'w1:u1', label: Acme · ada@acme.test}}\n  notion_2: {name: 업무 2, provider: notion, setup: oauth, method: cimd, identity: {id: 'w1:u1', label: Acme · ada@acme.test}}\n  notion_3: {name: 개인, provider: notion, setup: oauth, method: cimd, identity: {id: 'w2:u1', label: Home · ada@acme.test}}\naccounts:\n  work_notion: {source: notion, connection: notion, vault: work, write: false}\n  work_notion_2: {source: notion, connection: notion_2, vault: work, task: true}\n  work_notion_3: {source: notion, connection: notion_3, vault: work}\n",
+    );
+    for k in ["notion", "notion_2", "notion_3"] {
+        old.put(&format!("connections/{k}/oauth"), "{}").await;
+    }
+    for _ in 0..2 {
+        tting_os_accounts::boot(&old.ctx()).await;
+        let cfg = tting_os_config::load(&old.paths).unwrap();
+        assert_eq!(
+            cfg.connections.keys().collect::<Vec<_>>(),
+            ["notion_2", "notion_3"],
+            "다른 워크스페이스는 다른 계정이다"
+        );
+        assert_eq!(cfg.accounts_of("notion_2"), ["work_notion_2"]);
+        let kept = &cfg.accounts["work_notion_2"];
+        assert_eq!(kept.extra["task"], true);
+        assert_eq!(kept.extra["write"], false, "지운 쪽에만 있던 설정은 옮긴다");
+        assert!(!cfg.accounts.contains_key("work_notion"));
+        assert_eq!(
+            old.keys().await,
+            ["connections/notion_2/oauth", "connections/notion_3/oauth"]
+        );
+    }
+}

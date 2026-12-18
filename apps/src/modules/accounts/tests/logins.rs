@@ -452,3 +452,36 @@ async fn calendar_address_stays_in_the_secret_store() {
         assert!(!format!("{e:?}").contains("private-"), "{e:?}");
     }
 }
+
+/// 같은 계정을 다시 더하면 있던 연결의 로그인만 새로 한다. 다른 연결의 「바꾸기」로 그 계정에 로그인하면 거절한다.
+#[tokio::test]
+async fn the_same_account_is_never_saved_twice() {
+    let rig = Rig::new(CONFIG);
+    let login = |user: &str| {
+        let mut l = password("caldav", user, "pw");
+        l.2.server = Some("https://dav.example.com/cal/".into());
+        l
+    };
+    let kim = save(&rig.env(caldav_ok()), login("kim")).await.unwrap();
+    assert!(!kim.renewed);
+    let again = save(&rig.env(caldav_ok()), login("kim")).await.unwrap();
+    assert_eq!(
+        (again.connection.as_str(), again.renewed),
+        (kim.connection.as_str(), true)
+    );
+    let lee = save(&rig.env(caldav_ok()), login("lee")).await.unwrap();
+    assert_ne!(lee.connection, kim.connection);
+
+    let mut change = login("kim");
+    change.2.connection = Some(lee.connection.clone());
+    let e = save(&rig.env(caldav_ok()), change).await.unwrap_err();
+    assert_eq!(e.key(), Some("server.error.account_already_connected"));
+    let cfg = tting_os_config::load(&rig.paths).unwrap();
+    assert_eq!(cfg.connections.len(), 2);
+    assert_eq!(
+        rig.secret(&format!("connections/{}/password", lee.connection))
+            .await
+            .as_deref(),
+        Some("pw")
+    );
+}

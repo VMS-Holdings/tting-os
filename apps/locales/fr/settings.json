@@ -148,6 +148,7 @@
   "connections.login_hint": "Nous nous connectons une fois avec ces valeurs pour vérifier votre identité, puis elles ne sont conservées, chiffrées, que sur cet ordinateur.",
   "connections.login_save": "Vérifier et enregistrer",
   "connections.login_saved": "{provider} enregistré : {identity}",
+  "connections.login_renewed": "{provider} était déjà connecté ; seule la connexion a été renouvelée : {identity}",
   "connections.username": "Identifiant",
   "connections.password": "Mot de passe",
   "connections.server": "Adresse du serveur",

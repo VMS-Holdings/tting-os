@@ -87,7 +87,7 @@ export function ConnectDialog({
     const o = await act('accounts.connect', args)
     setBusy(false)
     if (!o) return
-    if (o.kind === 'saved') toast(t('settings.connections.login_saved', { provider: service, identity: o.identity }), { level: 'ok' })
+    if (o.kind === 'saved') toast(t(o.renewed ? 'settings.connections.login_renewed' : 'settings.connections.login_saved', { provider: service, identity: o.identity }), { level: 'ok' })
     onClose()
     onOutcome(o)
   }
