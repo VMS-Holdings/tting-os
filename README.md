@@ -30,6 +30,10 @@ Use `TTING_HOME=/some/empty/folder` to run against a throwaway data folder inste
 Releases (`app-v0.1.<N>`) are currently built locally on an Apple Silicon Mac with `bash apps/scripts/release.sh`
 and published for macOS (Apple Silicon) only. Windows and Linux builds are paused. Versions are never bumped by hand.
 
+To install the latest release on a Mac, run `make tting` at the repository root. It downloads the newest release,
+checks its SHA-256, installs it as `/Applications/ttingOS.app`, clears the quarantine flag and removes the app under its
+old name `tting-os.app`. Your data in `~/.tting` is kept.
+
 ## Design
 
 The design documents are maintained in the VMS-Holdings internal workspace and are not published in this repository.

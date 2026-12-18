@@ -49,9 +49,9 @@ b="$apps/target/aarch64-apple-darwin/release/bundle"
 out="$apps/dist/release/$ver"
 rm -rf "$out" && mkdir -p "$out"
 cp "$b"/dmg/*.dmg "$out/"
-cp "$b/macos/tting-os.app.tar.gz" "$out/tting-os_${ver}_aarch64.app.tar.gz"
-cp "$b/macos/tting-os.app.tar.gz.sig" "$out/tting-os_${ver}_aarch64.app.tar.gz.sig"
-app="$b/macos/tting-os.app"
+cp "$b/macos/ttingOS.app.tar.gz" "$out/ttingOS_${ver}_aarch64.app.tar.gz"
+cp "$b/macos/ttingOS.app.tar.gz.sig" "$out/ttingOS_${ver}_aarch64.app.tar.gz.sig"
+app="$b/macos/ttingOS.app"
 got="$("$app/Contents/MacOS/tting-os" --version | awk '{print $2}')"
 [ "$got" = "$ver" ] || { echo "CLI version $got != $ver" >&2; exit 1; }
 [ ! -e "$app/Contents/Resources/pg" ] || { echo "bundle still has Resources/pg" >&2; exit 1; }
@@ -74,7 +74,7 @@ for l in $(echo "$langs" | tr , ' '); do
 done
 
 base="https://github.com/VMS-Holdings/tting-os/releases/download/$tag"
-upd="tting-os_${ver}_aarch64.app.tar.gz"
+upd="ttingOS_${ver}_aarch64.app.tar.gz"
 jq -n --arg v "$ver" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg url "$base/$upd" --arg sig "$(cat "$out/$upd.sig")" \
   '{version: $v, notes: "tting-os \($v)", pub_date: $now, platforms: {"darwin-aarch64": {signature: $sig, url: $url}}}' > "$out/latest.json"
 (cd "$out" && for f in *.dmg *.app.tar.gz; do shasum -a 256 "$f" > "$f.sha256"; done)
