@@ -111,6 +111,8 @@ pub struct NewTask {
     pub meta: Option<Value>,
     /// 기본 `task`. 메모는 `note`.
     pub kind: Option<String>,
+    /// 원본에서 만든 시각. 비우면 지금이고, 지금보다 뒤일 수 없다.
+    pub created_at: Option<DateTime<Utc>>,
 }
 
 pub fn check_status(s: &str) -> AppResult<()> {
@@ -224,13 +226,14 @@ pub fn insert(tx: &Transaction<'_>, t: NewTask) -> AppResult<Item> {
             m.insert("links".into(), serde_json::json!(found));
         }
     }
+    let now = Utc::now();
     let item = first(
         tx,
         &format!(
             "INSERT INTO items (id, kind, title, body, source, source_id, url, status, priority, due, tags, meta, workspace, project, priority_level, created_at, updated_at)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,
                COALESCE(?13, (SELECT p.workspace FROM items p WHERE p.id = ?12 ->> 'task_id'), '{DEFAULT_WORKSPACE}'),
-               COALESCE(?14, (SELECT p.project FROM items p WHERE p.id = ?12 ->> 'task_id')), ?15, ?16, ?16)
+               COALESCE(?14, (SELECT p.project FROM items p WHERE p.id = ?12 ->> 'task_id')), ?15, ?16, ?17)
              RETURNING {ITEM_COLUMNS}"
         ),
         params![
@@ -249,7 +252,8 @@ pub fn insert(tx: &Transaction<'_>, t: NewTask) -> AppResult<Item> {
             t.workspace,
             t.project,
             t.priority_level,
-            Ms::now(),
+            Ms(t.created_at.map_or(now, |at| at.min(now))),
+            Ms(now),
         ],
         Item::from_row,
     )?

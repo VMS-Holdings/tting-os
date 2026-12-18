@@ -36,6 +36,7 @@ fn work(i: Issue, review: &[String]) -> Work {
             Some(4) => Some("low".into()),
             _ => None,
         },
+        created_at: i.created,
         updated_at: i.updated,
         id: i.key,
         ..Default::default()
@@ -68,6 +69,7 @@ fn call(v: &Value, mine: &[Work], r: &Reader<'_>) -> Option<Work> {
         judge: true,
         from: ptr_str(v, "/actor/name").map(str::to_string),
         thread: Some(issue.into()),
+        created_at: Some(at),
         updated_at: Some(at),
         id,
         ..Default::default()
