@@ -33,6 +33,7 @@ export const SHORTCUTS: Shortcut[] = [
   { group: 'everywhere', keys: ['⌘', 'R'], label: 'shell.sc_refresh' },
   { group: 'everywhere', keys: [], label: 'shell.sc_quick', setting: 'quick_chat' },
   { group: 'everywhere', keys: ['⌘'], label: 'assistant.sc_hold' },
+  { group: 'everywhere', keys: ['⌘'], label: 'assistant.sc_hold_voice' },
   { group: 'lists', keys: ['↑', '↓'], label: 'shell.sc_list_move' },
   { group: 'lists', keys: ['Enter'], label: 'shell.sc_list_open' },
   { group: 'cards', keys: ['⋯'], label: 'shell.sc_card_menu' },

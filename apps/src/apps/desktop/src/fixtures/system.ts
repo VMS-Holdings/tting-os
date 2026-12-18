@@ -54,7 +54,7 @@ export const SETTINGS: SettingsView = {
     tting_text: false,
   },
   shortcuts: { quick_chat: 'Alt+Space', quick_chat_default: 'Alt+Space' },
-  assistant: { name: null, persona: null, look: null, hold: { show_ms: 3000 } },
+  assistant: { name: null, persona: null, look: null, hold: { show_ms: 3000, voice_ms: 3000 }, voice: { enabled: true } },
   knowledge: { skip_issues: ['atlas'] },
   skills: { dirs: EMPTY ? [] : ['/Users/sample/Workspace/team-skills', '/Users/sample/Workspace/old-skills'] },
   version: '0.1.0',
@@ -160,6 +160,8 @@ export default {
     if (path === 'assistant.persona') SETTINGS.assistant.persona = String(value).trim() || null
     if (path === 'assistant.look') SETTINGS.assistant.look = String(value).trim() || null
     if (path === 'assistant.hold.show_ms') SETTINGS.assistant.hold.show_ms = Number(value)
+    if (path === 'assistant.hold.voice_ms') SETTINGS.assistant.hold.voice_ms = Number(value)
+    if (path === 'assistant.voice.enabled') SETTINGS.assistant.voice.enabled = value === true
     if (path === 'knowledge.skip_issues') SETTINGS.knowledge.skip_issues = value as string[]
     if (path === 'notifications.tting_text') SETTINGS.notifications.tting_text = Boolean(value)
     const [, kind, field] = path.split('.')

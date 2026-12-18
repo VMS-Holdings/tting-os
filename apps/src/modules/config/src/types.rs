@@ -392,6 +392,20 @@ pub struct AssistantSettings {
     /// 생김새. 캐릭터를 만들 때 본다.
     pub look: Option<String>,
     pub hold: HoldSettings,
+    pub voice: VoiceSettings,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VoiceSettings {
+    /// 끄면 더 눌러도 보이스 모드로 가지 않는다
+    pub enabled: bool,
+}
+
+impl Default for VoiceSettings {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -399,11 +413,16 @@ pub struct AssistantSettings {
 pub struct HoldSettings {
     /// 누르기 시작해 비서가 나오기까지
     pub show_ms: u64,
+    /// 비서가 나온 뒤 보이스 모드까지 더 누르는 시간
+    pub voice_ms: u64,
 }
 
 impl Default for HoldSettings {
     fn default() -> Self {
-        Self { show_ms: 3000 }
+        Self {
+            show_ms: 3000,
+            voice_ms: 3000,
+        }
     }
 }
 

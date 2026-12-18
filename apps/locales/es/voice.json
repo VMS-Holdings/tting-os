@@ -3,7 +3,6 @@
   "model_needed": "El modo de voz necesita un modelo de reconocimiento de voz ({size}). Se descarga una sola vez y se guarda en este ordenador.",
   "model_download": "Descargar el modelo de reconocimiento de voz",
   "model_downloading": "Descargando el modelo de reconocimiento de voz… {percent}%",
-  "model_ready": "El modelo de reconocimiento de voz está listo.",
   "model_private": "Tu voz se convierte en texto en este ordenador y no se envía a ningún sitio.",
   "error.model_missing": "Para usar el modo de voz, descarga primero el modelo de reconocimiento de voz.",
   "error.no_mic": "No se encontró ningún micrófono.",

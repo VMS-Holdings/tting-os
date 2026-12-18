@@ -3,7 +3,6 @@
   "model_needed": "语音模式需要语音识别模型（{size}）。只需下载一次，并保存在这台电脑上。",
   "model_download": "下载语音识别模型",
   "model_downloading": "正在下载语音识别模型… {percent}%",
-  "model_ready": "语音识别模型已就绪。",
   "model_private": "你的声音在这台电脑上转成文字，不会发送到任何地方。",
   "error.model_missing": "要使用语音模式，请先下载语音识别模型。",
   "error.no_mic": "未找到麦克风。",

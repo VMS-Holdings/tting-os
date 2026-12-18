@@ -3,7 +3,6 @@
   "model_needed": "Voice mode needs a speech recognition model ({size}). It is downloaded once and kept on this computer.",
   "model_download": "Download speech recognition model",
   "model_downloading": "Downloading the speech recognition model… {percent}%",
-  "model_ready": "The speech recognition model is ready.",
   "model_private": "Your voice is turned into text on this computer and is not sent anywhere.",
   "error.model_missing": "Download the speech recognition model first to use voice mode.",
   "error.no_mic": "No microphone was found.",

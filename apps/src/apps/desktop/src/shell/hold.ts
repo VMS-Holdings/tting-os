@@ -1,13 +1,26 @@
-// ⌘(macOS) · Ctrl(그 밖)을 혼자 누르고 있는 시간을 센다. 1초에 AI 비서 아이콘이 떨리기 시작하고, 설정한 시간이 되면 비서가 나온다.
+// ⌘(macOS) · Ctrl(그 밖)을 혼자 누르고 있는 시간을 센다. 1초에 AI 비서 아이콘이 떨리기 시작하고, 설정한 시간이 되면 비서가 나온다. 더 누르고 있으면 보이스 모드다.
 
 export const WARM_MS = 1000
 
-export type HoldPhase = 'none' | 'warm' | 'called'
+export type HoldPhase = 'none' | 'warm' | 'called' | 'voice'
+
+/** 누르는 시간. `voiceMs` 가 null 이면 보이스 모드를 껐다 */
+export interface HoldTimes {
+  showMs: number
+  voiceMs: number | null
+}
 
 /** 누른 시간이 어느 구간인가. `showMs` 가 1초보다 짧으면 떨림 없이 바로 나온다 */
-export function phaseAt(ms: number, showMs: number): HoldPhase {
+export function phaseAt(ms: number, { showMs, voiceMs }: HoldTimes): HoldPhase {
+  if (voiceMs !== null && ms >= showMs + voiceMs) return 'voice'
   if (ms >= showMs) return 'called'
   return ms >= Math.min(WARM_MS, showMs) ? 'warm' : 'none'
+}
+
+/** 말풍선의 마이크 둘레 고리가 찬 정도 (비서가 나올 때 0, 보이스 모드가 될 때 1) */
+export function voiceRingAt(ms: number, { showMs, voiceMs }: HoldTimes): number {
+  if (voiceMs === null || ms <= showMs) return 0
+  return Math.min(1, (ms - showMs) / voiceMs)
 }
 
 /** 아이콘 둘레 고리가 찬 정도 (떨리기 시작할 때 0, 비서가 나올 때 1) */

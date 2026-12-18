@@ -1517,8 +1517,8 @@ export interface SettingsView {
   /** 전역 단축키 (`Alt+Space`). 빈 글이면 끔 */
   shortcuts: { quick_chat: string; quick_chat_default: string }
   knowledge: { skip_issues: string[] }
-  /** AI 비서. 이름 · persona 를 비워 두면 null. `hold.show_ms`: ⌘ · Ctrl 을 누르기 시작해 비서가 나오기까지 */
-  assistant: { name: string | null; persona: string | null; look: string | null; hold: { show_ms: number } }
+  /** AI 비서. 이름 · persona 를 비워 두면 null. `hold.show_ms`: ⌘ · Ctrl 을 누르기 시작해 비서가 나오기까지, `hold.voice_ms`: 그 뒤 보이스 모드까지 더 */
+  assistant: { name: string | null; persona: string | null; look: string | null; hold: { show_ms: number; voice_ms: number }; voice: { enabled: boolean } }
   /** 내 스킬을 모아 둔 디렉토리의 절대 경로 */
   skills: { dirs: string[] }
   version: string
