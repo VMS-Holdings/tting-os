@@ -1,6 +1,6 @@
 // 화면 틀 부품: 스크롤 · 크기 조절 칸 · 머리 · 칸 · 사이드바 · 띠 · 빈 상태 · 자리표 · 목록 줄.
 import * as ScrollPrimitive from '@radix-ui/react-scroll-area'
-import { AlertTriangle, Info, X } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, Info, X } from 'lucide-react'
 import * as React from 'react'
 import { Group, Panel, Separator as PanelSeparator, type GroupProps, type PanelImperativeHandle, type PanelProps } from 'react-resizable-panels'
 import { cn } from '../lib/cn'
@@ -202,10 +202,13 @@ export function FloatDock({ children, className, ...p }: React.ComponentProps<'d
   )
 }
 
+/** `onToggle` 을 주면 머리를 눌러 접고 편다. `open` 이 거짓이면 본문을 그리지 않는다 */
 export function Section({
   title,
   count,
   actions,
+  open = true,
+  onToggle,
   children,
   className,
   bodyClassName,
@@ -213,19 +216,40 @@ export function Section({
   title: React.ReactNode
   count?: number
   actions?: React.ReactNode
+  open?: boolean
+  onToggle?: () => void
   children: React.ReactNode
   className?: string
   bodyClassName?: string
 }) {
+  const head = (
+    <>
+      <h2 className="text-sub font-semibold text-ink">{title}</h2>
+      {count !== undefined ? <span className="text-meta text-ink2 tabular-nums">{count}</span> : null}
+    </>
+  )
   return (
-    <section className={cn('flex min-w-0 flex-col', className)}>
+    <section className={cn('flex min-w-0 flex-col', className)} data-open={onToggle ? open : undefined}>
       <div className="flex h-8 items-center gap-2">
-        <h2 className="text-sub font-semibold text-ink">{title}</h2>
-        {count !== undefined ? <span className="text-meta text-ink2 tabular-nums">{count}</span> : null}
-        <div className="flex-1" />
+        {onToggle ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={onToggle}
+            className="-ml-1 flex min-w-0 flex-1 cursor-default items-center gap-2 self-stretch rounded-md pl-1 text-left hover:bg-hover focus-visible:-outline-offset-2 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-ink2"
+          >
+            {open ? <ChevronDown /> : <ChevronRight />}
+            {head}
+          </button>
+        ) : (
+          <>
+            {head}
+            <div className="flex-1" />
+          </>
+        )}
         {actions}
       </div>
-      <div className={cn('min-w-0', bodyClassName)}>{children}</div>
+      {open ? <div className={cn('min-w-0', bodyClassName)}>{children}</div> : null}
     </section>
   )
 }
