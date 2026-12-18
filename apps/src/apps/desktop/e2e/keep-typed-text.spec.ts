@@ -8,21 +8,21 @@ async function open(page: Page, hash: string) {
 
 test('a message draft stays when a run is opened and closed', async ({ page }) => {
   await open(page, 'rooms?task=%23T1001')
-  const chat = page.locator('[data-float-composer] textarea')
+  const chat = page.locator('[data-float-composer] [data-rich-input]')
   await chat.fill('not sent yet')
   await page.getByRole('button', { name: /^Run B/ }).click()
   await expect(page.getByTestId('back-runs')).toBeVisible()
-  await expect(chat).toHaveValue('')
+  await expect(chat).toHaveText('')
   await chat.fill('for the run')
   await page.getByTestId('back-runs').click()
-  await expect(chat).toHaveValue('not sent yet')
+  await expect(chat).toHaveText('not sent yet')
   await page.getByRole('button', { name: /^Run B/ }).click()
-  await expect(chat).toHaveValue('for the run')
+  await expect(chat).toHaveText('for the run')
 })
 
 test('a message and a run answer being typed survive a trip to Settings', async ({ page }) => {
   await open(page, 'rooms?task=%23T1001&run=R4002')
-  const chat = page.locator('[data-float-composer] textarea')
+  const chat = page.locator('[data-float-composer] [data-rich-input]')
   const answer = page.getByPlaceholder(/answer/i).first()
   const target = page.getByTestId('float-target')
   await expect(target).toHaveText('Run B')
@@ -35,7 +35,7 @@ test('a message and a run answer being typed survive a trip to Settings', async 
   await expect(chat).toBeHidden()
   await page.keyboard.press('Escape')
   await expect(target).toContainText('Automate ad billing report')
-  await expect(chat).toHaveValue('half written message')
+  await expect(chat).toHaveText('half written message')
   await expect(answer).toHaveValue('top 5 only')
 })
 

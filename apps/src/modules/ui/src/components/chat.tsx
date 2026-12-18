@@ -3,6 +3,7 @@ import { ArrowUp, ChevronRight, File as FileIcon, FileArchive, FileAudio, FileSp
 import * as React from 'react'
 import { cn } from '../lib/cn'
 import { Dot, type Tone } from './basics'
+import { RichInput, type RichInputHandle } from './rich-input'
 
 export function ChatMessage({
   role,
@@ -317,24 +318,8 @@ export function FloatComposer({
   onFiles?: (got: IncomingFiles, from: FilesFrom) => void
   labels: { send: string; stop: string; drop?: string }
   disabled?: boolean
-  ref?: React.Ref<HTMLTextAreaElement>
+  ref?: React.Ref<RichInputHandle>
 }) {
-  const area = React.useRef<HTMLTextAreaElement | null>(null)
-  const setArea = React.useCallback(
-    (el: HTMLTextAreaElement | null) => {
-      area.current = el
-      if (typeof ref === 'function') ref(el)
-      else if (ref) ref.current = el
-    },
-    [ref],
-  )
-  // 내용만큼 위로 늘린다 (field-sizing 이 없는 웹뷰에서도 같게)
-  React.useLayoutEffect(() => {
-    const el = area.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight}px`
-  }, [value])
   const [over, setOver] = React.useState(false)
   const ready = !disabled && (filled || !!value.trim())
   return (
@@ -361,31 +346,21 @@ export function FloatComposer({
       {over ? <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl border-2 border-accent bg-panel text-sub font-medium text-ink">{labels.drop}</div> : null}
       {top ? <div className="flex flex-col gap-2 px-2 pt-2">{top}</div> : null}
       {files ? <div data-float-files className="flex max-h-float-files flex-wrap gap-2 overflow-y-auto px-2.5 pt-2.5">{files}</div> : null}
-      <textarea
-        ref={setArea}
+      <RichInput
+        ref={ref}
         value={value}
-        rows={2}
         disabled={disabled}
         placeholder={placeholder}
-        aria-label={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            // 입력이 Esc 를 썼으면(불러낸 입력 닫기) 화면의 Esc 는 하지 않는다
-            if (onEscape?.()) (e.preventDefault(), e.stopPropagation())
-            return
-          }
-          if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.shiftKey) return
-          e.preventDefault()
-          if (ready) onSubmit(e.metaKey || e.ctrlKey)
-        }}
-        onPaste={(e) => {
-          const got = onFiles ? pasted(e.clipboardData) : []
-          if (!got.length) return
-          e.preventDefault()
+        onChange={onChange}
+        onEscape={onEscape}
+        onEnter={(mod) => ready && onSubmit(mod)}
+        onPaste={(data) => {
+          const got = onFiles ? pasted(data) : []
+          if (!got.length) return false
           onFiles?.({ files: got, folders: [] }, 'paste')
+          return true
         }}
-        className="block max-h-float-text min-h-float-line w-full resize-none overflow-y-auto bg-transparent px-3.5 pt-3 pb-1 text-sub text-ink outline-none placeholder:text-ink2"
+        className="max-h-float-text min-h-float-line w-full overflow-y-auto px-3.5 pt-3 pb-1 text-sub text-ink"
       />
       <div data-float-row className="flex h-11 items-center gap-1.5 px-2 pb-1">
         {attach}
@@ -445,7 +420,6 @@ export function Composer({
   busy,
   placeholder,
   labels,
-  minRows = 2,
   ref,
 }: {
   value: string
@@ -455,23 +429,17 @@ export function Composer({
   busy?: boolean
   placeholder?: string
   labels: { send: string; stop: string }
-  minRows?: number
-  ref?: React.Ref<HTMLTextAreaElement>
+  ref?: React.Ref<RichInputHandle>
 }) {
   return (
     <div className="flex min-h-0 flex-col rounded-lg border border-input bg-panel focus-within:border-ring">
-      <textarea
+      <RichInput
         ref={ref}
         value={value}
-        rows={minRows}
         placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
-          e.preventDefault()
-          if (value.trim()) onSubmit()
-        }}
-        className="block max-h-60 min-h-0 w-full shrink-0 resize-none bg-transparent px-3 pt-2.5 text-sub text-ink outline-none [field-sizing:content] placeholder:text-ink2"
+        onChange={onChange}
+        onEnter={() => value.trim() && onSubmit()}
+        className="max-h-60 w-full shrink-0 overflow-y-auto px-3 pt-2.5 text-sub text-ink"
       />
       <div className="flex shrink-0 justify-end px-2 pb-2">
         {busy && onStop ? (

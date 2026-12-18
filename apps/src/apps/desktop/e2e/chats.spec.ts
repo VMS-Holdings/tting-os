@@ -48,7 +48,7 @@ test('New chat starts a chat on the Free chats screen and it stays in that list'
   await expect(page).toHaveURL(/#\/chats\?session=S/)
   await expect(chats(page).locator('[data-screen-head]')).toContainText('4 chats')
   await expect(list(page, 'chats').locator('.bg-selected')).toHaveText(/Untitled chat/)
-  const box = page.locator('[data-float-composer] textarea')
+  const box = page.locator('[data-float-composer] [data-rich-input]')
   await box.fill('What is the UTC cutoff?')
   await box.press('Enter')
   await expect(list(page, 'chats').locator('.bg-selected')).toHaveText(/What is the UTC cutoff\?/)

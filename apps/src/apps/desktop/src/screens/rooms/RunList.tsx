@@ -1,5 +1,5 @@
 // TaskBench 오른쪽: + New run 폼 · 상태별 Run 카드
-import { Badge, Button, EmptyState, Field, ModelPicker, PaneHead, RunCard, ScrollArea, Section, Select, SkeletonList, Textarea } from '@tting-os/ui'
+import { Badge, Button, EmptyState, Field, MarkdownArea, ModelPicker, PaneHead, RunCard, ScrollArea, Section, Select, SkeletonList } from '@tting-os/ui'
 import { Bot, Plus } from 'lucide-react'
 import * as React from 'react'
 import type { Run } from '../../api-types'
@@ -140,15 +140,14 @@ function NewRunForm({ taskRef, active, onClose, onStarted }: { taskRef: string; 
         </Field>
       </div>
       <Field label={t('chat.spec')} hint={t('chat.spec_hint')} htmlFor="run-spec">
-        <Textarea
+        <MarkdownArea
           id="run-spec"
-          rows={4}
+          label={t('chat.spec')}
           value={note}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={setNote}
           placeholder={t('chat.spec_placeholder')}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && note.trim()) void start()
-          }}
+          onSubmit={() => note.trim() && void start()}
+          className="min-h-24 max-h-80"
         />
       </Field>
       <WorkPlaceLine task={taskRef} active={active} />

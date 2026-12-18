@@ -1,6 +1,6 @@
 // 떠 있는 입력. 셸이 화면 자리 위에 한 번만 그린다: 오늘 · 할 일 · 대화 · Explorer 에는 늘 떠 있고, 그 밖의 화면에서는 N · 「새 할 일」로 불러낸다.
 // 새 할 일: 보내면 할 일이 생기고 적은 글이 그 할 일 대화의 첫 메시지로 고른 모델에게 간다. 방이 열려 있으면 그 방에, 그 안에서 Run 을 열어 두었으면 그 Run 에 보낸다.
-import { Button, FloatComposer, FloatDock, FloatTarget, Kbd, Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, ModelPicker, toast } from '@tting-os/ui'
+import { Button, FloatComposer, FloatDock, FloatTarget, Kbd, Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, ModelPicker, type RichInputHandle, toast } from '@tting-os/ui'
 import { ChevronDown, Plus } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'
@@ -13,7 +13,7 @@ import { AssigneeField, DueField, ProjectField } from '../parts/task-fields'
 import { act, useLatest } from './data'
 import { closeFloat, FLOAT_SCREENS, focusDone, type NewTask, startNewTask, useFloat } from './float'
 import { go, peekRoute, type Route, taskRoute } from './nav'
-import { modelReady, titleOf } from './new-task'
+import { bodyOf, modelReady, titleOf } from './new-task'
 import { useWorkspace } from './workspace'
 
 const NEW = 'new'
@@ -30,7 +30,7 @@ export function FloatInput({ route }: { route: Route }) {
   const room = f.summoned ? null : f.run && f.run.key !== aside ? f.run : f.room
   const always = FLOAT_SCREENS.includes(route.screen)
   const shown = !!room || always || f.summoned
-  const input = React.useRef<HTMLTextAreaElement>(null)
+  const input = React.useRef<RichInputHandle>(null)
   const draftKey = room ? room.key : DRAFT
   const [text, setText] = useDraft(draftKey)
   const files = useDraftFiles(draftKey)
@@ -100,7 +100,8 @@ export function FloatInput({ route }: { route: Route }) {
     setBusy(true)
     const ids = await upload()
     if (!ids) return setBusy(false)
-    const draft: NewTask = { title: name, ...(!body || body === title ? {} : { body }), ...(assignee ? { assignee } : {}), ...(due ? { due } : {}), ...(project ? { project } : {}) }
+    const extra = bodyOf(body)
+    const draft: NewTask = { title: name, ...(extra ? { body: extra } : {}), ...(assignee ? { assignee } : {}), ...(due ? { due } : {}), ...(project ? { project } : {}) }
     const item = await (place ? place.create(draft) : act('app.capture', { kind: 'task', status: 'todo', ...draft }))
     if (!item) return setBusy(false)
     setText('')

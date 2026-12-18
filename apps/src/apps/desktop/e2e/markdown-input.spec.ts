@@ -1,0 +1,96 @@
+// 입력칸은 마크다운을 쓰는 자리에서 서식으로 보인다: 떠 있는 입력 · 할 일 설명 · Run 지시. 보내는 글은 친 그대로의 마크다운이다.
+import { expect, test, type Page } from '@playwright/test'
+
+const APP = 'http://127.0.0.1:4803'
+const float = (page: Page) => page.locator('[data-float-composer]')
+const input = (page: Page) => float(page).locator('[data-rich-input]')
+const target = (page: Page) => float(page).getByTestId('float-target')
+const room = (page: Page) => page.locator('[data-screen="rooms"]')
+
+const paste = (page: Page, text: string) =>
+  input(page).evaluate((el, t) => {
+    const d = new DataTransfer()
+    d.setData('text/plain', t)
+    el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: d }))
+  }, text)
+
+test('# makes a heading, - a list and ** bold as you type; the task title drops the marks and the room shows them', async ({ page }) => {
+  await page.goto(`${APP}/#/tasks`)
+  await input(page).click()
+  await page.keyboard.type('# Spring campaign')
+  await expect(input(page).locator('h1')).toHaveText('Spring campaign')
+  expect(await input(page).locator('h1').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThan(await input(page).evaluate((el) => parseFloat(getComputedStyle(el).fontSize)))
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.type('- last year’s numbers')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.type('the **new** channels')
+  await expect(input(page).locator('ul > li')).toHaveText(['last year’s numbers', 'the new channels'])
+  await expect(input(page).locator('li strong')).toHaveText('new')
+  await page.keyboard.press('Meta+Enter')
+
+  await expect(page).toHaveURL(/#\/rooms\?task=/)
+  await expect(target(page)).toHaveText(/^Spring campaign/)
+  await expect(room(page).getByRole('heading', { name: 'Spring campaign' }).first()).toBeVisible()
+  await expect(room(page).locator('[data-tour="rooms-list"]').getByText(/#\s*Spring campaign/)).toHaveCount(0)
+  await expect(room(page).locator('h1', { hasText: 'Spring campaign' }).last()).toBeVisible()
+  await expect(room(page).locator('li strong', { hasText: 'new' }).last()).toBeVisible()
+})
+
+test('what is typed is sent as typed: tags, & and snake_case stay letters', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1001`)
+  await expect(target(page)).toContainText('Automate ad billing report')
+  await input(page).click()
+  await page.keyboard.type('rename <Button> & fix snake_case in a*b')
+  await page.keyboard.press('Enter')
+  await expect(room(page).getByText('rename <Button> & fix snake_case in a*b')).toBeVisible()
+  await expect(input(page)).toHaveText('')
+})
+
+test('pasted markdown turns into formatting, pasted text inside a code block stays as it is', async ({ page }) => {
+  await page.goto(`${APP}/#/tasks`)
+  await input(page).click()
+  await paste(page, '## Steps\n\n1. pull the report\n2. send it')
+  await expect(input(page).locator('h2')).toHaveText('Steps')
+  await expect(input(page).locator('ol > li')).toHaveText(['pull the report', 'send it'])
+  await input(page).press('Meta+a')
+  await page.keyboard.press('Backspace')
+  await page.keyboard.type('``` ')
+  await expect(input(page).locator('pre')).toHaveCount(1)
+  await paste(page, '# not a heading\n- not a list')
+  await expect(input(page).locator('pre')).toHaveText('# not a heading\n- not a list')
+  await expect(input(page).locator('h1, ul')).toHaveCount(0)
+})
+
+test('the task description writes markdown too: Enter breaks the line and ⌘Enter saves', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1001`)
+  await room(page).getByRole('button', { name: 'Edit' }).click()
+  const body = page.getByRole('textbox', { name: 'Description' })
+  await expect(body).toContainText('Run the daily ad billing aggregation')
+  await body.click()
+  await body.press('Meta+a')
+  await page.keyboard.type('# Goal')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Count the boundary hour once.')
+  await expect(body.locator('h1')).toHaveText('Goal')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Meta+Enter')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await room(page).getByRole('button', { name: 'Details' }).click()
+  const details = page.getByRole('dialog')
+  await expect(details.locator('h1', { hasText: 'Goal' })).toBeVisible()
+  await expect(details.getByText('Count the boundary hour once.')).toBeVisible()
+})
+
+test('a run spec is written in markdown and ⌘Enter starts the run', async ({ page }) => {
+  await page.goto(`${APP}/#/rooms?task=%23T1001`)
+  await room(page).getByTestId('new-run').click()
+  const spec = page.getByRole('textbox', { name: 'Spec' })
+  await spec.click()
+  await page.keyboard.type('## Done when')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('- one PR')
+  await expect(spec.locator('h2')).toHaveText('Done when')
+  await expect(spec.locator('li')).toHaveText('one PR')
+  await page.keyboard.press('Meta+Enter')
+  await expect(page).toHaveURL(/run=R/)
+})

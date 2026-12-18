@@ -12,6 +12,7 @@ import {
   KeyValue,
   ListRow,
   Markdown,
+  MarkdownArea,
   Menu,
   MenuContent,
   MenuItem,
@@ -26,7 +27,6 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-  Textarea,
   cn,
 } from '@tting-os/ui'
 import { ArrowRightLeft, ExternalLink, Info, Mail, NotebookPen, Pencil, RefreshCw, Trash2 } from 'lucide-react'
@@ -215,7 +215,7 @@ function Details({ detail }: { detail: ItemDetail }) {
           </TabsList>
           <div className="max-h-scroll overflow-y-auto p-3">
             <TabsContent value="desc">
-              {item.body ? <Markdown compact>{item.body}</Markdown> : <Empty />}
+              {item.body ? <Markdown compact htmlAsText>{item.body}</Markdown> : <Empty />}
             </TabsContent>
             <TabsContent value="merged">
               {detail.merged_from.length ? (
@@ -303,7 +303,7 @@ function EditDialog({ open, onOpenChange, detail, onSaved }: { open: boolean; on
             <Input id="task-title" value={title} onChange={(e) => setTitle(e.target.value)} />
           </Field>
           <Field label={t('chat.field_body')} htmlFor="task-body">
-            <Textarea id="task-body" rows={8} value={body} onChange={(e) => setBody(e.target.value)} />
+            <MarkdownArea id="task-body" label={t('chat.field_body')} value={body} onChange={setBody} onSubmit={() => title.trim() && void save()} className="min-h-40 max-h-96" />
           </Field>
         </div>
       </DialogContent>

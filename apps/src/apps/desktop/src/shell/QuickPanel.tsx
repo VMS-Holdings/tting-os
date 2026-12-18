@@ -1,4 +1,4 @@
-import { Button, Composer, EmptyState, ErrorLine, IconButton, Kbd, ScrollArea, Toaster, Tooltip, TooltipProvider } from '@tting-os/ui'
+import { Button, Composer, EmptyState, ErrorLine, IconButton, Kbd, type RichInputHandle, ScrollArea, Toaster, Tooltip, TooltipProvider } from '@tting-os/ui'
 import { MessagesSquare, Plus, X } from 'lucide-react'
 import * as React from 'react'
 import { flushSync } from 'react-dom'
@@ -33,7 +33,7 @@ function Panel() {
   const view = useSession(session, true)
   const latest = React.useRef(view)
   latest.current = view
-  const input = React.useRef<HTMLTextAreaElement>(null)
+  const input = React.useRef<RichInputHandle>(null)
   const scroll = React.useRef<HTMLDivElement>(null)
 
   const workspaces = useLatest('workspaces.list', {}, { scopes: ['settings'] }).data
@@ -140,7 +140,6 @@ function Panel() {
           onStop={session ? () => void act('chat.stop', { session }) : undefined}
           placeholder={t('shell.quick_placeholder')}
           labels={{ send: t('chat.send'), stop: t('chat.stop') }}
-          minRows={1}
         />
       </div>
     </div>

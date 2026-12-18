@@ -169,7 +169,11 @@ export function Transcript({
             >
               {m.role === 'user' ? (
                 <div className="flex flex-col gap-2">
-                  {m.text ? <div className="text-sub whitespace-pre-wrap">{m.text}</div> : null}
+                  {m.text ? (
+                    <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)}>
+                      {m.text}
+                    </Markdown>
+                  ) : null}
                   {filesOf(m).length ? <SentFiles files={filesOf(m)} have={have} /> : null}
                 </div>
               ) : (
