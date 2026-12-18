@@ -25,7 +25,7 @@
   "resumed": "已恢复监视",
   "removed": "监视已删除",
   "add_watch": "添加监视",
-  "add_watch_desc": "输入任务和要监视的来源 URL。",
+  "add_watch_desc": "选择任务后会自动填入要监视的来源 URL，没有时请手动输入。",
   "url": "URL",
   "added": "监视已添加",
   "no_watches": "没有监视项",

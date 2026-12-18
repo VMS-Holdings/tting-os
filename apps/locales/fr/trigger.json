@@ -25,7 +25,7 @@
   "resumed": "Veille reprise",
   "removed": "Veille supprimée",
   "add_watch": "Ajouter une veille",
-  "add_watch_desc": "Saisissez une tâche et l’URL de la source à surveiller.",
+  "add_watch_desc": "Choisissez une tâche pour remplir l’URL de sa source, ou saisissez-la si la tâche n’en a pas.",
   "url": "URL",
   "added": "Veille ajoutée",
   "no_watches": "Rien n’est surveillé",

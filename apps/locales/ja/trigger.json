@@ -25,7 +25,7 @@
   "resumed": "監視を再開しました",
   "removed": "Watch を削除しました",
   "add_watch": "Watch を追加",
-  "add_watch_desc": "タスクと監視する原文のURLを入力してください。",
+  "add_watch_desc": "タスクを選ぶと監視する原文のURLが自動で入り、URLがない場合は直接入力します。",
   "url": "URL",
   "added": "Watch を追加しました",
   "no_watches": "監視中の原文はありません",

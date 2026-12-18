@@ -25,7 +25,7 @@
   "resumed": "Monitorando novamente",
   "removed": "Watch excluído",
   "add_watch": "Adicionar Watch",
-  "add_watch_desc": "Informe uma tarefa e a URL da fonte a monitorar.",
+  "add_watch_desc": "Escolha uma tarefa para preencher a URL da fonte, ou informe a URL se a tarefa não tiver uma.",
   "url": "URL",
   "added": "Watch adicionado",
   "no_watches": "Nada está sendo monitorado",

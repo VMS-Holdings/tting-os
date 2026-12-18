@@ -25,7 +25,7 @@
   "resumed": "Vigilando de nuevo",
   "removed": "Watch eliminado",
   "add_watch": "Añadir watch",
-  "add_watch_desc": "Indica una tarea y la URL de la fuente que vigilar.",
+  "add_watch_desc": "Elige una tarea y se rellenará la URL de su fuente; si no tiene, indícala tú.",
   "url": "URL",
   "added": "Watch añadido",
   "no_watches": "No se vigila nada",
