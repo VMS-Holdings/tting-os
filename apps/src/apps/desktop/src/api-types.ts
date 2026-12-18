@@ -1052,7 +1052,8 @@ export type NotificationSettings = Record<NoticeKind, { app: boolean; os: boolea
   tting_text: boolean
 }
 
-export type WatchdogState = 'healthy' | 'recovering' | 'down'
+/** 데스크톱 메인의 서버 감시 상태. `starting` 은 앱을 켜고 처음 띄우는 중이라 띠를 띄우지 않는다 */
+export type WatchdogState = 'healthy' | 'starting' | 'recovering' | 'down'
 
 /** 앱 업데이트 (데스크톱 메인의 `updater::Status`). `ready` 는 받아 두어 다시 시작하면 적용된다 */
 export interface UpdateStatus {
