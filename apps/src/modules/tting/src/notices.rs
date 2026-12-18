@@ -112,7 +112,9 @@ struct Walk {
     fresh: Vec<Received>,
     /// 서버가 한 쪽이라도 답했나.
     answered: bool,
-    /// 도중에 난 오류. 그 앞까지 받은 것은 `fresh` 에 있다.
+    /// 표시에 닿았거나 더 읽을 쪽이 없거나 쪽 수 한도까지 읽었다. 거짓이면 도중에 멈춰 표시와 `fresh` 사이가 비어 있다.
+    complete: bool,
+    /// 도중에 난 오류.
     res: AppResult<()>,
 }
 
@@ -188,6 +190,10 @@ async fn poll(ctx: &Arc<Ctx>, account: &str) -> AppResult<()> {
     let mark = saved.clone().flatten();
     let pages = if saved.is_some() { MAX_PAGES } else { 1 };
     let w = t.walk(mark.as_ref(), pages).await;
+    // 도중에 멈췄으면 띄우지도 표시를 옮기지도 않는다. 옮기면 못 읽은 쪽의 알림을 잃는다. 다음 차례에 같은 자리부터 다시 읽는다.
+    if saved.is_some() && !w.complete {
+        return w.res;
+    }
     if saved.is_some() {
         let backlog = w.fresh.len().saturating_sub(SHOWN_AT_ONCE);
         for (i, n) in w.fresh.iter().rev().enumerate() {
@@ -345,10 +351,11 @@ impl LiveTting {
         let mut w = Walk {
             fresh: Vec::new(),
             answered: false,
+            complete: false,
             res: Ok(()),
         };
         let mut cursor = None;
-        for _ in 0..pages {
+        for turn in 1..=pages {
             let page = match self.notifications(cursor.as_deref()).await {
                 Ok(Some(p)) => p,
                 Ok(None) => break,
@@ -363,8 +370,13 @@ impl LiveTting {
             w.fresh.extend(fresh);
             let reached = w.fresh.len() - before < total;
             match page.next_cursor {
+                // 한도까지 읽었으면 그보다 오래된 것은 웹 알림함에만 남긴다.
+                Some(_) if !reached && turn == pages => w.complete = true,
                 Some(c) if !reached => cursor = Some(c),
-                _ => break,
+                _ => {
+                    w.complete = true;
+                    break;
+                }
             }
         }
         w

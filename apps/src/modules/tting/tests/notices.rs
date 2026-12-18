@@ -413,23 +413,24 @@ async fn an_old_cursor_file_counts_as_none() {
 }
 
 #[tokio::test]
-async fn a_failed_page_keeps_what_came_before_it() {
+async fn a_failed_page_shows_nothing_and_reads_again_from_the_same_place() {
     let (s, base) = Server::start().await;
     let (t, rpc) = rig(&base, "").await;
     poll(&t).await;
     s.add(60);
-    *s.later_pages.lock().unwrap() = Some(503);
-    assert!(tick(&t.ctx, &NextPoll::default()).await.is_err());
-    bell(&rpc, 50).await;
+    for status in [503, 429] {
+        *s.later_pages.lock().unwrap() = Some(status);
+        let _ = tick(&t.ctx, &NextPoll::default()).await;
+        bell(&rpc, 0).await;
+        assert_eq!(marker(&t), json!(null), "{status}");
+    }
+    *s.later_pages.lock().unwrap() = None;
+    poll(&t).await;
+    bell(&rpc, 60).await;
     assert_eq!(
         marker(&t)["ids"],
         json!(["0190a000-0000-7000-8000-000000000060"])
     );
-    *s.later_pages.lock().unwrap() = None;
-    poll(&t).await;
-    s.add(1);
-    poll(&t).await;
-    bell(&rpc, 51).await;
 }
 
 #[tokio::test]
