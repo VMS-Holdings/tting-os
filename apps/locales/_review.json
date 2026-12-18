@@ -468,7 +468,10 @@
       "tools.terminal_close",
       "tools.terminal_busy",
       "tools.terminal_failed",
-      "server.error.skillhub_setup_failed"
+      "server.error.skillhub_setup_failed",
+      "today.stale",
+      "today.stale_archive",
+      "today.stale_archived"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -937,7 +940,10 @@
       "tools.terminal_close",
       "tools.terminal_busy",
       "tools.terminal_failed",
-      "server.error.skillhub_setup_failed"
+      "server.error.skillhub_setup_failed",
+      "today.stale",
+      "today.stale_archive",
+      "today.stale_archived"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -1397,7 +1403,10 @@
       "tools.terminal_close",
       "tools.terminal_busy",
       "tools.terminal_failed",
-      "server.error.skillhub_setup_failed"
+      "server.error.skillhub_setup_failed",
+      "today.stale",
+      "today.stale_archive",
+      "today.stale_archived"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -1858,7 +1867,10 @@
       "tools.terminal_close",
       "tools.terminal_busy",
       "tools.terminal_failed",
-      "server.error.skillhub_setup_failed"
+      "server.error.skillhub_setup_failed",
+      "today.stale",
+      "today.stale_archive",
+      "today.stale_archived"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -2319,7 +2331,10 @@
       "tools.terminal_close",
       "tools.terminal_busy",
       "tools.terminal_failed",
-      "server.error.skillhub_setup_failed"
+      "server.error.skillhub_setup_failed",
+      "today.stale",
+      "today.stale_archive",
+      "today.stale_archived"
     ]
   }
 }

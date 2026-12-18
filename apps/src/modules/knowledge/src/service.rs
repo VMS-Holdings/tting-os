@@ -521,6 +521,13 @@ pub async fn resolve(ctx: &Ctx, id: &str, resolution: &str) -> AppResult<Value> 
     Ok(r)
 }
 
+/// Check 칸의 「모두 보관」: 7일 넘게 기다린 후보를 한꺼번에 보관한다.
+pub async fn archive_stale(ctx: &Ctx) -> AppResult<Value> {
+    let n = memory::archive_stale(ctx.app_sqlite()?).await?;
+    ctx.events.changed("knowledge");
+    Ok(json!({ "archived": n }))
+}
+
 #[derive(Debug, Serialize)]
 pub struct RebuildReport {
     pub sync: SyncReport,

@@ -90,6 +90,11 @@ if (MANY)
     CANDIDATES.push({ ...CANDIDATES[n % 2]!, id: `K5${String(n).padStart(3, '0')}`, title: `Collected fact ${n} about the ads billing pipeline`, created_at: iso(240 + n * 30) })
 if (EMPTY) CANDIDATES.length = 0
 
+/** 7일 넘게 기다린 후보 — 오래된 것부터. Check 칸의 「모두 보관」 */
+const STALE: KnowledgeCandidate[] = MANY
+  ? [1, 2, 3].map((n) => ({ ...CANDIDATES[n % 2]!, id: `K4${String(n).padStart(3, '0')}`, title: `Fact ${n} still unconfirmed after a week`, created_at: iso(60 * 24 * (11 - n)) }))
+  : []
+
 const CONFLICTS: KnowledgeConflict[] = [
   {
     id: 'C6001',
@@ -539,11 +544,13 @@ const handlers = {
 
   'knowledge.judge_duplicate': ({ title }) => judgeDuplicate(title),
 
-  'knowledge.pending': () => ({ candidates: CANDIDATES, conflicts: CONFLICTS }),
+  'knowledge.pending': () => ({ candidates: CANDIDATES, conflicts: CONFLICTS, stale: { count: STALE.length, candidates: STALE } }),
 
   'knowledge.review': ({ id }) => {
-    const i = CANDIDATES.findIndex((c) => c.id === id)
-    if (i >= 0) CANDIDATES.splice(i, 1)
+    for (const list of [CANDIDATES, STALE]) {
+      const i = list.findIndex((c) => c.id === id)
+      if (i >= 0) list.splice(i, 1)
+    }
     changed('knowledge')
     return { ok: true }
   },
@@ -553,6 +560,12 @@ const handlers = {
     if (i >= 0) CONFLICTS.splice(i, 1)
     changed('knowledge')
     return { ok: true }
+  },
+
+  'knowledge.archive_stale': () => {
+    const archived = STALE.splice(0).length
+    changed('knowledge')
+    return { archived }
   },
 } satisfies Handlers
 

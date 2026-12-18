@@ -20,6 +20,14 @@ describe('today', () => {
     expect(toCheck(undefined).entries).toEqual([])
   })
 
+  it('keeps knowledge waiting over a week apart from what My turn counts', () => {
+    const stale = { count: 536, candidates: [candidate('K1'), candidate('K2')] }
+    const c = toCheck({ candidates: [candidate('K3')], conflicts: [], stale })
+    expect([c.candidates, c.entries.length]).toEqual([1, 1])
+    expect(c.stale).toEqual(stale)
+    expect(toCheck({ candidates: [], conflicts: [] }).stale).toEqual({ count: 0, candidates: [] })
+  })
+
   it('drops the finish questions closed in this visit', () => {
     const turn = (subject: string) => ({ subject }) as TurnItem
     expect(openTurns([turn('task:T1:finish'), turn('mail:O1')], ['task:T1:finish']).map((t) => t.subject)).toEqual(['mail:O1'])

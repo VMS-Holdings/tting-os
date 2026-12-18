@@ -94,7 +94,12 @@ const SCOPES: [(&str, &[&str]); 15] = [
     ),
     (
         "memory:write",
-        &["knowledge.review", "knowledge.resolve", "knowledge.refresh"],
+        &[
+            "knowledge.review",
+            "knowledge.resolve",
+            "knowledge.refresh",
+            "knowledge.archive_stale",
+        ],
     ),
     (
         "people:read",

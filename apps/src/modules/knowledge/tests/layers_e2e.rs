@@ -357,4 +357,50 @@ async fn rollup_communities_mirror_feedback() {
     )
     .await;
     assert_eq!(st.as_deref(), Some("deprecated"));
+
+    // 6) 7일 넘게 기다린 후보: Check 칸의 stale 로 따로 오고, 「모두 보관」은 GC 처럼 auto 로 보관한다
+    let old = tting_os_knowledge::remember(
+        &ctx,
+        &RememberArgs {
+            text: "사내 위키 백업은 매주 일요일 새벽에 돈다".into(),
+            kind: Some("fact".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let eight_days_ago = (Utc::now() - Duration::days(8)).timestamp_millis();
+    app_exec(
+        &ctx,
+        &format!(
+            "UPDATE knowledge_candidates SET created_at = {eight_days_ago} WHERE id = '{}'",
+            old.id
+        ),
+    )
+    .await;
+    let ids = |v: &Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let p = memory::pending(&app).await.unwrap();
+    assert!(!ids(&p["candidates"]).contains(&old.id));
+    assert!(ids(&p["stale"]["candidates"]).contains(&old.id));
+    let stale = memory::stale_candidates(&app).await.unwrap();
+    assert!(stale >= 1);
+    assert_eq!(p["stale"]["count"], json!(stale));
+    let archived = tting_os_knowledge::archive_stale(&ctx).await.unwrap();
+    assert_eq!(archived["archived"], json!(stale));
+    assert_eq!(memory::stale_candidates(&app).await.unwrap(), 0);
+    let st = app_text(
+        &ctx,
+        &format!(
+            "SELECT status || ' ' || decided_by FROM knowledge_candidates WHERE id = '{}'",
+            old.id
+        ),
+    )
+    .await;
+    assert_eq!(st.as_deref(), Some("deprecated auto"));
 }

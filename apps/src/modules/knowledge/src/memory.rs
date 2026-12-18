@@ -34,6 +34,8 @@ const STAGE2_SIMILARITY: f64 = 0.45;
 const STAGE3_CONFIDENCE: f64 = 0.7;
 const STAGE2_MAX: usize = 3;
 const STALE_REVIEW_DAYS: i64 = 7;
+/// 검토를 `STALE_REVIEW_DAYS` 넘게 기다린 후보 (`?1` = 그 경계 시각). 진단 · Check 칸 · 한꺼번에 보관이 같은 것을 센다.
+const STALE_WHERE: &str = "status = 'candidate' AND created_at < ?1";
 const PENDING_MAX: i64 = 100;
 /// SQL 안의 지금 시각 (UTC 밀리초).
 const NOW_MS: &str = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
@@ -1235,15 +1237,29 @@ pub async fn resolve(
     Ok(json!({"id": id, "resolution": resolution, "verdict": verdict}))
 }
 
-/// Today 의 Check 칸: 후보 + 사람 판정이 필요한 충돌.
+/// Today 의 Check 칸: 후보 + 사람 판정이 필요한 충돌. 7일 넘게 기다린 후보는 `stale` 에 오래된 것부터 따로 둔다
+/// (최신 순 목록에 밀려 보이지 않는 채 쌓이지 않게).
 pub async fn pending(app: &Store) -> AppResult<Value> {
-    app.read(|c| {
+    let before = stale_before();
+    app.read(move |c| {
         let cands = candidates_where(
             c,
             &format!("status IN ('candidate', 'disputed') AND (expires_at IS NULL OR expires_at > {NOW_MS})
-               ORDER BY created_at DESC LIMIT {PENDING_MAX}"),
-            [],
+               AND NOT ({STALE_WHERE}) ORDER BY created_at DESC LIMIT {PENDING_MAX}"),
+            [before],
         )?;
+        let stale = candidates_where(
+            c,
+            &format!("{STALE_WHERE} ORDER BY created_at LIMIT {PENDING_MAX}"),
+            [before],
+        )?;
+        let stale_count: i64 = c
+            .query_row(
+                &format!("SELECT count(*) FROM knowledge_candidates WHERE {STALE_WHERE}"),
+                [before],
+                |r| r.get(0),
+            )
+            .map_err(db_err)?;
         let mut st = c
             .prepare_cached(&format!(
                 "SELECT id, a, b, verdict, stage, reason, confidence, created_at FROM knowledge_checks
@@ -1261,19 +1277,42 @@ pub async fn pending(app: &Store) -> AppResult<Value> {
             .map_err(db_err)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(db_err)?;
-        Ok(json!({"candidates": cands, "conflicts": conflicts}))
+        Ok(json!({
+            "candidates": cands,
+            "conflicts": conflicts,
+            "stale": {"count": stale_count, "candidates": stale},
+        }))
     })
     .await
 }
 
+fn stale_before() -> Ms {
+    Ms(Utc::now() - Dur::days(STALE_REVIEW_DAYS))
+}
+
 /// 7일 넘게 검토를 기다리는 후보 수 (진단).
 pub async fn stale_candidates(app: &Store) -> AppResult<i64> {
-    let before = Ms(Utc::now() - Dur::days(STALE_REVIEW_DAYS));
+    let before = stale_before();
     app.read(move |c| {
         c.query_row(
-            "SELECT count(*) FROM knowledge_candidates WHERE status = 'candidate' AND created_at < ?1",
+            &format!("SELECT count(*) FROM knowledge_candidates WHERE {STALE_WHERE}"),
             [before],
             |r| r.get(0),
+        )
+        .map_err(db_err)
+    })
+    .await
+}
+
+/// 7일 넘게 검토를 기다린 후보를 한꺼번에 보관(deprecated)한다 — Check 칸의 「모두 보관」.
+/// 만료 GC 와 같은 `auto` 로 남겨 사람 판정 피드백(`feedback.rs`)에 들지 않는다.
+pub async fn archive_stale(app: &Store) -> AppResult<usize> {
+    let before = stale_before();
+    app.write(move |tx| {
+        tx.execute(
+            &format!("UPDATE knowledge_candidates SET status = 'deprecated', decided_at = {NOW_MS}, decided_by = 'auto'
+               WHERE {STALE_WHERE}"),
+            [before],
         )
         .map_err(db_err)
     })
