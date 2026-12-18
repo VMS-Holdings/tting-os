@@ -52,6 +52,7 @@ pub async fn mine(store: &Store, account: &str, known: &[Known]) -> AppResult<Ve
             judge: true,
             from,
             thread: m.meta_str("thread_key").map(str::to_string),
+            created_at: m.created_at,
             updated_at: comments
                 .iter()
                 .map(|c| c.at)

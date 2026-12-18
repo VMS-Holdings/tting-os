@@ -94,6 +94,7 @@ fn threads(r: &Reader<'_>, file: &str, all: &[Value], me: &Me) -> Vec<Work> {
             source_status: if resolved { "resolved" } else { "open" }.into(),
             judge: true,
             from: ptr_str(call, "/user/handle").map(str::to_string),
+            created_at: at(call),
             updated_at: thread.iter().filter_map(at).max(),
             id: key,
             ..Default::default()

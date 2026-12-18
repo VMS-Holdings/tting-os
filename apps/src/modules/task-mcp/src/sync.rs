@@ -279,6 +279,7 @@ fn create(tx: &Transaction<'_>, p: &Place, w: &Work, now: DateTime<Utc>) -> AppR
             priority_level: w.priority.clone(),
             due: w.due,
             meta: Some(meta),
+            created_at: w.created_at,
             ..Default::default()
         },
     )?;
@@ -630,5 +631,75 @@ pub(crate) mod tests {
         let item = item.unwrap();
         assert_eq!(item.workspace, "work");
         assert_eq!(item.project.as_deref(), Some("app"));
+    }
+
+    /// 원본에서 만든 시각이 할 일의 만든 시각이다. 다시 가져와도 그대로고, 오래전 이슈가 최근 기록에 오늘 만든 것으로 뜨지 않는다.
+    #[tokio::test]
+    async fn created_when_the_source_made_it() {
+        let t = TestCtx::sqlite("{}").await;
+        let db = t.ctx.app_sqlite().unwrap();
+        let start = Utc::now();
+        let made = |id: &str, days_ago: Option<i64>| Work {
+            id: id.into(),
+            created_at: days_ago.map(|d| start - chrono::Duration::days(d)),
+            ..issue("todo")
+        };
+        let found = vec![
+            made("OLD", Some(40)),
+            made("RECENT", Some(2)),
+            made("UNKNOWN", None),
+            made("AHEAD", Some(-1)),
+        ];
+        assert_eq!(round(db, place, found.clone()).await.created, 4);
+        async fn item(db: &Store, id: &'static str) -> Item {
+            let found = db.read(move |c| task(c, "linear", id)).await.unwrap();
+            found.unwrap()
+        }
+        let ms = |t: Option<DateTime<Utc>>| t.unwrap().timestamp_millis();
+        let old = item(db, "OLD").await;
+        assert_eq!(ms(old.created_at), ms(found[0].created_at));
+        assert!(old.updated_at >= Some(start), "가져온 때는 따로 남는다");
+        assert_eq!(
+            ms(item(db, "RECENT").await.created_at),
+            ms(found[1].created_at)
+        );
+        for id in ["UNKNOWN", "AHEAD"] {
+            let at = item(db, id).await.created_at;
+            assert!(
+                ms(at) >= start.timestamp_millis() && at <= Some(Utc::now()),
+                "{id}: 원본이 시각을 주지 않거나 앞날이면 가져온 때"
+            );
+        }
+
+        let mut again = found.clone();
+        again[0].title = "원본에서 바꾼 제목".into();
+        assert_eq!(round(db, place, again).await.changed, 1);
+        let followed = item(db, "OLD").await;
+        assert_eq!(followed.title.as_deref(), Some("원본에서 바꾼 제목"));
+        assert_eq!(followed.created_at, old.created_at);
+
+        let today = tting_os_base::time::kst_date(Utc::now());
+        let week = tting_os_app::notes::timeline(db, today - chrono::Days::new(6), today, None)
+            .await
+            .unwrap();
+        let mut created: Vec<(String, i64)> = Vec::new();
+        for e in week["days"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|d| d["entries"].as_array().unwrap())
+        {
+            assert_eq!(e["kind"], "created");
+            let at: DateTime<Utc> = e["at"].as_str().unwrap().parse().unwrap();
+            created.push((e["ref"].as_str().unwrap().into(), at.timestamp_millis()));
+        }
+        created.sort();
+        let mut want = Vec::new();
+        for id in ["RECENT", "UNKNOWN", "AHEAD"] {
+            let i = item(db, id).await;
+            want.push((i.r#ref(), ms(i.created_at)));
+        }
+        want.sort();
+        assert_eq!(created, want, "40일 전에 만든 이슈는 최근 7일 기록에 없다");
     }
 }
