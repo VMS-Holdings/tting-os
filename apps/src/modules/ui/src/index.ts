@@ -2,6 +2,7 @@
 export { cn } from './lib/cn'
 export * from './lib/tokens'
 export * from './lib/contrast'
+export * from './lib/highlight'
 export * from './plugin-css'
 
 export * from './components/button'
@@ -27,3 +28,4 @@ export * from './components/stream-log'
 export * from './components/tour'
 export * from './components/usage'
 export * from './components/rich-input'
+export * from './components/preview'

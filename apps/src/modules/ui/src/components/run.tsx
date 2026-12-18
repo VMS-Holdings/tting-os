@@ -172,33 +172,62 @@ export function CommandOutput({ command, output, exitCode }: { command: string; 
 export function CommentItem({
   n,
   target,
+  file,
   body,
   state,
   stateLabel,
+  note,
+  noteBy,
+  flag,
+  actions,
   onClick,
   selected,
 }: {
   n: number
   /** 앵커 이름 또는 인용 */
   target?: React.ReactNode
+  /** 할 일 전체를 볼 때 결과물 이름 */
+  file?: React.ReactNode
   body: React.ReactNode
-  state: 'draft' | 'sent' | 'addressed'
+  state: 'draft' | 'sent' | 'addressed' | 'declined'
   stateLabel: React.ReactNode
+  /** AI 의 답 한 줄 */
+  note?: React.ReactNode
+  noteBy?: React.ReactNode
+  /** 위치 옆 작은 표시 (원문 바뀜) */
+  flag?: React.ReactNode
+  /** 고치기 · 지우기 */
+  actions?: React.ReactNode
   onClick?: () => void
   selected?: boolean
 }) {
-  const tone: Tone = state === 'addressed' ? 'ok' : state === 'sent' ? 'ink' : 'accent'
+  const tone: Tone = state === 'addressed' ? 'ok' : state === 'declined' ? 'warn' : state === 'sent' ? 'ink' : 'accent'
   return (
     <div
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
+      onKeyDown={onClick ? (e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && onClick() : undefined}
+      data-comment={n}
       className={cn('flex cursor-default gap-2.5 rounded-md px-2.5 py-2 focus-visible:-outline-offset-2', onClick && 'hover:bg-hover', selected && 'bg-selected')}
     >
       <span className="mt-0.5 font-mono text-meta font-semibold text-ink">c{n}</span>
       <div className="min-w-0 flex-1">
-        {target ? <div className="truncate font-mono text-meta text-ink2">{target}</div> : null}
+        {file ? <div className="truncate text-min text-ink2">{file}</div> : null}
+        {target || flag ? (
+          <div className="flex min-w-0 items-center gap-1.5">
+            {target ? <span className="min-w-0 truncate font-mono text-meta text-ink2">{target}</span> : null}
+            {flag ? <span className="shrink-0 rounded-sm bg-muted px-1 text-min text-ink2">{flag}</span> : null}
+          </div>
+        ) : null}
         <div className="text-sub text-ink">{body}</div>
+        {note ? (
+          <div className="mt-1.5 rounded-md bg-tertiary px-2 py-1.5 text-meta text-ink">
+            {noteBy ? <div className="text-min font-semibold text-ink2">{noteBy}</div> : null}
+            {note}
+          </div>
+        ) : null}
+        {actions ? <div className="mt-1 flex gap-2.5 text-min text-ink2">{actions}</div> : null}
       </div>
       <span className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 text-meta text-ink2">
         <Dot tone={tone} />

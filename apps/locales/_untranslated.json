@@ -79,6 +79,8 @@
     "server.provider.figma",
     "server.provider.trello",
     "settings.task_mcp.title",
-    "skillhub.usage_at_day"
+    "skillhub.usage_at_day",
+    "chat.output_kind_html",
+    "chat.output_kind_pdf"
   ]
 }

@@ -80,10 +80,11 @@ export function SplitPanel({ className, ...p }: PanelProps) {
 }
 
 /** 칸 사이 손잡이. 방향은 묶음을 따른다. 선은 1px 이고, 잡는 곳은 `Split` 의 `resizeTargetMinimumSize` 만큼 넓다. 올리면 굵게 보인다 */
-export function ResizeHandle({ className, label }: { className?: string; label: string }) {
+export function ResizeHandle({ className, label, hidden }: { className?: string; label: string; hidden?: boolean }) {
   return (
     <PanelSeparator
       aria-label={label}
+      hidden={hidden}
       className={cn(
         'group relative z-10 shrink-0 bg-line outline-none transition-colors',
         'aria-[orientation=vertical]:w-px aria-[orientation=horizontal]:h-px',

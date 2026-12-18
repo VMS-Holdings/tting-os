@@ -105,6 +105,50 @@ mod tests {
     }
 
     #[test]
+    fn old_design_comments_move_onto_the_run_preview() {
+        let dir = tempfile::tempdir().unwrap();
+        let all = list(DbFile::App);
+        let at = all
+            .iter()
+            .position(|m| m.name.starts_with("0017_"))
+            .unwrap();
+        let mut c = conn();
+        apply(&mut c, DbFile::App, &all[..at], dir.path()).unwrap();
+        c.execute_batch(
+            "INSERT INTO items (id, kind, source, source_id, workspace) VALUES ('T1', 'task', 'app', 'T1', 'w');
+             INSERT INTO runs (id, task_id, state, preview, started_at, updated_at) VALUES ('R1', 'T1', 'waiting', '/x/p.html', 1, 2);
+             INSERT INTO runs (id, task_id, state, started_at, updated_at) VALUES ('R2', 'T1', 'done', 1, 2);
+             INSERT INTO preview_comments (id, task_id, n, run_id, anchor, body, sent_at, sent_to, created_at)
+               VALUES ('C1', 'T1', 1, 'R1', 'card', 'bigger', 5, 'run:R1', 3);",
+        )
+        .unwrap();
+        apply(&mut c, DbFile::App, all, dir.path()).unwrap();
+        let (pid, path, kind, origin): (String, String, String, String) = c
+            .query_row(
+                "SELECT id, path, kind, origin FROM previews WHERE run_id = 'R1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            (path.as_str(), kind.as_str(), origin.as_str()),
+            ("/x/p.html", "html", "handed")
+        );
+        let (cp, anchor, sent): (String, String, i64) = c
+            .query_row(
+                "SELECT preview_id, anchor, sent_at FROM preview_comments WHERE id = 'C1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!((cp, anchor.as_str(), sent), (pid, "card", 5));
+        let n: i64 = c
+            .query_row("SELECT count(*) FROM previews", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 1);
+    }
+
+    #[test]
     fn failed_migration_leaves_file_untouched() {
         let dir = tempfile::tempdir().unwrap();
         let good = Migration {

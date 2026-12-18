@@ -87,10 +87,12 @@ struct ModelArgs {
     model: String,
 }
 #[derive(Deserialize)]
-struct CommentArgs {
-    run: String,
-    anchor: Option<String>,
-    quote: Option<String>,
+struct TaskArgs {
+    task: String,
+}
+#[derive(Deserialize)]
+struct EditArgs {
+    id: String,
     body: String,
 }
 #[derive(Deserialize)]
@@ -202,14 +204,34 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             .await?
             .to_json())
     });
-    r.handle(&ctx, "preview.comments", |c, a: RunArgs| async move {
-        Ok(json!({"items": preview::comments(&c, &a.run).await?}))
+    r.handle(&ctx, "preview.list", |c, a: TaskArgs| async move {
+        preview::list(&c, &a.task).await
     });
-    r.handle(&ctx, "preview.add", |c, a: CommentArgs| async move {
-        preview::add(&c, &a.run, a.anchor.as_deref(), a.quote.as_deref(), &a.body).await
+    r.handle(&ctx, "preview.get", |c, a: IdArgs| async move {
+        preview::content(&c, &a.id).await
     });
-    r.handle(&ctx, "preview.send", |c, a: RunArgs| async move {
-        preview::send(&c, &a.run).await
+    r.handle(&ctx, "preview.file", |c, a: IdArgs| async move {
+        preview::file(&c, &a.id).await
+    });
+    r.handle(&ctx, "preview.path", |c, a: IdArgs| async move {
+        preview::path(&c, &a.id).await
+    });
+    r.handle(
+        &ctx,
+        "preview.comments",
+        |c, a: preview::CommentsArgs| async move { preview::comments(&c, &a).await },
+    );
+    r.handle(&ctx, "preview.add", |c, a: preview::AddArgs| async move {
+        preview::add(&c, a).await
+    });
+    r.handle(&ctx, "preview.edit", |c, a: EditArgs| async move {
+        preview::edit(&c, &a.id, &a.body).await
+    });
+    r.handle(&ctx, "preview.remove", |c, a: IdArgs| async move {
+        preview::remove(&c, &a.id).await
+    });
+    r.handle(&ctx, "preview.send", |c, a: preview::SendArgs| async move {
+        preview::send(&c, a).await
     });
     r.handle(&ctx, "preview.html", |c, a: RunArgs| async move {
         preview::html(&c, &a.run).await

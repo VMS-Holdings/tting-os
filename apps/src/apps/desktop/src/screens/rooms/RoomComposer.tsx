@@ -5,7 +5,8 @@ import { useT } from '../../i18n'
 import { useDraft } from '../../parts/draft'
 import { addFiles, AttachButton, DraftFiles, takeFiles, uploadFiles, useDraftFiles } from '../../parts/files'
 import { modelOptions, pickerLabels, withCurrent } from '../../parts/models'
-import { useLatest } from '../../shell/data'
+import { CommentChip, useCommentChip } from '../../parts/preview/cards'
+import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
 import { modelReady } from '../../shell/new-task'
 import type { SessionView } from './useSession'
@@ -25,6 +26,7 @@ export function RoomComposer({
   send,
   stop,
   active,
+  comments,
   'data-testid': testid,
 }: {
   /** 보내지 않은 글 · 첨부를 남겨 둘 자리 */
@@ -36,6 +38,8 @@ export function RoomComposer({
   send: (text: string, files: string[]) => Promise<unknown>
   stop?: () => void
   active: boolean
+  /** 이 할 일의 보내기 전 결과물 코멘트를 칩으로 붙여 이곳에 보낸다 */
+  comments?: { task: string; to: 'chat' | `run:${string}` }
   'data-testid'?: string
 }) {
   const t = useT()
@@ -47,10 +51,12 @@ export function RoomComposer({
   const agents = useLatest('agents.overview', {}, { active, scopes: ['agents', 'settings'] })
   const value = model.value ?? agents.data?.system_models.conversation ?? null
   const ready = modelReady(agents.data?.providers, value)
+  const chip = useCommentChip(comments?.task, active)
 
   const submit = async () => {
     const q = text.trim()
-    if (sent !== null || (!q && !files.length)) return
+    const picked = chip.picked
+    if (sent !== null || (!q && !files.length && !picked.length)) return
     let ids: string[] = []
     if (files.length) {
       setSent(0)
@@ -62,9 +68,15 @@ export function RoomComposer({
     setText('')
     const held = takeFiles(draft)
     view.setBusy(true)
-    const r = await send(q, ids)
+    const r =
+      picked.length && comments
+        ? await act('preview.send', { task: comments.task, to: comments.to, ids: picked.map((c) => c.id), text: q, ...(ids.length ? { files: ids } : {}) })
+        : await send(q, ids)
     if (r === undefined) (view.setBusy(false), setText(q), held.back())
-    else held.sent()
+    else {
+      held.sent()
+      if (picked.length) chip.clear()
+    }
     view.reload()
   }
 
@@ -85,10 +97,12 @@ export function RoomComposer({
         labels={{ send: t('chat.send'), stop: t('chat.stop'), drop: t('shell.float_drop') }}
         attach={<AttachButton disabled={sent !== null} onPick={pick} />}
         files={files.length ? <DraftFiles draft={draft} files={files} disabled={sent !== null} /> : undefined}
-        filled={!!files.length}
+        filled={!!files.length || !!chip.picked.length}
         onFiles={(got, from) => void addFiles(draft, got, from).then(() => input.current?.focus())}
         top={
-          agents.data && !ready ? (
+          chip.unsent.length && comments ? (
+            <CommentChip chip={chip} />
+          ) : agents.data && !ready ? (
             <div data-testid="room-no-model" className="flex min-h-7 items-center gap-2 px-1.5 text-meta text-ink2">
               <span className="min-w-0 flex-1 truncate">{t('shell.float_room_no_model')}</span>
               <Button size="sm" variant="ghost" className="shrink-0" onClick={() => go({ screen: 'settings', tab: 'models' })}>

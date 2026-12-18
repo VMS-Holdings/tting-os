@@ -21,6 +21,7 @@ export const COLOR_TOKENS = [
   { name: 'task-done', use: '끝난 할 일 · Run' },
   { name: 'folder', use: 'Explorer 폴더 그림 뒤판' },
   { name: 'folder-front', use: 'Explorer 폴더 그림 앞판' },
+  { name: 'paper', use: 'PDF 쪽 바탕 (두 테마 모두 흰 종이)' },
   { name: 'up', use: '시세 상승 (국내 관례 빨강)', text: true },
   { name: 'down', use: '시세 하락 (국내 관례 파랑)', text: true },
 ] as const

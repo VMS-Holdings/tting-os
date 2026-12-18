@@ -1,4 +1,4 @@
-// 펼친 Run 작업대: Run 고르기 · 다시 시작 · 미리 보기 · 받아들이기 · 기록 · 질문 (Run 이 바뀌면 새로 그린다). 후속 지시 · 모델 바꾸기는 칸 아래 입력에서 한다
+// 펼친 Run 작업대: Run 고르기 · 다시 시작 · 결과물 · 받아들이기 · 기록 · 질문 (Run 이 바뀌면 새로 그린다). 후속 지시 · 모델 바꾸기 · 코멘트 보내기는 칸 아래 입력에서 한다
 import {
   AlertDialog,
   Banner,
@@ -16,12 +16,14 @@ import {
   Tabs,
   toast,
 } from '@tting-os/ui'
-import { ArrowLeft, Check, Eye, MessageSquareText, RotateCcw, RotateCw, Square } from 'lucide-react'
+import { ArrowLeft, Check, FileStack, MessageSquareText, RotateCcw, RotateCw, Square } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
-import type { Run } from '../../api-types'
+import type { Preview, Run } from '../../api-types'
 import { ago, useT } from '../../i18n'
 import { modelLabel } from '../../parts/models'
+import { OutputCard } from '../../parts/preview/cards'
+import { kindIcon, OutputView } from '../../parts/preview/OutputView'
 import { roleLabel, useRoles } from '../../parts/roles'
 import { LiveBadge } from '../../parts/task'
 import { WorkPlaceLine } from '../../parts/work-place'
@@ -29,17 +31,33 @@ import { useDraft } from '../../parts/draft'
 import { act } from '../../shell/data'
 import { go, taskRoute } from '../../shell/nav'
 import { ChatPane } from './ChatPane'
-import { PreviewPane } from './PreviewPane'
 import { canRestart, canRestartSession, runLetters, runLive, runStateLabel, runTone, waitingKind } from './runs'
 import { RoomComposer } from './RoomComposer'
 import { useSession } from './useSession'
 
-export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: string; runs: Run[]; run: Run; active: boolean; reload: () => void }) {
+export function RunBench({
+  taskRef,
+  runs,
+  run,
+  outputs,
+  active,
+  reload,
+}: {
+  taskRef: string
+  runs: Run[]
+  run: Run
+  outputs: Preview[]
+  active: boolean
+  reload: () => void
+}) {
   const t = useT()
   const letters = React.useMemo(() => runLetters(runs), [runs])
   const view = useSession(run.session_id, active)
   const roles = useRoles(active && !!run.role)
-  const [mode, setMode] = React.useState<'chat' | 'preview'>(run.preview && run.waiting_for ? 'preview' : 'chat')
+  const mine = React.useMemo(() => outputs.filter((p) => p.run_id === run.id), [outputs, run.id])
+  const [picked, setMode] = React.useState<'chat' | 'preview' | null>(null)
+  const mode = picked ?? (mine.length && run.waiting_for ? 'preview' : 'chat')
+  const [file, setFile] = React.useState<string | null>(null)
   const [discard, setDiscard] = React.useState(false)
   const unseen = !run.seen_at
   React.useEffect(() => {
@@ -54,7 +72,7 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
     }
   }
   const state = runStateLabel(run.state)
-  const previewing = mode === 'preview' && !!run.preview
+  const previewing = mode === 'preview' && mine.length > 0
   const reply = async (text: string, files: string[]) => {
     const r = await act('runs.reply', { run: run.id, text, ...(files.length ? { files } : {}) })
     if (r) setMode('chat')
@@ -91,14 +109,14 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
           </>
         }
         actions={
-          run.preview ? (
+          mine.length ? (
             <Segmented
-              aria-label={t('chat.preview')}
+              aria-label={t('chat.outputs')}
               value={mode}
               onChange={setMode}
               options={[
                 { value: 'chat', label: t('chat.transcript'), icon: <MessageSquareText /> },
-                { value: 'preview', label: t('chat.open_preview'), icon: <Eye /> },
+                { value: 'preview', label: t('chat.outputs_n', { n: mine.length }), icon: <FileStack /> },
               ]}
             />
           ) : undefined
@@ -113,7 +131,7 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
               {state ? <Status tone={runTone(run.state)} pulse={runLive(run.state)} label={state} /> : null}
               <LiveBadge kind={view.approvals.length ? 'approval' : waitingKind(run)} />
             </div>
-            <p className="mt-1 line-clamp-2 text-sub text-ink2">{run.note}</p>
+            {previewing ? null : <p className="mt-1 line-clamp-2 text-sub text-ink2">{run.note}</p>}
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
             {runLive(run.state) ? (
@@ -147,24 +165,27 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
             ) : null}
           </div>
         </div>
-        <KeyValue
-          className="text-meta"
-          rows={[
-            { k: t('common.model'), v: modelLabel(run.model) || '—' },
-            ...(run.role ? [{ k: t('chat.role'), v: roleLabel(run.role, roles) }] : []),
-            { k: t('explorer.place'), v: <WorkPlaceLine task={taskRef} run={run.id} active={active} label={false} /> },
-            ...(run.pr_url
-              ? [{ k: 'PR', v: <Button variant="link" size="sm" onClick={() => void openUrl(run.pr_url!)}>{run.pr_url}</Button> }]
-              : []),
-            { k: t('chat.updated'), v: ago(run.updated_at) },
-          ]}
-        />
+        {/* 결과물을 볼 때는 자리를 결과물에 준다 */}
+        {previewing ? null : (
+          <KeyValue
+            className="text-meta"
+            rows={[
+              { k: t('common.model'), v: modelLabel(run.model) || '—' },
+              ...(run.role ? [{ k: t('chat.role'), v: roleLabel(run.role, roles) }] : []),
+              { k: t('explorer.place'), v: <WorkPlaceLine task={taskRef} run={run.id} active={active} label={false} /> },
+              ...(run.pr_url
+                ? [{ k: 'PR', v: <Button variant="link" size="sm" onClick={() => void openUrl(run.pr_url!)}>{run.pr_url}</Button> }]
+                : []),
+              { k: t('chat.updated'), v: ago(run.updated_at) },
+            ]}
+          />
+        )}
         {run.last_error ? <Banner tone="danger" title={t('chat.run_stopped_title')}>{run.last_error}</Banner> : null}
       </div>
 
       <div className="min-h-0 flex-1">
         {previewing ? (
-          <PreviewPane run={run} active={active} onSent={() => { reload(); view.reload(); setMode('chat') }} />
+          <OutputView task={taskRef} items={mine} value={file} onChange={setFile} runs={runs} active={active} onSent={() => (reload(), view.reload())} />
         ) : (
           <ChatPane
             session={run.session_id}
@@ -172,6 +193,8 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
             live={runLive(run.state)}
             after={run.summary || run.draft_body || run.questions.length ? <RunResult run={run} onReplied={() => { reload(); view.reload() }} /> : undefined}
             docked
+            outputs={mine}
+            renderOutput={(p) => <OutputCard preview={p} icon={kindIcon(p.kind)} onOpen={() => (setFile(p.id), setMode('preview'))} />}
           />
         )}
       </div>
@@ -182,6 +205,7 @@ export function RunBench({ taskRef, runs, run, active, reload }: { taskRef: stri
         active={active}
         placeholder={t('chat.run_placeholder')}
         send={reply}
+        comments={{ task: taskRef, to: `run:${run.id}` }}
         stop={runLive(run.state) ? () => void doAct('runs.stop', t('chat.stopped')) : undefined}
         model={{ value: run.model ?? view.session?.model ?? null, onChange: (m) => void setModel(m) }}
       />

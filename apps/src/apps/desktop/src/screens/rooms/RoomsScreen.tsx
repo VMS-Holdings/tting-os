@@ -18,6 +18,7 @@ import { forgetChat } from '../../shell/views'
 import { ChatPane } from './ChatPane'
 import { RoomHeadActions } from './RoomHead'
 import { TaskBench } from './TaskBench'
+import { useWide } from '../../parts/preview/wide'
 import { byDay, type Room, roomList } from './room-list'
 import { useChatTarget, useSession } from './useSession'
 
@@ -42,6 +43,7 @@ export function ChatsScreen(p: ScreenProps) {
 function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' }) {
   const t = useT()
   const free = kind === 'free'
+  const wide = useWide()
   const rooms = useLatest('chat.rooms', { kind }, { active, scopes: free ? ['chat'] : ['chat', 'tasks'] })
   const runs = useLatest('runs.list', { limit: 200 }, { active, skip: free, scopes: ['tasks'] })
   useServerEvent((e) => {
@@ -66,7 +68,7 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
   )
 
   let main: React.ReactNode
-  if (!free && route.task) main = <TaskBench key={route.task} taskRef={route.task} live={live.get(route.task)} runId={route.run} seq={route.seq} active={active} />
+  if (!free && route.task) main = <TaskBench key={route.task} taskRef={route.task} live={live.get(route.task)} runId={route.run} out={route.out} seq={route.seq} active={active} />
   else if (free && route.session) {
     const s = rooms.data?.items.find((x) => x.id === route.session)
     main = <FreeRoom key={route.session} id={route.session} live={live.get(route.session)} meta={s} models={agents.data?.chat_models} seq={route.seq} active={active} onChanged={rooms.reload} />
@@ -103,6 +105,8 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
     )
 
   const Frame = free ? Screen : TaskScreen
+  // 크게: 칸을 갈아 끼우면 작업대가 다시 만들어져 열린 결과물이 닫힌다 — 감추기만 한다
+  const folded = wide && !free && !!route.task
   return (
     <Frame
       title={t(free ? 'shell.nav_chats' : 'shell.view_chatting')}
@@ -110,10 +114,10 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
       actions={free ? newChatButton('new-chat') : undefined}
     >
       <Split orientation="horizontal" className="flex-1" storageKey={free ? 'chats-list' : 'rooms-list'}>
-        <SplitPanel id="list" defaultSize={LIST_WIDTH} minSize={LIST_MIN} maxSize={LIST_MAX} groupResizeBehavior="preserve-pixel-size">
+        <SplitPanel id="list" hidden={folded} defaultSize={LIST_WIDTH} minSize={LIST_MIN} maxSize={LIST_MAX} groupResizeBehavior="preserve-pixel-size">
           <RoomList free={free} rooms={rooms.data?.items} runs={runs.data?.items} live={live} active={active} error={rooms.error} reload={rooms.reload} route={route} />
         </SplitPanel>
-        <ResizeHandle label={t('chat.resize')} />
+        <ResizeHandle label={t('chat.resize')} hidden={folded} />
         <SplitPanel id="main" minSize={360}>
           {main}
         </SplitPanel>

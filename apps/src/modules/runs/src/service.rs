@@ -739,6 +739,17 @@ impl RunService {
     }
 
     pub async fn reply_with(&self, run_id: &str, text: &str, files: &[String]) -> AppResult<Run> {
+        self.reply_meta(run_id, text, files, json!({})).await
+    }
+
+    /// `reply_with` + 메시지 meta (보낸 코멘트 묶음 등). `run` 은 항상 넣는다.
+    pub async fn reply_meta(
+        &self,
+        run_id: &str,
+        text: &str,
+        files: &[String],
+        mut meta: Value,
+    ) -> AppResult<Run> {
         let pool = self.ctx.app_sqlite()?;
         let run = model::get(pool, run_id).await?;
         let sid = run
@@ -764,9 +775,8 @@ impl RunService {
             }
             model::set_state(pool, &run.id, "working", None).await?
         };
-        self.driver()
-            .send_with(&sid, text, json!({"run": r.id}), files)
-            .await?;
+        meta["run"] = json!(r.id);
+        self.driver().send_with(&sid, text, meta, files).await?;
         self.emit(&r);
         Ok(r)
     }

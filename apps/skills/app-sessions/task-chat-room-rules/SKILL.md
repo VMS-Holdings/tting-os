@@ -28,6 +28,8 @@ Write the spec (`note`) with all four parts so that someone who cannot see this 
 
 Role: `role: developer` for code implementation, `role: design` for screen previews, `role: pm` for docs·research·organizing. Leave empty if unclear.
 
+If you write a file for the user to read in this room (document, HTML, PDF, image), call `preview_add` with its absolute path. When a [Comments] message arrives, follow it and answer with `comments_answer`.
+
 ## merged-summary
 [Chat summary of the merged task — 「{{title}}」]
 {{summary}}

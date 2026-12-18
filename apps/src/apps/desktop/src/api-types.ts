@@ -741,16 +741,90 @@ export interface AgentsToday {
   providers: Record<string, { cost_usd: number; chats: number; runs: number }>
 }
 
+export type PreviewKind = 'doc' | 'html' | 'pdf' | 'image' | 'other'
+
+/** 할 일의 결과물: Run 이나 할 일 대화가 넘기거나(handed) 쓴 것을 찾은(found) 파일 */
+export interface Preview {
+  id: string
+  task: string
+  run_id: string | null
+  session_id: string | null
+  path: string
+  name: string
+  kind: PreviewKind
+  origin: 'handed' | 'found'
+  size: number | null
+  mtime: string | null
+  exists: boolean
+  /** 만든 세션의 메시지 순번 (할 일 대화의 결과물 카드 자리) */
+  seq: number | null
+  created_at: string
+  updated_at: string
+}
+
+export interface PreviewContent {
+  preview: Preview
+  /** 문서 */
+  text?: string
+  /** HTML (스크립트를 걷어 냄) */
+  html?: string
+  /** HTML 의 data-addressed 값 (`c1`) */
+  addressed?: string[]
+}
+
+/** [x, y, w, h] 0~1 비율. 점 · 글은 w = h = 0 */
+export type MarkRect = [number, number, number, number]
+
 export interface PreviewComment {
   id: string
   n: number
-  run_id: string
+  task?: string
+  preview_id?: string | null
+  run_id: string | null
+  /** html: data-anchor 또는 `css:` 경로 · 문서: `L12` · `L12-14` */
   anchor: string | null
   quote: string | null
+  page?: number | null
+  rect?: MarkRect | null
+  mark?: 'pin' | 'rect' | 'text' | null
   body: string
   sent_at: string | null
+  /** `run:<id>` · `chat:<session>` */
+  sent_to?: string | null
+  answer_state?: 'addressed' | 'declined' | null
+  answer?: string | null
+  answered_at?: string | null
   addressed?: boolean
   created_at: string
+}
+
+export type NewPreviewComment = {
+  preview: string
+  anchor?: string
+  quote?: string
+  page?: number
+  rect?: MarkRect
+  mark?: 'pin' | 'rect' | 'text'
+  body: string
+}
+
+/** 코멘트를 모아 보내기. `maker` 는 결과물을 만든 곳으로 나눠서 */
+export interface SendComments {
+  task: string
+  to: 'maker' | 'chat' | `run:${string}`
+  ids?: string[]
+  text?: string
+  files?: string[]
+  /** 그림 · PDF 영역 코멘트에 붙일 그림 (files.put 의 id) */
+  shots?: { comment: string; file: string }[]
+}
+
+/** 보낸 코멘트 묶음 (사용자 메시지 meta.comments) */
+export interface SentComment {
+  n: number
+  file: string
+  target: string
+  body: string
 }
 
 export interface Schedule {

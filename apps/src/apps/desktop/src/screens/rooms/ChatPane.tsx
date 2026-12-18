@@ -2,6 +2,7 @@
 import { cn, EmptyState, ErrorLine, ScrollArea, SkeletonList } from '@tting-os/ui'
 import { MessagesSquare } from 'lucide-react'
 import * as React from 'react'
+import type { Preview } from '../../api-types'
 import { useT } from '../../i18n'
 import { Transcript } from './Transcript'
 import type { SessionView } from './useSession'
@@ -14,6 +15,8 @@ export function ChatPane({
   emptyTitle,
   after,
   docked,
+  outputs,
+  renderOutput,
 }: {
   session: string | null
   view: SessionView
@@ -25,6 +28,9 @@ export function ChatPane({
   after?: React.ReactNode
   /** 입력이 칸 아래에 붙어 있다: 떠 있는 입력만큼 비워 두지 않는다 */
   docked?: boolean
+  /** 이 대화가 만든 결과물: 그 답 아래에 카드로 */
+  outputs?: Preview[]
+  renderOutput?: (p: Preview) => React.ReactNode
 }) {
   const t = useT()
   const vp = React.useRef<HTMLDivElement>(null)
@@ -67,7 +73,7 @@ export function ChatPane({
         {view.loading ? (
           <SkeletonList rows={3} />
         ) : session && (view.messages.length || view.live || view.busy || view.approvals.length) ? (
-          <Transcript session={session} messages={view.messages} live={view.live} busy={view.busy} running={view.busy || view.running || live} approvals={view.approvals} failure={view.failure} highlightSeq={highlightSeq} onAnswered={view.reload} />
+          <Transcript session={session} messages={view.messages} live={view.live} busy={view.busy} running={view.busy || view.running || live} approvals={view.approvals} failure={view.failure} highlightSeq={highlightSeq} onAnswered={view.reload} outputs={outputs} renderOutput={renderOutput} />
         ) : after ? null : (
           <EmptyState compact icon={<MessagesSquare />} title={emptyTitle ?? t('chat.empty_chat')} description={t('chat.empty_chat_hint')} />
         )}

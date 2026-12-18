@@ -12,6 +12,7 @@ use crate::Driver;
 #[derive(Default)]
 pub struct FakeDriver {
     pub sends: Mutex<Vec<(String, String)>>,
+    pub metas: Mutex<Vec<(String, Value)>>,
     pub files: Mutex<Vec<String>>,
     pub restarts: Mutex<Vec<(String, Option<String>)>>,
     pub handoffs: Mutex<Vec<(String, String)>>,
@@ -24,9 +25,13 @@ impl Driver for FakeDriver {
         &self,
         session: &str,
         text: &str,
-        _meta: Value,
+        meta: Value,
         files: &[String],
     ) -> AppResult<()> {
+        self.metas
+            .lock()
+            .expect("metas lock")
+            .push((session.into(), meta));
         self.files
             .lock()
             .expect("files lock")

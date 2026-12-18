@@ -22,7 +22,9 @@ fn registers_run_and_work_tools() {
     assert_eq!(
         names,
         [
+            "comments_answer",
             "list_runs",
+            "preview_add",
             "run_done",
             "run_draft",
             "run_plan",
@@ -98,10 +100,20 @@ fn prompt_skills_render() {
         s.render(
             "delegated-runs/preview-comments-message",
             "message",
-            &slots! {"comments" => "- c1: x"}
+            &slots! {"comments" => "- c1: x", "said" => None::<String>}
         )
         .unwrap()
         .contains("c1")
+    );
+    let chat = s
+        .render(
+            "app-sessions/preview-comments-message",
+            "message",
+            &slots! {"comments" => "/a/b.md\n- c2: y", "said" => "고쳐 줘"},
+        )
+        .unwrap();
+    assert!(
+        chat.starts_with("고쳐 줘") && chat.contains("comments_answer") && chat.contains("- c2: y")
     );
     // 시작 메시지: 빈 슬롯 줄은 빠진다
     let start = s

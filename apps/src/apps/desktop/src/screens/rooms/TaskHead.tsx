@@ -29,7 +29,7 @@ import {
   TabsTrigger,
   cn,
 } from '@tting-os/ui'
-import { ArrowRightLeft, ExternalLink, Info, Mail, NotebookPen, Pencil, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowRightLeft, ExternalLink, FileStack, Info, Mail, NotebookPen, Pencil, RefreshCw, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
 import { type ItemDetail, type LiveKind, TASK_STATUSES, type TaskOrigin, type TaskStatus } from '../../api-types'
@@ -47,7 +47,22 @@ import { WorkPlaceLine } from '../../parts/work-place'
 
 const WATCH_STATES: Record<string, MsgKey> = { wait: 'trigger.state_wait', pause: 'trigger.state_pause', done: 'trigger.state_done' }
 
-export function TaskHead({ detail, live, error, reload, compact }: { detail?: ItemDetail; live?: LiveKind; error: string | null; reload: () => void; compact?: boolean }) {
+export function TaskHead({
+  detail,
+  live,
+  error,
+  reload,
+  compact,
+  outputs,
+}: {
+  detail?: ItemDetail
+  live?: LiveKind
+  error: string | null
+  reload: () => void
+  compact?: boolean
+  /** 이 할 일의 결과물 수와 여는 곳 */
+  outputs?: { n: number; open: () => void }
+}) {
   const t = useT()
   const [editing, setEditing] = React.useState(false)
   const [confirmDelete, setConfirmDelete] = React.useState(false)
@@ -140,6 +155,12 @@ export function TaskHead({ detail, live, error, reload, compact }: { detail?: It
           </Button>
         ) : null}
         <Details detail={detail} />
+        {outputs ? (
+          <Button size="sm" variant="ghost" onClick={outputs.open} data-testid="task-outputs">
+            <FileStack />
+            {t('chat.outputs_n', { n: outputs.n })}
+          </Button>
+        ) : null}
         <FilesButton task={ref} />
         <span className="flex-1" />
         <IconButton label={t('common.delete')} size="sm" onClick={() => setConfirmDelete(true)}>
