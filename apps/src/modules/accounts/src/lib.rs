@@ -24,6 +24,8 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
@@ -525,8 +527,29 @@ pub async fn collect_now(ctx: Arc<Ctx>, source: &'static str) {
     }
 }
 
+/// 로그인을 마친 브라우저에 보이는 페이지. 스크립트 없이 앱의 색 · 모서리 · 글꼴(`ui/src/tokens.css` · `theme.css`)로 그린다.
 /// `login` 은 이 콜백이 가리킨 로그인의 제공자. 어느 로그인인지 모르면 다시 시도할 곳을 안내하지 않는다.
 fn page(ctx: &Ctx, ok: bool, detail: &str, login: Option<&str>) -> Html<String> {
+    const ICON: &[u8] = include_bytes!("../../../apps/desktop/src-tauri/icons/128x128.png");
+    const TAB_ICON: &[u8] = include_bytes!("../../../apps/desktop/src-tauri/icons/32x32.png");
+    const LUCIDE_CHECK: &str = "M20 6 9 17l-5-5";
+    const LUCIDE_X: &str = "M18 6 6 18M6 6l12 12";
+    const CSS: &str = "\
+:root{color-scheme:light dark;--bg:#fafaf8;--panel:#fff;--ink:#2c2a28;--ink2:#625f5d;--line:#e2e0de;--ok:#00c950;--danger:#e7000b;--on:#fff;--shadow:rgb(44 42 40/.14)}\
+@media(prefers-color-scheme:dark){:root{--bg:#151110;--panel:#201e1c;--ink:#eae8e6;--ink2:#a8a5a3;--line:#33302e;--danger:#c44;--on:#151110;--shadow:rgb(0 0 0/.55)}}\
+*{box-sizing:border-box}\
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 24px 12vh;background:var(--bg);color:var(--ink);\
+font:14px/1.5 -apple-system,BlinkMacSystemFont,\"Apple SD Gothic Neo\",\"Pretendard\",sans-serif;word-break:keep-all;overflow-wrap:break-word;-webkit-font-smoothing:antialiased}\
+main{width:100%;max-width:400px;padding:32px 28px 28px;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;\
+box-shadow:0 1px 2px var(--shadow),0 8px 24px var(--shadow)}\
+.app{position:relative;width:56px;height:56px;margin:0 auto 20px}\
+.app img{display:block;width:56px;height:56px;border-radius:14px;box-shadow:0 0 0 1px var(--line)}\
+.mark{position:absolute;right:-6px;bottom:-6px;display:grid;place-items:center;width:24px;height:24px;border:2px solid var(--panel);border-radius:9999px;background:var(--ok);color:var(--on)}\
+.failed .mark{background:var(--danger)}\
+.mark svg{width:12px;height:12px}\
+h1{margin:0 0 6px;font-size:20px;line-height:1.3;font-weight:600}\
+p{margin:0}\
+.hint{margin-top:20px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--ink2)}";
     let no = Vars::new();
     let title = match ok {
         true => "server.oauth.done_title",
@@ -538,20 +561,25 @@ fn page(ctx: &Ctx, ok: bool, detail: &str, login: Option<&str>) -> Html<String> 
         (false, Some(_)) => Some("server.oauth.failed_hint"),
         (false, None) => None,
     };
-    let title = ctx.t(title, &no);
     let hint = hint
-        .map(|k| format!("<p>{}</p>", escape(&ctx.t(k, &no))))
+        .map(|k| format!("<p class=\"hint\">{}</p>", escape(&ctx.t(k, &no))))
         .unwrap_or_default();
+    let (state, mark) = match ok {
+        true => ("ok", LUCIDE_CHECK),
+        false => ("failed", LUCIDE_X),
+    };
     Html(format!(
-        "<!doctype html><html lang=\"{}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>tting-os · {}</title>\
-<style>body{{font:16px -apple-system,system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem;color:#1d1d1f;background:#fff}}\
-@media(prefers-color-scheme:dark){{body{{color:#f5f5f7;background:#1d1d1f}}}}p{{opacity:.8}}</style></head>\
-<body><h1>{}</h1><p>{}</p>{}</body></html>",
-        escape(&ctx.lang()),
-        escape(&title),
-        escape(&title),
-        escape(detail),
-        hint
+        "<!doctype html><html lang=\"{lang}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\">\
+<title>tting-os · {title}</title><link rel=\"icon\" href=\"data:image/png;base64,{tab_icon}\"><style>{CSS}</style></head>\
+<body><main class=\"{state}\"><div class=\"app\"><img src=\"data:image/png;base64,{icon}\" alt=\"\">\
+<span class=\"mark\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"{mark}\"/></svg></span></div>\
+<h1>{title}</h1><p>{detail}</p>{hint}</main></body></html>",
+        lang = escape(&ctx.lang()),
+        title = escape(&ctx.t(title, &no)),
+        tab_icon = STANDARD.encode(TAB_ICON),
+        icon = STANDARD.encode(ICON),
+        detail = escape(detail),
     ))
 }
 

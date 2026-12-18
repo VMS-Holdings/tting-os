@@ -683,6 +683,49 @@ async fn other_authorization_errors_keep_their_reason() {
     }
 }
 
+/// 로그인 뒤 브라우저에 보이는 페이지: 스크립트 · 바깥 주소 없이 그리고, 바깥에서 온 글자는 글자로만 보인다.
+#[tokio::test]
+async fn callback_page_is_self_contained_and_escapes_what_it_shows() {
+    let f = start(Shape {
+        whoami: Some(
+            r#"{"user": {"id": "u1", "email": "ada@acme.test\"><script>alert(1)</script>"}, "workspace": {"id": "w1", "name": "Acme & <b>Co</b>"}}"#,
+        ),
+        ..Default::default()
+    })
+    .await;
+    let l = live().await;
+    let mcp = format!("{}/mcp", f.base());
+
+    let state = l.begin(Target::custom(&mcp).unwrap()).await;
+    let (status, done) = l.hit(&format!("state={state}&code=c")).await;
+    assert_eq!(status, 200);
+    assert!(done.contains("<h1>연결했습니다</h1>"));
+    assert!(
+        done.contains("Acme &amp; &lt;b&gt;Co&lt;/b&gt; · ada@acme.test&quot;&gt;&lt;script&gt;")
+    );
+    assert!(done.contains("<main class=\"ok\">"));
+
+    let state = l.begin(Target::custom(&mcp).unwrap()).await;
+    let (status, failed) = l
+        .hit(&format!(
+            "state={state}&error=nope&error_description=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E"
+        ))
+        .await;
+    assert_eq!(status, 400);
+    assert!(failed.contains("<h1>연결하지 못했습니다</h1>"));
+    assert!(failed.contains("&lt;img src=x onerror=alert(1)&gt;"));
+    assert!(failed.contains("<main class=\"failed\">"));
+
+    for page in [&done, &failed] {
+        for raw in ["<script", "<img src=x", "<b>", "http://", "https://"] {
+            assert!(!page.contains(raw), "{raw}");
+        }
+        assert_eq!(page.matches("<img ").count(), 1, "앱 아이콘 하나");
+        assert!(page.contains("<img src=\"data:image/png;base64,"));
+        assert!(page.contains("@media(prefers-color-scheme:dark)"));
+    }
+}
+
 fn bundle(resource: &str, token_endpoint: &str, expires_at: &str) -> TokenBundle {
     TokenBundle {
         access_token: format!("at{}", random_token()),
