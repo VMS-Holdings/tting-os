@@ -5,7 +5,7 @@ import * as React from 'react'
 import type { AgentAccount, Provider, SystemModelRole } from '../../api-types'
 import { ago, dayTime, useT } from '../../i18n'
 import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
-import { providerName } from '../../parts/providers'
+import { providerName, usageLabel } from '../../parts/providers'
 import { act, useLatest } from '../../shell/data'
 import { SettingsPage, SettingsRow, SettingsSection } from './parts'
 
@@ -98,7 +98,7 @@ function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => voi
               <div className="grid grid-cols-2 gap-x-6 gap-y-2.5">
                 {p.usage.map((u) => {
                   const when = u.resets_at ? dayTime(u.resets_at) : u.resets
-                  return <Progress key={u.label} value={u.percent} label={u.label} detail={`${Math.round(u.percent)}%${when ? ` · ${t('settings.resets_at', { when })}` : ''}`} />
+                  return <Progress key={u.label} value={u.percent} label={usageLabel(u.label)} detail={`${Math.round(u.percent)}%${when ? ` · ${t('settings.resets_at', { when })}` : ''}`} />
                 })}
               </div>
             ) : undefined

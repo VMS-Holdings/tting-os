@@ -388,6 +388,7 @@ pub async fn scrum(
     me: Option<&str>,
     today: NaiveDate,
     workspace: Option<String>,
+    heads: &board::ScrumHeads,
 ) -> AppResult<String> {
     crate::scrum::check_kind(kind)?;
     let items = db
@@ -397,7 +398,7 @@ pub async fn scrum(
         Some(h) => items.into_iter().filter(|i| belongs(i, h, true)).collect(),
         None => items,
     };
-    Ok(board::scrum_text(kind, &mine, today))
+    Ok(board::scrum_text(kind, &mine, today, heads))
 }
 
 #[cfg(test)]

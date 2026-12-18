@@ -247,5 +247,11 @@
   "provider.orange": "Orange",
   "provider.free": "Free",
   "provider.laposte": "La Poste",
-  "provider.gmx_net": "GMX (gmx.net)"
+  "provider.gmx_net": "GMX (gmx.net)",
+  "scrum.yesterday": "Ayer",
+  "scrum.today": "Hoy",
+  "scrum.blockers": "Bloqueos",
+  "scrum.done_today": "Hecho hoy",
+  "scrum.in_progress": "En curso",
+  "scrum.tomorrow": "Mañana"
 }

@@ -250,6 +250,14 @@ async fn rollup_communities_mirror_feedback() {
             .unwrap()
             .contains("TTL 을 줄였다")
     );
+    let day = tting_os_base::time::today_kst();
+    let scrum = vdir.join(format!("episodic/scrum/{day}-morning.md"));
+    assert!(
+        std::fs::read_to_string(scrum)
+            .unwrap()
+            .contains("*Yesterday*"),
+        "vault 에 남는 스크럼 머리말은 화면 언어와 상관없이 영어"
+    );
     assert_eq!(
         tting_os_knowledge::mirror(&ctx).await.unwrap().written,
         0,

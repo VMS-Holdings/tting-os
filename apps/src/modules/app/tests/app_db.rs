@@ -442,6 +442,33 @@ async fn memos_notes_people_search_and_tools() {
     assert_eq!(se.result["sections"]["tasks"][0]["ref"], cr);
 }
 
+/// 화면에 보이는 스크럼 글의 머리말은 화면 언어를 따른다 (오늘 · 다시 만들기 · 사람).
+#[tokio::test]
+async fn scrum_headings_follow_the_screen_language() {
+    let t = TestCtx::sqlite(&format!("language: ko\n{CONFIG}")).await;
+    let c = t.ctx.clone();
+    let today = call(&c, "app.today", json!({})).await;
+    assert_eq!(
+        today["scrum"]["morning"],
+        "*어제 한 일*\n• -\n*오늘 할 일*\n• -\n*막힌 일*\n• -"
+    );
+    assert_eq!(
+        today["scrum"]["evening"],
+        "*오늘 한 일*\n• -\n*진행 중*\n• -\n*내일 할 일*\n• -"
+    );
+    let again = call(&c, "app.scrum", json!({"kind": "evening"})).await;
+    assert_eq!(again["text"], today["scrum"]["evening"]);
+    let people = call(&c, "app.people", json!({})).await;
+    assert_eq!(people["people"][0]["scrum"], today["scrum"]["morning"]);
+
+    let en = TestCtx::sqlite(&format!("language: en\n{CONFIG}")).await;
+    let today = call(&en.ctx, "app.today", json!({})).await;
+    assert_eq!(
+        today["scrum"]["morning"],
+        "*Yesterday*\n• -\n*Today*\n• -\n*Blockers*\n• -"
+    );
+}
+
 #[tokio::test]
 async fn scrum_save_overrides_generated_text() {
     let (t, pool) = db_ctx().await;

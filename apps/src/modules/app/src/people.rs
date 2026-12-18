@@ -21,7 +21,12 @@ const GROUP_MAX_CHARS: usize = 40;
 const MEMORY_TIMEOUT: Duration = Duration::from_secs(3);
 const TASK_LIMIT: i64 = 5000;
 
-pub async fn people(db: &Store, people: &[Person], today: NaiveDate) -> AppResult<Value> {
+pub async fn people(
+    db: &Store,
+    people: &[Person],
+    today: NaiveDate,
+    heads: &board::ScrumHeads,
+) -> AppResult<Value> {
     let (items, saved) = db
         .read(move |c| {
             Ok((
@@ -58,7 +63,7 @@ pub async fn people(db: &Store, people: &[Person], today: NaiveDate) -> AppResul
                 "open": open,
                 "scrum": edited
                     .cloned()
-                    .unwrap_or_else(|| board::scrum_text("morning", &mine, today)),
+                    .unwrap_or_else(|| board::scrum_text("morning", &mine, today, heads)),
                 "scrum_saved": edited.is_some(),
             })
         })

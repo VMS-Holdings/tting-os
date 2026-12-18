@@ -300,15 +300,20 @@ pub(crate) async fn decide_ref(ctx: &Ctx, a: DecideArgs, who: &Who) -> AppResult
     Ok(json!({"item": it.to_json(), "decision": d}))
 }
 
+pub(crate) fn scrum_heads(ctx: &Ctx) -> board::ScrumHeads {
+    board::ScrumHeads::translated(|key| ctx.t(key, &Default::default()))
+}
+
 pub(crate) async fn today(ctx: &Ctx, workspace: Option<String>) -> AppResult<board::Today> {
     let me = ctx.config().me().map(|p| p.handle.clone());
+    let heads = scrum_heads(ctx);
     let pool = ctx.app_sqlite()?;
     let day = today_kst();
     let ws = workspace_or_default(ctx, workspace);
     let (mut t, mut saved) = pool
         .read(move |c| {
             Ok((
-                board::today(c, Some(&ws), day, me.as_deref())?,
+                board::today(c, Some(&ws), day, me.as_deref(), &heads)?,
                 scrum::saved_on(c, day)?,
             ))
         })

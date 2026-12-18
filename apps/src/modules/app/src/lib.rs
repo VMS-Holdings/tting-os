@@ -31,6 +31,7 @@ use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
 use actions::*;
+pub use board::ScrumHeads;
 use tasks::ListFilter;
 
 pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
@@ -152,7 +153,8 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         timeline(&c, a).await
     });
     r.handle(&ctx, "app.people", |c, _: NoArgs| async move {
-        people::people(c.app_sqlite()?, &c.config().people, today_kst()).await
+        let heads = scrum_heads(&c);
+        people::people(c.app_sqlite()?, &c.config().people, today_kst(), &heads).await
     });
     r.handle(
         &ctx,
@@ -172,7 +174,8 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "app.scrum", |c, a: ScrumArgs| async move {
         let me = c.config().me().map(|p| p.handle.clone());
         let ws = Some(workspace_or_default(&c, a.workspace));
-        let text = notes::scrum(c.app_sqlite()?, &a.kind, me.as_deref(), today_kst(), ws).await?;
+        let (db, heads) = (c.app_sqlite()?, scrum_heads(&c));
+        let text = notes::scrum(db, &a.kind, me.as_deref(), today_kst(), ws, &heads).await?;
         Ok(json!({"text": text}))
     });
     r.handle(&ctx, "app.scrum_save", |c, a: ScrumSaveArgs| async move {
