@@ -6,13 +6,14 @@ set -euo pipefail
 
 repo="VMS-Holdings/tting-os"
 dest="/Applications/ttingOS.app"
+stage="/Applications/.ttingOS.app.new"
 old_apps=("/Applications/tting-os.app" "$HOME/Applications/tting-os.app" "$HOME/Applications/ttingOS.app")
 old_login="$HOME/Library/LaunchAgents/tting-os.plist"
 
 [ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || { echo "macOS (Apple Silicon) only" >&2; exit 1; }
 
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp" "$stage"' EXIT
 
 latest="https://github.com/$repo/releases/latest/download/latest.json"
 curl -fsSL "$latest" -o "$tmp/latest.json"
@@ -29,6 +30,11 @@ mkdir "$tmp/x"
 tar -xzf "$tmp/app.tar.gz" -C "$tmp/x"
 new="$(find "$tmp/x" -maxdepth 1 -name '*.app' | head -1)"
 [ -n "$new" ] || { echo "no app in $url" >&2; exit 1; }
+# 번들 안에 파일을 쓰면 앱 관리 권한이 없는 터미널에서 막혀(Operation not permitted) 반쪽 앱이 남는다.
+# 새 앱을 같은 볼륨의 임시 이름으로 통째로 옮겨 둔 뒤에야 옛 앱을 바꾼다.
+xattr -dr com.apple.quarantine "$new" 2>/dev/null || true
+rm -rf "$stage"
+mv "$new" "$stage"
 
 # 돌고 있으면 끈다 (창을 닫아도 트레이에 남아 있다)
 running() { pgrep -f '\.app/Contents/MacOS/tting-os-desktop' >/dev/null; }
@@ -36,15 +42,14 @@ was_running=0
 if running; then
   was_running=1
   osascript -e 'tell application id "ai.tting.os" to quit' >/dev/null 2>&1 || true
-  for _ in $(seq 1 30); do running || break; sleep 1; done
+  for _ in $(seq 1 60); do running || break; sleep 1; done
   running && { echo "ttingOS is still running; quit it and run again" >&2; exit 1; }
 fi
 
 for a in "${old_apps[@]}" "$dest"; do
   [ -e "$a" ] && rm -rf "$a" && echo "removed $a"
 done
-ditto "$new" "$dest"
-xattr -dr com.apple.quarantine "$dest" 2>/dev/null || true
+mv "$stage" "$dest"
 
 # 옛 이름의 로그인 항목. 로그인할 때 열기를 켜 두었으면 앱이 켜질 때 새 이름으로 다시 건다
 if [ -f "$old_login" ]; then
