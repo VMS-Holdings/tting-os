@@ -102,16 +102,31 @@ fn runs_commands_in_the_given_folder_and_reports_the_exit_code() {
 fn a_new_size_reaches_the_shell() {
     let home = tempfile::tempdir().unwrap();
     let (pty, mut s, _wait) = open(home.path());
-    pty.write("stty size\r");
-    s.until("24 80");
+    // 줄 편집 중인 셸은 1×1 로 바뀌었다는 신호를 받으면 앞의 크기로 되돌린다(바쁜 CI 에서 보임)
+    pty.write("set +o emacs; set +o vi\r");
+    s.until("ready> ");
+    size_becomes(&pty, &mut s, "\n24 80\r");
     pty.resize(132, 43).unwrap();
-    pty.write("stty size\r");
-    s.until("43 132");
+    size_becomes(&pty, &mut s, "\n43 132\r");
     // 0 은 프로그램이 나누다 죽는 크기다
     pty.resize(0, 0).unwrap();
-    pty.write("stty size\r");
-    s.until("1 1\r");
+    size_becomes(&pty, &mut s, "\n1 1\r");
     pty.close();
+}
+
+/// `stty size` 가 `want` 를 말할 때까지 묻는다. 바쁜 CI 에서는 바꾼 크기가 바로 다음 명령에 보이지 않기도 했다.
+/// 끝은 계산한 값으로 안다: 입력 메아리에는 없고, 한 칸 너비에서 글자마다 줄이 바뀌는 프롬프트와 달리 그대로 나온다.
+fn size_becomes(pty: &Pty, s: &mut Screen, want: &str) {
+    let mut seen = String::new();
+    for _ in 0..20 {
+        pty.write("stty size; echo \"=$((40 + 2))=\"\r");
+        seen = s.until("=42=");
+        if seen.contains(want) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    panic!("the shell never saw {want:?}: {seen:?}");
 }
 
 #[test]
