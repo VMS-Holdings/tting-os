@@ -1,6 +1,8 @@
 //! 계정 저장: 연결마다 하나인 비밀(키 저장소 `connections/<키>/*`)과 config.yml `connections` · `accounts`.
 //! 연결이 없는 계정(tting 로그인)의 비밀은 `accounts/<계정>/*` 에 둔다.
 
+use std::collections::BTreeMap;
+
 use serde_yaml::{Mapping, Value as Yaml};
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::{AccountConfig, Config, EditOp, Paths};
@@ -240,6 +242,35 @@ pub(crate) fn existing_connection(
         .map(|(k, _)| k.clone())
 }
 
+/// 로그인한 계정을 둘 연결과, 이미 있던 연결인지. 다시 연결하는 연결(`again`) 말고 다른 연결에
+/// 같은 계정이 있으면 두 줄이 되므로 거절한다.
+pub(crate) fn connection_for(
+    cfg: &Config,
+    provider: &str,
+    setup: &str,
+    mcp_url: Option<&str>,
+    identity: &Identity,
+    again: Option<&str>,
+) -> AppResult<(String, bool)> {
+    match (
+        again,
+        existing_connection(cfg, provider, setup, mcp_url, &identity.id),
+    ) {
+        (Some(a), Some(b)) if a != b => {
+            let mut vars = serde_json::Map::new();
+            vars.insert("identity".into(), identity.label.clone().into());
+            vars.insert("name".into(), cfg.connections[&b].name.clone().into());
+            Err(
+                AppError::conflict(format!("{provider}: already connected as {b}"))
+                    .with_key("server.error.account_already_connected", vars),
+            )
+        }
+        (Some(a), _) => Ok((a.to_string(), false)),
+        (None, Some(b)) => Ok((b, true)),
+        (None, None) => Ok((new_connection_key(cfg, provider, identity), false)),
+    }
+}
+
 pub(crate) fn new_connection_key(cfg: &Config, provider: &str, id: &Identity) -> String {
     new_name(provider, id, |c| cfg.connections.contains_key(c))
 }
@@ -317,6 +348,61 @@ pub(crate) fn save_ops(cfg: &Config, key: &str, s: &Save<'_>) -> (Vec<EditOp>, V
         accounts.push(name);
     }
     (ops, accounts)
+}
+
+/// 같은 계정이 든 연결들을 하나로 합치는 편집과 지울 연결. Task MCP 를 켠 쪽을, 없으면 키가 앞선
+/// 쪽을 남기고 지울 쪽 계정에만 있던 설정은 남길 쪽으로 옮긴다.
+pub(crate) fn merge_duplicates(cfg: &Config) -> (Vec<EditOp>, Vec<String>) {
+    let mut groups: BTreeMap<(&str, &str, String, Vec<String>), Vec<&String>> = BTreeMap::new();
+    for (k, c) in &cfg.connections {
+        let Some(id) = identity_of(c.identity.as_ref()).0 else {
+            continue;
+        };
+        let mut urls: Vec<String> = cfg
+            .accounts_of(k)
+            .iter()
+            .filter(|_| c.provider == providers::CUSTOM)
+            .filter_map(|a| extra(&cfg.accounts[*a], "mcp_url"))
+            .collect();
+        urls.sort();
+        let setup = c.setup.as_deref().unwrap_or_default();
+        groups
+            .entry((c.provider.as_str(), setup, id, urls))
+            .or_default()
+            .push(k);
+    }
+    let tasks = |k: &str| {
+        cfg.accounts_of(k)
+            .iter()
+            .any(|a| cfg.accounts[*a].extra.get("task").and_then(Yaml::as_bool) == Some(true))
+    };
+    let (mut ops, mut gone) = (Vec::new(), Vec::new());
+    for keys in groups.into_values().filter(|g| g.len() > 1) {
+        let keep = *keys.iter().find(|k| tasks(k)).unwrap_or(&keys[0]);
+        let mine = cfg.accounts_of(keep);
+        for dup in keys.into_iter().filter(|k| *k != keep) {
+            for a in cfg.accounts_of(dup) {
+                let old = &cfg.accounts[a];
+                let Some(m) = mine.iter().find(|m| cfg.accounts[**m].source == old.source) else {
+                    ops.push(EditOp::set(
+                        &[ACCOUNTS, a.as_str(), "connection"],
+                        keep.as_str(),
+                    ));
+                    continue;
+                };
+                let kept = &cfg.accounts[*m];
+                for (f, v) in &old.extra {
+                    if f != "connection" && !kept.extra.contains_key(f) {
+                        ops.push(EditOp::set(&[ACCOUNTS, m.as_str(), f.as_str()], v.clone()));
+                    }
+                }
+                ops.push(EditOp::delete(&[ACCOUNTS, a.as_str()]));
+            }
+            ops.push(EditOp::delete(&[CONNECTIONS, dup.as_str()]));
+            gone.push(dup.clone());
+        }
+    }
+    (ops, gone)
 }
 
 /// 주소가 정해진 끝점이 카탈로그에 새로 생겼을 때, 있던 연결에 그 계정을 더하는 편집.

@@ -557,7 +557,10 @@
       "settings.notifications.to_tting",
       "settings.notifications.to_tting_hint",
       "settings.notifications.tting_text",
-      "settings.notifications.tting_text_hint"
+      "settings.notifications.tting_text_hint",
+      "server.error.account_already_connected",
+      "server.notice.account_renewed",
+      "settings.connections.login_renewed"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1115,7 +1118,10 @@
       "settings.notifications.to_tting",
       "settings.notifications.to_tting_hint",
       "settings.notifications.tting_text",
-      "settings.notifications.tting_text_hint"
+      "settings.notifications.tting_text_hint",
+      "server.error.account_already_connected",
+      "server.notice.account_renewed",
+      "settings.connections.login_renewed"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -1664,7 +1670,10 @@
       "settings.notifications.to_tting",
       "settings.notifications.to_tting_hint",
       "settings.notifications.tting_text",
-      "settings.notifications.tting_text_hint"
+      "settings.notifications.tting_text_hint",
+      "server.error.account_already_connected",
+      "server.notice.account_renewed",
+      "settings.connections.login_renewed"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -2214,7 +2223,10 @@
       "settings.notifications.to_tting",
       "settings.notifications.to_tting_hint",
       "settings.notifications.tting_text",
-      "settings.notifications.tting_text_hint"
+      "settings.notifications.tting_text_hint",
+      "server.error.account_already_connected",
+      "server.notice.account_renewed",
+      "settings.connections.login_renewed"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -2764,7 +2776,10 @@
       "settings.notifications.to_tting",
       "settings.notifications.to_tting_hint",
       "settings.notifications.tting_text",
-      "settings.notifications.tting_text_hint"
+      "settings.notifications.tting_text_hint",
+      "server.error.account_already_connected",
+      "server.notice.account_renewed",
+      "settings.connections.login_renewed"
     ]
   }
 }

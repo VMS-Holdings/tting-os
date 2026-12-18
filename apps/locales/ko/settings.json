@@ -148,6 +148,7 @@
   "connections.login_hint": "넣은 값으로 한 번 접속해 사람을 확인한 뒤 이 컴퓨터에만 암호화해 둡니다.",
   "connections.login_save": "확인하고 저장",
   "connections.login_saved": "{provider} 연결을 저장했어요: {identity}",
+  "connections.login_renewed": "{provider} 이미 연결된 계정이라 로그인만 새로 했어요: {identity}",
   "connections.username": "아이디",
   "connections.password": "비밀번호",
   "connections.server": "서버 주소",

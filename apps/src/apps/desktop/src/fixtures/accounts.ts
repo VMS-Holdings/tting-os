@@ -207,7 +207,9 @@ export default {
     const browser = s.auth === 'browser' || s.auth === 'gh'
     if (!browser && !secret?.trim()) throw new FixtureError('invalid', 'secret required')
     const identity = username?.trim() || 'alex@acme.test'
-    if (key) Object.assign(find(key), { status: 'connected' })
+    const same = browser ? undefined : STATE.connections.find((c) => c.provider === id && c.setup === s.id && c.identity === identity)
+    if (key && same && same.key !== key) throw new FixtureError('conflict', `${identity} is already connected as ${same.name}`)
+    if (key || same) Object.assign(find(key ?? same!.key), { status: 'connected' })
     else {
       const c = connection(id, s.auth, name ? freeName(name) : unused(tKey(s.name_key)), identity, { username: username ?? null, note: note || null })
       c.key = `${c.key}_${STATE.connections.length}`
@@ -221,7 +223,7 @@ export default {
     }
     changed()
     if (browser) return { kind: 'browser', url: 'https://example.com/authorize', method: 'cimd' }
-    return { kind: 'saved', connection: key ?? STATE.connections.at(-1)!.key, accounts: [], identity }
+    return { kind: 'saved', connection: key ?? same?.key ?? STATE.connections.at(-1)!.key, accounts: [], identity, renewed: !key && !!same }
   },
   'accounts.add_custom_mcp': ({ url, name, note }) => {
     if (!/^https:\/\//.test(url)) throw new FixtureError('invalid', `invalid MCP url: ${url}`)

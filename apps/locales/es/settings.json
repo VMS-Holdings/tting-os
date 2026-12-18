@@ -148,6 +148,7 @@
   "connections.login_hint": "Iniciamos sesión una vez con estos datos para comprobar quién eres y luego solo se guardan cifrados en este ordenador.",
   "connections.login_save": "Comprobar y guardar",
   "connections.login_saved": "{provider} guardado: {identity}",
+  "connections.login_renewed": "{provider} ya estaba conectado; solo se renovó el inicio de sesión: {identity}",
   "connections.username": "Usuario",
   "connections.password": "Contraseña",
   "connections.server": "Dirección del servidor",

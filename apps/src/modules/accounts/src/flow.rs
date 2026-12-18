@@ -182,6 +182,7 @@ pub enum Outcome {
         connection: String,
         accounts: Vec<String>,
         identity: String,
+        renewed: bool,
     },
 }
 
@@ -224,6 +225,8 @@ pub struct Connected {
     pub name_key: &'static str,
     pub sources: Vec<&'static str>,
     pub identity: Identity,
+    /// 새 연결 대신, 같은 계정이 있던 연결의 로그인을 새로 했다.
+    pub renewed: bool,
 }
 
 #[derive(Default)]
@@ -506,6 +509,7 @@ pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Co
         name_key: t.name_key,
         sources: t.endpoints.iter().filter_map(|e| e.source).collect(),
         identity: identity.clone(),
+        renewed: false,
     };
     if t.provider == TTING {
         store::save_bundle(env.secrets.as_ref(), &Owner::account(TTING), &b).await?;
@@ -514,19 +518,20 @@ pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Co
         return Ok(done(TTING.into(), vec![TTING.into()]));
     }
     let custom_url = (t.provider == CUSTOM).then(|| t.mcp_url());
+    let (key, renewed) = store::connection_for(
+        &env.cfg,
+        &t.provider,
+        providers::OAUTH,
+        custom_url,
+        &identity,
+        who.connection.as_deref(),
+    )?;
     // 브라우저에서 로그인하는 사이에 그 이름이 다른 연결에 쓰였을 수 있다.
-    let name = who.name.as_deref().map(|n| {
+    let name = who.name.as_deref().filter(|_| !renewed).map(|n| {
         names::check(&env.cfg, n, who.connection.as_deref())
             .unwrap_or_else(|_| names::unused(&env.cfg, n))
     });
-    let key = who
-        .connection
-        .clone()
-        .or_else(|| {
-            let setup = providers::OAUTH;
-            store::existing_connection(&env.cfg, &t.provider, setup, custom_url, &identity.id)
-        })
-        .unwrap_or_else(|| store::new_connection_key(&env.cfg, &t.provider, &identity));
+    let note = who.note.as_deref().filter(|_| !renewed);
     let (mut ops, accounts) = store::save_ops(
         &env.cfg,
         &key,
@@ -542,7 +547,7 @@ pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Co
                 Some(url) => names::unused(&env.cfg, &host_of(url)),
                 None => env.default_name(t.name_key, &identity),
             },
-            note: who.note.as_deref(),
+            note,
             accounts: t
                 .endpoints
                 .iter()
@@ -589,7 +594,10 @@ pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Co
                 .with_key("server.error.write_not_granted", Default::default()),
         );
     }
-    Ok(done(key, accounts))
+    Ok(Connected {
+        renewed,
+        ..done(key, accounts)
+    })
 }
 
 fn host_of(url: &str) -> String {

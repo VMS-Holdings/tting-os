@@ -148,6 +148,7 @@
   "connections.login_hint": "We sign in once with these values to check who you are, then keep them encrypted on this computer only.",
   "connections.login_save": "Check & save",
   "connections.login_saved": "{provider} saved: {identity}",
+  "connections.login_renewed": "{provider} was already connected, so only the sign-in was renewed: {identity}",
   "connections.username": "Username",
   "connections.password": "Password",
   "connections.server": "Server address",
