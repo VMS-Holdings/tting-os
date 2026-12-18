@@ -543,6 +543,14 @@ export async function openFile(id: string): Promise<boolean> {
   return true
 }
 
+/** 대화 속 로컬 경로를 연다: 보통 파일은 기본 앱으로, 실행되는 것은 폴더에서 골라 보여 준다. Tauri 밖에서는 null */
+export async function openLocalPath(path: string): Promise<'opened' | 'revealed' | null> {
+  const env = await shell<Envelope>('open_local_path', { path })
+  if (!env) return null
+  if (!env.ok) throw new CallError(env.error)
+  return (env.value as { action: 'opened' | 'revealed' }).action
+}
+
 /** 걸린 전역 단축키. `shortcut` 이 있는데 `registered` 가 거짓이면 OS 가 받아 주지 않은 것이다 */
 interface Hotkey {
   shortcut: string

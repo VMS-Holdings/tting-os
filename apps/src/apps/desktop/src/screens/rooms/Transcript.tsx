@@ -1,10 +1,10 @@
 // 대화 기록 그리기: 말 · 도구 단계(서브에이전트 트리) · 승인 카드
-import { ApprovalCard, Badge, ChatMessage, CommandOutput, DiffView, ErrorLine, Markdown, Spinner, StepRow, type Tone } from '@tting-os/ui'
+import { ApprovalCard, Badge, ChatMessage, CommandOutput, DiffView, ErrorLine, type FileRef, Markdown, Spinner, StepRow, type Tone } from '@tting-os/ui'
 import { Bot, FileCode, Search, Terminal, Wrench } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
 import type { Approval, Message, Preview, SentComment, SentFile } from '../../api-types'
-import { SentFiles } from '../../parts/files'
+import { openChatPath, SentFiles } from '../../parts/files'
 import { SentComments } from '../../parts/preview/cards'
 import { runRequestTask } from '../../parts/place'
 import { WorkPlaceLine } from '../../parts/work-place'
@@ -108,6 +108,9 @@ export function Transcript({
   renderOutput?: (p: Preview) => React.ReactNode
 }) {
   const t = useT()
+  // 메시지 속 로컬 파일 경로 링크 (마크다운 부품을 다시 만들지 않게 고정한다)
+  const onFile = React.useCallback((ref: FileRef) => void openChatPath(ref.path), [])
+  const fileTitle = React.useCallback((path: string) => t('chat.path_open', { path }), [t])
   const blocks = React.useMemo(() => blocksOf(messages), [messages])
   const kids = React.useMemo(() => childrenOf(messages), [messages])
   const slots = React.useMemo(() => (outputs?.length && renderOutput ? cardSlots(blocks, outputs) : new Map<number, Preview[]>()), [blocks, outputs, renderOutput])
@@ -172,21 +175,21 @@ export function Transcript({
                   {commentsOf(m) ? (
                     <>
                       {typeof m.meta.said === 'string' && m.meta.said.trim() ? (
-                        <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)}>
+                        <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)} onFile={onFile} fileTitle={fileTitle}>
                           {m.meta.said}
                         </Markdown>
                       ) : null}
                       <SentComments items={commentsOf(m)!} />
                     </>
                   ) : m.text ? (
-                    <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)}>
+                    <Markdown compact htmlAsText className="[&_p]:whitespace-pre-wrap" onLink={(h) => void openUrl(h)} onFile={onFile} fileTitle={fileTitle}>
                       {m.text}
                     </Markdown>
                   ) : null}
                   {filesOf(m).length ? <SentFiles files={filesOf(m)} have={have} /> : null}
                 </div>
               ) : (
-                <Markdown compact onLink={(h) => void openUrl(h)}>
+                <Markdown compact onLink={(h) => void openUrl(h)} onFile={onFile} fileTitle={fileTitle}>
                   {m.text ?? ''}
                 </Markdown>
               )}

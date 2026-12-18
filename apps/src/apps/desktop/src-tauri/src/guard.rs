@@ -1,5 +1,6 @@
 //! 명령을 돌리거나 셸 · 마이크를 여는 Tauri 명령은 앱 창의 화면만 부를 수 있다.
 //! Tauri 는 등록한 scheme(`tting-os-plugin:`)의 칸도 앱과 같은 출처로 치므로 부른 곳을 여기서 다시 본다.
+//! 로컬 파일을 여는 명령은 앱 창 · 빠른 대화 창의 화면이 부를 수 있고, 플러그인 칸은 부를 수 없다.
 
 use tauri::Runtime;
 use tauri::ipc::{Invoke, InvokeMessage};
@@ -21,12 +22,23 @@ const MAIN_ONLY: [&str; 12] = [
     "voice_stop",
 ];
 
+/// 앱의 화면(앱 창 · 빠른 대화 창)만 부르는 명령
+const APP_PAGES: [&str; 2] = [MAIN, crate::quick::LABEL];
+const APP_PAGES_ONLY: [&str; 1] = ["open_local_path"];
+
 pub(crate) fn main_only<R: Runtime>(
     next: impl Fn(Invoke<R>) -> bool + Send + Sync + 'static,
 ) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
     move |invoke| {
         let m = &invoke.message;
-        if MAIN_ONLY.contains(&m.command()) && !from_main_page(m) {
+        let allowed = if MAIN_ONLY.contains(&m.command()) {
+            from_page(m, &[MAIN])
+        } else if APP_PAGES_ONLY.contains(&m.command()) {
+            from_page(m, &APP_PAGES)
+        } else {
+            true
+        };
+        if !allowed {
             tracing::warn!(
                 command = m.command(),
                 window = m.webview_ref().label(),
@@ -41,8 +53,8 @@ pub(crate) fn main_only<R: Runtime>(
     }
 }
 
-/// 앱 창이고, 요청을 보낸 문서의 출처가 그 창이 띄운 문서와 같다. 출처를 알 수 없으면 받지 않는다.
-fn from_main_page<R: Runtime>(m: &InvokeMessage<R>) -> bool {
+/// `labels` 의 창이고, 요청을 보낸 문서의 출처가 그 창이 띄운 문서와 같다. 출처를 알 수 없으면 받지 않는다.
+fn from_page<R: Runtime>(m: &InvokeMessage<R>, labels: &[&str]) -> bool {
     let webview = m.webview_ref();
     let sender = m
         .headers()
@@ -59,7 +71,7 @@ fn from_main_page<R: Runtime>(m: &InvokeMessage<R>) -> bool {
             u.port(),
         )
     };
-    webview.label() == MAIN && origin(&sender) == origin(&page)
+    labels.contains(&webview.label()) && origin(&sender) == origin(&page)
 }
 
 #[cfg(test)]
@@ -88,7 +100,8 @@ mod tests {
                 term::term_ack,
                 term::term_resize,
                 term::term_run,
-                term::term_close
+                term::term_close,
+                crate::open_local_path
             ]))
             .register_uri_scheme_protocol(crate::plugin_scheme::SCHEME, |_, _| {
                 tauri::http::Response::new(Vec::new())
@@ -174,6 +187,27 @@ mod tests {
                     "{cmd}: {e}"
                 );
             }
+        }
+    }
+
+    /// 빠른 대화 창도 대화 속 파일을 연다. 플러그인 칸 · 출처 없는 요청은 막는다.
+    /// (상대 경로는 열기 전에 거절되므로 opener 없이 판정만 본다)
+    #[test]
+    fn app_pages_open_local_paths_and_plugin_frames_do_not() {
+        let app = app();
+        let main = window(&app, MAIN);
+        let quick = window(&app, quick::LABEL);
+        let body = || json!({ "path": "relative/a.pdf" });
+        for w in [&main, &quick] {
+            let r = send(w, Some(&page(w)), INVOKE_KEY, "open_local_path", body());
+            assert_eq!(r, Some(Ok(())), "{}", w.label());
+        }
+        for (w, origin) in [(&main, Some(PLUGIN)), (&quick, Some(PLUGIN)), (&main, None)] {
+            let r = send(w, origin, INVOKE_KEY, "open_local_path", body());
+            let Some(Err(e)) = r else {
+                panic!("{} {origin:?}: {r:?}", w.label())
+            };
+            assert_eq!(e["code"], "forbidden", "{e}");
         }
     }
 

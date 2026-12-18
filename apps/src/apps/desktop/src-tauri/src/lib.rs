@@ -4,6 +4,7 @@ mod cli;
 mod events;
 mod guard;
 mod legacy;
+mod local_open;
 mod plugin_drop;
 mod plugin_scheme;
 mod quick;
@@ -124,6 +125,30 @@ async fn open_file(app: AppHandle, api: State<'_, Api>, id: String) -> Result<Va
         Err(e) => {
             serde_json::json!({ "ok": false, "error": { "code": "internal", "message": e.to_string() } })
         }
+    })
+}
+
+/// 대화에 나온 로컬 경로를 연다. 실행되는 것은 열지 않고 파일 관리자에서 골라 보여 준다.
+/// 돌려주는 값: `{ ok: true, value: { action: "opened" | "revealed", path } }` 또는 `not_found` · `invalid_input` 오류.
+#[tauri::command]
+async fn open_local_path<R: tauri::Runtime>(app: AppHandle<R>, path: String) -> Result<Value, ()> {
+    let err = |code: &str, message: String| serde_json::json!({ "ok": false, "error": { "code": code, "message": message } });
+    let (real, action) = match local_open::plan(&path, &tting_os_platform::user_home()) {
+        Ok(p) => p,
+        Err(r) => return Ok(err(r.code(), path)),
+    };
+    let done = match action {
+        local_open::Action::Open => app
+            .opener()
+            .open_path(real.to_string_lossy(), None::<&str>)
+            .map(|()| "opened"),
+        local_open::Action::Reveal => app.opener().reveal_item_in_dir(&real).map(|()| "revealed"),
+    };
+    Ok(match done {
+        Ok(a) => {
+            serde_json::json!({ "ok": true, "value": { "action": a, "path": real.to_string_lossy() } })
+        }
+        Err(e) => err("internal", e.to_string()),
     })
 }
 
@@ -338,6 +363,7 @@ pub fn run() {
             reveal_path,
             open_file,
             open_preview,
+            open_local_path,
             pick_folder,
             set_theme,
             autostart_set,
