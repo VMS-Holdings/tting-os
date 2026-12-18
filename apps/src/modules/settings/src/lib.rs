@@ -52,6 +52,7 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("notifications.quiet.enabled", Kind::Bool, false),
     Editable::new("notifications.quiet.from", Kind::Time, false),
     Editable::new("notifications.quiet.to", Kind::Time, false),
+    Editable::new("remote.enabled", Kind::Bool, false),
     Editable::new("shortcuts.quick_chat", Kind::Shortcut, false),
     Editable::new("knowledge.skip_issues", Kind::Words, false),
     Editable::new("skills.dirs", Kind::Folders, false),
@@ -537,6 +538,17 @@ mod tests {
         }
         let v = r.call("settings.get", json!({})).await.unwrap();
         assert_eq!(v["shortcuts"]["quick_chat"], "");
+    }
+
+    #[tokio::test]
+    async fn remote_is_off_until_switched_on() {
+        let (_d, c) = ctx();
+        let r = rpc(c.clone());
+        assert!(!c.config().remote.enabled);
+        let set = |value: Value| json!({ "path": "remote.enabled", "value": value });
+        assert!(r.call("settings.set", set(json!("yes"))).await.is_err());
+        r.call("settings.set", set(json!(true))).await.unwrap();
+        assert!(c.config().remote.enabled);
     }
 
     #[tokio::test]

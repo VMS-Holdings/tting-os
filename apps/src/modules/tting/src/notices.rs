@@ -12,12 +12,12 @@ use tokio::sync::mpsc;
 use tting_os_accounts::store::{self, Owner};
 use tting_os_base::text::clip_line;
 use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{Body, Exchange};
+use tting_os_mcp::Body;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{ReceivedNotice, ServerEvent};
 
-use crate::live::{LiveTting, account_error, contract, unavailable};
-use crate::{ACCOUNT, adapter, paths, signed_out};
+use crate::live::{LiveTting, contract, unavailable};
+use crate::{ACCOUNT, adapter, paths};
 
 /// 벽시계로 재므로 잠자기에서 깨면 이 안에 다시 읽는다.
 const TICK: Duration = Duration::from_secs(30);
@@ -36,8 +36,6 @@ const RETRY_AFTER: [Duration; 2] = [Duration::from_secs(3), Duration::from_secs(
 const QUEUE: usize = 512;
 const ID_PREFIX: &str = "tting:";
 const SEEN_FILE: &str = "tting-notices.json";
-/// 이 일에 필요한 스코프(`mcp:write`)가 없는 옛 로그인에 서버가 403 과 함께 주는 코드.
-const SCOPE_FORBIDDEN: &str = "OAUTH_SCOPE_FORBIDDEN";
 
 /// 새것부터 (생긴 시각, id) 내림차순. `nextCursor` 는 더 오래된 쪽이다.
 #[derive(Deserialize)]
@@ -286,7 +284,7 @@ async fn deliver(t: &LiveTting, job: Job) {
         Job::Read(id) => (paths::notification_read(&id), None),
     };
     for wait in RETRY_AFTER.map(Some).into_iter().chain([None]) {
-        let why = match t.notice_call("POST", &path, &[], body.clone()).await {
+        let why = match t.call("POST", &path, &[], body.clone()).await {
             Ok(r) if r.status >= 500 => r.status.to_string(),
             Ok(r) => {
                 if !r.ok() {
@@ -305,40 +303,6 @@ async fn deliver(t: &LiveTting, job: Job) {
 }
 
 impl LiveTting {
-    /// 401 이면 토큰을 한 번 갱신해 다시 부르고, 그래도 401 이거나 로그인에 이 일의 스코프가 없으면(403
-    /// `OAUTH_SCOPE_FORBIDDEN`) 다시 로그인하게 한다.
-    async fn notice_call(
-        &self,
-        method: &str,
-        path: &str,
-        params: &[(&str, String)],
-        body: Option<Body>,
-    ) -> AppResult<Exchange> {
-        let url = self.url(path, params)?;
-        let call = async |token: &str| {
-            let headers = [
-                ("Accept".to_string(), "application/json".to_string()),
-                ("Authorization".to_string(), format!("Bearer {token}")),
-            ];
-            self.http
-                .exchange(method, url.as_str(), &headers, body.clone())
-                .await
-                .map_err(unavailable)
-        };
-        let mut token = self.token().await?;
-        let mut r = call(&token).await?;
-        if r.status == 401 {
-            let renewed = self.tokens.renew(ACCOUNT, &token).await;
-            token = renewed.map_err(account_error)?;
-            r = call(&token).await?;
-        }
-        if r.status == 401 || scope_missing(&r) {
-            self.tokens.expire(ACCOUNT, &token).await?;
-            return Err(signed_out());
-        }
-        Ok(r)
-    }
-
     /// 표시보다 새것을 새것부터 `pages` 쪽까지 모은다. 표시에 닿거나 더 오래된 쪽이 없으면 멈춘다.
     /// 첫 쪽을 새것부터 보다가 표시에 닿으면 멈춘다.
     async fn walk(&self, mark: Option<&Marker>) -> Walk {
@@ -369,7 +333,7 @@ impl LiveTting {
     async fn notifications(&self) -> AppResult<Option<Page>> {
         let path = paths::NOTIFICATIONS;
         let params = [("limit", PAGE.to_string())];
-        let r = match self.notice_call("GET", path, &params, None).await {
+        let r = match self.call("GET", path, &params, None).await {
             Err(AppError::Forbidden(_)) => return Ok(None),
             r => r?,
         };
@@ -383,10 +347,6 @@ impl LiveTting {
         let page = serde_json::from_str(&r.body).map_err(|e| contract(path, e))?;
         Ok(Some(page))
     }
-}
-
-fn scope_missing(r: &Exchange) -> bool {
-    r.status == 403 && r.json()["code"] == SCOPE_FORBIDDEN
 }
 
 #[cfg(test)]

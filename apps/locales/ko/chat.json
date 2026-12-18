@@ -163,6 +163,7 @@
   "pick_chat": "대화를 고르세요",
   "pick_chat_hint": "왼쪽에서 대화를 고르거나 새 대화를 시작하세요.",
   "activity_by_connection": "{name} 원본",
+  "activity_by_remote": "리모트",
   "comment_chip": "보내기 전 코멘트 {n}개 · 붙이기",
   "comment_chip_on": "코멘트 {n}개 붙음",
   "comment_chip_off": "떼기",

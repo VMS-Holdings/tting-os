@@ -57,6 +57,8 @@ notifications:                  # 종류마다 앱 알림(종 목록 · 토스�
   tting_text: false             # true 면 tting 으로 보낼 때 알림 문장도 싣는다
   quiet: { enabled: false, from: "21:00", to: "08:00" }   # 이 시간에는 OS 알림만 막는다
 
+remote: { enabled: false }      # true 면 폰 · 웹의 tting 에서 이 컴퓨터를 보고 시킨다. 통신 기록이 tting 서버에 최대 1일 저장된다. Settings → 리모트
+
 shortcuts: {}                   # { quick_chat: Alt+Space } 빠른 대화를 여는 전역 단축키. "" 이면 끔. Settings → 일반
 
 knowledge: {}                   # { skip_issues: [atlas] } 제목 · 프로젝트 · 저장소 이름에 이 말이 든 이슈에서는 지식을 뽑지 않는다. Settings → 일반

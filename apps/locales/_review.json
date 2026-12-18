@@ -643,7 +643,19 @@
       "assistant.try_hint",
       "assistant.try_button",
       "assistant.sc_hold",
-      "assistant.sc_hold_voice"
+      "assistant.sc_hold_voice",
+      "settings.menu.remote",
+      "settings.remote.description",
+      "settings.remote.enable",
+      "settings.remote.notice",
+      "settings.remote.this_computer",
+      "settings.remote.name_hint",
+      "settings.remote.state.off",
+      "settings.remote.state.login_required",
+      "settings.remote.state.connecting",
+      "settings.remote.state.online",
+      "settings.remote.state.unavailable",
+      "chat.activity_by_remote"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1287,7 +1299,17 @@
       "assistant.try_hint",
       "assistant.try_button",
       "assistant.sc_hold",
-      "assistant.sc_hold_voice"
+      "assistant.sc_hold_voice",
+      "settings.remote.description",
+      "settings.remote.enable",
+      "settings.remote.notice",
+      "settings.remote.this_computer",
+      "settings.remote.name_hint",
+      "settings.remote.state.off",
+      "settings.remote.state.login_required",
+      "settings.remote.state.connecting",
+      "settings.remote.state.online",
+      "settings.remote.state.unavailable"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -1922,7 +1944,17 @@
       "assistant.try_hint",
       "assistant.try_button",
       "assistant.sc_hold",
-      "assistant.sc_hold_voice"
+      "assistant.sc_hold_voice",
+      "settings.remote.description",
+      "settings.remote.enable",
+      "settings.remote.notice",
+      "settings.remote.this_computer",
+      "settings.remote.name_hint",
+      "settings.remote.state.off",
+      "settings.remote.state.login_required",
+      "settings.remote.state.connecting",
+      "settings.remote.state.online",
+      "settings.remote.state.unavailable"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -2558,7 +2590,17 @@
       "assistant.try_hint",
       "assistant.try_button",
       "assistant.sc_hold",
-      "assistant.sc_hold_voice"
+      "assistant.sc_hold_voice",
+      "settings.remote.description",
+      "settings.remote.enable",
+      "settings.remote.notice",
+      "settings.remote.this_computer",
+      "settings.remote.name_hint",
+      "settings.remote.state.off",
+      "settings.remote.state.login_required",
+      "settings.remote.state.connecting",
+      "settings.remote.state.online",
+      "settings.remote.state.unavailable"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -3194,7 +3236,17 @@
       "assistant.try_hint",
       "assistant.try_button",
       "assistant.sc_hold",
-      "assistant.sc_hold_voice"
+      "assistant.sc_hold_voice",
+      "settings.remote.description",
+      "settings.remote.enable",
+      "settings.remote.notice",
+      "settings.remote.this_computer",
+      "settings.remote.name_hint",
+      "settings.remote.state.off",
+      "settings.remote.state.login_required",
+      "settings.remote.state.connecting",
+      "settings.remote.state.online",
+      "settings.remote.state.unavailable"
     ]
   }
 }

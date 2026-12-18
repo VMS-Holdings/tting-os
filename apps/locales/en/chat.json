@@ -163,6 +163,7 @@
   "pick_chat": "Pick a chat",
   "pick_chat_hint": "Pick a chat on the left, or start a new one.",
   "activity_by_connection": "{name} (original)",
+  "activity_by_remote": "Remote",
   "comment_chip": "{n, plural, one {# unsent comment} other {# unsent comments}} · attach",
   "comment_chip_on": "{n, plural, one {# comment} other {# comments}} attached",
   "comment_chip_off": "Detach",
