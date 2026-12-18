@@ -342,7 +342,9 @@ impl Agent for Claude {
         for (path, project) in &json.projects {
             let shared: Project = read_json(&Path::new(path).join(PROJECT_MCP_FILE));
             for (k, c) in project.mcp_servers.iter().chain(&shared.mcp_servers) {
-                out.push(entry(k, c, Scope::Project, folder_name(path)));
+                let mut e = entry(k, c, Scope::Project, folder_name(path));
+                e.cwd = Some(PathBuf::from(path));
+                out.push(e);
             }
         }
         for name in &json.connectors {
@@ -460,7 +462,7 @@ fn parse_list(text: &str) -> Vec<(String, Checked)> {
 }
 
 /// `claude mcp get <이름>`: `Status:` · `Issue:` · `URL:` 이나 `Command:` 줄.
-fn parse_get(text: &str) -> Option<Checked> {
+fn parse_get(text: &str, _: &str) -> Option<Checked> {
     let field = |key: &str| {
         text.lines()
             .find_map(|l| l.trim().strip_prefix(key).map(str::trim))
@@ -533,7 +535,7 @@ codebase-memory: /Users/me/.local/bin/codebase-memory-mcp - ✔ Connected\n";
     #[test]
     fn reads_the_health_check_of_one_server() {
         let failed = "plugin:data:definite:\n  Scope: Dynamic config (from command line)\n  Status: ✘ Failed to connect\n  Issue: MCP endpoint not found.\n  Type: http\n  URL: https://api.definite.app/v3/mcp/http\n";
-        let c = parse_get(failed).unwrap();
+        let c = parse_get(failed, "").unwrap();
         assert_eq!(c.status, McpStatus::Failed);
         assert_eq!(c.issue.as_deref(), Some("MCP endpoint not found."));
         assert_eq!(
@@ -543,14 +545,14 @@ codebase-memory: /Users/me/.local/bin/codebase-memory-mcp - ✔ Connected\n";
 
         let connector =
             "claude.ai Supabase:\n  Scope: claude.ai config\n  Status: ! Needs authentication\n";
-        let c = parse_get(connector).unwrap();
+        let c = parse_get(connector, "").unwrap();
         assert_eq!(
             (c.status, c.issue, c.transport),
             (McpStatus::NeedsLogin, None, Transport::Unknown)
         );
 
         let stdio = "rea:\n  Status: ✔ Connected\n  Type: stdio\n  Command: /usr/local/bin/rea\n  Args: mcp\n";
-        assert_eq!(parse_get(stdio).unwrap().target.as_deref(), Some("rea"));
-        assert_eq!(parse_get("No MCP server found with name: x"), None);
+        assert_eq!(parse_get(stdio, "").unwrap().target.as_deref(), Some("rea"));
+        assert_eq!(parse_get("No MCP server found with name: x", ""), None);
     }
 }

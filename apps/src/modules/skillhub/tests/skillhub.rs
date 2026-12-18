@@ -1986,13 +1986,17 @@ case "$1 $2" in
   ;;
 "mcp get")
   echo "$3:"
-  if [ "$3" = local-tools ]; then
+  if [ "$3" = web-docs ] || [ "$3" = web-db ]; then
+    if [ ! -f "$PWD/.mcp.json" ]; then echo "No MCP server named \"$3\""; exit 1; fi
+    if [ "$3" = web-db ] || logged "$3"; then echo "  Status: ✔ Connected"; else echo "  Status: ! Needs authentication"; echo "  URL: https://docs.example.org/mcp"; fi
+  elif [ "$3" = local-tools ]; then
     if [ -f "$HOME/fixed" ]; then echo "  Status: ✔ Connected"; else echo "  Status: ✘ Failed to connect"; echo "  Issue: spawn server-bin ENOENT"; fi
   elif logged "$3"; then echo "  Status: ✔ Connected"
   else echo "  Status: ! Needs authentication"; fi
   ;;
 "mcp login")
   [ -t 0 ] || { echo "Couldn't complete authentication for \"$3\": this isn't an interactive terminal."; exit 1; }
+  if [ "$3" = web-docs ] && [ ! -f "$PWD/.mcp.json" ]; then echo "No MCP server named \"$3\""; exit 1; fi
   echo "Starting authentication for \"$3\"…"
   echo "If the browser didn't open, visit:"
   printf '  \033]8;;https://auth.example.com/authorize?state=abc\007https://auth.example.com/authorize?state=abc\033]8;;\007\n'
@@ -2096,10 +2100,15 @@ esac
             json!(["unused", false, false]),
             "a server the CLI does not load has nothing to sign in to"
         );
+        let docs = mcp(&o, "claude:web-docs");
         assert_eq!(
-            mcp(&o, "claude:web-docs")["status"],
-            Value::Null,
-            "a project folder's server is not in the list read from home"
+            json!([
+                docs["status"],
+                docs["can_login"],
+                mcp(&o, "claude:web-db")["status"]
+            ]),
+            json!(["needs_login", true, "connected"]),
+            "a project folder's server is checked in its folder"
         );
         assert_eq!(
             mcp(&o, "claude:claude_ai_Notion")["target"],
@@ -2141,6 +2150,23 @@ esac
             (&json!("connected"), &json!(false))
         );
 
+        let docs = "claude:web-docs";
+        rig.ok("mcp_login", json!({"key": docs})).await;
+        until(&rig, "the project sign-in address", |o| {
+            mcp(o, docs)["login"]["url"] == URL
+        })
+        .await;
+        write(&at.join("approve-web-docs"), "");
+        let o = until(&rig, "the project sign-in", |o| {
+            mcp(o, docs)["login"].is_null()
+        })
+        .await;
+        assert_eq!(
+            mcp(&o, docs)["status"],
+            "connected",
+            "a project server signs in from its folder"
+        );
+
         let notion = "claude:claude_ai_Notion";
         rig.ok("mcp_login", json!({"key": notion})).await;
         until(&rig, "the second sign-in", |o| {
@@ -2172,12 +2198,77 @@ esac
         })
         .await;
         assert!(mcp(&o, "claude:local-tools")["issue"].is_null());
+        for (provider, code, why) in [
+            ("gemini", "invalid", "a CLI with no command to check"),
+            ("codex", "unavailable", "a CLI that is not installed"),
+        ] {
+            let got = rig.call("mcp_check", json!({"provider": provider})).await;
+            assert_eq!(got.unwrap_err().code(), code, "{why}");
+        }
+    }
+
+    /// `codex mcp list --json` 처럼 로그인 여부만 준다. 로그인은 터미널이 없어도 주소를 찍고 기다린다.
+    const FAKE_CODEX: &str = r##"#!/bin/sh
+auth() { if grep -qxF "$1" "$HOME/logged-in" 2>/dev/null; then echo o_auth; else echo not_logged_in; fi; }
+case "$1 $2" in
+"mcp list")
+  printf '[{"name":"demo","enabled":true,"transport":{"type":"stdio","command":"/usr/local/bin/demo-server","args":["--token","SECRET-CODEX-ARG"]},"auth_status":"unsupported"},'
+  printf '{"name":"remote","enabled":false,"transport":{"type":"streamable_http","url":"https://codex.example.org/mcp"},"auth_status":"%s"}]\n' "$(auth remote)"
+  ;;
+"mcp login")
+  echo "Authorize \`$3\` by opening this URL in your browser:"
+  echo "https://auth.example.com/authorize?state=abc"
+  while [ ! -f "$HOME/approve-$3" ]; do sleep 0.1; done
+  echo "$3" >> "$HOME/logged-in"
+  echo "Successfully logged in to MCP server '$3'."
+  ;;
+esac
+"##;
+
+    #[tokio::test]
+    async fn codex_signs_in_with_its_own_command() {
+        if !tting_os_platform::runs_shebang_scripts() {
+            return;
+        }
+        let home = Home {
+            dir: tempfile::tempdir().unwrap(),
+        }
+        .with_codex();
+        let at = home.path().to_path_buf();
+        let bin = at.join(".local/bin/codex");
+        write(&bin, FAKE_CODEX);
+        tting_os_platform::set_executable(&bin).unwrap();
+        let rig = Rig::new(home).await;
+
+        let o = rig.ok("overview", json!({})).await;
+        assert_eq!(o["mcp_checks"][0]["provider"], "codex");
+        rig.ok("mcp_check", json!({"provider": "codex"})).await;
+        let o = until(&rig, "the codex check", |o| {
+            o["mcp_checks"][0]["running"] == false
+        })
+        .await;
+        no_secrets("codex servers", &o["mcp"]);
+        let remote = mcp(&o, "codex:remote");
         assert_eq!(
-            rig.call("mcp_check", json!({"provider": "codex"}))
-                .await
-                .unwrap_err()
-                .code(),
-            "invalid"
+            json!([remote["status"], remote["needs_login"], remote["can_login"]]),
+            json!(["needs_login", true, true])
         );
+        let demo = mcp(&o, "codex:demo");
+        assert_eq!(
+            json!([demo["status"], demo["can_login"]]),
+            json!(["unchecked", false])
+        );
+
+        rig.ok("mcp_login", json!({"key": "codex:remote"})).await;
+        until(&rig, "the codex sign-in address", |o| {
+            mcp(o, "codex:remote")["login"]["url"] == URL
+        })
+        .await;
+        write(&at.join("approve-remote"), "");
+        let o = until(&rig, "the codex sign-in", |o| {
+            mcp(o, "codex:remote")["login"].is_null()
+        })
+        .await;
+        assert_eq!(mcp(&o, "codex:remote")["status"], "connected");
     }
 }

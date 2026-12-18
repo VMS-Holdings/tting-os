@@ -154,6 +154,8 @@ pub struct McpOut {
     result_chars: i64,
     #[serde(skip)]
     pub(crate) cli_name: Option<String>,
+    #[serde(skip)]
+    pub(crate) cwd: Option<std::path::PathBuf>,
 }
 
 /// 브라우저에서 로그인을 기다리는 중. 브라우저가 열리지 않았을 때 다시 열 주소를 준다.
@@ -471,6 +473,7 @@ fn mcp_out(e: &McpEntry) -> McpOut {
         split: TokenSplit::default(),
         result_chars: 0,
         cli_name: e.cli_name.clone(),
+        cwd: e.cwd.clone(),
     }
 }
 
@@ -494,6 +497,7 @@ fn seen_only(provider: Provider, name: &str, shown: Option<&String>) -> McpEntry
         enabled: true,
         needs_login: false,
         cli_name: None,
+        cwd: None,
     }
 }
 

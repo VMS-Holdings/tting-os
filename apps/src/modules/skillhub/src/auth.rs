@@ -2,12 +2,14 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
+use futures::StreamExt;
 use regex::Regex;
 use serde_json::{Value, json};
 use tting_os_base::{AppError, AppResult};
@@ -31,6 +33,8 @@ const ISSUE_CHARS: usize = 300;
 const OUTPUT_KEEP: usize = 64 * 1024;
 const PTY_COLS: u16 = 200;
 const PTY_ROWS: u16 = 40;
+/// 프로젝트 폴더의 서버를 한꺼번에 붙어 보는 수.
+const PROJECT_CHECKS: usize = 4;
 const CONNECTOR_PREFIX: &str = "claude.ai ";
 const PLUGIN_PREFIX: &str = "plugin:";
 
@@ -38,14 +42,16 @@ const PLUGIN_PREFIX: &str = "plugin:";
 static URL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"https?://[^\s\x07\x1b]+").expect("url pattern"));
 
-type Server = (Provider, String);
+/// (에이전트, CLI 가 아는 이름, 프로젝트 폴더). 프로젝트 설정의 서버는 그 폴더에서 물어야 CLI 가 안다.
+type Server = (Provider, String, Option<PathBuf>);
+type Place = (String, Option<PathBuf>);
 
 #[derive(Default)]
 struct Check {
     running: bool,
     at: Option<DateTime<Utc>>,
     error: Option<String>,
-    servers: BTreeMap<String, Checked>,
+    servers: BTreeMap<Place, Checked>,
 }
 
 impl Check {
@@ -80,6 +86,11 @@ fn issue_line(text: &str) -> String {
     tting_os_scrub::scrubbed_line(text, ISSUE_CHARS)
 }
 
+fn tidy(mut c: Checked) -> Checked {
+    c.issue = c.issue.as_deref().map(issue_line);
+    c
+}
+
 /// 설정 파일에는 없고 CLI 만 아는 서버(아직 한 번도 잇지 않은 claude.ai 커넥터 같은 것).
 fn unlisted(provider: Provider, server: &str, c: &Checked) -> McpEntry {
     let plugin = server
@@ -106,6 +117,7 @@ fn unlisted(provider: Provider, server: &str, c: &Checked) -> McpEntry {
         enabled: true,
         needs_login: false,
         cli_name: Some(server.to_string()),
+        cwd: None,
     }
 }
 
@@ -113,10 +125,10 @@ impl Auth {
     pub(crate) fn add_unlisted(&self, entries: &mut Vec<McpEntry>) {
         let checks = self.checks.lock().expect("mcp checks lock");
         for (&p, check) in checks.iter() {
-            for (server, c) in &check.servers {
-                let same = entries
-                    .iter_mut()
-                    .find(|e| e.provider == p && e.cli_name.as_deref() == Some(server));
+            for ((server, _), c) in check.servers.iter().filter(|((_, cwd), _)| cwd.is_none()) {
+                let same = entries.iter_mut().find(|e| {
+                    e.provider == p && e.cwd.is_none() && e.cli_name.as_deref() == Some(server)
+                });
                 match same {
                     Some(e) if e.transport == Transport::Unknown => {
                         e.transport = c.transport;
@@ -147,27 +159,27 @@ impl Auth {
                 continue;
             };
             let check = checks.get(&row.provider);
-            match check.map(|c| (c, c.servers.get(&name))) {
+            let place = (name, row.cwd.clone());
+            match check.map(|c| (c, c.servers.get(&place))) {
                 Some((_, Some(c))) => {
                     row.status = Some(c.status);
                     row.issue = c.issue.clone();
                     row.needs_login = c.status == McpStatus::NeedsLogin;
                 }
-                // 프로젝트 폴더의 서버는 홈에서 본 목록에 나오지 않는다
-                Some((c, None)) if c.listed() && row.scope != Scope::Project => {
+                Some((c, None)) if c.listed() && row.cwd.is_none() => {
                     row.status = Some(McpStatus::Unused);
                     row.needs_login = false;
                 }
                 _ => {}
             }
-            let server = (row.provider, name);
+            let server = (row.provider, place.0, place.1);
             row.checking = check.is_some_and(|c| c.running) || one.contains(&server);
             row.login = logins.get(&server).map(|l| LoginOut { url: l.url.clone() });
             row.can_login = has_cli[&row.provider]
                 && row.transport != Transport::Stdio
                 && !matches!(
                     row.status,
-                    Some(McpStatus::NotConfigured | McpStatus::Unused)
+                    Some(McpStatus::NotConfigured | McpStatus::Unused | McpStatus::Pending)
                 );
         }
     }
@@ -189,13 +201,10 @@ impl Auth {
             .collect()
     }
 
-    fn put(&self, p: Provider, server: &str, c: Checked) {
+    fn put(&self, (p, name, cwd): &Server, c: Checked) {
         let mut checks = self.checks.lock().expect("mcp checks lock");
-        checks
-            .entry(p)
-            .or_default()
-            .servers
-            .insert(server.into(), c);
+        let place = (name.clone(), cwd.clone());
+        checks.entry(*p).or_default().servers.insert(place, c);
     }
 
     fn login_is(&self, server: &Server, id: u64) -> bool {
@@ -214,6 +223,7 @@ async fn run_cli(
     homes: &Homes,
     bin: &str,
     args: Vec<String>,
+    cwd: &Path,
     timeout: Duration,
 ) -> AppResult<String> {
     let path = homes
@@ -226,7 +236,7 @@ async fn run_cli(
     cmd.args(args)
         .env("PATH", tting_os_platform::user_path(user_path.as_deref()))
         .env("NO_COLOR", "1")
-        .current_dir(&homes.home)
+        .current_dir(cwd)
         .stdin(Stdio::null())
         .kill_on_drop(true);
     let out = tokio::time::timeout(timeout, cmd.output())
@@ -250,7 +260,7 @@ impl Hub {
             .cli_name
             .clone()
             .ok_or_else(|| AppError::invalid(format!("{key} is not in the settings of its CLI")))?;
-        Ok(((row.provider, name), row))
+        Ok(((row.provider, name, row.cwd.clone()), row))
     }
 
     /// 서버 하나(`key`)나 그 CLI 의 모든 서버에 다시 붙어 본다. 모든 서버는 `force` 가 아니면 오래됐을 때만 본다.
@@ -306,12 +316,8 @@ impl Hub {
         }
         let hub = self.clone();
         tokio::spawn(async move {
-            let done = match auth_cli(p) {
-                Ok(cli) => run_cli(&hub.out.homes, cli.bin, fill(cli.list, ""), LIST_TIMEOUT)
-                    .await
-                    .map(|text| (cli.parse_list)(&text)),
-                Err(e) => Err(e),
-            };
+            let done = hub.list_all(p).await;
+            let in_projects = hub.check_projects(p).await;
             {
                 let mut checks = hub.auth.checks.lock().expect("mcp checks lock");
                 let c = checks.entry(p).or_default();
@@ -322,10 +328,8 @@ impl Hub {
                         c.error = None;
                         c.servers = found
                             .into_iter()
-                            .map(|(name, mut s)| {
-                                s.issue = s.issue.as_deref().map(issue_line);
-                                (name, s)
-                            })
+                            .map(|(name, s)| ((name, None), s))
+                            .chain(in_projects)
                             .collect();
                     }
                     Err(e) => c.error = Some(issue_line(e.text())),
@@ -335,22 +339,63 @@ impl Hub {
         });
     }
 
-    async fn check_one(&self, (p, name): &Server) -> Option<Checked> {
+    async fn list_all(&self, p: Provider) -> AppResult<Vec<(String, Checked)>> {
+        let cli = auth_cli(p)?;
+        let homes = &self.out.homes;
+        let text = run_cli(
+            homes,
+            cli.bin,
+            fill(cli.list, ""),
+            &homes.home,
+            LIST_TIMEOUT,
+        )
+        .await?;
+        Ok((cli.parse_list)(&text)
+            .into_iter()
+            .map(|(n, c)| (n, tidy(c)))
+            .collect())
+    }
+
+    /// 홈에서 본 목록에 나오지 않는 프로젝트 설정의 서버를 저마다 그 폴더에서 붙어 본다.
+    async fn check_projects(&self, p: Provider) -> Vec<(Place, Checked)> {
+        let Ok(snapshot) = self.snapshot().await else {
+            return Vec::new();
+        };
+        let servers: Vec<Server> = snapshot
+            .mcp
+            .into_iter()
+            .filter(|e| e.provider == p && e.cwd.is_some())
+            .filter_map(|e| Some((p, e.cli_name?, e.cwd)))
+            .collect();
+        futures::stream::iter(servers)
+            .map(|server| async move {
+                let found = self.ask_one(&server).await;
+                found.map(|c| ((server.1, server.2), c))
+            })
+            .buffer_unordered(PROJECT_CHECKS)
+            .filter_map(|found| async move { found })
+            .collect()
+            .await
+    }
+
+    async fn ask_one(&self, (p, name, cwd): &Server) -> Option<Checked> {
         let cli = auth_cli(*p).ok()?;
-        let found = run_cli(&self.out.homes, cli.bin, fill(cli.get, name), GET_TIMEOUT).await;
-        let checked = match found {
-            Ok(text) => (cli.parse_get)(&text).map(|mut c| {
-                c.issue = c.issue.as_deref().map(issue_line);
-                c
-            }),
+        let homes = &self.out.homes;
+        let at = cwd.as_deref().unwrap_or(&homes.home);
+        match run_cli(homes, cli.bin, fill(cli.get, name), at, GET_TIMEOUT).await {
+            Ok(text) => (cli.parse_get)(&text, name).map(tidy),
             Err(e) => Some(Checked {
                 status: McpStatus::Failed,
                 issue: Some(issue_line(e.text())),
                 transport: Transport::Unknown,
                 target: None,
             }),
-        }?;
-        self.auth.put(*p, name, checked.clone());
+        }
+    }
+
+    async fn check_one(&self, server: &Server) -> Option<Checked> {
+        let checked = self.ask_one(server).await?;
+        self.auth.put(server, checked.clone());
         self.ctx.events.changed(SCOPE);
         Some(checked)
     }
@@ -373,7 +418,7 @@ impl Hub {
         };
         let mut env = homes.child_env();
         env.push(("NO_COLOR", "1".into()));
-        let cwd = homes.home.clone();
+        let cwd = server.2.clone().unwrap_or_else(|| homes.home.clone());
         let (pty, output, wait) =
             blocking(move || Pty::open(&shell, &cwd, &env, PTY_COLS, PTY_ROWS)).await??;
         let pty = Arc::new(pty);
