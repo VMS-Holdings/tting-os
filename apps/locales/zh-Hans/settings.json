@@ -157,7 +157,7 @@
   "connections.connected_hint": "每个账号一行。AI 根据名称和备注选择。",
   "connections.none": "还没有连接",
   "connections.cli": "CLI 已连接的 MCP",
-  "connections.cli_hint": "从各 CLI 的设置中读取。这里只能查看，点击可查看工具和使用情况。",
+  "connections.cli_hint": "从各 CLI 的设置中读取。需要登录或无法连接的服务器可在这里登录或重新连接，点击可查看工具和使用情况。",
   "connections.cli_none": "CLI 没有已连接的 MCP",
   "connections.connect_title": "连接 {provider}",
   "connections.sign_in_browser": "在浏览器中登录",

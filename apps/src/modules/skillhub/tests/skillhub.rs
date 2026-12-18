@@ -1966,3 +1966,218 @@ async fn folders_the_user_picked_are_listed_and_go_into_agents() {
     assert_eq!(taken["installs"]["claude"], "absent");
     assert!(!target.exists() && source.join("SKILL.md").is_file());
 }
+
+mod mcp_auth {
+    use super::*;
+
+    /// 진짜 `claude` 처럼 붙어 본 결과를 찍고, 로그인은 터미널이 아니면 거절한다. `approve-<서버>` 파일이 브라우저의 승인이다.
+    const FAKE_CLAUDE: &str = r##"#!/bin/sh
+logged() { grep -qxF "$1" "$HOME/logged-in" 2>/dev/null; }
+line() { if logged "$1"; then echo "$1: $2 - ✔ Connected"; else echo "$1: $2 - ! Needs authentication"; fi; }
+case "$1 $2" in
+"mcp list")
+  echo "Checking MCP server health…"
+  echo
+  line "claude.ai Notion" "https://mcp.notion.com/mcp"
+  line "claude.ai Supabase" "https://mcp.supabase.com/mcp"
+  echo "plugin:design:figma: https://mcp.figma.example/SECRET-PLUGIN-PATH (HTTP) - ✔ Connected"
+  line "plugin:design:google calendar" "https://cal.example.com/mcp (HTTP)"
+  echo "local-tools: /opt/tools/bin/server-bin --api-key SECRET-ARG - ✘ Failed to connect — spawn server-bin ENOENT password=SECRET-ISSUE"
+  ;;
+"mcp get")
+  echo "$3:"
+  if [ "$3" = local-tools ]; then
+    if [ -f "$HOME/fixed" ]; then echo "  Status: ✔ Connected"; else echo "  Status: ✘ Failed to connect"; echo "  Issue: spawn server-bin ENOENT"; fi
+  elif logged "$3"; then echo "  Status: ✔ Connected"
+  else echo "  Status: ! Needs authentication"; fi
+  ;;
+"mcp login")
+  [ -t 0 ] || { echo "Couldn't complete authentication for \"$3\": this isn't an interactive terminal."; exit 1; }
+  echo "Starting authentication for \"$3\"…"
+  echo "If the browser didn't open, visit:"
+  printf '  \033]8;;https://auth.example.com/authorize?state=abc\007https://auth.example.com/authorize?state=abc\033]8;;\007\n'
+  while [ ! -f "$HOME/approve-$3" ]; do sleep 0.1; done
+  echo "$3" >> "$HOME/logged-in"
+  echo "Authenticated with \"$3\"."
+  ;;
+esac
+"##;
+
+    const URL: &str = "https://auth.example.com/authorize?state=abc";
+
+    async fn until(rig: &Rig, what: &str, ok: impl Fn(&Value) -> bool) -> Value {
+        let wait = async {
+            loop {
+                let o = rig.ok("overview", json!({})).await;
+                if ok(&o) {
+                    return o;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(30), wait)
+            .await
+            .unwrap_or_else(|_| panic!("timed out waiting for {what}"))
+    }
+
+    fn mcp<'a>(o: &'a Value, key: &str) -> &'a Value {
+        row(&o["mcp"], key)
+    }
+
+    #[tokio::test]
+    async fn checks_signs_in_and_reconnects_through_the_cli() {
+        if !tting_os_platform::runs_shebang_scripts() {
+            return;
+        }
+        let home = Home {
+            dir: tempfile::tempdir().unwrap(),
+        }
+        .with_claude();
+        let at = home.path().to_path_buf();
+        let bin = at.join(".local/bin/claude");
+        write(&bin, FAKE_CLAUDE);
+        tting_os_platform::set_executable(&bin).unwrap();
+        let rig = Rig::new(home).await;
+
+        let o = rig.ok("overview", json!({})).await;
+        assert_eq!(
+            o["mcp_checks"],
+            json!([{"provider": "claude", "running": false, "checked_at": null, "error": null}]),
+            "only a CLI with a command to check is listed"
+        );
+        let notion = mcp(&o, "claude:claude_ai_Notion");
+        assert_eq!(
+            (
+                &notion["needs_login"],
+                &notion["status"],
+                &notion["can_login"]
+            ),
+            (&json!(true), &Value::Null, &json!(true)),
+            "before a check the sign-in list of the CLI is used"
+        );
+        assert_eq!(
+            mcp(&o, "claude:local-tools")["can_login"],
+            false,
+            "a stdio server has no sign-in"
+        );
+
+        let started = rig
+            .ok("mcp_check", json!({"provider": "claude", "force": false}))
+            .await;
+        assert_eq!(started["running"], true);
+        let o = until(&rig, "the check", |o| {
+            o["mcp_checks"][0]["running"] == false
+        })
+        .await;
+        no_secrets("checked servers", &o["mcp"]);
+        assert!(o["mcp_checks"][0]["checked_at"].is_string());
+        let supabase = mcp(&o, "claude:claude_ai_Supabase");
+        assert_eq!(
+            json!([
+                supabase["display"],
+                supabase["scope"],
+                supabase["target"],
+                supabase["status"],
+                supabase["can_login"]
+            ]),
+            json!([
+                "claude.ai Supabase",
+                "connector",
+                "mcp.supabase.com",
+                "needs_login",
+                true
+            ]),
+            "a connector only the CLI knows is listed"
+        );
+        assert_eq!(mcp(&o, "claude:plugin_design_figma")["status"], "connected");
+        let remote = mcp(&o, "claude:remote_api");
+        assert_eq!(
+            json!([remote["status"], remote["needs_login"], remote["can_login"]]),
+            json!(["unused", false, false]),
+            "a server the CLI does not load has nothing to sign in to"
+        );
+        assert_eq!(
+            mcp(&o, "claude:web-docs")["status"],
+            Value::Null,
+            "a project folder's server is not in the list read from home"
+        );
+        assert_eq!(
+            mcp(&o, "claude:claude_ai_Notion")["target"],
+            "mcp.notion.com"
+        );
+        let local = mcp(&o, "claude:local-tools");
+        assert_eq!(local["status"], "failed");
+        assert!(
+            local["issue"]
+                .as_str()
+                .unwrap()
+                .starts_with("spawn server-bin ENOENT"),
+            "{local}"
+        );
+        let again = rig
+            .ok("mcp_check", json!({"provider": "claude", "force": false}))
+            .await;
+        assert_eq!(again["running"], false, "a fresh check is not repeated");
+
+        let calendar = "claude:plugin_design_google_calendar";
+        assert_eq!(
+            rig.call("mcp_login", json!({"key": "claude:local-tools"}))
+                .await
+                .unwrap_err()
+                .code(),
+            "invalid"
+        );
+        rig.ok("mcp_login", json!({"key": calendar})).await;
+        let o = until(&rig, "the sign-in address", |o| {
+            mcp(o, calendar)["login"]["url"] == URL
+        })
+        .await;
+        assert_eq!(mcp(&o, calendar)["status"], "needs_login");
+        write(&at.join("approve-plugin:design:google calendar"), "");
+        let o = until(&rig, "the sign-in", |o| mcp(o, calendar)["login"].is_null()).await;
+        let signed = mcp(&o, calendar);
+        assert_eq!(
+            (&signed["status"], &signed["needs_login"]),
+            (&json!("connected"), &json!(false))
+        );
+
+        let notion = "claude:claude_ai_Notion";
+        rig.ok("mcp_login", json!({"key": notion})).await;
+        until(&rig, "the second sign-in", |o| {
+            mcp(o, notion)["login"]["url"] == URL
+        })
+        .await;
+        rig.ok("mcp_login_cancel", json!({"key": notion})).await;
+        let o = rig.ok("overview", json!({})).await;
+        assert!(mcp(&o, notion)["login"].is_null());
+        write(&at.join("approve-claude.ai Notion"), "");
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        let logged = std::fs::read_to_string(at.join("logged-in")).unwrap();
+        assert!(
+            !logged.contains("Notion"),
+            "a cancelled sign-in is stopped: {logged}"
+        );
+
+        write(&at.join("fixed"), "");
+        let one = rig
+            .ok(
+                "mcp_check",
+                json!({"provider": "claude", "key": "claude:local-tools"}),
+            )
+            .await;
+        assert_eq!(one["running"], false, "one server does not check them all");
+        let o = until(&rig, "the reconnect", |o| {
+            mcp(o, "claude:local-tools")["checking"] == false
+                && mcp(o, "claude:local-tools")["status"] == "connected"
+        })
+        .await;
+        assert!(mcp(&o, "claude:local-tools")["issue"].is_null());
+        assert_eq!(
+            rig.call("mcp_check", json!({"provider": "codex"}))
+                .await
+                .unwrap_err()
+                .code(),
+            "invalid"
+        );
+    }
+}

@@ -157,7 +157,7 @@
   "connections.connected_hint": "Une ligne par compte. L’IA choisit d’après le nom et la note.",
   "connections.none": "Aucune connexion pour le moment",
   "connections.cli": "MCP connectés à vos CLI",
-  "connections.cli_hint": "Lus dans les réglages de chaque CLI. Ici, vous pouvez seulement les consulter ; cliquez pour voir les outils et l’usage.",
+  "connections.cli_hint": "Lus dans les réglages de chaque CLI. Les serveurs qui demandent une connexion ou ne répondent pas peuvent être connectés ou reconnectés ici ; cliquez pour voir les outils et l’usage.",
   "connections.cli_none": "Aucun MCP connecté à vos CLI",
   "connections.connect_title": "Connecter {provider}",
   "connections.sign_in_browser": "Se connecter dans le navigateur",

@@ -157,7 +157,7 @@
   "connections.connected_hint": "アカウントごとに 1 行です。AI は名前とメモを見て選びます。",
   "connections.none": "まだ接続がありません",
   "connections.cli": "CLI に接続された MCP",
-  "connections.cli_hint": "各 CLI の設定から読み取ったものです。ここでは表示のみで、押すとツールと使用状況を見られます。",
+  "connections.cli_hint": "各 CLI の設定から読み取ったものです。ログインが必要なサーバーや接続できないサーバーはここでログイン・再接続でき、押すとツールと使用状況を見られます。",
   "connections.cli_none": "CLI に接続された MCP はありません",
   "connections.connect_title": "{provider} を接続",
   "connections.sign_in_browser": "ブラウザーでログイン",

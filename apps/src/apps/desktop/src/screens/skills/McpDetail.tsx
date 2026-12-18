@@ -1,11 +1,13 @@
 // MCP 서버 상세: 머리 · 숫자 칸 · 30일 막대 · 시간별 표 · 토큰 내역 · 도구별 호출 수.
+import * as React from 'react'
 import { Badge, ErrorLine, KeyValue, Section, SkeletonList } from '@tting-os/ui'
 import type { HubMcpDetail } from '../../api-types'
 import { useT } from '../../i18n'
 import { AgentMark } from '../../parts/agent-mark'
 import { useLatest } from '../../shell/data'
 import { approxTokens, formatTokens } from './format'
-import { LoginBadge, TransportBadge } from './McpRows'
+import { McpActions, McpStatusBadge, useMcpOutcomes } from './McpAuth'
+import { TransportBadge } from './McpRows'
 import { type HubTab, mcpTitle, type ProviderMap, readsOf, scopeLabel, totalCalls } from './model'
 import { count, DASH, day, DayBars, DetailFrame, PlaceBadge, StatTile, StatTiles, TokenSplit, UnreadBanner } from './parts'
 import { HourSection } from './UsageGrid'
@@ -32,6 +34,8 @@ function Loaded({ d, providers, active }: { d: HubMcpDetail; providers: Provider
   const t = useT()
   const m = d.mcp
   const agent = providers[m.provider]
+  const rows = React.useMemo(() => [m], [m])
+  useMcpOutcomes(rows)
   const result = <StatTile label={t('skillhub.result_short')} value={approxTokens(m.result_tokens)} sub={t('skillhub.stat_result_hint')} />
   return (
     <>
@@ -42,8 +46,16 @@ function Loaded({ d, providers, active }: { d: HubMcpDetail; providers: Provider
           <TransportBadge transport={m.transport} />
           <PlaceBadge label={scopeLabel(m.scope, m.origin)} />
           {m.enabled ? null : <Badge>{t('skillhub.off')}</Badge>}
-          <LoginBadge m={m} />
+          <McpStatusBadge m={m} />
+          <span className="ml-auto">
+            <McpActions m={m} />
+          </span>
         </div>
+        {m.issue ? (
+          <p className="mt-1 text-sub text-ink2" data-mcp-issue>
+            {m.issue}
+          </p>
+        ) : null}
       </div>
 
       <KeyValue

@@ -168,8 +168,6 @@ export function ConnectionsPage() {
 
       <TaskMcpSection connections={list.data && items} rows={tasks.data?.items ?? []} service={service} onChanged={tasks.reload} />
 
-      <CliMcpSection />
-
       <SettingsSection title={t('settings.connections.services')} description={t('settings.connections.services_hint')}>
         {tools.map(row)}
         <SettingsRow label={t('settings.connections.custom')} hint={t('settings.connections.custom_hint')}>
@@ -209,6 +207,8 @@ export function ConnectionsPage() {
         </SettingsSection>
       ) : null}
       {calendars.length > 0 ? <SettingsSection title={t('settings.connections.calendar')}>{calendars.map(row)}</SettingsSection> : null}
+
+      <CliMcpSection />
 
       {opened?.length ? (
         <ConnectDialog ways={opened} connection={target?.connection} onRecheck={catalog.reload} onClose={() => setTarget(null)} onOutcome={(o) => void handle(o)} />

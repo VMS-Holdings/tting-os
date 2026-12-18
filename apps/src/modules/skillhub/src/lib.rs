@@ -1,7 +1,8 @@
 //! 「스킬」 화면: 코딩 에이전트(Claude · Antigravity · Codex · Grok)의 스킬 · MCP 서버 · 사용 기록과 보관함.
 //!
-//! 에이전트 폴더에 쓰는 일(저장 · 넣기 · 빼기 · 지우기)과 모델 평가는 화면에서 사람이 누를 때만 한다.
+//! 에이전트 폴더에 쓰는 일(저장 · 넣기 · 빼기 · 지우기), 모델 평가, MCP 서버 상태 확인 · 로그인은 화면에서 사람이 누를 때만 한다.
 
+mod auth;
 mod events;
 mod folder;
 mod inventory;
@@ -83,6 +84,7 @@ pub struct Hub {
     /// 에이전트 설정 파일은 한 번에 하나만 고친다.
     setup: tokio::sync::Mutex<()>,
     reviews: Mutex<HashMap<String, ReviewJob>>,
+    auth: auth::Auth,
 }
 
 static HUBS: OnceLock<Mutex<Vec<(usize, Arc<Hub>)>>> = OnceLock::new();
@@ -122,6 +124,7 @@ pub fn hub_with(ctx: &Arc<Ctx>, out: Outside) -> Arc<Hub> {
         scan: Mutex::default(),
         setup: tokio::sync::Mutex::default(),
         reviews: Mutex::default(),
+        auth: auth::Auth::default(),
     });
     all.push((key, h.clone()));
     h
@@ -351,7 +354,10 @@ impl Hub {
             &totals,
             &snapshot.lifetime,
         );
-        let mcp = view::mcp(&snapshot.mcp, &totals, &shown);
+        let mut entries = snapshot.mcp.clone();
+        self.auth.add_unlisted(&mut entries);
+        let mut mcp = view::mcp(&entries, &totals, &shown);
+        self.auth.decorate(&mut mcp, &self.out.homes);
         Ok(Rows {
             snapshot,
             skills,
@@ -600,6 +606,7 @@ impl Hub {
                 .map(|d| view::dir_out(&self.out.homes, d))
                 .collect(),
             scan: self.scan_out(scan).await?,
+            mcp_checks: self.auth.checks(&self.out.homes),
         })
     }
 
@@ -956,6 +963,18 @@ struct NameArgs {
     name: String,
 }
 
+#[derive(Deserialize)]
+struct McpCheckArgs {
+    provider: Provider,
+    key: Option<String>,
+    #[serde(default = "yes")]
+    force: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     tokio::spawn(hub(&ctx).watch());
 }
@@ -1024,5 +1043,25 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         require_screen()?;
         hub(&c).reveal(&a.key).await
     });
+    r.handle(
+        &ctx,
+        "skillhub.mcp_check",
+        |c, a: McpCheckArgs| async move {
+            require_screen()?;
+            hub(&c).check_mcp(a.provider, a.key, a.force).await
+        },
+    );
+    r.handle(&ctx, "skillhub.mcp_login", |c, a: KeyArgs| async move {
+        require_screen()?;
+        hub(&c).login_mcp(&a.key).await
+    });
+    r.handle(
+        &ctx,
+        "skillhub.mcp_login_cancel",
+        |c, a: KeyArgs| async move {
+            require_screen()?;
+            hub(&c).cancel_login(&a.key).await
+        },
+    );
     r
 }

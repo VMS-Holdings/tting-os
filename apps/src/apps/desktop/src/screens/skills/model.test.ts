@@ -252,7 +252,7 @@ describe('디렉토리 묶음', () => {
 })
 
 describe('MCP · 보관함 · 그 밖', () => {
-  const mcp = (provider: AgentProvider, name: string, u: HubUsage, o: Partial<HubMcp> = {}): HubMcp => ({ key: `${provider}:${name}`, provider, name, display: null, transport: 'stdio', target: null, scope: 'user', origin: null, enabled: true, needs_login: false, usage: u, result_tokens: 0, tools: [], ...o })
+  const mcp = (provider: AgentProvider, name: string, u: HubUsage, o: Partial<HubMcp> = {}): HubMcp => ({ key: `${provider}:${name}`, provider, name, display: null, transport: 'stdio', target: null, scope: 'user', origin: null, enabled: true, needs_login: false, status: null, issue: null, can_login: false, checking: false, login: null, usage: u, result_tokens: 0, tools: [], ...o })
   const servers = [
     mcp('claude', 'linear', usage(90, 400, '2026-12-16T00:00:00Z'), { display: 'claude.ai Linear', tools: [{ name: 'get_issue', calls: 9 }] }),
     mcp('agy', 'notion', usage()),

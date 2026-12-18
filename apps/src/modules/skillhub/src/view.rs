@@ -11,7 +11,9 @@ use crate::folder::Info;
 use crate::inventory::leaf;
 use crate::library::{Entry, InstallState, Origin};
 use crate::lint::Check;
-use crate::providers::{Found, Homes, McpEntry, Provider, Recording, Scope, Source, Transport};
+use crate::providers::{
+    Found, Homes, McpEntry, McpStatus, Provider, Recording, Scope, Source, Transport,
+};
 use crate::review::Review;
 use crate::usage::{Kind, Tokens, Total};
 
@@ -135,6 +137,12 @@ pub struct McpOut {
     pub origin: Option<String>,
     pub enabled: bool,
     pub needs_login: bool,
+    /// 마지막으로 붙어 본 결과. 이 앱이 켜진 뒤 본 적이 없으면 없다.
+    pub status: Option<McpStatus>,
+    pub issue: Option<String>,
+    pub can_login: bool,
+    pub checking: bool,
+    pub login: Option<LoginOut>,
     pub usage: UsageOut,
     pub result_tokens: i64,
     pub tools: Vec<ToolCalls>,
@@ -144,6 +152,22 @@ pub struct McpOut {
     pub(crate) split: TokenSplit,
     #[serde(skip)]
     result_chars: i64,
+    #[serde(skip)]
+    pub(crate) cli_name: Option<String>,
+}
+
+/// 브라우저에서 로그인을 기다리는 중. 브라우저가 열리지 않았을 때 다시 열 주소를 준다.
+#[derive(Debug, Clone, Serialize)]
+pub struct LoginOut {
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct McpCheckOut {
+    pub provider: Provider,
+    pub running: bool,
+    pub checked_at: Option<DateTime<Utc>>,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -184,6 +208,7 @@ pub struct Overview {
     pub library: Vec<LibraryOut>,
     pub dirs: Vec<DirOut>,
     pub scan: ScanOut,
+    pub mcp_checks: Vec<McpCheckOut>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -434,12 +459,18 @@ fn mcp_out(e: &McpEntry) -> McpOut {
         origin: e.origin.clone(),
         enabled: e.enabled,
         needs_login: e.needs_login,
+        status: None,
+        issue: None,
+        can_login: false,
+        checking: false,
+        login: None,
         usage: UsageOut::default(),
         result_tokens: 0,
         tools: Vec::new(),
         all_tools: Vec::new(),
         split: TokenSplit::default(),
         result_chars: 0,
+        cli_name: e.cli_name.clone(),
     }
 }
 
@@ -462,6 +493,7 @@ fn seen_only(provider: Provider, name: &str, shown: Option<&String>) -> McpEntry
         origin: None,
         enabled: true,
         needs_login: false,
+        cli_name: None,
     }
 }
 

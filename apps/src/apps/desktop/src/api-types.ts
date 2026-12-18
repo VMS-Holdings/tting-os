@@ -1491,6 +1491,9 @@ export interface HubSkill {
 
 export type McpTransport = 'stdio' | 'http' | 'unknown'
 export type McpScope = 'user' | 'project' | 'plugin' | 'connector' | 'unknown'
+/** 그 CLI 의 명령으로 붙어 본 결과 */
+/** unused: 설정에는 있지만 CLI 가 불러오지 않는다 */
+export type McpStatus = 'connected' | 'needs_login' | 'failed' | 'not_configured' | 'pending' | 'unchecked' | 'unused'
 
 export interface HubMcp {
   /** `${provider}:${name}` */
@@ -1505,9 +1508,25 @@ export interface HubMcp {
   origin: string | null
   enabled: boolean
   needs_login: boolean
+  /** 이 앱이 켜진 뒤 붙어 본 적이 없으면 null */
+  status: McpStatus | null
+  /** 붙지 못한 까닭 (CLI 가 적은 한 줄) */
+  issue: string | null
+  can_login: boolean
+  checking: boolean
+  /** 브라우저에서 로그인을 기다리는 중. url 은 브라우저가 열리지 않았을 때 다시 열 주소 */
+  login: { url: string | null } | null
   usage: HubUsage
   result_tokens: number
   tools: { name: string; calls: number }[]
+}
+
+/** CLI 마다 모든 MCP 서버에 붙어 본 상태. 명령으로 확인할 수 있는 CLI 만 온다 */
+export interface HubMcpCheck {
+  provider: AgentProvider
+  running: boolean
+  checked_at: string | null
+  error: string | null
 }
 
 export type InstallState = 'installed' | 'differs' | 'absent' | 'unavailable'
@@ -1548,6 +1567,7 @@ export interface HubOverview {
   library: HubLibrarySkill[]
   dirs: HubDir[]
   scan: HubScan
+  mcp_checks: HubMcpCheck[]
 }
 
 export type HubCheckId = 'frontmatter' | 'name_matches' | 'description_length' | 'description_when' | 'body_present' | 'body_size' | 'links_resolve'

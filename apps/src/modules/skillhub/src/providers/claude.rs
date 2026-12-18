@@ -7,8 +7,9 @@ use serde::Deserialize;
 use serde::de::IgnoredAny;
 
 use super::{
-    Agent, Found, Homes, McpCli, McpEntry, Provider, Scope, ServerCfg, Source, UserRoot,
-    child_dirs, read_json, skill_dirs,
+    Agent, Checked, Found, Homes, McpAuthCli, McpCli, McpEntry, McpStatus, Provider, Scope,
+    ServerCfg, Source, Transport, UserRoot, child_dirs, command_name, read_json, skill_dirs,
+    url_host,
 };
 use crate::usage::{self, LogSource};
 
@@ -22,6 +23,8 @@ const SYNCED_SKILL_PREFIX: &str = "anthropic-skills";
 const IN_USE_MARK: &str = ".in_use";
 const LOG_SUFFIX: &str = ".jsonl";
 const SUBAGENT_DEPTH: usize = 4;
+/// `claude mcp list` 가 주소 뒤에 붙이는 방식 표시.
+const REMOTE_KINDS: [&str; 3] = ["HTTP", "SSE", "WS"];
 
 pub(super) struct Claude;
 
@@ -373,7 +376,181 @@ impl Agent for Claude {
         })
     }
 
+    fn mcp_auth(&self) -> Option<McpAuthCli> {
+        Some(McpAuthCli {
+            bin: "claude",
+            list: &["mcp", "list"],
+            get: &["mcp", "get", "{name}"],
+            login: &["mcp", "login", "{name}"],
+            parse_list,
+            parse_get,
+        })
+    }
+
     fn token_usage(&self) -> bool {
         true
+    }
+}
+
+/// `상태 표시 낱말 — 까닭`. 앞의 ✔ · ! · ✘ 같은 표시는 버전마다 달라 글로 가른다.
+fn status_of(text: &str) -> Option<(McpStatus, Option<String>)> {
+    let text = text
+        .trim_start_matches(|c: char| !c.is_alphanumeric())
+        .trim();
+    let (head, issue) = match text.split_once(" — ") {
+        Some((head, issue)) => (head, Some(issue.trim().to_string())),
+        None => (text, None),
+    };
+    let head = head.to_lowercase();
+    let status = [
+        ("connected", McpStatus::Connected),
+        ("needs auth", McpStatus::NeedsLogin),
+        ("failed", McpStatus::Failed),
+        ("not configured", McpStatus::NotConfigured),
+        ("pending", McpStatus::Pending),
+        ("not checked", McpStatus::Unchecked),
+    ]
+    .into_iter()
+    .find(|(word, _)| head.starts_with(word))?
+    .1;
+    Some((status, issue.filter(|i| !i.is_empty())))
+}
+
+fn checked(target: &str, status: McpStatus, issue: Option<String>) -> Checked {
+    let target = target.trim();
+    let remote = target
+        .strip_suffix(')')
+        .and_then(|t| t.rsplit_once('('))
+        .filter(|(_, kind)| REMOTE_KINDS.contains(&kind.to_ascii_uppercase().as_str()));
+    let target = remote.map_or(target, |(t, _)| t.trim());
+    let http = remote.is_some() || target.starts_with("http://") || target.starts_with("https://");
+    let (transport, target) = if target.is_empty() {
+        (
+            if http {
+                Transport::Http
+            } else {
+                Transport::Unknown
+            },
+            None,
+        )
+    } else if http {
+        (Transport::Http, url_host(target))
+    } else {
+        (Transport::Stdio, command_name(target))
+    };
+    Checked {
+        status,
+        issue,
+        transport,
+        target,
+    }
+}
+
+/// `claude mcp list` 한 줄: `<이름>: <주소나 명령> - <상태>`. 명령 · 까닭에도 ` - ` 가 들 수 있어 상태로 읽히는 첫 자리에서 가른다.
+fn parse_list(text: &str) -> Vec<(String, Checked)> {
+    text.lines()
+        .filter_map(|line| {
+            let (name, rest) = line.split_once(": ")?;
+            let (at, (status, issue)) = rest
+                .match_indices(" - ")
+                .find_map(|(at, sep)| Some((at, status_of(&rest[at + sep.len()..])?)))?;
+            Some((name.trim().to_string(), checked(&rest[..at], status, issue)))
+        })
+        .collect()
+}
+
+/// `claude mcp get <이름>`: `Status:` · `Issue:` · `URL:` 이나 `Command:` 줄.
+fn parse_get(text: &str) -> Option<Checked> {
+    let field = |key: &str| {
+        text.lines()
+            .find_map(|l| l.trim().strip_prefix(key).map(str::trim))
+            .filter(|v| !v.is_empty())
+    };
+    let (status, mut issue) = status_of(field("Status:")?)?;
+    issue = field("Issue:").map(str::to_string).or(issue);
+    let target = field("URL:").or(field("Command:")).unwrap_or("");
+    Some(checked(target, status, issue))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_health_check_of_every_server() {
+        let text = "Checking MCP server health…\n\n\
+claude.ai Notion: https://mcp.notion.com/mcp - ✔ Connected\n\
+claude.ai Supabase: https://mcp.supabase.com/mcp - ! Needs authentication\n\
+plugin:tting:tting: https://mcp.tting.ai/mcp (HTTP) - ✔ Connected\n\
+plugin:marketing:google calendar:  (HTTP) - - Not configured\n\
+plugin:pdf-viewer:pdf: npx -y @modelcontextprotocol/server-pdf --stdio - ✔ Connected\n\
+plugin:data:definite: https://api.definite.app/v3/mcp/http (HTTP) - ✘ Failed to connect — MCP endpoint not found at https://api.definite.app. Check the URL.\n\
+odd - name: /opt/bin/run --mode a - b - ⏸ Pending approval\n\
+codebase-memory: /Users/me/.local/bin/codebase-memory-mcp - ✔ Connected\n";
+        let got = parse_list(text);
+        let names: Vec<&str> = got.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "claude.ai Notion",
+                "claude.ai Supabase",
+                "plugin:tting:tting",
+                "plugin:marketing:google calendar",
+                "plugin:pdf-viewer:pdf",
+                "plugin:data:definite",
+                "odd - name",
+                "codebase-memory"
+            ]
+        );
+        let at = |i: usize| &got[i].1;
+        assert_eq!(at(0).status, McpStatus::Connected);
+        assert_eq!(at(0).target.as_deref(), Some("mcp.notion.com"));
+        assert_eq!(at(1).status, McpStatus::NeedsLogin);
+        assert_eq!(
+            (at(2).transport, at(2).target.as_deref()),
+            (Transport::Http, Some("mcp.tting.ai"))
+        );
+        assert_eq!(
+            (at(3).status, at(3).transport, at(3).target.as_deref()),
+            (McpStatus::NotConfigured, Transport::Http, None)
+        );
+        assert_eq!(
+            (at(4).transport, at(4).target.as_deref()),
+            (Transport::Stdio, Some("npx"))
+        );
+        assert_eq!(at(5).status, McpStatus::Failed);
+        assert_eq!(
+            at(5).issue.as_deref(),
+            Some("MCP endpoint not found at https://api.definite.app. Check the URL.")
+        );
+        assert_eq!(
+            (at(6).status, at(6).target.as_deref()),
+            (McpStatus::Pending, Some("run"))
+        );
+        assert_eq!(at(7).target.as_deref(), Some("codebase-memory-mcp"));
+    }
+
+    #[test]
+    fn reads_the_health_check_of_one_server() {
+        let failed = "plugin:data:definite:\n  Scope: Dynamic config (from command line)\n  Status: ✘ Failed to connect\n  Issue: MCP endpoint not found.\n  Type: http\n  URL: https://api.definite.app/v3/mcp/http\n";
+        let c = parse_get(failed).unwrap();
+        assert_eq!(c.status, McpStatus::Failed);
+        assert_eq!(c.issue.as_deref(), Some("MCP endpoint not found."));
+        assert_eq!(
+            (c.transport, c.target.as_deref()),
+            (Transport::Http, Some("api.definite.app"))
+        );
+
+        let connector =
+            "claude.ai Supabase:\n  Scope: claude.ai config\n  Status: ! Needs authentication\n";
+        let c = parse_get(connector).unwrap();
+        assert_eq!(
+            (c.status, c.issue, c.transport),
+            (McpStatus::NeedsLogin, None, Transport::Unknown)
+        );
+
+        let stdio = "rea:\n  Status: ✔ Connected\n  Type: stdio\n  Command: /usr/local/bin/rea\n  Args: mcp\n";
+        assert_eq!(parse_get(stdio).unwrap().target.as_deref(), Some("rea"));
+        assert_eq!(parse_get("No MCP server found with name: x"), None);
     }
 }

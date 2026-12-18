@@ -6,7 +6,7 @@ publish.workspace = true
 
 [dependencies]
 tting-os-base.workspace = true
-tting-os-platform.workspace = true
+tting-os-platform = { workspace = true, features = ["pty"] }
 tting-os-db.workspace = true
 tting-os-runtime.workspace = true
 tting-os-server-kit.workspace = true
