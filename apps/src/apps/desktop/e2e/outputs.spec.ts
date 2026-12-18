@@ -22,6 +22,9 @@ test('a Run with outputs opens on them; clicking an HTML element adds a comment,
   await expect(page.getByTestId('output-tab')).toHaveCount(3)
   await expect(item(page, 1)).toContainText('Addressed')
   await expect(item(page, 1)).toContainText('Set the number to 40px')
+  // 코멘트 표시 규칙이 결과물 페이지의 같은 이름 CSS 변수를 덮지 않는다
+  const own = await page.frameLocator('[data-testid="preview-frame"]').locator('html').evaluate((el) => getComputedStyle(el).getPropertyValue('--accent').trim())
+  expect(own).toBe('#0a7f5a')
   // iframe 위에 판이 얹혀 있다: 요소의 자리를 마우스로 누른다
   const big = (await page.frameLocator('[data-testid="preview-frame"]').locator('[data-anchor="cpa-card"] .big').boundingBox())!
   await page.mouse.click(big.x + big.width / 2, big.y + big.height / 2)

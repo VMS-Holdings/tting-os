@@ -14,7 +14,6 @@ import {
   Segmented,
   SkeletonList,
   type SurfaceMark,
-  tokensCssRaw,
 } from '@tting-os/ui'
 import { FileQuestion, MapPin, SquareDashed, Type } from 'lucide-react'
 import * as React from 'react'
@@ -184,9 +183,8 @@ function DocViewer({ preview, comments, pick, onPick, focus, onText, active }: V
   )
 }
 
-/** iframe 안에 넣는 표시 규칙 (색은 토큰 변수) */
-const FRAME_CSS = `${tokensCssRaw}
-${QUOTE_CSS}
+/** iframe 안에 넣는 표시 규칙. 색은 frameCss 가 --tting-os-* 로 바꿔 넣는다 */
+const FRAME_RULES = `${QUOTE_CSS}
 [data-tting-os-hover]{outline:2px solid var(--accent);outline-offset:2px}
 [data-tting-os-pick]{outline:2px solid var(--warn)!important;outline-offset:2px}
 [data-tting-os-cm]{outline:2px solid var(--accent);outline-offset:2px;position:relative}
@@ -195,6 +193,15 @@ ${QUOTE_CSS}
 [data-tting-os-done]::after{background:var(--ok)}
 [data-addressed]{outline:2px dashed var(--ok);outline-offset:3px}
 [data-flash]{outline:3px solid var(--accent)!important;outline-offset:3px}`
+
+const FRAME_VARS = ['accent', 'on-accent', 'warn', 'warn-soft', 'ok']
+
+// 셸 토큰을 그대로 넣으면 결과물 페이지의 같은 이름 변수(--accent 등)를 덮는다: 이름 앞에 tting-os 를 붙여 값만 넘긴다
+function frameCss(): string {
+  const cs = getComputedStyle(document.documentElement)
+  const vars = FRAME_VARS.map((n) => `--tting-os-${n}:${cs.getPropertyValue(`--${n}`).trim()}`).join(';')
+  return `:root{${vars}}\n${FRAME_RULES.replaceAll('var(--', 'var(--tting-os-')}`
+}
 
 /** 표시 규칙을 넣은 iframe 문서 */
 const wired = new WeakSet<Document>()
@@ -223,7 +230,7 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
     if (!d?.body || wired.has(d)) return
     wired.add(d)
     const style = d.createElement('style')
-    style.textContent = FRAME_CSS
+    style.textContent = frameCss()
     d.head.appendChild(style)
     setDoc(d)
   }, [])
