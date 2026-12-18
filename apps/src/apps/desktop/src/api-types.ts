@@ -387,6 +387,8 @@ export interface Session {
   approvals?: Approval[]
   claude_session_id?: string | null
   cwd?: string | null
+  /** 일반 대화로 시작했다가 그 대화에서 할 일이 생겨 할 일에 붙은 대화: 일반 대화 목록에도 남는다 */
+  from_free?: boolean
 }
 
 export interface Approval {

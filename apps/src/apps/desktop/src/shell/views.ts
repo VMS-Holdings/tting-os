@@ -35,10 +35,27 @@ export function viewOf(screen: ScreenId): ViewId | null {
 /** 마지막 자리 (대화 탭은 고른 방, Explorer 는 보던 폴더, 일반 대화는 고른 대화) */
 const last = new Map<ViewId | 'chats', Route>()
 
+/** 고른 일반 대화는 앱을 다시 켜도 다시 연다 */
+const CHAT_KEY = 'tting-os.last-chat'
+const storage = (f: (s: Storage) => void) => {
+  try {
+    if (typeof localStorage !== 'undefined') f(localStorage)
+  } catch {
+    /* 저장 못 해도 이번 실행에는 기억한다 */
+  }
+}
+storage((s) => {
+  const session = s.getItem(CHAT_KEY)
+  if (session) last.set('chats', { screen: 'chats', session })
+})
+
 export function remember(r: Route): void {
   if (r.screen === 'rooms') last.set('chatting', r)
   else if (r.screen === 'explorer') last.set('explorer', r)
-  else if (r.screen === 'chats') last.set('chats', r)
+  else if (r.screen === 'chats') {
+    last.set('chats', r)
+    storage((s) => (r.session ? s.setItem(CHAT_KEY, r.session) : s.removeItem(CHAT_KEY)))
+  }
 }
 
 export const sideRoute = (s: ScreenId): Route => (s === 'chats' ? (last.get('chats') ?? { screen: s }) : { screen: s })
@@ -46,6 +63,7 @@ export const sideRoute = (s: ScreenId): Route => (s === 'chats' ? (last.get('cha
 /** 고른 대화가 할 일 방으로 옮겨 갔으면 일반 대화가 그 대화를 다시 열지 않게 한다 */
 export function forgetChat(): void {
   last.delete('chats')
+  storage((s) => s.removeItem(CHAT_KEY))
 }
 
 /** Explorer 탭은 늘 폴더 화면을 연다: 다른 화면에서 누르면 보던 폴더, 폴더 화면에서 누르면 맨 위 */

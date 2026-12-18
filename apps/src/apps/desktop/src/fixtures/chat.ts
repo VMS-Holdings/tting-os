@@ -15,7 +15,7 @@ const session = (id: string): Session => {
 const inKind = (s: Session, kind: RoomKind = 'app'): boolean => {
   if (kind === 'all') return true
   if (kind === 'task') return s.kind === 'app' && !!s.task_id
-  if (kind === 'free') return s.kind === 'terminal' || (s.kind === 'app' && !s.task_id)
+  if (kind === 'free') return s.kind === 'terminal' || (s.kind === 'app' && (!s.task_id || !!s.from_free))
   return s.kind === kind
 }
 
