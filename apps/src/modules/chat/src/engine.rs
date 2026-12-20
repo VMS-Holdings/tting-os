@@ -97,6 +97,8 @@ struct RunState {
     names: HashMap<String, String>,
     /// `authorize` 성공 → 턴 끝에 새 `--mcp-config` 로 다시 띄운다.
     reconnect: bool,
+    /// 프로세스가 스스로 끝났을 때의 까닭(종료 코드). 끝내라고 해서 끝났으면 없다.
+    exit: Option<String>,
 }
 
 pub struct Running {
@@ -759,7 +761,14 @@ impl ChatEngine {
         r.write(acp::request(id, method, params));
         match tokio::time::timeout(ACP_TIMEOUT, rx).await {
             Ok(Ok(v)) => v,
-            Ok(Err(_)) => Err(json!({"message": "the process exited"})),
+            Ok(Err(_)) => {
+                let exit = r.st.lock().expect("st lock").exit.clone();
+                let message = exit.map_or_else(
+                    || "the process exited".to_string(),
+                    |e| format!("the process exited ({e})"),
+                );
+                Err(json!({ "message": message }))
+            }
             Err(_) => Err(json!({"message": format!("{method} timed out")})),
         }
     }
@@ -817,10 +826,10 @@ impl ChatEngine {
             }
         });
         // 종료 감시 (kill 요청 → SIGTERM → 10초 → SIGKILL)
-        let (exit_tx, exit_rx) = oneshot::channel::<()>();
+        let (exit_tx, exit_rx) = oneshot::channel::<Option<std::process::ExitStatus>>();
         tokio::spawn(async move {
-            tokio::select! {
-                _ = child.wait() => {}
+            let status = tokio::select! {
+                s = child.wait() => s.ok(),
                 _ = kill.notified() => {
                     if let Some(pid) = child.id() {
                         // 엔진이 띄운 자식(node 등)까지 끝낸다.
@@ -829,9 +838,10 @@ impl ChatEngine {
                     if tokio::time::timeout(Duration::from_secs(1), child.wait()).await.is_err() {
                         let _ = child.kill().await;
                     }
+                    None
                 }
-            }
-            let _ = exit_tx.send(());
+            };
+            let _ = exit_tx.send(status);
         });
         // stdout 처리 (순서대로: DB 기록 → 이벤트)
         let me = self;
@@ -868,28 +878,32 @@ impl ChatEngine {
                     tracing::warn!(session = %rr.session_id, error = %e, "handle chat event failed");
                 }
             }
-            let _ = exit_rx.await;
-            me.on_exit(&rr).await;
+            let status = exit_rx.await.ok().flatten();
+            me.on_exit(&rr, status).await;
             let _ = ended_tx.send(true);
         });
         r
     }
 
-    async fn on_exit(&self, r: &Arc<Running>) {
+    async fn on_exit(&self, r: &Arc<Running>, status: Option<std::process::ExitStatus>) {
         self.detach_if_same(r);
+        let exit = status.map(|s| tting_task_manager_platform::describe_exit(&s));
         let (cut, tripped, busy, waiters) = {
             let mut st = r.st.lock().expect("st lock");
+            st.exit = exit.clone();
             (st.cut, st.tripped, st.busy, std::mem::take(&mut st.waiters))
         };
         drop(waiters); // 기다리던 ACP 호출은 실패로 끝난다
         if busy && !cut && !tripped {
             let tail: Vec<String> = r.stderr.lock().expect("stderr").iter().cloned().collect();
             let detail = tting_task_manager_scrub::scrubbed_line(&tail.join(" "), 400);
-            let message = if detail.is_empty() {
-                "엔진 프로세스가 응답 중에 끝났습니다".to_string()
-            } else {
-                format!("엔진 프로세스가 응답 중에 끝났습니다: {detail}")
-            };
+            let mut message = "엔진 프로세스가 응답 중에 끝났습니다".to_string();
+            if let Some(e) = &exit {
+                message.push_str(&format!(" ({e})"));
+            }
+            if !detail.is_empty() {
+                message.push_str(&format!(": {detail}"));
+            }
             if let Ok(pool) = self.ctx.app_sqlite() {
                 // 첫 턴 중에 앱이 다시 켜져 `--session-id` 로 다시 만들려다 막힌 세션은 다음부터 잇는다
                 if let Some(sid) = session_in_use(&detail) {

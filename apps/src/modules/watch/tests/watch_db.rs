@@ -289,14 +289,55 @@ async fn reclassifies_kind_and_blocks_overlap() {
         .unwrap();
     assert_eq!(refs[0].kind, "notion", "다시 넣으면 kind 도 다시 매긴다");
 
-    let (a, b) = tokio::join!(w.check(&watch.id), w.check(&watch.id));
-    let codes: Vec<_> = [a, b]
-        .iter()
-        .map(|r| r.as_ref().err().map(|e| e.code()))
-        .collect();
-    assert!(codes.contains(&Some("conflict")), "{codes:?}");
-    assert!(codes.contains(&None), "{codes:?}");
-    assert!(!w.is_running(&watch.id));
+    // 첫 확인이 페이지 응답을 기다리는 동안 둘째 확인을 부른다. 두 확인을 한꺼번에 poll 하면 DB 호출이
+    // 곧바로 끝날 때 첫 확인이 한 번도 양보하지 않고 끝나, 둘째가 겹치지 않을 수 있다(Windows CI).
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let held = {
+        let gate = gate.clone();
+        let app = Router::new().route(
+            "/held",
+            get(move || {
+                let gate = gate.clone();
+                async move {
+                    gate.notified().await;
+                    axum::response::Html("<p>held</p>")
+                }
+            }),
+        );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        format!("http://{addr}/held")
+    };
+    let slow_task = tting_task_manager_app::tasks::create(
+        &pool,
+        tting_task_manager_app::tasks::NewTask {
+            title: "overlap".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let slow = tting_task_manager_watch::add(&pool, &slow_task.id, Some(held.as_str()))
+        .await
+        .unwrap();
+    let first = tokio::spawn({
+        let w = w.clone();
+        let id = slow.id.clone();
+        async move { w.check(&id).await }
+    });
+    for _ in 0..500 {
+        if w.is_running(&slow.id) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(w.is_running(&slow.id), "첫 확인이 시작되지 않음");
+    let second = w.check(&slow.id).await;
+    assert_eq!(second.err().map(|e| e.code()), Some("conflict"));
+    gate.notify_one();
+    first.await.unwrap().unwrap();
+    assert!(!w.is_running(&slow.id));
 
     let jira = "https://acme.atlassian.net/browse/OPS-7";
     tting_task_manager_watch::add(&pool, &task.id, Some(jira))
