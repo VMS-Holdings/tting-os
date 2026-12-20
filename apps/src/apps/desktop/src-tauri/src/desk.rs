@@ -55,6 +55,9 @@ pub(crate) struct Desk {
     through: Mutex<Option<bool>>,
     main_front: AtomicBool,
     keys: AtomicBool,
+    /// 말풍선 · 메뉴가 열려 있다
+    open: AtomicBool,
+    focused: AtomicBool,
     /// 마지막으로 앞에 있던 다른 앱. 말풍선을 닫으면 돌아간다
     last_app: Mutex<Option<i32>>,
     making: AtomicBool,
@@ -99,6 +102,21 @@ impl HoldWatch {
                 self.since.take().map(|_| HoldOut::Cancel)
             }
         }
+    }
+}
+
+/// 비서가 나와 있는데 위젯이 키 입력을 받지 않을 때(다른 앱을 쓰는 중) 누른 Esc 를 한 번씩 알린다.
+#[derive(Debug, Default)]
+struct EscWatch {
+    down: bool,
+}
+
+impl EscWatch {
+    fn step(&mut self, watching: bool, down: bool) -> bool {
+        let down = watching && down;
+        let pressed = down && !self.down;
+        self.down = down;
+        pressed
     }
 }
 
@@ -260,6 +278,9 @@ pub(crate) fn on_window_event(w: &tauri::Window, ev: &tauri::WindowEvent) {
                 .store(*front, Ordering::SeqCst);
             let _ = app.emit_to(LABEL, EVENT, json!({ "kind": "shown", "shown": !*front }));
         }
+        (LABEL, tauri::WindowEvent::Focused(on)) => {
+            app.state::<Desk>().focused.store(*on, Ordering::SeqCst);
+        }
         (LABEL, tauri::WindowEvent::Moved(_)) => {
             let n = app.state::<Desk>().moved.fetch_add(1, Ordering::SeqCst) + 1;
             let app = app.clone();
@@ -280,6 +301,7 @@ pub(crate) fn spawn(app: AppHandle) {
     std::thread::spawn(move || {
         let mut hold = HoldWatch::default();
         let mut let_go: Option<Instant> = None;
+        let mut esc = EscWatch::default();
         loop {
             let Some(w) = app.get_webview_window(LABEL) else {
                 hold = HoldWatch::default();
@@ -302,6 +324,14 @@ pub(crate) fn spawn(app: AppHandle) {
                     let_go = Some(now);
                 }
                 let _ = app.emit_to(LABEL, EVENT, hold_event(out));
+            }
+            let watching = desk.open.load(Ordering::SeqCst) && !desk.focused.load(Ordering::SeqCst);
+            if esc.step(
+                watching,
+                watching && tting_task_manager_platform::escape_down(),
+            ) {
+                tracing::info!("desk: escape");
+                let _ = app.emit_to(LABEL, EVENT, json!({ "kind": "escape" }));
             }
             pass_clicks(&app, &w, &desk);
             let busy =
@@ -341,9 +371,10 @@ pub(crate) fn desk_state(desk: tauri::State<'_, Desk>) -> Value {
     json!({ "shown": !desk.main_front.load(Ordering::SeqCst) })
 }
 
-/// 말풍선이 글을 받을 때만 위젯이 키 입력을 받는다. 닫으면 쓰던 앱으로 돌아간다.
+/// 말풍선이 글을 받을 때만 위젯이 키 입력을 받는다. 닫으면 쓰던 앱으로 돌아간다(`stay` 면 그대로).
 #[tauri::command]
-pub(crate) async fn desk_focus(app: AppHandle, on: bool) -> Result<(), ()> {
+pub(crate) async fn desk_focus(app: AppHandle, on: bool, stay: Option<bool>) -> Result<(), ()> {
+    app.state::<Desk>().open.store(on, Ordering::SeqCst);
     let Some(w) = app.get_webview_window(LABEL) else {
         return Ok(());
     };
@@ -352,7 +383,10 @@ pub(crate) async fn desk_focus(app: AppHandle, on: bool) -> Result<(), ()> {
     tracing::info!(on, focused, ?back, "desk: focus");
     if on {
         let _ = w.set_focus();
-    } else if focused && let Some(pid) = back {
+    } else if focused
+        && !stay.unwrap_or(false)
+        && let Some(pid) = back
+    {
         let _ = app.run_on_main_thread(move || tting_task_manager_platform::activate_app(pid));
     }
     Ok(())
@@ -429,6 +463,19 @@ mod tests {
             h.step(HoldKeys::Alone, false, at(200)),
             Some(HoldOut::Cancel)
         );
+    }
+
+    #[test]
+    fn escape_in_another_app_is_reported_once_per_press_while_the_assistant_is_out() {
+        let mut e = EscWatch::default();
+        assert!(!e.step(false, true));
+        assert!(e.step(true, true));
+        assert!(!e.step(true, true));
+        assert!(!e.step(true, false));
+        assert!(e.step(true, true));
+        // 위젯이 키 입력을 받는 동안의 Esc 는 화면이 받는다
+        assert!(!e.step(false, false));
+        assert!(!e.step(false, true));
     }
 
     #[test]

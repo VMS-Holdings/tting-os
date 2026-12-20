@@ -77,6 +77,10 @@ test('hidden from the desktop, the character comes out only when called and leav
   await tap(page)
   await tap(page)
   await expect(character(page)).toBeVisible()
+  // 다른 앱을 쓰다 누른 Esc 도 닫는다 (데스크톱이 알림)
+  await desk(page, { kind: 'escape' })
+  await expect(assistant(page)).toHaveCount(0)
+  await expect(character(page)).toHaveCount(0)
 })
 
 test('clicking the character opens the form and a right click opens its menu', async ({ page }) => {

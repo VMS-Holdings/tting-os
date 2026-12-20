@@ -25,6 +25,11 @@ pub fn hold_keys() -> HoldKeys {
     imp::read()
 }
 
+/// Esc 가 눌려 있는가. 비서가 나와 있는 동안 다른 앱에서 누른 Esc 로도 닫는다.
+pub fn escape_down() -> bool {
+    imp::escape()
+}
+
 #[cfg(target_os = "macos")]
 mod imp {
     use super::HoldKeys;
@@ -40,6 +45,11 @@ mod imp {
         fn CGEventSourceFlagsState(state: i32) -> u64;
         fn CGEventSourceKeyState(state: i32, key: u16) -> bool;
         fn CGEventSourceButtonState(state: i32, button: u32) -> bool;
+    }
+
+    pub(super) fn escape() -> bool {
+        // SAFETY: 키 하나의 상태를 읽기만 한다.
+        unsafe { CGEventSourceKeyState(COMBINED_SESSION, 0x35) }
     }
 
     pub(super) fn read() -> HoldKeys {
@@ -72,6 +82,10 @@ mod imp {
         (unsafe { GetAsyncKeyState(vk) } as u16) & 0x8000 != 0
     }
 
+    pub(super) fn escape() -> bool {
+        down(0x1B)
+    }
+
     pub(super) fn read() -> HoldKeys {
         let hold = CONTROL.iter().any(|&k| down(k));
         let others = (0x01..0xFF).filter(|k| !IGNORED.contains(k)).any(down);
@@ -91,6 +105,7 @@ mod imp {
     type KeysymToKeycode = unsafe extern "C" fn(*mut c_void, c_ulong) -> u8;
 
     const CONTROL: [c_ulong; 2] = [0xffe3, 0xffe4];
+    const ESCAPE: c_ulong = 0xff1b;
     /// Caps Lock · Num Lock 은 켜 둔 채 쓰므로 「다른 키」로 치지 않는다
     const TOGGLES: [c_ulong; 2] = [0xffe5, 0xff7f];
 
@@ -99,6 +114,7 @@ mod imp {
         query: QueryKeymap,
         control: Vec<u8>,
         ignored: Vec<u8>,
+        escape: Vec<u8>,
     }
     // SAFETY: 바탕화면 비서의 읽기 스레드 하나만 이 연결을 쓴다.
     unsafe impl Send for X {}
@@ -136,6 +152,7 @@ mod imp {
                 query,
                 control,
                 ignored,
+                escape: codes(&[ESCAPE]),
             })
         }
     }
@@ -152,14 +169,30 @@ mod imp {
         .as_ref()
     }
 
-    pub(super) fn read() -> HoldKeys {
-        let Some(x) = x() else { return HoldKeys::Up };
+    fn keymap(x: &X) -> [u8; 32] {
         let mut map = [0u8; 32];
         // SAFETY: 32바이트 칸을 넘겨 열린 연결의 키 지도를 받는다.
         unsafe { (x.query)(x.display, map.as_mut_ptr().cast()) };
-        let on = |code: u8| map[usize::from(code / 8)] & (1 << (code % 8)) != 0;
-        let hold = x.control.iter().any(|&c| on(c));
-        let others = (8..=255u8).filter(|c| !x.ignored.contains(c)).any(on);
+        map
+    }
+
+    fn on(map: &[u8; 32], code: u8) -> bool {
+        map[usize::from(code / 8)] & (1 << (code % 8)) != 0
+    }
+
+    pub(super) fn escape() -> bool {
+        let Some(x) = x() else { return false };
+        let map = keymap(x);
+        x.escape.iter().any(|&c| on(&map, c))
+    }
+
+    pub(super) fn read() -> HoldKeys {
+        let Some(x) = x() else { return HoldKeys::Up };
+        let map = keymap(x);
+        let hold = x.control.iter().any(|&c| on(&map, c));
+        let others = (8..=255u8)
+            .filter(|c| !x.ignored.contains(c))
+            .any(|c| on(&map, c));
         HoldKeys::of(hold, others)
     }
 }
@@ -168,6 +201,10 @@ mod imp {
 mod imp {
     pub(super) fn read() -> super::HoldKeys {
         super::HoldKeys::Up
+    }
+
+    pub(super) fn escape() -> bool {
+        false
     }
 }
 
@@ -187,5 +224,6 @@ mod tests {
     fn reading_now_does_not_fail() {
         // CI 에는 눌린 키가 없다. 권한 없이 부를 수 있는지만 본다.
         let _ = super::hold_keys();
+        let _ = super::escape_down();
     }
 }
