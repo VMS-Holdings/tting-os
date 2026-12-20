@@ -17,7 +17,7 @@ import {
   Segmented,
   SkeletonList,
   cn,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { ChevronDown, Folder, KanbanSquare, ListChecks, ListFilter, Puzzle, Search } from 'lucide-react'
 import * as React from 'react'
 import { fixtureMode } from '../../api'
@@ -39,7 +39,7 @@ import { slotTabs } from '../plugins/model'
 import { DUE_FILTERS, dueFilterOf, dueMatches, type DueFilter, matchTasks, REQUESTS, tabOf, visibleTasks, type TaskTab } from './filter'
 
 const SLOT = 'tasks.view'
-const VIEW_KEY = 'tting-os.tasks.view'
+const VIEW_KEY = 'tting-task-manager.tasks.view'
 const LIST = 'window.list'
 const BOARD = BOARD_VIEW
 const ALL = 'all'

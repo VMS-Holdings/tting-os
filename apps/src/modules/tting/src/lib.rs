@@ -15,18 +15,18 @@ pub mod testing {
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_accounts::flow::{Request, Target};
-use tting_os_accounts::store::{self, Owner};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::Config;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_accounts::flow::{Request, Target};
+use tting_task_manager_accounts::store::{self, Owner};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::Config;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 pub use live::LiveTting;
 pub use notices::spawn_loops;
 pub use port::TtingMarket;
 
-pub const ACCOUNT: &str = tting_os_accounts::providers::TTING;
+pub const ACCOUNT: &str = tting_task_manager_accounts::providers::TTING;
 
 pub fn signed_out() -> AppError {
     AppError::forbidden("tting sign-in required")
@@ -38,8 +38,8 @@ pub fn adapter(ctx: &Arc<Ctx>) -> LiveTting {
     LiveTting {
         api_url: c.tting.api_url,
         mcp_url: c.tting.mcp_url,
-        http: tting_os_accounts::http(),
-        tokens: Arc::new(tting_os_accounts::CtxTokens(ctx.clone())),
+        http: tting_task_manager_accounts::http(),
+        tokens: Arc::new(tting_task_manager_accounts::CtxTokens(ctx.clone())),
     }
 }
 
@@ -71,7 +71,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "tting.sign_in", |c, _: NoArgs| async move {
         let target = Target::tting(&c.config().tting.mcp_url);
-        tting_os_accounts::begin(&c, target, Request::default()).await
+        tting_task_manager_accounts::begin(&c, target, Request::default()).await
     });
     r.handle(&ctx, "tting.sign_out", |c, _: NoArgs| async move {
         let known = c.config().accounts.contains_key(ACCOUNT)
@@ -79,7 +79,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
                 .await?
                 .is_some();
         if known {
-            tting_os_accounts::remove(&c, ACCOUNT).await?;
+            tting_task_manager_accounts::remove(&c, ACCOUNT).await?;
         }
         notices::forget(&c);
         c.events.changed("tting");
@@ -97,10 +97,15 @@ async fn status(ctx: &Ctx) -> AppResult<Value> {
         Some(_) => "signed_in",
     };
     let identity = identity(&c).1.filter(|l| !l.is_empty());
+    // 브라우저에서 마치기를 기다리는 tting 로그인. 여럿이면 마지막에 시작한 것
+    let login = tting_task_manager_accounts::logins()
+        .into_iter()
+        .rfind(|l| l.provider == ACCOUNT);
     Ok(json!({
         "signed_in": state == "signed_in",
         "state": state,
         "identity": identity,
+        "login": login,
         "api_url": c.tting.api_url,
         "mcp_url": c.tting.mcp_url,
         "web_url": paths::WEB_URL,

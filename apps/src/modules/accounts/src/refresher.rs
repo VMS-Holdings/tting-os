@@ -7,15 +7,15 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
-use tting_os_secrets::SecretStore;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_secrets::SecretStore;
 
 use crate::client::{REFRESH_FAILED, needs_reauth, not_connected};
 use crate::device;
 use crate::oauth::{Grant, TokenBundle, check_resource};
 use crate::providers::{Method, TTING, dcr_allowed};
 use crate::store::{self, Owner};
-use tting_os_mcp::{Body, Http};
+use tting_task_manager_mcp::{Body, Http};
 
 /// 만료 이만큼 전에 갱신한다.
 const MARGIN: chrono::Duration = chrono::Duration::minutes(5);
@@ -265,6 +265,9 @@ async fn refresh(d: &Deps<'_>, b: &TokenBundle) -> AppResult<Outcome> {
     Ok(Outcome::Failed(format!(
         "{}: {}",
         r.status,
-        tting_os_scrub::scrubbed_line(v.get("error").and_then(Value::as_str).unwrap_or("?"), 80)
+        tting_task_manager_scrub::scrubbed_line(
+            v.get("error").and_then(Value::as_str).unwrap_or("?"),
+            80
+        )
     )))
 }

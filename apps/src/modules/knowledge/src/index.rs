@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Duration, Utc};
 use serde_json::Value;
-use tting_os_vault::okf::CLOSED_STATES;
+use tting_task_manager_vault::okf::CLOSED_STATES;
 
 use crate::ontology::TBox;
 
@@ -170,7 +170,7 @@ mod tests {
             t,
             "[decision] ⌘K Search에서 개인 vault 제외 | scope=scope:scope:ai-tting,env:all | key=ai-tting:cmdk.scope | 설명 | neighbors=applies_to:ai-tting; derived_from:ADSDATA-816"
         );
-        assert_eq!(tting_os_base::hash::embed_text_hash(&t).len(), 24);
+        assert_eq!(tting_task_manager_base::hash::embed_text_hash(&t).len(), 24);
     }
 
     #[test]

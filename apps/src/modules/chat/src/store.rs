@@ -3,11 +3,11 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::chat_models::{Engine, engine_of_model};
-use tting_os_base::{AppError, AppResult, ids::new_id, refs::to_ref};
-use tting_os_db::rusqlite::types::Value as SqlValue;
-use tting_os_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
-use tting_os_db::{Json, Ms, Op, RowExt, Store, all, exec, first, outbox, scalar};
+use tting_task_manager_base::chat_models::{Engine, engine_of_model};
+use tting_task_manager_base::{AppError, AppResult, ids::new_id, refs::to_ref};
+use tting_task_manager_db::rusqlite::types::Value as SqlValue;
+use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
+use tting_task_manager_db::{Json, Ms, Op, RowExt, Store, all, exec, first, outbox, scalar};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
@@ -35,14 +35,16 @@ pub struct Session {
     pub engine_started: bool,
     pub carry_over: bool,
     pub merged_sent: Vec<String>,
+    /// 일반 대화로 시작했다가 할 일에 붙은 대화. 할 일 방이면서 일반 대화 목록에도 남는다.
+    pub from_free: bool,
 }
 
-const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, cwd, project, workspace, model, transcript_path, started_at, last_at, turns, cost_usd, done_at, deleted_at, engine_started, carry_over, merged_sent,
+const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, cwd, project, workspace, model, transcript_path, started_at, last_at, turns, cost_usd, done_at, deleted_at, engine_started, carry_over, merged_sent, from_free,
  (SELECT i.title FROM items i WHERE i.id = chat_sessions.task_id) AS task_title,
  (SELECT i.status FROM items i WHERE i.id = chat_sessions.task_id) AS task_status";
 
 impl Session {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             kind: r.get("kind")?,
@@ -66,6 +68,7 @@ impl Session {
             engine_started: r.get("engine_started")?,
             carry_over: r.get("carry_over")?,
             merged_sent: r.json("merged_sent")?,
+            from_free: r.get("from_free")?,
         })
     }
 
@@ -98,7 +101,7 @@ pub struct Message {
 }
 
 impl Message {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             session_id: r.get("session_id")?,
             seq: r.get("seq")?,
@@ -153,7 +156,7 @@ fn not_found(id: &str) -> AppError {
 /// 세션 한 행을 바꾸는 UPDATE 한 번.
 async fn update<P>(db: &Store, sql: &'static str, args: P) -> AppResult<usize>
 where
-    P: tting_os_db::rusqlite::Params + Send + 'static,
+    P: tting_task_manager_db::rusqlite::Params + Send + 'static,
 {
     db.write(move |tx| exec(tx, sql, args)).await
 }
@@ -176,7 +179,7 @@ pub fn insert(tx: &Transaction<'_>, s: &NewSession) -> AppResult<Session> {
             s.kind,
             new_uuid(),
             s.task_id,
-            tting_os_base::time::today_kst(),
+            tting_task_manager_base::time::today_kst(),
             s.title,
             s.cwd,
             s.project,
@@ -228,7 +231,7 @@ pub async fn task_chat(db: &Store, task_id: &str) -> AppResult<Option<Session>> 
 pub struct RoomFilter {
     pub date: Option<NaiveDate>,
     pub task: Option<String>,
-    /// 기본 `app`. `all` 이면 종류 무관, `task` 는 할 일 방만, `free` 는 할 일 없는 대화와 터미널 세션.
+    /// 기본 `app`. `all` 이면 종류 무관, `task` 는 할 일 방만, `free` 는 할 일 없는 대화 · 할 일에 붙은 일반 대화 · 터미널 세션.
     pub kind: Option<String>,
     pub limit: Option<i64>,
     /// `(workspace, 기본 workspace)`: 할 일 방은 할 일의 workspace, 자유 대화는 자기 workspace(없으면 기본)로 거른다.
@@ -242,9 +245,9 @@ pub fn list_in(c: &Connection, f: &RoomFilter) -> AppResult<Vec<Session>> {
     match f.kind.as_deref() {
         Some("all") => {}
         Some("task") => sql.push_str(" AND kind = 'app' AND task_id IS NOT NULL"),
-        Some("free") => {
-            sql.push_str(" AND (kind = 'terminal' OR (kind = 'app' AND task_id IS NULL))")
-        }
+        Some("free") => sql.push_str(
+            " AND (kind = 'terminal' OR (kind = 'app' AND (task_id IS NULL OR from_free = 1)))",
+        ),
         Some(k) => {
             sql.push_str(" AND kind = ?");
             args.push(k.to_string().into());
@@ -257,7 +260,7 @@ pub fn list_in(c: &Connection, f: &RoomFilter) -> AppResult<Vec<Session>> {
     }
     if let Some(t) = &f.task {
         sql.push_str(" AND task_id = ?");
-        args.push(tting_os_base::refs::parse_ref(t)?.into());
+        args.push(tting_task_manager_base::refs::parse_ref(t)?.into());
     }
     if let Some((ws, default)) = &f.workspace {
         sql.push_str(
@@ -300,7 +303,7 @@ pub async fn add_message(
     let (session_id, role, text) = (
         session_id.to_owned(),
         role.to_owned(),
-        text.map(tting_os_scrub::scrub),
+        text.map(tting_task_manager_scrub::scrub),
     );
     db.write(move |tx| {
         let seq: i64 = scalar(
@@ -409,6 +412,67 @@ pub async fn finish_turn(db: &Store, id: &str, cost_delta: f64) -> AppResult<()>
     Ok(())
 }
 
+/// 엔진이 이 세션을 만들었다. 첫 턴이 끝나기 전에 끊겨도 다음 실행은 `--resume` 으로 잇는다.
+pub async fn mark_engine_started(db: &Store, id: &str, engine_session_id: &str) -> AppResult<bool> {
+    let n = update(
+        db,
+        "UPDATE chat_sessions SET engine_started = 1 WHERE id = ?1 AND claude_session_id = ?2 AND engine_started = 0",
+        (id.to_owned(), engine_session_id.to_owned()),
+    )
+    .await?;
+    Ok(n > 0)
+}
+
+/// 안 읽은 답: AI 의 마지막 답이 끝난 때(`answered_at`)가 내가 그 방을 마지막으로 연 때(`seen_at`)보다 뒤다.
+/// 이 열이 생기기 전에 끝난 답은 `answered_at` 이 비어 있어 읽은 것이다.
+const UNSEEN: &str = "answered_at IS NOT NULL AND (seen_at IS NULL OR seen_at < answered_at)";
+
+/// 답이 스스로 끝났다 (멈춘 턴은 아니다). 그 뒤로 방을 열지 않았으면 안 읽은 답이다.
+pub async fn mark_answered(db: &Store, id: &str) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET answered_at = ?2 WHERE id = ?1",
+        (id.to_owned(), Ms::now()),
+    )
+    .await?;
+    Ok(())
+}
+
+/// 방을 열었다 (`chat.seen`): 지금까지 온 답은 읽은 것이 된다. 안 읽은 답이 있었으면 `true`.
+pub async fn mark_seen(db: &Store, id: &str) -> AppResult<bool> {
+    let id = id.to_owned();
+    db.write(move |tx| {
+        let unseen: bool = first(
+            tx,
+            &format!("SELECT {UNSEEN} FROM chat_sessions WHERE id = ?1"),
+            [&id],
+            |r| r.get(0),
+        )?
+        .ok_or_else(|| not_found(&id))?;
+        exec(
+            tx,
+            "UPDATE chat_sessions SET seen_at = ?2 WHERE id = ?1",
+            params![id, Ms::now()],
+        )?;
+        Ok(unseen)
+    })
+    .await
+}
+
+/// 안 읽은 답이 있는 할 일 대화와 그 답이 끝난 때 (`runs.live` 의 「답 옴」). 지운 대화 · 지운 할 일은 뺀다.
+pub fn unseen_answers(c: &Connection) -> AppResult<Vec<(String, DateTime<Utc>)>> {
+    all(
+        c,
+        &format!(
+            "SELECT id, answered_at FROM chat_sessions
+             WHERE kind = 'app' AND task_id IS NOT NULL AND deleted_at IS NULL AND {UNSEEN}
+               AND EXISTS (SELECT 1 FROM items i WHERE i.id = chat_sessions.task_id AND i.invalid_at IS NULL)"
+        ),
+        [],
+        |r| Ok((r.get(0)?, r.time("answered_at")?)),
+    )
+}
+
 pub async fn set_engine_session(db: &Store, id: &str, engine_session_id: &str) -> AppResult<()> {
     update(
         db,
@@ -470,11 +534,11 @@ pub async fn soft_delete(db: &Store, id: &str) -> AppResult<()> {
     Ok(())
 }
 
-/// 자유 대화에서 할 일이 생기면 그 할 일에 귀속시킨다.
+/// 자유 대화에서 할 일이 생기면 그 할 일에 귀속시킨다. `from_free` 를 세워 일반 대화 목록에도 남긴다.
 pub async fn link_task(db: &Store, id: &str, task_id: &str) -> AppResult<bool> {
     let n = update(
         db,
-        "UPDATE chat_sessions SET task_id = ?2 WHERE id = ?1 AND task_id IS NULL AND kind = 'app'",
+        "UPDATE chat_sessions SET task_id = ?2, from_free = 1 WHERE id = ?1 AND task_id IS NULL AND kind = 'app'",
         (id.to_owned(), task_id.to_owned()),
     )
     .await?;

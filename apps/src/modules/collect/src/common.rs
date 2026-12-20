@@ -4,10 +4,10 @@ use std::sync::LazyLock;
 
 use chrono::{DateTime, Utc};
 use regex::Regex;
-use tting_os_base::AppResult;
-use tting_os_db::Store;
-use tting_os_store::items::{self, Item, NewActivity, NewItem};
-use tting_os_store::ops;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_db::Store;
+use tting_task_manager_store::items::{self, Item, NewActivity, NewItem};
+use tting_task_manager_store::ops;
 
 use crate::env::{Account, CollectEnv, Report};
 
@@ -139,7 +139,7 @@ pub async fn record_link_refs(
         rep.bump("link_refs");
         if let Some(t) = target
             && t.id != item.id
-            && tting_os_store::check_rel("mentions", &item.kind, &t.kind).is_ok()
+            && tting_task_manager_store::check_rel("mentions", &item.kind, &t.kind).is_ok()
         {
             items::add_link(store, &item.id, &t.id, "mentions", "collect", Some(&url)).await?;
         }
@@ -158,7 +158,7 @@ pub async fn resolve_pending_link_refs(store: &Store) -> AppResult<usize> {
         if let (Ok(src), Ok(t)) = (
             items::get_item(store, &r.message_id).await,
             items::get_item(store, target).await,
-        ) && tting_os_store::check_rel("mentions", &src.kind, &t.kind).is_ok()
+        ) && tting_task_manager_store::check_rel("mentions", &src.kind, &t.kind).is_ok()
             && src.id != t.id
         {
             items::add_link(store, &src.id, &t.id, "mentions", "collect", Some(&r.url)).await?;

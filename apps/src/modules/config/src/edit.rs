@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use serde_yaml::Value;
-use tting_os_base::{AppError, AppResult, hash::sha256_hex};
+use tting_task_manager_base::{AppError, AppResult, hash::sha256_hex};
 
 use crate::Paths;
 
@@ -85,7 +85,7 @@ fn check_revision(current: &str, revision: Option<&str>) -> AppResult<()> {
 }
 
 fn reject_secret(text: &str) -> AppResult<()> {
-    if tting_os_scrub::has_secret(text) {
+    if tting_task_manager_scrub::has_secret(text) {
         return Err(AppError::invalid("secret_in_config")
             .with_key("server.error.secret_in_config", Default::default()));
     }

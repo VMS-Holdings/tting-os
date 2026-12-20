@@ -9,12 +9,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::broadcast::{Receiver, error::RecvError};
 use tokio::sync::mpsc;
-use tting_os_accounts::store::{self, Owner};
-use tting_os_base::text::clip_line;
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::Body;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{ReceivedNotice, ServerEvent};
+use tting_task_manager_accounts::store::{self, Owner};
+use tting_task_manager_base::text::clip_line;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::Body;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{ReceivedNotice, ServerEvent};
 
 use crate::live::{LiveTting, contract, unavailable};
 use crate::{ACCOUNT, adapter, paths};
@@ -123,7 +123,7 @@ pub type NextPoll = Mutex<Option<(String, SystemTime)>>;
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     tokio::spawn(relay(ctx.clone(), ctx.events.subscribe()));
     let next = Arc::new(NextPoll::default());
-    tting_os_runtime::every("tting.notices", TICK, move || {
+    tting_task_manager_runtime::every("tting.notices", TICK, move || {
         let (ctx, next) = (ctx.clone(), next.clone());
         async move { tick(&ctx, &next).await }
     });
@@ -272,7 +272,7 @@ fn tell(ctx: &Ctx, d: &Value) -> Value {
             d["key"].as_str().unwrap_or_default(),
             &vars.into_iter().collect(),
         );
-        body["text"] = json!(tting_os_scrub::scrubbed_line(&text, TEXT_MAX));
+        body["text"] = json!(tting_task_manager_scrub::scrubbed_line(&text, TEXT_MAX));
     }
     body
 }
@@ -352,8 +352,8 @@ impl LiveTting {
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use tting_os_accounts::client::{Tokens, not_connected};
-    use tting_os_mcp::fake::FakeHttp;
+    use tting_task_manager_accounts::client::{Tokens, not_connected};
+    use tting_task_manager_mcp::fake::FakeHttp;
 
     use super::*;
 

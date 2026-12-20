@@ -20,6 +20,6 @@ describe('shown', () => {
 
 describe('changesUrl', () => {
   it('compares the release tags of the two versions', () => {
-    expect(changesUrl('0.1.49', '0.1.50')).toBe('https://github.com/VMS-Holdings/tting-os/compare/app-v0.1.49...app-v0.1.50')
+    expect(changesUrl('0.1.49', '0.1.50')).toBe('https://github.com/VMS-Holdings/tting-task-manager/compare/app-v0.1.49...app-v0.1.50')
   })
 })

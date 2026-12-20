@@ -1,12 +1,12 @@
 //! 플러그인 저장소 `<data>/plugins/<id>/<id>.sqlite`. 묶음의 `migrations/NNNN_*.sql` 을 `user_version` 순번으로 이 파일에만 적용한다.
-//! 플러그인은 이 파일을 직접 열고(경로는 `TTING_OS_PLUGIN_DB` · `host.db_path`), 앱 데이터는 `host.*` 역요청으로만 받는다.
+//! 플러그인은 이 파일을 직접 열고(경로는 `TTING_TASK_MANAGER_PLUGIN_DB` · `host.db_path`), 앱 데이터는 `host.*` 역요청으로만 받는다.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use tting_os_base::{AppError, AppResult, vars};
-use tting_os_config::Paths;
-use tting_os_db::rusqlite::{Connection, TransactionBehavior};
+use tting_task_manager_base::{AppError, AppResult, vars};
+use tting_task_manager_config::Paths;
+use tting_task_manager_db::rusqlite::{Connection, TransactionBehavior};
 
 const MIGRATIONS_DIR: &str = "migrations";
 /// 플러그인 임시 폴더. 샌드박스 안에서는 시스템 임시 폴더에 쓸 수 없다.

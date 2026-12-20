@@ -280,7 +280,7 @@ export function filterKept(skills: HubLibrarySkill[], q: string): HubLibrarySkil
   return skills.filter((l) => has(q, l.name, l.description, l.origin?.id)).sort((a, b) => at(b.saved_at) - at(a.saved_at) || byName(a.name, b.name))
 }
 
-/** tting-os 스킬의 묶음 순서. 모르는 묶음은 뒤에 온다 */
+/** tting-task-manager 스킬의 묶음 순서. 모르는 묶음은 뒤에 온다 */
 export const OWN_GROUPS = ['roles', 'app-sessions', 'delegated-runs', 'batch', 'enrich', 'knowledge', 'skillhub', 'lab', 'agents'] as const
 export type OwnGroup = (typeof OWN_GROUPS)[number]
 export const isOwnGroup = (s: string): s is OwnGroup => OWN_GROUPS.some((g) => g === s)

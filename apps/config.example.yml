@@ -24,7 +24,7 @@ vaults:
     default: true
 
 plugins:
-  repo: VMS-Holdings/tting-os-plugin
+  repo: VMS-Holdings/tting-task-manager-plugin
   channel: stable               # stable | beta
   auto_update: true
 
@@ -41,7 +41,7 @@ models:
   judge: claude-sonnet-5-5
   batch: claude-haiku-5-5
 
-ports: { app: 7990, memory: 7991 }
+ports: { app: 7990 }
 autostart: true
 telemetry: { crash_reports: false, usage: false }
 

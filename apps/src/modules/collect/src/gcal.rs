@@ -2,8 +2,8 @@
 
 use async_trait::async_trait;
 use chrono::{Duration, Utc};
-use tting_os_base::AppResult;
-use tting_os_calendar::google::{self, Google};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_calendar::google::{self, Google};
 
 use crate::Collector;
 use crate::caldav::{Place, save_event};
@@ -26,7 +26,7 @@ impl Collector for GoogleCalendar {
     async fn collect(&self, env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppResult<()> {
         let url = acc
             .extra_str("mcp_url")
-            .ok_or_else(|| tting_os_accounts::client::not_connected(&acc.name))?;
+            .ok_or_else(|| tting_task_manager_accounts::client::not_connected(&acc.name))?;
         let token = env.tokens.access_token(&acc.name, Some(&url)).await?;
         let mut g = Google::open(env.http.as_ref(), &url, &token).await?;
         let now = Utc::now();

@@ -1,9 +1,9 @@
-//! 명령을 돌리거나 셸 · 마이크를 여는 Tauri 명령은 앱 창의 화면만 부를 수 있다.
-//! Tauri 는 등록한 scheme(`tting-os-plugin:`)의 칸도 앱과 같은 출처로 치므로 부른 곳을 여기서 다시 본다.
+//! 명령을 돌리거나 셸 · 마이크를 여는 Tauri 명령은 앱 창의 화면만 부를 수 있다. 마이크는 바탕화면의 AI 비서 창도 연다.
+//! Tauri 는 등록한 scheme(`tting-task-manager-plugin:`)의 칸도 앱과 같은 출처로 치므로 부른 곳을 여기서 다시 본다.
 
 use tauri::Runtime;
 use tauri::ipc::{Invoke, InvokeMessage};
-use tting_os_base::AppError;
+use tting_task_manager_base::AppError;
 
 const MAIN: &str = "main";
 const MAIN_ONLY: [&str; 12] = [
@@ -26,7 +26,7 @@ pub(crate) fn main_only<R: Runtime>(
 ) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
     move |invoke| {
         let m = &invoke.message;
-        if MAIN_ONLY.contains(&m.command()) && !from_main_page(m) {
+        if MAIN_ONLY.contains(&m.command()) && !from_app_page(m) {
             tracing::warn!(
                 command = m.command(),
                 window = m.webview_ref().label(),
@@ -41,8 +41,13 @@ pub(crate) fn main_only<R: Runtime>(
     }
 }
 
-/// 앱 창이고, 요청을 보낸 문서의 출처가 그 창이 띄운 문서와 같다. 출처를 알 수 없으면 받지 않는다.
-fn from_main_page<R: Runtime>(m: &InvokeMessage<R>) -> bool {
+/// 보이스 모드(`voice_*`)는 바탕화면의 AI 비서 창에서도 쓴다
+fn window_may(label: &str, command: &str) -> bool {
+    label == MAIN || (label == crate::desk::LABEL && command.starts_with("voice_"))
+}
+
+/// 부를 수 있는 창이고, 요청을 보낸 문서의 출처가 그 창이 띄운 문서와 같다. 출처를 알 수 없으면 받지 않는다.
+fn from_app_page<R: Runtime>(m: &InvokeMessage<R>) -> bool {
     let webview = m.webview_ref();
     let sender = m
         .headers()
@@ -59,7 +64,7 @@ fn from_main_page<R: Runtime>(m: &InvokeMessage<R>) -> bool {
             u.port(),
         )
     };
-    webview.label() == MAIN && origin(&sender) == origin(&page)
+    window_may(webview.label(), m.command()) && origin(&sender) == origin(&page)
 }
 
 #[cfg(test)]
@@ -74,7 +79,7 @@ mod tests {
     use tauri::{App, WebviewWindow, WebviewWindowBuilder};
 
     use super::*;
-    use crate::{cli, quick, term};
+    use crate::{cli, desk, quick, term};
 
     fn app() -> App<MockRuntime> {
         mock_builder()
@@ -142,7 +147,7 @@ mod tests {
         w.url().unwrap().as_str().trim_end_matches('/').to_string()
     }
 
-    const PLUGIN: &str = "tting-os-plugin://hello";
+    const PLUGIN: &str = "tting-task-manager-plugin://hello";
 
     #[test]
     fn the_main_page_reaches_the_commands() {
@@ -161,7 +166,10 @@ mod tests {
         for cmd in MAIN_ONLY {
             for (w, origin) in [
                 (&main, Some(PLUGIN.to_string())),
-                (&main, Some("http://tting-os-plugin.localhost".into())),
+                (
+                    &main,
+                    Some("http://tting-task-manager-plugin.localhost".into()),
+                ),
                 (&main, None),
                 (&quick, Some(page(&quick))),
             ] {
@@ -174,6 +182,17 @@ mod tests {
                     "{cmd}: {e}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn the_desktop_assistant_opens_the_microphone_but_runs_no_commands() {
+        let app = app();
+        let w = window(&app, desk::LABEL);
+        for cmd in MAIN_ONLY {
+            let r = send(&w, Some(&page(&w)), INVOKE_KEY, cmd, json!({}));
+            let forbidden = matches!(&r, Some(Err(e)) if e["code"] == "forbidden");
+            assert_eq!(forbidden, !cmd.starts_with("voice_"), "{cmd}: {r:?}");
         }
     }
 
@@ -194,7 +213,8 @@ mod tests {
         let app = app();
         let w = window(&app, MAIN);
         for confirmed in [json!({ "confirmed": false }), json!({})] {
-            let mut body = json!({ "id": "a", "line": "tting-os kg rebuild", "stdin": null });
+            let mut body =
+                json!({ "id": "a", "line": "tting-task-manager kg rebuild", "stdin": null });
             body.as_object_mut()
                 .unwrap()
                 .extend(confirmed.as_object().unwrap().clone());

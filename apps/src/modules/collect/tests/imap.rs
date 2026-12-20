@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use chrono::Duration;
-use tting_os_collect::fake::{FakeHttp, FakeMailbox, FakeTokens};
-use tting_os_collect::{CollectEnv, collect_all};
-use tting_os_store::items;
+use tting_task_manager_collect::fake::{FakeHttp, FakeMailbox, FakeTokens};
+use tting_task_manager_collect::{CollectEnv, collect_all};
+use tting_task_manager_store::items;
 
 const CONFIG: &str = r#"
 people:
@@ -26,7 +26,7 @@ fn mail(id: &str, from: &str, subject: &str, extra: &str) -> String {
 
 #[tokio::test]
 async fn mails_link_sender_to_roster() {
-    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await;
     let mailbox = Arc::new(FakeMailbox::new("app-password"));
     mailbox.deliver(&mail("m1@acme.com", "Bob <bob@acme.com>", "견적 회신", ""));
     mailbox.deliver(&mail(
@@ -41,7 +41,7 @@ async fn mails_link_sender_to_roster() {
         http: Arc::new(FakeHttp::default()),
         tokens: Arc::new(FakeTokens::default().with("work_imap", "app-password")),
         mailbox: mailbox.clone(),
-        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
+        feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
     };
     let reps = collect_all(&env, Some("imap")).await.unwrap();
     assert_eq!(reps[0].status, "ok", "{:?}", reps[0].note);
@@ -87,10 +87,15 @@ async fn mails_link_sender_to_roster() {
         "읽은 메일은 다시 받지 않는다"
     );
 
-    let today = tting_os_base::time::today_kst();
-    let conns = tting_os_store::query::connections(&db.store, today - Duration::days(1), today, 50)
-        .await
-        .unwrap();
+    let today = tting_task_manager_base::time::today_kst();
+    let conns = tting_task_manager_store::query::connections(
+        &db.store,
+        today - Duration::days(1),
+        today,
+        50,
+    )
+    .await
+    .unwrap();
     assert!(
         conns
             .iter()
@@ -101,14 +106,14 @@ async fn mails_link_sender_to_roster() {
 
 #[tokio::test]
 async fn wrong_password_is_reported() {
-    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await;
     let env = CollectEnv {
         store: db.store.clone(),
         config: serde_yaml::from_str(CONFIG).unwrap(),
         http: Arc::new(FakeHttp::default()),
         tokens: Arc::new(FakeTokens::default().with("work_imap", "old")),
         mailbox: Arc::new(FakeMailbox::new("new")),
-        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
+        feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
     };
     let reps = collect_all(&env, Some("imap")).await.unwrap();
     assert_ne!(reps[0].status, "ok");

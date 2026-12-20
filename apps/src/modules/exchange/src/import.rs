@@ -1,15 +1,15 @@
-//! 가져오기: 형식 검사 → app.sqlite → memory 서버 → vault · 그래프 → 지식 → 노트.
+//! 가져오기: 형식 검사 → app.sqlite → memory.sqlite → vault · 그래프 → 지식 → 노트.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_runtime::Ctx;
-use tting_os_transfer::{Batch, Kind, Mode, Tally, import_rows, trying};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_transfer::{Batch, Kind, Mode, Tally, import_rows, trying};
 
-use crate::{bundle, memory};
+use crate::bundle;
 
 pub(crate) enum Input {
     /// 묶음 · JSONL · 풀어 둔 폴더.
@@ -77,15 +77,15 @@ pub(crate) async fn run(ctx: &Arc<Ctx>, req: Req) -> AppResult<Tally> {
             "dir": dir, "mode": mode, "dry_run": dry_run,
             "backup": keep.then(|| backup.join("memory.sqlite")),
         });
-        let v = memory(ctx).call(None, "memory.import", args).await?;
+        let v = ctx.call_rpc("memory.import", args).await?;
         tally.merge(serde_json::from_value(v)?);
     }
 
     let (c, d, b) = (ctx.clone(), dir.clone(), backup.clone());
     let docs = tokio::task::spawn_blocking(move || {
         let batch = Batch::open(&d);
-        let mut t = tting_os_vault::transfer::import(&c, &batch, mode, dry_run, &b)?;
-        t.merge(tting_os_knowledge::transfer::import_graph(
+        let mut t = tting_task_manager_vault::transfer::import(&c, &batch, mode, dry_run, &b)?;
+        t.merge(tting_task_manager_knowledge::transfer::import_graph(
             &c, &batch, dry_run,
         )?);
         Ok::<_, AppError>(t)
@@ -105,7 +105,14 @@ pub(crate) async fn run(ctx: &Arc<Ctx>, req: Req) -> AppResult<Tally> {
         // 그림은 첨부와 같은 폴더에서 찾는다
         let (c, d) = (ctx.clone(), dir.clone());
         let t = tokio::task::spawn_blocking(move || {
-            tting_os_note::transfer::import(&c, &Batch::open(&d), &files, mode, dry_run, &backup)
+            tting_task_manager_note::transfer::import(
+                &c,
+                &Batch::open(&d),
+                &files,
+                mode,
+                dry_run,
+                &backup,
+            )
         })
         .await
         .map_err(AppError::internal)??;
@@ -118,7 +125,7 @@ pub(crate) async fn run(ctx: &Arc<Ctx>, req: Req) -> AppResult<Tally> {
             Kind::GraphEdge,
             Kind::Knowledge,
         ])
-        && let Err(e) = tting_os_knowledge::run_kg_sync(ctx, false, false).await
+        && let Err(e) = tting_task_manager_knowledge::run_kg_sync(ctx, false, false).await
     {
         // 그래프는 15초마다 도는 적재가 다시 만든다
         tracing::warn!(error = %e, "graph not rebuilt after import");
@@ -143,20 +150,22 @@ async fn work(
                 let b = Batch::open(&dir);
                 let mut t = Tally::default();
                 let mut used = BTreeSet::new();
-                b.each(Kind::Task, |v| tting_os_app::transfer::pair(tx, &v))?;
+                b.each(Kind::Task, |v| {
+                    tting_task_manager_app::transfer::pair(tx, &v)
+                })?;
                 import_rows(tx, &b, Kind::Task, &mut t, |v| {
                     used.extend(v["workspace"].as_str().map(str::to_string));
-                    tting_os_app::transfer::import(tx, v, mode, &workspace)
+                    tting_task_manager_app::transfer::import(tx, v, mode, &workspace)
                 })?;
                 import_rows(tx, &b, Kind::Chat, &mut t, |v| {
                     used.extend(v["workspace"].as_str().map(str::to_string));
-                    tting_os_chat::transfer::import(tx, v, mode)
+                    tting_task_manager_chat::transfer::import(tx, v, mode)
                 })?;
                 import_rows(tx, &b, Kind::Run, &mut t, |v| {
-                    tting_os_runs::transfer::import(tx, v, mode)
+                    tting_task_manager_runs::transfer::import(tx, v, mode)
                 })?;
                 import_rows(tx, &b, Kind::File, &mut t, |v| {
-                    tting_os_chat::transfer::import_file(&c, tx, &files, v, dry_run)
+                    tting_task_manager_chat::transfer::import_file(&c, tx, &files, v, dry_run)
                 })?;
                 Ok((t, used))
             })
@@ -166,7 +175,7 @@ async fn work(
         return Ok(tally);
     }
     let used: Vec<String> = used.into_iter().collect();
-    tting_os_runs::ensure_workspaces(ctx, &used)?;
+    tting_task_manager_runs::ensure_workspaces(ctx, &used)?;
     for s in ["tasks", "memos", "chat", "runs", "files", "folders"] {
         ctx.events.changed(s);
     }
@@ -179,7 +188,7 @@ async fn knowledge(
     mode: Mode,
     dry_run: bool,
 ) -> AppResult<Tally> {
-    use tting_os_knowledge::transfer as k;
+    use tting_task_manager_knowledge::transfer as k;
     let (c, dir) = (ctx.clone(), dir.to_path_buf());
     let (mut tally, confirmed) = ctx
         .app_sqlite()?

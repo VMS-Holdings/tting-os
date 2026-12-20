@@ -44,7 +44,7 @@ async function fakeShell(page: Page) {
     }
     const invoke = async (cmd: string, args: { method?: string } = {}) => {
       calls.push([cmd, args])
-      if (cmd !== 'tting_os_call') return null
+      if (cmd !== 'tting_task_manager_call') return null
       const m = args.method ?? ''
       return m in values ? { ok: true, value: values[m] } : { ok: false, error: { code: 'not_found', message: m } }
     }

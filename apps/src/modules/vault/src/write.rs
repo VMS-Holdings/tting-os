@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use serde_yaml::Mapping;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use crate::{fm, okf};
 

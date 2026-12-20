@@ -8,10 +8,10 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult, vars};
-use tting_os_config::{EditOp, Paths};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_base::{AppError, AppResult, vars};
+use tting_task_manager_config::{EditOp, Paths};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 /// 화면이 `settings.set` 으로 고칠 수 있는 경로. 새 설정 키는 여기 · 화면 · 7개 언어 문구 · 시험을 같은 변경에서 더한다.
 pub const EDITABLE: &[Editable] = &[
@@ -22,7 +22,6 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("tting.api_url", Kind::Url, false),
     Editable::new("tting.mcp_url", Kind::Url, false),
     Editable::new("ports.app", Kind::Port, true),
-    Editable::new("ports.memory", Kind::Port, true),
     Editable::new("plugins.channel", Kind::OneOf(&["stable", "beta"]), false),
     Editable::new("plugins.auto_update", Kind::Bool, false),
     Editable::new("notifications.approval.app", Kind::Bool, false),
@@ -59,9 +58,9 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("assistant.name", Kind::Text(NAME_CHARS), false),
     Editable::new("assistant.persona", Kind::Text(PERSONA_CHARS), false),
     Editable::new("assistant.look", Kind::Text(PERSONA_CHARS), false),
-    Editable::new("assistant.hold.show_ms", Kind::Millis(1000, 9000), false),
-    Editable::new("assistant.hold.voice_ms", Kind::Millis(1000, 9000), false),
+    Editable::new("assistant.call.enabled", Kind::Bool, false),
     Editable::new("assistant.voice.enabled", Kind::Bool, false),
+    Editable::new("assistant.desktop.enabled", Kind::Bool, false),
 ];
 
 const NAME_CHARS: usize = 40;
@@ -84,8 +83,6 @@ pub enum Kind {
     Folders,
     /// 글. 앞뒤 빈칸은 떼고, 이 글자 수를 넘으면 받지 않는다
     Text(usize),
-    /// 밀리초. 두 값 사이만 받는다
-    Millis(u64, u64),
     OneOf(&'static [&'static str]),
 }
 
@@ -157,7 +154,11 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         |c, a: LanguageArgs| async move { set(&c, "language", Value::String(a.language), None) },
     );
     r.handle(&ctx, "settings.save_raw", |c, a: RawArgs| async move {
-        let rev = tting_os_config::replace_config_file(&c.paths, a.revision.as_deref(), &a.raw)?;
+        let rev = tting_task_manager_config::replace_config_file(
+            &c.paths,
+            a.revision.as_deref(),
+            &a.raw,
+        )?;
         c.reload_config()?;
         c.events.changed("settings");
         Ok(json!({ "revision": rev, "restart_required": true }))
@@ -188,16 +189,16 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 }
 
 async fn get(ctx: &Ctx) -> AppResult<Value> {
-    let (raw, revision) = tting_os_config::read_raw(&ctx.paths)?;
+    let (raw, revision) = tting_task_manager_config::read_raw(&ctx.paths)?;
     let c = ctx.config();
     Ok(json!({
         "raw": raw,
         "revision": revision,
         "paths": paths_view(&ctx.paths),
-        "dev_home": tting_os_platform::is_dev_home(),
+        "dev_home": tting_task_manager_platform::is_dev_home(),
         "language": ctx.lang(),
         "language_configured": c.language(),
-        "languages": tting_os_i18n::supported(),
+        "languages": tting_task_manager_i18n::supported(),
         "theme": c.theme,
         "autostart": c.autostart(),
         "ports": c.ports,
@@ -206,13 +207,13 @@ async fn get(ctx: &Ctx) -> AppResult<Value> {
         "notifications": c.notifications,
         "shortcuts": {
             "quick_chat": c.quick_chat_shortcut(),
-            "quick_chat_default": tting_os_platform::QUICK_CHAT_SHORTCUT,
+            "quick_chat_default": tting_task_manager_platform::QUICK_CHAT_SHORTCUT,
         },
         "knowledge": { "skip_issues": c.knowledge.skip_issues },
         "assistant": c.assistant,
         "skills": { "dirs": c.skills.dirs },
-        "version": tting_os_base::VERSION,
-        "platform": tting_os_platform::platform_name(),
+        "version": tting_task_manager_base::VERSION,
+        "platform": tting_task_manager_platform::platform_name(),
     }))
 }
 
@@ -234,7 +235,11 @@ fn set(ctx: &Ctx, path: &str, value: Value, revision: Option<&str>) -> AppResult
         .ok_or_else(|| AppError::invalid(format!("not an editable setting: {path}")))?;
     let yaml = validate(ed, value)?;
     let segs: Vec<&str> = path.split('.').collect();
-    let rev = tting_os_config::edit_config_file(&ctx.paths, revision, &[EditOp::set(&segs, yaml)])?;
+    let rev = tting_task_manager_config::edit_config_file(
+        &ctx.paths,
+        revision,
+        &[EditOp::set(&segs, yaml)],
+    )?;
     ctx.reload_config()?;
     ctx.events.changed_with("settings", json!({ "path": path }));
     Ok(json!({ "revision": rev, "restart_required": ed.restart_required }))
@@ -245,7 +250,7 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
     match ed.kind {
         Kind::Language => {
             let s = value.as_str().ok_or_else(bad)?;
-            match tting_os_i18n::match_language(s) {
+            match tting_task_manager_i18n::match_language(s) {
                 Some(l) if l == s => Ok(serde_yaml::Value::String(l)),
                 _ => Err(AppError::invalid(format!("unsupported language: {s}"))
                     .with_key("server.error.invalid_language", vars(&[("language", s)]))),
@@ -268,7 +273,7 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
         Kind::Bool => Ok(serde_yaml::Value::Bool(value.as_bool().ok_or_else(bad)?)),
         Kind::Time => {
             let s = value.as_str().map(str::trim).ok_or_else(bad)?;
-            tting_os_config::minute_of(s).ok_or_else(bad)?;
+            tting_task_manager_config::minute_of(s).ok_or_else(bad)?;
             Ok(serde_yaml::Value::String(s.to_string()))
         }
         Kind::Shortcut => {
@@ -276,7 +281,7 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
             let keys = if s.is_empty() {
                 String::new()
             } else {
-                tting_os_config::normalize_shortcut(s).ok_or_else(bad)?
+                tting_task_manager_config::normalize_shortcut(s).ok_or_else(bad)?
             };
             Ok(serde_yaml::Value::String(keys))
         }
@@ -312,13 +317,6 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
             }
             Ok(serde_yaml::Value::String(s.to_string()))
         }
-        Kind::Millis(min, max) => {
-            let n = value
-                .as_u64()
-                .filter(|n| (min..=max).contains(n))
-                .ok_or_else(bad)?;
-            Ok(serde_yaml::Value::Number(n.into()))
-        }
         Kind::Port => {
             let n = value
                 .as_u64()
@@ -339,8 +337,8 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tting_os_secrets::{SecretKey, SecretString};
-    use tting_os_testkit::TestCtx;
+    use tting_task_manager_secrets::{SecretKey, SecretString};
+    use tting_task_manager_testkit::TestCtx;
 
     fn ctx() -> (TestCtx, Arc<Ctx>) {
         let t = TestCtx::new("{}");
@@ -514,7 +512,7 @@ mod tests {
     async fn quick_chat_shortcut() {
         let (_d, c) = ctx();
         let r = rpc(c.clone());
-        let preset = tting_os_platform::QUICK_CHAT_SHORTCUT;
+        let preset = tting_task_manager_platform::QUICK_CHAT_SHORTCUT;
         let v = r.call("settings.get", json!({})).await.unwrap();
         assert_eq!(
             v["shortcuts"],
@@ -552,13 +550,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn assistant_name_persona_and_hold_time() {
+    async fn assistant_name_persona_and_calling() {
         let (_d, c) = ctx();
         let r = rpc(c.clone());
         let v = r.call("settings.get", json!({})).await.unwrap();
         assert_eq!(
             v["assistant"],
-            json!({ "name": null, "persona": null, "look": null, "hold": { "show_ms": 3000, "voice_ms": 3000 }, "voice": { "enabled": true } })
+            json!({ "call": { "enabled": true }, "name": null, "persona": null, "look": null, "voice": { "enabled": true }, "desktop": { "enabled": true } })
         );
         let set = |path: &str, value: Value| json!({ "path": path, "value": value });
         for (path, value, ok) in [
@@ -566,11 +564,12 @@ mod tests {
             ("assistant.name", json!("가".repeat(NAME_CHARS + 1)), false),
             ("assistant.persona", json!("짧게 말한다.\n존댓말."), true),
             ("assistant.look", json!("둥근 로봇"), true),
-            ("assistant.hold.show_ms", json!(2000), true),
-            ("assistant.hold.show_ms", json!(500), false),
-            ("assistant.hold.show_ms", json!("2000"), false),
-            ("assistant.hold.voice_ms", json!(4000), true),
+            ("assistant.hold.show_ms", json!(2000), false),
             ("assistant.voice.enabled", json!(false), true),
+            ("assistant.desktop.enabled", json!(false), true),
+            ("assistant.desktop.enabled", json!("off"), false),
+            ("assistant.call.enabled", json!(false), true),
+            ("assistant.call.enabled", json!("off"), false),
         ] {
             let got = r.call("settings.set", set(path, value.clone())).await;
             assert_eq!(got.is_ok(), ok, "{path} {value}");
@@ -579,8 +578,8 @@ mod tests {
         assert_eq!(a.name.as_deref(), Some("띵이"));
         assert_eq!(a.persona.as_deref(), Some("짧게 말한다.\n존댓말."));
         assert_eq!(
-            (a.hold.show_ms, a.hold.voice_ms, a.voice.enabled),
-            (2000, 4000, false)
+            (a.voice.enabled, a.desktop.enabled, a.call.enabled),
+            (false, false, false)
         );
     }
 
@@ -589,15 +588,18 @@ mod tests {
         let (_d, c) = ctx();
         let r = rpc(c.clone());
         let set = |v: Value| json!({ "path": "skills.dirs", "value": v });
-        r.call(
-            "settings.set",
-            set(json!([" /srv/skills/ ", "/srv/skills", "/srv/more"])),
-        )
-        .await
-        .unwrap();
+        let dir = |name: &str| {
+            let p = std::env::temp_dir().join("srv").join(name);
+            p.to_string_lossy().into_owned()
+        };
+        let (skills, more) = (dir("skills"), dir("more"));
+        let padded = format!(" {skills}{} ", std::path::MAIN_SEPARATOR);
+        r.call("settings.set", set(json!([padded, skills, more])))
+            .await
+            .unwrap();
         let v = r.call("settings.get", json!({})).await.unwrap();
-        assert_eq!(v["skills"]["dirs"], json!(["/srv/skills", "/srv/more"]));
-        for bad in [json!(["skills"]), json!("/srv/skills"), json!([1])] {
+        assert_eq!(v["skills"]["dirs"], json!([skills, more]));
+        for bad in [json!(["skills"]), json!(skills), json!([1])] {
             assert!(r.call("settings.set", set(bad)).await.is_err());
         }
     }

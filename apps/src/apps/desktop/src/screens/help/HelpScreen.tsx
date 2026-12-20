@@ -1,5 +1,5 @@
 // 도움말: 단축키 표(shell/shortcuts.ts 에서 만든다)와 앱 안 문서를 탭으로 나눈다. 앱 버전도 여기 보인다.
-import { Button, Card, CardHeader, Kbd, ScrollArea, Tabs, TabsList, TabsTrigger } from '@tting-os/ui'
+import { Button, Card, CardHeader, Kbd, ScrollArea, Tabs, TabsList, TabsTrigger } from '@tting-task-manager/ui'
 import { GraduationCap } from 'lucide-react'
 import { useT } from '../../i18n'
 import { Screen } from '../../parts/screen'

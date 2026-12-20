@@ -5,10 +5,10 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_collect::fake::{FakeHttp, FakeMailbox, FakeTokens};
-use tting_os_collect::{CollectEnv, collect_all};
-use tting_os_store::items::{self, NewItem};
-use tting_os_store::{ops, query};
+use tting_task_manager_collect::fake::{FakeHttp, FakeMailbox, FakeTokens};
+use tting_task_manager_collect::{CollectEnv, collect_all};
+use tting_task_manager_store::items::{self, NewItem};
+use tting_task_manager_store::{ops, query};
 
 const CONFIG: &str = r#"
 people:
@@ -45,14 +45,14 @@ fn session() -> FakeHttp {
         )
 }
 
-fn env(db: &tting_os_testkit::TestStore, fake: &Arc<FakeHttp>) -> CollectEnv {
+fn env(db: &tting_task_manager_testkit::TestStore, fake: &Arc<FakeHttp>) -> CollectEnv {
     CollectEnv {
         store: db.store.clone(),
         config: serde_yaml::from_str(CONFIG).unwrap(),
         http: fake.clone(),
         tokens: Arc::new(FakeTokens::default().with("work_jira", "atl-token")),
         mailbox: Arc::new(FakeMailbox::new("")),
-        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
+        feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
     }
 }
 
@@ -68,7 +68,7 @@ fn calls(fake: &FakeHttp, tool: &str) -> usize {
 
 #[tokio::test]
 async fn jira_issues_link_roster() {
-    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await;
     let fake = Arc::new(
         session()
             .route(
@@ -282,7 +282,7 @@ async fn jira_issues_link_roster() {
 /// 전용 댓글 도구가 없으면 `getJiraIssue` 의 comment 필드로 읽고, 한 번에 읽는 이슈 수를 넘으면 다음 수집이 잇는다.
 #[tokio::test]
 async fn jira_comments_fallback_and_cap() {
-    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await;
     let issues: Vec<Value> = (0..30)
         .map(|n| {
             json!({"key": format!("OPS-{n}"), "fields": {

@@ -1,5 +1,5 @@
 // 정리: 할 일 · Run 기록으로 만든 주간 · 월간 · 분기 요약 (읽기 전용)
-import { BulletList, Button, Card, ErrorLine, IconButton, ScrollArea, Section, Segmented, SkeletonList } from '@tting-os/ui'
+import { BulletList, Button, Card, ErrorLine, IconButton, ScrollArea, Section, Segmented, SkeletonList } from '@tting-task-manager/ui'
 import { ChevronLeft, ChevronRight, Copy } from 'lucide-react'
 import * as React from 'react'
 import { localDay, useT, ymd } from '../../i18n'

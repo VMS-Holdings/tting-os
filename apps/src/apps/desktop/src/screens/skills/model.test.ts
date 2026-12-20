@@ -279,7 +279,7 @@ describe('MCP · 보관함 · 그 밖', () => {
     expect(filterKept(library, ' C ').map((l) => l.name)).toEqual(['c'])
     expect(library.map((l) => isKept(l.key)).concat(isKept('dir:/srv/skills/x'), isKept('claude:library'))).toEqual([true, true, true, true, false])
   })
-  it('tting-os 스킬은 정한 순서로 묶고, 모르는 묶음은 뒤에, 맞는 것이 없는 묶음은 뺀다', () => {
+  it('tting-task-manager 스킬은 정한 순서로 묶고, 모르는 묶음은 뒤에, 맞는 것이 없는 묶음은 뺀다', () => {
     const own = (id: string, description = '') => ({ id, group: id.split('/')[0]!, name: id.split('/')[1]!, description, edited: false, custom: false, tokens: 1 })
     const items = [own('new-group/x'), own('batch/prompt-job'), own('app-sessions/rules', 'Chat rules'), own('roles/role-pm'), own('roles/role-design')]
     expect(groupOwn(items, '').map((g) => [g.group, g.items.length])).toEqual([['roles', 2], ['app-sessions', 1], ['batch', 1], ['new-group', 1]])

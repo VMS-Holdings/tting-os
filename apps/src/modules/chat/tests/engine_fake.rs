@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
-use tting_os_chat::{engine, store};
-use tting_os_server_kit::ServerEvent;
-use tting_os_testkit::{TestCtx, repo_root};
+use tting_task_manager_chat::{engine, store};
+use tting_task_manager_server_kit::ServerEvent;
+use tting_task_manager_testkit::{TestCtx, repo_root};
 
 fn write_fixture(dir: &Path, name: &str, lines: &[Value]) -> PathBuf {
     let p = dir.join(name);
@@ -70,7 +70,7 @@ async fn collect_until(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn engine_with_fake_claude() {
-    if !tting_os_platform::runs_shebang_scripts() {
+    if !tting_task_manager_platform::runs_shebang_scripts() {
         return;
     }
     let tmp = tempfile::tempdir().unwrap();
@@ -79,7 +79,7 @@ async fn engine_with_fake_claude() {
     let pool = ctx.app_sqlite().unwrap().clone();
     let eng = engine(&ctx);
     set_env(
-        "TTING_OS_CLAUDE_BIN",
+        "TTING_TASK_MANAGER_CLAUDE_BIN",
         repo_root()
             .join("src/modules/chat/tests/fixtures/fake_claude.py")
             .to_str()
@@ -95,15 +95,15 @@ async fn engine_with_fake_claude() {
         &[
             json!({"type":"system","subtype":"init","session_id":"x"}),
             json!({"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"보낼게요"}},"parent_tool_use_id":null}),
-            json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu1","name":"mcp__tting-os__queue_output","input":{"kind":"slack_dm","payload":{"text":"hi"}}}]},"parent_tool_use_id":null}),
-            json!({"type":"control_request","request_id":"req-1","request":{"subtype":"can_use_tool","tool_name":"mcp__tting-os__queue_output","input":{"kind":"slack_dm","payload":{"text":"hi"}},"tool_use_id":"tu1"}}),
+            json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu1","name":"mcp__tting-task-manager__queue_output","input":{"kind":"slack_dm","payload":{"text":"hi"}}}]},"parent_tool_use_id":null}),
+            json!({"type":"control_request","request_id":"req-1","request":{"subtype":"can_use_tool","tool_name":"mcp__tting-task-manager__queue_output","input":{"kind":"slack_dm","payload":{"text":"hi"}},"tool_use_id":"tu1"}}),
             json!({"type":"assistant","message":{"content":[{"type":"text","text":"보냈습니다"}]},"parent_tool_use_id":null}),
             json!({"type":"result","subtype":"success","is_error":false,"result":"보냈습니다","total_cost_usd":0.01}),
         ],
     );
     set_env("FAKE_FIXTURE", ask.to_str().unwrap());
     set_env("FAKE_HANG", "0");
-    let s = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
+    let s = tting_task_manager_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
         .await
         .unwrap();
     let mut rx = ctx.events.subscribe();
@@ -111,7 +111,7 @@ async fn engine_with_fake_claude() {
     let ap = next_chat(&mut rx, &s.id, "approval", 15)
         .await
         .expect("approval");
-    assert_eq!(ap["tool"], "mcp__tting-os__queue_output");
+    assert_eq!(ap["tool"], "mcp__tting-task-manager__queue_output");
     assert_eq!(eng.approvals(&s.id).len(), 1);
     eng.approve(&s.id, ap["requestId"].as_str().unwrap(), true)
         .unwrap();
@@ -132,7 +132,7 @@ async fn engine_with_fake_claude() {
             .text
             .as_deref()
             .unwrap()
-            .starts_with("mcp__tting-os__queue_output")
+            .starts_with("mcp__tting-task-manager__queue_output")
     );
     let args: Vec<String> = serde_json::from_str(
         std::fs::read_to_string(&args_log)
@@ -148,7 +148,7 @@ async fn engine_with_fake_claude() {
     );
     assert!(
         args.iter()
-            .any(|a| a.contains("mcp__tting-os__queue_output")),
+            .any(|a| a.contains("mcp__tting-task-manager__queue_output")),
         "ASK 규칙이 --settings 에"
     );
     eng.stop(&s.id);
@@ -247,4 +247,139 @@ async fn engine_with_fake_claude() {
             .any(|m| m.meta["loop_break"] == true && m.meta["is_error"] == true)
     );
     assert_eq!(msgs.iter().filter(|m| m.role == "tool").count(), 10);
+
+    // 5. 첫 턴이 끝나기 전에 끊겨도(앱 다시 켜기) 다음 발화는 그 세션을 --resume 으로 잇는다
+    let first = write_fixture(
+        tmp.path(),
+        "first.jsonl",
+        &[
+            json!({"type":"system","subtype":"init","session_id":"from-cli"}),
+            json!({"type":"assistant","message":{"content":[{"type":"text","text":"하는 중"}]},"parent_tool_use_id":null}),
+            json!({"type":"result","subtype":"success","is_error":false,"result":"끝","total_cost_usd":0.0}),
+        ],
+    );
+    set_env("FAKE_FIXTURE", first.to_str().unwrap());
+    set_env("FAKE_HANG", "1");
+    let c = tting_task_manager_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
+        .await
+        .unwrap();
+    eng.send(&c.id, "오래 걸리는 일", json!({})).await.unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    while !store::get(&pool, &c.id).await.unwrap().engine_started {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "init 뒤에는 세션이 있다"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(store::get(&pool, &c.id).await.unwrap().turns, 0);
+    let mut rx = ctx.events.subscribe();
+    eng.stop(&c.id);
+    let _ = next_chat(&mut rx, &c.id, "closed", 5).await;
+    set_env("FAKE_HANG", "0");
+    eng.send(&c.id, "이어서", json!({})).await.unwrap();
+    next_chat(&mut rx, &c.id, "done", 15)
+        .await
+        .expect("이어서 done");
+    let last: Vec<String> = serde_json::from_str(
+        std::fs::read_to_string(&args_log)
+            .unwrap()
+            .lines()
+            .last()
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        last.windows(2)
+            .any(|w| w[0] == "--resume" && w[1] == c.claude_session_id),
+        "{last:?}"
+    );
+    eng.stop(&c.id);
+
+    // 6. 이미 그렇게 막힌 세션(「이미 쓰는 세션」 오류)은 다음 발화부터 잇는다
+    set_env("FAKE_IN_USE", "1");
+    let d = tting_task_manager_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
+        .await
+        .unwrap();
+    let mut rx = ctx.events.subscribe();
+    eng.send(&d.id, "다시", json!({})).await.unwrap();
+    let err = next_chat(&mut rx, &d.id, "error", 15)
+        .await
+        .expect("막힌 세션");
+    assert!(err["message"].as_str().unwrap().contains("already in use"));
+    let _ = next_chat(&mut rx, &d.id, "closed", 5).await;
+    assert!(store::get(&pool, &d.id).await.unwrap().engine_started);
+    eng.send(&d.id, "한 번 더", json!({})).await.unwrap();
+    next_chat(&mut rx, &d.id, "done", 15)
+        .await
+        .expect("이어서 done");
+    let last: Vec<String> = serde_json::from_str(
+        std::fs::read_to_string(&args_log)
+            .unwrap()
+            .lines()
+            .last()
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        last.windows(2)
+            .any(|w| w[0] == "--resume" && w[1] == d.claude_session_id)
+    );
+    set_env("FAKE_IN_USE", "0");
+    eng.stop(&d.id);
+
+    // 7. 할 일 대화의 안 읽은 답: 멈춘 턴은 답이 아니고, 스스로 끝난 답은 `done` 을 받았을 때 이미 남아 있다. 방을 열면(`chat.seen`) 읽음
+    let plain = write_fixture(
+        tmp.path(),
+        "plain.jsonl",
+        &[
+            json!({"type":"system","subtype":"init","session_id":"z"}),
+            json!({"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"답"}},"parent_tool_use_id":null}),
+            json!({"type":"assistant","message":{"content":[{"type":"text","text":"답입니다"}]},"parent_tool_use_id":null}),
+            json!({"type":"result","subtype":"success","is_error":false,"result":"답입니다","total_cost_usd":0.0}),
+        ],
+    );
+    set_env("FAKE_FIXTURE", plain.to_str().unwrap());
+    pool.write(|tx| {
+        tting_task_manager_db::exec(
+            tx,
+            "INSERT INTO items (id, kind, title, source, source_id) VALUES ('T1', 'task', 't', 'manual', 'T1')",
+            [],
+        )
+    })
+    .await
+    .unwrap();
+    let room = tting_task_manager_chat::create_room(
+        &ctx,
+        Some("#T1"),
+        Some("claude-haiku-5-5"),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    let unseen = || async {
+        let rows = pool.read(store::unseen_answers).await.unwrap();
+        rows.into_iter().map(|(id, _)| id).collect::<Vec<String>>()
+    };
+    set_env("FAKE_HANG", "1");
+    let mut rx = ctx.events.subscribe();
+    eng.send(&room.id, "질문", json!({})).await.unwrap();
+    next_chat(&mut rx, &room.id, "text", 15)
+        .await
+        .expect("답 글");
+    eng.stop(&room.id);
+    let _ = next_chat(&mut rx, &room.id, "closed", 5).await;
+    assert!(unseen().await.is_empty(), "멈춘 턴은 답이 아니다");
+    set_env("FAKE_HANG", "0");
+    eng.send(&room.id, "다시", json!({})).await.unwrap();
+    next_chat(&mut rx, &room.id, "done", 15)
+        .await
+        .expect("done 7");
+    assert_eq!(unseen().await, std::slice::from_ref(&room.id));
+    let rpc = tting_task_manager_chat::rpc(ctx.clone());
+    let seen = json!({"session": room.id});
+    rpc.call("chat.seen", seen).await.unwrap();
+    assert!(unseen().await.is_empty());
+    eng.stop(&room.id);
 }

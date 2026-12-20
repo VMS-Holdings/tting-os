@@ -1,6 +1,6 @@
 //! 자동 트리거: 내가 리뷰 요청·담당 지정을 받으면 Run 을 2분 뒤로 맡긴다.
 //!
-//! memory 서버의 읽기 전용 MCP(`list_activities target=me after=<seq>`)를 1분마다 읽고, 커서는 app DB
+//! 읽기 전용 Memory MCP(`list_activities target=me after=<seq>`)를 1분마다 읽고, 커서는 app DB
 //! `trigger_cursors` 에 둔다. 살아 있는 Run 이 있거나 할 일이 끝났으면 건너뛴다(`skipped`).
 //! 설정 `runs.auto_triggers: true` 일 때만 (기본 꺼짐).
 
@@ -11,16 +11,16 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_app::tasks::{self, NewTask};
-use tting_os_base::text::clip;
-use tting_os_base::{AppResult, refs::to_ref};
-use tting_os_db::rusqlite::params;
-use tting_os_db::{Ms, Store, exec, scalar};
-use tting_os_mcp::McpClient;
-use tting_os_mcp::str_arg;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::NoticeLevel;
-use tting_os_skills::slots;
+use tting_task_manager_app::tasks::{self, NewTask};
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppResult, refs::to_ref};
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{Ms, Store, exec, scalar};
+use tting_task_manager_mcp::McpClient;
+use tting_task_manager_mcp::str_arg;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::NoticeLevel;
+use tting_task_manager_skills::slots;
 
 use crate::model::{self, NewRun};
 use crate::service::service;
@@ -41,13 +41,13 @@ pub trait Feed: Send + Sync {
     async fn activities(&self, after: i64, limit: i64) -> AppResult<(Vec<Value>, i64)>;
 }
 
-/// memory 서버 `/mcp` 의 `list_activities` (읽기 전용).
+/// 읽기 전용 Memory MCP 의 `list_activities`.
 pub struct HttpFeed(McpClient);
 
 impl HttpFeed {
     pub fn new(ctx: &Ctx) -> Self {
-        Self(McpClient::new(
-            &ctx.config().ports.memory_url(),
+        Self(McpClient::at(
+            &ctx.config().ports.memory_mcp_url(),
             FEED_TIMEOUT,
         ))
     }
@@ -79,7 +79,7 @@ pub struct TickReport {
 pub async fn get_cursor(db: &Store) -> AppResult<Option<i64>> {
     let r: Option<String> = db
         .read(|c| {
-            tting_os_db::first(
+            tting_task_manager_db::first(
                 c,
                 "SELECT cursor FROM trigger_cursors WHERE feed = ?1",
                 [FEED],
@@ -212,7 +212,7 @@ async fn on_activity(
     let key = (source.to_owned(), source_id.to_owned());
     let (found, tomb): (Option<String>, bool) = pool
         .read(move |c| {
-            let found = tting_os_db::first(
+            let found = tting_task_manager_db::first(
                 c,
                 "SELECT id FROM items WHERE source = ?1 AND source_id = ?2 AND kind = 'task'",
                 [&key.0, &key.1],
@@ -250,7 +250,7 @@ async fn on_activity(
                     tags: vec![format!("trigger:{kind}")],
                     meta: Some(json!({
                         "source_ref": source_ref,
-                        "text": str_arg(row, "object_body").map(tting_os_scrub::scrub),
+                        "text": str_arg(row, "object_body").map(tting_task_manager_scrub::scrub),
                         "trigger": kind,
                     })),
                     ..Default::default()

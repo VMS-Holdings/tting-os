@@ -1,4 +1,4 @@
-//! `mcp__tting-os__authorize`: 세션 도중 만료된 원본 권한을 다시 받는다.
+//! `mcp__tting-task-manager__authorize`: 세션 도중 만료된 원본 권한을 다시 받는다.
 //!
 //! 도구가 성공하면 그 세션의 `Running.reconnect` 를 세우고, 턴이 끝나면 엔진이 프로세스를 내려
 //! 새 `--mcp-config` 로 다시 띄운 뒤 `session-resume-after-authorize` 로 이어 간다.
@@ -7,11 +7,11 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde::Serialize;
-use tting_os_accounts::flow::Outcome;
-use tting_os_accounts::names;
-use tting_os_base::AppResult;
-use tting_os_config::{AccountConfig, Config};
-use tting_os_runtime::Ctx;
+use tting_task_manager_accounts::flow::Outcome;
+use tting_task_manager_accounts::names;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_config::{AccountConfig, Config};
+use tting_task_manager_runtime::Ctx;
 
 /// 다시 인가할 수 있는 원본.
 pub(crate) const SOURCES: [&str; 9] = [
@@ -55,7 +55,7 @@ fn pick_account(cfg: &Config, source: &str, account: Option<&str>) -> AppResult<
     let first = cfg.accounts.iter().find(|(n, c)| usable(n, c));
     first
         .map(|(n, _)| n.clone())
-        .ok_or_else(|| tting_os_accounts::client::not_connected(source))
+        .ok_or_else(|| tting_task_manager_accounts::client::not_connected(source))
 }
 
 /// 계정 연결(`accounts`)의 인가 주소를 사용자에게 준다.
@@ -70,7 +70,7 @@ impl Authorizer for LocalAuthorizer {
         account: Option<&str>,
     ) -> AppResult<AuthOutcome> {
         let account = pick_account(cfg, source, account)?;
-        let (url, note) = match tting_os_accounts::reconnect(&self.0, &account).await? {
+        let (url, note) = match tting_task_manager_accounts::reconnect(&self.0, &account).await? {
             Outcome::Browser { url, .. } => (url, None),
             Outcome::Device {
                 user_code,
@@ -81,7 +81,7 @@ impl Authorizer for LocalAuthorizer {
                 Some(format!("Enter the code {user_code}")),
             ),
             Outcome::Saved { .. } => {
-                return Err(tting_os_accounts::client::needs_reauth(&account));
+                return Err(tting_task_manager_accounts::client::needs_reauth(&account));
             }
         };
         Ok(AuthOutcome {
@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn picks_by_connection_name() {
-        let cfg = tting_os_config::parse(
+        let cfg = tting_task_manager_config::parse(
             "connections:\n  l1: {name: 회사, provider: linear}\n  l2: {name: 개인, provider: linear}\naccounts:\n  a_linear: {source: linear, connection: l1}\n  b_linear: {source: linear, connection: l2}\n",
         )
         .unwrap();

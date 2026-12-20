@@ -1,5 +1,5 @@
 // 앱 셸: 창 전체 높이 사이드바 | heading + 경고 띠 + 살려 둔 화면(keep-alive). 설정은 사이드바 자리에 메뉴를, 화면 자리에 내용을 연다.
-import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } from '@tting-os/ui'
+import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { watchFileDrag } from '../parts/plugin-drag'
 import { call, errorText, legacyDataNotice, onShellEvent, watchdogRestart, watchdogState } from '../api'
@@ -15,7 +15,7 @@ import { SettingsScreen } from '../screens/settings/SettingsScreen'
 import { SettingsProvider, useSettings } from '../screens/settings/useSettings'
 import { handleShellActions, runInPlace, shellAction } from './actions'
 import { Assistant } from './Assistant'
-import { held, interrupted, released, setHoldTimes, useAssistantMode } from './assistant-state'
+import { isCallOn, setCallOn, summon, useAssistantMode } from './assistant-state'
 import { useLatest, useServerEvent } from './data'
 import { useDoctorFailures } from './use-doctor'
 import { startNewTask } from './float'
@@ -28,6 +28,7 @@ import { back, forward, fromTarget, go, peekRoute, type Route, useRoute } from '
 import { NewProjectDialog } from './NewProjectDialog'
 import { Notices } from './Notices'
 import { canOpen, type NoticeTarget, openNotice } from './open-notice'
+import { handleZoomKey } from './zoom-app'
 import { isTyping } from './shortcuts'
 import { Sidebar } from './Sidebar'
 import { Tutorial } from './Tutorial'
@@ -122,8 +123,8 @@ function Shell() {
     }
     void watchdogState().then(onWd)
     const offs: (() => void)[] = []
-    void onShellEvent<WatchdogState>('tting-os://watchdog', onWd).then((f) => offs.push(f))
-    void onShellEvent<NoticeTarget>('tting-os://route', openNotice).then((f) => offs.push(f))
+    void onShellEvent<WatchdogState>('tting-task-manager://watchdog', onWd).then((f) => offs.push(f))
+    void onShellEvent<NoticeTarget>('tting-task-manager://route', openNotice).then((f) => offs.push(f))
     return () => offs.forEach((f) => f())
   }, [])
 
@@ -133,12 +134,11 @@ function Shell() {
   React.useEffect(() => void call('assistant.screen', { screen: route }).catch((e: unknown) => console.debug('[assistant.screen]', e)), [route])
 
   const mac = (settings?.platform ?? 'macos').startsWith('macos')
-  const hold = settings?.assistant.hold
-  const voiceOn = settings?.assistant.voice.enabled
+  const callOn = settings?.assistant.call.enabled
   React.useEffect(() => {
-    if (hold) setHoldTimes({ showMs: hold.show_ms, voiceMs: voiceOn ? hold.voice_ms : null })
-  }, [hold, voiceOn])
-  React.useEffect(() => watchHold({ mac: () => mac, tick: held, release: released, cancel: interrupted }), [mac])
+    if (callOn !== undefined) setCallOn(callOn)
+  }, [callOn])
+  React.useEffect(() => watchHold({ mac: () => mac, on: isCallOn, twice: summon }), [mac])
   const assistantOut = useAssistantMode() !== 'idle'
 
   // 보기 칸에서 다른 화면을 열면 초점이 가려진 칸에 남아 Esc 같은 셸 단축키가 듣지 않는다
@@ -165,6 +165,7 @@ function Shell() {
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey
+      if (handleZoomKey(e) !== null) return
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setSearchOpen((o) => !o)

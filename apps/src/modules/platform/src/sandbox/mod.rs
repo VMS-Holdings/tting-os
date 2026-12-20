@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 mod appcontainer;
 mod landlock;
@@ -102,7 +102,10 @@ fn platform_command(program: &Path, sb: &Sandbox) -> AppResult<Command> {
 
 #[cfg(target_os = "windows")]
 fn platform_command(program: &Path, sb: &Sandbox) -> AppResult<Command> {
-    let exe = std::env::current_exe().map_err(AppError::internal)?;
+    let exe = match LAUNCHER.get() {
+        Some(exe) => exe.clone(),
+        None => std::env::current_exe().map_err(AppError::internal)?,
+    };
     let mut cmd = Command::new(exe);
     cmd.args(launcher_args(program, sb));
     Ok(cmd)
@@ -112,6 +115,9 @@ fn platform_command(program: &Path, sb: &Sandbox) -> AppResult<Command> {
 fn platform_command(program: &Path, _sb: &Sandbox) -> AppResult<Command> {
     Ok(Command::new(program))
 }
+
+/// 네트워크를 연 샌드박스에서 루프백(127.0.0.1)에도 닿는가. Windows AppContainer 는 네트워크를 열어도 루프백을 막는다.
+pub const NETWORK_REACHES_LOOPBACK: bool = !cfg!(target_os = "windows");
 
 /// 이 컴퓨터에서 샌드박스가 실제로 걸리는가.
 pub fn is_enforced() -> bool {
@@ -138,7 +144,15 @@ pub fn run_launcher_if_requested() {
     }
 }
 
-const LAUNCH_FLAG: &str = "--tting-os-sandbox-launch";
+const LAUNCH_FLAG: &str = "--tting-task-manager-sandbox-launch";
+
+static LAUNCHER: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Windows 에서 AppContainer 를 띄워 줄 실행 파일을 정한다. 기본은 지금 실행 파일이다.
+/// [`run_launcher_if_requested`] 를 부르지 않는 실행 파일(시험 등)에서 쓴다. 처음 정한 것만 남는다.
+pub fn use_launcher(exe: PathBuf) {
+    let _ = LAUNCHER.set(exe);
+}
 
 /// `LAUNCH_FLAG <name> <0|1> (exec|read|write <경로>)* -- <program>` 뒤에 호출한 쪽이 인자를 덧붙인다.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -193,7 +207,7 @@ mod tests {
 
     fn sample() -> Sandbox {
         Sandbox {
-            name: "tting-os.plugin.hello".into(),
+            name: "tting-task-manager.plugin.hello".into(),
             exec: vec![PathBuf::from("/a b/bundle")],
             read: vec![PathBuf::from("/r")],
             write: vec![PathBuf::from("/w1"), PathBuf::from("/w2")],

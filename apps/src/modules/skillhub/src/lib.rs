@@ -26,12 +26,12 @@ use futures::FutureExt;
 use futures::future::{BoxFuture, Shared};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::text::clip;
-use tting_os_base::time::{day_range, local, today_kst};
-use tting_os_base::{AppError, AppResult};
-use tting_os_model::{JsonModel, LiveModel, ModelCall};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc, require_screen};
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::time::{day_range, local, today_kst};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_model::{JsonModel, LiveModel, ModelCall};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc, require_screen};
 
 pub use providers::{AGENT_HOME_ENV, Homes, Provider};
 pub use setup::{HOOK_COMMAND, MCP_NAME, MCP_PATH};
@@ -69,7 +69,7 @@ pub struct Outside {
     pub homes: Homes,
     pub model: Arc<dyn JsonModel>,
     pub reveal: Arc<dyn Fn(&Path) -> AppResult<()> + Send + Sync>,
-    /// hook 이 부를 `tting-os` 명령줄 도구.
+    /// hook 이 부를 `tting-task-manager` 명령줄 도구.
     pub cli: PathBuf,
 }
 
@@ -89,7 +89,7 @@ pub struct Hub {
 
 static HUBS: OnceLock<Mutex<Vec<(usize, Arc<Hub>)>>> = OnceLock::new();
 
-const CLI_BIN: &str = "tting-os";
+const CLI_BIN: &str = "tting-task-manager";
 
 /// 앱 서버와 같은 폴더에 놓이는 실행 파일.
 fn beside_me(name: &str) -> PathBuf {
@@ -101,7 +101,7 @@ pub fn hub(ctx: &Arc<Ctx>) -> Arc<Hub> {
     let live = Outside {
         homes: Homes::from_env().with_inbox(ctx.paths.usage_dir()),
         model: Arc::new(LiveModel),
-        reveal: Arc::new(tting_os_platform::reveal_in_file_manager),
+        reveal: Arc::new(tting_task_manager_platform::reveal_in_file_manager),
         cli: beside_me(CLI_BIN),
     };
     hub_with(ctx, live)
@@ -417,6 +417,7 @@ impl Hub {
 
     /// 화면이 열려 있지 않아도 쓴 것이 곧바로 쌓이게, 앱이 떠 있는 동안 계속 본다.
     async fn watch(self: Arc<Self>) {
+        self.rename_setup().await;
         loop {
             self.keep_hooks().await;
             let idle = {
@@ -427,6 +428,35 @@ impl Hub {
                 self.read_logs().await;
             }
             tokio::time::sleep(WATCH_EVERY).await;
+        }
+    }
+
+    /// 앱 이름이 바뀌기 전에 넣어 둔 전용 MCP · 스킬을 새 이름으로 바꿔 넣는다. 실패한 에이전트는 다음에 켤 때 다시 한다.
+    async fn rename_setup(&self) {
+        let _one = self.setup.lock().await;
+        let source = setup::skill_source(&self.ctx.paths.code_skills_dir());
+        let mut changed = false;
+        for p in PROVIDERS {
+            let (homes, library, src) =
+                (self.out.homes.clone(), self.library_dir(), source.clone());
+            let installed = blocking(move || p.agent().installed(&homes)).await;
+            if !installed.unwrap_or(false) {
+                continue;
+            }
+            let homes = self.out.homes.clone();
+            let skill = blocking(move || setup::rename_skill(&homes, p, &src, &library)).await;
+            let mcp = setup::rename_mcp(&self.out.homes, p, &self.mcp_url()).await;
+            for done in [skill.and_then(|r| r), mcp] {
+                match done {
+                    Ok(done) => changed |= done,
+                    Err(e) => {
+                        tracing::warn!(agent = p.id(), error = %e, "setup kept under the old app name")
+                    }
+                }
+            }
+        }
+        if changed {
+            self.ctx.events.changed(SCOPE);
         }
     }
 
@@ -452,7 +482,10 @@ impl Hub {
     }
 
     fn hook_command(&self, p: Provider) -> String {
-        tting_os_platform::shell_command(&self.out.cli, &format!("{HOOK_COMMAND} {}", p.id()))
+        tting_task_manager_platform::shell_command(
+            &self.out.cli,
+            &format!("{HOOK_COMMAND} {}", p.id()),
+        )
     }
 
     pub async fn setup(&self) -> AppResult<setup::Setup> {
@@ -569,7 +602,7 @@ impl Hub {
     /// 기록 파일을 읽지 못하는 AI 가 전용 MCP 로 알려 온 사용.
     async fn record(&self, agent: String, e: Event) -> AppResult<()> {
         let db = self.ctx.app_sqlite()?;
-        let id = tting_os_base::ids::new_id();
+        let id = tting_task_manager_base::ids::new_id();
         db.write(move |tx| usage::add_event(tx, &agent, &id, &e))
             .await?;
         self.ctx.events.changed(SCOPE);
@@ -682,7 +715,7 @@ impl Hub {
                     bytes: f.bytes,
                 })
                 .collect(),
-            text: text.map(|t| clip(&tting_os_scrub::scrub(&t), DETAIL_TEXT_CHARS)),
+            text: text.map(|t| clip(&tting_task_manager_scrub::scrub(&t), DETAIL_TEXT_CHARS)),
             days,
             tokens: skill.split,
             review,

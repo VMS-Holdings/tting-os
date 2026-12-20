@@ -9,9 +9,11 @@ use std::time::SystemTime;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_base::chat_models::{AGY_PREFIX, Engine, engine_of_model, is_valid_model_setting};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Models, SystemModels};
+use tting_task_manager_base::chat_models::{
+    AGY_PREFIX, Engine, engine_of_model, is_valid_model_setting,
+};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{Models, SystemModels};
 
 const FILE: &str = "agent-models.json";
 const EFFORTS: [&str; 6] = ["none", "low", "medium", "high", "xhigh", "max"];

@@ -1,12 +1,12 @@
-//! app-server 의 색인기 작업과 memory-server 의 outbox 정리 작업.
+//! 색인기 작업과 `memory.sqlite` outbox 정리 작업.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::{DbFile, Store};
-use tting_os_runtime::{Ctx, every};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::{DbFile, Store};
+use tting_task_manager_runtime::{Ctx, every};
 
 use crate::indexer::{Embed, Indexer, OutboxSource};
 use crate::manifest::Manifest;
@@ -22,7 +22,7 @@ static SETS: OnceLock<Mutex<Vec<(usize, Arc<IndexSet>)>>> = OnceLock::new();
 /// 읽기만 하는 프로세스가 연 전문 검색 색인과 그 색인을 만든 시각 (다시 만들어 바꿔 끼우면 다시 연다).
 static READ_ONLY: OnceLock<Mutex<Vec<(PathBuf, i64, Arc<TextIndex>)>>> = OnceLock::new();
 
-/// memory-server 처럼 색인을 쓰지 않는 프로세스의 전문 검색. 색인이 아직 없으면 `None` (원본 부분 일치로 대신한다).
+/// 색인을 쓰지 않는 쪽(memory 모듈)의 전문 검색. 색인이 아직 없으면 `None` (원본 부분 일치로 대신한다).
 pub fn read_text(index_dir: &Path) -> Option<Arc<TextIndex>> {
     let built = Manifest::read(&index_dir.join("manifest.json"))
         .ok()
@@ -72,7 +72,7 @@ fn register(ctx: &Ctx, set: Arc<IndexSet>) {
     all.push((key, set));
 }
 
-/// `memory.sqlite` 는 memory-server 가 만들므로 app-server 는 생긴 뒤에 읽기 전용으로 연다.
+/// 색인기는 `memory.sqlite` 가 생긴 뒤에 읽기 전용으로 연다.
 struct Sources {
     app: Arc<SqliteSource>,
     memory: tokio::sync::Mutex<Option<Arc<SqliteSource>>>,
@@ -183,7 +183,7 @@ pub fn spawn_loops(ctx: Arc<Ctx>, embed: Option<(String, Arc<dyn Embed>)>) {
     });
 }
 
-/// memory-server: 색인기가 manifest 에 남긴 번호까지 `memory.sqlite` outbox 를 지운다.
+/// 색인기가 manifest 에 남긴 번호까지 `memory.sqlite` outbox 를 지운다.
 pub fn memory_spawn_loops(ctx: Arc<Ctx>) {
     every("index.outbox_trim", TRIM_EVERY, move || {
         let ctx = ctx.clone();

@@ -1,17 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "mainBinaryName": "tting-os-desktop",
+  "mainBinaryName": "tting-task-manager-desktop",
   "build": {
     "beforeBuildCommand": "pnpm build && bash ../../../scripts/server-bins.sh && bash ../../../scripts/lindera/fetch.sh"
   },
   "bundle": {
     "targets": "all",
     "createUpdaterArtifacts": true,
-    "externalBin": [
-      "binaries/tting-os-app-server",
-      "binaries/tting-os-memory-server",
-      "binaries/tting-os"
-    ],
     "resources": {
       "../../../../skills/": "skills/",
       "../../../../locales/": "locales/",

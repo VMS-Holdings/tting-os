@@ -1,23 +1,24 @@
-//! 실제 발송자 — Linear GraphQL · Slack `chat.postMessage`(본인 DM).
+//! 실제 발송자 — Linear GraphQL · Slack `chat.postMessage`(본인 DM) · tting.ai 의 tting-task-manager 불만 받기.
 //! 외부 쓰기 엔드포인트를 부르는 곳은 워크스페이스에서 이 파일 하나뿐이다.
 
 use std::sync::LazyLock;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 fn linear_url() -> String {
-    std::env::var("TTING_OS_LINEAR_API_URL")
+    std::env::var("TTING_TASK_MANAGER_LINEAR_API_URL")
         .unwrap_or_else(|_| "https://api.linear.app/graphql".into())
 }
 fn slack_url() -> String {
-    std::env::var("TTING_OS_SLACK_API_URL").unwrap_or_else(|_| "https://slack.com/api".into())
+    std::env::var("TTING_TASK_MANAGER_SLACK_API_URL")
+        .unwrap_or_else(|_| "https://slack.com/api".into())
 }
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 static CLIENT: LazyLock<reqwest::Client> =
-    LazyLock::new(|| tting_os_server_kit::http_client(TIMEOUT));
+    LazyLock::new(|| tting_task_manager_server_kit::http_client(TIMEOUT));
 
 /// Linear 키: 개인 API 키(`lin_api_`)는 그대로, OAuth 토큰은 Bearer.
 fn linear_auth(token: &str) -> String {
@@ -45,10 +46,12 @@ async fn linear_gql(token: &str, query: &str, vars: Value) -> AppResult<Value> {
         .get("errors")
         .filter(|e| e.as_array().is_some_and(|a| !a.is_empty()))
     {
-        return Err(AppError::unavailable(tting_os_scrub::scrubbed_line(
-            &format!("Linear error ({status}): {errs}"),
-            300,
-        )));
+        return Err(AppError::unavailable(
+            tting_task_manager_scrub::scrubbed_line(
+                &format!("Linear error ({status}): {errs}"),
+                300,
+            ),
+        ));
     }
     if !status.is_success() {
         return Err(AppError::unavailable(format!("Linear HTTP {status}")));
@@ -181,4 +184,30 @@ pub(crate) async fn slack_self_dm(token: &str, me: &str, text: &str) -> AppResul
         )));
     }
     Ok(json!({"channel": v["channel"], "ts": v["ts"]}))
+}
+
+/// tting.ai 의 tting-task-manager 불만 받기(로그인 없음). 팀 Slack 으로 넘어간다. 하루 전체 상한은 서버가 센다.
+pub(crate) async fn tting_task_manager_feedback(api: &str, payload: &Value) -> AppResult<Value> {
+    let r = CLIENT
+        .post(format!("{}/v1/os/feedback", api.trim_end_matches('/')))
+        .json(payload)
+        .send()
+        .await
+        .map_err(|e| AppError::unavailable(format!("tting.ai connection failed: {e}")))?;
+    let status = r.status();
+    let v: Value = r.json().await.unwrap_or(Value::Null);
+    let why =
+        tting_task_manager_scrub::scrubbed_line(v["message"].as_str().unwrap_or_default(), 300);
+    match status.as_u16() {
+        200..=299 => Ok(json!({"accepted": v["accepted"].as_bool().unwrap_or(true)})),
+        429 => Err(AppError::unavailable(
+            "the tting-task-manager team is not taking more reports today (daily limit); the report was not sent",
+        )),
+        400..=499 => Err(AppError::invalid(format!(
+            "tting.ai refused the report (HTTP {status}): {why}"
+        ))),
+        _ => Err(AppError::unavailable(format!(
+            "tting.ai could not deliver the report right now (HTTP {status}): {why}"
+        ))),
+    }
 }

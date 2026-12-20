@@ -3,11 +3,11 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_db::rusqlite::params;
-use tting_os_db::{Ms, Store, all, exec, scalar};
-use tting_os_mcp::{ToolCtx, ToolRegistry};
-use tting_os_runtime::Ctx;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{Ms, Store, all, exec, scalar};
+use tting_task_manager_mcp::{ToolCtx, ToolRegistry};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_testkit::TestCtx;
 
 const CONFIG: &str = "people:
   - {handle: alex, name: Alex, me: true}
@@ -27,8 +27,8 @@ async fn db_ctx() -> (TestCtx, Store) {
 }
 
 fn registry(c: &Arc<Ctx>) -> ToolRegistry {
-    let mut reg = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-tasks"]);
-    tting_os_app::tools(c.clone(), &mut reg).expect("도구 등록 (스킬 설명 필요)");
+    let mut reg = ToolRegistry::new("tting-task-manager", &["app-sessions/app-mcp-tools-tasks"]);
+    tting_task_manager_app::tools(c.clone(), &mut reg).expect("도구 등록 (스킬 설명 필요)");
     reg
 }
 
@@ -62,7 +62,7 @@ fn tools_register_against_real_skills() {
             );
         }
     }
-    let rpc = tting_os_app::rpc(c);
+    let rpc = tting_task_manager_app::rpc(c);
     for m in [
         "app.today",
         "app.tasks",
@@ -100,7 +100,7 @@ async fn workspaces_list_falls_back_to_default() {
 }
 
 async fn call(c: &Arc<Ctx>, m: &str, a: Value) -> Value {
-    tting_os_app::rpc(c.clone())
+    tting_task_manager_app::rpc(c.clone())
         .call(m, a)
         .await
         .unwrap_or_else(|e| panic!("{m}: {e}"))
@@ -140,9 +140,9 @@ async fn capture_decide_undo_move_delete() {
     assert!(u["done_at"].is_null());
 
     // 원문 상태가 바뀌면 결정 무효
-    let ext = tting_os_app::tasks::create(
+    let ext = tting_task_manager_app::tasks::create(
         &pool,
-        tting_os_app::tasks::NewTask {
+        tting_task_manager_app::tasks::NewTask {
             title: "슬랙 요청".into(),
             source: Some("slack".into()),
             source_id: Some("C1/p1".into()),
@@ -166,9 +166,14 @@ async fn capture_decide_undo_move_delete() {
             .iter()
             .any(|v| v["id"] == ext.id.as_str())
     );
-    tting_os_app::tasks::set_meta(&pool, &ext.id, "source_status", Some(json!("reopened")))
-        .await
-        .unwrap();
+    tting_task_manager_app::tasks::set_meta(
+        &pool,
+        &ext.id,
+        "source_status",
+        Some(json!("reopened")),
+    )
+    .await
+    .unwrap();
     let today = call(&c, "app.today", json!({})).await;
     assert!(
         today["board"]["todo"]
@@ -182,7 +187,7 @@ async fn capture_decide_undo_move_delete() {
     assert_eq!(item["decision"]["effective"], false);
 
     // Move · Reopen (자동 닫힘)
-    tting_os_app::tasks::set_meta(&pool, &ext.id, "auto_closed", Some(json!(true)))
+    tting_task_manager_app::tasks::set_meta(&pool, &ext.id, "auto_closed", Some(json!(true)))
         .await
         .unwrap();
     call(
@@ -231,13 +236,13 @@ async fn finish_enqueues_outputs_once() {
     let c = t.ctx.clone();
     let t = call(&c, "app.capture", json!({"title": "광고 리포트 수정"})).await;
     let id = t["id"].as_str().unwrap().to_string();
-    tting_os_app::tasks::set_meta(&pool, &id, "ticket_ref", Some(json!("AD-12")))
+    tting_task_manager_app::tasks::set_meta(&pool, &id, "ticket_ref", Some(json!("AD-12")))
         .await
         .unwrap();
-    tting_os_app::tasks::set_status(&pool, &id, "in_review")
+    tting_task_manager_app::tasks::set_status(&pool, &id, "in_review")
         .await
         .unwrap();
-    tting_os_app::tasks::set_meta(&pool, &id, "finish_ask", Some(json!({"at": "x"})))
+    tting_task_manager_app::tasks::set_meta(&pool, &id, "finish_ask", Some(json!({"at": "x"})))
         .await
         .unwrap();
     let task = id.clone();
@@ -263,7 +268,12 @@ async fn finish_enqueues_outputs_once() {
                 c,
                 "SELECT kind, payload FROM outputs ORDER BY kind",
                 [],
-                |r| Ok((r.get(0)?, r.get::<_, tting_os_db::Json<Value>>(1)?.0)),
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get::<_, tting_task_manager_db::Json<Value>>(1)?.0,
+                    ))
+                },
             )
         })
         .await
@@ -275,13 +285,80 @@ async fn finish_enqueues_outputs_once() {
     assert_eq!(rows[2].0, "slack_dm");
     for (k, p) in &rows {
         let target = if k == "slack_dm" { "slack" } else { "linear" };
-        tting_os_outputs::testing::check(target, k, p, Some("U0ME")).unwrap();
+        tting_task_manager_outputs::testing::check(target, k, p, Some("U0ME")).unwrap();
     }
 
     // item 상세: runs · live_runs
     let d = call(&c, "app.item", json!({"ref": t["ref"]})).await;
     assert_eq!(d["runs"].as_array().unwrap().len(), 1);
     assert!(d["live_runs"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn memos_notes_timeline_keep_to_the_workspace() {
+    let (t, _pool) = db_ctx().await;
+    let c = t.ctx.clone();
+    for ws in ["acme", "home"] {
+        call(
+            &c,
+            "app.capture",
+            json!({"kind": "note", "title": format!("{ws} 메모"), "workspace": ws}),
+        )
+        .await;
+        let task = call(
+            &c,
+            "app.capture",
+            json!({"title": format!("{ws} 일"), "workspace": ws}),
+        )
+        .await;
+        call(
+            &c,
+            "app.move",
+            json!({"ref": task["ref"], "status": "done"}),
+        )
+        .await;
+    }
+    let titles = |v: &Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["title"].as_str().unwrap().to_string())
+            .collect()
+    };
+
+    let m = call(&c, "app.memos", json!({"workspace": "acme"})).await;
+    assert_eq!(titles(&m["inbox"]), ["acme 메모"]);
+    let all = call(&c, "app.memos", json!({})).await;
+    assert_eq!(all["inbox"].as_array().unwrap().len(), 2);
+
+    let n = call(
+        &c,
+        "app.notes",
+        json!({"period": "weekly", "workspace": "home"}),
+    )
+    .await;
+    let text = n.to_string();
+    assert!(
+        text.contains("home 일") && !text.contains("acme 일"),
+        "{text}"
+    );
+
+    let today = tting_task_manager_base::time::today_kst().to_string();
+    let tl = call(
+        &c,
+        "app.timeline",
+        json!({"from": today, "to": today, "workspace": "acme"}),
+    )
+    .await;
+    let text = tl.to_string();
+    assert!(
+        text.contains("acme 일") && !text.contains("home 일"),
+        "{text}"
+    );
+    assert!(
+        text.contains("acme 메모") && !text.contains("home 메모"),
+        "{text}"
+    );
 }
 
 #[tokio::test]
@@ -314,7 +391,7 @@ async fn memos_notes_people_search_and_tools() {
     assert_eq!(d["comments"].as_array().unwrap().len(), 1);
 
     let mina = call(&c, "app.capture", json!({"title": "미나 일"})).await;
-    tting_os_app::tasks::set_meta(
+    tting_task_manager_app::tasks::set_meta(
         &pool,
         mina["id"].as_str().unwrap(),
         "assignee",
@@ -336,7 +413,7 @@ async fn memos_notes_people_search_and_tools() {
             .unwrap()
             .contains("광고 캐시 TTL 조정")
     );
-    let today = tting_os_base::time::today_kst().to_string();
+    let today = tting_task_manager_base::time::today_kst().to_string();
     let tl = call(&c, "app.timeline", json!({"from": today, "to": today})).await;
     assert!(tl["days"][0]["entries"].as_array().unwrap().len() >= 4);
     let s = call(&c, "app.scrum", json!({"kind": "evening"})).await;
@@ -442,6 +519,33 @@ async fn memos_notes_people_search_and_tools() {
     assert_eq!(se.result["sections"]["tasks"][0]["ref"], cr);
 }
 
+/// 화면에 보이는 스크럼 글의 머리말은 화면 언어를 따른다 (오늘 · 다시 만들기 · 사람).
+#[tokio::test]
+async fn scrum_headings_follow_the_screen_language() {
+    let t = TestCtx::sqlite(&format!("language: ko\n{CONFIG}")).await;
+    let c = t.ctx.clone();
+    let today = call(&c, "app.today", json!({})).await;
+    assert_eq!(
+        today["scrum"]["morning"],
+        "*어제 한 일*\n• -\n*오늘 할 일*\n• -\n*막힌 일*\n• -"
+    );
+    assert_eq!(
+        today["scrum"]["evening"],
+        "*오늘 한 일*\n• -\n*진행 중*\n• -\n*내일 할 일*\n• -"
+    );
+    let again = call(&c, "app.scrum", json!({"kind": "evening"})).await;
+    assert_eq!(again["text"], today["scrum"]["evening"]);
+    let people = call(&c, "app.people", json!({})).await;
+    assert_eq!(people["people"][0]["scrum"], today["scrum"]["morning"]);
+
+    let en = TestCtx::sqlite(&format!("language: en\n{CONFIG}")).await;
+    let today = call(&en.ctx, "app.today", json!({})).await;
+    assert_eq!(
+        today["scrum"]["morning"],
+        "*Yesterday*\n• -\n*Today*\n• -\n*Blockers*\n• -"
+    );
+}
+
 #[tokio::test]
 async fn scrum_save_overrides_generated_text() {
     let (t, pool) = db_ctx().await;
@@ -497,7 +601,7 @@ async fn scrum_save_overrides_generated_text() {
     assert_eq!(alex["scrum_saved"], false);
 
     // 저장된 줄은 하나 (source_id 로 upsert), kind='daily' · source='manual'
-    let day = tting_os_base::time::today_kst();
+    let day = tting_task_manager_base::time::today_kst();
     let sid = format!("scrum:mina:{day}:morning");
     let (n, kind): (i64, String) = pool
         .read(move |c| {
@@ -534,20 +638,20 @@ async fn scrum_save_overrides_generated_text() {
     assert_ne!(t["scrum"]["evening"], "손으로 고친 저녁");
     // 모르는 kind 는 거부
     assert!(
-        tting_os_app::rpc(c.clone())
+        tting_task_manager_app::rpc(c.clone())
             .call("app.scrum_save", json!({"kind": "noon", "text": "x"}))
             .await
             .is_err()
     );
 }
 
-/// 그룹은 config.yml 명부에 남고, 연결은 담당이 드러난 할 일 마감을 날짜에 놓는다 (memory 서버 없이).
+/// 그룹은 config.yml 명부에 남고, 연결은 담당이 드러난 할 일 마감을 날짜에 놓는다 (기억 없이).
 #[tokio::test]
 async fn people_groups_and_connections() {
     const PEOPLE: &str = "people:
   - {handle: alex, name: Alex, me: true}
   - {handle: mina, name: Mina}
-ports: {app: 9, memory: 9}
+ports: {app: 9}
 ";
     let t = TestCtx::sqlite(PEOPLE).await;
     let (c, pool) = (t.ctx.clone(), t.ctx.app_sqlite().unwrap().clone());
@@ -564,7 +668,7 @@ ports: {app: 9, memory: 9}
     assert_eq!(p["people"][1]["group"], "VMS");
     assert_eq!(p["people"][0]["group"], Value::Null);
     assert_eq!(
-        c.config().ports.memory,
+        c.config().ports.app,
         9,
         "명부만 다시 쓰고 다른 설정은 그대로"
     );
@@ -604,7 +708,7 @@ ports: {app: 9, memory: 9}
         c.config().people[1].notion.as_deref(),
         Some("338d872b-594c")
     );
-    let rpc = tting_os_app::rpc(c.clone());
+    let rpc = tting_task_manager_app::rpc(c.clone());
     assert!(
         rpc.call(
             "app.person_id",
@@ -622,10 +726,10 @@ ports: {app: 9, memory: 9}
         .is_err()
     );
 
-    let today = tting_os_base::time::today_kst();
+    let today = tting_task_manager_base::time::today_kst();
     let due = (today + chrono::Days::new(2)).to_string();
     let it = call(&c, "app.capture", json!({"title": "미나 마감", "due": due})).await;
-    tting_os_app::tasks::set_meta(
+    tting_task_manager_app::tasks::set_meta(
         &pool,
         it["id"].as_str().unwrap(),
         "assignee",
@@ -751,7 +855,7 @@ async fn activity_names_the_screen_agent_or_plugin() {
     let left: i64 = c
         .app_sqlite()
         .unwrap()
-        .read(|c| tting_os_db::scalar(c, "SELECT count(*) FROM item_activity WHERE action = 'delete' AND actor = 'plugin:folders'", []))
+        .read(|c| tting_task_manager_db::scalar(c, "SELECT count(*) FROM item_activity WHERE action = 'delete' AND actor = 'plugin:folders'", []))
         .await
         .unwrap();
     assert_eq!(left, 1);
@@ -837,9 +941,9 @@ async fn today_requests_open_the_same_tasks() {
         (5, "slack", "todo", "side"),
         (6, "slack", "todo", "default"),
     ] {
-        tting_os_app::tasks::create(
+        tting_task_manager_app::tasks::create(
             &pool,
-            tting_os_app::tasks::NewTask {
+            tting_task_manager_app::tasks::NewTask {
                 title: format!("t{n}"),
                 source: Some(source.into()),
                 source_id: Some(format!("s{n}")),
@@ -894,7 +998,7 @@ async fn assignee_due_and_project_are_set_changed_and_logged() {
     assert_eq!(people["people"][0]["open"].as_array().unwrap().len(), 0);
     assert_eq!(people["people"][1]["open"][0]["ref"], r);
 
-    let rpc = tting_os_app::rpc(c.clone());
+    let rpc = tting_task_manager_app::rpc(c.clone());
     let e = rpc
         .call("app.update", json!({"ref": r, "assignee": "nobody"}))
         .await
@@ -1035,7 +1139,7 @@ async fn search_keeps_to_the_workspace() {
         );
     };
     both().await;
-    let job = tting_os_index::open(&c, None).await.unwrap();
+    let job = tting_task_manager_index::open(&c, None).await.unwrap();
     job.rebuild().await.unwrap();
     both().await;
 }

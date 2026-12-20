@@ -8,12 +8,12 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use tting_os_base::refs::parse_ref;
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::{self, Connection, params};
-use tting_os_db::{all, db_err, exec, first, scalar};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
+use tting_task_manager_base::refs::parse_ref;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::{self, Connection, params};
+use tting_task_manager_db::{all, db_err, exec, first, scalar};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::Rpc;
 
 use crate::actions::workspace_or_default;
 use crate::activity::{self, Via};
@@ -150,7 +150,7 @@ pub fn sync_projects(c: &Connection, ws: &str, projects: &[(String, String)]) ->
                 run(
                     c,
                     "INSERT INTO window_folders (id, workspace, project, parent_id, kind, name) VALUES (?1, ?2, ?3, NULL, 'project', ?4)",
-                    params![tting_os_base::ids::new_id(), ws, pref, name],
+                    params![tting_task_manager_base::ids::new_id(), ws, pref, name],
                 )?;
             }
         }
@@ -202,7 +202,7 @@ pub fn create_folder(
         }
         None => None,
     };
-    let id = tting_os_base::ids::new_id();
+    let id = tting_task_manager_base::ids::new_id();
     run(
         c,
         "INSERT INTO window_folders (id, workspace, project, parent_id, kind, name, emoji) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -475,7 +475,7 @@ pub fn create_kind(c: &Connection, ws: &str, name: &str, emoji: &str) -> AppResu
     if emoji.trim().is_empty() {
         return Err(AppError::invalid("emoji"));
     }
-    let id = tting_os_base::ids::new_id();
+    let id = tting_task_manager_base::ids::new_id();
     exec(
         c,
         "INSERT INTO window_folder_kinds (id, workspace, name, emoji, sort) VALUES (?1, ?2, ?3, ?4, 100)",

@@ -1,4 +1,4 @@
-//! `plugin.json` (tting-os 매니페스트 v1) 검증.
+//! `plugin.json` (tting-task-manager 매니페스트 v1) 검증.
 //! 모르는 `manifestVersion` 은 거부, 모르는 `slots` · `settings[].type` 은 조용히 버린다.
 
 use std::sync::LazyLock;
@@ -153,7 +153,7 @@ impl Manifest {
     /// 사용자가 동의하는 범위(권한 + 요구)의 지문. 바뀌면 다시 묻는다.
     pub fn consent_digest(&self) -> String {
         let body = json!({ "permissions": self.permissions, "requires": self.requires });
-        tting_os_base::hash::sha256_hex(body.to_string())[..16].to_string()
+        tting_task_manager_base::hash::sha256_hex(body.to_string())[..16].to_string()
     }
 
     pub fn supports(&self, platform: &str) -> bool {
@@ -529,7 +529,7 @@ pub fn check_value(setting: &Value, v: &Value) -> Result<(), String> {
         "model" => {
             let s = v.as_str().ok_or("must be text")?;
             if options.iter().any(|o| o == v)
-                || tting_os_base::chat_models::is_valid_model_setting(s)
+                || tting_task_manager_base::chat_models::is_valid_model_setting(s)
             {
                 Ok(())
             } else {

@@ -1,5 +1,5 @@
 // 오른쪽 검사 칸: 메타 · 근거 · 한 칸 이웃
-import { Badge, ErrorLine, KeyValue, KindDot, ListRow, Section, SidePanel, SkeletonList } from '@tting-os/ui'
+import { Badge, ErrorLine, KeyValue, KindDot, ListRow, Section, SidePanel, SkeletonList } from '@tting-task-manager/ui'
 import { ExternalLink } from 'lucide-react'
 import { openUrl } from '../../api'
 import { ago, shortDate, tKey, useT } from '../../i18n'

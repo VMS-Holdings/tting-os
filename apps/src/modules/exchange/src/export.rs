@@ -8,15 +8,13 @@ use std::sync::Arc;
 
 use chrono::NaiveDate;
 use serde_json::{Map, Value, json};
-use tting_os_base::time::{TZ_NAME, local};
-use tting_os_base::{AppError, AppResult, VERSION as APP_VERSION};
-use tting_os_runtime::Ctx;
-use tting_os_transfer::dated::{
+use tting_task_manager_base::time::{TZ_NAME, local};
+use tting_task_manager_base::{AppError, AppResult, VERSION as APP_VERSION};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_transfer::dated::{
     GUIDE, GUIDE_FILE, MANIFEST_FILE, SCHEMA_FILE, SCHEMA_TEXT, UNDATED, day_of,
 };
-use tting_os_transfer::{FORMAT, Kind, Page, RECORDS, VERSION};
-
-use crate::memory;
+use tting_task_manager_transfer::{FORMAT, Kind, Page, RECORDS, VERSION};
 
 /// 응답 한 쪽의 바이트 수. MCP 클라이언트가 자르지 않고 모델에 넘기는 크기 안쪽이다.
 const INLINE_BUDGET: usize = 40_000;
@@ -26,7 +24,7 @@ async fn page(ctx: &Arc<Ctx>, kind: Kind, after: Option<String>, budget: usize) 
     let c = ctx.clone();
     if matches!(kind, Kind::GraphNode | Kind::GraphEdge) && after.is_none() {
         // 앱이 막 켜졌으면 그래프가 아직 vault 를 따라오지 못했다. 바뀐 것이 없으면 바로 끝난다
-        tting_os_knowledge::run_kg_sync(ctx, false, false).await?;
+        tting_task_manager_knowledge::run_kg_sync(ctx, false, false).await?;
     }
     match kind {
         Kind::Task | Kind::Chat | Kind::Run | Kind::File => {
@@ -34,10 +32,10 @@ async fn page(ctx: &Arc<Ctx>, kind: Kind, after: Option<String>, budget: usize) 
                 .read(move |db| {
                     let after = after.as_deref();
                     match kind {
-                        Kind::Task => tting_os_app::transfer::page(db, after, budget),
-                        Kind::Chat => tting_os_chat::transfer::page(db, after, budget),
-                        Kind::Run => tting_os_runs::transfer::page(db, after, budget),
-                        _ => tting_os_chat::transfer::files_page(&c, db, after, budget),
+                        Kind::Task => tting_task_manager_app::transfer::page(db, after, budget),
+                        Kind::Chat => tting_task_manager_chat::transfer::page(db, after, budget),
+                        Kind::Run => tting_task_manager_runs::transfer::page(db, after, budget),
+                        _ => tting_task_manager_chat::transfer::files_page(&c, db, after, budget),
                     }
                 })
                 .await
@@ -45,22 +43,24 @@ async fn page(ctx: &Arc<Ctx>, kind: Kind, after: Option<String>, budget: usize) 
         Kind::Knowledge | Kind::KnowledgeJudgment | Kind::KnowledgeConflict => {
             ctx.app_sqlite()?
                 .read(move |db| {
-                    tting_os_knowledge::transfer::page(db, kind, after.as_deref(), budget)
+                    tting_task_manager_knowledge::transfer::page(db, kind, after.as_deref(), budget)
                 })
                 .await
         }
         Kind::Memory | Kind::MemoryLink | Kind::MemoryActivity => {
             let args = json!({"record": kind, "after": after, "budget": budget});
-            let v = memory(ctx).call(None, "memory.export_page", args).await?;
+            let v = ctx.call_rpc("memory.export_page", args).await?;
             Ok(serde_json::from_value(v)?)
         }
         Kind::VaultDoc | Kind::GraphNode | Kind::GraphEdge | Kind::Note => {
             tokio::task::spawn_blocking(move || {
                 let after = after.as_deref();
                 match kind {
-                    Kind::VaultDoc => tting_os_vault::transfer::page(&c, after, budget),
-                    Kind::Note => tting_os_note::transfer::page(&c, after, budget),
-                    _ => tting_os_knowledge::transfer::graph_page(&c, kind, after, budget),
+                    Kind::VaultDoc => tting_task_manager_vault::transfer::page(&c, after, budget),
+                    Kind::Note => tting_task_manager_note::transfer::page(&c, after, budget),
+                    _ => {
+                        tting_task_manager_knowledge::transfer::graph_page(&c, kind, after, budget)
+                    }
                 }
             })
             .await
@@ -166,7 +166,7 @@ impl Days {
     }
 }
 
-/// `<parent>/tting-os-<날짜>-<시각>/`: 설명서 · 스키마 · `manifest.json` · `records/<날짜>/` · `files/`.
+/// `<parent>/tting-task-manager-<날짜>-<시각>/`: 설명서 · 스키마 · `manifest.json` · `records/<날짜>/` · `files/`.
 /// 다 쓰기 전에는 `.part` 이름이라 반쯤 쓴 폴더를 가져오는 일이 없다.
 pub(crate) async fn to_folder(
     ctx: &Arc<Ctx>,
@@ -176,7 +176,7 @@ pub(crate) async fn to_folder(
 ) -> AppResult<Value> {
     let now = chrono::Utc::now();
     let parent = parent.unwrap_or_else(|| ctx.paths.data_dir().join("exports"));
-    let name = format!("tting-os-{}", local(now).format("%Y%m%d-%H%M%S"));
+    let name = format!("tting-task-manager-{}", local(now).format("%Y%m%d-%H%M%S"));
     let dest = parent.join(&name);
     if dest.exists() {
         return Err(AppError::conflict(format!(
@@ -197,7 +197,7 @@ pub(crate) async fn to_folder(
     let total: usize = days.values().sum();
     let manifest = json!({
         "format": FORMAT, "version": VERSION, "timezone": TZ_NAME,
-        "app": {"name": "tting-os", "version": APP_VERSION},
+        "app": {"name": "tting-task-manager", "version": APP_VERSION},
         "exported_at": now,
         "range": {"from": range.from, "until": range.until},
         "sections": kinds.iter().map(|k| k.section()).collect::<BTreeSet<_>>(),

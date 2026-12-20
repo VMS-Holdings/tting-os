@@ -8,18 +8,18 @@ use chrono::{DateTime, Duration, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use serde_yaml::{Mapping, Value as Yaml};
-use tting_os_base::hash::urn_id;
-use tting_os_base::ids::new_id;
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::{Connection, Transaction, params};
-use tting_os_db::{Json, Ms, RowExt, all, exec, first};
-use tting_os_runtime::Ctx;
-use tting_os_transfer::{
+use tting_task_manager_base::hash::urn_id;
+use tting_task_manager_base::ids::new_id;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::{Connection, Transaction, params};
+use tting_task_manager_db::{Json, Ms, RowExt, all, exec, first};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_transfer::{
     Batch, Kind, Mode, Outcome, Page, PageBuilder, Tally, local_id, newer, resolve, set_alias,
 };
-use tting_os_vault::transfer::place;
-use tting_os_vault::write::{edit_frontmatter, slugify, upsert_doc};
-use tting_os_vault::{fm, okf};
+use tting_task_manager_vault::transfer::place;
+use tting_task_manager_vault::write::{edit_frontmatter, slugify, upsert_doc};
+use tting_task_manager_vault::{fm, okf};
 
 use crate::memory::{self, CAND_COLS, Candidate, ReviewCtx, SHORT_DAYS};
 use crate::{nodes, service};
@@ -32,7 +32,7 @@ const NODE_KINDS: &str = "kind IN ('concept', 'tag', 'url', 'placeholder')";
 pub fn page(c: &Connection, kind: Kind, after: Option<&str>, budget: usize) -> AppResult<Page> {
     let mut row: i64 = after.and_then(|a| a.parse().ok()).unwrap_or(0);
     let mut out = PageBuilder::new(kind, budget);
-    let (sql, read): (String, fn(&tting_os_db::rusqlite::Row<'_>) -> _) = match kind {
+    let (sql, read): (String, fn(&tting_task_manager_db::rusqlite::Row<'_>) -> _) = match kind {
         Kind::Knowledge => (
             format!("SELECT {CAND_COLS}, rowid AS n FROM knowledge_candidates"),
             candidate_record,
@@ -69,9 +69,9 @@ pub fn page(c: &Connection, kind: Kind, after: Option<&str>, budget: usize) -> A
     }
 }
 
-type Row<'a> = tting_os_db::rusqlite::Row<'a>;
+type Row<'a> = tting_task_manager_db::rusqlite::Row<'a>;
 
-fn candidate_record(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Value> {
+fn candidate_record(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Value> {
     let c: Candidate = memory::cand_row(r)?;
     Ok(json!({
         "id": c.id, "title": c.title, "body": c.body, "type": c.typ, "vault": c.vault, "bundle": c.bundle,
@@ -83,7 +83,7 @@ fn candidate_record(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Value> {
     }))
 }
 
-fn judgment_record(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Value> {
+fn judgment_record(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Value> {
     Ok(json!({
         "subject": r.get::<_, String>("subject")?, "verdict": r.get::<_, String>("verdict")?,
         "decided_by": r.get::<_, String>("decided_by")?, "reason": r.get::<_, Option<String>>("reason")?,
@@ -91,7 +91,7 @@ fn judgment_record(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Value> {
     }))
 }
 
-fn conflict_record(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Value> {
+fn conflict_record(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Value> {
     Ok(json!({
         "a": r.get::<_, String>("a")?, "b": r.get::<_, String>("b")?, "verdict": r.get::<_, String>("verdict")?,
         "stage": r.get::<_, i64>("stage")?, "state": r.get::<_, String>("state")?,
@@ -208,7 +208,7 @@ pub fn import(
     vaults: &BTreeSet<String>,
     to_confirm: &mut Vec<String>,
 ) -> AppResult<Outcome> {
-    let k: In = serde_json::from_value(tting_os_scrub::scrub_value(v))?;
+    let k: In = serde_json::from_value(tting_task_manager_scrub::scrub_value(v))?;
     let cfg = ctx.config();
     let vault = match &k.vault {
         Some(v) if vaults.contains(v) => v.clone(),
@@ -295,7 +295,7 @@ pub async fn confirm(ctx: &Ctx, ids: &[String], tally: &mut Tally) -> AppResult<
             vault_root: &ctx.paths.vault_root(),
             runtime_dir: &ctx.paths.runtime_dir(),
             verified_by: c.decided_by.clone().unwrap_or_else(|| ORIGIN.into()),
-            now_iso: tting_os_vault::kst_iso(at),
+            now_iso: tting_task_manager_vault::kst_iso(at),
         };
         if let Err(e) = memory::review(&rc, id, "confirm").await {
             tally.add(Kind::Knowledge, id, Err(e));
@@ -335,7 +335,7 @@ pub fn import_judgment(tx: &Transaction<'_>, v: &Value) -> AppResult<Outcome> {
           WHERE NOT EXISTS (SELECT 1 FROM truth_judgments WHERE subject = ?1 AND verdict = ?2 AND at = ?6)",
         params![
             subject(tx, s("subject").unwrap_or_default())?, s("verdict"), s("decided_by"),
-            s("reason").map(tting_os_scrub::scrub), s("other").map(|o| subject(tx, o)).transpose()?,
+            s("reason").map(tting_task_manager_scrub::scrub), s("other").map(|o| subject(tx, o)).transpose()?,
             Ms(at(v, "at").unwrap_or_else(Utc::now)),
         ],
     )?;
@@ -350,7 +350,7 @@ pub fn import_conflict(tx: &Transaction<'_>, v: &Value) -> AppResult<Outcome> {
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11) ON CONFLICT (a, b) DO NOTHING",
         params![
             format!("chk_{}", new_id()), subject(tx, s("a").unwrap_or_default())?, subject(tx, s("b").unwrap_or_default())?,
-            s("verdict"), v["stage"].as_i64(), s("state").unwrap_or("open"), s("reason").map(tting_os_scrub::scrub),
+            s("verdict"), v["stage"].as_i64(), s("state").unwrap_or("open"), s("reason").map(tting_task_manager_scrub::scrub),
             s("resolution"), v["confidence"].as_f64(), Ms(at(v, "created_at").unwrap_or_else(Utc::now)),
             at(v, "resolved_at").map(Ms),
         ],
@@ -381,7 +381,7 @@ struct Docs(HashMap<String, Place>);
 impl Docs {
     fn read(ctx: &Ctx) -> Self {
         let mut m = HashMap::new();
-        for n in tting_os_vault::export_all(ctx).nodes {
+        for n in tting_task_manager_vault::export_all(ctx).nodes {
             let (Some(path), "concept") = (n.path, n.kind.as_str()) else {
                 continue;
             };
@@ -495,7 +495,7 @@ pub fn import_graph(ctx: &Ctx, batch: &Batch, dry_run: bool) -> AppResult<Tally>
         })?;
         touched.extend(from.split('/').next().map(str::to_string));
     }
-    tting_os_vault::transfer::refresh(ctx, &touched)?;
+    tting_task_manager_vault::transfer::refresh(ctx, &touched)?;
     Ok(tally)
 }
 
@@ -504,7 +504,7 @@ fn yaml(v: &Value) -> Yaml {
 }
 
 fn node(ctx: &Ctx, docs: &mut Docs, v: &Value, dry_run: bool) -> AppResult<Outcome> {
-    let v = &tting_os_scrub::scrub_value(v);
+    let v = &tting_task_manager_scrub::scrub_value(v);
     let s = |k: &str| v[k].as_str().filter(|t| !t.trim().is_empty());
     let id = s("id").unwrap_or_default();
     let known = [Some(id), s("urn_id"), s("path")]
@@ -540,11 +540,11 @@ fn node(ctx: &Ctx, docs: &mut Docs, v: &Value, dry_run: bool) -> AppResult<Outco
         set("tags", v["tags"].clone(), false);
     }
     set("status", json!("stable"), true);
-    let by = json!({"by": tting_os_vault::generated_by(), "at": tting_os_vault::now_kst()});
+    let by = json!({"by": tting_task_manager_vault::generated_by(), "at": tting_task_manager_vault::now_kst()});
     set("generated", by, true);
 
     let (vault, rel) = match s("path").and_then(|p| p.split_once('/')) {
-        // 다른 tting-os 의 노드는 같은 자리에 두어 관계가 그대로 맞는다
+        // 다른 tting-task-manager 의 노드는 같은 자리에 두어 관계가 그대로 맞는다
         Some((vault, rel)) => (vault.to_string(), rel.to_string()),
         None => new_place(ctx, docs, s("vault"), s("topic"), title)?,
     };

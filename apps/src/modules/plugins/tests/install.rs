@@ -9,12 +9,12 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::get;
 use serde_json::{Value, json};
-use tting_os_config::{Config, Paths};
-use tting_os_plugins::PluginService;
-use tting_os_plugins::registry::Remote;
-use tting_os_secrets::SecretString;
+use tting_task_manager_config::{Config, Paths};
+use tting_task_manager_plugins::PluginService;
+use tting_task_manager_plugins::registry::Remote;
+use tting_task_manager_secrets::SecretString;
 
-const REPO: &str = "VMS-Holdings/tting-os-plugin";
+const REPO: &str = "VMS-Holdings/tting-task-manager-plugin";
 const ID: &str = "fixture";
 
 type Files = Arc<Mutex<HashMap<String, Vec<u8>>>>;
@@ -25,7 +25,7 @@ struct Fixture {
     keys: minisign::KeyPair,
     _home: tempfile::TempDir,
     paths: Paths,
-    ctx: Arc<tting_os_runtime::Ctx>,
+    ctx: Arc<tting_task_manager_runtime::Ctx>,
     svc: Arc<PluginService>,
 }
 
@@ -105,15 +105,16 @@ fn manifest(version: &str, network: &[&str]) -> Value {
         "permissions": {"network": network, "filesystem": ["data"], "run": [],
                         "app": ["tasks:read", "app.finish", "memory:read"]},
         "contributes": {"views": [{"slot": "tasks.view", "id": "folder", "label": "$t:name", "entry": "ui/index.html", "order": 40}]},
-        "platforms": [tting_os_platform::platform_name()]
+        "platforms": [tting_task_manager_platform::platform_name()]
     })
 }
 
 fn bundle(version: &str, network: &[&str]) -> Vec<u8> {
-    let exe = std::fs::read(env!("CARGO_BIN_EXE_tting-os-plugin-fixture")).unwrap();
+    let exe = std::fs::read(env!("CARGO_BIN_EXE_tting-task-manager-plugin-fixture")).unwrap();
+    let bin = format!("bin/fixture{}", std::env::consts::EXE_SUFFIX);
     tgz(&[
         ("plugin.json", manifest(version, network).to_string().into_bytes(), 0o644),
-        ("bin/fixture", exe, 0o755),
+        (&bin, exe, 0o755),
         ("locales/en.json", br#"{"name":"Fixture","description":"Test","s":{"greeting":"Greeting","token":"Token"}}"#.to_vec(), 0o644),
         ("locales/ko.json", r#"{"name":"픽스처","description":"시험","s":{"greeting":"인사","token":"토큰"}}"#.as_bytes().to_vec(), 0o644),
         ("ui/index.html", b"<!doctype html><script></script>".to_vec(), 0o644),
@@ -126,24 +127,27 @@ impl Fixture {
         Self::with_db(None).await
     }
 
-    async fn with_db(app_db: Option<tting_os_db::Store>) -> Self {
+    async fn with_db(app_db: Option<tting_task_manager_db::Store>) -> Self {
+        tting_task_manager_platform::sandbox::use_launcher(
+            env!("CARGO_BIN_EXE_tting-task-manager-plugin-fixture").into(),
+        );
         let files: Files = Arc::default();
         let app = Router::new()
             .route("/api/repos/{o}/{r}/releases", get(releases))
             .route("/dl/{*rest}", get(download))
             .with_state(files.clone());
-        let base = tting_os_testkit::serve(app).await;
+        let base = tting_task_manager_testkit::serve(app).await;
         files
             .lock()
             .unwrap()
             .insert("__base".into(), base.clone().into_bytes());
         let home = tempfile::tempdir().unwrap();
-        let paths = Paths::at(home.path(), tting_os_testkit::repo_root());
+        let paths = Paths::at(home.path(), tting_task_manager_testkit::repo_root());
         paths.ensure().unwrap();
-        let ctx = tting_os_runtime::Ctx::for_test(
+        let ctx = tting_task_manager_runtime::Ctx::for_test(
             paths.clone(),
             Config::default(),
-            tting_os_runtime::Stores {
+            tting_task_manager_runtime::Stores {
                 app: app_db,
                 memory: None,
             },
@@ -171,7 +175,7 @@ impl Fixture {
     }
 
     fn asset_url(&self, version: &str) -> String {
-        let p = tting_os_platform::platform_name();
+        let p = tting_task_manager_platform::platform_name();
         format!(
             "{}/dl/{REPO}/releases/download/{ID}-v{version}/{ID}-{version}-{p}.tar.gz",
             self.base
@@ -186,7 +190,7 @@ impl Fixture {
         delisted: Value,
         sign_with: Option<&minisign::KeyPair>,
     ) {
-        let p = tting_os_platform::platform_name();
+        let p = tting_task_manager_platform::platform_name();
         let mut vs = Vec::new();
         for (v, body, sha) in versions {
             let url = self.asset_url(v);
@@ -196,7 +200,7 @@ impl Fixture {
             );
             let sha = sha
                 .map(str::to_string)
-                .unwrap_or_else(|| tting_os_base::hash::sha256_hex(body));
+                .unwrap_or_else(|| tting_task_manager_base::hash::sha256_hex(body));
             vs.push(
                 json!({"version": v, "manifestVersion": 1, "minAppVersion": "0.1.0",
                 "assets": {p: {"url": url, "sha256": sha, "size": body.len()}}}),
@@ -212,7 +216,7 @@ impl Fixture {
             Some(&kp.pk),
             &kp.sk,
             reg.as_bytes(),
-            Some("tting-os plugin registry"),
+            Some("tting-task-manager plugin registry"),
             None,
         )
         .unwrap();
@@ -250,14 +254,15 @@ async fn install_run_configure_and_remove() {
     );
 
     // SAFETY: 이 시험 프로세스 안에서만 쓰는 값. 플러그인에 물려지지 않는지 본다.
-    unsafe { std::env::set_var("TTING_OS_FIXTURE_LEAK", "x") };
+    unsafe { std::env::set_var("TTING_TASK_MANAGER_FIXTURE_LEAK", "x") };
     let done = f.svc.install(ID, None, Some(&consent)).await.unwrap();
     assert_eq!(done["status"], "installed");
     assert!(
         f.paths
             .plugins_dir()
             .join(ID)
-            .join("0.1.0/bin/fixture")
+            .join("0.1.0/bin")
+            .join(format!("fixture{}", std::env::consts::EXE_SUFFIX))
             .is_file()
     );
 
@@ -270,9 +275,15 @@ async fn install_run_configure_and_remove() {
     let env = f.svc.call(ID, "env", json!({})).await.unwrap();
     assert_eq!(env["id"], ID);
     assert!(env["leak"].is_null(), "앱 서버 환경변수는 넘기지 않는다");
+    assert_eq!(
+        env["old_id"], ID,
+        "앱 이름이 바뀌기 전에 깔린 플러그인이 읽는 이름"
+    );
+    assert_eq!(env["old_lang"], env["lang"]);
+    assert!(env["db"].is_string() && env["old_db"] == env["db"]);
 
     std::fs::write(f.paths.config_file(), "language: en\n").unwrap();
-    let rev = tting_os_config::revision_of("language: en\n");
+    let rev = tting_task_manager_config::revision_of("language: en\n");
     f.svc
         .configure(ID, "greeting", json!("Hi"), Some(&rev))
         .await
@@ -306,8 +317,11 @@ async fn install_run_configure_and_remove() {
         .await
         .unwrap();
     assert_eq!(got["result"]["value"], "s3");
-    let shim = tting_os_plugins::internal_rpc(f.ctx.clone())
-        .call(tting_os_plugins::SECRETS_METHOD, json!({"id": ID}))
+    let shim = tting_task_manager_plugins::internal_rpc(f.ctx.clone())
+        .call(
+            tting_task_manager_plugins::SECRETS_METHOD,
+            json!({"id": ID}),
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -347,13 +361,13 @@ async fn install_run_configure_and_remove() {
         item["mcp"]["commands"]["claude"]
             .as_str()
             .unwrap()
-            .ends_with("tting-os plugin-mcp fixture")
+            .ends_with("tting-task-manager plugin-mcp fixture")
     );
     assert_eq!(list["items"].as_array().unwrap().len(), 1);
 
     f.svc.remove(ID).await.unwrap();
     assert!(!f.paths.plugins_dir().join(ID).exists());
-    assert!(tting_os_plugins::state::read(&f.paths).is_empty());
+    assert!(tting_task_manager_plugins::state::read(&f.paths).is_empty());
     let e = f.svc.call(ID, "greet", json!({})).await.unwrap_err();
     assert_eq!(e.key(), Some("server.error.plugin_not_running"));
 }
@@ -445,7 +459,7 @@ async fn update_asks_again_when_permissions_grow_and_security_delist_disables() 
     let u = f.svc.update(ID, None).await.unwrap();
     assert_eq!(u["status"], "consent_required");
     assert_eq!(u["permissions"]["network"][0], "api.example.com");
-    let st = tting_os_plugins::state::read(&f.paths);
+    let st = tting_task_manager_plugins::state::read(&f.paths);
     assert_eq!(st[ID].version.as_deref(), Some("0.1.0"));
     assert_eq!(st[ID].needs_consent.as_deref(), Some("0.2.0"));
     let u = f.svc.update(ID, u["consent"].as_str()).await.unwrap();
@@ -457,7 +471,7 @@ async fn update_asks_again_when_permissions_grow_and_security_delist_disables() 
 
     f.publish(3, &[], json!([{"id": ID, "reason": "security"}]), None);
     f.svc.registry(true).await.unwrap();
-    let st = tting_os_plugins::state::read(&f.paths);
+    let st = tting_task_manager_plugins::state::read(&f.paths);
     assert_eq!(st[ID].delisted.as_deref(), Some("security"));
     assert!(!st[ID].enabled);
     let e = f.svc.toggle(ID, true).await.unwrap_err();
@@ -468,15 +482,15 @@ async fn update_asks_again_when_permissions_grow_and_security_delist_disables() 
 /// DB 캐시: 서버를 다시 띄워도 이미 믿은 serial 보다 작은 레지스트리는 거절한다.
 #[tokio::test]
 async fn cached_serial_survives_restart() {
-    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::App).await;
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::App).await;
     let f = Fixture::with_db(Some(db.store.clone())).await;
     f.publish(7, &[("0.1.0", bundle("0.1.0", &[]), None)], json!([]), None);
     assert_eq!(f.svc.registry(true).await.unwrap().serial, 7);
-    let again = tting_os_plugins::PluginService::new(
-        tting_os_runtime::Ctx::for_test(
+    let again = tting_task_manager_plugins::PluginService::new(
+        tting_task_manager_runtime::Ctx::for_test(
             f.paths.clone(),
             Config::default(),
-            tting_os_runtime::Stores {
+            tting_task_manager_runtime::Stores {
                 app: Some(db.store.clone()),
                 memory: None,
             },
@@ -531,7 +545,7 @@ fn listener() -> String {
 
 #[tokio::test]
 async fn sandbox_keeps_the_plugin_in_its_own_folder() {
-    if !tting_os_platform::sandbox::is_enforced() {
+    if !tting_task_manager_platform::sandbox::is_enforced() {
         return;
     }
     let f = installed(&[]).await;
@@ -595,7 +609,7 @@ async fn sandbox_keeps_the_plugin_in_its_own_folder() {
 
 #[tokio::test]
 async fn declared_network_is_open() {
-    if !tting_os_platform::sandbox::is_enforced() {
+    if !tting_task_manager_platform::sandbox::is_enforced() {
         return;
     }
     let f = installed(&["*"]).await;
@@ -604,15 +618,18 @@ async fn declared_network_is_open() {
         .call(ID, "probe", json!({"connect": listener()}))
         .await
         .unwrap();
-    assert_eq!(r["connect"], true);
+    assert_eq!(
+        r["connect"],
+        tting_task_manager_platform::sandbox::NETWORK_REACHES_LOOPBACK
+    );
     f.svc.shutdown_all().await;
 }
 
 #[tokio::test]
 async fn host_call_follows_scopes_origin_and_approval() {
-    use tting_os_plugins::access::Origin;
+    use tting_task_manager_plugins::access::Origin;
     let f = installed(&[]).await;
-    let mut rpc = tting_os_server_kit::Rpc::new();
+    let mut rpc = tting_task_manager_server_kit::Rpc::new();
     for m in [
         "app.tasks",
         "app.finish",
@@ -724,9 +741,9 @@ async fn host_call_follows_scopes_origin_and_approval() {
 
 #[tokio::test]
 async fn builtin_window_draws_through_the_same_view_and_host_call_path() {
-    use tting_os_plugins::access::Origin;
+    use tting_task_manager_plugins::access::Origin;
     let f = installed(&[]).await;
-    let mut rpc = tting_os_server_kit::Rpc::new();
+    let mut rpc = tting_task_manager_server_kit::Rpc::new();
     for m in [
         "app.tasks",
         "app.move",
@@ -874,7 +891,7 @@ async fn plugins_built_into_the_app_are_not_installed_or_enabled() {
 /// 앱의 기본 기능은 플러그인 목록에 없다. 전에 깐 `folders` 는 기동 때 지우고 그 자료는 둔다.
 #[tokio::test]
 async fn basic_features_are_not_listed_and_an_old_folders_install_is_removed() {
-    use tting_os_plugins::state;
+    use tting_task_manager_plugins::state;
     let f = installed(&[]).await;
     let dir = f.paths.plugins_dir().join("folders");
     std::fs::create_dir_all(dir.join("0.1.2")).unwrap();

@@ -19,7 +19,7 @@ import {
   Switch,
   toast,
   GRAPH_EDGE_TOKENS,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { Maximize2, Minus, Plus, RefreshCw, Search, Waypoints } from 'lucide-react'
 import * as React from 'react'
 import type { KnowledgeHealth } from '../../api-types'
@@ -30,6 +30,7 @@ import { useDebounced } from '../../shell/debounce'
 import { go, type ScreenProps } from '../../shell/nav'
 import { useTheme } from '../../shell/theme'
 import { clusterSummary, communitiesOf, communityOfNode, proposalsCount } from './communities'
+import { emptyKind } from './empty'
 import { Inspector } from './Inspector'
 import { layoutGraph } from './layout'
 import { type CanvasApi, MemoryCanvas } from './MemoryCanvas'
@@ -56,6 +57,9 @@ export default function GraphScreen({ route, active }: ScreenProps) {
   const args = React.useMemo(() => ({ ...(types.size ? { types: [...types] } : {}), ...(tier !== 'all' ? { tier } : {}) }), [types, tier])
   const graph = useLatest('knowledge.graph', args, { active, scopes: ['knowledge'] })
   const health = useLatest('knowledge.health', {}, { active, scopes: ['knowledge'] })
+  // 보이는 자료를 받았을 때의 거르기. 거르기를 풀고 새 자료를 기다리는 동안 빈 화면 문구가 먼저 바뀌지 않게 한다
+  const [shown, setShown] = React.useState({ data: graph.data, args })
+  if (shown.data !== graph.data) setShown({ data: graph.data, args })
 
   const layout = React.useMemo(() => {
     const g = graph.data
@@ -200,7 +204,11 @@ export default function GraphScreen({ route, active }: ScreenProps) {
               <Spinner label={t('common.loading')} />
             </div>
           ) : !layout.nodes.length ? (
-            <EmptyState className="h-full" icon={<Waypoints />} title={t('graph.no_results')} />
+            emptyKind(shown.args) === 'filtered' ? (
+              <EmptyState className="h-full" icon={<Waypoints />} title={t('graph.no_results')} />
+            ) : (
+              <EmptyState className="h-full" icon={<Waypoints />} title={t('graph.empty')} description={t('graph.empty_hint')} />
+            )
           ) : (
             <MemoryCanvas
               layout={layout}

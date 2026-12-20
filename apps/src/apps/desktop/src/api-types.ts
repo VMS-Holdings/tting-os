@@ -326,7 +326,7 @@ export interface Connection {
 }
 export interface ConnectionsResult {
   items: Connection[]
-  /** memory 서버가 답했는가 (아니면 할 일 연결만) */
+  /** 기억을 읽었는가 (아니면 할 일 연결만) */
   memory: boolean
 }
 
@@ -387,6 +387,8 @@ export interface Session {
   approvals?: Approval[]
   claude_session_id?: string | null
   cwd?: string | null
+  /** 일반 대화로 시작했다가 그 대화에서 할 일이 생겨 할 일에 붙은 대화: 일반 대화 목록에도 남는다 */
+  from_free?: boolean
 }
 
 export interface Approval {
@@ -537,7 +539,7 @@ export interface LabSubject {
   id: string
   kind: 'area' | 'role' | 'skill' | 'mine'
   name: string
-  /** tting-os 스킬의 id 나 내 디렉토리. 보관함이면 null */
+  /** tting-task-manager 스킬의 id 나 내 디렉토리. 보관함이면 null */
   path: string | null
   target: number
   /** 지금 쓰는 글을 지금 쓰는 모델로 돌린 평균 */
@@ -590,7 +592,7 @@ export interface LabAnswer {
   error: string | null
 }
 
-/** tting-os 가 쓰는 스킬 하나 (`skills.list`) */
+/** tting-task-manager 가 쓰는 스킬 하나 (`skills.list`) */
 export interface OwnSkill {
   id: string
   group: string
@@ -633,7 +635,7 @@ export interface BatchJob {
   /** null = 배치 모델(models.batch) */
   model: string | null
   effort: Effort | null
-  /** read = tting-os 읽기 도구(할 일 · 대화 · Run · 기억 검색)를 쓴다 */
+  /** read = tting-task-manager 읽기 도구(할 일 · 대화 · Run · 기억 검색)를 쓴다 */
   tools: 'none' | 'read'
   notify: boolean
   enabled: boolean
@@ -649,7 +651,6 @@ export interface StartManyResult {
 
 export interface LoopSetting {
   name: 'collect' | 'enrich' | 'knowledge' | 'knowledge_layers' | 'watch' | string
-  server: 'app' | 'memory'
   every_minutes: number
   default_minutes: number
   min_minutes: number
@@ -706,7 +707,8 @@ export interface Run {
   seen_at: string | null
 }
 
-export type LiveKind = 'working' | 'result' | 'question' | 'approval'
+/** 급한 순서가 뒤로 갈수록 크다. `answered`: 할 일 대화에 안 읽은 답이 있다 (`runs.live` 에만 나오고, 방을 열면 `chat.seen` 으로 사라진다) */
+export type LiveKind = 'working' | 'answered' | 'result' | 'question' | 'approval'
 
 /** `runs.live` 한 줄: 할 일(없으면 대화)마다 가장 급한 것 하나 */
 export interface LiveTask {
@@ -1052,7 +1054,8 @@ export type NotificationSettings = Record<NoticeKind, { app: boolean; os: boolea
   tting_text: boolean
 }
 
-export type WatchdogState = 'healthy' | 'recovering' | 'down'
+/** 데스크톱 메인의 서버 감시 상태. `starting` 은 앱을 켜고 처음 띄우는 중이라 띠를 띄우지 않는다 */
+export type WatchdogState = 'healthy' | 'starting' | 'recovering' | 'down'
 
 /** 앱 업데이트 (데스크톱 메인의 `updater::Status`). `ready` 는 받아 두어 다시 시작하면 적용된다 */
 export interface UpdateStatus {
@@ -1240,6 +1243,18 @@ export type ConnectOutcome =
   | { kind: 'device'; user_code: string; verification_uri: string; method: ConnectMethod }
   | { kind: 'saved'; connection: string; accounts: string[]; identity: string; renewed: boolean }
 
+/** 브라우저에서 마치기를 기다리는 로그인 하나. 대상 하나에 하나만 있다 */
+export interface PendingLogin {
+  /** 취소 · 다시 열기로 가리키는 이름 */
+  id: string
+  provider: string
+  /** 다시 잇는 연결의 키. 새 계정을 더하는 로그인과 tting 로그인은 null */
+  connection: string | null
+  started_at: string
+  /** 이때가 지나면 기다리지 않는다 (시작하고 15분) */
+  expires_at: string
+}
+
 // 플러그인
 type PluginSettingType = 'select' | 'toggle' | 'text' | 'time' | 'number' | 'vault' | 'model' | 'secret'
 export interface PluginSetting {
@@ -1395,6 +1410,8 @@ export interface TtingStatus {
   signed_in: boolean
   state: 'signed_in' | 'signed_out' | 'needs_reauth'
   identity: string | null
+  /** 브라우저에서 마치기를 기다리는 로그인 */
+  login: PendingLogin | null
   api_url: string
   mcp_url: string
   web_url: string
@@ -1518,14 +1535,14 @@ export interface SettingsView {
   theme: ThemePref
   tting: { api_url: string; mcp_url: string; cloud_runs: boolean }
   autostart: boolean
-  ports: { app: number; memory: number }
+  ports: { app: number }
   plugins?: { repo: string; channel: 'stable' | 'beta'; auto_update: boolean }
   notifications: NotificationSettings
   /** 전역 단축키 (`Alt+Space`). 빈 글이면 끔 */
   shortcuts: { quick_chat: string; quick_chat_default: string }
   knowledge: { skip_issues: string[] }
-  /** AI 비서. 이름 · persona 를 비워 두면 null. `hold.show_ms`: ⌘ · Ctrl 을 누르기 시작해 비서가 나오기까지, `hold.voice_ms`: 그 뒤 보이스 모드까지 더 */
-  assistant: { name: string | null; persona: string | null; look: string | null; hold: { show_ms: number; voice_ms: number }; voice: { enabled: boolean } }
+  /** AI 비서. `call`: ⌘ · Ctrl 을 두 번 눌러 부르기. 이름 · persona 를 비워 두면 null */
+  assistant: { call: { enabled: boolean }; name: string | null; persona: string | null; look: string | null; voice: { enabled: boolean }; desktop: { enabled: boolean } }
   /** 내 스킬을 모아 둔 디렉토리의 절대 경로 */
   skills: { dirs: string[] }
   version: string
@@ -1798,7 +1815,7 @@ export interface HubSetupAgent {
   skill: InstallState
 }
 
-/** tting-os 전용 MCP · 스킬을 에이전트마다 넣은 상태 */
+/** tting-task-manager 전용 MCP · 스킬을 에이전트마다 넣은 상태 */
 export interface HubSetup {
   mcp_name: string
   mcp_url: string
@@ -1806,7 +1823,7 @@ export interface HubSetup {
   agents: HubSetupAgent[]
 }
 
-/** 설정 → 가져오기 · 내보내기 (`data.*`). 형식은 `skills/agents/tting-os/DATA.md` */
+/** 설정 → 가져오기 · 내보내기 (`data.*`). 형식은 `skills/agents/tting-task-manager/DATA.md` */
 export type DataSection = 'tasks' | 'chats' | 'runs' | 'files' | 'memory' | 'knowledge' | 'graph' | 'vault' | 'notes'
 export type DataKind = 'task' | 'chat' | 'run' | 'file' | 'memory' | 'memory_link' | 'memory_activity' | 'vault_doc' | 'graph_node' | 'graph_edge' | 'knowledge' | 'knowledge_judgment' | 'knowledge_conflict' | 'note'
 export type DataMode = 'merge' | 'add_only' | 'overwrite'

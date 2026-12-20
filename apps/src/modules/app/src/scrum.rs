@@ -5,9 +5,9 @@ use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use serde_json::json;
-use tting_os_base::{AppError, AppResult, ids::new_id};
-use tting_os_db::rusqlite::{Connection, params};
-use tting_os_db::{Json, Ms, Store, all, first, scalar};
+use tting_task_manager_base::{AppError, AppResult, ids::new_id};
+use tting_task_manager_db::rusqlite::{Connection, params};
+use tting_task_manager_db::{Json, Ms, Store, all, first, scalar};
 
 use crate::tasks;
 
@@ -73,7 +73,7 @@ pub(crate) async fn save(
                 text,
                 sid,
                 Json(json!({"handle": handle, "kind": kind, "date": date.to_string()})),
-                tting_os_config::DEFAULT_WORKSPACE,
+                tting_task_manager_config::DEFAULT_WORKSPACE,
                 Ms::now()
             ],
         )?;

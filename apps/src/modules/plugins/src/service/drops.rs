@@ -48,7 +48,7 @@ impl PluginService {
             .paths
             .plugin_data_dir(id)
             .join(DROPS_DIR)
-            .join(tting_os_base::ids::new_id().to_ascii_lowercase());
+            .join(tting_task_manager_base::ids::new_id().to_ascii_lowercase());
         std::fs::create_dir_all(&dir).map_err(AppError::internal)?;
         let path = dir.join(safe_name(name));
         Ok(json!({ "path": path }))

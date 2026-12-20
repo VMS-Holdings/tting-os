@@ -1,5 +1,5 @@
 // 「일할 곳」: 할 일의 Run 이 도는 폴더와 브랜치 (방 머리 · Run 을 시작하는 카드 · Run 작업대).
-import { Badge, cn } from '@tting-os/ui'
+import { Badge, cn } from '@tting-task-manager/ui'
 import { Folder, FolderGit2 } from 'lucide-react'
 import { revealPath } from '../api'
 import { useT } from '../i18n'

@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 /// `why` 최소 길이.
 pub const MIN_WHY_CHARS: usize = 40;
@@ -28,7 +28,7 @@ pub const STATES: [&str; 7] = [
 pub const KINDS: [&str; 4] = ["doc", "code", "reply", "other"];
 
 /// Run 역할: 기본 역할(developer · design · pm) 또는 설정 → 작업 설계의 내 역할
-pub fn check_role(cfg: &tting_os_config::Config, role: &str) -> AppResult<()> {
+pub fn check_role(cfg: &tting_task_manager_config::Config, role: &str) -> AppResult<()> {
     if cfg.role_known(role) {
         Ok(())
     } else {
@@ -96,8 +96,9 @@ pub fn check_branch(b: &str) -> AppResult<()> {
 
 /// project 참조 `'{workspace}/{project}'`. 두 이름 모두 폴더 이름으로 쓸 수 있어야 한다.
 pub fn check_project(r: &str) -> AppResult<()> {
-    let ok = tting_os_config::split_project_ref(r)
-        .is_some_and(|(w, p)| tting_os_config::valid_name(w) && tting_os_config::valid_name(p));
+    let ok = tting_task_manager_config::split_project_ref(r).is_some_and(|(w, p)| {
+        tting_task_manager_config::valid_name(w) && tting_task_manager_config::valid_name(p)
+    });
     if ok {
         Ok(())
     } else {

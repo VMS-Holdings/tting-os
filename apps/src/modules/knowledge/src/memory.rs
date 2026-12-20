@@ -10,16 +10,16 @@ use chrono::{DateTime, Duration as Dur, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use serde_yaml::Mapping;
-use tting_os_base::hash::{sha256_hex, urn_id};
-use tting_os_base::ids::new_id;
-use tting_os_base::text::{clip, clip_line};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::Config;
-use tting_os_db::rusqlite::{Connection, OptionalExtension, Row, params};
-use tting_os_db::{Json, Ms, Store, db_err};
-use tting_os_index::Indexes;
-use tting_os_model::{JsonModel, LiveModel, ModelCall};
-use tting_os_search::trgm;
+use tting_task_manager_base::hash::{sha256_hex, urn_id};
+use tting_task_manager_base::ids::new_id;
+use tting_task_manager_base::text::{clip, clip_line};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::Config;
+use tting_task_manager_db::rusqlite::{Connection, OptionalExtension, Row, params};
+use tting_task_manager_db::{Json, Ms, Store, db_err};
+use tting_task_manager_index::Indexes;
+use tting_task_manager_model::{JsonModel, LiveModel, ModelCall};
+use tting_task_manager_search::trgm;
 
 use crate::nodes::{self, KgNode};
 use crate::ontology::TBox;
@@ -139,7 +139,7 @@ pub async fn remember(
     a: &RememberArgs,
     now: DateTime<Utc>,
 ) -> AppResult<RememberResult> {
-    let text = tting_os_scrub::scrub(a.text.trim());
+    let text = tting_task_manager_scrub::scrub(a.text.trim());
     if text.is_empty() {
         return Err(AppError::invalid("`text` is empty"));
     }
@@ -189,11 +189,11 @@ pub async fn remember(
     let phen = a
         .phenomenon_at
         .as_deref()
-        .and_then(tting_os_vault::okf::parse_time);
+        .and_then(tting_task_manager_vault::okf::parse_time);
     let hash = content_hash(&typ, &title, a.fact_key.as_deref(), a.value.as_deref());
     let mut sources = Vec::new();
     if a.source_url.is_some() || a.quote.is_some() || a.source_ref.is_some() {
-        sources.push(json!({"resource": a.source_url.clone().or(a.source_ref.clone()), "quote": a.quote.as_deref().map(tting_os_scrub::scrub), "ref": a.source_ref}));
+        sources.push(json!({"resource": a.source_url.clone().or(a.source_ref.clone()), "quote": a.quote.as_deref().map(tting_task_manager_scrub::scrub), "ref": a.source_ref}));
     }
     let origin = a
         .origin
@@ -415,7 +415,7 @@ pub async fn remember(
         origin,
         origin_ref: a.source_ref.clone(),
         expires_at: expires,
-        quote: a.quote.as_deref().map(tting_os_scrub::scrub),
+        quote: a.quote.as_deref().map(tting_task_manager_scrub::scrub),
         relations: a
             .relations
             .clone()
@@ -560,11 +560,11 @@ pub struct Candidate {
 pub(crate) const CAND_COLS: &str = "id, vault, bundle, type, title, body, topic, person, fact_key, value, qualifiers, phenomenon_at, sources, tier, status, links,
   origin, origin_ref, expires_at, file_path, created_at, decided_at, decided_by, quote, urn_id, relations, supersedes";
 
-fn ms(r: &Row<'_>, i: usize) -> tting_os_db::rusqlite::Result<Option<DateTime<Utc>>> {
+fn ms(r: &Row<'_>, i: usize) -> tting_task_manager_db::rusqlite::Result<Option<DateTime<Utc>>> {
     Ok(r.get::<_, Option<Ms>>(i)?.map(|m| m.0))
 }
 
-pub(crate) fn cand_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Candidate> {
+pub(crate) fn cand_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Candidate> {
     Ok(Candidate {
         id: r.get(0)?,
         vault: r.get(1)?,
@@ -599,7 +599,7 @@ pub(crate) fn cand_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Candidate> 
 pub(crate) fn candidates_where(
     c: &Connection,
     where_sql: &str,
-    p: impl tting_os_db::rusqlite::Params,
+    p: impl tting_task_manager_db::rusqlite::Params,
 ) -> AppResult<Vec<Candidate>> {
     let sql = format!("SELECT {CAND_COLS} FROM knowledge_candidates WHERE {where_sql}");
     let mut st = c.prepare_cached(&sql).map_err(db_err)?;
@@ -621,8 +621,11 @@ pub async fn get_candidate(app: &Store, id: &str) -> AppResult<Candidate> {
 async fn exec(app: &Store, sql: String, args: Vec<Value>) -> AppResult<usize> {
     app.write(move |tx| {
         let params: Vec<SqlArg> = args.into_iter().map(SqlArg).collect();
-        tx.execute(&sql, tting_os_db::rusqlite::params_from_iter(params.iter()))
-            .map_err(db_err)
+        tx.execute(
+            &sql,
+            tting_task_manager_db::rusqlite::params_from_iter(params.iter()),
+        )
+        .map_err(db_err)
     })
     .await
 }
@@ -630,8 +633,11 @@ async fn exec(app: &Store, sql: String, args: Vec<Value>) -> AppResult<usize> {
 /// JSON 값을 SQLite 값으로: 글 · 수 · 참거짓 · null.
 struct SqlArg(Value);
 
-impl tting_os_db::rusqlite::ToSql for SqlArg {
-    fn to_sql(&self, a: tting_os_db::rusqlite::types::Assign) -> tting_os_db::rusqlite::Result<()> {
+impl tting_task_manager_db::rusqlite::ToSql for SqlArg {
+    fn to_sql(
+        &self,
+        a: tting_task_manager_db::rusqlite::types::Assign,
+    ) -> tting_task_manager_db::rusqlite::Result<()> {
         match &self.0 {
             Value::Null => a.assign_null(),
             Value::Bool(b) => a.assign_int(*b as i64),
@@ -733,7 +739,7 @@ pub async fn judge_pending(
             .path
             .as_deref()
             .and_then(|p| std::fs::read_to_string(vault_root.join(p)).ok())
-            .map(|t| clip(tting_os_vault::fm::split(&t).1, 1500))
+            .map(|t| clip(tting_task_manager_vault::fm::split(&t).1, 1500))
             .unwrap_or_default();
         let input = json!({
             "a": {"type": cand.typ, "title": cand.title, "body": clip(&cand.body, 1500), "fact_key": cand.fact_key, "value": cand.value, "qualifiers": cand.qualifiers, "phenomenon_at": cand.phenomenon_at},
@@ -742,7 +748,7 @@ pub async fn judge_pending(
         let out = judge
             .judge(
                 system,
-                &tting_os_scrub::scrub(&input.to_string()),
+                &tting_task_manager_scrub::scrub(&input.to_string()),
                 &crate::schema::CONFLICT,
             )
             .await?;
@@ -871,7 +877,7 @@ fn build_frontmatter(
     if c.qualifiers.as_object().is_some_and(|o| !o.is_empty()) {
         m.insert(ys("qualifiers"), yv(&c.qualifiers));
     }
-    let phen = tting_os_vault::kst_iso(c.phenomenon_at.unwrap_or(c.created_at));
+    let phen = tting_task_manager_vault::kst_iso(c.phenomenon_at.unwrap_or(c.created_at));
     let mut t = Mapping::new();
     t.insert(ys("phenomenon_at"), ys(&phen));
     t.insert(ys("result_at"), ys(now_iso));
@@ -911,9 +917,9 @@ fn build_frontmatter(
     if !rels.is_empty() {
         m.insert(ys("relations"), yv(&Value::Array(rels)));
     }
-    let created = tting_os_vault::kst_iso(c.created_at);
+    let created = tting_task_manager_vault::kst_iso(c.created_at);
     let mut g = Mapping::new();
-    g.insert(ys("by"), ys(&tting_os_vault::generated_by()));
+    g.insert(ys("by"), ys(&tting_task_manager_vault::generated_by()));
     g.insert(ys("at"), ys(&created));
     m.insert(ys("generated"), serde_yaml::Value::Mapping(g));
     let mut v = Mapping::new();
@@ -1015,7 +1021,7 @@ pub async fn review(rc: &ReviewCtx<'_>, id: &str, verdict: &str) -> AppResult<Re
             if c.status == "confirmed" {
                 // 이미 파일이 있으면 머리말만 pinned
                 if let Some(p) = &c.file_path {
-                    tting_os_vault::write::update_frontmatter(
+                    tting_task_manager_vault::write::update_frontmatter(
                         rc.vault_root,
                         &format!("{}/{}", c.vault, p),
                         |m| {
@@ -1045,7 +1051,7 @@ pub async fn review(rc: &ReviewCtx<'_>, id: &str, verdict: &str) -> AppResult<Re
                 sup_path = n.path;
             }
             let date = &rc.now_iso[..10];
-            let slug_base = tting_os_vault::write::slugify(&c.title);
+            let slug_base = tting_task_manager_vault::write::slugify(&c.title);
             let slug = format!(
                 "{}-{}-{}",
                 c.typ.replace('_', "-"),
@@ -1069,14 +1075,14 @@ pub async fn review(rc: &ReviewCtx<'_>, id: &str, verdict: &str) -> AppResult<Re
             } else {
                 c.topic
                     .as_deref()
-                    .map(tting_os_vault::write::slugify)
+                    .map(tting_task_manager_vault::write::slugify)
                     .filter(|s| !s.is_empty())
                     .unwrap_or_else(|| "general".into())
             };
             let body = format!("{}\n", c.body.trim());
-            let rel = tting_os_vault::write::write_concept(
+            let rel = tting_task_manager_vault::write::write_concept(
                 rc.vault_root,
-                &tting_os_vault::write::NewConcept {
+                &tting_task_manager_vault::write::NewConcept {
                     vault: &c.vault,
                     bundle: &c.bundle,
                     dir: &dir,
@@ -1088,12 +1094,16 @@ pub async fn review(rc: &ReviewCtx<'_>, id: &str, verdict: &str) -> AppResult<Re
             )?;
             if let Some(p) = sup_path {
                 // 삭제 금지 — 대체된 진술은 deprecated
-                let _ = tting_os_vault::write::update_frontmatter(rc.vault_root, &p, |m| {
-                    m.insert(ys("status"), ys("deprecated"));
-                    m.insert(ys("rank"), ys("deprecated"));
-                });
+                let r =
+                    tting_task_manager_vault::write::update_frontmatter(rc.vault_root, &p, |m| {
+                        m.insert(ys("status"), ys("deprecated"));
+                        m.insert(ys("rank"), ys("deprecated"));
+                    });
+                if let Err(e) = r {
+                    tracing::warn!(path = %p, error = %e, "mark superseded statement deprecated failed");
+                }
             }
-            let urn = tting_os_vault::fm::get_str(&fm, "urn_id");
+            let urn = tting_task_manager_vault::fm::get_str(&fm, "urn_id");
             let rel_in_vault = rel.clone();
             exec(
                 rc.app,
@@ -1178,7 +1188,7 @@ pub async fn resolve(
                 && let Some(p) = nodes::get(&kg.graph, &b)?.and_then(|n| n.path)
             {
                 // 노드 ↔ 노드: b 를 deprecated
-                tting_os_vault::write::update_frontmatter(vault_root, &p, |m| {
+                tting_task_manager_vault::write::update_frontmatter(vault_root, &p, |m| {
                     m.insert(ys("status"), ys("deprecated"));
                 })?;
             }

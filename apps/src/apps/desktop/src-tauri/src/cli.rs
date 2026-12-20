@@ -1,4 +1,4 @@
-//! 설정 → 명령줄의 콘솔. 함께 묶인 `tting-os` 만 셸 없이 돌리고 나온 줄을 앱 창으로 보낸다.
+//! 설정 → 명령줄의 콘솔. 함께 묶인 `tting-task-manager` 만 셸 없이 돌리고 나온 줄을 앱 창으로 보낸다.
 //! 명령 · stdin · 출력은 로그에 남기지 않는다.
 
 use std::collections::HashMap;
@@ -13,10 +13,10 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, Runtime, State};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader};
 use tokio::process::Command;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
-const EVENT: &str = "tting-os://cli";
-const PROGRAM: &str = "tting-os";
+const EVENT: &str = "tting-task-manager://cli";
+const PROGRAM: &str = "tting-task-manager";
 /// 값을 따로 받는 옵션. 명령 낱말로 세지 않는다.
 const VALUE_OPTIONS: [&str; 3] = ["--lang", "--path", "--resource"];
 const STOP_GRACE: Duration = Duration::from_secs(2);
@@ -75,10 +75,11 @@ fn split_line(line: &str) -> Option<Vec<String>> {
     quote.is_none().then_some(out)
 }
 
-/// 명령 줄 → 인자. 앞의 `tting-os` 는 뗀다. 비었거나 따옴표가 닫히지 않았으면 `None`.
+/// 명령 줄 → 인자. 앞의 `tting-task-manager`(이름이 바뀌기 전의 이름도)는 뗀다. 비었거나 따옴표가 닫히지 않았으면 `None`.
 fn parse_command(line: &str) -> Option<Vec<String>> {
     let mut args = split_line(line)?;
-    if args.first().is_some_and(|a| a == PROGRAM) {
+    let named = |a: &String| a == PROGRAM || a == tting_task_manager_base::legacy::NAME;
+    if args.first().is_some_and(named) {
         args.remove(0);
     }
     (!args.is_empty()).then_some(args)
@@ -135,7 +136,7 @@ impl Runs {
     ) -> AppResult<()> {
         let mut cmd = Command::new(program);
         cmd.args(args)
-            .current_dir(tting_os_platform::user_home())
+            .current_dir(tting_task_manager_platform::user_home())
             .stdin(if stdin.is_some() {
                 Stdio::piped()
             } else {
@@ -143,7 +144,7 @@ impl Runs {
             })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        tting_os_platform::prepare_tokio_command(&mut cmd);
+        tting_task_manager_platform::prepare_tokio_command(&mut cmd);
 
         let mut runs = self.0.lock().expect("runs lock");
         if runs.contains_key(&id) {
@@ -202,7 +203,7 @@ impl Runs {
             r.pid
         });
         if let Some(pid) = pid.filter(|p| *p != 0) {
-            let _ = tting_os_platform::kill_tree(pid, STOP_GRACE);
+            let _ = tting_task_manager_platform::kill_tree(pid, STOP_GRACE);
         }
     }
 
@@ -230,7 +231,7 @@ pub(crate) async fn cli_run<R: Runtime>(
         return Err(AppError::forbidden("this command needs confirmation"));
     }
     let program = crate::watchdog::find_binary(PROGRAM)
-        .ok_or_else(|| AppError::unavailable("the bundled tting-os was not found"))?;
+        .ok_or_else(|| AppError::unavailable("the bundled tting-task-manager was not found"))?;
     runs.start(&program, &args, id, stdin, move |e| {
         let _ = app.emit_to("main", EVENT, e);
     })
@@ -266,6 +267,18 @@ mod tests {
     }
 
     #[test]
+    fn the_name_from_before_the_app_was_renamed_is_dropped_too() {
+        let old = tting_task_manager_base::legacy::NAME;
+        assert_eq!(
+            parse_command(&format!("{old} kg rebuild")),
+            parse_command("tting-task-manager kg rebuild")
+        );
+        assert_eq!(parse_command(old), None);
+        let args = parse_command(&format!("{old} kg rebuild")).unwrap();
+        assert!(is_dangerous(&args));
+    }
+
+    #[test]
     fn knows_the_same_dangerous_commands_as_the_screen() {
         for (kind, want) in [("danger", true), ("safe", false)] {
             for c in cases()[kind].as_array().unwrap() {
@@ -278,7 +291,7 @@ mod tests {
     fn script(dir: &Path, body: &str) -> PathBuf {
         let p = dir.join("cmd.sh");
         std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
-        tting_os_platform::set_executable(&p).unwrap();
+        tting_task_manager_platform::set_executable(&p).unwrap();
         p
     }
 
@@ -293,14 +306,21 @@ mod tests {
         let runs = Runs::default();
         let (tx, mut rx) = mpsc::unbounded_channel();
         let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
-        runs.start(
-            &script(d.path(), body),
-            &args,
-            "r1".into(),
-            stdin.map(String::from),
-            move |e| tx.send(e).unwrap(),
-        )
-        .unwrap();
+        let path = script(d.path(), body);
+        // 다른 시험이 막 fork 한 자식이 방금 쓴 스크립트를 아직 열고 있으면 Linux 는 실행을 거절한다 (ETXTBSY)
+        let mut tries = 0;
+        loop {
+            let tx = tx.clone();
+            let send = move |e| tx.send(e).unwrap();
+            match runs.start(&path, &args, "r1".into(), stdin.map(String::from), send) {
+                Err(e) if e.to_string().contains("os error 26") && tries < 50 => {
+                    tries += 1;
+                    tokio::time::sleep(Duration::from_millis(20)).await
+                }
+                started => break started.unwrap(),
+            }
+        }
+        drop(tx);
         let mut got = Vec::new();
         while let Some(e) = tokio::time::timeout(Duration::from_secs(10), rx.recv())
             .await
@@ -336,7 +356,7 @@ mod tests {
 
     #[tokio::test]
     async fn every_line_arrives_before_the_exit_code() {
-        if !tting_os_platform::runs_shebang_scripts() {
+        if !tting_task_manager_platform::runs_shebang_scripts() {
             return;
         }
         let got = run(
@@ -362,7 +382,7 @@ mod tests {
 
     #[tokio::test]
     async fn stopping_ends_the_command_and_its_children() {
-        if !tting_os_platform::runs_shebang_scripts() {
+        if !tting_task_manager_platform::runs_shebang_scripts() {
             return;
         }
         let t = Instant::now();
@@ -378,12 +398,21 @@ mod tests {
         let CliEvent::Line { text, .. } = &got[0] else {
             panic!("{got:?}");
         };
-        assert!(!tting_os_platform::pid_alive(text.parse().unwrap()));
+        // 자식이 출력을 닫은 뒤 실제로 사라지기까지 잠깐 걸린다 (Linux)
+        let pid = text.parse().unwrap();
+        let until = Instant::now() + Duration::from_secs(3);
+        while tting_task_manager_platform::pid_alive(pid) && Instant::now() < until {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(
+            !tting_task_manager_platform::pid_alive(pid),
+            "the child outlived the stop"
+        );
     }
 
     #[tokio::test]
     async fn a_child_holding_the_output_does_not_hide_the_end() {
-        if !tting_os_platform::runs_shebang_scripts() {
+        if !tting_task_manager_platform::runs_shebang_scripts() {
             return;
         }
         let got = run("sleep 5 & echo done", &[], None, None).await;

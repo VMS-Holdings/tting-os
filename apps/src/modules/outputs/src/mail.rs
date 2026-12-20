@@ -3,25 +3,24 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_accounts::providers::{self, Cap};
-use tting_os_accounts::{client, names, store};
-use tting_os_base::{AppError, AppResult, hash::sha256_hex, ids::new_id};
-use tting_os_config::{AccountConfig, Config};
-use tting_os_db::rusqlite::{Connection, params};
-use tting_os_db::{Json, Ms, Store, all, exec, first};
-use tting_os_mail::Addr;
-use tting_os_mail::compose::{self, Attachment, Outgoing};
-use tting_os_mail::smtp::{LiveSmtp, SendError, Smtp};
-use tting_os_mcp::{Http, ToolOutput, ToolRegistry, arg, array_of, req, str_arg, string};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{AgentClient, NoArgs, NoticeLevel, Rpc, require_screen};
+use tting_task_manager_accounts::providers::{self, Cap};
+use tting_task_manager_accounts::{client, names, store};
+use tting_task_manager_base::{AppError, AppResult, hash::sha256_hex, ids::new_id};
+use tting_task_manager_config::{AccountConfig, Config};
+use tting_task_manager_db::rusqlite::{Connection, params};
+use tting_task_manager_db::{Json, Ms, Store, all, exec, first};
+use tting_task_manager_mail::Addr;
+use tting_task_manager_mail::compose::{self, Attachment, Outgoing};
+use tting_task_manager_mail::smtp::{LiveSmtp, SendError, Smtp};
+use tting_task_manager_mcp::{Http, ToolOutput, ToolRegistry, arg, array_of, req, str_arg, string};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, NoticeLevel, Rpc, require_screen};
 
 use crate::deliver::{Job, Route, deliver, route};
 use crate::{COLS, NewOutput, OutputRow, enqueue_in, get, get_in, set_state};
@@ -37,7 +36,6 @@ const FILE_NAME_MAX: usize = 200;
 const LIST_MAX: i64 = 200;
 /// 보낸 기록이 memory 에 들어갈 때까지 다시 해 보는 기간.
 const RECORD_FOR: chrono::TimeDelta = chrono::TimeDelta::days(7);
-const MEMORY_TIMEOUT: Duration = Duration::from_secs(10);
 const DEFAULT_MIME: &str = "application/octet-stream";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -98,7 +96,7 @@ pub(crate) fn too_big(mb: usize) -> AppError {
 }
 
 fn sendable(cfg: &Config, account: &str) -> bool {
-    tting_os_accounts::caps_of(cfg, account).contains(&Cap::MailSend)
+    tting_task_manager_accounts::caps_of(cfg, account).contains(&Cap::MailSend)
 }
 
 /// 이 계정으로 보낼 때의 보내는 사람. 아이디만 있으면 그 메일 서비스의 주소로 바꾼다.
@@ -255,12 +253,10 @@ fn check_text(subject: &str, body: &str) -> AppResult<()> {
 }
 
 async fn memory(ctx: &Ctx, method: &str, args: Value) -> AppResult<Value> {
-    AgentClient::new(&ctx.config().ports.memory_url(), MEMORY_TIMEOUT)
-        .call(None, method, args)
-        .await
+    ctx.call_rpc(method, args).await
 }
 
-/// 받은 메일 하나 (memory 서버의 `mail` 항목).
+/// 받은 메일 하나 (모은 기억의 `mail` 항목).
 pub(crate) async fn received(ctx: &Ctx, id: &str) -> AppResult<Value> {
     memory(ctx, "memory.mail", json!({"id": id})).await
 }
@@ -347,7 +343,9 @@ pub async fn save(ctx: &Arc<Ctx>, mut a: SaveArgs, author: &str) -> AppResult<Ma
     let account = pick(&cfg, a.account.as_deref())?;
     sender(&cfg, &account)?;
     let task = a.task.as_deref().filter(|t| !t.is_empty());
-    let task = task.map(tting_os_base::refs::parse_ref).transpose()?;
+    let task = task
+        .map(tting_task_manager_base::refs::parse_ref)
+        .transpose()?;
     let id = a.id.clone();
     let row = db
         .write(move |tx| match id {
@@ -402,7 +400,7 @@ fn not_editable(row: &OutputRow) -> AppError {
 fn file_name(name: &str) -> String {
     let name = name.rsplit(['/', '\\']).next().unwrap_or_default();
     let name: String = name.chars().filter(|c| !c.is_control()).collect();
-    let name = tting_os_base::text::clip(name.trim(), FILE_NAME_MAX);
+    let name = tting_task_manager_base::text::clip(name.trim(), FILE_NAME_MAX);
     if name.is_empty() { "file".into() } else { name }
 }
 
@@ -532,7 +530,7 @@ fn outgoing(id: &str, from: Addr, d: &Draft, attachments: Vec<Attachment>) -> Ou
     let domain = from.email.rsplit('@').next().unwrap_or_default();
     Outgoing {
         // 같은 초안은 다시 보내도 메시지 ID 가 같아 받는 쪽이 한 통으로 본다.
-        message_id: format!("{}.tting-os@{domain}", id.to_lowercase()),
+        message_id: format!("{}.tting-task-manager@{domain}", id.to_lowercase()),
         from,
         to: d.to.clone(),
         cc: d.cc.clone(),
@@ -608,7 +606,7 @@ pub(crate) async fn release(ctx: &Arc<Ctx>, a: &ReleaseArgs) -> AppResult<()> {
     let mail = outgoing(&a.id, from, &d, files);
     let ctx = ctx.clone();
     tokio::spawn(async move {
-        let http = tting_os_accounts::http();
+        let http = tting_task_manager_accounts::http();
         let sent = match route(&ctx, &account).await {
             Ok(r) => send(&ctx, http.as_ref(), &LiveSmtp, &r, &claimed, &mail).await,
             Err(e) => Err(e.into()),
@@ -661,10 +659,10 @@ async fn finish(ctx: &Arc<Ctx>, row: &OutputRow, sent: Result<Value, SendError>)
         Err(SendError::NotSent(e)) => ("held", e, false),
         Err(SendError::Unknown(e)) => ("failed", e, true),
     };
-    let text = tting_os_scrub::scrubbed_line(e.text(), crate::ERROR_CHARS);
+    let text = tting_task_manager_scrub::scrubbed_line(e.text(), crate::ERROR_CHARS);
     tracing::warn!(id = %row.id, uncertain, error = %text, "mail not sent");
     let error = json!({"message": text, "key": e.key(), "vars": e.vars()});
-    let error = tting_os_scrub::scrub_value(&error);
+    let error = tting_task_manager_scrub::scrub_value(&error);
     let mut result = merged(kept, json!({"error": error}));
     if uncertain {
         result["uncertain"] = json!(true);
@@ -731,7 +729,7 @@ async fn remember(ctx: &Ctx, db: &Store, row: &OutputRow) -> AppResult<()> {
     set_state(db, &row.id, "sent", None, Some(done)).await
 }
 
-/// 아직 memory 에 못 남긴 보낸 메일을 다시 남긴다. memory 서버가 꺼져 있으면 다음에.
+/// 아직 memory 에 못 남긴 보낸 메일을 다시 남긴다. 못 남기면 다음에.
 pub(crate) async fn record_pending(ctx: &Ctx) -> AppResult<()> {
     let db = ctx.app_sqlite()?;
     let since = Ms(Utc::now() - RECORD_FOR);
@@ -1003,7 +1001,7 @@ pub(crate) fn tools(ctx: &Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 task: s("task"),
                 ..Default::default()
             };
-            if tting_os_scrub::has_secret(&format!("{}\n{}", args.subject, args.body)) {
+            if tting_task_manager_scrub::has_secret(&format!("{}\n{}", args.subject, args.body)) {
                 return Err(AppError::forbidden("the mail contains a secret value")
                     .with_key("server.error.mail_has_secret", Default::default()));
             }

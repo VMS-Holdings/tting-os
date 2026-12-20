@@ -1,7 +1,7 @@
 // chat.* · agents.* 고정 자료
 import { emitLocal } from '../api'
 import type { AgentsOverview, RoomKind, Session } from '../api-types'
-import { APPROVALS, MESSAGES, push, simulateReply, toolMeta } from './chat-data'
+import { APPROVALS, MESSAGES, push, simulateReply, toolMeta, UNSEEN } from './chat-data'
 import { day, EMPTY, iso, newId, NO_MODEL, SESSIONS, taskOf, workspaceOf } from './data'
 import { sendFiles } from './files'
 import { FixtureError, type Handlers } from './types'
@@ -15,7 +15,7 @@ const session = (id: string): Session => {
 const inKind = (s: Session, kind: RoomKind = 'app'): boolean => {
   if (kind === 'all') return true
   if (kind === 'task') return s.kind === 'app' && !!s.task_id
-  if (kind === 'free') return s.kind === 'terminal' || (s.kind === 'app' && !s.task_id)
+  if (kind === 'free') return s.kind === 'terminal' || (s.kind === 'app' && (!s.task_id || !!s.from_free))
   return s.kind === kind
 }
 
@@ -143,6 +143,11 @@ export default {
     session(id).done_at = done ? new Date().toISOString() : null
     return { ok: true }
   },
+  'chat.seen': ({ session: id }) => {
+    session(id)
+    if (UNSEEN.delete(id)) emitLocal({ kind: 'changed', data: { scope: 'chat' } })
+    return { ok: true }
+  },
   'chat.delete': ({ session: id }) => {
     const i = SESSIONS.findIndex((s) => s.id === id)
     if (i >= 0) SESSIONS.splice(i, 1)
@@ -181,7 +186,7 @@ export default {
         description: null,
         output: ['running 12 tests', '............', 'test result: ok. 12 passed; 0 failed; 0 ignored'],
       }
-    return { kind: 'mcp', ...rest, server: 'tting-os', input: { ref: '#T1001' }, result: ['{"title":"Automate ad billing report","live_runs":2}'] }
+    return { kind: 'mcp', ...rest, server: 'tting-task-manager', input: { ref: '#T1001' }, result: ['{"title":"Automate ad billing report","live_runs":2}'] }
   },
   'agents.overview': () => {
     if (NO_MODEL) return { ...AGENTS, providers: AGENTS.providers.map((p) => ({ ...p, primary: null, accounts: [], usage: null })) }

@@ -1,5 +1,5 @@
 // 보관함 · 내 디렉토리의 스킬: 줄마다 에이전트별 스위치(켜면 넣기, 끄면 빼기). 다르면 「다시 넣기」, 에이전트가 없으면 흐리게.
-import { Badge, Button, IconButton, Switch, cn } from '@tting-os/ui'
+import { Badge, Button, IconButton, Switch, cn } from '@tting-task-manager/ui'
 import { Trash2 } from 'lucide-react'
 import type { AgentProvider, HubLibrarySkill } from '../../api-types'
 import { useT } from '../../i18n'

@@ -7,7 +7,7 @@ import { FixtureError, type Handlers } from './types'
 const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 30)
 
 const EFFORTS: Exclude<Effort, ''>[] = ['low', 'medium', 'high', 'xhigh', 'max']
-const TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Read', 'Grep', 'Glob', 'Agent', 'mcp__tting-os', 'mcp__tting-os-memory']
+const TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Read', 'Grep', 'Glob', 'Agent', 'mcp__tting-task-manager', 'mcp__tting-task-manager-memory']
 const BUILTIN = ['developer', 'design', 'pm']
 const NAME_RE = /^[a-z][a-z0-9-]{1,30}$/
 
@@ -43,7 +43,7 @@ const SKILLS: Record<string, SkillState> = {
     sections: [
       sec(
         'rules',
-        'Today is {{today}} and I am {{me}}. Reply in {{language}}.\n- Read and write tasks, knowledge, and outputs with the tting-os MCP tools.\n- Flag anything unverified as a guess.\n- Get approval through queue_output before sending anything externally.',
+        'Today is {{today}} and I am {{me}}. Reply in {{language}}.\n- Read and write tasks, knowledge, and outputs with the tting-task-manager MCP tools.\n- Flag anything unverified as a guess.\n- Get approval through queue_output before sending anything externally.',
       ),
       sec('merged-summary', 'Summary of the previous conversation:\n{{summary}}'),
     ],
@@ -107,7 +107,7 @@ const SKILLS: Record<string, SkillState> = {
   'enrich/day-digest': { title: 'Day digest', description: 'Summarizes one day of a channel.', custom: false, sections: [sec('prompt', 'Summarize the day in three lines.\n\n{{messages}}')] },
   'knowledge/knowledge-extract': { title: 'Knowledge extract', description: 'Extracts confirmed knowledge from sent outputs and finished Runs.', custom: false, sections: [sec('prompt', 'List what was decided, with its source.\n\n{{text}}')] },
   'skillhub/skill-review': { title: 'Skill review', description: 'Reviews how well a skill folder is made.', custom: false, sections: [sec('prompt', 'Score the skill from 0 to 100.\n\n{{skill}}')] },
-  'agents/tting-os': { title: 'tting-os', description: 'Shows and records which skills and MCP servers were used, and works with tting-os tasks.', custom: false, sections: [sec('tting-os', 'Use the tools of tting-os-connect.')] },
+  'agents/tting-task-manager': { title: 'tting-task-manager', description: 'Shows and records which skills and MCP servers were used, and works with tting-task-manager tasks.', custom: false, sections: [sec('tting-task-manager', 'Use the tools of tting-task-manager-connect.')] },
 }
 
 const slotsOf = (s: string | null) => [...new Set([...(s ?? '').matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]!))]
@@ -141,11 +141,11 @@ function design(): WorkDesign {
 }
 
 const LOOPS: LoopSetting[] = [
-  { name: 'collect', server: 'memory', every_minutes: 10, default_minutes: 10, min_minutes: 5, max_minutes: 1440, enabled: true, weekdays_only: null, model_role: null },
-  { name: 'enrich', server: 'memory', every_minutes: 60, default_minutes: 60, min_minutes: 30, max_minutes: 1440, enabled: true, weekdays_only: true, model_role: 'batch' },
-  { name: 'knowledge', server: 'app', every_minutes: 1, default_minutes: 1, min_minutes: 1, max_minutes: 60, enabled: true, weekdays_only: null, model_role: 'judge' },
-  { name: 'knowledge_layers', server: 'app', every_minutes: 30, default_minutes: 30, min_minutes: 5, max_minutes: 1440, enabled: true, weekdays_only: null, model_role: 'batch' },
-  { name: 'watch', server: 'app', every_minutes: 1, default_minutes: 1, min_minutes: 1, max_minutes: 60, enabled: true, weekdays_only: null, model_role: 'judge' },
+  { name: 'collect', every_minutes: 10, default_minutes: 10, min_minutes: 5, max_minutes: 1440, enabled: true, weekdays_only: null, model_role: null },
+  { name: 'enrich', every_minutes: 60, default_minutes: 60, min_minutes: 30, max_minutes: 1440, enabled: true, weekdays_only: true, model_role: 'batch' },
+  { name: 'knowledge', every_minutes: 1, default_minutes: 1, min_minutes: 1, max_minutes: 60, enabled: true, weekdays_only: null, model_role: 'judge' },
+  { name: 'knowledge_layers', every_minutes: 30, default_minutes: 30, min_minutes: 5, max_minutes: 1440, enabled: true, weekdays_only: null, model_role: 'batch' },
+  { name: 'watch', every_minutes: 1, default_minutes: 1, min_minutes: 1, max_minutes: 60, enabled: true, weekdays_only: null, model_role: 'judge' },
 ]
 
 export default {

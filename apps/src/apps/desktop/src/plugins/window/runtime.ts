@@ -1,5 +1,5 @@
 // 보기 칸 안에서 앱 화면 코드를 그대로 쓰게 하는 연결: RPC · 이동 · 되돌리기 · 토스트 · 링크를 셸 메시지로 바꾼다.
-import { sendToastsTo } from '@tting-os/ui'
+import { sendToastsTo } from '@tting-task-manager/ui'
 import { emitLocal, installFrame, type Envelope, type Transport } from '../../api'
 import type { ServerEvent } from '../../api-types'
 import { handleShellActions } from '../../shell/actions'

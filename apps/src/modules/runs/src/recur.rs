@@ -2,8 +2,8 @@
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Timelike, Utc};
 use serde::{Deserialize, Serialize};
-use tting_os_base::time::TZ;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::time::TZ;
+use tting_task_manager_base::{AppError, AppResult};
 
 /// 정해진 시각에서 이만큼 지나도록 못 돌았으면 그 회차는 건너뛴다
 pub const WINDOW_MINUTES: i64 = 5;

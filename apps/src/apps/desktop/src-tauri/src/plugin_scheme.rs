@@ -1,5 +1,5 @@
-//! `tting-os-plugin://<id>/<path>` — 플러그인 정적 UI. 플러그인마다 출처가 따로라 앱 렌더러 · 서버 RPC 에 닿지 못한다.
-//! Windows WebView2 는 `http://tting-os-plugin.localhost/<id>/<path>` 로 들어온다.
+//! `tting-task-manager-plugin://<id>/<path>` — 플러그인 정적 UI. 플러그인마다 출처가 따로라 앱 렌더러 · 서버 RPC 에 닿지 못한다.
+//! Windows WebView2 는 `http://tting-task-manager-plugin.localhost/<id>/<path>` 로 들어온다.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -8,7 +8,7 @@ use tauri::{Manager, UriSchemeContext, UriSchemeResponder};
 
 use crate::rpc::Api;
 
-pub(crate) const SCHEME: &str = "tting-os-plugin";
+pub(crate) const SCHEME: &str = "tting-task-manager-plugin";
 
 pub(crate) fn handle<R: tauri::Runtime>(
     ctx: UriSchemeContext<'_, R>,
@@ -112,13 +112,15 @@ mod tests {
 
     #[test]
     fn splits_both_uri_forms() {
-        let u: tauri::http::Uri = "tting-os-plugin://hello/index.html".parse().unwrap();
+        let u: tauri::http::Uri = "tting-task-manager-plugin://hello/index.html"
+            .parse()
+            .unwrap();
         assert_eq!(split(&u), Some(("hello".into(), "index.html".into())));
-        let u: tauri::http::Uri = "http://tting-os-plugin.localhost/hello/a/b.js"
+        let u: tauri::http::Uri = "http://tting-task-manager-plugin.localhost/hello/a/b.js"
             .parse()
             .unwrap();
         assert_eq!(split(&u), Some(("hello".into(), "a/b.js".into())));
-        let u: tauri::http::Uri = "tting-os-plugin://Evil/x".parse().unwrap();
+        let u: tauri::http::Uri = "tting-task-manager-plugin://Evil/x".parse().unwrap();
         assert_eq!(split(&u), None);
     }
 

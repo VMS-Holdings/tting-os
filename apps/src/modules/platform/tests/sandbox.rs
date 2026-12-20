@@ -5,7 +5,7 @@ use std::io::Read;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 
-use tting_os_platform::sandbox::{self, Sandbox};
+use tting_task_manager_platform::sandbox::{self, Sandbox};
 
 struct Dirs {
     _tmp: tempfile::TempDir,

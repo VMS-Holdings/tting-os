@@ -1,4 +1,4 @@
-import { Button, Composer, EmptyState, ErrorLine, IconButton, Kbd, type RichInputHandle, ScrollArea, Toaster, Tooltip, TooltipProvider } from '@tting-os/ui'
+import { Button, Composer, EmptyState, ErrorLine, IconButton, Kbd, type RichInputHandle, ScrollArea, Toaster, Tooltip, TooltipProvider } from '@tting-task-manager/ui'
 import { MessagesSquare, Plus, X } from 'lucide-react'
 import * as React from 'react'
 import { flushSync } from 'react-dom'
@@ -11,6 +11,7 @@ import { act, useLatest } from './data'
 import { chatRoute, toHash } from './nav'
 import { useTheme } from './theme'
 import { followStoredWorkspace, setWorkspaces } from './workspace'
+import { handleZoomKey } from './zoom-app'
 
 /** 빠른 대화 창 (창 `quick`, 주소 #/quick). 여기서 한 대화는 일반 대화 화면에 남는다 */
 export function QuickPanel() {
@@ -47,6 +48,7 @@ function Panel() {
       input.current?.focus()
     }
     const onKey = (e: KeyboardEvent) => {
+      if (handleZoomKey(e) !== null) return
       if (e.key === 'Escape' && !e.isComposing) void quickHide()
     }
     onFocus()
@@ -95,8 +97,8 @@ function Panel() {
 
   return (
     <div data-testid="quick-panel" className="flex h-screen flex-col bg-bg text-ink">
-      <div className="app-drag flex h-heading shrink-0 items-center gap-1 border-b border-line pr-2 pl-4">
-        <h1 className="min-w-0 flex-1 truncate text-sub font-semibold text-ink">{t('shell.quick_title')}</h1>
+      <div data-tauri-drag-region className="app-drag flex h-heading shrink-0 items-center gap-1 border-b border-line pr-2 pl-4">
+        <h1 data-tauri-drag-region className="min-w-0 flex-1 truncate text-sub font-semibold text-ink">{t('shell.quick_title')}</h1>
         {session ? (
           <>
             <IconButton label={t('chat.new_chat')} className="no-drag" onClick={reset}>

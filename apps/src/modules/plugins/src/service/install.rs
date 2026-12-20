@@ -33,7 +33,7 @@ impl PluginService {
                 return Err(bad(format!("no support for {}", self.platform)));
             }
             if let Some(s) = &m.server
-                && !tting_os_platform::plugin_bin(&dir, &s.bin).is_file()
+                && !tting_task_manager_platform::plugin_bin(&dir, &s.bin).is_file()
             {
                 return Err(bad(format!("{} is missing", s.bin)));
             }
@@ -112,10 +112,10 @@ impl PluginService {
                 .with_key("server.error.plugin_builtin", vars(&[("id", id)])));
         }
         if state::dev_dir(id).is_some() {
-            return Err(
-                AppError::conflict(format!("{id} runs from TTING_OS_PLUGIN_DEV"))
-                    .with_key("server.error.plugin_dev", vars(&[("id", id)])),
-            );
+            return Err(AppError::conflict(format!(
+                "{id} runs from TTING_TASK_MANAGER_PLUGIN_DEV"
+            ))
+            .with_key("server.error.plugin_dev", vars(&[("id", id)])));
         }
         Ok(())
     }
@@ -218,7 +218,7 @@ impl PluginService {
                         })?;
                     }
                     None => {
-                        let mut s = self.read_state();
+                        let mut s = state::read_for_update(&self.ctx.paths)?;
                         s.remove(id);
                         state::write(&self.ctx.paths, &s)?;
                     }
@@ -258,7 +258,7 @@ impl PluginService {
         if dir.exists() {
             std::fs::remove_dir_all(&dir).map_err(AppError::internal)?;
         }
-        let mut s = self.read_state();
+        let mut s = state::read_for_update(&self.ctx.paths)?;
         s.remove(id);
         state::write(&self.ctx.paths, &s)?;
         if let Ok(keys) = self.ctx.secrets.list(&state::secret_prefix(id)).await {

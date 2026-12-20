@@ -55,8 +55,8 @@ fn probe(a: &Value) -> Value {
             })
             .is_some()
     });
-    let db = std::env::var("TTING_OS_PLUGIN_DB").ok().map(|f| {
-        let c = tting_os_db::rusqlite::Connection::open(f).ok()?;
+    let db = std::env::var("TTING_TASK_MANAGER_PLUGIN_DB").ok().map(|f| {
+        let c = tting_task_manager_db::rusqlite::Connection::open(f).ok()?;
         c.execute("INSERT INTO notes (body) VALUES ('hi')", [])
             .ok()?;
         c.query_row("SELECT count(*) FROM notes", [], |r| r.get::<_, i64>(0))
@@ -66,13 +66,16 @@ fn probe(a: &Value) -> Value {
 }
 
 fn main() {
+    // 시험 프로세스 대신 Windows AppContainer 를 띄워 준다 (sandbox::use_launcher)
+    tting_task_manager_platform::sandbox::run_launcher_if_requested();
     let stdin = std::io::stdin();
     let mut lines = stdin.lock().lines().map_while(Result::ok);
     let mut out = std::io::stdout().lock();
     if std::env::args().nth(1).as_deref() == Some("mcp") {
         for l in lines.by_ref() {
             let v: Value = serde_json::from_str(&l).unwrap_or_default();
-            if v["method"] == "tting_os/secrets" {
+            let old_name = tting_task_manager_base::legacy::SECRETS_METHOD;
+            if v["method"] == "tting_task_manager/secrets" || v["method"] == old_name {
                 continue;
             }
             let Some(id) = v.get("id").cloned() else {
@@ -80,7 +83,7 @@ fn main() {
             };
             let text = format!(
                 "mcp {} {}",
-                std::env::var("TTING_OS_PLUGIN_ID").unwrap_or_default(),
+                std::env::var("TTING_TASK_MANAGER_PLUGIN_ID").unwrap_or_default(),
                 v["method"].as_str().unwrap_or_default()
             );
             send(
@@ -132,9 +135,13 @@ fn main() {
                 ),
                 Some("probe") => probe(&v["params"]["args"]),
                 Some("env") => json!({
-                    "id": std::env::var("TTING_OS_PLUGIN_ID").ok(),
-                    "lang": std::env::var("TTING_OS_LANG").ok(),
-                    "leak": std::env::var("TTING_OS_FIXTURE_LEAK").ok(),
+                    "id": std::env::var("TTING_TASK_MANAGER_PLUGIN_ID").ok(),
+                    "lang": std::env::var("TTING_TASK_MANAGER_LANG").ok(),
+                    "leak": std::env::var("TTING_TASK_MANAGER_FIXTURE_LEAK").ok(),
+                    "old_id": std::env::var("TTING_OS_PLUGIN_ID").ok(), // keep-legacy-name
+                    "old_lang": std::env::var("TTING_OS_LANG").ok(), // keep-legacy-name
+                    "old_db": std::env::var("TTING_OS_PLUGIN_DB").ok(), // keep-legacy-name
+                    "db": std::env::var("TTING_TASK_MANAGER_PLUGIN_DB").ok(),
                 }),
                 _ => {
                     send(

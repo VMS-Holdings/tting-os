@@ -1,16 +1,16 @@
 [package]
-name = "tting-os-vault"
+name = "tting-task-manager-vault"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tting-os-base.workspace = true
-tting-os-config.workspace = true
-tting-os-runtime.workspace = true
-tting-os-transfer.workspace = true
-tting-os-scrub.workspace = true
-tting-os-server-kit.workspace = true
+tting-task-manager-base.workspace = true
+tting-task-manager-config.workspace = true
+tting-task-manager-runtime.workspace = true
+tting-task-manager-transfer.workspace = true
+tting-task-manager-scrub.workspace = true
+tting-task-manager-server-kit.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true
@@ -23,4 +23,4 @@ walkdir.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 proptest.workspace = true
-tting-os-testkit.workspace = true
+tting-task-manager-testkit.workspace = true

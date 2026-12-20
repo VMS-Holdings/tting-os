@@ -2,7 +2,7 @@
 import type { Run, Session, TaskStatus } from '../../api-types'
 
 /** `title`: 할 일 방이면 그 할 일의 제목, 자유 대화면 처음 보낸 글 */
-export type Room = Pick<Session, 'id' | 'kind' | 'task_ref' | 'task_title' | 'task_status' | 'date' | 'title' | 'model' | 'last_at'>
+export type Room = Pick<Session, 'id' | 'kind' | 'task_ref' | 'task_title' | 'task_status' | 'date' | 'title' | 'model' | 'last_at' | 'from_free'>
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const day = (iso: string) => ymd(new Date(iso))
@@ -20,8 +20,9 @@ const taskRoom = (ref: string, title: string | null, status: TaskStatus | null, 
   last_at: at,
 })
 
-export function roomList(sessions: Session[], runs: Run[], open: { ref: string; title: string | null; status: TaskStatus | null; at: string } | null): Room[] {
-  const out: Room[] = sessions.map((s) => ({ ...s, title: s.task_title || s.title }))
+/** `free`: 일반 대화 목록이면 할 일에 붙은 대화도 처음 보낸 글을 이름으로 쓴다 */
+export function roomList(sessions: Session[], runs: Run[], open: { ref: string; title: string | null; status: TaskStatus | null; at: string } | null, free = false): Room[] {
+  const out: Room[] = sessions.map((s) => ({ ...s, title: free ? s.title || s.task_title : s.task_title || s.title }))
   const has = new Set(sessions.map((s) => s.task_ref))
   for (const r of [...runs].sort((a, b) => b.updated_at.localeCompare(a.updated_at))) {
     if (!r.task_ref || !r.task_title || has.has(r.task_ref)) continue

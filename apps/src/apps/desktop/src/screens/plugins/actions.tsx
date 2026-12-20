@@ -1,5 +1,5 @@
 // 플러그인 설치 · 업데이트 · 지우기와 권한 동의 대화상자 (권한은 설치 전에 보인다).
-import { Badge, Button, DialogContent, Dialog, toast } from '@tting-os/ui'
+import { Badge, Button, DialogContent, Dialog, Spinner, toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { PluginInstallResult, PluginPermissions, PluginRequires } from '../../api-types'
 import { tKey, useT } from '../../i18n'
@@ -53,6 +53,17 @@ export function usePluginActions(onDone: () => void) {
   return { busy, install, update, remove, toggle, dialog }
 }
 
+/** 설치하는 동안 단추 안에 보이는 것 (이름은 스피너가 읽어 준다) */
+export function Installing() {
+  const t = useT()
+  return (
+    <>
+      <Spinner label={t('plugins.installing')} className="size-3.5" />
+      <span aria-hidden>{t('plugins.installing')}</span>
+    </>
+  )
+}
+
 function ConsentDialog({
   consent,
   busy,
@@ -78,7 +89,7 @@ function ConsentDialog({
               {t('common.cancel')}
             </Button>
             <Button variant="primary" disabled={busy} onClick={() => onAccept(consent)} data-testid="plugin-consent-accept">
-              {t(consent.kind === 'install' ? 'plugins.consent.accept_install' : 'plugins.consent.accept_update')}
+              {busy && consent.kind === 'install' ? <Installing /> : t(consent.kind === 'install' ? 'plugins.consent.accept_install' : 'plugins.consent.accept_update')}
             </Button>
           </>
         }

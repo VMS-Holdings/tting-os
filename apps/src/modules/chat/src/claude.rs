@@ -24,8 +24,8 @@ pub(crate) const ASK_TOOLS: [&str; 6] = [
     "decide",
     "import_data",
 ];
-pub(crate) const APP_SERVER: &str = "tting-os";
-pub(crate) const MEMORY_SERVER: &str = "tting-os-memory";
+pub(crate) const APP_SERVER: &str = "tting-task-manager";
+pub(crate) const MEMORY_SERVER: &str = "tting-task-manager-memory";
 
 pub(crate) fn ask_rules() -> Vec<String> {
     ASK_TOOLS
@@ -47,7 +47,7 @@ pub(crate) fn asks_user(tool: &str, input: &Value) -> bool {
     }
 }
 
-/// 자동 허락 도구 목록 (`--allowedTools`). tting-os 서버 도구는 서버 단위로 허락하고 ASK 규칙이 위에서 가로챈다.
+/// 자동 허락 도구 목록 (`--allowedTools`). tting-task-manager 서버 도구는 서버 단위로 허락하고 ASK 규칙이 위에서 가로챈다.
 pub(crate) fn allowed_tools() -> Vec<String> {
     let mut v = vec![
         format!("mcp__{APP_SERVER}"),
@@ -67,7 +67,7 @@ pub(crate) fn allowed_tools() -> Vec<String> {
     v
 }
 
-/// 설정의 도구 규칙(`work.<영역>.ask|deny`)이 이 도구를 가리키는지. `mcp__tting-os` 처럼 서버 이름이면 그 서버 도구 전부.
+/// 설정의 도구 규칙(`work.<영역>.ask|deny`)이 이 도구를 가리키는지. `mcp__tting-task-manager` 처럼 서버 이름이면 그 서버 도구 전부.
 pub(crate) fn tool_matches(rules: &[String], tool: &str) -> bool {
     rules
         .iter()
@@ -131,15 +131,15 @@ pub(crate) fn chat_args(s: &SpawnSpec) -> Vec<String> {
     a
 }
 
-/// `--mcp-config` 파일 내용. 헤더(`x-tting-os-session` 등)는 이 임시 파일에만 둔다.
-pub(crate) fn mcp_config(app_url: &str, memory_url: &str, headers: &[(String, String)]) -> Value {
+/// `--mcp-config` 파일 내용. 헤더(`x-tting-task-manager-session` 등)는 이 임시 파일에만 둔다.
+pub(crate) fn mcp_config(app_url: &str, memory_mcp: &str, headers: &[(String, String)]) -> Value {
     let h: serde_json::Map<String, Value> = headers
         .iter()
         .map(|(k, v)| (k.clone(), Value::String(v.clone())))
         .collect();
     json!({"mcpServers": {
         APP_SERVER: {"type": "http", "url": format!("{app_url}/mcp"), "headers": h},
-        MEMORY_SERVER: {"type": "http", "url": format!("{memory_url}/mcp")},
+        MEMORY_SERVER: {"type": "http", "url": memory_mcp},
     }})
 }
 
@@ -457,7 +457,7 @@ pub(crate) fn step_line(name: &str, input: &Value) -> String {
         Some(s) => s.to_string(),
         None => crate::loop_guard::stable_json(input),
     };
-    tting_os_scrub::scrubbed_line(&format!("{name}: {detail}"), 200)
+    tting_task_manager_scrub::scrubbed_line(&format!("{name}: {detail}"), 200)
 }
 
 #[cfg(test)]
@@ -598,12 +598,12 @@ mod tests {
         assert!(b.contains("--disallowedTools WebFetch,Write"));
         assert!(b.contains(r#""Bash"]"#), "ask 규칙에 더해짐: {b}");
         assert!(tool_matches(
-            &["mcp__tting-os".into()],
-            "mcp__tting-os__report"
+            &["mcp__tting-task-manager".into()],
+            "mcp__tting-task-manager__report"
         ));
         assert!(!tool_matches(
-            &["mcp__tting-os".into()],
-            "mcp__tting-os-memory__search"
+            &["mcp__tting-task-manager".into()],
+            "mcp__tting-task-manager-memory__search"
         ));
         assert!(
             tool_matches(&["Bash".into()], "Bash") && !tool_matches(&["Bash".into()], "BashOutput")
@@ -611,27 +611,33 @@ mod tests {
         assert!(s.contains("--permission-prompt-tool stdio"));
         assert!(s.contains("--resume u"));
         assert!(s.contains("--system-prompt-snapshot off"));
-        assert!(s.contains("mcp__tting-os__queue_output"));
-        assert!(asks_user("mcp__tting-os__queue_output", &json!({})));
-        assert!(asks_user("mcp__tting-os__report", &json!({"kind": "done"})));
+        assert!(s.contains("mcp__tting-task-manager__queue_output"));
+        assert!(asks_user(
+            "mcp__tting-task-manager__queue_output",
+            &json!({})
+        ));
+        assert!(asks_user(
+            "mcp__tting-task-manager__report",
+            &json!({"kind": "done"})
+        ));
         assert!(!asks_user(
-            "mcp__tting-os__report",
+            "mcp__tting-task-manager__report",
             &json!({"kind": "progress"})
         ));
         assert!(asks_user(
-            "mcp__tting-os__decide",
+            "mcp__tting-task-manager__decide",
             &json!({"action": "done"})
         ));
         assert!(!asks_user(
-            "mcp__tting-os__decide",
+            "mcp__tting-task-manager__decide",
             &json!({"action": "tomorrow"})
         ));
         assert!(asks_user(
-            "mcp__tting-os__import_data",
+            "mcp__tting-task-manager__import_data",
             &json!({"path": "/a"})
         ));
         assert!(!asks_user(
-            "mcp__tting-os__import_data",
+            "mcp__tting-task-manager__import_data",
             &json!({"path": "/a", "dry_run": true})
         ));
         assert!(!asks_user("Bash", &json!({})));

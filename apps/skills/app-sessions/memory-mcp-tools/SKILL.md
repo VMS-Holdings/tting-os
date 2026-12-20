@@ -1,6 +1,6 @@
 ---
 name: memory-mcp-tools
-description: Descriptions of the 16 read-only tting-os-memory MCP tools (memory server :7891)
+description: Descriptions of the 16 read-only tting-task-manager-memory MCP tools (memory server :7891)
 ---
 # Memory MCP tools
 

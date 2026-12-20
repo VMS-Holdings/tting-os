@@ -1,5 +1,5 @@
 // 지침(스킬) 고치기 창: 섹션마다 글을 고쳐 ~/.tting/skills 사본에 저장하고, 원래대로 되돌린다.
-import { AlertDialog, Badge, Button, Dialog, DialogContent, ErrorLine, Field, SkeletonList, Textarea, toast } from '@tting-os/ui'
+import { AlertDialog, Badge, Button, Dialog, DialogContent, ErrorLine, Field, SkeletonList, Textarea, toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { SkillDoc } from '../../api-types'
 import { useT } from '../../i18n'

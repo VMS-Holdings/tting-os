@@ -1,16 +1,17 @@
 //! 서버 실행 맥락. 모든 도메인 크레이트는 `Arc<Ctx>` 를 받아
 //! `rpc(ctx) -> Rpc`, `tools(ctx, &mut ToolRegistry)`, `spawn_loops(ctx)` 를 내놓는다.
 
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::{Arc, OnceLock, RwLock, Weak};
 use std::time::Duration;
 
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, Paths};
-use tting_os_db::{DbFile, Store};
-use tting_os_i18n::{Catalog, Vars};
-use tting_os_secrets::{AppServerOnly, KeyringStore, SecretStore};
-use tting_os_server_kit::{EventBus, NoticeLevel};
-use tting_os_skills::SharedSkills;
+use serde_json::Value;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{Config, Paths};
+use tting_task_manager_db::{DbFile, Store};
+use tting_task_manager_i18n::{Catalog, Vars};
+use tting_task_manager_secrets::{KeyringStore, SecretStore};
+use tting_task_manager_server_kit::{EventBus, NoticeLevel, Rpc};
+use tting_task_manager_skills::SharedSkills;
 
 pub struct Ctx {
     pub paths: Paths,
@@ -21,53 +22,44 @@ pub struct Ctx {
     pub skills: SharedSkills,
     pub events: EventBus,
     plugin_namer: OnceLock<PluginNamer>,
+    rpc: OnceLock<Weak<Rpc>>,
 }
 
 /// 플러그인 id → 지금 화면 언어의 표시 이름. plugins 크레이트가 단다.
 pub type PluginNamer = fn(&Ctx, &str) -> Option<String>;
 
-/// SQLite 원본. 쓰는 쪽(app-server 는 `app`, memory-server 는 `memory`)만 쓰기로 연다.
+/// SQLite 원본. 앱 서버가 둘 다 쓰기로 연다. 파일마다 쓰는 연결은 하나다.
 #[derive(Clone, Default)]
 pub struct Stores {
     pub app: Option<Store>,
     pub memory: Option<Store>,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct Needs {
-    pub app: bool,
-    pub memory: bool,
-    /// OS 키 저장소를 여는가. 앱 서버만 연다: 서명이 바뀔 때마다 여는 프로세스 수만큼 허락 창이 뜬다.
-    pub keyring: bool,
-}
-
 impl Ctx {
-    /// 설정을 읽고 필요한 원본 파일을 연다. 열지 못해도 서버는 뜬다 (health · settings · doctor).
-    pub async fn boot(needs: Needs) -> AppResult<Arc<Self>> {
+    /// 설정을 읽고 원본 파일 둘과 키 저장소를 연다. 열지 못해도 서버는 뜬다 (health · settings · doctor).
+    /// 키 저장소는 앱 서버만 연다: 서명이 바뀔 때마다 여는 프로세스 수만큼 허락 창이 뜬다.
+    pub async fn boot() -> AppResult<Arc<Self>> {
         let paths = Paths::from_env();
         paths.ensure().map_err(AppError::internal)?;
-        let config = tting_os_config::load(&paths)?;
-        let secrets: Arc<dyn SecretStore> = if needs.keyring {
-            let store = Arc::new(KeyringStore::new());
-            let preload = store.clone();
-            tokio::spawn(async move {
-                if let Err(e) = preload.load().await {
-                    tracing::warn!(error = %e, "credential store not loaded at boot");
-                }
-            });
-            store
-        } else {
-            Arc::new(AppServerOnly)
-        };
+        let config = tting_task_manager_config::load(&paths)?;
+        let store = Arc::new(KeyringStore::new());
+        let preload = store.clone();
+        tokio::spawn(async move {
+            if let Err(e) = preload.load().await {
+                tracing::warn!(error = %e, "credential store not loaded at boot");
+            }
+        });
+        let secrets: Arc<dyn SecretStore> = store;
         let stores = Stores {
-            app: open_if(needs.app, DbFile::App, &paths).await,
-            memory: open_if(needs.memory, DbFile::Memory, &paths).await,
+            app: open(DbFile::App, &paths).await,
+            memory: open(DbFile::Memory, &paths).await,
         };
         Ok(Self::build(paths, config, secrets, stores))
     }
 
     pub fn for_test(paths: Paths, config: Config, stores: Stores) -> Arc<Self> {
-        let secrets: Arc<dyn SecretStore> = Arc::new(tting_os_secrets::MemoryStore::default());
+        let secrets: Arc<dyn SecretStore> =
+            Arc::new(tting_task_manager_secrets::MemoryStore::default());
         Self::build(paths, config, secrets, stores)
     }
 
@@ -80,7 +72,7 @@ impl Ctx {
         let skills = SharedSkills::new(paths.code_skills_dir(), paths.user_skills_dir());
         // 시험이 `parse` 로 만든 설정에도 로컬 vault 를 채운다 (`load` 는 이미 채웠다).
         let mut config = config;
-        tting_os_config::apply_local_vaults(&mut config, &paths);
+        tting_task_manager_config::apply_local_vaults(&mut config, &paths);
         Arc::new(Self {
             paths,
             secrets,
@@ -90,6 +82,7 @@ impl Ctx {
             skills,
             events: EventBus::new(),
             plugin_namer: OnceLock::new(),
+            rpc: OnceLock::new(),
         })
     }
 
@@ -99,8 +92,8 @@ impl Ctx {
 
     /// 지금 화면 언어 (설정 → OS 언어 → en).
     pub fn lang(&self) -> String {
-        let sys = tting_os_platform::system_locale();
-        tting_os_i18n::resolve_language(self.config().language(), sys.as_deref())
+        let sys = tting_task_manager_platform::system_locale();
+        tting_task_manager_i18n::resolve_language(self.config().language(), sys.as_deref())
     }
 
     pub fn t(&self, key: &str, vars: &Vars) -> String {
@@ -108,7 +101,7 @@ impl Ctx {
     }
 
     pub fn reload_config(&self) -> AppResult<()> {
-        let c = tting_os_config::load(&self.paths)?;
+        let c = tting_task_manager_config::load(&self.paths)?;
         *self.config.write().expect("config lock") = c;
         Ok(())
     }
@@ -120,6 +113,38 @@ impl Ctx {
             .iter()
             .find(|(_, a)| a.source == source)
             .map(|(n, _)| n.clone())
+    }
+
+    /// 앱 서버가 만든 RPC 를 단다. 의존 방향이 거꾸로라 함수를 바로 부를 수 없는 모듈(app → memory 쪽)이 이름으로 부른다.
+    pub fn set_rpc(&self, rpc: &Arc<Rpc>) {
+        let _ = self.rpc.set(Arc::downgrade(rpc));
+    }
+
+    pub async fn call_rpc(&self, method: &str, args: Value) -> AppResult<Value> {
+        let rpc = self
+            .rpc
+            .get()
+            .and_then(Weak::upgrade)
+            .ok_or_else(|| AppError::unavailable(format!("{method}: rpc is not ready")))?;
+        rpc.call(method, args).await
+    }
+
+    /// 화면을 붙잡지 않게 `wait` 안에 답이 없거나 `memory.sqlite` 가 없으면 `None`.
+    pub async fn call_rpc_within(
+        &self,
+        method: &str,
+        args: Value,
+        wait: Duration,
+    ) -> AppResult<Option<Value>> {
+        match tokio::time::timeout(wait, self.call_rpc(method, args)).await {
+            Ok(Ok(v)) => Ok(Some(v)),
+            Ok(Err(AppError::Unavailable(_))) => Ok(None),
+            Ok(Err(e)) => Err(e),
+            Err(_) => {
+                tracing::debug!(method, "rpc did not answer in time");
+                Ok(None)
+            }
+        }
     }
 
     pub fn set_plugin_namer(&self, f: PluginNamer) {
@@ -149,10 +174,7 @@ impl Ctx {
     }
 }
 
-async fn open_if(need: bool, file: DbFile, paths: &Paths) -> Option<Store> {
-    if !need {
-        return None;
-    }
+async fn open(file: DbFile, paths: &Paths) -> Option<Store> {
     match Store::open(file, file.path(paths), paths.backup_dir()).await {
         Ok(s) => Some(s),
         Err(e) => {
@@ -240,7 +262,7 @@ impl TickLog {
     }
 }
 
-const NO_LOOPS_ENV: &str = "TTING_OS_NO_LOOPS";
+const NO_LOOPS_ENV: &str = "TTING_TASK_MANAGER_NO_LOOPS";
 
 pub fn loops_disabled() -> bool {
     std::env::var_os(NO_LOOPS_ENV).is_some()

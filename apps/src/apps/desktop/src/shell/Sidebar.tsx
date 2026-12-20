@@ -1,15 +1,13 @@
 // side navigation: 창 전체 높이. 맨 위 창 단추 자리(macOS) → 오늘 → Explorer 묶음 → Extensions 묶음 → workspace · 도움말 · 설정 → 맨 아래 AI 비서 · 내 프로필.
-import { cn, ErrorLine, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, SidebarItem, SidebarSection } from '@tting-os/ui'
+import { cn, ErrorLine, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, SidebarItem, SidebarSection } from '@tting-task-manager/ui'
 import { ChevronsUpDown, CircleHelp, ListChecks, Mail, MessageSquare, NotebookPen, Plus, Puzzle, Settings, Sun, Users, Waypoints, Zap } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'
 import { useSettings } from '../screens/settings/useSettings'
 import { shellAction } from './actions'
 import { assistantName } from './Assistant'
-import { getHoldTimes, useAssistantMode, useHeldMs } from './assistant-state'
 import { AssistantLook } from './AssistantLook'
 import { useLatest } from './data'
-import { phaseAt, ringAt } from './hold'
 import { go, type Route, type ScreenId } from './nav'
 import { EXPLORER_HOME, SIDE_EXPLORER, SIDE_EXTENSIONS, sideRoute } from './views'
 import { setWorkspace, setWorkspaces, useWorkspace, useWorkspaces } from './workspace'
@@ -35,7 +33,7 @@ const SAME_ITEM: Partial<Record<ScreenId, ScreenId>> = { rooms: 'tasks', explore
 export function NavFrame({ label, windowButtons, children, ...p }: React.ComponentProps<'nav'> & { label: string; windowButtons: boolean }) {
   return (
     <nav aria-label={label} className="flex h-full w-nav shrink-0 flex-col border-r border-line bg-sidebar" {...p}>
-      <div data-window-buttons={windowButtons || undefined} className={cn('app-drag shrink-0', windowButtons ? 'h-heading' : 'h-2')} />
+      <div data-tauri-drag-region data-window-buttons={windowButtons || undefined} className={cn('app-drag shrink-0', windowButtons ? 'h-heading' : 'h-2')} />
       {children}
     </nav>
   )
@@ -102,27 +100,16 @@ export function Sidebar({ route, counts, windowButtons, hidden }: SidebarProps) 
 }
 
 const ME_ROW = 'no-drag flex h-8 w-full cursor-default items-center gap-2.5 rounded-md px-2.5 text-left text-sub font-medium text-ink hover:bg-hover'
-const RING = 2 * Math.PI * 12
 
-/** AI 비서. ⌘ · Ctrl 을 누르고 있으면 아이콘이 떨리고 고리가 찬다. 다 차면 비서가 content 쪽으로 나온다 */
+/** AI 비서. 누르면 비서 설정을 연다 (부르기는 ⌘ · Ctrl 두 번) */
 function AssistantItem() {
   const t = useT()
   const { data } = useSettings()
-  const heldMs = useHeldMs()
-  const warm = useAssistantMode() === 'idle' && phaseAt(heldMs, getHoldTimes()) === 'warm'
   const name = assistantName(data)
   return (
-    <button type="button" data-testid="nav-assistant" data-warm={warm || undefined} aria-label={t('assistant.row', { name })} className={ME_ROW} onClick={() => go({ screen: 'settings', tab: 'assistant' })}>
-      <span className="relative inline-flex size-5 shrink-0 items-center justify-center">
-        <span className={cn('inline-flex size-5', warm && 'animate-shake motion-reduce:animate-none')}>
-          <AssistantLook round className="size-5" />
-        </span>
-        {warm ? (
-          <svg viewBox="0 0 28 28" aria-hidden data-testid="nav-assistant-ring" className="absolute -inset-1 size-7 -rotate-90">
-            <circle cx="14" cy="14" r="12" className="fill-none stroke-input" strokeWidth="2.5" />
-            <circle cx="14" cy="14" r="12" className="fill-none stroke-accent" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={RING} strokeDashoffset={RING * (1 - ringAt(heldMs, getHoldTimes().showMs))} />
-          </svg>
-        ) : null}
+    <button type="button" data-testid="nav-assistant" aria-label={t('assistant.row', { name })} className={ME_ROW} onClick={() => go({ screen: 'settings', tab: 'assistant' })}>
+      <span className="inline-flex size-5 shrink-0">
+        <AssistantLook round className="size-5" />
       </span>
       <span className="min-w-0 flex-1 truncate">{name}</span>
       <span className="text-min font-normal text-ink2">{t('assistant.label')}</span>

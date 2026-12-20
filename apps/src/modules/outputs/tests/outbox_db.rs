@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 use axum::routing::post;
 use axum::{Json, Router};
 use serde_json::{Value, json};
-use tting_os_outputs::{NewOutput, Outbox, enqueue, list};
-use tting_os_testkit::TestCtx;
+use tting_task_manager_outputs::{NewOutput, Outbox, enqueue, list};
+use tting_task_manager_testkit::TestCtx;
 
 type Log = Arc<Mutex<Vec<Value>>>;
 
@@ -48,7 +48,7 @@ async fn mock() -> (String, Log) {
                 }
             }),
         );
-    (tting_os_testkit::serve(app).await, log)
+    (tting_task_manager_testkit::serve(app).await, log)
 }
 
 fn out(kind: &str, payload: Value, key: &str) -> NewOutput {
@@ -73,8 +73,11 @@ async fn outbox_round() {
     let (base, log) = mock().await;
     // SAFETY: 이 시험 파일 안에서만 쓰는 환경 변수.
     unsafe {
-        std::env::set_var("TTING_OS_LINEAR_API_URL", format!("{base}/graphql"));
-        std::env::set_var("TTING_OS_SLACK_API_URL", format!("{base}/slack"));
+        std::env::set_var(
+            "TTING_TASK_MANAGER_LINEAR_API_URL",
+            format!("{base}/graphql"),
+        );
+        std::env::set_var("TTING_TASK_MANAGER_SLACK_API_URL", format!("{base}/slack"));
     }
     let cfg = |enabled: bool| {
         format!(
@@ -103,8 +106,8 @@ async fn outbox_round() {
     ] {
         ctx.secrets
             .set(
-                &tting_os_secrets::SecretKey::parse(k).unwrap(),
-                tting_os_secrets::SecretString::new(v),
+                &tting_task_manager_secrets::SecretKey::parse(k).unwrap(),
+                tting_task_manager_secrets::SecretString::new(v),
             )
             .await
             .unwrap();
@@ -183,7 +186,7 @@ async fn outbox_round() {
         assert_eq!(dm["channel"], "U_ME");
     }
     let n: i64 = pool
-        .read(|c| tting_os_db::scalar(c, "SELECT count(*) FROM outputs", []))
+        .read(|c| tting_task_manager_db::scalar(c, "SELECT count(*) FROM outputs", []))
         .await
         .unwrap();
     assert_eq!(n, 6);

@@ -3,10 +3,10 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult, ids::new_id, refs::to_ref};
-use tting_os_db::rusqlite::types::Value as SqlValue;
-use tting_os_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
-use tting_os_db::{Ms, Op, RowExt, Store, all, first, outbox, scalar};
+use tting_task_manager_base::{AppError, AppResult, ids::new_id, refs::to_ref};
+use tting_task_manager_db::rusqlite::types::Value as SqlValue;
+use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
+use tting_task_manager_db::{Ms, Op, RowExt, Store, all, first, outbox, scalar};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Run {
@@ -52,7 +52,7 @@ pub const COLS: &str = "id, task_id, session_id, state, origin, start_after, sch
   nudges, resumes, pending_result, merged_from, last_error, started_at, updated_at, finished_at, seen_at";
 
 impl Run {
-    pub fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    pub fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             task_id: r.get("task_id")?,
@@ -136,7 +136,7 @@ pub fn insert_in(tx: &Transaction<'_>, n: &NewRun) -> AppResult<Run> {
             n.origin,
             n.start_after.map(Ms),
             n.schedule_id,
-            tting_os_scrub::scrub(&n.note),
+            tting_task_manager_scrub::scrub(&n.note),
             n.model.as_deref().filter(|m| !m.is_empty()),
             n.role,
             now
@@ -196,7 +196,7 @@ pub fn list_in(c: &Connection, f: &ListFilter) -> AppResult<Vec<Run>> {
     let mut args: Vec<SqlValue> = Vec::new();
     if let Some(t) = f.task.as_deref().filter(|t| !t.is_empty()) {
         sql.push_str(" AND task_id = ?");
-        args.push(tting_os_base::refs::parse_ref(t)?.into());
+        args.push(tting_task_manager_base::refs::parse_ref(t)?.into());
     }
     match f.state.as_deref() {
         None | Some("") | Some("all") => {}
@@ -351,11 +351,11 @@ fn patch_value(k: &str, v: &Value) -> AppResult<SqlValue> {
                 .as_str()
                 .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
                 .ok_or_else(|| AppError::internal(format!("runs.{k} must be an RFC 3339 time")))?;
-            SqlValue::Integer(tting_os_db::to_ms(t.to_utc()))
+            SqlValue::Integer(tting_task_manager_db::to_ms(t.to_utc()))
         }
         (_, v) => SqlValue::Text(
             v.as_str()
-                .map(tting_os_scrub::scrub)
+                .map(tting_task_manager_scrub::scrub)
                 .unwrap_or_else(|| v.to_string()),
         ),
     })
@@ -367,7 +367,7 @@ pub fn patch_in(tx: &Transaction<'_>, id: &str, patch: &Value) -> AppResult<Run>
         .as_object()
         .ok_or_else(|| AppError::internal("patch must be an object"))?;
     let mut sql = String::from("UPDATE runs SET updated_at = ?");
-    let mut args: Vec<SqlValue> = vec![SqlValue::Integer(tting_os_db::to_ms(Utc::now()))];
+    let mut args: Vec<SqlValue> = vec![SqlValue::Integer(tting_task_manager_db::to_ms(Utc::now()))];
     for (k, v) in obj {
         if !PATCHABLE.contains(&k.as_str()) {
             return Err(AppError::internal(format!("runs.{k} cannot be changed")));

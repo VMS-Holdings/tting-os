@@ -25,7 +25,7 @@
   "resumed": "Watching again",
   "removed": "Watch deleted",
   "add_watch": "Add watch",
-  "add_watch_desc": "Enter a task and the source URL to watch.",
+  "add_watch_desc": "Pick a task to fill in its source URL, or enter one yourself if the task has none.",
   "url": "URL",
   "added": "Watch added",
   "no_watches": "Nothing is being watched",

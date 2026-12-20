@@ -8,11 +8,11 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value, json};
 use tokio::sync::{Mutex, RwLock};
-use tting_os_base::{AppError, AppResult, vars};
-use tting_os_config::EditOp;
-use tting_os_runtime::Ctx;
-use tting_os_secrets::{SecretKey, SecretString};
-use tting_os_server_kit::NoticeLevel;
+use tting_task_manager_base::{AppError, AppResult, legacy, vars};
+use tting_task_manager_config::EditOp;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_secrets::{SecretKey, SecretString};
+use tting_task_manager_server_kit::NoticeLevel;
 
 use crate::host::{Proc, Reverse, SpawnSpec, USER_ERROR};
 use crate::locale::Messages;
@@ -67,7 +67,7 @@ pub struct PluginService {
     staged: Mutex<HashMap<String, Staged>>,
     lang: std::sync::RwLock<String>,
     me: Weak<PluginService>,
-    app_rpc: std::sync::OnceLock<Weak<tting_os_server_kit::Rpc>>,
+    app_rpc: std::sync::OnceLock<Weak<tting_task_manager_server_kit::Rpc>>,
     grants_changed: tokio::sync::Notify,
     builtin: Arc<Instance>,
 }
@@ -98,7 +98,8 @@ fn secret_key(id: &str, key: &str) -> AppResult<SecretKey> {
 
 impl PluginService {
     pub fn new(ctx: Arc<Ctx>, remote: Remote, keys: Vec<String>) -> Arc<Self> {
-        let app = tting_os_base::RELEASE.then(|| tting_os_base::VERSION.to_string());
+        let app =
+            tting_task_manager_base::RELEASE.then(|| tting_task_manager_base::VERSION.to_string());
         Self::with_app_version(ctx, remote, keys, app)
     }
 
@@ -114,7 +115,7 @@ impl PluginService {
             ctx,
             remote,
             keys,
-            platform: tting_os_platform::platform_name().to_string(),
+            platform: tting_task_manager_platform::platform_name().to_string(),
             app_version,
             instances: RwLock::default(),
             ops: Mutex::new(()),
@@ -148,7 +149,7 @@ impl PluginService {
     }
 
     fn update_state(&self, id: &str, f: impl FnOnce(&mut PluginState)) -> AppResult<PluginState> {
-        let mut s = self.read_state();
+        let mut s = state::read_for_update(&self.ctx.paths)?;
         let e = s.entry(id.to_string()).or_default();
         f(e);
         let out = e.clone();
@@ -218,7 +219,7 @@ mod views;
 
 /// 플러그인 프로세스 환경변수. 비밀 · `.env` 경로는 넘기지 않는다.
 pub(crate) fn plugin_env(
-    paths: &tting_os_config::Paths,
+    paths: &tting_task_manager_config::Paths,
     m: &Manifest,
     dir: &Path,
     lang: &str,
@@ -226,39 +227,51 @@ pub(crate) fn plugin_env(
     let s = |p: PathBuf| p.to_string_lossy().to_string();
     let tmp = s(paths.plugin_data_dir(&m.id).join(crate::storage::TMP_DIR));
     let mut env = vec![
-        ("TTING_OS_PLUGIN_ID".into(), m.id.clone()),
-        ("TTING_OS_PLUGIN_VERSION".into(), m.version.clone()),
-        ("TTING_OS_PLUGIN_DIR".into(), s(dir.to_path_buf())),
+        ("TTING_TASK_MANAGER_PLUGIN_ID".into(), m.id.clone()),
         (
-            "TTING_OS_PLUGIN_DATA".into(),
+            "TTING_TASK_MANAGER_PLUGIN_VERSION".into(),
+            m.version.clone(),
+        ),
+        ("TTING_TASK_MANAGER_PLUGIN_DIR".into(), s(dir.to_path_buf())),
+        (
+            "TTING_TASK_MANAGER_PLUGIN_DATA".into(),
             s(paths.plugin_data_dir(&m.id)),
         ),
         (
-            "TTING_OS_SKILLS_DIR".into(),
+            "TTING_TASK_MANAGER_SKILLS_DIR".into(),
             s(state::user_skills_dir(paths, &m.id)),
         ),
-        ("TTING_OS_PLUGIN_DB".into(), s(paths.plugin_db_file(&m.id))),
-        ("TTING_OS_LANG".into(), lang.to_string()),
+        (
+            "TTING_TASK_MANAGER_PLUGIN_DB".into(),
+            s(paths.plugin_db_file(&m.id)),
+        ),
+        ("TTING_TASK_MANAGER_LANG".into(), lang.to_string()),
         (
             "PATH".into(),
-            tting_os_platform::user_path(std::env::var_os("PATH").as_deref())
+            tting_task_manager_platform::user_path(std::env::var_os("PATH").as_deref())
                 .to_string_lossy()
                 .to_string(),
         ),
     ];
     env.extend(["TMPDIR", "TMP", "TEMP"].map(|k| (k.to_string(), tmp.clone())));
+    // 앱 이름이 바뀌기 전에 깔린 플러그인은 옛 이름의 변수를 읽는다.
+    let old: Vec<_> = env
+        .iter()
+        .filter_map(|(k, v)| Some((legacy::env_name(k)?, v.clone())))
+        .collect();
+    env.extend(old);
     env
 }
 
 /// 클라이언트별 MCP 등록 명령. 플러그인이 업데이트돼도 명령은 그대로다.
 pub fn mcp_command(client: &str, name: &str, id: &str) -> AppResult<String> {
-    let server = format!("tting-os-{name}");
+    let server = format!("tting-task-manager-{name}");
     Ok(match client {
-        "claude" => format!("claude mcp add --scope user {server} -- tting-os plugin-mcp {id}"),
-        "codex" => format!("codex mcp add {server} -- tting-os plugin-mcp {id}"),
-        "gemini" => format!("gemini mcp add --scope user {server} tting-os plugin-mcp {id}"),
+        "claude" => format!("claude mcp add --scope user {server} -- tting-task-manager plugin-mcp {id}"),
+        "codex" => format!("codex mcp add {server} -- tting-task-manager plugin-mcp {id}"),
+        "gemini" => format!("gemini mcp add --scope user {server} tting-task-manager plugin-mcp {id}"),
         "generic" => {
-            json!({"mcpServers": {server: {"command": "tting-os", "args": ["plugin-mcp", id]}}})
+            json!({"mcpServers": {server: {"command": "tting-task-manager", "args": ["plugin-mcp", id]}}})
                 .to_string()
         }
         other => {

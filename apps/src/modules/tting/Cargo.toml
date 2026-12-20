@@ -1,17 +1,17 @@
 [package]
-name = "tting-os-tting"
+name = "tting-task-manager-tting"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tting-os-base.workspace = true
-tting-os-config.workspace = true
-tting-os-runtime.workspace = true
-tting-os-server-kit.workspace = true
-tting-os-accounts.workspace = true
-tting-os-mcp.workspace = true
-tting-os-scrub.workspace = true
+tting-task-manager-base.workspace = true
+tting-task-manager-config.workspace = true
+tting-task-manager-runtime.workspace = true
+tting-task-manager-server-kit.workspace = true
+tting-task-manager-accounts.workspace = true
+tting-task-manager-mcp.workspace = true
+tting-task-manager-scrub.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
@@ -25,9 +25,9 @@ tracing.workspace = true
 testing = []
 
 [dev-dependencies]
-tting-os-tting = { path = ".", features = ["testing"] }
-tting-os-mcp = { workspace = true, features = ["fake"] }
-tting-os-app.workspace = true
-tting-os-testkit.workspace = true
+tting-task-manager-tting = { path = ".", features = ["testing"] }
+tting-task-manager-mcp = { workspace = true, features = ["fake"] }
+tting-task-manager-app.workspace = true
+tting-task-manager-testkit.workspace = true
 axum.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

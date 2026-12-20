@@ -1,5 +1,5 @@
 // 첫 실행 튜토리얼 칸. → · Enter 다음, ← 이전, Esc 건너뛰기
-import { TourCard } from '@tting-os/ui'
+import { TourCard } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { useT } from '../i18n'
 import { endTutorial, loadTutorial, locateInFrames, showStep, TOUR_STEPS, useTourStep } from './tour'

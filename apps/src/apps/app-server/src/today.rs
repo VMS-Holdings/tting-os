@@ -10,15 +10,15 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_accounts::providers::Cap;
-use tting_os_app::tasks::Item;
-use tting_os_base::time::{day_range, today_kst};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, Person};
-use tting_os_outputs::WaitingMail;
-use tting_os_runs::{Live, LiveKind};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{AgentClient, NoArgs, Rpc};
+use tting_task_manager_accounts::providers::Cap;
+use tting_task_manager_app::tasks::Item;
+use tting_task_manager_base::time::{day_range, today_kst};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{Config, Person};
+use tting_task_manager_outputs::WaitingMail;
+use tting_task_manager_runs::{Live, LiveKind};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 use crate::live::room_of;
 
@@ -87,7 +87,8 @@ impl Turn {
 fn live_turn(l: &Live) -> Option<Turn> {
     let run = l.run.as_deref().unwrap_or_default();
     let (kind, subject) = match l.kind {
-        LiveKind::Working => return None,
+        // 안 읽은 답은 내가 답할 것이 아니다 (할 일 줄의 표시로만 보인다)
+        LiveKind::Working | LiveKind::Answered => return None,
         LiveKind::Approval => {
             let a = l.approval.as_ref()?;
             let (session, request) = (a["session"].as_str()?, a["request_id"].as_str()?);
@@ -144,7 +145,10 @@ fn request_turn(it: &Item) -> Turn {
 
 fn mail_turn(m: WaitingMail) -> Turn {
     Turn {
-        task: m.task_id.as_deref().map(tting_os_base::refs::to_ref),
+        task: m
+            .task_id
+            .as_deref()
+            .map(tting_task_manager_base::refs::to_ref),
         detail: Some(m.to.join(", ")).filter(|s| !s.is_empty()),
         author: Some(m.author),
         uncertain: m.uncertain,
@@ -158,7 +162,7 @@ fn mail_turn(m: WaitingMail) -> Turn {
     }
 }
 
-fn intake_turn(r: tting_os_task_mcp::Shown) -> Turn {
+fn intake_turn(r: tting_task_manager_task_mcp::Shown) -> Turn {
     Turn {
         detail: Some(r.source),
         from: r.from,
@@ -177,21 +181,23 @@ fn sort_turns(items: &mut [Turn]) {
 }
 
 async fn my_turn(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> {
-    let mut items: Vec<Turn> = tting_os_runs::live_entries(ctx, workspace.clone())
+    let mut items: Vec<Turn> = tting_task_manager_runs::live_entries(ctx, workspace.clone())
         .await?
         .iter()
         .filter_map(live_turn)
         .collect();
-    let asking = tting_os_app::asking(ctx, workspace).await?;
+    let asking = tting_task_manager_app::asking(ctx, workspace).await?;
     items.extend(asking.finish.iter().map(finish_turn));
     items.extend(asking.requests.iter().map(request_turn));
-    let mails = tting_os_outputs::waiting_mails(ctx).await?;
+    let mails = tting_task_manager_outputs::waiting_mails(ctx).await?;
     items.extend(mails.into_iter().map(mail_turn));
     // 비밀 저장소를 못 읽어도 나머지 줄은 보인다
-    let connections = tting_os_accounts::list(ctx).await.unwrap_or_else(|e| {
-        tracing::warn!(error = %e, "connections not read for my turn");
-        Vec::new()
-    });
+    let connections = tting_task_manager_accounts::list(ctx)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "connections not read for my turn");
+            Vec::new()
+        });
     for c in connections {
         if matches!(c.status, "needs_reauth" | "expired") {
             items.push(Turn {
@@ -205,7 +211,7 @@ async fn my_turn(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> 
             });
         }
     }
-    let unsure = tting_os_task_mcp::unsure(ctx).await?;
+    let unsure = tting_task_manager_task_mcp::unsure(ctx).await?;
     items.extend(unsure.into_iter().map(intake_turn));
     sort_turns(&mut items);
     Ok(json!({"items": items}))
@@ -254,17 +260,20 @@ fn agenda_item(e: &Value, roster: &[Person]) -> Value {
 fn has_calendar(cfg: &Config) -> bool {
     cfg.accounts
         .keys()
-        .any(|a| tting_os_accounts::caps_of(cfg, a).contains(&Cap::CalRead))
+        .any(|a| tting_task_manager_accounts::caps_of(cfg, a).contains(&Cap::CalRead))
 }
 
-/// 수집해 둔 오늘 일정. 기억 서버가 꺼져 있으면 `memory: false` 로 빈 목록.
+/// 수집해 둔 오늘 일정. 기억을 못 읽으면 `memory: false` 로 빈 목록.
 async fn agenda(ctx: &Arc<Ctx>) -> AppResult<Value> {
     let cfg = ctx.config();
     let day = today_kst();
     let (from, to) = day_range(day);
-    let memory = AgentClient::new(&cfg.ports.memory_url(), MEMORY_TIMEOUT);
-    let found = memory
-        .call_if_up("memory.events", json!({"from": from, "to": to}))
+    let found = ctx
+        .call_rpc_within(
+            "memory.events",
+            json!({"from": from, "to": to}),
+            MEMORY_TIMEOUT,
+        )
         .await;
     let (items, up) = match found {
         Ok(Some(v)) => (v["items"].as_array().cloned().unwrap_or_default(), true),
@@ -329,11 +338,11 @@ fn setup_shown(mark: &SetupMark, s: Steps) -> (bool, bool) {
 
 async fn setup(ctx: &Arc<Ctx>) -> AppResult<Value> {
     let cfg = ctx.config();
-    let (installed, signed_in) = tting_os_chat::signed_in(ctx);
+    let (installed, signed_in) = tting_task_manager_chat::signed_in(ctx);
     let steps = Steps {
         connect: !cfg.connections.is_empty(),
         model: signed_in.is_some(),
-        task: tting_os_app::has_tasks(ctx).await?,
+        task: tting_task_manager_app::has_tasks(ctx).await?,
         folder: cfg.workspaces.iter().any(|w| !w.projects.is_empty()),
     };
     let mut mark = read_mark(ctx);
@@ -410,6 +419,7 @@ mod tests {
     #[test]
     fn waiting_runs_become_turns_with_the_notice_subject() {
         assert!(live_turn(&live(LiveKind::Working, "R1", 1)).is_none());
+        assert!(live_turn(&live(LiveKind::Answered, "", 1)).is_none());
         let a = live_turn(&live(LiveKind::Approval, "R1", 2)).unwrap();
         assert_eq!(a.subject, "approval:S1:q7");
         assert_eq!(a.detail.as_deref(), Some("git push"));
@@ -504,10 +514,10 @@ mod tests {
 
     const MAIL: &str = r#"{"to":[{"email":"mina@acme.example","name":"Mina"}],"cc":[],"bcc":[],"subject":"Re: 견적","body":"안녕하세요","reply_to":null,"in_reply_to":null,"references":[],"reply_ref":null,"attachments":[],"author":"agent"}"#;
 
-    async fn seeded() -> (Arc<Ctx>, tting_os_testkit::TestCtx) {
-        let t = tting_os_testkit::TestCtx::sqlite("{}").await;
+    async fn seeded() -> (Arc<Ctx>, tting_task_manager_testkit::TestCtx) {
+        let t = tting_task_manager_testkit::TestCtx::sqlite("{}").await;
         let ctx = t.ctx.clone();
-        tting_os_app::notices::install(&ctx);
+        tting_task_manager_app::notices::install(&ctx);
         let sql = [
             "INSERT INTO items (id, kind, title, source, source_id, workspace, status, meta, created_at, updated_at) VALUES
                ('T1', 'task', '정산 보고서', 'manual', 'T1', 'default', 'in_progress', '{}', 1000, 1000),
@@ -523,9 +533,9 @@ mod tests {
             .unwrap()
             .write(move |tx| {
                 for q in sql {
-                    tting_os_db::exec(tx, q, [])?;
+                    tting_task_manager_db::exec(tx, q, [])?;
                 }
-                tting_os_db::exec(
+                tting_task_manager_db::exec(
                     tx,
                     "INSERT INTO outputs (id, target, kind, payload, state, idempotency_key, created_at) VALUES ('O1', 'mail', 'mail_send', ?1, 'held', 'k1', 7000)",
                     [MAIL],
@@ -605,14 +615,16 @@ mod tests {
             ("task:T2:finish", "server.notice.run_result"),
             ("mail:O1", "server.notice.mail_draft_ready"),
         ] {
-            let level = tting_os_server_kit::NoticeLevel::Info;
+            let level = tting_task_manager_server_kit::NoticeLevel::Info;
             ctx.events
                 .notice_about(subject, level, key, json!({}), None);
         }
         let db = ctx.app_sqlite().unwrap();
         let mut open = Vec::new();
         for _ in 0..200 {
-            let bell = tting_os_app::notices::list(db, None).await.unwrap();
+            let bell = tting_task_manager_app::notices::list(db, None)
+                .await
+                .unwrap();
             let unread = bell["items"].as_array().unwrap().iter();
             open = unread
                 .filter_map(|n| n["subject"].as_str().map(String::from))
@@ -630,9 +642,39 @@ mod tests {
         );
     }
 
+    /// 할 일 대화의 안 읽은 답은 할 일 줄의 표시(`runs.live`)일 뿐이다: heading 「진행 중인 작업」의 수와 「내 차례」는 그대로다.
+    #[tokio::test]
+    async fn an_unseen_answer_marks_its_task_but_stays_out_of_the_heading_and_my_turn() {
+        let (ctx, _t) = seeded().await;
+        let heading = crate::live::live(&ctx, None).await.unwrap();
+        let mine = my_turn(&ctx, None).await.unwrap();
+        let db = ctx.app_sqlite().unwrap();
+        let room = tting_task_manager_chat::NewSession {
+            kind: "app".into(),
+            task_id: Some("T3".into()),
+            ..Default::default()
+        };
+        let room = tting_task_manager_chat::store::create(db, room)
+            .await
+            .unwrap();
+        tting_task_manager_chat::store::mark_answered(db, &room.id)
+            .await
+            .unwrap();
+
+        let rpc = tting_task_manager_runs::rpc(ctx.clone());
+        let marks = rpc.call("runs.live", json!({})).await.unwrap();
+        let marks = marks["items"].as_array().unwrap();
+        let of = |task: &str| marks.iter().find(|l| l["ref"] == task).map(|l| &l["kind"]);
+        assert_eq!(of("#T3"), Some(&json!("answered")));
+        assert_eq!(of("#T1"), Some(&json!("question")));
+
+        assert_eq!(crate::live::live(&ctx, None).await.unwrap(), heading);
+        assert_eq!(my_turn(&ctx, None).await.unwrap(), mine);
+    }
+
     #[tokio::test]
     async fn setup_opens_once_keeps_its_steps_and_closes_for_good() {
-        let t = tting_os_testkit::TestCtx::sqlite("{}").await;
+        let t = tting_task_manager_testkit::TestCtx::sqlite("{}").await;
         let ctx = t.ctx.clone();
         let v = setup(&ctx).await.unwrap();
         assert_eq!(v["show"], true);
@@ -642,11 +684,11 @@ mod tests {
         );
         assert!(read_mark(&ctx).opened_at.is_some());
 
-        let new = tting_os_app::tasks::NewTask {
+        let new = tting_task_manager_app::tasks::NewTask {
             title: "첫 할 일".into(),
             ..Default::default()
         };
-        tting_os_app::tasks::create(ctx.app_sqlite().unwrap(), new)
+        tting_task_manager_app::tasks::create(ctx.app_sqlite().unwrap(), new)
             .await
             .unwrap();
         let v = setup(&ctx).await.unwrap();

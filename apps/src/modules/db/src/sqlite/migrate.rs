@@ -148,6 +148,35 @@ mod tests {
         assert_eq!(n, 1);
     }
 
+    /// 「답 옴」 열이 생기기 전에 끝난 답은 끝난 때(`answered_at`)가 비어 있다: 업데이트한 직후 옛 답이 안 읽은 답으로 뜨지 않는다.
+    #[test]
+    fn answers_from_before_the_seen_columns_have_no_end_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let all = list(DbFile::App);
+        let at = all
+            .iter()
+            .position(|m| m.name.ends_with("_chat_seen.sql"))
+            .unwrap();
+        let mut c = conn();
+        apply(&mut c, DbFile::App, &all[..at], dir.path()).unwrap();
+        c.execute_batch(
+            "INSERT INTO items (id, kind, source, source_id) VALUES ('T1', 'task', 'app', 'T1');
+             INSERT INTO chat_sessions (id, kind, claude_session_id, task_id, date, started_at, last_at, turns)
+               VALUES ('S1', 'app', 'u1', 'T1', '2026-12-19', 1, 9, 3);
+             INSERT INTO chat_messages (session_id, seq, role, text, at) VALUES ('S1', 1, 'assistant', 'old answer', 9);",
+        )
+        .unwrap();
+        apply(&mut c, DbFile::App, all, dir.path()).unwrap();
+        let times: (Option<i64>, Option<i64>) = c
+            .query_row(
+                "SELECT answered_at, seen_at FROM chat_sessions WHERE id = 'S1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(times, (None, None));
+    }
+
     #[test]
     fn failed_migration_leaves_file_untouched() {
         let dir = tempfile::tempdir().unwrap();
@@ -182,6 +211,112 @@ mod tests {
         assert_eq!(
             apply(&mut c, DbFile::App, &list[..0], dir.path()).unwrap_err(),
             Alert::TooNew { found: 1, known: 0 }
+        );
+    }
+
+    #[test]
+    fn usage_recorded_under_the_old_app_name_continues_under_the_new_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let all = list(DbFile::App);
+        let at = all
+            .iter()
+            .position(|m| m.name.starts_with("0024_"))
+            .unwrap();
+        let mut c = conn();
+        apply(&mut c, DbFile::App, &all[..at], dir.path()).unwrap();
+        let old = tting_task_manager_base::legacy::NAME;
+        c.execute_batch(&format!(
+            "INSERT INTO skillhub_events (provider, call_id, kind, name, tool, at) VALUES
+               ('claude', 'c1', 'mcp', '{old}', 'report', 1), ('claude', 'c2', 'mcp', '{old}-connect', 'get_today', 2),
+               ('claude', 'c3', 'skill', '{old}', '', 3), ('claude', 'c4', 'mcp', '{old}-hello', 'greet', 4),
+               ('claude', 'c5', 'mcp', 'linear', 'list', 5);
+             INSERT INTO skillhub_tokens (provider, kind, name, day, input_tokens, output_tokens) VALUES
+               ('claude', 'mcp', '{old}-memory', '2026-12-19', 10, 1), ('claude', 'mcp', '{old}-memory', '2026-12-20', 20, 2),
+               ('claude', 'mcp', 'tting-task-manager-memory', '2026-12-20', 5, 5), ('claude', 'mcp', 'linear', '2026-12-20', 7, 7);
+             INSERT INTO skillhub_names (provider, name, display) VALUES ('claude', '{old}-connect', '{old}-connect'), ('claude', 'x_y', 'x y');"
+        ))
+        .unwrap();
+        apply(&mut c, DbFile::App, all, dir.path()).unwrap();
+        let rows = |sql: &str| -> Vec<String> {
+            let mut st = c.prepare(sql).unwrap();
+            let got = st.query_map([], |r| r.get(0)).unwrap();
+            got.map(Result::unwrap).collect()
+        };
+        assert_eq!(
+            rows("SELECT name || '/' || kind FROM skillhub_events ORDER BY call_id"),
+            [
+                "tting-task-manager/mcp",
+                "tting-task-manager-connect/mcp",
+                "tting-task-manager/skill",
+                &format!("{old}-hello/mcp"),
+                "linear/mcp"
+            ]
+        );
+        assert_eq!(
+            rows(
+                "SELECT name || ' ' || day || ' ' || input_tokens || ' ' || output_tokens FROM skillhub_tokens ORDER BY name, day"
+            ),
+            [
+                "linear 2026-12-20 7 7",
+                "tting-task-manager-memory 2026-12-19 10 1",
+                "tting-task-manager-memory 2026-12-20 25 7"
+            ]
+        );
+        assert_eq!(rows("SELECT name FROM skillhub_names"), ["x_y"]);
+    }
+
+    #[test]
+    fn workspace_columns_come_back_and_projects_point_into_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let all = list(DbFile::App);
+        let at = all
+            .iter()
+            .position(|m| m.name.starts_with("0023_"))
+            .unwrap();
+        let mut c = conn();
+        apply(&mut c, DbFile::App, &all[..at], dir.path()).unwrap();
+        c.execute_batch(
+            "INSERT INTO items (id, kind, source, source_id, project) VALUES ('T1', 'task', 'app', 'T1', 'web'), ('T2', 'task', 'app', 'T2', NULL);
+             INSERT INTO runs (id, task_id, state, project, started_at, updated_at) VALUES ('R1', 'T1', 'done', 'web', 1, 2);
+             INSERT INTO window_folder_kinds (id, name, emoji, sort) VALUES ('k1', 'Bugs', '🐞', 100);
+             INSERT INTO window_folders (id, project, kind, name) VALUES ('F1', 'web', 'project', 'web'), ('F2', NULL, 'k1', 'Inbox');
+             INSERT INTO window_icon_cells (container, entry, cell_x, cell_y) VALUES ('desktop', 'folder:F2', 1, 0);",
+        )
+        .unwrap();
+        apply(&mut c, DbFile::App, all, dir.path()).unwrap();
+        let one = |sql: &str| -> Option<String> { c.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(
+            one("SELECT workspace FROM items WHERE id = 'T1'").as_deref(),
+            Some("default")
+        );
+        assert_eq!(
+            one("SELECT project FROM items WHERE id = 'T1'").as_deref(),
+            Some("default/web")
+        );
+        assert_eq!(one("SELECT project FROM items WHERE id = 'T2'"), None);
+        assert_eq!(
+            one("SELECT project FROM runs WHERE id = 'R1'").as_deref(),
+            Some("default/web")
+        );
+        assert_eq!(
+            one("SELECT project FROM window_folders WHERE id = 'F1'").as_deref(),
+            Some("default/web")
+        );
+        assert_eq!(
+            one("SELECT workspace FROM window_folders WHERE id = 'F2'").as_deref(),
+            Some("default")
+        );
+        assert_eq!(
+            one("SELECT workspace FROM window_folder_kinds WHERE id = 'k1'").as_deref(),
+            Some("default")
+        );
+        assert_eq!(
+            one("SELECT workspace FROM window_folder_kinds WHERE id = 'project'"),
+            None
+        );
+        assert_eq!(
+            one("SELECT workspace FROM window_icon_cells WHERE entry = 'folder:F2'").as_deref(),
+            Some("default")
         );
     }
 }

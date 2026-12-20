@@ -3,9 +3,9 @@
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use serde_json::Value;
-use tting_os_base::AppResult;
-use tting_os_db::rusqlite::Row;
-use tting_os_db::{Json, Ms, RowExt, Store, all, exec, first};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_db::rusqlite::Row;
+use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, first};
 
 pub struct Cached {
     pub body: Value,
@@ -76,7 +76,7 @@ pub struct Run {
 }
 
 impl Run {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             sku_id: r.get("sku_id")?,

@@ -22,7 +22,7 @@ const WINDOW_VIEWS = (slot: string): PluginView[] =>
 const hello = (): PluginItem => ({
   id: 'hello',
   name: 'Hello',
-  description: 'The smallest tting-os plugin: a greeting command, a screen and an MCP tool.',
+  description: 'The smallest tting-task-manager plugin: a greeting command, a screen and an MCP tool.',
   category: 'developer',
   publisher: 'tting official',
   version: '0.1.1',
@@ -49,10 +49,10 @@ const hello = (): PluginItem => ({
   mcp: {
     name: 'hello',
     commands: {
-      claude: 'claude mcp add --scope user tting-os-hello -- tting-os plugin-mcp hello',
-      codex: 'codex mcp add tting-os-hello -- tting-os plugin-mcp hello',
-      gemini: 'gemini mcp add --scope user tting-os-hello tting-os plugin-mcp hello',
-      generic: '{"mcpServers":{"tting-os-hello":{"command":"tting-os","args":["plugin-mcp","hello"]}}}',
+      claude: 'claude mcp add --scope user tting-task-manager-hello -- tting-task-manager plugin-mcp hello',
+      codex: 'codex mcp add tting-task-manager-hello -- tting-task-manager plugin-mcp hello',
+      gemini: 'gemini mcp add --scope user tting-task-manager-hello tting-task-manager plugin-mcp hello',
+      generic: '{"mcpServers":{"tting-task-manager-hello":{"command":"tting-task-manager","args":["plugin-mcp","hello"]}}}',
     },
   },
   permissions: NONE,
@@ -91,7 +91,7 @@ const CATALOG: PluginCatalog = {
     {
       id: 'hello',
       name: 'Hello',
-      description: 'The smallest tting-os plugin: a greeting command, a screen and an MCP tool.',
+      description: 'The smallest tting-task-manager plugin: a greeting command, a screen and an MCP tool.',
       category: 'developer',
       publisher: 'tting official',
       channel: 'stable',
@@ -103,7 +103,7 @@ const CATALOG: PluginCatalog = {
     },
   ],
   delisted: [],
-  registry: { repo: 'VMS-Holdings/tting-os-plugin', serial: 5, generated_at: '2026-12-13T18:38:27Z', fetched_at: '2026-12-14T00:00:00Z', platform: 'macos-arm64', stale: null },
+  registry: { repo: 'VMS-Holdings/tting-task-manager-plugin', serial: 5, generated_at: '2026-12-13T18:38:27Z', fetched_at: '2026-12-14T00:00:00Z', platform: 'macos-arm64', stale: null },
 }
 
 const consentOf = (id: string) => `consent-${id}`

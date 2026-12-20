@@ -4,7 +4,7 @@
 //! 관계(`duplicate|follow_up|subtask|new`)를 받는다. 비동기 (UI 는 배너를 나중에 고친다).
 
 use std::time::Duration;
-use tting_os_base::text::clip;
+use tting_task_manager_base::text::clip;
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -37,7 +37,7 @@ pub fn input(d: &WorkDraft, cands: &[Match]) -> String {
         .enumerate()
         .map(|(i, m)| json!({"i": i, "title": m.title, "status": m.status, "score": m.score, "source": m.source, "reason": m.reason}))
         .collect();
-    tting_os_scrub::scrub(
+    tting_task_manager_scrub::scrub(
         &json!({
             "draft": {"title": d.title, "description": d.description.as_deref().map(|s| clip(s, 600)), "repo": d.repo, "topic": d.topic},
             "candidates": c,
@@ -128,9 +128,9 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    use tting_os_base::AppResult;
-    use tting_os_base::chat_models::Engine;
-    use tting_os_model::{JsonModel, ModelCall, ModelOutput};
+    use tting_task_manager_base::AppResult;
+    use tting_task_manager_base::chat_models::Engine;
+    use tting_task_manager_model::{JsonModel, ModelCall, ModelOutput};
 
     struct Fixed(Value);
 

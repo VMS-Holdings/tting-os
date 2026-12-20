@@ -1,5 +1,5 @@
 // CLI 의 스킬: 디렉토리별 묶음(접을 수 있다)과 그 안의 줄. 같은 폴더를 여러 에이전트가 읽으면 한 줄이다. 줄마다 효과를 두지 않는다.
-import { Badge, cn } from '@tting-os/ui'
+import { Badge, cn } from '@tting-task-manager/ui'
 import { useT } from '../../i18n'
 import { AgentMarks } from '../../parts/agent-mark'
 import { approxTokens } from './format'

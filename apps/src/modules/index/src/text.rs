@@ -13,7 +13,7 @@ use tantivy::schema::{
     Value,
 };
 use tantivy::{Index, IndexReader, IndexWriter, ReloadPolicy, TantivyDocument, Term};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use crate::analyzers::{CJK2, LANGS, Lang};
 use crate::rrf::Bucket;
@@ -70,7 +70,7 @@ struct Fields {
 pub struct TextIndex {
     index: Index,
     reader: IndexReader,
-    /// `None` 이면 읽기만 하는 프로세스(memory-server)가 연 것.
+    /// `None` 이면 읽기만 하는 쪽(memory 모듈)이 연 것.
     writer: Option<Mutex<IndexWriter>>,
     f: Fields,
 }

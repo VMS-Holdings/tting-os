@@ -11,12 +11,12 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, SecondsFormat};
 use serde_json::{Value, json};
-use tting_os_accounts::oauth::TokenBundle;
-use tting_os_accounts::store::{Owner, save_bundle};
-use tting_os_app::notices;
-use tting_os_server_kit::{NoticeLevel, Rpc};
-use tting_os_testkit::{TestCtx, serve};
-use tting_os_tting::testing::{NextPoll, tick};
+use tting_task_manager_accounts::oauth::TokenBundle;
+use tting_task_manager_accounts::store::{Owner, save_bundle};
+use tting_task_manager_app::notices;
+use tting_task_manager_server_kit::{NoticeLevel, Rpc};
+use tting_task_manager_testkit::{TestCtx, serve};
+use tting_task_manager_tting::testing::{NextPoll, tick};
 
 /// 2026-12-18T01:02:03.000Z
 const EPOCH_MS: i64 = 1_797_555_723_000;
@@ -204,7 +204,7 @@ async fn poll(t: &TestCtx) {
 
 /// 버스에 나간 알림 (알림 종의 id, OS 알림으로 띄웠나).
 fn drain(
-    bus: &mut tokio::sync::broadcast::Receiver<tting_os_server_kit::ServerEvent>,
+    bus: &mut tokio::sync::broadcast::Receiver<tting_task_manager_server_kit::ServerEvent>,
 ) -> Vec<(String, bool)> {
     let mut out = Vec::new();
     while let Ok(e) = bus.try_recv() {
@@ -432,7 +432,7 @@ async fn another_person_starts_over_and_signing_out_forgets() {
     poll(&t).await;
     bell(&rpc, 1).await;
 
-    tting_os_tting::rpc(t.ctx.clone())
+    tting_task_manager_tting::rpc(t.ctx.clone())
         .call("tting.sign_out", json!({}))
         .await
         .unwrap();
@@ -471,7 +471,7 @@ async fn an_unavailable_server_is_not_a_lost_sign_in_and_keeps_the_place() {
 async fn a_refused_token_is_renewed_once_before_asking_to_sign_in_again() {
     let (s, base) = Server::start().await;
     let (t, rpc) = rig(&base, "").await;
-    let tting = tting_os_tting::rpc(t.ctx.clone());
+    let tting = tting_task_manager_tting::rpc(t.ctx.clone());
     let state = async || tting.call("tting.status", json!({})).await.unwrap()["state"].clone();
     poll(&t).await;
     s.add(1);
@@ -512,8 +512,8 @@ async fn a_refused_token_is_renewed_once_before_asking_to_sign_in_again() {
 async fn a_login_without_the_write_scope_is_asked_to_sign_in_again() {
     let (s, base) = Server::start().await;
     let (t, rpc) = rig(&base, "").await;
-    let tting = tting_os_tting::rpc(t.ctx.clone());
-    tting_os_tting::spawn_loops(t.ctx.clone());
+    let tting = tting_task_manager_tting::rpc(t.ctx.clone());
+    tting_task_manager_tting::spawn_loops(t.ctx.clone());
     *s.no_write_scope.lock().unwrap() = true;
     let vars = json!({"title": "광고비 정산"});
     t.ctx
@@ -544,7 +544,7 @@ async fn a_login_without_the_write_scope_is_asked_to_sign_in_again() {
 async fn sends_the_kinds_turned_on_without_the_words() {
     let (s, base) = Server::start().await;
     let (t, _rpc) = rig(&base, "").await;
-    tting_os_tting::spawn_loops(t.ctx.clone());
+    tting_task_manager_tting::spawn_loops(t.ctx.clone());
     let ev = &t.ctx.events;
     let vars = || json!({"title": "광고비 정산"});
     ev.notice(NoticeLevel::Ok, "server.notice.job_done", vars(), None);
@@ -565,7 +565,7 @@ async fn sends_the_words_only_when_allowed_and_scrubbed() {
     let cfg =
         "notifications:\n  work: { app: false, os: false, tting: true }\n  tting_text: true\n";
     let (t, _rpc) = rig(&base, cfg).await;
-    tting_os_tting::spawn_loops(t.ctx.clone());
+    tting_task_manager_tting::spawn_loops(t.ctx.clone());
     let token = format!("ghp_{}", "a".repeat(36));
     let title = format!("{token} {}", "가".repeat(400));
     t.ctx.events.notice(
@@ -592,7 +592,7 @@ async fn opening_a_notice_reads_it_in_tting() {
     let (s, base) = Server::start().await;
     let (t, rpc) = rig(&base, "").await;
     poll(&t).await;
-    tting_os_tting::spawn_loops(t.ctx.clone());
+    tting_task_manager_tting::spawn_loops(t.ctx.clone());
     s.add(2);
     poll(&t).await;
     let v = bell(&rpc, 2).await;

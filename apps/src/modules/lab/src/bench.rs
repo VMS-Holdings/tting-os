@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::hash::sha256_hex;
-use tting_os_base::{AppError, AppResult};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::hash::sha256_hex;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_runtime::Ctx;
 
 use crate::store::{Run, Saved};
 use crate::subject::{Subject, TEST};
@@ -155,7 +155,7 @@ impl Bench {
                 CURRENT_ID.into()
             }
         };
-        let in_use = tting_os_model::catalog::resolve(&subject.model(&cfg));
+        let in_use = tting_task_manager_model::catalog::resolve(&subject.model(&cfg));
         let models = saved.models.unwrap_or_else(|| vec![in_use.clone()]);
         let cases = saved.cases.unwrap_or_else(|| sample_cases(ctx, &subject));
         let fixed = Fixed::read(ctx, &subject)?;
@@ -175,7 +175,7 @@ impl Bench {
             }
         }
         Ok(Self {
-            judge: tting_os_model::catalog::resolve(&cfg.models.judge),
+            judge: tting_task_manager_model::catalog::resolve(&cfg.models.judge),
             in_use,
             target: saved.target.unwrap_or(TARGET),
             models,
@@ -400,7 +400,7 @@ impl Patch {
             unique("models", models.iter().map(String::as_str))?;
             if let Some(bad) = models
                 .iter()
-                .find(|m| !tting_os_base::chat_models::is_valid_model_setting(m))
+                .find(|m| !tting_task_manager_base::chat_models::is_valid_model_setting(m))
             {
                 return Err(AppError::invalid(format!("invalid model: {bad}")));
             }

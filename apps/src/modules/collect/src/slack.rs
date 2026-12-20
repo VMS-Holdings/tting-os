@@ -6,10 +6,10 @@ use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use regex::Regex;
 use serde_json::{Value, json};
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult};
-use tting_os_store::items::{self, Item, NewItem};
-use tting_os_store::ops;
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_store::items::{self, Item, NewItem};
+use tting_task_manager_store::ops;
 
 use crate::Collector;
 use crate::common::{mention_person, query, record_link_refs, save};
@@ -390,7 +390,7 @@ impl Run<'_> {
                 .unwrap_or_else(|| {
                     format!("https://slack.com/archives/{cid}/p{}", ts.replace('.', ""))
                 });
-            let ev = tting_os_store::items::NewActivity {
+            let ev = tting_task_manager_store::items::NewActivity {
                 source: "slack".into(),
                 source_event_id: format!("handoff:{cid}:{ts}"),
                 verb: "handoff".into(),

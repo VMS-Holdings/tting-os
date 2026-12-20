@@ -4,11 +4,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_runtime::Ctx;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_testkit::TestCtx;
 
 async fn ok(c: &Arc<Ctx>, m: &str, a: Value) -> Value {
-    tting_os_note::rpc(c.clone())
+    tting_task_manager_note::rpc(c.clone())
         .call(m, a)
         .await
         .unwrap_or_else(|e| panic!("{m}: {e:?}"))

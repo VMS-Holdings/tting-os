@@ -21,7 +21,7 @@ impl Notice {
 }
 
 pub(crate) fn run(app: &AppHandle) {
-    let data = tting_os_config::Paths::from_env().data_dir();
+    let data = tting_task_manager_config::Paths::from_env().data_dir();
     remove_moved(&data);
     if data.join(OLD_DATA_DIR).is_dir() {
         tracing::warn!(dir = %data.join(OLD_DATA_DIR).display(), "old postgres data was never moved; install 0.1.12 first to move it");

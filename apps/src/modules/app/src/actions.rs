@@ -3,12 +3,12 @@
 use chrono::NaiveDate;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::refs::parse_ref;
-use tting_os_base::time::{parse_day, today_kst};
-use tting_os_base::{AppError, AppResult};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::refs::parse_ref;
+use tting_task_manager_base::time::{parse_day, today_kst};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_runtime::Ctx;
 
-use tting_os_config::Person;
+use tting_task_manager_config::Person;
 
 use crate::activity::{self, Who};
 use crate::tasks::{self, NewTask, Patch};
@@ -111,10 +111,17 @@ pub(crate) struct FinishArgs {
     pub(crate) via: crate::activity::Via,
 }
 
+/// 받은 메모 · 정리 · 타임라인은 이 workspace 의 것만. 비우면 모두.
+#[derive(Deserialize)]
+pub(crate) struct MemosArgs {
+    pub(crate) workspace: Option<String>,
+}
+
 #[derive(Deserialize)]
 pub(crate) struct NotesArgs {
     pub(crate) period: String,
     pub(crate) date: Option<String>,
+    pub(crate) workspace: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -122,6 +129,11 @@ pub(crate) struct TimelineArgs {
     pub(crate) from: String,
     pub(crate) to: String,
     pub(crate) person: Option<String>,
+    pub(crate) workspace: Option<String>,
+}
+
+pub(crate) fn only_workspace(w: Option<String>) -> Option<String> {
+    w.filter(|w| !w.trim().is_empty())
 }
 
 #[derive(Deserialize)]
@@ -300,15 +312,20 @@ pub(crate) async fn decide_ref(ctx: &Ctx, a: DecideArgs, who: &Who) -> AppResult
     Ok(json!({"item": it.to_json(), "decision": d}))
 }
 
+pub(crate) fn scrum_heads(ctx: &Ctx) -> board::ScrumHeads {
+    board::ScrumHeads::translated(|key| ctx.t(key, &Default::default()))
+}
+
 pub(crate) async fn today(ctx: &Ctx, workspace: Option<String>) -> AppResult<board::Today> {
     let me = ctx.config().me().map(|p| p.handle.clone());
+    let heads = scrum_heads(ctx);
     let pool = ctx.app_sqlite()?;
     let day = today_kst();
     let ws = workspace_or_default(ctx, workspace);
     let (mut t, mut saved) = pool
         .read(move |c| {
             Ok((
-                board::today(c, Some(&ws), day, me.as_deref())?,
+                board::today(c, Some(&ws), day, me.as_deref(), &heads)?,
                 scrum::saved_on(c, day)?,
             ))
         })
@@ -369,6 +386,7 @@ pub(crate) async fn timeline(ctx: &Ctx, a: TimelineArgs) -> AppResult<Value> {
         parse_day(&a.from)?,
         parse_day(&a.to)?,
         person.as_ref(),
+        only_workspace(a.workspace),
     )
     .await
 }

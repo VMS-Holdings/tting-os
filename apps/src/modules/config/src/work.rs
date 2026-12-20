@@ -108,7 +108,6 @@ pub struct LoopSetting {
 #[derive(Debug, Clone, Copy)]
 pub struct LoopSpec {
     pub name: &'static str,
-    pub server: &'static str,
     pub default_minutes: u32,
     pub min_minutes: u32,
     pub max_minutes: u32,
@@ -123,7 +122,6 @@ const DAY: u32 = 24 * 60;
 pub const LOOPS: [LoopSpec; 5] = [
     LoopSpec {
         name: "collect",
-        server: "memory",
         default_minutes: 10,
         min_minutes: 5,
         max_minutes: DAY,
@@ -132,7 +130,6 @@ pub const LOOPS: [LoopSpec; 5] = [
     },
     LoopSpec {
         name: "enrich",
-        server: "memory",
         default_minutes: 60,
         min_minutes: 30,
         max_minutes: DAY,
@@ -141,7 +138,6 @@ pub const LOOPS: [LoopSpec; 5] = [
     },
     LoopSpec {
         name: "knowledge",
-        server: "app",
         default_minutes: 1,
         min_minutes: 1,
         max_minutes: 60,
@@ -150,7 +146,6 @@ pub const LOOPS: [LoopSpec; 5] = [
     },
     LoopSpec {
         name: "knowledge_layers",
-        server: "app",
         default_minutes: 30,
         min_minutes: 5,
         max_minutes: DAY,
@@ -159,7 +154,6 @@ pub const LOOPS: [LoopSpec; 5] = [
     },
     LoopSpec {
         name: "watch",
-        server: "app",
         default_minutes: 1,
         min_minutes: 1,
         max_minutes: 60,

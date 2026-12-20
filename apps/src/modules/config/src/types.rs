@@ -66,7 +66,7 @@ impl Config {
         self.shortcuts
             .quick_chat
             .as_deref()
-            .map_or(tting_os_platform::QUICK_CHAT_SHORTCUT, str::trim)
+            .map_or(tting_task_manager_platform::QUICK_CHAT_SHORTCUT, str::trim)
     }
 
     pub fn me(&self) -> Option<&Person> {
@@ -391,27 +391,41 @@ pub struct RemoteSettings {
     pub enabled: bool,
 }
 
-/// AI 비서: ⌘ · Ctrl 을 누르고 있으면 나오는 비서.
+/// AI 비서: ⌘ · Ctrl 을 두 번 눌러 부르는 비서.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AssistantSettings {
+    pub call: CallSettings,
     pub name: Option<String>,
     /// 성격과 말투. 비서 대화의 규칙에 그대로 들어간다.
     pub persona: Option<String>,
     /// 생김새. 캐릭터를 만들 때 본다.
     pub look: Option<String>,
-    pub hold: HoldSettings,
     pub voice: VoiceSettings,
+    pub desktop: DesktopAssistantSettings,
 }
 
+/// ⌘(macOS) · Ctrl(그 밖)만 짧게 두 번 눌러 부르기. 끄면 바탕화면에서 키를 읽지 않는다
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
-pub struct VoiceSettings {
-    /// 끄면 더 눌러도 보이스 모드로 가지 않는다
+pub struct CallSettings {
     pub enabled: bool,
 }
 
-impl Default for VoiceSettings {
+impl Default for CallSettings {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
+/// 바탕화면의 AI 비서: tting-task-manager 창 밖, 화면 오른쪽 아래. 꺼도 부르면 나온다.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DesktopAssistantSettings {
+    pub enabled: bool,
+}
+
+impl Default for DesktopAssistantSettings {
     fn default() -> Self {
         Self { enabled: true }
     }
@@ -419,19 +433,14 @@ impl Default for VoiceSettings {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
-pub struct HoldSettings {
-    /// 누르기 시작해 비서가 나오기까지
-    pub show_ms: u64,
-    /// 비서가 나온 뒤 보이스 모드까지 더 누르는 시간
-    pub voice_ms: u64,
+pub struct VoiceSettings {
+    /// 끄면 입력칸에 보이스 모드 단추가 없다
+    pub enabled: bool,
 }
 
-impl Default for HoldSettings {
+impl Default for VoiceSettings {
     fn default() -> Self {
-        Self {
-            show_ms: 3000,
-            voice_ms: 3000,
-        }
+        Self { enabled: true }
     }
 }
 
@@ -491,7 +500,7 @@ impl Default for EmbeddingSettings {
     }
 }
 
-/// `@tting-os/outputs` 허용목록. 기본은 아무것도 보내지 않는다.
+/// `@tting-task-manager/outputs` 허용목록. 기본은 아무것도 보내지 않는다.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OutputSettings {
@@ -571,7 +580,7 @@ pub struct PluginSettings {
 impl Default for PluginSettings {
     fn default() -> Self {
         Self {
-            repo: "VMS-Holdings/tting-os-plugin".into(),
+            repo: "VMS-Holdings/tting-task-manager-plugin".into(),
             channel: "stable".into(),
             auto_update: true,
             github_token_secret_ref: None,
@@ -584,36 +593,36 @@ impl Default for PluginSettings {
 #[serde(default)]
 pub struct PortSettings {
     pub app: u16,
-    pub memory: u16,
 }
 
 impl Default for PortSettings {
     fn default() -> Self {
         Self {
-            app: tting_os_base::ports::APP_PORT,
-            memory: tting_os_base::ports::MEMORY_PORT,
+            app: tting_task_manager_base::ports::APP_PORT,
         }
     }
 }
 
-/// 서버 주소는 여기서만 만든다. 개발 · 워치독이 넘긴 `TTING_OS_APP_PORT` · `TTING_OS_MEMORY_PORT` 가 설정보다 앞선다.
+/// 서버 주소는 여기서만 만든다. 개발 · 워치독이 넘긴 `TTING_TASK_MANAGER_APP_PORT` 가 설정보다 앞선다.
 impl PortSettings {
     pub fn app_port(&self) -> u16 {
-        tting_os_base::ports::env_port("TTING_OS_APP_PORT", self.app)
-    }
-    pub fn memory_port(&self) -> u16 {
-        tting_os_base::ports::env_port("TTING_OS_MEMORY_PORT", self.memory)
+        tting_task_manager_base::ports::env_port("TTING_TASK_MANAGER_APP_PORT", self.app)
     }
     pub fn app_url(&self) -> String {
         loopback_url(self.app_port())
     }
-    pub fn memory_url(&self) -> String {
-        loopback_url(self.memory_port())
+    /// 에이전트 CLI 에 주는 읽기 전용 Memory MCP 끝점.
+    pub fn memory_mcp_url(&self) -> String {
+        format!(
+            "{}{}",
+            self.app_url(),
+            tting_task_manager_base::ports::MEMORY_MCP_PATH
+        )
     }
 }
 
 fn loopback_url(port: u16) -> String {
-    format!("http://{}:{port}", tting_os_base::ports::HOST)
+    format!("http://{}:{port}", tting_task_manager_base::ports::HOST)
 }
 
 /// 알림 종류 하나: 앱 알림(종 목록 · 토스트)과 OS 알림, tting 알림함으로 보내기.

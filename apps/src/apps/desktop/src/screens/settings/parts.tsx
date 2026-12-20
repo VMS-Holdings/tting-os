@@ -1,6 +1,6 @@
 // 설정 화면 부품: 페이지 머리, 행을 구분선으로 잇는 묶음.
 import * as React from 'react'
-import { cn, Section } from '@tting-os/ui'
+import { cn, Section } from '@tting-task-manager/ui'
 
 export function SettingsPage({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
@@ -49,10 +49,10 @@ export function SettingsRow({
   selected?: boolean
 } & { [data: `data-${string}`]: string }) {
   const head = (
-    <div className={cn('flex items-center justify-between gap-4', !below && 'px-4 py-3', !below && className)}>
+    <div className={cn('flex flex-wrap items-center justify-between gap-x-4 gap-y-2', !below && 'px-4 py-3', !below && className)}>
       {leading ? <div className="flex shrink-0 items-center">{leading}</div> : null}
       {label || hint ? (
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-40 flex-1 flex-col gap-0.5">
           {label ? (
             <label htmlFor={htmlFor} className="text-body text-ink">
               {label}

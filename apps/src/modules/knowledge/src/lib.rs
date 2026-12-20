@@ -32,12 +32,12 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_mcp::ToolRegistry;
-use tting_os_runtime::Ctx;
-use tting_os_search::Bucket;
-use tting_os_search::fetch::QualCtx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_mcp::ToolRegistry;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_search::Bucket;
+use tting_task_manager_search::fetch::QualCtx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 use crate::cq1::WorkDraft;
 

@@ -216,5 +216,7 @@
   "tool_note": "Adicionar texto",
   "tool_pin": "Ponto",
   "tool_rect": "Região",
-  "tool_text": "Selecionar texto"
+  "tool_text": "Selecionar texto",
+  "made_task": "Tarefa: {title}",
+  "open_task": "Abrir a tarefa"
 }

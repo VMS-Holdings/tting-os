@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, NaiveDate};
 use serde_json::Value;
-use tting_os_base::time::kst_date;
+use tting_task_manager_base::time::kst_date;
 
 use crate::Kind;
 
@@ -10,8 +10,8 @@ pub const UNDATED: &str = "undated";
 pub const MANIFEST_FILE: &str = "manifest.json";
 pub const GUIDE_FILE: &str = "README.md";
 pub const SCHEMA_FILE: &str = "schema.json";
-/// 내보낸 폴더와 가져올 폴더에 함께 두는 설명서. CLI 에 넣는 tting-os 스킬의 한 파일이기도 하다.
-pub const GUIDE: &str = include_str!("../../../../skills/agents/tting-os/DATA.md");
+/// 내보낸 폴더와 가져올 폴더에 함께 두는 설명서. CLI 에 넣는 tting-task-manager 스킬의 한 파일이기도 하다.
+pub const GUIDE: &str = include_str!("../../../../skills/agents/tting-task-manager/DATA.md");
 pub const SCHEMA_TEXT: &str = include_str!("../schema/v1.json");
 
 /// 날짜를 정하는 칸. 앞의 것부터 본다.

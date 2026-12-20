@@ -5,12 +5,12 @@ use std::path::Path;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::time::kst_date;
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::{Connection, Transaction, params};
-use tting_os_db::{Json, Ms, Op, RowExt, all, exec, outbox, scalar};
-use tting_os_runtime::Ctx;
-use tting_os_transfer::{Kind, Mode, Outcome, Page, PageBuilder, newer, resolve};
+use tting_task_manager_base::time::kst_date;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::{Connection, Transaction, params};
+use tting_task_manager_db::{Json, Ms, Op, RowExt, all, exec, outbox, scalar};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_transfer::{Kind, Mode, Outcome, Page, PageBuilder, newer, resolve};
 
 use crate::files::{self, File};
 use crate::store::{self, Message, Session};
@@ -173,7 +173,7 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome>
                 store::new_uuid(),
                 task,
                 kst_date(started),
-                s.title.as_deref().map(tting_os_scrub::scrub),
+                s.title.as_deref().map(tting_task_manager_scrub::scrub),
                 s.project,
                 s.workspace,
                 s.model,
@@ -188,10 +188,10 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome>
     let (mut added, mut differs) = (0, 0);
     for (i, m) in s.messages.iter().enumerate() {
         let seq = m.seq.unwrap_or(i as i64 + 1);
-        let text = m.text.as_deref().map(tting_os_scrub::scrub);
+        let text = m.text.as_deref().map(tting_task_manager_scrub::scrub);
         let have: Option<Message> = store::message(tx, &id, seq)?;
         match have {
-            Some(h) if h.text.as_deref().map(tting_os_scrub::scrub) == text => continue,
+            Some(h) if h.text.as_deref().map(tting_task_manager_scrub::scrub) == text => continue,
             Some(_) if mode != Mode::Overwrite => {
                 differs += 1;
                 continue;
@@ -207,7 +207,7 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome>
                 m.role,
                 text,
                 Json(if m.meta.is_object() {
-                    tting_os_scrub::scrub_value(&m.meta)
+                    tting_task_manager_scrub::scrub_value(&m.meta)
                 } else {
                     json!({})
                 }),
@@ -318,7 +318,7 @@ pub fn import_file(
     if exists(tx, "files", &id)? {
         return Ok(Outcome::Unchanged);
     }
-    let bytes = tting_os_transfer::content(dir, v)?;
+    let bytes = tting_task_manager_transfer::content(dir, v)?;
     let f = File {
         id,
         name: files::safe_name(s("name").unwrap_or_default()),

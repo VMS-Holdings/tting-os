@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
-use tting_os_collect::fake::{FakeHttp, FakeMailbox, FakeTokens};
-use tting_os_collect::{CollectEnv, collect_all};
-use tting_os_store::items;
+use tting_task_manager_collect::fake::{FakeHttp, FakeMailbox, FakeTokens};
+use tting_task_manager_collect::{CollectEnv, collect_all};
+use tting_task_manager_store::items;
 
 const CONFIG: &str = r#"
 people:
@@ -68,7 +68,7 @@ fn http() -> FakeHttp {
 
 #[tokio::test]
 async fn google_calendar_and_gmail() {
-    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await;
     let fake = Arc::new(http());
     let env = CollectEnv {
         store: db.store.clone(),
@@ -80,7 +80,7 @@ async fn google_calendar_and_gmail() {
                 .with("work_gmail", "g-token"),
         ),
         mailbox: Arc::new(FakeMailbox::new("")),
-        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
+        feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
     };
 
     let reps = collect_all(&env, Some("gcal")).await.unwrap();
@@ -120,8 +120,8 @@ async fn google_calendar_and_gmail() {
     assert!(calls.contains("\"timeZone\":\"Asia/Seoul\""));
     assert!(!calls.contains("g-token"), "토큰은 머리에만");
 
-    let today = tting_os_base::time::today_kst();
-    let conns = tting_os_store::query::connections(
+    let today = tting_task_manager_base::time::today_kst();
+    let conns = tting_task_manager_store::query::connections(
         &db.store,
         today - Duration::days(1),
         today + Duration::days(5),

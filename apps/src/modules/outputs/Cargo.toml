@@ -1,20 +1,20 @@
 [package]
-name = "tting-os-outputs"
+name = "tting-task-manager-outputs"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tting-os-base.workspace = true
-tting-os-db.workspace = true
-tting-os-runtime.workspace = true
-tting-os-accounts.workspace = true
-tting-os-mcp.workspace = true
-tting-os-server-kit.workspace = true
-tting-os-scrub.workspace = true
-tting-os-config.workspace = true
-tting-os-mail.workspace = true
-tting-os-secrets.workspace = true
+tting-task-manager-base.workspace = true
+tting-task-manager-db.workspace = true
+tting-task-manager-runtime.workspace = true
+tting-task-manager-accounts.workspace = true
+tting-task-manager-mcp.workspace = true
+tting-task-manager-server-kit.workspace = true
+tting-task-manager-scrub.workspace = true
+tting-task-manager-config.workspace = true
+tting-task-manager-mail.workspace = true
+tting-task-manager-secrets.workspace = true
 base64 = "0.22"
 serde.workspace = true
 serde_json.workspace = true
@@ -22,17 +22,17 @@ tokio.workspace = true
 tracing.workspace = true
 reqwest.workspace = true
 chrono.workspace = true
+regex.workspace = true
 
 [features]
 # 통합 시험이 내부 함수를 부를 때만 (`testing` 모듈).
 testing = []
 
 [dev-dependencies]
-tting-os-db.workspace = true
-tting-os-testkit.workspace = true
-tting-os-mail = { workspace = true, features = ["fake"] }
-tting-os-mcp = { workspace = true, features = ["fake"] }
+tting-task-manager-db.workspace = true
+tting-task-manager-testkit.workspace = true
+tting-task-manager-mail = { workspace = true, features = ["fake"] }
+tting-task-manager-mcp = { workspace = true, features = ["fake"] }
 axum.workspace = true
 proptest.workspace = true
-regex.workspace = true
 walkdir.workspace = true

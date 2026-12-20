@@ -1,4 +1,4 @@
-// 할 일(없으면 대화)에 지금 붙는 표시: 승인 대기 · 질문 대기 · 결과 확인 · 작업 중. 모든 화면이 서버 `runs.live` 하나를 읽는다.
+// 할 일(없으면 대화)에 지금 붙는 표시: 승인 대기 · 질문 대기 · 결과 확인 · 답 옴 · 작업 중. 모든 화면이 서버 `runs.live` 하나를 읽는다.
 import * as React from 'react'
 import type { LiveKind, LiveTask, ServerEvent } from '../api-types'
 import { useLatest, useServerEvent } from '../shell/data'
@@ -13,6 +13,14 @@ export type LiveKinds = ReadonlyMap<string, LiveKind>
 
 export const liveKinds = (items: LiveTask[] | undefined): LiveKinds =>
   new Map((items ?? []).flatMap((l) => (l.ref || l.session ? [[(l.ref ?? l.session)!, l.kind] as const] : [])))
+
+/** 지금 열어 둔 할 일 방에는 「답 옴」을 달지 않는다: 보고 있는 답은 읽은 것이고, 읽음(`chat.seen`)이 서버에 닿기 전에 잠깐 뜨지 않게 한다 */
+export function withoutOpen(live: LiveKinds, open: string | undefined): LiveKinds {
+  if (!open || live.get(open) !== 'answered') return live
+  const rest = new Map(live)
+  rest.delete(open)
+  return rest
+}
 
 export function useLiveKinds(active: boolean): LiveKinds {
   const live = useLatest('runs.live', {}, { active, scopes: ['tasks', 'runs', 'chat'] })

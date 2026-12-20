@@ -1,34 +1,38 @@
-//! 묶음 왕복 · 남의 레코드 · 겹침 처리. memory 서버는 같은 맥락의 RPC 를 빈 포트에 띄워 대신한다.
+//! 묶음 왕복 · 남의 레코드 · 겹침 처리. memory 쪽은 앱 서버처럼 같은 맥락의 RPC 로 단다.
 
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_mcp::ToolRegistry;
-use tting_os_server_kit::rpc_route;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_mcp::ToolRegistry;
+use tting_task_manager_server_kit::Rpc;
+use tting_task_manager_testkit::TestCtx;
 
 struct Home {
     t: TestCtx,
     reg: ToolRegistry,
-    index: Arc<tting_os_index::IndexJob>,
+    index: Arc<tting_task_manager_index::IndexJob>,
+    _memory: Arc<Rpc>,
 }
 
 impl Home {
     async fn new() -> Self {
-        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = l.local_addr().unwrap().port();
-        let yml = format!("ports: {{app: 9, memory: {port}}}\n");
-        let t = TestCtx::sqlite(&yml).await;
+        let yml = "ports: {app: 9}\n";
+        let t = TestCtx::sqlite(yml).await;
         // 가져오면 설정을 파일에서 다시 읽는다
         std::fs::create_dir_all(&t.paths().home).unwrap();
         std::fs::write(t.paths().config_file(), yml).unwrap();
-        let router = rpc_route(Arc::new(tting_os_store::memory_rpc(t.ctx.clone())));
-        tokio::spawn(async move { axum::serve(l, router).await.unwrap() });
-        let index = tting_os_index::open(&t.ctx, None).await.unwrap();
+        let memory = Arc::new(tting_task_manager_store::memory_rpc(t.ctx.clone()));
+        t.ctx.set_rpc(&memory);
+        let index = tting_task_manager_index::open(&t.ctx, None).await.unwrap();
         index.rebuild().await.unwrap();
         let mut reg = ToolRegistry::new("t", &["app-sessions/data-mcp-tools"]);
-        tting_os_exchange::tools(t.ctx.clone(), &mut reg).unwrap();
-        Self { t, reg, index }
+        tting_task_manager_exchange::tools(t.ctx.clone(), &mut reg).unwrap();
+        Self {
+            t,
+            reg,
+            index,
+            _memory: memory,
+        }
     }
 
     async fn call(&self, tool: &str, args: Value) -> Value {
@@ -209,7 +213,7 @@ async fn foreign_data_moves_to_another_home_and_back_without_copies() {
 
     // 색인이 한 번 돌면 찾을 수 있다
     a.index.run_once().await.unwrap();
-    let rpc = tting_os_app::rpc(a.t.ctx.clone());
+    let rpc = tting_task_manager_app::rpc(a.t.ctx.clone());
     for (q, section) in [
         ("certificate", "tasks"),
         ("399", "chats"),
@@ -227,11 +231,11 @@ async fn foreign_data_moves_to_another_home_and_back_without_copies() {
     let folder = std::path::PathBuf::from(file["path"].as_str().unwrap());
     let name = folder.file_name().unwrap().to_string_lossy().into_owned();
     assert!(
-        name.starts_with("tting-os-") && !name.ends_with(".part"),
+        name.starts_with("tting-task-manager-") && !name.ends_with(".part"),
         "{name}"
     );
     let read = |rel: &str| std::fs::read_to_string(folder.join(rel)).unwrap_or_default();
-    assert!(read("README.md").starts_with("# tting-os data folder"));
+    assert!(read("README.md").starts_with("# tting-task-manager data folder"));
     let schema: Value = serde_json::from_str(&read("schema.json")).unwrap();
     assert_eq!(schema["$defs"].as_object().unwrap().len(), 14);
     let m: Value = serde_json::from_str(&read("manifest.json")).unwrap();
@@ -243,7 +247,7 @@ async fn foreign_data_moves_to_another_home_and_back_without_copies() {
             &m["counts"]["task"]
         ),
         (
-            &json!("tting-os-data"),
+            &json!("tting-task-manager-data"),
             &json!(2),
             &json!("Asia/Seoul"),
             &json!(2)
@@ -504,7 +508,7 @@ async fn bad_records_and_bundles_are_refused_one_by_one() {
     std::fs::create_dir_all(folder.join("records")).unwrap();
     std::fs::write(
         folder.join("manifest.json"),
-        r#"{"format":"tting-os-data","version":3}"#,
+        r#"{"format":"tting-task-manager-data","version":3}"#,
     )
     .unwrap();
     let e = a
@@ -614,7 +618,7 @@ async fn days_can_be_picked_and_a_folder_made_by_a_script_is_checked() {
     // 이미 있는 manifest 는 두고 설명서만 새로 쓴다
     std::fs::write(
         work.join("manifest.json"),
-        r#"{"format":"tting-os-data","version":2,"made_by":"convert.py"}"#,
+        r#"{"format":"tting-task-manager-data","version":2,"made_by":"convert.py"}"#,
     )
     .unwrap();
     a.call("prepare_data_folder", json!({"dir": work})).await;
@@ -634,7 +638,7 @@ async fn days_can_be_picked_and_a_folder_made_by_a_script_is_checked() {
     std::fs::create_dir_all(old.join("records")).unwrap();
     std::fs::write(
         old.join("manifest.json"),
-        r#"{"format":"tting-os-data","version":1}"#,
+        r#"{"format":"tting-task-manager-data","version":1}"#,
     )
     .unwrap();
     std::fs::write(
@@ -645,8 +649,31 @@ async fn days_can_be_picked_and_a_folder_made_by_a_script_is_checked() {
     let t = a.call("import_data", json!({"path": old})).await;
     assert_eq!(counts(&t, "task"), [1, 0, 0, 0, 0], "{t}");
 
+    // 앱 이름이 바뀌기 전에 내보낸 폴더도 읽는다. 다른 형식 이름은 거절한다
+    let renamed = out.path().join("before-rename");
+    std::fs::create_dir_all(renamed.join("records")).unwrap();
+    let manifest = |format: &str| json!({"format": format, "version": 1}).to_string();
+    std::fs::write(
+        renamed.join("records/task.jsonl"),
+        format!("{}\n", task("before:1", "2026-01-02T00:00:00Z")),
+    )
+    .unwrap();
+    std::fs::write(
+        renamed.join("manifest.json"),
+        manifest(tting_task_manager_base::legacy::DATA_FORMAT),
+    )
+    .unwrap();
+    let t = a.call("import_data", json!({"path": renamed})).await;
+    assert_eq!(counts(&t, "task"), [1, 0, 0, 0, 0], "{t}");
+    std::fs::write(renamed.join("manifest.json"), manifest("other-data")).unwrap();
+    assert!(
+        a.try_call("import_data", json!({"path": renamed}))
+            .await
+            .is_err()
+    );
+
     // 설정 화면 RPC: 바꾸는 일은 화면에서 누른 것만 받는다
-    let rpc = tting_os_exchange::rpc(a.t.ctx.clone());
+    let rpc = tting_task_manager_exchange::rpc(a.t.ctx.clone());
     let info = rpc.call("data.info", json!({})).await.unwrap();
     assert!(info["default_dir"].as_str().is_some_and(|d| !d.is_empty()));
     let dry = rpc

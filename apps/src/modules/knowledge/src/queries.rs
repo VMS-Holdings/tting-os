@@ -5,12 +5,12 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::Config;
-use tting_os_db::rusqlite::params;
-use tting_os_db::{Json, Ms, Store, db_err};
-use tting_os_index::{Dir, Edge, GraphView, IndexSet, Indexes, Layer};
-use tting_os_search::trgm;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::Config;
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{Json, Ms, Store, db_err};
+use tting_task_manager_index::{Dir, Edge, GraphView, IndexSet, Indexes, Layer};
+use tting_task_manager_search::trgm;
 
 use crate::nodes::{self, KgEdge, KgNode};
 use crate::ontology::TBox;
@@ -396,7 +396,10 @@ pub fn trace_history(
     seeds: &[String],
     vaults: Option<&[String]>,
 ) -> AppResult<Value> {
-    let as_of = a.as_of.as_deref().and_then(tting_os_vault::okf::parse_time);
+    let as_of = a
+        .as_of
+        .as_deref()
+        .and_then(tting_task_manager_vault::okf::parse_time);
     let hops = a.hops.unwrap_or(5).clamp(1, 5) as usize;
     let limit = a.limit.unwrap_or(50).clamp(1, 200) as usize;
     let mut keys: BTreeSet<String> = seeds.iter().cloned().collect();
@@ -678,7 +681,7 @@ pub fn node(idx: &Indexes, vault_root: &std::path::Path, key: &str) -> AppResult
         .path
         .as_deref()
         .and_then(|p| std::fs::read_to_string(vault_root.join(p)).ok())
-        .map(|t| tting_os_vault::fm::split(&t).1.trim().to_string());
+        .map(|t| tting_task_manager_vault::fm::split(&t).1.trim().to_string());
     let touching = nodes::edges_of(&idx.graph, key)?;
     let others: Vec<String> = touching
         .iter()
@@ -753,7 +756,8 @@ mod tests {
     #[test]
     fn audience_blocks_personal() {
         let cfg: Config =
-            tting_os_config::parse("vaults:\n  work: {}\n  home:\n    personal: true\n").unwrap();
+            tting_task_manager_config::parse("vaults:\n  work: {}\n  home:\n    personal: true\n")
+                .unwrap();
         assert_eq!(allowed_vaults(&cfg, "team"), Some(vec!["work".to_string()]));
         assert_eq!(
             allowed_vaults(&cfg, "external"),

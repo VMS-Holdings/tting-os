@@ -1,6 +1,7 @@
-// AI 비서: content 왼쪽 아래에 나오는 캐릭터와 말풍선. 막 나왔을 때는 부른 것을 알리고, 손을 떼면 앱 전체에 시킬 말을 글로 받는다. 더 누르고 있으면 말로 듣는다(보이스 모드).
+// AI 비서: content 왼쪽 아래에 나오는 캐릭터와 말풍선. ⌘ · Ctrl 을 두 번 누르면 앱 전체에 시킬 말을 글로 받고, 마이크 단추로 말로 듣는다(보이스 모드).
 // 여기서 나눈 말도 일반 대화 하나다. 다른 것은 이름과 persona 가 붙는 것뿐이다.
-import { Button, cn, ErrorLine, FloatComposer, IconButton, Kbd, type RichInputHandle, ScrollArea } from '@tting-os/ui'
+// 바탕화면의 AI 비서 창(`desk`)은 같은 말풍선을 캐릭터 왼쪽에 연다. 캐릭터와 자리는 그 창이 정한다.
+import { Button, cn, ErrorLine, FloatComposer, IconButton, Kbd, type RichInputHandle, ScrollArea } from '@tting-task-manager/ui'
 import { Mic, X } from 'lucide-react'
 import * as React from 'react'
 import type { AssistantMoodId, SettingsView } from '../api-types'
@@ -9,10 +10,10 @@ import { fileSize } from '../parts/files'
 import { Transcript } from '../screens/rooms/Transcript'
 import { useSession } from '../screens/rooms/useSession'
 import { useSettings } from '../screens/settings/useSettings'
-import { dismiss, getHoldTimes, setMode, talkIn, useAssistantMode, useAssistantSession, useHeldMs } from './assistant-state'
+import { dismiss, setMode, setMood, talkIn, useAssistantMode, useAssistantMood, useAssistantSession } from './assistant-state'
 import { AssistantLook } from './AssistantLook'
 import { act } from './data'
-import { voiceRingAt } from './hold'
+import { deskOpenApp } from './desk'
 import { chatRoute, go } from './nav'
 import { isDownloadError, onVoice, percentOf, voiceDownload, voiceError, voiceStart, voiceStatus, voiceStop } from './voice'
 import { useWorkspace } from './workspace'
@@ -22,7 +23,13 @@ export const assistantName = (s: SettingsView | undefined): string => s?.assista
 
 const BALLOON = 'relative mb-7 w-balloon animate-balloon motion-reduce:animate-none'
 const TAIL = 'absolute bottom-5 -left-1.5 size-3 rotate-45 border-b border-l border-input bg-panel'
-const MIC_RING = 2 * Math.PI * 16
+/** 바탕화면: 말풍선이 캐릭터 왼쪽이라 꼬리는 오른쪽을 가리킨다 */
+const DESK_TAIL = 'absolute bottom-5 -right-1.5 size-3 -rotate-135 border-b border-l border-input bg-panel'
+const Desk = React.createContext(false)
+
+function Tail() {
+  return <span aria-hidden className={React.useContext(Desk) ? DESK_TAIL : TAIL} />
+}
 /** 말이 없으면 보이스 모드를 스스로 끝내기까지 */
 const SILENT_MS = 30_000
 const BARS = 16
@@ -30,10 +37,10 @@ const BAR = { width: 6, gap: 4, height: 30, min: 3 }
 /** 받아쓰지 못한 말 하나. 듣기는 이어진다 */
 const PASSING: MsgKey = 'voice.error.transcribe_failed'
 
-export function Assistant() {
+export function Assistant({ desk = false }: { desk?: boolean }) {
   const mode = useAssistantMode()
   const session = useAssistantSession()
-  const [mood, setMood] = React.useState<AssistantMoodId>('idle')
+  const mood = useAssistantMood()
   React.useEffect(() => {
     if (mode === 'idle') return
     // 비서가 나와 있으면 Esc 는 비서만 닫는다 (설정에서 나가기 같은 화면의 Esc 까지 가지 않게 먼저 받는다)
@@ -46,41 +53,21 @@ export function Assistant() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [mode])
   if (mode === 'idle') return null
+  const balloon = mode === 'voice' ? <Voice session={session} onMood={setMood} /> : <Form session={session} onMood={setMood} />
+  if (desk)
+    return (
+      <Desk.Provider value>
+        <div data-testid="assistant" data-mode={mode} data-desk-hit className="relative z-20">
+          {balloon}
+        </div>
+      </Desk.Provider>
+    )
   return (
     <div data-testid="assistant" data-mode={mode} className="pointer-events-none absolute bottom-4 left-4 z-20 flex items-end gap-3.5">
       <div data-testid="assistant-look" className="size-assistant shrink-0 animate-summon motion-reduce:animate-none">
-        <AssistantLook mood={mode === 'called' ? 'called' : mood} className="size-full" />
+        <AssistantLook mood={mood} className="size-full" />
       </div>
-      {mode === 'called' ? <Called /> : mode === 'voice' ? <Voice session={session} onMood={setMood} /> : <Form session={session} onMood={setMood} />}
-    </div>
-  )
-}
-
-function Called() {
-  const t = useT()
-  const heldMs = useHeldMs()
-  const times = getHoldTimes()
-  return (
-    <div role="status" className={BALLOON}>
-      <div className="flex items-center gap-3 rounded-xl border border-input bg-panel px-4 py-3 shadow-pop">
-        {times.voiceMs === null ? null : (
-          <span aria-hidden className="relative inline-flex size-9 shrink-0 items-center justify-center text-ink2">
-            <svg viewBox="0 0 36 36" data-testid="assistant-voice-ring" className="absolute inset-0 size-9 -rotate-90">
-              <circle cx="18" cy="18" r="16" className="fill-none stroke-muted" strokeWidth="3" />
-              <circle cx="18" cy="18" r="16" className="fill-none stroke-accent" strokeWidth="3" strokeLinecap="round" strokeDasharray={MIC_RING} strokeDashoffset={MIC_RING * (1 - voiceRingAt(heldMs, times))} />
-            </svg>
-            <Mic className="size-4" />
-          </span>
-        )}
-        <div className="min-w-0 flex-1">
-          <p className="text-body font-semibold text-ink">
-            <span className="mr-1 text-accent">?</span>
-            {t('assistant.called')}
-          </p>
-          <p className="text-meta text-ink2">{times.voiceMs === null ? t('assistant.called_release') : t('assistant.called_voice', { n: Math.round(times.voiceMs / 1000) })}</p>
-        </div>
-      </div>
-      <span aria-hidden className={TAIL} />
+      {balloon}
     </div>
   )
 }
@@ -135,7 +122,7 @@ function Form({ session, onMood }: { session: string | null; onMood: (m: Assista
   const input = React.useRef<RichInputHandle>(null)
 
   React.useEffect(() => input.current?.focus(), [])
-  React.useEffect(() => onMood(working ? (view.live ? 'speak' : 'think') : 'idle'), [working, view.live, onMood])
+  React.useEffect(() => onMood(working ? (view.live ? 'speak' : 'think') : 'called'), [working, view.live, onMood])
 
   const send = async () => {
     const q = text.trim()
@@ -143,8 +130,12 @@ function Form({ session, onMood }: { session: string | null; onMood: (m: Assista
     setText('')
     if (!(await talk.send(q))) setText(q)
   }
+  const desk = React.useContext(Desk)
   const openChat = () => {
-    if (session) go(chatRoute(session))
+    if (session) {
+      if (desk) void deskOpenApp(chatRoute(session))
+      else go(chatRoute(session))
+    }
     dismiss()
   }
 
@@ -187,7 +178,7 @@ function Form({ session, onMood }: { session: string | null; onMood: (m: Assista
           </>
         }
       />
-      <span aria-hidden className={TAIL} />
+      <Tail />
     </div>
   )
 }
@@ -366,7 +357,7 @@ function Voice({ session, onMood }: { session: string | null; onMood: (m: Assist
           </Button>
         </div>
       </div>
-      <span aria-hidden className={TAIL} />
+      <Tail />
     </div>
   )
 }

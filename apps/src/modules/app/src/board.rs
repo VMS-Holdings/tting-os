@@ -5,10 +5,10 @@ use std::collections::HashMap;
 use chrono::{Days, NaiveDate};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::time::kst_date;
-use tting_os_db::rusqlite::{Connection, params};
-use tting_os_db::{Ms, all};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::time::kst_date;
+use tting_task_manager_db::rusqlite::{Connection, params};
+use tting_task_manager_db::{Ms, all};
 
 use crate::decide::{self, Decision};
 use crate::tasks::{ITEM_COLUMNS, Item, status_of};
@@ -80,6 +80,38 @@ pub(crate) struct Todo {
 pub(crate) struct Scrum {
     pub morning: String,
     pub evening: String,
+}
+
+/// Scrum 글의 머리말. 화면에 보이는 글은 화면 언어로 옮기고, vault 에 남는 글은 화면 언어가 바뀌어도 같게 영어로 둔다.
+#[derive(Debug, Clone)]
+pub struct ScrumHeads {
+    yesterday: String,
+    today: String,
+    blockers: String,
+    done_today: String,
+    in_progress: String,
+    tomorrow: String,
+}
+
+impl ScrumHeads {
+    pub fn english() -> Self {
+        Self::with(|_, en| en.into())
+    }
+
+    pub fn translated(t: impl Fn(&str) -> String) -> Self {
+        Self::with(|key, _| t(key))
+    }
+
+    fn with(text: impl Fn(&str, &str) -> String) -> Self {
+        Self {
+            yesterday: text("server.scrum.yesterday", "Yesterday"),
+            today: text("server.scrum.today", "Today"),
+            blockers: text("server.scrum.blockers", "Blockers"),
+            done_today: text("server.scrum.done_today", "Done today"),
+            in_progress: text("server.scrum.in_progress", "In progress"),
+            tomorrow: text("server.scrum.tomorrow", "Tomorrow"),
+        }
+    }
 }
 
 /// 원문 쪽에서 닫혀 자동으로 끝난 할 일 (Reopen 가능).
@@ -338,7 +370,12 @@ fn block(out: &mut Vec<String>, heading: &str, lines: Vec<String>) {
 }
 
 /// Scrum 글. `items` 는 보드 후보와 같다.
-pub(crate) fn scrum_text(kind: &str, items: &[Item], today: NaiveDate) -> String {
+pub(crate) fn scrum_text(
+    kind: &str,
+    items: &[Item],
+    today: NaiveDate,
+    heads: &ScrumHeads,
+) -> String {
     let yesterday = today - Days::new(1);
     let tomorrow = today + Days::new(1);
     let done_on = |d: NaiveDate| -> Vec<String> {
@@ -365,16 +402,16 @@ pub(crate) fn scrum_text(kind: &str, items: &[Item], today: NaiveDate) -> String
         .collect();
     let mut out = Vec::new();
     if kind == "evening" {
-        block(&mut out, "Done today", done_on(today));
-        block(&mut out, "In progress", doing);
+        block(&mut out, &heads.done_today, done_on(today));
+        block(&mut out, &heads.in_progress, doing);
         let next: Vec<String> = items
             .iter()
             .filter(|i| status_of(i) == "todo" && i.due.is_some_and(|d| d <= tomorrow))
             .map(line)
             .collect();
-        block(&mut out, "Tomorrow", next);
+        block(&mut out, &heads.tomorrow, next);
     } else {
-        block(&mut out, "Yesterday", done_on(yesterday));
+        block(&mut out, &heads.yesterday, done_on(yesterday));
         let mut plan = doing;
         plan.extend(
             items
@@ -382,8 +419,8 @@ pub(crate) fn scrum_text(kind: &str, items: &[Item], today: NaiveDate) -> String
                 .filter(|i| status_of(i) == "todo" && i.due.is_some_and(|d| d <= today))
                 .map(line),
         );
-        block(&mut out, "Today", plan);
-        block(&mut out, "Blockers", blocked);
+        block(&mut out, &heads.today, plan);
+        block(&mut out, &heads.blockers, blocked);
     }
     out.join("\n")
 }
@@ -393,6 +430,7 @@ pub(crate) fn today(
     workspace: Option<&str>,
     today: NaiveDate,
     me: Option<&str>,
+    heads: &ScrumHeads,
 ) -> AppResult<Today> {
     let items = load_items(c, workspace)?;
     let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
@@ -404,8 +442,8 @@ pub(crate) fn today(
         None => items,
     };
     let scrum = Scrum {
-        morning: scrum_text("morning", &mine, today),
-        evening: scrum_text("evening", &mine, today),
+        morning: scrum_text("morning", &mine, today, heads),
+        evening: scrum_text("evening", &mine, today, heads),
     };
     Ok(Today {
         summary,
@@ -502,12 +540,20 @@ pub(crate) mod tests {
         d.meta = json!({"auto_closed": true});
         let (b, _, _, _) = arrange(&[d.clone()], &[], today());
         assert_eq!(b.done[0]["auto_closed"], true);
-        let t = scrum_text(
-            "evening",
-            &[d, item(2, "in_progress", "manual", None)],
-            tting_os_base::time::today_kst(),
-        );
+        let items = [d, item(2, "in_progress", "manual", None)];
+        let day = tting_task_manager_base::time::today_kst();
+        let t = scrum_text("evening", &items, day, &ScrumHeads::english());
         assert!(t.contains("*Done today*") && t.contains("t1") && t.contains("t2"));
+
+        let heads = ScrumHeads::translated(|key| format!("<{key}>"));
+        assert_eq!(
+            scrum_text("evening", &items, day, &heads),
+            "*<server.scrum.done_today>*\n• t1\n*<server.scrum.in_progress>*\n• t2\n*<server.scrum.tomorrow>*\n• -"
+        );
+        assert_eq!(
+            scrum_text("morning", &[], day, &heads),
+            "*<server.scrum.yesterday>*\n• -\n*<server.scrum.today>*\n• -\n*<server.scrum.blockers>*\n• -"
+        );
     }
 
     #[test]

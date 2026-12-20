@@ -1,6 +1,6 @@
 use serde_json::json;
-use tting_os_index::fake::hash_vector;
-use tting_os_index::{Dir, Edge, GraphStore, Layer, Node, VectorIndex};
+use tting_task_manager_index::fake::hash_vector;
+use tting_task_manager_index::{Dir, Edge, GraphStore, Layer, Node, VectorIndex};
 
 #[test]
 fn nearest_neighbours_survive_save_and_reload() {

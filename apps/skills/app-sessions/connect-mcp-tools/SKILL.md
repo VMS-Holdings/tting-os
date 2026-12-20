@@ -1,10 +1,10 @@
 ---
 name: connect-mcp-tools
-description: Tool descriptions for the external-agent MCP (`/mcp/connect`). MCP clients outside the app, such as Claude Code · Claude Desktop, read and drive tting-os tasks · chats · Runs.
+description: Tool descriptions for the external-agent MCP (`/mcp/connect`). MCP clients outside the app, such as Claude Code · Claude Desktop, read and drive tting-task-manager tasks · chats · Runs.
 ---
 # External agent tools
 
-tting-os is a work app running on this computer. Tasks are referenced as `#<id>`. States are `backlog` · `todo` · `in_progress` · `in_review` · `done` · `canceled`. Chats are referenced by session id, and handed-off work (Run) by Run id. A Run is an execution in which an agent inside the app handles one task on your behalf.
+tting-task-manager is a work app running on this computer. Tasks are referenced as `#<id>`. States are `backlog` · `todo` · `in_progress` · `in_review` · `done` · `canceled`. Chats are referenced by session id, and handed-off work (Run) by Run id. A Run is an execution in which an agent inside the app handles one task on your behalf.
 
 ## list_tasks
 Shows the task list, most recently changed first. Can filter by state · topic · search terms.

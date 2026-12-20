@@ -1,5 +1,5 @@
-// 화면 한 장의 틀(@tting-os/ui `ScreenFrame`)에 보기 전환을 넣은 것. 할 일을 보는 화면은 `TaskScreen`, 나머지는 `Screen` 으로만 틀을 잡는다.
-import { Button, Kbd, ScreenFrame } from '@tting-os/ui'
+// 화면 한 장의 틀(@tting-task-manager/ui `ScreenFrame`)에 보기 전환을 넣은 것. 할 일을 보는 화면은 `TaskScreen`, 나머지는 `Screen` 으로만 틀을 잡는다.
+import { Button, Kbd, ScreenFrame, Skeleton, SkeletonList } from '@tting-task-manager/ui'
 import { Search, SquaresUnite } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'
@@ -43,6 +43,16 @@ export function Screen({ actions, ...p }: React.ComponentProps<typeof ScreenFram
         </>
       }
     />
+  )
+}
+
+/** 화면을 불러오는 동안의 틀: 제목 줄 자리와 목록 자리표. 셸(보기 칸이 뜨기 전)과 칸(화면 코드를 받는 동안)이 같은 것을 그려 끊기지 않는다 */
+export function ScreenLoading() {
+  const t = useT()
+  return (
+    <ScreenFrame title={t('common.loading')} hideTitle lead={<Skeleton className="h-6 w-32" />} aria-busy data-screen-loading>
+      <SkeletonList className="px-screen-x py-4" rows={6} />
+    </ScreenFrame>
   )
 }
 

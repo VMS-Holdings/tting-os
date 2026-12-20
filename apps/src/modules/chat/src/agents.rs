@@ -2,18 +2,18 @@
 //!
 //! 로그인 보관과 전환은 [`crate::cli_accounts`].
 //! 사용량은 지금 쓰는 계정만 조회하고 `<data>/agent-usage.json` 에 캐시한다.
-//! 모델 목록은 CLI 에서 읽어 [`tting_os_model::catalog`] 에 둔다.
+//! 모델 목록은 CLI 에서 읽어 [`tting_task_manager_model::catalog`] 에 둔다.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tting_os_base::chat_models::{Engine, engine_model_id};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{EditOp, MODEL_ROLES};
-use tting_os_model::catalog::{self, Catalog, EngineModels};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::NoticeLevel;
+use tting_task_manager_base::chat_models::{Engine, engine_model_id};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{EditOp, MODEL_ROLES};
+use tting_task_manager_model::catalog::{self, Catalog, EngineModels};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::NoticeLevel;
 
 use crate::cli_accounts::{self, ClaudeWatch, PROVIDERS, PollPlan};
 use crate::engine::{EngineHolder, engine};
@@ -72,7 +72,7 @@ async fn read_models(acc: &cli_accounts::Accounts, e: Engine) -> AppResult<Engin
         Engine::Agy => catalog::parse_agy(&out.stdout),
     }
     .map_err(|e| {
-        let why = tting_os_scrub::scrubbed_line(&out.stderr, 200);
+        let why = tting_task_manager_scrub::scrubbed_line(&out.stderr, 200);
         AppError::unavailable(format!("{bin}: {e} {why}"))
     })
 }
@@ -128,12 +128,12 @@ pub async fn refresh_models(ctx: &Arc<Ctx>, only: Option<&str>) -> AppResult<Val
 
 /// 설정에 고른 모델 가운데 이번에 사라진 것과 대신 쓸 것.
 fn replaced(
-    cfg: &tting_os_config::Config,
+    cfg: &tting_task_manager_config::Config,
     before: &Catalog,
     next: &Catalog,
 ) -> std::collections::BTreeMap<String, String> {
     let s = cfg.models.system();
-    let areas = tting_os_config::WorkArea::ALL.map(|a| cfg.area_model(a));
+    let areas = tting_task_manager_config::WorkArea::ALL.map(|a| cfg.area_model(a));
     let roles = cfg.roles.values().map(|r| r.model.trim().to_string());
     [s.judge, s.batch]
         .into_iter()
@@ -152,7 +152,7 @@ pub fn signed_in(ctx: &Arc<Ctx>) -> (Vec<&'static str>, Option<(&'static str, St
 
 /// `agents.today` — 제공자마다 오늘 시작한 대화 · Run 의 쓴 금액 합과 개수.
 pub async fn today(ctx: &Arc<Ctx>) -> AppResult<Value> {
-    let day = tting_os_base::time::today_kst();
+    let day = tting_task_manager_base::time::today_kst();
     let rows = crate::store::spend_on(ctx.app_sqlite()?, day).await?;
     Ok(json!({"date": day, "providers": sum_spend(&rows)}))
 }
@@ -160,7 +160,8 @@ pub async fn today(ctx: &Arc<Ctx>) -> AppResult<Value> {
 fn sum_spend(rows: &[(Option<String>, String, f64)]) -> Value {
     let mut by: std::collections::BTreeMap<String, (f64, i64, i64)> = Default::default();
     for (model, kind, cost) in rows {
-        let engine = tting_os_base::chat_models::engine_of_model(model.as_deref().unwrap_or(""));
+        let engine =
+            tting_task_manager_base::chat_models::engine_of_model(model.as_deref().unwrap_or(""));
         let id = json!(engine).as_str().unwrap_or_default().to_string();
         let e = by.entry(id).or_default();
         e.0 += cost;
@@ -184,10 +185,14 @@ pub fn set_system_model(ctx: &Arc<Ctx>, role: &str, model: &str) -> AppResult<Va
         return Err(AppError::invalid(format!("unknown role: {role}")));
     }
     let empty_run = role == "run" && model.is_empty();
-    if !empty_run && !tting_os_base::chat_models::is_valid_model_setting(model) {
+    if !empty_run && !tting_task_manager_base::chat_models::is_valid_model_setting(model) {
         return Err(AppError::invalid(format!("invalid model: {model}")));
     }
-    tting_os_config::edit_config_file(&ctx.paths, None, &[EditOp::set(&["models", role], model)])?;
+    tting_task_manager_config::edit_config_file(
+        &ctx.paths,
+        None,
+        &[EditOp::set(&["models", role], model)],
+    )?;
     ctx.reload_config()?;
     ctx.events.changed("settings");
     Ok(overview(ctx)["system_models"].clone())
@@ -197,7 +202,7 @@ fn resume_message(ctx: &Ctx) -> AppResult<String> {
     ctx.skills.get().render(
         "delegated-runs/run-resume-after-account-switch",
         "message",
-        &tting_os_skills::Slots::new(),
+        &tting_task_manager_skills::Slots::new(),
     )
 }
 
@@ -398,7 +403,7 @@ mod tests {
 
     #[test]
     fn a_saved_model_that_went_away_is_told_once() {
-        let cfg: tting_os_config::Config = serde_yaml::from_str(
+        let cfg: tting_task_manager_config::Config = serde_yaml::from_str(
             "models: {conversation: claude-opus-5-5, judge: claude-opus-5-5, batch: 'agy:gemini-4-neon-low'}\nroles: {dev: {model: claude-opus-5}}",
         )
         .unwrap();

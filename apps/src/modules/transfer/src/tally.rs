@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::db_err;
-use tting_os_db::rusqlite::Transaction;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::db_err;
+use tting_task_manager_db::rusqlite::Transaction;
 
 use crate::{Batch, Kind, Mode};
 

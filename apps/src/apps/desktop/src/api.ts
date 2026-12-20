@@ -1,5 +1,5 @@
-// 서버 RPC 계층. Tauri 안에서는 invoke('tting_os_call' | 'tting_os_batch'), 브라우저에서는 고정 자료,
-// 개발 전용 VITE_TTING_OS_LIVE=1 이면 Vite 프록시(/agent)로 실제 서버를 부른다. 렌더러는 127.0.0.1 로 직접 fetch 하지 않는다.
+// 서버 RPC 계층. Tauri 안에서는 invoke('tting_task_manager_call' | 'tting_task_manager_batch'), 브라우저에서는 고정 자료,
+// 개발 전용 VITE_TTING_TASK_MANAGER_LIVE=1 이면 Vite 프록시(/agent)로 실제 서버를 부른다. 렌더러는 127.0.0.1 로 직접 fetch 하지 않는다.
 import type * as T from './api-types'
 
 type Ok = { ok: true } | Record<string, unknown> | null
@@ -87,6 +87,7 @@ interface Methods {
   'chat.approve': [{ session: string; request_id: string; allow: boolean }, Ok]
   'chat.set_model': [{ session: string; model: string }, Ok]
   'chat.set_done': [{ session: string; done: boolean }, Ok]
+  'chat.seen': [{ session: string }, Ok]
   'chat.delete': [{ session: string }, Ok]
   'chat.trace': [{ session: string; tool_id: string }, T.TraceResult]
   'agents.overview': [{}, T.AgentsOverview]
@@ -206,7 +207,11 @@ interface Methods {
   'notices.list': [{ limit?: number }, { items: T.Notice[]; unread: number }]
   'notices.read': [{ id?: string }, { read: number }]
   'accounts.catalog': [{}, T.ConnectionCatalog]
-  'accounts.list': [{}, { items: T.AccountConnection[] }]
+  'accounts.list': [{}, { items: T.AccountConnection[]; logins: T.PendingLogin[] }]
+  /** 기다리는 로그인의 인가 주소 (처음 연 것 그대로) */
+  'accounts.login_url': [{ id: string }, { url: string }]
+  /** 앱이 기다리던 것만 지운다. 브라우저에서 마쳐도 연결되지 않는다 */
+  'accounts.login_cancel': [{ id: string }, { canceled: boolean }]
   'accounts.connect': [T.ConnectArgs, T.ConnectOutcome]
   'accounts.add_custom_mcp': [{ url: string; connection?: string; name?: string; note?: string }, T.ConnectOutcome]
   'accounts.rename': [{ connection: string; name: string; note?: string }, { connection: string; name: string }]
@@ -347,9 +352,9 @@ export function withTimeout<R>(p: Promise<R>, ms: number): Promise<R> {
 /** 내장 window 보기 칸(`/plugin-ui/window/`) 안. 앱 자료는 셸 `host` 메시지로만 받는다 */
 export const inFrame = typeof location !== 'undefined' && location.pathname.startsWith('/plugin-ui/')
 export const inTauri = !inFrame && '__TAURI_INTERNALS__' in globalThis
-export const liveBrowser = !inFrame && !inTauri && import.meta.env.DEV && import.meta.env.VITE_TTING_OS_LIVE === '1'
-/** 고정 자료 모드: 브라우저(라이브 아님) 또는 VITE_TTING_OS_FIXTURE=1 */
-export const fixtureMode = !inFrame && ((!inTauri && !liveBrowser) || import.meta.env.VITE_TTING_OS_FIXTURE === '1')
+export const liveBrowser = !inFrame && !inTauri && import.meta.env.DEV && import.meta.env.VITE_TTING_TASK_MANAGER_LIVE === '1'
+/** 고정 자료 모드: 브라우저(라이브 아님) 또는 VITE_TTING_TASK_MANAGER_FIXTURE=1 */
+export const fixtureMode = !inFrame && ((!inTauri && !liveBrowser) || import.meta.env.VITE_TTING_TASK_MANAGER_FIXTURE === '1')
 
 export type Envelope = { ok: true; value: unknown } | { ok: false; error: RpcError }
 export type Transport = {
@@ -366,7 +371,7 @@ export function setRequestLanguage(l: string) {
 const post = async <R,>(body: unknown): Promise<R> => {
   const r = await fetch('/agent/call', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-tting-os-lang': lang },
+    headers: { 'content-type': 'application/json', 'x-tting-task-manager-lang': lang },
     body: JSON.stringify(body),
   })
   return (await r.json()) as R
@@ -393,8 +398,8 @@ function getTransport(): Promise<Transport> {
       : liveBrowser
         ? Promise.resolve(liveTransport)
         : import('@tauri-apps/api/core').then(({ invoke }) => ({
-            call: (method, args) => invoke<Envelope>('tting_os_call', { method, args }),
-            batch: (calls) => invoke<{ results: Envelope[] }>('tting_os_batch', { calls }),
+            call: (method, args) => invoke<Envelope>('tting_task_manager_call', { method, args }),
+            batch: (calls) => invoke<{ results: Envelope[] }>('tting_task_manager_batch', { calls }),
           }))
   }
   return transport
@@ -497,7 +502,7 @@ export async function updateStatus(): Promise<T.UpdateStatus | null> {
 }
 
 export async function onUpdate(cb: (s: T.UpdateStatus) => void): Promise<() => void> {
-  if (inTauri) return onShellEvent<T.UpdateStatus>('tting-os://update', cb)
+  if (inTauri) return onShellEvent<T.UpdateStatus>('tting-task-manager://update', cb)
   updateSubs.add(cb)
   return () => updateSubs.delete(cb)
 }
@@ -574,17 +579,22 @@ export function emitLocal(e: T.ServerEvent): void {
   for (const l of listeners) l(e)
 }
 
+/** 개발용 브라우저는 SSE 이벤트 이름마다 따로 듣는다. 빠진 종류가 있으면 타입 검사가 막는다 */
+const SERVER_EVENT_KINDS = ['chat', 'run', 'task', 'notice', 'changed', 'market_run', 'plugin_ask', 'open_screen'] as const
+const everyKind: Exclude<T.ServerEvent['kind'], (typeof SERVER_EVENT_KINDS)[number]> extends never ? true : never = true
+void everyKind
+
 export function onServerEvent(l: Listener): () => void {
   listeners.add(l)
   if (!wired) {
     wired = true
     if (inTauri) {
       void import('@tauri-apps/api/event').then(({ listen }) => {
-        void listen<T.ServerEvent>('tting-os://event', (ev) => emitLocal(ev.payload))
+        void listen<T.ServerEvent>('tting-task-manager://event', (ev) => emitLocal(ev.payload))
       })
     } else if (liveBrowser) {
       const es = new EventSource('/agent/events')
-      for (const kind of ['chat', 'run', 'task', 'notice', 'changed', 'market_run', 'plugin_ask']) {
+      for (const kind of SERVER_EVENT_KINDS) {
         es.addEventListener(kind, (ev) => emitLocal(JSON.parse((ev as MessageEvent<string>).data) as T.ServerEvent))
       }
     }
@@ -592,7 +602,7 @@ export function onServerEvent(l: Listener): () => void {
   return () => listeners.delete(l)
 }
 
-export async function onShellEvent<P>(name: 'tting-os://watchdog' | 'tting-os://theme' | 'tting-os://route' | 'tting-os://update' | 'tting-os://voice', cb: (p: P) => void): Promise<() => void> {
+export async function onShellEvent<P>(name: 'tting-task-manager://watchdog' | 'tting-task-manager://theme' | 'tting-task-manager://route' | 'tting-task-manager://update' | 'tting-task-manager://voice' | 'tting-task-manager://desk', cb: (p: P) => void): Promise<() => void> {
   if (!inTauri) return () => {}
   const { listen } = await import('@tauri-apps/api/event')
   return listen<P>(name, (ev) => cb(ev.payload))
@@ -631,7 +641,7 @@ export async function dropFile(plugin: string, file: File): Promise<T.DroppedFil
   const { invoke } = await import('@tauri-apps/api/core')
   const body = new Uint8Array(await file.arrayBuffer())
   const env = await invoke<Envelope>('plugin_drop_file', body, {
-    headers: { 'x-tting-os-plugin': encodeURIComponent(plugin), 'x-tting-os-name': encodeURIComponent(file.name) },
+    headers: { 'x-tting-task-manager-plugin': encodeURIComponent(plugin), 'x-tting-task-manager-name': encodeURIComponent(file.name) },
   })
   if (!env.ok) throw new CallError(env.error)
   return env.value as T.DroppedFile

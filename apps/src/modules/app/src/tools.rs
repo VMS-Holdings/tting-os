@@ -3,13 +3,13 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_base::refs::parse_ref;
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{
+use tting_task_manager_base::refs::parse_ref;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::{
     ToolOutput, ToolRegistry, arg, array_of, enumeration, limit_arg, list_limit, req, require_str,
     str_arg, string,
 };
-use tting_os_runtime::Ctx;
+use tting_task_manager_runtime::Ctx;
 
 use crate::actions::{
     CaptureArgs, DecideArgs, ReportArgs, capture, decide_ref, report_ref, today,

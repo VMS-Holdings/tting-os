@@ -8,15 +8,15 @@ use std::time::{Duration, UNIX_EPOCH};
 use chrono::Utc;
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::hash::sha256_hex;
-use tting_os_base::text::clip_line;
-use tting_os_base::time::today_kst;
-use tting_os_base::{AppError, AppResult};
-use tting_os_index::{IndexSet, Indexes, Status, index_set};
-use tting_os_runtime::Ctx;
-use tting_os_search::fetch::QualCtx;
-use tting_os_search::{FuseOpts, Scored};
-use tting_os_vault::okf::{bundle_md_files, vault_bundles};
+use tting_task_manager_base::hash::sha256_hex;
+use tting_task_manager_base::text::clip_line;
+use tting_task_manager_base::time::today_kst;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_index::{IndexSet, Indexes, Status, index_set};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_search::fetch::QualCtx;
+use tting_task_manager_search::{FuseOpts, Scored};
+use tting_task_manager_vault::okf::{bundle_md_files, vault_bundles};
 
 use crate::embed::{self, EmbedReport, Embedder};
 use crate::fetch::KgQuery;
@@ -55,7 +55,7 @@ pub(crate) fn extract_system(ctx: &Ctx, tb: &TBox) -> AppResult<String> {
     skills.render(
         EXTRACT_SKILL,
         "system",
-        &tting_os_skills::slots! {"schema" => schema},
+        &tting_task_manager_skills::slots! {"schema" => schema},
     )
 }
 
@@ -76,7 +76,7 @@ pub(crate) fn index(ctx: &Ctx) -> AppResult<Arc<Indexes>> {
 pub async fn run_kg_sync(ctx: &Ctx, embed_too: bool, force: bool) -> AppResult<SyncReport> {
     let idx = index(ctx)?;
     let tb = tbox(ctx)?;
-    let ex = tting_os_vault::export_all(ctx);
+    let ex = tting_task_manager_vault::export_all(ctx);
     let mut rep = kg::sync_export(&idx, &tb, &ex, force, Utc::now())?;
     if embed_too {
         rep.embed = Some(run_embed(ctx, false).await?);
@@ -161,12 +161,13 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
                 && let Ok(app) = ctx.app_sqlite()
             {
                 cands.extend(
-                    tting_os_search::fetch::app_candidates(idx, app, &r.q, PER_CHANNEL).await?,
+                    tting_task_manager_search::fetch::app_candidates(idx, app, &r.q, PER_CHANNEL)
+                        .await?,
                 );
             }
         }
         None => {
-            let ex = tting_os_vault::export_all(ctx);
+            let ex = tting_task_manager_vault::export_all(ctx);
             cands.extend(crate::fetch::vault_title_match(
                 &ex,
                 &r.q,
@@ -177,12 +178,14 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
             if r.include_app
                 && let Ok(app) = ctx.app_sqlite()
             {
-                cands
-                    .extend(tting_os_search::fetch::app_title_match(app, &r.q, PER_CHANNEL).await?);
+                cands.extend(
+                    tting_task_manager_search::fetch::app_title_match(app, &r.q, PER_CHANNEL)
+                        .await?,
+                );
             }
         }
     }
-    let mut items = tting_os_search::fuse(
+    let mut items = tting_task_manager_search::fuse(
         cands,
         FuseOpts {
             limit: r.limit.max(1),
@@ -196,7 +199,7 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
             && let Some(p) = s.candidate.meta.get("path").and_then(Value::as_str)
             && let Ok(t) = std::fs::read_to_string(root.join(p))
         {
-            s.candidate.snippet = clip_line(tting_os_vault::fm::split(&t).1, 160);
+            s.candidate.snippet = clip_line(tting_task_manager_vault::fm::split(&t).1, 160);
         }
     }
     // 상위 K 재정렬 (판정 모델 listwise, 엄격한 시간 제한 · 실패 시 그대로)
@@ -343,7 +346,7 @@ pub async fn communities(ctx: &Ctx, judge: &crate::memory::Judge) -> AppResult<V
     .await?;
     for v in &rep.vaults {
         let title = cfg.vaults.get(v).and_then(|x| x.title.clone());
-        tting_os_vault::reindex(&root, v, title.as_deref())?;
+        tting_task_manager_vault::reindex(&root, v, title.as_deref())?;
     }
     let sync = if rep.vaults.is_empty() {
         None
@@ -493,7 +496,7 @@ pub async fn review(ctx: &Ctx, id: &str, verdict: &str) -> AppResult<memory::Rev
             "human:{}",
             ctx.config().me().map_or("me", |p| p.handle.as_str())
         ),
-        now_iso: tting_os_vault::now_kst(),
+        now_iso: tting_task_manager_vault::now_kst(),
     };
     let r = memory::review(&rc, id, verdict).await?;
     if r.file_path.is_some() {
@@ -541,7 +544,7 @@ pub async fn rebuild(ctx: &Ctx) -> AppResult<RebuildReport> {
     let set = index_set_of(ctx)?;
     let idx = set.current()?;
     let tb = tbox(ctx)?;
-    let ex = tting_os_vault::export_all(ctx);
+    let ex = tting_task_manager_vault::export_all(ctx);
     let sync = kg::sync_export(&idx, &tb, &ex, true, Utc::now())?;
     let texts = kg::update_embed_hashes(&idx.graph)?;
     let entity_links = meta::restore_entity_links(&idx, &ctx.paths.runtime_dir())?;

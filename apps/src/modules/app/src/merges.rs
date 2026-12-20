@@ -1,9 +1,9 @@
 //! 할 일 병합의 app 표 부분. Run 이동과 RPC `app.merge` 는 runs 크레이트가 한다.
 //! runs 가 같은 트랜잭션에서 Run 을 keep 으로 옮긴 뒤 [`merge_items`] → 요약이 끝나면 [`finish_merge`].
 
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::{Transaction, params};
-use tting_os_db::{Ms, Store, exec, scalar};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::{Transaction, params};
+use tting_task_manager_db::{Ms, Store, exec, scalar};
 
 use crate::tasks::{self, Item};
 
@@ -93,7 +93,7 @@ pub async fn finish_merge(
 ) -> AppResult<()> {
     let (merged_id, summary, error) = (
         merged_id.to_owned(),
-        summary.map(tting_os_scrub::scrub),
+        summary.map(tting_task_manager_scrub::scrub),
         error.map(str::to_owned),
     );
     db.write(move |tx| {

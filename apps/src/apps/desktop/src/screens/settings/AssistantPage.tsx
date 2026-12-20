@@ -1,5 +1,5 @@
 // 설정 → AI 비서: persona(이름 · 성격과 말투 · 생김새 · 직접 가진 이미지와 동영상)를 정하고 그걸로 캐릭터를 만든다. 캐릭터 묶음은 만든 결과만 보인다.
-import { Button, cn, ErrorLine, FileChip, Input, Select, Switch, Textarea } from '@tting-os/ui'
+import { Button, cn, ErrorLine, FileChip, Input, Switch, Textarea } from '@tting-task-manager/ui'
 import { Upload } from 'lucide-react'
 import * as React from 'react'
 import type { AssistantLibrary, AssistantMoodId, AssistantSource } from '../../api-types'
@@ -13,7 +13,6 @@ import { isDownloadError, onVoice, percentOf, voiceDownload, voiceError, voiceSt
 import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { useSetter } from './useSettings'
 
-const SECONDS = [1, 2, 3, 4, 5]
 const MOODS: { id: AssistantMoodId; label: MsgKey }[] = [
   { id: 'idle', label: 'assistant.mood_idle' },
   { id: 'called', label: 'assistant.mood_called' },
@@ -78,32 +77,16 @@ export function AssistantPage() {
         </SettingsBlock>
       </SettingsSection>
       <SettingsSection title={t('assistant.calling')}>
-        <SettingsRow label={t('assistant.show_after')} hint={t('assistant.show_after_hint', { key })}>
-          <Select
-            className="w-24"
-            aria-label={t('assistant.show_after')}
-            value={String(a.hold.show_ms)}
-            onValueChange={(v) => void set('assistant.hold.show_ms', Number(v))}
-            options={SECONDS.map((n) => ({ value: String(n * 1000), label: t('assistant.seconds', { n }) }))}
-          />
+        <SettingsRow htmlFor="assistant-call" label={t('assistant.call')} hint={t('assistant.call_hint', { key })}>
+          <Switch id="assistant-call" checked={a.call.enabled} disabled={busy} onCheckedChange={(v) => void set('assistant.call.enabled', v)} />
         </SettingsRow>
-        <SettingsRow htmlFor="assistant-voice" label={t('assistant.voice')} hint={t('assistant.voice_enabled_hint', { key })}>
+        <SettingsRow htmlFor="assistant-desktop" label={t('assistant.desktop')} hint={t('assistant.desktop_hint')}>
+          <Switch id="assistant-desktop" checked={a.desktop.enabled} disabled={busy} onCheckedChange={(v) => void set('assistant.desktop.enabled', v)} />
+        </SettingsRow>
+        <SettingsRow htmlFor="assistant-voice" label={t('assistant.voice')} hint={t('assistant.voice_enabled_hint')}>
           <Switch id="assistant-voice" checked={a.voice.enabled} disabled={busy} onCheckedChange={(v) => void set('assistant.voice.enabled', v)} />
         </SettingsRow>
-        {a.voice.enabled ? (
-          <>
-            <SettingsRow label={t('assistant.voice_after')} hint={t('assistant.voice_after_hint', { key })}>
-              <Select
-                className="w-24"
-                aria-label={t('assistant.voice_after')}
-                value={String(a.hold.voice_ms)}
-                onValueChange={(v) => void set('assistant.hold.voice_ms', Number(v))}
-                options={SECONDS.map((n) => ({ value: String(n * 1000), label: t('assistant.seconds', { n }) }))}
-              />
-            </SettingsRow>
-            <VoiceModel />
-          </>
-        ) : null}
+        {a.voice.enabled ? <VoiceModel /> : null}
         <SettingsRow label={t('assistant.try')} hint={t('assistant.try_hint')}>
           <Button size="sm" variant="secondary" data-testid="assistant-try" onClick={summon}>
             {t('assistant.try_button')}

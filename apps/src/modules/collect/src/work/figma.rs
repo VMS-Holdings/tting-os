@@ -5,8 +5,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::Value;
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult};
 
 use super::{Comment, Reader, Work, called_since, gone};
 use crate::common::{parse_time, ptr_str};
@@ -94,6 +94,7 @@ fn threads(r: &Reader<'_>, file: &str, all: &[Value], me: &Me) -> Vec<Work> {
             source_status: if resolved { "resolved" } else { "open" }.into(),
             judge: true,
             from: ptr_str(call, "/user/handle").map(str::to_string),
+            created_at: at(call),
             updated_at: thread.iter().filter_map(at).max(),
             id: key,
             ..Default::default()

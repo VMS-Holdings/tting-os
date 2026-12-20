@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 
-use tting_os_base::AppResult;
-use tting_os_config::{Config, Paths};
-use tting_os_db::Store;
-use tting_os_mcp::ToolCaller;
-use tting_os_model::JsonModel;
-use tting_os_skills::Skills;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_config::{Config, Paths};
+use tting_task_manager_db::Store;
+use tting_task_manager_mcp::ToolCaller;
+use tting_task_manager_model::JsonModel;
+use tting_task_manager_skills::Skills;
 
 #[derive(Clone)]
 pub struct EnrichEnv {

@@ -35,7 +35,7 @@
   "connections": "타임라인",
   "connections_desc": "지난 2주 · 앞으로 2주",
   "connections_empty": "이 4주 동안 타임라인이 비어 있어요",
-  "connections_memory_off": "memory 서버가 꺼져 있어 타임라인에 할 일만 보여요",
+  "connections_memory_off": "기억을 읽지 못해 타임라인에 할 일만 보여요",
   "day_today": "오늘",
   "day_tomorrow": "내일",
   "day_after": "모레",

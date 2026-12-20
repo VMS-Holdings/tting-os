@@ -6,9 +6,9 @@
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::{Connection, Row, Transaction, params};
-use tting_os_db::{Json, Ms, RowExt, Store, all, exec, first};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params};
+use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, first};
 
 use crate::tasks::{self, Item};
 
@@ -99,7 +99,7 @@ pub(crate) fn effective(d: &Decision, basis_now: Option<&str>, today: NaiveDate)
 }
 
 impl Decision {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             item_id: r.get("item_id")?,
             action: r.get("action")?,

@@ -42,7 +42,7 @@ The three tabs are three ways to look at your tasks. They appear in the heading 
 - One row has the count, the filters (status, topic, assignee, due date, project, search) and the view switch: Board, List and plugin views. In a narrow window, assignee, due date and project sit behind one **Filter** button.
 - Set the assignee, due date and project with the buttons in the input or from a card's `⋯` menu. Type `@name` in the title and, if that person is in People, the app offers them as the assignee.
 - Drag a card to change its status. **+ Task** under a column adds one there.
-- A task is marked Working, Needs approval, Question waiting or Review result. The same badge shows on the board and the list, in the room list and the room head of Chatting, on Today, in People, in Explorer and under the running work.
+- A task is marked Working, Needs approval, Question waiting or Review result. The same badge shows on the board and the list, in the room list and the room head of Chatting, on Today, in People, in Explorer and under the running work. When a task's chat has a reply you haven't read, the task is marked New reply until you open its room.
 - **Combine tasks** lets you pick two or more cards and choose the one to keep.
 
 ## New task
@@ -134,16 +134,16 @@ In **Settings → Connections → Task MCP**, turn on the accounts to use for ta
 
 Settings → **Skills** shows the skills on this computer in three layers.
 
-- **tting-os skills** are the instructions tting-os uses in chats, Runs and automations, grouped by where they are used. Click one to edit it in place or to go back to the original.
+- **tting-task-manager skills** are the instructions tting-task-manager uses in chats, Runs and automations, grouped by where they are used. Click one to edit it in place or to go back to the original.
 - **My directories** holds your library and the directories you added with **Add directory**. Turn a switch on to add a skill to that CLI and off to take it out. A folder that is taken out is not deleted: it is moved to `~/.tting/skill-library/.removed`.
 - **From your CLIs** lists the skills and MCP servers of Claude, Antigravity, Codex, Grok, Gemini CLI and Cursor. It is folded at first; opened, it shows the least used first. Open a skill to see its use by day, its tokens, a quality check and, when you press **Review**, a model's review. **Save to library** keeps it in your library.
 - **Usage records** gains one line every time a skill or an MCP server is used, in any CLI. There is nothing to turn on, and uses from before you installed the app are filled in where the agent still has them. In the table of days and hours, press a cell to see what was used in that hour, or a date to see the whole day. Only names and times are kept, never the conversation.
-- **Install in CLIs** turns the tting-os MCP and skill on or off for each agent. With them on, you can ask that CLI "which skills did I use yesterday?" or work with your tting-os tasks. An AI that is not in the list records its own usage once you add the address in this window as an MCP server.
+- **Install in CLIs** turns the tting-task-manager MCP and skill on or off for each agent. With them on, you can ask that CLI "which skills did I use yesterday?" or work with your tting-task-manager tasks. An AI that is not in the list records its own usage once you add the address in this window as an MCP server.
 
 ## Where the settings are
 
 - **Settings** (`⌘,`) has Account, Remote, Appearance, Notifications, General, Workspace, Models, Roles & areas, Skills, Prompt/Skill test, Service status, Connections, Command line, Diagnostics and Advanced. While it is open, its menu takes the place of the side navigation: **Back to app** at the top, then the settings search and the menus. Back to app or `Esc` returns you to the screen you were on. Hover a menu to see what it holds.
-  In Models, **Add account** signs in to another Claude Code, Antigravity or Codex account in your browser, and **Switch** changes the account used by tting-os and your terminal.
+  In Models, **Add account** signs in to another Claude Code, Antigravity or Codex account in your browser, and **Switch** changes the account used by tting-task-manager and your terminal.
 - The plugin channel and each plugin's settings are on the **Plugins** screen, under Extensions in the side navigation. **Run in tting** is under **Run settings** on the **Marketplace** screen.
 - Scheduled runs, scheduled prompts, starting runs on many tasks and system loops are on the **Automations** screen.
 
@@ -151,9 +151,9 @@ Settings → **Skills** shows the skills on this computer in three layers.
 
 Move tasks, chats, Runs, attachments, memory, knowledge, the graph, vaults and notes in **Settings → Import & export**.
 
-- **Export** makes a new folder `tting-os-<date>-<time>`. Records are split into folders by the day they were made (`records/2026-12-18/task.jsonl`), next to the guide `README.md`, `schema.json` and a `manifest.json` with the time of the export. You can also pick days and export only what was made then.
-- **Import** takes a folder that tting-os exported or that follows the same rules. It first shows how many records per kind would be new, changed, unchanged, different or failed, and nothing changes until you press Import. Importing the same folder twice makes no copies, and nothing is deleted.
-- **Data from another tool**: make a folder with "Make a folder for the AI" and paste the text shown there into an agent such as Claude Code. The agent reads the guide in the tting-os skill you put into the CLI, writes a script on this computer that converts your data, and fills the folder. Then import that folder.
+- **Export** makes a new folder `tting-task-manager-<date>-<time>`. Records are split into folders by the day they were made (`records/2026-12-18/task.jsonl`), next to the guide `README.md`, `schema.json` and a `manifest.json` with the time of the export. You can also pick days and export only what was made then.
+- **Import** takes a folder that tting-task-manager exported or that follows the same rules. It first shows how many records per kind would be new, changed, unchanged, different or failed, and nothing changes until you press Import. Importing the same folder twice makes no copies, and nothing is deleted.
+- **Data from another tool**: make a folder with "Make a folder for the AI" and paste the text shown there into an agent such as Claude Code. The agent reads the guide in the tting-task-manager skill you put into the CLI, writes a script on this computer that converts your data, and fills the folder. Then import that folder.
 - Passwords, sign-ins, settings and plugins are never included. On a new computer, connect your services again.
 
 You can also ask in a chat ("export all my data"), and other agents connected in **Settings → Command line** can do the same.

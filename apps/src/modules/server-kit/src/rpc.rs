@@ -12,7 +12,7 @@ use axum::{Json, Router};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 /// 인자 없는 RPC 의 인자 (`{}` 또는 `null`).
 #[derive(Debug, Default, serde::Deserialize)]
@@ -23,7 +23,7 @@ type Handler = Arc<dyn Fn(Value) -> RpcFuture + Send + Sync>;
 pub type Translator =
     Arc<dyn Fn(&str, &str, &serde_json::Map<String, Value>) -> String + Send + Sync>;
 
-pub const LANG_HEADER: &str = "x-tting-os-lang";
+pub const LANG_HEADER: &str = "x-tting-task-manager-lang";
 
 #[derive(Clone, Default)]
 pub struct Rpc {
@@ -129,7 +129,7 @@ impl Rpc {
     }
 }
 
-/// 다른 프로세스(memory-server · CLI)용 내부 RPC. 토큰 · 비밀을 내주므로 `/agent/call` 에 두지 않는다.
+/// 다른 프로세스(CLI · 플러그인 심)용 내부 RPC. 토큰 · 비밀을 내주므로 `/agent/call` 에 두지 않는다.
 pub const INTERNAL_PATH: &str = "/internal/call";
 
 /// 첨부 파일 하나(20MB)를 base64 로 싣는 크기.

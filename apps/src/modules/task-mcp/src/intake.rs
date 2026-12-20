@@ -8,16 +8,16 @@ use std::time::Duration;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_app::tasks::{self, Item};
-use tting_os_base::hash::sha256_hex;
-use tting_os_base::ids::new_id;
-use tting_os_base::text::{clip, clip_line};
-use tting_os_base::{AppError, AppResult, refs};
-use tting_os_collect::work::Work;
-use tting_os_db::rusqlite::{Connection, Row, Transaction, params};
-use tting_os_db::{Json, Ms, all, exec, first};
-use tting_os_model::{JsonModel, ModelCall};
-use tting_os_runtime::Ctx;
+use tting_task_manager_app::tasks::{self, Item};
+use tting_task_manager_base::hash::sha256_hex;
+use tting_task_manager_base::ids::new_id;
+use tting_task_manager_base::text::{clip, clip_line};
+use tting_task_manager_base::{AppError, AppResult, refs};
+use tting_task_manager_collect::work::Work;
+use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params};
+use tting_task_manager_db::{Json, Ms, all, exec, first};
+use tting_task_manager_model::{JsonModel, ModelCall};
+use tting_task_manager_runtime::Ctx;
 
 use crate::schema::VERDICTS;
 use crate::sync::{self, Place, Round};
@@ -53,7 +53,7 @@ pub(crate) struct Entry {
     source_id: String,
 }
 
-fn entry(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Entry> {
+fn entry(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Entry> {
     Ok(Entry {
         id: r.get(0)?,
         work: r.get::<_, Json<Work>>(1)?.0,
@@ -151,8 +151,10 @@ pub(crate) fn receive(
         if w.status_only || !sync::is_open(&w.status) {
             continue;
         }
-        w.title = clip_line(&tting_os_scrub::scrub(&w.title), LINE_CHARS);
-        w.body = w.body.map(|b| tting_os_scrub::scrub(&clip(&b, TEXT_CHARS)));
+        w.title = clip_line(&tting_task_manager_scrub::scrub(&w.title), LINE_CHARS);
+        w.body = w
+            .body
+            .map(|b| tting_task_manager_scrub::scrub(&clip(&b, TEXT_CHARS)));
         w.comments = vec![];
         // 제목은 보강이 나중에 다듬기도 해서 본문으로 가른다
         let hash = sha256_hex(w.body.as_deref().unwrap_or(&w.title));
@@ -285,9 +287,9 @@ pub(crate) async fn judge(
     let system = ctx.skills.get().render(
         SKILL,
         "system",
-        &tting_os_skills::slots! {
+        &tting_task_manager_skills::slots! {
             "me" => me.unwrap_or_else(|| "the user".into()),
-            "today" => tting_os_base::time::today_kst().to_string(),
+            "today" => tting_task_manager_base::time::today_kst().to_string(),
             "criteria" => criteria.map(str::to_string),
         },
     )?;
@@ -449,9 +451,9 @@ mod tests {
 
     use super::*;
     use crate::sync::tests::place;
-    use tting_os_base::chat_models::Engine;
-    use tting_os_model::ModelOutput;
-    use tting_os_testkit::TestCtx;
+    use tting_task_manager_base::chat_models::Engine;
+    use tting_task_manager_model::ModelOutput;
+    use tting_task_manager_testkit::TestCtx;
 
     /// 본문에 든 낱말로 답한다. 받은 지시와 입력을 남긴다.
     #[derive(Default)]

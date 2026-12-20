@@ -1,5 +1,5 @@
 // Mail: 보낼 메일(초안) · 받은 메일 · 보낸 메일. AI 가 쓴 초안도 여기서 사람이 보고 눌러야 나간다. 받은 메일은 「할 일로」 만들 수 있다.
-import { Badge, Button, EmptyState, ErrorLine, Input, ListRow, ScrollArea, Section, Sheet, SheetContent, SkeletonList, Tabs, TabsContent, TabsList, TabsTrigger } from '@tting-os/ui'
+import { Badge, Button, EmptyState, ErrorLine, Input, ListRow, ScrollArea, Section, Sheet, SheetContent, SkeletonList, Tabs, TabsContent, TabsList, TabsTrigger } from '@tting-task-manager/ui'
 import { Inbox, ListPlus, Mail, PenLine, Reply, Search } from 'lucide-react'
 import * as React from 'react'
 import { Screen } from '../../parts/screen'

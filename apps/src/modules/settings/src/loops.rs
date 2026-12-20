@@ -3,9 +3,9 @@
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{EditOp, LOOPS, loop_spec};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{EditOp, LOOPS, loop_spec};
+use tting_task_manager_runtime::Ctx;
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct LoopArgs {
@@ -23,7 +23,6 @@ pub(crate) fn view(ctx: &Ctx) -> Value {
             let p = cfg.loop_plan(s.name);
             json!({
                 "name": s.name,
-                "server": s.server,
                 "every_minutes": p.every_minutes,
                 "default_minutes": s.default_minutes,
                 "min_minutes": s.min_minutes,
@@ -75,7 +74,7 @@ pub(crate) fn set(ctx: &Ctx, a: LoopArgs) -> AppResult<Value> {
         ops.push(op("weekdays_only", (w != default).then(|| w.into())));
     }
     if !ops.is_empty() {
-        tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
+        tting_task_manager_config::edit_config_file(&ctx.paths, None, &ops)?;
         ctx.reload_config()?;
         ctx.events.changed("settings");
     }

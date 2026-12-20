@@ -1,5 +1,5 @@
 // 노트 페이지의 「할 일로」: 페이지 전체 또는 고른 줄로 할 일을 만든다. 줄이 여럿이면 줄마다 하나씩 만들지 묻는다.
-import { Button, Checkbox, Dialog, DialogContent, Field, Input, Segmented } from '@tting-os/ui'
+import { Button, Checkbox, Dialog, DialogContent, Field, Input, Segmented } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { Item, TaskDraft } from '../../api-types'
 import { useT } from '../../i18n'

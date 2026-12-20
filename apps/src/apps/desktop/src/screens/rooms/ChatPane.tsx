@@ -1,5 +1,5 @@
 // 대화칸: 기록만 그린다. 할 일 대화 · 자유 대화 · Run 작업대가 같이 쓴다. 입력은 작업대 칸 아래 입력(RoomComposer)이나 셸의 떠 있는 입력(일반 대화)이 맡는다
-import { cn, EmptyState, ErrorLine, ScrollArea, SkeletonList } from '@tting-os/ui'
+import { cn, EmptyState, ErrorLine, ScrollArea, SkeletonList } from '@tting-task-manager/ui'
 import { MessagesSquare } from 'lucide-react'
 import * as React from 'react'
 import type { Preview } from '../../api-types'

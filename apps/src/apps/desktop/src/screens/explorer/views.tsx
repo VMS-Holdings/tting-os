@@ -1,5 +1,5 @@
 // Explorer 폴더 화면의 두 보기: 아이콘 칸 격자와 목록. 고르기 · 열기 · 끌기 · 우클릭 · 화살표 키를 같이 쓴다.
-import { Card, Checkbox, CountBadge, FileGlyph, FolderGlyph, IconGrid, IconTile, ListRow, iconCell, type FileTone } from '@tting-os/ui'
+import { Card, Checkbox, CountBadge, FileGlyph, FolderGlyph, IconGrid, IconTile, ListRow, iconCell, type FileTone } from '@tting-task-manager/ui'
 import { Archive } from 'lucide-react'
 import * as React from 'react'
 import type { FolderRow, FolderTree, ProjectInfo, TaskStatus } from '../../api-types'
@@ -22,7 +22,7 @@ export interface Picking {
 }
 type DragHandlers = Pick<React.ComponentProps<'div'>, 'onDragOver' | 'onDragLeave' | 'onDrop'>
 
-const DRAG_TYPE = 'application/x-tting-os-explorer'
+const DRAG_TYPE = 'application/x-tting-task-manager-explorer'
 let dragging: Drag | null = null
 /** 지금 끄는 것 (dragover 에서는 dataTransfer 내용을 읽을 수 없다) */
 export const currentDrag = () => dragging

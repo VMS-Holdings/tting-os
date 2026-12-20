@@ -1,5 +1,5 @@
 // 화면 틀: 제목 줄의 자리와 높이, 본문이 시작하는 자리가 모든 화면에서 같고, 공통 단추는 할 일을 보는 화면에만 같은 자리에 있다.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 const FRAMED = new Set(['today', 'note', 'people', 'trigger', 'graph'])
@@ -14,19 +14,26 @@ const GROUPS = {
 }
 const COMMON = ['Search', 'Combine tasks']
 
+/** 칸(iframe) 화면은 그리는 사이 잠깐 상자가 없을 수 있다. 상자가 잡힐 때까지 다시 잰다 */
+async function boxOf(l: Locator) {
+  let b: Awaited<ReturnType<Locator['boundingBox']>> = null
+  await expect.poll(async () => (b = await l.boundingBox()) !== null).toBe(true)
+  return b!
+}
+
 async function measure(page: Page, hash: string) {
   const name = hash.split('?')[0]!
   const scope = FRAMED.has(name) ? page.frameLocator(`[data-screen="${name}"] iframe`) : page.locator(`[data-screen="${name}"]`)
   const head = scope.locator('[data-screen-head]').first()
   await expect(head, hash).toBeVisible()
-  const h = (await head.boundingBox())!
+  const h = await boxOf(head)
   const common = []
   if (GROUPS.task.includes(hash))
     for (const at of ['[data-tour="search"]', '[data-testid="merge-tasks"]']) {
-      const b = (await scope.locator(`[data-shell-actions] ${at}`).first().boundingBox())!
+      const b = await boxOf(scope.locator(`[data-shell-actions] ${at}`).first())
       common.push([b.x, b.y, b.width, b.height])
     }
-  const body = (await scope.locator('[data-screen-body]').first().boundingBox())!
+  const body = await boxOf(scope.locator('[data-screen-body]').first())
   // 줄 밖으로 넘치는 것도, 탭 · 거르기 자리 안에서 잘려 안 보이는 것도 없다
   const fits = await head.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && [el, ...el.querySelectorAll('[data-screen-lead]')].every((x) => x.scrollWidth <= x.clientWidth + 1))
   return { head: [h.x, h.y, h.width, h.height], common, body: body.y, fits }
@@ -188,4 +195,40 @@ test('when the tabs do not fit, the labels of the screen’s own buttons go befo
   // 자리가 넉넉하면 다시 글자가 보인다
   await page.setViewportSize({ width: 1900, height: 800 })
   await expect(add.locator('span')).toBeVisible()
+})
+
+test('a screen opened for the first time shows the title row place and a loading placeholder until it is drawn, never an empty screen', async ({ page }) => {
+  await page.goto(`${APP}/#/today`)
+  await expect(page.frameLocator('[data-screen="today"] iframe').locator('[data-screen-head] h1')).not.toHaveClass(/sr-only/)
+  for (const name of ['note', 'people', 'trigger', 'graph']) {
+    // 프레임마다 화면 자리에 보이는 것을 적는다: 셸이 그린 불러오는 틀 · 칸 위 덮개 · 칸 안 불러오는 틀(loading), 다 그린 화면(screen), 아무것도 없음(empty)
+    const seen = await page.evaluate(
+      (name) =>
+        new Promise<string[]>((resolve) => {
+          const seen: string[] = []
+          const started = performance.now()
+          location.hash = `#/${name}`
+          const look = () => {
+            const host = document.querySelector(`[data-screen="${name}"]`)
+            const inside = host?.querySelector('iframe')?.contentDocument
+            const what = !host
+              ? 'before'
+              : host.querySelector('[data-screen-loading]') || inside?.querySelector('[data-screen-loading]')
+                ? 'loading'
+                : inside?.querySelector('[data-screen-head]')
+                  ? 'screen'
+                  : 'empty'
+            if (seen.at(-1) !== what) seen.push(what)
+            if (what === 'screen' || performance.now() - started > 10_000) resolve(seen)
+            else requestAnimationFrame(look)
+          }
+          look()
+        }),
+      name,
+    )
+    expect(seen.filter((s) => s !== 'before'), name).toEqual(['loading', 'screen'])
+  }
+  // 다 그린 화면에는 불러오는 틀이 남지 않는다
+  await expect(page.locator('[data-screen-loading]')).toHaveCount(0)
+  await expect(page.frameLocator('[data-screen="graph"] iframe').locator('[data-screen-head] h1')).toHaveText('Graph')
 })

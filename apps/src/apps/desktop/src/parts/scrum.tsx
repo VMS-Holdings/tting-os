@@ -1,5 +1,5 @@
 // 스크럼 글 고치기: 그 자리에서 고치면 잠시 뒤 app.scrum_save (빈 글이면 만든 글로 돌아간다)
-import { Button, CopyBlock } from '@tting-os/ui'
+import { Button, CopyBlock } from '@tting-task-manager/ui'
 import { Copy, RefreshCw } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'

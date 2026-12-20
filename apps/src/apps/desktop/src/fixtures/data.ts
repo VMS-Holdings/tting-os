@@ -8,6 +8,8 @@ export const MANY = SEED === 'many'
 export const NO_MODEL = SEED === 'nomodel'
 export const PLUGIN_VIEWS = SEED === 'views'
 export const ALL_AGENTS = SEED === 'agents'
+/** `?seed=linked`: 일반 대화에서 할 일이 생겨 그 할 일에 붙은 대화가 있는 상태 */
+export const LINKED = SEED === 'linked'
 
 export const NOW = Date.now()
 export const iso = (minAgo: number) => new Date(NOW - minAgo * 60000).toISOString()
@@ -169,6 +171,7 @@ const session = (id: string, kind: string, task_id: string | null, title: string
   done_at: null,
   claude_session_id: `0f3c${id.slice(1)}-7a1e-4c2b-9d55-${id.toLowerCase()}a1b2c3`,
   cwd: kind === 'terminal' ? '/Users/alex/Projects/acme-web' : '/Users/alex/.tting/workspace',
+  from_free: false,
 })
 
 export const SESSIONS: Session[] = [
@@ -178,9 +181,12 @@ export const SESSIONS: Session[] = [
   session('S3004', 'app', 'T1006', 'Figure out why the pixel fires twice', 'claude-opus-5-5', 4, 40),
   session('S3005', 'terminal', null, 'acme/web terminal session', 'claude-opus-5-5', 3, 300),
   { ...session('S3006', 'app', null, 'Neo4j index question', 'claude-sonnet-5-5', 2, 60 * 26), date: day(-1) },
+  // 답이 왔고 아직 방을 열지 않았다 (chat-data.ts 의 UNSEEN)
+  session('S3008', 'app', 'T1004', 'Is keeping impression logs for 180 days worth the cost?', 'claude-sonnet-5-5', 0, 8),
   session('S3101', 'run', 'T1001', 'Run A — aggregation query', 'claude-opus-5-5', 9, 3),
   session('S3102', 'run', 'T1001', 'Run B — Slack report', 'claude-sonnet-5-5', 5, 30),
   session('S3103', 'run', 'T1002', 'Run — dashboard mockup', 'claude-opus-5-5', 7, 70),
+  ...(LINKED ? [{ ...session('S3007', 'app', 'T1003', 'Fill in the loan plan PDF', 'claude-opus-5-5', 3, 20), from_free: true }] : []),
   // seed=many: 대화 탭 묶음(상태 · 날짜 · 주)을 보는 방
   ...(MANY
     ? [

@@ -1,5 +1,5 @@
 // AI 비서의 기본 캐릭터. 색은 테마 토큰을 따른다.
-import { cn } from '@tting-os/ui'
+import { cn } from '@tting-task-manager/ui'
 import type { AssistantMoodId } from '../api-types'
 
 export function AssistantFace({ mood = 'idle', className }: { mood?: AssistantMoodId; className?: string }) {

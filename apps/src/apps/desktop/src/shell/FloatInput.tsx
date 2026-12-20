@@ -1,7 +1,7 @@
 // 떠 있는 입력. 셸이 화면 자리 위에 한 번만 그린다: 오늘 · 할 일 · 대화 · Explorer 에는 늘 떠 있고, 그 밖의 화면에서는 N · 「새 할 일」로 불러낸다.
 // 새 할 일: 보내면 할 일이 생기고 적은 글이 그 할 일 대화의 첫 메시지로 고른 모델에게 간다. 일반 대화가 열려 있으면 그 대화에 보낸다.
 // 대화 탭에서 할 일 방을 열면 숨는다: 할 일 대화와 Run 은 저마다 칸 아래 입력이 있다 (RoomComposer).
-import { Button, FloatComposer, FloatDock, FloatTarget, Kbd, Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, ModelPicker, type RichInputHandle, toast } from '@tting-os/ui'
+import { Button, FloatComposer, FloatDock, FloatTarget, Kbd, Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, ModelPicker, type RichInputHandle, toast } from '@tting-task-manager/ui'
 import { ChevronDown, Plus } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'
@@ -60,7 +60,7 @@ export function FloatInput({ route }: { route: Route }) {
     focusDone()
   })
 
-  // 토스트가 입력을 가리지 않게 입력의 윗변 높이를 알린다 (@tting-os/ui Toaster)
+  // 토스트가 입력을 가리지 않게 입력의 윗변 높이를 알린다 (@tting-task-manager/ui Toaster)
   const dock = React.useRef<HTMLDivElement>(null)
   React.useEffect(() => {
     const el = dock.current
@@ -245,7 +245,7 @@ export function FloatInput({ route }: { route: Route }) {
           <>
             {picker}
             {room ? null : (
-              <span data-task-fields className="flex shrink-0 items-center">
+              <span data-task-fields className="no-scrollbar flex min-w-0 items-center overflow-x-auto">
                 <AssigneeField value={assignee} onChange={setAssignee} />
                 <DueField value={due} onChange={(d) => setDue(d || null)} />
                 <ProjectField value={project} workspace={workspace} onChange={(p) => setProject(p || null)} />

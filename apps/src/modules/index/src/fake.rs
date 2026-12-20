@@ -5,8 +5,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use async_trait::async_trait;
-use tting_os_base::AppResult;
-use tting_os_base::hash::sha256_hex;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::hash::sha256_hex;
 
 use crate::EMBED_DIM;
 use crate::indexer::{Embed, Item, OutboxRow, OutboxSource};

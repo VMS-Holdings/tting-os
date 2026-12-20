@@ -1,5 +1,5 @@
 // Explorer 탭의 화면: 프로젝트 · 폴더 · 할 일 · 보관함을 폴더와 파일 아이콘으로 본다. 아래에 떠 있는 입력으로 적은 할 일은 지금 보는 폴더에 들어가고, 할 일 합치기도 이 화면에서 한다.
-import { AlertDialog, Banner, Button, Crumbs, EmptyState, ErrorLine, MenuItem, MenuSeparator, PointMenu, Segmented, SkeletonList, toast, type Crumb } from '@tting-os/ui'
+import { AlertDialog, Banner, Button, Crumbs, EmptyState, ErrorLine, MenuItem, MenuSeparator, PointMenu, Segmented, SkeletonList, toast, type Crumb } from '@tting-task-manager/ui'
 import { FolderGit2, FolderOpen, FolderPlus, Plus, SquaresUnite } from 'lucide-react'
 import * as React from 'react'
 import { revealPath } from '../../api'
@@ -22,7 +22,7 @@ import { containerKey, isGrouped, isOpen, locOf, Model, type Dir, type Entry, ty
 import { currentDrag, IconsView, ListView, onKeys, type Drag, type DropTarget } from './views'
 
 const TASKS_LIMIT = 2000
-const VIEW_KEY = 'tting-os.explorer.view'
+const VIEW_KEY = 'tting-task-manager.explorer.view'
 type ViewMode = 'icons' | 'list'
 
 function storedView(): ViewMode {

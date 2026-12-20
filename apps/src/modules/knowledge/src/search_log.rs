@@ -3,16 +3,16 @@
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::Value;
-use tting_os_base::AppResult;
-use tting_os_base::text::clip;
-use tting_os_db::rusqlite::params;
-use tting_os_db::{Json, Ms, Store, db_err};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::text::clip;
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{Json, Ms, Store, db_err};
 
 const QUERY_MAX_CHARS: usize = 500;
 
 /// 기록. 실패해도 검색은 계속된다.
 pub async fn log(app: &Store, surface: &str, query: &str, hits: usize, top: &Value) {
-    let q = clip(&tting_os_scrub::scrub(query), QUERY_MAX_CHARS);
+    let q = clip(&tting_task_manager_scrub::scrub(query), QUERY_MAX_CHARS);
     let (surface, top) = (surface.to_string(), top.clone());
     let r = app
         .write(move |tx| {

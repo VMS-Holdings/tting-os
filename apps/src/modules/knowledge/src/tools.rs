@@ -3,13 +3,13 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::{
     ToolOutput, ToolRegistry, arg, array_of, boolean, enumeration, object, req, require_str,
     str_arg, string,
 };
-use tting_os_runtime::Ctx;
-use tting_os_search::fetch::QualCtx;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_search::fetch::QualCtx;
 
 use crate::memory::RememberArgs;
 use crate::queries::{TeamMemoryArgs, TraceArgs};
@@ -151,13 +151,13 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             arg("env", string()),
             arg("query", string()),
             arg("audience", enumeration(&["personal", "team", "external"])),
-            tting_os_mcp::limit_arg(),
+            tting_task_manager_mcp::limit_arg(),
         ],
         |c, a, _| async move {
             let aud = audience(&a)?;
             let mut args: TeamMemoryArgs = serde_json::from_value(a.clone())?;
             args.audience = Some(aud);
-            args.limit = Some(tting_os_mcp::list_limit(&a));
+            args.limit = Some(tting_task_manager_mcp::list_limit(&a));
             let r = service::team_memory(&c, &args).await?;
             let n = |k: &str| r[k].as_array().map(|x| x.len()).unwrap_or(0);
             Ok(ToolOutput::new(
@@ -180,11 +180,11 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             arg("query", string()),
             arg("node_key", string()),
             arg("as_of", string()),
-            tting_os_mcp::limit_arg(),
+            tting_task_manager_mcp::limit_arg(),
         ],
         |c, a, _| async move {
             let mut args: TraceArgs = serde_json::from_value(a.clone())?;
-            args.limit = Some(tting_os_mcp::list_limit(&a));
+            args.limit = Some(tting_task_manager_mcp::list_limit(&a));
             let r = service::trace(&c, &args, "team").await?;
             let n = r["timeline"].as_array().map(|x| x.len()).unwrap_or(0);
             Ok(ToolOutput::new(format!("{n} history entries"), r))
@@ -222,7 +222,7 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             arg("repo", string()),
             arg("env", string()),
             arg("semantic", boolean()),
-            tting_os_mcp::limit_arg(),
+            tting_task_manager_mcp::limit_arg(),
         ],
         |c, a, _| async move {
             let q = require_str(&a, "query")?.to_string();
@@ -230,7 +230,7 @@ pub fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 &c,
                 &service::SearchReq {
                     q,
-                    limit: tting_os_mcp::list_limit(&a).min(20) as usize,
+                    limit: tting_task_manager_mcp::list_limit(&a).min(20) as usize,
                     semantic: a.get("semantic").and_then(Value::as_bool).unwrap_or(true),
                     audience: audience(&a)?,
                     include_app: true,

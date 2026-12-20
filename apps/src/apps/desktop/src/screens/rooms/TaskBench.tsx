@@ -1,5 +1,5 @@
 // 할 일 작업대: 왼쪽 머리 · 할 일 대화(칸 아래 입력), 오른쪽 Run 목록. Run 을 고르면 오른쪽이 Run 작업대로, 결과물을 열면 결과물 보기로 펼쳐진다
-import { Button, PaneHead, ResizeHandle, Split, SplitPanel } from '@tting-os/ui'
+import { Button, PaneHead, ResizeHandle, Split, SplitPanel } from '@tting-task-manager/ui'
 import { ArrowLeft } from 'lucide-react'
 import * as React from 'react'
 import type { LiveKind } from '../../api-types'
@@ -16,6 +16,7 @@ import { RunList } from './RunList'
 import { RoomComposer } from './RoomComposer'
 import { RoomHeadActions } from './RoomHead'
 import { TaskHead } from './TaskHead'
+import { useSeen } from './seen'
 import { useSession } from './useSession'
 
 const HEAD_HEIGHT = 184
@@ -62,6 +63,8 @@ export function TaskBench({ taskRef, live, runId, out, seq, active }: { taskRef:
   const run = runId ? runs.data?.items.find((r) => r.id === runId) : undefined
   const opened = !!out && !run
   const expanded = !!run || opened
+  // 크게 보는 동안에는 왼쪽 칸(할 일 대화)이 가려진다
+  useSeen(room?.id, active && !(wide && expanded))
   const openOutput = (id: string) => go(outputRoute(taskRef, id))
 
   const left = (

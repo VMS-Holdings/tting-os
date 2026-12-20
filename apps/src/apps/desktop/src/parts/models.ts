@@ -1,5 +1,5 @@
 // 모델 id → 보이는 이름 (claude-opus-5-5 → Claude Opus 5.5, agy:gemini-4-neon-high → Gemini 4 Neon (High))
-import type { ModelOption } from '@tting-os/ui'
+import type { ModelOption } from '@tting-task-manager/ui'
 import { t } from '../i18n'
 
 const EFFORT: Record<string, string> = { none: 'None', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max' }

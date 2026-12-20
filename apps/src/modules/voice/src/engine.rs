@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Map;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use crate::capture;
 use crate::listen::{Heard, Listener};
@@ -177,7 +177,7 @@ impl Voice {
             return Err(AppError::not_found("the speech model is not downloaded")
                 .with_key("voice.error.model_missing", Map::new()));
         }
-        if !tting_os_platform::mic_allowed() {
+        if !tting_task_manager_platform::mic_allowed() {
             return Err(AppError::forbidden("microphone access is not allowed")
                 .with_key("voice.error.mic_denied", Map::new()));
         }

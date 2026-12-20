@@ -13,8 +13,8 @@ mod trello;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, Person};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{Config, Person};
 
 use crate::env::{Account, Http, Tokens};
 
@@ -52,6 +52,8 @@ pub struct Work {
     pub thread: Option<String>,
     /// 앱에서 열 수 있는 원문 (메일). 할 일의 `meta.origin` 이 된다.
     pub origin: Option<Value>,
+    /// 원본에서 만든 시각. 할 일의 `created_at` 이 되고, 원본이 주지 않으면 가져온 때가 된다.
+    pub created_at: Option<DateTime<Utc>>,
     pub updated_at: Option<DateTime<Utc>>,
     /// 지난번에 읽은 뒤 달린 댓글
     #[serde(default)]

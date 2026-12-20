@@ -7,9 +7,9 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 /// MRR 이 이만큼 떨어지면 회귀.
 const MRR_TOLERANCE: f64 = 0.05;
@@ -190,7 +190,7 @@ fn compare(base: &Report, now: &Report) -> Comparison {
 }
 
 fn questions_path(ctx: &Ctx) -> PathBuf {
-    std::env::var_os("TTING_OS_EVAL_QUESTIONS")
+    std::env::var_os("TTING_TASK_MANAGER_EVAL_QUESTIONS")
         .map(PathBuf::from)
         .unwrap_or_else(|| ctx.paths.apps_home.join("eval/questions.yaml"))
 }
@@ -211,7 +211,7 @@ fn save(path: &Path, r: &Report) -> AppResult<()> {
 fn read(path: &Path) -> AppResult<Report> {
     let t = std::fs::read_to_string(path).map_err(|_| {
         AppError::not_found(format!(
-            "{} not found; run `tting-os eval baseline` first",
+            "{} not found; run `tting-task-manager eval baseline` first",
             path.display()
         ))
     })?;
@@ -220,9 +220,9 @@ fn read(path: &Path) -> AppResult<Report> {
 
 /// `knowledge.search` 와 같은 요청 · 같은 거르기.
 async fn search(ctx: &Ctx, q: String, k: usize) -> AppResult<Vec<Value>> {
-    let out = tting_os_knowledge::hybrid_search(
+    let out = tting_task_manager_knowledge::hybrid_search(
         ctx,
-        &tting_os_knowledge::SearchReq {
+        &tting_task_manager_knowledge::SearchReq {
             q,
             limit: k.clamp(1, 100),
             semantic: true,
@@ -235,8 +235,8 @@ async fn search(ctx: &Ctx, q: String, k: usize) -> AppResult<Vec<Value>> {
     Ok(out
         .items
         .iter()
-        .filter(|s| s.candidate.bucket != tting_os_search::Bucket::Chat)
-        .map(tting_os_knowledge::search_item)
+        .filter(|s| s.candidate.bucket != tting_task_manager_search::Bucket::Chat)
+        .map(tting_task_manager_knowledge::search_item)
         .collect())
 }
 
@@ -263,7 +263,7 @@ async fn misses(ctx: &Ctx) -> AppResult<Value> {
         .as_ref()
         .map(|r| r.answers.iter().filter(|a| !a.hit).collect())
         .unwrap_or_default();
-    let log = tting_os_knowledge::search_log::misses(
+    let log = tting_task_manager_knowledge::search_log::misses(
         ctx.app_sqlite()?,
         Utc::now() - chrono::Duration::days(MISS_LOG_DAYS),
         MISS_LOG_LIMIT,
@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn repo_questions_parse() {
-        let p = tting_os_testkit::repo_root().join("eval/questions.yaml");
+        let p = tting_task_manager_testkit::repo_root().join("eval/questions.yaml");
         let s = load_questions(&p).unwrap();
         for g in ["CQ-1", "CQ-2", "CQ-3", "VINE"] {
             let n = s.questions.iter().filter(|q| q.group == g).count();
@@ -370,25 +370,28 @@ mod tests {
     }
 
     /// 로컬 vault 로 채점 (저장소 전환 전후 비교용):
-    /// `TTING_OS_EVAL_VAULT=<vault 폴더> cargo test -p tting-os-eval local_vault -- --ignored --nocapture`
+    /// `TTING_TASK_MANAGER_EVAL_VAULT=<vault 폴더> cargo test -p tting-task-manager-eval local_vault -- --ignored --nocapture`
     #[tokio::test]
     #[ignore]
     async fn local_vault_score() {
-        let Ok(src) = std::env::var("TTING_OS_EVAL_VAULT") else {
+        let Ok(src) = std::env::var("TTING_TASK_MANAGER_EVAL_VAULT") else {
             return;
         };
-        let t = tting_os_testkit::TestCtx::sqlite("vaults:\n  default: {default: true}\n").await;
-        tting_os_testkit::copy_dir(
+        let t =
+            tting_task_manager_testkit::TestCtx::sqlite("vaults:\n  default: {default: true}\n")
+                .await;
+        tting_task_manager_testkit::copy_dir(
             std::path::Path::new(&src),
             &t.paths().vault_root().join("default"),
         );
-        let job = tting_os_index::open(&t.ctx, None).await.unwrap();
+        let job = tting_task_manager_index::open(&t.ctx, None).await.unwrap();
         job.rebuild().await.unwrap();
-        let rep = tting_os_knowledge::run_kg_sync(&t.ctx, false, true)
+        let rep = tting_task_manager_knowledge::run_kg_sync(&t.ctx, false, true)
             .await
             .unwrap();
         let set =
-            load_questions(&tting_os_testkit::repo_root().join("eval/questions.yaml")).unwrap();
+            load_questions(&tting_task_manager_testkit::repo_root().join("eval/questions.yaml"))
+                .unwrap();
         let (r, _) = score(&set, |q, k| search(&t.ctx, q, k)).await;
         println!(
             "concepts={} recall={:.3} mrr={:.3} hits={}/{}",

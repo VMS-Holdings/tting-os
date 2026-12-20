@@ -216,5 +216,7 @@
   "tool_note": "文字を入れる",
   "tool_pin": "点",
   "tool_rect": "範囲",
-  "tool_text": "文字を選ぶ"
+  "tool_text": "文字を選ぶ",
+  "made_task": "タスク: {title}",
+  "open_task": "タスクを開く"
 }

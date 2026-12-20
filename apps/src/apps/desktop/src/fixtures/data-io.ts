@@ -26,7 +26,7 @@ function tally(path: string, dryRun: boolean): DataTally {
 export default {
   'data.info': () => ({ default_dir: `${HOME}/Downloads`, sections: ['tasks', 'chats', 'runs', 'files', 'memory', 'knowledge', 'graph', 'vault', 'notes'], modes: ['merge', 'add_only', 'overwrite'] }),
   'data.export': ({ dir, from, until }): DataExport => ({
-    path: `${dir ?? `${HOME}/.tting/data/exports`}/tting-os-20261218-091500`,
+    path: `${dir ?? `${HOME}/.tting/data/exports`}/tting-task-manager-20261218-091500`,
     exported_at: '2026-12-18T00:15:00Z',
     records: from || until ? 18 : 1284,
     days: from || until ? 3 : 47,

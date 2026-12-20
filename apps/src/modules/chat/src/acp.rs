@@ -34,14 +34,14 @@ pub(crate) fn initialize_params() -> Value {
 }
 
 /// MCP 서버 목록: http 만 (sse 제외). 헤더는 `[{name, value}]` 로 stdin 에만 싣는다.
-pub(crate) fn mcp_servers(app_url: &str, memory_url: &str, headers: &[(String, String)]) -> Value {
+pub(crate) fn mcp_servers(app_url: &str, memory_mcp: &str, headers: &[(String, String)]) -> Value {
     let h: Vec<Value> = headers
         .iter()
         .map(|(k, v)| json!({"name": k, "value": v}))
         .collect();
     json!([
         {"type": "http", "name": crate::claude::APP_SERVER, "url": format!("{app_url}/mcp"), "headers": h},
-        {"type": "http", "name": crate::claude::MEMORY_SERVER, "url": format!("{memory_url}/mcp"), "headers": []},
+        {"type": "http", "name": crate::claude::MEMORY_SERVER, "url": memory_mcp, "headers": []},
     ])
 }
 
@@ -353,9 +353,9 @@ mod tests {
     #[test]
     fn normalizes_mcp_tool_and_lost_session() {
         let (n, i) = normalize_tool(
-            &json!({"name": "call_mcp_tool", "args": {"ServerName": "tting-os", "ToolName": "queue_output", "Arguments": "{\"kind\":\"slack_dm\"}"}}),
+            &json!({"name": "call_mcp_tool", "args": {"ServerName": "tting-task-manager", "ToolName": "queue_output", "Arguments": "{\"kind\":\"slack_dm\"}"}}),
         );
-        assert_eq!(n, "mcp__tting-os__queue_output");
+        assert_eq!(n, "mcp__tting-task-manager__queue_output");
         assert_eq!(i["kind"], "slack_dm");
         assert!(is_lost_session(
             &json!({"code": -32603, "message": "Failed to read session 0000; retry, or load it with session/load"})
@@ -365,8 +365,8 @@ mod tests {
         assert_eq!(p["sessionId"], "abc");
         let m = mcp_servers(
             "http://a",
-            "http://m",
-            &[("x-tting-os-session".into(), "S".into())],
+            "http://a/mcp/memory",
+            &[("x-tting-task-manager-session".into(), "S".into())],
         );
         assert_eq!(m[0]["headers"][0]["value"], "S");
         assert_eq!(m[0]["url"], "http://a/mcp");

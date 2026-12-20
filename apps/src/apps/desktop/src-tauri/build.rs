@@ -36,7 +36,7 @@ fn macos_localizations() {
         "cargo:rerun-if-changed={}",
         manifest.join("tauri.conf.json").display()
     );
-    // Finder · Dock 이름은 묶음 파일 이름(`ttingOS.app`)과 같게 둔다. 화면 문구의 앱 이름(`common.app.name`)과는 따로다
+    // Finder · Dock 이름은 묶음 파일 이름(`tting-task-manager.app`)과 같게 둔다. 화면 문구의 앱 이름(`common.app.name`)과는 따로다
     let conf: Value = read_json(&manifest.join("tauri.conf.json"));
     let name = conf["productName"].as_str().expect("productName");
     let files = &bundle["bundle"]["macOS"]["files"];

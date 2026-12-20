@@ -5,11 +5,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tting_os_mcp::{ToolCtx, ToolRegistry};
-use tting_os_runs::fake::FakeDriver;
-use tting_os_runs::{model, service, service_with};
-use tting_os_runtime::Ctx;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_mcp::{ToolCtx, ToolRegistry};
+use tting_task_manager_runs::fake::FakeDriver;
+use tting_task_manager_runs::{model, service, service_with};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_testkit::TestCtx;
 
 const CONFIG: &str = "workspaces:\n  - name: acme\n    projects: []\n";
 
@@ -50,13 +50,13 @@ async fn env() -> Env {
     let ctx = t.ctx.clone();
     let fake = Arc::new(FakeDriver::default());
     service_with(&ctx, fake.clone(), Duration::from_millis(200));
-    let mut reg = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-runs"]);
-    tting_os_runs::tools(ctx.clone(), &mut reg).unwrap();
+    let mut reg = ToolRegistry::new("tting-task-manager", &["app-sessions/app-mcp-tools-runs"]);
+    tting_task_manager_runs::tools(ctx.clone(), &mut reg).unwrap();
     Env { ctx, fake, reg, t }
 }
 
-async fn rpc(e: &Env, m: &str, a: Value) -> Result<Value, tting_os_base::AppError> {
-    tting_os_runs::rpc(e.ctx.clone()).call(m, a).await
+async fn rpc(e: &Env, m: &str, a: Value) -> Result<Value, tting_task_manager_base::AppError> {
+    tting_task_manager_runs::rpc(e.ctx.clone()).call(m, a).await
 }
 
 async fn ok(e: &Env, m: &str, a: Value) -> Value {
@@ -88,13 +88,13 @@ async fn ready(e: &Env, name: &str) -> Value {
 }
 
 async fn task(e: &Env, title: &str, project: Option<&str>) -> String {
-    let new = tting_os_app::tasks::NewTask {
+    let new = tting_task_manager_app::tasks::NewTask {
         title: title.into(),
         workspace: Some("acme".into()),
         project: project.map(String::from),
         ..Default::default()
     };
-    tting_os_app::tasks::create(e.ctx.app_sqlite().unwrap(), new)
+    tting_task_manager_app::tasks::create(e.ctx.app_sqlite().unwrap(), new)
         .await
         .unwrap()
         .id
@@ -113,7 +113,7 @@ async fn started(e: &Env, task: &str) -> (model::Run, PathBuf) {
     let db = e.ctx.app_sqlite().unwrap();
     let run = model::get(db, r["id"].as_str().unwrap()).await.unwrap();
     assert_eq!(run.state, "planning", "{:?}", run.last_error);
-    let s = tting_os_chat::store::get(db, run.session_id.as_deref().unwrap())
+    let s = tting_task_manager_chat::store::get(db, run.session_id.as_deref().unwrap())
         .await
         .unwrap();
     (run, PathBuf::from(s.cwd.unwrap()))
@@ -364,7 +364,7 @@ async fn renaming_carries_tasks_and_the_folder_and_deleting_moves_the_folder_to_
     let files = e.t.paths().project_files_dir("acme", "docs");
     std::fs::write(files.join("note.md"), "n").unwrap();
     let t = task(&e, "문서 일", Some("acme/docs")).await;
-    let app = tting_os_app::rpc(e.ctx.clone());
+    let app = tting_task_manager_app::rpc(e.ctx.clone());
     let tree = app
         .call("folders.tree", json!({"workspace": "acme"}))
         .await
@@ -395,7 +395,7 @@ async fn renaming_carries_tasks_and_the_folder_and_deleting_moves_the_folder_to_
     );
     let db = e.ctx.app_sqlite().unwrap();
     assert_eq!(
-        tting_os_app::tasks::get(db, &t)
+        tting_task_manager_app::tasks::get(db, &t)
             .await
             .unwrap()
             .project
@@ -441,7 +441,7 @@ async fn renaming_carries_tasks_and_the_folder_and_deleting_moves_the_folder_to_
     );
     assert!(!e.t.paths().project_dir("acme", "문서").exists());
     assert!(
-        tting_os_app::tasks::get(db, &t)
+        tting_task_manager_app::tasks::get(db, &t)
             .await
             .unwrap()
             .project
@@ -481,7 +481,7 @@ async fn a_workspace_is_made_renamed_with_everything_in_it_and_deleted_only_when
     )
     .unwrap();
     let t = task(&e, "문서 일", Some("acme/docs")).await;
-    let app = tting_os_app::rpc(e.ctx.clone());
+    let app = tting_task_manager_app::rpc(e.ctx.clone());
     let tree = app
         .call("folders.tree", json!({"workspace": "acme"}))
         .await
@@ -499,7 +499,7 @@ async fn a_workspace_is_made_renamed_with_everything_in_it_and_deleted_only_when
     )
     .await
     .unwrap();
-    let chat = tting_os_chat::create_room(&e.ctx, None, None, Some("잡담"), Some("acme"))
+    let chat = tting_task_manager_chat::create_room(&e.ctx, None, None, Some("잡담"), Some("acme"))
         .await
         .unwrap();
 
@@ -567,7 +567,7 @@ async fn a_workspace_is_made_renamed_with_everything_in_it_and_deleted_only_when
             .join("note.md")
             .is_file()
     );
-    let item = tting_os_app::tasks::get(db, &t).await.unwrap();
+    let item = tting_task_manager_app::tasks::get(db, &t).await.unwrap();
     assert_eq!(
         (item.workspace.as_str(), item.project.as_deref()),
         ("우리 팀", Some("우리 팀/docs"))
@@ -594,7 +594,7 @@ async fn a_workspace_is_made_renamed_with_everything_in_it_and_deleted_only_when
             .is_empty()
     );
     assert_eq!(
-        tting_os_chat::store::get(db, &chat.id)
+        tting_task_manager_chat::store::get(db, &chat.id)
             .await
             .unwrap()
             .workspace
@@ -603,7 +603,7 @@ async fn a_workspace_is_made_renamed_with_everything_in_it_and_deleted_only_when
     );
     let after = model::get(db, &run.id).await.unwrap();
     assert_eq!(after.project.as_deref(), Some("우리 팀/docs"));
-    let cwd = tting_os_chat::store::get(db, after.session_id.as_deref().unwrap())
+    let cwd = tting_task_manager_chat::store::get(db, after.session_id.as_deref().unwrap())
         .await
         .unwrap()
         .cwd
@@ -636,13 +636,13 @@ async fn the_unnamed_default_workspace_keeps_its_tasks_when_another_is_made_or_i
     let e = Env {
         ctx: t.ctx.clone(),
         fake: Arc::new(FakeDriver::default()),
-        reg: ToolRegistry::new("tting-os", &[]),
+        reg: ToolRegistry::new("tting-task-manager", &[]),
         t,
     };
     let db = e.ctx.app_sqlite().unwrap();
-    let id = tting_os_app::tasks::create(
+    let id = tting_task_manager_app::tasks::create(
         db,
-        tting_os_app::tasks::NewTask {
+        tting_task_manager_app::tasks::NewTask {
             title: "첫 일".into(),
             ..Default::default()
         },
@@ -673,7 +673,10 @@ async fn the_unnamed_default_workspace_keeps_its_tasks_when_another_is_made_or_i
     )
     .await;
     assert_eq!(
-        tting_os_app::tasks::get(db, &id).await.unwrap().workspace,
+        tting_task_manager_app::tasks::get(db, &id)
+            .await
+            .unwrap()
+            .workspace,
         "main"
     );
     assert_eq!(e.ctx.config().default_workspace(), "main");

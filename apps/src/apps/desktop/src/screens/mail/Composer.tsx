@@ -1,5 +1,5 @@
 // 메일 쓰기 · 초안 확인. 보내기를 누르면 화면에 보이는 그대로(revision)만 나간다.
-import { Button, ErrorLine, Field, IconButton, Input, ScrollArea, Select, Sheet, SheetContent, Textarea, toast } from '@tting-os/ui'
+import { Button, ErrorLine, Field, IconButton, Input, ScrollArea, Select, Sheet, SheetContent, Textarea, toast } from '@tting-task-manager/ui'
 import { Paperclip, Send, Trash2, X } from 'lucide-react'
 import * as React from 'react'
 import type { MailAccount, MailRow, ReceivedMail } from '../../api-types'

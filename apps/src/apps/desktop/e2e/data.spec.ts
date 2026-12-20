@@ -16,7 +16,7 @@ test('the menu is under System and exports every section by default into the dow
   await expect(page.getByLabel('Make the folder in')).toHaveValue('/Users/alex/Downloads')
   await page.getByTestId('data-export').click()
   await expect(screen(page)).toContainText('Exported 1,284 records over 47 days')
-  await expect(screen(page)).toContainText('/Users/alex/Downloads/tting-os-20261218-091500')
+  await expect(screen(page)).toContainText('/Users/alex/Downloads/tting-task-manager-20261218-091500')
 })
 
 test('days can be picked, and an empty or backwards range cannot be exported', async ({ page }) => {
@@ -42,7 +42,7 @@ test('a folder is checked first, then imported, and problems and warnings are li
   const path = page.getByLabel('Folder to import')
   const run = page.getByTestId('data-import')
   await expect(run).toBeDisabled()
-  await path.fill('/Users/alex/tting-os-20261218-091500')
+  await path.fill('/Users/alex/tting-task-manager-20261218-091500')
   await page.getByTestId('data-check').click()
   const preview = page.getByTestId('data-preview')
   await expect(preview).toContainText('Check: 55 new · 2 changed · 30 unchanged · 0 different · 0 failed. Nothing has changed yet.')
@@ -71,7 +71,7 @@ test('a folder for an AI agent is made, and the request to paste names it', asyn
   await expect(make).toBeDisabled()
   await page.getByLabel('2. Make a folder for the AI').fill('/Users/alex/from-jira')
   await make.click()
-  await expect(page.getByTestId('data-prompt')).toContainText('into a tting-os data folder at /Users/alex/from-jira')
+  await expect(page.getByTestId('data-prompt')).toContainText('into a tting-task-manager data folder at /Users/alex/from-jira')
   await expect(page.getByRole('button', { name: 'Copy' })).toBeEnabled()
   await page.getByRole('button', { name: 'Install in CLIs' }).click()
   await expect(page).toHaveURL(/doc=setup/)

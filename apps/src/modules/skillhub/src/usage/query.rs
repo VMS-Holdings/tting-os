@@ -3,10 +3,10 @@
 use std::collections::{BTreeMap, HashMap};
 
 use chrono::{DateTime, NaiveDate, Utc};
-use tting_os_base::AppResult;
-use tting_os_base::time::{day_range, kst_date};
-use tting_os_db::rusqlite::{Connection, params};
-use tting_os_db::{Json, Ms, all, scalar};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::time::{day_range, kst_date};
+use tting_task_manager_db::rusqlite::{Connection, params};
+use tting_task_manager_db::{Json, Ms, all, scalar};
 
 use super::{Kind, Tokens};
 use crate::providers::Provider;

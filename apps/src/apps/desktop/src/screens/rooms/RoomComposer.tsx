@@ -1,5 +1,5 @@
 // 대화 탭 작업대의 칸 아래 입력: 할 일 대화와 Run 이 저마다 하나씩 갖는다. 떠 있는 입력과 같은 부품으로 파일 고르기 · 끌어 놓기 · 그림 붙여넣기 · 모델 고르기를 한다.
-import { Button, FloatComposer, ModelPicker, type RichInputHandle } from '@tting-os/ui'
+import { Button, FloatComposer, ModelPicker, type RichInputHandle } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { useT } from '../../i18n'
 import { useDraft } from '../../parts/draft'

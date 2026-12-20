@@ -1,9 +1,9 @@
 // 플러그인 화면의 순수 계산 (화면 · 시험이 같이 쓴다)
 import type { PluginCatalog, PluginCatalogItem, PluginFrameInfo, PluginItem, PluginView, PluginViews } from '../../api-types'
 
-const SCHEME_BASE = 'tting-os-plugin://'
-const WINDOWS_BASE = 'http://tting-os-plugin.localhost/'
-/** 개발 전용 VITE_TTING_OS_LIVE=1 브라우저: Vite 가 plugins.ui_root 로 찾아 낸다 (vite.config.ts) */
+const SCHEME_BASE = 'tting-task-manager-plugin://'
+const WINDOWS_BASE = 'http://tting-task-manager-plugin.localhost/'
+/** 개발 전용 VITE_TTING_TASK_MANAGER_LIVE=1 브라우저: Vite 가 plugins.ui_root 로 찾아 낸다 (vite.config.ts) */
 export const LIVE_BASE = '/__plugin-ui/'
 /** 내장 `window` 의 보기는 앱과 함께 묶여 나가 앱 출처에서 연다 (vite.config.ts 의 plugin-ui 입력) */
 export const BUILTIN_BASE = '/plugin-ui/'
@@ -41,6 +41,12 @@ export function mergeEntries(list: PluginItem[], catalog: PluginCatalog | undefi
     })
   }
   return [...out.values()]
+}
+
+/** 설치 단추의 상태. 그 플러그인의 설치 요청에 답이 오기까지는 진행 중(installing), 이 컴퓨터에 깔 수 없으면 unavailable */
+export function installState(entry: Entry, busy: string | null): 'ready' | 'installing' | 'unavailable' {
+  if (!entry.catalog?.available) return 'unavailable'
+  return busy === entry.id ? 'installing' : 'ready'
 }
 
 /** 플러그인 화면의 검색 칸과 ⌘K 가 같은 글로 찾는다 */
@@ -160,6 +166,6 @@ export function eventScope(kind: string, scope: string | undefined): string | nu
 /** 칸에 초점이 있을 때 부모 창에 다시 낼 셸 단축키 (shell/App.tsx 의 전역 단축키) */
 export function isShellKey(m: Record<string, unknown>): boolean {
   const key = String(m.key ?? '')
-  if (m.metaKey || m.ctrlKey) return ['k', 'K', ',', '/', '[', ']'].includes(key)
+  if (m.metaKey || m.ctrlKey) return ['k', 'K', ',', '/', '[', ']', '=', '+', '-', '_', '0'].includes(key)
   return !m.altKey && (/^[1-9]$/.test(key) || key === 'z' || key === 'n')
 }

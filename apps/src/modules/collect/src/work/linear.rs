@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::Session;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::Session;
 
 use super::{Comment, Known, Reader, Work, called_since, closed_or_todo, gone, is_open, issue_of};
 use crate::common::{parse_time, ptr_str};
@@ -36,6 +36,7 @@ fn work(i: Issue, review: &[String]) -> Work {
             Some(4) => Some("low".into()),
             _ => None,
         },
+        created_at: i.created,
         updated_at: i.updated,
         id: i.key,
         ..Default::default()
@@ -68,6 +69,7 @@ fn call(v: &Value, mine: &[Work], r: &Reader<'_>) -> Option<Work> {
         judge: true,
         from: ptr_str(v, "/actor/name").map(str::to_string),
         thread: Some(issue.into()),
+        created_at: Some(at),
         updated_at: Some(at),
         id,
         ..Default::default()
@@ -186,7 +188,7 @@ async fn read_graphql(r: &Reader<'_>) -> AppResult<Vec<Work>> {
             match v.get("errors") {
                 Some(e) => Err(AppError::unavailable(format!(
                     "linear: {}",
-                    tting_os_scrub::scrubbed_line(&e.to_string(), 200)
+                    tting_task_manager_scrub::scrubbed_line(&e.to_string(), 200)
                 ))),
                 None => Ok(v),
             }

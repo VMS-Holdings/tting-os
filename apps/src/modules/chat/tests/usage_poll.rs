@@ -8,13 +8,13 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use tokio::time::sleep;
-use tting_os_base::{AppError, AppResult};
-use tting_os_chat::testing::{providers_view, spawn_usage};
-use tting_os_chat::{Accounts, AuthOutcome, Authorizer, Home, Out, PollPlan, Runner};
-use tting_os_chat::{UsageCache, UsagePoller, engine_with};
-use tting_os_config::Config;
-use tting_os_secrets::MemoryStore;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_chat::testing::{providers_view, spawn_usage};
+use tting_task_manager_chat::{Accounts, AuthOutcome, Authorizer, Home, Out, PollPlan, Runner};
+use tting_task_manager_chat::{UsageCache, UsagePoller, engine_with};
+use tting_task_manager_config::Config;
+use tting_task_manager_secrets::MemoryStore;
+use tting_task_manager_testkit::TestCtx;
 
 const CLAUDE_OUT: &str = "\
 You are currently using your subscription to power your Claude Code usage

@@ -11,8 +11,8 @@ use serde::Serialize;
 use serde_json::Value;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
-use tting_os_base::chat_models::{Engine, engine_model_id, engine_of_model};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::chat_models::{Engine, engine_model_id, engine_of_model};
+use tting_task_manager_base::{AppError, AppResult};
 
 pub use split::{Chunk, split_batches};
 
@@ -105,7 +105,7 @@ impl JsonModel for LiveModel {
 }
 
 fn command(bin: &str) -> Command {
-    Command::new(tting_os_platform::resolve_bin(bin))
+    Command::new(tting_task_manager_platform::resolve_bin(bin))
 }
 
 const CLEAN: &[&str] = &["--safe-mode", "--no-session-persistence"];
@@ -240,7 +240,7 @@ async fn collect(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> Ap
     cmd.current_dir(dir.path())
         .env(
             "PATH",
-            tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
+            tting_task_manager_platform::user_path(std::env::var_os("PATH").as_deref()),
         )
         .stdin(match stdin {
             Some(_) => std::process::Stdio::piped(),
@@ -263,7 +263,8 @@ async fn collect(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> Ap
         .map_err(AppError::internal)?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     if !out.status.success() && stdout.trim().is_empty() {
-        let err = tting_os_scrub::scrubbed_line(&String::from_utf8_lossy(&out.stderr), 400);
+        let err =
+            tting_task_manager_scrub::scrubbed_line(&String::from_utf8_lossy(&out.stderr), 400);
         return Err(AppError::unavailable(format!("model CLI failed: {err}")));
     }
     Ok(stdout.into_owned())

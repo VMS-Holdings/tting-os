@@ -9,8 +9,8 @@ use tauri::ipc::{InvokeBody, Request};
 
 use crate::rpc::Api;
 
-pub(crate) const PLUGIN_HEADER: &str = "x-tting-os-plugin";
-pub(crate) const NAME_HEADER: &str = "x-tting-os-name";
+pub(crate) const PLUGIN_HEADER: &str = "x-tting-task-manager-plugin";
+pub(crate) const NAME_HEADER: &str = "x-tting-task-manager-name";
 
 /// 헤더 값은 ASCII 만 실을 수 있어 화면이 `encodeURIComponent` 로 보낸다.
 fn decode(raw: &str) -> Option<String> {

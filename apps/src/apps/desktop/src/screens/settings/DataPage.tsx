@@ -1,5 +1,5 @@
 // 설정 → 가져오기 · 내보내기: 날짜별 데이터 폴더로 내보내고, 그 형식의 폴더를 가져온다. AI 가 다른 자료를 바꿔 넣을 폴더도 여기서 만든다.
-import { Badge, Button, Checkbox, ErrorLine, Input, Segmented, Select } from '@tting-os/ui'
+import { Badge, Button, Checkbox, ErrorLine, Input, Segmented, Select } from '@tting-task-manager/ui'
 import { Copy, Download, FolderOpen, FolderPlus, Upload } from 'lucide-react'
 import * as React from 'react'
 import { call, inTauri, pickFolder, revealPath } from '../../api'

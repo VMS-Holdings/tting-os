@@ -1,5 +1,5 @@
 // Explorer 폴더 화면의 창: 새 폴더 · 이름 바꾸기 · 종류 · 이모지 · 정보.
-import { Button, Dialog, DialogContent, Field, Input, KeyValue, Select } from '@tting-os/ui'
+import { Button, Dialog, DialogContent, Field, Input, KeyValue, Select } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { TASK_STATUSES, type FolderRow, type ProjectInfo, type TaskStatus } from '../../api-types'
 import { getLang, useT, type MsgKey } from '../../i18n'

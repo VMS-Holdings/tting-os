@@ -1,10 +1,11 @@
 // 내장 window 보기 칸의 진입점 (plugin-ui/window/index.html). 보기 이름으로 그릴 화면을 고른다.
-import { Toaster, TooltipProvider } from '@tting-os/ui'
+import { Toaster, TooltipProvider } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 import type { ServerEvent } from '../../api-types'
 import { setFrameLang } from '../../i18n'
 import { changesLive } from '../../parts/live'
+import { ScreenLoading } from '../../parts/screen'
 import { SlotViewsContext } from '../../parts/slot-views'
 import { isScreenCommand, queueCommand } from '../../shell/actions'
 import { followRoute, type Route } from '../../shell/nav'
@@ -40,7 +41,7 @@ function Frame({ s }: { s: State }) {
     <TooltipProvider>
       {Screen ? (
         <SlotViewsContext value={slot}>
-          <React.Suspense fallback={null}>
+          <React.Suspense fallback={<ScreenLoading />}>
             <Screen route={s.route} active={s.active} />
           </React.Suspense>
         </SlotViewsContext>

@@ -1,5 +1,5 @@
 {
-  "app.name": "tting-os",
+  "app.name": "tting-task-manager",
   "action.back": "뒤로",
   "action.restart_now": "지금 다시 시작",
   "state.server_offline": "앱 서버가 꺼져 있습니다. 자동으로 다시 켭니다.",

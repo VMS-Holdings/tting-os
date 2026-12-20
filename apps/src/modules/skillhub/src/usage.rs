@@ -16,10 +16,10 @@ use std::sync::Mutex;
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use tting_os_base::time::kst_date;
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::{Connection, params};
-use tting_os_db::{Ms, Store, all, exec};
+use tting_task_manager_base::time::kst_date;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::{Connection, params};
+use tting_task_manager_db::{Ms, Store, all, exec};
 
 use crate::providers::{Homes, PROVIDERS, Provider};
 
@@ -301,7 +301,7 @@ fn run(job: Job) -> Parsed {
     } else {
         job.offset
     };
-    let modified = tting_os_db::from_ms(job.mtime).unwrap_or_else(Utc::now);
+    let modified = tting_task_manager_db::from_ms(job.mtime).unwrap_or_else(Utc::now);
     let mut parser = (job.parser)(&LogFile {
         path: &job.path,
         modified,
@@ -411,6 +411,11 @@ fn load_files(c: &Connection) -> AppResult<HashMap<String, FileRow>> {
     Ok(rows.into_iter().collect())
 }
 
+/// 이름을 바꾸기 전에 띄운 에이전트 세션은 끝날 때까지 옛 이름으로 적는다. 그 기록도 새 이름 아래에 쌓는다.
+fn current(name: &str) -> std::borrow::Cow<'_, str> {
+    tting_task_manager_base::legacy::server_name(name).map_or(name.into(), Into::into)
+}
+
 /// 사용 한 번을 남긴다. 이미 있는 호출 id 면 아무것도 하지 않고 false.
 pub(crate) fn add_event(
     c: &Connection,
@@ -422,7 +427,7 @@ pub(crate) fn add_event(
         c,
         "INSERT INTO skillhub_events (provider, call_id, kind, name, tool, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT (provider, call_id) DO NOTHING",
-        params![provider, call_id, e.kind.id(), e.name, e.tool, Ms(e.at)],
+        params![provider, call_id, e.kind.id(), current(&e.name), e.tool, Ms(e.at)],
     )?;
     Ok(added > 0)
 }
@@ -454,7 +459,7 @@ fn apply(c: &Connection, batch: &[Parsed]) -> AppResult<usize> {
                    output_tokens = output_tokens + excluded.output_tokens,
                    cache_write_tokens = cache_write_tokens + excluded.cache_write_tokens,
                    cache_read_tokens = cache_read_tokens + excluded.cache_read_tokens",
-                params![provider, kind.id(), name, day, t.input, t.output, t.cache_write, t.cache_read],
+                params![provider, kind.id(), current(name), day, t.input, t.output, t.cache_write, t.cache_read],
             )?;
         }
         for (name, display) in &p.delta.names {
@@ -506,7 +511,7 @@ pub(crate) async fn scan(db: &Store, homes: &Homes) -> AppResult<ScanStats> {
 mod tests {
     use std::io::Write;
 
-    use tting_os_db::DbFile;
+    use tting_task_manager_db::DbFile;
 
     use super::*;
 
@@ -559,7 +564,7 @@ mod tests {
         let size = std::fs::metadata(&path).unwrap().len();
         assert!(size > 45 * 1024 * 1024, "{size}");
 
-        let db = tting_os_testkit::sqlite(DbFile::App).await;
+        let db = tting_task_manager_testkit::sqlite(DbFile::App).await;
         let first = scan(&db, &homes).await.unwrap();
         assert_eq!((first.files, first.bytes), (1, size));
         let second = scan(&db, &homes).await.unwrap();
@@ -624,7 +629,7 @@ mod tests {
             )
         };
         std::fs::write(&path, format!("{}\n{}\n", call(1), call(2))).unwrap();
-        let db = tting_os_testkit::sqlite(DbFile::App).await;
+        let db = tting_task_manager_testkit::sqlite(DbFile::App).await;
         scan(&db, &homes).await.unwrap();
         std::fs::write(&path, format!("{}\n", call(3))).unwrap();
         assert_eq!(scan(&db, &homes).await.unwrap().bytes, 0);
@@ -656,7 +661,7 @@ mod tests {
         let result = r#"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"12345"}]}}"#;
         let first = dir.join("a.jsonl");
         std::fs::write(&first, format!("{call}\n")).unwrap();
-        let db = tting_os_testkit::sqlite(DbFile::App).await;
+        let db = tting_task_manager_testkit::sqlite(DbFile::App).await;
         assert_eq!(scan(&db, &homes).await.unwrap().added, 1);
 
         std::fs::write(&first, format!("{call}\n{result}\n")).unwrap();
@@ -678,7 +683,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("session-1.json");
         let sample = include_str!("../tests/fixtures/gemini-session.json");
-        let db = tting_os_testkit::sqlite(DbFile::App).await;
+        let db = tting_task_manager_testkit::sqlite(DbFile::App).await;
         std::fs::write(&path, &sample[..sample.len() / 2]).unwrap();
         assert_eq!(scan(&db, &homes).await.unwrap().added, 0, "cut short");
         std::fs::write(&path, sample).unwrap();

@@ -1,5 +1,5 @@
 // heading 의 「진행 중인 작업」: 지금 돌고 있거나 내 답을 기다리는 것. 최근 5개와 더보기, 줄을 누르면 그 방이나 화면으로 간다.
-import { Button, Dot, IconButton, ListRow, Popover, PopoverContent, PopoverTrigger, Spinner, cn } from '@tting-os/ui'
+import { Button, Dot, IconButton, ListRow, Popover, PopoverContent, PopoverTrigger, Spinner, cn } from '@tting-task-manager/ui'
 import { ChevronDown, ChevronUp, Square } from 'lucide-react'
 import * as React from 'react'
 import type { LiveItem } from '../api-types'

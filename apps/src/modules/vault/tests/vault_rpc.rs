@@ -3,11 +3,11 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_runtime::Ctx;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_testkit::TestCtx;
 
-async fn call(c: &Arc<Ctx>, m: &str, a: Value) -> Result<Value, tting_os_base::AppError> {
-    tting_os_vault::rpc(c.clone()).call(m, a).await
+async fn call(c: &Arc<Ctx>, m: &str, a: Value) -> Result<Value, tting_task_manager_base::AppError> {
+    tting_task_manager_vault::rpc(c.clone()).call(m, a).await
 }
 
 fn names(c: &Arc<Ctx>) -> Vec<(String, bool)> {

@@ -6,9 +6,9 @@ mod common;
 use axum::routing::post;
 use axum::{Json as AxJson, Router};
 use serde_json::{Value, json};
-use tting_os_db::{Op, outbox};
-use tting_os_knowledge::embed::hash_vector;
-use tting_os_testkit::{TestCtx, copy_dir, repo_root, serve};
+use tting_task_manager_db::{Op, outbox};
+use tting_task_manager_knowledge::embed::hash_vector;
+use tting_task_manager_testkit::{TestCtx, copy_dir, repo_root, serve};
 
 const CONFIG: &str = "people:\n  - {handle: alex, me: true}\nvaults:\n  work: {title: window, default: true}\n  home: {title: 개인, personal: true}\n";
 
@@ -53,7 +53,7 @@ fn write_docs(t: &TestCtx) {
 }
 
 async fn knowledge_search(t: &TestCtx, q: &str) -> Value {
-    tting_os_knowledge::rpc(t.ctx.clone())
+    tting_task_manager_knowledge::rpc(t.ctx.clone())
         .call("knowledge.search", json!({"q": q, "semantic": true}))
         .await
         .unwrap()
@@ -95,7 +95,7 @@ async fn seed_app(t: &TestCtx) {
 async fn korean_japanese_and_proper_nouns_find_the_concept() {
     let (t, _job) = common::fixture(CONFIG).await;
     write_docs(&t);
-    tting_os_knowledge::run_kg_sync(&t.ctx, false, false)
+    tting_task_manager_knowledge::run_kg_sync(&t.ctx, false, false)
         .await
         .unwrap();
     for (q, want) in [
@@ -116,12 +116,12 @@ async fn korean_japanese_and_proper_nouns_find_the_concept() {
 async fn app_search_and_cmdk_use_the_text_index() {
     let (t, job) = common::fixture(CONFIG).await;
     write_docs(&t);
-    tting_os_knowledge::run_kg_sync(&t.ctx, false, false)
+    tting_task_manager_knowledge::run_kg_sync(&t.ctx, false, false)
         .await
         .unwrap();
     seed_app(&t).await;
     assert!(job.run_once().await.unwrap() >= 4);
-    let app = tting_os_app::rpc(t.ctx.clone());
+    let app = tting_task_manager_app::rpc(t.ctx.clone());
     for (q, want) in [("캐시 만료", "T-ko"), ("インデックス", "T-ja")] {
         let s = app.call("app.search", json!({"q": q})).await.unwrap();
         assert_eq!(s["preparing"], false);
@@ -141,9 +141,9 @@ async fn app_search_and_cmdk_use_the_text_index() {
     let k = knowledge_search(&t, "캐시 만료").await;
     assert!(top_key(&k).ends_with("lang/cache-ttl.md"), "{k:#}");
     // MCP search_knowledge 처럼 app 버킷까지: 버킷별 쿼터 안에서 지식 · 할 일 · 대화가 함께
-    let out = tting_os_knowledge::hybrid_search(
+    let out = tting_task_manager_knowledge::hybrid_search(
         &t.ctx,
-        &tting_os_knowledge::SearchReq {
+        &tting_task_manager_knowledge::SearchReq {
             q: "캐시 만료".into(),
             limit: 10,
             semantic: false,
@@ -179,14 +179,14 @@ async fn fake_router() -> String {
 async fn semantic_channel_with_fake_embeddings() {
     let url = fake_router().await;
     let config = format!("{CONFIG}embeddings:\n  router_url: {url}\n");
-    let cfg = tting_os_config::parse(&config).unwrap();
+    let cfg = tting_task_manager_config::parse(&config).unwrap();
     let (t, _job) = common::fixture_with(
         &config,
-        tting_os_knowledge::embed::for_index(&cfg.embeddings),
+        tting_task_manager_knowledge::embed::for_index(&cfg.embeddings),
     )
     .await;
     write_docs(&t);
-    let rep = tting_os_knowledge::run_kg_sync(&t.ctx, true, false)
+    let rep = tting_task_manager_knowledge::run_kg_sync(&t.ctx, true, false)
         .await
         .unwrap();
     let emb = rep.embed.unwrap();
@@ -216,7 +216,7 @@ async fn other_embedding_model_skips_the_semantic_channel() {
     let config = format!("{CONFIG}embeddings:\n  router_url: {url}\n  router_model: other/model\n");
     // 색인은 다른 모델(가짜 3-gram)로 만들어져 있다: 질의 벡터와 섞으면 안 된다
     let (t, _job) = common::fixture(&config).await;
-    tting_os_knowledge::run_kg_sync(&t.ctx, true, false)
+    tting_task_manager_knowledge::run_kg_sync(&t.ctx, true, false)
         .await
         .unwrap();
     let v = knowledge_search(&t, "금요일 배포").await;
@@ -236,15 +236,15 @@ async fn preparing_answers_from_titles() {
     let v = knowledge_search(&t, "젠슨황").await;
     assert_eq!(v["preparing"], true);
     assert!(top_key(&v).ends_with("lang/keynote.md"), "{v:#}");
-    let s = tting_os_app::rpc(t.ctx.clone())
+    let s = tting_task_manager_app::rpc(t.ctx.clone())
         .call("app.search", json!({"q": "캐시 만료"}))
         .await
         .unwrap();
     assert_eq!(s["preparing"], true);
     assert_eq!(s["sections"]["tasks"].as_array().unwrap().len(), 1);
-    let out = tting_os_knowledge::hybrid_search(
+    let out = tting_task_manager_knowledge::hybrid_search(
         &t.ctx,
-        &tting_os_knowledge::SearchReq {
+        &tting_task_manager_knowledge::SearchReq {
             q: "캐시".into(),
             limit: 10,
             audience: "personal".into(),
@@ -262,13 +262,13 @@ async fn preparing_answers_from_titles() {
 #[tokio::test]
 async fn lineage_and_communities_from_the_graph() {
     let (t, _job) = common::fixture(CONFIG).await;
-    tting_os_knowledge::run_kg_sync(&t.ctx, false, false)
+    tting_task_manager_knowledge::run_kg_sync(&t.ctx, false, false)
         .await
         .unwrap();
-    let rpc = tting_os_knowledge::rpc(t.ctx.clone());
-    let tr = tting_os_knowledge::trace(
+    let rpc = tting_task_manager_knowledge::rpc(t.ctx.clone());
+    let tr = tting_task_manager_knowledge::trace(
         &t.ctx,
-        &tting_os_knowledge::queries::TraceArgs {
+        &tting_task_manager_knowledge::queries::TraceArgs {
             node_key: Some("work/knowledge:ai-tting/cmdk-scope-old.md".into()),
             ..Default::default()
         },
@@ -287,7 +287,7 @@ async fn lineage_and_communities_from_the_graph() {
     );
     let g = rpc.call("knowledge.graph", json!({})).await.unwrap();
     assert!(!g["hubs"].as_array().unwrap().is_empty(), "{g:#}");
-    let groups = tting_os_index::index_set(&t.ctx)
+    let groups = tting_task_manager_index::index_set(&t.ctx)
         .unwrap()
         .current()
         .unwrap()

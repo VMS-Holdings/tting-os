@@ -1,18 +1,18 @@
 [package]
-name = "tting-os-lab"
+name = "tting-task-manager-lab"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tting-os-base.workspace = true
-tting-os-config.workspace = true
-tting-os-db.workspace = true
-tting-os-model.workspace = true
-tting-os-runtime.workspace = true
-tting-os-server-kit.workspace = true
-tting-os-skillhub.workspace = true
-tting-os-skills.workspace = true
+tting-task-manager-base.workspace = true
+tting-task-manager-config.workspace = true
+tting-task-manager-db.workspace = true
+tting-task-manager-model.workspace = true
+tting-task-manager-runtime.workspace = true
+tting-task-manager-server-kit.workspace = true
+tting-task-manager-skillhub.workspace = true
+tting-task-manager-skills.workspace = true
 chrono.workspace = true
 futures.workspace = true
 serde.workspace = true
@@ -22,5 +22,5 @@ tracing.workspace = true
 
 [dev-dependencies]
 async-trait.workspace = true
-tting-os-testkit.workspace = true
+tting-task-manager-testkit.workspace = true
 tempfile.workspace = true

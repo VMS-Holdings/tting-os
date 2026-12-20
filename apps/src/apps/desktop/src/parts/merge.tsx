@@ -1,5 +1,5 @@
 // 할 일 합치기 모드: 카드 체크 → 남길 것 고르기 → app.merge
-import { ActionBar, Button, Select, toast } from '@tting-os/ui'
+import { ActionBar, Button, Select, toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { Item } from '../api-types'
 import { t } from '../i18n'

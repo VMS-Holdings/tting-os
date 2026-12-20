@@ -1,5 +1,5 @@
 // 되돌리기 스택: 결정 작업 뒤 토스트의 Undo 버튼 또는 `z` 키
-import { toast } from '@tting-os/ui'
+import { toast } from '@tting-task-manager/ui'
 import { t } from '../i18n'
 import { act } from './data'
 

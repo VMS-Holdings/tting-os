@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_db::rusqlite::Connection;
-use tting_os_runtime::Ctx;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_db::rusqlite::Connection;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_testkit::TestCtx;
 
 const CONFIG: &str = "workspaces:
   - name: acme
@@ -16,7 +16,7 @@ const CONFIG: &str = "workspaces:
 const PLUGIN_SCHEMA: &str = include_str!("fixtures/folders_plugin_0001.sql");
 
 async fn call(c: &Arc<Ctx>, m: &str, a: Value) -> Value {
-    tting_os_app::rpc(c.clone())
+    tting_task_manager_app::rpc(c.clone())
         .call(m, a)
         .await
         .unwrap_or_else(|e| panic!("{m}: {e}"))

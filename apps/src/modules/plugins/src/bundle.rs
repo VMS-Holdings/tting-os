@@ -5,10 +5,10 @@ use std::path::{Component, Path, PathBuf};
 
 use futures::StreamExt;
 use sha2::{Digest, Sha256};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use crate::registry::Asset;
-use tting_os_base::vars;
+use tting_task_manager_base::vars;
 
 pub const MAX_UNPACKED: u64 = 500 * 1024 * 1024;
 
@@ -113,7 +113,7 @@ fn unpack_into(id: &str, body: &[u8], dest: &Path) -> AppResult<()> {
                 .map_err(|e| invalid(id, e))?;
             std::fs::write(&target, &buf).map_err(AppError::internal)?;
             if mode & 0o111 != 0 {
-                tting_os_platform::set_executable(&target).map_err(AppError::internal)?;
+                tting_task_manager_platform::set_executable(&target).map_err(AppError::internal)?;
             }
         } else {
             return Err(invalid(

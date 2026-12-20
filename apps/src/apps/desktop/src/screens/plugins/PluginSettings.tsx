@@ -1,5 +1,5 @@
 // 플러그인 화면의 설정: 받는 곳(채널 · 자동 업데이트)과, 설치한 플러그인별 설정 · 비밀 · MCP 등록 명령 · 권한.
-import { Button, IconButton, Input, Popover, PopoverContent, PopoverTrigger, Select, Switch } from '@tting-os/ui'
+import { Button, IconButton, Input, Popover, PopoverContent, PopoverTrigger, Select, Switch } from '@tting-task-manager/ui'
 import { SlidersHorizontal } from 'lucide-react'
 import * as React from 'react'
 import type { PluginItem, PluginSetting } from '../../api-types'

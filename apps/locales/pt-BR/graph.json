@@ -18,6 +18,8 @@
   "hubs": "Hubs",
   "results": "Resultados",
   "no_results": "Nenhum conceito correspondente",
+  "empty": "Ainda não há conceitos",
+  "empty_hint": "A IA extrai conhecimento dos chats e do que foi coletado e o lista em Hoje, em “Conhecimento a verificar”. O que você marcar lá como correto se acumula aqui como conceitos.",
   "refresh": "Atualizar relações",
   "refreshed": "Relações atualizadas",
   "semantic_lines": "Linhas semânticas",

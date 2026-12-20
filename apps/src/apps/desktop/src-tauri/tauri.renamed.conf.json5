@@ -1,0 +1,26 @@
+// 앱 이름이 바뀌기 전의 이름이 들어가는 묶음 설정 (TNG-5535). tauri.bundle.conf.json 뒤에 `--config` 로 합친다.
+// JSON 에는 keep-legacy-name 을 달 수 없어, 옛 이름의 명령이 드는 externalBin 은 이 파일에만 적는다.
+{
+  bundle: {
+    externalBin: [
+      "binaries/tting-task-manager-app-server",
+      "binaries/tting-task-manager",
+      "binaries/tting-os", // keep-legacy-name
+    ],
+    windows: {
+      nsis: { installerHooks: "windows/renamed.nsh" },
+    },
+    linux: {
+      // 옛 이름의 패키지와 같은 파일(/usr/bin 의 옛 명령)을 담으므로 그 패키지를 갈아 치운다
+      deb: {
+        provides: ["tting-os"], // keep-legacy-name
+        conflicts: ["tting-os"], // keep-legacy-name
+        replaces: ["tting-os"], // keep-legacy-name
+      },
+      rpm: {
+        provides: ["tting-os"], // keep-legacy-name
+        obsoletes: ["tting-os"], // keep-legacy-name
+      },
+    },
+  },
+}

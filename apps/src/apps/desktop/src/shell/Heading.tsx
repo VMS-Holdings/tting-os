@@ -1,5 +1,5 @@
 // heading: 뒤로 · 앞으로, 그 화면의 탭(할 일에서만 할 일 · 대화 · Explorer), 끌기 영역. 오른쪽은 앱 전체에 걸친 것(진행 중인 작업 · AI 사용량 · 알림 · 업데이트) 자리다.
-import { Badge, IconButton, Segmented } from '@tting-os/ui'
+import { Badge, IconButton, Segmented } from '@tting-task-manager/ui'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import * as React from 'react'
 import { fixtureMode } from '../api'
@@ -19,7 +19,7 @@ export function Heading({ route, children }: { route: Route; children?: React.Re
     if (el instanceof HTMLElement && tabs.current?.contains(el) && el.getAttribute('aria-checked') !== 'true') el.blur()
   }, [view, route.screen])
   return (
-    <header className="app-drag flex h-heading shrink-0 items-center gap-1 border-b border-line bg-bg pr-3 pl-2">
+    <header data-tauri-drag-region className="app-drag flex h-heading shrink-0 items-center gap-1 border-b border-line bg-bg pr-3 pl-2">
       <IconButton label={t('common.action.back')} className="no-drag" disabled={!can.back} onClick={back} data-testid="nav-back">
         <ChevronLeft />
       </IconButton>
@@ -27,7 +27,7 @@ export function Heading({ route, children }: { route: Route; children?: React.Re
         <ChevronRight />
       </IconButton>
       {views.length ? (
-        <div ref={tabs} data-tour="views" className="no-drag ml-2 shrink-0">
+        <div ref={tabs} data-tour="views" className="no-drag no-scrollbar ml-2 min-w-0 overflow-x-auto">
           <Segmented<ViewId | ''>
             aria-label={t('shell.view.label')}
             value={view ?? ''}
@@ -37,11 +37,11 @@ export function Heading({ route, children }: { route: Route; children?: React.Re
         </div>
       ) : null}
       {fixtureMode ? (
-        <Badge tone="outline" className="no-drag ml-2">
+        <Badge tone="outline" className="no-drag ml-2 shrink-0 max-narrow:hidden">
           {t('common.fixture_mode')}
         </Badge>
       ) : null}
-      <div className="flex-1" />
+      <div data-tauri-drag-region className="flex-1" />
       <div data-tour="heading-status" className="flex shrink-0 items-center gap-1">
         {children}
       </div>

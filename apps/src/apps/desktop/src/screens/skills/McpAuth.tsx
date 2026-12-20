@@ -1,6 +1,6 @@
 // CLI 의 MCP 서버가 붙는지와, 그 CLI 의 명령으로 하는 로그인 · 다시 연결 · 상태 확인.
 import * as React from 'react'
-import { Badge, Button, Dot, Spinner, toast, type Tone } from '@tting-os/ui'
+import { Badge, Button, Dot, Spinner, toast, type Tone } from '@tting-task-manager/ui'
 import { RefreshCw } from 'lucide-react'
 import { openUrl } from '../../api'
 import type { HubMcp, HubMcpCheck } from '../../api-types'

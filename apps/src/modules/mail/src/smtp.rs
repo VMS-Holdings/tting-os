@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use crate::{Server, Stream, TIMEOUT, connect, start_tls};
 
@@ -15,7 +15,7 @@ pub const SMTPS_PORT: u16 = 465;
 /// 서버가 본문을 받고 답하기까지(RFC 5321 §4.5.3.2.6 은 10분).
 const DATA_TIMEOUT: Duration = Duration::from_secs(180);
 const LINE_MAX: usize = 2000;
-const HELLO: &str = "tting-os";
+const HELLO: &str = "tting-task-manager";
 
 /// 보내지 못한 이유.
 #[derive(Debug)]
@@ -73,7 +73,7 @@ struct Reply {
 
 impl Reply {
     fn text(&self) -> String {
-        tting_os_base::text::clip(&self.lines.join(" "), 200)
+        tting_task_manager_base::text::clip(&self.lines.join(" "), 200)
     }
 
     fn auth(&self, method: &str) -> bool {
@@ -279,7 +279,7 @@ mod tests {
             log.contains("RCPT TO:<boss@acme.com>"),
             "숨은 참조는 봉투에만"
         );
-        assert!(log.contains("Message-ID: <d1@tting-os>"));
+        assert!(log.contains("Message-ID: <d1@tting-task-manager>"));
     }
 
     #[tokio::test]

@@ -11,7 +11,7 @@ pub fn listing(sku_id: &str) -> String {
 }
 
 /// 알림 읽기 · 보내기 · 읽음. tting 앱과 같은 알림 API 이고, 보호된 REST 가운데 이 경로만 로그인의 MCP 토큰을 받는다
-/// (읽기는 `mcp:read`, 보내기 · 읽음은 `mcp:write`). 서버가 tting-os 토큰을 알아보고 읽음으로 바꾸지 않는다.
+/// (읽기는 `mcp:read`, 보내기 · 읽음은 `mcp:write`). 서버가 tting-task-manager 토큰을 알아보고 읽음으로 바꾸지 않는다.
 pub const NOTIFICATIONS: &str = "/v1/notifications";
 
 pub fn notification_read(id: &str) -> String {

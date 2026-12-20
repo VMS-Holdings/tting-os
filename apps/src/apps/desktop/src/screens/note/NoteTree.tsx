@@ -18,7 +18,7 @@ import {
   SidebarSection,
   Spinner,
   toast,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { CalendarRange, ChevronRight, FileText, Inbox, MoreHorizontal, Plus, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import type { NoteNode } from '../../api-types'

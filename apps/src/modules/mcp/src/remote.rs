@@ -1,7 +1,7 @@
 //! 원격 MCP 서버(streamable HTTP) 클라이언트: 세션 열기 · 도구 부르기 · 응답(JSON · SSE) 풀기.
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use crate::transport::{Body, Exchange, Http};
 
@@ -30,7 +30,7 @@ pub fn initialize(id: u64) -> Value {
         "params": {
             "protocolVersion": PROTOCOL,
             "capabilities": {},
-            "clientInfo": {"name": "tting-os", "version": env!("CARGO_PKG_VERSION")},
+            "clientInfo": {"name": "tting-task-manager", "version": env!("CARGO_PKG_VERSION")},
         },
     })
 }
@@ -119,7 +119,7 @@ impl<'a> Session<'a> {
             return Err(AppError::unavailable(format!(
                 "MCP {}: {}",
                 r.status,
-                tting_os_scrub::scrubbed_line(&r.body, 200)
+                tting_task_manager_scrub::scrubbed_line(&r.body, 200)
             )));
         }
         if let Some(id) = r.header("mcp-session-id") {
@@ -142,7 +142,7 @@ impl<'a> Session<'a> {
         if let Some(e) = resp.get("error") {
             return Err(AppError::unavailable(format!(
                 "{label}: {}",
-                tting_os_scrub::scrubbed_line(&e.to_string(), 200)
+                tting_task_manager_scrub::scrubbed_line(&e.to_string(), 200)
             )));
         }
         Ok(resp.get("result").cloned().unwrap_or(Value::Null))
@@ -200,7 +200,7 @@ impl<'a> Session<'a> {
             };
             return Err(AppError::unavailable(format!(
                 "{tool}: {}",
-                tting_os_scrub::scrubbed_line(&msg, 200)
+                tting_task_manager_scrub::scrubbed_line(&msg, 200)
             )));
         }
         Ok(value)

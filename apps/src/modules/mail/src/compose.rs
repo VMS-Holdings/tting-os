@@ -7,7 +7,7 @@ use mail_builder::MessageBuilder;
 use mail_builder::headers::address::Address;
 use mail_builder::headers::content_type::ContentType;
 use regex::Regex;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use crate::Addr;
 
@@ -138,7 +138,7 @@ pub(crate) mod tests {
             ],
             subject: "주간 회의 자료\r\nBcc: evil@example.com".into(),
             text: "안녕하세요.\n.한 줄 점\n끝".into(),
-            message_id: "d1@tting-os".into(),
+            message_id: "d1@tting-task-manager".into(),
             in_reply_to: Some("m1@example.com".into()),
             references: vec!["m0@example.com".into(), "m1@example.com".into()],
             date: DateTime::from_timestamp(1_797_120_000, 0).unwrap(),
@@ -191,7 +191,7 @@ pub(crate) mod tests {
         );
         assert!(text.contains("charset=\"utf-8\"") || text.contains("charset=utf-8"));
         let m = crate::parse(1, &raw, None);
-        assert_eq!(m.message_id.as_deref(), Some("d1@tting-os"));
+        assert_eq!(m.message_id.as_deref(), Some("d1@tting-task-manager"));
         assert_eq!(m.in_reply_to.as_deref(), Some("m1@example.com"));
         assert_eq!(m.references, ["m0@example.com", "m1@example.com"]);
         assert_eq!(m.from.unwrap().name.as_deref(), Some("진"));

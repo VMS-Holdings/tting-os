@@ -1,7 +1,7 @@
 //! 실환경 확인 (기본은 건너뜀).
-//! - `TTING_OS_LIVE_EMBED_URL=<라우터 /v1/embeddings 주소>`: 그 라우터로 fixture vault → kg sync → 임베딩 →
+//! - `TTING_TASK_MANAGER_LIVE_EMBED_URL=<라우터 /v1/embeddings 주소>`: 그 라우터로 fixture vault → kg sync → 임베딩 →
 //!   시맨틱 검색 → CQ-1 벡터 채널.
-//! - `TTING_OS_LIVE_MODEL=1`: `claude-haiku-5-5` 로 2단 충돌 판정 1회 + 커뮤니티 요약 1회.
+//! - `TTING_TASK_MANAGER_LIVE_MODEL=1`: `claude-haiku-5-5` 로 2단 충돌 판정 1회 + 커뮤니티 요약 1회.
 //!
 mod common;
 
@@ -9,30 +9,30 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use tting_os_base::AppResult;
-use tting_os_knowledge::memory::{Judge, RememberArgs};
-use tting_os_model::{JsonModel, ModelCall, ModelOutput};
-use tting_os_search::fetch::QualCtx;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_knowledge::memory::{Judge, RememberArgs};
+use tting_task_manager_model::{JsonModel, ModelCall, ModelOutput};
+use tting_task_manager_search::fetch::QualCtx;
 
 use common::{app_i64, idx};
 
 #[tokio::test]
 async fn live_router_embedding_end_to_end() {
-    let Ok(router_url) = std::env::var("TTING_OS_LIVE_EMBED_URL") else {
+    let Ok(router_url) = std::env::var("TTING_TASK_MANAGER_LIVE_EMBED_URL") else {
         return;
     };
     let config = format!(
         "people:\n  - {{handle: alex, me: true}}\nvaults:\n  work: {{title: window, default: true}}\n  home: {{title: 개인, personal: true}}\nembeddings:\n  router_url: {router_url}\n"
     );
-    let cfg = tting_os_config::parse(&config).unwrap();
+    let cfg = tting_task_manager_config::parse(&config).unwrap();
     let (t, _job) = common::fixture_with(
         &config,
-        tting_os_knowledge::embed::for_index(&cfg.embeddings),
+        tting_task_manager_knowledge::embed::for_index(&cfg.embeddings),
     )
     .await;
     let ctx = t.ctx.clone();
     let t = std::time::Instant::now();
-    let rep = tting_os_knowledge::run_kg_sync(&ctx, true, false)
+    let rep = tting_task_manager_knowledge::run_kg_sync(&ctx, true, false)
         .await
         .unwrap();
     let emb = rep.embed.clone().unwrap();
@@ -51,9 +51,9 @@ async fn live_router_embedding_end_to_end() {
         "개인 금고 글 검색 제외 결정",
     ] {
         let t = std::time::Instant::now();
-        let out = tting_os_knowledge::hybrid_search(
+        let out = tting_task_manager_knowledge::hybrid_search(
             &ctx,
-            &tting_os_knowledge::SearchReq {
+            &tting_task_manager_knowledge::SearchReq {
                 q: q.into(),
                 limit: 5,
                 semantic: true,
@@ -80,12 +80,12 @@ async fn live_router_embedding_end_to_end() {
         assert!(out.items.iter().any(|s| s.channels.contains(&"semantic")));
     }
     // CQ-1 + 벡터 채널
-    let d = tting_os_knowledge::cq1::WorkDraft {
+    let d = tting_task_manager_knowledge::cq1::WorkDraft {
         title: "광고그룹 캐시 성능 개선 작업".into(),
         ..Default::default()
     };
     let t = std::time::Instant::now();
-    let r = tting_os_knowledge::check_duplicate(&ctx, &d, "personal")
+    let r = tting_task_manager_knowledge::check_duplicate(&ctx, &d, "personal")
         .await
         .unwrap();
     eprintln!(
@@ -110,8 +110,13 @@ async fn live_router_embedding_end_to_end() {
             .iter()
             .any(|m| m.channels.contains_key("semantic"))
     );
-    // 모호 구간이면 4지선다 토너먼트 (실제 모델은 TTING_OS_LIVE_MODEL=1 일 때만)
-    if r.needs_llm_judge && std::env::var("TTING_OS_LIVE_MODEL").ok().as_deref() == Some("1") {
+    // 모호 구간이면 4지선다 토너먼트 (실제 모델은 TTING_TASK_MANAGER_LIVE_MODEL=1 일 때만)
+    if r.needs_llm_judge
+        && std::env::var("TTING_TASK_MANAGER_LIVE_MODEL")
+            .ok()
+            .as_deref()
+            == Some("1")
+    {
         let live = Arc::new(Live {
             cost: Mutex::new(0.0),
             calls: Mutex::new(0),
@@ -125,12 +130,18 @@ async fn live_router_embedding_end_to_end() {
         let sys = ctx
             .skills
             .get()
-            .require_section(tting_os_knowledge::dupjudge::SKILL, "system")
+            .require_section(tting_task_manager_knowledge::dupjudge::SKILL, "system")
             .unwrap()
             .to_string();
         let t = std::time::Instant::now();
-        let jd = tting_os_knowledge::dupjudge::tournament(&j, &sys, &d, r, Duration::from_secs(60))
-            .await;
+        let jd = tting_task_manager_knowledge::dupjudge::tournament(
+            &j,
+            &sys,
+            &d,
+            r,
+            Duration::from_secs(60),
+        )
+        .await;
         eprintln!(
             "[live-model] CQ-1 tournament {:.1}s judged={} verdict={:?} relation={:?} champion={:?} conf={:?} reason={:?} cost_usd={:.5}",
             t.elapsed().as_secs_f64(),
@@ -155,7 +166,7 @@ struct Live {
 #[async_trait]
 impl JsonModel for Live {
     async fn run(&self, call: ModelCall<'_>) -> AppResult<ModelOutput> {
-        let out = tting_os_model::run_json(call).await?;
+        let out = tting_task_manager_model::run_json(call).await?;
         *self.cost.lock().unwrap() += out.cost_usd;
         *self.calls.lock().unwrap() += 1;
         Ok(out)
@@ -164,7 +175,11 @@ impl JsonModel for Live {
 
 #[tokio::test]
 async fn live_haiku_conflict_gate_and_community() {
-    if std::env::var("TTING_OS_LIVE_MODEL").ok().as_deref() != Some("1") {
+    if std::env::var("TTING_TASK_MANAGER_LIVE_MODEL")
+        .ok()
+        .as_deref()
+        != Some("1")
+    {
         return;
     }
     let (t, _job) = common::fixture(
@@ -173,7 +188,7 @@ async fn live_haiku_conflict_gate_and_community() {
     .await;
     let ctx = t.ctx.clone();
     let app = ctx.app_sqlite().unwrap().clone();
-    tting_os_knowledge::run_kg_sync(&ctx, false, false)
+    tting_task_manager_knowledge::run_kg_sync(&ctx, false, false)
         .await
         .unwrap();
     let live = Arc::new(Live {
@@ -188,7 +203,7 @@ async fn live_haiku_conflict_gate_and_community() {
     };
 
     // 2단 충돌 판정: 확정 결정과 반대되는 후보
-    let r = tting_os_knowledge::remember(
+    let r = tting_task_manager_knowledge::remember(
         &ctx,
         &RememberArgs {
             text: "⌘K Search 개인 vault 포함".into(),
@@ -207,8 +222,8 @@ async fn live_haiku_conflict_gate_and_community() {
     )
     .await;
     assert!(pending >= 1, "2단 의심 쌍이 있어야 한다");
-    let sys = tting_os_knowledge::conflict_system(&ctx).unwrap();
-    let n = tting_os_knowledge::memory::judge_pending(
+    let sys = tting_task_manager_knowledge::conflict_system(&ctx).unwrap();
+    let n = tting_task_manager_knowledge::memory::judge_pending(
         &app,
         &idx(&ctx),
         &ctx.paths.vault_root(),
@@ -238,7 +253,9 @@ async fn live_haiku_conflict_gate_and_community() {
     assert!(["contradict", "supersede", "scoped_coexist", "unrelated"].contains(&v.as_str()));
 
     // 커뮤니티 요약 1건
-    let c = tting_os_knowledge::communities(&ctx, &j).await.unwrap();
+    let c = tting_task_manager_knowledge::communities(&ctx, &j)
+        .await
+        .unwrap();
     eprintln!("[live-model] communities: {}", c["communities"]);
     let f = std::fs::read_dir(ctx.paths.vault_root().join("work/knowledge/community"))
         .unwrap()

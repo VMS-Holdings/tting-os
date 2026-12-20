@@ -1,4 +1,4 @@
-//! ServerWatchdog — 앱 · memory 서버를 자식으로 띄우고 감시한다.
+//! ServerWatchdog — 앱 서버를 자식으로 띄우고 감시한다.
 //! 10초 주기 · 3초 제한 · 2회 연속 실패 → 재기동 · 15초 쿨다운. 이미 떠 있는 서버는 건드리지 않는다.
 
 use std::io::Write;
@@ -10,16 +10,20 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter};
 use tokio::sync::Notify;
-use tting_os_server_kit::{SCREEN_ENV, SCREEN_STDIN};
+use tting_task_manager_server_kit::{SCREEN_ENV, SCREEN_STDIN};
 
 const INTERVAL: Duration = Duration::from_secs(10);
 const TIMEOUT: Duration = Duration::from_secs(3);
 const COOLDOWN: Duration = Duration::from_secs(15);
 const FAIL_LIMIT: u32 = 2;
+/// 0.1.80 까지 따로 돌던 memory 서버의 기본 포트. 남아 있으면 같은 memory.sqlite 를 쓰므로 끈다.
+const LEGACY_MEMORY_PORT: u16 = 7991;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum State {
     Healthy,
+    /// 앱을 켜고 처음 띄우는 중. 죽은 서버를 다시 띄우는 `Recovering` 과 달리 화면에 띠를 띄우지 않는다.
+    Starting,
     Recovering,
     Down,
 }
@@ -28,6 +32,7 @@ impl State {
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             State::Healthy => "healthy",
+            State::Starting => "starting",
             State::Recovering => "recovering",
             State::Down => "down",
         }
@@ -52,6 +57,22 @@ impl Server {
             state: State::Healthy,
         }
     }
+
+    fn begin_start(&mut self) {
+        self.state = match self.last_restart {
+            None => State::Starting,
+            Some(_) => State::Recovering,
+        };
+        self.last_restart = Some(Instant::now());
+    }
+}
+
+fn overall(servers: &[Server]) -> State {
+    let any = |state| servers.iter().any(|s| s.state == state);
+    [State::Recovering, State::Down, State::Starting]
+        .into_iter()
+        .find(|s| any(*s))
+        .unwrap_or(State::Healthy)
 }
 
 #[derive(Clone)]
@@ -73,14 +94,13 @@ impl Watchdog {
         Self {
             screen: screen.into(),
             replace_strays: Arc::new(Mutex::new(true)),
-            servers: Arc::new(Mutex::new(vec![
-                Server::new("tting-os-app-server"),
-                Server::new("tting-os-memory-server"),
-            ])),
+            servers: Arc::new(Mutex::new(vec![Server::new(
+                "tting-task-manager-app-server",
+            )])),
             state: Arc::new(Mutex::new(State::Healthy)),
             poke: Arc::new(Notify::new()),
             stopping: Arc::new(AtomicBool::new(false)),
-            client: tting_os_server_kit::loopback_client(Some(TIMEOUT)),
+            client: tting_task_manager_server_kit::loopback_client(Some(TIMEOUT)),
         }
     }
 
@@ -115,7 +135,7 @@ impl Watchdog {
         self.health_pid(base).await.is_some()
     }
 
-    /// health 가 tting-os 서버로 답하면 그 PID.
+    /// health 가 tting-task-manager 서버로 답하면 그 PID.
     async fn health_pid(&self, base: &str) -> Option<u32> {
         let r = self
             .client
@@ -135,11 +155,15 @@ impl Watchdog {
             return;
         }
         let ports = crate::rpc::ports();
-        let (app_base, mem_base) = (ports.app_url(), ports.memory_url());
+        let app_base = ports.app_url();
         let n = self.servers.lock().expect("servers").len();
         let replace = std::mem::take(&mut *self.replace_strays.lock().expect("strays"));
         if replace {
-            for base in [&app_base, &mem_base] {
+            let legacy = format!(
+                "http://{}:{LEGACY_MEMORY_PORT}",
+                tting_task_manager_base::ports::HOST
+            );
+            for base in [&app_base, &legacy] {
                 if let Some(pid) = self.health_pid(base).await.filter(|p| *p != 0) {
                     let ours = self
                         .servers
@@ -149,13 +173,13 @@ impl Watchdog {
                         .any(|s| s.child.as_ref().is_some_and(|c| c.id() == pid));
                     if !ours {
                         tracing::info!(pid, "replacing leftover server");
-                        let _ = tting_os_platform::kill_tree(pid, Duration::from_secs(5));
+                        let _ = tting_task_manager_platform::kill_tree(pid, Duration::from_secs(5));
                     }
                 }
             }
         }
         for i in 0..n {
-            let base = if i == 0 { &app_base } else { &mem_base };
+            let base = &app_base;
             let ok = self.healthy(base).await;
             let need = {
                 let mut s = self.servers.lock().expect("servers");
@@ -196,10 +220,9 @@ impl Watchdog {
                 return;
             }
             let s = &mut s[i];
-            s.state = State::Recovering;
-            s.last_restart = Some(Instant::now());
+            s.begin_start();
             if let Some(mut c) = s.child.take() {
-                let _ = tting_os_platform::kill_tree(c.id(), Duration::from_secs(3));
+                let _ = tting_task_manager_platform::kill_tree(c.id(), Duration::from_secs(3));
                 let _ = c.wait();
             }
             s.bin
@@ -210,16 +233,12 @@ impl Watchdog {
                 let mut cmd = Command::new(&path);
                 // 서버 안의 다른 모듈(doctor · chat · runs)은 이 환경 변수로 서로를 찾는다
                 let ports = crate::rpc::ports();
-                cmd.env("TTING_OS_APP_PORT", ports.app_port().to_string())
-                    .env("TTING_OS_MEMORY_PORT", ports.memory_port().to_string());
-                let app_server = i == 0;
-                if app_server {
-                    cmd.env(SCREEN_ENV, SCREEN_STDIN).stdin(Stdio::piped());
-                } else {
-                    cmd.stdin(Stdio::null());
-                }
-                cmd.stdout(Stdio::null()).stderr(Stdio::null());
-                tting_os_platform::prepare_command(&mut cmd);
+                cmd.env("TTING_TASK_MANAGER_APP_PORT", ports.app_port().to_string())
+                    .env(SCREEN_ENV, SCREEN_STDIN)
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null());
+                tting_task_manager_platform::prepare_command(&mut cmd);
                 let mut servers = self.servers.lock().expect("servers");
                 if self.stopping.load(Ordering::SeqCst) {
                     return;
@@ -264,20 +283,11 @@ impl Watchdog {
     }
 
     fn publish(&self, app: &AppHandle) {
-        let next = {
-            let s = self.servers.lock().expect("servers");
-            if s.iter().any(|x| x.state == State::Recovering) {
-                State::Recovering
-            } else if s.iter().any(|x| x.state == State::Down) {
-                State::Down
-            } else {
-                State::Healthy
-            }
-        };
+        let next = overall(&self.servers.lock().expect("servers"));
         let mut cur = self.state.lock().expect("state");
         if *cur != next {
             *cur = next;
-            let _ = app.emit("tting-os://watchdog", next.as_str());
+            let _ = app.emit("tting-task-manager://watchdog", next.as_str());
         }
     }
 
@@ -286,7 +296,7 @@ impl Watchdog {
         self.stopping.store(true, Ordering::SeqCst);
         for s in self.servers.lock().expect("servers").iter_mut() {
             if let Some(mut c) = s.child.take() {
-                let _ = tting_os_platform::kill_tree(c.id(), Duration::from_secs(5));
+                let _ = tting_task_manager_platform::kill_tree(c.id(), Duration::from_secs(5));
                 let _ = c.wait();
             }
         }
@@ -307,4 +317,36 @@ pub(crate) fn find_binary(name: &str) -> Option<PathBuf> {
     dirs.into_iter()
         .map(|d| d.join(&file))
         .find(|p| p.is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_start_is_not_reported_as_a_recovery() {
+        let mut servers = vec![Server::new("app"), Server::new("other")];
+        assert_eq!(overall(&servers), State::Healthy);
+
+        servers[0].begin_start();
+        assert_eq!(overall(&servers), State::Starting);
+        assert_eq!(overall(&servers).as_str(), "starting");
+        servers[0].state = State::Healthy;
+        assert_eq!(overall(&servers), State::Healthy);
+
+        servers[0].begin_start();
+        servers[1].begin_start();
+        assert_eq!(
+            (servers[0].state, servers[1].state),
+            (State::Recovering, State::Starting)
+        );
+        assert_eq!(overall(&servers), State::Recovering);
+
+        servers[0].state = State::Down;
+        assert_eq!(
+            overall(&servers),
+            State::Down,
+            "처음 띄우다 못 띄운 것은 알린다"
+        );
+    }
 }

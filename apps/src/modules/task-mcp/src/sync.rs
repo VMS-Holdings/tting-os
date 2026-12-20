@@ -7,15 +7,15 @@ use std::ops::AddAssign;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_app::activity;
-use tting_os_app::finish::move_in;
-use tting_os_app::tasks::{self, Follow, Item, NewTask, status_of};
-use tting_os_base::hash::sha256_hex;
-use tting_os_base::text::{clip, clip_line};
-use tting_os_base::{AppResult, via::Who};
-use tting_os_collect::work::{Comment, Known, Work};
-use tting_os_db::rusqlite::{Connection, Transaction, params};
-use tting_os_db::{RowExt, all, first, scalar};
+use tting_task_manager_app::activity;
+use tting_task_manager_app::finish::move_in;
+use tting_task_manager_app::tasks::{self, Follow, Item, NewTask, status_of};
+use tting_task_manager_base::hash::sha256_hex;
+use tting_task_manager_base::text::{clip, clip_line};
+use tting_task_manager_base::{AppResult, via::Who};
+use tting_task_manager_collect::work::{Comment, Known, Work};
+use tting_task_manager_db::rusqlite::{Connection, Transaction, params};
+use tting_task_manager_db::{RowExt, all, first, scalar};
 
 const META: &str = "task_mcp";
 const TITLE_CHARS: usize = 200;
@@ -80,13 +80,13 @@ pub(crate) fn is_open(status: &str) -> bool {
 }
 
 fn title_of(w: &Work) -> String {
-    clip_line(&tting_os_scrub::scrub(&w.title), TITLE_CHARS)
+    clip_line(&tting_task_manager_scrub::scrub(&w.title), TITLE_CHARS)
 }
 
 fn body_of(w: &Work) -> Option<String> {
     w.body
         .as_deref()
-        .map(|b| tting_os_scrub::scrub(&clip(b, BODY_CHARS)))
+        .map(|b| tting_task_manager_scrub::scrub(&clip(b, BODY_CHARS)))
 }
 
 impl Seen {
@@ -279,6 +279,7 @@ fn create(tx: &Transaction<'_>, p: &Place, w: &Work, now: DateTime<Utc>) -> AppR
             priority_level: w.priority.clone(),
             due: w.due,
             meta: Some(meta),
+            created_at: w.created_at,
             ..Default::default()
         },
     )?;
@@ -386,7 +387,7 @@ fn comment(tx: &Transaction<'_>, p: &Place, item: &Item, w: &Work, c: &Comment) 
         tx,
         NewTask {
             title: clip_line(
-                &tting_os_scrub::scrub(&format!("{who}: {}", c.body.trim())),
+                &tting_task_manager_scrub::scrub(&format!("{who}: {}", c.body.trim())),
                 TITLE_CHARS,
             ),
             body: Some(c.body.clone()),
@@ -397,10 +398,10 @@ fn comment(tx: &Transaction<'_>, p: &Place, item: &Item, w: &Work, c: &Comment) 
             ..Default::default()
         },
     )?;
-    tting_os_db::exec(
+    tting_task_manager_db::exec(
         tx,
         "UPDATE items SET created_at = ?2 WHERE id = ?1",
-        params![made.id, tting_os_db::Ms(c.at)],
+        params![made.id, tting_task_manager_db::Ms(c.at)],
     )?;
     Ok(true)
 }
@@ -408,8 +409,8 @@ fn comment(tx: &Transaction<'_>, p: &Place, item: &Item, w: &Work, c: &Comment) 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use tting_os_db::Store;
-    use tting_os_testkit::TestCtx;
+    use tting_task_manager_db::Store;
+    use tting_task_manager_testkit::TestCtx;
 
     pub(crate) fn place() -> Place {
         Place {
@@ -560,7 +561,7 @@ pub(crate) mod tests {
         let db = t.ctx.app_sqlite().unwrap();
         round(db, place, vec![issue("todo")]).await;
         let id = the_task(db).await.unwrap().id;
-        tting_os_app::finish::move_to(db, &id, "done")
+        tting_task_manager_app::finish::move_to(db, &id, "done")
             .await
             .unwrap();
         round(db, place, vec![issue("in_progress")]).await;
@@ -630,5 +631,84 @@ pub(crate) mod tests {
         let item = item.unwrap();
         assert_eq!(item.workspace, "work");
         assert_eq!(item.project.as_deref(), Some("app"));
+    }
+
+    /// 원본에서 만든 시각이 할 일의 만든 시각이다. 다시 가져와도 그대로고, 오래전 이슈가 최근 기록에 오늘 만든 것으로 뜨지 않는다.
+    #[tokio::test]
+    async fn created_when_the_source_made_it() {
+        let t = TestCtx::sqlite("{}").await;
+        let db = t.ctx.app_sqlite().unwrap();
+        let start = Utc::now();
+        let made = |id: &str, days_ago: Option<i64>| Work {
+            id: id.into(),
+            created_at: days_ago.map(|d| start - chrono::Duration::days(d)),
+            ..issue("todo")
+        };
+        let found = vec![
+            made("OLD", Some(40)),
+            made("RECENT", Some(2)),
+            made("UNKNOWN", None),
+            made("AHEAD", Some(-1)),
+        ];
+        assert_eq!(round(db, place, found.clone()).await.created, 4);
+        async fn item(db: &Store, id: &'static str) -> Item {
+            let found = db.read(move |c| task(c, "linear", id)).await.unwrap();
+            found.unwrap()
+        }
+        let ms = |t: Option<DateTime<Utc>>| t.unwrap().timestamp_millis();
+        let old = item(db, "OLD").await;
+        assert_eq!(ms(old.created_at), ms(found[0].created_at));
+        assert!(
+            ms(old.updated_at) >= start.timestamp_millis(),
+            "가져온 때는 따로 남는다"
+        );
+        assert_eq!(
+            ms(item(db, "RECENT").await.created_at),
+            ms(found[1].created_at)
+        );
+        for id in ["UNKNOWN", "AHEAD"] {
+            let at = item(db, id).await.created_at;
+            assert!(
+                ms(at) >= start.timestamp_millis() && at <= Some(Utc::now()),
+                "{id}: 원본이 시각을 주지 않거나 앞날이면 가져온 때"
+            );
+        }
+
+        let mut again = found.clone();
+        again[0].title = "원본에서 바꾼 제목".into();
+        assert_eq!(round(db, place, again).await.changed, 1);
+        let followed = item(db, "OLD").await;
+        assert_eq!(followed.title.as_deref(), Some("원본에서 바꾼 제목"));
+        assert_eq!(followed.created_at, old.created_at);
+
+        let today = tting_task_manager_base::time::kst_date(Utc::now());
+        let week = tting_task_manager_app::notes::timeline(
+            db,
+            today - chrono::Days::new(6),
+            today,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        let mut created: Vec<(String, i64)> = Vec::new();
+        for e in week["days"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|d| d["entries"].as_array().unwrap())
+        {
+            assert_eq!(e["kind"], "created");
+            let at: DateTime<Utc> = e["at"].as_str().unwrap().parse().unwrap();
+            created.push((e["ref"].as_str().unwrap().into(), at.timestamp_millis()));
+        }
+        created.sort();
+        let mut want = Vec::new();
+        for id in ["RECENT", "UNKNOWN", "AHEAD"] {
+            let i = item(db, id).await;
+            want.push((i.r#ref(), ms(i.created_at)));
+        }
+        want.sort();
+        assert_eq!(created, want, "40일 전에 만든 이슈는 최근 7일 기록에 없다");
     }
 }

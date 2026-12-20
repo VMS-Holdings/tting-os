@@ -6,9 +6,9 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_store::items::{self, NewItem};
-use tting_os_store::ops;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_store::items::{self, NewItem};
+use tting_task_manager_store::ops;
 
 use crate::Collector;
 use crate::common::{parse_time, ptr_str, record_link_refs, save, target_activity};
@@ -219,7 +219,7 @@ async fn fetch_graphql(
         if let Some(e) = v.get("errors") {
             return Err(AppError::unavailable(format!(
                 "linear: {}",
-                tting_os_scrub::scrubbed_line(&e.to_string(), 200)
+                tting_task_manager_scrub::scrubbed_line(&e.to_string(), 200)
             )));
         }
         let conn = v.pointer("/data/issues").cloned().unwrap_or(Value::Null);

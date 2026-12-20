@@ -1,27 +1,31 @@
-//! People: 명부 사람 · 그룹 · 날짜 축 위의 사람 연결 (할 일 마감 · 끝냄 + memory 서버의 원문 연결).
+//! People: 명부 사람 · 그룹 · 날짜 축 위의 사람 연결 (할 일 마감 · 끝냄 + 모은 기억의 원문 연결).
 
 use std::collections::BTreeSet;
 use std::time::Duration;
 
 use chrono::NaiveDate;
 use serde_json::{Value, json};
-use tting_os_base::time::{day_range, kst_date};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, EditOp, PERSON_ID_FIELDS, Person};
-use tting_os_db::rusqlite::params;
-use tting_os_db::{Ms, Store, all};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::AgentClient;
+use tting_task_manager_base::time::{day_range, kst_date};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{Config, EditOp, PERSON_ID_FIELDS, Person};
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{Ms, Store, all};
+use tting_task_manager_runtime::Ctx;
 
 use crate::board::{self, belongs};
 use crate::tasks::{ITEM_COLUMNS, Item};
 
 const GROUP_MAX_CHARS: usize = 40;
-/// memory 서버가 꺼져 있으면 할 일 연결만 보인다. 화면이 오래 기다리지 않게 짧게.
+/// 기억을 못 읽으면 할 일 연결만 보인다. 화면이 오래 기다리지 않게 짧게.
 const MEMORY_TIMEOUT: Duration = Duration::from_secs(3);
 const TASK_LIMIT: i64 = 5000;
 
-pub async fn people(db: &Store, people: &[Person], today: NaiveDate) -> AppResult<Value> {
+pub async fn people(
+    db: &Store,
+    people: &[Person],
+    today: NaiveDate,
+    heads: &board::ScrumHeads,
+) -> AppResult<Value> {
     let (items, saved) = db
         .read(move |c| {
             Ok((
@@ -58,7 +62,7 @@ pub async fn people(db: &Store, people: &[Person], today: NaiveDate) -> AppResul
                 "open": open,
                 "scrum": edited
                     .cloned()
-                    .unwrap_or_else(|| board::scrum_text("morning", &mine, today)),
+                    .unwrap_or_else(|| board::scrum_text("morning", &mine, today, heads)),
                 "scrum_saved": edited.is_some(),
             })
         })
@@ -119,14 +123,15 @@ fn rewrite_person(
     )])
 }
 
-/// `[from, to]` 의 사람 연결. memory 서버가 없으면 `memory: false` 로 할 일 연결만.
+/// `[from, to]` 의 사람 연결. 기억을 못 읽으면 `memory: false` 로 할 일 연결만.
 pub async fn connections(ctx: &Ctx, from: NaiveDate, to: NaiveDate) -> AppResult<Value> {
     let people = ctx.config().people.clone();
     let mut items = task_connections(ctx.app_sqlite()?, &people, from, to).await?;
-    let memory = AgentClient::new(&ctx.config().ports.memory_url(), MEMORY_TIMEOUT)
-        .call_if_up(
+    let memory = ctx
+        .call_rpc_within(
             "memory.connections",
             json!({"from": from.to_string(), "to": to.to_string()}),
+            MEMORY_TIMEOUT,
         )
         .await;
     let up = match memory {

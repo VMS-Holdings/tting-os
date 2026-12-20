@@ -10,12 +10,12 @@ use base64::engine::general_purpose::STANDARD;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::refs::{parse_ref, to_ref};
-use tting_os_base::{AppError, AppResult, ids::new_id};
-use tting_os_db::rusqlite::{Connection, Row, params};
-use tting_os_db::{Json, Ms, RowExt, all, exec, first, scalar};
-use tting_os_runtime::Ctx;
-use tting_os_skills::slots;
+use tting_task_manager_base::refs::{parse_ref, to_ref};
+use tting_task_manager_base::{AppError, AppResult, ids::new_id};
+use tting_task_manager_db::rusqlite::{Connection, Row, params};
+use tting_task_manager_db::{Json, Ms, RowExt, all, exec, first, scalar};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_skills::slots;
 
 use crate::model::{self, Run};
 use crate::service::service;
@@ -81,7 +81,7 @@ const P_COLS: &str =
     "id, task_id, run_id, session_id, path, kind, origin, seq, created_at, updated_at";
 
 impl Preview {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             task_id: r.get("task_id")?,
@@ -336,9 +336,9 @@ pub(crate) async fn scan(ctx: &Arc<Ctx>, task_id: &str) -> AppResult<()> {
         .iter()
         .filter_map(|r| Some((r.session_id.clone()?, r.id.clone())))
         .collect();
-    let rooms = tting_os_chat::store::list(
+    let rooms = tting_task_manager_chat::store::list(
         pool,
-        &tting_os_chat::store::RoomFilter {
+        &tting_task_manager_chat::store::RoomFilter {
             task: Some(task_id.to_owned()),
             kind: Some("all".into()),
             limit: Some(200),
@@ -538,7 +538,7 @@ pub(crate) struct Comment {
 const C_COLS: &str = "id, task_id, n, preview_id, run_id, anchor, quote, page, rect, mark, body, sent_at, sent_to, answer_state, answer, answered_at, created_at";
 
 impl Comment {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             task_id: r.get("task_id")?,
@@ -733,7 +733,7 @@ pub(crate) async fn add(ctx: &Arc<Ctx>, a: AddArgs) -> AppResult<Value> {
         a.page,
         check_rect(a.rect)?,
         mark,
-        tting_os_scrub::scrub(&body.chars().take(BODY_MAX).collect::<String>()),
+        tting_task_manager_scrub::scrub(&body.chars().take(BODY_MAX).collect::<String>()),
     );
     let c = ctx
         .app_sqlite()?
@@ -784,7 +784,7 @@ pub(crate) async fn edit(ctx: &Arc<Ctx>, id: &str, body: &str) -> AppResult<Valu
     }
     let args = (
         c.id.clone(),
-        tting_os_scrub::scrub(&body.chars().take(BODY_MAX).collect::<String>()),
+        tting_task_manager_scrub::scrub(&body.chars().take(BODY_MAX).collect::<String>()),
     );
     let c = ctx
         .app_sqlite()?
@@ -1055,8 +1055,14 @@ pub(crate) async fn send(ctx: &Arc<Ctx>, a: SendArgs) -> AppResult<Value> {
                 format!("run:{r}")
             }
             Dest::Chat => {
-                let s = tting_os_chat::create_room(ctx, Some(&to_ref(&task_id)), None, None, None)
-                    .await?;
+                let s = tting_task_manager_chat::create_room(
+                    ctx,
+                    Some(&to_ref(&task_id)),
+                    None,
+                    None,
+                    None,
+                )
+                .await?;
                 meta["task"] = json!(to_ref(&task_id));
                 service(ctx)
                     .driver()
@@ -1094,7 +1100,7 @@ pub(crate) struct Answer {
 /// 세션이 일하는 할 일: 그 세션의 할 일, 아니면 그 세션을 쓰는 Run 의 할 일.
 pub(crate) async fn task_of_session(ctx: &Arc<Ctx>, session: &str) -> AppResult<Option<String>> {
     let pool = ctx.app_sqlite()?;
-    if let Ok(s) = tting_os_chat::store::get(pool, session).await
+    if let Ok(s) = tting_task_manager_chat::store::get(pool, session).await
         && let Some(t) = s.task_id
     {
         return Ok(Some(t));
@@ -1147,7 +1153,9 @@ pub(crate) async fn answer(ctx: &Arc<Ctx>, task_id: &str, items: Vec<Answer>) ->
             (
                 i.n,
                 i.state,
-                tting_os_scrub::scrub(&i.note.trim().chars().take(NOTE_MAX).collect::<String>()),
+                tting_task_manager_scrub::scrub(
+                    &i.note.trim().chars().take(NOTE_MAX).collect::<String>(),
+                ),
             )
         })
         .collect();

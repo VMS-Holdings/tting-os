@@ -216,5 +216,7 @@
   "tool_note": "Ajouter du texte",
   "tool_pin": "Repère",
   "tool_rect": "Zone",
-  "tool_text": "Sélectionner le texte"
+  "tool_text": "Sélectionner le texte",
+  "made_task": "Tâche : {title}",
+  "open_task": "Ouvrir la tâche"
 }

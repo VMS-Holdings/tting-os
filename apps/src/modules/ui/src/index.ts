@@ -1,4 +1,4 @@
-// @tting-os/ui — 토큰 + shadcn/Radix 부품. 화면은 이것만 쓴다.
+// @tting-task-manager/ui — 토큰 + shadcn/Radix 부품. 화면은 이것만 쓴다.
 export { cn } from './lib/cn'
 export * from './lib/tokens'
 export * from './lib/contrast'

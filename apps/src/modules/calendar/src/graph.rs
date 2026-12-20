@@ -3,9 +3,9 @@
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use serde_json::{Value, json};
-use tting_os_base::time::{TZ, TZ_NAME, day_range, zoned_to_utc};
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{Body, Http};
+use tting_task_manager_base::time::{TZ, TZ_NAME, day_range, zoned_to_utc};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::{Body, Http};
 
 use crate::dav::Calendar;
 use crate::ics::{self, Event, Fields, When};
@@ -179,7 +179,7 @@ impl<'a> Graph<'a> {
             404 => Err(not_found(url.rsplit('/').next().unwrap_or(url))),
             s => Err(AppError::unavailable(format!(
                 "Graph {method} {s}: {}",
-                tting_os_scrub::scrubbed_line(&r.body, 200)
+                tting_task_manager_scrub::scrubbed_line(&r.body, 200)
             ))),
         }
     }

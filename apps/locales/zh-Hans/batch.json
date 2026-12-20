@@ -64,8 +64,6 @@
   "every_minutes": "每隔（分钟）",
   "minutes_range": "{min}–{max} 分钟 · 默认 {def}",
   "weekdays_only": "仅工作日",
-  "server_app": "应用服务器",
-  "server_memory": "记忆服务器",
   "model_role_judge": "评判模型",
   "model_role_batch": "批处理模型",
   "change_model": "更改模型",

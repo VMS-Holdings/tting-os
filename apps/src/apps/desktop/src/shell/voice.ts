@@ -1,5 +1,5 @@
-// 보이스 모드의 듣기. 앱 창에서는 데스크톱이 마이크를 듣고 이 컴퓨터에서 글로 바꿔 `tting-os://voice` 로 알려 준다.
-// 브라우저(고정 자료 · 시험)에는 마이크가 없다: 들은 것은 창의 `tting-os-voice` 이벤트로 넣고, 주소의 `?voice=missing` 이면 모델을 받기 전이다.
+// 보이스 모드의 듣기. 앱 창에서는 데스크톱이 마이크를 듣고 이 컴퓨터에서 글로 바꿔 `tting-task-manager://voice` 로 알려 준다.
+// 브라우저(고정 자료 · 시험)에는 마이크가 없다: 들은 것은 창의 `tting-task-manager-voice` 이벤트로 넣고, 주소의 `?voice=missing` 이면 모델을 받기 전이다.
 import { inTauri, onShellEvent, shell } from '../api'
 import type { MsgKey } from '../i18n'
 
@@ -18,7 +18,7 @@ export interface VoiceStatus {
   listening: boolean
 }
 
-const BROWSER_EVENT = 'tting-os-voice'
+const BROWSER_EVENT = 'tting-task-manager-voice'
 const SIM_BYTES = 574_926_293
 const SIM_STEP_MS = 120
 
@@ -34,7 +34,7 @@ export function onVoice(cb: (e: VoiceEvent) => void): () => void {
   listeners.add(cb)
   if (!wired) {
     wired = true
-    if (inTauri) void onShellEvent<VoiceEvent>('tting-os://voice', emit)
+    if (inTauri) void onShellEvent<VoiceEvent>('tting-task-manager://voice', emit)
     else window.addEventListener(BROWSER_EVENT, (e) => emit((e as CustomEvent<VoiceEvent>).detail))
   }
   return () => {

@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use tting_os_mcp::ToolRegistry;
-use tting_os_server_kit::Rpc;
-use tting_os_skills::slots;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_mcp::ToolRegistry;
+use tting_task_manager_server_kit::Rpc;
+use tting_task_manager_skills::slots;
+use tting_task_manager_testkit::TestCtx;
 
 fn ctx() -> TestCtx {
     TestCtx::new("{}")
@@ -15,8 +15,8 @@ fn ctx() -> TestCtx {
 fn registers_run_and_work_tools() {
     let t = ctx();
     let c = t.ctx.clone();
-    let mut app = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-runs"]);
-    tting_os_runs::tools(c.clone(), &mut app).unwrap();
+    let mut app = ToolRegistry::new("tting-task-manager", &["app-sessions/app-mcp-tools-runs"]);
+    tting_task_manager_runs::tools(c.clone(), &mut app).unwrap();
     let mut names = app.names();
     names.sort();
     assert_eq!(
@@ -35,8 +35,8 @@ fn registers_run_and_work_tools() {
             "slack_handoff"
         ]
     );
-    let mut work = ToolRegistry::new("tting-os-work", &["app-sessions/work-mcp-tools"]);
-    tting_os_runs::work_tools(c.clone(), Arc::new(Rpc::new()), &mut work).unwrap();
+    let mut work = ToolRegistry::new("tting-task-manager-work", &["app-sessions/work-mcp-tools"]);
+    tting_task_manager_runs::work_tools(c.clone(), Arc::new(Rpc::new()), &mut work).unwrap();
     assert_eq!(work.names().len(), 9);
     assert!(work.names().iter().all(|n| n.starts_with("work_")));
     // `/mcp` 에도 같이 노출할 수 있어야 한다 (이름 충돌 없음)
@@ -174,7 +174,7 @@ fn prompt_skills_render() {
     drop(s);
     // 역할 스킬 결합 (skill_dir · preview_dir 치환)
     for role in ["developer", "design", "pm"] {
-        let r = tting_os_runs::Run {
+        let r = tting_task_manager_runs::Run {
             id: "R1".into(),
             task_id: "T".into(),
             session_id: None,
@@ -211,7 +211,7 @@ fn prompt_skills_render() {
             finished_at: None,
             seen_at: None,
         };
-        let rules = tting_os_runs::service::run_rules(c, &r).unwrap();
+        let rules = tting_task_manager_runs::service::run_rules(c, &r).unwrap();
         assert!(rules.contains("Run `R1`"));
         assert!(!rules.contains("{{"), "{role}");
         if role == "developer" {
@@ -222,7 +222,9 @@ fn prompt_skills_render() {
             );
         }
         if role == "design" {
-            assert!(rules.contains("data-anchor") && rules.contains("previews/R1"));
+            assert!(
+                rules.contains("data-anchor") && rules.replace('\\', "/").contains("previews/R1")
+            );
         }
     }
 }

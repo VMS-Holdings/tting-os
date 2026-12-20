@@ -15,7 +15,7 @@ import {
   SkeletonList,
   Textarea,
   toast,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { Plus, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import type { Effort, RoleSetting, WorkArea, WorkDesign } from '../../api-types'
@@ -44,7 +44,7 @@ const effortLabel = (e: Effort) => (e ? t(`work.effort_${e}`) : t('work.effort_d
 const effortOptions = (efforts: WorkDesign['efforts']) => [{ value: DEFAULT, label: t('work.effort_default') }, ...efforts.map((e) => ({ value: e, label: effortLabel(e) }))]
 const toEffort = (v: string, efforts: WorkDesign['efforts']): Effort => efforts.find((e) => e === v) ?? ''
 
-/** mcp__tting-os__queue_output → tting-os:queue_output · mcp__tting-os(서버 전체) → tting-os:* */
+/** mcp__tting-task-manager__queue_output → tting-task-manager:queue_output · mcp__tting-task-manager(서버 전체) → tting-task-manager:* */
 const toolLabel = (name: string) => (name.startsWith('mcp__') && !name.slice(5).includes('__') ? `${name.slice(5)}:*` : name.replace(/^mcp__(.+?)__/, '$1:'))
 
 export function WorkPage() {

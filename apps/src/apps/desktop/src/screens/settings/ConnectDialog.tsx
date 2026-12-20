@@ -1,10 +1,11 @@
 // 연결 창: 준비 단계 → 값 → 이름 · 메모. 메일은 주소로 서비스를 알아보고 서버를 채운다. 비밀은 넣기만 하고 다시 보여 주지 않는다.
 import * as React from 'react'
-import { Button, Dialog, DialogContent, Field, Input, Select, toast } from '@tting-os/ui'
+import { Button, Dialog, DialogContent, Field, Input, Select, toast } from '@tting-task-manager/ui'
 import { ExternalLink } from 'lucide-react'
 import { openUrl } from '../../api'
 import type { AccountConnection, ConnectArgs, ConnectionProvider, ConnectionSetup, ConnectOutcome, SetupStep } from '../../api-types'
 import { tKey, useT } from '../../i18n'
+import { LoginStarting } from '../../parts/login-wait'
 import { act } from '../../shell/data'
 
 const SERVER_EXAMPLE = 'https://caldav.example.com'
@@ -98,7 +99,7 @@ export function ConnectDialog({
     </Button>
   ) : (
     <Button variant="primary" disabled={busy || !ready} onClick={() => void submit()}>
-      {browser ? t('settings.connections.sign_in_browser') : t('settings.connections.login_save')}
+      {browser ? busy ? <LoginStarting /> : t('settings.connections.sign_in_browser') : t('settings.connections.login_save')}
     </Button>
   )
 

@@ -1,5 +1,5 @@
 // Note: `~/.tting/note/` 페이지 트리 + 마크다운 편집, 맨 위 고정 항목 받은 메모 · 정리 · 휴지통, 페이지 검색
-import { Button, EmptyState, ErrorLine, Input } from '@tting-os/ui'
+import { Button, EmptyState, ErrorLine, Input } from '@tting-task-manager/ui'
 import { FileText, Plus, Search } from 'lucide-react'
 import * as React from 'react'
 import { Screen } from '../../parts/screen'

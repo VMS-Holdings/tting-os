@@ -1,7 +1,7 @@
 // 설정 → 연결의 「CLI 에 연결된 MCP」: CLI 마다 한 줄이고, 펼치면 그 CLI 의 서버가 나온다. 플러그인의 서버는 플러그인별로 접어 둔다.
 // 로그인이 필요한 서버는 그 CLI 의 명령으로 로그인하고, 붙지 않는 서버는 다시 붙어 본다.
 import * as React from 'react'
-import { Badge, EmptyState, ErrorLine, ProviderMark, SkeletonList } from '@tting-os/ui'
+import { Badge, EmptyState, ErrorLine, ProviderMark, SkeletonList } from '@tting-task-manager/ui'
 import { Cable } from 'lucide-react'
 import { call } from '../../api'
 import type { HubMcp } from '../../api-types'

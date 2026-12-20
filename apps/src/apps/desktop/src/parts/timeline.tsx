@@ -1,5 +1,5 @@
 // 하루치 기록 줄 (Notes · Members 공용). 누르면 그 할 일로
-import { TimelineRow, type Tone } from '@tting-os/ui'
+import { TimelineRow, type Tone } from '@tting-task-manager/ui'
 import type { TimelineEntry, TimelineKind } from '../api-types'
 import { hhmm, t } from '../i18n'
 import { go, taskRoute } from '../shell/nav'

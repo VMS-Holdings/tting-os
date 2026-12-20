@@ -1,4 +1,4 @@
-import { EmptyState, MarkedFigure, Markdown, ScrollArea, SidebarItem, SidebarSection } from '@tting-os/ui'
+import { EmptyState, MarkedFigure, Markdown, ScrollArea, SidebarItem, SidebarSection } from '@tting-task-manager/ui'
 import { BookOpen } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'

@@ -15,7 +15,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::rustls::{ClientConfig, RootCertStore, pki_types::ServerName};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 pub mod compose;
 #[cfg(any(test, feature = "fake"))]
@@ -195,7 +195,7 @@ async fn login(
         Err(_) => Err(unavailable("login", "timed out")),
         Ok(Ok(mut s)) => {
             if NEEDS_ID.contains(&srv.host.as_str()) {
-                s.id([("name", Some("tting-os"))])
+                s.id([("name", Some("tting-task-manager"))])
                     .await
                     .map_err(|e| unavailable("id", e))?;
             }
@@ -354,7 +354,7 @@ pub fn parse(uid: u32, raw: &[u8], internal: Option<DateTime<Utc>>) -> Mail {
         || header_raw(&m, "List-Unsubscribe").is_some();
     let text = m
         .body_text(0)
-        .map(|t| tting_os_base::text::clip(t.trim(), TEXT_MAX_CHARS));
+        .map(|t| tting_task_manager_base::text::clip(t.trim(), TEXT_MAX_CHARS));
     Mail {
         uid,
         message_id: m.message_id().map(str::to_string),

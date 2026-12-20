@@ -8,7 +8,7 @@ use std::fmt;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 use zeroize::Zeroize;
 
 mod file;
@@ -16,15 +16,23 @@ mod vault;
 
 pub use vault::KeyringStore;
 
-pub const SERVICE: &str = tting_os_platform::APP_ID;
+pub const SERVICE: &str = tting_task_manager_platform::APP_ID;
 
 /// 설치된 앱(릴리스 빌드 · 기본 홈)만 실제 항목을 쓴다. 개발 빌드나 `TTING_HOME` 을 준 실행은
 /// 따로 떨어진 항목을 써서, 서명이 다른 바이너리가 사용자 항목에 닿아 허락 창을 띄우지 않게 한다.
 pub fn service_name() -> String {
-    if cfg!(debug_assertions) || tting_os_platform::is_dev_home() {
-        format!("{SERVICE}.dev")
+    named(SERVICE)
+}
+
+pub(crate) fn renamed_from() -> String {
+    named(tting_task_manager_base::legacy::APP_ID)
+}
+
+fn named(service: &str) -> String {
+    if cfg!(debug_assertions) || tting_task_manager_platform::is_dev_home() {
+        format!("{service}.dev")
     } else {
-        SERVICE.to_string()
+        service.to_string()
     }
 }
 
@@ -125,29 +133,6 @@ pub trait SecretStore: Send + Sync {
     async fn delete(&self, key: &SecretKey) -> AppResult<()>;
     /// 값은 돌려주지 않는다.
     async fn list(&self, prefix: &str) -> AppResult<Vec<SecretKey>>;
-}
-
-/// 키 저장소를 열지 않는 프로세스(memory-server)의 자리. 비밀은 앱 서버 내부 RPC 로 받는다.
-pub struct AppServerOnly;
-
-fn app_server_only() -> AppError {
-    AppError::unavailable("only the app server opens the OS credential store")
-}
-
-#[async_trait]
-impl SecretStore for AppServerOnly {
-    async fn get(&self, _: &SecretKey) -> AppResult<Option<SecretString>> {
-        Err(app_server_only())
-    }
-    async fn set(&self, _: &SecretKey, _: SecretString) -> AppResult<()> {
-        Err(app_server_only())
-    }
-    async fn delete(&self, _: &SecretKey) -> AppResult<()> {
-        Err(app_server_only())
-    }
-    async fn list(&self, _: &str) -> AppResult<Vec<SecretKey>> {
-        Err(app_server_only())
-    }
 }
 
 /// 메모리 저장소. 시험 · 키 저장소가 없는 개발 환경에서만 쓴다 (값은 프로세스가 끝나면 사라진다).

@@ -1,5 +1,5 @@
 // 할 일의 담당자 · 기한 · 프로젝트를 그 자리에서 고르는 작은 단추와, ⋯ 메뉴에 넣는 하위 메뉴.
-import { Button, Dialog, DialogContent, Dot, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger, Popover, PopoverContent, PopoverTrigger } from '@tting-os/ui'
+import { Button, Dialog, DialogContent, Dot, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger, Popover, PopoverContent, PopoverTrigger } from '@tting-task-manager/ui'
 import { CalendarDays, FolderClosed, UserRound } from 'lucide-react'
 import * as React from 'react'
 import type { Item, TaskStatus, Workspace } from '../api-types'

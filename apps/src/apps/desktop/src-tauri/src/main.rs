@@ -2,5 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    tting_os_desktop_lib::run()
+    // GTK 가 시작되기 전, 다른 스레드가 없을 때 정한다 (Linux Wayland 세션은 XWayland 로).
+    tting_task_manager_platform::prefer_x11_on_wayland();
+    tting_task_manager_desktop_lib::run()
 }

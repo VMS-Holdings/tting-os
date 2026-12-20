@@ -1,5 +1,5 @@
 // AI 비서의 지금 캐릭터: 만든 것이 있으면 그 모습, 없으면 기본 캐릭터. 만든 캐릭터에 없는 모습은 「평소」를 쓴다.
-import { cn } from '@tting-os/ui'
+import { cn } from '@tting-task-manager/ui'
 import type { AssistantMoodId } from '../api-types'
 import { AssistantFace } from './AssistantFace'
 import { useMedia } from './assistant-media'

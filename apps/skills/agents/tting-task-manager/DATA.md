@@ -1,6 +1,6 @@
-# tting-os data folder (format version 2)
+# tting-task-manager data folder (format version 2)
 
-This folder holds data that tting-os exported, or data that is waiting to be imported into tting-os. The same layout goes both ways: a folder that tting-os exported can be imported into another tting-os as it is, and a folder you write by these rules can be imported too.
+This folder holds data that tting-task-manager exported, or data that is waiting to be imported into tting-task-manager. The same layout goes both ways: a folder that tting-task-manager exported can be imported into another tting-task-manager as it is, and a folder you write by these rules can be imported too.
 
 ## Layout
 
@@ -23,25 +23,25 @@ This folder holds data that tting-os exported, or data that is waiting to be imp
 - Each `.jsonl` file has one JSON object per line, and each object has a `record` field naming its kind (`task`, `chat`, …). Name the file after the kind it holds.
 - Records are split by day: `records/<YYYY-MM-DD>/` holds the records made on that day. Kinds that have no time of making (`memory_link`, `graph_node`, `graph_edge`) go in `records/undated/`.
 - Days are counted in the time zone in `manifest.json` (`timezone`, `Asia/Seoul`). A record made at `2026-12-17T16:30:00Z` is made on 2026-12-18 in Seoul and goes in `records/2026-12-18/`.
-- Lines can be in any order, and files can be split further (`task-1.jsonl`, `task-2.jsonl`). tting-os reads every `.jsonl` file under `records/`.
+- Lines can be in any order, and files can be split further (`task-1.jsonl`, `task-2.jsonl`). tting-task-manager reads every `.jsonl` file under `records/`.
 
 ## manifest.json
 
 ```json
 {
-  "format": "tting-os-data",
+  "format": "tting-task-manager-data",
   "version": 2,
   "timezone": "Asia/Seoul",
   "exported_at": "2026-12-18T03:15:00Z",
   "made_by": "convert.py from Jira",
-  "app": {"name": "tting-os", "version": "0.1.49"},
+  "app": {"name": "tting-task-manager", "version": "0.1.49"},
   "range": {"from": "2026-12-01", "until": "2026-12-18"},
   "counts": {"task": 12, "chat": 3},
   "days": {"2026-12-17": 9, "2026-12-18": 6}
 }
 ```
 
-`format` and `version` are required. tting-os writes the rest when it exports: `exported_at` is when the folder was made (UTC), `range` is the days that were asked for (empty means everything), `counts` and `days` are the number of records per kind and per day. A folder you make for importing needs only `format`, `version`, `timezone` and, if you like, `made_by`.
+`format` and `version` are required. tting-task-manager writes the rest when it exports: `exported_at` is when the folder was made (UTC), `range` is the days that were asked for (empty means everything), `counts` and `days` are the number of records per kind and per day. A folder you make for importing needs only `format`, `version`, `timezone` and, if you like, `made_by`.
 
 ## Which day a record goes in
 
@@ -83,15 +83,15 @@ Rules for every kind:
 - **times.** RFC 3339 with an offset or `Z`: `2026-12-18T09:30:00+09:00`. Days alone are `YYYY-MM-DD`.
 - **files.** A `file` record points at its content with `path` (`files/<id>/<name>`, inside this folder) or carries it in `base64`.
 - **unknown fields** are skipped. `null` is the same as leaving the field out.
-- **secrets.** Never put sign-ins, tokens, passwords or API keys in records. tting-os masks secrets it finds in texts on export and on import.
+- **secrets.** Never put sign-ins, tokens, passwords or API keys in records. tting-task-manager masks secrets it finds in texts on export and on import.
 
 ## Importing
 
-In tting-os: Settings → Import & export → Import, pick this folder. tting-os first shows what would happen per kind (new, changed, unchanged, different, failed) and changes nothing until you press Import.
+In tting-task-manager: Settings → Import & export → Import, pick this folder. tting-task-manager first shows what would happen per kind (new, changed, unchanged, different, failed) and changes nothing until you press Import.
 
-Through MCP (`tting-os-connect`): `import_data` with `path` set to this folder, `dry_run: true` first.
+Through MCP (`tting-task-manager-connect`): `import_data` with `path` set to this folder, `dry_run: true` first.
 
-When a record is already in tting-os:
+When a record is already in tting-task-manager:
 
 | `mode` | missing | already there but different |
 |---|---|---|
@@ -103,7 +103,7 @@ Importing never deletes anything, never starts a Run and never calls a model. A 
 
 ## Converting data from another system (for AI agents)
 
-Use this when the user asks you to bring data from another tool (Jira, Linear, Notion, Trello, Slack, ChatGPT, a spreadsheet, …) into tting-os.
+Use this when the user asks you to bring data from another tool (Jira, Linear, Notion, Trello, Slack, ChatGPT, a spreadsheet, …) into tting-task-manager.
 
 1. **Make the folder.** Call `prepare_data_folder` with an absolute folder path the user agrees on. It writes this guide, `schema.json`, `manifest.json` and an empty `records/`. Without the MCP tools, the user can make the same folder in Settings → Import & export → "Make a folder for AI".
 2. **Look at the source data** the user points you to (an export file, an API the user can reach, a folder). Read `schema.json` for the kinds you will write. Map each source item to a record kind; put what does not fit into `body` or `meta`.
@@ -154,6 +154,6 @@ print(f"task: {count}")
 
 ## Exporting
 
-Settings → Import & export → Export, or `export_data` through MCP. Pick the sections and, if you like, a range of days (`from`, `until`, both included); records are picked by the day they were made, and `undated/` records come only with a full export. tting-os makes a new folder `tting-os-<YYYYMMDD-HHMMSS>` (local time) with this guide, `schema.json`, `manifest.json` (`exported_at`), `records/` and `files/`.
+Settings → Import & export → Export, or `export_data` through MCP. Pick the sections and, if you like, a range of days (`from`, `until`, both included); records are picked by the day they were made, and `undated/` records come only with a full export. tting-task-manager makes a new folder `tting-task-manager-<YYYYMMDD-HHMMSS>` (local time) with this guide, `schema.json`, `manifest.json` (`exported_at`), `records/` and `files/`.
 
 Not in exports: sign-ins, tokens and passwords, settings, plugins and their data, automations, the send queue, notifications, search history, and what only means something on this computer (session ids, working folders, indexes and caches).

@@ -7,9 +7,9 @@ use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use regex::Regex;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_store::items::{self, Item, NewItem};
-use tting_os_store::ops;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_store::items::{self, Item, NewItem};
+use tting_task_manager_store::ops;
 
 use crate::Collector;
 use crate::common::{parse_time, ptr_str, query, record_link_refs, save, target_activity};
@@ -29,7 +29,8 @@ fn take_items(mut v: Value) -> Vec<Value> {
 }
 
 pub(crate) fn api_base() -> String {
-    std::env::var("TTING_OS_GITHUB_API_URL").unwrap_or_else(|_| "https://api.github.com".into())
+    std::env::var("TTING_TASK_MANAGER_GITHUB_API_URL")
+        .unwrap_or_else(|_| "https://api.github.com".into())
 }
 
 pub(crate) fn headers(token: &str) -> [(String, String); 3] {
@@ -39,7 +40,7 @@ pub(crate) fn headers(token: &str) -> [(String, String); 3] {
             "Accept".to_string(),
             "application/vnd.github+json".to_string(),
         ),
-        ("User-Agent".to_string(), "tting-os".to_string()),
+        ("User-Agent".to_string(), "tting-task-manager".to_string()),
     ]
 }
 
@@ -66,7 +67,7 @@ pub fn github_repo(url: &str) -> Option<String> {
 }
 
 /// 설정에 등록된 project 저장소 (중복 없이).
-pub fn project_repos(cfg: &tting_os_config::Config) -> Vec<String> {
+pub fn project_repos(cfg: &tting_task_manager_config::Config) -> Vec<String> {
     let mut v: Vec<String> = cfg
         .workspaces
         .iter()

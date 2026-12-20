@@ -5,8 +5,10 @@ const APP = 'http://127.0.0.1:4803'
 const rooms = (page: Page) => page.locator('[data-screen="rooms"]')
 const taskInput = (page: Page) => page.getByTestId('task-composer')
 const runInput = (page: Page) => page.getByTestId('run-composer')
-const width = async (l: Locator) => Math.round((await l.boundingBox())!.width)
-const height = async (l: Locator) => Math.round((await l.boundingBox())!.height)
+// 새로 고친 직후처럼 아직 그려지지 않았으면 -1 을 준다. `expect.poll` 안에서 던지면 다시 재지 않고 바로 떨어진다
+const width = async (l: Locator) => Math.round((await l.boundingBox())?.width ?? -1)
+const height = async (l: Locator) => Math.round((await l.boundingBox())?.height ?? -1)
+const top = async (l: Locator) => Math.round((await l.boundingBox())?.y ?? -1)
 
 /** 손잡이 가운데를 잡고 dx · dy 만큼 끈다 */
 async function drag(page: Page, handle: Locator, dx: number, dy: number) {
@@ -121,14 +123,14 @@ test('the three borders can be dragged and the sizes stay after a reload', async
   await drag(page, columns.nth(1), -60, 0)
   await expect.poll(() => width(taskInput(page))).toBe(t0 - 60)
 
-  const y0 = Math.round((await head.boundingBox())!.y)
+  const y0 = await top(head)
   await drag(page, row, 0, 40)
-  await expect.poll(async () => Math.round((await head.boundingBox())!.y)).toBe(y0 + 40)
+  await expect.poll(() => top(head)).toBe(y0 + 40)
 
   await page.reload()
   await expect.poll(() => width(list)).toBe(l0 + 80)
   await expect.poll(() => width(taskInput(page))).toBe(t0 - 60)
-  await expect.poll(async () => Math.round((await head.boundingBox())!.y)).toBe(y0 + 40)
+  await expect.poll(() => top(head)).toBe(y0 + 40)
   expect(await height(list)).toBeGreaterThan(400)
 })
 

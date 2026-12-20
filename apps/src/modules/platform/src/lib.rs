@@ -3,27 +3,35 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
+mod display;
 mod focus;
+mod keys;
 mod machine;
 #[cfg(feature = "mic")]
 mod mic;
 mod process;
 #[cfg(feature = "pty")]
 pub mod pty;
+mod renamed;
 pub mod sandbox;
 
+pub use display::prefer_x11_on_wayland;
 #[cfg(target_os = "macos")]
 pub use focus::hide_window_buttons;
 pub use focus::{FRAME_WITHOUT_BUTTONS, activate_app, front_app};
+pub use keys::{HoldKeys, hold_keys};
 pub use machine::{Machine, computer_name, device_id, machine};
 #[cfg(feature = "mic")]
 pub use mic::mic_allowed;
-pub use process::{kill_tree, pid_alive, prepare_command, prepare_tokio_command, shutdown_signal};
+pub use process::{
+    kill_tree, pid_alive, prepare_command, prepare_tokio_command, run_in_place, shutdown_signal,
+};
+pub use renamed::{adopt_bundle_name, adopt_webview_data, remove_login_items};
 
 /// 앱 식별자. 키 저장소 service · 자동 시작 항목 · URL 스킴이 이 이름을 쓴다.
-pub const APP_ID: &str = "ai.tting.os";
+pub const APP_ID: &str = "ai.tting.task-manager";
 
 pub const HOME_ENV: &str = "TTING_HOME";
 
@@ -50,6 +58,54 @@ pub fn user_home() -> PathBuf {
     dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// 에이전트 CLI 들의 홈을 시험 홈으로 바꾼다.
+pub const AGENT_HOME_ENV: &str = "TTING_TASK_MANAGER_AGENT_HOME";
+
+/// 시험 홈(`TTING_TASK_MANAGER_AGENT_HOME`)이 있으면 그 폴더.
+pub fn agent_home_override() -> Option<PathBuf> {
+    std::env::var_os(AGENT_HOME_ENV)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
+
+/// Claude Code 의 설정 폴더와 `.claude.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClaudeHome {
+    pub dir: PathBuf,
+    pub json: PathBuf,
+    /// `CLAUDE_CONFIG_DIR` 로 옮긴 폴더. Claude Code 는 이때 키체인 항목 이름에도 폴더 해시를 붙인다.
+    pub custom: bool,
+}
+
+impl ClaudeHome {
+    /// Claude Code 는 `CLAUDE_CONFIG_DIR` 이 있으면 설정 폴더와 `.claude.json` 을 둘 다 그 안에 둔다.
+    pub fn at(home: &Path, config_dir: Option<PathBuf>) -> Self {
+        match config_dir {
+            Some(dir) => Self {
+                json: dir.join(".claude.json"),
+                dir,
+                custom: true,
+            },
+            None => Self {
+                dir: home.join(".claude"),
+                json: home.join(".claude.json"),
+                custom: false,
+            },
+        }
+    }
+
+    /// 이 프로세스의 것. 시험 홈이 있으면 그 아래만 본다.
+    pub fn from_env() -> Self {
+        if let Some(home) = agent_home_override() {
+            return Self::at(&home, None);
+        }
+        let config_dir = std::env::var_os("CLAUDE_CONFIG_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
+        Self::at(&user_home(), config_dir)
+    }
+}
+
 pub fn is_dev_home() -> bool {
     std::env::var_os(HOME_ENV).is_some_and(|v| !v.is_empty())
 }
@@ -66,14 +122,14 @@ pub fn runtime_dir() -> PathBuf {
     {
         dirs::data_local_dir()
             .unwrap_or_else(std::env::temp_dir)
-            .join("tting-os")
+            .join("tting-task-manager")
             .join("run")
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         dirs::runtime_dir()
             .unwrap_or_else(std::env::temp_dir)
-            .join("tting-os")
+            .join("tting-task-manager")
     }
 }
 
@@ -176,7 +232,7 @@ pub fn user_path(existing: Option<&OsStr>) -> OsString {
         Some(p) => std::env::split_paths(p).collect(),
         None => default_system_path(),
     };
-    for d in extra_bin_dirs() {
+    for d in extra_bin_dirs(dirs::home_dir().as_deref()) {
         if !parts.iter().any(|x| same_path(x, &d)) {
             parts.push(d);
         }
@@ -195,26 +251,30 @@ fn default_system_path() -> Vec<PathBuf> {
     }
 }
 
-fn extra_bin_dirs() -> Vec<PathBuf> {
-    let home = dirs::home_dir();
+fn extra_bin_dirs(home: Option<&Path>) -> Vec<PathBuf> {
     let mut v = Vec::new();
     #[cfg(target_os = "windows")]
     {
         if let Some(local) = dirs::data_local_dir() {
-            v.push(local.join("Programs").join("tting-os").join("bin"));
+            v.push(
+                local
+                    .join("Programs")
+                    .join("tting-task-manager")
+                    .join("bin"),
+            );
             v.push(local.join("Microsoft").join("WindowsApps"));
         }
         let pf = std::env::var_os("ProgramFiles")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(r"C:\Program Files"));
         v.push(pf.join("Git").join("cmd"));
-        if let Some(h) = &home {
+        if let Some(h) = home {
             v.push(h.join(".local").join("bin"));
         }
     }
     #[cfg(target_os = "macos")]
     {
-        if let Some(h) = &home {
+        if let Some(h) = home {
             v.push(h.join(".local").join("bin"));
         }
         v.push(PathBuf::from("/opt/homebrew/bin"));
@@ -222,24 +282,33 @@ fn extra_bin_dirs() -> Vec<PathBuf> {
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        if let Some(h) = &home {
+        if let Some(h) = home {
             v.push(h.join(".local").join("bin"));
         }
         v.push(PathBuf::from("/usr/local/bin"));
         v.push(PathBuf::from("/snap/bin"));
+    }
+    // mise · asdf 는 셸 설정에서만 PATH 에 든다. 같은 이름의 shim 이 다른 설치를 가리지 않게 맨 뒤에 둔다.
+    #[cfg(unix)]
+    if let Some(h) = home {
+        v.push(h.join(".local/share/mise/shims"));
+        v.push(h.join(".asdf/shims"));
     }
     v
 }
 
 /// PATH 에서 실행 파일을 찾는다 (Windows 는 `.exe` · `.cmd` 도 본다). 못 찾으면 이름 그대로.
 pub fn resolve_bin(name: &str) -> PathBuf {
-    let path = user_path(std::env::var_os("PATH").as_deref());
+    find_bin(name, &user_path(std::env::var_os("PATH").as_deref()))
+}
+
+fn find_bin(name: &str, path: &OsStr) -> PathBuf {
     let exts: &[&str] = if cfg!(windows) {
         &["", ".exe", ".cmd"]
     } else {
         &[""]
     };
-    for dir in std::env::split_paths(&path) {
+    for dir in std::env::split_paths(path) {
         for ext in exts {
             let p = dir.join(format!("{name}{ext}"));
             if p.is_file() {
@@ -258,6 +327,22 @@ pub fn shell_command(bin: &Path, args: &str) -> String {
     }
     let quoted = format!("'{}'", bin.replace('\'', r"'\''"));
     format!("[ ! -x {quoted} ] || {quoted} {args}")
+}
+
+/// `std::fs::canonicalize` 와 같되 Windows 의 `\\?\C:\…` 를 `C:\…` 로 돌려준다. git 같은 다른 프로그램은 `\\?\` 경로를 못 읽는다.
+/// 260자를 넘는 경로와 네트워크 경로(`\\?\UNC\…`)는 그대로 둔다.
+pub fn canonicalize(p: &Path) -> std::io::Result<PathBuf> {
+    std::fs::canonicalize(p).map(|real| without_verbatim_prefix(real, cfg!(windows)))
+}
+
+fn without_verbatim_prefix(p: PathBuf, windows: bool) -> PathBuf {
+    let s = p.to_string_lossy();
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) if windows && rest.len() < 260 && rest.as_bytes().get(1) == Some(&b':') => {
+            PathBuf::from(rest)
+        }
+        _ => p,
+    }
 }
 
 pub fn same_path(a: &Path, b: &Path) -> bool {
@@ -302,6 +387,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn claude_config_dir_holds_both_the_folder_and_the_json() {
+        let home = Path::new("/u/jin");
+        let plain = ClaudeHome::at(home, None);
+        assert_eq!(
+            (plain.dir.as_path(), plain.json.as_path(), plain.custom),
+            (
+                Path::new("/u/jin/.claude"),
+                Path::new("/u/jin/.claude.json"),
+                false
+            )
+        );
+        let moved = ClaudeHome::at(home, Some(PathBuf::from("/w/claude")));
+        assert_eq!(
+            (moved.dir.as_path(), moved.json.as_path(), moved.custom),
+            (
+                Path::new("/w/claude"),
+                Path::new("/w/claude/.claude.json"),
+                true
+            )
+        );
+    }
+
+    #[test]
     fn user_path_appends_without_duplicates() {
         let first = default_system_path();
         let joined = std::env::join_paths(&first).unwrap();
@@ -310,6 +418,48 @@ mod tests {
         assert_eq!(&parts[..first.len()], &first[..]);
         let again = user_path(Some(&out));
         assert_eq!(out, again);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn tools_installed_with_mise_or_asdf_are_found_after_other_installs() {
+        let home = tempfile::tempdir().unwrap();
+        let fake = |dir: &str, name: &str| {
+            let d = home.path().join(dir);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join(name), "#!/bin/sh\n").unwrap();
+            set_executable(&d.join(name)).unwrap();
+            d.join(name)
+        };
+        let mise_gh = fake(".local/share/mise/shims", "shimmed-gh");
+        let asdf_codex = fake(".asdf/shims", "shimmed-codex");
+        let path = std::env::join_paths(extra_bin_dirs(Some(home.path()))).unwrap();
+        assert_eq!(find_bin("shimmed-gh", &path), mise_gh);
+        assert_eq!(find_bin("shimmed-codex", &path), asdf_codex);
+        assert_eq!(
+            find_bin("shimmed-none", &path),
+            PathBuf::from("shimmed-none")
+        );
+
+        let own_gh = fake(".local/bin", "shimmed-gh");
+        assert_eq!(find_bin("shimmed-gh", &path), own_gh);
+    }
+
+    #[test]
+    fn verbatim_drive_paths_lose_the_prefix_on_windows() {
+        let strip = |s: &str, w| without_verbatim_prefix(PathBuf::from(s), w);
+        assert_eq!(
+            strip(r"\\?\C:\Users\a\code", true),
+            PathBuf::from(r"C:\Users\a\code")
+        );
+        assert_eq!(
+            strip(r"\\?\UNC\host\share", true),
+            PathBuf::from(r"\\?\UNC\host\share")
+        );
+        let long = format!(r"\\?\C:\{}", "a".repeat(300));
+        assert_eq!(strip(&long, true), PathBuf::from(&long));
+        assert_eq!(strip("/home/a/code", false), PathBuf::from("/home/a/code"));
+        assert_eq!(strip(r"\\?\C:\x", false), PathBuf::from(r"\\?\C:\x"));
     }
 
     #[test]

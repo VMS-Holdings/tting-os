@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::params;
-use tting_os_db::{Ms, Store, db_err};
-use tting_os_index::{IndexSet, Indexes};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{Ms, Store, db_err};
+use tting_task_manager_index::{IndexSet, Indexes};
 
 use crate::cq1::issue_keys;
 use crate::ontology::TBox;
