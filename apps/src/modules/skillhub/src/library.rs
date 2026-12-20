@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use chrono::{DateTime, Utc};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use crate::folder;
 use crate::providers::{Provider, UserRoot};

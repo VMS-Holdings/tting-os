@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::Paths;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::Paths;
 
 use crate::manifest::{self, Manifest};
 
@@ -105,20 +105,20 @@ pub fn read_manifest(dir: &Path) -> AppResult<Manifest> {
     let text = std::fs::read_to_string(dir.join("plugin.json")).map_err(|e| {
         AppError::invalid(format!("plugin.json: {e}")).with_key(
             "server.error.plugin_manifest_invalid",
-            tting_os_base::vars(&[("reason", &e.to_string())]),
+            tting_task_manager_base::vars(&[("reason", &e.to_string())]),
         )
     })?;
     manifest::parse(&text).map_err(|e| {
         AppError::invalid(format!("plugin.json: {e}")).with_key(
             "server.error.plugin_manifest_invalid",
-            tting_os_base::vars(&[("reason", &e)]),
+            tting_task_manager_base::vars(&[("reason", &e)]),
         )
     })
 }
 
-/// `TTING_OS_PLUGIN_DEV=/abs/a:/abs/b` 개발 폴더.
+/// `TTING_TASK_MANAGER_PLUGIN_DEV=/abs/a:/abs/b` 개발 폴더.
 pub fn dev_dirs() -> Vec<PathBuf> {
-    std::env::var_os("TTING_OS_PLUGIN_DEV")
+    std::env::var_os("TTING_TASK_MANAGER_PLUGIN_DEV")
         .map(|s| {
             std::env::split_paths(&s)
                 .filter(|p| p.is_absolute())

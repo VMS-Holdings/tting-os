@@ -2,7 +2,7 @@
 //! <https://github.com/atlassian/trello-mcp-server>
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use super::{Reader, Work, gone, is_open, status_by_name};
 use crate::common::{parse_time, ptr_str};
@@ -50,7 +50,7 @@ fn work(card: &Value) -> Option<Work> {
         url: first(card, &["/url", "/shortUrl"]).map(str::to_string),
         status: status.into(),
         source_status: list.into(),
-        due: parse_time(due).map(tting_os_base::time::kst_date),
+        due: parse_time(due).map(tting_task_manager_base::time::kst_date),
         updated_at: parse_time(first(
             card,
             &["/lastActivityAt", "/dateLastActivity", "/updatedAt"],

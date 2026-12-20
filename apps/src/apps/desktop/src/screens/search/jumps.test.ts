@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromFiles, LANGS } from '@tting-os/i18n'
+import { fromFiles, LANGS } from '@tting-task-manager/i18n'
 import { MENU_IDS } from '../settings/menus'
 import { JUMPS, matchJumps } from './jumps'
 

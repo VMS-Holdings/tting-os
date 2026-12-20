@@ -31,5 +31,5 @@
   "connect_title": "Conectar agentes externos (MCP)",
   "connect_hint": "Permite que clientes MCP como Claude Code o Claude Desktop trabajen con tareas, chats y ejecuciones, y exporten o importen todos tus datos. La app debe estar en ejecución.",
   "connect_http": "Conectar por HTTP (recomendado para Claude Code)",
-  "connect_stdio": "Para clientes solo stdio: la CLI de tting-os hace de relé"
+  "connect_stdio": "Para clientes solo stdio: la CLI de tting-task-manager hace de relé"
 }

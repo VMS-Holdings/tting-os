@@ -5,8 +5,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::Config;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::Config;
 
 use crate::env::{Account, Body, Http, Tokens};
 use crate::{jira, linear, notion, slack};
@@ -47,7 +47,7 @@ pub async fn read(
     match r {
         Err(e)
             if e.key()
-                .is_some_and(tting_os_accounts::client::is_account_key) =>
+                .is_some_and(tting_task_manager_accounts::client::is_account_key) =>
         {
             Ok(Read::Skip(e.text().to_string()))
         }

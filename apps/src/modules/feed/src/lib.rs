@@ -14,8 +14,8 @@ use reqwest::header::{
 };
 use reqwest::{Response, StatusCode};
 use tokio::sync::Mutex;
-use tting_os_base::{AppError, AppResult, hash::sha256_hex};
-use tting_os_secrets::SecretString;
+use tting_task_manager_base::{AppError, AppResult, hash::sha256_hex};
+use tting_task_manager_secrets::SecretString;
 use url::{Host, Url};
 
 pub use guard::is_public;
@@ -26,7 +26,7 @@ const BYTES_MAX: usize = 10 * 1024 * 1024;
 /// 이 안에 다시 물으면 받아 둔 것을 준다.
 const FRESH: Duration = Duration::from_secs(60);
 const KEEP_MAX: usize = 32;
-const USER_AGENT: &str = concat!("tting-os/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("tting-task-manager/", env!("CARGO_PKG_VERSION"));
 
 const BAD_ADDRESS: &str = "server.error.feed_address_invalid";
 const REFUSED: &str = "server.error.feed_address_refused";

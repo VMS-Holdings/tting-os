@@ -5,11 +5,11 @@ use std::io::BufRead;
 use std::sync::OnceLock;
 
 use http::HeaderMap;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
-pub const SCREEN_HEADER: &str = "x-tting-os-screen";
+pub const SCREEN_HEADER: &str = "x-tting-task-manager-screen";
 /// `stdin` 이면 서버가 첫 줄을 화면 값으로 읽는다.
-pub const SCREEN_ENV: &str = "TTING_OS_SCREEN";
+pub const SCREEN_ENV: &str = "TTING_TASK_MANAGER_SCREEN";
 pub const SCREEN_STDIN: &str = "stdin";
 const TOKEN_MIN: usize = 16;
 

@@ -1,5 +1,5 @@
 // 설정이 열려 있는 동안 앱 메뉴 대신 보이는 side navigation: 앱으로 돌아가기 → 설정 검색 → 무리별 메뉴.
-import { Input, SidebarItem, SidebarSection, Tooltip } from '@tting-os/ui'
+import { Input, SidebarItem, SidebarSection, Tooltip } from '@tting-task-manager/ui'
 import { ArrowLeft, Search } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../../i18n'

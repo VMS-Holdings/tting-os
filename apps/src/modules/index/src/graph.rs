@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use rusqlite::{Connection, OpenFlags, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use crate::graph_calc::GraphView;
 

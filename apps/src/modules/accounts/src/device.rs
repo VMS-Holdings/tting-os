@@ -4,8 +4,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use ring::hmac;
-use tting_os_base::text::clip_line;
-use tting_os_platform::{Machine, device_id, machine};
+use tting_task_manager_base::text::clip_line;
+use tting_task_manager_platform::{Machine, device_id, machine};
 
 const LABEL: &str = "ai.tting.os/device/v1\0";
 const ID_FILE: &str = "device-id";
@@ -48,7 +48,7 @@ fn saved_id(home: &Path) -> Option<String> {
     {
         return Some(saved.trim().to_string());
     }
-    let id = tting_os_base::ids::new_uuid();
+    let id = tting_task_manager_base::ids::new_uuid();
     std::fs::create_dir_all(file.parent()?).ok()?;
     std::fs::write(&file, &id).ok()?;
     Some(id)
@@ -60,7 +60,10 @@ fn form(id: String, m: Machine) -> Vec<(String, String)> {
         ("device_model", m.model),
         ("device_os_version", m.os_version),
         ("device_arch", Some(m.arch.to_string())),
-        ("app_version", Some(tting_os_base::VERSION.to_string())),
+        (
+            "app_version",
+            Some(tting_task_manager_base::VERSION.to_string()),
+        ),
     ];
     let mut f = vec![
         ("device_id".to_string(), id),
@@ -91,6 +94,21 @@ mod tests {
         assert_eq!(a, of(UNIQUE, "/Users/ada/.tting"));
         assert_ne!(a, of(UNIQUE, "/Users/ada/.tting-dev"));
         assert_ne!(a, of("other", "/Users/ada/.tting"));
+    }
+
+    /// 앱 이름이 바뀌어도 같은 컴퓨터는 같은 식별값을 낸다. 재료의 이름표는 이름을 바꾸기 전 그대로여야 한다.
+    #[test]
+    fn the_same_computer_keeps_its_id_after_the_app_was_renamed() {
+        let home = "/Users/ada/.tting";
+        let label_before_the_rename = "ai.tting.os/device/v1\0";
+        let key = hmac::Key::new(hmac::HMAC_SHA256, UNIQUE.as_bytes());
+        let msg = format!("{label_before_the_rename}{home}");
+        let before = hex::encode(hmac::sign(&key, msg.as_bytes()));
+        assert_eq!(id(Some(UNIQUE.into()), Path::new(home)).unwrap(), before);
+        assert_eq!(
+            before,
+            "a4cf359c8f9cdfb669d6eaf2cc76f34c12a84fc1924714cc6173dcb8b8c57a59"
+        );
     }
 
     #[test]

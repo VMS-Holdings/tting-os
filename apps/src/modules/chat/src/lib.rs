@@ -20,11 +20,11 @@ use std::time::Duration;
 use chrono::NaiveDate;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::chat_models::{Engine, can_switch_model};
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::ToolRegistry;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_base::chat_models::{Engine, can_switch_model};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::ToolRegistry;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 pub use agents::{set_system_model, signed_in};
 pub use authorize::{AuthOutcome, Authorizer};
@@ -133,19 +133,21 @@ pub async fn create_room(
     workspace: Option<&str>,
 ) -> AppResult<Session> {
     let pool = ctx.app_sqlite()?;
-    let task_id = task.map(tting_os_base::refs::parse_ref).transpose()?;
+    let task_id = task
+        .map(tting_task_manager_base::refs::parse_ref)
+        .transpose()?;
     if let Some(t) = &task_id
         && let Some(s) = store::task_chat(pool, t).await?
     {
         return Ok(s);
     }
-    let area = tting_os_config::WorkArea::of_session("app", task_id.is_some());
+    let area = tting_task_manager_config::WorkArea::of_session("app", task_id.is_some());
     let model = model
         .filter(|m| !m.is_empty())
         .map(String::from)
         .unwrap_or_else(|| ctx.config().area_model(area));
-    let model = tting_os_model::catalog::resolve(&model);
-    if !tting_os_base::chat_models::is_valid_model_setting(&model) {
+    let model = tting_task_manager_model::catalog::resolve(&model);
+    if !tting_task_manager_base::chat_models::is_valid_model_setting(&model) {
         return Err(AppError::invalid(format!("invalid model: {model}")));
     }
     let s = store::create(
@@ -388,8 +390,11 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         &skills,
         "authorize",
         vec![
-            tting_os_mcp::req("source", tting_os_mcp::enumeration(&authorize::SOURCES)),
-            tting_os_mcp::arg("account", tting_os_mcp::string()),
+            tting_task_manager_mcp::req(
+                "source",
+                tting_task_manager_mcp::enumeration(&authorize::SOURCES),
+            ),
+            tting_task_manager_mcp::arg("account", tting_task_manager_mcp::string()),
         ],
         authorize_tool,
     )
@@ -399,16 +404,20 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
 async fn authorize_tool(
     ctx: Arc<Ctx>,
     a: Value,
-    tc: tting_os_mcp::ToolCtx,
-) -> AppResult<tting_os_mcp::ToolOutput> {
-    let source = tting_os_mcp::require_str(&a, "source")?;
+    tc: tting_task_manager_mcp::ToolCtx,
+) -> AppResult<tting_task_manager_mcp::ToolOutput> {
+    let source = tting_task_manager_mcp::require_str(&a, "source")?;
     if !authorize::SOURCES.contains(&source) {
         return Err(AppError::invalid(format!("unknown source: {source}")));
     }
     let eng = engine(&ctx);
     let out = eng
         .authorizer()
-        .authorize(&ctx.config(), source, tting_os_mcp::str_arg(&a, "account"))
+        .authorize(
+            &ctx.config(),
+            source,
+            tting_task_manager_mcp::str_arg(&a, "account"),
+        )
         .await?;
     let reconnect = tc
         .session_id
@@ -423,32 +432,32 @@ async fn authorize_tool(
             "{source} authorized again. The session continues with new access after this turn"
         ),
     };
-    Ok(tting_os_mcp::ToolOutput::new(sum, v))
+    Ok(tting_task_manager_mcp::ToolOutput::new(sum, v))
 }
 
 /// 유휴 프로세스 회수 (1분마다) · 앱 밖 Claude 계정 전환 감지 (5초마다).
 pub fn spawn_loops(ctx: Arc<Ctx>) {
-    if !tting_os_runtime::loops_disabled() {
+    if !tting_task_manager_runtime::loops_disabled() {
         agents::spawn_usage(&ctx, PollPlan::default());
     }
     let c = ctx.clone();
     let w = Arc::new(std::sync::Mutex::new(cli_accounts::ClaudeWatch::default()));
-    tting_os_runtime::every("chat.account_watch", Duration::from_secs(5), move || {
+    tting_task_manager_runtime::every("chat.account_watch", Duration::from_secs(5), move || {
         let c = c.clone();
         let w = w.clone();
         async move { agents::watch_external(&c, &w).await }
     });
     let m = ctx.clone();
-    tting_os_runtime::every("chat.models", Duration::from_secs(60 * 60), move || {
+    tting_task_manager_runtime::every("chat.models", Duration::from_secs(60 * 60), move || {
         let m = m.clone();
         async move { agents::refresh_models(&m, None).await.map(drop) }
     });
     let f = ctx.clone();
-    tting_os_runtime::every("chat.files", Duration::from_secs(60 * 60), move || {
+    tting_task_manager_runtime::every("chat.files", Duration::from_secs(60 * 60), move || {
         let f = f.clone();
         async move { files::sweep(&f).await }
     });
-    tting_os_runtime::every("chat.idle", Duration::from_secs(60), move || {
+    tting_task_manager_runtime::every("chat.idle", Duration::from_secs(60), move || {
         let ctx = ctx.clone();
         async move {
             let gone = engine(&ctx).reap_idle(engine::idle_after());

@@ -1,5 +1,5 @@
-// 「CLI 에 설치」 창: tting-os 의 MCP · 스킬을 에이전트마다 켜고 끈다. 목록에 없는 AI 는 주소를 복사해 더한다.
-import { Button, Dialog, DialogContent, ErrorLine, Section, SkeletonList, Switch, cn } from '@tting-os/ui'
+// 「CLI 에 설치」 창: tting-task-manager 의 MCP · 스킬을 에이전트마다 켜고 끈다. 목록에 없는 AI 는 주소를 복사해 더한다.
+import { Button, Dialog, DialogContent, ErrorLine, Section, SkeletonList, Switch, cn } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { AgentProvider, HubSetup, HubSetupAgent, HubSetupPart } from '../../api-types'
 import { useT } from '../../i18n'

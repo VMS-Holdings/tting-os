@@ -3,9 +3,9 @@
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult, ids::new_id};
-use tting_os_db::rusqlite::{Params, Row};
-use tting_os_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
+use tting_task_manager_base::{AppError, AppResult, ids::new_id};
+use tting_task_manager_db::rusqlite::{Params, Row};
+use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
 
 use crate::{fetch, state};
 
@@ -39,7 +39,7 @@ pub struct WatchRef {
 const W_COLS: &str = "id, task_id, schedule, state, auto, next_due, last_checked, last_skipped, last_changed, last_error, created_at";
 
 impl Watch {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             task_id: r.get("task_id")?,
@@ -396,7 +396,8 @@ pub(crate) async fn ensure_auto_watches(db: &Store) -> AppResult<usize> {
 
 /// 오늘(앱 시간대) 모델을 쓴 회차 수.
 pub(crate) async fn models_used_today(db: &Store) -> AppResult<i64> {
-    let start = Ms(tting_os_base::time::day_range(tting_os_base::time::today_kst()).0);
+    let start =
+        Ms(tting_task_manager_base::time::day_range(tting_task_manager_base::time::today_kst()).0);
     db.read(move |c| {
         scalar(
             c,

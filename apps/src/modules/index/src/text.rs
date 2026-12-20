@@ -13,7 +13,7 @@ use tantivy::schema::{
     Value,
 };
 use tantivy::{Index, IndexReader, IndexWriter, ReloadPolicy, TantivyDocument, Term};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use crate::analyzers::{CJK2, LANGS, Lang};
 use crate::rrf::Bucket;

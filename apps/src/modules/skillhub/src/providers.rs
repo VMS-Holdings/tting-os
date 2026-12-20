@@ -18,7 +18,7 @@ pub(crate) use claude::lifetime_counters;
 pub(crate) use cursor::{HOOKS_FILE, MCP_FILE};
 
 /// 테스트 · 수동 확인이 실제 홈 대신 쓰는 폴더. 정해지면 실행 파일도 PATH 가 아니라 그 홈의 `.local/bin` 에서만 찾는다.
-pub use tting_os_platform::AGENT_HOME_ENV;
+pub use tting_task_manager_platform::AGENT_HOME_ENV;
 const HOME_OVERRIDES: [&str; 4] = [
     "CLAUDE_CONFIG_DIR",
     "CODEX_HOME",
@@ -114,9 +114,9 @@ impl Homes {
         if let Some(home) = var(AGENT_HOME_ENV) {
             return Self::at(PathBuf::from(home));
         }
-        let mut h = Self::at(tting_os_platform::user_home());
+        let mut h = Self::at(tting_task_manager_platform::user_home());
         h.look_on_path = true;
-        let claude = tting_os_platform::ClaudeHome::from_env();
+        let claude = tting_task_manager_platform::ClaudeHome::from_env();
         (h.claude, h.claude_json) = (claude.dir, claude.json);
         if let Some(dir) = var("CODEX_HOME") {
             h.codex = PathBuf::from(dir);
@@ -150,7 +150,8 @@ impl Homes {
 
     pub(crate) fn bin(&self, name: &str) -> Option<PathBuf> {
         if self.look_on_path {
-            return Some(tting_os_platform::resolve_bin(name)).filter(|p| p.is_absolute());
+            return Some(tting_task_manager_platform::resolve_bin(name))
+                .filter(|p| p.is_absolute());
         }
         Some(self.home.join(".local").join("bin").join(name)).filter(|p| p.is_file())
     }
@@ -172,7 +173,10 @@ impl Homes {
     /// `confine` 과 같은 것을 PTY 처럼 환경 변수로만 넘길 수 있는 곳에. PATH 는 사용자 셸의 것으로 채운다.
     pub(crate) fn child_env(&self) -> Vec<(&'static str, std::ffi::OsString)> {
         let path = std::env::var_os("PATH");
-        let mut env = vec![("PATH", tting_os_platform::user_path(path.as_deref()))];
+        let mut env = vec![(
+            "PATH",
+            tting_task_manager_platform::user_path(path.as_deref()),
+        )];
         if !self.look_on_path {
             env.extend(HOME_OVERRIDES.map(|k| (k, std::ffi::OsString::new())));
             env.push(("HOME", self.home.clone().into()));
@@ -316,14 +320,14 @@ impl ServerCfg {
 pub(crate) fn command_name(command: &str) -> Option<String> {
     let first = command.split_whitespace().next()?;
     let name = Path::new(first).file_name()?.to_string_lossy();
-    Some(tting_os_base::text::clip(&name, TARGET_CHARS))
+    Some(tting_task_manager_base::text::clip(&name, TARGET_CHARS))
 }
 
 pub(crate) fn url_host(raw: &str) -> Option<String> {
     url::Url::parse(raw)
         .ok()?
         .host_str()
-        .map(|h| tting_os_base::text::clip(h, TARGET_CHARS))
+        .map(|h| tting_task_manager_base::text::clip(h, TARGET_CHARS))
 }
 
 /// 서버 이름이 도구 이름(`mcp__<서버>__<도구>`)에 들어갈 때의 모양.
@@ -564,7 +568,10 @@ mod tests {
             ("claude-code", Some(Provider::Claude)),
             ("antigravity-client", Some(Provider::Agy)),
             ("codex-mcp-client", Some(Provider::Codex)),
-            ("grok-shell-tting-os-connect", Some(Provider::Grok)),
+            (
+                "grok-shell-tting-task-manager-connect",
+                Some(Provider::Grok),
+            ),
             ("gemini-cli-mcp-client", Some(Provider::Gemini)),
             ("Cursor", Some(Provider::Cursor)),
             ("claude-ai", None),

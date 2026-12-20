@@ -9,11 +9,11 @@ use std::time::Duration;
 use async_trait::async_trait;
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 use zeroize::Zeroizing;
 
 use crate::file::FileBackend;
-use crate::{SecretKey, SecretStore, SecretString, service_name};
+use crate::{SecretKey, SecretStore, SecretString, renamed_from, service_name};
 
 const VAULT: &str = "vault";
 const LEGACY_INDEX: &str = "index";
@@ -196,10 +196,20 @@ struct Loaded {
 }
 
 /// 예전 저장소가 있으면 새 저장소가 비었을 때 빈 묶음을 먼저 쓰고 `adopt` 를 돌려준다.
-fn load(b: &dyn Backend, has_old: bool, max_utf16: Option<usize>) -> AppResult<(Loaded, bool)> {
+fn load(
+    b: &dyn Backend,
+    renamed: Option<&dyn Backend>,
+    has_old: bool,
+    max_utf16: Option<usize>,
+) -> AppResult<(Loaded, bool)> {
     if let Some((text, layout)) = read_blob(b)? {
         let items = decode(&text)?;
         return Ok((Loaded { items, layout }, false));
+    }
+    if let Some(from) = renamed
+        && let Some(found) = read_old(from)?
+    {
+        return Ok((move_in(from, b, found, max_utf16)?, false));
     }
     if !has_old {
         return Ok((migrate(b, b, max_utf16)?, false));
@@ -244,6 +254,29 @@ fn read_old(old: &dyn Backend) -> AppResult<Option<OldItems>> {
     Ok(Some(OldItems { items, accounts }))
 }
 
+/// 묶음을 `b` 에 다 쓴 뒤에만 옛 service 의 항목을 지운다.
+fn move_in(
+    from: &dyn Backend,
+    b: &dyn Backend,
+    found: OldItems,
+    max_utf16: Option<usize>,
+) -> AppResult<Loaded> {
+    let layout = write_blob(b, &encode(&found.items)?, max_utf16, Layout::default())?;
+    for a in &found.accounts {
+        if let Err(e) = from.delete(a) {
+            tracing::warn!(error = %e, "credential item under the old service not deleted");
+        }
+    }
+    tracing::info!(
+        items = found.items.len(),
+        "credentials moved to the renamed service"
+    );
+    Ok(Loaded {
+        items: found.items,
+        layout,
+    })
+}
+
 /// 키마다 항목 하나 + 색인 항목(`index`)이던 옛 모양을 `b` 의 묶음으로 옮긴다. 묶음을 다 쓴 뒤에만 옛 항목을 지운다.
 fn migrate(src: &dyn Backend, b: &dyn Backend, max_utf16: Option<usize>) -> AppResult<Loaded> {
     let Some(index) = src.read(LEGACY_INDEX)? else {
@@ -283,6 +316,7 @@ pub struct KeyringStore {
     backend: Arc<dyn Backend>,
     /// 옮겨 올 예전 저장소 (macOS: 키체인 `<service>` 항목).
     old: Option<Arc<dyn Backend>>,
+    renamed: Option<Arc<dyn Backend>>,
     max_utf16: Option<usize>,
     state: Arc<Mutex<State>>,
 }
@@ -290,11 +324,15 @@ pub struct KeyringStore {
 impl KeyringStore {
     pub fn new() -> Self {
         let service = service_name();
-        if !tting_os_platform::SECRETS_IN_FILE {
-            return Self::with_service(service);
+        // 키체인 · 옛 키 저장소에 남은 것은 모두 앱 이름이 바뀌기 전의 service 아래에 있다.
+        let before: Arc<dyn Backend> = Arc::new(OsBackend {
+            service: renamed_from(),
+        });
+        if !tting_task_manager_platform::SECRETS_IN_FILE {
+            return Self::with_service(service).renamed_from(before);
         }
-        match FileBackend::for_service(&service) {
-            Ok(file) => Self::with_file(file, Some(Arc::new(OsBackend { service }))),
+        match FileBackend::for_service(&service, &renamed_from()) {
+            Ok(file) => Self::with_file(file, Some(before)),
             Err(e) => {
                 tracing::warn!(error = %e, "secrets file unavailable");
                 Self::with_backend(Arc::new(Unavailable(e.to_string())), None)
@@ -314,14 +352,20 @@ impl KeyringStore {
             Arc::new(OsBackend {
                 service: service.into(),
             }),
-            tting_os_platform::CREDENTIAL_MAX_UTF16,
+            tting_task_manager_platform::CREDENTIAL_MAX_UTF16,
         )
+    }
+
+    pub(crate) fn renamed_from(mut self, before: Arc<dyn Backend>) -> Self {
+        self.renamed = Some(before);
+        self
     }
 
     pub(crate) fn with_backend(backend: Arc<dyn Backend>, max_utf16: Option<usize>) -> Self {
         Self {
             backend,
             old: None,
+            renamed: None,
             max_utf16,
             state: Arc::new(Mutex::new(State::default())),
         }
@@ -339,8 +383,9 @@ impl KeyringStore {
             return Ok(g);
         }
         let (b, has_old, max) = (self.backend.clone(), self.old.is_some(), self.max_utf16);
+        let renamed = self.renamed.clone();
         let handle = g.loading.get_or_insert_with(|| {
-            tokio::task::spawn_blocking(move || load(b.as_ref(), has_old, max))
+            tokio::task::spawn_blocking(move || load(b.as_ref(), renamed.as_deref(), has_old, max))
         });
         let joined = tokio::time::timeout(STORE_WAIT, handle)
             .await
@@ -699,9 +744,74 @@ mod tests {
         assert_eq!(b.accounts(), vec![VAULT.to_string()]);
     }
 
+    #[tokio::test]
+    async fn secrets_under_the_old_service_move_to_the_new_one() {
+        let before = FakeBackend::with(&[
+            (VAULT, "parts:3:2"),
+            ("vault.3.1", r#"{"accounts/a/oauth":"tok","db/pa"#),
+            ("vault.3.2", r#"ssword":"pw"}"#),
+        ]);
+        let now = FakeBackend::with(&[]);
+        let s = KeyringStore::with_backend(now.clone(), Some(64)).renamed_from(before.clone());
+        assert_eq!(
+            s.get(&key("accounts/a/oauth"))
+                .await
+                .unwrap()
+                .unwrap()
+                .expose(),
+            "tok"
+        );
+        assert_eq!(
+            s.list("").await.unwrap(),
+            vec![key("accounts/a/oauth"), key("db/password")]
+        );
+        assert!(before.accounts().is_empty(), "옛 service 의 항목은 지운다");
+
+        let again = KeyringStore::with_backend(now.clone(), Some(64)).renamed_from(before.clone());
+        assert_eq!(again.list("").await.unwrap().len(), 2);
+        assert_eq!(
+            before.reads(VAULT),
+            1,
+            "옮긴 뒤로는 옛 service 를 열지 않는다"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_old_service_is_left_alone_once_the_new_one_has_secrets() {
+        let before = FakeBackend::with(&[(VAULT, r#"{"db/password":"old"}"#)]);
+        let now = FakeBackend::with(&[(VAULT, r#"{"db/password":"new"}"#)]);
+        let s = KeyringStore::with_backend(now.clone(), None).renamed_from(before.clone());
+        assert_eq!(
+            s.get(&key("db/password")).await.unwrap().unwrap().expose(),
+            "new"
+        );
+        assert_eq!(
+            before.raw(VAULT).as_deref(),
+            Some(r#"{"db/password":"old"}"#)
+        );
+        assert_eq!(before.reads(VAULT), 0);
+    }
+
+    #[tokio::test]
+    async fn a_failed_move_keeps_the_old_service_for_the_next_start() {
+        let before = FakeBackend::with(&[(VAULT, r#"{"db/password":"pw"}"#)]);
+        *before.fail_read.lock().unwrap() = Some(VAULT.into());
+        let now = FakeBackend::with(&[]);
+        let s = KeyringStore::with_backend(now.clone(), None).renamed_from(before.clone());
+        assert!(s.get(&key("db/password")).await.is_err());
+        assert!(now.raw(VAULT).is_none(), "빈 묶음으로 덮지 않는다");
+
+        *before.fail_read.lock().unwrap() = None;
+        assert_eq!(
+            s.get(&key("db/password")).await.unwrap().unwrap().expose(),
+            "pw"
+        );
+        assert!(before.accounts().is_empty());
+    }
+
     fn file_store(dir: &std::path::Path, old: Arc<FakeBackend>) -> KeyringStore {
         let file = FileBackend {
-            path: dir.join("ai.tting.os.vault"),
+            path: dir.join("ai.tting.task-manager.vault"),
             device: Zeroizing::new("device".to_string()),
         };
         KeyringStore::with_file(file, Some(old))
@@ -797,7 +907,7 @@ mod tests {
         assert_eq!(old.reads(VAULT), 1, "거절된 뒤 다시 묻지 않는다");
     }
 
-    /// 실제 OS 키 저장소. 로그인 키체인에 시험용 service 로 쓰고 지운다: `cargo test -p tting-os-secrets -- --ignored`.
+    /// 실제 OS 키 저장소. 로그인 키체인에 시험용 service 로 쓰고 지운다: `cargo test -p tting-task-manager-secrets -- --ignored`.
     #[tokio::test]
     #[ignore]
     async fn os_keyring_roundtrip() {

@@ -27,7 +27,7 @@ import {
   TabsList,
   TabsTrigger,
   toast,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { Eye, ListChecks, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
 import * as React from 'react'
 import { HEAD_LABEL_BUSY, Screen } from '../../parts/screen'

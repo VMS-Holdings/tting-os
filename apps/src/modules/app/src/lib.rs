@@ -23,12 +23,12 @@ pub mod transfer;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::refs::parse_ref;
-use tting_os_base::time::{parse_day, today_kst};
-use tting_os_mcp::ToolRegistry;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::refs::parse_ref;
+use tting_task_manager_base::time::{parse_day, today_kst};
+use tting_task_manager_mcp::ToolRegistry;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 use actions::*;
 pub use board::ScrumHeads;
@@ -220,8 +220,8 @@ pub async fn has_tasks(ctx: &Ctx) -> AppResult<bool> {
     ctx.app_sqlite()?.read(tasks::any).await
 }
 
-fn save_roster(c: &Ctx, ops: &[tting_os_config::EditOp]) -> AppResult<Value> {
-    tting_os_config::edit_config_file(&c.paths, None, ops)?;
+fn save_roster(c: &Ctx, ops: &[tting_task_manager_config::EditOp]) -> AppResult<Value> {
+    tting_task_manager_config::edit_config_file(&c.paths, None, ops)?;
     c.reload_config()?;
     c.events.changed("people");
     Ok(json!({"ok": true}))

@@ -1,5 +1,5 @@
 // 상세의 「만듦새」(규칙 검사 일곱)와 「모델 평가」(누를 때만 판정 모델이 읽는다).
-import { Banner, BulletList, Button, Section, Spinner, cn } from '@tting-os/ui'
+import { Banner, BulletList, Button, Section, Spinner, cn } from '@tting-task-manager/ui'
 import { CircleCheck, CircleX } from 'lucide-react'
 import * as React from 'react'
 import type { HubCheck, HubReview } from '../../api-types'

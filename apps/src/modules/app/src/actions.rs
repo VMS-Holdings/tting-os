@@ -3,12 +3,12 @@
 use chrono::NaiveDate;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::refs::parse_ref;
-use tting_os_base::time::{parse_day, today_kst};
-use tting_os_base::{AppError, AppResult};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::refs::parse_ref;
+use tting_task_manager_base::time::{parse_day, today_kst};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_runtime::Ctx;
 
-use tting_os_config::Person;
+use tting_task_manager_config::Person;
 
 use crate::activity::{self, Who};
 use crate::tasks::{self, NewTask, Patch};

@@ -2,12 +2,12 @@
 
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
-use tting_os_base::AppError;
-use tting_os_db::Store;
-use tting_os_mcp::{ToolCtx, ToolRegistry};
-use tting_os_store::items::{self, NewActivity, NewAsk, NewItem};
-use tting_os_store::ops;
-use tting_os_testkit::{TestCtx, repo_root, walk};
+use tting_task_manager_base::AppError;
+use tting_task_manager_db::Store;
+use tting_task_manager_mcp::{ToolCtx, ToolRegistry};
+use tting_task_manager_store::items::{self, NewActivity, NewAsk, NewItem};
+use tting_task_manager_store::ops;
+use tting_task_manager_testkit::{TestCtx, repo_root, walk};
 
 /// 원문·활동 삭제 경로가 없어야 한다 (append-only, 경계 2).
 #[test]
@@ -81,9 +81,12 @@ async fn memory() -> (TestCtx, Store) {
 fn sixteen_read_only_tools_register() {
     let t = TestCtx::new(VAULTS);
     let ctx = t.ctx.clone();
-    let mut reg =
-        ToolRegistry::new("tting-os-memory", &["app-sessions/memory-mcp-tools"]).read_only();
-    tting_os_store::memory_tools(ctx, &mut reg).unwrap();
+    let mut reg = ToolRegistry::new(
+        "tting-task-manager-memory",
+        &["app-sessions/memory-mcp-tools"],
+    )
+    .read_only();
+    tting_task_manager_store::memory_tools(ctx, &mut reg).unwrap();
     let mut names = reg.names();
     names.sort();
     let mut want = MEMORY_TOOLS.to_vec();
@@ -129,7 +132,7 @@ async fn msg(store: &Store, sid: &str, thread: &str) -> items::Item {
 #[tokio::test]
 async fn roster_ids_follow_config() {
     let (_t, store) = memory().await;
-    let mut kim = tting_os_config::Person {
+    let mut kim = tting_task_manager_config::Person {
         handle: "kim".into(),
         github: Some("kim-gh".into()),
         notion: Some("338d872b-594c".into()),
@@ -259,7 +262,7 @@ async fn collect_from_gate_and_idempotent_activity() {
             .await
             .unwrap()
     );
-    let parsed = tting_os_store::parse_collect_from(Some("2026-12-01")).unwrap();
+    let parsed = tting_task_manager_store::parse_collect_from(Some("2026-12-01")).unwrap();
     assert_eq!(parsed.to_rfc3339(), "2026-11-30T15:00:00+00:00");
 }
 
@@ -292,7 +295,7 @@ async fn links_checked_and_one_replaces() {
     let src = m.id.clone();
     let queued: i64 = store
         .read(move |c| {
-            tting_os_db::scalar(
+            tting_task_manager_db::scalar(
                 c,
                 "SELECT count(*) FROM outbox WHERE table_name = 'items' AND row_key = ?1",
                 [src],
@@ -330,13 +333,16 @@ async fn tools_answer_against_db() {
     )
     .await
     .unwrap();
-    let day = tting_os_base::time::today_kst().to_string();
+    let day = tting_task_manager_base::time::today_kst().to_string();
     let dir = t.paths().vault_root().join("work/episodic/day").join(&day);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("digest.md"), "# 오늘\n- 한 줄").unwrap();
-    let mut reg =
-        ToolRegistry::new("tting-os-memory", &["app-sessions/memory-mcp-tools"]).read_only();
-    tting_os_store::memory_tools(ctx.clone(), &mut reg).unwrap();
+    let mut reg = ToolRegistry::new(
+        "tting-task-manager-memory",
+        &["app-sessions/memory-mcp-tools"],
+    )
+    .read_only();
+    tting_task_manager_store::memory_tools(ctx.clone(), &mut reg).unwrap();
     let call = |n: &'static str, a: Value| {
         let reg = reg.clone();
         async move { reg.call(n, a, ToolCtx::default()).await.unwrap().result }
@@ -404,7 +410,7 @@ async fn tools_answer_against_db() {
         call(n, json!({"limit": 5})).await;
     }
     // RPC
-    let rpc = tting_os_store::memory_rpc(ctx);
+    let rpc = tting_task_manager_store::memory_rpc(ctx);
     assert!(rpc.call("memory.status", json!({})).await.unwrap()["subscriptions"].is_array());
 }
 
@@ -495,7 +501,7 @@ async fn events_rpc_returns_the_events_of_the_range() {
         }
     }
     items::retire(&store, &gone, "cancelled").await.unwrap();
-    let rpc = tting_os_store::memory_rpc(t.ctx.clone());
+    let rpc = tting_task_manager_store::memory_rpc(t.ctx.clone());
     let range = json!({"from": "2026-12-14T15:00:00Z", "to": "2026-12-15T15:00:00Z"});
     let v = rpc.call("memory.events", range).await.unwrap();
     let titles: Vec<&str> = v["items"]
@@ -533,7 +539,7 @@ async fn mails_rpc_searches_heads_or_everything() {
         .await
         .unwrap();
     }
-    let rpc = tting_os_store::memory_rpc(t.ctx.clone());
+    let rpc = tting_task_manager_store::memory_rpc(t.ctx.clone());
     let found = async |args: Value| {
         let v = rpc.call("memory.mails", args).await.unwrap();
         let items = v["items"].as_array().unwrap().clone();

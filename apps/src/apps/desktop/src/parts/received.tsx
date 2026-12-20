@@ -1,5 +1,5 @@
 // Task MCP 로 받은 것: 할 일인지 정하는 단추 · 글 하나를 보는 창. 오늘의 「내 차례」와 연결 설정이 같이 쓴다.
-import { Button, Dialog, DialogContent, ErrorLine, SkeletonList } from '@tting-os/ui'
+import { Button, Dialog, DialogContent, ErrorLine, SkeletonList } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { openUrl } from '../api'
 import type { ReceivedItem } from '../api-types'

@@ -7,15 +7,15 @@ use std::ops::AddAssign;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_app::activity;
-use tting_os_app::finish::move_in;
-use tting_os_app::tasks::{self, Follow, Item, NewTask, status_of};
-use tting_os_base::hash::sha256_hex;
-use tting_os_base::text::{clip, clip_line};
-use tting_os_base::{AppResult, via::Who};
-use tting_os_collect::work::{Comment, Known, Work};
-use tting_os_db::rusqlite::{Connection, Transaction, params};
-use tting_os_db::{RowExt, all, first, scalar};
+use tting_task_manager_app::activity;
+use tting_task_manager_app::finish::move_in;
+use tting_task_manager_app::tasks::{self, Follow, Item, NewTask, status_of};
+use tting_task_manager_base::hash::sha256_hex;
+use tting_task_manager_base::text::{clip, clip_line};
+use tting_task_manager_base::{AppResult, via::Who};
+use tting_task_manager_collect::work::{Comment, Known, Work};
+use tting_task_manager_db::rusqlite::{Connection, Transaction, params};
+use tting_task_manager_db::{RowExt, all, first, scalar};
 
 const META: &str = "task_mcp";
 const TITLE_CHARS: usize = 200;
@@ -80,13 +80,13 @@ pub(crate) fn is_open(status: &str) -> bool {
 }
 
 fn title_of(w: &Work) -> String {
-    clip_line(&tting_os_scrub::scrub(&w.title), TITLE_CHARS)
+    clip_line(&tting_task_manager_scrub::scrub(&w.title), TITLE_CHARS)
 }
 
 fn body_of(w: &Work) -> Option<String> {
     w.body
         .as_deref()
-        .map(|b| tting_os_scrub::scrub(&clip(b, BODY_CHARS)))
+        .map(|b| tting_task_manager_scrub::scrub(&clip(b, BODY_CHARS)))
 }
 
 impl Seen {
@@ -387,7 +387,7 @@ fn comment(tx: &Transaction<'_>, p: &Place, item: &Item, w: &Work, c: &Comment) 
         tx,
         NewTask {
             title: clip_line(
-                &tting_os_scrub::scrub(&format!("{who}: {}", c.body.trim())),
+                &tting_task_manager_scrub::scrub(&format!("{who}: {}", c.body.trim())),
                 TITLE_CHARS,
             ),
             body: Some(c.body.clone()),
@@ -398,10 +398,10 @@ fn comment(tx: &Transaction<'_>, p: &Place, item: &Item, w: &Work, c: &Comment) 
             ..Default::default()
         },
     )?;
-    tting_os_db::exec(
+    tting_task_manager_db::exec(
         tx,
         "UPDATE items SET created_at = ?2 WHERE id = ?1",
-        params![made.id, tting_os_db::Ms(c.at)],
+        params![made.id, tting_task_manager_db::Ms(c.at)],
     )?;
     Ok(true)
 }
@@ -409,8 +409,8 @@ fn comment(tx: &Transaction<'_>, p: &Place, item: &Item, w: &Work, c: &Comment) 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use tting_os_db::Store;
-    use tting_os_testkit::TestCtx;
+    use tting_task_manager_db::Store;
+    use tting_task_manager_testkit::TestCtx;
 
     pub(crate) fn place() -> Place {
         Place {
@@ -561,7 +561,7 @@ pub(crate) mod tests {
         let db = t.ctx.app_sqlite().unwrap();
         round(db, place, vec![issue("todo")]).await;
         let id = the_task(db).await.unwrap().id;
-        tting_os_app::finish::move_to(db, &id, "done")
+        tting_task_manager_app::finish::move_to(db, &id, "done")
             .await
             .unwrap();
         round(db, place, vec![issue("in_progress")]).await;
@@ -681,11 +681,16 @@ pub(crate) mod tests {
         assert_eq!(followed.title.as_deref(), Some("원본에서 바꾼 제목"));
         assert_eq!(followed.created_at, old.created_at);
 
-        let today = tting_os_base::time::kst_date(Utc::now());
-        let week =
-            tting_os_app::notes::timeline(db, today - chrono::Days::new(6), today, None, None)
-                .await
-                .unwrap();
+        let today = tting_task_manager_base::time::kst_date(Utc::now());
+        let week = tting_task_manager_app::notes::timeline(
+            db,
+            today - chrono::Days::new(6),
+            today,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
         let mut created: Vec<(String, i64)> = Vec::new();
         for e in week["days"]
             .as_array()

@@ -1,7 +1,7 @@
 //! 허용목록 — Linear 이슈 생성·코멘트·상태, Slack 본인 DM 만. 나머지는 모두 거부.
 
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 pub const ALLOWED: [(&str, &str); 4] = [
     ("linear", "linear_create"),

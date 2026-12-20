@@ -1,13 +1,13 @@
 ---
 name: app-mcp-tools-feedback
-description: Feedback tool descriptions for the app MCP — feedback_lookup · feedback_report. Takes complaints about tting-os itself to the tting-os team after checking what already covers them in its public GitHub repository.
+description: Feedback tool descriptions for the app MCP — feedback_lookup · feedback_report. Takes complaints about tting-task-manager itself to the tting-task-manager team after checking what already covers them in its public GitHub repository.
 ---
 # Feedback tools
 
-When I complain about tting-os itself, these tools take it to the tting-os team. The procedure is in `app-mcp-instructions` `## rules`. Neither needs a tting account or a GitHub connection.
+When I complain about tting-task-manager itself, these tools take it to the tting-task-manager team. The procedure is in `app-mcp-instructions` `## rules`. Neither needs a tting account or a GitHub connection.
 
 ## feedback_lookup
-Searches the tting-os team's public GitHub repository for issues and pull requests that may already cover a complaint, and says where each one stands. Call it before every `feedback_report`.
+Searches the tting-task-manager team's public GitHub repository for issues and pull requests that may already cover a complaint, and says where each one stands. Call it before every `feedback_report`.
 Each match has `status`:
 - `open` — reported, nobody is fixing it yet.
 - `in_progress` — a pull request (`pr`) is fixing it.
@@ -21,7 +21,7 @@ Search matches words, so a match may be about something else: read the title and
 2 to 4 short words of the problem in Korean, the language the team writes issues in, without particles (for example: `로그인 취소`). Matches with every word come first, then matches with any word. Qualifiers such as `repo:` or `is:` are dropped.
 
 ## feedback_report
-Sends one report to the tting-os team through tting.ai; the team reads it in Slack. Sends right away without an approval card. The app version and OS are attached automatically, and secrets are masked. This computer sends at most 5 a day, the team takes fewer than 100 a day from everyone, and the same title is sent only once.
+Sends one report to the tting-task-manager team through tting.ai; the team reads it in Slack. Sends right away without an approval card. The app version and OS are attached automatically, and secrets are masked. This computer sends at most 5 a day, the team takes fewer than 100 a day from everyone, and the same title is sent only once.
 
 ## feedback_report.args.title
 One line saying what is wrong, as a fact about the app (for example: `브라우저 로그인을 기다리는 동안 취소가 없다`). Not a request to me, not a quote of my words.

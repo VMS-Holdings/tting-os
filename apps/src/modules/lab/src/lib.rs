@@ -17,13 +17,13 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 use tokio::task::AbortHandle;
-use tting_os_base::text::clip;
-use tting_os_base::time::today_kst;
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::Store;
-use tting_os_model::{CleanModel, JsonModel, ModelCall, TextCall, TextModel};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc, require_screen};
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::time::today_kst;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::Store;
+use tting_task_manager_model::{CleanModel, JsonModel, ModelCall, TextCall, TextModel};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc, require_screen};
 
 pub use bench::{Candidate, Case, Patch};
 

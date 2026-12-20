@@ -12,7 +12,7 @@ use axum::{Json, Router};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 /// 인자 없는 RPC 의 인자 (`{}` 또는 `null`).
 #[derive(Debug, Default, serde::Deserialize)]
@@ -23,7 +23,7 @@ type Handler = Arc<dyn Fn(Value) -> RpcFuture + Send + Sync>;
 pub type Translator =
     Arc<dyn Fn(&str, &str, &serde_json::Map<String, Value>) -> String + Send + Sync>;
 
-pub const LANG_HEADER: &str = "x-tting-os-lang";
+pub const LANG_HEADER: &str = "x-tting-task-manager-lang";
 
 #[derive(Clone, Default)]
 pub struct Rpc {

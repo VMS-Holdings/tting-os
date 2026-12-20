@@ -186,7 +186,7 @@ export default {
         description: null,
         output: ['running 12 tests', '............', 'test result: ok. 12 passed; 0 failed; 0 ignored'],
       }
-    return { kind: 'mcp', ...rest, server: 'tting-os', input: { ref: '#T1001' }, result: ['{"title":"Automate ad billing report","live_runs":2}'] }
+    return { kind: 'mcp', ...rest, server: 'tting-task-manager', input: { ref: '#T1001' }, result: ['{"title":"Automate ad billing report","live_runs":2}'] }
   },
   'agents.overview': () => {
     if (NO_MODEL) return { ...AGENTS, providers: AGENTS.providers.map((p) => ({ ...p, primary: null, accounts: [], usage: null })) }

@@ -1,5 +1,5 @@
 {
-  "app.name": "tting-os",
+  "app.name": "tting-task-manager",
   "action.back": "返回",
   "action.restart_now": "立即重启",
   "state.server_offline": "应用服务器未运行，将自动重启。",

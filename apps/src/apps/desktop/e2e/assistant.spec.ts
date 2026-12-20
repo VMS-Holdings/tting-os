@@ -10,7 +10,7 @@ const float = (page: Page) => page.locator('[data-float] [data-float-composer]')
 const today = (page: Page) => page.frameLocator('[data-screen="today"] iframe')
 const voice = (page: Page) => page.getByTestId('assistant-voice')
 /** 브라우저에는 마이크가 없어 들은 것을 넣어 준다 */
-const hear = (page: Page, detail: Record<string, unknown>) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('tting-os-voice', { detail: d })), detail)
+const hear = (page: Page, detail: Record<string, unknown>) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('tting-task-manager-voice', { detail: d })), detail)
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 840 })

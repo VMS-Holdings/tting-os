@@ -39,7 +39,7 @@ jobs:
       - run: pnpm -r typecheck
       - name: 플러그인 레포 언어 목록과 같은가
         run: |
-          curl -fsSL https://raw.githubusercontent.com/VMS-Holdings/tting-os-plugin/main/languages.json -o /tmp/plugin-languages.json || exit 0
+          curl -fsSL https://raw.githubusercontent.com/VMS-Holdings/tting-task-manager-plugin/main/languages.json -o /tmp/plugin-languages.json || exit 0
           diff <(jq -S . locales/languages.json) <(jq -S . /tmp/plugin-languages.json)
 
   test:
@@ -91,11 +91,11 @@ jobs:
           cache-dependency-path: apps/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       # tauri::generate_context! 가 frontendDist(../dist) 를 요구한다
-      - run: pnpm --filter @tting-os/desktop build
+      - run: pnpm --filter @tting-task-manager/desktop build
       - if: runner.os == 'Linux'
         run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      # 실제 OS 키 저장소 시험은 #[ignore] (로컬에서 `cargo test -p tting-os-secrets -- --ignored`).
+      # 실제 OS 키 저장소 시험은 #[ignore] (로컬에서 `cargo test -p tting-task-manager-secrets -- --ignored`).
       - name: cargo test
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
@@ -127,5 +127,5 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @tting-os/desktop exec playwright install webkit
-      - run: pnpm --filter @tting-os/desktop e2e --shard ${{ matrix.shard }}/2
+      - run: pnpm --filter @tting-task-manager/desktop exec playwright install webkit
+      - run: pnpm --filter @tting-task-manager/desktop e2e --shard ${{ matrix.shard }}/2

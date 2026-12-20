@@ -1,4 +1,4 @@
-# tting-os memory TBox v1.0 — b04 §2-1 · 08 §2 stage 2
+# tting-task-manager memory TBox v1.0 — b04 §2-1 · 08 §2 stage 2
 # The kg sync validation gate (validation_issues), the lightweight reasoner and the extraction prompt (SPIRES/CodeKGC) read this file.
 version: "1.0"
 

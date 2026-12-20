@@ -1,18 +1,18 @@
 [package]
-name = "tting-os-assistant"
+name = "tting-task-manager-assistant"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tting-os-base.workspace = true
-tting-os-chat.workspace = true
-tting-os-db.workspace = true
-tting-os-mcp.workspace = true
-tting-os-model.workspace = true
-tting-os-runtime.workspace = true
-tting-os-server-kit.workspace = true
-tting-os-skills.workspace = true
+tting-task-manager-base.workspace = true
+tting-task-manager-chat.workspace = true
+tting-task-manager-db.workspace = true
+tting-task-manager-mcp.workspace = true
+tting-task-manager-model.workspace = true
+tting-task-manager-runtime.workspace = true
+tting-task-manager-server-kit.workspace = true
+tting-task-manager-skills.workspace = true
 base64 = "0.22"
 chrono.workspace = true
 regex.workspace = true
@@ -24,4 +24,4 @@ tracing.workspace = true
 [dev-dependencies]
 async-trait.workspace = true
 tempfile.workspace = true
-tting-os-testkit.workspace = true
+tting-task-manager-testkit.workspace = true

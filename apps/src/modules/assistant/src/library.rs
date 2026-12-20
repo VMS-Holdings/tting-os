@@ -10,8 +10,8 @@ use base64::engine::general_purpose::STANDARD;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult, ids::new_id};
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult, ids::new_id};
 
 pub(crate) const MOODS: [&str; 5] = ["idle", "called", "listen", "think", "speak"];
 const MANIFEST: &str = "manifest.json";

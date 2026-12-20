@@ -7,14 +7,14 @@ use chrono::{Duration, SecondsFormat, Utc};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 use tokio::sync::broadcast::Receiver;
-use tting_os_base::AppResult;
-use tting_os_base::chat_models::Engine;
-use tting_os_base::time::local;
-use tting_os_mcp::{ToolCtx, ToolRegistry};
-use tting_os_model::{JsonModel, ModelCall, ModelOutput};
-use tting_os_server_kit::{Rpc, ServerEvent, as_screen};
-use tting_os_skillhub::{Homes, Outside, hub_with};
-use tting_os_testkit::TestCtx;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::chat_models::Engine;
+use tting_task_manager_base::time::local;
+use tting_task_manager_mcp::{ToolCtx, ToolRegistry};
+use tting_task_manager_model::{JsonModel, ModelCall, ModelOutput};
+use tting_task_manager_server_kit::{Rpc, ServerEvent, as_screen};
+use tting_task_manager_skillhub::{Homes, Outside, hub_with};
+use tting_task_manager_testkit::TestCtx;
 
 /// 가짜 판정 모델. 부른 (system, input, language) 을 남기고, `gate` 가 있으면 풀어 줄 때까지 답하지 않는다.
 #[derive(Default)]
@@ -407,11 +407,11 @@ impl Rig {
                 seen.lock().unwrap().push(p.to_path_buf());
                 Ok(())
             }),
-            cli: home.path().join("app/tting-os"),
+            cli: home.path().join("app/tting-task-manager"),
         };
         hub_with(&t.ctx, out);
         Self {
-            rpc: tting_os_skillhub::rpc(t.ctx.clone()),
+            rpc: tting_task_manager_skillhub::rpc(t.ctx.clone()),
             events: t.ctx.events.subscribe(),
             home,
             t,
@@ -1560,7 +1560,7 @@ mod setup {
             &path,
             &format!("#!/bin/sh\necho \"{name} $*\" >> \"$HOME/calls.log\"\n{body}\n"),
         );
-        tting_os_platform::set_executable(&path).unwrap();
+        tting_task_manager_platform::set_executable(&path).unwrap();
     }
 
     fn agent<'a>(v: &'a Value, id: &str) -> &'a Value {
@@ -1578,7 +1578,7 @@ mod setup {
 
     #[tokio::test]
     async fn puts_the_mcp_and_the_skill_into_each_agent() {
-        if !tting_os_platform::runs_shebang_scripts() {
+        if !tting_task_manager_platform::runs_shebang_scripts() {
             return;
         }
         let home = Home {
@@ -1602,7 +1602,10 @@ mod setup {
         let s = rig.ok("setup", json!({})).await;
         assert_eq!(
             (&s["mcp_name"], &s["skill_name"]),
-            (&json!("tting-os-connect"), &json!("tting-os"))
+            (
+                &json!("tting-task-manager-connect"),
+                &json!("tting-task-manager")
+            )
         );
         assert!(s["mcp_url"].as_str().unwrap().ends_with("/mcp/connect"));
         assert_eq!(
@@ -1624,8 +1627,11 @@ mod setup {
         let calls = std::fs::read_to_string(at.join("calls.log")).unwrap();
         let calls: Vec<&str> = calls.lines().collect();
         assert_eq!(calls.len(), 2, "already on is left alone: {calls:?}");
-        assert!(calls[0].starts_with("codex mcp add tting-os-connect --url http://127.0.0.1:"));
-        assert_eq!(calls[1], "codex mcp remove tting-os-connect");
+        assert!(
+            calls[0]
+                .starts_with("codex mcp add tting-task-manager-connect --url http://127.0.0.1:")
+        );
+        assert_eq!(calls[1], "codex mcp remove tting-task-manager-connect");
 
         let e = rig
             .call("setup_set", set("claude", "mcp", true))
@@ -1636,21 +1642,24 @@ mod setup {
 
         let s = rig.ok("setup_set", set("claude", "skill", true)).await;
         assert_eq!(agent(&s, "claude")["skill"], "installed");
-        let file = at.join(".claude/skills/tting-os/SKILL.md");
+        let file = at.join(".claude/skills/tting-task-manager/SKILL.md");
         assert!(
             std::fs::read_to_string(&file)
                 .unwrap()
                 .contains("get_usage")
         );
-        std::fs::write(&file, "---\nname: tting-os\n---\nold").unwrap();
+        std::fs::write(&file, "---\nname: tting-task-manager\n---\nold").unwrap();
         let s = rig.ok("setup", json!({})).await;
         assert_eq!(agent(&s, "claude")["skill"], "differs");
         let s = rig.ok("setup_set", set("claude", "skill", true)).await;
         assert_eq!(agent(&s, "claude")["skill"], "installed");
         assert_eq!(rig.removed("claude"), 1, "the old copy is kept aside");
         let s = rig.ok("setup_set", set("codex", "skill", true)).await;
-        assert!(at.join(".codex/skills/tting-os/SKILL.md").is_file());
-        assert!(!at.join(".agents/skills/tting-os").exists());
+        assert!(
+            at.join(".codex/skills/tting-task-manager/SKILL.md")
+                .is_file()
+        );
+        assert!(!at.join(".agents/skills/tting-task-manager").exists());
         let on = |id: &str| agent(&s, id)["skill"].clone();
         assert_eq!(
             (on("claude"), on("codex")),
@@ -1675,9 +1684,108 @@ mod setup {
         assert_eq!(from_outside.unwrap_err().code(), "forbidden");
     }
 
+    /// 앱 이름이 바뀌기 전에 넣어 둔 전용 MCP · 스킬은 앱이 켜질 때 새 이름으로 바뀐다. 남이 넣은 것은 그대로다.
+    #[tokio::test]
+    async fn setup_under_the_old_app_name_moves_to_the_new_name() {
+        if !tting_task_manager_platform::runs_shebang_scripts() {
+            return;
+        }
+        let old = tting_task_manager_base::legacy::NAME;
+        let old_mcp = format!("{old}-connect");
+        let home = Home {
+            dir: tempfile::tempdir().unwrap(),
+        }
+        .with_claude()
+        .with_codex();
+        let at = home.path().to_path_buf();
+        let codex = at.join(".codex/config.toml");
+        write(
+            &codex,
+            &format!(
+                "[mcp_servers]\nlinear = {{ url = \"https://mcp.linear.example\" }}\n{old_mcp} = {{ url = \"http://127.0.0.1:7990/mcp/connect\" }}\n"
+            ),
+        );
+        fake_cli(
+            &at,
+            "codex",
+            r#"f="$HOME/.codex/config.toml"
+if [ "$2" = add ]; then echo "$3 = { url = \"$5\" }" >> "$f"; else grep -v "^$3 = " "$f" > "$f.tmp"; mv "$f.tmp" "$f"; fi"#,
+        );
+        skill(&at.join(".claude/skills"), old, WHEN);
+        std::fs::create_dir_all(at.join(".cursor/extensions")).unwrap();
+        let cursor = at.join(".cursor/mcp.json");
+        write(
+            &cursor,
+            &json!({"mcpServers": {"z": {"url": "https://z.example.com"}, &old_mcp: {"url": "http://127.0.0.1:7990/mcp/connect"}}})
+                .to_string(),
+        );
+        write(&at.join("app/tting-task-manager"), "");
+
+        let rig = Rig::new(home).await;
+        tting_task_manager_skillhub::spawn_loops(rig.t.ctx.clone());
+        let skills = at.join(".claude/skills");
+        for _ in 0..100 {
+            let done = !skills.join(old).exists()
+                && !std::fs::read_to_string(&codex).unwrap().contains(&old_mcp)
+                && !std::fs::read_to_string(&cursor).unwrap().contains(&old_mcp);
+            if done {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+
+        assert!(!skills.join(old).exists());
+        assert!(
+            std::fs::read_to_string(skills.join("tting-task-manager/SKILL.md"))
+                .unwrap()
+                .contains("get_usage")
+        );
+        assert_eq!(rig.removed("claude"), 1, "the old copy is kept aside");
+        assert!(skills.join("notes/SKILL.md").is_file());
+
+        let text = std::fs::read_to_string(&codex).unwrap();
+        assert!(
+            text.contains("tting-task-manager-connect = { url = \"http://127.0.0.1:"),
+            "{text}"
+        );
+        assert!(
+            text.contains("linear = ") && !text.contains(&old_mcp),
+            "{text}"
+        );
+        let calls = std::fs::read_to_string(at.join("calls.log")).unwrap();
+        let calls: Vec<&str> = calls.lines().collect();
+        assert_eq!(calls.len(), 2, "{calls:?}");
+        assert!(
+            calls[0]
+                .starts_with("codex mcp add tting-task-manager-connect --url http://127.0.0.1:")
+        );
+        assert_eq!(calls[1], format!("codex mcp remove {old_mcp}"));
+
+        let servers = read(&cursor)["mcpServers"].clone();
+        let names: Vec<&String> = servers.as_object().unwrap().keys().collect();
+        assert_eq!(names, ["z", "tting-task-manager-connect"]);
+        assert!(
+            servers["tting-task-manager-connect"]["url"]
+                .as_str()
+                .unwrap()
+                .ends_with("/mcp/connect")
+        );
+
+        let s = rig.ok("setup", json!({})).await;
+        for id in ["codex", "cursor"] {
+            assert_eq!(agent(&s, id)["mcp"], "installed", "{id}");
+        }
+        assert_eq!(agent(&s, "claude")["skill"], "installed");
+        assert_eq!(
+            agent(&s, "claude")["mcp"],
+            "unavailable",
+            "nothing was registered there"
+        );
+    }
+
     #[tokio::test]
     async fn cursor_gets_its_hook_by_itself_and_keeps_other_hooks() {
-        if !tting_os_platform::runs_shebang_scripts() {
+        if !tting_task_manager_platform::runs_shebang_scripts() {
             return;
         }
         let home = Home {
@@ -1695,17 +1803,17 @@ mod setup {
             &at.join(".cursor/mcp.json"),
             r#"{"mcpServers": {"z": {"url": "https://z.example.com"}, "a": {"command": "a"}}}"#,
         );
-        write(&at.join("app/tting-os"), "");
+        write(&at.join("app/tting-task-manager"), "");
         let before = std::fs::read_to_string(&hooks).unwrap();
         let at_home = |dir: &Path| Outside {
             homes: Homes::at(dir),
             model: Arc::new(FakeModel::default()),
             reveal: Arc::new(|_: &Path| Ok(())),
-            cli: dir.join("app/tting-os"),
+            cli: dir.join("app/tting-task-manager"),
         };
         let without = TestCtx::sqlite("language: ko\n").await;
         hub_with(&without.ctx, at_home(&at));
-        tting_os_skillhub::spawn_loops(without.ctx.clone());
+        tting_task_manager_skillhub::spawn_loops(without.ctx.clone());
         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
         assert_eq!(
             std::fs::read_to_string(&hooks).unwrap(),
@@ -1715,7 +1823,7 @@ mod setup {
 
         std::fs::create_dir_all(at.join(".cursor/extensions")).unwrap();
         let mut rig = Rig::new(home).await;
-        tting_os_skillhub::spawn_loops(rig.t.ctx.clone());
+        tting_task_manager_skillhub::spawn_loops(rig.t.ctx.clone());
         changed(&mut rig.events).await;
         let set = |part: &str, on: bool| json!({"agent": "cursor", "part": part, "on": on});
         let s = rig.ok("setup", json!({})).await;
@@ -1726,7 +1834,7 @@ mod setup {
         let ours = &v["hooks"]["postToolUse"][1];
         assert_eq!(ours["matcher"], "^Read$");
         let command = ours["command"].as_str().unwrap();
-        assert!(command.ends_with("/app/tting-os' usage-hook cursor"));
+        assert!(command.ends_with("/app/tting-task-manager' usage-hook cursor"));
         assert_eq!(v["hooks"]["afterMCPExecution"].as_array().unwrap().len(), 1);
 
         let s = rig.ok("setup_set", set("hook", false)).await;
@@ -1739,7 +1847,7 @@ mod setup {
         rig.ok("setup_set", set("mcp", true)).await;
         let servers = read(&at.join(".cursor/mcp.json"))["mcpServers"].clone();
         let names: Vec<&String> = servers.as_object().unwrap().keys().collect();
-        assert_eq!(names, ["z", "a", "tting-os-connect"]);
+        assert_eq!(names, ["z", "a", "tting-task-manager-connect"]);
         let s = rig.ok("setup_set", set("mcp", false)).await;
         assert_eq!(agent(&s, "cursor")["mcp"], "absent");
 
@@ -1760,12 +1868,12 @@ async fn other_agents_record_and_see_usage_through_the_mcp() {
     rig.overview().await;
     let ctx = rig.t.ctx.clone();
     let mut reg = ToolRegistry::new(
-        tting_os_skillhub::MCP_NAME,
+        tting_task_manager_skillhub::MCP_NAME,
         &["app-sessions/usage-mcp-tools"],
     )
-    .on_call(tting_os_skillhub::on_call(ctx.clone()));
-    tting_os_skillhub::tools(ctx.clone(), &mut reg).unwrap();
-    tting_os_skillhub::record_tool(ctx, &mut reg).unwrap();
+    .on_call(tting_task_manager_skillhub::on_call(ctx.clone()));
+    tting_task_manager_skillhub::tools(ctx.clone(), &mut reg).unwrap();
+    tting_task_manager_skillhub::record_tool(ctx, &mut reg).unwrap();
     let from = |client: &str| ToolCtx {
         headers: [("mcp-session-id".to_string(), format!("{client}.01X"))].into(),
         ..ToolCtx::default()
@@ -1807,7 +1915,10 @@ async fn other_agents_record_and_see_usage_through_the_mcp() {
         .collect();
     assert_eq!(
         seen,
-        [("tting-os-connect", "get_usage"), ("github", "search_code")],
+        [
+            ("tting-task-manager-connect", "get_usage"),
+            ("github", "search_code")
+        ],
         "what the app reads by itself is not recorded twice"
     );
     assert_eq!(page["items"][0]["key"], Value::Null);
@@ -2034,7 +2145,7 @@ esac
 
     #[tokio::test]
     async fn checks_signs_in_and_reconnects_through_the_cli() {
-        if !tting_os_platform::runs_shebang_scripts() {
+        if !tting_task_manager_platform::runs_shebang_scripts() {
             return;
         }
         let home = Home {
@@ -2044,7 +2155,7 @@ esac
         let at = home.path().to_path_buf();
         let bin = at.join(".local/bin/claude");
         write(&bin, FAKE_CLAUDE);
-        tting_os_platform::set_executable(&bin).unwrap();
+        tting_task_manager_platform::set_executable(&bin).unwrap();
         let rig = Rig::new(home).await;
 
         let o = rig.ok("overview", json!({})).await;
@@ -2231,7 +2342,7 @@ esac
 
     #[tokio::test]
     async fn codex_signs_in_with_its_own_command() {
-        if !tting_os_platform::runs_shebang_scripts() {
+        if !tting_task_manager_platform::runs_shebang_scripts() {
             return;
         }
         let home = Home {
@@ -2241,7 +2352,7 @@ esac
         let at = home.path().to_path_buf();
         let bin = at.join(".local/bin/codex");
         write(&bin, FAKE_CODEX);
-        tting_os_platform::set_executable(&bin).unwrap();
+        tting_task_manager_platform::set_executable(&bin).unwrap();
         let rig = Rig::new(home).await;
 
         let o = rig.ok("overview", json!({})).await;

@@ -16,11 +16,11 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, NoticeLevel, Rpc};
-use tting_os_tting::port::{SearchQuery, SkuDetail};
-use tting_os_tting::{TtingMarket, paths};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, NoticeLevel, Rpc};
+use tting_task_manager_tting::port::{SearchQuery, SkuDetail};
+use tting_task_manager_tting::{TtingMarket, paths};
 
 const LIST_TTL: chrono::Duration = chrono::Duration::minutes(10);
 const DETAIL_TTL: chrono::Duration = chrono::Duration::hours(1);
@@ -35,7 +35,7 @@ pub struct Market {
 
 impl Market {
     pub fn tting(&self) -> Arc<dyn TtingMarket> {
-        tting_os_tting::live(&self.ctx)
+        tting_task_manager_tting::live(&self.ctx)
     }
 
     /// 신선하면 캐시, 아니면 받아서 캐시. tting 에 닿지 못하면 지난 결과에 `offline` 을 붙인다.
@@ -189,14 +189,14 @@ async fn home(m: &Market) -> AppResult<Value> {
         "sections": body["sections"],
         "categories": body["categories"],
         "offline": offline,
-        "signed_in": tting_os_tting::signed_in(&m.ctx).await,
+        "signed_in": tting_task_manager_tting::signed_in(&m.ctx).await,
     }))
 }
 
 async fn search(m: &Market, q: SearchQuery) -> AppResult<Value> {
     let key = format!(
         "search:{}",
-        tting_os_base::hash::sha256_hex(serde_json::to_string(&q)?)
+        tting_task_manager_base::hash::sha256_hex(serde_json::to_string(&q)?)
     );
     let t = m.tting();
     let lang = m.ctx.lang();
@@ -220,14 +220,14 @@ async fn detail(m: &Market, sku_id: &str) -> AppResult<Value> {
         "run_kind": run_kind(&d),
         "web_url": paths::web_listing(&d.sku_id),
         "offline": offline,
-        "signed_in": tting_os_tting::signed_in(&m.ctx).await,
+        "signed_in": tting_task_manager_tting::signed_in(&m.ctx).await,
         "cloud_runs": m.ctx.config().tting.cloud_runs,
     }))
 }
 
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     let m = Market { ctx };
-    tting_os_runtime::every("market.runs", POLL_EVERY, move || {
+    tting_task_manager_runtime::every("market.runs", POLL_EVERY, move || {
         let m = m.clone();
         async move { runs::poll_once(&m).await.map(|_| ()) }
     });

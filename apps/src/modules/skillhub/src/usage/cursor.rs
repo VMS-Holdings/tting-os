@@ -1,10 +1,10 @@
-//! Cursor 는 MCP 호출을 온전히 남기는 기록 파일이 없다. 공식 hook 이 부르는 `tting-os usage-hook cursor` 가
+//! Cursor 는 MCP 호출을 온전히 남기는 기록 파일이 없다. 공식 hook 이 부르는 `tting-task-manager usage-hook cursor` 가
 //! `~/.tting/usage/cursor-<달>.jsonl` 에 한 줄씩 적고, 여기서 그 파일을 읽는다. <https://cursor.com/docs/hooks>
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_base::ids::new_id;
+use tting_task_manager_base::ids::new_id;
 
 use super::agy::{ARG_DEPTH, skills_read};
 use super::{Delta, Kind, LogFile, LogParser};

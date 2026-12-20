@@ -7,11 +7,11 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
-use tting_os_base::hash::sha256_hex;
-use tting_os_base::{AppError, AppResult};
-use tting_os_chat::testing::{ClaudeWatch, Holder, providers_view};
-use tting_os_chat::{Accounts, Home, Out, Runner, UsageCache, UsagePoller};
-use tting_os_secrets::{MemoryStore, SecretKey, SecretStore};
+use tting_task_manager_base::hash::sha256_hex;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_chat::testing::{ClaudeWatch, Holder, providers_view};
+use tting_task_manager_chat::{Accounts, Home, Out, Runner, UsageCache, UsagePoller};
+use tting_task_manager_secrets::{MemoryStore, SecretKey, SecretStore};
 
 const CLAUDE: &str = "Claude Code-credentials";
 

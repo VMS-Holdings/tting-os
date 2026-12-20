@@ -2,11 +2,13 @@
 
 use proptest::prelude::*;
 use serde_json::json;
-use tting_os_chat::NewSession;
-use tting_os_chat::store::{RoomFilter, add_message, create, get, link_task, list, messages};
-use tting_os_db::rusqlite::{Connection, params};
-use tting_os_db::{DbFile, Store, exec};
-use tting_os_testkit::TestCtx;
+use tting_task_manager_chat::NewSession;
+use tting_task_manager_chat::store::{
+    RoomFilter, add_message, create, get, link_task, list, messages,
+};
+use tting_task_manager_db::rusqlite::{Connection, params};
+use tting_task_manager_db::{DbFile, Store, exec};
+use tting_task_manager_testkit::TestCtx;
 
 async fn db() -> (TestCtx, Store) {
     let t = TestCtx::sqlite("{}").await;
@@ -139,7 +141,7 @@ async fn a_free_chat_that_made_a_task_stays_in_free_chats_with_its_messages() {
     // 할 일 방 동작은 그대로: 그 할 일의 방이기도 하다
     assert_eq!(ids(&db, "task").await, std::slice::from_ref(&s.id));
     assert_eq!(
-        tting_os_chat::store::task_chat(&db, "T2")
+        tting_task_manager_chat::store::task_chat(&db, "T2")
             .await
             .unwrap()
             .map(|x| x.id),
@@ -359,7 +361,7 @@ proptest! {
                     Step::Delete(i) if !model.is_empty() => {
                         let n = model.len();
                         let m = &mut model[i % n];
-                        tting_os_chat::store::soft_delete(&db, &m.0).await.unwrap();
+                        tting_task_manager_chat::store::soft_delete(&db, &m.0).await.unwrap();
                         m.4 = true;
                     }
                     Step::Say(i, text) if !model.is_empty() => {

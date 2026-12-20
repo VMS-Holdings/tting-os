@@ -1,5 +1,5 @@
 // 날짜 × 시간 표와, 고른 때의 사용 기록. 「사용 기록」 탭과 스킬 · MCP 상세가 같이 쓴다.
-import { Badge, ErrorLine, Section, SkeletonList, Tooltip, cn } from '@tting-os/ui'
+import { Badge, ErrorLine, Section, SkeletonList, Tooltip, cn } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { HubEvent, HubEventFilter, HubUsageDay } from '../../api-types'
 import { getLang, useT } from '../../i18n'

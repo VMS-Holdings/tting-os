@@ -1,5 +1,5 @@
 // 보기 자리에서 같은 자리를 노리는 보기 고르기 (04 §5-2)
-import { Button, Menu, MenuContent, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger } from '@tting-os/ui'
+import { Button, Menu, MenuContent, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger } from '@tting-task-manager/ui'
 import { ChevronDown } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'

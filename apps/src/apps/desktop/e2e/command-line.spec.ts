@@ -18,7 +18,7 @@ const openTerminal = async (page: Page) => {
   await expect(rows(page)).toContainText('acme ~ %')
 }
 
-test('Run starts a tting-os command and its lines, time and exit code pile up in the console log', async ({ page }) => {
+test('Run starts a tting-task-manager command and its lines, time and exit code pile up in the console log', async ({ page }) => {
   await open(page)
   await expect(tab(page, 'Console log')).toHaveAttribute('aria-selected', 'true')
   await expect(log(page)).toContainText('Output appears here')
@@ -27,16 +27,16 @@ test('Run starts a tting-os command and its lines, time and exit code pile up in
   await expect(entry(page, 0).locator('[data-stream-status]')).toHaveText('Finished · exit code 0')
   await page.getByTestId('run-doctor').click()
   await expect(entry(page, 1).locator('[data-stream-status]')).toHaveText('Finished · exit code 1')
-  await expect(entry(page, 1)).toContainText('tting-os doctor')
+  await expect(entry(page, 1)).toContainText('tting-task-manager doctor')
   await expect(entry(page, 1)).toContainText(/\d\d:\d\d/)
-  await expect(entry(page, 0)).toContainText('tting-os health')
+  await expect(entry(page, 0)).toContainText('tting-task-manager health')
   await page.getByTestId('cli-clear').click()
   await expect(log(page).locator('[data-stream-entry]')).toHaveCount(0)
 })
 
 test('a running command can be stopped, and keeps running while another screen is open', async ({ page }) => {
   await open(page)
-  await line(page).fill('tting-os mcp')
+  await line(page).fill('tting-task-manager mcp')
   await line(page).press('Enter')
   await expect(page.getByTestId('cli-stop')).toBeVisible()
   await expect(page.getByTestId('run-sync')).toBeDisabled()
@@ -62,7 +62,7 @@ test('a command with a blank goes to the input with the blank selected and is no
   await expect(log(page).locator('[data-stream-entry]')).toHaveCount(0)
   await page.keyboard.type('m1')
   await page.keyboard.press('Enter')
-  await expect(entry(page, 0)).toContainText(`tting-os work handoff '{"target":"T1001","model":"m1"}'`)
+  await expect(entry(page, 0)).toContainText(`tting-task-manager work handoff '{"target":"T1001","model":"m1"}'`)
 })
 
 test('a command that cannot be undone asks first', async ({ page }) => {
@@ -89,13 +89,13 @@ test('the secret stays masked, is used once and never shows in the log', async (
   await expect(entry(page, 0).locator('[data-stream-status]')).toHaveText('Finished · exit code 0')
   await expect(entry(page, 0)).not.toContainText('stdin received')
   await expect(secret).toHaveValue('hunter22')
-  await line(page).fill('tting-os paths')
+  await line(page).fill('tting-task-manager paths')
   await page.getByTestId('cli-run').click()
   await expect(entry(page, 1)).toContainText('stdin received 8 chars')
   await expect(secret).toHaveValue('')
   await expect(page.locator('body')).not.toContainText('hunter22')
   await expect(entry(page, 1).locator('[data-stream-status]')).toHaveText('Finished · exit code 0')
-  await line(page).fill("tting-os call 'x")
+  await line(page).fill("tting-task-manager call 'x")
   await line(page).press('Enter')
   await expect(page.getByText('A quote is not closed.')).toBeVisible()
 })
@@ -115,11 +115,11 @@ test('a command of another program opens the terminal and runs there', async ({ 
   await open(page)
   await page.getByTestId('run-connect_http').click()
   await expect(tab(page, 'Terminal')).toHaveAttribute('aria-selected', 'true')
-  await expect(rows(page)).toContainText('Added MCP server tting-os-connect')
+  await expect(rows(page)).toContainText('Added MCP server tting-task-manager-connect')
   await page.getByTestId('run-status').click()
   await expect(tab(page, 'Console log')).toHaveAttribute('aria-selected', 'true')
   await page.getByTestId('run-connect_stdio').click()
-  await expect(rows(page)).toContainText('-- tting-os mcp')
+  await expect(rows(page)).toContainText('-- tting-task-manager mcp')
   // 다른 프로그램이 앞에 있으면 그 안에 치지 않는다
   await page.keyboard.type('cat')
   await page.keyboard.press('Enter')
@@ -312,7 +312,7 @@ test('the panel never covers the list, and its height can be dragged or folded',
   await expect(page.getByTestId('terminal').locator('textarea')).not.toBeFocused()
   await page.getByTestId('run-backup').click()
   await expect.poll(height).toBe(h0 + 100)
-  await expect(entry(page, 0)).toContainText('tting-os backup')
+  await expect(entry(page, 0)).toContainText('tting-task-manager backup')
   // 접어 둔 것은 다시 열어도 접혀 있고, 명령을 돌리면 펴진다
   await page.getByTestId('dock-toggle').click()
   await expect.poll(height).toBe(40)

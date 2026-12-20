@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Button, Input, Textarea, toast } from '@tting-os/ui'
+import { Button, Input, Textarea, toast } from '@tting-task-manager/ui'
 import { shell } from '../../api'
 import { useT } from '../../i18n'
 import { act } from '../../shell/data'

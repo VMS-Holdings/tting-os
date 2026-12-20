@@ -7,12 +7,12 @@ use chrono::{DateTime, Duration, Utc};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_base::AppResult;
-use tting_os_base::text::clip;
-use tting_os_db::rusqlite::Row;
-use tting_os_db::{Json, Ms, Store, db_err};
-use tting_os_index::Indexes;
-use tting_os_search::trgm::{similarity as trigram_similarity, word_similarity};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::text::clip;
+use tting_task_manager_db::rusqlite::Row;
+use tting_task_manager_db::{Json, Ms, Store, db_err};
+use tting_task_manager_index::Indexes;
+use tting_task_manager_search::trgm::{similarity as trigram_similarity, word_similarity};
 
 use crate::embed::cosine;
 use crate::ontology::TBox;
@@ -376,7 +376,7 @@ struct ItemRow {
     done_at: Option<DateTime<Utc>>,
 }
 
-fn item_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<ItemRow> {
+fn item_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<ItemRow> {
     Ok(ItemRow {
         id: r.get(0)?,
         title: r.get(1)?,

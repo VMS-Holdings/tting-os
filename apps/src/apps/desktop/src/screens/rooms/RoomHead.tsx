@@ -1,5 +1,5 @@
 // 대화방 머리 동작: 터미널에서 이어 가기 (복사) · 끝냄 표시 · 지우기
-import { AlertDialog, IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@tting-os/ui'
+import { AlertDialog, IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@tting-task-manager/ui'
 import { MoreHorizontal, SquareTerminal } from 'lucide-react'
 import * as React from 'react'
 import type { Session } from '../../api-types'

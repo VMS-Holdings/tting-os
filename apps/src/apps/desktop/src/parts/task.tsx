@@ -18,7 +18,7 @@ import {
   MenuTrigger,
   Dot,
   cn,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { MoreHorizontal } from 'lucide-react'
 import * as React from 'react'
 import { type Item, type LiveKind, type Priority, TASK_STATUSES, type TaskStatus } from '../api-types'

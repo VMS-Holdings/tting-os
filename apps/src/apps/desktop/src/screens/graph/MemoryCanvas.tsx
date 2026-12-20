@@ -1,5 +1,5 @@
 // 그래프 캔버스: 군집 배치 · 곡선 에고넷 · 이동/확대 · 가리키기/고르기 (색은 Graph 팔레트 토큰)
-import { GRAPH_EDGE_TOKENS, GRAPH_TOKENS, type GraphEdgeKind, graphKindOf, readTokenColors } from '@tting-os/ui'
+import { GRAPH_EDGE_TOKENS, GRAPH_TOKENS, type GraphEdgeKind, graphKindOf, readTokenColors } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { GraphEdge } from '../../api-types'
 import { curveControl, fitView, type Layout } from './layout'

@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 #[cfg(windows)]
-use tting_os_base::AppError;
-use tting_os_base::AppResult;
+use tting_task_manager_base::AppError;
+use tting_task_manager_base::AppResult;
 
 /// 자식 프로세스를 띄우기 전에 부른다.
 /// Unix 는 새 프로세스 그룹(트리째 끝낼 수 있게), Windows 는 콘솔 창을 띄우지 않는다.
@@ -19,6 +19,27 @@ pub fn prepare_command(cmd: &mut std::process::Command) {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+}
+
+/// 이 프로세스 대신 `program` 을 돌린다 (Unix 는 exec, Windows 는 기다렸다 같은 종료 코드로 끝낸다). 돌아오면 띄우지 못한 것이다.
+pub fn run_in_place(
+    program: &std::path::Path,
+    args: impl IntoIterator<Item = std::ffi::OsString>,
+) -> std::io::Error {
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(args);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.exec()
+    }
+    #[cfg(windows)]
+    {
+        match cmd.status() {
+            Ok(status) => std::process::exit(status.code().unwrap_or(1)),
+            Err(e) => e,
+        }
     }
 }
 

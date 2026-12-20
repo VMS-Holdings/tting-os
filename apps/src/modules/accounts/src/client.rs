@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::json;
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::Config;
-use tting_os_secrets::{SecretStore, SecretString};
-use tting_os_server_kit::{AgentClient, INTERNAL_PATH};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::Config;
+use tting_task_manager_secrets::{SecretStore, SecretString};
+use tting_task_manager_server_kit::{AgentClient, INTERNAL_PATH};
 
 use crate::oauth::check_resource;
 use crate::store::{self, Owner};
@@ -156,7 +156,7 @@ impl Tokens for AppServerTokens {
 
 #[cfg(test)]
 mod tests {
-    use tting_os_secrets::{MemoryStore, SecretKey, SecretString};
+    use tting_task_manager_secrets::{MemoryStore, SecretKey, SecretString};
 
     use super::*;
 

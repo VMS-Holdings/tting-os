@@ -3,7 +3,7 @@ import * as React from 'react'
 import { cn } from '../lib/cn'
 import { Dot, type Tone } from './basics'
 
-const DRAG_MIME = 'application/x-tting-os-ref'
+const DRAG_MIME = 'application/x-tting-task-manager-ref'
 
 /** 칸 머리 + 카드당 높이로 정한 보드 높이 범위. 빈 보드가 화면을 다 차지하지 않고, 넘치면 칸 안에서 스크롤한다. */
 const BOARD_MIN_H = 160

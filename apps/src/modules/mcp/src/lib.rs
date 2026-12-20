@@ -18,8 +18,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_skills::Skills;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_skills::Skills;
 
 pub use client::{McpClient, ToolCaller};
 pub use http::mcp_router;
@@ -72,7 +72,7 @@ pub(crate) fn new_session(msg: &Value) -> Option<String> {
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .take(CLIENT_CHARS)
         .collect();
-    (!slug.is_empty()).then(|| format!("{slug}.{}", tting_os_base::ids::new_id()))
+    (!slug.is_empty()).then(|| format!("{slug}.{}", tting_task_manager_base::ids::new_id()))
 }
 
 impl ToolCtx {
@@ -178,7 +178,7 @@ impl ToolRegistry {
     pub fn new(server_name: &str, skill_ids: &[&str]) -> Self {
         Self {
             server_name: server_name.into(),
-            server_version: tting_os_base::VERSION.into(),
+            server_version: tting_task_manager_base::VERSION.into(),
             skill_ids: skill_ids.iter().map(|s| s.to_string()).collect(),
             read_only: false,
             tools: Vec::new(),
@@ -310,7 +310,7 @@ impl ToolRegistry {
         self.tools.iter().find(|t| t.name == name)
     }
 
-    /// 도구를 직접 부른다 (CLI `tting-os api` · 시험용).
+    /// 도구를 직접 부른다 (CLI `tting-task-manager api` · 시험용).
     pub async fn call(&self, name: &str, args: Value, ctx: ToolCtx) -> AppResult<ToolOutput> {
         let tool = self
             .find(name)

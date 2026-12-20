@@ -24,7 +24,7 @@ import {
   SkeletonList,
   Switch,
   toast,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { ArrowLeft, LogOut, PackageOpen, Search, SlidersHorizontal, Store } from 'lucide-react'
 import * as React from 'react'
 import { HEAD_LABEL_BUSY, Screen } from '../../parts/screen'

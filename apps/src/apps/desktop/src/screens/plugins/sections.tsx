@@ -1,5 +1,5 @@
 // 사이드바 「플러그인」 안의 두 화면(플러그인 · Marketplace)을 오가는 전환
-import { Segmented } from '@tting-os/ui'
+import { Segmented } from '@tting-task-manager/ui'
 import { useT } from '../../i18n'
 import { go } from '../../shell/nav'
 

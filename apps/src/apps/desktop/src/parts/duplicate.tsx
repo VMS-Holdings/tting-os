@@ -1,5 +1,5 @@
 // 비슷한 할 일 경고: 제목을 멈추면 중복 검사 → 막지 않는 배너. 모호 구간이면 판정 모델 토너먼트(knowledge.judge_duplicate)를 따로 불러 배너를 고친다.
-import { Banner, Button } from '@tting-os/ui'
+import { Banner, Button } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { call, withTimeout } from '../api'
 import type { DuplicateCheck, DuplicateVerdict, JudgedDuplicate } from '../api-types'

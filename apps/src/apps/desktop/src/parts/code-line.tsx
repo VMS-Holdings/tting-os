@@ -1,5 +1,5 @@
 // 복사할 수 있는 명령 · 주소 한 줄과 그 단추.
-import { IconButton } from '@tting-os/ui'
+import { IconButton } from '@tting-task-manager/ui'
 import { Copy } from 'lucide-react'
 import { t } from '../i18n'
 import { copyText } from '../shell/clipboard'

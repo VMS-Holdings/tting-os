@@ -6,9 +6,9 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
-use tting_os_chat::{engine, rpc};
-use tting_os_db::{exec, scalar};
-use tting_os_testkit::{TestCtx, repo_root};
+use tting_task_manager_chat::{engine, rpc};
+use tting_task_manager_db::{exec, scalar};
+use tting_task_manager_testkit::{TestCtx, repo_root};
 
 /// 1×1 PNG
 const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -109,7 +109,7 @@ async fn pieces_join_into_one_file_and_deleting_removes_the_copy() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn pictures_go_as_they_are_and_the_rest_as_paths() {
-    if !tting_os_platform::runs_shebang_scripts() {
+    if !tting_task_manager_platform::runs_shebang_scripts() {
         return;
     }
     let tmp = tempfile::tempdir().unwrap();
@@ -121,7 +121,7 @@ async fn pictures_go_as_they_are_and_the_rest_as_paths() {
     let fake = repo_root().join("src/modules/chat/tests/fixtures/fake_claude.py");
     // SAFETY: 이 파일에서 환경 변수를 읽는 시험은 하나다
     unsafe {
-        std::env::set_var("TTING_OS_CLAUDE_BIN", fake);
+        std::env::set_var("TTING_TASK_MANAGER_CLAUDE_BIN", fake);
         std::env::set_var("FAKE_FIXTURE", &fixture);
         std::env::set_var("FAKE_STDIN_LOG", &stdin);
     }

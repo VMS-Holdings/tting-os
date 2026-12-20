@@ -5,10 +5,10 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::{Connection, OpenFlags, params};
-use tting_os_db::{Ms, all, db_err, exec, first, scalar};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::{Connection, OpenFlags, params};
+use tting_task_manager_db::{Ms, all, db_err, exec, first, scalar};
+use tting_task_manager_runtime::Ctx;
 
 const SOURCE: &str = "plugin:folders";
 const PLUGIN_ID: &str = "folders";
@@ -154,7 +154,7 @@ fn insert_folder(
     r: &FolderRow,
     parent: Option<&str>,
     name: &str,
-) -> Result<usize, tting_os_db::rusqlite::Error> {
+) -> Result<usize, tting_task_manager_db::rusqlite::Error> {
     c.execute(
         "INSERT INTO window_folders (id, workspace, project, parent_id, kind, name, emoji, archived_at, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
@@ -212,8 +212,9 @@ fn copy_in(c: &Connection, d: &Data) -> AppResult<usize> {
                     done = true;
                     break;
                 }
-                Err(tting_os_db::rusqlite::Error::SqliteFailure(f, _))
-                    if f.code == tting_os_db::rusqlite::ErrorCode::ConstraintViolation => {}
+                Err(tting_task_manager_db::rusqlite::Error::SqliteFailure(f, _))
+                    if f.code
+                        == tting_task_manager_db::rusqlite::ErrorCode::ConstraintViolation => {}
                 Err(e) => return Err(db_err(e)),
             }
         }

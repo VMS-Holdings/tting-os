@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use rusqlite::{Connection, ErrorCode, OpenFlags, Transaction, TransactionBehavior};
 use tokio::sync::watch;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use super::{Alert, DbFile, STORAGE_FULL_KEY, STORAGE_READ_ONLY_KEY, migrate, ops};
 use crate::db_err;

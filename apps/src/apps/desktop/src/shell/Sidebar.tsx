@@ -1,5 +1,5 @@
 // side navigation: 창 전체 높이. 맨 위 창 단추 자리(macOS) → 오늘 → Explorer 묶음 → Extensions 묶음 → workspace · 도움말 · 설정 → 맨 아래 AI 비서 · 내 프로필.
-import { cn, ErrorLine, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, SidebarItem, SidebarSection } from '@tting-os/ui'
+import { cn, ErrorLine, Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, SidebarItem, SidebarSection } from '@tting-task-manager/ui'
 import { ChevronsUpDown, CircleHelp, ListChecks, Mail, MessageSquare, NotebookPen, Plus, Puzzle, Settings, Sun, Users, Waypoints, Zap } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'

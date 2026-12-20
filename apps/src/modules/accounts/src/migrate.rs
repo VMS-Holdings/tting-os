@@ -4,9 +4,9 @@
 use std::collections::BTreeMap;
 
 use serde_yaml::{Mapping, Value as Yaml};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{AccountConfig, Config, EditOp, Paths};
-use tting_os_secrets::{SecretStore, SecretString};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{AccountConfig, Config, EditOp, Paths};
+use tting_task_manager_secrets::{SecretStore, SecretString};
 
 use crate::flow::granted;
 use crate::names;
@@ -25,7 +25,7 @@ pub async fn run(
 ) -> AppResult<Vec<String>> {
     let mut moved = Vec::new();
     loop {
-        let cfg = tting_os_config::load(paths)?;
+        let cfg = tting_task_manager_config::load(paths)?;
         clean_up(&cfg, secrets).await?;
         let Some((key, members)) = next_group(&cfg) else {
             return Ok(moved);
@@ -166,7 +166,7 @@ async fn move_group(
             Yaml::Mapping(entry(a, key, can && on)?),
         ));
     }
-    tting_os_config::edit_config_file(paths, None, &ops)?;
+    tting_task_manager_config::edit_config_file(paths, None, &ops)?;
     tracing::info!(
         connection = key,
         accounts = members.len(),

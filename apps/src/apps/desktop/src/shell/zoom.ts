@@ -6,7 +6,7 @@
 export const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const
 export const ZOOM_MIN = 0.5
 export const ZOOM_MAX = 2
-export const ZOOM_KEY = 'tting-os.zoom'
+export const ZOOM_KEY = 'tting-task-manager.zoom'
 const EPS = 1e-6
 
 export type ZoomAction = 'in' | 'out' | 'reset'

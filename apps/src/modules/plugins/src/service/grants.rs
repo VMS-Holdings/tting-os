@@ -18,7 +18,7 @@ fn forbidden(id: &str, why: &str) -> AppError {
 
 impl PluginService {
     /// app-server 가 RPC 를 다 만든 뒤 넘긴다. 플러그인 RPC 도 그 안에 있어 약한 참조로 든다.
-    pub fn bind_app_rpc(&self, rpc: &Arc<tting_os_server_kit::Rpc>) {
+    pub fn bind_app_rpc(&self, rpc: &Arc<tting_task_manager_server_kit::Rpc>) {
         let _ = self.app_rpc.set(Arc::downgrade(rpc));
     }
 

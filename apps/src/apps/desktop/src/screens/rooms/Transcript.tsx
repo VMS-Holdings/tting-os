@@ -1,5 +1,5 @@
 // 대화 기록 그리기: 말 · 도구 단계(서브에이전트 트리) · 승인 카드
-import { ApprovalCard, Badge, ChatMessage, CommandOutput, DiffView, ErrorLine, Markdown, Spinner, StepRow, type Tone } from '@tting-os/ui'
+import { ApprovalCard, Badge, ChatMessage, CommandOutput, DiffView, ErrorLine, Markdown, Spinner, StepRow, type Tone } from '@tting-task-manager/ui'
 import { Bot, FileCode, Search, Terminal, Wrench } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'

@@ -1,5 +1,5 @@
 // 예약 프롬프트 작업: 할 일 · Run 없이 지시를 정해진 때에 모델로 돌리고 결과만 남긴다.
-import { AlertDialog, Badge, Button, Dialog, DialogContent, Dot, EmptyState, ErrorLine, Field, IconButton, Input, Markdown, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, ModelPicker, Segmented, Select, SkeletonList, Switch, Textarea, toast, type Tone } from '@tting-os/ui'
+import { AlertDialog, Badge, Button, Dialog, DialogContent, Dot, EmptyState, ErrorLine, Field, IconButton, Input, Markdown, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, ModelPicker, Segmented, Select, SkeletonList, Switch, Textarea, toast, type Tone } from '@tting-task-manager/ui'
 import { Clock, MoreHorizontal, Plus } from 'lucide-react'
 import * as React from 'react'
 import type { BatchJob, BatchJobRun, Effort, JobRunState } from '../../api-types'

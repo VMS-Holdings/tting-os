@@ -1,5 +1,5 @@
 //! 앱 자동 업데이트. 릴리스의 `latest.json` 을 보고 새 버전을 받아 설치해 두고, 다시 시작은 사용자가 고른다.
-//! 받는 중 · 다시 시작하면 적용 · 받지 못함은 `tting-os://update` 로 창에 알린다 (heading 의 업데이트 표시).
+//! 받는 중 · 다시 시작하면 적용 · 받지 못함은 `tting-task-manager://update` 로 창에 알린다 (heading 의 업데이트 표시).
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -12,7 +12,7 @@ use tokio::sync::Notify;
 
 use crate::Shell;
 
-const EVENT: &str = "tting-os://update";
+const EVENT: &str = "tting-task-manager://update";
 const FIRST_CHECK: Duration = Duration::from_secs(5);
 const INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 const RETRY: Duration = Duration::from_secs(10 * 60);
@@ -40,7 +40,7 @@ impl Default for Status {
     fn default() -> Self {
         Self {
             phase: Phase::Idle,
-            current: tting_os_base::VERSION,
+            current: tting_task_manager_base::VERSION,
             version: None,
             percent: None,
             error: None,
@@ -219,7 +219,7 @@ fn ready(app: &AppHandle, ver: &str) {
     crate::refresh_tray(app);
     let lang = app.state::<crate::rpc::Api>().lang();
     let shell = app.state::<Shell>();
-    let mut vars = tting_os_i18n::Vars::new();
+    let mut vars = tting_task_manager_i18n::Vars::new();
     vars.insert("version".into(), ver.into());
     let _ = app
         .notification()
@@ -274,7 +274,7 @@ mod tests {
             s,
             json!({
                 "phase": "failed",
-                "current": tting_os_base::VERSION,
+                "current": tting_task_manager_base::VERSION,
                 "version": "0.1.51",
                 "percent": null,
                 "error": "connection reset"

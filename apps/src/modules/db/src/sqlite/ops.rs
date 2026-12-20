@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use crate::db_err;
 
@@ -16,7 +16,7 @@ pub(crate) fn quick_check(conn: &Connection) -> rusqlite::Result<bool> {
 }
 
 pub fn day_dir(backup_root: &Path) -> PathBuf {
-    backup_root.join(tting_os_base::time::today_kst().to_string())
+    backup_root.join(tting_task_manager_base::time::today_kst().to_string())
 }
 
 /// 일관된 스냅샷을 임시 이름에 만든 뒤 바꿔 단다 (반쯤 쓴 백업이 남지 않게).
@@ -48,7 +48,7 @@ pub(crate) fn prune(backup_root: &Path, keep: usize) -> AppResult<()> {
             p.is_dir()
                 && p.file_name()
                     .and_then(|n| n.to_str())
-                    .is_some_and(|n| tting_os_base::time::parse_day(n).is_ok())
+                    .is_some_and(|n| tting_task_manager_base::time::parse_day(n).is_ok())
         })
         .collect();
     days.sort();

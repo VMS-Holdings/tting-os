@@ -1,10 +1,10 @@
 //! 모아 둔 메시지 · 메일 가운데 나에게 온 것: 나를 부른 메시지와 사람이 보낸 메일. memory 쪽이 읽어 할 일 쪽에 준다.
 
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::text::clip_line;
-use tting_os_db::Store;
-use tting_os_store::items::{self, Item};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::text::clip_line;
+use tting_task_manager_db::Store;
+use tting_task_manager_store::items::{self, Item};
 
 use super::{Comment, Known, Work, called_since, is_open};
 

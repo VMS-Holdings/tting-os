@@ -5,11 +5,11 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value, json};
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::Session;
-use tting_os_store::items::{self, Item, NewItem};
-use tting_os_store::ops;
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::Session;
+use tting_task_manager_store::items::{self, Item, NewItem};
+use tting_task_manager_store::ops;
 
 use crate::Collector;
 use crate::common::{parse_time, record_link_refs, save, target_activity};

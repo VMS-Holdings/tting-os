@@ -328,9 +328,9 @@ const setupOf = (agent: AgentProvider, o: Partial<HubSetupAgent> = {}): HubSetup
   return { agent, installed: p.installed, usage: p.usage, needs_hook: agent === 'cursor', mcp: 'absent', skill: p.installed ? 'absent' : 'unavailable', ...o }
 }
 const SETUP: HubSetup = {
-  mcp_name: 'tting-os-connect',
+  mcp_name: 'tting-task-manager-connect',
   mcp_url: 'http://127.0.0.1:7990/mcp/connect',
-  skill_name: 'tting-os',
+  skill_name: 'tting-task-manager',
   agents: [setupOf('claude'), setupOf('agy', { mcp: 'installed', skill: 'differs' }), setupOf('codex'), setupOf('grok'), setupOf('gemini', { mcp: 'unavailable' }), setupOf('cursor')],
 }
 

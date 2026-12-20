@@ -1,5 +1,5 @@
 // 할 일 · 대화에 붙이는 파일: 보내기 전의 첨부(고르기 · 끌어 놓기 · 붙여넣기) · 서버로 보내기 · 보낸 파일 보기와 지우기.
-import { AlertDialog, Button, FileChip, type FileKind, IconButton, type IncomingFiles, Popover, PopoverContent, PopoverTrigger, toast } from '@tting-os/ui'
+import { AlertDialog, Button, FileChip, type FileKind, IconButton, type IncomingFiles, Popover, PopoverContent, PopoverTrigger, toast } from '@tting-task-manager/ui'
 import { Paperclip, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import { call, errorText, openFile } from '../api'

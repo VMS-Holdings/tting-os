@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use tokio::process::Command;
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, Paths, ProjectConfig, split_project_ref};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{Config, Paths, ProjectConfig, split_project_ref};
 
 /// Windows 경로 길이 때문에 worktree 폴더는 Run id 끝 8자를 쓴다.
 pub(crate) fn short_id(run_id: &str) -> String {
@@ -14,8 +14,8 @@ pub(crate) fn short_id(run_id: &str) -> String {
 }
 
 pub(crate) async fn git(dir: &Path, args: &[&str]) -> AppResult<(bool, String)> {
-    let mut cmd = Command::new(tting_os_platform::resolve_bin("git"));
-    tting_os_platform::prepare_tokio_command(&mut cmd);
+    let mut cmd = Command::new(tting_task_manager_platform::resolve_bin("git"));
+    tting_task_manager_platform::prepare_tokio_command(&mut cmd);
     let out = cmd
         .arg("-C")
         .arg(dir)
@@ -23,7 +23,7 @@ pub(crate) async fn git(dir: &Path, args: &[&str]) -> AppResult<(bool, String)> 
         .env("GIT_TERMINAL_PROMPT", "0")
         .env(
             "PATH",
-            tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
+            tting_task_manager_platform::user_path(std::env::var_os("PATH").as_deref()),
         )
         .output()
         .await
@@ -156,7 +156,7 @@ pub(crate) async fn ensure_worktree(
     if !ok {
         return Err(AppError::conflict(format!(
             "could not create worktree: {}",
-            tting_os_scrub::scrubbed_line(&out, 300)
+            tting_task_manager_scrub::scrubbed_line(&out, 300)
         )));
     }
     Ok(path)
@@ -182,7 +182,7 @@ pub(crate) async fn remove_worktree(paths: &Paths, project: &str, run_id: &str) 
 }
 
 /// 끝난 뒤 치운 worktree 를 그 Run 이 다시 말할 때 같은 브랜치로 되살린다.
-pub(crate) async fn restore_worktree(ctx: &tting_os_runtime::Ctx, run: &crate::Run) {
+pub(crate) async fn restore_worktree(ctx: &tting_task_manager_runtime::Ctx, run: &crate::Run) {
     let (Some(project), Some(branch), Some(path)) = (&run.project, &run.branch, &run.worktree)
     else {
         return;
@@ -196,7 +196,10 @@ pub(crate) async fn restore_worktree(ctx: &tting_os_runtime::Ctx, run: &crate::R
 }
 
 /// 끝난 Run 의 worktree 에 커밋하지 않은 것이 없으면 뒤에서 지운다 (브랜치는 남는다). 있으면 그대로 둔다.
-pub(crate) fn cleanup_if_clean(ctx: &std::sync::Arc<tting_os_runtime::Ctx>, run: &crate::Run) {
+pub(crate) fn cleanup_if_clean(
+    ctx: &std::sync::Arc<tting_task_manager_runtime::Ctx>,
+    run: &crate::Run,
+) {
     let (Some(project), Some(path)) = (run.project.clone(), run.worktree.clone()) else {
         return;
     };
@@ -211,7 +214,7 @@ pub(crate) fn cleanup_if_clean(ctx: &std::sync::Arc<tting_os_runtime::Ctx>, run:
 }
 
 /// 결과가 나간 Run 의 worktree 를 뒤에서 지운다. 실패는 기록만 한다.
-pub(crate) fn cleanup(ctx: &std::sync::Arc<tting_os_runtime::Ctx>, run: &crate::Run) {
+pub(crate) fn cleanup(ctx: &std::sync::Arc<tting_task_manager_runtime::Ctx>, run: &crate::Run) {
     let (Some(project), Some(_)) = (run.project.clone(), run.worktree.as_ref()) else {
         return;
     };
@@ -255,7 +258,7 @@ pub(crate) async fn sync_git(
         if !ok {
             return Err(AppError::unavailable(format!(
                 "git clone failed: {}",
-                tting_os_scrub::scrubbed_line(&out, 300)
+                tting_task_manager_scrub::scrubbed_line(&out, 300)
             )));
         }
         let _ = git(main, &["config", "core.longpaths", "true"]).await;
@@ -265,7 +268,7 @@ pub(crate) async fn sync_git(
     if !ok {
         return Err(AppError::unavailable(format!(
             "git fetch failed: {}",
-            tting_os_scrub::scrubbed_line(&out, 300)
+            tting_task_manager_scrub::scrubbed_line(&out, 300)
         )));
     }
     let (_, status) = git(main, &["status", "--porcelain"]).await?;

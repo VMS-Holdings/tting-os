@@ -7,22 +7,24 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tting_os_accounts::client::{AppServerTokens, Tokens};
-use tting_os_accounts::clients::{ClientCache, MemoryClientCache};
-use tting_os_accounts::flow::{CallbackQuery, Connected, Env, Flows, Outcome, Request, Target};
-use tting_os_accounts::gh;
-use tting_os_accounts::oauth::{TokenBundle, random_token};
-use tting_os_accounts::providers::{self, Method};
-use tting_os_accounts::refresher::{Deps, Refresher};
-use tting_os_accounts::store::{self, Owner};
-use tting_os_base::AppResult;
-use tting_os_config::{Config, Paths};
-use tting_os_mcp::fake::FakeHttp;
-use tting_os_mcp::{Http, LiveHttp};
-use tting_os_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
-use tting_os_server_kit::ServerEvent;
-use tting_os_testkit::oauth::{FakeAuth, Shape, start};
-use tting_os_testkit::{serve, walk};
+use tting_task_manager_accounts::client::{AppServerTokens, Tokens};
+use tting_task_manager_accounts::clients::{ClientCache, MemoryClientCache};
+use tting_task_manager_accounts::flow::{
+    CallbackQuery, Connected, Env, Flows, Outcome, Request, Target,
+};
+use tting_task_manager_accounts::gh;
+use tting_task_manager_accounts::oauth::{TokenBundle, random_token};
+use tting_task_manager_accounts::providers::{self, Method};
+use tting_task_manager_accounts::refresher::{Deps, Refresher};
+use tting_task_manager_accounts::store::{self, Owner};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_config::{Config, Paths};
+use tting_task_manager_mcp::fake::FakeHttp;
+use tting_task_manager_mcp::{Http, LiveHttp};
+use tting_task_manager_secrets::{MemoryStore, SecretKey, SecretStore, SecretString};
+use tting_task_manager_server_kit::ServerEvent;
+use tting_task_manager_testkit::oauth::{FakeAuth, Shape, start};
+use tting_task_manager_testkit::{serve, walk};
 
 struct Rig {
     _tmp: tempfile::TempDir,
@@ -42,13 +44,13 @@ fn rig_with(cfg_text: &str, store: Arc<MemoryStore>) -> Rig {
     std::fs::write(paths.config_file(), cfg_text).unwrap();
     let clients = Arc::new(MemoryClientCache::default());
     let env = Env {
-        cfg: tting_os_config::load(&paths).unwrap(),
+        cfg: tting_task_manager_config::load(&paths).unwrap(),
         paths,
         http: Arc::new(LiveHttp::default()),
         secrets: store.clone(),
         clients: clients.clone(),
-        mailbox: Arc::new(tting_os_mail::LiveMailbox),
-        feeds: Arc::new(tting_os_feed::LiveFeeds::loopback()),
+        mailbox: Arc::new(tting_task_manager_mail::LiveMailbox),
+        feeds: Arc::new(tting_task_manager_feed::LiveFeeds::loopback()),
         gh: None,
         redirect_uri: "http://127.0.0.1:7990/oauth/callback".into(),
         cimd_url: "http://127.0.0.1:9/oauth/client.json".into(),
@@ -139,7 +141,7 @@ async fn dcr_connect_saves_contract_only_and_reconnect_swaps_token() {
     assert_eq!(done.identity.label, "Acme · ada@acme.test");
     assert!(!done.renewed);
 
-    let cfg = tting_os_config::load(&r.env.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
     let c = &cfg.connections[&done.connection];
     assert_eq!(
         (c.provider.as_str(), c.method.as_deref()),
@@ -176,7 +178,10 @@ async fn dcr_connect_saves_contract_only_and_reconnect_swaps_token() {
     assert_ne!(b2.access_token, b.access_token);
     assert_eq!(f.registrations.load(Ordering::SeqCst), 1);
     assert_eq!(
-        tting_os_config::load(&r.env.paths).unwrap().accounts.len(),
+        tting_task_manager_config::load(&r.env.paths)
+            .unwrap()
+            .accounts
+            .len(),
         1
     );
 }
@@ -232,9 +237,13 @@ async fn s2_cimd_skips_registration() {
     assert_eq!(query(&url, "client_id"), Some(r.env.cimd_url.clone()));
     assert_eq!(f.registrations.load(Ordering::SeqCst), 0);
     let doc: Value = serde_json::from_str(include_str!("../../../../oauth/client.json")).unwrap();
-    assert_eq!(doc["client_id"], tting_os_accounts::flow::CIMD_URL);
+    assert_eq!(
+        doc["client_id"],
+        tting_task_manager_accounts::flow::CIMD_URL
+    );
     assert_eq!(doc["token_endpoint_auth_method"], "none");
-    let default_redirect = tting_os_accounts::flow::redirect_uri(tting_os_base::ports::APP_PORT);
+    let default_redirect =
+        tting_task_manager_accounts::flow::redirect_uri(tting_task_manager_base::ports::APP_PORT);
     assert!(
         doc["redirect_uris"]
             .as_array()
@@ -339,10 +348,10 @@ async fn tting_identity_from_whoami() {
         ),
         ..Default::default()
     });
-    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+    r.env.cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
     let again = tting_sign_in(&r, &f).await;
     assert_eq!(again.identity.label, "Acme · ada@acme.test");
-    let cfg = tting_os_config::load(&r.env.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
     assert_eq!(
         store::identity_of(cfg.accounts["tting"].extra.get("identity")),
         (Some("w-1:u-1".into()), Some("Acme · ada@acme.test".into()))
@@ -387,11 +396,11 @@ async fn only_tting_learns_which_computer_signed_in() {
     let forms = f.token_forms.lock().unwrap().clone();
     let kinds: Vec<&str> = forms.iter().map(|f| f["grant_type"].as_str()).collect();
     assert_eq!(kinds, ["authorization_code", "refresh_token"]);
-    let unique = tting_os_platform::device_id();
+    let unique = tting_task_manager_platform::device_id();
     for form in &forms {
         assert!(form["device_id"].len() >= 36, "{}", form["device_id"]);
         assert!(["MACOS", "WINDOWS", "LINUX"].contains(&form["device_platform"].as_str()));
-        assert_eq!(form["app_version"], tting_os_base::VERSION);
+        assert_eq!(form["app_version"], tting_task_manager_base::VERSION);
         assert!(form.values().all(|v| v.chars().count() <= 200));
         if let Some(u) = &unique {
             assert!(form.values().all(|v| !v.contains(u.as_str())));
@@ -509,13 +518,13 @@ async fn s4_state_reuse_and_unknown_are_rejected() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::at(tmp.path(), tmp.path());
     std::fs::write(paths.config_file(), CONFIG).unwrap();
-    let ctx = tting_os_runtime::Ctx::for_test(
+    let ctx = tting_task_manager_runtime::Ctx::for_test(
         paths.clone(),
-        tting_os_config::load(&paths).unwrap(),
+        tting_task_manager_config::load(&paths).unwrap(),
         Default::default(),
     );
-    let rpc = tting_os_accounts::rpc(ctx.clone());
-    let app = serve(tting_os_accounts::router(ctx.clone())).await;
+    let rpc = tting_task_manager_accounts::rpc(ctx.clone());
+    let app = serve(tting_task_manager_accounts::router(ctx.clone())).await;
     let o = rpc
         .call(
             "accounts.add_custom_mcp",
@@ -541,7 +550,7 @@ async fn s4_state_reuse_and_unknown_are_rejected() {
 /// 앱 라우터로 띄운 콜백 주소.
 struct Live {
     _tmp: tempfile::TempDir,
-    ctx: Arc<tting_os_runtime::Ctx>,
+    ctx: Arc<tting_task_manager_runtime::Ctx>,
     app: String,
 }
 
@@ -549,12 +558,12 @@ async fn live() -> Live {
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::at(tmp.path(), tmp.path());
     std::fs::write(paths.config_file(), format!("language: ko\n{CONFIG}")).unwrap();
-    let ctx = tting_os_runtime::Ctx::for_test(
+    let ctx = tting_task_manager_runtime::Ctx::for_test(
         paths.clone(),
-        tting_os_config::load(&paths).unwrap(),
+        tting_task_manager_config::load(&paths).unwrap(),
         Default::default(),
     );
-    let app = serve(tting_os_accounts::router(ctx.clone())).await;
+    let app = serve(tting_task_manager_accounts::router(ctx.clone())).await;
     Live {
         _tmp: tmp,
         ctx,
@@ -565,7 +574,7 @@ async fn live() -> Live {
 impl Live {
     /// 로그인을 시작하고 그 `state` 를 돌려준다.
     async fn begin(&self, target: Target) -> String {
-        let o = tting_os_accounts::begin(&self.ctx, target, Request::default())
+        let o = tting_task_manager_accounts::begin(&self.ctx, target, Request::default())
             .await
             .unwrap();
         query(&browser_url(&o), "state").unwrap()
@@ -640,7 +649,9 @@ async fn declined_consent_reads_as_a_cancel_and_points_to_the_right_screen() {
         assert_eq!(status, 400);
         assert!(page.contains("로그인을 취소했습니다."), "{page}");
         assert!(
-            page.contains(&format!("tting-os 설정 → {screen}에서 다시 시도해 주세요.")),
+            page.contains(&format!(
+                "tting-task-manager 설정 → {screen}에서 다시 시도해 주세요."
+            )),
             "{page}"
         );
         assert!(!page.contains("access_denied") && !page.contains("denied access"));
@@ -820,6 +831,35 @@ async fn s6_concurrent_requests_refresh_once() {
     assert_eq!(form["resource"], format!("{}/mcp", f.base()));
 }
 
+/// 앱 이름이 바뀌기 전에 한 로그인은 그때 받은 client id 로 계속 갱신한다. 새 주소의 client id 로 바꿔 보내면 인가 서버가 거절한다.
+#[tokio::test]
+async fn a_sign_in_from_before_the_rename_keeps_refreshing_with_its_own_client_id() {
+    let f = start(Shape::default()).await;
+    let s = MemoryStore::default();
+    let before_rename = "https://os.tting.ai/oauth/client.json"; // keep-legacy-name
+    assert_ne!(before_rename, tting_task_manager_accounts::flow::CIMD_URL);
+    let mut old = bundle("", &format!("{}/token", f.base()), "2020-01-01T00:00:00Z");
+    old.client_id = before_rename.into();
+    old.method = "cimd".into();
+    store::save_bundle(&s, &Owner::account("w_x"), &old)
+        .await
+        .unwrap();
+    let (http, refresher, none) = (LiveHttp::default(), Refresher::default(), |_: &str| {});
+    let renewed = refresher
+        .access_token(&deps(&s, &http, &none), &Owner::account("w_x"), None)
+        .await
+        .unwrap();
+    assert_ne!(renewed.access_token, old.access_token);
+    let form = f.token_forms.lock().unwrap()[0].clone();
+    assert_eq!(form["grant_type"], "refresh_token");
+    assert_eq!(form["client_id"], before_rename);
+    let kept = store::load_bundle(&s, &Owner::account("w_x"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.client_id, before_rename, "갱신한 뒤에도 그대로 둔다");
+}
+
 #[tokio::test]
 async fn invalid_grant_marks_needs_reauth_and_others_back_off() {
     let f = start(Shape {
@@ -925,7 +965,7 @@ fn fake_gh(dir: &std::path::Path, token: &str, login: &str) -> std::path::PathBu
         "#!/bin/sh\necho \"$GH_CONFIG_DIR\" >> \"$0.homes\"\nif [ \"$2\" = token ]; then cat \"$GH_CONFIG_DIR/t\"; exit; fi\nprintf '%s' '{token}' > \"$GH_CONFIG_DIR/t\"\n{login}\n"
     );
     std::fs::write(&p, text).unwrap();
-    tting_os_platform::set_executable(&p).unwrap();
+    tting_task_manager_platform::set_executable(&p).unwrap();
     p
 }
 
@@ -933,7 +973,7 @@ const GH_LOGIN: &str = "echo '! First copy your one-time code: WDJB-MJH7' >&2\ne
 
 #[tokio::test]
 async fn github_signs_in_through_gh() {
-    if !tting_os_platform::runs_shebang_scripts() {
+    if !tting_task_manager_platform::runs_shebang_scripts() {
         return;
     }
     let f = FakeAuth::new(Shape {
@@ -980,7 +1020,7 @@ async fn github_signs_in_through_gh() {
     let done = gh::finish(&r.env, wait.unwrap()).await.unwrap();
     assert_eq!(done.accounts, ["work_github"]);
     assert_eq!(done.identity.label, "octo");
-    let cfg = tting_os_config::load(&r.env.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
     assert_eq!(cfg.connections["github"].method.as_deref(), Some("gh"));
     assert_eq!(cfg.people[0].github.as_deref(), Some("octo"));
     assert_eq!(
@@ -1049,7 +1089,7 @@ async fn browser_login_takes_over_an_api_key_connection() {
         (c.connection.as_str(), c.accounts),
         ("l1", vec!["work_linear".to_string()])
     );
-    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+    r.env.cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
     let saved = &r.env.cfg.connections["l1"];
     assert_eq!(
         (
@@ -1073,9 +1113,9 @@ async fn remove_revokes_and_clears_cache() {
     let paths = Paths::at(tmp.path(), tmp.path());
     std::fs::write(paths.config_file(), CONFIG).unwrap();
     let store = Arc::new(MemoryStore::default());
-    let ctx = tting_os_runtime::Ctx::build(
+    let ctx = tting_task_manager_runtime::Ctx::build(
         paths.clone(),
-        tting_os_config::load(&paths).unwrap(),
+        tting_task_manager_config::load(&paths).unwrap(),
         store.clone(),
         Default::default(),
     );
@@ -1090,7 +1130,7 @@ async fn remove_revokes_and_clears_cache() {
         .unwrap()
         .refresh_token
         .unwrap();
-    let rpc = tting_os_accounts::rpc(ctx.clone());
+    let rpc = tting_task_manager_accounts::rpc(ctx.clone());
     let out = rpc
         .call("accounts.remove", json!({"connection": done.connection}))
         .await
@@ -1112,8 +1152,9 @@ async fn remove_revokes_and_clears_cache() {
 async fn catalog_offers_only_ways_that_work() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::at(tmp.path(), tmp.path());
-    let ctx = tting_os_runtime::Ctx::for_test(paths, Config::default(), Default::default());
-    let rpc = tting_os_accounts::rpc(ctx.clone());
+    let ctx =
+        tting_task_manager_runtime::Ctx::for_test(paths, Config::default(), Default::default());
+    let rpc = tting_task_manager_accounts::rpc(ctx.clone());
     let list = rpc.call("accounts.catalog", json!({})).await.unwrap();
     let items = list["items"].as_array().unwrap();
     let setups = |id: &str| {
@@ -1162,22 +1203,21 @@ async fn tokens_live_only_in_the_keychain() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::at(tmp.path(), tmp.path());
     std::fs::write(paths.config_file(), CONFIG).unwrap();
-    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::App).await;
-    let ctx = tting_os_runtime::Ctx::for_test(
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::App).await;
+    let ctx = tting_task_manager_runtime::Ctx::for_test(
         paths.clone(),
-        tting_os_config::load(&paths).unwrap(),
-        tting_os_runtime::Stores {
+        tting_task_manager_config::load(&paths).unwrap(),
+        tting_task_manager_runtime::Stores {
             app: Some(db.store.clone()),
             memory: None,
         },
     );
     let mut events = ctx.events.subscribe();
-    let rpc = tting_os_accounts::rpc(ctx.clone());
-    let internal = Arc::new(tting_os_accounts::internal_rpc(ctx.clone()));
-    let app = serve(
-        tting_os_accounts::router(ctx.clone())
-            .merge(tting_os_server_kit::internal_route(internal.clone())),
-    )
+    let rpc = tting_task_manager_accounts::rpc(ctx.clone());
+    let internal = Arc::new(tting_task_manager_accounts::internal_rpc(ctx.clone()));
+    let app = serve(tting_task_manager_accounts::router(ctx.clone()).merge(
+        tting_task_manager_server_kit::internal_route(internal.clone()),
+    ))
     .await;
 
     let o = rpc
@@ -1251,7 +1291,7 @@ async fn tokens_live_only_in_the_keychain() {
     }
     let rows: Vec<String> = db
         .read(|c| {
-            tting_os_db::all(
+            tting_task_manager_db::all(
                 c,
                 "SELECT json_object('provider', provider, 'method', method, 'issuer', issuer, 'redirect_uri', redirect_uri, 'client_id', client_id) FROM oauth_clients",
                 [],
@@ -1305,8 +1345,8 @@ impl std::io::Write for Writer {
 
 #[tokio::test]
 async fn sqlite_client_cache() {
-    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::App).await;
-    let c = tting_os_accounts::clients::SqliteClientCache(db.store.clone());
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::App).await;
+    let c = tting_task_manager_accounts::clients::SqliteClientCache(db.store.clone());
     c.put_dcr(
         "linear",
         "https://as.example",
@@ -1394,7 +1434,7 @@ async fn one_consent_opens_sibling_accounts_with_one_token() {
     );
     let c = finish_code(&r, &url).await.unwrap();
     assert_eq!(c.accounts, ["work_linear", "work_trello"]);
-    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+    r.env.cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
     let cfg = &r.env.cfg;
     assert_eq!(cfg.connections[&c.connection].name, "Linear");
     assert_eq!(
@@ -1409,17 +1449,17 @@ async fn one_consent_opens_sibling_accounts_with_one_token() {
     let keys = r.store.list("connections/").await.unwrap();
     assert_eq!(keys.len(), 1, "비밀은 연결에 하나: {keys:?}");
 
-    let off = [tting_os_config::EditOp::set(
+    let off = [tting_task_manager_config::EditOp::set(
         &["accounts", "work_linear", "write"],
         false,
     )];
-    tting_os_config::edit_config_file(&r.env.paths, None, &off).unwrap();
-    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+    tting_task_manager_config::edit_config_file(&r.env.paths, None, &off).unwrap();
+    r.env.cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
     let url = begin_for(&r, &t, Some(&c.connection)).await;
     assert!(query(&url, "scope").unwrap().contains("write:board:trello"));
     let again = finish_code(&r, &url).await.unwrap();
     assert_eq!(again.connection, c.connection);
-    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+    r.env.cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
     assert_eq!(r.env.cfg.accounts.len(), 2);
     assert!(store::writable(&r.env.cfg.accounts["work_trello"]));
     assert!(
@@ -1451,7 +1491,7 @@ async fn notion_reconnect_fills_my_notion_id() {
         (c.connection.as_str(), c.accounts),
         ("n1", vec!["work_notion".to_string()])
     );
-    let cfg = tting_os_config::load(&r.env.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
     assert_eq!(cfg.accounts.len(), 1);
     assert_eq!(cfg.connections["n1"].name, "문서", "이름은 그대로");
     assert_eq!(cfg.people[0].notion.as_deref(), Some("n-me"));
@@ -1469,7 +1509,7 @@ async fn name_note_and_rename() {
     };
     let (o, _) = r.flows.begin(&r.env, t.clone(), req.clone()).await.unwrap();
     let c = finish_code(&r, &browser_url(&o)).await.unwrap();
-    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+    r.env.cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
     let saved = &r.env.cfg.connections[&c.connection];
     assert_eq!(
         (saved.name.as_str(), saved.note.as_deref()),
@@ -1478,13 +1518,13 @@ async fn name_note_and_rename() {
     let taken = r.flows.begin(&r.env, t, req).await.err().unwrap();
     assert_eq!(taken.key(), Some("server.error.connection_name_taken"));
 
-    let ctx = tting_os_runtime::Ctx::build(
+    let ctx = tting_task_manager_runtime::Ctx::build(
         r.env.paths.clone(),
         r.env.cfg.clone(),
         r.store.clone(),
         Default::default(),
     );
-    let rpc = tting_os_accounts::rpc(ctx.clone());
+    let rpc = tting_task_manager_accounts::rpc(ctx.clone());
     let args = json!({"connection": c.connection, "name": "개인", "note": ""});
     rpc.call("accounts.rename", args).await.unwrap();
     let list = rpc.call("accounts.list", json!({})).await.unwrap();
@@ -1509,7 +1549,7 @@ async fn reconnecting_as_an_account_of_another_connection_is_refused() {
         "connections:\n  old: {{name: Old, provider: custom, setup: oauth, method: dcr, identity: {{id: other, label: Bob}}}}\naccounts:\n  mcp_old: {{source: '', connection: old, mcp_url: '{url}'}}\n"
     );
     let r = {
-        let mut cfg = tting_os_config::load(&r.env.paths).unwrap();
+        let mut cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
         let more: Config = serde_yaml::from_str(&other).unwrap();
         cfg.connections.extend(more.connections);
         cfg.accounts.extend(more.accounts);
@@ -1519,7 +1559,7 @@ async fn reconnecting_as_an_account_of_another_connection_is_refused() {
         )
         .unwrap();
         let mut r = r;
-        r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+        r.env.cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
         r
     };
     let t = Target::custom(&url).unwrap();
@@ -1528,7 +1568,7 @@ async fn reconnecting_as_an_account_of_another_connection_is_refused() {
         .unwrap_err();
     assert_eq!(e.key(), Some("server.error.account_already_connected"));
     assert_eq!(e.vars()["name"], "127.0.0.1");
-    let cfg = tting_os_config::load(&r.env.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
     assert_eq!(cfg.connections.len(), 2);
     assert_eq!(
         cfg.connections["old"]
@@ -1601,7 +1641,7 @@ async fn a_cancelled_login_is_gone_and_its_callback_is_refused() {
     let e = finish_code(&r, &url).await.unwrap_err();
     assert_eq!(e.key(), STATE_INVALID);
     assert_eq!(f.code_exchanges.load(Ordering::SeqCst), 0);
-    let cfg = tting_os_config::load(&r.env.paths).unwrap();
+    let cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
     assert!(cfg.connections.is_empty());
 }
 
@@ -1632,7 +1672,7 @@ async fn starting_again_for_the_same_target_replaces_the_login_that_was_waiting(
 
     // 그 연결을 다시 잇는 로그인과 새 계정을 더하는 로그인은 서로 다른 대상이다
     let mut r = r;
-    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+    r.env.cfg = tting_task_manager_config::load(&r.env.paths).unwrap();
     let key = done.connection.as_str();
     let again = begin_for(&r, &custom, Some(key)).await;
     begin_for(&r, &custom, None).await;
@@ -1675,7 +1715,7 @@ fn sent(bus: &mut tokio::sync::broadcast::Receiver<ServerEvent>) -> Vec<String> 
 }
 
 /// 이 주소로 시작한 로그인의 `accounts.list` 항목. 같은 프로세스의 다른 시험이 시작한 것도 목록에 있어 주소로 찾는다.
-async fn waiting_at(rpc: &tting_os_server_kit::Rpc, url: &str) -> Option<Value> {
+async fn waiting_at(rpc: &tting_task_manager_server_kit::Rpc, url: &str) -> Option<Value> {
     let list = rpc.call("accounts.list", json!({})).await.unwrap();
     for l in list["logins"].as_array().unwrap() {
         let got = rpc.call("accounts.login_url", json!({"id": l["id"]})).await;
@@ -1692,7 +1732,7 @@ async fn waiting_at(rpc: &tting_os_server_kit::Rpc, url: &str) -> Option<Value> 
 async fn the_screen_sees_a_waiting_login_and_a_cancel_keeps_the_app_quiet() {
     let f = start(Shape::default()).await;
     let l = live().await;
-    let rpc = tting_os_accounts::rpc(l.ctx.clone());
+    let rpc = tting_task_manager_accounts::rpc(l.ctx.clone());
     let mut bus = l.ctx.events.subscribe();
     let add = json!({"url": format!("{}/mcp", f.base())});
 

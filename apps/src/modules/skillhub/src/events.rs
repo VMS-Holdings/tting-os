@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use serde::{Deserialize, Serialize};
-use tting_os_base::time::{kst_date, local};
+use tting_task_manager_base::time::{kst_date, local};
 
 use crate::usage::{Kind, Row};
 use crate::view::{McpOut, SkillOut};

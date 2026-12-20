@@ -1,13 +1,13 @@
 //! 사람이 하는 상태 전이 — Move · Reopen · Finish(FinishAsk 의 Done) · report.
-//! 외부 출력은 `tting_os_outputs::enqueue` 로 적재만 한다 (보내기는 outbox).
+//! 외부 출력은 `tting_task_manager_outputs::enqueue` 로 적재만 한다 (보내기는 outbox).
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::hash::sha256_hex;
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::{Connection, Transaction};
-use tting_os_db::{Store, all, exec};
-use tting_os_outputs::NewOutput;
+use tting_task_manager_base::hash::sha256_hex;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::{Connection, Transaction};
+use tting_task_manager_db::{Store, all, exec};
+use tting_task_manager_outputs::NewOutput;
 
 use crate::decide;
 use crate::tasks::{self, Item, NewTask};
@@ -105,7 +105,7 @@ fn put(
     } else {
         "linear"
     };
-    tting_os_outputs::enqueue_in(
+    tting_task_manager_outputs::enqueue_in(
         tx,
         &NewOutput {
             target: target.into(),
@@ -167,7 +167,7 @@ fn finish_in(tx: &Transaction<'_>, dm: bool, id: &str, note: Option<&str>) -> Ap
         )?);
     }
     if dm {
-        let dm = format!("[tting-os] {text}\n{}", item.r#ref());
+        let dm = format!("[tting-task-manager] {text}\n{}", item.r#ref());
         outputs.push(put(
             tx,
             &item,
@@ -196,7 +196,7 @@ pub async fn report(
     if !REPORT_KINDS.contains(&kind) {
         return Err(AppError::invalid(format!("unknown report kind: {kind}")));
     }
-    let text = tting_os_scrub::scrub(text.trim());
+    let text = tting_task_manager_scrub::scrub(text.trim());
     if text.is_empty() {
         return Err(AppError::invalid("report text is empty"));
     }
@@ -265,7 +265,7 @@ fn report_in(
     }
     if kind == "blocked" && dm {
         let dm = format!(
-            "[tting-os] 막힘 — {} {}\n{text}",
+            "[tting-task-manager] 막힘 — {} {}\n{text}",
             item.title.as_deref().unwrap_or_default(),
             item.r#ref()
         );

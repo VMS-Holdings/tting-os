@@ -1,7 +1,7 @@
-# tting-os eval — 검색 품질 정량 채점 (스펙 07 §5-2).
+# tting-task-manager eval — 검색 품질 정량 채점 (스펙 07 §5-2).
 # 각 질문은 앱 서버 RPC `knowledge.search {q, limit}` 로 묻고, 상위 k 안에
 # expect 의 아무 것(키 · urn_id 일치, 또는 제목·스니펫 부분 문자열)이라도 나오면 맞힘.
-# 점수 = 맞힘 비율 · MRR. `tting-os eval baseline` 로 기준선 저장, `tting-os eval compare` 회귀면 exit 1.
+# 점수 = 맞힘 비율 · MRR. `tting-task-manager eval baseline` 로 기준선 저장, `tting-task-manager eval compare` 회귀면 exit 1.
 k: 5
 questions:
   # 기존 질의

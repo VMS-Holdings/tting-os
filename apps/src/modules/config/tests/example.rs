@@ -6,20 +6,20 @@ fn example_config_parses() {
         "/../../../config.example.yml"
     ))
     .unwrap();
-    let c = tting_os_config::parse(&text).unwrap();
+    let c = tting_task_manager_config::parse(&text).unwrap();
     assert_eq!(c.language(), Some("en"));
     assert_eq!(c.me().unwrap().handle, "me");
     assert_eq!(c.default_vault(), Some("default"));
     assert_eq!(c.models.run_model(), "claude-opus-5-5");
     assert_eq!(c.ports.app, 7990);
-    assert_eq!(c.plugins.repo, "VMS-Holdings/tting-os-plugin");
+    assert_eq!(c.plugins.repo, "VMS-Holdings/tting-task-manager-plugin");
     assert!(c.autostart());
     assert!(!c.outputs.enabled);
 }
 
 #[test]
 fn knowledge_and_watch_sections() {
-    let c = tting_os_config::parse(
+    let c = tting_task_manager_config::parse(
         "knowledge:\n  rerank: {enabled: true, top_k: 5}\n  vector: {bq_threshold: 7}\nwatch:\n  daily_model_cap: 3\nruns:\n  auto_triggers: true\n",
     )
     .unwrap();
@@ -29,8 +29,13 @@ fn knowledge_and_watch_sections() {
     assert_eq!(c.knowledge.vector.bq_threshold, Some(7));
     assert_eq!(c.watch.daily_model_cap, Some(3));
     assert!(c.runs.auto_triggers);
-    assert!(!tting_os_config::parse("{}").unwrap().runs.auto_triggers);
-    let d = tting_os_config::parse("{}").unwrap();
+    assert!(
+        !tting_task_manager_config::parse("{}")
+            .unwrap()
+            .runs
+            .auto_triggers
+    );
+    let d = tting_task_manager_config::parse("{}").unwrap();
     assert!(!d.knowledge.rerank.enabled);
     assert_eq!(d.knowledge.community.min_size, 3);
     assert!(c.section("knowledge").is_none());
@@ -39,9 +44,9 @@ fn knowledge_and_watch_sections() {
 /// `tting` 칸이 없던 설정도 종류마다의 기본값으로 읽는다.
 #[test]
 fn notices_written_before_tting_keep_the_defaults() {
-    use tting_os_config::NOTICE_KINDS;
+    use tting_task_manager_config::NOTICE_KINDS;
     let sends = |yml: &str| {
-        let n = tting_os_config::parse(yml).unwrap().notifications;
+        let n = tting_task_manager_config::parse(yml).unwrap().notifications;
         assert!(!n.tting_text);
         NOTICE_KINDS.map(|k| n.of(k).tting)
     };
@@ -53,7 +58,7 @@ fn notices_written_before_tting_keep_the_defaults() {
         ),
         only_result
     );
-    let n = tting_os_config::parse("notifications:\n  result: { os: false }\n")
+    let n = tting_task_manager_config::parse("notifications:\n  result: { os: false }\n")
         .unwrap()
         .notifications;
     assert_eq!((n.result.app, n.result.os), (true, false));

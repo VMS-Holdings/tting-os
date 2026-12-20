@@ -13,15 +13,15 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_accounts::{CtxTokens, names, store::identity_of};
-use tting_os_base::{AppError, AppResult, via::Who};
-use tting_os_collect::github::github_repo;
-use tting_os_collect::work::{self, LINKS, Work};
-use tting_os_collect::{Account, env::LiveHttp};
-use tting_os_config::{AccountConfig, Config, EditOp};
-use tting_os_model::LiveModel;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_accounts::{CtxTokens, names, store::identity_of};
+use tting_task_manager_base::{AppError, AppResult, via::Who};
+use tting_task_manager_collect::github::github_repo;
+use tting_task_manager_collect::work::{self, LINKS, Work};
+use tting_task_manager_collect::{Account, env::LiveHttp};
+use tting_task_manager_config::{AccountConfig, Config, EditOp};
+use tting_task_manager_model::LiveModel;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 pub use intake::Shown;
 use sync::{Place, Round};
@@ -126,7 +126,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 /// 설정 `loops.collect` 간격마다 켜 둔 연결을 모두 읽는다.
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     let c = ctx.clone();
-    tting_os_runtime::every_setting(c, "collect", move || {
+    tting_task_manager_runtime::every_setting(c, "collect", move || {
         let ctx = ctx.clone();
         async move {
             let cfg = ctx.config();
@@ -284,7 +284,7 @@ async fn set(ctx: &Arc<Ctx>, a: SetArgs) -> AppResult<Value> {
         true => EditOp::set(&path(ON), true),
         false => EditOp::delete(&path(ON)),
     });
-    tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
+    tting_task_manager_config::edit_config_file(&ctx.paths, None, &ops)?;
     ctx.reload_config()?;
     if judge_again {
         let name = a.account.clone();
@@ -326,7 +326,7 @@ async fn run(ctx: &Arc<Ctx>, name: &str) -> AppResult<Round> {
     };
     let error = res.as_ref().err().map(|e| match e.key() {
         Some(k) => ctx.t(k, &e.vars().clone().into_iter().collect()),
-        None => tting_os_scrub::scrubbed_line(e.text(), 200),
+        None => tting_task_manager_scrub::scrubbed_line(e.text(), 200),
     });
     LAST.lock().expect("task mcp status").insert(
         name.into(),
@@ -350,7 +350,7 @@ async fn judge(ctx: &Arc<Ctx>, name: &str, place: Arc<Place>) -> AppResult<Round
     let criteria = Account::from_config(name, account).extra_str(CRITERIA);
     let judged = intake::judge(ctx, &LiveModel, &place, criteria.as_deref()).await;
     judged.map_err(|e| {
-        let why = tting_os_scrub::scrubbed_line(e.text(), 200);
+        let why = tting_task_manager_scrub::scrubbed_line(e.text(), 200);
         AppError::unavailable(format!("not judged: {why}")).keyed(
             "server.error.task_not_judged",
             "reason",

@@ -5,11 +5,11 @@ use std::collections::{HashMap, HashSet};
 use chrono::{DateTime, Duration, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
 use rrule::{RRule, RRuleSet, Unvalidated};
-use tting_os_base::time::{TZ, day_range, kst_date, zone};
+use tting_task_manager_base::time::{TZ, day_range, kst_date, zone};
 
 use crate::ics::{Event, Prop, components, event, param, parse_time, split_prop, stamp, unfold};
 
-pub const SOURCE: &str = tting_os_accounts::providers::ICS;
+pub const SOURCE: &str = tting_task_manager_accounts::providers::ICS;
 /// 일정 하나에서 펴는 회차 수.
 const OCCURRENCES_MAX: u16 = 1000;
 const EVENTS_MAX: usize = 20_000;

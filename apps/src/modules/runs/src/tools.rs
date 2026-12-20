@@ -5,16 +5,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use tting_os_app::tasks;
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult, refs::to_ref};
-use tting_os_mcp::{
+use tting_task_manager_app::tasks;
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult, refs::to_ref};
+use tting_task_manager_mcp::{
     ToolCtx, ToolOutput, ToolRegistry, arg, array_of, boolean, enumeration, integer, limit_arg,
     list_limit, req, require_str, str_arg, string,
 };
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::NoticeLevel;
-use tting_os_skills::slots;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::NoticeLevel;
+use tting_task_manager_skills::slots;
 
 use crate::model::{self, NewRun, Run};
 use crate::preview;
@@ -251,7 +251,7 @@ async fn hand_outputs(c: &Arc<Ctx>, run: &Run, paths: &[String], tc: &ToolCtx) -
 /// 도구를 부른 세션의 할 일 (`ref` 가 있으면 그것).
 async fn task_for(c: &Arc<Ctx>, a: &Value, tc: &ToolCtx) -> AppResult<String> {
     if let Some(r) = optional_text(a, "ref") {
-        return tting_os_base::refs::parse_ref(&r);
+        return tting_task_manager_base::refs::parse_ref(&r);
     }
     let Some(s) = tc.session_id.as_deref() else {
         return Err(AppError::invalid("ref is required outside a task session"));
@@ -306,7 +306,7 @@ async fn comments_answer(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOu
 }
 
 async fn run_request(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
-    let task_id = tting_os_base::refs::parse_ref(require_str(&a, "ref")?)?;
+    let task_id = tting_task_manager_base::refs::parse_ref(require_str(&a, "ref")?)?;
     let run = service(&c)
         .request(NewRun {
             task_id: task_id.clone(),
@@ -323,7 +323,8 @@ async fn run_request(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput
         .await?;
     // 자유 대화에서 맡겼으면 그 대화를 할 일에 붙인다
     if let Some(s) = &tc.session_id
-        && let Err(e) = tting_os_chat::store::link_task(c.app_sqlite()?, s, &task_id).await
+        && let Err(e) =
+            tting_task_manager_chat::store::link_task(c.app_sqlite()?, s, &task_id).await
     {
         tracing::warn!(session = %s, task = %task_id, error = %e, "link chat to task failed");
     }
@@ -414,10 +415,10 @@ async fn run_ticket(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput>
         ));
     }
     let pool = c.app_sqlite()?;
-    let payload = json!({"title": tting_os_scrub::scrub(require_str(&a, "title")?), "description": tting_os_scrub::scrub(require_str(&a, "description")?)});
-    let out_id = tting_os_outputs::enqueue(
+    let payload = json!({"title": tting_task_manager_scrub::scrub(require_str(&a, "title")?), "description": tting_task_manager_scrub::scrub(require_str(&a, "description")?)});
+    let out_id = tting_task_manager_outputs::enqueue(
         pool,
-        &tting_os_outputs::NewOutput {
+        &tting_task_manager_outputs::NewOutput {
             target: "linear".into(),
             kind: "linear_create".into(),
             task_id: Some(run.task_id.clone()),
@@ -432,7 +433,7 @@ async fn run_ticket(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput>
     let wait = service(&c).ticket_wait;
     let t0 = Instant::now();
     loop {
-        let row = tting_os_outputs::get(pool, &out_id).await?;
+        let row = tting_task_manager_outputs::get(pool, &out_id).await?;
         match (row.state.as_str(), row.result) {
             ("sent", Some(res)) => {
                 let ident = res
@@ -573,7 +574,7 @@ async fn run_done(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
     let done = model::set_state(pool, &run.id, "done", None).await?;
     let svc = service(&c);
     let run = if flag("cancel_task") {
-        tting_os_app::finish::move_to(pool, &run.task_id, "canceled").await?;
+        tting_task_manager_app::finish::move_to(pool, &run.task_id, "canceled").await?;
         c.events.changed("tasks");
         svc.emit(&done);
         done

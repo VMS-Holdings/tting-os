@@ -1,4 +1,4 @@
-//! tting-os 자체에 대한 불만을 tting-os 팀에: `feedback_lookup` 은 공개 저장소의 이슈 · PR 이 어디까지 왔는지
+//! tting-task-manager 자체에 대한 불만을 tting-task-manager 팀에: `feedback_lookup` 은 공개 저장소의 이슈 · PR 이 어디까지 왔는지
 //! (열림 · 고치는 중 · 머지 · 릴리스) 알려 주고, `feedback_report` 는 tting.ai 를 거쳐 팀 Slack 으로 바로 보낸다. 절차는 `app-mcp-instructions`.
 
 use std::sync::{Arc, LazyLock};
@@ -8,20 +8,22 @@ use chrono::{DateTime, Duration, Utc};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::text::{clip, clip_line};
-use tting_os_base::{AppError, AppResult, hash::sha256_hex, ids::new_id};
-use tting_os_db::rusqlite::params;
-use tting_os_db::{Json, Ms, RowExt, Store, exec, first, scalar};
-use tting_os_mcp::{
+use tting_task_manager_base::text::{clip, clip_line};
+use tting_task_manager_base::{AppError, AppResult, hash::sha256_hex, ids::new_id, legacy};
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{Json, Ms, RowExt, Store, exec, first, scalar};
+use tting_task_manager_mcp::{
     ToolOutput, ToolRegistry, arg, array_of, enumeration, integer, req, require_str, str_arg,
     string,
 };
-use tting_os_runtime::Ctx;
-use tting_os_scrub::scrub;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_scrub::scrub;
 
 use crate::{send, set_state};
 
-pub(crate) const REPO: &str = "VMS-Holdings/tting-os";
+pub(crate) const REPO: &str = "VMS-Holdings/tting-task-manager";
+/// GitHub 는 저장소 이름을 바꾼 뒤 새 이름을 돌려주지만, 그 전에 쓴 PR 본문과 주소에는 옛 이름이 남아 있다.
+const REPO_NAMES: [&str; 2] = [REPO, legacy::APP_REPO];
 const TARGET: &str = "tting";
 const KIND: &str = "os_feedback";
 /// AI 가 잘못 알아들어 쏟아 내지 않게 막는 이 컴퓨터의 하루 상한. 모두 합친 상한(99)은 tting.ai 가 센다.
@@ -43,10 +45,11 @@ const EXCERPT_CHARS: usize = 240;
 const TIMEOUT: StdDuration = StdDuration::from_secs(20);
 
 static CLIENT: LazyLock<reqwest::Client> =
-    LazyLock::new(|| tting_os_server_kit::http_client(TIMEOUT));
+    LazyLock::new(|| tting_task_manager_server_kit::http_client(TIMEOUT));
 
 fn github_api() -> String {
-    std::env::var("TTING_OS_GITHUB_API_URL").unwrap_or_else(|_| "https://api.github.com".into())
+    std::env::var("TTING_TASK_MANAGER_GITHUB_API_URL")
+        .unwrap_or_else(|_| "https://api.github.com".into())
 }
 
 /// 공개 저장소라 토큰 없이 읽는다. GitHub 연결이 있으면 그 토큰으로 상한만 넓힌다.
@@ -69,13 +72,15 @@ async fn github_get(path: &str, query: &[(&str, &str)], token: Option<&str>) -> 
         403 | 429 => Err(AppError::unavailable(
             "GitHub's request limit is used up for now: try again in a few minutes (connecting GitHub in Settings → Connections raises it)",
         )),
-        _ => Err(AppError::unavailable(tting_os_scrub::scrubbed_line(
-            &format!(
-                "GitHub HTTP {status}: {}",
-                v["message"].as_str().unwrap_or_default()
+        _ => Err(AppError::unavailable(
+            tting_task_manager_scrub::scrubbed_line(
+                &format!(
+                    "GitHub HTTP {status}: {}",
+                    v["message"].as_str().unwrap_or_default()
+                ),
+                300,
             ),
-            300,
-        ))),
+        )),
     }
 }
 
@@ -88,8 +93,8 @@ fn version(s: &str) -> Option<Version> {
 }
 
 fn installed() -> Option<Version> {
-    tting_os_base::RELEASE
-        .then(|| version(tting_os_base::VERSION))
+    tting_task_manager_base::RELEASE
+        .then(|| version(tting_task_manager_base::VERSION))
         .flatten()
 }
 
@@ -162,6 +167,11 @@ struct Hit {
     excerpt: String,
 }
 
+fn is_ours(full_name: &Value) -> bool {
+    let name = full_name.as_str().unwrap_or_default();
+    REPO_NAMES.iter().any(|r| r.eq_ignore_ascii_case(name))
+}
+
 fn is_open_issue(n: &Value) -> bool {
     n.get("pull_request").is_none() && n["state"] == "open"
 }
@@ -170,7 +180,7 @@ fn is_open_issue(n: &Value) -> bool {
 fn closing_prs(number: i64, timeline: &Value) -> Vec<Pr> {
     let re = Regex::new(&format!(
         r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+(?:{repo}#|https://github\.com/{repo}/issues/|#){number}\b",
-        repo = regex::escape(REPO)
+        repo = format!("(?:{})", REPO_NAMES.map(regex::escape).join("|"))
     ))
     .expect("closing keyword pattern");
     timeline
@@ -180,7 +190,7 @@ fn closing_prs(number: i64, timeline: &Value) -> Vec<Pr> {
         .filter(|e| e["event"] == "cross-referenced")
         .map(|e| &e["source"]["issue"])
         .filter(|s| s.get("pull_request").is_some())
-        .filter(|s| s["repository"]["full_name"] == REPO)
+        .filter(|s| is_ours(&s["repository"]["full_name"]))
         .filter(|s| re.is_match(s["body"].as_str().unwrap_or_default()))
         .map(|s| Pr {
             number: s["number"].as_i64().unwrap_or_default(),
@@ -270,27 +280,42 @@ fn merged_items<'a>(all: &'a Value, any: &'a Value) -> Vec<&'a Value> {
         .collect()
 }
 
+async fn search(
+    repo: &str,
+    words: &[String],
+    tok: Option<&str>,
+) -> AppResult<(Value, Value, Value)> {
+    let per_page = SEARCH_FIRST.to_string();
+    let q_all = format!("repo:{repo} {}", words.join(" "));
+    let q_any = format!("repo:{repo} {}", words.join(" OR "));
+    let releases_path = format!("repos/{repo}/releases");
+    let all_q = [("q", q_all.as_str()), ("per_page", per_page.as_str())];
+    let any_q = [("q", q_any.as_str()), ("per_page", per_page.as_str())];
+    tokio::try_join!(
+        github_get("search/issues", &all_q, tok),
+        github_get("search/issues", &any_q, tok),
+        github_get(&releases_path, &[("per_page", "100")], tok),
+    )
+}
+
 async fn lookup(ctx: &Ctx, query: &str) -> AppResult<ToolOutput> {
     let words = keywords(query);
     if words.is_empty() {
         return Err(AppError::invalid("query needs keywords"));
     }
-    let token = tting_os_accounts::source_token(ctx, "github", None)
+    let token = tting_task_manager_accounts::source_token(ctx, "github", None)
         .await
         .ok()
         .flatten();
     let tok = token.as_deref();
-    let per_page = SEARCH_FIRST.to_string();
-    let q_all = format!("repo:{REPO} {}", words.join(" "));
-    let q_any = format!("repo:{REPO} {}", words.join(" OR "));
-    let releases_path = format!("repos/{REPO}/releases");
-    let all_q = [("q", q_all.as_str()), ("per_page", per_page.as_str())];
-    let any_q = [("q", q_any.as_str()), ("per_page", per_page.as_str())];
-    let (all, any, rels) = tokio::try_join!(
-        github_get("search/issues", &all_q, tok),
-        github_get("search/issues", &any_q, tok),
-        github_get(&releases_path, &[("per_page", "100")], tok),
-    )?;
+    // 저장소 이름을 바꾸기 전에는 새 이름으로 찾을 수 없어 옛 이름으로 다시 묻는다.
+    let (repo, (all, any, rels)) = match search(REPO, &words, tok).await {
+        Ok(found) => (REPO, found),
+        Err(e) => match search(legacy::APP_REPO, &words, tok).await {
+            Ok(found) => (legacy::APP_REPO, found),
+            Err(_) => return Err(e),
+        },
+    };
     let items = merged_items(&all, &any);
     let mut linked: Vec<Vec<Pr>> = vec![Vec::new(); items.len()];
     for (i, n) in items
@@ -300,7 +325,7 @@ async fn lookup(ctx: &Ctx, query: &str) -> AppResult<ToolOutput> {
         .take(LINK_LOOKUPS)
     {
         let num = n["number"].as_i64().unwrap_or_default();
-        let path = format!("repos/{REPO}/issues/{num}/timeline");
+        let path = format!("repos/{repo}/issues/{num}/timeline");
         match github_get(&path, &[("per_page", "100")], tok).await {
             Ok(t) => linked[i] = closing_prs(num, &t),
             Err(e) => tracing::debug!(issue = num, error = %e, "timeline not read"),
@@ -400,10 +425,10 @@ async fn claim(db: &Store, payload: Value, key: String) -> AppResult<Claim> {
 }
 
 fn build() -> String {
-    if tting_os_base::RELEASE {
-        tting_os_base::VERSION.to_string()
+    if tting_task_manager_base::RELEASE {
+        tting_task_manager_base::VERSION.to_string()
     } else {
-        format!("{}-dev", tting_os_base::VERSION)
+        format!("{}-dev", tting_task_manager_base::VERSION)
     }
 }
 
@@ -452,27 +477,27 @@ async fn report(ctx: &Ctx, a: &Value) -> AppResult<ToolOutput> {
     let id = match claim(db, payload.clone(), key).await? {
         Claim::Sent(result) => {
             return Ok(ToolOutput::new(
-                "this report was already sent to the tting-os team",
+                "this report was already sent to the tting-task-manager team",
                 result,
             ));
         }
         Claim::Send(id) => id,
     };
-    if let Some(device) = tting_os_accounts::install_id(&ctx.paths.home).await {
+    if let Some(device) = tting_task_manager_accounts::install_id(&ctx.paths.home).await {
         payload["device"] = json!(device);
     }
     let api = ctx.config().tting.api_url;
-    match send::tting_os_feedback(&api, &payload).await {
+    match send::tting_task_manager_feedback(&api, &payload).await {
         Ok(result) => {
             set_state(db, &id, "sent", None, Some(result.clone())).await?;
             ctx.events.changed("outputs");
             Ok(ToolOutput::new(
-                "sent to the tting-os team (they read it in Slack)",
+                "sent to the tting-task-manager team (they read it in Slack)",
                 result,
             ))
         }
         Err(e) => {
-            let msg = tting_os_scrub::scrubbed_line(&e.to_string(), 300);
+            let msg = tting_task_manager_scrub::scrubbed_line(&e.to_string(), 300);
             set_state(db, &id, "failed", Some(&msg), None).await?;
             Err(e)
         }
@@ -609,12 +634,19 @@ mod tests {
             ev(219, "Closes #187", REPO),
             ev(223, "#187 in_progress (PR #219)", REPO),
             ev(230, "fixes #1870", REPO),
-            ev(231, "Fixes https://github.com/VMS-Holdings/tting-os/issues/187", REPO),
+            ev(231, "Fixes https://github.com/VMS-Holdings/tting-task-manager/issues/187", REPO),
             ev(232, "Closes #187", "someone/fork"),
+            ev(233, "Closes #187", legacy::APP_REPO),
+            ev(
+                234,
+                &format!("Fixes https://github.com/{}/issues/187", legacy::APP_REPO),
+                REPO,
+            ),
+            ev(235, &format!("fixes {}#187", legacy::APP_REPO), REPO),
             {"event": "closed"},
         ]);
         let got: Vec<i64> = closing_prs(187, &t).iter().map(|p| p.number).collect();
-        assert_eq!(got, [219, 231]);
+        assert_eq!(got, [219, 231, 233, 234, 235]);
     }
 
     #[test]

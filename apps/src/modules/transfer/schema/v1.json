@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/VMS-Holdings/tting-os/blob/main/apps/src/modules/transfer/schema/v1.json",
-  "title": "tting-os data records",
+  "$id": "https://github.com/VMS-Holdings/tting-task-manager/blob/main/apps/src/modules/transfer/schema/v1.json",
+  "title": "tting-task-manager data records",
   "description": "One JSON object per line in records/<YYYY-MM-DD>/<record>.jsonl (format version 2; see README.md). `record` names the kind of object.",
   "oneOf": [
     {
@@ -63,7 +63,7 @@
         },
         "id": {
           "type": "string",
-          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-os exports use their own ids."
+          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-task-manager exports use their own ids."
         },
         "kind": {
           "type": "string",
@@ -267,7 +267,7 @@
         },
         "meta": {
           "type": "object",
-          "description": "Other values tting-os keeps on the task."
+          "description": "Other values tting-task-manager keeps on the task."
         },
         "created_at": {
           "type": "string",
@@ -315,7 +315,7 @@
         },
         "id": {
           "type": "string",
-          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-os exports use their own ids."
+          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-task-manager exports use their own ids."
         },
         "title": {
           "type": "string",
@@ -445,7 +445,7 @@
         },
         "id": {
           "type": "string",
-          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-os exports use their own ids."
+          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-task-manager exports use their own ids."
         },
         "task": {
           "type": "string",
@@ -591,7 +591,7 @@
         },
         "id": {
           "type": "string",
-          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-os exports use their own ids."
+          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-task-manager exports use their own ids."
         },
         "name": {
           "type": "string",
@@ -654,7 +654,7 @@
         },
         "id": {
           "type": "string",
-          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-os exports use their own ids. Default `<source>:<source_id>`."
+          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-task-manager exports use their own ids. Default `<source>:<source_id>`."
         },
         "kind": {
           "type": "string",
@@ -917,7 +917,7 @@
       ]
     },
     "vault_doc": {
-      "description": "A Markdown file of a vault, front matter included. Give the front matter a `type` (a class of the ontology, such as guide, spec, analysis, decision, system) and a `title`: without `type` the file is kept but is not a full node of the graph. `index.md` files are made by tting-os and are left out.",
+      "description": "A Markdown file of a vault, front matter included. Give the front matter a `type` (a class of the ontology, such as guide, spec, analysis, decision, system) and a `title`: without `type` the file is kept but is not a full node of the graph. `index.md` files are made by tting-task-manager and are left out.",
       "x-section": "vault",
       "type": "object",
       "required": [
@@ -945,7 +945,7 @@
         "created_at": {
           "type": "string",
           "format": "date-time",
-          "description": "When the file was made. tting-os writes it on export to pick the day folder; it is not kept on import."
+          "description": "When the file was made. tting-task-manager writes it on export to pick the day folder; it is not kept on import."
         },
         "updated_at": {
           "type": "string",
@@ -977,7 +977,7 @@
         },
         "id": {
           "type": "string",
-          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-os exports use their own ids."
+          "description": "Id in the system the data comes from. Any text; keep it the same every time you send this record. tting-task-manager exports use their own ids."
         },
         "title": {
           "type": "string",
@@ -1392,7 +1392,7 @@
       ]
     },
     "graph_edge": {
-      "description": "An edge of the knowledge graph. An imported `rel` edge is written to the `relations` in the front matter of the document it starts from, so both documents need front matter. Edges that come from links, tags and sources, and inferred edges, are made again by tting-os and change nothing.",
+      "description": "An edge of the knowledge graph. An imported `rel` edge is written to the `relations` in the front matter of the document it starts from, so both documents need front matter. Edges that come from links, tags and sources, and inferred edges, are made again by tting-task-manager and change nothing.",
       "x-section": "graph",
       "type": "object",
       "required": [

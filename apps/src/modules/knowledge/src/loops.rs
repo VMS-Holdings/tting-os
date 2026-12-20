@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::{Datelike, NaiveDate, Utc, Weekday};
-use tting_os_base::AppResult;
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_runtime::Ctx;
 
 use crate::{facts, feedback, memory, service};
 
@@ -65,7 +65,7 @@ async fn layers_tick(ctx: &Ctx, day: &Mutex<Option<NaiveDate>>) -> AppResult<()>
     {
         tracing::debug!(error = %e, "mirror skipped");
     }
-    let today = tting_os_base::time::today_kst();
+    let today = tting_task_manager_base::time::today_kst();
     if *day.lock().expect("day lock") == Some(today) || service::index(ctx).is_err() {
         return Ok(());
     }
@@ -86,22 +86,22 @@ async fn layers_tick(ctx: &Ctx, day: &Mutex<Option<NaiveDate>>) -> AppResult<()>
 pub fn spawn(ctx: Arc<Ctx>) {
     // 모델 호출이 없는 vault 적재는 knowledge 설정과 따로 짧게 돈다. 색인을 바꿔 끼운 직후에도 곧 채운다.
     let c = ctx.clone();
-    tting_os_runtime::every("knowledge.vault_load", VAULT_LOAD_EVERY, move || {
+    tting_task_manager_runtime::every("knowledge.vault_load", VAULT_LOAD_EVERY, move || {
         let c = c.clone();
         async move { service::load_vault(&c).await.map(drop) }
     });
     let c = ctx.clone();
-    tting_os_runtime::every_setting(ctx.clone(), "knowledge", move || {
+    tting_task_manager_runtime::every_setting(ctx.clone(), "knowledge", move || {
         let c = c.clone();
         async move { tick(&c).await }
     });
     let c = ctx.clone();
     let day = Arc::new(Mutex::new(None));
-    tting_os_runtime::every_setting(ctx.clone(), "knowledge_layers", move || {
+    tting_task_manager_runtime::every_setting(ctx.clone(), "knowledge_layers", move || {
         let (c, day) = (c.clone(), day.clone());
         async move { layers_tick(&c, &day).await }
     });
-    tting_os_runtime::every(
+    tting_task_manager_runtime::every(
         "knowledge.meta_backup",
         Duration::from_secs(6 * 3600),
         move || {

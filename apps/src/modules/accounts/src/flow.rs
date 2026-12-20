@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, EditOp, Paths};
-use tting_os_mcp::{Body, Http, Session};
-use tting_os_secrets::SecretStore;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{Config, EditOp, Paths};
+use tting_task_manager_mcp::{Body, Http, Session};
+use tting_task_manager_secrets::SecretStore;
 
 use crate::clients::ClientCache;
 use crate::device;
@@ -26,7 +26,7 @@ use crate::store::{self, AccountEntry, Identity, Owner, Save};
 
 pub const CALLBACK_PATH: &str = "/oauth/callback";
 /// tting 이 정적 호스팅하는 CIMD 문서 (원본 `apps/oauth/client.json`).
-pub const CIMD_URL: &str = "https://os.tting.ai/oauth/client.json";
+pub const CIMD_URL: &str = "https://task-manager.tting.ai/oauth/client.json";
 pub const CANCELED: &str = "server.error.oauth_canceled";
 const PENDING_TTL: Duration = Duration::from_secs(15 * 60);
 const CIMD_RETRY: Duration = Duration::from_secs(60);
@@ -44,8 +44,8 @@ pub struct Env {
     pub http: Arc<dyn Http>,
     pub secrets: Arc<dyn SecretStore>,
     pub clients: Arc<dyn ClientCache>,
-    pub feeds: Arc<dyn tting_os_feed::Feeds>,
-    pub mailbox: Arc<dyn tting_os_mail::Mailbox>,
+    pub feeds: Arc<dyn tting_task_manager_feed::Feeds>,
+    pub mailbox: Arc<dyn tting_task_manager_mail::Mailbox>,
     /// GitHub CLI. 설치돼 있지 않으면 없다.
     pub gh: Option<std::path::PathBuf>,
     pub redirect_uri: String,
@@ -58,7 +58,11 @@ pub struct Env {
 impl Env {
     /// 이름을 안 정한 연결의 이름.
     pub(crate) fn default_name(&self, name_key: &str, identity: &Identity) -> String {
-        let base = tting_os_i18n::Catalog::embedded().t(&self.lang, name_key, &Default::default());
+        let base = tting_task_manager_i18n::Catalog::embedded().t(
+            &self.lang,
+            name_key,
+            &Default::default(),
+        );
         names::for_account(&self.cfg, &base, &identity.label)
     }
 }
@@ -573,7 +577,7 @@ impl Flows {
 /// 인가 서버가 콜백에 실어 보낸 실패. 동의 화면에서 거절한 것(`access_denied`)은 사용자가 취소한 것으로 알린다.
 fn denied(code: &str, description: Option<&str>) -> AppError {
     let description = description.map(str::trim).filter(|d| !d.is_empty());
-    let why = tting_os_scrub::scrubbed_line(description.unwrap_or(code), 200);
+    let why = tting_task_manager_scrub::scrubbed_line(description.unwrap_or(code), 200);
     let e = AppError::forbidden(format!("authorization denied: {why}"));
     match (code, description) {
         ("access_denied", _) => e.with_key(CANCELED, Default::default()),
@@ -586,7 +590,7 @@ fn token_failed(t: &Target, status: u16, v: &Value) -> AppError {
     let err = v.get("error").and_then(Value::as_str).unwrap_or("?");
     AppError::unavailable(format!(
         "token exchange failed {status}: {}",
-        tting_os_scrub::scrubbed_line(err, 80)
+        tting_task_manager_scrub::scrubbed_line(err, 80)
     ))
     .keyed(
         "server.error.oauth_token_failed",
@@ -623,7 +627,7 @@ pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Co
     if t.provider == TTING {
         store::save_bundle(env.secrets.as_ref(), &Owner::account(TTING), &b).await?;
         let ops = store::plain_account_ops(&env.cfg, TTING, TTING, method, t.mcp_url(), &identity);
-        tting_os_config::edit_config_file(&env.paths, None, &ops)?;
+        tting_task_manager_config::edit_config_file(&env.paths, None, &ops)?;
         return Ok(done(TTING.into(), vec![TTING.into()]));
     }
     let custom_url = (t.provider == CUSTOM).then(|| t.mcp_url());
@@ -696,7 +700,7 @@ pub(crate) async fn complete(env: &Env, who: &Grantee, g: Grant) -> AppResult<Co
     let owner = Owner::connection(&key);
     store::save_bundle(env.secrets.as_ref(), &owner, &b).await?;
     env.secrets.delete(&owner.key(store::TOKEN)?).await?;
-    tting_os_config::edit_config_file(&env.paths, None, &ops)?;
+    tting_task_manager_config::edit_config_file(&env.paths, None, &ops)?;
     if refused {
         return Err(
             AppError::forbidden(format!("{}: write scope not granted", t.provider))

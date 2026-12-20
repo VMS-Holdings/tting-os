@@ -11,16 +11,16 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_app::tasks::{self, NewTask};
-use tting_os_base::text::clip;
-use tting_os_base::{AppResult, refs::to_ref};
-use tting_os_db::rusqlite::params;
-use tting_os_db::{Ms, Store, exec, scalar};
-use tting_os_mcp::McpClient;
-use tting_os_mcp::str_arg;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::NoticeLevel;
-use tting_os_skills::slots;
+use tting_task_manager_app::tasks::{self, NewTask};
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppResult, refs::to_ref};
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{Ms, Store, exec, scalar};
+use tting_task_manager_mcp::McpClient;
+use tting_task_manager_mcp::str_arg;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::NoticeLevel;
+use tting_task_manager_skills::slots;
 
 use crate::model::{self, NewRun};
 use crate::service::service;
@@ -79,7 +79,7 @@ pub struct TickReport {
 pub async fn get_cursor(db: &Store) -> AppResult<Option<i64>> {
     let r: Option<String> = db
         .read(|c| {
-            tting_os_db::first(
+            tting_task_manager_db::first(
                 c,
                 "SELECT cursor FROM trigger_cursors WHERE feed = ?1",
                 [FEED],
@@ -212,7 +212,7 @@ async fn on_activity(
     let key = (source.to_owned(), source_id.to_owned());
     let (found, tomb): (Option<String>, bool) = pool
         .read(move |c| {
-            let found = tting_os_db::first(
+            let found = tting_task_manager_db::first(
                 c,
                 "SELECT id FROM items WHERE source = ?1 AND source_id = ?2 AND kind = 'task'",
                 [&key.0, &key.1],
@@ -250,7 +250,7 @@ async fn on_activity(
                     tags: vec![format!("trigger:{kind}")],
                     meta: Some(json!({
                         "source_ref": source_ref,
-                        "text": str_arg(row, "object_body").map(tting_os_scrub::scrub),
+                        "text": str_arg(row, "object_body").map(tting_task_manager_scrub::scrub),
                         "trigger": kind,
                     })),
                     ..Default::default()

@@ -1,5 +1,5 @@
-// 화면 한 장의 틀(@tting-os/ui `ScreenFrame`)에 보기 전환을 넣은 것. 할 일을 보는 화면은 `TaskScreen`, 나머지는 `Screen` 으로만 틀을 잡는다.
-import { Button, Kbd, ScreenFrame, Skeleton, SkeletonList } from '@tting-os/ui'
+// 화면 한 장의 틀(@tting-task-manager/ui `ScreenFrame`)에 보기 전환을 넣은 것. 할 일을 보는 화면은 `TaskScreen`, 나머지는 `Screen` 으로만 틀을 잡는다.
+import { Button, Kbd, ScreenFrame, Skeleton, SkeletonList } from '@tting-task-manager/ui'
 import { Search, SquaresUnite } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'

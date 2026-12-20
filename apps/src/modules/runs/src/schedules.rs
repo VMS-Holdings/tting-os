@@ -5,11 +5,11 @@ use std::sync::Arc;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_app::tasks::{self, NewTask};
-use tting_os_base::{AppError, AppResult, ids::new_id};
-use tting_os_db::rusqlite::{Row, params};
-use tting_os_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
-use tting_os_runtime::Ctx;
+use tting_task_manager_app::tasks::{self, NewTask};
+use tting_task_manager_base::{AppError, AppResult, ids::new_id};
+use tting_task_manager_db::rusqlite::{Row, params};
+use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
+use tting_task_manager_runtime::Ctx;
 
 use crate::model::NewRun;
 use crate::recur::{Action, Recur};
@@ -35,7 +35,7 @@ const COLS: &str =
     "id, title, note, enabled, task_id, role, model, created_at, recur, last_fired, last_at";
 
 impl Schedule {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             title: r.get("title")?,
@@ -123,7 +123,7 @@ pub async fn save(ctx: &Arc<Ctx>, a: SaveArgs) -> AppResult<Schedule> {
     let args = (
         a.id.clone().unwrap_or_else(new_id),
         a.title.trim().to_owned(),
-        tting_os_scrub::scrub(&a.note),
+        tting_task_manager_scrub::scrub(&a.note),
         a.enabled,
         role,
         model,
@@ -197,7 +197,7 @@ pub async fn tick(ctx: &Arc<Ctx>, now: DateTime<Utc>) -> AppResult<usize> {
                 let task_id = match existing {
                     Some(t) => {
                         if !t.is_open() {
-                            tting_os_app::finish::move_to(&pool, &t.id, "todo").await?;
+                            tting_task_manager_app::finish::move_to(&pool, &t.id, "todo").await?;
                         }
                         t.id
                     }

@@ -1,6 +1,6 @@
 // 브라우저 로그인을 누른 뒤: 주소가 준비될 때까지 단추의 진행 상태, 브라우저에서 마치기를 기다리는 동안 그 자리에 보이는 상태와 「브라우저 다시 열기」 · 「취소」.
 import * as React from 'react'
-import { Button, type ButtonProps, cn, Spinner, toast } from '@tting-os/ui'
+import { Button, type ButtonProps, cn, Spinner, toast } from '@tting-task-manager/ui'
 import { fixtureMode, openUrl } from '../api'
 import type { PendingLogin } from '../api-types'
 import { useT } from '../i18n'

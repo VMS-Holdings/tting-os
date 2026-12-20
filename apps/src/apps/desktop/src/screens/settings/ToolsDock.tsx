@@ -17,7 +17,7 @@ import {
   TabsTrigger,
   toast,
   Tooltip,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { ChevronDown, ChevronUp, Play, ScrollText, Square, SquareTerminal, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import { hhmm, useT } from '../../i18n'
@@ -32,13 +32,13 @@ const DOCK_HEIGHT = 300
 const DOCK_MIN = 160
 /** 접었을 때 남는 머리 (PaneHead 높이) */
 const DOCK_HEAD = 40
-const COMMAND_EXAMPLE = 'tting-os health'
+const COMMAND_EXAMPLE = 'tting-task-manager health'
 
 /** 화면을 옮겼다 돌아와도 보던 탭을 연다 */
 let lastTab: Tab = 'log'
 
 const RunContext = React.createContext<(cmd: string) => void>(() => {})
-/** 명령 모음의 「실행」: `tting-os` 는 콘솔 로그에서, 다른 프로그램은 터미널에서 돌린다. 적어 둔 비밀은 넘기지 않는다 */
+/** 명령 모음의 「실행」: `tting-task-manager` 는 콘솔 로그에서, 다른 프로그램은 터미널에서 돌린다. 적어 둔 비밀은 넘기지 않는다 */
 export const useRunCommand = () => React.useContext(RunContext)
 
 export function ToolsDock({ children }: { children: React.ReactNode }) {

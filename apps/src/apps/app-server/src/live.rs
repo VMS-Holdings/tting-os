@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_runs::{Live, LiveKind};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_runs::{Live, LiveKind};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::Rpc;
 
 const MEMORY_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -83,13 +83,13 @@ fn newest_first(items: &mut [Value]) {
 }
 
 pub(crate) async fn live(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> {
-    let mut items: Vec<Value> = tting_os_runs::live_entries(ctx, workspace.clone())
+    let mut items: Vec<Value> = tting_task_manager_runs::live_entries(ctx, workspace.clone())
         .await?
         .iter()
         .map(run_item)
         .collect();
     items.extend(
-        tting_os_runs::live_chats(ctx, workspace)
+        tting_task_manager_runs::live_chats(ctx, workspace)
             .await?
             .iter()
             .map(chat_item),
@@ -102,7 +102,7 @@ pub(crate) async fn live(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult
         };
         items.push(job_item("collect", title, &c, json!({"screen": "graph"})));
     }
-    for j in tting_os_runs::running_jobs(ctx).await? {
+    for j in tting_task_manager_runs::running_jobs(ctx).await? {
         items.push(job_item(
             "job",
             &j["title"],
@@ -110,7 +110,7 @@ pub(crate) async fn live(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult
             json!({"screen": "trigger", "tab": "scheduler"}),
         ));
     }
-    for m in tting_os_market::running(ctx).await? {
+    for m in tting_task_manager_market::running(ctx).await? {
         items.push(job_item(
             "market",
             &m["name"],
@@ -119,7 +119,7 @@ pub(crate) async fn live(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult
         ));
     }
     newest_first(&mut items);
-    Ok(json!({"items": items, "next": tting_os_runs::next_scheduled(ctx).await?}))
+    Ok(json!({"items": items, "next": tting_task_manager_runs::next_scheduled(ctx).await?}))
 }
 
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {

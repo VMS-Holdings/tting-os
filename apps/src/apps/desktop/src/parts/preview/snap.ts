@@ -1,5 +1,5 @@
 // 보낼 때 함께 붙이는 그림: 그림 결과물은 표시(점 · 영역 · 글)를 그려 넣은 한 장, PDF 영역은 그 부분을 잘라 한 장씩
-import { loadPdfjs } from '@tting-os/ui'
+import { loadPdfjs } from '@tting-task-manager/ui'
 import { call } from '../../api'
 import type { Preview, PreviewComment } from '../../api-types'
 import { type DraftFile, uploadFiles } from '../files'

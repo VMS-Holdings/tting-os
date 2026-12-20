@@ -1,5 +1,5 @@
 // 앱 셸: 창 전체 높이 사이드바 | heading + 경고 띠 + 살려 둔 화면(keep-alive). 설정은 사이드바 자리에 메뉴를, 화면 자리에 내용을 연다.
-import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } from '@tting-os/ui'
+import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { watchFileDrag } from '../parts/plugin-drag'
 import { call, errorText, legacyDataNotice, onShellEvent, watchdogRestart, watchdogState } from '../api'
@@ -123,8 +123,8 @@ function Shell() {
     }
     void watchdogState().then(onWd)
     const offs: (() => void)[] = []
-    void onShellEvent<WatchdogState>('tting-os://watchdog', onWd).then((f) => offs.push(f))
-    void onShellEvent<NoticeTarget>('tting-os://route', openNotice).then((f) => offs.push(f))
+    void onShellEvent<WatchdogState>('tting-task-manager://watchdog', onWd).then((f) => offs.push(f))
+    void onShellEvent<NoticeTarget>('tting-task-manager://route', openNotice).then((f) => offs.push(f))
     return () => offs.forEach((f) => f())
   }, [])
 

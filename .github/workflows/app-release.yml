@@ -57,7 +57,7 @@ jobs:
         shell: bash
     env:
       CARGO_TERM_COLOR: always
-      TTING_OS_VERSION: ${{ needs.version.outputs.ver }}
+      TTING_TASK_MANAGER_VERSION: ${{ needs.version.outputs.ver }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
       # linuxdeploy 의 strip 이 새 툴체인 바이너리에서 실패한다
@@ -102,7 +102,7 @@ jobs:
       - name: 버전 써 넣기 (커밋하지 않는다 — 정본은 태그)
         run: |
           set -euo pipefail
-          ver="$TTING_OS_VERSION"
+          ver="$TTING_TASK_MANAGER_VERSION"
           sed -i.bak "s/^version = \"0.1.0\"/version = \"$ver\"/" Cargo.toml && rm Cargo.toml.bak
           node -e 'const f=process.argv[1];const fs=require("fs");const j=JSON.parse(fs.readFileSync(f));j.version=process.argv[2];fs.writeFileSync(f,JSON.stringify(j,null,2))' src/apps/desktop/package.json "$ver"
       - name: 묶기
@@ -112,7 +112,8 @@ jobs:
         run: |
           pnpm tauri build --verbose --target "${{ matrix.target }}" \
             --config src-tauri/tauri.bundle.conf.json \
-            --config "{\"version\":\"$TTING_OS_VERSION\"}"
+            --config src-tauri/tauri.renamed.conf.json5 \
+            --config "{\"version\":\"$TTING_TASK_MANAGER_VERSION\"}"
       - name: 산출물 모으기
         run: |
           set -euo pipefail
@@ -122,7 +123,7 @@ jobs:
           find "$b" -maxdepth 2 -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.sig' \) -exec cp {} "$out/" \;
           cd "$out"
           ls
-          ls -- *"$TTING_OS_VERSION"* >/dev/null 2>&1 || { echo "no bundle named with $TTING_OS_VERSION" >&2; exit 1; }
+          ls -- *"$TTING_TASK_MANAGER_VERSION"* >/dev/null 2>&1 || { echo "no bundle named with $TTING_TASK_MANAGER_VERSION" >&2; exit 1; }
           for f in *; do
             case "$f" in *.sig) continue ;; esac
             sha256sum "$f" > "$f.sha256"

@@ -9,13 +9,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use async_trait::async_trait;
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::chat_models::Engine;
-use tting_os_knowledge::memory::{self, Judge, RememberArgs};
-use tting_os_knowledge::nodes;
-use tting_os_model::{JsonModel, ModelCall, ModelOutput};
-use tting_os_runtime::Ctx;
-use tting_os_testkit::repo_root;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::chat_models::Engine;
+use tting_task_manager_knowledge::memory::{self, Judge, RememberArgs};
+use tting_task_manager_knowledge::nodes;
+use tting_task_manager_model::{JsonModel, ModelCall, ModelOutput};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_testkit::repo_root;
 
 use common::{app_exec, app_text, idx};
 
@@ -48,7 +48,7 @@ impl JsonModel for FakeCount {
 }
 
 fn episodic(vdir: &Path, rel: &str, typ: &str, title: &str, days_ago: i64, extra: &str) {
-    let at = tting_os_vault::kst_iso(Utc::now() - Duration::days(days_ago));
+    let at = tting_task_manager_vault::kst_iso(Utc::now() - Duration::days(days_ago));
     let p = vdir.join(rel);
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
     std::fs::write(
@@ -66,8 +66,8 @@ fn tier(ctx: &Ctx, key: &str) -> Option<String> {
 
 fn fm_str(path: &Path, key: &str) -> Option<String> {
     let t = std::fs::read_to_string(path).ok()?;
-    let (f, _) = tting_os_vault::fm::split(&t);
-    tting_os_vault::fm::get_str(f.map()?, key)
+    let (f, _) = tting_task_manager_vault::fm::split(&t);
+    tting_task_manager_vault::fm::get_str(f.map()?, key)
 }
 
 #[tokio::test]
@@ -111,7 +111,7 @@ async fn rollup_communities_mirror_feedback() {
         50,
         "kg: false\n",
     );
-    let r = tting_os_knowledge::rollup(&ctx).await.unwrap();
+    let r = tting_task_manager_knowledge::rollup(&ctx).await.unwrap();
     let w = &r["vaults"]["work"];
     assert_eq!(w["summaries"], 3, "{r}");
     assert_eq!(w["marked"], 3);
@@ -167,7 +167,7 @@ async fn rollup_communities_mirror_feedback() {
         "kg: false 는 kg 밖"
     );
     // 멱등
-    let again = tting_os_knowledge::rollup(&ctx).await.unwrap();
+    let again = tting_task_manager_knowledge::rollup(&ctx).await.unwrap();
     assert_eq!(again["vaults"]["work"]["written"], 0);
     assert_eq!(again["vaults"]["work"]["marked"], 0);
     assert!(again["sync"].is_null());
@@ -183,7 +183,9 @@ async fn rollup_communities_mirror_feedback() {
         timeout: std::time::Duration::from_secs(60),
         language: String::new(),
     };
-    let c = tting_os_knowledge::communities(&ctx, &j).await.unwrap();
+    let c = tting_task_manager_knowledge::communities(&ctx, &j)
+        .await
+        .unwrap();
     let n = c["communities"]["summarized"].as_u64().unwrap();
     assert!(n >= 1, "{c}");
     assert_eq!(count.1.load(Ordering::SeqCst) as u64, n);
@@ -193,9 +195,13 @@ async fn rollup_communities_mirror_feedback() {
         .filter(|e| e.file_name() != "index.md")
         .collect();
     assert_eq!(files.len() as u64, n);
-    let rep = tting_os_vault::okf::check_vault(&vdir, "work", tting_os_base::time::today_kst());
+    let rep = tting_task_manager_vault::okf::check_vault(
+        &vdir,
+        "work",
+        tting_task_manager_base::time::today_kst(),
+    );
     assert!(rep.ok, "{:#?}", rep.errors);
-    let g = tting_os_knowledge::queries::graph(&idx(&ctx), &Default::default()).unwrap();
+    let g = tting_task_manager_knowledge::queries::graph(&idx(&ctx), &Default::default()).unwrap();
     assert!(!g["communities"].as_array().unwrap().is_empty());
     assert!(
         g["clusters"]
@@ -214,12 +220,14 @@ async fn rollup_communities_mirror_feedback() {
             .any(|x| x["community"].is_string())
     );
     // 구성이 같으면 다시 요약하지 않는다
-    let c2 = tting_os_knowledge::communities(&ctx, &j).await.unwrap();
+    let c2 = tting_task_manager_knowledge::communities(&ctx, &j)
+        .await
+        .unwrap();
     assert_eq!(c2["communities"]["summarized"], 0);
     assert!(c2["communities"]["unchanged"].as_u64().unwrap() >= n);
 
     // 3) app 상태 거울 (후보 · 충돌 · 끝난 Run) — DB 표는 그대로 정본
-    let rem = tting_os_knowledge::remember(
+    let rem = tting_task_manager_knowledge::remember(
         &ctx,
         &RememberArgs {
             text: "배포는 목요일에 한다".into(),
@@ -235,7 +243,7 @@ async fn rollup_communities_mirror_feedback() {
     app_exec(&ctx, "INSERT INTO items (id, kind, title, status, source, source_id, workspace) VALUES ('t_run', 'task', '캐시 개선', 'done', 'app', 't_run', 'default')").await;
     let now_ms = Utc::now().timestamp_millis();
     app_exec(&ctx, &format!("INSERT INTO runs (id, task_id, state, summary, pr_url, started_at, updated_at, finished_at) VALUES ('run_t1', 't_run', 'done', 'TTL 을 줄였다', 'https://github.com/x/pull/1', {now_ms}, {now_ms}, {now_ms})")).await;
-    let m = tting_os_knowledge::mirror(&ctx).await.unwrap();
+    let m = tting_task_manager_knowledge::mirror(&ctx).await.unwrap();
     assert_eq!((m.candidates, m.conflicts, m.runs), (1, 1, 1), "{m:?}");
     let cpath = vdir.join(format!("episodic/candidate/{}.md", rem.id.to_lowercase()));
     assert_eq!(fm_str(&cpath, "truth").as_deref(), Some("candidate"));
@@ -250,7 +258,7 @@ async fn rollup_communities_mirror_feedback() {
             .unwrap()
             .contains("TTL 을 줄였다")
     );
-    let day = tting_os_base::time::today_kst();
+    let day = tting_task_manager_base::time::today_kst();
     let scrum = vdir.join(format!("episodic/scrum/{day}-morning.md"));
     assert!(
         std::fs::read_to_string(scrum)
@@ -259,11 +267,14 @@ async fn rollup_communities_mirror_feedback() {
         "vault 에 남는 스크럼 머리말은 화면 언어와 상관없이 영어"
     );
     assert_eq!(
-        tting_os_knowledge::mirror(&ctx).await.unwrap().written,
+        tting_task_manager_knowledge::mirror(&ctx)
+            .await
+            .unwrap()
+            .written,
         0,
         "멱등"
     );
-    let s = tting_os_knowledge::run_kg_sync(&ctx, false, false)
+    let s = tting_task_manager_knowledge::run_kg_sync(&ctx, false, false)
         .await
         .unwrap();
     assert_eq!(s.validation_errors, 0, "{s:?}");
@@ -288,15 +299,15 @@ async fn rollup_communities_mirror_feedback() {
         "거울은 kg 밖: {in_kg:?}"
     );
     // 확정되면 거울 상태도 바뀐다
-    tting_os_knowledge::review(&ctx, &rem.id, "reject")
+    tting_task_manager_knowledge::review(&ctx, &rem.id, "reject")
         .await
         .unwrap();
-    tting_os_knowledge::mirror(&ctx).await.unwrap();
+    tting_task_manager_knowledge::mirror(&ctx).await.unwrap();
     assert_eq!(fm_str(&cpath, "status").as_deref(), Some("deprecated"));
 
     // 4) 주간 진화 제안 (반려 · 검색 실패) — 자동 적용 없음
     for t in ["오늘 점심 뭐 먹지", "확인 중입니다"] {
-        let r = tting_os_knowledge::remember(
+        let r = tting_task_manager_knowledge::remember(
             &ctx,
             &RememberArgs {
                 text: t.into(),
@@ -306,15 +317,29 @@ async fn rollup_communities_mirror_feedback() {
         )
         .await
         .unwrap();
-        tting_os_knowledge::review(&ctx, &r.id, "reject")
+        tting_task_manager_knowledge::review(&ctx, &r.id, "reject")
             .await
             .unwrap();
     }
-    tting_os_knowledge::search_log::log(&app, "cmdk", "광고그룹 캐시 정책", 0, &json!([])).await;
-    tting_os_knowledge::search_log::log(&app, "cmdk", "광고그룹 캐시 정책", 0, &json!([])).await;
+    tting_task_manager_knowledge::search_log::log(
+        &app,
+        "cmdk",
+        "광고그룹 캐시 정책",
+        0,
+        &json!([]),
+    )
+    .await;
+    tting_task_manager_knowledge::search_log::log(
+        &app,
+        "cmdk",
+        "광고그룹 캐시 정책",
+        0,
+        &json!([]),
+    )
+    .await;
     let schema_before =
         std::fs::read_to_string(repo_root().join("ontology/memory-schema.yaml")).unwrap();
-    let fb = tting_os_knowledge::feedback(&ctx).await.unwrap();
+    let fb = tting_task_manager_knowledge::feedback(&ctx).await.unwrap();
     assert!(
         fb.proposals
             .iter()
@@ -329,14 +354,14 @@ async fn rollup_communities_mirror_feedback() {
         std::fs::read_to_string(repo_root().join("ontology/memory-schema.yaml")).unwrap(),
         schema_before
     );
-    let h = tting_os_knowledge::health(&ctx).await.unwrap();
+    let h = tting_task_manager_knowledge::health(&ctx).await.unwrap();
     assert_eq!(
         h["evolution"]["count"].as_u64().unwrap() as usize,
         fb.proposals.len()
     );
 
     // 5) 감쇠: 만료된 short 후보는 GC 로 아카이브(deprecated)
-    let r = tting_os_knowledge::remember(
+    let r = tting_task_manager_knowledge::remember(
         &ctx,
         &RememberArgs {
             text: "오래된 후보".into(),
@@ -367,7 +392,7 @@ async fn rollup_communities_mirror_feedback() {
     assert_eq!(st.as_deref(), Some("deprecated"));
 
     // 6) 7일 넘게 기다린 후보: Check 칸의 stale 로 따로 오고, 「모두 보관」은 GC 처럼 auto 로 보관한다
-    let old = tting_os_knowledge::remember(
+    let old = tting_task_manager_knowledge::remember(
         &ctx,
         &RememberArgs {
             text: "사내 위키 백업은 매주 일요일 새벽에 돈다".into(),
@@ -399,7 +424,9 @@ async fn rollup_communities_mirror_feedback() {
     let stale = memory::stale_candidates(&app).await.unwrap();
     assert!(stale >= 1);
     assert_eq!(p["stale"]["count"], json!(stale));
-    let archived = tting_os_knowledge::archive_stale(&ctx).await.unwrap();
+    let archived = tting_task_manager_knowledge::archive_stale(&ctx)
+        .await
+        .unwrap();
     assert_eq!(archived["archived"], json!(stale));
     assert_eq!(memory::stale_candidates(&app).await.unwrap(), 0);
     let st = app_text(

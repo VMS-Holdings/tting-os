@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::{DbFile, Store};
-use tting_os_runtime::{Ctx, every};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::{DbFile, Store};
+use tting_task_manager_runtime::{Ctx, every};
 
 use crate::indexer::{Embed, Indexer, OutboxSource};
 use crate::manifest::Manifest;

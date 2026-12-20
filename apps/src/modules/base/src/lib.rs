@@ -4,6 +4,7 @@ pub mod chat_models;
 mod error;
 pub mod hash;
 pub mod ids;
+pub mod legacy;
 pub mod ports;
 pub mod refs;
 pub mod text;
@@ -12,11 +13,11 @@ pub mod via;
 
 pub use error::{AppError, AppResult, vars};
 
-/// 빌드 버전. 릴리스 빌드는 `TTING_OS_VERSION` (scripts/version.sh), 없으면 Cargo 버전.
-pub const VERSION: &str = match option_env!("TTING_OS_VERSION") {
+/// 빌드 버전. 릴리스 빌드는 `TTING_TASK_MANAGER_VERSION` (scripts/version.sh), 없으면 Cargo 버전.
+pub const VERSION: &str = match option_env!("TTING_TASK_MANAGER_VERSION") {
     Some(v) => v,
     None => env!("CARGO_PKG_VERSION"),
 };
 
-/// `TTING_OS_VERSION` 으로 낸 릴리스 빌드인가. 개발 빌드의 `VERSION` 은 Cargo 버전(0.1.0)이라 릴리스 번호가 아니다.
-pub const RELEASE: bool = option_env!("TTING_OS_VERSION").is_some();
+/// `TTING_TASK_MANAGER_VERSION` 으로 낸 릴리스 빌드인가. 개발 빌드의 `VERSION` 은 Cargo 버전(0.1.0)이라 릴리스 번호가 아니다.
+pub const RELEASE: bool = option_env!("TTING_TASK_MANAGER_VERSION").is_some();

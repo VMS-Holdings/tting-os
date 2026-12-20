@@ -3,9 +3,9 @@
 mod common;
 
 use serde_json::{Value, json};
-use tting_os_index::{Edge, Node};
-use tting_os_knowledge::queries::TraceArgs;
-use tting_os_runtime::Ctx;
+use tting_task_manager_index::{Edge, Node};
+use tting_task_manager_knowledge::queries::TraceArgs;
+use tting_task_manager_runtime::Ctx;
 
 use common::{graph_i64, idx};
 
@@ -19,7 +19,7 @@ fn memory_node(key: &str) -> Node {
         kind: "item".into(),
         typ: Some("message".into()),
         title: Some("회의 메모".into()),
-        attrs: json!({ tting_os_index::GRAPH_SOURCE_ATTR: "memory" }),
+        attrs: json!({ tting_task_manager_index::GRAPH_SOURCE_ATTR: "memory" }),
     }
 }
 
@@ -34,9 +34,9 @@ fn link(src: &str, dst: &str, rel: &str) -> Edge {
 }
 
 async fn snapshot(ctx: &std::sync::Arc<Ctx>) -> (Value, Value, Vec<Vec<String>>) {
-    let rpc = tting_os_knowledge::rpc(ctx.clone());
+    let rpc = tting_task_manager_knowledge::rpc(ctx.clone());
     let graph = rpc.call("knowledge.graph", json!({})).await.unwrap();
-    let trace = tting_os_knowledge::trace(
+    let trace = tting_task_manager_knowledge::trace(
         ctx,
         &TraceArgs {
             query: Some("⌘K Search 개인 vault 제외".into()),
@@ -61,7 +61,7 @@ async fn snapshot(ctx: &std::sync::Arc<Ctx>) -> (Value, Value, Vec<Vec<String>>)
 async fn memory_nodes_stay_out_of_knowledge_graph_calculations() {
     let (t, _job) = common::fixture(CONFIG).await;
     let ctx = t.ctx.clone();
-    tting_os_knowledge::run_kg_sync(&ctx, false, false)
+    tting_task_manager_knowledge::run_kg_sync(&ctx, false, false)
         .await
         .unwrap();
     let before = snapshot(&ctx).await;
@@ -70,7 +70,7 @@ async fn memory_nodes_stay_out_of_knowledge_graph_calculations() {
     // 가장 나쁜 경우: 원본 연결이 지식 노드에 바로 닿고, 계보 관계 이름까지 같다.
     let g = &idx(&ctx).graph;
     g.put(
-        tting_os_index::Layer::Sources,
+        tting_task_manager_index::Layer::Sources,
         &memory_node("memory:items:m1"),
         &[
             link("memory:items:m1", CONCEPT, "supersedes"),
@@ -79,7 +79,7 @@ async fn memory_nodes_stay_out_of_knowledge_graph_calculations() {
     )
     .unwrap();
     g.put(
-        tting_os_index::Layer::Sources,
+        tting_task_manager_index::Layer::Sources,
         &memory_node("memory:items:m2"),
         &[link("memory:items:m2", CONCEPT, "ref")],
     )
@@ -90,7 +90,7 @@ async fn memory_nodes_stay_out_of_knowledge_graph_calculations() {
     assert_eq!(after.1, before.1, "trace timeline");
     assert_eq!(after.2, before.2, "communities");
 
-    tting_os_knowledge::run_kg_sync(&ctx, false, true)
+    tting_task_manager_knowledge::run_kg_sync(&ctx, false, true)
         .await
         .unwrap();
     assert_eq!(

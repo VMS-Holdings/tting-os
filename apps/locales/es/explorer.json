@@ -67,7 +67,7 @@
   "source_folder": "Carpeta de este equipo",
   "source_empty": "Proyecto vacío",
   "project_url": "Dirección de git",
-  "project_url_hint": "Se descarga con el inicio de sesión de git de este equipo. tting-os no guarda ninguna contraseña de git.",
+  "project_url_hint": "Se descarga con el inicio de sesión de git de este equipo. tting-task-manager no guarda ninguna contraseña de git.",
   "project_branch": "Rama (opcional)",
   "project_path": "Carpeta",
   "project_pick": "Elegir carpeta",

@@ -1,12 +1,12 @@
 [package]
-name = "tting-os-voice"
+name = "tting-task-manager-voice"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tting-os-base.workspace = true
-tting-os-platform = { workspace = true, features = ["mic"] }
+tting-task-manager-base.workspace = true
+tting-task-manager-platform = { workspace = true, features = ["mic"] }
 cpal = "0.18"
 whisper-rs = { version = "0.16", features = ["tracing_backend"] }
 futures.workspace = true
@@ -23,6 +23,6 @@ tracing.workspace = true
 whisper-rs = { version = "0.16", features = ["metal"] }
 
 [dev-dependencies]
-tting-os-testkit.workspace = true
+tting-task-manager-testkit.workspace = true
 axum.workspace = true
 tempfile.workspace = true

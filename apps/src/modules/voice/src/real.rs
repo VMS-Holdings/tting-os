@@ -1,5 +1,5 @@
-//! 실제 모델로 하는 시험. 모델이 `~/.tting/models/whisper`(또는 `TTING_OS_VOICE_MODELS`)에 있고 `say` 가 있는 macOS 에서만 돈다:
-//! `cargo test -p tting-os-voice --release -- --ignored --nocapture`
+//! 실제 모델로 하는 시험. 모델이 `~/.tting/models/whisper`(또는 `TTING_TASK_MANAGER_VOICE_MODELS`)에 있고 `say` 가 있는 macOS 에서만 돈다:
+//! `cargo test -p tting-task-manager-voice --release -- --ignored --nocapture`
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -16,8 +16,12 @@ use crate::transcribe::Transcriber;
 const SECOND: usize = SAMPLE_RATE as usize;
 
 pub(crate) fn models() -> Option<PathBuf> {
-    let dir = std::env::var_os("TTING_OS_VOICE_MODELS").map_or_else(
-        || tting_os_platform::home_dir().join("models").join("whisper"),
+    let dir = std::env::var_os("TTING_TASK_MANAGER_VOICE_MODELS").map_or_else(
+        || {
+            tting_task_manager_platform::home_dir()
+                .join("models")
+                .join("whisper")
+        },
         PathBuf::from,
     );
     model::present(&dir).then_some(dir)

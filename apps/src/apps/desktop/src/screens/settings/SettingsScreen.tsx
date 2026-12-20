@@ -1,7 +1,7 @@
 // 설정 화면: 고른 메뉴의 내용만 그린다. 메뉴는 side navigation 자리의 SettingsNav 에 있다.
 // 메뉴는 주소 #/settings?tab=<id> 로도 연다. Esc 로 열기 전 화면에 돌아간다.
 import * as React from 'react'
-import { ErrorLine, ScrollArea } from '@tting-os/ui'
+import { ErrorLine, ScrollArea } from '@tting-task-manager/ui'
 import { useT } from '../../i18n'
 import { Screen } from '../../parts/screen'
 import { go, type Route } from '../../shell/nav'

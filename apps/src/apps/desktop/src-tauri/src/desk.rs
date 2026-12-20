@@ -1,4 +1,4 @@
-//! 바탕화면의 AI 비서 창 `assistant`: tting-os 창 밖, 화면 오른쪽 아래 (설정 `assistant.desktop.enabled`, 끄면 부를 때만 나온다).
+//! 바탕화면의 AI 비서 창 `assistant`: tting-task-manager 창 밖, 화면 오른쪽 아래 (설정 `assistant.desktop.enabled`, 끄면 부를 때만 나온다).
 //! 창은 투명하고, 캐릭터 · 말풍선 위가 아닌 곳의 누름은 뒤의 창으로 넘긴다. 다른 앱을 쓰는 중의 ⌘ · Ctrl 누름은 키 상태를 읽어 알린다 (`assistant.call` 이 off 면 읽지 않는다).
 
 use std::collections::HashMap;
@@ -11,10 +11,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WebviewWindowBuilder};
-use tting_os_platform::HoldKeys;
+use tting_task_manager_platform::HoldKeys;
 
 pub(crate) const LABEL: &str = "assistant";
-const EVENT: &str = "tting-os://desk";
+const EVENT: &str = "tting-task-manager://desk";
 /// 작업 영역 가장자리에서 띄우는 거리. 화면이 창 안쪽에 고리 · 그림자 자리를 두어서 창은 가장자리에 붙인다
 const MARGIN: f64 = 0.0;
 const TICK: Duration = Duration::from_millis(40);
@@ -133,7 +133,7 @@ fn fits(area: Area, size: (i32, i32), p: Place) -> bool {
 }
 
 fn places_file() -> PathBuf {
-    tting_os_config::Paths::from_env()
+    tting_task_manager_config::Paths::from_env()
         .data_dir()
         .join("desk-assistant.json")
 }
@@ -194,7 +194,7 @@ fn save_place(w: &WebviewWindow) {
 
 /// (창을 둘지, 키를 읽을지)
 fn wanted() -> (bool, bool) {
-    let a = tting_os_config::load(&tting_os_config::Paths::from_env())
+    let a = tting_task_manager_config::load(&tting_task_manager_config::Paths::from_env())
         .map(|c| c.assistant)
         .unwrap_or_default();
     let keys = a.call.enabled;
@@ -237,7 +237,7 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
         .on_page_load(|w, p| {
             if p.event() == PageLoadEvent::Finished {
                 // 포커스를 가져가지 않고 보인 뒤에야 포커스를 받을 수 있게 한다. 그래야 위젯을 누를 때 위젯이 key · main 창이 되어
-                // macOS 가 앱을 활성화하면서 tting-os 창을 앞으로 가져오지 않는다
+                // macOS 가 앱을 활성화하면서 tting-task-manager 창을 앞으로 가져오지 않는다
                 let _ = w.set_ignore_cursor_events(true);
                 let _ = w.show();
                 let _ = w.set_focusable(true);
@@ -254,7 +254,7 @@ pub(crate) fn on_window_event(w: &tauri::Window, ev: &tauri::WindowEvent) {
     let app = w.app_handle();
     match (w.label(), ev) {
         ("main", tauri::WindowEvent::Focused(front)) => {
-            tracing::info!(front, "desk: tting-os window focus");
+            tracing::info!(front, "desk: tting-task-manager window focus");
             app.state::<Desk>()
                 .main_front
                 .store(*front, Ordering::SeqCst);
@@ -287,12 +287,12 @@ pub(crate) fn spawn(app: AppHandle) {
                 continue;
             };
             let desk = app.state::<Desk>();
-            if let Some(pid) = tting_os_platform::front_app() {
+            if let Some(pid) = tting_task_manager_platform::front_app() {
                 *desk.last_app.lock().expect("last app") = Some(pid);
             }
             let may = desk.keys.load(Ordering::SeqCst) && !desk.main_front.load(Ordering::SeqCst);
             let keys = match may {
-                true => tting_os_platform::hold_keys(),
+                true => tting_task_manager_platform::hold_keys(),
                 false => HoldKeys::Up,
             };
             let now = Instant::now();
@@ -353,7 +353,7 @@ pub(crate) async fn desk_focus(app: AppHandle, on: bool) -> Result<(), ()> {
     if on {
         let _ = w.set_focus();
     } else if focused && let Some(pid) = back {
-        let _ = app.run_on_main_thread(move || tting_os_platform::activate_app(pid));
+        let _ = app.run_on_main_thread(move || tting_task_manager_platform::activate_app(pid));
     }
     Ok(())
 }
@@ -363,7 +363,11 @@ pub(crate) async fn desk_open_app(app: AppHandle, route: Option<Value>) -> Resul
     crate::show_main(&app);
     match route {
         Some(route) => app
-            .emit_to("main", "tting-os://route", json!({ "route": route }))
+            .emit_to(
+                "main",
+                "tting-task-manager://route",
+                json!({ "route": route }),
+            )
             .map_err(|e| e.to_string()),
         None => Ok(()),
     }

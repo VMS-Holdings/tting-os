@@ -1,5 +1,5 @@
 // heading 의 AI 사용량: 제공자마다 고리 하나. 커서를 올리거나 키보드 포커스를 주면 그 제공자의 펼침 칸이 열리고, 다른 아이콘 단추처럼 이름표(툴팁)도 뜬다.
-import { Button, Tooltip, UsageBar, UsageRing, cn } from '@tting-os/ui'
+import { Button, Tooltip, UsageBar, UsageRing, cn } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { call } from '../api'
 import type { AgentsToday } from '../api-types'

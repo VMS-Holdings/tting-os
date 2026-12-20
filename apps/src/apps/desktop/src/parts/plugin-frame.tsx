@@ -1,5 +1,5 @@
 // 플러그인 iframe 과 셸 사이의 postMessage 다리. 플러그인은 칸 안만 그리고, 메뉴 · 확인 창 · 끌기 미리보기는 셸이 그린다.
-import { AlertDialog, cn, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, pluginTokensCss, toast } from '@tting-os/ui'
+import { AlertDialog, cn, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, pluginTokensCss, toast } from '@tting-task-manager/ui'
 import { FileUp } from 'lucide-react'
 import * as React from 'react'
 import { call, CallError, dropFile, errorText, liveBrowser, openUrl } from '../api'

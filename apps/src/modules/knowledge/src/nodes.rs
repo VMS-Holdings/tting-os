@@ -3,9 +3,9 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::{Connection, Params, Row};
-use tting_os_index::GraphStore;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::{Connection, Params, Row};
+use tting_task_manager_index::GraphStore;
 
 pub(crate) const DEFAULT_RANK: &str = "preferred";
 pub(crate) const DEFAULT_TIER: &str = "hot";
@@ -109,7 +109,7 @@ const NODE_COLS: &str = "key, kind, type, title, attrs";
 pub(crate) const KNOWLEDGE_NODE: &str = "json_extract(attrs, '$.index_source') IS NULL";
 pub(crate) const KNOWLEDGE_EDGE: &str = "origin <> 'outbox'";
 
-fn node_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<(KgNode, String)> {
+fn node_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<(KgNode, String)> {
     let n = KgNode {
         key: r.get(0)?,
         kind: r.get(1)?,

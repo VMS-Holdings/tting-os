@@ -20,7 +20,7 @@ import {
   Switch,
   cn,
   toast,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { Cable, MoreHorizontal, Plus } from 'lucide-react'
 import { fixtureMode, openUrl } from '../../api'
 import type { AccountConnection, Cap, ConnectedAccount, ConnectOutcome, PendingLogin } from '../../api-types'

@@ -1,5 +1,5 @@
 // 설정 → AI 비서: persona(이름 · 성격과 말투 · 생김새 · 직접 가진 이미지와 동영상)를 정하고 그걸로 캐릭터를 만든다. 캐릭터 묶음은 만든 결과만 보인다.
-import { Button, cn, ErrorLine, FileChip, Input, Switch, Textarea } from '@tting-os/ui'
+import { Button, cn, ErrorLine, FileChip, Input, Switch, Textarea } from '@tting-task-manager/ui'
 import { Upload } from 'lucide-react'
 import * as React from 'react'
 import type { AssistantLibrary, AssistantMoodId, AssistantSource } from '../../api-types'

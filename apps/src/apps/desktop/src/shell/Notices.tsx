@@ -1,5 +1,5 @@
 // heading 의 알림(종): 안 읽은 수, 펼치면 최근 알림. 누르면 그 화면으로 가고 읽음이 된다.
-import { Button, Dot, ListRow, Popover, PopoverContent, PopoverTrigger, cn } from '@tting-os/ui'
+import { Button, Dot, ListRow, Popover, PopoverContent, PopoverTrigger, cn } from '@tting-task-manager/ui'
 import { Bell } from 'lucide-react'
 import * as React from 'react'
 import type { Notice } from '../api-types'

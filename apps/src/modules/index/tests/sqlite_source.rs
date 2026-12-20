@@ -1,10 +1,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use tting_os_db::rusqlite::params;
-use tting_os_db::{DbFile, Ms, Op, Store, db_err, outbox};
-use tting_os_index::fake::FakeEmbed;
-use tting_os_index::{
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{DbFile, Ms, Op, Store, db_err, outbox};
+use tting_task_manager_index::fake::FakeEmbed;
+use tting_task_manager_index::{
     Bucket, Embed, Filters, IndexSet, Indexer, Layer, OutboxSource, SqliteSource, trim_acked,
 };
 

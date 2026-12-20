@@ -7,13 +7,13 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
-use tting_os_base::chat_models::Engine;
-use tting_os_base::{AppError, AppResult};
-use tting_os_lab::{Models, lab_with};
-use tting_os_model::{JsonModel, ModelCall, ModelOutput, TextCall, TextModel};
-use tting_os_server_kit::{Rpc, as_screen};
-use tting_os_skillhub::{Homes, Outside, hub_with};
-use tting_os_testkit::TestCtx;
+use tting_task_manager_base::chat_models::Engine;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_lab::{Models, lab_with};
+use tting_task_manager_model::{JsonModel, ModelCall, ModelOutput, TextCall, TextModel};
+use tting_task_manager_server_kit::{Rpc, as_screen};
+use tting_task_manager_skillhub::{Homes, Outside, hub_with};
+use tting_task_manager_testkit::TestCtx;
 
 /// 시스템 프롬프트의 `SCORE <n>` 을 답에 적고, 채점은 답에 적힌 점수를 그대로 준다. 없으면 70.
 #[derive(Default)]
@@ -79,7 +79,7 @@ impl Rig {
             homes: Homes::at(t.home.path().join("agents")),
             model: fake.clone(),
             reveal: Arc::new(|_| Ok(())),
-            cli: PathBuf::from("tting-os"),
+            cli: PathBuf::from("tting-task-manager"),
         };
         hub_with(&t.ctx, out);
         let models = Models {
@@ -88,7 +88,7 @@ impl Rig {
         };
         lab_with(&t.ctx, models);
         Self {
-            rpc: tting_os_lab::rpc(t.ctx.clone()),
+            rpc: tting_task_manager_lab::rpc(t.ctx.clone()),
             t,
             fake,
         }
@@ -231,7 +231,9 @@ async fn design_gets_the_preview_rules_and_task_chat_follows_the_chat_rules() {
     assert!(design.contains("previews/sample") && !design.contains("{{"));
     r.run("area:task_chat").await;
     let chat = r.asked().remove(0).1;
-    let base = chat.find("You are the tting-os work assistant").unwrap();
+    let base = chat
+        .find("You are the tting-task-manager work assistant")
+        .unwrap();
     assert!(base < chat.find("cockpit").unwrap());
 }
 
@@ -316,7 +318,7 @@ async fn stopping_keeps_the_answers_already_scored() {
 }
 
 #[tokio::test]
-async fn switching_changes_what_tting_os_uses_and_keeps_the_old_text() {
+async fn switching_changes_what_tting_task_manager_uses_and_keeps_the_old_text() {
     let r = Rig::new().await;
     let id = "role:pm";
     let prompt = || {

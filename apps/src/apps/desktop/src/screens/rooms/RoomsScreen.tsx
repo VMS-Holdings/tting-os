@@ -1,5 +1,5 @@
 // 대화 탭(할 일 방)과 일반 대화(할 일 없는 대화 · 터미널 세션)가 같이 쓰는 화면: 맨 위 제목 줄, 왼쪽 날짜별 목록, 오른쪽 할 일 작업대 또는 대화
-import { Button, cn, EmptyState, ErrorLine, ListRow, PaneHead, ResizeHandle, ScrollArea, Section, SkeletonList, Split, SplitPanel, Tooltip } from '@tting-os/ui'
+import { Button, cn, EmptyState, ErrorLine, ListRow, PaneHead, ResizeHandle, ScrollArea, Section, SkeletonList, Split, SplitPanel, Tooltip } from '@tting-task-manager/ui'
 import { MessageSquare, MessagesSquare, Plus, SquareCheck, SquareTerminal } from 'lucide-react'
 import * as React from 'react'
 import type { LiveKind, Run, Session } from '../../api-types'

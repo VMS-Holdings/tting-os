@@ -1,5 +1,5 @@
 // CLI 목록 위의 거르기 줄: 스킬 · MCP 고르기 · 에이전트 칩 · (스킬) 안 쓴 것만 · 정렬.
-import { FilterChip, Segmented, Select } from '@tting-os/ui'
+import { FilterChip, Segmented, Select } from '@tting-task-manager/ui'
 import type { AgentProvider } from '../../api-types'
 import { useT } from '../../i18n'
 import { AgentMark } from '../../parts/agent-mark'

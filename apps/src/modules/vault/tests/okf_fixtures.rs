@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
-use tting_os_vault::okf::{self, check_vault};
-use tting_os_vault::{export_vaults, reindex};
+use tting_task_manager_vault::okf::{self, check_vault};
+use tting_task_manager_vault::{export_vaults, reindex};
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
@@ -16,7 +16,7 @@ fn today() -> NaiveDate {
 
 const HAND_MADE: [&str; 2] = ["missing_root_index", "index_mismatch"];
 
-/// fixture 목차 재생성: `REGEN_FIXTURES=1 cargo test -p tting-os-vault --test okf_fixtures regen`
+/// fixture 목차 재생성: `REGEN_FIXTURES=1 cargo test -p tting-task-manager-vault --test okf_fixtures regen`
 #[test]
 fn regen() {
     if std::env::var("REGEN_FIXTURES").ok().as_deref() != Some("1") {

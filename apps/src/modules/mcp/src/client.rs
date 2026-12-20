@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 /// 다른 서버의 MCP 도구를 부르는 자리. 제품은 [`McpClient`], 시험은 가짜를 끼운다.
 #[async_trait::async_trait]
@@ -33,7 +33,7 @@ impl McpClient {
     pub fn at(url: &str, timeout: Duration) -> Self {
         Self {
             url: url.to_string(),
-            client: tting_os_server_kit::loopback_client(Some(timeout)),
+            client: tting_task_manager_server_kit::loopback_client(Some(timeout)),
         }
     }
 

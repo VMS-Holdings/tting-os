@@ -36,7 +36,7 @@ export function viewOf(screen: ScreenId): ViewId | null {
 const last = new Map<ViewId | 'chats', Route>()
 
 /** 고른 일반 대화는 앱을 다시 켜도 다시 연다 */
-const CHAT_KEY = 'tting-os.last-chat'
+const CHAT_KEY = 'tting-task-manager.last-chat'
 const storage = (f: (s: Storage) => void) => {
   try {
     if (typeof localStorage !== 'undefined') f(localStorage)

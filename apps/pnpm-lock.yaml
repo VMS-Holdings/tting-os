@@ -17,10 +17,10 @@ importers:
       '@tauri-apps/api':
         specifier: ^2.13.0
         version: 2.13.0
-      '@tting-os/i18n':
+      '@tting-task-manager/i18n':
         specifier: workspace:*
         version: link:../../modules/i18n-ts
-      '@tting-os/ui':
+      '@tting-task-manager/ui':
         specifier: workspace:*
         version: link:../../modules/ui
       '@xterm/addon-fit':

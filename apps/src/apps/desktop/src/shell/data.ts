@@ -3,7 +3,7 @@ import * as React from 'react'
 import { call, CallError, errorText, onServerEvent, WS_METHODS, type ArgsOf, type Method, type ResultOf } from '../api'
 import type { ServerEvent } from '../api-types'
 import { t, useLang } from '../i18n'
-import { toast } from '@tting-os/ui'
+import { toast } from '@tting-task-manager/ui'
 import { useWorkspace } from './workspace'
 
 const OFFLINE_RETRY_MS = 2000

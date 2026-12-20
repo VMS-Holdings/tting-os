@@ -21,7 +21,7 @@ use tantivy::tokenizer::{
     Language, LowerCaser, RemoveLongFilter, SimpleTokenizer, Stemmer, TextAnalyzer, Token,
     TokenStream, Tokenizer, TokenizerManager,
 };
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 /// 색인할 때 고르는 언어 필드. 검색은 모두에 한꺼번에 던진다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -192,7 +192,7 @@ fn tags(list: &[&str]) -> HashSet<String> {
 
 /// 사전 폴더: 앱 묶음 `<자원>/lindera/<이름>` → 개발 `apps/.cache/lindera-dicts/<이름>` (`scripts/lindera/fetch.sh`).
 fn dictionary_dir(name: &str) -> Result<String, String> {
-    let home = tting_os_config::Paths::from_env().apps_home;
+    let home = tting_task_manager_config::Paths::from_env().apps_home;
     [
         home.join("lindera"),
         home.join(".cache").join("lindera-dicts"),

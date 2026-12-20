@@ -7,17 +7,17 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use chrono::Utc;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::chat_models::Engine;
-use tting_os_index::index_set;
-use tting_os_knowledge::embed::{self, HashEmbedder};
-use tting_os_knowledge::fetch::KgQuery;
-use tting_os_knowledge::memory::{self, Judge, RememberArgs};
-use tting_os_knowledge::queries::{TeamMemoryArgs, TraceArgs};
-use tting_os_knowledge::{cq1, kg, meta, nodes};
-use tting_os_mcp::{ToolCtx, ToolRegistry};
-use tting_os_model::{JsonModel, ModelCall, ModelOutput};
-use tting_os_search::fetch::QualCtx;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::chat_models::Engine;
+use tting_task_manager_index::index_set;
+use tting_task_manager_knowledge::embed::{self, HashEmbedder};
+use tting_task_manager_knowledge::fetch::KgQuery;
+use tting_task_manager_knowledge::memory::{self, Judge, RememberArgs};
+use tting_task_manager_knowledge::queries::{TeamMemoryArgs, TraceArgs};
+use tting_task_manager_knowledge::{cq1, kg, meta, nodes};
+use tting_task_manager_mcp::{ToolCtx, ToolRegistry};
+use tting_task_manager_model::{JsonModel, ModelCall, ModelOutput};
+use tting_task_manager_search::fetch::QualCtx;
 
 use common::{app_exec, app_i64, app_text, graph_i64, idx};
 
@@ -63,7 +63,7 @@ async fn fixture_vault_end_to_end() {
     let app = ctx.app_sqlite().unwrap().clone();
 
     // 1) kg sync
-    let rep = tting_os_knowledge::run_kg_sync(&ctx, false, false)
+    let rep = tting_task_manager_knowledge::run_kg_sync(&ctx, false, false)
         .await
         .unwrap();
     assert!(!rep.skipped);
@@ -87,7 +87,7 @@ async fn fixture_vault_end_to_end() {
         "same_work_as".into()
     )));
     assert!(
-        tting_os_knowledge::run_kg_sync(&ctx, false, false)
+        tting_task_manager_knowledge::run_kg_sync(&ctx, false, false)
             .await
             .unwrap()
             .skipped,
@@ -121,7 +121,7 @@ async fn fixture_vault_end_to_end() {
     assert_eq!(e2.api_calls, 0);
     job.rebuild().await.unwrap();
     assert!(idx(&ctx).vectors.is_empty(), "새 색인에는 kg 가 없다");
-    tting_os_knowledge::run_kg_sync(&ctx, false, false)
+    tting_task_manager_knowledge::run_kg_sync(&ctx, false, false)
         .await
         .unwrap();
     let texts = kg::owl2vec_texts(&idx(&ctx).graph).unwrap();
@@ -134,7 +134,7 @@ async fn fixture_vault_end_to_end() {
     // 3) 검색: 어휘 + 의미 + 그래프 + 최신성
     let qv = embed::hash_vector("prod 검색 모드는 hybrid");
     let model = common::model();
-    let cands = tting_os_knowledge::fetch::kg_candidates(
+    let cands = tting_task_manager_knowledge::fetch::kg_candidates(
         &idx(&ctx),
         &KgQuery {
             q: "검색 모드",
@@ -148,7 +148,7 @@ async fn fixture_vault_end_to_end() {
         },
     )
     .unwrap();
-    let fused = tting_os_search::fuse(cands, Default::default());
+    let fused = tting_task_manager_search::fuse(cands, Default::default());
     let pos = |k: &str| {
         fused
             .iter()
@@ -167,9 +167,9 @@ async fn fixture_vault_end_to_end() {
     let prod = &fused[pos("search-env-prod.md")];
     assert!(prod.channels.contains(&"semantic") && prod.channels.contains(&"keyword"));
     assert_eq!(prod.candidate.ranks.semantic, Some(1));
-    let out = tting_os_knowledge::hybrid_search(
+    let out = tting_task_manager_knowledge::hybrid_search(
         &ctx,
-        &tting_os_knowledge::SearchReq {
+        &tting_task_manager_knowledge::SearchReq {
             q: "주식 매매".into(),
             limit: 10,
             semantic: false,
@@ -188,9 +188,9 @@ async fn fixture_vault_end_to_end() {
             .all(|s| !s.candidate.id.starts_with("home/")),
         "team 은 개인 vault 차단"
     );
-    let out = tting_os_knowledge::hybrid_search(
+    let out = tting_task_manager_knowledge::hybrid_search(
         &ctx,
-        &tting_os_knowledge::SearchReq {
+        &tting_task_manager_knowledge::SearchReq {
             q: "주식 매매".into(),
             limit: 10,
             semantic: false,
@@ -210,10 +210,13 @@ async fn fixture_vault_end_to_end() {
     );
     let logged = app_i64(&ctx, "SELECT count(*) FROM search_log").await;
     assert_eq!(logged, 2);
-    let misses =
-        tting_os_knowledge::search_log::misses(&app, Utc::now() - chrono::Duration::days(1), 10)
-            .await
-            .unwrap();
+    let misses = tting_task_manager_knowledge::search_log::misses(
+        &app,
+        Utc::now() - chrono::Duration::days(1),
+        10,
+    )
+    .await
+    .unwrap();
     assert!(
         misses
             .iter()
@@ -221,7 +224,7 @@ async fn fixture_vault_end_to_end() {
     );
 
     // 4) CQ-3 계보 + as_of
-    let t = tting_os_knowledge::trace(
+    let t = tting_task_manager_knowledge::trace(
         &ctx,
         &TraceArgs {
             query: Some("⌘K Search 개인 vault 제외".into()),
@@ -255,7 +258,7 @@ async fn fixture_vault_end_to_end() {
             .iter()
             .any(|e| e["rel"] == "superseded_by" && e["inferred"] == true)
     );
-    let t = tting_os_knowledge::trace(
+    let t = tting_task_manager_knowledge::trace(
         &ctx,
         &TraceArgs {
             query: Some("unv:decision:a1b2c3d4e5f6".into()),
@@ -267,7 +270,7 @@ async fn fixture_vault_end_to_end() {
     .await
     .unwrap();
     assert_eq!(t["timeline"].as_array().unwrap().len(), 1);
-    let t = tting_os_knowledge::trace(
+    let t = tting_task_manager_knowledge::trace(
         &ctx,
         &TraceArgs {
             node_key: Some("work/knowledge:work/task-a.md".into()),
@@ -280,7 +283,7 @@ async fn fixture_vault_end_to_end() {
     assert_eq!(t["timeline"].as_array().unwrap().len(), 3);
 
     // 5) CQ-2 팀 기억: qualifiers 공존 · env 필터 · audience 차단
-    let m = tting_os_knowledge::team_memory(
+    let m = tting_task_manager_knowledge::team_memory(
         &ctx,
         &TeamMemoryArgs {
             topic: Some("ai-tting".into()),
@@ -311,7 +314,7 @@ async fn fixture_vault_end_to_end() {
         "team 은 개인 vault 차단"
     );
     assert!(ck(&m["confirmed"], "deploy-rule.md"), "pinned 는 항상");
-    let m = tting_os_knowledge::team_memory(
+    let m = tting_task_manager_knowledge::team_memory(
         &ctx,
         &TeamMemoryArgs {
             topic: Some("ai-tting".into()),
@@ -335,7 +338,7 @@ async fn fixture_vault_end_to_end() {
         repo: Some("ads-genisys".into()),
         ..Default::default()
     };
-    let r = tting_os_knowledge::check_duplicate(&ctx, &d, "team")
+    let r = tting_task_manager_knowledge::check_duplicate(&ctx, &d, "team")
         .await
         .unwrap();
     assert_eq!(r.verdict, cq1::Verdict::Duplicate, "{r:#?}");
@@ -345,7 +348,7 @@ async fn fixture_vault_end_to_end() {
         ..Default::default()
     };
     assert_eq!(
-        tting_os_knowledge::check_duplicate(&ctx, &d, "team")
+        tting_task_manager_knowledge::check_duplicate(&ctx, &d, "team")
             .await
             .unwrap()
             .verdict,
@@ -353,7 +356,7 @@ async fn fixture_vault_end_to_end() {
     );
 
     // 7) 건강검진
-    let h = tting_os_knowledge::health(&ctx).await.unwrap();
+    let h = tting_task_manager_knowledge::health(&ctx).await.unwrap();
     for p in [
         "/accuracy/validation_errors",
         "/accuracy/validation_warnings",
@@ -387,7 +390,9 @@ async fn fixture_vault_end_to_end() {
         quote: Some("prod 는 semantic".into()),
         ..Default::default()
     };
-    let r = tting_os_knowledge::remember(&ctx, &a).await.unwrap();
+    let r = tting_task_manager_knowledge::remember(&ctx, &a)
+        .await
+        .unwrap();
     assert_eq!(r.status, "candidate");
     assert!(
         r.stage1
@@ -401,7 +406,9 @@ async fn fixture_vault_end_to_end() {
         "{:?}",
         r.stage1
     );
-    let again = tting_os_knowledge::remember(&ctx, &a).await.unwrap();
+    let again = tting_task_manager_knowledge::remember(&ctx, &a)
+        .await
+        .unwrap();
     assert_eq!(again.status, "merged");
     let p = memory::pending(&app).await.unwrap();
     assert!(
@@ -411,7 +418,7 @@ async fn fixture_vault_end_to_end() {
             .iter()
             .any(|c| c["id"] == r.id.as_str())
     );
-    let rv = tting_os_knowledge::review(&ctx, &r.id, "confirm")
+    let rv = tting_task_manager_knowledge::review(&ctx, &r.id, "confirm")
         .await
         .unwrap();
     let fpath = rv.file_path.clone().unwrap();
@@ -429,10 +436,10 @@ async fn fixture_vault_end_to_end() {
     )
     .unwrap();
     assert!(old.contains("status: deprecated"));
-    let report = tting_os_vault::okf::check_vault(
+    let report = tting_task_manager_vault::okf::check_vault(
         &ctx.paths.vault_root().join("work"),
         "work",
-        tting_os_base::time::today_kst(),
+        tting_task_manager_base::time::today_kst(),
     );
     assert!(report.ok, "확정 후에도 OKF 검사 통과: {:#?}", report.errors);
     let n = nodes::of_kind(&idx(&ctx).graph, "concept")
@@ -447,7 +454,7 @@ async fn fixture_vault_end_to_end() {
     assert!(meta::read_lines(&meta::judgments_path(&ctx.paths.runtime_dir())).len() >= 2);
 
     // 9) 사람 확정 지식 보호 → 3단 → resolve
-    let r = tting_os_knowledge::remember(
+    let r = tting_task_manager_knowledge::remember(
         &ctx,
         &RememberArgs {
             text: "⌘K 는 모든 vault 를 검색한다".into(),
@@ -471,7 +478,7 @@ async fn fixture_vault_end_to_end() {
         .as_str()
         .unwrap()
         .to_string();
-    tting_os_knowledge::resolve(&ctx, &chk, "keep_b")
+    tting_task_manager_knowledge::resolve(&ctx, &chk, "keep_b")
         .await
         .unwrap();
     assert_eq!(
@@ -480,7 +487,7 @@ async fn fixture_vault_end_to_end() {
     );
 
     // 10) 2단 판정 (가짜 모델): 결정 vs 결정 모순 → 3단
-    let r = tting_os_knowledge::remember(
+    let r = tting_task_manager_knowledge::remember(
         &ctx,
         &RememberArgs {
             text: "⌘K Search 개인 vault 포함".into(),
@@ -521,11 +528,11 @@ async fn fixture_vault_end_to_end() {
 
     // 11) 출력 사실 추출 (1분 루프 몫)
     app_exec(&ctx, "INSERT INTO outputs (id, target, kind, payload, state, idempotency_key, sent_at) VALUES ('O1','linear','linear_comment','{\"body\":\"배포는 화요일에만 한다\"}','sent','k1', 1765000000000)").await;
-    let tb = tting_os_knowledge::tbox(&ctx).unwrap();
+    let tb = tting_task_manager_knowledge::tbox(&ctx).unwrap();
     let ex = judge(FakeJudge(
         json!({"statements": [{"quote": "배포는 화요일에만 한다", "reasoning": "팀 규칙", "type": "rule", "title": "배포는 화요일에만 한다"}]}),
     ));
-    let n = tting_os_knowledge::facts::extract_output_facts(
+    let n = tting_task_manager_knowledge::facts::extract_output_facts(
         &app,
         Some(&idx(&ctx)),
         &ctx.config(),
@@ -559,10 +566,12 @@ async fn fixture_vault_end_to_end() {
         "---\ntype: episode\nid: meeting-816\nurn_id: unv:episode:816816816816\ntitle: ADSDATA-816 회의\ntime:\n  phenomenon_at: \"2026-12-08T10:00:00+09:00\"\n---\n\n회의.\n",
     )
     .unwrap();
-    tting_os_knowledge::run_kg_sync(&ctx, false, false)
+    tting_task_manager_knowledge::run_kg_sync(&ctx, false, false)
         .await
         .unwrap();
-    let rr = tting_os_knowledge::reaccumulate(&ctx).await.unwrap();
+    let rr = tting_task_manager_knowledge::reaccumulate(&ctx)
+        .await
+        .unwrap();
     assert!(
         rr["reaccumulate"]["issue_key_edges"].as_u64().unwrap() >= 1,
         "{rr}"
@@ -584,7 +593,7 @@ async fn fixture_vault_end_to_end() {
     // 파생 색인을 통째로 다시 만들면 kg 가 비고, rebuild 가 vault · 캐시 · 메타 파일에서 되살린다 (API 0회)
     job.rebuild().await.unwrap();
     assert_eq!(graph_i64(&ctx, "SELECT count(*) FROM nodes"), 0);
-    let rb = tting_os_knowledge::rebuild(&ctx).await.unwrap();
+    let rb = tting_task_manager_knowledge::rebuild(&ctx).await.unwrap();
     assert!(rb.embed.cached > 0, "{rb:?}");
     assert_eq!(rb.embed.api_calls, 0);
     let re = graph_i64(
@@ -595,8 +604,11 @@ async fn fixture_vault_end_to_end() {
     assert!(re1 >= 1);
 
     // 13) 실제 skills/ 로 도구 등록 + 호출
-    let mut reg = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-knowledge"]);
-    tting_os_knowledge::tools(ctx.clone(), &mut reg).unwrap();
+    let mut reg = ToolRegistry::new(
+        "tting-task-manager",
+        &["app-sessions/app-mcp-tools-knowledge"],
+    );
+    tting_task_manager_knowledge::tools(ctx.clone(), &mut reg).unwrap();
     let mut names = reg.names();
     names.sort();
     assert_eq!(
@@ -639,7 +651,7 @@ async fn fixture_vault_end_to_end() {
     );
 
     // 14) RPC 이름
-    let rpc = tting_os_knowledge::rpc(ctx.clone());
+    let rpc = tting_task_manager_knowledge::rpc(ctx.clone());
     for m in [
         "knowledge.search",
         "knowledge.graph",

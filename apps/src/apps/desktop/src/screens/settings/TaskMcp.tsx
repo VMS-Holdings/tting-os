@@ -1,5 +1,5 @@
 // 설정 → 연결의 Task MCP: 할 일로 쓸 계정 고르기 · 받은 것 · 볼 곳(링크) · 할 일 기준 · workspace 를 고르는 창 · 지원하는 서비스 안내.
-import { Badge, Button, Dialog, DialogContent, EmptyState, ErrorLine, Field, IconButton, ListRow, Section, Select, SkeletonList, Switch, Textarea } from '@tting-os/ui'
+import { Badge, Button, Dialog, DialogContent, EmptyState, ErrorLine, Field, IconButton, ListRow, Section, Select, SkeletonList, Switch, Textarea } from '@tting-task-manager/ui'
 import { ExternalLink, RefreshCw, Settings2 } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
@@ -10,7 +10,7 @@ import { type ReceivedGroup, receivedGroups } from '../../parts/received-data'
 import { act, useLatest } from '../../shell/data'
 import { SettingsRow, SettingsSection } from './parts'
 
-const ISSUE_URL = 'https://github.com/VMS-Holdings/tting-os/issues/new?title=Task%20MCP%3A%20'
+const ISSUE_URL = 'https://github.com/VMS-Holdings/tting-task-manager/issues/new?title=Task%20MCP%3A%20'
 const SUPPORTED = 'Notion · Mail · GitHub · Linear · Jira · Trello'
 
 const MAIL: MsgKey = 'settings.task_mcp.rule_mail'

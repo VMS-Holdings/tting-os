@@ -1,5 +1,5 @@
 // 설정 → Coding Agent: 제공자별 계정 · 사용량 · 모델 목록 · 역할별 시스템 모델
-import { AlertDialog, Badge, Button, ErrorLine, IconButton, ModelPicker, Progress, SkeletonList, Status, toast } from '@tting-os/ui'
+import { AlertDialog, Badge, Button, ErrorLine, IconButton, ModelPicker, Progress, SkeletonList, Status, toast } from '@tting-task-manager/ui'
 import { Trash2 } from 'lucide-react'
 import * as React from 'react'
 import type { AgentAccount, Provider, SystemModelRole } from '../../api-types'

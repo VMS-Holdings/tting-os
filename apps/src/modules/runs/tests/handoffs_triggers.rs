@@ -5,14 +5,14 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_db::Store;
-use tting_os_mcp::{ToolCtx, ToolRegistry};
-use tting_os_runs::fake::FakeDriver;
-use tting_os_runs::testing::triggers::{self, Feed};
-use tting_os_runs::{TICKET_WAIT, model, service, service_with};
-use tting_os_runtime::Ctx;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_db::Store;
+use tting_task_manager_mcp::{ToolCtx, ToolRegistry};
+use tting_task_manager_runs::fake::FakeDriver;
+use tting_task_manager_runs::testing::triggers::{self, Feed};
+use tting_task_manager_runs::{TICKET_WAIT, model, service, service_with};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_testkit::TestCtx;
 
 struct Env {
     ctx: Arc<Ctx>,
@@ -26,8 +26,8 @@ async fn env(auto: bool) -> Option<Env> {
     let ctx = t.ctx.clone();
     let fake = Arc::new(FakeDriver::default());
     service_with(&ctx, fake.clone(), TICKET_WAIT);
-    let mut reg = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-runs"]);
-    tting_os_runs::tools(ctx.clone(), &mut reg).unwrap();
+    let mut reg = ToolRegistry::new("tting-task-manager", &["app-sessions/app-mcp-tools-runs"]);
+    tting_task_manager_runs::tools(ctx.clone(), &mut reg).unwrap();
     Some(Env {
         ctx,
         fake,
@@ -47,7 +47,7 @@ async fn count(e: &Env, sql: &'static str) -> i64 {
     e.ctx
         .app_sqlite()
         .unwrap()
-        .read(move |c| tting_os_db::scalar(c, sql, []))
+        .read(move |c| tting_task_manager_db::scalar(c, sql, []))
         .await
         .unwrap()
 }
@@ -58,7 +58,7 @@ async fn trigger_row(
 ) -> (String, String, Option<String>, Option<String>) {
     let id = task_id.to_owned();
     db.read(move |c| {
-        tting_os_db::first(
+        tting_task_manager_db::first(
             c,
             "SELECT kind, outcome, run_id, reason FROM run_triggers WHERE task_id = ?1",
             [&id],
@@ -90,7 +90,7 @@ async fn slack_handoff_idempotent_outcomes() {
             .unwrap()
             .contains("배포 스크립트 로그 경로")
     );
-    let task = tting_os_app::tasks::get(e.ctx.app_sqlite().unwrap(), &task_id)
+    let task = tting_task_manager_app::tasks::get(e.ctx.app_sqlite().unwrap(), &task_id)
         .await
         .unwrap();
     assert_eq!(task.source, "slack");
@@ -133,9 +133,9 @@ async fn slack_handoff_idempotent_outcomes() {
     assert_eq!(count(&e, "SELECT count(*) FROM runs").await, 1);
 
     // direct: 그 글의 할 일에 살아 있는 Run 이 있으면 거기로 넘긴다
-    let t2 = tting_os_app::tasks::create(
+    let t2 = tting_task_manager_app::tasks::create(
         e.ctx.app_sqlite().unwrap(),
-        tting_os_app::tasks::NewTask {
+        tting_task_manager_app::tasks::NewTask {
             title: "이미 있는 일".into(),
             source: Some("slack".into()),
             source_id: Some("C200:2.0".into()),
@@ -145,7 +145,7 @@ async fn slack_handoff_idempotent_outcomes() {
     .await
     .unwrap();
     let live = service(&e.ctx)
-        .request(tting_os_runs::NewRun {
+        .request(tting_task_manager_runs::NewRun {
             task_id: t2.id.clone(),
             note: "기존 명세".into(),
             origin: "app".into(),
@@ -263,7 +263,9 @@ async fn auto_triggers_queue_delayed_runs() {
         "{delay}"
     );
     assert!(run.note.as_deref().unwrap().contains("Review"));
-    let task = tting_os_app::tasks::get(&pool, &run.task_id).await.unwrap();
+    let task = tting_task_manager_app::tasks::get(&pool, &run.task_id)
+        .await
+        .unwrap();
     assert_eq!(task.source_id, "org/api#7");
     assert_eq!(task.meta["source_ref"], "memory:issue/mem-org/api#7");
     let (kind, outcome, run_id, _) = trigger_row(&pool, &task.id).await;
@@ -302,7 +304,7 @@ async fn auto_triggers_queue_delayed_runs() {
     assert!(m.contains("Link: https://github.com/org/api#7"));
 
     // 끝난 할 일이면 건너뜀
-    tting_os_app::finish::move_to(&pool, &task.id, "done")
+    tting_task_manager_app::finish::move_to(&pool, &task.id, "done")
         .await
         .unwrap();
     feed.rows.lock().unwrap().push(act(

@@ -5,13 +5,13 @@ use std::sync::{Arc, OnceLock, RwLock, Weak};
 use std::time::Duration;
 
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, Paths};
-use tting_os_db::{DbFile, Store};
-use tting_os_i18n::{Catalog, Vars};
-use tting_os_secrets::{KeyringStore, SecretStore};
-use tting_os_server_kit::{EventBus, NoticeLevel, Rpc};
-use tting_os_skills::SharedSkills;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{Config, Paths};
+use tting_task_manager_db::{DbFile, Store};
+use tting_task_manager_i18n::{Catalog, Vars};
+use tting_task_manager_secrets::{KeyringStore, SecretStore};
+use tting_task_manager_server_kit::{EventBus, NoticeLevel, Rpc};
+use tting_task_manager_skills::SharedSkills;
 
 pub struct Ctx {
     pub paths: Paths,
@@ -41,7 +41,7 @@ impl Ctx {
     pub async fn boot() -> AppResult<Arc<Self>> {
         let paths = Paths::from_env();
         paths.ensure().map_err(AppError::internal)?;
-        let config = tting_os_config::load(&paths)?;
+        let config = tting_task_manager_config::load(&paths)?;
         let store = Arc::new(KeyringStore::new());
         let preload = store.clone();
         tokio::spawn(async move {
@@ -58,7 +58,8 @@ impl Ctx {
     }
 
     pub fn for_test(paths: Paths, config: Config, stores: Stores) -> Arc<Self> {
-        let secrets: Arc<dyn SecretStore> = Arc::new(tting_os_secrets::MemoryStore::default());
+        let secrets: Arc<dyn SecretStore> =
+            Arc::new(tting_task_manager_secrets::MemoryStore::default());
         Self::build(paths, config, secrets, stores)
     }
 
@@ -71,7 +72,7 @@ impl Ctx {
         let skills = SharedSkills::new(paths.code_skills_dir(), paths.user_skills_dir());
         // 시험이 `parse` 로 만든 설정에도 로컬 vault 를 채운다 (`load` 는 이미 채웠다).
         let mut config = config;
-        tting_os_config::apply_local_vaults(&mut config, &paths);
+        tting_task_manager_config::apply_local_vaults(&mut config, &paths);
         Arc::new(Self {
             paths,
             secrets,
@@ -91,8 +92,8 @@ impl Ctx {
 
     /// 지금 화면 언어 (설정 → OS 언어 → en).
     pub fn lang(&self) -> String {
-        let sys = tting_os_platform::system_locale();
-        tting_os_i18n::resolve_language(self.config().language(), sys.as_deref())
+        let sys = tting_task_manager_platform::system_locale();
+        tting_task_manager_i18n::resolve_language(self.config().language(), sys.as_deref())
     }
 
     pub fn t(&self, key: &str, vars: &Vars) -> String {
@@ -100,7 +101,7 @@ impl Ctx {
     }
 
     pub fn reload_config(&self) -> AppResult<()> {
-        let c = tting_os_config::load(&self.paths)?;
+        let c = tting_task_manager_config::load(&self.paths)?;
         *self.config.write().expect("config lock") = c;
         Ok(())
     }
@@ -261,7 +262,7 @@ impl TickLog {
     }
 }
 
-const NO_LOOPS_ENV: &str = "TTING_OS_NO_LOOPS";
+const NO_LOOPS_ENV: &str = "TTING_TASK_MANAGER_NO_LOOPS";
 
 pub fn loops_disabled() -> bool {
     std::env::var_os(NO_LOOPS_ENV).is_some()

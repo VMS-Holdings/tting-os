@@ -5,13 +5,13 @@ use std::sync::{Arc, LazyLock};
 use chrono::{NaiveDate, Utc};
 use regex::Regex;
 use serde_json::{Map, Value, json};
-use tting_os_base::time::today_kst;
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{
+use tting_task_manager_base::time::today_kst;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::{
     Arg, CallHook, ToolCtx, ToolOutput, ToolRegistry, arg, enumeration, integer, limit_arg,
     list_limit, req, require_str, str_arg, string,
 };
-use tting_os_runtime::Ctx;
+use tting_task_manager_runtime::Ctx;
 
 use crate::events::{EventPage, FilterArgs, Grid};
 use crate::providers::Provider;
@@ -144,7 +144,7 @@ pub fn record_tool(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         let client = client.ok_or_else(|| AppError::invalid("`agent` is required"))?;
         let Some(agent) = other_agent(client) else {
             return Ok(ToolOutput::new(
-                "tting-os already records this agent by itself",
+                "tting-task-manager already records this agent by itself",
                 json!({"recorded": false, "automatic": true}),
             ));
         };

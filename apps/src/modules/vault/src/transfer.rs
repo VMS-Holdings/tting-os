@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::json;
-use tting_os_base::{AppError, AppResult};
-use tting_os_runtime::Ctx;
-use tting_os_transfer::{Batch, Kind, Mode, Outcome, Page, PageBuilder, Tally};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_transfer::{Batch, Kind, Mode, Outcome, Page, PageBuilder, Tally};
 
 use crate::{fm, okf};
 
@@ -60,7 +60,7 @@ fn times(file: &Path, text: &str) -> (Option<DateTime<Utc>>, Option<DateTime<Utc
     let written = front.map().and_then(|m| {
         MADE_KEYS.iter().find_map(|k| {
             let v = fm::get_str(m, k)?;
-            let from_day = |d: NaiveDate| tting_os_base::time::day_range(d).0;
+            let from_day = |d: NaiveDate| tting_task_manager_base::time::day_range(d).0;
             DateTime::parse_from_rfc3339(&v)
                 .map(|t| t.to_utc())
                 .ok()
@@ -137,7 +137,7 @@ fn put(
     if okf::file_name(path) == INDEX {
         return Ok(Outcome::Unchanged);
     }
-    let text = tting_os_scrub::scrub(text);
+    let text = tting_task_manager_scrub::scrub(text);
     let ours = match std::fs::read_to_string(&full) {
         Ok(t) => Some(t),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -145,7 +145,9 @@ fn put(
     };
     let outcome = match &ours {
         None => Outcome::Created,
-        Some(o) if covers(&tting_os_scrub::scrub(o), &text) => return Ok(Outcome::Unchanged),
+        Some(o) if covers(&tting_task_manager_scrub::scrub(o), &text) => {
+            return Ok(Outcome::Unchanged);
+        }
         Some(_) => match mode {
             Mode::AddOnly => return Ok(Outcome::Unchanged),
             Mode::Merge => {

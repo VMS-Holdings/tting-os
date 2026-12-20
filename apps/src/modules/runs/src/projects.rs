@@ -7,15 +7,15 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_app::tasks::{self, Item};
-use tting_os_base::refs::parse_ref;
-use tting_os_base::{AppError, AppResult, vars};
-use tting_os_config::{
+use tting_task_manager_app::tasks::{self, Item};
+use tting_task_manager_base::refs::parse_ref;
+use tting_task_manager_base::{AppError, AppResult, vars};
+use tting_task_manager_config::{
     Config, GitSource, Paths, ProjectConfig, WorkspaceConfig, valid_name, workspaces_op,
 };
-use tting_os_db::rusqlite::params;
-use tting_os_db::{all, exec, scalar};
-use tting_os_runtime::Ctx;
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{all, exec, scalar};
+use tting_task_manager_runtime::Ctx;
 
 use crate::Run;
 use crate::workspace::{self, git, short_id};
@@ -110,7 +110,7 @@ fn unknown(project: &str) -> AppError {
 }
 
 fn save_workspaces(ctx: &Ctx, list: &[WorkspaceConfig]) -> AppResult<()> {
-    tting_os_config::edit_config_file(&ctx.paths, None, &[workspaces_op(list)])?;
+    tting_task_manager_config::edit_config_file(&ctx.paths, None, &[workspaces_op(list)])?;
     ctx.reload_config()?;
     ctx.events.changed(SCOPE);
     ctx.events.changed("settings");
@@ -164,7 +164,7 @@ fn plan(paths: &Paths, a: &CreateArgs) -> AppResult<(Option<GitSource>, Work)> {
                 .map(PathBuf::from)
                 .filter(|p| p.is_absolute() && p.is_dir());
             let from = from
-                .and_then(|p| tting_os_platform::canonicalize(&p).ok())
+                .and_then(|p| tting_task_manager_platform::canonicalize(&p).ok())
                 .ok_or_else(|| {
                     AppError::invalid("folder not found").keyed(
                         "server.error.project_folder_missing",
@@ -172,8 +172,8 @@ fn plan(paths: &Paths, a: &CreateArgs) -> AppResult<(Option<GitSource>, Work)> {
                         a.path.clone().unwrap_or_default(),
                     )
                 })?;
-            let home =
-                tting_os_platform::canonicalize(&paths.home).unwrap_or_else(|_| paths.home.clone());
+            let home = tting_task_manager_platform::canonicalize(&paths.home)
+                .unwrap_or_else(|_| paths.home.clone());
             if from.starts_with(&home) || home.starts_with(&from) {
                 return Err(AppError::invalid("folder holds the setup folder").keyed(
                     "server.error.project_folder_inside",
@@ -538,7 +538,7 @@ pub(crate) async fn place_of_ref(ctx: &Ctx, task: &str, run: Option<&str>) -> Ap
     };
     let run = crate::model::get(db, run).await?;
     if let Some(sid) = &run.session_id
-        && let Some(cwd) = tting_os_chat::store::get(db, sid).await?.cwd
+        && let Some(cwd) = tting_task_manager_chat::store::get(db, sid).await?.cwd
     {
         place.kind = if run.worktree.is_some() {
             "git"

@@ -1,4 +1,4 @@
-//! tting-os 전용 MCP · 스킬을 에이전트마다 넣고 빼는 일과, 기록 파일이 없는 에이전트의 hook.
+//! tting-task-manager 전용 MCP · 스킬을 에이전트마다 넣고 빼는 일과, 기록 파일이 없는 에이전트의 hook.
 //! MCP 는 그 에이전트의 명령으로 넣는다. 설정 파일 형식과 쓰는 중인 파일을 우리가 떠맡지 않게 된다.
 
 use std::path::{Path, PathBuf};
@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::{Connection, OptionalExtension, params};
-use tting_os_db::{db_err, exec};
+use tting_task_manager_base::{AppError, AppResult, legacy};
+use tting_task_manager_db::rusqlite::{Connection, OptionalExtension, params};
+use tting_task_manager_db::{db_err, exec};
 
 use crate::folder;
 use crate::library::{self, InstallState};
@@ -17,16 +17,16 @@ use crate::providers::{
     HOOKS_FILE, Homes, MCP_FILE, McpCli, PROVIDERS, Provider, Recording, Scope, UserRoot,
 };
 
-/// 앱 안 대화가 쓰는 서버 이름(`tting-os`)과 겹치지 않아야 한다.
-pub const MCP_NAME: &str = "tting-os-connect";
+/// 앱 안 대화가 쓰는 서버 이름(`tting-task-manager`)과 겹치지 않아야 한다.
+pub const MCP_NAME: &str = "tting-task-manager-connect";
 pub const MCP_PATH: &str = "/mcp/connect";
-pub const SKILL_NAME: &str = "tting-os";
+pub const SKILL_NAME: &str = "tting-task-manager";
 const SKILL_FOLDER: &str = "agents";
 const FAILED_KEY: &str = "server.error.skillhub_setup_failed";
 const CLI_TIMEOUT: Duration = Duration::from_secs(60);
 const REASON_CHARS: usize = 200;
 
-/// hook 이 부르는 우리 명령: `tting-os usage-hook cursor`.
+/// hook 이 부르는 우리 명령: `tting-task-manager usage-hook cursor`.
 pub const HOOK_COMMAND: &str = "usage-hook";
 /// (사건, matcher). MCP 는 서버 이름을 주는 사건에서, 스킬은 `SKILL.md` 를 읽은 사건에서 안다.
 const HOOKS: [(&str, Option<&str>); 2] =
@@ -136,25 +136,35 @@ pub(crate) fn view(homes: &Homes, source: &Path, mcp_url: String) -> Setup {
 }
 
 fn failed(p: Provider, why: &str) -> AppError {
-    let why = tting_os_scrub::scrubbed_line(why, REASON_CHARS);
+    let why = tting_task_manager_scrub::scrubbed_line(why, REASON_CHARS);
     AppError::unavailable(format!("{} setup failed: {why}", p.id()))
         .keyed(FAILED_KEY, "reason", why)
 }
 
-async fn run(homes: &Homes, p: Provider, cli: &McpCli, args: &[&str], url: &str) -> AppResult<()> {
+async fn run(
+    homes: &Homes,
+    p: Provider,
+    cli: &McpCli,
+    args: &[&str],
+    name: &str,
+    url: &str,
+) -> AppResult<()> {
     let bin = homes
         .bin(cli.bin)
         .ok_or_else(|| failed(p, &format!("{} not found", cli.bin)))?;
     let mut cmd = tokio::process::Command::new(bin);
-    tting_os_platform::prepare_tokio_command(&mut cmd);
+    tting_task_manager_platform::prepare_tokio_command(&mut cmd);
     homes.confine(&mut cmd);
     let path = std::env::var_os("PATH");
     cmd.args(args.iter().map(|a| match *a {
-        "{name}" => MCP_NAME,
+        "{name}" => name,
         "{url}" => url,
         a => a,
     }))
-    .env("PATH", tting_os_platform::user_path(path.as_deref()))
+    .env(
+        "PATH",
+        tting_task_manager_platform::user_path(path.as_deref()),
+    )
     .env("NO_COLOR", "1")
     .current_dir(&homes.home)
     .stdin(Stdio::null())
@@ -193,13 +203,66 @@ pub(crate) async fn set_mcp(homes: &Homes, p: Provider, on: bool, url: &str) -> 
             Ok(())
         });
     };
-    run(homes, p, &cli, if on { cli.add } else { cli.remove }, url).await?;
+    let args = if on { cli.add } else { cli.remove };
+    run(homes, p, &cli, args, MCP_NAME, url).await?;
     let homes = homes.clone();
     let now = crate::blocking(move || mcp_state(&homes, p)).await?;
     if (now == InstallState::Installed) == on {
         return Ok(());
     }
     Err(failed(p, "its settings did not change"))
+}
+
+fn old_mcp_name() -> String {
+    format!("{}-connect", legacy::NAME)
+}
+
+fn has_mcp(homes: &Homes, p: Provider, name: &str) -> bool {
+    let all = p.agent().mcp(homes);
+    all.iter().any(|m| m.name == name && m.scope == Scope::User)
+}
+
+/// 옛 이름으로 넣어 둔 전용 MCP 를 새 이름으로 바꿔 넣는다. 새 이름을 넣은 뒤에만 옛 이름을 뺀다. 바꿨으면 true.
+pub(crate) async fn rename_mcp(homes: &Homes, p: Provider, url: &str) -> AppResult<bool> {
+    let old = old_mcp_name();
+    let (h, o) = (homes.clone(), old.clone());
+    let (was, now) =
+        crate::blocking(move || (has_mcp(&h, p, &o), has_mcp(&h, p, MCP_NAME))).await?;
+    if !was {
+        return Ok(false);
+    }
+    let Some(cli) = p.agent().mcp_cli() else {
+        edit_json(&homes.cursor.join(MCP_FILE), |root| {
+            let servers = root["mcpServers"].as_object_mut().ok_or("mcpServers")?;
+            servers.shift_remove(&old);
+            servers
+                .entry(MCP_NAME)
+                .or_insert_with(|| json!({ "url": url }));
+            Ok(())
+        })?;
+        return Ok(true);
+    };
+    if !now {
+        run(homes, p, &cli, cli.add, MCP_NAME, url).await?;
+    }
+    run(homes, p, &cli, cli.remove, &old, url).await?;
+    Ok(true)
+}
+
+/// 옛 이름으로 넣어 둔 전용 스킬을 새 이름으로 바꿔 넣는다. 옛 사본은 보관함의 `.removed` 로 간다. 바꿨으면 true.
+pub(crate) fn rename_skill(
+    homes: &Homes,
+    p: Provider,
+    source: &Path,
+    library: &Path,
+) -> AppResult<bool> {
+    let root = skill_root(homes, p);
+    if !root.iter().any(|r| r.dir.join(legacy::NAME).is_dir()) {
+        return Ok(false);
+    }
+    library::put(library, source, SKILL_NAME, p, &root, true)?;
+    library::take_out(library, legacy::NAME, p, &root)?;
+    Ok(true)
 }
 
 /// 파일이 없으면 만들고, 읽을 수 없는 모양이면 건드리지 않는다.
@@ -225,7 +288,7 @@ fn edit_json(
     let save = || -> std::io::Result<()> {
         let dir = path.parent().unwrap_or(Path::new("."));
         std::fs::create_dir_all(dir)?;
-        let temp = dir.join(format!(".tting-os-{}.tmp", std::process::id()));
+        let temp = dir.join(format!(".tting-task-manager-{}.tmp", std::process::id()));
         std::fs::write(&temp, text)?;
         if let Ok(meta) = std::fs::metadata(&path) {
             std::fs::set_permissions(&temp, meta.permissions())?;

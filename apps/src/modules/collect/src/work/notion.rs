@@ -6,8 +6,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::Session;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::Session;
 
 use super::{Reader, Work, gone, is_open, priority_by_name, status_by_name};
 use crate::common::{parse_time, ptr_str};

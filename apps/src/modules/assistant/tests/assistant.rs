@@ -6,11 +6,11 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_mcp::{ToolCtx, ToolRegistry};
-use tting_os_model::{JsonModel, ModelCall, ModelOutput};
-use tting_os_server_kit::{Rpc, as_screen};
-use tting_os_testkit::TestCtx;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_mcp::{ToolCtx, ToolRegistry};
+use tting_task_manager_model::{JsonModel, ModelCall, ModelOutput};
+use tting_task_manager_server_kit::{Rpc, as_screen};
+use tting_task_manager_testkit::TestCtx;
 
 const SKILLS: [&str; 1] = ["app-sessions/app-mcp-tools-screen"];
 
@@ -18,8 +18,8 @@ const SKILLS: [&str; 1] = ["app-sessions/app-mcp-tools-screen"];
 async fn screen_tools_tell_and_open_the_screen() {
     let t = TestCtx::new("{}");
     let c = t.ctx.clone();
-    let mut reg = ToolRegistry::new("tting-os", &SKILLS);
-    tting_os_assistant::tools(c.clone(), &mut reg).unwrap();
+    let mut reg = ToolRegistry::new("tting-task-manager", &SKILLS);
+    tting_task_manager_assistant::tools(c.clone(), &mut reg).unwrap();
     let mut names = reg.names();
     names.sort();
     assert_eq!(names, ["current_screen", "open_screen"]);
@@ -30,7 +30,7 @@ async fn screen_tools_tell_and_open_the_screen() {
         .unwrap();
     assert!(unknown.result["screen"].is_null());
 
-    let rpc = tting_os_assistant::rpc(c.clone());
+    let rpc = tting_task_manager_assistant::rpc(c.clone());
     rpc.call(
         "assistant.screen",
         json!({"screen": {"screen": "settings", "tab": "models"}}),
@@ -78,7 +78,7 @@ async fn screen_tools_tell_and_open_the_screen() {
 #[tokio::test]
 async fn only_an_assistant_conversation_can_be_continued() {
     let t = TestCtx::sqlite("{}").await;
-    let rpc = tting_os_assistant::rpc(t.ctx.clone());
+    let rpc = tting_task_manager_assistant::rpc(t.ctx.clone());
     let err = rpc
         .call(
             "assistant.send",
@@ -107,7 +107,7 @@ impl JsonModel for Painter {
         Ok(ModelOutput {
             value: self.answer.clone(),
             cost_usd: 0.0,
-            engine: tting_os_base::chat_models::Engine::Claude,
+            engine: tting_task_manager_base::chat_models::Engine::Claude,
         })
     }
 }
@@ -134,8 +134,8 @@ async fn the_character_is_made_from_the_persona_and_my_files() {
         answer: Value::Null,
         seen: Mutex::new(vec![]),
     });
-    tting_os_assistant::with_painter(&c, painter.clone());
-    let rpc = tting_os_assistant::rpc(c.clone());
+    tting_task_manager_assistant::with_painter(&c, painter.clone());
+    let rpc = tting_task_manager_assistant::rpc(c.clone());
 
     let none = rpc.call("assistant.get", json!({})).await.unwrap();
     assert_eq!(
@@ -208,14 +208,14 @@ async fn made_moods_are_my_file_or_a_drawn_picture() {
             "think": {"source": null, "svg": null},
             "speak": {"source": null, "svg": SVG},
         }});
-        tting_os_assistant::with_painter(
+        tting_task_manager_assistant::with_painter(
             &c,
             Arc::new(Painter {
                 answer,
                 seen: Mutex::new(vec![]),
             }),
         );
-        tting_os_assistant::rpc(c.clone())
+        tting_task_manager_assistant::rpc(c.clone())
     };
     let mut events = c.events.subscribe();
     let v = made(&rpc).await;

@@ -1,4 +1,4 @@
-//! `/agent/events` SSE → `tting-os://event`. 끊기면 다시 붙고 워치독을 깨운다.
+//! `/agent/events` SSE → `tting-task-manager://event`. 끊기면 다시 붙고 워치독을 깨운다.
 //! `notice` 는 `{ key, vars, level, route? }` 만 싣는다 — OS 알림 글은 여기서 화면 언어로 만든다.
 
 use std::time::Duration;
@@ -71,11 +71,11 @@ fn handle_block(app: &AppHandle, block: &str) {
             crate::quick::sync(app);
             crate::desk::sync(app);
         }
-        // 바탕화면의 비서가 화면을 열면 숨어 있던 tting-os 창을 앞으로 가져온다
+        // 바탕화면의 비서가 화면을 열면 숨어 있던 tting-task-manager 창을 앞으로 가져온다
         Some("open_screen") => crate::show_main(app),
         _ => {}
     }
-    let _ = app.emit("tting-os://event", ev);
+    let _ = app.emit("tting-task-manager://event", ev);
 }
 
 /// 창이 앞에 없을 때만 OS 알림. 설정에서 끈 종류와 방해 금지 시간에는 서버가 `os: false` 를 싣는다.
@@ -86,7 +86,7 @@ fn notify(app: &AppHandle, data: &Value) {
     let Some(key) = data.get("key").and_then(Value::as_str) else {
         return;
     };
-    let vars: tting_os_i18n::Vars = data
+    let vars: tting_task_manager_i18n::Vars = data
         .get("vars")
         .and_then(Value::as_object)
         .map(|m| m.clone().into_iter().collect())
@@ -109,7 +109,7 @@ pub(crate) fn open_on_click(app: &AppHandle) {
         }
         crate::show_main(&handle);
         if let Some(to) = clicked(a) {
-            let _ = handle.emit_to("main", "tting-os://route", to);
+            let _ = handle.emit_to("main", "tting-task-manager://route", to);
         }
     });
     if let Err(e) = r {
@@ -128,10 +128,10 @@ fn wants_os(data: &Value) -> bool {
 
 /// 서버 없이 데스크톱이 내는 알림 (데이터 옮기기 결과).
 pub(crate) fn notify_os(app: &AppHandle, key: &str) {
-    show(app, key, &tting_os_i18n::Vars::new(), Value::Null);
+    show(app, key, &tting_task_manager_i18n::Vars::new(), Value::Null);
 }
 
-fn show(app: &AppHandle, key: &str, vars: &tting_os_i18n::Vars, target: Value) {
+fn show(app: &AppHandle, key: &str, vars: &tting_task_manager_i18n::Vars, target: Value) {
     let focused = app
         .get_webview_window("main")
         .and_then(|w| w.is_focused().ok())
@@ -142,9 +142,11 @@ fn show(app: &AppHandle, key: &str, vars: &tting_os_i18n::Vars, target: Value) {
     let shell = app.state::<Shell>();
     let lang = app.state::<Api>().lang();
     let body = shell.catalog.t(&lang, key, vars);
-    let title = shell
-        .catalog
-        .t(&lang, "common.app.name", &tting_os_i18n::Vars::new());
+    let title = shell.catalog.t(
+        &lang,
+        "common.app.name",
+        &tting_task_manager_i18n::Vars::new(),
+    );
     let _ = app
         .notification()
         .builder()
@@ -162,7 +164,7 @@ mod tests {
     fn performed(action: &str, extra: Value) -> ActionPerformed {
         serde_json::from_value(json!({
             "actionId": action, "inputValue": null,
-            "notification": {"id": 1, "title": "tting-os", "body": "x", "extra": extra},
+            "notification": {"id": 1, "title": "tting-task-manager", "body": "x", "extra": extra},
         }))
         .unwrap()
     }

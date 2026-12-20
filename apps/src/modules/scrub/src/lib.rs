@@ -71,7 +71,7 @@ pub fn has_secret(text: &str) -> bool {
 
 /// 한 줄 요약 (Run 단계 로그 저장용). 비밀을 가린 뒤 자른다.
 pub fn scrubbed_line(text: &str, max: usize) -> String {
-    tting_os_base::text::clip_line(&scrub(text), max)
+    tting_task_manager_base::text::clip_line(&scrub(text), max)
 }
 
 #[cfg(test)]

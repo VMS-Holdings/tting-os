@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
-use tting_os_platform::ClaudeHome;
+use tting_task_manager_platform::ClaudeHome;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -19,9 +19,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Notify;
-use tting_os_base::hash::sha256_hex;
-use tting_os_base::{AppError, AppResult};
-use tting_os_secrets::{SecretKey, SecretStore, SecretString};
+use tting_task_manager_base::hash::sha256_hex;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_secrets::{SecretKey, SecretStore, SecretString};
 
 mod live;
 mod login;
@@ -33,7 +33,7 @@ pub const PROVIDERS: [&str; 4] = ["claude", "antigravity", "codex", "grok"];
 /// 로그인을 보관했다가 바꿔 끼울 수 있는 제공자.
 const KEEPABLE: [&str; 3] = ["claude", "antigravity", "codex"];
 
-/// 사용자 홈. 시험·점검은 `TTING_OS_AGENT_HOME` 으로 다른 곳을 가리킨다.
+/// 사용자 홈. 시험·점검은 `TTING_TASK_MANAGER_AGENT_HOME` 으로 다른 곳을 가리킨다.
 #[derive(Debug, Clone)]
 pub struct Home {
     pub root: PathBuf,
@@ -48,18 +48,18 @@ impl Home {
             root,
         }
     }
-    /// 실제 홈 (또는 `TTING_OS_AGENT_HOME`).
+    /// 실제 홈 (또는 `TTING_TASK_MANAGER_AGENT_HOME`).
     fn real() -> Self {
-        match tting_os_platform::agent_home_override() {
+        match tting_task_manager_platform::agent_home_override() {
             Some(p) => Self::new(p),
             None => Self {
-                root: tting_os_platform::user_home(),
+                root: tting_task_manager_platform::user_home(),
                 claude: ClaudeHome::from_env(),
             },
         }
     }
     fn is_override() -> bool {
-        tting_os_platform::agent_home_override().is_some()
+        tting_task_manager_platform::agent_home_override().is_some()
     }
     pub fn claude_json(&self) -> PathBuf {
         self.claude.json.clone()
@@ -102,7 +102,7 @@ pub trait Runner: Send + Sync {
     }
 }
 
-/// 실제 실행. `TTING_OS_AGENT_HOME` 이 있으면 자식의 HOME 도 그곳으로.
+/// 실제 실행. `TTING_TASK_MANAGER_AGENT_HOME` 이 있으면 자식의 HOME 도 그곳으로.
 struct LiveRunner {
     home: Option<PathBuf>,
     /// 자식의 작업 폴더 (CLI 가 작업 폴더마다 남기는 기록이 한곳에만 생기게).
@@ -118,14 +118,14 @@ impl LiveRunner {
         stdin: Option<&str>,
         timeout: Duration,
     ) -> AppResult<Out> {
-        let path = tting_os_platform::resolve_bin(bin);
+        let path = tting_task_manager_platform::resolve_bin(bin);
         let mut cmd = tokio::process::Command::new(&path);
-        tting_os_platform::prepare_tokio_command(&mut cmd);
+        tting_task_manager_platform::prepare_tokio_command(&mut cmd);
         cmd.args(args)
             .envs(env.iter().map(|(k, v)| (k, v)))
             .env(
                 "PATH",
-                tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
+                tting_task_manager_platform::user_path(std::env::var_os("PATH").as_deref()),
             )
             .stdin(if stdin.is_some() {
                 Stdio::piped()
@@ -182,10 +182,10 @@ impl Runner for LiveRunner {
         self.spawn(bin, args, env, None, timeout).await
     }
     fn has(&self, bin: &str) -> bool {
-        tting_os_platform::resolve_bin(bin).is_absolute()
+        tting_task_manager_platform::resolve_bin(bin).is_absolute()
     }
     fn has_keychain(&self) -> bool {
-        tting_os_platform::has_security_cli()
+        tting_task_manager_platform::has_security_cli()
     }
 }
 
@@ -204,7 +204,7 @@ fn write_private(p: &Path, text: &str) -> AppResult<()> {
     }
     let tmp = p.with_extension(format!("tmp-{}", std::process::id()));
     std::fs::write(&tmp, text).map_err(AppError::internal)?;
-    let _ = tting_os_platform::set_private_permissions(&tmp);
+    let _ = tting_task_manager_platform::set_private_permissions(&tmp);
     std::fs::rename(&tmp, p).map_err(AppError::internal)
 }
 

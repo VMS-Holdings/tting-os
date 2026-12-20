@@ -65,7 +65,7 @@ impl Config {
         self.shortcuts
             .quick_chat
             .as_deref()
-            .map_or(tting_os_platform::QUICK_CHAT_SHORTCUT, str::trim)
+            .map_or(tting_task_manager_platform::QUICK_CHAT_SHORTCUT, str::trim)
     }
 
     pub fn me(&self) -> Option<&Person> {
@@ -409,7 +409,7 @@ impl Default for CallSettings {
     }
 }
 
-/// 바탕화면의 AI 비서: tting-os 창 밖, 화면 오른쪽 아래. 꺼도 부르면 나온다.
+/// 바탕화면의 AI 비서: tting-task-manager 창 밖, 화면 오른쪽 아래. 꺼도 부르면 나온다.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DesktopAssistantSettings {
@@ -491,7 +491,7 @@ impl Default for EmbeddingSettings {
     }
 }
 
-/// `@tting-os/outputs` 허용목록. 기본은 아무것도 보내지 않는다.
+/// `@tting-task-manager/outputs` 허용목록. 기본은 아무것도 보내지 않는다.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OutputSettings {
@@ -571,7 +571,7 @@ pub struct PluginSettings {
 impl Default for PluginSettings {
     fn default() -> Self {
         Self {
-            repo: "VMS-Holdings/tting-os-plugin".into(),
+            repo: "VMS-Holdings/tting-task-manager-plugin".into(),
             channel: "stable".into(),
             auto_update: true,
             github_token_secret_ref: None,
@@ -589,15 +589,15 @@ pub struct PortSettings {
 impl Default for PortSettings {
     fn default() -> Self {
         Self {
-            app: tting_os_base::ports::APP_PORT,
+            app: tting_task_manager_base::ports::APP_PORT,
         }
     }
 }
 
-/// 서버 주소는 여기서만 만든다. 개발 · 워치독이 넘긴 `TTING_OS_APP_PORT` 가 설정보다 앞선다.
+/// 서버 주소는 여기서만 만든다. 개발 · 워치독이 넘긴 `TTING_TASK_MANAGER_APP_PORT` 가 설정보다 앞선다.
 impl PortSettings {
     pub fn app_port(&self) -> u16 {
-        tting_os_base::ports::env_port("TTING_OS_APP_PORT", self.app)
+        tting_task_manager_base::ports::env_port("TTING_TASK_MANAGER_APP_PORT", self.app)
     }
     pub fn app_url(&self) -> String {
         loopback_url(self.app_port())
@@ -607,13 +607,13 @@ impl PortSettings {
         format!(
             "{}{}",
             self.app_url(),
-            tting_os_base::ports::MEMORY_MCP_PATH
+            tting_task_manager_base::ports::MEMORY_MCP_PATH
         )
     }
 }
 
 fn loopback_url(port: u16) -> String {
-    format!("http://{}:{port}", tting_os_base::ports::HOST)
+    format!("http://{}:{port}", tting_task_manager_base::ports::HOST)
 }
 
 /// 알림 종류 하나: 앱 알림(종 목록 · 토스트)과 OS 알림, tting 알림함으로 보내기.

@@ -1,13 +1,13 @@
-//! 실제 tting 에 붙여 본다 (네트워크 · 로그인 없는 표면만). `cargo test -p tting-os-tting --test real -- --ignored`
+//! 실제 tting 에 붙여 본다 (네트워크 · 로그인 없는 표면만). `cargo test -p tting-task-manager-tting --test real -- --ignored`
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use tting_os_accounts::client::Tokens;
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::LiveHttp;
-use tting_os_tting::LiveTting;
-use tting_os_tting::port::{SearchQuery, TtingMarket};
+use tting_task_manager_accounts::client::Tokens;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::LiveHttp;
+use tting_task_manager_tting::LiveTting;
+use tting_task_manager_tting::port::{SearchQuery, TtingMarket};
 
 struct None_;
 
@@ -60,7 +60,7 @@ async fn public_market_surface() {
 #[ignore = "network"]
 async fn oauth_discovery() {
     let http = LiveHttp::default();
-    let a = tting_os_accounts::discover::discover(&http, "https://mcp.tting.ai/mcp")
+    let a = tting_task_manager_accounts::discover::discover(&http, "https://mcp.tting.ai/mcp")
         .await
         .unwrap();
     assert_eq!(a.resource, "https://mcp.tting.ai/mcp");

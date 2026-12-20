@@ -1,4 +1,4 @@
-/* @tting-os/ui 테마 — 토큰(tokens.css)을 Tailwind v4 유틸리티로 잇는다. */
+/* @tting-task-manager/ui 테마 — 토큰(tokens.css)을 Tailwind v4 유틸리티로 잇는다. */
 @import "tailwindcss";
 @import "./tokens.css";
 @source "./";

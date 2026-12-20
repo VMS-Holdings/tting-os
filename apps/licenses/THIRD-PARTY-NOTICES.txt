@@ -1,4 +1,4 @@
-tting-os 가 앱 자원 lindera/ 에 함께 싣는 형태소 분석 사전의 고지문이다 (Lindera 7.4.2 릴리스 묶음의 NOTICE.txt 그대로).
+tting-task-manager 가 앱 자원 lindera/ 에 함께 싣는 형태소 분석 사전의 고지문이다 (Lindera 7.4.2 릴리스 묶음의 NOTICE.txt 그대로).
 This file reproduces the notices of the morphological analysis dictionaries bundled under lindera/.
 
 

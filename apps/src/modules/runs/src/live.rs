@@ -7,12 +7,12 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::refs::to_ref;
-use tting_os_db::rusqlite::types::Value as SqlValue;
-use tting_os_db::rusqlite::{Connection, params_from_iter};
-use tting_os_db::{RowExt, all};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::refs::to_ref;
+use tting_task_manager_db::rusqlite::types::Value as SqlValue;
+use tting_task_manager_db::rusqlite::{Connection, params_from_iter};
+use tting_task_manager_db::{RowExt, all};
+use tting_task_manager_runtime::Ctx;
 
 #[derive(Deserialize, Default)]
 pub(crate) struct LiveArgs {
@@ -162,7 +162,7 @@ fn session_rows(c: &Connection, ids: &[String]) -> AppResult<HashMap<String, Ses
 }
 
 pub(crate) fn asking(ctx: &Arc<Ctx>) -> HashSet<String> {
-    let all = tting_os_chat::engine(ctx).processes();
+    let all = tting_task_manager_chat::engine(ctx).processes();
     all.into_iter()
         .filter(|p| !p.approvals.is_empty())
         .map(|p| p.session)
@@ -175,7 +175,7 @@ async fn rows(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<Live>>
     let ws = workspace
         .filter(|w| !w.trim().is_empty())
         .unwrap_or_else(|| default.clone());
-    let asks: Vec<(String, _)> = tting_os_chat::engine(ctx)
+    let asks: Vec<(String, _)> = tting_task_manager_chat::engine(ctx)
         .processes()
         .into_iter()
         .flat_map(|p| p.approvals.into_iter().map(move |a| (p.session.clone(), a)))
@@ -237,7 +237,7 @@ pub async fn chatting(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Ve
     let ws = workspace
         .filter(|w| !w.trim().is_empty())
         .unwrap_or_else(|| default.clone());
-    let ids: Vec<String> = tting_os_chat::engine(ctx)
+    let ids: Vec<String> = tting_task_manager_chat::engine(ctx)
         .processes()
         .into_iter()
         .filter(|p| p.kind == "app" && p.busy && p.approvals.is_empty())
@@ -269,13 +269,13 @@ pub async fn chatting(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Ve
         .collect())
 }
 
-/// 안 읽은 답이 있는 할 일 대화 (`tting_os_chat::store::unseen_answers`). 지금 답하고 있는 방은 「작업 중」이나 승인 줄이 말한다.
+/// 안 읽은 답이 있는 할 일 대화 (`tting_task_manager_chat::store::unseen_answers`). 지금 답하고 있는 방은 「작업 중」이나 승인 줄이 말한다.
 async fn answered(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<Live>> {
     let default = ctx.config().default_workspace().to_string();
     let ws = workspace
         .filter(|w| !w.trim().is_empty())
         .unwrap_or_else(|| default.clone());
-    let busy: HashSet<String> = tting_os_chat::engine(ctx)
+    let busy: HashSet<String> = tting_task_manager_chat::engine(ctx)
         .processes()
         .into_iter()
         .filter(|p| p.busy)
@@ -284,7 +284,7 @@ async fn answered(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<Li
     let (unseen, sessions) = ctx
         .app_sqlite()?
         .read(|c| {
-            let unseen = tting_os_chat::store::unseen_answers(c)?;
+            let unseen = tting_task_manager_chat::store::unseen_answers(c)?;
             let ids: Vec<String> = unseen.iter().map(|(id, _)| id.clone()).collect();
             Ok((unseen, session_rows(c, &ids)?))
         })

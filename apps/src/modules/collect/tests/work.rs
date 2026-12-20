@@ -2,13 +2,13 @@
 
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_collect::Account;
-use tting_os_collect::fake::{FakeHttp, FakeTokens};
-use tting_os_collect::work::{Known, Work, inbox, read};
-use tting_os_config::Config;
-use tting_os_db::DbFile;
-use tting_os_store::items::{self, NewAsk, NewItem};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_collect::Account;
+use tting_task_manager_collect::fake::{FakeHttp, FakeTokens};
+use tting_task_manager_collect::work::{Known, Work, inbox, read};
+use tting_task_manager_config::Config;
+use tting_task_manager_db::DbFile;
+use tting_task_manager_store::items::{self, NewAsk, NewItem};
 
 fn at(s: &str) -> DateTime<Utc> {
     s.parse().unwrap()
@@ -64,7 +64,7 @@ async fn run_since(
     known: &[Known],
     last_read: Option<DateTime<Utc>>,
 ) -> AppResult<Vec<Work>> {
-    let cfg: Config = tting_os_config::parse(yml).unwrap();
+    let cfg: Config = tting_task_manager_config::parse(yml).unwrap();
     let (name, a) = cfg.accounts.iter().next().unwrap();
     let tokens = FakeTokens::default().with(name, "tok");
     let acc = Account::from_config(name, a);
@@ -527,8 +527,8 @@ async fn notion_without_a_status_is_an_error() {
 
 #[tokio::test]
 async fn what_came_to_me_is_read_from_the_store() {
-    let t = tting_os_testkit::sqlite(DbFile::Memory).await;
-    let cfg: Config = tting_os_config::parse(
+    let t = tting_task_manager_testkit::sqlite(DbFile::Memory).await;
+    let cfg: Config = tting_task_manager_config::parse(
         "people: [{handle: me, name: Me, me: true, slack: U1}, {handle: bob, name: Bob, slack: U2}]",
     )
     .unwrap();

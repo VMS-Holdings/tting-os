@@ -1,5 +1,5 @@
 // 설정 → 프롬프트/스킬 테스트. 목록은 프롬프트(영역 · 역할)와 스킬로 나뉘고, 연 테스트는 `route.key` 다.
-import { ErrorLine, ScrollArea, Section, SkeletonList, cn } from '@tting-os/ui'
+import { ErrorLine, ScrollArea, Section, SkeletonList, cn } from '@tting-task-manager/ui'
 import type { LabSubject } from '../../api-types'
 import { ago, useT } from '../../i18n'
 import { modelLabel } from '../../parts/models'
@@ -22,7 +22,8 @@ export function useSubjectText() {
     if (s.kind === 'area') return { name: s.name === 'chat' || s.name === 'task_chat' || s.name === 'run' ? t(`work.area_${s.name}`) : s.name, note: t('lab.kind_area') }
     if (s.kind === 'mine') return { name: s.name, note: s.path ?? t('skillhub.tab_library') }
     const group = s.path?.split('/')[0] ?? ''
-    return { name: s.name, note: isOwnGroup(group) ? `tting-os · ${t(`skillhub.own_${group}`)}` : 'tting-os' }
+    // 좁은 칸에서 잘려도 묶음 이름이 남게 앱 이름을 뒤에 둔다
+    return { name: s.name, note: isOwnGroup(group) ? `${t(`skillhub.own_${group}`)} · tting-task-manager` : 'tting-task-manager' }
   }
 }
 

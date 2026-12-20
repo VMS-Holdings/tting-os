@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
-use tting_os_chat::{engine, store};
-use tting_os_server_kit::ServerEvent;
-use tting_os_testkit::{TestCtx, repo_root};
+use tting_task_manager_chat::{engine, store};
+use tting_task_manager_server_kit::ServerEvent;
+use tting_task_manager_testkit::{TestCtx, repo_root};
 
 fn write_fixture(dir: &Path, name: &str, lines: &[Value]) -> PathBuf {
     let p = dir.join(name);
@@ -70,7 +70,7 @@ async fn collect_until(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn engine_with_fake_claude() {
-    if !tting_os_platform::runs_shebang_scripts() {
+    if !tting_task_manager_platform::runs_shebang_scripts() {
         return;
     }
     let tmp = tempfile::tempdir().unwrap();
@@ -79,7 +79,7 @@ async fn engine_with_fake_claude() {
     let pool = ctx.app_sqlite().unwrap().clone();
     let eng = engine(&ctx);
     set_env(
-        "TTING_OS_CLAUDE_BIN",
+        "TTING_TASK_MANAGER_CLAUDE_BIN",
         repo_root()
             .join("src/modules/chat/tests/fixtures/fake_claude.py")
             .to_str()
@@ -95,15 +95,15 @@ async fn engine_with_fake_claude() {
         &[
             json!({"type":"system","subtype":"init","session_id":"x"}),
             json!({"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"보낼게요"}},"parent_tool_use_id":null}),
-            json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu1","name":"mcp__tting-os__queue_output","input":{"kind":"slack_dm","payload":{"text":"hi"}}}]},"parent_tool_use_id":null}),
-            json!({"type":"control_request","request_id":"req-1","request":{"subtype":"can_use_tool","tool_name":"mcp__tting-os__queue_output","input":{"kind":"slack_dm","payload":{"text":"hi"}},"tool_use_id":"tu1"}}),
+            json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":"tu1","name":"mcp__tting-task-manager__queue_output","input":{"kind":"slack_dm","payload":{"text":"hi"}}}]},"parent_tool_use_id":null}),
+            json!({"type":"control_request","request_id":"req-1","request":{"subtype":"can_use_tool","tool_name":"mcp__tting-task-manager__queue_output","input":{"kind":"slack_dm","payload":{"text":"hi"}},"tool_use_id":"tu1"}}),
             json!({"type":"assistant","message":{"content":[{"type":"text","text":"보냈습니다"}]},"parent_tool_use_id":null}),
             json!({"type":"result","subtype":"success","is_error":false,"result":"보냈습니다","total_cost_usd":0.01}),
         ],
     );
     set_env("FAKE_FIXTURE", ask.to_str().unwrap());
     set_env("FAKE_HANG", "0");
-    let s = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
+    let s = tting_task_manager_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
         .await
         .unwrap();
     let mut rx = ctx.events.subscribe();
@@ -111,7 +111,7 @@ async fn engine_with_fake_claude() {
     let ap = next_chat(&mut rx, &s.id, "approval", 15)
         .await
         .expect("approval");
-    assert_eq!(ap["tool"], "mcp__tting-os__queue_output");
+    assert_eq!(ap["tool"], "mcp__tting-task-manager__queue_output");
     assert_eq!(eng.approvals(&s.id).len(), 1);
     eng.approve(&s.id, ap["requestId"].as_str().unwrap(), true)
         .unwrap();
@@ -132,7 +132,7 @@ async fn engine_with_fake_claude() {
             .text
             .as_deref()
             .unwrap()
-            .starts_with("mcp__tting-os__queue_output")
+            .starts_with("mcp__tting-task-manager__queue_output")
     );
     let args: Vec<String> = serde_json::from_str(
         std::fs::read_to_string(&args_log)
@@ -148,7 +148,7 @@ async fn engine_with_fake_claude() {
     );
     assert!(
         args.iter()
-            .any(|a| a.contains("mcp__tting-os__queue_output")),
+            .any(|a| a.contains("mcp__tting-task-manager__queue_output")),
         "ASK 규칙이 --settings 에"
     );
     eng.stop(&s.id);
@@ -260,7 +260,7 @@ async fn engine_with_fake_claude() {
     );
     set_env("FAKE_FIXTURE", first.to_str().unwrap());
     set_env("FAKE_HANG", "1");
-    let c = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
+    let c = tting_task_manager_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
         .await
         .unwrap();
     eng.send(&c.id, "오래 걸리는 일", json!({})).await.unwrap();
@@ -298,7 +298,7 @@ async fn engine_with_fake_claude() {
 
     // 6. 이미 그렇게 막힌 세션(「이미 쓰는 세션」 오류)은 다음 발화부터 잇는다
     set_env("FAKE_IN_USE", "1");
-    let d = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
+    let d = tting_task_manager_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
         .await
         .unwrap();
     let mut rx = ctx.events.subscribe();
@@ -341,7 +341,7 @@ async fn engine_with_fake_claude() {
     );
     set_env("FAKE_FIXTURE", plain.to_str().unwrap());
     pool.write(|tx| {
-        tting_os_db::exec(
+        tting_task_manager_db::exec(
             tx,
             "INSERT INTO items (id, kind, title, source, source_id) VALUES ('T1', 'task', 't', 'manual', 'T1')",
             [],
@@ -349,9 +349,15 @@ async fn engine_with_fake_claude() {
     })
     .await
     .unwrap();
-    let room = tting_os_chat::create_room(&ctx, Some("#T1"), Some("claude-haiku-5-5"), None, None)
-        .await
-        .unwrap();
+    let room = tting_task_manager_chat::create_room(
+        &ctx,
+        Some("#T1"),
+        Some("claude-haiku-5-5"),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     let unseen = || async {
         let rows = pool.read(store::unseen_answers).await.unwrap();
         rows.into_iter().map(|(id, _)| id).collect::<Vec<String>>()
@@ -371,7 +377,7 @@ async fn engine_with_fake_claude() {
         .await
         .expect("done 7");
     assert_eq!(unseen().await, std::slice::from_ref(&room.id));
-    let rpc = tting_os_chat::rpc(ctx.clone());
+    let rpc = tting_task_manager_chat::rpc(ctx.clone());
     let seen = json!({"session": room.id});
     rpc.call("chat.seen", seen).await.unwrap();
     assert!(unseen().await.is_empty());

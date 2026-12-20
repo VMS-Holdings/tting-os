@@ -1,5 +1,5 @@
 // 내장 window 의 할 일 보기(목록 · 보드). 외부 플러그인처럼 칸 안만 그리고 앱 자료는 host 로만 받는다.
-import { Button, Card, EmptyState, ErrorLine, Input, KanbanColumn, ScrollArea, Section, SkeletonList, cn } from '@tting-os/ui'
+import { Button, Card, EmptyState, ErrorLine, Input, KanbanColumn, ScrollArea, Section, SkeletonList, cn } from '@tting-task-manager/ui'
 import { ListChecks, Plus } from 'lucide-react'
 import * as React from 'react'
 import { BOARD_COLUMNS, TASK_STATUSES, type Item, type LiveTask, type TaskStatus } from '../../api-types'
@@ -188,7 +188,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
                     ops={ops}
                     draggable={!merge.on}
                     onDragStart={(e) => {
-                      e.dataTransfer.setData('application/x-tting-os-ref', it.ref)
+                      e.dataTransfer.setData('application/x-tting-task-manager-ref', it.ref)
                       e.dataTransfer.effectAllowed = 'move'
                       bridge.dragStart(it.title ?? it.ref, it.ref)
                     }}

@@ -3,16 +3,17 @@
 //! 이 기기에서 이 사용자로 도는 프로세스는 풀 수 있다(키체인처럼 앱별로 막지는 않는다).
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use ring::hkdf::{HKDF_SHA256, Salt};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 use zeroize::Zeroizing;
 
 use crate::vault::{Backend, unavailable};
 
-const INFO: &[u8] = b"tting-os secrets v1";
+/// 암호 키를 만드는 재료라 앱 이름이 바뀌어도 그대로 둔다. 바꾸면 이미 있는 파일을 풀지 못한다.
+const INFO: &[u8] = b"tting-os secrets v1"; // keep-legacy-name
 const SALT_LEN: usize = 16;
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -31,13 +32,35 @@ pub(crate) struct FileBackend {
 
 type Accounts = BTreeMap<String, String>;
 
+fn vault_file(data: &Path, service: &str) -> PathBuf {
+    data.join(format!("{service}.vault"))
+}
+
+/// 새 파일이 없고 옛 파일만 있으면 옮긴다. 옮기지 못하면 비밀을 잃지 않게 옛 파일을 그대로 쓴다.
+fn settled(path: PathBuf, old: PathBuf) -> PathBuf {
+    if path.exists() || !old.exists() {
+        return path;
+    }
+    match std::fs::rename(&old, &path) {
+        Ok(()) => {
+            tracing::info!(file = %path.display(), "secrets file moved to its new name");
+            path
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, file = %old.display(), "secrets file kept under its old name");
+            old
+        }
+    }
+}
+
 impl FileBackend {
-    pub(crate) fn for_service(service: &str) -> AppResult<Self> {
-        let home = tting_os_platform::home_dir();
-        let device = tting_os_platform::device_id()
+    pub(crate) fn for_service(service: &str, renamed_from: &str) -> AppResult<Self> {
+        let home = tting_task_manager_platform::home_dir();
+        let device = tting_task_manager_platform::device_id()
             .ok_or_else(|| unavailable("no device id to derive the secrets file key"))?;
+        let data = home.join("data");
         Ok(Self {
-            path: home.join("data").join(format!("{service}.vault")),
+            path: settled(vault_file(&data, service), vault_file(&data, renamed_from)),
             device: Zeroizing::new(format!("{device}\0{}", home.display())),
         })
     }
@@ -131,7 +154,7 @@ impl FileBackend {
         std::fs::create_dir_all(dir).map_err(unavailable)?;
         let tmp = self.path.with_extension("vault.tmp");
         std::fs::write(&tmp, "").map_err(unavailable)?;
-        tting_os_platform::set_private_permissions(&tmp)?;
+        tting_task_manager_platform::set_private_permissions(&tmp)?;
         std::fs::write(&tmp, text).map_err(unavailable)?;
         std::fs::rename(&tmp, &self.path).map_err(unavailable)
     }
@@ -161,7 +184,7 @@ mod tests {
 
     fn backend(dir: &std::path::Path, device: &str) -> FileBackend {
         FileBackend {
-            path: dir.join("ai.tting.os.vault"),
+            path: dir.join("ai.tting.task-manager.vault"),
             device: Zeroizing::new(device.to_string()),
         }
     }
@@ -183,6 +206,80 @@ mod tests {
         );
         b.delete("vault").unwrap();
         assert!(b.read("vault").unwrap().is_none());
+    }
+
+    #[test]
+    fn a_file_under_the_old_app_name_moves_and_still_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = vault_file(
+            dir.path(),
+            &format!("{}.dev", tting_task_manager_base::legacy::APP_ID),
+        );
+        let new = vault_file(dir.path(), "ai.tting.task-manager.dev");
+        let sealed_by_the_old_app = FileBackend {
+            path: old.clone(),
+            device: Zeroizing::new("dev-1".to_string()),
+        };
+        sealed_by_the_old_app
+            .write("vault", r#"{"accounts/a/oauth":"tok"}"#)
+            .unwrap();
+
+        let path = settled(new.clone(), old.clone());
+        assert_eq!(path, new);
+        assert!(!old.exists());
+        let b = FileBackend {
+            path,
+            device: Zeroizing::new("dev-1".to_string()),
+        };
+        assert_eq!(
+            b.read("vault").unwrap().as_deref(),
+            Some(r#"{"accounts/a/oauth":"tok"}"#)
+        );
+    }
+
+    #[test]
+    fn an_old_file_is_left_alone_once_the_new_one_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let (new, old) = (dir.path().join("new.vault"), dir.path().join("old.vault"));
+        std::fs::write(&new, "new").unwrap();
+        std::fs::write(&old, "old").unwrap();
+        assert_eq!(settled(new.clone(), old.clone()), new);
+        assert_eq!(std::fs::read_to_string(&new).unwrap(), "new");
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), "old");
+        assert_eq!(
+            settled(dir.path().join("none.vault"), dir.path().join("gone.vault")),
+            dir.path().join("none.vault")
+        );
+    }
+
+    /// 이름을 바꾸기 전 앱이 쓴 파일: 같은 재료로 여기서 따로 잠가 본다.
+    #[test]
+    fn a_file_sealed_before_the_rename_opens() {
+        let (device, salt, nonce) = ("dev-1", [7u8; SALT_LEN], [9u8; NONCE_LEN]);
+        let label: &[u8] = b"tting-os secrets v1"; // keep-legacy-name
+        let prk = Salt::new(HKDF_SHA256, &salt).extract(device.as_bytes());
+        let info = [label];
+        let okm = prk.expand(&info, &CHACHA20_POLY1305).unwrap();
+        let key = LessSafeKey::new(UnboundKey::from(okm));
+        let mut data = br#"{"vault":"{}"}"#.to_vec();
+        key.seal_in_place_append_tag(
+            Nonce::assume_unique_for_key(nonce),
+            Aad::from(label),
+            &mut data,
+        )
+        .unwrap();
+        let text = serde_json::to_string(&Sealed {
+            v: 1,
+            salt: hex::encode(salt),
+            nonce: hex::encode(nonce),
+            data: hex::encode(&data),
+        })
+        .unwrap();
+
+        let dir = tempfile::tempdir().unwrap();
+        let b = backend(dir.path(), device);
+        std::fs::write(&b.path, text).unwrap();
+        assert_eq!(b.read("vault").unwrap().as_deref(), Some("{}"));
     }
 
     #[test]

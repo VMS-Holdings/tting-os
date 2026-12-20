@@ -1,5 +1,5 @@
 // TaskBench 오른쪽: + New run 폼 · 상태별 Run 카드
-import { Badge, Button, EmptyState, Field, MarkdownArea, ModelPicker, PaneHead, RunCard, ScrollArea, Section, Select, SkeletonList } from '@tting-os/ui'
+import { Badge, Button, EmptyState, Field, MarkdownArea, ModelPicker, PaneHead, RunCard, ScrollArea, Section, Select, SkeletonList } from '@tting-task-manager/ui'
 import { Bot, Plus } from 'lucide-react'
 import * as React from 'react'
 import type { Preview, Run } from '../../api-types'

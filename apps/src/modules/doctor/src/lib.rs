@@ -8,16 +8,15 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_config::Paths;
-use tting_os_db::{DbFile, Store};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_config::Paths;
+use tting_task_manager_db::{DbFile, Store};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
-const DB_FIX: &str =
-    "Restart tting-os. If the file is damaged, restore the latest backup in ~/.tting/data/backup";
-const SERVER_FIX: &str = "Restart tting-os (servers migrate on start)";
+const DB_FIX: &str = "Restart tting-task-manager. If the file is damaged, restore the latest backup in ~/.tting/data/backup";
+const SERVER_FIX: &str = "Restart tting-task-manager (servers migrate on start)";
 
 #[derive(Debug, Clone, Serialize)]
 struct Check {
@@ -60,7 +59,7 @@ fn setup_checks(paths: &Paths, out: &mut Vec<Check>) {
         "~/.tting",
         paths.home.is_dir(),
         paths.home.display().to_string(),
-        Some("Reinstall tting-os"),
+        Some("Reinstall tting-task-manager"),
     ));
     let cfg_file = paths.config_file();
     match std::fs::read_to_string(&cfg_file) {
@@ -71,7 +70,7 @@ fn setup_checks(paths: &Paths, out: &mut Vec<Check>) {
             format!("{} not created yet — using defaults", cfg_file.display()),
             None,
         )),
-        Ok(t) => match tting_os_config::parse(&t) {
+        Ok(t) => match tting_task_manager_config::parse(&t) {
             Ok(_) => out.push(check(
                 "setup",
                 "config.yml",
@@ -94,7 +93,7 @@ fn setup_checks(paths: &Paths, out: &mut Vec<Check>) {
         "bundled skills",
         code.is_dir(),
         code.display().to_string(),
-        Some("Reinstall tting-os (bundled resources not found)"),
+        Some("Reinstall tting-task-manager (bundled resources not found)"),
     ));
 }
 
@@ -112,7 +111,7 @@ fn skill_copy_checks(ctx: &Ctx, out: &mut Vec<Check>) {
         };
         let text = std::fs::read_to_string(ctx.paths.user_skills_dir().join(id).join("SKILL.md"))
             .unwrap_or_default();
-        let (_, user) = tting_os_skills::parse_sections(&text);
+        let (_, user) = tting_task_manager_skills::parse_sections(&text);
         let missing: Vec<&String> = code
             .sections
             .keys()
@@ -170,7 +169,7 @@ async fn db_checks(ctx: &Ctx, out: &mut Vec<Check>) {
             }
         };
         let version = store
-            .read(|c| tting_os_db::scalar::<u32, _>(c, "PRAGMA user_version", []))
+            .read(|c| tting_task_manager_db::scalar::<u32, _>(c, "PRAGMA user_version", []))
             .await;
         let alerts = store.alerts();
         let known = file.schema_version();
@@ -190,7 +189,7 @@ async fn db_checks(ctx: &Ctx, out: &mut Vec<Check>) {
 }
 
 static HEALTH: LazyLock<reqwest::Client> =
-    LazyLock::new(|| tting_os_server_kit::loopback_client(Some(HEALTH_TIMEOUT)));
+    LazyLock::new(|| tting_task_manager_server_kit::loopback_client(Some(HEALTH_TIMEOUT)));
 
 async fn health_checks(ctx: &Ctx, out: &mut Vec<Check>) {
     let ports = ctx.config().ports;
@@ -228,7 +227,7 @@ async fn health_checks(ctx: &Ctx, out: &mut Vec<Check>) {
 
 fn cli_checks(out: &mut Vec<Check>) {
     for (name, required, fix) in CLIS {
-        let p = tting_os_platform::resolve_bin(name);
+        let p = tting_task_manager_platform::resolve_bin(name);
         let found = p.is_absolute() && p.is_file();
         let detail = if found {
             p.display().to_string()
@@ -286,28 +285,28 @@ async fn queue_checks(ctx: &Ctx, out: &mut Vec<Check>) {
     count_check(
         out,
         "stuck outputs",
-        tting_os_outputs::stuck_queued(pool).await,
+        tting_task_manager_outputs::stuck_queued(pool).await,
         0,
         "Settings → Outputs (check outputs.enabled)",
     );
     count_check(
         out,
         "stuck queued runs",
-        tting_os_runs::model::stuck_queued(pool).await,
+        tting_task_manager_runs::model::stuck_queued(pool).await,
         0,
-        "tting-os work overview",
+        "tting-task-manager work overview",
     );
     if let Ok(app) = ctx.app_sqlite() {
         // 후보는 14~28일이면 저절로 보관되고 Check 칸에서 한꺼번에 보관할 수 있어, 쌓여도 실패로 치지 않고 수만 보인다
         count_check(
             out,
             "knowledge candidate backlog",
-            tting_os_knowledge::memory::stale_candidates(app).await,
+            tting_task_manager_knowledge::memory::stale_candidates(app).await,
             i64::MAX,
             "Check screen → Archive all",
         );
     }
-    if let Ok(n) = tting_os_outputs::failed_recent(pool).await {
+    if let Ok(n) = tting_task_manager_outputs::failed_recent(pool).await {
         out.push(check(
             "outputs",
             "failed outputs (24h)",
@@ -373,7 +372,7 @@ async fn run(ctx: &Ctx) -> Vec<Check> {
     health_checks(ctx, &mut out).await;
     cli_checks(&mut out);
     vault_checks(ctx, &mut out);
-    let problem = tting_os_plugins::registry_problem();
+    let problem = tting_task_manager_plugins::registry_problem();
     out.push(check(
         "plugins",
         "Plugin registry",
@@ -383,13 +382,13 @@ async fn run(ctx: &Ctx) -> Vec<Check> {
     ));
     queue_checks(ctx, &mut out).await;
     proposal_check(&ctx.paths, &mut out);
-    let (ok, detail) = backup::age_check(&ctx.paths, tting_os_base::time::today_kst());
+    let (ok, detail) = backup::age_check(&ctx.paths, tting_task_manager_base::time::today_kst());
     out.push(check(
         "backup",
         "DB backup",
         ok,
         detail,
-        Some("tting-os backup"),
+        Some("tting-task-manager backup"),
     ));
     out
 }
@@ -409,7 +408,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tting_os_testkit::TestCtx;
+    use tting_task_manager_testkit::TestCtx;
 
     #[tokio::test]
     async fn offline_doctor_has_fixes() {

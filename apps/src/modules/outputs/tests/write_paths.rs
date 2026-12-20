@@ -44,7 +44,7 @@ fn sources(root: &Path) -> Vec<(String, std::path::PathBuf)> {
 
 #[test]
 fn only_outputs_writes_externally() {
-    let root = tting_os_testkit::repo_root();
+    let root = tting_task_manager_testkit::repo_root();
     let mut bad = Vec::new();
     let files = sources(&root);
     assert!(files.len() > 20, "소스를 못 찾았습니다");

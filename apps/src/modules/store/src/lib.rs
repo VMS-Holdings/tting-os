@@ -15,9 +15,9 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::json;
-use tting_os_base::time::parse_day;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_base::time::parse_day;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 pub use rel::check_rel;
 pub use tools::memory_tools;
@@ -98,7 +98,10 @@ pub fn memory_rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "memory.mail", |c, a: MailArgs| async move {
         let item = items::get_item(c.memory_sqlite()?, &a.id).await?;
         if item.kind != "mail" {
-            return Err(tting_os_base::AppError::not_found(format!("mail {}", a.id)));
+            return Err(tting_task_manager_base::AppError::not_found(format!(
+                "mail {}",
+                a.id
+            )));
         }
         Ok(item)
     });
@@ -124,7 +127,7 @@ pub fn parse_collect_from(s: Option<&str>) -> Option<DateTime<Utc>> {
     if let Ok(t) = DateTime::parse_from_rfc3339(s) {
         return Some(t.with_timezone(&Utc));
     }
-    tting_os_base::time::parse_day(s)
+    tting_task_manager_base::time::parse_day(s)
         .ok()
-        .map(|d| tting_os_base::time::day_range(d).0)
+        .map(|d| tting_task_manager_base::time::day_range(d).0)
 }

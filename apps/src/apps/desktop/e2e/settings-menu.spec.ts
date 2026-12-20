@@ -8,7 +8,7 @@ test('Settings has no Plugins, Marketplace, Batch or API keys menu, and the rena
   await page.goto(`${APP}/#/settings`)
   await expect(menu(page).locator('[data-menu]')).toHaveText(['Account', 'Appearance', 'Notifications', 'AI assistant', 'General', 'Workspace', 'Models', 'Roles & areas', 'Skills', 'Prompt/Skill test', 'Service status', 'Connections', 'Import & export', 'Command line', 'Diagnostics', 'Advanced'])
   await menu(page).locator('[data-menu="tools"]').hover()
-  await expect(page.getByRole('tooltip')).toContainText('Run tting-os commands and open a terminal here')
+  await expect(page.getByRole('tooltip')).toContainText('Run tting-task-manager commands and open a terminal here')
   await menu(page).locator('[data-menu="tools"]').click()
   await expect(page.getByRole('heading', { name: 'Command line', level: 1 })).toBeVisible()
 })

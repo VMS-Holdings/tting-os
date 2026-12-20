@@ -1,4 +1,4 @@
-/* @tting-os/ui 원시 토큰. 원시 색 값은 이 파일에만 둔다.
+/* @tting-task-manager/ui 원시 토큰. 원시 색 값은 이 파일에만 둔다.
    플러그인 iframe 에도 그대로 주입된다 (pluginTokensCss). */
 :root,
 [data-theme="light"] {

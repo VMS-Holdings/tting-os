@@ -5,10 +5,10 @@ use std::collections::HashMap;
 use chrono::{Days, NaiveDate};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::time::kst_date;
-use tting_os_db::rusqlite::{Connection, params};
-use tting_os_db::{Ms, all};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::time::kst_date;
+use tting_task_manager_db::rusqlite::{Connection, params};
+use tting_task_manager_db::{Ms, all};
 
 use crate::decide::{self, Decision};
 use crate::tasks::{ITEM_COLUMNS, Item, status_of};
@@ -541,7 +541,7 @@ pub(crate) mod tests {
         let (b, _, _, _) = arrange(&[d.clone()], &[], today());
         assert_eq!(b.done[0]["auto_closed"], true);
         let items = [d, item(2, "in_progress", "manual", None)];
-        let day = tting_os_base::time::today_kst();
+        let day = tting_task_manager_base::time::today_kst();
         let t = scrum_text("evening", &items, day, &ScrumHeads::english());
         assert!(t.contains("*Done today*") && t.contains("t1") && t.contains("t2"));
 

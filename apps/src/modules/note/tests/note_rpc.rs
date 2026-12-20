@@ -3,11 +3,11 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_runtime::Ctx;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_testkit::TestCtx;
 
-async fn call(c: &Arc<Ctx>, m: &str, a: Value) -> Result<Value, tting_os_base::AppError> {
-    tting_os_note::rpc(c.clone()).call(m, a).await
+async fn call(c: &Arc<Ctx>, m: &str, a: Value) -> Result<Value, tting_task_manager_base::AppError> {
+    tting_task_manager_note::rpc(c.clone()).call(m, a).await
 }
 
 async fn ok(c: &Arc<Ctx>, m: &str, a: Value) -> Value {
@@ -311,7 +311,7 @@ async fn activity_follows_the_page_through_moves_and_the_trash() {
         .app_sqlite()
         .unwrap()
         .read(|c| {
-            tting_os_db::scalar(
+            tting_task_manager_db::scalar(
                 c,
                 "SELECT count(*) FROM note_activity WHERE action = 'purge'",
                 [],

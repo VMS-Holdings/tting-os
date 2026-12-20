@@ -19,7 +19,7 @@ import {
   Switch,
   toast,
   GRAPH_EDGE_TOKENS,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { Maximize2, Minus, Plus, RefreshCw, Search, Waypoints } from 'lucide-react'
 import * as React from 'react'
 import type { KnowledgeHealth } from '../../api-types'

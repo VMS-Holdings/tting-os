@@ -91,13 +91,13 @@ impl Accounts {
         let why = o.stderr.lines().last().unwrap_or_default();
         Err(AppError::unavailable(format!(
             "{bin}: {}",
-            tting_os_scrub::scrubbed_line(why, 200)
+            tting_task_manager_scrub::scrubbed_line(why, 200)
         )))
     }
 
     fn login_dir() -> AppResult<(tempfile::TempDir, PathBuf)> {
         let tmp = tempfile::Builder::new()
-            .prefix("tting-os-login-")
+            .prefix("tting-task-manager-login-")
             .tempdir()
             .map_err(AppError::internal)?;
         let dir = tmp.path().canonicalize().map_err(AppError::internal)?;

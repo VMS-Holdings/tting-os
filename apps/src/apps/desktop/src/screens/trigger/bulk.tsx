@@ -1,5 +1,5 @@
 // 여러 할 일에 한 번에 Run 을 맡긴다: 거른 할 일을 미리 보고 같은 명세로 시작한다.
-import { Badge, Button, Dialog, DialogContent, ErrorLine, Field, Input, ListRow, ModelPicker, Select, SkeletonList, Textarea, toast } from '@tting-os/ui'
+import { Badge, Button, Dialog, DialogContent, ErrorLine, Field, Input, ListRow, ModelPicker, Select, SkeletonList, Textarea, toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { StartManyResult } from '../../api-types'
 import { useT } from '../../i18n'

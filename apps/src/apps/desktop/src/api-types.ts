@@ -539,7 +539,7 @@ export interface LabSubject {
   id: string
   kind: 'area' | 'role' | 'skill' | 'mine'
   name: string
-  /** tting-os 스킬의 id 나 내 디렉토리. 보관함이면 null */
+  /** tting-task-manager 스킬의 id 나 내 디렉토리. 보관함이면 null */
   path: string | null
   target: number
   /** 지금 쓰는 글을 지금 쓰는 모델로 돌린 평균 */
@@ -592,7 +592,7 @@ export interface LabAnswer {
   error: string | null
 }
 
-/** tting-os 가 쓰는 스킬 하나 (`skills.list`) */
+/** tting-task-manager 가 쓰는 스킬 하나 (`skills.list`) */
 export interface OwnSkill {
   id: string
   group: string
@@ -635,7 +635,7 @@ export interface BatchJob {
   /** null = 배치 모델(models.batch) */
   model: string | null
   effort: Effort | null
-  /** read = tting-os 읽기 도구(할 일 · 대화 · Run · 기억 검색)를 쓴다 */
+  /** read = tting-task-manager 읽기 도구(할 일 · 대화 · Run · 기억 검색)를 쓴다 */
   tools: 'none' | 'read'
   notify: boolean
   enabled: boolean
@@ -1808,7 +1808,7 @@ export interface HubSetupAgent {
   skill: InstallState
 }
 
-/** tting-os 전용 MCP · 스킬을 에이전트마다 넣은 상태 */
+/** tting-task-manager 전용 MCP · 스킬을 에이전트마다 넣은 상태 */
 export interface HubSetup {
   mcp_name: string
   mcp_url: string
@@ -1816,7 +1816,7 @@ export interface HubSetup {
   agents: HubSetupAgent[]
 }
 
-/** 설정 → 가져오기 · 내보내기 (`data.*`). 형식은 `skills/agents/tting-os/DATA.md` */
+/** 설정 → 가져오기 · 내보내기 (`data.*`). 형식은 `skills/agents/tting-task-manager/DATA.md` */
 export type DataSection = 'tasks' | 'chats' | 'runs' | 'files' | 'memory' | 'knowledge' | 'graph' | 'vault' | 'notes'
 export type DataKind = 'task' | 'chat' | 'run' | 'file' | 'memory' | 'memory_link' | 'memory_activity' | 'vault_doc' | 'graph_node' | 'graph_edge' | 'knowledge' | 'knowledge_judgment' | 'knowledge_conflict' | 'note'
 export type DataMode = 'merge' | 'add_only' | 'overwrite'

@@ -1,13 +1,13 @@
-//! 시험 대상: 「역할 & 영역」의 프롬프트, tting-os 스킬, 보관함 · 내 디렉토리의 스킬. 그리고 그 글이 실제로 놓이는 시스템 프롬프트.
+//! 시험 대상: 「역할 & 영역」의 프롬프트, tting-task-manager 스킬, 보관함 · 내 디렉토리의 스킬. 그리고 그 글이 실제로 놓이는 시스템 프롬프트.
 
 use std::sync::Arc;
 
-use tting_os_base::time::today_kst;
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{BUILTIN_ROLES, Config, ROLE_SLOTS, WorkArea};
-use tting_os_runtime::Ctx;
-use tting_os_skillhub::KeptText;
-use tting_os_skills::{Slots, render_template, slots, slots_in};
+use tting_task_manager_base::time::today_kst;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{BUILTIN_ROLES, Config, ROLE_SLOTS, WorkArea};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_skillhub::KeptText;
+use tting_task_manager_skills::{Slots, render_template, slots, slots_in};
 
 const CHAT: &str = "app-sessions/app-mcp-instructions";
 const TASK_CHAT: &str = "app-sessions/task-chat-room-rules";
@@ -23,7 +23,7 @@ pub(crate) const TEST: &str = "lab/prompt-test";
 enum What {
     Area(WorkArea),
     Role(String),
-    /// tting-os 스킬의 id 와 섹션
+    /// tting-task-manager 스킬의 id 와 섹션
     Own(String, &'static str),
     Mine(KeptText),
 }
@@ -58,10 +58,10 @@ impl Subject {
         (!s.now.is_empty()).then_some(s)
     }
 
-    /// 프롬프트(영역 · 역할), tting-os 스킬, 내 스킬 순서.
+    /// 프롬프트(영역 · 역할), tting-task-manager 스킬, 내 스킬 순서.
     pub async fn all(ctx: &Arc<Ctx>) -> AppResult<Vec<Self>> {
         let mut out = Self::ours(ctx);
-        let mine = tting_os_skillhub::hub(ctx).kept_texts().await?;
+        let mine = tting_task_manager_skillhub::hub(ctx).kept_texts().await?;
         out.extend(
             mine.into_iter()
                 .filter_map(|k| Self::of(ctx, What::Mine(k))),
@@ -280,12 +280,12 @@ impl Subject {
         }
     }
 
-    /// 이 글을 tting-os(또는 내 폴더의 `SKILL.md`)가 쓰게 한다.
+    /// 이 글을 tting-task-manager(또는 내 폴더의 `SKILL.md`)가 쓰게 한다.
     pub async fn apply(&self, ctx: &Arc<Ctx>, text: &str) -> AppResult<()> {
         self.check(ctx, text)?;
         match (&self.what, self.place()) {
             (What::Mine(k), _) => {
-                tting_os_skillhub::hub(ctx)
+                tting_task_manager_skillhub::hub(ctx)
                     .rewrite(&k.key, &self.now, text)
                     .await
             }

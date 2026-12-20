@@ -10,7 +10,7 @@ use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
 use regex::Regex;
 use serde_json::{Value, json};
 use tokio::time::Instant;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use super::{Accounts, PROVIDERS, argv, read_json, write_private};
 
@@ -94,7 +94,7 @@ impl Accounts {
             }
             "codex" => {
                 let input = [
-                    json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"tting-os","version":env!("CARGO_PKG_VERSION")}}}),
+                    json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"tting-task-manager","version":env!("CARGO_PKG_VERSION")}}}),
                     json!({"jsonrpc":"2.0","method":"initialized"}),
                     json!({"jsonrpc":"2.0","id":2,"method":"account/rateLimits/read"}),
                 ]
@@ -138,14 +138,13 @@ impl Accounts {
         if !out.ok {
             return Err(AppError::unavailable(format!(
                 "{provider} usage: {}",
-                tting_os_scrub::scrubbed_line(&out.stderr, 200)
+                tting_task_manager_scrub::scrubbed_line(&out.stderr, 200)
             ))
             .into());
         }
-        Err(ReadError::Unreadable(tting_os_scrub::scrubbed_line(
-            &out.stdout,
-            200,
-        )))
+        Err(ReadError::Unreadable(
+            tting_task_manager_scrub::scrubbed_line(&out.stdout, 200),
+        ))
     }
 }
 
@@ -213,7 +212,7 @@ fn set_resets(limit: &mut Value, when: &str, now: DateTime<Utc>) {
 /// 시간대가 적힌 초기화 시각만 바꾼다. 날짜가 없으면 다음에 오는 그 시각, 해가 없으면 다음에 오는 그 날짜.
 fn claude_reset_at(text: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
     let c = WHEN_RE.captures(text)?;
-    let tz = tting_os_base::time::zone(&c[7])?;
+    let tz = tting_task_manager_base::time::zone(&c[7])?;
     let here = now.with_timezone(&tz).naive_local();
     let hour: u32 = c[4].parse().ok()?;
     let half = c.get(6).map(|m| m.as_str().to_ascii_lowercase());

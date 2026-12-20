@@ -3,10 +3,10 @@
 use std::path::PathBuf;
 
 use chrono::{Days, NaiveDate};
-use tting_os_base::AppResult;
-use tting_os_config::Paths;
-use tting_os_db::{DbFile, Store};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_config::Paths;
+use tting_task_manager_db::{DbFile, Store};
+use tting_task_manager_runtime::Ctx;
 
 /// 이보다 오래된 백업이면 doctor 실패.
 const STALE_DAYS: u64 = 2;
@@ -21,7 +21,7 @@ pub(crate) fn list(paths: &Paths) -> Vec<PathBuf> {
                     p.join(DbFile::App.file_name()).is_file()
                         && p.file_name()
                             .and_then(|n| n.to_str())
-                            .is_some_and(|n| tting_os_base::time::parse_day(n).is_ok())
+                            .is_some_and(|n| tting_task_manager_base::time::parse_day(n).is_ok())
                 })
                 .collect()
         })
@@ -31,7 +31,7 @@ pub(crate) fn list(paths: &Paths) -> Vec<PathBuf> {
 }
 
 fn day_of(dir: &std::path::Path) -> Option<NaiveDate> {
-    tting_os_base::time::parse_day(dir.file_name()?.to_str()?).ok()
+    tting_task_manager_base::time::parse_day(dir.file_name()?.to_str()?).ok()
 }
 
 /// (ok, detail)
@@ -58,7 +58,7 @@ pub(crate) async fn backup_now(ctx: &Ctx) -> AppResult<PathBuf> {
         };
         store.backup_daily(root.clone()).await?;
     }
-    Ok(root.join(tting_os_base::time::today_kst().to_string()))
+    Ok(root.join(tting_task_manager_base::time::today_kst().to_string()))
 }
 
 #[cfg(test)]

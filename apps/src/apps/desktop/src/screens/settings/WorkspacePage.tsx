@@ -1,5 +1,5 @@
 // 설정 → workspace: 목록 · 만들기 · 이름 바꾸기 · 지우기(비어 있을 때만).
-import { AlertDialog, Badge, Button, ErrorLine, IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, SkeletonList, toast } from '@tting-os/ui'
+import { AlertDialog, Badge, Button, ErrorLine, IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, SkeletonList, toast } from '@tting-task-manager/ui'
 import { FolderOpen, MoreHorizontal, Plus } from 'lucide-react'
 import * as React from 'react'
 import { revealPath } from '../../api'

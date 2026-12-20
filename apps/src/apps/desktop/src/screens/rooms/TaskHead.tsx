@@ -28,7 +28,7 @@ import {
   TabsList,
   TabsTrigger,
   cn,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { ArrowRightLeft, ExternalLink, FileStack, Info, Mail, NotebookPen, Pencil, RefreshCw, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'

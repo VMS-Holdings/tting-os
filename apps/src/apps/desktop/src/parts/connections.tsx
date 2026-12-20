@@ -1,5 +1,5 @@
 // People 타임라인: 사람마다 한 줄(나 · 그룹별), 날짜는 모든 줄이 같은 가로축. 아무도 닿지 않은 날은 좁게 줄인다.
-import { Badge, cn, Tooltip } from '@tting-os/ui'
+import { Badge, cn, Tooltip } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { Connection } from '../api-types'
 import { shortDate, useT } from '../i18n'

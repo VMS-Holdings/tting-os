@@ -1,5 +1,5 @@
 // 확대 단계를 화면에 건다: Tauri webview zoom 또는 (브라우저) CSS zoom, 저장, 다른 창 따라가기, 알림.
-import { toast } from '@tting-os/ui'
+import { toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { t } from '../i18n'
 import { clampZoom, loadZoom, nextZoom, saveZoom, ZOOM_KEY, zoomAction, zoomPct } from './zoom'

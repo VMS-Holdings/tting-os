@@ -5,18 +5,18 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use tting_os_app::tasks::{self, Item};
-use tting_os_base::chat_models::can_switch_model;
-use tting_os_base::{AppError, AppResult, refs::to_ref};
-use tting_os_chat::{ChatEngine, SessionExtras, engine};
-use tting_os_mcp::str_arg;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::NoticeLevel;
-use tting_os_skills::slots;
+use tting_task_manager_app::tasks::{self, Item};
+use tting_task_manager_base::chat_models::can_switch_model;
+use tting_task_manager_base::{AppError, AppResult, refs::to_ref};
+use tting_task_manager_chat::{ChatEngine, SessionExtras, engine};
+use tting_task_manager_mcp::str_arg;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::NoticeLevel;
+use tting_task_manager_skills::slots;
 
 use crate::model::{self, NewRun, Run};
 use crate::rules::{self, MAX_NUDGES, MAX_RESUMES};
-use tting_os_base::text::clip;
+use tting_task_manager_base::text::clip;
 
 /// Run 세션을 움직이는 쪽. 기본은 chat 엔진, 시험은 가짜.
 #[async_trait]
@@ -119,12 +119,13 @@ pub fn service_with(
             crate::workspace::restore_worktree(&c, &run).await;
             Ok(Some(SessionExtras {
                 rules: Some(run_rules(&c, &run)?),
-                headers: vec![("x-tting-os-run".into(), run.id.clone())],
+                headers: vec![("x-tting-task-manager-run".into(), run.id.clone())],
                 cwd: None,
                 model: None,
-                effort: c
-                    .config()
-                    .effort_for(tting_os_config::WorkArea::Run, run.role.as_deref()),
+                effort: c.config().effort_for(
+                    tting_task_manager_config::WorkArea::Run,
+                    run.role.as_deref(),
+                ),
             }))
         })
     }));
@@ -167,7 +168,7 @@ pub fn run_rules(ctx: &Arc<Ctx>, run: &Run) -> AppResult<String> {
                 .dir(&id)
                 .and_then(|d| std::fs::read_to_string(d.join("preview.md")).ok())
         {
-            out.push(tting_os_skills::render_template(&text, &s)?);
+            out.push(tting_task_manager_skills::render_template(&text, &s)?);
         }
     }
     Ok(out.join("\n\n"))
@@ -277,16 +278,16 @@ impl RunService {
                     .map(String::from)
             })
             .unwrap_or_else(|| cfg.models.run_model().to_string());
-        let model_id = tting_os_model::catalog::resolve(&model_id);
+        let model_id = tting_task_manager_model::catalog::resolve(&model_id);
         let title = run
             .note
             .as_deref()
             .and_then(|n| n.lines().find(|l| !l.trim().is_empty()))
             .map(|l| clip(l.trim(), 60));
         let (dir, place) = crate::projects::start_dir(&self.ctx, &task, run).await?;
-        let s = tting_os_chat::store::create(
+        let s = tting_task_manager_chat::store::create(
             &pool,
-            tting_os_chat::NewSession {
+            tting_task_manager_chat::NewSession {
                 kind: "run".into(),
                 task_id: Some(run.task_id.clone()),
                 title: title.or_else(|| task.title.clone()),
@@ -312,7 +313,7 @@ impl RunService {
         .await?;
         let run = model::set_state(&pool, &run.id, "planning", None).await?;
         if matches!(tasks::status_of(&task), "backlog" | "todo" | "in_review") {
-            tting_os_app::finish::move_to(&pool, &task.id, "in_progress").await?;
+            tting_task_manager_app::finish::move_to(&pool, &task.id, "in_progress").await?;
         }
         tasks::set_meta(&pool, &task.id, "finish_ask", None).await?;
         let msg = self.start_message(&run, &task, &dir).await?;
@@ -339,7 +340,7 @@ impl RunService {
             .map(|(sum, pr, at)| {
                 let mut l = format!(
                     "- {} {}",
-                    tting_os_base::time::kst_display(at),
+                    tting_task_manager_base::time::kst_display(at),
                     clip(
                         sum.as_deref().unwrap_or("").trim(),
                         rules::PAST_RESULT_CHARS
@@ -352,10 +353,15 @@ impl RunService {
             })
             .collect();
         let from = tasks::is_external(&task.source).then(|| task.source.clone());
-        let files = tting_os_chat::files::paths_of_task(&self.ctx, &task.id).await?;
-        let text = s("text").map(|t| clip(&tting_os_scrub::scrub(&t), rules::START_TEXT_CHARS));
+        let files = tting_task_manager_chat::files::paths_of_task(&self.ctx, &task.id).await?;
+        let text = s("text").map(|t| {
+            clip(
+                &tting_task_manager_scrub::scrub(&t),
+                rules::START_TEXT_CHARS,
+            )
+        });
         // 고정 선호·관련 지식: 할 일 meta 에 적힌 게 있으면 그것, 없으면 지식 영역에서 찾는다.
-        let found = tting_os_knowledge::run_context::run_context(&self.ctx, &title).await;
+        let found = tting_task_manager_knowledge::run_context::run_context(&self.ctx, &title).await;
         self.ctx.skills.get().render("delegated-runs/run-start-message", "message",
             &slots! {
                 "run" => run.id.as_str(),
@@ -392,7 +398,7 @@ impl RunService {
             self.result_ready(&format!("run:{}:result", run.id), &task, route);
         } else {
             model::clear_pending(pool, &run.task_id).await?;
-            tting_os_app::finish::move_to(pool, &task.id, "in_review").await?;
+            tting_task_manager_app::finish::move_to(pool, &task.id, "in_review").await?;
             tasks::set_meta(pool, &task.id, "finish_ask", Some(json!({"run": run.id, "text": "이 할 일을 끝낼까요?", "at": chrono::Utc::now()})))
                 .await?;
             self.result_ready(&format!("task:{}:finish", task.id), &task, route);
@@ -424,7 +430,7 @@ impl RunService {
             && tasks::check_status(&prev).is_ok()
             && !matches!(prev.as_str(), "done" | "canceled")
         {
-            tting_os_app::finish::move_to(pool, &task.id, &prev).await?;
+            tting_task_manager_app::finish::move_to(pool, &task.id, &prev).await?;
         }
         self.ctx.events.changed("tasks");
         Ok(())
@@ -435,7 +441,7 @@ impl RunService {
         model::patch(
             pool,
             &run.id,
-            &json!({"last_error": tting_os_scrub::scrubbed_line(error, 1000)}),
+            &json!({"last_error": tting_task_manager_scrub::scrubbed_line(error, 1000)}),
         )
         .await?;
         let r = model::set_state(pool, &run.id, "failed", None).await?;
@@ -572,7 +578,7 @@ impl RunService {
                 self.ctx.skills.reload();
                 let r = model::set_state(&pool, &run.id, "working", None).await?;
                 if matches!(tasks::status_of(&task), "backlog" | "todo" | "in_review") {
-                    tting_os_app::finish::move_to(&pool, &task.id, "in_progress").await?;
+                    tting_task_manager_app::finish::move_to(&pool, &task.id, "in_progress").await?;
                 }
                 let msg = self.ctx.skills.get().render(
                     "delegated-runs/run-restart-message",
@@ -697,7 +703,7 @@ impl RunService {
     /// Run 의 모델 바꾸기. 시작 전이면 기록만 바꾼다. 일하는 중이거나 엔진이 다르면 지난 대화를 넘겨 새 모델로 옮기고,
     /// 일하던 중이었으면 이어서 하게 한다. 같은 엔진이고 쉬는 중이면 다음 발화부터 새 모델이 이어 받는다.
     pub async fn set_model(&self, run_id: &str, to: &str) -> AppResult<Run> {
-        if !tting_os_base::chat_models::is_valid_model_setting(to) {
+        if !tting_task_manager_base::chat_models::is_valid_model_setting(to) {
             return Err(AppError::invalid(format!("invalid model: {to}")));
         }
         let pool = self.ctx.app_sqlite()?;
@@ -709,7 +715,7 @@ impl RunService {
             return Err(AppError::forbidden("runs of a finished task are read-only"));
         }
         if let Some(sid) = &run.session_id {
-            let s = tting_os_chat::store::get(pool, sid).await?;
+            let s = tting_task_manager_chat::store::get(pool, sid).await?;
             let from = s
                 .model
                 .clone()
@@ -718,7 +724,7 @@ impl RunService {
             let busy = self.driver.is_busy(sid);
             if !busy && can_switch_model(s.turns, &from, to) {
                 self.driver.stop(sid);
-                tting_os_chat::store::set_model(pool, sid, to).await?;
+                tting_task_manager_chat::store::set_model(pool, sid, to).await?;
             } else {
                 self.driver.handoff(sid, to).await?;
             }
@@ -776,7 +782,7 @@ impl RunService {
             )
             .await?;
             if matches!(tasks::status_of(&task), "backlog" | "todo" | "in_review") {
-                tting_os_app::finish::move_to(pool, &task.id, "in_progress").await?;
+                tting_task_manager_app::finish::move_to(pool, &task.id, "in_progress").await?;
             }
             model::set_state(pool, &run.id, "working", None).await?
         };

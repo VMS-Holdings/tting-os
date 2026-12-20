@@ -1,6 +1,6 @@
 // 오늘: 왼쪽 「내 차례」 · 오늘 할 일 · 확인할 지식, 오른쪽 일정 · 기다리는 중 · 스크럼. 새 할 일은 셸이 아래에 띄운 입력으로 적는다.
 // 처음 켰을 때는 「시작하기」 네 단계가 먼저 보인다. 보드는 할 일 탭에만 있다.
-import { Button, Card, EmptyState, ErrorLine, IconButton, ListRow, ScrollArea, Section, Segmented, SkeletonList, cn } from '@tting-os/ui'
+import { Button, Card, EmptyState, ErrorLine, IconButton, ListRow, ScrollArea, Section, Segmented, SkeletonList, cn } from '@tting-task-manager/ui'
 import { RefreshCw } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'

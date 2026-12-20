@@ -4,8 +4,8 @@ use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_db::{Json, Ms, Store, all, db_err};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_db::{Json, Ms, Store, all, db_err};
 
 use crate::items::at;
 
@@ -187,7 +187,7 @@ pub async fn set_sync(
 ) -> AppResult<()> {
     let (sub, status) = (sub.to_string(), status.to_string());
     let cursor = cursor.map(str::to_string);
-    let note = note.map(|n| tting_os_scrub::scrubbed_line(n, 400));
+    let note = note.map(|n| tting_task_manager_scrub::scrubbed_line(n, 400));
     store
         .write(move |tx| {
             tx.execute(
@@ -224,7 +224,7 @@ pub async fn finish_collect_run(
     error: Option<&str>,
 ) -> AppResult<()> {
     let (status, counts) = (status.to_string(), Json(counts.clone()));
-    let error = error.map(|e| tting_os_scrub::scrubbed_line(e, 400));
+    let error = error.map(|e| tting_task_manager_scrub::scrubbed_line(e, 400));
     store
         .write(move |tx| {
             tx.execute(
@@ -472,7 +472,7 @@ pub async fn finish_enrich_run(
     note: Option<&str>,
 ) -> AppResult<()> {
     let status = status.to_string();
-    let note = note.map(|n| tting_os_scrub::scrubbed_line(n, 400));
+    let note = note.map(|n| tting_task_manager_scrub::scrubbed_line(n, 400));
     let cost = (cost_usd * COST_SCALE).round() / COST_SCALE;
     store
         .write(move |tx| {

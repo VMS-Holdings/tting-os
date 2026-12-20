@@ -20,9 +20,9 @@ describe('화면 규칙', () => {
     expect(check('screens/x/XScreen.tsx', '<header className="flex">')).toContain('머리 줄')
   })
   it('화면이 입력을 띄우거나 아래쪽 띠를 그리면 실패한다', () => {
-    expect(check('screens/x/XScreen.tsx', "import { FloatComposer } from '@tting-os/ui'")).toContain('떠 있는 입력은 셸만')
+    expect(check('screens/x/XScreen.tsx', "import { FloatComposer } from '@tting-task-manager/ui'")).toContain('떠 있는 입력은 셸만')
     expect(check('screens/x/XScreen.tsx', '<div className="absolute bottom-float-gap" />')).toContain('떠 있는 입력은 셸만')
-    expect(check('screens/x/XScreen.tsx', "import { Button, Composer } from '@tting-os/ui'")).toContain('대화 입력칸')
+    expect(check('screens/x/XScreen.tsx', "import { Button, Composer } from '@tting-task-manager/ui'")).toContain('대화 입력칸')
     expect(check('screens/x/XScreen.tsx', '<div className="sticky bottom-0 border-t border-line" />')).toContain('아래에 붙은 띠')
     expect(check('screens/x/XScreen.tsx', '<div className="absolute inset-x-0 bottom-2 flex" />')).toContain('아래에 붙은 띠')
   })
@@ -34,7 +34,7 @@ describe('화면 규칙', () => {
     expect(check('parts/task.tsx', '<ListRow leading={<StatusIcon status={i.status} />} />')).toBe('')
   })
   it('셸의 떠 있는 입력과 화면 구석의 단추는 그대로 둔다', () => {
-    expect(check('shell/FloatInput.tsx', "import { FloatComposer, FloatDock } from '@tting-os/ui'")).toBe('')
+    expect(check('shell/FloatInput.tsx', "import { FloatComposer, FloatDock } from '@tting-task-manager/ui'")).toBe('')
     expect(check('screens/x/XScreen.tsx', '<div className="absolute right-3 bottom-3 flex" />')).toBe('')
   })
 })

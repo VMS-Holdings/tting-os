@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 mod appcontainer;
 mod landlock;
@@ -144,7 +144,7 @@ pub fn run_launcher_if_requested() {
     }
 }
 
-const LAUNCH_FLAG: &str = "--tting-os-sandbox-launch";
+const LAUNCH_FLAG: &str = "--tting-task-manager-sandbox-launch";
 
 static LAUNCHER: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
@@ -207,7 +207,7 @@ mod tests {
 
     fn sample() -> Sandbox {
         Sandbox {
-            name: "tting-os.plugin.hello".into(),
+            name: "tting-task-manager.plugin.hello".into(),
             exec: vec![PathBuf::from("/a b/bundle")],
             read: vec![PathBuf::from("/r")],
             write: vec![PathBuf::from("/w1"), PathBuf::from("/w2")],

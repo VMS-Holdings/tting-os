@@ -3,12 +3,12 @@
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::refs::parse_ref;
-use tting_os_base::time::parse_day;
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::params;
-use tting_os_db::{Json, all};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::refs::parse_ref;
+use tting_task_manager_base::time::parse_day;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{Json, all};
+use tting_task_manager_runtime::Ctx;
 
 use crate::actions::{assignee_handle, workspace_or_default};
 use crate::activity::{self, Via};
@@ -94,7 +94,7 @@ async fn read_source(ctx: &Ctx, from: &From) -> AppResult<Source> {
             })
         }
         From::Mail { id } => {
-            let m = tting_os_outputs::received_mail(ctx, id).await?;
+            let m = tting_task_manager_outputs::received_mail(ctx, id).await?;
             let title = m["title"].as_str().unwrap_or_default().to_string();
             let url = m["url"].as_str().filter(|u| u.starts_with("http"));
             Ok(Source {
@@ -109,7 +109,7 @@ async fn read_source(ctx: &Ctx, from: &From) -> AppResult<Source> {
             })
         }
         From::Note { path } => {
-            let title = tting_os_note::page_title(ctx, path)?;
+            let title = tting_task_manager_note::page_title(ctx, path)?;
             Ok(Source {
                 origin: json!({"kind": "note", "key": path, "title": title}),
                 title,
@@ -177,7 +177,7 @@ pub(crate) async fn to_task(ctx: &Ctx, a: ToTaskArgs) -> AppResult<Value> {
             .iter()
             .map(|i| (i.r#ref(), i.title.clone().unwrap_or_default()))
             .collect();
-        tting_os_note::made_tasks(ctx, &who, path, &links).await;
+        tting_task_manager_note::made_tasks(ctx, &who, path, &links).await;
         ctx.events.changed("note");
     }
     ctx.events.changed("tasks");
@@ -190,7 +190,7 @@ pub(crate) async fn made_from(ctx: &Ctx, a: MadeFromArgs) -> AppResult<Value> {
     let pool = ctx.app_sqlite()?;
     let items: Vec<Item> = match a.kind.as_str() {
         "note" => {
-            let refs = tting_os_note::task_refs(ctx, &a.key).await?;
+            let refs = tting_task_manager_note::task_refs(ctx, &a.key).await?;
             let ids: Vec<String> = refs.iter().filter_map(|r| parse_ref(r).ok()).collect();
             let order = ids.clone();
             let mut found: Vec<Item> = pool
@@ -243,7 +243,7 @@ pub(crate) async fn origin_of(ctx: &Ctx, item_ref: &str, meta: &Value) -> Value 
     };
     let mut o = o.clone();
     if o["kind"] == "note" {
-        match tting_os_note::page_of_task(ctx, item_ref).await {
+        match tting_task_manager_note::page_of_task(ctx, item_ref).await {
             Ok(Some(path)) => o["key"] = json!(path),
             _ => o["gone"] = json!(true),
         }

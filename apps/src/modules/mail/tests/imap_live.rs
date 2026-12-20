@@ -1,8 +1,8 @@
 //! 실제 IMAP 서버 시험(기본은 건너뜀). 받은편지함에 메일이 한 통 이상 있어야 한다.
-//! `TTING_OS_IMAP_TEST_SERVER=127.0.0.1:3143 TTING_OS_IMAP_TEST_USER=.. TTING_OS_IMAP_TEST_PASSWORD=.. cargo test -p tting-os-mail -- --ignored`
+//! `TTING_TASK_MANAGER_IMAP_TEST_SERVER=127.0.0.1:3143 TTING_TASK_MANAGER_IMAP_TEST_USER=.. TTING_TASK_MANAGER_IMAP_TEST_PASSWORD=.. cargo test -p tting-task-manager-mail -- --ignored`
 
 use chrono::{Duration, Utc};
-use tting_os_mail::{LiveMailbox, Mailbox, server};
+use tting_task_manager_mail::{LiveMailbox, Mailbox, server};
 
 fn var(k: &str) -> String {
     std::env::var(k).unwrap_or_else(|_| panic!("{k} is not set"))
@@ -11,10 +11,10 @@ fn var(k: &str) -> String {
 #[tokio::test]
 #[ignore = "needs a live IMAP server"]
 async fn reads_inbox_and_resumes() {
-    let srv = server(&var("TTING_OS_IMAP_TEST_SERVER")).unwrap();
+    let srv = server(&var("TTING_TASK_MANAGER_IMAP_TEST_SERVER")).unwrap();
     let (user, pw) = (
-        var("TTING_OS_IMAP_TEST_USER"),
-        var("TTING_OS_IMAP_TEST_PASSWORD"),
+        var("TTING_TASK_MANAGER_IMAP_TEST_USER"),
+        var("TTING_TASK_MANAGER_IMAP_TEST_PASSWORD"),
     );
     let mb = LiveMailbox;
     mb.check(&srv, &user, &pw).await.unwrap();

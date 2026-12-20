@@ -4,10 +4,10 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::params;
 use serde::Serialize;
 use serde_json::Value;
-use tting_os_base::AppResult;
-use tting_os_base::time::day_range;
-use tting_os_db::{Json, Ms, Store, all, like_pattern};
-use tting_os_index::{Filters, TextIndex};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::time::day_range;
+use tting_task_manager_db::{Json, Ms, Store, all, like_pattern};
+use tting_task_manager_index::{Filters, TextIndex};
 
 use crate::items::{Activity, ITEM_COLS, Item, at, cols, item_at, items, json_path, one_item};
 
@@ -475,7 +475,7 @@ pub async fn connections(
     limit: i64,
 ) -> AppResult<Vec<Connection>> {
     if to < from || (to - from).num_days() > CONNECTIONS_MAX_DAYS {
-        return Err(tting_os_base::AppError::invalid(format!(
+        return Err(tting_task_manager_base::AppError::invalid(format!(
             "from..to must be 0..={CONNECTIONS_MAX_DAYS} days"
         )));
     }
@@ -542,7 +542,7 @@ fn place_connections(rows: Vec<(Item, String)>, from: NaiveDate, to: NaiveDate) 
         }
         if let Some(d) = it
             .created_at
-            .map(tting_os_base::time::kst_date)
+            .map(tting_task_manager_base::time::kst_date)
             .filter(|d| inside(*d))
         {
             put(d, "contact");
@@ -555,7 +555,7 @@ fn place_connections(rows: Vec<(Item, String)>, from: NaiveDate, to: NaiveDate) 
 /// 일정 시작 (`YYYY-MM-DD` 또는 RFC3339) → 날짜.
 fn start_day(s: &str) -> Option<NaiveDate> {
     DateTime::parse_from_rfc3339(s)
-        .map(|t| tting_os_base::time::kst_date(t.with_timezone(&Utc)))
+        .map(|t| tting_task_manager_base::time::kst_date(t.with_timezone(&Utc)))
         .ok()
         .or_else(|| NaiveDate::parse_from_str(s.get(..10)?, "%Y-%m-%d").ok())
 }

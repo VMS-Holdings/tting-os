@@ -5,9 +5,9 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use tting_os_base::{AppError, AppResult};
-use tting_os_note::{NoteDoc, note_doc, note_stamps};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_note::{NoteDoc, note_doc, note_stamps};
+use tting_task_manager_runtime::Ctx;
 
 use crate::rrf::Bucket;
 use crate::set::IndexSet;
@@ -82,7 +82,7 @@ impl NotePages {
             .filter(|(b, _)| *b == built)
             .map(|(_, s)| s);
         let (now, n) = tokio::task::spawn_blocking(move || -> AppResult<(Stamps, usize)> {
-            let root = tting_os_note::root(&ctx);
+            let root = tting_task_manager_note::root(&ctx);
             let now = stamps(&root);
             let gone: Vec<String> = match &prev {
                 Some(p) => p
