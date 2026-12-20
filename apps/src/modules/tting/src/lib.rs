@@ -97,10 +97,15 @@ async fn status(ctx: &Ctx) -> AppResult<Value> {
         Some(_) => "signed_in",
     };
     let identity = identity(&c).1.filter(|l| !l.is_empty());
+    // 브라우저에서 마치기를 기다리는 tting 로그인. 여럿이면 마지막에 시작한 것
+    let login = tting_os_accounts::logins()
+        .into_iter()
+        .rfind(|l| l.provider == ACCOUNT);
     Ok(json!({
         "signed_in": state == "signed_in",
         "state": state,
         "identity": identity,
+        "login": login,
         "api_url": c.tting.api_url,
         "mcp_url": c.tting.mcp_url,
         "web_url": paths::WEB_URL,

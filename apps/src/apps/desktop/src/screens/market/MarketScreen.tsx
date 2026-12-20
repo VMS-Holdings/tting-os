@@ -28,9 +28,10 @@ import {
 import { ArrowLeft, LogOut, PackageOpen, Search, SlidersHorizontal, Store } from 'lucide-react'
 import * as React from 'react'
 import { HEAD_LABEL_BUSY, Screen } from '../../parts/screen'
-import { fixtureMode, openUrl, revealPath } from '../../api'
-import type { MarketDetail, MarketQuery, MarketRun, SkuCard, SkuKind } from '../../api-types'
+import { openUrl, revealPath } from '../../api'
+import type { MarketDetail, MarketQuery, MarketRun, PendingLogin, SkuCard, SkuKind } from '../../api-types'
 import { ago, getLang, tKey, useT } from '../../i18n'
+import { TtingSignIn } from '../../parts/login-wait'
 import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
 import { PluginSections } from '../plugins/sections'
@@ -46,14 +47,6 @@ export default function MarketScreen({ route, active }: ScreenProps) {
   const tab: Tab = TABS.includes(route.tab as Tab) ? (route.tab as Tab) : 'home'
   const status = useLatest('tting.status', {}, { active, scopes: ['tting', 'accounts'] })
   const signedIn = status.data?.signed_in ?? false
-
-  const signIn = async () => {
-    const o = await act('tting.sign_in', {})
-    if (o?.kind === 'browser') {
-      if (!fixtureMode) await openUrl(o.url)
-      toast(t('market.sign_in_continue'), { level: 'info' })
-    }
-  }
 
   return (
     <Screen
@@ -72,9 +65,7 @@ export default function MarketScreen({ route, active }: ScreenProps) {
               </Button>
             </>
           ) : (
-            <Button onClick={() => void signIn()}>
-              {t('market.sign_in')}
-            </Button>
+            <TtingSignIn login={status.data?.login} labelClassName={HEAD_LABEL_BUSY} />
           )}
           <RunSettings />
           <PluginSections at="market" />
@@ -98,7 +89,7 @@ export default function MarketScreen({ route, active }: ScreenProps) {
       ) : null}
       <ScrollArea className="flex-1">
         {route.key ? (
-          <Detail skuId={route.key} active={active} onSignIn={() => void signIn()} />
+          <Detail skuId={route.key} active={active} login={status.data?.login} />
         ) : tab === 'home' ? (
           <Home active={active} />
         ) : tab === 'search' ? (
@@ -297,7 +288,7 @@ function SearchTab({ active, initialCategory }: { active: boolean; initialCatego
   )
 }
 
-function Detail({ skuId, active, onSignIn }: { skuId: string; active: boolean; onSignIn: () => void }) {
+function Detail({ skuId, active, login }: { skuId: string; active: boolean; login: PendingLogin | null | undefined }) {
   const t = useT()
   const d = useLatest('market.detail', { sku_id: skuId }, { active, scopes: [...SCOPES, 'settings'] })
   const turning = useSetter()
@@ -348,11 +339,7 @@ function Detail({ skuId, active, onSignIn }: { skuId: string; active: boolean; o
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        {!x.signed_in ? (
-          <Button variant="primary" onClick={onSignIn}>
-            {t('market.sign_in')}
-          </Button>
-        ) : null}
+        {!x.signed_in ? <TtingSignIn login={login} variant="primary" /> : null}
         {x.signed_in && x.cloud_runnable ? (
           <Button variant="primary" disabled={!online || !x.cloud_runs || busy} onClick={() => setConfirm(true)}>
             {t(`market.run_${x.run_kind}`)}

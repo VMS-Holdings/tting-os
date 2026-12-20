@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use tting_os_accounts::client::{AppServerTokens, Tokens};
@@ -1539,4 +1540,202 @@ async fn reconnecting_as_an_account_of_another_connection_is_refused() {
         "누른 연결은 그대로"
     );
     assert_ne!(first.connection, "old");
+}
+
+const STATE_INVALID: Option<&str> = Some("server.error.oauth_state_invalid");
+
+/// 브라우저에서 기다리는 로그인은 목록에 보이고, 다시 열면 처음 연 주소 그대로다. `state` 같은 값은 목록에 없다.
+#[tokio::test]
+async fn a_browser_login_is_listed_while_it_waits_and_reopens_the_same_address() {
+    let f = start(Shape::default()).await;
+    let r = rig(CONFIG);
+    let t = Target::custom(&format!("{}/mcp", f.base())).unwrap();
+    assert!(r.flows.waiting().is_empty());
+    let url = begin_for(&r, &t, None).await;
+    let waiting = r.flows.waiting();
+    assert_eq!(waiting.len(), 1);
+    let w = &waiting[0];
+    assert_eq!((w.provider.as_str(), &w.connection), ("custom", &None));
+    let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).unwrap();
+    assert_eq!(
+        at(&w.expires_at) - at(&w.started_at),
+        chrono::Duration::minutes(15)
+    );
+    let shown = serde_json::to_value(w).unwrap();
+    let mut fields: Vec<_> = shown.as_object().unwrap().keys().cloned().collect();
+    fields.sort();
+    assert_eq!(
+        fields,
+        ["connection", "expires_at", "id", "provider", "started_at"]
+    );
+    for secret in ["state", "code_challenge"] {
+        let v = query(&url, secret).unwrap();
+        assert!(!shown.to_string().contains(&v), "{secret}: {shown}");
+    }
+
+    assert_eq!(r.flows.url(&w.id).unwrap(), url);
+    assert_eq!(
+        r.flows.url(&w.id).unwrap(),
+        url,
+        "새 state 를 만들지 않는다"
+    );
+    assert_eq!(r.flows.waiting(), waiting);
+
+    finish_code(&r, &url).await.unwrap();
+    assert!(r.flows.waiting().is_empty(), "마치면 사라진다");
+    assert_eq!(r.flows.url(&w.id).unwrap_err().key(), STATE_INVALID);
+}
+
+/// 취소하면 대기가 사라지고, 그 뒤 브라우저에서 마친 콜백은 모르는 로그인이라 토큰을 받으러 가지 않는다.
+#[tokio::test]
+async fn a_cancelled_login_is_gone_and_its_callback_is_refused() {
+    let f = start(Shape::default()).await;
+    let r = rig(CONFIG);
+    let t = Target::custom(&format!("{}/mcp", f.base())).unwrap();
+    let url = begin_for(&r, &t, None).await;
+    let id = r.flows.waiting()[0].id.clone();
+    assert!(r.flows.cancel(&id));
+    assert!(r.flows.waiting().is_empty());
+    assert!(!r.flows.cancel(&id), "이미 지운 것은 지울 것이 없다");
+    assert_eq!(r.flows.url(&id).unwrap_err().key(), STATE_INVALID);
+    let e = finish_code(&r, &url).await.unwrap_err();
+    assert_eq!(e.key(), STATE_INVALID);
+    assert_eq!(f.code_exchanges.load(Ordering::SeqCst), 0);
+    let cfg = tting_os_config::load(&r.env.paths).unwrap();
+    assert!(cfg.connections.is_empty());
+}
+
+/// 대상 하나에 대기 하나: 같은 대상에서 다시 시작하면 앞의 것이 사라진다. 다른 서비스 · 다시 잇는 연결의 대기는 그대로다.
+#[tokio::test]
+async fn starting_again_for_the_same_target_replaces_the_login_that_was_waiting() {
+    let f = start(Shape::default()).await;
+    let r = rig(CONFIG);
+    let mcp = format!("{}/mcp", f.base());
+    let custom = Target::custom(&mcp).unwrap();
+    let first = begin_for(&r, &custom, None).await;
+    let first_id = r.flows.waiting()[0].id.clone();
+    let tting = begin_for(&r, &Target::tting(&mcp), None).await;
+    let second = begin_for(&r, &custom, None).await;
+    assert_ne!(query(&first, "state"), query(&second, "state"));
+    let waiting = r.flows.waiting();
+    let providers: Vec<_> = waiting.iter().map(|w| w.provider.as_str()).collect();
+    assert_eq!(providers, ["tting", "custom"], "먼저 시작한 것부터");
+    assert!(waiting.iter().all(|w| w.id != first_id));
+    assert_eq!(r.flows.url(&first_id).unwrap_err().key(), STATE_INVALID);
+    let e = finish_code(&r, &first).await.unwrap_err();
+    assert_eq!(e.key(), STATE_INVALID);
+    assert_eq!(f.code_exchanges.load(Ordering::SeqCst), 0);
+
+    let done = finish_code(&r, &second).await.unwrap();
+    finish_code(&r, &tting).await.unwrap();
+    assert!(r.flows.waiting().is_empty());
+
+    // 그 연결을 다시 잇는 로그인과 새 계정을 더하는 로그인은 서로 다른 대상이다
+    let mut r = r;
+    r.env.cfg = tting_os_config::load(&r.env.paths).unwrap();
+    let key = done.connection.as_str();
+    let again = begin_for(&r, &custom, Some(key)).await;
+    begin_for(&r, &custom, None).await;
+    let waiting = r.flows.waiting();
+    let connections: Vec<_> = waiting.iter().map(|w| w.connection.as_deref()).collect();
+    assert_eq!(connections, [Some(key), None]);
+    begin_for(&r, &custom, Some(key)).await;
+    assert_eq!(r.flows.waiting().len(), 2);
+    assert_eq!(
+        finish_code(&r, &again).await.unwrap_err().key(),
+        STATE_INVALID
+    );
+}
+
+/// 15분(시험은 짧게 잡는다)이 지난 로그인은 기다리는 것으로 보이지 않고, 다시 열 수도 마칠 수도 없다.
+#[tokio::test]
+async fn a_login_left_past_its_time_is_no_longer_waiting() {
+    let f = start(Shape::default()).await;
+    let mut r = rig(CONFIG);
+    r.flows = Flows::lasting(Duration::from_millis(500));
+    let t = Target::custom(&format!("{}/mcp", f.base())).unwrap();
+    let url = begin_for(&r, &t, None).await;
+    let id = r.flows.waiting()[0].id.clone();
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert!(r.flows.waiting().is_empty());
+    assert_eq!(r.flows.url(&id).unwrap_err().key(), STATE_INVALID);
+    let e = finish_code(&r, &url).await.unwrap_err();
+    assert_eq!(e.key(), STATE_INVALID);
+    assert_eq!(f.code_exchanges.load(Ordering::SeqCst), 0);
+}
+
+/// 지금까지 나간 이벤트. `changed` 는 그 scope, 알림은 그 key.
+fn sent(bus: &mut tokio::sync::broadcast::Receiver<ServerEvent>) -> Vec<String> {
+    std::iter::from_fn(|| bus.try_recv().ok())
+        .map(|e| match e.kind.as_str() {
+            "changed" => format!("changed {}", e.data["scope"].as_str().unwrap_or_default()),
+            _ => format!("{} {}", e.kind, e.data["key"].as_str().unwrap_or_default()),
+        })
+        .collect()
+}
+
+/// 이 주소로 시작한 로그인의 `accounts.list` 항목. 같은 프로세스의 다른 시험이 시작한 것도 목록에 있어 주소로 찾는다.
+async fn waiting_at(rpc: &tting_os_server_kit::Rpc, url: &str) -> Option<Value> {
+    let list = rpc.call("accounts.list", json!({})).await.unwrap();
+    for l in list["logins"].as_array().unwrap() {
+        let got = rpc.call("accounts.login_url", json!({"id": l["id"]})).await;
+        if got.is_ok_and(|v| v["url"] == url) {
+            return Some(l.clone());
+        }
+    }
+    None
+}
+
+/// 화면이 보는 길: 시작 · 취소 · 실패마다 `changed` 가 나가고 `accounts.list` 의 `logins` 가 바뀐다.
+/// 취소한 뒤 브라우저에서 마쳐도 「만료됐거나 이미 쓰인 링크」 페이지만 보이고 앱 알림은 없다.
+#[tokio::test]
+async fn the_screen_sees_a_waiting_login_and_a_cancel_keeps_the_app_quiet() {
+    let f = start(Shape::default()).await;
+    let l = live().await;
+    let rpc = tting_os_accounts::rpc(l.ctx.clone());
+    let mut bus = l.ctx.events.subscribe();
+    let add = json!({"url": format!("{}/mcp", f.base())});
+
+    let o = rpc.call("accounts.add_custom_mcp", add.clone()).await;
+    let url = o.unwrap()["url"].as_str().unwrap().to_string();
+    assert_eq!(sent(&mut bus), ["changed accounts"], "시작을 알린다");
+    let login = waiting_at(&rpc, &url).await.unwrap();
+    assert_eq!(login["provider"], "custom");
+    assert_eq!(login["connection"], Value::Null);
+
+    let id = json!({"id": login["id"]});
+    let r = rpc.call("accounts.login_cancel", id.clone()).await;
+    assert_eq!(r.unwrap(), json!({"canceled": true}));
+    assert_eq!(sent(&mut bus), ["changed accounts"], "취소를 알린다");
+    assert_eq!(waiting_at(&rpc, &url).await, None);
+    let e = rpc.call("accounts.login_url", id.clone()).await;
+    assert_eq!(e.unwrap_err().key(), STATE_INVALID);
+    let r = rpc.call("accounts.login_cancel", id).await;
+    assert_eq!(r.unwrap(), json!({"canceled": false}));
+    sent(&mut bus);
+
+    let state = query(&url, "state").unwrap();
+    let (status, page) = l.hit(&format!("state={state}&code=c")).await;
+    assert_eq!(status, 400);
+    assert!(page.contains("만료됐거나 이미 쓰였습니다"), "{page}");
+    assert_eq!(sent(&mut bus), Vec::<String>::new(), "앱에는 알리지 않는다");
+    assert_eq!(f.code_exchanges.load(Ordering::SeqCst), 0);
+    let list = rpc.call("accounts.list", json!({})).await.unwrap();
+    assert_eq!(list["items"], json!([]));
+
+    // 기다리던 로그인이 실패로 끝나도 화면이 다시 읽는다
+    let o = rpc.call("accounts.add_custom_mcp", add).await;
+    let url = o.unwrap()["url"].as_str().unwrap().to_string();
+    assert!(waiting_at(&rpc, &url).await.is_some());
+    sent(&mut bus);
+    let state = query(&url, "state").unwrap();
+    l.hit(&format!("state={state}&error=server_error")).await;
+    assert_eq!(
+        sent(&mut bus),
+        [
+            "changed accounts",
+            "notice server.notice.account_connect_failed"
+        ]
+    );
+    assert_eq!(waiting_at(&rpc, &url).await, None);
 }

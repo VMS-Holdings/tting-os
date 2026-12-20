@@ -1243,6 +1243,18 @@ export type ConnectOutcome =
   | { kind: 'device'; user_code: string; verification_uri: string; method: ConnectMethod }
   | { kind: 'saved'; connection: string; accounts: string[]; identity: string; renewed: boolean }
 
+/** 브라우저에서 마치기를 기다리는 로그인 하나. 대상 하나에 하나만 있다 */
+export interface PendingLogin {
+  /** 취소 · 다시 열기로 가리키는 이름 */
+  id: string
+  provider: string
+  /** 다시 잇는 연결의 키. 새 계정을 더하는 로그인과 tting 로그인은 null */
+  connection: string | null
+  started_at: string
+  /** 이때가 지나면 기다리지 않는다 (시작하고 15분) */
+  expires_at: string
+}
+
 // 플러그인
 type PluginSettingType = 'select' | 'toggle' | 'text' | 'time' | 'number' | 'vault' | 'model' | 'secret'
 export interface PluginSetting {
@@ -1398,6 +1410,8 @@ export interface TtingStatus {
   signed_in: boolean
   state: 'signed_in' | 'signed_out' | 'needs_reauth'
   identity: string | null
+  /** 브라우저에서 마치기를 기다리는 로그인 */
+  login: PendingLogin | null
   api_url: string
   mcp_url: string
   web_url: string

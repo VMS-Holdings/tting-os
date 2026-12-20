@@ -41,7 +41,7 @@ use tting_os_server_kit::{AgentClient, NoArgs, NoticeLevel, Rpc};
 pub use tools::tools;
 
 use crate::clients::{ClientCache, MemoryClientCache, SqliteClientCache};
-use crate::flow::{CallbackQuery, Connected, Env, Flows, Outcome, Request, Target};
+use crate::flow::{CallbackQuery, Connected, Env, Flows, Outcome, PendingLogin, Request, Target};
 use crate::providers::{
     Auth, Blocked, CUSTOM, CUSTOM_NAME_KEY, Cap, Kind, Method, PROVIDERS, Step, Transport,
 };
@@ -223,6 +223,12 @@ struct ConnectionArgs {
     connection: String,
 }
 
+/// 브라우저에서 기다리는 로그인 하나. `id` 는 `accounts.list` 의 `logins` · `tting.status` 의 `login` 이 준다.
+#[derive(Debug, Deserialize)]
+struct PendingArgs {
+    id: String,
+}
+
 #[derive(Debug, Deserialize)]
 struct RenameArgs {
     connection: String,
@@ -253,8 +259,20 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(catalog())
     });
     r.handle(&ctx, "accounts.list", |c, _: NoArgs| async move {
-        Ok(json!({"items": list(&c).await?}))
+        // tting 로그인은 연결이 아니다. 그 대기는 `tting.status` 가 싣는다
+        let logins = logins()
+            .into_iter()
+            .filter(|l| l.provider != providers::TTING);
+        Ok(json!({"items": list(&c).await?, "logins": logins.collect::<Vec<_>>()}))
     });
+    r.handle(&ctx, "accounts.login_url", |_, a: PendingArgs| async move {
+        Ok(json!({"url": ACCOUNTS.flows.url(&a.id)?}))
+    });
+    r.handle(
+        &ctx,
+        "accounts.login_cancel",
+        |c, a: PendingArgs| async move { Ok(json!({"canceled": cancel_login(&c, &a.id)})) },
+    );
     r.handle(&ctx, "accounts.connect", |c, a: ConnectArgs| async move {
         connect(&c, a).await
     });
@@ -420,6 +438,10 @@ pub async fn begin(ctx: &Arc<Ctx>, target: Target, req: Request) -> AppResult<Ou
     let e = env(ctx);
     let provider = target.provider.clone();
     let (out, gh) = ACCOUNTS.flows.begin(&e, target, req).await?;
+    if matches!(out, Outcome::Browser { .. }) {
+        // 화면이 기다리는 로그인을 다시 읽는다
+        ctx.events.changed("accounts");
+    }
     if let Some(w) = gh {
         let ctx = ctx.clone();
         tokio::spawn(async move {
@@ -428,6 +450,18 @@ pub async fn begin(ctx: &Arc<Ctx>, target: Target, req: Request) -> AppResult<Ou
         });
     }
     Ok(out)
+}
+
+/// 브라우저에서 마치기를 기다리는 로그인. tting 로그인도 들어 있다. 15분이 지난 것은 없다.
+pub fn logins() -> Vec<PendingLogin> {
+    ACCOUNTS.flows.waiting()
+}
+
+/// 앱이 기다리던 것만 지운다. 브라우저에 열린 페이지는 그대로여서, 거기서 마쳐도 콜백은 모르는 로그인으로 끝나고 알림도 없다.
+fn cancel_login(ctx: &Ctx, id: &str) -> bool {
+    let canceled = ACCOUNTS.flows.cancel(id);
+    ctx.events.changed("accounts");
+    canceled
 }
 
 async fn callback(State(ctx): State<Arc<Ctx>>, Query(q): Query<CallbackQuery>) -> Response {
@@ -442,6 +476,10 @@ async fn callback(State(ctx): State<Arc<Ctx>>, Query(q): Query<CallbackQuery>) -
     let page = page(&ctx, res.is_ok(), &detail, login.as_deref());
     // 이 주소는 어느 웹 페이지든 부를 수 있다. 진행 중인 로그인의 콜백이 아니면 브라우저에만 답한다.
     if let Some(provider) = &login {
+        if res.is_err() {
+            // 기다리던 로그인이 실패로 끝났다. 화면이 다시 읽는다 (성공은 `connected` 가 알린다)
+            ctx.events.changed("accounts");
+        }
         connected(&ctx, provider, res);
     }
     (status, page).into_response()
