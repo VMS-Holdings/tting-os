@@ -101,6 +101,7 @@ test('clicking the character opens the form and a right click opens its menu', a
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   await expect(assistant(page)).toHaveCount(0)
+  await expect(character(page)).not.toBeFocused()
   // 다른 앱으로 가면 메뉴가 닫힌다
   await character(page).click({ button: 'right' })
   await expect(menu).toBeVisible()

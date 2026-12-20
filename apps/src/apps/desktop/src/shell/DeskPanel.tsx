@@ -167,7 +167,7 @@ function Character({ name, menu, setMenu, openApp }: { name: string; menu: boole
           ) : null}
         </button>
       </MenuTrigger>
-      <MenuContent side="top" align="end" data-desk-hit data-testid="desk-menu">
+      <MenuContent side="top" align="end" data-desk-hit data-testid="desk-menu" onCloseAutoFocus={(e) => e.preventDefault()}>
         <MenuItem onSelect={() => openApp()}>{t('assistant.desk_open_app')}</MenuItem>
         <MenuItem onSelect={() => openApp({ screen: 'settings', tab: 'assistant' })}>{t('assistant.desk_settings')}</MenuItem>
         <MenuSeparator />
