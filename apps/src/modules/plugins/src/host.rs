@@ -125,6 +125,7 @@ impl Proc {
             alive: alive.clone(),
         });
         let pid = id.to_string();
+        let me = Arc::downgrade(&p);
         tokio::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
             while let Ok(Some(line)) = lines.next_line().await {
@@ -172,11 +173,33 @@ impl Proc {
                 let _ = tx.send(r);
             }
             alive.store(false, Ordering::SeqCst);
+            let status = match me.upgrade() {
+                Some(p) => p.exit_status().await,
+                None => None,
+            };
+            let why = match &status {
+                Some(s) => format!("plugin process exited ({})", describe_exit(s)),
+                None => "plugin process exited".to_string(),
+            };
+            if status.is_some_and(|s| !s.success()) {
+                tracing::warn!(plugin = %pid, "{why}");
+            }
             for (_, tx) in pending.lock().await.drain() {
-                let _ = tx.send(Err((-32603, "plugin process exited".into())));
+                let _ = tx.send(Err((-32603, why.clone())));
             }
         });
         Ok(p)
+    }
+
+    /// stdout 이 닫힌 뒤 끝난 프로세스의 종료 상태. 끄는 중(`shutdown`)이라 이미 가져갔거나 2초 안에 안 끝나면 `None`.
+    async fn exit_status(&self) -> Option<std::process::ExitStatus> {
+        tokio::time::timeout(Duration::from_secs(2), async {
+            let mut g = self.child.lock().await;
+            g.as_mut()?.wait().await.ok()
+        })
+        .await
+        .ok()
+        .flatten()
     }
 
     pub fn is_alive(&self) -> bool {
@@ -250,6 +273,14 @@ impl Proc {
             let _ = c.kill().await;
         }
         self.alive.store(false, Ordering::SeqCst);
+    }
+}
+
+/// 종료 코드는 16진수도 함께 적는다. Windows 에서 프로세스가 뜨다 실패하면 NTSTATUS(0xC0000xxx)로 끝난다.
+fn describe_exit(s: &std::process::ExitStatus) -> String {
+    match s.code() {
+        Some(c) => format!("exit code {c} / {:#x}", c as u32),
+        None => s.to_string(),
     }
 }
 
