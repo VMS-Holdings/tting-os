@@ -92,8 +92,8 @@ mod imp {
         s.encode_wide().chain(Some(0)).collect()
     }
 
-    /// 같은 이름을 여러 프로세스가 동시에 처음 만들면, 한쪽이 만드는 도중이라 다른 쪽은 경로 없음
-    /// (0x80070003) 같은 오류를 받는다. 잠깐 쉬고 다시 만들면 이미 있다는 답을 받아 SID 를 꺼낸다.
+    /// 같은 프로필을 여러 프로세스가 동시에 처음 만들 때 프로필 만들기 · 그 안에서 프로세스 띄우기를 다시 해 보는 횟수.
+    /// 한쪽이 만드는 도중이면 다른 쪽은 경로 없음(0x80070003) 같은 오류를 받는다. 50ms 부터 두 배씩 쉰다.
     const CREATE_TRIES: u32 = 6;
 
     pub(super) fn container_sid(name: &str) -> Result<PSID, String> {
@@ -259,7 +259,7 @@ mod imp {
         }
         let mut line: Vec<String> = vec![quote_arg(program.as_os_str())];
         line.extend(args.iter().map(|a| quote_arg(a)));
-        let mut cmdline = wide(OsStr::new(&line.join(" ")));
+        let line = line.join(" ");
         // SAFETY: 아래 구조체는 모두 0 으로 시작해도 되는 C 구조체다.
         let mut si: STARTUPINFOEXW = unsafe { std::mem::zeroed() };
         si.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
@@ -273,22 +273,34 @@ mod imp {
         si.lpAttributeList = list;
         // SAFETY: 위와 같다.
         let mut pi: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
-        // SAFETY: cmdline 은 쓸 수 있는 NUL 끝 버퍼, si · pi 는 살아 있다.
-        let created = unsafe {
-            CreateProcessW(
-                std::ptr::null(),
-                cmdline.as_mut_ptr(),
-                std::ptr::null(),
-                std::ptr::null(),
-                1,
-                EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
-                std::ptr::null(),
-                std::ptr::null(),
-                &si.StartupInfo,
-                &mut pi,
-            )
+        // 프로필을 다른 프로세스가 만드는 도중이면(이미 있다는 답만 받은 경우) 그 등록이 덜 끝나 파일 없음(2) ·
+        // 경로 없음(3)으로 실패한다. 띄울 파일이 있으면 잠깐 쉬고 다시 띄운다.
+        let mut attempt = 0;
+        let (created, err) = loop {
+            let mut cmdline = wide(OsStr::new(&line));
+            // SAFETY: cmdline 은 쓸 수 있는 NUL 끝 버퍼, si · pi 는 살아 있다.
+            let created = unsafe {
+                CreateProcessW(
+                    std::ptr::null(),
+                    cmdline.as_mut_ptr(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    1,
+                    EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    &si.StartupInfo,
+                    &mut pi,
+                )
+            };
+            let err = std::io::Error::last_os_error();
+            attempt += 1;
+            let unready = matches!(err.raw_os_error(), Some(2 | 3)) && program.exists();
+            if created != 0 || !unready || attempt >= CREATE_TRIES {
+                break (created, err);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25 << attempt));
         };
-        let err = std::io::Error::last_os_error();
         // SAFETY: 만든 자원을 돌려준다.
         unsafe {
             DeleteProcThreadAttributeList(list);
