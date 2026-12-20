@@ -50,6 +50,11 @@ function Desk() {
         deskLog(`shown ${e.shown}`)
         return
       }
+      if (e.kind === 'escape') {
+        deskLog(`escape ${peekMode()}`)
+        dismiss()
+        return
+      }
       onHold(e.on, e.ms)
       deskLog(`hold ${e.on} ${e.ms}ms ${document.visibilityState} ${peekMode()}`)
     })
@@ -63,7 +68,7 @@ function Desk() {
   const handover = React.useRef(false)
   const typing = mode === 'form' || mode === 'voice' || menu
   React.useEffect(() => {
-    if (typing || !handover.current) deskFocus(typing)
+    deskFocus(typing, handover.current)
     handover.current = false
   }, [typing])
   React.useEffect(() => {
