@@ -9,7 +9,7 @@ use regex::Regex;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tting_task_manager_base::text::{clip, clip_line};
-use tting_task_manager_base::{AppError, AppResult, hash::sha256_hex, ids::new_id};
+use tting_task_manager_base::{AppError, AppResult, hash::sha256_hex, ids::new_id, legacy};
 use tting_task_manager_db::rusqlite::params;
 use tting_task_manager_db::{Json, Ms, RowExt, Store, exec, first, scalar};
 use tting_task_manager_mcp::{
@@ -22,6 +22,8 @@ use tting_task_manager_scrub::scrub;
 use crate::{send, set_state};
 
 pub(crate) const REPO: &str = "VMS-Holdings/tting-task-manager";
+/// GitHub 는 저장소 이름을 바꾼 뒤 새 이름을 돌려주지만, 그 전에 쓴 PR 본문과 주소에는 옛 이름이 남아 있다.
+const REPO_NAMES: [&str; 2] = [REPO, legacy::APP_REPO];
 const TARGET: &str = "tting";
 const KIND: &str = "os_feedback";
 /// AI 가 잘못 알아들어 쏟아 내지 않게 막는 이 컴퓨터의 하루 상한. 모두 합친 상한(99)은 tting.ai 가 센다.
@@ -165,6 +167,11 @@ struct Hit {
     excerpt: String,
 }
 
+fn is_ours(full_name: &Value) -> bool {
+    let name = full_name.as_str().unwrap_or_default();
+    REPO_NAMES.iter().any(|r| r.eq_ignore_ascii_case(name))
+}
+
 fn is_open_issue(n: &Value) -> bool {
     n.get("pull_request").is_none() && n["state"] == "open"
 }
@@ -173,7 +180,7 @@ fn is_open_issue(n: &Value) -> bool {
 fn closing_prs(number: i64, timeline: &Value) -> Vec<Pr> {
     let re = Regex::new(&format!(
         r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+(?:{repo}#|https://github\.com/{repo}/issues/|#){number}\b",
-        repo = regex::escape(REPO)
+        repo = format!("(?:{})", REPO_NAMES.map(regex::escape).join("|"))
     ))
     .expect("closing keyword pattern");
     timeline
@@ -183,7 +190,7 @@ fn closing_prs(number: i64, timeline: &Value) -> Vec<Pr> {
         .filter(|e| e["event"] == "cross-referenced")
         .map(|e| &e["source"]["issue"])
         .filter(|s| s.get("pull_request").is_some())
-        .filter(|s| s["repository"]["full_name"] == REPO)
+        .filter(|s| is_ours(&s["repository"]["full_name"]))
         .filter(|s| re.is_match(s["body"].as_str().unwrap_or_default()))
         .map(|s| Pr {
             number: s["number"].as_i64().unwrap_or_default(),
@@ -273,6 +280,24 @@ fn merged_items<'a>(all: &'a Value, any: &'a Value) -> Vec<&'a Value> {
         .collect()
 }
 
+async fn search(
+    repo: &str,
+    words: &[String],
+    tok: Option<&str>,
+) -> AppResult<(Value, Value, Value)> {
+    let per_page = SEARCH_FIRST.to_string();
+    let q_all = format!("repo:{repo} {}", words.join(" "));
+    let q_any = format!("repo:{repo} {}", words.join(" OR "));
+    let releases_path = format!("repos/{repo}/releases");
+    let all_q = [("q", q_all.as_str()), ("per_page", per_page.as_str())];
+    let any_q = [("q", q_any.as_str()), ("per_page", per_page.as_str())];
+    tokio::try_join!(
+        github_get("search/issues", &all_q, tok),
+        github_get("search/issues", &any_q, tok),
+        github_get(&releases_path, &[("per_page", "100")], tok),
+    )
+}
+
 async fn lookup(ctx: &Ctx, query: &str) -> AppResult<ToolOutput> {
     let words = keywords(query);
     if words.is_empty() {
@@ -283,17 +308,14 @@ async fn lookup(ctx: &Ctx, query: &str) -> AppResult<ToolOutput> {
         .ok()
         .flatten();
     let tok = token.as_deref();
-    let per_page = SEARCH_FIRST.to_string();
-    let q_all = format!("repo:{REPO} {}", words.join(" "));
-    let q_any = format!("repo:{REPO} {}", words.join(" OR "));
-    let releases_path = format!("repos/{REPO}/releases");
-    let all_q = [("q", q_all.as_str()), ("per_page", per_page.as_str())];
-    let any_q = [("q", q_any.as_str()), ("per_page", per_page.as_str())];
-    let (all, any, rels) = tokio::try_join!(
-        github_get("search/issues", &all_q, tok),
-        github_get("search/issues", &any_q, tok),
-        github_get(&releases_path, &[("per_page", "100")], tok),
-    )?;
+    // 저장소 이름을 바꾸기 전에는 새 이름으로 찾을 수 없어 옛 이름으로 다시 묻는다.
+    let (repo, (all, any, rels)) = match search(REPO, &words, tok).await {
+        Ok(found) => (REPO, found),
+        Err(e) => match search(legacy::APP_REPO, &words, tok).await {
+            Ok(found) => (legacy::APP_REPO, found),
+            Err(_) => return Err(e),
+        },
+    };
     let items = merged_items(&all, &any);
     let mut linked: Vec<Vec<Pr>> = vec![Vec::new(); items.len()];
     for (i, n) in items
@@ -303,7 +325,7 @@ async fn lookup(ctx: &Ctx, query: &str) -> AppResult<ToolOutput> {
         .take(LINK_LOOKUPS)
     {
         let num = n["number"].as_i64().unwrap_or_default();
-        let path = format!("repos/{REPO}/issues/{num}/timeline");
+        let path = format!("repos/{repo}/issues/{num}/timeline");
         match github_get(&path, &[("per_page", "100")], tok).await {
             Ok(t) => linked[i] = closing_prs(num, &t),
             Err(e) => tracing::debug!(issue = num, error = %e, "timeline not read"),
@@ -614,10 +636,17 @@ mod tests {
             ev(230, "fixes #1870", REPO),
             ev(231, "Fixes https://github.com/VMS-Holdings/tting-task-manager/issues/187", REPO),
             ev(232, "Closes #187", "someone/fork"),
+            ev(233, "Closes #187", legacy::APP_REPO),
+            ev(
+                234,
+                &format!("Fixes https://github.com/{}/issues/187", legacy::APP_REPO),
+                REPO,
+            ),
+            ev(235, &format!("fixes {}#187", legacy::APP_REPO), REPO),
             {"event": "closed"},
         ]);
         let got: Vec<i64> = closing_prs(187, &t).iter().map(|p| p.number).collect();
-        assert_eq!(got, [219, 231]);
+        assert_eq!(got, [219, 231, 233, 234, 235]);
     }
 
     #[test]

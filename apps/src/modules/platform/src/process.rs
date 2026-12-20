@@ -22,6 +22,27 @@ pub fn prepare_command(cmd: &mut std::process::Command) {
     }
 }
 
+/// 이 프로세스 대신 `program` 을 돌린다 (Unix 는 exec, Windows 는 기다렸다 같은 종료 코드로 끝낸다). 돌아오면 띄우지 못한 것이다.
+pub fn run_in_place(
+    program: &std::path::Path,
+    args: impl IntoIterator<Item = std::ffi::OsString>,
+) -> std::io::Error {
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(args);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.exec()
+    }
+    #[cfg(windows)]
+    {
+        match cmd.status() {
+            Ok(status) => std::process::exit(status.code().unwrap_or(1)),
+            Err(e) => e,
+        }
+    }
+}
+
 pub fn prepare_tokio_command(cmd: &mut tokio::process::Command) {
     #[cfg(unix)]
     {

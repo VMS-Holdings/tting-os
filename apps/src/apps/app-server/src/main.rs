@@ -47,6 +47,11 @@ async fn main() -> anyhow::Result<()> {
     );
     let ctx = Ctx::boot().await?;
     tting_task_manager_model::catalog::init(&ctx.paths.data_dir());
+    match tting_task_manager_config::rename_stored_names(&ctx.paths) {
+        Ok(true) => tracing::info!("settings stored under the old app name were rewritten"),
+        Ok(false) => {}
+        Err(e) => tracing::warn!(error = %e, "settings keep names from before the app was renamed"),
+    }
 
     tting_task_manager_app::notices::install(&ctx);
     tting_task_manager_accounts::boot(&ctx).await;

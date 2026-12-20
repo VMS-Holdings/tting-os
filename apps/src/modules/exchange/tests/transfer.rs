@@ -649,6 +649,29 @@ async fn days_can_be_picked_and_a_folder_made_by_a_script_is_checked() {
     let t = a.call("import_data", json!({"path": old})).await;
     assert_eq!(counts(&t, "task"), [1, 0, 0, 0, 0], "{t}");
 
+    // 앱 이름이 바뀌기 전에 내보낸 폴더도 읽는다. 다른 형식 이름은 거절한다
+    let renamed = out.path().join("before-rename");
+    std::fs::create_dir_all(renamed.join("records")).unwrap();
+    let manifest = |format: &str| json!({"format": format, "version": 1}).to_string();
+    std::fs::write(
+        renamed.join("records/task.jsonl"),
+        format!("{}\n", task("before:1", "2026-01-02T00:00:00Z")),
+    )
+    .unwrap();
+    std::fs::write(
+        renamed.join("manifest.json"),
+        manifest(tting_task_manager_base::legacy::DATA_FORMAT),
+    )
+    .unwrap();
+    let t = a.call("import_data", json!({"path": renamed})).await;
+    assert_eq!(counts(&t, "task"), [1, 0, 0, 0, 0], "{t}");
+    std::fs::write(renamed.join("manifest.json"), manifest("other-data")).unwrap();
+    assert!(
+        a.try_call("import_data", json!({"path": renamed}))
+            .await
+            .is_err()
+    );
+
     // 설정 화면 RPC: 바꾸는 일은 화면에서 누른 것만 받는다
     let rpc = tting_task_manager_exchange::rpc(a.t.ctx.clone());
     let info = rpc.call("data.info", json!({})).await.unwrap();

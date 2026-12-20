@@ -32,8 +32,8 @@ Releases (`app-v0.1.<N>`) are currently built locally on an Apple Silicon Mac wi
 and published for macOS (Apple Silicon) only. Windows and Linux builds are paused. Versions are never bumped by hand.
 
 To install the latest release on a Mac, run `make tting` at the repository root. It downloads the newest release,
-checks its SHA-256, installs it as `/Applications/tting-task-manager.app`, clears the quarantine flag and removes the app under its
-old name `tting-task-manager.app`. Your data in `~/.tting` is kept.
+checks its SHA-256, installs it as `/Applications/tting-task-manager.app`, clears the quarantine flag and removes the app installed
+under the names it had before it was renamed. Your data in `~/.tting` is kept.
 
 ## Design
 

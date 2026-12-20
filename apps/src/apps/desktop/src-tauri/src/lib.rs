@@ -24,6 +24,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_opener::OpenerExt;
+use tting_task_manager_base::legacy as old_name;
 
 use rpc::{Api, Call};
 use watchdog::Watchdog;
@@ -34,6 +35,7 @@ pub(crate) struct Shell {
 }
 
 const TRAY_ID: &str = "main";
+const APP_NAME: &str = "tting-task-manager";
 
 #[tauri::command]
 async fn tting_task_manager_call(
@@ -175,11 +177,47 @@ fn autostart_set(app: AppHandle, on: bool) -> Result<(), String> {
 }
 
 /// 켜 두었으면 지금 앱의 이름과 위치로 다시 건다. 앱 이름(`tting-task-manager.app`)이 바뀌거나 앱을 옮겨도 따라간다.
+/// 앱 이름이 바뀌기 전의 이름으로 걸린 항목은 지운다. 그 항목은 없는 실행 파일이나 옛 앱을 가리킨다.
 fn sync_autostart(app: &AppHandle) {
     let paths = tting_task_manager_config::Paths::from_env();
-    let on = tting_task_manager_config::load(&paths).is_ok_and(|c| c.autostart == Some(true));
-    if on && let Err(e) = app.autolaunch().enable() {
+    let setting = tting_task_manager_config::load(&paths)
+        .ok()
+        .and_then(|c| c.autostart);
+    let old = if owns_installed_app() {
+        tting_task_manager_platform::remove_login_items(&[old_name::PRODUCT, old_name::NAME])
+    } else {
+        Vec::new()
+    };
+    if !old.is_empty() {
+        tracing::info!(names = ?old, "login items under the old app name removed");
+    }
+    if wants_login_item(setting, !old.is_empty())
+        && let Err(e) = app.autolaunch().enable()
+    {
         tracing::warn!(error = %e, "login item not refreshed");
+    }
+}
+
+fn wants_login_item(setting: Option<bool>, had_old_item: bool) -> bool {
+    setting == Some(true) || (had_old_item && setting != Some(false))
+}
+
+/// 깔린 앱으로 뜬 것인가. 개발 빌드나 `TTING_HOME` 을 준 실행은 깔린 앱이 OS 에 남긴 것을 건드리지 않는다.
+fn owns_installed_app() -> bool {
+    !cfg!(debug_assertions) && !tting_task_manager_platform::is_dev_home()
+}
+
+/// 앱 이름이 바뀌기 전에 OS 에 남은 것을 새 이름으로 옮긴다. 창을 만들기 전에 부른다.
+fn adopt_new_name() {
+    if !owns_installed_app() {
+        return;
+    }
+    tting_task_manager_platform::adopt_bundle_name(&[old_name::PRODUCT, old_name::NAME], APP_NAME);
+    if tting_task_manager_platform::adopt_webview_data(
+        old_name::APP_ID,
+        tting_task_manager_platform::APP_ID,
+    ) {
+        tracing::info!("window data moved to the new app id");
     }
 }
 
@@ -252,7 +290,7 @@ fn build_tray(app: &AppHandle, lang: &str) -> tauri::Result<()> {
     let menu = tray_menu(app, lang)?;
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
-        .tooltip("tting-task-manager")
+        .tooltip(APP_NAME)
         .on_menu_event(|app, ev| match ev.id.as_ref() {
             "open" => show_main(app),
             "quick" => quick::open(app),
@@ -283,6 +321,7 @@ pub fn run() {
         Some(&tting_task_manager_config::Paths::from_env().logs_dir()),
     );
 
+    adopt_new_name();
     tutorial::mark_first_run(&tting_task_manager_config::Paths::from_env());
     let lang = current_language();
     let api = Api::new(lang.clone());
@@ -412,4 +451,20 @@ pub fn run() {
         RunEvent::Reopen { .. } => show_main(handle),
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_login_item_under_the_old_app_name_counts_as_turned_on() {
+        assert!(wants_login_item(Some(true), false));
+        assert!(
+            wants_login_item(None, true),
+            "옛 항목이 있었으면 이어서 켠다"
+        );
+        assert!(!wants_login_item(None, false));
+        assert!(!wants_login_item(Some(false), true), "끈 것은 끈 채로 둔다");
+    }
 }

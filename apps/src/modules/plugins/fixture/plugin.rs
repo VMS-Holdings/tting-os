@@ -74,7 +74,8 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("mcp") {
         for l in lines.by_ref() {
             let v: Value = serde_json::from_str(&l).unwrap_or_default();
-            if v["method"] == "tting_task_manager/secrets" {
+            let old_name = tting_task_manager_base::legacy::SECRETS_METHOD;
+            if v["method"] == "tting_task_manager/secrets" || v["method"] == old_name {
                 continue;
             }
             let Some(id) = v.get("id").cloned() else {
@@ -137,6 +138,10 @@ fn main() {
                     "id": std::env::var("TTING_TASK_MANAGER_PLUGIN_ID").ok(),
                     "lang": std::env::var("TTING_TASK_MANAGER_LANG").ok(),
                     "leak": std::env::var("TTING_TASK_MANAGER_FIXTURE_LEAK").ok(),
+                    "old_id": std::env::var("TTING_OS_PLUGIN_ID").ok(), // keep-legacy-name
+                    "old_lang": std::env::var("TTING_OS_LANG").ok(), // keep-legacy-name
+                    "old_db": std::env::var("TTING_OS_PLUGIN_DB").ok(), // keep-legacy-name
+                    "db": std::env::var("TTING_TASK_MANAGER_PLUGIN_DB").ok(),
                 }),
                 _ => {
                     send(

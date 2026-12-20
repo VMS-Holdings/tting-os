@@ -96,6 +96,21 @@ mod tests {
         assert_ne!(a, of("other", "/Users/ada/.tting"));
     }
 
+    /// 앱 이름이 바뀌어도 같은 컴퓨터는 같은 식별값을 낸다. 재료의 이름표는 이름을 바꾸기 전 그대로여야 한다.
+    #[test]
+    fn the_same_computer_keeps_its_id_after_the_app_was_renamed() {
+        let home = "/Users/ada/.tting";
+        let label_before_the_rename = "ai.tting.os/device/v1\0";
+        let key = hmac::Key::new(hmac::HMAC_SHA256, UNIQUE.as_bytes());
+        let msg = format!("{label_before_the_rename}{home}");
+        let before = hex::encode(hmac::sign(&key, msg.as_bytes()));
+        assert_eq!(id(Some(UNIQUE.into()), Path::new(home)).unwrap(), before);
+        assert_eq!(
+            before,
+            "a4cf359c8f9cdfb669d6eaf2cc76f34c12a84fc1924714cc6173dcb8b8c57a59"
+        );
+    }
+
     #[test]
     fn without_a_unique_value_a_made_id_is_kept_in_the_data_folder() {
         let home = tempfile::tempdir().unwrap();

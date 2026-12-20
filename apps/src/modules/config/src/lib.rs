@@ -3,6 +3,7 @@
 mod edit;
 mod local;
 mod paths;
+mod renamed;
 mod shortcut;
 mod types;
 mod work;
@@ -13,6 +14,7 @@ pub use local::{
     valid_name, workspaces_op,
 };
 pub use paths::Paths;
+pub use renamed::{plugin_repo_names, rename_stored_names};
 pub use shortcut::normalize_shortcut;
 pub use types::*;
 pub use work::*;
@@ -38,6 +40,7 @@ pub fn parse(text: &str) -> AppResult<Config> {
     let mut config: Config =
         serde_yaml::from_str(text).map_err(|e| AppError::invalid(format!("config.yml: {e}")))?;
     config.fill_accounts();
+    config.rename_stored();
     Ok(config)
 }
 

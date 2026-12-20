@@ -831,6 +831,35 @@ async fn s6_concurrent_requests_refresh_once() {
     assert_eq!(form["resource"], format!("{}/mcp", f.base()));
 }
 
+/// 앱 이름이 바뀌기 전에 한 로그인은 그때 받은 client id 로 계속 갱신한다. 새 주소의 client id 로 바꿔 보내면 인가 서버가 거절한다.
+#[tokio::test]
+async fn a_sign_in_from_before_the_rename_keeps_refreshing_with_its_own_client_id() {
+    let f = start(Shape::default()).await;
+    let s = MemoryStore::default();
+    let before_rename = "https://os.tting.ai/oauth/client.json"; // keep-legacy-name
+    assert_ne!(before_rename, tting_task_manager_accounts::flow::CIMD_URL);
+    let mut old = bundle("", &format!("{}/token", f.base()), "2020-01-01T00:00:00Z");
+    old.client_id = before_rename.into();
+    old.method = "cimd".into();
+    store::save_bundle(&s, &Owner::account("w_x"), &old)
+        .await
+        .unwrap();
+    let (http, refresher, none) = (LiveHttp::default(), Refresher::default(), |_: &str| {});
+    let renewed = refresher
+        .access_token(&deps(&s, &http, &none), &Owner::account("w_x"), None)
+        .await
+        .unwrap();
+    assert_ne!(renewed.access_token, old.access_token);
+    let form = f.token_forms.lock().unwrap()[0].clone();
+    assert_eq!(form["grant_type"], "refresh_token");
+    assert_eq!(form["client_id"], before_rename);
+    let kept = store::load_bundle(&s, &Owner::account("w_x"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.client_id, before_rename, "갱신한 뒤에도 그대로 둔다");
+}
+
 #[tokio::test]
 async fn invalid_grant_marks_needs_reauth_and_others_back_off() {
     let f = start(Shape {

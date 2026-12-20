@@ -411,6 +411,11 @@ fn load_files(c: &Connection) -> AppResult<HashMap<String, FileRow>> {
     Ok(rows.into_iter().collect())
 }
 
+/// 이름을 바꾸기 전에 띄운 에이전트 세션은 끝날 때까지 옛 이름으로 적는다. 그 기록도 새 이름 아래에 쌓는다.
+fn current(name: &str) -> std::borrow::Cow<'_, str> {
+    tting_task_manager_base::legacy::server_name(name).map_or(name.into(), Into::into)
+}
+
 /// 사용 한 번을 남긴다. 이미 있는 호출 id 면 아무것도 하지 않고 false.
 pub(crate) fn add_event(
     c: &Connection,
@@ -422,7 +427,7 @@ pub(crate) fn add_event(
         c,
         "INSERT INTO skillhub_events (provider, call_id, kind, name, tool, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT (provider, call_id) DO NOTHING",
-        params![provider, call_id, e.kind.id(), e.name, e.tool, Ms(e.at)],
+        params![provider, call_id, e.kind.id(), current(&e.name), e.tool, Ms(e.at)],
     )?;
     Ok(added > 0)
 }
@@ -454,7 +459,7 @@ fn apply(c: &Connection, batch: &[Parsed]) -> AppResult<usize> {
                    output_tokens = output_tokens + excluded.output_tokens,
                    cache_write_tokens = cache_write_tokens + excluded.cache_write_tokens,
                    cache_read_tokens = cache_read_tokens + excluded.cache_read_tokens",
-                params![provider, kind.id(), name, day, t.input, t.output, t.cache_write, t.cache_read],
+                params![provider, kind.id(), current(name), day, t.input, t.output, t.cache_write, t.cache_read],
             )?;
         }
         for (name, display) in &p.delta.names {

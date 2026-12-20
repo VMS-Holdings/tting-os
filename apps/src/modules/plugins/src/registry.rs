@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tting_task_manager_base::{AppError, AppResult, vars};
+use tting_task_manager_config::plugin_repo_names;
 
 use crate::manifest::MANIFEST_VERSIONS;
 
@@ -92,6 +93,13 @@ fn parse_ver(v: &str) -> (u64, u64, u64) {
     )
 }
 
+/// 레지스트리가 적은 `found` 가 설정한 저장소 `repo` 인가. 우리 저장소는 이름을 바꾸기 전의 이름도 같은 저장소다.
+pub fn same_repo(found: &str, repo: &str) -> bool {
+    plugin_repo_names(repo)
+        .iter()
+        .any(|n| n.eq_ignore_ascii_case(found))
+}
+
 /// 서명 · 형식 · 레포 · serial 을 확인한다. `floor` 는 이미 믿은 serial (그보다 작으면 거절).
 pub fn verify(
     signed: &Signed,
@@ -116,7 +124,7 @@ pub fn verify(
         return Err(AppError::invalid(format!("registry schema {}", reg.schema))
             .with_key("server.error.plugin_registry_invalid", Default::default()));
     }
-    if !reg.repo.eq_ignore_ascii_case(repo) {
+    if !same_repo(&reg.repo, repo) {
         return Err(
             AppError::forbidden(format!("registry repo {} ≠ {repo}", reg.repo))
                 .with_key("server.error.plugin_registry_repo", vars(&[("repo", repo)])),
@@ -205,8 +213,10 @@ impl Remote {
 
     /// 자산 주소는 `<download>/<repo>/releases/download/` 로 시작해야 한다.
     pub fn allowed(&self, repo: &str, url: &str) -> bool {
-        let prefix = format!("{}/{repo}/releases/download/", self.download);
-        url.starts_with(&prefix) && !url[prefix.len()..].contains("..")
+        plugin_repo_names(repo).iter().any(|repo| {
+            let prefix = format!("{}/{repo}/releases/download/", self.download);
+            url.starts_with(&prefix) && !url[prefix.len()..].contains("..")
+        })
     }
 
     pub fn check_url(&self, repo: &str, url: &str) -> AppResult<()> {
@@ -222,7 +232,23 @@ impl Remote {
 
     /// 맨 앞 릴리스의 `registry.json` · `.minisig`. GitHub API 는 로그인 없이 IP 마다 시간당 60번이라
     /// 한도가 없는 릴리스 주소를 먼저 쓰고, 맨 앞이 레지스트리가 아닐 때만 API 로 찾는다.
+    /// 우리 저장소는 새 이름에 없으면(저장소 이름을 바꾸기 전) 옛 이름에서 받는다.
     pub async fn fetch(&self, repo: &str, token: Option<&str>) -> AppResult<Signed> {
+        let mut names = plugin_repo_names(repo).into_iter();
+        let first = names.next().unwrap_or_else(|| repo.to_string());
+        let failed = match self.fetch_from(&first, token).await {
+            Ok(signed) => return Ok(signed),
+            Err(e) => e,
+        };
+        for name in names {
+            if let Ok(signed) = self.fetch_from(&name, token).await {
+                return Ok(signed);
+            }
+        }
+        Err(failed)
+    }
+
+    async fn fetch_from(&self, repo: &str, token: Option<&str>) -> AppResult<Signed> {
         if let Some(tag) = self.latest_tag(repo).await {
             let base = format!("{}/{repo}/releases/download/{tag}", self.download);
             return self
@@ -331,53 +357,63 @@ fn unavailable(e: reqwest::Error) -> AppError {
 mod tests {
     use super::*;
 
-    const REAL: &str = include_str!("../tests/fixtures/registry-v5.json");
-    const REAL_SIG: &str = include_str!("../tests/fixtures/registry-v5.json.minisig");
+    const OURS: &str = "VMS-Holdings/tting-task-manager-plugin";
+    const BEFORE_RENAME: &str = tting_task_manager_base::legacy::PLUGIN_REPO;
 
+    fn unzipped(bytes: &[u8]) -> String {
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(bytes), &mut text).unwrap();
+        text
+    }
+
+    /// 플러그인 저장소가 이름을 바꾸기 전에 서명한 실제 레지스트리. 한 글자라도 바뀌면 서명이 틀려 압축해 둔다.
     fn real() -> Signed {
         Signed {
-            text: REAL.into(),
-            signature: REAL_SIG.into(),
+            text: unzipped(include_bytes!("../tests/fixtures/registry-v5.json.gz")),
+            signature: unzipped(include_bytes!(
+                "../tests/fixtures/registry-v5.json.minisig.gz"
+            )),
         }
     }
 
     #[test]
     fn real_registry_verifies_with_app_key() {
-        let reg = verify(
-            &real(),
-            crate::keys::REGISTRY_PUBLIC_KEYS,
-            "VMS-Holdings/tting-task-manager-plugin",
-            None,
-        )
-        .unwrap();
+        let reg = verify(&real(), crate::keys::REGISTRY_PUBLIC_KEYS, OURS, None).unwrap();
         assert!(reg.serial >= 1);
         assert!(reg.plugins.iter().any(|p| p.id == "hello"));
+    }
+
+    #[test]
+    fn a_registry_signed_before_the_repo_was_renamed_is_still_ours() {
+        let keys = crate::keys::REGISTRY_PUBLIC_KEYS;
+        let reg = verify(&real(), keys, OURS, None).unwrap();
+        assert_eq!(reg.repo, BEFORE_RENAME);
+        assert!(verify(&real(), keys, BEFORE_RENAME, None).is_ok());
+        let asset = reg
+            .plugins
+            .iter()
+            .flat_map(|p| &p.versions)
+            .flat_map(|v| v.assets.values())
+            .next()
+            .unwrap();
+        assert!(asset.url.contains(BEFORE_RENAME), "{}", asset.url);
+        assert!(Remote::github().allowed(OURS, &asset.url));
+        assert!(!Remote::github().allowed("someone/else", &asset.url));
+        assert!(same_repo(OURS, OURS) && !same_repo(BEFORE_RENAME, "someone/else"));
     }
 
     #[test]
     fn tampered_registry_is_rejected() {
         let mut s = real();
         s.text = s.text.replacen("\"serial\"", "\"serial\" ", 1);
-        let e = verify(
-            &s,
-            crate::keys::REGISTRY_PUBLIC_KEYS,
-            "VMS-Holdings/tting-task-manager-plugin",
-            None,
-        )
-        .unwrap_err();
+        let e = verify(&s, crate::keys::REGISTRY_PUBLIC_KEYS, OURS, None).unwrap_err();
         assert_eq!(e.key(), Some("server.error.plugin_registry_signature"));
     }
 
     #[test]
     fn rollback_and_repo_are_rejected() {
         let keys = crate::keys::REGISTRY_PUBLIC_KEYS;
-        let e = verify(
-            &real(),
-            keys,
-            "VMS-Holdings/tting-task-manager-plugin",
-            Some(99),
-        )
-        .unwrap_err();
+        let e = verify(&real(), keys, OURS, Some(99)).unwrap_err();
         assert_eq!(e.key(), Some("server.error.plugin_registry_rollback"));
         let e = verify(&real(), keys, "someone/else", None).unwrap_err();
         assert_eq!(e.key(), Some("server.error.plugin_registry_repo"));
@@ -385,7 +421,7 @@ mod tests {
 
     #[test]
     fn picks_newest_asset_for_platform() {
-        let reg: Registry = serde_json::from_str(REAL).unwrap();
+        let reg: Registry = serde_json::from_str(&real().text).unwrap();
         let hello = reg.plugins.iter().find(|p| p.id == "hello").unwrap();
         let (v, a) = pick(hello, "macos-arm64", Some("0.1.0"), false, None).unwrap();
         assert!(
@@ -404,7 +440,7 @@ mod tests {
     #[test]
     fn asset_urls_must_be_repo_releases() {
         let r = Remote::github();
-        let repo = "VMS-Holdings/tting-task-manager-plugin";
+        let repo = OURS;
         assert!(r.allowed(repo, "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.1.1/hello-0.1.1-macos-arm64.tar.gz"));
         assert!(!r.allowed(
             repo,

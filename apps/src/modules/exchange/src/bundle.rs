@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use flate2::read::GzDecoder;
 use serde_json::Value;
-use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult, legacy};
 use tting_task_manager_transfer::dated::{Folder, MANIFEST_FILE};
 use tting_task_manager_transfer::{Batch, FORMAT, Tally, VERSION};
 
@@ -97,7 +97,7 @@ fn read_dir(dir: &Path, out: &mut Batch, tally: &mut Tally) -> AppResult<()> {
         .map_err(|e| AppError::invalid(format!("{MANIFEST}: {e}")))?;
     let m: Value =
         serde_json::from_str(&text).map_err(|e| AppError::invalid(format!("{MANIFEST}: {e}")))?;
-    if m["format"] != FORMAT {
+    if m["format"] != FORMAT && m["format"] != legacy::DATA_FORMAT {
         return Err(AppError::invalid(format!(
             "{MANIFEST}: not a {FORMAT} bundle"
         )));

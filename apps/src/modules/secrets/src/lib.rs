@@ -21,10 +21,18 @@ pub const SERVICE: &str = tting_task_manager_platform::APP_ID;
 /// 설치된 앱(릴리스 빌드 · 기본 홈)만 실제 항목을 쓴다. 개발 빌드나 `TTING_HOME` 을 준 실행은
 /// 따로 떨어진 항목을 써서, 서명이 다른 바이너리가 사용자 항목에 닿아 허락 창을 띄우지 않게 한다.
 pub fn service_name() -> String {
+    named(SERVICE)
+}
+
+pub(crate) fn renamed_from() -> String {
+    named(tting_task_manager_base::legacy::APP_ID)
+}
+
+fn named(service: &str) -> String {
     if cfg!(debug_assertions) || tting_task_manager_platform::is_dev_home() {
-        format!("{SERVICE}.dev")
+        format!("{service}.dev")
     } else {
-        SERVICE.to_string()
+        service.to_string()
     }
 }
 

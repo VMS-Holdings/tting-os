@@ -75,10 +75,11 @@ fn split_line(line: &str) -> Option<Vec<String>> {
     quote.is_none().then_some(out)
 }
 
-/// 명령 줄 → 인자. 앞의 `tting-task-manager` 는 뗀다. 비었거나 따옴표가 닫히지 않았으면 `None`.
+/// 명령 줄 → 인자. 앞의 `tting-task-manager`(이름이 바뀌기 전의 이름도)는 뗀다. 비었거나 따옴표가 닫히지 않았으면 `None`.
 fn parse_command(line: &str) -> Option<Vec<String>> {
     let mut args = split_line(line)?;
-    if args.first().is_some_and(|a| a == PROGRAM) {
+    let named = |a: &String| a == PROGRAM || a == tting_task_manager_base::legacy::NAME;
+    if args.first().is_some_and(named) {
         args.remove(0);
     }
     (!args.is_empty()).then_some(args)
@@ -263,6 +264,18 @@ mod tests {
             let want: Option<Vec<String>> = serde_json::from_value(c[1].clone()).unwrap();
             assert_eq!(parse_command(c[0].as_str().unwrap()), want, "{}", c[0]);
         }
+    }
+
+    #[test]
+    fn the_name_from_before_the_app_was_renamed_is_dropped_too() {
+        let old = tting_task_manager_base::legacy::NAME;
+        assert_eq!(
+            parse_command(&format!("{old} kg rebuild")),
+            parse_command("tting-task-manager kg rebuild")
+        );
+        assert_eq!(parse_command(old), None);
+        let args = parse_command(&format!("{old} kg rebuild")).unwrap();
+        assert!(is_dangerous(&args));
     }
 
     #[test]

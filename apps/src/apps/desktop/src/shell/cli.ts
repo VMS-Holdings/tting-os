@@ -4,6 +4,8 @@ import { CallError, inTauri, type RpcError } from '../api'
 import DANGER from './cli-danger.json'
 
 const PROGRAM = 'tting-task-manager'
+const OLD_PROGRAM = 'tting-os' // keep-legacy-name
+const PROGRAMS = [PROGRAM, OLD_PROGRAM]
 /** 값을 따로 받는 옵션. 명령 낱말로 세지 않는다 */
 const VALUE_OPTIONS = ['--lang', '--path', '--resource']
 
@@ -46,11 +48,11 @@ export function splitLine(line: string): string[] | null {
 export function parseCommand(line: string): string[] | null {
   const a = splitLine(line)
   if (!a) return null
-  if (a[0] === PROGRAM) a.shift()
+  if (PROGRAMS.includes(a[0]!)) a.shift()
   return a.length ? a : null
 }
 
-export const isCli = (line: string): boolean => line.trimStart().startsWith(`${PROGRAM} `)
+export const isCli = (line: string): boolean => PROGRAMS.some((p) => line.trimStart().startsWith(`${p} `))
 
 /** 명령에서 채울 자리 `<id>` 의 범위 */
 export function blankIn(line: string): [number, number] | null {
