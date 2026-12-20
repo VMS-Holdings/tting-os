@@ -293,14 +293,21 @@ mod tests {
         let runs = Runs::default();
         let (tx, mut rx) = mpsc::unbounded_channel();
         let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
-        runs.start(
-            &script(d.path(), body),
-            &args,
-            "r1".into(),
-            stdin.map(String::from),
-            move |e| tx.send(e).unwrap(),
-        )
-        .unwrap();
+        let path = script(d.path(), body);
+        // 다른 시험이 막 fork 한 자식이 방금 쓴 스크립트를 아직 열고 있으면 Linux 는 실행을 거절한다 (ETXTBSY)
+        let mut tries = 0;
+        loop {
+            let tx = tx.clone();
+            let send = move |e| tx.send(e).unwrap();
+            match runs.start(&path, &args, "r1".into(), stdin.map(String::from), send) {
+                Err(e) if e.to_string().contains("os error 26") && tries < 50 => {
+                    tries += 1;
+                    tokio::time::sleep(Duration::from_millis(20)).await
+                }
+                started => break started.unwrap(),
+            }
+        }
+        drop(tx);
         let mut got = Vec::new();
         while let Some(e) = tokio::time::timeout(Duration::from_secs(10), rx.recv())
             .await
