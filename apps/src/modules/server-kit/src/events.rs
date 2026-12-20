@@ -114,15 +114,6 @@ impl EventBus {
         self.send_notice(Some(subject), level, key, vars, route);
     }
 
-    /// 다른 프로세스가 낸 이벤트를 이 버스에서 다시 낸다. 알림은 이 프로세스의 sink(설정 · 방해 금지 · 알림 종)를 거친다.
-    pub fn relay(&self, kind: &str, data: Value) {
-        if kind == "notice" {
-            self.emit_notice(data);
-        } else {
-            self.emit(kind, data);
-        }
-    }
-
     pub fn resolved(&self, subject: &str) {
         if let Some(s) = self.sink.get() {
             s.resolved(subject);

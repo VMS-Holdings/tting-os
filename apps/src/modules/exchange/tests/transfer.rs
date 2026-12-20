@@ -1,34 +1,38 @@
-//! 묶음 왕복 · 남의 레코드 · 겹침 처리. memory 서버는 같은 맥락의 RPC 를 빈 포트에 띄워 대신한다.
+//! 묶음 왕복 · 남의 레코드 · 겹침 처리. memory 쪽은 앱 서버처럼 같은 맥락의 RPC 로 단다.
 
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tting_os_mcp::ToolRegistry;
-use tting_os_server_kit::rpc_route;
+use tting_os_server_kit::Rpc;
 use tting_os_testkit::TestCtx;
 
 struct Home {
     t: TestCtx,
     reg: ToolRegistry,
     index: Arc<tting_os_index::IndexJob>,
+    _memory: Arc<Rpc>,
 }
 
 impl Home {
     async fn new() -> Self {
-        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = l.local_addr().unwrap().port();
-        let yml = format!("ports: {{app: 9, memory: {port}}}\n");
-        let t = TestCtx::sqlite(&yml).await;
+        let yml = "ports: {app: 9}\n";
+        let t = TestCtx::sqlite(yml).await;
         // 가져오면 설정을 파일에서 다시 읽는다
         std::fs::create_dir_all(&t.paths().home).unwrap();
         std::fs::write(t.paths().config_file(), yml).unwrap();
-        let router = rpc_route(Arc::new(tting_os_store::memory_rpc(t.ctx.clone())));
-        tokio::spawn(async move { axum::serve(l, router).await.unwrap() });
+        let memory = Arc::new(tting_os_store::memory_rpc(t.ctx.clone()));
+        t.ctx.set_rpc(&memory);
         let index = tting_os_index::open(&t.ctx, None).await.unwrap();
         index.rebuild().await.unwrap();
         let mut reg = ToolRegistry::new("t", &["app-sessions/data-mcp-tools"]);
         tting_os_exchange::tools(t.ctx.clone(), &mut reg).unwrap();
-        Self { t, reg, index }
+        Self {
+            t,
+            reg,
+            index,
+            _memory: memory,
+        }
     }
 
     async fn call(&self, tool: &str, args: Value) -> Value {

@@ -1,4 +1,4 @@
-//! tting-os 앱 서버: 데스크톱 `/agent/*` · MCP `/mcp` · `/mcp/work` · `/mcp/connect` · 계정 연결 · 플러그인.
+//! tting-os 앱 서버: 데스크톱 `/agent/*` · MCP `/mcp` · `/mcp/work` · `/mcp/connect` · 읽기 전용 `/mcp/memory` · 계정 연결 · 플러그인 · 수집 · 정리.
 
 mod find;
 mod live;
@@ -7,8 +7,9 @@ mod today;
 use std::sync::Arc;
 
 use axum::Router;
+use tting_os_base::ports::MEMORY_MCP_PATH;
 use tting_os_mcp::{ToolRegistry, mcp_router};
-use tting_os_runtime::{Ctx, Needs};
+use tting_os_runtime::Ctx;
 use tting_os_server_kit::{Rpc, events_route, health_route, internal_route, local_only, rpc_route};
 
 const APP_TOOL_SKILLS: [&str; 11] = [
@@ -25,6 +26,7 @@ const APP_TOOL_SKILLS: [&str; 11] = [
     USAGE_TOOL_SKILL,
 ];
 const WORK_TOOL_SKILLS: [&str; 1] = ["app-sessions/work-mcp-tools"];
+const MEMORY_TOOL_SKILLS: [&str; 1] = ["app-sessions/memory-mcp-tools"];
 const CONNECT_TOOL_SKILLS: [&str; 3] = [
     "app-sessions/connect-mcp-tools",
     DATA_TOOL_SKILL,
@@ -41,20 +43,20 @@ async fn main() -> anyhow::Result<()> {
         "tting-os-app-server",
         Some(&tting_os_config::Paths::from_env().logs_dir()),
     );
-    let ctx = Ctx::boot(Needs {
-        app: true,
-        memory: false,
-        keyring: true,
-    })
-    .await?;
+    let ctx = Ctx::boot().await?;
     tting_os_model::catalog::init(&ctx.paths.data_dir());
 
     tting_os_app::notices::install(&ctx);
     tting_os_accounts::boot(&ctx).await;
     tting_os_outputs::boot(&ctx).await;
     let rpc = Arc::new(build_rpc(&ctx));
+    ctx.set_rpc(&rpc);
     tting_os_plugins::bind_app_rpc(&ctx, &rpc);
     let (app_tools, work_tools) = build_tools(&ctx, &rpc)?;
+    let mut memory_tools = ToolRegistry::new("tting-os-memory", &MEMORY_TOOL_SKILLS)
+        .read_only()
+        .on_result(tting_os_accounts::names::hook(&ctx));
+    tting_os_store::memory_tools(ctx.clone(), &mut memory_tools)?;
     let mut connect_tools = ToolRegistry::new(tting_os_skillhub::MCP_NAME, &CONNECT_TOOL_SKILLS)
         .on_call(tting_os_skillhub::on_call(ctx.clone()));
     tting_os_connect::tools(ctx.clone(), rpc.clone(), &mut connect_tools)?;
@@ -69,6 +71,7 @@ async fn main() -> anyhow::Result<()> {
             tting_os_skillhub::MCP_PATH,
             mcp_router(Arc::new(connect_tools)),
         )
+        .nest(MEMORY_MCP_PATH, mcp_router(Arc::new(memory_tools)))
         .nest("/mcp", mcp_router(Arc::new(app_tools)))
         .merge(rpc_route(rpc))
         .merge(events_route(ctx.events.clone()))
@@ -111,7 +114,10 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
         .merge(tting_os_plugins::rpc(ctx.clone()))
         .merge(find::rpc(ctx.clone()))
         .merge(live::rpc(ctx.clone()))
-        .merge(today::rpc(ctx.clone()));
+        .merge(today::rpc(ctx.clone()))
+        .merge(tting_os_store::memory_rpc(ctx.clone()))
+        .merge(tting_os_collect::rpc(ctx.clone()))
+        .merge(tting_os_enrich::rpc(ctx.clone()));
     let catalog = ctx.i18n.clone();
     rpc.set_translator(Arc::new(move |lang, key, vars| {
         let vars: tting_os_i18n::Vars = vars.clone().into_iter().collect();
@@ -123,8 +129,7 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
 fn internal_rpc(ctx: &Arc<Ctx>) -> Rpc {
     let mut rpc = Rpc::new();
     rpc.merge(tting_os_accounts::internal_rpc(ctx.clone()))
-        .merge(tting_os_plugins::internal_rpc(ctx.clone()))
-        .merge(tting_os_runtime::relay_rpc(ctx.clone()));
+        .merge(tting_os_plugins::internal_rpc(ctx.clone()));
     rpc
 }
 
@@ -170,6 +175,9 @@ fn spawn_loops(ctx: &Arc<Ctx>) {
     tting_os_task_mcp::spawn_loops(ctx.clone());
     tting_os_skillhub::spawn_loops(ctx.clone());
     tting_os_plugins::spawn_loops(ctx.clone());
+    tting_os_collect::spawn_loops(ctx.clone());
+    tting_os_enrich::spawn_loops(ctx.clone());
+    tting_os_index::memory_spawn_loops(ctx.clone());
     let c = ctx.clone();
     tokio::spawn(async move {
         if let Err(e) = tting_os_settings::drop_provider_keys(&c).await {

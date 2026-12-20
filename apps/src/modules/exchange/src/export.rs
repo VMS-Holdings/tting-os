@@ -16,8 +16,6 @@ use tting_os_transfer::dated::{
 };
 use tting_os_transfer::{FORMAT, Kind, Page, RECORDS, VERSION};
 
-use crate::memory;
-
 /// 응답 한 쪽의 바이트 수. MCP 클라이언트가 자르지 않고 모델에 넘기는 크기 안쪽이다.
 const INLINE_BUDGET: usize = 40_000;
 const FILE_BUDGET: usize = 4_000_000;
@@ -51,7 +49,7 @@ async fn page(ctx: &Arc<Ctx>, kind: Kind, after: Option<String>, budget: usize) 
         }
         Kind::Memory | Kind::MemoryLink | Kind::MemoryActivity => {
             let args = json!({"record": kind, "after": after, "budget": budget});
-            let v = memory(ctx).call(None, "memory.export_page", args).await?;
+            let v = ctx.call_rpc("memory.export_page", args).await?;
             Ok(serde_json::from_value(v)?)
         }
         Kind::VaultDoc | Kind::GraphNode | Kind::GraphEdge | Kind::Note => {

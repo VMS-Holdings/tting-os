@@ -584,31 +584,31 @@ impl Default for PluginSettings {
 #[serde(default)]
 pub struct PortSettings {
     pub app: u16,
-    pub memory: u16,
 }
 
 impl Default for PortSettings {
     fn default() -> Self {
         Self {
             app: tting_os_base::ports::APP_PORT,
-            memory: tting_os_base::ports::MEMORY_PORT,
         }
     }
 }
 
-/// 서버 주소는 여기서만 만든다. 개발 · 워치독이 넘긴 `TTING_OS_APP_PORT` · `TTING_OS_MEMORY_PORT` 가 설정보다 앞선다.
+/// 서버 주소는 여기서만 만든다. 개발 · 워치독이 넘긴 `TTING_OS_APP_PORT` 가 설정보다 앞선다.
 impl PortSettings {
     pub fn app_port(&self) -> u16 {
         tting_os_base::ports::env_port("TTING_OS_APP_PORT", self.app)
     }
-    pub fn memory_port(&self) -> u16 {
-        tting_os_base::ports::env_port("TTING_OS_MEMORY_PORT", self.memory)
-    }
     pub fn app_url(&self) -> String {
         loopback_url(self.app_port())
     }
-    pub fn memory_url(&self) -> String {
-        loopback_url(self.memory_port())
+    /// 에이전트 CLI 에 주는 읽기 전용 Memory MCP 끝점.
+    pub fn memory_mcp_url(&self) -> String {
+        format!(
+            "{}{}",
+            self.app_url(),
+            tting_os_base::ports::MEMORY_MCP_PATH
+        )
     }
 }
 

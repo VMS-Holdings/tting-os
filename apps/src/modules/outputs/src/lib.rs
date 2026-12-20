@@ -620,7 +620,7 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
         let ob = outbox.clone();
         async move {
             ob.tick(&ctx).await?;
-            // memory 서버가 꺼져 있으면 다음 회차에 남긴다.
+            // 기억에 못 남기면 다음 회차에 남긴다.
             if let Err(e) = mail::record_pending(&ctx).await {
                 tracing::debug!(error = %e, "sent mail waits for the memory server");
             }

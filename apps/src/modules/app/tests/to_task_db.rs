@@ -2,23 +2,18 @@
 
 use std::sync::Arc;
 
-use axum::{Json, Router, routing::post};
 use serde_json::{Value, json};
 use tting_os_runtime::Ctx;
+use tting_os_server_kit::Rpc;
 use tting_os_testkit::TestCtx;
 
-fn config(memory_port: u16) -> String {
-    format!(
-        "ports: {{memory: {memory_port}}}
-people:
-  - {{handle: alex, name: Alex, me: true}}
-  - {{handle: mina, name: Mina}}
-"
-    )
-}
+const CONFIG: &str = "people:
+  - {handle: alex, name: Alex, me: true}
+  - {handle: mina, name: Mina}
+";
 
-async fn setup(memory_port: u16) -> (TestCtx, Arc<Ctx>) {
-    let t = TestCtx::sqlite(&config(memory_port)).await;
+async fn setup() -> (TestCtx, Arc<Ctx>) {
+    let t = TestCtx::sqlite(CONFIG).await;
     let c = t.ctx.clone();
     (t, c)
 }
@@ -44,7 +39,7 @@ fn titles(v: &Value) -> Vec<&str> {
 
 #[tokio::test]
 async fn memo_becomes_a_task_and_leaves_the_inbox() {
-    let (_t, c) = setup(1).await;
+    let (_t, c) = setup().await;
     let memo = app(
         &c,
         "app.capture",
@@ -86,7 +81,7 @@ async fn memo_becomes_a_task_and_leaves_the_inbox() {
 
 #[tokio::test]
 async fn note_lines_become_tasks_and_the_page_keeps_them_through_a_move() {
-    let (_t, c) = setup(1).await;
+    let (_t, c) = setup().await;
     let top = note(&c, "note.create", json!({"title": "보관"})).await;
     let page = note(
         &c,
@@ -161,7 +156,7 @@ async fn note_lines_become_tasks_and_the_page_keeps_them_through_a_move() {
 
 #[tokio::test]
 async fn nothing_is_made_when_one_draft_is_wrong() {
-    let (_t, c) = setup(1).await;
+    let (_t, c) = setup().await;
     let page = note(&c, "note.create", json!({"title": "회의"})).await;
     let rpc = tting_os_app::rpc(c.clone());
     for bad in [
@@ -188,28 +183,26 @@ async fn nothing_is_made_when_one_draft_is_wrong() {
     assert!(all["items"].as_array().unwrap().is_empty());
 }
 
-/// 받은 메일 하나를 주는 memory 서버.
-async fn memory() -> String {
-    let router = Router::new().route(
-        "/agent/call",
-        post(|Json(b): Json<Value>| async move {
-            assert_eq!(b["method"], "memory.mail");
-            Json(json!({"ok": true, "value": {
-                "id": b["args"]["id"], "kind": "mail", "title": "수요일까지 견적 부탁드립니다",
-                "body": "안녕하세요. 견적서를 수요일까지 보내 주세요.", "account": "work_imap",
-                "url": "https://mail.example.com/m/q1",
-                "meta": {"from": {"email": "mina@partner.com", "name": "Mina Park"}},
-            }}))
-        }),
-    );
-    tting_os_testkit::serve(router).await
+/// 받은 메일 하나를 주는 memory 쪽 `memory.mail`. 돌려준 것을 들고 있는 동안만 붙어 있다.
+fn memory(c: &Arc<Ctx>) -> Arc<Rpc> {
+    let mut r = Rpc::new();
+    r.handle(c, "memory.mail", |_c, a: Value| async move {
+        Ok(json!({
+            "id": a["id"], "kind": "mail", "title": "수요일까지 견적 부탁드립니다",
+            "body": "안녕하세요. 견적서를 수요일까지 보내 주세요.", "account": "work_imap",
+            "url": "https://mail.example.com/m/q1",
+            "meta": {"from": {"email": "mina@partner.com", "name": "Mina Park"}},
+        }))
+    });
+    let r = Arc::new(r);
+    c.set_rpc(&r);
+    r
 }
 
 #[tokio::test]
 async fn mail_becomes_a_task_that_points_back_to_it() {
-    let mem = memory().await;
-    let port: u16 = mem.rsplit(':').next().unwrap().parse().unwrap();
-    let (_t, c) = setup(port).await;
+    let (_t, c) = setup().await;
+    let _memory = memory(&c);
     let made = app(
         &c,
         "app.to_task",

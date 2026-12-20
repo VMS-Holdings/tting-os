@@ -1,4 +1,4 @@
-//! ServerWatchdog — 앱 · memory 서버를 자식으로 띄우고 감시한다.
+//! ServerWatchdog — 앱 서버를 자식으로 띄우고 감시한다.
 //! 10초 주기 · 3초 제한 · 2회 연속 실패 → 재기동 · 15초 쿨다운. 이미 떠 있는 서버는 건드리지 않는다.
 
 use std::io::Write;
@@ -16,6 +16,8 @@ const INTERVAL: Duration = Duration::from_secs(10);
 const TIMEOUT: Duration = Duration::from_secs(3);
 const COOLDOWN: Duration = Duration::from_secs(15);
 const FAIL_LIMIT: u32 = 2;
+/// 0.1.80 까지 따로 돌던 memory 서버의 기본 포트. 남아 있으면 같은 memory.sqlite 를 쓰므로 끈다.
+const LEGACY_MEMORY_PORT: u16 = 7991;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum State {
@@ -92,10 +94,7 @@ impl Watchdog {
         Self {
             screen: screen.into(),
             replace_strays: Arc::new(Mutex::new(true)),
-            servers: Arc::new(Mutex::new(vec![
-                Server::new("tting-os-app-server"),
-                Server::new("tting-os-memory-server"),
-            ])),
+            servers: Arc::new(Mutex::new(vec![Server::new("tting-os-app-server")])),
             state: Arc::new(Mutex::new(State::Healthy)),
             poke: Arc::new(Notify::new()),
             stopping: Arc::new(AtomicBool::new(false)),
@@ -154,11 +153,12 @@ impl Watchdog {
             return;
         }
         let ports = crate::rpc::ports();
-        let (app_base, mem_base) = (ports.app_url(), ports.memory_url());
+        let app_base = ports.app_url();
         let n = self.servers.lock().expect("servers").len();
         let replace = std::mem::take(&mut *self.replace_strays.lock().expect("strays"));
         if replace {
-            for base in [&app_base, &mem_base] {
+            let legacy = format!("http://{}:{LEGACY_MEMORY_PORT}", tting_os_base::ports::HOST);
+            for base in [&app_base, &legacy] {
                 if let Some(pid) = self.health_pid(base).await.filter(|p| *p != 0) {
                     let ours = self
                         .servers
@@ -174,7 +174,7 @@ impl Watchdog {
             }
         }
         for i in 0..n {
-            let base = if i == 0 { &app_base } else { &mem_base };
+            let base = &app_base;
             let ok = self.healthy(base).await;
             let need = {
                 let mut s = self.servers.lock().expect("servers");
@@ -229,14 +229,10 @@ impl Watchdog {
                 // 서버 안의 다른 모듈(doctor · chat · runs)은 이 환경 변수로 서로를 찾는다
                 let ports = crate::rpc::ports();
                 cmd.env("TTING_OS_APP_PORT", ports.app_port().to_string())
-                    .env("TTING_OS_MEMORY_PORT", ports.memory_port().to_string());
-                let app_server = i == 0;
-                if app_server {
-                    cmd.env(SCREEN_ENV, SCREEN_STDIN).stdin(Stdio::piped());
-                } else {
-                    cmd.stdin(Stdio::null());
-                }
-                cmd.stdout(Stdio::null()).stderr(Stdio::null());
+                    .env(SCREEN_ENV, SCREEN_STDIN)
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null());
                 tting_os_platform::prepare_command(&mut cmd);
                 let mut servers = self.servers.lock().expect("servers");
                 if self.stopping.load(Ordering::SeqCst) {
@@ -324,7 +320,7 @@ mod tests {
 
     #[test]
     fn first_start_is_not_reported_as_a_recovery() {
-        let mut servers = vec![Server::new("app"), Server::new("memory")];
+        let mut servers = vec![Server::new("app"), Server::new("other")];
         assert_eq!(overall(&servers), State::Healthy);
 
         servers[0].begin_start();

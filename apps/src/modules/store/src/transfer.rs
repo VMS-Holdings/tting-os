@@ -1,4 +1,4 @@
-//! 모은 기억 내보내기와 가져오기. memory.sqlite 는 memory 서버만 쓰므로 앱 서버가 RPC 로 부른다.
+//! 모은 기억 내보내기와 가져오기. exchange 는 store 에 기대지 않으므로 RPC 이름으로 부른다.
 
 use std::path::PathBuf;
 

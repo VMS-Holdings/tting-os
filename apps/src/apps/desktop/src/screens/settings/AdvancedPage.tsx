@@ -45,7 +45,6 @@ export function AdvancedPage() {
       ) : null}
       <SettingsSection title={t('settings.advanced.ports')}>
         <PortRow label={t('settings.advanced.app_port')} value={data.ports.app} onSave={(v) => void save('ports.app', v)} />
-        <PortRow label={t('settings.advanced.memory_port')} value={data.ports.memory} onSave={(v) => void save('ports.memory', v)} />
       </SettingsSection>
       <SettingsSection title={t('settings.advanced.raw')}>
         <div className="flex flex-col gap-2 px-4 py-3">

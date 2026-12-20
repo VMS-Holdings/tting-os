@@ -1,4 +1,4 @@
-//! 가져오기: 형식 검사 → app.sqlite → memory 서버 → vault · 그래프 → 지식 → 노트.
+//! 가져오기: 형식 검사 → app.sqlite → memory.sqlite → vault · 그래프 → 지식 → 노트.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -9,7 +9,7 @@ use tting_os_base::{AppError, AppResult};
 use tting_os_runtime::Ctx;
 use tting_os_transfer::{Batch, Kind, Mode, Tally, import_rows, trying};
 
-use crate::{bundle, memory};
+use crate::bundle;
 
 pub(crate) enum Input {
     /// 묶음 · JSONL · 풀어 둔 폴더.
@@ -77,7 +77,7 @@ pub(crate) async fn run(ctx: &Arc<Ctx>, req: Req) -> AppResult<Tally> {
             "dir": dir, "mode": mode, "dry_run": dry_run,
             "backup": keep.then(|| backup.join("memory.sqlite")),
         });
-        let v = memory(ctx).call(None, "memory.import", args).await?;
+        let v = ctx.call_rpc("memory.import", args).await?;
         tally.merge(serde_json::from_value(v)?);
     }
 

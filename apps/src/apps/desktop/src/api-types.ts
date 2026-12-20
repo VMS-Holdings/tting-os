@@ -326,7 +326,7 @@ export interface Connection {
 }
 export interface ConnectionsResult {
   items: Connection[]
-  /** memory 서버가 답했는가 (아니면 할 일 연결만) */
+  /** 기억을 읽었는가 (아니면 할 일 연결만) */
   memory: boolean
 }
 
@@ -651,7 +651,6 @@ export interface StartManyResult {
 
 export interface LoopSetting {
   name: 'collect' | 'enrich' | 'knowledge' | 'knowledge_layers' | 'watch' | string
-  server: 'app' | 'memory'
   every_minutes: number
   default_minutes: number
   min_minutes: number
@@ -1529,7 +1528,7 @@ export interface SettingsView {
   theme: ThemePref
   tting: { api_url: string; mcp_url: string; cloud_runs: boolean }
   autostart: boolean
-  ports: { app: number; memory: number }
+  ports: { app: number }
   plugins?: { repo: string; channel: 'stable' | 'beta'; auto_update: boolean }
   notifications: NotificationSettings
   /** 전역 단축키 (`Alt+Space`). 빈 글이면 끔 */

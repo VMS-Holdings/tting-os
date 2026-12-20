@@ -3,7 +3,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -21,7 +20,7 @@ use tting_os_mail::compose::{self, Attachment, Outgoing};
 use tting_os_mail::smtp::{LiveSmtp, SendError, Smtp};
 use tting_os_mcp::{Http, ToolOutput, ToolRegistry, arg, array_of, req, str_arg, string};
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::{AgentClient, NoArgs, NoticeLevel, Rpc, require_screen};
+use tting_os_server_kit::{NoArgs, NoticeLevel, Rpc, require_screen};
 
 use crate::deliver::{Job, Route, deliver, route};
 use crate::{COLS, NewOutput, OutputRow, enqueue_in, get, get_in, set_state};
@@ -37,7 +36,6 @@ const FILE_NAME_MAX: usize = 200;
 const LIST_MAX: i64 = 200;
 /// 보낸 기록이 memory 에 들어갈 때까지 다시 해 보는 기간.
 const RECORD_FOR: chrono::TimeDelta = chrono::TimeDelta::days(7);
-const MEMORY_TIMEOUT: Duration = Duration::from_secs(10);
 const DEFAULT_MIME: &str = "application/octet-stream";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -255,12 +253,10 @@ fn check_text(subject: &str, body: &str) -> AppResult<()> {
 }
 
 async fn memory(ctx: &Ctx, method: &str, args: Value) -> AppResult<Value> {
-    AgentClient::new(&ctx.config().ports.memory_url(), MEMORY_TIMEOUT)
-        .call(None, method, args)
-        .await
+    ctx.call_rpc(method, args).await
 }
 
-/// 받은 메일 하나 (memory 서버의 `mail` 항목).
+/// 받은 메일 하나 (모은 기억의 `mail` 항목).
 pub(crate) async fn received(ctx: &Ctx, id: &str) -> AppResult<Value> {
     memory(ctx, "memory.mail", json!({"id": id})).await
 }
@@ -731,7 +727,7 @@ async fn remember(ctx: &Ctx, db: &Store, row: &OutputRow) -> AppResult<()> {
     set_state(db, &row.id, "sent", None, Some(done)).await
 }
 
-/// 아직 memory 에 못 남긴 보낸 메일을 다시 남긴다. memory 서버가 꺼져 있으면 다음에.
+/// 아직 memory 에 못 남긴 보낸 메일을 다시 남긴다. 못 남기면 다음에.
 pub(crate) async fn record_pending(ctx: &Ctx) -> AppResult<()> {
     let db = ctx.app_sqlite()?;
     let since = Ms(Utc::now() - RECORD_FOR);

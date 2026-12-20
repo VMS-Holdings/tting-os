@@ -29,7 +29,6 @@
   "advanced.description": "ポート、データベース、設定ファイルの原文。",
   "advanced.ports": "ポート",
   "advanced.app_port": "アプリサーバーのポート",
-  "advanced.memory_port": "メモリサーバーのポート",
   "advanced.restart_required": "この変更を反映するには tting-os を再起動してください。",
   "advanced.paths": "パスを表示（詳細）",
   "advanced.raw": "設定ファイル",

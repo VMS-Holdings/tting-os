@@ -3,7 +3,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::{Json, Router, routing::post};
 use chrono::Utc;
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
@@ -17,11 +16,9 @@ use tting_os_secrets::{SecretKey, SecretString};
 use tting_os_server_kit::{Rpc, as_screen};
 use tting_os_testkit::TestCtx;
 
-fn config(smtp: &str, memory: &str) -> String {
-    let port = memory.rsplit(':').next().unwrap();
+fn config(smtp: &str) -> String {
     format!(
-        "ports: {{memory: {port}}}
-people:
+        "people:
   - {{handle: me, name: 진, me: true}}
 connections:
   work: {{name: 회사, provider: imap, setup: app_password, username: jin@acme.com}}
@@ -34,44 +31,41 @@ accounts:
     )
 }
 
-/// 답장할 메일 하나를 주고, 남긴 기록을 돌려보는 memory 서버.
-async fn memory() -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
-    let log: Arc<std::sync::Mutex<Vec<Value>>> = Arc::default();
+type Log = Arc<std::sync::Mutex<Vec<Value>>>;
+
+/// 답장할 메일 하나를 주고 보낸 기록을 남겨 두는 memory 쪽 RPC.
+fn memory(c: &Arc<Ctx>) -> (Arc<Rpc>, Log) {
+    let log: Log = Arc::default();
+    let mut r = Rpc::new();
+    r.handle(c, "memory.mail", |_c, _a: Value| async move {
+        Ok(json!({
+            "id": "m1", "kind": "mail", "title": "견적 요청", "account": "work_imap", "source_id": "q1@partner.com",
+            "meta": {"from": {"email": "kim@partner.com", "name": "김철수"}, "message_id": "q1@partner.com", "references": ["q0@partner.com"]}
+        }))
+    });
     let seen = log.clone();
-    let app = Router::new().route(
-        "/agent/call",
-        post(move |Json(b): Json<Value>| {
-            let seen = seen.clone();
-            async move {
-                let v = match b["method"].as_str().unwrap() {
-                    "memory.mail" => json!({
-                        "id": "m1", "kind": "mail", "title": "견적 요청", "account": "work_imap", "source_id": "q1@partner.com",
-                        "meta": {"from": {"email": "kim@partner.com", "name": "김철수"}, "message_id": "q1@partner.com", "references": ["q0@partner.com"]}
-                    }),
-                    _ => {
-                        seen.lock().unwrap().push(b["args"].clone());
-                        json!({"ok": true})
-                    }
-                };
-                Json(json!({"ok": true, "value": v}))
-            }
-        }),
-    );
-    (tting_os_testkit::serve(app).await, log)
+    r.handle(c, "memory.record_sent", move |_c, a: Value| {
+        seen.lock().unwrap().push(a);
+        async move { Ok(json!({"ok": true})) }
+    });
+    let r = Arc::new(r);
+    c.set_rpc(&r);
+    (r, log)
 }
 
 struct Rig {
     t: TestCtx,
     rpc: Rpc,
     smtp: FakeSmtp,
-    recorded: Arc<std::sync::Mutex<Vec<Value>>>,
+    recorded: Log,
+    _memory: Arc<Rpc>,
 }
 
 impl Rig {
     async fn new(mode: SmtpMode) -> Self {
         let smtp = FakeSmtp::start(mode).await;
-        let (mem, recorded) = memory().await;
-        let t = TestCtx::sqlite(&config(&smtp.address(), &mem)).await;
+        let t = TestCtx::sqlite(&config(&smtp.address())).await;
+        let (memory, recorded) = memory(&t.ctx);
         let key = SecretKey::parse("connections/work/password").unwrap();
         t.ctx
             .secrets
@@ -84,6 +78,7 @@ impl Rig {
             rpc,
             smtp,
             recorded,
+            _memory: memory,
         }
     }
 

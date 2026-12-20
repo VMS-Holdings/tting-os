@@ -29,7 +29,6 @@
   "advanced.description": "端口、数据库和原始设置文件。",
   "advanced.ports": "端口",
   "advanced.app_port": "应用服务器端口",
-  "advanced.memory_port": "记忆服务器端口",
   "advanced.restart_required": "重启 tting-os 以应用此更改。",
   "advanced.paths": "显示路径（高级）",
   "advanced.raw": "设置文件",

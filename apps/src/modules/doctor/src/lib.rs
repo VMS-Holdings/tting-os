@@ -194,10 +194,7 @@ static HEALTH: LazyLock<reqwest::Client> =
 
 async fn health_checks(ctx: &Ctx, out: &mut Vec<Check>) {
     let ports = ctx.config().ports;
-    for (name, base) in [
-        ("app server", ports.app_url()),
-        ("memory server", ports.memory_url()),
-    ] {
+    for (name, base) in [("app server", ports.app_url())] {
         let r = HEALTH.get(format!("{base}/api/v1/health")).send().await;
         match r {
             Ok(r) if r.status().is_success() => {

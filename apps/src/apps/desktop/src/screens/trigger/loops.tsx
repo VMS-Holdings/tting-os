@@ -1,5 +1,5 @@
 // 시스템 주기 작업: 수집 · 정리 · 지식 · 지켜보기가 도는 간격과 켜기 · 끄기.
-import { Badge, Button, ErrorLine, Input, SkeletonList, Switch, toast } from '@tting-os/ui'
+import { Button, ErrorLine, Input, SkeletonList, Switch, toast } from '@tting-os/ui'
 import * as React from 'react'
 import type { LoopSetting } from '../../api-types'
 import { useT } from '../../i18n'
@@ -55,12 +55,7 @@ function LoopRow({ l, onSaved }: { l: LoopSetting; onSaved: (items: LoopSetting[
   return (
     <SettingsRow
       data-loop={l.name}
-      label={
-        <span className="flex flex-wrap items-center gap-2">
-          {name}
-          <Badge tone="outline">{t(`batch.server_${l.server}`)}</Badge>
-        </span>
-      }
+      label={name}
       hint={known ? t(`batch.loop_desc_${known}`) : undefined}
       below={
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

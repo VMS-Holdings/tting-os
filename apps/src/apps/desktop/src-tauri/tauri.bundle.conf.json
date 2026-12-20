@@ -9,7 +9,6 @@
     "createUpdaterArtifacts": true,
     "externalBin": [
       "binaries/tting-os-app-server",
-      "binaries/tting-os-memory-server",
       "binaries/tting-os"
     ],
     "resources": {

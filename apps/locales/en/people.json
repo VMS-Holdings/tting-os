@@ -35,7 +35,7 @@
   "connections": "Timeline",
   "connections_desc": "2 weeks back · 2 weeks ahead",
   "connections_empty": "Nothing on the timeline in these four weeks",
-  "connections_memory_off": "Memory server is off — the timeline shows tasks only",
+  "connections_memory_off": "Memory couldn’t be read — the timeline shows tasks only",
   "day_today": "Today",
   "day_tomorrow": "Tomorrow",
   "day_after": "In 2 days",

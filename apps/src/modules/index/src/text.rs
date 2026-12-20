@@ -70,7 +70,7 @@ struct Fields {
 pub struct TextIndex {
     index: Index,
     reader: IndexReader,
-    /// `None` 이면 읽기만 하는 프로세스(memory-server)가 연 것.
+    /// `None` 이면 읽기만 하는 쪽(memory 모듈)이 연 것.
     writer: Option<Mutex<IndexWriter>>,
     f: Fields,
 }

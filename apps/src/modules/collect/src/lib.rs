@@ -136,14 +136,12 @@ pub async fn collect_all(env: &CollectEnv, source: Option<&str>) -> AppResult<Ve
     Ok(out)
 }
 
-fn live_env(ctx: &Ctx) -> AppResult<CollectEnv> {
+fn live_env(ctx: &Arc<Ctx>) -> AppResult<CollectEnv> {
     Ok(CollectEnv {
         store: ctx.memory_sqlite()?.clone(),
         config: ctx.config(),
         http: Arc::new(env::LiveHttp::default()),
-        tokens: Arc::new(tting_os_accounts::client::AppServerTokens::new(
-            &ctx.config().ports.app_url(),
-        )),
+        tokens: Arc::new(tting_os_accounts::CtxTokens(ctx.clone())),
         mailbox: Arc::new(tting_os_mail::LiveMailbox),
         feeds: FEEDS.clone(),
     })
@@ -157,9 +155,9 @@ static FEEDS: LazyLock<Arc<LiveFeeds>> = LazyLock::new(Arc::default);
 /// 한 번에 한 회차만.
 static RUNNING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-async fn run_once(ctx: &Ctx, source: Option<&str>) -> AppResult<Vec<Report>> {
+async fn run_once(ctx: &Arc<Ctx>, source: Option<&str>) -> AppResult<Vec<Report>> {
     let _g = RUNNING.lock().await;
-    // 계정 연결·삭제는 앱 서버가 config.yml 에만 쓴다. 회차마다 다시 읽어 바로 반영한다.
+    // CLI 도 config.yml 을 고친다. 회차마다 다시 읽어 바로 반영한다.
     if let Err(e) = ctx.reload_config() {
         tracing::warn!(error = %e, "config.yml reload failed, collecting with the previous settings");
     }
@@ -216,8 +214,7 @@ struct SentArgs {
     at: DateTime<Utc>,
 }
 
-async fn record_sent(ctx: &Ctx, a: SentArgs) -> AppResult<()> {
-    ctx.reload_config()?;
+async fn record_sent(ctx: &Arc<Ctx>, a: SentArgs) -> AppResult<()> {
     let env = live_env(ctx)?;
     let acc = store_account(&env.config, &a.account)?;
     let mail = Mail {

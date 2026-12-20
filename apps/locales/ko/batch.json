@@ -64,8 +64,6 @@
   "every_minutes": "간격 (분)",
   "minutes_range": "{min}~{max}분 · 기본 {def}분",
   "weekdays_only": "평일만",
-  "server_app": "앱 서버",
-  "server_memory": "메모리 서버",
   "model_role_judge": "판정 모델",
   "model_role_batch": "배치 모델",
   "change_model": "모델 바꾸기",

@@ -565,12 +565,12 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
     if job.tools == "read" {
         let mcp = dir.path().join("mcp.json");
         let ports = ctx.config().ports;
-        let (app, mem) = (ports.app_url(), ports.memory_url());
+        let (app, mem) = (ports.app_url(), ports.memory_mcp_url());
         std::fs::write(
             &mcp,
             json!({"mcpServers": {
                 "tting-os": {"type": "http", "url": format!("{app}/mcp/connect")},
-                "tting-os-memory": {"type": "http", "url": format!("{mem}/mcp")},
+                "tting-os-memory": {"type": "http", "url": mem},
             }})
             .to_string(),
         )

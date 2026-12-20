@@ -21,7 +21,7 @@ use tting_os_collect::{Account, env::LiveHttp};
 use tting_os_config::{AccountConfig, Config, EditOp};
 use tting_os_model::LiveModel;
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::{AgentClient, NoArgs, Rpc};
+use tting_os_server_kit::{NoArgs, Rpc};
 
 pub use intake::Shown;
 use sync::{Place, Round};
@@ -368,11 +368,13 @@ async fn read_and_apply(ctx: &Arc<Ctx>, name: &str) -> AppResult<(Round, Arc<Pla
     let acc = name.to_string();
     let known = db.read(move |c| sync::known(c, &acc)).await?;
     let found: Vec<Work> = if work::is_inbox(&account.source) {
-        let memory = AgentClient::new(&cfg.ports.memory_url(), MEMORY_TIMEOUT);
         let args = json!({"account": name, "known": known});
-        match memory.call_if_up("memory.calls", args).await? {
+        match ctx
+            .call_rpc_within("memory.calls", args, MEMORY_TIMEOUT)
+            .await?
+        {
             Some(v) => serde_json::from_value(v["items"].clone())?,
-            // memory 서버가 아직 안 떴다. 다음 회차에 읽는다.
+            // 기억을 아직 못 읽는다. 다음 회차에 읽는다.
             None => return Ok((Round::default(), place)),
         }
     } else {

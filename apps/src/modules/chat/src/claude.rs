@@ -132,14 +132,14 @@ pub(crate) fn chat_args(s: &SpawnSpec) -> Vec<String> {
 }
 
 /// `--mcp-config` 파일 내용. 헤더(`x-tting-os-session` 등)는 이 임시 파일에만 둔다.
-pub(crate) fn mcp_config(app_url: &str, memory_url: &str, headers: &[(String, String)]) -> Value {
+pub(crate) fn mcp_config(app_url: &str, memory_mcp: &str, headers: &[(String, String)]) -> Value {
     let h: serde_json::Map<String, Value> = headers
         .iter()
         .map(|(k, v)| (k.clone(), Value::String(v.clone())))
         .collect();
     json!({"mcpServers": {
         APP_SERVER: {"type": "http", "url": format!("{app_url}/mcp"), "headers": h},
-        MEMORY_SERVER: {"type": "http", "url": format!("{memory_url}/mcp")},
+        MEMORY_SERVER: {"type": "http", "url": memory_mcp},
     }})
 }
 

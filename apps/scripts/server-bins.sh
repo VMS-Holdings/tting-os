@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tauri externalBin 준비 (tauri.bundle.conf.json 의 beforeBuildCommand 가 부른다).
-# 서버 2개 + CLI 를 release 로 빌드해 src/apps/desktop/src-tauri/binaries/<이름>-<target triple>[.exe] 로 둔다.
+# 앱 서버 + CLI 를 release 로 빌드해 src/apps/desktop/src-tauri/binaries/<이름>-<target triple>[.exe] 로 둔다.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="$root/src/apps/desktop/src-tauri/binaries"
@@ -11,9 +11,9 @@ case "$triple" in *windows*) ext=".exe" ;; esac
 
 echo "== server binaries ${TTING_OS_VERSION:-dev} ($triple)"
 cargo build --release --manifest-path "$root/Cargo.toml" --target "$triple" \
-  -p tting-os-app-server -p tting-os-memory-server -p tting-os-cli
+  -p tting-os-app-server -p tting-os-cli
 mkdir -p "$out"
-for bin in tting-os-app-server tting-os-memory-server tting-os; do
+for bin in tting-os-app-server tting-os; do
   src="$target/$triple/release/$bin$ext"
   cp "$src" "$out/$bin-$triple$ext"
   chmod 755 "$out/$bin-$triple$ext"

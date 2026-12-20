@@ -22,7 +22,6 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("tting.api_url", Kind::Url, false),
     Editable::new("tting.mcp_url", Kind::Url, false),
     Editable::new("ports.app", Kind::Port, true),
-    Editable::new("ports.memory", Kind::Port, true),
     Editable::new("plugins.channel", Kind::OneOf(&["stable", "beta"]), false),
     Editable::new("plugins.auto_update", Kind::Bool, false),
     Editable::new("notifications.approval.app", Kind::Bool, false),
