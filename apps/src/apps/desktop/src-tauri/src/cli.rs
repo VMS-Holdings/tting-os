@@ -378,7 +378,16 @@ mod tests {
         let CliEvent::Line { text, .. } = &got[0] else {
             panic!("{got:?}");
         };
-        assert!(!tting_os_platform::pid_alive(text.parse().unwrap()));
+        // 자식이 출력을 닫은 뒤 실제로 사라지기까지 잠깐 걸린다 (Linux)
+        let pid = text.parse().unwrap();
+        let until = Instant::now() + Duration::from_secs(3);
+        while tting_os_platform::pid_alive(pid) && Instant::now() < until {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(
+            !tting_os_platform::pid_alive(pid),
+            "the child outlived the stop"
+        );
     }
 
     #[tokio::test]
