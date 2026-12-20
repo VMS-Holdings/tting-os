@@ -13,6 +13,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  GGML_NATIVE: "OFF"
+
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -69,7 +72,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps -> target
-          key: ${{ matrix.os }}
+          key: ${{ matrix.os }}-ggml-portable
       # Lindera 사전(ko-dic · IPADIC · Jieba): 바이너리에 넣지 않고 scripts/lindera/fetch.sh 가 받아 둔다 (SHA-256 은 dicts.lock).
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
