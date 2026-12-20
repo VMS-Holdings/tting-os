@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 로컬 macOS arm64 에서 앱을 빌드해 app-v0.1.<N+1> 로 릴리스한다. 릴리스는 이 스크립트로만 낸다.
+# 맥 판을 올린 뒤 GitHub Actions(app-release.yml)를 불러 같은 태그의 Windows x64 · Linux x64 판을 그 릴리스와 latest.json 에 싣는다.
 #   bash apps/scripts/release.sh            # 다음 번호로 빌드 · 태그 · 릴리스
 #   bash apps/scripts/release.sh --dry-run  # 빌드만 하고 올리지 않는다
 # 조건: origin/main 과 같은 깨끗한 main, 업데이터 서명 키 .keys/updater.key (git 무시, TTING_OS_UPDATER_KEY 로 바꿀 수 있다).
@@ -98,3 +99,10 @@ git push -q origin "$tag"
 gh release create "$tag" "$out"/* --title "tting-os $ver" --latest \
   --notes "tting-os $ver — macOS (Apple Silicon). Not notarized yet: on first launch macOS blocks it; open System Settings → Privacy & Security and click \"Open Anyway\"."
 echo "released $tag"
+
+# Windows · Linux 판은 GitHub Actions 가 빌드해 이 릴리스에 올리고 latest.json 에 합친다. 실패해도 맥 릴리스는 그대로 둔다.
+if gh workflow run app-release.yml -R VMS-Holdings/tting-os --ref main -f tag="$tag"; then
+  echo "Windows · Linux build started: gh run list -R VMS-Holdings/tting-os -w app-release.yml"
+else
+  echo "warning: could not start the Windows · Linux build. Run it later: gh workflow run app-release.yml -R VMS-Holdings/tting-os -f tag=$tag" >&2
+fi

@@ -191,7 +191,11 @@ async fn lists_prompts_and_skills_that_instruct_a_model() {
 async fn a_prompt_is_tested_where_it_really_goes_and_judged_blind() {
     let r = Rig::new().await;
     let b = r.run("role:pm").await;
-    assert_eq!((&b["missing"], &b["current"]), (&json!(0), &json!(70)));
+    assert_eq!(
+        (&b["missing"], &b["current"]),
+        (&json!(0), &json!(70)),
+        "{b}"
+    );
     assert_eq!(b["best"]["candidate"], "now");
     let asked = r.asked();
     assert_eq!(asked.len(), 12);
@@ -252,7 +256,7 @@ async fn only_missing_answers_run_and_the_closest_average_wins() {
     assert_eq!((&b["total"], &b["missing"]), (&json!(72), &json!(60)));
     let b = r.run(id).await;
     assert_eq!(r.asked().len(), 60);
-    assert_eq!(b["best"]["candidate"], "near");
+    assert_eq!(b["best"]["candidate"], "near", "{b}");
     assert_eq!(score_of(&b, "high", "claude-opus-5-5"), 100);
 
     // 글을 고치면 그 후보의 점수만 빠지고, 되돌리면 돌아온다

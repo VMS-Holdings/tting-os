@@ -163,17 +163,17 @@ fn plan(paths: &Paths, a: &CreateArgs) -> AppResult<(Option<GitSource>, Work)> {
             let from = text(&a.path)
                 .map(PathBuf::from)
                 .filter(|p| p.is_absolute() && p.is_dir());
-            let from = from.and_then(|p| p.canonicalize().ok()).ok_or_else(|| {
-                AppError::invalid("folder not found").keyed(
-                    "server.error.project_folder_missing",
-                    "path",
-                    a.path.clone().unwrap_or_default(),
-                )
-            })?;
-            let home = paths
-                .home
-                .canonicalize()
-                .unwrap_or_else(|_| paths.home.clone());
+            let from = from
+                .and_then(|p| tting_os_platform::canonicalize(&p).ok())
+                .ok_or_else(|| {
+                    AppError::invalid("folder not found").keyed(
+                        "server.error.project_folder_missing",
+                        "path",
+                        a.path.clone().unwrap_or_default(),
+                    )
+                })?;
+            let home =
+                tting_os_platform::canonicalize(&paths.home).unwrap_or_else(|_| paths.home.clone());
             if from.starts_with(&home) || home.starts_with(&from) {
                 return Err(AppError::invalid("folder holds the setup folder").keyed(
                     "server.error.project_folder_inside",

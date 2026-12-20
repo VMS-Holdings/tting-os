@@ -585,15 +585,18 @@ mod tests {
         let (_d, c) = ctx();
         let r = rpc(c.clone());
         let set = |v: Value| json!({ "path": "skills.dirs", "value": v });
-        r.call(
-            "settings.set",
-            set(json!([" /srv/skills/ ", "/srv/skills", "/srv/more"])),
-        )
-        .await
-        .unwrap();
+        let dir = |name: &str| {
+            let p = std::env::temp_dir().join("srv").join(name);
+            p.to_string_lossy().into_owned()
+        };
+        let (skills, more) = (dir("skills"), dir("more"));
+        let padded = format!(" {skills}{} ", std::path::MAIN_SEPARATOR);
+        r.call("settings.set", set(json!([padded, skills, more])))
+            .await
+            .unwrap();
         let v = r.call("settings.get", json!({})).await.unwrap();
-        assert_eq!(v["skills"]["dirs"], json!(["/srv/skills", "/srv/more"]));
-        for bad in [json!(["skills"]), json!("/srv/skills"), json!([1])] {
+        assert_eq!(v["skills"]["dirs"], json!([skills, more]));
+        for bad in [json!(["skills"]), json!(skills), json!([1])] {
             assert!(r.call("settings.set", set(bad)).await.is_err());
         }
     }

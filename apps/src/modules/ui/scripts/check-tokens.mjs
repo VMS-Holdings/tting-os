@@ -48,7 +48,8 @@ const walk = (d) => {
     const p = join(d, name)
     const s = statSync(p)
     if (s.isDirectory()) walk(p)
-    else if (exts.test(name) && !ALLOW_FILES.has(name) && !/\.test\./.test(name)) files.push(p)
+    // 규칙은 `/` 로 경로를 맞춘다 (Windows 는 `\`)
+    else if (exts.test(name) && !ALLOW_FILES.has(name) && !/\.test\./.test(name)) files.push(p.replaceAll('\\', '/'))
   }
 }
 for (const d of dirs) {

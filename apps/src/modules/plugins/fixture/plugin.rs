@@ -66,6 +66,8 @@ fn probe(a: &Value) -> Value {
 }
 
 fn main() {
+    // 시험 프로세스 대신 Windows AppContainer 를 띄워 준다 (sandbox::use_launcher)
+    tting_os_platform::sandbox::run_launcher_if_requested();
     let stdin = std::io::stdin();
     let mut lines = stdin.lock().lines().map_while(Result::ok);
     let mut out = std::io::stdout().lock();

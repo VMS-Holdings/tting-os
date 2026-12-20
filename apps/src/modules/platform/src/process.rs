@@ -145,11 +145,12 @@ pub async fn shutdown_signal() {
     tokio::select! { _ = ctrl_c => {}, _ = term => {} }
 }
 
+/// 프로세스가 돌고 있는가. 끝났지만 부모가 아직 거두지 않은 좀비는 돌지 않는 것으로 본다.
 pub fn pid_alive(pid: u32) -> bool {
     #[cfg(unix)]
     {
         // SAFETY: 신호 0 은 존재 여부만 본다.
-        unsafe { libc::kill(pid as i32, 0) == 0 }
+        unsafe { libc::kill(pid as i32, 0) == 0 && !is_zombie(pid) }
     }
     #[cfg(windows)]
     {
@@ -159,5 +160,48 @@ pub fn pid_alive(pid: u32) -> bool {
         cmd.output()
             .map(|o| String::from_utf8_lossy(&o.stdout).contains(&format!("\"{pid}\"")))
             .unwrap_or(false)
+    }
+}
+
+/// `/proc/<pid>/stat` 의 상태 글자. 이름(`comm`)에 괄호 · 빈칸이 들 수 있어 마지막 `)` 뒤를 읽는다.
+#[cfg(target_os = "linux")]
+fn is_zombie(pid: u32) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/stat"))
+        .ok()
+        .and_then(|s| Some(s.rsplit_once(')')?.1.trim_start().starts_with('Z')))
+        .unwrap_or(false)
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
+fn is_zombie(_pid: u32) -> bool {
+    false
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_zombie_is_not_alive() {
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let pid = child.id();
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while !is_zombie(pid) && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!pid_alive(pid));
+        child.wait().unwrap();
+        assert!(!pid_alive(pid));
+    }
+
+    #[test]
+    fn a_running_process_is_alive() {
+        let mut child = std::process::Command::new("sleep")
+            .arg("5")
+            .spawn()
+            .unwrap();
+        assert!(pid_alive(child.id()));
+        child.kill().unwrap();
+        child.wait().unwrap();
     }
 }

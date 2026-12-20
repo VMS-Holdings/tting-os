@@ -154,10 +154,10 @@ mod imp {
 
     pub(super) fn read() -> HoldKeys {
         let Some(x) = x() else { return HoldKeys::Up };
-        let mut map = [0 as c_char; 32];
+        let mut map = [0u8; 32];
         // SAFETY: 32바이트 칸을 넘겨 열린 연결의 키 지도를 받는다.
-        unsafe { (x.query)(x.display, map.as_mut_ptr()) };
-        let on = |code: u8| (map[usize::from(code / 8)] as u8) & (1 << (code % 8)) != 0;
+        unsafe { (x.query)(x.display, map.as_mut_ptr().cast()) };
+        let on = |code: u8| map[usize::from(code / 8)] & (1 << (code % 8)) != 0;
         let hold = x.control.iter().any(|&c| on(c));
         let others = (8..=255u8).filter(|c| !x.ignored.contains(c)).any(on);
         HoldKeys::of(hold, others)

@@ -43,7 +43,7 @@ async fn projects_and_folders_go_back_under_the_default_workspace() {
     std::fs::write(main.join("README.md"), "x").unwrap();
     git(&main, &["add", "."]);
     git(&main, &["commit", "-q", "-m", "init"]);
-    let wt = root.join("web/git/runs/a1b2c3d4");
+    let wt = root.join("web").join("git").join("runs").join("a1b2c3d4");
     git(
         &main,
         &[

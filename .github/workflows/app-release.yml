@@ -1,27 +1,20 @@
 name: app-release
 
-# 릴리스는 지금 로컬 macOS arm64 에서 `bash apps/scripts/release.sh` 로 낸다 (2026-12-14 결정).
-# 이 워크플로는 손으로만 돌리는 예비 경로다. 머지마다 자동 릴리스 · PR 묶기 시험은 꺼 두었다.
+# release.sh 가 이 맥에서 macOS arm64 판을 릴리스한 뒤 `gh workflow run app-release.yml -f tag=app-v0.1.N` 으로 부른다.
+# 같은 태그의 Windows x64 · Linux x64 판을 그 릴리스에 올리고 latest.json 에 합친다 (맥 항목은 그대로).
 on:
-  # push:
-  #   branches: [main]
-  # pull_request:
-  #   paths:
-  #     - ".github/workflows/app-release.yml"
-  #     - "apps/src/apps/desktop/src-tauri/tauri*.json"
-  #     - "apps/scripts/server-bins.sh"
   workflow_dispatch:
     inputs:
       tag:
-        description: "다시 묶을 태그 (app-v0.1.N). 비우면 다음 번호"
-        required: false
+        description: "Windows · Linux 판을 실을 릴리스 태그 (app-v0.1.N). 맥 판이 먼저 올라가 있어야 한다"
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  # PR 묶기 시험이 main 릴리스 순서를 막지 않게 따로 줄 세운다
-  group: app-release-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  # 같은 릴리스의 latest.json 을 두 번 동시에 고치지 않게 태그마다 줄 세운다
+  group: app-release-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -30,18 +23,17 @@ jobs:
     outputs:
       ver: ${{ steps.v.outputs.ver }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          fetch-tags: true
       - id: v
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          if [ -n "${TAG:-}" ]; then ver="${TAG#app-v}"; else ver="$(bash apps/scripts/version.sh)"; fi
-          echo "ver=$ver" >> "$GITHUB_OUTPUT"
-          echo "version $ver"
+          [[ "$TAG" =~ ^app-v0\.1\.[0-9]+$ ]] || { echo "tag must look like app-v0.1.N: $TAG" >&2; exit 1; }
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx latest.json \
+            || { echo "release $TAG has no latest.json (release.sh uploads the macOS build first)" >&2; exit 1; }
+          echo "ver=${TAG#app-v}" >> "$GITHUB_OUTPUT"
+          echo "version ${TAG#app-v}"
 
   build:
     needs: version
@@ -49,16 +41,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # 지금은 macOS arm64 만 낸다 (2026-12-14). 다른 OS 는 다시 열 때 주석을 푼다.
-          # - { name: windows-x64, os: windows-2025, target: x86_64-pc-windows-msvc }
-          - { name: macos-arm64, os: macos-15, target: aarch64-apple-darwin }
-          # - { name: macos-x64, os: macos-15-intel, target: x86_64-apple-darwin }
-          # - { name: linux-x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
-          # - { name: linux-arm64, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          # macOS arm64 는 release.sh 가 낸다. macos-x64 · linux-arm64 는 아직 내지 않는다.
+          - { name: windows-x64, os: windows-2025, target: x86_64-pc-windows-msvc }
+          - { name: linux-x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     # 서명 키는 보호된 release 환경(main 만)에서만 읽는다 (08 §3 · §4)
-    environment: ${{ github.event_name == 'pull_request' && 'preview' || 'release' }}
+    environment: release
     defaults:
       run:
         working-directory: apps
@@ -72,7 +61,12 @@ jobs:
       NO_STRIP: "true"
       APPIMAGE_EXTRACT_AND_RUN: "1"
     steps:
+      # 맥 판과 같은 코드로 빌드한다
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+      - name: 서명 키 확인
+        run: '[ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "TAURI_SIGNING_PRIVATE_KEY is not set in the release environment" >&2; exit 1; }'
       - name: 시스템 패키지 (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -89,6 +83,10 @@ jobs:
         with:
           workspaces: apps -> target
           key: release-${{ matrix.name }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/.cache/lindera-dicts
+          key: lindera-dicts-${{ hashFiles('apps/scripts/lindera/dicts.lock') }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: apps/package.json
@@ -108,53 +106,33 @@ jobs:
         working-directory: apps/src/apps/desktop
         env:
           TAURI_ENV_TARGET_TRIPLE: ${{ matrix.target }}
-          # 코드 서명은 ad-hoc 하나 (설계서 08 §3)
-          APPLE_SIGNING_IDENTITY: "-"
         run: |
-          extra='{}'
-          [ "${{ github.event_name }}" = pull_request ] && extra='{"bundle":{"createUpdaterArtifacts":false}}'
           pnpm tauri build --verbose --target "${{ matrix.target }}" \
             --config src-tauri/tauri.bundle.conf.json \
-            --config "{\"version\":\"$TTING_OS_VERSION\"}" --config "$extra"
+            --config "{\"version\":\"$TTING_OS_VERSION\"}"
       - name: 산출물 모으기
         run: |
           set -euo pipefail
           out="$GITHUB_WORKSPACE/out"
           mkdir -p "$out"
           b="target/${{ matrix.target }}/release/bundle"
-          ver="$TTING_OS_VERSION"
-          find "$b" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.sig' \) -exec cp {} "$out/" \;
-          # macOS 업데이터 묶음은 아키텍처마다 이름이 같아 바꾼다
-          if [ -f "$b/macos/ttingOS.app.tar.gz" ]; then
-            arch=x64; [[ "${{ matrix.target }}" == aarch64* ]] && arch=aarch64
-            cp "$b/macos/ttingOS.app.tar.gz" "$out/ttingOS_${ver}_${arch}.app.tar.gz"
-            cp "$b/macos/ttingOS.app.tar.gz.sig" "$out/ttingOS_${ver}_${arch}.app.tar.gz.sig"
-          fi
-          rm -f "$out/ttingOS.app.tar.gz.sig"
-          ls "$out"
-          if [ "${{ github.event_name }}" = pull_request ]; then ls "$out"; exit 0; fi
-          ls "$out"/*.sig >/dev/null 2>&1 || { echo "업데이터 서명(.sig)이 없습니다" >&2; exit 1; }
+          find "$b" -maxdepth 2 -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.sig' \) -exec cp {} "$out/" \;
           cd "$out"
+          ls
+          ls -- *"$TTING_OS_VERSION"* >/dev/null 2>&1 || { echo "no bundle named with $TTING_OS_VERSION" >&2; exit 1; }
           for f in *; do
             case "$f" in *.sig) continue ;; esac
-            if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
+            sha256sum "$f" > "$f.sha256"
           done
-          # 이 플랫폼의 업데이터 항목 (publish 가 latest.json 으로 모은다)
-          # macOS 기본 bash 3.2 는 $( ) 안의 case 를 못 읽는다
-          upd=""; key=""
+          # 이 플랫폼의 업데이터 항목 (publish 가 릴리스의 latest.json 에 합친다)
           case "${{ matrix.name }}" in
-            macos-*) upd="$(ls *.app.tar.gz)" ;;
-            windows-*) upd="$(ls *-setup.exe)" ;;
-            linux-*) upd="$(ls *.AppImage)" ;;
+            windows-x64) upd="$(ls -- *-setup.exe)"; key=windows-x86_64 ;;
+            linux-x64) upd="$(ls -- *.AppImage)"; key=linux-x86_64 ;;
           esac
-          case "${{ matrix.name }}" in
-            macos-arm64) key=darwin-aarch64 ;;
-            macos-x64) key=darwin-x86_64 ;;
-            windows-x64) key=windows-x86_64 ;;
-            linux-x64) key=linux-x86_64 ;;
-            linux-arm64) key=linux-aarch64 ;;
-          esac
-          printf '{"key":"%s","file":"%s","signature":"%s"}\n' "$key" "$upd" "$(cat "$upd.sig")" > "updater-${{ matrix.name }}.json"
+          [ -s "$upd.sig" ] || { echo "updater signature $upd.sig is missing" >&2; exit 1; }
+          jq -n --arg key "$key" --arg file "$upd" --arg sig "$(cat "$upd.sig")" \
+            '{key: $key, file: $file, signature: $sig}' > "updater-${{ matrix.name }}.json"
+          cat "updater-${{ matrix.name }}.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundle-${{ matrix.name }}
@@ -163,41 +141,48 @@ jobs:
 
   publish:
     needs: [version, build]
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      VER: ${{ needs.version.outputs.ver }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: bundle-*
           path: out
           merge-multiple: true
-      - name: latest.json (업데이터)
-        env:
-          VER: ${{ needs.version.outputs.ver }}
+      - name: latest.json 에 Windows · Linux 합치기
         run: |
           set -euo pipefail
-          base="https://github.com/$GITHUB_REPOSITORY/releases/download/app-v$VER"
-          jq -s --arg v "$VER" --arg base "$base" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            '{version: $v, notes: "tting-os \($v)", pub_date: $now, platforms: (map({(.key): {signature: .signature, url: "\($base)/\(.file)"}}) | add)}' \
-            out/updater-*.json > out/latest.json
+          mkdir -p cur
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p latest.json -D cur
+          jq -e --arg v "$VER" '.version == $v and (.platforms | type == "object")' cur/latest.json >/dev/null \
+            || { echo "latest.json of $TAG is not for $VER" >&2; cat cur/latest.json >&2; exit 1; }
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          jq -s --arg base "$base" 'map({(.key): {signature: .signature, url: "\($base)/\(.file)"}}) | add' \
+            out/updater-*.json > platforms.json
+          jq --slurpfile p platforms.json '.platforms += $p[0]' cur/latest.json > out/latest.json
           rm out/updater-*.json
+          # 원래 있던 항목(맥)은 이번에 낸 플랫폼이 아니면 그대로 남아야 한다
+          jq -e --slurpfile old cur/latest.json --slurpfile p platforms.json '
+            .platforms as $now
+            | $old[0].platforms | to_entries
+            | all(.key as $k | ($p[0] | has($k)) or $now[$k] == .value)' out/latest.json >/dev/null \
+            || { echo "merged latest.json lost an existing platform" >&2; exit 1; }
           jq '.platforms | keys' out/latest.json
-      - name: 태그 · 릴리스
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VER: ${{ needs.version.outputs.ver }}
+      - name: 릴리스에 올리기
         run: |
           set -euo pipefail
-          tag="app-v$VER"
           ls out
-          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" out/* -R "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$tag" out/* -R "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "tting-os $VER" \
-              --notes "tting-os $VER — Windows · macOS · Linux. Unsigned preview build." \
-              --latest
+          # 묶음을 먼저 올리고 latest.json 은 마지막에 바꾼다 (업데이터가 없는 파일을 가리키지 않게)
+          find out -type f ! -name latest.json -print0 | xargs -0 gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" out/latest.json -R "$GITHUB_REPOSITORY" --clobber
+          notes="$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body --jq .body)"
+          add='Windows (x64) and Linux (x64) builds are attached too. They are not code-signed yet: on Windows, SmartScreen may warn on first launch — click "More info" → "Run anyway".'
+          if ! grep -qF 'Windows (x64) and Linux (x64)' <<<"$notes"; then
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes "$notes"$'\n\n'"$add"
           fi
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p latest.json -O - | jq '.platforms | keys'

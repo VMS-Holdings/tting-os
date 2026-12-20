@@ -111,9 +111,10 @@ fn manifest(version: &str, network: &[&str]) -> Value {
 
 fn bundle(version: &str, network: &[&str]) -> Vec<u8> {
     let exe = std::fs::read(env!("CARGO_BIN_EXE_tting-os-plugin-fixture")).unwrap();
+    let bin = format!("bin/fixture{}", std::env::consts::EXE_SUFFIX);
     tgz(&[
         ("plugin.json", manifest(version, network).to_string().into_bytes(), 0o644),
-        ("bin/fixture", exe, 0o755),
+        (&bin, exe, 0o755),
         ("locales/en.json", br#"{"name":"Fixture","description":"Test","s":{"greeting":"Greeting","token":"Token"}}"#.to_vec(), 0o644),
         ("locales/ko.json", r#"{"name":"픽스처","description":"시험","s":{"greeting":"인사","token":"토큰"}}"#.as_bytes().to_vec(), 0o644),
         ("ui/index.html", b"<!doctype html><script></script>".to_vec(), 0o644),
@@ -127,6 +128,9 @@ impl Fixture {
     }
 
     async fn with_db(app_db: Option<tting_os_db::Store>) -> Self {
+        tting_os_platform::sandbox::use_launcher(
+            env!("CARGO_BIN_EXE_tting-os-plugin-fixture").into(),
+        );
         let files: Files = Arc::default();
         let app = Router::new()
             .route("/api/repos/{o}/{r}/releases", get(releases))
@@ -257,7 +261,8 @@ async fn install_run_configure_and_remove() {
         f.paths
             .plugins_dir()
             .join(ID)
-            .join("0.1.0/bin/fixture")
+            .join("0.1.0/bin")
+            .join(format!("fixture{}", std::env::consts::EXE_SUFFIX))
             .is_file()
     );
 
@@ -604,7 +609,10 @@ async fn declared_network_is_open() {
         .call(ID, "probe", json!({"connect": listener()}))
         .await
         .unwrap();
-    assert_eq!(r["connect"], true);
+    assert_eq!(
+        r["connect"],
+        tting_os_platform::sandbox::NETWORK_REACHES_LOOPBACK
+    );
     f.svc.shutdown_all().await;
 }
 

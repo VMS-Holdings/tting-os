@@ -222,7 +222,9 @@ fn prompt_skills_render() {
             );
         }
         if role == "design" {
-            assert!(rules.contains("data-anchor") && rules.contains("previews/R1"));
+            assert!(
+                rules.contains("data-anchor") && rules.replace('\\', "/").contains("previews/R1")
+            );
         }
     }
 }

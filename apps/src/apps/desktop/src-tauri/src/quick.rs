@@ -174,6 +174,7 @@ pub(crate) fn open(app: &AppHandle) {
 /// 창 단추 없이 만들고 다 그려진 뒤에 보인다. 닫기는 화면의 X 하나다.
 fn create(app: &AppHandle) -> tauri::Result<()> {
     let conf = app.config().app.windows.iter().find(|w| w.label == LABEL);
+    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))] // cfg-allow: w 는 macOS 만 쓴다
     let w = WebviewWindowBuilder::from_config(app, conf.ok_or(tauri::Error::WindowNotFound)?)?
         .decorations(tting_os_platform::FRAME_WITHOUT_BUTTONS)
         .on_page_load(|w, p| {

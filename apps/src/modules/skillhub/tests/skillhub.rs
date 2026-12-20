@@ -1947,7 +1947,11 @@ async fn folders_the_user_picked_are_listed_and_go_into_agents() {
         ]
     );
     let deploy = &o["dirs"][0]["skills"][0];
-    let source = work.join("app/.claude/skills/deploy");
+    let source = work
+        .join("app")
+        .join(".claude")
+        .join("skills")
+        .join("deploy");
     let key = format!("dir:{}", source.display());
     assert_eq!(
         (&deploy["key"], &deploy["name"]),
