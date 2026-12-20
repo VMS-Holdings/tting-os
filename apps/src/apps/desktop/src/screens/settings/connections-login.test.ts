@@ -46,8 +46,8 @@ describe('브라우저 로그인을 기다리는 줄 (#187)', () => {
   it('설정 → 연결: 기다리는 서비스 줄은 「계정 추가」 대신 상태와 「브라우저 다시 열기」 · 「취소」를 보이고, 취소하면 돌아온다', async () => {
     await show(ConnectionsPage)
     const service = (id: string) => host.querySelector(`[data-service="${id}"]`)
-    const trello = await until(() => service('trello'))
-    expect(status(trello)).toBe(t('settings.connections.login_waiting'))
+    // 서비스 줄(catalog)이 기다리는 로그인(list)보다 먼저 그려진다
+    const trello = await until(() => (status(service('trello') ?? host) === t('settings.connections.login_waiting') ? service('trello') : null))
     expect(names(trello)).toEqual(WAITING)
     // 기다리는 것이 없는 줄은 그대로다
     for (const id of ['notion', 'linear', 'custom']) {
