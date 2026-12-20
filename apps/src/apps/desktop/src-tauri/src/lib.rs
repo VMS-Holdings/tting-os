@@ -128,6 +128,37 @@ async fn open_file(app: AppHandle, api: State<'_, Api>, id: String) -> Result<Va
     })
 }
 
+/// Explorer 에 내준 폴더 아래의 파일 · 폴더를 OS 의 기본 앱으로 연다. `reveal` 이면 파일 관리자로 보여 준다.
+/// 화면은 내준 폴더와 그 아래 자리만 주고, 실제 경로와 권한은 서버가 확인한다.
+#[tauri::command]
+async fn open_disk(
+    api: State<'_, Api>,
+    root: String,
+    path: String,
+    reveal: bool,
+) -> Result<Value, ()> {
+    let env = api
+        .call(
+            "disk.path",
+            serde_json::json!({ "root": root, "path": path }),
+        )
+        .await;
+    let Some(real) = env["value"]["path"].as_str().map(PathBuf::from) else {
+        return Ok(env);
+    };
+    let done = if reveal {
+        tting_os_platform::reveal_in_file_manager(&real)
+    } else {
+        tting_os_platform::open_with_default(&real)
+    };
+    Ok(match done {
+        Ok(()) => serde_json::json!({ "ok": true, "value": null }),
+        Err(e) => {
+            serde_json::json!({ "ok": false, "error": { "code": "internal", "message": e.to_string() } })
+        }
+    })
+}
+
 /// 결과물 파일을 OS 의 기본 앱으로 연다.
 #[tauri::command]
 async fn open_preview(app: AppHandle, api: State<'_, Api>, id: String) -> Result<Value, ()> {
@@ -341,6 +372,7 @@ pub fn run() {
             reveal_path,
             open_file,
             open_preview,
+            open_disk,
             pick_folder,
             set_theme,
             autostart_set,

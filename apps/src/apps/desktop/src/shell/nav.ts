@@ -5,6 +5,11 @@ export type ScreenId =
   | 'today'
   | 'tasks'
   | 'explorer'
+  | 'disk'
+  | 'notepad'
+  | 'doc'
+  | 'sheet'
+  | 'slide'
   | 'note'
   | 'rooms'
   | 'chats'
@@ -28,9 +33,9 @@ export interface Route {
   /** note: 받은 메모에서 강조할 ref */
   ref?: string
   date?: string
-  /** tasks: 보기 · plugin: 플러그인 id · explorer: 폴더 id · 설정의 스킬: 연 스킬 · MCP 서버 */
+  /** tasks: 보기 · plugin: 플러그인 id · explorer: 폴더 id · disk 와 파일 앱(notepad · doc · sheet · slide): 내준 폴더의 경로 · 설정의 스킬: 연 스킬 · MCP 서버 */
   key?: string
-  /** help: 문서 id · 설정의 스킬: `usage` 면 사용 기록, `setup` 이면 「CLI 에 설치」 창 */
+  /** help: 문서 id · disk: 내준 폴더 아래 자리 · 파일 앱: 그 폴더 아래 파일 · 설정의 스킬: `usage` 면 사용 기록, `setup` 이면 「CLI 에 설치」 창 */
   doc?: string
   tab?: string
   /** rooms: 오른쪽 칸에 연 결과물 id (`preview.list` 의 id) */
@@ -192,7 +197,7 @@ const movedChat = (r: Route): Route => (r.screen === 'rooms' && r.session && !r.
 
 const moved = (r: Route): Route => (r.screen === 'settings' && r.tab && MOVED_SETTINGS[r.tab] ? { ...MOVED_SETTINGS[r.tab]! } : movedChat(r))
 
-const SCREENS: ScreenId[] = ['today', 'tasks', 'explorer', 'note', 'rooms', 'chats', 'graph', 'trigger', 'people', 'mail', 'help', 'plugins', 'plugin', 'market', 'settings']
+const SCREENS: ScreenId[] = ['today', 'tasks', 'explorer', 'disk', 'notepad', 'doc', 'sheet', 'slide', 'note', 'rooms', 'chats', 'graph', 'trigger', 'people', 'mail', 'help', 'plugins', 'plugin', 'market', 'settings']
 /** 이름이 바뀌거나 다른 화면 안으로 들어간 화면 (예전 알림 · 해시) */
 const MOVED: Record<string, Route> = {
   members: { screen: 'people' },

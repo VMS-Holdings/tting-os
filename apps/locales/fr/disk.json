@@ -1,0 +1,23 @@
+{
+  "add": "Ajouter un dossier",
+  "roots": "Dossiers partagés",
+  "none_title": "Aucun dossier partagé pour l’instant",
+  "none_desc": "Choisissez un dossier de cet ordinateur. L’app n’affiche que les dossiers que vous partagez et leur contenu.",
+  "hidden": "Fichiers masqués",
+  "link": "Lier comme projet",
+  "linked": "Lié comme projet {name}",
+  "linked_note": "Le projet {name} travaille directement ici. Les Run modifient les fichiers de ce dossier, sans copie.",
+  "revoke": "Ne plus partager {name}",
+  "revoked": "{name} n’est plus partagé. Rien n’a été supprimé.",
+  "gone": "Ce dossier a été déplacé ou supprimé",
+  "empty": "Ce dossier est vide",
+  "more": "Seuls les 2 000 premiers éléments sont affichés.",
+  "untitled_folder": "dossier sans titre",
+  "untitled_file": "sans titre.txt",
+  "new_file": "Nouveau fichier",
+  "copy": "Copier",
+  "cut": "Couper",
+  "paste": "Coller",
+  "trash": "Mettre à la corbeille",
+  "trashed": "Mis à la corbeille : {n}"
+}

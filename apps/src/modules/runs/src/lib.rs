@@ -1,6 +1,7 @@
 //! Run 상태 머신·run_* MCP·Work Delegation MCP·스케줄러·Preview 코멘트.
 
 mod bulk;
+mod disk;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 mod handoffs;
@@ -278,6 +279,45 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "app.merge", |c, a: MergeArgs| async move {
         merge::merge(&c, &a.keep, &a.merge).await
+    });
+    r.handle(&ctx, "disk.roots", |c, _: NoArgs| async move {
+        Ok(json!({"items": disk::roots(&c)?}))
+    });
+    r.handle(&ctx, "disk.grant", |c, a: disk::PathArgs| async move {
+        disk::grant(&c, &a.path)
+    });
+    r.handle(&ctx, "disk.revoke", |c, a: disk::PathArgs| async move {
+        disk::revoke(&c, &a.path)?;
+        Ok(json!({"ok": true}))
+    });
+    r.handle(&ctx, "disk.list", |c, a: disk::ListArgs| async move {
+        disk::list(&c, a).await
+    });
+    r.handle(&ctx, "disk.path", |c, a: disk::ItemArgs| async move {
+        disk::path(&c, a)
+    });
+    r.handle(&ctx, "disk.seed", |c, a: disk::SeedArgs| async move {
+        disk::seed(&c, a)
+    });
+    r.handle(&ctx, "disk.read", |c, a: disk::ItemArgs| async move {
+        disk::read(&c, a)
+    });
+    r.handle(&ctx, "disk.write", |c, a: disk::WriteArgs| async move {
+        disk::write(&c, a)
+    });
+    r.handle(&ctx, "disk.create", |c, a: disk::NewArgs| async move {
+        disk::create(&c, a)
+    });
+    r.handle(&ctx, "disk.rename", |c, a: disk::RenameArgs| async move {
+        disk::rename(&c, a)
+    });
+    r.handle(
+        &ctx,
+        "disk.transfer",
+        |c, a: disk::TransferArgs| async move { disk::transfer(&c, a).await },
+    );
+    r.handle(&ctx, "disk.trash", |c, a: disk::TrashArgs| async move {
+        disk::trash(&c, a).await
     });
     r.handle(&ctx, "projects.list", |c, _: NoArgs| async move {
         Ok(projects_view(&c))

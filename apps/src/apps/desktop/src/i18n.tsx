@@ -6,6 +6,7 @@ import type en_assistant from '../../../../locales/en/assistant.json'
 import type en_batch from '../../../../locales/en/batch.json'
 import type en_chat from '../../../../locales/en/chat.json'
 import type en_common from '../../../../locales/en/common.json'
+import type en_disk from '../../../../locales/en/disk.json'
 import type en_docs from '../../../../locales/en/docs.json'
 import type en_explorer from '../../../../locales/en/explorer.json'
 import type en_graph from '../../../../locales/en/graph.json'
@@ -14,6 +15,7 @@ import type en_mail from '../../../../locales/en/mail.json'
 import type en_market from '../../../../locales/en/market.json'
 import type en_note from '../../../../locales/en/note.json'
 import type en_notes from '../../../../locales/en/notes.json'
+import type en_os from '../../../../locales/en/os.json'
 import type en_people from '../../../../locales/en/people.json'
 import type en_plugins from '../../../../locales/en/plugins.json'
 import type en_search from '../../../../locales/en/search.json'
@@ -61,7 +63,7 @@ export function setFrameLang(l: string) {
   if (next !== current) apply(next)
 }
 
-type Catalog = { assistant: typeof en_assistant; batch: typeof en_batch; chat: typeof en_chat; common: typeof en_common; docs: typeof en_docs; explorer: typeof en_explorer; graph: typeof en_graph; help: typeof en_help; lab: typeof en_lab; mail: typeof en_mail; market: typeof en_market; note: typeof en_note; notes: typeof en_notes; people: typeof en_people; plugins: typeof en_plugins; search: typeof en_search; server: typeof en_server; settings: typeof en_settings; shell: typeof en_shell; skillhub: typeof en_skillhub; tasks: typeof en_tasks; today: typeof en_today; tools: typeof en_tools; trigger: typeof en_trigger; voice: typeof en_voice; work: typeof en_work }
+type Catalog = { assistant: typeof en_assistant; batch: typeof en_batch; chat: typeof en_chat; common: typeof en_common; disk: typeof en_disk; docs: typeof en_docs; explorer: typeof en_explorer; graph: typeof en_graph; help: typeof en_help; lab: typeof en_lab; mail: typeof en_mail; market: typeof en_market; note: typeof en_note; notes: typeof en_notes; os: typeof en_os; people: typeof en_people; plugins: typeof en_plugins; search: typeof en_search; server: typeof en_server; settings: typeof en_settings; shell: typeof en_shell; skillhub: typeof en_skillhub; tasks: typeof en_tasks; today: typeof en_today; tools: typeof en_tools; trigger: typeof en_trigger; voice: typeof en_voice; work: typeof en_work }
 /** 문구 키 `<ns>.<key>`: en 파일에 있는 키만 (오타는 타입 오류) */
 export type MsgKey = { [N in keyof Catalog]: `${N}.${Extract<keyof Catalog[N], string>}` }[keyof Catalog]
 

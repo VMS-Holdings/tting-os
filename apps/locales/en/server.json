@@ -253,5 +253,10 @@
   "scrum.blockers": "Blockers",
   "scrum.done_today": "Done today",
   "scrum.in_progress": "In progress",
-  "scrum.tomorrow": "Tomorrow"
+  "scrum.tomorrow": "Tomorrow",
+  "error.disk_not_allowed": "The app has no access to this folder: {path}",
+  "error.disk_exists": "Something named {name} is already there.",
+  "error.disk_into_itself": "{name} cannot be moved or copied into itself.",
+  "error.disk_not_text": "{name} is not a text file the app can open.",
+  "error.disk_changed": "{name} changed on disk after you opened it. Open it again before saving."
 }

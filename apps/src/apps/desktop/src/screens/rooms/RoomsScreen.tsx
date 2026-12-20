@@ -1,5 +1,6 @@
-// 대화 탭(할 일 방)과 일반 대화(할 일 없는 대화 · 터미널 세션)가 같이 쓰는 화면: 맨 위 제목 줄, 왼쪽 날짜별 목록, 오른쪽 할 일 작업대 또는 대화
-import { Button, cn, EmptyState, ErrorLine, ListRow, PaneHead, ResizeHandle, ScrollArea, Section, SkeletonList, Split, SplitPanel, Tooltip } from '@tting-os/ui'
+// 대화 탭(할 일 방)과 일반 대화(할 일 없는 대화 · 터미널 세션)가 같이 쓰는 화면: 맨 위 제목 줄, 왼쪽 날짜별 목록, 오른쪽 할 일 작업대 또는 대화.
+// 바탕화면 형태의 대화 창은 두 종류를 한 목록의 두 섹션으로 보여 주고(ChatSidebar), 그동안 화면은 자기 목록을 접는다.
+import { Button, cn, EmptyState, ErrorLine, IconButton, ListRow, PaneHead, ResizeHandle, ScrollArea, Section, SkeletonList, Split, SplitPanel, Tooltip } from '@tting-os/ui'
 import { MessageSquare, MessagesSquare, Plus, SquareCheck, SquareTerminal } from 'lucide-react'
 import * as React from 'react'
 import type { LiveKind, Run, Session } from '../../api-types'
@@ -33,6 +34,15 @@ const LIST_MAX = 640
 /** 실행 중 표시 · 턴 수가 바뀌는 이벤트 */
 const TURN_EVENTS: ReadonlySet<string> = new Set(['turn', 'done', 'error', 'closed'])
 
+/** 두 종류를 한 목록에 보여 주는 곳 안이면 화면은 자기 목록을 접는다 */
+export const SharedRoomList = React.createContext(false)
+
+async function createChat(model: string | undefined): Promise<Session | undefined> {
+  const s = await act('chat.create', { model })
+  if (s) go(chatRoute(s.id))
+  return s
+}
+
 export default function RoomsScreen(p: ScreenProps) {
   return <Rooms {...p} kind="task" />
 }
@@ -56,11 +66,7 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
   const live = React.useMemo(() => withoutOpen(kinds, free ? undefined : route.task), [kinds, free, route.task])
 
   const newChat = async () => {
-    const s = await act('chat.create', { model: agents.data?.system_models.conversation })
-    if (s) {
-      rooms.reload()
-      go(chatRoute(s.id))
-    }
+    if (await createChat(agents.data?.system_models.conversation)) rooms.reload()
   }
   const newChatButton = (testid?: string) => (
     <Button onClick={() => void newChat()} data-testid={testid}>
@@ -108,7 +114,8 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
 
   const Frame = free ? Screen : TaskScreen
   // 크게: 칸을 갈아 끼우면 작업대가 다시 만들어져 열린 결과물이 닫힌다 — 감추기만 한다
-  const folded = wide && !free && !!route.task
+  const shared = React.useContext(SharedRoomList)
+  const folded = shared || (wide && !free && !!route.task)
   return (
     <Frame
       title={t(free ? 'shell.nav_chats' : 'shell.view_chatting')}
@@ -128,7 +135,8 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
   )
 }
 
-function RoomList({
+/** 방 목록의 줄들: 새 할 일 줄과 상태 · 날짜 묶음 */
+function RoomRows({
   free,
   rooms: sessions,
   runs,
@@ -162,7 +170,9 @@ function RoomList({
   const dayLabel = (d: string) => (d === localDay() ? t('common.today') : d === localDay(-1) ? t('chat.yesterday') : shortDate(d))
   const groupTitle = (g: RoomGroup) =>
     g.kind === 'status' ? statusLabel(g.status) : g.kind === 'day' ? dayLabel(g.day) : g.from === g.to ? shortDate(g.from) : `${shortDate(g.from)} – ${shortDate(g.to)}`
-  const isOn = (s: Room) => (free ? route.session === s.id : route.task === s.task_ref)
+  // 한 목록에 두 종류가 같이 있으면 다른 종류의 화면을 보는 동안에는 고른 줄이 없다
+  const here = route.screen !== (free ? 'rooms' : 'chats')
+  const isOn = (s: Room) => here && (free ? route.session === s.id : route.task === s.task_ref)
   const routeOf = (s: Room) => (!free && s.task_ref ? taskRoute(s.task_ref) : chatRoute(s.id))
   // 주 묶음은 접혀 있다가, 고른 방이 든 주는 펼친다
   const [openWeeks, setOpenWeeks] = React.useState<ReadonlySet<string>>(() => new Set())
@@ -187,47 +197,112 @@ function RoomList({
   )
 
   return (
+    <>
+      {free ? null : (
+        <ListRow
+          data-testid="room-new-task"
+          size="sm"
+          selected={here && !route.task}
+          leading={<Plus className="size-3.5 text-ink2" />}
+          title={t('shell.new_task')}
+          onClick={() => shellAction('new_task')}
+        />
+      )}
+      {error ? <ErrorLine className="px-2" onRetry={reload} retryLabel={t('common.retry')}>{error}</ErrorLine> : null}
+      {!rooms && !error ? <SkeletonList rows={6} className="px-1" /> : null}
+      {rooms && !rooms.length ? <EmptyState compact title={t('chat.no_rooms')} /> : null}
+      {groups.map((g) => (
+        <Section
+          key={g.key}
+          title={groupTitle(g)}
+          count={g.rooms.length}
+          open={g.kind !== 'week' || openWeeks.has(g.key)}
+          onToggle={g.kind === 'week' ? () => toggleWeek(g.key) : undefined}
+          className="[&>div:first-child]:px-2"
+          bodyClassName="flex flex-col gap-px"
+        >
+          {g.rooms.map((s) => {
+            const row = {
+              selected: isOn(s),
+              trail: <span className="tabular-nums">{g.kind === 'day' ? hhmm(s.last_at) : dayTime(s.last_at)}</span>,
+              note: [s.kind === 'terminal' ? t('chat.terminal') : null, free && s.from_free && s.task_title ? t('chat.made_task', { title: s.task_title }) : null, modelLabel(s.model)].filter(Boolean).join(' · '),
+              onClick: () => go(routeOf(s)),
+            }
+            return !free && s.task_ref ? (
+              <TaskRow key={s.id} size="sm" item={{ ref: s.task_ref, title: s.title, status: s.task_status }} live={live.get(s.task_ref)} {...row} />
+            ) : (
+              <ChatRow key={s.id} room={s} live={live.get(s.id)} {...row} />
+            )
+          })}
+        </Section>
+      ))}
+    </>
+  )
+}
+
+function RoomList(p: React.ComponentProps<typeof RoomRows>) {
+  return (
     <aside data-tour="rooms-list" className="flex h-full flex-col bg-bg">
       <ScrollArea className="flex-1">
-        <div className={cn('flex flex-col gap-2 px-2 pt-2', free || !route.task ? 'pb-float-clear' : 'pb-3')}>
-          {free ? null : (
-            <ListRow
-              data-testid="room-new-task"
-              size="sm"
-              selected={!route.task}
-              leading={<Plus className="size-3.5 text-ink2" />}
-              title={t('shell.new_task')}
-              onClick={() => shellAction('new_task')}
-            />
-          )}
-          {error ? <ErrorLine className="px-2" onRetry={reload} retryLabel={t('common.retry')}>{error}</ErrorLine> : null}
-          {!rooms && !error ? <SkeletonList rows={6} className="px-1" /> : null}
-          {rooms && !rooms.length ? <EmptyState compact title={t('chat.no_rooms')} /> : null}
-          {groups.map((g) => (
-            <Section
-              key={g.key}
-              title={groupTitle(g)}
-              count={g.rooms.length}
-              open={g.kind !== 'week' || openWeeks.has(g.key)}
-              onToggle={g.kind === 'week' ? () => toggleWeek(g.key) : undefined}
-              className="[&>div:first-child]:px-2"
-              bodyClassName="flex flex-col gap-px"
-            >
-              {g.rooms.map((s) => {
-                const row = {
-                  selected: isOn(s),
-                  trail: <span className="tabular-nums">{g.kind === 'day' ? hhmm(s.last_at) : dayTime(s.last_at)}</span>,
-                  note: [s.kind === 'terminal' ? t('chat.terminal') : null, free && s.from_free && s.task_title ? t('chat.made_task', { title: s.task_title }) : null, modelLabel(s.model)].filter(Boolean).join(' · '),
-                  onClick: () => go(routeOf(s)),
-                }
-                return !free && s.task_ref ? (
-                  <TaskRow key={s.id} size="sm" item={{ ref: s.task_ref, title: s.title, status: s.task_status }} live={live.get(s.task_ref)} {...row} />
-                ) : (
-                  <ChatRow key={s.id} room={s} live={live.get(s.id)} {...row} />
-                )
-              })}
-            </Section>
-          ))}
+        <div className={cn('flex flex-col gap-2 px-2 pt-2', p.free || !p.route.task ? 'pb-float-clear' : 'pb-3')}>
+          <RoomRows {...p} />
+        </div>
+      </ScrollArea>
+    </aside>
+  )
+}
+
+type ChatKind = 'task' | 'free'
+
+/** 바탕화면 형태의 대화 창 왼쪽: 할 일 대화와 일반 대화를 한 목록의 두 섹션으로 보여 준다 */
+export function ChatSidebar({ route, active }: ScreenProps) {
+  const t = useT()
+  const task = useLatest('chat.rooms', { kind: 'task' }, { active, scopes: ['chat', 'tasks'] })
+  const free = useLatest('chat.rooms', { kind: 'free' }, { active, scopes: ['chat'] })
+  const runs = useLatest('runs.list', { limit: 200 }, { active, scopes: ['tasks'] })
+  useServerEvent((e) => {
+    if (e.kind === 'run') runs.reload()
+    if (e.kind === 'chat' && TURN_EVENTS.has(e.data.type)) {
+      task.reload()
+      free.reload()
+    }
+  })
+  const agents = useLatest('agents.overview', {}, { active })
+  const kinds = useLiveKinds(active)
+  const onTask = route.screen !== 'chats'
+  const live = React.useMemo(() => withoutOpen(kinds, onTask ? route.task : undefined), [kinds, onTask, route.task])
+  const [shut, setShut] = React.useState<ReadonlySet<ChatKind>>(() => new Set())
+  const toggle = (k: ChatKind) =>
+    setShut((s) => {
+      const next = new Set(s)
+      if (!next.delete(k)) next.add(k)
+      return next
+    })
+  const newChat = async () => {
+    if (await createChat(agents.data?.system_models.conversation)) free.reload()
+  }
+  const section = { className: '[&>div:first-child]:px-2', bodyClassName: 'flex flex-col gap-2' }
+  return (
+    <aside data-testid="chat-sidebar" className="flex h-full w-pane-md shrink-0 flex-col border-r border-line bg-bg">
+      <ScrollArea className="flex-1">
+        <div className="flex flex-col gap-3 px-2 pt-2 pb-3">
+          <Section title={t('chat.task_chat')} count={task.data?.items.length} open={!shut.has('task')} onToggle={() => toggle('task')} {...section}>
+            <RoomRows free={false} rooms={task.data?.items} runs={runs.data?.items} live={live} active={active && onTask} error={task.error} reload={task.reload} route={route} />
+          </Section>
+          <Section
+            title={t('shell.nav_chats')}
+            count={free.data?.items.length}
+            open={!shut.has('free')}
+            onToggle={() => toggle('free')}
+            actions={
+              <IconButton label={t('chat.new_chat')} size="sm" data-testid="chat-sidebar-new" onClick={() => void newChat()}>
+                <Plus />
+              </IconButton>
+            }
+            {...section}
+          >
+            <RoomRows free rooms={free.data?.items} runs={undefined} live={live} active={active && !onTask} error={free.error} reload={free.reload} route={route} />
+          </Section>
         </div>
       </ScrollArea>
     </aside>

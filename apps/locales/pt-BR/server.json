@@ -253,5 +253,10 @@
   "scrum.blockers": "Bloqueios",
   "scrum.done_today": "Feito hoje",
   "scrum.in_progress": "Em andamento",
-  "scrum.tomorrow": "Amanhã"
+  "scrum.tomorrow": "Amanhã",
+  "error.disk_not_allowed": "O app não tem acesso a esta pasta: {path}",
+  "error.disk_exists": "Já existe algo chamado {name}.",
+  "error.disk_into_itself": "{name} não pode ser movida nem copiada para dentro de si mesma.",
+  "error.disk_not_text": "{name} não é um arquivo de texto que o app consiga abrir.",
+  "error.disk_changed": "{name} mudou no disco depois que você abriu. Abra de novo antes de salvar."
 }

@@ -92,5 +92,6 @@
   "place": "Trabaja en",
   "place_none": "Sin proyecto",
   "place_new_branch": "rama nueva desde {branch}",
-  "place_branch": "rama {branch}"
+  "place_branch": "rama {branch}",
+  "task_folders": "Carpetas de tareas"
 }

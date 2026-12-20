@@ -1,4 +1,5 @@
 // 앱 셸: 창 전체 높이 사이드바 | heading + 경고 띠 + 살려 둔 화면(keep-alive). 설정은 사이드바 자리에 메뉴를, 화면 자리에 내용을 연다.
+// 화면 형태가 바탕화면이면 같은 화면들을 창으로 띄운다(os/OsDesktop).
 import { Banner, Button, ErrorLine, Toaster, TooltipProvider, TopStrip, toast } from '@tting-os/ui'
 import * as React from 'react'
 import { watchFileDrag } from '../parts/plugin-drag'
@@ -24,10 +25,12 @@ import { Heading } from './Heading'
 import { watchHold } from './hold'
 import { LiveWork } from './LiveWork'
 import { MergeDialog } from './MergeDialog'
-import { back, forward, fromTarget, go, peekRoute, type Route, useRoute } from './nav'
+import { back, forward, fromTarget, go, peekRoute, type Route, type ScreenId, useRoute } from './nav'
 import { NewProjectDialog } from './NewProjectDialog'
 import { Notices } from './Notices'
 import { canOpen, type NoticeTarget, openNotice } from './open-notice'
+import { OsDesktop } from './os/OsDesktop'
+import { closeWin, peekShellMode, useShellMode } from './os/store'
 import { handleZoomKey } from './zoom-app'
 import { isTyping } from './shortcuts'
 import { Sidebar } from './Sidebar'
@@ -93,10 +96,12 @@ function Shell() {
   const { data: settings } = useSettings()
   const [wd, setWd] = React.useState<WatchdogState>('healthy')
   const [lastScreen, setLastScreen] = React.useState<Route>({ screen: 'today' })
+  const [lastSettings, setLastSettings] = React.useState<Route>({ screen: 'settings' })
+  const desktop = useShellMode() === 'desktop'
 
   const [frames, setFrames] = React.useState<Map<string, Route>>(() => new Map())
   React.useEffect(() => {
-    if (route.screen === 'settings') return
+    if (route.screen === 'settings') return setLastSettings(route)
     remember(route)
     setLastScreen(route)
     setFrames((m) => new Map(m).set(route.screen, route))
@@ -154,7 +159,11 @@ function Shell() {
         if (a === 'search') setSearchOpen(true)
         else if (a === 'new_project') setProjectOpen(true)
         else if (a === 'new_workspace') setWorkspaceOpen(true)
-        else if (a === 'new_task') startNewTask()
+        else if (a === 'new_task') {
+          // 바탕화면 형태에서는 새 할 일 입력이 대화 창 안에 있다
+          if (peekShellMode() === 'desktop' && peekRoute().screen !== 'rooms') go({ screen: 'rooms' })
+          startNewTask()
+        }
         else runInPlace(a, ownsMerge(peekRoute()), () => setMergeOpen(true))
       }),
     [],
@@ -201,47 +210,123 @@ function Shell() {
   const leaveSettings = () => go(lastScreen)
   const windowButtons = mac
 
+  const status = (
+    <>
+      <LiveWork />
+      <UsageRings />
+      <Notices />
+      <UpdateBadge />
+    </>
+  )
+  const strips = (
+    <>
+      {settings?.dev_home ? (
+        <Banner tone="warn" className="m-2">
+          {t('common.dev_mode.banner', { path: settings.paths.home })}
+        </Banner>
+      ) : null}
+      {wd === 'recovering' || wd === 'down' ? (
+        <TopStrip
+          tone={wd === 'down' ? 'danger' : 'warn'}
+          actions={
+            <Button size="sm" variant="ghost" onClick={() => void watchdogRestart()}>
+              {t('shell.restart_servers')}
+            </Button>
+          }
+        >
+          {wd === 'down' ? t('shell.server_down') : t('shell.server_recovering')}
+        </TopStrip>
+      ) : null}
+      {failed.length ? (
+        <TopStrip
+          tone="warn"
+          actions={
+            <Button size="sm" variant="ghost" onClick={() => go({ screen: 'settings', tab: 'diagnostics' })}>
+              {t('shell.doctor_open')}
+            </Button>
+          }
+        >
+          {t('shell.doctor_failed', { n: failed.length })} — {failed.map((c) => c.name).join(' · ')}
+        </TopStrip>
+      ) : null}
+    </>
+  )
+  const float = (
+    <div hidden={assistantOut}>
+      <Boundary name="float">
+        <FloatInput route={route} />
+      </Boundary>
+    </div>
+  )
+  const assistant = (
+    <Boundary name="assistant">
+      <Assistant />
+    </Boundary>
+  )
+  const dialogs = (
+    <>
+      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+      <MergeDialog open={mergeOpen} onOpenChange={setMergeOpen} />
+      <NewProjectDialog open={projectOpen} onOpenChange={setProjectOpen} />
+      <WorkspaceDialog open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
+    </>
+  )
+
+  if (desktop) {
+    const closeSettings = () => {
+      closeWin('settings')
+      go(lastScreen)
+    }
+    const renderScreen = (id: ScreenId, r: Route, active: boolean) => {
+      if (id === 'settings') {
+        const tab = isMenu(r.tab) ? r.tab : 'appearance'
+        return (
+          <div data-screen="settings" className="flex min-h-0 flex-1">
+            <SettingsNav menu={tab} onBack={closeSettings} windowButtons={false} />
+            <div className="relative flex min-w-0 flex-1 flex-col">
+              <Boundary name="settings">
+                <SettingsScreen menu={tab} route={r} onBack={closeSettings} />
+              </Boundary>
+            </div>
+          </div>
+        )
+      }
+      const Screen = SCREENS[id]
+      return (
+        <div data-screen={id} className="absolute inset-0 flex flex-col">
+          <Boundary name={id}>
+            <Screen route={r} active={active} />
+          </Boundary>
+        </div>
+      )
+    }
+    return (
+      <>
+        <OsDesktop
+          route={route}
+          lastRoute={(id) => (id === 'settings' ? lastSettings : frames.get(id))}
+          counts={{ note: memoCount, mail: mailCount }}
+          windowButtons={windowButtons}
+          status={status}
+          strips={strips}
+          renderScreen={renderScreen}
+          float={float}
+        >
+          {assistant}
+        </OsDesktop>
+        {dialogs}
+      </>
+    )
+  }
+
   return (
     <>
       <div data-shell-main className="flex h-screen w-screen overflow-hidden bg-bg text-ink">
         <Sidebar route={route} counts={{ note: memoCount, mail: mailCount }} windowButtons={windowButtons} hidden={inSettings} />
         {inSettings ? <SettingsNav menu={menu} onBack={leaveSettings} windowButtons={windowButtons} /> : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <Heading route={route}>
-            <LiveWork />
-            <UsageRings />
-            <Notices />
-            <UpdateBadge />
-          </Heading>
-          {settings?.dev_home ? (
-            <Banner tone="warn" className="m-2">
-              {t('common.dev_mode.banner', { path: settings.paths.home })}
-            </Banner>
-          ) : null}
-          {wd === 'recovering' || wd === 'down' ? (
-            <TopStrip
-              tone={wd === 'down' ? 'danger' : 'warn'}
-              actions={
-                <Button size="sm" variant="ghost" onClick={() => void watchdogRestart()}>
-                  {t('shell.restart_servers')}
-                </Button>
-              }
-            >
-              {wd === 'down' ? t('shell.server_down') : t('shell.server_recovering')}
-            </TopStrip>
-          ) : null}
-          {failed.length ? (
-            <TopStrip
-              tone="warn"
-              actions={
-                <Button size="sm" variant="ghost" onClick={() => go({ screen: 'settings', tab: 'diagnostics' })}>
-                  {t('shell.doctor_open')}
-                </Button>
-              }
-            >
-              {t('shell.doctor_failed', { n: failed.length })} — {failed.map((c) => c.name).join(' · ')}
-            </TopStrip>
-          ) : null}
+          <Heading route={route}>{status}</Heading>
+          {strips}
           <main className="relative min-h-0 flex-1">
             {[...frames.entries()].map(([key, r]) => {
               const Screen = SCREENS[r.screen as FrameScreen]
@@ -261,21 +346,12 @@ function Shell() {
                 </Boundary>
               </div>
             ) : null}
-            <div hidden={assistantOut}>
-              <Boundary name="float">
-                <FloatInput route={route} />
-              </Boundary>
-            </div>
-            <Boundary name="assistant">
-              <Assistant />
-            </Boundary>
+            {float}
+            {assistant}
           </main>
         </div>
       </div>
-      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
-      <MergeDialog open={mergeOpen} onOpenChange={setMergeOpen} />
-      <NewProjectDialog open={projectOpen} onOpenChange={setProjectOpen} />
-      <WorkspaceDialog open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
+      {dialogs}
     </>
   )
 }

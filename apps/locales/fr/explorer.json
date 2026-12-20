@@ -92,5 +92,6 @@
   "place": "Travaille dans",
   "place_none": "Sans projet",
   "place_new_branch": "nouvelle branche depuis {branch}",
-  "place_branch": "branche {branch}"
+  "place_branch": "branche {branch}",
+  "task_folders": "Dossiers de tâches"
 }

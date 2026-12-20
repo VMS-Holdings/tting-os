@@ -253,5 +253,10 @@
   "scrum.blockers": "막힌 일",
   "scrum.done_today": "오늘 한 일",
   "scrum.in_progress": "진행 중",
-  "scrum.tomorrow": "내일 할 일"
+  "scrum.tomorrow": "내일 할 일",
+  "error.disk_not_allowed": "앱에 내주지 않은 폴더예요: {path}",
+  "error.disk_exists": "{name} 이(가) 이미 있어요.",
+  "error.disk_into_itself": "{name} 을(를) 자기 안으로 옮기거나 복사할 수 없어요.",
+  "error.disk_not_text": "{name} 은(는) 앱이 열 수 있는 글 파일이 아니에요.",
+  "error.disk_changed": "{name} 이(가) 연 뒤에 디스크에서 바뀌었어요. 다시 연 뒤에 저장하세요."
 }

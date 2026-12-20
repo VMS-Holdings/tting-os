@@ -253,5 +253,10 @@
   "scrum.blockers": "阻塞",
   "scrum.done_today": "今天完成",
   "scrum.in_progress": "进行中",
-  "scrum.tomorrow": "明天计划"
+  "scrum.tomorrow": "明天计划",
+  "error.disk_not_allowed": "应用无权访问此文件夹：{path}",
+  "error.disk_exists": "已存在名为 {name} 的项目。",
+  "error.disk_into_itself": "不能把 {name} 移动或复制到它自己里面。",
+  "error.disk_not_text": "{name} 不是应用可以打开的文本文件。",
+  "error.disk_changed": "{name} 在你打开之后已在磁盘上被修改。请重新打开后再保存。"
 }

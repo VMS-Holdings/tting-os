@@ -105,6 +105,16 @@ pub fn reveal_in_file_manager(p: &Path) -> AppResult<()> {
     open::that_detached(&target).map_err(AppError::internal)
 }
 
+/// 파일 · 폴더를 OS 의 기본 앱으로 연다.
+pub fn open_with_default(p: &Path) -> AppResult<()> {
+    open::that_detached(p).map_err(AppError::internal)
+}
+
+/// 파일 · 폴더를 OS 의 휴지통으로 옮긴다. 사용자가 휴지통에서 되돌릴 수 있다.
+pub fn move_to_trash(p: &Path) -> AppResult<()> {
+    trash::delete(p).map_err(AppError::internal)
+}
+
 /// OS 의 폴더 고르기 창을 띄운다. 고르지 않고 닫으면 `None`. 창이 없는 환경(Linux 에 zenity 없음)도 `None`.
 pub fn pick_folder() -> Option<PathBuf> {
     let (bin, args): (&str, &[&str]) = if cfg!(target_os = "macos") {

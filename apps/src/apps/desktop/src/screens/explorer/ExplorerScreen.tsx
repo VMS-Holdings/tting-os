@@ -14,6 +14,7 @@ import { onCommand, shellAction } from '../../shell/actions'
 import { act, useLatest } from '../../shell/data'
 import { type NewTask, useFloatPlace } from '../../shell/float'
 import { go, peekRoute, taskRoute, type Route, type ScreenProps } from '../../shell/nav'
+import { useShellMode } from '../../shell/os/store'
 import { pushUndo } from '../../shell/undo'
 import { useWorkspace } from '../../shell/workspace'
 import { useSettings } from '../settings/useSettings'
@@ -40,6 +41,8 @@ type MenuAt = { x: number; y: number; entry: Entry | null }
 
 export default function ExplorerScreen({ route, active }: ScreenProps) {
   const t = useT()
+  // 바탕화면 형태에서는 Explorer 가 디스크의 파일 탐색기라, 이 화면은 할 일 폴더로 부른다
+  const title = useShellMode() === 'desktop' ? t('explorer.task_folders') : t('shell.view_explorer')
   const workspace = useWorkspace()
   const tree = useLatest('folders.tree', {}, { active, scopes: ['folders', 'projects'] })
   const tasks = useLatest('app.tasks', { limit: TASKS_LIMIT }, { active, scopes: ['tasks'] })
@@ -126,7 +129,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
 
   if (tree.error || tasks.error)
     return (
-      <TaskScreen title={t('shell.view_explorer')}>
+      <TaskScreen title={title}>
         <div className="px-screen-x py-4">
           <ErrorLine onRetry={reload} retryLabel={t('common.retry')}>
             {t('common.load_failed')}: {tree.error ?? tasks.error}
@@ -136,7 +139,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
     )
   if (!m)
     return (
-      <TaskScreen title={t('shell.view_explorer')}>
+      <TaskScreen title={title}>
         <SkeletonList className="px-screen-x py-4" rows={6} />
       </TaskScreen>
     )
@@ -381,7 +384,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
     <TaskScreen
       data-explorer={containerKey(loc)}
       data-explorer-view={loc.view}
-      title={t('shell.view_explorer')}
+      title={title}
       lead={<Crumbs aria-label={t('explorer.path')} moreLabel={t('explorer.path_more')} items={crumbs} />}
       actions={
         <>

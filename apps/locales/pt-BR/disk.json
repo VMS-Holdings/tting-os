@@ -1,0 +1,23 @@
+{
+  "add": "Adicionar pasta",
+  "roots": "Pastas compartilhadas",
+  "none_title": "Nenhuma pasta compartilhada ainda",
+  "none_desc": "Escolha uma pasta deste computador. O app mostra apenas as pastas que você compartilha e o que há dentro delas.",
+  "hidden": "Arquivos ocultos",
+  "link": "Vincular como projeto",
+  "linked": "Vinculada como projeto {name}",
+  "linked_note": "O projeto {name} trabalha direto aqui. Os Run alteram os arquivos desta pasta, sem cópia.",
+  "revoke": "Parar de compartilhar {name}",
+  "revoked": "{name} deixou de ser compartilhada. Nada foi apagado.",
+  "gone": "Esta pasta foi movida ou apagada",
+  "empty": "Esta pasta está vazia",
+  "more": "Apenas os primeiros 2.000 itens são mostrados.",
+  "untitled_folder": "pasta sem título",
+  "untitled_file": "sem título.txt",
+  "new_file": "Novo arquivo",
+  "copy": "Copiar",
+  "cut": "Recortar",
+  "paste": "Colar",
+  "trash": "Mover para o Lixo",
+  "trashed": "Movido para o Lixo: {n}"
+}

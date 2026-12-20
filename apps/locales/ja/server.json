@@ -253,5 +253,10 @@
   "scrum.blockers": "ブロッカー",
   "scrum.done_today": "今日やったこと",
   "scrum.in_progress": "進行中",
-  "scrum.tomorrow": "明日やること"
+  "scrum.tomorrow": "明日やること",
+  "error.disk_not_allowed": "アプリに共有していないフォルダです: {path}",
+  "error.disk_exists": "{name} という名前のものがすでにあります。",
+  "error.disk_into_itself": "{name} を自分自身の中に移動またはコピーできません。",
+  "error.disk_not_text": "{name} はアプリで開けるテキストファイルではありません。",
+  "error.disk_changed": "{name} は開いたあとにディスク上で変更されました。開き直してから保存してください。"
 }

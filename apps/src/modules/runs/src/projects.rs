@@ -1,5 +1,6 @@
 //! project 만들기 · 이름 바꾸기 · 지우기와, 할 일의 Run 이 일할 곳(폴더 · 브랜치).
 //! git 이 있는 project 는 Run 마다 `git/runs/{id}` worktree 에서, 없는 project 는 `files/` 에서 돈다.
+//! 내준 폴더에 이은 project(`link`)는 사본 없이 그 폴더에서 바로 돈다.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -66,6 +67,14 @@ fn git_url(p: &ProjectConfig) -> Option<&str> {
 
 /// `projects.list` 의 project 한 줄에 붙는 상태.
 pub(crate) fn status(paths: &Paths, ws: &str, p: &ProjectConfig) -> Value {
+    if let Some(link) = p.link.as_deref() {
+        let state = if Path::new(link).is_dir() {
+            "ready"
+        } else {
+            "missing"
+        };
+        return json!({"kind": "files", "state": state, "error": null, "work_dir": link, "linked": true});
+    }
     let project = format!("{ws}/{}", p.name);
     let git = has_git(paths, ws, &p.name);
     let kind = if git || git_url(p).is_some() {
@@ -121,7 +130,7 @@ fn save_workspaces(ctx: &Ctx, list: &[WorkspaceConfig]) -> AppResult<()> {
 pub(crate) struct CreateArgs {
     workspace: Option<String>,
     name: String,
-    /// `git`(주소로 받기) · `folder`(이 컴퓨터의 폴더 가져오기) · `empty`
+    /// `git`(주소로 받기) · `folder`(이 컴퓨터의 폴더 가져오기) · `link`(내준 폴더에서 제자리로) · `empty`
     source: String,
     url: Option<String>,
     branch: Option<String>,
@@ -131,10 +140,16 @@ pub(crate) struct CreateArgs {
 enum Work {
     Clone { url: String, branch: Option<String> },
     Copy(PathBuf),
+    Link(PathBuf),
     Empty,
 }
 
-fn plan(paths: &Paths, a: &CreateArgs) -> AppResult<(Option<GitSource>, Work)> {
+/// 내준 폴더이거나 그 아래인가.
+fn shared(cfg: &Config, dir: &Path) -> bool {
+    cfg.folders.iter().any(|f| dir.starts_with(&f.path))
+}
+
+fn plan(paths: &Paths, cfg: &Config, a: &CreateArgs) -> AppResult<(Option<GitSource>, Work)> {
     let text = |v: &Option<String>| {
         v.as_deref()
             .map(str::trim)
@@ -193,6 +208,17 @@ fn plan(paths: &Paths, a: &CreateArgs) -> AppResult<(Option<GitSource>, Work)> {
             }
             Ok((None, Work::Copy(from)))
         }
+        "link" => {
+            let path = text(&a.path).unwrap_or_default();
+            let real = tting_os_platform::canonicalize(Path::new(&path))
+                .ok()
+                .filter(|p| p.is_dir())
+                .ok_or_else(|| crate::disk::missing(&path))?;
+            if !shared(cfg, &real) {
+                return Err(crate::disk::not_allowed(&real.to_string_lossy()));
+            }
+            Ok((None, Work::Link(real)))
+        }
         "empty" => Ok((None, Work::Empty)),
         other => Err(AppError::invalid(format!("unknown source: {other}"))),
     }
@@ -230,6 +256,7 @@ async fn prepare(paths: &Paths, ws: &str, name: &str, work: Work) -> AppResult<(
                 .map_err(AppError::internal)?
                 .map_err(AppError::internal)
         }
+        Work::Link(_) => Ok(()),
         Work::Empty => {
             std::fs::create_dir_all(paths.project_files_dir(ws, name)).map_err(AppError::internal)
         }
@@ -263,12 +290,17 @@ pub(crate) async fn create(ctx: &Arc<Ctx>, a: CreateArgs) -> AppResult<Value> {
             dir.to_string_lossy(),
         ));
     }
-    let (source, work) = plan(&ctx.paths, &a)?;
+    let (source, work) = plan(&ctx.paths, &cfg, &a)?;
+    let link = match &work {
+        Work::Link(dir) => Some(dir.to_string_lossy().to_string()),
+        _ => None,
+    };
     let mut list = cfg.workspaces.clone();
     let entry = ProjectConfig {
         name: name.clone(),
         git: source,
         tting: false,
+        link,
     };
     match list.iter_mut().find(|w| w.name == ws) {
         Some(w) => w.projects.push(entry),
@@ -278,7 +310,7 @@ pub(crate) async fn create(ctx: &Arc<Ctx>, a: CreateArgs) -> AppResult<Value> {
         }),
     }
     save_workspaces(ctx, &list)?;
-    if matches!(work, Work::Empty) {
+    if matches!(work, Work::Empty | Work::Link(_)) {
         prepare(&ctx.paths, &ws, &name, work).await?;
         return Ok(json!({"ref": project, "name": name, "workspace": ws, "state": "ready"}));
     }
@@ -564,6 +596,16 @@ pub(crate) async fn start_dir(ctx: &Ctx, task: &Item, run: &Run) -> AppResult<(P
         return Ok((ctx.paths.workspaces_root(), json!({})));
     };
     let project = format!("{ws}/{}", p.name);
+    if let Some(link) = p.link.as_deref() {
+        let dir = PathBuf::from(link);
+        if !shared(&cfg, &dir) {
+            return Err(crate::disk::not_allowed(link));
+        }
+        if !dir.is_dir() {
+            return Err(crate::disk::missing(link));
+        }
+        return Ok((dir, json!({"project": project})));
+    }
     let main = ctx.paths.project_git_main(&ws, &p.name);
     if !main.join(".git").exists()
         && let Some(url) = git_url(&p)
@@ -644,21 +686,33 @@ mod tests {
             branch: None,
             path: Some(path.to_string_lossy().into()),
         };
-        assert!(plan(&paths, &args(&paths.home.join("workspace"))).is_err());
         assert!(
-            plan(&paths, &args(d.path())).is_err(),
+            plan(
+                &paths,
+                &Config::default(),
+                &args(&paths.home.join("workspace"))
+            )
+            .is_err()
+        );
+        assert!(
+            plan(&paths, &Config::default(), &args(d.path())).is_err(),
             "셋업 폴더를 품은 폴더도 안 된다"
         );
-        assert!(plan(&paths, &args(&d.path().join("nope"))).is_err());
+        assert!(plan(&paths, &Config::default(), &args(&d.path().join("nope"))).is_err());
         let code = d.path().join("code");
         std::fs::create_dir_all(code.join(".git")).unwrap();
-        let (git, _) = plan(&paths, &args(&code)).unwrap();
+        let (git, _) = plan(&paths, &Config::default(), &args(&code)).unwrap();
         assert!(
             git.is_some_and(|g| g.url.ends_with("code")),
             "git 저장소는 그 폴더를 주소로 받는다"
         );
         let plain = d.path().join("plain");
         std::fs::create_dir_all(&plain).unwrap();
-        assert!(plan(&paths, &args(&plain)).unwrap().0.is_none());
+        assert!(
+            plan(&paths, &Config::default(), &args(&plain))
+                .unwrap()
+                .0
+                .is_none()
+        );
     }
 }

@@ -1,0 +1,23 @@
+{
+  "add": "Add folder",
+  "roots": "Shared folders",
+  "none_title": "No folders shared yet",
+  "none_desc": "Pick a folder on this computer. The app sees and changes files only in the folders you share, and below them.",
+  "hidden": "Hidden files",
+  "link": "Link as project",
+  "linked": "Linked as project {name}",
+  "linked_note": "Project {name} works right here. Runs change the files in this folder, with no copy.",
+  "revoke": "Stop sharing {name}",
+  "revoked": "Stopped sharing {name}. Nothing was deleted.",
+  "gone": "This folder was moved or deleted",
+  "empty": "This folder is empty",
+  "more": "Only the first 2,000 entries are shown.",
+  "untitled_folder": "untitled folder",
+  "untitled_file": "untitled.txt",
+  "new_file": "New file",
+  "copy": "Copy",
+  "cut": "Cut",
+  "paste": "Paste",
+  "trash": "Move to Trash",
+  "trashed": "Moved to the Trash: {n}"
+}

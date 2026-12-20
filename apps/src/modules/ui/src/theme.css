@@ -39,10 +39,24 @@
   --color-scrim: var(--scrim);
   --color-spotlight: var(--spotlight);
   --color-paper: var(--paper);
+  --color-wall-0: var(--wall-0);
+  --color-wall-1: var(--wall-1);
+  --color-wall-2: var(--wall-2);
+  --color-wall-3: var(--wall-3);
+  --color-wall-4: var(--wall-4);
+  --color-app-coral: var(--app-coral);
+  --color-app-amber: var(--app-amber);
+  --color-app-green: var(--app-green);
+  --color-app-teal: var(--app-teal);
+  --color-app-blue: var(--app-blue);
+  --color-app-rose: var(--app-rose);
+  --color-app-slate: var(--app-slate);
+  --color-app-ink: var(--app-ink);
 
   --shadow-*: initial;
   --shadow-pop: 0 1px 2px var(--shadow-color), 0 8px 24px var(--shadow-color);
   --shadow-card: 0 1px 2px var(--shadow-color);
+  --shadow-window: 0 2px 6px var(--shadow-color), 0 14px 32px var(--shadow-color), 0 30px 72px var(--shadow-color);
 }
 
 @theme {
@@ -54,6 +68,7 @@
   --radius-md: 8px;
   --radius-lg: 10px;
   --radius-xl: 14px;
+  --radius-2xl: 20px;
   --radius-full: 9999px;
 
   /* 데스크톱 글자: 화면 제목 20 · 소제목 15 · 본문 14 · 보조 13 · 메타 12 · 최소 11 */

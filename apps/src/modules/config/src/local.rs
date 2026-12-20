@@ -125,6 +125,12 @@ pub fn workspaces_op(list: &[WorkspaceConfig]) -> crate::EditOp {
     crate::EditOp::set(&["workspaces"], value)
 }
 
+/// `folders` 를 통째로 다시 쓰는 편집.
+pub fn folders_op(list: &[crate::DiskFolder]) -> crate::EditOp {
+    let value = serde_yaml::to_value(list).unwrap_or(serde_yaml::Value::Null);
+    crate::EditOp::set(&["folders"], value)
+}
+
 pub fn split_project_ref(r: &str) -> Option<(&str, &str)> {
     let (ws, p) = r.trim().split_once('/')?;
     (!ws.is_empty() && !p.is_empty() && !p.contains('/')).then_some((ws, p))

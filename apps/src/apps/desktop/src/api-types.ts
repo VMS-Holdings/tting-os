@@ -41,8 +41,45 @@ export interface ProjectInfo {
   error: string | null
   /** project 폴더 (`~/.tting/workspace/{ws}/project/{p}`) */
   path: string
-  /** Run 이 일하는 폴더: git 은 `…/git`, 그 밖은 `…/files` */
+  /** Run 이 일하는 폴더: git 은 `…/git`, 그 밖은 `…/files`, 이은 project 는 내준 폴더 자신 */
   work_dir: string
+  /** 사본 없이 내준 폴더에서 제자리로 일한다 */
+  linked?: boolean
+}
+
+/** `disk.roots` 한 줄: Explorer 에 내준 이 컴퓨터의 폴더 */
+export interface DiskRoot {
+  path: string
+  name: string
+  /** 옮기거나 지웠으면 false */
+  exists: boolean
+  /** 앱 자신의 바탕화면 폴더. 내주지 않아도 늘 있고 거둘 수 없다 */
+  builtin: boolean
+}
+
+/** `disk.read`: 글 파일의 내용. `modified_ms` 는 저장할 때 그대로 돌려준다 */
+export interface DiskText {
+  text: string
+  modified_ms: number
+  size: number
+}
+
+export interface DiskEntry {
+  name: string
+  kind: 'dir' | 'file'
+  size: number
+  /** 마지막으로 고친 때 (유닉스 밀리초). 알 수 없으면 0 */
+  modified_ms: number
+  hidden: boolean
+}
+
+/** `disk.list`: 내준 폴더 아래 한 자리의 목록. `more` 면 앞부분만 왔다 */
+export interface DiskList {
+  root: string
+  dir: string
+  path: string
+  items: DiskEntry[]
+  more: boolean
 }
 
 /** Run 이 일할 곳 (`runs.place`) */

@@ -37,6 +37,21 @@
   /* 둘러보기에서 비추는 곳 바깥 (밝은 바탕이라 모달 덮개보다 진하게) */
   --spotlight: color-mix(in srgb, #000000 55%, transparent);
   --paper: #ffffff;
+  /* 바탕화면 셸의 배경 */
+  --wall-0: #f4e9df;
+  --wall-1: #f8d6a8;
+  --wall-2: #bcd8d0;
+  --wall-3: #f2a07c;
+  --wall-4: #e56f47;
+  /* 바탕화면 셸의 앱 아이콘 바탕색 */
+  --app-coral: #e4572e;
+  --app-amber: #d9952a;
+  --app-green: #3f9a67;
+  --app-teal: #2f8f93;
+  --app-blue: #4a79d6;
+  --app-rose: #d0577a;
+  --app-slate: #5f6b7a;
+  --app-ink: #3a3634;
   /* 터미널의 글자 색 */
   --ansi-red: #c5221f;
   --ansi-green: #1e7b34;
@@ -78,6 +93,19 @@
   --scrim: color-mix(in srgb, #000000 55%, transparent);
   --spotlight: color-mix(in srgb, #000000 70%, transparent);
   --paper: #ffffff;
+  --wall-0: #171312;
+  --wall-1: #3d2a1c;
+  --wall-2: #1c3533;
+  --wall-3: #5a2f22;
+  --wall-4: #8a4028;
+  --app-coral: #ee6a42;
+  --app-amber: #dea23c;
+  --app-green: #4daa77;
+  --app-teal: #3ea0a4;
+  --app-blue: #5c8be3;
+  --app-rose: #da6a8a;
+  --app-slate: #76828f;
+  --app-ink: #4a4543;
   --ansi-red: #ff6b6b;
   --ansi-green: #7ccf8a;
   --ansi-yellow: #e5c07b;

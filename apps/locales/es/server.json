@@ -253,5 +253,10 @@
   "scrum.blockers": "Bloqueos",
   "scrum.done_today": "Hecho hoy",
   "scrum.in_progress": "En curso",
-  "scrum.tomorrow": "Mañana"
+  "scrum.tomorrow": "Mañana",
+  "error.disk_not_allowed": "La app no tiene acceso a esta carpeta: {path}",
+  "error.disk_exists": "Ya hay algo llamado {name}.",
+  "error.disk_into_itself": "{name} no se puede mover ni copiar dentro de sí misma.",
+  "error.disk_not_text": "{name} no es un archivo de texto que la app pueda abrir.",
+  "error.disk_changed": "{name} cambió en el disco después de abrirlo. Ábrelo de nuevo antes de guardar."
 }

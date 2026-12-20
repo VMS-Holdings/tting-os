@@ -11,7 +11,7 @@ const READY_MS = 600
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$/u
 const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
 
-type Extra = Pick<ProjectInfo, 'kind' | 'state' | 'error' | 'git'>
+type Extra = Pick<ProjectInfo, 'kind' | 'state' | 'error' | 'git'> & { link?: string }
 /** 예시 project 는 모두 받은 git 저장소다. 화면에서 만든 것만 여기에 상태를 둔다 */
 const made = new Map<string, Extra>()
 
@@ -19,7 +19,9 @@ function info(ws: string, name: string): ProjectInfo {
   const ref = `${ws}/${name}`
   const x = made.get(ref) ?? { kind: 'git', state: 'ready', error: null, git: { url: `https://github.com/${ws}/${name}.git`, branch: 'main' } }
   const path = `${ROOT}/${ws}/project/${name}`
-  return { name, ref, ...x, path, work_dir: `${path}/${x.kind === 'git' ? 'git' : 'files'}` }
+  const { link, ...rest } = x
+  if (link) return { name, ref, ...rest, path, work_dir: link, linked: true }
+  return { name, ref, ...rest, path, work_dir: `${path}/${x.kind === 'git' ? 'git' : 'files'}` }
 }
 
 function find(project: string) {
@@ -42,8 +44,8 @@ export default {
     if (w.projects.some((p) => p.name === name)) throw new FixtureError('conflict', `A project named ${name} is already in this workspace.`)
     const ref = `${w.name}/${name}`
     const git = source === 'git' ? { url: url ?? '', branch: branch ?? null } : source === 'folder' && path?.endsWith('.git') ? { url: path } : null
-    const waits = source !== 'empty'
-    made.set(ref, { kind: git ? 'git' : 'files', state: waits ? 'preparing' : 'ready', error: null, git })
+    const waits = source !== 'empty' && source !== 'link'
+    made.set(ref, { kind: git ? 'git' : 'files', state: waits ? 'preparing' : 'ready', error: null, git, ...(source === 'link' && path ? { link: path } : {}) })
     w.projects.push({ name })
     if (waits)
       setTimeout(() => {

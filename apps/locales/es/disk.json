@@ -1,0 +1,23 @@
+{
+  "add": "Añadir carpeta",
+  "roots": "Carpetas compartidas",
+  "none_title": "Aún no hay carpetas compartidas",
+  "none_desc": "Elige una carpeta de este ordenador. La app solo muestra las carpetas que compartes y lo que hay dentro.",
+  "hidden": "Archivos ocultos",
+  "link": "Vincular como proyecto",
+  "linked": "Vinculada como proyecto {name}",
+  "linked_note": "El proyecto {name} trabaja aquí mismo. Los Run cambian los archivos de esta carpeta, sin copia.",
+  "revoke": "Dejar de compartir {name}",
+  "revoked": "Se dejó de compartir {name}. No se borró nada.",
+  "gone": "Esta carpeta se movió o se borró",
+  "empty": "Esta carpeta está vacía",
+  "more": "Solo se muestran los primeros 2000 elementos.",
+  "untitled_folder": "carpeta sin título",
+  "untitled_file": "sin título.txt",
+  "new_file": "Archivo nuevo",
+  "copy": "Copiar",
+  "cut": "Cortar",
+  "paste": "Pegar",
+  "trash": "Mover a la papelera",
+  "trashed": "Movido a la papelera: {n}"
+}

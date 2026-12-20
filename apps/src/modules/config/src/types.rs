@@ -12,6 +12,9 @@ pub struct Config {
     pub theme: Theme,
     pub tting: TtingSettings,
     pub workspaces: Vec<WorkspaceConfig>,
+    /// Explorer 가 보여 줘도 된다고 사용자가 고른 이 컴퓨터의 폴더.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<DiskFolder>,
     /// 0.1.69(TNG-5521)가 쓴 `projects[]`. 읽을 때 `default` workspace 에 넣고, 앱 서버가 켜질 때 파일에서 지운다 (TNG-5526).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub projects: Vec<ProjectConfig>,
@@ -546,6 +549,13 @@ pub struct WorkspaceConfig {
     pub projects: Vec<ProjectConfig>,
 }
 
+/// 사용자가 Explorer 에 내준 폴더 하나. `path` 는 실제 경로(링크를 푼 것)다.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiskFolder {
+    pub path: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProjectConfig {
@@ -554,6 +564,9 @@ pub struct ProjectConfig {
     pub git: Option<GitSource>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tting: bool,
+    /// 사본을 두지 않고 제자리에서 일하는 폴더 (`folders` 로 내준 폴더나 그 아래).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
