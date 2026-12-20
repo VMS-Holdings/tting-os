@@ -39,6 +39,7 @@ pub(crate) struct CaptureArgs {
     pub(crate) due: Option<String>,
     pub(crate) tags: Option<Vec<String>>,
     pub(crate) context_ref: Option<String>,
+    pub(crate) workspace: Option<String>,
     pub(crate) project: Option<String>,
     pub(crate) priority_level: Option<String>,
     /// People 의 handle. 비우면 담당 없이 만든다 (내 것으로 본다).
@@ -48,6 +49,17 @@ pub(crate) struct CaptureArgs {
     pub(crate) source: Option<String>,
     #[serde(default, rename = "_via")]
     pub(crate) via: crate::activity::Via,
+}
+
+#[derive(Deserialize, Default)]
+pub(crate) struct WorkspaceArgs {
+    pub(crate) workspace: Option<String>,
+}
+
+/// 요청이 workspace 를 주지 않으면 첫 workspace (없으면 `default`).
+pub(crate) fn workspace_or_default(ctx: &Ctx, w: Option<String>) -> String {
+    w.filter(|w| !w.trim().is_empty())
+        .unwrap_or_else(|| ctx.config().default_workspace().to_string())
 }
 
 #[derive(Deserialize)]
@@ -134,6 +146,7 @@ pub(crate) struct PersonIdArgs {
 #[derive(Deserialize)]
 pub(crate) struct ScrumArgs {
     pub(crate) kind: String,
+    pub(crate) workspace: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -149,6 +162,8 @@ pub(crate) struct SearchArgs {
     pub(crate) q: String,
     pub(crate) sections: Option<Vec<String>>,
     pub(crate) limit: Option<i64>,
+    /// 할 일 · 메모 · Run · 대화를 이 workspace 의 것만. 비우면 모두.
+    pub(crate) workspace: Option<String>,
 }
 
 pub(crate) fn date(s: Option<&str>) -> AppResult<NaiveDate> {
@@ -212,12 +227,15 @@ pub(crate) async fn capture(ctx: &Ctx, a: CaptureArgs, source: &str) -> AppResul
             meta["assignee"] = json!(handle);
         }
     }
+    let mut workspace = a.workspace.filter(|w| !w.trim().is_empty());
     let mut context = None;
     if let Some(c) = a.context_ref.as_deref().filter(|s| !s.is_empty()) {
         let target = tasks::resolve(pool, c).await?;
         meta["task_id"] = json!(target.id);
         context = (kind == "note").then(|| target.id.clone());
+        workspace.get_or_insert(target.workspace);
     }
+    let workspace = workspace_or_default(ctx, workspace);
     let due = a
         .due
         .as_deref()
@@ -233,6 +251,7 @@ pub(crate) async fn capture(ctx: &Ctx, a: CaptureArgs, source: &str) -> AppResul
             status: if kind == "task" { a.status } else { None },
             priority: a.priority.filter(|p| !p.is_empty()),
             priority_level: a.priority_level.filter(|p| !p.is_empty()),
+            workspace: Some(workspace),
             project: a.project.filter(|p| !p.is_empty()),
             due,
             tags: a.tags.unwrap_or_default(),
@@ -285,15 +304,16 @@ pub(crate) fn scrum_heads(ctx: &Ctx) -> board::ScrumHeads {
     board::ScrumHeads::translated(|key| ctx.t(key, &Default::default()))
 }
 
-pub(crate) async fn today(ctx: &Ctx) -> AppResult<board::Today> {
+pub(crate) async fn today(ctx: &Ctx, workspace: Option<String>) -> AppResult<board::Today> {
     let me = ctx.config().me().map(|p| p.handle.clone());
     let heads = scrum_heads(ctx);
     let pool = ctx.app_sqlite()?;
     let day = today_kst();
+    let ws = workspace_or_default(ctx, workspace);
     let (mut t, mut saved) = pool
         .read(move |c| {
             Ok((
-                board::today(c, day, me.as_deref(), &heads)?,
+                board::today(c, Some(&ws), day, me.as_deref(), &heads)?,
                 scrum::saved_on(c, day)?,
             ))
         })
@@ -368,4 +388,19 @@ pub(crate) async fn scrum_save(ctx: &Ctx, a: ScrumSaveArgs) -> AppResult<Value> 
     let saved = scrum::save(ctx.app_sqlite()?, &handle, &a.kind, today_kst(), &a.text).await?;
     ctx.events.changed("scrum");
     Ok(json!({"ok": true, "saved": saved, "handle": handle, "kind": a.kind}))
+}
+
+/// 화면의 workspace 고르기 목록. 설정에 없으면 할 일이 들어가는 `default` 하나.
+pub(crate) fn workspaces(ctx: &Ctx) -> Value {
+    let cfg = ctx.config();
+    let items: Vec<Value> = cfg
+        .workspaces
+        .iter()
+        .filter(|w| !w.name.trim().is_empty())
+        .map(|w| json!({"name": w.name, "projects": w.projects.iter().map(|p| json!({"name": p.name})).collect::<Vec<_>>()}))
+        .collect();
+    if items.is_empty() {
+        return json!({"items": [{"name": cfg.default_workspace(), "projects": []}]});
+    }
+    json!({"items": items})
 }

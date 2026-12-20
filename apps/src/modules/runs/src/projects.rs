@@ -10,13 +10,15 @@ use serde_json::{Value, json};
 use tting_os_app::tasks::{self, Item};
 use tting_os_base::refs::parse_ref;
 use tting_os_base::{AppError, AppResult, vars};
-use tting_os_config::{Config, GitSource, Paths, ProjectConfig, projects_op, valid_name};
+use tting_os_config::{
+    Config, GitSource, Paths, ProjectConfig, WorkspaceConfig, valid_name, workspaces_op,
+};
 use tting_os_db::rusqlite::params;
 use tting_os_db::{all, exec, scalar};
 use tting_os_runtime::Ctx;
 
 use crate::Run;
-use crate::worktree::{self, git, short_id};
+use crate::workspace::{self, git, short_id};
 
 const SCOPE: &str = "projects";
 const TRASH_STAMP: &str = "%Y%m%dT%H%M%S";
@@ -51,8 +53,8 @@ fn set_prep(paths: &Paths, project: &str, p: Option<Prep>) {
     };
 }
 
-fn has_git(paths: &Paths, p: &str) -> bool {
-    paths.project_git_main(p).join(".git").exists()
+fn has_git(paths: &Paths, ws: &str, p: &str) -> bool {
+    paths.project_git_main(ws, p).join(".git").exists()
 }
 
 fn git_url(p: &ProjectConfig) -> Option<&str> {
@@ -63,20 +65,20 @@ fn git_url(p: &ProjectConfig) -> Option<&str> {
 }
 
 /// `projects.list` 의 project 한 줄에 붙는 상태.
-pub(crate) fn status(paths: &Paths, p: &ProjectConfig) -> Value {
-    let project = p.name.as_str();
-    let git = has_git(paths, &p.name);
+pub(crate) fn status(paths: &Paths, ws: &str, p: &ProjectConfig) -> Value {
+    let project = format!("{ws}/{}", p.name);
+    let git = has_git(paths, ws, &p.name);
     let kind = if git || git_url(p).is_some() {
         "git"
     } else {
         "files"
     };
     let work_dir = if kind == "git" {
-        paths.project_dir(&p.name).join("git")
+        paths.project_dir(ws, &p.name).join("git")
     } else {
-        paths.project_files_dir(&p.name)
+        paths.project_files_dir(ws, &p.name)
     };
-    let prep = prep_of(paths, project);
+    let prep = prep_of(paths, &project);
     let state = match &prep {
         Some(x) => x.state,
         None if kind == "git" && !git => "missing",
@@ -107,8 +109,8 @@ fn unknown(project: &str) -> AppError {
     )
 }
 
-fn save_projects(ctx: &Ctx, list: &[ProjectConfig]) -> AppResult<()> {
-    tting_os_config::edit_config_file(&ctx.paths, None, &[projects_op(list)])?;
+fn save_workspaces(ctx: &Ctx, list: &[WorkspaceConfig]) -> AppResult<()> {
+    tting_os_config::edit_config_file(&ctx.paths, None, &[workspaces_op(list)])?;
     ctx.reload_config()?;
     ctx.events.changed(SCOPE);
     ctx.events.changed("settings");
@@ -117,6 +119,7 @@ fn save_projects(ctx: &Ctx, list: &[ProjectConfig]) -> AppResult<()> {
 
 #[derive(Deserialize)]
 pub(crate) struct CreateArgs {
+    workspace: Option<String>,
     name: String,
     /// `git`(주소로 받기) · `folder`(이 컴퓨터의 폴더 가져오기) · `empty`
     source: String,
@@ -213,37 +216,46 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-async fn prepare(paths: &Paths, name: &str, work: Work) -> AppResult<()> {
+async fn prepare(paths: &Paths, ws: &str, name: &str, work: Work) -> AppResult<()> {
     match work {
         Work::Clone { url, branch } => {
-            worktree::sync_git(&paths.project_git_main(name), &url, branch.as_deref())
+            workspace::sync_git(&paths.project_git_main(ws, name), &url, branch.as_deref())
                 .await
                 .map(|_| ())
         }
         Work::Copy(from) => {
-            let to = paths.project_files_dir(name);
+            let to = paths.project_files_dir(ws, name);
             tokio::task::spawn_blocking(move || copy_dir(&from, &to))
                 .await
                 .map_err(AppError::internal)?
                 .map_err(AppError::internal)
         }
         Work::Empty => {
-            std::fs::create_dir_all(paths.project_files_dir(name)).map_err(AppError::internal)
+            std::fs::create_dir_all(paths.project_files_dir(ws, name)).map_err(AppError::internal)
         }
     }
 }
 
 pub(crate) async fn create(ctx: &Arc<Ctx>, a: CreateArgs) -> AppResult<Value> {
     let cfg = ctx.config();
+    let ws = checked(
+        a.workspace
+            .as_deref()
+            .filter(|w| !w.trim().is_empty())
+            .unwrap_or(cfg.default_workspace()),
+    )?;
     let name = checked(&a.name)?;
-    if cfg.project(&name).is_some() {
-        return Err(AppError::conflict(format!("project exists: {name}")).keyed(
-            "server.error.project_exists",
-            "name",
-            name,
-        ));
+    let project = format!("{ws}/{name}");
+    if cfg.project(&project).is_some() {
+        return Err(
+            AppError::conflict(format!("project exists: {project}")).keyed(
+                "server.error.project_exists",
+                "name",
+                name,
+            ),
+        );
     }
-    let dir = ctx.paths.project_dir(&name);
+    let dir = ctx.paths.project_dir(&ws, &name);
     if std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_some()) {
         return Err(AppError::conflict("project folder exists").keyed(
             "server.error.project_folder_exists",
@@ -252,28 +264,35 @@ pub(crate) async fn create(ctx: &Arc<Ctx>, a: CreateArgs) -> AppResult<Value> {
         ));
     }
     let (source, work) = plan(&ctx.paths, &a)?;
-    let mut list = cfg.projects.clone();
-    list.push(ProjectConfig {
+    let mut list = cfg.workspaces.clone();
+    let entry = ProjectConfig {
         name: name.clone(),
         git: source,
         tting: false,
-    });
-    save_projects(ctx, &list)?;
+    };
+    match list.iter_mut().find(|w| w.name == ws) {
+        Some(w) => w.projects.push(entry),
+        None => list.push(WorkspaceConfig {
+            name: ws.clone(),
+            projects: vec![entry],
+        }),
+    }
+    save_workspaces(ctx, &list)?;
     if matches!(work, Work::Empty) {
-        prepare(&ctx.paths, &name, work).await?;
-        return Ok(json!({"name": name, "state": "ready"}));
+        prepare(&ctx.paths, &ws, &name, work).await?;
+        return Ok(json!({"ref": project, "name": name, "workspace": ws, "state": "ready"}));
     }
     set_prep(
         &ctx.paths,
-        &name,
+        &project,
         Some(Prep {
             state: "preparing",
             error: None,
         }),
     );
-    let (c, p) = (ctx.clone(), name.clone());
+    let (c, p, w, n) = (ctx.clone(), project.clone(), ws.clone(), name.clone());
     tokio::spawn(async move {
-        let failed = prepare(&c.paths, &p, work).await.err().map(|e| {
+        let failed = prepare(&c.paths, &w, &n, work).await.err().map(|e| {
             tracing::warn!(project = %p, error = %e, "project preparation failed");
             Prep {
                 state: "failed",
@@ -283,14 +302,14 @@ pub(crate) async fn create(ctx: &Arc<Ctx>, a: CreateArgs) -> AppResult<Value> {
         set_prep(&c.paths, &p, failed);
         c.events.changed(SCOPE);
     });
-    Ok(json!({"name": name, "state": "preparing"}))
+    Ok(json!({"ref": project, "name": name, "workspace": ws, "state": "preparing"}))
 }
 
-/// 설정에 있는 project 의 이름.
-fn known(cfg: &Config, project: &str) -> AppResult<String> {
+/// 설정에 있는 project 와 그 workspace 이름 · project 이름.
+fn known(cfg: &Config, project: &str) -> AppResult<(String, String)> {
     crate::rules::check_project(project)?;
-    let p = cfg.project(project).ok_or_else(|| unknown(project))?;
-    Ok(p.name.clone())
+    let (w, p) = cfg.project(project).ok_or_else(|| unknown(project))?;
+    Ok((w.name.clone(), p.name.clone()))
 }
 
 /// 도는 Run 이 있거나 받는 중이면 이름 바꾸기 · 지우기를 막는다.
@@ -362,11 +381,11 @@ fn after_change(ctx: &Ctx) {
 
 pub(crate) async fn rename(ctx: &Arc<Ctx>, project: &str, name: &str) -> AppResult<Value> {
     let cfg = ctx.config();
-    let old = known(&cfg, project)?;
+    let (ws, old) = known(&cfg, project)?;
     let name = checked(name)?;
-    let next = name.clone();
+    let next = format!("{ws}/{name}");
     if name == old {
-        return Ok(json!({"name": name}));
+        return Ok(json!({"ref": next, "name": name}));
     }
     if cfg.project(&next).is_some() {
         return Err(AppError::conflict(format!("project exists: {next}")).keyed(
@@ -376,7 +395,10 @@ pub(crate) async fn rename(ctx: &Arc<Ctx>, project: &str, name: &str) -> AppResu
         ));
     }
     check_idle(ctx, project).await?;
-    let (from, to) = (ctx.paths.project_dir(&old), ctx.paths.project_dir(&name));
+    let (from, to) = (
+        ctx.paths.project_dir(&ws, &old),
+        ctx.paths.project_dir(&ws, &name),
+    );
     if to.exists() {
         return Err(AppError::conflict("project folder exists").keyed(
             "server.error.project_folder_exists",
@@ -387,29 +409,38 @@ pub(crate) async fn rename(ctx: &Arc<Ctx>, project: &str, name: &str) -> AppResu
     if from.exists() {
         std::fs::rename(&from, &to).map_err(AppError::internal)?;
         // worktree 는 절대 경로를 적어 두므로 옮긴 뒤 다시 잇는다
-        if has_git(&ctx.paths, &name) {
-            let _ = git(&ctx.paths.project_git_main(&name), &["worktree", "repair"]).await;
+        if has_git(&ctx.paths, &ws, &name) {
+            let _ = git(
+                &ctx.paths.project_git_main(&ws, &name),
+                &["worktree", "repair"],
+            )
+            .await;
         }
     }
-    let mut list = cfg.projects.clone();
-    for p in list.iter_mut().filter(|p| p.name == old) {
+    let mut list = cfg.workspaces.clone();
+    for p in list
+        .iter_mut()
+        .filter(|w| w.name == ws)
+        .flat_map(|w| w.projects.iter_mut())
+        .filter(|p| p.name == old)
+    {
         p.name = name.clone();
     }
-    save_projects(ctx, &list)?;
-    let moved = retarget(ctx, project, Some((next, name.clone(), from, to))).await?;
+    save_workspaces(ctx, &list)?;
+    let moved = retarget(ctx, project, Some((next.clone(), name.clone(), from, to))).await?;
     after_change(ctx);
-    Ok(json!({"name": name, "tasks": moved}))
+    Ok(json!({"ref": next, "name": name, "tasks": moved}))
 }
 
-/// 작업 폴더는 지우지 않고 `~/.tting/project/.trash/{시각}-{이름}/` 으로 옮긴다. 할 일은 남고 project 만 빠진다.
+/// 작업 폴더는 지우지 않고 workspace 의 `.trash/{시각}-{이름}/` 으로 옮긴다. 할 일은 남고 project 만 빠진다.
 pub(crate) async fn delete(ctx: &Arc<Ctx>, project: &str) -> AppResult<Value> {
     let cfg = ctx.config();
-    let name = known(&cfg, project)?;
+    let (ws, name) = known(&cfg, project)?;
     check_idle(ctx, project).await?;
-    let dir = ctx.paths.project_dir(&name);
+    let dir = ctx.paths.project_dir(&ws, &name);
     let mut trashed = None;
     if dir.exists() {
-        let trash = ctx.paths.project_trash_dir();
+        let trash = ctx.paths.workspace_trash_dir(&ws);
         std::fs::create_dir_all(&trash).map_err(AppError::internal)?;
         let stamp = chrono::Utc::now().format(TRASH_STAMP);
         let to = (1..)
@@ -428,10 +459,12 @@ pub(crate) async fn delete(ctx: &Arc<Ctx>, project: &str) -> AppResult<Value> {
         std::fs::write(to.join(DELETED_FILE), meta.to_string()).map_err(AppError::internal)?;
         trashed = Some(to);
     }
-    let mut list = cfg.projects.clone();
-    list.retain(|p| p.name != name);
+    let mut list = cfg.workspaces.clone();
+    for w in list.iter_mut().filter(|w| w.name == ws) {
+        w.projects.retain(|p| p.name != name);
+    }
     set_prep(&ctx.paths, project, None);
-    save_projects(ctx, &list)?;
+    save_workspaces(ctx, &list)?;
     let tasks = retarget(ctx, project, None).await?;
     after_change(ctx);
     Ok(json!({"ok": true, "tasks": tasks, "trash": trashed}))
@@ -456,34 +489,34 @@ pub(crate) struct Place {
     pub error: Option<String>,
 }
 
-fn project_of(cfg: &Config, task: &Item) -> Option<ProjectConfig> {
+fn project_of(cfg: &Config, task: &Item) -> Option<(String, ProjectConfig)> {
     let r = task.project.as_deref()?;
-    let p = cfg.project(r)?;
-    (crate::rules::check_project(r).is_ok()).then(|| p.clone())
+    let (w, p) = cfg.project(r)?;
+    (crate::rules::check_project(r).is_ok()).then(|| (w.name.clone(), p.clone()))
 }
 
 pub(crate) async fn place_of(ctx: &Ctx, task: &Item) -> Place {
     let cfg = ctx.config();
-    let Some(p) = project_of(&cfg, task) else {
+    let Some((ws, p)) = project_of(&cfg, task) else {
         return Place {
             project: None,
             kind: "home",
-            path: ctx.paths.projects_root(),
+            path: ctx.paths.workspaces_root(),
             branch: None,
             state: "ready".into(),
             error: None,
         };
     };
-    let st = status(&ctx.paths, &p);
+    let st = status(&ctx.paths, &ws, &p);
     let kind = if st["kind"] == "git" { "git" } else { "files" };
-    let main = ctx.paths.project_git_main(&p.name);
+    let main = ctx.paths.project_git_main(&ws, &p.name);
     let branch = if kind == "git" && main.join(".git").exists() {
-        Some(worktree::default_branch(&main, &p).await)
+        Some(workspace::default_branch(&main, &p).await)
     } else {
         None
     };
     Place {
-        project: Some(p.name.clone()),
+        project: Some(format!("{ws}/{}", p.name)),
         kind,
         path: st["work_dir"]
             .as_str()
@@ -527,16 +560,16 @@ pub(crate) async fn place_of_ref(ctx: &Ctx, task: &str, run: Option<&str>) -> Ap
 /// 돌려주는 것은 세션 폴더와 `runs` 에 적을 project · branch · worktree.
 pub(crate) async fn start_dir(ctx: &Ctx, task: &Item, run: &Run) -> AppResult<(PathBuf, Value)> {
     let cfg = ctx.config();
-    let Some(p) = project_of(&cfg, task) else {
-        return Ok((ctx.paths.projects_root(), json!({})));
+    let Some((ws, p)) = project_of(&cfg, task) else {
+        return Ok((ctx.paths.workspaces_root(), json!({})));
     };
-    let project = p.name.clone();
-    let main = ctx.paths.project_git_main(&p.name);
+    let project = format!("{ws}/{}", p.name);
+    let main = ctx.paths.project_git_main(&ws, &p.name);
     if !main.join(".git").exists()
         && let Some(url) = git_url(&p)
     {
         let branch = p.git.as_ref().and_then(|g| g.branch.as_deref());
-        worktree::sync_git(&main, url, branch).await.map_err(|e| {
+        workspace::sync_git(&main, url, branch).await.map_err(|e| {
             e.keyed(
                 "server.error.project_not_downloaded",
                 "project",
@@ -546,7 +579,7 @@ pub(crate) async fn start_dir(ctx: &Ctx, task: &Item, run: &Run) -> AppResult<(P
         forget_failure(&ctx.paths, &project);
     }
     if !main.join(".git").exists() {
-        let dir = ctx.paths.project_files_dir(&p.name);
+        let dir = ctx.paths.project_files_dir(&ws, &p.name);
         std::fs::create_dir_all(&dir).map_err(AppError::internal)?;
         return Ok((dir, json!({"project": project})));
     }
@@ -554,8 +587,8 @@ pub(crate) async fn start_dir(ctx: &Ctx, task: &Item, run: &Run) -> AppResult<(P
         .branch
         .clone()
         .unwrap_or_else(|| format!("run/{}", short_id(&run.id)));
-    let path = worktree::ensure_worktree(&ctx.paths, &cfg, &project, &run.id, &branch).await?;
-    let branch = worktree::current_branch(&path).await.unwrap_or(branch);
+    let path = workspace::ensure_worktree(&ctx.paths, &cfg, &project, &run.id, &branch).await?;
+    let branch = workspace::current_branch(&path).await.unwrap_or(branch);
     let patch = json!({"project": project, "branch": branch, "worktree": path});
     Ok((path, patch))
 }
@@ -602,15 +635,16 @@ mod tests {
     fn a_folder_inside_the_setup_folder_is_refused() {
         let d = tempfile::tempdir().unwrap();
         let paths = Paths::at(d.path().join("home"), d.path());
-        std::fs::create_dir_all(paths.projects_root()).unwrap();
+        std::fs::create_dir_all(paths.home.join("workspace")).unwrap();
         let args = |path: &Path| CreateArgs {
+            workspace: None,
             name: "x".into(),
             source: "folder".into(),
             url: None,
             branch: None,
             path: Some(path.to_string_lossy().into()),
         };
-        assert!(plan(&paths, &args(&paths.projects_root())).is_err());
+        assert!(plan(&paths, &args(&paths.home.join("workspace"))).is_err());
         assert!(
             plan(&paths, &args(d.path())).is_err(),
             "셋업 폴더를 품은 폴더도 안 된다"

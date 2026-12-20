@@ -273,8 +273,8 @@ impl Subject {
             "language" => ctx.lang(),
             "ref" => "#sample",
             "run" => "sample",
-            "project_root" => ctx.paths.projects_root().to_string_lossy().to_string(),
-            "projects" => cfg.project_names().join(", "),
+            "workspace" => ctx.paths.workspaces_root().to_string_lossy().to_string(),
+            "projects" => cfg.project_refs().join(", "),
             "skill_dir" => dir.unwrap_or_default(),
             "preview_dir" => ctx.paths.data_dir().join("previews/sample").to_string_lossy().to_string(),
         }

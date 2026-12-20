@@ -6,15 +6,16 @@ const folder = (id: string, o: Partial<FolderRow> = {}): FolderRow => ({ id, pro
 const task = (id: string, status: TaskStatus, project: string | null = null) => ({ id, ref: `#${id}`, kind: 'task', title: id, status, project }) as Item
 
 const tree: FolderTree = {
+  workspace: 'acme',
   kinds: [
     { id: 'project', name: null, emoji: '📦', preset: true },
     { id: 'epic', name: null, emoji: '🎯', preset: true },
     { id: 'folder', name: null, emoji: '📁', preset: true },
   ],
   folders: [
-    folder('web', { kind: 'project', project: 'web' }),
-    folder('login', { kind: 'epic', project: 'web', parent_id: 'web' }),
-    folder('old', { project: 'web', parent_id: 'web', archived_at: 1 }),
+    folder('web', { kind: 'project', project: 'acme/web' }),
+    folder('login', { kind: 'epic', project: 'acme/web', parent_id: 'web' }),
+    folder('old', { project: 'acme/web', parent_id: 'web', archived_at: 1 }),
     folder('notes', { emoji: '📚' }),
   ],
   links: [
@@ -23,7 +24,7 @@ const tree: FolderTree = {
   ],
   cells: [],
 }
-const tasks = [task('a', 'todo', 'web'), task('b', 'in_progress', 'web'), task('c', 'in_review', 'web'), task('d', 'backlog', 'web'), task('gone', 'todo', 'web'), task('e', 'todo'), task('f', 'in_progress'), task('g', 'done', 'web'), task('h', 'canceled')]
+const tasks = [task('a', 'todo', 'acme/web'), task('b', 'in_progress', 'acme/web'), task('c', 'in_review', 'acme/web'), task('d', 'backlog', 'acme/web'), task('gone', 'todo', 'acme/web'), task('e', 'todo'), task('f', 'in_progress'), task('g', 'done', 'acme/web'), task('h', 'canceled')]
 const m = new Model(tree, tasks)
 const keys = (folder: string | null, view: 'folder' | 'active' | 'archive' = 'folder') => m.entries({ folder, view }).map((e) => e.key)
 
@@ -43,13 +44,13 @@ describe('Explorer 폴더 화면의 자리', () => {
 
   it('새 할 일은 보고 있는 폴더와 그 project 로 간다', () => {
     expect(m.newTaskAt({ folder: null, view: 'folder' })).toEqual({ project: null, folder: null, here: true })
-    expect(m.newTaskAt({ folder: 'web', view: 'folder' })).toEqual({ project: 'web', folder: null, here: true })
-    expect(m.newTaskAt({ folder: 'login', view: 'folder' })).toEqual({ project: 'web', folder: 'login', here: true })
-    expect(m.newTaskAt({ folder: 'web', view: 'active' }), '묶음 「진행 중」에서는 그 폴더로').toEqual({ project: 'web', folder: null, here: true })
+    expect(m.newTaskAt({ folder: 'web', view: 'folder' })).toEqual({ project: 'acme/web', folder: null, here: true })
+    expect(m.newTaskAt({ folder: 'login', view: 'folder' })).toEqual({ project: 'acme/web', folder: 'login', here: true })
+    expect(m.newTaskAt({ folder: 'web', view: 'active' }), '묶음 「진행 중」에서는 그 폴더로').toEqual({ project: 'acme/web', folder: null, here: true })
     expect(m.newTaskAt({ folder: 'notes', view: 'folder' })).toEqual({ project: null, folder: 'notes', here: true })
-    expect(m.newTaskAt({ folder: 'login', view: 'folder' }, 'web')).toEqual({ project: 'web', folder: 'login', here: true })
-    expect(m.newTaskAt({ folder: 'login', view: 'folder' }, 'api'), '다른 project 를 고르면 그 project 로만').toEqual({ project: 'api', folder: null, here: false })
-    expect(m.newTaskAt({ folder: null, view: 'folder' }, 'api')).toEqual({ project: 'api', folder: null, here: false })
+    expect(m.newTaskAt({ folder: 'login', view: 'folder' }, 'acme/web')).toEqual({ project: 'acme/web', folder: 'login', here: true })
+    expect(m.newTaskAt({ folder: 'login', view: 'folder' }, 'acme/api'), '다른 project 를 고르면 그 project 로만').toEqual({ project: 'acme/api', folder: null, here: false })
+    expect(m.newTaskAt({ folder: null, view: 'folder' }, 'acme/api')).toEqual({ project: 'acme/api', folder: null, here: false })
   })
 
   it('project 폴더 안: 하위 폴더, 진행 중 · 검토 중 묶음, 그 밖의 할 일은 파일', () => {

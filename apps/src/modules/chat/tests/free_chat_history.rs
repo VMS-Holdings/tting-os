@@ -18,8 +18,8 @@ async fn task(db: &Store, id: &'static str) {
     db.write(move |tx| {
         exec(
             tx,
-            "INSERT INTO items (id, kind, title, status, source, source_id, created_at)
-             VALUES (?1, 'task', ?1, 'todo', 'manual', ?1, 0)",
+            "INSERT INTO items (id, kind, title, status, source, source_id, workspace, created_at)
+             VALUES (?1, 'task', ?1, 'todo', 'manual', ?1, 'main', 0)",
             [id],
         )
     })

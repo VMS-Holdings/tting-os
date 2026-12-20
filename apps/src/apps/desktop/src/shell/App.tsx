@@ -36,6 +36,7 @@ import { UpdateBadge } from './UpdateBadge'
 import { UsageRings } from './UsageRings'
 import { goPlace, PLACES, remember } from './views'
 import { useTheme } from './theme'
+import { WorkspaceDialog } from './WorkspaceDialog'
 import { undoLast } from './undo'
 
 /** 화면 하나가 깨져도 셸은 산다 (data-render-error 로 E2E 가 잡는다) */
@@ -85,6 +86,7 @@ function Shell() {
   const [searchOpen, setSearchOpen] = React.useState(false)
   const [mergeOpen, setMergeOpen] = React.useState(false)
   const [projectOpen, setProjectOpen] = React.useState(false)
+  const [workspaceOpen, setWorkspaceOpen] = React.useState(false)
   const memoCount = useLatest('app.memos', {}, { scopes: ['memos', 'tasks'] }).data?.inbox.length ?? 0
   const mailCount = useLatest('mail.list', {}, { scopes: ['outputs'] }).data?.waiting ?? 0
   const failed = useDoctorFailures()
@@ -151,6 +153,7 @@ function Shell() {
       handleShellActions((a) => {
         if (a === 'search') setSearchOpen(true)
         else if (a === 'new_project') setProjectOpen(true)
+        else if (a === 'new_workspace') setWorkspaceOpen(true)
         else if (a === 'new_task') startNewTask()
         else runInPlace(a, ownsMerge(peekRoute()), () => setMergeOpen(true))
       }),
@@ -272,6 +275,7 @@ function Shell() {
       <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
       <MergeDialog open={mergeOpen} onOpenChange={setMergeOpen} />
       <NewProjectDialog open={projectOpen} onOpenChange={setProjectOpen} />
+      <WorkspaceDialog open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
     </>
   )
 }

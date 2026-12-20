@@ -20,7 +20,7 @@ The app opens on **Today** (`1`), at the top of the side navigation: my turn, to
 
 The three tabs are three ways to look at your tasks. They appear in the heading only while Task is open. The number keys take you there from any screen.
 
-- **Task** (`2`) — all your tasks. The same screen opens from Task in the side navigation.
+- **Task** (`2`) — every task in the workspace. The same screen opens from Task in the side navigation.
 - **Chatting** (`3`) — each task has one Task Chat for planning and any number of Runs that do the work. Chats that aren’t tied to a task are under Free chats in the side navigation.
 - **Explorer** (`4`) — projects, folders and tasks as folders and files.
 
@@ -93,7 +93,7 @@ In **Settings → Connections → Task MCP**, turn on the accounts to use for ta
 - **Work assigned to you** becomes a task at once: issues, cards, review requests and Notion items.
 - For **messages and comments that call you, and mail you receive**, AI decides whether each one is a task. When it is unclear, choose **Make it a task** or **Not a task** in My turn on Today.
 - **Received** shows why AI decided so, and you can change it. AI follows your choice next time.
-- In **Task MCP settings**, write what counts as a task. For Notion, add links to the databases to read.
+- In **Task MCP settings**, write what counts as a task and pick the workspace for the tasks. For Notion, add links to the databases to read.
 - When the status, title, due date or comments change in the original, the task changes too. Nothing is written to the original.
 
 ## Explorer
@@ -101,7 +101,7 @@ In **Settings → Connections → Task MCP**, turn on the accounts to use for ta
 ![Explorer: path · icons or list · new project · project folders · archive](shots/explorer.en.png)
 
 - Explorer holds tasks only. The top level has the project folders, the folders you made and the Archive (finished tasks). Tasks without a project show here too.
-- The small path next to the title (`› Top level › folder`) takes you to the folders above.
+- The small path next to the title (`› workspace › folder`) takes you to the folders above.
 - A task you write in the input below goes into the folder you are looking at (and its project). **Combine tasks** works here too: pick two or more task files and choose the one to keep.
 - Double-click a folder to go in. Tasks in progress or in review gather in the **In progress** group; the other tasks show as files. Double-click a task to open its room in Chatting.
 - Drag a task or a folder onto a folder to move it. Dropping a task on the **Archive** finishes it; right-click it in the Archive to restore it.
@@ -113,10 +113,10 @@ In **Settings → Connections → Task MCP**, turn on the accounts to use for ta
 ![Works in: the room head and New run](shots/place.en.png)
 
 - Make one with **New project** at the top of Explorer: a git address, a folder on this computer, or an empty project. A folder is copied; your own folder is not changed.
-- A project is kept in `~/.tting/project/<name>/`.
-- When a task has a project, its Runs work in that project's working folder. A project with git gives every Run a new branch and folder; one without git works in its `files` folder. A task without a project works in `~/.tting/project/`.
+- A project is kept in `~/.tting/workspace/<workspace>/project/<name>/`.
+- When a task has a project, its Runs work in that project's working folder. A project with git gives every Run a new branch and folder; one without git works in its `files` folder. A task without a project works in the workspace folder.
 - **Works in** is shown in the room head, on the card that starts a Run and on the approval card for a new Run, so you see the folder and the branch before it starts. Click it to open the folder.
-- Right-click a project folder to rename or delete it. Deleting keeps its tasks and moves the working folder to `~/.tting/project/.trash/`.
+- Right-click a project folder to rename or delete it. Deleting keeps its tasks and moves the working folder to the `.trash` folder of the workspace.
 
 ## What is happening now
 
@@ -142,7 +142,7 @@ Settings → **Skills** shows the skills on this computer in three layers.
 
 ## Where the settings are
 
-- **Settings** (`⌘,`) has Account, Appearance, Notifications, General, Models, Roles & areas, Skills, Prompt/Skill test, Service status, Connections, Command line, Diagnostics and Advanced. While it is open, its menu takes the place of the side navigation: **Back to app** at the top, then the settings search and the menus. Back to app or `Esc` returns you to the screen you were on. Hover a menu to see what it holds.
+- **Settings** (`⌘,`) has Account, Appearance, Notifications, General, Workspace, Models, Roles & areas, Skills, Prompt/Skill test, Service status, Connections, Command line, Diagnostics and Advanced. While it is open, its menu takes the place of the side navigation: **Back to app** at the top, then the settings search and the menus. Back to app or `Esc` returns you to the screen you were on. Hover a menu to see what it holds.
   In Models, **Add account** signs in to another Claude Code, Antigravity or Codex account in your browser, and **Switch** changes the account used by tting-os and your terminal.
 - The plugin channel and each plugin's settings are on the **Plugins** screen, under Extensions in the side navigation. **Run in tting** is under **Run settings** on the **Marketplace** screen.
 - Scheduled runs, scheduled prompts, starting runs on many tasks and system loops are on the **Automations** screen.
@@ -157,6 +157,12 @@ Move tasks, chats, Runs, attachments, memory, knowledge, the graph, vaults and n
 - Passwords, sign-ins, settings and plugins are never included. On a new computer, connect your services again.
 
 You can also ask in a chat ("export all my data"), and other agents connected in **Settings → Command line** can do the same.
+
+## Workspace
+
+Tasks, chats, folders and projects belong to a workspace. When there are two or more, pick one at the bottom of the side navigation. Today, Task, Chatting and Explorer follow it.
+
+Make and rename workspaces in Settings → Workspace. Renaming carries everything in it and its folder along. It cannot be renamed while one of its Runs is going, and only an empty workspace can be deleted.
 
 ## Shortcuts
 

@@ -27,6 +27,11 @@ const SETUP_FILE: &str = "setup.json";
 /// 일정 한 줄에 보이는 사람 수.
 const PEOPLE_SHOWN: usize = 4;
 
+#[derive(Deserialize, Default)]
+struct TurnArgs {
+    workspace: Option<String>,
+}
+
 /// 급한 순서.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -172,13 +177,13 @@ fn sort_turns(items: &mut [Turn]) {
     items.sort_by(|a, b| (a.kind, b.at).cmp(&(b.kind, a.at)));
 }
 
-async fn my_turn(ctx: &Arc<Ctx>) -> AppResult<Value> {
-    let mut items: Vec<Turn> = tting_os_runs::live_entries(ctx)
+async fn my_turn(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> {
+    let mut items: Vec<Turn> = tting_os_runs::live_entries(ctx, workspace.clone())
         .await?
         .iter()
         .filter_map(live_turn)
         .collect();
-    let asking = tting_os_app::asking(ctx).await?;
+    let asking = tting_os_app::asking(ctx, workspace).await?;
     items.extend(asking.finish.iter().map(finish_turn));
     items.extend(asking.requests.iter().map(request_turn));
     let mails = tting_os_outputs::waiting_mails(ctx).await?;
@@ -330,7 +335,7 @@ async fn setup(ctx: &Arc<Ctx>) -> AppResult<Value> {
         connect: !cfg.connections.is_empty(),
         model: signed_in.is_some(),
         task: tting_os_app::has_tasks(ctx).await?,
-        folder: !cfg.projects.is_empty(),
+        folder: cfg.workspaces.iter().any(|w| !w.projects.is_empty()),
     };
     let mut mark = read_mark(ctx);
     let (show, open_now) = setup_shown(&mark, steps);
@@ -359,8 +364,8 @@ fn close_setup(ctx: &Arc<Ctx>) -> AppResult<Value> {
 
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
-    r.handle(&ctx, "app.my_turn", |c, _: NoArgs| async move {
-        my_turn(&c).await
+    r.handle(&ctx, "app.my_turn", |c, a: TurnArgs| async move {
+        my_turn(&c, a.workspace).await
     });
     r.handle(&ctx, "app.agenda", |c, _: NoArgs| async move {
         agenda(&c).await
@@ -506,10 +511,11 @@ mod tests {
         let ctx = t.ctx.clone();
         tting_os_app::notices::install(&ctx);
         let sql = [
-            "INSERT INTO items (id, kind, title, source, source_id, status, meta, created_at, updated_at) VALUES
-               ('T1', 'task', '정산 보고서', 'manual', 'T1', 'in_progress', '{}', 1000, 1000),
-               ('T2', 'task', '전환 픽셀 중복', 'manual', 'T2', 'in_review', '{\"finish_ask\":{\"run\":\"R9\",\"at\":\"2026-12-15T03:00:00Z\"}}', 1000, 2000),
-               ('T3', 'task', '알림 봇 권한', 'slack', 'C1:9', 'todo', '{}', 3000, 3000)",
+            "INSERT INTO items (id, kind, title, source, source_id, workspace, status, meta, created_at, updated_at) VALUES
+               ('T1', 'task', '정산 보고서', 'manual', 'T1', 'default', 'in_progress', '{}', 1000, 1000),
+               ('T2', 'task', '전환 픽셀 중복', 'manual', 'T2', 'default', 'in_review', '{\"finish_ask\":{\"run\":\"R9\",\"at\":\"2026-12-15T03:00:00Z\"}}', 1000, 2000),
+               ('T3', 'task', '알림 봇 권한', 'slack', 'C1:9', 'default', 'todo', '{}', 3000, 3000),
+               ('T4', 'task', '다른 workspace 요청', 'slack', 'C1:10', 'side', 'todo', '{}', 3000, 3000)",
             "INSERT INTO runs (id, task_id, state, pending_result, started_at, updated_at) VALUES
                ('R1', 'T1', 'working', 0, 1000, 4000),
                ('R2', 'T1', 'waiting', 0, 1000, 5000),
@@ -543,7 +549,7 @@ mod tests {
     #[tokio::test]
     async fn my_turn_lists_everything_waiting_on_me_most_urgent_first() {
         let (ctx, _t) = seeded().await;
-        let v = my_turn(&ctx).await.unwrap();
+        let v = my_turn(&ctx, None).await.unwrap();
         assert_eq!(
             subjects(&v),
             [
@@ -562,14 +568,16 @@ mod tests {
         assert_eq!(items[3]["detail"], "Mina");
         assert_eq!(items[4]["detail"], "slack");
         assert_eq!(items[4]["route"], json!({"screen": "rooms", "task": "#T3"}));
+        let side = my_turn(&ctx, Some("side".into())).await.unwrap();
+        assert_eq!(subjects(&side), ["mail:O1", "request:T4"]);
     }
 
     /// 「내 차례」는 heading 「진행 중인 작업」의 기다리는 줄, 그리고 알림이 가리키는 일과 같은 것을 말한다.
     #[tokio::test]
     async fn my_turn_agrees_with_the_heading_and_the_bell() {
         let (ctx, _t) = seeded().await;
-        let mine = my_turn(&ctx).await.unwrap();
-        let heading = crate::live::live(&ctx).await.unwrap();
+        let mine = my_turn(&ctx, None).await.unwrap();
+        let heading = crate::live::live(&ctx, None).await.unwrap();
         let waiting: Vec<&Value> = heading["items"]
             .as_array()
             .unwrap()
@@ -628,8 +636,8 @@ mod tests {
     #[tokio::test]
     async fn an_unseen_answer_marks_its_task_but_stays_out_of_the_heading_and_my_turn() {
         let (ctx, _t) = seeded().await;
-        let heading = crate::live::live(&ctx).await.unwrap();
-        let mine = my_turn(&ctx).await.unwrap();
+        let heading = crate::live::live(&ctx, None).await.unwrap();
+        let mine = my_turn(&ctx, None).await.unwrap();
         let db = ctx.app_sqlite().unwrap();
         let room = tting_os_chat::NewSession {
             kind: "app".into(),
@@ -648,8 +656,8 @@ mod tests {
         assert_eq!(of("#T3"), Some(&json!("answered")));
         assert_eq!(of("#T1"), Some(&json!("question")));
 
-        assert_eq!(crate::live::live(&ctx).await.unwrap(), heading);
-        assert_eq!(my_turn(&ctx).await.unwrap(), mine);
+        assert_eq!(crate::live::live(&ctx, None).await.unwrap(), heading);
+        assert_eq!(my_turn(&ctx, None).await.unwrap(), mine);
     }
 
     #[tokio::test]

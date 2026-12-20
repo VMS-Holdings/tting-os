@@ -3,7 +3,8 @@
 use serde_json::{Value, json};
 use tting_os_testkit::TestCtx;
 
-const YML: &str = "connections: {f: {name: Figma, provider: figma}, l: {name: L, provider: linear, identity: {id: 'w:1', label: 'Acme · me@acme.test'}}}
+const YML: &str = "workspaces: [{name: home}, {name: work}]
+connections: {f: {name: Figma, provider: figma}, l: {name: L, provider: linear, identity: {id: 'w:1', label: 'Acme · me@acme.test'}}}
 accounts:
   default_linear: {source: linear, connection: l}
   default_figma: {source: figma, connection: f}
@@ -63,13 +64,16 @@ async fn turns_a_connection_into_a_task_mcp() {
     let bad = json!({"account": "default_gcal", "enabled": true});
     let e = call(&t, "task_mcp.set", bad).await.unwrap_err();
     assert_eq!(e, Some("server.error.task_mcp_unsupported"));
+    let bad = json!({"account": "default_linear", "workspace": "nope"});
+    assert!(call(&t, "task_mcp.set", bad).await.is_err());
 
-    let ok = json!({"account": "default_figma", "enabled": true, "links": [FILE, " "]});
+    let ok = json!({"account": "default_figma", "enabled": true, "links": [FILE, " "], "workspace": "work"});
     call(&t, "task_mcp.set", ok).await.unwrap();
     let rows = call(&t, "task_mcp.list", json!({})).await.unwrap();
     let figma = &rows["items"][0];
     assert_eq!(figma["enabled"], true);
     assert_eq!(figma["links"], json!([FILE]));
+    assert_eq!(figma["workspace"], "work");
     let a = &t.ctx.config().accounts["default_figma"];
     assert_eq!(a.extra["task"].as_bool(), Some(true));
 
@@ -93,9 +97,9 @@ async fn turns_a_connection_into_a_task_mcp() {
     let none = json!({"id": "nope", "task": true});
     assert!(call(&t, "task_mcp.decide", none).await.is_err());
 
-    let off = json!({"account": "default_figma", "enabled": false});
+    let off = json!({"account": "default_figma", "enabled": false, "workspace": ""});
     call(&t, "task_mcp.set", off).await.unwrap();
     let a = t.ctx.config().accounts["default_figma"].clone();
-    assert!(!a.extra.contains_key("task"));
+    assert!(!a.extra.contains_key("task") && !a.extra.contains_key("task_workspace"));
     assert!(a.extra.contains_key("task_links"), "고른 링크는 남긴다");
 }

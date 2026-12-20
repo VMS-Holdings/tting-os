@@ -11,7 +11,7 @@ use tting_os_runs::{model, service, service_with};
 use tting_os_runtime::Ctx;
 use tting_os_testkit::TestCtx;
 
-const CONFIG: &str = "projects: []\n";
+const CONFIG: &str = "workspaces:\n  - name: acme\n    projects: []\n";
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = std::process::Command::new("git")
@@ -66,7 +66,7 @@ async fn ok(e: &Env, m: &str, a: Value) -> Value {
 }
 
 fn project<'a>(list: &'a Value, name: &str) -> &'a Value {
-    list["items"]
+    list["items"][0]["projects"]
         .as_array()
         .unwrap()
         .iter()
@@ -90,6 +90,7 @@ async fn ready(e: &Env, name: &str) -> Value {
 async fn task(e: &Env, title: &str, project: Option<&str>) -> String {
     let new = tting_os_app::tasks::NewTask {
         title: title.into(),
+        workspace: Some("acme".into()),
         project: project.map(String::from),
         ..Default::default()
     };
@@ -140,17 +141,17 @@ fn bare_repo(root: &Path) -> PathBuf {
 }
 
 #[tokio::test]
-async fn an_empty_project_runs_in_its_files_folder_and_a_task_without_one_in_the_project_root() {
+async fn an_empty_project_runs_in_its_files_folder_and_a_task_without_one_in_the_workspace_root() {
     let e = env().await;
     let made = ok(
         &e,
         "projects.create",
-        json!({"name": "광고 정산", "source": "empty"}),
+        json!({"workspace": "acme", "name": "광고 정산", "source": "empty"}),
     )
     .await;
-    assert_eq!(made["name"], "광고 정산");
+    assert_eq!(made["ref"], "acme/광고 정산");
     assert_eq!(made["state"], "ready");
-    let files = e.t.paths().project_files_dir("광고 정산");
+    let files = e.t.paths().project_files_dir("acme", "광고 정산");
     assert!(files.is_dir());
     let raw = std::fs::read_to_string(e.t.paths().config_file()).unwrap();
     assert!(
@@ -158,14 +159,14 @@ async fn an_empty_project_runs_in_its_files_folder_and_a_task_without_one_in_the
         "{raw}"
     );
 
-    let t = task(&e, "정산 보고서", Some("광고 정산")).await;
+    let t = task(&e, "정산 보고서", Some("acme/광고 정산")).await;
     let place = ok(&e, "runs.place", json!({"task": format!("#{t}")})).await;
     assert_eq!(place["kind"], "files");
     assert_eq!(place["path"], files.to_string_lossy().as_ref());
     assert!(place["branch"].is_null());
     let (run, cwd) = started(&e, &t).await;
     assert_eq!(cwd, files);
-    assert_eq!(run.project.as_deref(), Some("광고 정산"));
+    assert_eq!(run.project.as_deref(), Some("acme/광고 정산"));
     assert!(run.worktree.is_none() && run.branch.is_none());
     let sent = e.fake.sends.lock().unwrap().last().unwrap().1.clone();
     assert!(
@@ -179,12 +180,12 @@ async fn an_empty_project_runs_in_its_files_folder_and_a_task_without_one_in_the
         ok(&e, "runs.place", json!({"task": format!("#{free}")})).await["kind"],
         "home"
     );
-    assert_eq!(started(&e, &free).await.1, e.t.paths().projects_root());
+    assert_eq!(started(&e, &free).await.1, e.t.paths().workspaces_root());
 
     let dup = rpc(
         &e,
         "projects.create",
-        json!({"name": "광고 정산", "source": "empty"}),
+        json!({"workspace": "acme", "name": "광고 정산", "source": "empty"}),
     )
     .await
     .unwrap_err();
@@ -192,7 +193,7 @@ async fn an_empty_project_runs_in_its_files_folder_and_a_task_without_one_in_the
     let bad = rpc(
         &e,
         "projects.create",
-        json!({"name": "a/b", "source": "empty"}),
+        json!({"workspace": "acme", "name": "a/b", "source": "empty"}),
     )
     .await
     .unwrap_err();
@@ -207,20 +208,20 @@ async fn a_git_project_is_cloned_and_each_run_gets_its_own_worktree_and_branch()
     let made = ok(
         &e,
         "projects.create",
-        json!({"name": "web", "source": "git", "url": bare.to_string_lossy()}),
+        json!({"workspace": "acme", "name": "web", "source": "git", "url": bare.to_string_lossy()}),
     )
     .await;
     assert_eq!(made["state"], "preparing");
     let p = ready(&e, "web").await;
     assert_eq!(p["state"], "ready", "{p}");
     assert_eq!(p["kind"], "git");
-    let main = e.t.paths().project_git_main("web");
+    let main = e.t.paths().project_git_main("acme", "web");
     assert_eq!(
         std::fs::read_to_string(main.join("README.md")).unwrap(),
         "hello"
     );
 
-    let t = task(&e, "로그인 고치기", Some("web")).await;
+    let t = task(&e, "로그인 고치기", Some("acme/web")).await;
     let place = ok(&e, "runs.place", json!({"task": format!("#{t}")})).await;
     assert_eq!(place["kind"], "git");
     assert_eq!(place["branch"], "main");
@@ -260,7 +261,7 @@ async fn a_git_project_is_cloned_and_each_run_gets_its_own_worktree_and_branch()
         .reg
         .call(
             "run_workspace",
-            json!({"run": run.id, "project": "web", "branch": "fix/login"}),
+            json!({"run": run.id, "project": "acme/web", "branch": "fix/login"}),
             tc,
         )
         .await
@@ -286,7 +287,7 @@ async fn a_git_project_is_cloned_and_each_run_gets_its_own_worktree_and_branch()
     let busy = rpc(
         &e,
         "projects.rename",
-        json!({"project": "web", "name": "site"}),
+        json!({"project": "acme/web", "name": "site"}),
     )
     .await
     .unwrap_err();
@@ -300,19 +301,17 @@ async fn a_folder_on_this_computer_is_copied_and_a_git_folder_is_cloned() {
     let plain = outside.path().join("plain");
     std::fs::create_dir_all(plain.join("docs")).unwrap();
     std::fs::write(plain.join("docs/spec.md"), "spec").unwrap();
-    ok(
-        &e,
-        "projects.create",
-        json!({"name": "spec", "source": "folder", "path": plain.to_string_lossy()}),
-    )
-    .await;
+    ok(&e, "projects.create", json!({"workspace": "acme", "name": "spec", "source": "folder", "path": plain.to_string_lossy()})).await;
     let p = ready(&e, "spec").await;
     assert_eq!(
         (p["state"].as_str(), p["kind"].as_str()),
         (Some("ready"), Some("files")),
         "{p}"
     );
-    let copy = e.t.paths().project_files_dir("spec").join("docs/spec.md");
+    let copy =
+        e.t.paths()
+            .project_files_dir("acme", "spec")
+            .join("docs/spec.md");
     assert_eq!(std::fs::read_to_string(copy).unwrap(), "spec");
     assert!(plain.join("docs/spec.md").is_file(), "원본은 그대로");
 
@@ -322,22 +321,17 @@ async fn a_folder_on_this_computer_is_copied_and_a_git_folder_is_cloned() {
     std::fs::write(code.join("main.rs"), "fn main() {}").unwrap();
     git(&code, &["add", "."]);
     git(&code, &["commit", "-q", "-m", "init"]);
-    ok(
-        &e,
-        "projects.create",
-        json!({"name": "code", "source": "folder", "path": code.to_string_lossy()}),
-    )
-    .await;
+    ok(&e, "projects.create", json!({"workspace": "acme", "name": "code", "source": "folder", "path": code.to_string_lossy()})).await;
     let p = ready(&e, "code").await;
     assert_eq!(
         (p["state"].as_str(), p["kind"].as_str()),
         (Some("ready"), Some("git")),
         "{p}"
     );
-    let main = e.t.paths().project_git_main("code");
+    let main = e.t.paths().project_git_main("acme", "code");
     assert!(main.join("main.rs").is_file());
     assert!(git(&main, &["remote", "get-url", "origin"]).ends_with("code"));
-    let t = task(&e, "코드 일", Some("code")).await;
+    let t = task(&e, "코드 일", Some("acme/code")).await;
     assert_eq!(
         ok(&e, "runs.place", json!({"task": format!("#{t}")})).await["branch"],
         "trunk"
@@ -346,12 +340,12 @@ async fn a_folder_on_this_computer_is_copied_and_a_git_folder_is_cloned() {
     let missing = rpc(
         &e,
         "projects.create",
-        json!({"name": "x", "source": "folder", "path": "/nope/never"}),
+        json!({"workspace": "acme", "name": "x", "source": "folder", "path": "/nope/never"}),
     )
     .await
     .unwrap_err();
     assert_eq!(missing.key(), Some("server.error.project_folder_missing"));
-    let fail = ok(&e, "projects.create", json!({"name": "gone", "source": "git", "url": outside.path().join("no.git").to_string_lossy()})).await;
+    let fail = ok(&e, "projects.create", json!({"workspace": "acme", "name": "gone", "source": "git", "url": outside.path().join("no.git").to_string_lossy()})).await;
     assert_eq!(fail["state"], "preparing");
     let p = ready(&e, "gone").await;
     assert_eq!(p["state"], "failed");
@@ -364,19 +358,22 @@ async fn renaming_carries_tasks_and_the_folder_and_deleting_moves_the_folder_to_
     ok(
         &e,
         "projects.create",
-        json!({"name": "docs", "source": "empty"}),
+        json!({"workspace": "acme", "name": "docs", "source": "empty"}),
     )
     .await;
-    let files = e.t.paths().project_files_dir("docs");
+    let files = e.t.paths().project_files_dir("acme", "docs");
     std::fs::write(files.join("note.md"), "n").unwrap();
-    let t = task(&e, "문서 일", Some("docs")).await;
+    let t = task(&e, "문서 일", Some("acme/docs")).await;
     let app = tting_os_app::rpc(e.ctx.clone());
-    let tree = app.call("folders.tree", json!({})).await.unwrap();
+    let tree = app
+        .call("folders.tree", json!({"workspace": "acme"}))
+        .await
+        .unwrap();
     let folder = tree["folders"][0]["id"].as_str().unwrap().to_string();
     let sub = app
         .call(
             "folders.create",
-            json!({"parent_id": folder, "name": "초안"}),
+            json!({"workspace": "acme", "parent_id": folder, "name": "초안"}),
         )
         .await
         .unwrap();
@@ -384,15 +381,15 @@ async fn renaming_carries_tasks_and_the_folder_and_deleting_moves_the_folder_to_
     let r = ok(
         &e,
         "projects.rename",
-        json!({"project": "docs", "name": "문서"}),
+        json!({"project": "acme/docs", "name": "문서"}),
     )
     .await;
-    assert_eq!(r["name"], "문서");
+    assert_eq!(r["ref"], "acme/문서");
     assert_eq!(r["tasks"], 1);
     assert!(!files.exists());
     assert!(
         e.t.paths()
-            .project_files_dir("문서")
+            .project_files_dir("acme", "문서")
             .join("note.md")
             .is_file()
     );
@@ -403,9 +400,12 @@ async fn renaming_carries_tasks_and_the_folder_and_deleting_moves_the_folder_to_
             .unwrap()
             .project
             .as_deref(),
-        Some("문서")
+        Some("acme/문서")
     );
-    let tree = app.call("folders.tree", json!({})).await.unwrap();
+    let tree = app
+        .call("folders.tree", json!({"workspace": "acme"}))
+        .await
+        .unwrap();
     let rows = tree["folders"].as_array().unwrap();
     assert_eq!(
         rows.len(),
@@ -419,17 +419,17 @@ async fn renaming_carries_tasks_and_the_folder_and_deleting_moves_the_folder_to_
             top["name"].as_str(),
             top["project"].as_str()
         ),
-        (Some(folder.as_str()), Some("문서"), Some("문서"))
+        (Some(folder.as_str()), Some("문서"), Some("acme/문서"))
     );
     assert_eq!(
         rows.iter().find(|f| f["id"] == sub["id"]).unwrap()["project"],
-        "문서"
+        "acme/문서"
     );
 
-    let d = ok(&e, "projects.delete", json!({"project": "문서"})).await;
+    let d = ok(&e, "projects.delete", json!({"project": "acme/문서"})).await;
     assert_eq!(d["tasks"], 1);
     let trash = PathBuf::from(d["trash"].as_str().unwrap());
-    assert!(trash.starts_with(e.t.paths().project_trash_dir()));
+    assert!(trash.starts_with(e.t.paths().workspace_trash_dir("acme")));
     assert!(
         trash.join("files/note.md").is_file(),
         "작업 폴더는 지우지 않고 옮긴다"
@@ -437,9 +437,9 @@ async fn renaming_carries_tasks_and_the_folder_and_deleting_moves_the_folder_to_
     assert!(
         std::fs::read_to_string(trash.join(".deleted.json"))
             .unwrap()
-            .contains("문서")
+            .contains("acme/문서")
     );
-    assert!(!e.t.paths().project_dir("문서").exists());
+    assert!(!e.t.paths().project_dir("acme", "문서").exists());
     assert!(
         tting_os_app::tasks::get(db, &t)
             .await
@@ -448,186 +448,235 @@ async fn renaming_carries_tasks_and_the_folder_and_deleting_moves_the_folder_to_
             .is_none()
     );
     assert!(
-        ok(&e, "projects.list", json!({})).await["items"]
+        ok(&e, "projects.list", json!({})).await["items"][0]["projects"]
             .as_array()
             .unwrap()
             .is_empty()
     );
-    let gone = rpc(&e, "projects.delete", json!({"project": "문서"}))
+    let gone = rpc(&e, "projects.delete", json!({"project": "acme/문서"}))
         .await
         .unwrap_err();
     assert_eq!(gone.key(), Some("server.error.project_not_configured"));
 }
 
-/// TNG-5521 이전 모양: 설정의 `workspaces`, `~/.tting/workspace/{ws}/project/{p}`, 자료의 `'{ws}/{p}'`.
-const OLD_CONFIG: &str = "workspaces:
-  - name: acme
-    projects:
-      - {name: web}
-      - {name: docs}
-  - name: home
-    projects:
-      - {name: web}
-";
-
-async fn old_env(root: &Path) -> Env {
-    let t = TestCtx::sqlite(OLD_CONFIG).await;
-    std::fs::create_dir_all(&t.paths().home).unwrap();
-    std::fs::write(t.paths().config_file(), OLD_CONFIG).unwrap();
-    let old = t.paths().legacy_workspaces_root();
-    // acme/web 은 git 과 Run worktree 하나, home/web 은 git 없는 파일, 옛 뿌리엔 project 없는 Run 이 남긴 폴더
-    let main = old.join("acme/project/web/git/main");
-    std::fs::create_dir_all(main.parent().unwrap()).unwrap();
-    let bare = bare_repo(root);
-    git(
-        root,
-        &[
-            "clone",
-            "-q",
-            bare.to_str().unwrap(),
-            main.to_str().unwrap(),
-        ],
-    );
-    let wt = old.join("acme/project/web/git/runs/a1b2c3d4");
-    git(
-        &main,
-        &[
-            "worktree",
-            "add",
-            "-q",
-            "-b",
-            "run/a1",
-            wt.to_str().unwrap(),
-        ],
-    );
-    std::fs::create_dir_all(old.join("home/project/web/files")).unwrap();
-    std::fs::write(old.join("home/project/web/files/note.md"), "n").unwrap();
-    std::fs::create_dir_all(old.join("acme/.trash/20261201T000000-old")).unwrap();
-    std::fs::create_dir_all(old.join("out")).unwrap();
-    std::fs::write(old.join("out/report.pdf"), "pdf").unwrap();
-
-    let (wt_s, old_s) = (
-        wt.to_string_lossy().to_string(),
-        old.to_string_lossy().to_string(),
-    );
-    t.ctx
-        .app_sqlite()
-        .unwrap()
-        .write(move |tx| {
-            for (id, project) in [("T1", "acme/web"), ("T2", "home/web"), ("T3", "acme/gone")] {
-                tting_os_db::exec(
-                    tx,
-                    "INSERT INTO items (id, kind, title, source, source_id, project) VALUES (?1, 'task', ?1, 'manual', ?1, ?2)",
-                    [id, project],
-                )?;
-            }
-            tting_os_db::exec(
-                tx,
-                "INSERT INTO chat_sessions (id, kind, claude_session_id, date, cwd, project, started_at, last_at)
-                 VALUES ('S1', 'run', 'c1', '2026-12-15', ?1, 'acme/web', 0, 0),
-                        ('S2', 'app', 'c2', '2026-12-15', ?2, NULL, 0, 0)",
-                [&wt_s, &old_s],
-            )?;
-            tting_os_db::exec(
-                tx,
-                "INSERT INTO runs (id, task_id, session_id, state, project, worktree, started_at, updated_at)
-                 VALUES ('R1', 'T1', 'S1', 'done', 'acme/web', ?1, 0, 0)",
-                [&wt_s],
-            )?;
-            tting_os_db::exec(
-                tx,
-                "INSERT INTO window_folders (id, project, kind, name) VALUES ('F1', 'home/web', 'project', 'web')",
-                [],
-            )
-        })
-        .await
-        .unwrap();
-    let ctx = t.ctx.clone();
-    Env {
-        ctx,
-        fake: Arc::new(FakeDriver::default()),
-        reg: ToolRegistry::new("tting-os", &[]),
-        t,
-    }
+async fn info(e: &Env) -> Value {
+    ok(e, "workspaces.info", json!({})).await
 }
 
 #[tokio::test]
-async fn old_workspaces_fold_into_one_project_list_with_their_folders_and_tasks() {
-    let root = tempfile::tempdir().unwrap();
-    let e = old_env(root.path()).await;
-    let paths = e.t.paths();
+async fn a_workspace_is_made_renamed_with_everything_in_it_and_deleted_only_when_empty() {
+    let e = env().await;
+    let db = e.ctx.app_sqlite().unwrap();
+    ok(
+        &e,
+        "projects.create",
+        json!({"workspace": "acme", "name": "docs", "source": "empty"}),
+    )
+    .await;
+    std::fs::write(
+        e.t.paths()
+            .project_files_dir("acme", "docs")
+            .join("note.md"),
+        "n",
+    )
+    .unwrap();
+    let t = task(&e, "문서 일", Some("acme/docs")).await;
+    let app = tting_os_app::rpc(e.ctx.clone());
+    let tree = app
+        .call("folders.tree", json!({"workspace": "acme"}))
+        .await
+        .unwrap();
+    let made = app
+        .call(
+            "folders.create",
+            json!({"workspace": "acme", "parent_id": tree["folders"][0]["id"], "name": "초안"}),
+        )
+        .await
+        .unwrap();
+    app.call(
+        "folders.place",
+        json!({"ref": format!("#{t}"), "folder_id": made["id"]}),
+    )
+    .await
+    .unwrap();
+    let chat = tting_os_chat::create_room(&e.ctx, None, None, Some("잡담"), Some("acme"))
+        .await
+        .unwrap();
+
+    ok(&e, "workspaces.create", json!({"name": "개인"})).await;
+    let before = info(&e).await;
+    assert_eq!(before["items"].as_array().unwrap().len(), 2);
     assert_eq!(
-        e.ctx.config().project_names(),
-        ["web", "docs", "web-home"],
-        "옮기기 전에도 한 목록으로 읽는다"
+        (
+            before["items"][0]["tasks"].as_i64(),
+            before["items"][0]["projects"].as_i64(),
+            before["items"][0]["empty"].as_bool()
+        ),
+        (Some(1), Some(1), Some(false))
+    );
+    assert_eq!(before["items"][1]["empty"], true);
+    assert!(e.t.paths().workspace_dir("개인").is_dir());
+    assert_eq!(
+        rpc(&e, "workspaces.create", json!({"name": "acme"}))
+            .await
+            .unwrap_err()
+            .key(),
+        Some("server.error.workspace_exists")
+    );
+    assert_eq!(
+        rpc(&e, "workspaces.create", json!({"name": "a/b"}))
+            .await
+            .unwrap_err()
+            .key(),
+        Some("server.error.invalid_name")
+    );
+    assert_eq!(
+        rpc(&e, "workspaces.delete", json!({"name": "acme"}))
+            .await
+            .unwrap_err()
+            .key(),
+        Some("server.error.workspace_not_empty")
     );
 
-    tting_os_runs::fold_workspaces(&e.ctx).await.unwrap();
-
-    let raw = std::fs::read_to_string(paths.config_file()).unwrap();
-    assert!(!raw.contains("workspaces"), "{raw}");
-    assert_eq!(e.ctx.config().project_names(), ["web", "docs", "web-home"]);
-    assert!(!paths.legacy_workspaces_root().exists());
-    let wt = paths.project_run_dir("web", "a1b2c3d4");
+    // 도는 Run 이 있으면 이름을 못 바꾼다
+    let (run, _) = started(&e, &t).await;
     assert_eq!(
-        git(&wt, &["symbolic-ref", "--short", "HEAD"]),
-        "run/a1",
-        "옮긴 worktree 가 git/main 과 다시 이어진다"
+        rpc(
+            &e,
+            "workspaces.rename",
+            json!({"name": "acme", "to": "우리 팀"})
+        )
+        .await
+        .unwrap_err()
+        .key(),
+        Some("server.error.workspace_busy")
     );
-    assert!(git(&paths.project_git_main("web"), &["worktree", "list"]).contains("a1b2c3d4"));
+    service(&e.ctx).stop(&run.id).await.unwrap();
+
+    let r = ok(
+        &e,
+        "workspaces.rename",
+        json!({"name": "acme", "to": "우리 팀"}),
+    )
+    .await;
+    assert_eq!(r["name"], "우리 팀");
+    assert!(!e.t.paths().workspace_dir("acme").exists());
     assert!(
-        paths
-            .project_files_dir("web-home")
+        e.t.paths()
+            .project_files_dir("우리 팀", "docs")
             .join("note.md")
             .is_file()
     );
-    assert!(
-        paths
-            .project_trash_dir()
-            .join("20261201T000000-old")
-            .is_dir()
+    let item = tting_os_app::tasks::get(db, &t).await.unwrap();
+    assert_eq!(
+        (item.workspace.as_str(), item.project.as_deref()),
+        ("우리 팀", Some("우리 팀/docs"))
     );
-    assert!(paths.projects_root().join("out/report.pdf").is_file());
-
-    let db = e.ctx.app_sqlite().unwrap();
-    let project =
-        |id: &'static str| async move { tting_os_app::tasks::get(db, id).await.unwrap().project };
-    assert_eq!(project("T1").await.as_deref(), Some("web"));
-    assert_eq!(project("T2").await.as_deref(), Some("web-home"));
-    assert_eq!(project("T3").await.as_deref(), Some("gone"));
-    let run = model::get(db, "R1").await.unwrap();
-    assert_eq!(run.project.as_deref(), Some("web"));
-    assert_eq!(run.worktree.as_deref(), Some(wt.to_string_lossy().as_ref()));
-    let cwd = |id: &'static str| async move {
-        tting_os_chat::store::get(db, id)
-            .await
-            .unwrap()
-            .cwd
-            .unwrap()
-    };
-    assert_eq!(cwd("S1").await, wt.to_string_lossy());
-    assert_eq!(cwd("S2").await, paths.projects_root().to_string_lossy());
-    let folder: String = db
-        .read(|c| tting_os_db::scalar(c, "SELECT project FROM window_folders WHERE id = 'F1'", []))
+    let tree = app
+        .call("folders.tree", json!({"workspace": "우리 팀"}))
         .await
         .unwrap();
-    assert_eq!(folder, "web-home");
+    assert_eq!(tree["folders"].as_array().unwrap().len(), 2);
+    assert!(
+        tree["folders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["project"] == "우리 팀/docs")
+    );
+    assert_eq!(tree["links"].as_array().unwrap().len(), 1);
+    assert!(
+        app.call("folders.tree", json!({"workspace": "acme"}))
+            .await
+            .unwrap()["folders"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        tting_os_chat::store::get(db, &chat.id)
+            .await
+            .unwrap()
+            .workspace
+            .as_deref(),
+        Some("우리 팀")
+    );
+    let after = model::get(db, &run.id).await.unwrap();
+    assert_eq!(after.project.as_deref(), Some("우리 팀/docs"));
+    let cwd = tting_os_chat::store::get(db, after.session_id.as_deref().unwrap())
+        .await
+        .unwrap()
+        .cwd
+        .unwrap();
+    assert_eq!(
+        PathBuf::from(cwd),
+        e.t.paths().project_files_dir("우리 팀", "docs")
+    );
+    let raw = std::fs::read_to_string(e.t.paths().config_file()).unwrap();
+    assert!(
+        raw.contains("name: 우리 팀") && !raw.contains("name: acme"),
+        "{raw}"
+    );
+    assert_eq!(info(&e).await["default"], "우리 팀");
 
-    // 한 번 더 불러도 바뀌는 것이 없다
-    tting_os_runs::fold_workspaces(&e.ctx).await.unwrap();
-    assert_eq!(project("T2").await.as_deref(), Some("web-home"));
-    assert_eq!(e.ctx.config().project_names(), ["web", "docs", "web-home"]);
-    let _ = (&e.fake, &e.reg);
+    ok(&e, "workspaces.delete", json!({"name": "개인"})).await;
+    assert!(!e.t.paths().workspace_dir("개인").exists());
+    let last = info(&e).await;
+    assert_eq!(last["items"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        last["items"][0]["empty"], false,
+        "마지막 하나는 지울 수 없다"
+    );
 }
 
 #[tokio::test]
-async fn a_setup_without_old_workspaces_is_left_alone() {
-    let e = env().await;
-    let before = std::fs::read_to_string(e.t.paths().config_file()).unwrap();
-    tting_os_runs::fold_workspaces(&e.ctx).await.unwrap();
+async fn the_unnamed_default_workspace_keeps_its_tasks_when_another_is_made_or_it_is_renamed() {
+    let t = TestCtx::sqlite("").await;
+    std::fs::create_dir_all(&t.paths().home).unwrap();
+    let e = Env {
+        ctx: t.ctx.clone(),
+        fake: Arc::new(FakeDriver::default()),
+        reg: ToolRegistry::new("tting-os", &[]),
+        t,
+    };
+    let db = e.ctx.app_sqlite().unwrap();
+    let id = tting_os_app::tasks::create(
+        db,
+        tting_os_app::tasks::NewTask {
+            title: "첫 일".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .id;
+    assert_eq!(info(&e).await["items"][0]["name"], "default");
+
+    ok(&e, "workspaces.create", json!({"name": "side"})).await;
+    let names: Vec<String> = info(&e).await["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["name"].as_str().unwrap().to_string())
+        .collect();
     assert_eq!(
-        std::fs::read_to_string(e.t.paths().config_file()).unwrap(),
-        before
+        names,
+        ["default", "side"],
+        "이름 없이 쓰던 default 를 목록에 남긴다"
     );
-    assert!(!e.t.paths().legacy_workspaces_root().exists());
+    assert_eq!(info(&e).await["items"][0]["tasks"], 1);
+
+    ok(
+        &e,
+        "workspaces.rename",
+        json!({"name": "default", "to": "main"}),
+    )
+    .await;
+    assert_eq!(
+        tting_os_app::tasks::get(db, &id).await.unwrap().workspace,
+        "main"
+    );
+    assert_eq!(e.ctx.config().default_workspace(), "main");
+    let _ = &e.fake;
+    let _ = &e.reg;
 }

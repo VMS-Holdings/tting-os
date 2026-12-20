@@ -7,9 +7,10 @@ import { useT } from '../i18n'
 import { Transcript } from '../screens/rooms/Transcript'
 import { useSession } from '../screens/rooms/useSession'
 import { SettingsProvider } from '../screens/settings/useSettings'
-import { act } from './data'
+import { act, useLatest } from './data'
 import { chatRoute, toHash } from './nav'
 import { useTheme } from './theme'
+import { followStoredWorkspace, setWorkspaces } from './workspace'
 import { handleZoomKey } from './zoom-app'
 
 /** 빠른 대화 창 (창 `quick`, 주소 #/quick). 여기서 한 대화는 일반 대화 화면에 남는다 */
@@ -36,8 +37,14 @@ function Panel() {
   const input = React.useRef<RichInputHandle>(null)
   const scroll = React.useRef<HTMLDivElement>(null)
 
+  const workspaces = useLatest('workspaces.list', {}, { scopes: ['settings'] }).data
+  React.useEffect(() => {
+    if (workspaces) setWorkspaces(workspaces.items)
+  }, [workspaces])
+
   React.useEffect(() => {
     const onFocus = () => {
+      followStoredWorkspace()
       input.current?.focus()
     }
     const onKey = (e: KeyboardEvent) => {

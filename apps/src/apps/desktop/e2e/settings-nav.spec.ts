@@ -6,7 +6,7 @@ const open = (page: Page, hash: string, query = '') => page.goto(`${APP}/${query
 const appNav = (page: Page) => page.getByRole('navigation', { name: 'Main navigation' })
 const settingsNav = (page: Page) => page.getByRole('navigation', { name: 'Settings' })
 const item = (page: Page, id: string) => settingsNav(page).locator(`[data-menu="${id}"]`)
-const MENUS = ['Account', 'Appearance', 'Notifications', 'AI assistant', 'General', 'Models', 'Roles & areas', 'Skills', 'Prompt/Skill test', 'Service status', 'Connections', 'Import & export', 'Command line', 'Diagnostics', 'Advanced']
+const MENUS = ['Account', 'Appearance', 'Notifications', 'AI assistant', 'General', 'Workspace', 'Models', 'Roles & areas', 'Skills', 'Prompt/Skill test', 'Service status', 'Connections', 'Import & export', 'Command line', 'Diagnostics', 'Advanced']
 
 test('opening Settings replaces the app menu with the settings menu in the same frame', async ({ page }) => {
   await open(page, 'mail')
@@ -14,6 +14,7 @@ test('opening Settings replaces the app menu with the settings menu in the same 
   const first = await appNav(page).getByTestId('nav-today').boundingBox()
   await appNav(page).getByRole('button', { name: 'Settings' }).click()
   await expect(appNav(page)).toHaveCount(0)
+  await expect(page.getByTestId('workspace-picker')).toBeHidden()
   await expect(settingsNav(page).getByRole('button')).toHaveText([/^Back to app/, ...MENUS])
   expect(await settingsNav(page).boundingBox()).toEqual(frame)
   expect(await page.getByTestId('settings-back').boundingBox()).toEqual(first)
@@ -26,33 +27,32 @@ test('opening Settings replaces the app menu with the settings menu in the same 
 
 test('Back to app and Escape return to the screen that was open, with the app menu as it was', async ({ page }) => {
   for (const leave of [() => page.getByTestId('settings-back').click(), () => page.keyboard.press('Escape')]) {
-    await open(page, 'explorer?key=FP-web')
+    await open(page, 'explorer?key=FP-acme-web')
     await expect(appNav(page).getByRole('button', { name: 'Hello' })).toBeVisible()
     await page.keyboard.press('Meta+,')
     await item(page, 'models').click()
     await item(page, 'lab').click()
     await expect(page).toHaveURL(/#\/settings\?tab=lab$/)
     await leave()
-    await expect(page).toHaveURL(/#\/explorer\?key=FP-web$/)
+    await expect(page).toHaveURL(/#\/explorer\?key=FP-acme-web$/)
     await expect(settingsNav(page)).toHaveCount(0)
     await expect(appNav(page).getByTestId('nav-tasks')).toHaveAttribute('aria-current', 'page')
     await expect(appNav(page).getByRole('button', { name: 'Hello' })).toBeVisible()
+    await expect(page.getByTestId('workspace-picker')).toBeVisible()
   }
 })
 
 test('Escape closes an open menu or window first and leaves Settings only after that', async ({ page }) => {
   await open(page, 'mail')
-  await open(page, 'settings?tab=models')
-  await page.getByRole('combobox', { name: 'Conversation' }).click()
-  await expect(page.getByRole('listbox')).toBeVisible()
+  await open(page, 'settings?tab=workspace')
+  await page.getByTestId('workspace-menu-acme').click()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('listbox')).toHaveCount(0)
-  await item(page, 'work').click()
-  await page.getByRole('button', { name: 'Add role' }).click()
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await page.getByTestId('workspace-new').click()
+  await expect(page.getByTestId('workspace-dialog')).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page).toHaveURL(/#\/settings\?tab=work$/)
+  await expect(page.getByTestId('workspace-dialog')).toHaveCount(0)
+  await expect(page).toHaveURL(/#\/settings\?tab=workspace$/)
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/mail$/)
 })

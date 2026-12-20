@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import chat from './chat'
 import runs from './runs'
 
-const kind = (ref: string) => runs['runs.live']().items.find((l) => l.ref === ref)?.kind
+const kind = (ref: string) => runs['runs.live']({}).items.find((l) => l.ref === ref)?.kind
 
 afterEach(() => vi.useRealTimers())
 
@@ -12,8 +12,8 @@ describe('할 일 대화의 안 읽은 답 (고정 자료)', () => {
     expect(kind('#T1004')).toBe('answered')
     // 내 답을 기다리는 것이 더 급하다
     expect(kind('#T1001')).toBe('approval')
-    expect(runs['app.live']().items.some((i) => 'task' in i.route && i.route.task === '#T1004')).toBe(false)
-    expect(runs['app.my_turn']().items.some((i) => i.task === '#T1004')).toBe(false)
+    expect(runs['app.live']({}).items.some((i) => 'task' in i.route && i.route.task === '#T1004')).toBe(false)
+    expect(runs['app.my_turn']({}).items.some((i) => i.task === '#T1004')).toBe(false)
 
     chat['chat.seen']({ session: 'S3008' })
     expect(kind('#T1004')).toBeUndefined()

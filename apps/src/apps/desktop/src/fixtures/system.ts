@@ -1,21 +1,28 @@
-// 고정 자료: settings · project 목록 · vault · outputs · doctor
+// 고정 자료: settings · workspace · vault · outputs · doctor
 import { emitLocal } from '../api'
-import type { DoctorCheck, Notice, SettingsView, Vault } from '../api-types'
-import { EMPTY, iso } from './data'
+import type { DoctorCheck, Notice, SettingsView, Vault, Workspace } from '../api-types'
+import { EMPTY, iso, TASKS } from './data'
 import { FixtureError, type Handlers } from './types'
 
 const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
 
-/** 설정의 project 이름들 */
-export const PROJECTS: { name: string }[] = EMPTY ? [] : [{ name: 'ads-billing' }, { name: 'web' }, { name: 'audience' }]
+const WORKSPACE_NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$/u
+export const WORKSPACES: Workspace[] = EMPTY
+  ? [{ name: 'acme', projects: [] }]
+  : [
+      { name: 'acme', projects: [{ name: 'ads-billing' }, { name: 'web' }, { name: 'audience' }] },
+      { name: 'side', projects: [] },
+    ]
 
-export const hasProject = (): boolean => PROJECTS.length > 0
+export const hasProject = (): boolean => WORKSPACES.some((w) => w.projects.length > 0)
 
 const RAW = `# ~/.tting/config.yml
 language: en
 theme: system
-projects:
-  - name: web
+workspaces:
+  - name: acme
+    projects:
+      - name: web
 `
 
 /** Marketplace 상세가 읽는 「tting 에서 실행하기」 */
@@ -24,7 +31,7 @@ export const cloudRuns = () => SETTINGS.tting.cloud_runs
 export const SETTINGS: SettingsView = {
   raw: RAW,
   revision: 'r-0007',
-  paths: { home: '/Users/alex/.tting', config: '/Users/alex/.tting/config.yml', vault: '/Users/alex/.tting/vault', projects: '/Users/alex/.tting/project', logs: '/Users/alex/.tting/logs' },
+  paths: { home: '/Users/alex/.tting', config: '/Users/alex/.tting/config.yml', vault: '/Users/alex/.tting/vault', workspace: '/Users/alex/.tting/workspace', logs: '/Users/alex/.tting/logs' },
   dev_home: false,
   language: 'en',
   language_configured: null,
@@ -98,6 +105,45 @@ export default {
     hit.forEach((n) => (n.read = true))
     if (hit.length) changed('notices')
     return { read: hit.length }
+  },
+  'workspaces.list': () => ({ items: WORKSPACES }),
+  'workspaces.info': () => ({
+    items: WORKSPACES.map((w) => {
+      const tasks = TASKS.filter((t) => t.workspace === w.name).length
+      const chats = w.name === WORKSPACES[0]!.name ? 2 : 0
+      return { name: w.name, path: `${SETTINGS.paths.workspace}/${w.name}`, projects: w.projects.length, tasks, chats, live_runs: 0, empty: WORKSPACES.length > 1 && !tasks && !chats && !w.projects.length }
+    }),
+    default: WORKSPACES[0]!.name,
+  }),
+  'workspaces.create': ({ name }) => {
+    if (!WORKSPACE_NAME.test(name)) throw new FixtureError('invalid', `Use letters, digits, spaces, - _ . for the name: ${name}`)
+    if (WORKSPACES.some((w) => w.name === name)) throw new FixtureError('conflict', `A workspace named ${name} already exists.`)
+    WORKSPACES.push({ name, projects: [] })
+    changed('settings')
+    return { name }
+  },
+  'workspaces.rename': ({ name, to }) => {
+    const w = WORKSPACES.find((x) => x.name === name)
+    if (!w) throw new FixtureError('not_found', `There is no workspace named ${name}.`)
+    if (WORKSPACES.some((x) => x.name === to)) throw new FixtureError('conflict', `A workspace named ${to} already exists.`)
+    let tasks = 0
+    for (const t of TASKS) {
+      if (t.workspace !== name) continue
+      tasks++
+      t.workspace = to
+      if (t.project?.startsWith(`${name}/`)) t.project = `${to}/${t.project.slice(name.length + 1)}`
+    }
+    w.name = to
+    for (const s of ['settings', 'tasks', 'projects', 'folders']) changed(s)
+    return { name: to, tasks }
+  },
+  'workspaces.delete': ({ name }) => {
+    const i = WORKSPACES.findIndex((w) => w.name === name)
+    if (i < 0) throw new FixtureError('not_found', `There is no workspace named ${name}.`)
+    if (WORKSPACES.length === 1 || WORKSPACES[i]!.projects.length || TASKS.some((t) => t.workspace === name)) throw new FixtureError('conflict', `Workspace ${name} cannot be deleted.`)
+    WORKSPACES.splice(i, 1)
+    changed('settings')
+    return { ok: true }
   },
   'settings.get': () => {
     const q = new URLSearchParams(location.search).get('lang')

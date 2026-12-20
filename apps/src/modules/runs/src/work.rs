@@ -254,6 +254,7 @@ async fn chat_control(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
                 str_arg(a, "task"),
                 str_arg(a, "model"),
                 str_arg(a, "title"),
+                str_arg(a, "workspace"),
             )
             .await?,
         ),

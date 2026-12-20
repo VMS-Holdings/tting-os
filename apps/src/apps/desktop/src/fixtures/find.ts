@@ -13,8 +13,8 @@ const has = (q: string, ...fields: (string | null | undefined)[]) => {
 }
 
 export default {
-  'app.find': ({ q, limit = 8 }) => {
-    const tree = folders['folders.tree']()
+  'app.find': ({ q, workspace, limit = 8 }) => {
+    const tree = folders['folders.tree']({ workspace })
     const live = tree.folders.filter((f) => !f.archived_at)
     const auto = (id: string, kind: FoundHit['kind'], title: string, snippet: string): FoundHit => ({ ref: id, title, snippet, kind, route: { screen: 'trigger', tab: kind === 'watch' ? 'watch' : 'scheduler', ref: id } })
     const sections = {

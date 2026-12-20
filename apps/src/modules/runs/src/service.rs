@@ -116,7 +116,7 @@ pub fn service_with(
             let Some(run) = model::by_session(c.app_sqlite()?, &sess.id).await? else {
                 return Ok(None);
             };
-            crate::worktree::restore_worktree(&c, &run).await;
+            crate::workspace::restore_worktree(&c, &run).await;
             Ok(Some(SessionExtras {
                 rules: Some(run_rules(&c, &run)?),
                 headers: vec![("x-tting-os-run".into(), run.id.clone())],
@@ -142,8 +142,8 @@ pub fn run_rules(ctx: &Arc<Ctx>, run: &Run) -> AppResult<String> {
         &slots! {
             "run" => run.id.as_str(),
             "ref" => to_ref(&run.task_id),
-            "project_root" => paths.projects_root().to_string_lossy().to_string(),
-            "projects" => ctx.config().project_names().join(", "),
+            "workspace" => paths.workspaces_root().to_string_lossy().to_string(),
+            "projects" => ctx.config().project_refs().join(", "),
             "language" => ctx.lang(),
         },
     )?];
@@ -288,6 +288,7 @@ impl RunService {
                 cwd: Some(dir.to_string_lossy().to_string()),
                 project: place["project"].as_str().map(String::from),
                 model: Some(model_id),
+                ..Default::default()
             },
         )
         .await?;
@@ -652,7 +653,7 @@ impl RunService {
         }
         model::set_state(pool, &run.id, "done", None).await?;
         let r = self.settle(&run.id).await?;
-        crate::worktree::cleanup_if_clean(&self.ctx, &r);
+        crate::workspace::cleanup_if_clean(&self.ctx, &r);
         Ok(r)
     }
 
@@ -664,7 +665,7 @@ impl RunService {
         }
         let r = model::set_state(pool, &run.id, "stopped", None).await?;
         model::patch(pool, &run.id, &json!({"pending_result": false})).await?;
-        crate::worktree::cleanup(&self.ctx, &r);
+        crate::workspace::cleanup(&self.ctx, &r);
         self.release_task(&r).await?;
         // 끝난 다른 Run 이 결과를 기다리고 있었다면 이제 정리한다
         if model::other_live(pool, &r.task_id, &r.id).await? == 0 {

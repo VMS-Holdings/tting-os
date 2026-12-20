@@ -73,7 +73,7 @@ for (const s of SCREENS)
   })
 
 test('the Explorer folder screen: the task goes into the open folder and files are picked to combine', async ({ page }) => {
-  await page.goto(`${APP}/#/explorer?key=FP-web`)
+  await page.goto(`${APP}/#/explorer?key=FP-acme-web`)
   const screen = page.locator('[data-screen="explorer"]')
   await expect(screen.locator('[data-entry="folder:F-launch"]')).toBeVisible()
   await page.keyboard.press('n')
@@ -82,7 +82,7 @@ test('the Explorer folder screen: the task goes into the open folder and files a
   await text.fill('Written in the web folder')
   await page.keyboard.press('Enter')
   await expect(screen.locator('[data-entry-type="task"]', { hasText: 'Written in the web folder' })).toBeVisible()
-  await expect(page).toHaveURL(/#\/explorer\?key=FP-web$/)
+  await expect(page).toHaveURL(/#\/explorer\?key=FP-acme-web$/)
 
   await page.goto(`${APP}/#/explorer`)
   await screen.getByTestId('merge-tasks').click()

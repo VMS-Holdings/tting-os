@@ -485,8 +485,8 @@ async fn run_workspace(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutp
     let project = require_str(&a, "project")?;
     let branch = require_str(&a, "branch")?;
     let path =
-        crate::worktree::ensure_worktree(&c.paths, &c.config(), project, &run.id, branch).await?;
-    let branch = crate::worktree::use_branch(&path, branch).await;
+        crate::workspace::ensure_worktree(&c.paths, &c.config(), project, &run.id, branch).await?;
+    let branch = crate::workspace::use_branch(&path, branch).await;
     let path_s = path.to_string_lossy().to_string();
     let run = model::patch(
         c.app_sqlite()?,
@@ -551,7 +551,7 @@ async fn run_pr(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
     .await?;
     model::set_state(pool, &run.id, "done", None).await?;
     let run = service(&c).settle(&run.id).await?;
-    crate::worktree::cleanup(&c, &run);
+    crate::workspace::cleanup(&c, &run);
     Ok(done_output(&run))
 }
 
@@ -582,7 +582,7 @@ async fn run_done(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput> {
     } else {
         svc.settle(&run.id).await?
     };
-    crate::worktree::cleanup_if_clean(&c, &run);
+    crate::workspace::cleanup_if_clean(&c, &run);
     Ok(done_output(&run))
 }
 

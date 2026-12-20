@@ -11,6 +11,7 @@ import { type SlotViews, type SlotViewsApi, SlotViewsContext } from '../../parts
 import { slotChoices } from '../../parts/view-chooser'
 import { act, useLatest } from '../../shell/data'
 import type { Route, ScreenProps } from '../../shell/nav'
+import { useWorkspace } from '../../shell/workspace'
 import { slotTabs } from './model'
 
 const pickedKey = (slot: string) => `tting-os.view.${slot}`
@@ -38,13 +39,14 @@ export function ScreenSlot({ slot, route, active }: ScreenProps & { slot: string
   }
 
   const view = tabs.find((x) => x.tab.key === picked || x.base.key === picked)?.tab ?? tabs[0]?.tab
+  const workspace = useWorkspace()
   // 보기가 둘 이상이거나 원래 보기를 바꿀 수 있을 때만 제목 줄에 전환이 생긴다
   const switcher = React.useMemo<SlotViews | null>(() => {
     const choices = slotChoices(tabs)
     if (!view || (tabs.length < 2 && !choices.length)) return null
     return { name: tabs[0]!.base.label, value: view.key, options: tabs.map((x) => ({ value: x.tab.key, label: x.tab.label })), choices }
   }, [tabs, view?.key])
-  const context = React.useMemo(() => ({ views: view?.builtin ? switcher : null }), [switcher, view?.builtin])
+  const context = React.useMemo(() => ({ workspace, views: view?.builtin ? switcher : null }), [workspace, switcher, view?.builtin])
   const api: SlotViewsApi | null = switcher && {
     views: switcher,
     pick,

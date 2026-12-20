@@ -14,9 +14,9 @@ const SOURCE: &str = "plugin:folders";
 const PLUGIN_ID: &str = "folders";
 const RENAME_TRIES: usize = 50;
 
-/// 플러그인 파일은 옛 모양(workspace 열, `'{workspace}/{project}'` 참조)이라 읽을 때 project 이름만 남긴다.
 struct FolderRow {
     id: String,
+    workspace: String,
     project: Option<String>,
     parent_id: Option<String>,
     kind: String,
@@ -29,10 +29,10 @@ struct FolderRow {
 
 #[derive(Default)]
 struct Data {
-    kinds: Vec<(String, Option<String>, String, i64)>,
+    kinds: Vec<(String, String, Option<String>, String, i64)>,
     folders: Vec<FolderRow>,
     links: Vec<(String, String)>,
-    cells: Vec<(String, String, i64, i64)>,
+    cells: Vec<(String, String, String, i64, i64)>,
 }
 
 /// 옮긴 폴더 수. 옮길 것이 없거나 이미 옮겼으면 `None`. 실패해도 폴더 화면은 뜬다 (다음에 다시 해 본다).
@@ -87,28 +87,26 @@ fn read_plugin(path: &Path) -> AppResult<Data> {
     Ok(Data {
         kinds: all(
             &c,
-            "SELECT id, name, emoji, sort FROM window_folder_kinds WHERE workspace IS NOT NULL",
+            "SELECT id, workspace, name, emoji, sort FROM window_folder_kinds WHERE workspace IS NOT NULL",
             [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )?,
         folders: all(
             &c,
-            "SELECT id, project, parent_id, kind, name, emoji, archived_at, created_at, updated_at FROM window_folders",
+            "SELECT id, workspace, project, parent_id, kind, name, emoji, archived_at, created_at, updated_at FROM window_folders",
             [],
             |r| {
                 Ok(FolderRow {
                     id: r.get(0)?,
-                    project: r
-                        .get::<_, Option<String>>(1)?
-                        .as_deref()
-                        .and_then(tting_os_config::project_name),
-                    parent_id: r.get(2)?,
-                    kind: r.get(3)?,
-                    name: r.get(4)?,
-                    emoji: r.get(5)?,
-                    archived_at: r.get(6)?,
-                    created_at: r.get(7)?,
-                    updated_at: r.get(8)?,
+                    workspace: r.get(1)?,
+                    project: r.get(2)?,
+                    parent_id: r.get(3)?,
+                    kind: r.get(4)?,
+                    name: r.get(5)?,
+                    emoji: r.get(6)?,
+                    archived_at: r.get(7)?,
+                    created_at: r.get(8)?,
+                    updated_at: r.get(9)?,
                 })
             },
         )?,
@@ -120,9 +118,9 @@ fn read_plugin(path: &Path) -> AppResult<Data> {
         )?,
         cells: all(
             &c,
-            "SELECT container, entry, cell_x, cell_y FROM window_icon_cells",
+            "SELECT workspace, container, entry, cell_x, cell_y FROM window_icon_cells",
             [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )?,
     })
 }
@@ -158,18 +156,18 @@ fn insert_folder(
     name: &str,
 ) -> Result<usize, tting_os_db::rusqlite::Error> {
     c.execute(
-        "INSERT INTO window_folders (id, project, parent_id, kind, name, emoji, archived_at, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-        params![r.id, r.project, parent, r.kind, name, r.emoji, r.archived_at, r.created_at, r.updated_at],
+        "INSERT INTO window_folders (id, workspace, project, parent_id, kind, name, emoji, archived_at, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![r.id, r.workspace, r.project, parent, r.kind, name, r.emoji, r.archived_at, r.created_at, r.updated_at],
     )
 }
 
 fn copy_in(c: &Connection, d: &Data) -> AppResult<usize> {
-    for (id, name, emoji, sort) in &d.kinds {
+    for (id, ws, name, emoji, sort) in &d.kinds {
         exec(
             c,
-            "INSERT OR IGNORE INTO window_folder_kinds (id, name, emoji, sort) VALUES (?1, ?2, ?3, ?4)",
-            params![id, name, emoji, sort],
+            "INSERT OR IGNORE INTO window_folder_kinds (id, workspace, name, emoji, sort) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, ws, name, emoji, sort],
         )?;
     }
     let mut map: HashMap<&str, String> = HashMap::new();
@@ -179,8 +177,8 @@ fn copy_in(c: &Connection, d: &Data) -> AppResult<usize> {
         let same: Option<String> = if r.kind == super::PROJECT {
             first(
                 c,
-                "SELECT id FROM window_folders WHERE kind = 'project' AND project IS ?1",
-                [&r.project],
+                "SELECT id FROM window_folders WHERE workspace = ?1 AND kind = 'project' AND project IS ?2",
+                params![r.workspace, r.project],
                 |x| x.get(0),
             )?
         } else {
@@ -240,14 +238,14 @@ fn copy_in(c: &Connection, d: &Data) -> AppResult<usize> {
         Some(id) => map.get(id).map(|n| format!("folder:{n}")),
         None => Some(key.to_string()),
     };
-    for (container, entry, x, y) in &d.cells {
+    for (ws, container, entry, x, y) in &d.cells {
         let (Some(container), Some(entry)) = (mapped(container), mapped(entry)) else {
             continue;
         };
         exec(
             c,
-            "INSERT OR IGNORE INTO window_icon_cells (container, entry, cell_x, cell_y) VALUES (?1, ?2, ?3, ?4)",
-            params![container, entry, x, y],
+            "INSERT OR IGNORE INTO window_icon_cells (workspace, container, entry, cell_x, cell_y) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![ws, container, entry, x, y],
         )?;
     }
     exec(

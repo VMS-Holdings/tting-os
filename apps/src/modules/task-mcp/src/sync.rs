@@ -28,8 +28,9 @@ pub(crate) struct Place {
     pub who: Who,
     /// 연결 이름 (활동 기록)
     pub name: String,
-    /// GitHub 저장소(소문자) → 등록된 project
-    pub repos: HashMap<String, String>,
+    pub workspace: String,
+    /// GitHub 저장소(소문자) → 등록된 (workspace, project)
+    pub repos: HashMap<String, (String, String)>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
@@ -251,7 +252,10 @@ fn deleted(c: &Connection, source: &str, id: &str) -> AppResult<bool> {
 
 fn create(tx: &Transaction<'_>, p: &Place, w: &Work, now: DateTime<Utc>) -> AppResult<Item> {
     let repo = w.id.split_once('#').map(|(r, _)| r.to_lowercase());
-    let project = repo.and_then(|r| p.repos.get(&r)).cloned();
+    let (workspace, project) = match repo.and_then(|r| p.repos.get(&r)) {
+        Some((w, p)) => (w.clone(), Some(p.clone())),
+        None => (p.workspace.clone(), None),
+    };
     // `links` 를 비워 두면 본문에 든 링크마다 자동 Watch 가 생기지 않는다
     let mut meta = json!({
         "source_status": w.source_status,
@@ -269,6 +273,7 @@ fn create(tx: &Transaction<'_>, p: &Place, w: &Work, now: DateTime<Utc>) -> AppR
             source: Some(p.source.clone()),
             source_id: Some(w.id.clone()),
             url: w.url.clone(),
+            workspace: Some(workspace),
             project,
             status: Some(w.status.clone()),
             priority_level: w.priority.clone(),
@@ -416,6 +421,7 @@ pub(crate) mod tests {
                 origin: None,
             },
             name: "Linear".into(),
+            workspace: "default".into(),
             repos: HashMap::new(),
         }
     }
@@ -610,12 +616,12 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn registered_repositories_choose_the_project() {
+    async fn registered_repositories_choose_the_workspace() {
         let t = TestCtx::sqlite("{}").await;
         let db = t.ctx.app_sqlite().unwrap();
         let github = || Place {
             source: "github".into(),
-            repos: HashMap::from([("acme/app".into(), "app".into())]),
+            repos: HashMap::from([("acme/app".into(), ("work".into(), "app".into()))]),
             ..place()
         };
         let mut w = issue("todo");
@@ -623,6 +629,7 @@ pub(crate) mod tests {
         round(db, github, vec![w]).await;
         let item = db.read(|c| task(c, "github", "Acme/App#3")).await.unwrap();
         let item = item.unwrap();
+        assert_eq!(item.workspace, "work");
         assert_eq!(item.project.as_deref(), Some("app"));
     }
 

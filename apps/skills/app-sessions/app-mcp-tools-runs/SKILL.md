@@ -50,7 +50,7 @@ Estimated work time (minutes). Over 60 means create a ticket first.
 Step-by-step plan (short list).
 
 ## run_plan.args.project
-For code work, the target project name.
+For code work, the target project (`'{workspace}/{project}'`).
 
 ## run_ticket
 Creates a Linear issue (goes through the external output queue and waits up to 45 seconds). If the task already has a ticket, returns that key instead of creating a new one. If it ends still pending, continue without a ticket and mention it in the result tool.
@@ -65,13 +65,13 @@ Issue title.
 Issue body (goal · scope · done state). Do not include secrets.
 
 ## run_workspace
-Gets a code working folder: leaves the project's `git/main` original untouched and creates a `git/runs/<run>` worktree based on `origin/<default branch>`. Works only for projects listed in `config.yml` `projects[]` that have git. If this Run already started in that worktree (its task has the project), returns the same folder and renames its branch to `branch`. Do every edit·command in the returned path, using absolute paths.
+Gets a code working folder: leaves the project's `git/main` original untouched and creates a `git/runs/<run>` worktree based on `origin/<default branch>`. Works only for projects listed in `config.yml` `workspaces[].projects[]` that have git. If this Run already started in that worktree (its task has the project), returns the same folder and renames its branch to `branch`. Do every edit·command in the returned path, using absolute paths.
 
 ## run_workspace.args.run
 This Run's id.
 
 ## run_workspace.args.project
-Target project name (only ones with git).
+Target project (`'{workspace}/{project}'`, only ones with git).
 
 ## run_workspace.args.branch
 New branch name (letters·digits·`._/-`, no `..`). e.g. `feat/ads-123-cache-ttl`.

@@ -40,9 +40,10 @@ function task(
   id: string,
   title: string,
   status: TaskStatus,
-  o: Partial<Item> & { person?: string; topic?: string; min?: number } = {},
+  o: Partial<Item> & { person?: string; topic?: string; repo?: string; min?: number } = {},
 ): Item {
-  const { person = 'alex', topic, min = 60, ...rest } = o
+  const { person = 'alex', topic, repo, min = 60, ...rest } = o
+  const project = repo?.startsWith('acme/') ? repo : null
   return {
     id,
     ref: `#${id}`,
@@ -52,7 +53,8 @@ function task(
     status,
     priority: null,
     priority_level: 'medium',
-    project: null,
+    workspace: 'acme',
+    project,
     due: null,
     tags: [],
     source: 'app',
@@ -74,13 +76,13 @@ export const TASKS: Item[] = [
     url: 'https://linear.app/acme/issue/ADS-412',
     tags: ['billing', 'ads'],
     topic: 'Ad billing',
-    project: 'ads-billing',
+    project: 'acme/ads-billing',
     body: 'Run the daily ad billing aggregation as a batch job and post the results to Slack #ads-report.\n\n- Cutoff: midnight UTC\n- Apply the duplicate-impression dedupe rule',
     min: 25,
   }),
   task('T1002', 'Campaign dashboard mockup — conversion rate card layout', 'in_progress', {
     topic: 'Dashboard',
-    project: 'web',
+    repo: 'acme/web',
     tags: ['design'],
     min: 80,
   }),
@@ -97,7 +99,7 @@ export const TASKS: Item[] = [
   task('T1006', 'Conversion pixel fires twice', 'in_review', {
     source: 'github',
     url: 'https://github.com/acme/web/pull/1882',
-    project: 'web',
+    repo: 'acme/web',
     topic: 'Conversion tracking',
     priority_level: 'high',
     meta: { person: 'alex', topic: 'Conversion tracking', finish_ask: true },
@@ -108,14 +110,14 @@ export const TASKS: Item[] = [
   task('T1009', 'Define alert thresholds for bid price outliers', 'backlog', { topic: 'Bidding', person: 'minho', min: 2600 }),
   task('T1010', 'Taxonomy of ad creative rejection reasons', 'backlog', { topic: 'Ad review', min: 3100 }),
   task('T1011', 'Clean up Linear labels (ads-*, infra-*)', 'done', { source: 'linear', min: 90, auto_closed: true }),
-  task('T1012', 'Add index for billing query (impressions.day)', 'done', { project: 'ads-billing', topic: 'Ad billing', min: 400 }),
+  task('T1012', 'Add index for billing query (impressions.day)', 'done', { repo: 'acme/ads-billing', topic: 'Ad billing', min: 400 }),
   task('T1013', 'Verify October ad spend invoices', 'done', { person: 'sam', min: 1500 }),
   task('T1014', 'Share agency API key rotation schedule', 'todo', {
     min: 700,
     meta: { person: 'sam', assignee: 'sam', topic: 'Security', origin: { kind: 'note', key: 'meetings/agency-call', title: 'Agency call' } },
   }),
-  task('T1015', 'Reproduce retargeting segment size miscount', 'in_progress', { person: 'minho', topic: 'Segments', project: 'audience', min: 60 }),
-  task('T1016', 'Ad billing report — add weekly rollup', 'backlog', { topic: 'Ad billing', project: 'ads-billing', min: 5000 }),
+  task('T1015', 'Reproduce retargeting segment size miscount', 'in_progress', { person: 'minho', topic: 'Segments', repo: 'acme/audience', min: 60 }),
+  task('T1016', 'Ad billing report — add weekly rollup', 'backlog', { topic: 'Ad billing', repo: 'acme/ads-billing', min: 5000 }),
   ...(MANY ? [task('T1030', 'Old agency invoice format', 'canceled', { min: 60 * 24 * 2 })] : []),
 ]
 
@@ -147,6 +149,9 @@ export const taskOf = (id: string | null): Pick<Session, 'task_title' | 'task_st
   return { task_title: i?.title ?? null, task_status: i?.status ?? null }
 }
 
+/** 할 일 방은 할 일의 workspace, 자유 대화는 기본 workspace */
+export const workspaceOf = (taskId: string | null | undefined): string => (taskId && findTask(taskId)?.workspace) || 'acme'
+
 // 대화 · Run 씨앗 (chat · runs 묶음이 쓴다)
 
 const session = (id: string, kind: string, task_id: string | null, title: string, model: string, turns: number, minAgo: number): Session => ({
@@ -165,7 +170,7 @@ const session = (id: string, kind: string, task_id: string | null, title: string
   cost_usd: Math.round(turns * 0.137 * 100) / 100,
   done_at: null,
   claude_session_id: `0f3c${id.slice(1)}-7a1e-4c2b-9d55-${id.toLowerCase()}a1b2c3`,
-  cwd: kind === 'terminal' ? '/Users/alex/Projects/acme-web' : '/Users/alex/.tting/project',
+  cwd: kind === 'terminal' ? '/Users/alex/Projects/acme-web' : '/Users/alex/.tting/workspace',
   from_free: false,
 })
 
@@ -231,7 +236,7 @@ const run = (id: string, task_id: string, session_id: string, state: Run['state'
 export const RUNS: Run[] = [
   run('R4001', 'T1001', 'S3101', 'working', {
     note: 'Write the daily ad billing aggregation query and register it as a batch job. Done when: 1 PR + a capture of the run output.',
-    project: 'ads-billing',
+    project: 'acme/ads-billing',
     branch: 'run/daily-settlement',
     plan: '1) Review existing query 2) Add dedupe CTE for impressions 3) Register batch job 4) Test',
     updated_at: iso(2),
@@ -266,7 +271,7 @@ export const RUNS: Run[] = [
   run('R4004', 'T1006', 'S3004', 'failed', {
     note: 'Find and fix the cause of the duplicate pixel fire.',
     last_error: 'worktree conflict: branch run/pixel-dedupe already exists',
-    project: 'web',
+    project: 'acme/web',
     updated_at: iso(50),
     finished_at: iso(50),
   }),

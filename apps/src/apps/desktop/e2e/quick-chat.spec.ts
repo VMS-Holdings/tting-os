@@ -40,6 +40,7 @@ async function fakeShell(page: Page) {
       'chat.send': null,
       'chat.messages': { items: [{ session_id: 'S1', seq: 1, role: 'user', text: 'Hello', meta: {}, at: '2026-12-16T00:00:00Z' }] },
       'chat.room': { id: 'S1', busy: false, approvals: [] },
+      'workspaces.list': { items: [{ name: 'acme', projects: [] }] },
     }
     const invoke = async (cmd: string, args: { method?: string } = {}) => {
       calls.push([cmd, args])

@@ -1,11 +1,12 @@
-//! 설정 파일에 적지 않는 것을 채운다: 로컬 vault 폴더 · 옛 workspace 의 project.
+//! 설정 파일에 적지 않는 것을 채운다: 로컬 vault 폴더 · 기본 workspace.
 
-use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::{Config, Paths, ProjectConfig, VaultConfig};
+use crate::{Config, Paths, ProjectConfig, VaultConfig, WorkspaceConfig};
 
 pub const DEFAULT_VAULT: &str = "default";
+/// workspace 가 하나도 없을 때 할 일이 들어가는 workspace.
+pub const DEFAULT_WORKSPACE: &str = "default";
 
 /// `~/.tting/vault/*` 폴더를 vault 로 더한다. 속성(title · default · personal)은 그 폴더의 `index.json` 에서 읽고,
 /// `config.yml` 에 같은 이름이 있으면 설정이 앞선다. vault 가 하나도 없으면 `default` 를 둔다.
@@ -45,94 +46,68 @@ fn read_index(dir: &Path) -> VaultConfig {
 }
 
 impl Config {
-    pub fn project(&self, name: &str) -> Option<&ProjectConfig> {
-        let name = name.trim();
-        self.projects.iter().find(|p| p.name == name)
+    /// 할 일 RPC 가 workspace 를 받지 않았을 때 쓰는 이름: 첫 workspace, 없으면 `default`.
+    pub fn default_workspace(&self) -> &str {
+        self.workspaces
+            .iter()
+            .map(|w| w.name.trim())
+            .find(|n| !n.is_empty())
+            .unwrap_or(DEFAULT_WORKSPACE)
     }
 
-    pub fn project_names(&self) -> Vec<String> {
-        self.projects.iter().map(|p| p.name.clone()).collect()
-    }
-
-    /// 옛 `workspaces[].projects[]` 를 `projects` 에 더한다. 이름은 [`fold_names`] 가 정한다.
-    pub(crate) fn fold_workspaces(&mut self) {
-        let mut taken: BTreeSet<String> = self.projects.iter().map(|p| p.name.clone()).collect();
-        let pairs: Vec<(String, String)> = self.legacy_projects().collect();
-        self.folded = fold_names(pairs, &mut taken);
-        for f in self.folded.clone() {
-            let Some(p) = self
-                .workspaces
-                .iter()
-                .find(|w| w.name == f.workspace)
-                .and_then(|w| w.projects.iter().find(|p| p.name == f.from))
-            else {
-                continue;
-            };
-            self.projects.push(ProjectConfig {
-                name: f.to,
-                ..p.clone()
-            });
+    /// 0.1.69 의 `projects[]` 를 `default` workspace 에 더한다(이름이 같은 것은 건너뛴다).
+    pub(crate) fn unfold_projects(&mut self) {
+        if self.projects.is_empty() {
+            return;
         }
-    }
-
-    /// 옛 설정의 (workspace, project) 를 적힌 차례대로.
-    pub fn legacy_projects(&self) -> impl Iterator<Item = (String, String)> + '_ {
-        self.workspaces.iter().flat_map(|w| {
-            w.projects
-                .iter()
-                .map(move |p| (w.name.clone(), p.name.clone()))
-        })
-    }
-}
-
-/// 옛 workspace 의 project 하나가 받는 새 이름.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FoldedName {
-    pub workspace: String,
-    pub from: String,
-    pub to: String,
-}
-
-/// 앞선 것이 이름을 그대로 갖고, 이미 쓰인 이름이면 `{project}-{workspace}`, 그것도 쓰였으면 뒤에 `-2` · `-3` 을 붙인다.
-pub fn fold_names(
-    pairs: impl IntoIterator<Item = (String, String)>,
-    taken: &mut BTreeSet<String>,
-) -> Vec<FoldedName> {
-    let mut out: Vec<FoldedName> = Vec::new();
-    for (ws, p) in pairs {
-        if out.iter().any(|f| f.workspace == ws && f.from == p) {
-            continue;
-        }
-        let base = if taken.contains(&p) || !valid_name(&p) {
-            format!("{p}-{ws}")
-        } else {
-            p.clone()
+        let at = match self
+            .workspaces
+            .iter()
+            .position(|w| w.name == DEFAULT_WORKSPACE)
+        {
+            Some(i) => i,
+            None => {
+                self.workspaces.push(WorkspaceConfig {
+                    name: DEFAULT_WORKSPACE.into(),
+                    projects: vec![],
+                });
+                self.workspaces.len() - 1
+            }
         };
-        let base = if valid_name(&base) {
-            base
-        } else {
-            "project".to_string()
-        };
-        let mut to = base.clone();
-        let mut n = 2;
-        while taken.contains(&to) {
-            to = format!("{base}-{n}");
-            n += 1;
+        let w = &mut self.workspaces[at];
+        for p in &self.projects {
+            if !w.projects.iter().any(|x| x.name == p.name) {
+                w.projects.push(p.clone());
+            }
         }
-        taken.insert(to.clone());
-        out.push(FoldedName {
-            workspace: ws,
-            from: p,
-            to,
-        });
     }
-    out
+
+    pub fn workspace(&self, name: &str) -> Option<&WorkspaceConfig> {
+        self.workspaces.iter().find(|w| w.name == name)
+    }
+
+    pub fn project(&self, project_ref: &str) -> Option<(&WorkspaceConfig, &ProjectConfig)> {
+        let (ws, p) = split_project_ref(project_ref)?;
+        let w = self.workspace(ws)?;
+        w.projects.iter().find(|x| x.name == p).map(|x| (w, x))
+    }
+
+    pub fn project_refs(&self) -> Vec<String> {
+        self.workspaces
+            .iter()
+            .flat_map(|w| {
+                w.projects
+                    .iter()
+                    .map(move |p| format!("{}/{}", w.name, p.name))
+            })
+            .collect()
+    }
 }
 
 pub const NAME_MAX_CHARS: usize = 64;
 const RESERVED_NAMES: [&str; 6] = ["con", "prn", "aux", "nul", "com1", "lpt1"];
 
-/// project 이름은 폴더 이름이 된다: 글자 · 숫자로 시작하고, 글자 · 숫자 · 빈칸 · `-` `_` `.` 만 쓴다.
+/// workspace · project 이름은 폴더 이름이 된다: 글자 · 숫자로 시작하고, 글자 · 숫자 · 빈칸 · `-` `_` `.` 만 쓴다.
 pub fn valid_name(name: &str) -> bool {
     let n = name.chars().count();
     let ok = |c: char| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.');
@@ -144,16 +119,15 @@ pub fn valid_name(name: &str) -> bool {
         && !RESERVED_NAMES.contains(&name.to_lowercase().as_str())
 }
 
-/// project 값. 예전 자료의 `'{workspace}/{project}'` 는 project 이름만 남긴다.
-pub fn project_name(s: &str) -> Option<String> {
-    let name = s.rsplit('/').next().unwrap_or(s).trim();
-    (!name.is_empty()).then(|| name.to_string())
+/// `workspaces` 를 통째로 다시 쓰는 편집 (목록 한 칸만 고치는 편집이 없다).
+pub fn workspaces_op(list: &[WorkspaceConfig]) -> crate::EditOp {
+    let value = serde_yaml::to_value(list).unwrap_or(serde_yaml::Value::Null);
+    crate::EditOp::set(&["workspaces"], value)
 }
 
-/// `projects` 를 통째로 다시 쓰는 편집 (목록 한 칸만 고치는 편집이 없다).
-pub fn projects_op(list: &[ProjectConfig]) -> crate::EditOp {
-    let value = serde_yaml::to_value(list).unwrap_or(serde_yaml::Value::Null);
-    crate::EditOp::set(&["projects"], value)
+pub fn split_project_ref(r: &str) -> Option<(&str, &str)> {
+    let (ws, p) = r.trim().split_once('/')?;
+    (!ws.is_empty() && !p.is_empty() && !p.contains('/')).then_some((ws, p))
 }
 
 #[cfg(test)]
@@ -161,13 +135,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn local_vaults_and_projects() {
+    fn local_vaults_and_default_workspace() {
         let d = tempfile::tempdir().unwrap();
         let paths = Paths::at(d.path(), d.path());
         let mut cfg = Config::default();
         apply_local_vaults(&mut cfg, &paths);
         assert_eq!(cfg.default_vault(), Some("default"));
-        assert!(cfg.projects.is_empty());
+        assert_eq!(cfg.default_workspace(), "default");
 
         std::fs::create_dir_all(paths.vault_dir("home")).unwrap();
         std::fs::write(
@@ -175,14 +149,16 @@ mod tests {
             r#"{"title":"Home","personal":true}"#,
         )
         .unwrap();
-        let mut cfg = crate::parse(
-            "projects:\n  - name: web\n    git: { url: 'https://github.com/acme/web' }\n",
+        let mut cfg: Config = serde_yaml::from_str(
+            "workspaces:\n  - name: acme\n    projects:\n      - name: web\n        git: { url: 'https://github.com/acme/web' }\n",
         )
         .unwrap();
         apply_local_vaults(&mut cfg, &paths);
         assert!(cfg.vaults["home"].personal);
-        assert!(cfg.project("web").unwrap().git.is_some());
-        assert!(cfg.project("none").is_none());
+        assert_eq!(cfg.default_workspace(), "acme");
+        assert!(cfg.project("acme/web").unwrap().1.git.is_some());
+        assert!(cfg.project("acme/none").is_none());
+        assert!(split_project_ref("web").is_none());
         for ok in ["web", "ads-billing", "광고 정산", "v1.2_api", "Q1 launch"] {
             assert!(valid_name(ok), "{ok}");
         }
@@ -192,22 +168,20 @@ mod tests {
             assert!(!valid_name(bad), "{bad}");
         }
         assert!(!valid_name(&"가".repeat(NAME_MAX_CHARS + 1)));
-        let yaml = serde_yaml::to_string(&cfg.projects).unwrap();
+        let yaml = serde_yaml::to_string(&cfg.workspaces).unwrap();
         assert!(!yaml.contains("tting: false") && !yaml.contains("branch: null"));
-        assert_eq!(cfg.project_names(), vec!["web".to_string()]);
+        assert_eq!(cfg.project_refs(), vec!["acme/web".to_string()]);
     }
 
     #[test]
-    fn old_workspaces_fold_into_one_project_list() {
+    fn projects_written_by_0_1_69_go_back_into_the_default_workspace() {
         let cfg = crate::parse(
-            "workspaces:\n  - name: acme\n    projects:\n      - name: web\n        git: { url: 'https://github.com/acme/web' }\n      - name: api\n  - name: home\n    projects:\n      - name: web\n      - name: notes\n",
+            "projects:\n  - name: web\n    git: { url: 'https://github.com/acme/web' }\n  - name: notes\n",
         )
         .unwrap();
-        assert_eq!(cfg.project_names(), ["web", "api", "web-home", "notes"]);
-        assert!(cfg.project("web").unwrap().git.is_some());
-        assert!(cfg.project("web-home").unwrap().git.is_none());
-        let mut taken: BTreeSet<String> = ["web".to_string(), "web-home".to_string()].into();
-        let f = fold_names([("home".into(), "web".into())], &mut taken);
-        assert_eq!(f[0].to, "web-home-2");
+        assert_eq!(cfg.default_workspace(), "default");
+        assert!(cfg.project("default/web").unwrap().1.git.is_some());
+        assert!(cfg.project("default/notes").is_some());
+        assert_eq!(cfg.project_refs(), ["default/web", "default/notes"]);
     }
 }

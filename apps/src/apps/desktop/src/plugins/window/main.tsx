@@ -10,6 +10,7 @@ import { SlotViewsContext } from '../../parts/slot-views'
 import { isScreenCommand, queueCommand } from '../../shell/actions'
 import { followRoute, type Route } from '../../shell/nav'
 import { pinTheme, useTheme } from '../../shell/theme'
+import { followWorkspace } from '../../shell/workspace'
 import * as bridge from './bridge'
 import { followTour, installRuntime, serverEvent } from './runtime'
 import { SCREEN_VIEWS } from './screens'
@@ -72,12 +73,16 @@ bridge.connect({
     setFrameLang(m.lang)
     document.documentElement.lang = m.lang
     pinTheme(m.theme)
+    followWorkspace(m.context?.workspace ?? null)
     const route = routeOf(m.route, m.view)
     followRoute(route)
     state = { init: m, context: m.context, route, active: m.active ?? true, tick: state?.tick ?? 0 }
     render({})
   },
-  context: (c) => render({ context: c }),
+  context: (c) => {
+    followWorkspace(c.workspace ?? null)
+    render({ context: c })
+  },
   theme: pinTheme,
   event: (e) => {
     serverEvent(e)

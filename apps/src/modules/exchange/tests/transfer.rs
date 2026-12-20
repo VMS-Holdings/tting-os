@@ -91,7 +91,7 @@ fn foreign() -> Value {
     json!([
         {"record": "run", "id": "agent:1", "task": "jira:OPS-12", "chat": "gpt:1", "state": "working", "note": "Renew", "started_at": "2026-12-15T02:00:00Z"},
         {"record": "task", "id": "jira:OPS-12", "title": "Renew the certificate", "body": format!("token {}", secret()), "status": "in_progress",
-         "priority_level": "high", "due": "2026-12-20", "tags": ["ops"], "assignee": "@kim", "workspace": "acme", "project": "acme/web", "source": "jira", "source_id": "OPS-12",
+         "priority_level": "high", "due": "2026-12-20", "tags": ["ops"], "assignee": "@kim", "workspace": "acme", "source": "jira", "source_id": "OPS-12",
          "refs": [{"rel": "pr", "ref": "acme/web#3", "url": "https://github.com/acme/web/pull/3", "at": "2026-12-15T00:00:00Z"}],
          "activity": [{"action": "create", "actor": "kim", "at": "2026-12-14T00:00:00Z"}],
          "decision": {"action": "date", "until": "2026-12-18", "at": "2026-12-15T00:00:00Z"},
@@ -157,10 +157,14 @@ async fn foreign_data_moves_to_another_home_and_back_without_copies() {
     );
     let comment = a.one("tasks", "task", "Started").await;
     assert_eq!(comment["parent"], task["id"]);
-    assert_eq!(
-        task["project"], "web",
-        "옛 내보내기의 'workspace/project' 는 project 이름만 남는다"
-    );
+    let names: Vec<String> =
+        a.t.ctx
+            .config()
+            .workspaces
+            .iter()
+            .map(|w| w.name.clone())
+            .collect();
+    assert!(names.contains(&"acme".to_string()), "{names:?}");
 
     // 긴 대화는 여러 레코드로 나뉘어도 메시지가 모두 이어진다
     let chats = a.all(&["chats"]).await;

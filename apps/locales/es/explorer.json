@@ -87,11 +87,10 @@
   "menu_delete_project": "Eliminar proyecto",
   "dialog_rename_project": "Cambiar nombre del proyecto",
   "confirm_delete_project": "¿Eliminar el proyecto {name}?",
-  "confirm_delete_project_body": "Sus tareas se conservan y solo pierden el proyecto. La carpeta de trabajo se mueve a la papelera de proyectos ({path}).",
+  "confirm_delete_project_body": "Sus tareas se conservan y solo pierden el proyecto. La carpeta de trabajo se mueve a la papelera de este workspace ({path}).",
   "info_work_dir": "Carpeta de trabajo",
   "place": "Trabaja en",
   "place_none": "Sin proyecto",
-  "top": "Nivel superior",
   "place_new_branch": "rama nueva desde {branch}",
   "place_branch": "rama {branch}"
 }

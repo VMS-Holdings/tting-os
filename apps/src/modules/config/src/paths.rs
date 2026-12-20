@@ -110,33 +110,38 @@ impl Paths {
         self.home.join("assistant")
     }
 
-    /// project 폴더들의 뿌리. project 없는 Run · 일반 대화도 여기서 일한다.
-    pub fn projects_root(&self) -> PathBuf {
-        self.home.join("project")
+    pub fn workspaces_root(&self) -> PathBuf {
+        self.home.join("workspace")
     }
-    pub fn project_dir(&self, project: &str) -> PathBuf {
-        self.projects_root().join(project)
+    pub fn workspace_dir(&self, workspace: &str) -> PathBuf {
+        self.workspaces_root().join(workspace)
+    }
+    pub fn project_dir(&self, workspace: &str, project: &str) -> PathBuf {
+        self.workspace_dir(workspace).join("project").join(project)
     }
     /// git 이 없는 project 의 작업 파일 (빈 프로젝트 · 가져온 폴더).
-    pub fn project_files_dir(&self, project: &str) -> PathBuf {
-        self.project_dir(project).join("files")
+    pub fn project_files_dir(&self, workspace: &str, project: &str) -> PathBuf {
+        self.project_dir(workspace, project).join("files")
     }
     /// 지운 project 폴더가 가는 곳 (`{시각}-{이름}/`).
-    pub fn project_trash_dir(&self) -> PathBuf {
-        self.projects_root().join(".trash")
+    pub fn workspace_trash_dir(&self, workspace: &str) -> PathBuf {
+        self.workspace_dir(workspace).join(".trash")
     }
-    pub fn project_git_main(&self, project: &str) -> PathBuf {
-        self.project_dir(project).join("git").join("main")
+    pub fn project_git_main(&self, workspace: &str, project: &str) -> PathBuf {
+        self.project_dir(workspace, project)
+            .join("git")
+            .join("main")
     }
-    pub fn project_run_dir(&self, project: &str, run_id: &str) -> PathBuf {
-        self.project_dir(project)
+    pub fn project_run_dir(&self, workspace: &str, project: &str, run_id: &str) -> PathBuf {
+        self.project_dir(workspace, project)
             .join("git")
             .join("runs")
             .join(run_id)
     }
-    /// 옛 `~/.tting/workspace/` (TNG-5521 이전). 켜질 때 `projects_root` 로 옮긴다.
-    pub fn legacy_workspaces_root(&self) -> PathBuf {
-        self.home.join("workspace")
+
+    /// 0.1.69(TNG-5521)의 project 폴더 뿌리 `~/.tting/project/`. 켜질 때 `workspaces_root` 로 되돌린다.
+    pub fn legacy_projects_root(&self) -> PathBuf {
+        self.home.join("project")
     }
 
     pub fn ensure(&self) -> std::io::Result<()> {
@@ -146,7 +151,7 @@ impl Paths {
             self.plugins_dir(),
             self.skill_library_dir(),
             self.vault_root(),
-            self.projects_root(),
+            self.workspaces_root(),
             self.runtime_dir(),
             self.logs_dir(),
         ] {
@@ -200,12 +205,12 @@ mod tests {
             PathBuf::from("/u/.tting/vault/default")
         );
         assert_eq!(
-            p.project_git_main("web"),
-            PathBuf::from("/u/.tting/project/web/git/main")
+            p.project_git_main("acme", "web"),
+            PathBuf::from("/u/.tting/workspace/acme/project/web/git/main")
         );
         assert_eq!(
-            p.project_run_dir("web", "a1b2c3d4"),
-            PathBuf::from("/u/.tting/project/web/git/runs/a1b2c3d4")
+            p.project_run_dir("acme", "web", "a1b2c3d4"),
+            PathBuf::from("/u/.tting/workspace/acme/project/web/git/runs/a1b2c3d4")
         );
         assert_eq!(
             p.plugin_data_dir("hello"),

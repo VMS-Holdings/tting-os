@@ -9,6 +9,7 @@ const SCOPES: [(&str, &[&str]); 15] = [
     (
         "tasks:read",
         &[
+            "workspaces.list",
             "projects.list",
             "app.tasks",
             "app.item",

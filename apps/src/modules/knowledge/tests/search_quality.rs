@@ -73,10 +73,10 @@ async fn seed_app(t: &TestCtx) {
         .unwrap()
         .write(|tx| {
             tx.execute_batch(
-                "INSERT INTO items (id, kind, title, body, source, source_id, updated_at) VALUES
-                   ('T-ko', 'task', '광고그룹 캐시 만료 줄이기', '응답이 느려서 캐시를 손본다', 'app', 'T-ko', 1765000000000),
-                   ('T-ja', 'task', '検索インデックスを高速化する', '再構築を夜間に回す', 'app', 'T-ja', 1765000000001),
-                   ('T-x', 'task', '회의록 정리', '지난주 회의', 'app', 'T-x', 1765000000002);
+                "INSERT INTO items (id, kind, title, body, source, source_id, workspace, updated_at) VALUES
+                   ('T-ko', 'task', '광고그룹 캐시 만료 줄이기', '응답이 느려서 캐시를 손본다', 'app', 'T-ko', 'default', 1765000000000),
+                   ('T-ja', 'task', '検索インデックスを高速化する', '再構築を夜間に回す', 'app', 'T-ja', 'default', 1765000000001),
+                   ('T-x', 'task', '회의록 정리', '지난주 회의', 'app', 'T-x', 'default', 1765000000002);
                  INSERT INTO chat_sessions (id, kind, claude_session_id, date, title, started_at, last_at) VALUES ('S1', 'app', 'c1', '2026-12-14', '캐시 이야기', 1765000000000, 1765000000000);
                  INSERT INTO chat_messages (session_id, seq, role, text, at) VALUES ('S1', 1, 'user', '광고그룹 캐시 만료 시간은 얼마가 좋을까', 1765000000000);",
             )

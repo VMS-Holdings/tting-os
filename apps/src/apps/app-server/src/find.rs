@@ -22,6 +22,7 @@ const SNIPPET_CHARS: usize = 120;
 #[derive(Deserialize)]
 struct FindArgs {
     q: String,
+    workspace: Option<String>,
     limit: Option<usize>,
 }
 
@@ -208,7 +209,7 @@ async fn find(ctx: &Arc<Ctx>, a: FindArgs) -> AppResult<Value> {
     let limit = a.limit.unwrap_or(PER_SECTION).clamp(1, PER_SECTION_MAX);
     let (mails, named, automations) = tokio::join!(
         mails(ctx, q, limit),
-        tting_os_app::folders::named(ctx),
+        tting_os_app::folders::named(ctx, a.workspace),
         automations(ctx, q),
     );
     Ok(json!({"sections": {
@@ -236,13 +237,17 @@ mod tests {
     const CONFIG: &str = "people:
   - {handle: sky, name: 김하늘, me: true, email: sky@acme.io, group: 플랫폼}
   - {handle: mina, name: Mina Park, email: mina@acme.io, group: Design}
-projects: [{name: billing}, {name: web}, {name: billing-home}]
+workspaces:
+  - name: acme
+    projects: [{name: billing}, {name: web}]
+  - name: home
+    projects: [{name: billing-home}]
 ports: {memory: 1}
 ";
 
-    async fn find(t: &TestCtx, q: &str) -> Value {
+    async fn find_in(t: &TestCtx, q: &str, ws: &str) -> Value {
         rpc(t.ctx.clone())
-            .call("app.find", json!({ "q": q }))
+            .call("app.find", json!({"q": q, "workspace": ws}))
             .await
             .unwrap()["sections"]
             .clone()
@@ -273,37 +278,37 @@ ports: {memory: 1}
     async fn people_are_found_by_name_handle_mail_and_group() {
         let t = TestCtx::sqlite(CONFIG).await;
         for q in ["하늘", "sky", "SKY@acme", "플랫폼"] {
-            let v = find(&t, q).await;
+            let v = find_in(&t, q, "acme").await;
             assert_eq!(titles(&v["people"]), ["김하늘"], "{q}");
             assert_eq!(
                 v["people"][0]["route"],
                 json!({"screen": "people", "key": "sky"})
             );
         }
-        assert!(titles(&find(&t, "zzz").await["people"]).is_empty());
+        assert!(titles(&find_in(&t, "zzz", "acme").await["people"]).is_empty());
     }
 
     #[tokio::test]
-    async fn folders_and_projects_are_found_by_name() {
+    async fn folders_and_projects_of_this_workspace_only() {
         let t = TestCtx::sqlite(CONFIG).await;
         // 폴더 화면을 아직 열지 않아 폴더가 없는 프로젝트는 맨 위로 간다
-        let v = find(&t, "billing").await;
-        assert_eq!(titles(&v["folders"]), ["billing", "billing-home"]);
+        let v = find_in(&t, "billing", "acme").await;
+        assert_eq!(titles(&v["folders"]), ["billing"]);
         assert_eq!(v["folders"][0]["route"], json!({"screen": "explorer"}));
 
-        let tree = app(&t, "folders.tree", json!({})).await;
+        let tree = app(&t, "folders.tree", json!({"workspace": "acme"})).await;
         let rows = tree["folders"].as_array().unwrap();
         let billing = rows.iter().find(|f| f["name"] == "billing").unwrap()["id"].clone();
         let made = app(
             &t,
             "folders.create",
-            json!({"parent_id": billing, "kind": "epic", "name": "Billing 2027"}),
+            json!({"workspace": "acme", "parent_id": billing, "kind": "epic", "name": "Billing 2027"}),
         )
         .await;
-        let v = find(&t, "billing").await;
+        let v = find_in(&t, "billing", "acme").await;
         let hits = v["folders"].as_array().unwrap();
-        assert_eq!(hits.len(), 3);
-        let project = hits.iter().find(|h| h["title"] == "billing").unwrap();
+        assert_eq!(hits.len(), 2);
+        let project = hits.iter().find(|h| h["kind"] == "project").unwrap();
         assert_eq!(
             project["route"],
             json!({"screen": "explorer", "key": billing})
@@ -319,14 +324,21 @@ ports: {memory: 1}
             json!({"id": made["id"], "archived": true}),
         )
         .await;
-        let v = find(&t, "2027").await;
+        let v = find_in(&t, "2027", "acme").await;
         assert!(titles(&v["folders"]).is_empty());
+        let v = find_in(&t, "billing", "home").await;
+        assert_eq!(titles(&v["folders"]), ["billing-home"]);
     }
 
     #[tokio::test]
     async fn automations_open_their_row() {
         let t = TestCtx::sqlite(CONFIG).await;
-        let task = app(&t, "app.capture", json!({"title": "정산 API 배포"})).await;
+        let task = app(
+            &t,
+            "app.capture",
+            json!({"title": "정산 API 배포", "workspace": "acme"}),
+        )
+        .await;
         let w = tting_os_watch::rpc(t.ctx.clone())
             .call(
                 "watch.add",
@@ -343,7 +355,7 @@ ports: {memory: 1}
             )
             .await
             .unwrap();
-        let v = find(&t, "정산").await;
+        let v = find_in(&t, "정산", "acme").await;
         let found = v["automations"].as_array().unwrap();
         let of = |kind: &str| found.iter().find(|h| h["kind"] == kind).unwrap();
         assert_eq!(
@@ -354,9 +366,9 @@ ports: {memory: 1}
             of("schedule")["route"],
             json!({"screen": "trigger", "tab": "scheduler", "ref": s["id"]})
         );
-        let v = find(&t, "billing/pull").await;
+        let v = find_in(&t, "billing/pull", "acme").await;
         assert_eq!(titles(&v["automations"]), ["정산 API 배포"]);
-        let v = find(&t, "청구서").await;
+        let v = find_in(&t, "청구서", "acme").await;
         assert_eq!(titles(&v["automations"]), ["주간 정산 점검"]);
     }
 
@@ -376,7 +388,7 @@ ports: {memory: 1}
         let url = serve(memory).await;
         let port = url.rsplit(':').next().unwrap();
         let t = TestCtx::sqlite(&CONFIG.replace("memory: 1", &format!("memory: {port}"))).await;
-        let v = find(&t, "견적").await;
+        let v = find_in(&t, "견적", "acme").await;
         assert_eq!(v["mails"][0]["snippet"], "Mina Park · mina@acme.io");
         assert_eq!(
             v["mails"][0]["route"],
@@ -384,7 +396,7 @@ ports: {memory: 1}
         );
 
         let off = TestCtx::sqlite(CONFIG).await;
-        let v = find(&off, "mina").await;
+        let v = find_in(&off, "mina", "acme").await;
         assert!(titles(&v["mails"]).is_empty());
         assert_eq!(titles(&v["people"]), ["Mina Park"]);
     }

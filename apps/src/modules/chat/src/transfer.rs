@@ -92,7 +92,7 @@ fn messages(
 /// 엔진 세션 id · 폴더 · 기록 파일은 이 컴퓨터의 것이라 내지 않는다.
 fn record(s: Session, messages: Vec<Value>) -> Value {
     json!({
-        "id": s.id, "kind": s.kind, "title": s.title, "task": s.task_id,
+        "id": s.id, "kind": s.kind, "title": s.title, "task": s.task_id, "workspace": s.workspace,
         "project": s.project, "model": s.model, "turns": s.turns, "cost_usd": s.cost_usd,
         "started_at": s.started_at, "last_at": s.last_at, "done_at": s.done_at, "messages": messages,
     })
@@ -104,6 +104,7 @@ struct In {
     kind: Option<String>,
     title: Option<String>,
     task: Option<String>,
+    workspace: Option<String>,
     project: Option<String>,
     model: Option<String>,
     turns: Option<i64>,
@@ -164,8 +165,8 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome>
         let answers = s.messages.iter().filter(|m| m.role == "assistant").count() as i64;
         exec(
             tx,
-            "INSERT INTO chat_sessions (id, kind, claude_session_id, task_id, date, title, project, model, started_at, last_at, done_at, turns, cost_usd)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+            "INSERT INTO chat_sessions (id, kind, claude_session_id, task_id, date, title, project, workspace, model, started_at, last_at, done_at, turns, cost_usd)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
             params![
                 id,
                 s.kind.as_deref().unwrap_or("app"),
@@ -173,7 +174,8 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome>
                 task,
                 kst_date(started),
                 s.title.as_deref().map(tting_os_scrub::scrub),
-                s.project.as_deref().and_then(tting_os_config::project_name),
+                s.project,
+                s.workspace,
                 s.model,
                 Ms(started),
                 Ms(last),

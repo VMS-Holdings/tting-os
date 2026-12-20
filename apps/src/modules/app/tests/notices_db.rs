@@ -224,7 +224,7 @@ async fn a_run_that_stops_waiting_reads_its_notice() {
     db.write(|tx| {
         tting_os_db::exec(
             tx,
-            "INSERT INTO items (id, kind, title, source, source_id) VALUES ('T1', 'task', 't', 'manual', 'T1')",
+            "INSERT INTO items (id, kind, title, source, source_id, workspace) VALUES ('T1', 'task', 't', 'manual', 'T1', 'default')",
             [],
         )?;
         tting_os_db::exec(
