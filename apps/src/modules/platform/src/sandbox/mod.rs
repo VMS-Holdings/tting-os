@@ -116,6 +116,9 @@ fn platform_command(program: &Path, _sb: &Sandbox) -> AppResult<Command> {
     Ok(Command::new(program))
 }
 
+/// 네트워크를 연 샌드박스에서 루프백(127.0.0.1)에도 닿는가. Windows AppContainer 는 네트워크를 열어도 루프백을 막는다.
+pub const NETWORK_REACHES_LOOPBACK: bool = !cfg!(target_os = "windows");
+
 /// 이 컴퓨터에서 샌드박스가 실제로 걸리는가.
 pub fn is_enforced() -> bool {
     if cfg!(target_os = "linux") {

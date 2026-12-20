@@ -609,7 +609,10 @@ async fn declared_network_is_open() {
         .call(ID, "probe", json!({"connect": listener()}))
         .await
         .unwrap();
-    assert_eq!(r["connect"], true);
+    assert_eq!(
+        r["connect"],
+        tting_os_platform::sandbox::NETWORK_REACHES_LOOPBACK
+    );
     f.svc.shutdown_all().await;
 }
 
