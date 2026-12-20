@@ -7,6 +7,13 @@ here="$(cd "$(dirname "$0")" && pwd)"
 apps="$(cd "$here/../.." && pwd)"
 dest="${1:-$apps/.cache/lindera-dicts}"
 mkdir -p "$dest"
+# Windows 의 Git Bash 에는 unzip 이 없다
+unpack() {
+  if command -v unzip >/dev/null; then unzip -q "$1" -d "$2"
+  elif command -v 7z >/dev/null; then 7z x -y -bd -o"$2" "$1" >/dev/null
+  else powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath '$(cygpath -w "$1")' -DestinationPath '$(cygpath -w "$2")'"
+  fi
+}
 grep -v '^#' "$here/dicts.lock" | while read -r want asset; do
   [ -n "$asset" ] || continue
   name="${asset%-*}"
@@ -19,7 +26,7 @@ grep -v '^#' "$here/dicts.lock" | while read -r want asset; do
   if command -v sha256sum >/dev/null; then got="$(sha256sum "$tmp/$asset" | awk '{print $1}')"; else got="$(shasum -a 256 "$tmp/$asset" | awk '{print $1}')"; fi
   [ "$got" = "$want" ] || { echo "dictionary SHA-256 mismatch: $asset" >&2; exit 1; }
   rm -rf "${dest:?}/$name"
-  unzip -q "$tmp/$asset" -d "$dest"
+  unpack "$tmp/$asset" "$dest"
   echo "$want" > "$dest/$name/.sha256"
   rm -rf "$tmp"
   echo "$name → $dest/$name"
