@@ -83,7 +83,7 @@
   "update_restart": "再起動",
   "update_restarting": "再起動しています…",
   "update_interrupts": "進行中の作業 {n} 件が中断されます。",
-  "legacy_data_found": "以前の tting-task-manager のデータが ~/.tting/data/pg に残っていて、移されていません。残すには tting-task-manager 0.1.12 をインストールして一度起動してから、もう一度アップデートしてください。",
+  "legacy_data_found": "以前のバージョンのデータが ~/.tting/data/pg に残っていて、移されていません。残すにはバージョン 0.1.12 をインストールして一度起動してから、もう一度アップデートしてください。",
   "view.label": "ビュー",
   "view_chatting": "チャット",
   "tour_progress": "{n} / {total}",

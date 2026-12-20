@@ -22,7 +22,8 @@ export function useSubjectText() {
     if (s.kind === 'area') return { name: s.name === 'chat' || s.name === 'task_chat' || s.name === 'run' ? t(`work.area_${s.name}`) : s.name, note: t('lab.kind_area') }
     if (s.kind === 'mine') return { name: s.name, note: s.path ?? t('skillhub.tab_library') }
     const group = s.path?.split('/')[0] ?? ''
-    return { name: s.name, note: isOwnGroup(group) ? `tting-task-manager · ${t(`skillhub.own_${group}`)}` : 'tting-task-manager' }
+    // 좁은 칸에서 잘려도 묶음 이름이 남게 앱 이름을 뒤에 둔다
+    return { name: s.name, note: isOwnGroup(group) ? `${t(`skillhub.own_${group}`)} · tting-task-manager` : 'tting-task-manager' }
   }
 }
 

@@ -83,7 +83,7 @@
   "update_restart": "重新启动",
   "update_restarting": "正在重新启动…",
   "update_interrupts": "{n} 项进行中的工作将被中断。",
-  "legacy_data_found": "旧版 tting-task-manager 的数据仍在 ~/.tting/data/pg 中，尚未迁移。若要保留，请先安装 tting-task-manager 0.1.12 并启动一次，然后再次更新。",
+  "legacy_data_found": "旧版本的数据仍在 ~/.tting/data/pg 中，尚未迁移。若要保留，请先安装 0.1.12 版并启动一次，然后再次更新。",
   "view.label": "视图",
   "view_chatting": "聊天",
   "tour_progress": "{n} / {total}",

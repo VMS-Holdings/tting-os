@@ -83,7 +83,7 @@
   "update_restart": "Reiniciar",
   "update_restarting": "Reiniciando…",
   "update_interrupts": "{n, plural, one {Se interrumpirá # trabajo en curso.} other {Se interrumpirán # trabajos en curso.}}",
-  "legacy_data_found": "Los datos de una versión anterior de tting-task-manager siguen en ~/.tting/data/pg y no se movieron. Para conservarlos, instala tting-task-manager 0.1.12, ábrelo una vez y vuelve a actualizar.",
+  "legacy_data_found": "Los datos de una versión anterior siguen en ~/.tting/data/pg y no se movieron. Para conservarlos, instala la versión 0.1.12, ábrela una vez y vuelve a actualizar.",
   "view.label": "Vistas",
   "view_chatting": "Chats",
   "tour_progress": "{n} / {total}",

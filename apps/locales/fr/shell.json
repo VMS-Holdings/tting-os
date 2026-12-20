@@ -83,7 +83,7 @@
   "update_restart": "Redémarrer",
   "update_restarting": "Redémarrage…",
   "update_interrupts": "{n, plural, one {# travail en cours sera interrompu.} other {# travaux en cours seront interrompus.}}",
-  "legacy_data_found": "Les données d’une ancienne version de tting-task-manager sont toujours dans ~/.tting/data/pg et n’ont pas été déplacées. Pour les garder, installez tting-task-manager 0.1.12, lancez-le une fois, puis mettez à jour à nouveau.",
+  "legacy_data_found": "Les données d’une ancienne version sont toujours dans ~/.tting/data/pg et n’ont pas été déplacées. Pour les garder, installez la version 0.1.12, lancez-la une fois, puis mettez à jour à nouveau.",
   "view.label": "Vues",
   "view_chatting": "Discussions",
   "tour_progress": "{n} / {total}",

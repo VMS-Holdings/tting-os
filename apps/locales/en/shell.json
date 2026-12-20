@@ -83,7 +83,7 @@
   "update_restart": "Restart",
   "update_restarting": "Restarting…",
   "update_interrupts": "{n, plural, one {# task in progress will be interrupted.} other {# tasks in progress will be interrupted.}}",
-  "legacy_data_found": "Data from an older tting-task-manager is still in ~/.tting/data/pg and was not moved. To keep it, install tting-task-manager 0.1.12, start it once, then update again.",
+  "legacy_data_found": "Data from an older version is still in ~/.tting/data/pg and was not moved. To keep it, install version 0.1.12, start it once, then update again.",
   "view.label": "Views",
   "view_chatting": "Chatting",
   "tour_progress": "{n} / {total}",
