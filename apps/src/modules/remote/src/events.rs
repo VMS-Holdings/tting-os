@@ -1,7 +1,7 @@
 //! 서버 이벤트를 `ev` 프레임으로: 승인 · 끝남 같은 것은 늘, 글과 도구는 폰이 지켜보는 방만.
 
 use serde_json::{Value, json};
-use tting_os_server_kit::ServerEvent;
+use tting_task_manager_server_kit::ServerEvent;
 
 use crate::Service;
 use crate::wire::{self, TEXT_MAX};
@@ -104,7 +104,7 @@ fn text_frame(session: &str, text: String) -> String {
 mod tests {
     use std::sync::Arc;
 
-    use tting_os_testkit::TestCtx;
+    use tting_task_manager_testkit::TestCtx;
 
     use super::*;
 

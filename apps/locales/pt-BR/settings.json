@@ -155,7 +155,7 @@
   "account.mcp_url": "Endereço MCP do tting",
   "account.mcp_url_hint": "O login e as execuções usam este endereço. Entre novamente após alterar.",
   "menu.remote": "Remote",
-  "remote.description": "Acompanhe e comande o tting-os deste computador pelo tting no celular ou na web.",
+  "remote.description": "Acompanhe e comande o tting-task-manager deste computador pelo tting no celular ou na web.",
   "remote.enable": "Ativar o Remote",
   "remote.notice": "Com o Remote ativado, o registro das comunicações fica guardado nos servidores do tting por até 1 dia. Isso serve apenas para mostrar os dados em tempo real. O que for mais antigo é lido e enviado diretamente por este computador.",
   "remote.this_computer": "Este computador",

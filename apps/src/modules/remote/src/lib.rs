@@ -13,8 +13,8 @@ pub mod testing {
     pub use crate::link::Timing;
 
     pub async fn run(
-        ctx: std::sync::Arc<tting_os_runtime::Ctx>,
-        rpc: std::sync::Arc<tting_os_server_kit::Rpc>,
+        ctx: std::sync::Arc<tting_task_manager_runtime::Ctx>,
+        rpc: std::sync::Arc<tting_task_manager_server_kit::Rpc>,
         timing: Timing,
     ) {
         crate::link::run(crate::service(&ctx), rpc, timing).await
@@ -26,8 +26,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 const SCOPE: &str = "remote";
 const WATCH_FOR: Duration = Duration::from_secs(120);
@@ -88,7 +88,7 @@ impl Service {
     async fn gate(&self) -> Gate {
         if !self.ctx.config().remote.enabled {
             Gate::Off
-        } else if !tting_os_tting::signed_in(&self.ctx).await {
+        } else if !tting_task_manager_tting::signed_in(&self.ctx).await {
             Gate::SignedOut
         } else {
             Gate::Open
@@ -140,7 +140,7 @@ impl Service {
 }
 
 async fn computer_name() -> Option<String> {
-    let name = tokio::task::spawn_blocking(tting_os_platform::computer_name).await;
+    let name = tokio::task::spawn_blocking(tting_task_manager_platform::computer_name).await;
     name.ok().flatten()
 }
 
@@ -154,7 +154,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 
 /// `rpc` 는 app-server 가 다 만든 앱 RPC 다. 폰 · 웹이 보낸 명령을 그것으로 부른다.
 pub fn spawn_loops(ctx: Arc<Ctx>, rpc: Arc<Rpc>) {
-    if tting_os_runtime::loops_disabled() {
+    if tting_task_manager_runtime::loops_disabled() {
         return;
     }
     tokio::spawn(link::run(service(&ctx), rpc, link::Timing::default()));

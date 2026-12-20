@@ -36,13 +36,14 @@ pub(crate) fn methods() -> impl Iterator<Item = &'static str> {
 mod tests {
     use super::*;
 
-    /// 설계 문서 「명령 (tting-os 의 허용 목록)」 표의 두 줄 그대로.
+    /// 설계 문서 「명령 (tting-task-manager 의 허용 목록)」 표의 두 줄 그대로.
     const DOC: &str = "\
 | 읽기 | `remote.hello` · `workspaces.list` · `chat.rooms` · `chat.room` · `chat.messages` · `app.my_turn` · `runs.live` · `runs.list` |
 | 쓰기 | `remote.watch` · `chat.create` · `chat.send` · `chat.approve` · `chat.stop` · `app.capture` · `runs.reply` · `runs.accept` · `runs.discard` · `runs.stop` |";
 
-    /// tting-os 를 workspace 의 `main/tting-os` 로 받았을 때 설계 문서가 있는 자리.
-    const DOC_FILE: &str = "../../../../../../docs/main/tting-os/20261218_remote/README.md";
+    /// tting-task-manager 를 workspace 의 `main/tting-task-manager` 로 받았을 때 설계 문서가 있는 자리.
+    const DOC_FILE: &str =
+        "../../../../../../docs/main/tting-task-manager/20261218_remote/README.md";
 
     fn row(doc: &str, label: &str) -> Vec<String> {
         let head = format!("| {label} | ");

@@ -1,16 +1,16 @@
 [package]
-name = "tting-os-remote"
+name = "tting-task-manager-remote"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tting-os-base.workspace = true
-tting-os-mcp.workspace = true
-tting-os-platform.workspace = true
-tting-os-runtime.workspace = true
-tting-os-server-kit.workspace = true
-tting-os-tting.workspace = true
+tting-task-manager-base.workspace = true
+tting-task-manager-mcp.workspace = true
+tting-task-manager-platform.workspace = true
+tting-task-manager-runtime.workspace = true
+tting-task-manager-server-kit.workspace = true
+tting-task-manager-tting.workspace = true
 chrono.workspace = true
 futures.workspace = true
 serde.workspace = true
@@ -25,9 +25,9 @@ url.workspace = true
 testing = []
 
 [dev-dependencies]
-tting-os-remote = { path = ".", features = ["testing"] }
-tting-os-accounts.workspace = true
-tting-os-app.workspace = true
-tting-os-settings.workspace = true
-tting-os-testkit.workspace = true
+tting-task-manager-remote = { path = ".", features = ["testing"] }
+tting-task-manager-accounts.workspace = true
+tting-task-manager-app.workspace = true
+tting-task-manager-settings.workspace = true
+tting-task-manager-testkit.workspace = true
 axum = { workspace = true, features = ["ws"] }

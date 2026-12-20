@@ -155,7 +155,7 @@
   "account.mcp_url": "tting MCP address",
   "account.mcp_url_hint": "Sign-in and runs in tting use this address. Sign in again after changing it.",
   "menu.remote": "Remote",
-  "remote.description": "See and steer tting-os on this computer from tting on your phone or the web.",
+  "remote.description": "See and steer tting-task-manager on this computer from tting on your phone or the web.",
   "remote.enable": "Turn on Remote",
   "remote.notice": "When Remote is on, what it exchanges is stored on tting servers for up to 1 day. That is only to show it in real time. Anything older is read and sent by this computer.",
   "remote.this_computer": "This computer",

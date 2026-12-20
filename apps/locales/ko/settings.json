@@ -155,7 +155,7 @@
   "account.mcp_url": "tting MCP 주소",
   "account.mcp_url_hint": "로그인과 tting 실행이 이 주소를 써요. 바꾸면 다시 로그인해 주세요.",
   "menu.remote": "리모트",
-  "remote.description": "폰이나 웹의 tting 에서 이 컴퓨터의 tting-os 를 보고 일을 시켜요.",
+  "remote.description": "폰이나 웹의 tting 에서 이 컴퓨터의 tting-task-manager 를 보고 일을 시켜요.",
   "remote.enable": "리모트 켜기",
   "remote.notice": "리모트를 켜면 통신 기록이 tting 서버에 최대 1일 저장돼요. 실시간으로 데이터를 보여 주기 위한 것이에요. 그보다 오래된 기록은 이 컴퓨터가 직접 읽어서 보내요.",
   "remote.this_computer": "이 컴퓨터",

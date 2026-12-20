@@ -1,5 +1,5 @@
 // 설정 → 리모트: 폰 · 웹의 tting 에서 이 컴퓨터를 보고 시키게 켠다. 켜 둔 동안 통신 기록이 tting 서버에 최대 1일 남는다.
-import { Status, Switch, type Tone } from '@tting-os/ui'
+import { Status, Switch, type Tone } from '@tting-task-manager/ui'
 import type { RemoteStatus } from '../../api-types'
 import { useT } from '../../i18n'
 import { useLatest } from '../../shell/data'

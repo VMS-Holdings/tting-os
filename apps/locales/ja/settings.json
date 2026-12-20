@@ -155,7 +155,7 @@
   "account.mcp_url": "tting MCP アドレス",
   "account.mcp_url_hint": "サインインと tting での実行はこのアドレスを使います。変更したら再サインインしてください。",
   "menu.remote": "リモート",
-  "remote.description": "スマートフォンやウェブの tting から、このコンピューターの tting-os を見て作業を指示できます。",
+  "remote.description": "スマートフォンやウェブの tting から、このコンピューターの tting-task-manager を見て作業を指示できます。",
   "remote.enable": "リモートをオンにする",
   "remote.notice": "リモートをオンにすると、通信記録が tting のサーバーに最大1日保存されます。データをリアルタイムで表示するためのものです。それより古い記録は、このコンピューターが直接読み取って送ります。",
   "remote.this_computer": "このコンピューター",

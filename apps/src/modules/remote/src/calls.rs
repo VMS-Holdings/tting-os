@@ -5,11 +5,11 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::Body;
-use tting_os_server_kit::Rpc;
-use tting_os_tting::paths;
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::Body;
+use tting_task_manager_server_kit::Rpc;
+use tting_task_manager_tting::paths;
 
 use crate::wire::{self, Cmd, REPLY_MAX};
 use crate::{Service, allow, computer_name};
@@ -94,7 +94,7 @@ async fn run(svc: &Service, rpc: &Rpc, method: &str, params: Value) -> Result<Va
     let args = prepared(method, params).map_err(app)?;
     match method {
         allow::HELLO => Ok(json!({
-            "app_version": tting_os_base::VERSION,
+            "app_version": tting_task_manager_base::VERSION,
             "name": computer_name().await,
             "methods": allow::methods().collect::<Vec<_>>(),
         })),
@@ -136,7 +136,7 @@ fn prepared(method: &str, params: Value) -> AppResult<Value> {
 
 /// 닿지 않거나 서버 오류면 몇 번 다시 올려 보고 버린다. 폰은 20초까지만 기다린다.
 async fn post(svc: &Service, id: &str, reply: Value) {
-    let t = tting_os_tting::adapter(&svc.ctx);
+    let t = tting_task_manager_tting::adapter(&svc.ctx);
     let path = paths::remote_reply(id);
     for wait in RETRY_AFTER.map(Some).into_iter().chain([None]) {
         let body = Some(Body::Json(reply.clone()));

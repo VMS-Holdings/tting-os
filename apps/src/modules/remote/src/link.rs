@@ -11,9 +11,9 @@ use tokio::time::{Instant, MissedTickBehavior};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
-use tting_os_base::{AppError, AppResult};
-use tting_os_server_kit::{Rpc, ServerEvent};
-use tting_os_tting::{LiveTting, paths};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_server_kit::{Rpc, ServerEvent};
+use tting_task_manager_tting::{LiveTting, paths};
 
 use crate::events::Uplink;
 use crate::wire::{Down, PING};
@@ -172,7 +172,7 @@ async fn session(
     if svc.link() != State::Unavailable {
         svc.set(State::Connecting);
     }
-    let t = tting_os_tting::adapter(&svc.ctx);
+    let t = tting_task_manager_tting::adapter(&svc.ctx);
     let ticket = match ticket(&t).await {
         Ok(t) => t,
         Err(end) => return end,

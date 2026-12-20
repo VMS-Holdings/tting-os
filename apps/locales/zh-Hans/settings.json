@@ -155,7 +155,7 @@
   "account.mcp_url": "tting MCP 地址",
   "account.mcp_url_hint": "登录和在 tting 中运行都使用此地址。更改后请重新登录。",
   "menu.remote": "Remote",
-  "remote.description": "在手机或网页上的 tting 中查看这台电脑上的 tting-os，并给它安排工作。",
+  "remote.description": "在手机或网页上的 tting 中查看这台电脑上的 tting-task-manager，并给它安排工作。",
   "remote.enable": "开启 Remote",
   "remote.notice": "开启 Remote 后，通信记录会在 tting 服务器上最多保存 1 天。这只是为了实时显示数据。更早的记录由这台电脑直接读取并发送。",
   "remote.this_computer": "这台电脑",

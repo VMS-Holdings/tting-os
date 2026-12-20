@@ -8,7 +8,7 @@ const state = (page: Page) => page.locator('[data-remote-state]')
 test('Remote is off until it is switched on, says what is stored, and shows the link', async ({ page }) => {
   await page.goto(`${APP}/#/settings?tab=remote`)
   await expect(page.getByRole('heading', { name: 'Remote', level: 1 })).toBeVisible()
-  await expect(page.getByText('See and steer tting-os on this computer from tting on your phone or the web.')).toBeVisible()
+  await expect(page.getByText('See and steer tting-task-manager on this computer from tting on your phone or the web.')).toBeVisible()
   await expect(page.getByText('When Remote is on, what it exchanges is stored on tting servers for up to 1 day. That is only to show it in real time. Anything older is read and sent by this computer.')).toBeVisible()
   await expect(toggle(page)).not.toBeChecked()
   await expect(state(page)).toHaveText('Off')

@@ -12,12 +12,12 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
-use tting_os_accounts::oauth::TokenBundle;
-use tting_os_accounts::store::{Owner, save_bundle};
-use tting_os_base::{AppError, AppResult};
-use tting_os_remote::testing::{Timing, run};
-use tting_os_server_kit::Rpc;
-use tting_os_testkit::{TestCtx, serve};
+use tting_task_manager_accounts::oauth::TokenBundle;
+use tting_task_manager_accounts::store::{Owner, save_bundle};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_remote::testing::{Timing, run};
+use tting_task_manager_server_kit::Rpc;
+use tting_task_manager_testkit::{TestCtx, serve};
 
 const FRAME_MAX: usize = 24 * 1024;
 
@@ -225,8 +225,8 @@ async fn rig(extra: &str, signed_in: bool) -> Rig {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, yml).unwrap();
     let rig = Rig {
-        status: tting_os_remote::rpc(t.ctx.clone()),
-        settings: tting_os_settings::rpc(t.ctx.clone()),
+        status: tting_task_manager_remote::rpc(t.ctx.clone()),
+        settings: tting_task_manager_settings::rpc(t.ctx.clone()),
         calls: Arc::default(),
         server,
         t,
@@ -399,7 +399,7 @@ async fn a_command_runs_the_app_rpc_and_its_answer_goes_back() {
 
     let hello = r.command(4, "remote.hello", Value::Null).await;
     let h = &hello["result"];
-    assert_eq!(h["app_version"], tting_os_base::VERSION);
+    assert_eq!(h["app_version"], tting_task_manager_base::VERSION);
     assert_eq!(h["methods"].as_array().unwrap().len(), 18);
     assert!(
         h["methods"]
@@ -435,13 +435,13 @@ async fn answers_are_cut_to_the_limits() {
 #[tokio::test]
 async fn a_task_made_from_the_phone_is_recorded_as_remote() {
     let r = rig(ON, true).await;
-    r.start_with(tting_os_app::rpc(r.t.ctx.clone()), quick());
+    r.start_with(tting_task_manager_app::rpc(r.t.ctx.clone()), quick());
     r.online(1).await;
     let made = r
         .command(1, "app.capture", json!({"title": "폰에서 만든 할 일"}))
         .await;
     let item = made["result"]["ref"].as_str().unwrap().to_string();
-    let app = tting_os_app::rpc(r.t.ctx.clone());
+    let app = tting_task_manager_app::rpc(r.t.ctx.clone());
     let detail = app.call("app.item", json!({"ref": item})).await.unwrap();
     assert_eq!(detail["activity"][0]["action"], "create");
     assert_eq!(detail["activity"][0]["actor"], "remote");

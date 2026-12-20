@@ -155,7 +155,7 @@
   "account.mcp_url": "Adresse MCP de tting",
   "account.mcp_url_hint": "La connexion et les exécutions utilisent cette adresse. Reconnectez-vous après modification.",
   "menu.remote": "Remote",
-  "remote.description": "Suivez et pilotez tting-os sur cet ordinateur depuis tting, sur votre téléphone ou sur le web.",
+  "remote.description": "Suivez et pilotez tting-task-manager sur cet ordinateur depuis tting, sur votre téléphone ou sur le web.",
   "remote.enable": "Activer Remote",
   "remote.notice": "Quand Remote est activé, le journal des communications est conservé sur les serveurs de tting pendant 1 jour au maximum. Il sert uniquement à afficher les données en temps réel. Ce qui est plus ancien est lu et envoyé directement par cet ordinateur.",
   "remote.this_computer": "Cet ordinateur",
