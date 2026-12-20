@@ -273,8 +273,8 @@ mod imp {
         si.lpAttributeList = list;
         // SAFETY: 위와 같다.
         let mut pi: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
-        // 프로필을 다른 프로세스가 만드는 도중이면(이미 있다는 답만 받은 경우) 그 등록이 덜 끝나 파일 없음(2) ·
-        // 경로 없음(3)으로 실패한다. 띄울 파일이 있으면 잠깐 쉬고 다시 띄운다.
+        // 프로필을 다른 프로세스가 만드는 도중이면(이미 있다는 답만 받은 경우) 그 등록이 덜 끝나 실패한다.
+        // 띄울 파일이 있으면 잠깐 쉬고 다시 띄운다.
         let mut attempt = 0;
         let (created, err) = loop {
             let mut cmdline = wide(OsStr::new(&line));
@@ -295,8 +295,8 @@ mod imp {
             };
             let err = std::io::Error::last_os_error();
             attempt += 1;
-            let unready = matches!(err.raw_os_error(), Some(2 | 3)) && program.exists();
-            if created != 0 || !unready || attempt >= CREATE_TRIES {
+            // 등록이 덜 끝났을 때의 오류는 파일 없음(2) · 경로 없음(3) · 장치 오류(31) 등 한 가지가 아니다.
+            if created != 0 || !program.exists() || attempt >= CREATE_TRIES {
                 break (created, err);
             }
             std::thread::sleep(std::time::Duration::from_millis(25 << attempt));

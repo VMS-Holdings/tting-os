@@ -178,7 +178,10 @@ impl Proc {
                 None => None,
             };
             let why = match &status {
-                Some(s) => format!("plugin process exited ({})", describe_exit(s)),
+                Some(s) => format!(
+                    "plugin process exited ({})",
+                    tting_task_manager_platform::describe_exit(s)
+                ),
                 None => "plugin process exited".to_string(),
             };
             if status.is_some_and(|s| !s.success()) {
@@ -273,14 +276,6 @@ impl Proc {
             let _ = c.kill().await;
         }
         self.alive.store(false, Ordering::SeqCst);
-    }
-}
-
-/// 종료 코드는 16진수도 함께 적는다. Windows 에서 프로세스가 뜨다 실패하면 NTSTATUS(0xC0000xxx)로 끝난다.
-fn describe_exit(s: &std::process::ExitStatus) -> String {
-    match s.code() {
-        Some(c) => format!("exit code {c} / {:#x}", c as u32),
-        None => s.to_string(),
     }
 }
 

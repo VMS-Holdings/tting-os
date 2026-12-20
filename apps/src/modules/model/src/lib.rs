@@ -265,7 +265,10 @@ async fn collect(mut cmd: Command, stdin: Option<&str>, timeout: Duration) -> Ap
     if !out.status.success() && stdout.trim().is_empty() {
         let err =
             tting_task_manager_scrub::scrubbed_line(&String::from_utf8_lossy(&out.stderr), 400);
-        return Err(AppError::unavailable(format!("model CLI failed: {err}")));
+        return Err(AppError::unavailable(format!(
+            "model CLI failed ({}): {err}",
+            tting_task_manager_platform::describe_exit(&out.status)
+        )));
     }
     Ok(stdout.into_owned())
 }

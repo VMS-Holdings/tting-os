@@ -166,6 +166,14 @@ pub async fn shutdown_signal() {
     tokio::select! { _ = ctrl_c => {}, _ = term => {} }
 }
 
+/// 자식 프로세스가 끝난 까닭 한 줄. 종료 코드는 16진수도 적는다: Windows 에서 뜨다 실패하면 NTSTATUS(0xC0000xxx)다.
+pub fn describe_exit(status: &std::process::ExitStatus) -> String {
+    match status.code() {
+        Some(c) => format!("exit code {c} / {:#x}", c as u32),
+        None => status.to_string(),
+    }
+}
+
 /// 프로세스가 돌고 있는가. 끝났지만 부모가 아직 거두지 않은 좀비는 돌지 않는 것으로 본다.
 pub fn pid_alive(pid: u32) -> bool {
     #[cfg(unix)]
@@ -224,5 +232,25 @@ mod tests {
         assert!(pid_alive(child.id()));
         child.kill().unwrap();
         child.wait().unwrap();
+    }
+}
+
+#[cfg(test)]
+mod exit_tests {
+    use super::describe_exit;
+
+    #[test]
+    fn exit_codes_read_in_decimal_and_hex() {
+        #[cfg(windows)]
+        let status = std::process::Command::new("cmd")
+            .args(["/c", "exit 3"])
+            .status()
+            .unwrap();
+        #[cfg(not(windows))]
+        let status = std::process::Command::new("sh")
+            .args(["-c", "exit 3"])
+            .status()
+            .unwrap();
+        assert_eq!(describe_exit(&status), "exit code 3 / 0x3");
     }
 }
