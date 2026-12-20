@@ -120,11 +120,12 @@ fn retarget(
     to_root: &str,
 ) -> AppResult<usize> {
     // 앞선 것부터 바꾼다: 옮긴 폴더 하나하나, 그다음 옛 뿌리 전체
-    let mut prefixes: Vec<(String, String)> = moves
+    let prefixes: Vec<(String, String)> = moves
         .iter()
-        .map(|(a, b)| (format!("{a}/"), format!("{b}/")))
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .chain([(from_root, to_root)])
+        .flat_map(|(a, b)| crate::workspaces::under(a, b))
         .collect();
-    prefixes.push((format!("{from_root}/"), format!("{to_root}/")));
     for (table, col) in PATH_COLS {
         for (from, to) in &prefixes {
             exec(

@@ -102,7 +102,10 @@ fn platform_command(program: &Path, sb: &Sandbox) -> AppResult<Command> {
 
 #[cfg(target_os = "windows")]
 fn platform_command(program: &Path, sb: &Sandbox) -> AppResult<Command> {
-    let exe = std::env::current_exe().map_err(AppError::internal)?;
+    let exe = match LAUNCHER.get() {
+        Some(exe) => exe.clone(),
+        None => std::env::current_exe().map_err(AppError::internal)?,
+    };
     let mut cmd = Command::new(exe);
     cmd.args(launcher_args(program, sb));
     Ok(cmd)
@@ -139,6 +142,14 @@ pub fn run_launcher_if_requested() {
 }
 
 const LAUNCH_FLAG: &str = "--tting-os-sandbox-launch";
+
+static LAUNCHER: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Windows 에서 AppContainer 를 띄워 줄 실행 파일을 정한다. 기본은 지금 실행 파일이다.
+/// [`run_launcher_if_requested`] 를 부르지 않는 실행 파일(시험 등)에서 쓴다. 처음 정한 것만 남는다.
+pub fn use_launcher(exe: PathBuf) {
+    let _ = LAUNCHER.set(exe);
+}
 
 /// `LAUNCH_FLAG <name> <0|1> (exec|read|write <경로>)* -- <program>` 뒤에 호출한 쪽이 인자를 덧붙인다.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]

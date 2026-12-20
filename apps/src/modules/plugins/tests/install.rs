@@ -128,6 +128,9 @@ impl Fixture {
     }
 
     async fn with_db(app_db: Option<tting_os_db::Store>) -> Self {
+        tting_os_platform::sandbox::use_launcher(
+            env!("CARGO_BIN_EXE_tting-os-plugin-fixture").into(),
+        );
         let files: Files = Arc::default();
         let app = Router::new()
             .route("/api/repos/{o}/{r}/releases", get(releases))

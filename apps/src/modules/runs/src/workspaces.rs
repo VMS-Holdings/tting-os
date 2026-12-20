@@ -209,16 +209,25 @@ fn retarget(
             "UPDATE {table} SET {} WHERE substr({col}, 1, length(?1)) = ?1",
             moved(col)
         );
-        exec(
-            tx,
-            &sql,
-            params![format!("{old_dir}/"), format!("{new_dir}/")],
-        )?;
+        for (from, to) in under(old_dir, new_dir) {
+            exec(tx, &sql, params![from, to])?;
+        }
     }
     for id in &ids {
         tasks::touched(tx, id)?;
     }
     Ok(ids.len())
+}
+
+/// 폴더 `from` 아래 경로의 앞부분 → `to` 아래. 저장된 경로의 구분자는 OS 것일 수도 `/` 일 수도 있다.
+pub(crate) fn under(from: &str, to: &str) -> Vec<(String, String)> {
+    let mut seps = vec!["/"];
+    if std::path::MAIN_SEPARATOR_STR != "/" {
+        seps.push(std::path::MAIN_SEPARATOR_STR);
+    }
+    seps.into_iter()
+        .map(|s| (format!("{from}{s}"), format!("{to}{s}")))
+        .collect()
 }
 
 pub(crate) async fn rename(ctx: &Arc<Ctx>, name: &str, to: &str) -> AppResult<Value> {
