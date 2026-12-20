@@ -1,6 +1,6 @@
 //! 16종 관계 계약. 저장 시점에 `check_rel` 로 막는다.
 
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 /// memory DB `items.kind` 전체.
 pub(crate) const ITEM_KINDS: [&str; 10] = [

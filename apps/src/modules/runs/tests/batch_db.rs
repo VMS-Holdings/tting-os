@@ -6,11 +6,11 @@ use std::time::Duration;
 
 use chrono::Utc;
 use serde_json::json;
-use tting_os_runs::fake::FakeDriver;
-use tting_os_runs::testing::{Recur, jobs, schedules};
-use tting_os_runs::{TICKET_WAIT, model, service_with};
-use tting_os_runtime::Ctx;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_runs::fake::FakeDriver;
+use tting_task_manager_runs::testing::{Recur, jobs, schedules};
+use tting_task_manager_runs::{TICKET_WAIT, model, service_with};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_testkit::TestCtx;
 
 async fn env(cfg: &str) -> Option<(Arc<Ctx>, TestCtx)> {
     let t = TestCtx::sqlite(cfg).await;
@@ -19,19 +19,19 @@ async fn env(cfg: &str) -> Option<(Arc<Ctx>, TestCtx)> {
     Some((ctx, t))
 }
 
-async fn set_last_at(db: &tting_os_db::Store, id: &str, ago: chrono::Duration) {
-    let args = (id.to_owned(), tting_os_db::Ms(Utc::now() - ago));
+async fn set_last_at(db: &tting_task_manager_db::Store, id: &str, ago: chrono::Duration) {
+    let args = (id.to_owned(), tting_task_manager_db::Ms(Utc::now() - ago));
     db.write(move |tx| {
-        tting_os_db::exec(tx, "UPDATE batch_jobs SET last_at = ?2 WHERE id = ?1", args)
+        tting_task_manager_db::exec(tx, "UPDATE batch_jobs SET last_at = ?2 WHERE id = ?1", args)
     })
     .await
     .unwrap();
 }
 
 async fn task(ctx: &Arc<Ctx>, title: &str) -> String {
-    tting_os_app::tasks::create(
+    tting_task_manager_app::tasks::create(
         ctx.app_sqlite().unwrap(),
-        tting_os_app::tasks::NewTask {
+        tting_task_manager_app::tasks::NewTask {
             title: title.into(),
             ..Default::default()
         },
@@ -50,7 +50,7 @@ async fn custom_role_and_start_many() {
     for t in ["정산 A", "정산 B", "다른 일"] {
         task(&ctx, t).await;
     }
-    let args = |role: &str| tting_os_runs::testing::bulk::StartManyArgs {
+    let args = |role: &str| tting_task_manager_runs::testing::bulk::StartManyArgs {
         status: None,
         topic: None,
         q: Some("정산".into()),
@@ -61,19 +61,19 @@ async fn custom_role_and_start_many() {
         limit: None,
         workspace: None,
     };
-    let out = tting_os_runs::testing::bulk::start_many(&ctx, args("reviewer"))
+    let out = tting_task_manager_runs::testing::bulk::start_many(&ctx, args("reviewer"))
         .await
         .unwrap();
     assert_eq!(out["started"].as_array().unwrap().len(), 2, "{out}");
     assert!(out["skipped"].as_array().unwrap().is_empty());
     // 같은 명세의 살아 있는 Run 이 있으면 건너뛴다
-    let again = tting_os_runs::testing::bulk::start_many(&ctx, args("reviewer"))
+    let again = tting_task_manager_runs::testing::bulk::start_many(&ctx, args("reviewer"))
         .await
         .unwrap();
     assert_eq!(again["skipped"].as_array().unwrap().len(), 2, "{again}");
     // 모르는 역할은 통째로 거절
     assert!(
-        tting_os_runs::testing::bulk::start_many(&ctx, args("ghost"))
+        tting_task_manager_runs::testing::bulk::start_many(&ctx, args("ghost"))
             .await
             .is_err()
     );
@@ -106,13 +106,13 @@ async fn every_n_minutes_schedule() {
     assert_eq!(v["recur"], json!({"kind": "every", "minutes": 30}));
     let due = s.created_at + chrono::Duration::minutes(30);
     // heading 「진행 중인 작업」 아래의 다음 예약
-    let next = tting_os_runs::next_scheduled(&ctx).await.unwrap().unwrap();
+    let next = tting_task_manager_runs::next_scheduled(&ctx).await.unwrap().unwrap();
     assert_eq!(
         (next["kind"].as_str(), next["title"].as_str()),
         (Some("schedule"), Some("점검"))
     );
     assert_eq!(next["at"], v["next_at"]);
-    assert!(tting_os_runs::running_jobs(&ctx).await.unwrap().is_empty());
+    assert!(tting_task_manager_runs::running_jobs(&ctx).await.unwrap().is_empty());
     assert_eq!(
         schedules::tick(&ctx, due - chrono::Duration::minutes(1))
             .await
@@ -151,7 +151,7 @@ async fn every_n_minutes_schedule() {
 
 #[tokio::test]
 async fn prompt_job_runs_with_read_tools_and_skips_missed() {
-    if !tting_os_platform::runs_shebang_scripts() {
+    if !tting_task_manager_platform::runs_shebang_scripts() {
         return;
     }
     let Some((ctx, t)) = env("{}").await else {
@@ -176,7 +176,7 @@ async fn prompt_job_runs_with_read_tools_and_skips_missed() {
             .success()
     );
     // SAFETY: 이 시험 바이너리에서 claude 를 띄우는 곳은 프롬프트 작업뿐이다
-    unsafe { std::env::set_var("TTING_OS_CLAUDE_BIN", &bin) };
+    unsafe { std::env::set_var("TTING_TASK_MANAGER_CLAUDE_BIN", &bin) };
     let job = jobs::save(
         &ctx,
         serde_json::from_value(json!({
@@ -214,8 +214,8 @@ async fn prompt_job_runs_with_read_tools_and_skips_missed() {
     assert_eq!(r.output.as_deref(), Some("## 오늘\n- 할 일 2개"));
     let args = std::fs::read_to_string(&log).unwrap();
     assert!(args.contains("--effort\nlow"));
-    assert!(args.contains("mcp__tting-os__list_tasks"));
-    assert!(!args.contains("mcp__tting-os__create_task"));
+    assert!(args.contains("mcp__tting-task-manager__list_tasks"));
+    assert!(!args.contains("mcp__tting-task-manager__create_task"));
     assert!(args.contains("--permission-prompts\nnone"));
     // 도는 중에 또 누르면 거절, 끝난 뒤에는 된다
     let manual = jobs::run_now(&ctx, &id).await.unwrap();

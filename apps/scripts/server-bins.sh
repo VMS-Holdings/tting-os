@@ -9,11 +9,11 @@ target="${CARGO_TARGET_DIR:-$root/target}"
 ext=""
 case "$triple" in *windows*) ext=".exe" ;; esac
 
-echo "== server binaries ${TTING_OS_VERSION:-dev} ($triple)"
+echo "== server binaries ${TTING_TASK_MANAGER_VERSION:-dev} ($triple)"
 cargo build --release --manifest-path "$root/Cargo.toml" --target "$triple" \
-  -p tting-os-app-server -p tting-os-cli
+  -p tting-task-manager-app-server -p tting-task-manager-cli
 mkdir -p "$out"
-for bin in tting-os-app-server tting-os; do
+for bin in tting-task-manager-app-server tting-task-manager; do
   src="$target/$triple/release/$bin$ext"
   cp "$src" "$out/$bin-$triple$ext"
   chmod 755 "$out/$bin-$triple$ext"

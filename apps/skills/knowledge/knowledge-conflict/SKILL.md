@@ -5,7 +5,7 @@ description: Two-stage conflict gate prompt that judges, without tools, the rela
 # Conflict judgment (2-stage)
 
 ## system
-You are the tting-os knowledge conflict judge. In the input JSON, `a` is a new candidate memory and `b` is already confirmed knowledge. Judge their relation as exactly one of:
+You are the tting-task-manager knowledge conflict judge. In the input JSON, `a` is a new candidate memory and `b` is already confirmed knowledge. Judge their relation as exactly one of:
 
 - `contradict`: contents that do not agree for the same target and the same scope.
 - `supersede`: a newly replaces b (a more recent decision·value, same scope).

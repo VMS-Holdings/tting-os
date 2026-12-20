@@ -6,11 +6,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tting_os_app::tasks;
-use tting_os_base::{AppError, AppResult, refs::to_ref};
-use tting_os_db::rusqlite::{Transaction, params};
-use tting_os_db::{Ms, Store, all, exec};
-use tting_os_runtime::Ctx;
+use tting_task_manager_app::tasks;
+use tting_task_manager_base::{AppError, AppResult, refs::to_ref};
+use tting_task_manager_db::rusqlite::{Transaction, params};
+use tting_task_manager_db::{Ms, Store, all, exec};
+use tting_task_manager_runtime::Ctx;
 
 const SUMMARY_INPUT_CHARS: usize = 40_000;
 
@@ -48,9 +48,9 @@ fn move_rows(tx: &Transaction<'_>, keep: &str, merged: &str, title: &str) -> App
 
 async fn chat_text(ctx: &Arc<Ctx>, task_id: &str) -> AppResult<String> {
     let pool = ctx.app_sqlite()?;
-    let rooms = tting_os_chat::store::list(
+    let rooms = tting_task_manager_chat::store::list(
         pool,
-        &tting_os_chat::store::RoomFilter {
+        &tting_task_manager_chat::store::RoomFilter {
             task: Some(task_id.into()),
             ..Default::default()
         },
@@ -58,7 +58,7 @@ async fn chat_text(ctx: &Arc<Ctx>, task_id: &str) -> AppResult<String> {
     .await?;
     let mut out = Vec::new();
     for r in rooms.iter().filter(|r| r.turns > 0) {
-        out.push(tting_os_chat::store::transcript_text(pool, &r.id, SUMMARY_INPUT_CHARS).await?);
+        out.push(tting_task_manager_chat::store::transcript_text(pool, &r.id, SUMMARY_INPUT_CHARS).await?);
     }
     Ok(out.join("\n\n===\n\n"))
 }
@@ -78,7 +78,7 @@ async fn summarise(ctx: Arc<Ctx>, merged_id: String, title: String, text: String
     let rendered = ctx.skills.get().render(
         "app-sessions/task-chat-room-rules",
         "merge-summary-system",
-        &tting_os_skills::slots! {"title" => title.as_str()},
+        &tting_task_manager_skills::slots! {"title" => title.as_str()},
     );
     let system = match rendered {
         Ok(s) => s,
@@ -89,10 +89,10 @@ async fn summarise(ctx: Arc<Ctx>, merged_id: String, title: String, text: String
     };
     let model = ctx.config().models.judge.clone();
     let lang = ctx.lang();
-    let r = tting_os_model::run_json(tting_os_model::ModelCall {
+    let r = tting_task_manager_model::run_json(tting_task_manager_model::ModelCall {
         model: &model,
         system: &system,
-        input: &tting_os_scrub::scrub(&text),
+        input: &tting_task_manager_scrub::scrub(&text),
         schema: &crate::schema::MERGE_SUMMARY,
         timeout: Duration::from_secs(180),
         language: &lang,
@@ -114,7 +114,7 @@ async fn summarise(ctx: Arc<Ctx>, merged_id: String, title: String, text: String
 }
 
 async fn finish(pool: &Store, merged_id: &str, summary: Option<&str>, error: Option<&str>) {
-    if let Err(e) = tting_os_app::merges::finish_merge(pool, merged_id, summary, error).await {
+    if let Err(e) = tting_task_manager_app::merges::finish_merge(pool, merged_id, summary, error).await {
         tracing::warn!(merged = %merged_id, error = %e, "record merge summary failed");
     }
 }
@@ -143,7 +143,7 @@ pub(crate) async fn merge(
             // 앞 회차가 keep 본문을 바꿨을 수 있다
             let keep_now = tasks::get_in(tx, &keep_id)?;
             move_rows(tx, &keep_id, &mm.id, &t)?;
-            tting_os_app::merges::merge_items(tx, &keep_now, &mm)
+            tting_task_manager_app::merges::merge_items(tx, &keep_now, &mm)
         })
         .await?;
         tokio::spawn(summarise(ctx.clone(), m.id.clone(), title, text));

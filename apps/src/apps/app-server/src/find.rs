@@ -6,12 +6,12 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_app::folders::NamedFolder;
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::Person;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
+use tting_task_manager_app::folders::NamedFolder;
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::Person;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::Rpc;
 
 /// 기억이 늦으면 메일 없이 답한다.
 const MEMORY_TIMEOUT: Duration = Duration::from_secs(2);
@@ -187,10 +187,10 @@ fn automation(q: &str, kind: &'static str, v: &Value) -> Option<(u8, Found)> {
 }
 
 async fn automations(ctx: &Arc<Ctx>, q: &str) -> AppResult<Vec<(u8, Found)>> {
-    let watches = tting_os_watch::list(ctx.app_sqlite()?, None).await?;
-    let schedules = tting_os_runs::schedules(ctx).await?;
+    let watches = tting_task_manager_watch::list(ctx.app_sqlite()?, None).await?;
+    let schedules = tting_task_manager_runs::schedules(ctx).await?;
     let schedules: Vec<Value> = schedules.iter().map(|s| s.view()).collect();
-    let jobs = tting_os_runs::prompt_jobs(ctx).await?;
+    let jobs = tting_task_manager_runs::prompt_jobs(ctx).await?;
     let groups = [
         ("watch", &watches),
         ("schedule", &schedules),
@@ -210,7 +210,7 @@ async fn find(ctx: &Arc<Ctx>, a: FindArgs) -> AppResult<Value> {
     let limit = a.limit.unwrap_or(PER_SECTION).clamp(1, PER_SECTION_MAX);
     let (mails, named, automations) = tokio::join!(
         mails(ctx, q, limit),
-        tting_os_app::folders::named(ctx, a.workspace),
+        tting_task_manager_app::folders::named(ctx, a.workspace),
         automations(ctx, q),
     );
     Ok(json!({"sections": {
@@ -232,7 +232,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tting_os_testkit::TestCtx;
+    use tting_task_manager_testkit::TestCtx;
 
     const CONFIG: &str = "people:
   - {handle: sky, name: 김하늘, me: true, email: sky@acme.io, group: 플랫폼}
@@ -253,7 +253,7 @@ workspaces:
     }
 
     async fn app(t: &TestCtx, method: &str, args: Value) -> Value {
-        tting_os_app::rpc(t.ctx.clone())
+        tting_task_manager_app::rpc(t.ctx.clone())
             .call(method, args)
             .await
             .unwrap()
@@ -338,7 +338,7 @@ workspaces:
             json!({"title": "정산 API 배포", "workspace": "acme"}),
         )
         .await;
-        let w = tting_os_watch::rpc(t.ctx.clone())
+        let w = tting_task_manager_watch::rpc(t.ctx.clone())
             .call(
                 "watch.add",
                 json!({"ref": task["ref"], "url": "https://github.com/acme/billing/pull/9"}),
@@ -346,7 +346,7 @@ workspaces:
             .await
             .unwrap();
         let recur = json!({"kind": "weekly", "weekdays": [0], "at_minute": 60});
-        let runs = tting_os_runs::rpc(t.ctx.clone());
+        let runs = tting_task_manager_runs::rpc(t.ctx.clone());
         let s = runs
             .call(
                 "schedules.save",

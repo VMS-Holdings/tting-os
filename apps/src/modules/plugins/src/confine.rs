@@ -3,8 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use tting_os_config::{Config, Paths};
-use tting_os_platform::sandbox::Sandbox;
+use tting_task_manager_config::{Config, Paths};
+use tting_task_manager_platform::sandbox::Sandbox;
 
 use crate::manifest::Manifest;
 use crate::state;
@@ -28,7 +28,7 @@ pub(crate) fn policy(
     let mut exec = vec![bundle.to_path_buf()];
     // 개발 폴더의 `bin/<server>` 는 빌드 결과를 가리키는 링크일 수 있다.
     if let Some(server) = &m.server
-        && let Ok(real) = std::fs::canonicalize(tting_os_platform::plugin_bin(bundle, &server.bin))
+        && let Ok(real) = std::fs::canonicalize(tting_task_manager_platform::plugin_bin(bundle, &server.bin))
         && let Some(parent) = real.parent()
     {
         exec.push(parent.to_path_buf());
@@ -43,7 +43,7 @@ pub(crate) fn policy(
         None => {}
     }
     Sandbox {
-        name: format!("tting-os.plugin.{}", m.id),
+        name: format!("tting-task-manager.plugin.{}", m.id),
         exec,
         read,
         write,

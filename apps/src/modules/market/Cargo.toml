@@ -1,16 +1,16 @@
 [package]
-name = "tting-os-market"
+name = "tting-task-manager-market"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tting-os-base.workspace = true
-tting-os-db.workspace = true
-tting-os-runtime.workspace = true
-tting-os-scrub.workspace = true
-tting-os-server-kit.workspace = true
-tting-os-tting.workspace = true
+tting-task-manager-base.workspace = true
+tting-task-manager-db.workspace = true
+tting-task-manager-runtime.workspace = true
+tting-task-manager-scrub.workspace = true
+tting-task-manager-server-kit.workspace = true
+tting-task-manager-tting.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
@@ -21,13 +21,13 @@ chrono.workspace = true
 testing = []
 
 [dev-dependencies]
-tting-os-market = { path = ".", features = ["testing"] }
-tting-os-testkit.workspace = true
-tting-os-db.workspace = true
+tting-task-manager-market = { path = ".", features = ["testing"] }
+tting-task-manager-testkit.workspace = true
+tting-task-manager-db.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
-tting-os-accounts.workspace = true
-tting-os-config.workspace = true
+tting-task-manager-accounts.workspace = true
+tting-task-manager-config.workspace = true
 axum.workspace = true
 reqwest.workspace = true
 url.workspace = true

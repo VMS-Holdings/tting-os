@@ -12,8 +12,8 @@ use chrono::{DateTime, Utc};
 use futures::StreamExt;
 use regex::Regex;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_platform::pty::{Output, Pty, Shell, Wait};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_platform::pty::{Output, Pty, Shell, Wait};
 
 use crate::providers::{
     Checked, Homes, McpAuthCli, McpEntry, McpStatus, PROVIDERS, Provider, Scope, Transport, segment,
@@ -83,7 +83,7 @@ fn fill(args: &[&str], name: &str) -> Vec<String> {
 }
 
 fn issue_line(text: &str) -> String {
-    tting_os_scrub::scrubbed_line(text, ISSUE_CHARS)
+    tting_task_manager_scrub::scrubbed_line(text, ISSUE_CHARS)
 }
 
 fn tidy(mut c: Checked) -> Checked {
@@ -230,11 +230,11 @@ async fn run_cli(
         .bin(bin)
         .ok_or_else(|| AppError::unavailable(format!("{bin} not found")))?;
     let mut cmd = tokio::process::Command::new(path);
-    tting_os_platform::prepare_tokio_command(&mut cmd);
+    tting_task_manager_platform::prepare_tokio_command(&mut cmd);
     homes.confine(&mut cmd);
     let user_path = std::env::var_os("PATH");
     cmd.args(args)
-        .env("PATH", tting_os_platform::user_path(user_path.as_deref()))
+        .env("PATH", tting_task_manager_platform::user_path(user_path.as_deref()))
         .env("NO_COLOR", "1")
         .current_dir(cwd)
         .stdin(Stdio::null())

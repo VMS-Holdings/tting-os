@@ -1,5 +1,5 @@
 // 설정 → 명령줄: 바로 돌리는 명령 모음. 나온 글은 아래쪽 패널(ToolsDock)에 보인다.
-import { Button, Input } from '@tting-os/ui'
+import { Button, Input } from '@tting-task-manager/ui'
 import { Play, Search } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../../i18n'

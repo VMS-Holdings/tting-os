@@ -7,8 +7,8 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{Value, json};
-use tting_os_mcp::{ToolCtx, ToolRegistry};
-use tting_os_testkit::TestCtx;
+use tting_task_manager_mcp::{ToolCtx, ToolRegistry};
+use tting_task_manager_testkit::TestCtx;
 
 const SKILLS: [&str; 2] = [
     "app-sessions/app-mcp-tools-outputs",
@@ -43,7 +43,7 @@ impl Mock {
 fn issue(number: i64, title: &str, state: &str, reason: Value, closed: Value) -> Value {
     json!({"number": number, "title": title, "state": state, "state_reason": reason,
            "closed_at": closed, "body": "본문",
-           "html_url": format!("https://github.com/VMS-Holdings/tting-os/issues/{number}")})
+           "html_url": format!("https://github.com/VMS-Holdings/tting-task-manager/issues/{number}")})
 }
 
 async fn search(
@@ -67,7 +67,7 @@ async fn search(
         issue(187, "로그인 대기에 취소가 없다", "open", Value::Null, Value::Null),
         issue(178, "플러그인 탭이 두 군데", "closed", json!("not_planned"), json!("2026-12-20T06:51:22Z")),
         {"number": 200, "title": "fix: 진단 띠", "state": "closed", "body": "",
-         "html_url": "https://github.com/VMS-Holdings/tting-os/pull/200",
+         "html_url": "https://github.com/VMS-Holdings/tting-task-manager/pull/200",
          "pull_request": {"merged_at": "2026-12-18T19:20:00Z"}},
     ]}))
 }
@@ -77,8 +77,8 @@ async fn timeline(State(m): State<Mock>, Path(n): Path<i64>) -> Json<Value> {
     let pr = |num: i64, body: &str| {
         json!({"event": "cross-referenced", "source": {"issue": {
         "number": num, "state": "open", "body": body, "pull_request": {"merged_at": null},
-        "html_url": format!("https://github.com/VMS-Holdings/tting-os/pull/{num}"),
-        "repository": {"full_name": "VMS-Holdings/tting-os"}}}})
+        "html_url": format!("https://github.com/VMS-Holdings/tting-task-manager/pull/{num}"),
+        "repository": {"full_name": "VMS-Holdings/tting-task-manager"}}}})
     };
     Json(json!([
         pr(223, "#187 을 언급만 한다"),
@@ -107,17 +107,17 @@ async fn serve() -> (String, Mock) {
     let m = Mock::default();
     let app = Router::new()
         .route("/search/issues", get(search))
-        .route("/repos/VMS-Holdings/tting-os/releases", get(releases))
+        .route("/repos/VMS-Holdings/tting-task-manager/releases", get(releases))
         .route(
-            "/repos/VMS-Holdings/tting-os/issues/{n}/timeline",
+            "/repos/VMS-Holdings/tting-task-manager/issues/{n}/timeline",
             get(timeline),
         )
         .route("/v1/os/feedback", post(feedback))
         .with_state(m.clone());
-    (tting_os_testkit::serve(app).await, m)
+    (tting_task_manager_testkit::serve(app).await, m)
 }
 
-async fn call(reg: &ToolRegistry, name: &str, args: Value) -> tting_os_base::AppResult<Value> {
+async fn call(reg: &ToolRegistry, name: &str, args: Value) -> tting_task_manager_base::AppResult<Value> {
     reg.call(name, args, ToolCtx::default())
         .await
         .map(|o| json!({"summary": o.summary, "result": o.result}))
@@ -132,10 +132,10 @@ fn report(title: &str) -> Value {
 async fn feedback_tools() {
     let (base, m) = serve().await;
     // SAFETY: 이 시험 파일 안에서만 쓰는 환경 변수.
-    unsafe { std::env::set_var("TTING_OS_GITHUB_API_URL", &base) };
+    unsafe { std::env::set_var("TTING_TASK_MANAGER_GITHUB_API_URL", &base) };
     let t = TestCtx::sqlite(&format!("tting:\n  api_url: {base}/\n")).await;
-    let mut reg = ToolRegistry::new("tting-os", &SKILLS);
-    tting_os_outputs::tools(t.ctx.clone(), &mut reg).unwrap();
+    let mut reg = ToolRegistry::new("tting-task-manager", &SKILLS);
+    tting_task_manager_outputs::tools(t.ctx.clone(), &mut reg).unwrap();
 
     // 찾아보기: 토큰 없이, 한정어를 빼고, 모든 낱말 · 아무 낱말 둘 다.
     let out = call(
@@ -158,8 +158,8 @@ async fn feedback_tools() {
     assert_eq!(
         q,
         [
-            "repo:VMS-Holdings/tting-os 로그인 OR 취소",
-            "repo:VMS-Holdings/tting-os 로그인 취소"
+            "repo:VMS-Holdings/tting-task-manager 로그인 OR 취소",
+            "repo:VMS-Holdings/tting-task-manager 로그인 취소"
         ]
     );
     assert!(qs.iter().all(|v| v["auth"] == false));
@@ -196,7 +196,7 @@ async fn feedback_tools() {
         out["summary"]
             .as_str()
             .unwrap()
-            .starts_with("sent to the tting-os team")
+            .starts_with("sent to the tting-task-manager team")
     );
     let sent = m.last("feedback");
     assert!(!sent["body"].as_str().unwrap().contains("hunter22secret"));
@@ -250,7 +250,7 @@ async fn feedback_tools() {
     assert!(err.to_string().contains("from this computer today"));
     assert_eq!(m.count("feedback"), before);
 
-    let rows = tting_os_outputs::list(t.ctx.app_sqlite().unwrap(), None, 50)
+    let rows = tting_task_manager_outputs::list(t.ctx.app_sqlite().unwrap(), None, 50)
         .await
         .unwrap();
     assert_eq!(

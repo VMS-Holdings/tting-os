@@ -3,7 +3,7 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 mod display;
 mod focus;
@@ -27,7 +27,7 @@ pub use mic::mic_allowed;
 pub use process::{kill_tree, pid_alive, prepare_command, prepare_tokio_command, shutdown_signal};
 
 /// 앱 식별자. 키 저장소 service · 자동 시작 항목 · URL 스킴이 이 이름을 쓴다.
-pub const APP_ID: &str = "ai.tting.os";
+pub const APP_ID: &str = "ai.tting.task-manager";
 
 pub const HOME_ENV: &str = "TTING_HOME";
 
@@ -55,9 +55,9 @@ pub fn user_home() -> PathBuf {
 }
 
 /// 에이전트 CLI 들의 홈을 시험 홈으로 바꾼다.
-pub const AGENT_HOME_ENV: &str = "TTING_OS_AGENT_HOME";
+pub const AGENT_HOME_ENV: &str = "TTING_TASK_MANAGER_AGENT_HOME";
 
-/// 시험 홈(`TTING_OS_AGENT_HOME`)이 있으면 그 폴더.
+/// 시험 홈(`TTING_TASK_MANAGER_AGENT_HOME`)이 있으면 그 폴더.
 pub fn agent_home_override() -> Option<PathBuf> {
     std::env::var_os(AGENT_HOME_ENV)
         .filter(|v| !v.is_empty())
@@ -118,14 +118,14 @@ pub fn runtime_dir() -> PathBuf {
     {
         dirs::data_local_dir()
             .unwrap_or_else(std::env::temp_dir)
-            .join("tting-os")
+            .join("tting-task-manager")
             .join("run")
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         dirs::runtime_dir()
             .unwrap_or_else(std::env::temp_dir)
-            .join("tting-os")
+            .join("tting-task-manager")
     }
 }
 
@@ -252,7 +252,7 @@ fn extra_bin_dirs(home: Option<&Path>) -> Vec<PathBuf> {
     #[cfg(target_os = "windows")]
     {
         if let Some(local) = dirs::data_local_dir() {
-            v.push(local.join("Programs").join("tting-os").join("bin"));
+            v.push(local.join("Programs").join("tting-task-manager").join("bin"));
             v.push(local.join("Microsoft").join("WindowsApps"));
         }
         let pf = std::env::var_os("ProgramFiles")

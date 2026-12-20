@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter};
 use tokio::sync::Notify;
-use tting_os_server_kit::{SCREEN_ENV, SCREEN_STDIN};
+use tting_task_manager_server_kit::{SCREEN_ENV, SCREEN_STDIN};
 
 const INTERVAL: Duration = Duration::from_secs(10);
 const TIMEOUT: Duration = Duration::from_secs(3);
@@ -94,11 +94,11 @@ impl Watchdog {
         Self {
             screen: screen.into(),
             replace_strays: Arc::new(Mutex::new(true)),
-            servers: Arc::new(Mutex::new(vec![Server::new("tting-os-app-server")])),
+            servers: Arc::new(Mutex::new(vec![Server::new("tting-task-manager-app-server")])),
             state: Arc::new(Mutex::new(State::Healthy)),
             poke: Arc::new(Notify::new()),
             stopping: Arc::new(AtomicBool::new(false)),
-            client: tting_os_server_kit::loopback_client(Some(TIMEOUT)),
+            client: tting_task_manager_server_kit::loopback_client(Some(TIMEOUT)),
         }
     }
 
@@ -133,7 +133,7 @@ impl Watchdog {
         self.health_pid(base).await.is_some()
     }
 
-    /// health 가 tting-os 서버로 답하면 그 PID.
+    /// health 가 tting-task-manager 서버로 답하면 그 PID.
     async fn health_pid(&self, base: &str) -> Option<u32> {
         let r = self
             .client
@@ -157,7 +157,7 @@ impl Watchdog {
         let n = self.servers.lock().expect("servers").len();
         let replace = std::mem::take(&mut *self.replace_strays.lock().expect("strays"));
         if replace {
-            let legacy = format!("http://{}:{LEGACY_MEMORY_PORT}", tting_os_base::ports::HOST);
+            let legacy = format!("http://{}:{LEGACY_MEMORY_PORT}", tting_task_manager_base::ports::HOST);
             for base in [&app_base, &legacy] {
                 if let Some(pid) = self.health_pid(base).await.filter(|p| *p != 0) {
                     let ours = self
@@ -168,7 +168,7 @@ impl Watchdog {
                         .any(|s| s.child.as_ref().is_some_and(|c| c.id() == pid));
                     if !ours {
                         tracing::info!(pid, "replacing leftover server");
-                        let _ = tting_os_platform::kill_tree(pid, Duration::from_secs(5));
+                        let _ = tting_task_manager_platform::kill_tree(pid, Duration::from_secs(5));
                     }
                 }
             }
@@ -217,7 +217,7 @@ impl Watchdog {
             let s = &mut s[i];
             s.begin_start();
             if let Some(mut c) = s.child.take() {
-                let _ = tting_os_platform::kill_tree(c.id(), Duration::from_secs(3));
+                let _ = tting_task_manager_platform::kill_tree(c.id(), Duration::from_secs(3));
                 let _ = c.wait();
             }
             s.bin
@@ -228,12 +228,12 @@ impl Watchdog {
                 let mut cmd = Command::new(&path);
                 // 서버 안의 다른 모듈(doctor · chat · runs)은 이 환경 변수로 서로를 찾는다
                 let ports = crate::rpc::ports();
-                cmd.env("TTING_OS_APP_PORT", ports.app_port().to_string())
+                cmd.env("TTING_TASK_MANAGER_APP_PORT", ports.app_port().to_string())
                     .env(SCREEN_ENV, SCREEN_STDIN)
                     .stdin(Stdio::piped())
                     .stdout(Stdio::null())
                     .stderr(Stdio::null());
-                tting_os_platform::prepare_command(&mut cmd);
+                tting_task_manager_platform::prepare_command(&mut cmd);
                 let mut servers = self.servers.lock().expect("servers");
                 if self.stopping.load(Ordering::SeqCst) {
                     return;
@@ -282,7 +282,7 @@ impl Watchdog {
         let mut cur = self.state.lock().expect("state");
         if *cur != next {
             *cur = next;
-            let _ = app.emit("tting-os://watchdog", next.as_str());
+            let _ = app.emit("tting-task-manager://watchdog", next.as_str());
         }
     }
 
@@ -291,7 +291,7 @@ impl Watchdog {
         self.stopping.store(true, Ordering::SeqCst);
         for s in self.servers.lock().expect("servers").iter_mut() {
             if let Some(mut c) = s.child.take() {
-                let _ = tting_os_platform::kill_tree(c.id(), Duration::from_secs(5));
+                let _ = tting_task_manager_platform::kill_tree(c.id(), Duration::from_secs(5));
                 let _ = c.wait();
             }
         }

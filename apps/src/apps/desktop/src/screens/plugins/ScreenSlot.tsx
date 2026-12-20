@@ -1,5 +1,5 @@
 // 내장 window 화면(Today · People …)의 보기 자리 `<화면>.view`. 내장 보기도 플러그인 칸으로 그린다 (04 §5-2)
-import { EmptyState, ErrorLine, SkeletonList } from '@tting-os/ui'
+import { EmptyState, ErrorLine, SkeletonList } from '@tting-task-manager/ui'
 import { Puzzle } from 'lucide-react'
 import * as React from 'react'
 import { fixtureMode } from '../../api'
@@ -14,7 +14,7 @@ import type { Route, ScreenProps } from '../../shell/nav'
 import { useWorkspace } from '../../shell/workspace'
 import { slotTabs } from './model'
 
-const pickedKey = (slot: string) => `tting-os.view.${slot}`
+const pickedKey = (slot: string) => `tting-task-manager.view.${slot}`
 
 function storedPick(slot: string): string | null {
   try {

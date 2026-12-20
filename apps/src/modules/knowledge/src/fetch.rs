@@ -3,11 +3,11 @@
 use std::collections::BTreeMap;
 
 use serde_json::json;
-use tting_os_base::AppResult;
-use tting_os_index::{Filters, Indexes};
-use tting_os_search::fetch::{QualCtx, bucket_of_type, qualifier_match, strong_hits, truth_of};
-use tting_os_search::{Candidate, Ranks, rank_by};
-use tting_os_vault::Export;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_index::{Filters, Indexes};
+use tting_task_manager_search::fetch::{QualCtx, bucket_of_type, qualifier_match, strong_hits, truth_of};
+use tting_task_manager_search::{Candidate, Ranks, rank_by};
+use tting_task_manager_vault::Export;
 
 use crate::kg::CONCEPT_DOC;
 use crate::nodes::{self, KgNode};
@@ -124,7 +124,7 @@ fn kg_neighbors(
     }
     let keys: Vec<String> = idx
         .graph
-        .graph_rank(tting_os_index::Layer::Knowledge, seeds, GRAPH_DEPTH)?
+        .graph_rank(tting_task_manager_index::Layer::Knowledge, seeds, GRAPH_DEPTH)?
         .into_iter()
         .filter(|k| !seeds.contains(k))
         .collect();
@@ -243,11 +243,11 @@ pub fn vault_title_match(
             phenomenon_at: n
                 .phenomenon_at
                 .as_deref()
-                .and_then(tting_os_vault::okf::parse_time),
+                .and_then(tting_task_manager_vault::okf::parse_time),
             result_at: n
                 .result_at
                 .as_deref()
-                .and_then(tting_os_vault::okf::parse_time),
+                .and_then(tting_task_manager_vault::okf::parse_time),
             ..Default::default()
         })
         .filter(|n| n.in_vaults(vaults))

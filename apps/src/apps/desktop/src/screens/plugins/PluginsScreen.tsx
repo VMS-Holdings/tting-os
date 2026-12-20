@@ -20,7 +20,7 @@ import {
   TabsList,
   TabsTrigger,
   cn,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { ArrowLeft, BookOpen, Puzzle, RefreshCw, Search } from 'lucide-react'
 import * as React from 'react'
 import { Screen } from '../../parts/screen'

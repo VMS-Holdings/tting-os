@@ -26,12 +26,12 @@ use futures::FutureExt;
 use futures::future::{BoxFuture, Shared};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::text::clip;
-use tting_os_base::time::{day_range, local, today_kst};
-use tting_os_base::{AppError, AppResult};
-use tting_os_model::{JsonModel, LiveModel, ModelCall};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc, require_screen};
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::time::{day_range, local, today_kst};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_model::{JsonModel, LiveModel, ModelCall};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc, require_screen};
 
 pub use providers::{AGENT_HOME_ENV, Homes, Provider};
 pub use setup::{HOOK_COMMAND, MCP_NAME, MCP_PATH};
@@ -69,7 +69,7 @@ pub struct Outside {
     pub homes: Homes,
     pub model: Arc<dyn JsonModel>,
     pub reveal: Arc<dyn Fn(&Path) -> AppResult<()> + Send + Sync>,
-    /// hook 이 부를 `tting-os` 명령줄 도구.
+    /// hook 이 부를 `tting-task-manager` 명령줄 도구.
     pub cli: PathBuf,
 }
 
@@ -89,7 +89,7 @@ pub struct Hub {
 
 static HUBS: OnceLock<Mutex<Vec<(usize, Arc<Hub>)>>> = OnceLock::new();
 
-const CLI_BIN: &str = "tting-os";
+const CLI_BIN: &str = "tting-task-manager";
 
 /// 앱 서버와 같은 폴더에 놓이는 실행 파일.
 fn beside_me(name: &str) -> PathBuf {
@@ -101,7 +101,7 @@ pub fn hub(ctx: &Arc<Ctx>) -> Arc<Hub> {
     let live = Outside {
         homes: Homes::from_env().with_inbox(ctx.paths.usage_dir()),
         model: Arc::new(LiveModel),
-        reveal: Arc::new(tting_os_platform::reveal_in_file_manager),
+        reveal: Arc::new(tting_task_manager_platform::reveal_in_file_manager),
         cli: beside_me(CLI_BIN),
     };
     hub_with(ctx, live)
@@ -452,7 +452,7 @@ impl Hub {
     }
 
     fn hook_command(&self, p: Provider) -> String {
-        tting_os_platform::shell_command(&self.out.cli, &format!("{HOOK_COMMAND} {}", p.id()))
+        tting_task_manager_platform::shell_command(&self.out.cli, &format!("{HOOK_COMMAND} {}", p.id()))
     }
 
     pub async fn setup(&self) -> AppResult<setup::Setup> {
@@ -569,7 +569,7 @@ impl Hub {
     /// 기록 파일을 읽지 못하는 AI 가 전용 MCP 로 알려 온 사용.
     async fn record(&self, agent: String, e: Event) -> AppResult<()> {
         let db = self.ctx.app_sqlite()?;
-        let id = tting_os_base::ids::new_id();
+        let id = tting_task_manager_base::ids::new_id();
         db.write(move |tx| usage::add_event(tx, &agent, &id, &e))
             .await?;
         self.ctx.events.changed(SCOPE);
@@ -682,7 +682,7 @@ impl Hub {
                     bytes: f.bytes,
                 })
                 .collect(),
-            text: text.map(|t| clip(&tting_os_scrub::scrub(&t), DETAIL_TEXT_CHARS)),
+            text: text.map(|t| clip(&tting_task_manager_scrub::scrub(&t), DETAIL_TEXT_CHARS)),
             days,
             tokens: skill.split,
             review,

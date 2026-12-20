@@ -33,7 +33,7 @@ impl PluginService {
                 return Err(bad(format!("no support for {}", self.platform)));
             }
             if let Some(s) = &m.server
-                && !tting_os_platform::plugin_bin(&dir, &s.bin).is_file()
+                && !tting_task_manager_platform::plugin_bin(&dir, &s.bin).is_file()
             {
                 return Err(bad(format!("{} is missing", s.bin)));
             }
@@ -113,7 +113,7 @@ impl PluginService {
         }
         if state::dev_dir(id).is_some() {
             return Err(
-                AppError::conflict(format!("{id} runs from TTING_OS_PLUGIN_DEV"))
+                AppError::conflict(format!("{id} runs from TTING_TASK_MANAGER_PLUGIN_DEV"))
                     .with_key("server.error.plugin_dev", vars(&[("id", id)])),
             );
         }

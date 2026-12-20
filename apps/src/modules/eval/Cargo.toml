@@ -1,21 +1,21 @@
 [package]
-name = "tting-os-eval"
+name = "tting-task-manager-eval"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tting-os-base.workspace = true
-tting-os-knowledge.workspace = true
-tting-os-runtime.workspace = true
-tting-os-search.workspace = true
-tting-os-server-kit.workspace = true
+tting-task-manager-base.workspace = true
+tting-task-manager-knowledge.workspace = true
+tting-task-manager-runtime.workspace = true
+tting-task-manager-search.workspace = true
+tting-task-manager-server-kit.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true
 chrono.workspace = true
 
 [dev-dependencies]
-tting-os-index.workspace = true
+tting-task-manager-index.workspace = true
 tokio.workspace = true
-tting-os-testkit.workspace = true
+tting-task-manager-testkit.workspace = true

@@ -5,9 +5,9 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
-use tting_os_base::AppResult;
-use tting_os_mcp::{ToolOutput, list_limit, require_str};
-use tting_os_server_kit::ServerEvent;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_mcp::{ToolOutput, list_limit, require_str};
+use tting_task_manager_server_kit::ServerEvent;
 
 use crate::Connect;
 

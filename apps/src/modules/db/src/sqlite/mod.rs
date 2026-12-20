@@ -10,7 +10,7 @@ mod types;
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
-use tting_os_config::Paths;
+use tting_task_manager_config::Paths;
 
 pub use ops::{BACKUP_KEEP, day_dir, sync_service};
 pub use outbox::{Op, OutboxRow, outbox};

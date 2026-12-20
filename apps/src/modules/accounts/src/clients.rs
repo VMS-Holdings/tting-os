@@ -4,8 +4,8 @@
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use tting_os_base::AppResult;
-use tting_os_db::{Ms, Store, exec, first};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_db::{Ms, Store, exec, first};
 
 #[async_trait]
 pub trait ClientCache: Send + Sync {
@@ -97,7 +97,7 @@ impl ClientCache for SqliteClientCache {
         client_id: &str,
     ) -> AppResult<()> {
         let row = (
-            tting_os_base::ids::new_id(),
+            tting_task_manager_base::ids::new_id(),
             provider.to_string(),
             issuer.to_string(),
             redirect_uri.to_string(),

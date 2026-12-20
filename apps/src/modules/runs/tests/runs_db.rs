@@ -6,13 +6,13 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::Op;
-use tting_os_mcp::{ToolCtx, ToolRegistry};
-use tting_os_runs::fake::FakeDriver;
-use tting_os_runs::{model, service, service_with};
-use tting_os_runtime::Ctx;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::Op;
+use tting_task_manager_mcp::{ToolCtx, ToolRegistry};
+use tting_task_manager_runs::fake::FakeDriver;
+use tting_task_manager_runs::{model, service, service_with};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_testkit::TestCtx;
 
 fn git(dir: &Path, args: &[&str]) {
     let ok = std::process::Command::new("git")
@@ -54,8 +54,8 @@ async fn env() -> Option<Env> {
     let ctx = t.ctx.clone();
     let fake = Arc::new(FakeDriver::default());
     service_with(&ctx, fake.clone(), Duration::from_millis(200));
-    let mut reg = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-runs"]);
-    tting_os_runs::tools(ctx.clone(), &mut reg).unwrap();
+    let mut reg = ToolRegistry::new("tting-task-manager", &["app-sessions/app-mcp-tools-runs"]);
+    tting_task_manager_runs::tools(ctx.clone(), &mut reg).unwrap();
     Some(Env {
         ctx,
         fake,
@@ -65,9 +65,9 @@ async fn env() -> Option<Env> {
 }
 
 async fn task(ctx: &Arc<Ctx>, title: &str) -> String {
-    tting_os_app::tasks::create(
+    tting_task_manager_app::tasks::create(
         ctx.app_sqlite().unwrap(),
-        tting_os_app::tasks::NewTask {
+        tting_task_manager_app::tasks::NewTask {
             title: title.into(),
             ..Default::default()
         },
@@ -137,7 +137,7 @@ async fn checklist_parallel_runs_pending_and_finish_ask() {
             .any(|(_, m)| m.contains(&a.id) && m.contains("API 캐시 TTL"))
     );
     assert_eq!(
-        tting_os_app::tasks::get(e.ctx.app_sqlite().unwrap(), &t)
+        tting_task_manager_app::tasks::get(e.ctx.app_sqlite().unwrap(), &t)
             .await
             .unwrap()
             .status
@@ -236,7 +236,7 @@ async fn checklist_parallel_runs_pending_and_finish_ask() {
     let ra = run(&e, &a.id).await;
     assert_eq!(ra.state, "done");
     assert!(ra.pending_result);
-    let item = tting_os_app::tasks::get(e.ctx.app_sqlite().unwrap(), &t)
+    let item = tting_task_manager_app::tasks::get(e.ctx.app_sqlite().unwrap(), &t)
         .await
         .unwrap();
     assert_eq!(item.status.as_deref(), Some("in_progress"));
@@ -251,7 +251,7 @@ async fn checklist_parallel_runs_pending_and_finish_ask() {
     )
     .await
     .unwrap();
-    let item = tting_os_app::tasks::get(e.ctx.app_sqlite().unwrap(), &t)
+    let item = tting_task_manager_app::tasks::get(e.ctx.app_sqlite().unwrap(), &t)
         .await
         .unwrap();
     assert_eq!(item.status.as_deref(), Some("in_review"));
@@ -261,7 +261,7 @@ async fn checklist_parallel_runs_pending_and_finish_ask() {
         .ctx
         .app_sqlite()
         .unwrap()
-        .read(|c| tting_os_db::scalar(c, "SELECT count(*) FROM outputs", []))
+        .read(|c| tting_task_manager_db::scalar(c, "SELECT count(*) FROM outputs", []))
         .await
         .unwrap();
     assert_eq!(n, 0, "Done 을 누르기 전에는 외부 출력이 없다");
@@ -407,7 +407,7 @@ async fn checklist_no_duplicate_run_request() {
     .await
     .unwrap();
     assert_eq!(live.len(), 2);
-    let listed = tting_os_runs::rpc(e.ctx.clone())
+    let listed = tting_task_manager_runs::rpc(e.ctx.clone())
         .call("runs.list", json!({}))
         .await
         .unwrap();
@@ -425,7 +425,7 @@ async fn a_follow_up_to_a_run_carries_its_files() {
     let t = task(&e.ctx, "첨부").await;
     let (a, _) = two_runs(&e, &t).await;
     let say = json!({"run": a.id, "text": "이 표대로", "files": ["F1"]});
-    let rpc = tting_os_runs::rpc(e.ctx.clone());
+    let rpc = tting_task_manager_runs::rpc(e.ctx.clone());
     rpc.call("runs.reply", say).await.unwrap();
     let last = e.fake.sends.lock().unwrap().last().cloned().unwrap();
     assert_eq!(last, (a.session_id.unwrap(), "이 표대로".to_string()));
@@ -439,7 +439,7 @@ async fn a_run_model_changes_and_work_carries_over() {
     let (a, _) = two_runs(&e, &t).await;
     let sid = a.session_id.clone().unwrap();
     let pool = e.ctx.app_sqlite().unwrap();
-    let rpc = tting_os_runs::rpc(e.ctx.clone());
+    let rpc = tting_task_manager_runs::rpc(e.ctx.clone());
     let to = |m: &str| json!({"run": a.id, "model": m});
     let sent = || e.fake.sends.lock().unwrap().len();
 
@@ -450,7 +450,7 @@ async fn a_run_model_changes_and_work_carries_over() {
         .await
         .unwrap();
     assert_eq!(r["model"], "claude-haiku-5-5");
-    let s = tting_os_chat::store::get(pool, &sid).await.unwrap();
+    let s = tting_task_manager_chat::store::get(pool, &sid).await.unwrap();
     assert_eq!(s.model.as_deref(), Some("claude-haiku-5-5"));
     assert!(e.fake.handoffs.lock().unwrap().is_empty());
     assert_eq!(sent(), before);
@@ -480,7 +480,7 @@ async fn a_run_model_changes_and_work_carries_over() {
         .unwrap();
     assert_eq!(e.fake.handoffs.lock().unwrap().len(), 1);
     assert!(rpc.call("runs.set_model", to("bad model")).await.is_err());
-    tting_os_app::finish::move_to(pool, &t, "done")
+    tting_task_manager_app::finish::move_to(pool, &t, "done")
         .await
         .unwrap();
     assert!(
@@ -528,7 +528,7 @@ async fn nudges_then_waiting_and_unfinished_restores() {
     )
     .await
     .unwrap();
-    let item = tting_os_app::tasks::get(e.ctx.app_sqlite().unwrap(), &t)
+    let item = tting_task_manager_app::tasks::get(e.ctx.app_sqlite().unwrap(), &t)
         .await
         .unwrap();
     assert_eq!(item.status.as_deref(), Some("todo"));
@@ -548,21 +548,21 @@ async fn recover_and_schedule() {
     model::patch(
         pool,
         &a.id,
-        &json!({"resumes": tting_os_runs::testing::MAX_RESUMES}),
+        &json!({"resumes": tting_task_manager_runs::testing::MAX_RESUMES}),
     )
     .await
     .unwrap();
     svc.recover().await.unwrap();
     assert_eq!(run(&e, &a.id).await.state, "stopped");
 
-    let monday_nine = tting_os_runs::testing::Recur::Weekly {
+    let monday_nine = tting_task_manager_runs::testing::Recur::Weekly {
         weekdays: vec![1],
         at_minute: 540,
     };
     let now = monday_nine.next_after(chrono::Utc::now()).unwrap() + chrono::Duration::minutes(2);
-    let s = tting_os_runs::testing::schedules::save(
+    let s = tting_task_manager_runs::testing::schedules::save(
         &e.ctx,
-        tting_os_runs::testing::schedules::SaveArgs {
+        tting_task_manager_runs::testing::schedules::SaveArgs {
             id: None,
             title: "주간 리포트".into(),
             note: "지난주 지표 정리".into(),
@@ -575,13 +575,13 @@ async fn recover_and_schedule() {
     .await
     .unwrap();
     assert_eq!(
-        tting_os_runs::testing::schedules::tick(&e.ctx, now)
+        tting_task_manager_runs::testing::schedules::tick(&e.ctx, now)
             .await
             .unwrap(),
         1
     );
     assert_eq!(
-        tting_os_runs::testing::schedules::tick(&e.ctx, now)
+        tting_task_manager_runs::testing::schedules::tick(&e.ctx, now)
             .await
             .unwrap(),
         0,
@@ -611,7 +611,7 @@ async fn merge_moves_runs() {
     )
     .await
     .unwrap();
-    let v = tting_os_runs::rpc(e.ctx.clone())
+    let v = tting_task_manager_runs::rpc(e.ctx.clone())
         .call(
             "app.merge",
             json!({"keep": format!("#{keep}"), "merge": [format!("#{gone}")]}),
@@ -623,7 +623,7 @@ async fn merge_moves_runs() {
     assert_eq!(moved.task_id, keep);
     assert_eq!(moved.merged_from.as_deref(), Some("합칠 일"));
     let db = e.ctx.app_sqlite().unwrap();
-    assert!(tting_os_app::tasks::get(db, &gone).await.is_err());
+    assert!(tting_task_manager_app::tasks::get(db, &gone).await.is_err());
     let rows = db.outbox_since(0, 1000).await.unwrap();
     let has = |table: &str, key: &str, op: Op| {
         rows.iter()
@@ -643,7 +643,7 @@ async fn live_lists_one_line_per_task_in_its_workspace() {
     };
     let t = task(&e.ctx, "정산 보고서").await;
     let (a, b) = two_runs(&e, &t).await;
-    let rpc = tting_os_runs::rpc(e.ctx.clone());
+    let rpc = tting_task_manager_runs::rpc(e.ctx.clone());
     let live = |ws: &'static str| {
         let rpc = &rpc;
         async move {
@@ -672,7 +672,7 @@ async fn live_lists_one_line_per_task_in_its_workspace() {
 
     // heading 목록은 Run 마다 한 줄이다
     let ws = Some("default".to_string());
-    let each = tting_os_runs::live_entries(&e.ctx, ws).await.unwrap();
+    let each = tting_task_manager_runs::live_entries(&e.ctx, ws).await.unwrap();
     assert_eq!(each.len(), 2);
     assert!(each.iter().all(|l| l.since.is_some()));
 
@@ -700,7 +700,7 @@ async fn live_lists_one_line_per_task_in_its_workspace() {
 /// 할 일 대화의 답이 끝난 뒤 그 방을 열지 않았으면 그 할 일에 「답 옴」(`answered`)이 붙고, 방을 열면(`chat.seen`) 사라진다.
 #[tokio::test]
 async fn an_unseen_answer_in_the_task_chat_marks_its_task_until_the_room_is_opened() {
-    use tting_os_chat::store as chat;
+    use tting_task_manager_chat::store as chat;
     let Some(e) = env().await else {
         return;
     };
@@ -708,7 +708,7 @@ async fn an_unseen_answer_in_the_task_chat_marks_its_task_until_the_room_is_open
     let t = task(&e.ctx, "보존 기간 검토").await;
     let room = chat::create(
         &db,
-        tting_os_chat::NewSession {
+        tting_task_manager_chat::NewSession {
             kind: "app".into(),
             task_id: Some(t.clone()),
             ..Default::default()
@@ -716,8 +716,8 @@ async fn an_unseen_answer_in_the_task_chat_marks_its_task_until_the_room_is_open
     )
     .await
     .unwrap();
-    let rpc = tting_os_runs::rpc(e.ctx.clone());
-    let chat_rpc = tting_os_chat::rpc(e.ctx.clone());
+    let rpc = tting_task_manager_runs::rpc(e.ctx.clone());
+    let chat_rpc = tting_task_manager_chat::rpc(e.ctx.clone());
     let live = || live_now(&rpc);
     let seen = || async {
         let args = json!({ "session": room.id });
@@ -743,9 +743,9 @@ async fn an_unseen_answer_in_the_task_chat_marks_its_task_until_the_room_is_open
     assert_eq!(items[0]["session"], room.id);
     assert!(items[0]["run"].is_null());
     // heading 「진행 중인 작업」의 줄(Run · 승인 · 답하고 있는 대화)에는 들지 않는다
-    let heading = tting_os_runs::live_entries(&e.ctx, None).await.unwrap();
+    let heading = tting_task_manager_runs::live_entries(&e.ctx, None).await.unwrap();
     assert!(heading.is_empty());
-    let chats = tting_os_runs::live_chats(&e.ctx, None).await.unwrap();
+    let chats = tting_task_manager_runs::live_chats(&e.ctx, None).await.unwrap();
     assert!(chats.is_empty());
 
     // 방을 열면 읽음이고, 다시 켜도(같은 DB) 그대로다
@@ -780,7 +780,7 @@ async fn an_unseen_answer_in_the_task_chat_marks_its_task_until_the_room_is_open
 }
 
 /// 시험 할 일은 workspace 를 주지 않아 `default` 에 있다
-async fn live_now(rpc: &tting_os_server_kit::Rpc) -> Vec<Value> {
+async fn live_now(rpc: &tting_task_manager_server_kit::Rpc) -> Vec<Value> {
     let v = rpc
         .call("runs.live", json!({ "workspace": "default" }))
         .await;
@@ -791,7 +791,7 @@ async fn live_now(rpc: &tting_os_server_kit::Rpc) -> Vec<Value> {
 async fn a_task_from_linear_already_has_its_ticket() {
     let Some(e) = env().await else { return };
     let url = "https://linear.app/acme/issue/OPS-7";
-    let new = tting_os_app::tasks::NewTask {
+    let new = tting_task_manager_app::tasks::NewTask {
         title: "배포 점검".into(),
         source: Some("linear".into()),
         source_id: Some("OPS-7".into()),
@@ -799,7 +799,7 @@ async fn a_task_from_linear_already_has_its_ticket() {
         ..Default::default()
     };
     let db = e.ctx.app_sqlite().unwrap();
-    let t = tting_os_app::tasks::create(db, new).await.unwrap().id;
+    let t = tting_task_manager_app::tasks::create(db, new).await.unwrap().id;
     let (a, _) = two_runs(&e, &t).await;
     let session = a.session_id.clone().unwrap();
     let args = json!({"run": a.id, "title": "새 티켓", "description": "x"});

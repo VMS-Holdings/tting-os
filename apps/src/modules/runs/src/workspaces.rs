@@ -4,12 +4,12 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_app::tasks;
-use tting_os_base::{AppError, AppResult, vars};
-use tting_os_config::{Config, WorkspaceConfig, valid_name, workspaces_op};
-use tting_os_db::rusqlite::{Connection, Transaction, params};
-use tting_os_db::{all, exec, scalar};
-use tting_os_runtime::Ctx;
+use tting_task_manager_app::tasks;
+use tting_task_manager_base::{AppError, AppResult, vars};
+use tting_task_manager_config::{Config, WorkspaceConfig, valid_name, workspaces_op};
+use tting_task_manager_db::rusqlite::{Connection, Transaction, params};
+use tting_task_manager_db::{all, exec, scalar};
+use tting_task_manager_runtime::Ctx;
 
 use crate::workspace::git;
 
@@ -59,7 +59,7 @@ fn unknown(name: &str) -> AppError {
 }
 
 fn save(ctx: &Ctx, list: &[WorkspaceConfig]) -> AppResult<()> {
-    tting_os_config::edit_config_file(&ctx.paths, None, &[workspaces_op(list)])?;
+    tting_task_manager_config::edit_config_file(&ctx.paths, None, &[workspaces_op(list)])?;
     ctx.reload_config()?;
     for s in ["settings", "projects", "tasks", "folders", "chat", "runs"] {
         ctx.events.changed(s);

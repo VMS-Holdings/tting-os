@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { TooltipProvider } from '@tting-os/ui'
+import { TooltipProvider } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { act as settle } from 'react'
 import { createRoot, type Root } from 'react-dom/client'

@@ -3,11 +3,11 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult, ids::new_id, refs::to_ref};
-use tting_os_config::DEFAULT_WORKSPACE;
-use tting_os_db::rusqlite::types::Value as SqlValue;
-use tting_os_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
-use tting_os_db::{Json, Ms, Op, RowExt, Store, all, exec, first, like_pattern, outbox, scalar};
+use tting_task_manager_base::{AppError, AppResult, ids::new_id, refs::to_ref};
+use tting_task_manager_config::DEFAULT_WORKSPACE;
+use tting_task_manager_db::rusqlite::types::Value as SqlValue;
+use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
+use tting_task_manager_db::{Json, Ms, Op, RowExt, Store, all, exec, first, like_pattern, outbox, scalar};
 
 pub const STATUSES: [&str; 6] = [
     "backlog",
@@ -43,7 +43,7 @@ pub struct Item {
 }
 
 impl Item {
-    pub fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    pub fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             kind: r.get("kind")?,
@@ -84,7 +84,7 @@ impl Item {
         !self
             .status
             .as_deref()
-            .is_some_and(|s| tting_os_vault::okf::CLOSED_STATES.contains(&s))
+            .is_some_and(|s| tting_task_manager_vault::okf::CLOSED_STATES.contains(&s))
     }
 }
 
@@ -155,7 +155,7 @@ pub fn check_priority_level(s: &str) -> AppResult<()> {
 
 /// workspace 이름은 설정의 이름 규칙(`config::valid_name`)을 따른다. 한글과 빈칸도 된다.
 pub fn check_workspace_name(s: &str) -> AppResult<()> {
-    if tting_os_config::valid_name(s) {
+    if tting_task_manager_config::valid_name(s) {
         Ok(())
     } else {
         Err(
@@ -214,7 +214,7 @@ pub fn insert(tx: &Transaction<'_>, t: NewTask) -> AppResult<Item> {
     if let Some(w) = &t.workspace {
         check_workspace_name(w)?;
     }
-    let body = t.body.map(|b| tting_os_scrub::scrub(&b));
+    let body = t.body.map(|b| tting_task_manager_scrub::scrub(&b));
     let mut meta = t.meta.unwrap_or_else(|| serde_json::json!({}));
     // 링크가 든 할 일은 `meta.links` 를 남긴다 (watch 가 보고 자동 감시를 만든다).
     if kind == "task" {
@@ -338,7 +338,7 @@ pub async fn set_meta(db: &Store, id: &str, key: &str, value: Option<Value>) -> 
 
 /// `#<id>` 또는 id 로 항목 찾기.
 pub async fn resolve(db: &Store, r: &str) -> AppResult<Item> {
-    let id = tting_os_base::refs::parse_ref(r)?;
+    let id = tting_task_manager_base::refs::parse_ref(r)?;
     get(db, &id).await
 }
 
@@ -383,7 +383,7 @@ pub async fn update(db: &Store, id: &str, p: &Patch) -> AppResult<Item> {
         Some(t) => Some(t.trim().to_string()),
         None => None,
     };
-    let body = p.body.as_deref().map(tting_os_scrub::scrub);
+    let body = p.body.as_deref().map(tting_task_manager_scrub::scrub);
     let (set_pri, pri) = match p.priority.as_deref() {
         None => (false, None),
         Some("") => (true, None),
@@ -405,7 +405,7 @@ pub async fn update(db: &Store, id: &str, p: &Patch) -> AppResult<Item> {
     let (set_due, due) = match p.due.as_deref() {
         None => (false, None),
         Some("") => (true, None),
-        Some(v) => (true, Some(tting_os_base::time::parse_day(v)?)),
+        Some(v) => (true, Some(tting_task_manager_base::time::parse_day(v)?)),
     };
     let (set_who, who) = match p.assignee.as_deref() {
         None => (false, None),

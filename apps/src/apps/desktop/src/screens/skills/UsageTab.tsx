@@ -1,5 +1,5 @@
 // 「사용 기록」 탭: 기간 · 종류 · 에이전트 · 검색으로 거른 날짜 × 시간 표와 고른 때의 목록.
-import { Button, EmptyState, ErrorLine, FilterChip, Input, ScrollArea, Segmented, SkeletonList, cn } from '@tting-os/ui'
+import { Button, EmptyState, ErrorLine, FilterChip, Input, ScrollArea, Segmented, SkeletonList, cn } from '@tting-task-manager/ui'
 import { History, RefreshCw, Search } from 'lucide-react'
 import type { HubUsageGrid } from '../../api-types'
 import { getLang, useT } from '../../i18n'

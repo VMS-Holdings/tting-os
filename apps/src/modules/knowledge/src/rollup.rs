@@ -11,11 +11,11 @@ use std::path::Path;
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::hash::urn_id;
-use tting_os_base::text::clip_line;
-use tting_os_base::time::kst_date;
-use tting_os_vault::fm;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::hash::urn_id;
+use tting_task_manager_base::text::clip_line;
+use tting_task_manager_base::time::kst_date;
+use tting_task_manager_vault::fm;
 
 use crate::memory::Judge;
 
@@ -74,7 +74,7 @@ pub fn bucket(p: Period, d: NaiveDate) -> AppResult<(String, NaiveDate, NaiveDat
         Period::Month => "monthly",
         Period::Quarter => "quarterly",
     };
-    let (from, to) = tting_os_app::notes::range(period, d)?;
+    let (from, to) = tting_task_manager_app::notes::range(period, d)?;
     Ok((period_key(period, from), from, to))
 }
 
@@ -115,21 +115,21 @@ pub struct RollupReport {
 
 fn scan(vdir: &Path) -> Vec<Ep> {
     let mut out = Vec::new();
-    for rel in tting_os_vault::okf::bundle_md_files(vdir, "episodic") {
-        if rel.starts_with("episodic/rollup/") || !tting_os_vault::okf::is_concept(&rel) {
+    for rel in tting_task_manager_vault::okf::bundle_md_files(vdir, "episodic") {
+        if rel.starts_with("episodic/rollup/") || !tting_task_manager_vault::okf::is_concept(&rel) {
             continue;
         }
         let Ok(text) = std::fs::read_to_string(vdir.join(&rel)) else {
             continue;
         };
-        if !tting_os_vault::export::episodic_typed(&text) {
+        if !tting_task_manager_vault::export::episodic_typed(&text) {
             continue;
         }
         let (f, _) = fm::split(&text);
         let Some(m) = f.map() else { continue };
         let at = fm::get_path_str(m, &["time", "phenomenon_at"])
             .or_else(|| fm::get_path_str(m, &["time", "result_at"]))
-            .and_then(|s| tting_os_vault::okf::parse_time(&s));
+            .and_then(|s| tting_task_manager_vault::okf::parse_time(&s));
         let Some(at) = at else { continue };
         out.push(Ep {
             typ: fm::get_str(m, "type").unwrap_or_else(|| "episode".into()),
@@ -218,7 +218,7 @@ pub async fn run_vault(
             match j
                 .judge(
                     sys,
-                    &tting_os_scrub::scrub(&input.to_string()),
+                    &tting_task_manager_scrub::scrub(&input.to_string()),
                     &crate::schema::ROLLUP,
                 )
                 .await
@@ -245,9 +245,9 @@ pub async fn run_vault(
             "description": summary,
             "status": "stable",
             "index_tier": summary_tier(p),
-            "time": {"phenomenon_at": format!("{from}T00:00:00+09:00"), "result_at": tting_os_vault::kst_iso(last)},
+            "time": {"phenomenon_at": format!("{from}T00:00:00+09:00"), "result_at": tting_task_manager_vault::kst_iso(last)},
             "rollup": {"period": p.name(), "from": from.to_string(), "to": to.to_string(), "count": members.len(), "members": member_list},
-            "generated": {"by": tting_os_vault::generated_by(), "at": tting_os_vault::kst_iso(last)},
+            "generated": {"by": tting_task_manager_vault::generated_by(), "at": tting_task_manager_vault::kst_iso(last)},
         });
         let mut body = format!("# {key} 일화 요약\n\n{summary}\n");
         let mut cur = "";
@@ -263,7 +263,7 @@ pub async fn run_vault(
                 m.title.replace(['[', ']'], "")
             ));
         }
-        let (_, changed) = tting_os_vault::write::upsert_doc(
+        let (_, changed) = tting_task_manager_vault::write::upsert_doc(
             vault_root,
             vault,
             &rel,
@@ -286,7 +286,7 @@ pub async fn run_vault(
 
 /// `from` 문서에서 본 `to` 의 상대 경로 (둘 다 vault 기준).
 fn relative(from: &str, to: &str) -> String {
-    let fd: Vec<&str> = tting_os_vault::okf::parent_dir(from)
+    let fd: Vec<&str> = tting_task_manager_vault::okf::parent_dir(from)
         .split('/')
         .filter(|s| !s.is_empty())
         .collect();
@@ -319,7 +319,7 @@ fn mark(vdir: &Path, rel: &str, tier: &str, into: &str) -> AppResult<bool> {
     }
     m.insert(ys("index_tier"), ys(tier));
     m.insert(ys("rolled_up_into"), ys(into));
-    std::fs::write(&p, fm::render(&m, body)).map_err(tting_os_base::AppError::internal)?;
+    std::fs::write(&p, fm::render(&m, body)).map_err(tting_task_manager_base::AppError::internal)?;
     Ok(true)
 }
 

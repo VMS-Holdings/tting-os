@@ -7,13 +7,13 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::EmbeddingSettings;
-use tting_os_index::{IndexSet, Indexes};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::EmbeddingSettings;
+use tting_task_manager_index::{IndexSet, Indexes};
 
 use crate::nodes::KgNode;
 
-use tting_os_index::EMBED_DIM;
+use tting_task_manager_index::EMBED_DIM;
 const EMBED_BATCH: usize = 64;
 const BATCH_TIMEOUT: Duration = Duration::from_secs(60);
 const ROUTER_PREFIX: &str = "task: sentence similarity | query: ";
@@ -29,7 +29,7 @@ pub trait Embedder: Send + Sync {
 
 /// 요청마다 시간 제한을 따로 준다(실시간 2초 · 일괄 더 길게).
 static CLIENT: LazyLock<reqwest::Client> =
-    LazyLock::new(|| tting_os_server_kit::http_client(Duration::from_secs(120)));
+    LazyLock::new(|| tting_task_manager_server_kit::http_client(Duration::from_secs(120)));
 
 /// 1024 차원으로 맞춘다 (길면 잘라 정규화, 짧으면 오류).
 fn fit_dim(mut v: Vec<f32>) -> AppResult<Vec<f32>> {
@@ -129,14 +129,14 @@ fn router(cfg: &EmbeddingSettings) -> Option<RouterEmbedder> {
 struct IndexEmbed(RouterEmbedder);
 
 #[async_trait]
-impl tting_os_index::Embed for IndexEmbed {
+impl tting_task_manager_index::Embed for IndexEmbed {
     async fn embed(&self, texts: &[String]) -> AppResult<Vec<Vec<f32>>> {
         self.0.embed(texts, BATCH_TIMEOUT).await
     }
 }
 
 /// 파생 색인기용 (모델 키, 임베더). 라우터 설정이 없으면 `None`.
-pub fn for_index(cfg: &EmbeddingSettings) -> Option<(String, Arc<dyn tting_os_index::Embed>)> {
+pub fn for_index(cfg: &EmbeddingSettings) -> Option<(String, Arc<dyn tting_task_manager_index::Embed>)> {
     let r = router(cfg)?;
     Some((r.model_key(), Arc::new(IndexEmbed(r))))
 }
@@ -302,7 +302,7 @@ pub fn hash_vector(text: &str) -> Vec<f32> {
     // 문자 3-gram 해시 (한국어도 잡힌다)
     for w in chars.windows(3) {
         let s: String = w.iter().collect();
-        let h = tting_os_base::hash::sha256_hex(s.as_bytes());
+        let h = tting_task_manager_base::hash::sha256_hex(s.as_bytes());
         let idx = usize::from_str_radix(&h[..6], 16).unwrap_or(0) % EMBED_DIM;
         v[idx] += 1.0;
     }
@@ -329,7 +329,7 @@ impl Embedder for HashEmbedder {
 
 #[cfg(any(test, feature = "testing"))]
 #[async_trait]
-impl tting_os_index::Embed for HashEmbedder {
+impl tting_task_manager_index::Embed for HashEmbedder {
     async fn embed(&self, texts: &[String]) -> AppResult<Vec<Vec<f32>>> {
         Embedder::embed(self, texts, BATCH_TIMEOUT).await
     }

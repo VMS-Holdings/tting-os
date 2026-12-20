@@ -8,10 +8,10 @@ use std::time::Duration;
 use chrono::Utc;
 use regex::Regex;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_model::{JsonModel, ModelCall};
-use tting_os_runtime::Ctx;
-use tting_os_skills::slots;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_model::{JsonModel, ModelCall};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_skills::slots;
 
 use crate::library::{self, Character, Look, MOODS, Manifest, Source};
 use crate::schema;

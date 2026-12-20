@@ -5,13 +5,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{ToolCtx, ToolRegistry};
-use tting_os_runs::fake::FakeDriver;
-use tting_os_runs::{model, service, service_with};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::{ToolCtx, ToolRegistry};
+use tting_task_manager_runs::fake::FakeDriver;
+use tting_task_manager_runs::{model, service, service_with};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::Rpc;
+use tting_task_manager_testkit::TestCtx;
 
 struct Env {
     ctx: Arc<Ctx>,
@@ -55,10 +55,10 @@ async fn env() -> Env {
     let ctx = t.ctx.clone();
     let fake = Arc::new(FakeDriver::default());
     service_with(&ctx, fake.clone(), Duration::from_millis(200));
-    let mut reg = ToolRegistry::new("tting-os", &["app-sessions/app-mcp-tools-runs"]);
-    tting_os_runs::tools(ctx.clone(), &mut reg).unwrap();
+    let mut reg = ToolRegistry::new("tting-task-manager", &["app-sessions/app-mcp-tools-runs"]);
+    tting_task_manager_runs::tools(ctx.clone(), &mut reg).unwrap();
     Env {
-        rpc: tting_os_runs::rpc(ctx.clone()),
+        rpc: tting_task_manager_runs::rpc(ctx.clone()),
         ctx,
         fake,
         reg,
@@ -88,9 +88,9 @@ impl Env {
 }
 
 async fn task(ctx: &Arc<Ctx>, title: &str) -> String {
-    tting_os_app::tasks::create(
+    tting_task_manager_app::tasks::create(
         ctx.app_sqlite().unwrap(),
-        tting_os_app::tasks::NewTask {
+        tting_task_manager_app::tasks::NewTask {
             title: title.into(),
             ..Default::default()
         },
@@ -117,7 +117,7 @@ async fn room(e: &Env, title: &str) -> (String, model::Run, String) {
     let run = model::get(e.ctx.app_sqlite().unwrap(), r["run"].as_str().unwrap())
         .await
         .unwrap();
-    let chat = tting_os_chat::create_room(&e.ctx, Some(&format!("#{t}")), None, None, None)
+    let chat = tting_task_manager_chat::create_room(&e.ctx, Some(&format!("#{t}")), None, None, None)
         .await
         .unwrap();
     (t, run, chat.id)
@@ -130,7 +130,7 @@ async fn wrote(e: &Env, session: &str, tool: &str, path: &Path, small: bool) -> 
     } else {
         Value::Null
     };
-    tting_os_chat::store::add_message(
+    tting_task_manager_chat::store::add_message(
         e.ctx.app_sqlite().unwrap(),
         session,
         "tool",

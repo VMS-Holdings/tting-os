@@ -1,5 +1,5 @@
 // heading 의 업데이트 표시(알림 옆): 새 버전을 받는 중 · 다시 시작하면 적용 · 받지 못함. 새 버전이 없으면 그리지 않는다.
-import { Button, Dot, Popover, PopoverContent, PopoverTrigger, Progress, Spinner, cn } from '@tting-os/ui'
+import { Button, Dot, Popover, PopoverContent, PopoverTrigger, Progress, Spinner, cn } from '@tting-task-manager/ui'
 import { CircleArrowUp } from 'lucide-react'
 import * as React from 'react'
 import { openUrl, updateRestart, updateRetry } from '../api'

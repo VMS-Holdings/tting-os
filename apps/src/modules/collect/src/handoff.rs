@@ -3,10 +3,10 @@
 //! 앱 쪽이 `<channel>/<ts>` 로 멱등이라 다시 보내도 Run 은 하나다.
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::Store;
-use tting_os_mcp::ToolCaller;
-use tting_os_store::ops;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::Store;
+use tting_task_manager_mcp::ToolCaller;
+use tting_task_manager_store::ops;
 
 const HANDOFF_BATCH: i64 = 50;
 

@@ -1,4 +1,4 @@
-// 바탕화면의 AI 비서 창과 데스크톱 사이. 창 밖에서는(고정 자료 · 시험) 창의 `tting-os-desk` 이벤트로 데스크톱이 보낼 것을 넣는다.
+// 바탕화면의 AI 비서 창과 데스크톱 사이. 창 밖에서는(고정 자료 · 시험) 창의 `tting-task-manager-desk` 이벤트로 데스크톱이 보낼 것을 넣는다.
 import { inTauri, onShellEvent, shell } from '../api'
 
 export type DeskEvent =
@@ -13,7 +13,7 @@ export interface HitRect {
   h: number
 }
 
-const BROWSER_EVENT = 'tting-os-desk'
+const BROWSER_EVENT = 'tting-task-manager-desk'
 
 export function onDesk(cb: (e: DeskEvent) => void): () => void {
   if (!inTauri) {
@@ -23,7 +23,7 @@ export function onDesk(cb: (e: DeskEvent) => void): () => void {
   }
   let off: (() => void) | null = null
   let gone = false
-  void onShellEvent<DeskEvent>('tting-os://desk', cb).then((f) => (gone ? f() : (off = f)))
+  void onShellEvent<DeskEvent>('tting-task-manager://desk', cb).then((f) => (gone ? f() : (off = f)))
   return () => {
     gone = true
     off?.()

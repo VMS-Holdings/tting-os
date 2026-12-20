@@ -43,7 +43,7 @@ pub(super) fn launch(
     match imp::launch(program, args, sb) {
         Ok(code) => code as i32,
         Err(e) => {
-            eprintln!("tting-os sandbox: {e}");
+            eprintln!("tting-task-manager sandbox: {e}");
             125
         }
     }

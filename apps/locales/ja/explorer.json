@@ -67,7 +67,7 @@
   "source_folder": "このコンピュータのフォルダ",
   "source_empty": "空のプロジェクト",
   "project_url": "git アドレス",
-  "project_url_hint": "このコンピュータの git ログインで取得します。tting-os は git のパスワードを保存しません。",
+  "project_url_hint": "このコンピュータの git ログインで取得します。tting-task-manager は git のパスワードを保存しません。",
   "project_branch": "ブランチ（任意）",
   "project_path": "フォルダ",
   "project_pick": "フォルダを選ぶ",

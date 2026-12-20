@@ -1,6 +1,6 @@
 // 설정 화면 부품: 페이지 머리, 행을 구분선으로 잇는 묶음.
 import * as React from 'react'
-import { cn, Section } from '@tting-os/ui'
+import { cn, Section } from '@tting-task-manager/ui'
 
 export function SettingsPage({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (

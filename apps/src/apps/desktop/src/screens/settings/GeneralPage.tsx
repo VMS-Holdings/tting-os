@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Button, ErrorLine, IconButton, Input, Kbd, Switch } from '@tting-os/ui'
+import { Button, ErrorLine, IconButton, Input, Kbd, Switch } from '@tting-task-manager/ui'
 import { X } from 'lucide-react'
 import { quickShortcut, quickShortcutPause, shell } from '../../api'
 import type { SettingsView } from '../../api-types'

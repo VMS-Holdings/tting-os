@@ -29,15 +29,15 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, EditOp};
-use tting_os_feed::{Feeds, LiveFeeds};
-use tting_os_i18n::Vars;
-use tting_os_mail::smtp::Smtp;
-use tting_os_mcp::{Http, LiveHttp};
-use tting_os_runtime::Ctx;
-use tting_os_secrets::SecretString;
-use tting_os_server_kit::{NoArgs, NoticeLevel, Rpc};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{Config, EditOp};
+use tting_task_manager_feed::{Feeds, LiveFeeds};
+use tting_task_manager_i18n::Vars;
+use tting_task_manager_mail::smtp::Smtp;
+use tting_task_manager_mcp::{Http, LiveHttp};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_secrets::SecretString;
+use tting_task_manager_server_kit::{NoArgs, NoticeLevel, Rpc};
 
 pub use tools::tools;
 
@@ -88,7 +88,7 @@ fn env(ctx: &Ctx) -> Env {
         http: ACCOUNTS.http.clone(),
         secrets: ctx.secrets.clone(),
         clients: client_cache(ctx),
-        mailbox: Arc::new(tting_os_mail::LiveMailbox),
+        mailbox: Arc::new(tting_task_manager_mail::LiveMailbox),
         feeds: feeds(),
         gh: gh::installed(),
         cimd_url: flow::CIMD_URL.into(),
@@ -339,7 +339,7 @@ fn rename(ctx: &Arc<Ctx>, a: RenameArgs) -> AppResult<Value> {
             None => EditOp::delete(&path),
         });
     }
-    tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
+    tting_task_manager_config::edit_config_file(&ctx.paths, None, &ops)?;
     ctx.reload_config()?;
     ctx.events.changed("accounts");
     Ok(json!({"connection": a.connection, "name": name}))
@@ -360,7 +360,7 @@ pub async fn boot(ctx: &Arc<Ctx>) {
         if ops.is_empty() {
             return Ok(());
         }
-        tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
+        tting_task_manager_config::edit_config_file(&ctx.paths, None, &ops)?;
         ctx.reload_config()
     });
     if let Err(e) = moved {
@@ -376,7 +376,7 @@ async fn merge_duplicates(ctx: &Arc<Ctx>) -> AppResult<()> {
     if gone.is_empty() {
         return Ok(());
     }
-    tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
+    tting_task_manager_config::edit_config_file(&ctx.paths, None, &ops)?;
     ctx.reload_config()?;
     for key in &gone {
         store::delete_secrets(ctx.secrets.as_ref(), &Owner::connection(key)).await?;
@@ -407,7 +407,7 @@ pub fn router(ctx: Arc<Ctx>) -> Router {
 }
 
 pub fn spawn_loops(ctx: Arc<Ctx>) {
-    tting_os_runtime::every("accounts.refresh", REFRESH_EVERY, move || {
+    tting_task_manager_runtime::every("accounts.refresh", REFRESH_EVERY, move || {
         let ctx = ctx.clone();
         async move {
             let on_reauth = notify_reauth(&ctx);
@@ -488,7 +488,7 @@ async fn callback(State(ctx): State<Arc<Ctx>>, Query(q): Query<CallbackQuery>) -
 fn message(ctx: &Ctx, e: &AppError) -> String {
     match e.key() {
         Some(k) => ctx.t(k, &e.vars().clone().into_iter().collect()),
-        None => tting_os_scrub::scrubbed_line(&e.to_string(), 300),
+        None => tting_task_manager_scrub::scrubbed_line(&e.to_string(), 300),
     }
 }
 
@@ -526,7 +526,7 @@ fn connected(ctx: &Arc<Ctx>, provider: &str, res: AppResult<Connected>) {
             }
         }
         Err(e) => {
-            tracing::warn!(error = %tting_os_scrub::scrubbed_line(&e.to_string(), 300), "account connect failed");
+            tracing::warn!(error = %tting_task_manager_scrub::scrubbed_line(&e.to_string(), 300), "account connect failed");
             let (level, key, vars) = match e.key() {
                 Some(flow::CANCELED) => (
                     NoticeLevel::Info,
@@ -608,7 +608,7 @@ p{margin:0}\
     Html(format!(
         "<!doctype html><html lang=\"{lang}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
 <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\">\
-<title>tting-os · {title}</title><link rel=\"icon\" href=\"data:image/png;base64,{tab_icon}\"><style>{CSS}</style></head>\
+<title>tting-task-manager · {title}</title><link rel=\"icon\" href=\"data:image/png;base64,{tab_icon}\"><style>{CSS}</style></head>\
 <body><main class=\"{state}\"><div class=\"app\"><img src=\"data:image/png;base64,{icon}\" alt=\"\">\
 <span class=\"mark\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"{mark}\"/></svg></span></div>\
 <h1>{title}</h1><p>{detail}</p>{hint}</main></body></html>",
@@ -877,7 +877,7 @@ async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Va
     }
     let path = ["accounts", account, "write"];
     ops.push(EditOp::set(&path, enabled));
-    tting_os_config::edit_config_file(&ctx.paths, None, &ops)?;
+    tting_task_manager_config::edit_config_file(&ctx.paths, None, &ops)?;
     ctx.reload_config()?;
     ctx.events.changed("accounts");
     Ok(json!({"account": account, "write": enabled}))
@@ -887,7 +887,7 @@ async fn set_write(ctx: &Arc<Ctx>, account: &str, enabled: bool) -> AppResult<Va
 pub async fn smtp_login(
     ctx: &Ctx,
     account: &str,
-) -> AppResult<(tting_os_mail::Server, String, SecretString)> {
+) -> AppResult<(tting_task_manager_mail::Server, String, SecretString)> {
     let cfg = ctx.config();
     let a = store::require_account(&cfg, account)?;
     let (Some(server), Some(user)) = (store::extra(a, "server"), store::extra(a, "username"))
@@ -895,7 +895,7 @@ pub async fn smtp_login(
         return Err(client::not_connected(account));
     };
     Ok((
-        tting_os_mail::smtp::server(&server)?,
+        tting_task_manager_mail::smtp::server(&server)?,
         user,
         secret(ctx, account).await?,
     ))
@@ -907,7 +907,7 @@ async fn check_smtp(ctx: &Ctx, cfg: &Config, account: &str) -> AppResult<String>
     let provider = cfg.connection_of(account).map(|(_, c)| c.provider.as_str());
     let mut refused: Option<AppError> = None;
     for id in providers::login_ids(provider.unwrap_or_default(), &user) {
-        let tried = tting_os_mail::smtp::LiveSmtp
+        let tried = tting_task_manager_mail::smtp::LiveSmtp
             .check(&server, &id, password.expose())
             .await;
         match tried {
@@ -946,8 +946,8 @@ pub async fn reconnect(ctx: &Arc<Ctx>, account: &str) -> AppResult<Outcome> {
 
 /// 이미 붙은 연결의 브라우저 로그인 대상.
 fn login_target(
-    c: &tting_os_config::ConnectionConfig,
-    a: &tting_os_config::AccountConfig,
+    c: &tting_task_manager_config::ConnectionConfig,
+    a: &tting_task_manager_config::AccountConfig,
 ) -> AppResult<Target> {
     match store::extra(a, "mcp_url") {
         Some(url) if c.provider == CUSTOM => Target::custom(&url),

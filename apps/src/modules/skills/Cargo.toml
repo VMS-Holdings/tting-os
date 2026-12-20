@@ -1,11 +1,11 @@
 [package]
-name = "tting-os-skills"
+name = "tting-task-manager-skills"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tting-os-base.workspace = true
+tting-task-manager-base.workspace = true
 serde.workspace = true
 walkdir.workspace = true
 tracing.workspace = true

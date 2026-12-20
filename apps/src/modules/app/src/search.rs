@@ -7,14 +7,14 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::refs::to_ref;
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::{Connection, params};
-use tting_os_db::{Json, Store, all, like_pattern};
-use tting_os_index::{Filters, Indexes, NOTE_KEY_PREFIX, NOTE_KIND, Status, index_set};
-use tting_os_note::{NoteDoc, note_doc, note_stamps};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::refs::to_ref;
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::{Connection, params};
+use tting_task_manager_db::{Json, Store, all, like_pattern};
+use tting_task_manager_index::{Filters, Indexes, NOTE_KEY_PREFIX, NOTE_KIND, Status, index_set};
+use tting_task_manager_note::{NoteDoc, note_doc, note_stamps};
+use tting_task_manager_runtime::Ctx;
 
 use crate::notes::{NOTE_INBOX, NOTE_SUMMARY};
 
@@ -119,7 +119,7 @@ struct ItemHit {
     task_id: Option<String>,
 }
 
-fn item_hit(r: &tting_os_db::rusqlite::Row<'_>) -> tting_os_db::rusqlite::Result<ItemHit> {
+fn item_hit(r: &tting_task_manager_db::rusqlite::Row<'_>) -> tting_task_manager_db::rusqlite::Result<ItemHit> {
     Ok(ItemHit {
         id: r.get(0)?,
         title: r.get(1)?,
@@ -227,7 +227,7 @@ pub(crate) async fn search(
         })
         .await?;
     if want_pages {
-        let hits = page_hits(&tting_os_note::root(ctx), q, page_keys.as_deref(), limit)?;
+        let hits = page_hits(&tting_task_manager_note::root(ctx), q, page_keys.as_deref(), limit)?;
         v["sections"]["pages"] = json!(hits);
     }
     v["preparing"] = json!(idx.is_none());
@@ -344,7 +344,7 @@ fn search_in(
         out.insert("days".into(), json!(hits));
     }
     if want("runs") {
-        let run_hit = |r: &tting_os_db::rusqlite::Row<'_>| {
+        let run_hit = |r: &tting_task_manager_db::rusqlite::Row<'_>| {
             Ok(RunHit {
                 id: r.get(0)?,
                 task_id: r.get(1)?,
@@ -388,7 +388,7 @@ fn search_in(
         out.insert("runs".into(), json!(hits));
     }
     if want("chats") {
-        let chat_hit = |r: &tting_os_db::rusqlite::Row<'_>| {
+        let chat_hit = |r: &tting_task_manager_db::rusqlite::Row<'_>| {
             Ok(ChatHit {
                 session_id: r.get(0)?,
                 seq: r.get(1)?,

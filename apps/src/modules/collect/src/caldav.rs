@@ -4,10 +4,10 @@
 use async_trait::async_trait;
 use chrono::{Duration, Utc};
 use serde_json::json;
-use tting_os_base::AppResult;
-use tting_os_calendar::dav::Dav;
-use tting_os_calendar::ics::{self, Event};
-use tting_os_store::items::{self, NewItem};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_calendar::dav::Dav;
+use tting_task_manager_calendar::ics::{self, Event};
+use tting_task_manager_store::items::{self, NewItem};
 
 use crate::Collector;
 use crate::common::{save, taken};
@@ -29,7 +29,7 @@ impl Collector for CalDav {
         let password = env.tokens.secret(&acc.name).await?;
         let (Some(user), Some(server)) = (acc.extra_str("username"), acc.extra_str("server"))
         else {
-            return Err(tting_os_accounts::client::not_connected(&acc.name));
+            return Err(tting_task_manager_accounts::client::not_connected(&acc.name));
         };
         let dav = Dav::new(env.http.as_ref(), &server, &user, password.expose())?;
         let now = Utc::now();

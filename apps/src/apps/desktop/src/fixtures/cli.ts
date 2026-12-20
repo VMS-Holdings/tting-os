@@ -1,9 +1,9 @@
-// 가짜 tting-os CLI (예시 자료 · E2E): 정해 둔 줄을 시간차로 흘린다
+// 가짜 tting-task-manager CLI (예시 자료 · E2E): 정해 둔 줄을 시간차로 흘린다
 import { CallError } from '../api'
 import { type CliEvent, type CliRun, isDangerous, parseCommand } from '../shell/cli'
 
 const FAKE: Record<string, string[]> = {
-  '--version': ['tting-os 0.1.0'],
+  '--version': ['tting-task-manager 0.1.0'],
   health: ['app: {"ok":true,"service":"app-server","version":"0.1.0"}'],
   paths: ['home      ~/.tting', 'config    ~/.tting/config.yml', 'workspace ~/.tting/workspaces'],
   doctor: ['{', '  "checks": [', '    { "name": "db", "ok": true },', '    { "name": "gh", "ok": false }', '  ]', '}'],
@@ -35,7 +35,7 @@ export function fakeRun(id: string, opts: { line: string; stdin?: string; confir
     timers.push(setTimeout(() => (Array.from({ length: long }, (_, i) => line('out', `line ${i + 1}`)), finish(0, false)), STEP_MS))
     return { id, cancel: () => finish(null, true) }
   }
-  const out = FAKE[key] ?? [`[fixture] tting-os ${key}`, 'ok']
+  const out = FAKE[key] ?? [`[fixture] tting-task-manager ${key}`, 'ok']
   if (opts.stdin) timers.push(setTimeout(() => line('err', `stdin received ${opts.stdin!.length} chars`), STEP_MS / 2))
   out.forEach((text, i) => timers.push(setTimeout(() => line('out', text), STEP_MS * (i + 1))))
   if (args[0] !== ENDLESS) timers.push(setTimeout(() => finish(args[0] === 'doctor' ? 1 : 0, false), STEP_MS * (out.length + 1)))

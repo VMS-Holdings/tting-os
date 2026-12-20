@@ -1,5 +1,5 @@
 // 프롬프트 · 스킬 하나의 테스트: 후보(줄) × 모델(칸)을 네 번씩 돌려 목표에 가장 가까운 것을 찾고, 그 글로 바꾼다.
-import { AlertDialog, Badge, Button, Dialog, DialogContent, EmptyState, ErrorLine, Field, IconButton, Input, ModelPicker, Progress, ScrollArea, Section, SkeletonList, Textarea, cn, toast } from '@tting-os/ui'
+import { AlertDialog, Badge, Button, Dialog, DialogContent, EmptyState, ErrorLine, Field, IconButton, Input, ModelPicker, Progress, ScrollArea, Section, SkeletonList, Textarea, cn, toast } from '@tting-task-manager/ui'
 import { ArrowLeft, Pencil, Play, Plus, Square, X } from 'lucide-react'
 import * as React from 'react'
 import type { LabBench, LabCandidate, LabCase, LabCell } from '../../api-types'

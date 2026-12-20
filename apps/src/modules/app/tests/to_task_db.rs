@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::Rpc;
+use tting_task_manager_testkit::TestCtx;
 
 const CONFIG: &str = "people:
   - {handle: alex, name: Alex, me: true}
@@ -19,14 +19,14 @@ async fn setup() -> (TestCtx, Arc<Ctx>) {
 }
 
 async fn app(c: &Arc<Ctx>, m: &str, a: Value) -> Value {
-    tting_os_app::rpc(c.clone())
+    tting_task_manager_app::rpc(c.clone())
         .call(m, a)
         .await
         .unwrap_or_else(|e| panic!("{m}: {e}"))
 }
 
 async fn note(c: &Arc<Ctx>, m: &str, a: Value) -> Value {
-    tting_os_note::rpc(c.clone())
+    tting_task_manager_note::rpc(c.clone())
         .call(m, a)
         .await
         .unwrap_or_else(|e| panic!("{m}: {e}"))
@@ -69,7 +69,7 @@ async fn memo_becomes_a_task_and_leaves_the_inbox() {
     assert_eq!(d["origin"]["kind"], "memo");
 
     // 할 일이나 할 일에 달린 메모는 받은 메모가 아니다
-    let rpc = tting_os_app::rpc(c.clone());
+    let rpc = tting_task_manager_app::rpc(c.clone());
     let e = rpc
         .call(
             "app.to_task",
@@ -158,7 +158,7 @@ async fn note_lines_become_tasks_and_the_page_keeps_them_through_a_move() {
 async fn nothing_is_made_when_one_draft_is_wrong() {
     let (_t, c) = setup().await;
     let page = note(&c, "note.create", json!({"title": "회의"})).await;
-    let rpc = tting_os_app::rpc(c.clone());
+    let rpc = tting_task_manager_app::rpc(c.clone());
     for bad in [
         json!([{"title": "하나"}, {"title": "  "}]),
         json!([{"title": "하나"}, {"title": "둘", "assignee": "nobody"}]),

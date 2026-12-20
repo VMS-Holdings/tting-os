@@ -7,10 +7,10 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::Session;
-use tting_os_store::items::NewItem;
-use tting_os_store::{items, ops};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::Session;
+use tting_task_manager_store::items::NewItem;
+use tting_task_manager_store::{items, ops};
 
 use crate::Collector;
 use crate::common::{parse_time, ptr_str, record_link_refs, save};

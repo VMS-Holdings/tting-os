@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{ToolOutput, ToolRegistry, arg, enumeration, req, require_str, str_arg, string};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::{ToolOutput, ToolRegistry, arg, enumeration, req, require_str, str_arg, string};
+use tting_task_manager_runtime::Ctx;
 
 use crate::service;
 

@@ -3,7 +3,7 @@ import * as React from 'react'
 import { setRequestWorkspace } from '../api'
 import type { Workspace } from '../api-types'
 
-const KEY = 'tting-os.workspace'
+const KEY = 'tting-task-manager.workspace'
 const stored = (): string | null => {
   try {
     return localStorage.getItem(KEY)

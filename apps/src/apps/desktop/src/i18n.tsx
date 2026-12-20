@@ -1,6 +1,6 @@
 // 화면 언어. 바꾸면 재시작 없이 모든 화면 · 트레이 · 요청 헤더가 따라간다.
 import * as React from 'react'
-import { fromFiles, LANGS, resolveLanguage, translate, type Lang, type Vars } from '@tting-os/i18n'
+import { fromFiles, LANGS, resolveLanguage, translate, type Lang, type Vars } from '@tting-task-manager/i18n'
 import { setErrorTranslator, setRequestLanguage, shell } from './api'
 import type en_assistant from '../../../../locales/en/assistant.json'
 import type en_batch from '../../../../locales/en/batch.json'

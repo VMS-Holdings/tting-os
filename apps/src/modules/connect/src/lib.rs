@@ -6,14 +6,14 @@ mod chat;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_mcp::{
+use tting_task_manager_base::AppResult;
+use tting_task_manager_mcp::{
     Arg, ToolOutput, ToolRegistry, arg, array_of, boolean, enumeration, integer, limit_arg,
     list_limit, req, require_str, str_arg, string,
 };
-use tting_os_model::catalog;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
+use tting_task_manager_model::catalog;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::Rpc;
 
 const PRIORITIES: [&str; 4] = ["P0", "P1", "P2", "P3"];
 /// 바깥에서 고를 수 있는 처리 결정 (끝내기는 `report_task(kind=done)`).
@@ -56,7 +56,7 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
     let task = || req("ref", string());
     let session = || req("session", string());
     let run = || req("run", string());
-    let statuses = || enumeration(&tting_os_app::tasks::STATUSES);
+    let statuses = || enumeration(&tting_task_manager_app::tasks::STATUSES);
     vec![
         (
             "list_tasks",
@@ -128,7 +128,7 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
             "app.report",
             vec![
                 task(),
-                req("kind", enumeration(&tting_os_app::finish::REPORT_KINDS)),
+                req("kind", enumeration(&tting_task_manager_app::finish::REPORT_KINDS)),
                 req("text", string()),
             ],
             |v| {

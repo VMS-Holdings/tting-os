@@ -7,10 +7,10 @@ use std::path::Path;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_base::hash::urn_id;
-use tting_os_base::text::clip;
-use tting_os_index::{Community, Edge, GraphView, Indexes};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::hash::urn_id;
+use tting_task_manager_base::text::clip;
+use tting_task_manager_index::{Community, Edge, GraphView, Indexes};
 
 use crate::memory::Judge;
 use crate::nodes::{self, KgNode};
@@ -38,8 +38,8 @@ pub struct CommunityReport {
 
 fn file_hash(path: &Path) -> Option<String> {
     let t = std::fs::read_to_string(path).ok()?;
-    let (f, _) = tting_os_vault::fm::split(&t);
-    tting_os_vault::fm::get_path_str(f.map()?, &["community", "hash"])
+    let (f, _) = tting_task_manager_vault::fm::split(&t);
+    tting_task_manager_vault::fm::get_path_str(f.map()?, &["community", "hash"])
 }
 
 /// 커뮤니티를 찾아 요약 파일을 쓴다 (바뀐 것만, 회차당 `max_summaries` 건).
@@ -123,7 +123,7 @@ pub async fn run(
         let out = match judge
             .judge(
                 system,
-                &tting_os_scrub::scrub(
+                &tting_task_manager_scrub::scrub(
                     &json!({"members": input, "size": members.len()}).to_string(),
                 ),
                 &crate::schema::COMMUNITY,
@@ -149,7 +149,7 @@ pub async fn run(
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
-        let now_iso = tting_os_vault::kst_iso(now);
+        let now_iso = tting_task_manager_vault::kst_iso(now);
         let paths: Vec<String> = members
             .iter()
             .filter_map(|m| m.path.clone())
@@ -164,7 +164,7 @@ pub async fn run(
             "status": "stable",
             "community": {"id": c.id, "size": members.len(), "hash": c.hash, "cluster": cluster, "members": paths},
             "time": {"result_at": now_iso},
-            "generated": {"by": tting_os_vault::generated_by(), "at": now_iso},
+            "generated": {"by": tting_task_manager_vault::generated_by(), "at": now_iso},
         });
         let mut body = format!(
             "# {label}\n\n{summary}\n\n## 구성 ({}개)\n\n",
@@ -177,11 +177,11 @@ pub async fn run(
                 m.typ.as_deref().unwrap_or("concept")
             ));
         }
-        tting_os_vault::write::upsert_doc(
+        tting_task_manager_vault::write::upsert_doc(
             vault_root,
             &vault,
             &rel,
-            &tting_os_vault::fm::from_json(&front),
+            &tting_task_manager_vault::fm::from_json(&front),
             &body,
         )?;
         vaults.insert(vault);

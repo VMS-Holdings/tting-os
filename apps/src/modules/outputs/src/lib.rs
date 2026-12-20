@@ -22,15 +22,15 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
-use tting_os_base::{AppError, AppResult, hash::sha256_hex, ids::new_id};
-use tting_os_db::rusqlite::{Connection, Row, Transaction, params};
-use tting_os_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
-use tting_os_mcp::{
+use tting_task_manager_base::{AppError, AppResult, hash::sha256_hex, ids::new_id};
+use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params};
+use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
+use tting_task_manager_mcp::{
     ToolOutput, ToolRegistry, arg, boolean, enumeration, limit_arg, list_limit, object, req,
     require_str, str_arg, string,
 };
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoticeLevel, Rpc, require_screen};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoticeLevel, Rpc, require_screen};
 
 use mail::ReleaseArgs;
 pub use mail::{WaitingMail, boot, waiting_mails};
@@ -106,7 +106,7 @@ pub struct OutputRow {
 }
 
 impl OutputRow {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             target: r.get("target")?,
@@ -332,7 +332,7 @@ impl Outbox {
                     notify_canceled(ctx, pool, &row, &why).await;
                 }
                 Err(e) => {
-                    let msg = tting_os_scrub::scrubbed_line(&e.to_string(), ERROR_CHARS);
+                    let msg = tting_task_manager_scrub::scrubbed_line(&e.to_string(), ERROR_CHARS);
                     let retry =
                         matches!(e, AppError::Unavailable(_)) && row.attempts + 1 < MAX_ATTEMPTS;
                     set_state(
@@ -391,7 +391,7 @@ async fn deliver(ctx: &Ctx, row: &OutputRow, dm_user: Option<&str>) -> AppResult
     };
     match row.kind.as_str() {
         "slack_dm" => {
-            let token = tting_os_accounts::source_token(ctx, "slack", acct)
+            let token = tting_task_manager_accounts::source_token(ctx, "slack", acct)
                 .await?
                 .ok_or_else(|| missing("slack"))?;
             let me =
@@ -401,7 +401,7 @@ async fn deliver(ctx: &Ctx, row: &OutputRow, dm_user: Option<&str>) -> AppResult
             ))
         }
         kind => {
-            let token = tting_os_accounts::source_token(ctx, "linear", acct)
+            let token = tting_task_manager_accounts::source_token(ctx, "linear", acct)
                 .await?
                 .ok_or_else(|| missing("linear"))?;
             if kind == "linear_create" {
@@ -569,7 +569,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 c.config().outputs.slack_dm_user.as_deref(),
             )?;
             let task_id = str_arg(&a, "task")
-                .map(tting_os_base::refs::parse_ref)
+                .map(tting_task_manager_base::refs::parse_ref)
                 .transpose()?;
             let key = format!(
                 "mcp:{}",
@@ -579,7 +579,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 target: target.into(),
                 kind,
                 task_id,
-                run_id: tc.headers.get("x-tting-os-run").cloned(),
+                run_id: tc.headers.get("x-tting-task-manager-run").cloned(),
                 account: None,
                 payload,
                 idempotency_key: key,
@@ -615,7 +615,7 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
 
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     let outbox = Arc::new(Outbox::new());
-    tting_os_runtime::every("outputs.outbox", TICK_EVERY, move || {
+    tting_task_manager_runtime::every("outputs.outbox", TICK_EVERY, move || {
         let ctx = ctx.clone();
         let ob = outbox.clone();
         async move {

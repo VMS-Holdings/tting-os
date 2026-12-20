@@ -1,11 +1,11 @@
 {
-  "name": "@tting-os/desktop",
+  "name": "@tting-task-manager/desktop",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5373 --strictPort",
-    "dev:fixture": "VITE_TTING_OS_FIXTURE=1 vite --host 127.0.0.1 --port 5373 --strictPort",
+    "dev:fixture": "VITE_TTING_TASK_MANAGER_FIXTURE=1 vite --host 127.0.0.1 --port 5373 --strictPort",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests && node ../../modules/ui/scripts/check-tokens.mjs src",
@@ -15,8 +15,8 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
-    "@tting-os/i18n": "workspace:*",
-    "@tting-os/ui": "workspace:*",
+    "@tting-task-manager/i18n": "workspace:*",
+    "@tting-task-manager/ui": "workspace:*",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "lucide-react": "^1.90.0",

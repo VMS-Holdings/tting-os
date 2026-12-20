@@ -6,9 +6,9 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use tting_os_accounts::client::Tokens;
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{Http, Session};
+use tting_task_manager_accounts::client::Tokens;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::{Http, Session};
 
 use crate::paths;
 use crate::port::{
@@ -73,7 +73,7 @@ fn query(q: &SearchQuery) -> Vec<(&'static str, String)> {
 /// 로그인하지 않았거나 다시 로그인해야 하면 [`signed_out`].
 pub(crate) fn account_error(e: AppError) -> AppError {
     match e.key() {
-        Some(k) if tting_os_accounts::client::is_account_key(k) => signed_out(),
+        Some(k) if tting_task_manager_accounts::client::is_account_key(k) => signed_out(),
         _ => e,
     }
 }

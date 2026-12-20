@@ -1,5 +1,5 @@
 //! 플러그인: 서명된 GitHub 레지스트리에서 설치 · 별도 프로세스 stdio JSON-RPC 로 실행 ·
-//! 페이지 서빙 · CLI 심(`tting-os plugin-mcp <id>`).
+//! 페이지 서빙 · CLI 심(`tting-task-manager plugin-mcp <id>`).
 
 pub mod access;
 mod bundle;
@@ -23,9 +23,9 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_runtime::Ctx;
-use tting_os_secrets::SecretString;
-use tting_os_server_kit::{NoArgs, Rpc};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_secrets::SecretString;
+use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 pub use service::PluginService;
 
@@ -76,7 +76,7 @@ pub fn display_name(ctx: &Ctx, id: &str) -> Option<String> {
 /// 내장 `window` 매니페스트. 버전은 앱 버전을 따른다.
 pub(crate) fn builtin_manifest() -> manifest::Manifest {
     let mut m = manifest::parse(BUILTIN_MANIFEST).expect("built-in window manifest");
-    m.version = tting_os_base::VERSION.to_string();
+    m.version = tting_task_manager_base::VERSION.to_string();
     m
 }
 
@@ -91,7 +91,7 @@ pub fn registry_problem() -> Option<String> {
 }
 
 /// 서버 종료 때 플러그인에 `dispose`.
-/// CLI 심(`tting-os plugin-mcp`)이 받아 가는 플러그인 비밀. 키 저장소는 앱 서버만 연다.
+/// CLI 심(`tting-task-manager plugin-mcp`)이 받아 가는 플러그인 비밀. 키 저장소는 앱 서버만 연다.
 pub fn internal_rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, SECRETS_METHOD, |c, a: IdArgs| async move {
@@ -295,7 +295,7 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
             }
         }
     });
-    tting_os_runtime::every("plugins.tick", TICK_EVERY, move || {
+    tting_task_manager_runtime::every("plugins.tick", TICK_EVERY, move || {
         let s = s.clone();
         async move {
             s.tick_all().await;

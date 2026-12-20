@@ -7,15 +7,15 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_app::tasks::{self, NewTask};
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult, refs::to_ref};
-use tting_os_db::rusqlite::Connection;
-use tting_os_db::{Store, exec, first, scalar};
-use tting_os_mcp::{ToolOutput, ToolRegistry, arg, boolean, req, string};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::NoticeLevel;
-use tting_os_skills::slots;
+use tting_task_manager_app::tasks::{self, NewTask};
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult, refs::to_ref};
+use tting_task_manager_db::rusqlite::Connection;
+use tting_task_manager_db::{Store, exec, first, scalar};
+use tting_task_manager_mcp::{ToolOutput, ToolRegistry, arg, boolean, req, string};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::NoticeLevel;
+use tting_task_manager_skills::slots;
 
 use crate::model::{self, NewRun};
 use crate::service::service;
@@ -195,7 +195,7 @@ async fn run_handoff(
             tasks::create(
                 pool,
                 NewTask {
-                    title: tting_os_scrub::scrub(&first),
+                    title: tting_task_manager_scrub::scrub(&first),
                     // 글은 Run 명세(note)로만 넘긴다 (설명·원문 칸에 두 번 넣지 않는다)
                     body: None,
                     source: Some("slack".into()),
@@ -234,7 +234,7 @@ fn note(ctx: &Ctx, a: &HandoffArgs) -> AppResult<String> {
         &slots! {
             "author" => a.author.clone(),
             "url" => a.url.clone(),
-            "text" => clip(&tting_os_scrub::scrub(&a.text), crate::rules::START_NOTE_CHARS),
+            "text" => clip(&tting_task_manager_scrub::scrub(&a.text), crate::rules::START_NOTE_CHARS),
         },
     )
 }

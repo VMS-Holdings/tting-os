@@ -1,22 +1,22 @@
 {
   "split": [
-    ["tting-os --version", ["--version"]],
+    ["tting-task-manager --version", ["--version"]],
     ["health", ["health"]],
-    ["tting-os call app.today '{\"a\": 1}'", ["call", "app.today", "{\"a\": 1}"]],
+    ["tting-task-manager call app.today '{\"a\": 1}'", ["call", "app.today", "{\"a\": 1}"]],
     ["a \"b c\" d\\ e ''", ["a", "b c", "d e", ""]],
     ["\"x\\\"y\"", ["x\"y"]],
     ["a; rm -rf | b", ["a;", "rm", "-rf", "|", "b"]],
     ["a 'b", null],
     ["a \\", null],
-    ["tting-os", null],
+    ["tting-task-manager", null],
     ["  ", null]
   ],
   "danger": [
     "kg rebuild",
-    "tting-os kg rebuild",
-    "tting-os --lang ko kg rebuild",
-    "tting-os kg --lang=ko rebuild",
-    "tting-os kg --lang ko rebuild",
+    "tting-task-manager kg rebuild",
+    "tting-task-manager --lang ko kg rebuild",
+    "tting-task-manager kg --lang=ko rebuild",
+    "tting-task-manager kg --lang ko rebuild",
     "eval baseline",
     "work run-control '{\"run\":\"R1\",\"action\":\"discard\"}'",
     "work run_control '{\"action\":\"accept\",\"run\":\"R1\"}'",
@@ -46,6 +46,6 @@
     "call runs.restart '{}'",
     "account-token delete",
     "--version",
-    "tting-os"
+    "tting-task-manager"
   ]
 }

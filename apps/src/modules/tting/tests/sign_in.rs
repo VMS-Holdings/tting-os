@@ -1,8 +1,8 @@
 //! 브라우저에서 마치기를 기다리는 tting 로그인이 `tting.status` 에 보이고, 취소하거나 마치면 사라진다.
 
 use serde_json::{Value, json};
-use tting_os_testkit::oauth::{Shape, start};
-use tting_os_testkit::{TestCtx, serve};
+use tting_task_manager_testkit::oauth::{Shape, start};
+use tting_task_manager_testkit::{TestCtx, serve};
 
 #[tokio::test]
 async fn status_shows_the_sign_in_waiting_in_the_browser_until_it_ends() {
@@ -12,9 +12,9 @@ async fn status_shows_the_sign_in_waiting_in_the_browser_until_it_ends() {
     let t = TestCtx::new(&config);
     std::fs::create_dir_all(t.paths().config_file().parent().unwrap()).unwrap();
     std::fs::write(t.paths().config_file(), &config).unwrap();
-    let app = serve(tting_os_accounts::router(t.ctx.clone())).await;
-    let tting = tting_os_tting::rpc(t.ctx.clone());
-    let accounts = tting_os_accounts::rpc(t.ctx.clone());
+    let app = serve(tting_task_manager_accounts::router(t.ctx.clone())).await;
+    let tting = tting_task_manager_tting::rpc(t.ctx.clone());
+    let accounts = tting_task_manager_accounts::rpc(t.ctx.clone());
     let status = async || tting.call("tting.status", json!({})).await.unwrap();
     let sign_in = async || {
         let o = tting.call("tting.sign_in", json!({})).await.unwrap();
@@ -53,7 +53,7 @@ async fn status_shows_the_sign_in_waiting_in_the_browser_until_it_ends() {
         .map(|(_, v)| v.to_string())
         .unwrap();
     let callback = format!("{app}/oauth/callback?state={state}&code=c");
-    let page = tting_os_accounts::http()
+    let page = tting_task_manager_accounts::http()
         .exchange("GET", &callback, &[], None)
         .await
         .unwrap();

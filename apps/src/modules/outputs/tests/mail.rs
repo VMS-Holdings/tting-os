@@ -5,16 +5,16 @@ use std::time::Duration;
 
 use chrono::Utc;
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_mail::compose::{Attachment, Outgoing, address};
-use tting_os_mail::fake::{FakeSmtp, SmtpMode};
-use tting_os_mail::smtp::{LiveSmtp, SendError};
-use tting_os_mcp::fake::FakeHttp;
-use tting_os_outputs::testing::{Job, Route, deliver};
-use tting_os_runtime::Ctx;
-use tting_os_secrets::{SecretKey, SecretString};
-use tting_os_server_kit::{Rpc, as_screen};
-use tting_os_testkit::TestCtx;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_mail::compose::{Attachment, Outgoing, address};
+use tting_task_manager_mail::fake::{FakeSmtp, SmtpMode};
+use tting_task_manager_mail::smtp::{LiveSmtp, SendError};
+use tting_task_manager_mcp::fake::FakeHttp;
+use tting_task_manager_outputs::testing::{Job, Route, deliver};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_secrets::{SecretKey, SecretString};
+use tting_task_manager_server_kit::{Rpc, as_screen};
+use tting_task_manager_testkit::TestCtx;
 
 fn config(smtp: &str) -> String {
     format!(
@@ -72,7 +72,7 @@ impl Rig {
             .set(&key, SecretString::new("pw"))
             .await
             .unwrap();
-        let rpc = tting_os_outputs::rpc(t.ctx.clone());
+        let rpc = tting_task_manager_outputs::rpc(t.ctx.clone());
         Self {
             t,
             rpc,
@@ -148,7 +148,7 @@ async fn only_a_person_on_screen_sends() {
         .await
         .unwrap_err();
     assert_eq!(e.key(), Some("server.error.screen_only"), "플러그인 화면");
-    tting_os_outputs::Outbox::new()
+    tting_task_manager_outputs::Outbox::new()
         .tick(rig.ctx())
         .await
         .unwrap();
@@ -280,11 +280,11 @@ async fn interrupted_send_is_uncertain_after_restart() {
     let id = row["id"].as_str().unwrap().to_string();
     let db = rig.ctx().app_sqlite().unwrap();
     db.write(move |tx| {
-        tting_os_db::exec(tx, "UPDATE outputs SET state='sending' WHERE id=?1", [id])
+        tting_task_manager_db::exec(tx, "UPDATE outputs SET state='sending' WHERE id=?1", [id])
     })
     .await
     .unwrap();
-    tting_os_outputs::boot(rig.ctx()).await;
+    tting_task_manager_outputs::boot(rig.ctx()).await;
     let lost = rig.settled(&row["id"]).await;
     assert_eq!(
         (&lost["state"], &lost["uncertain"]),
@@ -382,7 +382,7 @@ fn outgoing() -> Outgoing {
         bcc: vec![address("boss@acme.com").unwrap()],
         subject: "자료".into(),
         text: "본문".into(),
-        message_id: "d1.tting-os@acme.com".into(),
+        message_id: "d1.tting-task-manager@acme.com".into(),
         in_reply_to: None,
         references: vec![],
         date: Utc::now(),
@@ -397,7 +397,7 @@ fn outgoing() -> Outgoing {
 async fn run(http: &FakeHttp, route: Route, prior: Value) -> (Result<Value, SendError>, Value) {
     let t = TestCtx::sqlite("").await;
     let db = t.ctx.app_sqlite().unwrap();
-    let o = tting_os_outputs::NewOutput {
+    let o = tting_task_manager_outputs::NewOutput {
         target: "mail".into(),
         kind: "mail_send".into(),
         task_id: None,
@@ -407,7 +407,7 @@ async fn run(http: &FakeHttp, route: Route, prior: Value) -> (Result<Value, Send
         idempotency_key: "k".into(),
         held: true,
     };
-    let id = tting_os_outputs::enqueue(db, &o).await.unwrap();
+    let id = tting_task_manager_outputs::enqueue(db, &o).await.unwrap();
     let mail = outgoing();
     let job = Job {
         db,
@@ -417,7 +417,7 @@ async fn run(http: &FakeHttp, route: Route, prior: Value) -> (Result<Value, Send
         prior,
     };
     let out = deliver(http, &LiveSmtp, &route, &job).await;
-    let kept = tting_os_outputs::get(db, &id).await.unwrap().result;
+    let kept = tting_task_manager_outputs::get(db, &id).await.unwrap().result;
     (out, kept.unwrap_or(Value::Null))
 }
 
@@ -511,7 +511,7 @@ async fn graph_checks_sent_items() {
     let raw = String::from_utf8(raw).unwrap();
     assert!(
         raw.starts_with("Bcc: boss@acme.com\r\n")
-            && raw.contains("Message-ID: <d1.tting-os@acme.com>")
+            && raw.contains("Message-ID: <d1.tting-task-manager@acme.com>")
     );
 
     let http = FakeHttp::default().route("GET", "sentitems", json!({"value": [{"id": "AAM"}]}));

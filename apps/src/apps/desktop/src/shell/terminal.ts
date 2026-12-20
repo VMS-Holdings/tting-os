@@ -1,5 +1,5 @@
 // 명령줄 화면의 터미널. xterm 과 셸은 하나뿐이고, 화면을 떠나도 뗐다 붙일 뿐 그대로 산다.
-import { ANSI_TOKENS, readTokenColors, toast } from '@tting-os/ui'
+import { ANSI_TOKENS, readTokenColors, toast } from '@tting-task-manager/ui'
 import type { FitAddon } from '@xterm/addon-fit'
 import type { ITheme, Terminal } from '@xterm/xterm'
 import * as React from 'react'

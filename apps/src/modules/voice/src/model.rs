@@ -10,7 +10,7 @@ use reqwest::header::RANGE;
 use serde_json::Map;
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 pub(crate) struct ModelFile {
     pub(crate) file: &'static str,
@@ -262,7 +262,7 @@ mod tests {
                 }
             }),
         );
-        format!("{}/ggml-test.bin", tting_os_testkit::serve(app).await)
+        format!("{}/ggml-test.bin", tting_task_manager_testkit::serve(app).await)
     }
 
     #[tokio::test]
@@ -336,7 +336,7 @@ mod tests {
     #[tokio::test]
     async fn a_server_that_cannot_be_reached_is_a_download_error() {
         let dir = tempfile::tempdir().unwrap();
-        let url = format!("{}/missing", tting_os_testkit::serve(Router::new()).await);
+        let url = format!("{}/missing", tting_task_manager_testkit::serve(Router::new()).await);
         let e = fetch(&url, &file(body_sha()), dir.path(), &|_| {})
             .await
             .unwrap_err();

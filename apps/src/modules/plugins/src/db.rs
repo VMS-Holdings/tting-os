@@ -1,7 +1,7 @@
 //! `plugin_registry_cache` 표: 마지막으로 검증한 레지스트리 원문 · 서명.
 
-use tting_os_base::AppResult;
-use tting_os_db::{Ms, Store, exec, first};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_db::{Ms, Store, exec, first};
 
 use crate::registry::Signed;
 

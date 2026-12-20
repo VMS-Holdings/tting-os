@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use tting_os_base::hash::sha256_hex;
+use tting_task_manager_base::hash::sha256_hex;
 
 const HASHES: &str = ".tting-hashes";
 

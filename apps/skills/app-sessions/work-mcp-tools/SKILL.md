@@ -1,10 +1,10 @@
 ---
 name: work-mcp-tools
-description: Descriptions of the 9 Work Delegation MCP tools (`/mcp/work`, also exposed on `/mcp`). External agents view and drive tting-os Runs·Chats·Tasks and carry Claude sessions over to Antigravity.
+description: Descriptions of the 9 Work Delegation MCP tools (`/mcp/work`, also exposed on `/mcp`). External agents view and drive tting-task-manager Runs·Chats·Tasks and carry Claude sessions over to Antigravity.
 ---
 # Work Delegation tools
 
-Tools other than `work_call` also exist as RPC `work.<name>` · CLI `tting-os work ...`.
+Tools other than `work_call` also exist as RPC `work.<name>` · CLI `tting-task-manager work ...`.
 
 ## work_overview
 One-shot snapshot: system models · running engine processes · live Runs · recent chat rooms · open tasks.

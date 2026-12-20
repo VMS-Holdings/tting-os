@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-const USER_AGENT: &str = concat!("tting-os/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("tting-task-manager/", env!("CARGO_PKG_VERSION"));
 
 pub fn http_client(timeout: Duration) -> reqwest::Client {
     reqwest::Client::builder()
@@ -12,7 +12,7 @@ pub fn http_client(timeout: Duration) -> reqwest::Client {
         .expect("http client")
 }
 
-/// 이 컴퓨터의 다른 tting-os 서버용. 프록시를 거치지 않는다. `None` 이면 전체 시간 제한 없음(오래 기다리는 응답).
+/// 이 컴퓨터의 다른 tting-task-manager 서버용. 프록시를 거치지 않는다. `None` 이면 전체 시간 제한 없음(오래 기다리는 응답).
 pub fn loopback_client(timeout: Option<Duration>) -> reqwest::Client {
     let b = reqwest::Client::builder().no_proxy();
     match timeout {

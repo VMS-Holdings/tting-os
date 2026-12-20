@@ -1,12 +1,12 @@
 // 바탕화면의 AI 비서 창(#/desk): 투명한 창 오른쪽 아래에 캐릭터가 서 있고, 다른 앱을 쓰는 중에 ⌘ · Ctrl 을 두 번 누르면(데스크톱이 누름을 알림)
-// 바로 floating form 이 열린다. 캐릭터를 누르면 floating form, 오른쪽 단추는 메뉴. 「바탕화면에 두기」를 끄면 부를 때만 나온다. tting-os 창이 앞이면 숨는다.
+// 바로 floating form 이 열린다. 캐릭터를 누르면 floating form, 오른쪽 단추는 메뉴. 「바탕화면에 두기」를 끄면 부를 때만 나온다. tting-task-manager 창이 앞이면 숨는다.
 import { expect, test, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 const character = (page: Page) => page.getByTestId('desk-character')
 const assistant = (page: Page) => page.getByTestId('assistant')
 /** 브라우저에는 데스크톱이 없어 데스크톱이 보낼 것을 넣어 준다 */
-const desk = (page: Page, detail: Record<string, unknown>) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('tting-os-desk', { detail: d })), detail)
+const desk = (page: Page, detail: Record<string, unknown>) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('tting-task-manager-desk', { detail: d })), detail)
 /** 데스크톱은 누름 · 뗌(누른 시간) · 끊김을 보낸다 */
 const press = (page: Page) => desk(page, { kind: 'hold', on: 'down', ms: 0 })
 const letGo = (page: Page, ms: number) => desk(page, { kind: 'hold', on: 'up', ms })
@@ -88,7 +88,7 @@ test('clicking the character opens the form and a right click opens its menu', a
 
   await character(page).click({ button: 'right' })
   const menu = page.getByRole('menu')
-  await expect(menu.getByRole('menuitem')).toHaveText(['Open tting-os', 'AI assistant settings', 'Hide from desktop'])
+  await expect(menu.getByRole('menuitem')).toHaveText(['Open tting-task-manager', 'AI assistant settings', 'Hide from desktop'])
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   await expect(assistant(page)).toHaveCount(0)
@@ -104,7 +104,7 @@ test('clicking the character opens the form and a right click opens its menu', a
   await expect(assistant(page)).toHaveAttribute('data-mode', 'form')
 })
 
-test('the widget hides while the tting-os window is in front', async ({ page }) => {
+test('the widget hides while the tting-task-manager window is in front', async ({ page }) => {
   await character(page).click()
   await expect(assistant(page)).toHaveAttribute('data-mode', 'form')
   await desk(page, { kind: 'shown', shown: false })

@@ -1,5 +1,5 @@
 // 시스템 주기 작업: 수집 · 정리 · 지식 · 지켜보기가 도는 간격과 켜기 · 끄기.
-import { Button, ErrorLine, Input, SkeletonList, Switch, toast } from '@tting-os/ui'
+import { Button, ErrorLine, Input, SkeletonList, Switch, toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { LoopSetting } from '../../api-types'
 import { useT } from '../../i18n'

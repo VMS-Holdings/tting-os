@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# 가장 새 릴리스를 받아 /Applications/ttingOS.app 에 설치하고, 옛 이름(tting-os.app)의 앱과 로그인 항목을 지운다.
+# 가장 새 릴리스를 받아 /Applications/tting-task-manager.app 에 설치하고, 옛 이름(tting-task-manager.app)의 앱과 로그인 항목을 지운다.
 #   make tting   (레포 루트)
 # 데이터(~/.tting)는 건드리지 않는다. 돌고 있는 앱은 끄고 설치한 뒤 다시 연다.
 set -euo pipefail
 
-repo="VMS-Holdings/tting-os"
-dest="/Applications/ttingOS.app"
-stage="/Applications/.ttingOS.app.new"
-lock="/Applications/.ttingOS.install.lock"
-old_apps=("/Applications/tting-os.app" "$HOME/Applications/tting-os.app" "$HOME/Applications/ttingOS.app")
-old_login="$HOME/Library/LaunchAgents/tting-os.plist"
+repo="VMS-Holdings/tting-task-manager"
+dest="/Applications/tting-task-manager.app"
+stage="/Applications/.tting-task-manager.app.new"
+lock="/Applications/.tting-task-manager.install.lock"
+old_apps=("/Applications/tting-task-manager.app" "$HOME/Applications/tting-task-manager.app" "$HOME/Applications/tting-task-manager.app")
+old_login="$HOME/Library/LaunchAgents/tting-task-manager.plist"
 
 [ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || { echo "macOS (Apple Silicon) only" >&2; exit 1; }
 
@@ -29,7 +29,7 @@ latest="https://github.com/$repo/releases/latest/download/latest.json"
 curl -fsSL "$latest" -o "$tmp/latest.json"
 ver="$(plutil -extract version raw -o - "$tmp/latest.json")"
 url="$(plutil -extract platforms.darwin-aarch64.url raw -o - "$tmp/latest.json")"
-echo "== ttingOS $ver"
+echo "== tting-task-manager $ver"
 
 curl -fL --progress-bar "$url" -o "$tmp/app.tar.gz"
 want="$(curl -fsSL "$url.sha256" | awk '{print $1}')"
@@ -48,13 +48,13 @@ mv "$new" "$stage"
 
 # 돌고 있으면 끈다 (창을 닫아도 트레이에 남아 있다)
 # 경로로 시작하는 것만 본다: 명령줄에 이 경로 글자가 들어 있을 뿐인 셸까지 앱으로 보지 않게
-running() { pgrep -f "^(/Applications|$HOME/Applications)/(ttingOS|tting-os)\.app/Contents/MacOS/tting-os-desktop" >/dev/null; }
+running() { pgrep -f "^(/Applications|$HOME/Applications)/(tting-task-manager|tting-task-manager)\.app/Contents/MacOS/tting-task-manager-desktop" >/dev/null; }
 was_running=0
 if running; then
   was_running=1
-  osascript -e 'tell application id "ai.tting.os" to quit' >/dev/null 2>&1 || true
+  osascript -e 'tell application id "ai.tting.task-manager" to quit' >/dev/null 2>&1 || true
   for _ in $(seq 1 60); do running || break; sleep 1; done
-  running && { echo "ttingOS is still running; quit it and run again" >&2; exit 1; }
+  running && { echo "tting-task-manager is still running; quit it and run again" >&2; exit 1; }
 fi
 
 for a in "${old_apps[@]}" "$dest"; do
@@ -68,7 +68,7 @@ if [ -f "$old_login" ]; then
   rm -f "$old_login" && echo "removed $old_login"
 fi
 
-installed="$("$dest/Contents/MacOS/tting-os" --version | awk '{print $2}')"
+installed="$("$dest/Contents/MacOS/tting-task-manager" --version | awk '{print $2}')"
 [ "$installed" = "$ver" ] || { echo "installed $installed, expected $ver" >&2; exit 1; }
 echo "installed $dest ($installed)"
 if [ "$was_running" = 1 ]; then

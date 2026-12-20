@@ -4,10 +4,10 @@
 
 use std::sync::Arc;
 
-use tting_os_index::{IndexJob, Indexes, index_set};
-use tting_os_knowledge::embed::{Embedder, HashEmbedder};
-use tting_os_runtime::Ctx;
-use tting_os_testkit::{TestCtx, copy_dir, repo_root};
+use tting_task_manager_index::{IndexJob, Indexes, index_set};
+use tting_task_manager_knowledge::embed::{Embedder, HashEmbedder};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_testkit::{TestCtx, copy_dir, repo_root};
 
 pub fn model() -> String {
     HashEmbedder::default().model_key()
@@ -21,7 +21,7 @@ pub async fn fixture(config: &str) -> (TestCtx, Arc<IndexJob>) {
 /// `embed` 는 색인의 (모델 키, 임베더). 실시간 질의 임베딩은 설정의 라우터를 따른다.
 pub async fn fixture_with(
     config: &str,
-    embed: Option<(String, Arc<dyn tting_os_index::Embed>)>,
+    embed: Option<(String, Arc<dyn tting_task_manager_index::Embed>)>,
 ) -> (TestCtx, Arc<IndexJob>) {
     let t = TestCtx::sqlite(config).await;
     copy_dir(
@@ -29,7 +29,7 @@ pub async fn fixture_with(
         &t.paths().vault_root(),
     );
     t.paths().ensure().unwrap();
-    let job = tting_os_index::open(&t.ctx, embed).await.unwrap();
+    let job = tting_task_manager_index::open(&t.ctx, embed).await.unwrap();
     job.rebuild().await.unwrap();
     (t, job)
 }

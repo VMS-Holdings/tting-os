@@ -1,5 +1,5 @@
 // 보관함 · 내 디렉토리 동작: 저장 · 넣기 · 빼기 · 지우기와 그 확인 창, 그리고 모델 평가의 진행 상태.
-import { AlertDialog, toast } from '@tting-os/ui'
+import { AlertDialog, toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { call, CallError, errorText } from '../../api'
 import type { AgentProvider, HubReview } from '../../api-types'

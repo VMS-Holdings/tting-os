@@ -4,10 +4,10 @@
 use async_trait::async_trait;
 use chrono::Duration;
 use serde_json::json;
-use tting_os_base::AppResult;
-use tting_os_mail::Mail;
-use tting_os_store::items::{self, NewItem};
-use tting_os_store::ops;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_mail::Mail;
+use tting_task_manager_store::items::{self, NewItem};
+use tting_task_manager_store::ops;
 
 use crate::Collector;
 use crate::common::{save, taken};
@@ -36,14 +36,14 @@ impl Collector for Imap {
         let password = env.tokens.secret(&acc.name).await?;
         let (Some(user), Some(server)) = (acc.extra_str("username"), acc.extra_str("server"))
         else {
-            return Err(tting_os_accounts::client::not_connected(&acc.name));
+            return Err(tting_task_manager_accounts::client::not_connected(&acc.name));
         };
-        let srv = tting_os_mail::server(&server)?;
+        let srv = tting_task_manager_mail::server(&server)?;
         let sub =
             ops::ensure_subscription(&env.store, &acc.name, SOURCE, "account", &acc.name, None)
                 .await?;
         let after = cursor(ops::get_cursor(&env.store, &sub.id).await?.as_deref());
-        let since = tting_os_base::time::today_kst() - Duration::days(FIRST_DAYS);
+        let since = tting_task_manager_base::time::today_kst() - Duration::days(FIRST_DAYS);
         let batch = env
             .mailbox
             .inbox(&srv, &user, password.expose(), after, since, PER_RUN)
@@ -75,7 +75,7 @@ pub(crate) async fn save_mail(
         None => None,
     };
     let at = m.date.unwrap_or_else(chrono::Utc::now);
-    let body = m.text.as_deref().map(tting_os_scrub::scrub);
+    let body = m.text.as_deref().map(tting_task_manager_scrub::scrub);
     let mut meta = json!({
         "from": m.from,
         "to": m.to,

@@ -1,4 +1,4 @@
-// @tting-os/i18n — 화면 문구. Rust `tting-os-i18n` 과 같은 `apps/locales/<lang>/<ns>.json` 을 읽는다.
+// @tting-task-manager/i18n — 화면 문구. Rust `tting-task-manager-i18n` 과 같은 `apps/locales/<lang>/<ns>.json` 을 읽는다.
 import { IntlMessageFormat } from 'intl-messageformat'
 
 export type Lang = 'en' | 'ja' | 'zh-Hans' | 'ko' | 'es' | 'fr' | 'pt-BR'

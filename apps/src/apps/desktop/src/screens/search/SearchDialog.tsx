@@ -1,5 +1,5 @@
 // ⌘K 검색 창: app.search(글) · app.find(이름) · knowledge.search 를 함께 불러 섹션별로 보여 준다. 플러그인은 화면과 같은 목록에서 찾는다
-import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, ErrorLine, KindDot, Kbd, Spinner } from '@tting-os/ui'
+import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, ErrorLine, KindDot, Kbd, Spinner } from '@tting-task-manager/ui'
 import {
   BookOpen,
   CalendarCheck,

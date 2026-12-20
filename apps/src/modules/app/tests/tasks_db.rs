@@ -1,10 +1,10 @@
 use serde_json::json;
-use tting_os_app::tasks::{self, NewTask};
-use tting_os_db::{DbFile, Op};
+use tting_task_manager_app::tasks::{self, NewTask};
+use tting_task_manager_db::{DbFile, Op};
 
 #[tokio::test]
 async fn create_status_meta_roundtrip() {
-    let pool = tting_os_testkit::sqlite(DbFile::App).await;
+    let pool = tting_task_manager_testkit::sqlite(DbFile::App).await;
     let t = tasks::create(
         &pool,
         NewTask {
@@ -46,7 +46,7 @@ async fn create_status_meta_roundtrip() {
 
 #[tokio::test]
 async fn item_writes_leave_outbox_rows() {
-    let pool = tting_os_testkit::sqlite(DbFile::App).await;
+    let pool = tting_task_manager_testkit::sqlite(DbFile::App).await;
     let t = tasks::create(
         &pool,
         NewTask {
@@ -75,7 +75,7 @@ async fn item_writes_leave_outbox_rows() {
 
 #[tokio::test]
 async fn a_task_goes_into_a_workspace_named_with_hangul_and_a_space() {
-    let pool = tting_os_testkit::sqlite(DbFile::App).await;
+    let pool = tting_task_manager_testkit::sqlite(DbFile::App).await;
     let t = tasks::create(
         &pool,
         NewTask {

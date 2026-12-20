@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use flate2::read::GzDecoder;
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
-use tting_os_transfer::dated::{Folder, MANIFEST_FILE};
-use tting_os_transfer::{Batch, FORMAT, Tally, VERSION};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_transfer::dated::{Folder, MANIFEST_FILE};
+use tting_task_manager_transfer::{Batch, FORMAT, Tally, VERSION};
 
 const MANIFEST: &str = MANIFEST_FILE;
 const RECORDS: &str = "records";
@@ -28,7 +28,7 @@ impl Scratch {
                 drop(Self(e.path()));
             }
         }
-        let dir = root.join(tting_os_base::ids::new_id());
+        let dir = root.join(tting_task_manager_base::ids::new_id());
         std::fs::create_dir_all(&dir).map_err(AppError::internal)?;
         Ok(Self(dir))
     }
@@ -105,7 +105,7 @@ fn read_dir(dir: &Path, out: &mut Batch, tally: &mut Tally) -> AppResult<()> {
     let version = m["version"].as_u64().unwrap_or_default();
     if version == 0 || version > VERSION {
         return Err(AppError::invalid(format!(
-            "bundle version {version} is not supported; this tting-os reads up to {VERSION}. Update the app."
+            "bundle version {version} is not supported; this tting-task-manager reads up to {VERSION}. Update the app."
         )));
     }
     let records = dir.join(RECORDS);

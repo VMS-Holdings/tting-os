@@ -67,7 +67,7 @@
   "source_folder": "이 컴퓨터의 폴더",
   "source_empty": "빈 프로젝트",
   "project_url": "git 주소",
-  "project_url_hint": "이 컴퓨터의 git 로그인으로 받아요. tting-os 는 git 비밀번호를 따로 두지 않아요.",
+  "project_url_hint": "이 컴퓨터의 git 로그인으로 받아요. tting-task-manager 는 git 비밀번호를 따로 두지 않아요.",
   "project_branch": "브랜치 (선택)",
   "project_path": "폴더",
   "project_pick": "폴더 고르기",

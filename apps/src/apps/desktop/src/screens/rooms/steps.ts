@@ -14,7 +14,7 @@ export interface Step {
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : null)
 
-/** `mcp__tting-os__run_plan` → `run_plan` */
+/** `mcp__tting-task-manager__run_plan` → `run_plan` */
 const shortName = (n: string) => /^mcp__.+?__(.+)$/.exec(n)?.[1] ?? n
 
 export function stepOf(m: Message): Step {

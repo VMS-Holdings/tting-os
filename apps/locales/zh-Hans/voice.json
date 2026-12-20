@@ -1,5 +1,5 @@
 {
-  "mic_usage": "ttingOS 只在语音模式开启时听取麦克风，并在这台电脑上把听到的话转成文字。",
+  "mic_usage": "tting-task-manager 只在语音模式开启时听取麦克风，并在这台电脑上把听到的话转成文字。",
   "model_needed": "语音模式需要语音识别模型（{size}）。只需下载一次，并保存在这台电脑上。",
   "model_download": "下载语音识别模型",
   "model_downloading": "正在下载语音识别模型… {percent}%",

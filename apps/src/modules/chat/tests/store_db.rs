@@ -1,15 +1,15 @@
 //! 대화 저장 (`app.sqlite`).
 
-use tting_os_testkit::TestCtx;
+use tting_task_manager_testkit::TestCtx;
 
 /// 같은 방에 동시에 써도 순번이 겹치거나 빠지지 않고, 색인 변경 기록이 메시지마다 남는다.
 #[tokio::test(flavor = "multi_thread")]
 async fn concurrent_messages_get_distinct_seq() {
     let t = TestCtx::sqlite("{}").await;
     let db = t.ctx.app_sqlite().unwrap().clone();
-    let s = tting_os_chat::store::create(
+    let s = tting_task_manager_chat::store::create(
         &db,
-        tting_os_chat::NewSession {
+        tting_task_manager_chat::NewSession {
             kind: "app".into(),
             ..Default::default()
         },
@@ -20,7 +20,7 @@ async fn concurrent_messages_get_distinct_seq() {
     for i in 0..20 {
         let (db, id) = (db.clone(), s.id.clone());
         jobs.push(tokio::spawn(async move {
-            tting_os_chat::store::add_message(
+            tting_task_manager_chat::store::add_message(
                 &db,
                 &id,
                 "user",
@@ -52,11 +52,11 @@ async fn concurrent_messages_get_distinct_seq() {
 /// 방 목록은 workspace 를 따른다: 할 일 방은 할 일의 workspace, 자유 대화는 자기 workspace(없으면 기본).
 #[tokio::test]
 async fn rooms_follow_the_workspace() {
-    use tting_os_chat::store::{RoomFilter, create, list};
+    use tting_task_manager_chat::store::{RoomFilter, create, list};
     let t = TestCtx::sqlite("{}").await;
     let db = t.ctx.app_sqlite().unwrap().clone();
     db.write(|tx| {
-        tting_os_db::exec(
+        tting_task_manager_db::exec(
             tx,
             "INSERT INTO items (id, kind, title, source, source_id, workspace) VALUES ('T1', 'task', 't', 'manual', 'T1', 'side')",
             [],
@@ -70,7 +70,7 @@ async fn rooms_follow_the_workspace() {
         ("side task", None, Some("T1")),
     ];
     for (title, workspace, task) in rooms {
-        let s = tting_os_chat::NewSession {
+        let s = tting_task_manager_chat::NewSession {
             kind: "app".into(),
             title: Some(title.into()),
             workspace: workspace.map(String::from),
@@ -104,11 +104,11 @@ async fn rooms_follow_the_workspace() {
 /// 종류로 거른다: 할 일 방(`task`)과 할 일 없는 대화 · 터미널 세션(`free`). 거르기를 더해도 있던 대화는 그대로 있다.
 #[tokio::test]
 async fn rooms_split_into_task_rooms_and_free_chats() {
-    use tting_os_chat::store::{RoomFilter, create, list};
+    use tting_task_manager_chat::store::{RoomFilter, create, list};
     let t = TestCtx::sqlite("{}").await;
     let db = t.ctx.app_sqlite().unwrap().clone();
     db.write(|tx| {
-        tting_os_db::exec(
+        tting_task_manager_db::exec(
             tx,
             "INSERT INTO items (id, kind, title, source, source_id, workspace) VALUES ('T1', 'task', 't', 'manual', 'T1', 'main')",
             [],
@@ -123,7 +123,7 @@ async fn rooms_split_into_task_rooms_and_free_chats() {
         ("run", "run", Some("T1")),
     ];
     for (title, kind, task) in rooms {
-        let s = tting_os_chat::NewSession {
+        let s = tting_task_manager_chat::NewSession {
             kind: kind.into(),
             title: Some(title.into()),
             task_id: task.map(String::from),
@@ -156,8 +156,8 @@ async fn rooms_split_into_task_rooms_and_free_chats() {
         ..Default::default()
     };
     for s in list(&db, &free).await.unwrap() {
-        let area = tting_os_config::WorkArea::of_session(&s.kind, s.task_id.is_some());
-        assert_eq!(area, tting_os_config::WorkArea::Chat, "{:?}", s.title);
+        let area = tting_task_manager_config::WorkArea::of_session(&s.kind, s.task_id.is_some());
+        assert_eq!(area, tting_task_manager_config::WorkArea::Chat, "{:?}", s.title);
     }
     assert_eq!(titles(None).await, ["free chat", "task room"]);
     assert_eq!(titles(Some("all")).await.len(), 4);
@@ -178,19 +178,19 @@ async fn rooms_split_into_task_rooms_and_free_chats() {
 /// 할 일 방은 그 할 일의 제목 · 상태를 따르고(고치면 바로), 자유 대화는 처음 보낸 글 그대로다.
 #[tokio::test]
 async fn task_rooms_take_the_title_and_status_of_the_task() {
-    use tting_os_chat::store::{RoomFilter, create, get, link_task, list, set_title_if_empty};
+    use tting_task_manager_chat::store::{RoomFilter, create, get, link_task, list, set_title_if_empty};
     let t = TestCtx::sqlite("{}").await;
     let db = t.ctx.app_sqlite().unwrap().clone();
     let task = |sql: &'static str| {
         let db = db.clone();
         async move {
-            db.write(move |tx| tting_os_db::exec(tx, sql, []))
+            db.write(move |tx| tting_task_manager_db::exec(tx, sql, []))
                 .await
                 .unwrap()
         }
     };
     task("INSERT INTO items (id, kind, title, status, source, source_id, workspace) VALUES ('T1', 'task', '정산 자동화', 'todo', 'manual', 'T1', 'main')").await;
-    let new = |task: Option<&str>| tting_os_chat::NewSession {
+    let new = |task: Option<&str>| tting_task_manager_chat::NewSession {
         kind: "app".into(),
         task_id: task.map(String::from),
         ..Default::default()
@@ -245,13 +245,13 @@ async fn task_rooms_take_the_title_and_status_of_the_task() {
 /// 안 읽은 답: 답이 끝난 때가 그 방을 마지막으로 연 때보다 뒤인 할 일 대화. 방을 열면 읽음이 된다.
 #[tokio::test]
 async fn an_answer_is_unseen_until_its_room_is_opened() {
-    use tting_os_chat::store::{
+    use tting_task_manager_chat::store::{
         create, finish_turn, link_task, mark_answered, mark_seen, soft_delete, unseen_answers,
     };
     let t = TestCtx::sqlite("{}").await;
     let db = t.ctx.app_sqlite().unwrap().clone();
     db.write(|tx| {
-        tting_os_db::exec(
+        tting_task_manager_db::exec(
             tx,
             "INSERT INTO items (id, kind, title, source, source_id, invalid_at) VALUES
                ('T1', 'task', 't', 'manual', 'T1', NULL),
@@ -268,7 +268,7 @@ async fn an_answer_is_unseen_until_its_room_is_opened() {
         ("run", Some("T1")),
         ("app", Some("T2")),
     ] {
-        let s = tting_os_chat::NewSession {
+        let s = tting_task_manager_chat::NewSession {
             kind: kind.into(),
             task_id: task.map(String::from),
             ..Default::default()
@@ -320,15 +320,15 @@ async fn an_answer_is_unseen_until_its_room_is_opened() {
 /// `chat.seen` 은 안 읽은 답이 있었을 때만 표시(`runs.live`)를 다시 읽게 알린다.
 #[tokio::test]
 async fn opening_a_room_tells_screens_only_when_an_answer_was_unseen() {
-    use tting_os_chat::store::{create, mark_answered};
+    use tting_task_manager_chat::store::{create, mark_answered};
     let t = TestCtx::sqlite("{}").await;
     let db = t.ctx.app_sqlite().unwrap().clone();
-    let s = tting_os_chat::NewSession {
+    let s = tting_task_manager_chat::NewSession {
         kind: "app".into(),
         ..Default::default()
     };
     let id = create(&db, s).await.unwrap().id;
-    let rpc = tting_os_chat::rpc(t.ctx.clone());
+    let rpc = tting_task_manager_chat::rpc(t.ctx.clone());
     let mut rx = t.ctx.events.subscribe();
     let seen = serde_json::json!({ "session": id });
 

@@ -18,7 +18,7 @@ describe('일할 곳', () => {
   })
   it('새 Run 승인 카드에서만 할 일을 읽는다', () => {
     expect(runRequestTask('run_request', { ref: '#T1', note: 'x' })).toBe('#T1')
-    expect(runRequestTask('mcp__tting-os__run_request', { task: '#T2' })).toBe('#T2')
+    expect(runRequestTask('mcp__tting-task-manager__run_request', { task: '#T2' })).toBe('#T2')
     expect(runRequestTask('Bash', { ref: '#T1' })).toBeNull()
     expect(runRequestTask('run_request', null)).toBeNull()
   })

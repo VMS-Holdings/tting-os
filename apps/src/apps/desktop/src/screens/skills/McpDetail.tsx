@@ -1,6 +1,6 @@
 // MCP 서버 상세: 머리 · 숫자 칸 · 30일 막대 · 시간별 표 · 토큰 내역 · 도구별 호출 수.
 import * as React from 'react'
-import { Badge, ErrorLine, KeyValue, Section, SkeletonList } from '@tting-os/ui'
+import { Badge, ErrorLine, KeyValue, Section, SkeletonList } from '@tting-task-manager/ui'
 import type { HubMcpDetail } from '../../api-types'
 import { useT } from '../../i18n'
 import { AgentMark } from '../../parts/agent-mark'

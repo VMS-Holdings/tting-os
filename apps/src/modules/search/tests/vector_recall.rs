@@ -2,8 +2,8 @@
 
 use std::time::Instant;
 
-use tting_os_base::hash::sha256_hex;
-use tting_os_index::{EMBED_DIM, VectorIndex};
+use tting_task_manager_base::hash::sha256_hex;
+use tting_task_manager_index::{EMBED_DIM, VectorIndex};
 
 const N: usize = 5_000;
 const CENTERS: usize = 100;

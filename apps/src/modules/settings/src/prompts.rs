@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_runtime::Ctx;
-use tting_os_skills::{SkillDoc, slots_in, valid_id};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_skills::{SkillDoc, slots_in, valid_id};
 
 const SECTION_MAX: usize = 20_000;
 
@@ -44,7 +44,7 @@ fn docs(ctx: &Ctx, id: &str) -> AppResult<Docs> {
 fn allowed_slots(id: &str, original: Option<&str>) -> Vec<String> {
     match original {
         Some(o) => slots_in(o).into_iter().collect(),
-        None if id.starts_with("roles/") => tting_os_config::ROLE_SLOTS
+        None if id.starts_with("roles/") => tting_task_manager_config::ROLE_SLOTS
             .iter()
             .map(|s| s.to_string())
             .collect(),
@@ -54,7 +54,7 @@ fn allowed_slots(id: &str, original: Option<&str>) -> Vec<String> {
 
 const CHARS_PER_TOKEN: usize = 4;
 
-/// tting-os 가 쓰는 스킬 모두. 고친 사본이 있으면 그 글로 센다.
+/// tting-task-manager 가 쓰는 스킬 모두. 고친 사본이 있으면 그 글로 센다.
 pub(crate) fn list(ctx: &Ctx) -> Value {
     let ids = ctx.skills.get().all_ids();
     let items: Vec<Value> = ids

@@ -1,4 +1,4 @@
-//! `tting-os mcp`: stdio 만 말하는 MCP 클라이언트를 앱 서버의 HTTP MCP 끝점에 잇는다.
+//! `tting-task-manager mcp`: stdio 만 말하는 MCP 클라이언트를 앱 서버의 HTTP MCP 끝점에 잇는다.
 //! 한 줄 JSON-RPC 를 그대로 POST 하고 응답을 한 줄로 돌려준다. 알림(202)은 무응답.
 
 use serde_json::{Value, json};
@@ -14,7 +14,7 @@ pub(crate) async fn bridge(
     mut out: impl AsyncWrite + Unpin,
 ) -> anyhow::Result<()> {
     // 대화 답을 기다리는 도구가 있어 시간 제한은 두지 않는다.
-    let client = tting_os_server_kit::loopback_client(None);
+    let client = tting_task_manager_server_kit::loopback_client(None);
     let mut lines = input.lines();
     let mut session: Option<String> = None;
     while let Some(line) = lines.next_line().await? {
@@ -27,7 +27,7 @@ pub(crate) async fn bridge(
         let mut req = client
             .post(url)
             .header("content-type", "application/json")
-            .header("accept", tting_os_mcp::ACCEPT)
+            .header("accept", tting_task_manager_mcp::ACCEPT)
             .body(line);
         if let Some(s) = &session {
             req = req.header("mcp-session-id", s);
@@ -55,7 +55,7 @@ pub(crate) async fn bridge(
                         error_line(id.as_ref(), &format!("{url}: HTTP {status}"))
                     }
                 } else if sse {
-                    let data: Vec<&str> = tting_os_mcp::sse_data(&body).collect();
+                    let data: Vec<&str> = tting_task_manager_mcp::sse_data(&body).collect();
                     (!data.is_empty()).then(|| data.join("\n"))
                 } else {
                     Some(body.trim().to_string())
@@ -63,7 +63,7 @@ pub(crate) async fn bridge(
             }
             Err(e) => {
                 let msg = unreachable_message(url, &e);
-                eprintln!("tting-os mcp: {msg}");
+                eprintln!("tting-task-manager mcp: {msg}");
                 error_line(id.as_ref(), &msg)
             }
         };
@@ -79,10 +79,10 @@ pub(crate) async fn bridge(
 fn unreachable_message(url: &str, e: &reqwest::Error) -> String {
     if e.is_connect() {
         format!(
-            "tting-os app server is offline (could not connect to {url}). Open the tting-os app and try again"
+            "tting-task-manager app server is offline (could not connect to {url}). Open the tting-task-manager app and try again"
         )
     } else {
-        format!("tting-os app server call failed ({url}): {e}")
+        format!("tting-task-manager app server call failed ({url}): {e}")
     }
 }
 

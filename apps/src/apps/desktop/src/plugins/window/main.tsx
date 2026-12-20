@@ -1,5 +1,5 @@
 // 내장 window 보기 칸의 진입점 (plugin-ui/window/index.html). 보기 이름으로 그릴 화면을 고른다.
-import { Toaster, TooltipProvider } from '@tting-os/ui'
+import { Toaster, TooltipProvider } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { createRoot } from 'react-dom/client'
 import type { ServerEvent } from '../../api-types'

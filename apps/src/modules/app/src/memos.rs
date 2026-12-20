@@ -1,9 +1,9 @@
 //! Memo 화면 — 맥락 없는 메모(인박스) · 할 일에 달린 메모.
 
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_db::rusqlite::{Connection, params};
-use tting_os_db::{Json, Store, all};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_db::rusqlite::{Connection, params};
+use tting_task_manager_db::{Json, Store, all};
 
 use crate::tasks::{ITEM_COLUMNS, Item};
 
@@ -46,7 +46,7 @@ fn memos_in(c: &Connection, workspace: Option<&str>) -> AppResult<Value> {
                 if let Value::Object(m) = &mut v {
                     m.insert(
                         "task".into(),
-                        json!({"ref": tting_os_base::refs::to_ref(&tid), "title": title}),
+                        json!({"ref": tting_task_manager_base::refs::to_ref(&tid), "title": title}),
                     );
                 }
                 with_context.push(v);

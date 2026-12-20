@@ -6,16 +6,16 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use chrono::{Duration, Utc};
 use serde_json::{Value, json};
-use tting_os_base::chat_models::Engine;
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, Paths};
-use tting_os_db::{Store, db_err};
-use tting_os_enrich::{EnrichEnv, run_stage};
-use tting_os_mcp::ToolCaller;
-use tting_os_model::{JsonModel, ModelCall, ModelOutput};
-use tting_os_skills::Skills;
-use tting_os_store::items::{self, NewItem};
-use tting_os_testkit::{copy_dir, repo_root};
+use tting_task_manager_base::chat_models::Engine;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{Config, Paths};
+use tting_task_manager_db::{Store, db_err};
+use tting_task_manager_enrich::{EnrichEnv, run_stage};
+use tting_task_manager_mcp::ToolCaller;
+use tting_task_manager_model::{JsonModel, ModelCall, ModelOutput};
+use tting_task_manager_skills::Skills;
+use tting_task_manager_store::items::{self, NewItem};
+use tting_task_manager_testkit::{copy_dir, repo_root};
 
 /// 스키마 키로 단계를 알아보고 정해진 답을 낸다.
 #[derive(Default)]
@@ -158,7 +158,7 @@ async fn n(store: &Store, sql: &str) -> i64 {
 
 #[tokio::test]
 async fn stages_end_to_end_with_fake_model() {
-    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await;
     let store = db.store.clone();
     let ws = tempfile::tempdir().unwrap();
     let model = Arc::new(FakeModel::default());
@@ -172,7 +172,7 @@ async fn stages_end_to_end_with_fake_model() {
         .unwrap()
         .unwrap();
     // 하루 요약은 오늘(앱 시간대) 것만 보므로 자정 직후에도 오늘 안에 둔다.
-    let today = tting_os_base::time::day_range(tting_os_base::time::today_kst()).0;
+    let today = tting_task_manager_base::time::day_range(tting_task_manager_base::time::today_kst()).0;
     let t0 = (Utc::now() - Duration::hours(2)).max(today);
     let ask_msg = message(
         &store,
@@ -310,7 +310,7 @@ async fn stages_end_to_end_with_fake_model() {
     // E5/E6 하루 · 채널 요약 → vault
     let r = run_stage(&env, "day").await.unwrap();
     assert_eq!(r.status, "ok", "{:?}", r.note);
-    let day = tting_os_base::time::today_kst().to_string();
+    let day = tting_task_manager_base::time::today_kst().to_string();
     let dir = ws.path().join("vault/work/episodic/day").join(&day);
     let digest = std::fs::read_to_string(dir.join("digest.md")).unwrap();
     assert!(digest.contains("하루 한 줄") && digest.contains("[↗](https://"));
@@ -349,10 +349,10 @@ async fn stages_end_to_end_with_fake_model() {
     assert!(run_stage(&env, "nope").await.is_err());
 }
 
-/// 실제 모델 한 번 (`TTING_OS_LIVE_MODEL=1`): haiku 로 작은 E1 배치.
+/// 실제 모델 한 번 (`TTING_TASK_MANAGER_LIVE_MODEL=1`): haiku 로 작은 E1 배치.
 #[tokio::test]
 async fn live_haiku_e1_once() {
-    if std::env::var("TTING_OS_LIVE_MODEL").ok().as_deref() != Some("1") {
+    if std::env::var("TTING_TASK_MANAGER_LIVE_MODEL").ok().as_deref() != Some("1") {
         return;
     }
     let skills = Skills::load(&repo_root().join("skills"), Path::new("/nonexistent"));
@@ -364,11 +364,11 @@ async fn live_haiku_e1_once() {
         {"i": 0, "kind": "message", "source": "slack", "title": "리뷰", "body": "<@me> 내일까지 PR #7 리뷰 부탁드려요", "author": "bob"},
         {"i": 1, "kind": "message", "source": "slack", "title": "점심", "body": "오늘 점심 김치찌개 어때요?", "author": "bob"}
     ]}).to_string();
-    let out = tting_os_model::run_json(ModelCall {
+    let out = tting_task_manager_model::run_json(ModelCall {
         model: "claude-haiku-5-5",
         system: &system,
         input: &input,
-        schema: &tting_os_enrich::schema::SUMMARY,
+        schema: &tting_task_manager_enrich::schema::SUMMARY,
         timeout: std::time::Duration::from_secs(180),
         language: "ko",
     })
@@ -385,7 +385,7 @@ async fn live_haiku_e1_once() {
 /// 사람 · 작업 · 회의 · 주제 문서가 OKF 규격으로 써지고, 원문마다 의미 1줄이 붙는다.
 #[tokio::test]
 async fn layers_write_okf_valid_vault_files() {
-    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await;
     let store = db.store.clone();
     let ws = tempfile::tempdir().unwrap();
     let model = Arc::new(FakeModel::default());
@@ -473,7 +473,7 @@ async fn layers_write_okf_valid_vault_files() {
     assert_eq!(r.status, "ok", "{:?}", r.note);
     let p = items::get_item(&store, &project.id).await.unwrap();
     assert!(p.meta["summary"].as_str().is_some(), "프로젝트도 의미 1줄");
-    let kinds = tting_os_enrich::stages::MEANING_KINDS
+    let kinds = tting_task_manager_enrich::stages::MEANING_KINDS
         .iter()
         .map(|k| format!("'{k}'"))
         .collect::<Vec<_>>()
@@ -514,7 +514,7 @@ async fn layers_write_okf_valid_vault_files() {
     assert_eq!(idx["topics"]["deploy"], "배포");
 
     // 번들(user · knowledge) 은 OKF 검사 통과
-    let rep = tting_os_vault::okf::check_vault(&v, "work", tting_os_base::time::today_kst());
+    let rep = tting_task_manager_vault::okf::check_vault(&v, "work", tting_task_manager_base::time::today_kst());
     assert!(rep.ok, "{:#?}", rep.errors);
     // episodic 문서도 번들로 선언하면 OKF 개념 파일 규격을 지킨다
     let tmp = tempfile::tempdir().unwrap();
@@ -526,11 +526,11 @@ async fn layers_write_okf_valid_vault_files() {
         r#"{"name":"ev","categories":[{"id":"episodic","path":"episodic","title":"일화","bundle":"episodic"}]}"#,
     )
     .unwrap();
-    tting_os_vault::okf::write_indexes(&ev, "episodic").unwrap();
-    let rep = tting_os_vault::okf::check_vault(&ev, "ev", tting_os_base::time::today_kst());
+    tting_task_manager_vault::okf::write_indexes(&ev, "episodic").unwrap();
+    let rep = tting_task_manager_vault::okf::check_vault(&ev, "ev", tting_task_manager_base::time::today_kst());
     assert!(rep.ok, "{:#?}", rep.errors);
     // kg 내보내기에 episodic 생성 문서가 들어간다
-    let ex = tting_os_vault::export_vaults(&ws.path().join("vault"), &["work".to_string()]);
+    let ex = tting_task_manager_vault::export_vaults(&ws.path().join("vault"), &["work".to_string()]);
     assert!(
         ex.nodes
             .iter()
@@ -545,7 +545,7 @@ async fn layers_write_okf_valid_vault_files() {
 
 #[tokio::test]
 async fn issues_the_user_skips_give_no_knowledge() {
-    let db = tting_os_testkit::sqlite(tting_os_db::DbFile::Memory).await;
+    let db = tting_task_manager_testkit::sqlite(tting_task_manager_db::DbFile::Memory).await;
     let store = db.store.clone();
     let ws = tempfile::tempdir().unwrap();
     let model = Arc::new(FakeModel::default());

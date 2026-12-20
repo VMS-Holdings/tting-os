@@ -1,6 +1,6 @@
 // 「할 일로」 창의 입력칸(메일 · 노트에서 온 제목을 확인하고 만든다): 제목 아래에서 담당자 · 기한 · 프로젝트를 고르고, 비슷한 할 일이 있으면 막지 않는 경고를 보인다.
 // 새 할 일은 셸의 떠 있는 입력(shell/FloatInput.tsx)으로 적는다.
-import { Button, Input, Kbd } from '@tting-os/ui'
+import { Button, Input, Kbd } from '@tting-task-manager/ui'
 import { Plus } from 'lucide-react'
 import * as React from 'react'
 import type { Item } from '../../api-types'

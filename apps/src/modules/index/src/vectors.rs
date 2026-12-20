@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use half::f16;
-use tting_os_base::hash::sha256_hex;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::hash::sha256_hex;
+use tting_task_manager_base::{AppError, AppResult};
 use usearch::{Index, IndexOptions, MetricKind, ScalarKind};
 
 use crate::EMBED_DIM;

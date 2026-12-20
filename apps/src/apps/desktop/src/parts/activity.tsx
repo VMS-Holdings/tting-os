@@ -1,5 +1,5 @@
 // 할 일 · Note 페이지 활동 기록: 무엇을 바꿨고 누가(앱 화면 · 에이전트 · 플러그인 화면 · 플러그인 백그라운드 · Task MCP 원본) 바꿨나
-import { ListRow } from '@tting-os/ui'
+import { ListRow } from '@tting-task-manager/ui'
 import { Bot, Cable, Monitor, Puzzle } from 'lucide-react'
 import type { ActivityBy, ItemActivity, NoteActivity } from '../api-types'
 import { ago, type MsgKey, shortDate, useT } from '../i18n'

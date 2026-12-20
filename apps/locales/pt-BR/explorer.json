@@ -67,7 +67,7 @@
   "source_folder": "Pasta deste computador",
   "source_empty": "Projeto vazio",
   "project_url": "Endereço git",
-  "project_url_hint": "É baixado com o login de git deste computador. O tting-os não guarda senha de git.",
+  "project_url_hint": "É baixado com o login de git deste computador. O tting-task-manager não guarda senha de git.",
   "project_branch": "Branch (opcional)",
   "project_path": "Pasta",
   "project_pick": "Escolher pasta",

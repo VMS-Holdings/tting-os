@@ -9,7 +9,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 use zeroize::Zeroizing;
 
 use crate::file::FileBackend;
@@ -290,7 +290,7 @@ pub struct KeyringStore {
 impl KeyringStore {
     pub fn new() -> Self {
         let service = service_name();
-        if !tting_os_platform::SECRETS_IN_FILE {
+        if !tting_task_manager_platform::SECRETS_IN_FILE {
             return Self::with_service(service);
         }
         match FileBackend::for_service(&service) {
@@ -314,7 +314,7 @@ impl KeyringStore {
             Arc::new(OsBackend {
                 service: service.into(),
             }),
-            tting_os_platform::CREDENTIAL_MAX_UTF16,
+            tting_task_manager_platform::CREDENTIAL_MAX_UTF16,
         )
     }
 
@@ -701,7 +701,7 @@ mod tests {
 
     fn file_store(dir: &std::path::Path, old: Arc<FakeBackend>) -> KeyringStore {
         let file = FileBackend {
-            path: dir.join("ai.tting.os.vault"),
+            path: dir.join("ai.tting.task-manager.vault"),
             device: Zeroizing::new("device".to_string()),
         };
         KeyringStore::with_file(file, Some(old))
@@ -797,7 +797,7 @@ mod tests {
         assert_eq!(old.reads(VAULT), 1, "거절된 뒤 다시 묻지 않는다");
     }
 
-    /// 실제 OS 키 저장소. 로그인 키체인에 시험용 service 로 쓰고 지운다: `cargo test -p tting-os-secrets -- --ignored`.
+    /// 실제 OS 키 저장소. 로그인 키체인에 시험용 service 로 쓰고 지운다: `cargo test -p tting-task-manager-secrets -- --ignored`.
     #[tokio::test]
     #[ignore]
     async fn os_keyring_roundtrip() {

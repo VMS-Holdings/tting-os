@@ -14,7 +14,7 @@ import {
   Segmented,
   SkeletonList,
   type SurfaceMark,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { FileQuestion, MapPin, SquareDashed, Type } from 'lucide-react'
 import * as React from 'react'
 import { openPreview } from '../../api'
@@ -183,24 +183,24 @@ function DocViewer({ preview, comments, pick, onPick, focus, onText, active }: V
   )
 }
 
-/** iframe 안에 넣는 표시 규칙. 색은 frameCss 가 --tting-os-* 로 바꿔 넣는다 */
+/** iframe 안에 넣는 표시 규칙. 색은 frameCss 가 --tting-task-manager-* 로 바꿔 넣는다 */
 const FRAME_RULES = `${QUOTE_CSS}
-[data-tting-os-hover]{outline:2px solid var(--accent);outline-offset:2px}
-[data-tting-os-pick]{outline:2px solid var(--warn)!important;outline-offset:2px}
-[data-tting-os-cm]{outline:2px solid var(--accent);outline-offset:2px;position:relative}
-[data-tting-os-cm]::after{content:attr(data-tting-os-cm);position:absolute;top:-10px;right:-10px;min-width:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--on-accent);font:600 11px/18px ui-monospace,monospace;text-align:center;z-index:2}
-[data-tting-os-done]{outline-color:var(--ok)}
-[data-tting-os-done]::after{background:var(--ok)}
+[data-tting-task-manager-hover]{outline:2px solid var(--accent);outline-offset:2px}
+[data-tting-task-manager-pick]{outline:2px solid var(--warn)!important;outline-offset:2px}
+[data-tting-task-manager-cm]{outline:2px solid var(--accent);outline-offset:2px;position:relative}
+[data-tting-task-manager-cm]::after{content:attr(data-tting-task-manager-cm);position:absolute;top:-10px;right:-10px;min-width:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--on-accent);font:600 11px/18px ui-monospace,monospace;text-align:center;z-index:2}
+[data-tting-task-manager-done]{outline-color:var(--ok)}
+[data-tting-task-manager-done]::after{background:var(--ok)}
 [data-addressed]{outline:2px dashed var(--ok);outline-offset:3px}
 [data-flash]{outline:3px solid var(--accent)!important;outline-offset:3px}`
 
 const FRAME_VARS = ['accent', 'on-accent', 'warn', 'warn-soft', 'ok']
 
-// 셸 토큰을 그대로 넣으면 결과물 페이지의 같은 이름 변수(--accent 등)를 덮는다: 이름 앞에 tting-os 를 붙여 값만 넘긴다
+// 셸 토큰을 그대로 넣으면 결과물 페이지의 같은 이름 변수(--accent 등)를 덮는다: 이름 앞에 tting-task-manager 를 붙여 값만 넘긴다
 function frameCss(): string {
   const cs = getComputedStyle(document.documentElement)
-  const vars = FRAME_VARS.map((n) => `--tting-os-${n}:${cs.getPropertyValue(`--${n}`).trim()}`).join(';')
-  return `:root{${vars}}\n${FRAME_RULES.replaceAll('var(--', 'var(--tting-os-')}`
+  const vars = FRAME_VARS.map((n) => `--tting-task-manager-${n}:${cs.getPropertyValue(`--${n}`).trim()}`).join(';')
+  return `:root{${vars}}\n${FRAME_RULES.replaceAll('var(--', 'var(--tting-task-manager-')}`
 }
 
 /** 표시 규칙을 넣은 iframe 문서 */
@@ -250,19 +250,19 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
   useQuotePaint(doc?.defaultView, doc?.body, quoteGroups(comments, addressed, pick))
   React.useEffect(() => {
     if (!doc) return
-    doc.querySelectorAll('[data-tting-os-cm],[data-tting-os-pick]').forEach((e) => {
-      e.removeAttribute('data-tting-os-cm')
-      e.removeAttribute('data-tting-os-done')
-      e.removeAttribute('data-tting-os-pick')
+    doc.querySelectorAll('[data-tting-task-manager-cm],[data-tting-task-manager-pick]').forEach((e) => {
+      e.removeAttribute('data-tting-task-manager-cm')
+      e.removeAttribute('data-tting-task-manager-done')
+      e.removeAttribute('data-tting-task-manager-pick')
     })
     for (const c of comments) {
       if (!c.anchor || c.quote) continue
       const el = doc.querySelector(anchorSelector(c.anchor))
       if (!el) continue
-      el.setAttribute('data-tting-os-cm', `c${c.n}`)
-      if (['addressed', 'declined'].includes(stateOf(c, addressed))) el.setAttribute('data-tting-os-done', '')
+      el.setAttribute('data-tting-task-manager-cm', `c${c.n}`)
+      if (['addressed', 'declined'].includes(stateOf(c, addressed))) el.setAttribute('data-tting-task-manager-done', '')
     }
-    if (pick?.anchor && !pick.quote) doc.querySelector(anchorSelector(pick.anchor))?.setAttribute('data-tting-os-pick', '')
+    if (pick?.anchor && !pick.quote) doc.querySelector(anchorSelector(pick.anchor))?.setAttribute('data-tting-task-manager-pick', '')
   }, [doc, comments, pick, addressed])
   React.useEffect(() => {
     if (!focus || !doc) return
@@ -284,8 +284,8 @@ function HtmlViewer({ preview, comments, pick, onPick, focus, onText, active }: 
   }
   const setHover = (el: Element | null) => {
     if (hover.current === el) return
-    hover.current?.removeAttribute('data-tting-os-hover')
-    el?.setAttribute('data-tting-os-hover', '')
+    hover.current?.removeAttribute('data-tting-task-manager-hover')
+    el?.setAttribute('data-tting-task-manager-hover', '')
     hover.current = el
   }
   // 누른 때의 문서를 바로 읽는다: 읽힌 뒤 상태가 오기 전에 눌러도 놓치지 않는다

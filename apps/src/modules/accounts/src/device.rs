@@ -4,8 +4,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use ring::hmac;
-use tting_os_base::text::clip_line;
-use tting_os_platform::{Machine, device_id, machine};
+use tting_task_manager_base::text::clip_line;
+use tting_task_manager_platform::{Machine, device_id, machine};
 
 const LABEL: &str = "ai.tting.os/device/v1\0";
 const ID_FILE: &str = "device-id";
@@ -48,7 +48,7 @@ fn saved_id(home: &Path) -> Option<String> {
     {
         return Some(saved.trim().to_string());
     }
-    let id = tting_os_base::ids::new_uuid();
+    let id = tting_task_manager_base::ids::new_uuid();
     std::fs::create_dir_all(file.parent()?).ok()?;
     std::fs::write(&file, &id).ok()?;
     Some(id)
@@ -60,7 +60,7 @@ fn form(id: String, m: Machine) -> Vec<(String, String)> {
         ("device_model", m.model),
         ("device_os_version", m.os_version),
         ("device_arch", Some(m.arch.to_string())),
-        ("app_version", Some(tting_os_base::VERSION.to_string())),
+        ("app_version", Some(tting_task_manager_base::VERSION.to_string())),
     ];
     let mut f = vec![
         ("device_id".to_string(), id),

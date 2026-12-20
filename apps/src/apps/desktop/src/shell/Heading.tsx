@@ -1,5 +1,5 @@
 // heading: 뒤로 · 앞으로, 그 화면의 탭(할 일에서만 할 일 · 대화 · Explorer), 끌기 영역. 오른쪽은 앱 전체에 걸친 것(진행 중인 작업 · AI 사용량 · 알림 · 업데이트) 자리다.
-import { Badge, IconButton, Segmented } from '@tting-os/ui'
+import { Badge, IconButton, Segmented } from '@tting-task-manager/ui'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import * as React from 'react'
 import { fixtureMode } from '../api'

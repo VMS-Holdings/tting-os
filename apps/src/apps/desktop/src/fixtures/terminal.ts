@@ -10,7 +10,7 @@ function answer(line: string, size: { cols: number; rows: number }): string {
   if (cmd === 'echo') return `${rest.join(' ')}\r\n`
   if (cmd === 'stty') return `${size.rows} ${size.cols}\r\n`
   if (cmd === 'ls') return '\x1b[34mDesktop\x1b[0m    \x1b[34mDocuments\x1b[0m  회의록.md  notes.txt\r\n'
-  if (cmd === 'tting-os') return 'tting-os 0.1.0\r\n'
+  if (cmd === 'tting-task-manager') return 'tting-task-manager 0.1.0\r\n'
   if (line.startsWith('claude mcp add')) return `Added MCP server \x1b[1m${rest.find((w) => w.endsWith('-connect'))}\x1b[0m to user config\r\n`
   return `sh: command not found: ${cmd}\r\n`
 }

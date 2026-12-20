@@ -1,5 +1,5 @@
-import { Select } from '@tting-os/ui'
-import { LANG_NAMES, type Lang } from '@tting-os/i18n'
+import { Select } from '@tting-task-manager/ui'
+import { LANG_NAMES, type Lang } from '@tting-task-manager/i18n'
 import { setLang, useT } from '../../i18n'
 import { setTheme } from '../../shell/theme'
 import { ZOOM_STEPS, zoomPct } from '../../shell/zoom'

@@ -1,5 +1,5 @@
 // 「새 프로젝트」 창: 이름과 시작할 것(git 주소 · 이 컴퓨터의 폴더 · 빈 프로젝트). 자료는 workspace 폴더의 project/<이름> 에 둔다.
-import { Button, Dialog, DialogContent, Field, Input, Segmented, toast } from '@tting-os/ui'
+import { Button, Dialog, DialogContent, Field, Input, Segmented, toast } from '@tting-task-manager/ui'
 import { FolderOpen } from 'lucide-react'
 import * as React from 'react'
 import { inTauri, pickFolder } from '../api'

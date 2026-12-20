@@ -1,5 +1,5 @@
 // 할 일 작업대: 왼쪽 머리 · 할 일 대화(칸 아래 입력), 오른쪽 Run 목록. Run 을 고르면 오른쪽이 Run 작업대로, 결과물을 열면 결과물 보기로 펼쳐진다
-import { Button, PaneHead, ResizeHandle, Split, SplitPanel } from '@tting-os/ui'
+import { Button, PaneHead, ResizeHandle, Split, SplitPanel } from '@tting-task-manager/ui'
 import { ArrowLeft } from 'lucide-react'
 import * as React from 'react'
 import type { LiveKind } from '../../api-types'

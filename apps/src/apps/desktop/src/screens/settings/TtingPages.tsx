@@ -1,5 +1,5 @@
 // 설정 → 계정(tting 로그인). 토큰은 화면에 오지 않는다.
-import { Button, Dot } from '@tting-os/ui'
+import { Button, Dot } from '@tting-task-manager/ui'
 import { useT } from '../../i18n'
 import { TtingSignIn, useWaiting } from '../../parts/login-wait'
 import { act, useLatest } from '../../shell/data'

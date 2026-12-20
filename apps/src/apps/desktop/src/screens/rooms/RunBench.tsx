@@ -15,7 +15,7 @@ import {
   TabsTrigger,
   Tabs,
   toast,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { ArrowLeft, Check, FileStack, MessageSquareText, RotateCcw, RotateCw, Square } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'

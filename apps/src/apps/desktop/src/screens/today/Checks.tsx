@@ -1,6 +1,6 @@
 // 「확인할 지식」: 후보 지식 · 충돌. 처음에는 몇 개만 보이고 더보기로 늘린다.
 // 7일 넘게 기다린 후보는 아래 묶음에 오래된 것부터 따로 두고, 한꺼번에 보관할 수 있다.
-import { Button, Card, ChoiceTile, Dot, IconButton, ListRow, Section, toast } from '@tting-os/ui'
+import { Button, Card, ChoiceTile, Dot, IconButton, ListRow, Section, toast } from '@tting-task-manager/ui'
 import { Archive, Check, ChevronDown, Pin, X } from 'lucide-react'
 import * as React from 'react'
 import type { KnowledgeCandidate, KnowledgeStale } from '../../api-types'

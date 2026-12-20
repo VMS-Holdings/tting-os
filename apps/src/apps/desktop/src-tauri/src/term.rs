@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use tauri::State;
 use tauri::ipc::{Channel, InvokeResponseBody, Response};
-use tting_os_base::{AppError, AppResult};
-use tting_os_platform::pty::{CLEAR_LINE, Output, Pty, Shell, Wait, default_shell};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_platform::pty::{CLEAR_LINE, Output, Pty, Shell, Wait, default_shell};
 
 /// 창이 다시 떴을 때 되돌려 줄 최근 출력.
 const RECENT_BYTES: usize = 256 * 1024;
@@ -262,10 +262,10 @@ impl Term {
     }
 }
 
-/// 앱에 묶인 `tting-os` 가 먼저 잡히는 PATH.
+/// 앱에 묶인 `tting-task-manager` 가 먼저 잡히는 PATH.
 fn path_with_cli() -> OsString {
-    let path = tting_os_platform::user_path(std::env::var_os("PATH").as_deref());
-    let bin = crate::watchdog::find_binary("tting-os");
+    let path = tting_task_manager_platform::user_path(std::env::var_os("PATH").as_deref());
+    let bin = crate::watchdog::find_binary("tting-task-manager");
     let dir = bin.as_deref().and_then(Path::parent).map(Path::to_path_buf);
     std::env::join_paths(dir.into_iter().chain(std::env::split_paths(&path))).unwrap_or(path)
 }
@@ -284,10 +284,10 @@ pub(crate) async fn term_open(
             Out::Exit(code) => InvokeResponseBody::Json(json!({ "exit": code }).to_string()),
         });
     });
-    let home = tting_os_platform::user_home();
+    let home = tting_task_manager_platform::user_home();
     let env = [
         ("PATH", path_with_cli()),
-        ("TERM_PROGRAM", "tting-os".into()),
+        ("TERM_PROGRAM", "tting-task-manager".into()),
     ];
     term.open((cols, rows), sink, |sink| {
         Session::open(&default_shell(), &home, &env, (cols, rows), sink)
@@ -408,7 +408,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_shell_outlives_the_screen_and_its_last_output_comes_back() {
-        if !tting_os_platform::runs_shebang_scripts() {
+        if !tting_task_manager_platform::runs_shebang_scripts() {
             return;
         }
         let home = tempfile::tempdir().unwrap();
@@ -439,7 +439,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_command_is_not_typed_into_another_program() {
-        if !tting_os_platform::runs_shebang_scripts() {
+        if !tting_task_manager_platform::runs_shebang_scripts() {
             return;
         }
         let home = tempfile::tempdir().unwrap();
@@ -463,7 +463,7 @@ mod tests {
 
     #[test]
     fn a_slow_screen_holds_the_shell_back_and_recent_output_has_a_limit() {
-        if !tting_os_platform::runs_shebang_scripts() {
+        if !tting_task_manager_platform::runs_shebang_scripts() {
             return;
         }
         let home = tempfile::tempdir().unwrap();
@@ -496,7 +496,7 @@ mod tests {
 
     #[test]
     fn a_sleeping_screen_does_not_stop_the_work_and_catches_up_when_it_wakes() {
-        if !tting_os_platform::runs_shebang_scripts() {
+        if !tting_task_manager_platform::runs_shebang_scripts() {
             return;
         }
         let home = tempfile::tempdir().unwrap();
@@ -524,7 +524,7 @@ mod tests {
     fn the_bundled_cli_comes_first_in_path() {
         let path = path_with_cli();
         let dirs: Vec<_> = std::env::split_paths(&path).collect();
-        if let Some(bin) = crate::watchdog::find_binary("tting-os") {
+        if let Some(bin) = crate::watchdog::find_binary("tting-task-manager") {
             assert_eq!(dirs.first().map(|d| d.as_path()), bin.parent());
         }
         assert!(dirs.len() > 1);

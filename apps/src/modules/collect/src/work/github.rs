@@ -2,7 +2,7 @@
 
 use chrono::{Duration, SecondsFormat};
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 
 use super::{Comment, Reader, Work, called_since, closed_or_todo, gone, issue_of};
 use crate::common::{parse_time, ptr_str, query};

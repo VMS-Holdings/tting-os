@@ -5,8 +5,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::Value;
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult};
 
 use super::{Comment, Reader, Work, called_since, gone};
 use crate::common::{parse_time, ptr_str};

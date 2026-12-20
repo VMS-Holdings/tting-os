@@ -3,11 +3,11 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::chat_models::{Engine, engine_of_model};
-use tting_os_base::{AppError, AppResult, ids::new_id, refs::to_ref};
-use tting_os_db::rusqlite::types::Value as SqlValue;
-use tting_os_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
-use tting_os_db::{Json, Ms, Op, RowExt, Store, all, exec, first, outbox, scalar};
+use tting_task_manager_base::chat_models::{Engine, engine_of_model};
+use tting_task_manager_base::{AppError, AppResult, ids::new_id, refs::to_ref};
+use tting_task_manager_db::rusqlite::types::Value as SqlValue;
+use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
+use tting_task_manager_db::{Json, Ms, Op, RowExt, Store, all, exec, first, outbox, scalar};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
@@ -44,7 +44,7 @@ const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, c
  (SELECT i.status FROM items i WHERE i.id = chat_sessions.task_id) AS task_status";
 
 impl Session {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             kind: r.get("kind")?,
@@ -101,7 +101,7 @@ pub struct Message {
 }
 
 impl Message {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             session_id: r.get("session_id")?,
             seq: r.get("seq")?,
@@ -156,7 +156,7 @@ fn not_found(id: &str) -> AppError {
 /// 세션 한 행을 바꾸는 UPDATE 한 번.
 async fn update<P>(db: &Store, sql: &'static str, args: P) -> AppResult<usize>
 where
-    P: tting_os_db::rusqlite::Params + Send + 'static,
+    P: tting_task_manager_db::rusqlite::Params + Send + 'static,
 {
     db.write(move |tx| exec(tx, sql, args)).await
 }
@@ -179,7 +179,7 @@ pub fn insert(tx: &Transaction<'_>, s: &NewSession) -> AppResult<Session> {
             s.kind,
             new_uuid(),
             s.task_id,
-            tting_os_base::time::today_kst(),
+            tting_task_manager_base::time::today_kst(),
             s.title,
             s.cwd,
             s.project,
@@ -260,7 +260,7 @@ pub fn list_in(c: &Connection, f: &RoomFilter) -> AppResult<Vec<Session>> {
     }
     if let Some(t) = &f.task {
         sql.push_str(" AND task_id = ?");
-        args.push(tting_os_base::refs::parse_ref(t)?.into());
+        args.push(tting_task_manager_base::refs::parse_ref(t)?.into());
     }
     if let Some((ws, default)) = &f.workspace {
         sql.push_str(
@@ -303,7 +303,7 @@ pub async fn add_message(
     let (session_id, role, text) = (
         session_id.to_owned(),
         role.to_owned(),
-        text.map(tting_os_scrub::scrub),
+        text.map(tting_task_manager_scrub::scrub),
     );
     db.write(move |tx| {
         let seq: i64 = scalar(

@@ -1,15 +1,15 @@
-//! 보이스 모드: 마이크로 들은 말을 이 컴퓨터에서 글로 바꾼다. 소리 크기 · 받아쓴 글 · 오류는 `tting-os://voice` 로 앱 창에 알린다.
+//! 보이스 모드: 마이크로 들은 말을 이 컴퓨터에서 글로 바꾼다. 소리 크기 · 받아쓴 글 · 오류는 `tting-task-manager://voice` 로 앱 창에 알린다.
 
 use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
-use tting_os_base::{AppError, AppResult};
-use tting_os_voice::{Event, Sink, Status, Voice};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_voice::{Event, Sink, Status, Voice};
 
-const EVENT: &str = "tting-os://voice";
+const EVENT: &str = "tting-task-manager://voice";
 
 pub(crate) fn engine() -> Voice {
-    Voice::new(tting_os_config::Paths::from_env().voice_models_dir())
+    Voice::new(tting_task_manager_config::Paths::from_env().voice_models_dir())
 }
 
 fn sink(app: &AppHandle) -> Sink {

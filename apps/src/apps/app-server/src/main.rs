@@ -1,4 +1,4 @@
-//! tting-os 앱 서버: 데스크톱 `/agent/*` · MCP `/mcp` · `/mcp/work` · `/mcp/connect` · 읽기 전용 `/mcp/memory` · 계정 연결 · 플러그인 · 수집 · 정리.
+//! tting-task-manager 앱 서버: 데스크톱 `/agent/*` · MCP `/mcp` · `/mcp/work` · `/mcp/connect` · 읽기 전용 `/mcp/memory` · 계정 연결 · 플러그인 · 수집 · 정리.
 
 mod find;
 mod live;
@@ -7,10 +7,10 @@ mod today;
 use std::sync::Arc;
 
 use axum::Router;
-use tting_os_base::ports::MEMORY_MCP_PATH;
-use tting_os_mcp::{ToolRegistry, mcp_router};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{Rpc, events_route, health_route, internal_route, local_only, rpc_route};
+use tting_task_manager_base::ports::MEMORY_MCP_PATH;
+use tting_task_manager_mcp::{ToolRegistry, mcp_router};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{Rpc, events_route, health_route, internal_route, local_only, rpc_route};
 
 const APP_TOOL_SKILLS: [&str; 11] = [
     "app-sessions/app-mcp-tools-accounts",
@@ -37,38 +37,38 @@ const DATA_TOOL_SKILL: &str = "app-sessions/data-mcp-tools";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tting_os_platform::sandbox::run_launcher_if_requested();
-    tting_os_server_kit::read_screen_token();
-    tting_os_server_kit::init_tracing(
-        "tting-os-app-server",
-        Some(&tting_os_config::Paths::from_env().logs_dir()),
+    tting_task_manager_platform::sandbox::run_launcher_if_requested();
+    tting_task_manager_server_kit::read_screen_token();
+    tting_task_manager_server_kit::init_tracing(
+        "tting-task-manager-app-server",
+        Some(&tting_task_manager_config::Paths::from_env().logs_dir()),
     );
     let ctx = Ctx::boot().await?;
-    tting_os_model::catalog::init(&ctx.paths.data_dir());
+    tting_task_manager_model::catalog::init(&ctx.paths.data_dir());
 
-    tting_os_app::notices::install(&ctx);
-    tting_os_accounts::boot(&ctx).await;
-    tting_os_outputs::boot(&ctx).await;
+    tting_task_manager_app::notices::install(&ctx);
+    tting_task_manager_accounts::boot(&ctx).await;
+    tting_task_manager_outputs::boot(&ctx).await;
     let rpc = Arc::new(build_rpc(&ctx));
     ctx.set_rpc(&rpc);
-    tting_os_plugins::bind_app_rpc(&ctx, &rpc);
+    tting_task_manager_plugins::bind_app_rpc(&ctx, &rpc);
     let (app_tools, work_tools) = build_tools(&ctx, &rpc)?;
-    let mut memory_tools = ToolRegistry::new("tting-os-memory", &MEMORY_TOOL_SKILLS)
+    let mut memory_tools = ToolRegistry::new("tting-task-manager-memory", &MEMORY_TOOL_SKILLS)
         .read_only()
-        .on_result(tting_os_accounts::names::hook(&ctx));
-    tting_os_store::memory_tools(ctx.clone(), &mut memory_tools)?;
-    let mut connect_tools = ToolRegistry::new(tting_os_skillhub::MCP_NAME, &CONNECT_TOOL_SKILLS)
-        .on_call(tting_os_skillhub::on_call(ctx.clone()));
-    tting_os_connect::tools(ctx.clone(), rpc.clone(), &mut connect_tools)?;
-    tting_os_exchange::tools(ctx.clone(), &mut connect_tools)?;
-    tting_os_skillhub::tools(ctx.clone(), &mut connect_tools)?;
-    tting_os_skillhub::record_tool(ctx.clone(), &mut connect_tools)?;
+        .on_result(tting_task_manager_accounts::names::hook(&ctx));
+    tting_task_manager_store::memory_tools(ctx.clone(), &mut memory_tools)?;
+    let mut connect_tools = ToolRegistry::new(tting_task_manager_skillhub::MCP_NAME, &CONNECT_TOOL_SKILLS)
+        .on_call(tting_task_manager_skillhub::on_call(ctx.clone()));
+    tting_task_manager_connect::tools(ctx.clone(), rpc.clone(), &mut connect_tools)?;
+    tting_task_manager_exchange::tools(ctx.clone(), &mut connect_tools)?;
+    tting_task_manager_skillhub::tools(ctx.clone(), &mut connect_tools)?;
+    tting_task_manager_skillhub::record_tool(ctx.clone(), &mut connect_tools)?;
     spawn_loops(&ctx);
 
     let guarded = Router::new()
         .nest("/mcp/work", mcp_router(Arc::new(work_tools)))
         .nest(
-            tting_os_skillhub::MCP_PATH,
+            tting_task_manager_skillhub::MCP_PATH,
             mcp_router(Arc::new(connect_tools)),
         )
         .nest(MEMORY_MCP_PATH, mcp_router(Arc::new(memory_tools)))
@@ -76,51 +76,51 @@ async fn main() -> anyhow::Result<()> {
         .merge(rpc_route(rpc))
         .merge(events_route(ctx.events.clone()))
         .merge(internal_route(Arc::new(internal_rpc(&ctx))))
-        .merge(tting_os_accounts::router(ctx.clone()))
-        .merge(tting_os_plugins::router(ctx.clone()))
+        .merge(tting_task_manager_accounts::router(ctx.clone()))
+        .merge(tting_task_manager_plugins::router(ctx.clone()))
         .layer(axum::middleware::from_fn(local_only));
     let router = Router::new()
         .merge(health_route("app", ctx.stores.app.is_some()))
         .merge(guarded);
 
-    tting_os_server_kit::serve(router, ctx.config().ports.app_port()).await?;
-    tting_os_plugins::shutdown(&ctx).await;
+    tting_task_manager_server_kit::serve(router, ctx.config().ports.app_port()).await?;
+    tting_task_manager_plugins::shutdown(&ctx).await;
     Ok(())
 }
 
 fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
     let mut rpc = Rpc::new();
-    rpc.merge(tting_os_settings::rpc(ctx.clone()))
-        .merge(tting_os_accounts::rpc(ctx.clone()))
-        .merge(tting_os_calendar::rpc(ctx.clone()))
-        .merge(tting_os_tting::rpc(ctx.clone()))
-        .merge(tting_os_market::rpc(ctx.clone()))
-        .merge(tting_os_skillhub::rpc(ctx.clone()))
-        .merge(tting_os_lab::rpc(ctx.clone()))
-        .merge(tting_os_assistant::rpc(ctx.clone()))
-        .merge(tting_os_exchange::rpc(ctx.clone()))
-        .merge(tting_os_app::rpc(ctx.clone()))
-        .merge(tting_os_app::notices::rpc(ctx.clone()))
-        .merge(tting_os_chat::rpc(ctx.clone()))
-        .merge(tting_os_runs::rpc(ctx.clone()))
-        .merge(tting_os_knowledge::rpc(ctx.clone()))
-        .merge(tting_os_vault::rpc(ctx.clone()))
-        .merge(tting_os_note::rpc(ctx.clone()))
-        .merge(tting_os_outputs::rpc(ctx.clone()))
-        .merge(tting_os_watch::rpc(ctx.clone()))
-        .merge(tting_os_task_mcp::rpc(ctx.clone()))
-        .merge(tting_os_doctor::rpc(ctx.clone()))
-        .merge(tting_os_eval::rpc(ctx.clone()))
-        .merge(tting_os_plugins::rpc(ctx.clone()))
+    rpc.merge(tting_task_manager_settings::rpc(ctx.clone()))
+        .merge(tting_task_manager_accounts::rpc(ctx.clone()))
+        .merge(tting_task_manager_calendar::rpc(ctx.clone()))
+        .merge(tting_task_manager_tting::rpc(ctx.clone()))
+        .merge(tting_task_manager_market::rpc(ctx.clone()))
+        .merge(tting_task_manager_skillhub::rpc(ctx.clone()))
+        .merge(tting_task_manager_lab::rpc(ctx.clone()))
+        .merge(tting_task_manager_assistant::rpc(ctx.clone()))
+        .merge(tting_task_manager_exchange::rpc(ctx.clone()))
+        .merge(tting_task_manager_app::rpc(ctx.clone()))
+        .merge(tting_task_manager_app::notices::rpc(ctx.clone()))
+        .merge(tting_task_manager_chat::rpc(ctx.clone()))
+        .merge(tting_task_manager_runs::rpc(ctx.clone()))
+        .merge(tting_task_manager_knowledge::rpc(ctx.clone()))
+        .merge(tting_task_manager_vault::rpc(ctx.clone()))
+        .merge(tting_task_manager_note::rpc(ctx.clone()))
+        .merge(tting_task_manager_outputs::rpc(ctx.clone()))
+        .merge(tting_task_manager_watch::rpc(ctx.clone()))
+        .merge(tting_task_manager_task_mcp::rpc(ctx.clone()))
+        .merge(tting_task_manager_doctor::rpc(ctx.clone()))
+        .merge(tting_task_manager_eval::rpc(ctx.clone()))
+        .merge(tting_task_manager_plugins::rpc(ctx.clone()))
         .merge(find::rpc(ctx.clone()))
         .merge(live::rpc(ctx.clone()))
         .merge(today::rpc(ctx.clone()))
-        .merge(tting_os_store::memory_rpc(ctx.clone()))
-        .merge(tting_os_collect::rpc(ctx.clone()))
-        .merge(tting_os_enrich::rpc(ctx.clone()));
+        .merge(tting_task_manager_store::memory_rpc(ctx.clone()))
+        .merge(tting_task_manager_collect::rpc(ctx.clone()))
+        .merge(tting_task_manager_enrich::rpc(ctx.clone()));
     let catalog = ctx.i18n.clone();
     rpc.set_translator(Arc::new(move |lang, key, vars| {
-        let vars: tting_os_i18n::Vars = vars.clone().into_iter().collect();
+        let vars: tting_task_manager_i18n::Vars = vars.clone().into_iter().collect();
         catalog.t(lang, key, &vars)
     }));
     rpc
@@ -128,27 +128,27 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
 
 fn internal_rpc(ctx: &Arc<Ctx>) -> Rpc {
     let mut rpc = Rpc::new();
-    rpc.merge(tting_os_accounts::internal_rpc(ctx.clone()))
-        .merge(tting_os_plugins::internal_rpc(ctx.clone()));
+    rpc.merge(tting_task_manager_accounts::internal_rpc(ctx.clone()))
+        .merge(tting_task_manager_plugins::internal_rpc(ctx.clone()));
     rpc
 }
 
 fn build_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<(ToolRegistry, ToolRegistry)> {
-    let mut work = ToolRegistry::new("tting-os-work", &WORK_TOOL_SKILLS);
-    tting_os_runs::work_tools(ctx.clone(), rpc.clone(), &mut work)?;
+    let mut work = ToolRegistry::new("tting-task-manager-work", &WORK_TOOL_SKILLS);
+    tting_task_manager_runs::work_tools(ctx.clone(), rpc.clone(), &mut work)?;
 
-    let mut app = ToolRegistry::new("tting-os", &APP_TOOL_SKILLS)
-        .on_result(tting_os_accounts::names::hook(ctx));
-    tting_os_accounts::tools(ctx.clone(), &mut app)?;
-    tting_os_app::tools(ctx.clone(), &mut app)?;
-    tting_os_chat::tools(ctx.clone(), &mut app)?;
-    tting_os_runs::tools(ctx.clone(), &mut app)?;
-    tting_os_knowledge::tools(ctx.clone(), &mut app)?;
-    tting_os_outputs::tools(ctx.clone(), &mut app)?;
-    tting_os_calendar::tools(ctx.clone(), &mut app)?;
-    tting_os_assistant::tools(ctx.clone(), &mut app)?;
-    tting_os_exchange::tools(ctx.clone(), &mut app)?;
-    tting_os_skillhub::tools(ctx.clone(), &mut app)?;
+    let mut app = ToolRegistry::new("tting-task-manager", &APP_TOOL_SKILLS)
+        .on_result(tting_task_manager_accounts::names::hook(ctx));
+    tting_task_manager_accounts::tools(ctx.clone(), &mut app)?;
+    tting_task_manager_app::tools(ctx.clone(), &mut app)?;
+    tting_task_manager_chat::tools(ctx.clone(), &mut app)?;
+    tting_task_manager_runs::tools(ctx.clone(), &mut app)?;
+    tting_task_manager_knowledge::tools(ctx.clone(), &mut app)?;
+    tting_task_manager_outputs::tools(ctx.clone(), &mut app)?;
+    tting_task_manager_calendar::tools(ctx.clone(), &mut app)?;
+    tting_task_manager_assistant::tools(ctx.clone(), &mut app)?;
+    tting_task_manager_exchange::tools(ctx.clone(), &mut app)?;
+    tting_task_manager_skillhub::tools(ctx.clone(), &mut app)?;
     app.extend_from(&work)?;
     tracing::info!(
         app = app.tools().len(),
@@ -159,28 +159,28 @@ fn build_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<(ToolRegistry, 
 }
 
 fn spawn_loops(ctx: &Arc<Ctx>) {
-    tting_os_runtime::spawn_store_loops(ctx);
-    tting_os_accounts::spawn_loops(ctx.clone());
-    tting_os_tting::spawn_loops(ctx.clone());
-    tting_os_market::spawn_loops(ctx.clone());
-    tting_os_chat::spawn_loops(ctx.clone());
-    tting_os_runs::spawn_loops(ctx.clone());
-    tting_os_knowledge::spawn_loops(ctx.clone());
-    tting_os_index::spawn_loops(
+    tting_task_manager_runtime::spawn_store_loops(ctx);
+    tting_task_manager_accounts::spawn_loops(ctx.clone());
+    tting_task_manager_tting::spawn_loops(ctx.clone());
+    tting_task_manager_market::spawn_loops(ctx.clone());
+    tting_task_manager_chat::spawn_loops(ctx.clone());
+    tting_task_manager_runs::spawn_loops(ctx.clone());
+    tting_task_manager_knowledge::spawn_loops(ctx.clone());
+    tting_task_manager_index::spawn_loops(
         ctx.clone(),
-        tting_os_knowledge::embed::for_index(&ctx.config().embeddings),
+        tting_task_manager_knowledge::embed::for_index(&ctx.config().embeddings),
     );
-    tting_os_outputs::spawn_loops(ctx.clone());
-    tting_os_watch::spawn_loops(ctx.clone());
-    tting_os_task_mcp::spawn_loops(ctx.clone());
-    tting_os_skillhub::spawn_loops(ctx.clone());
-    tting_os_plugins::spawn_loops(ctx.clone());
-    tting_os_collect::spawn_loops(ctx.clone());
-    tting_os_enrich::spawn_loops(ctx.clone());
-    tting_os_index::memory_spawn_loops(ctx.clone());
+    tting_task_manager_outputs::spawn_loops(ctx.clone());
+    tting_task_manager_watch::spawn_loops(ctx.clone());
+    tting_task_manager_task_mcp::spawn_loops(ctx.clone());
+    tting_task_manager_skillhub::spawn_loops(ctx.clone());
+    tting_task_manager_plugins::spawn_loops(ctx.clone());
+    tting_task_manager_collect::spawn_loops(ctx.clone());
+    tting_task_manager_enrich::spawn_loops(ctx.clone());
+    tting_task_manager_index::memory_spawn_loops(ctx.clone());
     let c = ctx.clone();
     tokio::spawn(async move {
-        if let Err(e) = tting_os_settings::drop_provider_keys(&c).await {
+        if let Err(e) = tting_task_manager_settings::drop_provider_keys(&c).await {
             tracing::warn!(error = %e, "unused provider keys not removed");
         }
     });

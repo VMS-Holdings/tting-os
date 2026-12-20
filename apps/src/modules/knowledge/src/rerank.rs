@@ -1,11 +1,11 @@
 //! 하이브리드 검색 상위 K 재정렬 — 판정 모델 listwise (설정 `knowledge.rerank`, 엄격한 시간 제한 · 실패 시 원래 순서).
 
 use std::time::{Duration, Instant};
-use tting_os_base::text::clip;
+use tting_task_manager_base::text::clip;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_search::Scored;
+use tting_task_manager_search::Scored;
 
 use crate::memory::Judge;
 
@@ -32,7 +32,7 @@ pub fn input(q: &str, items: &[Scored], top_k: usize) -> String {
             })
         })
         .collect();
-    tting_os_scrub::scrub(&json!({"query": q, "candidates": cands}).to_string())
+    tting_task_manager_scrub::scrub(&json!({"query": q, "candidates": cands}).to_string())
 }
 
 /// 상위 `top_k` 만 모델 순서로 바꾼다. 시간 초과 · 오류 · 빈 순서면 그대로.
@@ -67,7 +67,7 @@ pub async fn rerank(
     };
     match order {
         Ok(o) if !o.is_empty() => (
-            tting_os_search::apply_order(items, &o, top_k),
+            tting_task_manager_search::apply_order(items, &o, top_k),
             RerankInfo {
                 applied: true,
                 ms,
@@ -101,10 +101,10 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    use tting_os_base::AppResult;
-    use tting_os_base::chat_models::Engine;
-    use tting_os_model::{JsonModel, ModelCall, ModelOutput};
-    use tting_os_search::{Bucket, Candidate, Ranks, Truth};
+    use tting_task_manager_base::AppResult;
+    use tting_task_manager_base::chat_models::Engine;
+    use tting_task_manager_model::{JsonModel, ModelCall, ModelOutput};
+    use tting_task_manager_search::{Bucket, Candidate, Ranks, Truth};
 
     struct Fixed(Value, u64);
 

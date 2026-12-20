@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 use ring::hkdf::{HKDF_SHA256, Salt};
-use tting_os_base::{AppError, AppResult};
+use tting_task_manager_base::{AppError, AppResult};
 use zeroize::Zeroizing;
 
 use crate::vault::{Backend, unavailable};
@@ -33,8 +33,8 @@ type Accounts = BTreeMap<String, String>;
 
 impl FileBackend {
     pub(crate) fn for_service(service: &str) -> AppResult<Self> {
-        let home = tting_os_platform::home_dir();
-        let device = tting_os_platform::device_id()
+        let home = tting_task_manager_platform::home_dir();
+        let device = tting_task_manager_platform::device_id()
             .ok_or_else(|| unavailable("no device id to derive the secrets file key"))?;
         Ok(Self {
             path: home.join("data").join(format!("{service}.vault")),
@@ -131,7 +131,7 @@ impl FileBackend {
         std::fs::create_dir_all(dir).map_err(unavailable)?;
         let tmp = self.path.with_extension("vault.tmp");
         std::fs::write(&tmp, "").map_err(unavailable)?;
-        tting_os_platform::set_private_permissions(&tmp)?;
+        tting_task_manager_platform::set_private_permissions(&tmp)?;
         std::fs::write(&tmp, text).map_err(unavailable)?;
         std::fs::rename(&tmp, &self.path).map_err(unavailable)
     }
@@ -161,7 +161,7 @@ mod tests {
 
     fn backend(dir: &std::path::Path, device: &str) -> FileBackend {
         FileBackend {
-            path: dir.join("ai.tting.os.vault"),
+            path: dir.join("ai.tting.task-manager.vault"),
             device: Zeroizing::new(device.to_string()),
         }
     }

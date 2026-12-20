@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 #[cfg(windows)]
-use tting_os_base::AppError;
-use tting_os_base::AppResult;
+use tting_task_manager_base::AppError;
+use tting_task_manager_base::AppResult;
 
 /// 자식 프로세스를 띄우기 전에 부른다.
 /// Unix 는 새 프로세스 그룹(트리째 끝낼 수 있게), Windows 는 콘솔 창을 띄우지 않는다.

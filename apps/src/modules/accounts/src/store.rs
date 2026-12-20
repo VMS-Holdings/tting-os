@@ -4,9 +4,9 @@
 use std::collections::BTreeMap;
 
 use serde_yaml::{Mapping, Value as Yaml};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{AccountConfig, Config, EditOp, Paths};
-use tting_os_secrets::{SecretKey, SecretStore, SecretString};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{AccountConfig, Config, EditOp, Paths};
+use tting_task_manager_secrets::{SecretKey, SecretStore, SecretString};
 
 use crate::names;
 use crate::oauth::TokenBundle;
@@ -182,7 +182,7 @@ fn new_name(stem: &str, id: &Identity, taken: impl Fn(&str) -> bool) -> String {
     candidates
         .into_iter()
         .find(|c| !taken(c))
-        .unwrap_or_else(|| format!("{with}_{}", tting_os_base::ids::new_id().to_lowercase()))
+        .unwrap_or_else(|| format!("{with}_{}", tting_task_manager_base::ids::new_id().to_lowercase()))
 }
 
 pub(crate) fn identity_yaml(id: &Identity) -> Yaml {
@@ -514,7 +514,7 @@ pub(crate) fn remove(
                 .map(|n| EditOp::delete(&[ACCOUNTS, n.as_str()])),
         );
     }
-    tting_os_config::edit_config_file(paths, None, &ops).map(|_| ())
+    tting_task_manager_config::edit_config_file(paths, None, &ops).map(|_| ())
 }
 
 /// 수집 소스 → 명부 칸. Jira 는 Atlassian 계정 id 로 잇는다.
@@ -585,7 +585,7 @@ pub fn roster_ops(cfg: &Config, source: &str, value: &str, id: &Identity) -> Vec
 pub fn require_connection<'a>(
     cfg: &'a Config,
     key: &str,
-) -> AppResult<&'a tting_os_config::ConnectionConfig> {
+) -> AppResult<&'a tting_task_manager_config::ConnectionConfig> {
     cfg.connections.get(key).ok_or_else(|| {
         AppError::not_found(format!("connection {key}")).keyed(
             "server.error.account_not_found",
@@ -610,7 +610,7 @@ mod tests {
     use super::*;
 
     fn cfg(y: &str) -> Config {
-        tting_os_config::parse(y).unwrap()
+        tting_task_manager_config::parse(y).unwrap()
     }
 
     fn who(id: &str, label: &str) -> Identity {
@@ -625,8 +625,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let paths = Paths::at(tmp.path(), tmp.path());
         std::fs::write(paths.config_file(), text).unwrap();
-        tting_os_config::edit_config_file(&paths, None, ops).unwrap();
-        tting_os_config::load(&paths).unwrap()
+        tting_task_manager_config::edit_config_file(&paths, None, ops).unwrap();
+        tting_task_manager_config::load(&paths).unwrap()
     }
 
     #[test]

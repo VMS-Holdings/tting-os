@@ -1,5 +1,5 @@
 // workspace 이름을 받는 창: 새로 만들거나 이름을 바꾼다. 이름은 ~/.tting/workspace/<이름> 폴더가 된다.
-import { Button, Dialog, DialogContent, Field, Input, toast } from '@tting-os/ui'
+import { Button, Dialog, DialogContent, Field, Input, toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { useT } from '../i18n'
 import { tildePath } from '../parts/place'

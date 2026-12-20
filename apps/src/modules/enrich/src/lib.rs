@@ -14,12 +14,12 @@ use std::time::Duration;
 use chrono::{Datelike, Utc};
 use serde::Deserialize;
 use serde_json::json;
-use tting_os_base::AppResult;
-use tting_os_base::time::local;
-use tting_os_mcp::McpClient;
-use tting_os_model::LiveModel;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_base::time::local;
+use tting_task_manager_mcp::McpClient;
+use tting_task_manager_model::LiveModel;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::Rpc;
 
 pub use env::EnrichEnv;
 pub use stages::run_stage;
@@ -88,7 +88,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 /// 설정 `loops.enrich` 간격(기본 60분)마다 보강한다. `weekdays_only`(기본 켬)면 앱 시간대의 주말은 쉰다.
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     let c = ctx.clone();
-    tting_os_runtime::every_setting(c, "enrich", move || {
+    tting_task_manager_runtime::every_setting(c, "enrich", move || {
         let ctx = ctx.clone();
         async move {
             ctx.memory_sqlite()?;

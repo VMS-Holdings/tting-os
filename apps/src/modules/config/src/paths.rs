@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-/// 시험 · 개발은 `TTING_HOME` · `TTING_OS_APPS_HOME` 으로 격리한다.
+/// 시험 · 개발은 `TTING_HOME` · `TTING_TASK_MANAGER_APPS_HOME` 으로 격리한다.
 #[derive(Debug, Clone)]
 pub struct Paths {
     pub home: PathBuf,
@@ -10,8 +10,8 @@ pub struct Paths {
 
 impl Paths {
     pub fn from_env() -> Self {
-        let home = tting_os_platform::home_dir();
-        let apps_home = std::env::var_os("TTING_OS_APPS_HOME")
+        let home = tting_task_manager_platform::home_dir();
+        let apps_home = std::env::var_os("TTING_TASK_MANAGER_APPS_HOME")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(default_apps_home);
@@ -173,8 +173,8 @@ fn default_apps_home() -> PathBuf {
             if is_apps_home(&res) {
                 return res;
             }
-            // Linux 패키지: /usr/bin/<실행 파일> → /usr/lib/tting-os
-            let lib = dir.join("lib").join("tting-os");
+            // Linux 패키지: /usr/bin/<실행 파일> → /usr/lib/tting-task-manager
+            let lib = dir.join("lib").join("tting-task-manager");
             if is_apps_home(&lib) {
                 return lib;
             }

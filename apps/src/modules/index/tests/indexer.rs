@@ -2,8 +2,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use serde_json::json;
-use tting_os_index::fake::{FakeEmbed, FakeSource, hash_vector};
-use tting_os_index::{
+use tting_task_manager_index::fake::{FakeEmbed, FakeSource, hash_vector};
+use tting_task_manager_index::{
     Bucket, Dir, Doc, Edge, Embed, Filters, IndexSet, Indexer, Item, Layer, Node, OutboxSource,
     Status,
 };
@@ -223,7 +223,7 @@ async fn rebuild_without_embedder_uses_cache_only() {
     set.cache()
         .put(
             MODEL,
-            &tting_os_base::hash::embed_text_hash("점심 메뉴"),
+            &tting_task_manager_base::hash::embed_text_hash("점심 메뉴"),
             &hash_vector("점심 메뉴"),
         )
         .unwrap();

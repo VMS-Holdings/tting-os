@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_index::rrf::{LIMIT, QUOTA_PER_BUCKET, RRF_K};
-pub use tting_os_index::{Bucket, Ranks};
+use tting_task_manager_index::rrf::{LIMIT, QUOTA_PER_BUCKET, RRF_K};
+pub use tting_task_manager_index::{Bucket, Ranks};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -127,7 +127,7 @@ pub fn fuse(cands: Vec<Candidate>, opts: FuseOpts) -> Vec<Scored> {
             candidate: c,
         })
         .collect();
-    tting_os_index::rrf::fill_buckets(
+    tting_task_manager_index::rrf::fill_buckets(
         scored,
         |s| s.candidate.bucket,
         |s| s.score,

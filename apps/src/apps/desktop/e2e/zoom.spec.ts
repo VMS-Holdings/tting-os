@@ -8,7 +8,7 @@ const toast = (page: Page, text: string) => page.locator('[data-sonner-toast]:no
 
 test.beforeEach(async ({ page }) => {
   await page.goto(`${APP}/#/today`)
-  await page.evaluate(() => localStorage.removeItem('tting-os.zoom'))
+  await page.evaluate(() => localStorage.removeItem('tting-task-manager.zoom'))
   await page.reload()
   await expect(page.locator('[data-screen="today"]')).toBeVisible()
 })

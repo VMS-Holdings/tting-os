@@ -85,7 +85,7 @@ pub fn normalize(kind: &str, raw: &str) -> String {
 
 #[cfg(test)]
 fn checksum(kind: &str, raw: &str) -> String {
-    tting_os_base::hash::sha256_hex(normalize(kind, raw))
+    tting_task_manager_base::hash::sha256_hex(normalize(kind, raw))
 }
 
 /// 정규화 텍스트 사이 줄 단위 차이 (사라진 줄 `- `, 새 줄 `+ `). 상한 글자 수.

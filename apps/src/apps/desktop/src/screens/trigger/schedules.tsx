@@ -23,7 +23,7 @@ import {
   Textarea,
   WeekdayPicker,
   cn,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { CalendarClock, MoreHorizontal, Repeat } from 'lucide-react'
 import * as React from 'react'
 import type { RoleSetting, Schedule } from '../../api-types'

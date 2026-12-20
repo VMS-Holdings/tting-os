@@ -1,5 +1,5 @@
 // 플러그인 설치 · 업데이트 · 지우기와 권한 동의 대화상자 (권한은 설치 전에 보인다).
-import { Badge, Button, DialogContent, Dialog, Spinner, toast } from '@tting-os/ui'
+import { Badge, Button, DialogContent, Dialog, Spinner, toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { PluginInstallResult, PluginPermissions, PluginRequires } from '../../api-types'
 import { tKey, useT } from '../../i18n'

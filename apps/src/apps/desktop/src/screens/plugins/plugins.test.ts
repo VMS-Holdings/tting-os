@@ -6,8 +6,8 @@ import { ACTION_SCOPES, type Entry, eventScope, frameSrc, installState, isShellK
 describe('plugins', () => {
   it('builds the per-plugin origin for each OS', () => {
     const f = { id: 'hello', entry: 'index.html', version: '0.1.1' }
-    expect(frameSrc(f, 'macos-arm64')).toBe('tting-os-plugin://hello/index.html?v=0.1.1')
-    expect(frameSrc(f, 'windows-x64')).toBe('http://tting-os-plugin.localhost/hello/index.html?v=0.1.1')
+    expect(frameSrc(f, 'macos-arm64')).toBe('tting-task-manager-plugin://hello/index.html?v=0.1.1')
+    expect(frameSrc(f, 'windows-x64')).toBe('http://tting-task-manager-plugin.localhost/hello/index.html?v=0.1.1')
     expect(frameSrc({ ...f, entry: 'views/folder.html' }, 'macos-arm64', true)).toBe('/__plugin-ui/hello/views/folder.html?v=0.1.1')
     expect(frameSrc({ ...f, id: 'window', builtin: true }, 'windows-x64')).toBe('/plugin-ui/window/index.html?v=0.1.1')
   })

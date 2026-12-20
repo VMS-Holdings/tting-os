@@ -3,7 +3,7 @@
 # 맥 판을 올린 뒤 GitHub Actions(app-release.yml)를 불러 같은 태그의 Windows x64 · Linux x64 판을 그 릴리스와 latest.json 에 싣는다.
 #   bash apps/scripts/release.sh            # 다음 번호로 빌드 · 태그 · 릴리스
 #   bash apps/scripts/release.sh --dry-run  # 빌드만 하고 올리지 않는다
-# 조건: origin/main 과 같은 깨끗한 main, 업데이터 서명 키 .keys/updater.key (git 무시, TTING_OS_UPDATER_KEY 로 바꿀 수 있다).
+# 조건: origin/main 과 같은 깨끗한 main, 업데이터 서명 키 .keys/updater.key (git 무시, TTING_TASK_MANAGER_UPDATER_KEY 로 바꿀 수 있다).
 # 코드 서명은 ad-hoc(-) 하나다(Apple Silicon 실행 요건). 키체인을 건드리는 단계는 두지 않는다. 업데이터 서명은 파일 키(minisign)다.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -15,7 +15,7 @@ dry=0
 [ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || { echo "release runs on macOS arm64 only" >&2; exit 1; }
 # 보이스 모드의 받아쓰기(whisper.cpp)를 빌드한다
 command -v cmake >/dev/null || { echo "cmake not found (brew install cmake)" >&2; exit 1; }
-key="${TTING_OS_UPDATER_KEY:-$repo/.keys/updater.key}"
+key="${TTING_TASK_MANAGER_UPDATER_KEY:-$repo/.keys/updater.key}"
 [ -f "$key" ] || { echo "updater signing key not found: $key" >&2; exit 1; }
 
 cd "$repo"
@@ -28,7 +28,7 @@ fi
 
 ver="$(bash "$apps/scripts/version.sh")"
 tag="app-v$ver"
-echo "== tting-os $ver (macos-arm64)"
+echo "== tting-task-manager $ver (macos-arm64)"
 
 # 버전은 태그가 정본이다 — 빌드할 때만 써 넣고 끝나면 되돌린다
 restore() { git -C "$repo" checkout -q -- apps/Cargo.toml apps/Cargo.lock apps/src/apps/desktop/package.json 2>/dev/null || true; }
@@ -40,7 +40,7 @@ node -e 'const f=process.argv[1];const fs=require("fs");const j=JSON.parse(fs.re
 (cd "$apps" && pnpm install --frozen-lockfile >/dev/null)
 # 앱 자원 lindera/ 에 싣는 형태소 사전 (이미 받았으면 SHA-256 만 맞춰 본다)
 bash "$apps/scripts/lindera/fetch.sh"
-export TTING_OS_VERSION="$ver"
+export TTING_TASK_MANAGER_VERSION="$ver"
 export TAURI_SIGNING_PRIVATE_KEY="$(cat "$key")"
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
 export APPLE_SIGNING_IDENTITY="-"
@@ -53,10 +53,10 @@ b="$apps/target/aarch64-apple-darwin/release/bundle"
 out="$apps/dist/release/$ver"
 rm -rf "$out" && mkdir -p "$out"
 cp "$b"/dmg/*.dmg "$out/"
-cp "$b/macos/ttingOS.app.tar.gz" "$out/ttingOS_${ver}_aarch64.app.tar.gz"
-cp "$b/macos/ttingOS.app.tar.gz.sig" "$out/ttingOS_${ver}_aarch64.app.tar.gz.sig"
-app="$b/macos/ttingOS.app"
-got="$("$app/Contents/MacOS/tting-os" --version | awk '{print $2}')"
+cp "$b/macos/tting-task-manager.app.tar.gz" "$out/tting-task-manager_${ver}_aarch64.app.tar.gz"
+cp "$b/macos/tting-task-manager.app.tar.gz.sig" "$out/tting-task-manager_${ver}_aarch64.app.tar.gz.sig"
+app="$b/macos/tting-task-manager.app"
+got="$("$app/Contents/MacOS/tting-task-manager" --version | awk '{print $2}')"
 [ "$got" = "$ver" ] || { echo "CLI version $got != $ver" >&2; exit 1; }
 [ ! -e "$app/Contents/Resources/pg" ] || { echo "bundle still has Resources/pg" >&2; exit 1; }
 for d in lindera-ko-dic lindera-ipadic lindera-jieba; do
@@ -84,10 +84,10 @@ plutil -extract NSMicrophoneUsageDescription raw "$app/Contents/Info.plist" >/de
 codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q "com.apple.security.device.audio-input" \
   || { echo "bundle has no microphone entitlement" >&2; exit 1; }
 
-base="https://github.com/VMS-Holdings/tting-os/releases/download/$tag"
-upd="ttingOS_${ver}_aarch64.app.tar.gz"
+base="https://github.com/VMS-Holdings/tting-task-manager/releases/download/$tag"
+upd="tting-task-manager_${ver}_aarch64.app.tar.gz"
 jq -n --arg v "$ver" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg url "$base/$upd" --arg sig "$(cat "$out/$upd.sig")" \
-  '{version: $v, notes: "tting-os \($v)", pub_date: $now, platforms: {"darwin-aarch64": {signature: $sig, url: $url}}}' > "$out/latest.json"
+  '{version: $v, notes: "tting-task-manager \($v)", pub_date: $now, platforms: {"darwin-aarch64": {signature: $sig, url: $url}}}' > "$out/latest.json"
 (cd "$out" && for f in *.dmg *.app.tar.gz; do shasum -a 256 "$f" > "$f.sha256"; done)
 ls -la "$out"
 
@@ -97,13 +97,13 @@ if [ "$dry" = 1 ]; then
 fi
 git tag "$tag" HEAD
 git push -q origin "$tag"
-gh release create "$tag" "$out"/* --title "tting-os $ver" --latest \
-  --notes "tting-os $ver — macOS (Apple Silicon). Not notarized yet: on first launch macOS blocks it; open System Settings → Privacy & Security and click \"Open Anyway\"."
+gh release create "$tag" "$out"/* --title "tting-task-manager $ver" --latest \
+  --notes "tting-task-manager $ver — macOS (Apple Silicon). Not notarized yet: on first launch macOS blocks it; open System Settings → Privacy & Security and click \"Open Anyway\"."
 echo "released $tag"
 
 # Windows · Linux 판은 GitHub Actions 가 빌드해 이 릴리스에 올리고 latest.json 에 합친다. 실패해도 맥 릴리스는 그대로 둔다.
-if gh workflow run app-release.yml -R VMS-Holdings/tting-os --ref main -f tag="$tag"; then
-  echo "Windows · Linux build started: gh run list -R VMS-Holdings/tting-os -w app-release.yml"
+if gh workflow run app-release.yml -R VMS-Holdings/tting-task-manager --ref main -f tag="$tag"; then
+  echo "Windows · Linux build started: gh run list -R VMS-Holdings/tting-task-manager -w app-release.yml"
 else
-  echo "warning: could not start the Windows · Linux build. Run it later: gh workflow run app-release.yml -R VMS-Holdings/tting-os -f tag=$tag" >&2
+  echo "warning: could not start the Windows · Linux build. Run it later: gh workflow run app-release.yml -R VMS-Holdings/tting-task-manager -f tag=$tag" >&2
 fi

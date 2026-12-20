@@ -3,10 +3,10 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult, vars};
-use tting_os_config::{AccountConfig, Config, ConnectionConfig};
-use tting_os_mcp::ResultHook;
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::{AppError, AppResult, vars};
+use tting_task_manager_config::{AccountConfig, Config, ConnectionConfig};
+use tting_task_manager_mcp::ResultHook;
+use tting_task_manager_runtime::Ctx;
 
 pub const NAME_MAX: usize = 20;
 pub const NOTE_MAX: usize = 200;
@@ -171,7 +171,7 @@ mod tests {
     use super::*;
 
     fn cfg() -> Config {
-        tting_os_config::parse(
+        tting_task_manager_config::parse(
             "connections:\n  naver_jin: {name: 개인, provider: naver, setup: app_password, username: jin}\n  g1: {name: My Work, provider: google, setup: oauth}\naccounts:\n  w_imap: {source: imap, connection: naver_jin}\n  w_caldav: {source: caldav, connection: naver_jin}\n  w_gcal: {source: gcal, connection: g1}\n  tting: {provider: tting}\n",
         )
         .unwrap()
@@ -209,7 +209,7 @@ mod tests {
     #[test]
     fn a_second_account_is_named_after_its_workspace() {
         let c: Config =
-            tting_os_config::parse("connections: {a: {name: Linear, provider: linear}}").unwrap();
+            tting_task_manager_config::parse("connections: {a: {name: Linear, provider: linear}}").unwrap();
         assert_eq!(for_account(&c, "Notion", "Acme · a@x.io"), "Notion");
         assert_eq!(for_account(&c, "Linear", "Acme · a@x.io"), "Linear Acme");
         assert_eq!(for_account(&c, "Linear", "alex@x.io"), "Linear alex");

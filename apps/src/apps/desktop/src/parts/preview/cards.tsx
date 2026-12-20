@@ -1,5 +1,5 @@
 // 대화 기록 안의 결과물 카드 · 보낸 코멘트 묶음, 칸 아래 입력의 코멘트 칩
-import { Button, IconButton } from '@tting-os/ui'
+import { Button, IconButton } from '@tting-task-manager/ui'
 import { MessageSquare, X } from 'lucide-react'
 import * as React from 'react'
 import type { Preview, PreviewComment, SentComment } from '../../api-types'

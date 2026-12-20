@@ -1,5 +1,5 @@
 //! 예약 프롬프트 작업: 적어 둔 지시를 주기마다 모델로 돌리고 결과를 남긴다 (할 일 · Run 없이).
-//! `tools = read` 면 tting-os 읽기 도구(`/mcp/connect` 의 get_ · list_ · search_ 와 memory)만 쓴다.
+//! `tools = read` 면 tting-task-manager 읽기 도구(`/mcp/connect` 의 get_ · list_ · search_ 와 memory)만 쓴다.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -8,13 +8,13 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
-use tting_os_base::chat_models::{Engine, engine_of_model};
-use tting_os_base::{AppError, AppResult, ids::new_id, text::clip};
-use tting_os_db::rusqlite::{Row, params};
-use tting_os_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
-use tting_os_model::catalog;
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::NoticeLevel;
+use tting_task_manager_base::chat_models::{Engine, engine_of_model};
+use tting_task_manager_base::{AppError, AppResult, ids::new_id, text::clip};
+use tting_task_manager_db::rusqlite::{Row, params};
+use tting_task_manager_db::{Json, Ms, RowExt, Store, all, exec, first, scalar};
+use tting_task_manager_model::catalog;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::NoticeLevel;
 
 use crate::recur::{Action, Recur};
 
@@ -30,15 +30,15 @@ const SKILL: &str = "batch/prompt-job";
 
 /// `tools = read` 일 때 허락하는 도구 (쓰기 도구는 목록에 없어 거절된다)
 const READ_TOOLS: [&str; 9] = [
-    "mcp__tting-os__get_today",
-    "mcp__tting-os__list_tasks",
-    "mcp__tting-os__get_task",
-    "mcp__tting-os__search_all",
-    "mcp__tting-os__list_chats",
-    "mcp__tting-os__get_chat",
-    "mcp__tting-os__list_runs",
-    "mcp__tting-os__get_run",
-    "mcp__tting-os-memory",
+    "mcp__tting-task-manager__get_today",
+    "mcp__tting-task-manager__list_tasks",
+    "mcp__tting-task-manager__get_task",
+    "mcp__tting-task-manager__search_all",
+    "mcp__tting-task-manager__list_chats",
+    "mcp__tting-task-manager__get_chat",
+    "mcp__tting-task-manager__list_runs",
+    "mcp__tting-task-manager__get_run",
+    "mcp__tting-task-manager-memory",
 ];
 
 #[derive(Debug, Clone, Serialize)]
@@ -94,7 +94,7 @@ pub struct HistoryArgs {
 }
 
 impl Job {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             title: r.get("title")?,
@@ -116,7 +116,7 @@ impl Job {
 }
 
 impl JobRun {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             id: r.get("id")?,
             job_id: r.get("job_id")?,
@@ -206,7 +206,7 @@ pub async fn save(ctx: &Arc<Ctx>, a: SaveArgs) -> AppResult<Value> {
         .map(|m| m.trim().to_string())
         .filter(|m| !m.is_empty());
     if let Some(m) = &model
-        && !tting_os_base::chat_models::is_valid_model_setting(m)
+        && !tting_task_manager_base::chat_models::is_valid_model_setting(m)
     {
         return Err(AppError::invalid(format!("invalid model: {m}")));
     }
@@ -215,7 +215,7 @@ pub async fn save(ctx: &Arc<Ctx>, a: SaveArgs) -> AppResult<Value> {
         .map(|e| e.trim().to_string())
         .filter(|e| !e.is_empty());
     if let Some(e) = &effort
-        && !tting_os_config::EFFORTS.contains(&e.as_str())
+        && !tting_task_manager_config::EFFORTS.contains(&e.as_str())
     {
         return Err(AppError::invalid(format!("unknown effort: {e}")));
     }
@@ -387,7 +387,7 @@ async fn finish(
     let (state, output, error, cost) = match result {
         Ok((text, cost)) => (
             "done",
-            Some(clip(&tting_os_scrub::scrub(&text), OUTPUT_MAX)),
+            Some(clip(&tting_task_manager_scrub::scrub(&text), OUTPUT_MAX)),
             None,
             Some(cost),
         ),
@@ -509,8 +509,8 @@ fn rules(ctx: &Ctx, job: &Job) -> AppResult<String> {
     skills.render(
         SKILL,
         "rules",
-        &tting_os_skills::slots! {
-            "today" => tting_os_base::time::today_kst().to_string(),
+        &tting_task_manager_skills::slots! {
+            "today" => tting_task_manager_base::time::today_kst().to_string(),
             "language" => cfg.language(),
             "tools" => tools.unwrap_or_default(),
         },
@@ -528,7 +528,7 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
     let system = rules(ctx, job)?;
     if engine_of_model(&model) == Engine::Agy {
         // agy 는 도구를 끄고 글 하나만 받는다
-        let out = tting_os_model::run_json(tting_os_model::ModelCall {
+        let out = tting_task_manager_model::run_json(tting_task_manager_model::ModelCall {
             model: &model,
             system: &system,
             input: &job.prompt,
@@ -569,8 +569,8 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
         std::fs::write(
             &mcp,
             json!({"mcpServers": {
-                "tting-os": {"type": "http", "url": format!("{app}/mcp/connect")},
-                "tting-os-memory": {"type": "http", "url": mem},
+                "tting-task-manager": {"type": "http", "url": format!("{app}/mcp/connect")},
+                "tting-task-manager-memory": {"type": "http", "url": mem},
             }})
             .to_string(),
         )
@@ -578,16 +578,16 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
         args.extend(["--mcp-config".into(), mcp.to_string_lossy().to_string()]);
         args.extend(["--allowedTools".into(), READ_TOOLS.join(",")]);
     }
-    let mut cmd = tokio::process::Command::new(tting_os_chat::cli_bin(
-        tting_os_base::chat_models::Engine::Claude,
+    let mut cmd = tokio::process::Command::new(tting_task_manager_chat::cli_bin(
+        tting_task_manager_base::chat_models::Engine::Claude,
     ));
-    tting_os_platform::prepare_tokio_command(&mut cmd);
+    tting_task_manager_platform::prepare_tokio_command(&mut cmd);
     let mut child = cmd
         .args(&args)
         .current_dir(dir.path())
         .env(
             "PATH",
-            tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
+            tting_task_manager_platform::user_path(std::env::var_os("PATH").as_deref()),
         )
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

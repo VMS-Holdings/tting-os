@@ -1,18 +1,18 @@
 //! 작업 설계 설정: 영역 · 역할을 config.yml 과 스킬 사본에 쓰고 다시 읽는다 (DB 없음).
 
 use serde_json::{Value, json};
-use tting_os_server_kit::Rpc;
-use tting_os_testkit::TestCtx;
+use tting_task_manager_server_kit::Rpc;
+use tting_task_manager_testkit::TestCtx;
 
-async fn set_area(r: &Rpc, a: Value) -> Result<Value, tting_os_base::AppError> {
+async fn set_area(r: &Rpc, a: Value) -> Result<Value, tting_task_manager_base::AppError> {
     r.call("agents.set_area", a).await
 }
 
-async fn save_role(r: &Rpc, a: Value) -> Result<Value, tting_os_base::AppError> {
+async fn save_role(r: &Rpc, a: Value) -> Result<Value, tting_task_manager_base::AppError> {
     r.call("agents.save_role", a).await
 }
 
-async fn delete_role(r: &Rpc, name: &str) -> Result<Value, tting_os_base::AppError> {
+async fn delete_role(r: &Rpc, name: &str) -> Result<Value, tting_task_manager_base::AppError> {
     r.call("agents.delete_role", json!({ "name": name })).await
 }
 
@@ -20,7 +20,7 @@ async fn delete_role(r: &Rpc, name: &str) -> Result<Value, tting_os_base::AppErr
 async fn areas_and_roles_round_trip() {
     let t = TestCtx::new("{}");
     let ctx = t.ctx.clone();
-    let r = tting_os_chat::rpc(ctx.clone());
+    let r = tting_task_manager_chat::rpc(ctx.clone());
     let v = set_area(
         &r,
         json!({"area": "task_chat", "model": "claude-haiku-5-5", "effort": "high", "ask": ["Bash", "Edit"], "deny": ["Bash", "WebFetch"]}),

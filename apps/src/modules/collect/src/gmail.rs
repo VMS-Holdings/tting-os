@@ -4,9 +4,9 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_mail::{Addr, Mail};
-use tting_os_store::ops;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_mail::{Addr, Mail};
+use tting_task_manager_store::ops;
 
 use crate::Collector;
 use crate::env::{Account, CollectEnv, Report};
@@ -109,7 +109,7 @@ impl Collector for Gmail {
         let since = ops::get_cursor(&env.store, &sub.id)
             .await?
             .and_then(|c| NaiveDate::parse_from_str(&c, "%Y-%m-%d").ok())
-            .unwrap_or_else(|| tting_os_base::time::today_kst() - Duration::days(FIRST_DAYS));
+            .unwrap_or_else(|| tting_task_manager_base::time::today_kst() - Duration::days(FIRST_DAYS));
         let mut latest: Option<DateTime<Utc>> = None;
         let mut page: Option<String> = None;
         for _ in 0..PAGES_MAX {
@@ -150,7 +150,7 @@ impl Collector for Gmail {
             }
         }
         let next = latest
-            .map(tting_os_base::time::kst_date)
+            .map(tting_task_manager_base::time::kst_date)
             .map_or(since, |d| d.max(since));
         ops::set_sync(&env.store, &sub.id, Some(&next.to_string()), "ok", None).await
     }

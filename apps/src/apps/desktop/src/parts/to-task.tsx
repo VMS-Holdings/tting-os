@@ -1,5 +1,5 @@
 // 「할 일로」: 메일 · 노트에서 온 제목을 채운 새 할 일 입력 창. 확인하고 Enter 로 만든다.
-import { Dialog, DialogContent, toast } from '@tting-os/ui'
+import { Dialog, DialogContent, toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { Item, TaskDraft, TaskFrom } from '../api-types'
 import { useT } from '../i18n'

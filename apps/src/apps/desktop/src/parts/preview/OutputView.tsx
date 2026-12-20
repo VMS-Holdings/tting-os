@@ -21,7 +21,7 @@ import {
   TabsTrigger,
   Textarea,
   toast,
-} from '@tting-os/ui'
+} from '@tting-task-manager/ui'
 import { ChevronDown, ExternalLink, FileCode, FileImage, FileText, FileType, Maximize2, Minimize2, MousePointerClick, Send, X } from 'lucide-react'
 import * as React from 'react'
 import { openPreview } from '../../api'

@@ -176,7 +176,7 @@ test('old addresses land on the new screens', async ({ page }) => {
   await open(page, 'docs')
   await expect(page).toHaveURL(/#\/help\?tab=docs$/)
   await expect(page.getByRole('tab', { name: 'Docs' })).toHaveAttribute('data-state', 'active')
-  await expect(page.getByText(/^tting-os \d/)).toBeVisible()
+  await expect(page.getByText(/^tting-task-manager \d/)).toBeVisible()
 })
 
 test('switching the workspace changes tasks, chats and today together', async ({ page }) => {
@@ -203,7 +203,7 @@ test('switching the workspace changes tasks, chats and today together', async ({
 test('the tutorial starts on Today, then shows the three tabs on the Task screen', async ({ page }) => {
   await page.goto(`${APP}/?tour=0#/mail`)
   const card = page.getByRole('dialog')
-  await expect(card.getByText('Welcome to tting-os')).toBeVisible()
+  await expect(card.getByText('Welcome to tting-task-manager')).toBeVisible()
   await expect(page).toHaveURL(/#\/today$/)
   await page.keyboard.press('ArrowRight')
   await expect(card.getByText('The app opens on Today, the first item in the sidebar', { exact: false })).toBeVisible()

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult, vars};
+use tting_task_manager_base::{AppError, AppResult, vars};
 
 use crate::manifest::MANIFEST_VERSIONS;
 
@@ -199,7 +199,7 @@ impl Remote {
         Self {
             api: api.trim_end_matches('/').into(),
             download: download.trim_end_matches('/').into(),
-            http: tting_os_server_kit::http_client(FETCH_TIMEOUT),
+            http: tting_task_manager_server_kit::http_client(FETCH_TIMEOUT),
         }
     }
 
@@ -346,7 +346,7 @@ mod tests {
         let reg = verify(
             &real(),
             crate::keys::REGISTRY_PUBLIC_KEYS,
-            "VMS-Holdings/tting-os-plugin",
+            "VMS-Holdings/tting-task-manager-plugin",
             None,
         )
         .unwrap();
@@ -361,7 +361,7 @@ mod tests {
         let e = verify(
             &s,
             crate::keys::REGISTRY_PUBLIC_KEYS,
-            "VMS-Holdings/tting-os-plugin",
+            "VMS-Holdings/tting-task-manager-plugin",
             None,
         )
         .unwrap_err();
@@ -371,7 +371,7 @@ mod tests {
     #[test]
     fn rollback_and_repo_are_rejected() {
         let keys = crate::keys::REGISTRY_PUBLIC_KEYS;
-        let e = verify(&real(), keys, "VMS-Holdings/tting-os-plugin", Some(99)).unwrap_err();
+        let e = verify(&real(), keys, "VMS-Holdings/tting-task-manager-plugin", Some(99)).unwrap_err();
         assert_eq!(e.key(), Some("server.error.plugin_registry_rollback"));
         let e = verify(&real(), keys, "someone/else", None).unwrap_err();
         assert_eq!(e.key(), Some("server.error.plugin_registry_repo"));
@@ -398,19 +398,19 @@ mod tests {
     #[test]
     fn asset_urls_must_be_repo_releases() {
         let r = Remote::github();
-        let repo = "VMS-Holdings/tting-os-plugin";
-        assert!(r.allowed(repo, "https://github.com/VMS-Holdings/tting-os-plugin/releases/download/hello-v0.1.1/hello-0.1.1-macos-arm64.tar.gz"));
+        let repo = "VMS-Holdings/tting-task-manager-plugin";
+        assert!(r.allowed(repo, "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/hello-v0.1.1/hello-0.1.1-macos-arm64.tar.gz"));
         assert!(!r.allowed(
             repo,
-            "https://github.com/evil/tting-os-plugin/releases/download/x.tar.gz"
+            "https://github.com/evil/tting-task-manager-plugin/releases/download/x.tar.gz"
         ));
         assert!(!r.allowed(
             repo,
-            "https://example.com/VMS-Holdings/tting-os-plugin/releases/download/x"
+            "https://example.com/VMS-Holdings/tting-task-manager-plugin/releases/download/x"
         ));
         assert!(!r.allowed(
             repo,
-            "https://github.com/VMS-Holdings/tting-os-plugin/releases/download/../../x"
+            "https://github.com/VMS-Holdings/tting-task-manager-plugin/releases/download/../../x"
         ));
         assert!(newer("0.10.0", "0.9.9") && !newer("0.1.0", "0.1.0"));
     }

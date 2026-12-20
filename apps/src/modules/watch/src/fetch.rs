@@ -3,11 +3,11 @@
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use tting_os_base::{AppError, AppResult};
-use tting_os_collect::env::LiveHttp;
-pub use tting_os_collect::read::Read;
-use tting_os_collect::read::read;
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_collect::env::LiveHttp;
+pub use tting_task_manager_collect::read::Read;
+use tting_task_manager_collect::read::read;
+use tting_task_manager_runtime::Ctx;
 
 use crate::normalize::html_text;
 
@@ -40,7 +40,7 @@ pub fn kind_of(url: &str) -> &'static str {
 }
 
 static WEB: LazyLock<reqwest::Client> =
-    LazyLock::new(|| tting_os_server_kit::http_client(Duration::from_secs(20)));
+    LazyLock::new(|| tting_task_manager_server_kit::http_client(Duration::from_secs(20)));
 static HTTP: LazyLock<LiveHttp> = LazyLock::new(LiveHttp::default);
 
 /// MCP 읽기는 요청 여러 번(세션 열기 · 도구 목록 · 댓글)이라 요청마다 걸린 시간 제한만으로는 길어진다.
@@ -49,7 +49,7 @@ const READ_TIMEOUT: Duration = Duration::from_secs(60);
 /// 감시 대상 원문. web 이 아니면 수집기와 같은 계정 · 토큰 · MCP 경로로 읽는다. Jira 는 닿는 Atlassian 연결이
 /// 없으면 웹으로 읽는다.
 pub async fn fetch(ctx: &Arc<Ctx>, kind: &str, url: &str) -> AppResult<Read> {
-    let tokens = tting_os_accounts::CtxTokens(ctx.clone());
+    let tokens = tting_task_manager_accounts::CtxTokens(ctx.clone());
     let config = ctx.config();
     let job = async {
         if kind == "web" {
@@ -90,7 +90,7 @@ async fn web(url: &str) -> AppResult<Read> {
 }
 
 fn unavailable(what: &str, e: impl std::fmt::Display) -> AppError {
-    AppError::unavailable(tting_os_scrub::scrubbed_line(&format!("{what}: {e}"), 300))
+    AppError::unavailable(tting_task_manager_scrub::scrubbed_line(&format!("{what}: {e}"), 300))
 }
 
 #[cfg(test)]
@@ -122,7 +122,7 @@ mod tests {
 
     #[tokio::test]
     async fn skips_without_tokens() {
-        let t = tting_os_testkit::TestCtx::new("{}");
+        let t = tting_task_manager_testkit::TestCtx::new("{}");
         let ctx = t.ctx.clone();
         for (k, u) in [
             ("slack", "https://a.slack.com/archives/C1"),

@@ -1,5 +1,5 @@
 // 받은 메모: 할 일에 붙지 않은 빠른 메모. 페이지나 할 일로 옮긴다
-import { Card, EmptyState, ErrorLine, IconButton, InlineEdit, Input, ListRow, ScrollArea, SkeletonList, toast } from '@tting-os/ui'
+import { Card, EmptyState, ErrorLine, IconButton, InlineEdit, Input, ListRow, ScrollArea, SkeletonList, toast } from '@tting-task-manager/ui'
 import { FilePlus, History, Inbox, ListPlus, Pencil, StickyNote, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import type { Item } from '../../api-types'

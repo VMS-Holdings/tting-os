@@ -1,4 +1,4 @@
-//! tting-os 자체에 대한 불만을 tting-os 팀에: `feedback_lookup` 은 공개 저장소의 이슈 · PR 이 어디까지 왔는지
+//! tting-task-manager 자체에 대한 불만을 tting-task-manager 팀에: `feedback_lookup` 은 공개 저장소의 이슈 · PR 이 어디까지 왔는지
 //! (열림 · 고치는 중 · 머지 · 릴리스) 알려 주고, `feedback_report` 는 tting.ai 를 거쳐 팀 Slack 으로 바로 보낸다. 절차는 `app-mcp-instructions`.
 
 use std::sync::{Arc, LazyLock};
@@ -8,20 +8,20 @@ use chrono::{DateTime, Duration, Utc};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::text::{clip, clip_line};
-use tting_os_base::{AppError, AppResult, hash::sha256_hex, ids::new_id};
-use tting_os_db::rusqlite::params;
-use tting_os_db::{Json, Ms, RowExt, Store, exec, first, scalar};
-use tting_os_mcp::{
+use tting_task_manager_base::text::{clip, clip_line};
+use tting_task_manager_base::{AppError, AppResult, hash::sha256_hex, ids::new_id};
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{Json, Ms, RowExt, Store, exec, first, scalar};
+use tting_task_manager_mcp::{
     ToolOutput, ToolRegistry, arg, array_of, enumeration, integer, req, require_str, str_arg,
     string,
 };
-use tting_os_runtime::Ctx;
-use tting_os_scrub::scrub;
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_scrub::scrub;
 
 use crate::{send, set_state};
 
-pub(crate) const REPO: &str = "VMS-Holdings/tting-os";
+pub(crate) const REPO: &str = "VMS-Holdings/tting-task-manager";
 const TARGET: &str = "tting";
 const KIND: &str = "os_feedback";
 /// AI 가 잘못 알아들어 쏟아 내지 않게 막는 이 컴퓨터의 하루 상한. 모두 합친 상한(99)은 tting.ai 가 센다.
@@ -43,10 +43,10 @@ const EXCERPT_CHARS: usize = 240;
 const TIMEOUT: StdDuration = StdDuration::from_secs(20);
 
 static CLIENT: LazyLock<reqwest::Client> =
-    LazyLock::new(|| tting_os_server_kit::http_client(TIMEOUT));
+    LazyLock::new(|| tting_task_manager_server_kit::http_client(TIMEOUT));
 
 fn github_api() -> String {
-    std::env::var("TTING_OS_GITHUB_API_URL").unwrap_or_else(|_| "https://api.github.com".into())
+    std::env::var("TTING_TASK_MANAGER_GITHUB_API_URL").unwrap_or_else(|_| "https://api.github.com".into())
 }
 
 /// 공개 저장소라 토큰 없이 읽는다. GitHub 연결이 있으면 그 토큰으로 상한만 넓힌다.
@@ -69,7 +69,7 @@ async fn github_get(path: &str, query: &[(&str, &str)], token: Option<&str>) -> 
         403 | 429 => Err(AppError::unavailable(
             "GitHub's request limit is used up for now: try again in a few minutes (connecting GitHub in Settings → Connections raises it)",
         )),
-        _ => Err(AppError::unavailable(tting_os_scrub::scrubbed_line(
+        _ => Err(AppError::unavailable(tting_task_manager_scrub::scrubbed_line(
             &format!(
                 "GitHub HTTP {status}: {}",
                 v["message"].as_str().unwrap_or_default()
@@ -88,8 +88,8 @@ fn version(s: &str) -> Option<Version> {
 }
 
 fn installed() -> Option<Version> {
-    tting_os_base::RELEASE
-        .then(|| version(tting_os_base::VERSION))
+    tting_task_manager_base::RELEASE
+        .then(|| version(tting_task_manager_base::VERSION))
         .flatten()
 }
 
@@ -275,7 +275,7 @@ async fn lookup(ctx: &Ctx, query: &str) -> AppResult<ToolOutput> {
     if words.is_empty() {
         return Err(AppError::invalid("query needs keywords"));
     }
-    let token = tting_os_accounts::source_token(ctx, "github", None)
+    let token = tting_task_manager_accounts::source_token(ctx, "github", None)
         .await
         .ok()
         .flatten();
@@ -400,10 +400,10 @@ async fn claim(db: &Store, payload: Value, key: String) -> AppResult<Claim> {
 }
 
 fn build() -> String {
-    if tting_os_base::RELEASE {
-        tting_os_base::VERSION.to_string()
+    if tting_task_manager_base::RELEASE {
+        tting_task_manager_base::VERSION.to_string()
     } else {
-        format!("{}-dev", tting_os_base::VERSION)
+        format!("{}-dev", tting_task_manager_base::VERSION)
     }
 }
 
@@ -452,27 +452,27 @@ async fn report(ctx: &Ctx, a: &Value) -> AppResult<ToolOutput> {
     let id = match claim(db, payload.clone(), key).await? {
         Claim::Sent(result) => {
             return Ok(ToolOutput::new(
-                "this report was already sent to the tting-os team",
+                "this report was already sent to the tting-task-manager team",
                 result,
             ));
         }
         Claim::Send(id) => id,
     };
-    if let Some(device) = tting_os_accounts::install_id(&ctx.paths.home).await {
+    if let Some(device) = tting_task_manager_accounts::install_id(&ctx.paths.home).await {
         payload["device"] = json!(device);
     }
     let api = ctx.config().tting.api_url;
-    match send::tting_os_feedback(&api, &payload).await {
+    match send::tting_task_manager_feedback(&api, &payload).await {
         Ok(result) => {
             set_state(db, &id, "sent", None, Some(result.clone())).await?;
             ctx.events.changed("outputs");
             Ok(ToolOutput::new(
-                "sent to the tting-os team (they read it in Slack)",
+                "sent to the tting-task-manager team (they read it in Slack)",
                 result,
             ))
         }
         Err(e) => {
-            let msg = tting_os_scrub::scrubbed_line(&e.to_string(), 300);
+            let msg = tting_task_manager_scrub::scrubbed_line(&e.to_string(), 300);
             set_state(db, &id, "failed", Some(&msg), None).await?;
             Err(e)
         }
@@ -609,7 +609,7 @@ mod tests {
             ev(219, "Closes #187", REPO),
             ev(223, "#187 in_progress (PR #219)", REPO),
             ev(230, "fixes #1870", REPO),
-            ev(231, "Fixes https://github.com/VMS-Holdings/tting-os/issues/187", REPO),
+            ev(231, "Fixes https://github.com/VMS-Holdings/tting-task-manager/issues/187", REPO),
             ev(232, "Closes #187", "someone/fork"),
             {"event": "closed"},
         ]);

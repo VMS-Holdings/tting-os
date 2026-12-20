@@ -1,5 +1,5 @@
 // 반복 주기 입력 · 글로 보이기. weekly 는 화면이 내 시간대, 저장은 UTC. cron 은 서울 시각 그대로.
-import { FilterChip, Field, Input, Segmented, WeekdayPicker } from '@tting-os/ui'
+import { FilterChip, Field, Input, Segmented, WeekdayPicker } from '@tting-task-manager/ui'
 import type { Recur } from '../../api-types'
 import { hhmm, type MsgKey, shortDate, t, useT } from '../../i18n'
 import { fmtMinute, parseMinute, toLocal, toUtc } from './time'

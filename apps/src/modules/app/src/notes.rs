@@ -5,11 +5,11 @@ use std::collections::{BTreeMap, HashMap};
 use chrono::{DateTime, Datelike, Days, Months, NaiveDate, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tting_os_base::time::{day_range, kst_date};
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::Person;
-use tting_os_db::rusqlite::{Connection, Row, params};
-use tting_os_db::{Json, Ms, RowExt, Store, all};
+use tting_task_manager_base::time::{day_range, kst_date};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::Person;
+use tting_task_manager_db::rusqlite::{Connection, Row, params};
+use tting_task_manager_db::{Json, Ms, RowExt, Store, all};
 
 use crate::board::{self, belongs};
 use crate::tasks::{ITEM_COLUMNS, Item, status_of};
@@ -188,7 +188,7 @@ fn slack(title: &str, sections: &[Section]) -> String {
 }
 
 impl RunDone {
-    fn from_row(r: &Row<'_>) -> tting_os_db::rusqlite::Result<Self> {
+    fn from_row(r: &Row<'_>) -> tting_task_manager_db::rusqlite::Result<Self> {
         Ok(Self {
             task_id: r.get("task_id")?,
             title: r.get("title")?,
@@ -317,7 +317,7 @@ fn group_days(items: &[Item], runs: &[RunDone], from: NaiveDate, to: NaiveDate) 
         }
     }
     for r in runs {
-        let tr = tting_os_base::refs::to_ref(&r.task_id);
+        let tr = tting_task_manager_base::refs::to_ref(&r.task_id);
         push(
             r.finished_at,
             "run",

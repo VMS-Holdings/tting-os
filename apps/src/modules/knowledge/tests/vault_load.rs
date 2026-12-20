@@ -3,9 +3,9 @@
 mod common;
 
 use serde_json::json;
-use tting_os_index::{Edge, Node};
-use tting_os_knowledge::load_vault;
-use tting_os_runtime::Ctx;
+use tting_task_manager_index::{Edge, Node};
+use tting_task_manager_knowledge::load_vault;
+use tting_task_manager_runtime::Ctx;
 
 use common::graph_i64;
 
@@ -21,12 +21,12 @@ fn put_memory_items(ctx: &Ctx) {
         kind: "item".into(),
         typ: Some("message".into()),
         title: Some("회의 메모".into()),
-        attrs: json!({ tting_os_index::GRAPH_SOURCE_ATTR: "memory" }),
+        attrs: json!({ tting_task_manager_index::GRAPH_SOURCE_ATTR: "memory" }),
     };
     common::idx(ctx)
         .graph
         .put(
-            tting_os_index::Layer::Sources,
+            tting_task_manager_index::Layer::Sources,
             &item("memory:items:m1"),
             &[Edge {
                 src: "memory:items:m1".into(),
@@ -40,7 +40,7 @@ fn put_memory_items(ctx: &Ctx) {
     common::idx(ctx)
         .graph
         .put(
-            tting_os_index::Layer::Sources,
+            tting_task_manager_index::Layer::Sources,
             &item("memory:items:m2"),
             &[],
         )
@@ -48,7 +48,7 @@ fn put_memory_items(ctx: &Ctx) {
 }
 
 async fn search_keys(ctx: &std::sync::Arc<Ctx>, q: &str) -> Vec<String> {
-    let rpc = tting_os_knowledge::rpc(ctx.clone());
+    let rpc = tting_task_manager_knowledge::rpc(ctx.clone());
     let v = rpc
         .call("knowledge.search", json!({ "q": q, "semantic": false }))
         .await

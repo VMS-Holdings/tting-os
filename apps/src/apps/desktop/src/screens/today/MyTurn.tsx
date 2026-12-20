@@ -1,5 +1,5 @@
 // 「내 차례」: 내가 답해야 하는 것을 한 목록으로. 도구 승인은 여기서 답하지 않고 그 방을 연다.
-import { Button, Card, Dot, EmptyState, IconButton, ListRow, Section, SkeletonList } from '@tting-os/ui'
+import { Button, Card, Dot, EmptyState, IconButton, ListRow, Section, SkeletonList } from '@tting-task-manager/ui'
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import * as React from 'react'
 import type { TurnItem, TurnKind } from '../../api-types'

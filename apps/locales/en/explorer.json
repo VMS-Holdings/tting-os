@@ -67,7 +67,7 @@
   "source_folder": "Folder on this computer",
   "source_empty": "Empty project",
   "project_url": "Git address",
-  "project_url_hint": "It is downloaded with the git sign-in of this computer. tting-os keeps no git password.",
+  "project_url_hint": "It is downloaded with the git sign-in of this computer. tting-task-manager keeps no git password.",
   "project_branch": "Branch (optional)",
   "project_path": "Folder",
   "project_pick": "Choose folder",

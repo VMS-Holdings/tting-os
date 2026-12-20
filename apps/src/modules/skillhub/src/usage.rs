@@ -16,10 +16,10 @@ use std::sync::Mutex;
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use tting_os_base::time::kst_date;
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::rusqlite::{Connection, params};
-use tting_os_db::{Ms, Store, all, exec};
+use tting_task_manager_base::time::kst_date;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::rusqlite::{Connection, params};
+use tting_task_manager_db::{Ms, Store, all, exec};
 
 use crate::providers::{Homes, PROVIDERS, Provider};
 
@@ -301,7 +301,7 @@ fn run(job: Job) -> Parsed {
     } else {
         job.offset
     };
-    let modified = tting_os_db::from_ms(job.mtime).unwrap_or_else(Utc::now);
+    let modified = tting_task_manager_db::from_ms(job.mtime).unwrap_or_else(Utc::now);
     let mut parser = (job.parser)(&LogFile {
         path: &job.path,
         modified,
@@ -506,7 +506,7 @@ pub(crate) async fn scan(db: &Store, homes: &Homes) -> AppResult<ScanStats> {
 mod tests {
     use std::io::Write;
 
-    use tting_os_db::DbFile;
+    use tting_task_manager_db::DbFile;
 
     use super::*;
 
@@ -559,7 +559,7 @@ mod tests {
         let size = std::fs::metadata(&path).unwrap().len();
         assert!(size > 45 * 1024 * 1024, "{size}");
 
-        let db = tting_os_testkit::sqlite(DbFile::App).await;
+        let db = tting_task_manager_testkit::sqlite(DbFile::App).await;
         let first = scan(&db, &homes).await.unwrap();
         assert_eq!((first.files, first.bytes), (1, size));
         let second = scan(&db, &homes).await.unwrap();
@@ -624,7 +624,7 @@ mod tests {
             )
         };
         std::fs::write(&path, format!("{}\n{}\n", call(1), call(2))).unwrap();
-        let db = tting_os_testkit::sqlite(DbFile::App).await;
+        let db = tting_task_manager_testkit::sqlite(DbFile::App).await;
         scan(&db, &homes).await.unwrap();
         std::fs::write(&path, format!("{}\n", call(3))).unwrap();
         assert_eq!(scan(&db, &homes).await.unwrap().bytes, 0);
@@ -656,7 +656,7 @@ mod tests {
         let result = r#"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"12345"}]}}"#;
         let first = dir.join("a.jsonl");
         std::fs::write(&first, format!("{call}\n")).unwrap();
-        let db = tting_os_testkit::sqlite(DbFile::App).await;
+        let db = tting_task_manager_testkit::sqlite(DbFile::App).await;
         assert_eq!(scan(&db, &homes).await.unwrap().added, 1);
 
         std::fs::write(&first, format!("{call}\n{result}\n")).unwrap();
@@ -678,7 +678,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("session-1.json");
         let sample = include_str!("../tests/fixtures/gemini-session.json");
-        let db = tting_os_testkit::sqlite(DbFile::App).await;
+        let db = tting_task_manager_testkit::sqlite(DbFile::App).await;
         std::fs::write(&path, &sample[..sample.len() / 2]).unwrap();
         assert_eq!(scan(&db, &homes).await.unwrap().added, 0, "cut short");
         std::fs::write(&path, sample).unwrap();

@@ -1,5 +1,5 @@
 //! 데이터를 내보내고 가져오는 MCP 도구(`get_data_schema` · `export_data` · `import_data` · `prepare_data_folder`)와 설정 화면 RPC(`data.*`).
-//! 도구 설명은 `skills/app-sessions/data-mcp-tools/SKILL.md`, 형식은 크레이트 `tting-os-transfer`, 설명서는 `skills/agents/tting-os/DATA.md`.
+//! 도구 설명은 `skills/app-sessions/data-mcp-tools/SKILL.md`, 형식은 크레이트 `tting-task-manager-transfer`, 설명서는 `skills/agents/tting-task-manager/DATA.md`.
 
 mod bundle;
 mod export;
@@ -10,15 +10,15 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tting_os_base::time::parse_day;
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{
+use tting_task_manager_base::time::parse_day;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::{
     ToolOutput, ToolRegistry, arg, array_of, boolean, enumeration, object, str_arg, string,
 };
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoArgs, Rpc, require_screen};
-use tting_os_transfer::dated::GUIDE;
-use tting_os_transfer::{Kind, MODES, Mode, SECTIONS, Tally, schema};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoArgs, Rpc, require_screen};
+use tting_task_manager_transfer::dated::GUIDE;
+use tting_task_manager_transfer::{Kind, MODES, Mode, SECTIONS, Tally, schema};
 
 /// `sections` 에 든 레코드 종류. 비우면 전부.
 fn kinds(a: &Value) -> AppResult<Vec<Kind>> {

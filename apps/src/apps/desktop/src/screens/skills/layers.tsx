@@ -1,5 +1,5 @@
-// 스킬의 세 층이 같이 쓰는 틀: 접을 수 있는 머리와 설명, 그리고 tting-os 스킬 · 내 디렉토리 층.
-import { Badge, Button, EmptyState, ErrorLine, IconButton, Input, SkeletonList } from '@tting-os/ui'
+// 스킬의 세 층이 같이 쓰는 틀: 접을 수 있는 머리와 설명, 그리고 tting-task-manager 스킬 · 내 디렉토리 층.
+import { Badge, Button, EmptyState, ErrorLine, IconButton, Input, SkeletonList } from '@tting-task-manager/ui'
 import { Bookmark, ChevronDown, ChevronRight, FolderPlus, X } from 'lucide-react'
 import * as React from 'react'
 import { inTauri, pickFolder } from '../../api'
@@ -57,7 +57,7 @@ export function Layer({ id, counts, actions, q, folding, children }: { id: Layer
   )
 }
 
-/** 첫째 층: tting-os 가 대화 · Run · 자동화에서 쓰는 스킬. 누르면 그 자리에서 고친다 */
+/** 첫째 층: tting-task-manager 가 대화 · Run · 자동화에서 쓰는 스킬. 누르면 그 자리에서 고친다 */
 export function OwnLayer({ q, folding, onSetup }: Omit<LayerProps, 'onOpen'> & { onSetup: () => void }) {
   const t = useT()
   const list = useLatest('skills.list', {}, { scopes: ['skills', 'settings'] })

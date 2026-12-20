@@ -1,4 +1,4 @@
-import { fromFiles, translate, type Vars } from '@tting-os/i18n'
+import { fromFiles, translate, type Vars } from '@tting-task-manager/i18n'
 import { describe, expect, it, vi } from 'vitest'
 import type { Provider } from '../api-types'
 import { providerName, usageLabel, usageStale, withUsage } from './providers'

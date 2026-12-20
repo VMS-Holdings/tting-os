@@ -1,28 +1,28 @@
 [package]
-name = "tting-os-plugins"
+name = "tting-task-manager-plugins"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [[bin]]
 # 시험 전용 가짜 플러그인. 통합 시험이 묶음에 넣어 설치 · 실행한다.
-name = "tting-os-plugin-fixture"
+name = "tting-task-manager-plugin-fixture"
 path = "fixture/plugin.rs"
 test = false
 doc = false
 
 [dependencies]
-tting-os-base.workspace = true
-tting-os-platform.workspace = true
-tting-os-config.workspace = true
-tting-os-secrets.workspace = true
-tting-os-i18n.workspace = true
-tting-os-db.workspace = true
-tting-os-runtime.workspace = true
-tting-os-server-kit.workspace = true
-tting-os-model.workspace = true
-tting-os-scrub.workspace = true
-tting-os-accounts.workspace = true
+tting-task-manager-base.workspace = true
+tting-task-manager-platform.workspace = true
+tting-task-manager-config.workspace = true
+tting-task-manager-secrets.workspace = true
+tting-task-manager-i18n.workspace = true
+tting-task-manager-db.workspace = true
+tting-task-manager-runtime.workspace = true
+tting-task-manager-server-kit.workspace = true
+tting-task-manager-model.workspace = true
+tting-task-manager-scrub.workspace = true
+tting-task-manager-accounts.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true
@@ -44,7 +44,7 @@ ulid.workspace = true
 base64 = "0.22"
 
 [dev-dependencies]
-tting-os-testkit.workspace = true
+tting-task-manager-testkit.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
 minisign.workspace = true

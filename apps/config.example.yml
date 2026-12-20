@@ -24,7 +24,7 @@ vaults:
     default: true
 
 plugins:
-  repo: VMS-Holdings/tting-os-plugin
+  repo: VMS-Holdings/tting-task-manager-plugin
   channel: stable               # stable | beta
   auto_update: true
 

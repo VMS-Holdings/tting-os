@@ -15,50 +15,50 @@ publish = false
 
 [workspace.dependencies]
 # 내부 크레이트
-tting-os-base = { path = "src/modules/base" }
-tting-os-platform = { path = "src/modules/platform" }
-tting-os-config = { path = "src/modules/config" }
-tting-os-secrets = { path = "src/modules/secrets" }
-tting-os-i18n = { path = "src/modules/i18n" }
-tting-os-db = { path = "src/modules/db" }
-tting-os-runtime = { path = "src/modules/runtime" }
-tting-os-scrub = { path = "src/modules/scrub" }
-tting-os-skills = { path = "src/modules/skills" }
-tting-os-server-kit = { path = "src/modules/server-kit" }
-tting-os-settings = { path = "src/modules/settings" }
-tting-os-mcp = { path = "src/modules/mcp" }
-tting-os-model = { path = "src/modules/model" }
-tting-os-testkit = { path = "src/modules/testkit" }
-tting-os-app = { path = "src/modules/app" }
-tting-os-chat = { path = "src/modules/chat" }
-tting-os-runs = { path = "src/modules/runs" }
-tting-os-knowledge = { path = "src/modules/knowledge" }
-tting-os-search = { path = "src/modules/search" }
-tting-os-index = { path = "src/modules/index" }
-tting-os-vault = { path = "src/modules/vault" }
-tting-os-note = { path = "src/modules/note" }
-tting-os-store = { path = "src/modules/store" }
-tting-os-collect = { path = "src/modules/collect" }
-tting-os-enrich = { path = "src/modules/enrich" }
-tting-os-outputs = { path = "src/modules/outputs" }
-tting-os-watch = { path = "src/modules/watch" }
-tting-os-task-mcp = { path = "src/modules/task-mcp" }
-tting-os-doctor = { path = "src/modules/doctor" }
-tting-os-eval = { path = "src/modules/eval" }
-tting-os-connect = { path = "src/modules/connect" }
-tting-os-accounts = { path = "src/modules/accounts" }
-tting-os-calendar = { path = "src/modules/calendar" }
-tting-os-mail = { path = "src/modules/mail" }
-tting-os-feed = { path = "src/modules/feed" }
-tting-os-plugins = { path = "src/modules/plugins" }
-tting-os-tting = { path = "src/modules/tting" }
-tting-os-market = { path = "src/modules/market" }
-tting-os-transfer = { path = "src/modules/transfer" }
-tting-os-exchange = { path = "src/modules/exchange" }
-tting-os-skillhub = { path = "src/modules/skillhub" }
-tting-os-lab = { path = "src/modules/lab" }
-tting-os-assistant = { path = "src/modules/assistant" }
-tting-os-voice = { path = "src/modules/voice" }
+tting-task-manager-base = { path = "src/modules/base" }
+tting-task-manager-platform = { path = "src/modules/platform" }
+tting-task-manager-config = { path = "src/modules/config" }
+tting-task-manager-secrets = { path = "src/modules/secrets" }
+tting-task-manager-i18n = { path = "src/modules/i18n" }
+tting-task-manager-db = { path = "src/modules/db" }
+tting-task-manager-runtime = { path = "src/modules/runtime" }
+tting-task-manager-scrub = { path = "src/modules/scrub" }
+tting-task-manager-skills = { path = "src/modules/skills" }
+tting-task-manager-server-kit = { path = "src/modules/server-kit" }
+tting-task-manager-settings = { path = "src/modules/settings" }
+tting-task-manager-mcp = { path = "src/modules/mcp" }
+tting-task-manager-model = { path = "src/modules/model" }
+tting-task-manager-testkit = { path = "src/modules/testkit" }
+tting-task-manager-app = { path = "src/modules/app" }
+tting-task-manager-chat = { path = "src/modules/chat" }
+tting-task-manager-runs = { path = "src/modules/runs" }
+tting-task-manager-knowledge = { path = "src/modules/knowledge" }
+tting-task-manager-search = { path = "src/modules/search" }
+tting-task-manager-index = { path = "src/modules/index" }
+tting-task-manager-vault = { path = "src/modules/vault" }
+tting-task-manager-note = { path = "src/modules/note" }
+tting-task-manager-store = { path = "src/modules/store" }
+tting-task-manager-collect = { path = "src/modules/collect" }
+tting-task-manager-enrich = { path = "src/modules/enrich" }
+tting-task-manager-outputs = { path = "src/modules/outputs" }
+tting-task-manager-watch = { path = "src/modules/watch" }
+tting-task-manager-task-mcp = { path = "src/modules/task-mcp" }
+tting-task-manager-doctor = { path = "src/modules/doctor" }
+tting-task-manager-eval = { path = "src/modules/eval" }
+tting-task-manager-connect = { path = "src/modules/connect" }
+tting-task-manager-accounts = { path = "src/modules/accounts" }
+tting-task-manager-calendar = { path = "src/modules/calendar" }
+tting-task-manager-mail = { path = "src/modules/mail" }
+tting-task-manager-feed = { path = "src/modules/feed" }
+tting-task-manager-plugins = { path = "src/modules/plugins" }
+tting-task-manager-tting = { path = "src/modules/tting" }
+tting-task-manager-market = { path = "src/modules/market" }
+tting-task-manager-transfer = { path = "src/modules/transfer" }
+tting-task-manager-exchange = { path = "src/modules/exchange" }
+tting-task-manager-skillhub = { path = "src/modules/skillhub" }
+tting-task-manager-lab = { path = "src/modules/lab" }
+tting-task-manager-assistant = { path = "src/modules/assistant" }
+tting-task-manager-voice = { path = "src/modules/voice" }
 
 # 외부
 anyhow = "1"
@@ -73,7 +73,7 @@ axum = { version = "0.8", features = ["macros"] }
 http = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 rusqlite = { version = "0.44", features = ["bundled", "chrono", "serde_json"] }
-# 파생 색인 (tting-os-index). 사전은 바이너리에 넣지 않고 앱 자원으로 묶는다: scripts/lindera/fetch.sh
+# 파생 색인 (tting-task-manager-index). 사전은 바이너리에 넣지 않고 앱 자원으로 묶는다: scripts/lindera/fetch.sh
 tantivy = "0.27"
 lindera = "7.4"
 lindera-tantivy = "7.4"

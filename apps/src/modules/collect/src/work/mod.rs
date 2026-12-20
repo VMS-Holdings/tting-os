@@ -13,8 +13,8 @@ mod trello;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, Person};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_config::{Config, Person};
 
 use crate::env::{Account, Http, Tokens};
 

@@ -7,10 +7,10 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use serde_yaml::{Mapping, Value as Yaml};
-use tting_os_base::{AppError, AppResult};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_runtime::Ctx;
 
-use tting_os_vault::{fm, now_kst, write::slugify};
+use tting_task_manager_vault::{fm, now_kst, write::slugify};
 
 pub(crate) const PAGE_FILE: &str = "page.md";
 pub(crate) const TRASH_DIR: &str = ".trash";
@@ -50,14 +50,14 @@ pub struct Page {
 #[derive(Deserialize)]
 pub(crate) struct TreeArgs {
     #[serde(default, rename = "_via")]
-    pub(crate) via: tting_os_base::via::Via,
+    pub(crate) via: tting_task_manager_base::via::Via,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct PathArgs {
     pub(crate) path: String,
     #[serde(default, rename = "_via")]
-    pub(crate) via: tting_os_base::via::Via,
+    pub(crate) via: tting_task_manager_base::via::Via,
 }
 
 #[derive(Deserialize)]
@@ -66,7 +66,7 @@ pub(crate) struct CreateArgs {
     pub(crate) title: String,
     pub(crate) body: Option<String>,
     #[serde(default, rename = "_via")]
-    pub(crate) via: tting_os_base::via::Via,
+    pub(crate) via: tting_task_manager_base::via::Via,
 }
 
 #[derive(Deserialize)]
@@ -77,7 +77,7 @@ pub(crate) struct SaveArgs {
     pub(crate) body: Option<String>,
     pub(crate) revision: Option<String>,
     #[serde(default, rename = "_via")]
-    pub(crate) via: tting_os_base::via::Via,
+    pub(crate) via: tting_task_manager_base::via::Via,
 }
 
 #[derive(Deserialize)]
@@ -86,14 +86,14 @@ pub(crate) struct MoveArgs {
     pub(crate) parent: Option<String>,
     pub(crate) before: Option<String>,
     #[serde(default, rename = "_via")]
-    pub(crate) via: tting_os_base::via::Via,
+    pub(crate) via: tting_task_manager_base::via::Via,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct TrashArgs {
     pub(crate) id: String,
     #[serde(default, rename = "_via")]
-    pub(crate) via: tting_os_base::via::Via,
+    pub(crate) via: tting_task_manager_base::via::Via,
 }
 
 #[derive(Debug, Serialize)]
@@ -130,7 +130,7 @@ pub(crate) struct AddImageArgs {
     mime: String,
     data: String,
     #[serde(default, rename = "_via")]
-    pub(crate) via: tting_os_base::via::Via,
+    pub(crate) via: tting_task_manager_base::via::Via,
 }
 
 #[derive(Deserialize)]
@@ -197,7 +197,7 @@ fn existing_page(note: &Path, path: &str) -> AppResult<PathBuf> {
 }
 
 fn revision(text: &str) -> String {
-    tting_os_base::hash::sha256_hex(text)[..16].to_string()
+    tting_task_manager_base::hash::sha256_hex(text)[..16].to_string()
 }
 
 pub(crate) struct PageFile {
@@ -497,7 +497,7 @@ pub(crate) fn deleted_of(dir: &Path, id: &str) -> Option<Deleted> {
     let at = chrono::NaiveDateTime::parse_from_str(stamp, TRASH_STAMP).ok()?;
     Some(Deleted {
         path: leaf.to_string(),
-        deleted_at: tting_os_vault::kst_iso(at.and_utc()),
+        deleted_at: tting_task_manager_vault::kst_iso(at.and_utc()),
     })
 }
 
@@ -641,7 +641,7 @@ fn walk_stamps(dir: &Path, prefix: &str, parent: &str, out: &mut Vec<(String, St
         }
         let path = join(prefix, &name);
         let own = file_stamp(&e.path().join(PAGE_FILE));
-        let stamp = tting_os_base::hash::sha256_hex(format!("{parent}|{own}"))[..16].to_string();
+        let stamp = tting_task_manager_base::hash::sha256_hex(format!("{parent}|{own}"))[..16].to_string();
         walk_stamps(&e.path(), &path, &stamp, out);
         out.push((path, stamp));
     }
@@ -741,7 +741,7 @@ pub(crate) fn add_image(ctx: &Ctx, a: AddImageArgs) -> AppResult<Value> {
     }
     let name = format!(
         "img-{}.{ext}",
-        tting_os_base::ids::new_id().to_ascii_lowercase()
+        tting_task_manager_base::ids::new_id().to_ascii_lowercase()
     );
     std::fs::write(dir.join(&name), bytes).map_err(AppError::internal)?;
     Ok(json!({"src": name}))

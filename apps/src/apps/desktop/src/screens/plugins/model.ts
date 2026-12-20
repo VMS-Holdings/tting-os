@@ -1,9 +1,9 @@
 // 플러그인 화면의 순수 계산 (화면 · 시험이 같이 쓴다)
 import type { PluginCatalog, PluginCatalogItem, PluginFrameInfo, PluginItem, PluginView, PluginViews } from '../../api-types'
 
-const SCHEME_BASE = 'tting-os-plugin://'
-const WINDOWS_BASE = 'http://tting-os-plugin.localhost/'
-/** 개발 전용 VITE_TTING_OS_LIVE=1 브라우저: Vite 가 plugins.ui_root 로 찾아 낸다 (vite.config.ts) */
+const SCHEME_BASE = 'tting-task-manager-plugin://'
+const WINDOWS_BASE = 'http://tting-task-manager-plugin.localhost/'
+/** 개발 전용 VITE_TTING_TASK_MANAGER_LIVE=1 브라우저: Vite 가 plugins.ui_root 로 찾아 낸다 (vite.config.ts) */
 export const LIVE_BASE = '/__plugin-ui/'
 /** 내장 `window` 의 보기는 앱과 함께 묶여 나가 앱 출처에서 연다 (vite.config.ts 의 plugin-ui 입력) */
 export const BUILTIN_BASE = '/plugin-ui/'

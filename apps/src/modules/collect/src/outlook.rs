@@ -4,10 +4,10 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
-use tting_os_base::AppResult;
-use tting_os_calendar::graph::{self, API, Graph};
-use tting_os_mail::{Addr, Mail};
-use tting_os_store::ops;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_calendar::graph::{self, API, Graph};
+use tting_task_manager_mail::{Addr, Mail};
+use tting_task_manager_store::ops;
 
 use crate::Collector;
 use crate::caldav::{Place, save_event};
@@ -82,7 +82,7 @@ pub(crate) fn mail(v: &Value) -> Mail {
     Mail {
         message_id: text(v, "/internetMessageId")
             .as_deref()
-            .and_then(tting_os_mail::compose::message_id),
+            .and_then(tting_task_manager_mail::compose::message_id),
         subject: text(v, "/subject"),
         from: v.get("from").and_then(addr),
         to: addrs(v, "toRecipients"),

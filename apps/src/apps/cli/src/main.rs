@@ -1,4 +1,4 @@
-//! `tting-os` 명령줄 도구. 앱 서버 RPC 를 부른다 (서버가 꺼져 있으면 알려 준다).
+//! `tting-task-manager` 명령줄 도구. 앱 서버 RPC 를 부른다 (서버가 꺼져 있으면 알려 준다).
 
 mod mcp;
 mod usage_hook;
@@ -7,12 +7,12 @@ use std::time::Duration;
 
 use clap::{Parser, Subcommand};
 use serde_json::{Value, json};
-use tting_os_server_kit::AgentClient;
+use tting_task_manager_server_kit::AgentClient;
 
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Parser)]
-#[command(name = "tting-os", version = tting_os_base::VERSION, about = "tting-os command line")]
+#[command(name = "tting-task-manager", version = tting_task_manager_base::VERSION, about = "tting-task-manager command line")]
 struct Cli {
     /// 문구 언어 (en · ja · zh-Hans · ko · es · fr · pt-BR). 없으면 설정 언어.
     #[arg(long, global = true)]
@@ -27,7 +27,7 @@ enum Cmd {
     Health,
     /// 설정 보기 (비밀은 있는지만)
     Settings,
-    /// RPC 를 직접 부른다: `tting-os call settings.get '{}'`
+    /// RPC 를 직접 부른다: `tting-task-manager call settings.get '{}'`
     Call {
         method: String,
         args: Option<String>,
@@ -36,7 +36,7 @@ enum Cmd {
     Paths,
     /// 진단 (실패가 있으면 exit 1)
     Doctor,
-    /// 맡긴 일 · 대화 다루기 (`work.*`): `tting-os work overview` · `tting-os work inspect '{"run":"..."}'`
+    /// 맡긴 일 · 대화 다루기 (`work.*`): `tting-task-manager work overview` · `tting-task-manager work inspect '{"run":"..."}'`
     Work {
         /// overview · inspect · trace · engine · handoff · run-control · chat-control · task-board
         action: String,
@@ -63,7 +63,7 @@ enum Cmd {
         #[arg(long)]
         resource: Option<String>,
     },
-    /// 플러그인의 독립 stdio MCP 를 띄운다 (앱 서버가 꺼져 있어도 된다): `tting-os plugin-mcp hello`
+    /// 플러그인의 독립 stdio MCP 를 띄운다 (앱 서버가 꺼져 있어도 된다): `tting-task-manager plugin-mcp hello`
     PluginMcp { id: String },
     /// 에이전트의 hook 이 부른다: 표준 입력의 사건에서 쓴 스킬 · MCP 의 이름만 남긴다
     UsageHook { agent: String },
@@ -76,25 +76,25 @@ enum Cmd {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tting_os_platform::sandbox::run_launcher_if_requested();
+    tting_task_manager_platform::sandbox::run_launcher_if_requested();
     let cli = Cli::parse();
-    let paths = tting_os_config::Paths::from_env();
+    let paths = tting_task_manager_config::Paths::from_env();
     if let Cmd::UsageHook { agent } = &cli.cmd {
         usage_hook::run(&paths, agent);
         return Ok(());
     }
-    let config = tting_os_config::load(&paths).unwrap_or_default();
-    let sys = tting_os_platform::system_locale();
+    let config = tting_task_manager_config::load(&paths).unwrap_or_default();
+    let sys = tting_task_manager_platform::system_locale();
     let lang =
-        tting_os_i18n::resolve_language(cli.lang.as_deref().or(config.language()), sys.as_deref());
+        tting_task_manager_i18n::resolve_language(cli.lang.as_deref().or(config.language()), sys.as_deref());
     let app = config.ports.app_url();
     let server = Server {
-        client: AgentClient::new(&app, tting_os_server_kit::DEFAULT_TIMEOUT),
+        client: AgentClient::new(&app, tting_task_manager_server_kit::DEFAULT_TIMEOUT),
         lang: &lang,
     };
     match cli.cmd {
         Cmd::Health => {
-            let http = tting_os_server_kit::loopback_client(Some(HEALTH_TIMEOUT));
+            let http = tting_task_manager_server_kit::loopback_client(Some(HEALTH_TIMEOUT));
             for (name, base) in [("app", &app)] {
                 let r = http.get(format!("{base}/api/v1/health")).send().await;
                 match r {
@@ -153,10 +153,10 @@ async fn main() -> anyhow::Result<()> {
             .await?;
         }
         Cmd::AccountToken { account, resource } => {
-            use tting_os_accounts::client::{AppServerTokens, Tokens};
-            let store = std::sync::Arc::new(tting_os_secrets::KeyringStore::new());
+            use tting_task_manager_accounts::client::{AppServerTokens, Tokens};
+            let store = std::sync::Arc::new(tting_task_manager_secrets::KeyringStore::new());
             let token = AppServerTokens::new(&app)
-                .fallback(store, tting_os_config::load(&paths).unwrap_or_default())
+                .fallback(store, tting_task_manager_config::load(&paths).unwrap_or_default())
                 .access_token(&account, resource.as_deref())
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -166,7 +166,7 @@ async fn main() -> anyhow::Result<()> {
             let first = plugin_secrets(&app, &paths, &id)
                 .await
                 .map_err(|e| anyhow::anyhow!("{}", localized(&e, &lang, e.to_string())))?;
-            match tting_os_plugins::shim::run(&paths, first, &id, &lang).await {
+            match tting_task_manager_plugins::shim::run(&paths, first, &id, &lang).await {
                 Ok(code) => std::process::exit(code),
                 Err(e) => anyhow::bail!("{}", localized(&e, &lang, e.to_string())),
             }
@@ -185,27 +185,27 @@ async fn main() -> anyhow::Result<()> {
 /// 앱 서버가 켜져 있으면 내부 RPC, 꺼져 있을 때만 키 저장소를 직접 읽는다.
 async fn plugin_secrets(
     app: &str,
-    paths: &tting_os_config::Paths,
+    paths: &tting_task_manager_config::Paths,
     id: &str,
-) -> tting_os_base::AppResult<serde_json::Map<String, Value>> {
-    let internal = AgentClient::new(app, tting_os_server_kit::DEFAULT_TIMEOUT)
-        .path(tting_os_server_kit::INTERNAL_PATH)
+) -> tting_task_manager_base::AppResult<serde_json::Map<String, Value>> {
+    let internal = AgentClient::new(app, tting_task_manager_server_kit::DEFAULT_TIMEOUT)
+        .path(tting_task_manager_server_kit::INTERNAL_PATH)
         .keys(&[
             "server.error.plugin_not_installed",
             "server.error.keyring_timed_out",
             "server.error.keyring_unavailable",
         ]);
     match internal
-        .call_if_up(tting_os_plugins::SECRETS_METHOD, json!({ "id": id }))
+        .call_if_up(tting_task_manager_plugins::SECRETS_METHOD, json!({ "id": id }))
         .await?
     {
         Some(Value::Object(m)) => Ok(m),
-        Some(_) => Err(tting_os_base::AppError::internal(
+        Some(_) => Err(tting_task_manager_base::AppError::internal(
             "plugins.secrets: not an object",
         )),
         None => {
-            let store = tting_os_secrets::KeyringStore::new();
-            tting_os_plugins::shim::declared_secrets(paths, &store, id).await
+            let store = tting_task_manager_secrets::KeyringStore::new();
+            tting_task_manager_plugins::shim::declared_secrets(paths, &store, id).await
         }
     }
 }
@@ -224,11 +224,11 @@ impl Server<'_> {
     }
 }
 
-fn localized(e: &tting_os_base::AppError, lang: &str, plain: String) -> String {
+fn localized(e: &tting_task_manager_base::AppError, lang: &str, plain: String) -> String {
     match e.key() {
         Some(k) => {
             let vars = e.vars().clone().into_iter().collect();
-            tting_os_i18n::Catalog::embedded().t(lang, k, &vars)
+            tting_task_manager_i18n::Catalog::embedded().t(lang, k, &vars)
         }
         None => plain,
     }
@@ -243,7 +243,7 @@ mod tests {
     use super::*;
 
     fn parses(args: &[&str]) {
-        if let Err(e) = Cli::try_parse_from(["tting-os"].iter().chain(args)) {
+        if let Err(e) = Cli::try_parse_from(["tting-task-manager"].iter().chain(args)) {
             panic!("{args:?}: {e}");
         }
     }
@@ -257,7 +257,7 @@ mod tests {
             let quoted = line.1;
             let quote = quoted.chars().next().unwrap_or_default();
             let end = quoted.rfind(quote).unwrap_or_default();
-            let Some(cmd) = quoted.get(1..end).and_then(|c| c.strip_prefix("tting-os ")) else {
+            let Some(cmd) = quoted.get(1..end).and_then(|c| c.strip_prefix("tting-task-manager ")) else {
                 continue;
             };
             let (words, json) = cmd

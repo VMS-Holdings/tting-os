@@ -15,10 +15,10 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
-use tting_os_base::chat_models::{Engine, engine_model_id};
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult};
-use tting_os_runtime::Ctx;
+use tting_task_manager_base::chat_models::{Engine, engine_model_id};
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_runtime::Ctx;
 
 use crate::acp::{self, AcpIn, AcpParser};
 use crate::authorize::{Authorizer, LocalAuthorizer};
@@ -32,7 +32,7 @@ use crate::store::{self, Session};
 /// 유휴 프로세스 회수 기준. 프로세스 하나가 ~300MB 라 오래 두지 않는다.
 pub(crate) fn idle_after() -> Duration {
     Duration::from_secs(
-        std::env::var("TTING_OS_CHAT_IDLE_SECS")
+        std::env::var("TTING_TASK_MANAGER_CHAT_IDLE_SECS")
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(600),
@@ -208,19 +208,19 @@ pub fn engine_with(
     e
 }
 
-fn area_of(s: &Session) -> tting_os_config::WorkArea {
-    tting_os_config::WorkArea::of_session(&s.kind, s.task_id.is_some())
+fn area_of(s: &Session) -> tting_task_manager_config::WorkArea {
+    tting_task_manager_config::WorkArea::of_session(&s.kind, s.task_id.is_some())
 }
 
-/// 엔진 CLI. `TTING_OS_CLAUDE_BIN` · `TTING_OS_AGY_BIN` 이 있으면 그것(시험 · 다른 설치 경로).
+/// 엔진 CLI. `TTING_TASK_MANAGER_CLAUDE_BIN` · `TTING_TASK_MANAGER_AGY_BIN` 이 있으면 그것(시험 · 다른 설치 경로).
 pub fn cli_bin(engine: Engine) -> std::path::PathBuf {
     let (var, name) = match engine {
-        Engine::Claude => ("TTING_OS_CLAUDE_BIN", "claude"),
-        Engine::Agy => ("TTING_OS_AGY_BIN", "agy"),
+        Engine::Claude => ("TTING_TASK_MANAGER_CLAUDE_BIN", "claude"),
+        Engine::Agy => ("TTING_TASK_MANAGER_AGY_BIN", "agy"),
     };
     match std::env::var(var) {
         Ok(p) if !p.is_empty() => p.into(),
-        _ => tting_os_platform::resolve_bin(name),
+        _ => tting_task_manager_platform::resolve_bin(name),
     }
 }
 
@@ -239,7 +239,7 @@ fn task_made_by(text: &str) -> Option<String> {
         .or_else(|| v.get("ref"))
         .or_else(|| v.get("id"))
         .and_then(Value::as_str)?;
-    tting_os_base::refs::parse_ref(r).ok()
+    tting_task_manager_base::refs::parse_ref(r).ok()
 }
 
 impl ChatEngine {
@@ -428,7 +428,7 @@ impl ChatEngine {
         let list = self.ctx.skills.get().render(
             "app-sessions/app-mcp-instructions",
             "attached-files",
-            &tting_os_skills::slots! {"files" => files::listing(&self.ctx, files, &shown)},
+            &tting_task_manager_skills::slots! {"files" => files::listing(&self.ctx, files, &shown)},
         )?;
         Ok(if text.is_empty() {
             list
@@ -460,7 +460,7 @@ impl ChatEngine {
                 let m = self.ctx.skills.get().render(
                     "delegated-runs/session-carry-over",
                     "message",
-                    &tting_os_skills::slots! {"transcript" => transcript},
+                    &tting_task_manager_skills::slots! {"transcript" => transcript},
                 )?;
                 parts.push(m);
             }
@@ -474,7 +474,7 @@ impl ChatEngine {
                     parts.push(skills.render(
                         "app-sessions/task-chat-room-rules",
                         "merged-summary",
-                        &tting_os_skills::slots! {"title" => title.as_str(), "summary" => summary.as_str()},
+                        &tting_task_manager_skills::slots! {"title" => title.as_str(), "summary" => summary.as_str()},
                     )?);
                 }
             }
@@ -534,13 +534,13 @@ impl ChatEngine {
         let mut out = vec![skills.render(
             "app-sessions/app-mcp-instructions",
             "rules",
-            &tting_os_skills::slots! {"today" => tting_os_base::time::today_kst().to_string(), "me" => me, "language" => cfg.language()},
+            &tting_task_manager_skills::slots! {"today" => tting_task_manager_base::time::today_kst().to_string(), "me" => me, "language" => cfg.language()},
         )?];
         if let (Some(task), "app") = (&s.task_id, s.kind.as_str()) {
             out.push(skills.render(
                 "app-sessions/task-chat-room-rules",
                 "rules",
-                &tting_os_skills::slots! {"ref" => tting_os_base::refs::to_ref(task)},
+                &tting_task_manager_skills::slots! {"ref" => tting_task_manager_base::refs::to_ref(task)},
             )?);
         }
         Ok(out.join("\n\n"))
@@ -566,7 +566,7 @@ impl ChatEngine {
         let s = store::get(&pool, session_id).await?;
         let x = self.extras(&s).await?;
         let wanted = x.model.clone().unwrap_or_else(|| self.default_model(&s));
-        let model = tting_os_model::catalog::resolve(&wanted);
+        let model = tting_task_manager_model::catalog::resolve(&wanted);
         if s.model.as_ref() == Some(&wanted) && model != wanted {
             store::set_model(&pool, &s.id, &model).await?;
         }
@@ -576,7 +576,7 @@ impl ChatEngine {
         let effort = x
             .effort
             .clone()
-            .filter(|e| tting_os_config::EFFORTS.contains(&e.as_str()))
+            .filter(|e| tting_task_manager_config::EFFORTS.contains(&e.as_str()))
             .or_else(|| cfg.effort_for(area, None));
         let cwd = x.cwd.or_else(|| s.cwd.clone()).unwrap_or_else(|| {
             self.ctx
@@ -586,15 +586,15 @@ impl ChatEngine {
                 .to_string()
         });
         let _ = std::fs::create_dir_all(&cwd);
-        let mut headers = vec![("x-tting-os-session".to_string(), s.id.clone())];
+        let mut headers = vec![("x-tting-task-manager-session".to_string(), s.id.clone())];
         headers.extend(x.headers);
         let ports = self.ctx.config().ports;
         let (app_url, mem_url) = (ports.app_url(), ports.memory_mcp_url());
-        let engine = tting_os_base::chat_models::engine_of_model(&model);
+        let engine = tting_task_manager_base::chat_models::engine_of_model(&model);
         let (mut cmd, tmp) = match engine {
             Engine::Claude => {
                 let tmp = tempfile::Builder::new()
-                    .prefix("tting-os-mcp-")
+                    .prefix("tting-task-manager-mcp-")
                     .tempdir()
                     .map_err(AppError::internal)?;
                 let cfg_path = tmp.path().join("mcp.json");
@@ -623,11 +623,11 @@ impl ChatEngine {
                 (c, None)
             }
         };
-        tting_os_platform::prepare_tokio_command(&mut cmd);
+        tting_task_manager_platform::prepare_tokio_command(&mut cmd);
         cmd.current_dir(&cwd)
             .env(
                 "PATH",
-                tting_os_platform::user_path(std::env::var_os("PATH").as_deref()),
+                tting_task_manager_platform::user_path(std::env::var_os("PATH").as_deref()),
             )
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -770,7 +770,7 @@ impl ChatEngine {
         s: &Session,
         engine: Engine,
         model: String,
-        policy: tting_os_config::Area,
+        policy: tting_task_manager_config::Area,
         tmp: Option<tempfile::TempDir>,
     ) -> Arc<Running> {
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
@@ -824,7 +824,7 @@ impl ChatEngine {
                 _ = kill.notified() => {
                     if let Some(pid) = child.id() {
                         // 엔진이 띄운 자식(node 등)까지 끝낸다.
-                        let _ = tokio::task::spawn_blocking(move || tting_os_platform::kill_tree(pid, TERM_GRACE)).await;
+                        let _ = tokio::task::spawn_blocking(move || tting_task_manager_platform::kill_tree(pid, TERM_GRACE)).await;
                     }
                     if tokio::time::timeout(Duration::from_secs(1), child.wait()).await.is_err() {
                         let _ = child.kill().await;
@@ -884,7 +884,7 @@ impl ChatEngine {
         drop(waiters); // 기다리던 ACP 호출은 실패로 끝난다
         if busy && !cut && !tripped {
             let tail: Vec<String> = r.stderr.lock().expect("stderr").iter().cloned().collect();
-            let detail = tting_os_scrub::scrubbed_line(&tail.join(" "), 400);
+            let detail = tting_task_manager_scrub::scrubbed_line(&tail.join(" "), 400);
             let message = if detail.is_empty() {
                 "엔진 프로세스가 응답 중에 끝났습니다".to_string()
             } else {
@@ -964,7 +964,7 @@ impl ChatEngine {
             .insert(id.clone(), name.clone());
         let line = claude::step_line(&name, &input);
         let scrubbed: Value =
-            serde_json::from_str(&tting_os_scrub::scrub(&input.to_string())).unwrap_or(Value::Null);
+            serde_json::from_str(&tting_task_manager_scrub::scrub(&input.to_string())).unwrap_or(Value::Null);
         let small = if scrubbed.to_string().len() <= 2000 {
             scrubbed.clone()
         } else {
@@ -1015,7 +1015,7 @@ impl ChatEngine {
             && r.kind == "app"
             && matches!(
                 name.as_str(),
-                "mcp__tting-os__capture" | "mcp__tting-os__run_request"
+                "mcp__tting-task-manager__capture" | "mcp__tting-task-manager__run_request"
             )
             && let Some(task) = task_made_by(text)
             && store::link_task(pool, &r.session_id, &task)
@@ -1355,7 +1355,7 @@ impl ChatEngine {
             let msg = match eng.ctx.skills.get().render(
                 "delegated-runs/session-resume-after-authorize",
                 "message",
-                &tting_os_skills::Slots::new(),
+                &tting_task_manager_skills::Slots::new(),
             ) {
                 Ok(m) => m,
                 Err(e) => {
@@ -1414,7 +1414,7 @@ impl ChatEngine {
             Err(_) => None,
         };
         let route = match task {
-            Some(t) => json!({"screen": "rooms", "task": tting_os_base::refs::to_ref(&t)}),
+            Some(t) => json!({"screen": "rooms", "task": tting_task_manager_base::refs::to_ref(&t)}),
             None => json!({"screen": "chats", "session": session_id}),
         };
         // 화면에는 도구의 내부 이름(`mcp__<서버>__`) 대신 무엇을 묻는지 적는다
@@ -1425,7 +1425,7 @@ impl ChatEngine {
         };
         self.ctx.events.notice_about(
             &approval_subject(session_id, request_id),
-            tting_os_server_kit::NoticeLevel::Info,
+            tting_task_manager_server_kit::NoticeLevel::Info,
             key,
             vars,
             Some(route),

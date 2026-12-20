@@ -4,9 +4,9 @@ use std::collections::HashSet;
 
 use async_trait::async_trait;
 use chrono::{Duration, Utc};
-use tting_os_base::AppResult;
-use tting_os_calendar::feed;
-use tting_os_store::items;
+use tting_task_manager_base::AppResult;
+use tting_task_manager_calendar::feed;
+use tting_task_manager_store::items;
 
 use crate::Collector;
 use crate::caldav::{Place, save_event};
@@ -27,7 +27,7 @@ impl Collector for Ics {
     async fn collect(&self, env: &CollectEnv, acc: &Account, rep: &mut Report) -> AppResult<()> {
         let address = env.tokens.secret(&acc.name).await?;
         let text = env.feeds.fetch(&address).await?;
-        let name = tting_os_feed::name(&text);
+        let name = tting_task_manager_feed::name(&text);
         let now = Utc::now();
         let mut seen = HashSet::new();
         for mut e in feed::expand(&text, now - BACK, now + AHEAD) {

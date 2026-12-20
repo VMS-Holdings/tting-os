@@ -1,10 +1,10 @@
-# tting-os
+# tting-task-manager
 
-tting-os is a local-first AI work desktop app for **Windows, macOS and Linux**.
+tting-task-manager is a local-first AI work desktop app for **Windows, macOS and Linux**.
 It runs tasks, chats, delegated runs, memory and a knowledge graph on your own computer, and adds:
 
 - **Marketplace** — agents, skills and workflows served by the tting service (`api.tting.ai`), installed locally or run in tting.
-- **Plugins** — tting-os-only plugins, installed **only** from signed GitHub releases of [`VMS-Holdings/tting-os-plugin`](https://github.com/VMS-Holdings/tting-os-plugin).
+- **Plugins** — tting-task-manager-only plugins, installed **only** from signed GitHub releases of [`VMS-Holdings/tting-task-manager-plugin`](https://github.com/VMS-Holdings/tting-task-manager-plugin).
 - **Browser sign-in for connections** — third-party MCP servers are connected by signing in with your browser (OAuth 2.1 with CIMD / DCR / PKCE / resource indicators; GitHub through `gh`). There are no API keys to paste and no OAuth apps to register.
 - **7 UI languages** — English, 日本語, 简体中文, 한국어, Español, Français, Português (Brasil).
 
@@ -32,8 +32,8 @@ Releases (`app-v0.1.<N>`) are currently built locally on an Apple Silicon Mac wi
 and published for macOS (Apple Silicon) only. Windows and Linux builds are paused. Versions are never bumped by hand.
 
 To install the latest release on a Mac, run `make tting` at the repository root. It downloads the newest release,
-checks its SHA-256, installs it as `/Applications/ttingOS.app`, clears the quarantine flag and removes the app under its
-old name `tting-os.app`. Your data in `~/.tting` is kept.
+checks its SHA-256, installs it as `/Applications/tting-task-manager.app`, clears the quarantine flag and removes the app under its
+old name `tting-task-manager.app`. Your data in `~/.tting` is kept.
 
 ## Design
 

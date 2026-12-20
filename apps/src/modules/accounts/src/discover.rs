@@ -1,8 +1,8 @@
 //! 원격 MCP 서버의 OAuth 서버 찾기(RFC 9728 · 8414) · 동적 등록(RFC 7591).
 
 use serde_json::{Value, json};
-use tting_os_base::{AppError, AppResult};
-use tting_os_mcp::{Body, Http, initialize, mcp_headers};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_mcp::{Body, Http, initialize, mcp_headers};
 
 use crate::providers::no_browser_login;
 
@@ -174,7 +174,7 @@ async fn register_once(
             endpoint,
             &[("Accept".into(), "application/json".into())],
             Some(Body::Json(json!({
-                "client_name": "tting-os",
+                "client_name": "tting-task-manager",
                 "redirect_uris": [redirect_uri],
                 "grant_types": ["authorization_code", "refresh_token"],
                 "response_types": ["code"],
@@ -195,7 +195,7 @@ async fn register_once(
         return Err(AppError::unavailable(format!(
             "client registration failed {}: {}",
             r.status,
-            tting_os_scrub::scrubbed_line(&r.body, 200)
+            tting_task_manager_scrub::scrubbed_line(&r.body, 200)
         )));
     };
     let confidential = v
@@ -207,7 +207,7 @@ async fn register_once(
 
 #[cfg(test)]
 mod tests {
-    use tting_os_mcp::fake::FakeHttp;
+    use tting_task_manager_mcp::fake::FakeHttp;
 
     use super::*;
 

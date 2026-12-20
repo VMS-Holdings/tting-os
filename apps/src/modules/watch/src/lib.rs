@@ -16,13 +16,13 @@ use std::time::Duration;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tting_os_base::refs::{parse_ref, to_ref};
-use tting_os_base::text::clip;
-use tting_os_base::{AppError, AppResult, ids::new_id};
-use tting_os_db::Store;
-use tting_os_model::{JsonModel, LiveModel, ModelCall};
-use tting_os_runtime::Ctx;
-use tting_os_server_kit::{NoticeLevel, Rpc};
+use tting_task_manager_base::refs::{parse_ref, to_ref};
+use tting_task_manager_base::text::clip;
+use tting_task_manager_base::{AppError, AppResult, ids::new_id};
+use tting_task_manager_db::Store;
+use tting_task_manager_model::{JsonModel, LiveModel, ModelCall};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_server_kit::{NoticeLevel, Rpc};
 
 use fetch::Read;
 pub use model::{Watch, WatchRef, for_task, get, refs, sync_watch_states};
@@ -56,7 +56,7 @@ const CHECK_WAIT: Duration = Duration::from_secs(20);
 
 /// 사람이 켬 / 링크 추가 (AddWatch).
 pub async fn add(pool: &Store, task_id: &str, url: Option<&str>) -> AppResult<Watch> {
-    let task = tting_os_app::tasks::get(pool, task_id).await?;
+    let task = tting_task_manager_app::tasks::get(pool, task_id).await?;
     if let Some(u) = url
         && !(u.starts_with("http://") || u.starts_with("https://"))
     {
@@ -90,7 +90,7 @@ pub async fn add(pool: &Store, task_id: &str, url: Option<&str>) -> AppResult<Wa
     get(pool, &w).await
 }
 
-fn links_of(task: &tting_os_app::tasks::Item) -> Vec<String> {
+fn links_of(task: &tting_task_manager_app::tasks::Item) -> Vec<String> {
     task.meta
         .get("links")
         .and_then(Value::as_array)
@@ -120,7 +120,7 @@ pub async fn set(pool: &Store, task_id: &str, want: &str) -> AppResult<Watch> {
     };
     let next = state::next(&w.state, ev)
         .ok_or_else(|| AppError::conflict(format!("cannot change {} → {want}", w.state)))?;
-    let task = tting_os_app::tasks::get(pool, task_id).await?;
+    let task = tting_task_manager_app::tasks::get(pool, task_id).await?;
     let next = if next == "wait" && !task.is_open() {
         "done"
     } else {
@@ -128,7 +128,7 @@ pub async fn set(pool: &Store, task_id: &str, want: &str) -> AppResult<Watch> {
     };
     set_state(pool, &w.id, next).await?;
     if next == "delete" {
-        tting_os_app::tasks::delete_unseen_watch_comments(pool, task_id).await?;
+        tting_task_manager_app::tasks::delete_unseen_watch_comments(pool, task_id).await?;
     }
     get(pool, &w.id).await
 }
@@ -231,7 +231,7 @@ impl Watcher {
         Ok(self.model.run(call).await?.value)
     }
 
-    fn prompt(&self, key: &str, slots: &tting_os_skills::Slots) -> AppResult<String> {
+    fn prompt(&self, key: &str, slots: &tting_task_manager_skills::Slots) -> AppResult<String> {
         self.ctx.skills.get().render(SKILL, key, slots)
     }
 
@@ -271,7 +271,7 @@ impl Watcher {
         })?;
         let pool = self.ctx.app_sqlite()?;
         let w = get(pool, watch_id).await?;
-        let task = tting_os_app::tasks::get(pool, &w.task_id).await?;
+        let task = tting_task_manager_app::tasks::get(pool, &w.task_id).await?;
         let title = task.title.clone().unwrap_or_default();
         let cap = daily_cap(&self.ctx);
         let mut used = models_used_today(pool).await?;
@@ -298,7 +298,7 @@ impl Watcher {
                     continue;
                 }
                 Err(e) => {
-                    let msg = tting_os_scrub::scrubbed_line(&e.to_string(), ERROR_CHARS);
+                    let msg = tting_task_manager_scrub::scrubbed_line(&e.to_string(), ERROR_CHARS);
                     if !is_link_fault(&e) {
                         rep.errors.push(format!("{}: {msg}", r.url));
                         continue;
@@ -318,8 +318,8 @@ impl Watcher {
                     continue;
                 }
             };
-            let norm = tting_os_scrub::scrub(&normalize::normalize(&r.kind, &raw));
-            let sum = tting_os_base::hash::sha256_hex(&norm);
+            let norm = tting_task_manager_scrub::scrub(&normalize::normalize(&r.kind, &raw));
+            let sum = tting_task_manager_base::hash::sha256_hex(&norm);
             let first = r.checksum.is_none();
             let changed = r.checksum.as_deref() != Some(sum.as_str());
             model::set_ref_content(pool, &w.id, &r.url, &sum, &norm).await?;
@@ -338,7 +338,7 @@ impl Watcher {
                 normalize::line_diff(r.content.as_deref().unwrap_or(""), &norm, MODEL_INPUT_CHARS);
             let system = self.prompt(
                 "diff",
-                &tting_os_skills::slots! {"title" => title.as_str(), "url" => r.url.as_str(), "kind" => r.kind.as_str()},
+                &tting_task_manager_skills::slots! {"title" => title.as_str(), "url" => r.url.as_str(), "kind" => r.kind.as_str()},
             )?;
             used += 1;
             rep.model_calls += 1;
@@ -366,7 +366,7 @@ impl Watcher {
                     }
                     Ok(_) => {}
                     Err(e) => {
-                        let msg = tting_os_scrub::scrubbed_line(&e.to_string(), ERROR_CHARS);
+                        let msg = tting_task_manager_scrub::scrubbed_line(&e.to_string(), ERROR_CHARS);
                         model::link_read(pool, &w.id, &link, Err(&msg)).await?;
                     }
                 }
@@ -401,7 +401,7 @@ impl Watcher {
         baseline: bool,
     ) -> AppResult<Vec<String>> {
         let mut fresh = Vec::new();
-        for link in tting_os_app::links::extract(text)
+        for link in tting_task_manager_app::links::extract(text)
             .into_iter()
             .filter(|l| l != own)
             .take(LINKS_PER_SOURCE)
@@ -416,13 +416,13 @@ impl Watcher {
     async fn summarize_link(&self, title: &str, link: &str) -> AppResult<String> {
         let kind = fetch::kind_of(link);
         let text = match fetch::fetch(&self.ctx, kind, link).await? {
-            Read::Content(c) => tting_os_scrub::scrub(&normalize::normalize(kind, &c)),
+            Read::Content(c) => tting_task_manager_scrub::scrub(&normalize::normalize(kind, &c)),
             Read::Skip(why) => return Err(AppError::unavailable(why)),
         };
         let input = clip(&text, MODEL_INPUT_CHARS);
         let system = self.prompt(
             "link",
-            &tting_os_skills::slots! {"title" => title, "url" => link},
+            &tting_task_manager_skills::slots! {"title" => title, "url" => link},
         )?;
         let v = self.judge(&system, &input, &schema::LINK).await?;
         Ok(v["summary"].as_str().unwrap_or("").trim().to_string())
@@ -431,7 +431,7 @@ impl Watcher {
     async fn comment(
         &self,
         w: &Watch,
-        task: &tting_os_app::tasks::Item,
+        task: &tting_task_manager_app::tasks::Item,
         url: &str,
         summary: &str,
         link: Option<&str>,
@@ -444,9 +444,9 @@ impl Watcher {
             Some(l) => format!("새 링크 요약: {}", clip(l, 80)),
             None => "원문이 바뀌었습니다".to_string(),
         };
-        tting_os_app::tasks::create(
+        tting_task_manager_app::tasks::create(
             pool,
-            tting_os_app::tasks::NewTask {
+            tting_task_manager_app::tasks::NewTask {
                 title,
                 body: Some(summary.to_string()),
                 source: Some("watch".into()),
@@ -459,7 +459,7 @@ impl Watcher {
         .await?;
         // 할 일 상태는 건드리지 않고 변화 요약만 meta.watch 에 남긴다.
         if link.is_none() {
-            tting_os_app::tasks::set_meta(
+            tting_task_manager_app::tasks::set_meta(
                 pool,
                 &task.id,
                 "watch",
@@ -510,7 +510,7 @@ pub async fn list(pool: &Store, state: Option<&str>) -> AppResult<Vec<Value>> {
 
 async fn with_detail(pool: &Store, w: Watch) -> AppResult<Value> {
     let rs = refs(pool, &w.id).await?;
-    let task = match tting_os_app::tasks::get(pool, &w.task_id).await {
+    let task = match tting_task_manager_app::tasks::get(pool, &w.task_id).await {
         Ok(t) => Some(t.to_json()),
         Err(AppError::NotFound(_)) => None,
         Err(e) => return Err(e),
@@ -605,7 +605,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 /// 설정 `loops.watch` 간격(기본 1분) 루프.
 pub fn spawn_loops(ctx: Arc<Ctx>) {
     let w = watcher(&ctx);
-    tting_os_runtime::every_setting(ctx, "watch", move || {
+    tting_task_manager_runtime::every_setting(ctx, "watch", move || {
         let w = w.clone();
         async move { w.tick().await.map(|_| ()) }
     });

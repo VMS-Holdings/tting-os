@@ -6,16 +6,16 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
-use tting_os_accounts::providers::GRAPH_URL;
-use tting_os_accounts::{client, store};
-use tting_os_base::{AppError, AppResult};
-use tting_os_db::{Json, Store, exec, rusqlite::params};
-use tting_os_mail::Server;
-use tting_os_mail::compose::Outgoing;
-use tting_os_mail::smtp::{SendError, Smtp};
-use tting_os_mcp::{Body, Http, Session};
-use tting_os_runtime::Ctx;
-use tting_os_secrets::SecretString;
+use tting_task_manager_accounts::providers::GRAPH_URL;
+use tting_task_manager_accounts::{client, store};
+use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_db::{Json, Store, exec, rusqlite::params};
+use tting_task_manager_mail::Server;
+use tting_task_manager_mail::compose::Outgoing;
+use tting_task_manager_mail::smtp::{SendError, Smtp};
+use tting_task_manager_mcp::{Body, Http, Session};
+use tting_task_manager_runtime::Ctx;
+use tting_task_manager_secrets::SecretString;
 
 use crate::mail::too_big;
 
@@ -46,8 +46,8 @@ pub(crate) async fn route(ctx: &Ctx, account: &str) -> AppResult<Route> {
     let cfg = ctx.config();
     let a = store::require_account(&cfg, account)?;
     match a.source.as_str() {
-        tting_os_accounts::providers::SMTP => {
-            let (server, user, password) = tting_os_accounts::smtp_login(ctx, account).await?;
+        tting_task_manager_accounts::providers::SMTP => {
+            let (server, user, password) = tting_task_manager_accounts::smtp_login(ctx, account).await?;
             Ok(Route::Smtp {
                 server,
                 user,
@@ -56,11 +56,11 @@ pub(crate) async fn route(ctx: &Ctx, account: &str) -> AppResult<Route> {
         }
         "gmail" => {
             let url = store::extra(a, "mcp_url").ok_or_else(|| client::not_connected(account))?;
-            let token = tting_os_accounts::access_token(ctx, account, Some(&url)).await?;
+            let token = tting_task_manager_accounts::access_token(ctx, account, Some(&url)).await?;
             Ok(Route::Gmail { url, token })
         }
         _ => Ok(Route::Graph {
-            token: tting_os_accounts::access_token(ctx, account, None).await?,
+            token: tting_task_manager_accounts::access_token(ctx, account, None).await?,
         }),
     }
 }
@@ -117,7 +117,7 @@ pub async fn deliver(
     }
 }
 
-fn emails(list: &[tting_os_mail::Addr]) -> Vec<&str> {
+fn emails(list: &[tting_task_manager_mail::Addr]) -> Vec<&str> {
     list.iter().map(|a| a.email.as_str()).collect()
 }
 

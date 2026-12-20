@@ -1,8 +1,8 @@
 //! `assistant_sessions`.
 
-use tting_os_base::AppResult;
-use tting_os_db::rusqlite::params;
-use tting_os_db::{Ms, Store, exec, first};
+use tting_task_manager_base::AppResult;
+use tting_task_manager_db::rusqlite::params;
+use tting_task_manager_db::{Ms, Store, exec, first};
 
 pub(crate) async fn insert(db: &Store, session: &str) -> AppResult<()> {
     let id = session.to_owned();

@@ -1,5 +1,5 @@
 // 프롬프트/스킬 테스트의 작은 부품: 점수 · 목표까지의 거리 · 네 번의 점 그림.
-import { cn } from '@tting-os/ui'
+import { cn } from '@tting-task-manager/ui'
 import { useT } from '../../i18n'
 import { at } from './model'
 

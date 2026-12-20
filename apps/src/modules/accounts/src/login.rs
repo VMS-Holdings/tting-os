@@ -1,10 +1,10 @@
 //! 브라우저 로그인과 따로 붙는 길: 아이디 · 비밀번호, 캘린더 주소. 저장 전에 그 값으로 끝점마다 접속해 사람을 확인한다.
 //! 비밀은 연결에 하나만 두고 그 연결의 계정(메일 · 캘린더)이 같이 쓴다.
 
-use tting_os_base::{AppError, AppResult, hash::sha256_hex};
-use tting_os_feed::Feeds;
-use tting_os_mcp::{Body, Http};
-use tting_os_secrets::SecretString;
+use tting_task_manager_base::{AppError, AppResult, hash::sha256_hex};
+use tting_task_manager_feed::Feeds;
+use tting_task_manager_mcp::{Body, Http};
+use tting_task_manager_secrets::SecretString;
 
 use crate::flow::Env;
 use crate::names;
@@ -104,7 +104,7 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
     }
     let server = server.as_deref().map(check_server).transpose()?;
     if let Some(s) = &send_server {
-        tting_os_mail::smtp::server(s).map_err(|_| bad_server(s))?;
+        tting_task_manager_mail::smtp::server(s).map_err(|_| bad_server(s))?;
     }
     let except = a.connection.as_deref();
     let name = match field(a.name.as_deref()) {
@@ -209,7 +209,7 @@ pub async fn save(env: &Env, p: &Provider, setup: &Setup, a: LoginArgs) -> AppRe
     env.secrets
         .set(&Owner::connection(&key).key(kind)?, secret)
         .await?;
-    tting_os_config::edit_config_file(&env.paths, None, &ops)?;
+    tting_task_manager_config::edit_config_file(&env.paths, None, &ops)?;
     Ok(Saved {
         connection: key,
         accounts,
@@ -375,12 +375,12 @@ async fn probe_caldav(
 }
 
 async fn probe_imap(
-    mailbox: &dyn tting_os_mail::Mailbox,
+    mailbox: &dyn tting_task_manager_mail::Mailbox,
     server: Option<&str>,
     c: &Credential<'_>,
 ) -> AppResult<Identity> {
     let (typed, username) = (c.typed, c.username);
-    let srv = tting_os_mail::server(server.unwrap_or_default()).map_err(|_| {
+    let srv = tting_task_manager_mail::server(server.unwrap_or_default()).map_err(|_| {
         AppError::invalid("IMAP server address is required").keyed(
             "server.error.login_server_invalid",
             "server",
@@ -398,14 +398,14 @@ async fn probe_imap(
 
 /// 주소를 한 번 받아 본다. 남는 것은 호스트와 주소의 지문뿐이다.
 async fn probe_ics(feeds: &dyn Feeds, c: &Credential<'_>) -> AppResult<Identity> {
-    let url = tting_os_feed::parse(c.secret.expose())?;
+    let url = tting_task_manager_feed::parse(c.secret.expose())?;
     let text = feeds.fetch(c.secret).await?;
-    let host = tting_os_feed::host(&url);
+    let host = tting_task_manager_feed::host(&url);
     Ok(Identity {
         id: format!("{host}:{}", &sha256_hex(url.as_str())[..16]),
         label: host,
         email: None,
-        name: tting_os_feed::name(&text),
+        name: tting_task_manager_feed::name(&text),
     })
 }
 

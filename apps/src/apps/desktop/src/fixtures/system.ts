@@ -43,7 +43,7 @@ export const SETTINGS: SettingsView = {
   tting: { api_url: 'https://api.tting.ai', mcp_url: 'https://mcp.tting.ai/mcp', cloud_runs: true },
   autostart: true,
   ports: { app: 7990 },
-  plugins: { repo: 'VMS-Holdings/tting-os-plugin', channel: 'stable', auto_update: true },
+  plugins: { repo: 'VMS-Holdings/tting-task-manager-plugin', channel: 'stable', auto_update: true },
   notifications: {
     approval: { app: true, os: true, tting: false },
     question: { app: true, os: true, tting: false },
@@ -75,7 +75,7 @@ const failDoctor = () => new URLSearchParams(location.search).get('doctor') === 
 
 function doctor(): DoctorCheck[] {
   const checks: DoctorCheck[] = [
-    { group: 'Install', name: 'App version', ok: true, detail: 'tting-os 0.1.0 (latest)' },
+    { group: 'Install', name: 'App version', ok: true, detail: 'tting-task-manager 0.1.0 (latest)' },
     { group: 'Install', name: 'Config file', ok: true, detail: 'Read ~/.tting/config.yml' },
     { group: 'DB', name: 'app.sqlite', ok: true, detail: 'schema v1 · quick_check ok' },
     { group: 'Servers', name: 'App server', ok: true, detail: ':7990 healthy' },
@@ -85,7 +85,7 @@ function doctor(): DoctorCheck[] {
     { group: 'Queue', name: 'Knowledge queue', ok: true, detail: '4 candidates · no backlog' },
   ]
   if (failDoctor()) {
-    checks[5] = { group: 'Collection', name: 'Slack auth', ok: false, detail: 'Token has expired', fix: 'tting-os doctor --fix slack' }
+    checks[5] = { group: 'Collection', name: 'Slack auth', ok: false, detail: 'Token has expired', fix: 'tting-task-manager doctor --fix slack' }
   }
   return checks
 }

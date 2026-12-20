@@ -1,13 +1,13 @@
 [package]
-name = "tting-os-transfer"
+name = "tting-task-manager-transfer"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-tting-os-base.workspace = true
-tting-os-db.workspace = true
-tting-os-scrub.workspace = true
+tting-task-manager-base.workspace = true
+tting-task-manager-db.workspace = true
+tting-task-manager-scrub.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true

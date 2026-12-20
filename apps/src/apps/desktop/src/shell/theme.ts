@@ -38,7 +38,7 @@ export function initTheme(): void {
   }
   apply()
   media.addEventListener('change', () => pref === 'system' && apply())
-  void onShellEvent<ThemePref>('tting-os://theme', (p) => setTheme(p))
+  void onShellEvent<ThemePref>('tting-task-manager://theme', (p) => setTheme(p))
 }
 
 const subscribe = (f: () => void) => {
