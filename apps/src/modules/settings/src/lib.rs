@@ -58,8 +58,7 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("assistant.name", Kind::Text(NAME_CHARS), false),
     Editable::new("assistant.persona", Kind::Text(PERSONA_CHARS), false),
     Editable::new("assistant.look", Kind::Text(PERSONA_CHARS), false),
-    Editable::new("assistant.hold.show_ms", Kind::Millis(1000, 9000), false),
-    Editable::new("assistant.hold.voice_ms", Kind::Millis(1000, 9000), false),
+    Editable::new("assistant.call.enabled", Kind::Bool, false),
     Editable::new("assistant.voice.enabled", Kind::Bool, false),
     Editable::new("assistant.desktop.enabled", Kind::Bool, false),
 ];
@@ -84,8 +83,6 @@ pub enum Kind {
     Folders,
     /// 글. 앞뒤 빈칸은 떼고, 이 글자 수를 넘으면 받지 않는다
     Text(usize),
-    /// 밀리초. 두 값 사이만 받는다
-    Millis(u64, u64),
     OneOf(&'static [&'static str]),
 }
 
@@ -312,13 +309,6 @@ fn validate(ed: &Editable, value: Value) -> AppResult<serde_yaml::Value> {
             }
             Ok(serde_yaml::Value::String(s.to_string()))
         }
-        Kind::Millis(min, max) => {
-            let n = value
-                .as_u64()
-                .filter(|n| (min..=max).contains(n))
-                .ok_or_else(bad)?;
-            Ok(serde_yaml::Value::Number(n.into()))
-        }
         Kind::Port => {
             let n = value
                 .as_u64()
@@ -541,13 +531,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn assistant_name_persona_and_hold_time() {
+    async fn assistant_name_persona_and_calling() {
         let (_d, c) = ctx();
         let r = rpc(c.clone());
         let v = r.call("settings.get", json!({})).await.unwrap();
         assert_eq!(
             v["assistant"],
-            json!({ "name": null, "persona": null, "look": null, "hold": { "show_ms": 3000, "voice_ms": 3000 }, "voice": { "enabled": true }, "desktop": { "enabled": true } })
+            json!({ "call": { "enabled": true }, "name": null, "persona": null, "look": null, "voice": { "enabled": true }, "desktop": { "enabled": true } })
         );
         let set = |path: &str, value: Value| json!({ "path": path, "value": value });
         for (path, value, ok) in [
@@ -555,13 +545,12 @@ mod tests {
             ("assistant.name", json!("가".repeat(NAME_CHARS + 1)), false),
             ("assistant.persona", json!("짧게 말한다.\n존댓말."), true),
             ("assistant.look", json!("둥근 로봇"), true),
-            ("assistant.hold.show_ms", json!(2000), true),
-            ("assistant.hold.show_ms", json!(500), false),
-            ("assistant.hold.show_ms", json!("2000"), false),
-            ("assistant.hold.voice_ms", json!(4000), true),
+            ("assistant.hold.show_ms", json!(2000), false),
             ("assistant.voice.enabled", json!(false), true),
             ("assistant.desktop.enabled", json!(false), true),
             ("assistant.desktop.enabled", json!("off"), false),
+            ("assistant.call.enabled", json!(false), true),
+            ("assistant.call.enabled", json!("off"), false),
         ] {
             let got = r.call("settings.set", set(path, value.clone())).await;
             assert_eq!(got.is_ok(), ok, "{path} {value}");
@@ -570,13 +559,8 @@ mod tests {
         assert_eq!(a.name.as_deref(), Some("띵이"));
         assert_eq!(a.persona.as_deref(), Some("짧게 말한다.\n존댓말."));
         assert_eq!(
-            (
-                a.hold.show_ms,
-                a.hold.voice_ms,
-                a.voice.enabled,
-                a.desktop.enabled
-            ),
-            (2000, 4000, false, false)
+            (a.voice.enabled, a.desktop.enabled, a.call.enabled),
+            (false, false, false)
         );
     }
 

@@ -197,7 +197,7 @@
   "connections.step.google_ics": "Nas configurações do Google Agenda, escolha a agenda e copie o “Endereço secreto no formato iCal”.",
   "connections.step.microsoft_ics": "No Outlook, abra Calendários compartilhados, publique o calendário e copie o link ICS.",
   "menu.assistant": "Assistente de IA",
-  "menu_desc.assistant": "O assistente que aparece ao segurar ⌘ ou Ctrl",
+  "menu_desc.assistant": "O assistente que aparece ao pressionar ⌘ ou Ctrl duas vezes",
   "menu.notifications": "Notificações",
   "notifications.description": "Escolha quais notificações aparecem no app e neste computador.",
   "notifications.kinds": "Por tipo",

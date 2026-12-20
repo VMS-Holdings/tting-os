@@ -1,5 +1,5 @@
-//! 바탕화면의 AI 비서 창 `assistant`: tting-os 창 밖, 화면 오른쪽 아래에 늘 떠 있다 (설정 `assistant.desktop.enabled`).
-//! 창은 투명하고, 캐릭터 · 말풍선 위가 아닌 곳의 누름은 뒤의 창으로 넘긴다. 다른 앱을 쓰는 중의 ⌘ · Ctrl 누름은 키 상태를 읽어 알린다.
+//! 바탕화면의 AI 비서 창 `assistant`: tting-os 창 밖, 화면 오른쪽 아래 (설정 `assistant.desktop.enabled`, 끄면 부를 때만 나온다).
+//! 창은 투명하고, 캐릭터 · 말풍선 위가 아닌 곳의 누름은 뒤의 창으로 넘긴다. 다른 앱을 쓰는 중의 ⌘ · Ctrl 누름은 키 상태를 읽어 알린다 (`assistant.call` 이 off 면 읽지 않는다).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -17,7 +17,10 @@ pub(crate) const LABEL: &str = "assistant";
 const EVENT: &str = "tting-os://desk";
 /// 작업 영역 가장자리에서 띄우는 거리. 화면이 창 안쪽에 고리 · 그림자 자리를 두어서 창은 가장자리에 붙인다
 const MARGIN: f64 = 0.0;
-const TICK: Duration = Duration::from_millis(50);
+const TICK: Duration = Duration::from_millis(40);
+/// 누르는 중이거나 막 뗀 뒤에는 짧게 두 번 누르는 것을 놓치지 않게 자주 읽는다
+const FAST_TICK: Duration = Duration::from_millis(15);
+const FAST_FOR: Duration = Duration::from_millis(600);
 const IDLE_TICK: Duration = Duration::from_millis(250);
 /// 끌어 옮기는 동안은 자리를 쓰지 않고, 멈춘 뒤에 한 번 쓴다
 const SAVE_AFTER: Duration = Duration::from_millis(500);
@@ -51,22 +54,22 @@ pub(crate) struct Desk {
     hits: Mutex<Vec<HitRect>>,
     through: Mutex<Option<bool>>,
     main_front: AtomicBool,
+    keys: AtomicBool,
     /// 마지막으로 앞에 있던 다른 앱. 말풍선을 닫으면 돌아간다
     last_app: Mutex<Option<i32>>,
     making: AtomicBool,
     moved: AtomicU64,
 }
 
-/// 누른 시간(ms)은 데스크톱이 센다. 위젯 창의 requestAnimationFrame 은 tting-os 가 앞 앱이 아닐 때 돌지 않는다.
+/// 누른 시간(ms)은 데스크톱이 센다. 두 번 누르기는 위젯 화면이 센다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum HoldOut {
     Down,
-    Tick(u64),
     Up(u64),
     Cancel,
 }
 
-/// 키 상태를 1초에 20번 읽어 누름 · 뗌 · 끊김으로 바꾼다. 다른 키가 섞이면 손을 뗄 때까지 다시 세지 않는다(⌘Tab · ⌘C).
+/// 키 상태를 읽어 누름 · 뗌 · 끊김으로 바꾼다. 다른 키가 섞이면 손을 뗄 때까지 다시 세지 않는다(⌘Tab · ⌘C).
 #[derive(Debug, Default)]
 struct HoldWatch {
     since: Option<Instant>,
@@ -86,13 +89,11 @@ impl HoldWatch {
                 self.since.take().map(|t| HoldOut::Up(ms(t)))
             }
             HoldKeys::Alone if self.blocked => None,
-            HoldKeys::Alone => match self.since {
-                Some(t) => Some(HoldOut::Tick(ms(t))),
-                None => {
-                    self.since = Some(now);
-                    Some(HoldOut::Down)
-                }
-            },
+            HoldKeys::Alone if self.since.is_some() => None,
+            HoldKeys::Alone => {
+                self.since = Some(now);
+                Some(HoldOut::Down)
+            }
             HoldKeys::Mixed => {
                 self.blocked = true;
                 self.since.take().map(|_| HoldOut::Cancel)
@@ -104,7 +105,6 @@ impl HoldWatch {
 fn hold_event(out: HoldOut) -> Value {
     let (on, ms) = match out {
         HoldOut::Down => ("down", 0),
-        HoldOut::Tick(ms) => ("tick", ms),
         HoldOut::Up(ms) => ("up", ms),
         HoldOut::Cancel => ("cancel", 0),
     };
@@ -192,15 +192,20 @@ fn save_place(w: &WebviewWindow) {
     }
 }
 
-fn enabled() -> bool {
-    tting_os_config::load(&tting_os_config::Paths::from_env())
-        .map(|c| c.assistant.desktop.enabled)
-        .unwrap_or(true)
+/// (창을 둘지, 키를 읽을지)
+fn wanted() -> (bool, bool) {
+    let a = tting_os_config::load(&tting_os_config::Paths::from_env())
+        .map(|c| c.assistant)
+        .unwrap_or_default();
+    let keys = a.call.enabled;
+    (a.desktop.enabled || keys, keys)
 }
 
 pub(crate) fn sync(app: &AppHandle) {
     let open = app.get_webview_window(LABEL);
-    match (enabled(), open) {
+    let (window, keys) = wanted();
+    app.state::<Desk>().keys.store(keys, Ordering::SeqCst);
+    match (window, open) {
         (true, None) => make(app),
         (false, Some(w)) => {
             app.state::<Desk>().hits.lock().expect("hits").clear();
@@ -274,6 +279,7 @@ pub(crate) fn on_window_event(w: &tauri::Window, ev: &tauri::WindowEvent) {
 pub(crate) fn spawn(app: AppHandle) {
     std::thread::spawn(move || {
         let mut hold = HoldWatch::default();
+        let mut let_go: Option<Instant> = None;
         loop {
             let Some(w) = app.get_webview_window(LABEL) else {
                 hold = HoldWatch::default();
@@ -284,15 +290,23 @@ pub(crate) fn spawn(app: AppHandle) {
             if let Some(pid) = tting_os_platform::front_app() {
                 *desk.last_app.lock().expect("last app") = Some(pid);
             }
-            let shown = !desk.main_front.load(Ordering::SeqCst);
-            if let Some(out) = hold.step(tting_os_platform::hold_keys(), shown, Instant::now()) {
-                if !matches!(out, HoldOut::Tick(_)) {
-                    tracing::info!(?out, "desk: hold");
+            let may = desk.keys.load(Ordering::SeqCst) && !desk.main_front.load(Ordering::SeqCst);
+            let keys = match may {
+                true => tting_os_platform::hold_keys(),
+                false => HoldKeys::Up,
+            };
+            let now = Instant::now();
+            if let Some(out) = hold.step(keys, may, now) {
+                tracing::info!(?out, "desk: hold");
+                if matches!(out, HoldOut::Up(_)) {
+                    let_go = Some(now);
                 }
                 let _ = app.emit_to(LABEL, EVENT, hold_event(out));
             }
             pass_clicks(&app, &w, &desk);
-            std::thread::sleep(TICK);
+            let busy =
+                hold.since.is_some() || let_go.is_some_and(|t| now.duration_since(t) < FAST_FOR);
+            std::thread::sleep(if busy { FAST_TICK } else { TICK });
         }
     });
 }
@@ -371,26 +385,16 @@ mod tests {
     }
 
     #[test]
-    fn holding_alone_counts_the_time_until_letting_go() {
+    fn pressing_alone_reports_down_and_how_long_until_letting_go() {
         let mut h = HoldWatch::default();
         assert_eq!(h.step(HoldKeys::Up, true, at(0)), None);
         assert_eq!(h.step(HoldKeys::Alone, true, at(100)), Some(HoldOut::Down));
+        assert_eq!(h.step(HoldKeys::Alone, true, at(150)), None);
+        assert_eq!(h.step(HoldKeys::Up, true, at(190)), Some(HoldOut::Up(90)));
+        assert_eq!(h.step(HoldKeys::Up, true, at(250)), None);
         assert_eq!(
-            h.step(HoldKeys::Alone, true, at(150)),
-            Some(HoldOut::Tick(50))
-        );
-        assert_eq!(
-            h.step(HoldKeys::Alone, true, at(3200)),
-            Some(HoldOut::Tick(3100))
-        );
-        assert_eq!(
-            h.step(HoldKeys::Up, true, at(3250)),
-            Some(HoldOut::Up(3150))
-        );
-        assert_eq!(h.step(HoldKeys::Up, true, at(3300)), None);
-        assert_eq!(
-            hold_event(HoldOut::Tick(3100)),
-            json!({ "kind": "hold", "on": "tick", "ms": 3100 })
+            hold_event(HoldOut::Up(90)),
+            json!({ "kind": "hold", "on": "up", "ms": 90 })
         );
     }
 
