@@ -10,7 +10,9 @@ use axum::Router;
 use tting_task_manager_base::ports::MEMORY_MCP_PATH;
 use tting_task_manager_mcp::{ToolRegistry, mcp_router};
 use tting_task_manager_runtime::Ctx;
-use tting_task_manager_server_kit::{Rpc, events_route, health_route, internal_route, local_only, rpc_route};
+use tting_task_manager_server_kit::{
+    Rpc, events_route, health_route, internal_route, local_only, rpc_route,
+};
 
 const APP_TOOL_SKILLS: [&str; 11] = [
     "app-sessions/app-mcp-tools-accounts",
@@ -57,8 +59,9 @@ async fn main() -> anyhow::Result<()> {
         .read_only()
         .on_result(tting_task_manager_accounts::names::hook(&ctx));
     tting_task_manager_store::memory_tools(ctx.clone(), &mut memory_tools)?;
-    let mut connect_tools = ToolRegistry::new(tting_task_manager_skillhub::MCP_NAME, &CONNECT_TOOL_SKILLS)
-        .on_call(tting_task_manager_skillhub::on_call(ctx.clone()));
+    let mut connect_tools =
+        ToolRegistry::new(tting_task_manager_skillhub::MCP_NAME, &CONNECT_TOOL_SKILLS)
+            .on_call(tting_task_manager_skillhub::on_call(ctx.clone()));
     tting_task_manager_connect::tools(ctx.clone(), rpc.clone(), &mut connect_tools)?;
     tting_task_manager_exchange::tools(ctx.clone(), &mut connect_tools)?;
     tting_task_manager_skillhub::tools(ctx.clone(), &mut connect_tools)?;

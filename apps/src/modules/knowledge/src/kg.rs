@@ -35,7 +35,8 @@ pub struct SyncReport {
 }
 
 fn t(s: &Option<String>) -> Option<DateTime<Utc>> {
-    s.as_deref().and_then(tting_task_manager_vault::okf::parse_time)
+    s.as_deref()
+        .and_then(tting_task_manager_vault::okf::parse_time)
 }
 
 fn vnodes(ex: &Export) -> Vec<VNode> {

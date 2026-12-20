@@ -46,7 +46,8 @@ static CLIENT: LazyLock<reqwest::Client> =
     LazyLock::new(|| tting_task_manager_server_kit::http_client(TIMEOUT));
 
 fn github_api() -> String {
-    std::env::var("TTING_TASK_MANAGER_GITHUB_API_URL").unwrap_or_else(|_| "https://api.github.com".into())
+    std::env::var("TTING_TASK_MANAGER_GITHUB_API_URL")
+        .unwrap_or_else(|_| "https://api.github.com".into())
 }
 
 /// 공개 저장소라 토큰 없이 읽는다. GitHub 연결이 있으면 그 토큰으로 상한만 넓힌다.
@@ -69,13 +70,15 @@ async fn github_get(path: &str, query: &[(&str, &str)], token: Option<&str>) -> 
         403 | 429 => Err(AppError::unavailable(
             "GitHub's request limit is used up for now: try again in a few minutes (connecting GitHub in Settings → Connections raises it)",
         )),
-        _ => Err(AppError::unavailable(tting_task_manager_scrub::scrubbed_line(
-            &format!(
-                "GitHub HTTP {status}: {}",
-                v["message"].as_str().unwrap_or_default()
+        _ => Err(AppError::unavailable(
+            tting_task_manager_scrub::scrubbed_line(
+                &format!(
+                    "GitHub HTTP {status}: {}",
+                    v["message"].as_str().unwrap_or_default()
+                ),
+                300,
             ),
-            300,
-        ))),
+        )),
     }
 }
 

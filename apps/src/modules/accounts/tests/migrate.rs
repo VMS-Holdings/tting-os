@@ -182,10 +182,13 @@ async fn installed_oauth_accounts_keep_working_without_signing_in() {
     assert_eq!(items[1]["accounts"][0]["write"], true);
 
     // 수집기가 쓰는 길로 토큰을 받는다. 만료된 Notion 은 옮긴 갱신 토큰으로 갱신된다.
-    let got =
-        tting_task_manager_accounts::access_token(&ctx, "default_linear", Some("https://mcp.linear.app/mcp"))
-            .await
-            .unwrap();
+    let got = tting_task_manager_accounts::access_token(
+        &ctx,
+        "default_linear",
+        Some("https://mcp.linear.app/mcp"),
+    )
+    .await
+    .unwrap();
     assert_eq!(got, linear.access_token);
     let renewed = tting_task_manager_accounts::access_token(&ctx, "default_notion", None)
         .await

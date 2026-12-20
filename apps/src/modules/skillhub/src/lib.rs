@@ -452,7 +452,10 @@ impl Hub {
     }
 
     fn hook_command(&self, p: Provider) -> String {
-        tting_task_manager_platform::shell_command(&self.out.cli, &format!("{HOOK_COMMAND} {}", p.id()))
+        tting_task_manager_platform::shell_command(
+            &self.out.cli,
+            &format!("{HOOK_COMMAND} {}", p.id()),
+        )
     }
 
     pub async fn setup(&self) -> AppResult<setup::Setup> {

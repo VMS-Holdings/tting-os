@@ -15,8 +15,7 @@ use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
-const DB_FIX: &str =
-    "Restart tting-task-manager. If the file is damaged, restore the latest backup in ~/.tting/data/backup";
+const DB_FIX: &str = "Restart tting-task-manager. If the file is damaged, restore the latest backup in ~/.tting/data/backup";
 const SERVER_FIX: &str = "Restart tting-task-manager (servers migrate on start)";
 
 #[derive(Debug, Clone, Serialize)]

@@ -323,7 +323,8 @@ async fn run_request(c: Arc<Ctx>, a: Value, tc: ToolCtx) -> AppResult<ToolOutput
         .await?;
     // 자유 대화에서 맡겼으면 그 대화를 할 일에 붙인다
     if let Some(s) = &tc.session_id
-        && let Err(e) = tting_task_manager_chat::store::link_task(c.app_sqlite()?, s, &task_id).await
+        && let Err(e) =
+            tting_task_manager_chat::store::link_task(c.app_sqlite()?, s, &task_id).await
     {
         tracing::warn!(session = %s, task = %task_id, error = %e, "link chat to task failed");
     }

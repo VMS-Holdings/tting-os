@@ -157,7 +157,12 @@ async fn rooms_split_into_task_rooms_and_free_chats() {
     };
     for s in list(&db, &free).await.unwrap() {
         let area = tting_task_manager_config::WorkArea::of_session(&s.kind, s.task_id.is_some());
-        assert_eq!(area, tting_task_manager_config::WorkArea::Chat, "{:?}", s.title);
+        assert_eq!(
+            area,
+            tting_task_manager_config::WorkArea::Chat,
+            "{:?}",
+            s.title
+        );
     }
     assert_eq!(titles(None).await, ["free chat", "task room"]);
     assert_eq!(titles(Some("all")).await.len(), 4);
@@ -178,7 +183,9 @@ async fn rooms_split_into_task_rooms_and_free_chats() {
 /// 할 일 방은 그 할 일의 제목 · 상태를 따르고(고치면 바로), 자유 대화는 처음 보낸 글 그대로다.
 #[tokio::test]
 async fn task_rooms_take_the_title_and_status_of_the_task() {
-    use tting_task_manager_chat::store::{RoomFilter, create, get, link_task, list, set_title_if_empty};
+    use tting_task_manager_chat::store::{
+        RoomFilter, create, get, link_task, list, set_title_if_empty,
+    };
     let t = TestCtx::sqlite("{}").await;
     let db = t.ctx.app_sqlite().unwrap().clone();
     let task = |sql: &'static str| {

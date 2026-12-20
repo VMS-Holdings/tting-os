@@ -247,9 +247,11 @@ async fn a_run_that_stops_waiting_reads_its_notice() {
     tokio::time::sleep(Duration::from_millis(50)).await;
     until(&rpc, 2, 2).await;
 
-    db.write(|tx| tting_task_manager_db::exec(tx, "UPDATE runs SET state = 'working' WHERE id = 'R1'", []))
-        .await
-        .unwrap();
+    db.write(|tx| {
+        tting_task_manager_db::exec(tx, "UPDATE runs SET state = 'working' WHERE id = 'R1'", [])
+    })
+    .await
+    .unwrap();
     ctx.events.emit(
         "run",
         json!({"run": "R1", "task": "#T1", "state": "working"}),
@@ -263,9 +265,11 @@ async fn a_run_that_stops_waiting_reads_its_notice() {
         .unwrap();
     assert_eq!(open["subject"], "run:R1:result");
 
-    db.write(|tx| tting_task_manager_db::exec(tx, "UPDATE runs SET pending_result = 0 WHERE id = 'R1'", []))
-        .await
-        .unwrap();
+    db.write(|tx| {
+        tting_task_manager_db::exec(tx, "UPDATE runs SET pending_result = 0 WHERE id = 'R1'", [])
+    })
+    .await
+    .unwrap();
     ctx.events.changed("tasks");
     until(&rpc, 2, 0).await;
 }

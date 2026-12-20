@@ -60,7 +60,8 @@ pub async fn run(paths: &Paths, first: Map<String, Value>, id: &str, lang: &str)
         .take()
         .ok_or_else(|| AppError::internal("stdin"))?;
     if !first.is_empty() {
-        let line = json!({"jsonrpc": "2.0", "method": "tting_task_manager/secrets", "params": first});
+        let line =
+            json!({"jsonrpc": "2.0", "method": "tting_task_manager/secrets", "params": first});
         writeln!(stdin, "{line}").map_err(AppError::internal)?;
     }
     std::thread::spawn(move || {

@@ -160,7 +160,8 @@ pub async fn today(ctx: &Arc<Ctx>) -> AppResult<Value> {
 fn sum_spend(rows: &[(Option<String>, String, f64)]) -> Value {
     let mut by: std::collections::BTreeMap<String, (f64, i64, i64)> = Default::default();
     for (model, kind, cost) in rows {
-        let engine = tting_task_manager_base::chat_models::engine_of_model(model.as_deref().unwrap_or(""));
+        let engine =
+            tting_task_manager_base::chat_models::engine_of_model(model.as_deref().unwrap_or(""));
         let id = json!(engine).as_str().unwrap_or_default().to_string();
         let e = by.entry(id).or_default();
         e.0 += cost;
@@ -187,7 +188,11 @@ pub fn set_system_model(ctx: &Arc<Ctx>, role: &str, model: &str) -> AppResult<Va
     if !empty_run && !tting_task_manager_base::chat_models::is_valid_model_setting(model) {
         return Err(AppError::invalid(format!("invalid model: {model}")));
     }
-    tting_task_manager_config::edit_config_file(&ctx.paths, None, &[EditOp::set(&["models", role], model)])?;
+    tting_task_manager_config::edit_config_file(
+        &ctx.paths,
+        None,
+        &[EditOp::set(&["models", role], model)],
+    )?;
     ctx.reload_config()?;
     ctx.events.changed("settings");
     Ok(overview(ctx)["system_models"].clone())

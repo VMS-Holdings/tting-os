@@ -130,7 +130,9 @@ async fn read_create_update_delete() {
         from: Utc::now(),
         to: Utc::now() + Duration::days(7),
     };
-    let found = tting_task_manager_calendar::events(&on, &range).await.unwrap();
+    let found = tting_task_manager_calendar::events(&on, &range)
+        .await
+        .unwrap();
     let ev = found
         .iter()
         .find(|e| e.href == made.href)
@@ -178,6 +180,8 @@ async fn read_create_update_delete() {
     )
     .await
     .unwrap();
-    let after = tting_task_manager_calendar::events(&on, &range).await.unwrap();
+    let after = tting_task_manager_calendar::events(&on, &range)
+        .await
+        .unwrap();
     assert!(after.iter().all(|e| e.href != made.href));
 }

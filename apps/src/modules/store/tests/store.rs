@@ -81,8 +81,11 @@ async fn memory() -> (TestCtx, Store) {
 fn sixteen_read_only_tools_register() {
     let t = TestCtx::new(VAULTS);
     let ctx = t.ctx.clone();
-    let mut reg =
-        ToolRegistry::new("tting-task-manager-memory", &["app-sessions/memory-mcp-tools"]).read_only();
+    let mut reg = ToolRegistry::new(
+        "tting-task-manager-memory",
+        &["app-sessions/memory-mcp-tools"],
+    )
+    .read_only();
     tting_task_manager_store::memory_tools(ctx, &mut reg).unwrap();
     let mut names = reg.names();
     names.sort();
@@ -334,8 +337,11 @@ async fn tools_answer_against_db() {
     let dir = t.paths().vault_root().join("work/episodic/day").join(&day);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("digest.md"), "# 오늘\n- 한 줄").unwrap();
-    let mut reg =
-        ToolRegistry::new("tting-task-manager-memory", &["app-sessions/memory-mcp-tools"]).read_only();
+    let mut reg = ToolRegistry::new(
+        "tting-task-manager-memory",
+        &["app-sessions/memory-mcp-tools"],
+    )
+    .read_only();
     tting_task_manager_store::memory_tools(ctx.clone(), &mut reg).unwrap();
     let call = |n: &'static str, a: Value| {
         let reg = reg.clone();

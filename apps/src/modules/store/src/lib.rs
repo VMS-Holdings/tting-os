@@ -98,7 +98,10 @@ pub fn memory_rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "memory.mail", |c, a: MailArgs| async move {
         let item = items::get_item(c.memory_sqlite()?, &a.id).await?;
         if item.kind != "mail" {
-            return Err(tting_task_manager_base::AppError::not_found(format!("mail {}", a.id)));
+            return Err(tting_task_manager_base::AppError::not_found(format!(
+                "mail {}",
+                a.id
+            )));
         }
         Ok(item)
     });

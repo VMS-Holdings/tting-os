@@ -85,8 +85,10 @@ async fn main() -> anyhow::Result<()> {
     }
     let config = tting_task_manager_config::load(&paths).unwrap_or_default();
     let sys = tting_task_manager_platform::system_locale();
-    let lang =
-        tting_task_manager_i18n::resolve_language(cli.lang.as_deref().or(config.language()), sys.as_deref());
+    let lang = tting_task_manager_i18n::resolve_language(
+        cli.lang.as_deref().or(config.language()),
+        sys.as_deref(),
+    );
     let app = config.ports.app_url();
     let server = Server {
         client: AgentClient::new(&app, tting_task_manager_server_kit::DEFAULT_TIMEOUT),
@@ -156,7 +158,10 @@ async fn main() -> anyhow::Result<()> {
             use tting_task_manager_accounts::client::{AppServerTokens, Tokens};
             let store = std::sync::Arc::new(tting_task_manager_secrets::KeyringStore::new());
             let token = AppServerTokens::new(&app)
-                .fallback(store, tting_task_manager_config::load(&paths).unwrap_or_default())
+                .fallback(
+                    store,
+                    tting_task_manager_config::load(&paths).unwrap_or_default(),
+                )
                 .access_token(&account, resource.as_deref())
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -196,7 +201,10 @@ async fn plugin_secrets(
             "server.error.keyring_unavailable",
         ]);
     match internal
-        .call_if_up(tting_task_manager_plugins::SECRETS_METHOD, json!({ "id": id }))
+        .call_if_up(
+            tting_task_manager_plugins::SECRETS_METHOD,
+            json!({ "id": id }),
+        )
         .await?
     {
         Some(Value::Object(m)) => Ok(m),
@@ -257,7 +265,10 @@ mod tests {
             let quoted = line.1;
             let quote = quoted.chars().next().unwrap_or_default();
             let end = quoted.rfind(quote).unwrap_or_default();
-            let Some(cmd) = quoted.get(1..end).and_then(|c| c.strip_prefix("tting-task-manager ")) else {
+            let Some(cmd) = quoted
+                .get(1..end)
+                .and_then(|c| c.strip_prefix("tting-task-manager "))
+            else {
                 continue;
             };
             let (words, json) = cmd

@@ -112,7 +112,11 @@ fn is_auth_missing(e: &AppError) -> bool {
 }
 
 /// 원문을 모으지 않는 소스: 보내기만 하는 계정과 할 일로만 읽는 계정([`work`]).
-const NOT_COLLECTED: [&str; 3] = [tting_task_manager_accounts::providers::SMTP, "figma", "trello"];
+const NOT_COLLECTED: [&str; 3] = [
+    tting_task_manager_accounts::providers::SMTP,
+    "figma",
+    "trello",
+];
 
 /// 설정의 모든 계정 (소스 필터).
 pub async fn collect_all(env: &CollectEnv, source: Option<&str>) -> AppResult<Vec<Report>> {

@@ -183,7 +183,9 @@ async fn rollup_communities_mirror_feedback() {
         timeout: std::time::Duration::from_secs(60),
         language: String::new(),
     };
-    let c = tting_task_manager_knowledge::communities(&ctx, &j).await.unwrap();
+    let c = tting_task_manager_knowledge::communities(&ctx, &j)
+        .await
+        .unwrap();
     let n = c["communities"]["summarized"].as_u64().unwrap();
     assert!(n >= 1, "{c}");
     assert_eq!(count.1.load(Ordering::SeqCst) as u64, n);
@@ -193,7 +195,11 @@ async fn rollup_communities_mirror_feedback() {
         .filter(|e| e.file_name() != "index.md")
         .collect();
     assert_eq!(files.len() as u64, n);
-    let rep = tting_task_manager_vault::okf::check_vault(&vdir, "work", tting_task_manager_base::time::today_kst());
+    let rep = tting_task_manager_vault::okf::check_vault(
+        &vdir,
+        "work",
+        tting_task_manager_base::time::today_kst(),
+    );
     assert!(rep.ok, "{:#?}", rep.errors);
     let g = tting_task_manager_knowledge::queries::graph(&idx(&ctx), &Default::default()).unwrap();
     assert!(!g["communities"].as_array().unwrap().is_empty());
@@ -214,7 +220,9 @@ async fn rollup_communities_mirror_feedback() {
             .any(|x| x["community"].is_string())
     );
     // 구성이 같으면 다시 요약하지 않는다
-    let c2 = tting_task_manager_knowledge::communities(&ctx, &j).await.unwrap();
+    let c2 = tting_task_manager_knowledge::communities(&ctx, &j)
+        .await
+        .unwrap();
     assert_eq!(c2["communities"]["summarized"], 0);
     assert!(c2["communities"]["unchanged"].as_u64().unwrap() >= n);
 
@@ -259,7 +267,10 @@ async fn rollup_communities_mirror_feedback() {
         "vault 에 남는 스크럼 머리말은 화면 언어와 상관없이 영어"
     );
     assert_eq!(
-        tting_task_manager_knowledge::mirror(&ctx).await.unwrap().written,
+        tting_task_manager_knowledge::mirror(&ctx)
+            .await
+            .unwrap()
+            .written,
         0,
         "멱등"
     );
@@ -310,8 +321,22 @@ async fn rollup_communities_mirror_feedback() {
             .await
             .unwrap();
     }
-    tting_task_manager_knowledge::search_log::log(&app, "cmdk", "광고그룹 캐시 정책", 0, &json!([])).await;
-    tting_task_manager_knowledge::search_log::log(&app, "cmdk", "광고그룹 캐시 정책", 0, &json!([])).await;
+    tting_task_manager_knowledge::search_log::log(
+        &app,
+        "cmdk",
+        "광고그룹 캐시 정책",
+        0,
+        &json!([]),
+    )
+    .await;
+    tting_task_manager_knowledge::search_log::log(
+        &app,
+        "cmdk",
+        "광고그룹 캐시 정책",
+        0,
+        &json!([]),
+    )
+    .await;
     let schema_before =
         std::fs::read_to_string(repo_root().join("ontology/memory-schema.yaml")).unwrap();
     let fb = tting_task_manager_knowledge::feedback(&ctx).await.unwrap();
@@ -399,7 +424,9 @@ async fn rollup_communities_mirror_feedback() {
     let stale = memory::stale_candidates(&app).await.unwrap();
     assert!(stale >= 1);
     assert_eq!(p["stale"]["count"], json!(stale));
-    let archived = tting_task_manager_knowledge::archive_stale(&ctx).await.unwrap();
+    let archived = tting_task_manager_knowledge::archive_stale(&ctx)
+        .await
+        .unwrap();
     assert_eq!(archived["archived"], json!(stale));
     assert_eq!(memory::stale_candidates(&app).await.unwrap(), 0);
     let st = app_text(

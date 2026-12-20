@@ -150,7 +150,8 @@ impl Homes {
 
     pub(crate) fn bin(&self, name: &str) -> Option<PathBuf> {
         if self.look_on_path {
-            return Some(tting_task_manager_platform::resolve_bin(name)).filter(|p| p.is_absolute());
+            return Some(tting_task_manager_platform::resolve_bin(name))
+                .filter(|p| p.is_absolute());
         }
         Some(self.home.join(".local").join("bin").join(name)).filter(|p| p.is_file())
     }
@@ -172,7 +173,10 @@ impl Homes {
     /// `confine` 과 같은 것을 PTY 처럼 환경 변수로만 넘길 수 있는 곳에. PATH 는 사용자 셸의 것으로 채운다.
     pub(crate) fn child_env(&self) -> Vec<(&'static str, std::ffi::OsString)> {
         let path = std::env::var_os("PATH");
-        let mut env = vec![("PATH", tting_task_manager_platform::user_path(path.as_deref()))];
+        let mut env = vec![(
+            "PATH",
+            tting_task_manager_platform::user_path(path.as_deref()),
+        )];
         if !self.look_on_path {
             env.extend(HOME_OVERRIDES.map(|k| (k, std::ffi::OsString::new())));
             env.push(("HOME", self.home.clone().into()));
@@ -564,7 +568,10 @@ mod tests {
             ("claude-code", Some(Provider::Claude)),
             ("antigravity-client", Some(Provider::Agy)),
             ("codex-mcp-client", Some(Provider::Codex)),
-            ("grok-shell-tting-task-manager-connect", Some(Provider::Grok)),
+            (
+                "grok-shell-tting-task-manager-connect",
+                Some(Provider::Grok),
+            ),
             ("gemini-cli-mcp-client", Some(Provider::Gemini)),
             ("Cursor", Some(Provider::Cursor)),
             ("claude-ai", None),

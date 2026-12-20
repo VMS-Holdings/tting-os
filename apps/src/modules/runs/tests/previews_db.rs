@@ -117,9 +117,10 @@ async fn room(e: &Env, title: &str) -> (String, model::Run, String) {
     let run = model::get(e.ctx.app_sqlite().unwrap(), r["run"].as_str().unwrap())
         .await
         .unwrap();
-    let chat = tting_task_manager_chat::create_room(&e.ctx, Some(&format!("#{t}")), None, None, None)
-        .await
-        .unwrap();
+    let chat =
+        tting_task_manager_chat::create_room(&e.ctx, Some(&format!("#{t}")), None, None, None)
+            .await
+            .unwrap();
     (t, run, chat.id)
 }
 

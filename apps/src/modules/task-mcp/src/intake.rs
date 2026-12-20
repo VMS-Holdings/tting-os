@@ -152,7 +152,9 @@ pub(crate) fn receive(
             continue;
         }
         w.title = clip_line(&tting_task_manager_scrub::scrub(&w.title), LINE_CHARS);
-        w.body = w.body.map(|b| tting_task_manager_scrub::scrub(&clip(&b, TEXT_CHARS)));
+        w.body = w
+            .body
+            .map(|b| tting_task_manager_scrub::scrub(&clip(&b, TEXT_CHARS)));
         w.comments = vec![];
         // 제목은 보강이 나중에 다듬기도 해서 본문으로 가른다
         let hash = sha256_hex(w.body.as_deref().unwrap_or(&w.title));

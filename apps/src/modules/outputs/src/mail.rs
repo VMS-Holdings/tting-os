@@ -343,7 +343,9 @@ pub async fn save(ctx: &Arc<Ctx>, mut a: SaveArgs, author: &str) -> AppResult<Ma
     let account = pick(&cfg, a.account.as_deref())?;
     sender(&cfg, &account)?;
     let task = a.task.as_deref().filter(|t| !t.is_empty());
-    let task = task.map(tting_task_manager_base::refs::parse_ref).transpose()?;
+    let task = task
+        .map(tting_task_manager_base::refs::parse_ref)
+        .transpose()?;
     let id = a.id.clone();
     let row = db
         .write(move |tx| match id {

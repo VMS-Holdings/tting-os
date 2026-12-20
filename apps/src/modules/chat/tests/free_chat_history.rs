@@ -3,7 +3,9 @@
 use proptest::prelude::*;
 use serde_json::json;
 use tting_task_manager_chat::NewSession;
-use tting_task_manager_chat::store::{RoomFilter, add_message, create, get, link_task, list, messages};
+use tting_task_manager_chat::store::{
+    RoomFilter, add_message, create, get, link_task, list, messages,
+};
 use tting_task_manager_db::rusqlite::{Connection, params};
 use tting_task_manager_db::{DbFile, Store, exec};
 use tting_task_manager_testkit::TestCtx;

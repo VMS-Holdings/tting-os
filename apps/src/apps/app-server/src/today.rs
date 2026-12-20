@@ -145,7 +145,10 @@ fn request_turn(it: &Item) -> Turn {
 
 fn mail_turn(m: WaitingMail) -> Turn {
     Turn {
-        task: m.task_id.as_deref().map(tting_task_manager_base::refs::to_ref),
+        task: m
+            .task_id
+            .as_deref()
+            .map(tting_task_manager_base::refs::to_ref),
         detail: Some(m.to.join(", ")).filter(|s| !s.is_empty()),
         author: Some(m.author),
         uncertain: m.uncertain,
@@ -189,10 +192,12 @@ async fn my_turn(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> 
     let mails = tting_task_manager_outputs::waiting_mails(ctx).await?;
     items.extend(mails.into_iter().map(mail_turn));
     // 비밀 저장소를 못 읽어도 나머지 줄은 보인다
-    let connections = tting_task_manager_accounts::list(ctx).await.unwrap_or_else(|e| {
-        tracing::warn!(error = %e, "connections not read for my turn");
-        Vec::new()
-    });
+    let connections = tting_task_manager_accounts::list(ctx)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "connections not read for my turn");
+            Vec::new()
+        });
     for c in connections {
         if matches!(c.status, "needs_reauth" | "expired") {
             items.push(Turn {
@@ -617,7 +622,9 @@ mod tests {
         let db = ctx.app_sqlite().unwrap();
         let mut open = Vec::new();
         for _ in 0..200 {
-            let bell = tting_task_manager_app::notices::list(db, None).await.unwrap();
+            let bell = tting_task_manager_app::notices::list(db, None)
+                .await
+                .unwrap();
             let unread = bell["items"].as_array().unwrap().iter();
             open = unread
                 .filter_map(|n| n["subject"].as_str().map(String::from))
@@ -647,7 +654,9 @@ mod tests {
             task_id: Some("T3".into()),
             ..Default::default()
         };
-        let room = tting_task_manager_chat::store::create(db, room).await.unwrap();
+        let room = tting_task_manager_chat::store::create(db, room)
+            .await
+            .unwrap();
         tting_task_manager_chat::store::mark_answered(db, &room.id)
             .await
             .unwrap();

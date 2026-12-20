@@ -45,7 +45,10 @@ fn registry(ctx: &Arc<Ctx>) -> ToolRegistry {
     rpc.merge(tting_task_manager_app::rpc(ctx.clone()))
         .merge(tting_task_manager_chat::rpc(ctx.clone()))
         .merge(tting_task_manager_runs::rpc(ctx.clone()));
-    let mut reg = ToolRegistry::new("tting-task-manager-connect", &["app-sessions/connect-mcp-tools"]);
+    let mut reg = ToolRegistry::new(
+        "tting-task-manager-connect",
+        &["app-sessions/connect-mcp-tools"],
+    );
     tting_task_manager_connect::tools(ctx.clone(), Arc::new(rpc), &mut reg).unwrap();
     reg
 }
@@ -127,7 +130,10 @@ async fn tasks_runs_chats_over_http() {
     let init = c
         .rpc("initialize", json!({"protocolVersion": "2025-06-18"}))
         .await;
-    assert_eq!(init["result"]["serverInfo"]["name"], "tting-task-manager-connect");
+    assert_eq!(
+        init["result"]["serverInfo"]["name"],
+        "tting-task-manager-connect"
+    );
     let list = c.rpc("tools/list", json!({})).await;
     let tools = list["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), TOOLS.len());

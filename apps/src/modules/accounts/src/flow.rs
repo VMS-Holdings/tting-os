@@ -58,7 +58,11 @@ pub struct Env {
 impl Env {
     /// 이름을 안 정한 연결의 이름.
     pub(crate) fn default_name(&self, name_key: &str, identity: &Identity) -> String {
-        let base = tting_task_manager_i18n::Catalog::embedded().t(&self.lang, name_key, &Default::default());
+        let base = tting_task_manager_i18n::Catalog::embedded().t(
+            &self.lang,
+            name_key,
+            &Default::default(),
+        );
         names::for_account(&self.cfg, &base, &identity.label)
     }
 }

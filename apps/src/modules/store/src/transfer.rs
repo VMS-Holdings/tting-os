@@ -308,7 +308,11 @@ fn item(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome> {
 }
 
 fn same(o: &Item, i: &In) -> bool {
-    let s = |x: &Option<String>| x.as_deref().map(tting_task_manager_scrub::scrub).unwrap_or_default();
+    let s = |x: &Option<String>| {
+        x.as_deref()
+            .map(tting_task_manager_scrub::scrub)
+            .unwrap_or_default()
+    };
     s(&o.title) == s(&i.title)
         && s(&o.body) == s(&i.body)
         && (i.status.is_none() || o.status == i.status)
@@ -377,7 +381,8 @@ fn activity(tx: &Transaction<'_>, v: &Value) -> AppResult<Outcome> {
     let at: DateTime<Utc> = s("occurred_at")
         .parse()
         .map_err(|e| AppError::invalid(format!("occurred_at: {e}")))?;
-    let payload = (!v["payload"].is_null()).then(|| tting_task_manager_scrub::scrub_value(&v["payload"]));
+    let payload =
+        (!v["payload"].is_null()).then(|| tting_task_manager_scrub::scrub_value(&v["payload"]));
     let n = exec(
         tx,
         "INSERT INTO activities (id, source, source_event_id, verb, actor_id, object_id, target_id, occurred_at, observed_at, payload)

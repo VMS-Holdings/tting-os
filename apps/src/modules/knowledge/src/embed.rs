@@ -136,7 +136,9 @@ impl tting_task_manager_index::Embed for IndexEmbed {
 }
 
 /// 파생 색인기용 (모델 키, 임베더). 라우터 설정이 없으면 `None`.
-pub fn for_index(cfg: &EmbeddingSettings) -> Option<(String, Arc<dyn tting_task_manager_index::Embed>)> {
+pub fn for_index(
+    cfg: &EmbeddingSettings,
+) -> Option<(String, Arc<dyn tting_task_manager_index::Embed>)> {
     let r = router(cfg)?;
     Some((r.model_key(), Arc::new(IndexEmbed(r))))
 }

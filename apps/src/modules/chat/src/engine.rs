@@ -964,7 +964,8 @@ impl ChatEngine {
             .insert(id.clone(), name.clone());
         let line = claude::step_line(&name, &input);
         let scrubbed: Value =
-            serde_json::from_str(&tting_task_manager_scrub::scrub(&input.to_string())).unwrap_or(Value::Null);
+            serde_json::from_str(&tting_task_manager_scrub::scrub(&input.to_string()))
+                .unwrap_or(Value::Null);
         let small = if scrubbed.to_string().len() <= 2000 {
             scrubbed.clone()
         } else {
@@ -1414,7 +1415,9 @@ impl ChatEngine {
             Err(_) => None,
         };
         let route = match task {
-            Some(t) => json!({"screen": "rooms", "task": tting_task_manager_base::refs::to_ref(&t)}),
+            Some(t) => {
+                json!({"screen": "rooms", "task": tting_task_manager_base::refs::to_ref(&t)})
+            }
             None => json!({"screen": "chats", "session": session_id}),
         };
         // 화면에는 도구의 내부 이름(`mcp__<서버>__`) 대신 무엇을 묻는지 적는다

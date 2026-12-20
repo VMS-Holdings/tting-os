@@ -252,7 +252,12 @@ fn extra_bin_dirs(home: Option<&Path>) -> Vec<PathBuf> {
     #[cfg(target_os = "windows")]
     {
         if let Some(local) = dirs::data_local_dir() {
-            v.push(local.join("Programs").join("tting-task-manager").join("bin"));
+            v.push(
+                local
+                    .join("Programs")
+                    .join("tting-task-manager")
+                    .join("bin"),
+            );
             v.push(local.join("Microsoft").join("WindowsApps"));
         }
         let pf = std::env::var_os("ProgramFiles")

@@ -58,7 +58,10 @@ async fn chat_text(ctx: &Arc<Ctx>, task_id: &str) -> AppResult<String> {
     .await?;
     let mut out = Vec::new();
     for r in rooms.iter().filter(|r| r.turns > 0) {
-        out.push(tting_task_manager_chat::store::transcript_text(pool, &r.id, SUMMARY_INPUT_CHARS).await?);
+        out.push(
+            tting_task_manager_chat::store::transcript_text(pool, &r.id, SUMMARY_INPUT_CHARS)
+                .await?,
+        );
     }
     Ok(out.join("\n\n===\n\n"))
 }
@@ -114,7 +117,9 @@ async fn summarise(ctx: Arc<Ctx>, merged_id: String, title: String, text: String
 }
 
 async fn finish(pool: &Store, merged_id: &str, summary: Option<&str>, error: Option<&str>) {
-    if let Err(e) = tting_task_manager_app::merges::finish_merge(pool, merged_id, summary, error).await {
+    if let Err(e) =
+        tting_task_manager_app::merges::finish_merge(pool, merged_id, summary, error).await
+    {
         tracing::warn!(merged = %merged_id, error = %e, "record merge summary failed");
     }
 }

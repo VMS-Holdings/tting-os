@@ -450,7 +450,9 @@ async fn a_run_model_changes_and_work_carries_over() {
         .await
         .unwrap();
     assert_eq!(r["model"], "claude-haiku-5-5");
-    let s = tting_task_manager_chat::store::get(pool, &sid).await.unwrap();
+    let s = tting_task_manager_chat::store::get(pool, &sid)
+        .await
+        .unwrap();
     assert_eq!(s.model.as_deref(), Some("claude-haiku-5-5"));
     assert!(e.fake.handoffs.lock().unwrap().is_empty());
     assert_eq!(sent(), before);
@@ -672,7 +674,9 @@ async fn live_lists_one_line_per_task_in_its_workspace() {
 
     // heading 목록은 Run 마다 한 줄이다
     let ws = Some("default".to_string());
-    let each = tting_task_manager_runs::live_entries(&e.ctx, ws).await.unwrap();
+    let each = tting_task_manager_runs::live_entries(&e.ctx, ws)
+        .await
+        .unwrap();
     assert_eq!(each.len(), 2);
     assert!(each.iter().all(|l| l.since.is_some()));
 
@@ -743,9 +747,13 @@ async fn an_unseen_answer_in_the_task_chat_marks_its_task_until_the_room_is_open
     assert_eq!(items[0]["session"], room.id);
     assert!(items[0]["run"].is_null());
     // heading 「진행 중인 작업」의 줄(Run · 승인 · 답하고 있는 대화)에는 들지 않는다
-    let heading = tting_task_manager_runs::live_entries(&e.ctx, None).await.unwrap();
+    let heading = tting_task_manager_runs::live_entries(&e.ctx, None)
+        .await
+        .unwrap();
     assert!(heading.is_empty());
-    let chats = tting_task_manager_runs::live_chats(&e.ctx, None).await.unwrap();
+    let chats = tting_task_manager_runs::live_chats(&e.ctx, None)
+        .await
+        .unwrap();
     assert!(chats.is_empty());
 
     // 방을 열면 읽음이고, 다시 켜도(같은 DB) 그대로다
@@ -799,7 +807,10 @@ async fn a_task_from_linear_already_has_its_ticket() {
         ..Default::default()
     };
     let db = e.ctx.app_sqlite().unwrap();
-    let t = tting_task_manager_app::tasks::create(db, new).await.unwrap().id;
+    let t = tting_task_manager_app::tasks::create(db, new)
+        .await
+        .unwrap()
+        .id;
     let (a, _) = two_runs(&e, &t).await;
     let session = a.session_id.clone().unwrap();
     let args = json!({"run": a.id, "title": "새 티켓", "description": "x"});

@@ -105,7 +105,14 @@ pub(crate) async fn run(ctx: &Arc<Ctx>, req: Req) -> AppResult<Tally> {
         // 그림은 첨부와 같은 폴더에서 찾는다
         let (c, d) = (ctx.clone(), dir.clone());
         let t = tokio::task::spawn_blocking(move || {
-            tting_task_manager_note::transfer::import(&c, &Batch::open(&d), &files, mode, dry_run, &backup)
+            tting_task_manager_note::transfer::import(
+                &c,
+                &Batch::open(&d),
+                &files,
+                mode,
+                dry_run,
+                &backup,
+            )
         })
         .await
         .map_err(AppError::internal)??;
@@ -143,7 +150,9 @@ async fn work(
                 let b = Batch::open(&dir);
                 let mut t = Tally::default();
                 let mut used = BTreeSet::new();
-                b.each(Kind::Task, |v| tting_task_manager_app::transfer::pair(tx, &v))?;
+                b.each(Kind::Task, |v| {
+                    tting_task_manager_app::transfer::pair(tx, &v)
+                })?;
                 import_rows(tx, &b, Kind::Task, &mut t, |v| {
                     used.extend(v["workspace"].as_str().map(str::to_string));
                     tting_task_manager_app::transfer::import(tx, v, mode, &workspace)

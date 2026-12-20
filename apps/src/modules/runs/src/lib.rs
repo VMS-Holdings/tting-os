@@ -110,7 +110,9 @@ async fn run_detail(ctx: &Arc<Ctx>, id: &str) -> AppResult<Value> {
     let r = model::get(ctx.app_sqlite()?, id).await?;
     let mut v = r.to_json();
     v["messages"] = match &r.session_id {
-        Some(s) => json!(tting_task_manager_chat::store::messages(ctx.app_sqlite()?, s, None, 500).await?),
+        Some(s) => {
+            json!(tting_task_manager_chat::store::messages(ctx.app_sqlite()?, s, None, 500).await?)
+        }
         None => json!([]),
     };
     v["busy"] = json!(

@@ -121,7 +121,9 @@ async fn watch_round() {
     assert_eq!(comments.len(), 2);
     assert_eq!(comments[0].0, "배포가 금요일로 잡혔다");
     assert_eq!(comments[0].1["watch"]["watch_id"], watch.id.as_str());
-    let t = tting_task_manager_app::tasks::get(&pool, &task.id).await.unwrap();
+    let t = tting_task_manager_app::tasks::get(&pool, &task.id)
+        .await
+        .unwrap();
     assert_eq!(
         t.status.as_deref(),
         Some("todo"),
@@ -142,17 +144,27 @@ async fn watch_round() {
     tting_task_manager_app::tasks::set_status(&pool, &task.id, "done")
         .await
         .unwrap();
-    tting_task_manager_watch::sync_watch_states(&pool).await.unwrap();
+    tting_task_manager_watch::sync_watch_states(&pool)
+        .await
+        .unwrap();
     assert_eq!(
-        tting_task_manager_watch::get(&pool, &watch.id).await.unwrap().state,
+        tting_task_manager_watch::get(&pool, &watch.id)
+            .await
+            .unwrap()
+            .state,
         "done"
     );
     tting_task_manager_app::tasks::set_status(&pool, &task.id, "in_progress")
         .await
         .unwrap();
-    tting_task_manager_watch::sync_watch_states(&pool).await.unwrap();
+    tting_task_manager_watch::sync_watch_states(&pool)
+        .await
+        .unwrap();
     assert_eq!(
-        tting_task_manager_watch::get(&pool, &watch.id).await.unwrap().state,
+        tting_task_manager_watch::get(&pool, &watch.id)
+            .await
+            .unwrap()
+            .state,
         "wait"
     );
 
@@ -174,12 +186,22 @@ async fn watch_round() {
     assert_eq!(left, 0);
     w.tick().await.unwrap();
     assert_eq!(
-        tting_task_manager_watch::get(&pool, &watch.id).await.unwrap().state,
+        tting_task_manager_watch::get(&pool, &watch.id)
+            .await
+            .unwrap()
+            .state,
         "delete"
     );
-    assert!(tting_task_manager_watch::set(&pool, &task.id, "pause").await.is_err());
+    assert!(
+        tting_task_manager_watch::set(&pool, &task.id, "pause")
+            .await
+            .is_err()
+    );
     assert_eq!(
-        tting_task_manager_watch::get(&pool, &watch.id).await.unwrap().state,
+        tting_task_manager_watch::get(&pool, &watch.id)
+            .await
+            .unwrap()
+            .state,
         "delete",
         "pause 는 delete 를 못 벗어난다"
     );
@@ -193,7 +215,9 @@ async fn watch_round() {
     for _ in 0..tting_task_manager_watch::FAILURE_CAP {
         w.check(&watch.id).await.unwrap();
     }
-    let refs = tting_task_manager_watch::refs(&pool, &watch.id).await.unwrap();
+    let refs = tting_task_manager_watch::refs(&pool, &watch.id)
+        .await
+        .unwrap();
     let broken = refs.iter().find(|r| r.url.ends_with("/broken")).unwrap();
     assert!(!broken.enabled);
     assert!(
@@ -241,7 +265,9 @@ async fn reclassifies_kind_and_blocks_overlap() {
 
     let r = w.check(&watch.id).await.unwrap();
     assert_eq!(r.skipped.len(), 1, "notion 계정 없음 → 건너뜀");
-    let refs = tting_task_manager_watch::refs(&pool, &watch.id).await.unwrap();
+    let refs = tting_task_manager_watch::refs(&pool, &watch.id)
+        .await
+        .unwrap();
     assert_eq!(refs[0].kind, "notion");
     assert_eq!(refs[0].checksum, None);
 
@@ -258,7 +284,9 @@ async fn reclassifies_kind_and_blocks_overlap() {
     tting_task_manager_watch::add(&pool, &task.id, Some(url))
         .await
         .unwrap();
-    let refs = tting_task_manager_watch::refs(&pool, &watch.id).await.unwrap();
+    let refs = tting_task_manager_watch::refs(&pool, &watch.id)
+        .await
+        .unwrap();
     assert_eq!(refs[0].kind, "notion", "다시 넣으면 kind 도 다시 매긴다");
 
     let (a, b) = tokio::join!(w.check(&watch.id), w.check(&watch.id));
@@ -274,6 +302,8 @@ async fn reclassifies_kind_and_blocks_overlap() {
     tting_task_manager_watch::add(&pool, &task.id, Some(jira))
         .await
         .unwrap();
-    let refs = tting_task_manager_watch::refs(&pool, &watch.id).await.unwrap();
+    let refs = tting_task_manager_watch::refs(&pool, &watch.id)
+        .await
+        .unwrap();
     assert_eq!(refs.iter().find(|r| r.url == jira).unwrap().kind, "jira");
 }

@@ -107,7 +107,10 @@ async fn serve() -> (String, Mock) {
     let m = Mock::default();
     let app = Router::new()
         .route("/search/issues", get(search))
-        .route("/repos/VMS-Holdings/tting-task-manager/releases", get(releases))
+        .route(
+            "/repos/VMS-Holdings/tting-task-manager/releases",
+            get(releases),
+        )
         .route(
             "/repos/VMS-Holdings/tting-task-manager/issues/{n}/timeline",
             get(timeline),
@@ -117,7 +120,11 @@ async fn serve() -> (String, Mock) {
     (tting_task_manager_testkit::serve(app).await, m)
 }
 
-async fn call(reg: &ToolRegistry, name: &str, args: Value) -> tting_task_manager_base::AppResult<Value> {
+async fn call(
+    reg: &ToolRegistry,
+    name: &str,
+    args: Value,
+) -> tting_task_manager_base::AppResult<Value> {
     reg.call(name, args, ToolCtx::default())
         .await
         .map(|o| json!({"summary": o.summary, "result": o.result}))

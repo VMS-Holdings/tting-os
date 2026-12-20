@@ -673,7 +673,10 @@ async fn the_unnamed_default_workspace_keeps_its_tasks_when_another_is_made_or_i
     )
     .await;
     assert_eq!(
-        tting_task_manager_app::tasks::get(db, &id).await.unwrap().workspace,
+        tting_task_manager_app::tasks::get(db, &id)
+            .await
+            .unwrap()
+            .workspace,
         "main"
     );
     assert_eq!(e.ctx.config().default_workspace(), "main");

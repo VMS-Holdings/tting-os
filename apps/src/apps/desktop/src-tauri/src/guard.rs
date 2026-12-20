@@ -166,7 +166,10 @@ mod tests {
         for cmd in MAIN_ONLY {
             for (w, origin) in [
                 (&main, Some(PLUGIN.to_string())),
-                (&main, Some("http://tting-task-manager-plugin.localhost".into())),
+                (
+                    &main,
+                    Some("http://tting-task-manager-plugin.localhost".into()),
+                ),
                 (&main, None),
                 (&quick, Some(page(&quick))),
             ] {
@@ -210,7 +213,8 @@ mod tests {
         let app = app();
         let w = window(&app, MAIN);
         for confirmed in [json!({ "confirmed": false }), json!({})] {
-            let mut body = json!({ "id": "a", "line": "tting-task-manager kg rebuild", "stdin": null });
+            let mut body =
+                json!({ "id": "a", "line": "tting-task-manager kg rebuild", "stdin": null });
             body.as_object_mut()
                 .unwrap()
                 .extend(confirmed.as_object().unwrap().clone());

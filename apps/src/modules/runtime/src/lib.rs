@@ -58,7 +58,8 @@ impl Ctx {
     }
 
     pub fn for_test(paths: Paths, config: Config, stores: Stores) -> Arc<Self> {
-        let secrets: Arc<dyn SecretStore> = Arc::new(tting_task_manager_secrets::MemoryStore::default());
+        let secrets: Arc<dyn SecretStore> =
+            Arc::new(tting_task_manager_secrets::MemoryStore::default());
         Self::build(paths, config, secrets, stores)
     }
 

@@ -12,7 +12,8 @@ fn linear_url() -> String {
         .unwrap_or_else(|_| "https://api.linear.app/graphql".into())
 }
 fn slack_url() -> String {
-    std::env::var("TTING_TASK_MANAGER_SLACK_API_URL").unwrap_or_else(|_| "https://slack.com/api".into())
+    std::env::var("TTING_TASK_MANAGER_SLACK_API_URL")
+        .unwrap_or_else(|_| "https://slack.com/api".into())
 }
 
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -45,10 +46,12 @@ async fn linear_gql(token: &str, query: &str, vars: Value) -> AppResult<Value> {
         .get("errors")
         .filter(|e| e.as_array().is_some_and(|a| !a.is_empty()))
     {
-        return Err(AppError::unavailable(tting_task_manager_scrub::scrubbed_line(
-            &format!("Linear error ({status}): {errs}"),
-            300,
-        )));
+        return Err(AppError::unavailable(
+            tting_task_manager_scrub::scrubbed_line(
+                &format!("Linear error ({status}): {errs}"),
+                300,
+            ),
+        ));
     }
     if !status.is_success() {
         return Err(AppError::unavailable(format!("Linear HTTP {status}")));
@@ -193,7 +196,8 @@ pub(crate) async fn tting_task_manager_feedback(api: &str, payload: &Value) -> A
         .map_err(|e| AppError::unavailable(format!("tting.ai connection failed: {e}")))?;
     let status = r.status();
     let v: Value = r.json().await.unwrap_or(Value::Null);
-    let why = tting_task_manager_scrub::scrubbed_line(v["message"].as_str().unwrap_or_default(), 300);
+    let why =
+        tting_task_manager_scrub::scrubbed_line(v["message"].as_str().unwrap_or_default(), 300);
     match status.as_u16() {
         200..=299 => Ok(json!({"accepted": v["accepted"].as_bool().unwrap_or(true)})),
         429 => Err(AppError::unavailable(

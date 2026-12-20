@@ -128,7 +128,10 @@ fn forwards() -> Vec<(&'static str, &'static str, Vec<Arg>, Summary)> {
             "app.report",
             vec![
                 task(),
-                req("kind", enumeration(&tting_task_manager_app::finish::REPORT_KINDS)),
+                req(
+                    "kind",
+                    enumeration(&tting_task_manager_app::finish::REPORT_KINDS),
+                ),
                 req("text", string()),
             ],
             |v| {

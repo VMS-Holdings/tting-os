@@ -312,7 +312,10 @@ async fn install_run_configure_and_remove() {
         .unwrap();
     assert_eq!(got["result"]["value"], "s3");
     let shim = tting_task_manager_plugins::internal_rpc(f.ctx.clone())
-        .call(tting_task_manager_plugins::SECRETS_METHOD, json!({"id": ID}))
+        .call(
+            tting_task_manager_plugins::SECRETS_METHOD,
+            json!({"id": ID}),
+        )
         .await
         .unwrap();
     assert_eq!(

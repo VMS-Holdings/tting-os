@@ -1016,7 +1016,8 @@ mod tests {
             }
             assert!(!s.asks_server() && !s.asks_send_server(), "{id}");
             assert!(
-                tting_task_manager_mail::server(read.unwrap()).is_ok_and(|s| s.tls && s.port == 993),
+                tting_task_manager_mail::server(read.unwrap())
+                    .is_ok_and(|s| s.tls && s.port == 993),
                 "{id}"
             );
             assert!(

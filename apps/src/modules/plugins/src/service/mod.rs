@@ -98,7 +98,8 @@ fn secret_key(id: &str, key: &str) -> AppResult<SecretKey> {
 
 impl PluginService {
     pub fn new(ctx: Arc<Ctx>, remote: Remote, keys: Vec<String>) -> Arc<Self> {
-        let app = tting_task_manager_base::RELEASE.then(|| tting_task_manager_base::VERSION.to_string());
+        let app =
+            tting_task_manager_base::RELEASE.then(|| tting_task_manager_base::VERSION.to_string());
         Self::with_app_version(ctx, remote, keys, app)
     }
 
@@ -227,7 +228,10 @@ pub(crate) fn plugin_env(
     let tmp = s(paths.plugin_data_dir(&m.id).join(crate::storage::TMP_DIR));
     let mut env = vec![
         ("TTING_TASK_MANAGER_PLUGIN_ID".into(), m.id.clone()),
-        ("TTING_TASK_MANAGER_PLUGIN_VERSION".into(), m.version.clone()),
+        (
+            "TTING_TASK_MANAGER_PLUGIN_VERSION".into(),
+            m.version.clone(),
+        ),
         ("TTING_TASK_MANAGER_PLUGIN_DIR".into(), s(dir.to_path_buf())),
         (
             "TTING_TASK_MANAGER_PLUGIN_DATA".into(),
@@ -237,7 +241,10 @@ pub(crate) fn plugin_env(
             "TTING_TASK_MANAGER_SKILLS_DIR".into(),
             s(state::user_skills_dir(paths, &m.id)),
         ),
-        ("TTING_TASK_MANAGER_PLUGIN_DB".into(), s(paths.plugin_db_file(&m.id))),
+        (
+            "TTING_TASK_MANAGER_PLUGIN_DB".into(),
+            s(paths.plugin_db_file(&m.id)),
+        ),
         ("TTING_TASK_MANAGER_LANG".into(), lang.to_string()),
         (
             "PATH".into(),

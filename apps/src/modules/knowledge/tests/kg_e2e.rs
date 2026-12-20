@@ -210,10 +210,13 @@ async fn fixture_vault_end_to_end() {
     );
     let logged = app_i64(&ctx, "SELECT count(*) FROM search_log").await;
     assert_eq!(logged, 2);
-    let misses =
-        tting_task_manager_knowledge::search_log::misses(&app, Utc::now() - chrono::Duration::days(1), 10)
-            .await
-            .unwrap();
+    let misses = tting_task_manager_knowledge::search_log::misses(
+        &app,
+        Utc::now() - chrono::Duration::days(1),
+        10,
+    )
+    .await
+    .unwrap();
     assert!(
         misses
             .iter()
@@ -387,7 +390,9 @@ async fn fixture_vault_end_to_end() {
         quote: Some("prod 는 semantic".into()),
         ..Default::default()
     };
-    let r = tting_task_manager_knowledge::remember(&ctx, &a).await.unwrap();
+    let r = tting_task_manager_knowledge::remember(&ctx, &a)
+        .await
+        .unwrap();
     assert_eq!(r.status, "candidate");
     assert!(
         r.stage1
@@ -401,7 +406,9 @@ async fn fixture_vault_end_to_end() {
         "{:?}",
         r.stage1
     );
-    let again = tting_task_manager_knowledge::remember(&ctx, &a).await.unwrap();
+    let again = tting_task_manager_knowledge::remember(&ctx, &a)
+        .await
+        .unwrap();
     assert_eq!(again.status, "merged");
     let p = memory::pending(&app).await.unwrap();
     assert!(
@@ -562,7 +569,9 @@ async fn fixture_vault_end_to_end() {
     tting_task_manager_knowledge::run_kg_sync(&ctx, false, false)
         .await
         .unwrap();
-    let rr = tting_task_manager_knowledge::reaccumulate(&ctx).await.unwrap();
+    let rr = tting_task_manager_knowledge::reaccumulate(&ctx)
+        .await
+        .unwrap();
     assert!(
         rr["reaccumulate"]["issue_key_edges"].as_u64().unwrap() >= 1,
         "{rr}"
@@ -595,7 +604,10 @@ async fn fixture_vault_end_to_end() {
     assert!(re1 >= 1);
 
     // 13) 실제 skills/ 로 도구 등록 + 호출
-    let mut reg = ToolRegistry::new("tting-task-manager", &["app-sessions/app-mcp-tools-knowledge"]);
+    let mut reg = ToolRegistry::new(
+        "tting-task-manager",
+        &["app-sessions/app-mcp-tools-knowledge"],
+    );
     tting_task_manager_knowledge::tools(ctx.clone(), &mut reg).unwrap();
     let mut names = reg.names();
     names.sort();

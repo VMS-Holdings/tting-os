@@ -377,7 +377,9 @@ mod tests {
         let Ok(src) = std::env::var("TTING_TASK_MANAGER_EVAL_VAULT") else {
             return;
         };
-        let t = tting_task_manager_testkit::TestCtx::sqlite("vaults:\n  default: {default: true}\n").await;
+        let t =
+            tting_task_manager_testkit::TestCtx::sqlite("vaults:\n  default: {default: true}\n")
+                .await;
         tting_task_manager_testkit::copy_dir(
             std::path::Path::new(&src),
             &t.paths().vault_root().join("default"),
@@ -388,7 +390,8 @@ mod tests {
             .await
             .unwrap();
         let set =
-            load_questions(&tting_task_manager_testkit::repo_root().join("eval/questions.yaml")).unwrap();
+            load_questions(&tting_task_manager_testkit::repo_root().join("eval/questions.yaml"))
+                .unwrap();
         let (r, _) = score(&set, |q, k| search(&t.ctx, q, k)).await;
         println!(
             "concepts={} recall={:.3} mrr={:.3} hits={}/{}",

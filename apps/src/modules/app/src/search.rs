@@ -119,7 +119,9 @@ struct ItemHit {
     task_id: Option<String>,
 }
 
-fn item_hit(r: &tting_task_manager_db::rusqlite::Row<'_>) -> tting_task_manager_db::rusqlite::Result<ItemHit> {
+fn item_hit(
+    r: &tting_task_manager_db::rusqlite::Row<'_>,
+) -> tting_task_manager_db::rusqlite::Result<ItemHit> {
     Ok(ItemHit {
         id: r.get(0)?,
         title: r.get(1)?,
@@ -227,7 +229,12 @@ pub(crate) async fn search(
         })
         .await?;
     if want_pages {
-        let hits = page_hits(&tting_task_manager_note::root(ctx), q, page_keys.as_deref(), limit)?;
+        let hits = page_hits(
+            &tting_task_manager_note::root(ctx),
+            q,
+            page_keys.as_deref(),
+            limit,
+        )?;
         v["sections"]["pages"] = json!(hits);
     }
     v["preparing"] = json!(idx.is_none());

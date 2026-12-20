@@ -142,10 +142,9 @@ impl Accounts {
             ))
             .into());
         }
-        Err(ReadError::Unreadable(tting_task_manager_scrub::scrubbed_line(
-            &out.stdout,
-            200,
-        )))
+        Err(ReadError::Unreadable(
+            tting_task_manager_scrub::scrubbed_line(&out.stdout, 200),
+        ))
     }
 }
 

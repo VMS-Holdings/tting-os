@@ -213,7 +213,8 @@ fn copy_in(c: &Connection, d: &Data) -> AppResult<usize> {
                     break;
                 }
                 Err(tting_task_manager_db::rusqlite::Error::SqliteFailure(f, _))
-                    if f.code == tting_task_manager_db::rusqlite::ErrorCode::ConstraintViolation => {}
+                    if f.code
+                        == tting_task_manager_db::rusqlite::ErrorCode::ConstraintViolation => {}
                 Err(e) => return Err(db_err(e)),
             }
         }

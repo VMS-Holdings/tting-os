@@ -363,7 +363,11 @@ pub(crate) async fn desk_open_app(app: AppHandle, route: Option<Value>) -> Resul
     crate::show_main(&app);
     match route {
         Some(route) => app
-            .emit_to("main", "tting-task-manager://route", json!({ "route": route }))
+            .emit_to(
+                "main",
+                "tting-task-manager://route",
+                json!({ "route": route }),
+            )
             .map_err(|e| e.to_string()),
         None => Ok(()),
     }

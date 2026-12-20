@@ -100,7 +100,8 @@ fn apply(app: &AppHandle, want: &str) -> Hotkey {
 }
 
 pub(crate) fn sync(app: &AppHandle) -> Hotkey {
-    let c = tting_task_manager_config::load(&tting_task_manager_config::Paths::from_env()).unwrap_or_default();
+    let c = tting_task_manager_config::load(&tting_task_manager_config::Paths::from_env())
+        .unwrap_or_default();
     apply(app, c.quick_chat_shortcut())
 }
 
@@ -277,8 +278,9 @@ mod tests {
     fn every_key_settings_accept_is_one_the_plugin_knows() {
         let keys = "Space Enter Tab Home End PageUp PageDown ArrowUp ArrowDown ArrowLeft ArrowRight Comma Period Slash Semicolon Quote BracketLeft BracketRight Backslash Minus Equal Backquote A Z 0 9 F1 F24";
         for k in keys.split(' ') {
-            let s = tting_task_manager_config::normalize_shortcut(&format!("Ctrl+Alt+Shift+Cmd+{k}"))
-                .unwrap_or_else(|| panic!("{k}"));
+            let s =
+                tting_task_manager_config::normalize_shortcut(&format!("Ctrl+Alt+Shift+Cmd+{k}"))
+                    .unwrap_or_else(|| panic!("{k}"));
             s.parse::<Shortcut>().unwrap_or_else(|e| panic!("{s}: {e}"));
         }
         assert!(

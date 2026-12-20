@@ -109,7 +109,9 @@ impl Collector for Gmail {
         let since = ops::get_cursor(&env.store, &sub.id)
             .await?
             .and_then(|c| NaiveDate::parse_from_str(&c, "%Y-%m-%d").ok())
-            .unwrap_or_else(|| tting_task_manager_base::time::today_kst() - Duration::days(FIRST_DAYS));
+            .unwrap_or_else(|| {
+                tting_task_manager_base::time::today_kst() - Duration::days(FIRST_DAYS)
+            });
         let mut latest: Option<DateTime<Utc>> = None;
         let mut page: Option<String> = None;
         for _ in 0..PAGES_MAX {

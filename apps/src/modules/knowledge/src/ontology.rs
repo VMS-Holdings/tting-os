@@ -560,7 +560,9 @@ mod tests {
         );
         let id = "knowledge/knowledge-extract";
         let p = t.schema_prompt(&skills, id).unwrap();
-        assert!(p.starts_with("// tting-task-manager memory TBox v1.0\ntype StatementType = \"claim\" | "));
+        assert!(p.starts_with(
+            "// tting-task-manager memory TBox v1.0\ntype StatementType = \"claim\" | "
+        ));
         assert!(p.contains("\"work_item\"") && p.contains("type Relation = \""));
         assert!(p.contains("  fact_key?: string;      // required for fact. /^[a-z0-9]"));
         assert!(p.contains("\n// decision (⊂ claim): A decision made by the team\n"));

@@ -142,9 +142,11 @@ fn show(app: &AppHandle, key: &str, vars: &tting_task_manager_i18n::Vars, target
     let shell = app.state::<Shell>();
     let lang = app.state::<Api>().lang();
     let body = shell.catalog.t(&lang, key, vars);
-    let title = shell
-        .catalog
-        .t(&lang, "common.app.name", &tting_task_manager_i18n::Vars::new());
+    let title = shell.catalog.t(
+        &lang,
+        "common.app.name",
+        &tting_task_manager_i18n::Vars::new(),
+    );
     let _ = app
         .notification()
         .builder()

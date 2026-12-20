@@ -126,7 +126,8 @@ fn check_effort(e: &str) -> AppResult<()> {
 }
 
 fn check_model(m: &str, empty_ok: bool) -> AppResult<()> {
-    if (m.is_empty() && empty_ok) || tting_task_manager_base::chat_models::is_valid_model_setting(m) {
+    if (m.is_empty() && empty_ok) || tting_task_manager_base::chat_models::is_valid_model_setting(m)
+    {
         Ok(())
     } else {
         Err(AppError::invalid(format!("invalid model: {m}")))

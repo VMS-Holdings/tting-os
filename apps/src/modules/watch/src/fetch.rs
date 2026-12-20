@@ -90,7 +90,10 @@ async fn web(url: &str) -> AppResult<Read> {
 }
 
 fn unavailable(what: &str, e: impl std::fmt::Display) -> AppError {
-    AppError::unavailable(tting_task_manager_scrub::scrubbed_line(&format!("{what}: {e}"), 300))
+    AppError::unavailable(tting_task_manager_scrub::scrubbed_line(
+        &format!("{what}: {e}"),
+        300,
+    ))
 }
 
 #[cfg(test)]

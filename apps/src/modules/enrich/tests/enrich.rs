@@ -172,7 +172,8 @@ async fn stages_end_to_end_with_fake_model() {
         .unwrap()
         .unwrap();
     // 하루 요약은 오늘(앱 시간대) 것만 보므로 자정 직후에도 오늘 안에 둔다.
-    let today = tting_task_manager_base::time::day_range(tting_task_manager_base::time::today_kst()).0;
+    let today =
+        tting_task_manager_base::time::day_range(tting_task_manager_base::time::today_kst()).0;
     let t0 = (Utc::now() - Duration::hours(2)).max(today);
     let ask_msg = message(
         &store,
@@ -352,7 +353,11 @@ async fn stages_end_to_end_with_fake_model() {
 /// 실제 모델 한 번 (`TTING_TASK_MANAGER_LIVE_MODEL=1`): haiku 로 작은 E1 배치.
 #[tokio::test]
 async fn live_haiku_e1_once() {
-    if std::env::var("TTING_TASK_MANAGER_LIVE_MODEL").ok().as_deref() != Some("1") {
+    if std::env::var("TTING_TASK_MANAGER_LIVE_MODEL")
+        .ok()
+        .as_deref()
+        != Some("1")
+    {
         return;
     }
     let skills = Skills::load(&repo_root().join("skills"), Path::new("/nonexistent"));
@@ -514,7 +519,11 @@ async fn layers_write_okf_valid_vault_files() {
     assert_eq!(idx["topics"]["deploy"], "배포");
 
     // 번들(user · knowledge) 은 OKF 검사 통과
-    let rep = tting_task_manager_vault::okf::check_vault(&v, "work", tting_task_manager_base::time::today_kst());
+    let rep = tting_task_manager_vault::okf::check_vault(
+        &v,
+        "work",
+        tting_task_manager_base::time::today_kst(),
+    );
     assert!(rep.ok, "{:#?}", rep.errors);
     // episodic 문서도 번들로 선언하면 OKF 개념 파일 규격을 지킨다
     let tmp = tempfile::tempdir().unwrap();
@@ -527,10 +536,15 @@ async fn layers_write_okf_valid_vault_files() {
     )
     .unwrap();
     tting_task_manager_vault::okf::write_indexes(&ev, "episodic").unwrap();
-    let rep = tting_task_manager_vault::okf::check_vault(&ev, "ev", tting_task_manager_base::time::today_kst());
+    let rep = tting_task_manager_vault::okf::check_vault(
+        &ev,
+        "ev",
+        tting_task_manager_base::time::today_kst(),
+    );
     assert!(rep.ok, "{:#?}", rep.errors);
     // kg 내보내기에 episodic 생성 문서가 들어간다
-    let ex = tting_task_manager_vault::export_vaults(&ws.path().join("vault"), &["work".to_string()]);
+    let ex =
+        tting_task_manager_vault::export_vaults(&ws.path().join("vault"), &["work".to_string()]);
     assert!(
         ex.nodes
             .iter()

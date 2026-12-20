@@ -234,7 +234,10 @@ async fn run_cli(
     homes.confine(&mut cmd);
     let user_path = std::env::var_os("PATH");
     cmd.args(args)
-        .env("PATH", tting_task_manager_platform::user_path(user_path.as_deref()))
+        .env(
+            "PATH",
+            tting_task_manager_platform::user_path(user_path.as_deref()),
+        )
         .env("NO_COLOR", "1")
         .current_dir(cwd)
         .stdin(Stdio::null())

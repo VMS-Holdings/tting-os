@@ -29,7 +29,9 @@ impl Collector for CalDav {
         let password = env.tokens.secret(&acc.name).await?;
         let (Some(user), Some(server)) = (acc.extra_str("username"), acc.extra_str("server"))
         else {
-            return Err(tting_task_manager_accounts::client::not_connected(&acc.name));
+            return Err(tting_task_manager_accounts::client::not_connected(
+                &acc.name,
+            ));
         };
         let dav = Dav::new(env.http.as_ref(), &server, &user, password.expose())?;
         let now = Utc::now();

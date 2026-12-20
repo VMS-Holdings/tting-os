@@ -265,6 +265,9 @@ async fn refresh(d: &Deps<'_>, b: &TokenBundle) -> AppResult<Outcome> {
     Ok(Outcome::Failed(format!(
         "{}: {}",
         r.status,
-        tting_task_manager_scrub::scrubbed_line(v.get("error").and_then(Value::as_str).unwrap_or("?"), 80)
+        tting_task_manager_scrub::scrubbed_line(
+            v.get("error").and_then(Value::as_str).unwrap_or("?"),
+            80
+        )
     )))
 }

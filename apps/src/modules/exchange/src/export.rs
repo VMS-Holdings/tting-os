@@ -58,7 +58,9 @@ async fn page(ctx: &Arc<Ctx>, kind: Kind, after: Option<String>, budget: usize) 
                 match kind {
                     Kind::VaultDoc => tting_task_manager_vault::transfer::page(&c, after, budget),
                     Kind::Note => tting_task_manager_note::transfer::page(&c, after, budget),
-                    _ => tting_task_manager_knowledge::transfer::graph_page(&c, kind, after, budget),
+                    _ => {
+                        tting_task_manager_knowledge::transfer::graph_page(&c, kind, after, budget)
+                    }
                 }
             })
             .await

@@ -641,7 +641,8 @@ fn walk_stamps(dir: &Path, prefix: &str, parent: &str, out: &mut Vec<(String, St
         }
         let path = join(prefix, &name);
         let own = file_stamp(&e.path().join(PAGE_FILE));
-        let stamp = tting_task_manager_base::hash::sha256_hex(format!("{parent}|{own}"))[..16].to_string();
+        let stamp =
+            tting_task_manager_base::hash::sha256_hex(format!("{parent}|{own}"))[..16].to_string();
         walk_stamps(&e.path(), &path, &stamp, out);
         out.push((path, stamp));
     }

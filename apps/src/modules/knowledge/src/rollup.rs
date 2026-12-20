@@ -319,7 +319,8 @@ fn mark(vdir: &Path, rel: &str, tier: &str, into: &str) -> AppResult<bool> {
     }
     m.insert(ys("index_tier"), ys(tier));
     m.insert(ys("rolled_up_into"), ys(into));
-    std::fs::write(&p, fm::render(&m, body)).map_err(tting_task_manager_base::AppError::internal)?;
+    std::fs::write(&p, fm::render(&m, body))
+        .map_err(tting_task_manager_base::AppError::internal)?;
     Ok(true)
 }
 

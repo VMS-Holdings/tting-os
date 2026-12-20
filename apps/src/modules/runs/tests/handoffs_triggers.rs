@@ -263,7 +263,9 @@ async fn auto_triggers_queue_delayed_runs() {
         "{delay}"
     );
     assert!(run.note.as_deref().unwrap().contains("Review"));
-    let task = tting_task_manager_app::tasks::get(&pool, &run.task_id).await.unwrap();
+    let task = tting_task_manager_app::tasks::get(&pool, &run.task_id)
+        .await
+        .unwrap();
     assert_eq!(task.source_id, "org/api#7");
     assert_eq!(task.meta["source_ref"], "memory:issue/mem-org/api#7");
     let (kind, outcome, run_id, _) = trigger_row(&pool, &task.id).await;

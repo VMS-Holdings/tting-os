@@ -112,7 +112,9 @@ mod tests {
 
     #[test]
     fn splits_both_uri_forms() {
-        let u: tauri::http::Uri = "tting-task-manager-plugin://hello/index.html".parse().unwrap();
+        let u: tauri::http::Uri = "tting-task-manager-plugin://hello/index.html"
+            .parse()
+            .unwrap();
         assert_eq!(split(&u), Some(("hello".into(), "index.html".into())));
         let u: tauri::http::Uri = "http://tting-task-manager-plugin.localhost/hello/a/b.js"
             .parse()

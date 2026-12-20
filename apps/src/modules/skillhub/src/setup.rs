@@ -154,7 +154,10 @@ async fn run(homes: &Homes, p: Provider, cli: &McpCli, args: &[&str], url: &str)
         "{url}" => url,
         a => a,
     }))
-    .env("PATH", tting_task_manager_platform::user_path(path.as_deref()))
+    .env(
+        "PATH",
+        tting_task_manager_platform::user_path(path.as_deref()),
+    )
     .env("NO_COLOR", "1")
     .current_dir(&homes.home)
     .stdin(Stdio::null())

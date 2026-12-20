@@ -111,7 +111,12 @@ async fn live_router_embedding_end_to_end() {
             .any(|m| m.channels.contains_key("semantic"))
     );
     // 모호 구간이면 4지선다 토너먼트 (실제 모델은 TTING_TASK_MANAGER_LIVE_MODEL=1 일 때만)
-    if r.needs_llm_judge && std::env::var("TTING_TASK_MANAGER_LIVE_MODEL").ok().as_deref() == Some("1") {
+    if r.needs_llm_judge
+        && std::env::var("TTING_TASK_MANAGER_LIVE_MODEL")
+            .ok()
+            .as_deref()
+            == Some("1")
+    {
         let live = Arc::new(Live {
             cost: Mutex::new(0.0),
             calls: Mutex::new(0),
@@ -129,8 +134,14 @@ async fn live_router_embedding_end_to_end() {
             .unwrap()
             .to_string();
         let t = std::time::Instant::now();
-        let jd = tting_task_manager_knowledge::dupjudge::tournament(&j, &sys, &d, r, Duration::from_secs(60))
-            .await;
+        let jd = tting_task_manager_knowledge::dupjudge::tournament(
+            &j,
+            &sys,
+            &d,
+            r,
+            Duration::from_secs(60),
+        )
+        .await;
         eprintln!(
             "[live-model] CQ-1 tournament {:.1}s judged={} verdict={:?} relation={:?} champion={:?} conf={:?} reason={:?} cost_usd={:.5}",
             t.elapsed().as_secs_f64(),
@@ -164,7 +175,11 @@ impl JsonModel for Live {
 
 #[tokio::test]
 async fn live_haiku_conflict_gate_and_community() {
-    if std::env::var("TTING_TASK_MANAGER_LIVE_MODEL").ok().as_deref() != Some("1") {
+    if std::env::var("TTING_TASK_MANAGER_LIVE_MODEL")
+        .ok()
+        .as_deref()
+        != Some("1")
+    {
         return;
     }
     let (t, _job) = common::fixture(
@@ -238,7 +253,9 @@ async fn live_haiku_conflict_gate_and_community() {
     assert!(["contradict", "supersede", "scoped_coexist", "unrelated"].contains(&v.as_str()));
 
     // 커뮤니티 요약 1건
-    let c = tting_task_manager_knowledge::communities(&ctx, &j).await.unwrap();
+    let c = tting_task_manager_knowledge::communities(&ctx, &j)
+        .await
+        .unwrap();
     eprintln!("[live-model] communities: {}", c["communities"]);
     let f = std::fs::read_dir(ctx.paths.vault_root().join("work/knowledge/community"))
         .unwrap()

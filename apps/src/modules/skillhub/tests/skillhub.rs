@@ -1602,7 +1602,10 @@ mod setup {
         let s = rig.ok("setup", json!({})).await;
         assert_eq!(
             (&s["mcp_name"], &s["skill_name"]),
-            (&json!("tting-task-manager-connect"), &json!("tting-task-manager"))
+            (
+                &json!("tting-task-manager-connect"),
+                &json!("tting-task-manager")
+            )
         );
         assert!(s["mcp_url"].as_str().unwrap().ends_with("/mcp/connect"));
         assert_eq!(
@@ -1624,7 +1627,10 @@ mod setup {
         let calls = std::fs::read_to_string(at.join("calls.log")).unwrap();
         let calls: Vec<&str> = calls.lines().collect();
         assert_eq!(calls.len(), 2, "already on is left alone: {calls:?}");
-        assert!(calls[0].starts_with("codex mcp add tting-task-manager-connect --url http://127.0.0.1:"));
+        assert!(
+            calls[0]
+                .starts_with("codex mcp add tting-task-manager-connect --url http://127.0.0.1:")
+        );
         assert_eq!(calls[1], "codex mcp remove tting-task-manager-connect");
 
         let e = rig
@@ -1649,7 +1655,10 @@ mod setup {
         assert_eq!(agent(&s, "claude")["skill"], "installed");
         assert_eq!(rig.removed("claude"), 1, "the old copy is kept aside");
         let s = rig.ok("setup_set", set("codex", "skill", true)).await;
-        assert!(at.join(".codex/skills/tting-task-manager/SKILL.md").is_file());
+        assert!(
+            at.join(".codex/skills/tting-task-manager/SKILL.md")
+                .is_file()
+        );
         assert!(!at.join(".agents/skills/tting-task-manager").exists());
         let on = |id: &str| agent(&s, id)["skill"].clone();
         assert_eq!(
@@ -1807,7 +1816,10 @@ async fn other_agents_record_and_see_usage_through_the_mcp() {
         .collect();
     assert_eq!(
         seen,
-        [("tting-task-manager-connect", "get_usage"), ("github", "search_code")],
+        [
+            ("tting-task-manager-connect", "get_usage"),
+            ("github", "search_code")
+        ],
         "what the app reads by itself is not recorded twice"
     );
     assert_eq!(page["items"][0]["key"], Value::Null);

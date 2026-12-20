@@ -60,7 +60,10 @@ fn form(id: String, m: Machine) -> Vec<(String, String)> {
         ("device_model", m.model),
         ("device_os_version", m.os_version),
         ("device_arch", Some(m.arch.to_string())),
-        ("app_version", Some(tting_task_manager_base::VERSION.to_string())),
+        (
+            "app_version",
+            Some(tting_task_manager_base::VERSION.to_string()),
+        ),
     ];
     let mut f = vec![
         ("device_id".to_string(), id),

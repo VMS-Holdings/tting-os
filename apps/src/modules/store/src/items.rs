@@ -462,7 +462,10 @@ pub async fn insert_activity(
             "activities before collect_from({from}) are skipped"
         )));
     }
-    let payload = a.payload.as_ref().map(tting_task_manager_scrub::scrub_value);
+    let payload = a
+        .payload
+        .as_ref()
+        .map(tting_task_manager_scrub::scrub_value);
     store
         .write(move |tx| {
             let n = tx
@@ -718,7 +721,10 @@ pub(crate) fn identities_in(c: &Connection, person_id: &str) -> rusqlite::Result
 }
 
 /// config.yml `people` 명부를 사람 노드 + 확정 매핑으로 넣는다. 명부에서 지우거나 바꾼 id 의 매핑은 뺀다.
-pub async fn seed_roster(store: &Store, people: &[tting_task_manager_config::Person]) -> AppResult<usize> {
+pub async fn seed_roster(
+    store: &Store,
+    people: &[tting_task_manager_config::Person],
+) -> AppResult<usize> {
     let people = people.to_vec();
     store
         .write(move |tx| {

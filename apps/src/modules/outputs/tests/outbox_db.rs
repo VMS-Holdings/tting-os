@@ -73,7 +73,10 @@ async fn outbox_round() {
     let (base, log) = mock().await;
     // SAFETY: 이 시험 파일 안에서만 쓰는 환경 변수.
     unsafe {
-        std::env::set_var("TTING_TASK_MANAGER_LINEAR_API_URL", format!("{base}/graphql"));
+        std::env::set_var(
+            "TTING_TASK_MANAGER_LINEAR_API_URL",
+            format!("{base}/graphql"),
+        );
         std::env::set_var("TTING_TASK_MANAGER_SLACK_API_URL", format!("{base}/slack"));
     }
     let cfg = |enabled: bool| {

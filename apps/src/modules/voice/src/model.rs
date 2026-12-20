@@ -262,7 +262,10 @@ mod tests {
                 }
             }),
         );
-        format!("{}/ggml-test.bin", tting_task_manager_testkit::serve(app).await)
+        format!(
+            "{}/ggml-test.bin",
+            tting_task_manager_testkit::serve(app).await
+        )
     }
 
     #[tokio::test]
@@ -336,7 +339,10 @@ mod tests {
     #[tokio::test]
     async fn a_server_that_cannot_be_reached_is_a_download_error() {
         let dir = tempfile::tempdir().unwrap();
-        let url = format!("{}/missing", tting_task_manager_testkit::serve(Router::new()).await);
+        let url = format!(
+            "{}/missing",
+            tting_task_manager_testkit::serve(Router::new()).await
+        );
         let e = fetch(&url, &file(body_sha()), dir.path(), &|_| {})
             .await
             .unwrap_err();

@@ -36,7 +36,9 @@ impl Collector for Imap {
         let password = env.tokens.secret(&acc.name).await?;
         let (Some(user), Some(server)) = (acc.extra_str("username"), acc.extra_str("server"))
         else {
-            return Err(tting_task_manager_accounts::client::not_connected(&acc.name));
+            return Err(tting_task_manager_accounts::client::not_connected(
+                &acc.name,
+            ));
         };
         let srv = tting_task_manager_mail::server(&server)?;
         let sub =

@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use serde_json::json;
 use tting_task_manager_base::AppResult;
 use tting_task_manager_index::{Filters, Indexes};
-use tting_task_manager_search::fetch::{QualCtx, bucket_of_type, qualifier_match, strong_hits, truth_of};
+use tting_task_manager_search::fetch::{
+    QualCtx, bucket_of_type, qualifier_match, strong_hits, truth_of,
+};
 use tting_task_manager_search::{Candidate, Ranks, rank_by};
 use tting_task_manager_vault::Export;
 
@@ -124,7 +126,11 @@ fn kg_neighbors(
     }
     let keys: Vec<String> = idx
         .graph
-        .graph_rank(tting_task_manager_index::Layer::Knowledge, seeds, GRAPH_DEPTH)?
+        .graph_rank(
+            tting_task_manager_index::Layer::Knowledge,
+            seeds,
+            GRAPH_DEPTH,
+        )?
         .into_iter()
         .filter(|k| !seeds.contains(k))
         .collect();

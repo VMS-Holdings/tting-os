@@ -396,7 +396,10 @@ pub fn trace_history(
     seeds: &[String],
     vaults: Option<&[String]>,
 ) -> AppResult<Value> {
-    let as_of = a.as_of.as_deref().and_then(tting_task_manager_vault::okf::parse_time);
+    let as_of = a
+        .as_of
+        .as_deref()
+        .and_then(tting_task_manager_vault::okf::parse_time);
     let hops = a.hops.unwrap_or(5).clamp(1, 5) as usize;
     let limit = a.limit.unwrap_or(50).clamp(1, 200) as usize;
     let mut keys: BTreeSet<String> = seeds.iter().cloned().collect();
@@ -753,7 +756,8 @@ mod tests {
     #[test]
     fn audience_blocks_personal() {
         let cfg: Config =
-            tting_task_manager_config::parse("vaults:\n  work: {}\n  home:\n    personal: true\n").unwrap();
+            tting_task_manager_config::parse("vaults:\n  work: {}\n  home:\n    personal: true\n")
+                .unwrap();
         assert_eq!(allowed_vaults(&cfg, "team"), Some(vec!["work".to_string()]));
         assert_eq!(
             allowed_vaults(&cfg, "external"),

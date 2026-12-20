@@ -7,7 +7,9 @@ use tting_task_manager_base::{AppError, AppResult, ids::new_id, refs::to_ref};
 use tting_task_manager_config::DEFAULT_WORKSPACE;
 use tting_task_manager_db::rusqlite::types::Value as SqlValue;
 use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
-use tting_task_manager_db::{Json, Ms, Op, RowExt, Store, all, exec, first, like_pattern, outbox, scalar};
+use tting_task_manager_db::{
+    Json, Ms, Op, RowExt, Store, all, exec, first, like_pattern, outbox, scalar,
+};
 
 pub const STATUSES: [&str; 6] = [
     "backlog",

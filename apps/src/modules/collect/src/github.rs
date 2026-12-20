@@ -29,7 +29,8 @@ fn take_items(mut v: Value) -> Vec<Value> {
 }
 
 pub(crate) fn api_base() -> String {
-    std::env::var("TTING_TASK_MANAGER_GITHUB_API_URL").unwrap_or_else(|_| "https://api.github.com".into())
+    std::env::var("TTING_TASK_MANAGER_GITHUB_API_URL")
+        .unwrap_or_else(|_| "https://api.github.com".into())
 }
 
 pub(crate) fn headers(token: &str) -> [(String, String); 3] {

@@ -417,7 +417,10 @@ async fn run(http: &FakeHttp, route: Route, prior: Value) -> (Result<Value, Send
         prior,
     };
     let out = deliver(http, &LiveSmtp, &route, &job).await;
-    let kept = tting_task_manager_outputs::get(db, &id).await.unwrap().result;
+    let kept = tting_task_manager_outputs::get(db, &id)
+        .await
+        .unwrap()
+        .result;
     (out, kept.unwrap_or(Value::Null))
 }
 

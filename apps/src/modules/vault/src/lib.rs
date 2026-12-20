@@ -33,7 +33,10 @@ pub fn kst_iso(t: chrono::DateTime<Utc>) -> String {
 
 /// 생성 문서 머리말 `generated.by` (`tting-task-manager/<sha10>`).
 pub fn generated_by() -> String {
-    let h = tting_task_manager_base::hash::sha256_hex(format!("tting-task-manager/{}", env!("CARGO_PKG_VERSION")));
+    let h = tting_task_manager_base::hash::sha256_hex(format!(
+        "tting-task-manager/{}",
+        env!("CARGO_PKG_VERSION")
+    ));
     format!("tting-task-manager/{}", &h[..10])
 }
 

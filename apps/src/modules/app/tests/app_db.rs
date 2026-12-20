@@ -166,9 +166,14 @@ async fn capture_decide_undo_move_delete() {
             .iter()
             .any(|v| v["id"] == ext.id.as_str())
     );
-    tting_task_manager_app::tasks::set_meta(&pool, &ext.id, "source_status", Some(json!("reopened")))
-        .await
-        .unwrap();
+    tting_task_manager_app::tasks::set_meta(
+        &pool,
+        &ext.id,
+        "source_status",
+        Some(json!("reopened")),
+    )
+    .await
+    .unwrap();
     let today = call(&c, "app.today", json!({})).await;
     assert!(
         today["board"]["todo"]
@@ -263,7 +268,12 @@ async fn finish_enqueues_outputs_once() {
                 c,
                 "SELECT kind, payload FROM outputs ORDER BY kind",
                 [],
-                |r| Ok((r.get(0)?, r.get::<_, tting_task_manager_db::Json<Value>>(1)?.0)),
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get::<_, tting_task_manager_db::Json<Value>>(1)?.0,
+                    ))
+                },
             )
         })
         .await

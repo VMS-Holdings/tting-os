@@ -88,9 +88,14 @@ async fn mails_link_sender_to_roster() {
     );
 
     let today = tting_task_manager_base::time::today_kst();
-    let conns = tting_task_manager_store::query::connections(&db.store, today - Duration::days(1), today, 50)
-        .await
-        .unwrap();
+    let conns = tting_task_manager_store::query::connections(
+        &db.store,
+        today - Duration::days(1),
+        today,
+        50,
+    )
+    .await
+    .unwrap();
     assert!(
         conns
             .iter()

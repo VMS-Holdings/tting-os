@@ -621,8 +621,11 @@ pub async fn get_candidate(app: &Store, id: &str) -> AppResult<Candidate> {
 async fn exec(app: &Store, sql: String, args: Vec<Value>) -> AppResult<usize> {
     app.write(move |tx| {
         let params: Vec<SqlArg> = args.into_iter().map(SqlArg).collect();
-        tx.execute(&sql, tting_task_manager_db::rusqlite::params_from_iter(params.iter()))
-            .map_err(db_err)
+        tx.execute(
+            &sql,
+            tting_task_manager_db::rusqlite::params_from_iter(params.iter()),
+        )
+        .map_err(db_err)
     })
     .await
 }
@@ -631,7 +634,10 @@ async fn exec(app: &Store, sql: String, args: Vec<Value>) -> AppResult<usize> {
 struct SqlArg(Value);
 
 impl tting_task_manager_db::rusqlite::ToSql for SqlArg {
-    fn to_sql(&self, a: tting_task_manager_db::rusqlite::types::Assign) -> tting_task_manager_db::rusqlite::Result<()> {
+    fn to_sql(
+        &self,
+        a: tting_task_manager_db::rusqlite::types::Assign,
+    ) -> tting_task_manager_db::rusqlite::Result<()> {
         match &self.0 {
             Value::Null => a.assign_null(),
             Value::Bool(b) => a.assign_int(*b as i64),
@@ -1088,10 +1094,11 @@ pub async fn review(rc: &ReviewCtx<'_>, id: &str, verdict: &str) -> AppResult<Re
             )?;
             if let Some(p) = sup_path {
                 // 삭제 금지 — 대체된 진술은 deprecated
-                let r = tting_task_manager_vault::write::update_frontmatter(rc.vault_root, &p, |m| {
-                    m.insert(ys("status"), ys("deprecated"));
-                    m.insert(ys("rank"), ys("deprecated"));
-                });
+                let r =
+                    tting_task_manager_vault::write::update_frontmatter(rc.vault_root, &p, |m| {
+                        m.insert(ys("status"), ys("deprecated"));
+                        m.insert(ys("rank"), ys("deprecated"));
+                    });
                 if let Err(e) = r {
                     tracing::warn!(path = %p, error = %e, "mark superseded statement deprecated failed");
                 }

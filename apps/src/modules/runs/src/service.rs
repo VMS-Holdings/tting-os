@@ -122,9 +122,10 @@ pub fn service_with(
                 headers: vec![("x-tting-task-manager-run".into(), run.id.clone())],
                 cwd: None,
                 model: None,
-                effort: c
-                    .config()
-                    .effort_for(tting_task_manager_config::WorkArea::Run, run.role.as_deref()),
+                effort: c.config().effort_for(
+                    tting_task_manager_config::WorkArea::Run,
+                    run.role.as_deref(),
+                ),
             }))
         })
     }));
@@ -353,7 +354,12 @@ impl RunService {
             .collect();
         let from = tasks::is_external(&task.source).then(|| task.source.clone());
         let files = tting_task_manager_chat::files::paths_of_task(&self.ctx, &task.id).await?;
-        let text = s("text").map(|t| clip(&tting_task_manager_scrub::scrub(&t), rules::START_TEXT_CHARS));
+        let text = s("text").map(|t| {
+            clip(
+                &tting_task_manager_scrub::scrub(&t),
+                rules::START_TEXT_CHARS,
+            )
+        });
         // 고정 선호·관련 지식: 할 일 meta 에 적힌 게 있으면 그것, 없으면 지식 영역에서 찾는다.
         let found = tting_task_manager_knowledge::run_context::run_context(&self.ctx, &title).await;
         self.ctx.skills.get().render("delegated-runs/run-start-message", "message",

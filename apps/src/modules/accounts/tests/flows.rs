@@ -9,7 +9,9 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tting_task_manager_accounts::client::{AppServerTokens, Tokens};
 use tting_task_manager_accounts::clients::{ClientCache, MemoryClientCache};
-use tting_task_manager_accounts::flow::{CallbackQuery, Connected, Env, Flows, Outcome, Request, Target};
+use tting_task_manager_accounts::flow::{
+    CallbackQuery, Connected, Env, Flows, Outcome, Request, Target,
+};
 use tting_task_manager_accounts::gh;
 use tting_task_manager_accounts::oauth::{TokenBundle, random_token};
 use tting_task_manager_accounts::providers::{self, Method};
@@ -176,7 +178,10 @@ async fn dcr_connect_saves_contract_only_and_reconnect_swaps_token() {
     assert_ne!(b2.access_token, b.access_token);
     assert_eq!(f.registrations.load(Ordering::SeqCst), 1);
     assert_eq!(
-        tting_task_manager_config::load(&r.env.paths).unwrap().accounts.len(),
+        tting_task_manager_config::load(&r.env.paths)
+            .unwrap()
+            .accounts
+            .len(),
         1
     );
 }
@@ -232,9 +237,13 @@ async fn s2_cimd_skips_registration() {
     assert_eq!(query(&url, "client_id"), Some(r.env.cimd_url.clone()));
     assert_eq!(f.registrations.load(Ordering::SeqCst), 0);
     let doc: Value = serde_json::from_str(include_str!("../../../../oauth/client.json")).unwrap();
-    assert_eq!(doc["client_id"], tting_task_manager_accounts::flow::CIMD_URL);
+    assert_eq!(
+        doc["client_id"],
+        tting_task_manager_accounts::flow::CIMD_URL
+    );
     assert_eq!(doc["token_endpoint_auth_method"], "none");
-    let default_redirect = tting_task_manager_accounts::flow::redirect_uri(tting_task_manager_base::ports::APP_PORT);
+    let default_redirect =
+        tting_task_manager_accounts::flow::redirect_uri(tting_task_manager_base::ports::APP_PORT);
     assert!(
         doc["redirect_uris"]
             .as_array()
@@ -640,7 +649,9 @@ async fn declined_consent_reads_as_a_cancel_and_points_to_the_right_screen() {
         assert_eq!(status, 400);
         assert!(page.contains("로그인을 취소했습니다."), "{page}");
         assert!(
-            page.contains(&format!("tting-task-manager 설정 → {screen}에서 다시 시도해 주세요.")),
+            page.contains(&format!(
+                "tting-task-manager 설정 → {screen}에서 다시 시도해 주세요."
+            )),
             "{page}"
         );
         assert!(!page.contains("access_denied") && !page.contains("denied access"));
@@ -1112,7 +1123,8 @@ async fn remove_revokes_and_clears_cache() {
 async fn catalog_offers_only_ways_that_work() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::at(tmp.path(), tmp.path());
-    let ctx = tting_task_manager_runtime::Ctx::for_test(paths, Config::default(), Default::default());
+    let ctx =
+        tting_task_manager_runtime::Ctx::for_test(paths, Config::default(), Default::default());
     let rpc = tting_task_manager_accounts::rpc(ctx.clone());
     let list = rpc.call("accounts.catalog", json!({})).await.unwrap();
     let items = list["items"].as_array().unwrap();
@@ -1174,10 +1186,9 @@ async fn tokens_live_only_in_the_keychain() {
     let mut events = ctx.events.subscribe();
     let rpc = tting_task_manager_accounts::rpc(ctx.clone());
     let internal = Arc::new(tting_task_manager_accounts::internal_rpc(ctx.clone()));
-    let app = serve(
-        tting_task_manager_accounts::router(ctx.clone())
-            .merge(tting_task_manager_server_kit::internal_route(internal.clone())),
-    )
+    let app = serve(tting_task_manager_accounts::router(ctx.clone()).merge(
+        tting_task_manager_server_kit::internal_route(internal.clone()),
+    ))
     .await;
 
     let o = rpc

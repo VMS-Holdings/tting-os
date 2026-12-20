@@ -7,7 +7,9 @@ use serde_json::{Value, json};
 use tting_task_manager_accounts::client::Tokens;
 use tting_task_manager_base::AppResult;
 use tting_task_manager_mcp::fake::FakeHttp;
-use tting_task_manager_tting::port::{CloudRunRequest, RunStart, RunState, SearchQuery, TtingMarket};
+use tting_task_manager_tting::port::{
+    CloudRunRequest, RunStart, RunState, SearchQuery, TtingMarket,
+};
 use tting_task_manager_tting::{LiveTting, paths};
 
 const LISTINGS: &str = include_str!("fixtures/listings.json");

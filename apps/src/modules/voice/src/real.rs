@@ -17,7 +17,11 @@ const SECOND: usize = SAMPLE_RATE as usize;
 
 pub(crate) fn models() -> Option<PathBuf> {
     let dir = std::env::var_os("TTING_TASK_MANAGER_VOICE_MODELS").map_or_else(
-        || tting_task_manager_platform::home_dir().join("models").join("whisper"),
+        || {
+            tting_task_manager_platform::home_dir()
+                .join("models")
+                .join("whisper")
+        },
         PathBuf::from,
     );
     model::present(&dir).then_some(dir)

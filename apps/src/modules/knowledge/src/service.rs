@@ -161,7 +161,8 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
                 && let Ok(app) = ctx.app_sqlite()
             {
                 cands.extend(
-                    tting_task_manager_search::fetch::app_candidates(idx, app, &r.q, PER_CHANNEL).await?,
+                    tting_task_manager_search::fetch::app_candidates(idx, app, &r.q, PER_CHANNEL)
+                        .await?,
                 );
             }
         }
@@ -177,8 +178,10 @@ pub async fn hybrid_search(ctx: &Ctx, r: &SearchReq) -> AppResult<SearchOut> {
             if r.include_app
                 && let Ok(app) = ctx.app_sqlite()
             {
-                cands
-                    .extend(tting_task_manager_search::fetch::app_title_match(app, &r.q, PER_CHANNEL).await?);
+                cands.extend(
+                    tting_task_manager_search::fetch::app_title_match(app, &r.q, PER_CHANNEL)
+                        .await?,
+                );
             }
         }
     }

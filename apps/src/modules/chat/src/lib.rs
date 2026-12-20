@@ -133,7 +133,9 @@ pub async fn create_room(
     workspace: Option<&str>,
 ) -> AppResult<Session> {
     let pool = ctx.app_sqlite()?;
-    let task_id = task.map(tting_task_manager_base::refs::parse_ref).transpose()?;
+    let task_id = task
+        .map(tting_task_manager_base::refs::parse_ref)
+        .transpose()?;
     if let Some(t) = &task_id
         && let Some(s) = store::task_chat(pool, t).await?
     {
@@ -388,7 +390,10 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         &skills,
         "authorize",
         vec![
-            tting_task_manager_mcp::req("source", tting_task_manager_mcp::enumeration(&authorize::SOURCES)),
+            tting_task_manager_mcp::req(
+                "source",
+                tting_task_manager_mcp::enumeration(&authorize::SOURCES),
+            ),
             tting_task_manager_mcp::arg("account", tting_task_manager_mcp::string()),
         ],
         authorize_tool,
@@ -408,7 +413,11 @@ async fn authorize_tool(
     let eng = engine(&ctx);
     let out = eng
         .authorizer()
-        .authorize(&ctx.config(), source, tting_task_manager_mcp::str_arg(&a, "account"))
+        .authorize(
+            &ctx.config(),
+            source,
+            tting_task_manager_mcp::str_arg(&a, "account"),
+        )
         .await?;
     let reconnect = tc
         .session_id

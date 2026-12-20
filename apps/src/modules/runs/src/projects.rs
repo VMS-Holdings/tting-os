@@ -172,8 +172,8 @@ fn plan(paths: &Paths, a: &CreateArgs) -> AppResult<(Option<GitSource>, Work)> {
                         a.path.clone().unwrap_or_default(),
                     )
                 })?;
-            let home =
-                tting_task_manager_platform::canonicalize(&paths.home).unwrap_or_else(|_| paths.home.clone());
+            let home = tting_task_manager_platform::canonicalize(&paths.home)
+                .unwrap_or_else(|_| paths.home.clone());
             if from.starts_with(&home) || home.starts_with(&from) {
                 return Err(AppError::invalid("folder holds the setup folder").keyed(
                     "server.error.project_folder_inside",

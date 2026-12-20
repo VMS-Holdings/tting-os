@@ -188,14 +188,15 @@ pub async fn run(
     // Scrum (오늘 아침 · 저녁)
     let heads = tting_task_manager_app::ScrumHeads::english();
     for kind in ["morning", "evening"] {
-        let text = match tting_task_manager_app::notes::scrum(app, kind, me, today, None, &heads).await {
-            Ok(t) if !t.trim().is_empty() => t,
-            Ok(_) => continue,
-            Err(e) => {
-                tracing::debug!(error = %e, "scrum mirror skipped");
-                continue;
-            }
-        };
+        let text =
+            match tting_task_manager_app::notes::scrum(app, kind, me, today, None, &heads).await {
+                Ok(t) if !t.trim().is_empty() => t,
+                Ok(_) => continue,
+                Err(e) => {
+                    tracing::debug!(error = %e, "scrum mirror skipped");
+                    continue;
+                }
+            };
         let front = json!({
             "type": "episode", "id": format!("scrum-{today}-{kind}"), "title": format!("{today} Scrum ({kind})"),
             "status": "stable", "kg": false,
@@ -215,7 +216,8 @@ pub async fn run(
     for period in tting_task_manager_app::notes::PERIODS {
         let (from, _) = tting_task_manager_app::notes::range(period, today)?;
         for date in [today, from - Duration::days(1)] {
-            let n = match tting_task_manager_app::notes::notes(app, period, date, today, None).await {
+            let n = match tting_task_manager_app::notes::notes(app, period, date, today, None).await
+            {
                 Ok(n) => n,
                 Err(e) => {
                     tracing::debug!(error = %e, "notes mirror skipped");

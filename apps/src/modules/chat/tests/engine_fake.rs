@@ -349,9 +349,15 @@ async fn engine_with_fake_claude() {
     })
     .await
     .unwrap();
-    let room = tting_task_manager_chat::create_room(&ctx, Some("#T1"), Some("claude-haiku-5-5"), None, None)
-        .await
-        .unwrap();
+    let room = tting_task_manager_chat::create_room(
+        &ctx,
+        Some("#T1"),
+        Some("claude-haiku-5-5"),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     let unseen = || async {
         let rows = pool.read(store::unseen_answers).await.unwrap();
         rows.into_iter().map(|(id, _)| id).collect::<Vec<String>>()

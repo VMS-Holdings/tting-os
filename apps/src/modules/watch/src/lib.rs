@@ -366,7 +366,8 @@ impl Watcher {
                     }
                     Ok(_) => {}
                     Err(e) => {
-                        let msg = tting_task_manager_scrub::scrubbed_line(&e.to_string(), ERROR_CHARS);
+                        let msg =
+                            tting_task_manager_scrub::scrubbed_line(&e.to_string(), ERROR_CHARS);
                         model::link_read(pool, &w.id, &link, Err(&msg)).await?;
                     }
                 }

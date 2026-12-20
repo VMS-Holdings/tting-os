@@ -145,7 +145,9 @@ fn put(
     };
     let outcome = match &ours {
         None => Outcome::Created,
-        Some(o) if covers(&tting_task_manager_scrub::scrub(o), &text) => return Ok(Outcome::Unchanged),
+        Some(o) if covers(&tting_task_manager_scrub::scrub(o), &text) => {
+            return Ok(Outcome::Unchanged);
+        }
         Some(_) => match mode {
             Mode::AddOnly => return Ok(Outcome::Unchanged),
             Mode::Merge => {

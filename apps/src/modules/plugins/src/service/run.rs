@@ -6,7 +6,8 @@ use tting_task_manager_model::catalog;
 impl PluginService {
     pub fn values(&self, m: &Manifest) -> Map<String, Value> {
         let mut out = m.defaults();
-        let cfg = tting_task_manager_config::load(&self.ctx.paths).unwrap_or_else(|_| self.ctx.config());
+        let cfg =
+            tting_task_manager_config::load(&self.ctx.paths).unwrap_or_else(|_| self.ctx.config());
         if let Some(Ok(Value::Object(o))) =
             cfg.plugins.sections.get(&m.id).map(serde_json::to_value)
         {
@@ -348,10 +349,12 @@ impl PluginService {
                 }
                 let account = self.ctx.account_for_source(provider);
                 match account {
-                    Some(a) => match tting_task_manager_accounts::access_token(&self.ctx, &a, None).await {
-                        Ok(t) => Ok(json!({"access_token": t})),
-                        Err(_) => Err((NOT_CONNECTED, "not_connected".into())),
-                    },
+                    Some(a) => {
+                        match tting_task_manager_accounts::access_token(&self.ctx, &a, None).await {
+                            Ok(t) => Ok(json!({"access_token": t})),
+                            Err(_) => Err((NOT_CONNECTED, "not_connected".into())),
+                        }
+                    }
                     None => Err((NOT_CONNECTED, "not_connected".into())),
                 }
             }

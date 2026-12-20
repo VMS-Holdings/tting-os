@@ -196,7 +196,10 @@ pub(crate) async fn restore_worktree(ctx: &tting_task_manager_runtime::Ctx, run:
 }
 
 /// 끝난 Run 의 worktree 에 커밋하지 않은 것이 없으면 뒤에서 지운다 (브랜치는 남는다). 있으면 그대로 둔다.
-pub(crate) fn cleanup_if_clean(ctx: &std::sync::Arc<tting_task_manager_runtime::Ctx>, run: &crate::Run) {
+pub(crate) fn cleanup_if_clean(
+    ctx: &std::sync::Arc<tting_task_manager_runtime::Ctx>,
+    run: &crate::Run,
+) {
     let (Some(project), Some(path)) = (run.project.clone(), run.worktree.clone()) else {
         return;
     };

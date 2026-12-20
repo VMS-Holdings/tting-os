@@ -148,7 +148,10 @@ async fn handoff(ctx: &Arc<Ctx>, a: &Value) -> AppResult<Value> {
                 .ok_or_else(|| AppError::conflict("the run has not started yet"))?,
             Some(r),
         ),
-        Err(_) => (tting_task_manager_chat::store::get(pool, target).await?.id, None),
+        Err(_) => (
+            tting_task_manager_chat::store::get(pool, target).await?.id,
+            None,
+        ),
     };
     svc.driver().handoff(&session, model).await?;
     let msg = ctx.skills.get().render(

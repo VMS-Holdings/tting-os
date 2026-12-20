@@ -112,10 +112,10 @@ impl PluginService {
                 .with_key("server.error.plugin_builtin", vars(&[("id", id)])));
         }
         if state::dev_dir(id).is_some() {
-            return Err(
-                AppError::conflict(format!("{id} runs from TTING_TASK_MANAGER_PLUGIN_DEV"))
-                    .with_key("server.error.plugin_dev", vars(&[("id", id)])),
-            );
+            return Err(AppError::conflict(format!(
+                "{id} runs from TTING_TASK_MANAGER_PLUGIN_DEV"
+            ))
+            .with_key("server.error.plugin_dev", vars(&[("id", id)])));
         }
         Ok(())
     }

@@ -52,7 +52,9 @@ async fn reads_a_subscribed_calendar() {
         from: Utc::now(),
         to: Utc::now() + Duration::days(7),
     };
-    let events = tting_task_manager_calendar::events(&env, &range).await.unwrap();
+    let events = tting_task_manager_calendar::events(&env, &range)
+        .await
+        .unwrap();
     assert_eq!(events.len(), 7);
     assert!(!serde_json::to_string(&events).unwrap().contains("/s/a.ics"));
     let new = |account: serde_json::Value| -> CreateArgs {

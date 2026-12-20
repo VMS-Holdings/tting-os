@@ -10,7 +10,9 @@ use tting_task_manager_server_kit::{AgentClient, DEFAULT_TIMEOUT, send_error};
 
 pub(crate) fn ports() -> PortSettings {
     let paths = tting_task_manager_config::Paths::from_env();
-    tting_task_manager_config::load(&paths).unwrap_or_default().ports
+    tting_task_manager_config::load(&paths)
+        .unwrap_or_default()
+        .ports
 }
 
 #[derive(Clone)]

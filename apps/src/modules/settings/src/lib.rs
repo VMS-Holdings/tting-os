@@ -153,7 +153,11 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         |c, a: LanguageArgs| async move { set(&c, "language", Value::String(a.language), None) },
     );
     r.handle(&ctx, "settings.save_raw", |c, a: RawArgs| async move {
-        let rev = tting_task_manager_config::replace_config_file(&c.paths, a.revision.as_deref(), &a.raw)?;
+        let rev = tting_task_manager_config::replace_config_file(
+            &c.paths,
+            a.revision.as_deref(),
+            &a.raw,
+        )?;
         c.reload_config()?;
         c.events.changed("settings");
         Ok(json!({ "revision": rev, "restart_required": true }))
@@ -230,7 +234,11 @@ fn set(ctx: &Ctx, path: &str, value: Value, revision: Option<&str>) -> AppResult
         .ok_or_else(|| AppError::invalid(format!("not an editable setting: {path}")))?;
     let yaml = validate(ed, value)?;
     let segs: Vec<&str> = path.split('.').collect();
-    let rev = tting_task_manager_config::edit_config_file(&ctx.paths, revision, &[EditOp::set(&segs, yaml)])?;
+    let rev = tting_task_manager_config::edit_config_file(
+        &ctx.paths,
+        revision,
+        &[EditOp::set(&segs, yaml)],
+    )?;
     ctx.reload_config()?;
     ctx.events.changed_with("settings", json!({ "path": path }));
     Ok(json!({ "revision": rev, "restart_required": ed.restart_required }))

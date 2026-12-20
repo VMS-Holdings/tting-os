@@ -106,13 +106,21 @@ async fn every_n_minutes_schedule() {
     assert_eq!(v["recur"], json!({"kind": "every", "minutes": 30}));
     let due = s.created_at + chrono::Duration::minutes(30);
     // heading 「진행 중인 작업」 아래의 다음 예약
-    let next = tting_task_manager_runs::next_scheduled(&ctx).await.unwrap().unwrap();
+    let next = tting_task_manager_runs::next_scheduled(&ctx)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(
         (next["kind"].as_str(), next["title"].as_str()),
         (Some("schedule"), Some("점검"))
     );
     assert_eq!(next["at"], v["next_at"]);
-    assert!(tting_task_manager_runs::running_jobs(&ctx).await.unwrap().is_empty());
+    assert!(
+        tting_task_manager_runs::running_jobs(&ctx)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
         schedules::tick(&ctx, due - chrono::Duration::minutes(1))
             .await

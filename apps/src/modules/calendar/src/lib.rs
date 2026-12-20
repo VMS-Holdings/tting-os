@@ -217,17 +217,19 @@ async fn open<'e>(env: &'e Env, name: &str, a: &AccountConfig) -> AppResult<Back
         return Ok(Backend::Graph(Graph::new(env.http.as_ref(), &token)));
     }
     if a.source == google::SOURCE {
-        let url =
-            extra(a, "mcp_url").ok_or_else(|| tting_task_manager_accounts::client::not_connected(name))?;
+        let url = extra(a, "mcp_url")
+            .ok_or_else(|| tting_task_manager_accounts::client::not_connected(name))?;
         let token = env.tokens.access_token(name, Some(&url)).await?;
         return Ok(Backend::Google(
             Google::open(env.http.as_ref(), &url, &token).await?,
         ));
     }
-    let secret =
-        tting_task_manager_accounts::store::load_secret(env.secrets.as_ref(), &Owner::of(&env.cfg, name))
-            .await?
-            .ok_or_else(|| tting_task_manager_accounts::client::not_connected(name))?;
+    let secret = tting_task_manager_accounts::store::load_secret(
+        env.secrets.as_ref(),
+        &Owner::of(&env.cfg, name),
+    )
+    .await?
+    .ok_or_else(|| tting_task_manager_accounts::client::not_connected(name))?;
     if a.source == feed::SOURCE {
         return Ok(Backend::Feed(env.feeds.fetch(&secret).await?));
     }

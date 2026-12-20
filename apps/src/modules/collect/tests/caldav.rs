@@ -79,10 +79,14 @@ async fn events_link_roster_people() {
     );
 
     let today = tting_task_manager_base::time::today_kst();
-    let conns =
-        tting_task_manager_store::query::connections(&db.store, today, today + Duration::days(10), 50)
-            .await
-            .unwrap();
+    let conns = tting_task_manager_store::query::connections(
+        &db.store,
+        today,
+        today + Duration::days(10),
+        50,
+    )
+    .await
+    .unwrap();
     assert!(
         conns
             .iter()

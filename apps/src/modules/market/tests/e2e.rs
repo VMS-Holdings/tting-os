@@ -243,8 +243,18 @@ async fn sign_in_browse_run_and_sign_out() {
     assert_eq!(started["run"]["tting_run_id"], "hist-1");
     assert_eq!(started["run"]["kind"], "once");
     let m = Market { ctx: ctx.clone() };
-    assert_eq!(tting_task_manager_market::testing::poll_once(&m).await.unwrap(), 0);
-    assert_eq!(tting_task_manager_market::testing::poll_once(&m).await.unwrap(), 1);
+    assert_eq!(
+        tting_task_manager_market::testing::poll_once(&m)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        tting_task_manager_market::testing::poll_once(&m)
+            .await
+            .unwrap(),
+        1
+    );
     let runs = r.call("market.runs", json!({})).await.unwrap();
     let run = &runs["items"][0];
     assert_eq!(run["state"], "succeeded");

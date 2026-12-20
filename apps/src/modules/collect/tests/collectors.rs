@@ -514,7 +514,11 @@ struct FakeApp {
 
 #[async_trait::async_trait]
 impl tting_task_manager_mcp::ToolCaller for FakeApp {
-    async fn call_tool(&self, name: &str, args: Value) -> tting_task_manager_base::AppResult<Value> {
+    async fn call_tool(
+        &self,
+        name: &str,
+        args: Value,
+    ) -> tting_task_manager_base::AppResult<Value> {
         assert_eq!(name, "slack_handoff");
         if self.down.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(tting_task_manager_base::AppError::unavailable("꺼짐"));

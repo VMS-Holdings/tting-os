@@ -89,7 +89,10 @@ fn cap_lines(lines: Vec<String>) -> (Vec<String>, bool) {
 
 /// 비밀이 든 줄이 하나라도 있으면 diff 를 통째로 가린다.
 fn masked(lines: Vec<String>) -> (Vec<String>, bool) {
-    if lines.iter().any(|l| tting_task_manager_scrub::has_secret(l)) {
+    if lines
+        .iter()
+        .any(|l| tting_task_manager_scrub::has_secret(l))
+    {
         (vec![tting_task_manager_scrub::MASK.to_string()], true)
     } else {
         (lines, false)
@@ -132,8 +135,14 @@ pub(crate) fn shape(name: &str, input: &Value, result: Option<(bool, String, Val
         .as_ref()
         .map(|(e, t, _)| (*e, t.clone()))
         .unwrap_or((false, String::new()));
-    let out_lines =
-        |t: &str| cap_lines(tting_task_manager_scrub::scrub(t).lines().map(String::from).collect());
+    let out_lines = |t: &str| {
+        cap_lines(
+            tting_task_manager_scrub::scrub(t)
+                .lines()
+                .map(String::from)
+                .collect(),
+        )
+    };
     if matches!(name, "Write" | "Edit" | "MultiEdit" | "NotebookEdit") {
         let (lines, secret) = masked(diff_lines(name, input));
         let (lines, truncated) = cap_lines(lines);
@@ -147,7 +156,8 @@ pub(crate) fn shape(name: &str, input: &Value, result: Option<(bool, String, Val
         let (server, tool) = rest.split_once("__").unwrap_or((rest, ""));
         let (lines, truncated) = out_lines(&out);
         let input: Value =
-            serde_json::from_str(&tting_task_manager_scrub::scrub(&input.to_string())).unwrap_or(Value::Null);
+            serde_json::from_str(&tting_task_manager_scrub::scrub(&input.to_string()))
+                .unwrap_or(Value::Null);
         return json!({"kind": "mcp", "server": server, "tool": tool, "input": input, "result": lines, "truncated": truncated, "is_error": is_error});
     }
     let command = match input.get("command").and_then(Value::as_str) {

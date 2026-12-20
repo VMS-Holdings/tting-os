@@ -96,8 +96,9 @@ pub fn check_branch(b: &str) -> AppResult<()> {
 
 /// project 참조 `'{workspace}/{project}'`. 두 이름 모두 폴더 이름으로 쓸 수 있어야 한다.
 pub fn check_project(r: &str) -> AppResult<()> {
-    let ok = tting_task_manager_config::split_project_ref(r)
-        .is_some_and(|(w, p)| tting_task_manager_config::valid_name(w) && tting_task_manager_config::valid_name(p));
+    let ok = tting_task_manager_config::split_project_ref(r).is_some_and(|(w, p)| {
+        tting_task_manager_config::valid_name(w) && tting_task_manager_config::valid_name(p)
+    });
     if ok {
         Ok(())
     } else {

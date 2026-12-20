@@ -47,7 +47,8 @@ pub(crate) async fn route(ctx: &Ctx, account: &str) -> AppResult<Route> {
     let a = store::require_account(&cfg, account)?;
     match a.source.as_str() {
         tting_task_manager_accounts::providers::SMTP => {
-            let (server, user, password) = tting_task_manager_accounts::smtp_login(ctx, account).await?;
+            let (server, user, password) =
+                tting_task_manager_accounts::smtp_login(ctx, account).await?;
             Ok(Route::Smtp {
                 server,
                 user,

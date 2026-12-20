@@ -371,7 +371,13 @@ mod tests {
     #[test]
     fn rollback_and_repo_are_rejected() {
         let keys = crate::keys::REGISTRY_PUBLIC_KEYS;
-        let e = verify(&real(), keys, "VMS-Holdings/tting-task-manager-plugin", Some(99)).unwrap_err();
+        let e = verify(
+            &real(),
+            keys,
+            "VMS-Holdings/tting-task-manager-plugin",
+            Some(99),
+        )
+        .unwrap_err();
         assert_eq!(e.key(), Some("server.error.plugin_registry_rollback"));
         let e = verify(&real(), keys, "someone/else", None).unwrap_err();
         assert_eq!(e.key(), Some("server.error.plugin_registry_repo"));

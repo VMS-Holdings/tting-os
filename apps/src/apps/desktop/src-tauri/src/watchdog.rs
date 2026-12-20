@@ -94,7 +94,9 @@ impl Watchdog {
         Self {
             screen: screen.into(),
             replace_strays: Arc::new(Mutex::new(true)),
-            servers: Arc::new(Mutex::new(vec![Server::new("tting-task-manager-app-server")])),
+            servers: Arc::new(Mutex::new(vec![Server::new(
+                "tting-task-manager-app-server",
+            )])),
             state: Arc::new(Mutex::new(State::Healthy)),
             poke: Arc::new(Notify::new()),
             stopping: Arc::new(AtomicBool::new(false)),
@@ -157,7 +159,10 @@ impl Watchdog {
         let n = self.servers.lock().expect("servers").len();
         let replace = std::mem::take(&mut *self.replace_strays.lock().expect("strays"));
         if replace {
-            let legacy = format!("http://{}:{LEGACY_MEMORY_PORT}", tting_task_manager_base::ports::HOST);
+            let legacy = format!(
+                "http://{}:{LEGACY_MEMORY_PORT}",
+                tting_task_manager_base::ports::HOST
+            );
             for base in [&app_base, &legacy] {
                 if let Some(pid) = self.health_pid(base).await.filter(|p| *p != 0) {
                     let ours = self

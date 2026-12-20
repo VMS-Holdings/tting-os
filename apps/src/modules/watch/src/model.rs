@@ -396,7 +396,8 @@ pub(crate) async fn ensure_auto_watches(db: &Store) -> AppResult<usize> {
 
 /// 오늘(앱 시간대) 모델을 쓴 회차 수.
 pub(crate) async fn models_used_today(db: &Store) -> AppResult<i64> {
-    let start = Ms(tting_task_manager_base::time::day_range(tting_task_manager_base::time::today_kst()).0);
+    let start =
+        Ms(tting_task_manager_base::time::day_range(tting_task_manager_base::time::today_kst()).0);
     db.read(move |c| {
         scalar(
             c,

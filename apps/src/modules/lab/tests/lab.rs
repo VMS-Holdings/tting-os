@@ -231,7 +231,9 @@ async fn design_gets_the_preview_rules_and_task_chat_follows_the_chat_rules() {
     assert!(design.contains("previews/sample") && !design.contains("{{"));
     r.run("area:task_chat").await;
     let chat = r.asked().remove(0).1;
-    let base = chat.find("You are the tting-task-manager work assistant").unwrap();
+    let base = chat
+        .find("You are the tting-task-manager work assistant")
+        .unwrap();
     assert!(base < chat.find("cockpit").unwrap());
 }
 

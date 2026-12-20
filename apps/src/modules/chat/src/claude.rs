@@ -612,8 +612,14 @@ mod tests {
         assert!(s.contains("--resume u"));
         assert!(s.contains("--system-prompt-snapshot off"));
         assert!(s.contains("mcp__tting-task-manager__queue_output"));
-        assert!(asks_user("mcp__tting-task-manager__queue_output", &json!({})));
-        assert!(asks_user("mcp__tting-task-manager__report", &json!({"kind": "done"})));
+        assert!(asks_user(
+            "mcp__tting-task-manager__queue_output",
+            &json!({})
+        ));
+        assert!(asks_user(
+            "mcp__tting-task-manager__report",
+            &json!({"kind": "done"})
+        ));
         assert!(!asks_user(
             "mcp__tting-task-manager__report",
             &json!({"kind": "progress"})

@@ -53,7 +53,10 @@ pub async fn task_refs(ctx: &Ctx, path: &str) -> tting_task_manager_base::AppRes
 }
 
 /// 그 할 일을 만든 페이지의 지금 경로. 휴지통에 있거나 지워졌으면 `None`.
-pub async fn page_of_task(ctx: &Ctx, task_ref: &str) -> tting_task_manager_base::AppResult<Option<String>> {
+pub async fn page_of_task(
+    ctx: &Ctx,
+    task_ref: &str,
+) -> tting_task_manager_base::AppResult<Option<String>> {
     let r = task_ref.to_string();
     let path = ctx
         .app_sqlite()?

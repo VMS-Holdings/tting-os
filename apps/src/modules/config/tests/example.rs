@@ -29,7 +29,12 @@ fn knowledge_and_watch_sections() {
     assert_eq!(c.knowledge.vector.bq_threshold, Some(7));
     assert_eq!(c.watch.daily_model_cap, Some(3));
     assert!(c.runs.auto_triggers);
-    assert!(!tting_task_manager_config::parse("{}").unwrap().runs.auto_triggers);
+    assert!(
+        !tting_task_manager_config::parse("{}")
+            .unwrap()
+            .runs
+            .auto_triggers
+    );
     let d = tting_task_manager_config::parse("{}").unwrap();
     assert!(!d.knowledge.rerank.enabled);
     assert_eq!(d.knowledge.community.min_size, 3);

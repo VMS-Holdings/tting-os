@@ -1055,8 +1055,14 @@ pub(crate) async fn send(ctx: &Arc<Ctx>, a: SendArgs) -> AppResult<Value> {
                 format!("run:{r}")
             }
             Dest::Chat => {
-                let s = tting_task_manager_chat::create_room(ctx, Some(&to_ref(&task_id)), None, None, None)
-                    .await?;
+                let s = tting_task_manager_chat::create_room(
+                    ctx,
+                    Some(&to_ref(&task_id)),
+                    None,
+                    None,
+                    None,
+                )
+                .await?;
                 meta["task"] = json!(to_ref(&task_id));
                 service(ctx)
                     .driver()
@@ -1147,7 +1153,9 @@ pub(crate) async fn answer(ctx: &Arc<Ctx>, task_id: &str, items: Vec<Answer>) ->
             (
                 i.n,
                 i.state,
-                tting_task_manager_scrub::scrub(&i.note.trim().chars().take(NOTE_MAX).collect::<String>()),
+                tting_task_manager_scrub::scrub(
+                    &i.note.trim().chars().take(NOTE_MAX).collect::<String>(),
+                ),
             )
         })
         .collect();

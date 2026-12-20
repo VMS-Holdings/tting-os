@@ -209,7 +209,8 @@ mod tests {
     #[test]
     fn a_second_account_is_named_after_its_workspace() {
         let c: Config =
-            tting_task_manager_config::parse("connections: {a: {name: Linear, provider: linear}}").unwrap();
+            tting_task_manager_config::parse("connections: {a: {name: Linear, provider: linear}}")
+                .unwrap();
         assert_eq!(for_account(&c, "Notion", "Acme · a@x.io"), "Notion");
         assert_eq!(for_account(&c, "Linear", "Acme · a@x.io"), "Linear Acme");
         assert_eq!(for_account(&c, "Linear", "alex@x.io"), "Linear alex");

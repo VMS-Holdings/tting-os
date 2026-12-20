@@ -182,7 +182,12 @@ fn new_name(stem: &str, id: &Identity, taken: impl Fn(&str) -> bool) -> String {
     candidates
         .into_iter()
         .find(|c| !taken(c))
-        .unwrap_or_else(|| format!("{with}_{}", tting_task_manager_base::ids::new_id().to_lowercase()))
+        .unwrap_or_else(|| {
+            format!(
+                "{with}_{}",
+                tting_task_manager_base::ids::new_id().to_lowercase()
+            )
+        })
 }
 
 pub(crate) fn identity_yaml(id: &Identity) -> Yaml {
