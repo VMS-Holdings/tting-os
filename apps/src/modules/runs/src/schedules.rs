@@ -182,14 +182,18 @@ pub async fn tick(ctx: &Arc<Ctx>, now: DateTime<Utc>) -> AppResult<usize> {
                         )
                     })
                     .await?;
+                let existing = match &s.task_id {
+                    Some(t) if live == 0 => match tasks::get(&pool, t).await {
+                        Ok(task) => Some(task),
+                        Err(AppError::NotFound(_)) => None,
+                        Err(e) => return Err(e),
+                    },
+                    _ => None,
+                };
                 set_last(&pool, &s.id, now, (live == 0).then(|| now.date_naive())).await?;
                 if live > 0 {
                     continue;
                 }
-                let existing = match &s.task_id {
-                    Some(t) => tasks::get(&pool, t).await.ok(),
-                    None => None,
-                };
                 let task_id = match existing {
                     Some(t) => {
                         if !t.is_open() {

@@ -41,7 +41,7 @@ impl PluginService {
             return Err(AppError::invalid(format!("{slot}: {view} -> {using:?}"))
                 .with_key("server.error.plugin_view_invalid", vars(&[("view", view)])));
         }
-        let mut all = state::read_views(&self.ctx.paths);
+        let mut all = state::read_views_for_update(&self.ctx.paths)?;
         let slot_map = all.entry(slot.to_string()).or_default();
         match using {
             Some(u) => slot_map.insert(view.to_string(), u.to_string()),

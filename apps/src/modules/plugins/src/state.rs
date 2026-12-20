@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::Paths;
@@ -39,11 +40,30 @@ fn file(paths: &Paths) -> PathBuf {
     paths.plugins_dir().join("state.json")
 }
 
+/// 읽기만 하는 곳. 없거나 깨졌으면 빈 목록으로 보고 계속한다.
 pub fn read(paths: &Paths) -> States {
-    std::fs::read_to_string(file(paths))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+    lenient(&file(paths))
+}
+
+/// 고쳐서 다시 쓸 곳. 깨진 파일을 빈 목록으로 덮어 다른 플러그인 상태를 지우지 않게 오류로 돌려준다.
+pub fn read_for_update(paths: &Paths) -> AppResult<States> {
+    strict(&file(paths))
+}
+
+fn strict<T: DeserializeOwned + Default>(f: &Path) -> AppResult<T> {
+    match std::fs::read_to_string(f) {
+        Ok(t) => serde_json::from_str(&t)
+            .map_err(|e| AppError::internal(format!("{}: {e}", f.display()))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
+        Err(e) => Err(AppError::internal(format!("{}: {e}", f.display()))),
+    }
+}
+
+fn lenient<T: DeserializeOwned + Default>(f: &Path) -> T {
+    strict(f).unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "plugin state unreadable, using empty");
+        T::default()
+    })
 }
 
 pub fn write(paths: &Paths, s: &States) -> AppResult<()> {
@@ -62,10 +82,11 @@ fn views_file(paths: &Paths) -> PathBuf {
 }
 
 pub fn read_views(paths: &Paths) -> ViewChoices {
-    std::fs::read_to_string(views_file(paths))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+    lenient(&views_file(paths))
+}
+
+pub fn read_views_for_update(paths: &Paths) -> AppResult<ViewChoices> {
+    strict(&views_file(paths))
 }
 
 pub fn write_views(paths: &Paths, v: &ViewChoices) -> AppResult<()> {
@@ -137,4 +158,22 @@ pub(crate) fn secret_ref(id: &str, key: &str) -> String {
 
 pub(crate) fn secret_prefix(id: &str) -> String {
     format!("plugins/{id}/")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn broken_state_is_not_read_for_update() {
+        let d = tempfile::tempdir().unwrap();
+        let paths = Paths::at(d.path(), d.path());
+        assert!(read_for_update(&paths).unwrap().is_empty());
+        std::fs::create_dir_all(paths.plugins_dir()).unwrap();
+        std::fs::write(file(&paths), "{ broken").unwrap();
+        assert!(read(&paths).is_empty());
+        assert!(read_for_update(&paths).is_err());
+        assert!(read_views_for_update(&paths).unwrap().is_empty());
+        assert_eq!(std::fs::read_to_string(file(&paths)).unwrap(), "{ broken");
+    }
 }

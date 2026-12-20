@@ -1088,10 +1088,13 @@ pub async fn review(rc: &ReviewCtx<'_>, id: &str, verdict: &str) -> AppResult<Re
             )?;
             if let Some(p) = sup_path {
                 // 삭제 금지 — 대체된 진술은 deprecated
-                let _ = tting_os_vault::write::update_frontmatter(rc.vault_root, &p, |m| {
+                let r = tting_os_vault::write::update_frontmatter(rc.vault_root, &p, |m| {
                     m.insert(ys("status"), ys("deprecated"));
                     m.insert(ys("rank"), ys("deprecated"));
                 });
+                if let Err(e) = r {
+                    tracing::warn!(path = %p, error = %e, "mark superseded statement deprecated failed");
+                }
             }
             let urn = tting_os_vault::fm::get_str(&fm, "urn_id");
             let rel_in_vault = rel.clone();

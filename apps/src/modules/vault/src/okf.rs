@@ -909,7 +909,11 @@ fn check_concept(
 
 /// log.md 에 항목을 더한다 (`## YYYY-MM-DD` 최신순, 500줄 상한).
 pub fn append_log(path: &Path, date: &str, line: &str) -> std::io::Result<()> {
-    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
     if lines.is_empty() {
         lines.push("# log".into());
@@ -1031,5 +1035,15 @@ mod tests {
         let i1 = t.find("## 2026-12-01").unwrap();
         assert!(i3 < i1);
         assert!(t.find("- c").unwrap() < t.find("- b").unwrap());
+    }
+
+    #[test]
+    fn unreadable_log_is_left_alone() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("log.md");
+        let bytes = b"# log\n## 2026-12-01\n- \xff\n".to_vec();
+        std::fs::write(&p, &bytes).unwrap();
+        assert!(append_log(&p, "2026-12-03", "- b").is_err());
+        assert_eq!(std::fs::read(&p).unwrap(), bytes);
     }
 }

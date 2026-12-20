@@ -218,7 +218,7 @@ impl PluginService {
                         })?;
                     }
                     None => {
-                        let mut s = self.read_state();
+                        let mut s = state::read_for_update(&self.ctx.paths)?;
                         s.remove(id);
                         state::write(&self.ctx.paths, &s)?;
                     }
@@ -258,7 +258,7 @@ impl PluginService {
         if dir.exists() {
             std::fs::remove_dir_all(&dir).map_err(AppError::internal)?;
         }
-        let mut s = self.read_state();
+        let mut s = state::read_for_update(&self.ctx.paths)?;
         s.remove(id);
         state::write(&self.ctx.paths, &s)?;
         if let Ok(keys) = self.ctx.secrets.list(&state::secret_prefix(id)).await {
