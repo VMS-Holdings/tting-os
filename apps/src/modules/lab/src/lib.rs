@@ -191,11 +191,11 @@ impl Lab {
     }
 
     pub async fn get(&self, id: &str) -> AppResult<Value> {
-        let bench = self.bench(id).await?;
         let running = {
             let jobs = self.jobs.lock().expect("lab jobs lock");
             jobs.get(id).map(|j| (j.done, j.total))
         };
+        let bench = self.bench(id).await?;
         Ok(bench.view(running))
     }
 
