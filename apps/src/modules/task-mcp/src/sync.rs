@@ -658,7 +658,10 @@ pub(crate) mod tests {
         let ms = |t: Option<DateTime<Utc>>| t.unwrap().timestamp_millis();
         let old = item(db, "OLD").await;
         assert_eq!(ms(old.created_at), ms(found[0].created_at));
-        assert!(old.updated_at >= Some(start), "가져온 때는 따로 남는다");
+        assert!(
+            ms(old.updated_at) >= start.timestamp_millis(),
+            "가져온 때는 따로 남는다"
+        );
         assert_eq!(
             ms(item(db, "RECENT").await.created_at),
             ms(found[1].created_at)
