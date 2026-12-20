@@ -247,4 +247,84 @@ async fn engine_with_fake_claude() {
             .any(|m| m.meta["loop_break"] == true && m.meta["is_error"] == true)
     );
     assert_eq!(msgs.iter().filter(|m| m.role == "tool").count(), 10);
+
+    // 5. 첫 턴이 끝나기 전에 끊겨도(앱 다시 켜기) 다음 발화는 그 세션을 --resume 으로 잇는다
+    let first = write_fixture(
+        tmp.path(),
+        "first.jsonl",
+        &[
+            json!({"type":"system","subtype":"init","session_id":"from-cli"}),
+            json!({"type":"assistant","message":{"content":[{"type":"text","text":"하는 중"}]},"parent_tool_use_id":null}),
+            json!({"type":"result","subtype":"success","is_error":false,"result":"끝","total_cost_usd":0.0}),
+        ],
+    );
+    set_env("FAKE_FIXTURE", first.to_str().unwrap());
+    set_env("FAKE_HANG", "1");
+    let c = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
+        .await
+        .unwrap();
+    eng.send(&c.id, "오래 걸리는 일", json!({})).await.unwrap();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    while !store::get(&pool, &c.id).await.unwrap().engine_started {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "init 뒤에는 세션이 있다"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(store::get(&pool, &c.id).await.unwrap().turns, 0);
+    let mut rx = ctx.events.subscribe();
+    eng.stop(&c.id);
+    let _ = next_chat(&mut rx, &c.id, "closed", 5).await;
+    set_env("FAKE_HANG", "0");
+    eng.send(&c.id, "이어서", json!({})).await.unwrap();
+    next_chat(&mut rx, &c.id, "done", 15)
+        .await
+        .expect("이어서 done");
+    let last: Vec<String> = serde_json::from_str(
+        std::fs::read_to_string(&args_log)
+            .unwrap()
+            .lines()
+            .last()
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        last.windows(2)
+            .any(|w| w[0] == "--resume" && w[1] == c.claude_session_id),
+        "{last:?}"
+    );
+    eng.stop(&c.id);
+
+    // 6. 이미 그렇게 막힌 세션(「이미 쓰는 세션」 오류)은 다음 발화부터 잇는다
+    set_env("FAKE_IN_USE", "1");
+    let d = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
+        .await
+        .unwrap();
+    let mut rx = ctx.events.subscribe();
+    eng.send(&d.id, "다시", json!({})).await.unwrap();
+    let err = next_chat(&mut rx, &d.id, "error", 15)
+        .await
+        .expect("막힌 세션");
+    assert!(err["message"].as_str().unwrap().contains("already in use"));
+    let _ = next_chat(&mut rx, &d.id, "closed", 5).await;
+    assert!(store::get(&pool, &d.id).await.unwrap().engine_started);
+    eng.send(&d.id, "한 번 더", json!({})).await.unwrap();
+    next_chat(&mut rx, &d.id, "done", 15)
+        .await
+        .expect("이어서 done");
+    let last: Vec<String> = serde_json::from_str(
+        std::fs::read_to_string(&args_log)
+            .unwrap()
+            .lines()
+            .last()
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        last.windows(2)
+            .any(|w| w[0] == "--resume" && w[1] == d.claude_session_id)
+    );
+    set_env("FAKE_IN_USE", "0");
+    eng.stop(&d.id);
 }

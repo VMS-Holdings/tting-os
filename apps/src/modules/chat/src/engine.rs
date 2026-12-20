@@ -225,6 +225,13 @@ pub fn cli_bin(engine: Engine) -> std::path::PathBuf {
 }
 
 /// 마지막 줄이 JSON 이면 그 안의 할 일 id.
+/// claude CLI 가 이미 있는 세션을 `--session-id` 로 다시 만들려 할 때 내는 오류에서 세션 id 를 꺼낸다.
+fn session_in_use(stderr: &str) -> Option<&str> {
+    let rest = stderr.split("Session ID ").nth(1)?;
+    let (id, _) = rest.split_once(" is already in use")?;
+    Some(id.trim()).filter(|id| !id.is_empty() && !id.contains(' '))
+}
+
 fn task_made_by(text: &str) -> Option<String> {
     let v: Value = serde_json::from_str(text.lines().last()?.trim()).ok()?;
     let r = v
@@ -884,6 +891,10 @@ impl ChatEngine {
                 format!("엔진 프로세스가 응답 중에 끝났습니다: {detail}")
             };
             if let Ok(pool) = self.ctx.app_sqlite() {
+                // 첫 턴 중에 앱이 다시 켜져 `--session-id` 로 다시 만들려다 막힌 세션은 다음부터 잇는다
+                if let Some(sid) = session_in_use(&detail) {
+                    let _ = store::mark_engine_started(pool, &r.session_id, sid).await;
+                }
                 let _ = store::add_message(
                     pool,
                     &r.session_id,
@@ -1041,7 +1052,10 @@ impl ChatEngine {
 
     async fn on_claude(&self, r: &Arc<Running>, p: Parsed, parser: &StreamParser) -> AppResult<()> {
         match p {
-            Parsed::Init { .. } => {}
+            Parsed::Init { session_id } => {
+                store::mark_engine_started(self.ctx.app_sqlite()?, &r.session_id, &session_id)
+                    .await?;
+            }
             Parsed::TextDelta { text } => {
                 r.st.lock().expect("st lock").turn_text.push_str(&text);
                 self.emit(ChatEvent::Text {
@@ -1533,5 +1547,22 @@ impl Holder for EngineHolder {
     }
     async fn resume(&self, ids: &[String], message: &str) -> Vec<String> {
         self.0.resume_after_switch(ids, message).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::session_in_use;
+
+    #[test]
+    fn the_session_id_comes_out_of_the_in_use_error() {
+        assert_eq!(
+            session_in_use(
+                "Error: Session ID 376418a5-6673-4e26-95fb-2bb36762168f is already in use."
+            ),
+            Some("376418a5-6673-4e26-95fb-2bb36762168f")
+        );
+        assert_eq!(session_in_use("Error: rate limited"), None);
+        assert_eq!(session_in_use("Session ID  is already in use"), None);
     }
 }
