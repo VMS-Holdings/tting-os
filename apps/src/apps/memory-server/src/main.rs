@@ -42,6 +42,7 @@ async fn main() -> anyhow::Result<()> {
         async move { c.reload_config() }
     });
     tting_os_runtime::spawn_store_loops(&ctx);
+    tting_os_runtime::spawn_relay(&ctx);
     tting_os_collect::spawn_loops(ctx.clone());
     tting_os_enrich::spawn_loops(ctx.clone());
     tting_os_index::memory_spawn_loops(ctx.clone());

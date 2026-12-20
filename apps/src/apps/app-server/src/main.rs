@@ -126,7 +126,8 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
 fn internal_rpc(ctx: &Arc<Ctx>) -> Rpc {
     let mut rpc = Rpc::new();
     rpc.merge(tting_os_accounts::internal_rpc(ctx.clone()))
-        .merge(tting_os_plugins::internal_rpc(ctx.clone()));
+        .merge(tting_os_plugins::internal_rpc(ctx.clone()))
+        .merge(tting_os_runtime::relay_rpc(ctx.clone()));
     rpc
 }
 
