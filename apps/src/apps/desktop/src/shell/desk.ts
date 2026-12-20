@@ -5,6 +5,8 @@ export type DeskEvent =
   /** 다른 앱을 쓰는 중의 ⌘ · Ctrl 누름. 누른 시간(ms)은 데스크톱이 센다 */
   | { kind: 'hold'; on: 'down' | 'up' | 'cancel'; ms: number }
   | { kind: 'shown'; shown: boolean }
+  /** 비서가 나와 있는 동안 다른 앱에서 누른 Esc */
+  | { kind: 'escape' }
 
 export interface HitRect {
   x: number
@@ -38,8 +40,9 @@ export function deskHits(rects: HitRect[]): void {
   void shell('desk_hits', { rects })
 }
 
-export function deskFocus(on: boolean): void {
-  void shell('desk_focus', { on })
+/** `stay`: 닫아도 쓰던 앱으로 돌아가지 않는다 (tting-task-manager 를 열러 닫을 때) */
+export function deskFocus(on: boolean, stay = false): void {
+  void shell('desk_focus', { on, stay })
 }
 
 export function deskLog(line: string): void {
