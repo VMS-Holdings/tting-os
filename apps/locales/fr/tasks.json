@@ -33,6 +33,7 @@
   "live_approval": "Approbation requise",
   "live_question": "Question en attente",
   "live_result": "Résultat à vérifier",
+  "live_answered": "Nouvelle réponse",
   "live_working": "En cours",
   "add_here": "Tâche",
   "add_placeholder": "Titre, puis Entrée",

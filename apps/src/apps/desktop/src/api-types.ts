@@ -686,7 +686,8 @@ export interface Run {
   seen_at: string | null
 }
 
-export type LiveKind = 'working' | 'result' | 'question' | 'approval'
+/** 급한 순서가 뒤로 갈수록 크다. `answered`: 할 일 대화에 안 읽은 답이 있다 (`runs.live` 에만 나오고, 방을 열면 `chat.seen` 으로 사라진다) */
+export type LiveKind = 'working' | 'answered' | 'result' | 'question' | 'approval'
 
 /** `runs.live` 한 줄: 할 일(없으면 대화)마다 가장 급한 것 하나 */
 export interface LiveTask {

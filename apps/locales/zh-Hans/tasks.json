@@ -33,6 +33,7 @@
   "live_approval": "等待批准",
   "live_question": "等待回答",
   "live_result": "查看结果",
+  "live_answered": "有新回复",
   "live_working": "进行中",
   "add_here": "任务",
   "add_placeholder": "输入标题后按 Enter",

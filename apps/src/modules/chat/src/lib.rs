@@ -289,6 +289,13 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         c.events.changed("chat");
         Ok(json!({"ok": true}))
     });
+    r.handle(&ctx, "chat.seen", |c, a: SessionArgs| async move {
+        // 안 읽은 답이 있었을 때만 표시(`runs.live`)를 다시 읽게 한다
+        if store::mark_seen(c.app_sqlite()?, &a.session).await? {
+            c.events.changed("chat");
+        }
+        Ok(json!({"ok": true}))
+    });
     r.handle(&ctx, "chat.delete", |c, a: SessionArgs| async move {
         engine(&c).stop(&a.session);
         store::soft_delete(c.app_sqlite()?, &a.session).await?;

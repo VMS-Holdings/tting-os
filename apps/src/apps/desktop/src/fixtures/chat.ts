@@ -1,7 +1,7 @@
 // chat.* · agents.* 고정 자료
 import { emitLocal } from '../api'
 import type { AgentsOverview, RoomKind, Session } from '../api-types'
-import { APPROVALS, MESSAGES, push, simulateReply, toolMeta } from './chat-data'
+import { APPROVALS, MESSAGES, push, simulateReply, toolMeta, UNSEEN } from './chat-data'
 import { day, EMPTY, iso, newId, NO_MODEL, SESSIONS, taskOf } from './data'
 import { sendFiles } from './files'
 import { FixtureError, type Handlers } from './types'
@@ -140,6 +140,11 @@ export default {
   },
   'chat.set_done': ({ session: id, done }) => {
     session(id).done_at = done ? new Date().toISOString() : null
+    return { ok: true }
+  },
+  'chat.seen': ({ session: id }) => {
+    session(id)
+    if (UNSEEN.delete(id)) emitLocal({ kind: 'changed', data: { scope: 'chat' } })
     return { ok: true }
   },
   'chat.delete': ({ session: id }) => {

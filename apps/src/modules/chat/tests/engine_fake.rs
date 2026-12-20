@@ -327,4 +327,53 @@ async fn engine_with_fake_claude() {
     );
     set_env("FAKE_IN_USE", "0");
     eng.stop(&d.id);
+
+    // 7. 할 일 대화의 안 읽은 답: 멈춘 턴은 답이 아니고, 스스로 끝난 답은 `done` 을 받았을 때 이미 남아 있다. 방을 열면(`chat.seen`) 읽음
+    let plain = write_fixture(
+        tmp.path(),
+        "plain.jsonl",
+        &[
+            json!({"type":"system","subtype":"init","session_id":"z"}),
+            json!({"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"답"}},"parent_tool_use_id":null}),
+            json!({"type":"assistant","message":{"content":[{"type":"text","text":"답입니다"}]},"parent_tool_use_id":null}),
+            json!({"type":"result","subtype":"success","is_error":false,"result":"답입니다","total_cost_usd":0.0}),
+        ],
+    );
+    set_env("FAKE_FIXTURE", plain.to_str().unwrap());
+    pool.write(|tx| {
+        tting_os_db::exec(
+            tx,
+            "INSERT INTO items (id, kind, title, source, source_id) VALUES ('T1', 'task', 't', 'manual', 'T1')",
+            [],
+        )
+    })
+    .await
+    .unwrap();
+    let room = tting_os_chat::create_room(&ctx, Some("#T1"), Some("claude-haiku-5-5"), None)
+        .await
+        .unwrap();
+    let unseen = || async {
+        let rows = pool.read(store::unseen_answers).await.unwrap();
+        rows.into_iter().map(|(id, _)| id).collect::<Vec<String>>()
+    };
+    set_env("FAKE_HANG", "1");
+    let mut rx = ctx.events.subscribe();
+    eng.send(&room.id, "질문", json!({})).await.unwrap();
+    next_chat(&mut rx, &room.id, "text", 15)
+        .await
+        .expect("답 글");
+    eng.stop(&room.id);
+    let _ = next_chat(&mut rx, &room.id, "closed", 5).await;
+    assert!(unseen().await.is_empty(), "멈춘 턴은 답이 아니다");
+    set_env("FAKE_HANG", "0");
+    eng.send(&room.id, "다시", json!({})).await.unwrap();
+    next_chat(&mut rx, &room.id, "done", 15)
+        .await
+        .expect("done 7");
+    assert_eq!(unseen().await, std::slice::from_ref(&room.id));
+    let rpc = tting_os_chat::rpc(ctx.clone());
+    let seen = json!({"session": room.id});
+    rpc.call("chat.seen", seen).await.unwrap();
+    assert!(unseen().await.is_empty());
+    eng.stop(&room.id);
 }

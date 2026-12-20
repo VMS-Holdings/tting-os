@@ -408,6 +408,56 @@ pub async fn mark_engine_started(db: &Store, id: &str, engine_session_id: &str) 
     Ok(n > 0)
 }
 
+/// 안 읽은 답: AI 의 마지막 답이 끝난 때(`answered_at`)가 내가 그 방을 마지막으로 연 때(`seen_at`)보다 뒤다.
+/// 이 열이 생기기 전에 끝난 답은 `answered_at` 이 비어 있어 읽은 것이다.
+const UNSEEN: &str = "answered_at IS NOT NULL AND (seen_at IS NULL OR seen_at < answered_at)";
+
+/// 답이 스스로 끝났다 (멈춘 턴은 아니다). 그 뒤로 방을 열지 않았으면 안 읽은 답이다.
+pub async fn mark_answered(db: &Store, id: &str) -> AppResult<()> {
+    update(
+        db,
+        "UPDATE chat_sessions SET answered_at = ?2 WHERE id = ?1",
+        (id.to_owned(), Ms::now()),
+    )
+    .await?;
+    Ok(())
+}
+
+/// 방을 열었다 (`chat.seen`): 지금까지 온 답은 읽은 것이 된다. 안 읽은 답이 있었으면 `true`.
+pub async fn mark_seen(db: &Store, id: &str) -> AppResult<bool> {
+    let id = id.to_owned();
+    db.write(move |tx| {
+        let unseen: bool = first(
+            tx,
+            &format!("SELECT {UNSEEN} FROM chat_sessions WHERE id = ?1"),
+            [&id],
+            |r| r.get(0),
+        )?
+        .ok_or_else(|| not_found(&id))?;
+        exec(
+            tx,
+            "UPDATE chat_sessions SET seen_at = ?2 WHERE id = ?1",
+            params![id, Ms::now()],
+        )?;
+        Ok(unseen)
+    })
+    .await
+}
+
+/// 안 읽은 답이 있는 할 일 대화와 그 답이 끝난 때 (`runs.live` 의 「답 옴」). 지운 대화 · 지운 할 일은 뺀다.
+pub fn unseen_answers(c: &Connection) -> AppResult<Vec<(String, DateTime<Utc>)>> {
+    all(
+        c,
+        &format!(
+            "SELECT id, answered_at FROM chat_sessions
+             WHERE kind = 'app' AND task_id IS NOT NULL AND deleted_at IS NULL AND {UNSEEN}
+               AND EXISTS (SELECT 1 FROM items i WHERE i.id = chat_sessions.task_id AND i.invalid_at IS NULL)"
+        ),
+        [],
+        |r| Ok((r.get(0)?, r.time("answered_at")?)),
+    )
+}
+
 pub async fn set_engine_session(db: &Store, id: &str, engine_session_id: &str) -> AppResult<()> {
     update(
         db,

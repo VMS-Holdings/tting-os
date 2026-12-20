@@ -79,6 +79,7 @@ interface Methods {
   'chat.approve': [{ session: string; request_id: string; allow: boolean }, Ok]
   'chat.set_model': [{ session: string; model: string }, Ok]
   'chat.set_done': [{ session: string; done: boolean }, Ok]
+  'chat.seen': [{ session: string }, Ok]
   'chat.delete': [{ session: string }, Ok]
   'chat.trace': [{ session: string; tool_id: string }, T.TraceResult]
   'agents.overview': [{}, T.AgentsOverview]

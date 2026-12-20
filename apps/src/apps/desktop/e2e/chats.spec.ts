@@ -32,7 +32,7 @@ test('Free chats lists chats with no task and terminal sessions by day, Chatting
 
   await open(page, 'rooms')
   await expect(rooms(page).locator('[data-screen-head]')).toContainText('Chatting')
-  await expect(rooms(page).locator('[data-screen-head]')).toContainText('3 rooms')
+  await expect(rooms(page).locator('[data-screen-head]')).toContainText('4 rooms')
   await expect(list(page, 'rooms').getByText('Automate ad billing report')).toBeVisible()
   await expect(list(page, 'rooms').getByText('Campaign dashboard mockup')).toBeVisible()
   await expect(list(page, 'rooms').getByText('Billing SQL question')).toHaveCount(0)

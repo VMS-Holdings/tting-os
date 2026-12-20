@@ -176,6 +176,8 @@ export const SESSIONS: Session[] = [
   session('S3004', 'app', 'T1006', 'Figure out why the pixel fires twice', 'claude-opus-5-5', 4, 40),
   session('S3005', 'terminal', null, 'acme/web terminal session', 'claude-opus-5-5', 3, 300),
   { ...session('S3006', 'app', null, 'Neo4j index question', 'claude-sonnet-5-5', 2, 60 * 26), date: day(-1) },
+  // 답이 왔고 아직 방을 열지 않았다 (chat-data.ts 의 UNSEEN)
+  session('S3008', 'app', 'T1004', 'Is keeping impression logs for 180 days worth the cost?', 'claude-sonnet-5-5', 0, 8),
   session('S3101', 'run', 'T1001', 'Run A — aggregation query', 'claude-opus-5-5', 9, 3),
   session('S3102', 'run', 'T1001', 'Run B — Slack report', 'claude-sonnet-5-5', 5, 30),
   session('S3103', 'run', 'T1002', 'Run — dashboard mockup', 'claude-opus-5-5', 7, 70),

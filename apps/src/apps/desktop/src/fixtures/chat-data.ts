@@ -72,6 +72,15 @@ push('S3002', 'assistant', 'The mockup Run made two card variants (big number ·
 tool('S3002', 'w1', 'Write', '/Users/alex/.tting/project/cvr-card-notes.md', 87)
 push('S3002', 'assistant', 'I wrote the decision notes to a document. Leave comments on it and I will apply them.', {}, 86)
 
+push('S3008', 'user', 'Is keeping impression logs for 180 days worth the cost?', {}, 10)
+push(
+  'S3008',
+  'assistant',
+  'Yes, if billing disputes go back more than a quarter. Storage grows from about **1.2 TB to 2.4 TB**, roughly $28 more a month on S3 Standard-IA.\n\n- Disputes older than 90 days last year: 7\n- Queries stay fast if the extra 90 days move to a cold prefix',
+  {},
+  8,
+)
+
 push('S3004', 'user', 'Figure out why the pixel fires twice', {}, 60)
 push('S3004', 'assistant', 'I started a Run, but it stopped on a worktree conflict. Use `Restart session` to start over on a fresh branch.', {}, 49)
 
@@ -142,6 +151,9 @@ function chat(e: ChatEvent) {
 /** 지금 답하고 있는 대화 (heading 「진행 중인 작업」에 뜬다) */
 export const ANSWERING = new Set<string>()
 
+/** 답이 끝난 뒤 아직 방을 열지 않은 대화 (서버의 `answered_at` > `seen_at`). `chat.seen` 이 지운다 */
+export const UNSEEN = new Set<string>(EMPTY ? [] : ['S3008'])
+
 /** 사용자 말에 대한 가짜 대답: 글 조각 → 도구 → Agent 하위 단계 → 끝 */
 export function simulateReply(session: string, reply: string): void {
   const sid = session
@@ -174,6 +186,7 @@ export function simulateReply(session: string, reply: string): void {
   later((at += 200), () => {
     push(sid, 'assistant', reply)
     ANSWERING.delete(sid)
+    UNSEEN.add(sid)
     chat({ type: 'done', sessionId: sid, text: reply, costUsd: 0.04, isError: false, subtype: 'success', continues: false })
     emitLocal({ kind: 'changed', data: { scope: 'chat' } })
   })
