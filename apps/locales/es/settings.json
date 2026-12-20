@@ -197,7 +197,7 @@
   "connections.step.google_ics": "En los ajustes de Google Calendar, elige el calendario y copia la «Dirección secreta en formato iCal».",
   "connections.step.microsoft_ics": "En Outlook, abre Calendarios compartidos, publica el calendario y copia el vínculo ICS.",
   "menu.assistant": "Asistente de IA",
-  "menu_desc.assistant": "El asistente que sale al mantener pulsada ⌘ o Ctrl",
+  "menu_desc.assistant": "El asistente que sale al pulsar ⌘ o Ctrl dos veces",
   "menu.notifications": "Notificaciones",
   "notifications.description": "Elige qué notificaciones aparecen en la app y en este equipo.",
   "notifications.kinds": "Por tipo",

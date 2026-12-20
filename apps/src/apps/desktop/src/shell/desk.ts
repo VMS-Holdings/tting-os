@@ -3,7 +3,7 @@ import { inTauri, onShellEvent, shell } from '../api'
 
 export type DeskEvent =
   /** 다른 앱을 쓰는 중의 ⌘ · Ctrl 누름. 누른 시간(ms)은 데스크톱이 센다 */
-  | { kind: 'hold'; on: 'down' | 'tick' | 'up' | 'cancel'; ms: number }
+  | { kind: 'hold'; on: 'down' | 'up' | 'cancel'; ms: number }
   | { kind: 'shown'; shown: boolean }
 
 export interface HitRect {

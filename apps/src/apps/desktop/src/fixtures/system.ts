@@ -28,6 +28,9 @@ workspaces:
 /** Marketplace 상세가 읽는 「tting 에서 실행하기」 */
 export const cloudRuns = () => SETTINGS.tting.cloud_runs
 
+/** `?call=off` 는 AI 비서를 키로 부르지 않는 상태, `?desktop=off` 는 바탕화면 비서를 숨긴 상태 */
+const ASK = new URLSearchParams(typeof location === 'undefined' ? '' : location.search)
+
 export const SETTINGS: SettingsView = {
   raw: RAW,
   revision: 'r-0007',
@@ -54,7 +57,7 @@ export const SETTINGS: SettingsView = {
     tting_text: false,
   },
   shortcuts: { quick_chat: 'Alt+Space', quick_chat_default: 'Alt+Space' },
-  assistant: { name: null, persona: null, look: null, hold: { show_ms: 3000, voice_ms: 3000 }, voice: { enabled: true }, desktop: { enabled: true } },
+  assistant: { call: { enabled: ASK.get('call') !== 'off' }, name: null, persona: null, look: null, voice: { enabled: true }, desktop: { enabled: ASK.get('desktop') !== 'off' } },
   knowledge: { skip_issues: ['atlas'] },
   skills: { dirs: EMPTY ? [] : ['/Users/sample/Workspace/team-skills', '/Users/sample/Workspace/old-skills'] },
   version: '0.1.0',
@@ -159,10 +162,9 @@ export default {
     if (path === 'assistant.name') SETTINGS.assistant.name = String(value).trim() || null
     if (path === 'assistant.persona') SETTINGS.assistant.persona = String(value).trim() || null
     if (path === 'assistant.look') SETTINGS.assistant.look = String(value).trim() || null
-    if (path === 'assistant.hold.show_ms') SETTINGS.assistant.hold.show_ms = Number(value)
-    if (path === 'assistant.hold.voice_ms') SETTINGS.assistant.hold.voice_ms = Number(value)
     if (path === 'assistant.voice.enabled') SETTINGS.assistant.voice.enabled = value === true
     if (path === 'assistant.desktop.enabled') SETTINGS.assistant.desktop.enabled = value === true
+    if (path === 'assistant.call.enabled') SETTINGS.assistant.call.enabled = value === true
     if (path === 'knowledge.skip_issues') SETTINGS.knowledge.skip_issues = value as string[]
     if (path === 'notifications.tting_text') SETTINGS.notifications.tting_text = Boolean(value)
     const [, kind, field] = path.split('.')

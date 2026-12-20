@@ -15,7 +15,7 @@ import { SettingsScreen } from '../screens/settings/SettingsScreen'
 import { SettingsProvider, useSettings } from '../screens/settings/useSettings'
 import { handleShellActions, runInPlace, shellAction } from './actions'
 import { Assistant } from './Assistant'
-import { held, interrupted, released, setHoldTimes, useAssistantMode } from './assistant-state'
+import { isCallOn, setCallOn, summon, useAssistantMode } from './assistant-state'
 import { useLatest, useServerEvent } from './data'
 import { useDoctorFailures } from './use-doctor'
 import { startNewTask } from './float'
@@ -134,12 +134,11 @@ function Shell() {
   React.useEffect(() => void call('assistant.screen', { screen: route }).catch((e: unknown) => console.debug('[assistant.screen]', e)), [route])
 
   const mac = (settings?.platform ?? 'macos').startsWith('macos')
-  const hold = settings?.assistant.hold
-  const voiceOn = settings?.assistant.voice.enabled
+  const callOn = settings?.assistant.call.enabled
   React.useEffect(() => {
-    if (hold) setHoldTimes({ showMs: hold.show_ms, voiceMs: voiceOn ? hold.voice_ms : null })
-  }, [hold, voiceOn])
-  React.useEffect(() => watchHold({ mac: () => mac, tick: held, release: released, cancel: interrupted }), [mac])
+    if (callOn !== undefined) setCallOn(callOn)
+  }, [callOn])
+  React.useEffect(() => watchHold({ mac: () => mac, on: isCallOn, twice: summon }), [mac])
   const assistantOut = useAssistantMode() !== 'idle'
 
   // 보기 칸에서 다른 화면을 열면 초점이 가려진 칸에 남아 Esc 같은 셸 단축키가 듣지 않는다

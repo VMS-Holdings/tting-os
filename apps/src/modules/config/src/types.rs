@@ -385,21 +385,34 @@ pub struct ShortcutSettings {
     pub quick_chat: Option<String>,
 }
 
-/// AI 비서: ⌘ · Ctrl 을 누르고 있으면 나오는 비서.
+/// AI 비서: ⌘ · Ctrl 을 두 번 눌러 부르는 비서.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AssistantSettings {
+    pub call: CallSettings,
     pub name: Option<String>,
     /// 성격과 말투. 비서 대화의 규칙에 그대로 들어간다.
     pub persona: Option<String>,
     /// 생김새. 캐릭터를 만들 때 본다.
     pub look: Option<String>,
-    pub hold: HoldSettings,
     pub voice: VoiceSettings,
     pub desktop: DesktopAssistantSettings,
 }
 
-/// 바탕화면의 AI 비서: tting-os 창 밖, 화면 오른쪽 아래에 늘 떠 있는 비서.
+/// ⌘(macOS) · Ctrl(그 밖)만 짧게 두 번 눌러 부르기. 끄면 바탕화면에서 키를 읽지 않는다
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CallSettings {
+    pub enabled: bool,
+}
+
+impl Default for CallSettings {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
+/// 바탕화면의 AI 비서: tting-os 창 밖, 화면 오른쪽 아래. 꺼도 부르면 나온다.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DesktopAssistantSettings {
@@ -415,31 +428,13 @@ impl Default for DesktopAssistantSettings {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VoiceSettings {
-    /// 끄면 더 눌러도 보이스 모드로 가지 않는다
+    /// 끄면 입력칸에 보이스 모드 단추가 없다
     pub enabled: bool,
 }
 
 impl Default for VoiceSettings {
     fn default() -> Self {
         Self { enabled: true }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct HoldSettings {
-    /// 누르기 시작해 비서가 나오기까지
-    pub show_ms: u64,
-    /// 비서가 나온 뒤 보이스 모드까지 더 누르는 시간
-    pub voice_ms: u64,
-}
-
-impl Default for HoldSettings {
-    fn default() -> Self {
-        Self {
-            show_ms: 3000,
-            voice_ms: 3000,
-        }
     }
 }
 
