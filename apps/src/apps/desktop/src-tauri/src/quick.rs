@@ -303,4 +303,22 @@ mod tests {
         );
         assert_eq!(w["url"], "index.html#/quick");
     }
+
+    /// 가려져도 응답을 제때 처리하게 깨워 두는 창은 `main` 뿐이다. 숨겨 두는 이 창은 재운다 (#173).
+    #[test]
+    fn only_the_main_window_keeps_working_while_covered() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let policy = |label: &str| {
+            conf["app"]["windows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|w| w["label"] == label)
+                .unwrap()["backgroundThrottling"]
+                .clone()
+        };
+        assert_eq!(policy("main"), json!("throttle"));
+        assert_eq!(policy(LABEL), json!(null));
+    }
 }
