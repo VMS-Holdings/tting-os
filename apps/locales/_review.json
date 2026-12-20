@@ -672,7 +672,12 @@
       "chat.open_task",
       "settings.connections.login_starting",
       "settings.connections.login_waiting",
-      "settings.connections.login_reopen"
+      "settings.connections.login_reopen",
+      "assistant.desktop",
+      "assistant.desktop_hint",
+      "assistant.desk_open_app",
+      "assistant.desk_settings",
+      "assistant.desk_hide"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1345,7 +1350,12 @@
       "chat.open_task",
       "settings.connections.login_starting",
       "settings.connections.login_waiting",
-      "settings.connections.login_reopen"
+      "settings.connections.login_reopen",
+      "assistant.desktop",
+      "assistant.desktop_hint",
+      "assistant.desk_open_app",
+      "assistant.desk_settings",
+      "assistant.desk_hide"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -2009,7 +2019,12 @@
       "chat.open_task",
       "settings.connections.login_starting",
       "settings.connections.login_waiting",
-      "settings.connections.login_reopen"
+      "settings.connections.login_reopen",
+      "assistant.desktop",
+      "assistant.desktop_hint",
+      "assistant.desk_open_app",
+      "assistant.desk_settings",
+      "assistant.desk_hide"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -2674,7 +2689,12 @@
       "chat.open_task",
       "settings.connections.login_starting",
       "settings.connections.login_waiting",
-      "settings.connections.login_reopen"
+      "settings.connections.login_reopen",
+      "assistant.desktop",
+      "assistant.desktop_hint",
+      "assistant.desk_open_app",
+      "assistant.desk_settings",
+      "assistant.desk_hide"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -3339,7 +3359,12 @@
       "chat.open_task",
       "settings.connections.login_starting",
       "settings.connections.login_waiting",
-      "settings.connections.login_reopen"
+      "settings.connections.login_reopen",
+      "assistant.desktop",
+      "assistant.desktop_hint",
+      "assistant.desk_open_app",
+      "assistant.desk_settings",
+      "assistant.desk_hide"
     ]
   }
 }

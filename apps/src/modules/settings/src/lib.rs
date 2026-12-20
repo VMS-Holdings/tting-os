@@ -61,6 +61,7 @@ pub const EDITABLE: &[Editable] = &[
     Editable::new("assistant.hold.show_ms", Kind::Millis(1000, 9000), false),
     Editable::new("assistant.hold.voice_ms", Kind::Millis(1000, 9000), false),
     Editable::new("assistant.voice.enabled", Kind::Bool, false),
+    Editable::new("assistant.desktop.enabled", Kind::Bool, false),
 ];
 
 const NAME_CHARS: usize = 40;
@@ -546,7 +547,7 @@ mod tests {
         let v = r.call("settings.get", json!({})).await.unwrap();
         assert_eq!(
             v["assistant"],
-            json!({ "name": null, "persona": null, "look": null, "hold": { "show_ms": 3000, "voice_ms": 3000 }, "voice": { "enabled": true } })
+            json!({ "name": null, "persona": null, "look": null, "hold": { "show_ms": 3000, "voice_ms": 3000 }, "voice": { "enabled": true }, "desktop": { "enabled": true } })
         );
         let set = |path: &str, value: Value| json!({ "path": path, "value": value });
         for (path, value, ok) in [
@@ -559,6 +560,8 @@ mod tests {
             ("assistant.hold.show_ms", json!("2000"), false),
             ("assistant.hold.voice_ms", json!(4000), true),
             ("assistant.voice.enabled", json!(false), true),
+            ("assistant.desktop.enabled", json!(false), true),
+            ("assistant.desktop.enabled", json!("off"), false),
         ] {
             let got = r.call("settings.set", set(path, value.clone())).await;
             assert_eq!(got.is_ok(), ok, "{path} {value}");
@@ -567,8 +570,13 @@ mod tests {
         assert_eq!(a.name.as_deref(), Some("띵이"));
         assert_eq!(a.persona.as_deref(), Some("짧게 말한다.\n존댓말."));
         assert_eq!(
-            (a.hold.show_ms, a.hold.voice_ms, a.voice.enabled),
-            (2000, 4000, false)
+            (
+                a.hold.show_ms,
+                a.hold.voice_ms,
+                a.voice.enabled,
+                a.desktop.enabled
+            ),
+            (2000, 4000, false, false)
         );
     }
 

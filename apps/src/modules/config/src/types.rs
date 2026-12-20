@@ -396,6 +396,20 @@ pub struct AssistantSettings {
     pub look: Option<String>,
     pub hold: HoldSettings,
     pub voice: VoiceSettings,
+    pub desktop: DesktopAssistantSettings,
+}
+
+/// 바탕화면의 AI 비서: tting-os 창 밖, 화면 오른쪽 아래에 늘 떠 있는 비서.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DesktopAssistantSettings {
+    pub enabled: bool,
+}
+
+impl Default for DesktopAssistantSettings {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
