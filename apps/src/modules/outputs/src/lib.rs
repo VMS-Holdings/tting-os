@@ -3,6 +3,7 @@
 
 mod allow;
 mod deliver;
+mod feedback;
 mod mail;
 mod rate;
 mod send;
@@ -468,7 +469,7 @@ async fn notify_canceled(ctx: &Ctx, pool: &Store, row: &OutputRow, why: &str) {
     }
 }
 
-async fn set_state(
+pub(crate) async fn set_state(
     db: &Store,
     id: &str,
     state: &str,
@@ -533,6 +534,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 
 pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
     mail::tools(&ctx, reg)?;
+    feedback::tools(&ctx, reg)?;
     let skills = ctx.skills.get();
     reg.define_with(
         &ctx,

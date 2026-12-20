@@ -77,7 +77,7 @@ fn to_remember(
         .collect()
 }
 
-/// 보낸 출력(`state='sent' AND facts_at IS NULL`) 에서 사실을 뽑아 후보로 넣고 `facts_at` 을 찍는다.
+/// 보낸 출력(`state='sent' AND facts_at IS NULL`, 메일 · tting-os 피드백 제외) 에서 사실을 뽑아 후보로 넣고 `facts_at` 을 찍는다.
 pub async fn extract_output_facts(
     app: &Store,
     kg: Option<&Indexes>,
@@ -94,7 +94,7 @@ pub async fn extract_output_facts(
             let mut st = c
                 .prepare_cached(
                     "SELECT id, target, kind, payload, account, result FROM outputs
-                      WHERE state = 'sent' AND target <> 'mail' AND facts_at IS NULL ORDER BY sent_at NULLS FIRST, created_at LIMIT ?1",
+                      WHERE state = 'sent' AND target NOT IN ('mail', 'tting') AND facts_at IS NULL ORDER BY sent_at NULLS FIRST, created_at LIMIT ?1",
                 )
                 .map_err(db_err)?;
             let rows = st

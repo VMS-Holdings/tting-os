@@ -4,6 +4,7 @@
 pub mod client;
 pub mod clients;
 mod device;
+pub use device::install_id;
 pub mod discover;
 pub mod flow;
 pub mod gh;

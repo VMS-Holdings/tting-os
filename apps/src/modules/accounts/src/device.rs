@@ -25,6 +25,13 @@ pub(crate) async fn fields(home: &Path) -> Vec<(String, String)> {
     }
 }
 
+/// tting 로그인에 싣는 것과 같은 이 컴퓨터의 식별값.
+pub async fn install_id(home: &Path) -> Option<String> {
+    let home = home.to_path_buf();
+    let read = tokio::task::spawn_blocking(move || id(device_id(), &home));
+    tokio::time::timeout(READ_TIMEOUT, read).await.ok()?.ok()?
+}
+
 fn id(unique: Option<String>, home: &Path) -> Option<String> {
     let Some(unique) = unique else {
         return saved_id(home);

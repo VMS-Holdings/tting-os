@@ -11,7 +11,7 @@ use tting_os_mcp::{ToolRegistry, mcp_router};
 use tting_os_runtime::{Ctx, Needs};
 use tting_os_server_kit::{Rpc, events_route, health_route, internal_route, local_only, rpc_route};
 
-const APP_TOOL_SKILLS: [&str; 10] = [
+const APP_TOOL_SKILLS: [&str; 11] = [
     "app-sessions/app-mcp-tools-accounts",
     "app-sessions/app-mcp-tools-tasks",
     "app-sessions/app-mcp-tools-runs",
@@ -20,6 +20,7 @@ const APP_TOOL_SKILLS: [&str; 10] = [
     "app-sessions/app-mcp-tools-outputs",
     "app-sessions/app-mcp-tools-calendar",
     "app-sessions/app-mcp-tools-screen",
+    "app-sessions/app-mcp-tools-feedback",
     DATA_TOOL_SKILL,
     USAGE_TOOL_SKILL,
 ];
