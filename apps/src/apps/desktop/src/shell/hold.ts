@@ -83,6 +83,15 @@ export function holdFromFrame(on: unknown, key: unknown): void {
   else if (sink && key === (sink.mac() ? 'Meta' : 'Control')) holdDown()
 }
 
+/** 키보드를 듣지 않고 누름 · 뗌을 밖에서 받는다 (바탕화면의 비서: 데스크톱이 다른 앱을 쓰는 중의 키 상태를 알려 준다) */
+export function holdSink(to: HoldSink): () => void {
+  sink = to
+  return () => {
+    holdCancel()
+    if (sink === to) sink = null
+  }
+}
+
 export function watchHold(to: HoldSink): () => void {
   sink = to
   const down = (e: KeyboardEvent) => {

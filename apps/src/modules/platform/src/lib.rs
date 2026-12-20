@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use tting_os_base::{AppError, AppResult};
 
 mod focus;
+mod keys;
 mod machine;
 #[cfg(feature = "mic")]
 mod mic;
@@ -17,6 +18,7 @@ pub mod sandbox;
 #[cfg(target_os = "macos")]
 pub use focus::hide_window_buttons;
 pub use focus::{FRAME_WITHOUT_BUTTONS, activate_app, front_app};
+pub use keys::{HoldKeys, hold_keys};
 pub use machine::{Machine, device_id, machine};
 #[cfg(feature = "mic")]
 pub use mic::mic_allowed;

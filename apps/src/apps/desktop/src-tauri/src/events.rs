@@ -69,7 +69,10 @@ fn handle_block(app: &AppHandle, block: &str) {
         Some("changed") if ev["data"]["scope"] == "settings" => {
             crate::sync_language(app);
             crate::quick::sync(app);
+            crate::desk::sync(app);
         }
+        // 바탕화면의 비서가 화면을 열면 숨어 있던 tting-os 창을 앞으로 가져온다
+        Some("open_screen") => crate::show_main(app),
         _ => {}
     }
     let _ = app.emit("tting-os://event", ev);

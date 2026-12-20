@@ -1,5 +1,6 @@
 // AI 비서의 지금 모습. 셸이 한 번만 그리고(Assistant), side navigation 의 AI 비서 줄이 누른 시간을 같이 읽는다.
 import * as React from 'react'
+import type { AssistantMoodId } from '../api-types'
 import { type HoldTimes, phaseAt } from './hold'
 
 /** idle: 나와 있지 않다 · called: 막 나와 부른 것을 알린다 · form: 글로 시킬 말을 받는다 · voice: 말로 시킬 말을 듣는다 */
@@ -10,12 +11,14 @@ interface State {
   heldMs: number
   /** 이번에 불러서 나눈 대화 (일반 대화 하나). 첫 말을 보낼 때 생긴다 */
   session: string | null
+  /** 말풍선이 정한 캐릭터의 모습 (생각 · 말하기 · 듣기). 바탕화면의 캐릭터도 이것을 따른다 */
+  mood: AssistantMoodId
 }
 
 /** 「불러 보기」로 나온 비서가 글 입력으로 바뀌기까지 */
 const PREVIEW_MS = 1400
 
-let state: State = { mode: 'idle', heldMs: 0, session: null }
+let state: State = { mode: 'idle', heldMs: 0, session: null, mood: 'idle' }
 let times: HoldTimes = { showMs: 3000, voiceMs: 3000 }
 let preview = 0
 const subs = new Set<() => void>()
@@ -34,6 +37,7 @@ const subscribe = (f: () => void) => {
 export const useAssistantMode = (): AssistantMode => React.useSyncExternalStore(subscribe, () => state.mode)
 export const useAssistantSession = (): string | null => React.useSyncExternalStore(subscribe, () => state.session)
 export const useHeldMs = (): number => React.useSyncExternalStore(subscribe, () => state.heldMs)
+export const useAssistantMood = (): AssistantMoodId => React.useSyncExternalStore(subscribe, () => state.mood)
 export const peekMode = (): AssistantMode => state.mode
 
 export function setHoldTimes(t: HoldTimes): void {
@@ -60,7 +64,7 @@ export function interrupted(): void {
 
 export function dismiss(): void {
   clearTimeout(preview)
-  set({ mode: 'idle', heldMs: 0, session: null })
+  set({ mode: 'idle', heldMs: 0, session: null, mood: 'idle' })
 }
 
 export function summon(): void {
@@ -71,6 +75,10 @@ export function summon(): void {
 
 export function setMode(mode: 'form' | 'voice'): void {
   set({ mode, heldMs: 0 })
+}
+
+export function setMood(mood: AssistantMoodId): void {
+  if (state.mood !== mood) set({ mood })
 }
 
 export function talkIn(session: string): void {

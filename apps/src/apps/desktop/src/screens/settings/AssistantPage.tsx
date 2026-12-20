@@ -78,6 +78,9 @@ export function AssistantPage() {
         </SettingsBlock>
       </SettingsSection>
       <SettingsSection title={t('assistant.calling')}>
+        <SettingsRow htmlFor="assistant-desktop" label={t('assistant.desktop')} hint={t('assistant.desktop_hint', { key })}>
+          <Switch id="assistant-desktop" checked={a.desktop.enabled} disabled={busy} onCheckedChange={(v) => void set('assistant.desktop.enabled', v)} />
+        </SettingsRow>
         <SettingsRow label={t('assistant.show_after')} hint={t('assistant.show_after_hint', { key })}>
           <Select
             className="w-24"

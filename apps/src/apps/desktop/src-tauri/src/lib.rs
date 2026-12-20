@@ -1,6 +1,7 @@
 //! tting-os 데스크톱 메인 (Tauri v2). 렌더러는 `tting_os_call` · `tting_os_batch` 로만 서버를 부른다.
 
 mod cli;
+mod desk;
 mod events;
 mod guard;
 mod legacy;
@@ -308,11 +309,13 @@ pub fn run() {
         .manage(shell)
         .manage(updater::Updates::default())
         .manage(quick::Quick::default())
+        .manage(desk::Desk::default())
         .manage(cli::Runs::default())
         .manage(term::Term::default())
         .manage(voice::engine())
         .register_asynchronous_uri_scheme_protocol(plugin_scheme::SCHEME, plugin_scheme::handle)
         .on_window_event(|w, ev| {
+            desk::on_window_event(w, ev);
             // 창을 닫아도 트레이에 남아 서버가 돈다.
             if let WindowEvent::CloseRequested { api, .. } = ev {
                 match w.label() {
@@ -352,6 +355,10 @@ pub fn run() {
             quick::quick_shortcut_pause,
             quick::quick_hide,
             quick::quick_open_app,
+            desk::desk_hits,
+            desk::desk_state,
+            desk::desk_focus,
+            desk::desk_open_app,
             cli::cli_run,
             cli::cli_cancel,
             term::term_open,
@@ -374,6 +381,8 @@ pub fn run() {
             sync_autostart(&handle);
             events::open_on_click(&handle);
             quick::sync(&handle);
+            desk::sync(&handle);
+            desk::spawn(handle.clone());
             events::spawn(handle.clone());
             updater::spawn(handle.clone());
             exit_on_signal(handle.clone());
