@@ -5,7 +5,7 @@ const APP = 'http://127.0.0.1:4803'
 const FRAMED = new Set(['today', 'note', 'people', 'trigger', 'graph'])
 const GROUPS = {
   // 할 일을 보는 화면. 공통 단추(검색 · 할 일 합치기)가 있고 입력이 늘 떠 있다
-  task: ['tasks', 'rooms', 'rooms?task=%23T1001', 'explorer', 'explorer?key=FP-web', 'explorer?tab=archive', 'today'],
+  task: ['tasks', 'rooms', 'rooms?task=%23T1001', 'explorer', 'explorer?key=FP-acme-web', 'explorer?tab=archive', 'today'],
   // 그 화면의 단추만 있다
   other: [
     'note', 'mail', 'people', 'trigger', 'trigger?tab=scheduler', 'graph', 'chats', 'chats?session=S3003',
@@ -120,7 +120,7 @@ test('Explorer keeps its name in the title and the place in small letters beside
   const head = page.locator('[data-screen="explorer"] [data-screen-head]')
   await expect(head.locator('h1')).toHaveText('Explorer')
   const path = head.getByRole('navigation', { name: 'Path' })
-  await expect(path.getByRole('button')).toHaveText(['Top level', 'web', 'Q1 launch'])
+  await expect(path.getByRole('button')).toHaveText(['acme', 'web', 'Q1 launch'])
   const size = (l: ReturnType<Page['locator']>) => l.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
   await page.goto(`${APP}/#/mail`)
   const other = await size(page.locator('[data-screen="mail"] h1'))
@@ -128,11 +128,11 @@ test('Explorer keeps its name in the title and the place in small letters beside
   expect(await size(head.locator('h1'))).toBe(other)
   expect(await size(path.getByRole('button').first())).toBeLessThan(other - 4)
   await page.setViewportSize({ width: 700, height: 620 })
-  await expect(path.getByRole('button')).toHaveText(['Top level', '…', 'Q1 launch'])
+  await expect(path.getByRole('button')).toHaveText(['acme', '…', 'Q1 launch'])
   await expect(head.locator('h1')).toHaveText('Explorer')
   await path.getByRole('button', { name: 'Folders in between' }).click()
   await page.getByRole('menuitem', { name: 'web' }).click()
-  await expect(page).toHaveURL(/#\/explorer\?key=FP-web$/)
+  await expect(page).toHaveURL(/#\/explorer\?key=FP-acme-web$/)
 })
 
 test('going between Task, Chatting and Explorer does not move the title row or its buttons', async ({ page }) => {

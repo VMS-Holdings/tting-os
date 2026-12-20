@@ -3,8 +3,8 @@ import { emitLocal } from '../api'
 import type { LiveItem, LiveKind, LiveTask, Run, TurnItem, TurnKind } from '../api-types'
 import { ANSWERING, APPROVALS, push, simulateReply, UNSEEN } from './chat-data'
 import { connections, toConfirm } from './accounts'
-import { requests } from './app'
-import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, taskOf, TASKS } from './data'
+import { requestsIn } from './app'
+import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, taskOf, TASKS, workspaceOf } from './data'
 import { sendFiles } from './files'
 import { waitingMails } from './mail'
 import { FixtureError, type Handlers } from './types'
@@ -36,7 +36,7 @@ function kindOf(r: Run, asking: boolean): LiveKind | null {
 }
 
 /** 살아 있는 Run 과 기다리는 승인 전부 (서버 live.rs 의 rows) */
-function liveRows(): LiveTask[] {
+function liveRows(workspace: string | undefined): LiveTask[] {
   const out: LiveTask[] = []
   for (const r of RUNS) {
     const kind = kindOf(r, false)
@@ -50,30 +50,30 @@ function liveRows(): LiveTask[] {
     const title = s.task_id ? (findTask(s.task_id)?.title ?? s.title) : s.title
     out.push({ ref: s.task_ref ?? null, title, project: null, kind: 'approval', at: s.last_at, since: null, model: s.model, run: null, session: sid, approval: { session: sid, ...a, description: a.description ?? null } })
   }
-  return out
+  return out.filter((l) => !workspace || workspaceOf(l.ref?.slice(1)) === workspace)
 }
 
 /** 지금 답하고 있는 방의 대화 (서버 live.rs 의 chatting) */
-const chatting = (): LiveTask[] =>
+const chatting = (workspace: string | undefined): LiveTask[] =>
   [...ANSWERING].flatMap((sid) => {
     const s = SESSIONS.find((x) => x.id === sid)
-    if (!s || s.kind === 'run' || APPROVALS.get(sid)?.length) return []
+    if (!s || s.kind === 'run' || APPROVALS.get(sid)?.length || (workspace && workspaceOf(s.task_id) !== workspace)) return []
     return [{ ref: s.task_ref ?? null, title: (s.task_id && findTask(s.task_id)?.title) || s.title, project: null, kind: 'working' as const, at: s.last_at, since: s.last_at, model: s.model, run: null, session: sid, approval: null }]
   })
 
 /** 안 읽은 답이 있는 할 일 대화 (서버 live.rs 의 answered). 답하고 있거나 승인을 기다리는 방은 뺀다 */
-const answered = (): LiveTask[] =>
+const answered = (workspace: string | undefined): LiveTask[] =>
   [...UNSEEN].flatMap((sid) => {
     const s = SESSIONS.find((x) => x.id === sid)
     const task = s?.kind === 'app' && s.task_id ? findTask(s.task_id) : undefined
-    if (!s || !task || ANSWERING.has(sid) || APPROVALS.get(sid)?.length) return []
+    if (!s || !task || ANSWERING.has(sid) || APPROVALS.get(sid)?.length || (workspace && workspaceOf(s.task_id) !== workspace)) return []
     return [{ ref: task.ref, title: task.title, project: null, kind: 'answered' as const, at: s.last_at, since: null, model: s.model, run: null, session: sid, approval: null }]
   })
 
 /** 서버 `runs.live` 와 같은 규칙: 할 일마다 가장 급한 것 하나, 최근 순 */
-function live(): LiveTask[] {
+function live(workspace: string | undefined): LiveTask[] {
   const by = new Map<string, LiveTask>()
-  for (const l of [...liveRows(), ...chatting(), ...answered()]) {
+  for (const l of [...liveRows(workspace), ...chatting(workspace), ...answered(workspace)]) {
     const key = l.ref ?? l.session ?? ''
     const cur = by.get(key)
     if (!cur) by.set(key, { ...l })
@@ -87,8 +87,8 @@ const roomOf = (l: LiveTask): LiveItem['route'] =>
   l.ref ? { screen: 'rooms', task: l.ref, ...(l.run ? { run: l.run } : {}) } : { screen: 'chats', session: l.session ?? undefined }
 
 /** 서버 `app.live`: Run · 승인마다 한 줄 + 앱 전체의 수집 · 예약 실행 */
-function liveWork(): LiveItem[] {
-  const items: LiveItem[] = liveRows().map((l) => ({
+function liveWork(workspace: string | undefined): LiveItem[] {
+  const items: LiveItem[] = liveRows(workspace).map((l) => ({
     kind: 'run',
     state: l.kind,
     title: l.title,
@@ -97,7 +97,7 @@ function liveWork(): LiveItem[] {
     run: l.run,
     route: roomOf(l),
   }))
-  for (const l of chatting()) items.push({ kind: 'chat', state: 'working', title: l.title, model: l.model, at: l.at, run: null, route: roomOf(l) })
+  for (const l of chatting(workspace)) items.push({ kind: 'chat', state: 'working', title: l.title, model: l.model, at: l.at, run: null, route: roomOf(l) })
   if (!EMPTY) {
     items.push({ kind: 'collect', state: 'working', title: 'Notion', model: null, at: iso(3), run: null, route: { screen: 'graph' } })
     items.push({ kind: 'job', state: 'working', title: 'Morning summary', model: 'claude-haiku-5-5', at: iso(1), run: null, route: { screen: 'trigger', tab: 'scheduler' } })
@@ -108,9 +108,9 @@ function liveWork(): LiveItem[] {
 const TURN_ORDER: TurnKind[] = ['approval', 'question', 'result', 'finish', 'mail', 'reauth', 'request', 'intake']
 
 /** 서버 `app.my_turn`: heading 과 같은 줄(liveRows)의 기다리는 것 + 끝낼지 묻는 할 일 · 메일 초안 · 다시 로그인 · 받은 요청 */
-function myTurn(): TurnItem[] {
+function myTurn(workspace: string | undefined): TurnItem[] {
   const room = (ref: string) => ({ screen: 'rooms' as const, task: ref })
-  const items: TurnItem[] = liveRows()
+  const items: TurnItem[] = liveRows(workspace)
     .filter((l) => l.kind !== 'working')
     .map((l) => ({
       kind: l.kind as TurnKind,
@@ -121,7 +121,8 @@ function myTurn(): TurnItem[] {
       at: l.at,
       route: roomOf(l),
     }))
-  for (const t of TASKS.filter((x) => x.status === 'in_review' && x.meta.finish_ask))
+  const mine = TASKS.filter((t) => !workspace || t.workspace === workspace)
+  for (const t of mine.filter((x) => x.status === 'in_review' && x.meta.finish_ask))
     items.push({ kind: 'finish', subject: `task:${t.id}:finish`, title: t.title, task: t.ref, detail: null, at: t.updated_at, route: room(t.ref) })
   for (const m of waitingMails())
     items.push({
@@ -137,7 +138,7 @@ function myTurn(): TurnItem[] {
     })
   for (const c of connections().filter((x) => x.status === 'needs_reauth' || x.status === 'expired'))
     items.push({ kind: 'reauth', subject: `account:${c.key}:reauth`, title: c.name, task: null, detail: c.provider, at: null, route: { screen: 'settings', tab: 'connections' } })
-  for (const t of requests())
+  for (const t of requestsIn(workspace))
     items.push({ kind: 'request', subject: `request:${t.id}`, title: t.title, task: t.ref, detail: t.source, at: t.created_at, route: room(t.ref) })
   for (const r of toConfirm())
     items.push({ kind: 'intake', subject: `intake:${r.id}`, title: r.title, task: null, detail: r.source, from: r.from ?? undefined, at: r.at, route: { screen: 'settings', tab: 'connections' } })
@@ -145,9 +146,9 @@ function myTurn(): TurnItem[] {
 }
 
 export default {
-  'runs.live': () => ({ items: live() }),
-  'app.live': () => ({ items: liveWork(), next: EMPTY ? null : { kind: 'schedule', title: 'Weekly billing summary', at: iso(-60 * 20) } }),
-  'app.my_turn': () => ({ items: myTurn() }),
+  'runs.live': ({ workspace }) => ({ items: live(workspace) }),
+  'app.live': ({ workspace }) => ({ items: liveWork(workspace), next: EMPTY ? null : { kind: 'schedule', title: 'Weekly billing summary', at: iso(-60 * 20) } }),
+  'app.my_turn': ({ workspace }) => ({ items: myTurn(workspace) }),
   'runs.list': ({ task, state, limit = 100 }) => {
     let items = RUNS
     if (task) items = items.filter((r) => `#${r.task_id}` === task || r.task_id === task)

@@ -1,5 +1,6 @@
 //! 가져오기: 형식 검사 → app.sqlite → memory 서버 → vault · 그래프 → 지식 → 노트.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -134,17 +135,21 @@ async fn work(
     dry_run: bool,
 ) -> AppResult<Tally> {
     let (c, dir) = (ctx.clone(), dir.to_path_buf());
-    let tally = ctx
+    let workspace = ctx.config().default_workspace().to_string();
+    let (tally, used) = ctx
         .app_sqlite()?
         .write(move |tx| {
             trying(tx, dry_run, || {
                 let b = Batch::open(&dir);
                 let mut t = Tally::default();
+                let mut used = BTreeSet::new();
                 b.each(Kind::Task, |v| tting_os_app::transfer::pair(tx, &v))?;
                 import_rows(tx, &b, Kind::Task, &mut t, |v| {
-                    tting_os_app::transfer::import(tx, v, mode)
+                    used.extend(v["workspace"].as_str().map(str::to_string));
+                    tting_os_app::transfer::import(tx, v, mode, &workspace)
                 })?;
                 import_rows(tx, &b, Kind::Chat, &mut t, |v| {
+                    used.extend(v["workspace"].as_str().map(str::to_string));
                     tting_os_chat::transfer::import(tx, v, mode)
                 })?;
                 import_rows(tx, &b, Kind::Run, &mut t, |v| {
@@ -153,13 +158,15 @@ async fn work(
                 import_rows(tx, &b, Kind::File, &mut t, |v| {
                     tting_os_chat::transfer::import_file(&c, tx, &files, v, dry_run)
                 })?;
-                Ok(t)
+                Ok((t, used))
             })
         })
         .await?;
     if dry_run || tally.counts.is_empty() {
         return Ok(tally);
     }
+    let used: Vec<String> = used.into_iter().collect();
+    tting_os_runs::ensure_workspaces(ctx, &used)?;
     for s in ["tasks", "memos", "chat", "runs", "files", "folders"] {
         ctx.events.changed(s);
     }

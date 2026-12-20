@@ -87,11 +87,10 @@
   "menu_delete_project": "Excluir projeto",
   "dialog_rename_project": "Renomear projeto",
   "confirm_delete_project": "Excluir o projeto {name}?",
-  "confirm_delete_project_body": "As tarefas ficam e só perdem o projeto. A pasta de trabalho vai para a lixeira de projetos ({path}).",
+  "confirm_delete_project_body": "As tarefas ficam e só perdem o projeto. A pasta de trabalho vai para a lixeira deste workspace ({path}).",
   "info_work_dir": "Pasta de trabalho",
   "place": "Trabalha em",
   "place_none": "Sem projeto",
-  "top": "Nível superior",
   "place_new_branch": "novo branch a partir de {branch}",
   "place_branch": "branch {branch}"
 }

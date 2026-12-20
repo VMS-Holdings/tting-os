@@ -87,12 +87,12 @@ const SHOTS: { name: string; hash: string; before?: (page: Page) => Promise<void
   {
     name: 'explorer',
     hash: 'explorer',
-    loaded: (p) => [explorer(p).locator('[data-entry="folder:FP-web"]'), explorer(p).locator('[data-entry="sys:archive"]').getByText(/\d/), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
+    loaded: (p) => [explorer(p).locator('[data-entry="folder:FP-acme-web"]'), explorer(p).locator('[data-entry="sys:archive"]').getByText(/\d/), p.getByTestId('usage-rings'), p.getByTestId('notices-unread')],
     marks: [
       { at: (p) => explorer(p).locator('header nav'), kind: 'look', label: 'path' },
       { at: (p) => explorer(p).locator('header [role="radiogroup"]'), kind: 'look', label: 'view' },
       { at: (p) => explorer(p).getByTestId('new-project'), kind: 'press', label: 'project' },
-      { at: (p) => explorer(p).locator('[data-entry="folder:FP-web"]'), kind: 'look', label: 'folder' },
+      { at: (p) => explorer(p).locator('[data-entry="folder:FP-acme-web"]'), kind: 'look', label: 'folder' },
       { at: (p) => explorer(p).locator('[data-entry="sys:archive"]'), kind: 'look', label: 'archive' },
     ],
   },

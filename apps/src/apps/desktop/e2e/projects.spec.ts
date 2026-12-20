@@ -13,7 +13,7 @@ test('a new project from a git address: the name comes from the address and the 
   await expect(dialog.getByRole('button', { name: 'Create' })).toBeDisabled()
   await dialog.getByLabel('Git address').fill('https://github.com/acme/landing.git')
   await expect(dialog.getByLabel('Name')).toHaveValue('landing')
-  await expect(dialog.getByTestId('project-where')).toHaveText('Kept in ~/.tting/project/landing')
+  await expect(dialog.getByTestId('project-where')).toHaveText('Kept in ~/.tting/workspace/acme/project/landing')
   await dialog.getByRole('button', { name: 'Create' }).click()
   await expect(folder(page, 'landing')).toContainText('Getting ready…')
   await expect(folder(page, 'landing')).toContainText('Empty')
@@ -38,7 +38,7 @@ test('a folder on this computer and an empty project', async ({ page }) => {
   await expect(folder(page, '광고 정산')).toContainText('Empty')
   await folder(page, '광고 정산').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Info' }).click()
-  await expect(page.getByRole('dialog')).toContainText('/Users/alex/.tting/project/광고 정산/files')
+  await expect(page.getByRole('dialog')).toContainText('/Users/alex/.tting/workspace/acme/project/광고 정산/files')
 })
 
 test('a project is renamed and deleted from its folder; its tasks stay', async ({ page }) => {
@@ -53,7 +53,7 @@ test('a project is renamed and deleted from its folder; its tasks stay', async (
   await folder(page, 'segments').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Delete project' }).click()
   const confirm = page.getByRole('alertdialog')
-  await expect(confirm).toContainText('~/.tting/project/.trash')
+  await expect(confirm).toContainText('~/.tting/workspace/acme/.trash')
   await confirm.getByRole('button', { name: 'Delete' }).click()
   await expect(folder(page, 'segments')).toHaveCount(0)
   await screen(page).locator('[data-entry="group:active"]').dblclick()
@@ -68,7 +68,7 @@ test('the room head, the new-run card and the run show where the work happens', 
   await expect(places.first()).toContainText('Works in')
   await expect(places.first()).toContainText('ads-billing')
   await expect(places.first()).toContainText('new branch from main')
-  await expect(places.first()).toHaveAttribute('title', '/Users/alex/.tting/project/ads-billing/git')
+  await expect(places.first()).toHaveAttribute('title', '/Users/alex/.tting/workspace/acme/project/ads-billing/git')
   await expect(room.locator('[data-approval]').getByTestId('work-place')).toContainText('ads-billing')
 
   await room.getByTestId('new-run').click()
@@ -81,5 +81,5 @@ test('the room head, the new-run card and the run show where the work happens', 
   await open(page, 'rooms?task=%23T1003')
   await expect(room.getByTestId('work-place').first()).toHaveAttribute('data-kind', 'home')
   await expect(room.getByTestId('work-place').first()).toContainText('No project')
-  await expect(room.getByTestId('work-place').first()).toContainText('~/.tting/project')
+  await expect(room.getByTestId('work-place').first()).toContainText('~/.tting/workspace')
 })

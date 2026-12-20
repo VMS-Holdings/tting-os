@@ -1,5 +1,5 @@
 // 「일할 곳」과 project 이름의 순수 계산 (화면 · 시험이 같이 쓴다).
-import type { ProjectInfo } from '../api-types'
+import type { ProjectInfo, WorkPlace } from '../api-types'
 import type { MsgKey } from '../i18n'
 
 const HOME_DIR = /[\\/]\.tting$/
@@ -15,6 +15,9 @@ const STATE_LABEL: Partial<Record<ProjectInfo['state'], MsgKey>> = { preparing: 
 
 /** project 가 아직 준비되지 않았을 때의 문구 (준비됐으면 null) */
 export const projectStateKey = (state: ProjectInfo['state']): MsgKey | null => STATE_LABEL[state] ?? null
+
+/** `workspace/project` 의 project 이름 */
+export const placeName = (p: Pick<WorkPlace, 'project'>): string | null => p.project?.split('/').slice(1).join('/') || null
 
 /** 새 Run 을 청하는 도구(`run_request`)의 승인 카드가 가리키는 할 일 */
 export function runRequestTask(tool: string, input: unknown): string | null {

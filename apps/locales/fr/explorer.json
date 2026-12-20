@@ -87,11 +87,10 @@
   "menu_delete_project": "Supprimer le projet",
   "dialog_rename_project": "Renommer le projet",
   "confirm_delete_project": "Supprimer le projet {name} ?",
-  "confirm_delete_project_body": "Ses tâches restent et perdent seulement le projet. Le dossier de travail est déplacé dans la corbeille des projets ({path}).",
+  "confirm_delete_project_body": "Ses tâches restent et perdent seulement le projet. Le dossier de travail est déplacé dans la corbeille de ce workspace ({path}).",
   "info_work_dir": "Dossier de travail",
   "place": "Travaille dans",
   "place_none": "Sans projet",
-  "top": "Premier niveau",
   "place_new_branch": "nouvelle branche depuis {branch}",
   "place_branch": "branche {branch}"
 }

@@ -232,7 +232,7 @@ async fn rollup_communities_mirror_feedback() {
     .await
     .unwrap();
     app_exec(&ctx, &format!("INSERT INTO knowledge_checks (id, a, b, verdict, stage, state, reason) VALUES ('chk_t1', 'cand:{}', 'work/knowledge:ops/deploy-rule.md', 'contradict', 3, 'open', '테스트')", rem.id)).await;
-    app_exec(&ctx, "INSERT INTO items (id, kind, title, status, source, source_id) VALUES ('t_run', 'task', '캐시 개선', 'done', 'app', 't_run')").await;
+    app_exec(&ctx, "INSERT INTO items (id, kind, title, status, source, source_id, workspace) VALUES ('t_run', 'task', '캐시 개선', 'done', 'app', 't_run', 'default')").await;
     let now_ms = Utc::now().timestamp_millis();
     app_exec(&ctx, &format!("INSERT INTO runs (id, task_id, state, summary, pr_url, started_at, updated_at, finished_at) VALUES ('run_t1', 't_run', 'done', 'TTL 을 줄였다', 'https://github.com/x/pull/1', {now_ms}, {now_ms}, {now_ms})")).await;
     let m = tting_os_knowledge::mirror(&ctx).await.unwrap();

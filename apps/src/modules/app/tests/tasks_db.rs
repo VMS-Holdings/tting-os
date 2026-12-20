@@ -72,3 +72,31 @@ async fn item_writes_leave_outbox_rows() {
         ]
     );
 }
+
+#[tokio::test]
+async fn a_task_goes_into_a_workspace_named_with_hangul_and_a_space() {
+    let pool = tting_os_testkit::sqlite(DbFile::App).await;
+    let t = tasks::create(
+        &pool,
+        NewTask {
+            title: "로그인 문구 다듬기".into(),
+            workspace: Some("우리 팀".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(t.workspace, "우리 팀");
+    for bad in ["", ".hidden", "a/b", "끝 ", "con"] {
+        let made = tasks::create(
+            &pool,
+            NewTask {
+                title: "x".into(),
+                workspace: Some(bad.into()),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert!(made.is_err(), "{bad:?}");
+    }
+}

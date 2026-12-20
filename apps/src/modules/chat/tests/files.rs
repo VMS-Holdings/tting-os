@@ -41,7 +41,7 @@ async fn task(t: &TestCtx, id: &str) {
         .write(move |tx| {
             exec(
                 tx,
-                "INSERT INTO items (id, kind, title, source, source_id) VALUES (?1, 'task', 't', 'manual', ?1)",
+                "INSERT INTO items (id, kind, title, source, source_id, workspace) VALUES (?1, 'task', 't', 'manual', ?1, 'default')",
                 [&id],
             )
             .map(|_| ())

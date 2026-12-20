@@ -2,12 +2,12 @@
 import { Button, Dialog, DialogContent, Dot, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger, Popover, PopoverContent, PopoverTrigger } from '@tting-os/ui'
 import { CalendarDays, FolderClosed, UserRound } from 'lucide-react'
 import * as React from 'react'
-import type { Item, TaskStatus } from '../api-types'
+import type { Item, TaskStatus, Workspace } from '../api-types'
 import { localDay, shortDate, t, useT } from '../i18n'
 import { dueChoices, isOverdue, localToday } from './due'
 import { useLatest } from '../shell/data'
 import { assigneeOf, findPerson, usePeople, type Who } from './people'
-import { isLocalSource, sourceName } from './task-source'
+import { isLocalSource, projectName, sourceName } from './task-source'
 
 /** 고친 값. 빈 문자열은 지운다 */
 export interface FieldPatch {
@@ -123,17 +123,20 @@ export function DueField({ value, status, source, onChange }: { value: string | 
   )
 }
 
-/** 설정의 프로젝트 이름들 */
-export function useProjects(): string[] {
-  const list = useLatest('projects.list', {}, { scopes: ['settings', 'projects'] }).data?.items
-  return React.useMemo(() => (list ?? []).map((p) => p.name), [list])
+/** 그 workspace 의 프로젝트 이름들 */
+export function useProjects(workspace: string | null | undefined): string[] {
+  const list = useLatest('workspaces.list', {}, { scopes: ['settings', 'projects'] }).data?.items
+  return React.useMemo(() => projectsOf(list, workspace), [list, workspace])
 }
 
-/** 프로젝트가 하나도 없으면 보이지 않는다 (이미 정해진 값이 있으면 보인다) */
-export function ProjectField({ value, source, onChange }: { value: string | null; source?: string; onChange: (name: string) => void }) {
+export const projectsOf = (list: Workspace[] | undefined, workspace: string | null | undefined): string[] =>
+  ((workspace ? list?.find((w) => w.name === workspace) : list?.[0])?.projects ?? []).map((p) => p.name)
+
+/** 프로젝트가 없는 workspace 에서는 보이지 않는다 (이미 정해진 값이 있으면 보인다) */
+export function ProjectField({ value, workspace, source, onChange }: { value: string | null; workspace?: string | null; source?: string; onChange: (name: string) => void }) {
   const tr = useT()
-  const projects = useProjects()
-  const cur = value
+  const projects = useProjects(workspace)
+  const cur = projectName(value, workspace)
   if (!projects.length && !cur) return null
   return (
     <Menu>
@@ -156,8 +159,8 @@ export function ProjectField({ value, source, onChange }: { value: string | null
 export function FieldMenus({ item, onChange, onPickDate }: { item: Item; onChange: (p: FieldPatch) => void; onPickDate: () => void }) {
   const tr = useT()
   const people = usePeople()
-  const projects = useProjects()
-  const project = item.project
+  const projects = useProjects(item.workspace)
+  const project = projectName(item.project, item.workspace)
   return (
     <>
       <MenuSub>

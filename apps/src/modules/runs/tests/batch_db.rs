@@ -59,6 +59,7 @@ async fn custom_role_and_start_many() {
         role: Some(role.into()),
         model: None,
         limit: None,
+        workspace: None,
     };
     let out = tting_os_runs::testing::bulk::start_many(&ctx, args("reviewer"))
         .await

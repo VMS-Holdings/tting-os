@@ -87,11 +87,10 @@
   "menu_delete_project": "删除项目",
   "dialog_rename_project": "重命名项目",
   "confirm_delete_project": "删除项目 {name}？",
-  "confirm_delete_project_body": "任务会保留，只是不再属于该项目。工作文件夹会移到项目回收站（{path}）。",
+  "confirm_delete_project_body": "任务会保留，只是不再属于该项目。工作文件夹会移到此 workspace 的回收站（{path}）。",
   "info_work_dir": "工作文件夹",
   "place": "工作位置",
   "place_none": "无项目",
-  "top": "最上层",
   "place_new_branch": "从 {branch} 新建分支",
   "place_branch": "分支 {branch}"
 }

@@ -578,10 +578,13 @@ impl ChatEngine {
             .clone()
             .filter(|e| tting_os_config::EFFORTS.contains(&e.as_str()))
             .or_else(|| cfg.effort_for(area, None));
-        let cwd = x
-            .cwd
-            .or_else(|| s.cwd.clone())
-            .unwrap_or_else(|| self.ctx.paths.projects_root().to_string_lossy().to_string());
+        let cwd = x.cwd.or_else(|| s.cwd.clone()).unwrap_or_else(|| {
+            self.ctx
+                .paths
+                .workspaces_root()
+                .to_string_lossy()
+                .to_string()
+        });
         let _ = std::fs::create_dir_all(&cwd);
         let mut headers = vec![("x-tting-os-session".to_string(), s.id.clone())];
         headers.extend(x.headers);

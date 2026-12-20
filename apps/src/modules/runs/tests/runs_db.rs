@@ -42,10 +42,10 @@ struct Env {
 }
 
 async fn env() -> Option<Env> {
-    let t = TestCtx::sqlite("projects:\n  - name: ads-api\n    git: { url: 'https://github.com/acme/ads-api', branch: main }\n  - name: docs\n    tting: true\n").await;
+    let t = TestCtx::sqlite("workspaces:\n  - name: acme\n    projects:\n      - name: ads-api\n        git: { url: 'https://github.com/acme/ads-api', branch: main }\n      - name: docs\n        tting: true\n").await;
     let paths = t.paths();
-    // project `ads-api` 는 git 이 있고 이미 내려받았다. `docs` 는 git 이 없다.
-    let main = paths.project_git_main("ads-api");
+    // project `acme/ads-api` 는 git 이 있고 이미 내려받았다. `acme/docs` 는 git 이 없다.
+    let main = paths.project_git_main("acme", "ads-api");
     std::fs::create_dir_all(&main).unwrap();
     git(&main, &["init", "-q", "-b", "main"]);
     std::fs::write(main.join("README.md"), "x").unwrap();
@@ -156,7 +156,7 @@ async fn checklist_parallel_runs_pending_and_finish_ask() {
         let w = call(
             &e,
             "run_workspace",
-            json!({"run": r.id, "project": "ads-api", "branch": br}),
+            json!({"run": r.id, "project": "acme/ads-api", "branch": br}),
             Some(s),
         )
         .await
@@ -173,9 +173,10 @@ async fn checklist_parallel_runs_pending_and_finish_ask() {
     );
     assert_ne!(wa, wb);
     assert!(
-        wa.contains("/project/ads-api/git/runs/") || wa.contains("\\project\\ads-api\\git\\runs\\")
+        wa.contains("/acme/project/ads-api/git/runs/")
+            || wa.contains("\\acme\\project\\ads-api\\git\\runs\\")
     );
-    let main = e.ctx.paths.project_git_main("ads-api");
+    let main = e.ctx.paths.project_git_main("acme", "ads-api");
     assert!(!main.join("x.txt").exists());
     // 다른 세션의 Run 은 못 건드린다
     assert!(matches!(
@@ -193,7 +194,7 @@ async fn checklist_parallel_runs_pending_and_finish_ask() {
         call(
             &e,
             "run_workspace",
-            json!({"run": a.id, "project": "other", "branch": "x"}),
+            json!({"run": a.id, "project": "acme/other", "branch": "x"}),
             Some(&sa)
         )
         .await
@@ -203,7 +204,7 @@ async fn checklist_parallel_runs_pending_and_finish_ask() {
         call(
             &e,
             "run_workspace",
-            json!({"run": a.id, "project": "docs", "branch": "x"}),
+            json!({"run": a.id, "project": "acme/docs", "branch": "x"}),
             Some(&sa)
         )
         .await,
@@ -213,7 +214,7 @@ async fn checklist_parallel_runs_pending_and_finish_ask() {
         call(
             &e,
             "run_workspace",
-            json!({"run": a.id, "project": "ads-api", "branch": "../x"}),
+            json!({"run": a.id, "project": "acme/ads-api", "branch": "../x"}),
             Some(&sa)
         )
         .await
@@ -636,21 +637,22 @@ async fn merge_moves_runs() {
 }
 
 #[tokio::test]
-async fn live_lists_one_line_per_task() {
+async fn live_lists_one_line_per_task_in_its_workspace() {
     let Some(e) = env().await else {
         return;
     };
     let t = task(&e.ctx, "정산 보고서").await;
     let (a, b) = two_runs(&e, &t).await;
     let rpc = tting_os_runs::rpc(e.ctx.clone());
-    let live = || {
+    let live = |ws: &'static str| {
         let rpc = &rpc;
         async move {
-            let v = rpc.call("runs.live", json!({})).await;
+            let v = rpc.call("runs.live", json!({ "workspace": ws })).await;
             v.unwrap()["items"].as_array().unwrap().clone()
         }
     };
-    let items = live().await;
+    // 시험 할 일은 workspace 를 주지 않아 `default` 에 있다
+    let items = live("default").await;
     assert_eq!(items.len(), 1, "{items:?}");
     assert_eq!(items[0]["kind"], "working");
     assert_eq!(items[0]["ref"], format!("#{t}"));
@@ -661,13 +663,16 @@ async fn live_lists_one_line_per_task() {
     model::patch(e.ctx.app_sqlite().unwrap(), &a.id, &pending)
         .await
         .unwrap();
-    let items = live().await;
+    let items = live("default").await;
     assert_eq!(items.len(), 1);
     assert_eq!(items[0]["kind"], "result");
     assert_eq!(items[0]["run"], a.id);
 
+    assert!(live("acme").await.is_empty());
+
     // heading 목록은 Run 마다 한 줄이다
-    let each = tting_os_runs::live_entries(&e.ctx).await.unwrap();
+    let ws = Some("default".to_string());
+    let each = tting_os_runs::live_entries(&e.ctx, ws).await.unwrap();
     assert_eq!(each.len(), 2);
     assert!(each.iter().all(|l| l.since.is_some()));
 
@@ -689,7 +694,7 @@ async fn live_lists_one_line_per_task() {
     let done = json!({"run": a.id});
     rpc.call("runs.accept", done).await.unwrap();
     assert_eq!(marks().await.0["live"], "working");
-    assert_eq!(live().await[0]["kind"], "working");
+    assert_eq!(live("default").await[0]["kind"], "working");
 }
 
 /// 할 일 대화의 답이 끝난 뒤 그 방을 열지 않았으면 그 할 일에 「답 옴」(`answered`)이 붙고, 방을 열면(`chat.seen`) 사라진다.
@@ -738,9 +743,9 @@ async fn an_unseen_answer_in_the_task_chat_marks_its_task_until_the_room_is_open
     assert_eq!(items[0]["session"], room.id);
     assert!(items[0]["run"].is_null());
     // heading 「진행 중인 작업」의 줄(Run · 승인 · 답하고 있는 대화)에는 들지 않는다
-    let heading = tting_os_runs::live_entries(&e.ctx).await.unwrap();
+    let heading = tting_os_runs::live_entries(&e.ctx, None).await.unwrap();
     assert!(heading.is_empty());
-    let chats = tting_os_runs::live_chats(&e.ctx).await.unwrap();
+    let chats = tting_os_runs::live_chats(&e.ctx, None).await.unwrap();
     assert!(chats.is_empty());
 
     // 방을 열면 읽음이고, 다시 켜도(같은 DB) 그대로다
@@ -774,8 +779,11 @@ async fn an_unseen_answer_in_the_task_chat_marks_its_task_until_the_room_is_open
     assert_eq!(live().await[0]["kind"], "working");
 }
 
+/// 시험 할 일은 workspace 를 주지 않아 `default` 에 있다
 async fn live_now(rpc: &tting_os_server_kit::Rpc) -> Vec<Value> {
-    let v = rpc.call("runs.live", json!({})).await;
+    let v = rpc
+        .call("runs.live", json!({ "workspace": "default" }))
+        .await;
     v.unwrap()["items"].as_array().unwrap().clone()
 }
 

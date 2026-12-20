@@ -4,6 +4,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tting_os_base::{AppError, AppResult, ids::new_id, refs::to_ref};
+use tting_os_config::DEFAULT_WORKSPACE;
 use tting_os_db::rusqlite::types::Value as SqlValue;
 use tting_os_db::rusqlite::{Connection, Row, Transaction, params, params_from_iter};
 use tting_os_db::{Json, Ms, Op, RowExt, Store, all, exec, first, like_pattern, outbox, scalar};
@@ -27,6 +28,7 @@ pub struct Item {
     pub source: String,
     pub source_id: String,
     pub url: Option<String>,
+    pub workspace: String,
     pub project: Option<String>,
     pub status: Option<String>,
     pub priority_level: Option<String>,
@@ -50,6 +52,7 @@ impl Item {
             source: r.get("source")?,
             source_id: r.get("source_id")?,
             url: r.get("url")?,
+            workspace: r.get("workspace")?,
             project: r.get("project")?,
             status: r.get("status")?,
             priority_level: r.get("priority_level")?,
@@ -85,7 +88,7 @@ impl Item {
     }
 }
 
-pub const ITEM_COLUMNS: &str = "id, kind, title, body, source, source_id, url, project, status, priority_level, priority, due, tier, tags, meta, created_at, updated_at, done_at";
+pub const ITEM_COLUMNS: &str = "id, kind, title, body, source, source_id, url, workspace, project, status, priority_level, priority, due, tier, tags, meta, created_at, updated_at, done_at";
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct NewTask {
@@ -96,7 +99,8 @@ pub struct NewTask {
     /// 기본 새 ULID.
     pub source_id: Option<String>,
     pub url: Option<String>,
-    /// 비우면 `meta.task_id` 가 가리키는 할 일의 project.
+    /// 비우면 `meta.task_id` 가 가리키는 할 일의 workspace, 그것도 없으면 `default`.
+    pub workspace: Option<String>,
     pub project: Option<String>,
     /// 기본 `todo`.
     pub status: Option<String>,
@@ -149,6 +153,21 @@ pub fn check_priority_level(s: &str) -> AppResult<()> {
     }
 }
 
+/// workspace 이름은 설정의 이름 규칙(`config::valid_name`)을 따른다. 한글과 빈칸도 된다.
+pub fn check_workspace_name(s: &str) -> AppResult<()> {
+    if tting_os_config::valid_name(s) {
+        Ok(())
+    } else {
+        Err(
+            AppError::invalid(format!("invalid workspace name: {s}")).keyed(
+                "server.error.invalid_workspace",
+                "workspace",
+                s,
+            ),
+        )
+    }
+}
+
 pub fn get_in(c: &Connection, id: &str) -> AppResult<Item> {
     first(
         c,
@@ -192,6 +211,9 @@ pub fn insert(tx: &Transaction<'_>, t: NewTask) -> AppResult<Item> {
     if let Some(p) = &t.priority_level {
         check_priority_level(p)?;
     }
+    if let Some(w) = &t.workspace {
+        check_workspace_name(w)?;
+    }
     let body = t.body.map(|b| tting_os_scrub::scrub(&b));
     let mut meta = t.meta.unwrap_or_else(|| serde_json::json!({}));
     // 링크가 든 할 일은 `meta.links` 를 남긴다 (watch 가 보고 자동 감시를 만든다).
@@ -208,9 +230,10 @@ pub fn insert(tx: &Transaction<'_>, t: NewTask) -> AppResult<Item> {
     let item = first(
         tx,
         &format!(
-            "INSERT INTO items (id, kind, title, body, source, source_id, url, status, priority, due, tags, meta, project, priority_level, created_at, updated_at)
+            "INSERT INTO items (id, kind, title, body, source, source_id, url, status, priority, due, tags, meta, workspace, project, priority_level, created_at, updated_at)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,
-               COALESCE(?13, (SELECT p.project FROM items p WHERE p.id = ?12 ->> 'task_id')), ?14, ?15, ?16)
+               COALESCE(?13, (SELECT p.workspace FROM items p WHERE p.id = ?12 ->> 'task_id'), '{DEFAULT_WORKSPACE}'),
+               COALESCE(?14, (SELECT p.project FROM items p WHERE p.id = ?12 ->> 'task_id')), ?15, ?16, ?17)
              RETURNING {ITEM_COLUMNS}"
         ),
         params![
@@ -226,6 +249,7 @@ pub fn insert(tx: &Transaction<'_>, t: NewTask) -> AppResult<Item> {
             t.due,
             Json(&t.tags),
             Json(&meta),
+            t.workspace,
             t.project,
             t.priority_level,
             Ms(t.created_at.map_or(now, |at| at.min(now))),
@@ -325,7 +349,7 @@ pub struct Patch {
     pub body: Option<String>,
     /// 빈 문자열은 지운다.
     pub priority_level: Option<String>,
-    /// 빈 문자열은 project 없는 할 일로.
+    /// 빈 문자열은 workspace 전체의 할 일로.
     pub project: Option<String>,
     pub priority: Option<String>,
     pub due: Option<String>,
@@ -501,6 +525,8 @@ pub fn follow_in(tx: &Transaction<'_>, id: &str, f: &Follow) -> AppResult<()> {
 pub struct ListFilter {
     /// 기본 `task`.
     pub kind: Option<String>,
+    /// 비우면 모든 workspace.
+    pub workspace: Option<String>,
     pub project: Option<String>,
     /// 상태 하나 또는 `open` (done·canceled 제외).
     pub status: Option<String>,
@@ -517,6 +543,10 @@ const LIST_MAX: i64 = 2000;
 pub fn list_in(c: &Connection, f: &ListFilter) -> AppResult<Vec<Item>> {
     let mut sql = format!("SELECT {ITEM_COLUMNS} FROM items WHERE invalid_at IS NULL AND kind = ?");
     let mut args: Vec<SqlValue> = vec![f.kind.clone().unwrap_or_else(|| "task".into()).into()];
+    if let Some(w) = f.workspace.as_deref().filter(|w| !w.is_empty()) {
+        sql.push_str(" AND workspace = ?");
+        args.push(w.to_string().into());
+    }
     if let Some(p) = f.project.as_deref().filter(|p| !p.is_empty()) {
         sql.push_str(" AND project = ?");
         args.push(p.to_string().into());

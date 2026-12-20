@@ -246,6 +246,7 @@ async fn on_activity(
                     source: Some(source.into()),
                     source_id: Some(source_id.into()),
                     url: str_arg(row, "object_url").map(String::from),
+                    workspace: Some(ctx.config().default_workspace().to_string()),
                     tags: vec![format!("trigger:{kind}")],
                     meta: Some(json!({
                         "source_ref": source_ref,

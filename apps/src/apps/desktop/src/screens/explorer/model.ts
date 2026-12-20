@@ -8,7 +8,7 @@ const CLOSED: readonly TaskStatus[] = ['done', 'canceled']
 /** 맨 위에만 있는 보관함 (끝난 할 일) */
 export const ARCHIVE_KEY = 'sys:archive'
 
-/** `null` 은 맨 위 */
+/** `null` 은 workspace 맨 위 */
 export type Place = string | null
 export type LocView = 'folder' | 'active' | 'archive'
 export interface Loc {

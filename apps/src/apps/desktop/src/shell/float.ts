@@ -30,7 +30,7 @@ export interface RoomTarget {
 
 /** 새 할 일이 들어갈 곳 (Explorer 의 지금 보는 폴더) */
 export interface FloatPlace {
-  /** 폴더 이름. 맨 위면 빈 글 */
+  /** 폴더 이름. workspace 맨 위면 빈 글 */
   label: string
   project: string | null
   create: (draft: NewTask) => Promise<Item | undefined>

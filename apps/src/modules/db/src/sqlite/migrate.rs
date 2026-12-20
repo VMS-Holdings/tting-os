@@ -213,4 +213,59 @@ mod tests {
             Alert::TooNew { found: 1, known: 0 }
         );
     }
+
+    #[test]
+    fn workspace_columns_come_back_and_projects_point_into_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let all = list(DbFile::App);
+        let at = all
+            .iter()
+            .position(|m| m.name.starts_with("0023_"))
+            .unwrap();
+        let mut c = conn();
+        apply(&mut c, DbFile::App, &all[..at], dir.path()).unwrap();
+        c.execute_batch(
+            "INSERT INTO items (id, kind, source, source_id, project) VALUES ('T1', 'task', 'app', 'T1', 'web'), ('T2', 'task', 'app', 'T2', NULL);
+             INSERT INTO runs (id, task_id, state, project, started_at, updated_at) VALUES ('R1', 'T1', 'done', 'web', 1, 2);
+             INSERT INTO window_folder_kinds (id, name, emoji, sort) VALUES ('k1', 'Bugs', '🐞', 100);
+             INSERT INTO window_folders (id, project, kind, name) VALUES ('F1', 'web', 'project', 'web'), ('F2', NULL, 'k1', 'Inbox');
+             INSERT INTO window_icon_cells (container, entry, cell_x, cell_y) VALUES ('desktop', 'folder:F2', 1, 0);",
+        )
+        .unwrap();
+        apply(&mut c, DbFile::App, all, dir.path()).unwrap();
+        let one = |sql: &str| -> Option<String> { c.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(
+            one("SELECT workspace FROM items WHERE id = 'T1'").as_deref(),
+            Some("default")
+        );
+        assert_eq!(
+            one("SELECT project FROM items WHERE id = 'T1'").as_deref(),
+            Some("default/web")
+        );
+        assert_eq!(one("SELECT project FROM items WHERE id = 'T2'"), None);
+        assert_eq!(
+            one("SELECT project FROM runs WHERE id = 'R1'").as_deref(),
+            Some("default/web")
+        );
+        assert_eq!(
+            one("SELECT project FROM window_folders WHERE id = 'F1'").as_deref(),
+            Some("default/web")
+        );
+        assert_eq!(
+            one("SELECT workspace FROM window_folders WHERE id = 'F2'").as_deref(),
+            Some("default")
+        );
+        assert_eq!(
+            one("SELECT workspace FROM window_folder_kinds WHERE id = 'k1'").as_deref(),
+            Some("default")
+        );
+        assert_eq!(
+            one("SELECT workspace FROM window_folder_kinds WHERE id = 'project'"),
+            None
+        );
+        assert_eq!(
+            one("SELECT workspace FROM window_icon_cells WHERE entry = 'folder:F2'").as_deref(),
+            Some("default")
+        );
+    }
 }

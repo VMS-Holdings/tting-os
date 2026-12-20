@@ -280,7 +280,7 @@ fn tool_rows(c: &Connection, sessions: &[String]) -> AppResult<Vec<ToolRow>> {
 
 async fn git_changed(ctx: &Arc<Ctx>, run: &Run, wt: &Path) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
-    if let Ok((true, st)) = crate::worktree::git(
+    if let Ok((true, st)) = crate::workspace::git(
         wt,
         &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
     )
@@ -301,13 +301,13 @@ async fn git_changed(ctx: &Arc<Ctx>, run: &Run, wt: &Path) -> Vec<PathBuf> {
         }
     }
     let cfg = ctx.config();
-    if let Some(p) = run.project.as_deref().and_then(|r| cfg.project(r)) {
-        let main = ctx.paths.project_git_main(&p.name);
-        let base = crate::worktree::default_branch(&main, p).await;
+    if let Some((w, p)) = run.project.as_deref().and_then(|r| cfg.project(r)) {
+        let main = ctx.paths.project_git_main(&w.name, &p.name);
+        let base = crate::workspace::default_branch(&main, p).await;
         for from in [format!("origin/{base}"), base] {
             let range = format!("{from}...HEAD");
             if let Ok((true, diff)) =
-                crate::worktree::git(wt, &["diff", "--name-only", "--no-renames", &range]).await
+                crate::workspace::git(wt, &["diff", "--name-only", "--no-renames", &range]).await
             {
                 out.extend(diff.lines().filter(|l| !l.is_empty()).map(|l| wt.join(l)));
                 break;
@@ -1055,8 +1055,8 @@ pub(crate) async fn send(ctx: &Arc<Ctx>, a: SendArgs) -> AppResult<Value> {
                 format!("run:{r}")
             }
             Dest::Chat => {
-                let s =
-                    tting_os_chat::create_room(ctx, Some(&to_ref(&task_id)), None, None).await?;
+                let s = tting_os_chat::create_room(ctx, Some(&to_ref(&task_id)), None, None, None)
+                    .await?;
                 meta["task"] = json!(to_ref(&task_id));
                 service(ctx)
                     .driver()

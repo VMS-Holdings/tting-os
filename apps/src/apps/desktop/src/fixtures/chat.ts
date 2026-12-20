@@ -2,7 +2,7 @@
 import { emitLocal } from '../api'
 import type { AgentsOverview, RoomKind, Session } from '../api-types'
 import { APPROVALS, MESSAGES, push, simulateReply, toolMeta, UNSEEN } from './chat-data'
-import { day, EMPTY, iso, newId, NO_MODEL, SESSIONS, taskOf } from './data'
+import { day, EMPTY, iso, newId, NO_MODEL, SESSIONS, taskOf, workspaceOf } from './data'
 import { sendFiles } from './files'
 import { FixtureError, type Handlers } from './types'
 
@@ -79,9 +79,10 @@ const REPLIES = [
 let replyN = 0
 
 export default {
-  'chat.rooms': ({ date, task, kind }) => {
+  'chat.rooms': ({ date, task, workspace, kind }) => {
     let items = SESSIONS.filter((s) => inKind(s, kind) && !s.done_at)
     if (task) items = items.filter((s) => s.task_ref === task || `#${s.task_id}` === task)
+    else if (workspace) items = items.filter((s) => workspaceOf(s.task_id) === workspace)
     if (date) items = items.filter((s) => s.date === date)
     return { items: items.map((s) => ({ ...s, ...taskOf(s.task_id) })).sort((a, b) => b.last_at.localeCompare(a.last_at)) }
   },

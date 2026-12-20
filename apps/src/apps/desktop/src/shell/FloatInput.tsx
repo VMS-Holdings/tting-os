@@ -15,6 +15,7 @@ import { act, useLatest } from './data'
 import { closeFloat, FLOAT_SCREENS, focusDone, type NewTask, startNewTask, useFloat } from './float'
 import { go, peekRoute, type Route, taskRoute } from './nav'
 import { bodyOf, modelReady, titleOf } from './new-task'
+import { useWorkspace } from './workspace'
 
 const NEW = 'new'
 const DRAFT = 'new-task'
@@ -42,6 +43,7 @@ export function FloatInput({ route }: { route: Route }) {
   // 불러낸 입력은 다른 화면 · 다른 대화로 가면 닫는다 (쓰던 글은 남는다)
   React.useEffect(() => closeFloat, [route.screen, route.screen === 'chats' ? route.session : null])
 
+  const workspace = useWorkspace()
   const people = usePeople()
   const agents = useLatest('agents.overview', {}, { scopes: ['agents', 'settings'] })
   const standard = agents.data?.system_models.conversation ?? null
@@ -246,7 +248,7 @@ export function FloatInput({ route }: { route: Route }) {
               <span data-task-fields className="no-scrollbar flex min-w-0 items-center overflow-x-auto">
                 <AssigneeField value={assignee} onChange={setAssignee} />
                 <DueField value={due} onChange={(d) => setDue(d || null)} />
-                <ProjectField value={project} onChange={(p) => setProject(p || null)} />
+                <ProjectField value={project} workspace={workspace} onChange={(p) => setProject(p || null)} />
               </span>
             )}
             {hint ? (

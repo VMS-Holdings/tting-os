@@ -10,16 +10,36 @@ export type BoardColumn = (typeof BOARD_COLUMNS)[number]
 const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const
 export type Priority = (typeof PRIORITIES)[number]
 
+export interface Workspace {
+  name: string
+  projects: { name: string }[]
+}
+
+/** 설정의 workspace 한 줄 (`workspaces.info`) */
+export interface WorkspaceInfo {
+  name: string
+  /** `~/.tting/workspace/{name}` */
+  path: string
+  projects: number
+  tasks: number
+  chats: number
+  live_runs: number
+  /** 할 일 · 대화 · project 가 없고 마지막 하나가 아니어서 지울 수 있다 */
+  empty: boolean
+}
+
 /** `projects.list` 의 project 한 줄 */
 export interface ProjectInfo {
   name: string
+  /** 'workspace/project' */
+  ref: string
   git: { url: string; branch?: string | null } | null
   /** git: Run 마다 worktree · files: git 없이 `files/` 에서 */
   kind: 'git' | 'files'
   /** preparing: 받는 중 · failed: 못 받음 · missing: 아직 받지 않음 */
   state: 'ready' | 'preparing' | 'failed' | 'missing'
   error: string | null
-  /** project 폴더 (`~/.tting/project/{p}`) */
+  /** project 폴더 (`~/.tting/workspace/{ws}/project/{p}`) */
   path: string
   /** Run 이 일하는 폴더: git 은 `…/git`, 그 밖은 `…/files` */
   work_dir: string
@@ -28,7 +48,7 @@ export interface ProjectInfo {
 /** Run 이 일할 곳 (`runs.place`) */
 export interface WorkPlace {
   project: string | null
-  /** home: 프로젝트 없음 (`~/.tting/project`) */
+  /** home: 프로젝트 없음 (workspace 뿌리) */
   kind: 'git' | 'files' | 'home'
   path: string
   /** 시작 전: 새 브랜치가 갈라지는 브랜치 · 시작 뒤: 그 Run 의 브랜치 */
@@ -46,7 +66,7 @@ export interface FolderKind {
 }
 export interface FolderRow {
   id: string
-  /** 가장 가까운 project 폴더의 project 이름 */
+  /** 가장 가까운 project 폴더의 'workspace/project' */
   project: string | null
   parent_id: string | null
   kind: string
@@ -58,6 +78,7 @@ export interface FolderRow {
   updated_at: number
 }
 export interface FolderTree {
+  workspace: string
   kinds: FolderKind[]
   folders: FolderRow[]
   links: { task_id: string; folder_id: string }[]
@@ -76,7 +97,8 @@ export interface Item {
   /** 'P0' ~ 'P3' (원문 우선순위) */
   priority: string | null
   priority_level: Priority | null
-  /** project 이름 */
+  workspace: string
+  /** 'workspace/project' */
   project: string | null
   due: string | null
   tags: string[]
@@ -665,7 +687,7 @@ export interface Run {
   role: string | null
   kind: 'doc' | 'code' | 'reply' | 'other' | null
   plan: string | null
-  /** project 이름 */
+  /** 'workspace/project' */
   project: string | null
   branch: string | null
   /** git project 에서 이 Run 이 쓰는 worktree 폴더 */
@@ -1085,6 +1107,7 @@ export interface TaskMcp {
   /** 볼 데이터베이스 · 파일을 링크로 골라야 한다 */
   needs_links: boolean
   links: string[]
+  workspace: string | null
   /** 할 일인지 판정하는 것이 온다 */
   judges: boolean
   /** 사용자가 적은 판정 기준 */
@@ -1498,7 +1521,7 @@ export type ThemePref = 'system' | 'light' | 'dark'
 export interface SettingsView {
   raw: string
   revision: string
-  paths: { home: string; config: string; vault: string; projects: string; logs: string }
+  paths: { home: string; config: string; vault: string; workspace: string; logs: string }
   dev_home: boolean
   language: string
   language_configured: string | null

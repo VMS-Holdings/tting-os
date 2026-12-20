@@ -196,8 +196,8 @@ pub(crate) fn todo_list(
 }
 
 /// 끝낼지 묻는 할 일 (`meta.finish_ask`). 최근에 물은 것이 먼저.
-pub(crate) fn finish_asks(c: &Connection) -> AppResult<Vec<Item>> {
-    let mut items = load_items(c)?;
+pub(crate) fn finish_asks(c: &Connection, workspace: Option<&str>) -> AppResult<Vec<Item>> {
+    let mut items = load_items(c, workspace)?;
     items.retain(|i| {
         i.is_open() && !is_deleted(i) && i.meta.get("finish_ask").is_some_and(|v| !v.is_null())
     });
@@ -305,8 +305,12 @@ fn is_request(item: &Item, d: Option<&Decision>) -> bool {
         && d.is_none()
 }
 
-pub(crate) fn requests(c: &Connection, today: NaiveDate) -> AppResult<Vec<Item>> {
-    let mut items = load_items(c)?;
+pub(crate) fn requests(
+    c: &Connection,
+    workspace: Option<&str>,
+    today: NaiveDate,
+) -> AppResult<Vec<Item>> {
+    let mut items = load_items(c, workspace)?;
     let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
     let decisions = decide::for_items(c, &ids)?;
     items.retain(|i| {
@@ -323,18 +327,18 @@ fn is_deleted(item: &Item) -> bool {
 }
 
 /// 보드에 올릴 후보 (열린 할 일 + 최근 끝낸 할 일).
-pub(crate) fn load_items(c: &Connection) -> AppResult<Vec<Item>> {
+pub(crate) fn load_items(c: &Connection, workspace: Option<&str>) -> AppResult<Vec<Item>> {
     let done_since = Ms(chrono::Utc::now() - Days::new(DONE_DAYS));
     all(
         c,
         &format!(
             "SELECT {ITEM_COLUMNS} FROM items
-             WHERE kind = 'task' AND invalid_at IS NULL
+             WHERE kind = 'task' AND invalid_at IS NULL AND (?2 IS NULL OR workspace = ?2)
                AND (COALESCE(status,'todo') NOT IN ('done','canceled')
                     OR (status = 'done' AND done_at > ?1))
              ORDER BY updated_at DESC NULLS LAST LIMIT 5000"
         ),
-        params![done_since],
+        params![done_since, workspace],
         Item::from_row,
     )
 }
@@ -423,11 +427,12 @@ pub(crate) fn scrum_text(
 
 pub(crate) fn today(
     c: &Connection,
+    workspace: Option<&str>,
     today: NaiveDate,
     me: Option<&str>,
     heads: &ScrumHeads,
 ) -> AppResult<Today> {
-    let items = load_items(c)?;
+    let items = load_items(c, workspace)?;
     let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
     let decisions = decide::for_items(c, &ids)?;
     let (board, counts, waiting, summary) = arrange(&items, &decisions, today);
@@ -465,6 +470,7 @@ pub(crate) mod tests {
             source: source.into(),
             source_id: format!("s{id}"),
             url: None,
+            workspace: "default".into(),
             project: None,
             status: Some(status.into()),
             priority_level: None,

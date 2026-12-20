@@ -15,6 +15,7 @@ import { act, useLatest } from '../../shell/data'
 import { type NewTask, useFloatPlace } from '../../shell/float'
 import { go, peekRoute, taskRoute, type Route, type ScreenProps } from '../../shell/nav'
 import { pushUndo } from '../../shell/undo'
+import { useWorkspace } from '../../shell/workspace'
 import { useSettings } from '../settings/useSettings'
 import { FolderDialogs, type FolderDialog, type FolderOps } from './dialogs'
 import { containerKey, isGrouped, isOpen, locOf, Model, type Dir, type Entry, type Loc, type Place } from './model'
@@ -39,6 +40,7 @@ type MenuAt = { x: number; y: number; entry: Entry | null }
 
 export default function ExplorerScreen({ route, active }: ScreenProps) {
   const t = useT()
+  const workspace = useWorkspace()
   const tree = useLatest('folders.tree', {}, { active, scopes: ['folders', 'projects'] })
   const tasks = useLatest('app.tasks', { limit: TASKS_LIMIT }, { active, scopes: ['tasks'] })
   const projectList = useLatest('projects.list', {}, { active, scopes: ['projects'] })
@@ -58,7 +60,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   )
   const loc = React.useMemo(() => (m ? m.resolve(locOf(route)) : locOf(route)), [m, route])
   const projects = React.useMemo(
-    () => new Map<string, ProjectInfo>((projectList.data?.items ?? []).map((p) => [p.name, p] as const)),
+    () => new Map<string, ProjectInfo>((projectList.data?.items ?? []).flatMap((w) => w.projects.map((p) => [p.ref, p] as const))),
     [projectList.data],
   )
   const locKey = `${loc.view}:${loc.folder ?? ''}`
@@ -203,12 +205,12 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   const renameProject = async (f: FolderRow, next: string) => {
     if (!f.project || next === f.name) return true
     const ok = await act('projects.rename', { project: f.project, name: next })
-    return done(ok, t('explorer.done_renamed', { name: next }), ok ? () => act('projects.rename', { project: ok.name, name: f.name }) : undefined)
+    return done(ok, t('explorer.done_renamed', { name: next }), ok ? () => act('projects.rename', { project: ok.ref, name: f.name }) : undefined)
   }
   const deleteProject = (f: FolderRow) => {
     const project = f.project
     if (!project) return
-    const trash = paths ? `${tildePath(paths.projects, paths.home)}/.trash` : '.trash'
+    const trash = paths ? `${tildePath(paths.workspace, paths.home)}/${tree.data?.workspace ?? ''}/.trash` : '.trash'
     setConfirm({
       title: t('explorer.confirm_delete_project', { name: name(f) }),
       body: t('explorer.confirm_delete_project_body', { path: trash }),
@@ -320,7 +322,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
 
   const path = m.path(loc.folder)
   const crumbs: Crumb[] = [
-    { key: 'top', label: t('explorer.top'), onClick: () => go(routeOf({ folder: null, view: 'folder' })), place: null as Place },
+    { key: 'top', label: tree.data?.workspace ?? workspace ?? '', onClick: () => go(routeOf({ folder: null, view: 'folder' })), place: null as Place },
     ...path.map((f) => ({ key: f.id, label: f.name, onClick: () => go(routeOf({ folder: f.id, view: 'folder' })), place: f.id as Place })),
   ].map(({ place, ...c }) => ({ ...c, drop: { ...dropProps(`crumb:${c.key}`, intoPlace(place)), over: over === `crumb:${c.key}` } }))
   if (loc.view === 'active') crumbs.push({ key: 'active', label: t('explorer.active'), onClick: () => {} })
@@ -332,7 +334,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
   const createHere = async (draft: NewTask) => {
     const to = m.newTaskAt(loc, draft.project)
     const { project: _picked, ...rest } = draft
-    const item = await act('app.capture', { kind: 'task', status: 'todo', ...rest, ...(to.project ? { project: to.project } : {}) })
+    const item = await act('app.capture', { kind: 'task', status: 'todo', ...rest, ...(to.project ? { project: to.project } : {}), workspace: tree.data?.workspace })
     if (!item) return undefined
     if (to.folder) await act('folders.place', { ref: item.ref, folder_id: to.folder })
     reload()
@@ -451,7 +453,7 @@ export default function ExplorerScreen({ route, active }: ScreenProps) {
             onNewProject={atTop ? () => shellAction('new_project') : undefined}
             project={menu.entry?.type === 'folder' && menu.entry.folder.project ? projects.get(menu.entry.folder.project) : undefined}
             onReveal={(p) => void revealPath(p.work_dir)}
-            onRetry={(p) => void act('projects.sync', { project: p.name }).then(() => projectList.reload())}
+            onRetry={(p) => void act('projects.sync', { project: p.ref }).then(() => projectList.reload())}
             onDeleteProject={deleteProject}
             onDialog={setDialog}
             onTop={(e) => (e.type === 'folder' ? void moveFolder(e.folder, null) : e.type === 'task' ? void placeTask(e.task, null) : undefined)}

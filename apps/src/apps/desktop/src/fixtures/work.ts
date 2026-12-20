@@ -63,7 +63,7 @@ const SKILLS: Record<string, SkillState> = {
     sections: [
       sec(
         'rules',
-        'You are Run {{run}}. Finish task {{ref}} on your own.\n- Working folder: {{project_root}} · create worktrees under {{worktree_root}}.\n- If you get stuck, ask with run_ask and do whatever you can while waiting for the answer.\n- When done, leave a summary and check evidence with run_pr.',
+        'You are Run {{run}}. Finish task {{ref}} on your own.\n- Working folder: {{workspace}} · create worktrees under {{worktree_root}}.\n- If you get stuck, ask with run_ask and do whatever you can while waiting for the answer.\n- When done, leave a summary and check evidence with run_pr.',
       ),
     ],
   },

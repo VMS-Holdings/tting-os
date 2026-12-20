@@ -53,21 +53,22 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
   const [live, setLive] = React.useState<LiveKinds>(new Map())
   const merge = useMerge()
   useCommand('merge', merge.start)
+  const workspace = context?.workspace ?? null
   const requests = !!context?.requests
   const seq = React.useRef(0)
 
   const load = React.useCallback(() => {
     const my = ++seq.current
     bridge
-      .host<{ items: Item[] }>('app.tasks', requests ? { requests } : {})
+      .host<{ items: Item[] }>('app.tasks', { ...(workspace ? { workspace } : {}), ...(requests ? { requests } : {}) })
       .then((r) => my === seq.current && (setItems(r.items), setError(null)))
       .catch((e: unknown) => my === seq.current && setError(e instanceof Error ? e.message : String(e)))
     // 카드 표시(승인 대기 · 결과 확인 · 작업 중)는 없어도 목록은 보인다
     bridge
-      .host<{ items: LiveTask[] }>('runs.live', {})
+      .host<{ items: LiveTask[] }>('runs.live', workspace ? { workspace } : {})
       .then((r) => my === seq.current && setLive(liveKinds(r.items)))
       .catch(() => {})
-  }, [requests])
+  }, [workspace, requests])
   React.useEffect(load, [load, tick])
 
   const all = React.useMemo(() => visibleTasks(items ?? []), [items])
@@ -97,7 +98,7 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
     </div>
   ) : null
   const add = async (title: string, status: TaskStatus) => {
-    if ((await hostAct('app.capture', { kind: 'task', title, status })) !== undefined) load()
+    if ((await hostAct('app.capture', { kind: 'task', title, status, ...(workspace ? { workspace } : {}) })) !== undefined) load()
   }
 
   // 할 일이 하나도 없으면 빈 칸 다섯 대신 무엇을 하면 되는지 보인다

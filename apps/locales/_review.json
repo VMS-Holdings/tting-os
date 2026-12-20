@@ -194,6 +194,7 @@
       "settings.task_mcp.links_notion_hint",
       "settings.task_mcp.links_figma",
       "settings.task_mcp.links_figma_hint",
+      "settings.task_mcp.workspace",
       "settings.connections.desc.trello",
       "server.error.task_mcp_unsupported",
       "server.error.task_link_invalid",
@@ -671,14 +672,7 @@
       "chat.open_task",
       "settings.connections.login_starting",
       "settings.connections.login_waiting",
-      "settings.connections.login_reopen",
-      "shell.tour_tasks_body",
-      "server.error.project_not_configured",
-      "server.error.invalid_project",
-      "server.error.project_exists",
-      "settings.cli_sync",
-      "explorer.confirm_delete_project_body",
-      "explorer.top"
+      "settings.connections.login_reopen"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -873,6 +867,7 @@
       "settings.task_mcp.links_notion_hint",
       "settings.task_mcp.links_figma",
       "settings.task_mcp.links_figma_hint",
+      "settings.task_mcp.workspace",
       "settings.connections.desc.trello",
       "server.error.task_mcp_unsupported",
       "server.error.task_link_invalid",
@@ -1350,14 +1345,7 @@
       "chat.open_task",
       "settings.connections.login_starting",
       "settings.connections.login_waiting",
-      "settings.connections.login_reopen",
-      "shell.tour_tasks_body",
-      "server.error.project_not_configured",
-      "server.error.invalid_project",
-      "server.error.project_exists",
-      "settings.cli_sync",
-      "explorer.confirm_delete_project_body",
-      "explorer.top"
+      "settings.connections.login_reopen"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -1552,6 +1540,7 @@
       "settings.task_mcp.links_notion_hint",
       "settings.task_mcp.links_figma",
       "settings.task_mcp.links_figma_hint",
+      "settings.task_mcp.workspace",
       "settings.connections.desc.trello",
       "server.error.task_mcp_unsupported",
       "server.error.task_link_invalid",
@@ -2020,14 +2009,7 @@
       "chat.open_task",
       "settings.connections.login_starting",
       "settings.connections.login_waiting",
-      "settings.connections.login_reopen",
-      "shell.tour_tasks_body",
-      "server.error.project_not_configured",
-      "server.error.invalid_project",
-      "server.error.project_exists",
-      "settings.cli_sync",
-      "explorer.confirm_delete_project_body",
-      "explorer.top"
+      "settings.connections.login_reopen"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -2222,6 +2204,7 @@
       "settings.task_mcp.links_notion_hint",
       "settings.task_mcp.links_figma",
       "settings.task_mcp.links_figma_hint",
+      "settings.task_mcp.workspace",
       "settings.connections.desc.trello",
       "server.error.task_mcp_unsupported",
       "server.error.task_link_invalid",
@@ -2691,14 +2674,7 @@
       "chat.open_task",
       "settings.connections.login_starting",
       "settings.connections.login_waiting",
-      "settings.connections.login_reopen",
-      "shell.tour_tasks_body",
-      "server.error.project_not_configured",
-      "server.error.invalid_project",
-      "server.error.project_exists",
-      "settings.cli_sync",
-      "explorer.confirm_delete_project_body",
-      "explorer.top"
+      "settings.connections.login_reopen"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -2893,6 +2869,7 @@
       "settings.task_mcp.links_notion_hint",
       "settings.task_mcp.links_figma",
       "settings.task_mcp.links_figma_hint",
+      "settings.task_mcp.workspace",
       "settings.connections.desc.trello",
       "server.error.task_mcp_unsupported",
       "server.error.task_link_invalid",
@@ -3362,14 +3339,7 @@
       "chat.open_task",
       "settings.connections.login_starting",
       "settings.connections.login_waiting",
-      "settings.connections.login_reopen",
-      "shell.tour_tasks_body",
-      "server.error.project_not_configured",
-      "server.error.invalid_project",
-      "server.error.project_exists",
-      "settings.cli_sync",
-      "explorer.confirm_delete_project_body",
-      "explorer.top"
+      "settings.connections.login_reopen"
     ]
   }
 }

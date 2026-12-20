@@ -87,11 +87,10 @@
   "menu_delete_project": "프로젝트 지우기",
   "dialog_rename_project": "프로젝트 이름 바꾸기",
   "confirm_delete_project": "{name} 프로젝트를 지울까요?",
-  "confirm_delete_project_body": "할 일은 남고 프로젝트만 빠져요. 작업 폴더는 프로젝트 휴지통({path})으로 옮겨요.",
+  "confirm_delete_project_body": "할 일은 남고 프로젝트만 빠져요. 작업 폴더는 이 workspace 의 휴지통({path})으로 옮겨요.",
   "info_work_dir": "작업 폴더",
   "place": "일할 곳",
   "place_none": "프로젝트 없음",
-  "top": "맨 위",
   "place_new_branch": "{branch} 에서 새 브랜치",
   "place_branch": "브랜치 {branch}"
 }

@@ -48,8 +48,8 @@ async fn main() -> anyhow::Result<()> {
     })
     .await?;
     tting_os_model::catalog::init(&ctx.paths.data_dir());
-    if let Err(e) = tting_os_runs::fold_workspaces(&ctx).await {
-        tracing::warn!(error = %e, "could not fold old workspaces");
+    if let Err(e) = tting_os_runs::restore_workspaces(&ctx).await {
+        tracing::warn!(error = %e, "could not move projects back under workspaces");
     }
 
     tting_os_app::notices::install(&ctx);

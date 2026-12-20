@@ -5,12 +5,14 @@ import type { Item, TaskDraft } from '../../api-types'
 import { useT } from '../../i18n'
 import { AssigneeField, DueField, ProjectField } from '../../parts/task-fields'
 import { toTask } from '../../parts/to-task'
+import { useWorkspace } from '../../shell/workspace'
 import { asBody } from './to-task'
 
 type Mode = 'each' | 'one'
 
 export function NoteToTask({ path, pageTitle, lines, picked, onClose, onDone }: { path: string; pageTitle: string; lines: string[]; picked: boolean; onClose: () => void; onDone: (items: Item[]) => void }) {
   const t = useT()
+  const workspace = useWorkspace()
   const many = lines.length > 1
   const [mode, setMode] = React.useState<Mode>(many ? 'each' : 'one')
   const [off, setOff] = React.useState<Set<number>>(new Set())
@@ -102,7 +104,7 @@ export function NoteToTask({ path, pageTitle, lines, picked, onClose, onDone }: 
           <div data-task-fields className="-ml-1.5 flex flex-wrap items-center">
             <AssigneeField value={assignee} onChange={setAssignee} />
             <DueField value={due} onChange={(d) => setDue(d || null)} />
-            <ProjectField value={project} onChange={(p) => setProject(p || null)} />
+            <ProjectField value={project} workspace={workspace} onChange={(p) => setProject(p || null)} />
           </div>
         </div>
       </DialogContent>

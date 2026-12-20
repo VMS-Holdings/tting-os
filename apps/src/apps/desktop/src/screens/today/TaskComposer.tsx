@@ -8,6 +8,7 @@ import { useT } from '../../i18n'
 import { useDuplicates } from '../../parts/duplicate'
 import { act } from '../../shell/data'
 import { go, taskRoute } from '../../shell/nav'
+import { useWorkspace } from '../../shell/workspace'
 import { mentioned, usePeople, withoutMention } from '../../parts/people'
 import { AssigneeField, DueField, ProjectField } from '../../parts/task-fields'
 
@@ -42,6 +43,7 @@ export function TaskComposer({
   const [assignee, setAssignee] = React.useState<string | null>(null)
   const [due, setDue] = React.useState<string | null>(null)
   const [project, setProject] = React.useState<string | null>(initialProject)
+  const workspace = useWorkspace()
   const people = usePeople()
   // 제목의 `@이름` 이 명부의 한 사람만 가리킬 때만 담당자로 권한다
   const hint = assignee ? null : mentioned(title, people)
@@ -93,7 +95,7 @@ export function TaskComposer({
       <div data-task-fields className="mt-1 -ml-1.5 flex flex-wrap items-center gap-y-1">
         <AssigneeField value={assignee} onChange={setAssignee} />
         <DueField value={due} onChange={(d) => setDue(d || null)} />
-        <ProjectField value={project} onChange={(p) => setProject(p || null)} />
+        <ProjectField value={project} workspace={workspace} onChange={(p) => setProject(p || null)} />
         {hint ? (
           <Button
             size="sm"

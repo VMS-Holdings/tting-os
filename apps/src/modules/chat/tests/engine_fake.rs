@@ -103,7 +103,7 @@ async fn engine_with_fake_claude() {
     );
     set_env("FAKE_FIXTURE", ask.to_str().unwrap());
     set_env("FAKE_HANG", "0");
-    let s = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None)
+    let s = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
         .await
         .unwrap();
     let mut rx = ctx.events.subscribe();
@@ -260,7 +260,7 @@ async fn engine_with_fake_claude() {
     );
     set_env("FAKE_FIXTURE", first.to_str().unwrap());
     set_env("FAKE_HANG", "1");
-    let c = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None)
+    let c = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
         .await
         .unwrap();
     eng.send(&c.id, "오래 걸리는 일", json!({})).await.unwrap();
@@ -298,7 +298,7 @@ async fn engine_with_fake_claude() {
 
     // 6. 이미 그렇게 막힌 세션(「이미 쓰는 세션」 오류)은 다음 발화부터 잇는다
     set_env("FAKE_IN_USE", "1");
-    let d = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None)
+    let d = tting_os_chat::create_room(&ctx, None, Some("claude-haiku-5-5"), None, None)
         .await
         .unwrap();
     let mut rx = ctx.events.subscribe();
@@ -349,7 +349,7 @@ async fn engine_with_fake_claude() {
     })
     .await
     .unwrap();
-    let room = tting_os_chat::create_room(&ctx, Some("#T1"), Some("claude-haiku-5-5"), None)
+    let room = tting_os_chat::create_room(&ctx, Some("#T1"), Some("claude-haiku-5-5"), None, None)
         .await
         .unwrap();
     let unseen = || async {

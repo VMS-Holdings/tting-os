@@ -42,7 +42,7 @@ enum Cmd {
         action: String,
         args: Option<String>,
     },
-    /// project 내려받기 (`projects.sync`)
+    /// workspace · project 내려받기 (`projects.sync`)
     Sync { project: Option<String> },
     /// DB 백업 (`~/.tting/data/backup/<날짜>/`)
     Backup,
@@ -108,7 +108,7 @@ async fn main() -> anyhow::Result<()> {
             println!("home      {}", paths.home.display());
             println!("config    {}", paths.config_file().display());
             println!("vault     {}", paths.vault_root().display());
-            println!("projects  {}", paths.projects_root().display());
+            println!("workspace {}", paths.workspaces_root().display());
         }
         Cmd::Settings => print(&server.call("settings.get", json!({})).await?),
         Cmd::Doctor => {

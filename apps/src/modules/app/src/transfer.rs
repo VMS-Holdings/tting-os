@@ -101,6 +101,7 @@ struct In {
     source: Option<String>,
     source_id: Option<String>,
     url: Option<String>,
+    workspace: Option<String>,
     project: Option<String>,
     status: Option<String>,
     priority_level: Option<String>,
@@ -169,9 +170,12 @@ pub fn pair(tx: &Transaction<'_>, v: &Value) -> AppResult<()> {
     }
 }
 
-pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome> {
+/// `workspace` 는 레코드에 없을 때 넣을 곳.
+pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode, workspace: &str) -> AppResult<Outcome> {
     let t: In = serde_json::from_value(v.clone())?;
     let kind = t.kind.as_deref().unwrap_or("task");
+    let workspace = t.workspace.as_deref().unwrap_or(workspace);
+    tasks::check_workspace_name(workspace)?;
     let source = t.source.as_deref().unwrap_or(DEFAULT_SOURCE);
     let source_id = t.source_id.as_deref().unwrap_or(&t.id);
     let id = resolve(tx, Kind::Task, &t.id)?;
@@ -202,7 +206,8 @@ pub fn import(tx: &Transaction<'_>, v: &Value, mode: Mode) -> AppResult<Outcome>
         source: source.into(),
         source_id: source_id.into(),
         url: t.url,
-        project: t.project.as_deref().and_then(tting_os_config::project_name),
+        workspace: workspace.into(),
+        project: t.project,
         done_at: t.done_at.or_else(|| {
             let closed = matches!(status.as_deref(), Some("done" | "canceled"));
             closed.then(|| t.updated_at.unwrap_or(now))
@@ -298,14 +303,14 @@ fn same(ours: &Item, theirs: &Item) -> bool {
 fn put(tx: &Transaction<'_>, i: &Item) -> AppResult<()> {
     exec(
         tx,
-        "INSERT INTO items (id, kind, title, body, source, source_id, url, project, status, priority_level, priority, due, tier, tags, meta, created_at, updated_at, done_at)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
+        "INSERT INTO items (id, kind, title, body, source, source_id, url, workspace, project, status, priority_level, priority, due, tier, tags, meta, created_at, updated_at, done_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
          ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, title = excluded.title, body = excluded.body, url = excluded.url,
-           project = excluded.project, status = excluded.status, priority_level = excluded.priority_level,
+           workspace = excluded.workspace, project = excluded.project, status = excluded.status, priority_level = excluded.priority_level,
            priority = excluded.priority, due = excluded.due, tags = excluded.tags, meta = excluded.meta,
            updated_at = excluded.updated_at, done_at = excluded.done_at, invalid_at = NULL",
         params![
-            i.id, i.kind, i.title, i.body, i.source, i.source_id, i.url, i.project, i.status,
+            i.id, i.kind, i.title, i.body, i.source, i.source_id, i.url, i.workspace, i.project, i.status,
             i.priority_level, i.priority, i.due, i.tier, Json(&i.tags), Json(&i.meta), i.created_at.map(Ms),
             i.updated_at.map(Ms), i.done_at.map(Ms),
         ],

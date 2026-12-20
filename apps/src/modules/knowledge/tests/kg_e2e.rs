@@ -329,7 +329,7 @@ async fn fixture_vault_end_to_end() {
     assert_eq!(m["schema_version"], "1.0");
 
     // 6) CQ-1
-    app_exec(&ctx, "INSERT INTO items (id, kind, title, body, source, source_id, url, status, meta) VALUES ('T1','task','광고그룹 캐시 TTL 줄이기','', 'app','T1', NULL, 'in_progress', '{\"repo\":\"ads-genisys\"}')").await;
+    app_exec(&ctx, "INSERT INTO items (id, kind, title, body, source, source_id, url, status, meta, workspace) VALUES ('T1','task','광고그룹 캐시 TTL 줄이기','', 'app','T1', NULL, 'in_progress', '{\"repo\":\"ads-genisys\"}', 'default')").await;
     let d = cq1::WorkDraft {
         title: "ADSDATA-830 캐시 TTL".into(),
         repo: Some("ads-genisys".into()),

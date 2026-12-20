@@ -62,8 +62,8 @@ pub(crate) async fn save(
         }
         let id: String = scalar(
             tx,
-            "INSERT INTO items (id, kind, title, body, source, source_id, meta, created_at, updated_at)
-             VALUES (?1, 'daily', ?2, ?3, 'manual', ?4, ?5, ?6, ?6)
+            "INSERT INTO items (id, kind, title, body, source, source_id, meta, workspace, created_at, updated_at)
+             VALUES (?1, 'daily', ?2, ?3, 'manual', ?4, ?5, ?6, ?7, ?7)
              ON CONFLICT (source, source_id) DO UPDATE
                SET body = excluded.body, updated_at = excluded.updated_at, invalid_at = NULL
              RETURNING id",
@@ -73,6 +73,7 @@ pub(crate) async fn save(
                 text,
                 sid,
                 Json(json!({"handle": handle, "kind": kind, "date": date.to_string()})),
+                tting_os_config::DEFAULT_WORKSPACE,
                 Ms::now()
             ],
         )?;

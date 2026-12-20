@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tokio::process::Command;
 use tting_os_base::{AppError, AppResult};
-use tting_os_config::{Config, Paths, ProjectConfig};
+use tting_os_config::{Config, Paths, ProjectConfig, split_project_ref};
 
 /// Windows 경로 길이 때문에 worktree 폴더는 Run id 끝 8자를 쓴다.
 pub(crate) fn short_id(run_id: &str) -> String {
@@ -90,14 +90,14 @@ pub(crate) async fn ensure_worktree(
 ) -> AppResult<PathBuf> {
     crate::rules::check_project(project)?;
     crate::rules::check_branch(branch)?;
-    let p = cfg.project(project).ok_or_else(|| {
+    let (w, p) = cfg.project(project).ok_or_else(|| {
         keyed(
             AppError::forbidden(format!("project is not in config.yml: {project}")),
             "server.error.project_not_configured",
             project,
         )
     })?;
-    let main = paths.project_git_main(&p.name);
+    let main = paths.project_git_main(&w.name, &p.name);
     if !main.join(".git").exists() {
         let has_url = p.git.as_ref().is_some_and(|g| !g.url.trim().is_empty());
         return Err(if has_url {
@@ -114,7 +114,7 @@ pub(crate) async fn ensure_worktree(
             )
         });
     }
-    let path = paths.project_run_dir(&p.name, &short_id(run_id));
+    let path = paths.project_run_dir(&w.name, &p.name, &short_id(run_id));
     if path.join(".git").exists() {
         return Ok(path);
     }
@@ -164,14 +164,14 @@ pub(crate) async fn ensure_worktree(
 
 /// 결과가 나간 Run 의 worktree 를 지운다 (브랜치는 남긴다).
 pub(crate) async fn remove_worktree(paths: &Paths, project: &str, run_id: &str) -> AppResult<bool> {
-    if crate::rules::check_project(project).is_err() {
+    let Some((ws, p)) = split_project_ref(project) else {
         return Ok(false);
-    }
-    let path = paths.project_run_dir(project, &short_id(run_id));
+    };
+    let path = paths.project_run_dir(ws, p, &short_id(run_id));
     if !path.exists() {
         return Ok(false);
     }
-    let main = paths.project_git_main(project);
+    let main = paths.project_git_main(ws, p);
     let p_s = path.to_string_lossy().to_string();
     let (ok, _) = git(&main, &["worktree", "remove", "--force", &p_s]).await?;
     if !ok {
@@ -291,37 +291,40 @@ pub(crate) async fn sync_projects(
     only: Option<&str>,
 ) -> Vec<ProjectSync> {
     let mut out = Vec::new();
-    for p in &cfg.projects {
-        if only.is_some_and(|o| o != p.name) {
-            continue;
-        }
-        let mut rep = ProjectSync {
-            project: p.name.clone(),
-            git: "no_git".into(),
-            tting: "off".into(),
-            error: None,
-        };
-        if crate::rules::check_project(&p.name).is_err() {
-            rep.git = "error".into();
-            rep.error = Some("invalid project name".into());
-            out.push(rep);
-            continue;
-        }
-        if let Some(g) = p.git.as_ref().filter(|g| !g.url.trim().is_empty()) {
-            let main = paths.project_git_main(&p.name);
-            match sync_git(&main, g.url.trim(), g.branch.as_deref()).await {
-                Ok(s) => rep.git = s.into(),
-                Err(e) => {
-                    rep.git = "error".into();
-                    rep.error = Some(e.to_string());
+    for w in &cfg.workspaces {
+        for p in &w.projects {
+            let project = format!("{}/{}", w.name, p.name);
+            if only.is_some_and(|o| o != project && o != w.name) {
+                continue;
+            }
+            let mut rep = ProjectSync {
+                project: project.clone(),
+                git: "no_git".into(),
+                tting: "off".into(),
+                error: None,
+            };
+            if crate::rules::check_project(&project).is_err() {
+                rep.git = "error".into();
+                rep.error = Some("invalid workspace or project name".into());
+                out.push(rep);
+                continue;
+            }
+            if let Some(g) = p.git.as_ref().filter(|g| !g.url.trim().is_empty()) {
+                let main = paths.project_git_main(&w.name, &p.name);
+                match sync_git(&main, g.url.trim(), g.branch.as_deref()).await {
+                    Ok(s) => rep.git = s.into(),
+                    Err(e) => {
+                        rep.git = "error".into();
+                        rep.error = Some(e.to_string());
+                    }
                 }
             }
+            // tting 서비스 자료를 받을 API 는 아직 없다
+            if p.tting {
+                rep.tting = "not_available".into();
+            }
+            out.push(rep);
         }
-        // tting 서비스 자료를 받을 API 는 아직 없다
-        if p.tting {
-            rep.tting = "not_available".into();
-        }
-        out.push(rep);
     }
     out
 }

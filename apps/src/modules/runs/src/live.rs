@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
 use tting_os_base::refs::to_ref;
@@ -13,6 +13,11 @@ use tting_os_db::rusqlite::types::Value as SqlValue;
 use tting_os_db::rusqlite::{Connection, params_from_iter};
 use tting_os_db::{RowExt, all};
 use tting_os_runtime::Ctx;
+
+#[derive(Deserialize, Default)]
+pub(crate) struct LiveArgs {
+    pub workspace: Option<String>,
+}
 
 /// 급한 순서가 뒤로 갈수록 크다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -86,14 +91,14 @@ fn arrange(rows: Vec<Live>) -> Vec<Live> {
     out
 }
 
-fn run_rows(c: &Connection) -> AppResult<Vec<Live>> {
+fn run_rows(c: &Connection, ws: &str) -> AppResult<Vec<Live>> {
     all(
         c,
         "SELECT r.id, r.task_id, r.session_id, r.state, r.pending_result, r.updated_at, i.title, i.project, r.started_at, r.model, r.waiting_for
          FROM runs r JOIN items i ON i.id = r.task_id
          WHERE (r.state IN ('queued','planning','working','waiting') OR r.pending_result = 1)
-           AND i.invalid_at IS NULL",
-        [],
+           AND i.invalid_at IS NULL AND i.workspace = ?1",
+        [ws],
         |r| {
             let state: String = r.get(3)?;
             let waiting_for: Option<String> = r.get(10)?;
@@ -119,6 +124,7 @@ struct SessionInfo {
     task: Option<String>,
     title: Option<String>,
     project: Option<String>,
+    workspace: Option<String>,
     run: Option<String>,
     model: Option<String>,
     last_at: DateTime<Utc>,
@@ -132,7 +138,7 @@ fn session_rows(c: &Connection, ids: &[String]) -> AppResult<HashMap<String, Ses
     let rows = all(
         c,
         &format!(
-            "SELECT s.id, COALESCE(s.task_id, ru.task_id), COALESCE(i.title, s.title), i.project, ru.id, s.model, s.last_at
+            "SELECT s.id, COALESCE(s.task_id, ru.task_id), COALESCE(i.title, s.title), i.project, COALESCE(i.workspace, s.workspace), ru.id, s.model, s.last_at
              FROM chat_sessions s
              LEFT JOIN runs ru ON ru.session_id = s.id
              LEFT JOIN items i ON i.id = COALESCE(s.task_id, ru.task_id)
@@ -144,8 +150,9 @@ fn session_rows(c: &Connection, ids: &[String]) -> AppResult<HashMap<String, Ses
                 task: r.get(1)?,
                 title: r.get(2)?,
                 project: r.get(3)?,
-                run: r.get(4)?,
-                model: r.get(5)?,
+                workspace: r.get(4)?,
+                run: r.get(5)?,
+                model: r.get(6)?,
                 last_at: r.time("last_at")?,
             };
             Ok((r.get::<_, String>(0)?, info))
@@ -162,22 +169,30 @@ pub(crate) fn asking(ctx: &Arc<Ctx>) -> HashSet<String> {
         .collect()
 }
 
-/// Run 마다 · 승인마다 한 줄.
-async fn rows(ctx: &Arc<Ctx>) -> AppResult<Vec<Live>> {
+/// Run 마다 · 승인마다 한 줄. 승인은 그 대화의 workspace 를 따른다.
+async fn rows(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<Live>> {
+    let default = ctx.config().default_workspace().to_string();
+    let ws = workspace
+        .filter(|w| !w.trim().is_empty())
+        .unwrap_or_else(|| default.clone());
     let asks: Vec<(String, _)> = tting_os_chat::engine(ctx)
         .processes()
         .into_iter()
         .flat_map(|p| p.approvals.into_iter().map(move |a| (p.session.clone(), a)))
         .collect();
     let ids: Vec<String> = asks.iter().map(|(s, _)| s.clone()).collect();
+    let w = ws.clone();
     let (mut rows, sessions) = ctx
         .app_sqlite()?
-        .read(move |c| Ok((run_rows(c)?, session_rows(c, &ids)?)))
+        .read(move |c| Ok((run_rows(c, &w)?, session_rows(c, &ids)?)))
         .await?;
     for (session, a) in asks {
         let Some(s) = sessions.get(&session) else {
             continue;
         };
+        if s.workspace.as_deref().unwrap_or(&default) != ws {
+            continue;
+        }
         rows.push(Live {
             task_ref: s.task.as_deref().map(to_ref),
             title: s.title.clone(),
@@ -202,22 +217,26 @@ async fn rows(ctx: &Arc<Ctx>) -> AppResult<Vec<Live>> {
 }
 
 /// `runs.live`: 답하고 있는 대화도 그 할 일이 도는 중인 것으로 치고, 할 일 대화의 안 읽은 답도 한 줄이다.
-pub(crate) async fn live(ctx: &Arc<Ctx>) -> AppResult<Value> {
-    let mut all = rows(ctx).await?;
-    all.extend(chatting(ctx).await?);
-    all.extend(answered(ctx).await?);
+pub(crate) async fn live(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> {
+    let mut all = rows(ctx, workspace.clone()).await?;
+    all.extend(chatting(ctx, workspace.clone()).await?);
+    all.extend(answered(ctx, workspace).await?);
     Ok(json!({ "items": arrange(all) }))
 }
 
 /// 살아 있는 Run 과 기다리는 승인 전부, 최근 순.
-pub async fn entries(ctx: &Arc<Ctx>) -> AppResult<Vec<Live>> {
-    let mut out = rows(ctx).await?;
+pub async fn entries(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<Live>> {
+    let mut out = rows(ctx, workspace).await?;
     out.sort_by_key(|l| std::cmp::Reverse(l.at));
     Ok(out)
 }
 
 /// 지금 답하고 있는 방의 대화 (할 일 방 · 자유 대화). 승인을 기다리는 방은 승인 줄이 따로 있어 뺀다.
-pub async fn chatting(ctx: &Arc<Ctx>) -> AppResult<Vec<Live>> {
+pub async fn chatting(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<Live>> {
+    let default = ctx.config().default_workspace().to_string();
+    let ws = workspace
+        .filter(|w| !w.trim().is_empty())
+        .unwrap_or_else(|| default.clone());
     let ids: Vec<String> = tting_os_chat::engine(ctx)
         .processes()
         .into_iter()
@@ -233,7 +252,7 @@ pub async fn chatting(ctx: &Arc<Ctx>) -> AppResult<Vec<Live>> {
         .into_iter()
         .filter_map(|id| {
             let s = sessions.get(&id)?;
-            Some(Live {
+            (s.workspace.as_deref().unwrap_or(&default) == ws).then(|| Live {
                 task_ref: s.task.as_deref().map(to_ref),
                 title: s.title.clone(),
                 project: s.project.clone(),
@@ -251,7 +270,11 @@ pub async fn chatting(ctx: &Arc<Ctx>) -> AppResult<Vec<Live>> {
 }
 
 /// 안 읽은 답이 있는 할 일 대화 (`tting_os_chat::store::unseen_answers`). 지금 답하고 있는 방은 「작업 중」이나 승인 줄이 말한다.
-async fn answered(ctx: &Arc<Ctx>) -> AppResult<Vec<Live>> {
+async fn answered(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Vec<Live>> {
+    let default = ctx.config().default_workspace().to_string();
+    let ws = workspace
+        .filter(|w| !w.trim().is_empty())
+        .unwrap_or_else(|| default.clone());
     let busy: HashSet<String> = tting_os_chat::engine(ctx)
         .processes()
         .into_iter()
@@ -266,7 +289,15 @@ async fn answered(ctx: &Arc<Ctx>) -> AppResult<Vec<Live>> {
             Ok((unseen, session_rows(c, &ids)?))
         })
         .await?;
-    Ok(answered_rows(unseen, &sessions, &busy))
+    Ok(answered_rows(unseen, &sessions, &busy)
+        .into_iter()
+        .filter(|l| {
+            l.session
+                .as_ref()
+                .and_then(|id| sessions.get(id))
+                .is_some_and(|s| s.workspace.as_deref().unwrap_or(&default) == ws)
+        })
+        .collect())
 }
 
 fn answered_rows(
@@ -399,6 +430,7 @@ mod tests {
             task: Some(task.into()),
             title: Some("정산 보고서".into()),
             project: None,
+            workspace: None,
             run: None,
             model: Some("claude-opus-5-5".into()),
             last_at: at,

@@ -1,5 +1,5 @@
-// 설정 → 연결의 Task MCP: 할 일로 쓸 계정 고르기 · 받은 것 · 볼 곳(링크) · 할 일 기준을 고치는 창 · 지원하는 서비스 안내.
-import { Badge, Button, Dialog, DialogContent, EmptyState, ErrorLine, Field, IconButton, ListRow, Section, SkeletonList, Switch, Textarea } from '@tting-os/ui'
+// 설정 → 연결의 Task MCP: 할 일로 쓸 계정 고르기 · 받은 것 · 볼 곳(링크) · 할 일 기준 · workspace 를 고르는 창 · 지원하는 서비스 안내.
+import { Badge, Button, Dialog, DialogContent, EmptyState, ErrorLine, Field, IconButton, ListRow, Section, Select, SkeletonList, Switch, Textarea } from '@tting-os/ui'
 import { ExternalLink, RefreshCw, Settings2 } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
@@ -85,6 +85,7 @@ export function TaskMcpSection({
 
 function TaskMcpRow({ row, source, connection: c, service, onChanged }: { row: TaskMcp; source: string; connection: AccountConnection; service: string; onChanged: () => void }) {
   const t = useT()
+  const workspaces = useLatest('workspaces.list', {}, { scopes: ['settings', 'projects'] }).data?.items ?? []
   const [editing, setEditing] = React.useState(false)
   const [listing, setListing] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
@@ -125,7 +126,7 @@ function TaskMcpRow({ row, source, connection: c, service, onChanged }: { row: T
           <IconButton size="sm" label={t('settings.task_mcp.read_now')} disabled={busy || stale} onClick={() => void read()}>
             <RefreshCw />
           </IconButton>
-          {row.needs_links || row.judges ? (
+          {row.needs_links || row.judges || workspaces.length > 1 ? (
             <IconButton size="sm" label={t('settings.task_mcp.edit')} onClick={() => setEditing(true)}>
               <Settings2 />
             </IconButton>
@@ -139,6 +140,7 @@ function TaskMcpRow({ row, source, connection: c, service, onChanged }: { row: T
           row={row}
           source={source}
           who={who}
+          workspaces={workspaces.map((w) => w.name)}
           onClose={() => setEditing(false)}
           onSaved={() => {
             setEditing(false)
@@ -203,20 +205,23 @@ function TaskMcpDialog({
   row,
   source,
   who,
+  workspaces,
   onClose,
   onSaved,
 }: {
   row: TaskMcp
   source: string
   who: string
+  workspaces: string[]
   onClose: () => void
   onSaved: () => void
 }) {
   const t = useT()
   // 고친 칸만 보낸다. 고치지 않은 칸은 늘 서버 값을 보인다
-  const [edited, setEdited] = React.useState<{ links?: string; criteria?: string }>({})
+  const [edited, setEdited] = React.useState<{ links?: string; criteria?: string; workspace?: string }>({})
   const links = edited.links ?? row.links.join('\n')
   const criteria = edited.criteria ?? row.criteria ?? ''
+  const workspace = edited.workspace ?? row.workspace ?? workspaces[0] ?? ''
   const [busy, setBusy] = React.useState(false)
   const list = links.split('\n').flatMap((l) => l.trim() || [])
   const figma = source === 'figma'
@@ -255,6 +260,11 @@ function TaskMcpDialog({
           {row.judges ? (
             <Field label={t('settings.task_mcp.criteria')} hint={t('settings.task_mcp.criteria_hint')} htmlFor="task-mcp-criteria">
               <Textarea id="task-mcp-criteria" rows={4} value={criteria} placeholder={t('settings.task_mcp.criteria_example')} onChange={(e) => setEdited({ ...edited, criteria: e.target.value })} />
+            </Field>
+          ) : null}
+          {workspaces.length > 1 ? (
+            <Field label={t('settings.task_mcp.workspace')} htmlFor="task-mcp-workspace">
+              <Select id="task-mcp-workspace" value={workspace} onValueChange={(w) => setEdited({ ...edited, workspace: w })} options={workspaces.map((w) => ({ value: w, label: w }))} />
             </Field>
           ) : null}
         </div>
