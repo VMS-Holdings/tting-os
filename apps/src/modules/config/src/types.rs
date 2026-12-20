@@ -11,7 +11,13 @@ pub struct Config {
     pub language: Option<String>,
     pub theme: Theme,
     pub tting: TtingSettings,
-    pub workspaces: Vec<WorkspaceConfig>,
+    pub projects: Vec<ProjectConfig>,
+    /// 옛 설정 파일의 `workspaces[].projects[]`. 읽을 때 `projects` 로 합치고, 앱 서버가 켜질 때 파일에서 지운다 (TNG-5521).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub workspaces: Vec<LegacyWorkspace>,
+    /// `workspaces` 를 `projects` 에 합칠 때 정한 새 이름.
+    #[serde(skip)]
+    pub folded: Vec<crate::FoldedName>,
     pub plugins: PluginSettings,
     pub ports: PortSettings,
     pub autostart: Option<bool>,
@@ -524,7 +530,7 @@ impl Default for TtingSettings {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct WorkspaceConfig {
+pub struct LegacyWorkspace {
     pub name: String,
     pub projects: Vec<ProjectConfig>,
 }

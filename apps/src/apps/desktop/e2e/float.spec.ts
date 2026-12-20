@@ -25,7 +25,7 @@ const settled = async (page: Page, hash: string) => {
   await expect(scope.locator('[data-screen-head]').first(), hash).toBeVisible()
 }
 
-const ALWAYS = ['today', 'tasks', 'rooms', 'chats?session=S3003', 'explorer', 'explorer?key=FP-acme-web', 'explorer?tab=archive']
+const ALWAYS = ['today', 'tasks', 'rooms', 'chats?session=S3003', 'explorer', 'explorer?key=FP-web', 'explorer?tab=archive']
 const CALLED = ['chats', 'note', 'mail', 'people', 'trigger', 'graph', 'plugins', 'market', 'plugin?key=hello', 'help', 'settings']
 
 for (const [width, height] of [[1024, 800], [1280, 800], [1440, 900], [960, 620]] as const)
@@ -150,7 +150,7 @@ test('Today: the task shows up in today’s tasks and there is no input at the t
 })
 
 test('Explorer: the task goes into the folder that is open', async ({ page }) => {
-  await page.goto(`${APP}/#/explorer?key=FP-acme-web`)
+  await page.goto(`${APP}/#/explorer?key=FP-web`)
   const screen = page.locator('[data-screen="explorer"]')
   await expect(input(page)).toHaveAttribute('aria-placeholder', /“web”/)
   await expect(float(page).getByTestId('task-project')).toHaveText('web')
@@ -159,7 +159,7 @@ test('Explorer: the task goes into the folder that is open', async ({ page }) =>
   const made = screen.locator('[data-entry-type="task"]', { hasText: 'Tidy the sign-in copy' })
   await expect(made).toBeVisible()
   await expect(made).toHaveAttribute('aria-pressed', 'true')
-  await expect(page).toHaveURL(/#\/explorer\?key=FP-acme-web$/)
+  await expect(page).toHaveURL(/#\/explorer\?key=FP-web$/)
 })
 
 test('Chatting: with no room picked the input makes a new task and its room opens in place', async ({ page }) => {

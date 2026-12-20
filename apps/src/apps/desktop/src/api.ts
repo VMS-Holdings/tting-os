@@ -4,37 +4,29 @@ import type * as T from './api-types'
 
 type Ok = { ok: true } | Record<string, unknown> | null
 
-/** 할 일 RPC 가 받는 workspace. 비우면 서버가 기본 workspace 를 쓴다 */
-type Ws = { workspace?: string }
-
 /** 메서드 이름 → [인자, 반환]. 서버 RPC 와 이름 · 모양이 같다 */
 interface Methods {
-  'workspaces.list': [{}, { items: T.Workspace[] }]
-  'workspaces.info': [{}, { items: T.WorkspaceInfo[]; default: string }]
-  'workspaces.create': [{ name: string }, { name: string }]
-  'workspaces.rename': [{ name: string; to: string }, { name: string; tasks: number }]
-  'workspaces.delete': [{ name: string }, Ok]
-  'projects.list': [{}, { items: { name: string; projects: T.ProjectInfo[] }[]; default: string }]
-  'projects.create': [Ws & { name: string; source: 'git' | 'folder' | 'empty'; url?: string; branch?: string; path?: string }, { ref: string; name: string; workspace: string; state: T.ProjectInfo['state'] }]
-  'projects.rename': [{ project: string; name: string }, { ref: string; name: string }]
+  'projects.list': [{}, { items: T.ProjectInfo[] }]
+  'projects.create': [{ name: string; source: 'git' | 'folder' | 'empty'; url?: string; branch?: string; path?: string }, { name: string; state: T.ProjectInfo['state'] }]
+  'projects.rename': [{ project: string; name: string }, { name: string }]
   'projects.delete': [{ project: string }, { ok: true; tasks: number; trash: string | null }]
   'projects.sync': [{ project?: string }, { items: { project: string; git: string; error?: string }[] }]
   'runs.place': [{ task: string; run?: string }, T.WorkPlace]
-  'folders.tree': [Ws, T.FolderTree]
-  'folders.create': [Ws & { parent_id?: string | null; kind?: string; name: string; emoji?: string | null }, { id: string }]
+  'folders.tree': [{}, T.FolderTree]
+  'folders.create': [{ parent_id?: string | null; kind?: string; name: string; emoji?: string | null }, { id: string }]
   'folders.update': [{ id: string; name?: string; emoji?: string | null; kind?: string }, Ok]
   'folders.move': [{ id: string; parent_id?: string | null }, { ok: true; retagged: number }]
   'folders.archive': [{ id: string; archived?: boolean }, Ok]
   'folders.delete': [{ id: string }, Ok]
   'folders.place': [{ ref: string; folder_id?: string | null }, { ok: true; project: string | null }]
   'folders.restore_task': [{ ref: string }, Ok]
-  'folders.cell': [Ws & { container: string; entry: string; x: number; y: number }, Ok]
-  'folders.kind_create': [Ws & { name: string; emoji: string }, { id: string }]
-  'app.today': [Ws, T.TodayResult]
-  'app.tasks': [Ws & { status?: string; topic?: string; q?: string; limit?: number; requests?: boolean }, { items: T.Item[] }]
+  'folders.cell': [{ container: string; entry: string; x: number; y: number }, Ok]
+  'folders.kind_create': [{ name: string; emoji: string }, { id: string }]
+  'app.today': [{}, T.TodayResult]
+  'app.tasks': [{ status?: string; topic?: string; q?: string; limit?: number; requests?: boolean }, { items: T.Item[] }]
   'app.item': [{ ref: string }, T.ItemDetail]
   'app.capture': [
-    Ws & {
+    {
       kind: 'task' | 'note'
       title: string
       body?: string
@@ -52,28 +44,28 @@ interface Methods {
     { ref: string; title?: string; body?: string; priority_level?: T.Priority | ''; project?: string; due?: string | null; tags?: string[]; assignee?: string },
     T.Item,
   ]
-  'app.to_task': [Ws & { from: T.TaskFrom; tasks?: T.TaskDraft[] }, { items: T.Item[] }]
+  'app.to_task': [{ from: T.TaskFrom; tasks?: T.TaskDraft[] }, { items: T.Item[] }]
   'app.made_from': [{ kind: 'note' | 'mail'; key: string }, { items: T.Item[] }]
   'app.move': [{ ref: string; status: T.TaskStatus }, T.Item]
   'app.decide': [{ ref: string; action: 'tomorrow' | 'date' | 'today' | 'ignore'; until?: string }, Ok]
   'app.undo': [{ ref: string }, Ok]
   'app.delete': [{ ref: string }, Ok]
   'app.finish': [{ ref: string }, Ok]
-  'app.memos': [Ws, { inbox: T.Item[]; with_context: T.Item[] }]
-  'app.notes': [Ws & { period: 'weekly' | 'monthly' | 'quarterly'; date?: string }, T.NotesResult]
-  'app.timeline': [Ws & { from: string; to: string; person?: string }, T.TimelineResult]
+  'app.memos': [{}, { inbox: T.Item[]; with_context: T.Item[] }]
+  'app.notes': [{ period: 'weekly' | 'monthly' | 'quarterly'; date?: string }, T.NotesResult]
+  'app.timeline': [{ from: string; to: string; person?: string }, T.TimelineResult]
   'app.people': [{}, T.PeopleResult]
   'app.person_group': [{ handle: string; group: string | null }, Ok]
   'app.person_id': [{ handle: string; field: T.PersonIdField; value: string | null }, Ok]
   'app.connections': [{ from: string; to: string }, T.ConnectionsResult]
-  'app.scrum': [Ws & { kind: 'morning' | 'evening' }, { text: string }]
+  'app.scrum': [{ kind: 'morning' | 'evening' }, { text: string }]
   'app.scrum_save': [{ handle?: string; kind: 'morning' | 'evening'; text: string }, { ok: true; saved: boolean; handle: string; kind: string }]
   'app.merge': [{ keep: string; merge: string[] }, { keep: string; merged: string[] }]
-  'app.search': [Ws & { q: string; sections?: T.SearchSection[] }, { sections: Record<T.SearchSection, T.SearchHit[]>; preparing?: boolean }]
-  'app.find': [Ws & { q: string; limit?: number }, { sections: Record<T.FoundSection, T.FoundHit[]> }]
-  'chat.rooms': [Ws & { date?: string; task?: string; kind?: T.RoomKind }, { items: T.Session[] }]
+  'app.search': [{ q: string; sections?: T.SearchSection[] }, { sections: Record<T.SearchSection, T.SearchHit[]>; preparing?: boolean }]
+  'app.find': [{ q: string; limit?: number }, { sections: Record<T.FoundSection, T.FoundHit[]> }]
+  'chat.rooms': [{ date?: string; task?: string; kind?: T.RoomKind }, { items: T.Session[] }]
   'chat.room': [{ session: string }, T.Session]
-  'chat.create': [Ws & { task?: string; model?: string; title?: string }, T.Session]
+  'chat.create': [{ task?: string; model?: string; title?: string }, T.Session]
   'chat.messages': [{ session: string; before_seq?: number; limit?: number }, { items: T.Message[] }]
   'chat.send': [{ session: string; text: string; files?: string[] }, Ok]
   /** 파일을 조각으로 보낸다. 첫 조각이 파일을 만들고, 돌려받은 `id` 로 이어 보낸다 */
@@ -102,7 +94,7 @@ interface Methods {
   'agents.set_area': [{ area: T.WorkArea; model?: string; effort?: T.Effort; ask?: string[]; deny?: string[] }, T.WorkDesign]
   'agents.save_role': [{ name: string; title?: string; model?: string; effort?: T.Effort; rules?: string }, T.WorkDesign]
   'agents.delete_role': [{ name: string }, T.WorkDesign]
-  'assistant.send': [{ session?: string; text: string; workspace?: string }, { session: string }]
+  'assistant.send': [{ session?: string; text: string }, { session: string }]
   'assistant.screen': [{ screen: { screen: string } }, Ok]
   'assistant.get': [{}, T.AssistantLibrary]
   'assistant.source_put': [{ id?: string; name?: string; mime?: string; offset: number; data: string; poster?: boolean }, T.AssistantSource]
@@ -125,15 +117,15 @@ interface Methods {
   'skills.save': [{ id: string; sections: Record<string, string> }, T.SkillDoc]
   'skills.reset': [{ id: string }, T.SkillDoc]
   'runs.list': [{ task?: string; state?: string; limit?: number }, { items: T.Run[] }]
-  'runs.live': [Ws, { items: T.LiveTask[] }]
-  'app.live': [Ws, T.LiveWork]
-  'app.my_turn': [Ws, { items: T.TurnItem[] }]
+  'runs.live': [{}, { items: T.LiveTask[] }]
+  'app.live': [{}, T.LiveWork]
+  'app.my_turn': [{}, { items: T.TurnItem[] }]
   'app.agenda': [{}, T.Agenda]
   'app.setup': [{}, T.StartState]
   'app.setup_close': [{}, Ok]
   'runs.start': [{ task: string; note: string; role?: string; model?: string }, T.Run]
   'runs.start_many': [
-    Ws & { status?: string; topic?: string; q?: string; refs?: string[]; note: string; role?: string; model?: string; limit?: number },
+    { status?: string; topic?: string; q?: string; refs?: string[]; note: string; role?: string; model?: string; limit?: number },
     T.StartManyResult,
   ]
   'runs.reply': [{ run: string; text: string; files?: string[] }, Ok]
@@ -236,7 +228,7 @@ interface Methods {
   'market.run': [{ sku_id: string; workflow_id?: string; confirm: boolean }, T.MarketRunOutcome]
   'market.runs': [{ limit?: number }, { items: T.MarketRun[] }]
   'task_mcp.list': [{}, { items: T.TaskMcp[] }]
-  'task_mcp.set': [{ account: string; enabled?: boolean; links?: string[]; workspace?: string; criteria?: string }, { ok: true }]
+  'task_mcp.set': [{ account: string; enabled?: boolean; links?: string[]; criteria?: string }, { ok: true }]
   'task_mcp.sync': [{ account: string }, { created: number; changed: number; comments: number; unsure: number }]
   'task_mcp.received': [{ account: string } | { id: string }, { items: T.ReceivedItem[] }]
   'task_mcp.decide': [{ id: string; task: boolean }, T.ReceivedItem]
@@ -403,47 +395,16 @@ function getTransport(): Promise<Transport> {
   return transport
 }
 
-/** workspace 를 받는 RPC. 화면이 따로 주지 않으면 지금 고른 workspace 를 붙인다 */
-export const WS_METHODS: ReadonlySet<string> = new Set([
-  'app.today',
-  'app.tasks',
-  'app.capture',
-  'app.to_task',
-  'app.memos',
-  'app.notes',
-  'app.timeline',
-  'app.scrum',
-  'app.search',
-  'app.find',
-  'app.live',
-  'app.my_turn',
-  'chat.rooms',
-  'chat.create',
-  'runs.live',
-  'runs.start_many',
-  'projects.create',
-  'folders.tree',
-  'folders.create',
-  'folders.cell',
-  'folders.kind_create',
-])
-let workspace: string | null = null
-export function setRequestWorkspace(w: string | null): void {
-  workspace = w
-}
-const withWorkspace = (method: string, args: unknown): unknown =>
-  workspace && WS_METHODS.has(method) && !(args as Ws).workspace ? { ...(args as object), workspace } : args
-
 export async function call<M extends Method>(method: M, args: ArgsOf<M> = {} as ArgsOf<M>): Promise<ResultOf<M>> {
   const t = await getTransport()
-  const env = await t.call(method, withWorkspace(method, args))
+  const env = await t.call(method, args)
   if (!env.ok) throw new CallError(env.error)
   return env.value as ResultOf<M>
 }
 
 export async function batch(calls: { method: Method; args?: unknown }[]): Promise<Envelope[]> {
   const t = await getTransport()
-  const r = await t.batch(calls.map((c) => ({ method: c.method, args: withWorkspace(c.method, c.args ?? {}) })))
+  const r = await t.batch(calls.map((c) => ({ method: c.method, args: c.args ?? {} })))
   return r.results
 }
 

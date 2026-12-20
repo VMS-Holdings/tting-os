@@ -27,20 +27,6 @@ test('a folder and a project open in Explorer', async ({ page }) => {
   await expect(page.locator('[data-screen="explorer"] [data-screen-head]')).toContainText('ads-billing')
 })
 
-test('folders of another workspace are not found', async ({ page }) => {
-  await page.keyboard.press('Meta+k')
-  const dialog = page.getByRole('dialog')
-  await dialog.getByRole('combobox').fill('launch')
-  await expect(dialog.getByRole('option').filter({ hasText: 'Q1 launch' })).toHaveCount(1)
-  await page.keyboard.press('Escape')
-  await page.getByTestId('workspace-picker').click()
-  await page.getByRole('menuitemradio', { name: 'side' }).click()
-  await page.keyboard.press('Meta+k')
-  await dialog.getByRole('combobox').fill('launch')
-  await expect(dialog.getByRole('status')).toHaveCount(0)
-  await expect(dialog.getByRole('option').filter({ hasText: 'Q1 launch' })).toHaveCount(0)
-})
-
 test('a person is picked on the People screen, and picking another still works', async ({ page }) => {
   await pick(page, 'carter', 'People', 'Sam Carter')
   await expect(page).toHaveURL(/#\/people\?key=sam$/)

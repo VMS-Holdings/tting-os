@@ -12,7 +12,6 @@ const item = (ref: string, status: Item['status'], title: string, topic?: string
   status,
   priority: null,
   priority_level: null,
-  workspace: 'main',
   project: null,
   due: null,
   tags: [],
@@ -38,7 +37,7 @@ describe('task filter shared by the shell and the window views', () => {
   it('belongs in its project, or in its topic when it has none', () => {
     const t = item('#5', 'todo', 'x', 'auth')
     expect(belongsIn(t)).toBe('auth')
-    expect(belongsIn({ ...t, project: 'main/web' })).toBe('web')
+    expect(belongsIn({ ...t, project: 'web' })).toBe('web')
     expect(belongsIn(item('#6', 'todo', 'x'))).toBeNull()
   })
 
@@ -74,10 +73,9 @@ describe('task filter shared by the shell and the window views', () => {
     expect(dueFilterOf('soon')).toBeNull()
   })
 
-  it('filters by project name with or without the workspace in front', () => {
+  it('filters by project name', () => {
     const a = { ...item('#1', 'todo', 'a'), project: 'web' }
-    const b = { ...item('#2', 'todo', 'b'), project: 'main/web' }
     const c = { ...item('#3', 'todo', 'c'), project: 'api' }
-    expect(matchTasks([a, b, c], { project: 'web' }).map((i) => i.ref)).toEqual(['#1', '#2'])
+    expect(matchTasks([a, c], { project: 'web' }).map((i) => i.ref)).toEqual(['#1'])
   })
 })

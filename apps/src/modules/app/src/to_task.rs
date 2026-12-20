@@ -10,7 +10,7 @@ use tting_os_db::rusqlite::params;
 use tting_os_db::{Json, all};
 use tting_os_runtime::Ctx;
 
-use crate::actions::{assignee_handle, workspace_or_default};
+use crate::actions::assignee_handle;
 use crate::activity::{self, Via};
 use crate::tasks::{self, ITEM_COLUMNS, Item, NewTask};
 use crate::{board, memos};
@@ -49,7 +49,6 @@ pub(crate) struct ToTaskArgs {
     /// 비우면 원문 제목으로 하나 만든다.
     #[serde(default)]
     tasks: Vec<Draft>,
-    workspace: Option<String>,
     #[serde(default, rename = "_via")]
     via: Via,
 }
@@ -131,7 +130,6 @@ pub(crate) async fn to_task(ctx: &Ctx, a: ToTaskArgs) -> AppResult<Value> {
     let who = a.via.who();
     let pool = ctx.app_sqlite()?;
     let src = read_source(ctx, &a.from).await?;
-    let workspace = workspace_or_default(ctx, a.workspace);
     let drafts = if a.tasks.is_empty() {
         vec![Draft {
             title: src.title.clone(),
@@ -154,7 +152,6 @@ pub(crate) async fn to_task(ctx: &Ctx, a: ToTaskArgs) -> AppResult<Value> {
             title: d.title,
             body: d.body.or_else(|| src.body.clone()),
             url: src.url.clone(),
-            workspace: Some(workspace.clone()),
             project: d.project.filter(|p| !p.is_empty()),
             due: due.map(parse_day).transpose()?,
             meta: Some(meta),

@@ -15,7 +15,6 @@ import { act } from './data'
 import { voiceRingAt } from './hold'
 import { chatRoute, go } from './nav'
 import { isDownloadError, onVoice, percentOf, voiceDownload, voiceError, voiceStart, voiceStatus, voiceStop } from './voice'
-import { useWorkspace } from './workspace'
 
 /** 설정에 이름이 없으면 그 언어의 기본 이름 */
 export const assistantName = (s: SettingsView | undefined): string => s?.assistant.name?.trim() || tt('assistant.default_name')
@@ -87,21 +86,20 @@ function Called() {
 
 /** 비서와 나누는 대화 하나. 글로 시키든 말로 시키든 같은 일반 대화에 쌓인다 */
 function useTalk(session: string | null) {
-  const workspace = useWorkspace()
   const [starting, setStarting] = React.useState(false)
   const view = useSession(session, true)
-  const now = React.useRef({ view, session, workspace })
-  now.current = { view, session, workspace }
+  const now = React.useRef({ view, session })
+  now.current = { view, session }
   const scroll = React.useRef<HTMLDivElement>(null)
   const working = starting || view.busy || view.running
   React.useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
   }, [view.messages, view.live, view.approvals, view.failure, view.busy])
   const send = React.useCallback(async (text: string): Promise<boolean> => {
-    const { view, session, workspace } = now.current
+    const { view, session } = now.current
     setStarting(true)
     view.setBusy(true)
-    const r = await act('assistant.send', { session: session ?? undefined, text, workspace: workspace ?? undefined })
+    const r = await act('assistant.send', { session: session ?? undefined, text })
     setStarting(false)
     if (!r) {
       now.current.view.setBusy(false)

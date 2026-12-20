@@ -1,22 +1,16 @@
 //! `app.live` — heading 「진행 중인 작업」: 지금 돌고 있거나 내 답을 기다리는 것을 한 목록으로.
-//! Run · 승인 · 답하고 있는 대화(고른 workspace) + 수집 · 예약 프롬프트 작업 · Marketplace 실행(앱 전체), 그리고 다음 예약.
+//! Run · 승인 · 답하고 있는 대화 + 수집 · 예약 프롬프트 작업 · Marketplace 실행(앱 전체), 그리고 다음 예약.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde::Deserialize;
 use serde_json::{Value, json};
 use tting_os_base::AppResult;
 use tting_os_runs::{Live, LiveKind};
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::{AgentClient, Rpc};
+use tting_os_server_kit::{AgentClient, NoArgs, Rpc};
 
 const MEMORY_TIMEOUT: Duration = Duration::from_secs(2);
-
-#[derive(Deserialize, Default)]
-struct LiveArgs {
-    workspace: Option<String>,
-}
 
 /// 그 Run · 승인이 있는 방 (할 일 방, 할 일이 없으면 그 대화).
 pub(crate) fn room_of(l: &Live) -> Value {
@@ -80,18 +74,13 @@ fn newest_first(items: &mut [Value]) {
     items.sort_by(|a, b| b["at"].as_str().cmp(&a["at"].as_str()));
 }
 
-pub(crate) async fn live(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> {
-    let mut items: Vec<Value> = tting_os_runs::live_entries(ctx, workspace.clone())
+pub(crate) async fn live(ctx: &Arc<Ctx>) -> AppResult<Value> {
+    let mut items: Vec<Value> = tting_os_runs::live_entries(ctx)
         .await?
         .iter()
         .map(run_item)
         .collect();
-    items.extend(
-        tting_os_runs::live_chats(ctx, workspace)
-            .await?
-            .iter()
-            .map(chat_item),
-    );
+    items.extend(tting_os_runs::live_chats(ctx).await?.iter().map(chat_item));
     for c in collecting(ctx).await {
         let title = if c["source"].is_null() {
             &c["account"]
@@ -122,9 +111,11 @@ pub(crate) async fn live(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult
 
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
-    r.handle(&ctx, "app.live", |c, a: LiveArgs| async move {
-        live(&c, a.workspace).await
-    });
+    r.handle(
+        &ctx,
+        "app.live",
+        |c, _: NoArgs| async move { live(&c).await },
+    );
     r
 }
 

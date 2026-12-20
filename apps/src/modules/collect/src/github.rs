@@ -1,5 +1,5 @@
 //! GitHub REST 검색으로 등록된 project 저장소의 PR · 이슈 · 커밋 · 리뷰 요청.
-//! 수집 대상은 `config.yml` `workspaces[].projects[].git.url` 의 GitHub 저장소뿐이고, 구독은 (계정, 저장소, 명부 사람)마다 하나다.
+//! 수집 대상은 `config.yml` `projects[].git.url` 의 GitHub 저장소뿐이고, 구독은 (계정, 저장소, 명부 사람)마다 하나다.
 
 use std::sync::LazyLock;
 
@@ -68,9 +68,8 @@ pub fn github_repo(url: &str) -> Option<String> {
 /// 설정에 등록된 project 저장소 (중복 없이).
 pub fn project_repos(cfg: &tting_os_config::Config) -> Vec<String> {
     let mut v: Vec<String> = cfg
-        .workspaces
+        .projects
         .iter()
-        .flat_map(|w| w.projects.iter())
         .filter_map(|p| p.git.as_ref().and_then(|g| github_repo(&g.url)))
         .collect();
     v.sort();

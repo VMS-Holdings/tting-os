@@ -70,7 +70,7 @@ export function PluginFrame({
   info: PluginFrameInfo
   active: boolean
   route: unknown
-  /** 보기 자리에서 셸이 가진 거르기 · 검색 · workspace. 바뀌면 `context` 로 알린다 */
+  /** 보기 자리에서 셸이 가진 거르기 · 검색. 바뀌면 `context` 로 알린다 */
   context?: Record<string, unknown>
   /** 칸 이름 (없으면 플러그인 이름) */
   label?: string

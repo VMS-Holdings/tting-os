@@ -162,7 +162,6 @@ const taskRows = (): TaskMcp[] =>
       enabled: false,
       needs_links: a.source === 'notion' || a.source === 'figma',
       links: [],
-      workspace: null,
       judges: !['jira', 'trello', 'notion'].includes(a.source ?? ''),
       criteria: null,
       open: 0,

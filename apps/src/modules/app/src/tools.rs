@@ -11,10 +11,7 @@ use tting_os_mcp::{
 };
 use tting_os_runtime::Ctx;
 
-use crate::actions::{
-    CaptureArgs, DecideArgs, ReportArgs, capture, decide_ref, report_ref, today,
-    workspace_or_default,
-};
+use crate::actions::{CaptureArgs, DecideArgs, ReportArgs, capture, decide_ref, report_ref, today};
 use crate::activity::{self, Who};
 use crate::tasks::{self, ListFilter, Patch};
 use crate::{finish, item, search};
@@ -67,17 +64,14 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         &skills,
         "list_tasks",
         vec![
-            arg("workspace", string()),
             arg("status", string()),
             arg("topic", string()),
             arg("q", string()),
             limit_arg(),
         ],
         |c, a, _| async move {
-            let ws = workspace_or_default(&c, str_arg(&a, "workspace").map(Into::into));
             let f = ListFilter {
                 kind: None,
-                workspace: Some(ws),
                 project: None,
                 status: str_arg(&a, "status").map(Into::into),
                 topic: str_arg(&a, "topic").map(Into::into),
@@ -97,8 +91,8 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
         },
     )?;
 
-    reg.define_with(&ctx, &skills, "today", vec![arg("workspace", string())], |c, a, _| async move {
-            let t = today(&c, str_arg(&a, "workspace").map(Into::into)).await?;
+    reg.define_with(&ctx, &skills, "today", vec![], |c, _, _| async move {
+            let t = today(&c).await?;
             let col = |v: &Vec<Value>| v.iter().map(brief).collect::<Vec<_>>();
             let summary = format!(
                 "Requests {} · Check {} · Waiting {} · Todo {} · In progress {} · In review {}",
@@ -131,12 +125,10 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
             arg("priority", enumeration(&["P0", "P1", "P2", "P3"])),
             arg("due", string()),
             arg("context_ref", string()),
-            arg("workspace", string()),
             arg("project", string()),
         ],
         |c, a, _| async move {
             let args = CaptureArgs {
-                workspace: str_arg(&a, "workspace").map(Into::into),
                 project: str_arg(&a, "project").map(Into::into),
                 kind: str_arg(&a, "kind").map(Into::into),
                 title: require_str(&a, "title")?.to_string(),
@@ -285,7 +277,7 @@ pub(crate) fn register(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 .and_then(Value::as_i64)
                 .unwrap_or(SEARCH_LIMIT_DEFAULT)
                 .clamp(1, 100);
-            let v = search::search(&c, require_str(&a, "q")?, sections, limit, None).await?;
+            let v = search::search(&c, require_str(&a, "q")?, sections, limit).await?;
             let counts: Vec<String> = v["sections"]
                 .as_object()
                 .map(|m| {

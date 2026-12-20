@@ -190,8 +190,6 @@ function scrumText(kind: 'morning' | 'evening'): string {
 const SAVED_SCRUM = new Map<string, string>()
 const savedScrum = (handle: string, kind: 'morning' | 'evening') => SAVED_SCRUM.get(`${handle}:${kind}`)
 
-const inWorkspace = (t: Item, ws: string | undefined) => !ws || t.workspace === ws
-
 /** 노트는 지금 경로로 고치고, 페이지가 없어졌으면 gone (서버와 같다) */
 function originOf(item: Item): TaskOrigin | null {
   const o = item.meta.origin as TaskOrigin | undefined
@@ -211,16 +209,16 @@ function person(raw: string): string {
 const isRequest = (t: Item) => (t.status === 'todo' || t.status === 'backlog') && t.source !== 'app' && !decisions.has(t.id)
 
 /** 밖에서 들어와 아직 정하지 않은 할 일 (할 일 화면의 「요청」과 오늘 화면 「내 차례」가 같이 쓴다) */
-export const requestsIn = (workspace: string | undefined): Item[] => TASKS.filter((t) => inWorkspace(t, workspace) && isRequest(t))
+export const requests = (): Item[] => TASKS.filter(isRequest)
 
 const TODO_SHOWN = 7
 const URGENCY = ['urgent', 'high', 'medium', 'low', 'none']
 
 /** 서버 `todo_list`: 오늘 하기로 한 것, 기한이 오늘이거나 지난 것, 진행 중, 그다음 우선순위 순 */
-function todo(workspace: string | undefined): { items: Item[]; total: number } {
+function todo(): { items: Item[]; total: number } {
   const group = (t: Item) => (t.due && t.due <= day(0) ? 0 : t.status === 'in_progress' ? 1 : 2)
   const key = (t: Item) => [decisions.get(t.id)?.action === 'today' ? 0 : 1, group(t), URGENCY.indexOf(t.priority_level ?? 'none'), t.due ?? '9']
-  const list = TASKS.filter((t) => t.meta.person === 'alex' && !hidden(t) && inWorkspace(t, workspace) && (t.status === 'todo' || t.status === 'in_progress')).sort((a, b) => {
+  const list = TASKS.filter((t) => t.meta.person === 'alex' && !hidden(t) && (t.status === 'todo' || t.status === 'in_progress')).sort((a, b) => {
     const [ka, kb] = [key(a), key(b)]
     const at = ka.findIndex((v, i) => v !== kb[i])
     return at < 0 ? 0 : ka[at]! < kb[at]! ? -1 : 1
@@ -245,9 +243,9 @@ const AGENDA: AgendaItem[] = EMPTY
 let setupClosed = false
 
 const handlers = {
-  'app.today': ({ workspace }) => ({
-    todo: todo(workspace),
-    waiting: WAITING.filter((t) => inWorkspace(t, workspace)),
+  'app.today': () => ({
+    todo: todo(),
+    waiting: [...WAITING],
     scrum: { morning: savedScrum('alex', 'morning') ?? (EMPTY ? null : scrumText('morning')), evening: savedScrum('alex', 'evening') ?? null },
   }),
 
@@ -263,9 +261,9 @@ const handlers = {
     return { ok: true }
   },
 
-  'app.tasks': ({ workspace, status, topic, q, limit, requests }) => {
-    if (requests) return { items: requestsIn(workspace) }
-    let items = TASKS.filter((t) => inWorkspace(t, workspace)).filter((t) => !status || status === 'all' || (status === 'open' ? t.status !== 'done' : t.status === status))
+  'app.tasks': ({ status, topic, q, limit, requests: onlyRequests }) => {
+    if (onlyRequests) return { items: requests() }
+    let items = TASKS.filter((t) => !status || status === 'all' || (status === 'open' ? t.status !== 'done' : t.status === status))
     if (topic) items = items.filter((t) => t.meta.topic === topic)
     if (q) items = items.filter((t) => (t.title ?? '').includes(q) || (t.body ?? '').includes(q))
     return { items: limit ? items.slice(0, limit) : items }
@@ -291,7 +289,7 @@ const handlers = {
   },
 
   'app.to_task': (args) => {
-    const { from, tasks, workspace } = args
+    const { from, tasks } = args
     let origin: TaskOrigin
     let body: string | null = null
     let url: string | null = null
@@ -321,7 +319,6 @@ const handlers = {
         status: 'todo',
         priority: null,
         priority_level: 'none',
-        workspace: workspace ?? 'acme',
         project: d.project ?? null,
         due: d.due ?? null,
         tags: [],
@@ -352,7 +349,7 @@ const handlers = {
   },
 
   'app.capture': (args) => {
-    const { kind, title, body, status, priority_level, due, context_ref, workspace, project, assignee } = args
+    const { kind, title, body, status, priority_level, due, context_ref, project, assignee } = args
     const who = assignee ? person(assignee) : null
     const id = newId(kind === 'task' ? 'T' : 'M')
     const item: Item = {
@@ -364,7 +361,6 @@ const handlers = {
       status: kind === 'task' ? ((status as TaskStatus) ?? 'todo') : null,
       priority: null,
       priority_level: priority_level ?? 'none',
-      workspace: workspace ?? 'acme',
       project: project ?? null,
       due: due ?? null,
       tags: [],

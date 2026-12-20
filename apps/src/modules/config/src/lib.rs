@@ -9,8 +9,8 @@ mod work;
 
 pub use edit::{EditOp, edit_config_file, replace_config_file, revision_of};
 pub use local::{
-    DEFAULT_VAULT, DEFAULT_WORKSPACE, NAME_MAX_CHARS, apply_local_vaults, split_project_ref,
-    valid_name, workspaces_op,
+    DEFAULT_VAULT, FoldedName, NAME_MAX_CHARS, apply_local_vaults, fold_names, project_name,
+    projects_op, valid_name,
 };
 pub use paths::Paths;
 pub use shortcut::normalize_shortcut;
@@ -38,6 +38,7 @@ pub fn parse(text: &str) -> AppResult<Config> {
     let mut config: Config =
         serde_yaml::from_str(text).map_err(|e| AppError::invalid(format!("config.yml: {e}")))?;
     config.fill_accounts();
+    config.fold_workspaces();
     Ok(config)
 }
 

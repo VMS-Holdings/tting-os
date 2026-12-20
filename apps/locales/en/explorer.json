@@ -87,10 +87,11 @@
   "menu_delete_project": "Delete project",
   "dialog_rename_project": "Rename project",
   "confirm_delete_project": "Delete project {name}?",
-  "confirm_delete_project_body": "Its tasks stay and only lose the project. The working folder is moved to the trash of this workspace ({path}).",
+  "confirm_delete_project_body": "Its tasks stay and only lose the project. The working folder is moved to the project trash ({path}).",
   "info_work_dir": "Working folder",
   "place": "Works in",
   "place_none": "No project",
+  "top": "Top level",
   "place_new_branch": "new branch from {branch}",
   "place_branch": "branch {branch}"
 }

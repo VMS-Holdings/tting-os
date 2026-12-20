@@ -36,7 +36,7 @@ push('S3001', 'user', 'Where are we on the billing report automation?', {}, 140)
 push(
   'S3001',
   'assistant',
-  '**Run A** is reworking the daily aggregation query right now, and **Run B** has finished a draft of the Slack message format.\n\n- Run A: adding the impression dedupe CTE\n- Run B: waiting on results (1 open question)\n\nYou can answer the question from Run B\'s workspace.',
+  '**Run A** is reworking the daily aggregation query right now, and **Run B** has finished a draft of the Slack message format.\n\n- Run A: adding the impression dedupe CTE\n- Run B: waiting on results (1 open question)\n\nYou can answer Run B\'s question in its Run panel.',
   {},
   139,
 )
@@ -69,7 +69,7 @@ if (EMPTY) APPROVALS.clear()
 
 push('S3002', 'user', 'Which direction is the conversion rate card mockup going?', {}, 90)
 push('S3002', 'assistant', 'The mockup Run made two card variants (big number · sparkline). Open **Results** in the Run to take a look and leave comments.', {}, 88)
-tool('S3002', 'w1', 'Write', '/Users/alex/.tting/workspace/acme/cvr-card-notes.md', 87)
+tool('S3002', 'w1', 'Write', '/Users/alex/.tting/project/cvr-card-notes.md', 87)
 push('S3002', 'assistant', 'I wrote the decision notes to a document. Leave comments on it and I will apply them.', {}, 86)
 
 push('S3004', 'user', 'Figure out why the pixel fires twice', {}, 60)

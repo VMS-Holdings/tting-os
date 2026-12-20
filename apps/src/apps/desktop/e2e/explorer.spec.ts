@@ -11,10 +11,10 @@ test('Explorer holds tasks only: project folders, my folders, the archive and ta
   await open(page, 'tasks')
   await tab(page, 'Explorer').click()
   await expect(page).toHaveURL(/#\/explorer$/)
-  await expect(crumbs(page).getByRole('button')).toHaveText(['acme'])
-  for (const key of ['folder:FP-acme-web', 'folder:FP-acme-ads-billing', 'folder:F-reading', 'sys:archive', 'group:active']) await expect(entry(page, key)).toBeVisible()
+  await expect(crumbs(page).getByRole('button')).toHaveText(['Top level'])
+  for (const key of ['folder:FP-web', 'folder:FP-ads-billing', 'folder:F-reading', 'sys:archive', 'group:active']) await expect(entry(page, key)).toBeVisible()
   await expect(entry(page, 'sys:archive')).toContainText('3 finished tasks')
-  await expect(entry(page, 'folder:FP-acme-web')).toContainText('2 tasks')
+  await expect(entry(page, 'folder:FP-web')).toContainText('2 tasks')
 
   const kinds = () => screen(page).locator('[data-entry]').evaluateAll((els) => [...new Set(els.map((el) => el.getAttribute('data-entry-type')))].sort())
   expect(await kinds()).toEqual(['archive', 'folder', 'group', 'task'])
@@ -30,23 +30,23 @@ test('Explorer holds tasks only: project folders, my folders, the archive and ta
 
 test('a project folder holds a group for work in progress, the other tasks as files, and folders', async ({ page }) => {
   await open(page)
-  await entry(page, 'folder:FP-acme-ads-billing').dblclick()
-  await expect(page).toHaveURL(/#\/explorer\?key=FP-acme-ads-billing$/)
-  await expect(crumbs(page).getByRole('button')).toHaveText(['acme', 'ads-billing'])
+  await entry(page, 'folder:FP-ads-billing').dblclick()
+  await expect(page).toHaveURL(/#\/explorer\?key=FP-ads-billing$/)
+  await expect(crumbs(page).getByRole('button')).toHaveText(['Top level', 'ads-billing'])
   await expect(entry(page, 'group:active')).toContainText('1 task')
   await expect(entry(page, 'task:T1016')).toContainText('Backlog')
   await expect(entry(page, 'sys:archive')).toHaveCount(0)
 
   await entry(page, 'group:active').dblclick()
-  await expect(crumbs(page).getByRole('button')).toHaveText(['acme', 'ads-billing', 'In progress'])
+  await expect(crumbs(page).getByRole('button')).toHaveText(['Top level', 'ads-billing', 'In progress'])
   await expect(entry(page, 'task:T1001')).toBeVisible()
   await entry(page, 'task:T1001').dblclick()
   await expect(page).toHaveURL(/#\/rooms\?task=%23T1001$/)
 
   await page.getByTestId('nav-back').click()
   await page.getByTestId('nav-back').click()
-  await expect(crumbs(page).getByRole('button')).toHaveText(['acme', 'ads-billing'])
-  await crumbs(page).getByRole('button', { name: 'acme' }).click()
+  await expect(crumbs(page).getByRole('button')).toHaveText(['Top level', 'ads-billing'])
+  await crumbs(page).getByRole('button', { name: 'Top level' }).click()
   await expect(page).toHaveURL(/#\/explorer$/)
 })
 
@@ -95,25 +95,25 @@ test('dragging moves a task into a folder and into the archive, and it comes bac
   await entry(page, 'task:T1003').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Restore' }).click()
   await expect(entry(page, 'task:T1003')).toHaveCount(0)
-  await crumbs(page).getByRole('button', { name: 'acme' }).click()
+  await crumbs(page).getByRole('button', { name: 'Top level' }).click()
   await expect(entry(page, 'task:T1003')).toContainText('Todo')
 })
 
 test('arrow keys move between icons, Enter opens, and the list shows the same things', async ({ page }) => {
   await open(page)
-  await entry(page, 'folder:FP-acme-ads-billing').click()
+  await entry(page, 'folder:FP-ads-billing').click()
   await page.keyboard.press('ArrowRight')
-  await expect(entry(page, 'folder:FP-acme-audience')).toHaveAttribute('aria-pressed', 'true')
+  await expect(entry(page, 'folder:FP-audience')).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Enter')
-  await expect(crumbs(page).getByRole('button')).toHaveText(['acme', 'web'])
+  await expect(crumbs(page).getByRole('button')).toHaveText(['Top level', 'web'])
   await page.keyboard.press('Meta+ArrowUp')
   await expect(page).toHaveURL(/#\/explorer$/)
 
   const icons = await screen(page).locator('[data-entry]').count()
   await screen(page).getByRole('radio', { name: 'List' }).click()
   await expect(screen(page).locator('[data-list-view] [data-entry]')).toHaveCount(icons)
-  await entry(page, 'folder:FP-acme-web').dblclick()
+  await entry(page, 'folder:FP-web').dblclick()
   await expect(entry(page, 'folder:F-launch')).toContainText('Q1 launch')
   await page.reload()
   await expect(screen(page).locator('[data-list-view]')).toBeVisible()
@@ -146,7 +146,7 @@ test('the tutorial shows the folder screen and then the side navigation, and Hel
 })
 
 test('a new task is written in the floating input and lands in the folder that is open', async ({ page }) => {
-  await open(page, 'explorer?key=FP-acme-web')
+  await open(page, 'explorer?key=FP-web')
   await screen(page).locator('[data-tour="explorer"]').click({ button: 'right', position: { x: 700, y: 420 } })
   await page.getByRole('menuitem', { name: 'New task' }).click()
   const composer = page.locator('[data-float] [data-float-composer]')
@@ -159,7 +159,7 @@ test('a new task is written in the floating input and lands in the folder that i
   const made = screen(page).locator('[data-entry-type="task"]', { hasText: 'Tidy the sign-in copy' })
   await expect(made).toBeVisible()
   await expect(made).toHaveAttribute('aria-pressed', 'true')
-  await expect(page).toHaveURL(/#\/explorer\?key=FP-acme-web$/)
+  await expect(page).toHaveURL(/#\/explorer\?key=FP-web$/)
   await expect(text).toHaveText('')
 
   await entry(page, 'folder:F-launch').dblclick()
@@ -167,9 +167,9 @@ test('a new task is written in the floating input and lands in the folder that i
   await text.fill('Write the launch checklist')
   await text.press('Enter')
   await expect(screen(page).locator('[data-entry-type="task"]', { hasText: 'Write the launch checklist' })).toBeVisible()
-  await crumbs(page).getByRole('button', { name: 'acme' }).click()
+  await crumbs(page).getByRole('button', { name: 'Top level' }).click()
   await expect(screen(page).locator('[data-entry-type="task"]', { hasText: 'Write the launch checklist' })).toHaveCount(0)
-  await expect(entry(page, 'folder:FP-acme-web')).toContainText('4 tasks')
+  await expect(entry(page, 'folder:FP-web')).toContainText('4 tasks')
 })
 
 test('tasks are combined on this screen by picking their files', async ({ page }) => {
@@ -206,7 +206,7 @@ test('New task and Combine tasks in the title row always do something from this 
   await expect(screen(page).getByTestId('explorer-merge')).toBeVisible()
   await page.keyboard.press('Escape')
 
-  await open(page, 'explorer?key=FP-acme-web')
+  await open(page, 'explorer?key=FP-web')
   await expect(entry(page, 'folder:F-launch')).toBeVisible()
   await expect(screen(page).getByTestId('new-task')).toHaveCount(0)
   await page.keyboard.press('n')
@@ -216,7 +216,7 @@ test('New task and Combine tasks in the title row always do something from this 
 test('in a narrow window the title-row buttons shrink to icons so the whole path shows', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 })
   await open(page, 'explorer?key=F-launch')
-  await expect(crumbs(page).getByRole('button')).toHaveText(['acme', 'web', 'Q1 launch'])
+  await expect(crumbs(page).getByRole('button')).toHaveText(['Top level', 'web', 'Q1 launch'])
   expect(await crumbs(page).getByRole('button').evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).length)).toBe(0)
   await expect(screen(page).getByRole('button', { name: 'New folder' })).toBeVisible()
   await expect(screen(page).getByTestId('new-folder').locator('span')).toBeHidden()

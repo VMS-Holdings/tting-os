@@ -24,7 +24,6 @@ import { ToolsPage } from './ToolsPage'
 import { AccountPage } from './TtingPages'
 import { useSettings } from './useSettings'
 import { WorkPage } from './WorkPage'
-import { WorkspacePage } from './WorkspacePage'
 
 /** 스킬 · 프롬프트/스킬 테스트는 상세가 있어 스스로 화면을 채운다 */
 const PAGES: Record<Exclude<MenuId, 'skills' | 'lab'>, React.ComponentType> = {
@@ -33,7 +32,6 @@ const PAGES: Record<Exclude<MenuId, 'skills' | 'lab'>, React.ComponentType> = {
   notifications: NotificationsPage,
   assistant: AssistantPage,
   general: GeneralPage,
-  workspace: WorkspacePage,
   models: ModelsPage,
   work: WorkPage,
   status: StatusPage,

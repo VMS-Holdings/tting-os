@@ -188,7 +188,7 @@ pub async fn run(
     // Scrum (오늘 아침 · 저녁)
     let heads = tting_os_app::ScrumHeads::english();
     for kind in ["morning", "evening"] {
-        let text = match tting_os_app::notes::scrum(app, kind, me, today, None, &heads).await {
+        let text = match tting_os_app::notes::scrum(app, kind, me, today, &heads).await {
             Ok(t) if !t.trim().is_empty() => t,
             Ok(_) => continue,
             Err(e) => {

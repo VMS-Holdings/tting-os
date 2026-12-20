@@ -28,12 +28,7 @@ pub async fn people(
     heads: &board::ScrumHeads,
 ) -> AppResult<Value> {
     let (items, saved) = db
-        .read(move |c| {
-            Ok((
-                board::load_items(c, None)?,
-                crate::scrum::saved_on(c, today)?,
-            ))
-        })
+        .read(move |c| Ok((board::load_items(c)?, crate::scrum::saved_on(c, today)?)))
         .await?;
     let out: Vec<Value> = people
         .iter()

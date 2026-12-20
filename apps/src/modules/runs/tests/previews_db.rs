@@ -22,7 +22,8 @@ struct Env {
     _t: TestCtx,
 }
 
-const GIT_PROJECT: &str = "workspaces:\n  - name: acme\n    projects:\n      - name: web\n        git: { url: 'https://github.com/acme/web', branch: main }\n";
+const GIT_PROJECT: &str =
+    "projects:\n  - name: web\n    git: { url: 'https://github.com/acme/web', branch: main }\n";
 
 fn git(dir: &Path, args: &[&str]) {
     let ok = std::process::Command::new("git")
@@ -46,7 +47,7 @@ fn git(dir: &Path, args: &[&str]) {
 
 async fn env() -> Env {
     let t = TestCtx::sqlite(GIT_PROJECT).await;
-    let main = t.paths().project_git_main("acme", "web");
+    let main = t.paths().project_git_main("web");
     std::fs::create_dir_all(&main).unwrap();
     git(&main, &["init", "-q", "-b", "main"]);
     std::fs::write(main.join("README.md"), "x").unwrap();
@@ -117,7 +118,7 @@ async fn room(e: &Env, title: &str) -> (String, model::Run, String) {
     let run = model::get(e.ctx.app_sqlite().unwrap(), r["run"].as_str().unwrap())
         .await
         .unwrap();
-    let chat = tting_os_chat::create_room(&e.ctx, Some(&format!("#{t}")), None, None, None)
+    let chat = tting_os_chat::create_room(&e.ctx, Some(&format!("#{t}")), None, None)
         .await
         .unwrap();
     (t, run, chat.id)
@@ -577,7 +578,7 @@ async fn files_a_run_changed_in_its_worktree_are_outputs() {
     let w = e
         .tool(
             "run_workspace",
-            json!({"run": run.id, "project": "acme/web", "branch": "docs/spec"}),
+            json!({"run": run.id, "project": "web", "branch": "docs/spec"}),
             &rs,
         )
         .await

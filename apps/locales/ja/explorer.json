@@ -87,10 +87,11 @@
   "menu_delete_project": "プロジェクトを削除",
   "dialog_rename_project": "プロジェクト名を変更",
   "confirm_delete_project": "プロジェクト {name} を削除しますか？",
-  "confirm_delete_project_body": "タスクは残り、プロジェクトだけが外れます。作業フォルダはこの workspace のゴミ箱（{path}）に移します。",
+  "confirm_delete_project_body": "タスクは残り、プロジェクトだけが外れます。作業フォルダはプロジェクトのゴミ箱（{path}）に移します。",
   "info_work_dir": "作業フォルダ",
   "place": "作業場所",
   "place_none": "プロジェクトなし",
+  "top": "最上位",
   "place_new_branch": "{branch} から新しいブランチ",
   "place_branch": "ブランチ {branch}"
 }

@@ -84,19 +84,11 @@ fn tools_register_against_real_skills() {
         "app.scrum",
         "app.scrum_save",
         "app.search",
-        "workspaces.list",
     ] {
         assert!(rpc.names().contains(&m), "{m}");
     }
     assert!(!rpc.names().contains(&"app.merge"));
-}
-
-#[tokio::test]
-async fn workspaces_list_falls_back_to_default() {
-    let t = ctx();
-    let c = t.ctx.clone();
-    let w = call(&c, "workspaces.list", json!({})).await;
-    assert_eq!(w["items"], json!([{"name": "default", "projects": []}]));
+    assert!(!rpc.names().contains(&"workspaces.list"));
 }
 
 async fn call(c: &Arc<Ctx>, m: &str, a: Value) -> Value {
@@ -851,18 +843,18 @@ async fn reports_and_memos_land_on_the_task_activity() {
     assert_eq!(d["activity"][1]["detail"]["title"], "플러그인 메모");
 }
 
-/// Today 의 「요청 N」과 그것이 여는 목록이 같은 할 일이다 (workspace · 미룬 것 · 상태까지).
+/// Today 의 「요청 N」과 그것이 여는 목록이 같은 할 일이다 (미룬 것 · 상태까지).
 #[tokio::test]
 async fn today_requests_open_the_same_tasks() {
     let (t, pool) = db_ctx().await;
     let c = t.ctx.clone();
-    for (n, source, status, ws) in [
-        (1, "slack", "todo", "default"),
-        (2, "linear", "backlog", "default"),
-        (3, "slack", "in_progress", "default"),
-        (4, "manual", "todo", "default"),
-        (5, "slack", "todo", "side"),
-        (6, "slack", "todo", "default"),
+    for (n, source, status) in [
+        (1, "slack", "todo"),
+        (2, "linear", "backlog"),
+        (3, "slack", "in_progress"),
+        (4, "manual", "todo"),
+        (5, "slack", "todo"),
+        (6, "slack", "todo"),
     ] {
         tting_os_app::tasks::create(
             &pool,
@@ -871,7 +863,6 @@ async fn today_requests_open_the_same_tasks() {
                 source: Some(source.into()),
                 source_id: Some(format!("s{n}")),
                 status: Some(status.into()),
-                workspace: Some(ws.into()),
                 ..Default::default()
             },
         )
@@ -888,19 +879,17 @@ async fn today_requests_open_the_same_tasks() {
         .clone();
     call(&c, "app.decide", json!({"ref": six, "action": "tomorrow"})).await;
 
-    for (ws, want) in [("default", vec!["t1", "t2"]), ("side", vec!["t5"])] {
-        let today = call(&c, "app.today", json!({"workspace": ws})).await;
-        let r = call(&c, "app.tasks", json!({"workspace": ws, "requests": true})).await;
-        let mut titles: Vec<&str> = r["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|i| i["title"].as_str().unwrap())
-            .collect();
-        titles.sort_unstable();
-        assert_eq!(titles, want, "{ws}");
-        assert_eq!(today["summary"]["requests"], json!(want.len()), "{ws}");
-    }
+    let today = call(&c, "app.today", json!({})).await;
+    let r = call(&c, "app.tasks", json!({"requests": true})).await;
+    let mut titles: Vec<&str> = r["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["title"].as_str().unwrap())
+        .collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["t1", "t2", "t5"]);
+    assert_eq!(today["summary"]["requests"], json!(3));
 }
 
 #[tokio::test]
@@ -1012,13 +1001,13 @@ async fn chat_hits_are_named_after_the_task() {
     assert_eq!(titles, ["물어볼 것", "정산 자동화"]);
 }
 
-/// 할 일 · 메모 · Run · 대화는 고른 workspace 의 것만, 비우면 모두. 색인을 쓸 때도 같다.
+/// 할 일 · 메모 · Run · 대화를 모두 찾는다. 색인을 쓸 때도 같다.
 #[tokio::test]
-async fn search_keeps_to_the_workspace() {
-    let t = TestCtx::sqlite("workspaces: [{name: acme}, {name: home}]").await;
+async fn search_finds_tasks_runs_and_chats() {
+    let t = TestCtx::sqlite("{}").await;
     let c = t.ctx.clone();
-    for (ws, title) in [("acme", "정산 보고서"), ("home", "집 정산")] {
-        call(&c, "app.capture", json!({"title": title, "workspace": ws})).await;
+    for title in ["정산 보고서", "집 정산"] {
+        call(&c, "app.capture", json!({"title": title})).await;
     }
     c.app_sqlite()
         .unwrap()
@@ -1026,14 +1015,14 @@ async fn search_keeps_to_the_workspace() {
             exec(
                 tx,
                 "INSERT INTO runs (id, task_id, state, summary, started_at, updated_at)
-                 SELECT 'R-' || workspace, id, 'done', '정산 쿼리', 0, 0 FROM items",
+                 SELECT 'R-' || id, id, 'done', '정산 쿼리', 0, 0 FROM items",
                 [],
             )?;
             exec(
                 tx,
-                "INSERT INTO chat_sessions (id, kind, claude_session_id, title, workspace, task_id, date, started_at, last_at)
-                 SELECT 'S-' || workspace, 'app', 'c-' || workspace, '방', NULL, id, '2026-12-15', 0, 0 FROM items
-                 UNION ALL SELECT 'S-free', 'app', 'c-free', '자유', NULL, NULL, '2026-12-15', 0, 0",
+                "INSERT INTO chat_sessions (id, kind, claude_session_id, title, task_id, date, started_at, last_at)
+                 SELECT 'S-' || id, 'app', 'c-' || id, '방', id, '2026-12-15', 0, 0 FROM items
+                 UNION ALL SELECT 'S-free', 'app', 'c-free', '자유', NULL, '2026-12-15', 0, 0",
                 [],
             )?;
             exec(
@@ -1044,25 +1033,13 @@ async fn search_keeps_to_the_workspace() {
         })
         .await
         .unwrap();
-    let found = async |args: Value| {
-        let v = call(&c, "app.search", args).await["sections"].clone();
+    let found = async || {
+        let v = call(&c, "app.search", json!({"q": "정산"})).await["sections"].clone();
         let n = |k: &str| v[k].as_array().unwrap().len();
         (n("tasks"), n("runs"), n("chats"))
     };
-    let both = async || {
-        assert_eq!(found(json!({"q": "정산"})).await, (2, 2, 3));
-        // 할 일도 workspace 도 없는 대화는 기본(첫) workspace 의 것이다
-        assert_eq!(
-            found(json!({"q": "정산", "workspace": "acme"})).await,
-            (1, 1, 2)
-        );
-        assert_eq!(
-            found(json!({"q": "정산", "workspace": "home"})).await,
-            (1, 1, 1)
-        );
-    };
-    both().await;
+    assert_eq!(found().await, (2, 2, 3));
     let job = tting_os_index::open(&c, None).await.unwrap();
     job.rebuild().await.unwrap();
-    both().await;
+    assert_eq!(found().await, (2, 2, 3));
 }

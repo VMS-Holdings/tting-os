@@ -7,10 +7,8 @@ use tting_os_db::rusqlite::Connection;
 use tting_os_runtime::Ctx;
 use tting_os_testkit::TestCtx;
 
-const CONFIG: &str = "workspaces:
-  - name: acme
-    projects:
-      - {name: web}
+const CONFIG: &str = "projects:
+  - {name: web}
 ";
 /// `folders` 플러그인 0.1.2 의 `migrations/0001_folders.sql` 그대로.
 const PLUGIN_SCHEMA: &str = include_str!("fixtures/folders_plugin_0001.sql");
@@ -23,12 +21,7 @@ async fn call(c: &Arc<Ctx>, m: &str, a: Value) -> Value {
 }
 
 async fn task(c: &Arc<Ctx>, title: &str) -> Value {
-    call(
-        c,
-        "app.capture",
-        json!({"title": title, "workspace": "acme"}),
-    )
-    .await
+    call(c, "app.capture", json!({"title": title})).await
 }
 
 fn by_name<'a>(tree: &'a Value, name: &str) -> &'a Value {
@@ -44,16 +37,16 @@ fn by_name<'a>(tree: &'a Value, name: &str) -> &'a Value {
 async fn folders_hold_tasks_and_carry_the_project() {
     let t = TestCtx::sqlite(CONFIG).await;
     let c = t.ctx.clone();
-    let tree = call(&c, "folders.tree", json!({"workspace": "acme"})).await;
+    let tree = call(&c, "folders.tree", json!({})).await;
     let web = by_name(&tree, "web");
     assert_eq!(web["kind"], "project");
-    assert_eq!(web["project"], "acme/web");
+    assert_eq!(web["project"], "web");
     assert!(tree.get("imported").is_none());
 
     let made = call(
         &c,
         "folders.create",
-        json!({"workspace": "acme", "parent_id": web["id"], "kind": "epic", "name": "Login"}),
+        json!({"parent_id": web["id"], "kind": "epic", "name": "Login"}),
     )
     .await;
     let epic = made["id"].as_str().unwrap();
@@ -64,10 +57,10 @@ async fn folders_hold_tasks_and_carry_the_project() {
         json!({"ref": a["ref"], "folder_id": epic}),
     )
     .await;
-    assert_eq!(placed["project"], "acme/web");
+    assert_eq!(placed["project"], "web");
     assert_eq!(
         call(&c, "app.item", json!({"ref": a["ref"]})).await["item"]["project"],
-        "acme/web"
+        "web"
     );
 
     let moved = call(&c, "folders.move", json!({"id": epic})).await;
@@ -80,16 +73,21 @@ async fn folders_hold_tasks_and_carry_the_project() {
         json!({"id": epic, "emoji": "🧪", "name": "Sign in"}),
     )
     .await;
-    call(&c, "folders.cell", json!({"workspace": "acme", "container": "desktop", "entry": format!("folder:{epic}"), "x": 2, "y": 1})).await;
-    let tree = call(&c, "folders.tree", json!({"workspace": "acme"})).await;
+    call(
+        &c,
+        "folders.cell",
+        json!({"container": "desktop", "entry": format!("folder:{epic}"), "x": 2, "y": 1}),
+    )
+    .await;
+    let tree = call(&c, "folders.tree", json!({})).await;
     assert_eq!(by_name(&tree, "Sign in")["emoji"], "🧪");
     assert_eq!(tree["cells"][0]["x"], 2);
     call(&c, "folders.update", json!({"id": epic, "emoji": null})).await;
-    let tree = call(&c, "folders.tree", json!({"workspace": "acme"})).await;
+    let tree = call(&c, "folders.tree", json!({})).await;
     assert!(by_name(&tree, "Sign in")["emoji"].is_null());
 
     call(&c, "app.delete", json!({"ref": a["ref"]})).await;
-    let tree = call(&c, "folders.tree", json!({"workspace": "acme"})).await;
+    let tree = call(&c, "folders.tree", json!({})).await;
     assert!(
         tree["links"].as_array().unwrap().is_empty(),
         "지운 할 일의 연결은 남지 않는다"
@@ -124,18 +122,13 @@ async fn plugin_folders_move_once_and_the_source_file_stays() {
     let t = TestCtx::sqlite(CONFIG).await;
     let c = t.ctx.clone();
     // 앱에 이미 같은 이름의 폴더와 project 폴더가 있다
-    call(&c, "folders.tree", json!({"workspace": "acme"})).await;
-    call(
-        &c,
-        "folders.create",
-        json!({"workspace": "acme", "name": "Inbox"}),
-    )
-    .await;
+    call(&c, "folders.tree", json!({})).await;
+    call(&c, "folders.create", json!({"name": "Inbox"})).await;
     let a = task(&c, "Sign in form").await;
     let file = write_plugin_db(&c, a["id"].as_str().unwrap());
     let before = std::fs::read(&file).unwrap();
 
-    let tree = call(&c, "folders.tree", json!({"workspace": "acme"})).await;
+    let tree = call(&c, "folders.tree", json!({})).await;
     assert_eq!(
         tree["imported"], 3,
         "Login · Inbox · Old (project 폴더는 앱 것에 잇는다)"
@@ -174,7 +167,7 @@ async fn plugin_folders_move_once_and_the_source_file_stays() {
         before,
         "원본 파일은 그대로다"
     );
-    let again = call(&c, "folders.tree", json!({"workspace": "acme"})).await;
+    let again = call(&c, "folders.tree", json!({})).await;
     assert!(again.get("imported").is_none(), "한 번만 옮긴다");
     assert_eq!(
         again["folders"].as_array().unwrap().len(),
@@ -192,7 +185,7 @@ async fn a_plugin_file_without_tables_is_left_alone() {
         .unwrap()
         .execute_batch("CREATE TABLE other (x INTEGER);")
         .unwrap();
-    let tree = call(&c, "folders.tree", json!({"workspace": "acme"})).await;
+    let tree = call(&c, "folders.tree", json!({})).await;
     assert_eq!(tree["imported"], 0);
     assert_eq!(tree["folders"].as_array().unwrap().len(), 1);
 }

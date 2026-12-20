@@ -3,6 +3,7 @@
 mod bulk;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
+mod fold;
 mod handoffs;
 mod jobs;
 mod live;
@@ -19,8 +20,7 @@ mod tools;
 pub mod transfer;
 mod triggers;
 mod work;
-mod workspace;
-mod workspaces;
+mod worktree;
 
 /// 통합 시험이 시각 · 가짜 피드를 넣어 바로 부르는 것.
 #[cfg(feature = "testing")]
@@ -51,13 +51,13 @@ use tting_os_mcp::ToolRegistry;
 use tting_os_runtime::Ctx;
 use tting_os_server_kit::{NoArgs, Rpc};
 
+pub use fold::fold_workspaces;
 pub use live::{
     Kind as LiveKind, Live, chatting as live_chats, entries as live_entries, next_scheduled,
     running_jobs,
 };
 pub use model::{NewRun, Run};
 pub use service::{Driver, TICKET_WAIT, service, service_with};
-pub use workspaces::ensure_workspaces;
 
 /// 앱이 켜질 때 한 번, 그 뒤 1시간마다.
 const PROJECT_SYNC_EVERY: Duration = Duration::from_secs(3600);
@@ -167,8 +167,8 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(&ctx, "runs.list", |c, f: model::ListFilter| async move {
         list_runs(&c, &f).await
     });
-    r.handle(&ctx, "runs.live", |c, a: live::LiveArgs| async move {
-        live::live(&c, a.workspace).await
+    r.handle(&ctx, "runs.live", |c, _: NoArgs| async move {
+        live::live(&c).await
     });
     r.handle(&ctx, "runs.get", |c, a: RunArgs| async move {
         run_detail(&c, &a.run).await
@@ -302,24 +302,6 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         "projects.delete",
         |c, a: projects::ProjectArgs| async move { projects::delete(&c, &a.project).await },
     );
-    r.handle(&ctx, "workspaces.info", |c, _: NoArgs| async move {
-        workspaces::info(&c).await
-    });
-    r.handle(
-        &ctx,
-        "workspaces.create",
-        |c, a: workspaces::NameArgs| async move { workspaces::create(&c, &a.name).await },
-    );
-    r.handle(
-        &ctx,
-        "workspaces.rename",
-        |c, a: workspaces::RenameArgs| async move { workspaces::rename(&c, &a.name, &a.to).await },
-    );
-    r.handle(
-        &ctx,
-        "workspaces.delete",
-        |c, a: workspaces::NameArgs| async move { workspaces::delete(&c, &a.name).await },
-    );
     r.handle(&ctx, "runs.place", |c, a: projects::PlaceArgs| async move {
         projects::place_of_ref(&c, &a.task, a.run.as_deref()).await
     });
@@ -329,47 +311,38 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 
 #[derive(Deserialize)]
 struct SyncArgs {
-    /// `'{workspace}/{project}'` 또는 workspace 이름. 비우면 전부.
+    /// project 이름. 비우면 전부.
     project: Option<String>,
 }
 
-/// 설정의 workspace · project 와 내려받은 상태.
+/// 설정의 project 와 내려받은 상태.
 fn projects_view(ctx: &Ctx) -> Value {
     let cfg = ctx.config();
     let items: Vec<Value> = cfg
-        .workspaces
+        .projects
         .iter()
-        .map(|w| {
-            let projects: Vec<Value> = w
-                .projects
-                .iter()
-                .map(|p| {
-                    let main = ctx.paths.project_git_main(&w.name, &p.name);
-                    let mut v = json!({
-                        "name": p.name,
-                        "ref": format!("{}/{}", w.name, p.name),
-                        "git": p.git,
-                        "tting": p.tting,
-                        "downloaded": main.join(".git").exists(),
-                        "path": ctx.paths.project_dir(&w.name, &p.name),
-                    });
-                    if let (Value::Object(v), Value::Object(st)) =
-                        (&mut v, projects::status(&ctx.paths, &w.name, p))
-                    {
-                        v.extend(st);
-                    }
-                    v
-                })
-                .collect();
-            json!({"name": w.name, "projects": projects})
+        .map(|p| {
+            let main = ctx.paths.project_git_main(&p.name);
+            let mut v = json!({
+                "name": p.name,
+                "git": p.git,
+                "tting": p.tting,
+                "downloaded": main.join(".git").exists(),
+                "path": ctx.paths.project_dir(&p.name),
+            });
+            if let (Value::Object(v), Value::Object(st)) = (&mut v, projects::status(&ctx.paths, p))
+            {
+                v.extend(st);
+            }
+            v
         })
         .collect();
-    json!({"items": items, "default": cfg.default_workspace()})
+    json!({ "items": items })
 }
 
-async fn sync_projects(ctx: &Ctx, only: Option<&str>) -> Vec<workspace::ProjectSync> {
+async fn sync_projects(ctx: &Ctx, only: Option<&str>) -> Vec<worktree::ProjectSync> {
     let out =
-        workspace::sync_projects(&ctx.paths, &ctx.config(), only.filter(|s| !s.is_empty())).await;
+        worktree::sync_projects(&ctx.paths, &ctx.config(), only.filter(|s| !s.is_empty())).await;
     ctx.events.changed("projects");
     out
 }

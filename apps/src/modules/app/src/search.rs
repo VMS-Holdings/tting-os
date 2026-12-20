@@ -106,12 +106,6 @@ pub(crate) fn snippet(text: &str, q: &str, width: usize) -> String {
     }
 }
 
-/// 지금 workspace. 할 일 없는 대화에 workspace 가 없으면 기본 workspace 의 것이다.
-struct Scope {
-    name: String,
-    default: String,
-}
-
 struct ItemHit {
     id: String,
     title: Option<String>,
@@ -134,15 +128,13 @@ fn items_of(
     q: &str,
     keys: Option<&Vec<String>>,
     limit: i64,
-    ws: Option<&str>,
 ) -> AppResult<Vec<ItemHit>> {
     if let Some(keys) = keys {
         let rows = all(
             c,
             "SELECT id, title, body, meta ->> 'task_id' AS task_id FROM items
-             WHERE id IN (SELECT value FROM json_each(?1)) AND invalid_at IS NULL
-               AND (?2 IS NULL OR workspace = ?2)",
-            params![Json(keys), ws],
+             WHERE id IN (SELECT value FROM json_each(?1)) AND invalid_at IS NULL",
+            params![Json(keys)],
             item_hit,
         )?;
         return Ok(in_rank_order(keys, rows, |h| h.id.clone(), limit));
@@ -152,10 +144,9 @@ fn items_of(
         "SELECT id, title, body, meta ->> 'task_id' AS task_id FROM items
          WHERE kind IN (SELECT value FROM json_each(?1)) AND invalid_at IS NULL
            AND (title LIKE ?2 ESCAPE '\\' OR body LIKE ?2 ESCAPE '\\')
-           AND (?5 IS NULL OR workspace = ?5)
          ORDER BY instr(lower(COALESCE(title,'')), lower(?3)) > 0 DESC, updated_at DESC NULLS LAST
          LIMIT ?4",
-        params![Json(kinds), like_pattern(q), q.trim(), limit, ws],
+        params![Json(kinds), like_pattern(q), q.trim(), limit],
         item_hit,
     )
 }
@@ -188,7 +179,6 @@ pub(crate) async fn search(
     q: &str,
     sections: Option<Vec<String>>,
     limit: i64,
-    workspace: Option<String>,
 ) -> AppResult<Value> {
     if q.trim().is_empty() {
         return Err(AppError::invalid("search query is empty"));
@@ -208,23 +198,8 @@ pub(crate) async fn search(
         .is_none_or(|ss| ss.is_empty() || ss.iter().any(|s| s == "pages"));
     let db: &Store = ctx.app_sqlite()?;
     let qs = q.to_owned();
-    let scope = workspace
-        .filter(|w| !w.trim().is_empty())
-        .map(|name| Scope {
-            name,
-            default: ctx.config().default_workspace().to_string(),
-        });
     let mut v = db
-        .read(move |c| {
-            search_in(
-                c,
-                &qs,
-                sections.as_deref(),
-                ranked.as_ref(),
-                limit,
-                scope.as_ref(),
-            )
-        })
+        .read(move |c| search_in(c, &qs, sections.as_deref(), ranked.as_ref(), limit))
         .await?;
     if want_pages {
         let hits = page_hits(&tting_os_note::root(ctx), q, page_keys.as_deref(), limit)?;
@@ -289,9 +264,7 @@ fn search_in(
     sections: Option<&[String]>,
     ranked: Option<&Ranked>,
     limit: i64,
-    scope: Option<&Scope>,
 ) -> AppResult<Value> {
-    let ws = scope.map(|s| s.name.as_str());
     let keys = |s: &str| ranked.and_then(|r| r.get(s));
     let want = |s: &str| sections.is_none_or(|ss| ss.is_empty() || ss.iter().any(|x| x == s));
     if let Some(ss) = sections
@@ -302,7 +275,7 @@ fn search_in(
     let mut out = serde_json::Map::new();
     out.insert("knowledge".into(), json!([]));
     if want("tasks") {
-        let hits: Vec<Hit> = items_of(c, &["task"], q, keys("tasks"), limit, ws)?
+        let hits: Vec<Hit> = items_of(c, &["task"], q, keys("tasks"), limit)?
             .into_iter()
             .map(|h| Hit {
                 r#ref: to_ref(&h.id),
@@ -315,7 +288,7 @@ fn search_in(
         out.insert("tasks".into(), json!(hits));
     }
     if want("memos") {
-        let hits: Vec<Hit> = items_of(c, &["note", "comment"], q, keys("memos"), limit, ws)?
+        let hits: Vec<Hit> = items_of(c, &["note", "comment"], q, keys("memos"), limit)?
             .into_iter()
             .map(|h| Hit {
                 r#ref: to_ref(&h.id),
@@ -331,7 +304,7 @@ fn search_in(
         out.insert("memos".into(), json!(hits));
     }
     if want("days") {
-        let hits: Vec<Hit> = items_of(c, &["daily"], q, keys("days"), limit, None)?
+        let hits: Vec<Hit> = items_of(c, &["daily"], q, keys("days"), limit)?
             .into_iter()
             .map(|h| Hit {
                 r#ref: to_ref(&h.id),
@@ -359,8 +332,8 @@ fn search_in(
             Some(k) => {
                 let rows = all(
                     c,
-                    &format!("{RUN_COLS} WHERE r.id IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR i.workspace = ?2)"),
-                    params![Json(k), ws],
+                    &format!("{RUN_COLS} WHERE r.id IN (SELECT value FROM json_each(?1))"),
+                    params![Json(k)],
                     run_hit,
                 )?;
                 in_rank_order(k, rows, |r| r.id.clone(), limit)
@@ -369,9 +342,9 @@ fn search_in(
                 c,
                 &format!("{RUN_COLS}
              WHERE (r.note LIKE ?1 ESCAPE '\\' OR r.summary LIKE ?1 ESCAPE '\\' OR r.draft_title LIKE ?1 ESCAPE '\\'
-                OR r.plan LIKE ?1 ESCAPE '\\' OR r.draft_body LIKE ?1 ESCAPE '\\') AND (?3 IS NULL OR i.workspace = ?3)
+                OR r.plan LIKE ?1 ESCAPE '\\' OR r.draft_body LIKE ?1 ESCAPE '\\')
              ORDER BY r.updated_at DESC LIMIT ?2"),
-                params![like_pattern(q), limit, ws],
+                params![like_pattern(q), limit],
                 run_hit,
             )?,
         };
@@ -399,9 +372,7 @@ fn search_in(
         };
         const CHAT_COLS: &str = "SELECT m.session_id, m.seq, COALESCE(i.title, s.title), m.text, s.task_id
              FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id LEFT JOIN items i ON i.id = s.task_id
-             WHERE s.deleted_at IS NULL AND m.role IN ('user','assistant')
-               AND (?2 IS NULL OR COALESCE(i.workspace, s.workspace, ?3) = ?2)";
-        let default = scope.map(|s| s.default.as_str());
+             WHERE s.deleted_at IS NULL AND m.role IN ('user','assistant')";
         let rows = match keys("chats") {
             Some(k) => {
                 let rows = all(
@@ -409,15 +380,15 @@ fn search_in(
                     &format!(
                         "{CHAT_COLS} AND m.session_id || '/' || m.seq IN (SELECT value FROM json_each(?1))"
                     ),
-                    params![Json(k), ws, default],
+                    params![Json(k)],
                     chat_hit,
                 )?;
                 in_rank_order(k, rows, |h| format!("{}/{}", h.session_id, h.seq), limit)
             }
             None => all(
                 c,
-                &format!("{CHAT_COLS} AND m.text LIKE ?1 ESCAPE '\\' ORDER BY m.at DESC LIMIT ?4"),
-                params![like_pattern(q), ws, default, limit],
+                &format!("{CHAT_COLS} AND m.text LIKE ?1 ESCAPE '\\' ORDER BY m.at DESC LIMIT ?2"),
+                params![like_pattern(q), limit],
                 chat_hit,
             )?,
         };

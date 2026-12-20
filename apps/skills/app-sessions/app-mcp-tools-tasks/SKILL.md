@@ -15,9 +15,6 @@ Task reference (`#<id>`).
 ## list_tasks
 Shows the task list, most recently changed first. Can filter by state · topic · search terms.
 
-## list_tasks.args.workspace
-workspace name. Tasks exist per workspace. Empty means the first workspace.
-
 ## list_tasks.args.status
 One state (`backlog` · `todo` · `in_progress` · `in_review` · `done` · `canceled`), `open` for all open ones, empty for all.
 
@@ -32,9 +29,6 @@ Maximum count (default 30, max 100).
 
 ## today
 Summarizes today: counts of requests · checks · waiting, up to 20 tasks per status (Backlog/Todo/In progress/In review/Done), and deferred (Waiting) tasks.
-
-## today.args.workspace
-workspace name. Empty means the first workspace.
 
 ## capture
 Creates a new task or memo. Links in the title·body automatically become Watch targets. First check with `search` whether the same work already exists.
@@ -54,11 +48,8 @@ Priority `P0` ~ `P3` (optional).
 ## capture.args.due
 Due date `YYYY-MM-DD` (KST, optional).
 
-## capture.args.workspace
-workspace to create in. Empty means the workspace of `context_ref`, or the first workspace if that is also missing.
-
 ## capture.args.project
-project name within that workspace. Empty means a task for the whole workspace.
+project name. Empty means the project of `context_ref`, or a task without a project if that is also missing.
 
 ## capture.args.context_ref
 Task reference to attach the memo to (`#<id>`). Empty means a memo without context (inbox).

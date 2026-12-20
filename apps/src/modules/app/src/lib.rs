@@ -41,19 +41,16 @@ pub fn tools(ctx: Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
 /// `app.merge` 는 runs 가 낸다.
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
-    r.handle(&ctx, "workspaces.list", |c, _: NoArgs| async move {
-        Ok(workspaces(&c))
-    });
     folders::rpc(&ctx, &mut r);
-    r.handle(&ctx, "app.today", |c, a: WorkspaceArgs| async move {
-        today(&c, a.workspace).await
-    });
-    r.handle(&ctx, "app.tasks", |c, mut f: ListFilter| async move {
-        f.workspace = Some(workspace_or_default(&c, f.workspace.take()));
+    r.handle(
+        &ctx,
+        "app.today",
+        |c, _: NoArgs| async move { today(&c).await },
+    );
+    r.handle(&ctx, "app.tasks", |c, f: ListFilter| async move {
         let pool = c.app_sqlite()?;
         let found = if f.requests == Some(true) {
-            pool.read(move |c| board::requests(c, f.workspace.as_deref(), today_kst()))
-                .await?
+            pool.read(move |c| board::requests(c, today_kst())).await?
         } else {
             tasks::list(pool, &f).await?
         };
@@ -173,9 +170,8 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "app.scrum", |c, a: ScrumArgs| async move {
         let me = c.config().me().map(|p| p.handle.clone());
-        let ws = Some(workspace_or_default(&c, a.workspace));
         let (db, heads) = (c.app_sqlite()?, scrum_heads(&c));
-        let text = notes::scrum(db, &a.kind, me.as_deref(), today_kst(), ws, &heads).await?;
+        let text = notes::scrum(db, &a.kind, me.as_deref(), today_kst(), &heads).await?;
         Ok(json!({"text": text}))
     });
     r.handle(&ctx, "app.scrum_save", |c, a: ScrumSaveArgs| async move {
@@ -187,7 +183,6 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             &a.q,
             a.sections,
             a.limit.unwrap_or(search::PER_SECTION_DEFAULT),
-            a.workspace,
         )
         .await
     });
@@ -202,14 +197,13 @@ pub struct Asking {
     pub requests: Vec<tasks::Item>,
 }
 
-pub async fn asking(ctx: &Ctx, workspace: Option<String>) -> AppResult<Asking> {
-    let ws = workspace_or_default(ctx, workspace);
+pub async fn asking(ctx: &Ctx) -> AppResult<Asking> {
     let day = today_kst();
     ctx.app_sqlite()?
         .read(move |c| {
             Ok(Asking {
-                finish: board::finish_asks(c, Some(&ws))?,
-                requests: board::requests(c, Some(&ws), day)?,
+                finish: board::finish_asks(c)?,
+                requests: board::requests(c, day)?,
             })
         })
         .await

@@ -1,11 +1,11 @@
 // 화면 틀: 제목 줄의 자리와 높이, 본문이 시작하는 자리가 모든 화면에서 같고, 공통 단추는 할 일을 보는 화면에만 같은 자리에 있다.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const APP = 'http://127.0.0.1:4803'
 const FRAMED = new Set(['today', 'note', 'people', 'trigger', 'graph'])
 const GROUPS = {
   // 할 일을 보는 화면. 공통 단추(검색 · 할 일 합치기)가 있고 입력이 늘 떠 있다
-  task: ['tasks', 'rooms', 'rooms?task=%23T1001', 'explorer', 'explorer?key=FP-acme-web', 'explorer?tab=archive', 'today'],
+  task: ['tasks', 'rooms', 'rooms?task=%23T1001', 'explorer', 'explorer?key=FP-web', 'explorer?tab=archive', 'today'],
   // 그 화면의 단추만 있다
   other: [
     'note', 'mail', 'people', 'trigger', 'trigger?tab=scheduler', 'graph', 'chats', 'chats?session=S3003',
@@ -14,19 +14,26 @@ const GROUPS = {
 }
 const COMMON = ['Search', 'Combine tasks']
 
+/** 칸(iframe) 화면은 그리는 사이 잠깐 상자가 없을 수 있다. 상자가 잡힐 때까지 다시 잰다 */
+async function boxOf(l: Locator) {
+  let b: Awaited<ReturnType<Locator['boundingBox']>> = null
+  await expect.poll(async () => (b = await l.boundingBox()) !== null).toBe(true)
+  return b!
+}
+
 async function measure(page: Page, hash: string) {
   const name = hash.split('?')[0]!
   const scope = FRAMED.has(name) ? page.frameLocator(`[data-screen="${name}"] iframe`) : page.locator(`[data-screen="${name}"]`)
   const head = scope.locator('[data-screen-head]').first()
   await expect(head, hash).toBeVisible()
-  const h = (await head.boundingBox())!
+  const h = await boxOf(head)
   const common = []
   if (GROUPS.task.includes(hash))
     for (const at of ['[data-tour="search"]', '[data-testid="merge-tasks"]']) {
-      const b = (await scope.locator(`[data-shell-actions] ${at}`).first().boundingBox())!
+      const b = await boxOf(scope.locator(`[data-shell-actions] ${at}`).first())
       common.push([b.x, b.y, b.width, b.height])
     }
-  const body = (await scope.locator('[data-screen-body]').first().boundingBox())!
+  const body = await boxOf(scope.locator('[data-screen-body]').first())
   // 줄 밖으로 넘치는 것도, 탭 · 거르기 자리 안에서 잘려 안 보이는 것도 없다
   const fits = await head.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && [el, ...el.querySelectorAll('[data-screen-lead]')].every((x) => x.scrollWidth <= x.clientWidth + 1))
   return { head: [h.x, h.y, h.width, h.height], common, body: body.y, fits }
@@ -113,7 +120,7 @@ test('Explorer keeps its name in the title and the place in small letters beside
   const head = page.locator('[data-screen="explorer"] [data-screen-head]')
   await expect(head.locator('h1')).toHaveText('Explorer')
   const path = head.getByRole('navigation', { name: 'Path' })
-  await expect(path.getByRole('button')).toHaveText(['acme', 'web', 'Q1 launch'])
+  await expect(path.getByRole('button')).toHaveText(['Top level', 'web', 'Q1 launch'])
   const size = (l: ReturnType<Page['locator']>) => l.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
   await page.goto(`${APP}/#/mail`)
   const other = await size(page.locator('[data-screen="mail"] h1'))
@@ -121,11 +128,11 @@ test('Explorer keeps its name in the title and the place in small letters beside
   expect(await size(head.locator('h1'))).toBe(other)
   expect(await size(path.getByRole('button').first())).toBeLessThan(other - 4)
   await page.setViewportSize({ width: 700, height: 620 })
-  await expect(path.getByRole('button')).toHaveText(['acme', '…', 'Q1 launch'])
+  await expect(path.getByRole('button')).toHaveText(['Top level', '…', 'Q1 launch'])
   await expect(head.locator('h1')).toHaveText('Explorer')
   await path.getByRole('button', { name: 'Folders in between' }).click()
   await page.getByRole('menuitem', { name: 'web' }).click()
-  await expect(page).toHaveURL(/#\/explorer\?key=FP-acme-web$/)
+  await expect(page).toHaveURL(/#\/explorer\?key=FP-web$/)
 })
 
 test('going between Task, Chatting and Explorer does not move the title row or its buttons', async ({ page }) => {

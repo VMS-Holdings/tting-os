@@ -13,9 +13,8 @@ use tting_os_base::{AppError, AppResult};
 use tting_os_db::rusqlite::{self, Connection, params};
 use tting_os_db::{all, db_err, exec, first, scalar};
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::Rpc;
+use tting_os_server_kit::{NoArgs, Rpc};
 
-use crate::actions::workspace_or_default;
 use crate::activity::{self, Via};
 use crate::tasks::{self, Patch};
 
@@ -59,7 +58,6 @@ fn run(c: &Connection, sql: &str, p: impl rusqlite::Params) -> AppResult<usize> 
 
 #[derive(Debug, Clone)]
 pub struct Folder {
-    pub workspace: String,
     pub project: Option<String>,
     pub parent_id: Option<String>,
     pub kind: String,
@@ -69,26 +67,25 @@ pub struct Folder {
 pub fn folder(c: &Connection, id: &str) -> AppResult<Folder> {
     first(
         c,
-        "SELECT workspace, project, parent_id, kind, archived_at IS NOT NULL FROM window_folders WHERE id = ?1",
+        "SELECT project, parent_id, kind, archived_at IS NOT NULL FROM window_folders WHERE id = ?1",
         [id],
         |r| {
             Ok(Folder {
-                workspace: r.get(0)?,
-                project: r.get(1)?,
-                parent_id: r.get(2)?,
-                kind: r.get(3)?,
-                archived: r.get(4)?,
+                project: r.get(0)?,
+                parent_id: r.get(1)?,
+                kind: r.get(2)?,
+                archived: r.get(3)?,
             })
         },
     )?
     .ok_or_else(|| not_found(id))
 }
 
-pub fn tree(c: &Connection, ws: &str) -> AppResult<Value> {
+pub fn tree(c: &Connection) -> AppResult<Value> {
     let kinds = all(
         c,
-        "SELECT id, name, emoji, workspace IS NULL FROM window_folder_kinds WHERE workspace IS NULL OR workspace = ?1 ORDER BY sort, name",
-        [ws],
+        "SELECT id, name, emoji, name IS NULL FROM window_folder_kinds ORDER BY sort, name",
+        [],
         |r| {
             Ok(
                 json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, Option<String>>(1)?, "emoji": r.get::<_, String>(2)?, "preset": r.get::<_, bool>(3)?}),
@@ -97,8 +94,8 @@ pub fn tree(c: &Connection, ws: &str) -> AppResult<Value> {
     )?;
     let folders = all(
         c,
-        "SELECT id, project, parent_id, kind, name, emoji, archived_at, created_at, updated_at FROM window_folders WHERE workspace = ?1 ORDER BY name",
-        [ws],
+        "SELECT id, project, parent_id, kind, name, emoji, archived_at, created_at, updated_at FROM window_folders ORDER BY name",
+        [],
         |r| {
             Ok(json!({
                 "id": r.get::<_, String>(0)?, "project": r.get::<_, Option<String>>(1)?,
@@ -111,33 +108,33 @@ pub fn tree(c: &Connection, ws: &str) -> AppResult<Value> {
     )?;
     let links = all(
         c,
-        "SELECT t.task_id, t.folder_id FROM window_task_folders t JOIN window_folders f ON f.id = t.folder_id WHERE f.workspace = ?1",
-        [ws],
+        "SELECT task_id, folder_id FROM window_task_folders",
+        [],
         |r| Ok(json!({"task_id": r.get::<_, String>(0)?, "folder_id": r.get::<_, String>(1)?})),
     )?;
     let cells = all(
         c,
-        "SELECT container, entry, cell_x, cell_y FROM window_icon_cells WHERE workspace = ?1",
-        [ws],
+        "SELECT container, entry, cell_x, cell_y FROM window_icon_cells",
+        [],
         |r| {
             Ok(
                 json!({"container": r.get::<_, String>(0)?, "entry": r.get::<_, String>(1)?, "x": r.get::<_, i64>(2)?, "y": r.get::<_, i64>(3)?}),
             )
         },
     )?;
-    Ok(json!({"workspace": ws, "kinds": kinds, "folders": folders, "links": links, "cells": cells}))
+    Ok(json!({"kinds": kinds, "folders": folders, "links": links, "cells": cells}))
 }
 
 /// 설정의 project 마다 맨 위에 project 폴더 하나. 없어진 project 의 폴더는 보관하고, 다시 생기면 되살린다.
-pub fn sync_projects(c: &Connection, ws: &str, projects: &[(String, String)]) -> AppResult<()> {
+pub fn sync_projects(c: &Connection, projects: &[String]) -> AppResult<()> {
     let existing: Vec<(String, String, bool, String)> = all(
         c,
-        "SELECT id, ifnull(project, ''), archived_at IS NOT NULL, name FROM window_folders WHERE workspace = ?1 AND kind = 'project'",
-        [ws],
+        "SELECT id, ifnull(project, ''), archived_at IS NOT NULL, name FROM window_folders WHERE kind = 'project'",
+        [],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
     )?;
-    for (pref, name) in projects {
-        match existing.iter().find(|(_, p, _, _)| p == pref) {
+    for name in projects {
+        match existing.iter().find(|(_, p, _, _)| p == name) {
             Some((id, _, archived, old)) if *archived || old != name => {
                 run(
                     c,
@@ -149,14 +146,14 @@ pub fn sync_projects(c: &Connection, ws: &str, projects: &[(String, String)]) ->
             None => {
                 run(
                     c,
-                    "INSERT INTO window_folders (id, workspace, project, parent_id, kind, name) VALUES (?1, ?2, ?3, NULL, 'project', ?4)",
-                    params![tting_os_base::ids::new_id(), ws, pref, name],
+                    "INSERT INTO window_folders (id, project, parent_id, kind, name) VALUES (?1, ?2, NULL, 'project', ?2)",
+                    params![tting_os_base::ids::new_id(), name],
                 )?;
             }
         }
     }
     for (id, p, archived, _) in &existing {
-        if !archived && !projects.iter().any(|(r, _)| r == p) {
+        if !archived && !projects.iter().any(|r| r == p) {
             exec(
                 c,
                 "UPDATE window_folders SET archived_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE id = ?1",
@@ -167,17 +164,17 @@ pub fn sync_projects(c: &Connection, ws: &str, projects: &[(String, String)]) ->
     Ok(())
 }
 
-fn kind_exists(c: &Connection, ws: &str, kind: &str) -> AppResult<bool> {
+fn kind_exists(c: &Connection, kind: &str) -> AppResult<bool> {
     let n: i64 = scalar(
         c,
-        "SELECT count(*) FROM window_folder_kinds WHERE id = ?1 AND (workspace IS NULL OR workspace = ?2)",
-        params![kind, ws],
+        "SELECT count(*) FROM window_folder_kinds WHERE id = ?1",
+        [kind],
     )?;
     Ok(n > 0)
 }
 
-fn check_kind(c: &Connection, ws: &str, kind: &str) -> AppResult<()> {
-    if kind == PROJECT || !kind_exists(c, ws, kind)? {
+fn check_kind(c: &Connection, kind: &str) -> AppResult<()> {
+    if kind == PROJECT || !kind_exists(c, kind)? {
         return Err(bad("server.error.folder_kind", "folder kind"));
     }
     Ok(())
@@ -185,17 +182,16 @@ fn check_kind(c: &Connection, ws: &str, kind: &str) -> AppResult<()> {
 
 pub fn create_folder(
     c: &Connection,
-    ws: &str,
     parent: Option<&str>,
     kind: &str,
     name: &str,
     emoji: Option<&str>,
 ) -> AppResult<String> {
-    check_kind(c, ws, kind)?;
+    check_kind(c, kind)?;
     let project = match parent {
         Some(p) => {
             let f = folder(c, p)?;
-            if f.workspace != ws || f.archived {
+            if f.archived {
                 return Err(bad("server.error.folder_parent", "parent folder"));
             }
             f.project
@@ -205,10 +201,9 @@ pub fn create_folder(
     let id = tting_os_base::ids::new_id();
     run(
         c,
-        "INSERT INTO window_folders (id, workspace, project, parent_id, kind, name, emoji) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO window_folders (id, project, parent_id, kind, name, emoji) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             id,
-            ws,
             project,
             parent,
             kind,
@@ -232,7 +227,7 @@ pub fn update_folder(c: &Connection, id: &str, p: &FolderPatch) -> AppResult<()>
         return Err(bad("server.error.folder_project_fixed", "project folder"));
     }
     if let Some(k) = p.kind {
-        check_kind(c, &f.workspace, k)?;
+        check_kind(c, k)?;
     }
     let name = p.name.map(clean_name).transpose()?;
     run(
@@ -300,7 +295,7 @@ pub fn move_folder(c: &Connection, id: &str, parent: Option<&str>) -> AppResult<
                     "a folder cannot go into itself",
                 ));
             }
-            if to.workspace != f.workspace || to.archived {
+            if to.archived {
                 return Err(bad("server.error.folder_parent", "parent folder"));
             }
             to.project
@@ -334,19 +329,14 @@ pub fn move_folder(c: &Connection, id: &str, parent: Option<&str>) -> AppResult<
     Ok(Moved { project, tasks })
 }
 
-/// `None` 은 workspace 맨 위. 할 일이 가져야 하는 project 를 돌려준다.
-pub fn place_task(
-    c: &Connection,
-    task: &str,
-    ws: &str,
-    to: Option<&str>,
-) -> AppResult<Option<String>> {
+/// `None` 은 맨 위. 할 일이 가져야 하는 project 를 돌려준다.
+pub fn place_task(c: &Connection, task: &str, to: Option<&str>) -> AppResult<Option<String>> {
     let Some(f) = to else {
         unlink(c, task)?;
         return Ok(None);
     };
     let dest = folder(c, f)?;
-    if dest.archived || dest.workspace != ws {
+    if dest.archived {
         return Err(bad("server.error.folder_parent", "parent folder"));
     }
     exec(
@@ -418,8 +408,8 @@ fn project_top(c: &Connection, f: &Folder) -> AppResult<Option<String>> {
     let Some(p) = &f.project else { return Ok(None) };
     first(
         c,
-        "SELECT id FROM window_folders WHERE workspace = ?1 AND kind = 'project' AND project = ?2 AND archived_at IS NULL",
-        params![f.workspace, p],
+        "SELECT id FROM window_folders WHERE kind = 'project' AND project = ?1 AND archived_at IS NULL",
+        [p],
         |r| r.get(0),
     )
 }
@@ -446,52 +436,39 @@ pub fn delete_folder(c: &Connection, id: &str) -> AppResult<()> {
 }
 
 /// 아이콘을 칸에 둔다. 그 칸에 있던 것은 자리를 잃고 첫 빈칸으로 간다.
-pub fn set_cell(
-    c: &Connection,
-    ws: &str,
-    container: &str,
-    entry: &str,
-    x: i64,
-    y: i64,
-) -> AppResult<()> {
+pub fn set_cell(c: &Connection, container: &str, entry: &str, x: i64, y: i64) -> AppResult<()> {
     if x < 0 || y < 0 || entry.is_empty() {
         return Err(AppError::invalid("cell"));
     }
     exec(
         c,
-        "DELETE FROM window_icon_cells WHERE workspace = ?1 AND container = ?2 AND cell_x = ?3 AND cell_y = ?4 AND entry != ?5",
-        params![ws, container, x, y, entry],
+        "DELETE FROM window_icon_cells WHERE container = ?1 AND cell_x = ?2 AND cell_y = ?3 AND entry != ?4",
+        params![container, x, y, entry],
     )?;
     exec(
         c,
-        "INSERT INTO window_icon_cells (workspace, container, entry, cell_x, cell_y) VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT (workspace, container, entry) DO UPDATE SET cell_x = excluded.cell_x, cell_y = excluded.cell_y",
-        params![ws, container, entry, x, y],
+        "INSERT INTO window_icon_cells (container, entry, cell_x, cell_y) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (container, entry) DO UPDATE SET cell_x = excluded.cell_x, cell_y = excluded.cell_y",
+        params![container, entry, x, y],
     )?;
     Ok(())
 }
 
-pub fn create_kind(c: &Connection, ws: &str, name: &str, emoji: &str) -> AppResult<String> {
+pub fn create_kind(c: &Connection, name: &str, emoji: &str) -> AppResult<String> {
     if emoji.trim().is_empty() {
         return Err(AppError::invalid("emoji"));
     }
     let id = tting_os_base::ids::new_id();
     exec(
         c,
-        "INSERT INTO window_folder_kinds (id, workspace, name, emoji, sort) VALUES (?1, ?2, ?3, ?4, 100)",
-        params![id, ws, clean_name(name)?, emoji.trim()],
+        "INSERT INTO window_folder_kinds (id, name, emoji, sort) VALUES (?1, ?2, ?3, 100)",
+        params![id, clean_name(name)?, emoji.trim()],
     )?;
     Ok(id)
 }
 
-#[derive(Deserialize, Default)]
-struct WsArgs {
-    workspace: Option<String>,
-}
-
 #[derive(Deserialize)]
 struct CreateArgs {
-    workspace: Option<String>,
     parent_id: Option<String>,
     kind: Option<String>,
     name: String,
@@ -548,7 +525,6 @@ struct TaskArgs {
 
 #[derive(Deserialize)]
 struct CellArgs {
-    workspace: Option<String>,
     container: Option<String>,
     entry: String,
     x: i64,
@@ -557,7 +533,6 @@ struct CellArgs {
 
 #[derive(Deserialize)]
 struct KindArgs {
-    workspace: Option<String>,
     name: String,
     emoji: String,
 }
@@ -566,18 +541,8 @@ fn text(v: &Option<String>) -> Option<&str> {
     v.as_deref().filter(|s| !s.is_empty())
 }
 
-fn workspace_projects(ctx: &Ctx, ws: &str) -> Vec<(String, String)> {
-    ctx.config()
-        .workspaces
-        .iter()
-        .filter(|w| w.name == ws)
-        .flat_map(|w| {
-            w.projects
-                .iter()
-                .map(|p| (format!("{}/{}", w.name, p.name), p.name.clone()))
-                .collect::<Vec<_>>()
-        })
-        .collect()
+fn project_names(ctx: &Ctx) -> Vec<String> {
+    ctx.config().project_names()
 }
 
 /// 이름으로 찾을 폴더 하나 (보관한 폴더와 그 아래는 뺀다).
@@ -591,19 +556,14 @@ pub struct NamedFolder {
     pub trail: Vec<String>,
 }
 
-pub async fn named(ctx: &Ctx, workspace: Option<String>) -> AppResult<Vec<NamedFolder>> {
-    let ws = workspace_or_default(ctx, workspace);
-    let projects = workspace_projects(ctx, &ws);
+pub async fn named(ctx: &Ctx) -> AppResult<Vec<NamedFolder>> {
+    let projects = project_names(ctx);
     ctx.app_sqlite()?
-        .read(move |c| named_in(c, &ws, &projects))
+        .read(move |c| named_in(c, &projects))
         .await
 }
 
-fn named_in(
-    c: &Connection,
-    ws: &str,
-    projects: &[(String, String)],
-) -> AppResult<Vec<NamedFolder>> {
+fn named_in(c: &Connection, projects: &[String]) -> AppResult<Vec<NamedFolder>> {
     struct Row {
         id: String,
         parent: Option<String>,
@@ -612,9 +572,9 @@ fn named_in(
     }
     let rows = all(
         c,
-        "SELECT id, parent_id, name, CASE WHEN kind = ?2 THEN project END FROM window_folders
-         WHERE workspace = ?1 AND archived_at IS NULL ORDER BY name",
-        [ws, PROJECT],
+        "SELECT id, parent_id, name, CASE WHEN kind = ?1 THEN project END FROM window_folders
+         WHERE archived_at IS NULL ORDER BY name",
+        [PROJECT],
         |r| {
             Ok(Row {
                 id: r.get(0)?,
@@ -646,8 +606,8 @@ fn named_in(
             })
         })
         .collect();
-    for (key, name) in projects {
-        if !rows.iter().any(|r| r.project.as_ref() == Some(key)) {
+    for name in projects {
+        if !rows.iter().any(|r| r.project.as_ref() == Some(name)) {
             out.push(NamedFolder {
                 id: None,
                 name: name.clone(),
@@ -683,15 +643,14 @@ async fn retag(ctx: &Ctx, tasks: &[String], project: Option<&str>, via: &Via) ->
     Ok(())
 }
 
-async fn tree_of(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> {
-    let ws = workspace_or_default(ctx, workspace);
+async fn tree_of(ctx: &Arc<Ctx>) -> AppResult<Value> {
     let imported = import::from_plugin(ctx).await?;
-    let projects = workspace_projects(ctx, &ws);
+    let projects = project_names(ctx);
     let mut out = ctx
         .app_sqlite()?
         .write(move |tx| {
-            sync_projects(tx, &ws, &projects)?;
-            tree(tx, &ws)
+            sync_projects(tx, &projects)?;
+            tree(tx)
         })
         .await?;
     if let Some(n) = imported {
@@ -701,17 +660,15 @@ async fn tree_of(ctx: &Arc<Ctx>, workspace: Option<String>) -> AppResult<Value> 
 }
 
 pub(crate) fn rpc(ctx: &Arc<Ctx>, r: &mut Rpc) {
-    r.handle(ctx, "folders.tree", |c, a: WsArgs| async move {
-        tree_of(&c, a.workspace).await
+    r.handle(ctx, "folders.tree", |c, _: NoArgs| async move {
+        tree_of(&c).await
     });
     r.handle(ctx, "folders.create", |c, a: CreateArgs| async move {
-        let ws = workspace_or_default(&c, a.workspace.clone());
         let id = c
             .app_sqlite()?
             .write(move |tx| {
                 create_folder(
                     tx,
-                    &ws,
                     text(&a.parent_id),
                     text(&a.kind).unwrap_or(DEFAULT_KIND),
                     &a.name,
@@ -763,10 +720,8 @@ pub(crate) fn rpc(ctx: &Arc<Ctx>, r: &mut Rpc) {
     r.handle(ctx, "folders.place", |c, a: PlaceArgs| async move {
         let pool = c.app_sqlite()?;
         let task = tasks::get(pool, &parse_ref(&a.r)?).await?;
-        let (id, ws, to) = (task.id.clone(), task.workspace.clone(), a.folder_id.clone());
-        let project = pool
-            .write(move |tx| place_task(tx, &id, &ws, text(&to)))
-            .await?;
+        let (id, to) = (task.id.clone(), a.folder_id.clone());
+        let project = pool.write(move |tx| place_task(tx, &id, text(&to))).await?;
         if project != task.project {
             retag(
                 &c,
@@ -788,12 +743,10 @@ pub(crate) fn rpc(ctx: &Arc<Ctx>, r: &mut Rpc) {
         Ok(json!({"ok": true}))
     });
     r.handle(ctx, "folders.cell", |c, a: CellArgs| async move {
-        let ws = workspace_or_default(&c, a.workspace.clone());
         c.app_sqlite()?
             .write(move |tx| {
                 set_cell(
                     tx,
-                    &ws,
                     text(&a.container).unwrap_or(DESKTOP),
                     &a.entry,
                     a.x,
@@ -805,10 +758,9 @@ pub(crate) fn rpc(ctx: &Arc<Ctx>, r: &mut Rpc) {
         Ok(json!({"ok": true}))
     });
     r.handle(ctx, "folders.kind_create", |c, a: KindArgs| async move {
-        let ws = workspace_or_default(&c, a.workspace.clone());
         let id = c
             .app_sqlite()?
-            .write(move |tx| create_kind(tx, &ws, &a.name, &a.emoji))
+            .write(move |tx| create_kind(tx, &a.name, &a.emoji))
             .await?;
         c.events.changed(SCOPE);
         Ok(json!({"id": id}))
@@ -822,13 +774,18 @@ mod tests {
     fn db() -> Connection {
         let c = Connection::open_in_memory().unwrap();
         c.execute_batch(
-            "PRAGMA foreign_keys = ON; CREATE TABLE items (id TEXT PRIMARY KEY) STRICT;",
+            "PRAGMA foreign_keys = ON;
+             CREATE TABLE items (id TEXT PRIMARY KEY, workspace TEXT, kind TEXT, status TEXT) STRICT;
+             CREATE INDEX items_workspace ON items (workspace, kind, status);
+             CREATE TABLE chat_sessions (id TEXT PRIMARY KEY, workspace TEXT) STRICT;",
         )
         .unwrap();
-        c.execute_batch(include_str!(
-            "../../../../db/sqlite/app/0009_window_folders.sql"
-        ))
-        .unwrap();
+        for sql in [
+            include_str!("../../../../db/sqlite/app/0009_window_folders.sql"),
+            include_str!("../../../../db/sqlite/app/0020_no_workspace.sql"),
+        ] {
+            c.execute_batch(sql).unwrap();
+        }
         for t in ["t1", "t2"] {
             c.execute("INSERT INTO items (id) VALUES (?1)", [t])
                 .unwrap();
@@ -836,11 +793,8 @@ mod tests {
         c
     }
 
-    fn projects() -> Vec<(String, String)> {
-        vec![
-            ("acme/web".into(), "web".into()),
-            ("acme/api".into(), "api".into()),
-        ]
+    fn projects() -> Vec<String> {
+        vec!["web".into(), "api".into()]
     }
 
     fn project_folder(c: &Connection, p: &str) -> String {
@@ -859,27 +813,21 @@ mod tests {
     #[test]
     fn projects_follow_settings() {
         let c = db();
-        sync_projects(&c, "acme", &projects()).unwrap();
-        sync_projects(&c, "acme", &projects()).unwrap();
-        let t = tree(&c, "acme").unwrap();
+        sync_projects(&c, &projects()).unwrap();
+        sync_projects(&c, &projects()).unwrap();
+        let t = tree(&c).unwrap();
         assert_eq!(t["folders"].as_array().unwrap().len(), 2);
         assert_eq!(t["kinds"].as_array().unwrap().len(), 6);
-        sync_projects(&c, "acme", &projects()[..1]).unwrap();
+        sync_projects(&c, &projects()[..1]).unwrap();
+        assert!(folder(&c, &project_folder(&c, "api")).unwrap().archived);
+        sync_projects(&c, &projects()).unwrap();
         assert!(
-            folder(&c, &project_folder(&c, "acme/api"))
-                .unwrap()
-                .archived
-        );
-        sync_projects(&c, "acme", &projects()).unwrap();
-        assert!(
-            !folder(&c, &project_folder(&c, "acme/api"))
-                .unwrap()
-                .archived,
+            !folder(&c, &project_folder(&c, "api")).unwrap().archived,
             "돌아온 project 는 되살린다"
         );
-        let web = project_folder(&c, "acme/web");
+        let web = project_folder(&c, "web");
         assert_eq!(
-            key(create_folder(&c, "acme", Some(&web), PROJECT, "x", None).unwrap_err()),
+            key(create_folder(&c, Some(&web), PROJECT, "x", None).unwrap_err()),
             "server.error.folder_kind"
         );
         let rename = FolderPatch {
@@ -908,25 +856,17 @@ mod tests {
     #[test]
     fn moving_carries_the_project_and_refuses_cycles() {
         let c = db();
-        sync_projects(&c, "acme", &projects()).unwrap();
-        let (web, api) = (
-            project_folder(&c, "acme/web"),
-            project_folder(&c, "acme/api"),
-        );
-        let epic = create_folder(&c, "acme", Some(&web), "epic", "Login", None).unwrap();
-        let story = create_folder(&c, "acme", Some(&epic), "story", "Sign in", Some("🐞")).unwrap();
+        sync_projects(&c, &projects()).unwrap();
+        let (web, api) = (project_folder(&c, "web"), project_folder(&c, "api"));
+        let epic = create_folder(&c, Some(&web), "epic", "Login", None).unwrap();
+        let story = create_folder(&c, Some(&epic), "story", "Sign in", Some("🐞")).unwrap();
+        assert_eq!(folder(&c, &story).unwrap().project.as_deref(), Some("web"));
         assert_eq!(
-            folder(&c, &story).unwrap().project.as_deref(),
-            Some("acme/web")
+            place_task(&c, "t1", Some(&story)).unwrap().as_deref(),
+            Some("web")
         );
         assert_eq!(
-            place_task(&c, "t1", "acme", Some(&story))
-                .unwrap()
-                .as_deref(),
-            Some("acme/web")
-        );
-        assert_eq!(
-            key(create_folder(&c, "acme", Some(&web), "epic", "Login", None).unwrap_err()),
+            key(create_folder(&c, Some(&web), "epic", "Login", None).unwrap_err()),
             "server.error.folder_duplicate"
         );
         assert_eq!(
@@ -935,37 +875,29 @@ mod tests {
         );
         assert!(move_folder(&c, &epic, Some(&epic)).is_err());
         let moved = move_folder(&c, &epic, Some(&api)).unwrap();
-        assert_eq!(moved.project.as_deref(), Some("acme/api"));
+        assert_eq!(moved.project.as_deref(), Some("api"));
         assert_eq!(moved.tasks, vec!["t1".to_string()]);
-        assert_eq!(
-            folder(&c, &story).unwrap().project.as_deref(),
-            Some("acme/api")
-        );
+        assert_eq!(folder(&c, &story).unwrap().project.as_deref(), Some("api"));
         assert!(
             move_folder(&c, &epic, Some(&api)).unwrap().tasks.is_empty(),
             "같은 project 면 할 일은 그대로"
         );
         assert_eq!(
-            key(place_task(&c, "t2", "other", Some(&story)).unwrap_err()),
-            "server.error.folder_parent"
+            key(place_task(&c, "t2", Some("nope")).unwrap_err()),
+            "server.error.folder_not_found"
         );
-        assert_eq!(place_task(&c, "t1", "acme", None).unwrap(), None);
-        assert!(
-            tree(&c, "acme").unwrap()["links"]
-                .as_array()
-                .unwrap()
-                .is_empty()
-        );
+        assert_eq!(place_task(&c, "t1", None).unwrap(), None);
+        assert!(tree(&c).unwrap()["links"].as_array().unwrap().is_empty());
     }
 
     #[test]
     fn archive_restore_and_delete() {
         let c = db();
-        sync_projects(&c, "acme", &projects()).unwrap();
-        let web = project_folder(&c, "acme/web");
-        let epic = create_folder(&c, "acme", Some(&web), "epic", "E", None).unwrap();
-        let story = create_folder(&c, "acme", Some(&epic), "story", "S", None).unwrap();
-        place_task(&c, "t1", "acme", Some(&story)).unwrap();
+        sync_projects(&c, &projects()).unwrap();
+        let web = project_folder(&c, "web");
+        let epic = create_folder(&c, Some(&web), "epic", "E", None).unwrap();
+        let story = create_folder(&c, Some(&epic), "story", "S", None).unwrap();
+        place_task(&c, "t1", Some(&story)).unwrap();
         assert_eq!(
             key(delete_folder(&c, &epic).unwrap_err()),
             "server.error.folder_not_empty"
@@ -974,10 +906,7 @@ mod tests {
         set_archived(&c, &story, true).unwrap();
         restore_task(&c, "t1").unwrap();
         assert!(
-            tree(&c, "acme").unwrap()["links"]
-                .as_array()
-                .unwrap()
-                .is_empty(),
+            tree(&c).unwrap()["links"].as_array().unwrap().is_empty(),
             "보관한 폴더의 할 일은 project 맨 위로"
         );
         set_archived(&c, &story, false).unwrap();
@@ -988,46 +917,41 @@ mod tests {
         );
         delete_folder(&c, &epic).unwrap();
         assert!(folder(&c, &epic).is_err());
-        let empty = create_folder(&c, "acme", None, "folder", "Empty", None).unwrap();
+        let empty = create_folder(&c, None, "folder", "Empty", None).unwrap();
         delete_folder(&c, &empty).unwrap();
     }
 
     #[test]
     fn deleting_a_task_drops_its_link() {
         let c = db();
-        let f = create_folder(&c, "acme", None, "folder", "F", None).unwrap();
-        place_task(&c, "t1", "acme", Some(&f)).unwrap();
+        let f = create_folder(&c, None, "folder", "F", None).unwrap();
+        place_task(&c, "t1", Some(&f)).unwrap();
         c.execute("DELETE FROM items WHERE id = 't1'", []).unwrap();
-        assert!(
-            tree(&c, "acme").unwrap()["links"]
-                .as_array()
-                .unwrap()
-                .is_empty()
-        );
+        assert!(tree(&c).unwrap()["links"].as_array().unwrap().is_empty());
     }
 
     #[test]
     fn cells_swap_out_the_previous_icon() {
         let c = db();
-        set_cell(&c, "acme", DESKTOP, "task:a", 0, 0).unwrap();
-        set_cell(&c, "acme", DESKTOP, "task:b", 0, 0).unwrap();
-        let t = tree(&c, "acme").unwrap();
+        set_cell(&c, DESKTOP, "task:a", 0, 0).unwrap();
+        set_cell(&c, DESKTOP, "task:b", 0, 0).unwrap();
+        let t = tree(&c).unwrap();
         let cells = t["cells"].as_array().unwrap();
         assert_eq!(cells.len(), 1);
         assert_eq!(cells[0]["entry"], "task:b");
-        assert!(set_cell(&c, "acme", DESKTOP, "task:b", -1, 0).is_err());
+        assert!(set_cell(&c, DESKTOP, "task:b", -1, 0).is_err());
     }
 
     #[test]
-    fn custom_kinds_belong_to_one_workspace() {
+    fn custom_kinds() {
         let c = db();
-        let k = create_kind(&c, "acme", "Auth bugs", "🐞").unwrap();
-        let f = create_folder(&c, "acme", None, &k, "Tokens", None).unwrap();
+        let k = create_kind(&c, "Auth bugs", "🐞").unwrap();
+        let f = create_folder(&c, None, &k, "Tokens", None).unwrap();
         assert_eq!(folder(&c, &f).unwrap().kind, k);
-        assert!(create_folder(&c, "other", None, &k, "x", None).is_err());
-        assert!(create_kind(&c, "acme", " ", "🐞").is_err());
+        assert!(create_folder(&c, None, "nope", "x", None).is_err());
+        assert!(create_kind(&c, " ", "🐞").is_err());
         assert_eq!(
-            key(create_folder(&c, "acme", None, "folder", "  ", None).unwrap_err()),
+            key(create_folder(&c, None, "folder", "  ", None).unwrap_err()),
             "server.error.folder_name"
         );
     }

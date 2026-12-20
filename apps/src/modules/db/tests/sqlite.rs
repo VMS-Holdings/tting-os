@@ -117,7 +117,7 @@ async fn readers_cannot_write_and_constraints_map_to_codes() {
 
     let insert = |tx: &tting_os_db::rusqlite::Transaction<'_>| {
         tx.execute(
-            "INSERT INTO items (id, kind, source, source_id, workspace) VALUES ('t1', 'task', 'manual', 'x', 'w')",
+            "INSERT INTO items (id, kind, source, source_id) VALUES ('t1', 'task', 'manual', 'x')",
             [],
         )
         .map_err(db_err)
