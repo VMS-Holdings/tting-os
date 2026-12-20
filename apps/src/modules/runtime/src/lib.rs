@@ -1,6 +1,8 @@
 //! 서버 실행 맥락. 모든 도메인 크레이트는 `Arc<Ctx>` 를 받아
 //! `rpc(ctx) -> Rpc`, `tools(ctx, &mut ToolRegistry)`, `spawn_loops(ctx)` 를 내놓는다.
 
+mod relay;
+
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
@@ -11,6 +13,8 @@ use tting_os_i18n::{Catalog, Vars};
 use tting_os_secrets::{AppServerOnly, KeyringStore, SecretStore};
 use tting_os_server_kit::{EventBus, NoticeLevel};
 use tting_os_skills::SharedSkills;
+
+pub use relay::{relay_rpc, spawn_relay};
 
 pub struct Ctx {
     pub paths: Paths,
