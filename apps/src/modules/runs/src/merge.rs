@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use tting_os_app::tasks;
 use tting_os_base::{AppError, AppResult, refs::to_ref};
 use tting_os_db::rusqlite::{Transaction, params};
-use tting_os_db::{Ms, all, exec};
+use tting_os_db::{Ms, Store, all, exec};
 use tting_os_runtime::Ctx;
 
 const SUMMARY_INPUT_CHARS: usize = 40_000;
@@ -66,10 +66,13 @@ async fn chat_text(ctx: &Arc<Ctx>, task_id: &str) -> AppResult<String> {
 async fn summarise(ctx: Arc<Ctx>, merged_id: String, title: String, text: String) {
     let pool = match ctx.app_sqlite() {
         Ok(p) => p.clone(),
-        Err(_) => return,
+        Err(e) => {
+            tracing::warn!(merged = %merged_id, error = %e, "merge summary skipped: no app db");
+            return;
+        }
     };
     if text.trim().is_empty() {
-        let _ = tting_os_app::merges::finish_merge(&pool, &merged_id, None, None).await;
+        finish(&pool, &merged_id, None, None).await;
         return;
     }
     let rendered = ctx.skills.get().render(
@@ -80,9 +83,7 @@ async fn summarise(ctx: Arc<Ctx>, merged_id: String, title: String, text: String
     let system = match rendered {
         Ok(s) => s,
         Err(e) => {
-            let _ =
-                tting_os_app::merges::finish_merge(&pool, &merged_id, None, Some(&e.to_string()))
-                    .await;
+            finish(&pool, &merged_id, None, Some(&e.to_string())).await;
             return;
         }
     };
@@ -97,7 +98,7 @@ async fn summarise(ctx: Arc<Ctx>, merged_id: String, title: String, text: String
         language: &lang,
     })
     .await;
-    let res = match r {
+    match r {
         Ok(o) => {
             let s = o
                 .value
@@ -105,16 +106,17 @@ async fn summarise(ctx: Arc<Ctx>, merged_id: String, title: String, text: String
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string();
-            tting_os_app::merges::finish_merge(&pool, &merged_id, Some(&s), None).await
+            finish(&pool, &merged_id, Some(&s), None).await
         }
-        Err(e) => {
-            tting_os_app::merges::finish_merge(&pool, &merged_id, None, Some(&e.to_string())).await
-        }
+        Err(e) => finish(&pool, &merged_id, None, Some(&e.to_string())).await,
     };
-    if let Err(e) = res {
+    ctx.events.changed("tasks");
+}
+
+async fn finish(pool: &Store, merged_id: &str, summary: Option<&str>, error: Option<&str>) {
+    if let Err(e) = tting_os_app::merges::finish_merge(pool, merged_id, summary, error).await {
         tracing::warn!(merged = %merged_id, error = %e, "record merge summary failed");
     }
-    ctx.events.changed("tasks");
 }
 
 pub(crate) async fn merge(

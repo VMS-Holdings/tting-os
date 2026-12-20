@@ -250,9 +250,14 @@ impl RunService {
         for run in due {
             if let Err(e) = self.start(&run).await {
                 tracing::warn!(run = %run.id, error = %e, "start run failed");
-                let _ = model::patch(&pool, &run.id, &json!({"last_error": e.to_string()})).await;
-                let _ = model::set_state(&pool, &run.id, "failed", None).await;
-                let _ = self.emit_id(&run.id).await;
+                let recorded = async {
+                    model::patch(&pool, &run.id, &json!({"last_error": e.to_string()})).await?;
+                    model::set_state(&pool, &run.id, "failed", None).await?;
+                    self.emit_id(&run.id).await
+                };
+                if let Err(e2) = recorded.await {
+                    tracing::warn!(run = %run.id, error = %e2, "record failed run start failed");
+                }
             }
         }
         Ok(n)

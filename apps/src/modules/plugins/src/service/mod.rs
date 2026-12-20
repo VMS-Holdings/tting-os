@@ -148,7 +148,7 @@ impl PluginService {
     }
 
     fn update_state(&self, id: &str, f: impl FnOnce(&mut PluginState)) -> AppResult<PluginState> {
-        let mut s = self.read_state();
+        let mut s = state::read_for_update(&self.ctx.paths)?;
         let e = s.entry(id.to_string()).or_default();
         f(e);
         let out = e.clone();

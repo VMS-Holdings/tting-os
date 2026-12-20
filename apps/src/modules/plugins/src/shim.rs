@@ -37,7 +37,7 @@ pub async fn run(paths: &Paths, first: Map<String, Value>, id: &str, lang: &str)
             .with_key("server.error.plugin_no_mcp", vars(&[("id", id)])));
     };
     crate::storage::prepare(paths, id, &dir)?;
-    let cfg = tting_os_config::load(paths).unwrap_or_default();
+    let cfg = tting_os_config::load(paths)?;
     let sandbox = crate::confine::policy(paths, &cfg, &m, &dir, Vec::new());
     let mut cmd = tting_os_platform::sandbox::command(
         &tting_os_platform::plugin_bin(&dir, &server.bin),
