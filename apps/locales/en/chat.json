@@ -215,5 +215,7 @@
   "tool_note": "Add text",
   "tool_pin": "Point",
   "tool_rect": "Region",
-  "tool_text": "Select text"
+  "tool_text": "Select text",
+  "made_task": "Task: {title}",
+  "open_task": "Open the task"
 }

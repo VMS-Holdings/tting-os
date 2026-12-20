@@ -215,5 +215,7 @@
   "tool_note": "添加文字",
   "tool_pin": "点",
   "tool_rect": "区域",
-  "tool_text": "选择文字"
+  "tool_text": "选择文字",
+  "made_task": "任务：{title}",
+  "open_task": "打开任务"
 }

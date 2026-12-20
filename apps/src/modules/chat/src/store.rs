@@ -35,9 +35,11 @@ pub struct Session {
     pub engine_started: bool,
     pub carry_over: bool,
     pub merged_sent: Vec<String>,
+    /// 일반 대화로 시작했다가 할 일에 붙은 대화. 할 일 방이면서 일반 대화 목록에도 남는다.
+    pub from_free: bool,
 }
 
-const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, cwd, project, workspace, model, transcript_path, started_at, last_at, turns, cost_usd, done_at, deleted_at, engine_started, carry_over, merged_sent,
+const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, cwd, project, workspace, model, transcript_path, started_at, last_at, turns, cost_usd, done_at, deleted_at, engine_started, carry_over, merged_sent, from_free,
  (SELECT i.title FROM items i WHERE i.id = chat_sessions.task_id) AS task_title,
  (SELECT i.status FROM items i WHERE i.id = chat_sessions.task_id) AS task_status";
 
@@ -66,6 +68,7 @@ impl Session {
             engine_started: r.get("engine_started")?,
             carry_over: r.get("carry_over")?,
             merged_sent: r.json("merged_sent")?,
+            from_free: r.get("from_free")?,
         })
     }
 
@@ -228,7 +231,7 @@ pub async fn task_chat(db: &Store, task_id: &str) -> AppResult<Option<Session>> 
 pub struct RoomFilter {
     pub date: Option<NaiveDate>,
     pub task: Option<String>,
-    /// 기본 `app`. `all` 이면 종류 무관, `task` 는 할 일 방만, `free` 는 할 일 없는 대화와 터미널 세션.
+    /// 기본 `app`. `all` 이면 종류 무관, `task` 는 할 일 방만, `free` 는 할 일 없는 대화 · 할 일에 붙은 일반 대화 · 터미널 세션.
     pub kind: Option<String>,
     pub limit: Option<i64>,
     /// `(workspace, 기본 workspace)`: 할 일 방은 할 일의 workspace, 자유 대화는 자기 workspace(없으면 기본)로 거른다.
@@ -242,9 +245,9 @@ pub fn list_in(c: &Connection, f: &RoomFilter) -> AppResult<Vec<Session>> {
     match f.kind.as_deref() {
         Some("all") => {}
         Some("task") => sql.push_str(" AND kind = 'app' AND task_id IS NOT NULL"),
-        Some("free") => {
-            sql.push_str(" AND (kind = 'terminal' OR (kind = 'app' AND task_id IS NULL))")
-        }
+        Some("free") => sql.push_str(
+            " AND (kind = 'terminal' OR (kind = 'app' AND (task_id IS NULL OR from_free = 1)))",
+        ),
         Some(k) => {
             sql.push_str(" AND kind = ?");
             args.push(k.to_string().into());
@@ -470,11 +473,11 @@ pub async fn soft_delete(db: &Store, id: &str) -> AppResult<()> {
     Ok(())
 }
 
-/// 자유 대화에서 할 일이 생기면 그 할 일에 귀속시킨다.
+/// 자유 대화에서 할 일이 생기면 그 할 일에 귀속시킨다. `from_free` 를 세워 일반 대화 목록에도 남긴다.
 pub async fn link_task(db: &Store, id: &str, task_id: &str) -> AppResult<bool> {
     let n = update(
         db,
-        "UPDATE chat_sessions SET task_id = ?2 WHERE id = ?1 AND task_id IS NULL AND kind = 'app'",
+        "UPDATE chat_sessions SET task_id = ?2, from_free = 1 WHERE id = ?1 AND task_id IS NULL AND kind = 'app'",
         (id.to_owned(), task_id.to_owned()),
     )
     .await?;

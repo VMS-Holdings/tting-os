@@ -1,7 +1,7 @@
 // 대화 · Run 트랜스크립트 씨앗 (chat · runs 묶음 공용)
 import { emitLocal } from '../api'
 import type { Approval, ChatEvent, Message, Meta } from '../api-types'
-import { EMPTY, iso, SESSIONS } from './data'
+import { EMPTY, iso, LINKED, SESSIONS } from './data'
 
 export const MESSAGES: Record<string, Message[]> = {}
 
@@ -95,6 +95,12 @@ push('S3005', 'system', null, { loop_break: true, is_error: true }, 305)
 
 push('S3006', 'user', 'How long does a Neo4j index rebuild take?', {}, 60 * 26 + 5)
 push('S3006', 'assistant', 'About **40 seconds** for 1,284 nodes and 3,902 relationships. Around 3 minutes if you regenerate embeddings too.', {}, 60 * 26)
+if (LINKED) {
+  push('S3007', 'user', 'Fill in the loan plan form and save it as a PDF.', {}, 26)
+  push('S3007', 'assistant', 'The PDF is saved under out/loan-plan.pdf.', {}, 25)
+  push('S3007', 'user', 'Also add a task: tighten the Slack bot permissions.', {}, 22)
+  push('S3007', 'assistant', 'Added #T1003 and handed it to a run.', {}, 20)
+}
 
 // Run 트랜스크립트 (실행 로그 · 서브에이전트 트리)
 
