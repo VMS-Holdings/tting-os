@@ -107,7 +107,6 @@ fn rules(ctx: &Ctx, app_rules: &str) -> AppResult<String> {
 struct SendArgs {
     session: Option<String>,
     text: String,
-    workspace: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -130,7 +129,7 @@ async fn send(ctx: &Arc<Ctx>, a: SendArgs) -> AppResult<Value> {
             )));
         }
         None => {
-            let s = create_room(ctx, None, None, None, a.workspace.as_deref()).await?;
+            let s = create_room(ctx, None, None, None).await?;
             store::insert(db, &s.id).await?;
             s.id
         }

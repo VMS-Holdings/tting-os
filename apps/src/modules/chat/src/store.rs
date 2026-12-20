@@ -22,8 +22,6 @@ pub struct Session {
     pub title: Option<String>,
     pub cwd: Option<String>,
     pub project: Option<String>,
-    /// 자유 대화가 속한 workspace (할 일 방은 할 일의 workspace).
-    pub workspace: Option<String>,
     pub model: Option<String>,
     pub transcript_path: Option<String>,
     pub started_at: DateTime<Utc>,
@@ -39,7 +37,7 @@ pub struct Session {
     pub from_free: bool,
 }
 
-const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, cwd, project, workspace, model, transcript_path, started_at, last_at, turns, cost_usd, done_at, deleted_at, engine_started, carry_over, merged_sent, from_free,
+const SESSION_COLS: &str = "id, kind, claude_session_id, task_id, date, title, cwd, project, model, transcript_path, started_at, last_at, turns, cost_usd, done_at, deleted_at, engine_started, carry_over, merged_sent, from_free,
  (SELECT i.title FROM items i WHERE i.id = chat_sessions.task_id) AS task_title,
  (SELECT i.status FROM items i WHERE i.id = chat_sessions.task_id) AS task_status";
 
@@ -56,7 +54,6 @@ impl Session {
             title: r.get("title")?,
             cwd: r.get("cwd")?,
             project: r.get("project")?,
-            workspace: r.get("workspace")?,
             model: r.get("model")?,
             transcript_path: r.get("transcript_path")?,
             started_at: r.time("started_at")?,
@@ -120,7 +117,6 @@ pub struct NewSession {
     pub title: Option<String>,
     pub cwd: Option<String>,
     pub project: Option<String>,
-    pub workspace: Option<String>,
     pub model: Option<String>,
 }
 
@@ -171,8 +167,8 @@ pub fn insert(tx: &Transaction<'_>, s: &NewSession) -> AppResult<Session> {
     first(
         tx,
         &format!(
-            "INSERT INTO chat_sessions (id, kind, claude_session_id, task_id, date, title, cwd, project, model, started_at, last_at, workspace)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10,?11) RETURNING {SESSION_COLS}"
+            "INSERT INTO chat_sessions (id, kind, claude_session_id, task_id, date, title, cwd, project, model, started_at, last_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10) RETURNING {SESSION_COLS}"
         ),
         params![
             new_id(),
@@ -185,7 +181,6 @@ pub fn insert(tx: &Transaction<'_>, s: &NewSession) -> AppResult<Session> {
             s.project,
             s.model,
             Ms::now(),
-            s.workspace
         ],
         Session::from_row,
     )?
@@ -234,9 +229,6 @@ pub struct RoomFilter {
     /// 기본 `app`. `all` 이면 종류 무관, `task` 는 할 일 방만, `free` 는 할 일 없는 대화 · 할 일에 붙은 일반 대화 · 터미널 세션.
     pub kind: Option<String>,
     pub limit: Option<i64>,
-    /// `(workspace, 기본 workspace)`: 할 일 방은 할 일의 workspace, 자유 대화는 자기 workspace(없으면 기본)로 거른다.
-    #[serde(skip)]
-    pub workspace: Option<(String, String)>,
 }
 
 pub fn list_in(c: &Connection, f: &RoomFilter) -> AppResult<Vec<Session>> {
@@ -261,13 +253,6 @@ pub fn list_in(c: &Connection, f: &RoomFilter) -> AppResult<Vec<Session>> {
     if let Some(t) = &f.task {
         sql.push_str(" AND task_id = ?");
         args.push(tting_os_base::refs::parse_ref(t)?.into());
-    }
-    if let Some((ws, default)) = &f.workspace {
-        sql.push_str(
-            " AND COALESCE((SELECT i.workspace FROM items i WHERE i.id = chat_sessions.task_id), workspace, ?) = ?",
-        );
-        args.push(default.clone().into());
-        args.push(ws.clone().into());
     }
     sql.push_str(" ORDER BY last_at DESC LIMIT ?");
     args.push(f.limit.unwrap_or(100).clamp(1, 500).into());

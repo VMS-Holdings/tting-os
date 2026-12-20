@@ -21,8 +21,8 @@ async fn put_item(db: &Store, file: DbFile, id: &str, kind: &str, title: &str) {
     db.write(move |tx| {
         let sql = match file {
             DbFile::App => {
-                "INSERT INTO items (id, kind, title, source, source_id, workspace, updated_at)
-                 VALUES (?1, ?2, ?3, 'app', ?1, 'w', ?4)
+                "INSERT INTO items (id, kind, title, source, source_id, updated_at)
+                 VALUES (?1, ?2, ?3, 'app', ?1, ?4)
                  ON CONFLICT (id) DO UPDATE SET title = excluded.title"
             }
             DbFile::Memory => {

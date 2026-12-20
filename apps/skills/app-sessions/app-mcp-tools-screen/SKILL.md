@@ -22,4 +22,4 @@ Task reference (`#<id>`) to open with `rooms`.
 Conversation id to open with `chats`.
 
 ## open_screen.args.tab
-Settings menu to open with `settings`: `account` · `appearance` · `notifications` · `assistant` · `general` · `workspace` · `models` · `work` · `skills` · `lab` · `status` · `connections` · `data` · `tools` · `diagnostics` · `advanced`.
+Settings menu to open with `settings`: `account` · `appearance` · `notifications` · `assistant` · `general` · `models` · `work` · `skills` · `lab` · `status` · `connections` · `data` · `tools` · `diagnostics` · `advanced`.

@@ -1,10 +1,9 @@
 // 자료 불러오기 훅. 화면이 숨으면 멈추고, 다시 보이거나 `changed` 이벤트가 오면 새로 부른다.
 import * as React from 'react'
-import { call, CallError, errorText, onServerEvent, WS_METHODS, type ArgsOf, type Method, type ResultOf } from '../api'
+import { call, CallError, errorText, onServerEvent, type ArgsOf, type Method, type ResultOf } from '../api'
 import type { ServerEvent } from '../api-types'
 import { t, useLang } from '../i18n'
 import { toast } from '@tting-os/ui'
-import { useWorkspace } from './workspace'
 
 const OFFLINE_RETRY_MS = 2000
 
@@ -26,11 +25,9 @@ export function useLatest<M extends Method>(
   const [error, setError] = React.useState<string | null>(null)
   const [loading, setLoading] = React.useState(!skip)
   const [offline, setOffline] = React.useState(false)
-  const workspace = useWorkspace()
   // 서버는 이름 · 문구를 요청 언어로 적어 준다. 언어가 바뀌면 다시 부른다
   const lang = useLang()
-  // workspace 를 받는 RPC 는 workspace 가 바뀌면 다시 부른다
-  const key = JSON.stringify(WS_METHODS.has(method) ? { workspace: workspace ?? undefined, ...args } : args)
+  const key = JSON.stringify(args)
   const stale = React.useRef(true)
   const seq = React.useRef(0)
 

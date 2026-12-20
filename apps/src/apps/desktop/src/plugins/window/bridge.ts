@@ -3,7 +3,6 @@ import { frameClient } from '../../parts/post-message'
 import type { SlotViews } from '../../parts/slot-views'
 
 export interface FrameContext {
-  workspace: string | null
   q: string
   status: string
   topic: string | null

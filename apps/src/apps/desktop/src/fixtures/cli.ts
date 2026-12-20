@@ -5,7 +5,7 @@ import { type CliEvent, type CliRun, isDangerous, parseCommand } from '../shell/
 const FAKE: Record<string, string[]> = {
   '--version': ['tting-os 0.1.0'],
   health: ['app: {"ok":true,"service":"app-server","version":"0.1.0"}', 'memory: {"ok":true,"service":"memory-server","version":"0.1.0"}'],
-  paths: ['home      ~/.tting', 'config    ~/.tting/config.yml', 'workspace ~/.tting/workspaces'],
+  paths: ['home      ~/.tting', 'config    ~/.tting/config.yml', 'project   ~/.tting/project'],
   doctor: ['{', '  "checks": [', '    { "name": "db", "ok": true },', '    { "name": "gh", "ok": false }', '  ]', '}'],
   sync: ['{', '  "projects": 3,', '  "pulled": 2', '}'],
 }

@@ -1,6 +1,6 @@
 // app.search · app.notes · app.timeline 고정 자료
 import type { NotesResult, SearchHit, SearchSection, TimelineEntry } from '../api-types'
-import { day, MEMOS, NOW, RUNS, SESSIONS, TASKS, WAITING, workspaceOf } from './data'
+import { day, MEMOS, NOW, RUNS, SESSIONS, TASKS, WAITING } from './data'
 import { searchPages } from './note'
 import type { Handlers } from './types'
 
@@ -62,19 +62,18 @@ function notes(period: 'weekly' | 'monthly' | 'quarterly', date?: string): Notes
 }
 
 export default {
-  'app.search': ({ q, sections, workspace }) => {
-    const here = (taskId: string | null | undefined) => !workspace || workspaceOf(taskId) === workspace
+  'app.search': ({ q, sections }) => {
     const want = (s: SearchSection) => !sections || sections.includes(s)
     const tasks: SearchHit[] = [...TASKS, ...WAITING]
-      .filter((t) => here(t.id) && (has(t.title, q) || has(t.body, q)))
+      .filter((t) => has(t.title, q) || has(t.body, q))
       .map((t) => ({ ref: t.ref, title: t.title!, snippet: snip(has(t.body, q) ? t.body : t.title, q), route: { screen: 'rooms', task: t.ref } }))
-    const runs: SearchHit[] = RUNS.filter((r) => here(r.task_id) && (has(r.note, q) || has(r.summary, q) || has(r.task_title, q))).map((r) => ({
+    const runs: SearchHit[] = RUNS.filter((r) => has(r.note, q) || has(r.summary, q) || has(r.task_title, q)).map((r) => ({
       ref: r.id,
       title: r.task_title ?? r.id,
       snippet: snip(r.note ?? r.summary, q),
       route: { screen: 'rooms', task: `#${r.task_id}`, run: r.id },
     }))
-    const chats: SearchHit[] = SESSIONS.map((s) => ({ ...s, name: s.task_title ?? s.title })).filter((s) => s.kind !== 'run' && here(s.task_id) && has(s.name, q)).map((s, i) => ({
+    const chats: SearchHit[] = SESSIONS.map((s) => ({ ...s, name: s.task_title ?? s.title })).filter((s) => s.kind !== 'run' && has(s.name, q)).map((s, i) => ({
       ref: s.id,
       title: s.name!,
       snippet: `${s.turns}-turn chat · ${snip(s.name, q)}`,

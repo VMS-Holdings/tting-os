@@ -27,7 +27,6 @@ pub use intake::Shown;
 use sync::{Place, Round};
 
 const ON: &str = "task";
-const WORKSPACE: &str = "task_workspace";
 const CRITERIA: &str = "task_criteria";
 const LINKS_MAX: usize = 20;
 const CRITERIA_CHARS: usize = 2_000;
@@ -56,7 +55,6 @@ struct Row {
     /// 볼 곳을 링크로 골라야 한다
     needs_links: bool,
     links: Vec<String>,
-    workspace: Option<String>,
     /// 할 일인지 판정하는 것이 온다
     judges: bool,
     /// 사용자가 적은 판정 기준
@@ -73,7 +71,6 @@ struct SetArgs {
     account: String,
     enabled: Option<bool>,
     links: Option<Vec<String>>,
-    workspace: Option<String>,
     criteria: Option<String>,
 }
 
@@ -176,7 +173,6 @@ async fn list(ctx: &Arc<Ctx>) -> AppResult<Vec<Row>> {
                 enabled: on(a),
                 needs_links: work::needs_links(&a.source),
                 links: acc.extra_list(LINKS),
-                workspace: acc.extra_str(WORKSPACE),
                 judges: work::judges(&a.source),
                 criteria: acc.extra_str(CRITERIA),
                 open: open.get(name).copied().unwrap_or(0),
@@ -250,19 +246,6 @@ async fn set(ctx: &Arc<Ctx>, a: SetArgs) -> AppResult<Value> {
     if enabled && links.is_empty() && work::needs_links(&account.source) {
         return Err(AppError::invalid("no link to read")
             .with_key("server.error.task_links_required", Default::default()));
-    }
-    if let Some(w) = a.workspace.as_deref().map(str::trim) {
-        if !w.is_empty() && !cfg.workspaces.iter().any(|x| x.name == w) {
-            return Err(AppError::invalid(format!("no workspace {w}")).keyed(
-                "server.error.invalid_workspace",
-                "workspace",
-                w,
-            ));
-        }
-        ops.push(match w {
-            "" => EditOp::delete(&path(WORKSPACE)),
-            w => EditOp::set(&path(WORKSPACE), w),
-        });
     }
     let criteria = a.criteria.as_deref().map(str::trim);
     if let Some(c) = criteria {
@@ -408,13 +391,9 @@ async fn read_and_apply(ctx: &Arc<Ctx>, name: &str) -> AppResult<(Round, Arc<Pla
 }
 
 fn place(cfg: &Config, name: &str, a: &AccountConfig) -> Place {
-    let workspace = a.extra.get(WORKSPACE).and_then(|v| v.as_str());
-    let workspace = workspace.filter(|w| cfg.workspaces.iter().any(|x| x.name == *w));
-    let repos = cfg.workspaces.iter().flat_map(|w| {
-        w.projects.iter().filter_map(|p| {
-            let repo = github_repo(&p.git.as_ref()?.url)?;
-            Some((repo.to_lowercase(), (w.name.clone(), p.name.clone())))
-        })
+    let repos = cfg.projects.iter().filter_map(|p| {
+        let repo = github_repo(&p.git.as_ref()?.url)?;
+        Some((repo.to_lowercase(), p.name.clone()))
     });
     let key = cfg.connection_of(name).map(|(k, _)| k.as_str());
     Place {
@@ -425,7 +404,6 @@ fn place(cfg: &Config, name: &str, a: &AccountConfig) -> Place {
             origin: None,
         },
         name: names::of_account(cfg, name),
-        workspace: workspace.unwrap_or(cfg.default_workspace()).into(),
         repos: match a.source.as_str() {
             "github" => repos.collect(),
             _ => HashMap::new(),

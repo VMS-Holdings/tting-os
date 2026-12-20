@@ -22,11 +22,9 @@ people:
   - {handle: bob, name: Bob, slack: UBOB, github: bob-gh, linear: bob@acme.com, email: bob@acme.com, notion: n-bob}
 vaults:
   work: {default: true}
-workspaces:
-  - name: acme
-    projects:
-      - {name: r, git: {url: "https://github.com/o/r.git"}}
-      - {name: docs, tting: true}
+projects:
+  - {name: r, git: {url: "https://github.com/o/r.git"}}
+  - {name: docs, tting: true}
 accounts:
   work_slack: {source: slack, vault: work, collect_from: "2026-01-01", channels: [C200], watch_days: "36500"}
   work_github: {source: github, vault: work, collect_from: "2026-01-01"}

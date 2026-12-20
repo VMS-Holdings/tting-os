@@ -1,4 +1,4 @@
-// 「새 프로젝트」 창: 이름과 시작할 것(git 주소 · 이 컴퓨터의 폴더 · 빈 프로젝트). 자료는 workspace 폴더의 project/<이름> 에 둔다.
+// 「새 프로젝트」 창: 이름과 시작할 것(git 주소 · 이 컴퓨터의 폴더 · 빈 프로젝트). 자료는 ~/.tting/project/<이름> 에 둔다.
 import { Button, Dialog, DialogContent, Field, Input, Segmented, toast } from '@tting-os/ui'
 import { FolderOpen } from 'lucide-react'
 import * as React from 'react'
@@ -8,16 +8,12 @@ import { nameFrom, tildePath } from '../parts/place'
 import { useSettings } from '../screens/settings/useSettings'
 import { act } from './data'
 import { go, peekRoute } from './nav'
-import { useWorkspace, useWorkspaces } from './workspace'
 
 type Source = 'git' | 'folder' | 'empty'
 const NAME_MAX = 64
 
 export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const t = useT()
-  const current = useWorkspace()
-  const first = useWorkspaces()[0]?.name
-  const workspace = current ?? first ?? ''
   const paths = useSettings().data?.paths
   const [name, setName] = React.useState('')
   const [named, setNamed] = React.useState(false)
@@ -53,7 +49,7 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
     // Explorer 에서는 새 프로젝트가 보이는 맨 위 폴더로, 다른 화면에서는 그 화면에 남는다
     if (peekRoute().screen === 'explorer') go({ screen: 'explorer' })
   }
-  const where = paths ? `${tildePath(paths.workspace, paths.home)}/${workspace}/project/${shown.trim() || '…'}` : ''
+  const where = paths ? `${tildePath(paths.projects, paths.home)}/${shown.trim() || '…'}` : ''
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

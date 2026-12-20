@@ -94,20 +94,16 @@ pub fn check_branch(b: &str) -> AppResult<()> {
     }
 }
 
-/// project 참조 `'{workspace}/{project}'`. 두 이름 모두 폴더 이름으로 쓸 수 있어야 한다.
+/// project 참조는 project 이름이다. 폴더 이름으로 쓸 수 있어야 한다.
 pub fn check_project(r: &str) -> AppResult<()> {
-    let ok = tting_os_config::split_project_ref(r)
-        .is_some_and(|(w, p)| tting_os_config::valid_name(w) && tting_os_config::valid_name(p));
-    if ok {
+    if tting_os_config::valid_name(r) {
         Ok(())
     } else {
-        Err(
-            AppError::invalid(format!("invalid project (expected workspace/project): {r}")).keyed(
-                "server.error.invalid_project",
-                "project",
-                r,
-            ),
-        )
+        Err(AppError::invalid(format!("invalid project: {r}")).keyed(
+            "server.error.invalid_project",
+            "project",
+            r,
+        ))
     }
 }
 
@@ -204,10 +200,10 @@ mod tests {
         assert!(check_pr_url("https://github.com/o/r/pull/12").is_ok());
         assert!(check_pr_url("https://github.com/o/r/issues/12").is_err());
         assert!(check_pr_url("http://github.com/o/r/pull/1").is_err());
-        assert!(check_project("acme/ads-api").is_ok());
-        assert!(check_project("우리 팀/광고 정산").is_ok());
-        assert!(check_project("ads-api").is_err());
-        assert!(check_project("acme/../etc").is_err());
+        assert!(check_project("ads-api").is_ok());
+        assert!(check_project("광고 정산").is_ok());
+        assert!(check_project("acme/ads-api").is_err());
+        assert!(check_project("../etc").is_err());
         assert!(check_project("../x/y").is_err());
     }
 

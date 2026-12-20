@@ -26,8 +26,6 @@ pub struct StartManyArgs {
     pub role: Option<String>,
     pub model: Option<String>,
     pub limit: Option<i64>,
-    /// 필터로 고를 때의 workspace (비우면 첫 workspace).
-    pub workspace: Option<String>,
 }
 
 /// `{ started: [{ref, run}], skipped: [{ref, reason}] }` — 한 할 일이 실패해도 나머지는 맡긴다.
@@ -61,11 +59,6 @@ pub async fn start_many(ctx: &Arc<Ctx>, a: StartManyArgs) -> AppResult<Value> {
                 q: a.q.filter(|q| !q.trim().is_empty()),
                 limit: Some(limit),
                 requests: None,
-                workspace: Some(
-                    a.workspace
-                        .filter(|w| !w.trim().is_empty())
-                        .unwrap_or_else(|| ctx.config().default_workspace().to_string()),
-                ),
                 project: None,
             },
         )

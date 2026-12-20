@@ -34,7 +34,6 @@ import { useWaitingCommand } from '../../shell/actions'
 import { act, useLatest } from '../../shell/data'
 import { BOARD_VIEW, go, type ScreenProps } from '../../shell/nav'
 import { pushUndo } from '../../shell/undo'
-import { useWorkspace } from '../../shell/workspace'
 import { slotTabs } from '../plugins/model'
 import { DUE_FILTERS, dueFilterOf, dueMatches, type DueFilter, matchTasks, REQUESTS, tabOf, visibleTasks, type TaskTab } from './filter'
 
@@ -67,7 +66,6 @@ export default function TasksScreen({ route, active }: ScreenProps) {
   const views = useLatest('plugins.views', { slot: SLOT }, { active, scopes: ['plugins'] })
   const tabs = React.useMemo(() => slotTabs(views.data), [views.data])
   const [picked, setView] = React.useState<string>(storedView)
-  const workspace = useWorkspace()
   const [tab, setTab] = React.useState<TaskTab>(ALL)
   const [topic, setTopic] = React.useState<string | null>(null)
   const [assignee, setAssignee] = React.useState<string | null>(null)
@@ -143,8 +141,8 @@ export default function TasksScreen({ route, active }: ScreenProps) {
   const shownCount = tab === ALL ? base.length : countOf(tab)
   const filtered = !!topic || !!assignee || !!due || !!project || !!needle || requests || tab !== ALL
   const context = React.useMemo(
-    () => ({ workspace, q: needle, status: tab, topic, requests, assignee, me, due, project }),
-    [workspace, needle, tab, topic, requests, assignee, me, due, project],
+    () => ({ q: needle, status: tab, topic, requests, assignee, me, due, project }),
+    [needle, tab, topic, requests, assignee, me, due, project],
   )
   const showAll = () => go({ screen: 'tasks' })
   const clear = () => (setTab(ALL), setTopic(null), setAssignee(null), setDue(null), setProject(null), setQ(''))

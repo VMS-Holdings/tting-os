@@ -199,13 +199,11 @@ pub async fn tick(ctx: &Arc<Ctx>, now: DateTime<Utc>) -> AppResult<usize> {
                     }
                     _ => {
                         let (sid, title) = (s.id.clone(), s.title.clone());
-                        let ws = ctx.config().default_workspace().to_string();
                         pool.write(move |tx| {
                             let t = tasks::insert(
                                 tx,
                                 NewTask {
                                     title,
-                                    workspace: Some(ws),
                                     source: Some("agent".into()),
                                     meta: Some(json!({"schedule_id": sid})),
                                     ..Default::default()

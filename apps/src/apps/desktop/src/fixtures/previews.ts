@@ -58,7 +58,7 @@ const SPEC_PDF = 'JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIF
 // 막대 그래프 SVG (세로축 이름 없음)
 const CHART_SVG = 'PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDgwIiBoZWlnaHQ9IjU0MCIgdmlld0JveD0iMCAwIDU0MCAyNzAiPjxyZWN0IHdpZHRoPSI1NDAiIGhlaWdodD0iMjcwIiBmaWxsPSIjZmZmIi8+PHRleHQgeD0iMjAiIHk9IjI2IiBmb250LWZhbWlseT0iSGVsdmV0aWNhLCBBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNCIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iIzFkMjMzMCI+RGFpbHkgY29udmVyc2lvbnM8L3RleHQ+PGxpbmUgeDE9IjU2IiB5MT0iMjMwIiB4Mj0iNTMwIiB5Mj0iMjMwIiBzdHJva2U9IiNjZmQ1ZGUiLz48bGluZSB4MT0iNTYiIHkxPSI1MCIgeDI9IjU2IiB5Mj0iMjMwIiBzdHJva2U9IiNjZmQ1ZGUiLz48ZyBmb250LWZhbWlseT0iSGVsdmV0aWNhLCBBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxMSIgZmlsbD0iIzViNjM3MiIgdGV4dC1hbmNob3I9ImVuZCI+PHRleHQgeD0iNDgiIHk9IjIzNCI+MDwvdGV4dD48dGV4dCB4PSI0OCIgeT0iMTM0Ij41MDA8L3RleHQ+PHRleHQgeD0iNDgiIHk9IjU0Ij45MDA8L3RleHQ+PC9nPjxnIGZpbGw9IiM5ZmIzZmYiPjxyZWN0IHg9IjcwIiB5PSIxNTAiIHdpZHRoPSI0NCIgaGVpZ2h0PSI4MCIgcng9IjQiLz48cmVjdCB4PSIxMzYiIHk9IjEyMCIgd2lkdGg9IjQ0IiBoZWlnaHQ9IjExMCIgcng9IjQiLz48cmVjdCB4PSIyMDIiIHk9IjEzNCIgd2lkdGg9IjQ0IiBoZWlnaHQ9Ijk2IiByeD0iNCIvPjxyZWN0IHg9IjI2OCIgeT0iOTAiIHdpZHRoPSI0NCIgaGVpZ2h0PSIxNDAiIHJ4PSI0Ii8+PHJlY3QgeD0iMzM0IiB5PSIxMDYiIHdpZHRoPSI0NCIgaGVpZ2h0PSIxMjQiIHJ4PSI0Ii8+PHJlY3QgeD0iNDAwIiB5PSI2MiIgd2lkdGg9IjQ0IiBoZWlnaHQ9IjE2OCIgcng9IjQiLz48cmVjdCB4PSI0NjYiIHk9Ijc4IiB3aWR0aD0iNDQiIGhlaWdodD0iMTUyIiByeD0iNCIvPjwvZz48ZyBmb250LWZhbWlseT0iSGVsdmV0aWNhLCBBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxMiIgZmlsbD0iIzViNjM3MiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+PHRleHQgeD0iOTIiIHk9IjI1MiI+TW9uPC90ZXh0Pjx0ZXh0IHg9IjE1OCIgeT0iMjUyIj5UdWU8L3RleHQ+PHRleHQgeD0iMjI0IiB5PSIyNTIiPldlZDwvdGV4dD48dGV4dCB4PSIyOTAiIHk9IjI1MiI+VGh1PC90ZXh0Pjx0ZXh0IHg9IjM1NiIgeT0iMjUyIj5Gcmk8L3RleHQ+PHRleHQgeD0iNDIyIiB5PSIyNTIiPlNhdDwvdGV4dD48dGV4dCB4PSI0ODgiIHk9IjI1MiI+U3VuPC90ZXh0PjwvZz48L3N2Zz4K'
 
-const RUN_DIR = '/Users/alex/.tting/workspace/acme/project/web/git/runs/r4003'
+const RUN_DIR = '/Users/alex/.tting/project/web/git/runs/r4003'
 const kindOf = (name: string): PreviewKind =>
   /\.(md|markdown|txt)$/i.test(name) ? 'doc' : /\.html?$/i.test(name) ? 'html' : /\.pdf$/i.test(name) ? 'pdf' : /\.(png|jpe?g|gif|webp|svg)$/i.test(name) ? 'image' : 'other'
 
@@ -69,7 +69,7 @@ const ROWS: Row[] = EMPTY
       { id: 'PV1', task_id: 'T1002', run_id: 'R4003', session_id: null, path: `${RUN_DIR}/preview.html`, origin: 'handed', seq: 2, minAgo: 80, size: 5_812 },
       { id: 'PV2', task_id: 'T1002', run_id: 'R4003', session_id: null, path: `${RUN_DIR}/out/cvr-card-spec.pdf`, origin: 'found', seq: null, minAgo: 75, size: 3_273 },
       { id: 'PV3', task_id: 'T1002', run_id: 'R4003', session_id: null, path: `${RUN_DIR}/out/daily-conversions.svg`, origin: 'found', seq: null, minAgo: 74, size: 1_296 },
-      { id: 'PV4', task_id: 'T1002', run_id: null, session_id: 'S3002', path: '/Users/alex/.tting/workspace/acme/cvr-card-notes.md', origin: 'found', seq: 3, minAgo: 87, size: 642 },
+      { id: 'PV4', task_id: 'T1002', run_id: null, session_id: 'S3002', path: '/Users/alex/.tting/project/cvr-card-notes.md', origin: 'found', seq: 3, minAgo: 87, size: 642 },
     ]
 
 const view = (r: Row): Preview => ({

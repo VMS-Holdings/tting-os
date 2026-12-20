@@ -96,7 +96,7 @@ export function TaskHead({
           <span data-task-fields className="-mx-1.5 flex flex-wrap items-center">
             <AssigneeField value={assigneeOf(item)} source={item.source} onChange={(assignee) => save({ assignee })} />
             <DueField value={item.due} status={item.status} source={item.source} onChange={(due) => save({ due })} />
-            <ProjectField value={item.project} workspace={item.workspace} source={item.source} onChange={(project) => save({ project })} />
+            <ProjectField value={item.project} source={item.source} onChange={(project) => save({ project })} />
           </span>
           {topic ? <span>{topic}</span> : null}
           {detail.origin ? <OriginLink origin={detail.origin} /> : null}

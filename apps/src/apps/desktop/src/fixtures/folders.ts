@@ -2,25 +2,24 @@
 import { emitLocal } from '../api'
 import type { FolderKind, FolderRow } from '../api-types'
 import { EMPTY, newId, NOW, TASKS } from './data'
-import { WORKSPACES } from './system'
+import { PROJECTS } from './system'
 import { FixtureError, type Handlers } from './types'
 
-type Row = FolderRow & { workspace: string }
+type Row = FolderRow
 const DAY = 86_400_000
 const changed = (scope: string) => setTimeout(() => emitLocal({ kind: 'changed', data: { scope } }), 0)
 
-const KINDS: (FolderKind & { workspace: string | null })[] = [
-  { id: 'project', name: null, emoji: '📦', preset: true, workspace: null },
-  { id: 'epic', name: null, emoji: '🎯', preset: true, workspace: null },
-  { id: 'story', name: null, emoji: '📖', preset: true, workspace: null },
-  { id: 'sprint', name: null, emoji: '🏃', preset: true, workspace: null },
-  { id: 'milestone', name: null, emoji: '🚩', preset: true, workspace: null },
-  { id: 'folder', name: null, emoji: '📁', preset: true, workspace: null },
+const KINDS: FolderKind[] = [
+  { id: 'project', name: null, emoji: '📦', preset: true },
+  { id: 'epic', name: null, emoji: '🎯', preset: true },
+  { id: 'story', name: null, emoji: '📖', preset: true },
+  { id: 'sprint', name: null, emoji: '🏃', preset: true },
+  { id: 'milestone', name: null, emoji: '🚩', preset: true },
+  { id: 'folder', name: null, emoji: '📁', preset: true },
 ]
 
 const row = (id: string, name: string, o: Partial<Row> = {}): Row => ({
   id,
-  workspace: 'acme',
   project: null,
   parent_id: null,
   kind: 'folder',
@@ -32,33 +31,32 @@ const row = (id: string, name: string, o: Partial<Row> = {}): Row => ({
   ...o,
 })
 
-const projectRow = (ws: string, name: string) => row(`FP-${ws}-${name}`, name, { workspace: ws, kind: 'project', project: `${ws}/${name}` })
+const projectRow = (name: string) => row(`FP-${name}`, name, { kind: 'project', project: name })
 
 const folders: Row[] = [
-  ...WORKSPACES.flatMap((w) => w.projects.map((p) => projectRow(w.name, p.name))),
+  ...PROJECTS.map((p) => projectRow(p.name)),
   ...(EMPTY
     ? []
     : [
-        row('F-launch', 'Q1 launch', { kind: 'epic', project: 'acme/web', parent_id: 'FP-acme-web' }),
+        row('F-launch', 'Q1 launch', { kind: 'epic', project: 'web', parent_id: 'FP-web' }),
         row('F-reading', 'Reading list', { emoji: '📚' }),
         row('F-sprint41', 'Sprint 41', { kind: 'sprint', archived_at: NOW - 3 * DAY }),
       ]),
 ]
 const links = new Map<string, string>(EMPTY ? [] : [['T1002', 'F-launch']])
-const cells: { workspace: string; container: string; entry: string; x: number; y: number }[] = []
+const cells: { container: string; entry: string; x: number; y: number }[] = []
 
 /** 설정의 project 마다 project 폴더 하나 (서버 `sync_projects` 와 같다) */
-function syncProjects(ws: string): void {
-  const refs = (WORKSPACES.find((w) => w.name === ws)?.projects ?? []).map((p) => ({ ref: `${ws}/${p.name}`, name: p.name }))
-  for (const p of refs) {
-    const f = folders.find((x) => x.workspace === ws && x.kind === 'project' && x.project === p.ref)
+function syncProjects(): void {
+  for (const p of PROJECTS) {
+    const f = folders.find((x) => x.kind === 'project' && x.project === p.name)
     if (f) (f.archived_at = null), (f.name = p.name)
-    else folders.push(projectRow(ws, p.name))
+    else folders.push(projectRow(p.name))
   }
-  for (const f of folders) if (f.workspace === ws && f.kind === 'project' && !f.archived_at && !refs.some((p) => p.ref === f.project)) f.archived_at = Date.now()
+  for (const f of folders) if (f.kind === 'project' && !f.archived_at && !PROJECTS.some((p) => p.name === f.project)) f.archived_at = Date.now()
 }
 
-/** project 이름이 바뀌면 그 폴더와 아래 폴더가 새 참조를 따른다 */
+/** project 이름이 바뀌면 그 폴더와 아래 폴더가 새 이름을 따른다 */
 export function retargetFolders(from: string, to: string): void {
   for (const f of folders) if (f.project === from) f.project = to
 }
@@ -74,8 +72,8 @@ const taskOf = (ref: string) => {
   if (!t) throw new FixtureError('not_found', `task ${ref}`)
   return t
 }
-const unique = (f: Pick<Row, 'workspace' | 'parent_id' | 'name'>, self?: string) => {
-  if (folders.some((x) => x.id !== self && x.workspace === f.workspace && x.parent_id === f.parent_id && x.name === f.name))
+const unique = (f: Pick<Row, 'parent_id' | 'name'>, self?: string) => {
+  if (folders.some((x) => x.id !== self && x.parent_id === f.parent_id && x.name === f.name))
     throw new FixtureError('invalid', 'A folder with this name is already here.')
 }
 const retag = (taskIds: string[], project: string | null) => {
@@ -84,23 +82,18 @@ const retag = (taskIds: string[], project: string | null) => {
 }
 
 export default {
-  'folders.tree': ({ workspace }) => {
-    const ws = workspace ?? WORKSPACES[0]!.name
-    syncProjects(ws)
-    const mine = folders.filter((f) => f.workspace === ws)
-    const ids = new Set(mine.map((f) => f.id))
+  'folders.tree': () => {
+    syncProjects()
     return {
-      workspace: ws,
-      kinds: KINDS.filter((k) => !k.workspace || k.workspace === ws).map(({ workspace: _w, ...k }) => k),
-      folders: mine.map(({ workspace: _w, ...f }) => f).sort((a, b) => a.name.localeCompare(b.name)),
-      links: [...links].filter(([, f]) => ids.has(f)).map(([task_id, folder_id]) => ({ task_id, folder_id })),
-      cells: cells.filter((c) => c.workspace === ws).map(({ workspace: _w, ...c }) => c),
+      kinds: [...KINDS],
+      folders: folders.map((f) => ({ ...f })).sort((a, b) => a.name.localeCompare(b.name)),
+      links: [...links].map(([task_id, folder_id]) => ({ task_id, folder_id })),
+      cells: cells.map((c) => ({ ...c })),
     }
   },
-  'folders.create': ({ workspace, parent_id, kind, name, emoji }) => {
-    const ws = workspace ?? WORKSPACES[0]!.name
+  'folders.create': ({ parent_id, kind, name, emoji }) => {
     const parent = parent_id ? get(parent_id) : null
-    const f = row(newId('01JFD'), name.trim(), { workspace: ws, parent_id: parent?.id ?? null, project: parent?.project ?? null, kind: kind ?? 'folder', emoji: emoji || null, created_at: Date.now(), updated_at: Date.now() })
+    const f = row(newId('01JFD'), name.trim(), { parent_id: parent?.id ?? null, project: parent?.project ?? null, kind: kind ?? 'folder', emoji: emoji || null, created_at: Date.now(), updated_at: Date.now() })
     if (!f.name) throw new FixtureError('invalid', 'Enter a folder name.')
     unique(f)
     folders.push(f)
@@ -161,18 +154,17 @@ export default {
     changed('folders')
     return { ok: true }
   },
-  'folders.cell': ({ workspace, container, entry, x, y }) => {
-    const ws = workspace ?? WORKSPACES[0]!.name
+  'folders.cell': ({ container, entry, x, y }) => {
     for (let i = cells.length - 1; i >= 0; i--) {
       const c = cells[i]!
-      if (c.workspace === ws && c.container === container && (c.entry === entry || (c.x === x && c.y === y))) cells.splice(i, 1)
+      if (c.container === container && (c.entry === entry || (c.x === x && c.y === y))) cells.splice(i, 1)
     }
-    cells.push({ workspace: ws, container, entry, x, y })
+    cells.push({ container, entry, x, y })
     changed('folders')
     return { ok: true }
   },
-  'folders.kind_create': ({ workspace, name, emoji }) => {
-    const k = { id: newId('01JFK'), name: name.trim(), emoji, preset: false, workspace: workspace ?? WORKSPACES[0]!.name }
+  'folders.kind_create': ({ name, emoji }) => {
+    const k = { id: newId('01JFK'), name: name.trim(), emoji, preset: false }
     KINDS.push(k)
     changed('folders')
     return { id: k.id }
