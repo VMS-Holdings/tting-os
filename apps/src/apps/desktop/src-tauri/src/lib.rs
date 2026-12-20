@@ -359,6 +359,7 @@ pub fn run() {
             desk::desk_state,
             desk::desk_focus,
             desk::desk_open_app,
+            desk::desk_log,
             cli::cli_run,
             cli::cli_cancel,
             term::term_open,

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -51,48 +51,64 @@ pub(crate) struct Desk {
     hits: Mutex<Vec<HitRect>>,
     through: Mutex<Option<bool>>,
     main_front: AtomicBool,
-    /// 말풍선을 열 때 앞에 있던 앱. 닫으면 돌아간다
-    from: Mutex<Option<i32>>,
+    /// 마지막으로 앞에 있던 다른 앱. 말풍선을 닫으면 돌아간다
+    last_app: Mutex<Option<i32>>,
     making: AtomicBool,
     moved: AtomicU64,
 }
 
+/// 누른 시간(ms)은 데스크톱이 센다. 위젯 창의 requestAnimationFrame 은 tting-os 가 앞 앱이 아닐 때 돌지 않는다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum HoldOut {
     Down,
-    Up,
+    Tick(u64),
+    Up(u64),
     Cancel,
 }
 
 /// 키 상태를 1초에 20번 읽어 누름 · 뗌 · 끊김으로 바꾼다. 다른 키가 섞이면 손을 뗄 때까지 다시 세지 않는다(⌘Tab · ⌘C).
 #[derive(Debug, Default)]
 struct HoldWatch {
-    holding: bool,
+    since: Option<Instant>,
     blocked: bool,
 }
 
 impl HoldWatch {
-    fn step(&mut self, keys: HoldKeys, may: bool) -> Option<HoldOut> {
+    fn step(&mut self, keys: HoldKeys, may: bool, now: Instant) -> Option<HoldOut> {
+        let ms = |t: Instant| now.duration_since(t).as_millis() as u64;
         if !may {
             self.blocked = keys != HoldKeys::Up;
-            return std::mem::take(&mut self.holding).then_some(HoldOut::Cancel);
+            return self.since.take().map(|_| HoldOut::Cancel);
         }
         match keys {
             HoldKeys::Up => {
                 self.blocked = false;
-                std::mem::take(&mut self.holding).then_some(HoldOut::Up)
+                self.since.take().map(|t| HoldOut::Up(ms(t)))
             }
-            HoldKeys::Alone if self.blocked || self.holding => None,
-            HoldKeys::Alone => {
-                self.holding = true;
-                Some(HoldOut::Down)
-            }
+            HoldKeys::Alone if self.blocked => None,
+            HoldKeys::Alone => match self.since {
+                Some(t) => Some(HoldOut::Tick(ms(t))),
+                None => {
+                    self.since = Some(now);
+                    Some(HoldOut::Down)
+                }
+            },
             HoldKeys::Mixed => {
                 self.blocked = true;
-                std::mem::take(&mut self.holding).then_some(HoldOut::Cancel)
+                self.since.take().map(|_| HoldOut::Cancel)
             }
         }
     }
+}
+
+fn hold_event(out: HoldOut) -> Value {
+    let (on, ms) = match out {
+        HoldOut::Down => ("down", 0),
+        HoldOut::Tick(ms) => ("tick", ms),
+        HoldOut::Up(ms) => ("up", ms),
+        HoldOut::Cancel => ("cancel", 0),
+    };
+    json!({ "kind": "hold", "on": on, "ms": ms })
 }
 
 fn inside(hits: &[HitRect], x: f64, y: f64) -> bool {
@@ -215,9 +231,11 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
     let w = WebviewWindowBuilder::from_config(app, conf.ok_or(tauri::Error::WindowNotFound)?)?
         .on_page_load(|w, p| {
             if p.event() == PageLoadEvent::Finished {
-                // 포커스를 가져가지 않고 보인다 (macOS 는 key 창이 되지 않고, Windows 는 활성화하지 않는다)
+                // 포커스를 가져가지 않고 보인 뒤에야 포커스를 받을 수 있게 한다. 그래야 위젯을 누를 때 위젯이 key · main 창이 되어
+                // macOS 가 앱을 활성화하면서 tting-os 창을 앞으로 가져오지 않는다
                 let _ = w.set_ignore_cursor_events(true);
                 let _ = w.show();
+                let _ = w.set_focusable(true);
             }
         })
         .build()?;
@@ -231,6 +249,7 @@ pub(crate) fn on_window_event(w: &tauri::Window, ev: &tauri::WindowEvent) {
     let app = w.app_handle();
     match (w.label(), ev) {
         ("main", tauri::WindowEvent::Focused(front)) => {
+            tracing::info!(front, "desk: tting-os window focus");
             app.state::<Desk>()
                 .main_front
                 .store(*front, Ordering::SeqCst);
@@ -262,14 +281,15 @@ pub(crate) fn spawn(app: AppHandle) {
                 continue;
             };
             let desk = app.state::<Desk>();
+            if let Some(pid) = tting_os_platform::front_app() {
+                *desk.last_app.lock().expect("last app") = Some(pid);
+            }
             let shown = !desk.main_front.load(Ordering::SeqCst);
-            if let Some(out) = hold.step(tting_os_platform::hold_keys(), shown) {
-                let on = match out {
-                    HoldOut::Down => "down",
-                    HoldOut::Up => "up",
-                    HoldOut::Cancel => "cancel",
-                };
-                let _ = app.emit_to(LABEL, EVENT, json!({ "kind": "hold", "on": on }));
+            if let Some(out) = hold.step(tting_os_platform::hold_keys(), shown, Instant::now()) {
+                if !matches!(out, HoldOut::Tick(_)) {
+                    tracing::info!(?out, "desk: hold");
+                }
+                let _ = app.emit_to(LABEL, EVENT, hold_event(out));
             }
             pass_clicks(&app, &w, &desk);
             std::thread::sleep(TICK);
@@ -313,32 +333,18 @@ pub(crate) async fn desk_focus(app: AppHandle, on: bool) -> Result<(), ()> {
     let Some(w) = app.get_webview_window(LABEL) else {
         return Ok(());
     };
-    let desk = app.state::<Desk>();
     if on {
-        let mut from = desk.from.lock().expect("from");
-        if from.is_none() {
-            *from = tting_os_platform::front_app();
-        }
-        let _ = w.set_focusable(true);
         let _ = w.set_focus();
-    } else {
-        let focused = w.is_focused().unwrap_or(false);
-        let _ = w.set_focusable(false);
-        if let Some(pid) = desk.from.lock().expect("from").take()
-            && focused
-        {
-            tting_os_platform::activate_app(pid);
-        }
+    } else if w.is_focused().unwrap_or(false)
+        && let Some(pid) = *app.state::<Desk>().last_app.lock().expect("last app")
+    {
+        tting_os_platform::activate_app(pid);
     }
     Ok(())
 }
 
 #[tauri::command]
 pub(crate) async fn desk_open_app(app: AppHandle, route: Option<Value>) -> Result<(), String> {
-    app.state::<Desk>().from.lock().expect("from").take();
-    if let Some(w) = app.get_webview_window(LABEL) {
-        let _ = w.set_focusable(false);
-    }
     crate::show_main(&app);
     match route {
         Some(route) => app
@@ -348,44 +354,72 @@ pub(crate) async fn desk_open_app(app: AppHandle, route: Option<Value>) -> Resul
     }
 }
 
+/// 위젯 화면이 받은 신호를 데스크톱 로그에 남긴다 (설치본에서 원인을 찾을 때)
+#[tauri::command]
+pub(crate) fn desk_log(line: String) {
+    tracing::info!("desk: {}", line.chars().take(200).collect::<String>());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn at(ms: u64) -> Instant {
+        static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+        *T0.get_or_init(Instant::now) + Duration::from_millis(ms)
+    }
+
     #[test]
-    fn holding_alone_then_letting_go_is_a_down_and_an_up() {
+    fn holding_alone_counts_the_time_until_letting_go() {
         let mut h = HoldWatch::default();
-        assert_eq!(h.step(HoldKeys::Up, true), None);
-        assert_eq!(h.step(HoldKeys::Alone, true), Some(HoldOut::Down));
-        assert_eq!(h.step(HoldKeys::Alone, true), None);
-        assert_eq!(h.step(HoldKeys::Up, true), Some(HoldOut::Up));
-        assert_eq!(h.step(HoldKeys::Up, true), None);
+        assert_eq!(h.step(HoldKeys::Up, true, at(0)), None);
+        assert_eq!(h.step(HoldKeys::Alone, true, at(100)), Some(HoldOut::Down));
+        assert_eq!(
+            h.step(HoldKeys::Alone, true, at(150)),
+            Some(HoldOut::Tick(50))
+        );
+        assert_eq!(
+            h.step(HoldKeys::Alone, true, at(3200)),
+            Some(HoldOut::Tick(3100))
+        );
+        assert_eq!(
+            h.step(HoldKeys::Up, true, at(3250)),
+            Some(HoldOut::Up(3150))
+        );
+        assert_eq!(h.step(HoldKeys::Up, true, at(3300)), None);
+        assert_eq!(
+            hold_event(HoldOut::Tick(3100)),
+            json!({ "kind": "hold", "on": "tick", "ms": 3100 })
+        );
     }
 
     #[test]
     fn another_key_cancels_and_counting_waits_for_the_hold_key_to_be_let_go() {
         let mut h = HoldWatch::default();
-        assert_eq!(h.step(HoldKeys::Alone, true), Some(HoldOut::Down));
-        assert_eq!(h.step(HoldKeys::Mixed, true), Some(HoldOut::Cancel));
+        assert_eq!(h.step(HoldKeys::Alone, true, at(0)), Some(HoldOut::Down));
+        assert_eq!(h.step(HoldKeys::Mixed, true, at(50)), Some(HoldOut::Cancel));
         // ⌘C 의 C 를 먼저 떼도 ⌘ 를 다시 누르기 전에는 세지 않는다
-        assert_eq!(h.step(HoldKeys::Alone, true), None);
-        assert_eq!(h.step(HoldKeys::Up, true), None);
-        assert_eq!(h.step(HoldKeys::Alone, true), Some(HoldOut::Down));
+        assert_eq!(h.step(HoldKeys::Alone, true, at(100)), None);
+        assert_eq!(h.step(HoldKeys::Up, true, at(150)), None);
+        assert_eq!(h.step(HoldKeys::Alone, true, at(200)), Some(HoldOut::Down));
         // ⌘Tab: Tab 을 먼저 누른 채 시작해도 세지 않는다
         let mut h = HoldWatch::default();
-        assert_eq!(h.step(HoldKeys::Mixed, true), None);
-        assert_eq!(h.step(HoldKeys::Alone, true), None);
+        assert_eq!(h.step(HoldKeys::Mixed, true, at(0)), None);
+        assert_eq!(h.step(HoldKeys::Alone, true, at(50)), None);
     }
 
     #[test]
     fn while_the_app_window_is_in_front_the_widget_does_not_count() {
         let mut h = HoldWatch::default();
-        assert_eq!(h.step(HoldKeys::Alone, false), None);
+        assert_eq!(h.step(HoldKeys::Alone, false, at(0)), None);
         // 앱 창에서 누르기 시작해 다른 앱으로 가도 손을 떼기 전에는 세지 않는다
-        assert_eq!(h.step(HoldKeys::Alone, true), None);
-        assert_eq!(h.step(HoldKeys::Up, true), None);
-        assert_eq!(h.step(HoldKeys::Alone, true), Some(HoldOut::Down));
-        assert_eq!(h.step(HoldKeys::Alone, false), Some(HoldOut::Cancel));
+        assert_eq!(h.step(HoldKeys::Alone, true, at(50)), None);
+        assert_eq!(h.step(HoldKeys::Up, true, at(100)), None);
+        assert_eq!(h.step(HoldKeys::Alone, true, at(150)), Some(HoldOut::Down));
+        assert_eq!(
+            h.step(HoldKeys::Alone, false, at(200)),
+            Some(HoldOut::Cancel)
+        );
     }
 
     #[test]

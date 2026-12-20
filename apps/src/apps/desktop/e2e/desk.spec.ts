@@ -7,6 +7,9 @@ const character = (page: Page) => page.getByTestId('desk-character')
 const assistant = (page: Page) => page.getByTestId('assistant')
 /** 브라우저에는 데스크톱이 없어 데스크톱이 보낼 것을 넣어 준다 */
 const desk = (page: Page, detail: Record<string, unknown>) => page.evaluate((d) => void window.dispatchEvent(new CustomEvent('tting-os-desk', { detail: d })), detail)
+/** 데스크톱은 누른 시간을 세어 1초에 20번 보낸다. 시험에서는 그 시각만 넣는다 */
+const heldFor = (page: Page, ms: number) => desk(page, { kind: 'hold', on: ms === 0 ? 'down' : 'tick', ms })
+const letGo = (page: Page, ms: number) => desk(page, { kind: 'hold', on: 'up', ms })
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 560, height: 540 })
@@ -28,19 +31,22 @@ test('the character stands at the bottom right of a see-through window', async (
 })
 
 test('holding the key in another app shakes the character and opens the balloon on its left at three seconds', async ({ page }) => {
-  await desk(page, { kind: 'hold', on: 'down' })
-  await page.waitForTimeout(600)
+  await heldFor(page, 0)
+  await heldFor(page, 600)
   await expect(character(page)).not.toHaveAttribute('data-warm', 'true')
-  await expect(character(page)).toHaveAttribute('data-warm', 'true', { timeout: 1500 })
+  await heldFor(page, 1500)
+  await expect(character(page)).toHaveAttribute('data-warm', 'true')
   await expect(page.getByTestId('desk-ring')).toBeVisible()
-  await expect(assistant(page)).toHaveAttribute('data-mode', 'called', { timeout: 3000 })
+  await expect(assistant(page)).toHaveCount(0)
+  await heldFor(page, 3050)
+  await expect(assistant(page)).toHaveAttribute('data-mode', 'called')
   await expect(assistant(page).getByText('Did you call me?')).toBeVisible()
   await expect(character(page)).not.toHaveAttribute('data-warm', 'true')
   const balloon = (await assistant(page).boundingBox())!
   const face = (await character(page).boundingBox())!
   expect(balloon.x + balloon.width).toBeLessThanOrEqual(face.x)
 
-  await desk(page, { kind: 'hold', on: 'up' })
+  await letGo(page, 3200)
   await expect(assistant(page)).toHaveAttribute('data-mode', 'form')
   const input = assistant(page).locator('[data-rich-input]')
   await expect(input).toBeFocused()
@@ -55,24 +61,28 @@ test('holding the key in another app shakes the character and opens the balloon 
 })
 
 test('another key or letting go early brings nothing out', async ({ page }) => {
-  await desk(page, { kind: 'hold', on: 'down' })
-  await expect(character(page)).toHaveAttribute('data-warm', 'true', { timeout: 2000 })
-  await desk(page, { kind: 'hold', on: 'cancel' })
+  await heldFor(page, 0)
+  await heldFor(page, 1800)
+  await expect(character(page)).toHaveAttribute('data-warm', 'true')
+  await desk(page, { kind: 'hold', on: 'cancel', ms: 0 })
   await expect(character(page)).not.toHaveAttribute('data-warm', 'true')
-  await page.waitForTimeout(2500)
   await expect(assistant(page)).toHaveCount(0)
 
-  await desk(page, { kind: 'hold', on: 'down' })
-  await page.waitForTimeout(400)
-  await desk(page, { kind: 'hold', on: 'up' })
-  await page.waitForTimeout(3000)
+  await heldFor(page, 0)
+  await heldFor(page, 400)
+  await letGo(page, 450)
+  await page.waitForTimeout(500)
   await expect(assistant(page)).toHaveCount(0)
+  await expect(character(page)).not.toHaveAttribute('data-warm', 'true')
 })
 
 test('holding on to six seconds turns on voice mode', async ({ page }) => {
-  await desk(page, { kind: 'hold', on: 'down' })
-  await expect(page.getByTestId('assistant-voice')).toBeVisible({ timeout: 8000 })
-  await desk(page, { kind: 'hold', on: 'up' })
+  await heldFor(page, 0)
+  await heldFor(page, 3050)
+  await expect(assistant(page)).toHaveAttribute('data-mode', 'called')
+  await heldFor(page, 6050)
+  await expect(page.getByTestId('assistant-voice')).toBeVisible()
+  await letGo(page, 6200)
   await expect(page.getByTestId('assistant-voice')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(assistant(page)).toHaveCount(0)
