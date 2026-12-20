@@ -2,8 +2,8 @@
 import { inTauri, onShellEvent, shell } from '../api'
 
 export type DeskEvent =
-  /** 다른 앱을 쓰는 중의 ⌘ · Ctrl 누름 */
-  | { kind: 'hold'; on: 'down' | 'up' | 'cancel' }
+  /** 다른 앱을 쓰는 중의 ⌘ · Ctrl 누름. 누른 시간(ms)은 데스크톱이 센다 */
+  | { kind: 'hold'; on: 'down' | 'tick' | 'up' | 'cancel'; ms: number }
   | { kind: 'shown'; shown: boolean }
 
 export interface HitRect {
@@ -40,6 +40,10 @@ export function deskHits(rects: HitRect[]): void {
 
 export function deskFocus(on: boolean): void {
   void shell('desk_focus', { on })
+}
+
+export function deskLog(line: string): void {
+  void shell('desk_log', { line })
 }
 
 export async function deskOpenApp(route?: unknown): Promise<void> {

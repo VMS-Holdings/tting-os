@@ -6,10 +6,10 @@ import { inTauri } from '../api'
 import { useT } from '../i18n'
 import { SettingsProvider, useSetter, useSettings } from '../screens/settings/useSettings'
 import { Assistant, assistantName } from './Assistant'
-import { dismiss, getHoldTimes, held, interrupted, released, setHoldTimes, setMode, useAssistantMode, useAssistantMood, useHeldMs } from './assistant-state'
+import { dismiss, getHoldTimes, held, interrupted, peekMode, released, setHoldTimes, setMode, useAssistantMode, useAssistantMood, useHeldMs } from './assistant-state'
 import { AssistantLook } from './AssistantLook'
-import { collectHits, deskFocus, deskHits, deskOpenApp, deskShown, type HitRect, onDesk, sameHits } from './desk'
-import { holdCancel, holdDown, holdSink, holdUp, phaseAt, ringAt } from './hold'
+import { collectHits, deskFocus, deskHits, deskLog, deskOpenApp, deskShown, type HitRect, onDesk, sameHits } from './desk'
+import { phaseAt, ringAt } from './hold'
 import { useTheme } from './theme'
 
 const RING = 2 * Math.PI * 58
@@ -36,16 +36,18 @@ function Desk() {
   React.useEffect(() => {
     document.documentElement.dataset.desk = ''
     void deskShown().then(setShown)
-    const offSink = holdSink({ mac: () => true, tick: held, release: released, cancel: interrupted })
-    const off = onDesk((e) => {
+    return onDesk((e) => {
       if (e.kind === 'shown') {
         setShown(e.shown)
-        if (!e.shown) (holdCancel(), dismiss())
-      } else if (e.on === 'down') holdDown()
-      else if (e.on === 'up') holdUp()
-      else holdCancel()
+        if (!e.shown) dismiss()
+        deskLog(`shown ${e.shown}`)
+        return
+      }
+      if (e.on === 'up') released()
+      else if (e.on === 'cancel') interrupted()
+      else held(e.ms)
+      if (e.on !== 'tick') deskLog(`hold ${e.on} ${e.ms}ms ${document.visibilityState} ${peekMode()}`)
     })
-    return () => (off(), offSink())
   }, [])
 
   const hold = settings?.assistant.hold
