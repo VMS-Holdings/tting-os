@@ -144,6 +144,11 @@ async fn computer_name() -> Option<String> {
     name.ok().flatten()
 }
 
+/// 허용 목록 가운데 앱 RPC 로 넘기는 명령.
+pub fn app_methods() -> impl Iterator<Item = &'static str> {
+    allow::methods().filter(|m| ![allow::HELLO, allow::WATCH].contains(m))
+}
+
 pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "remote.status", |c, _: NoArgs| async move {

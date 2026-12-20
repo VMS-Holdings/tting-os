@@ -195,3 +195,22 @@ fn spawn_loops(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use tting_task_manager_testkit::TestCtx;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn every_remote_command_is_an_app_rpc() {
+        let t = TestCtx::sqlite("{}").await;
+        let rpc = build_rpc(&t.ctx);
+        let names = rpc.names();
+        let missing: Vec<_> = tting_task_manager_remote::app_methods()
+            .filter(|m| !names.contains(m))
+            .collect();
+        assert!(missing.is_empty(), "{missing:?}");
+        assert!(names.contains(&"remote.status"));
+    }
+}
