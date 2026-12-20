@@ -409,6 +409,17 @@ pub async fn finish_turn(db: &Store, id: &str, cost_delta: f64) -> AppResult<()>
     Ok(())
 }
 
+/// 엔진이 이 세션을 만들었다. 첫 턴이 끝나기 전에 끊겨도 다음 실행은 `--resume` 으로 잇는다.
+pub async fn mark_engine_started(db: &Store, id: &str, engine_session_id: &str) -> AppResult<bool> {
+    let n = update(
+        db,
+        "UPDATE chat_sessions SET engine_started = 1 WHERE id = ?1 AND claude_session_id = ?2 AND engine_started = 0",
+        (id.to_owned(), engine_session_id.to_owned()),
+    )
+    .await?;
+    Ok(n > 0)
+}
+
 pub async fn set_engine_session(db: &Store, id: &str, engine_session_id: &str) -> AppResult<()> {
     update(
         db,
