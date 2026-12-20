@@ -285,6 +285,73 @@ async fn finish_enqueues_outputs_once() {
 }
 
 #[tokio::test]
+async fn memos_notes_timeline_keep_to_the_workspace() {
+    let (t, _pool) = db_ctx().await;
+    let c = t.ctx.clone();
+    for ws in ["acme", "home"] {
+        call(
+            &c,
+            "app.capture",
+            json!({"kind": "note", "title": format!("{ws} 메모"), "workspace": ws}),
+        )
+        .await;
+        let task = call(
+            &c,
+            "app.capture",
+            json!({"title": format!("{ws} 일"), "workspace": ws}),
+        )
+        .await;
+        call(
+            &c,
+            "app.move",
+            json!({"ref": task["ref"], "status": "done"}),
+        )
+        .await;
+    }
+    let titles = |v: &Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["title"].as_str().unwrap().to_string())
+            .collect()
+    };
+
+    let m = call(&c, "app.memos", json!({"workspace": "acme"})).await;
+    assert_eq!(titles(&m["inbox"]), ["acme 메모"]);
+    let all = call(&c, "app.memos", json!({})).await;
+    assert_eq!(all["inbox"].as_array().unwrap().len(), 2);
+
+    let n = call(
+        &c,
+        "app.notes",
+        json!({"period": "weekly", "workspace": "home"}),
+    )
+    .await;
+    let text = n.to_string();
+    assert!(
+        text.contains("home 일") && !text.contains("acme 일"),
+        "{text}"
+    );
+
+    let today = tting_os_base::time::today_kst().to_string();
+    let tl = call(
+        &c,
+        "app.timeline",
+        json!({"from": today, "to": today, "workspace": "acme"}),
+    )
+    .await;
+    let text = tl.to_string();
+    assert!(
+        text.contains("acme 일") && !text.contains("home 일"),
+        "{text}"
+    );
+    assert!(
+        text.contains("acme 메모") && !text.contains("home 메모"),
+        "{text}"
+    );
+}
+
+#[tokio::test]
 async fn memos_notes_people_search_and_tools() {
     let (t, pool) = db_ctx().await;
     let c = t.ctx.clone();

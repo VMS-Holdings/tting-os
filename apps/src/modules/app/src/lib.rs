@@ -137,8 +137,8 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         let who = a.via.who();
         report_ref(&c, a, &who).await
     });
-    r.handle(&ctx, "app.memos", |c, _: NoArgs| async move {
-        memos::memos(c.app_sqlite()?).await
+    r.handle(&ctx, "app.memos", |c, a: MemosArgs| async move {
+        memos::memos(c.app_sqlite()?, only_workspace(a.workspace)).await
     });
     r.handle(&ctx, "app.notes", |c, a: NotesArgs| async move {
         notes::notes(
@@ -146,6 +146,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
             &a.period,
             date(a.date.as_deref())?,
             today_kst(),
+            only_workspace(a.workspace),
         )
         .await
     });
