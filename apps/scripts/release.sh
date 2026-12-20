@@ -44,6 +44,7 @@ export TTING_OS_VERSION="$ver"
 export TAURI_SIGNING_PRIVATE_KEY="$(cat "$key")"
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
 export APPLE_SIGNING_IDENTITY="-"
+export GGML_NATIVE=OFF
 unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
 (cd "$apps/src/apps/desktop" && pnpm tauri build --target aarch64-apple-darwin \
   --config src-tauri/tauri.bundle.conf.json --config "{\"version\":\"$ver\"}" --bundles app,dmg)
