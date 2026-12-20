@@ -1,4 +1,4 @@
-//! 실제 발송자 — Linear GraphQL · Slack `chat.postMessage`(본인 DM).
+//! 실제 발송자 — Linear GraphQL · Slack `chat.postMessage`(본인 DM) · tting.ai 의 tting-os 불만 받기.
 //! 외부 쓰기 엔드포인트를 부르는 곳은 워크스페이스에서 이 파일 하나뿐이다.
 
 use std::sync::LazyLock;
@@ -181,4 +181,29 @@ pub(crate) async fn slack_self_dm(token: &str, me: &str, text: &str) -> AppResul
         )));
     }
     Ok(json!({"channel": v["channel"], "ts": v["ts"]}))
+}
+
+/// tting.ai 의 tting-os 불만 받기(로그인 없음). 팀 Slack 으로 넘어간다. 하루 전체 상한은 서버가 센다.
+pub(crate) async fn tting_os_feedback(api: &str, payload: &Value) -> AppResult<Value> {
+    let r = CLIENT
+        .post(format!("{}/v1/os/feedback", api.trim_end_matches('/')))
+        .json(payload)
+        .send()
+        .await
+        .map_err(|e| AppError::unavailable(format!("tting.ai connection failed: {e}")))?;
+    let status = r.status();
+    let v: Value = r.json().await.unwrap_or(Value::Null);
+    let why = tting_os_scrub::scrubbed_line(v["message"].as_str().unwrap_or_default(), 300);
+    match status.as_u16() {
+        200..=299 => Ok(json!({"accepted": v["accepted"].as_bool().unwrap_or(true)})),
+        429 => Err(AppError::unavailable(
+            "the tting-os team is not taking more reports today (daily limit); the report was not sent",
+        )),
+        400..=499 => Err(AppError::invalid(format!(
+            "tting.ai refused the report (HTTP {status}): {why}"
+        ))),
+        _ => Err(AppError::unavailable(format!(
+            "tting.ai could not deliver the report right now (HTTP {status}): {why}"
+        ))),
+    }
 }

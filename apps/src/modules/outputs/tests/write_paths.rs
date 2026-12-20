@@ -1,4 +1,4 @@
-//! 외부 쓰기 경계: outputs 밖의 코드는 Slack·Linear·Notion 쓰기 엔드포인트를 직접 부르지 않는다.
+//! 외부 쓰기 경계: outputs 밖의 코드는 Slack·Linear·Notion·GitHub 이슈 쓰기 엔드포인트를 직접 부르지 않는다.
 //! 예외: Run 코드 작업의 GitHub 브랜치/PR (`src/modules/runs`).
 
 use std::path::Path;
@@ -13,6 +13,7 @@ fn rules() -> Vec<(&'static str, Regex, &'static [&'static str])> {
         ("Notion 쓰기", Regex::new(r#"(?i)(\.patch\(|Method::PATCH|"PATCH").{0,200}api\.notion\.com|api\.notion\.com.{0,200}(\.patch\(|Method::PATCH|"PATCH")|v1/(pages|comments)"\s*\)?\s*\)?\s*\.post|\.post\([^)]*v1/(pages|comments)"#).unwrap(), &[]),
         ("GitHub 코멘트", Regex::new(r#"/(issues|pulls)/[^"]*/comments[^"]*"[^;]{0,120}\.post|\.post\([^)]*/(issues|pulls)/[^)]*comments"#).unwrap(), &["runs"]),
         ("메일 보내기", Regex::new(r#"/sendMail\b|"(send_message|create_draft|update_draft)"|\bSendError\b"#).unwrap(), &["mail"]),
+        ("GitHub 이슈 만들기", Regex::new(r#"/issues"[^;]{0,120}\.post|\.post\([^)]*/issues"|\b(createIssue|addComment)\b"#).unwrap(), &[]),
     ]
 }
 
@@ -105,5 +106,17 @@ fn rules_catch_samples() {
     assert!(hit(
         3,
         r#"c.post(format!("https://api.github.com/repos/{r}/issues/{n}/comments"))"#
+    ));
+    assert!(hit(
+        5,
+        r#"c.post(format!("{}/repos/{repo}/issues", github_api()))"#
+    ));
+    assert!(hit(
+        5,
+        "mutation { createIssue(input: $i) { issue { url } } }"
+    ));
+    assert!(!hit(
+        5,
+        r#"c.get(format!("{}/repos/{repo}/issues", github_api()))"#
     ));
 }
