@@ -11,7 +11,6 @@ pub mod model;
 mod preview;
 mod projects;
 mod recur;
-mod restore;
 mod rules;
 mod schedules;
 mod schema;
@@ -57,7 +56,6 @@ pub use live::{
     running_jobs,
 };
 pub use model::{NewRun, Run};
-pub use restore::restore_workspaces;
 pub use service::{Driver, TICKET_WAIT, service, service_with};
 pub use workspaces::ensure_workspaces;
 
