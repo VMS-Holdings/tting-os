@@ -573,6 +573,11 @@ export function emitLocal(e: T.ServerEvent): void {
   for (const l of listeners) l(e)
 }
 
+/** 개발용 브라우저는 SSE 이벤트 이름마다 따로 듣는다. 빠진 종류가 있으면 타입 검사가 막는다 */
+const SERVER_EVENT_KINDS = ['chat', 'run', 'task', 'notice', 'changed', 'market_run', 'plugin_ask', 'open_screen'] as const
+const everyKind: Exclude<T.ServerEvent['kind'], (typeof SERVER_EVENT_KINDS)[number]> extends never ? true : never = true
+void everyKind
+
 export function onServerEvent(l: Listener): () => void {
   listeners.add(l)
   if (!wired) {
@@ -583,7 +588,7 @@ export function onServerEvent(l: Listener): () => void {
       })
     } else if (liveBrowser) {
       const es = new EventSource('/agent/events')
-      for (const kind of ['chat', 'run', 'task', 'notice', 'changed', 'market_run', 'plugin_ask']) {
+      for (const kind of SERVER_EVENT_KINDS) {
         es.addEventListener(kind, (ev) => emitLocal(JSON.parse((ev as MessageEvent<string>).data) as T.ServerEvent))
       }
     }
