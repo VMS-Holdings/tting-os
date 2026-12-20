@@ -26,7 +26,8 @@ pub use machine::{Machine, device_id, machine};
 #[cfg(feature = "mic")]
 pub use mic::mic_allowed;
 pub use process::{
-    kill_tree, pid_alive, prepare_command, prepare_tokio_command, run_in_place, shutdown_signal,
+    describe_exit, kill_tree, pid_alive, prepare_command, prepare_tokio_command, run_in_place,
+    shutdown_signal,
 };
 pub use renamed::{adopt_bundle_name, adopt_webview_data, remove_login_items};
 

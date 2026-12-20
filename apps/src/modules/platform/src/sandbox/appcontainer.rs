@@ -88,34 +88,47 @@ mod imp {
     const INTERNET_CLIENT_SID: &str = "S-1-15-3-1";
     const SE_GROUP_ENABLED: u32 = 0x4;
 
-    fn wide(s: &OsStr) -> Vec<u16> {
+    pub(super) fn wide(s: &OsStr) -> Vec<u16> {
         s.encode_wide().chain(Some(0)).collect()
     }
 
-    fn container_sid(name: &str) -> Result<PSID, String> {
+    /// 같은 프로필을 여러 프로세스가 동시에 처음 만들 때 프로필 만들기 · 그 안에서 프로세스 띄우기를 다시 해 보는 횟수.
+    /// 한쪽이 만드는 도중이면 다른 쪽은 경로 없음(0x80070003) 같은 오류를 받는다. 50ms 부터 두 배씩 쉰다.
+    const CREATE_TRIES: u32 = 6;
+
+    pub(super) fn container_sid(name: &str) -> Result<PSID, String> {
         let n = wide(OsStr::new(name));
-        let mut sid: PSID = std::ptr::null_mut();
-        // SAFETY: 이름은 NUL 로 끝나고 sid 는 출력 칸이다.
-        let hr = unsafe {
-            CreateAppContainerProfile(
-                n.as_ptr(),
-                n.as_ptr(),
-                n.as_ptr(),
-                std::ptr::null(),
-                0,
-                &mut sid,
-            )
-        };
-        if hr == ALREADY_EXISTS {
-            // SAFETY: 위와 같다.
-            let hr = unsafe { DeriveAppContainerSidFromAppContainerName(n.as_ptr(), &mut sid) };
-            if hr != 0 {
-                return Err(format!("derive appcontainer sid: {hr:#x}"));
+        let mut last = 0;
+        for attempt in 0..CREATE_TRIES {
+            if attempt > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(25 << attempt));
             }
-        } else if hr != 0 {
-            return Err(format!("create appcontainer profile: {hr:#x}"));
+            let mut sid: PSID = std::ptr::null_mut();
+            // SAFETY: 이름은 NUL 로 끝나고 sid 는 출력 칸이다.
+            let hr = unsafe {
+                CreateAppContainerProfile(
+                    n.as_ptr(),
+                    n.as_ptr(),
+                    n.as_ptr(),
+                    std::ptr::null(),
+                    0,
+                    &mut sid,
+                )
+            };
+            if hr == 0 {
+                return Ok(sid);
+            }
+            if hr == ALREADY_EXISTS {
+                // SAFETY: 위와 같다.
+                let hr = unsafe { DeriveAppContainerSidFromAppContainerName(n.as_ptr(), &mut sid) };
+                if hr != 0 {
+                    return Err(format!("derive appcontainer sid: {hr:#x}"));
+                }
+                return Ok(sid);
+            }
+            last = hr;
         }
-        Ok(sid)
+        Err(format!("create appcontainer profile: {last:#x}"))
     }
 
     fn grant(path: &Path, sid: PSID, access: u32) -> Result<(), String> {
@@ -246,7 +259,7 @@ mod imp {
         }
         let mut line: Vec<String> = vec![quote_arg(program.as_os_str())];
         line.extend(args.iter().map(|a| quote_arg(a)));
-        let mut cmdline = wide(OsStr::new(&line.join(" ")));
+        let line = line.join(" ");
         // SAFETY: 아래 구조체는 모두 0 으로 시작해도 되는 C 구조체다.
         let mut si: STARTUPINFOEXW = unsafe { std::mem::zeroed() };
         si.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
@@ -260,22 +273,34 @@ mod imp {
         si.lpAttributeList = list;
         // SAFETY: 위와 같다.
         let mut pi: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
-        // SAFETY: cmdline 은 쓸 수 있는 NUL 끝 버퍼, si · pi 는 살아 있다.
-        let created = unsafe {
-            CreateProcessW(
-                std::ptr::null(),
-                cmdline.as_mut_ptr(),
-                std::ptr::null(),
-                std::ptr::null(),
-                1,
-                EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
-                std::ptr::null(),
-                std::ptr::null(),
-                &si.StartupInfo,
-                &mut pi,
-            )
+        // 프로필을 다른 프로세스가 만드는 도중이면(이미 있다는 답만 받은 경우) 그 등록이 덜 끝나 실패한다.
+        // 띄울 파일이 있으면 잠깐 쉬고 다시 띄운다.
+        let mut attempt = 0;
+        let (created, err) = loop {
+            let mut cmdline = wide(OsStr::new(&line));
+            // SAFETY: cmdline 은 쓸 수 있는 NUL 끝 버퍼, si · pi 는 살아 있다.
+            let created = unsafe {
+                CreateProcessW(
+                    std::ptr::null(),
+                    cmdline.as_mut_ptr(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    1,
+                    EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW,
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    &si.StartupInfo,
+                    &mut pi,
+                )
+            };
+            let err = std::io::Error::last_os_error();
+            attempt += 1;
+            // 등록이 덜 끝났을 때의 오류는 파일 없음(2) · 경로 없음(3) · 장치 오류(31) 등 한 가지가 아니다.
+            if created != 0 || !program.exists() || attempt >= CREATE_TRIES {
+                break (created, err);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25 << attempt));
         };
-        let err = std::io::Error::last_os_error();
         // SAFETY: 만든 자원을 돌려준다.
         unsafe {
             DeleteProcThreadAttributeList(list);
@@ -314,5 +339,45 @@ mod tests {
         assert_eq!(quote_arg(OsStr::new(r#"a"b"#)), r#""a\"b""#);
         assert_eq!(quote_arg(OsStr::new(r"dir with\ ")), r#""dir with\ ""#);
         assert_eq!(quote_arg(OsStr::new(r"end\ x\")), r#""end\ x\\""#);
+    }
+
+    /// 같은 이름의 프로필을 여러 곳에서 동시에 처음 만들고 곧바로 그 안에서 프로세스를 띄워도 모두 뜬다.
+    /// 만드는 도중이면 프로필 만들기가 경로 없음(0x80070003) 등으로, 프로세스 만들기가 파일 없음(os error 2)으로
+    /// 실패하던 경합이다(Windows CI 의 플러그인 시험).
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn many_first_launches_into_one_new_profile_all_start() {
+        use std::sync::{Arc, Barrier};
+        use windows_sys::Win32::Security::Isolation::DeleteAppContainerProfile;
+
+        let name = format!("tting-task-manager.test.race.{}", std::process::id());
+        let wide_name = imp::wide(OsStr::new(&name));
+        let cmd = std::path::PathBuf::from(std::env::var_os("SystemRoot").expect("SystemRoot"))
+            .join("System32")
+            .join("cmd.exe");
+        for _ in 0..10 {
+            // SAFETY: 이름은 NUL 로 끝난다. 없는 프로필을 지우는 것은 오류만 돌려준다.
+            unsafe { DeleteAppContainerProfile(wide_name.as_ptr()) };
+            let start = Arc::new(Barrier::new(16));
+            let threads: Vec<_> = (0..16)
+                .map(|_| {
+                    let start = start.clone();
+                    let cmd = cmd.clone();
+                    let sb = super::super::Sandbox {
+                        name: name.clone(),
+                        ..Default::default()
+                    };
+                    std::thread::spawn(move || {
+                        start.wait();
+                        imp::launch(&cmd, &["/c".into(), "exit".into(), "7".into()], &sb)
+                    })
+                })
+                .collect();
+            for t in threads {
+                assert_eq!(t.join().unwrap(), Ok(7));
+            }
+        }
+        // SAFETY: 위와 같다.
+        unsafe { DeleteAppContainerProfile(wide_name.as_ptr()) };
     }
 }

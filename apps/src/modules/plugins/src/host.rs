@@ -125,6 +125,7 @@ impl Proc {
             alive: alive.clone(),
         });
         let pid = id.to_string();
+        let me = Arc::downgrade(&p);
         tokio::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
             while let Ok(Some(line)) = lines.next_line().await {
@@ -172,11 +173,36 @@ impl Proc {
                 let _ = tx.send(r);
             }
             alive.store(false, Ordering::SeqCst);
+            let status = match me.upgrade() {
+                Some(p) => p.exit_status().await,
+                None => None,
+            };
+            let why = match &status {
+                Some(s) => format!(
+                    "plugin process exited ({})",
+                    tting_task_manager_platform::describe_exit(s)
+                ),
+                None => "plugin process exited".to_string(),
+            };
+            if status.is_some_and(|s| !s.success()) {
+                tracing::warn!(plugin = %pid, "{why}");
+            }
             for (_, tx) in pending.lock().await.drain() {
-                let _ = tx.send(Err((-32603, "plugin process exited".into())));
+                let _ = tx.send(Err((-32603, why.clone())));
             }
         });
         Ok(p)
+    }
+
+    /// stdout 이 닫힌 뒤 끝난 프로세스의 종료 상태. 끄는 중(`shutdown`)이라 이미 가져갔거나 2초 안에 안 끝나면 `None`.
+    async fn exit_status(&self) -> Option<std::process::ExitStatus> {
+        tokio::time::timeout(Duration::from_secs(2), async {
+            let mut g = self.child.lock().await;
+            g.as_mut()?.wait().await.ok()
+        })
+        .await
+        .ok()
+        .flatten()
     }
 
     pub fn is_alive(&self) -> bool {

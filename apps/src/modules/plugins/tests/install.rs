@@ -527,11 +527,15 @@ async fn installed(network: &[&str]) -> Fixture {
         None,
     );
     let ask = f.svc.install(ID, None, None).await.unwrap();
-    let done = f
-        .svc
-        .install(ID, None, ask["consent"].as_str())
-        .await
-        .unwrap();
+    let done = match f.svc.install(ID, None, ask["consent"].as_str()).await {
+        Ok(v) => v,
+        // 플러그인이 곧바로 끝나면 까닭은 플러그인 로그(stderr)에만 남는다.
+        Err(e) => {
+            let log = f.paths.logs_dir().join(format!("plugin-{ID}.log"));
+            let text = std::fs::read_to_string(&log).unwrap_or_default();
+            panic!("install: {e:?}\n--- {} ---\n{text}", log.display());
+        }
+    };
     assert_eq!(done["status"], "installed");
     f
 }

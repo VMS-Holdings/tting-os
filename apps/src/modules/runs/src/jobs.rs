@@ -602,7 +602,13 @@ async fn execute(ctx: &Arc<Ctx>, job: &Job) -> AppResult<(String, f64)> {
             .map_err(AppError::internal)?;
     }
     let out = child.wait_with_output().await.map_err(AppError::internal)?;
-    parse_result(&out.stdout, &out.stderr)
+    parse_result(&out.stdout, &out.stderr).map_err(|e| {
+        if out.status.success() {
+            return e;
+        }
+        let exit = tting_task_manager_platform::describe_exit(&out.status);
+        AppError::unavailable(clip(&format!("claude CLI {exit}: {}", e.text()), 500))
+    })
 }
 
 /// `--output-format json` 결과 한 덩어리 → (본문, 비용)
