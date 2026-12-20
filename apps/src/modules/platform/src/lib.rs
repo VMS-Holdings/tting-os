@@ -272,6 +272,22 @@ pub fn shell_command(bin: &Path, args: &str) -> String {
     format!("[ ! -x {quoted} ] || {quoted} {args}")
 }
 
+/// `std::fs::canonicalize` 와 같되 Windows 의 `\\?\C:\…` 를 `C:\…` 로 돌려준다. git 같은 다른 프로그램은 `\\?\` 경로를 못 읽는다.
+/// 260자를 넘는 경로와 네트워크 경로(`\\?\UNC\…`)는 그대로 둔다.
+pub fn canonicalize(p: &Path) -> std::io::Result<PathBuf> {
+    std::fs::canonicalize(p).map(|real| without_verbatim_prefix(real, cfg!(windows)))
+}
+
+fn without_verbatim_prefix(p: PathBuf, windows: bool) -> PathBuf {
+    let s = p.to_string_lossy();
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) if windows && rest.len() < 260 && rest.as_bytes().get(1) == Some(&b':') => {
+            PathBuf::from(rest)
+        }
+        _ => p,
+    }
+}
+
 pub fn same_path(a: &Path, b: &Path) -> bool {
     if cfg!(any(target_os = "macos", target_os = "windows")) {
         a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
@@ -347,6 +363,23 @@ mod tests {
 
         let own_gh = fake(".local/bin", "shimmed-gh");
         assert_eq!(find_bin("shimmed-gh", &path), own_gh);
+    }
+
+    #[test]
+    fn verbatim_drive_paths_lose_the_prefix_on_windows() {
+        let strip = |s: &str, w| without_verbatim_prefix(PathBuf::from(s), w);
+        assert_eq!(
+            strip(r"\\?\C:\Users\a\code", true),
+            PathBuf::from(r"C:\Users\a\code")
+        );
+        assert_eq!(
+            strip(r"\\?\UNC\host\share", true),
+            PathBuf::from(r"\\?\UNC\host\share")
+        );
+        let long = format!(r"\\?\C:\{}", "a".repeat(300));
+        assert_eq!(strip(&long, true), PathBuf::from(&long));
+        assert_eq!(strip("/home/a/code", false), PathBuf::from("/home/a/code"));
+        assert_eq!(strip(r"\\?\C:\x", false), PathBuf::from(r"\\?\C:\x"));
     }
 
     #[test]

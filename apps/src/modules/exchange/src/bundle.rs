@@ -117,7 +117,7 @@ fn read_dir(dir: &Path, out: &mut Batch, tally: &mut Tally) -> AppResult<()> {
             .strip_prefix(dir)
             .unwrap_or(&p)
             .to_string_lossy()
-            .into_owned();
+            .replace('\\', "/");
         let f = File::open(&p).map_err(AppError::internal)?;
         out.take_lines_in(folder, &name, BufReader::new(f), tally)?;
     }

@@ -178,7 +178,8 @@ mod tests {
         let e = c.call(None, "fail", json!({})).await.unwrap_err();
         assert_eq!((e.code(), e.text()), ("not_found", "not found: nope"));
 
-        let down = AgentClient::new("http://127.0.0.1:9", Duration::from_secs(2));
+        // Windows 는 닫힌 포트에 연결을 두 번 더 시도해 거절을 2초쯤 뒤에 알린다
+        let down = AgentClient::new("http://127.0.0.1:9", Duration::from_secs(10));
         let e = down.call(None, "echo", json!({})).await.unwrap_err();
         assert_eq!((e.code(), e.key()), ("unavailable", Some(OFFLINE_KEY)));
 

@@ -173,7 +173,7 @@ pub(crate) fn list(library: &Path) -> Vec<Entry> {
 }
 
 /// 프로젝트 폴더를 골라도 그 안의 스킬 폴더를 찾는다. 파일 고르기 창에는 `.` 으로 시작하는 폴더가 안 보인다.
-const NESTED_ROOTS: [&str; 3] = ["skills", ".claude/skills", ".agents/skills"];
+const NESTED_ROOTS: [&[&str]; 3] = [&["skills"], &[".claude", "skills"], &[".agents", "skills"]];
 
 /// 사용자가 정한 폴더의 스킬들. 바로 아래에 없으면 안쪽의 스킬 폴더를 본다.
 pub(crate) fn list_dir(dir: &Path) -> Vec<Entry> {
@@ -183,7 +183,7 @@ pub(crate) fn list_dir(dir: &Path) -> Vec<Entry> {
     }
     NESTED_ROOTS
         .iter()
-        .flat_map(|r| list(&dir.join(r)))
+        .flat_map(|r| list(&r.iter().fold(dir.to_path_buf(), |p, c| p.join(c))))
         .collect()
 }
 
