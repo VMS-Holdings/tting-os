@@ -1,5 +1,5 @@
 // 대화 탭(할 일 방)과 일반 대화(할 일 없는 대화 · 터미널 세션)가 같이 쓰는 화면: 맨 위 제목 줄, 왼쪽 날짜별 목록, 오른쪽 할 일 작업대 또는 대화
-import { Button, cn, EmptyState, ErrorLine, ListRow, PaneHead, ResizeHandle, ScrollArea, Section, SkeletonList, Split, SplitPanel } from '@tting-os/ui'
+import { Button, cn, EmptyState, ErrorLine, ListRow, PaneHead, ResizeHandle, ScrollArea, Section, SkeletonList, Split, SplitPanel, Tooltip } from '@tting-os/ui'
 import { MessageSquare, MessagesSquare, Plus, SquareCheck, SquareTerminal } from 'lucide-react'
 import * as React from 'react'
 import type { LiveKind, Run, Session } from '../../api-types'
@@ -215,7 +215,7 @@ function RoomList({
                 const row = {
                   selected: isOn(s),
                   trail: <span className="tabular-nums">{g.kind === 'day' ? hhmm(s.last_at) : dayTime(s.last_at)}</span>,
-                  note: [s.kind === 'terminal' ? t('chat.terminal') : null, free && s.from_free ? s.task_ref : null, modelLabel(s.model)].filter(Boolean).join(' · '),
+                  note: [s.kind === 'terminal' ? t('chat.terminal') : null, free && s.from_free && s.task_title ? t('chat.made_task', { title: s.task_title }) : null, modelLabel(s.model)].filter(Boolean).join(' · '),
                   onClick: () => go(routeOf(s)),
                 }
                 return !free && s.task_ref ? (
@@ -308,10 +308,12 @@ function FreeRoom({
             <>
               <LiveBadge kind={live} />
               {linked ? (
-                <Button size="sm" variant="ghost" data-testid="chat-task-link" onClick={() => go(taskRoute(linked))}>
-                  <SquareCheck />
-                  {linked}
-                </Button>
+                <Tooltip content={t('chat.open_task')}>
+                  <Button size="sm" variant="ghost" data-testid="chat-task-link" className="max-w-60" onClick={() => go(taskRoute(linked))}>
+                    <SquareCheck />
+                    <span className="truncate">{s.task_title || linked}</span>
+                  </Button>
+                </Tooltip>
               ) : null}
               <span className="text-meta text-ink2">
                 {s.kind === 'terminal' ? `${t('chat.terminal')} · ` : ''}

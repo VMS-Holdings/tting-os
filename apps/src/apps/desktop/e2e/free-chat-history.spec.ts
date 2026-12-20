@@ -17,7 +17,8 @@ test('a free chat that made a task stays in Free chats under its own first messa
   await expect(chats(page).locator('[data-screen-head]')).toContainText('4 chats')
   const row = list(page, 'chats').getByRole('button', { name: new RegExp(LINKED) })
   await expect(row).toBeVisible()
-  await expect(row).toContainText('#T1003')
+  await expect(row).toContainText('Task: Scope down Slack alert bot permissions')
+  await expect(row).not.toContainText('#T1003')
 })
 
 test('opening it shows the whole conversation in place, with a way to its task', async ({ page }) => {
@@ -31,7 +32,11 @@ test('opening it shows the whole conversation in place, with a way to its task',
   await page.waitForTimeout(300)
   await expect(page).toHaveURL(/#\/chats\?session=S3007$/)
 
-  await chats(page).getByTestId('chat-task-link').click()
+  const link = chats(page).getByTestId('chat-task-link')
+  await expect(link).toHaveText(/^Scope down Slack alert bot permissions/)
+  await link.hover()
+  await expect(page.getByRole('tooltip')).toHaveText('Open the task')
+  await link.click()
   await expect(page).toHaveURL(/#\/rooms\?task=%23T1003$/)
 })
 
