@@ -232,7 +232,7 @@ pub async fn of(db: &Store, task: Option<&str>, session: Option<&str>) -> AppRes
             &format!(
                 "SELECT {COLS} FROM files
                  WHERE task_id = ?1 OR session_id = ?2 OR session_id IN (SELECT id FROM chat_sessions WHERE task_id = ?1)
-                 ORDER BY created_at, id"
+                 ORDER BY created_at, rowid"
             ),
             params![task, session],
             File::from_row,
