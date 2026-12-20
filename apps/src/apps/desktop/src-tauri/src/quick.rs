@@ -204,7 +204,7 @@ pub(crate) fn hide(app: &AppHandle) {
         let _ = w.hide();
     }
     if let Some(pid) = app.state::<Quick>().from.lock().expect("from").take() {
-        tting_os_platform::activate_app(pid);
+        let _ = app.run_on_main_thread(move || tting_os_platform::activate_app(pid));
     }
 }
 

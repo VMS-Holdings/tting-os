@@ -63,6 +63,7 @@
         "skipTaskbar": true,
         "focus": false,
         "focusable": false,
+        "acceptFirstMouse": true,
         "dragDropEnabled": false
       }
     ],

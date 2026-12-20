@@ -333,12 +333,13 @@ pub(crate) async fn desk_focus(app: AppHandle, on: bool) -> Result<(), ()> {
     let Some(w) = app.get_webview_window(LABEL) else {
         return Ok(());
     };
+    let focused = w.is_focused().unwrap_or(false);
+    let back = *app.state::<Desk>().last_app.lock().expect("last app");
+    tracing::info!(on, focused, ?back, "desk: focus");
     if on {
         let _ = w.set_focus();
-    } else if w.is_focused().unwrap_or(false)
-        && let Some(pid) = *app.state::<Desk>().last_app.lock().expect("last app")
-    {
-        tting_os_platform::activate_app(pid);
+    } else if focused && let Some(pid) = back {
+        let _ = app.run_on_main_thread(move || tting_os_platform::activate_app(pid));
     }
     Ok(())
 }
