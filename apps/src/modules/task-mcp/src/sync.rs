@@ -682,9 +682,10 @@ pub(crate) mod tests {
         assert_eq!(followed.created_at, old.created_at);
 
         let today = tting_os_base::time::kst_date(Utc::now());
-        let week = tting_os_app::notes::timeline(db, today - chrono::Days::new(6), today, None)
-            .await
-            .unwrap();
+        let week =
+            tting_os_app::notes::timeline(db, today - chrono::Days::new(6), today, None, None)
+                .await
+                .unwrap();
         let mut created: Vec<(String, i64)> = Vec::new();
         for e in week["days"]
             .as_array()

@@ -215,7 +215,7 @@ pub async fn run(
     for period in tting_os_app::notes::PERIODS {
         let (from, _) = tting_os_app::notes::range(period, today)?;
         for date in [today, from - Duration::days(1)] {
-            let n = match tting_os_app::notes::notes(app, period, date, today).await {
+            let n = match tting_os_app::notes::notes(app, period, date, today, None).await {
                 Ok(n) => n,
                 Err(e) => {
                     tracing::debug!(error = %e, "notes mirror skipped");

@@ -111,10 +111,17 @@ pub(crate) struct FinishArgs {
     pub(crate) via: crate::activity::Via,
 }
 
+/// 받은 메모 · 정리 · 타임라인은 이 workspace 의 것만. 비우면 모두.
+#[derive(Deserialize)]
+pub(crate) struct MemosArgs {
+    pub(crate) workspace: Option<String>,
+}
+
 #[derive(Deserialize)]
 pub(crate) struct NotesArgs {
     pub(crate) period: String,
     pub(crate) date: Option<String>,
+    pub(crate) workspace: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -122,6 +129,11 @@ pub(crate) struct TimelineArgs {
     pub(crate) from: String,
     pub(crate) to: String,
     pub(crate) person: Option<String>,
+    pub(crate) workspace: Option<String>,
+}
+
+pub(crate) fn only_workspace(w: Option<String>) -> Option<String> {
+    w.filter(|w| !w.trim().is_empty())
 }
 
 #[derive(Deserialize)]
@@ -374,6 +386,7 @@ pub(crate) async fn timeline(ctx: &Ctx, a: TimelineArgs) -> AppResult<Value> {
         parse_day(&a.from)?,
         parse_day(&a.to)?,
         person.as_ref(),
+        only_workspace(a.workspace),
     )
     .await
 }
