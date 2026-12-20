@@ -18,7 +18,7 @@ pub(crate) use claude::lifetime_counters;
 pub(crate) use cursor::{HOOKS_FILE, MCP_FILE};
 
 /// 테스트 · 수동 확인이 실제 홈 대신 쓰는 폴더. 정해지면 실행 파일도 PATH 가 아니라 그 홈의 `.local/bin` 에서만 찾는다.
-pub const AGENT_HOME_ENV: &str = "TTING_OS_AGENT_HOME";
+pub use tting_os_platform::AGENT_HOME_ENV;
 const HOME_OVERRIDES: [&str; 4] = [
     "CLAUDE_CONFIG_DIR",
     "CODEX_HOME",
@@ -114,11 +114,10 @@ impl Homes {
         if let Some(home) = var(AGENT_HOME_ENV) {
             return Self::at(PathBuf::from(home));
         }
-        let mut h = Self::at(dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")));
+        let mut h = Self::at(tting_os_platform::user_home());
         h.look_on_path = true;
-        if let Some(dir) = var("CLAUDE_CONFIG_DIR") {
-            h.claude = PathBuf::from(dir);
-        }
+        let claude = tting_os_platform::ClaudeHome::from_env();
+        (h.claude, h.claude_json) = (claude.dir, claude.json);
         if let Some(dir) = var("CODEX_HOME") {
             h.codex = PathBuf::from(dir);
         }

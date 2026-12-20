@@ -9,10 +9,9 @@ use tting_os_base::{AppError, AppResult};
 const MAX_LINES: usize = 400;
 
 pub(crate) fn projects_dir() -> PathBuf {
-    let base = std::env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".claude"));
-    base.join("projects")
+    tting_os_platform::ClaudeHome::from_env()
+        .dir
+        .join("projects")
 }
 
 /// 세션 JSONL 과 서브에이전트 JSONL 들.

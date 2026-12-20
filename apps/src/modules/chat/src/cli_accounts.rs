@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
+use tting_os_platform::ClaudeHome;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -36,24 +37,32 @@ const KEEPABLE: [&str; 3] = ["claude", "antigravity", "codex"];
 #[derive(Debug, Clone)]
 pub struct Home {
     pub root: PathBuf,
+    pub claude: ClaudeHome,
 }
 
 impl Home {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        let root = root.into();
+        Self {
+            claude: ClaudeHome::at(&root, None),
+            root,
+        }
     }
     /// 실제 홈 (또는 `TTING_OS_AGENT_HOME`).
     fn real() -> Self {
-        match std::env::var_os("TTING_OS_AGENT_HOME") {
-            Some(p) if !p.is_empty() => Self::new(p),
-            _ => Self::new(dirs::home_dir().unwrap_or_default()),
+        match tting_os_platform::agent_home_override() {
+            Some(p) => Self::new(p),
+            None => Self {
+                root: tting_os_platform::user_home(),
+                claude: ClaudeHome::from_env(),
+            },
         }
     }
     fn is_override() -> bool {
-        std::env::var_os("TTING_OS_AGENT_HOME").is_some_and(|p| !p.is_empty())
+        tting_os_platform::agent_home_override().is_some()
     }
     pub fn claude_json(&self) -> PathBuf {
-        self.root.join(".claude.json")
+        self.claude.json.clone()
     }
     pub fn codex_dir(&self) -> PathBuf {
         self.root.join(".codex")

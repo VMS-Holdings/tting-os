@@ -54,6 +54,54 @@ pub fn user_home() -> PathBuf {
     dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
 }
 
+/// 에이전트 CLI 들의 홈을 시험 홈으로 바꾼다.
+pub const AGENT_HOME_ENV: &str = "TTING_OS_AGENT_HOME";
+
+/// 시험 홈(`TTING_OS_AGENT_HOME`)이 있으면 그 폴더.
+pub fn agent_home_override() -> Option<PathBuf> {
+    std::env::var_os(AGENT_HOME_ENV)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
+
+/// Claude Code 의 설정 폴더와 `.claude.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClaudeHome {
+    pub dir: PathBuf,
+    pub json: PathBuf,
+    /// `CLAUDE_CONFIG_DIR` 로 옮긴 폴더. Claude Code 는 이때 키체인 항목 이름에도 폴더 해시를 붙인다.
+    pub custom: bool,
+}
+
+impl ClaudeHome {
+    /// Claude Code 는 `CLAUDE_CONFIG_DIR` 이 있으면 설정 폴더와 `.claude.json` 을 둘 다 그 안에 둔다.
+    pub fn at(home: &Path, config_dir: Option<PathBuf>) -> Self {
+        match config_dir {
+            Some(dir) => Self {
+                json: dir.join(".claude.json"),
+                dir,
+                custom: true,
+            },
+            None => Self {
+                dir: home.join(".claude"),
+                json: home.join(".claude.json"),
+                custom: false,
+            },
+        }
+    }
+
+    /// 이 프로세스의 것. 시험 홈이 있으면 그 아래만 본다.
+    pub fn from_env() -> Self {
+        if let Some(home) = agent_home_override() {
+            return Self::at(&home, None);
+        }
+        let config_dir = std::env::var_os("CLAUDE_CONFIG_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
+        Self::at(&user_home(), config_dir)
+    }
+}
+
 pub fn is_dev_home() -> bool {
     std::env::var_os(HOME_ENV).is_some_and(|v| !v.is_empty())
 }
@@ -328,6 +376,29 @@ pub fn runs_shebang_scripts() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claude_config_dir_holds_both_the_folder_and_the_json() {
+        let home = Path::new("/u/jin");
+        let plain = ClaudeHome::at(home, None);
+        assert_eq!(
+            (plain.dir.as_path(), plain.json.as_path(), plain.custom),
+            (
+                Path::new("/u/jin/.claude"),
+                Path::new("/u/jin/.claude.json"),
+                false
+            )
+        );
+        let moved = ClaudeHome::at(home, Some(PathBuf::from("/w/claude")));
+        assert_eq!(
+            (moved.dir.as_path(), moved.json.as_path(), moved.custom),
+            (
+                Path::new("/w/claude"),
+                Path::new("/w/claude/.claude.json"),
+                true
+            )
+        );
+    }
 
     #[test]
     fn user_path_appends_without_duplicates() {
