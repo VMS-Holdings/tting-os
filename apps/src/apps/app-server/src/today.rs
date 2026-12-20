@@ -18,7 +18,7 @@ use tting_os_config::{Config, Person};
 use tting_os_outputs::WaitingMail;
 use tting_os_runs::{Live, LiveKind};
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::{AgentClient, NoArgs, Rpc};
+use tting_os_server_kit::{NoArgs, Rpc};
 
 use crate::live::room_of;
 
@@ -258,14 +258,17 @@ fn has_calendar(cfg: &Config) -> bool {
         .any(|a| tting_os_accounts::caps_of(cfg, a).contains(&Cap::CalRead))
 }
 
-/// 수집해 둔 오늘 일정. 기억 서버가 꺼져 있으면 `memory: false` 로 빈 목록.
+/// 수집해 둔 오늘 일정. 기억을 못 읽으면 `memory: false` 로 빈 목록.
 async fn agenda(ctx: &Arc<Ctx>) -> AppResult<Value> {
     let cfg = ctx.config();
     let day = today_kst();
     let (from, to) = day_range(day);
-    let memory = AgentClient::new(&cfg.ports.memory_url(), MEMORY_TIMEOUT);
-    let found = memory
-        .call_if_up("memory.events", json!({"from": from, "to": to}))
+    let found = ctx
+        .call_rpc_within(
+            "memory.events",
+            json!({"from": from, "to": to}),
+            MEMORY_TIMEOUT,
+        )
         .await;
     let (items, up) = match found {
         Ok(Some(v)) => (v["items"].as_array().cloned().unwrap_or_default(), true),

@@ -1,4 +1,4 @@
-//! 모아 둔 메시지 · 메일 가운데 나에게 온 것: 나를 부른 메시지와 사람이 보낸 메일. memory 서버가 읽어 앱에 준다.
+//! 모아 둔 메시지 · 메일 가운데 나에게 온 것: 나를 부른 메시지와 사람이 보낸 메일. memory 쪽이 읽어 할 일 쪽에 준다.
 
 use serde_json::{Value, json};
 use tting_os_base::AppResult;

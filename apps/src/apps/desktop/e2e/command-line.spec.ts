@@ -23,7 +23,7 @@ test('Run starts a tting-os command and its lines, time and exit code pile up in
   await expect(tab(page, 'Console log')).toHaveAttribute('aria-selected', 'true')
   await expect(log(page)).toContainText('Output appears here')
   await page.getByTestId('run-status').click()
-  await expect(entry(page, 0)).toContainText('"memory-server"')
+  await expect(entry(page, 0)).toContainText('"app-server"')
   await expect(entry(page, 0).locator('[data-stream-status]')).toHaveText('Finished · exit code 0')
   await page.getByTestId('run-doctor').click()
   await expect(entry(page, 1).locator('[data-stream-status]')).toHaveText('Finished · exit code 1')

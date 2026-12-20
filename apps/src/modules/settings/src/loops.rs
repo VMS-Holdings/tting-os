@@ -23,7 +23,6 @@ pub(crate) fn view(ctx: &Ctx) -> Value {
             let p = cfg.loop_plan(s.name);
             json!({
                 "name": s.name,
-                "server": s.server,
                 "every_minutes": p.every_minutes,
                 "default_minutes": s.default_minutes,
                 "min_minutes": s.min_minutes,

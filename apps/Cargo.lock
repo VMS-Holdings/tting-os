@@ -6858,10 +6858,12 @@ dependencies = [
  "tting-os-base",
  "tting-os-calendar",
  "tting-os-chat",
+ "tting-os-collect",
  "tting-os-config",
  "tting-os-connect",
  "tting-os-db",
  "tting-os-doctor",
+ "tting-os-enrich",
  "tting-os-eval",
  "tting-os-exchange",
  "tting-os-i18n",
@@ -6880,6 +6882,7 @@ dependencies = [
  "tting-os-server-kit",
  "tting-os-settings",
  "tting-os-skillhub",
+ "tting-os-store",
  "tting-os-task-mcp",
  "tting-os-testkit",
  "tting-os-tting",
@@ -7394,26 +7397,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tting-os-memory-server"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "tokio",
- "tracing",
- "tting-os-accounts",
- "tting-os-collect",
- "tting-os-config",
- "tting-os-enrich",
- "tting-os-index",
- "tting-os-mcp",
- "tting-os-model",
- "tting-os-runtime",
- "tting-os-server-kit",
- "tting-os-store",
-]
-
-[[package]]
 name = "tting-os-model"
 version = "0.1.0"
 dependencies = [
@@ -7578,7 +7561,6 @@ name = "tting-os-runtime"
 version = "0.1.0"
 dependencies = [
  "axum",
- "serde",
  "serde_json",
  "tempfile",
  "tokio",

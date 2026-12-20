@@ -127,29 +127,6 @@ pub trait SecretStore: Send + Sync {
     async fn list(&self, prefix: &str) -> AppResult<Vec<SecretKey>>;
 }
 
-/// 키 저장소를 열지 않는 프로세스(memory-server)의 자리. 비밀은 앱 서버 내부 RPC 로 받는다.
-pub struct AppServerOnly;
-
-fn app_server_only() -> AppError {
-    AppError::unavailable("only the app server opens the OS credential store")
-}
-
-#[async_trait]
-impl SecretStore for AppServerOnly {
-    async fn get(&self, _: &SecretKey) -> AppResult<Option<SecretString>> {
-        Err(app_server_only())
-    }
-    async fn set(&self, _: &SecretKey, _: SecretString) -> AppResult<()> {
-        Err(app_server_only())
-    }
-    async fn delete(&self, _: &SecretKey) -> AppResult<()> {
-        Err(app_server_only())
-    }
-    async fn list(&self, _: &str) -> AppResult<Vec<SecretKey>> {
-        Err(app_server_only())
-    }
-}
-
 /// 메모리 저장소. 시험 · 키 저장소가 없는 개발 환경에서만 쓴다 (값은 프로세스가 끝나면 사라진다).
 #[derive(Default)]
 pub struct MemoryStore {

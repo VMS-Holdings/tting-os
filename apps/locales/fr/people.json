@@ -35,7 +35,7 @@
   "connections": "Chronologie",
   "connections_desc": "2 semaines en arrière · 2 semaines en avant",
   "connections_empty": "Rien sur la chronologie sur ces quatre semaines",
-  "connections_memory_off": "Le serveur de mémoire est arrêté : la chronologie n’affiche que les tâches",
+  "connections_memory_off": "La mémoire n’a pas pu être lue : la chronologie n’affiche que les tâches",
   "day_today": "Aujourd’hui",
   "day_tomorrow": "Demain",
   "day_after": "Après-demain",

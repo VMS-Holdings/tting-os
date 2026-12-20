@@ -39,7 +39,7 @@ export const SETTINGS: SettingsView = {
   theme: 'system',
   tting: { api_url: 'https://api.tting.ai', mcp_url: 'https://mcp.tting.ai/mcp', cloud_runs: true },
   autostart: true,
-  ports: { app: 7990, memory: 7991 },
+  ports: { app: 7990 },
   plugins: { repo: 'VMS-Holdings/tting-os-plugin', channel: 'stable', auto_update: true },
   notifications: {
     approval: { app: true, os: true, tting: false },
@@ -76,7 +76,6 @@ function doctor(): DoctorCheck[] {
     { group: 'Install', name: 'Config file', ok: true, detail: 'Read ~/.tting/config.yml' },
     { group: 'DB', name: 'app.sqlite', ok: true, detail: 'schema v1 · quick_check ok' },
     { group: 'Servers', name: 'App server', ok: true, detail: ':7990 healthy' },
-    { group: 'Servers', name: 'Memory server', ok: true, detail: ':7991 healthy' },
     { group: 'Collection', name: 'Slack auth', ok: true, detail: 'acme workspace' },
     { group: 'Collection', name: 'Linear auth', ok: true, detail: 'acme team' },
     { group: 'Vault', name: 'work sync', ok: true, detail: '3 minutes ago' },

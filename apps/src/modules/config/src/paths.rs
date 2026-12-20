@@ -49,7 +49,7 @@ impl Paths {
     pub fn app_db_file(&self) -> PathBuf {
         self.data_dir().join("app.sqlite")
     }
-    /// 원본 SQLite. 쓰는 쪽은 memory-server 하나뿐이다.
+    /// 원본 SQLite. 수집 · 정리가 쓴다.
     pub fn memory_db_file(&self) -> PathBuf {
         self.data_dir().join("memory.sqlite")
     }

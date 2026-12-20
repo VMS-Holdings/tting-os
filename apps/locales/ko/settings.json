@@ -29,7 +29,6 @@
   "advanced.description": "포트 · 데이터베이스 · 설정 파일 원문.",
   "advanced.ports": "포트",
   "advanced.app_port": "앱 서버 포트",
-  "advanced.memory_port": "기억 서버 포트",
   "advanced.restart_required": "이 변경은 tting-os 를 다시 시작해야 적용됩니다.",
   "advanced.paths": "경로 보기 (고급)",
   "advanced.raw": "설정 파일",

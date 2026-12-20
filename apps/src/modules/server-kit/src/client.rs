@@ -1,4 +1,4 @@
-//! 앱 · memory 서버 `/agent/call` 을 부르는 클라이언트. 봉투(`{ok, value | error}`)를 풀어 `AppError` 로 되살린다.
+//! 앱 서버 `/agent/call` 을 부르는 클라이언트. 봉투(`{ok, value | error}`)를 풀어 `AppError` 로 되살린다.
 
 use std::time::Duration;
 

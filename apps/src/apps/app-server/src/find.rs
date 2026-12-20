@@ -11,9 +11,9 @@ use tting_os_base::text::clip;
 use tting_os_base::{AppError, AppResult};
 use tting_os_config::Person;
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::{AgentClient, Rpc};
+use tting_os_server_kit::Rpc;
 
-/// 기억 서버가 늦으면 메일 없이 답한다.
+/// 기억이 늦으면 메일 없이 답한다.
 const MEMORY_TIMEOUT: Duration = Duration::from_secs(2);
 const PER_SECTION: usize = 8;
 const PER_SECTION_MAX: usize = 50;
@@ -83,12 +83,13 @@ fn mail(m: &Value) -> Option<Found> {
     })
 }
 
-/// 제목 · 보낸 사람이 맞는 받은 메일, 새것부터. 기억 서버가 꺼져 있거나 늦으면 빈 목록.
+/// 제목 · 보낸 사람이 맞는 받은 메일, 새것부터. 기억을 못 읽거나 늦으면 빈 목록.
 async fn mails(ctx: &Ctx, q: &str, limit: usize) -> Vec<Found> {
-    let found = AgentClient::new(&ctx.config().ports.memory_url(), MEMORY_TIMEOUT)
-        .call_if_up(
+    let found = ctx
+        .call_rpc_within(
             "memory.mails",
             json!({"q": q, "heads": true, "limit": limit}),
+            MEMORY_TIMEOUT,
         )
         .await;
     match found {
@@ -231,8 +232,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{Json, Router, routing::post};
-    use tting_os_testkit::{TestCtx, serve};
+    use tting_os_testkit::TestCtx;
 
     const CONFIG: &str = "people:
   - {handle: sky, name: 김하늘, me: true, email: sky@acme.io, group: 플랫폼}
@@ -242,7 +242,6 @@ workspaces:
     projects: [{name: billing}, {name: web}]
   - name: home
     projects: [{name: billing-home}]
-ports: {memory: 1}
 ";
 
     async fn find_in(t: &TestCtx, q: &str, ws: &str) -> Value {
@@ -373,21 +372,18 @@ ports: {memory: 1}
     }
 
     #[tokio::test]
-    async fn mails_come_from_the_memory_server_and_may_be_missing() {
-        let memory = Router::new().route(
-            "/agent/call",
-            post(|Json(b): Json<Value>| async move {
-                assert_eq!(b["method"], "memory.mails");
-                assert_eq!(b["args"], json!({"q": "견적", "heads": true, "limit": 8}));
-                Json(json!({"ok": true, "value": {"items": [{
-                    "id": "m1", "title": "견적서 보냅니다", "created_at": "2026-12-15T01:00:00Z",
-                    "meta": {"from": {"name": "Mina Park", "email": "mina@acme.io"}},
-                }]}}))
-            }),
-        );
-        let url = serve(memory).await;
-        let port = url.rsplit(':').next().unwrap();
-        let t = TestCtx::sqlite(&CONFIG.replace("memory: 1", &format!("memory: {port}"))).await;
+    async fn mails_come_from_memory_and_may_be_missing() {
+        let t = TestCtx::sqlite(CONFIG).await;
+        let mut memory = Rpc::new();
+        memory.handle(&t.ctx, "memory.mails", |_c, a: Value| async move {
+            assert_eq!(a, json!({"q": "견적", "heads": true, "limit": 8}));
+            Ok(json!({"items": [{
+                "id": "m1", "title": "견적서 보냅니다", "created_at": "2026-12-15T01:00:00Z",
+                "meta": {"from": {"name": "Mina Park", "email": "mina@acme.io"}},
+            }]}))
+        });
+        let memory = Arc::new(memory);
+        t.ctx.set_rpc(&memory);
         let v = find_in(&t, "견적", "acme").await;
         assert_eq!(v["mails"][0]["snippet"], "Mina Park · mina@acme.io");
         assert_eq!(

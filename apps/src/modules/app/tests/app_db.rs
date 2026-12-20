@@ -635,13 +635,13 @@ async fn scrum_save_overrides_generated_text() {
     );
 }
 
-/// 그룹은 config.yml 명부에 남고, 연결은 담당이 드러난 할 일 마감을 날짜에 놓는다 (memory 서버 없이).
+/// 그룹은 config.yml 명부에 남고, 연결은 담당이 드러난 할 일 마감을 날짜에 놓는다 (기억 없이).
 #[tokio::test]
 async fn people_groups_and_connections() {
     const PEOPLE: &str = "people:
   - {handle: alex, name: Alex, me: true}
   - {handle: mina, name: Mina}
-ports: {app: 9, memory: 9}
+ports: {app: 9}
 ";
     let t = TestCtx::sqlite(PEOPLE).await;
     let (c, pool) = (t.ctx.clone(), t.ctx.app_sqlite().unwrap().clone());
@@ -658,7 +658,7 @@ ports: {app: 9, memory: 9}
     assert_eq!(p["people"][1]["group"], "VMS");
     assert_eq!(p["people"][0]["group"], Value::Null);
     assert_eq!(
-        c.config().ports.memory,
+        c.config().ports.app,
         9,
         "명부만 다시 쓰고 다른 설정은 그대로"
     );

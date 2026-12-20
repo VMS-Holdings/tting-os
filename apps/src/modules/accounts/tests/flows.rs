@@ -1217,7 +1217,7 @@ async fn tokens_live_only_in_the_keychain() {
             .contains(&got["access_token"].as_str().unwrap().to_string())
     );
     assert_eq!(f.refreshes.load(Ordering::SeqCst), 1);
-    // memory-server 처럼 키 저장소 없이 내부 RPC 로만 받는다
+    // CLI 처럼 키 저장소 없이 내부 RPC 로만 받는다
     let over_rpc = AppServerTokens::new(&app)
         .access_token(&account, None)
         .await

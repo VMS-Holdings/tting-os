@@ -35,7 +35,7 @@
   "connections": "时间线",
   "connections_desc": "过去 2 周 · 未来 2 周",
   "connections_empty": "这四周的时间线是空的",
-  "connections_memory_off": "记忆服务器未运行，时间线只显示任务",
+  "connections_memory_off": "无法读取记忆，时间线只显示任务",
   "day_today": "今天",
   "day_tomorrow": "明天",
   "day_after": "后天",

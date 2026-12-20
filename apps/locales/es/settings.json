@@ -29,7 +29,6 @@
   "advanced.description": "Puertos, base de datos y el archivo de ajustes original.",
   "advanced.ports": "Puertos",
   "advanced.app_port": "Puerto del servidor de la app",
-  "advanced.memory_port": "Puerto del servidor de memoria",
   "advanced.restart_required": "Reinicia tting-os para aplicar este cambio.",
   "advanced.paths": "Mostrar rutas (avanzado)",
   "advanced.raw": "Archivo de ajustes",

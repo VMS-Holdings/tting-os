@@ -1,6 +1,6 @@
 //! 자동 트리거: 내가 리뷰 요청·담당 지정을 받으면 Run 을 2분 뒤로 맡긴다.
 //!
-//! memory 서버의 읽기 전용 MCP(`list_activities target=me after=<seq>`)를 1분마다 읽고, 커서는 app DB
+//! 읽기 전용 Memory MCP(`list_activities target=me after=<seq>`)를 1분마다 읽고, 커서는 app DB
 //! `trigger_cursors` 에 둔다. 살아 있는 Run 이 있거나 할 일이 끝났으면 건너뛴다(`skipped`).
 //! 설정 `runs.auto_triggers: true` 일 때만 (기본 꺼짐).
 
@@ -41,13 +41,13 @@ pub trait Feed: Send + Sync {
     async fn activities(&self, after: i64, limit: i64) -> AppResult<(Vec<Value>, i64)>;
 }
 
-/// memory 서버 `/mcp` 의 `list_activities` (읽기 전용).
+/// 읽기 전용 Memory MCP 의 `list_activities`.
 pub struct HttpFeed(McpClient);
 
 impl HttpFeed {
     pub fn new(ctx: &Ctx) -> Self {
-        Self(McpClient::new(
-            &ctx.config().ports.memory_url(),
+        Self(McpClient::at(
+            &ctx.config().ports.memory_mcp_url(),
             FEED_TIMEOUT,
         ))
     }

@@ -129,7 +129,7 @@ impl Rpc {
     }
 }
 
-/// 다른 프로세스(memory-server · CLI)용 내부 RPC. 토큰 · 비밀을 내주므로 `/agent/call` 에 두지 않는다.
+/// 다른 프로세스(CLI · 플러그인 심)용 내부 RPC. 토큰 · 비밀을 내주므로 `/agent/call` 에 두지 않는다.
 pub const INTERNAL_PATH: &str = "/internal/call";
 
 /// 첨부 파일 하나(20MB)를 base64 로 싣는 크기.

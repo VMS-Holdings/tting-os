@@ -29,7 +29,6 @@
   "advanced.description": "Ports, base de données et fichier de réglages brut.",
   "advanced.ports": "Ports",
   "advanced.app_port": "Port du serveur de l’app",
-  "advanced.memory_port": "Port du serveur de mémoire",
   "advanced.restart_required": "Redémarrez tting-os pour appliquer ce changement.",
   "advanced.paths": "Afficher les chemins (avancé)",
   "advanced.raw": "Fichier de réglages",

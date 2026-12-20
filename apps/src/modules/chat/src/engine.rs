@@ -589,7 +589,7 @@ impl ChatEngine {
         let mut headers = vec![("x-tting-os-session".to_string(), s.id.clone())];
         headers.extend(x.headers);
         let ports = self.ctx.config().ports;
-        let (app_url, mem_url) = (ports.app_url(), ports.memory_url());
+        let (app_url, mem_url) = (ports.app_url(), ports.memory_mcp_url());
         let engine = tting_os_base::chat_models::engine_of_model(&model);
         let (mut cmd, tmp) = match engine {
             Engine::Claude => {

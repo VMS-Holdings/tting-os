@@ -37,7 +37,7 @@ use tting_os_mail::smtp::Smtp;
 use tting_os_mcp::{Http, LiveHttp};
 use tting_os_runtime::Ctx;
 use tting_os_secrets::SecretString;
-use tting_os_server_kit::{AgentClient, NoArgs, NoticeLevel, Rpc};
+use tting_os_server_kit::{NoArgs, NoticeLevel, Rpc};
 
 pub use tools::tools;
 
@@ -49,7 +49,6 @@ use crate::providers::{
 use crate::refresher::{Deps, Issued, Refresher};
 use crate::store::Owner;
 
-const KICK_TIMEOUT: Duration = Duration::from_secs(5);
 const REFRESH_EVERY: Duration = Duration::from_secs(60);
 
 /// 단일 갱신자가 프로세스에 하나여야 해서 Ctx 마다가 아니라 프로세스에 하나 둔다.
@@ -555,11 +554,10 @@ fn settings_route(provider: &str) -> Value {
     json!({"screen": "settings", "tab": tab})
 }
 
-/// 새 계정을 바로 한 번 모으게 memory 서버를 깨운다. 꺼져 있으면 다음 회차에 모은다.
+/// 새 계정을 바로 한 번 모은다. 못 하면 다음 회차에 모은다.
 pub async fn collect_now(ctx: Arc<Ctx>, source: &'static str) {
-    let memory = AgentClient::new(&ctx.config().ports.memory_url(), KICK_TIMEOUT);
-    if let Err(e) = memory
-        .call(None, "memory.collect_now", json!({"source": source}))
+    if let Err(e) = ctx
+        .call_rpc("memory.collect_now", json!({"source": source}))
         .await
     {
         tracing::debug!(error = %e, source, "memory collect_now not sent");

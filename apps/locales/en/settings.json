@@ -29,7 +29,6 @@
   "advanced.description": "Ports, database and the raw settings file.",
   "advanced.ports": "Ports",
   "advanced.app_port": "App server port",
-  "advanced.memory_port": "Memory server port",
   "advanced.restart_required": "Restart tting-os to apply this change.",
   "advanced.paths": "Show paths (advanced)",
   "advanced.raw": "Settings file",

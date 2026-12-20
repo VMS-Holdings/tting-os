@@ -3,7 +3,6 @@ resolver = "3"
 members = [
   "src/modules/*",
   "src/apps/app-server",
-  "src/apps/memory-server",
   "src/apps/cli",
   "src/apps/desktop/src-tauri",
 ]

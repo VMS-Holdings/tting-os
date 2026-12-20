@@ -34,14 +34,14 @@ pub(crate) fn initialize_params() -> Value {
 }
 
 /// MCP 서버 목록: http 만 (sse 제외). 헤더는 `[{name, value}]` 로 stdin 에만 싣는다.
-pub(crate) fn mcp_servers(app_url: &str, memory_url: &str, headers: &[(String, String)]) -> Value {
+pub(crate) fn mcp_servers(app_url: &str, memory_mcp: &str, headers: &[(String, String)]) -> Value {
     let h: Vec<Value> = headers
         .iter()
         .map(|(k, v)| json!({"name": k, "value": v}))
         .collect();
     json!([
         {"type": "http", "name": crate::claude::APP_SERVER, "url": format!("{app_url}/mcp"), "headers": h},
-        {"type": "http", "name": crate::claude::MEMORY_SERVER, "url": format!("{memory_url}/mcp"), "headers": []},
+        {"type": "http", "name": crate::claude::MEMORY_SERVER, "url": memory_mcp, "headers": []},
     ])
 }
 
@@ -365,7 +365,7 @@ mod tests {
         assert_eq!(p["sessionId"], "abc");
         let m = mcp_servers(
             "http://a",
-            "http://m",
+            "http://a/mcp/memory",
             &[("x-tting-os-session".into(), "S".into())],
         );
         assert_eq!(m[0]["headers"][0]["value"], "S");

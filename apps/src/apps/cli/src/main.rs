@@ -23,7 +23,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// 앱 서버 · memory 서버 상태
+    /// 앱 서버 상태
     Health,
     /// 설정 보기 (비밀은 있는지만)
     Settings,
@@ -88,7 +88,6 @@ async fn main() -> anyhow::Result<()> {
     let lang =
         tting_os_i18n::resolve_language(cli.lang.as_deref().or(config.language()), sys.as_deref());
     let app = config.ports.app_url();
-    let memory = config.ports.memory_url();
     let server = Server {
         client: AgentClient::new(&app, tting_os_server_kit::DEFAULT_TIMEOUT),
         lang: &lang,
@@ -96,7 +95,7 @@ async fn main() -> anyhow::Result<()> {
     match cli.cmd {
         Cmd::Health => {
             let http = tting_os_server_kit::loopback_client(Some(HEALTH_TIMEOUT));
-            for (name, base) in [("app", &app), ("memory", &memory)] {
+            for (name, base) in [("app", &app)] {
                 let r = http.get(format!("{base}/api/v1/health")).send().await;
                 match r {
                     Ok(r) => println!("{name}: {}", r.text().await.unwrap_or_default()),

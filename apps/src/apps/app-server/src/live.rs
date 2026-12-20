@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use tting_os_base::AppResult;
 use tting_os_runs::{Live, LiveKind};
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::{AgentClient, Rpc};
+use tting_os_server_kit::Rpc;
 
 const MEMORY_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -63,10 +63,12 @@ fn job_item(kind: &str, title: &Value, v: &Value, route: Value) -> Value {
     json!({"kind": kind, "state": "working", "title": title, "model": v["model"], "at": v["at"], "run": null, "route": route})
 }
 
-/// 기억 서버가 꺼져 있으면 수집은 없는 것으로 본다.
+/// 기억을 못 읽으면 수집은 없는 것으로 본다.
 async fn collecting(ctx: &Ctx) -> Vec<Value> {
-    let memory = AgentClient::new(&ctx.config().ports.memory_url(), MEMORY_TIMEOUT);
-    match memory.call_if_up("memory.collecting", json!({})).await {
+    match ctx
+        .call_rpc_within("memory.collecting", json!({}), MEMORY_TIMEOUT)
+        .await
+    {
         Ok(Some(v)) => v["items"].as_array().cloned().unwrap_or_default(),
         Ok(None) => Vec::new(),
         Err(e) => {

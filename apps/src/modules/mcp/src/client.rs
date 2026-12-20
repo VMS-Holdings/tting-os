@@ -26,8 +26,13 @@ pub struct McpClient {
 impl McpClient {
     /// `base` 는 서버 주소 (`http://127.0.0.1:7890`). 끝점은 `<base>/mcp`.
     pub fn new(base: &str, timeout: Duration) -> Self {
+        Self::at(&format!("{base}/mcp"), timeout)
+    }
+
+    /// 끝점을 그대로 준다 (`<base>/mcp/memory`).
+    pub fn at(url: &str, timeout: Duration) -> Self {
         Self {
-            url: format!("{base}/mcp"),
+            url: url.to_string(),
             client: tting_os_server_kit::loopback_client(Some(timeout)),
         }
     }

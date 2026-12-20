@@ -7,7 +7,6 @@ mod import;
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -17,16 +16,9 @@ use tting_os_mcp::{
     ToolOutput, ToolRegistry, arg, array_of, boolean, enumeration, object, str_arg, string,
 };
 use tting_os_runtime::Ctx;
-use tting_os_server_kit::{AgentClient, NoArgs, Rpc, require_screen};
+use tting_os_server_kit::{NoArgs, Rpc, require_screen};
 use tting_os_transfer::dated::GUIDE;
 use tting_os_transfer::{Kind, MODES, Mode, SECTIONS, Tally, schema};
-
-/// memory 서버가 큰 묶음을 한 번에 넣는 동안 기다린다.
-const MEMORY_TIMEOUT: Duration = Duration::from_secs(600);
-
-fn memory(ctx: &Ctx) -> AgentClient {
-    AgentClient::new(&ctx.config().ports.memory_url(), MEMORY_TIMEOUT)
-}
 
 /// `sections` 에 든 레코드 종류. 비우면 전부.
 fn kinds(a: &Value) -> AppResult<Vec<Kind>> {

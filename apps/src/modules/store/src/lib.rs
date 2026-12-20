@@ -1,4 +1,4 @@
-//! memory.sqlite 저장소 · 관계 계약 · memory 서버의 읽기 전용 MCP.
+//! memory.sqlite 저장소 · 관계 계약 · 읽기 전용 Memory MCP.
 //!
 //! memory DB 의 표는 이 크레이트만 SQL 을 쓴다 (collect · enrich 는 여기 `pub` 함수를 부른다).
 //! 원문·활동 삭제 메서드는 두지 않는다 (append-only, 시험이 소스를 훑어 막는다).
@@ -63,7 +63,7 @@ struct MailArgs {
     id: String,
 }
 
-/// memory 서버 RPC. `memory.collect_now` 는 collect, `memory.enrich_now` 는 enrich 가 낸다.
+/// memory 쪽 RPC. `memory.collect_now` 는 collect, `memory.enrich_now` 는 enrich 가 낸다.
 pub fn memory_rpc(ctx: Arc<Ctx>) -> Rpc {
     let mut r = Rpc::new();
     r.handle(&ctx, "memory.status", |c, _: NoArgs| async move {
