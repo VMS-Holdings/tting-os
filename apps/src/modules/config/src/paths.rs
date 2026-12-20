@@ -139,11 +139,6 @@ impl Paths {
             .join(run_id)
     }
 
-    /// 0.1.69(TNG-5521)의 project 폴더 뿌리 `~/.tting/project/`. 켜질 때 `workspaces_root` 로 되돌린다.
-    pub fn legacy_projects_root(&self) -> PathBuf {
-        self.home.join("project")
-    }
-
     pub fn ensure(&self) -> std::io::Result<()> {
         for d in [
             self.home.clone(),

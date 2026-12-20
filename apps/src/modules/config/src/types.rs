@@ -12,9 +12,6 @@ pub struct Config {
     pub theme: Theme,
     pub tting: TtingSettings,
     pub workspaces: Vec<WorkspaceConfig>,
-    /// 0.1.69(TNG-5521)가 쓴 `projects[]`. 읽을 때 `default` workspace 에 넣고, 앱 서버가 켜질 때 파일에서 지운다 (TNG-5526).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub projects: Vec<ProjectConfig>,
     pub plugins: PluginSettings,
     pub ports: PortSettings,
     pub autostart: Option<bool>,

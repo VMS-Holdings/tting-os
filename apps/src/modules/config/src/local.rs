@@ -55,33 +55,6 @@ impl Config {
             .unwrap_or(DEFAULT_WORKSPACE)
     }
 
-    /// 0.1.69 의 `projects[]` 를 `default` workspace 에 더한다(이름이 같은 것은 건너뛴다).
-    pub(crate) fn unfold_projects(&mut self) {
-        if self.projects.is_empty() {
-            return;
-        }
-        let at = match self
-            .workspaces
-            .iter()
-            .position(|w| w.name == DEFAULT_WORKSPACE)
-        {
-            Some(i) => i,
-            None => {
-                self.workspaces.push(WorkspaceConfig {
-                    name: DEFAULT_WORKSPACE.into(),
-                    projects: vec![],
-                });
-                self.workspaces.len() - 1
-            }
-        };
-        let w = &mut self.workspaces[at];
-        for p in &self.projects {
-            if !w.projects.iter().any(|x| x.name == p.name) {
-                w.projects.push(p.clone());
-            }
-        }
-    }
-
     pub fn workspace(&self, name: &str) -> Option<&WorkspaceConfig> {
         self.workspaces.iter().find(|w| w.name == name)
     }
@@ -171,17 +144,5 @@ mod tests {
         let yaml = serde_yaml::to_string(&cfg.workspaces).unwrap();
         assert!(!yaml.contains("tting: false") && !yaml.contains("branch: null"));
         assert_eq!(cfg.project_refs(), vec!["acme/web".to_string()]);
-    }
-
-    #[test]
-    fn projects_written_by_0_1_69_go_back_into_the_default_workspace() {
-        let cfg = crate::parse(
-            "projects:\n  - name: web\n    git: { url: 'https://github.com/acme/web' }\n  - name: notes\n",
-        )
-        .unwrap();
-        assert_eq!(cfg.default_workspace(), "default");
-        assert!(cfg.project("default/web").unwrap().1.git.is_some());
-        assert!(cfg.project("default/notes").is_some());
-        assert_eq!(cfg.project_refs(), ["default/web", "default/notes"]);
     }
 }

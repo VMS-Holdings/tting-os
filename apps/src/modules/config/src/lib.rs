@@ -38,7 +38,6 @@ pub fn parse(text: &str) -> AppResult<Config> {
     let mut config: Config =
         serde_yaml::from_str(text).map_err(|e| AppError::invalid(format!("config.yml: {e}")))?;
     config.fill_accounts();
-    config.unfold_projects();
     Ok(config)
 }
 
