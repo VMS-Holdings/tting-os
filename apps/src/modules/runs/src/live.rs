@@ -1,4 +1,4 @@
-//! 지금 도는 Run 과 내 답을 기다리는 것(도구 승인 · 질문 · 결과 확인).
+//! 지금 도는 Run 과 내 답을 기다리는 것(도구 승인 · 질문 · 결과 확인), 그리고 할 일 대화에 와 있는 안 읽은 답.
 //! `runs.live` 는 할 일마다 한 줄(할 일 카드의 표시), `entries` 는 Run · 승인마다 한 줄(heading 「진행 중인 작업」).
 
 use std::collections::{HashMap, HashSet};
@@ -19,6 +19,8 @@ use tting_os_runtime::Ctx;
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Working,
+    /// 할 일 대화에 안 읽은 답이 있다. 방을 열면(`chat.seen`) 사라진다. `runs.live` 에만 나온다
+    Answered,
     Result,
     Question,
     Approval,
@@ -199,10 +201,11 @@ async fn rows(ctx: &Arc<Ctx>) -> AppResult<Vec<Live>> {
     Ok(rows)
 }
 
-/// `runs.live`: 답하고 있는 대화도 그 할 일이 도는 중인 것으로 친다.
+/// `runs.live`: 답하고 있는 대화도 그 할 일이 도는 중인 것으로 치고, 할 일 대화의 안 읽은 답도 한 줄이다.
 pub(crate) async fn live(ctx: &Arc<Ctx>) -> AppResult<Value> {
     let mut all = rows(ctx).await?;
     all.extend(chatting(ctx).await?);
+    all.extend(answered(ctx).await?);
     Ok(json!({ "items": arrange(all) }))
 }
 
@@ -245,6 +248,52 @@ pub async fn chatting(ctx: &Arc<Ctx>) -> AppResult<Vec<Live>> {
             })
         })
         .collect())
+}
+
+/// 안 읽은 답이 있는 할 일 대화 (`tting_os_chat::store::unseen_answers`). 지금 답하고 있는 방은 「작업 중」이나 승인 줄이 말한다.
+async fn answered(ctx: &Arc<Ctx>) -> AppResult<Vec<Live>> {
+    let busy: HashSet<String> = tting_os_chat::engine(ctx)
+        .processes()
+        .into_iter()
+        .filter(|p| p.busy)
+        .map(|p| p.session)
+        .collect();
+    let (unseen, sessions) = ctx
+        .app_sqlite()?
+        .read(|c| {
+            let unseen = tting_os_chat::store::unseen_answers(c)?;
+            let ids: Vec<String> = unseen.iter().map(|(id, _)| id.clone()).collect();
+            Ok((unseen, session_rows(c, &ids)?))
+        })
+        .await?;
+    Ok(answered_rows(unseen, &sessions, &busy))
+}
+
+fn answered_rows(
+    unseen: Vec<(String, DateTime<Utc>)>,
+    sessions: &HashMap<String, SessionInfo>,
+    busy: &HashSet<String>,
+) -> Vec<Live> {
+    unseen
+        .into_iter()
+        .filter(|(id, _)| !busy.contains(id))
+        .filter_map(|(id, at)| {
+            let s = sessions.get(&id)?;
+            Some(Live {
+                task_ref: s.task.as_deref().map(to_ref),
+                title: s.title.clone(),
+                project: s.project.clone(),
+                kind: Kind::Answered,
+                at,
+                since: None,
+                model: s.model.clone(),
+                run: None,
+                session: Some(id),
+                approval: None,
+                waiting: false,
+            })
+        })
+        .collect()
 }
 
 /// 지금 도는 예약 프롬프트 작업 (마지막 회차가 `running`): `{ id, title, model, at }`.
@@ -325,6 +374,50 @@ mod tests {
         assert_eq!(out[0].run.as_deref(), Some("R2"));
         assert_eq!(out[0].at, l("", Kind::Working, 10, "").at);
         assert_eq!(out[1].kind, Kind::Result);
+    }
+
+    /// 안 읽은 답은 도는 Run 보다 급하고, 내 답을 기다리는 Run(결과 확인 · 질문 · 승인)보다는 덜 급하다.
+    #[test]
+    fn an_unseen_answer_outranks_working_and_yields_to_what_waits_for_me() {
+        assert!(Kind::Working < Kind::Answered && Kind::Answered < Kind::Result);
+        let mut chat = l("#A", Kind::Answered, 3, "");
+        (chat.run, chat.session) = (None, Some("S1".into()));
+        let out = arrange(vec![l("#A", Kind::Working, 10, "R1"), chat.clone()]);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].kind, Kind::Answered);
+        assert_eq!(out[0].session.as_deref(), Some("S1"));
+        let out = arrange(vec![chat, l("#A", Kind::Result, 1, "R2")]);
+        assert_eq!(out[0].kind, Kind::Result);
+        assert_eq!(out[0].run.as_deref(), Some("R2"));
+    }
+
+    /// 지금 답하고 있는 방은 「작업 중」이 말하므로 뺀다.
+    #[test]
+    fn a_room_that_is_answering_has_no_unseen_answer_row() {
+        let at = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        let info = |task: &str| SessionInfo {
+            task: Some(task.into()),
+            title: Some("정산 보고서".into()),
+            project: None,
+            run: None,
+            model: Some("claude-opus-5-5".into()),
+            last_at: at,
+        };
+        let sessions: HashMap<String, SessionInfo> = [
+            ("S1".to_string(), info("T1")),
+            ("S2".to_string(), info("T2")),
+        ]
+        .into();
+        let unseen: Vec<(String, DateTime<Utc>)> =
+            ["S1", "S2"].map(|id| (id.to_string(), at)).to_vec();
+        let busy: HashSet<String> = ["S2".to_string()].into();
+        let out = answered_rows(unseen, &sessions, &busy);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].kind, Kind::Answered);
+        assert_eq!(out[0].task_ref.as_deref(), Some("#T1"));
+        assert_eq!(out[0].session.as_deref(), Some("S1"));
+        assert_eq!(out[0].at, at);
+        assert!(out[0].run.is_none() && out[0].since.is_none());
     }
 
     #[test]

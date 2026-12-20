@@ -1,7 +1,7 @@
 // runs.* 고정 자료 (preview.* 는 previews.ts)
 import { emitLocal } from '../api'
 import type { LiveItem, LiveKind, LiveTask, Run, TurnItem, TurnKind } from '../api-types'
-import { ANSWERING, APPROVALS, push, simulateReply } from './chat-data'
+import { ANSWERING, APPROVALS, push, simulateReply, UNSEEN } from './chat-data'
 import { connections, toConfirm } from './accounts'
 import { requests } from './app'
 import { day, EMPTY, findTask, iso, newId, RUNS, SESSIONS, taskOf, TASKS } from './data'
@@ -26,7 +26,7 @@ function setState(r: Run, state: Run['state']) {
 
 
 const LIVE_STATES: Run['state'][] = ['queued', 'planning', 'working', 'waiting']
-const URGENCY: LiveKind[] = ['working', 'result', 'question', 'approval']
+const URGENCY: LiveKind[] = ['working', 'answered', 'result', 'question', 'approval']
 
 /** 서버 live.rs 의 `Kind::of_run` */
 function kindOf(r: Run, asking: boolean): LiveKind | null {
@@ -61,10 +61,19 @@ const chatting = (): LiveTask[] =>
     return [{ ref: s.task_ref ?? null, title: (s.task_id && findTask(s.task_id)?.title) || s.title, project: null, kind: 'working' as const, at: s.last_at, since: s.last_at, model: s.model, run: null, session: sid, approval: null }]
   })
 
+/** 안 읽은 답이 있는 할 일 대화 (서버 live.rs 의 answered). 답하고 있거나 승인을 기다리는 방은 뺀다 */
+const answered = (): LiveTask[] =>
+  [...UNSEEN].flatMap((sid) => {
+    const s = SESSIONS.find((x) => x.id === sid)
+    const task = s?.kind === 'app' && s.task_id ? findTask(s.task_id) : undefined
+    if (!s || !task || ANSWERING.has(sid) || APPROVALS.get(sid)?.length) return []
+    return [{ ref: task.ref, title: task.title, project: null, kind: 'answered' as const, at: s.last_at, since: null, model: s.model, run: null, session: sid, approval: null }]
+  })
+
 /** 서버 `runs.live` 와 같은 규칙: 할 일마다 가장 급한 것 하나, 최근 순 */
 function live(): LiveTask[] {
   const by = new Map<string, LiveTask>()
-  for (const l of [...liveRows(), ...chatting()]) {
+  for (const l of [...liveRows(), ...chatting(), ...answered()]) {
     const key = l.ref ?? l.session ?? ''
     const cur = by.get(key)
     if (!cur) by.set(key, { ...l })

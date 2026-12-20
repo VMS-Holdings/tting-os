@@ -692,6 +692,93 @@ async fn live_lists_one_line_per_task() {
     assert_eq!(live().await[0]["kind"], "working");
 }
 
+/// 할 일 대화의 답이 끝난 뒤 그 방을 열지 않았으면 그 할 일에 「답 옴」(`answered`)이 붙고, 방을 열면(`chat.seen`) 사라진다.
+#[tokio::test]
+async fn an_unseen_answer_in_the_task_chat_marks_its_task_until_the_room_is_opened() {
+    use tting_os_chat::store as chat;
+    let Some(e) = env().await else {
+        return;
+    };
+    let db = e.ctx.app_sqlite().unwrap().clone();
+    let t = task(&e.ctx, "보존 기간 검토").await;
+    let room = chat::create(
+        &db,
+        tting_os_chat::NewSession {
+            kind: "app".into(),
+            task_id: Some(t.clone()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let rpc = tting_os_runs::rpc(e.ctx.clone());
+    let chat_rpc = tting_os_chat::rpc(e.ctx.clone());
+    let live = || live_now(&rpc);
+    let seen = || async {
+        let args = json!({ "session": room.id });
+        chat_rpc.call("chat.seen", args).await.unwrap();
+        // 다음 답이 끝나는 때는 방을 연 때보다 뒤다 (시각은 밀리초)
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+
+    // 이 기능이 들어오기 전에 끝난 답(끝난 때를 남기지 않았다)은 읽은 것이다
+    chat::add_message(&db, &room.id, "assistant", Some("옛 답"), json!({}))
+        .await
+        .unwrap();
+    chat::finish_turn(&db, &room.id, 0.0).await.unwrap();
+    assert!(live().await.is_empty());
+
+    // 답이 끝났고 방을 열지 않았다
+    chat::mark_answered(&db, &room.id).await.unwrap();
+    let items = live().await;
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(items[0]["kind"], "answered");
+    assert_eq!(items[0]["ref"], format!("#{t}"));
+    assert_eq!(items[0]["title"], "보존 기간 검토");
+    assert_eq!(items[0]["session"], room.id);
+    assert!(items[0]["run"].is_null());
+    // heading 「진행 중인 작업」의 줄(Run · 승인 · 답하고 있는 대화)에는 들지 않는다
+    let heading = tting_os_runs::live_entries(&e.ctx).await.unwrap();
+    assert!(heading.is_empty());
+    let chats = tting_os_runs::live_chats(&e.ctx).await.unwrap();
+    assert!(chats.is_empty());
+
+    // 방을 열면 읽음이고, 다시 켜도(같은 DB) 그대로다
+    seen().await;
+    assert!(live().await.is_empty());
+
+    // 방을 보고 있는 동안 끝난 답: 끝나자마자 화면이 다시 읽음을 남긴다
+    chat::mark_answered(&db, &room.id).await.unwrap();
+    seen().await;
+    assert!(live().await.is_empty());
+
+    // 방을 닫은 뒤 온 새 답은 다시 안 읽은 답이다
+    chat::mark_answered(&db, &room.id).await.unwrap();
+    assert_eq!(live().await[0]["kind"], "answered");
+
+    // 같은 할 일의 도는 Run 보다는 급하고, 결과 확인을 기다리는 Run 보다는 덜 급하다
+    let (a, _) = two_runs(&e, &t).await;
+    let items = live().await;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["kind"], "answered");
+    let pending = json!({"pending_result": true});
+    model::patch(&db, &a.id, &pending).await.unwrap();
+    let items = live().await;
+    assert_eq!(items[0]["kind"], "result");
+    assert_eq!(items[0]["run"], a.id);
+
+    // 지운 대화의 답은 표시하지 않는다
+    rpc.call("runs.accept", json!({"run": a.id})).await.unwrap();
+    assert_eq!(live().await[0]["kind"], "answered");
+    chat::soft_delete(&db, &room.id).await.unwrap();
+    assert_eq!(live().await[0]["kind"], "working");
+}
+
+async fn live_now(rpc: &tting_os_server_kit::Rpc) -> Vec<Value> {
+    let v = rpc.call("runs.live", json!({})).await;
+    v.unwrap()["items"].as_array().unwrap().clone()
+}
+
 #[tokio::test]
 async fn a_task_from_linear_already_has_its_ticket() {
     let Some(e) = env().await else { return };

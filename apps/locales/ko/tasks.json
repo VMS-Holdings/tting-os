@@ -33,6 +33,7 @@
   "live_approval": "승인 대기",
   "live_question": "질문 대기",
   "live_result": "결과 확인",
+  "live_answered": "답 옴",
   "live_working": "작업 중",
   "add_here": "할 일",
   "add_placeholder": "제목을 적고 Enter",

@@ -84,6 +84,70 @@ test("today's tasks put what is due first and show what each one waits for", asy
   await expect(page).toHaveURL(/#\/rooms\?task=%23T1001$/)
 })
 
+test('a reply waiting in a task chat shows on its Today row and its room row until the room is opened', async ({ page }) => {
+  const title = 'Review extending impression log S3 retention'
+  await open(page, 'today')
+  const row = today(page).getByTestId('today-todo').locator('[role="button"]').filter({ hasText: title })
+  await expect(row.locator('[data-live]')).toHaveText('New reply')
+
+  await open(page, 'rooms')
+  const rooms = page.locator('[data-screen="rooms"]')
+  const room = rooms.locator('[data-tour="rooms-list"]').getByRole('button', { name: /#T1004/ })
+  await expect(room.locator('[data-live="answered"]')).toHaveText('New reply')
+  await room.click()
+  await expect(page).toHaveURL(/#\/rooms\?task=%23T1004$/)
+  await expect(rooms.getByText('roughly $28 more a month')).toBeVisible()
+  await expect(rooms.locator('[data-live="answered"]')).toHaveCount(0)
+
+  await open(page, 'today')
+  await expect(row).toBeVisible()
+  await expect(row.locator('[data-live]')).toHaveCount(0)
+})
+
+test('a task written on Today says AI is answering, then that the reply has come', async ({ page }) => {
+  await open(page, 'today')
+  await expect(today(page).getByTestId('today-todo')).toContainText('Scope down Slack alert bot permissions')
+  await page.keyboard.press('n')
+  const text = page.locator('[data-float] [data-float-composer] [data-rich-input]')
+  await expect(text).toBeFocused()
+  await text.fill('Check the Q1 invoice totals')
+  await page.keyboard.press('Enter')
+  const row = today(page).getByTestId('today-todo').locator('[role="button"]').filter({ hasText: 'Check the Q1 invoice totals' })
+  await expect(row.locator('[data-live="working"]')).toBeVisible()
+  await expect(row.locator('[data-live="answered"]')).toHaveText('New reply')
+  // 방을 열어 보고 있는 동안 온 답은 안 읽은 답이 되지 않는다
+  await row.click()
+  await expect(page).toHaveURL(/#\/rooms\?task=/)
+  const rooms = page.locator('[data-screen="rooms"]')
+  const mine = rooms.locator('[data-task-head], [data-tour="rooms-list"] .bg-selected')
+  await expect(mine).toHaveCount(2)
+  const box = page.getByTestId('task-composer').locator('[data-rich-input]')
+  await box.fill('And the totals for Q2?')
+  await box.press('Enter')
+  await expect(rooms.getByText('Let me know if you need anything else.')).toBeVisible()
+  await expect(mine.locator('[data-live]')).toHaveCount(0)
+  await open(page, 'today')
+  await expect(row).toBeVisible()
+  await expect(row.locator('[data-live]')).toHaveCount(0)
+})
+
+test('a reply read in Free chats is read for the task that chat belongs to', async ({ page }) => {
+  await open(page, 'chats?session=S3007', 'linked')
+  const chats = page.locator('[data-screen="chats"]')
+  await expect(chats.getByText('The PDF is saved under out/loan-plan.pdf.')).toBeVisible()
+  const float = page.locator('[data-float] [data-float-composer]')
+  await float.locator('[data-rich-input]').fill('Which scopes did you drop?')
+  await float.locator('[data-rich-input]').press('Enter')
+  await expect(float.getByRole('button', { name: 'Stop' })).toBeVisible()
+  await expect(float.getByRole('button', { name: 'Stop' })).toHaveCount(0)
+  await expect(chats.getByText('send a follow-up to that Run instead of starting a new one')).toBeVisible()
+
+  await open(page, 'today', 'linked')
+  const todo = today(page).getByTestId('today-todo')
+  await expect(todo.locator('[data-live="approval"]')).toBeVisible()
+  await expect(todo.locator('[role="button"]').filter({ hasText: 'Scope down Slack alert bot permissions' }).locator('[data-live]')).toHaveCount(0)
+})
+
 test('the schedule shows the events collected for today', async ({ page }) => {
   await open(page, 'today')
   const agenda = today(page).getByTestId('today-agenda')

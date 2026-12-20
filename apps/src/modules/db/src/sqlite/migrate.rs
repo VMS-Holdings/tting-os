@@ -148,6 +148,35 @@ mod tests {
         assert_eq!(n, 1);
     }
 
+    /// 「답 옴」 열이 생기기 전에 끝난 답은 끝난 때(`answered_at`)가 비어 있다: 업데이트한 직후 옛 답이 안 읽은 답으로 뜨지 않는다.
+    #[test]
+    fn answers_from_before_the_seen_columns_have_no_end_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let all = list(DbFile::App);
+        let at = all
+            .iter()
+            .position(|m| m.name.ends_with("_chat_seen.sql"))
+            .unwrap();
+        let mut c = conn();
+        apply(&mut c, DbFile::App, &all[..at], dir.path()).unwrap();
+        c.execute_batch(
+            "INSERT INTO items (id, kind, source, source_id) VALUES ('T1', 'task', 'app', 'T1');
+             INSERT INTO chat_sessions (id, kind, claude_session_id, task_id, date, started_at, last_at, turns)
+               VALUES ('S1', 'app', 'u1', 'T1', '2026-12-19', 1, 9, 3);
+             INSERT INTO chat_messages (session_id, seq, role, text, at) VALUES ('S1', 1, 'assistant', 'old answer', 9);",
+        )
+        .unwrap();
+        apply(&mut c, DbFile::App, all, dir.path()).unwrap();
+        let times: (Option<i64>, Option<i64>) = c
+            .query_row(
+                "SELECT answered_at, seen_at FROM chat_sessions WHERE id = 'S1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(times, (None, None));
+    }
+
     #[test]
     fn failed_migration_leaves_file_untouched() {
         let dir = tempfile::tempdir().unwrap();

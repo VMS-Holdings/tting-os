@@ -4,7 +4,7 @@ import { MessageSquare, MessagesSquare, Plus, SquareCheck, SquareTerminal } from
 import * as React from 'react'
 import type { LiveKind, Run, Session } from '../../api-types'
 import { dayTime, hhmm, localDay, shortDate, useT } from '../../i18n'
-import { type LiveKinds, useLiveKinds } from '../../parts/live'
+import { type LiveKinds, useLiveKinds, withoutOpen } from '../../parts/live'
 import { useChatEvents } from '../../parts/live-chat'
 import { FilesButton } from '../../parts/files'
 import { modelLabel } from '../../parts/models'
@@ -18,6 +18,7 @@ import { forgetChat } from '../../shell/views'
 import { ChatPane } from './ChatPane'
 import { RoomHeadActions } from './RoomHead'
 import { TaskBench } from './TaskBench'
+import { useSeen } from './seen'
 import { useWide } from '../../parts/preview/wide'
 import { byDay, type Room, type RoomGroup, roomGroups, roomList } from './room-list'
 import { useChatTarget, useSession } from './useSession'
@@ -51,7 +52,8 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
     if (e.kind === 'chat' && TURN_EVENTS.has(e.data.type)) rooms.reload()
   })
   const agents = useLatest('agents.overview', {}, { active })
-  const live = useLiveKinds(active)
+  const kinds = useLiveKinds(active)
+  const live = React.useMemo(() => withoutOpen(kinds, free ? undefined : route.task), [kinds, free, route.task])
 
   const newChat = async () => {
     const s = await act('chat.create', { model: agents.data?.system_models.conversation })
@@ -284,6 +286,8 @@ function FreeRoom({
   }, [taskRef, active])
   const view = useSession(id, active)
   useChatEvents(id, (c) => TURN_EVENTS.has(c.type) && room.reload())
+  // 할 일에 붙은 일반 대화는 그 할 일의 대화다: 여기서 보고 있는 답도 읽은 것이다
+  useSeen(linked ? id : null, active)
   useChatTarget(
     view,
     active

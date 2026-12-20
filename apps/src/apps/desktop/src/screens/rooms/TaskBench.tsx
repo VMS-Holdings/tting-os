@@ -16,6 +16,7 @@ import { RunList } from './RunList'
 import { RoomComposer } from './RoomComposer'
 import { RoomHeadActions } from './RoomHead'
 import { TaskHead } from './TaskHead'
+import { useSeen } from './seen'
 import { useSession } from './useSession'
 
 const HEAD_HEIGHT = 184
@@ -62,6 +63,8 @@ export function TaskBench({ taskRef, live, runId, out, seq, active }: { taskRef:
   const run = runId ? runs.data?.items.find((r) => r.id === runId) : undefined
   const opened = !!out && !run
   const expanded = !!run || opened
+  // 크게 보는 동안에는 왼쪽 칸(할 일 대화)이 가려진다
+  useSeen(room?.id, active && !(wide && expanded))
   const openOutput = (id: string) => go(outputRoute(taskRef, id))
 
   const left = (

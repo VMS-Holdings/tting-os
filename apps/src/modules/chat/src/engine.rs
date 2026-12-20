@@ -1311,6 +1311,11 @@ impl ChatEngine {
             )
         };
         if !cut {
+            // 이벤트보다 먼저 남긴다: `done` 을 받고 표시(`runs.live`)를 읽는 화면이 「답 옴」을 본다.
+            // 남기지 못해도 턴은 끝난 것으로 알린다
+            if let Err(e) = store::mark_answered(self.ctx.app_sqlite()?, &r.session_id).await {
+                tracing::warn!(session = %r.session_id, error = %e, "answer end time not saved");
+            }
             self.emit(ChatEvent::Done {
                 session_id: r.session_id.clone(),
                 text,

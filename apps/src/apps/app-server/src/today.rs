@@ -82,7 +82,8 @@ impl Turn {
 fn live_turn(l: &Live) -> Option<Turn> {
     let run = l.run.as_deref().unwrap_or_default();
     let (kind, subject) = match l.kind {
-        LiveKind::Working => return None,
+        // 안 읽은 답은 내가 답할 것이 아니다 (할 일 줄의 표시로만 보인다)
+        LiveKind::Working | LiveKind::Answered => return None,
         LiveKind::Approval => {
             let a = l.approval.as_ref()?;
             let (session, request) = (a["session"].as_str()?, a["request_id"].as_str()?);
@@ -405,6 +406,7 @@ mod tests {
     #[test]
     fn waiting_runs_become_turns_with_the_notice_subject() {
         assert!(live_turn(&live(LiveKind::Working, "R1", 1)).is_none());
+        assert!(live_turn(&live(LiveKind::Answered, "", 1)).is_none());
         let a = live_turn(&live(LiveKind::Approval, "R1", 2)).unwrap();
         assert_eq!(a.subject, "approval:S1:q7");
         assert_eq!(a.detail.as_deref(), Some("git push"));
@@ -620,6 +622,34 @@ mod tests {
             open.iter().all(|s| mine.contains(s)),
             "{open:?} vs {mine:?}"
         );
+    }
+
+    /// 할 일 대화의 안 읽은 답은 할 일 줄의 표시(`runs.live`)일 뿐이다: heading 「진행 중인 작업」의 수와 「내 차례」는 그대로다.
+    #[tokio::test]
+    async fn an_unseen_answer_marks_its_task_but_stays_out_of_the_heading_and_my_turn() {
+        let (ctx, _t) = seeded().await;
+        let heading = crate::live::live(&ctx).await.unwrap();
+        let mine = my_turn(&ctx).await.unwrap();
+        let db = ctx.app_sqlite().unwrap();
+        let room = tting_os_chat::NewSession {
+            kind: "app".into(),
+            task_id: Some("T3".into()),
+            ..Default::default()
+        };
+        let room = tting_os_chat::store::create(db, room).await.unwrap();
+        tting_os_chat::store::mark_answered(db, &room.id)
+            .await
+            .unwrap();
+
+        let rpc = tting_os_runs::rpc(ctx.clone());
+        let marks = rpc.call("runs.live", json!({})).await.unwrap();
+        let marks = marks["items"].as_array().unwrap();
+        let of = |task: &str| marks.iter().find(|l| l["ref"] == task).map(|l| &l["kind"]);
+        assert_eq!(of("#T3"), Some(&json!("answered")));
+        assert_eq!(of("#T1"), Some(&json!("question")));
+
+        assert_eq!(crate::live::live(&ctx).await.unwrap(), heading);
+        assert_eq!(my_turn(&ctx).await.unwrap(), mine);
     }
 
     #[tokio::test]

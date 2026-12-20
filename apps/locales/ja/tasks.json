@@ -33,6 +33,7 @@
   "live_approval": "承認待ち",
   "live_question": "質問待ち",
   "live_result": "結果を確認",
+  "live_answered": "返信あり",
   "live_working": "作業中",
   "add_here": "タスク",
   "add_placeholder": "タイトルを入力して Enter",
