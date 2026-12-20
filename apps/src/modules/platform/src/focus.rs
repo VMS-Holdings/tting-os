@@ -34,11 +34,27 @@ pub fn front_app() -> Option<i32> {
     None
 }
 
+/// 메인 스레드에서 부른다. macOS 14 부터는 앞에 있는 이 앱이 차례를 넘겨야 다른 앱이 앞으로 온다(cooperative activation).
 #[cfg(target_os = "macos")]
 pub fn activate_app(pid: i32) {
-    use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
-    if let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) {
-        app.activateWithOptions(NSApplicationActivationOptions::empty());
+    use objc2::runtime::NSObjectProtocol;
+    use objc2::{MainThreadMarker, sel};
+    use objc2_app_kit::{NSApplication, NSApplicationActivationOptions, NSRunningApplication};
+    let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) else {
+        return;
+    };
+    let me = MainThreadMarker::new().map(NSApplication::sharedApplication);
+    match me {
+        Some(me) if me.respondsToSelector(sel!(yieldActivationToApplication:)) => {
+            me.yieldActivationToApplication(&app);
+            app.activateFromApplication_options(
+                &NSRunningApplication::currentApplication(),
+                NSApplicationActivationOptions::empty(),
+            );
+        }
+        _ => {
+            app.activateWithOptions(NSApplicationActivationOptions::empty());
+        }
     }
 }
 
