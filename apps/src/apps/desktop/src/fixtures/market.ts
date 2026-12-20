@@ -1,6 +1,7 @@
 // 고정 자료: tting 로그인 · Marketplace (03). 상품 칸은 tting 응답 모양 그대로다.
 import { emitLocal } from '../api'
 import type { MarketRun, SkuCard, SkuKind } from '../api-types'
+import { logins, startLogin } from './accounts'
 import { FixtureError, type Handlers } from './types'
 import { cloudRuns } from './system'
 
@@ -34,6 +35,8 @@ const CARDS: SkuCard[] = [
 ]
 
 let signedIn = true
+/** 로그인 주소를 받아 오는 시간 (인가 서버 정보를 읽는 동안) */
+const SIGN_IN_URL_MS = 800
 const RUNS: MarketRun[] = [
   {
     id: '01JRUN000000000000000001',
@@ -61,6 +64,7 @@ export default {
     signed_in: signedIn,
     state: signedIn ? 'signed_in' : 'signed_out',
     identity: signedIn ? 'Acme · ada@acme.test' : null,
+    login: logins().find((l) => l.provider === 'tting') ?? null,
     api_url: 'https://api.tting.ai',
     mcp_url: 'https://mcp.tting.ai/mcp',
     web_url: 'https://app.tting.ai',
@@ -71,8 +75,12 @@ export default {
       { id: 'mcp', url: 'https://mcp.tting.ai/mcp', ok: false, status: 502, ms: 97 },
     ],
   }),
-  'tting.sign_in': () => {
-    signedIn = true
+  'tting.sign_in': async () => {
+    await new Promise((r) => setTimeout(r, SIGN_IN_URL_MS))
+    startLogin('tting', null, () => {
+      signedIn = true
+      changed('tting')
+    })
     changed('tting')
     return { kind: 'browser', url: 'https://app.tting.ai/oauth/authorize', method: 'dcr' }
   },

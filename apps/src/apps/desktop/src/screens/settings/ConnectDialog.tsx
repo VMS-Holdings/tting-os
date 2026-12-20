@@ -5,6 +5,7 @@ import { ExternalLink } from 'lucide-react'
 import { openUrl } from '../../api'
 import type { AccountConnection, ConnectArgs, ConnectionProvider, ConnectionSetup, ConnectOutcome, SetupStep } from '../../api-types'
 import { tKey, useT } from '../../i18n'
+import { LoginStarting } from '../../parts/login-wait'
 import { act } from '../../shell/data'
 
 const SERVER_EXAMPLE = 'https://caldav.example.com'
@@ -98,7 +99,7 @@ export function ConnectDialog({
     </Button>
   ) : (
     <Button variant="primary" disabled={busy || !ready} onClick={() => void submit()}>
-      {browser ? t('settings.connections.sign_in_browser') : t('settings.connections.login_save')}
+      {browser ? busy ? <LoginStarting /> : t('settings.connections.sign_in_browser') : t('settings.connections.login_save')}
     </Button>
   )
 

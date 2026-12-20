@@ -668,7 +668,10 @@
       "server.notice.account_connect_canceled",
       "server.oauth.failed_hint_account",
       "chat.made_task",
-      "chat.open_task"
+      "chat.open_task",
+      "settings.connections.login_starting",
+      "settings.connections.login_waiting",
+      "settings.connections.login_reopen"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1337,7 +1340,10 @@
       "server.notice.account_connect_canceled",
       "server.oauth.failed_hint_account",
       "chat.made_task",
-      "chat.open_task"
+      "chat.open_task",
+      "settings.connections.login_starting",
+      "settings.connections.login_waiting",
+      "settings.connections.login_reopen"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -1997,7 +2003,10 @@
       "server.notice.account_connect_canceled",
       "server.oauth.failed_hint_account",
       "chat.made_task",
-      "chat.open_task"
+      "chat.open_task",
+      "settings.connections.login_starting",
+      "settings.connections.login_waiting",
+      "settings.connections.login_reopen"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -2658,7 +2667,10 @@
       "server.notice.account_connect_canceled",
       "server.oauth.failed_hint_account",
       "chat.made_task",
-      "chat.open_task"
+      "chat.open_task",
+      "settings.connections.login_starting",
+      "settings.connections.login_waiting",
+      "settings.connections.login_reopen"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -3319,7 +3331,10 @@
       "server.notice.account_connect_canceled",
       "server.oauth.failed_hint_account",
       "chat.made_task",
-      "chat.open_task"
+      "chat.open_task",
+      "settings.connections.login_starting",
+      "settings.connections.login_waiting",
+      "settings.connections.login_reopen"
     ]
   }
 }

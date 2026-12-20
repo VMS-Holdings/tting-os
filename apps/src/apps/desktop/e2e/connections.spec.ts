@@ -173,3 +173,57 @@ test('a sign-in can be cancelled while the browser is open', async ({ page }) =>
   await expect(detail.getByRole('button', { name: 'Sign in' })).toBeVisible()
   await expect(detail).toContainText('Sign-in needed')
 })
+
+test('a service whose browser sign-in is still open says so on its row, and the sign-in can be reopened or cancelled', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=connections`)
+  const trello = service(page, 'trello')
+  await expect(trello.getByRole('status', { name: 'Waiting for sign-in in your browser' })).toBeVisible()
+  await expect(trello.getByRole('button', { name: 'Open browser again' })).toBeVisible()
+  await expect(trello.getByRole('button', { name: 'Add account' })).toHaveCount(0)
+  // 기다리는 것이 없는 서비스는 그대로다
+  await expect(service(page, 'notion').getByRole('status')).toHaveCount(0)
+  await expect(service(page, 'notion').getByRole('button', { name: 'Add account' })).toBeVisible()
+
+  await trello.getByRole('button', { name: 'Cancel' }).click()
+  await expect(trello.getByRole('status')).toHaveCount(0)
+  await expect(trello.getByRole('button', { name: 'Add account' })).toBeVisible()
+})
+
+test('reconnecting waits on that connection row until the sign-in is done, apart from adding an account', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=connections`)
+  const linear = page.locator('[data-connection="linear_browser"]')
+  const waiting = linear.getByRole('status', { name: 'Waiting for sign-in in your browser' })
+  await expect(linear).toContainText('Sign in again')
+  await linear.getByRole('button', { name: 'Reconnect' }).click()
+  await expect(waiting).toBeVisible()
+  await expect(linear.getByRole('button', { name: 'Reconnect' })).toHaveCount(0)
+  await expect(linear.getByRole('button', { name: 'Open browser again' })).toBeVisible()
+  await expect(service(page, 'linear').getByRole('button', { name: 'Add account' })).toBeVisible()
+  // 브라우저에서 마치면 기다리는 상태가 사라지고 연결이 살아난다
+  await expect(waiting).toHaveCount(0)
+  await expect(linear).not.toContainText('Sign in again')
+  await expect(linear.getByRole('button', { name: 'Reconnect' })).toHaveCount(0)
+})
+
+test('the tting sign-in button shows progress until the browser opens, then the row waits until the sign-in ends', async ({ page }) => {
+  await page.goto(`${APP}/#/settings?tab=account`)
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  const signIn = page.getByRole('button', { name: 'Sign in to tting' })
+  const waiting = page.getByRole('status', { name: 'Waiting for sign-in in your browser' })
+
+  await expect(page.getByText('Signed out', { exact: true })).toBeVisible()
+  await signIn.click()
+  await expect(page.locator('button:disabled', { hasText: 'Opening browser…' })).toBeVisible()
+  await expect(waiting).toBeVisible()
+  await expect(page.getByText('Signed out', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Open browser again' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(signIn).toBeEnabled()
+  await expect(waiting).toHaveCount(0)
+
+  // 다시 시작해 브라우저에서 마치면 기다리는 상태가 사라지고 로그인된다
+  await signIn.click()
+  await expect(waiting).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
+  await expect(waiting).toHaveCount(0)
+})

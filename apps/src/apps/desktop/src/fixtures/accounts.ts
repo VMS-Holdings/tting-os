@@ -1,12 +1,16 @@
 // 고정 자료: 계정 연결. 연결은 브라우저 대신 바로 하나 더한다.
 import { emitLocal } from '../api'
-import type { AccountConnection, Cap, ConnectedAccount, ConnectionSetup, MailAccount, ReceivedItem, SetupStep, TaskMcp } from '../api-types'
+import type { AccountConnection, Cap, ConnectedAccount, ConnectionSetup, MailAccount, PendingLogin, ReceivedItem, SetupStep, TaskMcp } from '../api-types'
 import { tKey } from '../i18n'
 import { EMPTY } from './data'
 import { FixtureError, type Handlers } from './types'
 
 /** 브라우저에서 코드를 넣고 돌아오기까지 */
 const GH_LOGIN_MS = 1500
+/** 브라우저에서 로그인하고 돌아오기까지 */
+const BROWSER_LOGIN_MS = 3000
+/** 브라우저에서 마치기를 기다리는 시간 (서버와 같다) */
+const LOGIN_WAIT_MS = 15 * 60_000
 const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'accounts' } }), 0)
 
 /** 끝점 하나: [소스, 전송, 할 일, 서버나 MCP 주소] */
@@ -106,6 +110,30 @@ const connection = (id: string, auth: ConnectionSetup['auth'], name: string, ide
   }
 }
 
+const waiting = (provider: string, connection: string | null = null): PendingLogin => ({
+  id: `login_${connection ?? provider}`,
+  provider,
+  connection,
+  started_at: new Date().toISOString(),
+  expires_at: new Date(Date.now() + LOGIN_WAIT_MS).toISOString(),
+})
+/** 브라우저에서 마치기를 기다리는 로그인. Trello 는 브라우저를 닫아 둔 채 남은 것이고, tting 로그인(market)도 여기에 둔다 */
+const LOGINS: PendingLogin[] = EMPTY ? [] : [waiting('trello')]
+export const logins = (): PendingLogin[] => LOGINS
+const login = (id: string) => LOGINS.findIndex((l) => l.id === id)
+
+/** 브라우저 로그인을 시작한다. 같은 대상에서 앞서 기다리던 것은 지우고, 그사이 취소하지 않았으면 조금 뒤 `done` 으로 마친다 */
+export function startLogin(provider: string, connection: string | null, done: () => void): void {
+  const started = waiting(provider, connection)
+  LOGINS.splice(0, LOGINS.length, ...LOGINS.filter((l) => l.id !== started.id), started)
+  setTimeout(() => {
+    const at = LOGINS.indexOf(started)
+    if (at < 0) return
+    LOGINS.splice(at, 1)
+    done()
+  }, BROWSER_LOGIN_MS)
+}
+
 /** 같은 서비스의 두 번째 계정 */
 const second = (c: AccountConnection): AccountConnection => ({ ...c, key: `${c.key}_2`, accounts: c.accounts.map((a) => ({ ...a, name: `${a.name}_2` })) })
 
@@ -199,7 +227,18 @@ const unused = (base: string) => {
 
 export default {
   'accounts.catalog': () => ({ items: PROVIDERS, custom_name_key: 'server.provider.custom' }),
-  'accounts.list': () => ({ items: STATE.connections }),
+  'accounts.list': () => ({ items: STATE.connections, logins: LOGINS.filter((l) => l.provider !== 'tting') }),
+  'accounts.login_url': ({ id }) => {
+    const l = LOGINS[login(id)]
+    if (!l) throw new FixtureError('invalid', 'unknown or expired state')
+    return { url: `https://example.com/authorize?service=${l.provider}` }
+  },
+  'accounts.login_cancel': ({ id }) => {
+    const at = login(id)
+    if (at >= 0) LOGINS.splice(at, 1)
+    changed()
+    return { canceled: at >= 0 }
+  },
   'accounts.connect': ({ provider: id, setup: setupId, username, secret, server, connection: key, name, note }) => {
     const p = PROVIDERS.find((x) => x.id === id)
     const s = p?.setups.find((x) => x.id === setupId)
@@ -209,6 +248,16 @@ export default {
     const identity = username?.trim() || 'alex@acme.test'
     const same = browser ? undefined : STATE.connections.find((c) => c.provider === id && c.setup === s.id && c.identity === identity)
     if (key && same && same.key !== key) throw new FixtureError('conflict', `${identity} is already connected as ${same.name}`)
+    if (key && s.auth === 'browser') {
+      // 다시 잇는 로그인은 브라우저에서 마칠 때까지 그 줄이 기다린다
+      const c = find(key)
+      startLogin(id, key, () => {
+        c.status = 'connected'
+        changed()
+      })
+      changed()
+      return { kind: 'browser', url: 'https://example.com/authorize', method: 'cimd' }
+    }
     if (key || same) Object.assign(find(key ?? same!.key), { status: 'connected' })
     else {
       const c = connection(id, s.auth, name ? freeName(name) : unused(tKey(s.name_key)), identity, { username: username ?? null, note: note || null })
