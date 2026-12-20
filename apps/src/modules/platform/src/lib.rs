@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use tting_os_base::{AppError, AppResult};
 
+mod display;
 mod focus;
 mod keys;
 mod machine;
@@ -15,6 +16,7 @@ mod process;
 pub mod pty;
 pub mod sandbox;
 
+pub use display::prefer_x11_on_wayland;
 #[cfg(target_os = "macos")]
 pub use focus::hide_window_buttons;
 pub use focus::{FRAME_WITHOUT_BUTTONS, activate_app, front_app};
