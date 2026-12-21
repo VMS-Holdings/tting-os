@@ -5,7 +5,7 @@ import { logins, startLogin } from './accounts'
 import { FixtureError, type Handlers } from './types'
 import { cloudRuns, REMOTE_CONNECT_MS, remoteSwitchedOn } from './system'
 import { changed } from './changed'
-
+import { samplePicture } from './plugins'
 
 const official = { id: 'official', displayName: 'tting official', avatarUrl: null, official: true }
 const seller = { id: null, displayName: 'Jinji Lab', avatarUrl: null, official: false }
@@ -21,8 +21,8 @@ const card = (n: number, kind: SkuKind, name: string, summary: string, extra: Pa
   installCount: 40 - n,
   saleMode: 'UNLIMITED',
   publisher: official,
-  iconUrl: null,
-  coverImageUrl: null,
+  iconUrl: n % 3 ? samplePicture(name.slice(0, 1), n * 70) : null,
+  coverImageUrl: n % 3 ? samplePicture(name, n * 70) : null,
   ...extra,
 })
 
@@ -136,7 +136,13 @@ export default {
         releaseNote: null,
         workflowName: c.skuKind === 'WORKFLOW' ? c.name : undefined,
         stopped: false,
-        runEstimate: c.skuKind === 'WORKFLOW' ? { blockingPoints: 120, medianPoints: null, rangeVisible: false } : null,
+        images: c.coverImageUrl ? [c.coverImageUrl, samplePicture('Result', 200), samplePicture('Report', 320)] : [],
+        detailImageRatio: c.skuKind === 'AGENT' ? '4:6' : '6:4',
+        tasks: c.skuKind === 'WORKFLOW' ? [{ name: 'Collect releases', kind: 'AGENT' }, { name: 'Make the PDF', kind: 'AGENT' }, { name: 'Notify', kind: 'NOTIFY' }] : undefined,
+        variables: c.skuKind === 'WORKFLOW' ? ['services', 'genres', 'language', 'day', 'format', 'time_zone'].map((name) => ({ name, type: 'string' })) : undefined,
+        conversationStarters: c.skuKind === 'AGENT' ? ['I earn 40,000 a year and pay rent', 'What should I do before December 31?'] : undefined,
+        feedbackChips: [{ key: 'accurate', name: 'Accurate', count: 3 }],
+        runEstimate: c.skuKind === 'WORKFLOW' ? { blockingPoints: 120, medianPoints: null, medianDurationSeconds: 82, rangeVisible: false } : null,
       },
       requirements: [
         { refKind: 'AGENT', nameHint: 'Briefing agent', description: null, required: true },

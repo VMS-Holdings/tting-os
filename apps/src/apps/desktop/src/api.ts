@@ -272,6 +272,8 @@ interface Methods {
   'task_mcp.decide': [{ id: string; task: boolean }, T.ReceivedItem]
   'plugins.list': [{}, { items: T.PluginItem[]; dev: boolean }]
   'plugins.catalog': [{ refresh?: boolean }, T.PluginCatalog]
+  'plugins.about': [{ id: string }, T.PluginAbout | null]
+  'plugins.about_image': [{ id: string; name: string }, { url: string }]
   'plugins.install': [{ id: string; version?: string; consent?: string }, T.PluginInstallResult]
   'plugins.update': [{ id: string; consent?: string }, T.PluginInstallResult]
   'plugins.toggle': [{ id: string; enabled: boolean }, Ok]

@@ -112,6 +112,11 @@ struct IdArgs {
     id: String,
 }
 #[derive(Deserialize)]
+struct ImageArgs {
+    id: String,
+    name: String,
+}
+#[derive(Deserialize)]
 struct CatalogArgs {
     #[serde(default)]
     refresh: bool,
@@ -205,6 +210,12 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     );
     r.handle(&s, "plugins.catalog", |c, a: CatalogArgs| async move {
         c.catalog(a.refresh).await
+    });
+    r.handle(&s, "plugins.about", |c, a: IdArgs| async move {
+        c.about(&a.id).await
+    });
+    r.handle(&s, "plugins.about_image", |c, a: ImageArgs| async move {
+        c.about_image(&a.id, &a.name).await
     });
     r.handle(&s, "plugins.install", |c, a: InstallArgs| async move {
         c.install(&a.id, a.version.as_deref(), a.consent.as_deref())

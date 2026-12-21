@@ -30,3 +30,11 @@ test('in Simplified Chinese the top sidebar item is 今天', async ({ page }) =>
   await open(page, 'zh-Hans', 'today')
   await expect(page.getByTestId('nav-today')).toHaveText('今天')
 })
+
+test('Japanese and Chinese text wraps between any two characters, Korean only at spaces', async ({ page }) => {
+  for (const [lang, wrap] of [['ja', 'normal'], ['zh-Hans', 'normal'], ['ko', 'keep-all']] as const) {
+    await open(page, lang, 'today')
+    await page.reload()
+    await expect(page.locator('body')).toHaveCSS('word-break', wrap)
+  }
+})

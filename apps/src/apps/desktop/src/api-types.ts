@@ -1185,7 +1185,7 @@ export interface AccountConnection {
 }
 
 /** 이 컴퓨터에 깔린 앱으로 읽는 메신저 */
-export type LocalApp = 'kakaotalk' | 'teams'
+export type LocalApp = 'kakaotalk' | 'teams' | 'line' | 'whatsapp' | 'apple_messages'
 /** `local_app.status`: 그 앱을 지금 쓸 수 있는가 */
 export interface LocalAppStatus {
   state: ConnectionStatus
@@ -1465,8 +1465,30 @@ export interface PluginItem {
   requires?: PluginRequires
   platforms?: string[]
 }
+/** 소개 그림 하나와 그 글. `image` 는 소개 꾸러미 안의 이름 */
+export interface AboutCard {
+  image: string
+  title: string
+  body: string
+}
+export interface AboutStep {
+  title: string
+  body?: string
+  /** AI 모델을 쓰는 단계 */
+  ai?: boolean
+}
+/** 플러그인 소개 (목록의 표지는 이름이 늘 `cover`) */
+export interface PluginAbout {
+  icon?: string
+  screens: AboutCard[]
+  good: AboutCard[]
+  steps: AboutCard[]
+  flow: { from: AboutStep[]; work: AboutStep[]; to: AboutStep[] } | null
+}
 export interface PluginCatalogItem {
   id: string
+  /** 소개가 있다 (`plugins.about` 로 받는다) */
+  about?: boolean
   name: string
   description: string
   category: string
@@ -1603,7 +1625,12 @@ export interface MarketDetail {
     workflowName?: string
     stopped: boolean
     images?: string[]
-    runEstimate?: { blockingPoints: number | null; medianPoints: number | null; rangeVisible: boolean } | null
+    detailImageRatio?: '6:4' | '4:6' | null
+    tasks?: { name: string; kind: string }[]
+    variables?: { name: string; type: string }[]
+    conversationStarters?: string[]
+    feedbackChips?: { key: string; name: string; count: number }[]
+    runEstimate?: { blockingPoints: number | null; medianPoints: number | null; medianDurationSeconds?: number | null; rangeVisible: boolean } | null
   }
   requirements: SkuRequirement[]
   cloud_runnable: boolean

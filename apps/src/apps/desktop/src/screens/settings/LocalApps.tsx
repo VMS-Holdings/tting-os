@@ -1,27 +1,30 @@
-// 설정 → 연결의 카카오톡 · Teams: 이 컴퓨터의 앱을 읽는 연결. 로그인 대신 macOS 허락과 앱의 상태를 본다.
+// 설정 → 연결의 카카오톡 · Teams · LINE · WhatsApp · Apple 메시지: 이 컴퓨터의 앱을 읽는 연결. 로그인 대신 macOS 허락과 앱의 상태를 본다.
 import { Badge, Button, Dot, Spinner, Switch } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { fixtureMode, openUrl } from '../../api'
 import type { AccountConnection, ConnectedAccount, LocalApp, LocalAppStatus } from '../../api-types'
-import { type MsgKey, tKey, useT } from '../../i18n'
+import { type MsgKey, t as translate, tKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
 import { StartCheck, type Way } from './ConnectDialog'
 import { SettingsRow } from './parts'
 import { TASK_RULES } from './TaskMcp'
 
 const POLL_MS = 2000
-const TEAMS_DOWNLOAD = 'https://www.microsoft.com/microsoft-teams/download-app'
 
 type Pane = 'accessibility' | 'full_disk'
 type Status = AccountConnection['status']
 
-/** 앱마다 다른 것: 읽는 데 꼭 필요한 허락과 고를 수 있는 허락, 상태마다 할 일 */
+/** 앱마다 다른 것: 읽는 데 꼭 필요한 허락과 고를 수 있는 허락, 상태마다 할 일. 문구의 `{name}` 은 앱 이름이다 */
 interface Spec {
   needs: { pane: Pane; hint: MsgKey }
-  extra: { pane: Pane; hint: MsgKey }
+  extra?: { pane: Pane; hint: MsgKey }
   hints: Partial<Record<Status, MsgKey>>
-  sendHint: MsgKey
+  reads: MsgKey
+  /** 보낼 수 있는 앱에만 있다 */
+  sendHint?: MsgKey
+  download?: string
 }
+const DISK_AGAIN: MsgKey = 'settings.connections.full_disk_again'
 const SPECS: Record<LocalApp, Spec> = {
   kakaotalk: {
     needs: { pane: 'accessibility', hint: 'settings.connections.accessibility_hint' },
@@ -31,26 +34,57 @@ const SPECS: Record<LocalApp, Spec> = {
       not_running: 'settings.connections.kakaotalk_open_hint',
       logged_out: 'settings.connections.kakaotalk_sign_in_hint',
     },
+    reads: 'settings.connections.reads_rooms',
     sendHint: 'settings.connections.message_send_hint',
   },
   teams: {
     needs: { pane: 'full_disk', hint: 'settings.connections.teams_full_disk_hint' },
     extra: { pane: 'accessibility', hint: 'settings.connections.teams_accessibility_hint' },
     hints: {
-      needs_permission: 'settings.connections.full_disk_again',
+      needs_permission: DISK_AGAIN,
       not_running: 'settings.connections.teams_open_hint',
       logged_out: 'settings.connections.teams_sign_in_hint',
       not_installed: 'settings.connections.teams_install_hint',
     },
+    reads: 'settings.connections.teams_reads',
     sendHint: 'settings.connections.teams_send_hint',
+    download: 'https://www.microsoft.com/microsoft-teams/download-app',
+  },
+  line: {
+    needs: { pane: 'full_disk', hint: 'settings.connections.line_full_disk_hint' },
+    hints: { needs_permission: DISK_AGAIN, not_running: 'settings.connections.chats_open_hint', not_installed: 'settings.connections.chats_install_hint' },
+    reads: 'settings.connections.line_reads',
+    download: 'https://apps.apple.com/app/id539883307',
+  },
+  whatsapp: {
+    needs: { pane: 'full_disk', hint: 'settings.connections.chats_full_disk_hint' },
+    hints: {
+      needs_permission: DISK_AGAIN,
+      not_running: 'settings.connections.chats_open_hint',
+      logged_out: 'settings.connections.chats_sign_in_hint',
+      not_installed: 'settings.connections.chats_install_hint',
+    },
+    reads: 'settings.connections.chats_reads',
+    download: 'https://www.whatsapp.com/download',
+  },
+  apple_messages: {
+    needs: { pane: 'full_disk', hint: 'settings.connections.chats_full_disk_hint' },
+    hints: { needs_permission: DISK_AGAIN, logged_out: 'settings.connections.apple_messages_sign_in_hint' },
+    reads: 'settings.connections.apple_messages_reads',
   },
 }
 const PANES: Record<Pane, MsgKey> = { accessibility: 'settings.connections.accessibility', full_disk: 'settings.connections.full_disk' }
 
 export const isLocalApp = (c: AccountConnection) => c.method === 'local_app'
 const appOf = (provider: string) => provider as LocalApp
+const nameOf = (app: LocalApp) => tKey(`server.provider.${app}`)
+export const readsOnly = (c: AccountConnection) => isLocalApp(c) && !SPECS[appOf(c.provider)].sendHint
 /** 지금 읽을 수 없으면 무엇을 하면 되는지 */
-export const localHint = (c: AccountConnection): MsgKey | undefined => (isLocalApp(c) ? SPECS[appOf(c.provider)].hints[c.status] : undefined)
+export function localHint(c: AccountConnection): string | undefined {
+  const app = appOf(c.provider)
+  const hint = isLocalApp(c) ? SPECS[app].hints[c.status] : undefined
+  return hint && translate(hint, { name: nameOf(app) })
+}
 
 function OpenSettings({ app, pane, accent }: { app: LocalApp; pane: Pane; accent?: boolean }) {
   const t = useT()
@@ -65,18 +99,18 @@ function OpenSettings({ app, pane, accent }: { app: LocalApp; pane: Pane; accent
 export function LocalFix({ provider, status }: { provider: string; status: Status }) {
   const t = useT()
   const app = appOf(provider)
-  const name = tKey(`server.provider.${app}`)
-  if (status === 'needs_permission') return <OpenSettings app={app} pane={SPECS[app].needs.pane} accent />
-  if (status === 'not_installed')
+  const { needs, download } = SPECS[app]
+  if (status === 'needs_permission') return <OpenSettings app={app} pane={needs.pane} accent />
+  if (status === 'not_installed' && download)
     return (
-      <Button size="sm" variant="accent" onClick={() => void (fixtureMode ? undefined : openUrl(TEAMS_DOWNLOAD))}>
+      <Button size="sm" variant="accent" onClick={() => void (fixtureMode ? undefined : openUrl(download))}>
         {t('settings.connections.get_app')}
       </Button>
     )
   if (status === 'logged_out' || status === 'not_running')
     return (
       <Button size="sm" variant="accent" onClick={() => void act('local_app.launch', { app })}>
-        {t('settings.connections.open_app', { name })}
+        {t('settings.connections.open_app', { name: nameOf(app) })}
       </Button>
     )
   return null
@@ -86,6 +120,8 @@ export function LocalFix({ provider, status }: { provider: string; status: Statu
 export function LocalService({ way, connection, hint, inline, onConnected }: { way: Way; connection: AccountConnection | undefined; hint?: string; inline?: boolean; onConnected: () => void }) {
   const t = useT()
   const app = appOf(way.provider)
+  const { sendHint } = SPECS[app]
+  const rule = TASK_RULES[app]
   const [asking, setAsking] = React.useState(false)
   const { data: status } = useLatest('local_app.status', { app }, { scopes: ['accounts'], pollMs: asking ? POLL_MS : undefined })
   const [task, setTask] = React.useState(true)
@@ -111,12 +147,14 @@ export function LocalService({ way, connection, hint, inline, onConnected }: { w
         asking && status ? (
           <div className="flex flex-col gap-3 rounded-md border border-line bg-bg px-3 py-2.5">
             <Steps app={app} status={status} name={tKey(way.setup.name_key)} />
-            <div className="flex flex-col gap-2 border-t border-line pt-3">
-              <StartCheck id={`${app}-task`} label={t('settings.connections.start_task')} hint={t(TASK_RULES[app]!)} checked={task} onChange={setTask} />
-              {status.sends ? (
-                <StartCheck id={`${app}-write`} label={t('settings.connections.cap.message_send')} hint={t(SPECS[app].sendHint)} checked={write} onChange={setWrite} />
-              ) : null}
-            </div>
+            {rule ? (
+              <div className="flex flex-col gap-2 border-t border-line pt-3">
+                <StartCheck id={`${app}-task`} label={t('settings.connections.start_task')} hint={t(rule)} checked={task} onChange={setTask} />
+                {status.sends && sendHint ? (
+                  <StartCheck id={`${app}-write`} label={t('settings.connections.cap.message_send')} hint={t(sendHint)} checked={write} onChange={setWrite} />
+                ) : null}
+              </div>
+            ) : null}
           </div>
         ) : undefined
       }
@@ -156,15 +194,15 @@ function Steps({ app, status: s, name }: { app: LocalApp; status: LocalAppStatus
   const hint = hints[s.state]
   return (
     <ul className="flex flex-col gap-3">
-      <Step done={allowed} label={t(PANES[needs.pane])} hint={t(needs.hint)}>
+      <Step done={allowed} label={t(PANES[needs.pane])} hint={t(needs.hint, { name })}>
         {allowed ? null : <OpenSettings app={app} pane={needs.pane} accent />}
       </Step>
-      {s.sends ? (
+      {s.sends && extra ? (
         <Step done={s[extra.pane]} label={t(PANES[extra.pane])} optional hint={t(extra.hint)}>
           {s[extra.pane] ? null : <OpenSettings app={app} pane={extra.pane} />}
         </Step>
       ) : null}
-      <Step done={s.state === 'connected'} later={!allowed} label={name} hint={allowed && hint ? t(hint) : undefined}>
+      <Step done={s.state === 'connected'} later={!allowed} label={name} hint={allowed && hint ? t(hint, { name }) : undefined}>
         {allowed ? <LocalFix provider={app} status={s.state} /> : null}
       </Step>
     </ul>
@@ -192,7 +230,7 @@ function Step({ done, later, label, optional, hint, children }: { done: boolean;
 export function LocalLines({ connection: c, account: a, onWrite, onChanged }: { connection: AccountConnection; account: ConnectedAccount; onWrite: (on: boolean) => void; onChanged: () => void }) {
   const t = useT()
   const app = appOf(c.provider)
-  const { extra, sendHint } = SPECS[app]
+  const { extra, reads, sendHint } = SPECS[app]
   const stale = c.status !== 'connected'
   const { data: status } = useLatest('local_app.status', { app }, { scopes: ['accounts'], pollMs: stale ? POLL_MS : undefined })
   const now = status?.state
@@ -203,13 +241,12 @@ export function LocalLines({ connection: c, account: a, onWrite, onChanged }: { 
     if (await act('kakaotalk.set_open_rooms', { account: a.name, enabled })) onChanged()
   }
   const kakaotalk = app === 'kakaotalk'
-  const reads = kakaotalk ? (status?.full_disk ? 'settings.connections.reads_rooms_notices' : 'settings.connections.reads_rooms') : 'settings.connections.teams_reads'
   const rooms = `rooms-${a.name}`
   const write = `write-${a.name}`
   return (
     <div className="flex flex-col gap-1.5 text-meta text-ink2">
-      <p>{t(reads)}</p>
-      {status?.sends && !status[extra.pane] && !stale && (kakaotalk || a.write) ? (
+      <p>{t(kakaotalk && status?.full_disk ? 'settings.connections.reads_rooms_notices' : reads)}</p>
+      {extra && status?.sends && !status[extra.pane] && !stale && (kakaotalk || a.write) ? (
         <Line label={t(PANES[extra.pane])} hint={t(extra.hint)}>
           <OpenSettings app={app} pane={extra.pane} />
         </Line>
@@ -219,7 +256,7 @@ export function LocalLines({ connection: c, account: a, onWrite, onChanged }: { 
           <Switch id={rooms} checked={a.open_rooms} disabled={stale} onCheckedChange={(on) => void openRooms(on)} />
         </Line>
       ) : null}
-      {status && !status.sends ? null : (
+      {!sendHint || (status && !status.sends) ? null : (
         <Line htmlFor={write} label={t('settings.connections.cap.message_send')} hint={t(sendHint)}>
           <Switch id={write} checked={a.write} disabled={stale} onCheckedChange={onWrite} />
         </Line>

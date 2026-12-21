@@ -55,6 +55,7 @@ test('plugin settings live on the Plugins screen', async ({ page }) => {
   await page.keyboard.press('Escape')
 
   await page.locator('[data-plugin="hello"]').click()
+  await page.locator('[data-screen="plugins"]').getByRole('tab', { name: 'Settings' }).click()
   const settings = page.getByTestId('plugin-settings')
   await expect(settings.getByText('Greeting', { exact: true })).toBeVisible()
   await settings.getByRole('switch', { name: 'Shout' }).click()

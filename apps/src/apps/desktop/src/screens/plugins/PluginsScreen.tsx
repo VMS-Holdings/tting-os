@@ -1,6 +1,5 @@
-// 플러그인 화면: 플러그인 · 스킬 전환, 묶음별 두 열 격자, 칸을 누르면 상세(route.key). 받는 곳 설정은 머리의 단추, 플러그인별 설정은 상세에 있다.
+// 플러그인 화면: 플러그인 · 스킬 전환, 표지가 있는 두 열 격자, 칸을 누르면 상세(route.key). 받는 곳 설정은 머리의 단추, 플러그인별 설정은 상세에 있다.
 import {
-  AlertDialog,
   Badge,
   Banner,
   Button,
@@ -10,10 +9,8 @@ import {
   ErrorLine,
   IconButton,
   Input,
-  KeyValue,
   ListRow,
   ScrollArea,
-  Section,
   SkeletonList,
   Switch,
   Tabs,
@@ -21,7 +18,8 @@ import {
   TabsTrigger,
   cn,
 } from '@tting-task-manager/ui'
-import { ArrowLeft, BookOpen, Puzzle, RefreshCw, Search } from 'lucide-react'
+import { BookOpen, ChartCandlestick, Hand, Headset, type LucideIcon, Newspaper, Puzzle, RefreshCw, Search } from 'lucide-react'
+import { CoverCard, StorePicture } from '../../parts/store'
 import * as React from 'react'
 import { Screen } from '../../parts/screen'
 import type { McpClient, PluginItem } from '../../api-types'
@@ -29,12 +27,12 @@ import { tKey, useT } from '../../i18n'
 import { copyText } from '../../shell/clipboard'
 import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
-import { Installing, PermissionList, usePluginActions } from './actions'
+import { Installing, usePluginActions } from './actions'
 import { type Entry, installState, matchEntry, mergeEntries } from './model'
-import { PluginSettings, SourceSettings } from './PluginSettings'
+import { PluginDetail } from './PluginDetail'
+import { SourceSettings } from './PluginSettings'
 import { PluginSections } from './sections'
 
-const CATEGORIES = ['productivity', 'communication', 'developer', 'other'] as const
 const CLIENTS: McpClient[] = ['claude', 'codex', 'gemini', 'generic']
 
 function usePluginData(active: boolean) {
@@ -96,7 +94,7 @@ export default function PluginsScreen({ route, active }: ScreenProps) {
       }
     >
       {selected && detail ? (
-        <PluginDetail entry={selected} actions={actions} repo={catalog.data?.registry.repo} onSaved={list.reload} />
+        <PluginDetail key={selected.id} entry={selected} actions={actions} repo={catalog.data?.registry.repo} onSaved={list.reload} />
       ) : (
         <ScrollArea className="flex-1">
           <div className="mx-auto flex w-full max-w-page-wide flex-col gap-5 px-screen-x py-6">
@@ -131,44 +129,36 @@ function PluginGrid({ entries, actions }: { entries: Entry[]; actions: ReturnTyp
   const t = useT()
   if (!entries.length) return <EmptyState icon={<Puzzle />} title={t('plugins.empty')} />
   return (
-    <>
-      {CATEGORIES.map((cat) => {
-        const items = entries.filter((e) => ((CATEGORIES as readonly string[]).includes(e.category) ? e.category === cat : cat === 'other'))
-        if (!items.length) return null
-        return (
-          <Section key={cat} title={t(`plugins.category.${cat}`)} count={items.length} bodyClassName="grid grid-cols-2 gap-2">
-            {items.map((e) => (
-              <PluginCard key={e.id} entry={e} actions={actions} />
-            ))}
-          </Section>
-        )
-      })}
-    </>
+    <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+      {entries.map((e) => (
+        <PluginCard key={e.id} entry={e} actions={actions} />
+      ))}
+    </div>
   )
 }
 
-function KindBadges({ p }: { p?: PluginItem }) {
-  const t = useT()
-  if (!p) return null
-  return (
-    <>
-      {p.mcp ? <Badge tone="outline">{t('plugins.kind_mcp')}</Badge> : null}
-      {p.skills?.length ? <Badge tone="outline">{t('plugins.kind_skill')}</Badge> : null}
-      {p.ui ? <Badge tone="outline">{t('plugins.kind_screen')}</Badge> : null}
-    </>
-  )
-}
+const ICONS: Record<string, LucideIcon> = { headset: Headset, newspaper: Newspaper, chart: ChartCandlestick, hand: Hand }
 
-function PluginIcon() {
+/** 소개 꾸러미는 처음 볼 때 서버가 받는다. 소개가 없는 플러그인은 부르지 않는다 */
+export const usePluginAbout = (entry: Entry) => useLatest('plugins.about', { id: entry.id }, { skip: !entry.catalog?.about })
+
+export function PluginIcon({ name, large }: { name: string | undefined; large?: boolean }) {
+  const Icon = ICONS[name ?? ''] ?? Puzzle
   return (
-    <div aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-line bg-muted [&_svg]:size-4 [&_svg]:stroke-ink2">
-      <Puzzle />
+    <div
+      aria-hidden
+      className={cn(
+        'flex shrink-0 items-center justify-center border border-line bg-muted [&_svg]:stroke-ink',
+        large ? 'size-14 rounded-xl [&_svg]:size-6' : 'size-10 rounded-lg [&_svg]:size-5',
+      )}
+    >
+      <Icon />
     </div>
   )
 }
 
 /** 설치 단추. 누르면 권한 창이 뜨기까지(꾸러미 정보를 받는 동안) 진행 중으로 보인다 */
-function InstallButton({ entry, actions, label, size, variant }: { entry: Entry; actions: ReturnType<typeof usePluginActions>; label: string } & Pick<ButtonProps, 'size' | 'variant'>) {
+export function InstallButton({ entry, actions, label, size, variant }: { entry: Entry; actions: ReturnType<typeof usePluginActions>; label: string } & Pick<ButtonProps, 'size' | 'variant'>) {
   const t = useT()
   const state = installState(entry, actions.busy)
   return (
@@ -181,159 +171,41 @@ function InstallButton({ entry, actions, label, size, variant }: { entry: Entry;
 function PluginCard({ entry, actions }: { entry: Entry; actions: ReturnType<typeof usePluginActions> }) {
   const t = useT()
   const p = entry.installed
-  const open = () => go({ screen: 'plugins', key: entry.id })
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      data-plugin={entry.id}
-      onClick={open}
-      onKeyDown={(e) => e.key === 'Enter' && open()}
-      className="flex cursor-default items-center gap-3 rounded-lg border border-line bg-panel px-3 py-2.5 transition-colors hover:border-ring"
-    >
-      <PluginIcon />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <span className="truncate text-body font-medium text-ink">{entry.name}</span>
-          <KindBadges p={p} />
-          {p?.delisted ? <Badge tone="warn">{t('plugins.delisted')}</Badge> : null}
-        </div>
-        <p className="truncate text-meta text-ink2">{entry.description}</p>
-      </div>
-      <div className="flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
-        {p ? (
-          <Switch
-            checked={!!p.enabled}
-            disabled={actions.busy === entry.id || p.dev}
-            onCheckedChange={(on) => void actions.toggle(entry.id, on)}
-            aria-label={t('plugins.enabled')}
-          />
-        ) : (
-          <InstallButton size="sm" entry={entry} actions={actions} label={t('plugins.install')} />
-        )}
-      </div>
+  const about = usePluginAbout(entry)
+  const plain = (
+    <div className="flex size-full items-center justify-center text-ink2">
+      <Puzzle className="size-10" />
     </div>
   )
-}
-
-function PluginDetail({ entry, actions, repo, onSaved }: { entry: Entry; actions: ReturnType<typeof usePluginActions>; repo?: string; onSaved: () => void }) {
-  const t = useT()
-  const p = entry.installed
-  const [confirmRemove, setConfirmRemove] = React.useState(false)
-  const latest = entry.catalog?.latest
-  const canUpdate = !!(p?.installed && !p.dev && latest && p.version && latest !== p.version)
-  const busy = actions.busy === entry.id
-  const screens = p?.menu ? [p.menu.label] : []
   return (
-    <ScrollArea className="flex-1">
-      <div className="mx-auto flex w-full max-w-page-wide flex-col gap-6 px-screen-x py-6">
-        <div>
-          <Button variant="ghost" size="sm" onClick={() => go({ screen: 'plugins' })}>
-            <ArrowLeft />
-            {t('plugins.title')}
-          </Button>
-        </div>
-        <div className="flex items-start gap-4">
-          <PluginIcon />
-          <div className="min-w-0 flex-1">
-            <h2 className="text-title font-semibold text-ink">{entry.name}</h2>
-            <p className="mt-0.5 text-sub text-ink2">{entry.description}</p>
+    <CoverCard
+      ratio="aspect-[16/10]"
+      data-plugin={entry.id}
+      cover={about.data ? <StorePicture of={{ plugin: entry.id, name: 'cover' }} fallback={plain} /> : about.loading ? null : plain}
+      onOpen={() => go({ screen: 'plugins', key: entry.id })}
+    >
+      <div className="flex flex-1 items-start gap-3 p-4">
+        <PluginIcon name={about.data?.icon} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="truncate text-heading font-semibold text-ink">{entry.name}</span>
+            {p?.delisted ? <Badge tone="warn">{t('plugins.delisted')}</Badge> : null}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {p ? (
-              <>
-                {canUpdate ? (
-                  <Button size="sm" disabled={busy} onClick={() => void actions.update(entry.id)}>
-                    {t('plugins.update_to', { version: latest ?? '' })}
-                  </Button>
-                ) : null}
-                <Switch checked={!!p.enabled} disabled={busy || p.dev} onCheckedChange={(on) => void actions.toggle(entry.id, on)} aria-label={t('plugins.enabled')} />
-                {!p.dev ? (
-                  <Button size="sm" variant="danger" disabled={busy} onClick={() => setConfirmRemove(true)}>
-                    {t('plugins.remove')}
-                  </Button>
-                ) : null}
-              </>
-            ) : (
-              <InstallButton variant="primary" entry={entry} actions={actions} label={t('plugins.install_plus')} />
-            )}
-          </div>
+          <p className="mt-0.5 line-clamp-2 text-sub text-ink2">{entry.description}</p>
         </div>
-        {p?.delisted ? <Banner tone="warn">{t(p.delisted === 'security' ? 'plugins.delisted_security' : 'plugins.delisted_note')}</Banner> : null}
-        {p?.needs_consent ? (
-          <Banner tone="warn">
-            {t('plugins.needs_consent', { version: p.needs_consent })}{' '}
-            <Button size="sm" variant="link" onClick={() => void actions.update(entry.id)}>
-              {t('plugins.review_update')}
-            </Button>
-          </Banner>
-        ) : null}
-        {p?.error ? <ErrorLine>{p.error}</ErrorLine> : null}
-
-        {p && !p.broken ? (
-          <Section title={t('plugins.settings')}>
-            <div data-testid="plugin-settings">
-              <PluginSettings p={p} onSaved={onSaved} />
-            </div>
-          </Section>
-        ) : null}
-
-        <Section title={t('plugins.section_screens')} count={screens.length}>
-          {screens.length ? (
-            <div className="divide-y divide-line rounded-lg border border-line">
-              {screens.map((s) => (
-                <ListRow key={s} title={s} onClick={() => (p?.enabled && p.ui ? go({ screen: 'plugin', key: entry.id }) : undefined)} />
-              ))}
-            </div>
+        <div className="flex h-10 shrink-0 items-center" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          {p ? (
+            <Switch checked={!!p.enabled} disabled={actions.busy === entry.id || p.dev} onCheckedChange={(on) => void actions.toggle(entry.id, on)} aria-label={t('plugins.enabled')} />
           ) : (
-            <p className="text-sub text-ink2">{t('plugins.none')}</p>
+            <InstallButton entry={entry} actions={actions} label={t('plugins.install')} />
           )}
-        </Section>
-
-        <Section title={t('plugins.section_skills')} count={p?.skills?.length ?? 0}>
-          {p?.skills?.length ? (
-            <div className="divide-y divide-line rounded-lg border border-line">
-              {p.skills.map((s) => (
-                <ListRow key={s} leading={<BookOpen className="size-4 text-ink2" />} title={s} interactive={false} />
-              ))}
-            </div>
-          ) : (
-            <p className="text-sub text-ink2">{t('plugins.none')}</p>
-          )}
-        </Section>
-
-        <Section title={t('plugins.section_mcp')} count={p?.mcp ? 1 : 0}>
-          {p?.mcp ? <McpCommands commands={p.mcp.commands} /> : <p className="text-sub text-ink2">{t('plugins.none')}</p>}
-        </Section>
-
-        <Section title={t('plugins.section_info')}>
-          <KeyValue
-            rows={[
-              { k: t('plugins.info.publisher'), v: p?.publisher ?? entry.catalog?.publisher ?? '—' },
-              { k: t('plugins.info.category'), v: tKey(`plugins.category.${entry.category}`) },
-              { k: t('plugins.info.version'), v: p?.version ?? latest ?? '—' },
-              { k: t('plugins.info.platforms'), v: (p?.platforms ?? entry.catalog?.platforms ?? []).join(' · ') || '—' },
-              { k: t('plugins.info.permissions'), v: p ? <PermissionList permissions={p.permissions} requires={p.requires} /> : t('plugins.info.permissions_later') },
-              { k: t('plugins.info.repository'), v: repo ?? '—' },
-            ]}
-          />
-        </Section>
+        </div>
       </div>
-      <AlertDialog
-        open={confirmRemove}
-        onOpenChange={setConfirmRemove}
-        title={t('plugins.remove_title', { name: entry.name })}
-        description={t('plugins.remove_description')}
-        confirmLabel={t('plugins.remove')}
-        cancelLabel={t('common.cancel')}
-        danger
-        onConfirm={() => void actions.remove(entry.id).then(() => go({ screen: 'plugins' }))}
-      />
-    </ScrollArea>
+    </CoverCard>
   )
 }
 
-function McpCommands({ commands }: { commands: Record<McpClient, string> }) {
+export function McpCommands({ commands }: { commands: Record<McpClient, string> }) {
   const t = useT()
   const [client, setClient] = React.useState<McpClient>('claude')
   return (

@@ -4,8 +4,8 @@ description: Descriptions of the 16 read-only tting-task-manager-memory MCP tool
 ---
 # Memory MCP tools
 
-Only reads collected sources (Slack · KakaoTalk · Microsoft Teams · GitHub · Linear · Notion · calendar · mail notifications) and activities·requests·topics. There are no write tools.
-1:1·group DMs are not stored, so they cannot be found. The exceptions are KakaoTalk and Microsoft Teams, whose messages are stored once the user connects them. List tools accept `limit` (default 30, max 100).
+Only reads collected sources (Slack · KakaoTalk · Microsoft Teams · LINE · GitHub · Linear · Notion · calendar · mail notifications) and activities·requests·topics. There are no write tools.
+1:1·group DMs are not stored, so they cannot be found. The exceptions are KakaoTalk, Microsoft Teams and LINE, whose messages are stored once the user connects them. List tools accept `limit` (default 30, max 100).
 
 ## search_items
 Finds sources by partial match in title·body·summary. Each result has id · kind · source · title · summary · beginning of body · url.
@@ -17,7 +17,7 @@ Words to find (partial match)
 Narrow by source kind (issue · commit · message · doc · event · mail · project · person · topic · task)
 
 ## search_items.args.source
-Narrow by origin (slack · kakaotalk · teams · github · linear · notion · calendar · mail · agent · roster)
+Narrow by origin (slack · kakaotalk · teams · line · github · linear · notion · calendar · mail · agent · roster)
 
 ## search_items.args.limit
 Maximum count (default 30, max 100)

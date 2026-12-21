@@ -232,6 +232,7 @@ impl PluginService {
                     "unavailable": unavailable,
                     "min_app_version": needs_app,
                     "platforms": platforms,
+                    "about": p.about.is_some(),
                     "installed": st.get(&p.id).and_then(|s| s.version.clone()),
                 })
             })

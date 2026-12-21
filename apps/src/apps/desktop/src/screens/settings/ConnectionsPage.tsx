@@ -30,7 +30,7 @@ import { act, useLatest } from '../../shell/data'
 import { CliMcpSection } from './CliMcp'
 import { useConnectFlow } from './connect-flow'
 import { inBrowser, NameFields, StartCheck, type Way, waysOf, WRITE_CAPS, writeLabel } from './ConnectDialog'
-import { isLocalApp, LocalFix, localHint, LocalLines, LocalService } from './LocalApps'
+import { isLocalApp, LocalFix, localHint, LocalLines, LocalService, readsOnly } from './LocalApps'
 import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { AccountLabel, TaskMcpSection } from './TaskMcp'
 
@@ -223,7 +223,7 @@ export function ConnectionsPage() {
         open={!!del}
         onOpenChange={(o) => !o && setDel(null)}
         title={t('settings.connections.remove_title', { name: del?.name ?? '' })}
-        description={del && isLocalApp(del) ? t('settings.connections.remove_body_local', { name: service(del) }) : t('settings.connections.remove_body')}
+        description={del && isLocalApp(del) ? t(readsOnly(del) ? 'settings.connections.remove_body_reads' : 'settings.connections.remove_body_local', { name: service(del) }) : t('settings.connections.remove_body')}
         confirmLabel={t('settings.connections.remove')}
         cancelLabel={t('common.cancel')}
         danger
@@ -287,7 +287,7 @@ function ConnectionRow({
           {stale ? <Badge tone="warn">{tKey(`settings.connections.status_${c.status}`)}</Badge> : null}
         </AccountLabel>
       }
-      hint={fix ? t(fix) : (c.note ?? (stale && !local && !onReconnect ? t('settings.connections.no_browser_login') : null))}
+      hint={fix ?? (c.note ?? (stale && !local && !onReconnect ? t('settings.connections.no_browser_login') : null))}
       below={
         <div className="flex flex-col gap-1.5 pl-5">
           {c.accounts.map((a) =>
