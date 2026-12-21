@@ -8,7 +8,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value, json};
 use tokio::sync::{Mutex, RwLock};
-use tting_task_manager_base::{AppError, AppResult, legacy, vars};
+use tting_task_manager_base::{AppError, AppResult, vars};
 use tting_task_manager_config::EditOp;
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_secrets::{SecretKey, SecretString};
@@ -254,12 +254,6 @@ pub(crate) fn plugin_env(
         ),
     ];
     env.extend(["TMPDIR", "TMP", "TEMP"].map(|k| (k.to_string(), tmp.clone())));
-    // 앱 이름이 바뀌기 전에 깔린 플러그인은 옛 이름의 변수를 읽는다.
-    let old: Vec<_> = env
-        .iter()
-        .filter_map(|(k, v)| Some((legacy::env_name(k)?, v.clone())))
-        .collect();
-    env.extend(old);
     env
 }
 

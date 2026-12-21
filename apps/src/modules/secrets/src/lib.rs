@@ -24,10 +24,6 @@ pub fn service_name() -> String {
     named(SERVICE)
 }
 
-pub(crate) fn renamed_from() -> String {
-    named(tting_task_manager_base::legacy::APP_ID)
-}
-
 fn named(service: &str) -> String {
     if cfg!(debug_assertions) || tting_task_manager_platform::is_dev_home() {
         format!("{service}.dev")

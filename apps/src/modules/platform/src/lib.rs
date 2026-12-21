@@ -14,7 +14,6 @@ mod mic;
 mod process;
 #[cfg(feature = "pty")]
 pub mod pty;
-mod renamed;
 pub mod sandbox;
 
 pub use display::prefer_x11_on_wayland;
@@ -26,10 +25,8 @@ pub use machine::{Machine, device_id, machine};
 #[cfg(feature = "mic")]
 pub use mic::mic_allowed;
 pub use process::{
-    describe_exit, kill_tree, pid_alive, prepare_command, prepare_tokio_command, run_in_place,
-    shutdown_signal,
+    describe_exit, kill_tree, pid_alive, prepare_command, prepare_tokio_command, shutdown_signal,
 };
-pub use renamed::{adopt_bundle_name, adopt_webview_data, remove_login_items};
 
 /// 앱 식별자. 키 저장소 service · 자동 시작 항목 · URL 스킴이 이 이름을 쓴다.
 pub const APP_ID: &str = "ai.tting.task-manager";

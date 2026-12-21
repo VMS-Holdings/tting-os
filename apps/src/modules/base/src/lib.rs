@@ -4,7 +4,6 @@ pub mod chat_models;
 mod error;
 pub mod hash;
 pub mod ids;
-pub mod legacy;
 pub mod ports;
 pub mod refs;
 pub mod text;

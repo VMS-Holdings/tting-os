@@ -7,6 +7,10 @@
   "bundle": {
     "targets": "all",
     "createUpdaterArtifacts": true,
+    "externalBin": [
+      "binaries/tting-task-manager-app-server",
+      "binaries/tting-task-manager"
+    ],
     "resources": {
       "../../../../skills/": "skills/",
       "../../../../locales/": "locales/",

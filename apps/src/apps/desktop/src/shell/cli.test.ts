@@ -16,12 +16,6 @@ describe('CLI 명령 줄', () => {
     expect(isCli('claude mcp add x -- tting-task-manager mcp')).toBe(false)
     expect(isCli('tting-task-manager-app-server')).toBe(false)
   })
-  it('앱 이름이 바뀌기 전의 명령 이름으로 쳐도 같은 명령이다', () => {
-    const old = 'tting-os kg rebuild' // keep-legacy-name
-    expect(isCli(old)).toBe(true)
-    expect(parseCommand(old)).toEqual(['kg', 'rebuild'])
-    expect(isDangerous(old)).toBe(true)
-  })
   it('채울 자리를 찾는다', () => {
     const line = `tting-task-manager work inspect '{"target":"<id>"}'`
     expect(line.slice(...blankIn(line)!)).toBe('<id>')
