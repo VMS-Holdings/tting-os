@@ -298,11 +298,38 @@ fn extra_bin_dirs(home: Option<&Path>) -> Vec<PathBuf> {
     if let Some(h) = home {
         v.push(h.join(".local/share/mise/shims"));
         v.push(h.join(".asdf/shims"));
+        v.extend(mise_node_bins(h));
     }
     v
 }
 
+/// mise 로 깐 node 마다의 `bin`, 새 버전부터. shim 은 전역 버전이 없으면 프로젝트 폴더 밖에서 실패하지만,
+/// 뒤에 이 폴더들이 있으면 여기서 찾는다. 프로젝트가 정한 버전은 앞에 있는 shim 이 그대로 고른다.
+#[cfg(unix)]
+fn mise_node_bins(home: &Path) -> Vec<PathBuf> {
+    let root = home.join(".local/share/mise/installs/node");
+    let mut found: Vec<(Vec<u32>, PathBuf)> = std::fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        // `22` · `lts` 같은 이름은 실제 버전을 가리키는 링크다
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|e| {
+            let name = e.file_name();
+            let version: Result<Vec<u32>, _> = name.to_str()?.split('.').map(str::parse).collect();
+            Some((version.ok()?, e.path().join("bin")))
+        })
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.into_iter().map(|(_, bin)| bin).collect()
+}
+
+fn is_shim_dir(dir: &Path) -> bool {
+    dir.ends_with("mise/shims") || dir.ends_with(".asdf/shims")
+}
+
 /// PATH 에서 실행 파일을 찾는다 (Windows 는 `.exe` · `.cmd` 도 본다). 못 찾으면 이름 그대로.
+/// shim 은 실물이 없을 때만 쓴다: mise 는 shim 으로 띄운 프로그램의 PATH 에서 설치 폴더를 빼서, 그 안의 `env node` 가 실패한다.
 pub fn resolve_bin(name: &str) -> PathBuf {
     find_bin(name, &user_path(std::env::var_os("PATH").as_deref()))
 }
@@ -313,7 +340,9 @@ fn find_bin(name: &str, path: &OsStr) -> PathBuf {
     } else {
         &[""]
     };
-    for dir in std::env::split_paths(path) {
+    let (shims, dirs): (Vec<PathBuf>, Vec<PathBuf>) =
+        std::env::split_paths(path).partition(|d| is_shim_dir(d));
+    for dir in dirs.iter().chain(&shims) {
         for ext in exts {
             let p = dir.join(format!("{name}{ext}"));
             if p.is_file() {
@@ -448,6 +477,34 @@ mod tests {
 
         let own_gh = fake(".local/bin", "shimmed-gh");
         assert_eq!(find_bin("shimmed-gh", &path), own_gh);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_tool_under_mise_node_is_used_directly_from_the_newest_version_that_has_it() {
+        let home = tempfile::tempdir().unwrap();
+        let node = home.path().join(".local/share/mise/installs/node");
+        let shims = home.path().join(".local/share/mise/shims");
+        let put = |dir: PathBuf, name: &str| {
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(name), "").unwrap();
+            dir.join(name)
+        };
+        let shim = put(shims.clone(), "tool-x");
+        let path = || std::env::join_paths(extra_bin_dirs(Some(home.path()))).unwrap();
+        assert_eq!(find_bin("tool-x", &path()), shim);
+
+        put(node.join("9.11.0/bin"), "tool-x");
+        let newest_with_it = put(node.join("20.19.0/bin"), "tool-x");
+        put(node.join("22.23.1/bin"), "node");
+        std::os::unix::fs::symlink(node.join("9.11.0"), node.join("lts")).unwrap();
+        assert_eq!(find_bin("tool-x", &path()), newest_with_it);
+
+        let dirs = extra_bin_dirs(Some(home.path()));
+        let at = |d: PathBuf| dirs.iter().position(|x| *x == d).unwrap();
+        assert!(at(shims) < at(node.join("22.23.1/bin")));
+        assert!(at(node.join("22.23.1/bin")) < at(node.join("20.19.0/bin")));
+        assert!(!dirs.contains(&node.join("lts/bin")));
     }
 
     #[test]
