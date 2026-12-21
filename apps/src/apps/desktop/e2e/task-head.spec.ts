@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => page.setViewportSize({ width: 1440, height: 
 async function write(page: Page, text: string) {
   await desc(page).click()
   await expect(editor(page)).toBeFocused()
-  await editor(page).press('ControlOrMeta+a')
+  await editor(page).press('Meta+a')
   await editor(page).fill(text)
 }
 
@@ -35,7 +35,7 @@ test.describe('the description', () => {
 
     await desc(page).click()
     await expect(editor(page)).toBeFocused()
-    await editor(page).press('ControlOrMeta+a')
+    await editor(page).press('Meta+a')
     await page.keyboard.type('# Goal')
     await page.keyboard.press('Enter')
     await page.keyboard.type('Count the boundary hour once.')
@@ -57,7 +57,7 @@ test.describe('the description', () => {
     await desc(page).click()
     await expect(editor(page)).toBeFocused()
     await page.keyboard.type('Two card layouts')
-    await page.keyboard.press('ControlOrMeta+Enter')
+    await page.keyboard.press('Meta+Enter')
     await expect(editor(page)).toHaveCount(0)
     await expect(desc(page)).toHaveText('Two card layouts')
   })
@@ -91,7 +91,7 @@ test.describe('the description', () => {
     await context.route('https://example.com/**', (r) => r.fulfill({ body: 'ok' }))
     await open(page, 'T1002')
     await write(page, 'See [the brief](https://example.com/brief) first')
-    await page.keyboard.press('ControlOrMeta+Enter')
+    await page.keyboard.press('Meta+Enter')
     const popup = page.waitForEvent('popup')
     await desc(page).getByRole('link', { name: 'the brief' }).click()
     await expect(await popup).toHaveURL('https://example.com/brief')
@@ -101,7 +101,7 @@ test.describe('the description', () => {
   test('the click decides where the cursor goes, even far down a long text', async ({ page }) => {
     await open(page, 'T1002')
     await write(page, LONG)
-    await page.keyboard.press('ControlOrMeta+Enter')
+    await page.keyboard.press('Meta+Enter')
     const line = desc(page).getByText('Line 30 of the plan')
     await line.scrollIntoViewIfNeeded()
     await line.click()
@@ -132,7 +132,7 @@ test.describe('size', () => {
     await write(page, LONG)
     await expect.poll(async () => (await box(head(page))).height).toBeGreaterThan(350)
     await check()
-    await page.keyboard.press('ControlOrMeta+Enter')
+    await page.keyboard.press('Meta+Enter')
     await expect(editor(page)).toHaveCount(0)
     await check()
     await scroller.evaluate((e) => e.scrollTo(0, e.scrollHeight))
@@ -315,7 +315,7 @@ test('Work status shares the pane: the description is written and the chat hidde
   await expect(detail.getByTestId('task-desc')).toHaveText('Write a description')
   await detail.getByTestId('task-desc').click()
   await page.keyboard.type('Fires on back navigation')
-  await page.keyboard.press('ControlOrMeta+Enter')
+  await page.keyboard.press('Meta+Enter')
   await expect(detail.getByTestId('task-desc')).toHaveText('Fires on back navigation')
   await detail.getByRole('button', { name: 'Hide chat' }).click()
   await expect(detail.getByTestId('task-composer')).toBeHidden()
