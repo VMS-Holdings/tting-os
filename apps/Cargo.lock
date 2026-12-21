@@ -6905,6 +6905,7 @@ dependencies = [
  "tting-task-manager-base",
  "tting-task-manager-calendar",
  "tting-task-manager-chat",
+ "tting-task-manager-cli-host",
  "tting-task-manager-collect",
  "tting-task-manager-config",
  "tting-task-manager-connect",
@@ -7028,6 +7029,7 @@ dependencies = [
  "tting-task-manager-accounts",
  "tting-task-manager-base",
  "tting-task-manager-chat",
+ "tting-task-manager-cli-host",
  "tting-task-manager-config",
  "tting-task-manager-db",
  "tting-task-manager-figma",
@@ -7088,6 +7090,23 @@ dependencies = [
  "tting-task-manager-secrets",
  "tting-task-manager-server-kit",
  "tting-task-manager-skillhub",
+]
+
+[[package]]
+name = "tting-task-manager-cli-host"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tting-task-manager-base",
+ "tting-task-manager-platform",
+ "ulid",
 ]
 
 [[package]]
@@ -7203,6 +7222,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tting-task-manager-base",
+ "tting-task-manager-cli-host",
  "tting-task-manager-config",
  "tting-task-manager-i18n",
  "tting-task-manager-platform",

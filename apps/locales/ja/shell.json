@@ -87,6 +87,7 @@
   "update_restart": "再起動",
   "update_restarting": "再起動しています…",
   "update_interrupts": "進行中の作業 {n} 件が中断されます。",
+  "update_keeps": "作成中の返信 {n} 件は再起動しても続きます。",
   "legacy_data_found": "以前のバージョンのデータが ~/.tting/data/pg に残っていて、移されていません。残すにはバージョン 0.1.12 をインストールして一度起動してから、もう一度アップデートしてください。",
   "view.label": "ビュー",
   "view_chatting": "チャット",

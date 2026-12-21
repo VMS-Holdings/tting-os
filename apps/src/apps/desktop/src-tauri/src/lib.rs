@@ -308,11 +308,13 @@ fn build_tray(app: &AppHandle, lang: &str) -> tauri::Result<()> {
     Ok(())
 }
 
-/// SIGTERM · SIGINT 도 트레이 "끝내기" 와 같은 길(RunEvent::Exit)로 끝내 서버를 남기지 않는다.
+/// SIGTERM · SIGINT 도 RunEvent::Exit 로 끝내 서버를 남기지 않는다. 설치 스크립트가 앱을 바꿀 때 보내므로
+/// 트레이의 「끝내기」와 달리 에이전트 CLI 는 그대로 둔다.
 fn exit_on_signal(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         tting_task_manager_platform::shutdown_signal().await;
         tracing::info!("exit signal received");
+        quit::keep_work();
         app.exit(0);
     });
 }
@@ -453,6 +455,7 @@ pub fn run() {
             handle.state::<term::Term>().shutdown();
             handle.state::<cli::Runs>().shutdown();
             handle.state::<Watchdog>().shutdown();
+            quit::end_work();
             updater::install_before_restart(handle);
         }
         // macOS 독 아이콘을 누르면 창을 다시 연다.

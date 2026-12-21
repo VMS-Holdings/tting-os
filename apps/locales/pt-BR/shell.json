@@ -87,6 +87,7 @@
   "update_restart": "Reiniciar",
   "update_restarting": "Reiniciando…",
   "update_interrupts": "{n, plural, one {# trabalho em andamento será interrompido.} other {# trabalhos em andamento serão interrompidos.}}",
+  "update_keeps": "{n, plural, one {# resposta em andamento continua durante o reinício.} other {# respostas em andamento continuam durante o reinício.}}",
   "legacy_data_found": "Os dados de uma versão anterior ainda estão em ~/.tting/data/pg e não foram movidos. Para mantê-los, instale a versão 0.1.12, abra-a uma vez e atualize de novo.",
   "view.label": "Visualizações",
   "view_chatting": "Chats",

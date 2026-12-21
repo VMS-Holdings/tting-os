@@ -52,13 +52,15 @@ main() {
 
   # 돌고 있으면 끈다 (창을 닫아도 트레이에 남아 있다)
   # 경로로 시작하는 것만 본다: 명령줄에 이 경로 글자가 들어 있을 뿐인 셸까지 앱으로 보지 않게
-  running() { pgrep -f "^(/Applications|$HOME/Applications)/tting-task-manager\.app/Contents/MacOS/tting-task-manager-desktop" >/dev/null; }
+  running() { pgrep -f "^(/Applications|$HOME/Applications)/tting-task-manager\.app/Contents/MacOS/tting-task-manager-desktop"; }
   was_running=0
-  if running; then
+  if pids="$(running)"; then
     was_running=1
-    osascript -e 'tell application id "ai.tting.task-manager" to quit' >/dev/null 2>&1 || true
-    for _ in $(seq 1 60); do running || break; sleep 1; done
-    running && { echo "tting-task-manager is still running; quit it and run again" >&2; exit 1; }
+    # 「끝내기」(quit)는 답하던 에이전트까지 끝낸다. 종료 신호로 끄면 에이전트는 계속 돌고, 새 앱이 다시 붙는다
+    # shellcheck disable=SC2086
+    kill -TERM $pids 2>/dev/null || true
+    for _ in $(seq 1 60); do running >/dev/null || break; sleep 1; done
+    running >/dev/null && { echo "tting-task-manager is still running; quit it and run again" >&2; exit 1; }
   fi
 
   for a in "$user_app" "$dest"; do

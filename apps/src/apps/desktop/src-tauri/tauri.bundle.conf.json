@@ -9,6 +9,7 @@
     "createUpdaterArtifacts": true,
     "externalBin": [
       "binaries/tting-task-manager-app-server",
+      "binaries/tting-task-manager-cli-host",
       "binaries/tting-task-manager"
     ],
     "resources": {

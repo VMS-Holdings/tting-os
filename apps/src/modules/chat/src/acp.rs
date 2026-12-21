@@ -13,6 +13,7 @@
 
 use std::collections::HashSet;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::claude::Server;
@@ -20,6 +21,14 @@ use crate::files::Image;
 
 pub(crate) fn request(id: u64, method: &str, params: Value) -> String {
     json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string()
+}
+
+/// 요청 id 를 글로. 승인 요청을 이 이름으로 부른다.
+pub(crate) fn id_text(id: &Value) -> String {
+    match id {
+        Value::String(s) => s.clone(),
+        v => v.to_string(),
+    }
 }
 
 pub(crate) fn respond(id: &Value, result: Value) -> String {
@@ -161,7 +170,8 @@ pub(crate) enum AcpIn {
     },
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct AcpParser {
     seen: HashSet<String>,
     finished: HashSet<String>,
@@ -184,10 +194,6 @@ fn tool_text(u: &Value) -> String {
 }
 
 impl AcpParser {
-    pub(crate) fn new() -> Self {
-        Self::default()
-    }
-
     pub(crate) fn feed(&mut self, line: &str) -> Vec<AcpIn> {
         let Ok(v) = serde_json::from_str::<Value>(line.trim()) else {
             return vec![];
@@ -275,7 +281,7 @@ mod tests {
     #[test]
     fn pictures_are_image_blocks_before_the_text() {
         let img = Image {
-            mime: "image/png",
+            mime: "image/png".into(),
             data: "AA==".into(),
         };
         let p = prompt_params("s", "look", &[img]);
@@ -295,7 +301,7 @@ mod tests {
             env!("CARGO_MANIFEST_DIR")
         ))
         .unwrap();
-        let mut p = AcpParser::new();
+        let mut p = AcpParser::default();
         let ev: Vec<AcpIn> = text.lines().flat_map(|l| p.feed(l)).collect();
         // initialize · session/new · set_model · prompt 응답 4개
         let responses = ev

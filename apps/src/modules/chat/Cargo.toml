@@ -7,6 +7,7 @@ publish.workspace = true
 [dependencies]
 tting-task-manager-accounts.workspace = true
 tting-task-manager-base.workspace = true
+tting-task-manager-cli-host.workspace = true
 tting-task-manager-model.workspace = true
 tting-task-manager-platform.workspace = true
 tting-task-manager-config.workspace = true

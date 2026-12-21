@@ -34,6 +34,10 @@ pub trait Driver: Send + Sync {
     ) -> AppResult<()>;
     fn stop(&self, session: &str) -> bool;
     fn is_busy(&self, session: &str) -> bool;
+    /// 프로세스가 돌고 있으면 일하는 중인지, 없으면 `None`.
+    fn working(&self, _session: &str) -> Option<bool> {
+        None
+    }
     /// 응답 중이면 cut → 끝나길 기다림 → 스킬 다시 읽기 → `message` 로 이어 가기. 유휴면 끊기만.
     async fn restart(&self, session: &str, message: Option<&str>) -> AppResult<bool>;
     async fn handoff(&self, session: &str, model: &str) -> AppResult<()>;
@@ -57,6 +61,9 @@ impl Driver for ChatDriver {
     }
     fn is_busy(&self, session: &str) -> bool {
         self.0.is_busy(session)
+    }
+    fn working(&self, session: &str) -> Option<bool> {
+        self.0.working(session)
     }
     async fn restart(&self, session: &str, message: Option<&str>) -> AppResult<bool> {
         self.0
@@ -128,6 +135,15 @@ pub fn service_with(
                 ),
             }))
         })
+    }));
+    let me = Arc::downgrade(&s);
+    eng.on_lost(Arc::new(move |sess| {
+        let Some(me) = me.upgrade() else { return };
+        tokio::spawn(async move {
+            if let Err(e) = me.recover_session(&sess.id).await {
+                tracing::warn!(session = %sess.id, error = %e, "resume run failed");
+            }
+        });
     }));
     all.push((key, s.clone()));
     s
@@ -513,41 +529,76 @@ impl RunService {
         Ok(())
     }
 
-    /// 서버 기동 시 끊긴 Run 을 이어 간다.
+    /// 서버 기동 시 끊긴 Run 을 이어 간다. 호스트에서 CLI 가 계속 돌던 Run 은 끊긴 것이 아니다.
     pub async fn recover(&self) -> AppResult<usize> {
-        let pool = self.ctx.app_sqlite()?;
+        let cut = self.interrupted().await?;
+        self.recover_all(cut).await
+    }
+
+    /// 일하던 중으로 적힌 Run. 켜자마자 읽어야 그 뒤에 시작한 Run 이 섞이지 않는다.
+    pub(crate) async fn interrupted(&self) -> AppResult<Vec<String>> {
+        let all = model::interrupted(self.ctx.app_sqlite()?).await?;
+        Ok(all.into_iter().map(|r| r.id).collect())
+    }
+
+    pub(crate) async fn recover_all(&self, cut: Vec<String>) -> AppResult<usize> {
         let mut n = 0;
-        for run in model::interrupted(pool).await? {
-            let session = run.session_id.clone().unwrap_or_default();
-            if run.resumes >= MAX_RESUMES {
-                let r = model::set_state(pool, &run.id, "stopped", None).await?;
-                model::patch(
-                    pool,
-                    &run.id,
-                    &json!({"last_error": "exceeded the automatic resume limit after server restarts"}),
-                )
-                .await?;
-                self.release_task(&r).await?;
-                self.emit(&r);
+        for id in cut {
+            // 기다리는 사이 사용자가 멈췄을 수 있다
+            let run = model::get(self.ctx.app_sqlite()?, &id).await?;
+            if !matches!(run.state.as_str(), "planning" | "working") {
                 continue;
             }
-            model::patch(pool, &run.id, &json!({"resumes": run.resumes + 1})).await?;
-            let msg = self.ctx.skills.get().render(
-                "delegated-runs/run-resume-after-restart",
-                "message",
-                &slots! {"run" => run.id.as_str()},
-            )?;
-            if let Err(e) = self
-                .driver()
-                .send(&session, &msg, json!({"auto": "resume", "run": run.id}))
-                .await
-            {
-                self.fail(&run, &e.to_string()).await?;
-            } else {
-                n += 1;
+            let session = run.session_id.clone().unwrap_or_default();
+            match self.driver().working(&session) {
+                Some(true) => {}
+                // 턴의 끝을 저장한 바로 뒤에 앱 서버가 죽어 그 뒤의 일을 못 했다
+                Some(false) => {
+                    self.on_chat_event(&json!({"type": "done", "sessionId": session}))
+                        .await?;
+                }
+                None => n += usize::from(self.resume(&run, &session).await?),
             }
         }
         Ok(n)
+    }
+
+    /// CLI 를 잃은 대화의 Run 을 이어 간다.
+    async fn recover_session(&self, session: &str) -> AppResult<()> {
+        let run = model::by_session(self.ctx.app_sqlite()?, session).await?;
+        if let Some(run) = run.filter(|r| matches!(r.state.as_str(), "planning" | "working")) {
+            self.resume(&run, session).await?;
+        }
+        Ok(())
+    }
+
+    /// 새 CLI 로 이어 간다. 여러 번 이어도 끝나지 못한 Run 은 멈춘다.
+    async fn resume(&self, run: &Run, session: &str) -> AppResult<bool> {
+        let pool = self.ctx.app_sqlite()?;
+        if run.resumes >= MAX_RESUMES {
+            let r = model::set_state(pool, &run.id, "stopped", None).await?;
+            model::patch(
+                pool,
+                &run.id,
+                &json!({"last_error": "exceeded the automatic resume limit after server restarts"}),
+            )
+            .await?;
+            self.release_task(&r).await?;
+            self.emit(&r);
+            return Ok(false);
+        }
+        model::patch(pool, &run.id, &json!({"resumes": run.resumes + 1})).await?;
+        let msg = self.ctx.skills.get().render(
+            "delegated-runs/run-resume-after-restart",
+            "message",
+            &slots! {"run" => run.id.as_str()},
+        )?;
+        let meta = json!({"auto": "resume", "run": run.id});
+        if let Err(e) = self.driver().send(session, &msg, meta).await {
+            self.fail(run, &e.to_string()).await?;
+            return Ok(false);
+        }
+        Ok(true)
     }
 
     /// Restart: stopped·failed·done 만. 할 일이 끝났으면 읽기 전용.

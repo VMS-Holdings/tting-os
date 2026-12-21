@@ -44,7 +44,7 @@ export function UpdateBadge() {
           <div className="text-sub">{about}</div>
           {u.phase === 'downloading' && u.percent !== null ? <Progress steady value={u.percent} /> : null}
           {u.phase === 'failed' && u.error ? <div className="break-words text-meta text-ink2">{u.error}</div> : null}
-          {u.phase === 'ready' ? <Interrupted /> : null}
+          {u.phase === 'ready' ? <InProgress /> : null}
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-line px-1.5 py-1.5">
           <Button size="sm" variant="ghost" onClick={() => void openUrl(changesUrl(u.current, u.version))}>
@@ -66,15 +66,26 @@ export function UpdateBadge() {
   )
 }
 
-/** 다시 시작하면 끊기는 작업이 있을 때만 알린다 */
-function Interrupted() {
+/** 다시 시작할 때 도는 일이 있으면 어떻게 되는지 알린다. 대화와 Run 은 계속되고, 앱 서버 안에서 도는 수집 · 예약 작업은 끊긴다 */
+function InProgress() {
   const t = useT()
-  const n = useLatest('app.live', {}).data?.items.filter((i) => i.state === 'working').length ?? 0
-  if (!n) return null
+  const working = useLatest('app.live', {}).data?.items.filter((i) => i.state === 'working') ?? []
+  const keeps = working.filter((i) => i.kind === 'run' || i.kind === 'chat').length
+  const stops = working.length - keeps
   return (
-    <div className="flex items-center gap-1.5 text-meta text-ink2" data-testid="update-interrupts">
-      <Dot tone="warn" />
-      {t('shell.update_interrupts', { n })}
-    </div>
+    <>
+      {keeps ? (
+        <div className="flex items-center gap-1.5 text-meta text-ink2" data-testid="update-keeps">
+          <Dot tone="ok" />
+          {t('shell.update_keeps', { n: keeps })}
+        </div>
+      ) : null}
+      {stops ? (
+        <div className="flex items-center gap-1.5 text-meta text-ink2" data-testid="update-interrupts">
+          <Dot tone="warn" />
+          {t('shell.update_interrupts', { n: stops })}
+        </div>
+      ) : null}
+    </>
   )
 }

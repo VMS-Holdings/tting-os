@@ -2,26 +2,29 @@
 //!
 //! 권한 카드는 `kind='app'` 의 ASK 도구만 띄우고 나머지·Run 세션은 바로 허락한다.
 //! `cut` 이 선 채 끝난 프로세스(멈춤·Restart session·계정 전환)는 `error`/`done` 을 내지 않는다.
+//!
+//! CLI 는 앱 서버가 아니라 호스트(`cli-host`)의 자식이다. 앱 서버가 다시 뜨면 `attach` 가 돌던 CLI 에 붙는다.
+
+mod attach;
 
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::process::Stdio;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant, SystemTime};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, Command};
-use tokio::sync::{Notify, mpsc, oneshot, watch};
+use tokio::sync::{Notify, oneshot, watch};
 use tting_task_manager_base::chat_models::{Engine, engine_model_id};
 use tting_task_manager_base::text::clip;
 use tting_task_manager_base::{AppError, AppResult};
+use tting_task_manager_cli_host::{Conn, Exit, Hosts, Spawn, Why};
 use tting_task_manager_runtime::Ctx;
 
-use crate::acp::{self, AcpIn, AcpParser};
+use crate::acp::{self, AcpIn};
 use crate::authorize::{Authorizer, LocalAuthorizer};
 use crate::claude::{self, Parsed, StreamParser};
 use crate::cli_accounts::{Accounts, Holder, UsageCache, UsagePoller};
@@ -30,7 +33,8 @@ use crate::events::ChatEvent;
 use crate::files::{self, File, Image};
 use crate::loop_guard::{LoopGuard, Trip};
 use crate::made_files;
-use crate::store::{self, Session};
+use crate::store::{self, At, Session};
+use attach::{Adopted, Info, Parsers};
 
 /// 유휴 프로세스 회수 기준. 프로세스 하나가 ~300MB 라 오래 두지 않는다.
 pub(crate) fn idle_after() -> Duration {
@@ -66,21 +70,24 @@ pub struct SessionExtras {
 pub(crate) type ExtrasFuture =
     Pin<Box<dyn Future<Output = AppResult<Option<SessionExtras>>> + Send>>;
 pub type ExtrasHook = Arc<dyn Fn(Session) -> ExtrasFuture + Send + Sync>;
+/// CLI 를 맡던 호스트가 죽어 끊긴 대화를 받는다 (Run 의 대화는 Run 이 이어 간다).
+pub type LostHook = Arc<dyn Fn(Session) + Send + Sync>;
 
 /// 엔진에 보낼 한 마디: 글과 그림 그대로 보내는 첨부.
+#[derive(Serialize, Deserialize)]
 struct Prompt {
     seq: i64,
     text: String,
     images: Vec<Image>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 enum Pending {
     Claude { input: Value },
     Acp { id: Value, options: Value },
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingApproval {
     pub request_id: String,
     pub tool: String,
@@ -88,22 +95,34 @@ pub struct PendingApproval {
     pub description: Option<String>,
 }
 
-#[derive(Default)]
+/// 앱 서버가 바뀌어도 이어지게 호스트에 맡기는 상태. `skip` 은 이 앱 서버 안에서만 뜻이 있다.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 struct RunState {
+    /// 말을 받을 수 있다 (Antigravity 는 인사와 세션 준비가 끝난 뒤)
+    ready: bool,
     busy: bool,
+    /// CLI 에 건넨 마지막 말의 순번
+    sent: i64,
+    #[serde(skip)]
     last: Option<Instant>,
+    #[serde(skip)]
     cut: bool,
     /// 끊고 곧 이어 간다 (계정 전환 · 다시 띄우기): 턴이 끝난 것으로 치지 않는다
+    #[serde(skip)]
     moving: bool,
+    #[serde(skip)]
     tripped: bool,
     approvals: HashMap<String, (Pending, PendingApproval)>,
     turn_text: String,
     /// 아직 메시지로 남지 않은 문단과 마지막으로 저장한 때
     draft: String,
+    #[serde(skip)]
     draft_saved: Option<Instant>,
     last_total: f64,
     queue: VecDeque<Prompt>,
     next_id: u64,
+    #[serde(skip)]
     waiters: HashMap<u64, oneshot::Sender<Result<Value, Value>>>,
     prompt_id: Option<u64>,
     acp_session: Option<String>,
@@ -119,6 +138,7 @@ struct RunState {
     /// `authorize` 성공 → 턴 끝에 새 `--mcp-config` 로 다시 띄운다.
     reconnect: bool,
     /// 프로세스가 스스로 끝났을 때의 까닭(종료 코드). 끝내라고 해서 끝났으면 없다.
+    #[serde(skip)]
     exit: Option<String>,
 }
 
@@ -132,20 +152,41 @@ pub struct Running {
     pub deny: Vec<String>,
     /// 띄울 때의 앱 언어. 규칙은 띄울 때 한 번만 준다
     lang: String,
+    /// 띄울 때의 앱 서버 주소. CLI 의 MCP 설정에 적혀 있다
+    url: String,
     pub pid: Option<u32>,
     pub started: Instant,
     cwd: PathBuf,
-    stdin: mpsc::UnboundedSender<String>,
-    kill: Arc<Notify>,
-    ended: watch::Receiver<bool>,
+    /// 이 CLI 를 맡은 호스트
+    host: Arc<Conn>,
+    /// CLI 를 띄울 때마다 새로 정하는 값
+    launch: String,
+    /// 다음에 저장할 것의 자리 (`store::At`)
+    pos: AtomicI64,
+    /// 지금 상태를 호스트에 맡긴다
+    save: Notify,
+    ended: watch::Sender<bool>,
     st: Mutex<RunState>,
-    stderr: Arc<Mutex<VecDeque<String>>>,
-    _tmp: Option<tempfile::TempDir>,
 }
 
 impl Running {
-    fn write(&self, line: String) {
-        let _ = self.stdin.send(line);
+    /// CLI 에 한 줄. 상태를 바꾼 잠금 안에서 부른다: 맡긴 상태가 보낸 줄보다 앞서지 않는다.
+    fn write(&self, line: String, tag: Value) {
+        self.host.write(&self.session_id, line, tag);
+    }
+    /// 승인 요청 등 CLI 가 물은 것에 답한다.
+    fn answer(&self, id: &str, line: String) {
+        self.write(line, json!({"answer": id}));
+    }
+    fn kill(&self, why: Why) {
+        self.host.kill(&self.session_id, TERM_GRACE, why);
+    }
+    /// 저장할 것 하나의 자리.
+    fn at(&self) -> At {
+        At {
+            launch: self.launch.clone(),
+            pos: self.pos.fetch_add(1, Ordering::Relaxed),
+        }
     }
     pub fn busy(&self) -> bool {
         self.st.lock().expect("st lock").busy
@@ -192,6 +233,12 @@ fn approval_subject(session_id: &str, request_id: &str) -> String {
 pub struct ChatEngine {
     pub ctx: Arc<Ctx>,
     running: Mutex<HashMap<String, Arc<Running>>>,
+    /// 맵에서 뗐지만 아직 끝나지 않은 프로세스. 다 끝난 뒤에야 같은 대화의 CLI 를 새로 띄운다
+    leaving: Mutex<HashMap<String, Arc<Running>>>,
+    hosts: Hosts,
+    /// 켤 때 다시 붙었고, 밀린 줄은 아직 처리하지 않은 CLI
+    adopted: Mutex<Vec<Adopted>>,
+    lost: RwLock<Vec<LostHook>>,
     guards: Mutex<HashMap<String, LoopGuard>>,
     hooks: RwLock<Vec<ExtrasHook>>,
     spawn_lock: tokio::sync::Mutex<()>,
@@ -232,6 +279,10 @@ pub fn engine_with(
     let e = Arc::new(ChatEngine {
         ctx: ctx.clone(),
         running: Mutex::new(HashMap::new()),
+        leaving: Mutex::new(HashMap::new()),
+        hosts: Hosts::new(ctx.paths.runtime_dir()),
+        adopted: Mutex::new(Vec::new()),
+        lost: RwLock::new(Vec::new()),
         guards: Mutex::new(HashMap::new()),
         hooks: RwLock::new(Vec::new()),
         spawn_lock: tokio::sync::Mutex::new(()),
@@ -241,6 +292,17 @@ pub fn engine_with(
     });
     all.push((key, e.clone()));
     e
+}
+
+/// CLI 에 물려줄 환경. 호스트는 이 앱 서버보다 먼저 떴을 수 있어 그 환경을 쓰지 않는다.
+fn cli_env() -> Vec<(String, String)> {
+    let mut env: Vec<(String, String)> = std::env::vars_os()
+        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+        .filter(|(k, _)| !k.eq_ignore_ascii_case("PATH"))
+        .collect();
+    let path = tting_task_manager_platform::user_path(std::env::var_os("PATH").as_deref());
+    env.push(("PATH".into(), path.to_string_lossy().into_owned()));
+    env
 }
 
 fn area_of(s: &Session) -> tting_task_manager_config::WorkArea {
@@ -309,6 +371,16 @@ impl ChatEngine {
         self.hooks.write().expect("hooks lock").push(h);
     }
 
+    /// 호스트가 죽어 끊긴 대화를 이어 갈 크레이트가 단다.
+    pub fn on_lost(&self, h: LostHook) {
+        self.lost.write().expect("lost lock").push(h);
+    }
+
+    /// 돌고 있으면 일하는 중인지, 없으면 `None`.
+    pub fn working(&self, session_id: &str) -> Option<bool> {
+        self.get(session_id).map(|r| r.occupied())
+    }
+
     pub fn get(&self, session_id: &str) -> Option<Arc<Running>> {
         self.running
             .lock()
@@ -365,16 +437,49 @@ impl ChatEngine {
     }
 
     fn detach(&self, session_id: &str) -> Option<Arc<Running>> {
-        self.running
+        let mut m = self.running.lock().expect("running lock");
+        let r = m.remove(session_id)?;
+        self.leaving
             .lock()
-            .expect("running lock")
-            .remove(session_id)
+            .expect("leaving lock")
+            .insert(session_id.into(), r.clone());
+        Some(r)
     }
 
     fn detach_if_same(&self, r: &Arc<Running>) {
         let mut m = self.running.lock().expect("running lock");
         if m.get(&r.session_id).is_some_and(|x| Arc::ptr_eq(x, r)) {
             m.remove(&r.session_id);
+            self.leaving
+                .lock()
+                .expect("leaving lock")
+                .insert(r.session_id.clone(), r.clone());
+        }
+    }
+
+    /// 프로세스가 끝났고 그 끝도 다 처리했다.
+    fn left(&self, r: &Arc<Running>) {
+        let mut m = self.leaving.lock().expect("leaving lock");
+        if m.get(&r.session_id).is_some_and(|x| Arc::ptr_eq(x, r)) {
+            m.remove(&r.session_id);
+        }
+        drop(m);
+        r.ended.send_replace(true);
+    }
+
+    /// 멈춘 프로세스가 끝날 때까지 기다린다.
+    async fn wait_left(&self, session_id: &str) {
+        let r = self
+            .leaving
+            .lock()
+            .expect("leaving lock")
+            .get(session_id)
+            .cloned();
+        if let Some(r) = r {
+            let mut ended = r.ended.subscribe();
+            let _ =
+                tokio::time::timeout(TERM_GRACE + Duration::from_secs(8), ended.wait_for(|v| *v))
+                    .await;
         }
     }
 
@@ -406,15 +511,7 @@ impl ChatEngine {
             return Err(AppError::conflict("the conversation was deleted"));
         }
         let files = files::claim(&pool, file_ids, Some(session_id), s.task_id.as_deref()).await?;
-        let images: Vec<(String, Image)> = files
-            .iter()
-            .filter_map(|f| {
-                Some((
-                    f.id.clone(),
-                    files::inline(&files::path_of(&self.ctx, f), f.size)?,
-                ))
-            })
-            .collect();
+        let images = self.images_of(&files);
         if !files.is_empty() {
             // 경로는 싣지 않는다: 대화를 읽는 플러그인에게 첨부 자리를 알리지 않는다
             meta["files"] = files
@@ -439,41 +536,80 @@ impl ChatEngine {
         self.emit(ChatEvent::Turn {
             session_id: session_id.into(),
         });
-        let r = match self.ensure(session_id).await {
+        let r = match self.ensure(session_id, seq).await {
             Ok(r) => r,
             Err(e) => {
                 store::end_turn(&pool, session_id).await?;
                 return Err(e);
             }
         };
-        let takes_images = r.engine == Engine::Claude || r.st.lock().expect("st lock").acp_images;
-        let images = if takes_images { images } else { vec![] };
-        let text = self.with_files(text, &files, &images)?;
-        let prompt = Prompt {
-            seq,
-            text: self.compose_prompt(session_id, &text).await?,
-            images: images.into_iter().map(|(_, i)| i).collect(),
-        };
+        let prompt = self
+            .prompt_for(&r, session_id, seq, text, &files, images)
+            .await?;
         // 기다리는 사이 앞 턴이 끝나 지웠을 수 있다
         store::begin_turn(&pool, session_id, seq).await?;
-        self.dispatch(&r, prompt);
+        if !self.dispatch(&r, prompt) {
+            // 띄우고 건네기 전에 멈췄다. 곧 이어 가려고 끊은 것이면 잇는 쪽이 턴을 맡는다
+            let moving = r.st.lock().expect("st lock").moving;
+            if !moving && self.get(session_id).is_none() {
+                self.give_up(session_id).await;
+            }
+        }
         Ok(())
     }
 
+    /// 그림 그대로 보낼 첨부.
+    fn images_of(&self, files: &[File]) -> Vec<(String, Image)> {
+        files
+            .iter()
+            .filter_map(|f| {
+                let image = files::inline(&files::path_of(&self.ctx, f), f.size)?;
+                Some((f.id.clone(), image))
+            })
+            .collect()
+    }
+
+    async fn prompt_for(
+        &self,
+        r: &Running,
+        session_id: &str,
+        seq: i64,
+        text: &str,
+        files: &[File],
+        images: Vec<(String, Image)>,
+    ) -> AppResult<Prompt> {
+        let takes_images = r.engine == Engine::Claude || r.st.lock().expect("st lock").acp_images;
+        let images = if takes_images { images } else { vec![] };
+        let text = self.with_files(text, files, &images)?;
+        Ok(Prompt {
+            seq,
+            text: self.compose_prompt(session_id, &text).await?,
+            images: images.into_iter().map(|(_, i)| i).collect(),
+        })
+    }
+
     /// 앱이 꺼져 끊긴 답을 모두 「끊김」으로 적고, 스스로 이어 갈 대화를 돌려준다. 여러 번 이어도 끝나지 못한 답은 사람을 기다린다.
+    /// 호스트에서 아직 도는 대화에는 먼저 붙고, 그것은 끊긴 것으로 치지 않는다.
     /// 요청을 받기 전에 부른다: 그 뒤에 시작한 답과 섞이지 않는다.
-    pub async fn settle(&self) -> AppResult<Vec<String>> {
+    pub async fn settle(self: &Arc<Self>) -> AppResult<Vec<String>> {
+        self.adopt().await?;
         let pool = self.ctx.app_sqlite()?;
         let mut again = Vec::new();
         for (id, resumes) in store::cut_off(pool).await? {
-            store::settle_cut_off(pool, &id).await?;
-            if resumes < MAX_RESUMES {
+            if !self.is_adopted(&id) && self.settle_one(&id, resumes).await? {
                 again.push(id);
-            } else {
-                tracing::info!(session = %id, resumes, "left an interrupted answer to the user");
             }
         }
         Ok(again)
+    }
+
+    /// 끊긴 답 하나를 「끊김」으로 적는다. 스스로 이어 가도 되면 `true`.
+    async fn settle_one(&self, id: &str, resumes: i64) -> AppResult<bool> {
+        store::settle_cut_off(self.ctx.app_sqlite()?, id).await?;
+        if resumes >= MAX_RESUMES {
+            tracing::info!(session = %id, resumes, "left an interrupted answer to the user");
+        }
+        Ok(resumes < MAX_RESUMES)
     }
 
     /// `settle` 이 돌려준 대화를 이어 가고, 꺼지기 전에 끝났지만 전하지 못한 맡긴 일의 답을 전한다.
@@ -605,31 +741,44 @@ impl ChatEngine {
         Ok(parts.join("\n\n---\n\n"))
     }
 
-    fn dispatch(&self, r: &Arc<Running>, prompt: Prompt) {
+    /// 끊은 프로세스면 건네지 않고 `false`.
+    fn dispatch(&self, r: &Arc<Running>, prompt: Prompt) -> bool {
         let mut st = r.st.lock().expect("st lock");
+        if st.cut {
+            return false;
+        }
         st.last = Some(Instant::now());
         if st.busy {
             st.queue.push_back(prompt);
-            return;
+            r.save.notify_one();
+            return true;
         }
         st.busy = true;
+        st.sent = st.sent.max(prompt.seq);
         st.turn_text.clear();
         st.draft.clear();
         st.draft_saved = None;
         match r.engine {
-            Engine::Claude => r.write(claude::user_line(&prompt.text, &prompt.images)),
+            Engine::Claude => r.write(
+                claude::user_line(&prompt.text, &prompt.images),
+                json!({"prompt": prompt.seq}),
+            ),
             Engine::Agy => {
                 st.next_id += 1;
                 let id = st.next_id;
                 st.prompt_id = Some(id);
                 let sid = st.acp_session.clone().unwrap_or_default();
-                r.write(acp::request(
-                    id,
-                    "session/prompt",
-                    acp::prompt_params(&sid, &prompt.text, &prompt.images),
-                ));
+                r.write(
+                    acp::request(
+                        id,
+                        "session/prompt",
+                        acp::prompt_params(&sid, &prompt.text, &prompt.images),
+                    ),
+                    json!({"prompt": prompt.seq, "id": id}),
+                );
             }
         }
+        true
     }
 
     async fn extras(&self, s: &Session) -> AppResult<SessionExtras> {
@@ -679,18 +828,20 @@ impl ChatEngine {
         }
     }
 
-    /// 말을 보낼 수 있는 프로세스. 쉬는 동안 앱 언어가 바뀌었으면 없는 것으로 친다.
+    /// 말을 보낼 수 있는 프로세스. 쉬는 동안 앱 언어나 앱 서버 주소(CLI 의 MCP 설정)가 바뀌었으면 없는 것으로 친다.
     fn usable(&self, session_id: &str) -> Option<Arc<Running>> {
-        let lang = self.ctx.lang();
+        let (lang, url) = (self.ctx.lang(), self.ctx.config().ports.app_url());
         self.get(session_id)
-            .filter(|r| r.lang == lang || r.occupied())
+            .filter(|r| (r.lang == lang && r.url == url) || r.occupied())
     }
 
-    /// 살아 있는 프로세스를 돌려주거나 새로 띄운다.
-    async fn ensure(self: &Arc<Self>, session_id: &str) -> AppResult<Arc<Running>> {
+    /// 살아 있는 프로세스를 돌려주거나, `seq` 의 말을 받을 프로세스를 새로 띄운다.
+    async fn ensure(self: &Arc<Self>, session_id: &str, seq: i64) -> AppResult<Arc<Running>> {
         if let Some(r) = self.usable(session_id) {
             return Ok(r);
         }
+        // 다른 대화까지 기다리지 않게 잠그기 전에 기다린다
+        self.wait_left(session_id).await;
         let _g = self.spawn_lock.lock().await;
         if let Some(r) = self.usable(session_id) {
             return Ok(r);
@@ -729,13 +880,14 @@ impl ChatEngine {
         headers.extend(x.headers);
         let servers = claude::servers(&self.ctx.config(), &headers);
         let engine = tting_task_manager_base::chat_models::engine_of_model(&model);
-        let (mut cmd, tmp) = match engine {
+        let launch = tting_task_manager_base::ids::new_id();
+        let (args, temp) = match engine {
             Engine::Claude => {
-                let tmp = tempfile::Builder::new()
-                    .prefix("tting-task-manager-mcp-")
-                    .tempdir()
-                    .map_err(AppError::internal)?;
-                let cfg_path = tmp.path().join("mcp.json");
+                // 호스트가 CLI 가 끝난 뒤에 지운다: 앱 서버의 임시 폴더에 두면 CLI 보다 먼저 사라진다
+                let dir = self.mcp_dir().join(&launch);
+                let cfg_path = dir.join("mcp.json");
+                std::fs::create_dir_all(&dir).map_err(AppError::internal)?;
+                tting_task_manager_platform::set_private_permissions(&dir)?;
                 std::fs::write(&cfg_path, claude::mcp_config(&servers).to_string())
                     .map_err(AppError::internal)?;
                 let args = claude::chat_args(&claude::SpawnSpec {
@@ -748,37 +900,50 @@ impl ChatEngine {
                     ask: policy.ask.clone(),
                     deny: policy.deny.clone(),
                 });
-                let mut c = Command::new(cli_bin(Engine::Claude));
-                c.args(args);
-                (c, Some(tmp))
+                (args, Some(dir))
             }
-            Engine::Agy => {
-                let mut c = Command::new(cli_bin(Engine::Agy));
-                c.arg("acp");
-                (c, None)
+            Engine::Agy => (vec!["acp".to_string()], None),
+        };
+        let info = Info {
+            launch,
+            kind: s.kind.clone(),
+            engine,
+            model: model.clone(),
+            ask: policy.ask,
+            deny: policy.deny,
+            lang: self.ctx.lang(),
+            url: self.ctx.config().ports.app_url(),
+            cwd: PathBuf::from(&cwd),
+            temp: temp.clone(),
+        };
+        let st = RunState {
+            ready: engine == Engine::Claude,
+            sent: seq - 1,
+            ..Default::default()
+        };
+        let spawn = Spawn {
+            id: s.id.clone(),
+            program: cli_bin(engine).to_string_lossy().into_owned(),
+            args,
+            env: cli_env(),
+            cwd: cwd.clone(),
+            temp: temp.as_ref().map(|t| t.to_string_lossy().into_owned()),
+            info: json!(info),
+            state: self.snapshot(&s.id, &st, &Parsers::default()),
+        };
+        let host = self.hosts.current().await;
+        let r = match host.spawn(spawn).await {
+            Ok(a) => self.start_process(&s.id, host, info, st, a),
+            Err(e) => {
+                if let Some(t) = temp {
+                    let _ = std::fs::remove_dir_all(t);
+                }
+                return Err(AppError::unavailable(format!(
+                    "{engine:?} CLI failed to start: {}",
+                    e.text()
+                )));
             }
         };
-        tting_task_manager_platform::prepare_tokio_command(&mut cmd);
-        cmd.current_dir(&cwd)
-            .env(
-                "PATH",
-                tting_task_manager_platform::user_path(std::env::var_os("PATH").as_deref()),
-            )
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        let child = cmd
-            .spawn()
-            .map_err(|e| AppError::unavailable(format!("{engine:?} CLI failed to start: {e}")))?;
-        let r = self.clone().start_process(
-            child,
-            &s,
-            engine,
-            model.clone(),
-            policy,
-            (PathBuf::from(&cwd), tmp),
-        );
         self.running
             .lock()
             .expect("running lock")
@@ -790,9 +955,11 @@ impl ChatEngine {
         {
             self.detach_if_same(&r);
             r.st.lock().expect("st lock").cut = true;
-            r.kill.notify_one();
+            r.kill(Why::Stop);
             return Err(e);
         }
+        r.st.lock().expect("st lock").ready = true;
+        r.save.notify_one();
         Ok(r)
     }
 
@@ -884,7 +1051,7 @@ impl ChatEngine {
             st.waiters.insert(id, tx);
             id
         };
-        r.write(acp::request(id, method, params));
+        r.write(acp::request(id, method, params), json!({"call": id}));
         match tokio::time::timeout(ACP_TIMEOUT, rx).await {
             Ok(Ok(v)) => v,
             Ok(Err(_)) => {
@@ -899,123 +1066,9 @@ impl ChatEngine {
         }
     }
 
-    fn start_process(
-        self: Arc<Self>,
-        mut child: Child,
-        s: &Session,
-        engine: Engine,
-        model: String,
-        policy: tting_task_manager_config::Area,
-        (cwd, tmp): (PathBuf, Option<tempfile::TempDir>),
-    ) -> Arc<Running> {
-        let (tx, mut rx) = mpsc::unbounded_channel::<String>();
-        let (ended_tx, ended_rx) = watch::channel(false);
-        let kill = Arc::new(Notify::new());
-        let stderr_tail = Arc::new(Mutex::new(VecDeque::new()));
-        let mut stdin = child.stdin.take().expect("stdin");
-        let stdout = child.stdout.take().expect("stdout");
-        let stderr = child.stderr.take().expect("stderr");
-        let r = Arc::new(Running {
-            session_id: s.id.clone(),
-            kind: s.kind.clone(),
-            engine,
-            model,
-            ask: policy.ask,
-            deny: policy.deny,
-            lang: self.ctx.lang(),
-            pid: child.id(),
-            started: Instant::now(),
-            cwd,
-            stdin: tx,
-            kill: kill.clone(),
-            ended: ended_rx,
-            st: Mutex::new(RunState::default()),
-            stderr: stderr_tail.clone(),
-            _tmp: tmp,
-        });
-        tokio::spawn(async move {
-            while let Some(line) = rx.recv().await {
-                if stdin.write_all(line.as_bytes()).await.is_err()
-                    || stdin.write_all(b"\n").await.is_err()
-                    || stdin.flush().await.is_err()
-                {
-                    break;
-                }
-            }
-        });
-        tokio::spawn(async move {
-            let mut lines = BufReader::new(stderr).lines();
-            while let Ok(Some(l)) = lines.next_line().await {
-                let mut t = stderr_tail.lock().expect("stderr");
-                t.push_back(l);
-                while t.len() > 20 {
-                    t.pop_front();
-                }
-            }
-        });
-        // 종료 감시 (kill 요청 → SIGTERM → 10초 → SIGKILL)
-        let (exit_tx, exit_rx) = oneshot::channel::<Option<std::process::ExitStatus>>();
-        tokio::spawn(async move {
-            let status = tokio::select! {
-                s = child.wait() => s.ok(),
-                _ = kill.notified() => {
-                    if let Some(pid) = child.id() {
-                        // 엔진이 띄운 자식(node 등)까지 끝낸다.
-                        let _ = tokio::task::spawn_blocking(move || tting_task_manager_platform::kill_tree(pid, TERM_GRACE)).await;
-                    }
-                    if tokio::time::timeout(Duration::from_secs(1), child.wait()).await.is_err() {
-                        let _ = child.kill().await;
-                    }
-                    None
-                }
-            };
-            let _ = exit_tx.send(status);
-        });
-        // stdout 처리 (순서대로: DB 기록 → 이벤트)
-        let me = self;
-        let rr = r.clone();
-        tokio::spawn(async move {
-            let mut lines = BufReader::new(stdout).lines();
-            let mut cp = StreamParser::new();
-            let mut ap = AcpParser::new();
-            while let Ok(Some(line)) = lines.next_line().await {
-                rr.touch();
-                let res = match rr.engine {
-                    Engine::Claude => {
-                        let mut out = Ok(());
-                        for p in cp.feed(&line) {
-                            out = me.on_claude(&rr, p, &cp).await;
-                            if out.is_err() {
-                                break;
-                            }
-                        }
-                        out
-                    }
-                    Engine::Agy => {
-                        let mut out = Ok(());
-                        for p in ap.feed(&line) {
-                            out = me.on_acp(&rr, p).await;
-                            if out.is_err() {
-                                break;
-                            }
-                        }
-                        out
-                    }
-                };
-                if let Err(e) = res {
-                    tracing::warn!(session = %rr.session_id, error = %e, "handle chat event failed");
-                }
-            }
-            let status = exit_rx.await.ok().flatten();
-            me.on_exit(&rr, status).await;
-            let _ = ended_tx.send(true);
-        });
-        r
-    }
-
-    async fn on_exit(&self, r: &Arc<Running>, status: Option<std::process::ExitStatus>) {
+    async fn on_exit(&self, r: &Arc<Running>, end: Exit) {
         self.detach_if_same(r);
-        let exit = status.map(|s| tting_task_manager_platform::describe_exit(&s));
+        let exit = end.status;
         let (cut, tripped, busy, open, waiters) = {
             let mut st = r.st.lock().expect("st lock");
             st.exit = exit.clone();
@@ -1045,8 +1098,7 @@ impl ChatEngine {
             crate::delegate::on_turn_end(&self.ctx, &r.session_id);
         }
         if failed {
-            let tail: Vec<String> = r.stderr.lock().expect("stderr").iter().cloned().collect();
-            let detail = tting_task_manager_scrub::scrubbed_line(&tail.join(" "), 400);
+            let detail = tting_task_manager_scrub::scrubbed_line(&end.stderr.join(" "), 400);
             let mut message = "엔진 프로세스가 응답 중에 끝났습니다".to_string();
             if let Some(e) = &exit {
                 message.push_str(&format!(" ({e})"));
@@ -1059,12 +1111,13 @@ impl ChatEngine {
                 if let Some(sid) = session_in_use(&detail) {
                     let _ = store::mark_engine_started(pool, &r.session_id, sid).await;
                 }
-                let _ = store::add_message(
+                let _ = store::add_message_at(
                     pool,
                     &r.session_id,
                     "system",
-                    Some(&message),
+                    &message,
                     json!({"is_error": true}),
+                    r.at(),
                 )
                 .await;
             }
@@ -1096,12 +1149,13 @@ impl ChatEngine {
             .expect("guards lock")
             .remove(&r.session_id);
         let message = t.message();
-        store::add_message(
+        store::add_message_at(
             self.ctx.app_sqlite()?,
             &r.session_id,
             "system",
-            Some(&message),
+            &message,
             json!({"is_error": true, "loop_break": true}),
+            r.at(),
         )
         .await?;
         self.emit(ChatEvent::Error {
@@ -1109,7 +1163,7 @@ impl ChatEngine {
             message,
         });
         self.detach_if_same(r);
-        r.kill.notify_one();
+        r.kill(Why::Stop);
         Ok(())
     }
 
@@ -1122,17 +1176,7 @@ impl ChatEngine {
         parent: Option<String>,
     ) -> AppResult<()> {
         let pool = self.ctx.app_sqlite()?;
-        {
-            let mut st = r.st.lock().expect("st lock");
-            st.names.insert(id.clone(), name.clone());
-            let st = &mut *st;
-            let at = st.command_dir.get_or_insert_with(|| r.cwd.clone());
-            if r.kind == "app"
-                && let Some(ran) = Ran::start(&name, &input, &r.cwd, at)
-            {
-                st.commands.insert(id.clone(), ran);
-            }
-        }
+        r.note_tool(&id, &name, &input);
         let line = claude::step_line(&name, &input);
         let scrubbed: Value =
             serde_json::from_str(&tting_task_manager_scrub::scrub(&input.to_string()))
@@ -1144,12 +1188,13 @@ impl ChatEngine {
         } else {
             Value::Null
         };
-        store::add_message(
+        store::add_message_at(
             pool,
             &r.session_id,
             "tool",
-            Some(&line),
+            &line,
             json!({"tool": {"id": id, "name": name, "parent": parent, "input": small}}),
+            r.at(),
         )
         .await?;
         self.emit(ChatEvent::Tool {
@@ -1181,23 +1226,9 @@ impl ChatEngine {
         if !is_error {
             made_files::record(&self.ctx, &r.session_id, &id, &name, created).await?;
         }
-        let ran = {
-            let mut st = r.st.lock().expect("st lock");
-            let ran = st.commands.remove(&id);
-            if ran.is_some() {
-                st.command_ended = Some(SystemTime::now());
-            }
-            ran
-        };
-        match ran {
-            Some(ran) if ran.background => {
-                r.st.lock().expect("st lock").left.push((id.clone(), ran));
-            }
-            Some(ran) => {
-                let scan = !self.shares_folder(r, &ran);
-                self.find_files(r, &id, ran, text, scan);
-            }
-            None => {}
+        if let Some(ran) = r.note_tool_result(&id) {
+            let scan = !self.shares_folder(r, &ran);
+            self.find_files(r, &id, ran, text, scan);
         }
         self.emit(ChatEvent::ToolResult {
             session_id: r.session_id.clone(),
@@ -1249,12 +1280,13 @@ impl ChatEngine {
     }
 
     async fn on_assistant_text(&self, r: &Arc<Running>, text: &str) -> AppResult<()> {
-        store::add_message(
+        store::add_message_at(
             self.ctx.app_sqlite()?,
             &r.session_id,
             "assistant",
-            Some(text),
+            text,
             json!({}),
+            r.at(),
         )
         .await?;
         let saved = {
@@ -1340,7 +1372,8 @@ impl ChatEngine {
                 description,
             } => {
                 if claude::tool_matches(&r.deny, &tool) {
-                    r.write(claude::permission_response(&request_id, false, &input));
+                    let line = claude::permission_response(&request_id, false, &input);
+                    r.answer(&request_id, line);
                 } else if Self::needs_card(r, &tool, &input) {
                     self.notify_approval(&r.session_id, &request_id, &tool)
                         .await;
@@ -1367,17 +1400,16 @@ impl ChatEngine {
                         description,
                     });
                 } else {
-                    r.write(claude::permission_response(&request_id, true, &input));
+                    let line = claude::permission_response(&request_id, true, &input);
+                    r.answer(&request_id, line);
                 }
             }
             Parsed::OtherControl {
                 request_id,
                 subtype,
             } => {
-                r.write(claude::control_error(
-                    &request_id,
-                    &format!("unsupported request: {subtype}"),
-                ));
+                let why = format!("unsupported request: {subtype}");
+                r.answer(&request_id, claude::control_error(&request_id, &why));
             }
             Parsed::Result {
                 text,
@@ -1458,16 +1490,14 @@ impl ChatEngine {
                 title,
                 options,
             } => {
+                let rid = acp::id_text(&id);
+                let respond = |allow| {
+                    let option = acp::permission_option(&options, allow);
+                    acp::respond(&id, acp::permission_result(option))
+                };
                 if claude::tool_matches(&r.deny, &tool) {
-                    r.write(acp::respond(
-                        &id,
-                        acp::permission_result(acp::permission_option(&options, false)),
-                    ));
+                    r.answer(&rid, respond(false));
                 } else if Self::needs_card(r, &tool, &input) {
-                    let rid = match &id {
-                        Value::String(s) => s.clone(),
-                        v => v.to_string(),
-                    };
                     self.notify_approval(&r.session_id, &rid, &tool).await;
                     let pa = PendingApproval {
                         request_id: rid.clone(),
@@ -1487,17 +1517,13 @@ impl ChatEngine {
                         description: title,
                     });
                 } else {
-                    r.write(acp::respond(
-                        &id,
-                        acp::permission_result(acp::permission_option(&options, true)),
-                    ));
+                    r.answer(&rid, respond(true));
                 }
             }
-            AcpIn::OtherRequest { id, method } => r.write(acp::respond_error(
-                &id,
-                -32601,
-                &format!("unsupported request: {method}"),
-            )),
+            AcpIn::OtherRequest { id, method } => {
+                let why = format!("unsupported request: {method}");
+                r.answer(&acp::id_text(&id), acp::respond_error(&id, -32601, &why));
+            }
         }
         Ok(())
     }
@@ -1532,7 +1558,14 @@ impl ChatEngine {
             let st = r.st.lock().expect("st lock");
             !st.cut && !st.tripped && (st.reconnect || !st.queue.is_empty() || st.background > 0)
         };
-        store::finish_turn(self.ctx.app_sqlite()?, &r.session_id, cost, open).await?;
+        store::finish_turn_at(
+            self.ctx.app_sqlite()?,
+            &r.session_id,
+            cost,
+            open,
+            Some(r.at()),
+        )
+        .await?;
         let left = {
             let mut st = r.st.lock().expect("st lock");
             st.left.retain(|(_, ran)| ran.age() < LEFT_FOR);
@@ -1632,20 +1665,20 @@ impl ChatEngine {
         let r = self
             .get(session_id)
             .ok_or_else(|| AppError::not_found(format!("running conversation {session_id}")))?;
-        let (pending, _) =
-            r.st.lock()
-                .expect("st lock")
+        {
+            let mut st = r.st.lock().expect("st lock");
+            let (pending, _) = st
                 .approvals
                 .remove(request_id)
                 .ok_or_else(|| AppError::not_found(format!("approval request {request_id}")))?;
-        match pending {
-            Pending::Claude { input } => {
-                r.write(claude::permission_response(request_id, allow, &input))
-            }
-            Pending::Acp { id, options } => r.write(acp::respond(
-                &id,
-                acp::permission_result(acp::permission_option(&options, allow)),
-            )),
+            let line = match pending {
+                Pending::Claude { input } => claude::permission_response(request_id, allow, &input),
+                Pending::Acp { id, options } => {
+                    let option = acp::permission_option(&options, allow);
+                    acp::respond(&id, acp::permission_result(option))
+                }
+            };
+            r.answer(request_id, line);
         }
         self.ctx
             .events
@@ -1696,7 +1729,7 @@ impl ChatEngine {
                     st.cut = true;
                     st.queue.clear();
                 }
-                r.kill.notify_one();
+                r.kill(Why::Stop);
                 true
             }
             None => false,
@@ -1705,15 +1738,17 @@ impl ChatEngine {
 
     /// 끊고 끝날 때까지 기다린다 (`cut=true` → 실패/완료 이벤트 없음).
     pub async fn cut_and_wait(&self, session_id: &str) -> bool {
-        let Some(r) = self.detach(session_id) else {
-            return false;
-        };
-        r.st.lock().expect("st lock").cut = true;
-        r.kill.notify_one();
-        let mut ended = r.ended.clone();
-        let _ =
-            tokio::time::timeout(TERM_GRACE + Duration::from_secs(5), ended.wait_for(|v| *v)).await;
-        true
+        let cut = self.detach(session_id);
+        if let Some(r) = &cut {
+            let why = {
+                let mut st = r.st.lock().expect("st lock");
+                st.cut = true;
+                if st.moving { Why::Move } else { Why::Stop }
+            };
+            r.kill(why);
+        }
+        self.wait_left(session_id).await;
+        cut.is_some()
     }
 
     /// 곧 `send` 로 이어 갈 세션을 끊는다. 잇지 못하면 `give_up` 으로 그 턴을 끝낸다.

@@ -422,20 +422,26 @@ pub fn spawn_loops(ctx: Arc<Ctx>) {
             }
         }
     });
-    let s = svc.clone();
+    let s = svc;
     tokio::spawn(async move {
+        let cut = s.interrupted().await;
+        // 줄 선 Run 은 끊긴 것을 다 적은 뒤에 시작한다
+        let t = s.clone();
+        tting_task_manager_runtime::every("runs.tick", Duration::from_secs(15), move || {
+            let s = t.clone();
+            async move { s.tick().await.map(|_| ()) }
+        });
         // MCP 가 뜬 뒤에 이어 간다
         tokio::time::sleep(Duration::from_secs(3)).await;
-        match s.recover().await {
+        let resumed = match cut {
+            Ok(cut) => s.recover_all(cut).await,
+            Err(e) => Err(e),
+        };
+        match resumed {
             Ok(n) if n > 0 => tracing::info!(n, "resumed runs after restart"),
             Err(e) => tracing::warn!(error = %e, "resume runs failed"),
             _ => {}
         }
-    });
-    let s = svc;
-    tting_task_manager_runtime::every("runs.tick", Duration::from_secs(15), move || {
-        let s = s.clone();
-        async move { s.tick().await.map(|_| ()) }
     });
     let c = ctx.clone();
     tting_task_manager_runtime::every("projects.sync", PROJECT_SYNC_EVERY, move || {

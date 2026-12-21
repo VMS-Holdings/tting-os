@@ -87,6 +87,7 @@
   "update_restart": "Reiniciar",
   "update_restarting": "Reiniciando…",
   "update_interrupts": "{n, plural, one {Se interrumpirá # trabajo en curso.} other {Se interrumpirán # trabajos en curso.}}",
+  "update_keeps": "{n, plural, one {# respuesta en curso continúa durante el reinicio.} other {# respuestas en curso continúan durante el reinicio.}}",
   "legacy_data_found": "Los datos de una versión anterior siguen en ~/.tting/data/pg y no se movieron. Para conservarlos, instala la versión 0.1.12, ábrela una vez y vuelve a actualizar.",
   "view.label": "Vistas",
   "view_chatting": "Chats",

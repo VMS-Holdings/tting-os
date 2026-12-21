@@ -6,6 +6,7 @@
 
 use std::collections::VecDeque;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub(crate) const THRESHOLD: usize = 10;
@@ -70,7 +71,8 @@ fn normalize_response(text: &str) -> String {
         .to_lowercase()
 }
 
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct LoopGuard {
     /// 최근 호출 시그니처 (최대 2*THRESHOLD).
     calls: VecDeque<(String, String)>,

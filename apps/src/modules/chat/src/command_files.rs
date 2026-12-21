@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 use std::time::{Duration, SystemTime};
 
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::made_files::{kind_of, skipped};
@@ -23,7 +24,7 @@ const SCAN_ENTRIES: usize = 5_000;
 /// 훑어서 이보다 많이 나오면 압축을 풀었거나 통째로 내려받은 것이라, 이름이 나온 것만 넣는다
 const SCAN_FOUND: usize = 50;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Ran {
     command: String,
     /// 명령이 돌았을 수 있는 폴더: 대화의 폴더, 앞 명령이 옮겨 둔 폴더, 이 명령의 `cd`

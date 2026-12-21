@@ -170,6 +170,7 @@ pub(crate) fn restart(app: &AppHandle) -> bool {
         return false;
     }
     updates.restarting.store(true, Ordering::SeqCst);
+    crate::quit::keep_work();
     // 서버는 RunEvent::Exit 에서 내린다.
     app.request_restart();
     true
