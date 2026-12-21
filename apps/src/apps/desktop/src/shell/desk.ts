@@ -1,9 +1,16 @@
 // 바탕화면의 AI 비서 창과 데스크톱 사이. 창 밖에서는(고정 자료 · 시험) 창의 `tting-task-manager-desk` 이벤트로 데스크톱이 보낼 것을 넣는다.
 import { inTauri, onShellEvent, shell } from '../api'
 
+export type HoldOn = 'down' | 'up' | 'cancel'
+
+/** 어느 창에 보낸 것이든 모든 창에 닿는다. 저마다 제 것만 받는다 */
 export type DeskEvent =
-  /** 다른 앱을 쓰는 중의 Ctrl 누름. 누른 시간(ms)은 데스크톱이 센다 */
-  | { kind: 'hold'; on: 'down' | 'up' | 'cancel'; ms: number }
+  /** 위젯이 셀 Ctrl 누름 (다른 앱을 쓰는 중). 누른 시간(ms)은 데스크톱이 센다 */
+  | { kind: 'hold'; on: HoldOn; ms: number }
+  /** 앱 창이 셀 Ctrl 누름 (앱이 맨 앞인데 앱 창이 키 입력을 받지 않는다) */
+  | { kind: 'app_hold'; on: HoldOn; ms: number }
+  /** 위젯의 비서가 나왔다. 앱 안의 비서는 들어간다 */
+  | { kind: 'widget_out' }
   | { kind: 'shown'; shown: boolean }
   /** 비서가 나와 있는 동안 다른 앱에서 누른 Esc */
   | { kind: 'escape' }
@@ -34,6 +41,11 @@ export function onDesk(cb: (e: DeskEvent) => void): () => void {
 
 export async function deskShown(): Promise<boolean> {
   return (await shell<{ shown: boolean }>('desk_state'))?.shown ?? true
+}
+
+/** 이 창의 비서가 나왔는지 알린다. 앱 안의 비서와 위젯의 비서가 함께 나오지 않게 데스크톱이 본다 */
+export function deskOut(out: boolean): void {
+  void shell('desk_out', { out })
 }
 
 export function deskHits(rects: HitRect[]): void {

@@ -17,15 +17,16 @@ import { SettingsProvider, useSettings } from '../screens/settings/useSettings'
 import { MessageDialog } from '../screens/today/MessageDialog'
 import { handleShellActions, runInPlace, shellAction } from './actions'
 import { Assistant } from './Assistant'
-import { isCallOn, setCallOn, summon, useAssistantMode } from './assistant-state'
+import { dismiss, isCallOn, setCallOn, summon, useAssistantMode } from './assistant-state'
 import { CliReadyProvider, useCliReady } from './CliReady'
 import { CliSetup } from './CliSetup'
 import { useLatest, useServerEvent } from './data'
+import { deskOpenApp, onDesk } from './desk'
 import { useDoctorFailures } from './use-doctor'
 import { startNewTask } from './float'
 import { FloatInput } from './FloatInput'
 import { Heading } from './Heading'
-import { watchHold } from './hold'
+import { holdFromDesk, watchHold } from './hold'
 import { LiveWork } from './LiveWork'
 import { MergeDialog } from './MergeDialog'
 import { back, forward, fromTarget, go, peekRoute, replace, type Route, useRoute } from './nav'
@@ -155,6 +156,15 @@ function Shell() {
     if (callOn !== undefined) setCallOn(callOn)
   }, [callOn])
   React.useEffect(() => watchHold({ on: isCallOn, twice: summon }), [])
+  React.useEffect(
+    () =>
+      onDesk((e) => {
+        if (e.kind === 'widget_out') dismiss()
+        // 앱 창이 키 입력을 받지 않을 때 부른 것이라 글을 받게 앞으로 가져온다
+        else if (e.kind === 'app_hold' && holdFromDesk(e.on, e.ms)) void deskOpenApp()
+      }),
+    [],
+  )
   const assistantOut = useAssistantMode() !== 'idle'
 
   // 보기 칸에서 다른 화면을 열면 초점이 가려진 칸에 남아 Esc 같은 셸 단축키가 듣지 않는다

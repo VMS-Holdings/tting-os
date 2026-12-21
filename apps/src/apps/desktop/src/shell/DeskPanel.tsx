@@ -8,7 +8,7 @@ import { SettingsProvider, useSetter, useSettings } from '../screens/settings/us
 import { Assistant, assistantName } from './Assistant'
 import { dismiss, peekMode, summon, useAssistantMode, useAssistantMood } from './assistant-state'
 import { AssistantLook } from './AssistantLook'
-import { collectHits, deskFocus, deskHits, deskLog, deskOpenApp, deskShown, type HitRect, onDesk, sameHits } from './desk'
+import { collectHits, deskFocus, deskHits, deskLog, deskOpenApp, deskShown, type HitRect, type HoldOn, onDesk, sameHits } from './desk'
 import { doubleTap } from './hold'
 import { useTheme } from './theme'
 
@@ -17,7 +17,7 @@ const HIT_EVERY_MS = 200
 const taps = doubleTap()
 
 /** 데스크톱이 잰 누름 길이와 여기서 잰 누름 사이로 두 번 누른 것을 센다 */
-function onHold(on: 'down' | 'up' | 'cancel', ms: number) {
+function onHold(on: HoldOn, ms: number) {
   if (on === 'down') taps.down(performance.now())
   else if (on === 'cancel') taps.cancel()
   else if (taps.up(ms, performance.now())) summon()
@@ -46,6 +46,8 @@ function Desk() {
     return onDesk((e) => {
       if (e.kind === 'shown') {
         setShown(e.shown)
+        // 앱 창에 다녀오기 앞뒤의 누름을 이어 세지 않는다
+        taps.cancel()
         if (!e.shown) dismiss()
         deskLog(`shown ${e.shown}`)
         return
@@ -55,6 +57,7 @@ function Desk() {
         dismiss()
         return
       }
+      if (e.kind !== 'hold') return
       onHold(e.on, e.ms)
       deskLog(`hold ${e.on} ${e.ms}ms ${document.visibilityState} ${peekMode()}`)
     })
