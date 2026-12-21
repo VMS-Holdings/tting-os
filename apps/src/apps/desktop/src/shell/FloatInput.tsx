@@ -1,13 +1,14 @@
 // 떠 있는 입력. 셸이 화면 자리 위에 한 번만 그린다: 오늘 · 할 일 · 대화 · Explorer 에는 늘 떠 있고, 그 밖의 화면에서는 N · 「새 할 일」로 불러낸다.
 // 새 할 일: 보내면 할 일이 생기고 적은 글이 그 할 일 대화의 첫 메시지로 고른 모델에게 간다. 일반 대화가 열려 있으면 그 대화에 보낸다.
 // 대화 탭에서 할 일 방을 열면 숨는다: 할 일 대화와 Run 은 저마다 칸 아래 입력이 있다 (RoomComposer).
-import { Button, FloatComposer, FloatDock, FloatTarget, Kbd, Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, ModelPicker, type RichInputHandle, toast } from '@tting-task-manager/ui'
+import { Button, FloatComposer, FloatDock, FloatTarget, Kbd, Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, type RichInputHandle, toast } from '@tting-task-manager/ui'
 import { ChevronDown, Plus } from 'lucide-react'
 import * as React from 'react'
 import { useT } from '../i18n'
 import { useDraft } from '../parts/draft'
 import { useDuplicates } from '../parts/duplicate'
-import { modelOptions, pickerLabels, withCurrent } from '../parts/models'
+import { ModelEffortPicker } from '../parts/ModelEffortPicker'
+import { joinModel, splitModel } from '../parts/models'
 import { mentioned, usePeople, withoutMention } from '../parts/people'
 import { addFiles, AttachButton, DraftFiles, takeFiles, uploadFiles, useDraftFiles } from '../parts/files'
 import { AssigneeField, DueField, ProjectField } from '../parts/task-fields'
@@ -46,8 +47,8 @@ export function FloatInput({ route }: { route: Route }) {
   const workspace = useWorkspace()
   const people = usePeople()
   const agents = useLatest('agents.overview', {}, { scopes: ['agents', 'settings'] })
-  const standard = agents.data?.system_models.conversation ?? null
-  const model = room ? (room.session?.model ?? standard) : (picked ?? standard)
+  const area = agents.data?.areas[room && !room.session?.task_id ? 'chat' : 'task_chat']
+  const model = (room ? room.session?.model : picked) ?? area?.model ?? null
   // 준비되지 않았으면 할 일만 만든다
   const ready = modelReady(agents.data?.providers, model)
   const title = room ? '' : titleOf(text)
@@ -109,7 +110,7 @@ export function FloatInput({ route }: { route: Route }) {
     dup.reset()
     // 모델 목록이 아직 오지 않았으면 기다렸다가 정한다
     const known = agents.data ?? (await act('agents.overview', {}))
-    const to = picked ?? known?.system_models.conversation ?? null
+    const to = picked ?? known?.areas.task_chat.model ?? null
     const made = to && modelReady(known?.providers, to) ? await act('chat.create', { task: item.ref, model: to }) : undefined
     const said = made && (await act('chat.send', { session: made.id, text: body, ...(ids.length ? { files: ids } : {}) }))
     // 대화가 시작되지 않아도 첨부는 할 일에 남긴다
@@ -175,25 +176,16 @@ export function FloatInput({ route }: { route: Route }) {
 
   const picker = room ? (
     room.session && room.models ? (
-      <ModelPicker
-        className="w-auto min-w-0 shrink-0"
-        value={room.session.model ?? undefined}
-        models={modelOptions(withCurrent(room.models, room.session.model))}
+      <ModelEffortPicker
+        value={splitModel(room.session.model)}
+        catalog={room.models}
+        standing={area?.effort}
         turns={room.session.turns}
-        labels={pickerLabels(t('common.model'), t('chat.engine_locked'))}
-        aria-label={t('common.model')}
-        onChange={(m) => void act('chat.set_model', { session: room.session!.id, model: m }).then((r) => r && room.onModelChanged?.())}
+        onChange={(v) => void act('chat.set_model', { session: room.session!.id, model: joinModel(v) }).then((r) => r && room.onModelChanged?.())}
       />
     ) : null
   ) : model ? (
-    <ModelPicker
-      className="w-auto min-w-0 shrink-0"
-      value={model}
-      models={modelOptions(withCurrent(agents.data?.chat_models ?? [], model))}
-      labels={pickerLabels(t('common.model'))}
-      aria-label={t('common.model')}
-      onChange={setModel}
-    />
+    <ModelEffortPicker value={splitModel(model)} onChange={(v) => setModel(joinModel(v))} catalog={agents.data} standing={area?.effort} />
   ) : null
 
   return (
@@ -243,7 +235,7 @@ export function FloatInput({ route }: { route: Route }) {
         }
         tools={
           <>
-            {picker}
+            {picker ? <div className="shrink-0">{picker}</div> : null}
             {room ? null : (
               <span data-task-fields className="no-scrollbar flex min-w-0 items-center overflow-x-auto">
                 <AssigneeField value={assignee} onChange={setAssignee} />

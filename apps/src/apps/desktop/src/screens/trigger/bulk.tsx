@@ -1,9 +1,10 @@
 // 여러 할 일에 한 번에 Run 을 맡긴다: 거른 할 일을 미리 보고 같은 명세로 시작한다.
-import { Badge, Button, Dialog, DialogContent, ErrorLine, Field, Input, ListRow, ModelPicker, Select, SkeletonList, Textarea, toast } from '@tting-task-manager/ui'
+import { Badge, Button, Dialog, DialogContent, ErrorLine, Field, Input, ListRow, Select, SkeletonList, Textarea, toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import type { StartManyResult } from '../../api-types'
 import { useT } from '../../i18n'
-import { modelOptions, pickerLabels, withCurrent } from '../../parts/models'
+import { ModelEffortPicker } from '../../parts/ModelEffortPicker'
+import { joinModel, splitModel } from '../../parts/models'
 import { roleOptions, useRoles } from '../../parts/roles'
 import { StatusIcon, statusLabel } from '../../parts/task'
 import { refLabel } from '../../parts/task-source'
@@ -22,7 +23,9 @@ export function BulkDialog({ onClose }: { onClose: () => void }) {
   const [q, setQ] = React.useState('')
   const [note, setNote] = React.useState('')
   const [role, setRole] = React.useState('developer')
-  const [model, setModel] = React.useState<string>()
+  const [model, setModel] = React.useState(() => splitModel(''))
+  const own = roles.find((r) => r.name === role)
+  const run = agents.data?.areas.run
   const [busy, setBusy] = React.useState(false)
   const [result, setResult] = React.useState<StartManyResult | null>(null)
   const filter = { status, ...(topic.trim() ? { topic: topic.trim() } : {}), ...(q.trim() ? { q: q.trim() } : {}) }
@@ -30,7 +33,7 @@ export function BulkDialog({ onClose }: { onClose: () => void }) {
   const tasks = (preview.data?.items ?? []).filter((i) => i.kind === 'task')
   const start = async () => {
     setBusy(true)
-    const r = await act('runs.start_many', { ...filter, note: note.trim(), role, ...(model ? { model } : {}), limit: BULK_LIMIT })
+    const r = await act('runs.start_many', { ...filter, note: note.trim(), role, ...(model.model ? { model: joinModel(model) } : {}), limit: BULK_LIMIT })
     setBusy(false)
     if (!r) return
     toast(t('batch.bulk_done', { started: r.started.length, skipped: r.skipped.length }), { level: r.started.length ? 'ok' : 'info' })
@@ -119,21 +122,20 @@ export function BulkDialog({ onClose }: { onClose: () => void }) {
             <Field label={t('batch.bulk_note')} hint={t('batch.bulk_note_hint')} htmlFor="bulk-note">
               <Textarea id="bulk-note" rows={4} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('chat.spec_placeholder')} />
             </Field>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-3">
               <Field label={t('chat.role')}>
                 <Select aria-label={t('chat.role')} value={role} onValueChange={setRole} options={roleOptions(roles)} />
               </Field>
-              <Field label={t('common.model')}>
-                <ModelPicker
-                  size="md"
-                  className="w-full"
-                  value={model}
-                  onChange={setModel}
-                  models={modelOptions(withCurrent(agents.data?.chat_models ?? [], model))}
-                  labels={pickerLabels(t('trigger.model_default'))}
-                  aria-label={t('common.model')}
-                />
-              </Field>
+              <ModelEffortPicker
+                layout="fields"
+                pins
+                size="md"
+                value={model}
+                onChange={setModel}
+                catalog={agents.data}
+                standing={own?.effort || run?.effort}
+                follow={{ label: t('trigger.model_default'), model: own?.model || run?.model || '' }}
+              />
             </div>
           </div>
         )}

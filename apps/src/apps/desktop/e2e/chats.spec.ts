@@ -72,6 +72,7 @@ test('an old address of a chat with no task opens on Free chats, and a task room
 
 test('⌘K opens a chat with no task on Free chats and a task chat in its room', async ({ page }) => {
   await open(page, 'today')
+  await expect(side(page, 'chats')).toBeVisible()
   await page.keyboard.press('Meta+k')
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('combobox')).toBeFocused()

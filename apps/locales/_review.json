@@ -684,7 +684,9 @@
       "settings.remote.state.connecting",
       "settings.remote.state.online",
       "settings.remote.state.unavailable",
-      "chat.activity_by_remote"
+      "chat.activity_by_remote",
+      "work.effort_none",
+      "work.effort_default_of"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1367,7 +1369,9 @@
       "settings.remote.state.login_required",
       "settings.remote.state.connecting",
       "settings.remote.state.online",
-      "settings.remote.state.unavailable"
+      "settings.remote.state.unavailable",
+      "work.effort_none",
+      "work.effort_default_of"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -2041,7 +2045,9 @@
       "settings.remote.state.login_required",
       "settings.remote.state.connecting",
       "settings.remote.state.online",
-      "settings.remote.state.unavailable"
+      "settings.remote.state.unavailable",
+      "work.effort_none",
+      "work.effort_default_of"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -2716,7 +2722,9 @@
       "settings.remote.state.login_required",
       "settings.remote.state.connecting",
       "settings.remote.state.online",
-      "settings.remote.state.unavailable"
+      "settings.remote.state.unavailable",
+      "work.effort_none",
+      "work.effort_default_of"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -3391,7 +3399,9 @@
       "settings.remote.state.login_required",
       "settings.remote.state.connecting",
       "settings.remote.state.online",
-      "settings.remote.state.unavailable"
+      "settings.remote.state.unavailable",
+      "work.effort_none",
+      "work.effort_default_of"
     ]
   }
 }

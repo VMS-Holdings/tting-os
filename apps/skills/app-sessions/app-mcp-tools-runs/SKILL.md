@@ -20,7 +20,7 @@ Full self-contained work spec. Write all of: goal (exactly one) · scope (what t
 Role: `developer` (code implementation) · `design` (screen preview HTML) · `pm` (docs·research·organizing), or the name of a role the user created in settings (only when the user said that name). Leave empty if unclear.
 
 ## run_request.args.model
-Model for this Run only (e.g. `claude-sonnet-5-5`, `agy:gemini-4-neon-high`). Empty means the system Run model.
+Model for this Run only (e.g. `claude-sonnet-5-5`, `agy:gemini-4-neon-high`). Empty means the system Run model. Effort goes at the end: `claude-opus-5-5-low` · `-medium` · `-high` · `-xhigh` · `-max`; without it, the default effort is used.
 
 ## list_runs
 Shows the Run list, most recent first. Can filter by task · state.

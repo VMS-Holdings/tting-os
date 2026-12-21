@@ -1,10 +1,11 @@
 // 프롬프트 · 스킬 하나의 테스트: 후보(줄) × 모델(칸)을 네 번씩 돌려 목표에 가장 가까운 것을 찾고, 그 글로 바꾼다.
-import { AlertDialog, Badge, Button, Dialog, DialogContent, EmptyState, ErrorLine, Field, IconButton, Input, ModelPicker, Progress, ScrollArea, Section, SkeletonList, Textarea, cn, toast } from '@tting-task-manager/ui'
+import { AlertDialog, Badge, Button, Dialog, DialogContent, EmptyState, ErrorLine, Field, IconButton, Input, Progress, ScrollArea, Section, SkeletonList, Textarea, cn, toast } from '@tting-task-manager/ui'
 import { ArrowLeft, Pencil, Play, Plus, Square, X } from 'lucide-react'
 import * as React from 'react'
 import type { LabBench, LabCandidate, LabCase, LabCell } from '../../api-types'
 import { ago, useT } from '../../i18n'
-import { modelLabel, modelOptions, pickerLabels } from '../../parts/models'
+import { ModelEffortPicker } from '../../parts/ModelEffortPicker'
+import { joinModel, type ModelCatalog, modelChoices, modelLabel, splitModel, switchModel } from '../../parts/models'
 import { act, useLatest } from '../../shell/data'
 import { go } from '../../shell/nav'
 import { FRAME, ListBox } from '../skills/parts'
@@ -20,7 +21,7 @@ export function Bench({ id }: { id: string }) {
   const t = useT()
   const text = useSubjectText()
   const q = useLatest('lab.get', { id }, { scopes: ['lab', 'skills', 'skillhub', 'settings'] })
-  const models = useLatest('agents.work', {}, { scopes: ['settings', 'agents'] }).data?.chat_models ?? []
+  const catalog = useLatest('agents.work', {}, { scopes: ['settings', 'agents'] }).data
   const [picked, setPicked] = React.useState<{ candidate: string; model: string } | null>(null)
   const [editing, setEditing] = React.useState<LabCandidate | null>(null)
   const [editingCase, setEditingCase] = React.useState<LabCase | null>(null)
@@ -75,7 +76,7 @@ export function Bench({ id }: { id: string }) {
                 b={b}
                 best={best ?? null}
                 shown={shown ?? null}
-                models={models}
+                catalog={catalog}
                 label={label}
                 onPick={setPicked}
                 onEdit={setEditing}
@@ -215,7 +216,7 @@ function Matrix({
   b,
   best,
   shown,
-  models,
+  catalog,
   label,
   onPick,
   onEdit,
@@ -226,7 +227,7 @@ function Matrix({
   b: LabBench
   best: LabCell | null
   shown: LabCell | null
-  models: string[]
+  catalog: ModelCatalog | undefined
   label: (c: LabCandidate) => string
   onPick: (c: { candidate: string; model: string }) => void
   onEdit: (c: LabCandidate) => void
@@ -237,20 +238,37 @@ function Matrix({
   const t = useT()
   const floor = floorOf(b)
   const planned = b.cases.length * TURNS
-  const left = models.filter((m) => !b.models.includes(m))
+  const locked = !!b.running
+  const used = (m: string) => b.models.some((x) => splitModel(x).model === splitModel(m).model)
+  // 아직 견주지 않은 모델을 먼저, 없으면 쓰던 모델의 다른 노력을 더한다
+  const added = modelChoices(catalog)
+    .map((c, _, all) => joinModel(switchModel(all, c.model, '', b.models)))
+    .filter((m) => !b.models.includes(m))
+    .sort((a, z) => Number(used(a)) - Number(used(z)))[0]
   return (
     <div className="overflow-x-auto rounded-lg border border-line bg-panel" data-testid="lab-matrix">
       <div className="flex min-w-fit items-center gap-2 border-b border-line px-3 py-2">
         <span className={cn(NAME_COL, 'text-meta text-ink2')}>{t('lab.candidates')}</span>
         {b.models.map((m) => (
-          <span key={m} className={cn(CELL, 'flex items-center gap-1 px-2 text-sub font-medium text-ink')}>
-            <span className="min-w-0 truncate">{modelLabel(m)}</span>
-            <IconButton size="sm" disabled={b.models.length === 1 || !!b.running} label={t('lab.remove')} onClick={() => onModels(b.models.filter((x) => x !== m))}>
+          <span key={m} className={cn(CELL, 'flex items-start gap-1')}>
+            <ModelEffortPicker
+              layout="stack"
+              value={splitModel(m)}
+              onChange={(v) => onModels(b.models.map((x) => (x === m ? joinModel(v) : x)))}
+              catalog={catalog}
+              standing={b.effort}
+              taken={b.models.filter((x) => x !== m)}
+              disabled={locked}
+            />
+            <IconButton size="sm" disabled={b.models.length === 1 || locked} label={t('lab.remove')} onClick={() => onModels(b.models.filter((x) => x !== m))}>
               <X />
             </IconButton>
           </span>
         ))}
-        <ModelPicker className="w-32 shrink-0" onChange={(m) => onModels([...b.models, m])} models={modelOptions(left)} labels={pickerLabels(t('lab.model_add'))} aria-label={t('lab.model_add')} disabled={!!b.running || !left.length} />
+        <Button size="sm" variant="ghost" className="w-32 shrink-0" disabled={locked || !added} onClick={() => added && onModels([...b.models, added])} data-testid="lab-add-model">
+          <Plus />
+          {t('lab.model_add')}
+        </Button>
       </div>
       {b.candidates.map((c) => (
         <div key={c.id} data-candidate={c.id} className="flex min-w-fit items-stretch gap-2 border-b border-line px-3 py-2">

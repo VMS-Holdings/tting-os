@@ -109,6 +109,7 @@ struct TraceArgs {
 struct RoleArgs {
     role: String,
     model: String,
+    effort: Option<String>,
 }
 #[derive(Deserialize)]
 struct SwitchArgs {
@@ -332,7 +333,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     r.handle(
         &ctx,
         "agents.set_system_model",
-        |c, a: RoleArgs| async move { agents::set_system_model(&c, &a.role, &a.model) },
+        |c, a: RoleArgs| async move {
+            agents::set_system_model(&c, &a.role, &a.model, a.effort.as_deref())
+        },
     );
     r.handle(&ctx, "agents.work", |c, _: NoArgs| async move {
         Ok(design::view(&c))

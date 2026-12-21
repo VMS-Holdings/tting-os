@@ -8,8 +8,9 @@ use std::sync::Arc;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use serde_yaml::Value as Yaml;
+use tting_task_manager_base::chat_models::split_effort;
 use tting_task_manager_base::{AppError, AppResult};
-use tting_task_manager_config::{BUILTIN_ROLES, EFFORTS, EditOp, ROLE_SLOTS, WorkArea};
+use tting_task_manager_config::{BUILTIN_ROLES, Config, EFFORTS, EditOp, ROLE_SLOTS, WorkArea};
 use tting_task_manager_model::catalog;
 use tting_task_manager_runtime::Ctx;
 
@@ -71,15 +72,24 @@ fn role_skill(name: &str) -> String {
     format!("roles/role-{name}")
 }
 
+/// 영역이 지금 쓰는 (모델, 노력).
+pub(crate) fn area_default(cfg: &Config, a: WorkArea) -> (String, String) {
+    let model = catalog::resolve(&cfg.area_model(a));
+    let (id, own) = split_effort(&model);
+    let effort = own.map_or_else(|| cfg.work.area(a).effort.clone(), String::from);
+    (id.to_string(), effort)
+}
+
 pub(crate) fn view(ctx: &Arc<Ctx>) -> Value {
     let cfg = ctx.config();
     let areas: serde_json::Map<String, Value> = WorkArea::ALL
         .into_iter()
         .map(|a| {
             let s = cfg.work.area(a);
+            let (model, effort) = area_default(&cfg, a);
             let mut v = json!({
-                "model": catalog::resolve(&cfg.area_model(a)),
-                "effort": s.effort,
+                "model": model,
+                "effort": effort,
                 "ask": s.ask,
                 "deny": s.deny,
                 "skills": area_skills(a),
@@ -111,13 +121,13 @@ pub(crate) fn view(ctx: &Arc<Ctx>) -> Value {
     json!({
         "areas": areas,
         "roles": roles,
-        "efforts": EFFORTS,
         "tools": TOOLS,
         "chat_models": catalog::choices(&cfg.models),
+        "model_efforts": catalog::current().efforts(),
     })
 }
 
-fn check_effort(e: &str) -> AppResult<()> {
+pub(crate) fn check_effort(e: &str) -> AppResult<()> {
     if e.is_empty() || EFFORTS.contains(&e) {
         Ok(())
     } else {
@@ -125,7 +135,7 @@ fn check_effort(e: &str) -> AppResult<()> {
     }
 }
 
-fn check_model(m: &str, empty_ok: bool) -> AppResult<()> {
+pub(crate) fn check_model(m: &str, empty_ok: bool) -> AppResult<()> {
     if (m.is_empty() && empty_ok) || tting_task_manager_base::chat_models::is_valid_model_setting(m)
     {
         Ok(())

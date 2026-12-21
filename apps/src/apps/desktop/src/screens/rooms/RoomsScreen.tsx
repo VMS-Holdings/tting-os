@@ -7,7 +7,7 @@ import { dayTime, hhmm, localDay, shortDate, useT } from '../../i18n'
 import { type LiveKinds, useLiveKinds, withoutOpen } from '../../parts/live'
 import { useChatEvents } from '../../parts/live-chat'
 import { FilesButton } from '../../parts/files'
-import { modelLabel } from '../../parts/models'
+import { type ModelCatalog, modelLabel } from '../../parts/models'
 import { Screen, TaskScreen } from '../../parts/screen'
 import { LiveBadge, statusLabel, TaskRow } from '../../parts/task'
 import { shellAction } from '../../shell/actions'
@@ -73,7 +73,7 @@ function Rooms({ route, active, kind }: ScreenProps & { kind: 'task' | 'free' })
   if (!free && route.task) main = <TaskBench key={route.task} taskRef={route.task} live={live.get(route.task)} runId={route.run} out={route.out} seq={route.seq} active={active} />
   else if (free && route.session) {
     const s = rooms.data?.items.find((x) => x.id === route.session)
-    main = <FreeRoom key={route.session} id={route.session} live={live.get(route.session)} meta={s} models={agents.data?.chat_models} seq={route.seq} active={active} onChanged={rooms.reload} />
+    main = <FreeRoom key={route.session} id={route.session} live={live.get(route.session)} meta={s} models={agents.data} seq={route.seq} active={active} onChanged={rooms.reload} />
   } else if (rooms.data && !rooms.data.items.length)
     main = (
       <div data-testid="rooms-none" className="h-full">
@@ -267,7 +267,7 @@ function FreeRoom({
   id: string
   live: LiveKind | undefined
   meta: Session | undefined
-  models: string[] | undefined
+  models: ModelCatalog | undefined
   seq?: number
   active: boolean
   onChanged: () => void

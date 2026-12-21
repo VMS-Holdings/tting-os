@@ -3,6 +3,7 @@
 // 대화 탭에서 할 일 방을 열면 떠 있는 입력은 숨고, 할 일 대화와 Run 이 칸 아래 입력(RoomComposer)을 쓴다.
 import * as React from 'react'
 import type { Item, Session } from '../api-types'
+import type { ModelCatalog } from '../parts/models'
 import type { ComposerDraft } from '../screens/today/TaskComposer'
 import { go, peekRoute, type Route, type ScreenId } from './nav'
 
@@ -21,7 +22,7 @@ export interface RoomTarget {
   busy: boolean
   /** 모델 고르기 (방이 아직 없으면 null) */
   session: Session | null
-  models: string[] | undefined
+  models: ModelCatalog | undefined
   /** 보내지 못했으면 false: 쓰던 글을 되돌려 놓는다 */
   send: (text: string, files: string[]) => Promise<boolean>
   stop?: () => void

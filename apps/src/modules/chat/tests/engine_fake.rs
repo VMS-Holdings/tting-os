@@ -154,7 +154,10 @@ async fn engine_with_fake_claude() {
     eng.stop(&s.id);
     let _ = next_chat(&mut rx, &s.id, "closed", 5).await;
 
-    // 2. 같은 방 다음 발화는 --resume
+    // 2. 같은 방 다음 발화는 --resume, 바꾼 노력은 여기부터
+    tting_task_manager_chat::set_model(&ctx, &s.id, "claude-haiku-5-5-low")
+        .await
+        .unwrap();
     eng.send(&s.id, "한 번 더", json!({})).await.unwrap();
     let ap = next_chat(&mut rx, &s.id, "approval", 15)
         .await
@@ -171,6 +174,9 @@ async fn engine_with_fake_claude() {
     )
     .unwrap();
     assert!(last_args.windows(2).any(|w| w[0] == "--resume"));
+    for pair in [["--model", "claude-haiku-5-5"], ["--effort", "low"]] {
+        assert!(last_args.windows(2).any(|w| w == pair), "{last_args:?}");
+    }
     let msgs = store::messages(&pool, &s.id, None, 50).await.unwrap();
     assert_eq!(
         msgs.iter().rfind(|m| m.role == "tool").unwrap().meta["tool"]["isError"],

@@ -76,6 +76,7 @@ impl Fixed {
 pub(crate) struct Bench {
     subject: Subject,
     judge: String,
+    effort: String,
     in_use: String,
     target: i64,
     pub models: Vec<String>,
@@ -176,6 +177,7 @@ impl Bench {
         }
         Ok(Self {
             judge: tting_task_manager_model::catalog::resolve(&cfg.models.judge),
+            effort: subject.effort(&cfg),
             in_use,
             target: saved.target.unwrap_or(TARGET),
             models,
@@ -332,6 +334,7 @@ impl Bench {
         let mut v = self.summary();
         let more = json!({
             "judge": self.judge,
+            "effort": self.effort,
             "models": self.models,
             "candidates": candidates,
             "cases": self.cases,

@@ -8,14 +8,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tting_task_manager_base::chat_models::{Engine, engine_model_id};
+use tting_task_manager_base::chat_models::{Engine, engine_model_id, split_effort, with_effort};
 use tting_task_manager_base::{AppError, AppResult};
-use tting_task_manager_config::{EditOp, MODEL_ROLES};
+use tting_task_manager_config::{EditOp, MODEL_ROLES, WorkArea};
 use tting_task_manager_model::catalog::{self, Catalog, EngineModels};
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::NoticeLevel;
 
 use crate::cli_accounts::{self, ClaudeWatch, PROVIDERS, PollPlan};
+use crate::design::{self, AreaArgs, area_default};
 use crate::engine::{EngineHolder, engine};
 
 pub fn overview(ctx: &Arc<Ctx>) -> Value {
@@ -30,11 +31,20 @@ pub fn overview(ctx: &Arc<Ctx>) -> Value {
             p["models_at"] = json!(m.read_at);
         }
     }
-    let m = ctx.config().models;
+    let cfg = ctx.config();
+    let areas: serde_json::Map<String, Value> = WorkArea::ALL
+        .into_iter()
+        .map(|a| {
+            let (model, effort) = area_default(&cfg, a);
+            (a.as_str().into(), json!({"model": model, "effort": effort}))
+        })
+        .collect();
     json!({
         "providers": providers,
-        "system_models": catalog::system(&m),
-        "chat_models": catalog::choices(&m),
+        "system_models": catalog::system(&cfg.models),
+        "chat_models": catalog::choices(&cfg.models),
+        "model_efforts": list.efforts(),
+        "areas": areas,
     })
 }
 
@@ -133,13 +143,14 @@ fn replaced(
     next: &Catalog,
 ) -> std::collections::BTreeMap<String, String> {
     let s = cfg.models.system();
-    let areas = tting_task_manager_config::WorkArea::ALL.map(|a| cfg.area_model(a));
+    let areas = WorkArea::ALL.map(|a| cfg.area_model(a));
     let roles = cfg.roles.values().map(|r| r.model.trim().to_string());
     [s.judge, s.batch]
         .into_iter()
         .chain(areas)
         .chain(roles)
         .filter(|m| !m.is_empty())
+        .map(|m| split_effort(&m).0.to_string())
         .map(|m| (m.clone(), next.resolve(&m)))
         .filter(|(saved, used)| saved != used && before.resolve(saved) != *used)
         .collect()
@@ -179,19 +190,44 @@ fn sum_spend(rows: &[(Option<String>, String, f64)]) -> Value {
         .into()
 }
 
-/// `agents.set_system_model` — config.yml `models.<role>` 만 고친다.
-pub fn set_system_model(ctx: &Arc<Ctx>, role: &str, model: &str) -> AppResult<Value> {
+/// `agents.set_system_model` — 대화 · Run 은 그 영역의 기본값이고, 판정 · 일괄은 `models.<role>` 에 노력까지 적는다.
+/// `effort` 를 주지 않으면 `model` 에 붙은 노력을 쓰고, 그것도 없으면 노력은 그대로 둔다.
+pub fn set_system_model(
+    ctx: &Arc<Ctx>,
+    role: &str,
+    model: &str,
+    effort: Option<&str>,
+) -> AppResult<Value> {
     if !MODEL_ROLES.contains(&role) {
         return Err(AppError::invalid(format!("unknown role: {role}")));
     }
-    let empty_run = role == "run" && model.is_empty();
-    if !empty_run && !tting_task_manager_base::chat_models::is_valid_model_setting(model) {
-        return Err(AppError::invalid(format!("invalid model: {model}")));
+    let (id, own) = split_effort(model);
+    let effort = effort.or(own);
+    let area = match role {
+        "conversation" => Some(WorkArea::Chat),
+        "run" => Some(WorkArea::Run),
+        _ => None,
+    };
+    if let Some(area) = area {
+        design::set_area(
+            ctx,
+            AreaArgs {
+                area: area.as_str().into(),
+                model: Some(id.into()),
+                effort: effort.map(String::from),
+                ask: None,
+                deny: None,
+            },
+        )?;
+        return Ok(overview(ctx)["system_models"].clone());
     }
+    design::check_model(id, false)?;
+    design::check_effort(effort.unwrap_or_default())?;
+    let model = with_effort(id, effort);
     tting_task_manager_config::edit_config_file(
         &ctx.paths,
         None,
-        &[EditOp::set(&["models", role], model)],
+        &[EditOp::set(&["models", role], model.as_str())],
     )?;
     ctx.reload_config()?;
     ctx.events.changed("settings");

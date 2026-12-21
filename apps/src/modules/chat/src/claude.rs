@@ -103,10 +103,9 @@ pub(crate) fn chat_args(s: &SpawnSpec) -> Vec<String> {
     ]
     .map(String::from)
     .to_vec();
-    a.extend(["--model".into(), s.model.clone()]);
-    if let Some(e) = s.effort.as_ref().filter(|e| !e.is_empty()) {
-        a.extend(["--effort".into(), e.clone()]);
-    }
+    let effort = s.effort.as_deref().unwrap_or_default();
+    let model = tting_task_manager_model::claude_model_args(&s.model, effort);
+    a.extend(model.into_iter().map(String::from));
     // ask 규칙은 allow 보다 앞선다 — 사용자의 ~/.claude 허락 규칙이 있어도 카드로 온다
     let mut ask = ask_rules();
     ask.extend(s.ask.iter().cloned());

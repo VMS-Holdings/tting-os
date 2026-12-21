@@ -1,4 +1,4 @@
-//! 모델 식별 규약. Claude 는 맨 모델 ID, Antigravity 는 `agy:<id>`.
+//! 모델 식별 규약. Claude 는 맨 모델 ID, Antigravity 는 `agy:<id>`. 노력은 둘 다 뒤에 붙는다 (`claude-opus-5-5-high`).
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -8,6 +8,8 @@ pub enum Engine {
 }
 
 pub const AGY_PREFIX: &str = "agy:";
+/// claude `--effort` 값. 없으면 엔진 기본.
+pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 pub fn engine_of_model(model: &str) -> Engine {
     if model.starts_with(AGY_PREFIX) {
@@ -20,6 +22,23 @@ pub fn engine_of_model(model: &str) -> Engine {
 /// 엔진 CLI 에 넘길 모델 ID (`agy:` 접두사 제거).
 pub fn engine_model_id(model: &str) -> &str {
     model.strip_prefix(AGY_PREFIX).unwrap_or(model)
+}
+
+/// Claude 모델 값을 (`--model`, `--effort`) 로 가른다. Antigravity 의 노력은 CLI 가 준 모델 ID 의 일부라 가르지 않는다.
+pub fn split_effort(model: &str) -> (&str, Option<&str>) {
+    match model.rsplit_once('-') {
+        Some((id, e)) if engine_of_model(model) == Engine::Claude && EFFORTS.contains(&e) => {
+            (id, Some(e))
+        }
+        _ => (model, None),
+    }
+}
+
+pub fn with_effort(model: &str, effort: Option<&str>) -> String {
+    match effort.filter(|e| !e.is_empty()) {
+        Some(e) if engine_of_model(model) == Engine::Claude => format!("{model}-{e}"),
+        _ => model.to_string(),
+    }
 }
 
 /// 대화가 한 턴 이상 진행된 방은 같은 엔진 모델로만 바꿀 수 있다 (엔진 잠금).
@@ -48,6 +67,24 @@ mod tests {
             "gemini-4-neon-high"
         );
         assert_eq!(engine_model_id("claude-sonnet-5-5"), "claude-sonnet-5-5");
+    }
+
+    #[test]
+    fn effort_is_the_tail_of_a_claude_model() {
+        for (model, id, effort) in [
+            ("claude-opus-5-5-high", "claude-opus-5-5", Some("high")),
+            ("claude-opus-5-5", "claude-opus-5-5", None),
+            ("opus-max", "opus", Some("max")),
+            ("agy:gemini-4-neon-high", "agy:gemini-4-neon-high", None),
+        ] {
+            assert_eq!(split_effort(model), (id, effort), "{model}");
+            assert_eq!(with_effort(id, effort), model);
+        }
+        assert_eq!(with_effort("claude-opus-5-5", Some("")), "claude-opus-5-5");
+        assert_eq!(
+            with_effort("agy:gemini-4-flash", Some("low")),
+            "agy:gemini-4-flash"
+        );
     }
 
     #[test]

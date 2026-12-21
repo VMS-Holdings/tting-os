@@ -37,7 +37,7 @@ Gets or changes the system Run model (`models.run`). Setting an empty value foll
 `get` or `set`.
 
 ## work_engine.args.model
-Model to set (`claude-...` or `agy:<id>`).
+Model to set (`claude-...` or `agy:<id>`). A Claude model can end with an effort (`claude-opus-5-5-high`); without one the saved effort stays.
 
 ## work_handoff
 Hands an in-progress or stopped Run/chat to another engine: cut safely → turn the chat·tool progress into a carry-over record → switch the model and continue in a new engine session.
@@ -70,7 +70,7 @@ Full work spec (`start`).
 Role (`start`): developer · design · pm or my role name from settings.
 
 ## work_run_control.args.model
-Model (`start`).
+Model (`start`). A Claude model can end with an effort (`claude-opus-5-5-high`).
 
 ## work_run_control.args.state
 State filter (`list`).
@@ -100,7 +100,7 @@ Task reference (`create` · `room_of_task`).
 Message to send (`send`).
 
 ## work_chat_control.args.model
-Model (`create` · `set_model`). A room whose chat has started can only switch to a model of the same engine.
+Model (`create` · `set_model`). A Claude model can end with an effort (`claude-opus-5-5-high`). A room whose chat has started can only switch to a model of the same engine.
 
 ## work_chat_control.args.title
 Room title (`create`).

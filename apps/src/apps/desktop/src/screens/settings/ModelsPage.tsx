@@ -1,10 +1,11 @@
 // 설정 → Coding Agent: 제공자별 계정 · 사용량 · 모델 목록 · 역할별 시스템 모델
-import { AlertDialog, Badge, Button, ErrorLine, IconButton, ModelPicker, Progress, SkeletonList, Status, toast } from '@tting-task-manager/ui'
+import { AlertDialog, Badge, Button, ErrorLine, IconButton, Progress, SkeletonList, Status, toast } from '@tting-task-manager/ui'
 import { Trash2 } from 'lucide-react'
 import * as React from 'react'
 import type { AgentAccount, Provider, SystemModelRole } from '../../api-types'
 import { ago, dayTime, useT } from '../../i18n'
-import { modelLabel, modelOptions, pickerLabels, withCurrent } from '../../parts/models'
+import { ModelEffortPicker } from '../../parts/ModelEffortPicker'
+import { fromFields, joinModel, type ModelEffort, modelLabel, splitModel, toFields } from '../../parts/models'
 import { providerName, usageLabel } from '../../parts/providers'
 import { act, useLatest } from '../../shell/data'
 import { SettingsPage, SettingsRow, SettingsSection } from './parts'
@@ -30,9 +31,15 @@ export function ModelsPage() {
       </SettingsPage>
     )
   const d = q.data
-  const setRole = async (role: SystemModelRole, model: string) => {
-    if ((await act('agents.set_system_model', { role, model })) !== undefined) {
-      toast(t('settings.system_model_saved', { role: t(`settings.role_${role}`), model: modelLabel(model) }), { level: 'ok' })
+  const now: Record<SystemModelRole, ModelEffort> = {
+    conversation: fromFields(d.areas.chat.model, d.areas.chat.effort),
+    run: fromFields(d.areas.run.model, d.areas.run.effort),
+    judge: splitModel(d.system_models.judge),
+    batch: splitModel(d.system_models.batch),
+  }
+  const setRole = async (role: SystemModelRole, v: ModelEffort) => {
+    if ((await act('agents.set_system_model', { role, ...toFields(v) })) !== undefined) {
+      toast(t('settings.system_model_saved', { role: t(`settings.role_${role}`), model: modelLabel(joinModel(v)) }), { level: 'ok' })
       q.reload()
     }
   }
@@ -41,14 +48,7 @@ export function ModelsPage() {
       <SettingsSection title={t('settings.system_models')} description={t('settings.system_models_hint')}>
         {ROLES.map((r) => (
           <SettingsRow key={r} label={t(`settings.role_${r}`)} hint={t(`settings.role_hint_${r}`)}>
-            <ModelPicker
-              className="w-60"
-              value={d.system_models[r]}
-              onChange={(m) => void setRole(r, m)}
-              models={modelOptions(withCurrent(d.chat_models, d.system_models[r]))}
-              labels={pickerLabels(t('common.model'))}
-              aria-label={t(`settings.role_${r}`)}
-            />
+            <ModelEffortPicker className="w-48" effortClassName="w-36" value={now[r]} onChange={(v) => void setRole(r, v)} catalog={d} aria-label={t(`settings.role_${r}`)} />
           </SettingsRow>
         ))}
       </SettingsSection>
@@ -62,6 +62,7 @@ export function ModelsPage() {
 
 function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => void }) {
   const t = useT()
+  const models = [...new Set(p.models?.map((m) => splitModel(m).model))]
   const [reading, setReading] = React.useState(false)
   const [listing, setListing] = React.useState(false)
   const installed = p.installed !== false
@@ -113,11 +114,11 @@ function ProviderSection({ p, onSwitched }: { p: Provider; onSwitched: () => voi
         <SettingsRow
           data-models-row={p.id}
           label={t('settings.menu.models')}
-          hint={p.models_at ? t('settings.models_read', { n: p.models?.length ?? 0, when: ago(p.models_at) }) : t('settings.models_unread')}
+          hint={p.models_at ? t('settings.models_read', { n: models.length, when: ago(p.models_at) }) : t('settings.models_unread')}
           below={
-            p.models?.length ? (
+            models.length ? (
               <div className="flex flex-wrap gap-1.5">
-                {p.models.map((m) => (
+                {models.map((m) => (
                   <Badge key={m} tone="outline" size="md">
                     {modelLabel(m)}
                   </Badge>
