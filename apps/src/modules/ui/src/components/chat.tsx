@@ -348,7 +348,7 @@ export function FloatComposer({
       {...p}
     >
       {over ? <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl border-2 border-accent bg-panel text-sub font-medium text-ink">{labels.drop}</div> : null}
-      {top ? <div className="flex flex-col gap-2 px-2 pt-2">{top}</div> : null}
+      {top ? <div className="flex min-h-0 flex-col gap-2 px-2 pt-2">{top}</div> : null}
       {files ? <div data-float-files className="flex max-h-float-files flex-wrap gap-2 overflow-y-auto px-2.5 pt-2.5">{files}</div> : null}
       <RichInput
         ref={ref}
@@ -364,9 +364,9 @@ export function FloatComposer({
           onFiles?.({ files: got, folders: [] }, 'paste')
           return true
         }}
-        className="max-h-float-text min-h-float-line w-full overflow-y-auto px-3.5 pt-3 pb-1 text-sub text-ink"
+        className="max-h-float-text min-h-float-line w-full shrink-0 overflow-y-auto px-3.5 pt-3 pb-1 text-sub text-ink"
       />
-      <div data-float-row className="flex h-11 items-center gap-1.5 px-2 pb-1">
+      <div data-float-row className="flex h-11 shrink-0 items-center gap-1.5 px-2 pb-1">
         {attach}
         {target}
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">{tools}</div>

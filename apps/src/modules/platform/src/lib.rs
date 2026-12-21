@@ -20,9 +20,9 @@ pub mod sandbox;
 mod teams;
 
 pub use display::prefer_x11_on_wayland;
-pub use focus::{FRAME_WITHOUT_BUTTONS, activate_app, front_app, is_front};
+pub use focus::{FIXED_WINDOW_RESIZES, FRAME_WITHOUT_BUTTONS, activate_app, front_app, is_front};
 #[cfg(target_os = "macos")]
-pub use focus::{hide_window_buttons, window_seen};
+pub use focus::{hide_window_buttons, set_window_height, window_seen};
 pub use keys::{HoldKeys, escape_down, hold_keys};
 pub use machine::{Machine, computer_name, device_id, machine};
 #[cfg(feature = "mic")]

@@ -108,6 +108,46 @@ test('clicking the character opens the form and a right click opens its menu', a
   await expect(assistant(page)).toHaveAttribute('data-mode', 'form')
 })
 
+test('a long talk grows the balloon, then scrolls inside it without leaving the window', async ({ page }) => {
+  // 대화가 보이는 동안 데스크톱이 창을 이 높이까지 키운다
+  await page.setViewportSize({ width: 560, height: 760 })
+  await character(page).click()
+  const talk = page.getByTestId('assistant-talk')
+  const answers = talk.getByText('Tting', { exact: true })
+  let told = 0
+  const say = async (text: string) => {
+    await assistant(page).locator('[data-rich-input]').fill(text)
+    await page.keyboard.press('Enter')
+    await expect(answers).toHaveCount(++told)
+    await expect(assistant(page).getByRole('button', { name: 'Stop' })).toHaveCount(0)
+  }
+  const heightOf = async () => (await talk.boundingBox())!.height
+  const seen = () => talk.locator('[data-radix-scroll-area-viewport]').evaluate((el) => ({ top: el.scrollTop, hidden: el.scrollHeight - el.clientHeight }))
+
+  await say('Hello')
+  const short = await heightOf()
+  expect((await seen()).hidden).toBeLessThanOrEqual(1)
+  await say(Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join('\n'))
+  await expect.poll(heightOf).toBeGreaterThan(400)
+  expect(await heightOf()).toBeGreaterThan(short)
+  expect(await heightOf()).toBeLessThanOrEqual(440)
+  // 새 글이 오면 맨 아래가 보인다
+  await expect.poll(async () => { const s = await seen(); return s.hidden > 100 && s.hidden - s.top <= 1 }).toBe(true)
+
+  await talk.hover()
+  await page.mouse.wheel(0, -200)
+  await expect.poll(async () => { const s = await seen(); return s.hidden - s.top }).toBeGreaterThan(100)
+  const box = (await assistant(page).boundingBox())!
+  expect(box.y).toBeGreaterThanOrEqual(0)
+
+  // 창이 낮으면 대화만 줄고 입력칸과 제목은 그대로 보인다
+  await page.setViewportSize({ width: 560, height: 420 })
+  await expect.poll(async () => (await assistant(page).boundingBox())!.y).toBeGreaterThanOrEqual(0)
+  await expect(assistant(page).getByRole('heading', { name: 'How can I help?' })).toBeInViewport({ ratio: 1 })
+  await expect(assistant(page).getByRole('button', { name: 'Send' })).toBeInViewport({ ratio: 1 })
+  expect((await seen()).hidden).toBeGreaterThan(100)
+})
+
 test('the widget hides while the tting-task-manager window is in front', async ({ page }) => {
   await character(page).click()
   await expect(assistant(page)).toHaveAttribute('data-mode', 'form')

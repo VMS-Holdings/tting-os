@@ -7,7 +7,7 @@ import { cn } from '../lib/cn'
 import { Dot, type Tone } from './basics'
 import { Tooltip } from './overlay'
 
-
+/** 높이를 `h-*` · `flex-1` 로 정하든 `max-h-*` 로 막든, 넘친 만큼 스크롤된다 */
 export function ScrollArea({
   className,
   children,
@@ -16,8 +16,8 @@ export function ScrollArea({
   ...p
 }: React.ComponentProps<typeof ScrollPrimitive.Root> & { viewportRef?: React.Ref<HTMLDivElement>; horizontal?: boolean }) {
   return (
-    <ScrollPrimitive.Root className={cn('relative min-h-0 overflow-hidden', className)} {...p}>
-      <ScrollPrimitive.Viewport ref={viewportRef} className="size-full rounded-[inherit] [&>div]:!block">
+    <ScrollPrimitive.Root className={cn('relative flex min-h-0 flex-col overflow-hidden', className)} {...p}>
+      <ScrollPrimitive.Viewport ref={viewportRef} className="size-full min-h-0 rounded-[inherit] [&>div]:!block">
         {children}
       </ScrollPrimitive.Viewport>
       <ScrollBar />

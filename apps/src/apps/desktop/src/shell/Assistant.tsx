@@ -8,6 +8,7 @@ import type { AssistantMoodId, SettingsView } from '../api-types'
 import { type MsgKey, t as tt, useLang, useT } from '../i18n'
 import { fileSize } from '../parts/files'
 import { Transcript } from '../screens/rooms/Transcript'
+import { useFollow } from '../screens/rooms/useFollow'
 import { useSession } from '../screens/rooms/useSession'
 import { useSettings } from '../screens/settings/useSettings'
 import { dismiss, setMode, setMood, talkIn, useAssistantMode, useAssistantMood, useAssistantSession } from './assistant-state'
@@ -85,11 +86,7 @@ function useTalk(session: string | null) {
   const view = useSession(session, true)
   const now = React.useRef({ view, session, workspace })
   now.current = { view, session, workspace }
-  const scroll = React.useRef<HTMLDivElement>(null)
   const working = starting || view.busy || view.running
-  React.useEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
-  }, [view.messages, view.live, view.approvals, view.failure, view.busy])
   const send = React.useCallback(async (text: string): Promise<boolean> => {
     const { view, session, workspace } = now.current
     setStarting(true)
@@ -104,17 +101,18 @@ function useTalk(session: string | null) {
     now.current.view.reload()
     return true
   }, [])
-  return { view, working, starting, scroll, send }
+  return { view, working, starting, send }
 }
 
-function Talk({ session, talk }: { session: string | null; talk: ReturnType<typeof useTalk> }) {
+/** 대화가 길어지면 `talk` 까지 커지고, 그다음부터 스크롤된다 */
+function Talk({ session, talk }: { session: string; talk: ReturnType<typeof useTalk> }) {
   const { data: settings } = useSettings()
-  if (!session) return null
-  const { view } = talk
+  const { view, working } = talk
+  const { vp, body } = useFollow(view.messages, session)
   return (
-    <ScrollArea className="max-h-60" viewportRef={talk.scroll}>
-      <div className="px-1.5">
-        <Transcript session={session} answerer={assistantName(settings)} messages={view.messages} live={view.live} busy={view.busy} running={talk.working} approvals={view.approvals} failure={view.failure} onAnswered={view.reload} />
+    <ScrollArea data-testid="assistant-talk" className="max-h-talk" viewportRef={vp}>
+      <div ref={body} className="px-1.5 [overflow-anchor:none]">
+        <Transcript session={session} answerer={assistantName(settings)} messages={view.messages} live={view.live} busy={view.busy} running={working} approvals={view.approvals} failure={view.failure} onAnswered={view.reload} />
       </div>
     </ScrollArea>
   )
@@ -150,6 +148,7 @@ function Form({ session, onMood }: { session: string | null; onMood: (m: Assista
     <div role="dialog" aria-label={assistantName(settings)} className={`pointer-events-auto ${BALLOON}`}>
       <FloatComposer
         ref={input}
+        className="flex max-h-balloon-tall flex-col"
         value={text}
         onChange={setText}
         onSubmit={() => void send()}
@@ -181,7 +180,7 @@ function Form({ session, onMood }: { session: string | null; onMood: (m: Assista
                 <X />
               </IconButton>
             </div>
-            <Talk session={session} talk={talk} />
+            {session ? <Talk session={session} talk={talk} /> : null}
           </>
         }
       />
@@ -313,7 +312,7 @@ function Voice({ session, onMood }: { session: string | null; onMood: (m: Assist
 
   return (
     <div role="dialog" aria-label={assistantName(settings)} data-testid="assistant-voice" data-phase={phase} className={`pointer-events-auto ${BALLOON}`}>
-      <div className="flex flex-col rounded-xl border border-input bg-panel shadow-pop">
+      <div className="flex max-h-balloon-tall flex-col rounded-xl border border-input bg-panel shadow-pop">
         <div className="flex items-center gap-2 px-3.5 pt-2.5">
           <span aria-hidden className={cn('size-2 shrink-0 rounded-full', hearing ? 'bg-accent' : 'bg-input', speaking && 'animate-pulse motion-reduce:animate-none')} />
           <h2 aria-live="polite" className="min-w-0 flex-1 truncate text-sub font-semibold text-ink">
@@ -352,8 +351,8 @@ function Voice({ session, onMood }: { session: string | null; onMood: (m: Assist
         ) : (
           <ErrorLine className="mx-3.5 mb-2">{t(error)}</ErrorLine>
         )}
-        <Talk session={session} talk={talk} />
-        <div className="flex h-11 items-center gap-1.5 px-2 pb-1">
+        {session ? <Talk session={session} talk={talk} /> : null}
+        <div className="flex h-11 shrink-0 items-center gap-1.5 px-2 pb-1">
           <Button size="sm" variant="ghost" data-testid="assistant-to-form" onClick={() => setMode('form')}>
             {t('assistant.voice_to_text')}
           </Button>

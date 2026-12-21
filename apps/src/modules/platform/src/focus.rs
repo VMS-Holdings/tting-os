@@ -23,6 +23,24 @@ pub unsafe fn hide_window_buttons(ns_window: *mut std::ffi::c_void) {
     }
 }
 
+/// 사람이 크기를 못 바꾸는 창(`resizable: false`)을 앱이 바꿀 수 있는가. GTK 는 그런 창의 크기 요청을 듣지 않는다.
+pub const FIXED_WINDOW_RESIZES: bool = !cfg!(target_os = "linux");
+
+/// 창의 아래를 그대로 두고 높이(포인트)만 바꾼다. 크기와 자리를 따로 바꾸면 그 사이 창이 어긋나 보인다.
+///
+/// # Safety
+/// `ns_window` 는 살아 있는 `NSWindow` 여야 하고 메인 스레드에서 불러야 한다.
+#[cfg(target_os = "macos")]
+pub unsafe fn set_window_height(ns_window: *mut std::ffi::c_void, height: f64) {
+    let Some(w) = (unsafe { ns_window.cast::<objc2_app_kit::NSWindow>().as_ref() }) else {
+        return;
+    };
+    // AppKit 창의 원점은 왼쪽 아래다
+    let mut frame = w.frame();
+    frame.size.height = height;
+    w.setFrame_display(frame, true);
+}
+
 #[cfg(target_os = "macos")]
 fn front_pid() -> Option<i32> {
     let app = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication()?;
