@@ -850,7 +850,11 @@
       "tasks.guide_write",
       "tasks.guide_docs",
       "settings.task_mcp.add_links",
-      "server.notice.agent_cli_replaced"
+      "server.notice.agent_cli_replaced",
+      "tasks.received_event_assigned",
+      "tasks.received_event_mentioned",
+      "tasks.received_event_commented",
+      "tasks.received_event_edited"
     ],
     "zh-Hans": [
       "server.error.skillhub_exists",
@@ -1699,7 +1703,11 @@
       "tasks.guide_write",
       "tasks.guide_docs",
       "settings.task_mcp.add_links",
-      "server.notice.agent_cli_replaced"
+      "server.notice.agent_cli_replaced",
+      "tasks.received_event_assigned",
+      "tasks.received_event_mentioned",
+      "tasks.received_event_commented",
+      "tasks.received_event_edited"
     ],
     "es": [
       "server.error.skillhub_exists",
@@ -2539,7 +2547,11 @@
       "tasks.guide_write",
       "tasks.guide_docs",
       "settings.task_mcp.add_links",
-      "server.notice.agent_cli_replaced"
+      "server.notice.agent_cli_replaced",
+      "tasks.received_event_assigned",
+      "tasks.received_event_mentioned",
+      "tasks.received_event_commented",
+      "tasks.received_event_edited"
     ],
     "fr": [
       "server.error.skillhub_exists",
@@ -3380,7 +3392,11 @@
       "tasks.guide_write",
       "tasks.guide_docs",
       "settings.task_mcp.add_links",
-      "server.notice.agent_cli_replaced"
+      "server.notice.agent_cli_replaced",
+      "tasks.received_event_assigned",
+      "tasks.received_event_mentioned",
+      "tasks.received_event_commented",
+      "tasks.received_event_edited"
     ],
     "pt-BR": [
       "server.error.skillhub_exists",
@@ -4221,7 +4237,11 @@
       "tasks.guide_write",
       "tasks.guide_docs",
       "settings.task_mcp.add_links",
-      "server.notice.agent_cli_replaced"
+      "server.notice.agent_cli_replaced",
+      "tasks.received_event_assigned",
+      "tasks.received_event_mentioned",
+      "tasks.received_event_commented",
+      "tasks.received_event_edited"
     ]
   }
 }

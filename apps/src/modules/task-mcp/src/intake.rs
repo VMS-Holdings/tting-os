@@ -13,7 +13,7 @@ use tting_task_manager_base::hash::sha256_hex;
 use tting_task_manager_base::ids::new_id;
 use tting_task_manager_base::text::{clip, clip_line};
 use tting_task_manager_base::{AppError, AppResult, refs};
-use tting_task_manager_collect::work::Work;
+use tting_task_manager_collect::work::{Event, Work};
 use tting_task_manager_db::rusqlite::{Connection, Row, Transaction, params};
 use tting_task_manager_db::{Json, Ms, all, exec, first};
 use tting_task_manager_model::{JsonModel, ModelCall};
@@ -33,6 +33,8 @@ const TEXT_CHARS: usize = 20_000;
 const INPUT_CHARS: usize = 1_500;
 const EXAMPLE_CHARS: usize = 300;
 const LINE_CHARS: usize = 200;
+/// 두 길로 온 알림이 같은지 보는 글의 길이
+const TWIN_CHARS: usize = 40;
 /// 원본에 안 보인 지 이만큼 지나면 지운다.
 const KEEP_DAYS: i64 = 30;
 
@@ -76,6 +78,8 @@ pub struct Shown {
     pub source: String,
     pub title: String,
     pub text: Option<String>,
+    /// 무슨 일을 알리는 글인가 (Notion)
+    pub event: Option<Event>,
     /// 받은 내 계정 (워크스페이스와 사람)
     pub owner: Option<String>,
     pub from: Option<String>,
@@ -97,6 +101,7 @@ impl Entry {
             source: self.source,
             title: self.work.title,
             text: self.work.body,
+            event: self.work.event,
             owner: None,
             from: self.work.from,
             url: self.work.url,
@@ -137,6 +142,61 @@ fn decided(
     Ok(())
 }
 
+fn squash(s: &str) -> String {
+    s.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+/// Notion 에서 읽은 알림과 Notion 이 보낸 메일이 같은 일을 알리는가.
+fn same_notice(notion: &Work, mail: &Work) -> bool {
+    let sender = mail.from.as_deref().unwrap_or_default();
+    let page = squash(&notion.title);
+    let near = match (notion.updated_at, mail.updated_at) {
+        (Some(a), Some(b)) => (a - b).abs() <= chrono::Duration::days(1),
+        _ => false,
+    };
+    if !near
+        || !sender.contains("Notion")
+        || page.is_empty()
+        || !squash(&mail.title).contains(&page)
+    {
+        return false;
+    }
+    let text = notion.body.as_deref().unwrap_or_default();
+    let line: String = squash(text.lines().next().unwrap_or_default());
+    let line: String = line.chars().take(TWIN_CHARS).collect();
+    match notion.event {
+        // 메일은 칸 이름과 사람을 다른 모양으로 적는다
+        Some(Event::Assigned) => true,
+        Some(Event::Mentioned | Event::Commented) => {
+            !line.is_empty() && squash(mail.body.as_deref().unwrap_or_default()).contains(&line)
+        }
+        _ => false,
+    }
+}
+
+/// 같은 알림이 Notion 과 알림 메일 두 길로 온다. 먼저 받은 것만 둔다.
+fn twin(c: &Connection, w: &Work, now: DateTime<Utc>) -> AppResult<bool> {
+    let from_notion = w.event.is_some();
+    let mail = w.origin.as_ref().is_some_and(|o| o["kind"] == "mail");
+    if w.digest || (!from_notion && !mail) {
+        return Ok(false);
+    }
+    let other = match from_notion {
+        true => "work ->> '$.origin.kind' = 'mail'",
+        false => "source = 'notion' AND work ->> '$.event' IS NOT NULL",
+    };
+    let rows: Vec<Work> = all(
+        c,
+        &format!("SELECT work FROM task_intake WHERE {other} AND received_at > ?1"),
+        [Ms(now - chrono::Duration::days(KEEP_DAYS))],
+        |r| Ok(r.get::<_, Json<Work>>(0)?.0),
+    )?;
+    Ok(rows.iter().any(|o| match from_notion {
+        true => same_notice(w, o),
+        false => same_notice(o, w),
+    }))
+}
+
 /// 할 일인지 모르는 것을 받아 둔다. 이미 할 일이면 그 할 일을 따라가는 쪽에서 다룬다.
 pub(crate) fn receive(
     tx: &Transaction<'_>,
@@ -146,11 +206,16 @@ pub(crate) fn receive(
 ) -> AppResult<()> {
     for mut w in found {
         let old = by_source(tx, &p.source, &w.id)?;
+        // 다시 읽은 모음이 지난번보다 새롭지 않으면 그대로 둔다
+        let stale = |e: &Entry| w.digest && w.updated_at <= e.work.updated_at;
         if let Some(e) = &old {
             let sql = "UPDATE task_intake SET seen_at = ?2 WHERE id = ?1";
             exec(tx, sql, params![e.id, Ms(now)])?;
         }
-        if w.status_only || !sync::is_open(&w.status) {
+        if w.status_only || !sync::is_open(&w.status) || old.as_ref().is_some_and(stale) {
+            continue;
+        }
+        if old.is_none() && twin(tx, &w, now)? {
             continue;
         }
         w.title = clip_line(&tting_task_manager_scrub::scrub(&w.title), LINE_CHARS);
@@ -160,6 +225,7 @@ pub(crate) fn receive(
         w.comments = vec![];
         // 제목은 보강이 나중에 다듬기도 해서 본문으로 가른다
         let hash = sha256_hex(w.body.as_deref().unwrap_or(&w.title));
+        let verdict = if w.digest { "not_task" } else { "pending" };
         match old {
             Some(e) if e.hash == hash => {
                 w.title = e.work.title;
@@ -171,14 +237,13 @@ pub(crate) fn receive(
             Some(e) if e.by.as_deref() != Some("me") => {
                 exec(
                     tx,
-                    "UPDATE task_intake SET work = ?2, hash = ?3, verdict = 'pending', decided_by = NULL, reason = NULL, received_at = ?4 WHERE id = ?1",
-                    params![e.id, Json(&w), hash, Ms(now)],
+                    "UPDATE task_intake SET work = ?2, hash = ?3, verdict = ?5, decided_by = NULL, reason = NULL, received_at = ?4 WHERE id = ?1",
+                    params![e.id, Json(&w), hash, Ms(now), verdict],
                 )?;
             }
             Some(_) => {}
             None => {
                 let id = new_id();
-                let verdict = if w.digest { "not_task" } else { "pending" };
                 exec(
                     tx,
                     "INSERT INTO task_intake (id, source, source_id, account, work, hash, verdict, received_at, seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
@@ -267,7 +332,7 @@ struct Answer {
 fn brief(w: &Work, chars: usize) -> Value {
     json!({
         "from": w.from, "title": w.title, "at": w.updated_at,
-        "text": w.body.as_deref().map(|b| clip(b, chars)),
+        "text": w.body.as_deref().map(|b| clip(b, chars)), "event": w.event,
     })
 }
 
@@ -642,6 +707,81 @@ mod tests {
         assert_eq!(
             (made.by.as_deref(), made.task.is_some()),
             (Some("me"), true)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_digest_that_grew_is_shown_again_but_never_judged() {
+        let r = Rig::new().await;
+        let day = |hour: u32, text: &str| Work {
+            digest: true,
+            updated_at: NaiveDate::from_ymd_opt(2026, 12, 21)
+                .and_then(|d| d.and_hms_opt(hour, 0, 0))
+                .map(|t| t.and_utc()),
+            ..message("p#e:2026-12-21", text)
+        };
+        r.receive(vec![day(3, "+ 첫 줄")]).await;
+        r.receive(vec![day(5, "+ 첫 줄\n+ 부탁 한 줄")]).await;
+        assert_eq!(r.judge(None).await.unwrap(), Round::default());
+        assert_eq!(r.of("+ 첫 줄\n+ 부탁 한 줄").await.verdict, "not_task");
+        // 앱을 다시 켜면 앞쪽이 빠진 채로 다시 읽힌다
+        r.receive(vec![day(5, "+ 부탁 한 줄")]).await;
+        assert_eq!(
+            r.of("+ 첫 줄\n+ 부탁 한 줄").await.by.as_deref(),
+            Some("digest")
+        );
+    }
+
+    #[tokio::test]
+    async fn the_same_notice_from_notion_and_its_mail_is_kept_once() {
+        let at = Some(Utc::now());
+        let notion = |id: &str, event: Event, body: &str| Work {
+            title: "Q1 계획".into(),
+            event: Some(event),
+            updated_at: at,
+            ..message(id, body)
+        };
+        let mail = |id: &str, from: &str, title: &str, body: &str| Work {
+            title: title.into(),
+            from: Some(from.into()),
+            origin: Some(json!({"kind": "mail", "key": id})),
+            updated_at: at,
+            ..message(id, body)
+        };
+        let r = Rig::new().await;
+        // `Place` 의 소스는 하나뿐이라 두 길을 한 계정에 받아 본다
+        r.receive(vec![mail(
+            "m1",
+            "Notion Team",
+            "Hana commented in 📄 Q1 계획",
+            "Hana\n언제 공개할까요?\nGo to page",
+        )])
+        .await;
+        r.receive(vec![
+            notion("n1", Event::Commented, "언제 공개할까요?\n\n> 일정"),
+            notion("n2", Event::Commented, "가격은 정했나요?"),
+        ])
+        .await;
+        let rows = r.write(|tx, p| list(tx, &p.account)).await;
+        let texts: Vec<_> = rows.iter().filter_map(|x| x.text.as_deref()).collect();
+        assert_eq!(texts.len(), 2, "{texts:?}");
+        assert!(texts.contains(&"가격은 정했나요?"));
+
+        assert!(same_notice(
+            &notion("n3", Event::Assigned, "담당자 (나)"),
+            &mail(
+                "m2",
+                "Notion Team",
+                "Hana mentioned you in Q1 계획",
+                "담당자 J 나"
+            )
+        ));
+        assert!(
+            !same_notice(
+                &notion("n3", Event::Assigned, "담당자 (나)"),
+                &mail("m3", "Hana", "Q1 계획 보내요", "담당자 (나)")
+            ),
+            "사람이 보낸 메일은 다른 글이다"
         );
     }
 

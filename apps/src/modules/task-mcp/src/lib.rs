@@ -105,7 +105,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
     });
     r.handle(&ctx, "task_mcp.sync", |c, a: AccountArgs| async move {
         let account = key_of(&c.config(), &a.account)?;
-        account_of(&c.config(), &account)?;
+        work::hurry(&account_of(&c.config(), &account)?.source, &account).await;
         Ok(json!(run(&c, &account).await?))
     });
     r.handle(&ctx, "task_mcp.received", |c, a: ReceivedArgs| async move {
@@ -309,8 +309,9 @@ async fn set(ctx: &Arc<Ctx>, a: SetArgs) -> AppResult<Value> {
     LAST.lock().expect("task mcp status").remove(&a.account);
     ctx.events.changed("accounts");
     if enabled {
-        let (ctx, name) = (ctx.clone(), a.account);
+        let (ctx, name, source) = (ctx.clone(), a.account, account.source.clone());
         tokio::spawn(async move {
+            work::hurry(&source, &name).await;
             if let Err(e) = run(&ctx, &name).await {
                 tracing::warn!(account = %name, error = %e, "task mcp read failed");
             }

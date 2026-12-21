@@ -17,7 +17,7 @@ Choose one verdict per item:
 Rules:
 - `decided` holds items this user decided before. When a new item is like one of them, decide the same way.
 - Items with the same `thread` belong to one conversation. If several ask for the same thing, only the first is a `task`.
-- Mail from `Notion Team` reports what someone did in Notion: the title says who and on which page. A text that is only `Field (people)` means {{me}} was put in that field of the page. An assignee, owner, or reviewer field is a `task`; attendees, authors, or a plain list of people are `not_task`. A request for access goes only to people who can approve it, so it is a `task`. Anything else is judged by what it says.
+- Items whose `service` is `notion`, and mail from `Notion Team`, report what someone did in Notion. For `notion`, the title is the page, `from` is who did it and `event` is what they did: `assigned` (put {{me}} in a people field), `mentioned` or `commented`; lines that start with `>` quote the part of the page the comment is about. For mail, the title says who and on which page. A text that is only `Field (people)` means {{me}} was put in that field of the page. An assignee, owner, or reviewer field is a `task`; attendees, authors, or a plain list of people are `not_task`. A request for access goes only to people who can approve it, so it is a `task`. Anything else is judged by what it says.
 - `reason`: one short sentence that says what in the item decided it.
 - `title`: for `task` and `unsure`, a short line that says what to do. Keep names and identifiers as written.
 - `due`: a date as `YYYY-MM-DD` only when the item states one. Work out dates such as "Friday" from the item's `at`.

@@ -77,12 +77,11 @@ test('with no tasks the Task screen connects services in place and says how far 
   await expect(linear).toContainText('Linear')
   await expect(guide(page).locator('[data-service="linear"]')).toHaveCount(0)
 
-  // 읽을 것이 정해지지 않은 Notion 은 링크부터 받는다
+  // Notion 도 링크를 묻지 않고 바로 읽는다
   await guide(page).locator('[data-service="notion"]').getByRole('button', { name: 'Connect' }).click()
   await dialog.getByRole('button', { name: 'Sign in with browser' }).click()
-  await guide(page).getByRole('button', { name: 'Add database links' }).click()
-  await expect(dialog.getByLabel('Database links')).toBeVisible()
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(guide(page).locator('[data-task-mcp]', { hasText: 'Notion' })).toContainText('Reading')
+  await expect(guide(page).getByRole('button', { name: 'Add database links' })).toHaveCount(0)
 
   await guide(page).getByRole('button', { name: 'Guide: bring in your tasks' }).click()
   await expect(page).toHaveURL(/#\/help\?doc=get-tasks&tab=docs$/)

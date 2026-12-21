@@ -1194,7 +1194,7 @@ export interface LocalAppStatus {
 export interface TaskMcp {
   account: string
   enabled: boolean
-  /** 볼 데이터베이스 · 파일을 링크로 골라야 한다 */
+  /** 볼 파일을 링크로 골라야 읽을 것이 생긴다 */
   needs_links: boolean
   links: string[]
   workspace: string | null
@@ -1216,6 +1216,8 @@ export interface ReceivedItem {
   source: string
   title: string
   text: string | null
+  /** 무슨 일을 알리는 글인가 (Notion): 사람 칸에 넣음 · 나를 부름 · 댓글 · 문서를 고침 */
+  event: 'assigned' | 'mentioned' | 'commented' | 'edited' | null
   /** 받은 내 계정 (워크스페이스와 사람) */
   owner: string | null
   from: string | null
