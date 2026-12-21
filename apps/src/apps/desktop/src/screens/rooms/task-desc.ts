@@ -1,4 +1,4 @@
-// 할 일 설명을 그 자리에서 고치는 동안의 글. 칸이 다시 그려지거나 방을 옮겨도 저장될 때까지 남고, 다시 읽은 할 일이 덮지 않는다.
+// 할 일 설명을 그 자리에서 고치는 동안의 글. 저장하거나 취소할 때까지 남는다: 칸을 벗어나거나 방을 옮겨도 저장하지 않고 들고 있고, 다시 읽은 할 일이 덮지 않는다.
 import { toast } from '@tting-task-manager/ui'
 import * as React from 'react'
 import { call, errorText } from '../../api'
@@ -15,8 +15,6 @@ export interface DescDraft {
 
 export function descDrafts<T>(write: (ref: string, body: string) => Promise<T>, failed: (e: unknown) => string) {
   let drafts: ReadonlyMap<string, DescDraft> = new Map()
-  /** 저장하는 동안 칸을 벗어났다: 그사이 더 쓴 글까지 저장하고 닫는다 */
-  const closing = new Set<string>()
   const subs = new Set<() => void>()
   const put = (ref: string, d: DescDraft | null) => {
     const next = new Map(drafts)
@@ -26,59 +24,48 @@ export function descDrafts<T>(write: (ref: string, body: string) => Promise<T>, 
     subs.forEach((f) => f())
   }
 
-  /** 바뀐 것이 있으면 저장하고 닫는다. `stay` 면 닫지 않는다. 저장했으면 저장된 할 일을 돌려준다 */
-  async function save(ref: string, stay = false): Promise<T | undefined> {
-    const d = drafts.get(ref)
-    if (!d) return undefined
-    if (d.saving) {
-      if (!stay) closing.add(ref)
-      return undefined
-    }
-    if (d.text === d.from) {
-      if (!stay) put(ref, null)
-      return undefined
-    }
-    if (stay) closing.delete(ref)
-    else closing.add(ref)
-    put(ref, { text: d.text, from: d.from, saving: true })
-    let made: T
-    try {
-      made = await write(ref, d.text)
-    } catch (e) {
-      const error = failed(e)
-      const now = drafts.get(ref)
-      closing.delete(ref)
-      if (now) put(ref, { text: now.text, from: now.from, error })
-      return undefined
-    }
-    const now = drafts.get(ref)
-    const close = closing.delete(ref)
-    if (!now) return made
-    const same = now.text === d.text
-    put(ref, same && close ? null : { text: now.text, from: d.text })
-    return !same && close ? ((await save(ref)) ?? made) : made
-  }
-
   return {
-    save,
+    /** 바뀐 것이 있으면 저장하고 닫는다. 저장했으면 저장된 할 일을 돌려준다 */
+    save: async (ref: string): Promise<T | undefined> => {
+      const d = drafts.get(ref)
+      if (!d || d.saving) return undefined
+      if (d.text === d.from) {
+        put(ref, null)
+        return undefined
+      }
+      put(ref, { text: d.text, from: d.from, saving: true })
+      try {
+        const made = await write(ref, d.text)
+        // 저장하는 동안 더 썼으면 열어 둔다
+        const { text } = drafts.get(ref)!
+        put(ref, text === d.text ? null : { text, from: d.text })
+        return made
+      } catch (e) {
+        const error = failed(e)
+        put(ref, { text: drafts.get(ref)!.text, from: d.from, error })
+        return undefined
+      }
+    },
     get: (ref: string) => drafts.get(ref),
     subscribe: (f: () => void) => {
       subs.add(f)
       return () => void subs.delete(f)
     },
     begin: (ref: string, body: string) => {
-      closing.delete(ref)
       if (!drafts.has(ref)) put(ref, { text: body, from: body })
     },
     change: (ref: string, text: string) => {
       const d = drafts.get(ref)
       if (d && d.text !== text) put(ref, { ...d, text })
     },
-    /** 다시 쓰러 왔다: 저장이 끝나도 닫지 않는다 */
-    hold: (ref: string) => void closing.delete(ref),
+    /** 칸을 벗어났다: 고친 것이 없을 때만 닫는다 */
+    leave: (ref: string) => {
+      const d = drafts.get(ref)
+      if (d && !d.saving && d.text === d.from) put(ref, null)
+    },
+    /** 이미 보낸 저장은 거둘 수 없다 */
     cancel: (ref: string) => {
-      closing.delete(ref)
-      if (drafts.has(ref)) put(ref, null)
+      if (drafts.get(ref) && !drafts.get(ref)!.saving) put(ref, null)
     },
   }
 }
@@ -87,7 +74,7 @@ export const taskDesc = descDrafts<Item>(
   (ref, body) => call('app.update', { ref, body }),
   (e) => {
     const message = errorText(e)
-    // 칸을 떠난 뒤에 실패할 수도 있다
+    // 저장을 누르고 방을 옮긴 뒤에 실패할 수도 있다
     toast(t('common.error', { message }), { level: 'error' })
     return message
   },

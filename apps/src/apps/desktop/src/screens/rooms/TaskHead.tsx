@@ -10,7 +10,6 @@ import {
   Field,
   IconButton,
   Input,
-  Kbd,
   KeyValue,
   ListRow,
   MarkdownArea,
@@ -33,7 +32,6 @@ import { openUrl } from '../../api'
 import { type Item, type ItemDetail, type LiveKind, TASK_STATUSES, type TaskOrigin, type TaskStatus } from '../../api-types'
 import { ago, type MsgKey, useT } from '../../i18n'
 import { act, useLatest } from '../../shell/data'
-import { keyText } from '../../shell/hotkey'
 import { go } from '../../shell/nav'
 import { pushUndoRef } from '../../shell/undo'
 import { ActivityList } from '../../parts/activity'
@@ -44,7 +42,7 @@ import { AssigneeField, DueField, type FieldPatch, ProjectField } from '../../pa
 import { isLocalSource, projectOf, sourceName, topicOf } from '../../parts/task-source'
 import { WorkPlaceLine } from '../../parts/work-place'
 import { useDescDraft } from './task-desc'
-import { TaskDescription } from './TaskDescription'
+import { DescActions, TaskDescription } from './TaskDescription'
 
 const WATCH_STATES: Record<string, MsgKey> = { wait: 'trigger.state_wait', pause: 'trigger.state_pause', done: 'trigger.state_done' }
 
@@ -148,14 +146,7 @@ export function TaskHead({
           </div>
           <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-bg px-4">
             <DetailTabs detail={detail} />
-            {writing ? (
-              <span className="hidden shrink-0 items-center gap-1.5 text-min text-ink2 @md:flex">
-                <Kbd>{keyText('⌘↵')}</Kbd>
-                {t('common.save')}
-                <Kbd>{'Esc'}</Kbd>
-                {t('common.cancel')}
-              </span>
-            ) : null}
+            {writing ? <DescActions task={ref} onSaved={onItem} /> : null}
           </div>
           <div className="flex flex-1 flex-col px-4 py-2">
             <TabsContent value="desc" className="flex flex-1 flex-col">

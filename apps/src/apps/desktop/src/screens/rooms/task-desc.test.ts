@@ -16,7 +16,7 @@ vi.mock('../../api', async (orig) => ({ ...(await orig<typeof import('../../api'
 import type { Item } from '../../api-types'
 import { t } from '../../i18n'
 import { descDrafts, taskDesc } from './task-desc'
-import { TaskDescription } from './TaskDescription'
+import { DescActions, TaskDescription } from './TaskDescription'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -74,42 +74,34 @@ describe('설명의 쓰던 글', () => {
     expect(store.get(A)).toBeUndefined()
   })
 
-  it('저장하는 동안 더 쓰면 열어 두고, 그사이 칸을 벗어났으면 더 쓴 글까지 저장하고 닫는다', async () => {
+  it('저장하는 동안 더 쓰면 더 쓴 글을 들고 열어 둔다. 그동안의 저장 · 취소는 아무 일도 하지 않는다', async () => {
     const { store, writes } = server()
     store.begin(A, 'old')
     store.change(A, 'one')
     const first = store.save(A)
-    store.hold(A)
     store.change(A, 'one two')
-    writes[0]!.ok()
-    await first
-    expect(store.get(A)).toEqual({ text: 'one two', from: 'one' })
-
-    const second = store.save(A)
-    store.change(A, 'one two three')
     await store.save(A)
-    expect(writes).toHaveLength(2)
-    writes[1]!.ok()
-    await settle()
-    expect(writes[2]!.body).toBe('one two three')
-    writes[2]!.ok()
-    expect(await second).toBe('one two three')
-    expect(store.get(A)).toBeUndefined()
+    store.cancel(A)
+    store.leave(A)
+    expect(writes).toHaveLength(1)
+    writes[0]!.ok()
+    expect(await first).toBe('one')
+    expect(store.get(A)).toEqual({ text: 'one two', from: 'one' })
   })
 
-  it('다른 앱으로 갈 때는 저장해도 닫지 않는다', async () => {
+  it('벗어나면 저장하지 않는다: 고친 글은 들고 있고, 고친 것이 없으면 닫는다', () => {
     const { store, writes } = server()
     store.begin(A, 'old')
-    await store.save(A, true)
-    expect(store.get(A)).toEqual({ text: 'old', from: 'old' })
     store.change(A, 'new')
-    const done = store.save(A, true)
-    writes[0]!.ok()
-    await done
-    expect(store.get(A)).toEqual({ text: 'new', from: 'new' })
+    store.leave(A)
+    expect(store.get(A)).toEqual({ text: 'new', from: 'old' })
+    store.change(A, 'old')
+    store.leave(A)
+    expect(store.get(A)).toBeUndefined()
+    expect(writes).toHaveLength(0)
   })
 
-  it('무작위 순서에서도: 쓰던 글을 잃지 않고, 한 번에 하나만 저장하고, 같은 글을 다시 저장하지 않고, 다른 할 일과 섞이지 않는다', async () => {
+  it('무작위 순서에서도: 쓰던 글을 잃지 않고, 한 번에 하나만 저장하고, 누르지 않은 저장은 하지 않고, 같은 글을 다시 저장하지 않고, 다른 할 일과 섞이지 않는다', async () => {
     let seed = 11
     const rand = (n: number) => (seed = (seed * 48271) % 2147483647) % n
     for (let round = 0; round < 150; round++) {
@@ -118,11 +110,15 @@ describe('설명의 쓰던 글', () => {
       /** 서버가 가진 글 · 마지막으로 친 글(취소하면 없다) */
       const onServer = new Map(refs.map((r) => [r, `old ${r}`]))
       const typed = new Map<string, string>()
+      /** 저장을 누른 글 */
+      const asked = new Set<string>()
       let answered = 0
       const live = () => writes.length - answered
       const answer = (ok: boolean) => {
         const w = writes[answered++]!
         expect(w.body).not.toBe(onServer.get(w.ref))
+        // 저장을 누르지 않은 글은 서버로 가지 않는다
+        expect(asked).toContain(`${w.ref}:${w.body}`)
         if (!ok) return w.fail()
         onServer.set(w.ref, w.body)
         w.ok()
@@ -134,8 +130,10 @@ describe('설명의 쓰던 글', () => {
         else if (op <= 2 && store.get(ref)) {
           typed.set(ref, `${step} ${ref}`)
           store.change(ref, typed.get(ref)!)
-        } else if (op === 3) void store.save(ref)
-        else if (op === 4) void store.save(ref, true)
+        } else if (op === 3) {
+          asked.add(`${ref}:${store.get(ref)?.text}`)
+          void store.save(ref)
+        } else if (op === 4) store.leave(ref)
         else if (op === 5 && !store.get(ref)?.saving) {
           store.cancel(ref)
           typed.delete(ref)
@@ -145,9 +143,12 @@ describe('설명의 쓰던 글', () => {
         expect(new Set(pending).size).toBe(pending.length)
         for (const [r, text] of typed) expect([store.get(r)?.text, onServer.get(r)]).toContain(text)
       }
-      // 모두 벗어나고 서버가 답하면 친 글이 서버에 있고 열린 칸이 없다
+      // 모두 저장을 누르고 서버가 답하면 친 글이 서버에 있고 열린 칸이 없다
       for (let i = 0; i < 8; i++) {
-        for (const r of refs) void store.save(r)
+        for (const r of refs) {
+          asked.add(`${r}:${store.get(r)?.text}`)
+          void store.save(r)
+        }
         while (live()) answer(true)
         await settle()
       }
@@ -165,7 +166,8 @@ describe('할 일 칸 안의 설명', () => {
   let host: HTMLElement
   const saved = vi.fn()
   const item = (body: string | null, ref = '#T1') => ({ ref, title: 'a', body }) as Item
-  const show = (it: Item) => act(async () => root.render(React.createElement(TaskDescription, { item: it, onSaved: saved })))
+  const show = (it: Item) => act(async () => root.render(React.createElement('div', null, React.createElement(TaskDescription, { item: it, onSaved: saved }), React.createElement(DescActions, { task: it.ref, onSaved: saved }))))
+  const press = (label: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === label)!.click())
   const reader = () => host.querySelector<HTMLElement>('[data-testid="task-desc"]')
   const writer = () => host.querySelector<HTMLElement>('[data-rich-input]')
   const wait = (ms = 80) => act(async () => new Promise((r) => setTimeout(r, ms)))
@@ -202,8 +204,10 @@ describe('할 일 칸 안의 설명', () => {
     expect(reader()).toBeNull()
   })
 
-  type End = 'blur' | 'mod_enter' | 'escape' | 'unmount' | 'window_blur'
+  type End = 'save_button' | 'mod_enter' | 'cancel_button' | 'escape' | 'blur' | 'unmount' | 'window_blur'
   const finish = async (end: End) => {
+    if (end === 'save_button') return press(t('common.save'))
+    if (end === 'cancel_button') return press(t('common.cancel'))
     if (end === 'mod_enter') return key('Enter', MOD)
     if (end === 'escape') return key('Escape')
     if (end === 'unmount') return act(async () => root.render(null))
@@ -216,18 +220,24 @@ describe('할 일 칸 안의 설명', () => {
 
   // 바뀌는 것(끝내는 법 · 글 · 서버 · 그사이 다시 읽기)의 짝 조합
   it.each([
-    ['blur', 'same', 'ok', false],
-    ['blur', 'changed', 'fail', true],
-    ['blur', 'emptied', 'slow', false],
+    ['save_button', 'same', 'ok', false],
+    ['save_button', 'changed', 'fail', true],
+    ['save_button', 'emptied', 'slow', false],
     ['mod_enter', 'same', 'fail', false],
     ['mod_enter', 'changed', 'ok', true],
     ['mod_enter', 'emptied', 'ok', true],
-    ['escape', 'same', 'slow', true],
-    ['escape', 'changed', 'ok', false],
+    ['cancel_button', 'same', 'slow', true],
+    ['cancel_button', 'changed', 'ok', false],
+    ['cancel_button', 'emptied', 'fail', false],
+    ['escape', 'same', 'ok', false],
+    ['escape', 'changed', 'slow', true],
     ['escape', 'emptied', 'fail', false],
+    ['blur', 'same', 'ok', false],
+    ['blur', 'changed', 'fail', true],
+    ['blur', 'emptied', 'slow', false],
     ['unmount', 'same', 'ok', false],
-    ['unmount', 'changed', 'slow', true],
-    ['unmount', 'emptied', 'fail', false],
+    ['unmount', 'changed', 'fail', true],
+    ['unmount', 'emptied', 'slow', false],
     ['window_blur', 'same', 'ok', false],
     ['window_blur', 'changed', 'fail', true],
     ['window_blur', 'emptied', 'slow', false],
@@ -248,25 +258,44 @@ describe('할 일 칸 안의 설명', () => {
     }
     await finish(end)
     await wait()
-    const saves = end !== 'escape' && text !== 'same'
+    const asked = end === 'save_button' || end === 'mod_enter'
+    const saves = asked && text !== 'same'
     // 저장을 기다리는 동안에는 글이 그대로 있다
     if (saves && how === 'slow') {
       expect(taskDesc.get('#T1')).toMatchObject({ text: want, saving: true })
       await act(async () => answer())
       await wait()
     }
+    // 저장하라고 한 때만 저장한다
     expect(call.mock.calls).toEqual(saves ? [['app.update', { ref: '#T1', body: want }]] : [])
     if (saves && how === 'fail') {
       expect(taskDesc.get('#T1')?.text).toBe(want)
       expect(saved).not.toHaveBeenCalled()
-      if (end === 'unmount') await show(item('old'))
       expect(writer()).not.toBeNull()
       expect(host.querySelector('[role="alert"]')!.textContent).toContain('offline')
       return
     }
     if (saves) expect(saved).toHaveBeenCalledWith(expect.objectContaining({ body: want }))
-    if (end === 'window_blur') expect(writer()).not.toBeNull()
-    else expect(taskDesc.get('#T1')).toBeUndefined()
+    // 벗어난 것은 끝낸 것이 아니다: 고친 글이 돌아와도 있다. 다른 앱으로 갔을 때는 고친 것이 없어도 열어 둔다
+    const waits = end === 'window_blur' || ((end === 'blur' || end === 'unmount') && text !== 'same')
+    if (end === 'unmount') await show(item('old'))
+    expect(!!writer()).toBe(waits)
+    expect(taskDesc.get('#T1')?.text).toBe(waits ? want : undefined)
+  })
+
+  it('단추를 누르고 있는 동안에는 닫지 않고, 뗀 뒤에 닫는다', async () => {
+    await show(item('old'))
+    await begin()
+    const pointer = (type: string) => act(async () => void document.body.dispatchEvent(new Event(type, { bubbles: true })))
+    await pointer('pointerdown')
+    await act(async () => writer()!.blur())
+    await wait(200)
+    expect(writer()).not.toBeNull()
+    await pointer('pointerup')
+    await wait()
+    expect(writer()).toBeNull()
+    // 다른 곳을 누른 것이라 초점을 가져오지 않는다
+    expect(document.activeElement).toBe(document.body)
   })
 
   it('한글을 조합하는 동안의 Esc 와 ⌘Enter 는 취소도 저장도 아니다', async () => {
@@ -320,10 +349,13 @@ describe('할 일 칸 안의 설명', () => {
     await show(item('old'))
     await begin()
     await type('kept')
-    await act(async () => root.render(React.createElement(TaskDescription, { key: 2, item: item('other', '#T2'), onSaved: saved })))
+    await key('Enter', MOD)
+    await wait()
+    const at = (id: number, it: Item) => act(async () => root.render(React.createElement(TaskDescription, { key: id, item: it, onSaved: saved })))
+    await at(2, item('other', '#T2'))
     await wait()
     expect(reader()!.textContent).toBe('other')
-    await act(async () => root.render(React.createElement(TaskDescription, { key: 1, item: item('old'), onSaved: saved })))
+    await at(1, item('old'))
     expect(writer()!.textContent).toBe('kept')
     await act(async () => host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click())
     await wait()

@@ -13,6 +13,9 @@ const open = (page: Page, ref: string, more = '', search = '') => page.goto(`${A
 /** 앱을 다시 읽지 않고 옮긴다 (고정 자료는 페이지 안에 산다) */
 const visit = (page: Page, hash: string) => page.evaluate((h) => void (location.hash = `#/${h}`), hash)
 const box = async (l: Locator) => (await l.boundingBox())!
+const save = (page: Page) => head(page).getByRole('button', { name: 'Save' })
+const cancel = (page: Page) => head(page).getByRole('button', { name: 'Cancel' })
+const count = async (page: Page) => Number(/\d+/.exec(await tab(page, /^Activity/).innerText())![0])
 const bottom = async (l: Locator) => ((b) => b.y + b.height)(await box(l))
 const LONG = Array.from({ length: 60 }, (_, n) => `Line ${n + 1} of the plan`).join('\n\n')
 
@@ -39,9 +42,9 @@ test.describe('the description', () => {
     await page.keyboard.type('# Goal')
     await page.keyboard.press('Enter')
     await page.keyboard.type('Count the boundary hour once.')
-    // 칸을 벗어나면 저장한다
-    await head(page).getByRole('heading', { name: /Automate ad billing/ }).click()
+    await save(page).click()
     await expect(editor(page)).toHaveCount(0)
+    await expect(save(page)).toHaveCount(0)
     await expect(desc(page).locator('h1')).toHaveText('Goal')
 
     await visit(page, 'rooms?task=%23T1002')
@@ -62,20 +65,52 @@ test.describe('the description', () => {
     await expect(desc(page)).toHaveText('Two card layouts')
   })
 
-  test('Esc puts the old text back, and leaving without a change saves nothing', async ({ page }) => {
+  test('Esc and Cancel put the old text back', async ({ page }) => {
     await open(page, 'T1001')
-    const count = async () => Number(/\d+/.exec(await tab(page, /^Activity/).innerText())![0])
-    const before = await count()
-    await write(page, 'thrown away')
-    await page.keyboard.press('Escape')
-    await expect(editor(page)).toHaveCount(0)
-    await expect(desc(page)).toContainText('Run the daily ad billing aggregation')
+    const before = await count(page)
+    for (const end of [() => page.keyboard.press('Escape'), () => cancel(page).click()]) {
+      await write(page, 'thrown away')
+      await end()
+      await expect(editor(page)).toHaveCount(0)
+      await expect(desc(page)).toContainText('Run the daily ad billing aggregation')
+    }
+    expect(await count(page)).toBe(before)
+  })
 
+  test('leaving the box never saves: the text waits for Save, through other tabs and rooms', async ({ page }) => {
+    await open(page, 'T1001')
+    const before = await count(page)
+    await write(page, 'half written')
+    await head(page).getByRole('heading', { name: /Automate ad billing/ }).click()
+    await composer(page).locator('[data-rich-input]').click()
+    await page.waitForTimeout(400)
+    await expect(editor(page)).toHaveText('half written')
+    await tab(page, /^Activity/).click()
+    await expect(save(page)).toHaveCount(0)
+    await tab(page, /^Description/).click()
+    await expect(editor(page)).toHaveText('half written')
+    await visit(page, 'rooms?task=%23T1002')
+    await expect(desc(page)).toHaveText('Write a description')
+    await visit(page, 'rooms?task=%23T1001')
+    await expect(editor(page)).toHaveText('half written')
+    // 아직 아무것도 저장하지 않았다
+    expect(await count(page)).toBe(before)
+    await save(page).click()
+    await expect(desc(page)).toHaveText('half written')
+    await expect.poll(() => count(page)).toBe(before + 1)
+  })
+
+  test('with nothing changed, leaving closes the box, and the button I pressed still works', async ({ page }) => {
+    await open(page, 'T1002')
+    const before = await count(page)
     await desc(page).click()
     await expect(editor(page)).toBeFocused()
-    await head(page).getByRole('heading', { name: /Automate ad billing/ }).click()
+    // 사람이 누르는 만큼 눌러 둔다: 그사이 칸이 닫히며 단추가 움직이면 누름이 빗나간다
+    await actions(page).getByRole('button', { name: 'Edit' }).click({ delay: 200 })
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
     await expect(editor(page)).toHaveCount(0)
-    expect(await count()).toBe(before)
+    expect(await count(page)).toBe(before)
   })
 
   test('opens from the keyboard too', async ({ page }) => {
@@ -146,6 +181,9 @@ test.describe('size', () => {
     await write(page, LONG)
     await expect.poll(async () => (await box(head(page))).height).toBeGreaterThan(350)
     await check()
+    // 저장과 취소는 길게 쓰는 동안에도 늘 보인다
+    await expect(save(page)).toBeInViewport({ ratio: 1 })
+    await expect(cancel(page)).toBeInViewport({ ratio: 1 })
     await page.keyboard.press('Meta+Enter')
     await expect(editor(page)).toHaveCount(0)
     await check()
@@ -196,7 +234,13 @@ test.describe('size', () => {
     await expect(composer(page)).toBeInViewport({ ratio: 1 })
     await desc(page).click()
     await expect(editor(page)).toBeFocused()
-    await page.keyboard.press('Escape')
+    for (const button of [save(page), cancel(page)]) {
+      const b = await box(button)
+      expect(b.x).toBeGreaterThanOrEqual(pane.x)
+      expect(b.x + b.width).toBeLessThanOrEqual(pane.x + pane.width)
+    }
+    await cancel(page).click()
+    await expect(editor(page)).toHaveCount(0)
   })
 })
 
@@ -275,7 +319,8 @@ test.describe('hiding the task chat', () => {
     await composer(page).locator('[data-rich-input]').fill('not sent yet')
     await write(page, LONG)
     await room(page).getByRole('button', { name: 'Hide chat' }).click()
-    await expect(editor(page)).toHaveCount(0)
+    await expect(editor(page)).toContainText('Line 60 of the plan')
+    await save(page).click()
     await expect(desc(page)).toContainText('Line 60 of the plan')
     const bar = room(page).getByTestId('chat-show')
     await expect(bar).toBeInViewport({ ratio: 1 })
