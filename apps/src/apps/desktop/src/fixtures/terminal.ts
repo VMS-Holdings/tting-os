@@ -1,5 +1,6 @@
 // 가짜 셸 (예시 자료 · E2E): 친 글을 되비추고, 정해 둔 명령에만 답한다
 import type { TermEvent, TermPort } from '../shell/terminal'
+import { install } from './clis'
 
 const PROMPT = '\x1b[32macme\x1b[0m \x1b[34m~\x1b[0m % '
 const encode = (s: string): ArrayBuffer => new TextEncoder().encode(s).buffer as ArrayBuffer
@@ -30,6 +31,11 @@ export function fakeTerminal(): TermPort {
     if (busy) return out(`${cmd}\r\n`)
     if (cmd.trim().startsWith('exit')) return void end(Number(cmd.trim().split(' ')[1] ?? 0))
     if (cmd.trim() === 'cat') return void (busy = true)
+    const installed = () => {
+      busy = false
+      out(`Installed\r\n${PROMPT}`)
+    }
+    if (install(cmd, installed)) return ((busy = true), out('Downloading...\r\n'))
     out(answer(cmd, size) + PROMPT)
   }
   const type = (data: string) => {

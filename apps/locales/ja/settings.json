@@ -457,5 +457,6 @@
   "task_mcp.rule_kakaotalk": "1 対 1 のメッセージと、グループで自分の名前を呼んだメッセージ",
   "task_mcp.rule_teams": "1 対 1 のメッセージと、グループやチャネルで自分をメンションしたメッセージ",
   "general.usage": "利用情報の共有",
-  "general.usage_hint": "どの画面や機能を使っているかを Google Analytics に送信します。タスク・チャット・メールの内容や名前は送信しません。"
+  "general.usage_hint": "どの画面や機能を使っているかを Google Analytics に送信します。タスク・チャット・メールの内容や名前は送信しません。",
+  "task_mcp.add_links": "データベースのリンクを追加"
 }

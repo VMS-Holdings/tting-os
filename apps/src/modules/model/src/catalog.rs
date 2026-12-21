@@ -1,5 +1,6 @@
 //! 고를 수 있는 모델 목록. 앱에 적어 두지 않고 CLI 에서 읽는다: Claude Code 는 초기화 응답, Antigravity 는 `agy models`.
-//! 앱 서버가 `<data>/agent-models.json` 에 쓰고 두 서버가 읽는다. 고른 모델이 목록에서 사라지면 [`Catalog::resolve`] 가 대신할 것을 고른다.
+//! 앱 서버가 `<data>/agent-models.json` 에 쓰고 두 서버가 읽는다. 고른 모델이 목록에서 사라졌거나 그 CLI 를 쓸 수 없으면
+//! [`Catalog::resolve`] 가 대신할 것을 고른다.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -35,6 +36,8 @@ pub struct EngineModels {
 pub struct Catalog {
     pub claude: Option<EngineModels>,
     pub agy: Option<EngineModels>,
+    /// 이 컴퓨터에 없거나 로그인하지 않은 CLI.
+    pub off: Vec<Engine>,
 }
 
 /// 버전 숫자를 뺀 이름. `claude-opus-5-5` → `claude-opus`, `gemini-4-neon-high` → `gemini-neon-high`.
@@ -96,9 +99,20 @@ impl Catalog {
         }
     }
 
-    /// 실제로 부를 모델. 목록에 있으면 그대로, 사라졌으면 같은 CLI 의 다른 모델. 목록을 읽은 적이 없거나
-    /// `opus` 처럼 CLI 가 푸는 이름이면 건드리지 않는다. 그 모델이 받지 않는 노력은 뗀다.
+    /// 실제로 부를 모델. 그 모델의 CLI 를 쓸 수 없고 다른 CLI 는 쓸 수 있으면 그쪽의 기본 모델로 대신한다.
+    /// 이미 시작한 대화는 CLI 를 바꿀 수 없으므로 [`same_engine`](Self::same_engine) 을 쓴다.
     pub fn resolve(&self, model: &str) -> String {
+        let e = engine_of_model(model);
+        let other = e.other();
+        match self.engine(other) {
+            Some(l) if self.off.contains(&e) && !self.off.contains(&other) => l.top.clone(),
+            _ => self.same_engine(model),
+        }
+    }
+
+    /// 목록에 있으면 그대로, 사라졌으면 같은 CLI 의 다른 모델. 목록을 읽은 적이 없거나
+    /// `opus` 처럼 CLI 가 푸는 이름이면 건드리지 않는다. 그 모델이 받지 않는 노력은 뗀다.
+    pub fn same_engine(&self, model: &str) -> String {
         let (id, effort) = split_effort(model);
         let e = engine_of_model(id);
         let alias = e == Engine::Claude && !id.starts_with("claude-");
@@ -246,6 +260,7 @@ mod tests {
         Catalog {
             claude: Some(parse_claude(&CLAUDE.replace(",\n", ",").replace("[\n", "[")).unwrap()),
             agy: Some(parse_agy(AGY).unwrap()),
+            off: vec![],
         }
     }
 
@@ -298,5 +313,33 @@ mod tests {
         assert_eq!(none.resolve("claude-opus-4-1"), "claude-opus-4-1");
         assert_eq!(none.resolve("claude-opus-4-1-low"), "claude-opus-4-1-low");
         assert_eq!(none.resolve("agy:gone"), "agy:gone");
+    }
+
+    #[test]
+    fn a_cli_that_cannot_be_used_gives_way_to_the_other_one() {
+        let off = |off: &[Engine]| Catalog {
+            off: off.to_vec(),
+            ..catalog()
+        };
+        let agy_only = off(&[Engine::Claude]);
+        assert_eq!(
+            agy_only.resolve("claude-opus-5-5-high"),
+            "agy:gemini-4-neon-high"
+        );
+        assert_eq!(
+            agy_only.resolve("agy:gemini-4-neon-low"),
+            "agy:gemini-4-neon-low"
+        );
+        assert_eq!(
+            agy_only.same_engine("claude-opus-5-5-high"),
+            "claude-opus-5-5-high",
+            "시작한 대화는 CLI 를 바꾸지 않는다"
+        );
+        assert_eq!(
+            off(&[Engine::Agy]).resolve("agy:gemini-4-neon-low"),
+            "claude-opus-5-5"
+        );
+        let neither = off(&[Engine::Claude, Engine::Agy]);
+        assert_eq!(neither.resolve("claude-opus-5-5"), "claude-opus-5-5");
     }
 }

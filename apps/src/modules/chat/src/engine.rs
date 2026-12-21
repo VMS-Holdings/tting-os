@@ -672,7 +672,12 @@ impl ChatEngine {
         let s = store::get(&pool, session_id).await?;
         let x = self.extras(&s).await?;
         let wanted = x.model.clone().unwrap_or_else(|| self.default_model(&s));
-        let model = tting_task_manager_model::catalog::resolve(&wanted);
+        let list = tting_task_manager_model::catalog::current();
+        let model = if s.engine_started {
+            list.same_engine(&wanted)
+        } else {
+            list.resolve(&wanted)
+        };
         if s.model.as_ref() == Some(&wanted) && model != wanted {
             store::set_model(&pool, &s.id, &model).await?;
         }

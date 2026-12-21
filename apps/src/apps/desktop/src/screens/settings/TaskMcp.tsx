@@ -1,5 +1,5 @@
 // 설정 → 연결의 Task MCP: 할 일로 쓸 계정 고르기 · 받은 것 · 볼 곳(링크) · 할 일 기준 · workspace 를 고르는 창 · 지원하는 서비스 안내.
-import { Badge, Button, Dialog, DialogContent, EmptyState, ErrorLine, Field, IconButton, ListRow, Section, Select, SkeletonList, Switch, Textarea } from '@tting-task-manager/ui'
+import { Badge, Button, Dialog, DialogContent, EmptyState, ErrorLine, Field, IconButton, ListRow, Section, Select, SkeletonList, Spinner, Switch, Textarea } from '@tting-task-manager/ui'
 import { ExternalLink, RefreshCw, Settings2 } from 'lucide-react'
 import * as React from 'react'
 import { openUrl } from '../../api'
@@ -8,6 +8,7 @@ import { ago, type MsgKey, tKey, useT } from '../../i18n'
 import { DecideButtons, useVerdict } from '../../parts/received'
 import { type ReceivedGroup, receivedGroups } from '../../parts/received-data'
 import { act, useLatest } from '../../shell/data'
+import { needsLinks } from '../tasks/guide'
 import { SettingsRow, SettingsSection } from './parts'
 
 const ISSUE_URL = 'https://github.com/VMS-Holdings/tting-task-manager/issues/new?title=Task%20MCP%3A%20'
@@ -29,6 +30,14 @@ export const TASK_RULES: Record<string, MsgKey> = {
   gmail: MAIL,
   outlook: MAIL,
 }
+
+export const taskAccounts = (connections: AccountConnection[], rows: TaskMcp[]): { connection: AccountConnection; source: string; row: TaskMcp }[] =>
+  connections.flatMap((c) =>
+    c.accounts.flatMap((a) => {
+      const row = rows.find((r) => r.account === a.name)
+      return row && a.source ? [{ connection: c, source: a.source, row }] : []
+    }),
+  )
 
 /** 연결한 계정 하나를 부르는 말: 서비스 · 워크스페이스와 사람 · 사용자가 지은 이름 */
 export function AccountLabel({ connection: c, service, children }: { connection: AccountConnection; service: string; children?: React.ReactNode }) {
@@ -59,12 +68,7 @@ export function TaskMcpSection({
   onChanged: () => void
 }) {
   const t = useT()
-  const usable = (connections ?? []).flatMap((c) =>
-    c.accounts.flatMap((a) => {
-      const row = rows.find((r) => r.account === a.name)
-      return row && a.source ? [{ connection: c, source: a.source, row }] : []
-    }),
-  )
+  const usable = taskAccounts(connections ?? [], rows)
   const custom = (connections ?? []).filter((c) => c.provider === 'custom')
   return (
     <SettingsSection title={t('settings.task_mcp.title')} description={t('settings.task_mcp.hint')}>
@@ -87,14 +91,14 @@ export function TaskMcpSection({
   )
 }
 
-function TaskMcpRow({ row, source, connection: c, service, onChanged }: { row: TaskMcp; source: string; connection: AccountConnection; service: string; onChanged: () => void }) {
+export function TaskMcpRow({ row, source, connection: c, service, onChanged }: { row: TaskMcp; source: string; connection: AccountConnection; service: string; onChanged: () => void }) {
   const t = useT()
   const workspaces = useLatest('workspaces.list', {}, { scopes: ['settings', 'projects'] }).data?.items ?? []
   const [editing, setEditing] = React.useState(false)
   const [listing, setListing] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const stale = c.status !== 'connected'
-  const unread = row.enabled && row.needs_links && row.links.length === 0
+  const unread = needsLinks(row)
   const rule = TASK_RULES[source]
   const lastRead = row.last ? t('settings.task_mcp.status', { count: row.open, when: ago(row.last.at) }) : t('settings.task_mcp.reading')
   const state = unread ? t('settings.task_mcp.links_first') : lastRead
@@ -132,9 +136,17 @@ function TaskMcpRow({ row, source, connection: c, service, onChanged }: { row: T
               {row.unsure ? t('settings.task_mcp.to_check', { count: row.unsure }) : t('settings.task_mcp.received')}
             </Button>
           ) : null}
-          <IconButton size="sm" label={t('settings.task_mcp.read_now')} disabled={busy || stale || unread} onClick={() => void read()}>
-            <RefreshCw />
-          </IconButton>
+          {unread ? (
+            <Button size="sm" variant="accent" onClick={() => setEditing(true)}>
+              {t('settings.task_mcp.add_links')}
+            </Button>
+          ) : row.last || stale ? (
+            <IconButton size="sm" label={t('settings.task_mcp.read_now')} disabled={busy || stale} onClick={() => void read()}>
+              <RefreshCw />
+            </IconButton>
+          ) : (
+            <Spinner label={t('settings.task_mcp.reading')} className="size-4" />
+          )}
           {row.needs_links || row.judges || workspaces.length > 1 ? (
             <IconButton size="sm" label={t('settings.task_mcp.edit')} onClick={() => setEditing(true)}>
               <Settings2 />

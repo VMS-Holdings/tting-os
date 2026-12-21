@@ -12,7 +12,6 @@
   "empty": "Aucune tâche correspondante",
   "empty_desc": "Retirez les filtres ou ajoutez-en une avec Nouvelle tâche.",
   "none": "Aucune tâche pour l’instant",
-  "none_desc": "Écrivez une tâche et elle apparaît ici selon son statut.",
   "first_task": "Écrivez votre première tâche",
   "decide_today": "Faire aujourd’hui",
   "decide_tomorrow": "Reporter à demain",
@@ -77,5 +76,18 @@
   "received_by_digest": "Récapitulatif de modifications",
   "received_make_task": "En faire une tâche",
   "received_original": "Ouvrir l’original",
-  "live_interrupted": "Interrompue"
+  "live_interrupted": "Interrompue",
+  "guide_connect": "Connectez les services d’où viennent vos tâches",
+  "guide_connect_desc": "Ce qui vous est assigné devient aussitôt une tâche. Pour les messages et les e-mails, l’IA décide s’il s’agit d’une tâche et vous demande dans Aujourd’hui en cas de doute.",
+  "guide_reading": "Importation de vos tâches",
+  "guide_reading_desc": "Vos tâches s’affichent ici une fois la lecture terminée.",
+  "guide_none": "Aucune tâche n’est encore arrivée",
+  "guide_none_desc": "Rien ne vous est assigné dans les comptes connectés. Ce qui vous sera assigné arrivera ici.",
+  "guide_elsewhere": "Aucune tâche dans cet espace de travail",
+  "guide_elsewhere_desc": "Les tâches arrivées sont dans un autre espace de travail. Changez leur destination dans les réglages du compte, ci-dessous.",
+  "guide_failed": "Impossible de lire vos tâches",
+  "guide_failed_desc": "Consultez la raison affichée sur le compte ci-dessous, puis relancez la lecture.",
+  "guide_more": "Connecter d’autres services",
+  "guide_write": "Vous pouvez aussi écrire vos tâches sans rien connecter.",
+  "guide_docs": "Guide : importer vos tâches"
 }

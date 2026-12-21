@@ -12,7 +12,6 @@
   "empty": "Ninguna tarea coincide",
   "empty_desc": "Quita los filtros o añade una con Nueva tarea.",
   "none": "Aún no hay tareas",
-  "none_desc": "Escribe una tarea y aparecerá aquí según su estado.",
   "first_task": "Escribe tu primera tarea",
   "decide_today": "Hacer hoy",
   "decide_tomorrow": "Posponer a mañana",
@@ -77,5 +76,18 @@
   "received_by_digest": "Resumen de cambios",
   "received_make_task": "Convertir en tarea",
   "received_original": "Abrir el original",
-  "live_interrupted": "Interrumpida"
+  "live_interrupted": "Interrumpida",
+  "guide_connect": "Conecta los servicios de los que llegan tus tareas",
+  "guide_connect_desc": "Lo que tienes asignado se convierte en tarea al momento. En mensajes y correos, la IA decide si cada uno es una tarea y te pregunta en Hoy cuando no está claro.",
+  "guide_reading": "Trayendo tus tareas",
+  "guide_reading_desc": "Tus tareas aparecerán aquí cuando termine la lectura.",
+  "guide_none": "Aún no ha llegado ninguna tarea",
+  "guide_none_desc": "No tienes nada asignado en las cuentas conectadas. Lo que te asignen entrará aquí.",
+  "guide_elsewhere": "No hay tareas en este espacio de trabajo",
+  "guide_elsewhere_desc": "Las tareas que llegaron están en otro espacio de trabajo. Cambia el destino en los ajustes de la cuenta, aquí abajo.",
+  "guide_failed": "No se pudieron leer tus tareas",
+  "guide_failed_desc": "Mira el motivo que aparece en la cuenta de abajo y vuelve a leer.",
+  "guide_more": "Conectar más servicios",
+  "guide_write": "También puedes escribir tareas sin conectar nada.",
+  "guide_docs": "Guía: traer tus tareas"
 }

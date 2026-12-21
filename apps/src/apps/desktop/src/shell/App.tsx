@@ -6,6 +6,7 @@ import { call, errorText, legacyDataNotice, onShellEvent, watchdogRestart, watch
 import type { WatchdogState } from '../api-types'
 import { tKey, useT, t as tt } from '../i18n'
 import { PluginAskDialog } from '../parts/plugin-grants'
+import { providerName } from '../parts/providers'
 import { locOf } from '../screens/explorer/model'
 import { SCREENS } from '../screens/registry'
 import SearchDialog from '../screens/search/SearchDialog'
@@ -17,6 +18,8 @@ import { MessageDialog } from '../screens/today/MessageDialog'
 import { handleShellActions, runInPlace, shellAction } from './actions'
 import { Assistant } from './Assistant'
 import { isCallOn, setCallOn, summon, useAssistantMode } from './assistant-state'
+import { CliReadyProvider, useCliReady } from './CliReady'
+import { CliSetup } from './CliSetup'
 import { useLatest, useServerEvent } from './data'
 import { useDoctorFailures } from './use-doctor'
 import { startNewTask } from './float'
@@ -71,7 +74,9 @@ export function App() {
   return (
     <TooltipProvider>
       <SettingsProvider>
-        <Shell />
+        <CliReadyProvider>
+          <Shell />
+        </CliReadyProvider>
       </SettingsProvider>
       <PluginAskDialog />
       <Toaster theme={theme} />
@@ -97,6 +102,7 @@ function Shell() {
   const memoCount = useLatest('app.memos', {}, { scopes: ['memos', 'tasks'] }).data?.inbox.length ?? 0
   const mailCount = useLatest('mail.list', {}, { scopes: ['outputs'] }).data?.waiting ?? 0
   const failed = useDoctorFailures()
+  const { clis, none: noCli, setup: settingUp, openSetup } = useCliReady()
   const { data: settings } = useSettings()
   const [wd, setWd] = React.useState<WatchdogState>('healthy')
   const [lastScreen, setLastScreen] = React.useState<Route>({ screen: 'today' })
@@ -164,6 +170,7 @@ function Shell() {
         else if (a === 'new_project') setProjectOpen(true)
         else if (a === 'new_workspace') setWorkspaceOpen(true)
         else if (a === 'new_task') startNewTask()
+        else if (a === 'cli_setup') openSetup()
         else runInPlace(a, ownsMerge(peekRoute()), () => setMergeOpen(true))
       }),
     [],
@@ -171,11 +178,11 @@ function Shell() {
   // 창에서 다른 화면으로 가면 창을 닫는다
   React.useEffect(() => setMergeOpen(false), [route])
 
-  // 전역 단축키 (shortcuts.ts)
+  // 전역 단축키 (shortcuts.ts). 준비 화면이 앱을 가린 동안에는 크기 조절만 받는다
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey
-      if (handleZoomKey(e) !== null) return
+      if (handleZoomKey(e) !== null || settingUp) return
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setSearchOpen((o) => !o)
@@ -201,7 +208,7 @@ function Shell() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [settingUp])
 
   // 설정은 화면들을 내리지 않고 가리기만 한다 (쓰던 글이 남게)
   const inSettings = route.screen === 'settings'
@@ -210,10 +217,17 @@ function Shell() {
   const leaveSettings = () => go(lastScreen)
   const windowButtons = mac
   const rail = useRail()
+  const signIn = clis?.find((c) => c.installed)
 
   return (
     <>
-      <div data-shell-main className="flex h-screen w-screen overflow-hidden bg-bg text-ink">
+      {settingUp ? (
+        <div data-shell-main className="flex h-screen w-screen flex-col overflow-hidden bg-bg text-ink">
+          <div data-tauri-drag-region className="app-drag h-heading shrink-0" />
+          <CliSetup platform={settings?.platform ?? 'macos'} />
+        </div>
+      ) : null}
+      <div data-shell-main={settingUp ? undefined : ''} hidden={!!settingUp} className="flex h-screen w-screen overflow-hidden bg-bg text-ink">
         <Sidebar route={route} counts={{ note: memoCount, mail: mailCount }} windowButtons={windowButtons} hidden={inSettings} />
         {inSettings ? <SettingsNav menu={menu} onBack={leaveSettings} windowButtons={windowButtons} /> : null}
         <div className="flex min-w-0 flex-1 flex-col">
@@ -238,6 +252,18 @@ function Shell() {
               }
             >
               {wd === 'down' ? t('shell.server_down') : t('shell.server_recovering')}
+            </TopStrip>
+          ) : null}
+          {noCli ? (
+            <TopStrip
+              tone="danger"
+              actions={
+                <Button size="sm" variant="ghost" onClick={() => (inSettings && leaveSettings(), openSetup())}>
+                  {t('shell.cli_prepare')}
+                </Button>
+              }
+            >
+              {signIn ? t('shell.cli_strip_login', { name: providerName(signIn.id) }) : t('shell.cli_strip_missing')}
             </TopStrip>
           ) : null}
           {failed.length ? (
@@ -288,7 +314,7 @@ function Shell() {
       {route.screen === 'today' && route.key ? <MessageDialog key={route.key} id={route.key} onClose={closeMessage} /> : null}
       <WorkspaceDialog open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
       {askUsage ? <UsageAsk onSkip={() => setAskLater(true)} /> : null}
-      {settings && !askUsage ? <Tutorial /> : null}
+      {settings && !askUsage && settingUp === false ? <Tutorial /> : null}
       <QuitDialog />
     </>
   )

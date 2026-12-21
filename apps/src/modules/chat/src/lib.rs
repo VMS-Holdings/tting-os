@@ -30,10 +30,10 @@ use tting_task_manager_mcp::ToolRegistry;
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{NoArgs, Rpc};
 
-pub use agents::{set_system_model, signed_in};
+pub use agents::{clis, set_system_model};
 pub use approvals::CALL_READS;
 pub use authorize::{AuthOutcome, Authorizer};
-pub use cli_accounts::{Accounts, Home, Out, PollPlan, Runner, UsageCache, UsagePoller};
+pub use cli_accounts::{Accounts, CliState, Home, Out, PollPlan, Runner, UsageCache, UsagePoller};
 pub use engine::{ChatEngine, ExtrasHook, SessionExtras, cli_bin, engine, engine_with};
 pub use store::{NewSession, Session};
 
@@ -445,6 +445,9 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         "agents.delete_role",
         |c, a: design::RoleNameArgs| async move { design::delete_role(&c, &a.name) },
     );
+    r.handle(&ctx, "agents.clis", |c, _: NoArgs| async move {
+        agents::clis(&c).await
+    });
     r.handle(&ctx, "agents.switch", |c, a: SwitchArgs| async move {
         agents::switch(&c, &a.provider, &a.account).await
     });

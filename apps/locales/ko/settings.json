@@ -457,5 +457,6 @@
   "task_mcp.rule_kakaotalk": "1:1 로 받은 메시지 · 단체 방에서 내 이름을 부른 메시지",
   "task_mcp.rule_teams": "1:1 로 받은 메시지 · 그룹과 채널에서 나를 멘션한 메시지",
   "general.usage": "사용 정보 공개",
-  "general.usage_hint": "어떤 화면과 기능을 쓰는지 Google Analytics 로 보냅니다. 할 일 · 대화 · 메일의 내용과 이름은 보내지 않습니다."
+  "general.usage_hint": "어떤 화면과 기능을 쓰는지 Google Analytics 로 보냅니다. 할 일 · 대화 · 메일의 내용과 이름은 보내지 않습니다.",
+  "task_mcp.add_links": "데이터베이스 링크 넣기"
 }

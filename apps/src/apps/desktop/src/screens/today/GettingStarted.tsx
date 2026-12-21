@@ -48,7 +48,7 @@ export function GettingStarted({ state, onClose }: { state: StartState; onClose:
               {finished ? (
                 <Badge>{t('today.setup_done')}</Badge>
               ) : (
-                <Button size="sm" variant={k === next ? 'primary' : 'secondary'} onClick={() => openSetupStep(k)}>
+                <Button size="sm" variant={k === next ? 'primary' : 'secondary'} onClick={() => openSetupStep(k, state)}>
                   {t(BUTTON[k])}
                 </Button>
               )}

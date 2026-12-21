@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Notify;
+use tting_task_manager_base::chat_models::Engine;
 use tting_task_manager_base::hash::sha256_hex;
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_secrets::{SecretKey, SecretStore, SecretString};
@@ -224,6 +225,24 @@ pub trait Holder: Send + Sync {
     async fn resume(&self, ids: &[String], message: &str) -> Vec<String>;
 }
 
+/// 대화 · Run · 판정을 맡길 수 있는 CLI 와 그 제공자.
+const WORKERS: [(Engine, &str); 2] = [(Engine::Claude, "claude"), (Engine::Agy, "antigravity")];
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CliState {
+    pub id: Engine,
+    pub installed: bool,
+    pub signed_in: bool,
+    /// CLI 가 제때 답하지 않아 로그인했는지 모른다.
+    #[serde(skip)]
+    pub unsure: bool,
+    /// API 키나 클라우드 계정으로 쓰면 이름이 없다.
+    pub account: Option<String>,
+    /// 앱이 브라우저 로그인을 띄울 수 있다. 아니면 터미널에서 로그인한다.
+    pub can_login: bool,
+    pub waiting: bool,
+}
+
 /// 로그인한 사람. `id` 는 제공자가 주는 계정 식별값에서 만든다 (조직마다 다르다).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Who {
@@ -399,15 +418,29 @@ impl Accounts {
         v
     }
 
-    pub fn signed_in(&self) -> (Vec<&'static str>, Option<(&'static str, String)>) {
-        let installed: Vec<&'static str> = PROVIDERS
-            .into_iter()
-            .filter(|p| self.installed(p))
-            .collect();
-        let who = installed
-            .iter()
-            .find_map(|p| self.current(p).map(|a| (*p, a.name())));
-        (installed, who)
+    /// 일을 맡길 수 있는 CLI 마다 이 컴퓨터에서 쓸 수 있는지. 로그인한 계정을 이미 알면 CLI 를 부르지 않는다.
+    pub async fn clis(&self) -> Vec<CliState> {
+        let mut out = Vec::new();
+        for (engine, provider) in WORKERS {
+            let installed = self.installed(provider);
+            let asked = match engine {
+                _ if !installed => Ok(false),
+                _ if self.current(provider).is_some() => Ok(true),
+                Engine::Claude => self.claude_auth().await,
+                Engine::Agy => self.refresh_who(provider).await,
+            };
+            let who = self.current(provider).filter(|_| installed);
+            out.push(CliState {
+                id: engine,
+                installed,
+                signed_in: *asked.as_ref().unwrap_or(&false),
+                unsure: asked.is_err(),
+                account: who.map(|w| w.name()),
+                can_login: self.switchable(provider),
+                waiting: self.waiting_since(provider).is_some(),
+            });
+        }
+        out
     }
 
     pub(crate) fn installed(&self, provider: &str) -> bool {

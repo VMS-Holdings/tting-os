@@ -21,10 +21,10 @@ import {
 import { ChevronDown, ChevronUp, Play, ScrollText, Square, SquareTerminal, Trash2 } from 'lucide-react'
 import * as React from 'react'
 import { hhmm, useT } from '../../i18n'
+import { TerminalPane } from '../../parts/terminal-pane'
 import { blankIn, isCli, isDangerous, parseCommand } from '../../shell/cli'
 import { clearLog, isRunning, type LogRun, runInLog, stopLog, useLog, useLogRunning } from '../../shell/console-log'
-import { closeTerminal, focusTerminal, mountTerminal, reopenTerminal, runInTerminal, themeTerminal, useTerminal } from '../../shell/terminal'
-import { useTheme } from '../../shell/theme'
+import { closeTerminal, focusTerminal, reopenTerminal, runInTerminal, useTerminal } from '../../shell/terminal'
 
 type Tab = 'log' | 'term'
 const LIST_MIN = 160
@@ -177,7 +177,7 @@ export function ToolsDock({ children }: { children: React.ReactNode }) {
               </div>
             </TabsContent>
             <TabsContent value="term" inert={collapsed} className="flex min-h-0 flex-1 flex-col">
-              <TerminalPane />
+              <TerminalPane className="min-h-0 flex-1 px-6 py-2" />
             </TabsContent>
           </Tabs>
         </SplitPanel>
@@ -264,21 +264,5 @@ function TerminalActions() {
     <IconButton label={t('tools.terminal_close')} data-testid="term-close" disabled={phase !== 'running'} onClick={closeTerminal}>
       <Square />
     </IconButton>
-  )
-}
-
-function TerminalPane() {
-  const ref = React.useRef<HTMLDivElement>(null)
-  const { theme } = useTheme()
-  React.useEffect(() => mountTerminal(ref.current!), [])
-  React.useEffect(themeTerminal, [theme])
-  return (
-    <div
-      ref={ref}
-      data-testid="terminal"
-      className="min-h-0 flex-1 overflow-hidden px-6 py-2"
-      // Esc · Ctrl+K 는 셸의 프로그램이 쓴다. 앱 단축키는 ⌘ 로만 받는다
-      onKeyDown={(e) => !e.metaKey && e.stopPropagation()}
-    />
   )
 }

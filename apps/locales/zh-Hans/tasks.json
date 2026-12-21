@@ -12,7 +12,6 @@
   "empty": "没有匹配的任务",
   "empty_desc": "清除筛选，或用“新建任务”添加。",
   "none": "还没有任务",
-  "none_desc": "写下任务后，会按状态显示在这里。",
   "first_task": "写下第一个任务",
   "decide_today": "今天做",
   "decide_tomorrow": "推迟到明天",
@@ -77,5 +76,18 @@
   "received_by_digest": "变更汇总通知",
   "received_make_task": "设为任务",
   "received_original": "打开原文",
-  "live_interrupted": "已中断"
+  "live_interrupted": "已中断",
+  "guide_connect": "连接要带入任务的服务",
+  "guide_connect_desc": "分配给你的工作会直接成为任务。对于消息和邮件，由 AI 判断是否为任务，不明确时会在“今天”页面询问你。",
+  "guide_reading": "正在带入任务",
+  "guide_reading_desc": "读取完成后，任务会显示在这里。",
+  "guide_none": "还没有进来的任务",
+  "guide_none_desc": "已连接的账号中没有分配给你的工作。有新的分配时会进入这里。",
+  "guide_elsewhere": "此工作区没有任务",
+  "guide_elsewhere_desc": "带入的任务在其他工作区。可在下方账号的设置中更改任务进入的工作区。",
+  "guide_failed": "未能读取任务",
+  "guide_failed_desc": "请查看下方账号中显示的原因，然后重新读取。",
+  "guide_more": "连接更多服务",
+  "guide_write": "也可以不连接，直接写任务。",
+  "guide_docs": "指南：带入任务"
 }

@@ -290,5 +290,6 @@
   "error.slack_write_off": "L’envoi sur Slack est désactivé. Activez « Envoyer des messages » dans Réglages → Connexions.",
   "notice.slack_waiting": "L’IA a rédigé un message Slack pour {room}. Vérifiez-le dans Aujourd’hui et envoyez-le vous-même.",
   "notice.slack_not_sent": "Le message Slack n’a pas été envoyé à {room}. Il est de retour dans Aujourd’hui.",
-  "notice.slack_uncertain": "Impossible de savoir si le message Slack pour {room} est parti. Vérifiez dans Slack."
+  "notice.slack_uncertain": "Impossible de savoir si le message Slack pour {room} est parti. Vérifiez dans Slack.",
+  "notice.agent_cli_replaced": "{cli} n’est pas utilisable ; le travail continue avec {used}. Voir Réglages → Modèles."
 }

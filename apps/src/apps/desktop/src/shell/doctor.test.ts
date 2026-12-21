@@ -8,6 +8,9 @@ describe('failing', () => {
   it('keeps only the checks that did not pass', () => {
     expect(failing([check('app server', true), check('memory server', false)]).map((c) => c.name)).toEqual(['memory server'])
   })
+  it('leaves the AI CLIs to their own strip', () => {
+    expect(failing([check('claude', false, 'cli'), check('agy', false, 'cli'), check('git', false, 'cli')]).map((c) => c.name)).toEqual(['git'])
+  })
 })
 
 describe('confirmed', () => {

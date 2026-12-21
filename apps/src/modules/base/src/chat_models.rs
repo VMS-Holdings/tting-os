@@ -1,10 +1,19 @@
 //! 모델 식별 규약. Claude 는 맨 모델 ID, Antigravity 는 `agy:<id>`. 노력은 둘 다 뒤에 붙는다 (`claude-opus-5-5-high`).
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Engine {
     Claude,
     Agy,
+}
+
+impl Engine {
+    pub fn other(self) -> Self {
+        match self {
+            Engine::Claude => Engine::Agy,
+            Engine::Agy => Engine::Claude,
+        }
+    }
 }
 
 pub const AGY_PREFIX: &str = "agy:";

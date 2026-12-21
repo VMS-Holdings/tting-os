@@ -16,18 +16,11 @@ export interface TourStep {
 
 export const TOUR_STEPS: TourStep[] = [
   { id: 'welcome', target: null, view: 'today', title: 'shell.tour_welcome_title', body: 'shell.tour_welcome_body' },
-  { id: 'today', target: 'today-todo', view: 'today', title: 'shell.tour_today_title', body: 'shell.tour_today_body' },
-  { id: 'turn', target: 'today-turn', view: 'today', title: 'shell.tour_turn_title', body: 'shell.tour_turn_body' },
-  { id: 'float', target: 'float-composer', view: 'today', title: 'shell.tour_float_title', body: 'shell.tour_float_body' },
-  { id: 'views', target: 'views', view: 'tasks', title: 'shell.tour_views_title', body: 'shell.tour_views_body' },
   { id: 'tasks', target: 'tasks-views', view: 'tasks', title: 'shell.tour_tasks_title', body: 'shell.tour_tasks_body' },
+  { id: 'float', target: 'float-composer', view: 'today', title: 'shell.tour_float_title', body: 'shell.tour_float_body' },
   { id: 'chatting', target: 'rooms-list', view: 'chatting', title: 'shell.tour_chatting_title', body: 'shell.tour_chatting_body' },
-  { id: 'explorer', target: 'explorer', view: 'explorer', title: 'shell.tour_explorer_title', body: 'shell.tour_explorer_body' },
-  { id: 'side', target: 'side-nav', view: 'explorer', title: 'shell.tour_side_title', body: 'shell.tour_side_body' },
-  { id: 'status', target: 'heading-status', view: 'explorer', title: 'shell.tour_status_title', body: 'shell.tour_status_body' },
-  { id: 'search', target: 'search', view: 'explorer', title: 'shell.tour_search_title', body: 'shell.tour_search_body' },
-  { id: 'settings', target: 'settings', view: 'explorer', title: 'shell.tour_settings_title', body: 'shell.tour_settings_body' },
-  { id: 'help', target: 'help', view: 'explorer', title: 'shell.tour_help_title', body: 'shell.tour_help_body' },
+  { id: 'turn', target: 'today-turn', view: 'today', title: 'shell.tour_turn_title', body: 'shell.tour_turn_body' },
+  { id: 'help', target: 'help', view: 'today', title: 'shell.tour_help_title', body: 'shell.tour_help_body' },
 ]
 
 let state: TutorialState | null = null

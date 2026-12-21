@@ -290,5 +290,6 @@
   "error.slack_write_off": "Slack の送信はオフです。設定 → 接続で「メッセージを送信」をオンにしてください。",
   "notice.slack_waiting": "AI が {room} 宛ての Slack メッセージを作成しました。「今日」で確認して送信してください。",
   "notice.slack_not_sent": "{room} 宛ての Slack メッセージを送信できませんでした。「今日」に戻しました。",
-  "notice.slack_uncertain": "{room} 宛ての Slack メッセージが送信されたか確認できません。Slack で確認してください。"
+  "notice.slack_uncertain": "{room} 宛ての Slack メッセージが送信されたか確認できません。Slack で確認してください。",
+  "notice.agent_cli_replaced": "{cli} を使えないため、{used} で作業します。設定 → モデル で確認できます。"
 }

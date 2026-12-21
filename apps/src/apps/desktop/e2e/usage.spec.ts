@@ -10,13 +10,13 @@ test('the first start asks before anything else, and only an answer closes it', 
   await expect(ask(page)).toBeVisible()
   await expect(ask(page)).toContainText('Google Analytics')
   await expect(ask(page)).toContainText('What is never sent')
-  await expect(page.getByText('Welcome to tting-task-manager')).toHaveCount(0)
+  await expect(page.getByText('Gather tasks, hand them over, answer')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.mouse.click(5, 5)
   await expect(ask(page)).toBeVisible()
   await ask(page).getByRole('button', { name: 'Keep private' }).click()
   await expect(ask(page)).toHaveCount(0)
-  await expect(page.getByText('Welcome to tting-task-manager')).toBeVisible()
+  await expect(page.getByText('Gather tasks, hand them over, answer')).toBeVisible()
 })
 
 test('the answer shows in Settings, where it can be changed', async ({ page }) => {

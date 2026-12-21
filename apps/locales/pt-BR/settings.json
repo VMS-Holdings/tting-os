@@ -457,5 +457,6 @@
   "task_mcp.rule_kakaotalk": "Mensagens diretas e mensagens de grupo que citam seu nome",
   "task_mcp.rule_teams": "Mensagens diretas e mensagens de grupos e canais que mencionam você",
   "general.usage": "Compartilhar dados de uso",
-  "general.usage_hint": "Envia ao Google Analytics quais telas e recursos você usa. O conteúdo das suas tarefas, conversas e e-mails e os nomes nunca são enviados."
+  "general.usage_hint": "Envia ao Google Analytics quais telas e recursos você usa. O conteúdo das suas tarefas, conversas e e-mails e os nomes nunca são enviados.",
+  "task_mcp.add_links": "Adicionar links de bancos de dados"
 }

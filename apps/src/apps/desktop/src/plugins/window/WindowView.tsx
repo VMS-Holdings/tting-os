@@ -1,5 +1,5 @@
 // 내장 window 의 할 일 보기(목록 · 보드). 외부 플러그인처럼 칸 안만 그리고 앱 자료는 host 로만 받는다.
-import { Button, Card, EmptyState, ErrorLine, Input, KanbanColumn, ScrollArea, Section, SkeletonList, cn } from '@tting-task-manager/ui'
+import { Card, EmptyState, ErrorLine, Input, KanbanColumn, ScrollArea, Section, SkeletonList, cn } from '@tting-task-manager/ui'
 import { ListChecks, Plus } from 'lucide-react'
 import * as React from 'react'
 import { BOARD_COLUMNS, TASK_STATUSES, type Item, type LiveTask, type TaskStatus } from '../../api-types'
@@ -8,7 +8,7 @@ import { type LiveKinds, liveKinds } from '../../parts/live'
 import { MergeBar, useMerge } from '../../parts/merge'
 import { statusLabel, StatusName, TaskCard, type TaskOps, TaskRef, TaskRow } from '../../parts/task'
 import { dueFilterOf, inTab, matchTasks, tabOf, visibleTasks } from '../../screens/tasks/filter'
-import { shellAction, useCommand } from '../../shell/actions'
+import { useCommand } from '../../shell/actions'
 import * as bridge from './bridge'
 
 export const BOARD = 'board'
@@ -100,25 +100,6 @@ export function WindowView({ view, context, tick }: { view: string | null; conte
   const add = async (title: string, status: TaskStatus) => {
     if ((await hostAct('app.capture', { kind: 'task', title, status, ...(workspace ? { workspace } : {}) })) !== undefined) load()
   }
-
-  // 할 일이 하나도 없으면 빈 칸 다섯 대신 무엇을 하면 되는지 보인다
-  if (all.length === 0 && !requests)
-    return (
-      <div data-testid="tasks-none" className="h-full">
-        <EmptyState
-          className="h-full"
-          icon={<ListChecks />}
-          title={tr('tasks.none')}
-          description={tr('tasks.none_desc')}
-          action={
-            <Button variant="primary" onClick={() => shellAction('new_task')}>
-              <Plus />
-              {tr('tasks.first_task')}
-            </Button>
-          }
-        />
-      </div>
-    )
 
   if (view === BOARD)
     return (

@@ -48,8 +48,10 @@ describe('today', () => {
     expect(agendaDetail(event({}))).toBe('')
   })
 
+  const s = (steps: StartState['steps']): StartState => ({ show: true, steps, model: null, installed: [] })
+
   it('points at the first step left', () => {
-    const s = (steps: StartState['steps']): StartState => ({ show: true, steps, model: null, installed: [] })
+    expect(setupProgress(s({ connect: false, model: false, task: false, folder: false }))).toEqual({ done: 0, next: 'model' })
     expect(setupProgress(s({ connect: false, model: true, task: false, folder: false }))).toEqual({ done: 1, next: 'connect' })
     expect(setupProgress(s({ connect: true, model: true, task: false, folder: true }))).toEqual({ done: 3, next: 'task' })
     expect(setupProgress(s({ connect: true, model: true, task: true, folder: true }))).toEqual({ done: 4, next: null })
@@ -59,11 +61,15 @@ describe('today', () => {
     vi.stubGlobal('window', { location: { hash: '' }, history: { state: null, replaceState: () => {} } })
     const asked: string[] = []
     handleShellActions((a) => asked.push(a))
-    openSetupStep('task')
-    openSetupStep('folder')
-    expect(asked).toEqual(['new_task', 'new_project'])
+    const fresh = s({ connect: false, model: false, task: false, folder: false })
+    openSetupStep('model', fresh)
+    openSetupStep('task', fresh)
+    openSetupStep('folder', fresh)
+    expect(asked).toEqual(['cli_setup', 'new_task', 'new_project'])
     expect(peekRoute()).toEqual({ screen: 'today' })
-    openSetupStep('connect')
+    openSetupStep('connect', fresh)
+    expect(peekRoute()).toEqual({ screen: 'tasks' })
+    openSetupStep('connect', s({ ...fresh.steps, task: true }))
     expect(peekRoute()).toEqual({ screen: 'settings', tab: 'connections' })
     vi.unstubAllGlobals()
   })

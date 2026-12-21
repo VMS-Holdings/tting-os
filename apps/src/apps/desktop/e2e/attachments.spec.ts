@@ -149,6 +149,7 @@ test('files dragged over the input are offered a place and attached when dropped
 
 test('with no model signed in the files still go on the task', async ({ page }) => {
   await page.goto(`${APP}/?seed=nomodel#/tasks`)
+  await page.getByRole('button', { name: 'Look around first' }).click()
   await pick(page, [sheet])
   await input(page).fill('Keep this sheet')
   await input(page).press('Meta+Enter')

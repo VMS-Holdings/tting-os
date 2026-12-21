@@ -37,6 +37,7 @@ import { pushUndo } from '../../shell/undo'
 import { useShownTab } from '../../shell/usage'
 import { useWorkspace } from '../../shell/workspace'
 import { slotTabs } from '../plugins/model'
+import { TaskGuide } from './TaskGuide'
 import { DUE_FILTERS, dueFilterOf, dueMatches, type DueFilter, matchTasks, REQUESTS, tabOf, visibleTasks, type TaskTab } from './filter'
 
 const SLOT = 'tasks.view'
@@ -246,7 +247,7 @@ export default function TasksScreen({ route, active }: ScreenProps) {
           </ErrorLine>
         </div>
       ) : null}
-      <PluginViewFrame view={view} active={active} context={context} />
+      {tasks.data && !all.length && !requests ? <TaskGuide active={active} /> : <PluginViewFrame view={view} active={active} context={context} />}
     </TaskScreen>
   )
 }

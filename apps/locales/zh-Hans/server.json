@@ -290,5 +290,6 @@
   "error.slack_write_off": "Slack 发送已关闭。请在 设置 → 连接 中打开“发送消息”。",
   "notice.slack_waiting": "AI 写好了发送到 {room} 的 Slack 消息。请在“今天”中确认后发送。",
   "notice.slack_not_sent": "未能将 Slack 消息发送到 {room}。消息已放回“今天”。",
-  "notice.slack_uncertain": "无法确定发送到 {room} 的 Slack 消息是否已发出。请在 Slack 中查看。"
+  "notice.slack_uncertain": "无法确定发送到 {room} 的 Slack 消息是否已发出。请在 Slack 中查看。",
+  "notice.agent_cli_replaced": "{cli} 无法使用，改用 {used} 工作。请在 设置 → 模型 中查看。"
 }

@@ -1,9 +1,10 @@
 // 고정 자료 모드의 공용 씨앗 자료. 여러 묶음(app · chat · runs · trigger …)이 같은 할 일을 가리키도록 여기 둔다.
 import type { Connection, Item, Person, Run, Session, TaskStatus } from '../api-types'
 
-/** 고정 자료의 모양: `?seed=empty` 는 처음 켠 상태(할 일도 연결도 없음), `?seed=many` 는 확인할 지식이 100건인 상태, `?seed=nomodel` 은 로그인한 모델이 없는 상태, `?seed=views` 는 플러그인이 화면마다 보기를 더한 상태, `?seed=kakaotalk` · `?seed=teams` · `?seed=slack` 은 그 메신저를 연결하고 보낼 글이 기다리는 상태, `?seed=agents` 는 Codex · Grok · Gemini CLI · Cursor 까지 깔린 상태 */
+/** 고정 자료의 모양: `?seed=empty` 는 처음 켠 상태(할 일도 연결도 없음), `?seed=many` 는 확인할 지식이 100건인 상태, `?seed=nomodel` 은 AI CLI 를 설치만 하고 로그인하지 않은 상태, `?seed=nocli` 는 할 일도 연결도 AI CLI 도 없는 상태, `?seed=views` 는 플러그인이 화면마다 보기를 더한 상태, `?seed=kakaotalk` · `?seed=teams` · `?seed=slack` 은 그 메신저를 연결하고 보낼 글이 기다리는 상태, `?seed=agents` 는 Codex · Grok · Gemini CLI · Cursor 까지 깔린 상태 */
 const SEED = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('seed')
-export const EMPTY = SEED === 'empty'
+export const NO_CLI = SEED === 'nocli'
+export const EMPTY = SEED === 'empty' || NO_CLI
 export const MANY = SEED === 'many'
 export const NO_MODEL = SEED === 'nomodel'
 export const PLUGIN_VIEWS = SEED === 'views'

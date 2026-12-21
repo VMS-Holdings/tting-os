@@ -290,5 +290,6 @@
   "error.slack_write_off": "O envio pelo Slack está desativado. Ative “Enviar mensagens” em Configurações → Conexões.",
   "notice.slack_waiting": "A IA escreveu uma mensagem de Slack para {room}. Confira em Hoje e envie você mesmo.",
   "notice.slack_not_sent": "A mensagem de Slack para {room} não foi enviada. Ela voltou para Hoje.",
-  "notice.slack_uncertain": "Não foi possível saber se a mensagem de Slack para {room} foi enviada. Confira no Slack."
+  "notice.slack_uncertain": "Não foi possível saber se a mensagem de Slack para {room} foi enviada. Confira no Slack.",
+  "notice.agent_cli_replaced": "Não dá para usar o {cli}; o trabalho segue com o {used}. Veja em Configurações → Modelos."
 }

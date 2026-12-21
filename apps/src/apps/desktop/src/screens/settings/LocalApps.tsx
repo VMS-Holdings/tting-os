@@ -83,7 +83,7 @@ export function LocalFix({ provider, status }: { provider: string; status: Statu
 }
 
 /** 「메신저」의 이 컴퓨터 앱 한 줄. 「연결」을 누르면 허락과 로그인을 확인할 것이 펼쳐지고, 다 되면 연결할 수 있다 */
-export function LocalService({ way, connection, onConnected }: { way: Way; connection: AccountConnection | undefined; onConnected: () => void }) {
+export function LocalService({ way, connection, hint, inline, onConnected }: { way: Way; connection: AccountConnection | undefined; hint?: string; inline?: boolean; onConnected: () => void }) {
   const t = useT()
   const app = appOf(way.provider)
   const [asking, setAsking] = React.useState(false)
@@ -103,9 +103,10 @@ export function LocalService({ way, connection, onConnected }: { way: Way; conne
 
   return (
     <SettingsRow
+      inline={inline}
       data-service={way.provider}
       label={tKey(way.setup.name_key)}
-      hint={connection ? t('settings.connections.on_this_computer', { name: connection.identity ?? connection.name }) : tKey(`settings.connections.desc.${way.provider}`)}
+      hint={connection ? t('settings.connections.on_this_computer', { name: connection.identity ?? connection.name }) : (hint ?? tKey(`settings.connections.desc.${way.provider}`))}
       below={
         asking && status ? (
           <div className="flex flex-col gap-3 rounded-md border border-line bg-bg px-3 py-2.5">

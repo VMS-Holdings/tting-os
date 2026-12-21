@@ -12,10 +12,12 @@ import { joinModel, splitModel } from '../parts/models'
 import { mentioned, usePeople, withoutMention } from '../parts/people'
 import { addFiles, AttachButton, DraftFiles, takeFiles, uploadFiles, useDraftFiles } from '../parts/files'
 import { AssigneeField, DueField, ProjectField } from '../parts/task-fields'
+import { useCliReady } from './CliReady'
+import { modelReady } from './clis'
 import { act, useLatest } from './data'
 import { closeFloat, FLOAT_SCREENS, focusDone, type NewTask, startNewTask, useFloat } from './float'
 import { go, peekRoute, type Route, taskRoute } from './nav'
-import { bodyOf, modelReady, titleOf } from './new-task'
+import { bodyOf, titleOf } from './new-task'
 import { useWorkspace } from './workspace'
 
 const NEW = 'new'
@@ -49,8 +51,9 @@ export function FloatInput({ route }: { route: Route }) {
   const agents = useLatest('agents.overview', {}, { scopes: ['agents', 'settings'] })
   const area = agents.data?.areas[room && !room.session?.task_id ? 'chat' : 'task_chat']
   const model = (room ? room.session?.model : picked) ?? area?.model ?? null
+  const { clis, none, openSetup } = useCliReady()
   // 준비되지 않았으면 할 일만 만든다
-  const ready = modelReady(agents.data?.providers, model)
+  const ready = modelReady(clis, model)
   const title = room ? '' : titleOf(text)
   const dup = useDuplicates(title)
   const hint = room || assignee ? null : mentioned(title, people)
@@ -110,8 +113,9 @@ export function FloatInput({ route }: { route: Route }) {
     dup.reset()
     // 모델 목록이 아직 오지 않았으면 기다렸다가 정한다
     const known = agents.data ?? (await act('agents.overview', {}))
+    const usable = clis ?? (await act('agents.clis', {}))?.items
     const to = picked ?? known?.areas.task_chat.model ?? null
-    const made = to && modelReady(known?.providers, to) ? await act('chat.create', { task: item.ref, model: to }) : undefined
+    const made = to && modelReady(usable, to) ? await act('chat.create', { task: item.ref, model: to }) : undefined
     const said = made && (await act('chat.send', { session: made.id, text: body, ...(ids.length ? { files: ids } : {}) }))
     // 대화가 시작되지 않아도 첨부는 할 일에 남긴다
     if (!said && ids.length) await act('files.attach', { task: item.ref, files: ids })
@@ -174,7 +178,11 @@ export function FloatInput({ route }: { route: Route }) {
       </FloatTarget>
     )
 
-  const picker = room ? (
+  const picker = none ? (
+    <Button size="sm" onClick={openSetup}>
+      {t('shell.cli_prepare_long')}
+    </Button>
+  ) : room ? (
     room.session && room.models ? (
       <ModelEffortPicker
         value={splitModel(room.session.model)}
@@ -208,14 +216,16 @@ export function FloatInput({ route }: { route: Route }) {
         onFiles={(got, from) => void addFiles(draftKey, got, from).then(() => input.current?.focus())}
         target={target}
         top={
-          dup.banner || (agents.data && !ready) ? (
+          dup.banner || (clis && agents.data && !ready) ? (
             <>
-              {agents.data && !ready ? (
+              {clis && agents.data && !ready ? (
                 <div data-testid="float-no-model" className="flex min-h-7 items-center gap-2 px-1.5 text-meta text-ink2">
                   <span className="min-w-0 flex-1 truncate">{t(room ? 'shell.float_room_no_model' : 'shell.float_no_model')}</span>
-                  <Button size="sm" variant="ghost" className="shrink-0" onClick={() => go({ screen: 'settings', tab: 'models' })}>
-                    {t('shell.usage_models')}
-                  </Button>
+                  {none ? null : (
+                    <Button size="sm" variant="ghost" className="shrink-0" onClick={() => go({ screen: 'settings', tab: 'models' })}>
+                      {t('shell.usage_models')}
+                    </Button>
+                  )}
                 </div>
               ) : null}
               {dup.banner}
