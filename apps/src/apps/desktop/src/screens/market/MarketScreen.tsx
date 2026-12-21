@@ -1,20 +1,14 @@
 // Marketplace: 홈 · 검색 · 상세 · 내 상품. 상품 이름 · 설명은 tting 이 준 언어 그대로, 고정 문구만 t(). tting 에서 실행하기는 머리의 「실행 설정」에서 켜고 끈다.
 import {
-  AlertDialog,
-  Avatar,
   Badge,
   Banner,
   Button,
-  Card,
-  Dialog,
-  DialogContent,
   EmptyState,
   ErrorLine,
   FilterChip,
   IconButton,
   Input,
   ListRow,
-  Markdown,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -23,17 +17,20 @@ import {
   Segmented,
   SkeletonList,
   Switch,
+  cn,
   toast,
 } from '@tting-task-manager/ui'
-import { ArrowLeft, LogOut, PackageOpen, Search, SlidersHorizontal, Store } from 'lucide-react'
+import { LogOut, PackageOpen, Search, SlidersHorizontal, Store } from 'lucide-react'
 import * as React from 'react'
 import { HEAD_LABEL_BUSY, Screen } from '../../parts/screen'
-import { openUrl, revealPath } from '../../api'
-import type { MarketDetail, MarketQuery, MarketRun, PendingLogin, SkuCard, SkuKind } from '../../api-types'
-import { ago, getLang, tKey, useT } from '../../i18n'
+import { revealPath } from '../../api'
+import type { MarketQuery, MarketRun, SkuCard, SkuKind } from '../../api-types'
+import { ago, useT } from '../../i18n'
 import { TtingSignIn } from '../../parts/login-wait'
 import { act, useLatest } from '../../shell/data'
 import { go, type ScreenProps } from '../../shell/nav'
+import { SkuTile } from './sku'
+import { MarketDetail } from './MarketDetail'
 import { PluginSections } from '../plugins/sections'
 import { SettingsRow } from '../settings/parts'
 import { useSetter, useSettings } from '../settings/useSettings'
@@ -89,7 +86,7 @@ export default function MarketScreen({ route, active }: ScreenProps) {
       ) : null}
       <ScrollArea className="flex-1">
         {route.key ? (
-          <Detail skuId={route.key} active={active} login={status.data?.login} />
+          <MarketDetail skuId={route.key} active={active} login={status.data?.login} />
         ) : tab === 'home' ? (
           <Home active={active} />
         ) : tab === 'search' ? (
@@ -123,47 +120,11 @@ function RunSettings() {
   )
 }
 
-function price(c: SkuCard): string | null {
-  const minor = c.promotion ? c.promotion.priceMinor : c.priceMinor
-  if (minor === null) return null
-  return new Intl.NumberFormat(getLang(), { style: 'currency', currency: 'USD' }).format(minor / 100)
-}
-
-function SkuBadges({ c }: { c: SkuCard }) {
-  const t = useT()
-  const p = price(c)
+function Grid({ items, large }: { items: SkuCard[]; large?: boolean }) {
   return (
-    <div className="flex flex-wrap items-center gap-1">
-      <Badge tone="neutral">{t(`market.kind.${c.skuKind}`)}</Badge>
-      {c.publisher.official ? <Badge tone="neutral">{t('market.badge.official')}</Badge> : null}
-      {c.saleMode === 'RUN_PACK' ? <Badge tone="outline">{t('market.badge.once')}</Badge> : null}
-      {c.machineTranslated ? <Badge tone="outline">{t('market.badge.translated')}</Badge> : null}
-      <Badge tone="outline">{p ?? t('market.free')}</Badge>
-    </div>
-  )
-}
-
-function SkuTile({ c }: { c: SkuCard }) {
-  return (
-    <Card interactive className="flex cursor-default flex-col gap-2 p-3" onClick={() => go({ screen: 'market', key: c.skuId })}>
-      <div className="flex min-w-0 items-center gap-2">
-        <Avatar name={c.name} />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-body font-medium text-ink">{c.name}</div>
-          <div className="truncate text-meta text-ink2">{c.publisher.displayName ?? ''}</div>
-        </div>
-      </div>
-      {c.summary ? <p className="line-clamp-2 text-sub text-ink2">{c.summary}</p> : null}
-      <SkuBadges c={c} />
-    </Card>
-  )
-}
-
-function Grid({ items }: { items: SkuCard[] }) {
-  return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+    <div className={cn('grid grid-cols-2 gap-4', large ? 'xl:grid-cols-3' : 'lg:grid-cols-3 xl:grid-cols-4')}>
       {items.map((c) => (
-        <SkuTile key={c.skuId} c={c} />
+        <SkuTile key={c.skuId} c={c} large={large} />
       ))}
     </div>
   )
@@ -189,7 +150,7 @@ function Home({ active }: { active: boolean }) {
     )
   if (!home.data) return <SkeletonList rows={6} className="px-screen-x py-4" />
   return (
-    <div className="flex flex-col gap-6 px-screen-x py-4">
+    <div className="mx-auto flex w-full max-w-page-full flex-col gap-8 px-screen-x py-4">
       <Offline on={home.data.offline} />
       {home.data.categories.length ? (
         <div className="flex flex-wrap gap-1.5">
@@ -201,8 +162,8 @@ function Home({ active }: { active: boolean }) {
         </div>
       ) : null}
       {home.data.sections.map((s) => (
-        <Section key={s.key} title={t(`market.section.${s.key}`)} count={s.items.length}>
-          <Grid items={s.items} />
+        <Section key={s.key} title={t(`market.section.${s.key}`)} count={s.items.length} bodyClassName="pt-1">
+          <Grid items={s.items} large={s.key === 'featured'} />
         </Section>
       ))}
       {home.data.sections.length === 0 ? <EmptyState icon={<Store />} title={t('market.empty')} /> : null}
@@ -232,7 +193,7 @@ function SearchTab({ active, initialCategory }: { active: boolean; initialCatego
   }
 
   return (
-    <div className="flex flex-col gap-4 px-screen-x py-4">
+    <div className="mx-auto flex w-full max-w-page-full flex-col gap-4 px-screen-x py-4">
       <form
         className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
@@ -284,135 +245,6 @@ function SearchTab({ active, initialCategory }: { active: boolean; initialCatego
           {t('market.load_more')}
         </Button>
       ) : null}
-    </div>
-  )
-}
-
-function Detail({ skuId, active, login }: { skuId: string; active: boolean; login: PendingLogin | null | undefined }) {
-  const t = useT()
-  const d = useLatest('market.detail', { sku_id: skuId }, { active, scopes: [...SCOPES, 'settings'] })
-  const turning = useSetter()
-  const [confirm, setConfirm] = React.useState(false)
-  const [choices, setChoices] = React.useState<{ workflow_id: string; name: string }[] | null>(null)
-  const [busy, setBusy] = React.useState(false)
-
-  const run = async (workflow_id?: string) => {
-    setBusy(true)
-    const r = await act('market.run', workflow_id ? { sku_id: skuId, workflow_id, confirm: true } : { sku_id: skuId, confirm: true })
-    setBusy(false)
-    if (!r) return
-    if (r.kind === 'started') toast(t('market.run_started'), { level: 'ok', onClick: () => go({ screen: 'market', tab: 'mine' }) })
-    else if (r.kind === 'choose') setChoices(r.choices)
-    else {
-      toast(t('market.not_owned'), { level: 'warn' })
-      void openUrl(r.web_url)
-    }
-  }
-
-  if (d.error)
-    return (
-      <div className="px-screen-x py-4">
-        <BackLink />
-        <ErrorLine onRetry={d.reload} retryLabel={t('common.retry')}>
-          {d.error}
-        </ErrorLine>
-      </div>
-    )
-  if (!d.data) return <SkeletonList rows={6} className="px-screen-x py-4" />
-  const x: MarketDetail = d.data
-  const s = x.sku
-  const online = !x.offline
-  const estimate = s.runEstimate?.blockingPoints ?? null
-
-  return (
-    <div className="mx-auto flex w-full max-w-page-form flex-col gap-5 px-screen-x py-4">
-      <BackLink />
-      <Offline on={x.offline} />
-      <div className="flex items-start gap-3">
-        <Avatar name={s.name} />
-        <div className="min-w-0 flex-1">
-          <h2 className="text-title font-semibold text-ink">{s.name}</h2>
-          <p className="text-sub text-ink2">{s.publisher.displayName ?? ''}</p>
-          <div className="mt-2">
-            <SkuBadges c={s} />
-          </div>
-        </div>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {!x.signed_in ? <TtingSignIn login={login} variant="primary" /> : null}
-        {x.signed_in && x.cloud_runnable ? (
-          <Button variant="primary" disabled={!online || !x.cloud_runs || busy} onClick={() => setConfirm(true)}>
-            {t(`market.run_${x.run_kind}`)}
-          </Button>
-        ) : null}
-        <Button variant="ghost" onClick={() => void openUrl(x.web_url)}>
-          {t('market.open_in_tting')}
-        </Button>
-      </div>
-      {x.signed_in && x.cloud_runnable && !x.cloud_runs ? (
-        <p className="flex flex-wrap items-center gap-2 text-meta text-ink2">
-          {t('market.cloud_runs_off')}
-          <Button size="sm" disabled={turning.busy} onClick={() => void turning.set('tting.cloud_runs', true).then((r) => r && d.reload())} data-testid="cloud-runs-on">
-            {t('market.cloud_runs_turn_on')}
-          </Button>
-        </p>
-      ) : null}
-      {s.description ? <Markdown onLink={(h) => void openUrl(h)}>{s.description}</Markdown> : <p className="text-sub text-ink2">{s.summary}</p>}
-      <Section title={t('market.requirements')} count={x.requirements.length}>
-        {x.requirements.map((r, i) => (
-          <ListRow
-            key={i}
-            title={r.nameHint}
-            subtitle={r.description ?? undefined}
-            meta={
-              <>
-                <Badge tone="neutral">{tKey(`market.req.${r.refKind}`)}</Badge>
-                {r.required ? null : <Badge tone="outline">{t('market.optional')}</Badge>}
-              </>
-            }
-          />
-        ))}
-      </Section>
-      <AlertDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        title={t('market.confirm_title', { name: s.name })}
-        description={estimate === null ? t('market.confirm_body') : t('market.confirm_body_points', { points: estimate })}
-        confirmLabel={t('market.confirm_run')}
-        cancelLabel={t('common.cancel')}
-        onConfirm={() => void run()}
-      />
-      {choices ? (
-        <Dialog open onOpenChange={(o) => !o && setChoices(null)}>
-          <DialogContent title={t('market.choose_title')} description={t('market.choose_body')} closeLabel={t('common.close')} width="sm">
-            <div className="flex flex-col">
-              {choices.map((c) => (
-                <ListRow
-                  key={c.workflow_id}
-                  title={c.name}
-                  subtitle={c.workflow_id}
-                  onClick={() => {
-                    setChoices(null)
-                    void run(c.workflow_id)
-                  }}
-                />
-              ))}
-            </div>
-          </DialogContent>
-        </Dialog>
-      ) : null}
-    </div>
-  )
-}
-
-function BackLink() {
-  const t = useT()
-  return (
-    <div>
-      <Button size="sm" variant="ghost" onClick={() => go({ screen: 'market' })}>
-        <ArrowLeft />
-        {t('market.back')}
-      </Button>
     </div>
   )
 }

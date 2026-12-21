@@ -63,5 +63,20 @@
   "cloud_runs": "tting で実行する",
   "cloud_runs_hint": "1 回利用・すぐ使える商品は tting で実行され、ポイントを使います。",
   "run_settings": "実行の設定",
-  "cloud_runs_turn_on": "オンにする"
+  "cloud_runs_turn_on": "オンにする",
+  "sect_flow": "しくみ",
+  "flow_where": "tting で",
+  "flow_in": "入力するもの",
+  "sect_talk": "こう話しかけます",
+  "sect_about": "紹介",
+  "sect_liked": "使った人が選んだよい点",
+  "images": "商品画像",
+  "installs": "{n} 人が入手",
+  "time": "1 回に約 {time}",
+  "seconds": "{n} 秒",
+  "minutes": "{n} 分",
+  "cost": "1 回に約 {points} ポイント",
+  "task_notify": "お知らせします",
+  "vars_more": "ほか {n} 件",
+  "off": "{n}% オフ"
 }

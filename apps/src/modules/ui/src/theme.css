@@ -104,6 +104,9 @@
   --spacing-page-form: 880px;
   --spacing-page-wide: 1000px;
   --spacing-page-full: 1080px;
+  /* 크게 보는 그림 창의 너비와 그 안 그림의 높이 */
+  --spacing-picture: min(1280px, calc(100vw - 48px));
+  --spacing-picture-tall: calc(85vh - 96px);
   --spacing-scroll-sm: 300px;
   --spacing-scroll: 320px;
   --spacing-field-sm: 220px;
@@ -150,6 +153,11 @@
     word-break: keep-all;
     overflow-wrap: break-word;
     -webkit-font-smoothing: antialiased;
+  }
+  /* 일본어 · 중국어는 띄어 쓰지 않아 keep-all 이면 줄이 바뀌지 않는다 */
+  :lang(ja) body,
+  :lang(zh) body {
+    word-break: normal;
   }
   [data-theme] {
     color: var(--ink);

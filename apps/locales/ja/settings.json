@@ -88,7 +88,7 @@
   "menu.models": "モデル",
   "menu.work": "役割 · 領域",
   "menu.skills": "スキル",
-  "menu.lab": "プロンプト/スキルのテスト",
+  "menu.lab": "プロンプト/スキルテスト",
   "menu.status": "サービスの状態",
   "menu_desc.skills": "このコンピューターのスキルを、tting-task-manager、自分のディレクトリ、CLI の順に表示します。",
   "menu_desc.lab": "プロンプトやスキルの文を変えながらモデルごとに 4 回ずつ実行し、平均が目標スコアに最も近いものを見つけます。",

@@ -63,5 +63,20 @@
   "cloud_runs": "Executar no tting",
   "cloud_runs_hint": "Itens de uso único e de uso imediato rodam no tting e gastam pontos.",
   "run_settings": "Ajustes de execução",
-  "cloud_runs_turn_on": "Ativar"
+  "cloud_runs_turn_on": "Ativar",
+  "sect_flow": "Como funciona",
+  "flow_where": "No tting",
+  "flow_in": "O que você informa",
+  "sect_talk": "Comece dizendo",
+  "sect_about": "Descrição",
+  "sect_liked": "O que as pessoas gostaram",
+  "images": "Imagens do produto",
+  "installs": "{n} downloads",
+  "time": "Cerca de {time} por execução",
+  "seconds": "{n} s",
+  "minutes": "{n} min",
+  "cost": "Cerca de {points} pontos por execução",
+  "task_notify": "Envia um aviso",
+  "vars_more": "Mais {n}",
+  "off": "{n}% de desconto"
 }

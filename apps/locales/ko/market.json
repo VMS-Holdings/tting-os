@@ -63,5 +63,20 @@
   "cloud_runs": "tting 에서 실행하기",
   "cloud_runs_hint": "1회 사용 · 바로 사용 상품은 tting 에서 돌고 포인트를 써요.",
   "run_settings": "실행 설정",
-  "cloud_runs_turn_on": "켜기"
+  "cloud_runs_turn_on": "켜기",
+  "sect_flow": "이렇게 작동해요",
+  "flow_where": "tting 에서",
+  "sect_talk": "이렇게 말을 걸어요",
+  "sect_about": "소개",
+  "sect_liked": "받은 사람들이 고른 좋은 점",
+  "images": "상품 그림",
+  "installs": "{n}명이 받음",
+  "time": "한 번에 약 {time}",
+  "seconds": "{n}초",
+  "minutes": "{n}분",
+  "cost": "한 번에 약 {points} 포인트",
+  "task_notify": "알려 줘요",
+  "vars_more": "그 밖에 {n}가지",
+  "off": "{n}% 할인",
+  "flow_in": "넣는 것"
 }

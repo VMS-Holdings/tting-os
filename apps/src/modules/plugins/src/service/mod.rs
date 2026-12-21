@@ -69,6 +69,7 @@ pub struct PluginService {
     me: Weak<PluginService>,
     app_rpc: std::sync::OnceLock<Weak<tting_task_manager_server_kit::Rpc>>,
     grants_changed: tokio::sync::Notify,
+    about_locks: std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>,
     builtin: Arc<Instance>,
 }
 
@@ -126,6 +127,7 @@ impl PluginService {
             me: me.clone(),
             app_rpc: std::sync::OnceLock::new(),
             grants_changed: tokio::sync::Notify::new(),
+            about_locks: Default::default(),
             builtin: Arc::new(Instance {
                 manifest: crate::builtin_manifest(),
                 dir: PathBuf::new(),
@@ -208,6 +210,7 @@ impl PluginService {
     }
 }
 
+mod about;
 mod catalog;
 mod drops;
 mod grants;
