@@ -43,6 +43,9 @@ pub const CREDENTIAL_MAX_UTF16: Option<usize> = None;
 /// macOS 는 Team ID 없는 앱의 키체인 항목을 빌드의 cdhash 에 묶어 릴리스마다 허락 창을 띄운다.
 pub const SECRETS_IN_FILE: bool = cfg!(target_os = "macos");
 
+/// 업데이트를 설치하려면 앱이 먼저 끝나야 하는가. Windows 는 돌고 있는 실행 파일을 바꿀 수 없다.
+pub const UPDATE_ENDS_THE_APP: bool = cfg!(windows);
+
 /// 셋업 폴더 `~/.tting` (Windows `%USERPROFILE%\.tting`).
 pub fn home_dir() -> PathBuf {
     if let Some(h) = std::env::var_os(HOME_ENV).filter(|v| !v.is_empty()) {
