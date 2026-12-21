@@ -25,8 +25,8 @@ test('dragging a row out of the list offers the statuses and moves it there', as
   await page.locator('[data-tasks-bar]').getByRole('radio', { name: 'List' }).click()
   const list = page.frameLocator('[data-screen="tasks"] iframe')
   const row = list.locator('[data-pane-drag]', { hasText: 'Share agency API key rotation schedule' })
-  const from = await center(row)
   const grab = async () => {
+    const from = await center(row)
     await page.mouse.move(from.x, from.y)
     await page.mouse.down()
     await page.mouse.move(from.x + 20, from.y - 20, { steps: 4 })
