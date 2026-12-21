@@ -49,7 +49,10 @@ test('picked files show above the text, the input only grows upward, and each ca
   await page.getByRole('radiogroup', { name: 'Views' }).getByRole('radio', { name: 'Explorer' }).click()
   await expect(chips(page)).toHaveCount(2)
   await page.keyboard.press('Meta+,')
+  // 설정이 뜨기 전에 누른 Escape 는 설정을 닫지 못한다
+  await expect(page.locator('[data-screen="settings"]')).toBeVisible()
   await page.keyboard.press('Escape')
+  await expect(page.locator('[data-screen="settings"]')).toBeHidden()
   await expect(chips(page)).toHaveCount(2)
 })
 

@@ -189,7 +189,6 @@ export default {
     if (p.kind === 'image') return { url: `data:image/svg+xml;base64,${CHART_SVG}` }
     throw new FixtureError('invalid', 'no file view for this kind')
   },
-  'preview.path': ({ id }) => ({ path: row(id).path }),
   'preview.comments': (a) => {
     const items =
       'task' in a ? commentsOfTask(taskOfRef(a.task)) : 'preview' in a ? COMMENTS.filter((c) => c.preview_id === a.preview) : COMMENTS.filter((c) => c.run_id === a.run)
@@ -245,10 +244,5 @@ export default {
     changed()
     emitLocal({ kind: 'changed', data: { scope: 'chat' } })
     return { sent: unsent.length, to: [...groups.keys()] }
-  },
-  'preview.html': ({ run }) => {
-    const r = ROWS.find((x) => x.run_id === run && kindOf(x.path) === 'html')
-    if (!r) throw new FixtureError('not_found', 'Run has no mockup')
-    return { html: PREVIEW_HTML }
   },
 } satisfies Handlers

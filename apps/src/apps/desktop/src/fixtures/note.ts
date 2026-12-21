@@ -1,9 +1,8 @@
 // Note 페이지 트리 고정 자료 (메모리 안에서만 바뀐다)
-import { emitLocal } from '../api'
 import type { NoteActivity, NoteNode, NotePage, NoteTrashItem, SearchHit } from '../api-types'
 import { FixtureError, type Handlers } from './types'
+import { changed } from './changed'
 
-const changed = () => setTimeout(() => emitLocal({ kind: 'changed', data: { scope: 'note' } }), 0)
 
 const CHART =
   'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iMjgwIiB2aWV3Qm94PSIwIDAgNjQwIDI4MCI+PHJlY3Qgd2lkdGg9IjY0MCIgaGVpZ2h0PSIyODAiIHJ4PSIxNiIgZmlsbD0iI2Y0ZjFlYyIvPjxnIGZpbGw9IiNkOTc3NGIiPjxyZWN0IHg9IjcwIiB5PSIxNTAiIHdpZHRoPSI3MCIgaGVpZ2h0PSI5MCIgcng9IjgiLz48cmVjdCB4PSIxOTAiIHk9IjExMCIgd2lkdGg9IjcwIiBoZWlnaHQ9IjEzMCIgcng9IjgiLz48cmVjdCB4PSIzMTAiIHk9IjgwIiB3aWR0aD0iNzAiIGhlaWdodD0iMTYwIiByeD0iOCIvPjxyZWN0IHg9IjQzMCIgeT0iNTAiIHdpZHRoPSI3MCIgaGVpZ2h0PSIxOTAiIHJ4PSI4Ii8+PC9nPjxnIGZvbnQtZmFtaWx5PSItYXBwbGUtc3lzdGVtLEhlbHZldGljYSxBcmlhbCIgZm9udC1zaXplPSIxOCIgZmlsbD0iIzViNTU1MCI+PHRleHQgeD0iODIiIHk9IjI2NiI+SmFuPC90ZXh0Pjx0ZXh0IHg9IjIwMCIgeT0iMjY2Ij5GZWI8L3RleHQ+PHRleHQgeD0iMzIwIiB5PSIyNjYiPk1hcjwvdGV4dD48dGV4dCB4PSI0NDIiIHk9IjI2NiI+QXByPC90ZXh0PjwvZz48dGV4dCB4PSI3MCIgeT0iNDAiIGZvbnQtZmFtaWx5PSItYXBwbGUtc3lzdGVtLEhlbHZldGljYSxBcmlhbCIgZm9udC1zaXplPSIyMCIgZm9udC13ZWlnaHQ9IjYwMCIgZmlsbD0iIzJiMjcyNCI+U2lnbnVwcyBwZXIgbW9udGg8L3RleHQ+PC9zdmc+'
@@ -155,7 +154,7 @@ function log(path: string, action: NoteActivity['action'], args: unknown, detail
 export const noteTitle = (path: string) => doc(path).title
 export function noteMadeTask(path: string, ref: string, title: string, args: unknown) {
   log(path, 'task', args, { ref, title })
-  changed()
+  changed('note')
 }
 export const noteTaskRefs = (path: string) => (LOG.get(path) ?? []).flatMap((e) => (e.action === 'task' && e.detail.ref ? [e.detail.ref] : []))
 export function notePageOfTask(ref: string): string | null {
@@ -193,7 +192,7 @@ export default {
     PAGES.set(path, { title: title.trim() || 'page', icon: null, body: body ?? '', updated: new Date().toISOString(), rev: 1, children: [] })
     list.push(path)
     log(path, 'create', args, { parent: parent ?? null })
-    changed()
+    changed('note')
     return page(path)
   },
   'note.save': (args) => {
@@ -207,7 +206,7 @@ export default {
     d.updated = new Date().toISOString()
     const fields = (['title', 'icon', 'body'] as const).filter((k) => args[k] !== undefined)
     log(path, 'save', args, { fields })
-    changed()
+    changed('note')
     return { revision: `r${d.rev}`, updated: d.updated }
   },
   'note.move': (args) => {
@@ -225,7 +224,7 @@ export default {
     to.splice(i >= 0 ? i : to.length, 0, next)
     rekey(path, next)
     log(next, 'move', args, { from: path, to: next })
-    changed()
+    changed('note')
     return { path: next }
   },
   'note.delete': (args) => {
@@ -243,7 +242,7 @@ export default {
     TRASH.unshift({ item: { id, title: d.title, icon: d.icon, path, deleted_at: new Date().toISOString(), pages: pages.size }, pages })
     rekey(path, `.trash/${id}`)
     log(`.trash/${id}`, 'delete', args, { path })
-    changed()
+    changed('note')
     return { ok: true }
   },
   'note.trash': () => ({ items: TRASH.map((x) => x.item) }),
@@ -263,20 +262,20 @@ export default {
     siblings(parent).push(to)
     rekey(`.trash/${id}`, to)
     log(to, 'restore', args, { to_top: !parent && !!wanted })
-    changed()
+    changed('note')
     return { path: to, to_top: !parent && !!wanted }
   },
   'note.purge': (args) => {
     const { id } = args
     takeTrashed(id)
     log(`.trash/${id}`, 'purge', args)
-    changed()
+    changed('note')
     return { ok: true }
   },
   'note.empty_trash': (args) => {
     const gone = TRASH.splice(0)
     for (const x of gone) log(`.trash/${x.item.id}`, 'purge', args)
-    changed()
+    changed('note')
     return { removed: gone.length }
   },
   'note.add_image': (args) => {
