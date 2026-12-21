@@ -9,6 +9,7 @@ import { useMedia } from '../../shell/assistant-media'
 import { summon } from '../../shell/assistant-state'
 import { AssistantLook } from '../../shell/AssistantLook'
 import { act, useLatest } from '../../shell/data'
+import { keyText } from '../../shell/hotkey'
 import { isDownloadError, onVoice, percentOf, voiceDownload, voiceError, voiceStatus, type VoiceStatus } from '../../shell/voice'
 import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { useSetter } from './useSettings'
@@ -31,7 +32,7 @@ export function AssistantPage() {
   const lib = useLatest('assistant.get', {}, { scopes: ['assistant'] }).data
   if (!data) return null
   const a = data.assistant
-  const key = data.platform.startsWith('macos') ? '⌘' : 'Ctrl'
+  const key = keyText('⌘', data.platform.startsWith('macos'))
   return (
     <SettingsPage title={t('settings.menu.assistant')} description={t('assistant.page_description', { key })}>
       <SettingsSection title={t('assistant.persona')}>

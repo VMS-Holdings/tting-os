@@ -63,6 +63,5 @@
   "try": "Chamar agora",
   "try_hint": "Veja o assistente aparecer com estes ajustes.",
   "try_button": "Chamar",
-  "sc_hold": "Segure para chamar o assistente de IA",
-  "sc_hold_voice": "Continue segurando para o modo de voz"
+  "sc_twice": "Pressione duas vezes para chamar o assistente de IA"
 }

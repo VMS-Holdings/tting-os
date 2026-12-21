@@ -63,6 +63,5 @@
   "try": "Llamarlo ahora",
   "try_hint": "Mira cómo sale el asistente con estos ajustes.",
   "try_button": "Llamar",
-  "sc_hold": "Mantén pulsada para llamar al asistente de IA",
-  "sc_hold_voice": "Sigue pulsando para el modo de voz"
+  "sc_twice": "Pulsa dos veces para llamar al asistente de IA"
 }

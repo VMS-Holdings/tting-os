@@ -63,6 +63,5 @@
   "try": "Call it now",
   "try_hint": "See the assistant come out with these settings.",
   "try_button": "Call",
-  "sc_hold": "Hold to call the AI assistant",
-  "sc_hold_voice": "Keep holding for voice mode"
+  "sc_twice": "Press twice to call the AI assistant"
 }

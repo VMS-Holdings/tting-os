@@ -209,7 +209,7 @@
   "connections.step.google_ics": "「iCal 形式の非公開 URL」の横のコピーボタンを押し、コピーした URL を下に貼り付けます。",
   "connections.step.microsoft_ics": "Outlook の「共有予定表」で予定表を公開し、ICS リンクをコピーします。",
   "menu.assistant": "AI アシスタント",
-  "menu_desc.assistant": "⌘ か Ctrl を 2 回押すと出てくるアシスタント",
+  "menu_desc.assistant": "⌘ を 2 回押すと出てくるアシスタント",
   "menu.notifications": "通知",
   "notifications.description": "アプリとこのコンピューターで受け取る通知を選びます。",
   "notifications.kinds": "種類別",

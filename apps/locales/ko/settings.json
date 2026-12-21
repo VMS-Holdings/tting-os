@@ -209,7 +209,7 @@
   "connections.step.google_ics": "「iCal 형식의 비공개 주소」 옆의 복사 단추를 누르고, 복사한 주소를 아래에 넣으세요.",
   "connections.step.microsoft_ics": "Outlook 의 공유 일정에서 일정을 게시하고 ICS 링크를 복사하세요.",
   "menu.assistant": "AI 비서",
-  "menu_desc.assistant": "⌘ · Ctrl 을 두 번 누르면 나오는 비서",
+  "menu_desc.assistant": "⌘ 키를 두 번 누르면 나오는 비서",
   "menu.notifications": "알림",
   "notifications.description": "어떤 알림을 앱과 이 컴퓨터에서 받을지 고릅니다.",
   "notifications.kinds": "종류별",

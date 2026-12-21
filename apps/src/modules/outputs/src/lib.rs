@@ -26,7 +26,7 @@ pub mod testing {
 }
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -196,17 +196,22 @@ pub async fn get(db: &Store, id: &str) -> AppResult<OutputRow> {
 const STUCK_AFTER: chrono::TimeDelta = chrono::TimeDelta::minutes(10);
 const RECENT_FAILURES: chrono::TimeDelta = chrono::TimeDelta::hours(24);
 
-/// 10분 넘게 queued 인 것 수 (진단).
-pub async fn stuck_queued(db: &Store) -> AppResult<i64> {
-    let before = Ms(Utc::now() - STUCK_AFTER);
-    db.read(move |c| {
-        scalar(
-            c,
-            "SELECT count(*) FROM outputs WHERE state = 'queued' AND created_at < ?1",
-            [before],
-        )
-    })
-    .await
+/// 보낼 수 있는데도 10분 넘게 queued 인 것 수 (진단). 스위치가 꺼져 있던 동안 기다린 것은 켠 뒤부터 센다.
+pub async fn stuck_queued(ctx: &Ctx) -> AppResult<i64> {
+    let before = Utc::now() - STUCK_AFTER;
+    let since = *ctx.sending_since.lock().expect("sending lock");
+    if !ctx.config().outputs.enabled || since.is_none_or(|t| DateTime::<Utc>::from(t) > before) {
+        return Ok(0);
+    }
+    ctx.app_sqlite()?
+        .read(move |c| {
+            scalar(
+                c,
+                "SELECT count(*) FROM outputs WHERE state = 'queued' AND created_at < ?1",
+                [Ms(before)],
+            )
+        })
+        .await
 }
 
 /// 24시간 안에 실패한 것 수 (진단).
@@ -301,8 +306,13 @@ impl Outbox {
     /// 한 회차. 보낸 건수를 돌려준다. `outputs.enabled=false` 면 아무것도 보내지 않는다 (모두 보류).
     pub async fn tick(&self, ctx: &Ctx) -> AppResult<usize> {
         let cfg = ctx.config();
-        if !cfg.outputs.enabled {
-            return Ok(0);
+        {
+            let mut since = ctx.sending_since.lock().expect("sending lock");
+            if !cfg.outputs.enabled {
+                *since = None;
+                return Ok(0);
+            }
+            since.get_or_insert_with(SystemTime::now);
         }
         let pool = ctx.app_sqlite()?;
         let rows = pool

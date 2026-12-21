@@ -19,7 +19,7 @@
   "desk_open_app": "tting-task-manager 열기",
   "desk_settings": "AI 비서 설정",
   "desk_hide": "바탕화면에서 숨기기",
-  "page_description": "{key} 를 두 번 누르면 비서가 나옵니다. 비서의 persona 와 부르는 방법을 정합니다.",
+  "page_description": "{key} 키를 두 번 누르면 비서가 나옵니다. 비서의 persona 와 부르는 방법을 정합니다.",
   "persona": "persona",
   "name": "이름",
   "name_hint": "말풍선과 side navigation 에 보입니다.",
@@ -63,6 +63,5 @@
   "try": "불러 보기",
   "try_hint": "지금 설정으로 비서가 나오는 모습을 봅니다.",
   "try_button": "불러 보기",
-  "sc_hold": "길게 눌러 AI 비서 부르기",
-  "sc_hold_voice": "더 길게 눌러 보이스 모드 켜기"
+  "sc_twice": "두 번 눌러 AI 비서 부르기"
 }

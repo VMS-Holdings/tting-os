@@ -7,7 +7,9 @@ describe('plugins', () => {
   it('builds the per-plugin origin for each OS', () => {
     const f = { id: 'hello', entry: 'index.html', version: '0.1.1' }
     expect(frameSrc(f, 'macos-arm64')).toBe('tting-task-manager-plugin://hello/index.html?v=0.1.1')
-    expect(frameSrc(f, 'windows-x64')).toBe('http://tting-task-manager-plugin.localhost/hello/index.html?v=0.1.1')
+    expect(frameSrc(f, 'windows-x64')).toBe('http://tting-task-manager-plugin.hello.localhost/index.html?v=0.1.1')
+    const origins = ['hello', 'customer_service'].map((id) => new URL(frameSrc({ ...f, id }, 'windows-x64')).origin)
+    expect(origins).toEqual(['http://tting-task-manager-plugin.hello.localhost', 'http://tting-task-manager-plugin.customer_service.localhost'])
     expect(frameSrc({ ...f, entry: 'views/folder.html' }, 'macos-arm64', true)).toBe('/__plugin-ui/hello/views/folder.html?v=0.1.1')
     expect(frameSrc({ ...f, id: 'window', builtin: true }, 'windows-x64')).toBe('/plugin-ui/window/index.html?v=0.1.1')
   })

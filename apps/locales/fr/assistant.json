@@ -63,6 +63,5 @@
   "try": "L'appeler maintenant",
   "try_hint": "Voyez l'assistant apparaître avec ces réglages.",
   "try_button": "Appeler",
-  "sc_hold": "Maintenir pour appeler l'assistant IA",
-  "sc_hold_voice": "Maintenir plus longtemps pour le mode vocal"
+  "sc_twice": "Appuyer deux fois pour appeler l'assistant IA"
 }

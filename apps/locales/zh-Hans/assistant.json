@@ -63,6 +63,5 @@
   "try": "呼出试试",
   "try_hint": "用现在的设置看看助理出来的样子。",
   "try_button": "呼出",
-  "sc_hold": "长按呼出 AI 助理",
-  "sc_hold_voice": "继续长按开启语音模式"
+  "sc_twice": "按两次呼出 AI 助理"
 }
