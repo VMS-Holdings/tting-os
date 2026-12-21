@@ -163,6 +163,7 @@
   "pick_chat": "チャットを選んでください",
   "pick_chat_hint": "左からチャットを選ぶか、新しいチャットを始めてください。",
   "activity_by_connection": "{name} の元データ",
+  "activity_by_remote": "リモート",
   "comment_chip": "未送信のコメント {n}件 · 添付",
   "comment_chip_on": "コメント {n}件を添付",
   "comment_chip_off": "外す",

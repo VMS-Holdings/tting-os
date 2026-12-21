@@ -66,7 +66,7 @@ async fn main() -> anyhow::Result<()> {
     tting_task_manager_exchange::tools(ctx.clone(), &mut connect_tools)?;
     tting_task_manager_skillhub::tools(ctx.clone(), &mut connect_tools)?;
     tting_task_manager_skillhub::record_tool(ctx.clone(), &mut connect_tools)?;
-    spawn_loops(&ctx);
+    spawn_loops(&ctx, &rpc);
 
     let guarded = Router::new()
         .nest("/mcp/work", mcp_router(Arc::new(work_tools)))
@@ -101,6 +101,7 @@ fn build_rpc(ctx: &Arc<Ctx>) -> Rpc {
         .merge(tting_task_manager_skillhub::rpc(ctx.clone()))
         .merge(tting_task_manager_lab::rpc(ctx.clone()))
         .merge(tting_task_manager_assistant::rpc(ctx.clone()))
+        .merge(tting_task_manager_remote::rpc(ctx.clone()))
         .merge(tting_task_manager_exchange::rpc(ctx.clone()))
         .merge(tting_task_manager_app::rpc(ctx.clone()))
         .merge(tting_task_manager_app::notices::rpc(ctx.clone()))
@@ -161,10 +162,11 @@ fn build_tools(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) -> anyhow::Result<(ToolRegistry, 
     Ok((app, work))
 }
 
-fn spawn_loops(ctx: &Arc<Ctx>) {
+fn spawn_loops(ctx: &Arc<Ctx>, rpc: &Arc<Rpc>) {
     tting_task_manager_runtime::spawn_store_loops(ctx);
     tting_task_manager_accounts::spawn_loops(ctx.clone());
     tting_task_manager_tting::spawn_loops(ctx.clone());
+    tting_task_manager_remote::spawn_loops(ctx.clone(), rpc.clone());
     tting_task_manager_market::spawn_loops(ctx.clone());
     tting_task_manager_chat::spawn_loops(ctx.clone());
     tting_task_manager_runs::spawn_loops(ctx.clone());
@@ -187,4 +189,23 @@ fn spawn_loops(ctx: &Arc<Ctx>) {
             tracing::warn!(error = %e, "unused provider keys not removed");
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use tting_task_manager_testkit::TestCtx;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn every_remote_command_is_an_app_rpc() {
+        let t = TestCtx::sqlite("{}").await;
+        let rpc = build_rpc(&t.ctx);
+        let names = rpc.names();
+        let missing: Vec<_> = tting_task_manager_remote::app_methods()
+            .filter(|m| !names.contains(m))
+            .collect();
+        assert!(missing.is_empty(), "{missing:?}");
+        assert!(names.contains(&"remote.status"));
+    }
 }

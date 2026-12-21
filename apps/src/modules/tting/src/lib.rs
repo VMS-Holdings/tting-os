@@ -33,7 +33,7 @@ pub fn signed_out() -> AppError {
         .with_key("server.error.tting_signed_out", Default::default())
 }
 
-fn adapter(ctx: &Arc<Ctx>) -> LiveTting {
+pub fn adapter(ctx: &Arc<Ctx>) -> LiveTting {
     let c = ctx.config();
     LiveTting {
         api_url: c.tting.api_url,
