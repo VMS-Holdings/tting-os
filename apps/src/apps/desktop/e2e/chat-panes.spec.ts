@@ -203,3 +203,25 @@ test('a chat dragged in from another topic moves to the topic on screen and open
   await expect(panes(page)).toHaveCount(2)
   await expect(pane(page, 'chat:S3014')).toBeVisible()
 })
+
+test('a file card dropped on the middle of a chat pane opens the files there and keeps the other chats', async ({ page }) => {
+  await openChat(page, 'S3003')
+  await beside(page, 'Neo4j index question')
+  await expect(pane(page, 'chat:S3006')).toHaveAttribute('data-selected', '')
+  // 고른 대화의 칸 가운데에 놓는다: 그 칸이 파일 칸이 되고, 남은 대화가 골라진다
+  await dragTo(page, pane(page, 'chat:S3003').getByTestId('output-card').filter({ hasText: 'report.md' }), 'chat:S3006', 0.5, 0.5, async () => {
+    await expect(page.locator('[data-zone="center"]')).toHaveText('Open here')
+  })
+  await expect(pane(page, 'files:S3003')).toBeVisible()
+  await expect(pane(page, 'chat:S3003')).toBeVisible()
+  await expect(pane(page, 'chat:S3006')).toHaveCount(0)
+  await expect(pane(page, 'chat:S3003')).toHaveAttribute('data-selected', '')
+  await expect(page).toHaveURL(/session=S3003/)
+
+  // 대화 칸이 하나뿐이면 그 가운데에 놓아도 대화가 닫히지 않는다
+  await page.getByTestId('files-pane').getByTestId('pane-close').click()
+  await expect(panes(page)).toHaveCount(1)
+  await dragTo(page, pane(page, 'chat:S3003').getByTestId('output-card').filter({ hasText: 'report.md' }), 'chat:S3003', 0.5, 0.5)
+  await expect(panes(page)).toHaveCount(1)
+  await expect(pane(page, 'chat:S3003')).toBeVisible()
+})
