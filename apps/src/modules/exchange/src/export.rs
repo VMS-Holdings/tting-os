@@ -27,14 +27,20 @@ async fn page(ctx: &Arc<Ctx>, kind: Kind, after: Option<String>, budget: usize) 
         tting_task_manager_knowledge::run_kg_sync(ctx, false, false).await?;
     }
     match kind {
-        Kind::Task | Kind::Chat | Kind::Run | Kind::File => {
+        Kind::Task | Kind::Folder | Kind::Chat | Kind::Run | Kind::PreviewComment | Kind::File => {
             ctx.app_sqlite()?
                 .read(move |db| {
                     let after = after.as_deref();
                     match kind {
                         Kind::Task => tting_task_manager_app::transfer::page(db, after, budget),
+                        Kind::Folder => {
+                            tting_task_manager_app::folders::transfer::page(db, after, budget)
+                        }
                         Kind::Chat => tting_task_manager_chat::transfer::page(db, after, budget),
                         Kind::Run => tting_task_manager_runs::transfer::page(db, after, budget),
+                        Kind::PreviewComment => {
+                            tting_task_manager_runs::transfer::comments_page(db, after, budget)
+                        }
                         _ => tting_task_manager_chat::transfer::files_page(&c, db, after, budget),
                     }
                 })

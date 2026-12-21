@@ -2,13 +2,15 @@
 
 use serde::Deserialize;
 
-/// 플러그인 `host.call` 과 리모트가 인자에 넣는 `_via`. 바깥에서 보낸 값은 넣는 쪽이 덮어쓴다.
+/// 플러그인 `host.call` 과 리모트, MCP 도구가 인자에 넣는 `_via`. 바깥에서 보낸 값은 넣는 쪽이 덮어쓴다.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Via {
     plugin: Option<String>,
     origin: Option<String>,
     #[serde(default)]
     remote: bool,
+    #[serde(default)]
+    agent: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +45,7 @@ impl Via {
                     .clone()
                     .filter(|o| matches!(o.as_str(), "screen" | "process")),
             },
+            None if self.agent => Who::agent(),
             None => Who::named("app"),
         }
     }
@@ -64,6 +67,8 @@ mod tests {
                 .unwrap();
         assert_eq!(v.who().origin, None);
         assert_eq!(Via::default().who().actor, "app");
+        let v: Via = serde_json::from_value(serde_json::json!({"agent": true})).unwrap();
+        assert_eq!(v.who(), Who::agent());
     }
 
     #[test]

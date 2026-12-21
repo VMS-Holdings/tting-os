@@ -4,7 +4,7 @@ import type { DataKind, DataSection, DataTally } from '../../api-types'
 export const DATA_SECTIONS: readonly DataSection[] = ['tasks', 'chats', 'runs', 'files', 'memory', 'knowledge', 'graph', 'vault', 'notes']
 
 /** 가져오는 순서와 같다 */
-export const DATA_KINDS: readonly DataKind[] = ['task', 'chat', 'run', 'file', 'memory', 'memory_link', 'memory_activity', 'vault_doc', 'graph_node', 'graph_edge', 'knowledge', 'knowledge_judgment', 'knowledge_conflict', 'note']
+export const DATA_KINDS: readonly DataKind[] = ['task', 'folder', 'chat', 'run', 'preview_comment', 'file', 'memory', 'memory_link', 'memory_activity', 'vault_doc', 'graph_node', 'graph_edge', 'knowledge', 'knowledge_judgment', 'knowledge_conflict', 'note']
 
 export function totals(t: DataTally): { created: number; updated: number; unchanged: number; conflicts: number; failed: number } {
   const sum = { created: 0, updated: 0, unchanged: 0, conflicts: 0, failed: t.invalid }

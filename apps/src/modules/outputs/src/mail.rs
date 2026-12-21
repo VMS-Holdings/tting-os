@@ -18,7 +18,9 @@ use tting_task_manager_db::{Json, Ms, Store, all, exec, first};
 use tting_task_manager_mail::Addr;
 use tting_task_manager_mail::compose::{self, Attachment, Outgoing};
 use tting_task_manager_mail::smtp::{LiveSmtp, SendError, Smtp};
-use tting_task_manager_mcp::{Http, ToolOutput, ToolRegistry, arg, array_of, req, str_arg, string};
+use tting_task_manager_mcp::{
+    Http, ToolOutput, ToolRegistry, arg, array_of, enumeration, req, require_str, str_arg, string,
+};
 use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{NoArgs, NoticeLevel, Rpc, require_screen};
 
@@ -965,6 +967,59 @@ pub(crate) fn rpc(ctx: &Arc<Ctx>, r: &mut Rpc) {
     });
 }
 
+/// 준 칸만 바꾼다.
+async fn revise(ctx: &Arc<Ctx>, id: &str, a: &Value) -> AppResult<MailRow> {
+    let row = get(ctx.app_sqlite()?, id).await?;
+    let d = draft_of(&row)?;
+    let people = |k: &str, now: &[Addr]| match a.get(k) {
+        Some(Value::Array(_)) => strings(a, k),
+        _ => now
+            .iter()
+            .map(|x| match &x.name {
+                Some(n) => format!("{n} <{}>", x.email),
+                None => x.email.clone(),
+            })
+            .collect(),
+    };
+    let text = |k: &str, now: &str| a[k].as_str().unwrap_or(now).to_string();
+    let args = SaveArgs {
+        id: Some(id.into()),
+        account: str_arg(a, "account").map(str::to_string).or(row.account),
+        to: people("to", &d.to),
+        cc: people("cc", &d.cc),
+        bcc: people("bcc", &d.bcc),
+        subject: text("subject", &d.subject),
+        body: text("body", &d.body),
+        ..Default::default()
+    };
+    no_secret(&args)?;
+    save(ctx, args, "agent").await
+}
+
+fn no_secret(a: &SaveArgs) -> AppResult<()> {
+    if tting_task_manager_scrub::has_secret(&format!("{}\n{}", a.subject, a.body)) {
+        return Err(AppError::forbidden("the mail contains a secret value")
+            .with_key("server.error.mail_has_secret", Default::default()));
+    }
+    Ok(())
+}
+
+async fn edit_output(ctx: &Arc<Ctx>, a: &Value) -> AppResult<ToolOutput> {
+    let id = require_str(a, "id")?;
+    let action = require_str(a, "action")?;
+    let v = match action {
+        "update_mail" => json!(revise(ctx, id, a).await?),
+        "attach" => {
+            let (name, data) = read_path(ctx, require_str(a, "path")?).await?;
+            json!(attach(ctx, id, &name, DEFAULT_MIME, data).await?)
+        }
+        "detach" => json!(detach(ctx, id, require_str(a, "file")?.into()).await?),
+        "cancel" => json!(crate::cancel_one(ctx, id).await?),
+        x => return Err(AppError::invalid(format!("unknown action: {x}"))),
+    };
+    Ok(ToolOutput::new(format!("{action} done"), v))
+}
+
 fn strings(a: &Value, k: &str) -> Vec<String> {
     let list = a.get(k).and_then(Value::as_array).into_iter().flatten();
     list.filter_map(|v| v.as_str().map(str::to_string))
@@ -1001,10 +1056,7 @@ pub(crate) fn tools(ctx: &Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 task: s("task"),
                 ..Default::default()
             };
-            if tting_task_manager_scrub::has_secret(&format!("{}\n{}", args.subject, args.body)) {
-                return Err(AppError::forbidden("the mail contains a secret value")
-                    .with_key("server.error.mail_has_secret", Default::default()));
-            }
+            no_secret(&args)?;
             let mut files = Vec::new();
             for p in strings(&a, "attachments") {
                 files.push(read_path(&c, &p).await?);
@@ -1037,5 +1089,26 @@ pub(crate) fn tools(ctx: &Arc<Ctx>, reg: &mut ToolRegistry) -> AppResult<()> {
                 json!({"id": row.id, "state": row.state, "account": row.account, "to": row.draft.to, "subject": row.draft.subject}),
             ))
         },
+    )?;
+    reg.define_with(
+        ctx,
+        &skills,
+        "edit_output",
+        vec![
+            req(
+                "action",
+                enumeration(&["update_mail", "attach", "detach", "cancel"]),
+            ),
+            req("id", string()),
+            arg("to", array_of(string())),
+            arg("cc", array_of(string())),
+            arg("bcc", array_of(string())),
+            arg("subject", string()),
+            arg("body", string()),
+            arg("account", string()),
+            arg("path", string()),
+            arg("file", string()),
+        ],
+        |c, a, _| async move { edit_output(&c, &a).await },
     )
 }

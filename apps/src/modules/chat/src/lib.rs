@@ -2,6 +2,7 @@
 
 mod acp;
 mod agents;
+mod approvals;
 mod authorize;
 mod claude;
 mod cli_accounts;
@@ -27,6 +28,7 @@ use tting_task_manager_runtime::Ctx;
 use tting_task_manager_server_kit::{NoArgs, Rpc};
 
 pub use agents::{set_system_model, signed_in};
+pub use approvals::CALL_READS;
 pub use authorize::{AuthOutcome, Authorizer};
 pub use cli_accounts::{Accounts, Home, Out, PollPlan, Runner, UsageCache, UsagePoller};
 pub use engine::{ChatEngine, ExtrasHook, SessionExtras, cli_bin, engine, engine_with};
@@ -226,6 +228,15 @@ pub async fn trace_of(ctx: &Arc<Ctx>, session: &str, tool_id: &str) -> AppResult
     ))
 }
 
+/// 돌던 답을 멈추고 대화와 그 첨부를 지운다.
+pub async fn delete_room(ctx: &Arc<Ctx>, session: &str) -> AppResult<()> {
+    engine(ctx).stop(session);
+    store::soft_delete(ctx.app_sqlite()?, session).await?;
+    files::drop_session(ctx, session).await?;
+    ctx.events.changed("chat");
+    Ok(())
+}
+
 async fn rooms(ctx: &Arc<Ctx>, a: RoomsArgs) -> AppResult<Value> {
     // 할 일 하나의 방을 찾을 때는 workspace 로 거르지 않는다 (다른 workspace 의 알림에서 열 수 있다)
     let workspace = a
@@ -311,10 +322,7 @@ pub fn rpc(ctx: Arc<Ctx>) -> Rpc {
         Ok(json!({"ok": true}))
     });
     r.handle(&ctx, "chat.delete", |c, a: SessionArgs| async move {
-        engine(&c).stop(&a.session);
-        store::soft_delete(c.app_sqlite()?, &a.session).await?;
-        files::drop_session(&c, &a.session).await?;
-        c.events.changed("chat");
+        delete_room(&c, &a.session).await?;
         Ok(json!({"ok": true}))
     });
     files::rpc(&ctx, &mut r);
