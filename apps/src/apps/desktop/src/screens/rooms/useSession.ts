@@ -5,6 +5,7 @@ import { useChatEvents } from '../../parts/live-chat'
 import { useLatest } from '../../shell/data'
 import { debounce } from '../../shell/debounce'
 import { type RoomTarget, useRoomTarget } from '../../shell/float'
+import { keepEarlier, linesToAsk } from './keep-earlier'
 
 /** 이벤트가 몰릴 때 메시지를 한 번만 다시 읽도록 기다리는 시간 */
 const RELOAD_DELAY_MS = 120
@@ -28,7 +29,10 @@ export interface SessionView {
 }
 
 export function useSession(session: string | null | undefined, active: boolean): SessionView {
-  const q = useLatest('chat.messages', { session: session ?? '' }, { active, skip: !session })
+  const kept = React.useRef<Message[]>([])
+  const limit = kept.current[0]?.session_id === session ? linesToAsk(kept.current) : undefined
+  const q = useLatest('chat.messages', { session: session ?? '', limit }, { active, skip: !session })
+  const messages = React.useMemo(() => (kept.current = keepEarlier(kept.current, q.data?.items ?? [])), [q.data])
   const room = useLatest('chat.room', { session: session ?? '' }, { active, skip: !session, scopes: ['chat'] })
   const [live, setLive] = React.useState('')
   const [busy, setBusy] = React.useState(false)
@@ -62,7 +66,7 @@ export function useSession(session: string | null | undefined, active: boolean):
   })
 
   const own = room.data?.id === session ? room.data : undefined
-  return { messages: q.data?.items ?? [], live, busy, running: !!own?.busy, approvals: own?.approvals ?? [], session: own, failure, setBusy, loading: q.loading && !q.data, error: q.error, reload: q.reload }
+  return { messages, live, busy, running: !!own?.busy, approvals: own?.approvals ?? [], session: own, failure, setBusy, loading: q.loading && !q.data, error: q.error, reload: q.reload }
 }
 
 /** 이 대화를 떠 있는 입력의 「보낼 곳」으로 알린다 (일반 대화). 대화 탭 작업대는 칸 아래 입력(RoomComposer)을 쓴다 */

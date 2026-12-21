@@ -195,3 +195,24 @@ export function simulateReply(session: string, reply: string): void {
     changed('chat')
   })
 }
+
+/** 시험이 대화를 이어 쓴다 (`tting-task-manager-fixture:work`): 도구 단계 · 답을 n 줄 더하거나, 쓰는 중인 글을 보낸다 */
+export interface Work {
+  session: string
+  steps?: number
+  answers?: number
+  text?: string
+}
+
+if (typeof window !== 'undefined')
+  window.addEventListener('tting-task-manager-fixture:work', (e) => {
+    const { session, steps = 0, answers = 0, text } = (e as CustomEvent<Work>).detail
+    const every = answers ? Math.max(1, Math.floor((steps + answers) / answers)) : 0
+    for (let i = 1; i <= steps + answers; i++) {
+      const n = (MESSAGES[session]?.length ?? 0) + 1
+      if (every && i % every === 0) push(session, 'assistant', `Note ${n}\n\nChecked the totals once more.`)
+      else tool(session, `w${n}`, 'Bash', `step ${n}`)
+    }
+    if (text) chat({ type: 'text', sessionId: session, text })
+    else chat({ type: 'tool', sessionId: session, id: `w${MESSAGES[session]?.length ?? 0}`, name: 'Bash', input: {}, parent: null })
+  })
