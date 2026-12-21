@@ -63,5 +63,20 @@
   "cloud_runs": "Run in tting",
   "cloud_runs_hint": "One-time and instant-use items run in tting and spend points.",
   "run_settings": "Run settings",
-  "cloud_runs_turn_on": "Turn on"
+  "cloud_runs_turn_on": "Turn on",
+  "sect_flow": "How it works",
+  "flow_where": "On tting",
+  "sect_talk": "Things to say",
+  "sect_about": "About",
+  "sect_liked": "What people liked",
+  "images": "Product images",
+  "installs": "{n} downloads",
+  "time": "About {time} a run",
+  "seconds": "{n} s",
+  "minutes": "{n} min",
+  "cost": "About {points} points a run",
+  "task_notify": "Sends a notice",
+  "vars_more": "{n} more",
+  "off": "{n}% off",
+  "flow_in": "You give"
 }

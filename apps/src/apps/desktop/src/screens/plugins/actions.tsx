@@ -5,6 +5,7 @@ import type { PluginInstallResult, PluginPermissions, PluginRequires } from '../
 import { tKey, useT } from '../../i18n'
 import { scopeLabel } from '../../parts/plugin-grants'
 import { act } from '../../shell/data'
+import { go } from '../../shell/nav'
 
 type Consent = Extract<PluginInstallResult, { status: 'consent_required' }> & { kind: 'install' | 'update' }
 
@@ -22,6 +23,7 @@ export function usePluginActions(onDone: () => void) {
     if (r.status === 'current') toast(t('plugins.up_to_date'), { level: 'info' })
     else toast(t(kind === 'install' ? 'plugins.installed_toast' : 'plugins.updated_toast', { version: r.version ?? '' }), { level: 'ok' })
     onDone()
+    if (kind === 'install') go({ screen: 'plugins', key: r.id })
   }
 
   const run = async <R,>(id: string, job: () => Promise<R | undefined>, then: (r: R) => void) => {

@@ -63,5 +63,20 @@
   "cloud_runs": "在 tting 中运行",
   "cloud_runs_hint": "一次性和即用商品在 tting 中运行并消耗积分。",
   "run_settings": "运行设置",
-  "cloud_runs_turn_on": "开启"
+  "cloud_runs_turn_on": "开启",
+  "sect_flow": "工作原理",
+  "flow_where": "在 tting 上",
+  "flow_in": "你要提供的内容",
+  "sect_talk": "可以这样开始",
+  "sect_about": "介绍",
+  "sect_liked": "用户喜欢的地方",
+  "images": "商品图片",
+  "installs": "{n} 人已获取",
+  "time": "每次约 {time}",
+  "seconds": "{n} 秒",
+  "minutes": "{n} 分钟",
+  "cost": "每次约 {points} 点",
+  "task_notify": "发送通知",
+  "vars_more": "另有 {n} 项",
+  "off": "优惠 {n}%"
 }

@@ -18,7 +18,7 @@
   "own_enrich": "集めた記録の要約",
   "own_knowledge": "ナレッジ",
   "own_skillhub": "スキルの評価",
-  "own_lab": "プロンプト/スキルのテスト",
+  "own_lab": "プロンプト/スキルテスト",
   "own_agents": "CLI にインストールするスキル",
   "dir_add": "ディレクトリを追加",
   "dir_path": "ディレクトリのフルパス",
