@@ -35,7 +35,7 @@ export const SHORTCUTS: Shortcut[] = [
   { group: 'everywhere', keys: ['⌘', '-'], label: 'shell.sc_zoom_out' },
   { group: 'everywhere', keys: ['⌘', '0'], label: 'shell.sc_zoom_reset' },
   { group: 'everywhere', keys: [], label: 'shell.sc_quick', setting: 'quick_chat' },
-  { group: 'everywhere', keys: ['⌘'], label: 'assistant.sc_twice' },
+  { group: 'everywhere', keys: ['Ctrl', 'Ctrl'], label: 'assistant.sc_call' },
   { group: 'lists', keys: ['↑', '↓'], label: 'shell.sc_list_move' },
   { group: 'lists', keys: ['Enter'], label: 'shell.sc_list_open' },
   { group: 'cards', keys: ['⋯'], label: 'shell.sc_card_menu' },

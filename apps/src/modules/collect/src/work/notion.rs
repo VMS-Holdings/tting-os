@@ -1,4 +1,4 @@
-//! 고른 Notion 데이터베이스에서 내가 담당자인 항목. 속성은 종류로 찾고, 같은 종류가 여럿이면 이름을 본다.
+//! 고른 Notion 데이터베이스에서 내가 담당자인 항목과 Notion 알림([`notion_notices`]). 속성은 종류로 찾고, 같은 종류가 여럿이면 이름을 본다.
 //! 담당자 속성이 없는 데이터베이스는 모든 항목을 내 일로 본다.
 
 use std::collections::{BTreeMap, HashMap};
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use tting_task_manager_base::{AppError, AppResult};
 use tting_task_manager_mcp::Session;
 
-use super::{Reader, Work, gone, is_open, priority_by_name, status_by_name};
+use super::{Event, Reader, Work, gone, is_open, notion_notices, priority_by_name, status_by_name};
 use crate::common::{parse_time, ptr_str};
 use crate::env::Body;
 use crate::notion::{API, fetched_text, headers, pick};
@@ -184,11 +184,21 @@ fn no_state(name: &str) -> AppError {
 }
 
 pub(super) async fn read(r: &Reader<'_>) -> AppResult<Vec<Work>> {
-    if r.acc.extra_str("mcp_url").is_some() {
-        read_mcp(r).await
-    } else {
-        read_rest(r).await
+    if r.acc.extra_str("mcp_url").is_none() {
+        return read_rest(r).await;
     }
+    let mut out = match r.links().is_empty() {
+        true => vec![],
+        false => read_mcp(r).await?,
+    };
+    let mut notices = notion_notices::read(r).await?;
+    // 이미 할 일로 들어온 항목의 담당자 지정은 따로 알릴 것이 없다
+    notices.retain(|n| {
+        let page = n.id.split('#').next();
+        n.event != Some(Event::Assigned) || !out.iter().any(|w| Some(w.id.as_str()) == page)
+    });
+    out.append(&mut notices);
+    Ok(out)
 }
 
 /// MCP 가 준 데이터 소스 하나: 이름 · 주소 · 속성.
@@ -253,7 +263,7 @@ fn flat(v: &Value) -> BTreeMap<String, String> {
     out
 }
 
-fn page_id(url: &str) -> Option<String> {
+pub(super) fn page_id(url: &str) -> Option<String> {
     let path = url.split(['?', '#']).next()?.trim_end_matches('/');
     let tail: String = path.chars().filter(|c| *c != '-').collect();
     let hex = tail.get(tail.len().checked_sub(32)?..)?;
@@ -350,7 +360,7 @@ async fn read_mcp(r: &Reader<'_>) -> AppResult<Vec<Work>> {
         seen.extend(usable);
     }
     out.retain(|w| is_open(&w.status) || r.known.iter().any(|k| k.id == w.id));
-    for k in r.missing(&out) {
+    for k in r.missing(&out).into_iter().filter(|k| !k.judge) {
         let Some(v) = gone(s.call(fetch, json!({"id": k.id})).await)? else {
             continue;
         };

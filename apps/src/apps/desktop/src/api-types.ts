@@ -1194,7 +1194,7 @@ export interface LocalAppStatus {
 export interface TaskMcp {
   account: string
   enabled: boolean
-  /** 볼 데이터베이스 · 파일을 링크로 골라야 한다 */
+  /** 볼 파일을 링크로 골라야 읽을 것이 생긴다 */
   needs_links: boolean
   links: string[]
   workspace: string | null
@@ -1216,6 +1216,8 @@ export interface ReceivedItem {
   source: string
   title: string
   text: string | null
+  /** 무슨 일을 알리는 글인가 (Notion): 사람 칸에 넣음 · 나를 부름 · 댓글 · 문서를 고침 */
+  event: 'assigned' | 'mentioned' | 'commented' | 'edited' | null
   /** 받은 내 계정 (워크스페이스와 사람) */
   owner: string | null
   from: string | null
@@ -1653,7 +1655,7 @@ export interface SettingsView {
   knowledge: { skip_issues: string[] }
   /** 사용 정보 공개. 아직 고르지 않았으면 null */
   telemetry: { usage: boolean | null }
-  /** AI 비서. `call`: ⌘ · Ctrl 을 두 번 눌러 부르기. 이름 · persona 를 비워 두면 null */
+  /** AI 비서. `call`: Ctrl 을 두 번 눌러 부르기. 이름 · persona 를 비워 두면 null */
   assistant: { call: { enabled: boolean }; name: string | null; persona: string | null; look: string | null; voice: { enabled: boolean }; desktop: { enabled: boolean } }
   /** 내 스킬을 모아 둔 디렉토리의 절대 경로 */
   skills: { dirs: string[] }

@@ -22,7 +22,7 @@ If you already have tasks, add accounts in **Settings → Connections**, and tur
 | Service | A task at once | AI decides |
 |---|---|---|
 | Linear | Issues assigned to you | Comments that call you |
-| Notion | Items assigned to you in the databases you pick | |
+| Notion | Items assigned to you in the databases you pick | Mentions, assignments, comments on your pages |
 | GitHub | Issues and PRs assigned to you, review requests | Posts that call you |
 | Jira | Issues assigned to you | |
 | Trello | Cards you are a member of | |
@@ -33,8 +33,9 @@ If you already have tasks, add accounts in **Settings → Connections**, and tur
 
 - When AI finds it unclear, choose **Make it a task** or **Not a task** in **My turn** on Today.
 - **Received** shows why AI decided so, and you can change it. AI follows your choice next time.
-- In **Task MCP settings**, write what counts as a task and pick the workspace for the tasks. For Notion, add links to the databases to start reading.
-- Mentions, comments and changes in your **Notion inbox** come in by mail. Connect the mail account that gets your Notion notifications, and turn on **Always send email notifications** in Notion's notification settings. A digest of many changes stays in **Received** and does not become a task.
+- In **Task MCP settings**, write what counts as a task and pick the workspace for the tasks.
+- **Notion** reads your notifications as soon as you turn it on. It looks in pages you created or viewed recently, and in their databases. Edits by other people stay in **Received** and do not become tasks. If you add database links, items assigned to you there become tasks at once.
+- Access requests, invitations and reminders from Notion come only by mail. Connect the mail account that gets your Notion notifications, and turn on **Always send email notifications** in Notion's notification settings.
 - When the status, title, due date or comments change in the original, the task changes too. Nothing is written to the original.
 
 If you need another service, use **Open a GitHub issue** under **Settings → Connections → Task MCP**. For how to connect each service, see [Connections](../connections/index.md).

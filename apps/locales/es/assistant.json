@@ -19,7 +19,7 @@
   "desk_open_app": "Abrir tting-task-manager",
   "desk_settings": "Ajustes del asistente de IA",
   "desk_hide": "Ocultar del escritorio",
-  "page_description": "Pulsa {key} dos veces y sale el asistente. Define su persona y cómo llamarlo.",
+  "page_description": "Pulsa Ctrl dos veces y sale el asistente. Define su persona y cómo llamarlo.",
   "persona": "persona",
   "name": "Nombre",
   "name_hint": "Se muestra en el bocadillo y en la side navigation.",
@@ -51,7 +51,7 @@
   "mood_default": "Predeterminado",
   "calling": "Llamada",
   "call": "Pulsar dos veces para llamar",
-  "call_hint": "Pulsa solo {key} dos veces rápido para abrir la entrada al instante. También funciona mientras usas otras apps.",
+  "call_hint": "Pulsa solo Ctrl dos veces rápido para abrir la entrada al instante. También funciona mientras usas otras apps.",
   "desktop": "Mantener en el escritorio",
   "desktop_hint": "Deja el asistente abajo a la derecha del escritorio, fuera de la ventana de tting-task-manager. Si lo desactivas, queda oculto y solo aparece cuando lo llamas.",
   "voice_enabled_hint": "Pulsa el botón del micrófono en la entrada para pedírselo de viva voz.",
@@ -63,5 +63,5 @@
   "try": "Llamarlo ahora",
   "try_hint": "Mira cómo sale el asistente con estos ajustes.",
   "try_button": "Llamar",
-  "sc_twice": "Pulsa dos veces para llamar al asistente de IA"
+  "sc_call": "Llamar al asistente de IA"
 }

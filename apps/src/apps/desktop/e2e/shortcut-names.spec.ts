@@ -23,7 +23,7 @@ for (const [os, userAgent] of [['Windows', WINDOWS], ['Linux', LINUX]] as const)
 
       await page.goto(`${APP}/help`)
       await expect(page.locator('li', { hasText: 'Archive' }).locator('kbd')).toHaveText(['Ctrl', 'Backspace'])
-      await expect(page.locator('li', { hasText: 'Press twice to call the AI assistant' }).locator('kbd')).toHaveText(['Ctrl'])
+      await expect(page.locator('li', { hasText: 'Call the AI assistant' }).locator('kbd')).toHaveText(['Ctrl', 'Ctrl'])
       await page.goto(`${APP}/help?tab=docs&doc=getting-started`)
       await expect(page.locator('article code', { hasText: 'Ctrl+K' }).first()).toBeVisible()
       await expect(page.locator('article code', { hasText: 'Ctrl+Alt+Space' })).toBeVisible()

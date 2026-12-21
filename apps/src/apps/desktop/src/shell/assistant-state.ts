@@ -34,7 +34,7 @@ export const useAssistantSession = (): string | null => React.useSyncExternalSto
 export const useAssistantMood = (): AssistantMoodId => React.useSyncExternalStore(subscribe, () => state.mood)
 export const peekMode = (): AssistantMode => state.mode
 
-/** 설정 「⌘ · Ctrl 두 번 눌러 부르기」 */
+/** 설정 「Ctrl 두 번 눌러 부르기」 */
 export function setCallOn(on: boolean): void {
   callOn = on
 }

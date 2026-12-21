@@ -38,6 +38,24 @@ async fn a_received_item_says_which_account_it_came_to() {
 }
 
 #[tokio::test]
+async fn notion_turns_on_without_a_link() {
+    let yml = "connections: {n: {name: N, provider: notion}}
+accounts: {default_notion: {source: notion, connection: n, mcp_url: 'http://127.0.0.1:9/mcp'}}";
+    let t = TestCtx::sqlite(yml).await;
+    std::fs::create_dir_all(t.paths().config_file().parent().unwrap()).unwrap();
+    std::fs::write(t.paths().config_file(), yml).unwrap();
+    let on = json!({"account": "default_notion", "enabled": true});
+    call(&t, "task_mcp.set", on).await.unwrap();
+    let rows = call(&t, "task_mcp.list", json!({})).await.unwrap();
+    let row = &rows["items"][0];
+    assert_eq!(row["enabled"], true);
+    assert_eq!(
+        (&row["needs_links"], &row["judges"]),
+        (&json!(false), &json!(true))
+    );
+}
+
+#[tokio::test]
 async fn turns_a_connection_into_a_task_mcp() {
     let t = TestCtx::sqlite(YML).await;
     std::fs::create_dir_all(t.paths().config_file().parent().unwrap()).unwrap();

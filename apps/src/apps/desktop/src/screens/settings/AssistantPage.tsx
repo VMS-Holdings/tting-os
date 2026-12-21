@@ -9,7 +9,6 @@ import { useMedia } from '../../shell/assistant-media'
 import { summon } from '../../shell/assistant-state'
 import { AssistantLook } from '../../shell/AssistantLook'
 import { act, useLatest } from '../../shell/data'
-import { keyText } from '../../shell/hotkey'
 import { isDownloadError, onVoice, percentOf, voiceDownload, voiceError, voiceStatus, type VoiceStatus } from '../../shell/voice'
 import { SettingsBlock, SettingsPage, SettingsRow, SettingsSection } from './parts'
 import { useSetter } from './useSettings'
@@ -32,9 +31,8 @@ export function AssistantPage() {
   const lib = useLatest('assistant.get', {}, { scopes: ['assistant'] }).data
   if (!data) return null
   const a = data.assistant
-  const key = keyText('⌘', data.platform.startsWith('macos'))
   return (
-    <SettingsPage title={t('settings.menu.assistant')} description={t('assistant.page_description', { key })}>
+    <SettingsPage title={t('settings.menu.assistant')} description={t('assistant.page_description')}>
       <SettingsSection title={t('assistant.persona')}>
         <SettingsRow htmlFor="assistant-name" label={t('assistant.name')} hint={t('assistant.name_hint')}>
           <Saved value={a.name ?? ''} onSave={(v) => set('assistant.name', v)}>
@@ -78,7 +76,7 @@ export function AssistantPage() {
         </SettingsBlock>
       </SettingsSection>
       <SettingsSection title={t('assistant.calling')}>
-        <SettingsRow htmlFor="assistant-call" label={t('assistant.call')} hint={t('assistant.call_hint', { key })}>
+        <SettingsRow htmlFor="assistant-call" label={t('assistant.call')} hint={t('assistant.call_hint')}>
           <Switch id="assistant-call" checked={a.call.enabled} disabled={busy} onCheckedChange={(v) => void set('assistant.call.enabled', v)} />
         </SettingsRow>
         <SettingsRow htmlFor="assistant-desktop" label={t('assistant.desktop')} hint={t('assistant.desktop_hint')}>

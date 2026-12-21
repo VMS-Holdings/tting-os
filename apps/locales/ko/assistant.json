@@ -19,7 +19,7 @@
   "desk_open_app": "tting-task-manager 열기",
   "desk_settings": "AI 비서 설정",
   "desk_hide": "바탕화면에서 숨기기",
-  "page_description": "{key} 키를 두 번 누르면 비서가 나옵니다. 비서의 persona 와 부르는 방법을 정합니다.",
+  "page_description": "Ctrl 을 두 번 누르면 비서가 나옵니다. 비서의 persona 와 부르는 방법을 정합니다.",
   "persona": "persona",
   "name": "이름",
   "name_hint": "말풍선과 side navigation 에 보입니다.",
@@ -51,7 +51,7 @@
   "mood_default": "기본",
   "calling": "부르기",
   "call": "두 번 눌러 부르기",
-  "call_hint": "{key} 만 빠르게 두 번 누르면 바로 입력칸이 열립니다. 다른 앱을 쓰는 중에도 됩니다.",
+  "call_hint": "Ctrl 만 빠르게 두 번 누르면 바로 입력칸이 열립니다. 다른 앱을 쓰는 중에도 됩니다.",
   "desktop": "바탕화면에 두기",
   "desktop_hint": "tting-task-manager 창 밖, 바탕화면 오른쪽 아래에 비서를 둡니다. 끄면 평소에는 숨어 있다가 부를 때만 나옵니다.",
   "voice_enabled_hint": "입력칸의 마이크 단추를 누르면 말로 시킵니다.",
@@ -63,5 +63,5 @@
   "try": "불러 보기",
   "try_hint": "지금 설정으로 비서가 나오는 모습을 봅니다.",
   "try_button": "불러 보기",
-  "sc_twice": "두 번 눌러 AI 비서 부르기"
+  "sc_call": "AI 비서 부르기"
 }

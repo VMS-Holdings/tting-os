@@ -89,7 +89,7 @@ pub(crate) fn mail(m: &Value) -> Option<Mail> {
         date: text(m, "date")
             .and_then(|d| DateTime::parse_from_rfc3339(&d).ok())
             .map(|d| d.to_utc()),
-        text: text(m, "snippet"),
+        text: text(m, "snippet").map(|t| tting_task_manager_mail::without_filler(&t)),
         automated: labels.iter().any(|l| AUTOMATED_LABELS.contains(l)),
         ..Default::default()
     })

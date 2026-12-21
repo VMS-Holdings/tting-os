@@ -19,7 +19,7 @@
   "desk_open_app": "tting-task-manager を開く",
   "desk_settings": "AI アシスタントの設定",
   "desk_hide": "デスクトップから隠す",
-  "page_description": "{key} を 2 回押すとアシスタントが出てきます。persona と呼び出し方を決めます。",
+  "page_description": "Ctrl を 2 回押すとアシスタントが出てきます。persona と呼び出し方を決めます。",
   "persona": "persona",
   "name": "名前",
   "name_hint": "吹き出しと side navigation に表示されます。",
@@ -51,7 +51,7 @@
   "mood_default": "既定",
   "calling": "呼び出し",
   "call": "2 回押して呼び出す",
-  "call_hint": "{key} だけを素早く 2 回押すと、すぐに入力欄が開きます。ほかのアプリを使っている間も使えます。",
+  "call_hint": "Ctrl だけを素早く 2 回押すと、すぐに入力欄が開きます。ほかのアプリを使っている間も使えます。",
   "desktop": "デスクトップに置く",
   "desktop_hint": "tting-task-manager のウィンドウの外、デスクトップの右下にアシスタントを置きます。オフにすると普段は隠れていて、呼び出したときだけ出てきます。",
   "voice_enabled_hint": "入力欄のマイクボタンを押すと、声で頼めます。",
@@ -63,5 +63,5 @@
   "try": "呼んでみる",
   "try_hint": "今の設定でアシスタントが出てくる様子を見ます。",
   "try_button": "呼ぶ",
-  "sc_twice": "2 回押して AI アシスタントを呼ぶ"
+  "sc_call": "AI アシスタントを呼ぶ"
 }
